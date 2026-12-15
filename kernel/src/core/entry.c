@@ -131,6 +131,7 @@ __attribute__((ms_abi)) _Noreturn void kernel_entry(dos64_boot_info *info)
     memory_syscalls_init();
     system_syscalls_init();
     time_syscalls_init();
+    video_syscalls_init();
     pmm_init();
     vmm_init();
     framebuffer_map_write_combining();

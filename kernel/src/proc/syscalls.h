@@ -42,4 +42,7 @@ void system_syscalls_init(void);
 /** Date, time, ticks and sleeping (time.c). */
 void time_syscalls_init(void);
 
+/** Video modes, the text screen, and later palettes, fonts and graphics (video.c). */
+void video_syscalls_init(void);
+
 #endif  // DOS64_KERNEL_PROC_SYSCALLS_H
