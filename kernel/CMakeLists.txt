@@ -34,7 +34,6 @@ dos64_add_kernel_image(kernel
     src/console/screen.c
     src/core/entry.c
     src/core/log.c
-    src/core/monitor.c
     src/core/panic.c
     src/core/power.c
     src/core/session.c
@@ -69,6 +68,20 @@ endforeach()
 
 target_include_directories(kernel PRIVATE src "${PROJECT_SOURCE_DIR}/boot/include")
 target_link_libraries(kernel PRIVATE dos64_base dos64_kbd dos64_mm)
+
+# The debug monitor on COM1 is for developers and runtime tests; release builds leave it out by default.
+if(CMAKE_BUILD_TYPE STREQUAL "Debug")
+    set(DOS64_DEBUG_MONITOR_DEFAULT ON)
+else()
+    set(DOS64_DEBUG_MONITOR_DEFAULT OFF)
+endif()
+
+option(DOS64_DEBUG_MONITOR "Build the COM1 debug monitor into the kernel" ${DOS64_DEBUG_MONITOR_DEFAULT})
+
+if(DOS64_DEBUG_MONITOR)
+    target_sources(kernel PRIVATE src/core/monitor.c)
+    target_compile_definitions(kernel PRIVATE DOS64_DEBUG_MONITOR=1)
+endif()
 
 # Frame pointers let the panic screen walk the stack.
 target_compile_options(kernel PRIVATE -fno-omit-frame-pointer)

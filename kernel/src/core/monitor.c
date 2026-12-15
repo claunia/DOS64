@@ -26,6 +26,10 @@
 
 #include <base/string.h>
 
+#include "acpi/acpi.h"
+#include "console/keyboard.h"
+#include "console/screen.h"
+#include "core/kernel.h"
 #include "core/log.h"
 #include "core/monitor.h"
 #include "core/panic.h"
@@ -36,15 +40,178 @@
 #include "dev/timer.h"
 #include "mm/kheap.h"
 #include "mm/pmm.h"
+#include "mm/vmm.h"
 
 #define POLL_INTERVAL 10  ///< Milliseconds between polls of COM1.
-#define LINE_MAX      80
+#define LINE_MAX      120
 
 static char     line[LINE_MAX];
 static uint32_t length;
 static bool     poll_queued;
 
-static void command_help(void) { klog("monitor", "commands: help, mem, time, uptime, fault, panic, reboot, poweroff"); }
+static void command_help(void)
+{
+    klog("monitor", "commands: help, mem, regions, peek <address> [bytes], phys <address> [bytes], acpi, keys,");
+    klog("monitor", "          screen, time, uptime, fault, panic, reboot, poweroff");
+}
+
+/** Parses a hexadecimal number, with or without 0x, advancing @p p past it and any spaces after. */
+static bool parse_hex(const char **p, uint64_t *value)
+{
+    const char *s = *p;
+
+    while(*s == ' ') s++;
+
+    if(s[0] == '0' && (s[1] == 'x' || s[1] == 'X')) s += 2;
+
+    const char *start = s;
+
+    *value = 0;
+
+    for(;; s++)
+    {
+        int digit;
+
+        if(*s >= '0' && *s <= '9')
+            digit = *s - '0';
+        else if(*s >= 'a' && *s <= 'f')
+            digit = *s - 'a' + 10;
+        else if(*s >= 'A' && *s <= 'F')
+            digit = *s - 'A' + 10;
+        else
+            break;
+
+        *value = *value << 4 | (uint64_t)digit;
+    }
+
+    while(*s == ' ') s++;
+
+    *p = s;
+
+    return s != start;
+}
+
+/** Dumps memory 16 bytes a line, skipping pages that are not mapped. */
+static void dump(uint64_t address, uint64_t bytes)
+{
+    if(bytes > 4096) bytes = 4096;
+
+    for(uint64_t line = address & ~15ULL; line < address + bytes; line += 16)
+    {
+        uint64_t physical;
+
+        if(!vmm_translate(line, &physical))
+        {
+            klog("monitor", "%016llx  not mapped", (unsigned long long)line);
+            line = (line | 0xFFF) - 15;  // On to the next page
+            continue;
+        }
+
+        const volatile uint8_t *p = (const volatile uint8_t *)line;
+        char                    hex[16 * 3 + 1], text[17];
+
+        for(int i = 0; i < 16; i++)
+        {
+            uint8_t b = p[i];
+
+            hex[i * 3]     = "0123456789abcdef"[b >> 4];
+            hex[i * 3 + 1] = "0123456789abcdef"[b & 15];
+            hex[i * 3 + 2] = ' ';
+            text[i]        = b >= ' ' && b < 127 ? (char)b : '.';
+        }
+
+        hex[48]  = '\0';
+        text[16] = '\0';
+        klog("monitor", "%016llx  %s %s", (unsigned long long)line, hex, text);
+    }
+}
+
+static void command_peek(const char *arguments, bool physical)
+{
+    uint64_t address, bytes = 64;
+
+    if(!parse_hex(&arguments, &address))
+    {
+        klog("monitor", "usage: %s <address> [bytes], in hexadecimal", physical ? "phys" : "peek");
+        return;
+    }
+
+    parse_hex(&arguments, &bytes);
+
+    if(physical)
+    {
+        if(address + bytes > boot_info->direct_map_size)
+        {
+            klog("monitor", "outside the direct map, which ends at %llx",
+                 (unsigned long long)boot_info->direct_map_size);
+            return;
+        }
+
+        address = (uint64_t)phys_to_virt(address);
+    }
+
+    dump(address, bytes);
+}
+
+static void command_regions(void)
+{
+    static const char *const   names[] = {"?",          "usable",   "reclaimable",  "runtime code", "runtime data",
+                                          "ACPI",       "ACPI NVS", "MMIO",         "reserved",     "unusable",
+                                          "persistent", "kernel",   "kernel stack", "boot info",    "page tables"};
+    const dos64_memory_region *map     = (const dos64_memory_region *)boot_info->memory_map_virtual;
+
+    for(uint32_t i = 0; i < boot_info->memory_map_count; i++)
+        klog("monitor", "%016llx-%016llx %s", (unsigned long long)map[i].base,
+             (unsigned long long)(map[i].base + map[i].pages * 4096 - 1),
+             map[i].type < sizeof(names) / sizeof(names[0]) ? names[map[i].type] : "?");
+}
+
+static void command_acpi(void)
+{
+    klog("monitor", "local APIC %llx, %u I/O APICs, %u overrides, HPET %llx, %u ECAM ranges, boot flags %x",
+         (unsigned long long)acpi_info.lapic_address, acpi_info.ioapic_count, acpi_info.override_count,
+         (unsigned long long)acpi_info.hpet_address, acpi_info.ecam_count, acpi_info.boot_flags);
+
+    for(uint32_t i = 0; i < acpi_info.override_count; i++)
+        klog("monitor", "IRQ %u -> GSI %u, flags %x", acpi_info.overrides[i].irq, acpi_info.overrides[i].gsi,
+             acpi_info.overrides[i].flags);
+}
+
+static void command_keys(void)
+{
+    uint16_t word;
+    bool     waiting = keyboard_peek(&word);
+
+    klog("monitor", "shift flags %x, %s", keyboard_shift_flags(), waiting ? "a key is waiting" : "no key waiting");
+
+    if(waiting) klog("monitor", "next key word %04x", word);
+}
+
+/** Prints the text screen, one line per row with trailing spaces removed, between markers tests can find. */
+static void command_screen(void)
+{
+    char text[SCREEN_COLUMNS + 1];
+
+    klog("monitor", "screen %ux%u begin", screen_columns(), screen_rows());
+
+    for(uint32_t row = 0; row < screen_rows(); row++)
+    {
+        uint32_t end = 0;
+
+        for(uint32_t column = 0; column < screen_columns(); column++)
+        {
+            uint8_t c    = screen_get(column, row) & 0xFF;
+            text[column] = c >= ' ' && c < 127 ? (char)c : c ? '.' : ' ';
+
+            if(text[column] != ' ') end = column + 1;
+        }
+
+        text[end] = '\0';
+        klog("screen", "%s", text);
+    }
+
+    klog("monitor", "screen end");
+}
 
 static void command_mem(void)
 {
@@ -79,6 +246,18 @@ static void execute(void)
 
     if(!base_strcmp(line, "help"))
         command_help();
+    else if(!base_strcmp(line, "regions"))
+        command_regions();
+    else if(!base_strncmp(line, "peek", 4) && (line[4] == ' ' || !line[4]))
+        command_peek(line + 4, false);
+    else if(!base_strncmp(line, "phys", 4) && (line[4] == ' ' || !line[4]))
+        command_peek(line + 4, true);
+    else if(!base_strcmp(line, "acpi"))
+        command_acpi();
+    else if(!base_strcmp(line, "keys"))
+        command_keys();
+    else if(!base_strcmp(line, "screen"))
+        command_screen();
     else if(!base_strcmp(line, "mem"))
         command_mem();
     else if(!base_strcmp(line, "time"))
