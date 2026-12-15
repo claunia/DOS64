@@ -69,6 +69,7 @@ dos64_add_kernel_image(kernel
     src/proc/dirs.c
     src/proc/drive.c
     src/proc/exec.c
+    src/proc/modules.c
     src/proc/files.c
     src/proc/handles.c
     src/proc/hooks.c

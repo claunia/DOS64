@@ -310,9 +310,10 @@ readable by programs through syscall group `0x08`.
   - Each section gets the protection it asks for; no page is ever writable and executable.
   - The stack has the size the image asks for (1 MiB by default), with a guard page below.
   - It applies base relocations.
-  - It resolves imports against DOS64's own DLL-like libraries, if the program uses any.
-  - It runs TLS callbacks.
-  - It calls the entry point with the PIB.
+  - It loads the DLLs the program imports from, and the DLLs those import from, and binds the imports by name or
+    ordinal, following forwarders (decision D026).
+  - It sets up thread-local storage and runs the DLLs' entry points and the TLS callbacks.
+  - It calls the entry point with the PIB. When the program ends normally, the DLLs and TLS callbacks hear of it.
 
 ## 9. DOS program compatibility
 
@@ -623,3 +624,16 @@ its own: it shares the console, showing the remote side the screen and putting i
 remote control programs did on DOS. File transfers (SFTP and `scp`) are served in the background without involving
 the console. DOS64 has no users or permissions, so anyone who logs in owns the machine: `SSHD` accepts only public
 keys unless configured otherwise, and is never started unless the user asks for it.
+
+### D026: DLLs are per process, and TLS works as on Windows
+
+2026-12-15. A native program may import from DLLs: PE32+ DLLs that carry the `.dos64` program header like programs.
+Each process loads its own copy of every DLL it uses, freed when it ends; with one program running at a time, sharing
+code between processes would save little and complicate unloading. A DLL is looked for in the program's directory,
+then in `\DOS64` on the boot drive, then along the program's `PATH`. Its entry point gets the module address and the
+reason, 1 at the start and 0 at the end, as `DllMain` does, and runs on the program's stack; refusing, or ending the
+program, makes `EXEC` fail. Thread-local storage follows the Windows layout, which is what clang generates for the
+SDK's MinGW-style target: GS points to a per-process thread block shaped like the start of a Windows TEB (stack base
+and limit at 8 and 10h, itself at 30h, the TLS array at 58h), and each module with a TLS directory gets an index and a
+block copied from its template. The kernel never uses GS, so it simply loads the current process's thread block
+whenever the current process changes.

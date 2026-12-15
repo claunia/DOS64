@@ -64,23 +64,12 @@ void callback_init(void)
     syscall_register(DOS64_SYS_CALLBACK_RETURN, sys_callback_return);
 }
 
-int64_t callback_call(process *p, uint64_t function, uint64_t a, uint64_t b, uint64_t c, uint64_t d, bool *returned)
+/** Calls @p function in ring 3 as @p p, on the stack ending at @p stack_top, returning to the trampoline. */
+static int64_t call_on(process *p, uint64_t stack_top, uint64_t function, const uint64_t arguments[4], bool *returned)
 {
-    *returned = false;
-
-    if(!trampoline || !function || p->in_callback) return 0;
-
-    if(!p->hook_stack)
-    {
-        p->hook_stack = umem_alloc(HOOK_STACK_BYTES / PAGE_SIZE, p->id, UMEM_WRITE | UMEM_GUARD | UMEM_SYSTEM);
-
-        if(!p->hook_stack) return 0;
-    }
-
     // As after a call: the return address, then 32 bytes of home space, with RSP + 8 aligned to 16.
-    uint64_t       rsp          = p->hook_stack + HOOK_STACK_BYTES - 40;
-    const uint64_t arguments[4] = {a, b, c, d};
-    user_context   context;
+    uint64_t     rsp = (stack_top & ~15ULL) - 40;
+    user_context context;
 
     // The callback acts as its own process: a TSR's hook allocates memory and opens files as the TSR.
     process *running = process_current();
@@ -96,4 +85,34 @@ int64_t callback_call(process *p, uint64_t function, uint64_t a, uint64_t b, uin
     *returned      = context.ending == USER_RETURNED;
 
     return result;
+}
+
+int64_t callback_call(process *p, uint64_t function, uint64_t a, uint64_t b, uint64_t c, uint64_t d, bool *returned)
+{
+    *returned = false;
+
+    if(!trampoline || !function || p->in_callback) return 0;
+
+    if(!p->hook_stack)
+    {
+        p->hook_stack = umem_alloc(HOOK_STACK_BYTES / PAGE_SIZE, p->id, UMEM_WRITE | UMEM_GUARD | UMEM_SYSTEM);
+
+        if(!p->hook_stack) return 0;
+    }
+
+    const uint64_t arguments[4] = {a, b, c, d};
+
+    return call_on(p, p->hook_stack + HOOK_STACK_BYTES, function, arguments, returned);
+}
+
+int64_t callback_call_on_stack(process *p, uint64_t stack_top, uint64_t function, uint64_t a, uint64_t b, uint64_t c,
+                               bool *returned)
+{
+    *returned = false;
+
+    if(!trampoline || !function || p->in_callback) return 0;
+
+    const uint64_t arguments[4] = {a, b, c, 0};
+
+    return call_on(p, stack_top, function, arguments, returned);
 }

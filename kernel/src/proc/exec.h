@@ -48,6 +48,9 @@ exec_type exec_detect(const uint8_t *file, size_t size, const char *path);
  */
 int64_t exec_run(const char *path, const char *command_line, const char *environment);
 
+/** Reads a whole file into a fresh system region of the program space owned by @p owner, which the caller frees. */
+int64_t exec_read_file(const char *path, uint64_t owner, uint64_t *region, size_t *size);
+
 /** Registers EXEC. */
 void exec_init(void);
 

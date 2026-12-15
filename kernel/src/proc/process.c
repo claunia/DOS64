@@ -27,6 +27,7 @@
 #include <base/format.h>
 #include <base/string.h>
 
+#include "arch/cpu.h"
 #include "core/kernel.h"
 #include "core/syscall.h"
 #include "fs/drives.h"
@@ -34,6 +35,7 @@
 #include "mm/pmm.h"
 #include "proc/dirs.h"
 #include "proc/hooks.h"
+#include "proc/modules.h"
 #include "proc/process.h"
 #include "proc/umem.h"
 
@@ -46,7 +48,15 @@ static uint64_t next_id = 1;
 
 process *process_current(void) { return current; }
 
-void process_set_current(process *p) { current = p; }
+#define MSR_GS_BASE 0xC0000101
+
+void process_set_current(process *p)
+{
+    current = p;
+
+    // The kernel leaves GS alone, so the program's thread block stays in it across interrupts and syscalls.
+    wrmsr(MSR_GS_BASE, p ? p->thread_block : 0);
+}
 
 process *process_find(uint64_t id)
 {
@@ -154,6 +164,7 @@ void process_destroy(process *p)
     dirs_process_ended(p->id);
     hooks_process_ended(p->id);
     umem_free_owner(p->id);
+    modules_free(p);
     kfree(p);
 }
 

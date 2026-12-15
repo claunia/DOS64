@@ -54,6 +54,11 @@ typedef struct process
     uint64_t        keep_bytes;  ///< Of its image, 0 for all of it.
     struct process *next_resident;
 
+    struct module *modules;       ///< The program image and its DLLs, most recently loaded first.
+    struct module *init_order;    ///< The same, in the order they start.
+    uint32_t       tls_modules;   ///< TLS indexes given out.
+    uint64_t       thread_block;  ///< What GS points to while the process runs, 0 before it starts.
+
     open_file *handles[PROCESS_HANDLES];
     uint8_t    handle_flags[PROCESS_HANDLES];
 } process;

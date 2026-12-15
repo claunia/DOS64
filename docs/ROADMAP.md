@@ -167,7 +167,7 @@ gets its return code, and installs a TSR that keeps counting timer ticks after t
 
 ## M7. SDK (cross-compiling)
 
-- [ ] Program loader: imports from DOS64 libraries (DLLs) and TLS callbacks
+- [x] Program loader: imports from DOS64 libraries (DLLs) and TLS callbacks
 - [ ] `sdk/cmake/dos64-toolchain.cmake` for `x86_64-w64-windows-gnu` with the DOS64 sysroot
 - [ ] `crt0`: entry point, argument splitting, exit
 - [ ] `libdos64`: syscall wrappers and the `<dos64/...>` headers

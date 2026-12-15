@@ -20,10 +20,9 @@
  * @file exec.c
  * @brief EXEC: loading a program and running it to its end.
  *
- * The file is read into memory of the new process, checked, and laid out at a free place of the native program space,
- * since every program shares one address space: images are always relocated. Each section then gets the protection
- * it asks for, never both writable and executable. The stack has the size the image asks for, with a guard page below.
- * The program starts at its entry point with its PIB in RCX and a stack aligned as for a function call. When it ends,
+ * The file is read into memory of the new process, checked, and laid out with the DLLs it imports (proc/modules.c).
+ * The stack has the size the image asks for, with a guard page below. The DLLs start, then the program starts at its
+ * entry point with its PIB in RCX and a stack aligned as for a function call. When it ends, its DLLs hear of it and
  * everything it owns is freed.
  */
 
@@ -37,6 +36,7 @@
 #include "mm/kheap.h"
 #include "mm/pmm.h"
 #include "proc/exec.h"
+#include "proc/modules.h"
 #include "proc/process.h"
 #include "proc/umem.h"
 
@@ -45,15 +45,7 @@
 #define ENVIRONMENT_MAX   65536
 #define PROGRAM_MAX_BYTES (256ULL << 20)
 
-#define STACK_DEFAULT (1ULL << 20)
-#define STACK_MINIMUM (64ULL << 10)
-#define STACK_MAXIMUM (256ULL << 20)
-
 #define SECTION_HEADER_SIZE 40
-#define SECTION_EXECUTE     0x20000000U
-#define SECTION_WRITE       0x80000000U
-
-#define DIRECTORY_IMPORT 1
 
 static uint16_t get16(const uint8_t *p) { return (uint16_t)(p[0] | p[1] << 8); }
 
@@ -121,8 +113,7 @@ exec_type exec_detect(const uint8_t *file, size_t size, const char *path)
     return EXEC_DOS16;
 }
 
-/** Reads a whole file into a fresh region of the program space owned by @p owner. */
-static int64_t read_program(const char *path, uint64_t owner, uint64_t *region, size_t *size)
+int64_t exec_read_file(const char *path, uint64_t owner, uint64_t *region, size_t *size)
 {
     fs_volume *volume;
     fs_entry   entry;
@@ -153,66 +144,6 @@ static int64_t read_program(const char *path, uint64_t owner, uint64_t *region, 
     return 0;
 }
 
-/** Lays out, relocates and protects a native image for @p p. */
-static int64_t load_image(process *p, const uint8_t *file, size_t size, uint64_t *entry, uint64_t *stack_bytes)
-{
-    pe_image image;
-
-    if(pe_parse(&image, file, size) != PE_OK || !image.entry_rva) return SYSCALL_ERROR(DOS64_E_BAD_FORMAT);
-
-    // The optional header gives the stack size and the data directories.
-    const uint8_t *optional    = file + get32(file + 0x3C) + 24;
-    uint32_t       directories = get32(optional + 108);
-
-    if(directories > DIRECTORY_IMPORT && get32(optional + 112 + 8 * DIRECTORY_IMPORT + 4))
-    {
-        klog("exec", "%s imports from DLLs, which DOS64 does not have yet", p->pib->program);
-        return SYSCALL_ERROR(DOS64_E_BAD_FORMAT);
-    }
-
-    uint64_t stack = get64(optional + 72);
-
-    *stack_bytes = stack < STACK_MINIMUM ? STACK_DEFAULT : stack > STACK_MAXIMUM ? STACK_MAXIMUM : stack;
-
-    uint64_t pages = (image.image_size + PAGE_SIZE - 1) / PAGE_SIZE;
-    uint64_t base  = umem_alloc(pages, p->id, UMEM_WRITE | UMEM_SYSTEM);
-
-    if(!base) return SYSCALL_ERROR(DOS64_E_NO_MEMORY);
-
-    pe_status pe = pe_load(&image, (void *)base, pages * PAGE_SIZE);
-
-    if(pe == PE_OK) pe = pe_relocate(&image, (void *)base, base);
-
-    if(pe != PE_OK)
-    {
-        klog("exec", "cannot lay out %s: %s", p->pib->program, pe_status_text(pe));
-        umem_free(base);
-        return SYSCALL_ERROR(pe == PE_NO_RELOCATIONS ? DOS64_E_BAD_FORMAT : DOS64_E_INVALID_DATA);
-    }
-
-    // Headers read only, then each section as it asks; never writable and executable at once.
-    umem_protect(base, pages, 0);
-
-    for(uint16_t i = 0; i < image.section_count; i++)
-    {
-        const uint8_t *s            = file + image.section_table + (size_t)i * SECTION_HEADER_SIZE;
-        uint32_t       virtual_size = get32(s + 8), rva = get32(s + 12), characteristics = get32(s + 36);
-        uint64_t       first = rva / PAGE_SIZE, last = (rva + (uint64_t)virtual_size + PAGE_SIZE - 1) / PAGE_SIZE;
-        unsigned       flags = characteristics & SECTION_WRITE     ? UMEM_WRITE
-                               : characteristics & SECTION_EXECUTE ? UMEM_EXECUTE
-                                                                   : 0;
-
-        if(virtual_size && last > first && last <= pages) umem_protect(base + first * PAGE_SIZE, last - first, flags);
-    }
-
-    p->image           = base;
-    p->pib->image      = (void *)base;
-    p->pib->image_size = image.image_size;
-    *entry             = base + image.entry_rva;
-
-    return 0;
-}
-
 int64_t exec_run(const char *path, const char *command_line, const char *environment)
 {
     char     canonical[PATH_MAX_BYTES];
@@ -235,7 +166,7 @@ int64_t exec_run(const char *path, const char *command_line, const char *environ
 
     uint64_t file;
     size_t   size;
-    int64_t  status = read_program(canonical, child->id, &file, &size);
+    int64_t  status = exec_read_file(canonical, child->id, &file, &size);
     uint64_t entry = 0, stack_bytes = 0;
 
     if(status == 0)
@@ -243,7 +174,7 @@ int64_t exec_run(const char *path, const char *command_line, const char *environ
         switch(exec_detect((const uint8_t *)file, size, canonical))
         {
             case EXEC_NATIVE:
-                status = load_image(child, (const uint8_t *)file, size, &entry, &stack_bytes);
+                status = modules_load_program(child, (const uint8_t *)file, size, &entry, &stack_bytes);
                 break;
             case EXEC_DPMI:
             case EXEC_DOS16:
@@ -278,10 +209,18 @@ int64_t exec_run(const char *path, const char *command_line, const char *environ
         return status;
     }
 
+    // The DLLs and TLS callbacks start first, on the program's stack.
+    status = modules_start(child, stack + stack_bytes);
+
+    if(status != 0)
+    {
+        process_set_current(parent);
+        process_destroy(child);
+        return status;
+    }
+
     // As after a call: 32 bytes of home space for the callee and a return address slot, RSP + 8 aligned to 16.
     uint64_t top = stack + stack_bytes - 40;
-
-    process_set_current(child);
 
     uint64_t code   = user_run(&child->context, entry, top, (uint64_t)child->pib);
     int      ending = DOS64_ENDED_NORMALLY;
@@ -294,6 +233,10 @@ int64_t exec_run(const char *path, const char *command_line, const char *environ
         ending = DOS64_ENDED_CRITICAL;
     else if(child->context.ending == USER_NOT_STARTED)
         status = SYSCALL_ERROR(DOS64_E_NO_MEMORY);
+
+    // Its DLLs hear of the end, unless it stays resident with them or did not end by itself.
+    if(ending == DOS64_ENDED_NORMALLY && !child->resident && child->context.ending != USER_NOT_STARTED)
+        modules_stop(child, stack + stack_bytes);
 
     process_set_current(parent);
 

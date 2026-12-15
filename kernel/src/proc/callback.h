@@ -41,4 +41,11 @@ void callback_init(void);
 int64_t callback_call(struct process *p, uint64_t function, uint64_t a, uint64_t b, uint64_t c, uint64_t d,
                       bool *returned);
 
+/**
+ * Calls @p function like callback_call(), but on the stack ending at @p stack_top rather than the hook stack: for a
+ * DLL's entry point and TLS callbacks, which run on the program's stack around its start and end.
+ */
+int64_t callback_call_on_stack(struct process *p, uint64_t stack_top, uint64_t function, uint64_t a, uint64_t b,
+                               uint64_t c, bool *returned);
+
 #endif  // DOS64_KERNEL_PROC_CALLBACK_H
