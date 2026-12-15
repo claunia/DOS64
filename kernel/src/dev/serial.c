@@ -23,6 +23,7 @@
 
 #include "dev/serial.h"
 #include "arch/cpu.h"
+#include "arch/irq.h"
 
 #define COM1 0x3F8
 
@@ -59,12 +60,51 @@ void serial_putc(char c)
     outb(COM1 + REG_DATA, (uint8_t)c);
 }
 
+#define RECEIVE_BUFFER 256
+
+static uint8_t           received[RECEIVE_BUFFER];
+static volatile uint32_t received_head;
+static volatile uint32_t received_tail;
+static bool              receive_interrupt;
+
 int serial_getc(void)
 {
+    if(receive_interrupt)
+    {
+        uint64_t flags = cpu_save_flags_and_disable();
+        int      c     = received_head != received_tail ? received[received_head++ % RECEIVE_BUFFER] : -1;
+
+        cpu_restore_flags(flags);
+
+        return c;
+    }
+
     uint8_t status = inb(COM1 + REG_LINE_STATUS);
 
     // A missing UART reads as all ones.
     if(status == 0xFF || !(status & LINE_STATUS_DATA_READY)) return -1;
 
     return inb(COM1 + REG_DATA);
+}
+
+static void receive(interrupt_frame *frame)
+{
+    (void)frame;
+
+    for(int i = 0; i < 64 && (inb(COM1 + REG_LINE_STATUS) & LINE_STATUS_DATA_READY); i++)
+    {
+        uint8_t c = inb(COM1 + REG_DATA);
+
+        // A full buffer drops new characters; the oldest are what the reader is waiting for.
+        if(received_tail - received_head < RECEIVE_BUFFER) received[received_tail++ % RECEIVE_BUFFER] = c;
+    }
+}
+
+void serial_enable_receive_interrupt(void)
+{
+    if(inb(COM1 + REG_LINE_STATUS) == 0xFF || !irq_install_isa(4, receive)) return;
+
+    receive_interrupt = true;
+    outb(COM1 + REG_MODEM, 0x0B);       // DTR, RTS and OUT2, which lets the UART's interrupt reach the controller
+    outb(COM1 + REG_INTERRUPTS, 0x01);  // Received data available
 }

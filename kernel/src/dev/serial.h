@@ -35,4 +35,10 @@ void serial_putc(char c);
 /** Returns the next received character, or -1 when none is waiting. */
 int serial_getc(void);
 
+/**
+ * Takes received characters in the COM1 interrupt (IRQ 4) into a buffer, so none are lost while the kernel is busy.
+ * Needs interrupt routing to be set up.
+ */
+void serial_enable_receive_interrupt(void);
+
 #endif  // DOS64_KERNEL_DEV_SERIAL_H
