@@ -139,6 +139,7 @@ ISO9660 CD. In each case the kernel lists the root directory with long names.
 - [ ] Time syscalls: date, time, ticks, sleep
 - [ ] Console syscalls: character and line I/O, raw and cooked modes, input status
 - [ ] Device IOCTL syscalls
+- [ ] UEFI variable syscalls (get, set, enumerate) over runtime services
 - [ ] PE32+ program loading in ring 3, with relocation
 - [ ] `EXEC` and `EXIT`, return codes, freeing resources on exit
 - [ ] Executable type detection: native, DPMI or 16-bit (the 16-bit and DPMI types report "not supported" until M12)
@@ -244,6 +245,8 @@ conflict.
 - [ ] `FDISK`: MBR and GPT; creating and deleting partitions; ESP creation for exFAT boot disks
 - [ ] `FORMAT`: FAT12/16/32 and exFAT; `/Q`, `/S`, `/V`, `/FS:`
 - [ ] `SYS`: makes a volume bootable, ESP handling included
+- [ ] `SYS`: creates or updates the volume's UEFI `Boot####` entry and can make it the default boot entry in
+      `BootOrder` (with a switch to list entries and choose the default)
 - [ ] `LABEL`
 - [ ] `CHKDSK`: FAT and exFAT checks, `/F`
 - [ ] `SCANDISK`

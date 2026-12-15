@@ -171,7 +171,7 @@ Function numbers are grouped as in INT 21h, with a group in the high byte and th
 | `0x05` | Time: date, time, ticks, sleep
 | `0x06` | Devices: IOCTL, device information, install and query drivers
 | `0x07` | Drives: current drive, drive information, free space, volume label, SUBST, JOIN, ASSIGN, mount and unmount
-| `0x08` | System: version, country and NLS information, code pages, `CONFIG.SYS` values, reboot, power off
+| `0x08` | System: version, country, NLS and code pages, `CONFIG.SYS` values, UEFI variables, reboot, power off
 | `0x09` | Hooks: register and unregister TSR hooks, multiplex services
 | `0x0A` | Video: mode information, framebuffer mapping, text-mode cell access, font, cursor
 | `0x0B` | Input: keyboard state, key stack, mouse
