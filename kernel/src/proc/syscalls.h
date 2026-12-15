@@ -36,6 +36,9 @@ void ioctl_syscalls_init(void);
 /** Allocating, freeing, resizing and querying program memory (memory.c). */
 void memory_syscalls_init(void);
 
+/** UEFI variables, restarting and turning off (system.c). */
+void system_syscalls_init(void);
+
 /** Date, time, ticks and sleeping (time.c). */
 void time_syscalls_init(void);
 

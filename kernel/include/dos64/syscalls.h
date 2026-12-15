@@ -166,13 +166,34 @@ extern "C"
 
     // Group 0x08: system.
 
-#define DOS64_SYS_VERSION 0x0800  ///< (): DOS64's version; RDX gets the DOS version programs see, 7.10.
-#define DOS64_SYS_UEFI_GET_VARIABLE \
-    0x0810  ///< (name, const guid *, buffer, size): returns the size; RDX the attributes.
-#define DOS64_SYS_UEFI_SET_VARIABLE  0x0811  ///< (name, const guid *, attributes, buffer, size)
-#define DOS64_SYS_UEFI_NEXT_VARIABLE 0x0812  ///< (name buffer of UTF-16 units, its size, guid *): the next variable.
-#define DOS64_SYS_REBOOT             0x0820
-#define DOS64_SYS_POWER_OFF          0x0821
+/** (): DOS64's version; RDX gets the DOS version programs see, 7.10. */
+#define DOS64_SYS_VERSION 0x0800
+
+/**
+ * (name, const dos64_guid *, buffer, size): reads a UEFI variable; returns its size, and RDX its attributes. A buffer
+ * too small gives DOS64_E_BUFFER_TOO_SMALL with the size needed in RDX.
+ */
+#define DOS64_SYS_UEFI_GET_VARIABLE 0x0810
+
+/** (name, const dos64_guid *, attributes, buffer, size): writes a UEFI variable; a size of 0 deletes it. */
+#define DOS64_SYS_UEFI_SET_VARIABLE 0x0811
+
+/**
+ * (name buffer, its size, dos64_guid *): the variable after the one named, or the first after an empty name; the
+ * name and the GUID are replaced. DOS64_E_NO_MORE_FILES after the last.
+ */
+#define DOS64_SYS_UEFI_NEXT_VARIABLE 0x0812
+
+/** (): restarts the computer. */
+#define DOS64_SYS_REBOOT 0x0820
+
+/** (): turns the computer off. */
+#define DOS64_SYS_POWER_OFF 0x0821
+
+/// UEFI variable attributes.
+#define DOS64_UEFI_NON_VOLATILE 0x01
+#define DOS64_UEFI_BOOT_SERVICE 0x02
+#define DOS64_UEFI_RUNTIME      0x04
 
 #define DOS64_VERSION(major, minor) ((major) << 8 | (minor))
 
@@ -434,6 +455,15 @@ extern "C"
     {
         uint8_t red, green, blue;
     } dos64_rgb;
+
+    /** A GUID, laid out as UEFI has it, for UEFI variables. */
+    typedef struct
+    {
+        uint32_t data1;
+        uint16_t data2;
+        uint16_t data3;
+        uint8_t  data4[8];
+    } dos64_guid;
 
     /** Where DOS64_SYS_VIDEO_MAP put the screen. */
     typedef struct

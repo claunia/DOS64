@@ -152,7 +152,7 @@ USB drivers of M11.
 - [ ] Video syscalls, graphics: the CGA, EGA, VGA and VESA modes as surfaces scaled onto the display, the native mode,
       pixels, mapping the screen into programs, presenting and waiting for retrace
 - [x] Device IOCTL syscalls
-- [ ] UEFI variable syscalls (get, set, enumerate) over runtime services
+- [x] UEFI variable syscalls (get, set, enumerate) over runtime services
 - [x] PE32+ program loading in ring 3, with relocation
 - [x] `EXEC` and `EXIT`, return codes, freeing resources on exit
 - [x] Executable type detection: native, DPMI or 16-bit (the 16-bit and DPMI types report "not supported" until M12)

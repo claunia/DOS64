@@ -43,17 +43,19 @@ typedef UINTN    EFI_STATUS;
 typedef uint64_t EFI_PHYSICAL_ADDRESS;
 typedef uint64_t EFI_VIRTUAL_ADDRESS;
 
-#define EFI_ERROR_BIT         (1ULL << 63)
-#define EFI_ERROR(s)          (((s) & EFI_ERROR_BIT) != 0)
-#define EFI_SUCCESS           0
-#define EFI_LOAD_ERROR        (EFI_ERROR_BIT | 1)
-#define EFI_INVALID_PARAMETER (EFI_ERROR_BIT | 2)
-#define EFI_UNSUPPORTED       (EFI_ERROR_BIT | 3)
-#define EFI_BUFFER_TOO_SMALL  (EFI_ERROR_BIT | 5)
-#define EFI_DEVICE_ERROR      (EFI_ERROR_BIT | 7)
-#define EFI_OUT_OF_RESOURCES  (EFI_ERROR_BIT | 9)
-#define EFI_VOLUME_CORRUPTED  (EFI_ERROR_BIT | 10)
-#define EFI_NOT_FOUND         (EFI_ERROR_BIT | 14)
+#define EFI_ERROR_BIT          (1ULL << 63)
+#define EFI_ERROR(s)           (((s) & EFI_ERROR_BIT) != 0)
+#define EFI_SUCCESS            0
+#define EFI_LOAD_ERROR         (EFI_ERROR_BIT | 1)
+#define EFI_INVALID_PARAMETER  (EFI_ERROR_BIT | 2)
+#define EFI_UNSUPPORTED        (EFI_ERROR_BIT | 3)
+#define EFI_BUFFER_TOO_SMALL   (EFI_ERROR_BIT | 5)
+#define EFI_DEVICE_ERROR       (EFI_ERROR_BIT | 7)
+#define EFI_WRITE_PROTECTED    (EFI_ERROR_BIT | 8)
+#define EFI_OUT_OF_RESOURCES   (EFI_ERROR_BIT | 9)
+#define EFI_VOLUME_CORRUPTED   (EFI_ERROR_BIT | 10)
+#define EFI_NOT_FOUND          (EFI_ERROR_BIT | 14)
+#define EFI_SECURITY_VIOLATION (EFI_ERROR_BIT | 26)
 
 typedef struct
 {
@@ -422,9 +424,11 @@ typedef struct
     EFI_STATUS(EFIAPI *SetVirtualAddressMap)(UINTN MemoryMapSize, UINTN DescriptorSize, uint32_t DescriptorVersion,
                                              EFI_MEMORY_DESCRIPTOR *VirtualMap);
     void *ConvertPointer;
-    void *GetVariable;
-    void *GetNextVariableName;
-    void *SetVariable;
+    EFI_STATUS(EFIAPI *GetVariable)(const CHAR16 *VariableName, const EFI_GUID *VendorGuid, uint32_t *Attributes,
+                                    UINTN *DataSize, void *Data);
+    EFI_STATUS(EFIAPI *GetNextVariableName)(UINTN *VariableNameSize, CHAR16 *VariableName, EFI_GUID *VendorGuid);
+    EFI_STATUS(EFIAPI *SetVariable)(const CHAR16 *VariableName, const EFI_GUID *VendorGuid, uint32_t Attributes,
+                                    UINTN DataSize, const void *Data);
     void *GetNextHighMonotonicCount;
     void(EFIAPI *ResetSystem)(EFI_RESET_TYPE ResetType, EFI_STATUS ResetStatus, UINTN DataSize, const void *ResetData);
 } EFI_RUNTIME_SERVICES;
