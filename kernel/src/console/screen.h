@@ -74,6 +74,15 @@ void screen_get_cursor(uint32_t *column, uint32_t *row);
  */
 void screen_write(const char *text, size_t length);
 
+/**
+ * Sets the cursor shape like INT 10h AH=01h: the first and last scan lines it covers, counted in a 16-line cell
+ * (scaled for smaller cells). Bit 5 of @p start hides the cursor. The default is lines 13 to 14, an underline.
+ */
+void screen_set_cursor_shape(uint8_t start, uint8_t end);
+
+/** Chooses what attribute bit 7 means: blinking text (the default) or a bright background, like INT 10h AX=1003h. */
+void screen_set_blink(bool enabled);
+
 /** Draws every changed cell now. */
 void screen_flush(void);
 

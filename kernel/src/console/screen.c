@@ -37,6 +37,12 @@
 #define CELL_WIDTH     8
 #define MAX_SCALE      8
 #define NOT_DRAWN      0xFFFFFFFFU
+#define CURSOR_BLINK   229  ///< Milliseconds between cursor blinks, as on VGA.
+#define TEXT_BLINK     457  ///< Milliseconds between blinking text phases, as on VGA.
+
+/// Bits of a cell's appearance above the character and attribute.
+#define LOOK_CURSOR 0x10000U  ///< The cursor is drawn over the cell.
+#define LOOK_HIDDEN 0x20000U  ///< Blinking text in its off phase: only the background shows.
 
 /// VGA's 16 text colours.
 static const uint32_t palette[16] = {0x000000, 0x0000AA, 0x00AA00, 0x00AAAA, 0xAA0000, 0xAA00AA, 0xAA5500, 0xAAAAAA,
@@ -55,6 +61,12 @@ static struct
     uint8_t        attribute;
     uint32_t       cursor_column;
     uint32_t       cursor_row;
+    uint8_t        cursor_start;
+    uint8_t        cursor_end;
+    bool           cursor_hidden;
+    bool           blink;
+    volatile bool  cursor_phase;  ///< True while the blinking cursor is shown.
+    volatile bool  text_phase;    ///< True while blinking text is shown.
     volatile bool  dirty;
     volatile bool  flush_queued;
 } screen;
@@ -99,6 +111,18 @@ static void flush_work(void *argument)
 
 static void on_tick(uint64_t ticks)
 {
+    if(ticks % CURSOR_BLINK == 0)
+    {
+        screen.cursor_phase = !screen.cursor_phase;
+        screen.dirty        = true;
+    }
+
+    if(ticks % TEXT_BLINK == 0)
+    {
+        screen.text_phase = !screen.text_phase;
+        screen.dirty      = screen.dirty || screen.blink;
+    }
+
     if(ticks % FLUSH_INTERVAL || !screen.dirty || screen.flush_queued) return;
 
     screen.flush_queued = work_defer(flush_work, NULL);
@@ -108,9 +132,14 @@ bool screen_init(void)
 {
     if(!framebuffer_available()) return false;
 
-    screen.rows        = 25;
-    screen.cell_height = 16;
-    screen.font        = &font_cp437_8x16[0][0];
+    screen.rows         = 25;
+    screen.cursor_start = 13;
+    screen.cursor_end   = 14;
+    screen.blink        = true;
+    screen.cursor_phase = true;
+    screen.text_phase   = true;
+    screen.cell_height  = 16;
+    screen.font         = &font_cp437_8x16[0][0];
 
     for(int i = 0; i < 16; i++) screen.colors[i] = framebuffer_color(palette[i]);
 
@@ -236,8 +265,37 @@ void screen_write(const char *text, size_t length)
     mark_dirty();
 }
 
-/** What a cell looks like on the framebuffer: its character and attribute. */
-static uint32_t appearance(uint32_t column, uint32_t row) { return cells[row * SCREEN_COLUMNS + column]; }
+void screen_set_cursor_shape(uint8_t start, uint8_t end)
+{
+    screen.cursor_hidden = start & 0x20;
+    screen.cursor_start  = start & 0x1F;
+    screen.cursor_end    = end & 0x1F;
+    mark_dirty();
+}
+
+void screen_set_blink(bool enabled)
+{
+    screen.blink = enabled;
+    mark_dirty();
+}
+
+/** What a cell looks like on the framebuffer: its character and attribute, the cursor and the blink phase. */
+static uint32_t appearance(uint32_t column, uint32_t row)
+{
+    uint32_t look = cells[row * SCREEN_COLUMNS + column];
+
+    if(screen.blink && (look & 0x8000))
+    {
+        look &= ~0x8000U;  // Blink bit: background colours 0 to 7 only.
+
+        if(!screen.text_phase) look |= LOOK_HIDDEN;
+    }
+
+    if(column == screen.cursor_column && row == screen.cursor_row && !screen.cursor_hidden && screen.cursor_phase)
+        look |= LOOK_CURSOR;
+
+    return look;
+}
 
 static void draw_cell(uint32_t column, uint32_t row, uint32_t look)
 {
@@ -251,9 +309,15 @@ static void draw_cell(uint32_t column, uint32_t row, uint32_t look)
     uint32_t       y         = screen.origin_y + row * screen.cell_height * screen.scale;
     uint32_t       width     = CELL_WIDTH * screen.scale;
 
+    // The cursor shape is given for 16-line cells.
+    uint32_t cursor_from = screen.cursor_start * screen.cell_height / 16;
+    uint32_t cursor_to   = screen.cursor_end * screen.cell_height / 16;
+
     for(uint32_t line = 0; line < screen.cell_height; line++)
     {
-        uint8_t bits = glyph[line];
+        uint8_t bits = look & LOOK_HIDDEN ? 0 : glyph[line];
+
+        if((look & LOOK_CURSOR) && line >= cursor_from && line <= cursor_to) bits = 0xFF;
 
         for(uint32_t bit = 0; bit < CELL_WIDTH; bit++)
             for(uint32_t s = 0; s < screen.scale; s++) pixels[bit * screen.scale + s] = bits & (0x80 >> bit) ? fg : bg;
