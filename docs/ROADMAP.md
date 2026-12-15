@@ -425,7 +425,7 @@ hardware or feature does not apply).
 - [ ] `EDLIN`, `EXE2BIN`, `EXPAND`
 - [ ] `FASTOPEN`, `SMARTDRV`, `SHARE`
 - [ ] `GRAFTABL`, `GRAPHICS`, `DISPLAY.SYS`, `ANSI.SYS`, `DRIVER.SYS`, `RAMDRIVE.SYS`
-- [ ] `HELP` (hypertext help for every command)
+- [ ] `HELP` (hypertext help for every command), also installed as `DOSBOOK`, DR-DOS's name for it
 - [ ] `INTERLNK`, `INTERSVR`
 - [ ] `LOADFIX`, `SETVER`
 - [ ] `MIRROR`, `UNDELETE`, `UNFORMAT`, `RECOVER`
@@ -451,7 +451,6 @@ hardware or feature does not apply).
 - [ ] `XDEL`, `XDIR`
 - [ ] `SID` debugger
 - [ ] `CURSOR`
-- [ ] `DOSBOOK`
 - [ ] `FILELINK`
 
 ### Additional programs
