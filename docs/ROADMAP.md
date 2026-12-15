@@ -285,8 +285,8 @@ procedure in [FreeDOS-based programs](#freedos-based-programs). This applies to 
 - [ ] `EDIT`: syntax highlighting driven by definition files (`.SYN`) in `\DOS64\SYNTAX`, so users add languages
       without rebuilding: keywords, comments, strings, numbers and preprocessor lines, chosen by file extension or
       first line, with colours from the colour scheme
-- [ ] `EDIT`: definitions for batch files (`.BAT`, `.BTM`), `CONFIG.SYS`, `.INI`, C and C++, NASM, BASIC, REXX,
-      Makefiles and CMake, Markdown and HTML
+- [ ] `EDIT`: definitions for batch files (`.BAT`, `.BTM`), `CONFIG.SYS`, `.INI`, C and C++, C#, Java, JavaScript,
+      NASM, BASIC, REXX, Makefiles and CMake, Markdown and HTML
 - [ ] `DEBUG`: 64-bit native mode, plus 16-bit mode through the VDM CPU core (the latter after M12)
 - [ ] `SUBST`, `REPLACE`, `CHOICE`
 - [ ] `ATTRIB` (external version, for scripts that call it directly)
