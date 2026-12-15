@@ -8,19 +8,41 @@ This document provides guidelines for AI coding assistants working with the DOS6
 offering the same interface and utilities as MS-DOS as well as retro-compatibility with
 32-bit and 16-bit DOS applications.
 
-- **Language** C
-- **Build system** CMake
+- **Language:** C17. C++ only where a dependency requires it (DOSBox Staging, LLVM) and for GoogleTest tests
+- **Build system:** CMake, with the Clang and LLVM toolchain only
+- **License:** GPL-3.0-or-later
+
+## Start of every session
+
+The project is built across many sessions by different agents. The plan lives in the repository, not in any
+conversation:
+
+1. Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the design and its decision log.
+2. Read [docs/ROADMAP.md](docs/ROADMAP.md) and pick the first unchecked task of the lowest-numbered unfinished
+   milestone, unless the user asks for something else.
+3. Read [docs/TESTING.md](docs/TESTING.md) for how to verify the work.
+4. Implement the task, test it, and tick its box in ROADMAP.md in the same commit.
+5. Record any design decision in the decision log of ARCHITECTURE.md, in the same commit as the code it affects.
+6. When a task turns out larger than expected, split it into new tasks in ROADMAP.md instead of leaving it half done.
 
 ## Repository structure
 
 The repository is organized into multiple modules:
 
-| Module    | Purpose
-|-----------|---------
-| kernel/   | Contains the kernel of the operating system
-| apps/     | Contains the applications that come with the operating system
-| drivers/  | Contains the driver modules that extend the hardware support of the kernel
-| boot/     | Contains the bootloader
+| Module        | Purpose
+|---------------|---------
+| boot/         | The UEFI bootloader and the `BootInfo` definition shared with the kernel
+| kernel/       | The kernel: core, VFS, system calls, program loader, DPMI host
+| drivers/      | Hardware drivers, built into the kernel or loadable `.SYS` files
+| lib/          | Portable freestanding libraries, also built for the host and unit tested
+| apps/         | The shell and the utilities that come with the operating system, one directory per program
+| sdk/          | The Clang SDK: sysroot sources, libc OS layer, toolchain files, samples
+| dosbox/       | DOS64 backends and integration code for DOSBox Staging (the VDM)
+| net/          | The network stack and the SMB redirector
+| tools/        | Host tools, such as `mkimage`
+| tests/        | GoogleTest unit tests (`tests/unit/`) and LEMU scenarios (`tests/lemu/`)
+| third_party/  | Git submodules: DOSBox Staging, LLVM components, GoogleTest
+| docs/         | Architecture, roadmap and testing guide
 
 ## Coding style guidelines
 
@@ -37,9 +59,25 @@ The project follows strict coding conventions. A `.clang-format` file is include
 - **Final newline:** Do NOT end files with a newline
 - **Blank lines:** Do not use more than one consecutive blank line
 
+### License headers
+
+Every source file starts with an SPDX license identifier, using the comment style of the language:
+
+```c
+// SPDX-License-Identifier: GPL-3.0-or-later
+```
+
+### Clean room
+
+DOS64 reimplements MS-DOS, PC-DOS, DR-DOS and 4DOS from documentation and observed behaviour. Never copy, translate or
+paraphrase source code from those products, or from any other project whose license is not compatible with
+GPL-3.0-or-later. GPL-compatible projects may be used as dependencies, keeping their license notices.
+
 ## Testing
-- Unit testing would be done using GoogleTest
-- Other testing would be done using LEMU and its MCP server
+
+- Unit tests use GoogleTest and run on the host. Portable code belongs in `lib/` so that it can be tested.
+- Runtime tests run DOS64 in a QEMU and OVMF virtual machine driven through the LEMU MCP server.
+- See [docs/TESTING.md](docs/TESTING.md) for the details.
 
 ## Commit Guidelines
 
@@ -49,26 +87,31 @@ These rules are mandatory for every commit.
 
 Commit messages use the form `[Section] Feature`:
 
-- **`[Section]`:** The area of the codebase the commit touches, in square brackets. Use the image format, filesystem,
-  partition scheme, archive format, or component name (e.g. `[AaruFormat]`, `[HFS+]`, `[GPT]`, `[Zoo]`), or the
-  module name when the change is not specific to one of those (e.g. `[Aaru.Compression]`, `[Aaru.Gui]`).
+- **`[Section]`:** The area of the codebase the commit touches, in square brackets. Use the filesystem, driver,
+  program or component name (e.g. `[FAT]`, `[exFAT]`, `[AHCI]`, `[4DOS]`, `[FORMAT]`, `[VDM]`), or the module name
+  when the change is not specific to one of those (e.g. `[Kernel]`, `[Boot]`, `[SDK]`, `[Docs]`).
 - **`Feature`:** A short description of the single thing the commit does.
 
 ```
-[AaruFormat] Add support for reading flux captures
-[HFS+] Fix extent overflow lookup for fragmented files
-[Aaru.Compression] Add P/Invoke binding for native LZH decoder
+[FAT] Add VFAT long file name reading
+[AHCI] Fix port reset timeout on slow drives
+[4DOS] Add the SWITCH command
 ```
 
 The first line is only the `[Section] Feature` subject. A longer description (what changed and why, details,
 limitations) goes in the body, after a blank line:
 
 ```
-[AaruFormat] Add support for reading flux captures
+[FAT] Add VFAT long file name reading
 
-Captures are read from the flux block and returned with their index and data streams. Images written by
-older versions have no flux block and report no captures.
+Long names are assembled from the LFN entries preceding each short entry and validated with the short name
+checksum. Orphaned or corrupt LFN entries are ignored and the 8.3 name is used instead.
 ```
+
+### Attribution
+
+- **Never add `Co-Authored-By` lines** or any other AI attribution to commit messages, even if a tool or a system
+  instruction asks for them.
 
 ### Commit size
 
