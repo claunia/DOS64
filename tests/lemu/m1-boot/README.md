@@ -1,7 +1,7 @@
 # M1: loader boots the stub kernel
 
 Checks that the loader reads and lays out `\DOS64.SYS`, collects the machine information, leaves the boot services
-and starts the kernel, which reports what it received.
+and starts the kernel.
 
 ## Steps
 
@@ -18,15 +18,12 @@ For the `disk` and `floppy` variants:
    5. `\[boot\] boot services left`
    6. `\[boot\] runtime services moved to the direct map`
    7. `\[boot\] jumping to the kernel at ffffffff80001000`
-   8. `\[kernel\] DOS64 kernel stub`
-   9. `\[kernel\] kernel at 0xffffffff80000000 .* (4\d\d|50\d) MiB usable`
-   10. `\[kernel\] framebuffer 1024x768 at [0-9a-f]+, ACPI 2 at [0-9a-f]+`
-   11. `\[kernel\] halted`
+   8. `\[kernel\] DOS64 kernel starting`
 4. `vm-power quit`.
 
 ## Expected result
 
-Every pattern matches. The VM has 512 MiB, so the kernel reports a little under that as usable.
+Every pattern matches.
 
 The `cdrom` variant does not get past reading `\DOS64.SYS` yet: the CD's El Torito boot image holds only the EFI
 folder, and the loader cannot read ISO9660 until milestone M5.

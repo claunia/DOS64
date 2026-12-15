@@ -1,0 +1,74 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * This file is part of DOS64.
+ * Copyright (c) 2026 Natalia Portillo.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+/**
+ * @file entry.c
+ * @brief Kernel entry point and start-up sequence.
+ *
+ * The loader calls kernel_entry with interrupts disabled, on its page tables and a 64 KiB stack in the direct map. The
+ * entry point checks the boot information and brings the kernel up one subsystem at a time.
+ */
+
+#include "arch/cpu.h"
+#include "core/kernel.h"
+#include "core/log.h"
+#include "dev/serial.h"
+
+const dos64_boot_info *boot_info;
+
+/** Checks that the loader passed boot information this kernel understands. */
+static bool boot_info_valid(const dos64_boot_info *info)
+{
+    if(info->magic != DOS64_BOOTINFO_MAGIC)
+    {
+        klog("kernel", "invalid boot information: bad magic %llx", (unsigned long long)info->magic);
+        return false;
+    }
+
+    if(info->version < DOS64_BOOTINFO_VERSION || info->size < sizeof(dos64_boot_info))
+    {
+        klog("kernel", "boot information version %u, size %u, is older than this kernel needs", info->version,
+             info->size);
+        return false;
+    }
+
+    if(info->direct_map_virtual != DIRECT_MAP_BASE)
+    {
+        klog("kernel", "the direct map is at %llx, not where the kernel expects it",
+             (unsigned long long)info->direct_map_virtual);
+        return false;
+    }
+
+    return true;
+}
+
+__attribute__((ms_abi)) _Noreturn void kernel_entry(dos64_boot_info *info)
+{
+    serial_init();
+    klog("kernel", "DOS64 kernel starting");
+
+    if(!boot_info_valid(info)) cpu_halt_forever();
+
+    boot_info = info;
+
+    klog("kernel", "kernel at %p, %llu KiB, physical %llx", (void *)info->kernel_virtual,
+         (unsigned long long)(info->kernel_size / 1024), (unsigned long long)info->kernel_physical);
+
+    klog("kernel", "halted");
+    cpu_halt_forever();
+}

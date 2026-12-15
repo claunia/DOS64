@@ -19,8 +19,16 @@
 #
 # Kernel, installed as \DOS64.SYS.
 
-dos64_add_kernel_image(kernel src/entry.c)
-target_include_directories(kernel PRIVATE "${PROJECT_SOURCE_DIR}/boot/include")
+enable_language(ASM)
+
+dos64_add_kernel_image(kernel
+    src/core/entry.c
+    src/core/log.c
+    src/dev/serial.c)
+target_include_directories(kernel PRIVATE src "${PROJECT_SOURCE_DIR}/boot/include")
 target_link_libraries(kernel PRIVATE dos64_base)
+
+# Frame pointers let the panic screen walk the stack.
+target_compile_options(kernel PRIVATE -fno-omit-frame-pointer)
 
 dos64_stage_file(TARGET kernel DESTINATION DOS64.SYS)
