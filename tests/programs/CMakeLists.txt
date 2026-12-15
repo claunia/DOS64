@@ -18,7 +18,10 @@
 #
 # Runtime test programs, run from the debug monitor in LEMU. They use a minimal crt0 until the SDK has its own (M7).
 
-foreach(program child console critical ctrlc devices dirs files handles linein parent pibtest system uefivar wxtest)
+set(DOS64_TEST_PROGRAMS
+    child console critical ctrlc devices dirs files handles linein parent pibtest query system tsr uefivar wxtest)
+
+foreach(program ${DOS64_TEST_PROGRAMS})
     string(TOUPPER ${program} name)
     dos64_add_program(${program} crt0.c ${program}.c)
     set_target_properties(${program} PROPERTIES OUTPUT_NAME ${name})
