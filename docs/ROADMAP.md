@@ -477,6 +477,13 @@ hardware or feature does not apply).
 - [ ] Add MPlayer (GPL-2.0-or-later) as `third_party/mplayer` and port it with its built-in FFmpeg as `MPLAYER.EXE`:
       video through the native mode or a VESA mode, audio through the M16 syscalls, no threads
 - [ ] LEMU scenario: `MPLAYER` plays a video file with sound, and LEMU's sound tool hears it
+- [ ] Add rsync (GPL-3.0-or-later) as `third_party/rsync`; document the pinned version (decision D024)
+- [ ] SDK coroutines: switching between user-mode stacks, with pipe reads and writes that yield instead of blocking
+- [ ] rsync: run the roles it forks (sender, generator and receiver, joined by sockets) as coroutines in one process
+- [ ] rsync: local copies and the `rsync://` daemon protocol over TCP (needs M15); DOS attributes instead of owners
+      and permissions, and FAT's two-second times taken into account
+- [ ] rsync: the SSH transport through libssh2 (BSD-3-Clause) linked in, as no `ssh` child can run beside it
+- [ ] LEMU scenario: `RSYNC` mirrors a tree with long names locally, from a host rsync daemon, and over SSH to the host
 
 **Exit criteria:** every program has a LEMU scenario, and every stub prints an accurate explanation.
 

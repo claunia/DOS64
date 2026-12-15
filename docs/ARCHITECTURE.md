@@ -605,3 +605,11 @@ made portable), with the shareware `DOOM1.WAD` unmodified, and `MPLAYER.EXE`, a 
 built-in FFmpeg. Both are separate programs (D008). The WAD is not free software: it is included only once its
 shareware terms are checked to allow it, and those terms are recorded here when they are. The original `DOOM.EXE`,
 a DOS/4GW program, also serves as a test of the native DPMI host (M13) for those who have it.
+
+### D024: rsync runs its processes as coroutines
+
+2026-12-15. DOS64 bundles rsync (GPL-3.0-or-later, a separate program under D008). rsync forks: a local copy, or a
+pull, splits into a sender, a generator and a receiver talking over sockets, and remote transfers start `ssh` as a
+child. DOS64 has no fork and runs one program at a time, so the port runs those roles as coroutines inside one
+process, switching stacks wherever one would block on a pipe, and links libssh2 for the SSH transport instead of
+starting `ssh`. The coroutine support goes in the SDK, where other ports that fork for the same reason can use it.
