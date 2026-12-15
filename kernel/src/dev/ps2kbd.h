@@ -25,6 +25,7 @@
 #define DOS64_KERNEL_DEV_PS2KBD_H
 
 #include <stdbool.h>
+#include <stdint.h>
 
 #include <kbd/scancode.h>
 
@@ -33,5 +34,11 @@ typedef void (*ps2kbd_handler)(kbd_event event);
 
 /** Resets the keyboard behind the i8042 and starts taking its interrupts. Returns false when there is none. */
 bool ps2kbd_init(ps2kbd_handler handler);
+
+/** Lights the keyboard LEDs: bit 0 Scroll Lock, bit 1 Num Lock, bit 2 Caps Lock. */
+void ps2kbd_set_leds(uint8_t leds);
+
+/** Sets the typematic byte: repeat rate in bits 0-4 (0 is fastest), delay in bits 5-6 (0 is shortest). */
+void ps2kbd_set_typematic(uint8_t value);
 
 #endif  // DOS64_KERNEL_DEV_PS2KBD_H

@@ -29,16 +29,32 @@
 #include "arch/irq.h"
 #include "core/log.h"
 #include "dev/i8042.h"
+#include "dev/timer.h"
 
 #define ACK            0xFA
 #define SELF_TEST_PASS 0xAA
 
+#define RESEND 0xFE
+
+#define KEYBOARD_LEDS           0xED
+#define KEYBOARD_TYPEMATIC      0xF3
 #define KEYBOARD_RESET          0xFF
 #define KEYBOARD_SET_SCAN_CODES 0xF0
 #define KEYBOARD_ENABLE         0xF4
 
+#define QUEUE_SIZE  16
+#define ANSWER_WAIT 100  ///< Milliseconds to wait for the keyboard to acknowledge a byte.
+
 static kbd_decoder    decoder;
 static ps2kbd_handler handler;
+
+/// Command bytes for the keyboard. Each is sent once the keyboard has acknowledged the previous one; the
+/// acknowledgements arrive through the interrupt like key bytes.
+static uint8_t           queue[QUEUE_SIZE];
+static volatile uint32_t queue_head;
+static volatile uint32_t queue_tail;
+static volatile bool     waiting;  ///< The byte at queue_head was sent and not acknowledged yet.
+static volatile uint64_t sent_at;  ///< When it was sent.
 
 /** Sends a command byte to the keyboard and waits for its acknowledgement, with interrupts not yet in use. */
 static bool send(uint8_t byte)
@@ -59,6 +75,34 @@ static bool send(uint8_t byte)
     return false;
 }
 
+/** Sends the byte at the head of the queue, if any. Call with interrupts disabled. */
+static void send_next(void)
+{
+    if(waiting || queue_head == queue_tail) return;
+
+    waiting = true;
+    sent_at = timer_ticks();
+    outb(I8042_DATA, queue[queue_head % QUEUE_SIZE]);
+}
+
+/** Queues command bytes. A byte that was never acknowledged is dropped, so a confused keyboard cannot block. */
+static void enqueue(const uint8_t *bytes, uint32_t count)
+{
+    uint64_t flags = cpu_save_flags_and_disable();
+
+    if(waiting && timer_ticks() - sent_at > ANSWER_WAIT)
+    {
+        waiting = false;
+        queue_head++;
+    }
+
+    for(uint32_t i = 0; i < count && queue_tail - queue_head < QUEUE_SIZE; i++)
+        queue[queue_tail++ % QUEUE_SIZE] = bytes[i];
+
+    send_next();
+    cpu_restore_flags(flags);
+}
+
 static void interrupt(interrupt_frame *frame)
 {
     (void)frame;
@@ -71,8 +115,32 @@ static void interrupt(interrupt_frame *frame)
 
         if(status & I8042_STATUS_AUX) continue;  // The mouse port is not in use yet.
 
+        if(waiting && (byte == ACK || byte == RESEND))
+        {
+            waiting = false;
+
+            if(byte == ACK) queue_head++;
+
+            send_next();
+            continue;
+        }
+
         if(kbd_decode_set1(&decoder, byte, &event) && handler) handler(event);
     }
+}
+
+void ps2kbd_set_leds(uint8_t leds)
+{
+    uint8_t command[2] = {KEYBOARD_LEDS, (uint8_t)(leds & 7)};
+
+    enqueue(command, 2);
+}
+
+void ps2kbd_set_typematic(uint8_t value)
+{
+    uint8_t command[2] = {KEYBOARD_TYPEMATIC, (uint8_t)(value & 0x7F)};
+
+    enqueue(command, 2);
 }
 
 bool ps2kbd_init(ps2kbd_handler on_key)
