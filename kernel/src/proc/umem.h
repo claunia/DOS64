@@ -34,6 +34,7 @@
 #define UMEM_WRITE   0x01
 #define UMEM_EXECUTE 0x02
 #define UMEM_GUARD   0x04  ///< The first page stays unmapped, to catch stack overflows.
+#define UMEM_SYSTEM 0x08  ///< Managed by the kernel, such as a PIB, image or stack: the memory syscalls leave it alone.
 
 /** Makes a region of @p pages pages for @p owner. Returns its first usable address, or 0 without memory. */
 uint64_t umem_alloc(uint64_t pages, uint64_t owner, unsigned flags);
@@ -46,6 +47,9 @@ bool umem_resize(uint64_t address, uint64_t pages);
 
 /** Pages of the region starting at @p address, 0 when there is none. */
 uint64_t umem_pages(uint64_t address);
+
+/** The UMEM_* flags of the region starting at @p address, or 0. */
+unsigned umem_flags(uint64_t address);
 
 /** The owner of the region starting at @p address, or 0. */
 uint64_t umem_owner(uint64_t address);

@@ -181,6 +181,13 @@ uint64_t umem_pages(uint64_t address)
     return r ? r->pages - (r->flags & UMEM_GUARD ? 1 : 0) : 0;
 }
 
+unsigned umem_flags(uint64_t address)
+{
+    region *r = find(address);
+
+    return r ? r->flags : 0;
+}
+
 uint64_t umem_owner(uint64_t address)
 {
     region *r = find(address);

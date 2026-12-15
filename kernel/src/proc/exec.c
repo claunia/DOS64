@@ -134,7 +134,7 @@ static int64_t read_program(const char *path, uint64_t owner, uint64_t *region, 
 
     if(entry.size > PROGRAM_MAX_BYTES || entry.size < 2) return SYSCALL_ERROR(DOS64_E_BAD_FORMAT);
 
-    *region = umem_alloc((entry.size + PAGE_SIZE - 1) / PAGE_SIZE, owner, UMEM_WRITE);
+    *region = umem_alloc((entry.size + PAGE_SIZE - 1) / PAGE_SIZE, owner, UMEM_WRITE | UMEM_SYSTEM);
 
     if(!*region) return SYSCALL_ERROR(DOS64_E_NO_MEMORY);
 
@@ -175,7 +175,7 @@ static int64_t load_image(process *p, const uint8_t *file, size_t size, uint64_t
     *stack_bytes = stack < STACK_MINIMUM ? STACK_DEFAULT : stack > STACK_MAXIMUM ? STACK_MAXIMUM : stack;
 
     uint64_t pages = (image.image_size + PAGE_SIZE - 1) / PAGE_SIZE;
-    uint64_t base  = umem_alloc(pages, p->id, UMEM_WRITE);
+    uint64_t base  = umem_alloc(pages, p->id, UMEM_WRITE | UMEM_SYSTEM);
 
     if(!base) return SYSCALL_ERROR(DOS64_E_NO_MEMORY);
 
@@ -263,7 +263,7 @@ int64_t exec_run(const char *path, const char *command_line, const char *environ
     {
         uint64_t pages = stack_bytes / PAGE_SIZE;
 
-        stack = umem_alloc(pages, child->id, UMEM_WRITE | UMEM_GUARD);
+        stack = umem_alloc(pages, child->id, UMEM_WRITE | UMEM_GUARD | UMEM_SYSTEM);
 
         if(!stack) status = SYSCALL_ERROR(DOS64_E_NO_MEMORY);
 

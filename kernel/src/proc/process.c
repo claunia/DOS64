@@ -95,7 +95,7 @@ process *process_create(process *parent, const char *program, const char *comman
     p->id     = next_id++;
     p->parent = parent;
 
-    uint64_t region = umem_alloc((total + PAGE_SIZE - 1) / PAGE_SIZE, p->id, UMEM_WRITE);
+    uint64_t region = umem_alloc((total + PAGE_SIZE - 1) / PAGE_SIZE, p->id, UMEM_WRITE | UMEM_SYSTEM);
 
     if(!region)
     {
