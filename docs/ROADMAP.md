@@ -413,9 +413,9 @@ hardware or feature does not apply).
 
 ### Additional programs
 
-- [ ] Add 7-Zip as a `third_party/7zip` submodule; document the pinned version (see decision D007)
-- [ ] Build 7-Zip's console program as `7Z.EXE` with the SDK, without the RAR code
-- [ ] LEMU scenario: create, list, test and extract 7z and ZIP archives with long names
+- [ ] Add 7-Zip as a `third_party/7zip` submodule; document the pinned version (see decision D008)
+- [ ] Build 7-Zip's console program as `7Z.EXE` with the SDK, including RAR support
+- [ ] LEMU scenario: create, list, test and extract 7z and ZIP archives with long names; extract a RAR archive
 
 **Exit criteria:** every program has a LEMU scenario, and every stub prints an accurate explanation.
 

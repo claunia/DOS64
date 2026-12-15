@@ -15,8 +15,9 @@ make it, then record it in the [Decision log](#decision-log) at the end in the s
 - **Testable portable core.** Anything that does not touch hardware (filesystems, parsers, loaders, network protocols)
   lives in `lib/`, builds for the host as well, and is unit tested with GoogleTest.
 - **Clean room.** Programs are reimplemented from documentation and observed behaviour. Never copy code from MS-DOS,
-  PC-DOS, DR-DOS or 4DOS sources: their licenses are not GPL-compatible. GPL-compatible projects such as DOSBox Staging
-  may be used as dependencies.
+  PC-DOS, DR-DOS or 4DOS sources.
+- **Third-party code.** Code linked into DOS64 must be compatible with GPL-3.0-or-later, as DOSBox Staging is. Bundled
+  programs that are separate executables only need a license that allows distribution (decision D008).
 
 ## 2. Target and toolchain
 
@@ -453,3 +454,10 @@ LGPL 2.1 or later, with some parts under the BSD 3-clause license, and both are 
 RAR decoder carries the unRAR license restriction, which is not GPL-compatible, so 7-Zip is built without the RAR
 code and cannot extract RAR archives. If 7-Zip ever cannot be included, use Info-ZIP's `unzip` (Info-ZIP license,
 BSD-like and GPL-compatible) instead. If neither can be included, ship no archiver.
+
+### D008: Bundled programs only need a redistributable license
+
+2026-12-15. Supersedes the license reasoning of D007. Programs bundled as separate executables are aggregated with
+DOS64, not linked with it, so their licenses only need to allow distribution. Code linked into DOS64 must still be
+compatible with GPL-3.0-or-later. 7-Zip is therefore built with its RAR support, under the unRAR license restriction
+(the code may not be used to create RAR archives).
