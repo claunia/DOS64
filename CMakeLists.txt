@@ -36,6 +36,8 @@ else()
                             "or with -DDOS64_HOST=ON for the host tools and tests.")
     endif()
 
+    include(Dos64)
+
     add_subdirectory(lib)
     add_subdirectory(boot)
     add_subdirectory(kernel)
