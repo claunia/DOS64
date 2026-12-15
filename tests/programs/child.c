@@ -29,6 +29,11 @@ int main(dos64_pib *pib)
 
     for(const char *p = pib->command_line; *p >= '0' && *p <= '9'; p++) code = code * 10 + (*p - '0');
 
+    // What it writes goes wherever its parent's standard output went.
+    test_write(DOS64_STDOUT, "CHILD.EXE: ");
+    test_write(DOS64_STDOUT, pib->command_line);
+    test_write(DOS64_STDOUT, "\r\n");
+
     // A child is free to change every vector register; its parent must not see it.
     __asm__ volatile("pcmpeqd %%xmm6, %%xmm6\npcmpeqd %%xmm15, %%xmm15" : : : "xmm6", "xmm15");
 

@@ -101,6 +101,9 @@ static inline const char *test_getenv(const dos64_pib *pib, const char *name)
     return NULL;
 }
 
+static inline int64_t test_write(int64_t handle, const char *text)
+{ return DOS64_CALL3(DOS64_SYS_WRITE, handle, text, test_strlen(text)); }
+
 /** The program's entry point calls this. */
 int main(dos64_pib *pib);
 
