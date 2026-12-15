@@ -106,7 +106,7 @@ order, and reads sectors from each.
 ## M5. Filesystems and long file names
 
 - [ ] VFS core: drive table, mount and filesystem driver interface
-- [ ] Path parsing: drive letters, `\` and `/` separators, `.` and `..`, device names, truename (unit tested)
+- [x] Path parsing: drive letters, `\` and `/` separators, `.` and `..`, device names, truename (unit tested)
 - [x] 8.3 name rules, alias generation with numeric tails, wildcard matching (unit tested)
 - [x] Code page and UTF-8 conversion tables (437, 850, 852, 866 and others later)
 - [ ] FAT12/16/32: BPB parsing and FAT chains, read only

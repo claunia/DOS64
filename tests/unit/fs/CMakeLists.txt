@@ -19,4 +19,4 @@
 #
 # Unit tests for lib/fs.
 
-dos64_add_unit_test(fs_tests SOURCES names_tests.cpp LIBRARIES dos64_fs)
+dos64_add_unit_test(fs_tests SOURCES names_tests.cpp path_tests.cpp LIBRARIES dos64_fs)
