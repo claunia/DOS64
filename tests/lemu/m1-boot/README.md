@@ -17,7 +17,7 @@ For the `disk` and `floppy` variants:
    4. `\[boot\] page tables: 4 GiB mapped twice`
    5. `\[boot\] boot services left`
    6. `\[boot\] runtime services moved to the direct map`
-   7. `\[boot\] jumping to the kernel at ffffffff80001000`
+   7. `\[boot\] jumping to the kernel at ffffffff8[0-9a-f]{7}`
    8. `\[kernel\] DOS64 kernel starting`
 4. `vm-power quit`.
 

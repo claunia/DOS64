@@ -1,0 +1,149 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * This file is part of DOS64.
+ * Copyright (c) 2026 Natalia Portillo.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+/**
+ * @file idt.c
+ * @brief Interrupt descriptor table and interrupt dispatch.
+ */
+
+#include "arch/idt.h"
+#include "arch/cpu.h"
+#include "arch/gdt.h"
+#include "core/log.h"
+
+/** One 64-bit interrupt gate. */
+typedef struct __attribute__((packed))
+{
+    uint16_t offset_low;
+    uint16_t selector;
+    uint8_t  ist;
+    uint8_t  type;
+    uint16_t offset_middle;
+    uint32_t offset_high;
+    uint32_t reserved;
+} idt_gate;
+
+typedef struct __attribute__((packed))
+{
+    uint16_t limit;
+    uint64_t base;
+} descriptor_pointer;
+
+/// Entry stubs, one per vector, in isr.S.
+extern const uint64_t isr_stub_table[256];
+
+static idt_gate          idt[256];
+static interrupt_handler handlers[256];
+
+static const char *const names[32] = {
+    "divide error",
+    "debug",
+    "non-maskable interrupt",
+    "breakpoint",
+    "overflow",
+    "bound range exceeded",
+    "invalid opcode",
+    "device not available",
+    "double fault",
+    "coprocessor segment overrun",
+    "invalid TSS",
+    "segment not present",
+    "stack-segment fault",
+    "general protection fault",
+    "page fault",
+    "reserved",
+    "x87 floating-point error",
+    "alignment check",
+    "machine check",
+    "SIMD floating-point error",
+    "virtualization exception",
+    "control protection exception",
+    "reserved",
+    "reserved",
+    "reserved",
+    "reserved",
+    "reserved",
+    "reserved",
+    "hypervisor injection exception",
+    "VMM communication exception",
+    "security exception",
+    "reserved",
+};
+
+const char *exception_name(uint64_t vector) { return vector < 32 ? names[vector] : NULL; }
+
+static void set_gate(uint8_t vector, uint64_t handler, uint8_t ist)
+{
+    idt[vector] = (idt_gate){
+        .offset_low    = (uint16_t)handler,
+        .selector      = GDT_KERNEL_CODE,
+        .ist           = ist,
+        .type          = 0x8E,  // Present, DPL 0, 64-bit interrupt gate
+        .offset_middle = (uint16_t)(handler >> 16),
+        .offset_high   = (uint32_t)(handler >> 32),
+    };
+}
+
+void idt_init(void)
+{
+    for(int vector = 0; vector < 256; vector++)
+    {
+        uint8_t ist = 0;
+
+        if(vector == VECTOR_DOUBLE_FAULT)
+            ist = IST_DOUBLE_FAULT;
+        else if(vector == VECTOR_NMI)
+            ist = IST_NMI;
+        else if(vector == VECTOR_MACHINE_CHECK)
+            ist = IST_MACHINE_CHECK;
+
+        set_gate((uint8_t)vector, isr_stub_table[vector], ist);
+    }
+
+    descriptor_pointer pointer = {.limit = sizeof(idt) - 1, .base = (uint64_t)idt};
+
+    __asm__ volatile("lidt %0" : : "m"(pointer));
+
+    klog("cpu", "IDT loaded");
+}
+
+void idt_set_handler(uint8_t vector, interrupt_handler handler) { handlers[vector] = handler; }
+
+/** Reports an exception nobody handles, then stops the machine. */
+static _Noreturn void unhandled_exception(interrupt_frame *f)
+{
+    klog("cpu", "unhandled exception %llu (%s), error code %llx", (unsigned long long)f->vector,
+         exception_name(f->vector), (unsigned long long)f->error_code);
+    klog("cpu", "rip %016llx cs %04llx rflags %016llx rsp %016llx ss %04llx", (unsigned long long)f->rip,
+         (unsigned long long)f->cs, (unsigned long long)f->rflags, (unsigned long long)f->rsp,
+         (unsigned long long)f->ss);
+    cpu_halt_forever();
+}
+
+/** Called by the entry stubs with the saved registers. */
+void interrupt_dispatch(interrupt_frame *frame)
+{
+    interrupt_handler handler = handlers[frame->vector & 0xFF];
+
+    if(handler)
+        handler(frame);
+    else if(frame->vector < VECTOR_FIRST_IRQ)
+        unhandled_exception(frame);
+    else
+        klog("cpu", "spurious interrupt on vector %llu", (unsigned long long)frame->vector);
+}

@@ -25,6 +25,8 @@
  */
 
 #include "arch/cpu.h"
+#include "arch/gdt.h"
+#include "arch/idt.h"
 #include "core/kernel.h"
 #include "core/log.h"
 #include "dev/serial.h"
@@ -68,6 +70,9 @@ __attribute__((ms_abi)) _Noreturn void kernel_entry(dos64_boot_info *info)
 
     klog("kernel", "kernel at %p, %llu KiB, physical %llx", (void *)info->kernel_virtual,
          (unsigned long long)(info->kernel_size / 1024), (unsigned long long)info->kernel_physical);
+
+    gdt_init();
+    idt_init();
 
     klog("kernel", "halted");
     cpu_halt_forever();

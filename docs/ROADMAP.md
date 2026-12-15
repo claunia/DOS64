@@ -54,7 +54,7 @@ services.
 ## M2. Kernel core
 
 - [x] Kernel entry, `BootInfo` validation, early serial log
-- [ ] GDT and TSS with IST stacks; IDT with exception handlers
+- [x] GDT and TSS with IST stacks; IDT with exception handlers
 - [ ] Panic screen on serial and the framebuffer, with registers and a stack trace
 - [ ] Physical memory manager from the UEFI memory map, with unit tests for the allocator logic
 - [ ] Virtual memory manager: map, unmap and protect pages
