@@ -173,7 +173,7 @@ gets its return code, and installs a TSR that keeps counting timer ticks after t
 - [x] `libdos64`: syscall wrappers and the `<dos64/...>` headers
 - [x] LLVM libc full build with a DOS64 OS layer: string, ctype, stdlib, math
 - [x] LLVM libc: stdio, files, time, errno mapping from DOS errors
-- [ ] POSIX shim: `open`, `read`, `write`, `stat`, `dirent`, `getcwd`, `unistd` basics
+- [x] POSIX shim: `open`, `read`, `write`, `stat`, `dirent`, `getcwd`, `unistd` basics
 - [x] compiler-rt builtins
 - [x] libunwind, libc++abi and libc++ (no threads)
 - [x] `sdk/samples/hello` (C), staged in `\SAMPLES`

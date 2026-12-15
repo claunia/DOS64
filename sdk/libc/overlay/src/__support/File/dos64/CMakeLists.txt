@@ -25,3 +25,17 @@ add_object_library(
     libc.src.__support.File.file
     libc.src.errno.errno
 )
+
+add_object_library(
+  dos64_dir
+  SRCS
+    dir.cpp
+  DEPENDS
+    libc.hdr.types.struct_dirent
+    libc.src.__support.CPP.span
+    libc.src.__support.OSUtil.osutil
+    libc.src.__support.error_or
+    libc.src.__support.macros.config
+    libc.src.__support.File.dir
+    libc.src.string.memory_utils.inline_memcpy
+)

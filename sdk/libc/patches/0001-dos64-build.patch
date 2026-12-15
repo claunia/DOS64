@@ -4,8 +4,8 @@ This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
 Licensed under the Apache License, Version 2.0 with LLVM Exceptions; see <https://llvm.org/LICENSE.txt>.
 
 LLVM libc's build learns the dos64 operating system: LIBC_TARGET_OS_DOS64 selects it while the compiler targets
-x86_64-w64-windows-gnu, LIBC_TARGET_OS_IS_DOS64 reaches the sources, setjmp uses the Microsoft x64 ABI version, and
-malloc comes from DOS64's own heap.
+x86_64-w64-windows-gnu, LIBC_TARGET_OS_IS_DOS64 reaches the sources, setjmp uses the Microsoft x64 ABI version,
+malloc comes from DOS64's own heap, and the POSIX directories DOS64 provides are built.
 
 --- a/cmake/modules/LLVMLibCArchitectures.cmake
 +++ b/cmake/modules/LLVMLibCArchitectures.cmake
@@ -37,6 +37,20 @@ malloc comes from DOS64's own heap.
  
    set(${output_var} ${config_options} PARENT_SCOPE)
  endfunction(_get_compile_options_from_arch)
+--- a/src/CMakeLists.txt
++++ b/src/CMakeLists.txt
+@@ -35,6 +35,11 @@
+   add_subdirectory(semaphore)
+   add_subdirectory(sys)
+   add_subdirectory(termios)
++elseif(${LIBC_TARGET_OS} STREQUAL "dos64")
++  # The POSIX functions DOS64 provides.
++  add_subdirectory(dirent)
++  add_subdirectory(fcntl)
++  add_subdirectory(sys/stat)
+ endif()
+ 
+ if(LIBC_COMPILER_HAS_EXT_VECTOR_TYPE)
 --- a/src/setjmp/CMakeLists.txt
 +++ b/src/setjmp/CMakeLists.txt
 @@ -11,22 +11,28 @@

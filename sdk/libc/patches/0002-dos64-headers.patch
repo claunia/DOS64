@@ -4,7 +4,8 @@ This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
 Licensed under the Apache License, Version 2.0 with LLVM Exceptions; see <https://llvm.org/LICENSE.txt>.
 
 Headers that choose an implementation by operating system learn __DOS64__: its I/O, abort, application properties,
-signals, clocks, errno values (those of Linux, with Linux's message tables), jmp_buf and a 32-bit wint_t.
+signals, clocks, POSIX constants, errno values (those of Linux, with Linux's message tables), jmp_buf and a 32-bit
+wint_t.
 
 --- a/src/__support/OSUtil/io.h
 +++ b/src/__support/OSUtil/io.h
@@ -76,6 +77,45 @@ signals, clocks, errno values (those of Linux, with Linux's message tables), jmp
  #elif defined(__linux__)
  #include "linux/time-macros.h"
  #elif defined(__ELF__)
+--- a/include/llvm-libc-macros/fcntl-macros.h
++++ b/include/llvm-libc-macros/fcntl-macros.h
+@@ -1,7 +1,9 @@
+ #ifndef LLVM_LIBC_MACROS_FCNTL_MACROS_H
+ #define LLVM_LIBC_MACROS_FCNTL_MACROS_H
+ 
+-#ifdef __linux__
++#if defined(__DOS64__)
++#include "dos64/fcntl-macros.h"
++#elif defined(__linux__)
+ #include "linux/fcntl-macros.h"
+ #endif
+ 
+--- a/include/llvm-libc-macros/sys-stat-macros.h
++++ b/include/llvm-libc-macros/sys-stat-macros.h
+@@ -9,7 +9,9 @@
+ #ifndef LLVM_LIBC_MACROS_SYS_STAT_MACROS_H
+ #define LLVM_LIBC_MACROS_SYS_STAT_MACROS_H
+ 
+-#ifdef __linux__
++#if defined(__DOS64__)
++#include "dos64/sys-stat-macros.h"
++#elif defined(__linux__)
+ #include "linux/sys-stat-macros.h"
+ #endif
+ 
+--- a/include/llvm-libc-macros/unistd-macros.h
++++ b/include/llvm-libc-macros/unistd-macros.h
+@@ -1,7 +1,9 @@
+ #ifndef LLVM_LIBC_MACROS_UNISTD_MACROS_H
+ #define LLVM_LIBC_MACROS_UNISTD_MACROS_H
+ 
+-#ifdef __linux__
++#if defined(__DOS64__)
++#include "dos64/unistd-macros.h"
++#elif defined(__linux__)
+ #include "linux/unistd-macros.h"
+ #endif
+ 
 --- a/include/llvm-libc-types/__jmp_buf.h
 +++ b/include/llvm-libc-types/__jmp_buf.h
 @@ -23,7 +23,23 @@

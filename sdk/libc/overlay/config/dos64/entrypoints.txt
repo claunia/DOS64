@@ -43,8 +43,36 @@ set(TARGET_LIBC_ENTRYPOINTS
     libc.src.locale.setlocale
     libc.src.locale.uselocale
 
-    # unistd.h: only environ, which the environment functions need
+    # POSIX, as far as DOS64 goes
+    libc.src.dirent.closedir
+    libc.src.dirent.opendir
+    libc.src.dirent.readdir
+    libc.src.fcntl.creat
+    libc.src.fcntl.fcntl
+    libc.src.fcntl.open
+    libc.src.sys.stat.chmod
+    libc.src.sys.stat.fstat
+    libc.src.sys.stat.lstat
+    libc.src.sys.stat.mkdir
+    libc.src.sys.stat.stat
+    libc.src.unistd.access
+    libc.src.unistd.chdir
+    libc.src.unistd.close
+    libc.src.unistd.dup
+    libc.src.unistd.dup2
     libc.src.unistd.environ
+    libc.src.unistd.fsync
+    libc.src.unistd.ftruncate
+    libc.src.unistd.getcwd
+    libc.src.unistd.getopt
+    libc.src.unistd.getpid
+    libc.src.unistd.getppid
+    libc.src.unistd.isatty
+    libc.src.unistd.lseek
+    libc.src.unistd.read
+    libc.src.unistd.rmdir
+    libc.src.unistd.unlink
+    libc.src.unistd.write
 
     # stdlib.h: DOS64's heap
     libc.src.stdlib.aligned_alloc
