@@ -156,7 +156,7 @@ USB drivers of M11.
 - [x] PE32+ program loading in ring 3, with relocation
 - [x] `EXEC` and `EXIT`, return codes, freeing resources on exit
 - [x] Executable type detection: native, DPMI or 16-bit (the 16-bit and DPMI types report "not supported" until M12)
-- [ ] Critical-error handler hook and the default "Abort, Retry, Ignore, Fail?" prompt
+- [x] Critical-error handler hook and the default "Abort, Retry, Ignore, Fail?" prompt
 - [x] Ctrl-C and Ctrl-Break handling according to `BREAK`
 - [ ] `KeepResident` (TSR)
 - [ ] Hook API: timer, keyboard, idle, Ctrl-C, before and after syscalls, multiplex services

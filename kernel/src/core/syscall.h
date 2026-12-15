@@ -57,6 +57,12 @@ int64_t syscall_fs_error(fs_status status);
 /** Called after every syscall with its number, for the break checks; set once at start-up. */
 extern void (*syscall_after)(syscall_frame *frame, uint64_t number);
 
+/**
+ * Called when a syscall fails, for critical errors: true to run it again; it may change the result. Called with NULL
+ * before each attempt, to forget what earlier ones noted. Set once at start-up.
+ */
+extern bool (*syscall_critical)(int64_t *result);
+
 /** Registers the handler of a function number. */
 void syscall_register(uint16_t number, syscall_handler handler);
 

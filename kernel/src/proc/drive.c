@@ -62,8 +62,6 @@ static int64_t sys_drive_info(syscall_frame *frame)
     fs_volume_info info;
     fs_status      status = vfs_volume(index, &volume);
 
-    if(status == FS_NOT_FOUND) return SYSCALL_ERROR(DOS64_E_NOT_READY);
-
     if(status == FS_OK) status = volume->driver->info(volume, &info);
 
     if(status != FS_OK) return syscall_fs_error(status);

@@ -32,6 +32,7 @@
 #include "core/syscall.h"
 #include "fs/drives.h"
 #include "fs/vfs.h"
+#include "proc/critical.h"
 #include "proc/files.h"
 #include "proc/handles.h"
 #include "proc/process.h"
@@ -206,12 +207,21 @@ int64_t files_read(int64_t handle, void *buffer, size_t length)
 
     if((f->mode & DOS64_OPEN_ACCESS) == DOS64_OPEN_WRITE) return SYSCALL_ERROR(DOS64_E_ACCESS_DENIED);
 
-    if(f->device) return f->device->read(f->device, buffer, length);
+    if(f->device)
+    {
+        int64_t read = f->device->read(f->device, buffer, length);
+
+        if(read < 0) critical_note(0, f->device->name, false, 0);
+
+        return read;
+    }
 
     size_t    done = 0;
     fs_status read = f->volume->driver->file_read(f->file, f->position, buffer, length, &done);
 
     f->position += done;
+
+    if(read == FS_IO_ERROR) critical_note(f->drive, NULL, false, (int64_t)done);
 
     return read == FS_OK ? (int64_t)done : syscall_fs_error(read);
 }
@@ -225,7 +235,14 @@ int64_t files_write(int64_t handle, const void *buffer, size_t length)
 
     if((f->mode & DOS64_OPEN_ACCESS) == DOS64_OPEN_READ) return SYSCALL_ERROR(DOS64_E_ACCESS_DENIED);
 
-    if(f->device) return f->device->write(f->device, buffer, length);
+    if(f->device)
+    {
+        int64_t written = f->device->write(f->device, buffer, length);
+
+        if(written < 0) critical_note(0, f->device->name, true, (int64_t)length);
+
+        return written;
+    }
 
     const fs_driver *d = f->volume->driver;
 
@@ -247,6 +264,8 @@ int64_t files_write(int64_t handle, const void *buffer, size_t length)
     f->position += done;
 
     if(f->position > f->size) f->size = f->position;
+
+    if(written == FS_IO_ERROR || written == FS_READ_ONLY) critical_note(f->drive, NULL, true, (int64_t)done);
 
     // A short write on a full disk is not an error: the count says it.
     return written == FS_OK || (written == FS_NO_SPACE && done) ? (int64_t)done : syscall_fs_error(written);

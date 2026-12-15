@@ -29,6 +29,7 @@
 #include "fs/drives.h"
 #include "fs/vfs.h"
 #include "mm/kheap.h"
+#include "proc/critical.h"
 
 typedef struct
 {
@@ -131,7 +132,12 @@ fs_status vfs_volume(int index, fs_volume **volume)
             base_strlcpy(m->directory, "\\", sizeof(m->directory));
         }
 
-        if(!disk->media_present) return FS_NOT_FOUND;
+        // DOS's "Not ready reading drive A", for the critical-error handler.
+        if(!disk->media_present)
+        {
+            critical_note(index, NULL, false, 0);
+            return FS_NOT_READY;
+        }
     }
 
     if(!m->volume)

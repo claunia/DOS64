@@ -42,13 +42,31 @@ void syscall_register(uint16_t number, syscall_handler handler)
 }
 
 void (*syscall_after)(syscall_frame *frame, uint64_t number);
+bool (*syscall_critical)(int64_t *result);
 
 void syscall_dispatch(syscall_frame *frame)
 {
     uint64_t        number  = frame->rax;
     syscall_handler handler = number < GROUPS * 256 ? table[number >> 8][number & 0xFF] : NULL;
+    int64_t         result  = SYSCALL_ERROR(DOS64_E_INVALID_FUNCTION);
 
-    frame->rax = (uint64_t)(handler ? handler(frame) : SYSCALL_ERROR(DOS64_E_INVALID_FUNCTION));
+    // A critical error may be retried: the arguments are still in the frame.
+    if(handler)
+    {
+        syscall_frame saved = *frame;
+
+        for(;;)
+        {
+            // What an earlier syscall noted does not count.
+            if(syscall_critical) syscall_critical(NULL);
+
+            if((result = handler(frame)) >= 0 || !syscall_critical || !syscall_critical(&result)) break;
+
+            *frame = saved;
+        }
+    }
+
+    frame->rax = (uint64_t)result;
 
     if(syscall_after) syscall_after(frame, number);
 }
@@ -81,6 +99,8 @@ int64_t syscall_fs_error(fs_status status)
             return SYSCALL_ERROR(DOS64_E_NO_MEMORY);
         case FS_UNSUPPORTED:
             return SYSCALL_ERROR(DOS64_E_NOT_SUPPORTED);
+        case FS_NOT_READY:
+            return SYSCALL_ERROR(DOS64_E_NOT_READY);
         case FS_NOT_FS:
         case FS_CORRUPT:
         case FS_IO_ERROR:
