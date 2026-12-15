@@ -80,7 +80,8 @@ test with a readable panic, and powers off on command.
 - [ ] Key translation with the US layout built in; shift states and LEDs; typematic
 - [ ] Type-ahead buffer and key stack
 - [ ] `CON` device: cooked and raw input, line editing, Ctrl-C, Ctrl-Break and Ctrl-S
-- [ ] Built-in debug monitor (reachable over serial) to inspect memory and devices, removable in release builds
+- [ ] Built-in debug monitor: extend the M2 COM1 monitor (`kernel/src/core/monitor.c`) to inspect memory and
+      devices, and make it removable in release builds
 
 **Exit criteria:** text typed on the keyboard echoes on screen in colour, the screen scrolls correctly, and LEMU's
 screen-text tool reads the console text.
