@@ -65,5 +65,18 @@ else()
     add_subdirectory(dosbox)
     add_subdirectory(net)
 
+    if(CMAKE_BUILD_TYPE STREQUAL "Debug")
+        set(DOS64_TEST_PROGRAMS_DEFAULT ON)
+    else()
+        set(DOS64_TEST_PROGRAMS_DEFAULT OFF)
+    endif()
+
+    option(DOS64_TEST_PROGRAMS "Build the runtime test programs and put them in \\TESTS on the images"
+           ${DOS64_TEST_PROGRAMS_DEFAULT})
+
+    if(DOS64_TEST_PROGRAMS)
+        add_subdirectory(tests/programs)
+    endif()
+
     dos64_add_images_target()
 endif()

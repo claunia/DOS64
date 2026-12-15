@@ -35,6 +35,17 @@ function(dos64_add_efi_application target)
     target_link_options(${target} PRIVATE "LINKER:--subsystem,efi_application" "LINKER:--entry,efi_main")
 endfunction()
 
+# Adds a native DOS64 program: a PE32+ console image with base relocations, since every program is moved to where
+# there is room, entered at dos64_start. The program must carry the .dos64 header; the crt0 it links provides it.
+#
+#   dos64_add_program(<target> <sources>...)
+function(dos64_add_program target)
+    add_executable(${target} ${ARGN})
+    set_target_properties(${target} PROPERTIES SUFFIX ".EXE")
+    target_link_options(${target} PRIVATE "LINKER:--subsystem,console" "LINKER:--entry,dos64_start"
+                        "LINKER:--dynamicbase")
+endfunction()
+
 # Virtual address the kernel image is linked at and mapped to.
 set(DOS64_KERNEL_BASE 0xFFFFFFFF80000000)
 
