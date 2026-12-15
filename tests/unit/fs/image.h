@@ -30,6 +30,8 @@
 #include <string>
 #include <vector>
 
+#include <unistd.h>
+
 #include <fs/fs.h>
 
 /** An image file held in memory, read and written through an fs_device. */
@@ -113,6 +115,27 @@ inline std::string image_path(const char *name)
     std::string path = std::string(DOS64_FS_IMAGES) + "/" + name;
 
     return std::ifstream(path) ? path : "";
+}
+
+/** Saves the image and runs fsck.fat on it without changing it. True when it finds nothing wrong or is missing. */
+inline bool fsck_fat_clean(const Image &image)
+{
+    if(std::system("command -v fsck.fat > /dev/null 2>&1") != 0) return true;
+
+    char path[] = "/tmp/dos64-fat-XXXXXX";
+    int  fd     = mkstemp(path);
+
+    if(fd < 0) return false;
+
+    close(fd);
+    image.save(path);
+
+    std::string command = std::string("fsck.fat -n ") + path + " > /dev/null 2>&1";
+    int         result  = std::system(command.c_str());
+
+    unlink(path);
+
+    return result == 0;
 }
 
 #endif  // DOS64_TESTS_UNIT_FS_IMAGE_H

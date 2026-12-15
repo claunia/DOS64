@@ -21,9 +21,7 @@
  * @brief Unit tests for writing FAT volumes; the results are checked by remounting and by fsck.fat.
  */
 
-#include <unistd.h>
 #include <cstdio>
-#include <cstdlib>
 #include <string>
 
 #include <gtest/gtest.h>
@@ -106,24 +104,7 @@ protected:
         return data;
     }
 
-    /** Saves the image and runs fsck.fat on it without changing it. True when it finds nothing wrong. */
-    bool fsck_clean()
-    {
-        if(system("command -v fsck.fat > /dev/null 2>&1") != 0) return true;
-
-        char path[] = "/tmp/dos64-fat-XXXXXX";
-        int  fd     = mkstemp(path);
-
-        close(fd);
-        image.save(path);
-
-        std::string command = std::string("fsck.fat -n ") + path + " > /dev/null 2>&1";
-        int         result  = system(command.c_str());
-
-        unlink(path);
-
-        return result == 0;
-    }
+    bool fsck_clean() { return fsck_fat_clean(image); }
 };
 
 }  // namespace
