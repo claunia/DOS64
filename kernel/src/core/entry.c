@@ -29,6 +29,7 @@
 #include "arch/gdt.h"
 #include "arch/idt.h"
 #include "arch/irq.h"
+#include "console/screen.h"
 #include "core/kernel.h"
 #include "core/log.h"
 #include "core/monitor.h"
@@ -91,6 +92,7 @@ __attribute__((ms_abi)) _Noreturn void kernel_entry(dos64_boot_info *info)
     idt_init();
     pmm_init();
     vmm_init();
+    framebuffer_map_write_combining();
     kheap_init();
     acpi_init();
     irq_init();
@@ -101,6 +103,8 @@ __attribute__((ms_abi)) _Noreturn void kernel_entry(dos64_boot_info *info)
     // Nothing from the firmware's boot services memory is needed any more: the kernel has its own descriptor tables
     // and stacks, and has read the ACPI tables, which live in their own memory.
     pmm_reclaim_boot_memory();
+
+    if(screen_init()) klog("console", "text screen %ux%u", screen_columns(), screen_rows());
 
     monitor_init();
     klog("kernel", "DOS64: kernel ready");

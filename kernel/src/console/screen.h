@@ -1,0 +1,80 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * This file is part of DOS64.
+ * Copyright (c) 2026 Natalia Portillo.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+/**
+ * @file screen.h
+ * @brief The text screen: a grid of character cells drawn on the framebuffer.
+ *
+ * Like VGA text mode, each cell holds a code page 437 character and an attribute: foreground colour in bits 0-3,
+ * background in bits 4-6, and bit 7 for blinking text or, when blinking is off, a bright background. Changes are kept
+ * in the cell grid and drawn in batches, about 60 times a second or when screen_flush() is called.
+ */
+
+#ifndef DOS64_KERNEL_CONSOLE_SCREEN_H
+#define DOS64_KERNEL_CONSOLE_SCREEN_H
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#define SCREEN_COLUMNS  80
+#define SCREEN_MAX_ROWS 50
+
+/// The default attribute: light grey on black.
+#define SCREEN_DEFAULT_ATTRIBUTE 0x07
+
+/** Sets up an 80x25 screen, cleared, with the cursor at the top left. Returns false without a framebuffer. */
+bool screen_init(void);
+
+uint32_t screen_columns(void);
+uint32_t screen_rows(void);
+
+/** Stores one cell. Out of range positions are ignored. */
+void screen_put(uint32_t column, uint32_t row, uint8_t character, uint8_t attribute);
+
+/** Returns a cell as character | attribute << 8, like VGA text memory. */
+uint16_t screen_get(uint32_t column, uint32_t row);
+
+/** Clears the whole screen with @p attribute and moves the cursor to the top left. */
+void screen_clear(uint8_t attribute);
+
+/**
+ * Scrolls the window from (left, top) to (right, bottom), inclusive, by @p lines: up when positive, down when
+ * negative. Lines scrolled in are blank with @p attribute; 0 lines blanks the whole window. Like INT 10h AH=06h/07h.
+ */
+void screen_scroll(uint32_t left, uint32_t top, uint32_t right, uint32_t bottom, int lines, uint8_t attribute);
+
+/** The attribute screen_write() uses. */
+void    screen_set_attribute(uint8_t attribute);
+uint8_t screen_attribute(void);
+
+/** Moves the cursor, clipped to the screen. */
+void screen_set_cursor(uint32_t column, uint32_t row);
+void screen_get_cursor(uint32_t *column, uint32_t *row);
+
+/**
+ * Writes text at the cursor like the BIOS teletype: carriage return, line feed, backspace (moves left without
+ * erasing) and bell are obeyed, every other byte is shown as its code page 437 glyph. Writing past the bottom scrolls
+ * the screen up.
+ */
+void screen_write(const char *text, size_t length);
+
+/** Draws every changed cell now. */
+void screen_flush(void);
+
+#endif  // DOS64_KERNEL_CONSOLE_SCREEN_H
