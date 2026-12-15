@@ -16,4 +16,8 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
-# Hardware drivers.
+#
+# Hardware drivers. Built-in drivers are compiled into the kernel image; loadable .SYS drivers come later.
+
+target_include_directories(kernel PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+target_sources(kernel PRIVATE storage/ramdisk.c)

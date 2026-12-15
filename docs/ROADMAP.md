@@ -97,7 +97,7 @@ console is drawn on a framebuffer.)
 - [ ] ATAPI over AHCI: READ(10), READ TOC, media change
 - [ ] MBR partitions, including extended and logical (parser in `lib/part`, unit tested)
 - [ ] GPT partitions, including CRC checks
-- [ ] RAM disk driver
+- [x] RAM disk driver
 - [ ] Drive letter assignment in DOS order; boot drive from `BootInfo`
 
 **Exit criteria:** the kernel lists every disk, partition and CD-ROM in the LEMU VM, with drive letters in the right
