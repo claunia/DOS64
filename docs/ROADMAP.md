@@ -362,9 +362,14 @@ fully usable.
 
 ## M17. Remaining MS-DOS, PC-DOS and DR-DOS programs
 
-DoubleSpace, DriveSpace, Stacker, SuperStor and DR-DOS TASKMGR are excluded on purpose. Mark each entry as **full**
-(does the real job on DOS64) or **stub** (accepts the command line and explains why the hardware or feature does not
-apply).
+These programs are excluded on purpose:
+
+- DoubleSpace, DriveSpace, Stacker and SuperStor.
+- PC-DOS `E`.
+- DR-DOS `TASKMGR`, `DISKOPT` (a clone of `DEFRAG`) and `NWCACHE` (clashes with `SMARTDRV`, which is implemented).
+
+Mark each entry as **full** (does the real job on DOS64) or **stub** (accepts the command line and explains why the
+hardware or feature does not apply).
 
 ### MS-DOS
 
@@ -383,13 +388,12 @@ apply).
 - [ ] `POWER`
 - [ ] `PRINT`
 - [ ] `QBASIC`
-- [ ] `DEFRAG`, also installed as `DISKOPT` for DR-DOS compatibility (one program, both command lines)
+- [ ] `DEFRAG`
 - [ ] `DOSSHELL`
 - [ ] `SETUP` (installs DOS64 to a disk)
 
 ### PC-DOS
 
-- [ ] `E` editor
 - [ ] `REXX` interpreter
 - [ ] `RAMBOOST`
 - [ ] `XDF`, `XDFCOPY`
@@ -406,7 +410,6 @@ apply).
 - [ ] `CURSOR`
 - [ ] `DOSBOOK`
 - [ ] `FILELINK`
-- [ ] `NWCACHE`
 
 ### Additional programs
 
