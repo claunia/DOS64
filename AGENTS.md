@@ -74,6 +74,10 @@ Imported third-party files keep their original license. Add an SPDX line with th
 DOS64 reimplements MS-DOS, PC-DOS, DR-DOS and 4DOS from documentation and observed behaviour. Never copy, translate or
 paraphrase source code from those products.
 
+The MS-DOS 1.25, 2.0 and 4.0 sources Microsoft released under the MIT license may be read as a reference, to learn
+how MS-DOS did something (data structures, algorithms, edge cases, messages). Their code is still never used in
+DOS64.
+
 ### Third-party code
 
 - **Code linked into DOS64** (the kernel, drivers, `lib/`, the SDK runtime, the shell) must have a license compatible

@@ -15,7 +15,8 @@ make it, then record it in the [Decision log](#decision-log) at the end in the s
 - **Testable portable core.** Anything that does not touch hardware (filesystems, parsers, loaders, network protocols)
   lives in `lib/`, builds for the host as well, and is unit tested with GoogleTest.
 - **Clean room.** Programs are reimplemented from documentation and observed behaviour. Never copy code from MS-DOS,
-  PC-DOS, DR-DOS or 4DOS sources.
+  PC-DOS, DR-DOS or 4DOS sources. The MIT-licensed MS-DOS 1.25, 2.0 and 4.0 sources may be read as a reference for how
+  MS-DOS did things, but their code is never used.
 - **Third-party code.** Code linked into DOS64 must be compatible with GPL-3.0-or-later, as DOSBox Staging is. Bundled
   programs that are separate executables only need a license that allows distribution (decision D008).
 - **FreeDOS first.** Utilities start from FreeDOS programs where possible, then are completed to match the originals
