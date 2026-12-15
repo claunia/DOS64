@@ -111,7 +111,7 @@ order, and reads sectors from each.
 - [x] Code page and UTF-8 conversion tables (437, 850, 852, 866 and others later)
 - [x] FAT12/16/32: BPB parsing and FAT chains, read only
 - [x] FAT: directory reading with VFAT long names
-- [ ] FAT: file and directory creation, writing, deletion and renaming, with long names
+- [x] FAT: file and directory creation, writing, deletion and renaming, with long names
 - [ ] FAT32 FSInfo; volume label and serial number
 - [ ] FAT formatting code (used by `mkimage` and later by `FORMAT`)
 - [ ] ISO9660: volume descriptors, directories and files

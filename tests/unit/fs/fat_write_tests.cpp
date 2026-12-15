@@ -1,0 +1,338 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * This file is part of DOS64.
+ * Copyright (c) 2026 Natalia Portillo.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+/**
+ * @file fat_write_tests.cpp
+ * @brief Unit tests for writing FAT volumes; the results are checked by remounting and by fsck.fat.
+ */
+
+#include <unistd.h>
+#include <cstdio>
+#include <cstdlib>
+#include <string>
+
+#include <gtest/gtest.h>
+
+#include "image.h"
+
+namespace
+{
+
+class FatWrite : public ::testing::TestWithParam<const char *>
+{
+protected:
+    Image      image;
+    fs_volume *volume = nullptr;
+    fs_entry   root{};
+
+    void SetUp() override
+    {
+        std::string path = image_path(GetParam());
+
+        if(path.empty()) GTEST_SKIP() << "test images were not built";
+
+        ASSERT_TRUE(image.load(path));
+        mount();
+    }
+
+    void TearDown() override
+    {
+        if(volume) fs_unmount(volume);
+    }
+
+    void mount()
+    {
+        if(volume) fs_unmount(volume);
+
+        fs_device device = image.device();
+
+        ASSERT_EQ(fs_fat_driver.mount(&device, &volume), FS_OK);
+        ASSERT_EQ(volume->driver->root(volume, &root), FS_OK);
+    }
+
+    const fs_driver *d() { return volume->driver; }
+
+    std::string pattern(size_t size, int seed)
+    {
+        std::string data(size, '\0');
+
+        for(size_t i = 0; i < size; i++) data[i] = (char)((i * 13 + seed) % 251);
+
+        return data;
+    }
+
+    void write_file(const fs_entry &directory, const char *name, const std::string &data)
+    {
+        fs_entry entry;
+        fs_file *file;
+        size_t   done;
+
+        ASSERT_EQ(d()->create(volume, &directory, name, 0, &entry), FS_OK) << name;
+        ASSERT_EQ(d()->file_open(volume, &entry, &file), FS_OK);
+        ASSERT_EQ(d()->file_write(file, 0, data.data(), data.size(), &done), FS_OK);
+        ASSERT_EQ(done, data.size());
+        d()->file_close(file);
+    }
+
+    std::string read_file(const char *path)
+    {
+        fs_entry entry;
+        fs_file *file;
+        size_t   done;
+
+        if(fs_walk(volume, path, &entry) != FS_OK) return "<not found>";
+
+        std::string data(entry.size, '\0');
+
+        EXPECT_EQ(d()->file_open(volume, &entry, &file), FS_OK);
+        EXPECT_EQ(d()->file_read(file, 0, data.data(), data.size(), &done), FS_OK);
+        d()->file_close(file);
+
+        return data;
+    }
+
+    /** Saves the image and runs fsck.fat on it without changing it. True when it finds nothing wrong. */
+    bool fsck_clean()
+    {
+        if(system("command -v fsck.fat > /dev/null 2>&1") != 0) return true;
+
+        char path[] = "/tmp/dos64-fat-XXXXXX";
+        int  fd     = mkstemp(path);
+
+        close(fd);
+        image.save(path);
+
+        std::string command = std::string("fsck.fat -n ") + path + " > /dev/null 2>&1";
+        int         result  = system(command.c_str());
+
+        unlink(path);
+
+        return result == 0;
+    }
+};
+
+}  // namespace
+
+TEST_P(FatWrite, CreateWriteAndReadBack)
+{
+    std::string big = pattern(150000, 1), small = "Written by DOS64\r\n";
+
+    write_file(root, "Created by DOS64.txt", small);
+    write_file(root, "BIG2.BIN", big);
+
+    mount();
+
+    EXPECT_EQ(read_file("\\Created by DOS64.txt"), small);
+    EXPECT_EQ(read_file("\\CREATE~1.TXT"), small);
+    EXPECT_EQ(read_file("\\big2.bin"), big);
+    EXPECT_EQ(read_file("\\README.TXT"), "Hello from DOS64\r\n") << "the existing files are untouched";
+    EXPECT_TRUE(fsck_clean());
+}
+
+TEST_P(FatWrite, DirectoriesAndManyEntries)
+{
+    fs_entry folder, many;
+
+    ASSERT_EQ(d()->create(volume, &root, "New Folder", FS_ATTR_DIRECTORY, &folder), FS_OK);
+
+    for(int i = 0; i < 60; i++)
+    {
+        std::string name = "a rather long file name number " + std::to_string(i) + ".txt";
+
+        write_file(folder, name.c_str(), std::to_string(i));
+    }
+
+    ASSERT_EQ(fs_walk(volume, "\\many", &many), FS_OK);
+    write_file(many, "one more.txt", "more");
+
+    mount();
+
+    EXPECT_EQ(read_file("\\New Folder\\a rather long file name number 42.txt"), "42");
+    EXPECT_EQ(read_file("\\NEWFOL~1\\a rather long file name number 59.txt"), "59");
+    EXPECT_EQ(read_file("\\many\\one more.txt"), "more");
+    EXPECT_EQ(read_file("\\many\\file number 100.txt"), "100");
+    EXPECT_TRUE(fsck_clean());
+}
+
+TEST_P(FatWrite, ExistingNamesAreRefused)
+{
+    fs_entry entry;
+
+    EXPECT_EQ(d()->create(volume, &root, "readme.txt", 0, &entry), FS_EXISTS);
+    EXPECT_EQ(d()->create(volume, &root, "longfi~1.txt", 0, &entry), FS_EXISTS) << "aliases count too";
+    EXPECT_EQ(d()->create(volume, &root, "bad|name", 0, &entry), FS_NAME_INVALID);
+    EXPECT_EQ(d()->create(volume, &root, "..", 0, &entry), FS_NAME_INVALID);
+}
+
+TEST_P(FatWrite, OverwriteExtendAndTruncate)
+{
+    fs_entry entry;
+    fs_file *file;
+    size_t   done;
+
+    write_file(root, "grow.bin", pattern(5000, 2));
+    ASSERT_EQ(fs_walk(volume, "\\grow.bin", &entry), FS_OK);
+    ASSERT_EQ(d()->file_open(volume, &entry, &file), FS_OK);
+
+    // Past the end: the gap reads back as zeros.
+    ASSERT_EQ(d()->file_write(file, 20000, "END", 3, &done), FS_OK);
+    ASSERT_EQ(d()->file_write(file, 100, "middle", 6, &done), FS_OK);
+    d()->file_close(file);
+
+    std::string data = read_file("\\grow.bin");
+
+    ASSERT_EQ(data.size(), 20003u);
+    EXPECT_EQ(data.substr(100, 6), "middle");
+    EXPECT_EQ(data.substr(10000, 4), std::string(4, '\0'));
+    EXPECT_EQ(data.substr(20000), "END");
+
+    ASSERT_EQ(fs_walk(volume, "\\grow.bin", &entry), FS_OK);
+    ASSERT_EQ(d()->file_open(volume, &entry, &file), FS_OK);
+    ASSERT_EQ(d()->file_truncate(file, 700), FS_OK);
+    d()->file_close(file);
+
+    mount();
+
+    data = read_file("\\grow.bin");
+    EXPECT_EQ(data.size(), 700u);
+    EXPECT_EQ(data.substr(100, 6), "middle");
+    EXPECT_TRUE(fsck_clean()) << "the freed clusters are free";
+}
+
+TEST_P(FatWrite, RenameMoveAndRemove)
+{
+    fs_entry entry, target, renamed, dir1;
+
+    ASSERT_EQ(fs_walk(volume, "\\README.TXT", &entry), FS_OK);
+    ASSERT_EQ(d()->rename(volume, &entry, &root, "Read Me Now.txt", &renamed), FS_OK);
+    EXPECT_EQ(read_file("\\Read Me Now.txt"), "Hello from DOS64\r\n");
+    EXPECT_EQ(read_file("\\README.TXT"), "<not found>");
+
+    // Changing only the case keeps the file.
+    ASSERT_EQ(d()->rename(volume, &renamed, &root, "READ ME NOW.TXT", &renamed), FS_OK);
+    EXPECT_EQ(read_file("\\read me now.txt"), "Hello from DOS64\r\n");
+
+    // Moving a directory updates its "..".
+    ASSERT_EQ(d()->create(volume, &root, "Target", FS_ATTR_DIRECTORY, &target), FS_OK);
+    ASSERT_EQ(fs_walk(volume, "\\DIR1", &dir1), FS_OK);
+    ASSERT_EQ(d()->rename(volume, &dir1, &target, "Moved", &renamed), FS_OK);
+    EXPECT_EQ(read_file("\\Target\\Moved\\Nested Directory\\deep.txt"), "Deep inside.\r\n");
+    EXPECT_EQ(read_file("\\Target\\Moved\\..\\..\\Long File Name.txt"), "A file with a long name.\r\n");
+
+    // A directory cannot go inside itself.
+    ASSERT_EQ(fs_walk(volume, "\\Target", &target), FS_OK);
+    ASSERT_EQ(fs_walk(volume, "\\Target\\Moved", &entry), FS_OK);
+    EXPECT_EQ(d()->rename(volume, &target, &entry, "Loop", &renamed), FS_NAME_INVALID);
+
+    // Removing: files, then directories only once empty.
+    ASSERT_EQ(fs_walk(volume, "\\BIG.BIN", &entry), FS_OK);
+    EXPECT_EQ(d()->remove(volume, &entry), FS_OK);
+    EXPECT_EQ(read_file("\\BIG.BIN"), "<not found>");
+    ASSERT_EQ(fs_walk(volume, "\\Target", &entry), FS_OK);
+    EXPECT_EQ(d()->remove(volume, &entry), FS_NOT_EMPTY);
+
+    mount();
+
+    EXPECT_EQ(read_file("\\Target\\Moved\\Nested Directory\\deep.txt"), "Deep inside.\r\n");
+    EXPECT_TRUE(fsck_clean());
+}
+
+TEST_P(FatWrite, AttributesAndTimes)
+{
+    fs_entry entry;
+    fs_time  when = {1999, 12, 31, 23, 59, 58, 0};
+
+    ASSERT_EQ(fs_walk(volume, "\\README.TXT", &entry), FS_OK);
+    ASSERT_EQ(d()->set_attributes(volume, &entry, FS_ATTR_READ_ONLY | FS_ATTR_HIDDEN), FS_OK);
+    ASSERT_EQ(d()->set_times(volume, &entry, nullptr, &when, nullptr), FS_OK);
+
+    mount();
+
+    ASSERT_EQ(fs_walk(volume, "\\README.TXT", &entry), FS_OK);
+    EXPECT_EQ(entry.attributes, FS_ATTR_READ_ONLY | FS_ATTR_HIDDEN);
+    EXPECT_EQ(entry.modified.year, 1999);
+    EXPECT_EQ(entry.modified.second, 58);
+}
+
+TEST_P(FatWrite, ReadOnlyDevices)
+{
+    fs_device  device = image.device(true);
+    fs_volume *read_only;
+    fs_entry   entry, top;
+
+    ASSERT_EQ(fs_fat_driver.mount(&device, &read_only), FS_OK);
+    read_only->driver->root(read_only, &top);
+    EXPECT_EQ(read_only->driver->create(read_only, &top, "x.txt", 0, &entry), FS_READ_ONLY);
+    fs_unmount(read_only);
+}
+
+INSTANTIATE_TEST_SUITE_P(Images, FatWrite, ::testing::Values("fat12.img", "fat16.img", "fat32.img"));
+
+TEST(FatWriteLimits, FullDiskAndFullRoot)
+{
+    Image      image;
+    fs_volume *volume;
+    fs_entry   root, entry;
+
+    std::string path = image_path("fat12.img");
+
+    if(path.empty()) GTEST_SKIP();
+
+    ASSERT_TRUE(image.load(path));
+
+    fs_device device = image.device();
+
+    ASSERT_EQ(fs_fat_driver.mount(&device, &volume), FS_OK);
+    volume->driver->root(volume, &root);
+
+    // A floppy's root holds 224 entries; short names take one each.
+    fs_status status = FS_OK;
+    int       made   = 0;
+
+    for(int i = 0; i < 300 && status == FS_OK; i++)
+    {
+        char name[16];
+
+        snprintf(name, sizeof(name), "F%d.TXT", i);
+        status = volume->driver->create(volume, &root, name, 0, &entry);
+
+        if(status == FS_OK) made++;
+    }
+
+    EXPECT_EQ(status, FS_NO_SPACE);
+    EXPECT_GT(made, 200);
+
+    // Filling the disk.
+    fs_entry    many, big;
+    fs_file    *file;
+    size_t      done;
+    std::string chunk(65536, 'x');
+
+    ASSERT_EQ(fs_walk(volume, "\\many", &many), FS_OK);
+    ASSERT_EQ(volume->driver->create(volume, &many, "huge.bin", 0, &big), FS_OK);
+    ASSERT_EQ(volume->driver->file_open(volume, &big, &file), FS_OK);
+
+    uint64_t offset = 0;
+
+    while((status = volume->driver->file_write(file, offset, chunk.data(), chunk.size(), &done)) == FS_OK)
+        offset += done;
+
+    EXPECT_EQ(status, FS_NO_SPACE);
+    volume->driver->file_close(file);
+    fs_unmount(volume);
+}

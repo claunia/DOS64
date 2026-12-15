@@ -58,6 +58,10 @@ typedef struct
 
     uint8_t *fat_cache;
     uint64_t fat_cached;  ///< FAT sector held in fat_cache, or UINT64_MAX.
+
+    uint32_t next_free;     ///< Where to look for a free cluster first.
+    int64_t  free_count;    ///< Free clusters, or -1 when not known.
+    bool     fsinfo_stale;  ///< The FAT32 FSInfo free count was marked unknown.
 } fat_volume;
 
 struct fs_dir
@@ -80,6 +84,10 @@ struct fs_file
     uint32_t    cluster;  ///< Cluster number of the cluster_index-th cluster, for sequential access.
     uint32_t    cluster_index;
     uint8_t    *sector;
+    uint32_t    parent;    ///< Directory holding the file's entry.
+    uint64_t    position;  ///< Index of the entry there.
+    uint8_t     attributes;
+    bool        changed;  ///< Size or clusters changed: the entry must be written on close.
 };
 
 static uint16_t get16(const uint8_t *p) { return (uint16_t)(p[0] | p[1] << 8); }
@@ -95,6 +103,24 @@ static bool read_sectors(fat_volume *v, uint64_t sector, uint32_t count, void *b
 {
     return v->common.device.read(v->common.device.context, sector * v->device_per_sector, count * v->device_per_sector,
                                  buffer);
+}
+
+static bool write_sectors(fat_volume *v, uint64_t sector, uint32_t count, const void *buffer)
+{
+    return v->common.device.write(v->common.device.context, sector * v->device_per_sector, count * v->device_per_sector,
+                                  buffer);
+}
+
+static void put16(uint8_t *p, uint32_t v)
+{
+    p[0] = (uint8_t)v;
+    p[1] = (uint8_t)(v >> 8);
+}
+
+static void put32(uint8_t *p, uint32_t v)
+{
+    put16(p, v);
+    put16(p + 2, v >> 16);
 }
 
 static uint64_t cluster_sector(const fat_volume *v, uint32_t cluster)
@@ -160,6 +186,166 @@ static fs_status fat_get(fat_volume *v, uint32_t cluster, uint32_t *value)
         if(!fat_byte(v, (uint64_t)cluster * width + i, &b[i])) return FS_IO_ERROR;
 
     *value = width == 2 ? get16(b) : get32(b) & 0x0FFFFFFF;
+
+    return FS_OK;
+}
+
+/** Changes one byte of the FAT, in every copy of it. */
+static bool fat_set_byte(fat_volume *v, uint64_t offset, uint8_t value)
+{
+    uint8_t ignored;
+
+    if(!fat_byte(v, offset, &ignored)) return false;
+
+    v->fat_cache[offset % v->bytes_per_sector] = value;
+
+    uint64_t relative = v->fat_cached - v->fat_start;
+
+    for(uint32_t copy = 0; copy < v->fats; copy++)
+        if(!write_sectors(v, v->fat_start + (uint64_t)copy * v->fat_sectors + relative, 1, v->fat_cache)) return false;
+
+    return true;
+}
+
+/**
+ * Marks the FAT32 FSInfo free cluster count as unknown before the first change to the FAT, so that a volume left
+ * without a later flush never claims a wrong count.
+ */
+static void fsinfo_mark_stale(fat_volume *v)
+{
+    if(v->type != 32 || v->fsinfo_stale) return;
+
+    v->fsinfo_stale = true;
+
+    if(v->fsinfo_sector == 0 || v->fsinfo_sector == 0xFFFF) return;
+
+    uint8_t *sector = allocate(v, v->bytes_per_sector);
+
+    if(!sector) return;
+
+    if(read_sectors(v, v->fsinfo_sector, 1, sector) && get32(sector) == 0x41615252 &&
+       get32(sector + 484) == 0x61417272 && get32(sector + 488) != 0xFFFFFFFF)
+    {
+        put32(sector + 488, 0xFFFFFFFF);
+        write_sectors(v, v->fsinfo_sector, 1, sector);
+    }
+
+    release(v, sector);
+}
+
+/** Sets the FAT entry of a cluster. */
+static fs_status fat_set(fat_volume *v, uint32_t cluster, uint32_t value)
+{
+    uint8_t b[4];
+
+    fsinfo_mark_stale(v);
+
+    if(v->type == 12)
+    {
+        uint64_t offset = cluster + cluster / 2;
+
+        if(!fat_byte(v, offset, &b[0]) || !fat_byte(v, offset + 1, &b[1])) return FS_IO_ERROR;
+
+        uint32_t pair = (uint32_t)b[0] | (uint32_t)b[1] << 8;
+
+        pair = cluster & 1 ? (pair & 0x000F) | (value & 0xFFF) << 4 : (pair & 0xF000) | (value & 0xFFF);
+
+        return fat_set_byte(v, offset, (uint8_t)pair) && fat_set_byte(v, offset + 1, (uint8_t)(pair >> 8))
+                   ? FS_OK
+                   : FS_IO_ERROR;
+    }
+
+    uint32_t width = v->type == 16 ? 2 : 4;
+
+    // FAT32 entries keep their top four bits.
+    if(width == 4)
+    {
+        uint32_t  old;
+        fs_status status = fat_get(v, cluster, &old);
+
+        if(status != FS_OK) return status;
+
+        if(!fat_byte(v, (uint64_t)cluster * 4 + 3, &b[3])) return FS_IO_ERROR;
+
+        value = (value & 0x0FFFFFFF) | (uint32_t)(b[3] & 0xF0) << 24;
+    }
+
+    for(uint32_t i = 0; i < width; i++)
+        if(!fat_set_byte(v, (uint64_t)cluster * width + i, (uint8_t)(value >> (8 * i)))) return FS_IO_ERROR;
+
+    return FS_OK;
+}
+
+static uint32_t end_of_chain_value(const fat_volume *v)
+{ return v->type == 12 ? 0xFFF : v->type == 16 ? 0xFFFF : 0x0FFFFFFF; }
+
+/** Writes zeros over a whole cluster. */
+static fs_status zero_cluster(fat_volume *v, uint32_t cluster)
+{
+    uint8_t *zeros = allocate(v, v->bytes_per_sector * v->device_per_sector);
+
+    if(!zeros) return FS_NO_MEMORY;
+
+    base_memset(zeros, 0, v->bytes_per_sector * v->device_per_sector);
+
+    bool ok = true;
+
+    for(uint32_t i = 0; i < v->sectors_per_cluster && ok; i++)
+        ok = write_sectors(v, cluster_sector(v, cluster) + i, 1, zeros);
+
+    release(v, zeros);
+
+    return ok ? FS_OK : FS_IO_ERROR;
+}
+
+/** Takes a free cluster, marks it as the end of a chain and links it after @p previous when that is not 0. */
+static fs_status allocate_cluster(fat_volume *v, uint32_t previous, uint32_t *cluster)
+{
+    if(!valid_cluster(v, v->next_free)) v->next_free = 2;
+
+    for(uint32_t tried = 0, c = v->next_free; tried < v->clusters; tried++, c = c == v->clusters + 1 ? 2 : c + 1)
+    {
+        uint32_t  value;
+        fs_status status = fat_get(v, c, &value);
+
+        if(status != FS_OK) return status;
+
+        if(value) continue;
+
+        if((status = fat_set(v, c, end_of_chain_value(v))) != FS_OK) return status;
+
+        if(previous && (status = fat_set(v, previous, c)) != FS_OK) return status;
+
+        v->next_free = c == v->clusters + 1 ? 2 : c + 1;
+
+        if(v->free_count > 0) v->free_count--;
+
+        *cluster = c;
+
+        return FS_OK;
+    }
+
+    return FS_NO_SPACE;
+}
+
+/** Frees every cluster of a chain. */
+static fs_status free_chain(fat_volume *v, uint32_t cluster)
+{
+    for(uint32_t guard = 0; valid_cluster(v, cluster) && guard <= v->clusters; guard++)
+    {
+        uint32_t  next;
+        fs_status status = fat_get(v, cluster, &next);
+
+        if(status != FS_OK) return status;
+
+        if((status = fat_set(v, cluster, 0)) != FS_OK) return status;
+
+        if(v->free_count >= 0) v->free_count++;
+
+        if(end_of_chain(v, next)) break;
+
+        cluster = next;
+    }
 
     return FS_OK;
 }
@@ -415,6 +601,585 @@ static void fat_dir_close(fs_dir *d)
     release(d->volume, d);
 }
 
+/** Writes back the sector holding the entry dir_entry() last returned. */
+static fs_status dir_store(fs_dir *d)
+{ return write_sectors(d->volume, d->sector_number, 1, d->sector) ? FS_OK : FS_IO_ERROR; }
+
+/** Opens a directory by its first cluster, 0 for the root. */
+static fs_status dir_open_cluster(fat_volume *v, uint32_t start, fs_dir **dir)
+{
+    fs_entry directory;
+
+    base_memset(&directory, 0, sizeof(directory));
+    directory.attributes = FS_ATTR_DIRECTORY;
+    directory.id         = start;
+
+    return fat_dir_open(&v->common, &directory, dir);
+}
+
+static void encode_time(const fs_time *t, uint16_t *date, uint16_t *time, uint8_t *tenths)
+{
+    if(!t->year || t->year < 1980)
+    {
+        *date = *time = 0;
+
+        if(tenths) *tenths = 0;
+
+        return;
+    }
+
+    *date = (uint16_t)((t->year - 1980) << 9 | t->month << 5 | t->day);
+    *time = (uint16_t)(t->hour << 11 | t->minute << 5 | t->second / 2);
+
+    if(tenths) *tenths = (uint8_t)((t->second & 1) * 100 + t->hundredths);
+}
+
+static void now(fat_volume *v, fs_time *time)
+{
+    base_memset(time, 0, sizeof(*time));
+
+    if(v->common.device.now) v->common.device.now(time);
+}
+
+/** Finds @p count free consecutive entries, growing the directory when it is full. */
+static fs_status find_free_run(fs_dir *d, uint32_t count, uint32_t *start)
+{
+    fat_volume *v   = d->volume;
+    uint32_t    run = 0;
+
+    for(uint32_t index = 0;; index++)
+    {
+        uint8_t  *e;
+        fs_status status = dir_entry(d, index, &e);
+
+        if(status == FS_END)
+        {
+            // The fixed root of FAT12/16 cannot grow; other directories get another cluster.
+            if(d->start == 0 && v->type != 32) return FS_NO_SPACE;
+
+            uint32_t last = d->start ? d->start : v->root_cluster, cluster = 0, at = 0;
+
+            for(uint32_t next; next_cluster(v, last, &next) == FS_OK; last = next)
+                if(++at > v->clusters) return FS_CORRUPT;
+
+            if((status = allocate_cluster(v, last, &cluster)) != FS_OK) return status;
+            if((status = zero_cluster(v, cluster)) != FS_OK) return status;
+
+            d->cluster = 0;
+            status     = dir_entry(d, index, &e);
+        }
+
+        if(status != FS_OK) return status;
+
+        if(e[0] == 0x00 || e[0] == 0xE5)
+        {
+            if(++run == count)
+            {
+                *start = index + 1 - count;
+                return FS_OK;
+            }
+        }
+        else
+            run = 0;
+    }
+}
+
+typedef struct
+{
+    fat_volume *volume;
+    uint32_t    directory;
+} short_search;
+
+/** Tells whether a short name is already used in a directory, for making aliases. */
+static bool short_taken(void *context, const uint8_t name[FS_SHORT_NAME])
+{
+    short_search *search = context;
+    fs_dir       *d;
+    bool          taken = false;
+
+    if(dir_open_cluster(search->volume, search->directory, &d) != FS_OK) return true;
+
+    for(uint32_t i = 0;; i++)
+    {
+        uint8_t *e;
+
+        if(dir_entry(d, i, &e) != FS_OK || e[0] == 0x00) break;
+
+        if(e[0] != 0xE5 && (e[11] & 0x3F) != ATTR_LONG_NAME && !base_memcmp(e, name, FS_SHORT_NAME))
+        {
+            taken = true;
+            break;
+        }
+    }
+
+    fat_dir_close(d);
+
+    return taken;
+}
+
+/** Checks a long name: no control or reserved characters, not "." or "..", at most 255 UTF-16 units. */
+static fs_status clean_name(const char *name, char *out, size_t size, uint16_t *utf16, size_t *units)
+{
+    size_t length = base_strlen(name);
+
+    // Windows drops trailing dots and spaces.
+    while(length && (name[length - 1] == '.' || name[length - 1] == ' ')) length--;
+
+    if(!length || length >= size) return FS_NAME_INVALID;
+
+    for(size_t i = 0; i < length; i++)
+    {
+        unsigned char c = (unsigned char)name[i];
+
+        if(c < 0x20 || base_strchr("\\/:*?\"<>|", c)) return FS_NAME_INVALID;
+    }
+
+    base_memcpy(out, name, length);
+    out[length] = '\0';
+
+    *units = nls_utf8_to_utf16(out, utf16, 255);
+
+    return *units == (size_t)-1 ? FS_NAME_INVALID : FS_OK;
+}
+
+/** What a new short entry holds. */
+typedef struct
+{
+    uint8_t  attributes;
+    uint32_t first;
+    uint32_t size;
+    fs_time  created;
+    fs_time  modified;
+    fs_time  accessed;
+} entry_data;
+
+static void fill_short(fat_volume *v, uint8_t *e, const uint8_t name[FS_SHORT_NAME], const entry_data *data)
+{
+    uint16_t date, time;
+    uint8_t  tenths;
+
+    base_memset(e, 0, ENTRY_SIZE);
+    base_memcpy(e, name, FS_SHORT_NAME);
+    e[11] = data->attributes;
+    encode_time(&data->created, &date, &time, &tenths);
+    e[13] = tenths;
+    put16(e + 14, time);
+    put16(e + 16, date);
+    encode_time(&data->accessed, &date, &time, NULL);
+    put16(e + 18, date);
+
+    if(v->type == 32) put16(e + 20, data->first >> 16);
+
+    encode_time(&data->modified, &date, &time, NULL);
+    put16(e + 22, time);
+    put16(e + 24, date);
+    put16(e + 26, data->first);
+    put32(e + 28, data->size);
+}
+
+/**
+ * Writes the entries of a new name in a directory: long name entries when it needs them, then the short entry.
+ * Fills @p made with the new entry.
+ */
+static fs_status add_entry(fat_volume *v, uint32_t directory, const char *name, const entry_data *data, fs_entry *made)
+{
+    char     clean[FS_NAME_MAX];
+    uint16_t utf16[256];
+    size_t   units;
+    uint8_t  short_name[FS_SHORT_NAME];
+
+    fs_status status = clean_name(name, clean, sizeof(clean), utf16, &units);
+
+    if(status != FS_OK) return status;
+
+    bool         needs_long = fs_name_needs_long(clean, v->common.device.codepage);
+    short_search search     = {v, directory};
+
+    if(!needs_long)
+    {
+        fs_short_name_parse(clean, v->common.device.codepage, short_name);
+
+        if(short_taken(&search, short_name)) return FS_EXISTS;
+    }
+    else if(!fs_alias_make(clean, v->common.device.codepage, short_taken, &search, short_name))
+        return FS_EXISTS;
+
+    uint32_t parts = needs_long ? (uint32_t)((units + 12) / 13) : 0;
+    fs_dir  *d;
+    uint32_t start;
+
+    if((status = dir_open_cluster(v, directory, &d)) != FS_OK) return status;
+
+    status = find_free_run(d, parts + 1, &start);
+
+    uint8_t checksum = short_checksum(short_name);
+
+    for(uint32_t i = 0; i < parts && status == FS_OK; i++)
+    {
+        static const uint8_t offsets[13] = {1, 3, 5, 7, 9, 14, 16, 18, 20, 22, 24, 28, 30};
+        uint32_t             sequence    = parts - i;  // Stored last part first.
+        uint8_t             *e;
+
+        if((status = dir_entry(d, start + i, &e)) != FS_OK) break;
+
+        base_memset(e, 0, ENTRY_SIZE);
+        e[0]  = (uint8_t)(sequence | (i == 0 ? LFN_LAST : 0));
+        e[11] = ATTR_LONG_NAME;
+        e[13] = checksum;
+
+        // After the name: one 0 unit, then 0xFFFF padding.
+        for(uint32_t c = 0; c < 13; c++)
+        {
+            size_t   at    = (sequence - 1) * 13 + c;
+            uint16_t value = at < units ? utf16[at] : at == units ? 0x0000 : 0xFFFF;
+
+            put16(e + offsets[c], value);
+        }
+
+        status = dir_store(d);
+    }
+
+    if(status == FS_OK)
+    {
+        uint8_t *e;
+
+        if((status = dir_entry(d, start + parts, &e)) == FS_OK)
+        {
+            fill_short(v, e, short_name, data);
+            status = dir_store(d);
+        }
+    }
+
+    fat_dir_close(d);
+
+    if(status != FS_OK) return status;
+
+    base_memset(made, 0, sizeof(*made));
+    base_strlcpy(made->name, clean, sizeof(made->name));
+    fs_short_name_format(short_name, v->common.device.codepage, made->short_name, sizeof(made->short_name));
+    made->attributes = data->attributes;
+    made->size       = data->attributes & FS_ATTR_DIRECTORY ? 0 : data->size;
+    made->id         = data->first;
+    made->parent     = directory;
+    made->position   = start + parts;
+    made->created    = data->created;
+    made->modified   = data->modified;
+    made->accessed   = data->accessed;
+
+    return FS_OK;
+}
+
+/** Marks an entry, and the long name entries that belong to it, deleted. */
+static fs_status delete_entries(fat_volume *v, uint32_t directory, uint64_t position)
+{
+    fs_dir  *d;
+    uint8_t *e;
+
+    fs_status status = dir_open_cluster(v, directory, &d);
+
+    if(status != FS_OK) return status;
+
+    if((status = dir_entry(d, (uint32_t)position, &e)) == FS_OK)
+    {
+        uint8_t checksum = short_checksum(e);
+
+        e[0]   = 0xE5;
+        status = dir_store(d);
+
+        for(uint32_t i = (uint32_t)position; i-- > 0 && status == FS_OK;)
+        {
+            if((status = dir_entry(d, i, &e)) != FS_OK) break;
+
+            if(e[0] == 0xE5 || (e[11] & 0x3F) != ATTR_LONG_NAME || e[13] != checksum) break;
+
+            bool last = e[0] & LFN_LAST;
+
+            e[0]   = 0xE5;
+            status = dir_store(d);
+
+            if(last) break;
+        }
+    }
+
+    fat_dir_close(d);
+
+    return status;
+}
+
+/** Rewrites fields of an existing short entry through @p change. */
+static fs_status update_entry(fat_volume *v, uint32_t directory, uint64_t position,
+                              void (*change)(fat_volume *v, uint8_t *e, const void *context), const void *context)
+{
+    fs_dir  *d;
+    uint8_t *e;
+
+    fs_status status = dir_open_cluster(v, directory, &d);
+
+    if(status != FS_OK) return status;
+
+    if((status = dir_entry(d, (uint32_t)position, &e)) == FS_OK)
+    {
+        change(v, e, context);
+        status = dir_store(d);
+    }
+
+    fat_dir_close(d);
+
+    return status;
+}
+
+static bool writable(const fat_volume *v) { return !v->common.device.read_only; }
+
+static fs_status fat_create(fs_volume *volume, const fs_entry *directory, const char *name, uint8_t attributes,
+                            fs_entry *created)
+{
+    fat_volume *v = (fat_volume *)volume;
+    fs_entry    existing;
+
+    if(!writable(v)) return FS_READ_ONLY;
+    if(!(directory->attributes & FS_ATTR_DIRECTORY)) return FS_NOT_DIRECTORY;
+
+    fs_status status = fs_lookup(volume, directory, name, &existing);
+
+    if(status == FS_OK) return FS_EXISTS;
+    if(status != FS_NOT_FOUND) return status;
+
+    entry_data data = {.attributes = attributes & (FS_ATTR_READ_ONLY | FS_ATTR_HIDDEN | FS_ATTR_SYSTEM |
+                                                   FS_ATTR_DIRECTORY | FS_ATTR_ARCHIVE)};
+
+    now(v, &data.created);
+    data.modified = data.accessed = data.created;
+
+    if(!(attributes & FS_ATTR_DIRECTORY)) data.attributes |= FS_ATTR_ARCHIVE;
+
+    // A directory starts with one cluster holding "." and "..".
+    if(attributes & FS_ATTR_DIRECTORY)
+    {
+        if((status = allocate_cluster(v, 0, &data.first)) != FS_OK) return status;
+
+        if((status = zero_cluster(v, data.first)) != FS_OK)
+        {
+            free_chain(v, data.first);
+            return status;
+        }
+
+        fs_dir    *d;
+        uint8_t   *e;
+        entry_data dot = data, dotdot = data;
+
+        dotdot.first = (uint32_t)directory->id;
+
+        if((status = dir_open_cluster(v, data.first, &d)) == FS_OK)
+        {
+            if((status = dir_entry(d, 0, &e)) == FS_OK)
+            {
+                fill_short(v, e, (const uint8_t *)".          ", &dot);
+                fill_short(v, e + ENTRY_SIZE, (const uint8_t *)"..         ", &dotdot);
+                status = dir_store(d);
+            }
+
+            fat_dir_close(d);
+        }
+
+        if(status != FS_OK)
+        {
+            free_chain(v, data.first);
+            return status;
+        }
+    }
+
+    status = add_entry(v, (uint32_t)directory->id, name, &data, created);
+
+    if(status != FS_OK && data.first) free_chain(v, data.first);
+
+    return status;
+}
+
+/** True when a directory holds nothing but "." and "..". */
+static fs_status directory_empty(fat_volume *v, const fs_entry *entry, bool *empty)
+{
+    fs_dir  *d;
+    fs_entry child;
+
+    fs_status status = fat_dir_open(&v->common, entry, &d);
+
+    if(status != FS_OK) return status;
+
+    *empty = true;
+
+    while((status = fat_dir_read(d, &child)) == FS_OK)
+        if(base_strcmp(child.short_name, ".") && base_strcmp(child.short_name, ".."))
+        {
+            *empty = false;
+            break;
+        }
+
+    fat_dir_close(d);
+
+    return status == FS_END || status == FS_OK ? FS_OK : status;
+}
+
+static fs_status fat_remove(fs_volume *volume, const fs_entry *entry)
+{
+    fat_volume *v = (fat_volume *)volume;
+
+    if(!writable(v)) return FS_READ_ONLY;
+    if(entry->name[0] == '\\' && !entry->name[1]) return FS_READ_ONLY;  // The root
+
+    if(entry->attributes & FS_ATTR_DIRECTORY)
+    {
+        bool      empty;
+        fs_status status = directory_empty(v, entry, &empty);
+
+        if(status != FS_OK) return status;
+        if(!empty) return FS_NOT_EMPTY;
+    }
+
+    fs_status status = delete_entries(v, (uint32_t)entry->parent, entry->position);
+
+    if(status == FS_OK && entry->id) status = free_chain(v, (uint32_t)entry->id);
+
+    return status;
+}
+
+static void set_dotdot(fat_volume *v, uint8_t *e, const void *context)
+{
+    uint32_t parent = *(const uint32_t *)context;
+
+    if(v->type == 32) put16(e + 20, parent >> 16);
+
+    put16(e + 26, parent);
+}
+
+static fs_status fat_rename(fs_volume *volume, const fs_entry *entry, const fs_entry *directory, const char *name,
+                            fs_entry *renamed)
+{
+    fat_volume *v = (fat_volume *)volume;
+    fs_entry    existing;
+
+    if(!writable(v)) return FS_READ_ONLY;
+    if(!(directory->attributes & FS_ATTR_DIRECTORY)) return FS_NOT_DIRECTORY;
+
+    // A directory cannot move into itself or below itself: walk up from the target through "..".
+    if(entry->attributes & FS_ATTR_DIRECTORY)
+        for(uint32_t up = (uint32_t)directory->id, guard = 0; up && guard <= v->clusters; guard++)
+        {
+            if(up == entry->id) return FS_NAME_INVALID;
+
+            fs_dir  *d;
+            uint8_t *e;
+
+            if(dir_open_cluster(v, up, &d) != FS_OK) break;
+
+            bool ok = dir_entry(d, 1, &e) == FS_OK;
+
+            up = ok ? (v->type == 32 ? (uint32_t)get16(e + 20) << 16 : 0) | get16(e + 26) : 0;
+
+            if(v->type == 32 && up == v->root_cluster) up = 0;
+
+            fat_dir_close(d);
+        }
+
+    // Another entry may not have the name; the same one may, to change its case.
+    fs_status status = fs_lookup(volume, directory, name, &existing);
+
+    if(status == FS_OK && !(existing.parent == entry->parent && existing.position == entry->position)) return FS_EXISTS;
+    if(status != FS_OK && status != FS_NOT_FOUND) return status;
+
+    entry_data data = {entry->attributes, (uint32_t)entry->id, (uint32_t)entry->size,
+                       entry->created,    entry->modified,     entry->accessed};
+
+    // The old entries go first, so a case-only rename can reuse its own short name.
+    if((status = delete_entries(v, (uint32_t)entry->parent, entry->position)) != FS_OK) return status;
+
+    status = add_entry(v, (uint32_t)directory->id, name, &data, renamed);
+
+    // Without room for the new name, the entry goes back where it was rather than being lost.
+    if(status != FS_OK)
+    {
+        fs_entry restored;
+
+        add_entry(v, (uint32_t)entry->parent, entry->name, &data, &restored);
+        return status;
+    }
+
+    if((entry->attributes & FS_ATTR_DIRECTORY) && entry->parent != directory->id && entry->id)
+    {
+        uint32_t parent = (uint32_t)directory->id;
+
+        status = update_entry(v, (uint32_t)entry->id, 1, set_dotdot, &parent);
+    }
+
+    return status;
+}
+
+static void set_attribute_byte(fat_volume *v, uint8_t *e, const void *context)
+{
+    (void)v;
+
+    uint8_t value = *(const uint8_t *)context;
+
+    e[11] = (uint8_t)((e[11] & (FS_ATTR_DIRECTORY | FS_ATTR_VOLUME)) |
+                      (value & (FS_ATTR_READ_ONLY | FS_ATTR_HIDDEN | FS_ATTR_SYSTEM | FS_ATTR_ARCHIVE)));
+}
+
+static fs_status fat_set_attributes(fs_volume *volume, const fs_entry *entry, uint8_t attributes)
+{
+    fat_volume *v = (fat_volume *)volume;
+
+    if(!writable(v)) return FS_READ_ONLY;
+    if(entry->name[0] == '\\' && !entry->name[1]) return FS_UNSUPPORTED;
+
+    return update_entry(v, (uint32_t)entry->parent, entry->position, set_attribute_byte, &attributes);
+}
+
+typedef struct
+{
+    const fs_time *created, *modified, *accessed;
+} time_change;
+
+static void set_time_fields(fat_volume *v, uint8_t *e, const void *context)
+{
+    (void)v;
+
+    const time_change *change = context;
+    uint16_t           date, time;
+    uint8_t            tenths;
+
+    if(change->created)
+    {
+        encode_time(change->created, &date, &time, &tenths);
+        e[13] = tenths;
+        put16(e + 14, time);
+        put16(e + 16, date);
+    }
+
+    if(change->accessed)
+    {
+        encode_time(change->accessed, &date, &time, NULL);
+        put16(e + 18, date);
+    }
+
+    if(change->modified)
+    {
+        encode_time(change->modified, &date, &time, NULL);
+        put16(e + 22, time);
+        put16(e + 24, date);
+    }
+}
+
+static fs_status fat_set_times(fs_volume *volume, const fs_entry *entry, const fs_time *created,
+                               const fs_time *modified, const fs_time *accessed)
+{
+    fat_volume *v      = (fat_volume *)volume;
+    time_change change = {created, modified, accessed};
+
+    if(!writable(v)) return FS_READ_ONLY;
+    if(entry->name[0] == '\\' && !entry->name[1]) return FS_UNSUPPORTED;
+
+    return update_entry(v, (uint32_t)entry->parent, entry->position, set_time_fields, &change);
+}
+
 static fs_status fat_root(fs_volume *volume, fs_entry *entry)
 {
     (void)volume;
@@ -434,11 +1199,14 @@ static fs_status fat_file_open(fs_volume *volume, const fs_entry *entry, fs_file
     if(!f) return FS_NO_MEMORY;
 
     base_memset(f, 0, sizeof(*f));
-    f->volume    = v;
-    f->first     = (uint32_t)entry->id;
-    f->size      = entry->size;
-    f->directory = entry->attributes & FS_ATTR_DIRECTORY;
-    f->sector    = allocate(v, v->bytes_per_sector * v->device_per_sector);
+    f->volume     = v;
+    f->first      = (uint32_t)entry->id;
+    f->size       = entry->size;
+    f->directory  = entry->attributes & FS_ATTR_DIRECTORY;
+    f->parent     = (uint32_t)entry->parent;
+    f->position   = entry->position;
+    f->attributes = entry->attributes;
+    f->sector     = allocate(v, v->bytes_per_sector * v->device_per_sector);
 
     if(!f->sector || (f->first && !valid_cluster(v, f->first)))
     {
@@ -512,8 +1280,224 @@ static fs_status fat_file_read(fs_file *f, uint64_t offset, void *buffer, size_t
     return FS_OK;
 }
 
+/** Makes the chain long enough for @p bytes, allocating the first cluster of an empty file too. */
+static fs_status grow_chain(fs_file *f, uint64_t bytes)
+{
+    fat_volume *v      = f->volume;
+    uint64_t    needed = (bytes + v->cluster_size - 1) / v->cluster_size;
+
+    if(!needed) return FS_OK;
+
+    fs_status status;
+
+    if(!f->first)
+    {
+        if((status = allocate_cluster(v, 0, &f->first)) != FS_OK) return status;
+
+        f->changed = true;
+    }
+
+    uint32_t last = f->first, count = 1;
+
+    for(uint32_t next; count < needed && (status = next_cluster(v, last, &next)) == FS_OK; count++) last = next;
+
+    if(count < needed && status != FS_END) return status;
+
+    while(count < needed)
+    {
+        if((status = allocate_cluster(v, last, &last)) != FS_OK) return status;
+
+        count++;
+    }
+
+    return FS_OK;
+}
+
+static fs_status write_at(fs_file *f, uint64_t offset, const uint8_t *in, size_t length, size_t *done)
+{
+    fat_volume *v = f->volume;
+
+    while(length)
+    {
+        uint32_t  index  = (uint32_t)(offset / v->cluster_size);
+        uint32_t  within = (uint32_t)(offset % v->cluster_size);
+        fs_status status = seek_cluster(v, f->first, index, &f->cluster, &f->cluster_index);
+
+        if(status != FS_OK) return status == FS_END ? FS_CORRUPT : status;
+
+        uint64_t sector = cluster_sector(v, f->cluster) + within / v->bytes_per_sector;
+        uint32_t skip   = within % v->bytes_per_sector;
+
+        if(!skip && length >= v->bytes_per_sector)
+        {
+            uint32_t sectors = (uint32_t)(length / v->bytes_per_sector);
+            uint32_t left    = v->sectors_per_cluster - within / v->bytes_per_sector;
+
+            if(sectors > left) sectors = left;
+
+            if(!write_sectors(v, sector, sectors, in)) return FS_IO_ERROR;
+
+            uint32_t bytes = sectors * v->bytes_per_sector;
+
+            in += bytes;
+            offset += bytes;
+            length -= bytes;
+            *done += bytes;
+            continue;
+        }
+
+        // A partial sector: read, change, write.
+        if(!read_sectors(v, sector, 1, f->sector)) return FS_IO_ERROR;
+
+        uint32_t bytes = v->bytes_per_sector - skip;
+
+        if(bytes > length) bytes = (uint32_t)length;
+
+        if(in)
+            base_memcpy(f->sector + skip, in, bytes);
+        else
+            base_memset(f->sector + skip, 0, bytes);
+
+        if(!write_sectors(v, sector, 1, f->sector)) return FS_IO_ERROR;
+
+        if(in) in += bytes;
+
+        offset += bytes;
+        length -= bytes;
+        *done += bytes;
+    }
+
+    return FS_OK;
+}
+
+/** Writes zeros from @p from to @p to, a sector at a time. */
+static fs_status write_zeros(fs_file *f, uint64_t from, uint64_t to)
+{
+    fat_volume *v     = f->volume;
+    uint8_t    *zeros = allocate(v, v->bytes_per_sector);
+
+    if(!zeros) return FS_NO_MEMORY;
+
+    base_memset(zeros, 0, v->bytes_per_sector);
+
+    fs_status status = FS_OK;
+
+    while(from < to && status == FS_OK)
+    {
+        size_t chunk = to - from < v->bytes_per_sector ? (size_t)(to - from) : v->bytes_per_sector;
+        size_t done  = 0;
+
+        status = write_at(f, from, zeros, chunk, &done);
+        from += done;
+    }
+
+    release(v, zeros);
+
+    return status;
+}
+
+static fs_status fat_file_write(fs_file *f, uint64_t offset, const void *buffer, size_t length, size_t *done)
+{
+    fat_volume *v = f->volume;
+
+    *done = 0;
+
+    if(!writable(v)) return FS_READ_ONLY;
+    if(f->directory) return FS_IS_DIRECTORY;
+    if(!length) return FS_OK;
+
+    // FAT files end below 4 GiB.
+    if(offset + length > 0xFFFFFFFFULL) return FS_NO_SPACE;
+
+    fs_status status = grow_chain(f, offset + length);
+
+    if(status != FS_OK) return status;
+
+    // Writing past the end first fills the gap with zeros.
+    if(offset > f->size && (status = write_zeros(f, f->size, offset)) != FS_OK) return status;
+
+    status = write_at(f, offset, buffer, length, done);
+
+    if(offset + *done > f->size) f->size = offset + *done;
+
+    f->changed = true;
+
+    return status;
+}
+
+static fs_status fat_file_truncate(fs_file *f, uint64_t size)
+{
+    fat_volume *v = f->volume;
+
+    if(!writable(v)) return FS_READ_ONLY;
+    if(f->directory) return FS_IS_DIRECTORY;
+    if(size > 0xFFFFFFFFULL) return FS_NO_SPACE;
+
+    f->changed = true;
+
+    if(size > f->size)
+    {
+        fs_status status = grow_chain(f, size);
+
+        if(status == FS_OK) status = write_zeros(f, f->size, size);
+        if(status == FS_OK) f->size = size;
+
+        return status;
+    }
+
+    uint32_t keep = (uint32_t)((size + v->cluster_size - 1) / v->cluster_size);
+
+    f->size    = size;
+    f->cluster = 0;
+
+    if(!f->first) return FS_OK;
+
+    if(!keep)
+    {
+        fs_status status = free_chain(v, f->first);
+
+        f->first = 0;
+        return status;
+    }
+
+    uint32_t  last = 0, at = 0, next;
+    fs_status status = seek_cluster(v, f->first, keep - 1, &last, &at);
+
+    if(status != FS_OK) return status == FS_END ? FS_OK : status;
+
+    status = next_cluster(v, last, &next);
+
+    if(status == FS_END) return FS_OK;
+    if(status != FS_OK) return status;
+
+    if((status = fat_set(v, last, end_of_chain_value(v))) != FS_OK) return status;
+
+    return free_chain(v, next);
+}
+
+static void set_size_and_cluster(fat_volume *v, uint8_t *e, const void *context)
+{
+    const fs_file *f = context;
+    fs_time        t;
+    uint16_t       date, time;
+
+    if(v->type == 32) put16(e + 20, f->first >> 16);
+
+    put16(e + 26, f->first);
+    put32(e + 28, (uint32_t)f->size);
+    e[11] |= FS_ATTR_ARCHIVE;
+
+    now(v, &t);
+    encode_time(&t, &date, &time, NULL);
+    put16(e + 22, time);
+    put16(e + 24, date);
+    put16(e + 18, date);
+}
+
 static void fat_file_close(fs_file *f)
 {
+    if(f->changed && writable(f->volume)) update_entry(f->volume, f->parent, f->position, set_size_and_cluster, f);
+
     release(f->volume, f->sector);
     release(f->volume, f);
 }
@@ -683,6 +1667,8 @@ static fs_status fat_mount(const fs_device *device, fs_volume **volume)
         return FS_NOT_FS;
     }
 
+    v->free_count = -1;
+    v->next_free  = 2;
     v->fat_cache  = device->allocate(bps);
     v->fat_cached = UINT64_MAX;
 
@@ -721,15 +1707,22 @@ static void fat_unmount(fs_volume *volume)
 }
 
 const fs_driver fs_fat_driver = {
-    .name       = "FAT",
-    .mount      = fat_mount,
-    .unmount    = fat_unmount,
-    .info       = fat_info,
-    .root       = fat_root,
-    .dir_open   = fat_dir_open,
-    .dir_read   = fat_dir_read,
-    .dir_close  = fat_dir_close,
-    .file_open  = fat_file_open,
-    .file_read  = fat_file_read,
-    .file_close = fat_file_close,
+    .name           = "FAT",
+    .mount          = fat_mount,
+    .unmount        = fat_unmount,
+    .info           = fat_info,
+    .root           = fat_root,
+    .dir_open       = fat_dir_open,
+    .dir_read       = fat_dir_read,
+    .dir_close      = fat_dir_close,
+    .file_open      = fat_file_open,
+    .file_read      = fat_file_read,
+    .file_close     = fat_file_close,
+    .file_write     = fat_file_write,
+    .file_truncate  = fat_file_truncate,
+    .create         = fat_create,
+    .remove         = fat_remove,
+    .rename         = fat_rename,
+    .set_attributes = fat_set_attributes,
+    .set_times      = fat_set_times,
 };
