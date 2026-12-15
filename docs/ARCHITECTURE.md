@@ -579,3 +579,13 @@ Windows programs. The header leaves room for flags a later ABI needs.
 2026-12-15. Program images are never writable and executable at once, but a block a program allocates as executable
 is writable too, so that programs that make code at run time, such as JIT compilers and DOSBox's dynamic core, can
 write and run it without a protection syscall for every change.
+
+### D021: Graphics modes are chunky surfaces of one byte a pixel
+
+2026-12-15. The CGA, EGA, VGA and VESA modes a native program sets are surfaces in memory with one byte a pixel,
+whatever their depth, not the planar or interleaved memory of the real adapters. The kernel draws the lines that
+changed onto the display at every redraw, at the largest integer scale that fits, with the lines of 640x200 modes
+doubled. Native programs gain nothing from planes and bit masks, and DOS programs that program the VGA registers run
+in the VDM, which emulates them. Only the 8-bit VESA modes are offered: a program that wants more colours uses the
+native mode, the display itself. Text written in a graphics mode is drawn into the pixels with the screen's fonts,
+the 14-line cells of 350-line modes taking the middle 14 lines of the 8x16 glyphs.

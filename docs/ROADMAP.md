@@ -149,7 +149,7 @@ USB drivers of M11.
       and shape, pages, scrolling, reading and writing characters and attributes, teletype output, writing strings
 - [x] Video syscalls, palette and fonts: attribute palette, DAC, blinking or bright backgrounds, loading and reading
       fonts, saving and restoring the video state
-- [ ] Video syscalls, graphics: the CGA, EGA, VGA and VESA modes as surfaces scaled onto the display, the native mode,
+- [x] Video syscalls, graphics: the CGA, EGA, VGA and VESA modes as surfaces scaled onto the display, the native mode,
       pixels, mapping the screen into programs, presenting and waiting for retrace
 - [x] Device IOCTL syscalls
 - [x] UEFI variable syscalls (get, set, enumerate) over runtime services
