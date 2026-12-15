@@ -119,7 +119,7 @@ order, and reads sectors from each.
 - [x] ISO9660: El Torito boot catalogue parsing
 - [x] exFAT: boot region, up-case table and allocation bitmap, read only
 - [x] exFAT: writing, including checksums and the allocation bitmap
-- [ ] exFAT formatting code
+- [x] exFAT formatting code
 - [ ] `tools/mkimage` switched to `lib/fs` for FAT, exFAT and ISO9660 images
 - [ ] Loader: boot from ISO9660 through Block I/O and `lib/fs`
 - [ ] Loader: boot from exFAT by scanning partitions from a FAT ESP

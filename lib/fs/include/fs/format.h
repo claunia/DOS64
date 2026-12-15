@@ -56,6 +56,21 @@ extern "C"
      */
     fs_status fs_fat_format(const fs_device *device, const fs_fat_format_options *options);
 
+    /** How to format an exFAT volume. Zeros choose the usual values for the size of the device. */
+    typedef struct
+    {
+        uint32_t    cluster_size;  ///< In bytes, a power of two from the sector size up to 32 MiB.
+        uint32_t    serial;        ///< 0 makes one from the date and time.
+        const char *label;         ///< UTF-8, up to 11 characters, or NULL for none.
+        uint64_t    hidden;        ///< Sectors before the volume, such as its partition's start.
+    } fs_exfat_format_options;
+
+    /**
+     * Writes an empty exFAT filesystem over the whole device, with its allocation bitmap, up-case table and root
+     * directory. Returns FS_UNSUPPORTED when the device is smaller than 1 MiB or the options do not fit it.
+     */
+    fs_status fs_exfat_format(const fs_device *device, const fs_exfat_format_options *options);
+
 #ifdef __cplusplus
 }
 #endif
