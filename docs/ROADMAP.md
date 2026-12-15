@@ -26,7 +26,7 @@ Within a milestone, take the first unchecked task unless a later one is a prereq
 - [x] GoogleTest as a `third_party/googletest` submodule, with the `tests/unit` target in the `host-tests` preset
 - [x] `lib/base`: freestanding string, memory and formatted-print helpers, built both freestanding and for the host,
       with a first unit test
-- [ ] `tools/check-format.sh`: runs clang-format on changed files and checks the final-newline and blank-line rules
+- [x] `tools/check-format.sh`: runs clang-format on changed files and checks the final-newline and blank-line rules
 - [ ] `tools/mkimage`: host tool that builds a FAT disk image and an ISO from a staging directory. It may call mtools
       and xorriso until `lib/fs` can write images itself
 - [ ] `tests/lemu/`: VM definitions (q35, OVMF, AHCI disk, CD-ROM, COM1 to file) and a README for driving them through
