@@ -20,9 +20,13 @@
  * @file screen.c
  * @brief The text screen: a grid of character cells drawn on the framebuffer.
  *
- * The cells are drawn at the largest integer scale that fits, centred, with a black border; 40-column modes have cells
+ * The cells are drawn at the largest integer scale that fits, centred, inside a border; 40-column modes have cells
  * twice as wide. A copy of what is on the framebuffer lets screen_flush() redraw only the cells that changed. Like VGA
  * text memory, there are several pages, each with its own cursor; the console writes to the one shown.
+ *
+ * Colours go through VGA's two steps: an attribute's colour picks one of 16 palette registers, whose value picks one
+ * of 256 DAC entries. The border is a DAC entry too. The fonts are RAM copies of the built-in ones that programs may
+ * change; setting a mode puts the built-in glyphs back.
  */
 
 #include <base/string.h>
@@ -45,9 +49,9 @@
 #define LOOK_CURSOR 0x10000U  ///< The cursor is drawn over the cell.
 #define LOOK_HIDDEN 0x20000U  ///< Blinking text in its off phase: only the background shows.
 
-/// VGA's 16 text colours.
-static const uint32_t palette[16] = {0x000000, 0x0000AA, 0x00AA00, 0x00AAAA, 0xAA0000, 0xAA00AA, 0xAA5500, 0xAAAAAA,
-                                     0x555555, 0x5555FF, 0x55FF55, 0x55FFFF, 0xFF5555, 0xFF55FF, 0xFFFF55, 0xFFFFFF};
+/// The palette registers of VGA's text modes: EGA's 64-colour indices of the 16 CGA colours.
+static const uint8_t default_palette[16] = {0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x14, 0x07,
+                                            0x38, 0x39, 0x3A, 0x3B, 0x3C, 0x3D, 0x3E, 0x3F};
 
 #define PAGE_CELLS (SCREEN_MAX_ROWS * SCREEN_COLUMNS)
 
@@ -70,7 +74,10 @@ static struct
     uint32_t        scale;
     uint32_t        origin_x;
     uint32_t        origin_y;
-    uint32_t        colors[16];  ///< The palette in the framebuffer's pixel format.
+    uint32_t        colors[16];   ///< The 16 attribute colours in the framebuffer's pixel format.
+    uint8_t         palette[16];  ///< The palette registers: DAC entries of the attribute colours.
+    uint8_t         border;       ///< The DAC entry of the border.
+    uint8_t         dac[256][3];
     uint8_t         attribute;
     cursor_position cursor[SCREEN_PAGES];
     uint8_t         cursor_start;
@@ -85,6 +92,8 @@ static struct
 
 static uint16_t cells[SCREEN_PAGES][PAGE_CELLS];
 static uint32_t drawn[PAGE_CELLS];  ///< What each cell on the framebuffer shows, or NOT_DRAWN.
+static uint8_t  font16[256][16];    ///< The font of 25-row modes.
+static uint8_t  font8[256][8];      ///< The font of 43- and 50-row modes.
 
 uint32_t screen_columns(void) { return screen.columns; }
 
@@ -116,12 +125,183 @@ static void layout(void)
     screen.origin_y =
         framebuffer_height() > height * screen.scale ? (framebuffer_height() - height * screen.scale) / 2 : 0;
 
-    framebuffer_fill(0, 0, framebuffer_width(), framebuffer_height(), 0x000000);
-
     for(uint32_t i = 0; i < PAGE_CELLS; i++) drawn[i] = NOT_DRAWN;
 }
 
+static uint32_t dac_rgb(uint8_t entry)
+{ return (uint32_t)screen.dac[entry][0] << 16 | (uint32_t)screen.dac[entry][1] << 8 | screen.dac[entry][2]; }
+
+/** Paints the border around the text area. */
+static void draw_border(void)
+{
+    uint32_t fw = framebuffer_width(), fh = framebuffer_height();
+    uint32_t w = SCREEN_COLUMNS * CELL_WIDTH * screen.scale, h = screen.rows * screen.cell_height * screen.scale;
+    uint32_t rgb = dac_rgb(screen.border);
+
+    framebuffer_fill(0, 0, fw, screen.origin_y, rgb);
+    framebuffer_fill(0, screen.origin_y + h, fw, fh - screen.origin_y - h, rgb);
+    framebuffer_fill(0, screen.origin_y, screen.origin_x, h, rgb);
+    framebuffer_fill(screen.origin_x + w, screen.origin_y, fw - screen.origin_x - w, h, rgb);
+}
+
 static void mark_dirty(void) { screen.dirty = true; }
+
+/** Works out the attribute colours again after the palette or DAC changed, and redraws everything. */
+static void recolor(void)
+{
+    for(int i = 0; i < 16; i++) screen.colors[i] = framebuffer_color(dac_rgb(screen.palette[i]));
+
+    if(screen.scale) draw_border();
+
+    for(uint32_t i = 0; i < PAGE_CELLS; i++) drawn[i] = NOT_DRAWN;
+
+    mark_dirty();
+}
+
+void screen_reset_colors(void)
+{
+    // EGA's 64 colours, as the VGA BIOS loads them for text modes: bits 2, 1 and 0 add two thirds of red, green and
+    // blue, bits 5, 4 and 3 one third.
+    for(uint32_t i = 0; i < 256; i++)
+        for(uint32_t c = 0; c < 3; c++)
+            screen.dac[i][c] = i < 64 ? (uint8_t)((i >> (2 - c) & 1) * 0xAA + (i >> (5 - c) & 1) * 0x55) : 0;
+
+    base_memcpy(screen.palette, default_palette, sizeof(screen.palette));
+    screen.border = 0;
+    screen.blink  = true;
+    recolor();
+}
+
+void screen_set_dac(uint32_t first, uint32_t count, const uint8_t *rgb)
+{
+    for(uint32_t i = 0; i < count && first + i < 256; i++) base_memcpy(screen.dac[first + i], rgb + 3 * i, 3);
+
+    recolor();
+}
+
+void screen_get_dac(uint32_t first, uint32_t count, uint8_t *rgb)
+{
+    for(uint32_t i = 0; i < count && first + i < 256; i++) base_memcpy(rgb + 3 * i, screen.dac[first + i], 3);
+}
+
+void screen_set_palette(const uint8_t registers[16], uint8_t border)
+{
+    base_memcpy(screen.palette, registers, sizeof(screen.palette));
+    screen.border = border;
+    recolor();
+}
+
+void screen_get_palette(uint8_t registers[16], uint8_t *border)
+{
+    base_memcpy(registers, screen.palette, sizeof(screen.palette));
+    *border = screen.border;
+}
+
+uint32_t screen_font_height(void) { return screen.cell_height; }
+
+bool screen_load_font(uint32_t height, uint32_t first, uint32_t count, const uint8_t *bitmaps)
+{
+    if(height == 0 || height > screen.cell_height || first > 255 || count > 256 - first) return false;
+
+    uint8_t *font = screen.cell_height == 16 ? &font16[0][0] : &font8[0][0];
+
+    for(uint32_t i = 0; i < count; i++)
+    {
+        uint8_t *glyph = font + (first + i) * screen.cell_height;
+
+        base_memcpy(glyph, bitmaps + i * height, height);
+        base_memset(glyph + height, 0, screen.cell_height - height);
+    }
+
+    for(uint32_t i = 0; i < PAGE_CELLS; i++) drawn[i] = NOT_DRAWN;
+
+    mark_dirty();
+
+    return true;
+}
+
+bool screen_get_font(uint32_t height, uint8_t *bitmaps)
+{
+    if(height != 16 && height != 8) return false;
+
+    base_memcpy(bitmaps, height == 16 ? &font16[0][0] : &font8[0][0], 256 * height);
+
+    return true;
+}
+
+/** What screen_save_state() keeps. */
+typedef struct
+{
+    uint32_t        magic;
+    uint32_t        columns;
+    uint32_t        rows;
+    uint32_t        page;
+    cursor_position cursor[SCREEN_PAGES];
+    uint8_t         mono;
+    uint8_t         cursor_start;
+    uint8_t         cursor_end;
+    uint8_t         cursor_hidden;
+    uint8_t         attribute;
+    uint8_t         blink;
+    uint8_t         border;
+    uint8_t         palette[16];
+    uint8_t         dac[256][3];
+    uint8_t         font16[256][16];
+    uint8_t         font8[256][8];
+} saved_screen;
+
+#define SAVED_MAGIC 0x5343524EU  ///< "SCRN".
+
+size_t screen_state_size(void) { return sizeof(saved_screen); }
+
+void screen_save_state(void *buffer)
+{
+    saved_screen *out = buffer;
+
+    out->magic         = SAVED_MAGIC;
+    out->columns       = screen.columns;
+    out->rows          = screen.rows;
+    out->page          = screen.page;
+    out->mono          = screen.mono;
+    out->cursor_start  = screen.cursor_start;
+    out->cursor_end    = screen.cursor_end;
+    out->cursor_hidden = screen.cursor_hidden;
+    out->attribute     = screen.attribute;
+    out->blink         = screen.blink;
+    out->border        = screen.border;
+    base_memcpy(out->cursor, screen.cursor, sizeof(out->cursor));
+    base_memcpy(out->palette, screen.palette, sizeof(out->palette));
+    base_memcpy(out->dac, screen.dac, sizeof(out->dac));
+    base_memcpy(out->font16, font16, sizeof(font16));
+    base_memcpy(out->font8, font8, sizeof(font8));
+}
+
+bool screen_restore_state(const void *buffer)
+{
+    const saved_screen *in = buffer;
+
+    if(in->magic != SAVED_MAGIC || !screen_set_mode(in->columns, in->rows, in->mono, false) || in->page >= screen.pages)
+        return false;
+
+    for(uint32_t p = 0; p < SCREEN_PAGES; p++)
+        if(in->cursor[p].column >= in->columns || in->cursor[p].row >= in->rows) return false;
+
+    screen.page          = in->page;
+    screen.cursor_start  = in->cursor_start & 0x1F;
+    screen.cursor_end    = in->cursor_end & 0x1F;
+    screen.cursor_hidden = in->cursor_hidden;
+    screen.attribute     = in->attribute;
+    screen.blink         = in->blink;
+    screen.border        = in->border;
+    base_memcpy(screen.cursor, in->cursor, sizeof(screen.cursor));
+    base_memcpy(screen.palette, in->palette, sizeof(screen.palette));
+    base_memcpy(screen.dac, in->dac, sizeof(screen.dac));
+    base_memcpy(font16, in->font16, sizeof(font16));
+    base_memcpy(font8, in->font8, sizeof(font8));
+    recolor();
+
+    return true;
+}
 
 static void flush_work(void *argument)
 {
@@ -174,9 +354,12 @@ bool screen_set_mode(uint32_t columns, uint32_t rows, bool mono, bool clear)
     screen.mono        = mono;
     screen.pages       = rows == 25 ? SCREEN_PAGES : SCREEN_PAGES / 2;
     screen.cell_height = rows == 25 ? 16 : 8;
-    screen.font        = rows == 25 ? &font_cp437_8x16[0][0] : &font_cp437_8x8[0][0];
+    screen.font        = rows == 25 ? &font16[0][0] : &font8[0][0];
 
+    base_memcpy(font16, font_cp437_8x16, sizeof(font16));
+    base_memcpy(font8, font_cp437_8x8, sizeof(font8));
     layout();
+    draw_border();
 
     if(clear) clear_pages(screen.attribute);
 
@@ -199,9 +382,8 @@ bool screen_init(void)
     screen.text_phase   = true;
     screen.attribute    = SCREEN_DEFAULT_ATTRIBUTE;
 
-    for(int i = 0; i < 16; i++) screen.colors[i] = framebuffer_color(palette[i]);
-
     screen_set_mode(80, 25, false, true);
+    screen_reset_colors();
     screen.ready = true;
     timer_on_tick(on_tick);
     screen_flush();
@@ -370,6 +552,8 @@ void screen_set_blink(bool enabled)
     screen.blink = enabled;
     mark_dirty();
 }
+
+bool screen_blink(void) { return screen.blink; }
 
 /** What a cell looks like on the framebuffer: its character and attribute, the cursor and the blink phase. */
 static uint32_t appearance(uint32_t column, uint32_t row)

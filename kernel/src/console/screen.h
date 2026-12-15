@@ -113,6 +113,37 @@ void screen_get_cursor_shape(uint8_t *start, uint8_t *end);
 /** Chooses what attribute bit 7 means: blinking text (the default) or a bright background, like INT 10h AX=1003h. */
 void screen_set_blink(bool enabled);
 
+/** Whether the top attribute bit blinks rather than giving bright backgrounds. */
+bool screen_blink(void);
+
+/** Puts back the VGA text palette registers, EGA's 64 colours in the DAC, a black border and blinking. */
+void screen_reset_colors(void);
+
+/** Sets count DAC entries from first, three bytes (red, green, blue) each, 8 bits a component. */
+void screen_set_dac(uint32_t first, uint32_t count, const uint8_t *rgb);
+void screen_get_dac(uint32_t first, uint32_t count, uint8_t *rgb);
+
+/** Sets the 16 palette registers and the border, each a DAC entry. */
+void screen_set_palette(const uint8_t registers[16], uint8_t border);
+void screen_get_palette(uint8_t registers[16], uint8_t *border);
+
+/** Scan lines of a character in the current mode: 16, or 8 with 43 or 50 rows. */
+uint32_t screen_font_height(void);
+
+/**
+ * Replaces count characters from first in the current mode's font with bitmaps of height lines each, at most the
+ * mode's own height; shorter glyphs get blank lines below.
+ */
+bool screen_load_font(uint32_t height, uint32_t first, uint32_t count, const uint8_t *bitmaps);
+
+/** Copies the 256 characters of the 16-line or the 8-line font. */
+bool screen_get_font(uint32_t height, uint8_t *bitmaps);
+
+/** Bytes screen_save_state() writes: the mode, cursors, palette, DAC and fonts, not the cells. */
+size_t screen_state_size(void);
+void   screen_save_state(void *buffer);
+bool   screen_restore_state(const void *buffer);
+
 /** Draws every changed cell now. */
 void screen_flush(void);
 
