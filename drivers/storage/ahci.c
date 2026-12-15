@@ -298,6 +298,68 @@ static block_status execute(port *p, const command *cmd, uint8_t *error)
     return BLOCK_OK;
 }
 
+static block_status disk_transfer(port *p, const block_request *request)
+{
+    uint32_t sector_size = p->device.sector_size;
+    uint32_t per_command = BOUNCE_SIZE / sector_size;
+    uint8_t *buffer      = request->buffer;
+    bool     write       = request->operation == BLOCK_WRITE;
+
+    for(uint32_t done = 0; done < request->count;)
+    {
+        uint32_t count = request->count - done;
+
+        if(count > per_command) count = per_command;
+
+        uint32_t bytes = count * sector_size;
+        uint8_t  error;
+        command  cmd = {.lba     = request->sector + done,
+                        .count   = (uint16_t)count,
+                        .bytes   = bytes,
+                        .write   = write,
+                        .timeout = TIMEOUT_DISK};
+
+        if(p->lba48)
+            cmd.command = write ? ATA_WRITE_DMA_EXT : ATA_READ_DMA_EXT;
+        else
+            cmd.command = write ? ATA_WRITE_DMA : ATA_READ_DMA;
+
+        if(write) base_memcpy(p->bounce, buffer + (uint64_t)done * sector_size, bytes);
+
+        block_status status = execute(p, &cmd, &error);
+
+        if(status != BLOCK_OK)
+        {
+            klog("ahci", "%s: %s of %u sectors at %llu failed, error %02x", p->device.name, write ? "write" : "read",
+                 count, (unsigned long long)cmd.lba, error);
+            return status;
+        }
+
+        if(!write) base_memcpy(buffer + (uint64_t)done * sector_size, p->bounce, bytes);
+
+        done += count;
+    }
+
+    return BLOCK_OK;
+}
+
+static block_status disk_submit(block_device *device, const block_request *request)
+{
+    port *p = device->driver;
+
+    if(request->operation == BLOCK_FLUSH)
+    {
+        uint8_t error;
+        command cmd = {.command = p->lba48 ? ATA_FLUSH_EXT : ATA_FLUSH, .timeout = TIMEOUT_DISK * 6};
+
+        return execute(p, &cmd, &error);
+    }
+
+    return disk_transfer(p, request);
+}
+
+static const block_operations disk_operations = {.submit = disk_submit};
+
 /** Copies an ATA string (byte-swapped words), trimming trailing spaces. */
 static void ata_string(const uint16_t *words, uint32_t count, char *out)
 {
@@ -444,6 +506,13 @@ static void probe_port(controller *c, uint32_t number)
 
         klog("ahci", "port %u: %s, \"%s\", %llu sectors of %u bytes (%llu MiB)", number, d->name, model,
              (unsigned long long)d->sectors, d->sector_size, (unsigned long long)(d->sectors * d->sector_size >> 20));
+    }
+
+    if(!p->atapi)
+    {
+        d->operations = &disk_operations;
+
+        if(!block_register(d)) klog("ahci", "%s: too many block devices", d->name);
     }
 }
 
