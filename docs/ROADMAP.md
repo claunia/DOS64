@@ -31,7 +31,7 @@ Within a milestone, take the first unchecked task unless a later one is a prereq
       and xorriso until `lib/fs` can write images itself
 - [ ] `tests/lemu/`: VM definitions (q35, OVMF, AHCI disk, CD-ROM, COM1 to file) and a README for driving them through
       the LEMU MCP server
-- [ ] SPDX header template, documented in AGENTS.md
+- [x] Source file header template (SPDX line plus license block), documented in AGENTS.md
 
 **Exit criteria:** `cmake --preset host-tests && ctest --preset host-tests` passes. `cmake --preset uefi-debug` builds
 an empty UEFI application that LEMU boots to its "hello" message on serial.

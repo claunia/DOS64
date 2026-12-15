@@ -61,11 +61,63 @@ The project follows strict coding conventions. A `.clang-format` file is include
 
 ### License headers
 
-Every source file starts with an SPDX license identifier, using the comment style of the language:
+Every source file starts with this header, based on the one used by Aaru. Fill in the file name and a description,
+and keep the copyright years current (first year the file existed to the current year).
+
+C and C++ files (`.c`, `.h`, `.cpp`, `.S`):
 
 ```c
 // SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * This file is part of DOS64.
+ * Copyright (c) 2026 Natalia Portillo.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+/**
+ * @file name.c
+ * @brief One-line summary of what the file contains.
+ *
+ * Optional longer description: responsibilities, design notes, limitations.
+ */
 ```
+
+CMake, shell and other files with `#` comments use the same text:
+
+```cmake
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# This file is part of DOS64.
+# Copyright (c) 2026 Natalia Portillo.
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful, but
+# WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+# General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program. If not, see <https://www.gnu.org/licenses/>.
+#
+# One-line summary of what the file contains, plus an optional longer description.
+```
+
+Files that cannot hold comments, such as JSON, have no header.
 
 Imported third-party files keep their original license. Add an SPDX line with that license when the file has none.
 
