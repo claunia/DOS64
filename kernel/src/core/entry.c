@@ -56,6 +56,7 @@
 #include "mm/kheap.h"
 #include "mm/pmm.h"
 #include "mm/vmm.h"
+#include "proc/process.h"
 
 const dos64_boot_info *boot_info;
 
@@ -107,6 +108,7 @@ __attribute__((ms_abi)) _Noreturn void kernel_entry(dos64_boot_info *info)
     fpu_init();
     user_init();
     syscall_init();
+    process_init();
     pmm_init();
     vmm_init();
     framebuffer_map_write_combining();

@@ -1,0 +1,155 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * This file is part of DOS64.
+ * Copyright (c) 2026 Natalia Portillo.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+/**
+ * @file process.c
+ * @brief Processes: what the kernel keeps of each program, and its Process Info Block.
+ *
+ * The PIB, the program's path, its command line and its environment share one region of the program's memory, which
+ * the process owns.
+ */
+
+#include <base/format.h>
+#include <base/string.h>
+
+#include "core/kernel.h"
+#include "core/syscall.h"
+#include "fs/drives.h"
+#include "mm/kheap.h"
+#include "mm/pmm.h"
+#include "proc/process.h"
+#include "proc/umem.h"
+
+#define PIB_VERSION         1
+#define ENVIRONMENT_MINIMUM 4096  ///< Bytes of environment every program gets at least, for its SET commands.
+
+static process *current;
+static uint64_t next_id = 1;
+
+process *process_current(void) { return current; }
+
+void process_set_current(process *p) { current = p; }
+
+/** Bytes of an environment block, its final empty string included. */
+static size_t environment_length(const char *environment)
+{
+    size_t length = 0;
+
+    while(environment[length]) length += base_strlen(environment + length) + 1;
+
+    return length + 1;
+}
+
+/** The environment of the first program, until CONFIG.SYS and AUTOEXEC.BAT give one. */
+static size_t default_environment(char *out, size_t size)
+{
+    char drive = (char)('A' + (drives_boot() >= 0 ? drives_boot() : 2));
+    int  n = base_snprintf(out, size, "COMSPEC=%c:\\COMMAND.COM%cPATH=%c:\\DOS64;%c:\\%cPROMPT=$P$G%c", drive, 0, drive,
+                           drive, 0, 0);
+
+    out[n] = '\0';
+
+    return (size_t)n + 1;
+}
+
+process *process_create(process *parent, const char *program, const char *command_line, const char *environment)
+{
+    char        defaults[256];
+    const char *env = environment;
+    size_t      env_length;
+
+    if(!env && parent)
+        env = parent->pib->environment;
+    else if(!env)
+    {
+        default_environment(defaults, sizeof(defaults));
+        env = defaults;
+    }
+
+    env_length = environment_length(env);
+
+    size_t program_length = base_strlen(program) + 1, line_length = base_strlen(command_line) + 1;
+    size_t env_size = env_length + ENVIRONMENT_MINIMUM;
+    size_t total    = sizeof(dos64_pib) + program_length + line_length + env_size;
+
+    process *p = kzalloc(sizeof(*p));
+
+    if(!p) return NULL;
+
+    p->id     = next_id++;
+    p->parent = parent;
+
+    uint64_t region = umem_alloc((total + PAGE_SIZE - 1) / PAGE_SIZE, p->id, UMEM_WRITE);
+
+    if(!region)
+    {
+        kfree(p);
+        return NULL;
+    }
+
+    // The region is mapped and zeroed; the kernel writes it through the program's own mapping.
+    dos64_pib *pib  = (dos64_pib *)region;
+    char      *text = (char *)(pib + 1);
+
+    pib->size      = sizeof(*pib);
+    pib->version   = PIB_VERSION;
+    pib->id        = p->id;
+    pib->parent_id = parent ? parent->id : 0;
+
+    base_memcpy(text, program, program_length);
+    pib->program = text;
+    text += program_length;
+
+    base_memcpy(text, command_line, line_length);
+    pib->command_line = text;
+    text += line_length;
+
+    base_memcpy(text, env, env_length);
+    pib->environment      = text;
+    pib->environment_size = env_size;
+
+    p->pib = pib;
+
+    return p;
+}
+
+void process_destroy(process *p)
+{
+    umem_free_owner(p->id);
+    kfree(p);
+}
+
+static int64_t sys_get_pib(syscall_frame *frame)
+{
+    (void)frame;
+
+    return current ? (int64_t)(uint64_t)current->pib : SYSCALL_ERROR(DOS64_E_INVALID_FUNCTION);
+}
+
+static int64_t sys_return_code(syscall_frame *frame)
+{
+    (void)frame;
+
+    return current ? current->child_code : 0;
+}
+
+void process_init(void)
+{
+    syscall_register(DOS64_SYS_GET_PIB, sys_get_pib);
+    syscall_register(DOS64_SYS_RETURN_CODE, sys_return_code);
+}

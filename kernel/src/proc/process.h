@@ -1,0 +1,68 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * This file is part of DOS64.
+ * Copyright (c) 2026 Natalia Portillo.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+/**
+ * @file process.h
+ * @brief Processes: what the kernel keeps of each program, and its Process Info Block.
+ *
+ * One process runs at a time. A process that starts another waits inside EXEC until the child ends, so the processes
+ * form a chain from the first program to the running one. Each has a PIB in its own memory, which the program reads.
+ */
+
+#ifndef DOS64_KERNEL_PROC_PROCESS_H
+#define DOS64_KERNEL_PROC_PROCESS_H
+
+#include <stdint.h>
+
+#include <dos64/syscalls.h>
+
+#include "arch/user.h"
+
+typedef struct process
+{
+    uint64_t        id;
+    struct process *parent;
+    dos64_pib      *pib;  ///< In the program's memory.
+    user_context    context;
+
+    uint64_t image;  ///< Where the program image starts, 0 before it is loaded.
+    uint64_t stack;  ///< The lowest byte of the stack.
+
+    uint16_t child_code;  ///< Of the last child that ended: its code, and its dos64_ending in the high byte.
+} process;
+
+/** Registers the process syscalls. */
+void process_init(void);
+
+/** The process running, or NULL before the first one. */
+process *process_current(void);
+
+/**
+ * Makes a process and its PIB. @p environment is a block of NAME=value strings ending with an empty one, or NULL for a
+ * copy of the parent's, or the default environment for the first program.
+ * @return The process, or NULL without memory.
+ */
+process *process_create(process *parent, const char *program, const char *command_line, const char *environment);
+
+/** Frees a process that has ended, and the memory it owns. */
+void process_destroy(process *p);
+
+/** Makes @p p the running process; NULL when none runs. */
+void process_set_current(process *p);
+
+#endif  // DOS64_KERNEL_PROC_PROCESS_H

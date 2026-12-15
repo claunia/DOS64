@@ -452,6 +452,44 @@ extern "C"
         uint8_t data[8192];
     } dos64_video_state;
 
+    /// The program header of native programs.
+#define DOS64_PROGRAM_MAGIC "DOS64EXE"
+#define DOS64_ABI_MAJOR     0
+#define DOS64_ABI_MINOR     1
+
+    /**
+     * What marks a PE32+ file as a DOS64 program: this header in a section named .dos64. The SDK's crt0 provides it, so
+     * that Windows programs, which share the format, are not taken for DOS64 ones.
+     */
+    typedef struct
+    {
+        char     magic[8];  ///< DOS64_PROGRAM_MAGIC, without its zero byte.
+        uint16_t abi_major;
+        uint16_t abi_minor;
+        uint32_t flags;
+        uint64_t reserved[2];
+    } dos64_program_header;
+
+    /**
+     * The Process Info Block: what the PSP was to a DOS program. A program gets it in RCX at its entry point, and it
+     * stays in the program's memory until the program ends.
+     */
+    typedef struct
+    {
+        uint32_t    size;  ///< Of this structure, which may grow.
+        uint32_t    version;
+        uint64_t    id;
+        uint64_t    parent_id;         ///< 0 for the first program.
+        const char *program;           ///< The full path of the program.
+        const char *command_line;      ///< What follows the program's name, as given, without a length limit.
+        char       *environment;       ///< NAME=value strings, each ending with a zero byte, then an empty string.
+        uint64_t    environment_size;  ///< Bytes the environment may take, its strings and the room left.
+        void       *image;
+        uint64_t    image_size;
+        void       *stack;  ///< The lowest byte of the stack.
+        uint64_t    stack_size;
+    } dos64_pib;
+
     /** How a program ended, as DOS64_SYS_RETURN_CODE reports it. */
     typedef enum
     {
