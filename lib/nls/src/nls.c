@@ -1,0 +1,258 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * This file is part of DOS64.
+ * Copyright (c) 2026 Natalia Portillo.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+/**
+ * @file nls.c
+ * @brief Code pages, Unicode, UTF-8 and UTF-16.
+ */
+
+#include <nls/codepage.h>
+
+const nls_codepage *nls_codepage_find(uint16_t number)
+{
+    for(unsigned i = 0; i < nls_codepage_count; i++)
+        if(nls_codepages[i].number == number) return &nls_codepages[i];
+
+    return NULL;
+}
+
+uint32_t nls_byte_to_unicode(const nls_codepage *codepage, uint8_t byte)
+{ return byte < 0x80 ? byte : codepage->to_unicode[byte - 0x80]; }
+
+bool nls_unicode_to_byte(const nls_codepage *codepage, uint32_t character, uint8_t *byte)
+{
+    if(character < 0x80)
+    {
+        *byte = (uint8_t)character;
+        return true;
+    }
+
+    for(unsigned i = 0; i < 128; i++)
+        if(codepage->to_unicode[i] == character && character != NLS_REPLACEMENT_CHARACTER)
+        {
+            *byte = (uint8_t)(0x80 + i);
+            return true;
+        }
+
+    return false;
+}
+
+uint8_t nls_byte_upper(const nls_codepage *codepage, uint8_t byte)
+{
+    if(byte >= 'a' && byte <= 'z') return (uint8_t)(byte - 'a' + 'A');
+
+    return byte < 0x80 ? byte : codepage->upper[byte - 0x80];
+}
+
+uint32_t nls_unicode_upper(uint32_t c)
+{
+    if(c >= 'a' && c <= 'z') return c - 0x20;
+
+    if(c < 0xE0) return c;
+
+    if(c <= 0xFE) return c == 0xF7 ? c : c - 0x20;  // Latin-1, except the division sign
+    if(c == 0xFF) return 0x178;
+
+    // Latin Extended-A pairs: upper case on even code points, then on odd ones from 0x139.
+    if(c >= 0x100 && c <= 0x137) return c & ~1U;
+    if(c >= 0x139 && c <= 0x148) return (c & 1) ? c : c - 1;
+    if(c >= 0x14A && c <= 0x177) return c & ~1U;
+    if(c >= 0x179 && c <= 0x17E) return (c & 1) ? c : c - 1;
+
+    if(c == 0x3C2) return 0x3A3;  // Final sigma
+    if(c >= 0x3B1 && c <= 0x3C9) return c - 0x20;
+    if(c >= 0x430 && c <= 0x44F) return c - 0x20;
+    if(c >= 0x450 && c <= 0x45F) return c - 0x50;
+
+    return c;
+}
+
+size_t nls_utf8_decode(const char *text, size_t length, uint32_t *character)
+{
+    const uint8_t *s = (const uint8_t *)text;
+
+    if(!length) return 0;
+
+    if(s[0] < 0x80)
+    {
+        *character = s[0];
+        return 1;
+    }
+
+    size_t   count;
+    uint32_t c, minimum;
+
+    if((s[0] & 0xE0) == 0xC0)
+    {
+        count   = 2;
+        c       = s[0] & 0x1F;
+        minimum = 0x80;
+    }
+    else if((s[0] & 0xF0) == 0xE0)
+    {
+        count   = 3;
+        c       = s[0] & 0x0F;
+        minimum = 0x800;
+    }
+    else if((s[0] & 0xF8) == 0xF0)
+    {
+        count   = 4;
+        c       = s[0] & 0x07;
+        minimum = 0x10000;
+    }
+    else
+        return 0;
+
+    if(length < count) return 0;
+
+    for(size_t i = 1; i < count; i++)
+    {
+        if((s[i] & 0xC0) != 0x80) return 0;
+
+        c = c << 6 | (s[i] & 0x3F);
+    }
+
+    if(c < minimum || c > 0x10FFFF || (c >= 0xD800 && c <= 0xDFFF)) return 0;
+
+    *character = c;
+
+    return count;
+}
+
+size_t nls_utf8_encode(uint32_t c, char *out)
+{
+    if(c < 0x80)
+    {
+        out[0] = (char)c;
+        return 1;
+    }
+
+    if(c < 0x800)
+    {
+        out[0] = (char)(0xC0 | c >> 6);
+        out[1] = (char)(0x80 | (c & 0x3F));
+        return 2;
+    }
+
+    if(c >= 0xD800 && c <= 0xDFFF) return 0;
+
+    if(c < 0x10000)
+    {
+        out[0] = (char)(0xE0 | c >> 12);
+        out[1] = (char)(0x80 | ((c >> 6) & 0x3F));
+        out[2] = (char)(0x80 | (c & 0x3F));
+        return 3;
+    }
+
+    if(c > 0x10FFFF) return 0;
+
+    out[0] = (char)(0xF0 | c >> 18);
+    out[1] = (char)(0x80 | ((c >> 12) & 0x3F));
+    out[2] = (char)(0x80 | ((c >> 6) & 0x3F));
+    out[3] = (char)(0x80 | (c & 0x3F));
+
+    return 4;
+}
+
+size_t nls_utf16_to_utf8(const uint16_t *in, size_t units, char *out, size_t size)
+{
+    size_t length = 0;
+
+    for(size_t i = 0; i < units && in[i]; i++)
+    {
+        uint32_t c = in[i];
+
+        if(c >= 0xD800 && c <= 0xDBFF && i + 1 < units && in[i + 1] >= 0xDC00 && in[i + 1] <= 0xDFFF)
+            c = 0x10000 + ((c - 0xD800) << 10) + (in[++i] - 0xDC00);
+        else if(c >= 0xD800 && c <= 0xDFFF)
+            c = NLS_REPLACEMENT_CHARACTER;
+
+        char   bytes[4];
+        size_t n = nls_utf8_encode(c, bytes);
+
+        for(size_t j = 0; j < n; j++, length++)
+            if(length + 1 < size) out[length] = bytes[j];
+    }
+
+    if(size) out[length < size ? length : size - 1] = '\0';
+
+    return length;
+}
+
+size_t nls_utf8_to_utf16(const char *in, uint16_t *out, size_t max)
+{
+    size_t length = 0;
+
+    while(*in)
+    {
+        uint32_t c;
+        size_t   used = nls_utf8_decode(in, 4, &c);
+
+        if(!used) return (size_t)-1;
+
+        in += used;
+
+        if(c >= 0x10000)
+        {
+            if(length + 2 > max) return (size_t)-1;
+
+            c -= 0x10000;
+            out[length++] = (uint16_t)(0xD800 + (c >> 10));
+            out[length++] = (uint16_t)(0xDC00 + (c & 0x3FF));
+        }
+        else
+        {
+            if(length + 1 > max) return (size_t)-1;
+
+            out[length++] = (uint16_t)c;
+        }
+    }
+
+    return length;
+}
+
+int nls_utf8_casecmp(const char *a, const char *b)
+{
+    for(;;)
+    {
+        uint32_t x = 0, y = 0;
+        size_t   na = *a ? nls_utf8_decode(a, 4, &x) : 0;
+        size_t   nb = *b ? nls_utf8_decode(b, 4, &y) : 0;
+
+        // Malformed bytes compare as themselves.
+        if(*a && !na)
+        {
+            x  = (uint8_t)*a;
+            na = 1;
+        }
+
+        if(*b && !nb)
+        {
+            y  = (uint8_t)*b;
+            nb = 1;
+        }
+
+        x = nls_unicode_upper(x);
+        y = nls_unicode_upper(y);
+
+        if(x != y || !x) return x < y ? -1 : x > y ? 1 : 0;
+
+        a += na;
+        b += nb;
+    }
+}

@@ -1,0 +1,155 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * This file is part of DOS64.
+ * Copyright (c) 2026 Natalia Portillo.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+/**
+ * @file nls_tests.cpp
+ * @brief Unit tests for lib/nls.
+ */
+
+#include <cstring>
+#include <string>
+#include <vector>
+
+#include <gtest/gtest.h>
+
+#include <nls/codepage.h>
+
+TEST(CodePage, KnownCharacters)
+{
+    const nls_codepage *cp437 = nls_codepage_find(437);
+    const nls_codepage *cp850 = nls_codepage_find(850);
+    const nls_codepage *cp866 = nls_codepage_find(866);
+
+    ASSERT_NE(cp437, nullptr);
+    ASSERT_NE(cp850, nullptr);
+    ASSERT_NE(cp866, nullptr);
+    EXPECT_EQ(nls_codepage_find(1252), nullptr);
+
+    EXPECT_EQ(nls_byte_to_unicode(cp437, 'A'), (uint32_t)'A');
+    EXPECT_EQ(nls_byte_to_unicode(cp437, 0x80), 0x00C7u);  // C cedilla
+    EXPECT_EQ(nls_byte_to_unicode(cp437, 0xC9), 0x2554u);  // Box drawing
+    EXPECT_EQ(nls_byte_to_unicode(cp437, 0xE1), 0x00DFu);  // Sharp s
+    EXPECT_EQ(nls_byte_to_unicode(cp850, 0x9B), 0x00F8u);  // o slash, where 437 has the cent sign
+    EXPECT_EQ(nls_byte_to_unicode(cp866, 0x80), 0x0410u);  // Cyrillic A
+}
+
+TEST(CodePage, RoundTrips)
+{
+    for(unsigned i = 0; i < nls_codepage_count; i++)
+    {
+        const nls_codepage *cp = &nls_codepages[i];
+
+        for(int b = 0; b < 256; b++)
+        {
+            uint32_t u = nls_byte_to_unicode(cp, (uint8_t)b);
+            uint8_t  back;
+
+            if(u == NLS_REPLACEMENT_CHARACTER) continue;
+
+            ASSERT_TRUE(nls_unicode_to_byte(cp, u, &back)) << cp->number << " " << b;
+            EXPECT_EQ(back, b) << cp->number;
+        }
+    }
+
+    uint8_t byte;
+
+    EXPECT_FALSE(nls_unicode_to_byte(nls_codepage_find(437), 0x0410, &byte)) << "no Cyrillic in 437";
+}
+
+TEST(CodePage, UpperCase)
+{
+    const nls_codepage *cp437 = nls_codepage_find(437);
+
+    EXPECT_EQ(nls_byte_upper(cp437, 'a'), 'A');
+    EXPECT_EQ(nls_byte_upper(cp437, '1'), '1');
+    EXPECT_EQ(nls_byte_upper(cp437, 0x81), 0x9A);  // u diaeresis
+    EXPECT_EQ(nls_byte_upper(cp437, 0x87), 0x80);  // c cedilla
+    EXPECT_EQ(nls_byte_upper(cp437, 0xE1), 0xE1);  // Sharp s has no single upper case
+}
+
+TEST(Unicode, UpperCase)
+{
+    EXPECT_EQ(nls_unicode_upper('q'), (uint32_t)'Q');
+    EXPECT_EQ(nls_unicode_upper(0xE9), 0xC9u);
+    EXPECT_EQ(nls_unicode_upper(0xF7), 0xF7u);
+    EXPECT_EQ(nls_unicode_upper(0xFF), 0x178u);
+    EXPECT_EQ(nls_unicode_upper(0x107), 0x106u);  // c acute
+    EXPECT_EQ(nls_unicode_upper(0x142), 0x141u);  // l stroke
+    EXPECT_EQ(nls_unicode_upper(0x3C2), 0x3A3u);  // final sigma
+    EXPECT_EQ(nls_unicode_upper(0x3B1), 0x391u);  // alpha
+    EXPECT_EQ(nls_unicode_upper(0x44F), 0x42Fu);  // ya
+    EXPECT_EQ(nls_unicode_upper(0x451), 0x401u);  // yo
+    EXPECT_EQ(nls_unicode_upper(0x4E00), 0x4E00u);
+}
+
+TEST(Utf8, DecodeAndEncode)
+{
+    uint32_t c;
+
+    EXPECT_EQ(nls_utf8_decode("A", 1, &c), 1u);
+    EXPECT_EQ(c, (uint32_t)'A');
+    EXPECT_EQ(nls_utf8_decode("\xC3\xA9", 2, &c), 2u);
+    EXPECT_EQ(c, 0xE9u);
+    EXPECT_EQ(nls_utf8_decode("\xE2\x82\xAC", 3, &c), 3u);
+    EXPECT_EQ(c, 0x20ACu);
+    EXPECT_EQ(nls_utf8_decode("\xF0\x9F\x98\x80", 4, &c), 4u);
+    EXPECT_EQ(c, 0x1F600u);
+
+    EXPECT_EQ(nls_utf8_decode("\xC0\x80", 2, &c), 0u) << "overlong";
+    EXPECT_EQ(nls_utf8_decode("\xED\xA0\x80", 3, &c), 0u) << "surrogate";
+    EXPECT_EQ(nls_utf8_decode("\xE2\x82", 2, &c), 0u) << "cut short";
+    EXPECT_EQ(nls_utf8_decode("\x80", 1, &c), 0u) << "continuation byte";
+
+    char out[4];
+
+    EXPECT_EQ(nls_utf8_encode(0x20AC, out), 3u);
+    EXPECT_EQ(std::string(out, 3), "\xE2\x82\xAC");
+    EXPECT_EQ(nls_utf8_encode(0xD800, out), 0u);
+}
+
+TEST(Utf16, Conversions)
+{
+    const uint16_t in[] = {'C', 0xE9, 0xD83D, 0xDE00, 0xD800, 'x', 0};
+    char           out[32];
+
+    EXPECT_EQ(nls_utf16_to_utf8(in, 7, out, sizeof(out)), 1u + 2 + 4 + 3 + 1);
+    EXPECT_STREQ(out, "C\xC3\xA9\xF0\x9F\x98\x80\xEF\xBF\xBDx");
+
+    uint16_t units[8];
+
+    EXPECT_EQ(nls_utf8_to_utf16("C\xC3\xA9\xF0\x9F\x98\x80", units, 8), 4u);
+    EXPECT_EQ(units[1], 0xE9);
+    EXPECT_EQ(units[2], 0xD83D);
+    EXPECT_EQ(units[3], 0xDE00);
+    EXPECT_EQ(nls_utf8_to_utf16("abc", units, 2), (size_t)-1) << "does not fit";
+    EXPECT_EQ(nls_utf8_to_utf16("\xC3", units, 8), (size_t)-1) << "malformed";
+
+    char small[4];
+
+    EXPECT_EQ(nls_utf16_to_utf8(in, 7, small, sizeof(small)), 11u);
+    EXPECT_STREQ(small, "C\xC3\xA9") << "truncated on a character boundary is not required, only terminated";
+}
+
+TEST(Utf8, CaseInsensitiveCompare)
+{
+    EXPECT_EQ(nls_utf8_casecmp("Long File Name.txt", "LONG FILE NAME.TXT"), 0);
+    EXPECT_EQ(nls_utf8_casecmp("caf\xC3\xA9", "CAF\xC3\x89"), 0);
+    EXPECT_EQ(nls_utf8_casecmp("\xD0\xB4\xD0\xBE\xD1\x81", "\xD0\x94\xD0\x9E\xD0\xA1"), 0);  // dos in Cyrillic
+    EXPECT_LT(nls_utf8_casecmp("a", "b"), 0);
+    EXPECT_GT(nls_utf8_casecmp("abc", "ab"), 0);
+}
