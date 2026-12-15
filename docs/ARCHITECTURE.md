@@ -70,7 +70,7 @@ make it, then record it in the [Decision log](#decision-log) at the end in the s
    partition identity, and the runtime services table.
 6. It builds the initial page tables: identity map of low memory for the transition, higher-half kernel, and a direct
    map of all physical memory.
-7. It calls `ExitBootServices`, then `SetVirtualAddressMap` to move runtime services into the higher half.
+7. It calls `ExitBootServices`, then `SetVirtualAddressMap` to move the runtime services into the direct map.
 8. It jumps to the kernel entry with a pointer to a versioned `BootInfo` structure, defined in
    `boot/include/bootinfo.h` and shared with the kernel.
 
@@ -93,8 +93,8 @@ but there is no isolation between a program and the TSRs it shares the space wit
 |----------------------------------------|-----
 | `0` - `4 GiB`                          | Reserved for 16/32-bit DOS programs (VDM guest memory, DPMI clients)
 | `4 GiB` - `128 TiB`                    | Native programs, TSRs, user heap
-| `0xFFFF800000000000` and up            | Direct map of physical memory
-| `0xFFFFFFFF80000000` and up            | Kernel image, kernel heap, UEFI runtime mappings
+| `0xFFFF800000000000` and up            | Direct map of physical memory, UEFI runtime services included
+| `0xFFFFFFFF80000000` and up            | Kernel image, kernel heap
 
 Page 0 is never mapped for native programs, to catch null pointers.
 
@@ -471,3 +471,12 @@ compatible with GPL-3.0-or-later. 7-Zip is therefore built with its RAR support,
 ports it to a native program instead of writing it from scratch. Many FreeDOS programs lack switches or behaviour of
 the MS-DOS, PC-DOS and DR-DOS originals, so every imported program is compared against them and completed. Imported
 files keep their original license, since these programs are separate executables (D008).
+
+### D010: Runtime services in the direct map, loader memory types
+
+2026-12-15. The loader gives the UEFI runtime services virtual addresses in the direct map (physical address plus
+`0xFFFF800000000000`), so they stay reachable for as long as the direct map exists, with no separate mappings. The
+direct map covers RAM, the framebuffer and runtime memory up to at least 4 GiB; high device memory such as 64-bit PCI
+windows is mapped by the kernel on demand. The loader allocates the kernel image, its stack, the boot information and
+the page tables with OS loader memory types (0x80000000 to 0x80000003), which the memory map reports as
+`DOS64_MEMORY_KERNEL`, `DOS64_MEMORY_KERNEL_STACK`, `DOS64_MEMORY_BOOT_INFO` and `DOS64_MEMORY_PAGE_TABLES`.
