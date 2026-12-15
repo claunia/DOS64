@@ -92,7 +92,7 @@ console is drawn on a framebuffer.)
 - [x] PCI enumeration over ECAM (MCFG), with the legacy port I/O method as a fallback
 - [x] Block device layer and request interface
 - [x] Buffer cache (LRU, write-back)
-- [ ] AHCI driver: port discovery and IDENTIFY
+- [x] AHCI driver: port discovery and IDENTIFY
 - [ ] AHCI read and write DMA, interrupt-driven
 - [ ] ATAPI over AHCI: READ(10), READ TOC, media change
 - [ ] MBR partitions, including extended and logical (parser in `lib/part`, unit tested)
