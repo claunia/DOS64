@@ -32,6 +32,7 @@
 #include "fs/drives.h"
 #include "mm/kheap.h"
 #include "mm/pmm.h"
+#include "proc/dirs.h"
 #include "proc/process.h"
 #include "proc/umem.h"
 
@@ -131,6 +132,7 @@ process *process_create(process *parent, const char *program, const char *comman
 void process_destroy(process *p)
 {
     handles_close_all(p);
+    dirs_process_ended(p->id);
     umem_free_owner(p->id);
     kfree(p);
 }

@@ -56,6 +56,7 @@
 #include "mm/kheap.h"
 #include "mm/pmm.h"
 #include "mm/vmm.h"
+#include "proc/dirs.h"
 #include "proc/exec.h"
 #include "proc/files.h"
 #include "proc/handles.h"
@@ -115,6 +116,7 @@ __attribute__((ms_abi)) _Noreturn void kernel_entry(dos64_boot_info *info)
     exec_init();
     handles_init();
     files_init();
+    dirs_init();
     pmm_init();
     vmm_init();
     framebuffer_map_write_combining();
