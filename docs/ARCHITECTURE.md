@@ -33,9 +33,9 @@ make it, then record it in the [Decision log](#decision-log) at the end in the s
   format as UEFI images, so one toolchain covers all of them.
 - **Calling convention:** the Microsoft x64 ABI, the same as UEFI, so the kernel calls runtime services directly.
 - **Targets:**
-  - The loader uses `x86_64-unknown-windows-gnu` with `-ffreestanding` and links with `lld-link
-    /subsystem:efi_application`.
-  - The kernel and drivers use the same target with `/subsystem:native`.
+  - The loader uses `x86_64-unknown-windows-gnu` with `-ffreestanding`, linked through the clang driver by lld in
+    its MinGW (PE/COFF) mode with `--subsystem efi_application` (`cmake/toolchain-uefi.cmake`).
+  - The kernel and drivers use the same target with `--subsystem native`.
   - SDK programs use `x86_64-w64-windows-gnu` (PE/COFF plus the Itanium C++ ABI, as in llvm-mingw) with the DOS64
     sysroot. `_WIN32`, `__MINGW32__` and related macros are undefined and `__DOS64__` is defined.
   - A long-term goal is an upstreamable `x86_64-unknown-dos64` LLVM triple.
