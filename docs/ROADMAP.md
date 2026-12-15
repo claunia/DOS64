@@ -12,6 +12,8 @@ Within a milestone, take the first unchecked task unless a later one is a prereq
 - A milestone is finished when all its tasks are ticked and its **exit criteria** pass, as described in
   [TESTING.md](TESTING.md).
 - Design decisions made while working go in the decision log of [ARCHITECTURE.md](ARCHITECTURE.md).
+- The [Backlog](#backlog) at the end holds wanted features with no milestone. They come after M17 unless the user
+  asks for one earlier.
 
 ---
 
@@ -407,3 +409,9 @@ apply).
 - [ ] `NWCACHE`
 
 **Exit criteria:** every program has a LEMU scenario, and every stub prints an accurate explanation.
+
+## Backlog
+
+Wanted someday, not scheduled in any milestone.
+
+- [ ] USB Attached SCSI (UAS) driver for USB mass storage, alongside Bulk-Only Transport
