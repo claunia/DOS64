@@ -30,9 +30,8 @@
  * unless --type is given. floppy writes a 1.44 MB FAT12 image without a partition table. iso writes an ISO9660 image
  * with Joliet and Rock Ridge names and an El Torito EFI boot image holding the EFI directory of the root.
  *
- * Filesystems are formatted and filled through lib/fs. The ISO9660 image itself is still made by xorriso, until lib/fs
- * can write one. Directories are copied in name order and dated by SOURCE_DATE_EPOCH when it is set, so that the
- * same files give the same images.
+ * Everything is written through lib/fs. Directories are copied in name order and dated by SOURCE_DATE_EPOCH when it
+ * is set, so that the same files give the same images.
  */
 
 #define _GNU_SOURCE
@@ -40,21 +39,18 @@
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
-#include <spawn.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
-#include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
 
 #include <fs/format.h>
 #include <fs/fs.h>
-
-extern char **environ;
+#include <fs/master.h>
 
 #define SECTOR_SIZE      512
 #define PARTITION_OFFSET (1024 * 1024)
@@ -77,28 +73,6 @@ static void usage(void)
           "       mkimage floppy --output <file> --root <dir> [--label <name>]\n"
           "       mkimage iso    --output <file> --root <dir> [--label <name>]\n",
           stderr);
-}
-
-/** Runs a program and waits for it. Returns true when it exits with status 0. */
-static bool run(char *const argv[])
-{
-    pid_t pid;
-    int   status;
-    int   err = posix_spawnp(&pid, argv[0], NULL, NULL, argv, environ);
-
-    if(err)
-    {
-        fprintf(stderr, "mkimage: cannot run %s: %s\n", argv[0], strerror(err));
-        return false;
-    }
-
-    if(waitpid(pid, &status, 0) < 0 || !WIFEXITED(status) || WEXITSTATUS(status) != 0)
-    {
-        fprintf(stderr, "mkimage: %s failed\n", argv[0]);
-        return false;
-    }
-
-    return true;
 }
 
 // A part of an image file as an fs_device.
@@ -420,6 +394,157 @@ static uint64_t tree_size(const char *path)
     return total;
 }
 
+/** Reads a host file for the ISO9660 writer; the context is its path. */
+static bool read_host_file(void *context, uint64_t offset, void *buffer, size_t length)
+{
+    int fd = open(context, O_RDONLY);
+
+    if(fd < 0) return false;
+
+    bool ok = pread(fd, buffer, length, (off_t)offset) == (ssize_t)length;
+
+    close(fd);
+
+    if(!ok) fprintf(stderr, "mkimage: cannot read %s\n", (const char *)context);
+
+    return ok;
+}
+
+static bool write_image(void *context, uint64_t block, uint32_t count, const void *data)
+{
+    size_t length = (size_t)count * 2048;
+
+    return pwrite(*(int *)context, data, length, (off_t)(block * 2048)) == (ssize_t)length;
+}
+
+/** The paths the tree's files read from, freed once the image is written. */
+typedef struct
+{
+    char **paths;
+    size_t count;
+    size_t capacity;
+} path_list;
+
+static char *keep_path(path_list *list, const char *path)
+{
+    if(list->count == list->capacity)
+    {
+        size_t capacity = list->capacity ? list->capacity * 2 : 64;
+        char **paths    = realloc(list->paths, capacity * sizeof(char *));
+
+        if(!paths) return NULL;
+
+        list->paths    = paths;
+        list->capacity = capacity;
+    }
+
+    char *copy = strdup(path);
+
+    if(copy) list->paths[list->count++] = copy;
+
+    return copy;
+}
+
+/** Adds the entries of the host directory @p path, in name order, to a directory of the ISO9660 tree. */
+static bool add_tree(fs_iso_tree *tree, fs_iso_node *directory, const char *path, path_list *paths)
+{
+    struct dirent **names;
+    int             count = scandir(path, &names, NULL, alphasort);
+
+    if(count < 0)
+    {
+        fprintf(stderr, "mkimage: cannot open %s: %s\n", path, strerror(errno));
+        return false;
+    }
+
+    bool ok = true;
+
+    for(int i = 0; i < count; i++)
+    {
+        const char *name = names[i]->d_name;
+        char        child[4096];
+        struct stat st;
+
+        if(ok && strcmp(name, ".") && strcmp(name, ".."))
+        {
+            snprintf(child, sizeof(child), "%s/%s", path, name);
+
+            if(stat(child, &st))
+            {
+                fprintf(stderr, "mkimage: %s: %s\n", child, strerror(errno));
+                ok = false;
+            }
+            else if(S_ISDIR(st.st_mode))
+            {
+                fs_iso_node *made = fs_iso_add_directory(tree, directory, name);
+
+                if(!made) fprintf(stderr, "mkimage: cannot add %s\n", child);
+
+                ok = made && add_tree(tree, made, child, paths);
+            }
+            else if(S_ISREG(st.st_mode))
+            {
+                char *kept = keep_path(paths, child);
+
+                ok = kept && fs_iso_add_file(tree, directory, name, (uint64_t)st.st_size, read_host_file, kept, false);
+
+                if(!ok) fprintf(stderr, "mkimage: cannot add %s\n", child);
+            }
+        }
+
+        free(names[i]);
+    }
+
+    free(names);
+
+    return ok;
+}
+
+/** Writes the ISO9660 image of the root, with Joliet and Rock Ridge names, booting from @p boot_image on UEFI. */
+static bool master_iso(const options *opt, const char *boot_image)
+{
+    fs_iso_tree *tree  = fs_iso_tree_new(malloc, free);
+    path_list    paths = {0};
+    struct stat  st;
+    bool         ok = tree && !stat(boot_image, &st) && add_tree(tree, fs_iso_root(tree), opt->root, &paths);
+
+    fs_iso_options o = {.volume_id = opt->label, .joliet = true, .rock_ridge = true};
+
+    part_now(&o.time);
+
+    if(ok)
+    {
+        char *kept = keep_path(&paths, boot_image);
+
+        o.efi_boot = kept ? fs_iso_add_file(tree, fs_iso_root(tree), "EFIBOOT.IMG", (uint64_t)st.st_size,
+                                            read_host_file, kept, true)
+                          : NULL;
+        ok         = o.efi_boot != NULL;
+    }
+
+    int fd = ok ? open(opt->output, O_RDWR | O_CREAT | O_TRUNC, 0644) : -1;
+
+    if(ok && fd < 0) fprintf(stderr, "mkimage: cannot create %s: %s\n", opt->output, strerror(errno));
+
+    if(fd >= 0)
+    {
+        o.write   = write_image;
+        o.context = &fd;
+        ok        = check(fs_iso_write(tree, &o), "cannot write", opt->output);
+        ok        = close(fd) == 0 && ok;
+    }
+    else
+        ok = false;
+
+    if(tree) fs_iso_tree_free(tree);
+
+    for(size_t i = 0; i < paths.count; i++) free(paths.paths[i]);
+
+    free(paths.paths);
+
+    return ok;
+}
+
 static int make_iso(const options *opt)
 {
     char efi_dir[4096];
@@ -442,28 +567,7 @@ static int make_iso(const options *opt)
     bool      ok = format(&device, bytes == 1474560 ? "fat12" : NULL, "EFIBOOT", 0) && fill(&device, efi_dir, "EFI");
 
     ok = close(fd) == 0 && ok;
-
-    if(ok)
-    {
-        char graft_root[4096];
-        char graft_boot[4096];
-
-        snprintf(graft_root, sizeof(graft_root), "/=%s", opt->root);
-        snprintf(graft_boot, sizeof(graft_boot), "/EFIBOOT.IMG=%s", boot_image);
-        unlink(opt->output);
-
-        // The boot image is hidden by its path on the host; the catalogue by its path in the ISO.
-        // clang-format off
-        char *argv[] = {"xorriso", "-as", "mkisofs", "-quiet", "-o", (char *)opt->output,
-                        "-R", "-J", "-joliet-long", "-V", (char *)opt->label,
-                        "-e", "/EFIBOOT.IMG", "-no-emul-boot", "-c", "/BOOT.CAT",
-                        "-hide", boot_image, "-hide-joliet", boot_image,
-                        "-hide", "/BOOT.CAT", "-hide-joliet", "/BOOT.CAT",
-                        "-graft-points", graft_root, graft_boot, NULL};
-        // clang-format on
-
-        ok = run(argv);
-    }
+    ok = ok && master_iso(opt, boot_image);
 
     unlink(boot_image);
 
