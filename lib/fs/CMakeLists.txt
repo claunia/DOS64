@@ -30,6 +30,7 @@ add_library(dos64_fs STATIC
     src/format_common.c
     src/fs.c
     src/iso9660.c
+    src/master.c
     src/names.c
     src/path.c)
 target_include_directories(dos64_fs PUBLIC include)

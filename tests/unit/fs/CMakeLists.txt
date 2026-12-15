@@ -41,6 +41,7 @@ dos64_add_unit_test(fs_tests
         fat_tests.cpp
         fat_write_tests.cpp
         iso9660_tests.cpp
+        master_tests.cpp
         names_tests.cpp
         path_tests.cpp
     LIBRARIES dos64_fs)
