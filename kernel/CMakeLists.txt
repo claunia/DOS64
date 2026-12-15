@@ -16,4 +16,11 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
-# Kernel.
+#
+# Kernel, installed as \DOS64.SYS.
+
+dos64_add_kernel_image(kernel src/entry.c)
+target_include_directories(kernel PRIVATE "${PROJECT_SOURCE_DIR}/boot/include")
+target_link_libraries(kernel PRIVATE dos64_base)
+
+dos64_stage_file(TARGET kernel DESTINATION DOS64.SYS)

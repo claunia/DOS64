@@ -34,3 +34,18 @@ function(dos64_add_efi_application target)
     set_target_properties(${target} PROPERTIES SUFFIX ".efi")
     target_link_options(${target} PRIVATE "LINKER:--subsystem,efi_application" "LINKER:--entry,efi_main")
 endfunction()
+
+# Virtual address the kernel image is linked at and mapped to.
+set(DOS64_KERNEL_BASE 0xFFFFFFFF80000000)
+
+# Adds the kernel image: a PE32+ image with the native subsystem, linked at DOS64_KERNEL_BASE, entered at
+# kernel_entry, and built without SIMD instructions.
+#
+#   dos64_add_kernel_image(<target> <sources>...)
+function(dos64_add_kernel_image target)
+    add_executable(${target} ${ARGN})
+    set_target_properties(${target} PROPERTIES OUTPUT_NAME DOS64 SUFFIX ".SYS")
+    target_link_options(${target} PRIVATE "LINKER:--subsystem,native" "LINKER:--entry,kernel_entry"
+                        "LINKER:--image-base,${DOS64_KERNEL_BASE}")
+    dos64_target_no_simd(${target})
+endfunction()
