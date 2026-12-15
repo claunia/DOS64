@@ -1,0 +1,38 @@
+# SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+#
+# This file is part of DOS64.
+# Copyright (c) 2026 Natalia Portillo.
+#
+# Licensed under the Apache License, Version 2.0 with LLVM Exceptions; see
+# <https://llvm.org/LICENSE.txt> for the license and its exceptions.
+#
+# The public C library headers of DOS64.
+
+set(TARGET_PUBLIC_HEADERS
+    libc.include.assert
+    libc.include.complex
+    libc.include.ctype
+    libc.include.errno
+    libc.include.fenv
+    libc.include.float
+    libc.include.inttypes
+    libc.include.limits
+    libc.include.locale
+    libc.include.malloc
+    libc.include.math
+    libc.include.search
+    libc.include.setjmp
+    libc.include.signal
+    libc.include.stdbit
+    libc.include.stdckdint
+    libc.include.stdfix
+    libc.include.stdint
+    libc.include.stdio
+    libc.include.stdlib
+    libc.include.string
+    libc.include.strings
+    libc.include.time
+    libc.include.uchar
+    libc.include.wchar
+    libc.include.wctype
+)

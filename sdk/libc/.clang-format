@@ -1,0 +1,2 @@
+# DOS64's additions to LLVM libc follow LLVM's style, as they become part of its source tree.
+BasedOnStyle: LLVM

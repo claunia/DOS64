@@ -1,0 +1,94 @@
+SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+
+This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
+Licensed under the Apache License, Version 2.0 with LLVM Exceptions; see <https://llvm.org/LICENSE.txt>.
+
+LLVM libc's build learns the dos64 operating system: LIBC_TARGET_OS_DOS64 selects it while the compiler targets
+x86_64-w64-windows-gnu, LIBC_TARGET_OS_IS_DOS64 reaches the sources, setjmp uses the Microsoft x64 ABI version, and
+malloc comes from DOS64's own heap.
+
+--- a/cmake/modules/LLVMLibCArchitectures.cmake
++++ b/cmake/modules/LLVMLibCArchitectures.cmake
+@@ -195,7 +195,14 @@
+           "Unsupported libc target architecture ${LIBC_TARGET_ARCHITECTURE}")
+ endif()
+ 
+-if(LIBC_TARGET_OS STREQUAL "baremetal")
++# DOS64: PE images of the MinGW-style triple, on DOS64's own operating system layer rather than Windows'.
++if(LIBC_TARGET_OS_DOS64)
++  set(LIBC_TARGET_OS "dos64")
++endif()
++
++if(LIBC_TARGET_OS STREQUAL "dos64")
++  set(LIBC_TARGET_OS_IS_DOS64 TRUE)
++elseif(LIBC_TARGET_OS STREQUAL "baremetal")
+   set(LIBC_TARGET_OS_IS_BAREMETAL TRUE)
+ elseif(LIBC_TARGET_OS STREQUAL "linux")
+   set(LIBC_TARGET_OS_IS_LINUX TRUE)
+--- a/cmake/modules/LLVMLibCCompileOptionRules.cmake
++++ b/cmake/modules/LLVMLibCCompileOptionRules.cmake
+@@ -211,6 +211,9 @@
+   if (LIBC_TARGET_OS_IS_UEFI)
+     libc_add_definition(config_options "LIBC_TARGET_OS_IS_UEFI")
+   endif()
++  if (LIBC_TARGET_OS_IS_DOS64)
++    libc_add_definition(config_options "LIBC_TARGET_OS_IS_DOS64")
++  endif()
+ 
+   set(${output_var} ${config_options} PARENT_SCOPE)
+ endfunction(_get_compile_options_from_arch)
+--- a/src/setjmp/CMakeLists.txt
++++ b/src/setjmp/CMakeLists.txt
+@@ -11,22 +11,28 @@
+   )
+ endif()
+ 
+-if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/${LIBC_TARGET_ARCHITECTURE})
+-  add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/${LIBC_TARGET_ARCHITECTURE})
++# DOS64 programs use the Microsoft x64 ABI, which keeps more registers.
++set(setjmp_impl ${LIBC_TARGET_ARCHITECTURE})
++if(LIBC_TARGET_OS_IS_DOS64)
++  set(setjmp_impl dos64_${LIBC_TARGET_ARCHITECTURE})
++endif()
++
++if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/${setjmp_impl})
++  add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/${setjmp_impl})
+ endif()
+ 
+ add_entrypoint_object(
+   setjmp
+   ALIAS
+   DEPENDS
+-    .${LIBC_TARGET_ARCHITECTURE}.setjmp
++    .${setjmp_impl}.setjmp
+ )
+ 
+ add_entrypoint_object(
+   longjmp
+   ALIAS
+   DEPENDS
+-    .${LIBC_TARGET_ARCHITECTURE}.longjmp
++    .${setjmp_impl}.longjmp
+ )
+ 
+ if (TARGET libc.src.setjmp.sigsetjmp_epilogue)
+--- a/src/stdlib/CMakeLists.txt
++++ b/src/stdlib/CMakeLists.txt
+@@ -501,7 +501,7 @@
+     libc.src.__support.libc_errno
+ )
+ 
+-if(NOT LIBC_TARGET_OS_IS_BAREMETAL AND NOT LIBC_TARGET_OS_IS_GPU)
++if(NOT LIBC_TARGET_OS_IS_BAREMETAL AND NOT LIBC_TARGET_OS_IS_GPU AND NOT LIBC_TARGET_OS_IS_DOS64)
+   if(LLVM_LIBC_INCLUDE_SCUDO)
+     set(SCUDO_DEPS "")
+ 
+@@ -702,7 +702,7 @@
+     .${LIBC_TARGET_OS}.unsetenv
+ )
+ 
+-if(LIBC_TARGET_OS_IS_BAREMETAL OR LIBC_TARGET_OS_IS_GPU)
++if(LIBC_TARGET_OS_IS_BAREMETAL OR LIBC_TARGET_OS_IS_GPU OR LIBC_TARGET_OS_IS_DOS64)
+   add_entrypoint_object(
+     malloc
+     ALIAS
