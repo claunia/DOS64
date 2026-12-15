@@ -21,8 +21,8 @@
  * @brief Short names for the entries of filesystems that have none on disk.
  *
  * ISO9660 and exFAT keep no 8.3 names, but DOS programs need them. A listing gives each entry, in directory order, its
- *  * own name when that is a valid 8.3 name not given yet, or else an alias with a numeric tail; the names given so far
- *  * are kept for the rest of the listing. Directories read in the same order give the same names.
+ * own name when that is a valid 8.3 name not given yet, or else an alias with a numeric tail; the names given so far
+ * are kept for the rest of the listing. Directories read in the same order give the same names.
  */
 
 #ifndef DOS64_FS_ALIASES_H

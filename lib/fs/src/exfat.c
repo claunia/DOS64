@@ -21,10 +21,10 @@
  * @brief The exFAT filesystem, read only.
  *
  * Mounting checks the main boot region and its checksum, then finds the allocation bitmap, the up-case table and the
- *  * label in the root directory. Entry ids are first cluster numbers with bit 32 set when the data is contiguous
- *  * (NoFatChain); the root directory has its own cluster. An entry's position is the index of its file entry in the
- *  * parent directory. Data past the valid data length reads as zeros. Entry sets whose checksum does not match are
- *  * skipped. exFAT keeps no 8.3 names, so listings give aliases as on CDs.
+ * label in the root directory. Entry ids are first cluster numbers with bit 32 set when the data is contiguous
+ * (NoFatChain); the root directory has its own cluster. An entry's position is the index of its file entry in the
+ * parent directory. Data past the valid data length reads as zeros. Entry sets whose checksum does not match are
+ * skipped. exFAT keeps no 8.3 names, so listings give aliases as on CDs.
  */
 
 #include <base/string.h>

@@ -21,8 +21,8 @@
  * @brief Reading the El Torito boot catalogue of a CD.
  *
  * The boot record volume descriptor points to the catalogue: a validation entry with a checksum, the default entry, and
- *  * sections of further entries for other platforms, each led by a section header. Section entry extensions are
- *  * skipped.
+ * sections of further entries for other platforms, each led by a section header. Section entry extensions are
+ * skipped.
  */
 
 #include <base/string.h>

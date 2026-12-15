@@ -21,9 +21,9 @@
  * @brief Formatting FAT12, FAT16 and FAT32 volumes.
  *
  * The layout follows the FAT specification: the cluster size comes from the volume size, the FATs are sized to cover
- *  * every cluster, and the cluster count decides the FAT type, as it does when mounting. Floppies of standard sizes
+ * every cluster, and the cluster count decides the FAT type, as it does when mounting. Floppies of standard sizes
  * get
- *  * the layout DOS gave them. The boot sector carries a short program telling BIOS machines that the disk does not
+ * the layout DOS gave them. The boot sector carries a short program telling BIOS machines that the disk does not
  * boot.
  */
 

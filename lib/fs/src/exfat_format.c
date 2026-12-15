@@ -21,10 +21,10 @@
  * @brief Formatting exFAT volumes.
  *
  * The cluster size follows the volume size as Windows chooses it, unless the caller gives one. The FAT starts after
- *  * the main and backup boot regions, and the cluster heap at a cluster boundary after the FAT. The heap begins with
+ * the main and backup boot regions, and the cluster heap at a cluster boundary after the FAT. The heap begins with
  * the
- *  * allocation bitmap, then the up-case table and the root directory, each described by a FAT chain. The label goes on
- *  * through the driver.
+ * allocation bitmap, then the up-case table and the root directory, each described by a FAT chain. The label goes on
+ * through the driver.
  */
 
 #include <base/string.h>

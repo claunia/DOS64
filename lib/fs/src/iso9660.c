@@ -21,9 +21,9 @@
  * @brief The ISO9660 filesystem, read only.
  *
  * Volumes are found through the primary volume descriptor. Entry ids are the first logical block of a file or
- *  * directory's data, after any extended attribute record, and an entry's position is the byte offset of its directory
- *  * record in the parent directory. Directory sizes travel in the entries, as the records hold them. Names lose their
- *  * ";1" version and a trailing dot. Associated files are skipped; interleaved files are not supported.
+ * directory's data, after any extended attribute record, and an entry's position is the byte offset of its directory
+ * record in the parent directory. Directory sizes travel in the entries, as the records hold them. Names lose their
+ * ";1" version and a trailing dot. Associated files are skipped; interleaved files are not supported.
  */
 
 #include <base/string.h>
