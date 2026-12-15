@@ -51,7 +51,8 @@ before the agent attaches. `DISPLAY_UI=sdl` opens a window.
 2. `vm-power resume` if it was started with `-S`.
 3. `serial-expect` for the markers the scenario lists. Every line DOS64 logs starts with a subsystem tag such as
    `[boot]`.
-4. `screen-text` or `screenshot` to check the screen.
+4. `screenshot` to look at the screen, and the debug monitor's `screen` command (sent with `serial-write`) to read
+   the console as text; see [docs/TESTING.md](../../docs/TESTING.md).
 5. `vm-power quit` when done.
 
 Never use sleeps or scripts to wait: `serial-expect`, `wait-screen` and `vm-wait` do it.
@@ -65,3 +66,4 @@ Each milestone has a folder with a `README.md` giving its steps and expected res
 | [m0-hello](m0-hello/)      | M0: the UEFI test application boots from every variant
 | [m1-boot](m1-boot/)        | M1: the loader starts the kernel
 | [m2-kernel](m2-kernel/)    | M2: kernel core, debug monitor, panic, restart and power off
+| [m3-console](m3-console/)  | M3: text screen, keyboard, CON line editing, screen dump

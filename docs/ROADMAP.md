@@ -83,8 +83,9 @@ test with a readable panic, and powers off on command.
 - [x] Built-in debug monitor: extend the M2 COM1 monitor (`kernel/src/core/monitor.c`) to inspect memory and
       devices, and make it removable in release builds
 
-**Exit criteria:** text typed on the keyboard echoes on screen in colour, the screen scrolls correctly, and LEMU's
-screen-text tool reads the console text.
+**Exit criteria:** text typed on the keyboard echoes on screen in colour, the screen scrolls correctly, and the debug
+monitor's `screen` command returns the console text. (LEMU's screen-text tool only reads VGA text mode, and the DOS64
+console is drawn on a framebuffer.)
 
 ## M4. Storage
 

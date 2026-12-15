@@ -54,7 +54,7 @@ Keep the images small, ideally under 2 MiB, and compress them in the repository 
 | Disk            | AHCI controller; the boot image `build/<preset>/images/dos64.img`
 | CD-ROM          | ATAPI on AHCI; `build/<preset>/images/dos64.iso` for ISO boot tests
 | Serial          | COM1, read through LEMU's serial tools
-| Display         | Standard VGA with GOP via OVMF, readable by LEMU's screen-text and screenshot tools
+| Display         | Standard VGA with GOP via OVMF, captured with LEMU's screenshot tool
 | Variants        | Floppy (FAT12), exFAT with ESP, NVMe, USB input and storage without PS/2, network cards
 
 VM definitions and launch notes are in `tests/lemu/vms/`. Images are built by `tools/mkimage`, run from the
@@ -72,7 +72,11 @@ VM definitions and launch notes are in `tests/lemu/vms/`. Images are built by `t
   call `REBOOT /P` (power off) at the end, so a scenario can run unattended.
 - **Results:** a test batch file writes `PASS <name>` or `FAIL <name> <reason>` lines to `AUX` (COM1). The scenario
   collects them from serial.
-- **Look before you act:** take a screenshot before interacting, and confirm results with `screen-text`.
+- **Look before you act:** take a screenshot before interacting.
+- **Reading the console:** DOS64 draws its text console on a framebuffer, so LEMU's `screen-text` tool cannot read it.
+  Send `screen` to the debug monitor on COM1 instead: it prints every row of the console as `[screen]` lines between
+  `[monitor] screen 80xN begin` and `[monitor] screen end`. The monitor is only built into debug builds
+  (`DOS64_DEBUG_MONITOR`), so runtime tests use the `uefi-debug` images.
 
 ### Scenarios
 
@@ -89,7 +93,7 @@ Each milestone has a directory in `tests/lemu/`, such as `tests/lemu/m1-boot/`, 
 | M0        | The UEFI test application prints its hello message on serial
 | M1        | The loader logs each step; the stub kernel prints after `ExitBootServices`
 | M2        | The kernel reports memory and timer; a deliberate fault shows a readable panic; power off works
-| M3        | Typed text echoes in colour; scrolling is correct; screen-text matches
+| M3        | Typed text echoes in colour; scrolling is correct; the monitor's screen dump matches
 | M4        | Every disk, partition and CD is listed with the right drive letter
 | M5        | Boot from FAT12, FAT16, FAT32, exFAT and ISO9660; the root directory is listed with long names
 | M6        | The syscall test program passes: files, EXEC, return codes, TSR timer counter
