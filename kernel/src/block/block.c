@@ -93,6 +93,13 @@ block_device *block_find(const char *name)
 
 block_status block_submit(block_device *device, const block_request *request)
 {
+    // Without media there is nothing to check sectors against.
+    block_device *disk = device;
+
+    while(disk->parent) disk = disk->parent;
+
+    if(disk->removable && !disk->media_present) return BLOCK_NO_MEDIA;
+
     if(request->operation != BLOCK_FLUSH)
     {
         if(!request->count) return BLOCK_OK;
@@ -111,8 +118,6 @@ block_status block_submit(block_device *device, const block_request *request)
 
         return block_submit(device->parent, &on_parent);
     }
-
-    if(device->removable && !device->media_present) return BLOCK_NO_MEDIA;
 
     return device->operations->submit(device, request);
 }
