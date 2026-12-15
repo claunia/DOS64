@@ -128,6 +128,20 @@ static void on_tick(uint64_t ticks)
     screen.flush_queued = work_defer(flush_work, NULL);
 }
 
+bool screen_set_rows(uint32_t rows)
+{
+    if(rows != 25 && rows != 43 && rows != 50) return false;
+
+    screen.rows        = rows;
+    screen.cell_height = rows == 25 ? 16 : 8;
+    screen.font        = rows == 25 ? &font_cp437_8x16[0][0] : &font_cp437_8x8[0][0];
+
+    layout();
+    screen_clear(screen.attribute);
+
+    return true;
+}
+
 bool screen_init(void)
 {
     if(!framebuffer_available()) return false;

@@ -41,6 +41,12 @@
 /** Sets up an 80x25 screen, cleared, with the cursor at the top left. Returns false without a framebuffer. */
 bool screen_init(void);
 
+/**
+ * Switches to 25 lines with the 8x16 font, or 43 or 50 lines with the 8x8 font, like MODE CON LINES=. The screen is
+ * cleared. Returns false for any other number of lines.
+ */
+bool screen_set_rows(uint32_t rows);
+
 uint32_t screen_columns(void);
 uint32_t screen_rows(void);
 
