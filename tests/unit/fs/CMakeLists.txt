@@ -24,7 +24,7 @@ set(DOS64_FS_IMAGES "${CMAKE_CURRENT_BINARY_DIR}/images")
 add_custom_command(OUTPUT "${DOS64_FS_IMAGES}/fat32.img" "${DOS64_FS_IMAGES}/plain.iso"
     "${DOS64_FS_IMAGES}/joliet.iso" "${DOS64_FS_IMAGES}/rockridge.iso" "${DOS64_FS_IMAGES}/eltorito.iso"
     COMMAND "${CMAKE_CURRENT_SOURCE_DIR}/images/make-images.sh" "${DOS64_FS_IMAGES}"
-    DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/images/make-images.sh"
+    DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/images/make-images.sh" "${CMAKE_CURRENT_SOURCE_DIR}/images/content.sh"
     COMMENT "Building filesystem test images"
     VERBATIM)
 add_custom_target(fs_test_images DEPENDS "${DOS64_FS_IMAGES}/fat32.img")

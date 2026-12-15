@@ -18,13 +18,7 @@
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
 # Builds the filesystem test images with external tools, so the tests check DOS64 against what other systems write.
-# The same files go on every image:
-#   README.TXT                            "Hello from DOS64\r\n"
-#   Long File Name.txt                    "A file with a long name.\r\n"
-#   na<i diaeresis>ve caf<e acute>.txt    "Unicode name\r\n"
-#   BIG.BIN                               300000 bytes, byte i is (i * 7) mod 251
-#   DIR1\Nested Directory\deep.txt        "Deep inside.\r\n"
-#   many\file number NNN.txt              150 files, NNN from 000, each holding its number
+# Every image holds the files content.sh describes.
 #
 # Usage: make-images.sh <output directory>
 # Needs mkfs.fat and mtools; prints "missing tools" and exits 0 without them, so the tests can be skipped. The ISO9660
@@ -46,16 +40,8 @@ mkdir -p "$out"
 content="$(mktemp -d)"
 trap 'rm -rf "$content"' EXIT
 
-printf 'Hello from DOS64\r\n' > "$content/README.TXT"
-printf 'A file with a long name.\r\n' > "$content/Long File Name.txt"
-printf 'Unicode name\r\n' > "$content/naïve café.txt"
-python3 -c 'import sys; sys.stdout.buffer.write(bytes((i * 7) % 251 for i in range(300000)))' > "$content/BIG.BIN"
-mkdir -p "$content/DIR1/Nested Directory" "$content/many"
-printf 'Deep inside.\r\n' > "$content/DIR1/Nested Directory/deep.txt"
-
-for i in $(seq -f '%03g' 0 149); do
-    printf '%s' "$i" > "$content/many/file number $i.txt"
-done
+source "$(dirname "$0")/content.sh"
+make_content "$content"
 
 make_image() {
     local image="$1" fat="$2" kib="$3" label="$4"
