@@ -25,6 +25,7 @@
 #include "arch/cpu.h"
 #include "arch/gdt.h"
 #include "arch/irq.h"
+#include "arch/user.h"
 #include "core/log.h"
 #include "core/panic.h"
 
@@ -133,6 +134,8 @@ void interrupt_dispatch(interrupt_frame *frame)
 
     if(handler)
         handler(frame);
+    else if(frame->vector < VECTOR_FIRST_IRQ && (frame->cs & 3) && user_current())
+        user_fault(frame);
     else if(frame->vector < VECTOR_FIRST_IRQ)
         panic_exception(frame);
     else

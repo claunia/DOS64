@@ -162,6 +162,10 @@ Programs enter the kernel with the `syscall` instruction.
 - **Results:** `RAX` holds the result, or a negated DOS error code. `RDX` holds a secondary result. `RCX` and `R11` are
   clobbered by the instruction itself.
 - **Wrappers:** `libdos64` in the SDK provides the wrappers, so programs never use the raw registers.
+- **Kernel stack:** a program runs on the kernel stack below the point where the kernel entered ring 3 for it. Its
+  syscalls and the interrupts that arrive while it runs use that stack, and ending the program returns to that point.
+  A child started by `EXEC` therefore runs below its parent's `EXEC` call, which stays intact until the child ends.
+- **Faults:** an exception raised in ring 3 ends the program, not the system.
 
 Function numbers are grouped as in INT 21h, with a group in the high byte and the function in the low byte:
 

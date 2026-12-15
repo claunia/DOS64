@@ -134,7 +134,7 @@ USB drivers of M11.
 
 ## M6. System calls and program loading
 
-- [ ] `syscall` and `sysret` entry, ring 3 transition, register conventions
+- [x] `syscall` and `sysret` entry, ring 3 transition, register conventions
 - [ ] Syscall table and `kernel/include/dos64/syscalls.h`
 - [ ] Process Info Block (PIB), environment block and command line
 - [ ] Handle table and system file table; standard handles bound to `CON`, `AUX` and `PRN`

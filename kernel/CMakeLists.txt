@@ -29,6 +29,8 @@ dos64_add_kernel_image(kernel
     src/arch/irq.c
     src/arch/isr.S
     src/arch/pic.c
+    src/arch/syscall.S
+    src/arch/user.c
     src/block/bcache.c
     src/block/block.c
     src/block/partitions.c
@@ -41,6 +43,7 @@ dos64_add_kernel_image(kernel
     src/core/panic.c
     src/core/power.c
     src/core/session.c
+    src/core/syscall.c
     src/core/work.c
     src/dev/framebuffer.c
     src/fs/drives.c

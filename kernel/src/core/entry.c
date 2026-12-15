@@ -29,6 +29,7 @@
 #include "arch/gdt.h"
 #include "arch/idt.h"
 #include "arch/irq.h"
+#include "arch/user.h"
 #include "block/bcache.h"
 #include "block/block.h"
 #include "bus/pci.h"
@@ -101,6 +102,7 @@ __attribute__((ms_abi)) _Noreturn void kernel_entry(dos64_boot_info *info)
 
     gdt_init();
     idt_init();
+    user_init();
     pmm_init();
     vmm_init();
     framebuffer_map_write_combining();

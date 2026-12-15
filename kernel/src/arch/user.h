@@ -1,0 +1,80 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * This file is part of DOS64.
+ * Copyright (c) 2026 Natalia Portillo.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+/**
+ * @file user.h
+ * @brief Running programs in ring 3, and the syscall entry.
+ */
+
+#ifndef DOS64_KERNEL_ARCH_USER_H
+#define DOS64_KERNEL_ARCH_USER_H
+
+#include <stdbool.h>
+#include <stdint.h>
+
+#include "arch/idt.h"
+
+/** How a program run with user_run() ended. */
+typedef enum
+{
+    USER_EXITED,   ///< It asked to end, with an exit code.
+    USER_FAULTED,  ///< It raised an exception.
+} user_ending;
+
+/** One program in ring 3. The first two fields are used by syscall.S. */
+typedef struct user_context
+{
+    uint64_t             kernel_rsp;      ///< Where user_leave() returns to.
+    uint64_t             previous_stack;  ///< The syscall stack of the program that ran before this one.
+    struct user_context *previous;
+    user_ending          ending;
+    uint64_t             fault_vector;
+    uint64_t             fault_address;  ///< CR2, for page faults.
+    uint64_t             fault_rip;
+} user_context;
+
+/** The user registers on entry to a syscall, in the order syscall.S pushes them. */
+typedef struct
+{
+    uint64_t r15, r14, r13, r12, r10, r9, r8, rbp, rdi, rsi, rdx, rbx, rax;
+    uint64_t rip, rflags, rsp;
+} syscall_frame;
+
+/** Enables the syscall instruction and SSE in ring 3. */
+void user_init(void);
+
+/**
+ * Runs code in ring 3 from @p rip on the stack @p rsp, with @p argument in RCX, until it ends. Interrupts must be
+ * enabled. Programs nest: one started from a syscall runs below its parent, which resumes when it ends.
+ * @return The exit code; @p context tells how the program ended.
+ */
+uint64_t user_run(user_context *context, uint64_t rip, uint64_t rsp, uint64_t argument);
+
+/** Ends the running program from a syscall, returning @p code from its user_run(). */
+_Noreturn void user_exit(uint64_t code);
+
+/** The program running in ring 3, or NULL. */
+user_context *user_current(void);
+
+/** Called for exceptions raised in ring 3: ends the program instead of stopping the system. */
+void user_fault(interrupt_frame *frame);
+
+/** Handles a syscall; implemented by the syscall table. */
+void syscall_dispatch(syscall_frame *frame);
+
+#endif  // DOS64_KERNEL_ARCH_USER_H

@@ -28,6 +28,7 @@
 #include <base/string.h>
 
 #include "acpi/acpi.h"
+#include "arch/user.h"
 #include "block/bcache.h"
 #include "console/keyboard.h"
 #include "console/screen.h"
@@ -57,7 +58,7 @@ static void command_help(void)
 {
     klog("monitor", "commands: help, mem, regions, peek <address> [bytes], phys <address> [bytes], acpi, keys,");
     klog("monitor", "          screen, drives, read <drive> <sector> [bytes], time, uptime, fault, panic, reboot,");
-    klog("monitor", "          poweroff, dir [path], type <path>, vol [drive], cd [path]");
+    klog("monitor", "          poweroff, dir [path], type <path>, vol [drive], cd [path], ring3");
 }
 
 /** Parses a hexadecimal number, with or without 0x, advancing @p p past it and any spaces after. */
@@ -400,6 +401,89 @@ static void command_uptime(void)
          (unsigned long long)(ms % 1000), (unsigned long long)timer_dos_ticks());
 }
 
+/**
+ * Runs small programs in ring 3: one that spins while timer interrupts arrive, then exits with its argument; one that
+ * reads kernel memory and must be ended by a page fault; and one that checks that a syscall keeps its registers.
+ */
+static void command_ring3(void)
+{
+    static const uint8_t spin[] = {
+        0x48, 0x89, 0xC8,              // mov rax, rcx
+        0xBA, 0x00, 0x00, 0x00, 0x02,  // mov edx, 0x2000000
+        0x48, 0xFF, 0xCA,              // 1: dec rdx
+        0x75, 0xFB,                    // jnz 1b
+        0x48, 0x89, 0xC7,              // mov rdi, rax
+        0xB8, 0x01, 0x00, 0x00, 0x00,  // mov eax, 1 (exit)
+        0x0F, 0x05,                    // syscall
+        0x0F, 0x0B,                    // ud2
+    };
+    static const uint8_t fault[] = {
+        0x48, 0xA1, 0x00, 0x00, 0x00, 0x80, 0xFF, 0xFF, 0xFF, 0xFF,  // mov rax, [0xFFFFFFFF80000000]
+        0x0F, 0x0B,                                                  // ud2
+    };
+    static const uint8_t registers[] = {
+        0x48, 0xBB, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11,  // mov rbx, 0x1111111111111111
+        0x49, 0xBC, 0x22, 0x22, 0x22, 0x22, 0x22, 0x22, 0x22, 0x22,  // mov r12, 0x2222222222222222
+        0xB8, 0x77, 0x77, 0x00, 0x00,                                // mov eax, 0x7777 (no such function)
+        0x0F, 0x05,                                                  // syscall
+        0x48, 0x83, 0xF8, 0xFF,                                      // cmp rax, -1
+        0x75, 0x25,                                                  // jne fail
+        0x48, 0xB8, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11,  // mov rax, 0x1111111111111111
+        0x48, 0x39, 0xC3,                                            // cmp rbx, rax
+        0x75, 0x16,                                                  // jne fail
+        0x48, 0xB8, 0x22, 0x22, 0x22, 0x22, 0x22, 0x22, 0x22, 0x22,  // mov rax, 0x2222222222222222
+        0x49, 0x39, 0xC4,                                            // cmp r12, rax
+        0x75, 0x07,                                                  // jne fail
+        0xBF, 0x01, 0x00, 0x00, 0x00,                                // mov edi, 1
+        0xEB, 0x05,                                                  // jmp exit
+        0xBF, 0x02, 0x00, 0x00, 0x00,                                // fail: mov edi, 2
+        0xB8, 0x01, 0x00, 0x00, 0x00,                                // exit: mov eax, 1
+        0x0F, 0x05,                                                  // syscall
+        0x0F, 0x0B,                                                  // ud2
+    };
+
+    static const struct
+    {
+        const char    *name;
+        const uint8_t *code;
+        size_t         size;
+    } tests[] = {
+        {     "spin",      spin,      sizeof(spin)},
+        {    "fault",     fault,     sizeof(fault)},
+        {"registers", registers, sizeof(registers)}
+    };
+
+    const uint64_t code_at = 0x100000000ULL, stack_at = 0x100010000ULL;
+    uint64_t       code = pmm_alloc(1), stack = pmm_alloc(1);
+
+    if(!code || !stack || !vmm_map(code_at, code, 1, VMM_USER | VMM_EXECUTE) ||
+       !vmm_map(stack_at, stack, 1, VMM_USER | VMM_WRITE))
+    {
+        klog("monitor", "cannot map the test pages");
+        return;
+    }
+
+    for(size_t i = 0; i < sizeof(tests) / sizeof(tests[0]); i++)
+    {
+        user_context context;
+
+        base_memset(phys_to_virt(code), 0xCC, PAGE_SIZE);
+        base_memcpy(phys_to_virt(code), tests[i].code, tests[i].size);
+
+        uint64_t start  = timer_ticks();
+        uint64_t result = user_run(&context, code_at, stack_at + PAGE_SIZE, 42);
+
+        klog("monitor", "ring 3 %s: %s, code %llu, %llu ms", tests[i].name,
+             context.ending == USER_EXITED ? "exited" : exception_name(context.fault_vector),
+             (unsigned long long)result, (unsigned long long)(timer_ticks() - start));
+    }
+
+    vmm_unmap(code_at, 1);
+    vmm_unmap(stack_at, 1);
+    pmm_free(code, 1);
+    pmm_free(stack, 1);
+}
+
 static void execute(void)
 {
     line[length] = '\0';
@@ -443,6 +527,8 @@ static void execute(void)
         klog("monitor", "writing to an unmapped address");
         *(volatile uint64_t *)0xFFFF900000000000ULL = 0;
     }
+    else if(!base_strcmp(line, "ring3"))
+        command_ring3();
     else if(!base_strcmp(line, "panic"))
         panic("panic requested from the monitor");
     else if(!base_strcmp(line, "reboot"))

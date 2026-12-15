@@ -48,7 +48,10 @@ typedef struct __attribute__((packed))
     uint64_t base;
 } descriptor_pointer;
 
-static tss64    tss;
+static tss64 tss;
+
+/** Where the stack for interrupts from ring 3 goes, for the ring 3 entry code in syscall.S. */
+uint64_t       *tss_rsp0 = &tss.rsp[0];
 static uint64_t gdt[8];
 
 static uint8_t ist_stacks[3][IST_STACK_SIZE] __attribute__((aligned(16)));
