@@ -141,9 +141,9 @@ USB drivers of M11.
 - [x] File handle syscalls: open, create, close, read, write, seek, duplicate, truncate, flush
 - [x] Directory syscalls: find first and next with long names, mkdir, rmdir, chdir, getcwd, rename, delete, attributes,
       times
-- [ ] Drive syscalls: current drive, free space, volume information
-- [ ] Memory syscalls: allocate, free, resize and query, with owner tagging
-- [ ] Time syscalls: date, time, ticks, sleep
+- [x] Drive syscalls: current drive, free space, volume information
+- [x] Memory syscalls: allocate, free, resize and query, with owner tagging
+- [x] Time syscalls: date, time, ticks, sleep
 - [ ] Console syscalls: character and line I/O, raw and cooked modes, input status
 - [ ] Video syscalls, text (the INT 10h services): 40x25, 80x25, 80x43, 80x50 and monochrome modes, cursor position
       and shape, pages, scrolling, reading and writing characters and attributes, teletype output, writing strings

@@ -120,6 +120,7 @@ __attribute__((ms_abi)) _Noreturn void kernel_entry(dos64_boot_info *info)
     dirs_init();
     drive_syscalls_init();
     memory_syscalls_init();
+    time_syscalls_init();
     pmm_init();
     vmm_init();
     framebuffer_map_write_combining();
