@@ -22,6 +22,7 @@
 add_subdirectory(base)
 add_subdirectory(cache)
 add_subdirectory(cpi)
+add_subdirectory(fs)
 add_subdirectory(kbd)
 add_subdirectory(pe)
 add_subdirectory(mm)
