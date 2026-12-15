@@ -24,6 +24,7 @@
 #include "arch/idt.h"
 #include "arch/cpu.h"
 #include "arch/gdt.h"
+#include "arch/irq.h"
 #include "core/log.h"
 #include "core/panic.h"
 
@@ -135,5 +136,7 @@ void interrupt_dispatch(interrupt_frame *frame)
     else if(frame->vector < VECTOR_FIRST_IRQ)
         panic_exception(frame);
     else
-        klog("cpu", "spurious interrupt on vector %llu", (unsigned long long)frame->vector);
+        klog("cpu", "unexpected interrupt on vector %llu", (unsigned long long)frame->vector);
+
+    if(frame->vector >= VECTOR_FIRST_IRQ) irq_end_of_interrupt(frame->vector);
 }

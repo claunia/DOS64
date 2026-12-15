@@ -28,6 +28,7 @@
 #include "arch/cpu.h"
 #include "arch/gdt.h"
 #include "arch/idt.h"
+#include "arch/irq.h"
 #include "core/kernel.h"
 #include "core/log.h"
 #include "dev/framebuffer.h"
@@ -87,6 +88,7 @@ __attribute__((ms_abi)) _Noreturn void kernel_entry(dos64_boot_info *info)
     vmm_init();
     kheap_init();
     acpi_init();
+    irq_init();
 
     klog("kernel", "halted");
     cpu_halt_forever();

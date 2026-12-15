@@ -23,9 +23,12 @@ enable_language(ASM)
 
 dos64_add_kernel_image(kernel
     src/acpi/acpi.c
+    src/arch/apic.c
     src/arch/gdt.c
     src/arch/idt.c
+    src/arch/irq.c
     src/arch/isr.S
+    src/arch/pic.c
     src/core/entry.c
     src/core/log.c
     src/core/panic.c
