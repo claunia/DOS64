@@ -1,0 +1,407 @@
+# DOS64 Roadmap
+
+Milestones are listed from most to least important. Work on the lowest-numbered milestone that is not finished.
+Within a milestone, take the first unchecked task unless a later one is a prerequisite.
+
+## How to use this file
+
+- Each `- [ ]` task is roughly one commit. Split a task into several commits when it turns out larger. Never merge
+  tasks into one commit.
+- Tick the box (`- [x]`) in the same commit that completes the task.
+- When a task needs a new subtask, add it to the list in the same commit as the work that revealed it.
+- A milestone is finished when all its tasks are ticked and its **exit criteria** pass, as described in
+  [TESTING.md](TESTING.md).
+- Design decisions made while working go in the decision log of [ARCHITECTURE.md](ARCHITECTURE.md).
+
+---
+
+## M0. Project infrastructure
+
+- [ ] Top-level `CMakeLists.txt` with options and subdirectories for every module
+- [ ] `CMakePresets.json` with the presets `uefi-debug`, `uefi-release` and `host-tests`
+- [ ] `cmake/toolchain-uefi.cmake`: clang plus lld-link for `x86_64-unknown-windows-gnu`, freestanding, no red zone,
+      no SSE in kernel code
+- [ ] GoogleTest as a `third_party/googletest` submodule, with the `tests/unit` target in the `host-tests` preset
+- [ ] `lib/base`: freestanding string, memory and formatted-print helpers, built both freestanding and for the host,
+      with a first unit test
+- [ ] `tools/check-format.sh`: runs clang-format on changed files and checks the final-newline and blank-line rules
+- [ ] `tools/mkimage`: host tool that builds a FAT disk image and an ISO from a staging directory. It may call mtools
+      and xorriso until `lib/fs` can write images itself
+- [ ] `tests/lemu/`: VM definitions (q35, OVMF, AHCI disk, CD-ROM, COM1 to file) and a README for driving them through
+      the LEMU MCP server
+- [ ] SPDX header template, documented in AGENTS.md
+
+**Exit criteria:** `cmake --preset host-tests && ctest --preset host-tests` passes. `cmake --preset uefi-debug` builds
+an empty UEFI application that LEMU boots to its "hello" message on serial.
+
+## M1. Bootloader
+
+- [ ] UEFI entry, with serial (COM1) and ConOut logging helpers
+- [ ] `BootInfo` structure in `boot/include/bootinfo.h`, versioned
+- [ ] Load `\DOS64.SYS` from the loader's own volume through Simple File System
+- [ ] PE32+ image loading and relocation, using `lib/pe` (create the library here, with unit tests)
+- [ ] Collect the memory map, GOP framebuffer, ACPI RSDP, SMBIOS and the boot device path
+- [ ] GOP mode selection, with optional `\EFI\DOS64\LOADER.INI`
+- [ ] Page tables: identity map for the transition, higher-half kernel, direct map
+- [ ] `ExitBootServices` with a memory-map retry loop, then `SetVirtualAddressMap`
+- [ ] Jump to the kernel entry. A stub kernel prints `DOS64` to serial and halts
+
+**Exit criteria:** in LEMU the loader logs every step and the stub kernel prints its message after exiting boot
+services.
+
+## M2. Kernel core
+
+- [ ] Kernel entry, `BootInfo` validation, early serial log
+- [ ] GDT and TSS with IST stacks; IDT with exception handlers
+- [ ] Panic screen on serial and the framebuffer, with registers and a stack trace
+- [ ] Physical memory manager from the UEFI memory map, with unit tests for the allocator logic
+- [ ] Virtual memory manager: map, unmap and protect pages
+- [ ] Kernel heap (slab plus large allocations)
+- [ ] ACPI table discovery: RSDP, XSDT, MADT, FADT, HPET, MCFG
+- [ ] LAPIC and IOAPIC setup, with the 8259 masked (and the 8259 as a fallback)
+- [ ] HPET and PIT drivers; LAPIC timer calibrated to 1 kHz; tick counters
+- [ ] RTC through UEFI `GetTime`/`SetTime`, with CMOS as a fallback
+- [ ] Reboot and power off through UEFI `ResetSystem`
+- [ ] Kernel log ring buffer
+- [ ] Deferred-work queue and idle loop (`hlt`)
+
+**Exit criteria:** the kernel boots, prints the memory size and the timer frequency, survives a deliberate page fault
+test with a readable panic, and powers off on command.
+
+## M3. Console
+
+- [ ] Framebuffer text renderer: cell grid, 8x16 VGA-style font (the CP437 glyph set, drawn for this project), the
+      16 colours, attributes
+- [ ] Cursor drawing and shapes, scrolling, dirty-cell updates
+- [ ] Text modes of 80x25, 80x43 and 80x50
+- [ ] i8042 controller and PS/2 keyboard driver; scan code set 1 and 2 decoding
+- [ ] Key translation with the US layout built in; shift states and LEDs; typematic
+- [ ] Type-ahead buffer and key stack
+- [ ] `CON` device: cooked and raw input, line editing, Ctrl-C, Ctrl-Break and Ctrl-S
+- [ ] Built-in debug monitor (reachable over serial) to inspect memory and devices, removable in release builds
+
+**Exit criteria:** text typed on the keyboard echoes on screen in colour, the screen scrolls correctly, and LEMU's
+screen-text tool reads the console text.
+
+## M4. Storage
+
+- [ ] PCI enumeration over ECAM (MCFG), with the legacy port I/O method as a fallback
+- [ ] Block device layer and request interface
+- [ ] Buffer cache (LRU, write-back)
+- [ ] AHCI driver: port discovery and IDENTIFY
+- [ ] AHCI read and write DMA, interrupt-driven
+- [ ] ATAPI over AHCI: READ(10), READ TOC, media change
+- [ ] MBR partitions, including extended and logical (parser in `lib/part`, unit tested)
+- [ ] GPT partitions, including CRC checks
+- [ ] RAM disk driver
+- [ ] Drive letter assignment in DOS order; boot drive from `BootInfo`
+
+**Exit criteria:** the kernel lists every disk, partition and CD-ROM in the LEMU VM, with drive letters in the right
+order, and reads sectors from each.
+
+## M5. Filesystems and long file names
+
+- [ ] VFS core: drive table, mount and filesystem driver interface
+- [ ] Path parsing: drive letters, `\` and `/` separators, `.` and `..`, device names, truename (unit tested)
+- [ ] 8.3 name rules, alias generation with numeric tails, wildcard matching (unit tested)
+- [ ] Code page and UTF-8 conversion tables (437, 850, 852, 866 and others later)
+- [ ] FAT12/16/32: BPB parsing and FAT chains, read only
+- [ ] FAT: directory reading with VFAT long names
+- [ ] FAT: file and directory creation, writing, deletion and renaming, with long names
+- [ ] FAT32 FSInfo; volume label and serial number
+- [ ] FAT formatting code (used by `mkimage` and later by `FORMAT`)
+- [ ] ISO9660: volume descriptors, directories and files
+- [ ] ISO9660: Joliet and Rock Ridge long names; multi-extent files
+- [ ] ISO9660: El Torito boot catalogue parsing
+- [ ] exFAT: boot region, up-case table and allocation bitmap, read only
+- [ ] exFAT: writing, including checksums and the allocation bitmap
+- [ ] exFAT formatting code
+- [ ] `tools/mkimage` switched to `lib/fs` for FAT, exFAT and ISO9660 images
+- [ ] Loader: boot from ISO9660 through Block I/O and `lib/fs`
+- [ ] Loader: boot from exFAT by scanning partitions from a FAT ESP
+- [ ] Unit tests: every filesystem reads images built by external tools (mtools, mkfs.exfat, xorriso) and the other way
+      round
+
+**Exit criteria:** LEMU boots from a FAT12 floppy image, FAT16 and FAT32 disks, an exFAT disk with a small ESP, and an
+ISO9660 CD. In each case the kernel lists the root directory with long names.
+
+## M6. System calls and program loading
+
+- [ ] `syscall` and `sysret` entry, ring 3 transition, register conventions
+- [ ] Syscall table and `kernel/include/dos64/syscalls.h`
+- [ ] Process Info Block (PIB), environment block and command line
+- [ ] Handle table and system file table; standard handles bound to `CON`, `AUX` and `PRN`
+- [ ] File handle syscalls: open, create, close, read, write, seek, duplicate, truncate, flush
+- [ ] Directory syscalls: find first and next with long names, mkdir, rmdir, chdir, getcwd, rename, delete, attributes,
+      times
+- [ ] Drive syscalls: current drive, free space, volume information
+- [ ] Memory syscalls: allocate, free, resize and query, with owner tagging
+- [ ] Time syscalls: date, time, ticks, sleep
+- [ ] Console syscalls: character and line I/O, raw and cooked modes, input status
+- [ ] Device IOCTL syscalls
+- [ ] PE32+ program loading in ring 3, with relocation
+- [ ] `EXEC` and `EXIT`, return codes, freeing resources on exit
+- [ ] Executable type detection: native, DPMI or 16-bit (the 16-bit and DPMI types report "not supported" until M12)
+- [ ] Critical-error handler hook and the default "Abort, Retry, Ignore, Fail?" prompt
+- [ ] Ctrl-C and Ctrl-Break handling according to `BREAK`
+- [ ] `KeepResident` (TSR)
+- [ ] Hook API: timer, keyboard, idle, Ctrl-C, before and after syscalls, multiplex services
+- [ ] Character devices: `NUL`, `CLOCK$`, `COMn`, `LPTn`
+
+**Exit criteria:** a test program built against a minimal crt0 opens, writes and reads a file, runs a child program,
+gets its return code, and installs a TSR that keeps counting timer ticks after the program exits.
+
+## M7. SDK (cross-compiling)
+
+- [ ] `sdk/cmake/dos64-toolchain.cmake` for `x86_64-w64-windows-gnu` with the DOS64 sysroot
+- [ ] `crt0`: entry point, argument splitting, exit
+- [ ] `libdos64`: syscall wrappers and the `<dos64/...>` headers
+- [ ] LLVM libc full build with a DOS64 OS layer: string, ctype, stdlib, math
+- [ ] LLVM libc: stdio, files, time, errno mapping from DOS errors
+- [ ] POSIX shim: `open`, `read`, `write`, `stat`, `dirent`, `getcwd`, `unistd` basics
+- [ ] compiler-rt builtins
+- [ ] libunwind, libc++abi and libc++ (no threads)
+- [ ] `sdk/samples/hello` (C) and `sdk/samples/hellocpp` (C++ with exceptions)
+- [ ] Kernel import library `dos64krnl.lib` and a sample loadable driver
+- [ ] SDK packaging: install tree and a README
+
+**Exit criteria:** HELLO.EXE and HELLOCPP.EXE, built on the host, run in LEMU and print their output. The C++ sample
+throws and catches an exception.
+
+## M8. CONFIG.SYS and the boot sequence
+
+- [ ] `lib/config` parser with unit tests: directives, comments, case-insensitivity
+- [ ] `FILES`, `BUFFERS`, `LASTDRIVE`, `BREAK`, `STACKS`, `DOS` (the last two ignored)
+- [ ] `SET`, `COUNTRY`, `NUMLOCK`, `SWITCHES`
+- [ ] `DEVICE` and `DEVICEHIGH`: load PE32+ `.SYS` drivers
+- [ ] `INSTALL` and `INSTALLHIGH`
+- [ ] `SHELL` and the default shell; running `AUTOEXEC.BAT`
+- [ ] Menus: `[MENU]`, `[COMMON]`, `MENUITEM`, `MENUDEFAULT`, `MENUCOLOR`, `SUBMENU`, `INCLUDE`; `%CONFIG%`
+- [ ] F5 (clean boot) and F8 (step-by-step confirmation); `?` before a directive
+- [ ] DR-DOS extensions: `GOTO`, `GOSUB`, `RETURN`, `ECHO`, `CLS`, `CPOS`, `TIMEOUT`, `SWITCH`
+
+**Exit criteria:** a `CONFIG.SYS` with a three-item menu boots with each item, and the chosen item reaches
+`AUTOEXEC.BAT` as `%CONFIG%`.
+
+## M9. 4DOS-compatible shell (`COMMAND.COM`)
+
+Before starting, check this command list against the 4DOS 7.50 and 8.00 documentation and fix any differences in this
+file. Use documentation and behaviour only, never 4DOS source code.
+
+### Core
+
+- [ ] `lib/shell` tokenizer and parser: quoting, escape character, command separators, conditional `&&` and `||`,
+      grouping with `( )`
+- [ ] Redirection: `<`, `>`, `>>`, `>&`, `>&>`; pipes through temporary files
+- [ ] Variable expansion: `%VAR%`, `%n`, `%&`, `%$`, nested expansion
+- [ ] Internal variables (`%_cwd`, `%_date`, `%_dos`, `%_row` and the rest of the 4DOS set)
+- [ ] Variable functions (`%@ext[]`, `%@len[]`, `%@substr[]`, `%@eval[]` and the rest of the 4DOS set)
+- [ ] Expression evaluator for `@EVAL` and `IF`
+- [ ] Program search through `PATH`, executable extensions and `PATHEXT`-like rules
+- [ ] Batch file execution (`.BAT`) with labels and `%0`-`%9`
+- [ ] `.BTM` files (loaded in memory)
+- [ ] Aliases, including multi-command and keystroke aliases
+- [ ] Command line editing, history, history window and filename completion
+- [ ] Directory history
+- [ ] `4DOS.INI` parsing and options
+- [ ] `DESCRIPT.ION` file descriptions
+- [ ] Switches `/P`, `/C`, `/K`, `/E`, `/F`, `/L`, `/Y`
+- [ ] Ctrl-C handling and "Terminate batch job" prompts
+
+### Internal commands
+
+- [ ] `?`, `ALIAS`, `UNALIAS`, `ATTRIB`, `BEEP`, `BREAK`, `CALL`, `CANCEL`, `QUIT`
+- [ ] `CD`/`CHDIR`, `CDD`, `MD`/`MKDIR`, `RD`/`RMDIR`, `PUSHD`, `POPD`, `DIRS`, `DIRHISTORY`
+- [ ] `CHCP`, `CLS`, `COLOR`, `CTTY`, `DATE`, `TIME`, `TIMER`, `DELAY`
+- [ ] `COPY` (including concatenation, `/S`, `/U`, `/R` and the rest of the switches)
+- [ ] `DEL`/`ERASE`, `MOVE`, `REN`/`RENAME`
+- [ ] `DESCRIBE`
+- [ ] `DIR` with every 4DOS switch (colours, descriptions, sorting, `/F`, `/B` and so on)
+- [ ] `DO` with all its forms; `FOR` (with `/R`, `/L`, `/F`); `LFNFOR`
+- [ ] `ECHO`, `ECHOS`, `ECHOERR`, `ECHOSERR`, `TEXT`/`ENDTEXT`
+- [ ] `DRAWBOX`, `DRAWHLINE`, `DRAWVLINE`, `SCREEN`, `SCRPUT`, `VSCRPUT`
+- [ ] `ESET`, `SET`, `UNSET`, `SETLOCAL`, `ENDLOCAL`
+- [ ] `EXCEPT`, `GLOBAL`, `SELECT`
+- [ ] `EXIT`, `REBOOT`
+- [ ] `FFIND`, `HEAD`, `TAIL`, `TEE`, `Y`, `LIST`, `TYPE`
+- [ ] `FREE`, `MEMORY`, `TREE`, `TRUENAME`, `VOL`, `VER`, `VERIFY`
+- [ ] `GOSUB`, `RETURN`, `GOTO`, `SHIFT`, `REM`, `PAUSE`
+- [ ] `IF`, `IFF`/`ELSEIFF`/`ELSE`/`ENDIFF`, `SWITCH`/`CASE`/`DEFAULT`/`ENDSWITCH`
+- [ ] `INKEY`, `INPUT`, `KEYBD`, `KEYSTACK`
+- [ ] `HELP`, `HISTORY`, `LOG`, `ON`, `OPTION`, `SETDOS`
+- [ ] `LH`/`LOADHIGH`, `LOADBTM`, `SWAPPING` (accepted; meaningful where possible)
+- [ ] `PATH`, `PROMPT` (all 4DOS prompt metacharacters)
+- [ ] `TOUCH`
+
+**Exit criteria:** a LEMU scenario runs a batch test suite under `tests/lemu/shell/` that touches every internal
+command, and its output matches the expected transcript.
+
+## M10. Essential utilities
+
+Each utility goes in `apps/<name>/` and accepts the union of the MS-DOS, PC-DOS and DR-DOS switches where they do not
+conflict.
+
+- [ ] `FDISK`: MBR and GPT; creating and deleting partitions; ESP creation for exFAT boot disks
+- [ ] `FORMAT`: FAT12/16/32 and exFAT; `/Q`, `/S`, `/V`, `/FS:`
+- [ ] `SYS`: makes a volume bootable, ESP handling included
+- [ ] `LABEL`
+- [ ] `CHKDSK`: FAT and exFAT checks, `/F`
+- [ ] `SCANDISK`
+- [ ] `XCOPY`
+- [ ] `DELTREE`
+- [ ] `MORE`, `FIND`, `SORT`, `FC`
+- [ ] `MEM`: reports DOS64 memory, TSRs and drivers
+- [ ] `MODE`: console lines and columns, serial and parallel ports, code page preparation and selection, typematic rate
+- [ ] `KEYB` and the keyboard layouts (US, UK, DE, FR, ES, IT and the rest of the MS-DOS set)
+- [ ] Country data (`COUNTRY.SYS` equivalent) and `NLSFUNC`
+- [ ] `EDIT`: full-screen editor with menus, mouse and long names
+- [ ] `DEBUG`: 64-bit native mode, plus 16-bit mode through the VDM CPU core (the latter after M12)
+- [ ] `SUBST`, `REPLACE`, `CHOICE`
+- [ ] `ATTRIB` (external version, for scripts that call it directly)
+
+**Exit criteria:** a fresh LEMU disk is partitioned with `FDISK`, formatted with `FORMAT /S`, boots, and passes
+`CHKDSK`. Every utility has a LEMU scenario.
+
+## M11. More hardware
+
+- [ ] PS/2 mouse driver; mouse API with INT 33h semantics; text-mode cursor
+- [ ] xHCI controller driver
+- [ ] USB enumeration, hubs
+- [ ] USB HID keyboard
+- [ ] USB HID mouse
+- [ ] USB mass storage (Bulk-Only Transport) feeding the block layer
+- [ ] NVMe driver
+- [ ] Serial port driver with interrupts and buffering for `COMn`
+- [ ] Test on real hardware with no PS/2 emulation, and record the results in TESTING.md
+
+**Exit criteria:** with LEMU set up for USB keyboard, USB mouse and NVMe and no PS/2, the system boots from NVMe and is
+fully usable.
+
+## M12. VDM: DOSBox Staging integration
+
+- [ ] Add DOSBox Staging as `third_party/dosbox-staging`; document the pinned revision
+- [ ] Extend the SDK for what DOSBox needs: missing libc and POSIX functions, no-threads build options
+- [ ] Headless DOSBox build against the DOS64 SDK, with SDL removed
+- [ ] Video backend: render to the framebuffer, with scaling and aspect correction
+- [ ] Keyboard and mouse backends
+- [ ] Timer and pacing backend
+- [ ] Null audio backend (a real one comes in M16)
+- [ ] DOS64 drive class: every drive letter mapped to the native file API, with long names through INT 21h AX=71xxh
+- [ ] Pass through the environment, current directory, command line and return code
+- [ ] `EXEC` starts `\DOS\VDM.EXE` for 16-bit programs, so they run without user interaction
+- [ ] `\DOS\VDM.INI` configuration and per-program overrides
+- [ ] Hide the DOSBox shell, messages and its own commands
+
+**Exit criteria:** from the shell, typing the name of a 16-bit program (for example a FreeDOS utility or a test
+`.COM`) runs it full screen and returns to the prompt with its return code in `%?`.
+
+## M13. Native DPMI
+
+- [ ] Map VDM guest memory at linear address 0
+- [ ] LDT management and compatibility-mode code and data segments (32-bit and 16-bit)
+- [ ] Mode switch from the VDM into the native host at the INT 2Fh AX=1687h entry point
+- [ ] DPMI 0.9 functions: descriptors, DOS memory, interrupts and exceptions, translation services
+- [ ] Real-mode interrupt and far call reflection into the VDM CPU core; real-mode callbacks
+- [ ] Hardware interrupt and exception delivery to the client
+- [ ] DPMI 1.0 functions
+- [ ] XMS and VCPI services for extenders that need them
+- [ ] Compatibility list in `VDM.INI` for programs that must run fully emulated
+- [ ] `HIMEM`, `EMM386` and `DPMS` as front ends that configure the VDM and the DPMI host
+- [ ] Test matrix: DOS/4GW, PMODE/W, DOS32A, CWSDPMI/DJGPP and Borland PowerPack programs
+
+**Exit criteria:** the test matrix programs run natively in LEMU and their results are listed in TESTING.md.
+
+## M14. Self-hosted SDK
+
+- [ ] Build LLVM (clang, lld, llvm-ar, llvm-objcopy and friends) with the cross SDK
+- [ ] Fill the POSIX shim gaps clang and lld need, with no threads
+- [ ] Port a `make` (GNU make or another GPL-compatible one)
+- [ ] Install the SDK into `\DEV\` on the system image, with a `DEVVARS.BAT`
+- [ ] Port ninja and CMake (later)
+
+**Exit criteria:** inside LEMU, `clang` and `lld-link` build HELLO.EXE from source, and it runs.
+
+## M15. Networking
+
+- [ ] NIC driver interface and `NET.CFG`-style configuration
+- [ ] virtio-net driver
+- [ ] Intel e1000 and e1000e drivers
+- [ ] Realtek RTL8139 and RTL8168 drivers
+- [ ] `lib/net`: Ethernet, ARP and IPv4 with unit tests
+- [ ] ICMP and `PING`
+- [ ] UDP; DHCP client; DNS resolver
+- [ ] TCP
+- [ ] Socket syscalls (group `0x0C`) and the SDK headers
+- [ ] `IPCONFIG`
+- [ ] Packet driver interface inside the VDM
+- [ ] SMB2 and SMB3 client: negotiate, session setup with NTLMv2, tree connect
+- [ ] SMB redirector: shares as drive letters with long names; reading and writing
+- [ ] SMB1 client (optional, for old servers)
+- [ ] `NET` command: USE, VIEW, LOGON, LOGOFF, TIME, START, STOP, CONFIG, PASSWORD, HELP
+- [ ] `FTP`, `TELNET`
+- [ ] IPv6
+- [ ] SMB server and `NET SHARE`
+
+**Exit criteria:** in LEMU with user networking and a host Samba share, `NET USE X: \\HOST\SHARE` maps the share, and
+`COPY` and `DIR` work on it with long names.
+
+## M16. Audio
+
+- [ ] Audio driver interface and syscalls (group `0x0D`)
+- [ ] Intel HDA driver
+- [ ] AC97 driver
+- [ ] VDM audio backend: Sound Blaster, OPL, GUS and PC speaker playing through DOS64
+- [ ] PC speaker for `BEEP`
+
+**Exit criteria:** a 16-bit Sound Blaster test program plays sound in LEMU, and LEMU's sound tool detects it.
+
+## M17. Remaining MS-DOS, PC-DOS and DR-DOS programs
+
+DoubleSpace, DriveSpace, Stacker and SuperStor are excluded on purpose. Mark each entry as **full** (does the real job
+on DOS64) or **stub** (accepts the command line and explains why the hardware or feature does not apply).
+
+### MS-DOS
+
+- [ ] `APPEND`, `ASSIGN`, `JOIN`
+- [ ] `BACKUP`, `RESTORE`, `MSBACKUP`
+- [ ] `DISKCOPY`, `DISKCOMP`
+- [ ] `EDLIN`, `EXE2BIN`, `EXPAND`
+- [ ] `FASTOPEN`, `SMARTDRV`, `SHARE`
+- [ ] `GRAFTABL`, `GRAPHICS`, `DISPLAY.SYS`, `ANSI.SYS`, `DRIVER.SYS`, `RAMDRIVE.SYS`
+- [ ] `HELP` (hypertext help for every command)
+- [ ] `INTERLNK`, `INTERSVR`
+- [ ] `LOADFIX`, `SETVER`, `MEMMAKER`
+- [ ] `MIRROR`, `UNDELETE`, `UNFORMAT`, `RECOVER`
+- [ ] `MSAV`, `VSAFE`
+- [ ] `MSD`
+- [ ] `POWER`
+- [ ] `PRINT`
+- [ ] `QBASIC`
+- [ ] `DEFRAG`
+- [ ] `DOSSHELL`
+- [ ] `SETUP` (installs DOS64 to a disk)
+
+### PC-DOS
+
+- [ ] `E` editor
+- [ ] `REXX` interpreter
+- [ ] `RAMBOOST`
+- [ ] `XDF`, `XDFCOPY`
+- [ ] `QCONFIG`
+- [ ] PCMCIA programs (stubs)
+
+### DR-DOS
+
+- [ ] `VIEWMAX`
+- [ ] `TASKMGR` as a task switcher (suspend and resume only; never concurrent)
+- [ ] `PASSWORD`, `LOCK`
+- [ ] `SCRIPT`
+- [ ] `XDEL`, `XDIR`
+- [ ] `DISKOPT`
+- [ ] `SID` debugger
+- [ ] `CURSOR`
+- [ ] `DOSBOOK`
+- [ ] `FILELINK`
+- [ ] `NWCACHE`
+
+**Exit criteria:** every program has a LEMU scenario, and every stub prints an accurate explanation.
