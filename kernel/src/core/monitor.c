@@ -27,6 +27,7 @@
 #include <base/string.h>
 
 #include "acpi/acpi.h"
+#include "block/bcache.h"
 #include "console/keyboard.h"
 #include "console/screen.h"
 #include "core/kernel.h"
@@ -38,6 +39,7 @@
 #include "dev/rtc.h"
 #include "dev/serial.h"
 #include "dev/timer.h"
+#include "fs/drives.h"
 #include "mm/kheap.h"
 #include "mm/pmm.h"
 #include "mm/vmm.h"
@@ -52,7 +54,8 @@ static bool     poll_queued;
 static void command_help(void)
 {
     klog("monitor", "commands: help, mem, regions, peek <address> [bytes], phys <address> [bytes], acpi, keys,");
-    klog("monitor", "          screen, time, uptime, fault, panic, reboot, poweroff");
+    klog("monitor", "          screen, drives, read <drive> <sector> [bytes], time, uptime, fault, panic, reboot,");
+    klog("monitor", "          poweroff");
 }
 
 /** Parses a hexadecimal number, with or without 0x, advancing @p p past it and any spaces after. */
@@ -151,6 +154,58 @@ static void command_peek(const char *arguments, bool physical)
     }
 
     dump(address, bytes);
+}
+
+static void command_drives(void)
+{
+    static const char *const kinds[] = {"none", "floppy", "fixed", "CD-ROM", "RAM disk"};
+
+    for(int i = 0; i < DRIVE_COUNT; i++)
+    {
+        const drive *d = drives_get(i);
+
+        if(!d) continue;
+
+        klog("monitor", "%c: %-8s %-8s %10llu sectors of %4u bytes%s", 'A' + i, d->device->name, kinds[d->kind],
+             (unsigned long long)d->device->sectors, d->device->sector_size, i == drives_boot() ? "  boot" : "");
+    }
+}
+
+/** read <drive or device> <sector> [bytes]: dumps the start of a sector, read through the cache. */
+static void command_read(const char *arguments)
+{
+    char name[BLOCK_NAME_MAX];
+    int  n = 0;
+
+    while(*arguments == ' ') arguments++;
+
+    while(*arguments && *arguments != ' ' && n < BLOCK_NAME_MAX - 1) name[n++] = *arguments++;
+
+    name[n] = '\0';
+
+    uint64_t      sector, bytes = 64;
+    block_device *device = drives_parse(name);
+
+    if(!device || !parse_hex(&arguments, &sector))
+    {
+        klog("monitor", "usage: read <drive or device> <sector> [bytes], numbers in hexadecimal");
+        return;
+    }
+
+    parse_hex(&arguments, &bytes);
+
+    uint8_t *buffer = kmalloc(device->sector_size);
+
+    if(!buffer) return;
+
+    block_status status = bcache_read(device, sector, 1, buffer);
+
+    if(status != BLOCK_OK)
+        klog("monitor", "%s sector %llx: %s", device->name, (unsigned long long)sector, block_status_text(status));
+    else
+        dump((uint64_t)buffer, bytes < device->sector_size ? bytes : device->sector_size);
+
+    kfree(buffer);
 }
 
 static void command_regions(void)
@@ -258,6 +313,10 @@ static void execute(void)
         command_keys();
     else if(!base_strcmp(line, "screen"))
         command_screen();
+    else if(!base_strcmp(line, "drives"))
+        command_drives();
+    else if(!base_strncmp(line, "read ", 5))
+        command_read(line + 5);
     else if(!base_strcmp(line, "mem"))
         command_mem();
     else if(!base_strcmp(line, "time"))
