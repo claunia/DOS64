@@ -531,3 +531,10 @@ lists the file, refuses its name for new entries, and counts a directory holding
 use the file without writing it. Changes other systems make are caught up at the next listing; a short name only
 changes if its entry is renamed or removed elsewhere. Entry parent ids carry the cluster count of contiguous
 directories, so that a directory known only by its id is still bounded.
+
+### D017: No QBASIC; EDIT highlights syntax instead
+
+2026-12-15. A QBasic-compatible interpreter would be a project of its own: the language, its graphics, sound and
+hardware access, and the IDE with its debugger. DOS64 leaves `QBASIC` out. `EDIT`, which on MS-DOS 5 and 6 was QBASIC
+in editor mode, is its own program, and gains syntax highlighting from definition files users can add. Users who own
+QBASIC run it in the VDM like any 16-bit program.
