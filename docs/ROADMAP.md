@@ -124,7 +124,7 @@ order, and reads sectors from each.
 - [x] ISO9660 image writing in `lib/fs` (primary tree, Joliet, Rock Ridge, El Torito), and `mkimage iso` switched to it
 - [x] Loader: boot from ISO9660 through Block I/O and `lib/fs`
 - [x] Loader: boot from exFAT by scanning partitions from a FAT ESP
-- [ ] Unit tests: every filesystem reads images built by external tools (mtools, mkfs.exfat, xorriso) and the other way
+- [x] Unit tests: every filesystem reads images built by external tools (mtools, mkfs.exfat, xorriso) and the other way
       round
 
 **Exit criteria:** LEMU boots from a FAT12 floppy image, FAT16 and FAT32 disks, an exFAT disk with a small ESP, and an

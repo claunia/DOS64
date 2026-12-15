@@ -41,7 +41,10 @@ adds files to exFAT without mounting it, so the exFAT image is written once by t
 directions:
 
 - DOS64 reads images made by the external tools.
-- Images written by DOS64 pass the external checkers (`fsck.fat`, `fsck.exfat`, `isoinfo`).
+- Images written by DOS64 pass the external checkers (`fsck.fat`, `fsck.exfat`) and other systems read them back
+  (`tests/unit/fs/cross_tests.cpp`): mtools for FAT, xorriso and 7-Zip for ISO9660. For exFAT the only other reader
+  is the Linux kernel, reached through udisks, which needs a desktop session; set `DOS64_TEST_UDISKS=1` to run that
+  test.
 
 Keep the images small, ideally under 2 MiB, and compress them in the repository if needed.
 

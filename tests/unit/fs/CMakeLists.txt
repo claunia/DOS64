@@ -33,6 +33,7 @@ add_custom_target(fs_test_images DEPENDS "${DOS64_FS_IMAGES}/fat32.img")
 
 dos64_add_unit_test(fs_tests
     SOURCES
+        cross_tests.cpp
         eltorito_tests.cpp
         exfat_format_tests.cpp
         exfat_tests.cpp
