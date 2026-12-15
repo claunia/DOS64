@@ -53,6 +53,7 @@ else()
     endif()
 
     include(Dos64)
+    include(Dos64Images)
 
     add_subdirectory(lib)
     add_subdirectory(boot)
@@ -62,4 +63,6 @@ else()
     add_subdirectory(sdk)
     add_subdirectory(dosbox)
     add_subdirectory(net)
+
+    dos64_add_images_target()
 endif()
