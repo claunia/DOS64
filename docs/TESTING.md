@@ -34,9 +34,11 @@ Every task in [ROADMAP.md](ROADMAP.md) should leave at least one of the two behi
 
 ### Filesystem test images
 
-Filesystem tests run against small images under `tests/unit/fs/images/`. Each image is created by a script in
-`tests/unit/fs/images/make-images.sh` using external tools (mtools, mkfs.fat, mkfs.exfat, xorriso), so the images are
-known-good and do not depend on DOS64's own code. The tests check two directions:
+Filesystem tests run against small images that `tests/unit/fs/images/make-images.sh` builds at build time with
+external tools (mkfs.fat, mtools, xorriso), so the images are known-good and do not depend on DOS64's own code. No tool
+adds files to exFAT without mounting it, so the exFAT image is written once by the Linux exFAT driver through udisks
+(`tests/unit/fs/images/make-exfat-image.sh`) and kept in the repository as `exfat.img.xz`. The tests check two
+directions:
 
 - DOS64 reads images made by the external tools.
 - Images written by DOS64 pass the external checkers (`fsck.fat`, `fsck.exfat`, `isoinfo`).
