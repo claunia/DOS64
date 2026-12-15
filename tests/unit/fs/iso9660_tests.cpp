@@ -129,7 +129,9 @@ TEST_P(IsoRead, RootDirectory)
         EXPECT_EQ(entry.modified.year >= 2026, true) << entry.name;
     }
 
-    for(const char *name : {".", "..", "README.TXT", "BIG.BIN", "LONG_FIL.TXT", "DIR1", "MANY"})
+    EXPECT_FALSE(names.count(".") || names.count("..")) << "the root shows no \".\" and \"..\"";
+
+    for(const char *name : {"README.TXT", "BIG.BIN", "LONG_FIL.TXT", "DIR1", "MANY"})
         EXPECT_TRUE(names.count(name)) << name;
 
     for(const std::string &name : names) EXPECT_EQ(name.find(';'), std::string::npos) << name;

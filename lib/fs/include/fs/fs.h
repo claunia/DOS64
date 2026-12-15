@@ -151,7 +151,10 @@ extern "C"
         /** The root directory, as an entry to open. */
         fs_status (*root)(fs_volume *volume, fs_entry *entry);
 
-        /** Lists a directory. "." and ".." are returned as they are on disk; volume labels are not. */
+        /**
+         * Lists a directory. "." and ".." are returned as they are on disk, except in the root directory, which shows
+         * none as on DOS; volume labels are not returned.
+         */
         fs_status (*dir_open)(fs_volume *volume, const fs_entry *directory, fs_dir **dir);
         fs_status (*dir_read)(fs_dir *dir, fs_entry *entry);
         void (*dir_close)(fs_dir *dir);

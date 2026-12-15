@@ -479,6 +479,9 @@ static fs_status iso_dir_read(fs_dir *d, fs_entry *entry)
 
         if(r[25] & FLAG_ASSOCIATED) continue;
 
+        // The root directory shows no "." and "..", as on DOS.
+        if(d->extent == d->volume->root_extent && r[32] == 1 && r[33] <= 1) continue;
+
         if((status = describe(d, r, position, entry, &shown)) != FS_OK) return status;
 
         // The records of the further extents of a file follow its first one; the entry stands for all of them.
