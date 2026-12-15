@@ -9,13 +9,15 @@ the video services. The test programs are in `tests/programs`; Debug builds stag
 Build the uefi-debug preset. Every step uses the `disk` variant: `tests/lemu/vms/run-vm.sh disk &`, `vm-wait` until
 `dos64-disk` is up, and `serial-expect` `DOS64: kernel ready` from cursor 0. The debug monitor's `exec <path> [args]`
 runs a program and logs `ended: code <c>, ending <e>`. Each test program reports `NAME.EXE: all passed`, or
-`failed 0x<mask>` with a bit for each failed check, on AUX, which is COM1.
+`failed 0x<mask>` with a bit for each failed check, on AUX, which is COM1. Start with `serial-write`
+`cd C:\TESTS\r`: programs that run others, such as `PARENT` and `DLLTEST`, name them without a path.
 
 ## Steps
 
 1. Run each self-checking program with `serial-write` `exec C:\TESTS\<NAME>.EXE\r`. Every one must report
    `all passed`, then end with code 0 and ending 0: `SYSTEM`, `DIRS`, `FILES`, `HANDLES` (it prints its steps
-   instead), `CONSOLE`, `DEVICES`, `UEFIVAR`, `CRITICAL`, `VIDEO` and `GRAPHICS`.
+   instead), `CONSOLE`, `DEVICES`, `UEFIVAR`, `CRITICAL`, `VIDEO`, `GRAPHICS` and `DLLTEST`. `DLLTEST` imports from
+   `TESTDLL.DLL`, which says `attached` and `detached` on AUX around it.
 2. `exec C:\TESTS\PIBTEST.EXE one two  three\r` ends with code 0: the PIB holds the program's path, its command line
    as typed, its environment, image and stack.
 3. `exec C:\TESTS\PARENT.EXE\r` ends with code 0: it runs `CHILD.EXE` and checks its return code, the handles it

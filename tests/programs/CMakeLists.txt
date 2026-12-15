@@ -29,3 +29,24 @@ foreach(program ${DOS64_TEST_PROGRAMS})
     target_include_directories(${program} PRIVATE "${PROJECT_SOURCE_DIR}/kernel/include")
     dos64_stage_file(TARGET ${program} DESTINATION TESTS/${name}.EXE)
 endforeach()
+
+# DLLs and thread-local storage: DLLTEST imports from TESTDLL, and NODLL from GONEDLL, which is never staged.
+foreach(library testdll gonedll)
+    string(TOUPPER ${library} name)
+    dos64_add_library(${library} tls.c ${library}.c)
+    set_target_properties(${library} PROPERTIES OUTPUT_NAME ${name})
+    target_include_directories(${library} PRIVATE "${PROJECT_SOURCE_DIR}/kernel/include")
+endforeach()
+
+dos64_stage_file(TARGET testdll DESTINATION TESTS/TESTDLL.DLL)
+
+foreach(program dlltest nodll)
+    string(TOUPPER ${program} name)
+    dos64_add_program(${program} crt0.c tls.c ${program}.c)
+    set_target_properties(${program} PROPERTIES OUTPUT_NAME ${name})
+    target_include_directories(${program} PRIVATE "${PROJECT_SOURCE_DIR}/kernel/include")
+    dos64_stage_file(TARGET ${program} DESTINATION TESTS/${name}.EXE)
+endforeach()
+
+dos64_link_library(dlltest testdll)
+dos64_link_library(nodll gonedll)
