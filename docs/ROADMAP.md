@@ -381,7 +381,7 @@ sample that links into a working program.
 These programs are excluded on purpose:
 
 - DoubleSpace, DriveSpace, Stacker and SuperStor.
-- MS-DOS `MEMMAKER` (not applicable to DOS64).
+- MS-DOS `MEMMAKER` (not applicable to DOS64) and `DOSSHELL` (DR-DOS `VIEWMAX` is the graphical shell instead).
 - PC-DOS `E`, and `RAMBOOST`, `QCONFIG` and the PCMCIA programs (not applicable to DOS64).
 - DR-DOS `TASKMGR`, `DISKOPT` (a clone of `DEFRAG`) and `NWCACHE` (clashes with `SMARTDRV`, which is implemented).
 
@@ -406,7 +406,6 @@ hardware or feature does not apply).
 - [ ] `PRINT`
 - [ ] `QBASIC`
 - [ ] `DEFRAG`
-- [ ] `DOSSHELL`
 - [ ] `SETUP` (installs DOS64 to a disk)
 
 ### PC-DOS
