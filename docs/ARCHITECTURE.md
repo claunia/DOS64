@@ -464,7 +464,7 @@ because long mode has no V86 mode. Programs that fail natively can run fully ins
 
 ### D005: License GPL-3.0-or-later
 
-2026-12-15. Every source file starts with `SPDX-License-Identifier: GPL-3.0-or-later`.
+2026-12-15. Every source file starts with `SPDX-License-Identifier: GPL-3.0-or-later`, except the SDK's runtime (D027).
 
 ### D006: SDK on LLVM libc and the MinGW-style triple
 
@@ -637,3 +637,10 @@ SDK's MinGW-style target: GS points to a per-process thread block shaped like th
 and limit at 8 and 10h, itself at 30h, the TLS array at 58h), and each module with a TLS directory gets an index and a
 block copied from its template. The kernel never uses GS, so it simply loads the current process's thread block
 whenever the current process changes.
+
+### D027: The SDK's runtime is Apache-2.0 with the LLVM exception
+
+2026-12-15. What the SDK links into every program (the start-up code, libdos64, DOS64's operating system layer in LLVM
+libc, and the public `<dos64/syscalls.h>`) is licensed Apache-2.0 WITH LLVM-exception, like LLVM libc and libc++, which
+it extends. Programs built with the SDK may then carry any license, GPL-2.0-only ones such as ClamAV included. The
+rest of DOS64 stays GPL-3.0-or-later; Apache-2.0 code may be linked into it, as the kernel does with the header.

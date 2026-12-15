@@ -119,6 +119,27 @@ CMake, shell and other files with `#` comments use the same text:
 
 Files that cannot hold comments, such as JSON, have no header.
 
+The SDK's runtime, which is linked into every program built with the SDK (`sdk/`, and DOS64's public header
+`kernel/include/dos64/syscalls.h`), is licensed Apache-2.0 WITH LLVM-exception instead, like the LLVM runtimes it
+extends (decision D027). Its files start with this header, or the same text in `#` comments:
+
+```c
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+/*
+ * This file is part of DOS64.
+ * Copyright (c) 2026 Natalia Portillo.
+ *
+ * Licensed under the Apache License, Version 2.0 with LLVM Exceptions; see
+ * <https://llvm.org/LICENSE.txt> for the license and its exceptions.
+ */
+/**
+ * @file name.c
+ * @brief One-line summary of what the file contains.
+ */
+```
+
+DOS64's additions to LLVM libc (`sdk/libc/`) follow LLVM's coding style, as they become part of its source tree.
+
 Imported third-party files keep their original license. Add an SPDX line with that license when the file has none.
 
 ### Clean room
@@ -132,7 +153,7 @@ DOS64.
 
 ### Third-party code
 
-- **Code linked into DOS64** (the kernel, drivers, `lib/`, the SDK runtime, the shell) must have a license compatible
+- **Code linked into DOS64** (the kernel, drivers, `lib/`, the shell) must have a license compatible
   with GPL-3.0-or-later.
 - **Bundled programs** that are separate executables only need a license that allows us to distribute them, modified
   or not. They are aggregated with DOS64, not linked with it.
