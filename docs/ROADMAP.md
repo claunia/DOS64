@@ -409,7 +409,8 @@ These programs are excluded on purpose:
 - MS-DOS `MEMMAKER` (not applicable to DOS64) and `DOSSHELL` (DR-DOS `VIEWMAX` is the graphical shell instead).
 - MS-DOS `QBASIC`: `EDIT` takes its place as the editor, and the original runs in the VDM for those who have it.
 - PC-DOS `E`, and `RAMBOOST`, `QCONFIG` and the PCMCIA programs (not applicable to DOS64).
-- DR-DOS `TASKMGR`, `DISKOPT` (a clone of `DEFRAG`) and `NWCACHE` (clashes with `SMARTDRV`, which is implemented).
+- DR-DOS `TASKMGR`, `DISKOPT` (a clone of `DEFRAG`), `NWCACHE` (clashes with `SMARTDRV`, which is implemented) and
+  `DOSBOOK` (DR-DOS's `HELP`, which is implemented). Programs are not installed under second names.
 
 Mark each entry as **full** (does the real job on DOS64) or **stub** (accepts the command line and explains why the
 hardware or feature does not apply).
@@ -425,7 +426,7 @@ hardware or feature does not apply).
 - [ ] `EDLIN`, `EXE2BIN`, `EXPAND`
 - [ ] `FASTOPEN`, `SMARTDRV`, `SHARE`
 - [ ] `GRAFTABL`, `GRAPHICS`, `DISPLAY.SYS`, `ANSI.SYS`, `DRIVER.SYS`, `RAMDRIVE.SYS`
-- [ ] `HELP` (hypertext help for every command), also installed as `DOSBOOK`, DR-DOS's name for it
+- [ ] `HELP` (hypertext help for every command)
 - [ ] `INTERLNK`, `INTERSVR`
 - [ ] `LOADFIX`, `SETVER`
 - [ ] `MIRROR`, `UNDELETE`, `UNFORMAT`, `RECOVER`
