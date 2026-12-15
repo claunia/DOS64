@@ -32,8 +32,9 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define SCREEN_COLUMNS  80
+#define SCREEN_COLUMNS  80  ///< The most columns; 40-column modes use half.
 #define SCREEN_MAX_ROWS 50
+#define SCREEN_PAGES    8  ///< Pages of 25-row modes; 43- and 50-row modes have half as many.
 
 /// The default attribute: light grey on black.
 #define SCREEN_DEFAULT_ATTRIBUTE 0x07
@@ -47,8 +48,28 @@ bool screen_init(void);
  */
 bool screen_set_rows(uint32_t rows);
 
+/**
+ * Sets a text mode: 40 or 80 columns of 25 rows, 80 columns of 43 or 50 rows, or monochrome 80x25 as on MDA. With
+ * @p clear every page is blanked; page 0 is shown either way. False for any other combination.
+ */
+bool screen_set_mode(uint32_t columns, uint32_t rows, bool mono, bool clear);
+
 uint32_t screen_columns(void);
 uint32_t screen_rows(void);
+uint32_t screen_pages(void);
+bool     screen_mono(void);
+
+/** The page shown, which the console and the other screen_* functions use. */
+uint32_t screen_page(void);
+
+/** Shows another page. False when there is no such page in this mode. */
+bool screen_set_page(uint32_t page);
+
+/** Cells and cursors of any page, shown or not. */
+void     screen_put_page(uint32_t page, uint32_t column, uint32_t row, uint8_t character, uint8_t attribute);
+uint16_t screen_get_page(uint32_t page, uint32_t column, uint32_t row);
+void     screen_set_cursor_page(uint32_t page, uint32_t column, uint32_t row);
+void     screen_get_cursor_page(uint32_t page, uint32_t *column, uint32_t *row);
 
 /** Stores one cell. Out of range positions are ignored. */
 void screen_put(uint32_t column, uint32_t row, uint8_t character, uint8_t attribute);
@@ -85,6 +106,9 @@ void screen_write(const char *text, size_t length);
  * (scaled for smaller cells). Bit 5 of @p start hides the cursor. The default is lines 13 to 14, an underline.
  */
 void screen_set_cursor_shape(uint8_t start, uint8_t end);
+
+/** The cursor shape, with bit 5 of @p start set when it is hidden. */
+void screen_get_cursor_shape(uint8_t *start, uint8_t *end);
 
 /** Chooses what attribute bit 7 means: blinking text (the default) or a bright background, like INT 10h AX=1003h. */
 void screen_set_blink(bool enabled);

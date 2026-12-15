@@ -20,8 +20,9 @@
  * @file screen.c
  * @brief The text screen: a grid of character cells drawn on the framebuffer.
  *
- * The cells are drawn at the largest integer scale that fits, centred, with a black border. A copy of what is on the
- * framebuffer lets screen_flush() redraw only the cells that changed.
+ * The cells are drawn at the largest integer scale that fits, centred, with a black border; 40-column modes have cells
+ * twice as wide. A copy of what is on the framebuffer lets screen_flush() redraw only the cells that changed. Like VGA
+ * text memory, there are several pages, each with its own cursor; the console writes to the one shown.
  */
 
 #include <base/string.h>
@@ -48,37 +49,57 @@
 static const uint32_t palette[16] = {0x000000, 0x0000AA, 0x00AA00, 0x00AAAA, 0xAA0000, 0xAA00AA, 0xAA5500, 0xAAAAAA,
                                      0x555555, 0x5555FF, 0x55FF55, 0x55FFFF, 0xFF5555, 0xFF55FF, 0xFFFF55, 0xFFFFFF};
 
+#define PAGE_CELLS (SCREEN_MAX_ROWS * SCREEN_COLUMNS)
+
+typedef struct
+{
+    uint32_t column;
+    uint32_t row;
+} cursor_position;
+
 static struct
 {
-    bool           ready;
-    uint32_t       rows;
-    uint32_t       cell_height;
-    const uint8_t *font;  ///< 256 glyphs of cell_height rows.
-    uint32_t       scale;
-    uint32_t       origin_x;
-    uint32_t       origin_y;
-    uint32_t       colors[16];  ///< The palette in the framebuffer's pixel format.
-    uint8_t        attribute;
-    uint32_t       cursor_column;
-    uint32_t       cursor_row;
-    uint8_t        cursor_start;
-    uint8_t        cursor_end;
-    bool           cursor_hidden;
-    bool           blink;
-    volatile bool  cursor_phase;  ///< True while the blinking cursor is shown.
-    volatile bool  text_phase;    ///< True while blinking text is shown.
-    volatile bool  dirty;
-    volatile bool  flush_queued;
+    bool            ready;
+    uint32_t        columns;
+    uint32_t        rows;
+    uint32_t        pages;
+    uint32_t        page;  ///< The page shown.
+    bool            mono;
+    uint32_t        cell_height;
+    const uint8_t  *font;  ///< 256 glyphs of cell_height rows.
+    uint32_t        scale;
+    uint32_t        origin_x;
+    uint32_t        origin_y;
+    uint32_t        colors[16];  ///< The palette in the framebuffer's pixel format.
+    uint8_t         attribute;
+    cursor_position cursor[SCREEN_PAGES];
+    uint8_t         cursor_start;
+    uint8_t         cursor_end;
+    bool            cursor_hidden;
+    bool            blink;
+    volatile bool   cursor_phase;  ///< True while the blinking cursor is shown.
+    volatile bool   text_phase;    ///< True while blinking text is shown.
+    volatile bool   dirty;
+    volatile bool   flush_queued;
 } screen;
 
-static uint16_t cells[SCREEN_MAX_ROWS * SCREEN_COLUMNS];
-static uint32_t drawn[SCREEN_MAX_ROWS * SCREEN_COLUMNS];  ///< What each cell on the framebuffer shows, or NOT_DRAWN.
+static uint16_t cells[SCREEN_PAGES][PAGE_CELLS];
+static uint32_t drawn[PAGE_CELLS];  ///< What each cell on the framebuffer shows, or NOT_DRAWN.
 
-uint32_t screen_columns(void) { return SCREEN_COLUMNS; }
+uint32_t screen_columns(void) { return screen.columns; }
 
 uint32_t screen_rows(void) { return screen.rows; }
 
-/** Chooses the scale and position of the text area for the current number of rows, and blanks the border. */
+uint32_t screen_pages(void) { return screen.pages; }
+
+uint32_t screen_page(void) { return screen.page; }
+
+bool screen_mono(void) { return screen.mono; }
+
+/** Pixels across a cell: 40-column modes double them. */
+static uint32_t cell_scale_x(void) { return screen.scale * (SCREEN_COLUMNS / screen.columns); }
+
+/** Chooses the scale and position of the text area for the current mode, and blanks the border. */
 static void layout(void)
 {
     uint32_t width  = SCREEN_COLUMNS * CELL_WIDTH;
@@ -97,7 +118,7 @@ static void layout(void)
 
     framebuffer_fill(0, 0, framebuffer_width(), framebuffer_height(), 0x000000);
 
-    for(uint32_t i = 0; i < SCREEN_MAX_ROWS * SCREEN_COLUMNS; i++) drawn[i] = NOT_DRAWN;
+    for(uint32_t i = 0; i < PAGE_CELLS; i++) drawn[i] = NOT_DRAWN;
 }
 
 static void mark_dirty(void) { screen.dirty = true; }
@@ -128,72 +149,110 @@ static void on_tick(uint64_t ticks)
     screen.flush_queued = work_defer(flush_work, NULL);
 }
 
-bool screen_set_rows(uint32_t rows)
+/** Clears every page, shows page 0 and puts the cursors at the top left. */
+static void clear_pages(uint8_t attribute)
 {
-    if(rows != 25 && rows != 43 && rows != 50) return false;
+    for(uint32_t p = 0; p < SCREEN_PAGES; p++)
+    {
+        for(uint32_t i = 0; i < PAGE_CELLS; i++) cells[p][i] = (uint16_t)(' ' | attribute << 8);
 
+        screen.cursor[p] = (cursor_position){0, 0};
+    }
+
+    screen.page = 0;
+    mark_dirty();
+}
+
+bool screen_set_mode(uint32_t columns, uint32_t rows, bool mono, bool clear)
+{
+    if((columns != 40 && columns != 80) || (rows != 25 && rows != 43 && rows != 50) || (columns == 40 && rows != 25) ||
+       (mono && (columns != 80 || rows != 25)))
+        return false;
+
+    screen.columns     = columns;
     screen.rows        = rows;
+    screen.mono        = mono;
+    screen.pages       = rows == 25 ? SCREEN_PAGES : SCREEN_PAGES / 2;
     screen.cell_height = rows == 25 ? 16 : 8;
     screen.font        = rows == 25 ? &font_cp437_8x16[0][0] : &font_cp437_8x8[0][0];
 
     layout();
-    screen_clear(screen.attribute);
+
+    if(clear) clear_pages(screen.attribute);
+
+    screen.page = 0;
+    mark_dirty();
 
     return true;
 }
+
+bool screen_set_rows(uint32_t rows) { return screen_set_mode(80, rows, false, true); }
 
 bool screen_init(void)
 {
     if(!framebuffer_available()) return false;
 
-    screen.rows         = 25;
     screen.cursor_start = 13;
     screen.cursor_end   = 14;
     screen.blink        = true;
     screen.cursor_phase = true;
     screen.text_phase   = true;
-    screen.cell_height  = 16;
-    screen.font         = &font_cp437_8x16[0][0];
+    screen.attribute    = SCREEN_DEFAULT_ATTRIBUTE;
 
     for(int i = 0; i < 16; i++) screen.colors[i] = framebuffer_color(palette[i]);
 
-    layout();
-    screen_clear(SCREEN_DEFAULT_ATTRIBUTE);
-    screen.attribute = SCREEN_DEFAULT_ATTRIBUTE;
-    screen.ready     = true;
+    screen_set_mode(80, 25, false, true);
+    screen.ready = true;
     timer_on_tick(on_tick);
     screen_flush();
 
     return true;
 }
 
-void screen_put(uint32_t column, uint32_t row, uint8_t character, uint8_t attribute)
+bool screen_set_page(uint32_t page)
 {
-    if(column >= SCREEN_COLUMNS || row >= screen.rows) return;
+    if(page >= screen.pages) return false;
 
-    cells[row * SCREEN_COLUMNS + column] = (uint16_t)(character | attribute << 8);
+    screen.page = page;
     mark_dirty();
+
+    return true;
 }
 
-uint16_t screen_get(uint32_t column, uint32_t row)
+void screen_put_page(uint32_t page, uint32_t column, uint32_t row, uint8_t character, uint8_t attribute)
 {
-    if(column >= SCREEN_COLUMNS || row >= screen.rows) return 0;
+    if(page >= screen.pages || column >= screen.columns || row >= screen.rows) return;
 
-    return cells[row * SCREEN_COLUMNS + column];
+    cells[page][row * SCREEN_COLUMNS + column] = (uint16_t)(character | attribute << 8);
+
+    if(page == screen.page) mark_dirty();
 }
+
+uint16_t screen_get_page(uint32_t page, uint32_t column, uint32_t row)
+{
+    if(page >= screen.pages || column >= screen.columns || row >= screen.rows) return 0;
+
+    return cells[page][row * SCREEN_COLUMNS + column];
+}
+
+void screen_put(uint32_t column, uint32_t row, uint8_t character, uint8_t attribute)
+{ screen_put_page(screen.page, column, row, character, attribute); }
+
+uint16_t screen_get(uint32_t column, uint32_t row) { return screen_get_page(screen.page, column, row); }
 
 void screen_clear(uint8_t attribute)
 {
-    for(uint32_t i = 0; i < SCREEN_MAX_ROWS * SCREEN_COLUMNS; i++) cells[i] = (uint16_t)(' ' | attribute << 8);
+    for(uint32_t i = 0; i < PAGE_CELLS; i++) cells[screen.page][i] = (uint16_t)(' ' | attribute << 8);
 
-    screen.cursor_column = 0;
-    screen.cursor_row    = 0;
+    screen.cursor[screen.page] = (cursor_position){0, 0};
     mark_dirty();
 }
 
 void screen_scroll(uint32_t left, uint32_t top, uint32_t right, uint32_t bottom, int lines, uint8_t attribute)
 {
-    if(right >= SCREEN_COLUMNS) right = SCREEN_COLUMNS - 1;
+    uint16_t *page = cells[screen.page];
+
+    if(right >= screen.columns) right = screen.columns - 1;
     if(bottom >= screen.rows) bottom = screen.rows - 1;
     if(left > right || top > bottom) return;
 
@@ -212,7 +271,7 @@ void screen_scroll(uint32_t left, uint32_t top, uint32_t right, uint32_t bottom,
         bool     inside = i + count < height;  // Rows near the far end are blanked
 
         for(uint32_t c = 0; c < width; c++)
-            cells[row * SCREEN_COLUMNS + left + c] = inside ? cells[source * SCREEN_COLUMNS + left + c] : blank;
+            page[row * SCREEN_COLUMNS + left + c] = inside ? page[source * SCREEN_COLUMNS + left + c] : blank;
     }
 
     mark_dirty();
@@ -222,61 +281,80 @@ void screen_set_attribute(uint8_t attribute) { screen.attribute = attribute; }
 
 uint8_t screen_attribute(void) { return screen.attribute; }
 
-void screen_set_cursor(uint32_t column, uint32_t row)
+void screen_set_cursor_page(uint32_t page, uint32_t column, uint32_t row)
 {
-    screen.cursor_column = column < SCREEN_COLUMNS ? column : SCREEN_COLUMNS - 1;
-    screen.cursor_row    = row < screen.rows ? row : screen.rows - 1;
-    mark_dirty();
+    if(page >= SCREEN_PAGES) return;
+
+    screen.cursor[page].column = column < screen.columns ? column : screen.columns - 1;
+    screen.cursor[page].row    = row < screen.rows ? row : screen.rows - 1;
+
+    if(page == screen.page) mark_dirty();
 }
 
-void screen_get_cursor(uint32_t *column, uint32_t *row)
+void screen_get_cursor_page(uint32_t page, uint32_t *column, uint32_t *row)
 {
-    *column = screen.cursor_column;
-    *row    = screen.cursor_row;
+    if(page >= SCREEN_PAGES) page = screen.page;
+
+    *column = screen.cursor[page].column;
+    *row    = screen.cursor[page].row;
 }
+
+void screen_set_cursor(uint32_t column, uint32_t row) { screen_set_cursor_page(screen.page, column, row); }
+
+void screen_get_cursor(uint32_t *column, uint32_t *row) { screen_get_cursor_page(screen.page, column, row); }
 
 static void new_line(void)
 {
-    screen.cursor_column = 0;
+    cursor_position *c = &screen.cursor[screen.page];
 
-    if(++screen.cursor_row >= screen.rows)
+    c->column = 0;
+
+    if(++c->row >= screen.rows)
     {
-        screen.cursor_row = screen.rows - 1;
-        screen_scroll(0, 0, SCREEN_COLUMNS - 1, screen.rows - 1, 1, screen.attribute);
+        c->row = screen.rows - 1;
+        screen_scroll(0, 0, screen.columns - 1, screen.rows - 1, 1, screen.attribute);
     }
 }
 
 void screen_write(const char *text, size_t length)
 {
+    cursor_position *c = &screen.cursor[screen.page];
+
     for(size_t i = 0; i < length; i++)
     {
-        unsigned char c = (unsigned char)text[i];
+        unsigned char ch = (unsigned char)text[i];
 
-        switch(c)
+        switch(ch)
         {
             case '\r':
-                screen.cursor_column = 0;
+                c->column = 0;
                 break;
             case '\n':
-                if(++screen.cursor_row >= screen.rows)
+                if(++c->row >= screen.rows)
                 {
-                    screen.cursor_row = screen.rows - 1;
-                    screen_scroll(0, 0, SCREEN_COLUMNS - 1, screen.rows - 1, 1, screen.attribute);
+                    c->row = screen.rows - 1;
+                    screen_scroll(0, 0, screen.columns - 1, screen.rows - 1, 1, screen.attribute);
                 }
                 break;
             case '\b':
-                if(screen.cursor_column) screen.cursor_column--;
+                if(c->column) c->column--;
                 break;
             case '\a':
                 break;
             default:
-                screen_put(screen.cursor_column, screen.cursor_row, c, screen.attribute);
+                screen_put(c->column, c->row, ch, screen.attribute);
 
-                if(++screen.cursor_column >= SCREEN_COLUMNS) new_line();
+                if(++c->column >= screen.columns) new_line();
         }
     }
 
     mark_dirty();
+}
+
+void screen_get_cursor_shape(uint8_t *start, uint8_t *end)
+{
+    *start = (uint8_t)(screen.cursor_start | (screen.cursor_hidden ? 0x20 : 0));
+    *end   = screen.cursor_end;
 }
 
 void screen_set_cursor_shape(uint8_t start, uint8_t end)
@@ -296,7 +374,8 @@ void screen_set_blink(bool enabled)
 /** What a cell looks like on the framebuffer: its character and attribute, the cursor and the blink phase. */
 static uint32_t appearance(uint32_t column, uint32_t row)
 {
-    uint32_t look = cells[row * SCREEN_COLUMNS + column];
+    uint32_t               look = cells[screen.page][row * SCREEN_COLUMNS + column];
+    const cursor_position *c    = &screen.cursor[screen.page];
 
     if(screen.blink && (look & 0x8000))
     {
@@ -305,23 +384,46 @@ static uint32_t appearance(uint32_t column, uint32_t row)
         if(!screen.text_phase) look |= LOOK_HIDDEN;
     }
 
-    if(column == screen.cursor_column && row == screen.cursor_row && !screen.cursor_hidden && screen.cursor_phase)
-        look |= LOOK_CURSOR;
+    if(column == c->column && row == c->row && !screen.cursor_hidden && screen.cursor_phase) look |= LOOK_CURSOR;
 
     return look;
 }
 
+/**
+ * The colours of a monochrome attribute, as MDA showed them: black, normal or intense text, underlined text, and
+ * reverse video. Returns whether the text is underlined.
+ */
+static bool mono_colors(uint8_t attribute, uint32_t *fg, uint32_t *bg)
+{
+    uint32_t text = screen.colors[attribute & 0x08 ? 15 : 7];
+
+    *bg = screen.colors[0];
+    *fg = text;
+
+    if((attribute & 0x77) == 0x00)
+        *fg = *bg;
+    else if((attribute & 0x77) == 0x70)
+    {
+        *fg = screen.colors[0];
+        *bg = screen.colors[7];
+    }
+
+    return (attribute & 0x07) == 0x01;
+}
+
 static void draw_cell(uint32_t column, uint32_t row, uint32_t look)
 {
-    uint32_t       pixels[CELL_WIDTH * MAX_SCALE];
+    uint32_t       pixels[CELL_WIDTH * MAX_SCALE * 2];
     uint8_t        character = look & 0xFF;
     uint8_t        attribute = (look >> 8) & 0xFF;
     uint32_t       fg        = screen.colors[attribute & 0x0F];
     uint32_t       bg        = screen.colors[(attribute >> 4) & 0x0F];
+    bool           underline = screen.mono && mono_colors(attribute, &fg, &bg);
     const uint8_t *glyph     = screen.font + character * screen.cell_height;
-    uint32_t       x         = screen.origin_x + column * CELL_WIDTH * screen.scale;
+    uint32_t       sx        = cell_scale_x();
+    uint32_t       x         = screen.origin_x + column * CELL_WIDTH * sx;
     uint32_t       y         = screen.origin_y + row * screen.cell_height * screen.scale;
-    uint32_t       width     = CELL_WIDTH * screen.scale;
+    uint32_t       width     = CELL_WIDTH * sx;
 
     // The cursor shape is given for 16-line cells.
     uint32_t cursor_from = screen.cursor_start * screen.cell_height / 16;
@@ -331,10 +433,12 @@ static void draw_cell(uint32_t column, uint32_t row, uint32_t look)
     {
         uint8_t bits = look & LOOK_HIDDEN ? 0 : glyph[line];
 
+        if(underline && line == screen.cell_height - 1 && !(look & LOOK_HIDDEN)) bits = 0xFF;
+
         if((look & LOOK_CURSOR) && line >= cursor_from && line <= cursor_to) bits = 0xFF;
 
         for(uint32_t bit = 0; bit < CELL_WIDTH; bit++)
-            for(uint32_t s = 0; s < screen.scale; s++) pixels[bit * screen.scale + s] = bits & (0x80 >> bit) ? fg : bg;
+            for(uint32_t s = 0; s < sx; s++) pixels[bit * sx + s] = bits & (0x80 >> bit) ? fg : bg;
 
         for(uint32_t s = 0; s < screen.scale; s++)
             framebuffer_write_span(x, y + line * screen.scale + s, pixels, width);
@@ -348,7 +452,7 @@ void screen_flush(void)
     screen.dirty = false;
 
     for(uint32_t row = 0; row < screen.rows; row++)
-        for(uint32_t column = 0; column < SCREEN_COLUMNS; column++)
+        for(uint32_t column = 0; column < screen.columns; column++)
         {
             uint32_t look = appearance(column, row);
             uint32_t at   = row * SCREEN_COLUMNS + column;
