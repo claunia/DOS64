@@ -589,3 +589,11 @@ doubled. Native programs gain nothing from planes and bit masks, and DOS program
 in the VDM, which emulates them. Only the 8-bit VESA modes are offered: a program that wants more colours uses the
 native mode, the display itself. Text written in a graphics mode is drawn into the pixels with the screen's fonts,
 the 14-line cells of 350-line modes taking the middle 14 lines of the 8x16 glyphs.
+
+### D022: ClamAV instead of MSAV and VSAFE
+
+2026-12-15. DOS64 does not write a virus scanner of its own. It bundles ClamAV (GPL-2.0-only, a separate program,
+so D008 allows it), built with the SDK: `CLAMSCAN` scans files and drives and `FRESHCLAM` updates the signature
+database over the network. MS-DOS's `MSAV` and its resident monitor `VSAFE` are not provided, under those names or
+any other. ClamAV 1.x needs Rust, so the SDK gains a Rust target first. `clamd` and on-access scanning have no place
+in a single-tasking system.

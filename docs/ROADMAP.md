@@ -411,6 +411,7 @@ These programs are excluded on purpose:
 - PC-DOS `E`, and `RAMBOOST`, `QCONFIG` and the PCMCIA programs (not applicable to DOS64).
 - DR-DOS `TASKMGR`, `DISKOPT` (a clone of `DEFRAG`), `NWCACHE` (clashes with `SMARTDRV`, which is implemented) and
   `DOSBOOK` (DR-DOS's `HELP`, which is implemented). Programs are not installed under second names.
+- MS-DOS `MSAV` and `VSAFE`: ClamAV is bundled as the virus scanner instead (decision D022).
 
 Mark each entry as **full** (does the real job on DOS64) or **stub** (accepts the command line and explains why the
 hardware or feature does not apply).
@@ -430,7 +431,6 @@ hardware or feature does not apply).
 - [ ] `INTERLNK`, `INTERSVR`
 - [ ] `LOADFIX`, `SETVER`
 - [ ] `MIRROR`, `UNDELETE`, `UNFORMAT`, `RECOVER`
-- [ ] `MSAV`, `VSAFE`
 - [ ] `MSD`
 - [ ] `POWER`
 - [ ] `PRINT`
@@ -459,6 +459,13 @@ hardware or feature does not apply).
 - [ ] Add 7-Zip as a `third_party/7zip` submodule; document the pinned version (see decision D008)
 - [ ] Build 7-Zip's console program as `7Z.EXE` with the SDK, including RAR support
 - [ ] LEMU scenario: create, list, test and extract 7z and ZIP archives with long names; extract a RAR archive
+- [ ] Add ClamAV as a `third_party/clamav` submodule; document the pinned version and its dependencies (decision D022)
+- [ ] Rust for the SDK: a DOS64 target and its standard library, which ClamAV's `libclamav_rust` needs
+- [ ] Single-threaded `pthread` stubs in the SDK for the mutexes and once-calls libclamav uses
+- [ ] Port ClamAV's libraries with the SDK: zlib, bzip2, PCRE2, libxml2, json-c and OpenSSL
+- [ ] Build `CLAMSCAN.EXE` and `SIGTOOL.EXE`; scanning files, directories and drives with a local database
+- [ ] Port libcurl and build `FRESHCLAM.EXE` for database updates over HTTPS (needs M15)
+- [ ] LEMU scenario: `CLAMSCAN` finds the EICAR test file with a database on a disk image; `FRESHCLAM` updates it
 
 **Exit criteria:** every program has a LEMU scenario, and every stub prints an accurate explanation.
 
