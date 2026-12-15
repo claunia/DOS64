@@ -692,7 +692,7 @@ typedef struct
     uint32_t    directory;
 } short_search;
 
-/** Tells whether a short name is already used in a directory, for making aliases. */
+/** Tells whether a short name is already used by a file or directory of a directory, for making aliases. */
 static bool short_taken(void *context, const uint8_t name[FS_SHORT_NAME])
 {
     short_search *search = context;
@@ -707,7 +707,9 @@ static bool short_taken(void *context, const uint8_t name[FS_SHORT_NAME])
 
         if(dir_entry(d, i, &e) != FS_OK || e[0] == 0x00) break;
 
-        if(e[0] != 0xE5 && (e[11] & 0x3F) != ATTR_LONG_NAME && !base_memcmp(e, name, FS_SHORT_NAME))
+        // The volume label is not a name files can meet.
+        if(e[0] != 0xE5 && (e[11] & 0x3F) != ATTR_LONG_NAME && !(e[11] & FS_ATTR_VOLUME) &&
+           !base_memcmp(e, name, FS_SHORT_NAME))
         {
             taken = true;
             break;

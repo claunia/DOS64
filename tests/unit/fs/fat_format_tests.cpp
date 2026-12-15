@@ -150,6 +150,21 @@ TEST(FatFormat, Fat32WithFiles)
     EXPECT_TRUE(fsck_fat_clean(f.image));
 }
 
+TEST(FatFormat, NamesMayMatchTheLabel)
+{
+    fs_fat_format_options options{};
+
+    options.label = "EFI";
+
+    Formatted f(8u << 20, options);
+    fs_entry  root, made;
+
+    ASSERT_EQ(f.status, FS_OK);
+    ASSERT_EQ(f.volume->driver->root(f.volume, &root), FS_OK);
+    EXPECT_EQ(f.volume->driver->create(f.volume, &root, "EFI", FS_ATTR_DIRECTORY, &made), FS_OK);
+    EXPECT_TRUE(fsck_fat_clean(f.image));
+}
+
 TEST(FatFormat, SerialFromTheClock)
 {
     Formatted f(1474560);
