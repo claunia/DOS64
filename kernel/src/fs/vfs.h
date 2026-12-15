@@ -50,6 +50,24 @@ fs_status vfs_change_directory(const char *path);
 /** Resolves a path to its drive and canonical form, such as "C:\DOS\EDIT.COM". Devices are FS_NOT_FOUND here. */
 fs_status vfs_resolve(const char *path, int *drive, char *canonical, size_t size);
 
+/** Counts an open file on a volume, so that a media change keeps the volume for it. */
+void vfs_hold(fs_volume *volume);
+
+/** Undoes vfs_hold(); a volume whose media went away is freed with its last open file. */
+void vfs_release(fs_volume *volume);
+
+/** False for a volume whose media went away: its files must not be used. */
+bool vfs_valid(fs_volume *volume);
+
+/** True when a path names a character device, in any directory: "NUL", "C:\\TEMP\\NUL.TXT". */
+bool vfs_device(const char *path, char device[9]);
+
+/**
+ * Finds the directory a path's last name would go in, for creating it: the drive, the volume, the directory entry and
+ * the name. FS_NOT_DIRECTORY when the directory does not exist.
+ */
+fs_status vfs_parent(const char *path, int *drive, fs_volume **volume, fs_entry *directory, char *name, size_t size);
+
 /** Finds what a path names. */
 fs_status vfs_lookup(const char *path, fs_volume **volume, fs_entry *entry);
 

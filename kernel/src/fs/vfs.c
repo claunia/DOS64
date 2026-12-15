@@ -35,8 +35,19 @@ typedef struct
     fs_volume    *volume;
     block_device *device;      ///< What the volume was mounted on.
     uint32_t      generation;  ///< Media generation at mount.
+    uint32_t      users;       ///< Open files on the volume.
     char          directory[FS_PATH_MAX];
 } mounted_drive;
+
+/** A volume whose media went away while files were open on it; it is freed when they are closed. */
+typedef struct retired
+{
+    fs_volume      *volume;
+    uint32_t        users;
+    struct retired *next;
+} retired;
+
+static retired *retired_volumes;
 
 static const fs_driver *const drivers[] = {&fs_fat_driver, &fs_exfat_driver, &fs_iso9660_driver, NULL};
 
@@ -79,6 +90,13 @@ void vfs_init(void)
     current_drive = drives_boot() >= 0 ? drives_boot() : 2;
 }
 
+static const char *directory_of(void *context, int drive)
+{
+    (void)context;
+
+    return mounts[drive].directory;
+}
+
 fs_status vfs_volume(int index, fs_volume **volume)
 {
     const drive *d = drives_get(index);
@@ -97,7 +115,19 @@ fs_status vfs_volume(int index, fs_volume **volume)
 
         if(m->volume && (m->device != d->device || m->generation != disk->generation || !disk->media_present))
         {
-            unmount(m);
+            retired *r = m->users ? kmalloc(sizeof(*r)) : NULL;
+
+            // Open files keep the old volume, which no longer reaches the disk; it goes when they are closed.
+            if(r)
+            {
+                *r              = (retired){m->volume, m->users, retired_volumes};
+                retired_volumes = r;
+                m->volume       = NULL;
+                m->users        = 0;
+            }
+            else
+                unmount(m);
+
             base_strlcpy(m->directory, "\\", sizeof(m->directory));
         }
 
@@ -134,6 +164,87 @@ fs_status vfs_volume(int index, fs_volume **volume)
     return FS_OK;
 }
 
+void vfs_hold(fs_volume *volume)
+{
+    for(int i = 0; i < DRIVE_COUNT; i++)
+        if(mounts[i].volume == volume)
+        {
+            mounts[i].users++;
+            return;
+        }
+}
+
+void vfs_release(fs_volume *volume)
+{
+    for(int i = 0; i < DRIVE_COUNT; i++)
+        if(mounts[i].volume == volume)
+        {
+            if(mounts[i].users) mounts[i].users--;
+
+            return;
+        }
+
+    for(retired **link = &retired_volumes; *link; link = &(*link)->next)
+        if((*link)->volume == volume)
+        {
+            retired *r = *link;
+
+            if(--r->users) return;
+
+            // Its media is gone: nothing is written back.
+            fs_unmount(r->volume);
+            *link = r->next;
+            kfree(r);
+            return;
+        }
+}
+
+bool vfs_valid(fs_volume *volume)
+{
+    for(retired *r = retired_volumes; r; r = r->next)
+        if(r->volume == volume) return false;
+
+    return true;
+}
+
+bool vfs_device(const char *path, char device[9])
+{
+    char         canonical[FS_PATH_MAX];
+    int          drive;
+    fs_path_kind kind;
+
+    return fs_path_resolve(path, current_drive, directory_of, NULL, canonical, sizeof(canonical), &drive, &kind) ==
+               FS_PATH_OK &&
+           kind == FS_PATH_DEVICE && fs_device_name(canonical, device);
+}
+
+fs_status vfs_parent(const char *path, int *drive, fs_volume **volume, fs_entry *directory, char *name, size_t size)
+{
+    char      canonical[FS_PATH_MAX];
+    fs_status status = vfs_resolve(path, drive, canonical, sizeof(canonical));
+
+    if(status != FS_OK) return status;
+
+    // "C:" has no last name; otherwise it follows the last backslash.
+    char *last = base_strrchr(canonical, '\\');
+
+    if(!last || !last[1]) return FS_NAME_INVALID;
+
+    if(base_strlen(last + 1) >= size) return FS_NAME_INVALID;
+
+    base_strlcpy(name, last + 1, size);
+    last[last == canonical + 2 ? 1 : 0] = '\0';
+
+    if((status = vfs_volume(*drive, volume)) != FS_OK) return status;
+
+    status = fs_walk(*volume, canonical + 2, directory);
+
+    if(status == FS_OK && !(directory->attributes & FS_ATTR_DIRECTORY)) status = FS_NOT_DIRECTORY;
+
+    // A missing directory on the way is DOS's "path not found".
+    return status == FS_NOT_FOUND ? FS_NOT_DIRECTORY : status;
+}
+
 int vfs_current_drive(void) { return current_drive; }
 
 bool vfs_set_current_drive(int drive)
@@ -147,13 +258,6 @@ bool vfs_set_current_drive(int drive)
 
 const char *vfs_current_directory(int drive)
 { return drive >= 0 && drive < DRIVE_COUNT ? mounts[drive].directory : "\\"; }
-
-static const char *directory_of(void *context, int drive)
-{
-    (void)context;
-
-    return vfs_current_directory(drive);
-}
 
 fs_status vfs_resolve(const char *path, int *drive, char *canonical, size_t size)
 {
