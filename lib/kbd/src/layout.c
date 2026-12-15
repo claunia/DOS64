@@ -1,0 +1,225 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * This file is part of DOS64.
+ * Copyright (c) 2026 Natalia Portillo.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+/**
+ * @file layout.c
+ * @brief Translating keys to characters and BIOS key codes.
+ *
+ * The codes follow the IBM enhanced keyboard BIOS (INT 16h functions 10h and 11h).
+ */
+
+#include <kbd/layout.h>
+
+#define LETTER(lower) {lower, (uint8_t)((lower) - 'a' + 'A'), 0, KBD_KEY_CAPS}
+
+const kbd_layout kbd_layout_us = {
+    .name       = "US",
+    .has_alt_gr = false,
+    .keys =
+        {
+               [0x01] = {0x1B, 0x1B, 0, 0}, [0x02] = {'1', '!', 0, 0},   [0x03] = {'2', '@', 0, 0},
+               [0x04] = {'3', '#', 0, 0},   [0x05] = {'4', '$', 0, 0},   [0x06] = {'5', '%', 0, 0},
+               [0x07] = {'6', '^', 0, 0},   [0x08] = {'7', '&', 0, 0},   [0x09] = {'8', '*', 0, 0},
+               [0x0A] = {'9', '(', 0, 0},   [0x0B] = {'0', ')', 0, 0},   [0x0C] = {'-', '_', 0, 0},
+               [0x0D] = {'=', '+', 0, 0},   [0x0E] = {0x08, 0x08, 0, 0}, [0x0F] = {0x09, 0, 0, 0},
+               [0x10] = LETTER('q'),        [0x11] = LETTER('w'),        [0x12] = LETTER('e'),
+               [0x13] = LETTER('r'),        [0x14] = LETTER('t'),        [0x15] = LETTER('y'),
+               [0x16] = LETTER('u'),        [0x17] = LETTER('i'),        [0x18] = LETTER('o'),
+               [0x19] = LETTER('p'),        [0x1A] = {'[', '{', 0, 0},   [0x1B] = {']', '}', 0, 0},
+               [0x1C] = {0x0D, 0x0D, 0, 0}, [0x1E] = LETTER('a'),        [0x1F] = LETTER('s'),
+               [0x20] = LETTER('d'),        [0x21] = LETTER('f'),        [0x22] = LETTER('g'),
+               [0x23] = LETTER('h'),        [0x24] = LETTER('j'),        [0x25] = LETTER('k'),
+               [0x26] = LETTER('l'),        [0x27] = {';', ':', 0, 0},   [0x28] = {'\'', '"', 0, 0},
+               [0x29] = {'`', '~', 0, 0},   [0x2B] = {'\\', '|', 0, 0},  [0x2C] = LETTER('z'),
+               [0x2D] = LETTER('x'),        [0x2E] = LETTER('c'),        [0x2F] = LETTER('v'),
+               [0x30] = LETTER('b'),        [0x31] = LETTER('n'),        [0x32] = LETTER('m'),
+               [0x33] = {',', '<', 0, 0},   [0x34] = {'.', '>', 0, 0},   [0x35] = {'/', '?', 0, 0},
+               [0x39] = {' ', ' ', 0, 0},   [0x56] = {'\\', '|', 0, 0},
+               },
+};
+
+static uint16_t word(uint8_t scan, uint8_t ascii) { return (uint16_t)(scan << 8 | ascii); }
+
+/** F1 to F12 with each modifier. */
+static uint16_t function_key(uint8_t code, bool shift, bool ctrl, bool alt)
+{
+    if(code >= KEY_F1 && code <= KEY_F10)
+    {
+        uint8_t n = code - KEY_F1;
+
+        return word(alt ? 0x68 + n : ctrl ? 0x5E + n : shift ? 0x54 + n : code, 0);
+    }
+
+    uint8_t n = code == KEY_F11 ? 0 : 1;
+
+    return word(alt ? 0x8B + n : ctrl ? 0x89 + n : shift ? 0x87 + n : 0x85 + n, 0);
+}
+
+/// Navigation keys: Ctrl and Alt scan codes, and the keypad digit.
+typedef struct
+{
+    uint8_t ctrl;
+    uint8_t alt;
+    char    digit;
+} navigation;
+
+static const navigation navigation_keys[0x54] = {
+    [0x47] = {0x77, 0x97, '7'},
+      [0x48] = {0x8D, 0x98, '8'},
+      [0x49] = {0x84, 0x99, '9'},
+      [0x4B] = {0x73, 0x9B, '4'},
+    [0x4C] = {0x8F, 0x00, '5'},
+      [0x4D] = {0x74, 0x9D, '6'},
+      [0x4F] = {0x75, 0x9F, '1'},
+      [0x50] = {0x91, 0xA0, '2'},
+    [0x51] = {0x76, 0xA1, '3'},
+      [0x52] = {0x92, 0xA2, '0'},
+      [0x53] = {0x93, 0xA3, '.'},
+};
+
+static bool is_navigation(uint8_t code) { return code >= 0x47 && code <= 0x53 && navigation_keys[code].digit; }
+
+/** The keypad when Num Lock and Shift say digits; otherwise its navigation keys. */
+static uint16_t keypad_key(uint8_t code, uint32_t flags, bool shift, bool ctrl, bool alt)
+{
+    switch(code)
+    {
+        case 0x37:
+            return alt ? word(0x37, 0) : ctrl ? word(0x96, 0) : word(0x37, '*');
+        case KEY_KEYPAD_MINUS:
+            return alt ? word(0x4A, 0) : ctrl ? word(0x8E, 0) : word(0x4A, '-');
+        case KEY_KEYPAD_PLUS:
+            return alt ? word(0x4E, 0) : ctrl ? word(0x90, 0) : word(0x4E, '+');
+        default:
+            break;
+    }
+
+    // Alt with keypad digits enters a character code; the keyboard driver collects those.
+    if(alt) return 0;
+
+    if(ctrl) return word(navigation_keys[code].ctrl, 0);
+
+    if(((flags & KBD_NUM_LOCK) != 0) != shift) return word(code, (uint8_t)navigation_keys[code].digit);
+
+    return word(code, 0);
+}
+
+/** Keys sent with an E0 prefix: the grey navigation keys, keypad Enter and keypad slash. */
+static uint16_t extended_key(uint8_t code, bool ctrl, bool alt)
+{
+    switch(code)
+    {
+        case 0x1C:
+            return alt ? word(0xA6, 0) : ctrl ? word(0x1C, 0x0A) : word(0xE0, 0x0D);
+        case 0x35:
+            return alt ? word(0xA4, 0) : ctrl ? word(0x95, 0) : word(0xE0, '/');
+        default:
+            break;
+    }
+
+    if(!is_navigation(code) || code == 0x4C) return 0;
+
+    if(alt) return word(navigation_keys[code].alt, 0);
+    if(ctrl) return word(navigation_keys[code].ctrl, 0xE0);
+
+    return word(code, 0xE0);
+}
+
+/** Ctrl with a typing key: control characters where ASCII has them. */
+static uint16_t ctrl_key(const kbd_layout *layout, uint8_t code)
+{
+    switch(code)
+    {
+        case KEY_ESCAPE:
+            return word(code, 0x1B);
+        case KEY_BACKSPACE:
+            return word(code, 0x7F);
+        case KEY_TAB:
+            return word(0x94, 0);
+        case KEY_ENTER:
+            return word(code, 0x0A);
+        case 0x03:  // 2
+            return word(code, 0);
+        case 0x07:  // 6
+            return word(code, 0x1E);
+        case 0x0C:  // -
+            return word(code, 0x1F);
+        case KEY_SPACE:
+            return word(code, ' ');
+        default:
+            break;
+    }
+
+    uint8_t c = layout->keys[code].normal;
+
+    if(c >= 'a' && c <= 'z') return word(code, c & 0x1F);
+    if(c == '[' || c == ']' || c == '\\') return word(code, c & 0x1F);
+
+    return 0;
+}
+
+/** Alt with a typing key: no character, and the top row has scan codes of its own. */
+static uint16_t alt_key(const kbd_layout *layout, uint8_t code)
+{
+    if(code >= 0x02 && code <= 0x0D) return word(0x76 + code, 0);
+    if(code == KEY_TAB) return word(0xA5, 0);
+    if(code == KEY_SPACE) return word(code, ' ');
+
+    return layout->keys[code].normal ? word(code, 0) : 0;
+}
+
+uint16_t kbd_translate(const kbd_layout *layout, uint8_t key, uint32_t flags)
+{
+    bool    shift  = flags & KBD_SHIFT;
+    bool    ctrl   = flags & KBD_CTRL;
+    bool    alt    = flags & KBD_ALT;
+    bool    alt_gr = layout->has_alt_gr && (flags & KBD_RIGHT_ALT_DOWN);
+    uint8_t code   = key & ~KEY_EXTENDED;
+
+    // AltGr is a shift for a third character, not Alt.
+    if(alt_gr) alt = flags & KBD_LEFT_ALT_DOWN;
+
+    if(key & KEY_EXTENDED) return extended_key(code, ctrl, alt);
+
+    if(code >= KBD_LAYOUT_KEYS) return 0;
+
+    if((code >= KEY_F1 && code <= KEY_F10) || code == KEY_F11 || code == KEY_F12)
+        return function_key(code, shift, ctrl, alt);
+
+    if(code == 0x37 || code == KEY_KEYPAD_MINUS || code == KEY_KEYPAD_PLUS || is_navigation(code))
+        return keypad_key(code, flags, shift, ctrl, alt);
+
+    if(alt_gr && !ctrl)
+    {
+        uint8_t c = layout->keys[code].alt_gr;
+
+        return c ? word(code, c) : 0;
+    }
+
+    if(alt) return alt_key(layout, code);
+    if(ctrl) return ctrl_key(layout, code);
+
+    const kbd_key_chars *k = &layout->keys[code];
+
+    if(code == KEY_TAB && shift) return word(code, 0);
+
+    bool    upper = shift != ((flags & KBD_CAPS_LOCK) && (k->flags & KBD_KEY_CAPS));
+    uint8_t c     = upper ? k->shifted : k->normal;
+
+    return c ? word(code, c) : 0;
+}

@@ -19,7 +19,7 @@
 #
 # lib/kbd: keyboard scan codes and layouts.
 
-add_library(dos64_kbd STATIC src/scancode.c)
+add_library(dos64_kbd STATIC src/layout.c src/scancode.c)
 target_include_directories(dos64_kbd PUBLIC include)
 target_link_libraries(dos64_kbd PUBLIC dos64_base)
 

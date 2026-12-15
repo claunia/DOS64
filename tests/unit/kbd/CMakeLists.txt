@@ -19,4 +19,4 @@
 #
 # Unit tests for lib/kbd.
 
-dos64_add_unit_test(kbd_tests SOURCES scancode_tests.cpp LIBRARIES dos64_kbd)
+dos64_add_unit_test(kbd_tests SOURCES layout_tests.cpp scancode_tests.cpp LIBRARIES dos64_kbd)
