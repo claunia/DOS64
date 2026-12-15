@@ -21,26 +21,15 @@
 #   dos64-floppy.img  1.44 MB FAT12 floppy
 #   dos64.iso         ISO9660 CD with an El Torito EFI boot image
 #
-# The host tool mkimage is built from this same source tree as a separate host-mode project in <build>/host-tools.
-# Files are staged in <build>/stage first. Add files to the images with dos64_stage_file().
+# The images are made by the host tool mkimage (see Dos64HostTools.cmake). Files are staged in <build>/stage first.
+# Add files to the images with dos64_stage_file().
 
 include_guard(GLOBAL)
 
-include(ExternalProject)
+include(Dos64HostTools)
 
-set(DOS64_HOST_TOOLS_DIR "${CMAKE_BINARY_DIR}/host-tools")
-set(DOS64_MKIMAGE "${DOS64_HOST_TOOLS_DIR}/tools/mkimage/mkimage")
 set(DOS64_STAGE_DIR "${CMAKE_BINARY_DIR}/stage")
 set(DOS64_IMAGES_DIR "${CMAKE_BINARY_DIR}/images")
-
-ExternalProject_Add(dos64_host_tools
-    SOURCE_DIR "${PROJECT_SOURCE_DIR}"
-    BINARY_DIR "${DOS64_HOST_TOOLS_DIR}"
-    CMAKE_ARGS -G Ninja -DDOS64_HOST=ON -DDOS64_BUILD_TESTS=OFF -DCMAKE_BUILD_TYPE=Release
-    BUILD_COMMAND "${CMAKE_COMMAND}" --build "${DOS64_HOST_TOOLS_DIR}" --target mkimage
-    INSTALL_COMMAND ""
-    BUILD_ALWAYS ON
-    BUILD_BYPRODUCTS "${DOS64_MKIMAGE}")
 
 set_property(GLOBAL PROPERTY DOS64_STAGED_FILES "")
 set_property(GLOBAL PROPERTY DOS64_STAGE_TARGETS "")
