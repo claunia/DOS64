@@ -1,0 +1,123 @@
+# DOS64 Testing
+
+DOS64 has two kinds of tests:
+
+- **Unit tests:** GoogleTest on the host, for portable code.
+- **Runtime tests:** a QEMU virtual machine driven through LEMU's MCP server, for everything that runs inside DOS64.
+
+Every task in [ROADMAP.md](ROADMAP.md) should leave at least one of the two behind.
+
+## 1. Unit tests (GoogleTest)
+
+### What is unit tested
+
+- Everything in `lib/`: filesystems, partition tables, the CONFIG.SYS parser, the PE loader, the shell parser and
+  expression evaluator, network protocols, name and code page conversion, allocators.
+- Host tools in `tools/`.
+- Pure logic extracted from the kernel or the utilities, such as allocator bookkeeping or `DIR` sorting and formatting.
+  Move such logic into `lib/` so it can be tested.
+
+### Layout and build
+
+- Tests live in `tests/unit/<library>/`, one executable per library: `fs_tests`, `config_tests` and so on.
+- GoogleTest is the `third_party/googletest` submodule. The tests are C++, and the code under test is C.
+- Build and run:
+
+  ```sh
+  cmake --preset host-tests
+  cmake --build --preset host-tests
+  ctest --preset host-tests --output-on-failure
+  ```
+
+- `lib/` code builds on the host with `DOS64_HOST=1`. `lib/base` maps its platform hooks (allocation, logging) to the
+  host C library.
+
+### Filesystem test images
+
+Filesystem tests run against small images under `tests/unit/fs/images/`. Each image is created by a script in
+`tests/unit/fs/images/make-images.sh` using external tools (mtools, mkfs.fat, mkfs.exfat, xorriso), so the images are
+known-good and do not depend on DOS64's own code. The tests check two directions:
+
+- DOS64 reads images made by the external tools.
+- Images written by DOS64 pass the external checkers (`fsck.fat`, `fsck.exfat`, `isoinfo`).
+
+Keep the images small, ideally under 2 MiB, and compress them in the repository if needed.
+
+## 2. Runtime tests (LEMU)
+
+### Virtual machine
+
+| Setting         | Value
+|-----------------|-------
+| Machine         | QEMU `q35`, 1 CPU, 512 MiB RAM
+| Firmware        | OVMF from `/usr/share/edk2/x64` (`OVMF_CODE.4m.fd` with a per-VM copy of `OVMF_VARS.4m.fd`)
+| Disk            | AHCI controller; the boot image `build/<preset>/images/dos64.img`
+| CD-ROM          | ATAPI on AHCI; `build/<preset>/images/dos64.iso` for ISO boot tests
+| Serial          | COM1, read through LEMU's serial tools
+| Display         | Standard VGA with GOP via OVMF, readable by LEMU's screen-text and screenshot tools
+| Variants        | Floppy (FAT12), exFAT with ESP, NVMe, USB input and storage without PS/2, network cards
+
+VM definitions and launch notes are in `tests/lemu/vms/`. Images are built by `tools/mkimage`, run from the
+`images` build target.
+
+### Conventions
+
+- **Serial log:** the loader and the kernel log to COM1 at 115200 8N1. Each line starts with a subsystem tag, such as
+  `[boot]`, `[mm]` or `[ahci]`. Scenarios wait on these lines with `serial-expect` instead of sleeping.
+- **Milestone markers:**
+  - The kernel prints `DOS64: kernel ready` once its core is up.
+  - The shell prints `DOS64: shell ready` on serial when it first shows a prompt.
+  - Scenarios wait for these markers.
+- **Test configuration:** test images may include a `CONFIG.SYS` and an `AUTOEXEC.BAT` that run a test batch file and
+  call `REBOOT /P` (power off) at the end, so a scenario can run unattended.
+- **Results:** a test batch file writes `PASS <name>` or `FAIL <name> <reason>` lines to `AUX` (COM1). The scenario
+  collects them from serial.
+- **Look before you act:** take a screenshot before interacting, and confirm results with `screen-text`.
+
+### Scenarios
+
+Each milestone has a directory in `tests/lemu/`, such as `tests/lemu/m1-boot/`, holding:
+
+- `README.md`: the steps to run through the LEMU MCP tools, what to wait for, and the expected result.
+- Any files to put on the image (`CONFIG.SYS`, `AUTOEXEC.BAT`, test batches and test programs).
+- `expected.txt` when the scenario compares a transcript.
+
+### Smoke scenarios by milestone
+
+| Milestone | Scenario
+|-----------|----------
+| M0        | The UEFI test application prints its hello message on serial
+| M1        | The loader logs each step; the stub kernel prints after `ExitBootServices`
+| M2        | The kernel reports memory and timer; a deliberate fault shows a readable panic; power off works
+| M3        | Typed text echoes in colour; scrolling is correct; screen-text matches
+| M4        | Every disk, partition and CD is listed with the right drive letter
+| M5        | Boot from FAT12, FAT16, FAT32, exFAT and ISO9660; the root directory is listed with long names
+| M6        | The syscall test program passes: files, EXEC, return codes, TSR timer counter
+| M7        | HELLO.EXE and HELLOCPP.EXE run; the C++ exception test passes
+| M8        | Each item of a three-item menu boots and sets `%CONFIG%`
+| M9        | The shell test batch suite matches its transcript
+| M10       | `FDISK`, `FORMAT /S`, reboot, `CHKDSK` on a blank disk; one scenario per utility
+| M11       | Full use with USB input and NVMe, without PS/2
+| M12       | A 16-bit program runs from the prompt and returns its exit code
+| M13       | The DPMI test matrix runs natively
+| M14       | HELLO.EXE builds and runs inside DOS64
+| M15       | `NET USE` maps a Samba share; `COPY` and `DIR` work on it
+| M16       | A Sound Blaster test program plays audio, as detected by LEMU's sound tool
+| M17       | One scenario per program
+
+### Debugging with LEMU
+
+- **Symbols:** load symbols with `debug-symbols`. Feed it the link map from lld-link (`/map`) or `llvm-nm` output for
+  `DOS64.SYS`, so addresses show as function names.
+- **Stopping and stepping:** use `debug-run` to stop at a function, on a memory write or on an exception, and
+  `debug-step` to step.
+- **Inspecting the machine:** use `hmp` for registers and memory, and `debug-trace` to log hits while the guest keeps
+  running.
+- **Performance:** use `debug-profile` to find hot spots and busy-wait loops.
+
+## 3. Before every commit
+
+- The code is formatted with `.clang-format` (`tools/check-format.sh`).
+- The unit tests pass (`ctest --preset host-tests`).
+- Kernel, loader or utility changes have been run in LEMU with the relevant scenario, and the result is mentioned in
+  the commit body when it is not obvious.
