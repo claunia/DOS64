@@ -28,6 +28,7 @@
 #define DOS64_KERNEL_CORE_LOG_H
 
 #include <stdarg.h>
+#include <stddef.h>
 
 /** Logs one line, "[tag] message". */
 void klog(const char *tag, const char *format, ...) __attribute__((format(printf, 2, 3)));
