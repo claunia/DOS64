@@ -33,12 +33,29 @@
 #define LAPIC_TIMER_PERIODIC (1U << 17)
 #define LAPIC_DIVIDE_BY_16   0x3
 
+#define MAX_CALLBACKS 8
+
 static volatile uint64_t ticks;
+static timer_callback    callbacks[MAX_CALLBACKS];
 
 static void tick(interrupt_frame *frame)
 {
     (void)frame;
     ticks++;
+
+    for(int i = 0; i < MAX_CALLBACKS && callbacks[i]; i++) callbacks[i](ticks);
+}
+
+bool timer_on_tick(timer_callback callback)
+{
+    for(int i = 0; i < MAX_CALLBACKS; i++)
+        if(!callbacks[i])
+        {
+            callbacks[i] = callback;
+            return true;
+        }
+
+    return false;
 }
 
 /** Waits 10 ms with whichever clock is available. */

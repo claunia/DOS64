@@ -27,6 +27,7 @@
 #ifndef DOS64_KERNEL_DEV_TIMER_H
 #define DOS64_KERNEL_DEV_TIMER_H
 
+#include <stdbool.h>
 #include <stdint.h>
 
 #define TIMER_HZ 1000
@@ -39,6 +40,12 @@ uint64_t timer_ticks(void);
 
 /** The traditional DOS tick count, about 18.2 per second, since timer_init(). */
 uint64_t timer_dos_ticks(void);
+
+/** Called on every tick, in the timer interrupt, with interrupts disabled. Keep it short; defer real work. */
+typedef void (*timer_callback)(uint64_t ticks);
+
+/** Adds a function to call on every tick. Returns false when all slots are taken. */
+bool timer_on_tick(timer_callback callback);
 
 /** Waits at least @p milliseconds, halting the CPU between ticks. Interrupts must be enabled. */
 void timer_sleep(uint64_t milliseconds);

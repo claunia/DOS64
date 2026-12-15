@@ -32,6 +32,7 @@
 #include "core/kernel.h"
 #include "core/log.h"
 #include "core/power.h"
+#include "core/work.h"
 #include "dev/framebuffer.h"
 #include "dev/rtc.h"
 #include "dev/serial.h"
@@ -96,6 +97,6 @@ __attribute__((ms_abi)) _Noreturn void kernel_entry(dos64_boot_info *info)
     cpu_enable_interrupts();
     rtc_init();
 
-    klog("kernel", "halted");
-    cpu_halt_forever();
+    klog("kernel", "DOS64: kernel ready");
+    kernel_idle();
 }

@@ -1,0 +1,43 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * This file is part of DOS64.
+ * Copyright (c) 2026 Natalia Portillo.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+/**
+ * @file work.h
+ * @brief Deferred work and the idle loop.
+ *
+ * Interrupt handlers do as little as possible and queue the rest with work_defer(). Queued work runs, with interrupts
+ * enabled, from the idle loop and, later, on the way back from system calls.
+ */
+
+#ifndef DOS64_KERNEL_CORE_WORK_H
+#define DOS64_KERNEL_CORE_WORK_H
+
+#include <stdbool.h>
+
+typedef void (*work_function)(void *argument);
+
+/** Queues @p function to run later. Safe from interrupt handlers. Returns false when the queue is full. */
+bool work_defer(work_function function, void *argument);
+
+/** Runs everything queued, including work queued meanwhile. */
+void work_run_pending(void);
+
+/** Runs queued work and halts the CPU until the next interrupt, forever. */
+_Noreturn void kernel_idle(void);
+
+#endif  // DOS64_KERNEL_CORE_WORK_H

@@ -1,0 +1,99 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * This file is part of DOS64.
+ * Copyright (c) 2026 Natalia Portillo.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+/**
+ * @file work.c
+ * @brief Deferred work and the idle loop.
+ */
+
+#include "core/work.h"
+#include "arch/cpu.h"
+#include "core/log.h"
+
+#define QUEUE_SIZE 256
+
+typedef struct
+{
+    work_function function;
+    void         *argument;
+} work_item;
+
+static work_item         queue[QUEUE_SIZE];
+static volatile uint32_t head;  ///< Next item to run.
+static volatile uint32_t tail;  ///< Next free slot.
+static uint32_t          dropped;
+
+bool work_defer(work_function function, void *argument)
+{
+    uint64_t flags = cpu_save_flags_and_disable();
+    bool     full  = tail - head == QUEUE_SIZE;
+
+    if(!full)
+    {
+        queue[tail % QUEUE_SIZE] = (work_item){function, argument};
+        tail++;
+    }
+    else
+        dropped++;
+
+    cpu_restore_flags(flags);
+
+    return !full;
+}
+
+void work_run_pending(void)
+{
+    for(;;)
+    {
+        uint64_t flags = cpu_save_flags_and_disable();
+
+        if(head == tail)
+        {
+            cpu_restore_flags(flags);
+            break;
+        }
+
+        work_item item = queue[head % QUEUE_SIZE];
+
+        head++;
+        cpu_restore_flags(flags);
+        item.function(item.argument);
+    }
+
+    if(dropped)
+    {
+        klog("kernel", "deferred work queue overflowed, %u items dropped", dropped);
+        dropped = 0;
+    }
+}
+
+_Noreturn void kernel_idle(void)
+{
+    for(;;)
+    {
+        work_run_pending();
+
+        // Only halt when nothing is queued; "sti; hlt" takes the next interrupt even if it is already pending.
+        cpu_disable_interrupts();
+
+        if(head == tail)
+            cpu_wait_for_interrupt();
+        else
+            cpu_enable_interrupts();
+    }
+}

@@ -65,7 +65,7 @@ services.
 - [x] RTC through UEFI `GetTime`/`SetTime`, with CMOS as a fallback
 - [x] Reboot and power off through UEFI `ResetSystem`
 - [x] Kernel log ring buffer
-- [ ] Deferred-work queue and idle loop (`hlt`)
+- [x] Deferred-work queue and idle loop (`hlt`)
 
 **Exit criteria:** the kernel boots, prints the memory size and the timer frequency, survives a deliberate page fault
 test with a readable panic, and powers off on command.
