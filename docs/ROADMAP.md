@@ -115,7 +115,7 @@ order, and reads sectors from each.
 - [x] FAT32 FSInfo; volume label and serial number
 - [x] FAT formatting code (used by `mkimage` and later by `FORMAT`)
 - [x] ISO9660: volume descriptors, directories and files
-- [ ] ISO9660: Joliet and Rock Ridge long names; multi-extent files
+- [x] ISO9660: Joliet and Rock Ridge long names; multi-extent files
 - [ ] ISO9660: El Torito boot catalogue parsing
 - [ ] exFAT: boot region, up-case table and allocation bitmap, read only
 - [ ] exFAT: writing, including checksums and the allocation bitmap

@@ -173,6 +173,44 @@ TEST_P(IsoRead, ReadsAtAnyOffset)
     volume->driver->file_close(file);
 }
 
+TEST_P(IsoRead, MultiExtentFiles)
+{
+    fs_entry entry;
+    fs_file *file;
+    size_t   done;
+    uint8_t  buffer[3000];
+
+    // One entry for the three records.
+    int seen = 0;
+
+    for(const fs_entry &e : list("\\"))
+        if(std::string(e.name) == "ZMULTI.BIN") seen++;
+
+    EXPECT_EQ(seen, 1);
+
+    std::string data = read_file("\\ZMULTI.BIN");
+
+    ASSERT_EQ(data.size(), 10000u);
+
+    for(size_t i = 0; i < data.size(); i++)
+        if((uint8_t)data[i] != (i * 11) % 253) FAIL() << "ZMULTI.BIN differs at " << i;
+
+    // Reads that cross from one extent to the next.
+    ASSERT_EQ(fs_walk(volume, "\\ZMULTI.BIN", &entry), FS_OK);
+    ASSERT_EQ(volume->driver->file_open(volume, &entry, &file), FS_OK);
+
+    for(uint64_t offset : {3000ull, 4095ull, 8000ull, 9999ull})
+    {
+        ASSERT_EQ(volume->driver->file_read(file, offset, buffer, sizeof(buffer), &done), FS_OK);
+        EXPECT_EQ(done, std::min<uint64_t>(sizeof(buffer), 10000 - offset));
+
+        for(size_t i = 0; i < done; i++)
+            if(buffer[i] != ((offset + i) * 11) % 253) FAIL() << "offset " << offset << " + " << i;
+    }
+
+    volume->driver->file_close(file);
+}
+
 TEST_P(IsoRead, DirectoriesSpanningBlocks)
 {
     auto entries = list("\\MANY");

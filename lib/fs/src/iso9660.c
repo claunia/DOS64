@@ -36,6 +36,10 @@
 #define FLAG_HIDDEN     0x01
 #define FLAG_DIRECTORY  0x02
 #define FLAG_ASSOCIATED 0x04
+#define FLAG_MORE       0x80  ///< More extents of the same file follow.
+
+#define MULTI_EXTENT_ID (1ull << 32)  ///< In entry ids: the file has more than one extent.
+#define EXTENTS_MAX     65536
 
 #define RECORD_MIN 34  ///< A directory record with a one-byte name.
 
@@ -69,10 +73,18 @@ struct fs_dir
     uint32_t taken_capacity;
 };
 
+typedef struct
+{
+    uint32_t block;
+    uint32_t size;
+} extent;
+
 struct fs_file
 {
     iso_volume *volume;
-    uint32_t    extent;
+    extent     *extents;  ///< The data in order; single when there is one extent.
+    uint32_t    count;
+    extent      single;
     uint64_t    size;
     uint8_t    *block;
     uint32_t    cached;
@@ -420,7 +432,8 @@ static fs_status give_short_name(fs_dir *d, fs_entry *entry, const char *candida
     return FS_OK;
 }
 
-static fs_status iso_dir_read(fs_dir *d, fs_entry *entry)
+/** Steps to the next directory record, and tells where it is in the directory. */
+static fs_status next_record(fs_dir *d, const uint8_t **record, uint32_t *position)
 {
     while(d->offset < d->size)
     {
@@ -441,49 +454,89 @@ static fs_status iso_dir_read(fs_dir *d, fs_entry *entry)
 
         if(length < RECORD_MIN || within + length > BLOCK_SIZE || (uint32_t)33 + r[32] > length) return FS_CORRUPT;
 
-        uint32_t position = d->offset;
-
+        *record   = r;
+        *position = d->offset;
         d->offset += length;
 
-        if(r[25] & FLAG_ASSOCIATED) continue;
-
-        fill_entry(d->volume, r, entry);
-        entry->parent   = d->extent;
-        entry->position = position;
-
-        if(!d->volume->rock_ridge) return give_short_name(d, entry, entry->name);
-
-        rock_ridge rr;
-
-        if((status = read_rock_ridge(d->volume, r, d->volume->susp_skip, &rr)) != FS_OK) return status;
-
-        if(rr.relocated) continue;
-
-        if(rr.child)
-        {
-            entry->attributes |= FS_ATTR_DIRECTORY;
-            entry->id   = rr.child;
-            entry->size = 0;
-        }
-
-        if(rr.parent)
-        {
-            entry->id   = rr.parent;
-            entry->size = 0;
-        }
-
-        if(!rr.has_name || !rr.length) return give_short_name(d, entry, entry->name);
-
-        // The ISO9660 name becomes the short name when it can be one.
-        char iso_name[FS_SHORT_TEXT * 4];
-
-        base_strlcpy(iso_name, entry->name, sizeof(iso_name));
-        base_strlcpy(entry->name, rr.name, sizeof(entry->name));
-
-        return give_short_name(d, entry, iso_name);
+        return FS_OK;
     }
 
     return FS_END;
+}
+
+/** Fills an entry from its record, with Rock Ridge when the volume has it. Relocated directories are not shown. */
+static fs_status describe(fs_dir *d, const uint8_t *r, uint32_t position, fs_entry *entry, bool *shown)
+{
+    fill_entry(d->volume, r, entry);
+    entry->parent   = d->extent;
+    entry->position = position;
+    *shown          = true;
+
+    if(!d->volume->rock_ridge) return give_short_name(d, entry, entry->name);
+
+    rock_ridge rr;
+    fs_status  status = read_rock_ridge(d->volume, r, d->volume->susp_skip, &rr);
+
+    if(status != FS_OK) return status;
+
+    if(rr.relocated)
+    {
+        *shown = false;
+        return FS_OK;
+    }
+
+    if(rr.child)
+    {
+        entry->attributes |= FS_ATTR_DIRECTORY;
+        entry->id   = rr.child;
+        entry->size = 0;
+    }
+
+    if(rr.parent)
+    {
+        entry->id   = rr.parent;
+        entry->size = 0;
+    }
+
+    if(!rr.has_name || !rr.length) return give_short_name(d, entry, entry->name);
+
+    // The ISO9660 name becomes the short name when it can be one.
+    char iso_name[FS_SHORT_TEXT * 4];
+
+    base_strlcpy(iso_name, entry->name, sizeof(iso_name));
+    base_strlcpy(entry->name, rr.name, sizeof(entry->name));
+
+    return give_short_name(d, entry, iso_name);
+}
+
+static fs_status iso_dir_read(fs_dir *d, fs_entry *entry)
+{
+    const uint8_t *r;
+    fs_status      status;
+
+    for(;;)
+    {
+        uint32_t position;
+        bool     shown;
+
+        if((status = next_record(d, &r, &position)) != FS_OK) return status;
+
+        if(r[25] & FLAG_ASSOCIATED) continue;
+
+        if((status = describe(d, r, position, entry, &shown)) != FS_OK) return status;
+
+        // The records of the further extents of a file follow its first one; the entry stands for all of them.
+        if(r[25] & FLAG_MORE) entry->id |= MULTI_EXTENT_ID;
+
+        while(r[25] & FLAG_MORE)
+        {
+            if((status = next_record(d, &r, &position)) != FS_OK) return status == FS_END ? FS_CORRUPT : status;
+
+            entry->size += get32(r + 10);
+        }
+
+        if(shown) return FS_OK;
+    }
 }
 
 static void iso_dir_close(fs_dir *d)
@@ -492,6 +545,48 @@ static void iso_dir_close(fs_dir *d)
     release(d->volume, d->block);
     release(d->volume, d);
 }
+
+/** Reads the extents of a multi-extent file again from its records in the parent directory. */
+static fs_status gather_extents(fs_file *f, const fs_entry *entry)
+{
+    fs_dir d = {
+        f->volume, (uint32_t)entry->parent, UINT32_MAX, (uint32_t)entry->position, f->block, UINT32_MAX, NULL, 0, 0};
+    uint32_t       capacity = 0;
+    uint64_t       total    = 0;
+    const uint8_t *r;
+    uint32_t       position;
+    fs_status      status;
+
+    f->count = 0;
+
+    do
+    {
+        if((status = next_record(&d, &r, &position)) != FS_OK) return status == FS_END ? FS_CORRUPT : status;
+
+        if(f->count == capacity)
+        {
+            capacity     = capacity ? capacity * 2 : 8;
+            extent *more = capacity <= EXTENTS_MAX ? allocate(f->volume, capacity * sizeof(extent)) : NULL;
+
+            if(!more) return capacity <= EXTENTS_MAX ? FS_NO_MEMORY : FS_CORRUPT;
+
+            if(f->count) base_memcpy(more, f->extents, f->count * sizeof(extent));
+            if(f->extents != &f->single) release(f->volume, f->extents);
+
+            f->extents = more;
+        }
+
+        f->extents[f->count].block = get32(r + 2) + r[1];
+        f->extents[f->count].size  = get32(r + 10);
+        total += f->extents[f->count++].size;
+    } while(r[25] & FLAG_MORE);
+
+    f->cached = UINT32_MAX;
+
+    return total == f->size ? FS_OK : FS_CORRUPT;
+}
+
+static void iso_file_close(fs_file *f);
 
 static fs_status iso_file_open(fs_volume *volume, const fs_entry *entry, fs_file **file)
 {
@@ -503,16 +598,27 @@ static fs_status iso_file_open(fs_volume *volume, const fs_entry *entry, fs_file
 
     if(!f) return FS_NO_MEMORY;
 
-    f->volume = v;
-    f->extent = (uint32_t)entry->id;
-    f->size   = entry->size;
-    f->cached = UINT32_MAX;
-    f->block  = allocate(v, BLOCK_SIZE);
+    f->volume       = v;
+    f->single.block = (uint32_t)entry->id;
+    f->single.size  = (uint32_t)entry->size;
+    f->extents      = &f->single;
+    f->count        = 1;
+    f->size         = entry->size;
+    f->cached       = UINT32_MAX;
+    f->block        = allocate(v, BLOCK_SIZE);
 
     if(!f->block)
     {
         release(v, f);
         return FS_NO_MEMORY;
+    }
+
+    fs_status status = entry->id & MULTI_EXTENT_ID ? gather_extents(f, entry) : FS_OK;
+
+    if(status != FS_OK)
+    {
+        iso_file_close(f);
+        return status;
     }
 
     *file = f;
@@ -532,13 +638,24 @@ static fs_status iso_file_read(fs_file *f, uint64_t offset, void *buffer, size_t
 
     while(length)
     {
-        uint32_t block  = f->extent + (uint32_t)(offset / BLOCK_SIZE);
-        uint32_t within = (uint32_t)(offset % BLOCK_SIZE);
+        // The extent holding the offset.
+        uint64_t start = 0;
+        uint32_t i     = 0;
+
+        while(i + 1 < f->count && offset >= start + f->extents[i].size) start += f->extents[i++].size;
+
+        uint64_t inside = offset - start;
+        uint32_t block  = f->extents[i].block + (uint32_t)(inside / BLOCK_SIZE);
+        uint32_t within = (uint32_t)(inside % BLOCK_SIZE);
+        size_t   chunk  = length;
+
+        if(inside < f->extents[i].size && chunk > f->extents[i].size - inside)
+            chunk = (size_t)(f->extents[i].size - inside);
 
         // Whole blocks go straight to the caller.
-        if(!within && length >= BLOCK_SIZE)
+        if(!within && chunk >= BLOCK_SIZE)
         {
-            uint32_t count = (uint32_t)(length / BLOCK_SIZE);
+            uint32_t count = (uint32_t)(chunk / BLOCK_SIZE);
 
             if(count > 64) count = 64;
 
@@ -557,7 +674,7 @@ static fs_status iso_file_read(fs_file *f, uint64_t offset, void *buffer, size_t
 
         size_t part = BLOCK_SIZE - within;
 
-        if(part > length) part = length;
+        if(part > chunk) part = chunk;
 
         base_memcpy(out, f->block + within, part);
         out += part;
@@ -571,6 +688,8 @@ static fs_status iso_file_read(fs_file *f, uint64_t offset, void *buffer, size_t
 
 static void iso_file_close(fs_file *f)
 {
+    if(f->extents != &f->single) release(f->volume, f->extents);
+
     release(f->volume, f->block);
     release(f->volume, f);
 }

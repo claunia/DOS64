@@ -72,7 +72,43 @@ make_image "$out/fat32.img" 32 65536 "DISK32"
 if command -v xorriso > /dev/null; then
     # Level 1 names only: no Joliet, no Rock Ridge.
     rm -f "$out/plain.iso"
-    xorriso -as mkisofs -quiet --norock -iso-level 1 -V DOS64CD -o "$out/plain.iso" "$content" > /dev/null 2>&1
+    # It also holds ZMULTI.BIN, 10000 bytes where byte i is (i * 11) mod 253, whose directory record is then split into
+    # three extents of 4096, 4096 and 1808 bytes: xorriso only makes multi-extent files above 4 GiB.
+    multi="$(mktemp)"
+    python3 -c 'import sys; sys.stdout.buffer.write(bytes((i * 11) % 253 for i in range(10000)))' > "$multi"
+    xorriso -as mkisofs -quiet --norock -iso-level 1 -V DOS64CD -o "$out/plain.iso" -graft-points "/=$content" \
+        "/ZMULTI.BIN=$multi" > /dev/null 2>&1
+    rm -f "$multi"
+    python3 - "$out/plain.iso" << 'PY'
+import struct, sys
+
+with open(sys.argv[1], "r+b") as iso:
+    iso.seek(16 * 2048 + 156 + 2)
+    root = struct.unpack("<I", iso.read(4))[0]
+    iso.seek(root * 2048)
+    block = bytearray(iso.read(2048))
+
+    at = 0
+    while block[at] and block[at + 33:at + 33 + block[at + 32]] != b"ZMULTI.BIN;1":
+        at += block[at]
+
+    length = block[at]
+    record = bytes(block[at:at + length])
+    extent = struct.unpack("<I", record[2:6])[0]
+
+    if not length or block[at + length] or at + 3 * length > 2048:
+        sys.exit("plain.iso: cannot split ZMULTI.BIN")
+
+    for part, size in enumerate((4096, 4096, 1808)):
+        r = bytearray(record)
+        r[2:10] = struct.pack("<I", extent + 2 * part) + struct.pack(">I", extent + 2 * part)
+        r[10:18] = struct.pack("<I", size) + struct.pack(">I", size)
+        r[25] |= 0x80 if part < 2 else 0
+        block[at + part * length:at + (part + 1) * length] = r
+
+    iso.seek(root * 2048)
+    iso.write(block)
+PY
 
     # Joliet long names alone, and Joliet with Rock Ridge. The Rock Ridge image also holds a path deeper than the
     # eight levels of ISO9660, which goes to a relocation directory.
