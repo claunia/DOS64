@@ -229,6 +229,11 @@ A 64-bit program cannot simply patch an interrupt vector, so TSRs use a hook API
   DOS programs in the VDM use code pages directly.
 - **Video syscalls:** the services of the VGA and VESA BIOS (INT 10h and VBE) as syscalls of group `0x0A`: modes,
   cursor, pages, scrolling, characters and attributes, palette and DAC, fonts, pixels and video state.
+  - Text colours go through 16 palette registers into a 256-entry DAC with 8 bits a component, as on VGA; text modes
+    start with EGA's 64 colours in the DAC. Setting a mode puts back the palette, the DAC, blinking and the fonts.
+  - Fonts are RAM copies of the 8x16 font (25 rows) and the 8x8 font (43 and 50 rows). A loaded glyph may be shorter
+    than the mode's font, such as an EGA 8x14 one, and gets blank lines below; there is no 8x14 font of its own.
+  - The video state is the mode, cursors, palette, DAC and fonts, not the screen's contents, as with INT 10h AH=1Ch.
 - **Graphics:** UEFI cannot change the display mode once the kernel runs, so the display keeps the mode chosen at
   start-up. The classic CGA, EGA, VGA and VESA modes are surfaces in memory, with their palettes, that the kernel
   scales and centres onto the display at every tick or when a program asks. Programs may map the surface, or in the

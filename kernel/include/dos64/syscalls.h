@@ -305,7 +305,11 @@ extern "C"
 #define DOS64_SYS_VIDEO_WAIT_RETRACE 0x0A19
 
 /** (dos64_video_state *, 1 to save or 0 to restore). INT 10h AH=1Ch. */
-#define DOS64_SYS_VIDEO_STATE     0x0A1A
+#define DOS64_SYS_VIDEO_STATE 0x0A1A
+
+/** (uint8_t registers[17]): the 16 attribute palette registers, then the border. INT 10h AX=1009h. */
+#define DOS64_SYS_VIDEO_GET_PALETTE 0x0A1B
+
 /// Mode numbers: the VGA BIOS ones below 0x100, VESA ones from 0x100, and DOS64's own.
 #define DOS64_VIDEO_TEXT_40X25    0x01  ///< 16 colours.
 #define DOS64_VIDEO_TEXT_80X25    0x03  ///< 16 colours; 43 or 50 rows with DOS64_SYS_VIDEO_TEXT_ROWS.

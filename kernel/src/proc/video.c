@@ -92,6 +92,8 @@ static int64_t sys_set_mode(syscall_frame *frame)
     if(!screen_set_mode(number == DOS64_VIDEO_TEXT_40X25 ? 40 : 80, 25, number == DOS64_VIDEO_TEXT_MONO, clear))
         return SYSCALL_ERROR(DOS64_E_GENERAL_FAILURE);
 
+    screen_reset_colors();
+
     mode = (uint16_t)number;
 
     return 0;
@@ -298,6 +300,128 @@ static int64_t sys_write_string(syscall_frame *frame)
     return 0;
 }
 
+static int64_t sys_set_dac(syscall_frame *frame)
+{
+    uint64_t first = SYSCALL_ARG0(frame), count = SYSCALL_ARG1(frame);
+    uint8_t  rgb[256 * 3];
+
+    if(first > 255 || count > 256 - first) return SYSCALL_ERROR(DOS64_E_INVALID_PARAMETER);
+
+    int64_t result = user_read(rgb, (const void *)SYSCALL_ARG2(frame), count * 3);
+
+    if(result < 0) return result;
+
+    screen_set_dac((uint32_t)first, (uint32_t)count, rgb);
+
+    return 0;
+}
+
+static int64_t sys_get_dac(syscall_frame *frame)
+{
+    uint64_t first = SYSCALL_ARG0(frame), count = SYSCALL_ARG1(frame);
+    uint8_t  rgb[256 * 3];
+
+    if(first > 255 || count > 256 - first) return SYSCALL_ERROR(DOS64_E_INVALID_PARAMETER);
+
+    screen_get_dac((uint32_t)first, (uint32_t)count, rgb);
+
+    return user_write((void *)SYSCALL_ARG2(frame), rgb, count * 3);
+}
+
+static int64_t sys_set_palette(syscall_frame *frame)
+{
+    uint8_t registers[17];
+    int64_t result = user_read(registers, (const void *)SYSCALL_ARG0(frame), sizeof(registers));
+
+    if(result < 0) return result;
+
+    screen_set_palette(registers, registers[16]);
+
+    return 0;
+}
+
+static int64_t sys_get_palette(syscall_frame *frame)
+{
+    uint8_t registers[17];
+
+    screen_get_palette(registers, &registers[16]);
+
+    return user_write((void *)SYSCALL_ARG0(frame), registers, sizeof(registers));
+}
+
+static int64_t sys_blink(syscall_frame *frame)
+{
+    screen_set_blink(SYSCALL_ARG0(frame) != 0);
+
+    return 0;
+}
+
+static int64_t sys_load_font(syscall_frame *frame)
+{
+    uint64_t       height = SYSCALL_ARG0(frame), first = SYSCALL_ARG1(frame), count = SYSCALL_ARG2(frame);
+    static uint8_t bitmaps[256 * 16];  // Kept off the kernel stack.
+
+    if(height == 0 || height > screen_font_height() || first > 255 || count > 256 - first)
+        return SYSCALL_ERROR(DOS64_E_INVALID_PARAMETER);
+
+    int64_t result = user_read(bitmaps, (const void *)SYSCALL_ARG3(frame), count * height);
+
+    if(result < 0) return result;
+
+    screen_load_font((uint32_t)height, (uint32_t)first, (uint32_t)count, bitmaps);
+
+    return 0;
+}
+
+static int64_t sys_get_font(syscall_frame *frame)
+{
+    uint64_t       height = SYSCALL_ARG0(frame);
+    static uint8_t bitmaps[256 * 16];  // Kept off the kernel stack.
+
+    if(!screen_get_font((uint32_t)height, bitmaps)) return SYSCALL_ERROR(DOS64_E_INVALID_PARAMETER);
+
+    return user_write((void *)SYSCALL_ARG1(frame), bitmaps, 256 * height);
+}
+
+/** The layout of dos64_video_state: the mode number, then what the screen keeps. */
+typedef struct
+{
+    uint32_t magic;
+    uint16_t mode;
+    uint8_t  screen[];
+} saved_video;
+
+#define SAVED_MAGIC 0x4F444956U  ///< "VIDO".
+
+static int64_t sys_state(syscall_frame *frame)
+{
+    static dos64_video_state state;  // Too big for the kernel stack; calls do not run at the same time.
+    saved_video             *saved = (saved_video *)state.data;
+    void                    *user  = (void *)SYSCALL_ARG0(frame);
+
+    if(sizeof(saved_video) + screen_state_size() > sizeof(state)) return SYSCALL_ERROR(DOS64_E_GENERAL_FAILURE);
+
+    if(SYSCALL_ARG1(frame))
+    {
+        base_memset(&state, 0, sizeof(state));
+        saved->magic = SAVED_MAGIC;
+        saved->mode  = mode;
+        screen_save_state(saved->screen);
+
+        return user_write(user, &state, sizeof(state));
+    }
+
+    int64_t result = user_read(&state, user, sizeof(state));
+
+    if(result < 0) return result;
+    if(saved->magic != SAVED_MAGIC || text_mode(saved->mode) < 0 || !screen_restore_state(saved->screen))
+        return SYSCALL_ERROR(DOS64_E_INVALID_PARAMETER);
+
+    mode = saved->mode;
+
+    return 0;
+}
+
 void video_syscalls_init(void)
 {
     syscall_register(DOS64_SYS_VIDEO_GET_MODE, sys_get_mode);
@@ -315,4 +439,12 @@ void video_syscalls_init(void)
     syscall_register(DOS64_SYS_VIDEO_WRITE_CHAR, sys_write_char);
     syscall_register(DOS64_SYS_VIDEO_TELETYPE, sys_teletype);
     syscall_register(DOS64_SYS_VIDEO_WRITE_STRING, sys_write_string);
+    syscall_register(DOS64_SYS_VIDEO_SET_DAC, sys_set_dac);
+    syscall_register(DOS64_SYS_VIDEO_GET_DAC, sys_get_dac);
+    syscall_register(DOS64_SYS_VIDEO_SET_PALETTE, sys_set_palette);
+    syscall_register(DOS64_SYS_VIDEO_GET_PALETTE, sys_get_palette);
+    syscall_register(DOS64_SYS_VIDEO_BLINK, sys_blink);
+    syscall_register(DOS64_SYS_VIDEO_LOAD_FONT, sys_load_font);
+    syscall_register(DOS64_SYS_VIDEO_GET_FONT, sys_get_font);
+    syscall_register(DOS64_SYS_VIDEO_STATE, sys_state);
 }

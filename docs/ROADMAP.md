@@ -147,7 +147,7 @@ USB drivers of M11.
 - [x] Console syscalls: character and line I/O, raw and cooked modes, input status
 - [x] Video syscalls, text (the INT 10h services): 40x25, 80x25, 80x43, 80x50 and monochrome modes, cursor position
       and shape, pages, scrolling, reading and writing characters and attributes, teletype output, writing strings
-- [ ] Video syscalls, palette and fonts: attribute palette, DAC, blinking or bright backgrounds, loading and reading
+- [x] Video syscalls, palette and fonts: attribute palette, DAC, blinking or bright backgrounds, loading and reading
       fonts, saving and restoring the video state
 - [ ] Video syscalls, graphics: the CGA, EGA, VGA and VESA modes as surfaces scaled onto the display, the native mode,
       pixels, mapping the screen into programs, presenting and waiting for retrace
