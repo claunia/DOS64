@@ -1,0 +1,199 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * This file is part of DOS64.
+ * Copyright (c) 2026 Natalia Portillo.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+/**
+ * @file fs.h
+ * @brief The filesystem driver interface.
+ *
+ * Each filesystem (FAT, exFAT, ISO9660) implements an fs_driver. A volume is mounted on an fs_device, which gives
+ * sector access, memory and the code page, so the drivers run in the kernel, the loader, host tools and tests alike.
+ * Directory entries carry what a driver needs to find them again, so the caller keeps no other state between calls.
+ * Names are UTF-8.
+ */
+
+#ifndef DOS64_FS_FS_H
+#define DOS64_FS_FS_H
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#include <fs/names.h>
+#include <nls/codepage.h>
+
+#ifdef __cplusplus
+extern "C"
+{
+#endif
+
+#define FS_NAME_MAX 768  ///< Bytes of a UTF-8 long name with its terminator: 255 UTF-16 units, 3 bytes each at most.
+
+    typedef enum
+    {
+        FS_OK = 0,
+        FS_END,     ///< No more directory entries.
+        FS_NOT_FS,  ///< Mount: the volume does not hold this filesystem.
+        FS_IO_ERROR,
+        FS_CORRUPT,  ///< The filesystem's structures are inconsistent.
+        FS_NOT_FOUND,
+        FS_NOT_DIRECTORY,
+        FS_IS_DIRECTORY,
+        FS_EXISTS,
+        FS_NOT_EMPTY,
+        FS_NO_SPACE,
+        FS_READ_ONLY,  ///< The volume, or the entry, cannot be changed.
+        FS_NAME_INVALID,
+        FS_NO_MEMORY,
+        FS_UNSUPPORTED
+    } fs_status;
+
+/// DOS attributes.
+#define FS_ATTR_READ_ONLY 0x01
+#define FS_ATTR_HIDDEN    0x02
+#define FS_ATTR_SYSTEM    0x04
+#define FS_ATTR_VOLUME    0x08
+#define FS_ATTR_DIRECTORY 0x10
+#define FS_ATTR_ARCHIVE   0x20
+
+    /** A local date and time. Zero year means unknown. */
+    typedef struct
+    {
+        uint16_t year;
+        uint8_t  month;
+        uint8_t  day;
+        uint8_t  hour;
+        uint8_t  minute;
+        uint8_t  second;
+        uint8_t  hundredths;
+    } fs_time;
+
+    /** What a filesystem is mounted on. */
+    typedef struct
+    {
+        uint32_t sector_size;
+        uint64_t sectors;
+        bool     read_only;
+        bool (*read)(void *context, uint64_t sector, uint32_t count, void *buffer);
+        bool (*write)(void *context, uint64_t sector, uint32_t count, const void *buffer);
+        void *context;
+
+        void *(*allocate)(size_t size);
+        void (*free)(void *pointer);
+
+        const nls_codepage *codepage;  ///< For short names.
+
+        /** The current time, for new and changed entries; may be NULL. */
+        void (*now)(fs_time *time);
+    } fs_device;
+
+    /** A file or directory found in a directory. */
+    typedef struct
+    {
+        char     name[FS_NAME_MAX];              ///< Long name, or the short name when there is none.
+        char     short_name[FS_SHORT_TEXT * 4];  ///< 8.3 name, empty on filesystems without them.
+        uint8_t  attributes;
+        uint64_t size;
+        fs_time  created;
+        fs_time  modified;
+        fs_time  accessed;
+
+        // Where the driver finds the entry again.
+        uint64_t id;        ///< The object, such as its first cluster.
+        uint64_t parent;    ///< The id of the directory holding it.
+        uint64_t position;  ///< Where its entry is in that directory.
+    } fs_entry;
+
+    typedef struct
+    {
+        char     type[16];   ///< "FAT12", "FAT16", "FAT32", "exFAT", "ISO9660".
+        char     label[64];  ///< Volume label, UTF-8; empty when there is none.
+        uint32_t serial;
+        uint32_t cluster_size;
+        uint64_t clusters;
+        uint64_t free_clusters;
+    } fs_volume_info;
+
+    typedef struct fs_driver fs_driver;
+    typedef struct fs_dir    fs_dir;
+    typedef struct fs_file   fs_file;
+
+    /** Every driver's volume starts with this. */
+    typedef struct
+    {
+        const fs_driver *driver;
+        fs_device        device;
+    } fs_volume;
+
+    struct fs_driver
+    {
+        const char *name;
+
+        fs_status (*mount)(const fs_device *device, fs_volume **volume);
+        void (*unmount)(fs_volume *volume);
+        fs_status (*info)(fs_volume *volume, fs_volume_info *info);
+
+        /** The root directory, as an entry to open. */
+        fs_status (*root)(fs_volume *volume, fs_entry *entry);
+
+        /** Lists a directory. "." and ".." are returned as they are on disk; volume labels are not. */
+        fs_status (*dir_open)(fs_volume *volume, const fs_entry *directory, fs_dir **dir);
+        fs_status (*dir_read)(fs_dir *dir, fs_entry *entry);
+        void (*dir_close)(fs_dir *dir);
+
+        fs_status (*file_open)(fs_volume *volume, const fs_entry *entry, fs_file **file);
+        fs_status (*file_read)(fs_file *file, uint64_t offset, void *buffer, size_t length, size_t *done);
+        fs_status (*file_write)(fs_file *file, uint64_t offset, const void *buffer, size_t length, size_t *done);
+        fs_status (*file_truncate)(fs_file *file, uint64_t size);
+        void (*file_close)(fs_file *file);
+
+        /** Creates a file, or a directory when @p attributes has FS_ATTR_DIRECTORY. */
+        fs_status (*create)(fs_volume *volume, const fs_entry *directory, const char *name, uint8_t attributes,
+                            fs_entry *created);
+        /** Removes a file or an empty directory. */
+        fs_status (*remove)(fs_volume *volume, const fs_entry *entry);
+        fs_status (*rename)(fs_volume *volume, const fs_entry *entry, const fs_entry *directory, const char *name,
+                            fs_entry *renamed);
+        fs_status (*set_attributes)(fs_volume *volume, const fs_entry *entry, uint8_t attributes);
+        fs_status (*set_times)(fs_volume *volume, const fs_entry *entry, const fs_time *created,
+                               const fs_time *modified, const fs_time *accessed);
+        fs_status (*set_label)(fs_volume *volume, const char *label);
+        fs_status (*flush)(fs_volume *volume);
+    };
+
+    /** A short English description of a status. */
+    const char *fs_status_text(fs_status status);
+
+    /** Mounts @p device with the first of @p drivers (a NULL-terminated list) that recognises it. */
+    fs_status fs_mount(const fs_device *device, const fs_driver *const *drivers, fs_volume **volume);
+
+    void fs_unmount(fs_volume *volume);
+
+    /** Finds @p name in a directory, comparing long and short names without regard to case. */
+    fs_status fs_lookup(fs_volume *volume, const fs_entry *directory, const char *name, fs_entry *entry);
+
+    /** Follows a path of components separated by backslashes from the root, such as "\DOS\EDIT.COM". */
+    fs_status fs_walk(fs_volume *volume, const char *path, fs_entry *entry);
+
+    /** The FAT filesystem driver: FAT12, FAT16 and FAT32 with VFAT long names. */
+    extern const fs_driver fs_fat_driver;
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif  // DOS64_FS_FS_H

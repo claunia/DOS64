@@ -109,8 +109,8 @@ order, and reads sectors from each.
 - [x] Path parsing: drive letters, `\` and `/` separators, `.` and `..`, device names, truename (unit tested)
 - [x] 8.3 name rules, alias generation with numeric tails, wildcard matching (unit tested)
 - [x] Code page and UTF-8 conversion tables (437, 850, 852, 866 and others later)
-- [ ] FAT12/16/32: BPB parsing and FAT chains, read only
-- [ ] FAT: directory reading with VFAT long names
+- [x] FAT12/16/32: BPB parsing and FAT chains, read only
+- [x] FAT: directory reading with VFAT long names
 - [ ] FAT: file and directory creation, writing, deletion and renaming, with long names
 - [ ] FAT32 FSInfo; volume label and serial number
 - [ ] FAT formatting code (used by `mkimage` and later by `FORMAT`)

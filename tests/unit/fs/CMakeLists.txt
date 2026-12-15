@@ -17,6 +17,17 @@
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
 #
-# Unit tests for lib/fs.
+# Unit tests for lib/fs. The filesystem tests read images make-images.sh builds with external tools.
 
-dos64_add_unit_test(fs_tests SOURCES names_tests.cpp path_tests.cpp LIBRARIES dos64_fs)
+set(DOS64_FS_IMAGES "${CMAKE_CURRENT_BINARY_DIR}/images")
+
+add_custom_command(OUTPUT "${DOS64_FS_IMAGES}/fat32.img"
+    COMMAND "${CMAKE_CURRENT_SOURCE_DIR}/images/make-images.sh" "${DOS64_FS_IMAGES}"
+    DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/images/make-images.sh"
+    COMMENT "Building filesystem test images"
+    VERBATIM)
+add_custom_target(fs_test_images DEPENDS "${DOS64_FS_IMAGES}/fat32.img")
+
+dos64_add_unit_test(fs_tests SOURCES fat_tests.cpp names_tests.cpp path_tests.cpp LIBRARIES dos64_fs)
+target_compile_definitions(fs_tests PRIVATE DOS64_FS_IMAGES="${DOS64_FS_IMAGES}")
+add_dependencies(fs_tests fs_test_images)
