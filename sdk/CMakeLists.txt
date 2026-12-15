@@ -206,3 +206,7 @@ endfunction()
 
 dos64_add_sdk_sample(hello "${DOS64_SDK_DIR}/samples/hello/HELLO.EXE")
 dos64_stage_file(FILE "${DOS64_SDK_DIR}/samples/hello/HELLO.EXE" DESTINATION SAMPLES/HELLO.EXE DEPENDS sdk-sample-hello)
+
+dos64_add_sdk_sample(hellocpp "${DOS64_SDK_DIR}/samples/hellocpp/HELLOCPP.EXE")
+dos64_stage_file(FILE "${DOS64_SDK_DIR}/samples/hellocpp/HELLOCPP.EXE" DESTINATION SAMPLES/HELLOCPP.EXE
+                 DEPENDS sdk-sample-hellocpp)

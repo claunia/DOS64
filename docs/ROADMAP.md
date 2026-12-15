@@ -176,8 +176,8 @@ gets its return code, and installs a TSR that keeps counting timer ticks after t
 - [ ] POSIX shim: `open`, `read`, `write`, `stat`, `dirent`, `getcwd`, `unistd` basics
 - [x] compiler-rt builtins
 - [x] libunwind, libc++abi and libc++ (no threads)
-- [x] `sdk/samples/hello` (C), staged in `\\SAMPLES`
-- [ ] `sdk/samples/hellocpp` (C++ with exceptions)
+- [x] `sdk/samples/hello` (C), staged in `\SAMPLES`
+- [x] `sdk/samples/hellocpp` (C++ with exceptions), staged in `\SAMPLES`
 - [ ] Kernel import library `dos64krnl.lib` and a sample loadable driver
 - [ ] SDK packaging: install tree and a README
 
