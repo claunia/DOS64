@@ -45,6 +45,28 @@ static const char *ascii(const CHAR16 *text, char *buffer, size_t size)
     return buffer;
 }
 
+#define KERNEL_STACK_SIZE (64 * 1024)
+
+/**
+ * Switches to the kernel's page tables and stack and calls its entry point, following the Microsoft x64 ABI: the
+ * argument in RCX, 32 bytes of shadow space, and the stack 16-byte aligned before the call. Never returns.
+ */
+static _Noreturn void enter_kernel(uint64_t pml4, uint64_t stack_top, uint64_t entry, uint64_t boot_info)
+{
+    __asm__ volatile("cli\n"
+                     "mov %0, %%cr3\n"
+                     "mov %1, %%rsp\n"
+                     "xor %%ebp, %%ebp\n"
+                     "sub $32, %%rsp\n"
+                     "call *%2\n"
+                     "1: hlt\n"
+                     "jmp 1b\n"
+                     :
+                     : "a"(pml4), "d"(stack_top), "r"(entry), "c"(boot_info)
+                     : "memory");
+    __builtin_unreachable();
+}
+
 /** Reports a fatal error on the console and serial, waits so it can be read, and returns to the firmware. */
 static EFI_STATUS fail(EFI_STATUS status)
 {
@@ -146,6 +168,16 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *system_table)
 
     if(EFI_ERROR(status)) return fail(status);
 
+    EFI_PHYSICAL_ADDRESS stack;
+
+    status = BS->AllocatePages(AllocateAnyPages, LOADER_MEMORY_KERNEL_STACK, PAGES(KERNEL_STACK_SIZE), &stack);
+
+    if(EFI_ERROR(status))
+    {
+        log_error("no memory for the kernel stack");
+        return fail(status);
+    }
+
     log_info("leaving the boot services");
 
     status = exit_boot_services(&map);
@@ -164,7 +196,17 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *system_table)
 
     log_info("final memory map: %u regions", info->memory_map_count);
 
-    for(;;) __asm__ volatile("cli; hlt");
+    info->kernel_physical    = kernel.physical;
+    info->kernel_virtual     = kernel.virtual_;
+    info->kernel_size        = kernel.size;
+    info->stack_physical     = stack;
+    info->stack_size         = KERNEL_STACK_SIZE;
+    info->direct_map_virtual = DIRECT_MAP_BASE;
+    info->direct_map_size    = tables.mapped;
+    info->page_tables        = tables.pml4;
 
-    return EFI_SUCCESS;
+    log_info("jumping to the kernel at %llx", (unsigned long long)kernel.entry);
+
+    enter_kernel(tables.pml4, DIRECT_MAP_BASE + stack + KERNEL_STACK_SIZE, kernel.entry,
+                 DIRECT_MAP_BASE + (uint64_t)info);
 }
