@@ -38,16 +38,18 @@ set_property(GLOBAL PROPERTY DOS64_STAGE_TARGETS "")
 # Copies the output of <target>, or a source file, into the staging directory as <destination>, a path relative to
 # the root of the images.
 #
-#   dos64_stage_file(TARGET <target> | FILE <path>  DESTINATION <path>)
+#   dos64_stage_file(TARGET <target> | FILE <path>  DESTINATION <path>  [DEPENDS <targets>...])
+#
+# DEPENDS names targets that make a FILE, such as external projects.
 function(dos64_stage_file)
-    cmake_parse_arguments(PARSE_ARGV 0 ARG "" "TARGET;FILE;DESTINATION" "")
+    cmake_parse_arguments(PARSE_ARGV 0 ARG "" "TARGET;FILE;DESTINATION" "DEPENDS")
 
     if(ARG_TARGET)
         set(source "$<TARGET_FILE:${ARG_TARGET}>")
         set(depends ${ARG_TARGET})
     else()
         set(source "${ARG_FILE}")
-        set(depends "${ARG_FILE}")
+        set(depends "${ARG_FILE}" ${ARG_DEPENDS})
     endif()
 
     set(staged "${DOS64_STAGE_DIR}/${ARG_DESTINATION}")
@@ -75,11 +77,16 @@ function(dos64_add_images_target)
     set(floppy "${DOS64_IMAGES_DIR}/dos64-floppy.img")
     set(iso "${DOS64_IMAGES_DIR}/dos64.iso")
     set(exfat "${DOS64_IMAGES_DIR}/dos64-exfat.img")
+    set(floppy_stage "${CMAKE_BINARY_DIR}/stage-floppy")
 
     add_custom_command(OUTPUT "${disk}" "${floppy}" "${iso}" "${exfat}"
         COMMAND "${CMAKE_COMMAND}" -E make_directory "${DOS64_IMAGES_DIR}"
         COMMAND "${DOS64_MKIMAGE}" disk --output "${disk}" --root "${DOS64_STAGE_DIR}" --size 64 --fs fat16
-        COMMAND "${DOS64_MKIMAGE}" floppy --output "${floppy}" --root "${DOS64_STAGE_DIR}"
+        # A floppy holds only what starts the system: the loader and the kernel.
+        COMMAND "${CMAKE_COMMAND}" -E rm -rf "${floppy_stage}"
+        COMMAND "${CMAKE_COMMAND}" -E copy_directory "${DOS64_STAGE_DIR}/EFI" "${floppy_stage}/EFI"
+        COMMAND "${CMAKE_COMMAND}" -E copy "${DOS64_STAGE_DIR}/DOS64.SYS" "${floppy_stage}/DOS64.SYS"
+        COMMAND "${DOS64_MKIMAGE}" floppy --output "${floppy}" --root "${floppy_stage}"
         COMMAND "${DOS64_MKIMAGE}" iso --output "${iso}" --root "${DOS64_STAGE_DIR}" --label DOS64
         COMMAND "${DOS64_MKIMAGE}" disk --output "${exfat}" --root "${DOS64_STAGE_DIR}" --size 64 --fs exfat
         DEPENDS dos64_host_tools ${stage_targets} ${staged}
