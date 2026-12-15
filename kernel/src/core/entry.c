@@ -31,6 +31,7 @@
 #include "arch/irq.h"
 #include "core/kernel.h"
 #include "core/log.h"
+#include "core/power.h"
 #include "dev/framebuffer.h"
 #include "dev/rtc.h"
 #include "dev/serial.h"

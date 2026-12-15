@@ -32,6 +32,7 @@ dos64_add_kernel_image(kernel
     src/core/entry.c
     src/core/log.c
     src/core/panic.c
+    src/core/power.c
     src/dev/font8x16.c
     src/dev/framebuffer.c
     src/dev/hpet.c

@@ -1,0 +1,90 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * This file is part of DOS64.
+ * Copyright (c) 2026 Natalia Portillo.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+/**
+ * @file power.c
+ * @brief Restarting and switching off the machine.
+ */
+
+#include <efi.h>
+
+#include "acpi/acpi.h"
+#include "arch/cpu.h"
+#include "core/kernel.h"
+#include "core/log.h"
+#include "core/power.h"
+#include "dev/font.h"
+#include "dev/framebuffer.h"
+
+static void uefi_reset(EFI_RESET_TYPE type)
+{
+    EFI_RUNTIME_SERVICES *runtime = (EFI_RUNTIME_SERVICES *)boot_info->uefi_runtime_services_virtual;
+
+    if(runtime) runtime->ResetSystem(type, EFI_SUCCESS, 0, NULL);
+}
+
+_Noreturn void power_reboot(void)
+{
+    klog("power", "restarting");
+    cpu_disable_interrupts();
+
+    uefi_reset(EfiResetCold);
+
+    if(acpi_info.has_reset_register && acpi_info.reset_register.space == ACPI_SPACE_IO)
+        outb((uint16_t)acpi_info.reset_register.address, acpi_info.reset_value);
+
+    // Pulse the reset line through the keyboard controller, once its input buffer is empty.
+    for(int i = 0; i < 100000 && (inb(0x64) & 0x02); i++) cpu_pause();
+
+    outb(0x64, 0xFE);
+
+    // As a last resort, a triple fault: an empty IDT makes any exception unrecoverable.
+    struct __attribute__((packed))
+    {
+        uint16_t limit;
+        uint64_t base;
+    } empty = {0, 0};
+
+    __asm__ volatile("lidt %0; int3" : : "m"(empty));
+    cpu_halt_forever();
+}
+
+_Noreturn void power_off(void)
+{
+    klog("power", "switching off");
+    cpu_disable_interrupts();
+
+    uefi_reset(EfiResetShutdown);
+
+    klog("power", "the firmware cannot switch off; it is now safe to turn off your computer");
+
+    if(framebuffer_available())
+    {
+        static const char message[] = "It is now safe to turn off your computer.";
+        uint32_t          width     = (uint32_t)(sizeof(message) - 1) * FONT_WIDTH;
+        uint32_t          x         = (framebuffer_width() - width) / 2;
+        uint32_t          y         = (framebuffer_height() - FONT_HEIGHT) / 2;
+
+        framebuffer_fill(0, 0, framebuffer_width(), framebuffer_height(), 0x000000);
+
+        for(uint32_t i = 0; message[i]; i++)
+            framebuffer_draw_char(x + i * FONT_WIDTH, y, (unsigned char)message[i], 0xFFAA00, 0x000000);
+    }
+
+    cpu_halt_forever();
+}

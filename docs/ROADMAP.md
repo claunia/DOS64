@@ -63,7 +63,7 @@ services.
 - [x] LAPIC and IOAPIC setup, with the 8259 masked (and the 8259 as a fallback)
 - [x] HPET and PIT drivers; LAPIC timer calibrated to 1 kHz; tick counters
 - [x] RTC through UEFI `GetTime`/`SetTime`, with CMOS as a fallback
-- [ ] Reboot and power off through UEFI `ResetSystem`
+- [x] Reboot and power off through UEFI `ResetSystem`
 - [ ] Kernel log ring buffer
 - [ ] Deferred-work queue and idle loop (`hlt`)
 
