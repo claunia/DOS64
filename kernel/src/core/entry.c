@@ -31,6 +31,7 @@
 #include "arch/irq.h"
 #include "core/kernel.h"
 #include "core/log.h"
+#include "core/monitor.h"
 #include "core/power.h"
 #include "core/work.h"
 #include "dev/framebuffer.h"
@@ -101,6 +102,7 @@ __attribute__((ms_abi)) _Noreturn void kernel_entry(dos64_boot_info *info)
     // and stacks, and has read the ACPI tables, which live in their own memory.
     pmm_reclaim_boot_memory();
 
+    monitor_init();
     klog("kernel", "DOS64: kernel ready");
     kernel_idle();
 }

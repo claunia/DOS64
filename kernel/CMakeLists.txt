@@ -31,6 +31,7 @@ dos64_add_kernel_image(kernel
     src/arch/pic.c
     src/core/entry.c
     src/core/log.c
+    src/core/monitor.c
     src/core/panic.c
     src/core/power.c
     src/core/work.c
