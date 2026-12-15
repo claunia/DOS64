@@ -32,6 +32,7 @@
 #include <dos64/syscalls.h>
 
 #include "arch/user.h"
+#include "proc/handles.h"
 
 typedef struct process
 {
@@ -44,6 +45,9 @@ typedef struct process
     uint64_t stack;  ///< The lowest byte of the stack.
 
     uint16_t child_code;  ///< Of the last child that ended: its code, and its dos64_ending in the high byte.
+
+    open_file *handles[PROCESS_HANDLES];
+    uint8_t    handle_flags[PROCESS_HANDLES];
 } process;
 
 /** Registers the process syscalls. */

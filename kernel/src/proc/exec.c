@@ -227,6 +227,12 @@ int64_t exec_run(const char *path, const char *command_line, const char *environ
 
     if(!child) return SYSCALL_ERROR(DOS64_E_NO_MEMORY);
 
+    if(!handles_inherit(parent, child))
+    {
+        process_destroy(child);
+        return SYSCALL_ERROR(DOS64_E_TOO_MANY_OPEN);
+    }
+
     uint64_t file;
     size_t   size;
     int64_t  status = read_program(canonical, child->id, &file, &size);

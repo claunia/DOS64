@@ -130,6 +130,7 @@ process *process_create(process *parent, const char *program, const char *comman
 
 void process_destroy(process *p)
 {
+    handles_close_all(p);
     umem_free_owner(p->id);
     kfree(p);
 }

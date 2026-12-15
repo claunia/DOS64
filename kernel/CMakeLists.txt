@@ -46,6 +46,7 @@ dos64_add_kernel_image(kernel
     src/core/session.c
     src/core/syscall.c
     src/core/work.c
+    src/dev/chardev.c
     src/dev/framebuffer.c
     src/fs/drives.c
     src/fs/vfs.c
@@ -60,6 +61,7 @@ dos64_add_kernel_image(kernel
     src/mm/pmm.c
     src/mm/vmm.c
     src/proc/exec.c
+    src/proc/handles.c
     src/proc/process.c
     src/proc/umem.c)
 # The built-in code page 437 fonts, from the FreeDOS CPIDOS package.
