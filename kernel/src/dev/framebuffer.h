@@ -39,6 +39,18 @@ bool framebuffer_available(void);
 uint32_t framebuffer_width(void);
 uint32_t framebuffer_height(void);
 
+/**
+ * Maps the framebuffer write-combining through the VMM instead of the direct map, which makes drawing much faster.
+ * Call once virtual memory is up.
+ */
+void framebuffer_map_write_combining(void);
+
+/** Converts 0xRRGGBB to the framebuffer's pixel format. */
+uint32_t framebuffer_color(uint32_t rgb);
+
+/** Writes @p count pixels, already in the framebuffer's format, at (x, y), clipped to the screen. */
+void framebuffer_write_span(uint32_t x, uint32_t y, const uint32_t *pixels, uint32_t count);
+
 /** Fills a rectangle, clipped to the screen. */
 void framebuffer_fill(uint32_t x, uint32_t y, uint32_t width, uint32_t height, uint32_t rgb);
 

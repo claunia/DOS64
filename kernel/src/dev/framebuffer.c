@@ -24,6 +24,7 @@
 #include "dev/framebuffer.h"
 #include "core/kernel.h"
 #include "dev/font.h"
+#include "mm/vmm.h"
 
 static struct
 {
@@ -73,7 +74,7 @@ uint32_t framebuffer_width(void) { return fb.width; }
 uint32_t framebuffer_height(void) { return fb.height; }
 
 /** Converts 0xRRGGBB to the framebuffer's pixel format. Bitmask formats are assumed to use 8 bits per colour. */
-static uint32_t pixel(uint32_t rgb)
+uint32_t framebuffer_color(uint32_t rgb)
 {
     uint32_t r = (rgb >> 16) & 0xFF, g = (rgb >> 8) & 0xFF, b = rgb & 0xFF;
 
@@ -95,7 +96,7 @@ void framebuffer_fill(uint32_t x, uint32_t y, uint32_t width, uint32_t height, u
     if(width > fb.width - x) width = fb.width - x;
     if(height > fb.height - y) height = fb.height - y;
 
-    uint32_t value = pixel(rgb);
+    uint32_t value = framebuffer_color(rgb);
 
     for(uint32_t row = 0; row < height; row++)
     {
@@ -110,8 +111,8 @@ void framebuffer_draw_char(uint32_t x, uint32_t y, unsigned char c, uint32_t for
     if(!fb.pixels) return;
 
     const uint8_t *glyph = font_glyph(c);
-    uint32_t       fg    = pixel(foreground);
-    uint32_t       bg    = pixel(background);
+    uint32_t       fg    = framebuffer_color(foreground);
+    uint32_t       bg    = framebuffer_color(background);
 
     for(uint32_t row = 0; row < FONT_HEIGHT && y + row < fb.height; row++)
     {
@@ -120,4 +121,25 @@ void framebuffer_draw_char(uint32_t x, uint32_t y, unsigned char c, uint32_t for
         for(uint32_t column = 0; column < FONT_WIDTH && x + column < fb.width; column++)
             line[column] = glyph[row] & (0x80 >> column) ? fg : bg;
     }
+}
+
+void framebuffer_map_write_combining(void)
+{
+    if(!fb.pixels) return;
+
+    uint8_t *mapped =
+        vmm_map_device(boot_info->framebuffer.base, boot_info->framebuffer.size, VMM_WRITE | VMM_WRITE_COMBINING);
+
+    if(mapped) fb.pixels = mapped;
+}
+
+void framebuffer_write_span(uint32_t x, uint32_t y, const uint32_t *pixels, uint32_t count)
+{
+    if(!fb.pixels || x >= fb.width || y >= fb.height) return;
+
+    if(count > fb.width - x) count = fb.width - x;
+
+    volatile uint32_t *line = (volatile uint32_t *)(fb.pixels + (uint64_t)y * fb.pitch) + x;
+
+    for(uint32_t i = 0; i < count; i++) line[i] = pixels[i];
 }
