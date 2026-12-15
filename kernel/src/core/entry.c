@@ -26,6 +26,7 @@
 
 #include "acpi/acpi.h"
 #include "arch/cpu.h"
+#include "arch/fpu.h"
 #include "arch/gdt.h"
 #include "arch/idt.h"
 #include "arch/irq.h"
@@ -102,6 +103,7 @@ __attribute__((ms_abi)) _Noreturn void kernel_entry(dos64_boot_info *info)
 
     gdt_init();
     idt_init();
+    fpu_init();
     user_init();
     pmm_init();
     vmm_init();

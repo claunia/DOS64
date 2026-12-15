@@ -23,6 +23,7 @@
 
 #include "arch/user.h"
 #include "arch/cpu.h"
+#include "arch/fpu.h"
 #include "arch/gdt.h"
 #include "core/log.h"
 
@@ -42,24 +43,6 @@ extern _Noreturn void user_leave(user_context *context, uint64_t code);
 
 static user_context *current;
 
-static inline uint64_t read_cr0(void)
-{
-    uint64_t value;
-
-    __asm__ volatile("mov %%cr0, %0" : "=r"(value));
-
-    return value;
-}
-
-static inline uint64_t read_cr4(void)
-{
-    uint64_t value;
-
-    __asm__ volatile("mov %%cr4, %0" : "=r"(value));
-
-    return value;
-}
-
 void user_init(void)
 {
     // syscall enters at the kernel's 64-bit code segment; sysret leaves through the user segments after
@@ -69,17 +52,24 @@ void user_init(void)
     wrmsr(MSR_LSTAR, (uint64_t)syscall_entry);
     wrmsr(MSR_SFMASK, SYSCALL_FLAG_MASK);
 
-    // SSE for programs: no FPU emulation, FXSAVE and SIMD exceptions enabled.
-    uint64_t cr0 = (read_cr0() & ~(1ULL << 2)) | (1ULL << 1);
-    uint64_t cr4 = read_cr4() | (1ULL << 9) | (1ULL << 10);
-
-    __asm__ volatile("mov %0, %%cr0\nmov %1, %%cr4\nfninit" : : "r"(cr0), "r"(cr4) : "memory");
-
     klog("cpu", "syscall entry ready");
 }
 
 uint64_t user_run(user_context *context, uint64_t rip, uint64_t rsp, uint64_t argument)
 {
+    // The vector registers of the program that starts this one come back when it ends; this one starts clean.
+    void *saved = NULL;
+
+    if(current && !(saved = fpu_alloc_state()))
+    {
+        context->ending = USER_NOT_STARTED;
+        return 0;
+    }
+
+    if(saved) fpu_save(saved);
+
+    fpu_reset();
+
     context->previous = current;
     context->ending   = USER_EXITED;
     current           = context;
@@ -87,6 +77,12 @@ uint64_t user_run(user_context *context, uint64_t rip, uint64_t rsp, uint64_t ar
     uint64_t code = user_enter(context, rip, rsp, argument);
 
     current = context->previous;
+
+    if(saved)
+    {
+        fpu_restore(saved);
+        fpu_free_state(saved);
+    }
 
     return code;
 }

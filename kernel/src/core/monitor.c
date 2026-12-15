@@ -28,6 +28,7 @@
 #include <base/string.h>
 
 #include "acpi/acpi.h"
+#include "arch/fpu.h"
 #include "arch/user.h"
 #include "block/bcache.h"
 #include "console/keyboard.h"
@@ -442,15 +443,40 @@ static void command_ring3(void)
         0x0F, 0x0B,                                                  // ud2
     };
 
+    static const uint8_t avx[] = {
+        0xC5, 0xF5, 0x76, 0xC9,        // vpcmpeqd ymm1, ymm1, ymm1
+        0xC5, 0xFC, 0x50, 0xC1,        // vmovmskps eax, ymm1
+        0x89, 0xC7,                    // mov edi, eax
+        0xB8, 0x01, 0x00, 0x00, 0x00,  // mov eax, 1 (exit)
+        0x0F, 0x05,                    // syscall
+    };
+    static const uint8_t clean[] = {
+        0xC5, 0xFC, 0x50, 0xC1,        // vmovmskps eax, ymm1
+        0x89, 0xC7,                    // mov edi, eax
+        0xB8, 0x01, 0x00, 0x00, 0x00,  // mov eax, 1 (exit)
+        0x0F, 0x05,                    // syscall
+    };
+    static const uint8_t avx512[] = {
+        0x62, 0xF1, 0x75, 0x48, 0x76, 0xC9,  // vpcmpeqd k1, zmm1, zmm1
+        0xC5, 0xF8, 0x93, 0xC1,              // kmovw eax, k1
+        0x89, 0xC7,                          // mov edi, eax
+        0xB8, 0x01, 0x00, 0x00, 0x00,        // mov eax, 1 (exit)
+        0x0F, 0x05,                          // syscall
+    };
+
     static const struct
     {
         const char    *name;
         const uint8_t *code;
         size_t         size;
+        unsigned       needs;
     } tests[] = {
-        {     "spin",      spin,      sizeof(spin)},
-        {    "fault",     fault,     sizeof(fault)},
-        {"registers", registers, sizeof(registers)}
+        {                    "spin",      spin,      sizeof(spin),          0},
+        {                   "fault",     fault,     sizeof(fault),          0},
+        {               "registers", registers, sizeof(registers),          0},
+        {      "AVX (255 expected)",       avx,       sizeof(avx),    FPU_AVX},
+        { "clean YMM1 (0 expected)",     clean,     sizeof(clean),    FPU_AVX},
+        {"AVX-512 (65535 expected)",    avx512,    sizeof(avx512), FPU_AVX512},
     };
 
     const uint64_t code_at = 0x100000000ULL, stack_at = 0x100010000ULL;
@@ -463,9 +489,27 @@ static void command_ring3(void)
         return;
     }
 
+    // The state of a program survives one that runs in between: set YMM1 here, save, clear, and restore it.
+    if(fpu_features() & FPU_AVX)
+    {
+        void    *area = fpu_alloc_state();
+        uint32_t mask = 0;
+
+        __asm__ volatile("vpcmpeqd %%ymm1, %%ymm1, %%ymm1" : : : "memory");
+        fpu_save(area);
+        __asm__ volatile("vpxor %%ymm1, %%ymm1, %%ymm1" : : : "memory");
+        fpu_restore(area);
+        __asm__ volatile("vmovmskps %%ymm1, %0" : "=r"(mask));
+        fpu_free_state(area);
+        klog("monitor", "YMM1 after a save and a restore: mask %x (ff expected)", mask);
+        __asm__ volatile("vpcmpeqd %%ymm1, %%ymm1, %%ymm1" : : : "memory");
+    }
+
     for(size_t i = 0; i < sizeof(tests) / sizeof(tests[0]); i++)
     {
         user_context context;
+
+        if((fpu_features() & tests[i].needs) != tests[i].needs) continue;
 
         base_memset(phys_to_virt(code), 0xCC, PAGE_SIZE);
         base_memcpy(phys_to_virt(code), tests[i].code, tests[i].size);

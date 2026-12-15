@@ -32,8 +32,9 @@
 /** How a program run with user_run() ended. */
 typedef enum
 {
-    USER_EXITED,   ///< It asked to end, with an exit code.
-    USER_FAULTED,  ///< It raised an exception.
+    USER_EXITED,       ///< It asked to end, with an exit code.
+    USER_FAULTED,      ///< It raised an exception.
+    USER_NOT_STARTED,  ///< There was no memory to save the state of the program that started it.
 } user_ending;
 
 /** One program in ring 3. The first two fields are used by syscall.S. */
@@ -55,12 +56,13 @@ typedef struct
     uint64_t rip, rflags, rsp;
 } syscall_frame;
 
-/** Enables the syscall instruction and SSE in ring 3. */
+/** Enables the syscall instruction. */
 void user_init(void);
 
 /**
  * Runs code in ring 3 from @p rip on the stack @p rsp, with @p argument in RCX, until it ends. Interrupts must be
- * enabled. Programs nest: one started from a syscall runs below its parent, which resumes when it ends.
+ * enabled. Programs nest: one started from a syscall runs below its parent, which resumes when it ends with its vector
+ * registers as they were; each program starts with them in their initial state.
  * @return The exit code; @p context tells how the program ended.
  */
 uint64_t user_run(user_context *context, uint64_t rip, uint64_t rsp, uint64_t argument);

@@ -116,6 +116,10 @@ Page 0 is never mapped for native programs, to catch null pointers.
 - **ACPI-lite:** table discovery only (RSDP, XSDT, MADT, FADT, HPET, MCFG). Shutdown uses UEFI `ResetSystem`.
   No AML interpreter. One may be added later for power management.
 - **Logging:** a kernel log ring buffer, mirrored to COM1 at 115200 8N1. Tests rely on it.
+- **Vector extensions:** SSE always, and AVX, AVX2 and AVX-512 when the CPU has them, enabled through XSAVE. Kernel
+  code never uses the vector registers, so syscalls and interrupts leave them as they are. Their state, sized by
+  CPUID, is saved only when one program's code stops for another's: a parent around the child it starts, and a
+  program around the TSR hooks that interrupt it. Every program starts with them in their initial state.
 
 ### 4.3 Execution model
 
@@ -542,3 +546,10 @@ directories, so that a directory known only by its id is still bounded.
 hardware access, and the IDE with its debugger. DOS64 leaves `QBASIC` out. `EDIT`, which on MS-DOS 5 and 6 was QBASIC
 in editor mode, is its own program, and gains syntax highlighting from definition files users can add. Users who own
 QBASIC run it in the VDM like any 16-bit program.
+
+### D018: Programs get AVX and AVX-512; the kernel stays off the vector registers
+
+2026-12-15. The kernel enables every vector extension the CPU offers to ring 3, AVX-512 included, and saves their
+state with XSAVE (FXSAVE on CPUs without it) only where one program's code gives way to another's: `EXEC` and TSR
+hooks. The kernel itself is built with general registers only, so syscalls and interrupts cost no state saving and a
+syscall keeps every vector register. AMX and other components that need a permission request are left off.
