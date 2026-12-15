@@ -1,0 +1,75 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * This file is part of DOS64.
+ * Copyright (c) 2026 Natalia Portillo.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+/**
+ * @file con.h
+ * @brief The CON device: the keyboard and the text screen as one character device.
+ *
+ * In cooked mode, the default, output expands tabs, stops while Ctrl+S or Pause is in effect and notices Ctrl+C, and
+ * line input has the DOS editing keys. Raw mode passes characters through untouched, as after IOCTL sets raw mode.
+ */
+
+#ifndef DOS64_KERNEL_CONSOLE_CON_H
+#define DOS64_KERNEL_CONSOLE_CON_H
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+/** Starts CON on the text screen and the keyboard. */
+void con_init(void);
+
+/** Switches between raw and cooked mode. */
+void con_set_raw(bool raw);
+bool con_is_raw(void);
+
+/** Writes characters to the screen. In cooked mode tabs are expanded and Ctrl+S, Pause and Ctrl+C are obeyed. */
+void con_write(const char *data, size_t length);
+
+/** Same as con_write() for a C string. */
+void con_print(const char *text);
+
+/** True when a key is waiting. */
+bool con_key_waiting(void);
+
+/** Waits for a key and returns its BIOS key word. */
+uint16_t con_read_key(void);
+
+/**
+ * Waits for a character, like INT 21h functions 01h, 07h and 08h. Keys without a character return 0, and their scan
+ * code on the next call, as on DOS.
+ * @param echo Show the character.
+ * @param check_break Treat Ctrl+C and Ctrl+Break as a break instead of returning them.
+ * @return The character, or -1 when a break was taken.
+ */
+int con_read_char(bool echo, bool check_break);
+
+/**
+ * Reads a line with the DOS editing keys, like INT 21h function 0Ah, at most @p size - 1 characters, which are
+ * stored with a terminating carriage return (and no zero). The previous line is the template for F1, F3 and Delete.
+ * @return The number of characters typed, without the carriage return, or -1 when Ctrl+C or Ctrl+Break was pressed.
+ */
+int con_read_line(char *buffer, size_t size);
+
+/**
+ * Takes a Ctrl+C or Ctrl+Break waiting in the type-ahead buffer, if any, like the DOS break check.
+ * @return true when there was one.
+ */
+bool con_check_break(void);
+
+#endif  // DOS64_KERNEL_CONSOLE_CON_H

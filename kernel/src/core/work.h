@@ -37,6 +37,12 @@ bool work_defer(work_function function, void *argument);
 /** Runs everything queued, including work queued meanwhile. */
 void work_run_pending(void);
 
+/**
+ * Runs queued work, then halts the CPU until the next interrupt if nothing more was queued. Code waiting for input or
+ * a device calls this in a loop until what it waits for has happened.
+ */
+void kernel_wait(void);
+
 /** Runs queued work and halts the CPU until the next interrupt, forever. */
 _Noreturn void kernel_idle(void);
 

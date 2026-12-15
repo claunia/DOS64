@@ -79,7 +79,7 @@ test with a readable panic, and powers off on command.
 - [x] i8042 controller and PS/2 keyboard driver; scan code set 1 and 2 decoding
 - [x] Key translation with the US layout built in; shift states and LEDs; typematic
 - [x] Type-ahead buffer and key stack
-- [ ] `CON` device: cooked and raw input, line editing, Ctrl-C, Ctrl-Break and Ctrl-S
+- [x] `CON` device: cooked and raw input, line editing, Ctrl-C, Ctrl-Break and Ctrl-S
 - [ ] Built-in debug monitor: extend the M2 COM1 monitor (`kernel/src/core/monitor.c`) to inspect memory and
       devices, and make it removable in release builds
 

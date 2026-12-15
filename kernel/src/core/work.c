@@ -82,18 +82,20 @@ void work_run_pending(void)
     }
 }
 
+void kernel_wait(void)
+{
+    work_run_pending();
+
+    // Only halt when nothing is queued; "sti; hlt" takes the next interrupt even if it is already pending.
+    cpu_disable_interrupts();
+
+    if(head == tail)
+        cpu_wait_for_interrupt();
+    else
+        cpu_enable_interrupts();
+}
+
 _Noreturn void kernel_idle(void)
 {
-    for(;;)
-    {
-        work_run_pending();
-
-        // Only halt when nothing is queued; "sti; hlt" takes the next interrupt even if it is already pending.
-        cpu_disable_interrupts();
-
-        if(head == tail)
-            cpu_wait_for_interrupt();
-        else
-            cpu_enable_interrupts();
-    }
+    for(;;) kernel_wait();
 }

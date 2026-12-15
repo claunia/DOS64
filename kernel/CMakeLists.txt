@@ -29,6 +29,7 @@ dos64_add_kernel_image(kernel
     src/arch/irq.c
     src/arch/isr.S
     src/arch/pic.c
+    src/console/con.c
     src/console/keyboard.c
     src/console/screen.c
     src/core/entry.c
