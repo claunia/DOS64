@@ -1,0 +1,50 @@
+{
+    "version": 6,
+    "cmakeMinimumRequired": { "major": 3, "minor": 25, "patch": 0 },
+    "configurePresets": [
+        {
+            "name": "base",
+            "hidden": true,
+            "generator": "Ninja",
+            "binaryDir": "${sourceDir}/build/${presetName}"
+        },
+        {
+            "name": "uefi-debug",
+            "displayName": "DOS64 target, debug",
+            "inherits": "base",
+            "toolchainFile": "${sourceDir}/cmake/toolchain-uefi.cmake",
+            "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug" }
+        },
+        {
+            "name": "uefi-release",
+            "displayName": "DOS64 target, release",
+            "inherits": "base",
+            "toolchainFile": "${sourceDir}/cmake/toolchain-uefi.cmake",
+            "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" }
+        },
+        {
+            "name": "host-tests",
+            "displayName": "Host tools and unit tests",
+            "inherits": "base",
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "Debug",
+                "CMAKE_C_COMPILER": "clang",
+                "CMAKE_CXX_COMPILER": "clang++",
+                "DOS64_HOST": "ON",
+                "DOS64_BUILD_TESTS": "ON"
+            }
+        }
+    ],
+    "buildPresets": [
+        { "name": "uefi-debug", "configurePreset": "uefi-debug" },
+        { "name": "uefi-release", "configurePreset": "uefi-release" },
+        { "name": "host-tests", "configurePreset": "host-tests" }
+    ],
+    "testPresets": [
+        {
+            "name": "host-tests",
+            "configurePreset": "host-tests",
+            "output": { "outputOnFailure": true }
+        }
+    ]
+}
