@@ -50,3 +50,10 @@ endforeach()
 
 dos64_link_library(dlltest testdll)
 dos64_link_library(nodll gonedll)
+
+# Programs built with the SDK, as its users build theirs.
+if(DOS64_BUILD_SDK)
+    dos64_add_sdk_program(posix "${PROJECT_SOURCE_DIR}/tests/sdk/posix" POSIX.EXE)
+    dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/posix/POSIX.EXE" DESTINATION TESTS/POSIX.EXE
+                     DEPENDS sdk-program-posix)
+endif()
