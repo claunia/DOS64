@@ -26,6 +26,7 @@
  */
 
 #include "console/keyboard.h"
+#include "arch/cpu.h"
 #include "core/log.h"
 #include "core/power.h"
 #include "core/work.h"
@@ -40,7 +41,26 @@ static keyboard_break_handler break_handler;
 static uint32_t               alt_number;  ///< Character code typed on the keypad while Alt is held.
 static bool                   alt_number_active;
 
-static void deliver(uint16_t word) { klog("test", "key word %04x, flags %x", word, flags); }
+#define BUFFER_SIZE 64  ///< Key words the type-ahead buffer holds; the PC BIOS held 15.
+
+static uint16_t          buffer[BUFFER_SIZE];
+static volatile uint32_t buffer_head;  ///< Next word to read.
+static volatile uint32_t buffer_tail;  ///< Next free slot.
+
+/** Adds a key word to the type-ahead buffer; a key typed into a full buffer is lost, as on the PC. */
+static bool push(uint16_t word)
+{
+    uint64_t saved = cpu_save_flags_and_disable();
+    bool     room  = buffer_tail - buffer_head < BUFFER_SIZE;
+
+    if(room) buffer[buffer_tail++ % BUFFER_SIZE] = word;
+
+    cpu_restore_flags(saved);
+
+    return room;
+}
+
+static void deliver(uint16_t word) { push(word); }
 
 static void update_leds(void)
 {
@@ -186,6 +206,8 @@ static void on_key(kbd_event event)
 
     if(event.key == KEY_BREAK || (event.key == KEY_PAUSE && (flags & KBD_CTRL)))
     {
+        // Like the BIOS: whatever was typed ahead is discarded and a zero key word is stored.
+        buffer_head = buffer_tail;
         deliver(0x0000);
         work_defer(break_work, NULL);
         return;
@@ -252,3 +274,37 @@ bool keyboard_set_typematic(uint32_t rate, uint32_t delay)
 }
 
 void keyboard_on_break(keyboard_break_handler handler) { break_handler = handler; }
+
+bool keyboard_read(uint16_t *word)
+{
+    uint64_t saved = cpu_save_flags_and_disable();
+    bool     any   = buffer_head != buffer_tail;
+
+    if(any) *word = buffer[buffer_head++ % BUFFER_SIZE];
+
+    cpu_restore_flags(saved);
+
+    return any;
+}
+
+bool keyboard_peek(uint16_t *word)
+{
+    uint64_t saved = cpu_save_flags_and_disable();
+    bool     any   = buffer_head != buffer_tail;
+
+    if(any) *word = buffer[buffer_head % BUFFER_SIZE];
+
+    cpu_restore_flags(saved);
+
+    return any;
+}
+
+void keyboard_flush(void)
+{
+    uint64_t saved = cpu_save_flags_and_disable();
+
+    buffer_head = buffer_tail;
+    cpu_restore_flags(saved);
+}
+
+bool keyboard_stuff(uint16_t word) { return push(word); }

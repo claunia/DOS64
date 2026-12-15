@@ -47,6 +47,21 @@ void keyboard_set_layout(const kbd_layout *layout);
  */
 bool keyboard_set_typematic(uint32_t rate, uint32_t delay);
 
+/** Takes the next key word from the type-ahead buffer, like INT 16h AH=10h without waiting. */
+bool keyboard_read(uint16_t *word);
+
+/** Looks at the next key word without taking it, like INT 16h AH=11h. */
+bool keyboard_peek(uint16_t *word);
+
+/** Empties the type-ahead buffer. */
+void keyboard_flush(void);
+
+/**
+ * Puts a key word at the end of the type-ahead buffer as if it had been typed, like INT 16h AH=05h and 4DOS
+ * KEYSTACK. Returns false when the buffer is full.
+ */
+bool keyboard_stuff(uint16_t word);
+
 /** Called, from deferred work, when Ctrl+Break is pressed. */
 typedef void (*keyboard_break_handler)(void);
 
