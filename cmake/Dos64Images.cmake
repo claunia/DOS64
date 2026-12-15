@@ -20,6 +20,7 @@
 #   dos64.img         MBR hard disk with one EFI System partition (FAT16)
 #   dos64-floppy.img  1.44 MB FAT12 floppy
 #   dos64.iso         ISO9660 CD with an El Torito EFI boot image
+#   dos64-exfat.img   MBR hard disk with a small EFI System partition for the loader and an exFAT partition
 #
 # The images are made by the host tool mkimage (see Dos64HostTools.cmake). Files are staged in <build>/stage first.
 # Add files to the images with dos64_stage_file().
@@ -73,15 +74,17 @@ function(dos64_add_images_target)
     set(disk "${DOS64_IMAGES_DIR}/dos64.img")
     set(floppy "${DOS64_IMAGES_DIR}/dos64-floppy.img")
     set(iso "${DOS64_IMAGES_DIR}/dos64.iso")
+    set(exfat "${DOS64_IMAGES_DIR}/dos64-exfat.img")
 
-    add_custom_command(OUTPUT "${disk}" "${floppy}" "${iso}"
+    add_custom_command(OUTPUT "${disk}" "${floppy}" "${iso}" "${exfat}"
         COMMAND "${CMAKE_COMMAND}" -E make_directory "${DOS64_IMAGES_DIR}"
         COMMAND "${DOS64_MKIMAGE}" disk --output "${disk}" --root "${DOS64_STAGE_DIR}" --size 64 --fs fat16
         COMMAND "${DOS64_MKIMAGE}" floppy --output "${floppy}" --root "${DOS64_STAGE_DIR}"
         COMMAND "${DOS64_MKIMAGE}" iso --output "${iso}" --root "${DOS64_STAGE_DIR}" --label DOS64
+        COMMAND "${DOS64_MKIMAGE}" disk --output "${exfat}" --root "${DOS64_STAGE_DIR}" --size 64 --fs exfat
         DEPENDS dos64_host_tools ${stage_targets} ${staged}
         COMMENT "Building disk, floppy and CD images"
         VERBATIM)
 
-    add_custom_target(images ALL DEPENDS "${disk}" "${floppy}" "${iso}")
+    add_custom_target(images ALL DEPENDS "${disk}" "${floppy}" "${iso}" "${exfat}")
 endfunction()

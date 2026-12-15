@@ -26,9 +26,11 @@
  *   mkimage floppy --output <file> --root <dir> [--label <name>]
  *   mkimage iso    --output <file> --root <dir> [--label <name>]
  *
- * disk writes an MBR with one partition starting at 1 MiB, of type EFI System (0xEF) for FAT and 0x07 for exFAT
- * unless --type is given. floppy writes a 1.44 MB FAT12 image without a partition table. iso writes an ISO9660 image
- * with Joliet and Rock Ridge names and an El Torito EFI boot image holding the EFI directory of the root.
+ * disk writes an MBR with one FAT partition starting at 1 MiB, of type EFI System (0xEF) unless --type is given. An
+ * exFAT disk, which firmware cannot read, gets two: an 8 MiB EFI System Partition holding the EFI directory, from
+ * which the loader starts, then the exFAT partition (type 0x07) holding everything. floppy writes a 1.44 MB FAT12 image
+ * without a partition table. iso writes an ISO9660 image with Joliet and Rock Ridge names and an El Torito EFI boot
+ * image holding the EFI directory of the root.
  *
  * Everything is written through lib/fs. Directories are copied in name order and dated by SOURCE_DATE_EPOCH when it
  * is set, so that the same files give the same images.
@@ -54,6 +56,7 @@
 
 #define SECTOR_SIZE      512
 #define PARTITION_OFFSET (1024 * 1024)
+#define ESP_SIZE         (8 * 1024 * 1024)  ///< Of exFAT disks.
 
 typedef struct
 {
@@ -281,22 +284,42 @@ static void put_le32(uint8_t *p, uint32_t v)
     p[3] = (uint8_t)(v >> 24);
 }
 
-/** Writes an MBR with one partition from 1 MiB to the end. CHS fields hold the "beyond CHS" marker. */
-static bool write_mbr(int fd, uint64_t disk_bytes, uint8_t type)
+typedef struct
 {
-    uint8_t  mbr[SECTOR_SIZE] = {0};
-    uint8_t *entry            = mbr + 446;
+    uint64_t start;  ///< In bytes.
+    uint64_t size;
+    uint8_t  type;
+} partition;
 
-    entry[0] = 0x80;  // Active, so legacy tools treat it as the system partition.
-    entry[1] = 0xFE;
-    entry[2] = 0xFF;
-    entry[3] = 0xFF;
-    entry[4] = type;
-    entry[5] = 0xFE;
-    entry[6] = 0xFF;
-    entry[7] = 0xFF;
-    put_le32(entry + 8, PARTITION_OFFSET / SECTOR_SIZE);
-    put_le32(entry + 12, (uint32_t)((disk_bytes - PARTITION_OFFSET) / SECTOR_SIZE));
+/**
+ * Writes an MBR of up to four partitions, the first one active. CHS fields hold the "beyond CHS" marker, and the disk
+ * signature comes from the date, so that the same files give the same disk.
+ */
+static bool write_mbr(int fd, const partition *partitions, int count)
+{
+    uint8_t mbr[SECTOR_SIZE] = {0};
+    fs_time t;
+
+    part_now(&t);
+    put_le32(mbr + 440, (uint32_t)(t.year * 0x01000193u ^ (uint32_t)(t.month << 24 | t.day << 16 | t.hour << 8) ^
+                                   (uint32_t)(t.minute << 6 | t.second) * 0x9E3779B1u));
+
+    for(int i = 0; i < count; i++)
+    {
+        uint8_t *entry = mbr + 446 + 16 * i;
+
+        entry[0] = i == 0 ? 0x80 : 0;  // Active, so legacy tools treat it as the system partition.
+        entry[1] = 0xFE;
+        entry[2] = 0xFF;
+        entry[3] = 0xFF;
+        entry[4] = partitions[i].type;
+        entry[5] = 0xFE;
+        entry[6] = 0xFF;
+        entry[7] = 0xFF;
+        put_le32(entry + 8, (uint32_t)(partitions[i].start / SECTOR_SIZE));
+        put_le32(entry + 12, (uint32_t)(partitions[i].size / SECTOR_SIZE));
+    }
+
     mbr[510] = 0x55;
     mbr[511] = 0xAA;
 
@@ -325,26 +348,41 @@ static int make_disk(const options *opt)
     unsigned size  = opt->size_mib ? opt->size_mib : 64;
     bool     exfat = opt->fs && !strcmp(opt->fs, "exfat");
 
-    if(size < 2)
+    if(size < (exfat ? 10u : 2u))
     {
-        fputs("mkimage: the disk must be at least 2 MiB\n", stderr);
+        fprintf(stderr, "mkimage: the disk must be at least %u MiB\n", exfat ? 10u : 2u);
         return 1;
     }
 
-    uint64_t   bytes = (uint64_t)size << 20;
-    int        fd    = create_image(opt->output, bytes);
-    image_part part  = {fd, PARTITION_OFFSET};
+    uint64_t bytes = (uint64_t)size << 20;
+    int      fd    = create_image(opt->output, bytes);
 
     if(fd < 0) return 1;
 
-    fs_device device = part_device(&part, bytes - PARTITION_OFFSET);
-    bool ok = write_mbr(fd, bytes,
-                        (uint8_t)(opt->type >= 0 ? opt->type
-                                  : exfat        ? 0x07
-                                                 : 0xEF)) &&
-              format(&device, opt->fs, opt->label, PARTITION_OFFSET / SECTOR_SIZE) && fill(&device, opt->root, NULL);
+    partition parts[2];
+    int       count = 0;
+    bool      ok    = true;
 
-    ok = close(fd) == 0 && ok;
+    // The EFI System Partition of an exFAT disk: just the EFI directory, for the firmware to start the loader from.
+    if(exfat)
+    {
+        char       efi_dir[4096];
+        image_part esp    = {fd, PARTITION_OFFSET};
+        fs_device  device = part_device(&esp, ESP_SIZE);
+
+        snprintf(efi_dir, sizeof(efi_dir), "%s/EFI", opt->root);
+        parts[count++] = (partition){PARTITION_OFFSET, ESP_SIZE, 0xEF};
+        ok             = format(&device, NULL, "EFI", PARTITION_OFFSET / SECTOR_SIZE) && fill(&device, efi_dir, "EFI");
+    }
+
+    uint64_t   start  = PARTITION_OFFSET + (exfat ? ESP_SIZE : 0);
+    image_part data   = {fd, start};
+    fs_device  device = part_device(&data, bytes - start);
+
+    parts[count++] = (partition){start, bytes - start, (uint8_t)(opt->type >= 0 ? opt->type : exfat ? 0x07 : 0xEF)};
+    ok             = ok && write_mbr(fd, parts, count) && format(&device, opt->fs, opt->label, start / SECTOR_SIZE) &&
+                     fill(&device, opt->root, NULL);
+    ok             = close(fd) == 0 && ok;
 
     return ok ? 0 : 1;
 }

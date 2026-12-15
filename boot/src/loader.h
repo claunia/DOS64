@@ -105,9 +105,9 @@ EFI_STATUS file_open_boot_volume(EFI_FILE_PROTOCOL **root);
 EFI_STATUS file_read(EFI_FILE_PROTOCOL *root, const CHAR16 *path, void **data, UINTN *size);
 
 /**
- * Looks for a file on the volumes the firmware cannot read, through Block I/O and lib/fs: ISO9660 discs. The disk
- * the loader came from goes first. Reads the file as file_read() does; @p source gets the handle whose device path
- * tells the kernel its boot drive.
+ * Looks for a file on the volumes the firmware cannot read, through Block I/O and lib/fs: ISO9660 discs and exFAT
+ * partitions. The disk the loader came from goes first. Reads the file as file_read() does; @p source gets the handle
+ * whose device path tells the kernel its boot drive.
  * @param path The path on the volume, such as "\\DOS64.SYS".
  */
 EFI_STATUS volume_read_file(const char *path, void **data, UINTN *size, EFI_HANDLE *source);
