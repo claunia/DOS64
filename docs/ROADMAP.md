@@ -24,7 +24,7 @@ Within a milestone, take the first unchecked task unless a later one is a prereq
 - [x] `cmake/toolchain-uefi.cmake`: clang plus lld-link for `x86_64-unknown-windows-gnu`, freestanding, no red zone,
       no SSE in kernel code
 - [x] GoogleTest as a `third_party/googletest` submodule, with the `tests/unit` target in the `host-tests` preset
-- [ ] `lib/base`: freestanding string, memory and formatted-print helpers, built both freestanding and for the host,
+- [x] `lib/base`: freestanding string, memory and formatted-print helpers, built both freestanding and for the host,
       with a first unit test
 - [ ] `tools/check-format.sh`: runs clang-format on changed files and checks the final-newline and blank-line rules
 - [ ] `tools/mkimage`: host tool that builds a FAT disk image and an ISO from a staging directory. It may call mtools

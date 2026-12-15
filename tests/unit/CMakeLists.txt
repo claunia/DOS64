@@ -27,3 +27,5 @@ function(dos64_add_unit_test name)
     target_link_libraries(${name} PRIVATE ${ARG_LIBRARIES} GTest::gtest_main)
     gtest_discover_tests(${name})
 endfunction()
+
+add_subdirectory(base)

@@ -16,4 +16,7 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
+#
 # Portable freestanding libraries, built for the target and for the host.
+
+add_subdirectory(base)
