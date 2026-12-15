@@ -137,5 +137,11 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *system_table)
     log_info("memory map: %llu descriptors, %u regions, %llu MiB usable",
              (unsigned long long)MEMORY_DESCRIPTOR_COUNT(&map), count, (unsigned long long)(free / 256));
 
+    page_tables tables;
+
+    status = paging_build(&map, &kernel, &info->framebuffer, &tables);
+
+    if(EFI_ERROR(status)) return fail(status);
+
     return EFI_SUCCESS;
 }

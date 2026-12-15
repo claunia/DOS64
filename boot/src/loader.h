@@ -73,6 +73,18 @@ typedef struct
     uint32_t height;
 } loader_config;
 
+/// Virtual address where the direct map of all physical memory starts.
+#define DIRECT_MAP_BASE 0xFFFF800000000000ULL
+
+/** The page tables the kernel starts with. */
+typedef struct
+{
+    uint64_t pml4;         ///< Physical address of the top-level table, for CR3.
+    uint64_t mapped;       ///< Bytes of physical address space mapped, from address 0.
+    uint64_t table_pages;  ///< Pages allocated for tables.
+    uint64_t pages_used;   ///< Pages of tables actually filled.
+} page_tables;
+
 extern EFI_SYSTEM_TABLE  *ST;     ///< The UEFI system table.
 extern EFI_BOOT_SERVICES *BS;     ///< The UEFI boot services, until ExitBootServices.
 extern EFI_HANDLE         IMAGE;  ///< The loader's own image handle.
@@ -129,5 +141,16 @@ void config_load(EFI_FILE_PROTOCOL *root, loader_config *config);
  * framebuffer are never chosen.
  */
 void gop_select_mode(EFI_GRAPHICS_OUTPUT_PROTOCOL *gop, const loader_config *config);
+
+/**
+ * Builds the page tables the kernel starts with:
+ *  - the physical address space up to the end of RAM, the framebuffer or runtime services memory, whichever is
+ *    highest, rounded up to 1 GiB and at least 4 GiB, identity mapped and mapped again at DIRECT_MAP_BASE, with
+ *    2 MiB pages. Device memory and reserved ranges above that are left for the kernel to map;
+ *  - the kernel image at its virtual address, with 4 KiB pages.
+ * The tables are allocated from the boot services, so this must run before ExitBootServices.
+ */
+EFI_STATUS paging_build(const efi_memory_map *map, const loaded_kernel *kernel, const dos64_framebuffer *framebuffer,
+                        page_tables *tables);
 
 #endif  // DOS64_BOOT_LOADER_H

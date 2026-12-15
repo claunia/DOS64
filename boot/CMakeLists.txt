@@ -28,7 +28,8 @@ dos64_add_efi_application(bootx64
     src/kernel.c
     src/log.c
     src/main.c
-    src/memory_map.c)
+    src/memory_map.c
+    src/paging.c)
 target_include_directories(bootx64 PRIVATE include)
 target_link_libraries(bootx64 PRIVATE dos64_base dos64_pe)
 set_target_properties(bootx64 PROPERTIES OUTPUT_NAME BOOTX64)

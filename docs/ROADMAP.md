@@ -44,7 +44,7 @@ an empty UEFI application that LEMU boots to its "hello" message on serial.
 - [x] PE32+ image loading and relocation, using `lib/pe` (create the library here, with unit tests)
 - [x] Collect the memory map, GOP framebuffer, ACPI RSDP, SMBIOS and the boot device path
 - [x] GOP mode selection, with optional `\EFI\DOS64\LOADER.INI`
-- [ ] Page tables: identity map for the transition, higher-half kernel, direct map
+- [x] Page tables: identity map for the transition, higher-half kernel, direct map
 - [ ] `ExitBootServices` with a memory-map retry loop, then `SetVirtualAddressMap`
 - [ ] Jump to the kernel entry. A stub kernel prints `DOS64` to serial and halts
 
