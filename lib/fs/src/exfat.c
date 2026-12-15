@@ -51,6 +51,18 @@
 
 #define END_OF_CHAIN 0xFFFFFFF8  ///< FAT values from here up end a chain; 0xFFFFFFF7 marks a bad cluster.
 
+/** Where the data of a file or directory is. */
+typedef struct
+{
+    uint32_t first;
+    bool     contiguous;
+    uint64_t size;  ///< 0 when the chain alone tells, as for the root directory.
+
+    // The last cluster found, to walk on from it.
+    uint32_t index;
+    uint32_t cluster;
+} chain;
+
 typedef struct
 {
     fs_volume common;
@@ -73,19 +85,14 @@ typedef struct
 
     uint8_t *fat_cache;
     uint64_t fat_cached;  ///< Sector held in fat_cache, or UINT64_MAX.
+
+    uint32_t fats;
+    chain    bitmap;
+    uint8_t *bitmap_cache;
+    uint64_t bitmap_cached;  ///< Sector held in bitmap_cache, or UINT64_MAX.
+    uint32_t next_free;      ///< Where to look for a free cluster first.
+    bool     dirty;          ///< VolumeDirty is set on disk; flush clears it.
 } exfat_volume;
-
-/** Where the data of a file or directory is. */
-typedef struct
-{
-    uint32_t first;
-    bool     contiguous;
-    uint64_t size;  ///< 0 when the chain alone tells, as for the root directory.
-
-    // The last cluster found, to walk on from it.
-    uint32_t index;
-    uint32_t cluster;
-} chain;
 
 struct fs_dir
 {
@@ -100,8 +107,11 @@ struct fs_dir
 struct fs_file
 {
     exfat_volume *volume;
-    chain         data;
+    chain         data;   ///< data.size is the data length.
     uint64_t      valid;  ///< Valid data length; the rest reads as zeros.
+    uint64_t      parent;
+    uint32_t      position;
+    bool          changed;
     uint8_t      *sector;
     uint64_t      sector_number;
 };
@@ -111,6 +121,24 @@ static uint16_t get16(const uint8_t *p) { return (uint16_t)(p[0] | p[1] << 8); }
 static uint32_t get32(const uint8_t *p) { return (uint32_t)get16(p) | (uint32_t)get16(p + 2) << 16; }
 
 static uint64_t get64(const uint8_t *p) { return (uint64_t)get32(p) | (uint64_t)get32(p + 4) << 32; }
+
+static void put16(uint8_t *p, uint32_t v)
+{
+    p[0] = (uint8_t)v;
+    p[1] = (uint8_t)(v >> 8);
+}
+
+static void put32(uint8_t *p, uint32_t v)
+{
+    put16(p, v);
+    put16(p + 2, v >> 16);
+}
+
+static void put64(uint8_t *p, uint64_t v)
+{
+    put32(p, (uint32_t)v);
+    put32(p + 4, (uint32_t)(v >> 32));
+}
 
 static void *allocate(exfat_volume *v, size_t size) { return v->common.device.allocate(size); }
 
@@ -320,11 +348,60 @@ static fs_status open_dir(exfat_volume *v, uint64_t id, uint64_t size, fs_dir **
     return FS_OK;
 }
 
+static void exfat_dir_close(fs_dir *d);
+
+/** Where the data of an entry is now, from its stream extension entry: entries the caller kept may be out of date. */
+typedef struct
+{
+    uint64_t id;
+    uint64_t size;
+    uint64_t valid;
+} stream_info;
+
+static fs_status load_stream(exfat_volume *v, const fs_entry *entry, stream_info *info)
+{
+    // The root directory has no entry; its FAT chain tells its size.
+    if(!entry->parent)
+    {
+        info->id    = v->root_cluster;
+        info->size  = 0;
+        info->valid = 0;
+        return FS_OK;
+    }
+
+    fs_dir   *parent;
+    uint8_t  *e;
+    fs_status status = open_dir(v, entry->parent, 0, &parent);
+
+    if(status != FS_OK) return status;
+
+    if((status = dir_entry(parent, (uint32_t)entry->position + 1, &e)) == FS_OK)
+    {
+        if(e[0] == TYPE_STREAM)
+        {
+            info->id    = get32(e + 20) | ((e[1] & FLAG_NO_FAT_CHAIN) ? CONTIGUOUS_ID : 0);
+            info->size  = get64(e + 24);
+            info->valid = get64(e + 8);
+        }
+        else
+            status = FS_CORRUPT;
+    }
+
+    exfat_dir_close(parent);
+
+    return status == FS_END ? FS_CORRUPT : status;
+}
+
 static fs_status exfat_dir_open(fs_volume *volume, const fs_entry *directory, fs_dir **dir)
 {
+    exfat_volume *v = (exfat_volume *)volume;
+    stream_info   info;
+
     if(!(directory->attributes & FS_ATTR_DIRECTORY)) return FS_NOT_DIRECTORY;
 
-    return open_dir((exfat_volume *)volume, directory->id, directory->size, dir);
+    fs_status status = load_stream(v, directory, &info);
+
+    return status == FS_OK ? open_dir(v, info.id, info.size, dir) : status;
 }
 
 static void exfat_dir_close(fs_dir *d)
@@ -486,26 +563,10 @@ static fs_status exfat_file_open(fs_volume *volume, const fs_entry *entry, fs_fi
 
     if(entry->attributes & FS_ATTR_DIRECTORY) return FS_IS_DIRECTORY;
 
-    // The valid data length is in the stream extension entry, right after the file entry.
-    fs_dir   *parent;
-    uint8_t  *e;
-    fs_status status = open_dir(v, entry->parent, 0, &parent);
+    stream_info info;
+    fs_status   status = load_stream(v, entry, &info);
 
     if(status != FS_OK) return status;
-
-    uint64_t valid = 0;
-
-    if((status = dir_entry(parent, (uint32_t)entry->position + 1, &e)) == FS_OK)
-    {
-        if(e[0] == TYPE_STREAM)
-            valid = get64(e + 8);
-        else
-            status = FS_CORRUPT;
-    }
-
-    exfat_dir_close(parent);
-
-    if(status != FS_OK) return status == FS_END ? FS_CORRUPT : status;
 
     fs_file *f = allocate(v, sizeof(*f));
 
@@ -513,10 +574,12 @@ static fs_status exfat_file_open(fs_volume *volume, const fs_entry *entry, fs_fi
 
     base_memset(f, 0, sizeof(*f));
     f->volume        = v;
-    f->valid         = valid < entry->size ? valid : entry->size;
+    f->valid         = info.valid < info.size ? info.valid : info.size;
+    f->parent        = entry->parent;
+    f->position      = (uint32_t)entry->position;
     f->sector_number = UINT64_MAX;
     f->sector        = allocate(v, v->bytes_per_sector);
-    chain_start(&f->data, entry->id, entry->size);
+    chain_start(&f->data, info.id, info.size);
 
     if(!f->sector)
     {
@@ -544,8 +607,12 @@ static fs_status exfat_file_read(fs_file *f, uint64_t offset, void *buffer, size
     return status;
 }
 
+static fs_status update_file_entry(fs_file *f);
+
 static void exfat_file_close(fs_file *f)
 {
+    if(f->changed) update_file_entry(f);
+
     release(f->volume, f->sector);
     release(f->volume, f);
 }
@@ -727,6 +794,7 @@ static void exfat_unmount(fs_volume *volume)
 
     release(v, v->upcase);
     release(v, v->fat_cache);
+    release(v, v->bitmap_cache);
     release(v, v);
 }
 
@@ -781,13 +849,17 @@ static fs_status exfat_mount(const fs_device *device, fs_volume **volume)
     uint32_t heap_offset = get32(boot + 88);
     uint32_t fats        = boot[110];
 
-    v->clusters     = get32(boot + 92);
-    v->root_cluster = get32(boot + 96);
-    v->serial       = get32(boot + 100);
-    v->fat_start    = fat_offset;
-    v->heap_start   = heap_offset;
-    v->free_count   = -1;
-    v->fat_cached   = UINT64_MAX;
+    v->clusters      = get32(boot + 92);
+    v->root_cluster  = get32(boot + 96);
+    v->serial        = get32(boot + 100);
+    v->fat_start     = fat_offset + ((boot[106] & 1) && fats == 2 ? fat_length : 0);
+    v->heap_start    = heap_offset;
+    v->free_count    = -1;
+    v->fat_cached    = UINT64_MAX;
+    v->bitmap_cached = UINT64_MAX;
+    v->fats          = fats;
+    v->next_free     = 2;
+    v->dirty         = (boot[106] & 2) != 0;
 
     device->free(boot);
 
@@ -817,6 +889,13 @@ static fs_status exfat_mount(const fs_device *device, fs_volume **volume)
 
     if(status == FS_OK) status = read_root_entries(v);
 
+    if(status == FS_OK)
+    {
+        chain_start(&v->bitmap, v->bitmap_cluster, v->bitmap_length);
+
+        if(!(v->bitmap_cache = allocate(v, v->bytes_per_sector))) status = FS_NO_MEMORY;
+    }
+
     if(status != FS_OK)
     {
         exfat_unmount(&v->common);
@@ -826,6 +905,1137 @@ static fs_status exfat_mount(const fs_device *device, fs_volume **volume)
     *volume = &v->common;
 
     return FS_OK;
+}
+
+// Writing.
+
+/** Only volumes with one FAT are written; TexFAT volumes with two are read only. */
+static bool writable(const exfat_volume *v) { return !v->common.device.read_only && v->fats == 1; }
+
+static bool write_sectors(exfat_volume *v, uint64_t sector, uint32_t count, const void *buffer)
+{
+    const fs_device *d = &v->common.device;
+
+    return d->write(d->context, sector * v->device_per_sector, count * v->device_per_sector, buffer);
+}
+
+/** Sets VolumeDirty before the first change; flush clears it. The flags are outside the boot checksum. */
+static fs_status begin_change(exfat_volume *v)
+{
+    if(!writable(v)) return FS_READ_ONLY;
+
+    if(v->dirty) return FS_OK;
+
+    uint8_t *boot = allocate(v, v->bytes_per_sector);
+
+    if(!boot) return FS_NO_MEMORY;
+
+    fs_status status = FS_IO_ERROR;
+
+    if(read_sectors(v, 0, 1, boot))
+    {
+        boot[106] |= 0x02;
+
+        if(write_sectors(v, 0, 1, boot)) status = FS_OK;
+    }
+
+    release(v, boot);
+
+    if(status == FS_OK) v->dirty = true;
+
+    return status;
+}
+
+static fs_status fat_set(exfat_volume *v, uint32_t cluster, uint32_t value)
+{
+    uint32_t  old;
+    fs_status status = fat_get(v, cluster, &old);
+
+    if(status != FS_OK) return status;
+
+    put32(v->fat_cache + (uint64_t)cluster * 4 % v->bytes_per_sector, value);
+
+    return write_sectors(v, v->fat_cached, 1, v->fat_cache) ? FS_OK : FS_IO_ERROR;
+}
+
+/** Points @p byte at the byte of the allocation bitmap that holds @p cluster's bit, loaded in the bitmap cache. */
+static fs_status bitmap_byte(exfat_volume *v, uint32_t cluster, uint8_t **byte, uint8_t *bit)
+{
+    uint64_t  offset = (uint64_t)(cluster - 2) / 8;
+    uint32_t  holder;
+    fs_status status = chain_cluster(v, &v->bitmap, (uint32_t)(offset / v->cluster_size), &holder);
+
+    if(status != FS_OK) return status == FS_END ? FS_CORRUPT : status;
+
+    uint64_t sector = cluster_sector(v, holder) + offset % v->cluster_size / v->bytes_per_sector;
+
+    if(sector != v->bitmap_cached)
+    {
+        if(!read_sectors(v, sector, 1, v->bitmap_cache))
+        {
+            v->bitmap_cached = UINT64_MAX;
+            return FS_IO_ERROR;
+        }
+
+        v->bitmap_cached = sector;
+    }
+
+    *byte = v->bitmap_cache + offset % v->bytes_per_sector;
+    *bit  = (uint8_t)(1 << ((cluster - 2) % 8));
+
+    return FS_OK;
+}
+
+static fs_status bitmap_get(exfat_volume *v, uint32_t cluster, bool *used)
+{
+    uint8_t  *byte, bit;
+    fs_status status = bitmap_byte(v, cluster, &byte, &bit);
+
+    if(status == FS_OK) *used = (*byte & bit) != 0;
+
+    return status;
+}
+
+static fs_status bitmap_set(exfat_volume *v, uint32_t cluster, bool used)
+{
+    uint8_t  *byte, bit;
+    fs_status status = bitmap_byte(v, cluster, &byte, &bit);
+
+    if(status != FS_OK) return status;
+
+    if(((*byte & bit) != 0) == used) return FS_OK;
+
+    *byte = used ? (uint8_t)(*byte | bit) : (uint8_t)(*byte & ~bit);
+
+    if(!write_sectors(v, v->bitmap_cached, 1, v->bitmap_cache)) return FS_IO_ERROR;
+
+    if(v->free_count >= 0) v->free_count += used ? -1 : 1;
+
+    return FS_OK;
+}
+
+/** Finds a free cluster, looking from @p from on and wrapping around. */
+static fs_status find_free(exfat_volume *v, uint32_t from, uint32_t *cluster)
+{
+    if(!valid_cluster(v, from)) from = 2;
+
+    for(uint32_t tried = 0, c = from; tried < v->clusters; tried++, c = c == v->clusters + 1 ? 2 : c + 1)
+    {
+        uint8_t  *byte, bit;
+        fs_status status = bitmap_byte(v, c, &byte, &bit);
+
+        if(status != FS_OK) return status;
+
+        if(!(*byte & bit))
+        {
+            *cluster = c;
+            return FS_OK;
+        }
+
+        // A full byte skips its other clusters.
+        if(bit == 1 && *byte == 0xFF && c + 7 <= v->clusters + 1)
+        {
+            c += 7;
+            tried += 7;
+        }
+    }
+
+    return FS_NO_SPACE;
+}
+
+static uint32_t clusters_for(const exfat_volume *v, uint64_t size)
+{ return (uint32_t)((size + v->cluster_size - 1) / v->cluster_size); }
+
+/**
+ * Grows a chain of @p *have clusters to @p want. The chain stays contiguous while the clusters after it are free;
+ * when it cannot, its clusters so far go into the FAT. @p *have follows the clusters added, also on failure.
+ */
+static fs_status chain_grow(exfat_volume *v, chain *c, uint32_t *have, uint32_t want)
+{
+    uint32_t  last   = 0;
+    fs_status status = FS_OK;
+
+    if(*have && (status = chain_cluster(v, c, *have - 1, &last)) != FS_OK)
+        return status == FS_END ? FS_CORRUPT : status;
+
+    while(*have < want)
+    {
+        uint32_t next = 0;
+        bool     used = true;
+
+        if(last && valid_cluster(v, last + 1) && (status = bitmap_get(v, last + 1, &used)) != FS_OK) break;
+
+        if(last && !used)
+            next = last + 1;
+        else if((status = find_free(v, last ? last + 1 : v->next_free, &next)) != FS_OK)
+            break;
+
+        if((status = bitmap_set(v, next, true)) != FS_OK) break;
+
+        if(!*have)
+        {
+            c->first      = next;
+            c->contiguous = true;
+        }
+        else if(c->contiguous && next != last + 1)
+        {
+            for(uint32_t i = 0; i + 1 < *have && status == FS_OK; i++)
+                status = fat_set(v, c->first + i, c->first + i + 1);
+
+            c->contiguous = false;
+        }
+
+        if(status == FS_OK && !c->contiguous)
+        {
+            if(*have) status = fat_set(v, last, next);
+            if(status == FS_OK) status = fat_set(v, next, 0xFFFFFFFF);
+        }
+
+        if(status != FS_OK)
+        {
+            bitmap_set(v, next, false);
+            break;
+        }
+
+        last         = next;
+        v->next_free = next + 1;
+        (*have)++;
+    }
+
+    c->index   = 0;
+    c->cluster = 0;
+
+    return status;
+}
+
+/** Frees the clusters of a chain of @p have clusters from cluster number @p keep on. */
+static fs_status chain_shrink(exfat_volume *v, chain *c, uint32_t have, uint32_t keep)
+{
+    fs_status status = FS_OK;
+
+    if(keep >= have) return FS_OK;
+
+    if(c->contiguous)
+        for(uint32_t i = keep; i < have && status == FS_OK; i++) status = bitmap_set(v, c->first + i, false);
+    else
+    {
+        uint32_t cluster;
+
+        if(keep)
+        {
+            uint32_t previous;
+
+            if((status = chain_cluster(v, c, keep - 1, &previous)) != FS_OK) return status;
+            if((status = fat_get(v, previous, &cluster)) != FS_OK) return status;
+            if((status = fat_set(v, previous, 0xFFFFFFFF)) != FS_OK) return status;
+        }
+        else
+            cluster = c->first;
+
+        for(uint32_t i = keep; i < have && valid_cluster(v, cluster) && status == FS_OK; i++)
+        {
+            uint32_t next;
+
+            if((status = fat_get(v, cluster, &next)) != FS_OK) break;
+            if((status = bitmap_set(v, cluster, false)) != FS_OK) break;
+
+            status  = fat_set(v, cluster, 0);
+            cluster = next;
+        }
+    }
+
+    if(!keep)
+    {
+        c->first      = 0;
+        c->contiguous = false;
+    }
+
+    c->index   = 0;
+    c->cluster = 0;
+
+    return status;
+}
+
+/** Writes @p length bytes, or zeros when @p data is NULL, into a chain that has the clusters for them. */
+static fs_status chain_write(exfat_volume *v, chain *c, uint8_t *sector, uint64_t *sector_number, uint64_t offset,
+                             const uint8_t *data, uint64_t length)
+{
+    while(length)
+    {
+        uint32_t  cluster;
+        fs_status status = chain_cluster(v, c, (uint32_t)(offset / v->cluster_size), &cluster);
+
+        if(status != FS_OK) return status == FS_END ? FS_CORRUPT : status;
+
+        uint32_t within = (uint32_t)(offset % v->cluster_size);
+        uint64_t first  = cluster_sector(v, cluster) + within / v->bytes_per_sector;
+        uint32_t at     = within % v->bytes_per_sector;
+        uint64_t part   = v->cluster_size - within;
+
+        if(part > length) part = length;
+
+        if(!at && part >= v->bytes_per_sector && data)
+        {
+            uint32_t count = (uint32_t)(part / v->bytes_per_sector);
+
+            if(!write_sectors(v, first, count, data)) return FS_IO_ERROR;
+
+            if(*sector_number >= first && *sector_number < first + count) *sector_number = UINT64_MAX;
+
+            part = (uint64_t)count * v->bytes_per_sector;
+        }
+        else
+        {
+            if(part > v->bytes_per_sector - at) part = v->bytes_per_sector - at;
+
+            // Whole sectors of zeros need no reading.
+            if(*sector_number != first && (data || part < v->bytes_per_sector) && !read_sectors(v, first, 1, sector))
+            {
+                *sector_number = UINT64_MAX;
+                return FS_IO_ERROR;
+            }
+
+            if(data)
+                base_memcpy(sector + at, data, (size_t)part);
+            else
+                base_memset(sector + at, 0, (size_t)part);
+
+            if(!write_sectors(v, first, 1, sector))
+            {
+                *sector_number = UINT64_MAX;
+                return FS_IO_ERROR;
+            }
+
+            *sector_number = first;
+        }
+
+        if(data) data += part;
+
+        offset += part;
+        length -= part;
+    }
+
+    return FS_OK;
+}
+
+static fs_status zero_cluster(exfat_volume *v, uint32_t cluster)
+{
+    chain    c      = {cluster, true, 0, 0, 0};
+    uint64_t number = UINT64_MAX;
+    uint8_t *sector = allocate(v, v->bytes_per_sector);
+
+    if(!sector) return FS_NO_MEMORY;
+
+    fs_status status = chain_write(v, &c, sector, &number, 0, NULL, v->cluster_size);
+
+    release(v, sector);
+
+    return status;
+}
+
+static fs_status dir_store(fs_dir *d)
+{ return write_sectors(d->volume, d->sector_number, 1, d->sector) ? FS_OK : FS_IO_ERROR; }
+
+/** The entries of a set: the file entry, the stream extension and up to 17 name entries. */
+typedef struct
+{
+    uint8_t  e[19][ENTRY_SIZE];
+    uint32_t count;
+} entry_set;
+
+static fs_status load_set(exfat_volume *v, uint64_t directory, uint32_t index, entry_set *set)
+{
+    fs_dir   *d;
+    uint8_t  *e;
+    fs_status status = open_dir(v, directory, 0, &d);
+
+    if(status != FS_OK) return status;
+
+    set->count = 0;
+
+    for(uint32_t i = 0; status == FS_OK && (i == 0 || i < set->count); i++)
+    {
+        if((status = dir_entry(d, index + i, &e)) != FS_OK) break;
+
+        if(i == 0)
+        {
+            if(e[0] != TYPE_FILE || e[1] < 2 || e[1] > 18)
+            {
+                status = FS_CORRUPT;
+                break;
+            }
+
+            set->count = e[1] + 1u;
+        }
+
+        base_memcpy(set->e[i], e, ENTRY_SIZE);
+    }
+
+    exfat_dir_close(d);
+
+    return status == FS_END ? FS_CORRUPT : status;
+}
+
+/** Writes a set at @p index of a directory, with its checksum. */
+static fs_status write_set(exfat_volume *v, uint64_t directory, uint32_t index, entry_set *set)
+{
+    uint16_t checksum = entry_checksum(0, set->e[0], true);
+
+    for(uint32_t i = 1; i < set->count; i++) checksum = entry_checksum(checksum, set->e[i], false);
+
+    put16(set->e[0] + 2, checksum);
+
+    fs_dir   *d;
+    uint8_t  *e;
+    fs_status status = open_dir(v, directory, 0, &d);
+
+    if(status != FS_OK) return status;
+
+    for(uint32_t i = 0; status == FS_OK && i < set->count; i++)
+        if((status = dir_entry(d, index + i, &e)) == FS_OK)
+        {
+            base_memcpy(e, set->e[i], ENTRY_SIZE);
+            status = dir_store(d);
+        }
+    exfat_dir_close(d);
+
+    return status == FS_END ? FS_CORRUPT : status;
+}
+
+/** Marks the entries of a set unused. */
+static fs_status delete_set(exfat_volume *v, uint64_t directory, uint32_t index, uint32_t count)
+{
+    fs_dir   *d;
+    uint8_t  *e;
+    fs_status status = open_dir(v, directory, 0, &d);
+
+    if(status != FS_OK) return status;
+
+    for(uint32_t i = 0; status == FS_OK && i < count; i++)
+        if((status = dir_entry(d, index + i, &e)) == FS_OK)
+        {
+            e[0] &= (uint8_t)~TYPE_IN_USE;
+            status = dir_store(d);
+        }
+
+    exfat_dir_close(d);
+
+    return status;
+}
+
+static void encode_time(const fs_time *t, uint8_t *stamp, uint8_t *increment)
+{
+    uint32_t value = 0;
+
+    if(t->year >= 1980)
+        value = (uint32_t)(t->year - 1980) << 25 | (uint32_t)t->month << 21 | (uint32_t)t->day << 16 |
+                (uint32_t)t->hour << 11 | (uint32_t)t->minute << 5 | t->second / 2u;
+
+    put32(stamp, value);
+
+    if(increment) *increment = (uint8_t)(value ? (t->second & 1) * 100 + t->hundredths : 0);
+}
+
+static void now(exfat_volume *v, fs_time *t)
+{
+    base_memset(t, 0, sizeof(*t));
+
+    if(v->common.device.now) v->common.device.now(t);
+}
+
+/**
+ * Checks a new name and converts it to UTF-16: trailing dots and spaces go, control characters and "*\/:<>?\| are
+ * refused, and so are empty names, "." and "..".
+ */
+static fs_status name_units(const char *name, char *clean, size_t size, uint16_t *units, uint32_t *count)
+{
+    size_t length = base_strlen(name);
+
+    while(length && (name[length - 1] == '.' || name[length - 1] == ' ')) length--;
+
+    if(!length || length >= size) return FS_NAME_INVALID;
+
+    for(size_t i = 0; i < length; i++)
+        if((uint8_t)name[i] < 0x20 || base_strchr("\"*/:<>?\\|", name[i])) return FS_NAME_INVALID;
+
+    base_memcpy(clean, name, length);
+    clean[length] = '\0';
+
+    size_t n = nls_utf8_to_utf16(clean, units, 255);
+
+    if(n == (size_t)-1 || n == 0) return FS_NAME_INVALID;
+
+    *count = (uint32_t)n;
+
+    return FS_OK;
+}
+
+/** The name hash of the stream extension entry, over the up-cased name. */
+static uint16_t name_hash(const exfat_volume *v, const uint16_t *units, uint32_t count)
+{
+    uint16_t hash = 0;
+
+    for(uint32_t i = 0; i < count; i++)
+    {
+        uint16_t c = v->upcase[units[i]];
+
+        hash = (uint16_t)(((hash & 1) ? 0x8000 : 0) + (hash >> 1) + (c & 0xFF));
+        hash = (uint16_t)(((hash & 1) ? 0x8000 : 0) + (hash >> 1) + (c >> 8));
+    }
+
+    return hash;
+}
+
+/** Puts a name into a set whose file and stream extension entries are filled, and sets the entry count. */
+static void set_name(const exfat_volume *v, entry_set *set, const uint16_t *units, uint32_t count)
+{
+    uint32_t names = (count + 14) / 15;
+
+    set->count   = 2 + names;
+    set->e[0][1] = (uint8_t)(1 + names);
+    set->e[1][3] = (uint8_t)count;
+    put16(set->e[1] + 4, name_hash(v, units, count));
+
+    for(uint32_t n = 0; n < names; n++)
+    {
+        uint8_t *e = set->e[2 + n];
+
+        base_memset(e, 0, ENTRY_SIZE);
+        e[0] = TYPE_FILE_NAME;
+
+        for(uint32_t c = 0; c < 15 && n * 15 + c < count; c++) put16(e + 2 + 2 * c, units[n * 15 + c]);
+    }
+}
+
+/** Fills the stream extension entry of a set from a chain. */
+static void set_stream(uint8_t *e, const chain *c, uint64_t valid)
+{
+    e[1] = 0x01 | (c->first && c->contiguous ? FLAG_NO_FAT_CHAIN : 0);
+    put64(e + 8, valid);
+    put32(e + 20, c->first);
+    put64(e + 24, c->size);
+}
+
+/** Grows a directory by a cluster of unused entries, and records its new size in its own entry. */
+static fs_status grow_directory(exfat_volume *v, const fs_entry *directory, stream_info *info)
+{
+    chain    c;
+    uint32_t have = 0;
+
+    chain_start(&c, info->id, info->size);
+
+    if(info->size)
+        have = clusters_for(v, info->size);
+    else
+    {
+        // The root directory: as long as its chain.
+        uint32_t cluster;
+
+        while(chain_cluster(v, &c, have, &cluster) == FS_OK)
+            if(++have > v->clusters) return FS_CORRUPT;
+    }
+
+    uint32_t  before = have;
+    fs_status status = chain_grow(v, &c, &have, have + 1);
+    uint32_t  added;
+
+    if(status == FS_OK && (status = chain_cluster(v, &c, before, &added)) == FS_OK) status = zero_cluster(v, added);
+
+    if(status != FS_OK)
+    {
+        chain_shrink(v, &c, have, before);
+        return status;
+    }
+
+    info->id = c.first | (c.contiguous ? CONTIGUOUS_ID : 0);
+
+    if(!directory->parent) return FS_OK;
+
+    entry_set set;
+
+    c.size     = (uint64_t)have * v->cluster_size;
+    info->size = info->valid = c.size;
+
+    if((status = load_set(v, directory->parent, (uint32_t)directory->position, &set)) != FS_OK) return status;
+
+    set_stream(set.e[1], &c, c.size);
+
+    return write_set(v, directory->parent, (uint32_t)directory->position, &set);
+}
+
+/** Finds @p count unused entries in a row in a directory, growing it when it is full. */
+static fs_status find_free_run(exfat_volume *v, const fs_entry *directory, stream_info *info, uint32_t count,
+                               uint32_t *index)
+{
+    fs_dir   *d;
+    fs_status status = open_dir(v, info->id, info->size, &d);
+    uint32_t  run    = 0;
+
+    if(status != FS_OK) return status;
+
+    for(uint32_t i = 0;; i++)
+    {
+        uint8_t *e;
+
+        status = dir_entry(d, i, &e);
+
+        if(status == FS_END)
+        {
+            if((status = grow_directory(v, directory, info)) != FS_OK) break;
+
+            chain_start(&d->data, info->id, info->size);
+            d->sector_number = UINT64_MAX;
+            status           = dir_entry(d, i, &e);
+        }
+
+        if(status != FS_OK) break;
+
+        if(e[0] == TYPE_END || !(e[0] & TYPE_IN_USE))
+        {
+            if(++run == count)
+            {
+                *index = i + 1 - count;
+                break;
+            }
+        }
+        else
+            run = 0;
+    }
+
+    exfat_dir_close(d);
+
+    return status;
+}
+
+/** Fills an entry the caller gets back from a set just written. */
+static void entry_from_set(const entry_set *set, const char *name, uint64_t directory, uint32_t index, fs_entry *out)
+{
+    base_memset(out, 0, sizeof(*out));
+    base_strlcpy(out->name, name, sizeof(out->name));
+    out->attributes = (uint8_t)(get16(set->e[0] + 4) & 0x37);
+    out->size       = get64(set->e[1] + 24);
+    out->id         = get32(set->e[1] + 20) | ((set->e[1][1] & FLAG_NO_FAT_CHAIN) ? CONTIGUOUS_ID : 0);
+    out->parent     = directory;
+    out->position   = index;
+    decode_time(get32(set->e[0] + 8), set->e[0][20], &out->created);
+    decode_time(get32(set->e[0] + 12), set->e[0][21], &out->modified);
+    decode_time(get32(set->e[0] + 16), 0, &out->accessed);
+}
+
+static fs_status exfat_create(fs_volume *volume, const fs_entry *directory, const char *name, uint8_t attributes,
+                              fs_entry *created)
+{
+    exfat_volume *v = (exfat_volume *)volume;
+    char          clean[FS_NAME_MAX];
+    uint16_t      units[255];
+    uint32_t      count;
+    stream_info   info;
+    fs_entry      existing;
+
+    if(!(directory->attributes & FS_ATTR_DIRECTORY)) return FS_NOT_DIRECTORY;
+
+    fs_status status = name_units(name, clean, sizeof(clean), units, &count);
+
+    if(status != FS_OK) return status;
+
+    if((status = begin_change(v)) != FS_OK) return status;
+
+    // Aliases count as names too, as on FAT.
+    if((status = fs_lookup(volume, directory, clean, &existing)) != FS_NOT_FOUND)
+        return status == FS_OK ? FS_EXISTS : status;
+
+    if((status = load_stream(v, directory, &info)) != FS_OK) return status;
+
+    bool      folder = (attributes & FS_ATTR_DIRECTORY) != 0;
+    chain     data   = {0, false, 0, 0, 0};
+    uint32_t  have   = 0;
+    entry_set set;
+    fs_time   t;
+
+    // A directory starts with one cluster of unused entries.
+    if(folder)
+    {
+        if((status = chain_grow(v, &data, &have, 1)) == FS_OK) status = zero_cluster(v, data.first);
+
+        if(status != FS_OK)
+        {
+            chain_shrink(v, &data, have, 0);
+            return status;
+        }
+
+        data.size = v->cluster_size;
+    }
+
+    base_memset(&set, 0, sizeof(set));
+    now(v, &t);
+    set.e[0][0] = TYPE_FILE;
+    put16(set.e[0] + 4, (attributes & 0x27) | (folder ? FS_ATTR_DIRECTORY : FS_ATTR_ARCHIVE));
+    encode_time(&t, set.e[0] + 8, &set.e[0][20]);
+    encode_time(&t, set.e[0] + 12, &set.e[0][21]);
+    encode_time(&t, set.e[0] + 16, NULL);
+    set.e[1][0] = TYPE_STREAM;
+    set_stream(set.e[1], &data, data.size);
+    set_name(v, &set, units, count);
+
+    uint32_t index;
+
+    if((status = find_free_run(v, directory, &info, set.count, &index)) == FS_OK)
+        status = write_set(v, info.id, index, &set);
+
+    if(status != FS_OK)
+    {
+        chain_shrink(v, &data, have, 0);
+        return status;
+    }
+
+    if(created) entry_from_set(&set, clean, info.id, index, created);
+
+    return FS_OK;
+}
+
+/** True when a directory holds no files or directories. */
+static fs_status directory_empty(exfat_volume *v, const fs_entry *entry, bool *empty)
+{
+    fs_dir   *d;
+    fs_status status = exfat_dir_open(&v->common, entry, &d);
+
+    if(status != FS_OK) return status;
+
+    *empty = true;
+
+    for(uint32_t i = 0;; i++)
+    {
+        uint8_t *e;
+
+        if((status = dir_entry(d, i, &e)) != FS_OK || e[0] == TYPE_END) break;
+
+        if(e[0] == TYPE_FILE)
+        {
+            *empty = false;
+            break;
+        }
+    }
+
+    exfat_dir_close(d);
+
+    return status == FS_END ? FS_OK : status;
+}
+
+static fs_status exfat_remove(fs_volume *volume, const fs_entry *entry)
+{
+    exfat_volume *v = (exfat_volume *)volume;
+    entry_set     set;
+    stream_info   info;
+    bool          empty = true;
+
+    if(!entry->parent) return FS_READ_ONLY;
+
+    fs_status status = begin_change(v);
+
+    if(status == FS_OK && (entry->attributes & FS_ATTR_DIRECTORY)) status = directory_empty(v, entry, &empty);
+
+    if(status == FS_OK && !empty) status = FS_NOT_EMPTY;
+    if(status == FS_OK) status = load_stream(v, entry, &info);
+    if(status == FS_OK) status = load_set(v, entry->parent, (uint32_t)entry->position, &set);
+    if(status == FS_OK) status = delete_set(v, entry->parent, (uint32_t)entry->position, set.count);
+
+    if(status == FS_OK)
+    {
+        chain data;
+
+        chain_start(&data, info.id, info.size);
+        status = chain_shrink(v, &data, clusters_for(v, info.size), 0);
+    }
+
+    return status;
+}
+
+/** True when the directory whose data starts at @p target is @p directory or inside it. */
+static fs_status inside(exfat_volume *v, const fs_entry *directory, uint32_t target, uint32_t depth, bool *found)
+{
+    stream_info info;
+    fs_dir     *d;
+    fs_entry    entry;
+    fs_status   status = load_stream(v, directory, &info);
+
+    if(status != FS_OK) return status;
+
+    if((uint32_t)info.id == target || depth > 64)
+    {
+        *found = true;
+        return FS_OK;
+    }
+
+    if((status = open_dir(v, info.id, info.size, &d)) != FS_OK) return status;
+    while(!*found && (status = exfat_dir_read(d, &entry)) == FS_OK)
+        if(entry.attributes & FS_ATTR_DIRECTORY) status = inside(v, &entry, target, depth + 1, found);
+
+    exfat_dir_close(d);
+
+    return status == FS_END ? FS_OK : status;
+}
+
+static fs_status exfat_rename(fs_volume *volume, const fs_entry *entry, const fs_entry *directory, const char *name,
+                              fs_entry *renamed)
+{
+    exfat_volume *v = (exfat_volume *)volume;
+    char          clean[FS_NAME_MAX];
+    uint16_t      units[255];
+    uint32_t      count;
+    stream_info   info;
+    fs_entry      existing;
+    entry_set     old, set;
+
+    if(!entry->parent) return FS_READ_ONLY;
+
+    if(!(directory->attributes & FS_ATTR_DIRECTORY)) return FS_NOT_DIRECTORY;
+
+    fs_status status = name_units(name, clean, sizeof(clean), units, &count);
+
+    if(status == FS_OK) status = begin_change(v);
+    if(status == FS_OK) status = load_stream(v, directory, &info);
+
+    if(status != FS_OK) return status;
+
+    // Another entry may have the name; the entry itself may, when only the case changes.
+    if((status = fs_lookup(volume, directory, clean, &existing)) == FS_OK &&
+       ((uint32_t)existing.parent != (uint32_t)entry->parent || existing.position != entry->position))
+        return FS_EXISTS;
+
+    if(status != FS_OK && status != FS_NOT_FOUND) return status;
+
+    // A directory cannot go inside itself.
+    if(entry->attributes & FS_ATTR_DIRECTORY)
+    {
+        bool found = false;
+
+        if((status = inside(v, entry, (uint32_t)info.id, 0, &found)) != FS_OK) return status;
+
+        if(found) return FS_NAME_INVALID;
+    }
+
+    if((status = load_set(v, entry->parent, (uint32_t)entry->position, &old)) != FS_OK) return status;
+
+    set = old;
+    set_name(v, &set, units, count);
+
+    if((status = delete_set(v, entry->parent, (uint32_t)entry->position, old.count)) != FS_OK) return status;
+
+    uint32_t index;
+
+    if((status = find_free_run(v, directory, &info, set.count, &index)) == FS_OK)
+        status = write_set(v, info.id, index, &set);
+
+    // Put the old entries back when the new ones could not be written.
+    if(status != FS_OK)
+    {
+        write_set(v, entry->parent, (uint32_t)entry->position, &old);
+        return status;
+    }
+
+    if(renamed) entry_from_set(&set, clean, info.id, index, renamed);
+
+    return FS_OK;
+}
+
+static fs_status exfat_set_attributes(fs_volume *volume, const fs_entry *entry, uint8_t attributes)
+{
+    exfat_volume *v = (exfat_volume *)volume;
+    entry_set     set;
+
+    if(!entry->parent) return FS_UNSUPPORTED;
+
+    fs_status status = begin_change(v);
+
+    if(status == FS_OK) status = load_set(v, entry->parent, (uint32_t)entry->position, &set);
+
+    if(status != FS_OK) return status;
+
+    uint16_t old = get16(set.e[0] + 4);
+
+    put16(set.e[0] + 4, (old & ~0x27u) | (attributes & 0x27));
+
+    return write_set(v, entry->parent, (uint32_t)entry->position, &set);
+}
+
+static fs_status exfat_set_times(fs_volume *volume, const fs_entry *entry, const fs_time *created,
+                                 const fs_time *modified, const fs_time *accessed)
+{
+    exfat_volume *v = (exfat_volume *)volume;
+    entry_set     set;
+
+    if(!entry->parent) return FS_UNSUPPORTED;
+
+    fs_status status = begin_change(v);
+
+    if(status == FS_OK) status = load_set(v, entry->parent, (uint32_t)entry->position, &set);
+
+    if(status != FS_OK) return status;
+
+    // The UTC offsets go: these times are local.
+    if(created)
+    {
+        encode_time(created, set.e[0] + 8, &set.e[0][20]);
+        set.e[0][22] = 0;
+    }
+
+    if(modified)
+    {
+        encode_time(modified, set.e[0] + 12, &set.e[0][21]);
+        set.e[0][23] = 0;
+    }
+
+    if(accessed)
+    {
+        encode_time(accessed, set.e[0] + 16, NULL);
+        set.e[0][24] = 0;
+    }
+
+    return write_set(v, entry->parent, (uint32_t)entry->position, &set);
+}
+
+static fs_status exfat_file_write(fs_file *f, uint64_t offset, const void *buffer, size_t length, size_t *done)
+{
+    exfat_volume *v = f->volume;
+
+    *done = 0;
+
+    fs_status status = begin_change(v);
+
+    if(status != FS_OK || !length) return status;
+
+    if(offset + length < offset) return FS_NO_SPACE;
+
+    uint64_t end         = offset + length;
+    uint32_t have        = clusters_for(v, f->data.size);
+    bool     short_write = false;
+
+    // As many clusters as can be had; a full volume makes a short write.
+    if(clusters_for(v, end) > have)
+    {
+        status     = chain_grow(v, &f->data, &have, clusters_for(v, end));
+        f->changed = true;
+
+        if(status != FS_OK && status != FS_NO_SPACE) return status;
+
+        uint64_t room = (uint64_t)have * v->cluster_size;
+
+        if(room <= offset) return FS_NO_SPACE;
+
+        if(end > room)
+        {
+            end         = room;
+            length      = (size_t)(room - offset);
+            short_write = true;
+        }
+    }
+
+    // What lies between the valid data and the write becomes zeros on disk.
+    if(offset > f->valid &&
+       (status = chain_write(v, &f->data, f->sector, &f->sector_number, f->valid, NULL, offset - f->valid)) != FS_OK)
+        return status;
+
+    if((status = chain_write(v, &f->data, f->sector, &f->sector_number, offset, buffer, length)) != FS_OK)
+        return status;
+
+    if(end > f->valid) f->valid = end;
+    if(end > f->data.size) f->data.size = end;
+
+    f->changed = true;
+    *done      = length;
+    return short_write ? FS_NO_SPACE : FS_OK;
+}
+
+static fs_status exfat_file_truncate(fs_file *f, uint64_t size)
+{
+    exfat_volume *v = f->volume;
+
+    fs_status status = begin_change(v);
+
+    if(status != FS_OK) return status;
+
+    uint32_t have = clusters_for(v, f->data.size), want = clusters_for(v, size);
+
+    // Growing keeps the valid data length: the new part reads as zeros.
+    if(want > have)
+    {
+        uint32_t before = have;
+
+        if((status = chain_grow(v, &f->data, &have, want)) != FS_OK)
+        {
+            chain_shrink(v, &f->data, have, before);
+            return status;
+        }
+    }
+    else if((status = chain_shrink(v, &f->data, have, want)) != FS_OK)
+        return status;
+
+    f->changed = true;
+
+    f->data.size = size;
+
+    if(f->valid > size) f->valid = size;
+
+    return FS_OK;
+}
+
+/** Writes back the size, the clusters and the modification time of a file that changed. */
+static fs_status update_file_entry(fs_file *f)
+{
+    entry_set set;
+    fs_time   t;
+    fs_status status = load_set(f->volume, f->parent, f->position, &set);
+
+    if(status != FS_OK) return status;
+
+    now(f->volume, &t);
+    set_stream(set.e[1], &f->data, f->valid);
+    encode_time(&t, set.e[0] + 12, &set.e[0][21]);
+    encode_time(&t, set.e[0] + 16, NULL);
+    set.e[0][23] = set.e[0][24] = 0;
+    put16(set.e[0] + 4, get16(set.e[0] + 4) | FS_ATTR_ARCHIVE);
+
+    return write_set(f->volume, f->parent, f->position, &set);
+}
+
+static fs_status exfat_set_label(fs_volume *volume, const char *label)
+{
+    exfat_volume *v = (exfat_volume *)volume;
+    uint16_t      units[12];
+    size_t        count = nls_utf8_to_utf16(label, units, 12);
+
+    if(count == (size_t)-1 || count > 11) return FS_NAME_INVALID;
+
+    for(size_t i = 0; i < count; i++)
+        if(units[i] < 0x20) return FS_NAME_INVALID;
+
+    fs_status status = begin_change(v);
+
+    if(status != FS_OK) return status;
+
+    // The label entry of the root directory, or a new one.
+    fs_entry    root;
+    stream_info info = {v->root_cluster, 0, 0};
+    fs_dir     *d;
+    uint8_t    *e;
+    uint32_t    index = 0;
+    bool        found = false;
+
+    exfat_root(volume, &root);
+
+    if((status = open_dir(v, v->root_cluster, 0, &d)) != FS_OK) return status;
+
+    for(;; index++)
+    {
+        if((status = dir_entry(d, index, &e)) != FS_OK || e[0] == TYPE_END) break;
+
+        if(e[0] == TYPE_LABEL)
+        {
+            found = true;
+            break;
+        }
+    }
+
+    exfat_dir_close(d);
+
+    if(status != FS_OK && status != FS_END) return status;
+
+    if(!found && !count) return FS_OK;
+
+    if(!found && (status = find_free_run(v, &root, &info, 1, &index)) != FS_OK) return status;
+
+    if((status = open_dir(v, v->root_cluster, 0, &d)) != FS_OK) return status;
+
+    if((status = dir_entry(d, index, &e)) == FS_OK)
+    {
+        base_memset(e, 0, ENTRY_SIZE);
+        e[0] = TYPE_LABEL;
+        e[1] = (uint8_t)count;
+
+        for(size_t i = 0; i < count; i++) put16(e + 2 + 2 * i, units[i]);
+
+        status = dir_store(d);
+    }
+
+    exfat_dir_close(d);
+
+    if(status == FS_OK && nls_utf16_to_utf8(units, count, v->label, sizeof(v->label)) == (size_t)-1) v->label[0] = '\0';
+
+    return status;
+}
+
+/** Rewrites the serial number in the main and backup boot regions, with their checksums. */
+static fs_status exfat_set_serial(fs_volume *volume, uint32_t serial)
+{
+    exfat_volume *v = (exfat_volume *)volume;
+
+    fs_status status = begin_change(v);
+
+    if(status != FS_OK) return status;
+
+    uint8_t *region = allocate(v, 12 * v->bytes_per_sector);
+
+    if(!region) return FS_NO_MEMORY;
+
+    for(uint32_t start = 0; start <= 12 && status == FS_OK; start += 12)
+    {
+        if(!read_sectors(v, start, 12, region))
+        {
+            status = FS_IO_ERROR;
+            break;
+        }
+
+        put32(region + 100, serial);
+
+        uint32_t checksum = 0;
+
+        for(uint32_t i = 0; i < 11 * v->bytes_per_sector; i++)
+            if(i != 106 && i != 107 && i != 112)
+                checksum = ((checksum & 1) ? 0x80000000u : 0) + (checksum >> 1) + region[i];
+
+        for(uint32_t i = 0; i < v->bytes_per_sector; i += 4) put32(region + 11 * v->bytes_per_sector + i, checksum);
+
+        if(!write_sectors(v, start, 1, region) || !write_sectors(v, start + 11, 1, region + 11 * v->bytes_per_sector))
+            status = FS_IO_ERROR;
+    }
+
+    release(v, region);
+
+    if(status == FS_OK) v->serial = serial;
+
+    return status;
+}
+
+/** Clears VolumeDirty and updates PercentInUse, both outside the boot checksum. */
+static fs_status exfat_flush(fs_volume *volume)
+{
+    exfat_volume *v = (exfat_volume *)volume;
+
+    if(!v->dirty || !writable(v)) return FS_OK;
+
+    fs_status status = count_free(v);
+
+    if(status != FS_OK) return status;
+
+    uint8_t *boot = allocate(v, v->bytes_per_sector);
+
+    if(!boot) return FS_NO_MEMORY;
+
+    if(read_sectors(v, 0, 1, boot))
+    {
+        boot[106] &= (uint8_t)~0x02;
+        boot[112] = (uint8_t)((v->clusters - (uint64_t)v->free_count) * 100 / v->clusters);
+
+        if(!write_sectors(v, 0, 1, boot)) status = FS_IO_ERROR;
+    }
+    else
+        status = FS_IO_ERROR;
+
+    release(v, boot);
+
+    if(status == FS_OK) v->dirty = false;
+
+    return status;
 }
 
 const fs_driver fs_exfat_driver = {
@@ -840,4 +2050,15 @@ const fs_driver fs_exfat_driver = {
     .file_open  = exfat_file_open,
     .file_read  = exfat_file_read,
     .file_close = exfat_file_close,
+
+    .file_write     = exfat_file_write,
+    .file_truncate  = exfat_file_truncate,
+    .create         = exfat_create,
+    .remove         = exfat_remove,
+    .rename         = exfat_rename,
+    .set_attributes = exfat_set_attributes,
+    .set_times      = exfat_set_times,
+    .set_label      = exfat_set_label,
+    .set_serial     = exfat_set_serial,
+    .flush          = exfat_flush,
 };

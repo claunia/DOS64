@@ -117,12 +117,15 @@ inline std::string image_path(const char *name)
     return std::ifstream(path) ? path : "";
 }
 
-/** Saves the image and runs fsck.fat on it without changing it. True when it finds nothing wrong or is missing. */
-inline bool fsck_fat_clean(const Image &image)
+/**
+ * Saves the image and runs a filesystem checker, such as fsck.fat, on it without changing it. True when it finds
+ * nothing wrong, or when the checker is missing.
+ */
+inline bool fsck_clean(const Image &image, const char *checker)
 {
-    if(std::system("command -v fsck.fat > /dev/null 2>&1") != 0) return true;
+    if(std::system((std::string("command -v ") + checker + " > /dev/null 2>&1").c_str()) != 0) return true;
 
-    char path[] = "/tmp/dos64-fat-XXXXXX";
+    char path[] = "/tmp/dos64-fs-XXXXXX";
     int  fd     = mkstemp(path);
 
     if(fd < 0) return false;
@@ -130,12 +133,16 @@ inline bool fsck_fat_clean(const Image &image)
     close(fd);
     image.save(path);
 
-    std::string command = std::string("fsck.fat -n ") + path + " > /dev/null 2>&1";
+    std::string command = std::string(checker) + " -n " + path + " > /dev/null 2>&1";
     int         result  = std::system(command.c_str());
 
     unlink(path);
 
     return result == 0;
 }
+
+inline bool fsck_fat_clean(const Image &image) { return fsck_clean(image, "fsck.fat"); }
+
+inline bool fsck_exfat_clean(const Image &image) { return fsck_clean(image, "fsck.exfat"); }
 
 #endif  // DOS64_TESTS_UNIT_FS_IMAGE_H

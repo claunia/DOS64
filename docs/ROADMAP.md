@@ -118,7 +118,7 @@ order, and reads sectors from each.
 - [x] ISO9660: Joliet and Rock Ridge long names; multi-extent files
 - [x] ISO9660: El Torito boot catalogue parsing
 - [x] exFAT: boot region, up-case table and allocation bitmap, read only
-- [ ] exFAT: writing, including checksums and the allocation bitmap
+- [x] exFAT: writing, including checksums and the allocation bitmap
 - [ ] exFAT formatting code
 - [ ] `tools/mkimage` switched to `lib/fs` for FAT, exFAT and ISO9660 images
 - [ ] Loader: boot from ISO9660 through Block I/O and `lib/fs`
