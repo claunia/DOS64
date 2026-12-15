@@ -12,4 +12,7 @@ load.
 | Imported | 2026-12-15
 
 The `APPINFO`, `CPI`, `DOC` and `SOURCE` folders are the package's contents, unmodified. The `.CPX` files are CPI
-files compressed with UPX; `cpi/` holds them decompressed with `upx -d`, so that the build does not need UPX.
+files compressed with UPX; `decompressed/` holds the ones DOS64 uses, decompressed with `upx -d`, so that the build
+does not need UPX:
+
+- `decompressed/EGA.CPI`: code pages 437, 850, 852, 853, 857 and 858, from `CPI/EGA.CPX`.
