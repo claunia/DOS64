@@ -76,7 +76,7 @@ function(dos64_add_images_target)
 
     add_custom_command(OUTPUT "${disk}" "${floppy}" "${iso}"
         COMMAND "${CMAKE_COMMAND}" -E make_directory "${DOS64_IMAGES_DIR}"
-        COMMAND "${DOS64_MKIMAGE}" disk --output "${disk}" --root "${DOS64_STAGE_DIR}" --size 64 --fat 16
+        COMMAND "${DOS64_MKIMAGE}" disk --output "${disk}" --root "${DOS64_STAGE_DIR}" --size 64 --fs fat16
         COMMAND "${DOS64_MKIMAGE}" floppy --output "${floppy}" --root "${DOS64_STAGE_DIR}"
         COMMAND "${DOS64_MKIMAGE}" iso --output "${iso}" --root "${DOS64_STAGE_DIR}" --label DOS64
         DEPENDS dos64_host_tools ${stage_targets} ${staged}

@@ -21,15 +21,18 @@
  * @brief Host tool that builds DOS64 disk, floppy and CD images from a staging directory.
  *
  * Usage:
- *   mkimage disk   --output <file> --root <dir> [--size <MiB>] [--fat 12|16|32] [--type <hex>] [--label <name>]
+ *   mkimage disk   --output <file> --root <dir> [--size <MiB>] [--fs fat12|fat16|fat32|exfat] [--type <hex>]
+ *                  [--label <name>]
  *   mkimage floppy --output <file> --root <dir> [--label <name>]
  *   mkimage iso    --output <file> --root <dir> [--label <name>]
  *
- * disk writes an MBR with one partition starting at 1 MiB, of type EFI System (0xEF) unless --type is given.
- * floppy writes a 1.44 MB FAT12 image without a partition table. iso writes an ISO9660 image with Joliet and Rock
- * Ridge names and an El Torito EFI boot image holding the EFI directory of the root.
+ * disk writes an MBR with one partition starting at 1 MiB, of type EFI System (0xEF) for FAT and 0x07 for exFAT
+ * unless --type is given. floppy writes a 1.44 MB FAT12 image without a partition table. iso writes an ISO9660 image
+ * with Joliet and Rock Ridge names and an El Torito EFI boot image holding the EFI directory of the root.
  *
- * Until lib/fs can write filesystems, the work is done by mkfs.fat and mcopy (dosfstools and mtools) and xorriso.
+ * Filesystems are formatted and filled through lib/fs. The ISO9660 image itself is still made by xorriso, until lib/fs
+ * can write one. Directories are copied in name order and dated by SOURCE_DATE_EPOCH when it is set, so that the
+ * same files give the same images.
  */
 
 #define _GNU_SOURCE
@@ -45,13 +48,16 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
+#include <time.h>
 #include <unistd.h>
+
+#include <fs/format.h>
+#include <fs/fs.h>
 
 extern char **environ;
 
 #define SECTOR_SIZE      512
 #define PARTITION_OFFSET (1024 * 1024)
-#define MAX_ARGS         64
 
 typedef struct
 {
@@ -60,14 +66,14 @@ typedef struct
     const char *root;
     const char *label;
     unsigned    size_mib;
-    unsigned    fat;
+    const char *fs;  ///< "fat12", "fat16", "fat32" or "exfat"; NULL chooses by size.
     int         type;
 } options;
 
 static void usage(void)
 {
-    fputs("usage: mkimage disk   --output <file> --root <dir> [--size <MiB>] [--fat 12|16|32] [--type <hex>] "
-          "[--label <name>]\n"
+    fputs("usage: mkimage disk   --output <file> --root <dir> [--size <MiB>] [--fs fat12|fat16|fat32|exfat] "
+          "[--type <hex>] [--label <name>]\n"
           "       mkimage floppy --output <file> --root <dir> [--label <name>]\n"
           "       mkimage iso    --output <file> --root <dir> [--label <name>]\n",
           stderr);
@@ -95,59 +101,301 @@ static bool run(char *const argv[])
     return true;
 }
 
-/** Formats @p image as a new FAT filesystem of @p kib KiB. */
-static bool make_fat(const char *image, unsigned kib, unsigned fat, const char *label)
+// A part of an image file as an fs_device.
+
+typedef struct
 {
-    char size[16];
-    char type[4];
+    int      fd;
+    uint64_t offset;  ///< In bytes.
+} image_part;
 
-    snprintf(size, sizeof(size), "%u", kib);
-    snprintf(type, sizeof(type), "%u", fat);
-    unlink(image);
+static bool part_read(void *context, uint64_t sector, uint32_t count, void *buffer)
+{
+    const image_part *p      = context;
+    size_t            length = (size_t)count * SECTOR_SIZE;
 
-    char *argv[] = {"mkfs.fat", "-C", (char *)image, "-F", type, "-n", (char *)label, size, NULL};
-
-    return run(argv);
+    return pread(p->fd, buffer, length, (off_t)(p->offset + sector * SECTOR_SIZE)) == (ssize_t)length;
 }
 
-/** Copies every entry of @p dir into the root directory of the FAT image @p image. */
-static bool copy_tree_to_fat(const char *image, const char *dir)
+static bool part_write(void *context, uint64_t sector, uint32_t count, const void *buffer)
 {
-    DIR *d = opendir(dir);
+    const image_part *p      = context;
+    size_t            length = (size_t)count * SECTOR_SIZE;
 
-    if(!d)
+    return pwrite(p->fd, buffer, length, (off_t)(p->offset + sector * SECTOR_SIZE)) == (ssize_t)length;
+}
+
+/** The date of the files: SOURCE_DATE_EPOCH when it is set, otherwise now, in local time. */
+static void part_now(fs_time *t)
+{
+    const char *epoch = getenv("SOURCE_DATE_EPOCH");
+    time_t      when  = epoch ? (time_t)strtoll(epoch, NULL, 10) : time(NULL);
+    struct tm   local;
+
+    if(epoch)
+        gmtime_r(&when, &local);
+    else
+        localtime_r(&when, &local);
+
+    t->year       = (uint16_t)(local.tm_year + 1900);
+    t->month      = (uint8_t)(local.tm_mon + 1);
+    t->day        = (uint8_t)local.tm_mday;
+    t->hour       = (uint8_t)local.tm_hour;
+    t->minute     = (uint8_t)local.tm_min;
+    t->second     = (uint8_t)(local.tm_sec > 59 ? 59 : local.tm_sec);
+    t->hundredths = 0;
+}
+
+static fs_device part_device(image_part *part, uint64_t bytes)
+{
+    fs_device device = {0};
+
+    device.sector_size = SECTOR_SIZE;
+    device.sectors     = bytes / SECTOR_SIZE;
+    device.read        = part_read;
+    device.write       = part_write;
+    device.context     = part;
+    device.allocate    = malloc;
+    device.free        = free;
+    device.codepage    = nls_codepage_find(437);
+    device.now         = part_now;
+
+    return device;
+}
+
+/** Opens @p path as a new image file of @p bytes, filled with zeros. */
+static int create_image(const char *path, uint64_t bytes)
+{
+    int fd = open(path, O_RDWR | O_CREAT | O_TRUNC, 0644);
+
+    if(fd < 0 || ftruncate(fd, (off_t)bytes))
     {
-        fprintf(stderr, "mkimage: cannot open %s: %s\n", dir, strerror(errno));
+        fprintf(stderr, "mkimage: cannot create %s: %s\n", path, strerror(errno));
+
+        if(fd >= 0) close(fd);
+
+        return -1;
+    }
+
+    return fd;
+}
+
+static bool check(fs_status status, const char *what, const char *path)
+{
+    if(status == FS_OK) return true;
+
+    fprintf(stderr, "mkimage: %s%s%s: %s\n", what, path ? " " : "", path ? path : "", fs_status_text(status));
+
+    return false;
+}
+
+static bool copy_file(fs_volume *volume, const fs_entry *directory, const char *name, const char *path)
+{
+    fs_entry entry;
+    fs_file *file;
+    int      fd = open(path, O_RDONLY);
+
+    if(fd < 0)
+    {
+        fprintf(stderr, "mkimage: cannot open %s: %s\n", path, strerror(errno));
         return false;
     }
 
-    bool           ok = true;
-    struct dirent *entry;
+    bool ok = check(volume->driver->create(volume, directory, name, 0, &entry), "cannot create", path) &&
+              check(volume->driver->file_open(volume, &entry, &file), "cannot open", path);
 
-    while(ok && (entry = readdir(d)))
+    if(ok)
     {
-        if(!strcmp(entry->d_name, ".") || !strcmp(entry->d_name, "..")) continue;
+        static char buffer[1 << 16];
+        uint64_t    offset = 0;
+        ssize_t     n;
 
-        char path[4096];
+        while(ok && (n = read(fd, buffer, sizeof(buffer))) > 0)
+        {
+            size_t done;
 
-        snprintf(path, sizeof(path), "%s/%s", dir, entry->d_name);
+            ok = check(volume->driver->file_write(file, offset, buffer, (size_t)n, &done), "cannot write", path);
+            offset += (uint64_t)n;
+        }
 
-        char *argv[] = {"mcopy", "-s", "-Q", "-i", (char *)image, path, "::/", NULL};
-
-        ok = run(argv);
+        volume->driver->file_close(file);
     }
 
-    closedir(d);
+    close(fd);
 
     return ok;
 }
 
-/** Returns the total size in bytes of the regular files under @p path. */
+/** Copies the entries of the host directory @p path, in name order, into @p directory of a volume. */
+static bool copy_tree(fs_volume *volume, const fs_entry *directory, const char *path)
+{
+    struct dirent **names;
+    int             count = scandir(path, &names, NULL, alphasort);
+
+    if(count < 0)
+    {
+        fprintf(stderr, "mkimage: cannot open %s: %s\n", path, strerror(errno));
+        return false;
+    }
+
+    bool ok = true;
+
+    for(int i = 0; i < count; i++)
+    {
+        const char *name = names[i]->d_name;
+        char        child[4096];
+        struct stat st;
+
+        if(ok && strcmp(name, ".") && strcmp(name, ".."))
+        {
+            snprintf(child, sizeof(child), "%s/%s", path, name);
+
+            if(stat(child, &st))
+            {
+                fprintf(stderr, "mkimage: %s: %s\n", child, strerror(errno));
+                ok = false;
+            }
+            else if(S_ISDIR(st.st_mode))
+            {
+                fs_entry made;
+
+                ok = check(volume->driver->create(volume, directory, name, FS_ATTR_DIRECTORY, &made), "cannot create",
+                           child) &&
+                     copy_tree(volume, &made, child);
+            }
+            else if(S_ISREG(st.st_mode))
+                ok = copy_file(volume, directory, name, child);
+        }
+
+        free(names[i]);
+    }
+
+    free(names);
+
+    return ok;
+}
+
+/** Mounts a freshly formatted device and copies @p root into it. */
+static bool fill(fs_device *device, const char *root, const char *copy_as)
+{
+    fs_volume *volume;
+    fs_entry   top;
+
+    if(!check(fs_mount(device, (const fs_driver *const[]){&fs_fat_driver, &fs_exfat_driver, NULL}, &volume),
+              "cannot mount the new filesystem", NULL))
+        return false;
+
+    bool ok = check(volume->driver->root(volume, &top), "cannot open the root directory", NULL);
+
+    // With copy_as, the root directory itself goes in under that name.
+    if(ok && copy_as)
+        ok = check(volume->driver->create(volume, &top, copy_as, FS_ATTR_DIRECTORY, &top), "cannot create", copy_as);
+
+    ok = ok && copy_tree(volume, &top, root);
+    ok = check(volume->driver->flush(volume), "cannot flush", NULL) && ok;
+
+    fs_unmount(volume);
+
+    return ok;
+}
+
+static void put_le32(uint8_t *p, uint32_t v)
+{
+    p[0] = (uint8_t)v;
+    p[1] = (uint8_t)(v >> 8);
+    p[2] = (uint8_t)(v >> 16);
+    p[3] = (uint8_t)(v >> 24);
+}
+
+/** Writes an MBR with one partition from 1 MiB to the end. CHS fields hold the "beyond CHS" marker. */
+static bool write_mbr(int fd, uint64_t disk_bytes, uint8_t type)
+{
+    uint8_t  mbr[SECTOR_SIZE] = {0};
+    uint8_t *entry            = mbr + 446;
+
+    entry[0] = 0x80;  // Active, so legacy tools treat it as the system partition.
+    entry[1] = 0xFE;
+    entry[2] = 0xFF;
+    entry[3] = 0xFF;
+    entry[4] = type;
+    entry[5] = 0xFE;
+    entry[6] = 0xFF;
+    entry[7] = 0xFF;
+    put_le32(entry + 8, PARTITION_OFFSET / SECTOR_SIZE);
+    put_le32(entry + 12, (uint32_t)((disk_bytes - PARTITION_OFFSET) / SECTOR_SIZE));
+    mbr[510] = 0x55;
+    mbr[511] = 0xAA;
+
+    return pwrite(fd, mbr, sizeof(mbr), 0) == (ssize_t)sizeof(mbr);
+}
+
+/** Formats a device as @p fs ("fat12", "fat16", "fat32", "exfat", or NULL for FAT by size). */
+static bool format(const fs_device *device, const char *fs, const char *label, uint64_t hidden)
+{
+    if(fs && !strcmp(fs, "exfat"))
+    {
+        fs_exfat_format_options o = {.label = label, .hidden = hidden};
+
+        return check(fs_exfat_format(device, &o), "cannot format", NULL);
+    }
+
+    fs_fat_format_options o = {.label = label, .hidden = hidden};
+
+    if(fs) o.type = (uint32_t)strtoul(fs + 3, NULL, 10);
+
+    return check(fs_fat_format(device, &o), "cannot format", NULL);
+}
+
+static int make_disk(const options *opt)
+{
+    unsigned size  = opt->size_mib ? opt->size_mib : 64;
+    bool     exfat = opt->fs && !strcmp(opt->fs, "exfat");
+
+    if(size < 2)
+    {
+        fputs("mkimage: the disk must be at least 2 MiB\n", stderr);
+        return 1;
+    }
+
+    uint64_t   bytes = (uint64_t)size << 20;
+    int        fd    = create_image(opt->output, bytes);
+    image_part part  = {fd, PARTITION_OFFSET};
+
+    if(fd < 0) return 1;
+
+    fs_device device = part_device(&part, bytes - PARTITION_OFFSET);
+    bool ok = write_mbr(fd, bytes,
+                        (uint8_t)(opt->type >= 0 ? opt->type
+                                  : exfat        ? 0x07
+                                                 : 0xEF)) &&
+              format(&device, opt->fs, opt->label, PARTITION_OFFSET / SECTOR_SIZE) && fill(&device, opt->root, NULL);
+
+    ok = close(fd) == 0 && ok;
+
+    return ok ? 0 : 1;
+}
+
+static int make_floppy(const options *opt)
+{
+    int        fd   = create_image(opt->output, 1474560);
+    image_part part = {fd, 0};
+
+    if(fd < 0) return 1;
+
+    fs_device device = part_device(&part, 1474560);
+    bool      ok     = format(&device, "fat12", opt->label, 0) && fill(&device, opt->root, NULL);
+
+    ok = close(fd) == 0 && ok;
+
+    return ok ? 0 : 1;
+}
+
+/** Returns the total size in bytes of the regular files under @p path, with room for their directories. */
 static uint64_t tree_size(const char *path)
 {
     struct stat st;
 
-    if(lstat(path, &st)) return 0;
+    if(stat(path, &st)) return 0;
 
     if(!S_ISDIR(st.st_mode)) return (uint64_t)st.st_size;
 
@@ -172,100 +420,6 @@ static uint64_t tree_size(const char *path)
     return total;
 }
 
-static void put_le32(uint8_t *p, uint32_t v)
-{
-    p[0] = (uint8_t)v;
-    p[1] = (uint8_t)(v >> 8);
-    p[2] = (uint8_t)(v >> 16);
-    p[3] = (uint8_t)(v >> 24);
-}
-
-/**
- * Writes @p output as an MBR disk of @p disk_bytes holding the filesystem image @p partition at 1 MiB. CHS fields
- * are filled with the "beyond CHS" marker, as LBA is used throughout.
- */
-static bool assemble_disk(const char *output, const char *partition, uint64_t disk_bytes, uint8_t type)
-{
-    struct stat st;
-
-    if(stat(partition, &st))
-    {
-        fprintf(stderr, "mkimage: %s: %s\n", partition, strerror(errno));
-        return false;
-    }
-
-    uint8_t  mbr[SECTOR_SIZE] = {0};
-    uint8_t *entry            = mbr + 446;
-
-    entry[0] = 0x80;  // Active, so legacy tools treat it as the system partition.
-    entry[1] = 0xFE;
-    entry[2] = 0xFF;
-    entry[3] = 0xFF;
-    entry[4] = type;
-    entry[5] = 0xFE;
-    entry[6] = 0xFF;
-    entry[7] = 0xFF;
-    put_le32(entry + 8, PARTITION_OFFSET / SECTOR_SIZE);
-    put_le32(entry + 12, (uint32_t)(st.st_size / SECTOR_SIZE));
-    mbr[510] = 0x55;
-    mbr[511] = 0xAA;
-
-    FILE *in  = fopen(partition, "rb");
-    FILE *out = fopen(output, "wb");
-    bool  ok  = in && out;
-
-    if(!ok) fprintf(stderr, "mkimage: cannot open images: %s\n", strerror(errno));
-
-    ok = ok && fwrite(mbr, sizeof(mbr), 1, out) == 1;
-    ok = ok && fseeko(out, PARTITION_OFFSET, SEEK_SET) == 0;
-
-    char   buffer[65536];
-    size_t n;
-
-    while(ok && (n = fread(buffer, 1, sizeof(buffer), in)) > 0) ok = fwrite(buffer, 1, n, out) == n;
-
-    ok = ok && ftruncate(fileno(out), (off_t)disk_bytes) == 0;
-
-    if(in) fclose(in);
-    if(out && fclose(out)) ok = false;
-
-    if(!ok) fprintf(stderr, "mkimage: cannot write %s\n", output);
-
-    return ok;
-}
-
-static int make_disk(const options *opt)
-{
-    unsigned size = opt->size_mib ? opt->size_mib : 64;
-    unsigned fat  = opt->fat ? opt->fat : (size >= 512 ? 32 : 16);
-
-    if(size < 2)
-    {
-        fputs("mkimage: the disk must be at least 2 MiB\n", stderr);
-        return 1;
-    }
-
-    char partition[4096];
-
-    snprintf(partition, sizeof(partition), "%s.partition.tmp", opt->output);
-
-    unsigned kib = (size - 1) * 1024;
-    bool     ok  = make_fat(partition, kib, fat, opt->label) && copy_tree_to_fat(partition, opt->root) &&
-                   assemble_disk(opt->output, partition, (uint64_t)size * 1024 * 1024,
-                                 (uint8_t)(opt->type >= 0 ? opt->type : 0xEF));
-
-    unlink(partition);
-
-    return ok ? 0 : 1;
-}
-
-static int make_floppy(const options *opt)
-{
-    unlink(opt->output);
-
-    return make_fat(opt->output, 1440, 12, opt->label) && copy_tree_to_fat(opt->output, opt->root) ? 0 : 1;
-}
-
 static int make_iso(const options *opt)
 {
     char efi_dir[4096];
@@ -275,19 +429,19 @@ static int make_iso(const options *opt)
     snprintf(boot_image, sizeof(boot_image), "%s.efiboot.tmp", opt->output);
 
     // The El Torito image only needs the EFI directory: the loader reads everything else from the ISO9660 tree.
-    uint64_t needed = tree_size(efi_dir);
-    unsigned kib    = (unsigned)(needed / 1024 * 5 / 4) + 512;
+    uint64_t bytes = (tree_size(efi_dir) * 5 / 4 + (512u << 10)) / 512 * 512;
 
-    if(kib < 1440) kib = 1440;
+    if(bytes < 1474560) bytes = 1474560;
 
-    bool ok = make_fat(boot_image, kib, 12, "EFIBOOT");
+    int        fd   = create_image(boot_image, bytes);
+    image_part part = {fd, 0};
 
-    if(ok)
-    {
-        char *argv[] = {"mcopy", "-s", "-Q", "-i", boot_image, efi_dir, "::/", NULL};
+    if(fd < 0) return 1;
 
-        ok = run(argv);
-    }
+    fs_device device = part_device(&part, bytes);
+    bool      ok = format(&device, bytes == 1474560 ? "fat12" : NULL, "EFIBOOT", 0) && fill(&device, efi_dir, "EFI");
+
+    ok = close(fd) == 0 && ok;
 
     if(ok)
     {
@@ -347,8 +501,8 @@ int main(int argc, char *argv[])
             opt.label = value;
         else if(!strcmp(arg, "--size"))
             opt.size_mib = (unsigned)strtoul(value, NULL, 10);
-        else if(!strcmp(arg, "--fat"))
-            opt.fat = (unsigned)strtoul(value, NULL, 10);
+        else if(!strcmp(arg, "--fs"))
+            opt.fs = value;
         else if(!strcmp(arg, "--type"))
             opt.type = (int)strtol(value, NULL, 16);
         else
@@ -358,14 +512,14 @@ int main(int argc, char *argv[])
         }
     }
 
-    if(!opt.output || !opt.root || (opt.fat && opt.fat != 12 && opt.fat != 16 && opt.fat != 32))
+    bool known_fs = !opt.fs || !strcmp(opt.fs, "fat12") || !strcmp(opt.fs, "fat16") || !strcmp(opt.fs, "fat32") ||
+                    !strcmp(opt.fs, "exfat");
+
+    if(!opt.output || !opt.root || !known_fs)
     {
         usage();
         return 2;
     }
-
-    // mtools refuses filesystems whose geometry does not match a real floppy or disk without this.
-    setenv("MTOOLS_SKIP_CHECK", "1", 1);
 
     if(!strcmp(opt.command, "disk")) return make_disk(&opt);
     if(!strcmp(opt.command, "floppy")) return make_floppy(&opt);

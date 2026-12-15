@@ -20,3 +20,4 @@
 # mkimage: builds disk, floppy and CD images from a staging directory.
 
 add_executable(mkimage mkimage.c)
+target_link_libraries(mkimage PRIVATE dos64_fs)
