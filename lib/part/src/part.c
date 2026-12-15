@@ -223,10 +223,158 @@ part_status part_scan(part_read read, void *context, uint32_t sector_size, uint6
     return status == PART_OK && s.truncated ? PART_TOO_MANY : status;
 }
 
+/** The fields of a GPT header DOS64 uses. */
+typedef struct
+{
+    uint64_t alternate;
+    uint64_t first_usable;
+    uint64_t last_usable;
+    uint8_t  disk_guid[16];
+    uint64_t entries_lba;
+    uint32_t entry_count;
+    uint32_t entry_size;
+    uint32_t entries_crc;
+} gpt_header;
+
+#define GPT_MAX_ENTRIES 1024
+
+/** Reads and checks the GPT header at @p lba. */
+static part_status read_header(scan *s, uint64_t lba, uint8_t *sector, gpt_header *h, bool *valid)
+{
+    *valid = false;
+
+    if(lba >= s->disk_sectors) return PART_OK;
+
+    if(!s->read(s->context, lba, 1, sector)) return PART_IO_ERROR;
+
+    if(base_memcmp(sector, "EFI PART", 8)) return PART_OK;
+
+    uint32_t size = get32(sector + 12);
+    uint32_t crc  = get32(sector + 16);
+
+    if(size < 92 || size > s->sector_size) return PART_OK;
+
+    // The header CRC covers the header with its own CRC field zeroed.
+    uint8_t copy[MAX_SECTOR_SIZE];
+
+    base_memcpy(copy, sector, size);
+    base_memset(copy + 16, 0, 4);
+
+    if(base_crc32(0, copy, size) != crc || get64(sector + 24) != lba) return PART_OK;
+
+    h->alternate    = get64(sector + 32);
+    h->first_usable = get64(sector + 40);
+    h->last_usable  = get64(sector + 48);
+    base_memcpy(h->disk_guid, sector + 56, 16);
+    h->entries_lba = get64(sector + 72);
+    h->entry_count = get32(sector + 80);
+    h->entry_size  = get32(sector + 84);
+    h->entries_crc = get32(sector + 88);
+
+    uint64_t entry_sectors = ((uint64_t)h->entry_count * h->entry_size + s->sector_size - 1) / s->sector_size;
+
+    *valid = h->first_usable <= h->last_usable && h->last_usable < s->disk_sectors && h->entry_size >= 128 &&
+             h->entry_size <= s->sector_size && s->sector_size % h->entry_size == 0 &&
+             h->entry_count <= GPT_MAX_ENTRIES && fits(s, h->entries_lba, entry_sectors ? entry_sectors : 1);
+
+    return PART_OK;
+}
+
+/**
+ * Walks the entry array. With @p collect false, only checks its CRC; with it true, adds the partitions.
+ */
+static part_status walk_entries(scan *s, const gpt_header *h, uint8_t *sector, bool collect, bool *crc_ok)
+{
+    uint32_t per_sector = s->sector_size / h->entry_size;
+    uint32_t crc        = 0;
+    uint32_t index      = 0;
+
+    for(uint64_t lba = h->entries_lba; index < h->entry_count; lba++)
+    {
+        if(!s->read(s->context, lba, 1, sector)) return PART_IO_ERROR;
+
+        for(uint32_t i = 0; i < per_sector && index < h->entry_count; i++, index++)
+        {
+            const uint8_t *e = sector + i * h->entry_size;
+
+            crc = base_crc32(crc, e, h->entry_size);
+
+            if(!collect) continue;
+
+            static const uint8_t unused[16] = {0};
+
+            if(!base_memcmp(e, unused, 16)) continue;
+
+            uint64_t first = get64(e + 32), last = get64(e + 40);
+
+            if(first < h->first_usable || last > h->last_usable || first > last) continue;
+
+            part_entry p = {.first      = first,
+                            .sectors    = last - first + 1,
+                            .number     = index + 1,
+                            .type       = PART_TYPE_GPT,
+                            .attributes = get64(e + 48)};
+
+            base_memcpy(p.type_guid, e, 16);
+            base_memcpy(p.unique_guid, e + 16, 16);
+
+            for(int c = 0; c < 36; c++) p.name[c] = (uint16_t)(e[56 + c * 2] | e[57 + c * 2] << 8);
+
+            add(s, &p);
+        }
+    }
+
+    *crc_ok = crc == h->entries_crc;
+
+    return PART_OK;
+}
+
+/** Tries the header at @p lba: valid header and entries with the right CRC. */
+static part_status try_table(scan *s, uint64_t lba, uint8_t *sector, gpt_header *h, bool *usable)
+{
+    bool        valid  = false;
+    bool        crc_ok = false;
+    part_status status = read_header(s, lba, sector, h, &valid);
+
+    *usable = false;
+
+    if(status != PART_OK || !valid) return status;
+
+    status = walk_entries(s, h, sector, false, &crc_ok);
+
+    *usable = status == PART_OK && crc_ok;
+
+    return status;
+}
+
 static part_status scan_gpt(scan *s, uint8_t *sector)
 {
-    (void)sector;
-    s->table->scheme = PART_SCHEME_GPT;
+    gpt_header  h;
+    bool        usable;
+    part_status status = try_table(s, 1, sector, &h, &usable);
 
-    return PART_CORRUPT;
+    if(status != PART_OK) return status;
+
+    if(!usable)
+    {
+        // The backup is where the primary header says, or in the last sector when the primary is unreadable.
+        status = try_table(s, s->disk_sectors - 1, sector, &h, &usable);
+
+        if(status != PART_OK) return status;
+
+        if(!usable)
+        {
+            s->table->scheme = PART_SCHEME_GPT;
+            return PART_CORRUPT;
+        }
+
+        s->table->gpt_from_backup = true;
+    }
+
+    s->table->scheme = PART_SCHEME_GPT;
+    base_memcpy(s->table->disk_guid, h.disk_guid, 16);
+
+    bool crc_ok;
+
+    return walk_entries(s, &h, sector, true, &crc_ok);
 }

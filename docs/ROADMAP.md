@@ -96,7 +96,7 @@ console is drawn on a framebuffer.)
 - [x] AHCI read and write DMA, interrupt-driven
 - [x] ATAPI over AHCI: READ(10), READ TOC, media change
 - [x] MBR partitions, including extended and logical (parser in `lib/part`, unit tested)
-- [ ] GPT partitions, including CRC checks
+- [x] GPT partitions, including CRC checks
 - [x] RAM disk driver
 - [ ] Drive letter assignment in DOS order; boot drive from `BootInfo`
 
