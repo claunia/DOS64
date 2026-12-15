@@ -1,0 +1,136 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * This file is part of DOS64.
+ * Copyright (c) 2026 Natalia Portillo.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+/**
+ * @file block.h
+ * @brief Block devices: disks, CD-ROMs, RAM disks and partitions.
+ *
+ * Drivers register a block_device with their operations. Everything else reads and writes sectors through
+ * block_submit() and its helpers, which check the request and pass partitions on to their disk with the partition's
+ * offset added. Requests are synchronous; the system runs one thing at a time.
+ */
+
+#ifndef DOS64_KERNEL_BLOCK_BLOCK_H
+#define DOS64_KERNEL_BLOCK_BLOCK_H
+
+#include <stdbool.h>
+#include <stdint.h>
+
+#define BLOCK_MAX_DEVICES 64
+#define BLOCK_NAME_MAX    16
+
+typedef enum
+{
+    BLOCK_OK = 0,
+    BLOCK_ERROR,            ///< The device reported an error.
+    BLOCK_NO_MEDIA,         ///< No disc or disk is inserted.
+    BLOCK_MEDIA_CHANGED,    ///< The media was changed since it was last used; the request was not done.
+    BLOCK_WRITE_PROTECTED,  ///< The device or media cannot be written.
+    BLOCK_OUT_OF_RANGE,     ///< The sectors are past the end of the device.
+    BLOCK_TIMEOUT,          ///< The device did not answer in time.
+    BLOCK_UNSUPPORTED       ///< The device cannot do that.
+} block_status;
+
+typedef enum
+{
+    BLOCK_DISK,
+    BLOCK_CDROM,
+    BLOCK_FLOPPY,
+    BLOCK_RAM,
+    BLOCK_PARTITION
+} block_kind;
+
+typedef enum
+{
+    BLOCK_READ,
+    BLOCK_WRITE,
+    BLOCK_FLUSH
+} block_operation;
+
+typedef struct block_device block_device;
+
+/** One transfer. */
+typedef struct
+{
+    block_operation operation;
+    uint64_t        sector;  ///< First sector, relative to the device.
+    uint32_t        count;   ///< Number of sectors.
+    void           *buffer;  ///< count * sector_size bytes; any kernel address.
+} block_request;
+
+/** What a driver implements. */
+typedef struct
+{
+    block_status (*submit)(block_device *device, const block_request *request);
+
+    /** Optional: checks removable media, updating media_present, sectors and generation. */
+    block_status (*check_media)(block_device *device);
+} block_operations;
+
+struct block_device
+{
+    char                    name[BLOCK_NAME_MAX];
+    block_kind              kind;
+    uint32_t                sector_size;
+    uint64_t                sectors;
+    bool                    removable;
+    bool                    read_only;
+    bool                    media_present;
+    uint32_t                generation;  ///< Changes whenever the media is changed; caches compare it.
+    const block_operations *operations;
+    void                   *driver;
+
+    // Partitions only.
+    block_device *parent;
+    uint64_t      first_sector;        ///< Of the parent.
+    uint8_t       partition_type;      ///< MBR type, or 0xEE for GPT partitions.
+    uint8_t       partition_guid[16];  ///< GPT partition type GUID.
+    bool          partition_logical;   ///< In an extended partition.
+    uint32_t      partition_number;    ///< 1-based, in table order: primaries 1-4, logicals from 5, GPT entries.
+};
+
+/** Adds a device. Its name must be unique. Returns false when the table is full. */
+bool block_register(block_device *device);
+
+/** Removes a device, and its partitions, from the table. */
+void block_unregister(block_device *device);
+
+uint32_t      block_count(void);
+block_device *block_get(uint32_t index);
+block_device *block_find(const char *name);
+
+/** Does a request, after checking it, on the device or, for a partition, its disk. */
+block_status block_submit(block_device *device, const block_request *request);
+
+block_status block_read(block_device *device, uint64_t sector, uint32_t count, void *buffer);
+block_status block_write(block_device *device, uint64_t sector, uint32_t count, const void *buffer);
+block_status block_flush(block_device *device);
+
+/** Checks removable media; for fixed devices returns BLOCK_OK at once. */
+block_status block_check_media(block_device *device);
+
+/**
+ * Creates and registers a partition of @p parent named <parent>p<number>.
+ * @return The partition, or NULL when it does not fit in the disk or memory is short.
+ */
+block_device *block_add_partition(block_device *parent, uint32_t number, uint64_t first_sector, uint64_t sectors);
+
+/** A short English description of a status. */
+const char *block_status_text(block_status status);
+
+#endif  // DOS64_KERNEL_BLOCK_BLOCK_H

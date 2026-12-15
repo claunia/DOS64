@@ -1,0 +1,176 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * This file is part of DOS64.
+ * Copyright (c) 2026 Natalia Portillo.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+/**
+ * @file block.c
+ * @brief Block devices: disks, CD-ROMs, RAM disks and partitions.
+ */
+
+#include <base/format.h>
+#include <base/string.h>
+
+#include "block/block.h"
+#include "core/log.h"
+#include "mm/kheap.h"
+
+static block_device *devices[BLOCK_MAX_DEVICES];
+static uint32_t      device_count;
+
+const char *block_status_text(block_status status)
+{
+    switch(status)
+    {
+        case BLOCK_OK:
+            return "success";
+        case BLOCK_ERROR:
+            return "device error";
+        case BLOCK_NO_MEDIA:
+            return "no media";
+        case BLOCK_MEDIA_CHANGED:
+            return "media changed";
+        case BLOCK_WRITE_PROTECTED:
+            return "write protected";
+        case BLOCK_OUT_OF_RANGE:
+            return "sector out of range";
+        case BLOCK_TIMEOUT:
+            return "timeout";
+        case BLOCK_UNSUPPORTED:
+            return "not supported";
+    }
+
+    return "unknown error";
+}
+
+bool block_register(block_device *device)
+{
+    if(device_count == BLOCK_MAX_DEVICES || block_find(device->name)) return false;
+
+    devices[device_count++] = device;
+
+    return true;
+}
+
+void block_unregister(block_device *device)
+{
+    for(uint32_t i = 0; i < device_count;)
+    {
+        if(devices[i] == device || devices[i]->parent == device)
+        {
+            base_memmove(&devices[i], &devices[i + 1], (device_count - i - 1) * sizeof(devices[0]));
+            device_count--;
+        }
+        else
+            i++;
+    }
+}
+
+uint32_t block_count(void) { return device_count; }
+
+block_device *block_get(uint32_t index) { return index < device_count ? devices[index] : NULL; }
+
+block_device *block_find(const char *name)
+{
+    for(uint32_t i = 0; i < device_count; i++)
+        if(!base_strcmp(devices[i]->name, name)) return devices[i];
+
+    return NULL;
+}
+
+block_status block_submit(block_device *device, const block_request *request)
+{
+    if(request->operation != BLOCK_FLUSH)
+    {
+        if(!request->count) return BLOCK_OK;
+
+        if(request->sector >= device->sectors || request->count > device->sectors - request->sector)
+            return BLOCK_OUT_OF_RANGE;
+    }
+
+    if(request->operation == BLOCK_WRITE && device->read_only) return BLOCK_WRITE_PROTECTED;
+
+    if(device->parent)
+    {
+        block_request on_parent = *request;
+
+        on_parent.sector += device->first_sector;
+
+        return block_submit(device->parent, &on_parent);
+    }
+
+    if(device->removable && !device->media_present) return BLOCK_NO_MEDIA;
+
+    return device->operations->submit(device, request);
+}
+
+block_status block_read(block_device *device, uint64_t sector, uint32_t count, void *buffer)
+{
+    block_request request = {BLOCK_READ, sector, count, buffer};
+
+    return block_submit(device, &request);
+}
+
+block_status block_write(block_device *device, uint64_t sector, uint32_t count, const void *buffer)
+{
+    block_request request = {BLOCK_WRITE, sector, count, (void *)buffer};
+
+    return block_submit(device, &request);
+}
+
+block_status block_flush(block_device *device)
+{
+    block_request request = {BLOCK_FLUSH, 0, 0, NULL};
+
+    return block_submit(device, &request);
+}
+
+block_status block_check_media(block_device *device)
+{
+    while(device->parent) device = device->parent;
+
+    if(!device->removable || !device->operations->check_media) return BLOCK_OK;
+
+    return device->operations->check_media(device);
+}
+
+block_device *block_add_partition(block_device *parent, uint32_t number, uint64_t first_sector, uint64_t sectors)
+{
+    if(!sectors || first_sector >= parent->sectors || sectors > parent->sectors - first_sector) return NULL;
+
+    block_device *p = kzalloc(sizeof(*p));
+
+    if(!p) return NULL;
+
+    base_snprintf(p->name, sizeof(p->name), "%sp%u", parent->name, number);
+    p->kind             = BLOCK_PARTITION;
+    p->sector_size      = parent->sector_size;
+    p->sectors          = sectors;
+    p->removable        = parent->removable;
+    p->read_only        = parent->read_only;
+    p->media_present    = true;
+    p->parent           = parent;
+    p->first_sector     = first_sector;
+    p->partition_number = number;
+
+    if(!block_register(p))
+    {
+        kfree(p);
+        return NULL;
+    }
+
+    return p;
+}

@@ -90,7 +90,7 @@ console is drawn on a framebuffer.)
 ## M4. Storage
 
 - [x] PCI enumeration over ECAM (MCFG), with the legacy port I/O method as a fallback
-- [ ] Block device layer and request interface
+- [x] Block device layer and request interface
 - [ ] Buffer cache (LRU, write-back)
 - [ ] AHCI driver: port discovery and IDENTIFY
 - [ ] AHCI read and write DMA, interrupt-driven
