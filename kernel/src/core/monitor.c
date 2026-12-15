@@ -24,6 +24,7 @@
  * from deferred work. Type help for the commands.
  */
 
+#include <base/format.h>
 #include <base/string.h>
 
 #include "acpi/acpi.h"
@@ -40,6 +41,7 @@
 #include "dev/serial.h"
 #include "dev/timer.h"
 #include "fs/drives.h"
+#include "fs/vfs.h"
 #include "mm/kheap.h"
 #include "mm/pmm.h"
 #include "mm/vmm.h"
@@ -55,7 +57,7 @@ static void command_help(void)
 {
     klog("monitor", "commands: help, mem, regions, peek <address> [bytes], phys <address> [bytes], acpi, keys,");
     klog("monitor", "          screen, drives, read <drive> <sector> [bytes], time, uptime, fault, panic, reboot,");
-    klog("monitor", "          poweroff");
+    klog("monitor", "          poweroff, dir [path], type <path>, vol [drive], cd [path]");
 }
 
 /** Parses a hexadecimal number, with or without 0x, advancing @p p past it and any spaces after. */
@@ -208,6 +210,111 @@ static void command_read(const char *arguments)
     kfree(buffer);
 }
 
+static bool show_entry(void *context, const fs_entry *e)
+{
+    (void)context;
+
+    char size[24];
+
+    if(e->attributes & FS_ATTR_DIRECTORY)
+        base_strlcpy(size, "<DIR>", sizeof(size));
+    else
+        base_snprintf(size, sizeof(size), "%llu", (unsigned long long)e->size);
+
+    klog("monitor", "%-12s %12s %04u-%02u-%02u %02u:%02u  %s", e->short_name, size, e->modified.year, e->modified.month,
+         e->modified.day, e->modified.hour, e->modified.minute, e->name);
+
+    return true;
+}
+
+static void command_dir(const char *path)
+{
+    while(*path == ' ') path++;
+
+    fs_status status = vfs_list(*path ? path : ".", show_entry, NULL);
+
+    if(status != FS_OK) klog("monitor", "dir: %s", fs_status_text(status));
+}
+
+static void command_type(const char *path)
+{
+    static char buffer[4096];
+    size_t      done;
+
+    while(*path == ' ') path++;
+
+    fs_status status = vfs_read_file(path, buffer, sizeof(buffer) - 1, &done);
+
+    if(status != FS_OK)
+    {
+        klog("monitor", "type: %s", fs_status_text(status));
+        return;
+    }
+
+    buffer[done] = '\0';
+
+    for(char *line = buffer; *line;)
+    {
+        char *end = line;
+
+        while(*end && *end != '\n') end++;
+
+        char saved = *end;
+
+        *end = '\0';
+
+        if(end > line && end[-1] == '\r') end[-1] = '\0';
+
+        klog("monitor", "| %s", line);
+        line = saved ? end + 1 : end;
+    }
+}
+
+static void command_vol(const char *argument)
+{
+    while(*argument == ' ') argument++;
+
+    int drive = *argument ? base_toupper((unsigned char)*argument) - 'A' : vfs_current_drive();
+
+    fs_volume     *volume;
+    fs_volume_info info;
+    fs_status      status = vfs_volume(drive, &volume);
+
+    if(status == FS_OK) status = volume->driver->info(volume, &info);
+
+    if(status != FS_OK)
+    {
+        klog("monitor", "vol: %s", fs_status_text(status));
+        return;
+    }
+
+    klog("monitor", "%c: %s, label \"%s\", serial %04X-%04X, %llu of %llu clusters of %u bytes free", 'A' + drive,
+         info.type, info.label, info.serial >> 16, info.serial & 0xFFFF, (unsigned long long)info.free_clusters,
+         (unsigned long long)info.clusters, info.cluster_size);
+}
+
+static void command_cd(const char *path)
+{
+    while(*path == ' ') path++;
+
+    if(!*path)
+    {
+        klog("monitor", "%c:%s", 'A' + vfs_current_drive(), vfs_current_directory(vfs_current_drive()));
+        return;
+    }
+
+    // "D:" alone changes the current drive, as in DOS.
+    if(path[1] == ':' && !path[2])
+    {
+        if(!vfs_set_current_drive(base_toupper((unsigned char)path[0]) - 'A')) klog("monitor", "cd: invalid drive");
+        return;
+    }
+
+    fs_status status = vfs_change_directory(path);
+
+    if(status != FS_OK) klog("monitor", "cd: %s", fs_status_text(status));
+}
+
 static void command_regions(void)
 {
     static const char *const   names[] = {"?",          "usable",   "reclaimable",  "runtime code", "runtime data",
@@ -315,6 +422,14 @@ static void execute(void)
         command_screen();
     else if(!base_strcmp(line, "drives"))
         command_drives();
+    else if(!base_strncmp(line, "dir", 3) && (line[3] == ' ' || !line[3]))
+        command_dir(line + 3);
+    else if(!base_strncmp(line, "type ", 5))
+        command_type(line + 5);
+    else if(!base_strncmp(line, "vol", 3) && (line[3] == ' ' || !line[3]))
+        command_vol(line + 3);
+    else if(!base_strncmp(line, "cd", 2) && (line[2] == ' ' || !line[2]))
+        command_cd(line + 2);
     else if(!base_strncmp(line, "read ", 5))
         command_read(line + 5);
     else if(!base_strcmp(line, "mem"))
