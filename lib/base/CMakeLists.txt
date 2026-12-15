@@ -19,7 +19,7 @@
 #
 # lib/base: freestanding memory, string and formatting helpers used by every other module.
 
-add_library(dos64_base STATIC src/format.c src/string.c)
+add_library(dos64_base STATIC src/crc32.c src/format.c src/string.c)
 target_include_directories(dos64_base PUBLIC include)
 
 if(DOS64_HOST)

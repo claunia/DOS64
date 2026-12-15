@@ -19,4 +19,4 @@
 #
 # Unit tests for lib/base.
 
-dos64_add_unit_test(base_tests SOURCES format_tests.cpp string_tests.cpp LIBRARIES dos64_base)
+dos64_add_unit_test(base_tests SOURCES crc32_tests.cpp format_tests.cpp string_tests.cpp LIBRARIES dos64_base)
