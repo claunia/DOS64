@@ -100,5 +100,37 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *system_table)
 
     if(EFI_ERROR(status)) return fail(status);
 
+    // The map is fetched once here to size the boot information; the final one is taken right before leaving the
+    // boot services.
+    static const EFI_GUID         gop_guid = EFI_GRAPHICS_OUTPUT_PROTOCOL_GUID;
+    efi_memory_map                map      = {0};
+    dos64_boot_info              *info     = NULL;
+    EFI_GRAPHICS_OUTPUT_PROTOCOL *gop      = NULL;
+
+    status = memory_map_get(&map);
+
+    if(!EFI_ERROR(status)) status = info_create((uint32_t)MEMORY_DESCRIPTOR_COUNT(&map) + 64, &info);
+
+    if(EFI_ERROR(status))
+    {
+        log_error("cannot collect the memory map: %s", efi_status_text(status));
+        return fail(status);
+    }
+
+    if(EFI_ERROR(BS->LocateProtocol(&gop_guid, NULL, (void **)&gop))) gop = NULL;
+
+    info_set_framebuffer(info, gop);
+
+    dos64_memory_region *regions = (dos64_memory_region *)(info + 1);
+    uint32_t             count   = memory_map_convert(&map, regions, (uint32_t)MEMORY_DESCRIPTOR_COUNT(&map) + 64);
+    uint64_t             free    = 0;
+
+    for(uint32_t i = 0; i < count; i++)
+        if(regions[i].type == DOS64_MEMORY_USABLE || regions[i].type == DOS64_MEMORY_RECLAIMABLE)
+            free += regions[i].pages;
+
+    log_info("memory map: %llu descriptors, %u regions, %llu MiB usable",
+             (unsigned long long)MEMORY_DESCRIPTOR_COUNT(&map), count, (unsigned long long)(free / 256));
+
     return EFI_SUCCESS;
 }

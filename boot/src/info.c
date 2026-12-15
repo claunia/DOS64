@@ -1,0 +1,162 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * This file is part of DOS64.
+ * Copyright (c) 2026 Natalia Portillo.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+/**
+ * @file info.c
+ * @brief Filling the boot information for the kernel.
+ */
+
+#include <base/string.h>
+
+#include "loader.h"
+#include "log.h"
+
+/** Copies the device path of the boot volume, including its end node. */
+static void copy_boot_device_path(dos64_boot_info *info)
+{
+    static const EFI_GUID      loaded_image_guid = EFI_LOADED_IMAGE_PROTOCOL_GUID;
+    static const EFI_GUID      device_path_guid  = EFI_DEVICE_PATH_PROTOCOL_GUID;
+    EFI_LOADED_IMAGE_PROTOCOL *loaded_image;
+    EFI_DEVICE_PATH_PROTOCOL  *path;
+
+    if(EFI_ERROR(BS->HandleProtocol(IMAGE, &loaded_image_guid, (void **)&loaded_image)) ||
+       EFI_ERROR(BS->HandleProtocol(loaded_image->DeviceHandle, &device_path_guid, (void **)&path)))
+    {
+        log_info("boot device path: none");
+        return;
+    }
+
+    const uint8_t *node = (const uint8_t *)path;
+    uint32_t       size = 0;
+
+    for(;;)
+    {
+        uint16_t length = (uint16_t)(node[size + 2] | node[size + 3] << 8);
+
+        if(length < 4 || size + length > DOS64_BOOT_DEVICE_PATH_MAX)
+        {
+            log_info("boot device path: too long or malformed, not passed on");
+            return;
+        }
+
+        size += length;
+
+        if(node[size - length] == EFI_DEVICE_PATH_END_TYPE) break;
+    }
+
+    base_memcpy(info->boot_device_path, path, size);
+    info->boot_device_path_size = size;
+    log_info("boot device path: %u bytes", size);
+}
+
+/** Finds the ACPI and SMBIOS entry points among the configuration tables. */
+static void find_tables(dos64_boot_info *info)
+{
+    static const EFI_GUID acpi20  = EFI_ACPI_20_TABLE_GUID;
+    static const EFI_GUID acpi10  = EFI_ACPI_10_TABLE_GUID;
+    static const EFI_GUID smbios  = EFI_SMBIOS_TABLE_GUID;
+    static const EFI_GUID smbios3 = EFI_SMBIOS3_TABLE_GUID;
+
+    for(UINTN i = 0; i < ST->NumberOfTableEntries; i++)
+    {
+        const EFI_CONFIGURATION_TABLE *t     = &ST->ConfigurationTable[i];
+        uint64_t                       table = (uint64_t)t->VendorTable;
+
+        if(guid_equal(&t->VendorGuid, &acpi20))
+        {
+            info->acpi_rsdp    = table;
+            info->acpi_version = 2;
+        }
+        else if(guid_equal(&t->VendorGuid, &acpi10) && info->acpi_version < 2)
+        {
+            info->acpi_rsdp    = table;
+            info->acpi_version = 1;
+        }
+        else if(guid_equal(&t->VendorGuid, &smbios))
+            info->smbios = table;
+        else if(guid_equal(&t->VendorGuid, &smbios3))
+            info->smbios3 = table;
+    }
+
+    log_info("ACPI %u RSDP at %llx, SMBIOS at %llx, SMBIOS 3 at %llx", info->acpi_version,
+             (unsigned long long)info->acpi_rsdp, (unsigned long long)info->smbios, (unsigned long long)info->smbios3);
+}
+
+EFI_STATUS info_create(uint32_t map_capacity, dos64_boot_info **out)
+{
+    uint64_t             bytes = sizeof(dos64_boot_info) + (uint64_t)map_capacity * sizeof(dos64_memory_region);
+    EFI_PHYSICAL_ADDRESS physical;
+    EFI_STATUS           status = BS->AllocatePages(AllocateAnyPages, LOADER_MEMORY_BOOT_INFO, PAGES(bytes), &physical);
+
+    if(EFI_ERROR(status)) return status;
+
+    dos64_boot_info *info = (dos64_boot_info *)physical;
+
+    base_memset(info, 0, PAGES(bytes) * PAGE_SIZE);
+    info->magic         = DOS64_BOOTINFO_MAGIC;
+    info->version       = DOS64_BOOTINFO_VERSION;
+    info->size          = sizeof(dos64_boot_info);
+    info->uefi_revision = ST->Hdr.Revision;
+
+    find_tables(info);
+    copy_boot_device_path(info);
+
+    *out = info;
+
+    return EFI_SUCCESS;
+}
+
+void info_set_framebuffer(dos64_boot_info *info, EFI_GRAPHICS_OUTPUT_PROTOCOL *gop)
+{
+    dos64_framebuffer *fb = &info->framebuffer;
+
+    base_memset(fb, 0, sizeof(*fb));
+
+    if(!gop) return;
+
+    const EFI_GRAPHICS_OUTPUT_MODE_INFORMATION *mode = gop->Mode->Info;
+
+    switch(mode->PixelFormat)
+    {
+        case PixelRedGreenBlueReserved8BitPerColor:
+            fb->format = DOS64_FRAMEBUFFER_RGBX;
+            break;
+        case PixelBlueGreenRedReserved8BitPerColor:
+            fb->format = DOS64_FRAMEBUFFER_BGRX;
+            break;
+        case PixelBitMask:
+            fb->format        = DOS64_FRAMEBUFFER_BITMASK;
+            fb->red_mask      = mode->PixelInformation.RedMask;
+            fb->green_mask    = mode->PixelInformation.GreenMask;
+            fb->blue_mask     = mode->PixelInformation.BlueMask;
+            fb->reserved_mask = mode->PixelInformation.ReservedMask;
+            break;
+        default:
+            // Blt-only modes have no framebuffer the kernel could draw into.
+            return;
+    }
+
+    fb->base   = gop->Mode->FrameBufferBase;
+    fb->size   = gop->Mode->FrameBufferSize;
+    fb->width  = mode->HorizontalResolution;
+    fb->height = mode->VerticalResolution;
+    fb->pitch  = mode->PixelsPerScanLine * 4;
+
+    log_info("framebuffer %ux%u, pitch %u, format %u, at %llx", fb->width, fb->height, fb->pitch, fb->format,
+             (unsigned long long)fb->base);
+}

@@ -24,6 +24,7 @@
 #ifndef DOS64_BOOT_LOADER_H
 #define DOS64_BOOT_LOADER_H
 
+#include <bootinfo.h>
 #include <efi.h>
 
 /// Memory types the loader allocates with, so the kernel can tell its own memory apart in the memory map.
@@ -46,6 +47,24 @@ typedef struct
     uint64_t entry;     ///< Virtual address of the entry point.
 } loaded_kernel;
 
+/** A UEFI memory map in a buffer from AllocatePool. */
+typedef struct
+{
+    EFI_MEMORY_DESCRIPTOR *descriptors;
+    UINTN                  size;      ///< Bytes used.
+    UINTN                  capacity;  ///< Bytes allocated.
+    UINTN                  key;
+    UINTN                  descriptor_size;
+    uint32_t               descriptor_version;
+} efi_memory_map;
+
+/// The descriptor at @p index; descriptors may be larger than EFI_MEMORY_DESCRIPTOR.
+#define MEMORY_DESCRIPTOR(map, index) \
+    ((EFI_MEMORY_DESCRIPTOR *)((uint8_t *)(map)->descriptors + (index) * (map)->descriptor_size))
+
+/// Number of descriptors in a memory map.
+#define MEMORY_DESCRIPTOR_COUNT(map) ((map)->size / (map)->descriptor_size)
+
 extern EFI_SYSTEM_TABLE  *ST;     ///< The UEFI system table.
 extern EFI_BOOT_SERVICES *BS;     ///< The UEFI boot services, until ExitBootServices.
 extern EFI_HANDLE         IMAGE;  ///< The loader's own image handle.
@@ -67,5 +86,27 @@ EFI_STATUS file_read(EFI_FILE_PROTOCOL *root, const CHAR16 *path, void **data, U
 
 /** Lays out and relocates the kernel image read from disk. */
 EFI_STATUS kernel_load(const void *file, UINTN size, loaded_kernel *kernel);
+
+/**
+ * Gets the current UEFI memory map, growing the buffer when needed. The buffer keeps room for a few more descriptors,
+ * so that the map can be fetched again after an allocation without allocating.
+ */
+EFI_STATUS memory_map_get(efi_memory_map *map);
+
+/**
+ * Converts a UEFI memory map to DOS64 regions sorted by address, merging adjacent regions of the same type and
+ * attributes.
+ * @return The number of regions written, at most @p capacity.
+ */
+uint32_t memory_map_convert(const efi_memory_map *map, dos64_memory_region *regions, uint32_t capacity);
+
+/**
+ * Allocates the boot information and room for a memory map of @p map_capacity regions after it, and fills in the
+ * header, the UEFI revision, the ACPI and SMBIOS tables and the boot device path.
+ */
+EFI_STATUS info_create(uint32_t map_capacity, dos64_boot_info **info);
+
+/** Records the current mode of the graphics output, or no framebuffer when @p gop is NULL. */
+void info_set_framebuffer(dos64_boot_info *info, EFI_GRAPHICS_OUTPUT_PROTOCOL *gop);
 
 #endif  // DOS64_BOOT_LOADER_H
