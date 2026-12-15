@@ -20,5 +20,6 @@
 # Portable freestanding libraries, built for the target and for the host.
 
 add_subdirectory(base)
+add_subdirectory(cpi)
 add_subdirectory(pe)
 add_subdirectory(mm)
