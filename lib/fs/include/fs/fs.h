@@ -199,6 +199,9 @@ extern "C"
     /** The ISO9660 filesystem driver, read only. */
     extern const fs_driver fs_iso9660_driver;
 
+    /** The exFAT filesystem driver. */
+    extern const fs_driver fs_exfat_driver;
+
 #ifdef __cplusplus
 }
 #endif

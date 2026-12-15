@@ -509,3 +509,12 @@ short name of an entry is its ISO9660 name under Rock Ridge, or its own name und
 that is a valid 8.3 name; otherwise it is a `~N` alias made as on FAT, against the names given earlier in the same
 directory. Aliases therefore depend only on the order of the directory, which never changes on a CD. A real name that
 looks like an alias given earlier can still collide with it.
+
+### D015: exFAT reading and its short names
+
+2026-12-15. exFAT keeps no 8.3 names, but the classic DOS calls need them, so exFAT listings give aliases the same way
+as CDs (D014). On a volume that changes, an alias can change when an entry earlier in the directory is created or
+deleted, as with any name generated at listing time. Entry sets with a wrong checksum are skipped rather than failing
+the listing, and a main boot region with a wrong checksum is not mounted. The exFAT test image is written by the Linux
+exFAT driver through udisks and kept compressed in the repository, since no tool adds files to exFAT without
+mounting it.

@@ -23,8 +23,10 @@ set(DOS64_FS_IMAGES "${CMAKE_CURRENT_BINARY_DIR}/images")
 
 add_custom_command(OUTPUT "${DOS64_FS_IMAGES}/fat32.img" "${DOS64_FS_IMAGES}/plain.iso"
     "${DOS64_FS_IMAGES}/joliet.iso" "${DOS64_FS_IMAGES}/rockridge.iso" "${DOS64_FS_IMAGES}/eltorito.iso"
+    "${DOS64_FS_IMAGES}/exfat.img"
     COMMAND "${CMAKE_CURRENT_SOURCE_DIR}/images/make-images.sh" "${DOS64_FS_IMAGES}"
     DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/images/make-images.sh" "${CMAKE_CURRENT_SOURCE_DIR}/images/content.sh"
+        "${CMAKE_CURRENT_SOURCE_DIR}/images/exfat.img.xz"
     COMMENT "Building filesystem test images"
     VERBATIM)
 add_custom_target(fs_test_images DEPENDS "${DOS64_FS_IMAGES}/fat32.img")
@@ -32,6 +34,7 @@ add_custom_target(fs_test_images DEPENDS "${DOS64_FS_IMAGES}/fat32.img")
 dos64_add_unit_test(fs_tests
     SOURCES
         eltorito_tests.cpp
+        exfat_tests.cpp
         fat_format_tests.cpp
         fat_tests.cpp
         fat_write_tests.cpp

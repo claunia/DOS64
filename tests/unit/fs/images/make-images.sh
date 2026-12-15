@@ -43,6 +43,10 @@ trap 'rm -rf "$content"' EXIT
 source "$(dirname "$0")/content.sh"
 make_content "$content"
 
+# The exFAT image comes from make-exfat-image.sh, which needs the kernel's exFAT driver, so it is kept compressed.
+python3 -c 'import lzma, sys; open(sys.argv[2], "wb").write(lzma.open(sys.argv[1]).read())' \
+    "$(dirname "$0")/exfat.img.xz" "$out/exfat.img"
+
 make_image() {
     local image="$1" fat="$2" kib="$3" label="$4"
 
