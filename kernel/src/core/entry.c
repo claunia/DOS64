@@ -36,6 +36,7 @@
 #include "core/power.h"
 #include "core/work.h"
 #include "dev/framebuffer.h"
+#include "dev/ps2kbd.h"
 #include "dev/rtc.h"
 #include "dev/serial.h"
 #include "dev/timer.h"
@@ -106,6 +107,7 @@ __attribute__((ms_abi)) _Noreturn void kernel_entry(dos64_boot_info *info)
 
     if(screen_init()) klog("console", "text screen %ux%u", screen_columns(), screen_rows());
 
+    ps2kbd_init(NULL);
     monitor_init();
     klog("kernel", "DOS64: kernel ready");
     kernel_idle();

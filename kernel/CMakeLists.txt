@@ -38,7 +38,9 @@ dos64_add_kernel_image(kernel
     src/core/work.c
     src/dev/framebuffer.c
     src/dev/hpet.c
+    src/dev/i8042.c
     src/dev/pit.c
+    src/dev/ps2kbd.c
     src/dev/rtc.c
     src/dev/serial.c
     src/dev/timer.c
@@ -63,7 +65,7 @@ foreach(height 16 8)
 endforeach()
 
 target_include_directories(kernel PRIVATE src "${PROJECT_SOURCE_DIR}/boot/include")
-target_link_libraries(kernel PRIVATE dos64_base dos64_mm)
+target_link_libraries(kernel PRIVATE dos64_base dos64_kbd dos64_mm)
 
 # Frame pointers let the panic screen walk the stack.
 target_compile_options(kernel PRIVATE -fno-omit-frame-pointer)
