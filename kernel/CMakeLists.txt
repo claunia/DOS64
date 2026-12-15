@@ -27,6 +27,8 @@ dos64_add_kernel_image(kernel
     src/arch/isr.S
     src/core/entry.c
     src/core/log.c
+    src/dev/font8x16.c
+    src/dev/framebuffer.c
     src/dev/serial.c)
 target_include_directories(kernel PRIVATE src "${PROJECT_SOURCE_DIR}/boot/include")
 target_link_libraries(kernel PRIVATE dos64_base)
