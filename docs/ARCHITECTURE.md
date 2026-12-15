@@ -493,3 +493,10 @@ imported in `third_party/cpidos`. The kernel's built-in code page 437 fonts, 8x1
 2026-12-15. The loader picks the mode closest to 1280x800 unless `LOADER.INI` says otherwise. The console draws text
 modes at integer scales, centred: 80x25 with the 8x16 font is 640x400 pixels, so 1280x800 shows it at exactly twice
 its size, filling the screen. Panels with other sizes usually offer 1280x1024 or larger, which also scale by two.
+
+### D013: MSI for PCI interrupts; bounce buffers for disk DMA
+
+2026-12-15. Without an ACPI AML interpreter the kernel cannot read the PCI interrupt routing (`_PRT`), so PCI
+drivers use MSI, and poll on the 1 ms timer tick when a device has no MSI. Disk drivers move data through a bounce
+buffer below 4 GiB (64 KiB per AHCI port): any caller buffer then works whatever its alignment, location or physical
+contiguity, at the cost of one copy. Drivers can switch to direct DMA later where that copy matters.
