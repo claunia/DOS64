@@ -25,6 +25,7 @@ add_library(dos64_fs STATIC
     src/exfat.c
     src/fat.c
     src/fat_format.c
+    src/format_common.c
     src/fs.c
     src/iso9660.c
     src/names.c

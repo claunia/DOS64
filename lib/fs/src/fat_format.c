@@ -31,6 +31,8 @@
 
 #include <fs/format.h>
 
+#include "format_common.h"
+
 /** The layout DOS gives floppies of standard sizes. */
 typedef struct
 {
@@ -145,30 +147,6 @@ static uint32_t fit(layout *l)
 /** The type the cluster count makes, as the driver decides when mounting. */
 static uint32_t type_of(uint32_t clusters) { return clusters < 4085 ? 12 : clusters < 65525 ? 16 : 32; }
 
-static const uint8_t boot_program[] = {
-    0xFA,              // cli
-    0x31, 0xC0,        // xor ax, ax
-    0x8E, 0xD8,        // mov ds, ax
-    0x8E, 0xD0,        // mov ss, ax
-    0xBC, 0x00, 0x7C,  // mov sp, 0x7C00
-    0xFB,              // sti
-    0xBE, 0x00, 0x00,  // mov si, message (patched)
-    0xBB, 0x07, 0x00,  // mov bx, 7
-    0xAC,              // next: lodsb
-    0x84, 0xC0,        // test al, al
-    0x74, 0x06,        // jz wait
-    0xB4, 0x0E,        // mov ah, 0x0E
-    0xCD, 0x10,        // int 0x10
-    0xEB, 0xF5,        // jmp next
-    0x31, 0xC0,        // wait: xor ax, ax
-    0xCD, 0x16,        // int 0x16
-    0xCD, 0x19,        // int 0x19
-    0xEB, 0xFE,        // jmp $
-};
-
-static const char boot_message[] = "\r\nThis disk does not start on a BIOS computer. DOS64 starts from UEFI firmware."
-                                   "\r\nPress any key to restart.\r\n";
-
 static void fill_boot_sector(uint8_t *boot, const layout *l, const fs_fat_format_options *o, uint32_t serial)
 {
     uint32_t code = l->type == 32 ? 90 : 62, extended = l->type == 32 ? 64 : 36;
@@ -210,11 +188,7 @@ static void fill_boot_sector(uint8_t *boot, const layout *l, const fs_fat_format
     base_memcpy(boot + extended + 7, "NO NAME    ", 11);
     base_memcpy(boot + extended + 18, l->type == 12 ? "FAT12   " : l->type == 16 ? "FAT16   " : "FAT32   ", 8);
 
-    uint32_t message = code + (uint32_t)sizeof(boot_program);
-
-    base_memcpy(boot + code, boot_program, sizeof(boot_program));
-    put16(boot + code + 12, 0x7C00 + message);
-    base_memcpy(boot + message, boot_message, sizeof(boot_message));
+    fs_boot_program(boot + code, code);
     boot[510] = 0x55;
     boot[511] = 0xAA;
 }
@@ -227,19 +201,6 @@ static void fill_fsinfo(uint8_t *sector, const layout *l)
     put32(sector + 488, l->clusters - 1);  // The root directory has cluster 2.
     put32(sector + 492, 3);
     put32(sector + 508, 0xAA550000);
-}
-
-/** The serial number DOS makes from the date and time of formatting. */
-static uint32_t make_serial(const fs_device *device)
-{
-    fs_time t = {2026, 1, 1, 0, 0, 0, 0};
-
-    if(device->now) device->now(&t);
-
-    uint32_t low  = (uint32_t)(t.month << 8 | t.day) + (uint32_t)(t.second << 8 | t.hundredths);
-    uint32_t high = (uint32_t)(t.hour << 8 | t.minute) + t.year;
-
-    return (high & 0xFFFF) << 16 | (low & 0xFFFF);
 }
 
 /** Chooses the layout. Returns false when the options cannot work on this device. */
@@ -427,7 +388,7 @@ fs_status fs_fat_format(const fs_device *device, const fs_fat_format_options *op
     // The boot sector goes last, so that an interrupted format leaves no volume that looks whole.
     if(status == FS_OK)
     {
-        fill_boot_sector(sector, &l, &o, o.serial ? o.serial : make_serial(device));
+        fill_boot_sector(sector, &l, &o, o.serial ? o.serial : fs_serial_from_time(device));
 
         if(!device->write(device->context, 0, 1, sector) ||
            (l.type == 32 && !device->write(device->context, 6, 1, sector)))
