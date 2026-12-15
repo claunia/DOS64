@@ -29,12 +29,14 @@
 #include "arch/gdt.h"
 #include "arch/idt.h"
 #include "arch/irq.h"
+#include "console/con.h"
 #include "console/keyboard.h"
 #include "console/screen.h"
 #include "core/kernel.h"
 #include "core/log.h"
 #include "core/monitor.h"
 #include "core/power.h"
+#include "core/session.h"
 #include "core/work.h"
 #include "dev/framebuffer.h"
 #include "dev/rtc.h"
@@ -110,5 +112,12 @@ __attribute__((ms_abi)) _Noreturn void kernel_entry(dos64_boot_info *info)
     if(!keyboard_init()) klog("console", "no keyboard");
     monitor_init();
     klog("kernel", "DOS64: kernel ready");
+
+    if(framebuffer_available())
+    {
+        con_init();
+        session_run();
+    }
+
     kernel_idle();
 }
