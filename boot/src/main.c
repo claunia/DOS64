@@ -112,6 +112,16 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *system_table)
 
     status = file_read(root, u"\\DOS64.SYS", &kernel_file, &kernel_file_size);
 
+    // Not on the FAT volume the loader came from: on a volume only DOS64 reads, such as the ISO9660 tree of a CD.
+    if(status == EFI_NOT_FOUND)
+    {
+        EFI_HANDLE source;
+
+        status = volume_read_file("\\DOS64.SYS", &kernel_file, &kernel_file_size, &source);
+
+        if(!EFI_ERROR(status)) info_set_boot_device(source);
+    }
+
     if(EFI_ERROR(status))
     {
         log_error("cannot read \\DOS64.SYS: %s", efi_status_text(status));

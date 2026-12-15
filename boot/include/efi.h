@@ -79,6 +79,10 @@ typedef struct
     {                                 \
         0x09576E91, 0x6D3F, 0x11D2, {0x8E, 0x39, 0x00, 0xA0, 0xC9, 0x69, 0x72, 0x3B} \
     }
+#define EFI_BLOCK_IO_PROTOCOL_GUID \
+    {                              \
+        0x964E5B21, 0x6459, 0x11D2, {0x8E, 0x39, 0x00, 0xA0, 0xC9, 0x69, 0x72, 0x3B} \
+    }
 #define EFI_GRAPHICS_OUTPUT_PROTOCOL_GUID \
     {                                     \
         0x9042A9DE, 0x23DC, 0x4A38, {0x96, 0xFB, 0x7A, 0xDE, 0xD0, 0x80, 0x51, 0x6A} \
@@ -186,7 +190,43 @@ typedef struct
     uint8_t Length[2];
 } EFI_DEVICE_PATH_PROTOCOL;
 
-#define EFI_DEVICE_PATH_END_TYPE 0x7F
+#define EFI_DEVICE_PATH_END_TYPE   0x7F
+#define EFI_DEVICE_PATH_MEDIA_TYPE 0x04
+
+// Block I/O
+
+typedef struct
+{
+    uint32_t MediaId;
+    bool     RemovableMedia;
+    bool     MediaPresent;
+    bool     LogicalPartition;
+    bool     ReadOnly;
+    bool     WriteCaching;
+    uint32_t BlockSize;
+    uint32_t IoAlign;
+    uint64_t LastBlock;
+} EFI_BLOCK_IO_MEDIA;
+
+typedef struct EFI_BLOCK_IO_PROTOCOL EFI_BLOCK_IO_PROTOCOL;
+
+struct EFI_BLOCK_IO_PROTOCOL
+{
+    uint64_t            Revision;
+    EFI_BLOCK_IO_MEDIA *Media;
+    void               *Reset;
+    EFI_STATUS(EFIAPI *ReadBlocks)(EFI_BLOCK_IO_PROTOCOL *This, uint32_t MediaId, uint64_t Lba, UINTN BufferSize,
+                                   void *Buffer);
+    void *WriteBlocks;
+    void *FlushBlocks;
+};
+
+typedef enum
+{
+    AllHandles,
+    ByRegisterNotify,
+    ByProtocol
+} EFI_LOCATE_SEARCH_TYPE;
 
 // Console output
 
@@ -359,7 +399,8 @@ typedef struct
     void *CloseProtocol;
     void *OpenProtocolInformation;
     void *ProtocolsPerHandle;
-    void *LocateHandleBuffer;
+    EFI_STATUS(EFIAPI *LocateHandleBuffer)(EFI_LOCATE_SEARCH_TYPE SearchType, const EFI_GUID *Protocol, void *SearchKey,
+                                           UINTN *NoHandles, EFI_HANDLE **Buffer);
     EFI_STATUS(EFIAPI *LocateProtocol)(const EFI_GUID *Protocol, void *Registration, void **Interface);
 } EFI_BOOT_SERVICES;
 

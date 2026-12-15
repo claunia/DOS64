@@ -30,9 +30,10 @@ dos64_add_efi_application(bootx64
     src/log.c
     src/main.c
     src/memory_map.c
-    src/paging.c)
+    src/paging.c
+    src/volume.c)
 target_include_directories(bootx64 PRIVATE include)
-target_link_libraries(bootx64 PRIVATE dos64_base dos64_pe)
+target_link_libraries(bootx64 PRIVATE dos64_base dos64_fs dos64_nls dos64_pe)
 set_target_properties(bootx64 PROPERTIES OUTPUT_NAME BOOTX64)
 
 dos64_stage_file(TARGET bootx64 DESTINATION EFI/BOOT/BOOTX64.EFI)

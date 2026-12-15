@@ -122,7 +122,7 @@ order, and reads sectors from each.
 - [x] exFAT formatting code
 - [x] `tools/mkimage` switched to `lib/fs` for FAT and exFAT images, and for the FAT El Torito boot image
 - [x] ISO9660 image writing in `lib/fs` (primary tree, Joliet, Rock Ridge, El Torito), and `mkimage iso` switched to it
-- [ ] Loader: boot from ISO9660 through Block I/O and `lib/fs`
+- [x] Loader: boot from ISO9660 through Block I/O and `lib/fs`
 - [ ] Loader: boot from exFAT by scanning partitions from a FAT ESP
 - [ ] Unit tests: every filesystem reads images built by external tools (mtools, mkfs.exfat, xorriso) and the other way
       round

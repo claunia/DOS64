@@ -104,6 +104,14 @@ EFI_STATUS file_open_boot_volume(EFI_FILE_PROTOCOL **root);
  */
 EFI_STATUS file_read(EFI_FILE_PROTOCOL *root, const CHAR16 *path, void **data, UINTN *size);
 
+/**
+ * Looks for a file on the volumes the firmware cannot read, through Block I/O and lib/fs: ISO9660 discs. The disk
+ * the loader came from goes first. Reads the file as file_read() does; @p source gets the handle whose device path
+ * tells the kernel its boot drive.
+ * @param path The path on the volume, such as "\\DOS64.SYS".
+ */
+EFI_STATUS volume_read_file(const char *path, void **data, UINTN *size, EFI_HANDLE *source);
+
 /** Lays out and relocates the kernel image read from disk. */
 EFI_STATUS kernel_load(const void *file, UINTN size, loaded_kernel *kernel);
 
@@ -125,6 +133,9 @@ uint32_t memory_map_convert(const efi_memory_map *map, dos64_memory_region *regi
  * header, the UEFI revision, the ACPI and SMBIOS tables and the boot device path.
  */
 EFI_STATUS info_create(uint32_t map_capacity, dos64_boot_info **info);
+
+/** Sets the device whose path goes to the kernel as the boot volume, when it is not the one the loader came from. */
+void info_set_boot_device(EFI_HANDLE device);
 
 /** Records the current mode of the graphics output, or no framebuffer when @p gop is NULL. */
 void info_set_framebuffer(dos64_boot_info *info, EFI_GRAPHICS_OUTPUT_PROTOCOL *gop);

@@ -26,6 +26,10 @@
 #include "loader.h"
 #include "log.h"
 
+static EFI_HANDLE boot_device;
+
+void info_set_boot_device(EFI_HANDLE device) { boot_device = device; }
+
 /** Copies the device path of the boot volume, including its end node. */
 static void copy_boot_device_path(dos64_boot_info *info)
 {
@@ -35,7 +39,8 @@ static void copy_boot_device_path(dos64_boot_info *info)
     EFI_DEVICE_PATH_PROTOCOL  *path;
 
     if(EFI_ERROR(BS->HandleProtocol(IMAGE, &loaded_image_guid, (void **)&loaded_image)) ||
-       EFI_ERROR(BS->HandleProtocol(loaded_image->DeviceHandle, &device_path_guid, (void **)&path)))
+       EFI_ERROR(BS->HandleProtocol(boot_device ? boot_device : loaded_image->DeviceHandle, &device_path_guid,
+                                    (void **)&path)))
     {
         log_info("boot device path: none");
         return;
