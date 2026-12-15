@@ -1,0 +1,55 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * This file is part of DOS64.
+ * Copyright (c) 2026 Natalia Portillo.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+/**
+ * @file keyboard.h
+ * @brief The keyboard as DOS sees it: shift state, layout and BIOS key codes.
+ */
+
+#ifndef DOS64_KERNEL_CONSOLE_KEYBOARD_H
+#define DOS64_KERNEL_CONSOLE_KEYBOARD_H
+
+#include <stdbool.h>
+#include <stdint.h>
+
+#include <kbd/layout.h>
+
+/** Starts the keyboard with the US layout and Num Lock on. Returns false when there is no keyboard. */
+bool keyboard_init(void);
+
+/** The shift state, as the KBD_ flags in kbd/layout.h. */
+uint32_t keyboard_shift_flags(void);
+
+/** Sets Scroll Lock, Num Lock and Caps Lock (KBD_SCROLL_LOCK, KBD_NUM_LOCK, KBD_CAPS_LOCK) and their LEDs. */
+void keyboard_set_locks(uint32_t locks);
+
+/** Switches the layout of the typing keys. */
+void keyboard_set_layout(const kbd_layout *layout);
+
+/**
+ * Sets the key repeat like MODE CON RATE= DELAY=: @p rate from 1 (2 a second) to 32 (30 a second), @p delay from
+ * 1 (0.25 s) to 4 (1 s). Returns false when either is out of range.
+ */
+bool keyboard_set_typematic(uint32_t rate, uint32_t delay);
+
+/** Called, from deferred work, when Ctrl+Break is pressed. */
+typedef void (*keyboard_break_handler)(void);
+
+void keyboard_on_break(keyboard_break_handler handler);
+
+#endif  // DOS64_KERNEL_CONSOLE_KEYBOARD_H
