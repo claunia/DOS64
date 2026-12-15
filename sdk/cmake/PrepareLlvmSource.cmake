@@ -81,9 +81,15 @@ endforeach()
 
 file(GLOB_RECURSE overlay RELATIVE "${OVERLAY}" "${OVERLAY}/*")
 
+# DOS64's files end without a newline, as its style has it; LLVM's warns about that, so they get one here.
 foreach(file IN LISTS overlay)
-    get_filename_component(directory "${staging}/${file}" DIRECTORY)
-    file(COPY "${OVERLAY}/${file}" DESTINATION "${directory}")
+    file(READ "${OVERLAY}/${file}" contents)
+
+    if(NOT contents MATCHES "\n$")
+        string(APPEND contents "\n")
+    endif()
+
+    file(WRITE "${staging}/${file}" "${contents}")
     list(APPEND patched "${file}")
 endforeach()
 
