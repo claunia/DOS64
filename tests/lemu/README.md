@@ -1,0 +1,65 @@
+# LEMU runtime tests
+
+Runtime tests boot DOS64 in a QEMU q35 virtual machine with OVMF and drive it through the LEMU MCP server. LEMU is a
+QEMU fork: every VM started with its `qemu-system-x86_64` registers itself with the MCP server, which the agent then
+uses to read the serial port and the screen, type, and debug.
+
+## Setup
+
+1. Build LEMU with the `x86_64-softmmu` target. Its other targets are not needed:
+
+   ```sh
+   cd <lemu>
+   mkdir build-x86_64 && cd build-x86_64
+   ../configure --target-list=x86_64-softmmu --without-default-features --enable-system --enable-tcg \
+       --enable-hmp --enable-sdl --enable-pixman --enable-slirp --enable-fdt=internal --disable-docs --disable-werror
+   ninja qemu-system-x86_64
+   ```
+
+2. Point the launcher at it:
+
+   ```sh
+   export LEMU_QEMU=<lemu>/build-x86_64/qemu-system-x86_64
+   ```
+
+3. Build the images:
+
+   ```sh
+   cmake --preset uefi-debug && cmake --build --preset uefi-debug
+   ```
+
+## Starting a VM
+
+[vms/run-vm.sh](vms/run-vm.sh) starts one of the test VMs. Run it in the background, so the shell stays free:
+
+```sh
+tests/lemu/vms/run-vm.sh disk -S &
+```
+
+| Variant  | Boot device
+|----------|-------------
+| `disk`   | `dos64.img` on an AHCI hard disk
+| `cdrom`  | `dos64.iso` on an AHCI CD-ROM drive
+| `floppy` | `dos64-floppy.img` on a USB drive, since OVMF has no floppy driver
+
+Each VM is named `dos64-<variant>`. Extra arguments go to QEMU: `-S` starts the VM paused, so that nothing is missed
+before the agent attaches. `DISPLAY_UI=sdl` opens a window.
+
+## Driving a VM
+
+1. `vm-wait` with the VM name until it is up.
+2. `vm-power resume` if it was started with `-S`.
+3. `serial-expect` for the markers the scenario lists. Every line DOS64 logs starts with a subsystem tag such as
+   `[boot]`.
+4. `screen-text` or `screenshot` to check the screen.
+5. `vm-power quit` when done.
+
+Never use sleeps or scripts to wait: `serial-expect`, `wait-screen` and `vm-wait` do it.
+
+## Scenarios
+
+Each milestone has a folder with a `README.md` giving its steps and expected results:
+
+| Folder                     | Milestone
+|----------------------------|-----------
+| [m0-hello](m0-hello/)      | M0: the UEFI test application boots from every variant

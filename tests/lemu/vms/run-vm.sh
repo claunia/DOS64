@@ -1,0 +1,94 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# This file is part of DOS64.
+# Copyright (c) 2026 Natalia Portillo.
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful, but
+# WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+# General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program. If not, see <https://www.gnu.org/licenses/>.
+#
+# Starts a DOS64 test VM under LEMU, so that the LEMU MCP tools can drive it.
+#
+# Usage: tests/lemu/vms/run-vm.sh <variant> [extra QEMU arguments...]
+#
+# Variants:
+#   disk     boots build/<preset>/images/dos64.img from an AHCI hard disk
+#   cdrom    boots build/<preset>/images/dos64.iso from an AHCI CD-ROM drive
+#   floppy   boots build/<preset>/images/dos64-floppy.img, attached as a USB drive because OVMF has no floppy driver
+#
+# Environment:
+#   LEMU_QEMU   LEMU's qemu-system-x86_64 (default: qemu-system-x86_64 from PATH; a stock QEMU runs the VM, but the
+#               LEMU MCP tools will not see it)
+#   PRESET      build preset whose images to use (default: uefi-debug)
+#   OVMF_CODE   OVMF firmware code (default: /usr/share/edk2/x64/OVMF_CODE.4m.fd)
+#   OVMF_VARS   OVMF variable store template (default: /usr/share/edk2/x64/OVMF_VARS.4m.fd)
+#   DISPLAY_UI  QEMU display, such as sdl or gtk (default: none; LEMU screenshots work without a window)
+#
+# The VM is named dos64-<variant>. COM1 is also logged to build/<preset>/lemu/<variant>-serial.log, and each variant
+# keeps its own copy of the UEFI variables in build/<preset>/lemu/<variant>-vars.fd.
+
+set -euo pipefail
+
+root="$(git -C "$(dirname "$0")" rev-parse --show-toplevel)"
+variant="${1:-}"
+
+if [ -z "$variant" ]; then
+    sed -n '20,38p' "$0"
+    exit 2
+fi
+
+shift
+
+qemu="${LEMU_QEMU:-qemu-system-x86_64}"
+preset="${PRESET:-uefi-debug}"
+ovmf_code="${OVMF_CODE:-/usr/share/edk2/x64/OVMF_CODE.4m.fd}"
+ovmf_vars="${OVMF_VARS:-/usr/share/edk2/x64/OVMF_VARS.4m.fd}"
+images="$root/build/$preset/images"
+state="$root/build/$preset/lemu"
+
+mkdir -p "$state"
+
+vars="$state/$variant-vars.fd"
+[ -f "$vars" ] || cp "$ovmf_vars" "$vars"
+
+args=(
+    -name "dos64-$variant"
+    -machine q35
+    -m 512
+    -display "${DISPLAY_UI:-none}"
+    -drive "if=pflash,format=raw,readonly=on,file=$ovmf_code"
+    -drive "if=pflash,format=raw,file=$vars"
+    -serial "file:$state/$variant-serial.log"
+    -device ahci,id=ahci
+)
+
+case "$variant" in
+    disk)
+        args+=(-drive "if=none,id=disk0,format=raw,file=$images/dos64.img"
+            -device ide-hd,drive=disk0,bus=ahci.0)
+        ;;
+    cdrom)
+        args+=(-drive "if=none,id=cd0,format=raw,media=cdrom,readonly=on,file=$images/dos64.iso"
+            -device ide-cd,drive=cd0,bus=ahci.0)
+        ;;
+    floppy)
+        args+=(-drive "if=none,id=fd0,format=raw,file=$images/dos64-floppy.img"
+            -device qemu-xhci,id=xhci -device usb-storage,drive=fd0,bus=xhci.0)
+        ;;
+    *)
+        echo "run-vm.sh: unknown variant '$variant'" >&2
+        exit 2
+        ;;
+esac
+
+exec "$qemu" "${args[@]}" "$@"
