@@ -1,0 +1,61 @@
+# CMake build directories
+build/
+build-*/
+cmake-build-*/
+out/
+
+# CMake generated files
+CMakeCache.txt
+CMakeFiles/
+CMakeScripts/
+CMakeUserPresets.json
+cmake_install.cmake
+install_manifest.txt
+compile_commands.json
+CTestTestfile.cmake
+Testing/
+_deps/
+
+# Generated build files
+Makefile
+*.ninja
+.ninja_deps
+.ninja_log
+
+# Object files and libraries
+*.o
+*.obj
+*.a
+*.lib
+*.so
+*.so.*
+*.dylib
+*.dll
+*.ko
+
+# Executables and binary images
+*.exe
+*.out
+*.elf
+*.bin
+*.img
+*.iso
+
+# Debug files
+*.dSYM/
+*.su
+*.idb
+*.pdb
+*.map
+
+# Editors and IDEs
+.idea/
+.vscode/
+.vs/
+*.swp
+*~
+.cache/
+
+# OS files
+.DS_Store
+Thumbs.db
