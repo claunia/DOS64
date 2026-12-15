@@ -62,7 +62,7 @@ services.
 - [x] ACPI table discovery: RSDP, XSDT, MADT, FADT, HPET, MCFG
 - [x] LAPIC and IOAPIC setup, with the 8259 masked (and the 8259 as a fallback)
 - [x] HPET and PIT drivers; LAPIC timer calibrated to 1 kHz; tick counters
-- [ ] RTC through UEFI `GetTime`/`SetTime`, with CMOS as a fallback
+- [x] RTC through UEFI `GetTime`/`SetTime`, with CMOS as a fallback
 - [ ] Reboot and power off through UEFI `ResetSystem`
 - [ ] Kernel log ring buffer
 - [ ] Deferred-work queue and idle loop (`hlt`)

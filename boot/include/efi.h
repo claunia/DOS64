@@ -124,6 +124,16 @@ typedef struct
     uint8_t  Pad2;
 } EFI_TIME;
 
+typedef struct
+{
+    uint32_t Resolution;
+    uint32_t Accuracy;
+    bool     SetsToZero;
+} EFI_TIME_CAPABILITIES;
+
+/// EFI_TIME.TimeZone when the time is local time with no known offset.
+#define EFI_UNSPECIFIED_TIMEZONE 0x07FF
+
 // Memory
 
 typedef enum
@@ -364,10 +374,10 @@ typedef enum
 typedef struct
 {
     EFI_TABLE_HEADER Hdr;
-    void            *GetTime;
-    void            *SetTime;
-    void            *GetWakeupTime;
-    void            *SetWakeupTime;
+    EFI_STATUS(EFIAPI *GetTime)(EFI_TIME *Time, EFI_TIME_CAPABILITIES *Capabilities);
+    EFI_STATUS(EFIAPI *SetTime)(const EFI_TIME *Time);
+    void *GetWakeupTime;
+    void *SetWakeupTime;
     EFI_STATUS(EFIAPI *SetVirtualAddressMap)(UINTN MemoryMapSize, UINTN DescriptorSize, uint32_t DescriptorVersion,
                                              EFI_MEMORY_DESCRIPTOR *VirtualMap);
     void *ConvertPointer;

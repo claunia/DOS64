@@ -36,6 +36,7 @@ dos64_add_kernel_image(kernel
     src/dev/framebuffer.c
     src/dev/hpet.c
     src/dev/pit.c
+    src/dev/rtc.c
     src/dev/serial.c
     src/dev/timer.c
     src/mm/kheap.c

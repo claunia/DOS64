@@ -32,6 +32,7 @@
 #include "core/kernel.h"
 #include "core/log.h"
 #include "dev/framebuffer.h"
+#include "dev/rtc.h"
 #include "dev/serial.h"
 #include "dev/timer.h"
 #include "mm/kheap.h"
@@ -92,6 +93,7 @@ __attribute__((ms_abi)) _Noreturn void kernel_entry(dos64_boot_info *info)
     irq_init();
     timer_init();
     cpu_enable_interrupts();
+    rtc_init();
 
     klog("kernel", "halted");
     cpu_halt_forever();
