@@ -1,0 +1,187 @@
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+/*
+ * This file is part of DOS64.
+ * Copyright (c) 2026 Natalia Portillo.
+ *
+ * Licensed under the Apache License, Version 2.0 with LLVM Exceptions; see
+ * <https://llvm.org/LICENSE.txt> for the license and its exceptions.
+ */
+/**
+ * @file file.cpp
+ * @brief FILE streams on DOS64 handles: opening, reading, writing, seeking and
+ * closing.
+ */
+
+#include "file.h"
+
+#include "hdr/stdio_macros.h"
+#include "hdr/types/off_t.h"
+#include "src/__support/CPP/new.h"
+#include "src/__support/File/file.h"
+#include "src/__support/OSUtil/dos64/syscall.h"
+#include "src/__support/alloc-checker.h"
+#include "src/__support/libc_errno.h"
+#include "src/__support/macros/config.h"
+
+namespace LIBC_NAMESPACE_DECL {
+
+using dos64::syscall;
+using dos64::to_errno;
+
+bool Dos64File::is_device() {
+  if (device < 0) {
+    long long info = syscall(DOS64_SYS_IOCTL, static_cast<unsigned>(handle),
+                             DOS64_IOCTL_GET_INFO);
+    device = info >= 0 && (info & DOS64_DEVICE_CHAR) ? 1 : 0;
+  }
+  return device > 0;
+}
+
+static long long write_all(int handle, const char *data, size_t size) {
+  long long result = syscall(DOS64_SYS_WRITE, static_cast<unsigned>(handle),
+                             reinterpret_cast<unsigned long long>(data), size);
+  return result;
+}
+
+FileIOResult dos64_file_write(File *f, const void *data, size_t size) {
+  auto *file = reinterpret_cast<Dos64File *>(f);
+  const char *text = static_cast<const char *>(data);
+
+  if (!file->is_device()) {
+    long long result = write_all(file->get_handle(), text, size);
+    if (result < 0)
+      return {0, to_errno(result)};
+    return static_cast<size_t>(result);
+  }
+
+  // A device: each LF goes out as CR LF.
+  size_t done = 0;
+  while (done < size) {
+    size_t end = done;
+    while (end < size && text[end] != '\n')
+      ++end;
+    if (end > done) {
+      long long result = write_all(file->get_handle(), text + done, end - done);
+      if (result < 0)
+        return {done, to_errno(result)};
+    }
+    if (end < size) {
+      long long result = write_all(file->get_handle(), "\r\n", 2);
+      if (result < 0)
+        return {end, to_errno(result)};
+      ++end;
+    }
+    done = end;
+  }
+  return size;
+}
+
+FileIOResult dos64_file_read(File *f, void *buffer, size_t size) {
+  auto *file = reinterpret_cast<Dos64File *>(f);
+  char *text = static_cast<char *>(buffer);
+
+  for (;;) {
+    long long result =
+        syscall(DOS64_SYS_READ, static_cast<unsigned>(file->get_handle()),
+                reinterpret_cast<unsigned long long>(buffer), size);
+    if (result < 0)
+      return {0, to_errno(result)};
+    if (result == 0 || !file->is_device())
+      return static_cast<size_t>(result);
+
+    // A device: CR LF comes in as LF.
+    size_t kept = 0;
+    for (long long i = 0; i < result; ++i)
+      if (text[i] != '\r')
+        text[kept++] = text[i];
+    if (kept > 0)
+      return kept;
+  }
+}
+
+ErrorOr<off_t> dos64_file_seek(File *f, off_t offset, int whence) {
+  auto *file = reinterpret_cast<Dos64File *>(f);
+  int origin = whence == SEEK_SET   ? DOS64_SEEK_SET
+               : whence == SEEK_CUR ? DOS64_SEEK_CURRENT
+                                    : DOS64_SEEK_END;
+  long long result = syscall(
+      DOS64_SYS_SEEK, static_cast<unsigned>(file->get_handle()),
+      static_cast<unsigned long long>(offset), static_cast<unsigned>(origin));
+  if (result < 0)
+    return Error(to_errno(result));
+  return static_cast<off_t>(result);
+}
+
+int dos64_file_close(File *f) {
+  File::remove_file(f);
+  auto *file = reinterpret_cast<Dos64File *>(f);
+  long long result =
+      syscall(DOS64_SYS_CLOSE, static_cast<unsigned>(file->get_handle()));
+  if (result < 0)
+    return to_errno(result);
+  delete file;
+  return 0;
+}
+
+static ErrorOr<Dos64File *> make_file(int handle, File::ModeFlags modeflags) {
+  uint8_t *buffer;
+  {
+    AllocChecker ac;
+    buffer = new (ac) uint8_t[File::DEFAULT_BUFFER_SIZE];
+    if (!ac)
+      return Error(ENOMEM);
+  }
+  AllocChecker ac;
+  auto *file = new (ac) Dos64File(handle, buffer, File::DEFAULT_BUFFER_SIZE,
+                                  _IOFBF, true, modeflags);
+  if (!ac)
+    return Error(ENOMEM);
+  File::add_file(file);
+  return file;
+}
+
+ErrorOr<File *> openfile(const char *path, const char *mode) {
+  using ModeFlags = File::ModeFlags;
+  ModeFlags modeflags = File::mode_flags(mode);
+  if (modeflags == 0)
+    return Error(EINVAL);
+
+  bool plus = modeflags & ModeFlags(File::OpenMode::PLUS);
+  unsigned flags;
+  if (modeflags & ModeFlags(File::OpenMode::APPEND))
+    flags = DOS64_OPEN_CREATE | DOS64_OPEN_APPEND |
+            (plus ? DOS64_OPEN_READ_WRITE : DOS64_OPEN_WRITE);
+  else if (modeflags & ModeFlags(File::OpenMode::WRITE))
+    flags = DOS64_OPEN_CREATE | DOS64_OPEN_TRUNCATE |
+            (plus ? DOS64_OPEN_READ_WRITE : DOS64_OPEN_WRITE);
+  else
+    flags = plus ? DOS64_OPEN_READ_WRITE : DOS64_OPEN_READ;
+
+  if (modeflags & ModeFlags(File::CreateType::EXCLUSIVE))
+    flags |= DOS64_OPEN_EXCLUSIVE;
+
+  long long handle = syscall(
+      DOS64_SYS_OPEN, reinterpret_cast<unsigned long long>(path), flags, 0);
+  if (handle < 0)
+    return Error(to_errno(handle));
+
+  auto file = make_file(static_cast<int>(handle), modeflags);
+  if (!file) {
+    syscall(DOS64_SYS_CLOSE, static_cast<unsigned long long>(handle));
+    return Error(file.error());
+  }
+  return file.value();
+}
+
+ErrorOr<Dos64File *> create_file_from_handle(int handle, const char *mode) {
+  File::ModeFlags modeflags = File::mode_flags(mode);
+  if (modeflags == 0)
+    return Error(EINVAL);
+  return make_file(handle, modeflags);
+}
+
+int get_fileno(File *f) {
+  return reinterpret_cast<Dos64File *>(f)->get_handle();
+}
+
+} // namespace LIBC_NAMESPACE_DECL

@@ -644,3 +644,21 @@ whenever the current process changes.
 libc, and the public `<dos64/syscalls.h>`) is licensed Apache-2.0 WITH LLVM-exception, like LLVM libc and libc++, which
 it extends. Programs built with the SDK may then carry any license, GPL-2.0-only ones such as ClamAV included. The
 rest of DOS64 stays GPL-3.0-or-later; Apache-2.0 code may be linked into it, as the kernel does with the header.
+
+### D028: LLVM libc on a dos64 operating system of its own
+
+2026-12-15. The SDK's C library is LLVM libc in full-build mode, given a `dos64` operating system: an overlay of new
+files under `sdk/libc/overlay` and small patches to LLVM's own files under `sdk/libc/patches`, applied to a copy of
+the llvm-project submodule's `libc` at build time, so the submodule stays pristine. The choices behind its behaviour:
+
+- `long` is 32 bits wide (LLP64, as the target's ABI has it), and `wchar_t` 32 bits, as POSIX programs expect.
+- errno values are Linux's, so that ported programs and LLVM's message tables agree; DOS errors map onto them.
+- Files are read and written as they are, with LF line ends. Character devices, such as the console, get CR LF on
+  output and have CR removed on input, so that `printf("\n")` works on the screen without text and binary modes.
+- DOS keeps local time without a time zone; the C library takes it as UTC.
+- `malloc` is LLVM's free-list heap over 1 MiB blocks from `DOS64_SYS_ALLOCATE`, larger requests getting blocks of
+  their own.
+- There are no threads and no signals: `abort()` ends the program with code 3, and the errno is one shared variable.
+- `setjmp` keeps what the Microsoft x64 ABI requires: RSI, RDI and XMM6 to XMM15 besides the System V registers.
+- Each DLL links its own copy of the C library; its constructors and exit handlers run when it attaches and
+  detaches.
