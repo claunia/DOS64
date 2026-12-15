@@ -60,6 +60,9 @@ void idt_init(void);
 /** Installs the handler for a vector, replacing any previous one. NULL removes it. */
 void idt_set_handler(uint8_t vector, interrupt_handler handler);
 
+/** Called at the end of interrupts that came from ring 3, for the TSR hooks; set once at start-up. */
+extern void (*interrupt_return_hook)(void);
+
 /** Returns the English name of an exception vector, or NULL for other vectors. */
 const char *exception_name(uint64_t vector);
 

@@ -82,9 +82,13 @@ void work_run_pending(void)
     }
 }
 
+void (*work_idle_hook)(void);
+
 void kernel_wait(void)
 {
     work_run_pending();
+
+    if(work_idle_hook) work_idle_hook();
 
     // Only halt when nothing is queued; "sti; hlt" takes the next interrupt even if it is already pending.
     cpu_disable_interrupts();

@@ -62,6 +62,15 @@ void keyboard_flush(void);
  */
 bool keyboard_stuff(uint16_t word);
 
+/** Decides about a new key word before programs see it: true swallows it. */
+typedef bool (*keyboard_filter_function)(uint16_t word);
+
+/** Installs the filter new keys go through, for TSR keyboard hooks. */
+void keyboard_set_filter(keyboard_filter_function function);
+
+/** Puts the keys that arrived since the last call through the filter; reading and peeking do it first. */
+void keyboard_filter_new(void);
+
 /** Called, from deferred work, when Ctrl+Break is pressed. */
 typedef void (*keyboard_break_handler)(void);
 

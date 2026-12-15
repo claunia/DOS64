@@ -275,8 +275,54 @@ bool keyboard_set_typematic(uint32_t rate, uint32_t delay)
 
 void keyboard_on_break(keyboard_break_handler handler) { break_handler = handler; }
 
+static keyboard_filter_function filter;
+static uint32_t                 filtered;  ///< Words before this one have been through the filter.
+static bool                     filtering;
+
+void keyboard_set_filter(keyboard_filter_function function) { filter = function; }
+
+void keyboard_filter_new(void)
+{
+    if(!filter || filtering) return;
+
+    filtering = true;
+
+    for(;;)
+    {
+        uint64_t saved = cpu_save_flags_and_disable();
+
+        if((int32_t)(filtered - buffer_head) < 0) filtered = buffer_head;
+
+        bool     more = filtered != buffer_tail;
+        uint16_t word = more ? buffer[filtered % BUFFER_SIZE] : 0;
+
+        cpu_restore_flags(saved);
+
+        if(!more) break;
+
+        // The filter runs with interrupts on; keys may arrive meanwhile, after this one.
+        if(!filter(word))
+        {
+            filtered++;
+            continue;
+        }
+
+        // Swallowed: the words after it move down by one.
+        saved = cpu_save_flags_and_disable();
+
+        for(uint32_t i = filtered; i + 1 != buffer_tail; i++) buffer[i % BUFFER_SIZE] = buffer[(i + 1) % BUFFER_SIZE];
+
+        buffer_tail--;
+        cpu_restore_flags(saved);
+    }
+
+    filtering = false;
+}
+
 bool keyboard_read(uint16_t *word)
 {
+    keyboard_filter_new();
+
     uint64_t saved = cpu_save_flags_and_disable();
     bool     any   = buffer_head != buffer_tail;
 
@@ -289,6 +335,8 @@ bool keyboard_read(uint16_t *word)
 
 bool keyboard_peek(uint16_t *word)
 {
+    keyboard_filter_new();
+
     uint64_t saved = cpu_save_flags_and_disable();
     bool     any   = buffer_head != buffer_tail;
 

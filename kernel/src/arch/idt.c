@@ -127,6 +127,8 @@ void idt_init(void)
 
 void idt_set_handler(uint8_t vector, interrupt_handler handler) { handlers[vector] = handler; }
 
+void (*interrupt_return_hook)(void);
+
 /** Called by the entry stubs with the saved registers. */
 void interrupt_dispatch(interrupt_frame *frame)
 {
@@ -142,4 +144,7 @@ void interrupt_dispatch(interrupt_frame *frame)
         klog("cpu", "unexpected interrupt on vector %llu", (unsigned long long)frame->vector);
 
     if(frame->vector >= VECTOR_FIRST_IRQ) irq_end_of_interrupt(frame->vector);
+
+    // Back to a program: a safe point for the TSR hooks.
+    if((frame->cs & 3) && interrupt_return_hook) interrupt_return_hook();
 }

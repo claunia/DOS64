@@ -44,6 +44,9 @@ void work_run_pending(void);
  */
 void kernel_wait(void);
 
+/** Called each time the kernel waits, for the TSR idle and timer hooks; set once at start-up. */
+extern void (*work_idle_hook)(void);
+
 /** Runs queued work and halts the CPU until the next interrupt, forever. */
 _Noreturn void kernel_idle(void);
 
