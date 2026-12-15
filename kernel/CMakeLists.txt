@@ -31,7 +31,8 @@ dos64_add_kernel_image(kernel
     src/dev/font8x16.c
     src/dev/framebuffer.c
     src/dev/serial.c
-    src/mm/pmm.c)
+    src/mm/pmm.c
+    src/mm/vmm.c)
 target_include_directories(kernel PRIVATE src "${PROJECT_SOURCE_DIR}/boot/include")
 target_link_libraries(kernel PRIVATE dos64_base dos64_mm)
 
