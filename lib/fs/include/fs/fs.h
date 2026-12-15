@@ -59,7 +59,8 @@ extern "C"
         FS_READ_ONLY,  ///< The volume, or the entry, cannot be changed.
         FS_NAME_INVALID,
         FS_NO_MEMORY,
-        FS_UNSUPPORTED
+        FS_UNSUPPORTED,
+        FS_NOT_READY  ///< The drive has no media in it.
     } fs_status;
 
 /// DOS attributes.

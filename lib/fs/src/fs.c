@@ -59,6 +59,8 @@ const char *fs_status_text(fs_status status)
             return "out of memory";
         case FS_UNSUPPORTED:
             return "not supported";
+        case FS_NOT_READY:
+            return "not ready";
     }
 
     return "unknown error";
