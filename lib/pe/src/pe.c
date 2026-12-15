@@ -29,7 +29,6 @@
 #define OPTIONAL_MAGIC_PE32P 0x20B
 #define OPTIONAL_HEADER_MIN  112  // PE32+ optional header up to and including NumberOfRvaAndSizes
 #define SECTION_HEADER_SIZE  40
-#define DIRECTORY_BASERELOC  5
 
 #define RELOC_ABSOLUTE 0
 #define RELOC_HIGHLOW  3
@@ -80,6 +79,16 @@ const char *pe_status_text(pe_status status)
             return "image cannot be moved, relocations stripped";
         case PE_BUFFER_TOO_SMALL:
             return "destination too small for the image";
+        case PE_BAD_IMPORTS:
+            return "invalid import directory";
+        case PE_BAD_EXPORTS:
+            return "invalid export directory";
+        case PE_BAD_TLS:
+            return "invalid TLS directory";
+        case PE_NOT_FOUND:
+            return "not found";
+        case PE_END:
+            return "no more entries";
     }
 
     return "unknown error";
@@ -141,11 +150,16 @@ pe_status pe_parse(pe_image *image, const void *file, size_t size)
 
     if(directories > (optional_size - OPTIONAL_HEADER_MIN) / 8) return PE_NOT_PE32_PLUS;
 
-    if(directories > DIRECTORY_BASERELOC)
+    image->stack_reserve = get64(opt + 72);
+
+    for(uint32_t i = 0; i < directories && i < PE_DIRECTORIES; i++)
     {
-        image->relocations_rva  = get32(opt + OPTIONAL_HEADER_MIN + DIRECTORY_BASERELOC * 8);
-        image->relocations_size = get32(opt + OPTIONAL_HEADER_MIN + DIRECTORY_BASERELOC * 8 + 4);
+        image->directory_rva[i]  = get32(opt + OPTIONAL_HEADER_MIN + i * 8);
+        image->directory_size[i] = get32(opt + OPTIONAL_HEADER_MIN + i * 8 + 4);
     }
+
+    image->relocations_rva  = image->directory_rva[PE_DIRECTORY_BASERELOC];
+    image->relocations_size = image->directory_size[PE_DIRECTORY_BASERELOC];
 
     if(image->headers_size > size) return PE_TRUNCATED;
     if(image->headers_size > image->image_size || image->entry_rva >= image->image_size) return PE_BAD_LAYOUT;
@@ -245,4 +259,192 @@ pe_status pe_relocate(const pe_image *image, void *memory, uint64_t new_base)
     }
 
     return PE_OK;
+}
+
+/** The string at @p rva, when it ends inside the image; NULL otherwise. */
+static const char *string_at(const pe_image *image, const uint8_t *m, uint32_t rva)
+{
+    if(rva == 0 || rva >= image->image_size) return NULL;
+
+    for(uint32_t at = rva; at < image->image_size; at++)
+        if(m[at] == 0) return (const char *)m + rva;
+
+    return NULL;
+}
+
+#define IMPORT_DESCRIPTOR_SIZE 20
+#define IMPORT_BY_ORDINAL      0x8000000000000000ULL
+
+pe_status pe_import_module_at(const pe_image *image, const void *memory, uint32_t index, pe_import_module *module)
+{
+    const uint8_t *m   = memory;
+    uint32_t       rva = image->directory_rva[PE_DIRECTORY_IMPORT];
+    uint64_t       at  = (uint64_t)rva + (uint64_t)index * IMPORT_DESCRIPTOR_SIZE;
+
+    if(!rva || !image->directory_size[PE_DIRECTORY_IMPORT]) return PE_END;
+    if(!fits(at, IMPORT_DESCRIPTOR_SIZE, image->image_size)) return PE_BAD_IMPORTS;
+
+    // The list ends with an all-zero descriptor; a zero name or address table ends it too.
+    uint32_t lookup = get32(m + at), name = get32(m + at + 12), address = get32(m + at + 16);
+
+    if(!name && !address) return PE_END;
+
+    module->dll         = string_at(image, m, name);
+    module->lookup_rva  = lookup ? lookup : address;
+    module->address_rva = address;
+
+    if(!module->dll || !address || !fits(address, 8, image->image_size) ||
+       !fits(module->lookup_rva, 8, image->image_size))
+        return PE_BAD_IMPORTS;
+
+    return PE_OK;
+}
+
+pe_status pe_import_at(const pe_image *image, const void *memory, const pe_import_module *module, uint32_t index,
+                       pe_import *import)
+{
+    const uint8_t *m      = memory;
+    uint64_t       lookup = (uint64_t)module->lookup_rva + (uint64_t)index * 8;
+    uint64_t       slot   = (uint64_t)module->address_rva + (uint64_t)index * 8;
+
+    if(!fits(lookup, 8, image->image_size)) return PE_BAD_IMPORTS;
+
+    uint64_t entry = get64(m + lookup);
+
+    if(entry == 0) return PE_END;
+    if(!fits(slot, 8, image->image_size)) return PE_BAD_IMPORTS;
+
+    import->slot_rva = (uint32_t)slot;
+    import->name     = NULL;
+    import->hint     = 0;
+    import->ordinal  = 0;
+
+    if(entry & IMPORT_BY_ORDINAL)
+    {
+        import->ordinal = (uint16_t)entry;
+        return PE_OK;
+    }
+
+    // A hint/name entry: the hint, then the name.
+    uint32_t hint_name = (uint32_t)entry;
+
+    if((entry >> 32) || !fits(hint_name, 3, image->image_size)) return PE_BAD_IMPORTS;
+
+    import->hint = get16(m + hint_name);
+    import->name = string_at(image, m, hint_name + 2);
+
+    return import->name ? PE_OK : PE_BAD_IMPORTS;
+}
+
+#define EXPORT_DIRECTORY_SIZE 40
+
+pe_status pe_find_export(const pe_image *image, const void *memory, const char *name, uint16_t hint, uint16_t ordinal,
+                         uint32_t *rva, const char **forwarder)
+{
+    const uint8_t *m    = memory;
+    uint32_t       dir  = image->directory_rva[PE_DIRECTORY_EXPORT];
+    uint32_t       size = image->directory_size[PE_DIRECTORY_EXPORT];
+
+    *forwarder = NULL;
+
+    if(!dir || !size) return PE_NOT_FOUND;
+    if(!fits(dir, EXPORT_DIRECTORY_SIZE, image->image_size)) return PE_BAD_EXPORTS;
+
+    uint32_t base = get32(m + dir + 16), functions = get32(m + dir + 20), names = get32(m + dir + 24);
+    uint32_t function_table = get32(m + dir + 28), name_table = get32(m + dir + 32),
+             ordinal_table = get32(m + dir + 36);
+    uint32_t index;
+
+    if(!fits(function_table, (uint64_t)functions * 4, image->image_size) ||
+       !fits(name_table, (uint64_t)names * 4, image->image_size) ||
+       !fits(ordinal_table, (uint64_t)names * 2, image->image_size))
+        return PE_BAD_EXPORTS;
+
+    if(name)
+    {
+        // The hint first, then a binary search, as the names are sorted.
+        int found = 0;
+
+        if(hint < names)
+        {
+            const char *candidate = string_at(image, m, get32(m + name_table + hint * 4));
+
+            found = candidate && !base_strcmp(candidate, name);
+        }
+
+        uint32_t low = 0, high = names;
+
+        while(!found && low < high)
+        {
+            uint32_t    middle    = low + (high - low) / 2;
+            const char *candidate = string_at(image, m, get32(m + name_table + middle * 4));
+
+            if(!candidate) return PE_BAD_EXPORTS;
+
+            int order = base_strcmp(candidate, name);
+
+            if(order == 0)
+            {
+                hint  = (uint16_t)middle;
+                found = 1;
+            }
+            else if(order < 0)
+                low = middle + 1;
+            else
+                high = middle;
+        }
+
+        if(!found) return PE_NOT_FOUND;
+
+        index = get16(m + ordinal_table + (uint32_t)hint * 2);
+    }
+    else
+    {
+        if(ordinal < base) return PE_NOT_FOUND;
+
+        index = ordinal - base;
+    }
+
+    if(index >= functions) return PE_NOT_FOUND;
+
+    uint32_t target = get32(m + function_table + index * 4);
+
+    if(target == 0) return PE_NOT_FOUND;
+
+    // An address inside the export directory is a forwarder string.
+    if(target >= dir && target - dir < size)
+    {
+        *forwarder = string_at(image, m, target);
+        return *forwarder ? PE_OK : PE_BAD_EXPORTS;
+    }
+
+    if(target >= image->image_size) return PE_BAD_EXPORTS;
+
+    *rva = target;
+
+    return PE_OK;
+}
+
+#define TLS_DIRECTORY_SIZE 40
+
+pe_status pe_tls_directory(const pe_image *image, const void *memory, pe_tls *tls)
+{
+    const uint8_t *m   = memory;
+    uint32_t       dir = image->directory_rva[PE_DIRECTORY_TLS];
+
+    if(!dir || !image->directory_size[PE_DIRECTORY_TLS]) return PE_NOT_FOUND;
+    if(!fits(dir, TLS_DIRECTORY_SIZE, image->image_size)) return PE_BAD_TLS;
+
+    tls->start         = get64(m + dir);
+    tls->end           = get64(m + dir + 8);
+    tls->index_address = get64(m + dir + 16);
+    tls->callbacks     = get64(m + dir + 24);
+    tls->zero_fill     = get32(m + dir + 32);
+
+    // IMAGE_SCN_ALIGN_*: bits 20 to 23 give 1 << (n - 1) bytes.
+    uint32_t align = (get32(m + dir + 36) >> 20) & 0xF;
+
+    tls->alignment = align ? 1U << (align - 1) : 1;
+
+    return tls->end < tls->start ? PE_BAD_TLS : PE_OK;
 }

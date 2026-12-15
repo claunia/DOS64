@@ -21,7 +21,8 @@
  * @brief Unit tests for lib/pe.
  *
  * The tests build a small PE32+ image in memory with three sections: .text holding a 64-bit and a 32-bit absolute
- * address, .data with uninitialised data after its raw bytes, and .reloc relocating both addresses.
+ * address, .data with uninitialised data after its raw bytes, and .reloc relocating both addresses. The import, export
+ * and TLS tests write their directories straight into a laid-out image.
  */
 
 #include <cstdint>
@@ -337,4 +338,164 @@ TEST(Pe, StatusTextIsAlwaysAvailable)
     EXPECT_STREQ(pe_status_text(PE_OK), "success");
     EXPECT_STRNE(pe_status_text(PE_BAD_RELOCATION), "unknown error");
     EXPECT_STREQ(pe_status_text((pe_status)999), "unknown error");
+}
+
+/** A laid-out image of 16 KiB to write directories into, and the pe_image describing it. */
+struct Laid
+{
+    std::vector<uint8_t> m = std::vector<uint8_t>(0x4000, 0);
+    pe_image             image{};
+
+    Laid() { image.image_size = (uint32_t)m.size(); }
+
+    void string(uint32_t at, const char *text) { std::memcpy(&m[at], text, std::strlen(text) + 1); }
+};
+
+TEST(Pe, WalksImports)
+{
+    Laid l;
+
+    // Two descriptors and the terminating one at 0x100: KERNEL.DLL by name and ordinal, OTHER.DLL by name.
+    l.image.directory_rva[PE_DIRECTORY_IMPORT]  = 0x100;
+    l.image.directory_size[PE_DIRECTORY_IMPORT] = 60;
+    put32(l.m, 0x100, 0x200);  // Lookup table
+    put32(l.m, 0x10C, 0x300);  // Name
+    put32(l.m, 0x110, 0x400);  // Address table
+    put32(l.m, 0x114, 0);      // No lookup table: the address table holds the lookups
+    put32(l.m, 0x120, 0x310);
+    put32(l.m, 0x124, 0x500);
+    l.string(0x300, "KERNEL.DLL");
+    l.string(0x310, "OTHER.DLL");
+    put64(l.m, 0x200, 0x600);
+    put64(l.m, 0x208, 0x8000000000000007ULL);
+    put16(l.m, 0x600, 3);
+    l.string(0x602, "open");
+    put64(l.m, 0x500, 0x610);
+    l.string(0x612, "close");
+
+    pe_import_module module;
+    pe_import        import;
+
+    ASSERT_EQ(pe_import_module_at(&l.image, l.m.data(), 0, &module), PE_OK);
+    EXPECT_STREQ(module.dll, "KERNEL.DLL");
+    EXPECT_EQ(module.address_rva, 0x400u);
+    ASSERT_EQ(pe_import_at(&l.image, l.m.data(), &module, 0, &import), PE_OK);
+    EXPECT_STREQ(import.name, "open");
+    EXPECT_EQ(import.hint, 3);
+    EXPECT_EQ(import.slot_rva, 0x400u);
+    ASSERT_EQ(pe_import_at(&l.image, l.m.data(), &module, 1, &import), PE_OK);
+    EXPECT_EQ(import.name, nullptr);
+    EXPECT_EQ(import.ordinal, 7);
+    EXPECT_EQ(import.slot_rva, 0x408u);
+    EXPECT_EQ(pe_import_at(&l.image, l.m.data(), &module, 2, &import), PE_END);
+
+    ASSERT_EQ(pe_import_module_at(&l.image, l.m.data(), 1, &module), PE_OK);
+    EXPECT_STREQ(module.dll, "OTHER.DLL");
+    EXPECT_EQ(module.lookup_rva, 0x500u);
+    ASSERT_EQ(pe_import_at(&l.image, l.m.data(), &module, 0, &import), PE_OK);
+    EXPECT_STREQ(import.name, "close");
+    EXPECT_EQ(pe_import_module_at(&l.image, l.m.data(), 2, &module), PE_END);
+
+    // A name that runs off the image is refused.
+    put32(l.m, 0x10C, (uint32_t)l.m.size() - 2);
+    std::memset(&l.m[l.m.size() - 2], 'x', 2);
+    EXPECT_EQ(pe_import_module_at(&l.image, l.m.data(), 0, &module), PE_BAD_IMPORTS);
+
+    pe_image none{};
+    none.image_size = l.image.image_size;
+    EXPECT_EQ(pe_import_module_at(&none, l.m.data(), 0, &module), PE_END);
+}
+
+TEST(Pe, FindsExports)
+{
+    Laid l;
+
+    // Ordinal base 10; functions alpha (0x1000), beta (forwarded), gamma (0x3000), and an unnamed one (0x3800).
+    l.image.directory_rva[PE_DIRECTORY_EXPORT]  = 0x100;
+    l.image.directory_size[PE_DIRECTORY_EXPORT] = 0x200;
+    put32(l.m, 0x100 + 16, 10);
+    put32(l.m, 0x100 + 20, 4);
+    put32(l.m, 0x100 + 24, 3);
+    put32(l.m, 0x100 + 28, 0x140);
+    put32(l.m, 0x100 + 32, 0x160);
+    put32(l.m, 0x100 + 36, 0x180);
+    put32(l.m, 0x140, 0x1000);
+    put32(l.m, 0x144, 0x1C0);
+    put32(l.m, 0x148, 0x3000);
+    put32(l.m, 0x14C, 0x3800);
+    put32(l.m, 0x160, 0x1A0);
+    put32(l.m, 0x164, 0x1A8);
+    put32(l.m, 0x168, 0x1B0);
+    put16(l.m, 0x180, 0);
+    put16(l.m, 0x182, 1);
+    put16(l.m, 0x184, 2);
+    l.string(0x1A0, "alpha");
+    l.string(0x1A8, "beta");
+    l.string(0x1B0, "gamma");
+    l.string(0x1C0, "OTHER.delta");
+
+    uint32_t    rva       = 0;
+    const char *forwarder = nullptr;
+
+    ASSERT_EQ(pe_find_export(&l.image, l.m.data(), "gamma", 0, 0, &rva, &forwarder), PE_OK);
+    EXPECT_EQ(rva, 0x3000u);
+    EXPECT_EQ(forwarder, nullptr);
+    ASSERT_EQ(pe_find_export(&l.image, l.m.data(), "alpha", 0, 0, &rva, &forwarder), PE_OK);  // Right hint
+    EXPECT_EQ(rva, 0x1000u);
+    ASSERT_EQ(pe_find_export(&l.image, l.m.data(), "beta", 0, 0, &rva, &forwarder), PE_OK);
+    EXPECT_STREQ(forwarder, "OTHER.delta");
+    EXPECT_EQ(pe_find_export(&l.image, l.m.data(), "omega", 0, 0, &rva, &forwarder), PE_NOT_FOUND);
+
+    ASSERT_EQ(pe_find_export(&l.image, l.m.data(), nullptr, 0, 13, &rva, &forwarder), PE_OK);
+    EXPECT_EQ(rva, 0x3800u);
+    EXPECT_EQ(pe_find_export(&l.image, l.m.data(), nullptr, 0, 9, &rva, &forwarder), PE_NOT_FOUND);
+    EXPECT_EQ(pe_find_export(&l.image, l.m.data(), nullptr, 0, 14, &rva, &forwarder), PE_NOT_FOUND);
+
+    // A function table that runs off the image is refused.
+    put32(l.m, 0x100 + 28, (uint32_t)l.m.size() - 4);
+    EXPECT_EQ(pe_find_export(&l.image, l.m.data(), "alpha", 0, 0, &rva, &forwarder), PE_BAD_EXPORTS);
+}
+
+TEST(Pe, ReadsTheTlsDirectory)
+{
+    Laid   l;
+    pe_tls tls;
+
+    EXPECT_EQ(pe_tls_directory(&l.image, l.m.data(), &tls), PE_NOT_FOUND);
+
+    l.image.directory_rva[PE_DIRECTORY_TLS]  = 0x100;
+    l.image.directory_size[PE_DIRECTORY_TLS] = 40;
+    put64(l.m, 0x100, kBase + 0x2000);
+    put64(l.m, 0x108, kBase + 0x2010);
+    put64(l.m, 0x110, kBase + 0x3000);
+    put64(l.m, 0x118, kBase + 0x3008);
+    put32(l.m, 0x120, 0x20);
+    put32(l.m, 0x124, 0x00500000);  // IMAGE_SCN_ALIGN_16BYTES
+
+    ASSERT_EQ(pe_tls_directory(&l.image, l.m.data(), &tls), PE_OK);
+    EXPECT_EQ(tls.start, kBase + 0x2000);
+    EXPECT_EQ(tls.end - tls.start, 0x10u);
+    EXPECT_EQ(tls.index_address, kBase + 0x3000);
+    EXPECT_EQ(tls.callbacks, kBase + 0x3008);
+    EXPECT_EQ(tls.zero_fill, 0x20u);
+    EXPECT_EQ(tls.alignment, 16u);
+
+    put64(l.m, 0x108, kBase);
+    EXPECT_EQ(pe_tls_directory(&l.image, l.m.data(), &tls), PE_BAD_TLS);
+}
+
+TEST(Pe, ParseFillsTheDirectories)
+{
+    pe_image image;
+    auto     f = build_image();
+
+    put32(f, kOptional + 72, 0x200000);                           // SizeOfStackReserve
+    put32(f, kOptional + 112 + PE_DIRECTORY_IMPORT * 8, 0x2100);  // Import directory
+    put32(f, kOptional + 112 + PE_DIRECTORY_IMPORT * 8 + 4, 40);
+
+    ASSERT_EQ(pe_parse(&image, f.data(), f.size()), PE_OK);
+    EXPECT_EQ(image.stack_reserve, 0x200000u);
+    EXPECT_EQ(image.directory_rva[PE_DIRECTORY_IMPORT], 0x2100u);
+    EXPECT_EQ(image.directory_size[PE_DIRECTORY_IMPORT], 40u);
+    EXPECT_EQ(image.directory_rva[PE_DIRECTORY_BASERELOC], kRelocRva);
 }
