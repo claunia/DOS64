@@ -21,6 +21,7 @@
  * @brief Unit tests for the ISO9660 driver, reading images made by xorriso.
  */
 
+#include <map>
 #include <set>
 #include <string>
 #include <vector>
@@ -190,6 +191,108 @@ TEST_P(IsoRead, ReadOnly)
 }
 
 INSTANTIATE_TEST_SUITE_P(SectorSizes, IsoRead, ::testing::Values(2048u, 512u));
+
+/** An image with long names, opened as a CD. */
+class IsoLongNames : public ::testing::TestWithParam<const char *>
+{
+protected:
+    Image      image;
+    fs_volume *volume = nullptr;
+
+    void SetUp() override
+    {
+        std::string path = image_path(GetParam());
+
+        if(path.empty()) GTEST_SKIP() << "test images were not built (xorriso is needed)";
+
+        ASSERT_TRUE(image.load(path));
+        image.sector_size = 2048;
+
+        fs_device device = image.device(true);
+
+        ASSERT_EQ(fs_iso9660_driver.mount(&device, &volume), FS_OK);
+    }
+
+    void TearDown() override
+    {
+        if(volume) fs_unmount(volume);
+    }
+
+    std::string read_file(const char *path)
+    {
+        fs_entry entry;
+        fs_file *file;
+        size_t   done;
+
+        if(fs_walk(volume, path, &entry) != FS_OK) return "<not found>";
+
+        std::string data(entry.size, '\0');
+
+        EXPECT_EQ(volume->driver->file_open(volume, &entry, &file), FS_OK);
+        EXPECT_EQ(volume->driver->file_read(file, 0, data.data(), data.size(), &done), FS_OK);
+        volume->driver->file_close(file);
+
+        return data;
+    }
+
+    /** Long name to short name, for every entry of a directory. */
+    std::map<std::string, std::string> names(const char *path)
+    {
+        fs_entry                           directory, entry;
+        fs_dir                            *dir;
+        std::map<std::string, std::string> found;
+
+        EXPECT_EQ(fs_walk(volume, path, &directory), FS_OK);
+        EXPECT_EQ(volume->driver->dir_open(volume, &directory, &dir), FS_OK);
+
+        while(volume->driver->dir_read(dir, &entry) == FS_OK) found[entry.name] = entry.short_name;
+
+        volume->driver->dir_close(dir);
+
+        return found;
+    }
+};
+
+TEST_P(IsoLongNames, Names)
+{
+    auto root = names("\\");
+
+    EXPECT_EQ(root["README.TXT"], "README.TXT");
+    EXPECT_EQ(root["Long File Name.txt"], "LONGFI~1.TXT");
+    EXPECT_EQ(root["naïve café.txt"], "NAïVEC~1.TXT") << "cp437 has no upper case Ï";
+    EXPECT_EQ(root["DIR1"], "DIR1");
+    EXPECT_EQ(root["many"], "MANY");
+    EXPECT_EQ(root.count("BIG.BIN"), 1u);
+
+    fs_volume_info info;
+
+    ASSERT_EQ(volume->driver->info(volume, &info), FS_OK);
+    EXPECT_STREQ(info.label, "DOS64CD");
+}
+
+TEST_P(IsoLongNames, FilesByLongAndShortNames)
+{
+    EXPECT_EQ(read_file("\\Long File Name.txt"), "A file with a long name.\r\n");
+    EXPECT_EQ(read_file("\\NAÏVE CAFÉ.TXT"), "Unicode name\r\n");
+    EXPECT_EQ(read_file("\\DIR1\\Nested Directory\\deep.txt"), "Deep inside.\r\n");
+    EXPECT_EQ(read_file("\\DIR1\\NESTED~1\\DEEP.TXT"), "Deep inside.\r\n");
+    EXPECT_EQ(read_file("\\longfi~1.txt"), "A file with a long name.\r\n");
+}
+
+TEST_P(IsoLongNames, AliasesAreUnique)
+{
+    auto                  many = names("\\many");
+    std::set<std::string> shorts;
+
+    EXPECT_EQ(many.size(), 152u);
+
+    for(const auto &[name, short_name] : many)
+        if(name[0] != '.') EXPECT_TRUE(shorts.insert(short_name).second) << name << " -> " << short_name;
+
+    EXPECT_EQ(read_file("\\many\\file number 149.txt"), "149");
+}
+
+INSTANTIATE_TEST_SUITE_P(Images, IsoLongNames, ::testing::Values("joliet.iso", "rockridge.iso"));
 
 TEST(IsoMount, OtherFilesystemsAreRefused)
 {

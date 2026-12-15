@@ -29,6 +29,7 @@
 #include <base/string.h>
 
 #include <fs/fs.h>
+#include <fs/names.h>
 
 #define BLOCK_SIZE 2048
 
@@ -48,6 +49,7 @@ typedef struct
     uint32_t root_size;
     uint32_t serial;
     char     label[64];  ///< UTF-8.
+    bool     joliet;     ///< Names come from the Joliet tree, in UCS-2.
 } iso_volume;
 
 struct fs_dir
@@ -58,6 +60,11 @@ struct fs_dir
     uint32_t    offset;  ///< Of the next record.
     uint8_t    *block;
     uint32_t    cached;  ///< Logical block held in block, or UINT32_MAX.
+
+    // The short names given so far in this listing, for making aliases.
+    uint8_t *taken;
+    uint32_t taken_count;
+    uint32_t taken_capacity;
 };
 
 struct fs_file
@@ -149,9 +156,30 @@ static void record_name(const iso_volume *v, const uint8_t *r, char *out, size_t
             break;
         }
 
-    if(length > 1 && name[length - 1] == '.') length--;
+    if(!v->joliet)
+    {
+        if(length > 1 && name[length - 1] == '.') length--;
 
-    bytes_to_text(v, name, length, out, size);
+        bytes_to_text(v, name, length, out, size);
+        return;
+    }
+
+    // Joliet names are UCS-2, big endian; the version starts at a ';' character.
+    uint16_t units[128];
+    uint32_t count = 0;
+
+    for(uint32_t i = 0; i + 1 < r[32] && count < 128; i += 2)
+    {
+        uint16_t unit = (uint16_t)(name[i] << 8 | name[i + 1]);
+
+        if(unit == ';') break;
+
+        units[count++] = unit;
+    }
+
+    if(count > 1 && units[count - 1] == '.') count--;
+
+    if(nls_utf16_to_utf8(units, count, out, size) == (size_t)-1) base_strlcpy(out, "_", size);
 }
 
 static void fill_entry(const iso_volume *v, const uint8_t *r, fs_entry *e)
@@ -192,12 +220,14 @@ static fs_status iso_dir_open(fs_volume *volume, const fs_entry *directory, fs_d
 
     if(!d) return FS_NO_MEMORY;
 
-    d->volume = v;
-    d->extent = (uint32_t)directory->id;
-    d->size   = (uint32_t)directory->size;
-    d->offset = 0;
-    d->cached = UINT32_MAX;
-    d->block  = allocate(v, BLOCK_SIZE);
+    d->volume      = v;
+    d->extent      = (uint32_t)directory->id;
+    d->size        = (uint32_t)directory->size;
+    d->offset      = 0;
+    d->cached      = UINT32_MAX;
+    d->taken       = NULL;
+    d->taken_count = d->taken_capacity = 0;
+    d->block                           = allocate(v, BLOCK_SIZE);
 
     if(!d->block)
     {
@@ -206,6 +236,51 @@ static fs_status iso_dir_open(fs_volume *volume, const fs_entry *directory, fs_d
     }
 
     *dir = d;
+
+    return FS_OK;
+}
+
+static bool alias_taken(void *context, const uint8_t name[FS_SHORT_NAME])
+{
+    const fs_dir *d = context;
+
+    for(uint32_t i = 0; i < d->taken_count; i++)
+        if(!base_memcmp(d->taken + (size_t)i * FS_SHORT_NAME, name, FS_SHORT_NAME)) return true;
+
+    return false;
+}
+
+/**
+ * Gives an entry its short name: the name itself in upper case when it is a valid 8.3 name not given yet, otherwise
+ * an alias with a numeric tail. Directories are read in order, so the names given before are always the same ones.
+ */
+static fs_status give_short_name(fs_dir *d, fs_entry *entry)
+{
+    const nls_codepage *codepage = d->volume->common.device.codepage;
+    uint8_t             name[FS_SHORT_NAME];
+
+    if(entry->name[0] == '.' && (!entry->name[1] || (entry->name[1] == '.' && !entry->name[2]))) return FS_OK;
+
+    if((!fs_short_name_parse(entry->name, codepage, name) || alias_taken(d, name)) &&
+       !fs_alias_make(entry->name, codepage, alias_taken, d, name))
+        return FS_OK;
+
+    if(d->taken_count == d->taken_capacity)
+    {
+        uint32_t capacity = d->taken_capacity ? d->taken_capacity * 2 : 32;
+        uint8_t *taken    = allocate(d->volume, (size_t)capacity * FS_SHORT_NAME);
+
+        if(!taken) return FS_NO_MEMORY;
+
+        if(d->taken) base_memcpy(taken, d->taken, (size_t)d->taken_count * FS_SHORT_NAME);
+
+        release(d->volume, d->taken);
+        d->taken          = taken;
+        d->taken_capacity = capacity;
+    }
+
+    base_memcpy(d->taken + (size_t)d->taken_count++ * FS_SHORT_NAME, name, FS_SHORT_NAME);
+    fs_short_name_format(name, codepage, entry->short_name, sizeof(entry->short_name));
 
     return FS_OK;
 }
@@ -241,7 +316,7 @@ static fs_status iso_dir_read(fs_dir *d, fs_entry *entry)
         entry->parent   = d->extent;
         entry->position = position;
 
-        return FS_OK;
+        return give_short_name(d, entry);
     }
 
     return FS_END;
@@ -249,6 +324,7 @@ static fs_status iso_dir_read(fs_dir *d, fs_entry *entry)
 
 static void iso_dir_close(fs_dir *d)
 {
+    release(d->volume, d->taken);
     release(d->volume, d->block);
     release(d->volume, d);
 }
@@ -362,8 +438,15 @@ static uint32_t descriptor_serial(const uint8_t *descriptor)
     return (uint32_t)sum[0] << 24 | (uint32_t)sum[1] << 16 | (uint32_t)sum[2] << 8 | sum[3];
 }
 
-/** Takes what the volume needs from the primary volume descriptor. */
-static bool use_primary(iso_volume *v, const uint8_t *pvd)
+/** True for a supplementary volume descriptor of Joliet: UCS-2 level 1, 2 or 3. */
+static bool is_joliet(const uint8_t *descriptor)
+{
+    return descriptor[0] == 2 && descriptor[88] == 0x25 && descriptor[89] == 0x2F &&
+           (descriptor[90] == 0x40 || descriptor[90] == 0x43 || descriptor[90] == 0x45);
+}
+
+/** Takes what the volume needs from the primary or the Joliet volume descriptor. */
+static bool use_descriptor(iso_volume *v, const uint8_t *pvd)
 {
     const uint8_t *root = pvd + 156;
 
@@ -376,11 +459,27 @@ static bool use_primary(iso_volume *v, const uint8_t *pvd)
     v->root_size   = get32(root + 10);
     v->serial      = descriptor_serial(pvd);
 
-    size_t length = 32;
+    v->joliet = pvd[0] == 2;
 
-    while(length && (pvd[40 + length - 1] == ' ' || pvd[40 + length - 1] == 0)) length--;
+    if(v->joliet)
+    {
+        uint16_t units[16];
+        size_t   count = 0;
 
-    bytes_to_text(v, pvd + 40, length, v->label, sizeof(v->label));
+        for(size_t i = 0; i < 16; i++) units[count++] = (uint16_t)(pvd[40 + 2 * i] << 8 | pvd[41 + 2 * i]);
+
+        while(count && (units[count - 1] == ' ' || units[count - 1] == 0)) count--;
+
+        if(nls_utf16_to_utf8(units, count, v->label, sizeof(v->label)) == (size_t)-1) v->label[0] = '\0';
+    }
+    else
+    {
+        size_t length = 32;
+
+        while(length && (pvd[40 + length - 1] == ' ' || pvd[40 + length - 1] == 0)) length--;
+
+        bytes_to_text(v, pvd + 40, length, v->label, sizeof(v->label));
+    }
 
     return v->root_extent < v->blocks || !v->blocks;
 }
@@ -406,7 +505,7 @@ static fs_status iso_mount(const fs_device *device, fs_volume **volume)
         return FS_NO_MEMORY;
     }
 
-    // The volume descriptor set starts at block 16 and ends with a terminator.
+    // The volume descriptor set starts at block 16 and ends with a terminator. Joliet names win over the primary ones.
     fs_status status = FS_NOT_FS;
 
     for(uint32_t at = 16; at < 16 + 64; at++)
@@ -419,7 +518,14 @@ static fs_status iso_mount(const fs_device *device, fs_volume **volume)
 
         if(base_memcmp(block + 1, "CD001", 5) || block[6] != 1 || block[0] == 255) break;
 
-        if(block[0] == 1 && status == FS_NOT_FS) status = use_primary(v, block) ? FS_OK : FS_CORRUPT;
+        if(block[0] == 1 && status == FS_NOT_FS) status = use_descriptor(v, block) ? FS_OK : FS_CORRUPT;
+
+        if(status == FS_OK && !v->joliet && is_joliet(block))
+        {
+            iso_volume primary = *v;
+
+            if(!use_descriptor(v, block)) *v = primary;
+        }
     }
 
     release(v, block);

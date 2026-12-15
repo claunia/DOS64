@@ -73,4 +73,9 @@ if command -v xorriso > /dev/null; then
     # Level 1 names only: no Joliet, no Rock Ridge.
     rm -f "$out/plain.iso"
     xorriso -as mkisofs -quiet -iso-level 1 -V DOS64CD -o "$out/plain.iso" "$content" > /dev/null 2>&1
+
+    # Joliet long names alone, and Joliet with Rock Ridge.
+    rm -f "$out/joliet.iso" "$out/rockridge.iso"
+    xorriso -as mkisofs -quiet -J -V DOS64CD -o "$out/joliet.iso" "$content" > /dev/null 2>&1
+    xorriso -as mkisofs -quiet -J -R -V DOS64CD -o "$out/rockridge.iso" "$content" > /dev/null 2>&1
 fi
