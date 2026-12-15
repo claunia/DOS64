@@ -1,0 +1,106 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * This file is part of DOS64.
+ * Copyright (c) 2026 Natalia Portillo.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+/**
+ * @file part.h
+ * @brief Reading MBR and GPT partition tables.
+ *
+ * part_scan() reads sectors through a callback, so the same code serves the kernel, host tools and tests. It reports
+ * which scheme the disk uses and its partitions, in table order. Every offset and size read from the disk is checked
+ * against the disk's size.
+ */
+
+#ifndef DOS64_PART_PART_H
+#define DOS64_PART_PART_H
+
+#include <stdbool.h>
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C"
+{
+#endif
+
+    /** Reads @p count sectors starting at @p sector. Returns true on success. */
+    typedef bool (*part_read)(void *context, uint64_t sector, uint32_t count, void *buffer);
+
+    typedef enum
+    {
+        PART_SCHEME_NONE,  ///< No partition table: the whole disk is one volume, or it is blank.
+        PART_SCHEME_MBR,
+        PART_SCHEME_GPT
+    } part_scheme;
+
+    typedef enum
+    {
+        PART_OK = 0,
+        PART_IO_ERROR,  ///< A sector could not be read.
+        PART_TOO_MANY,  ///< There were more partitions than room for them; the first ones were returned.
+        PART_CORRUPT,   ///< A GPT disk whose primary and backup tables are both damaged.
+        PART_BAD_SECTOR_SIZE
+    } part_status;
+
+/// MBR partition types the scanner treats specially.
+#define PART_TYPE_EXTENDED_CHS 0x05
+#define PART_TYPE_EXTENDED_LBA 0x0F
+#define PART_TYPE_EXTENDED_LNX 0x85
+#define PART_TYPE_GPT          0xEE
+
+    typedef struct
+    {
+        uint64_t first;            ///< First sector.
+        uint64_t sectors;          ///< Number of sectors.
+        uint32_t number;           ///< MBR: 1-4 primary, 5 and up logical. GPT: entry index + 1.
+        uint8_t  type;             ///< MBR partition type, or PART_TYPE_GPT for GPT entries.
+        bool     active;           ///< MBR boot flag.
+        bool     logical;          ///< In an MBR extended partition.
+        uint8_t  type_guid[16];    ///< GPT partition type, as stored on disk.
+        uint8_t  unique_guid[16];  ///< GPT partition identity.
+        uint64_t attributes;       ///< GPT attributes.
+        uint16_t name[36];         ///< GPT name, UTF-16LE, zero terminated when shorter.
+    } part_entry;
+
+    typedef struct
+    {
+        part_scheme scheme;
+        uint32_t    mbr_signature;    ///< MBR disk signature, at offset 440.
+        uint8_t     disk_guid[16];    ///< GPT disk identity.
+        bool        gpt_from_backup;  ///< The primary GPT was damaged and the backup was used.
+        uint32_t    count;            ///< Partitions found.
+    } part_table;
+
+    /**
+     * Reads the partition table of a disk of @p disk_sectors sectors of @p sector_size bytes (512 to 4096), storing up
+     * to
+     * @p max partitions in @p entries.
+     */
+    part_status part_scan(part_read read, void *context, uint32_t sector_size, uint64_t disk_sectors, part_table *table,
+                          part_entry *entries, uint32_t max);
+
+    /** True for MBR types DOS64 can mount: FAT12, FAT16, FAT32, exFAT/NTFS (0x07) and the EFI System partition. */
+    bool part_type_is_dos(uint8_t type);
+
+    /** The GPT type GUIDs of the EFI System partition and Microsoft basic data partitions, as stored on disk. */
+    extern const uint8_t part_guid_efi_system[16];
+    extern const uint8_t part_guid_basic_data[16];
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif  // DOS64_PART_PART_H
