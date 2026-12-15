@@ -64,7 +64,7 @@ services.
 - [x] HPET and PIT drivers; LAPIC timer calibrated to 1 kHz; tick counters
 - [x] RTC through UEFI `GetTime`/`SetTime`, with CMOS as a fallback
 - [x] Reboot and power off through UEFI `ResetSystem`
-- [ ] Kernel log ring buffer
+- [x] Kernel log ring buffer
 - [ ] Deferred-work queue and idle loop (`hlt`)
 
 **Exit criteria:** the kernel boots, prints the memory size and the timer frequency, survives a deliberate page fault

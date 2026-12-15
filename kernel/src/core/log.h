@@ -21,7 +21,7 @@
  * @brief Kernel log.
  *
  * Every line has the form [tag] message, where the tag names the subsystem, such as kernel, mm or acpi. Runtime tests
- * wait for these lines on COM1.
+ * wait for these lines on COM1. The log also goes to a ring buffer in memory.
  */
 
 #ifndef DOS64_KERNEL_CORE_LOG_H
@@ -29,6 +29,10 @@
 
 #include <stdarg.h>
 #include <stddef.h>
+#include <stdint.h>
+
+/// Bytes of log text kept in memory.
+#define KLOG_RING_SIZE (64 * 1024)
 
 /** Logs one line, "[tag] message". */
 void klog(const char *tag, const char *format, ...) __attribute__((format(printf, 2, 3)));
@@ -38,5 +42,15 @@ void kvlog(const char *tag, const char *format, va_list args);
 
 /** Writes text to the log sinks as is, without a tag or a line break. For multi-line dumps such as a panic. */
 void klog_raw(const char *format, ...) __attribute__((format(printf, 1, 2)));
+
+/** Total bytes ever logged. The ring keeps the last KLOG_RING_SIZE of them. */
+uint64_t klog_written(void);
+
+/**
+ * Copies logged text starting at byte @p offset (counted since boot) into @p buffer. Text that has already left the
+ * ring is skipped.
+ * @return Bytes copied; @p offset is advanced past them.
+ */
+size_t klog_read(uint64_t *offset, char *buffer, size_t size);
 
 #endif  // DOS64_KERNEL_CORE_LOG_H
