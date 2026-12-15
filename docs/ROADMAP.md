@@ -59,7 +59,7 @@ services.
 - [x] Physical memory manager from the UEFI memory map, with unit tests for the allocator logic
 - [x] Virtual memory manager: map, unmap and protect pages
 - [x] Kernel heap (slab plus large allocations)
-- [ ] ACPI table discovery: RSDP, XSDT, MADT, FADT, HPET, MCFG
+- [x] ACPI table discovery: RSDP, XSDT, MADT, FADT, HPET, MCFG
 - [ ] LAPIC and IOAPIC setup, with the 8259 masked (and the 8259 as a fallback)
 - [ ] HPET and PIT drivers; LAPIC timer calibrated to 1 kHz; tick counters
 - [ ] RTC through UEFI `GetTime`/`SetTime`, with CMOS as a fallback
