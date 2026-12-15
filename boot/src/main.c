@@ -20,39 +20,41 @@
  * @file main.c
  * @brief DOS64 loader entry point.
  *
- * For now this only proves that the toolchain produces a bootable UEFI application: it greets on COM1 and on the
- * UEFI console, then returns to the firmware. The real loader is built here during milestone M1.
+ * The loader finds and loads the kernel, collects what the kernel needs to know about the machine, leaves the UEFI
+ * boot services and jumps to the kernel. See docs/ARCHITECTURE.md, section 3.
  */
 
 #include <efi.h>
 
-/** Writes one byte to the COM1 UART, waiting until the transmitter is ready. */
-static void serial_putc(char c)
+#include "log.h"
+
+/** Converts a UCS-2 string to ASCII for logging, replacing characters outside ASCII with '?'. */
+static const char *ascii(const CHAR16 *text, char *buffer, size_t size)
 {
-    uint8_t status;
+    size_t i = 0;
 
-    do __asm__ volatile("inb %1, %0" : "=a"(status) : "Nd"((uint16_t)0x3FD));
-    while(!(status & 0x20));
+    for(; text && text[i] && i + 1 < size; i++) buffer[i] = text[i] < 0x80 ? (char)text[i] : '?';
 
-    __asm__ volatile("outb %0, %1" : : "a"((uint8_t)c), "Nd"((uint16_t)0x3F8));
-}
+    buffer[i] = '\0';
 
-static void serial_puts(const char *s)
-{
-    for(; *s; s++)
-    {
-        if(*s == '\n') serial_putc('\r');
-
-        serial_putc(*s);
-    }
+    return buffer;
 }
 
 EFI_STATUS EFIAPI efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *system_table)
 {
+    char vendor[64];
+
     (void)image;
 
-    serial_puts("[boot] DOS64 loader: hello\n");
-    system_table->ConOut->OutputString(system_table->ConOut, u"DOS64 loader: hello\r\n");
+    log_init(system_table);
+
+    // The firmware reboots the machine if a loader runs longer than five minutes, unless the watchdog is disabled.
+    system_table->BootServices->SetWatchdogTimer(0, 0, 0, NULL);
+
+    log_console("DOS64 loader");
+    log_info("firmware: %s revision %u.%u, UEFI %u.%u", ascii(system_table->FirmwareVendor, vendor, sizeof(vendor)),
+             system_table->FirmwareRevision >> 16, system_table->FirmwareRevision & 0xFFFF,
+             system_table->Hdr.Revision >> 16, (system_table->Hdr.Revision & 0xFFFF) / 10);
 
     return EFI_SUCCESS;
 }

@@ -1,0 +1,155 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * This file is part of DOS64.
+ * Copyright (c) 2026 Natalia Portillo.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+/**
+ * @file log.c
+ * @brief Loader logging to COM1 and the UEFI console.
+ */
+
+#include <stdarg.h>
+
+#include <base/format.h>
+
+#include "log.h"
+
+#define COM1 0x3F8
+
+/// How many times to poll the UART before giving up on a character, so a missing UART cannot hang the loader.
+#define SERIAL_TIMEOUT 100000
+
+static EFI_SIMPLE_TEXT_OUTPUT_PROTOCOL *console;
+
+static inline void outb(uint16_t port, uint8_t value) { __asm__ volatile("outb %0, %1" : : "a"(value), "Nd"(port)); }
+
+static inline uint8_t inb(uint16_t port)
+{
+    uint8_t value;
+
+    __asm__ volatile("inb %1, %0" : "=a"(value) : "Nd"(port));
+
+    return value;
+}
+
+static void serial_init(void)
+{
+    outb(COM1 + 1, 0x00);  // No interrupts
+    outb(COM1 + 3, 0x80);  // Divisor latch access
+    outb(COM1 + 0, 0x01);  // 115200 baud
+    outb(COM1 + 1, 0x00);
+    outb(COM1 + 3, 0x03);  // 8N1
+    outb(COM1 + 2, 0xC7);  // FIFOs on and cleared, 14-byte threshold
+    outb(COM1 + 4, 0x03);  // DTR and RTS
+}
+
+static void serial_putc(void *context, char c)
+{
+    (void)context;
+
+    if(c == '\n') serial_putc(NULL, '\r');
+
+    for(int i = 0; i < SERIAL_TIMEOUT && !(inb(COM1 + 5) & 0x20); i++) __asm__ volatile("pause");
+
+    outb(COM1, (uint8_t)c);
+}
+
+/** Buffers characters for the UEFI console, which takes UCS-2 strings. */
+typedef struct
+{
+    CHAR16 text[128];
+    int    used;
+} console_buffer;
+
+static void console_flush(console_buffer *b)
+{
+    b->text[b->used] = 0;
+    console->OutputString(console, b->text);
+    b->used = 0;
+}
+
+static void console_putc(void *context, char c)
+{
+    console_buffer *b = context;
+
+    if(c == '\n') console_putc(context, '\r');
+
+    b->text[b->used++] = (CHAR16)(unsigned char)c;
+
+    if(b->used == (int)(sizeof(b->text) / sizeof(b->text[0])) - 1) console_flush(b);
+}
+
+static void to_serial(const char *format, va_list args)
+{
+    base_format(serial_putc, NULL, "[boot] ");
+    base_vformat(serial_putc, NULL, format, args);
+    serial_putc(NULL, '\n');
+}
+
+static void to_console(const char *prefix, const char *format, va_list args)
+{
+    if(!console) return;
+
+    console_buffer b = {.used = 0};
+
+    base_format(console_putc, &b, "%s", prefix);
+    base_vformat(console_putc, &b, format, args);
+    console_putc(&b, '\n');
+    console_flush(&b);
+}
+
+void log_init(EFI_SYSTEM_TABLE *system_table)
+{
+    serial_init();
+    console = system_table->ConOut;
+}
+
+void log_boot_services_exited(void) { console = NULL; }
+
+void log_info(const char *format, ...)
+{
+    va_list args;
+
+    va_start(args, format);
+    to_serial(format, args);
+    va_end(args);
+}
+
+void log_error(const char *format, ...)
+{
+    va_list args;
+
+    va_start(args, format);
+    to_serial(format, args);
+    va_end(args);
+
+    va_start(args, format);
+    to_console("DOS64 loader error: ", format, args);
+    va_end(args);
+}
+
+void log_console(const char *format, ...)
+{
+    va_list args;
+
+    va_start(args, format);
+    to_serial(format, args);
+    va_end(args);
+
+    va_start(args, format);
+    to_console("", format, args);
+    va_end(args);
+}

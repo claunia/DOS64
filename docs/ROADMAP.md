@@ -38,7 +38,7 @@ an empty UEFI application that LEMU boots to its "hello" message on serial.
 
 ## M1. Bootloader
 
-- [ ] UEFI entry, with serial (COM1) and ConOut logging helpers
+- [x] UEFI entry, with serial (COM1) and ConOut logging helpers
 - [ ] `BootInfo` structure in `boot/include/bootinfo.h`, versioned
 - [ ] Load `\DOS64.SYS` from the loader's own volume through Simple File System
 - [ ] PE32+ image loading and relocation, using `lib/pe` (create the library here, with unit tests)
