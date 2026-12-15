@@ -105,9 +105,9 @@ int main(dos64_pib *pib)
     if(DOS64_CALL1(DOS64_SYS_VIDEO_GET_MODE, &mode) != 0 || mode.number != 3 || mode.columns != 80 || mode.rows != 25)
         failed |= 1 << 0;
 
-    // The modes there are.
+    // The modes there are, text ones first.
     if(DOS64_CALL1(DOS64_SYS_VIDEO_NEXT_MODE, -1) != 1 || DOS64_CALL1(DOS64_SYS_VIDEO_NEXT_MODE, 1) != 3 ||
-       DOS64_CALL1(DOS64_SYS_VIDEO_NEXT_MODE, 3) != 7 || DOS64_CALL1(DOS64_SYS_VIDEO_NEXT_MODE, 7) >= 0)
+       DOS64_CALL1(DOS64_SYS_VIDEO_NEXT_MODE, 3) != 4)
         failed |= 1 << 1;
 
     // 40 columns.
