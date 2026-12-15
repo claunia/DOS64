@@ -70,3 +70,4 @@ Each milestone has a folder with a `README.md` giving its steps and expected res
 | [m2-kernel](m2-kernel/)    | M2: kernel core, debug monitor, panic, restart and power off
 | [m3-console](m3-console/)  | M3: text screen, keyboard, CON line editing, screen dump
 | [m4-storage](m4-storage/)  | M4: AHCI disks and CD-ROM, MBR and GPT, drive letters, media change
+| [m5-filesystems](m5-filesystems/) | M5: booting from FAT12, FAT16, FAT32, exFAT and ISO9660, long file names
