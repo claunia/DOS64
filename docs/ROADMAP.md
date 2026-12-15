@@ -23,7 +23,7 @@ Within a milestone, take the first unchecked task unless a later one is a prereq
 - [x] `CMakePresets.json` with the presets `uefi-debug`, `uefi-release` and `host-tests`
 - [x] `cmake/toolchain-uefi.cmake`: clang plus lld-link for `x86_64-unknown-windows-gnu`, freestanding, no red zone,
       no SSE in kernel code
-- [ ] GoogleTest as a `third_party/googletest` submodule, with the `tests/unit` target in the `host-tests` preset
+- [x] GoogleTest as a `third_party/googletest` submodule, with the `tests/unit` target in the `host-tests` preset
 - [ ] `lib/base`: freestanding string, memory and formatted-print helpers, built both freestanding and for the host,
       with a first unit test
 - [ ] `tools/check-format.sh`: runs clang-format on changed files and checks the final-newline and blank-line rules
