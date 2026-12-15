@@ -16,4 +16,10 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
-# UEFI loader.
+#
+# UEFI loader, installed as \EFI\BOOT\BOOTX64.EFI.
+
+dos64_add_efi_application(bootx64 src/main.c)
+target_include_directories(bootx64 PRIVATE include)
+target_link_libraries(bootx64 PRIVATE dos64_base)
+set_target_properties(bootx64 PROPERTIES OUTPUT_NAME BOOTX64)
