@@ -178,7 +178,6 @@ gets its return code, and installs a TSR that keeps counting timer ticks after t
 - [x] libunwind, libc++abi and libc++ (no threads)
 - [x] `sdk/samples/hello` (C), staged in `\SAMPLES`
 - [x] `sdk/samples/hellocpp` (C++ with exceptions), staged in `\SAMPLES`
-- [ ] Kernel import library `dos64krnl.lib` and a sample loadable driver
 - [ ] SDK packaging: install tree and a README
 
 **Exit criteria:** HELLO.EXE and HELLOCPP.EXE, built on the host, run in LEMU and print their output. The C++ sample
@@ -189,6 +188,7 @@ throws and catches an exception.
 - [ ] `lib/config` parser with unit tests: directives, comments, case-insensitivity
 - [ ] `FILES`, `BUFFERS`, `LASTDRIVE`, `BREAK`, `STACKS`, `DOS` (the last two ignored)
 - [ ] `SET`, `COUNTRY`, `NUMLOCK`, `SWITCHES`
+- [ ] Kernel import library `dos64krnl.lib`: the functions the kernel exports to drivers, and a sample loadable driver
 - [ ] `DEVICE` and `DEVICEHIGH`: load PE32+ `.SYS` drivers
 - [ ] `DEVLOAD`: loads a `.SYS` driver from the command line after boot, with its arguments, through a driver loading
       syscall that `DEVICE` shares; block drivers get the next free drive letters, character devices their names
