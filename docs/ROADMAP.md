@@ -484,6 +484,18 @@ hardware or feature does not apply).
       and permissions, and FAT's two-second times taken into account
 - [ ] rsync: the SSH transport through libssh2 (BSD-3-Clause) linked in, as no `ssh` child can run beside it
 - [ ] LEMU scenario: `RSYNC` mirrors a tree with long names locally, from a host rsync daemon, and over SSH to the host
+- [ ] Add Dropbear (MIT) as `third_party/dropbear`; document the pinned version (decision D025)
+- [ ] `SSH.EXE` from Dropbear's client: password and public key logins, `known_hosts`, host keys and settings in
+      `\DOS64\SSH`, and a VT100/xterm terminal emulator drawing through the video syscalls
+- [ ] `SCP.EXE` with Dropbear's client linked in, as no `ssh` child can run beside it
+- [ ] Socket syscalls usable from TSR hooks: non-blocking sockets polled from the timer and idle hooks
+- [ ] `SSHD.EXE`, a TSR: Dropbear's server driven from the timer and idle hooks, public key logins only by default
+      (`AUTHORIZED_KEYS`), host keys made on first start; `SSHD /U` unloads it
+- [ ] `SSHD`: shell sessions share the console: the remote side sees the screen as text and its keys go into the
+      keyboard buffer, like a remote control program
+- [ ] `SSHD`: the SFTP subsystem and `scp` served in the background, from the hooks, while the console stays usable
+- [ ] LEMU scenario: `SSH` logs into the host; the host logs into `SSHD`, runs `DIR`, and copies files both ways with
+      `scp` and `sftp`
 
 **Exit criteria:** every program has a LEMU scenario, and every stub prints an accurate explanation.
 

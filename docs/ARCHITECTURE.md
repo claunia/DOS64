@@ -613,3 +613,13 @@ pull, splits into a sender, a generator and a receiver talking over sockets, and
 child. DOS64 has no fork and runs one program at a time, so the port runs those roles as coroutines inside one
 process, switching stacks wherever one would block on a pipe, and links libssh2 for the SSH transport instead of
 starting `ssh`. The coroutine support goes in the SDK, where other ports that fork for the same reason can use it.
+
+### D025: SSH from Dropbear, with the server as a TSR
+
+2026-12-15. DOS64 bundles Dropbear (MIT): `SSH` and `SCP` from its client, and `SSHD` from its server. Dropbear is
+small, carries its own cryptography, and has both halves. DOS64 runs one program at a time and has no fork, so
+`SSHD` is a TSR that handles its connections from the timer and idle hooks. A shell session does not get a session of
+its own: it shares the console, showing the remote side the screen and putting its keys into the keyboard buffer, as
+remote control programs did on DOS. File transfers (SFTP and `scp`) are served in the background without involving
+the console. DOS64 has no users or permissions, so anyone who logs in owns the machine: `SSHD` accepts only public
+keys unless configured otherwise, and is never started unless the user asks for it.
