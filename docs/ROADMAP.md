@@ -381,7 +381,8 @@ sample that links into a working program.
 These programs are excluded on purpose:
 
 - DoubleSpace, DriveSpace, Stacker and SuperStor.
-- PC-DOS `E`.
+- MS-DOS `MEMMAKER` (not applicable to DOS64).
+- PC-DOS `E`, and `RAMBOOST`, `QCONFIG` and the PCMCIA programs (not applicable to DOS64).
 - DR-DOS `TASKMGR`, `DISKOPT` (a clone of `DEFRAG`) and `NWCACHE` (clashes with `SMARTDRV`, which is implemented).
 
 Mark each entry as **full** (does the real job on DOS64) or **stub** (accepts the command line and explains why the
@@ -397,7 +398,7 @@ hardware or feature does not apply).
 - [ ] `GRAFTABL`, `GRAPHICS`, `DISPLAY.SYS`, `ANSI.SYS`, `DRIVER.SYS`, `RAMDRIVE.SYS`
 - [ ] `HELP` (hypertext help for every command)
 - [ ] `INTERLNK`, `INTERSVR`
-- [ ] `LOADFIX`, `SETVER`, `MEMMAKER`
+- [ ] `LOADFIX`, `SETVER`
 - [ ] `MIRROR`, `UNDELETE`, `UNFORMAT`, `RECOVER`
 - [ ] `MSAV`, `VSAFE`
 - [ ] `MSD`
@@ -413,10 +414,7 @@ hardware or feature does not apply).
 - [ ] `REXX`: add Regina REXX as `third_party/regina` and build it with the SDK as `REXX.EXE`
 - [ ] `REXX`: PC-DOS compatibility, including the PC-DOS REXX utility functions; the shell runs `.BAT` files that
       start with a `/*` comment through `REXX`, as PC-DOS 7 does
-- [ ] `RAMBOOST`
 - [ ] `XDF`, `XDFCOPY`
-- [ ] `QCONFIG`
-- [ ] PCMCIA programs (stubs)
 
 ### DR-DOS
 
