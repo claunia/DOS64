@@ -19,7 +19,7 @@ Within a milestone, take the first unchecked task unless a later one is a prereq
 
 ## M0. Project infrastructure
 
-- [ ] Top-level `CMakeLists.txt` with options and subdirectories for every module
+- [x] Top-level `CMakeLists.txt` with options and subdirectories for every module
 - [ ] `CMakePresets.json` with the presets `uefi-debug`, `uefi-release` and `host-tests`
 - [ ] `cmake/toolchain-uefi.cmake`: clang plus lld-link for `x86_64-unknown-windows-gnu`, freestanding, no red zone,
       no SSE in kernel code
