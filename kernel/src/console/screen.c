@@ -166,7 +166,7 @@ void screen_scroll(uint32_t left, uint32_t top, uint32_t right, uint32_t bottom,
         // Scrolling up copies downwards through the window, scrolling down upwards, so nothing is overwritten early.
         uint32_t row    = lines < 0 ? bottom - i : top + i;
         uint32_t source = lines < 0 ? row - count : row + count;
-        bool     inside = lines < 0 ? i + count < height : i + count < height;
+        bool     inside = i + count < height;  // Rows near the far end are blanked
 
         for(uint32_t c = 0; c < width; c++)
             cells[row * SCREEN_COLUMNS + left + c] = inside ? cells[source * SCREEN_COLUMNS + left + c] : blank;
