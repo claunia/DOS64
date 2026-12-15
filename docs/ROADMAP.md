@@ -72,8 +72,8 @@ test with a readable panic, and powers off on command.
 
 ## M3. Console
 
-- [ ] Framebuffer text renderer: cell grid, 8x16 VGA-style font (the CP437 glyph set, drawn for this project), the
-      16 colours, attributes
+- [x] Built-in code page 437 fonts (8x16 and 8x8) from FreeDOS CPIDOS, generated at build time
+- [ ] Framebuffer text renderer: cell grid, the 16 colours, attributes
 - [ ] Cursor drawing and shapes, scrolling, dirty-cell updates
 - [ ] Text modes of 80x25, 80x43 and 80x50
 - [ ] i8042 controller and PS/2 keyboard driver; scan code set 1 and 2 decoding

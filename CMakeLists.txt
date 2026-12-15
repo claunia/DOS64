@@ -53,6 +53,7 @@ else()
     endif()
 
     include(Dos64)
+    include(Dos64HostTools)
     include(Dos64Images)
 
     add_subdirectory(lib)

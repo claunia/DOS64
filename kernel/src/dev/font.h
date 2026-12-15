@@ -18,7 +18,11 @@
  */
 /**
  * @file font.h
- * @brief Built-in bitmap font.
+ * @brief Built-in fonts.
+ *
+ * The kernel carries the code page 437 fonts from the FreeDOS CPIDOS package (third_party/cpidos), generated at build
+ * time by cpi2c: 8x16 for 25-line text modes and the panic screen, 8x8 for 43 and 50-line modes. Other code pages are
+ * loaded from CPI files at run time.
  */
 
 #ifndef DOS64_KERNEL_DEV_FONT_H
@@ -28,14 +32,11 @@
 
 #define FONT_WIDTH  8
 #define FONT_HEIGHT 16
-#define FONT_FIRST  0x20  ///< First character in font8x16_ascii.
-#define FONT_GLYPHS 95    ///< Printable ASCII, 0x20 to 0x7E.
 
-extern const uint8_t font8x16_ascii[FONT_GLYPHS][FONT_HEIGHT];
-extern const uint8_t font8x16_replacement[FONT_HEIGHT];
+extern const uint8_t font_cp437_8x16[256][16];
+extern const uint8_t font_cp437_8x8[256][8];
 
-/** Returns the glyph of a character, or the replacement glyph when the font has none. */
-static inline const uint8_t *font_glyph(unsigned char c)
-{ return c >= FONT_FIRST && c < FONT_FIRST + FONT_GLYPHS ? font8x16_ascii[c - FONT_FIRST] : font8x16_replacement; }
+/** Returns the 8x16 glyph of a code page 437 character. */
+static inline const uint8_t *font_glyph(unsigned char c) { return font_cp437_8x16[c]; }
 
 #endif  // DOS64_KERNEL_DEV_FONT_H

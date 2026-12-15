@@ -215,7 +215,8 @@ A 64-bit program cannot simply patch an interrupt vector, so TSRs use a hook API
   - Cell grids of 80x25 (8x16 font, scaled to fit), 80x43 and 80x50, as with `MODE CON LINES=`.
   - The 16 CGA colours, attributes, blinking (or bright backgrounds), cursor shapes and scrolling.
   - Rendering is incremental: only dirty cells are redrawn.
-- **Fonts:** bitmap fonts per code page, from 437 onwards, stored in `\DOS\*.CPI`-like files in a DOS64 format.
+- **Fonts:** bitmap fonts per code page, in standard CPI files from FreeDOS CPIDOS (`\DOS\EGA*.CPI`). The code page
+  437 fonts are built into the kernel (decision D011).
 - **Text encoding:** native programs write UTF-8, mapped to the active code page's glyphs, with a fallback character.
   DOS programs in the VDM use code pages directly.
 - **Graphics:** native programs may map the framebuffer and draw directly. The VDM renders emulated VGA output into it,
@@ -480,3 +481,9 @@ direct map covers RAM, the framebuffer and runtime memory up to at least 4 GiB; 
 windows is mapped by the kernel on demand. The loader allocates the kernel image, its stack, the boot information and
 the page tables with OS loader memory types (0x80000000 to 0x80000003), which the memory map reports as
 `DOS64_MEMORY_KERNEL`, `DOS64_MEMORY_KERNEL_STACK`, `DOS64_MEMORY_BOOT_INFO` and `DOS64_MEMORY_PAGE_TABLES`.
+
+### D011: Fonts from FreeDOS CPIDOS
+
+2026-12-15. The console and the code page support use the fonts of the FreeDOS CPIDOS package (GPL-2.0-or-later),
+imported in `third_party/cpidos`. The kernel's built-in code page 437 fonts, 8x16 and 8x8, are generated from
+`EGA.CPI` at build time by `tools/cpi2c`; other code pages are read from the CPI files at run time with `lib/cpi`.

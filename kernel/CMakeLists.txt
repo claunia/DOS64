@@ -35,7 +35,6 @@ dos64_add_kernel_image(kernel
     src/core/panic.c
     src/core/power.c
     src/core/work.c
-    src/dev/font8x16.c
     src/dev/framebuffer.c
     src/dev/hpet.c
     src/dev/pit.c
@@ -45,6 +44,23 @@ dos64_add_kernel_image(kernel
     src/mm/kheap.c
     src/mm/pmm.c
     src/mm/vmm.c)
+# The built-in code page 437 fonts, from the FreeDOS CPIDOS package.
+set(DOS64_EGA_CPI "${PROJECT_SOURCE_DIR}/third_party/cpidos/decompressed/EGA.CPI")
+
+foreach(height 16 8)
+    set(font_source "${CMAKE_CURRENT_BINARY_DIR}/fonts/font_cp437_8x${height}.c")
+
+    add_custom_command(OUTPUT "${font_source}"
+        COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/fonts"
+        COMMAND "${DOS64_CPI2C}" --input "${DOS64_EGA_CPI}" --codepage 437 --height ${height}
+                --symbol font_cp437_8x${height} --output "${font_source}" --spdx GPL-2.0-or-later
+                --origin "FreeDOS CPIDOS 3.0a, by Henrique Peron"
+        DEPENDS dos64_host_tools "${DOS64_EGA_CPI}"
+        COMMENT "Generating the code page 437 8x${height} font"
+        VERBATIM)
+    target_sources(kernel PRIVATE "${font_source}")
+endforeach()
+
 target_include_directories(kernel PRIVATE src "${PROJECT_SOURCE_DIR}/boot/include")
 target_link_libraries(kernel PRIVATE dos64_base dos64_mm)
 
