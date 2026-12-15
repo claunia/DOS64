@@ -35,6 +35,14 @@ set(TARGET_LIBC_ENTRYPOINTS
 
     # err.h entrypoints
 
+    # locale.h: the C locale only
+    libc.src.locale.duplocale
+    libc.src.locale.freelocale
+    libc.src.locale.localeconv
+    libc.src.locale.newlocale
+    libc.src.locale.setlocale
+    libc.src.locale.uselocale
+
     # unistd.h: only environ, which the environment functions need
     libc.src.unistd.environ
 
