@@ -1,0 +1,446 @@
+# DOS64 Architecture
+
+This document describes how DOS64 is designed and why. It is the reference for anyone, human or agent, implementing
+the tasks in [ROADMAP.md](ROADMAP.md). When an implementation needs a design choice this document does not cover,
+make it, then record it in the [Decision log](#decision-log) at the end in the same commit.
+
+## 1. Principles
+
+- **DOS, not Unix.** One user, one running program, drive letters, `CONFIG.SYS`, `AUTOEXEC.BAT`, DOS error codes and
+  DOS semantics. The only programs resident alongside the running one are TSRs and loaded drivers.
+- **UEFI is the new BIOS, until boot.** UEFI loads the system and describes the machine. After `ExitBootServices` only
+  UEFI runtime services are used. DOS64 owns everything else with its own drivers.
+- **Simple over clever.** No scheduler, no threads, no fork, no users and no permissions. Polling is fine where
+  interrupts add little.
+- **Testable portable core.** Anything that does not touch hardware (filesystems, parsers, loaders, network protocols)
+  lives in `lib/`, builds for the host as well, and is unit tested with GoogleTest.
+- **Clean room.** Programs are reimplemented from documentation and observed behaviour. Never copy code from MS-DOS,
+  PC-DOS, DR-DOS or 4DOS sources: their licenses are not GPL-compatible. GPL-compatible projects such as DOSBox Staging
+  may be used as dependencies.
+
+## 2. Target and toolchain
+
+- **CPU:** x86-64 only. The baseline is x86-64-v1, with no AVX assumed in the kernel.
+- **Firmware:** UEFI 2.x, Class 2 or Class 3, with no CSM needed. The development and test machine is QEMU q35 with
+  OVMF.
+- **Compiler:** Clang and LLVM tools only (clang, lld, llvm-ar, llvm-objcopy). No GCC-specific extensions beyond what
+  clang supports.
+- **Binary format:** PE32+ (AMD64) for everything: the loader, the kernel, drivers and programs. This is the same
+  format as UEFI images, so one toolchain covers all of them.
+- **Calling convention:** the Microsoft x64 ABI, the same as UEFI, so the kernel calls runtime services directly.
+- **Targets:**
+  - The loader uses `x86_64-unknown-windows-gnu` with `-ffreestanding` and links with `lld-link
+    /subsystem:efi_application`.
+  - The kernel and drivers use the same target with `/subsystem:native`.
+  - SDK programs use `x86_64-w64-windows-gnu` (PE/COFF plus the Itanium C++ ABI, as in llvm-mingw) with the DOS64
+    sysroot. `_WIN32`, `__MINGW32__` and related macros are undefined and `__DOS64__` is defined.
+  - A long-term goal is an upstreamable `x86_64-unknown-dos64` LLVM triple.
+- **Language:** C17 for the system and utilities. C++ only where a dependency requires it (DOSBox Staging, LLVM).
+
+## 3. Boot
+
+### 3.1 Files on the boot volume
+
+| Path                        | Purpose
+|-----------------------------|---------
+| `\EFI\BOOT\BOOTX64.EFI`     | The DOS64 loader (`boot/`)
+| `\DOS64.SYS`                | The kernel, including built-in drivers (`kernel/`, `drivers/`)
+| `\COMMAND.COM`              | The 4DOS-compatible shell, a PE32+ image despite the extension
+| `\CONFIG.SYS`               | Kernel configuration
+| `\AUTOEXEC.BAT`             | Startup batch file
+| `\DOS\`                     | External commands, drivers (`*.SYS`), keyboard layouts and country data
+
+### 3.2 Boot flow
+
+1. The firmware runs `BOOTX64.EFI`.
+2. The loader starts serial (COM1) and ConOut logging, then locates the system volume:
+   - First it tries its own volume through `EFI_SIMPLE_FILE_SYSTEM_PROTOCOL`.
+   - Otherwise, or when its own volume does not hold `\DOS64.SYS`, it reads every `EFI_BLOCK_IO_PROTOCOL` device and
+     partition with DOS64's own filesystem readers (`lib/fs`). This is how DOS64 boots from **exFAT** and **ISO9660**,
+     which UEFI firmware cannot read.
+3. The loader reads `\DOS64.SYS` and relocates it to the kernel's higher-half base.
+4. The loader picks the framebuffer mode with GOP. The mode cannot change after boot without a native GPU driver, so the
+   loader takes a mode in this order: an optional `\EFI\DOS64\LOADER.INI` setting, then the mode nearest to 1024x768,
+   then the current mode.
+5. The loader collects the memory map, the GOP framebuffer, the ACPI RSDP, SMBIOS, the boot device path and the
+   partition identity, and the runtime services table.
+6. It builds the initial page tables: identity map of low memory for the transition, higher-half kernel, and a direct
+   map of all physical memory.
+7. It calls `ExitBootServices`, then `SetVirtualAddressMap` to move runtime services into the higher half.
+8. It jumps to the kernel entry with a pointer to a versioned `BootInfo` structure, defined in
+   `boot/include/bootinfo.h` and shared with the kernel.
+
+### 3.3 Boot media
+
+- **FAT12/16/32:** the volume is the ESP itself, or any FAT volume the firmware boots from.
+- **ISO9660:** an El Torito EFI boot entry points to a small FAT image that holds only the loader. The system files live
+  on the ISO9660 filesystem, Joliet and Rock Ridge included, which the loader reads with `lib/fs`.
+- **exFAT:** the firmware cannot read exFAT, so the disk needs a small FAT ESP holding the loader. The loader finds the
+  exFAT partition that holds `\DOS64.SYS`. `SYS` and `FDISK` set this layout up automatically.
+
+## 4. Kernel
+
+### 4.1 Address space
+
+There is one address space, as in DOS. Programs run in ring 3 so that a crash in a program cannot corrupt the kernel,
+but there is no isolation between a program and the TSRs it shares the space with.
+
+| Range                                  | Use
+|----------------------------------------|-----
+| `0` - `4 GiB`                          | Reserved for 16/32-bit DOS programs (VDM guest memory, DPMI clients)
+| `4 GiB` - `128 TiB`                    | Native programs, TSRs, user heap
+| `0xFFFF800000000000` and up            | Direct map of physical memory
+| `0xFFFFFFFF80000000` and up            | Kernel image, kernel heap, UEFI runtime mappings
+
+Page 0 is never mapped for native programs, to catch null pointers.
+
+### 4.2 Core services
+
+- **Descriptor tables and interrupts:** GDT with ring 0 and ring 3 64-bit segments, 32-bit and 16-bit compatibility
+  segments for DPMI, a TSS with IST stacks for NMI, double fault and machine check, and an IDT with handlers for every
+  exception.
+- **Panic:** a full-screen register dump on the framebuffer and serial, in the spirit of a Windows 9x or DOS
+  "General Protection Fault".
+- **Memory:**
+  - A physical memory manager built from the UEFI memory map: a free-list of runs plus a bitmap for low memory.
+  - A virtual memory manager that maps and unmaps pages, with no demand paging and no swapping.
+  - A kernel heap, a slab allocator over pages.
+- **Interrupt controllers:** LAPIC and IOAPIC, discovered through ACPI MADT. The legacy 8259 PIC is masked, and used
+  only as a fallback when there is no MADT.
+- **Time:** the LAPIC timer, calibrated against the HPET or the PIT, ticks at 1 kHz. The DOS 18.2 Hz tick count is
+  derived from it. Date and time come from UEFI runtime `GetTime`/`SetTime`, with CMOS as a fallback.
+- **ACPI-lite:** table discovery only (RSDP, XSDT, MADT, FADT, HPET, MCFG). Shutdown uses UEFI `ResetSystem`.
+  No AML interpreter. One may be added later for power management.
+- **Logging:** a kernel log ring buffer, mirrored to COM1 at 115200 8N1. Tests rely on it.
+
+### 4.3 Execution model
+
+There is no scheduler. The CPU runs the current program, interrupt handlers, or the kernel on behalf of a syscall.
+
+- Interrupt handlers do the minimum and queue deferred work.
+- Deferred work runs on return from a syscall, in the idle loop (a program waiting for input or I/O, where the kernel
+  executes `hlt`), and from the timer when the program is running in user mode. Timer-driven deferred work is limited
+  to TSR hooks and drivers that ask for it.
+- Disk I/O is interrupt-driven with a `hlt` wait. Polling is allowed where simpler.
+- Only the BSP runs. Application processors stay parked. SMP is out of scope.
+
+### 4.4 DOS data model
+
+- **Drive table (CDS equivalent):** drive letters A: to the `LASTDRIVE` setting, Z: by default. Each entry has a type
+  (local, CD, network, SUBST, JOIN, VDM), a current directory, the mounted filesystem instance and flags.
+- **System file table:** a global table of open files, sized by `FILES=`. Each process has a handle table that maps
+  handles to entries, with handles 0 to 4 being stdin, stdout, stderr, stdaux and stdprn.
+- **Process Info Block (PIB):** the native equivalent of the PSP. It holds:
+  - The parent PIB.
+  - The command line (UTF-8, no 127-byte limit).
+  - The environment block.
+  - The handle table.
+  - The termination and Ctrl-C callbacks.
+  - The return code.
+  - The memory owned by the process.
+
+  `EXEC` creates a child PIB and runs it to completion. The parent sleeps inside the `EXEC` syscall, so there is
+  exactly one running program.
+- **Memory ownership:** every user allocation is tagged with its owner PIB. When a process exits, its memory is freed,
+  unless it ended with `KeepResident` (TSR).
+- **Errors:** syscalls return DOS error codes, such as 2 (file not found), 3 (path not found), 5 (access denied) and
+  8 (insufficient memory), extended with new codes above 0x100 when DOS has none.
+- **Critical errors:** a disk error calls the critical-error handler of the current process. The default handler is
+  the shell's "Abort, Retry, Ignore, Fail?" prompt, and a process may install its own.
+- **Ctrl-C and Ctrl-Break:** checked according to `BREAK=`. They call the process's Ctrl-C handler, which terminates it
+  by default.
+
+### 4.5 System calls
+
+Programs enter the kernel with the `syscall` instruction.
+
+- **Registers:** `RAX` holds the function number. Arguments go in `RDI`, `RSI`, `RDX`, `R10`, `R8` and `R9`.
+- **Results:** `RAX` holds the result, or a negated DOS error code. `RDX` holds a secondary result. `RCX` and `R11` are
+  clobbered by the instruction itself.
+- **Wrappers:** `libdos64` in the SDK provides the wrappers, so programs never use the raw registers.
+
+Function numbers are grouped as in INT 21h, with a group in the high byte and the function in the low byte:
+
+| Group  | Area
+|--------|------
+| `0x00` | Process: exec, exit, keep resident, get return code, PIB, environment, command line
+| `0x01` | Console: read and write characters and lines, check input, raw and cooked mode
+| `0x02` | File handles: open, create, close, read, write, seek, duplicate, truncate, flush, lock, attributes
+| `0x03` | Directories and names: find first and next, mkdir, rmdir, chdir, getcwd, rename, delete, truename
+| `0x04` | Memory: allocate, free, resize, query; executable memory for the VDM
+| `0x05` | Time: date, time, ticks, sleep
+| `0x06` | Devices: IOCTL, device information, install and query drivers
+| `0x07` | Drives: current drive, drive information, free space, volume label, SUBST, JOIN, ASSIGN, mount and unmount
+| `0x08` | System: version, country and NLS information, code pages, `CONFIG.SYS` values, reboot, power off
+| `0x09` | Hooks: register and unregister TSR hooks, multiplex services
+| `0x0A` | Video: mode information, framebuffer mapping, text-mode cell access, font, cursor
+| `0x0B` | Input: keyboard state, key stack, mouse
+| `0x0C` | Network: sockets, name resolution, interface configuration
+| `0x0D` | Audio: open, configure and write streams
+
+The concrete function table lives in `kernel/include/dos64/syscalls.h`. That header is the single source of truth and
+is also installed in the SDK.
+
+### 4.6 TSRs and hooks
+
+A 64-bit program cannot simply patch an interrupt vector, so TSRs use a hook API instead:
+
+- **Ending resident:** `KeepResident(bytes)` ends the program and keeps its image, minus what the program releases,
+  and any memory it allocated.
+- **Hooks:** `RegisterHook(event, callback, context)` subscribes to an event: the timer tick, a keystroke before the
+  program sees it, idle, Ctrl-C, before or after a given syscall, video output, or a multiplex service.
+  - Hooks run in ring 3 on a dedicated hook stack.
+  - A hook may consume the event or chain to the next one.
+- **Multiplex services:** the native INT 2Fh. A TSR registers a service name and answers calls to it. This is how
+  `DOSKEY`-like tools, `PRINT`, `SHARE`, `APPEND` and the network redirector cooperate with the shell and the kernel.
+
+### 4.7 Drivers
+
+- **Character devices:** `CON`, `AUX`, `PRN`, `NUL`, `CLOCK$`, `COM1`-`COM4` and `LPT1`-`LPT3`, with names that work
+  in any directory, as in DOS.
+- **Block devices:** disks and partitions, exposing a sector read/write interface to the block layer.
+- **Built-in drivers:** the drivers needed to boot are linked into `DOS64.SYS`: framebuffer console, PS/2, AHCI and
+  ATAPI, PCI, the timer, and later xHCI and NVMe.
+- **Loadable drivers:** PE32+ images with the `.SYS` extension, loaded by `DEVICE=` in `CONFIG.SYS`.
+  - The entry point is `DriverEntry(const DriverServices *)`.
+  - They import kernel functions from `DOS64.SYS`, through the import library `dos64krnl.lib` in the SDK.
+
+## 5. Console, video and input
+
+- **Framebuffer console:** a text-mode emulation on the GOP framebuffer.
+  - Cell grids of 80x25 (8x16 font, scaled to fit), 80x43 and 80x50, as with `MODE CON LINES=`.
+  - The 16 CGA colours, attributes, blinking (or bright backgrounds), cursor shapes and scrolling.
+  - Rendering is incremental: only dirty cells are redrawn.
+- **Fonts:** bitmap fonts per code page, from 437 onwards, stored in `\DOS\*.CPI`-like files in a DOS64 format.
+- **Text encoding:** native programs write UTF-8, mapped to the active code page's glyphs, with a fallback character.
+  DOS programs in the VDM use code pages directly.
+- **Graphics:** native programs may map the framebuffer and draw directly. The VDM renders emulated VGA output into it,
+  scaled and centred.
+- **Keyboard:** PS/2 through the i8042, and USB HID through xHCI.
+  - Scan codes are translated to keys by `KEYB` layouts, with the US layout built in.
+  - A type-ahead buffer and a key stack for the `KEYSTACK` command.
+  - Many machines stop emulating PS/2 once boot services exit, so USB HID is required for real hardware.
+- **Mouse:** PS/2 and USB HID, behind an API with the same semantics as INT 33h (position, buttons, ranges, text and
+  graphics cursor). The VDM exposes it to DOS programs as INT 33h.
+
+## 6. Storage and filesystems
+
+- **Block layer:** an LRU buffer cache sized by `BUFFERS=`, with write-back flushed on idle and on demand.
+- **Disk drivers:** AHCI (SATA disks, plus ATAPI CD/DVD), NVMe, USB mass storage and a RAM disk.
+- **Partitions:** MBR, including extended and logical partitions, and GPT, including the protective MBR.
+- **Drive letters follow DOS order:**
+  1. Removable floppy-like devices take A: and B:.
+  2. The first primary partition of each hard disk.
+  3. Logical partitions.
+  4. Other primary partitions.
+  5. CD and DVD drives, then RAM disks, SUBST and network drives.
+
+  The boot volume is recorded in `BootInfo` and becomes the boot drive.
+- **VFS:** the drive table plus a filesystem driver interface: mount, statfs, lookup, open, read, write, truncate,
+  readdir, create, unlink, rename, mkdir, rmdir, attributes, times and label.
+  - Network drives and the VDM use a **redirector** interface, the equivalent of the INT 2Fh/AH=11h redirector.
+- **Names and long file names:** long file names are first-class.
+  - The native API takes UTF-8 long names.
+  - Lookups are case-insensitive and names keep their case.
+  - Both `\` and `/` are path separators.
+  - Every file has an 8.3 alias. The FAT alias comes from the directory entry. On other filesystems it is generated
+    with numeric tails (`LONGFI~1.TXT`), as Windows does.
+  - DOS programs see 8.3 names through the classic INT 21h calls, and long names through INT 21h AX=71xxh.
+- **Filesystems:** each lives in `lib/fs/`. All of them build freestanding for the kernel and the loader, and on the
+  host for GoogleTest and `tools/mkimage`.
+
+  | Filesystem   | Support
+  |--------------|---------
+  | FAT12/16/32  | Read and write, VFAT long names, FSInfo on FAT32, and label and serial number
+  | exFAT        | Read and write, the up-case table, allocation bitmap and checksums
+  | ISO9660      | Read only, with Joliet, Rock Ridge and multi-extent files; El Torito boot catalogue parsing
+
+## 7. Configuration and startup
+
+The kernel parses `\CONFIG.SYS` with the portable parser in `lib/config`. It supports:
+
+- **Directives:** `FILES`, `BUFFERS`, `LASTDRIVE`, `BREAK`, `SHELL`, `DEVICE`, `DEVICEHIGH`, `INSTALL`, `INSTALLHIGH`,
+  `SET`, `COUNTRY`, `NUMLOCK`, `SWITCHES`, `REM` and `;`, `DOS` and `STACKS`.
+  - `DEVICEHIGH` and `INSTALLHIGH` are aliases of `DEVICE` and `INSTALL`.
+  - `DOS` and `STACKS` are accepted and ignored.
+- **MS-DOS 6 menus:** `[MENU]`, `[COMMON]`, `MENUITEM`, `MENUDEFAULT`, `MENUCOLOR`, `SUBMENU` and `INCLUDE`. The chosen
+  item is passed to `AUTOEXEC.BAT` as `%CONFIG%`.
+- **F5 and F8:** F5 skips `CONFIG.SYS` and `AUTOEXEC.BAT`. F8 asks before each line.
+- **DR-DOS extensions:** `?` prompts, `GOTO`, `GOSUB`, `ECHO`, `CLS` and `CPOS`, added in a later milestone.
+
+After processing, the kernel runs `SHELL=` (by default `\COMMAND.COM /P`), which runs `AUTOEXEC.BAT`. Settings are
+readable by programs through syscall group `0x08`.
+
+## 8. Program loading
+
+`EXEC` looks at the file contents, not the extension. `.BAT` and `.BTM` files are handed to the shell.
+
+| Content                                               | Runs as
+|-------------------------------------------------------|---------
+| PE32+, machine AMD64, DOS64 subsystem marker          | Native program
+| MZ with an LE, LX or PE32 (i386) payload, or a DOS extender stub | VDM, with the native DPMI host
+| Plain MZ or headerless `.COM`                         | 16-bit DOS program in the VDM
+
+- **Native loader:** the PE32+ loader lives in `lib/pe` and is shared with the loader and the host tests.
+  - It applies base relocations.
+  - It resolves imports against DOS64's own DLL-like libraries, if the program uses any.
+  - It runs TLS callbacks.
+  - It calls the entry point with the PIB.
+
+## 9. DOS program compatibility
+
+### 9.1 VDM: integrated DOSBox Staging
+
+16-bit programs, and the real-mode parts of 32-bit programs, run in the **VDM** (virtual DOS machine), a native DOS64
+program built from DOSBox Staging.
+
+- **Source:** DOSBox Staging is a git submodule in `third_party/dosbox-staging`. DOS64-specific code lives in `dosbox/`.
+- **Backends:** SDL is replaced by DOS64 backends:
+  - Video renders to the framebuffer, scaled.
+  - Input comes from the DOS64 keyboard and mouse.
+  - Audio goes to the DOS64 audio API, or to null until audio exists.
+  - Timing uses the DOS64 timer.
+- **Drives:** each DOS64 drive appears in the VDM under the same letter, through a DOSBox drive class that calls the
+  DOS64 file API. Current directories, the environment, the command line and the return code pass through both ways.
+  The user never sees DOSBox's own shell or `MOUNT` commands.
+- **Launch:** the kernel's `EXEC` starts `\DOS\VDM.EXE` with the program, so to the user the program simply runs. When
+  it exits, the screen returns to the native console.
+- **Configuration:** the machine type, memory, CPU cycles and sound cards are set in `\DOS\VDM.INI`, with sensible
+  defaults. Per-program overrides are possible.
+- **C++ runtime:** DOSBox Staging requires the SDK's C++ runtime (libc++, libc++abi, libunwind). The dynamic recompiler
+  needs executable memory, which syscall group `0x04` provides.
+
+### 9.2 Native DPMI host
+
+32-bit DPMI programs run natively on the CPU in long-mode compatibility mode, for speed:
+
+1. The program starts in the VDM, because DOS extender stubs begin in real mode. The VDM's guest RAM (conventional and
+   extended memory) is mapped at linear address 0 of the DOS64 address space, so real-mode and protected-mode
+   addresses agree.
+2. When the program calls the DPMI entry point (INT 2Fh AX=1687h), the VDM hands the CPU state to the kernel's DPMI
+   host.
+3. The DPMI host builds an LDT with the client's 32-bit or 16-bit segments and runs the client in ring 3 compatibility
+   mode.
+4. Real-mode interrupts, far calls and callbacks requested by the client are reflected into the VDM's emulated CPU, and
+   the results are copied back. Long mode has no V86 mode, so emulation is the only way to run real-mode code.
+5. Hardware interrupts and exceptions are delivered to the client's handlers as the DPMI specification requires.
+
+The target is DPMI 0.9 first, then 1.0, plus XMS and VCPI where extenders need them. Programs that misbehave under the
+native host are listed in `\DOS\VDM.INI` to run fully inside the emulator instead. `HIMEM`, `EMM386` and `DPMS` are
+reimplemented as configuration front ends for these components.
+
+## 10. Shell
+
+`COMMAND.COM` is a clean-room reimplementation of the **4DOS** command interpreter, as a native program. It provides:
+
+- **Commands and syntax:** every 4DOS internal command, with the same switches, syntax and messages wherever
+  practical.
+- **Scripting:** batch files and `.BTM` files, aliases, variable functions (`%@...[]`), internal variables (`%_...`),
+  command history, filename completion, `4DOS.INI` and descriptions (`DESCRIPT.ION`).
+- **Pipes:** run through temporary files, as DOS did, because only one program runs at a time.
+- **Startup:** the switches `/P`, `/C`, `/K`, `/E` and `/F` work as in COMMAND.COM and 4DOS.
+
+The command parser and the expression evaluator live in `lib/shell`, so they can be unit tested on the host.
+
+## 11. SDK
+
+The SDK is installed to a sysroot (`sdk/sysroot`) together with a CMake toolchain file.
+
+| Component                                    | Role
+|----------------------------------------------|------
+| `crt0`                                       | Entry point, PIB parsing, argument splitting, exit
+| `libdos64`                                   | Syscall wrappers and DOS64 headers (`<dos64/...>`)
+| LLVM libc (full build)                       | C standard library, with a DOS64 OS layer under `sdk/libc`
+| compiler-rt, libunwind, libc++abi, libc++    | Runtime and C++ standard library
+| POSIX shim                                   | POSIX subset for porting clang, lld, make and DOSBox
+
+The SDK is used in two ways:
+
+- **Cross-compiling:** with the host's clang and lld, using `sdk/cmake/dos64-toolchain.cmake`.
+- **Self-hosted:** with clang, lld and the LLVM binary tools built with the cross SDK, running on DOS64. Programs with
+  POSIX path expectations work because the native API accepts `/` as a separator.
+
+## 12. Networking
+
+Networking is built in layers, all loaded as drivers or TSRs from `CONFIG.SYS` or `AUTOEXEC.BAT`. It polls from the
+timer and idle hooks, because there are no threads.
+
+1. **NIC drivers:** virtio-net, Intel e1000 and e1000e, Realtek RTL8139 and RTL8168.
+2. **TCP/IP stack:** DOS64's own stack in `net/`. Its protocol logic lives in `lib/net` and is unit tested on the host.
+   - It covers Ethernet, ARP, IPv4, ICMP, UDP, TCP, DHCP and DNS, then IPv6.
+   - Programs reach it through the socket syscalls in group `0x0C`.
+3. **Packet driver interface:** a packet driver inside the VDM, so 16-bit DOS network programs work.
+4. **SMB client:** a redirector that mounts SMB2 and SMB3 shares as drive letters, with NTLMv2 authentication. SMB1 is
+   optional, for old servers.
+5. **Commands:** `NET` (USE, VIEW, LOGON, LOGOFF, TIME, START, STOP, CONFIG, PASSWORD), plus `PING`, `IPCONFIG`, `FTP`
+   and `TELNET`.
+6. **SMB server:** `NET SHARE`, in a later milestone.
+
+## 13. Audio
+
+- **Drivers:** Intel HDA, with AC97 for older and emulated machines.
+- **API:** native PCM stream syscalls in group `0x0D`.
+- **DOS programs:** the VDM's Sound Blaster, OPL, GUS and similar emulations play through this API.
+
+## 14. Repository layout
+
+| Path              | Content
+|-------------------|---------
+| `boot/`           | UEFI loader and the `BootInfo` definition
+| `kernel/`         | Kernel core, VFS, syscalls, program loader, DPMI host
+| `drivers/`        | Hardware drivers: built-in and loadable `.SYS`
+| `lib/`            | Portable freestanding libraries (`fs`, `config`, `pe`, `shell`, `net`, `base`), also for the host
+| `apps/`           | Shell and utilities, one subdirectory per program
+| `sdk/`            | Sysroot sources, libc OS layer, toolchain files, samples
+| `dosbox/`         | DOS64 backends and integration for DOSBox Staging
+| `net/`            | Network stack and redirector drivers
+| `tools/`          | Host tools, such as `mkimage` for disk and ISO images
+| `tests/`          | GoogleTest unit tests (`tests/unit/`) and LEMU scenarios (`tests/lemu/`)
+| `third_party/`    | Git submodules: DOSBox Staging, LLVM components, GoogleTest
+| `docs/`           | Architecture, roadmap, testing guide
+
+## 15. Testing
+
+See [TESTING.md](TESTING.md). In short:
+
+- Code in `lib/` and host tools is covered by GoogleTest.
+- Everything that runs in DOS64 is verified in a QEMU and OVMF virtual machine driven through LEMU's MCP server, using
+  the serial log and screen text.
+
+## Decision log
+
+Append entries here as `### DNNN: Title`, with the date, the decision and the reason. Never rewrite an earlier entry.
+Add a new one that supersedes it.
+
+### D001: Exit boot services after loading
+
+2026-12-15. The loader calls `ExitBootServices`. The kernel uses only UEFI runtime services afterwards and owns the
+hardware with its own drivers. This gives full control over interrupts, memory and devices, which DPMI and the VDM
+need.
+
+### D002: PE32+ and the Microsoft x64 ABI everywhere
+
+2026-12-15. The loader, kernel, drivers and programs are all PE32+. This matches UEFI images and lets one Clang and
+lld-link toolchain build everything. `.COM` and `.EXE` names stay natural because `EXEC` inspects the contents.
+
+### D003: DOSBox Staging for 16-bit programs
+
+2026-12-15. DOSBox Staging is integrated as the VDM, chosen over DOSBox-X and the original DOSBox for its modern,
+maintained C++ codebase, which is easier to separate from SDL. It is licensed GPL-2.0-or-later, so it can be combined
+with GPL-3.0-or-later code.
+
+### D004: Native DPMI host with emulated real mode
+
+2026-12-15. 32-bit DPMI clients run natively in compatibility mode. Real-mode code runs in the VDM's emulated CPU,
+because long mode has no V86 mode. Programs that fail natively can run fully inside the VDM.
+
+### D005: License GPL-3.0-or-later
+
+2026-12-15. Every source file starts with `SPDX-License-Identifier: GPL-3.0-or-later`.
+
+### D006: SDK on LLVM libc and the MinGW-style triple
+
+2026-12-15. SDK programs are built with `x86_64-w64-windows-gnu` (PE/COFF with the Itanium C++ ABI) and a DOS64 sysroot
+that uses LLVM libc with a DOS64 OS layer. Every runtime component then comes from the LLVM project. The Windows macros
+are undefined and `__DOS64__` is defined. Revisit this if LLVM libc's full build proves too hard to port; picolibc
+plus a POSIX shim is the fallback.
