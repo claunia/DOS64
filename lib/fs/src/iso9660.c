@@ -48,8 +48,10 @@ typedef struct
     uint32_t root_extent;
     uint32_t root_size;
     uint32_t serial;
-    char     label[64];  ///< UTF-8.
-    bool     joliet;     ///< Names come from the Joliet tree, in UCS-2.
+    char     label[64];   ///< UTF-8.
+    bool     joliet;      ///< Names come from the Joliet tree, in UCS-2.
+    bool     rock_ridge;  ///< Names come from the Rock Ridge entries of the primary tree.
+    uint32_t susp_skip;   ///< Bytes to skip at the start of every System Use field.
 } iso_volume;
 
 struct fs_dir
@@ -198,6 +200,120 @@ static void fill_entry(const iso_volume *v, const uint8_t *r, fs_entry *e)
     e->accessed = e->modified;
 }
 
+/** Where the System Use field of a directory record starts: after the name and its padding byte. */
+static uint32_t system_use_start(const uint8_t *r) { return 33 + r[32] + (r[32] % 2 == 0 ? 1 : 0); }
+
+/** What the Rock Ridge entries of a directory record say. */
+typedef struct
+{
+    char     name[FS_NAME_MAX];  ///< From NM entries, as recorded (UTF-8 in practice).
+    size_t   length;
+    bool     has_name;
+    bool     relocated;     ///< RE: a directory moved here from deeper down; its child link stands for it.
+    bool     extensions;    ///< ER naming Rock Ridge, or the RR entry of early versions.
+    bool     sharing;       ///< SP: the System Use Sharing Protocol is in use.
+    uint32_t sharing_skip;  ///< SP's skip length.
+    uint32_t child;         ///< CL: where a relocated directory is, or 0.
+    uint32_t parent;        ///< PL: where the real parent of a relocated directory is, or 0.
+} rock_ridge;
+
+static void rock_ridge_entry(const uint8_t *e, uint32_t length, rock_ridge *rr)
+{
+    if(e[0] == 'N' && e[1] == 'M' && length >= 5)
+    {
+        // Flags 2 and 4 stand for "." and "..", which keep their names.
+        if(e[4] & 0x06) return;
+
+        rr->has_name = true;
+
+        for(uint32_t i = 5; i < length && rr->length + 1 < sizeof(rr->name); i++) rr->name[rr->length++] = (char)e[i];
+
+        rr->name[rr->length] = '\0';
+    }
+    else if(e[0] == 'R' && e[1] == 'E')
+        rr->relocated = true;
+    else if(e[0] == 'C' && e[1] == 'L' && length >= 12)
+        rr->child = get32(e + 4);
+    else if(e[0] == 'P' && e[1] == 'L' && length >= 12)
+        rr->parent = get32(e + 4);
+    else if(e[0] == 'R' && e[1] == 'R')
+        rr->extensions = true;
+    else if(e[0] == 'S' && e[1] == 'P' && length >= 7 && e[4] == 0xBE && e[5] == 0xEF)
+    {
+        rr->sharing      = true;
+        rr->sharing_skip = e[6];
+    }
+    else if(e[0] == 'E' && e[1] == 'R' && length >= 8)
+    {
+        uint32_t       id_length = e[4];
+        const uint8_t *id        = e + 8;
+
+        if(8 + id_length <= length &&
+           ((id_length >= 4 && !base_memcmp(id, "RRIP", 4)) || (id_length >= 9 && !base_memcmp(id, "IEEE_1282", 9)) ||
+            (id_length >= 10 && !base_memcmp(id, "IEEE_P1282", 10))))
+            rr->extensions = true;
+    }
+}
+
+/** Reads the System Use entries of a record, following continuation areas, after @p skip bytes. */
+static fs_status read_rock_ridge(iso_volume *v, const uint8_t *r, uint32_t skip, rock_ridge *rr)
+{
+    base_memset(rr, 0, sizeof(*rr));
+
+    uint32_t       start  = system_use_start(r) + skip;
+    const uint8_t *area   = r + start;
+    uint32_t       length = r[0] > start ? r[0] - start : 0;
+    uint8_t       *extra  = NULL;
+    fs_status      status = FS_OK;
+
+    for(uint32_t areas = 0; areas < 16 && length; areas++)
+    {
+        uint32_t next_block = 0, next_offset = 0, next_length = 0;
+
+        for(uint32_t at = 0; at + 4 <= length;)
+        {
+            const uint8_t *e = area + at;
+            uint32_t       l = e[2];
+
+            if(l < 4 || at + l > length || (e[0] == 'S' && e[1] == 'T')) break;
+
+            if(e[0] == 'C' && e[1] == 'E' && l >= 28)
+            {
+                next_block  = get32(e + 4);
+                next_offset = get32(e + 12);
+                next_length = get32(e + 20);
+            }
+            else
+                rock_ridge_entry(e, l, rr);
+
+            at += l;
+        }
+
+        length = 0;
+
+        if(!next_length || next_offset >= BLOCK_SIZE || next_length > BLOCK_SIZE - next_offset) break;
+
+        if(!extra && !(extra = allocate(v, BLOCK_SIZE)))
+        {
+            status = FS_NO_MEMORY;
+            break;
+        }
+
+        if(!read_blocks(v, next_block, 1, extra))
+        {
+            status = FS_IO_ERROR;
+            break;
+        }
+
+        area   = extra + next_offset;
+        length = next_length;
+    }
+
+    release(v, extra);
+
+    return status;
+}
+
 static fs_status iso_root(fs_volume *volume, fs_entry *entry)
 {
     iso_volume *v = (iso_volume *)volume;
@@ -209,6 +325,8 @@ static fs_status iso_root(fs_volume *volume, fs_entry *entry)
 
     return FS_OK;
 }
+
+static void iso_dir_close(fs_dir *d);
 
 static fs_status iso_dir_open(fs_volume *volume, const fs_entry *directory, fs_dir **dir)
 {
@@ -235,6 +353,22 @@ static fs_status iso_dir_open(fs_volume *volume, const fs_entry *directory, fs_d
         return FS_NO_MEMORY;
     }
 
+    // Rock Ridge links to relocated directories do not give their size; their "." record does.
+    if(!d->size)
+    {
+        fs_status status = cache_block(v, d->block, &d->cached, d->extent);
+
+        if(status == FS_OK && d->block[0] < RECORD_MIN) status = FS_CORRUPT;
+
+        if(status != FS_OK)
+        {
+            iso_dir_close(d);
+            return status;
+        }
+
+        d->size = get32(d->block + 10);
+    }
+
     *dir = d;
 
     return FS_OK;
@@ -251,17 +385,18 @@ static bool alias_taken(void *context, const uint8_t name[FS_SHORT_NAME])
 }
 
 /**
- * Gives an entry its short name: the name itself in upper case when it is a valid 8.3 name not given yet, otherwise
- * an alias with a numeric tail. Directories are read in order, so the names given before are always the same ones.
+ * Gives an entry its short name: @p candidate (the name, or the ISO9660 name under Rock Ridge) in upper case when it
+ * is a valid 8.3 name not given yet, otherwise an alias of the name with a numeric tail. Directories are read in order,
+ * so the names given before are always the same ones.
  */
-static fs_status give_short_name(fs_dir *d, fs_entry *entry)
+static fs_status give_short_name(fs_dir *d, fs_entry *entry, const char *candidate)
 {
     const nls_codepage *codepage = d->volume->common.device.codepage;
     uint8_t             name[FS_SHORT_NAME];
 
     if(entry->name[0] == '.' && (!entry->name[1] || (entry->name[1] == '.' && !entry->name[2]))) return FS_OK;
 
-    if((!fs_short_name_parse(entry->name, codepage, name) || alias_taken(d, name)) &&
+    if((!fs_short_name_parse(candidate, codepage, name) || alias_taken(d, name)) &&
        !fs_alias_make(entry->name, codepage, alias_taken, d, name))
         return FS_OK;
 
@@ -316,7 +451,36 @@ static fs_status iso_dir_read(fs_dir *d, fs_entry *entry)
         entry->parent   = d->extent;
         entry->position = position;
 
-        return give_short_name(d, entry);
+        if(!d->volume->rock_ridge) return give_short_name(d, entry, entry->name);
+
+        rock_ridge rr;
+
+        if((status = read_rock_ridge(d->volume, r, d->volume->susp_skip, &rr)) != FS_OK) return status;
+
+        if(rr.relocated) continue;
+
+        if(rr.child)
+        {
+            entry->attributes |= FS_ATTR_DIRECTORY;
+            entry->id   = rr.child;
+            entry->size = 0;
+        }
+
+        if(rr.parent)
+        {
+            entry->id   = rr.parent;
+            entry->size = 0;
+        }
+
+        if(!rr.has_name || !rr.length) return give_short_name(d, entry, entry->name);
+
+        // The ISO9660 name becomes the short name when it can be one.
+        char iso_name[FS_SHORT_TEXT * 4];
+
+        base_strlcpy(iso_name, entry->name, sizeof(iso_name));
+        base_strlcpy(entry->name, rr.name, sizeof(entry->name));
+
+        return give_short_name(d, entry, iso_name);
     }
 
     return FS_END;
@@ -484,6 +648,21 @@ static bool use_descriptor(iso_volume *v, const uint8_t *pvd)
     return v->root_extent < v->blocks || !v->blocks;
 }
 
+/** Looks for Rock Ridge in the System Use field of the root directory's "." record. */
+static bool detect_rock_ridge(iso_volume *v, uint8_t *block)
+{
+    rock_ridge rr;
+
+    if(!read_blocks(v, v->root_extent, 1, block) || block[0] < RECORD_MIN) return false;
+
+    if(read_rock_ridge(v, block, 0, &rr) != FS_OK || !rr.sharing || !rr.extensions) return false;
+
+    v->rock_ridge = true;
+    v->susp_skip  = rr.sharing_skip;
+
+    return true;
+}
+
 static fs_status iso_mount(const fs_device *device, fs_volume **volume)
 {
     if(!device->sector_size || device->sector_size > BLOCK_SIZE || BLOCK_SIZE % device->sector_size) return FS_NOT_FS;
@@ -506,7 +685,8 @@ static fs_status iso_mount(const fs_device *device, fs_volume **volume)
     }
 
     // The volume descriptor set starts at block 16 and ends with a terminator. Joliet names win over the primary ones.
-    fs_status status = FS_NOT_FS;
+    fs_status  status = FS_NOT_FS;
+    iso_volume primary;
 
     for(uint32_t at = 16; at < 16 + 64; at++)
     {
@@ -518,14 +698,23 @@ static fs_status iso_mount(const fs_device *device, fs_volume **volume)
 
         if(base_memcmp(block + 1, "CD001", 5) || block[6] != 1 || block[0] == 255) break;
 
-        if(block[0] == 1 && status == FS_NOT_FS) status = use_descriptor(v, block) ? FS_OK : FS_CORRUPT;
-
-        if(status == FS_OK && !v->joliet && is_joliet(block))
+        if(block[0] == 1 && status == FS_NOT_FS)
         {
-            iso_volume primary = *v;
-
-            if(!use_descriptor(v, block)) *v = primary;
+            status  = use_descriptor(v, block) ? FS_OK : FS_CORRUPT;
+            primary = *v;
         }
+
+        if(status == FS_OK && !v->joliet && is_joliet(block) && !use_descriptor(v, block)) *v = primary;
+    }
+
+    // Rock Ridge names, in the primary tree, win over Joliet ones: they are longer and keep their case.
+    if(status == FS_OK)
+    {
+        iso_volume chosen = *v;
+
+        *v = primary;
+
+        if(!detect_rock_ridge(v, block)) *v = chosen;
     }
 
     release(v, block);

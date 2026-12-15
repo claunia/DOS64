@@ -192,8 +192,17 @@ TEST_P(IsoRead, ReadOnly)
 
 INSTANTIATE_TEST_SUITE_P(SectorSizes, IsoRead, ::testing::Values(2048u, 512u));
 
+/** An image with long names and the short names its files get. */
+struct LongNameImage
+{
+    const char *image;
+    const char *long_file;  ///< "Long File Name.txt"
+    const char *unicode;    ///< "naïve café.txt"
+    const char *nested;     ///< "Nested Directory"
+};
+
 /** An image with long names, opened as a CD. */
-class IsoLongNames : public ::testing::TestWithParam<const char *>
+class IsoLongNames : public ::testing::TestWithParam<LongNameImage>
 {
 protected:
     Image      image;
@@ -201,7 +210,7 @@ protected:
 
     void SetUp() override
     {
-        std::string path = image_path(GetParam());
+        std::string path = image_path(GetParam().image);
 
         if(path.empty()) GTEST_SKIP() << "test images were not built (xorriso is needed)";
 
@@ -258,8 +267,8 @@ TEST_P(IsoLongNames, Names)
     auto root = names("\\");
 
     EXPECT_EQ(root["README.TXT"], "README.TXT");
-    EXPECT_EQ(root["Long File Name.txt"], "LONGFI~1.TXT");
-    EXPECT_EQ(root["naïve café.txt"], "NAïVEC~1.TXT") << "cp437 has no upper case Ï";
+    EXPECT_EQ(root["Long File Name.txt"], GetParam().long_file);
+    EXPECT_EQ(root["naïve café.txt"], GetParam().unicode);
     EXPECT_EQ(root["DIR1"], "DIR1");
     EXPECT_EQ(root["many"], "MANY");
     EXPECT_EQ(root.count("BIG.BIN"), 1u);
@@ -275,8 +284,8 @@ TEST_P(IsoLongNames, FilesByLongAndShortNames)
     EXPECT_EQ(read_file("\\Long File Name.txt"), "A file with a long name.\r\n");
     EXPECT_EQ(read_file("\\NAÏVE CAFÉ.TXT"), "Unicode name\r\n");
     EXPECT_EQ(read_file("\\DIR1\\Nested Directory\\deep.txt"), "Deep inside.\r\n");
-    EXPECT_EQ(read_file("\\DIR1\\NESTED~1\\DEEP.TXT"), "Deep inside.\r\n");
-    EXPECT_EQ(read_file("\\longfi~1.txt"), "A file with a long name.\r\n");
+    EXPECT_EQ(read_file(("\\DIR1\\" + std::string(GetParam().nested) + "\\DEEP.TXT").c_str()), "Deep inside.\r\n");
+    EXPECT_EQ(read_file(("\\" + std::string(GetParam().long_file)).c_str()), "A file with a long name.\r\n");
 }
 
 TEST_P(IsoLongNames, AliasesAreUnique)
@@ -292,7 +301,42 @@ TEST_P(IsoLongNames, AliasesAreUnique)
     EXPECT_EQ(read_file("\\many\\file number 149.txt"), "149");
 }
 
-INSTANTIATE_TEST_SUITE_P(Images, IsoLongNames, ::testing::Values("joliet.iso", "rockridge.iso"));
+// Joliet aliases are made from the long names, as on FAT; under Rock Ridge the ISO9660 names are the short names.
+// cp437 has no upper case Ï.
+INSTANTIATE_TEST_SUITE_P(Images, IsoLongNames,
+                         ::testing::Values(LongNameImage{"joliet.iso", "LONGFI~1.TXT", "NAïVEC~1.TXT", "NESTED~1"},
+                                           LongNameImage{"rockridge.iso", "LONG_FIL.TXT", "NA_VE_CA.TXT", "NESTED_D"}),
+                         [](const auto &info) { return std::string(info.param.image).substr(0, 6); });
+
+TEST(IsoRockRidge, RelocatedDirectories)
+{
+    Image      image;
+    fs_volume *volume;
+    fs_entry   entry, bottom;
+
+    std::string path = image_path("rockridge.iso");
+
+    if(path.empty()) GTEST_SKIP();
+
+    ASSERT_TRUE(image.load(path));
+    image.sector_size = 2048;
+
+    fs_device device = image.device(true);
+
+    ASSERT_EQ(fs_iso9660_driver.mount(&device, &volume), FS_OK);
+
+    // Directory 7 moved to RR_MOVED; a child link takes its place and a parent link leads back.
+    ASSERT_EQ(fs_walk(volume, "\\Deep Tree\\Level 1\\2\\3\\4\\5\\6\\7\\8\\9\\10\\bottom.txt", &bottom), FS_OK);
+    EXPECT_EQ(bottom.size, 16u);
+    ASSERT_EQ(fs_walk(volume, "\\Deep Tree\\Level 1\\2\\3\\4\\5\\6\\7", &entry), FS_OK);
+    EXPECT_TRUE(entry.attributes & FS_ATTR_DIRECTORY);
+    ASSERT_EQ(fs_walk(volume, "\\Deep Tree\\Level 1\\2\\3\\4\\5\\6\\7\\..\\7\\8", &entry), FS_OK);
+
+    // Rock Ridge readers do not show the relocation directory, which xorriso marks as relocated too.
+    EXPECT_EQ(fs_walk(volume, "\\RR_MOVED", &entry), FS_NOT_FOUND);
+
+    fs_unmount(volume);
+}
 
 TEST(IsoMount, OtherFilesystemsAreRefused)
 {

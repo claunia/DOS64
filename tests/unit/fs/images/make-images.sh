@@ -72,10 +72,17 @@ make_image "$out/fat32.img" 32 65536 "DISK32"
 if command -v xorriso > /dev/null; then
     # Level 1 names only: no Joliet, no Rock Ridge.
     rm -f "$out/plain.iso"
-    xorriso -as mkisofs -quiet -iso-level 1 -V DOS64CD -o "$out/plain.iso" "$content" > /dev/null 2>&1
+    xorriso -as mkisofs -quiet --norock -iso-level 1 -V DOS64CD -o "$out/plain.iso" "$content" > /dev/null 2>&1
 
-    # Joliet long names alone, and Joliet with Rock Ridge.
+    # Joliet long names alone, and Joliet with Rock Ridge. The Rock Ridge image also holds a path deeper than the
+    # eight levels of ISO9660, which goes to a relocation directory.
+    deep="$(mktemp -d)"
+    mkdir -p "$deep/Level 1/2/3/4/5/6/7/8/9/10"
+    printf 'At the bottom.\r\n' > "$deep/Level 1/2/3/4/5/6/7/8/9/10/bottom.txt"
+
     rm -f "$out/joliet.iso" "$out/rockridge.iso"
-    xorriso -as mkisofs -quiet -J -V DOS64CD -o "$out/joliet.iso" "$content" > /dev/null 2>&1
-    xorriso -as mkisofs -quiet -J -R -V DOS64CD -o "$out/rockridge.iso" "$content" > /dev/null 2>&1
+    xorriso -as mkisofs -quiet --norock -J -V DOS64CD -o "$out/joliet.iso" "$content" > /dev/null 2>&1
+    xorriso -as mkisofs -quiet -J -R -rr_reloc_dir RR_MOVED -V DOS64CD -o "$out/rockridge.iso" -graft-points \
+        "/=$content" "/Deep Tree=$deep" > /dev/null 2>&1
+    rm -rf "$deep"
 fi

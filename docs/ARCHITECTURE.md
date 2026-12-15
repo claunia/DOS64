@@ -500,3 +500,12 @@ its size, filling the screen. Panels with other sizes usually offer 1280x1024 or
 drivers use MSI, and poll on the 1 ms timer tick when a device has no MSI. Disk drivers move data through a bounce
 buffer below 4 GiB (64 KiB per AHCI port): any caller buffer then works whatever its alignment, location or physical
 contiguity, at the cost of one copy. Drivers can switch to direct DMA later where that copy matters.
+
+### D014: Rock Ridge names before Joliet ones; short names for CDs
+
+2026-12-15. When a CD has both, the ISO9660 driver takes names from Rock Ridge (in the primary tree) rather than from
+Joliet: they are not limited to 64 characters and keep their case, and the primary tree gives DOS its 8.3 names. The
+short name of an entry is its ISO9660 name under Rock Ridge, or its own name under Joliet and on plain discs, when
+that is a valid 8.3 name; otherwise it is a `~N` alias made as on FAT, against the names given earlier in the same
+directory. Aliases therefore depend only on the order of the directory, which never changes on a CD. A real name that
+looks like an alias given earlier can still collide with it.
