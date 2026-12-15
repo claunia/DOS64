@@ -1,0 +1,96 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * This file is part of DOS64.
+ * Copyright (c) 2026 Natalia Portillo.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+/**
+ * @file partitions.c
+ * @brief Finding the partitions of each disk.
+ */
+
+#include <base/string.h>
+#include <part/part.h>
+
+#include "block/bcache.h"
+#include "block/block.h"
+#include "core/log.h"
+#include "mm/kheap.h"
+
+#define MAX_PARTITIONS 64
+
+static bool read_sectors(void *context, uint64_t sector, uint32_t count, void *buffer)
+{ return bcache_read(context, sector, count, buffer) == BLOCK_OK; }
+
+/** True when sector 0 starts like a FAT or exFAT boot sector: a jump instruction and the boot signature. */
+static bool boot_sector_at_start(block_device *disk)
+{
+    uint8_t *sector = kmalloc(disk->sector_size);
+    bool     found  = false;
+
+    if(sector && bcache_read(disk, 0, 1, sector) == BLOCK_OK)
+        found = (sector[0] == 0xEB || sector[0] == 0xE9) && sector[510] == 0x55 && sector[511] == 0xAA;
+
+    kfree(sector);
+
+    return found;
+}
+
+void block_scan_partitions(block_device *disk)
+{
+    part_table  table;
+    part_entry *entries = kmalloc(sizeof(part_entry) * MAX_PARTITIONS);
+
+    if(!entries) return;
+
+    part_status status =
+        part_scan(read_sectors, disk, disk->sector_size, disk->sectors, &table, entries, MAX_PARTITIONS);
+
+    disk->scheme        = (uint8_t)table.scheme;
+    disk->mbr_signature = table.mbr_signature;
+    base_memcpy(disk->disk_guid, table.disk_guid, 16);
+
+    if(status != PART_OK && status != PART_TOO_MANY)
+        klog("block", "%s: partition table unreadable (%u)", disk->name, status);
+
+    if(table.scheme == PART_SCHEME_NONE)
+    {
+        disk->whole_volume = boot_sector_at_start(disk);
+        klog("block", "%s: no partition table%s", disk->name, disk->whole_volume ? ", one volume" : "");
+    }
+    else
+        klog("block", "%s: %s, %u partitions%s", disk->name, table.scheme == PART_SCHEME_GPT ? "GPT" : "MBR",
+             table.count, table.gpt_from_backup ? ", from the backup table" : "");
+
+    for(uint32_t i = 0; i < table.count; i++)
+    {
+        const part_entry *e = &entries[i];
+        block_device     *p = block_add_partition(disk, e->number, e->first, e->sectors);
+
+        if(!p) continue;
+
+        p->partition_type    = e->type;
+        p->partition_logical = e->logical;
+        base_memcpy(p->partition_guid, e->type_guid, 16);
+        base_memcpy(p->partition_unique, e->unique_guid, 16);
+
+        klog("block", "%s: type %02x%s, sectors %llu to %llu (%llu MiB)", p->name, e->type,
+             e->logical ? ", logical" : "", (unsigned long long)e->first,
+             (unsigned long long)(e->first + e->sectors - 1),
+             (unsigned long long)(e->sectors * disk->sector_size >> 20));
+    }
+
+    kfree(entries);
+}

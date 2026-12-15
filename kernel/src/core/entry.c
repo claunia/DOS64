@@ -30,6 +30,7 @@
 #include "arch/idt.h"
 #include "arch/irq.h"
 #include "block/bcache.h"
+#include "block/block.h"
 #include "bus/pci.h"
 #include "console/con.h"
 #include "console/keyboard.h"
@@ -114,6 +115,13 @@ __attribute__((ms_abi)) _Noreturn void kernel_entry(dos64_boot_info *info)
     pci_init();
     bcache_init(BCACHE_DEFAULT_BUFFERS);
     ahci_init();
+
+    for(uint32_t i = 0; i < block_count(); i++)
+    {
+        block_device *disk = block_get(i);
+
+        if(disk->kind == BLOCK_DISK) block_scan_partitions(disk);
+    }
 
     if(screen_init()) klog("console", "text screen %ux%u", screen_columns(), screen_rows());
 

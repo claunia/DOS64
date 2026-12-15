@@ -97,11 +97,18 @@ struct block_device
 
     // Partitions only.
     block_device *parent;
-    uint64_t      first_sector;        ///< Of the parent.
-    uint8_t       partition_type;      ///< MBR type, or 0xEE for GPT partitions.
-    uint8_t       partition_guid[16];  ///< GPT partition type GUID.
-    bool          partition_logical;   ///< In an extended partition.
-    uint32_t      partition_number;    ///< 1-based, in table order: primaries 1-4, logicals from 5, GPT entries.
+    uint64_t      first_sector;          ///< Of the parent.
+    uint8_t       partition_type;        ///< MBR type, or 0xEE for GPT partitions.
+    uint8_t       partition_guid[16];    ///< GPT partition type GUID.
+    uint8_t       partition_unique[16];  ///< GPT partition identity.
+    bool          partition_logical;     ///< In an extended partition.
+    uint32_t      partition_number;      ///< 1-based, in table order: primaries 1-4, logicals from 5, GPT entries.
+
+    // Disks only, filled by block_scan_partitions().
+    uint8_t  scheme;        ///< A part_scheme: none, MBR or GPT.
+    bool     whole_volume;  ///< No partition table, but a filesystem starts in sector 0.
+    uint32_t mbr_signature;
+    uint8_t  disk_guid[16];
 };
 
 /** Adds a device. Its name must be unique. Returns false when the table is full. */
@@ -129,6 +136,12 @@ block_status block_check_media(block_device *device);
  * @return The partition, or NULL when it does not fit in the disk or memory is short.
  */
 block_device *block_add_partition(block_device *parent, uint32_t number, uint64_t first_sector, uint64_t sectors);
+
+/**
+ * Reads the partition table of a disk and registers its partitions, named <disk>p<number>. Disks without a table
+ * but with a filesystem boot sector in sector 0 are marked whole_volume.
+ */
+void block_scan_partitions(block_device *disk);
 
 /** A short English description of a status. */
 const char *block_status_text(block_status status);
