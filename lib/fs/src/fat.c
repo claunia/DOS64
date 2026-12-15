@@ -527,8 +527,9 @@ static fs_status fat_dir_read(fs_dir *d, fs_entry *out)
 
         if(e[11] & FS_ATTR_VOLUME) continue;
 
+        // The short name is upper case, as DOS sees it; the NT flags only shape the name shown without a long one.
         base_memset(out, 0, sizeof(*out));
-        short_name_text(v, e, out->short_name, sizeof(out->short_name));
+        fs_short_name_format(e, v->common.device.codepage, out->short_name, sizeof(out->short_name));
 
         // "." and ".." keep their names; their short form is not a valid 8.3 name to format.
         if(e[0] == '.') { base_strlcpy(out->short_name, e[1] == '.' ? ".." : ".", sizeof(out->short_name)); }
@@ -541,8 +542,10 @@ static fs_status fat_dir_read(fs_dir *d, fs_entry *out)
 
             nls_utf16_to_utf8(lfn, LFN_MAX_PARTS * 13, out->name, sizeof(out->name));
         }
-        else
+        else if(e[0] == '.')
             base_strlcpy(out->name, out->short_name, sizeof(out->name));
+        else
+            short_name_text(v, e, out->name, sizeof(out->name));
 
         out->attributes = e[11];
         out->size       = out->attributes & FS_ATTR_DIRECTORY ? 0 : get32(e + 28);
@@ -755,6 +758,7 @@ typedef struct
     fs_time  created;
     fs_time  modified;
     fs_time  accessed;
+    uint8_t  case_flags;  ///< The Windows NT flags for a lower case name (0x08) or extension (0x10).
 } entry_data;
 
 static void fill_short(fat_volume *v, uint8_t *e, const uint8_t name[FS_SHORT_NAME], const entry_data *data)
@@ -778,7 +782,56 @@ static void fill_short(fat_volume *v, uint8_t *e, const uint8_t name[FS_SHORT_NA
     put16(e + 22, time);
     put16(e + 24, date);
     put16(e + 26, data->first);
+    e[12] = data->case_flags;
     put32(e + 28, data->size);
+}
+
+typedef enum
+{
+    SHORT_NONE,        ///< Not an 8.3 name: it needs an alias.
+    SHORT_EXACT,       ///< An 8.3 name, its name and extension each in one case.
+    SHORT_MIXED_CASE,  ///< An 8.3 name with both cases in its name or its extension.
+} short_kind;
+
+/**
+ * Tells whether a name is an 8.3 name once its ASCII letters are in upper case, and gives that short name and the NT
+ * flags that bring the lower case back.
+ */
+static short_kind short_form(const fat_volume *v, const char *name, uint8_t short_name[FS_SHORT_NAME], uint8_t *flags)
+{
+    char   upper[FS_SHORT_TEXT * 4];
+    bool   lower[2] = {false, false}, upper_seen[2] = {false, false};
+    int    part   = 0;
+    size_t length = base_strlen(name);
+
+    if(length >= sizeof(upper)) return SHORT_NONE;
+
+    for(size_t i = 0; i <= length; i++)
+    {
+        char c = name[i];
+
+        if(c == '.') part = 1;
+
+        if(c >= 'a' && c <= 'z')
+        {
+            lower[part] = true;
+            c           = (char)(c - 'a' + 'A');
+        }
+        else if(c >= 'A' && c <= 'Z')
+            upper_seen[part] = true;
+
+        upper[i] = c;
+    }
+
+    if(fs_name_needs_long(upper, v->common.device.codepage) ||
+       !fs_short_name_parse(upper, v->common.device.codepage, short_name))
+        return SHORT_NONE;
+
+    if((lower[0] && upper_seen[0]) || (lower[1] && upper_seen[1])) return SHORT_MIXED_CASE;
+
+    *flags = (uint8_t)((lower[0] ? 0x08 : 0) | (lower[1] ? 0x10 : 0));
+
+    return SHORT_EXACT;
 }
 
 /**
@@ -796,17 +849,35 @@ static fs_status add_entry(fat_volume *v, uint32_t directory, const char *name, 
 
     if(status != FS_OK) return status;
 
-    bool         needs_long = fs_name_needs_long(clean, v->common.device.codepage);
-    short_search search     = {v, directory};
+    short_search search  = {v, directory};
+    entry_data   written = *data;
+    bool         needs_long;
 
-    if(!needs_long)
+    written.case_flags = 0;
+    data               = &written;
+
+    switch(short_form(v, clean, short_name, &written.case_flags))
     {
-        fs_short_name_parse(clean, v->common.device.codepage, short_name);
+        case SHORT_EXACT:
+            // An 8.3 name whose parts are each in one case needs no long name, as Windows writes them.
+            if(short_taken(&search, short_name)) return FS_EXISTS;
 
-        if(short_taken(&search, short_name)) return FS_EXISTS;
+            needs_long = false;
+            break;
+        case SHORT_MIXED_CASE:
+            // The long name keeps the case; the short name is the name itself, without a numeric tail, if free.
+            needs_long = true;
+
+            if(!short_taken(&search, short_name)) break;
+
+            __attribute__((fallthrough));
+        default:
+            needs_long = true;
+
+            if(!fs_alias_make(clean, v->common.device.codepage, short_taken, &search, short_name)) return FS_EXISTS;
+
+            break;
     }
-    else if(!fs_alias_make(clean, v->common.device.codepage, short_taken, &search, short_name))
-        return FS_EXISTS;
 
     uint32_t parts = needs_long ? (uint32_t)((units + 12) / 13) : 0;
     fs_dir  *d;

@@ -150,6 +150,38 @@ TEST_P(FatWrite, DirectoriesAndManyEntries)
     EXPECT_TRUE(fsck_clean());
 }
 
+TEST_P(FatWrite, ShortNamesKeepTheCase)
+{
+    fs_entry made;
+
+    // Each part in one case: the 8.3 entry alone, with the NT flags for lower case.
+    ASSERT_EQ(d()->create(volume, &root, "lower.txt", 0, &made), FS_OK);
+    EXPECT_STREQ(made.short_name, "LOWER.TXT");
+    ASSERT_EQ(d()->create(volume, &root, "base.TXT", 0, &made), FS_OK);
+    ASSERT_EQ(d()->create(volume, &root, "UPPER.TXT", 0, &made), FS_OK);
+
+    // Both cases in a part: a long name, and the short name without a numeric tail.
+    ASSERT_EQ(d()->create(volume, &root, "Mixed.Txt", 0, &made), FS_OK);
+    EXPECT_STREQ(made.short_name, "MIXED.TXT");
+
+    mount();
+
+    fs_entry entry;
+
+    for(const char *name : {"lower.txt", "base.TXT", "UPPER.TXT", "Mixed.Txt"})
+    {
+        ASSERT_EQ(fs_walk(volume, (std::string("\\") + name).c_str(), &entry), FS_OK) << name;
+        EXPECT_STREQ(entry.name, name);
+    }
+
+    ASSERT_EQ(fs_walk(volume, "\\LOWER.TXT", &entry), FS_OK);
+    EXPECT_STREQ(entry.name, "lower.txt");
+    EXPECT_STREQ(entry.short_name, "LOWER.TXT") << "short names are upper case; the flags shape the name shown";
+    ASSERT_EQ(fs_walk(volume, "\\MIXED.TXT", &entry), FS_OK);
+    EXPECT_STREQ(entry.name, "Mixed.Txt");
+    EXPECT_TRUE(fsck_clean());
+}
+
 TEST_P(FatWrite, ExistingNamesAreRefused)
 {
     fs_entry entry;
