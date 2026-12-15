@@ -24,6 +24,9 @@
 #ifndef DOS64_KERNEL_PROC_SYSCALLS_H
 #define DOS64_KERNEL_PROC_SYSCALLS_H
 
+/** Character and line input and output through the standard handles (console.c). */
+void console_syscalls_init(void);
+
 /** Current drive, drive information and labels (drive.c). */
 void drive_syscalls_init(void);
 

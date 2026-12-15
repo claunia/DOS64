@@ -1,0 +1,154 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * This file is part of DOS64.
+ * Copyright (c) 2026 Natalia Portillo.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+/**
+ * @file console.c
+ * @brief The console syscalls: character and line input and output through the standard handles.
+ *
+ * As INT 21h functions 01h to 0Ch did, they read standard input and write standard output, so they follow
+ * redirection: with CON as standard input they take keys, with a file they take its bytes. Line input edits on CON with
+ * the DOS keys, and from a file takes everything up to the end of the line.
+ */
+
+#include <base/string.h>
+
+#include "console/con.h"
+#include "console/keyboard.h"
+#include "core/syscall.h"
+#include "proc/files.h"
+#include "proc/handles.h"
+#include "proc/process.h"
+#include "proc/syscalls.h"
+
+#define LINE_BYTES 512
+
+/** True when standard input is the console itself. */
+static bool input_is_console(void)
+{
+    open_file *f = handle_get(process_current(), DOS64_STDIN);
+
+    return f && f->device && !base_strcmp(f->device->name, "CON");
+}
+
+static int64_t sys_console_read(syscall_frame *frame)
+{
+    bool echo = SYSCALL_ARG0(frame) & DOS64_CONSOLE_ECHO;
+
+    if(input_is_console()) return con_read_char(echo, false) & 0xFF;
+
+    uint8_t c;
+    int64_t read = files_read(DOS64_STDIN, &c, 1);
+
+    if(read <= 0) return read < 0 ? read : SYSCALL_ERROR(DOS64_E_READ_FAULT);
+
+    if(echo) files_write(DOS64_STDOUT, &c, 1);
+
+    return c;
+}
+
+static int64_t sys_console_status(syscall_frame *frame)
+{
+    (void)frame;
+
+    open_file *f = handle_get(process_current(), DOS64_STDIN);
+
+    if(!f) return 0;
+
+    if(f->device) return f->device->input_ready() ? 1 : 0;
+
+    return f->position < f->size ? 1 : 0;
+}
+
+static int64_t sys_console_write(syscall_frame *frame)
+{
+    const void *buffer = (const void *)SYSCALL_ARG0(frame);
+    size_t      length = SYSCALL_ARG1(frame);
+
+    if(!user_access(buffer, length, false)) return SYSCALL_ERROR(DOS64_E_BAD_POINTER);
+
+    return files_write(DOS64_STDOUT, buffer, length);
+}
+
+static int64_t sys_console_line(syscall_frame *frame)
+{
+    char  *out  = (char *)SYSCALL_ARG0(frame);
+    size_t size = SYSCALL_ARG1(frame);
+    char   line[LINE_BYTES + 1];
+    int    n = 0;
+
+    if(!size || !user_access(out, size, true)) return SYSCALL_ERROR(DOS64_E_BAD_POINTER);
+
+    size_t room = size - 1 < LINE_BYTES ? size - 1 : LINE_BYTES;
+
+    if(input_is_console())
+    {
+        n = con_read_line(line, room + 1);
+
+        if(n < 0) n = 0;
+
+        con_write("\r\n", 2);
+    }
+    else
+    {
+        // Up to the end of the line, which is not kept; a line feed after a carriage return goes with it.
+        uint8_t c;
+
+        while(files_read(DOS64_STDIN, &c, 1) == 1 && c != '\r' && c != '\n')
+            if((size_t)n < room) line[n++] = (char)c;
+
+        if(c == '\r' && files_read(DOS64_STDIN, &c, 1) == 1 && c != '\n')
+        {
+            open_file *f = handle_get(process_current(), DOS64_STDIN);
+
+            if(f && !f->device) f->position--;
+        }
+    }
+
+    line[n] = '\0';
+    base_memcpy(out, line, (size_t)n + 1);
+
+    return n;
+}
+
+static int64_t sys_console_mode(syscall_frame *frame)
+{
+    bool was = con_is_raw();
+
+    con_set_raw(SYSCALL_ARG0(frame) & DOS64_CONSOLE_RAW);
+
+    return was ? DOS64_CONSOLE_RAW : 0;
+}
+
+static int64_t sys_console_flush(syscall_frame *frame)
+{
+    (void)frame;
+
+    keyboard_flush();
+
+    return 0;
+}
+
+void console_syscalls_init(void)
+{
+    syscall_register(DOS64_SYS_CONSOLE_READ, sys_console_read);
+    syscall_register(DOS64_SYS_CONSOLE_STATUS, sys_console_status);
+    syscall_register(DOS64_SYS_CONSOLE_WRITE, sys_console_write);
+    syscall_register(DOS64_SYS_CONSOLE_LINE, sys_console_line);
+    syscall_register(DOS64_SYS_CONSOLE_MODE, sys_console_mode);
+    syscall_register(DOS64_SYS_CONSOLE_FLUSH, sys_console_flush);
+}
