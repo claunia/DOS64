@@ -30,9 +30,10 @@ dos64_add_kernel_image(kernel
     src/core/panic.c
     src/dev/font8x16.c
     src/dev/framebuffer.c
-    src/dev/serial.c)
+    src/dev/serial.c
+    src/mm/pmm.c)
 target_include_directories(kernel PRIVATE src "${PROJECT_SOURCE_DIR}/boot/include")
-target_link_libraries(kernel PRIVATE dos64_base)
+target_link_libraries(kernel PRIVATE dos64_base dos64_mm)
 
 # Frame pointers let the panic screen walk the stack.
 target_compile_options(kernel PRIVATE -fno-omit-frame-pointer)

@@ -31,6 +31,7 @@
 #include "core/log.h"
 #include "dev/framebuffer.h"
 #include "dev/serial.h"
+#include "mm/pmm.h"
 
 const dos64_boot_info *boot_info;
 
@@ -79,6 +80,7 @@ __attribute__((ms_abi)) _Noreturn void kernel_entry(dos64_boot_info *info)
 
     gdt_init();
     idt_init();
+    pmm_init();
 
     klog("kernel", "halted");
     cpu_halt_forever();
