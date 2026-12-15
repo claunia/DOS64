@@ -1,0 +1,327 @@
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+/*
+ * This file is part of DOS64.
+ * Copyright (c) 2026 Natalia Portillo.
+ *
+ * Licensed under the Apache License, Version 2.0 with LLVM Exceptions; see
+ * <https://llvm.org/LICENSE.txt> for the license and its exceptions.
+ */
+/**
+ * @file dos64.c
+ * @brief libdos64: a typed wrapper for each DOS64 syscall.
+ *
+ * The wrappers are generated from one table, so that each passes its arguments in the order the kernel documents in
+ * <dos64/syscalls.h>.
+ */
+
+#include <dos64/dos64.h>
+
+_Noreturn void dos64_exit(int code)
+{
+    dos64_syscall(DOS64_SYS_EXIT, (uint64_t)(code), 0, 0, 0, 0, 0);
+    __builtin_unreachable();
+}
+
+int64_t dos64_exec(const char *path, const char *command_line, const char *environment, uint64_t flags)
+{
+    return dos64_syscall(DOS64_SYS_EXEC, (uint64_t)(path), (uint64_t)(command_line), (uint64_t)(environment),
+                         (uint64_t)(flags), 0, 0);
+}
+
+_Noreturn void dos64_keep_resident(int code, uint64_t keep_bytes)
+{
+    dos64_syscall(DOS64_SYS_KEEP_RESIDENT, (uint64_t)(code), (uint64_t)(keep_bytes), 0, 0, 0, 0);
+    __builtin_unreachable();
+}
+
+int64_t dos64_return_code(void) { return dos64_syscall(DOS64_SYS_RETURN_CODE, 0, 0, 0, 0, 0, 0); }
+
+dos64_pib *dos64_get_pib(void) { return (dos64_pib *)dos64_syscall(DOS64_SYS_GET_PIB, 0, 0, 0, 0, 0, 0); }
+
+int64_t dos64_set_handler(int which, void *handler)
+{ return dos64_syscall(DOS64_SYS_SET_HANDLER, (uint64_t)(which), (uint64_t)(handler), 0, 0, 0, 0); }
+
+int64_t dos64_set_break(int setting) { return dos64_syscall(DOS64_SYS_BREAK, (uint64_t)(setting), 0, 0, 0, 0, 0); }
+
+int64_t dos64_console_read(unsigned flags)
+{ return dos64_syscall(DOS64_SYS_CONSOLE_READ, (uint64_t)(flags), 0, 0, 0, 0, 0); }
+
+int64_t dos64_console_status(void) { return dos64_syscall(DOS64_SYS_CONSOLE_STATUS, 0, 0, 0, 0, 0, 0); }
+
+int64_t dos64_console_write(const void *buffer, size_t bytes)
+{ return dos64_syscall(DOS64_SYS_CONSOLE_WRITE, (uint64_t)(buffer), (uint64_t)(bytes), 0, 0, 0, 0); }
+
+int64_t dos64_console_line(char *buffer, size_t size)
+{ return dos64_syscall(DOS64_SYS_CONSOLE_LINE, (uint64_t)(buffer), (uint64_t)(size), 0, 0, 0, 0); }
+
+int64_t dos64_console_mode(unsigned mode)
+{ return dos64_syscall(DOS64_SYS_CONSOLE_MODE, (uint64_t)(mode), 0, 0, 0, 0, 0); }
+
+int64_t dos64_console_flush(void) { return dos64_syscall(DOS64_SYS_CONSOLE_FLUSH, 0, 0, 0, 0, 0, 0); }
+
+int64_t dos64_open(const char *path, unsigned flags, unsigned attributes)
+{ return dos64_syscall(DOS64_SYS_OPEN, (uint64_t)(path), (uint64_t)(flags), (uint64_t)(attributes), 0, 0, 0); }
+
+int64_t dos64_create(const char *path, unsigned attributes)
+{ return dos64_syscall(DOS64_SYS_CREATE, (uint64_t)(path), (uint64_t)(attributes), 0, 0, 0, 0); }
+
+int64_t dos64_close(int64_t handle) { return dos64_syscall(DOS64_SYS_CLOSE, (uint64_t)(handle), 0, 0, 0, 0, 0); }
+
+int64_t dos64_read(int64_t handle, void *buffer, size_t bytes)
+{ return dos64_syscall(DOS64_SYS_READ, (uint64_t)(handle), (uint64_t)(buffer), (uint64_t)(bytes), 0, 0, 0); }
+
+int64_t dos64_write(int64_t handle, const void *buffer, size_t bytes)
+{ return dos64_syscall(DOS64_SYS_WRITE, (uint64_t)(handle), (uint64_t)(buffer), (uint64_t)(bytes), 0, 0, 0); }
+
+int64_t dos64_seek(int64_t handle, int64_t offset, int whence)
+{ return dos64_syscall(DOS64_SYS_SEEK, (uint64_t)(handle), (uint64_t)(offset), (uint64_t)(whence), 0, 0, 0); }
+
+int64_t dos64_duplicate(int64_t handle)
+{ return dos64_syscall(DOS64_SYS_DUPLICATE, (uint64_t)(handle), 0, 0, 0, 0, 0); }
+
+int64_t dos64_redirect(int64_t handle, int64_t target)
+{ return dos64_syscall(DOS64_SYS_REDIRECT, (uint64_t)(handle), (uint64_t)(target), 0, 0, 0, 0); }
+
+int64_t dos64_truncate(int64_t handle) { return dos64_syscall(DOS64_SYS_TRUNCATE, (uint64_t)(handle), 0, 0, 0, 0, 0); }
+
+int64_t dos64_flush(int64_t handle) { return dos64_syscall(DOS64_SYS_FLUSH, (uint64_t)(handle), 0, 0, 0, 0, 0); }
+
+int64_t dos64_handle_info(int64_t handle, dos64_file_info *info)
+{ return dos64_syscall(DOS64_SYS_FILE_INFO, (uint64_t)(handle), (uint64_t)(info), 0, 0, 0, 0); }
+
+int64_t dos64_find_first(const char *pattern, unsigned attributes, dos64_find_data *data)
+{ return dos64_syscall(DOS64_SYS_FIND_FIRST, (uint64_t)(pattern), (uint64_t)(attributes), (uint64_t)(data), 0, 0, 0); }
+
+int64_t dos64_find_next(int64_t search, dos64_find_data *data)
+{ return dos64_syscall(DOS64_SYS_FIND_NEXT, (uint64_t)(search), (uint64_t)(data), 0, 0, 0, 0); }
+
+int64_t dos64_find_close(int64_t search)
+{ return dos64_syscall(DOS64_SYS_FIND_CLOSE, (uint64_t)(search), 0, 0, 0, 0, 0); }
+
+int64_t dos64_mkdir(const char *path) { return dos64_syscall(DOS64_SYS_MKDIR, (uint64_t)(path), 0, 0, 0, 0, 0); }
+
+int64_t dos64_rmdir(const char *path) { return dos64_syscall(DOS64_SYS_RMDIR, (uint64_t)(path), 0, 0, 0, 0, 0); }
+
+int64_t dos64_chdir(const char *path) { return dos64_syscall(DOS64_SYS_CHDIR, (uint64_t)(path), 0, 0, 0, 0, 0); }
+
+int64_t dos64_getcwd(int drive, char *buffer, size_t size)
+{ return dos64_syscall(DOS64_SYS_GETCWD, (uint64_t)(drive), (uint64_t)(buffer), (uint64_t)(size), 0, 0, 0); }
+
+int64_t dos64_rename(const char *from, const char *to)
+{ return dos64_syscall(DOS64_SYS_RENAME, (uint64_t)(from), (uint64_t)(to), 0, 0, 0, 0); }
+
+int64_t dos64_delete(const char *path) { return dos64_syscall(DOS64_SYS_DELETE, (uint64_t)(path), 0, 0, 0, 0, 0); }
+
+int64_t dos64_get_attributes(const char *path)
+{ return dos64_syscall(DOS64_SYS_GET_ATTRIBUTES, (uint64_t)(path), 0, 0, 0, 0, 0); }
+
+int64_t dos64_set_attributes(const char *path, unsigned attributes)
+{ return dos64_syscall(DOS64_SYS_SET_ATTRIBUTES, (uint64_t)(path), (uint64_t)(attributes), 0, 0, 0, 0); }
+
+int64_t dos64_get_info(const char *path, dos64_file_info *info)
+{ return dos64_syscall(DOS64_SYS_GET_INFO, (uint64_t)(path), (uint64_t)(info), 0, 0, 0, 0); }
+
+int64_t dos64_set_times(const char *path, const dos64_time *created, const dos64_time *modified,
+                        const dos64_time *accessed)
+{
+    return dos64_syscall(DOS64_SYS_SET_TIMES, (uint64_t)(path), (uint64_t)(created), (uint64_t)(modified),
+                         (uint64_t)(accessed), 0, 0);
+}
+
+int64_t dos64_truename(const char *path, char *buffer, size_t size)
+{ return dos64_syscall(DOS64_SYS_TRUENAME, (uint64_t)(path), (uint64_t)(buffer), (uint64_t)(size), 0, 0, 0); }
+
+int64_t dos64_short_name(const char *path, char *buffer, size_t size)
+{ return dos64_syscall(DOS64_SYS_SHORT_NAME, (uint64_t)(path), (uint64_t)(buffer), (uint64_t)(size), 0, 0, 0); }
+
+void *dos64_allocate(size_t bytes, unsigned flags)
+{ return (void *)dos64_syscall(DOS64_SYS_ALLOCATE, (uint64_t)(bytes), (uint64_t)(flags), 0, 0, 0, 0); }
+
+int64_t dos64_free(void *block) { return dos64_syscall(DOS64_SYS_FREE, (uint64_t)(block), 0, 0, 0, 0, 0); }
+
+int64_t dos64_resize(void *block, size_t bytes)
+{ return dos64_syscall(DOS64_SYS_RESIZE, (uint64_t)(block), (uint64_t)(bytes), 0, 0, 0, 0); }
+
+int64_t dos64_query(void *block) { return dos64_syscall(DOS64_SYS_QUERY, (uint64_t)(block), 0, 0, 0, 0, 0); }
+
+int64_t dos64_get_time(dos64_time *time) { return dos64_syscall(DOS64_SYS_GET_TIME, (uint64_t)(time), 0, 0, 0, 0, 0); }
+
+int64_t dos64_set_time(const dos64_time *time)
+{ return dos64_syscall(DOS64_SYS_SET_TIME, (uint64_t)(time), 0, 0, 0, 0, 0); }
+
+int64_t dos64_ticks(void) { return dos64_syscall(DOS64_SYS_TICKS, 0, 0, 0, 0, 0, 0); }
+
+int64_t dos64_sleep(uint64_t milliseconds)
+{ return dos64_syscall(DOS64_SYS_SLEEP, (uint64_t)(milliseconds), 0, 0, 0, 0, 0); }
+
+int64_t dos64_ioctl(int64_t handle, unsigned function, uint64_t argument)
+{ return dos64_syscall(DOS64_SYS_IOCTL, (uint64_t)(handle), (uint64_t)(function), (uint64_t)(argument), 0, 0, 0); }
+
+int64_t dos64_get_drive(void) { return dos64_syscall(DOS64_SYS_GET_DRIVE, 0, 0, 0, 0, 0, 0); }
+
+int64_t dos64_set_drive(int drive) { return dos64_syscall(DOS64_SYS_SET_DRIVE, (uint64_t)(drive), 0, 0, 0, 0, 0); }
+
+int64_t dos64_get_drive_info(int drive, dos64_drive_info *info)
+{ return dos64_syscall(DOS64_SYS_DRIVE_INFO, (uint64_t)(drive), (uint64_t)(info), 0, 0, 0, 0); }
+
+int64_t dos64_set_label(int drive, const char *label)
+{ return dos64_syscall(DOS64_SYS_SET_LABEL, (uint64_t)(drive), (uint64_t)(label), 0, 0, 0, 0); }
+
+int64_t dos64_uefi_get_variable(const char *name, const dos64_guid *vendor, uint32_t *attributes, void *buffer,
+                                size_t size)
+{
+    return dos64_syscall(DOS64_SYS_UEFI_GET_VARIABLE, (uint64_t)(name), (uint64_t)(vendor), (uint64_t)(attributes),
+                         (uint64_t)(buffer), (uint64_t)(size), 0);
+}
+
+int64_t dos64_uefi_set_variable(const char *name, const dos64_guid *vendor, uint32_t attributes, const void *buffer,
+                                size_t size)
+{
+    return dos64_syscall(DOS64_SYS_UEFI_SET_VARIABLE, (uint64_t)(name), (uint64_t)(vendor), (uint64_t)(attributes),
+                         (uint64_t)(buffer), (uint64_t)(size), 0);
+}
+
+int64_t dos64_uefi_next_variable(char *name, size_t size, dos64_guid *vendor)
+{ return dos64_syscall(DOS64_SYS_UEFI_NEXT_VARIABLE, (uint64_t)(name), (uint64_t)(size), (uint64_t)(vendor), 0, 0, 0); }
+
+int64_t dos64_reboot(void) { return dos64_syscall(DOS64_SYS_REBOOT, 0, 0, 0, 0, 0, 0); }
+
+int64_t dos64_power_off(void) { return dos64_syscall(DOS64_SYS_POWER_OFF, 0, 0, 0, 0, 0, 0); }
+
+int64_t dos64_hook(int event, void *callback, void *context)
+{ return dos64_syscall(DOS64_SYS_HOOK, (uint64_t)(event), (uint64_t)(callback), (uint64_t)(context), 0, 0, 0); }
+
+int64_t dos64_unhook(int64_t hook) { return dos64_syscall(DOS64_SYS_UNHOOK, (uint64_t)(hook), 0, 0, 0, 0, 0); }
+
+int64_t dos64_service_add(const char *name, void *callback, void *context)
+{ return dos64_syscall(DOS64_SYS_SERVICE_ADD, (uint64_t)(name), (uint64_t)(callback), (uint64_t)(context), 0, 0, 0); }
+
+int64_t dos64_service_remove(const char *name)
+{ return dos64_syscall(DOS64_SYS_SERVICE_REMOVE, (uint64_t)(name), 0, 0, 0, 0, 0); }
+
+int64_t dos64_service_call(const char *name, uint64_t function, uint64_t argument)
+{ return dos64_syscall(DOS64_SYS_SERVICE_CALL, (uint64_t)(name), (uint64_t)(function), (uint64_t)(argument), 0, 0, 0); }
+
+int64_t dos64_video_get_mode(dos64_video_mode *mode)
+{ return dos64_syscall(DOS64_SYS_VIDEO_GET_MODE, (uint64_t)(mode), 0, 0, 0, 0, 0); }
+
+int64_t dos64_video_set_mode(unsigned mode, unsigned flags)
+{ return dos64_syscall(DOS64_SYS_VIDEO_SET_MODE, (uint64_t)(mode), (uint64_t)(flags), 0, 0, 0, 0); }
+
+int64_t dos64_video_mode_info(unsigned mode, dos64_video_mode *info)
+{ return dos64_syscall(DOS64_SYS_VIDEO_MODE_INFO, (uint64_t)(mode), (uint64_t)(info), 0, 0, 0, 0); }
+
+int64_t dos64_video_next_mode(int64_t after)
+{ return dos64_syscall(DOS64_SYS_VIDEO_NEXT_MODE, (uint64_t)(after), 0, 0, 0, 0, 0); }
+
+int64_t dos64_video_text_rows(unsigned rows)
+{ return dos64_syscall(DOS64_SYS_VIDEO_TEXT_ROWS, (uint64_t)(rows), 0, 0, 0, 0, 0); }
+
+int64_t dos64_video_set_cursor(unsigned row, unsigned column, unsigned page)
+{ return dos64_syscall(DOS64_SYS_VIDEO_SET_CURSOR, (uint64_t)(row), (uint64_t)(column), (uint64_t)(page), 0, 0, 0); }
+
+int64_t dos64_video_cursor_shape(unsigned first, unsigned last, int hidden)
+{
+    return dos64_syscall(DOS64_SYS_VIDEO_CURSOR_SHAPE, (uint64_t)(first), (uint64_t)(last), (uint64_t)(hidden), 0, 0,
+                         0);
+}
+
+int64_t dos64_video_set_page(unsigned page)
+{ return dos64_syscall(DOS64_SYS_VIDEO_SET_PAGE, (uint64_t)(page), 0, 0, 0, 0, 0); }
+
+int64_t dos64_video_scroll(const dos64_rect *window, int lines, unsigned attribute)
+{ return dos64_syscall(DOS64_SYS_VIDEO_SCROLL, (uint64_t)(window), (uint64_t)(lines), (uint64_t)(attribute), 0, 0, 0); }
+
+int64_t dos64_video_read_cells(unsigned row, unsigned column, uint16_t *cells, size_t count)
+{
+    return dos64_syscall(DOS64_SYS_VIDEO_READ_CELLS, (uint64_t)(row), (uint64_t)(column), (uint64_t)(cells),
+                         (uint64_t)(count), 0, 0);
+}
+
+int64_t dos64_video_write_cells(unsigned row, unsigned column, const uint16_t *cells, size_t count)
+{
+    return dos64_syscall(DOS64_SYS_VIDEO_WRITE_CELLS, (uint64_t)(row), (uint64_t)(column), (uint64_t)(cells),
+                         (uint64_t)(count), 0, 0);
+}
+
+int64_t dos64_video_write_char(unsigned character, int attribute, size_t count)
+{
+    return dos64_syscall(DOS64_SYS_VIDEO_WRITE_CHAR, (uint64_t)(character), (uint64_t)(attribute), (uint64_t)(count), 0,
+                         0, 0);
+}
+
+int64_t dos64_video_teletype(unsigned character, unsigned colour)
+{ return dos64_syscall(DOS64_SYS_VIDEO_TELETYPE, (uint64_t)(character), (uint64_t)(colour), 0, 0, 0, 0); }
+
+int64_t dos64_video_write_string(unsigned row, unsigned column, const void *text, size_t length, unsigned attribute,
+                                 unsigned flags)
+{
+    return dos64_syscall(DOS64_SYS_VIDEO_WRITE_STRING, (uint64_t)(row), (uint64_t)(column), (uint64_t)(text),
+                         (uint64_t)(length), (uint64_t)(attribute), (uint64_t)(flags));
+}
+
+int64_t dos64_video_set_pixel(unsigned x, unsigned y, uint32_t colour, unsigned flags)
+{
+    return dos64_syscall(DOS64_SYS_VIDEO_SET_PIXEL, (uint64_t)(x), (uint64_t)(y), (uint64_t)(colour), (uint64_t)(flags),
+                         0, 0);
+}
+
+int64_t dos64_video_get_pixel(unsigned x, unsigned y)
+{ return dos64_syscall(DOS64_SYS_VIDEO_GET_PIXEL, (uint64_t)(x), (uint64_t)(y), 0, 0, 0, 0); }
+
+int64_t dos64_video_set_dac(unsigned first, unsigned count, const dos64_rgb *colours)
+{ return dos64_syscall(DOS64_SYS_VIDEO_SET_DAC, (uint64_t)(first), (uint64_t)(count), (uint64_t)(colours), 0, 0, 0); }
+
+int64_t dos64_video_get_dac(unsigned first, unsigned count, dos64_rgb *colours)
+{ return dos64_syscall(DOS64_SYS_VIDEO_GET_DAC, (uint64_t)(first), (uint64_t)(count), (uint64_t)(colours), 0, 0, 0); }
+
+int64_t dos64_video_set_palette(const uint8_t registers[17])
+{ return dos64_syscall(DOS64_SYS_VIDEO_SET_PALETTE, (uint64_t)(registers), 0, 0, 0, 0, 0); }
+
+int64_t dos64_video_get_palette(uint8_t registers[17])
+{ return dos64_syscall(DOS64_SYS_VIDEO_GET_PALETTE, (uint64_t)(registers), 0, 0, 0, 0, 0); }
+
+int64_t dos64_video_blink(int blink) { return dos64_syscall(DOS64_SYS_VIDEO_BLINK, (uint64_t)(blink), 0, 0, 0, 0, 0); }
+
+int64_t dos64_video_load_font(unsigned height, unsigned first, unsigned count, const uint8_t *bitmaps)
+{
+    return dos64_syscall(DOS64_SYS_VIDEO_LOAD_FONT, (uint64_t)(height), (uint64_t)(first), (uint64_t)(count),
+                         (uint64_t)(bitmaps), 0, 0);
+}
+
+int64_t dos64_video_get_font(unsigned height, uint8_t *bitmaps)
+{ return dos64_syscall(DOS64_SYS_VIDEO_GET_FONT, (uint64_t)(height), (uint64_t)(bitmaps), 0, 0, 0, 0); }
+
+int64_t dos64_video_map_screen(dos64_video_map *map)
+{ return dos64_syscall(DOS64_SYS_VIDEO_MAP, (uint64_t)(map), 0, 0, 0, 0, 0); }
+
+int64_t dos64_video_present(const dos64_rect *area)
+{ return dos64_syscall(DOS64_SYS_VIDEO_PRESENT, (uint64_t)(area), 0, 0, 0, 0, 0); }
+
+int64_t dos64_video_wait_retrace(void) { return dos64_syscall(DOS64_SYS_VIDEO_WAIT_RETRACE, 0, 0, 0, 0, 0, 0); }
+
+int64_t dos64_video_save_restore(dos64_video_state *state, int save)
+{ return dos64_syscall(DOS64_SYS_VIDEO_STATE, (uint64_t)(state), (uint64_t)(save), 0, 0, 0, 0); }
+
+int64_t dos64_video_get_cursor(unsigned page, unsigned *row, unsigned *column, unsigned *shape)
+{
+    dos64_result r = dos64_syscall2(DOS64_SYS_VIDEO_GET_CURSOR, page, 0, 0, 0, 0, 0);
+
+    if(r.value < 0) return r.value;
+
+    *row    = (unsigned)(r.value >> 8 & 0xFF);
+    *column = (unsigned)(r.value & 0xFF);
+
+    if(shape) *shape = (unsigned)r.second;
+
+    return 0;
+}
+
+int64_t dos64_version(unsigned *dos_version)
+{
+    dos64_result r = dos64_syscall2(DOS64_SYS_VERSION, 0, 0, 0, 0, 0, 0);
+
+    if(dos_version) *dos_version = (unsigned)r.second;
+
+    return r.value;
+}

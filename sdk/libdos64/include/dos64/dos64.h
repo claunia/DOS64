@@ -1,0 +1,272 @@
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+/*
+ * This file is part of DOS64.
+ * Copyright (c) 2026 Natalia Portillo.
+ *
+ * Licensed under the Apache License, Version 2.0 with LLVM Exceptions; see
+ * <https://llvm.org/LICENSE.txt> for the license and its exceptions.
+ */
+/**
+ * @file dos64.h
+ * @brief The DOS64 system call interface: the syscall instruction and a typed wrapper for each call.
+ *
+ * Programs include <dos64/dos64.h> and link libdos64. The numbers, flags and structures come from <dos64/syscalls.h>.
+ */
+
+#ifndef DOS64_SDK_DOS64_H
+#define DOS64_SDK_DOS64_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+#include <dos64/syscalls.h>
+
+#ifdef __cplusplus
+extern "C"
+{
+#endif
+
+    /** The result and second result (RDX) of a syscall. */
+    typedef struct
+    {
+        int64_t value;
+        int64_t second;
+    } dos64_result;
+
+    /**
+     * Makes syscall @p number with up to six arguments. Returns the result, or a negated DOS64_E_* error; RCX and R11
+     * are lost, every other register is kept.
+     */
+    static inline int64_t dos64_syscall(uint64_t number, uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e,
+                                        uint64_t f)
+    {
+        register uint64_t r10 __asm__("r10") = d;
+        register uint64_t r8 __asm__("r8")   = e;
+        register uint64_t r9 __asm__("r9")   = f;
+        int64_t           result;
+
+        __asm__ volatile("syscall"
+                         : "=a"(result), "+D"(a), "+S"(b), "+d"(c), "+r"(r10), "+r"(r8), "+r"(r9)
+                         : "a"(number)
+                         : "rcx", "r11", "memory");
+
+        return result;
+    }
+
+    /** Like dos64_syscall(), for the calls that also give a second result in RDX. */
+    static inline dos64_result dos64_syscall2(uint64_t number, uint64_t a, uint64_t b, uint64_t c, uint64_t d,
+                                              uint64_t e, uint64_t f)
+    {
+        register uint64_t r10 __asm__("r10") = d;
+        register uint64_t r8 __asm__("r8")   = e;
+        register uint64_t r9 __asm__("r9")   = f;
+        dos64_result      result;
+
+        __asm__ volatile("syscall"
+                         : "=a"(result.value), "+D"(a), "+S"(b), "+d"(c), "+r"(r10), "+r"(r8), "+r"(r9)
+                         : "a"(number)
+                         : "rcx", "r11", "memory");
+
+        result.second = (int64_t)c;
+
+        return result;
+    }
+
+/// True when a result, a pointer one included, is a negated error.
+#define DOS64_FAILED(result) ((int64_t)(intptr_t)(result) < 0 && (int64_t)(intptr_t)(result) > -0x10000)
+
+    /// Typed wrappers, one for each syscall, in libdos64. Each returns what the syscall does.
+
+    /** Ends the program with @p code. */
+    _Noreturn void dos64_exit(int code);
+    /** Runs a program to its end: its code, with its dos64_ending in bits 8 to 15, or a negated error. */
+    int64_t        dos64_exec(const char *path, const char *command_line, const char *environment, uint64_t flags);
+    /** Ends the program and stays resident, keeping @p keep_bytes of the image, or all of it with 0. */
+    _Noreturn void dos64_keep_resident(int code, uint64_t keep_bytes);
+    /** The code of the last child, with its dos64_ending in bits 8 to 15. */
+    int64_t        dos64_return_code(void);
+    /** The program's PIB. */
+    dos64_pib     *dos64_get_pib(void);
+    /** Installs a DOS64_HANDLER_* handler; returns the previous one. */
+    int64_t        dos64_set_handler(int which, void *handler);
+    /** BREAK: 1 on, 0 off, -1 to ask; returns the old setting. */
+    int64_t        dos64_set_break(int setting);
+    /** Reads a character from the console; DOS64_CONSOLE_ECHO echoes it. */
+    int64_t        dos64_console_read(unsigned flags);
+    /** 1 when a character is waiting, 0 otherwise. */
+    int64_t        dos64_console_status(void);
+    /** Writes to standard output. */
+    int64_t        dos64_console_write(const void *buffer, size_t bytes);
+    /** Reads an edited line, without its end; returns its length. */
+    int64_t        dos64_console_line(char *buffer, size_t size);
+    /** Sets raw (DOS64_CONSOLE_RAW) or cooked mode; returns the old one. */
+    int64_t        dos64_console_mode(unsigned mode);
+    /** Discards waiting console input. */
+    int64_t        dos64_console_flush(void);
+    /** Opens a file with DOS64_OPEN_* flags; returns a handle. */
+    int64_t        dos64_open(const char *path, unsigned flags, unsigned attributes);
+    /** Creates or truncates a file, opened to read and write; returns a handle. */
+    int64_t        dos64_create(const char *path, unsigned attributes);
+    /** Closes a handle. */
+    int64_t        dos64_close(int64_t handle);
+    /** Returns the bytes read; 0 at the end. */
+    int64_t        dos64_read(int64_t handle, void *buffer, size_t bytes);
+    /** Returns the bytes written. */
+    int64_t        dos64_write(int64_t handle, const void *buffer, size_t bytes);
+    /** Moves the position, from a DOS64_SEEK_* origin; returns the new one. */
+    int64_t        dos64_seek(int64_t handle, int64_t offset, int whence);
+    /** Returns a new handle to the same file. */
+    int64_t        dos64_duplicate(int64_t handle);
+    /** Makes @p target refer to @p handle's file, closing it first. */
+    int64_t        dos64_redirect(int64_t handle, int64_t target);
+    /** Sets the size of the file to the current position. */
+    int64_t        dos64_truncate(int64_t handle);
+    /** Writes what is cached for the file. */
+    int64_t        dos64_flush(int64_t handle);
+    /** Describes an open file. */
+    int64_t        dos64_handle_info(int64_t handle, dos64_file_info *info);
+    /** Starts a search; returns a search handle. */
+    int64_t        dos64_find_first(const char *pattern, unsigned attributes, dos64_find_data *data);
+    /** The next match of a search. */
+    int64_t        dos64_find_next(int64_t search, dos64_find_data *data);
+    /** Ends a search. */
+    int64_t        dos64_find_close(int64_t search);
+    /** Makes a directory. */
+    int64_t        dos64_mkdir(const char *path);
+    /** Removes an empty directory. */
+    int64_t        dos64_rmdir(const char *path);
+    /** Changes the current directory of a drive, and the current drive. */
+    int64_t        dos64_chdir(const char *path);
+    /** The current directory of a drive (0 for the current one, 1 for A:), as "C:\\DIR". */
+    int64_t        dos64_getcwd(int drive, char *buffer, size_t size);
+    /** Renames, or moves within a drive. */
+    int64_t        dos64_rename(const char *from, const char *to);
+    /** Deletes files; wildcards delete every match. */
+    int64_t        dos64_delete(const char *path);
+    /** Returns the attributes. */
+    int64_t        dos64_get_attributes(const char *path);
+    /** Sets the attributes. */
+    int64_t        dos64_set_attributes(const char *path, unsigned attributes);
+    /** Describes a file or directory. */
+    int64_t        dos64_get_info(const char *path, dos64_file_info *info);
+    /** Sets the times given; NULL leaves one alone. */
+    int64_t        dos64_set_times(const char *path, const dos64_time *created, const dos64_time *modified,
+                                   const dos64_time *accessed);
+    /** The full, canonical long path. */
+    int64_t        dos64_truename(const char *path, char *buffer, size_t size);
+    /** The full path in 8.3 names. */
+    int64_t        dos64_short_name(const char *path, char *buffer, size_t size);
+    /** A new memory block with DOS64_MEMORY_* flags, or a negated error cast to a pointer; use DOS64_FAILED(). */
+    void          *dos64_allocate(size_t bytes, unsigned flags);
+    /** Frees a memory block. */
+    int64_t        dos64_free(void *block);
+    /** Resizes a memory block in place. */
+    int64_t        dos64_resize(void *block, size_t bytes);
+    /** The size of a block, or with NULL the largest free block. */
+    int64_t        dos64_query(void *block);
+    /** Local date and time. */
+    int64_t        dos64_get_time(dos64_time *time);
+    /** Sets the date and time. */
+    int64_t        dos64_set_time(const dos64_time *time);
+    /** Milliseconds since start-up. */
+    int64_t        dos64_ticks(void);
+    /** Waits. */
+    int64_t        dos64_sleep(uint64_t milliseconds);
+    /** A DOS64_IOCTL_* function on a handle. */
+    int64_t        dos64_ioctl(int64_t handle, unsigned function, uint64_t argument);
+    /** The current drive, 0 for A:. */
+    int64_t        dos64_get_drive(void);
+    /** Makes a drive current; returns the number of drive letters. */
+    int64_t        dos64_set_drive(int drive);
+    /** Describes a drive (0 for the current one, 1 for A:). */
+    int64_t        dos64_get_drive_info(int drive, dos64_drive_info *info);
+    /** Sets a volume label. */
+    int64_t        dos64_set_label(int drive, const char *label);
+    /** Reads a UEFI variable; returns its size. */
+    int64_t dos64_uefi_get_variable(const char *name, const dos64_guid *vendor, uint32_t *attributes, void *buffer,
+                                    size_t size);
+    /** Writes a UEFI variable; a size of 0 deletes it. */
+    int64_t dos64_uefi_set_variable(const char *name, const dos64_guid *vendor, uint32_t attributes, const void *buffer,
+                                    size_t size);
+    /** Steps through the UEFI variables. */
+    int64_t dos64_uefi_next_variable(char *name, size_t size, dos64_guid *vendor);
+    /** Restarts the computer. */
+    int64_t dos64_reboot(void);
+    /** Turns the computer off. */
+    int64_t dos64_power_off(void);
+    /** Hooks a DOS64_HOOK_* event; returns a hook id. */
+    int64_t dos64_hook(int event, void *callback, void *context);
+    /** Removes a hook. */
+    int64_t dos64_unhook(int64_t hook);
+    /** Offers a multiplex service. */
+    int64_t dos64_service_add(const char *name, void *callback, void *context);
+    /** Withdraws a multiplex service. */
+    int64_t dos64_service_remove(const char *name);
+    /** Calls a multiplex service. */
+    int64_t dos64_service_call(const char *name, uint64_t function, uint64_t argument);
+    /** The current video mode. */
+    int64_t dos64_video_get_mode(dos64_video_mode *mode);
+    /** Sets a video mode; DOS64_VIDEO_KEEP keeps the screen. */
+    int64_t dos64_video_set_mode(unsigned mode, unsigned flags);
+    /** Describes a video mode. */
+    int64_t dos64_video_mode_info(unsigned mode, dos64_video_mode *info);
+    /** The next video mode there is, after -1 for the first. */
+    int64_t dos64_video_next_mode(int64_t after);
+    /** Rows of the 80-column text mode: 25, 43 or 50. */
+    int64_t dos64_video_text_rows(unsigned rows);
+    /** Moves the cursor of a page. */
+    int64_t dos64_video_set_cursor(unsigned row, unsigned column, unsigned page);
+    /** Sets the cursor's scan lines, or hides it. */
+    int64_t dos64_video_cursor_shape(unsigned first, unsigned last, int hidden);
+    /** Shows a page of the text mode. */
+    int64_t dos64_video_set_page(unsigned page);
+    /** Scrolls a window up, or down with negative lines; 0 clears it. */
+    int64_t dos64_video_scroll(const dos64_rect *window, int lines, unsigned attribute);
+    /** Reads characters and attributes. */
+    int64_t dos64_video_read_cells(unsigned row, unsigned column, uint16_t *cells, size_t count);
+    /** Writes characters and attributes. */
+    int64_t dos64_video_write_cells(unsigned row, unsigned column, const uint16_t *cells, size_t count);
+    /** Writes a character @p count times at the cursor; -1 keeps the attributes. */
+    int64_t dos64_video_write_char(unsigned character, int attribute, size_t count);
+    /** Writes a character and moves on, as the BIOS teletype did. */
+    int64_t dos64_video_teletype(unsigned character, unsigned colour);
+    /** Writes a string with DOS64_STRING_* flags. */
+    int64_t dos64_video_write_string(unsigned row, unsigned column, const void *text, size_t length, unsigned attribute,
+                                     unsigned flags);
+    /** Sets a pixel; DOS64_PIXEL_XOR combines it. */
+    int64_t dos64_video_set_pixel(unsigned x, unsigned y, uint32_t colour, unsigned flags);
+    /** A pixel's colour. */
+    int64_t dos64_video_get_pixel(unsigned x, unsigned y);
+    /** Sets DAC entries. */
+    int64_t dos64_video_set_dac(unsigned first, unsigned count, const dos64_rgb *colours);
+    /** Reads DAC entries. */
+    int64_t dos64_video_get_dac(unsigned first, unsigned count, dos64_rgb *colours);
+    /** Sets the 16 palette registers and the border. */
+    int64_t dos64_video_set_palette(const uint8_t registers[17]);
+    /** Reads the 16 palette registers and the border. */
+    int64_t dos64_video_get_palette(uint8_t registers[17]);
+    /** 1 for blinking text, 0 for bright backgrounds. */
+    int64_t dos64_video_blink(int blink);
+    /** Replaces characters of the text mode's font. */
+    int64_t dos64_video_load_font(unsigned height, unsigned first, unsigned count, const uint8_t *bitmaps);
+    /** Reads the 256 characters of the 8- or 16-line font. */
+    int64_t dos64_video_get_font(unsigned height, uint8_t *bitmaps);
+    /** Maps the screen's cells or pixels into the program. */
+    int64_t dos64_video_map_screen(dos64_video_map *map);
+    /** Shows what changed in mapped memory now. */
+    int64_t dos64_video_present(const dos64_rect *area);
+    /** Waits for the next frame. */
+    int64_t dos64_video_wait_retrace(void);
+    /** Saves (1) or restores (0) the video state. */
+    int64_t dos64_video_save_restore(dos64_video_state *state, int save);
+    /** The cursor of a text page; also its shape, first scan line << 8 | last, when @p shape is not NULL. */
+    int64_t dos64_video_get_cursor(unsigned page, unsigned *row, unsigned *column, unsigned *shape);
+
+    /** DOS64's version, major << 8 | minor; the DOS version programs see goes to @p dos_version when not NULL. */
+    int64_t dos64_version(unsigned *dos_version);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif  // DOS64_SDK_DOS64_H

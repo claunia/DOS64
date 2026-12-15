@@ -170,7 +170,7 @@ gets its return code, and installs a TSR that keeps counting timer ticks after t
 - [x] Program loader: imports from DOS64 libraries (DLLs) and TLS callbacks
 - [x] `sdk/cmake/dos64-toolchain.cmake` for `x86_64-w64-windows-gnu` with the DOS64 sysroot
 - [ ] `crt0`: entry point, argument splitting, exit
-- [ ] `libdos64`: syscall wrappers and the `<dos64/...>` headers
+- [x] `libdos64`: syscall wrappers and the `<dos64/...>` headers
 - [ ] LLVM libc full build with a DOS64 OS layer: string, ctype, stdlib, math
 - [ ] LLVM libc: stdio, files, time, errno mapping from DOS errors
 - [ ] POSIX shim: `open`, `read`, `write`, `stat`, `dirent`, `getcwd`, `unistd` basics
