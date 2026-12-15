@@ -39,7 +39,8 @@ void work_run_pending(void);
 
 /**
  * Runs queued work, then halts the CPU until the next interrupt if nothing more was queued. Code waiting for input or
- * a device calls this in a loop until what it waits for has happened.
+ * a device calls this in a loop until what it waits for has happened. Since a work function may itself wait, work can
+ * run while another piece of work is in progress: work that must not overlap with itself has to guard against that.
  */
 void kernel_wait(void);
 

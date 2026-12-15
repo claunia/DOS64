@@ -281,10 +281,17 @@ static void execute(void)
 
 static void poll(void *argument)
 {
-    int c;
+    static bool polling;
+    int         c;
 
     (void)argument;
     poll_queued = false;
+
+    // A command that waits for a device runs deferred work, which may include the next poll: that one must leave
+    // the input to the command line being read.
+    if(polling) return;
+
+    polling = true;
 
     while((c = serial_getc()) >= 0)
     {
@@ -307,6 +314,8 @@ static void poll(void *argument)
             serial_putc((char)c);
         }
     }
+
+    polling = false;
 }
 
 static void on_tick(uint64_t ticks)
