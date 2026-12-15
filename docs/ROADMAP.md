@@ -242,7 +242,21 @@ command, and its output matches the expected transcript.
 ## M10. Essential utilities
 
 Each utility goes in `apps/<name>/` and accepts the union of the MS-DOS, PC-DOS and DR-DOS switches where they do not
-conflict.
+conflict. Start from the FreeDOS program whenever one exists and its license allows distribution, following the
+procedure in [FreeDOS-based programs](#freedos-based-programs). This applies to M17 too.
+
+### FreeDOS-based programs
+
+1. Import the unmodified FreeDOS source into `apps/<name>/` in its own commit, with an `UPSTREAM.md` giving the
+   origin, version and license.
+2. Port it to a native DOS64 program built with the SDK, in separate commits.
+3. Compare it against the MS-DOS, PC-DOS and DR-DOS documentation, and add a task here for every missing switch,
+   behaviour or message. Many FreeDOS programs are incomplete, and the program is not done until it matches the
+   originals.
+4. When the FreeDOS code is mostly 16-bit or BIOS-specific and porting would cost more than rewriting, write the
+   program from scratch instead and say so in `UPSTREAM.md` or the commit body.
+
+### Tasks
 
 - [ ] `FDISK`: MBR and GPT; creating and deleting partitions; ESP creation for exFAT boot disks
 - [ ] `FORMAT`: FAT12/16/32 and exFAT; `/Q`, `/S`, `/V`, `/FS:`

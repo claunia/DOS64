@@ -18,6 +18,8 @@ make it, then record it in the [Decision log](#decision-log) at the end in the s
   PC-DOS, DR-DOS or 4DOS sources.
 - **Third-party code.** Code linked into DOS64 must be compatible with GPL-3.0-or-later, as DOSBox Staging is. Bundled
   programs that are separate executables only need a license that allows distribution (decision D008).
+- **FreeDOS first.** Utilities start from FreeDOS programs where possible, then are completed to match the originals
+  (decision D009).
 
 ## 2. Target and toolchain
 
@@ -461,3 +463,10 @@ BSD-like and GPL-compatible) instead. If neither can be included, ship no archiv
 DOS64, not linked with it, so their licenses only need to allow distribution. Code linked into DOS64 must still be
 compatible with GPL-3.0-or-later. 7-Zip is therefore built with its RAR support, under the unRAR license restriction
 (the code may not be used to create RAR archives).
+
+### D009: Utilities start from FreeDOS
+
+2026-12-15. When FreeDOS has a program that DOS64 needs and its license allows distribution, DOS64 imports it and
+ports it to a native program instead of writing it from scratch. Many FreeDOS programs lack switches or behaviour of
+the MS-DOS, PC-DOS and DR-DOS originals, so every imported program is compared against them and completed. Imported
+files keep their original license, since these programs are separate executables (D008).

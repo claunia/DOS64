@@ -67,6 +67,8 @@ Every source file starts with an SPDX license identifier, using the comment styl
 // SPDX-License-Identifier: GPL-3.0-or-later
 ```
 
+Imported third-party files keep their original license. Add an SPDX line with that license when the file has none.
+
 ### Clean room
 
 DOS64 reimplements MS-DOS, PC-DOS, DR-DOS and 4DOS from documentation and observed behaviour. Never copy, translate or
@@ -79,6 +81,9 @@ paraphrase source code from those products.
 - **Bundled programs** that are separate executables only need a license that allows us to distribute them, modified
   or not. They are aggregated with DOS64, not linked with it.
 - Keep every third-party license notice, and record the origin, version and license of imported code.
+- **FreeDOS:** utilities start from the FreeDOS program whenever one exists and its license allows distribution. They
+  must then be made feature complete against the MS-DOS, PC-DOS and DR-DOS originals. See
+  [docs/ROADMAP.md](docs/ROADMAP.md) for the procedure.
 
 ## Testing
 
