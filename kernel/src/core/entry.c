@@ -29,6 +29,7 @@
 #include "arch/gdt.h"
 #include "arch/idt.h"
 #include "arch/irq.h"
+#include "block/bcache.h"
 #include "bus/pci.h"
 #include "console/con.h"
 #include "console/keyboard.h"
@@ -110,6 +111,7 @@ __attribute__((ms_abi)) _Noreturn void kernel_entry(dos64_boot_info *info)
     // and stacks, and has read the ACPI tables, which live in their own memory.
     pmm_reclaim_boot_memory();
     pci_init();
+    bcache_init(BCACHE_DEFAULT_BUFFERS);
 
     if(screen_init()) klog("console", "text screen %ux%u", screen_columns(), screen_rows());
 

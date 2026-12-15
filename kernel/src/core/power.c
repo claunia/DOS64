@@ -25,6 +25,7 @@
 
 #include "acpi/acpi.h"
 #include "arch/cpu.h"
+#include "block/bcache.h"
 #include "core/kernel.h"
 #include "core/log.h"
 #include "core/power.h"
@@ -41,6 +42,7 @@ static void uefi_reset(EFI_RESET_TYPE type)
 _Noreturn void power_reboot(void)
 {
     klog("power", "restarting");
+    bcache_flush(NULL);
     cpu_disable_interrupts();
 
     uefi_reset(EfiResetCold);
@@ -67,6 +69,7 @@ _Noreturn void power_reboot(void)
 _Noreturn void power_off(void)
 {
     klog("power", "switching off");
+    bcache_flush(NULL);
     cpu_disable_interrupts();
 
     uefi_reset(EfiResetShutdown);
