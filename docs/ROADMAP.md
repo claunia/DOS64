@@ -113,7 +113,7 @@ order, and reads sectors from each.
 - [x] FAT: directory reading with VFAT long names
 - [x] FAT: file and directory creation, writing, deletion and renaming, with long names
 - [x] FAT32 FSInfo; volume label and serial number
-- [ ] FAT formatting code (used by `mkimage` and later by `FORMAT`)
+- [x] FAT formatting code (used by `mkimage` and later by `FORMAT`)
 - [ ] ISO9660: volume descriptors, directories and files
 - [ ] ISO9660: Joliet and Rock Ridge long names; multi-extent files
 - [ ] ISO9660: El Torito boot catalogue parsing
