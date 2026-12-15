@@ -119,6 +119,21 @@ bool screen_blink(void);
 /** Puts back the VGA text palette registers, EGA's 64 colours in the DAC, a black border and blinking. */
 void screen_reset_colors(void);
 
+/** Puts back the default colours of VGA's 256-colour modes: the default DAC, and palette registers 0 to 15. */
+void screen_reset_colors_256(void);
+
+/** The 0xRRGGBB colour of a DAC entry. */
+uint32_t screen_dac_rgb(uint8_t entry);
+
+/** The DAC entry palette register @p index gives. */
+uint8_t screen_palette_register(uint32_t index);
+
+/** The DAC entry of the border. */
+uint8_t screen_border(void);
+
+/** The bitmap of a character in the 8-line or the 16-line font. */
+const uint8_t *screen_glyph(uint32_t height, uint8_t character);
+
 /** Sets count DAC entries from first, three bytes (red, green, blue) each, 8 bits a component. */
 void screen_set_dac(uint32_t first, uint32_t count, const uint8_t *rgb);
 void screen_get_dac(uint32_t first, uint32_t count, uint8_t *rgb);
@@ -146,5 +161,16 @@ bool   screen_restore_state(const void *buffer);
 
 /** Draws every changed cell now. */
 void screen_flush(void);
+
+/**
+ * The cells of every page, SCREEN_COLUMNS to a row and SCREEN_MAX_ROWS * SCREEN_COLUMNS to a page, for mapping into a
+ * program: their physical address and size in pages, and the offset of the page shown.
+ */
+uint64_t screen_cells_physical(void);
+uint64_t screen_cells_pages(void);
+uint64_t screen_page_offset(void);
+
+/** A program has the cells mapped: they are checked for changes at every redraw from now on. */
+void screen_note_mapped(void);
 
 #endif  // DOS64_KERNEL_CONSOLE_SCREEN_H

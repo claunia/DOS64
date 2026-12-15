@@ -32,11 +32,14 @@
 #include <base/string.h>
 
 #include "arch/cpu.h"
+#include "console/graphics.h"
 #include "console/screen.h"
+#include "core/kernel.h"
 #include "core/work.h"
 #include "dev/font.h"
 #include "dev/framebuffer.h"
 #include "dev/timer.h"
+#include "mm/pmm.h"
 
 #define FLUSH_INTERVAL 16  ///< Milliseconds between batched redraws.
 #define CELL_WIDTH     8
@@ -88,9 +91,12 @@ static struct
     volatile bool   text_phase;    ///< True while blinking text is shown.
     volatile bool   dirty;
     volatile bool   flush_queued;
+    bool            mapped;  ///< A program may change the cells without telling.
 } screen;
 
-static uint16_t cells[SCREEN_PAGES][PAGE_CELLS];
+static uint16_t (*cells)[PAGE_CELLS];  ///< SCREEN_PAGES pages, in pages of their own for mapping into programs.
+
+#define CELL_PAGES ((SCREEN_PAGES * PAGE_CELLS * sizeof(uint16_t) + PAGE_SIZE - 1) / PAGE_SIZE)
 static uint32_t drawn[PAGE_CELLS];  ///< What each cell on the framebuffer shows, or NOT_DRAWN.
 static uint8_t  font16[256][16];    ///< The font of 25-row modes.
 static uint8_t  font8[256][8];      ///< The font of 43- and 50-row modes.
@@ -128,15 +134,17 @@ static void layout(void)
     for(uint32_t i = 0; i < PAGE_CELLS; i++) drawn[i] = NOT_DRAWN;
 }
 
-static uint32_t dac_rgb(uint8_t entry)
+uint32_t screen_dac_rgb(uint8_t entry)
 { return (uint32_t)screen.dac[entry][0] << 16 | (uint32_t)screen.dac[entry][1] << 8 | screen.dac[entry][2]; }
 
 /** Paints the border around the text area. */
 static void draw_border(void)
 {
+    if(graphics_active()) return;
+
     uint32_t fw = framebuffer_width(), fh = framebuffer_height();
     uint32_t w = SCREEN_COLUMNS * CELL_WIDTH * screen.scale, h = screen.rows * screen.cell_height * screen.scale;
-    uint32_t rgb = dac_rgb(screen.border);
+    uint32_t rgb = screen_dac_rgb(screen.border);
 
     framebuffer_fill(0, 0, fw, screen.origin_y, rgb);
     framebuffer_fill(0, screen.origin_y + h, fw, fh - screen.origin_y - h, rgb);
@@ -149,9 +157,11 @@ static void mark_dirty(void) { screen.dirty = true; }
 /** Works out the attribute colours again after the palette or DAC changed, and redraws everything. */
 static void recolor(void)
 {
-    for(int i = 0; i < 16; i++) screen.colors[i] = framebuffer_color(dac_rgb(screen.palette[i]));
+    for(int i = 0; i < 16; i++) screen.colors[i] = framebuffer_color(screen_dac_rgb(screen.palette[i]));
 
-    if(screen.scale) draw_border();
+    graphics_invalidate();
+
+    if(screen.scale && !graphics_active()) draw_border();
 
     for(uint32_t i = 0; i < PAGE_CELLS; i++) drawn[i] = NOT_DRAWN;
 
@@ -171,6 +181,68 @@ void screen_reset_colors(void)
     screen.blink  = true;
     recolor();
 }
+
+void screen_reset_colors_256(void)
+{
+    // The default VGA 256-colour DAC, in 6-bit steps: the 16 text colours, 16 greys, then nine rings of 24 hues at
+    // three intensities and three saturations, and eight blacks.
+    static const uint8_t greys[16]     = {0, 5, 8, 11, 14, 17, 20, 24, 28, 32, 36, 40, 45, 50, 56, 63};
+    static const uint8_t ring[3][3][2] = {
+        {{0, 63}, {31, 63}, {45, 63}},
+        {{0, 28}, {14, 28}, {20, 28}},
+        {{0, 16},  {8, 16}, {11, 16}}
+    };
+    uint8_t text[16];
+
+    screen_reset_colors();
+
+    for(uint32_t i = 0; i < 16; i++) text[i] = screen.palette[i];
+    for(uint32_t i = 0; i < 16; i++) base_memcpy(screen.dac[i], screen.dac[text[i]], 3);
+    for(uint32_t i = 0; i < 16; i++)
+        screen.dac[16 + i][0] = screen.dac[16 + i][1] = screen.dac[16 + i][2] = greys[i] * 255 / 63;
+
+    uint32_t entry = 32;
+
+    for(uint32_t intensity = 0; intensity < 3; intensity++)
+        for(uint32_t saturation = 0; saturation < 3; saturation++)
+        {
+            uint32_t low = ring[intensity][saturation][0], high = ring[intensity][saturation][1];
+
+            // 24 hues from blue round through magenta, red, yellow, green and cyan, a quarter of the way from one
+            // corner colour to the next at a time.
+            static const uint8_t corner[7][3] = {
+                {0, 0, 1},
+                {1, 0, 1},
+                {1, 0, 0},
+                {1, 1, 0},
+                {0, 1, 0},
+                {0, 1, 1},
+                {0, 0, 1}
+            };
+
+            for(uint32_t hue = 0; hue < 24; hue++, entry++)
+                for(uint32_t c = 0; c < 3; c++)
+                {
+                    uint32_t from = corner[hue / 4][c], to = corner[hue / 4 + 1][c], k = hue % 4;
+                    uint32_t value = low + ((high - low) * (from * (4 - k) + to * k) + 2) / 4;
+
+                    screen.dac[entry][c] = (uint8_t)(value * 255 / 63);
+                }
+        }
+
+    for(; entry < 256; entry++) base_memset(screen.dac[entry], 0, 3);
+
+    for(uint32_t i = 0; i < 16; i++) screen.palette[i] = (uint8_t)i;
+
+    recolor();
+}
+
+uint8_t screen_palette_register(uint32_t index) { return screen.palette[index & 0x0F]; }
+
+uint8_t screen_border(void) { return screen.border; }
+
+const uint8_t *screen_glyph(uint32_t height, uint8_t character)
+{ return height == 8 ? font8[character] : font16[character]; }
 
 void screen_set_dac(uint32_t first, uint32_t count, const uint8_t *rgb)
 {
@@ -324,6 +396,8 @@ static void on_tick(uint64_t ticks)
         screen.dirty      = screen.dirty || screen.blink;
     }
 
+    if(ticks % FLUSH_INTERVAL == 0 && (screen.mapped || graphics_active())) screen.dirty = true;
+
     if(ticks % FLUSH_INTERVAL || !screen.dirty || screen.flush_queued) return;
 
     screen.flush_queued = work_defer(flush_work, NULL);
@@ -373,6 +447,12 @@ bool screen_set_rows(uint32_t rows) { return screen_set_mode(80, rows, false, tr
 
 bool screen_init(void)
 {
+    uint64_t physical = pmm_alloc(CELL_PAGES);
+
+    if(!physical) return false;
+
+    cells = phys_to_virt(physical);
+
     if(!framebuffer_available()) return false;
 
     screen.cursor_start = 13;
@@ -501,6 +581,12 @@ static void new_line(void)
 void screen_write(const char *text, size_t length)
 {
     cursor_position *c = &screen.cursor[screen.page];
+
+    if(graphics_active())
+    {
+        graphics_write(text, length, screen.attribute & 0x0F);
+        return;
+    }
 
     for(size_t i = 0; i < length; i++)
     {
@@ -635,6 +721,12 @@ void screen_flush(void)
 
     screen.dirty = false;
 
+    if(graphics_active())
+    {
+        graphics_flush();
+        return;
+    }
+
     for(uint32_t row = 0; row < screen.rows; row++)
         for(uint32_t column = 0; column < screen.columns; column++)
         {
@@ -647,3 +739,11 @@ void screen_flush(void)
             drawn[at] = look;
         }
 }
+
+uint64_t screen_cells_physical(void) { return cells ? virt_to_phys(cells) : 0; }
+
+uint64_t screen_cells_pages(void) { return CELL_PAGES; }
+
+uint64_t screen_page_offset(void) { return (uint64_t)screen.page * PAGE_CELLS * sizeof(uint16_t); }
+
+void screen_note_mapped(void) { screen.mapped = true; }
