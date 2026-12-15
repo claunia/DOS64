@@ -361,8 +361,8 @@ The SDK is installed to a sysroot (`sdk/sysroot`) together with a CMake toolchai
 The SDK is used in two ways:
 
 - **Cross-compiling:** with the host's clang and lld, using `sdk/cmake/dos64-toolchain.cmake`.
-- **Self-hosted:** with clang, lld and the LLVM binary tools built with the cross SDK, running on DOS64. Programs with
-  POSIX path expectations work because the native API accepts `/` as a separator.
+- **Self-hosted:** with clang, lld, the LLVM binary tools and NASM built with the cross SDK, running on DOS64.
+  Programs with POSIX path expectations work because the native API accepts `/` as a separator.
 
 ## 12. Networking
 

@@ -335,10 +335,12 @@ fully usable.
 - [ ] Build LLVM (clang, lld, llvm-ar, llvm-objcopy and friends) with the cross SDK
 - [ ] Fill the POSIX shim gaps clang and lld need, with no threads
 - [ ] Port a `make` (GNU make or another GPL-compatible one)
+- [ ] Add NASM as `third_party/nasm` and build it with the SDK as `NASM.EXE` (and `NDISASM.EXE`)
 - [ ] Install the SDK into `\DEV\` on the system image, with a `DEVVARS.BAT`
 - [ ] Port ninja and CMake (later)
 
-**Exit criteria:** inside LEMU, `clang` and `lld-link` build HELLO.EXE from source, and it runs.
+**Exit criteria:** inside LEMU, `clang` and `lld-link` build HELLO.EXE from source, and it runs. NASM assembles a
+sample that links into a working program.
 
 ## M15. Networking
 
