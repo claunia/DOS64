@@ -357,8 +357,9 @@ fully usable.
 
 ## M17. Remaining MS-DOS, PC-DOS and DR-DOS programs
 
-DoubleSpace, DriveSpace, Stacker and SuperStor are excluded on purpose. Mark each entry as **full** (does the real job
-on DOS64) or **stub** (accepts the command line and explains why the hardware or feature does not apply).
+DoubleSpace, DriveSpace, Stacker, SuperStor and DR-DOS TASKMGR are excluded on purpose. Mark each entry as **full**
+(does the real job on DOS64) or **stub** (accepts the command line and explains why the hardware or feature does not
+apply).
 
 ### MS-DOS
 
@@ -393,7 +394,6 @@ on DOS64) or **stub** (accepts the command line and explains why the hardware or
 ### DR-DOS
 
 - [ ] `VIEWMAX`
-- [ ] `TASKMGR` as a task switcher (suspend and resume only; never concurrent)
 - [ ] `PASSWORD`, `LOCK`
 - [ ] `SCRIPT`
 - [ ] `XDEL`, `XDIR`

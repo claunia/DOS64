@@ -16,7 +16,7 @@ same interface and utilities as MS-DOS and can still run 32-bit (DPMI) and 16-bi
 - **Compatibility:** 32-bit DPMI programs run natively in compatibility mode. 16-bit programs run in an integrated,
   seamless DOSBox Staging.
 - **Complete utility set:** reimplementations of the programs that came with MS-DOS, PC-DOS and DR-DOS, including
-  networking with SMB. DoubleSpace, DriveSpace and Stacker are excluded.
+  networking with SMB. DoubleSpace, DriveSpace, Stacker and DR-DOS TASKMGR are excluded.
 - **Clang SDK:** cross-compiles from a host and also runs inside DOS64.
 
 ## Documentation
