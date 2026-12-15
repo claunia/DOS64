@@ -197,18 +197,14 @@ static int64_t usable(int64_t handle, open_file **out)
     return 0;
 }
 
-static int64_t sys_read(syscall_frame *frame)
+int64_t files_read(int64_t handle, void *buffer, size_t length)
 {
     open_file *f;
-    void      *buffer = (void *)SYSCALL_ARG1(frame);
-    size_t     length = SYSCALL_ARG2(frame);
-    int64_t    status = usable((int64_t)SYSCALL_ARG0(frame), &f);
+    int64_t    status = usable(handle, &f);
 
     if(status < 0) return status;
 
     if((f->mode & DOS64_OPEN_ACCESS) == DOS64_OPEN_WRITE) return SYSCALL_ERROR(DOS64_E_ACCESS_DENIED);
-
-    if(!user_access(buffer, length, true)) return SYSCALL_ERROR(DOS64_E_BAD_POINTER);
 
     if(f->device) return f->device->read(buffer, length);
 
@@ -220,18 +216,14 @@ static int64_t sys_read(syscall_frame *frame)
     return read == FS_OK ? (int64_t)done : syscall_fs_error(read);
 }
 
-static int64_t sys_write(syscall_frame *frame)
+int64_t files_write(int64_t handle, const void *buffer, size_t length)
 {
-    open_file  *f;
-    const void *buffer = (const void *)SYSCALL_ARG1(frame);
-    size_t      length = SYSCALL_ARG2(frame);
-    int64_t     status = usable((int64_t)SYSCALL_ARG0(frame), &f);
+    open_file *f;
+    int64_t    status = usable(handle, &f);
 
     if(status < 0) return status;
 
     if((f->mode & DOS64_OPEN_ACCESS) == DOS64_OPEN_READ) return SYSCALL_ERROR(DOS64_E_ACCESS_DENIED);
-
-    if(!user_access(buffer, length, false)) return SYSCALL_ERROR(DOS64_E_BAD_POINTER);
 
     if(f->device) return f->device->write(buffer, length);
 
@@ -258,6 +250,26 @@ static int64_t sys_write(syscall_frame *frame)
 
     // A short write on a full disk is not an error: the count says it.
     return written == FS_OK || (written == FS_NO_SPACE && done) ? (int64_t)done : syscall_fs_error(written);
+}
+
+static int64_t sys_read(syscall_frame *frame)
+{
+    void  *buffer = (void *)SYSCALL_ARG1(frame);
+    size_t length = SYSCALL_ARG2(frame);
+
+    if(!user_access(buffer, length, true)) return SYSCALL_ERROR(DOS64_E_BAD_POINTER);
+
+    return files_read((int64_t)SYSCALL_ARG0(frame), buffer, length);
+}
+
+static int64_t sys_write(syscall_frame *frame)
+{
+    const void *buffer = (const void *)SYSCALL_ARG1(frame);
+    size_t      length = SYSCALL_ARG2(frame);
+
+    if(!user_access(buffer, length, false)) return SYSCALL_ERROR(DOS64_E_BAD_POINTER);
+
+    return files_write((int64_t)SYSCALL_ARG0(frame), buffer, length);
 }
 
 static int64_t sys_seek(syscall_frame *frame)

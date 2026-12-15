@@ -24,6 +24,15 @@
 #ifndef DOS64_KERNEL_PROC_FILES_H
 #define DOS64_KERNEL_PROC_FILES_H
 
+#include <stddef.h>
+#include <stdint.h>
+
+/** Reads from a handle of the running process into kernel or checked program memory. */
+int64_t files_read(int64_t handle, void *buffer, size_t length);
+
+/** Writes to a handle of the running process. */
+int64_t files_write(int64_t handle, const void *buffer, size_t length);
+
 /** Registers the file handle syscalls. */
 void files_init(void);
 
