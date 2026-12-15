@@ -20,7 +20,8 @@
  * @file video.c
  * @brief Checks the text video syscalls by reading the cells back; the failure mask goes to AUX.
  *
- * With "40", "mono" or "page" on its command line it shows that mode for five seconds instead, for a screenshot.
+ * With "40", "mono", "page" or "colours" on its command line it shows that mode for five seconds instead, for a
+ * screenshot.
  */
 
 #include "dos64.h"
@@ -59,6 +60,24 @@ static void show(const char *what)
         put(4, 0, "Invisible:[", 0x07);
         put(4, 11, "hidden", 0x00);
         put(4, 17, "]", 0x07);
+    }
+    else if(!test_strcmp(what, "colours"))
+    {
+        // Bright backgrounds, a blue border, colour 1 turned orange and the letter A drawn as a box.
+        static const uint8_t box[16] = {0, 0, 0xFF, 0x81, 0x81, 0x81, 0x81, 0x81, 0x81, 0x81, 0x81, 0x81, 0xFF};
+        uint8_t              registers[17];
+        dos64_rgb            orange = {0xFF, 0x80, 0x00};
+
+        DOS64_CALL2(DOS64_SYS_VIDEO_SET_MODE, DOS64_VIDEO_TEXT_80X25, 0);
+        DOS64_CALL1(DOS64_SYS_VIDEO_GET_PALETTE, registers);
+        registers[16] = 0x01;
+        DOS64_CALL1(DOS64_SYS_VIDEO_SET_PALETTE, registers);
+        DOS64_CALL3(DOS64_SYS_VIDEO_SET_DAC, 0x3F, 1, &orange);
+        DOS64_CALL1(DOS64_SYS_VIDEO_BLINK, 0);
+        DOS64_CALL4(DOS64_SYS_VIDEO_LOAD_FONT, 16, 'A', 1, box);
+        put(0, 0, "Bright background", 0xE0);
+        put(1, 0, "White is orange", 0x0F);
+        put(2, 0, "A is a box: A", 0x07);
     }
     else
     {
@@ -147,6 +166,55 @@ int main(dos64_pib *pib)
         failed |= 1 << 14;
 
     DOS64_CALL2(DOS64_SYS_VIDEO_SET_MODE, DOS64_VIDEO_TEXT_80X25, 0);
+
+    // The palette registers and the DAC of text modes: brown is EGA colour 14h, AAh red and 55h green.
+    uint8_t   registers[17];
+    dos64_rgb rgb[2];
+
+    if(DOS64_CALL1(DOS64_SYS_VIDEO_GET_PALETTE, registers) != 0 || registers[6] != 0x14 || registers[15] != 0x3F ||
+       registers[16] != 0)
+        failed |= 1 << 15;
+    if(DOS64_CALL3(DOS64_SYS_VIDEO_GET_DAC, 0x14, 1, rgb) != 0 || rgb[0].red != 0xAA || rgb[0].green != 0x55 ||
+       rgb[0].blue != 0)
+        failed |= 1 << 16;
+
+    rgb[0] = (dos64_rgb){1, 2, 3};
+    rgb[1] = (dos64_rgb){4, 5, 6};
+
+    if(DOS64_CALL3(DOS64_SYS_VIDEO_SET_DAC, 200, 2, rgb) != 0 ||
+       DOS64_CALL3(DOS64_SYS_VIDEO_GET_DAC, 201, 1, rgb) != 0 || rgb[0].red != 4 || rgb[0].blue != 6 ||
+       DOS64_CALL3(DOS64_SYS_VIDEO_SET_DAC, 255, 2, rgb) >= 0)
+        failed |= 1 << 17;
+
+    // The state: save it, change the palette, the font and the mode, then put it back.
+    static dos64_video_state state;
+    static uint8_t           font[256 * 16];
+    static const uint8_t     glyph[8] = {0xAA, 0x55, 0xAA, 0x55, 0xAA, 0x55, 0xAA, 0x55};
+
+    registers[1] = 0x20;
+
+    if(DOS64_CALL2(DOS64_SYS_VIDEO_STATE, &state, 1) != 0 || DOS64_CALL1(DOS64_SYS_VIDEO_SET_PALETTE, registers) != 0 ||
+       DOS64_CALL4(DOS64_SYS_VIDEO_LOAD_FONT, 8, 'x', 1, glyph) != 0 ||
+       DOS64_CALL2(DOS64_SYS_VIDEO_GET_FONT, 16, font) != 0 || font['x' * 16] != 0xAA || font['x' * 16 + 7] != 0x55 ||
+       font['x' * 16 + 8] != 0)
+        failed |= 1 << 18;
+    if(DOS64_CALL4(DOS64_SYS_VIDEO_LOAD_FONT, 17, 'x', 1, font) >= 0) failed |= 1 << 19;
+
+    DOS64_CALL2(DOS64_SYS_VIDEO_SET_MODE, DOS64_VIDEO_TEXT_MONO, 0);
+
+    if(DOS64_CALL2(DOS64_SYS_VIDEO_STATE, &state, 0) != 0 || DOS64_CALL1(DOS64_SYS_VIDEO_GET_MODE, &mode) != 0 ||
+       mode.number != 3 || DOS64_CALL1(DOS64_SYS_VIDEO_GET_PALETTE, registers) != 0 || registers[1] != 0x01 ||
+       DOS64_CALL2(DOS64_SYS_VIDEO_GET_FONT, 16, font) != 0 || font['x' * 16] == 0xAA ||
+       DOS64_CALL3(DOS64_SYS_VIDEO_GET_DAC, 201, 1, rgb) != 0 || rgb[0].red != 4)
+        failed |= 1 << 20;
+
+    // Setting a mode puts the colours back; a damaged state is refused.
+    DOS64_CALL2(DOS64_SYS_VIDEO_SET_MODE, DOS64_VIDEO_TEXT_80X25, 0);
+    state.data[0] ^= 0xFF;
+
+    if(DOS64_CALL3(DOS64_SYS_VIDEO_GET_DAC, 201, 1, rgb) != 0 || rgb[0].red != 0 ||
+       DOS64_CALL2(DOS64_SYS_VIDEO_STATE, &state, 0) != -DOS64_E_INVALID_PARAMETER)
+        failed |= 1 << 21;
 
     return test_report("VIDEO.EXE", failed);
 }
