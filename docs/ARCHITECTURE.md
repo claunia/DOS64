@@ -445,3 +445,11 @@ because long mode has no V86 mode. Programs that fail natively can run fully ins
 that uses LLVM libc with a DOS64 OS layer. Every runtime component then comes from the LLVM project. The Windows macros
 are undefined and `__DOS64__` is defined. Revisit this if LLVM libc's full build proves too hard to port; picolibc
 plus a POSIX shim is the fallback.
+
+### D007: 7-Zip as the bundled archiver
+
+2026-12-15. DOS64 ships the 7-Zip console program as `7Z.EXE`, built with the SDK. 7-Zip is licensed under the GNU
+LGPL 2.1 or later, with some parts under the BSD 3-clause license, and both are compatible with GPL-3.0-or-later. Its
+RAR decoder carries the unRAR license restriction, which is not GPL-compatible, so 7-Zip is built without the RAR
+code and cannot extract RAR archives. If 7-Zip ever cannot be included, use Info-ZIP's `unzip` (Info-ZIP license,
+BSD-like and GPL-compatible) instead. If neither can be included, ship no archiver.

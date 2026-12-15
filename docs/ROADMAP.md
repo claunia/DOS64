@@ -408,6 +408,12 @@ apply).
 - [ ] `FILELINK`
 - [ ] `NWCACHE`
 
+### Additional programs
+
+- [ ] Add 7-Zip as a `third_party/7zip` submodule; document the pinned version (see decision D007)
+- [ ] Build 7-Zip's console program as `7Z.EXE` with the SDK, without the RAR code
+- [ ] LEMU scenario: create, list, test and extract 7z and ZIP archives with long names
+
 **Exit criteria:** every program has a LEMU scenario, and every stub prints an accurate explanation.
 
 ## Backlog
