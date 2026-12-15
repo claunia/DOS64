@@ -19,4 +19,4 @@
 #
 # Unit tests for lib/mm.
 
-dos64_add_unit_test(mm_tests SOURCES page_runs_tests.cpp LIBRARIES dos64_mm)
+dos64_add_unit_test(mm_tests SOURCES heap_tests.cpp page_runs_tests.cpp LIBRARIES dos64_mm)

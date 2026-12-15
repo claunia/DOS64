@@ -19,7 +19,7 @@
 #
 # lib/mm: memory management building blocks.
 
-add_library(dos64_mm STATIC src/page_runs.c)
+add_library(dos64_mm STATIC src/heap.c src/page_runs.c)
 target_include_directories(dos64_mm PUBLIC include)
 target_link_libraries(dos64_mm PUBLIC dos64_base)
 
