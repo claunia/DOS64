@@ -39,7 +39,8 @@
 #   OVMF_VARS   OVMF variable store template (default: /usr/share/edk2/x64/OVMF_VARS.4m.fd)
 #   DISPLAY_UI  QEMU display, such as sdl or gtk (default: none; LEMU screenshots work without a window)
 #
-# The VM is named dos64-<variant>. COM1 is also logged to build/<preset>/lemu/<variant>-serial.log, and each variant
+# The VM is named dos64-<variant>. COM1 is also logged to build/<preset>/lemu/<variant>-serial.log, COM2 goes to
+# <variant>-com2.log for the tests of the COMn devices, and each variant
 # keeps its own copy of the UEFI variables in build/<preset>/lemu/<variant>-vars.fd.
 
 set -euo pipefail
@@ -74,6 +75,7 @@ args=(
     -drive "if=pflash,format=raw,readonly=on,file=$ovmf_code"
     -drive "if=pflash,format=raw,file=$vars"
     -serial "file:$state/$variant-serial.log"
+    -serial "file:$state/$variant-com2.log"
     -device ahci,id=ahci
 )
 
