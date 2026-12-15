@@ -408,7 +408,9 @@ hardware or feature does not apply).
 
 ### PC-DOS
 
-- [ ] `REXX` interpreter
+- [ ] `REXX`: add Regina REXX as `third_party/regina` and build it with the SDK as `REXX.EXE`
+- [ ] `REXX`: PC-DOS compatibility, including the PC-DOS REXX utility functions; the shell runs `.BAT` files that
+      start with a `/*` comment through `REXX`, as PC-DOS 7 does
 - [ ] `RAMBOOST`
 - [ ] `XDF`, `XDFCOPY`
 - [ ] `QCONFIG`
