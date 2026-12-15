@@ -21,3 +21,4 @@
 
 add_subdirectory(base)
 add_subdirectory(pe)
+add_subdirectory(mm)
