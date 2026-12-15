@@ -49,6 +49,7 @@
 #include "dev/serial.h"
 #include "dev/timer.h"
 #include "fs/drives.h"
+#include "fs/vfs.h"
 #include "mm/kheap.h"
 #include "mm/pmm.h"
 #include "mm/vmm.h"
@@ -125,6 +126,8 @@ __attribute__((ms_abi)) _Noreturn void kernel_entry(dos64_boot_info *info)
     }
 
     drives_init();
+    vfs_init();
+    vfs_show_boot_drive();
 
     if(screen_init()) klog("console", "text screen %ux%u", screen_columns(), screen_rows());
 

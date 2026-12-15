@@ -1,0 +1,283 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * This file is part of DOS64.
+ * Copyright (c) 2026 Natalia Portillo.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+/**
+ * @file vfs.c
+ * @brief The virtual filesystem: drives, their mounted volumes and current directories.
+ */
+
+#include <base/string.h>
+
+#include "block/bcache.h"
+#include "core/log.h"
+#include "dev/rtc.h"
+#include "fs/drives.h"
+#include "fs/vfs.h"
+#include "mm/kheap.h"
+
+typedef struct
+{
+    fs_volume    *volume;
+    block_device *device;      ///< What the volume was mounted on.
+    uint32_t      generation;  ///< Media generation at mount.
+    char          directory[FS_PATH_MAX];
+} mounted_drive;
+
+static const fs_driver *const drivers[] = {&fs_fat_driver, NULL};
+
+static mounted_drive mounts[DRIVE_COUNT];
+static int           current_drive;
+
+static bool device_read(void *context, uint64_t sector, uint32_t count, void *buffer)
+{ return bcache_read(context, sector, count, buffer) == BLOCK_OK; }
+
+static bool device_write(void *context, uint64_t sector, uint32_t count, const void *buffer)
+{ return bcache_write(context, sector, count, buffer) == BLOCK_OK; }
+
+static void device_now(fs_time *time)
+{
+    rtc_time now;
+
+    base_memset(time, 0, sizeof(*time));
+
+    if(!rtc_get(&now)) return;
+
+    *time = (fs_time){now.year, now.month, now.day, now.hour, now.minute, now.second, 0};
+}
+
+static void unmount(mounted_drive *m)
+{
+    if(m->volume)
+    {
+        if(m->volume->driver->flush) m->volume->driver->flush(m->volume);
+
+        fs_unmount(m->volume);
+    }
+
+    m->volume = NULL;
+}
+
+void vfs_init(void)
+{
+    for(int i = 0; i < DRIVE_COUNT; i++) base_strlcpy(mounts[i].directory, "\\", sizeof(mounts[i].directory));
+
+    current_drive = drives_boot() >= 0 ? drives_boot() : 2;
+}
+
+fs_status vfs_volume(int index, fs_volume **volume)
+{
+    const drive *d = drives_get(index);
+
+    if(!d) return FS_NOT_FOUND;
+
+    mounted_drive *m    = &mounts[index];
+    block_device  *disk = d->device;
+
+    while(disk->parent) disk = disk->parent;
+
+    // Removable media is checked first; a changed one is mounted afresh.
+    if(disk->removable)
+    {
+        block_check_media(disk);
+
+        if(m->volume && (m->device != d->device || m->generation != disk->generation || !disk->media_present))
+        {
+            unmount(m);
+            base_strlcpy(m->directory, "\\", sizeof(m->directory));
+        }
+
+        if(!disk->media_present) return FS_NOT_FOUND;
+    }
+
+    if(!m->volume)
+    {
+        fs_device device = {.sector_size = d->device->sector_size,
+                            .sectors     = d->device->sectors,
+                            .read_only   = d->device->read_only,
+                            .read        = device_read,
+                            .write       = device_write,
+                            .context     = d->device,
+                            .allocate    = kmalloc,
+                            .free        = kfree,
+                            .codepage    = nls_codepage_find(437),
+                            .now         = device_now};
+
+        fs_status status = fs_mount(&device, drivers, &m->volume);
+
+        if(status != FS_OK)
+        {
+            m->volume = NULL;
+            return status;
+        }
+
+        m->device     = d->device;
+        m->generation = disk->generation;
+    }
+
+    *volume = m->volume;
+
+    return FS_OK;
+}
+
+int vfs_current_drive(void) { return current_drive; }
+
+bool vfs_set_current_drive(int drive)
+{
+    if(!drives_get(drive)) return false;
+
+    current_drive = drive;
+
+    return true;
+}
+
+const char *vfs_current_directory(int drive)
+{ return drive >= 0 && drive < DRIVE_COUNT ? mounts[drive].directory : "\\"; }
+
+static const char *directory_of(void *context, int drive)
+{
+    (void)context;
+
+    return vfs_current_directory(drive);
+}
+
+fs_status vfs_resolve(const char *path, int *drive, char *canonical, size_t size)
+{
+    fs_path_kind kind;
+
+    switch(fs_path_resolve(path, current_drive, directory_of, NULL, canonical, size, drive, &kind))
+    {
+        case FS_PATH_OK:
+            return kind == FS_PATH_FILE ? FS_OK : FS_NOT_FOUND;
+        case FS_PATH_BAD_DRIVE:
+            return FS_NOT_FOUND;
+        default:
+            return FS_NAME_INVALID;
+    }
+}
+
+fs_status vfs_lookup(const char *path, fs_volume **volume, fs_entry *entry)
+{
+    char      canonical[FS_PATH_MAX];
+    int       drive;
+    fs_status status = vfs_resolve(path, &drive, canonical, sizeof(canonical));
+
+    if(status == FS_OK) status = vfs_volume(drive, volume);
+
+    // The canonical path is "C:\...": the part from the backslash names the entry on the volume.
+    if(status == FS_OK) status = fs_walk(*volume, canonical + 2, entry);
+
+    return status;
+}
+
+fs_status vfs_change_directory(const char *path)
+{
+    char       canonical[FS_PATH_MAX];
+    int        drive;
+    fs_volume *volume;
+    fs_entry   entry;
+    fs_status  status = vfs_resolve(path, &drive, canonical, sizeof(canonical));
+
+    if(status == FS_OK) status = vfs_volume(drive, &volume);
+    if(status == FS_OK) status = fs_walk(volume, canonical + 2, &entry);
+    if(status == FS_OK && !(entry.attributes & FS_ATTR_DIRECTORY)) status = FS_NOT_DIRECTORY;
+
+    if(status == FS_OK) base_strlcpy(mounts[drive].directory, canonical + 2, sizeof(mounts[drive].directory));
+
+    return status;
+}
+
+fs_status vfs_list(const char *path, bool (*visit)(void *context, const fs_entry *entry), void *context)
+{
+    fs_volume *volume;
+    fs_entry   directory, entry;
+    fs_dir    *dir;
+    fs_status  status = vfs_lookup(path, &volume, &directory);
+
+    if(status != FS_OK) return status;
+
+    if(!(directory.attributes & FS_ATTR_DIRECTORY)) return FS_NOT_DIRECTORY;
+
+    status = volume->driver->dir_open(volume, &directory, &dir);
+
+    if(status != FS_OK) return status;
+
+    while((status = volume->driver->dir_read(dir, &entry)) == FS_OK)
+        if(!visit(context, &entry)) break;
+
+    volume->driver->dir_close(dir);
+
+    return status == FS_END ? FS_OK : status;
+}
+
+fs_status vfs_read_file(const char *path, void *buffer, size_t size, size_t *done)
+{
+    fs_volume *volume;
+    fs_entry   entry;
+    fs_file   *file;
+    fs_status  status = vfs_lookup(path, &volume, &entry);
+
+    *done = 0;
+
+    if(status != FS_OK) return status;
+
+    if(entry.attributes & FS_ATTR_DIRECTORY) return FS_IS_DIRECTORY;
+
+    status = volume->driver->file_open(volume, &entry, &file);
+
+    if(status != FS_OK) return status;
+
+    status = volume->driver->file_read(file, 0, buffer, size, done);
+    volume->driver->file_close(file);
+
+    return status;
+}
+
+static bool log_name(void *context, const fs_entry *entry)
+{
+    char drive = *(const char *)context;
+
+    klog("vfs", "%c:\\%s%s", drive, entry->name, entry->attributes & FS_ATTR_DIRECTORY ? "\\" : "");
+
+    return true;
+}
+
+void vfs_show_boot_drive(void)
+{
+    int            drive = drives_boot();
+    fs_volume     *volume;
+    fs_volume_info info;
+
+    if(drive < 0) return;
+
+    fs_status status = vfs_volume(drive, &volume);
+
+    if(status == FS_OK) status = volume->driver->info(volume, &info);
+
+    if(status != FS_OK)
+    {
+        klog("vfs", "%c: cannot be mounted: %s", 'A' + drive, fs_status_text(status));
+        return;
+    }
+
+    klog("vfs", "%c: %s, label \"%s\"", 'A' + drive, info.type, info.label);
+
+    char letter  = (char)('A' + drive);
+    char root[4] = {letter, ':', '\\', '\0'};
+
+    vfs_list(root, log_name, &letter);
+}

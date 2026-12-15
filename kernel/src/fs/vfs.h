@@ -1,0 +1,65 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * This file is part of DOS64.
+ * Copyright (c) 2026 Natalia Portillo.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+/**
+ * @file vfs.h
+ * @brief The virtual filesystem: drives, their mounted volumes and current directories.
+ *
+ * Each drive's volume is mounted the first time it is used, with whichever filesystem driver recognises it, and
+ * mounted again when removable media changes. Paths are UTF-8 and resolved like DOS does, against the current drive
+ * and each drive's current directory.
+ */
+
+#ifndef DOS64_KERNEL_FS_VFS_H
+#define DOS64_KERNEL_FS_VFS_H
+
+#include <fs/fs.h>
+#include <fs/path.h>
+
+/** Sets the current drive to the boot drive and every current directory to the root. */
+void vfs_init(void);
+
+/** The volume of a drive, mounting it if needed. */
+fs_status vfs_volume(int drive, fs_volume **volume);
+
+/** The current drive, 0 for A:. */
+int  vfs_current_drive(void);
+bool vfs_set_current_drive(int drive);
+
+/** The current directory of a drive: "\" or "\DOS". */
+const char *vfs_current_directory(int drive);
+
+/** Changes the current directory of the drive @p path names, like CHDIR. */
+fs_status vfs_change_directory(const char *path);
+
+/** Resolves a path to its drive and canonical form, such as "C:\DOS\EDIT.COM". Devices are FS_NOT_FOUND here. */
+fs_status vfs_resolve(const char *path, int *drive, char *canonical, size_t size);
+
+/** Finds what a path names. */
+fs_status vfs_lookup(const char *path, fs_volume **volume, fs_entry *entry);
+
+/** Calls @p visit for every entry of a directory, until it returns false. */
+fs_status vfs_list(const char *path, bool (*visit)(void *context, const fs_entry *entry), void *context);
+
+/** Reads a whole file, up to @p size bytes, into @p buffer. */
+fs_status vfs_read_file(const char *path, void *buffer, size_t size, size_t *done);
+
+/** Logs the boot drive's volume and the names in its root directory. */
+void vfs_show_boot_drive(void);
+
+#endif  // DOS64_KERNEL_FS_VFS_H
