@@ -129,7 +129,7 @@ typedef struct
 
 typedef struct controller controller;
 
-typedef struct
+typedef struct port_state
 {
     controller       *hba;
     uint32_t          number;
@@ -140,16 +140,18 @@ typedef struct
     uint64_t          bounce_physical;
     bool              atapi;
     bool              lba48;
+    volatile uint32_t pending;  ///< Interrupt status bits the interrupt handler took from PORT_IS.
     block_device      device;
 } port;
 
 struct controller
 {
-    const pci_device *pci;
-    volatile uint8_t *registers;
-    uint32_t          index;
-    bool              msi;
-    uint32_t          ports_implemented;
+    const pci_device  *pci;
+    volatile uint8_t  *registers;
+    uint32_t           index;
+    bool               msi;
+    uint32_t           ports_implemented;
+    struct port_state *ports[32];
 };
 
 static controller controllers[MAX_CONTROLLERS];
@@ -195,9 +197,13 @@ static void interrupt(interrupt_frame *frame)
     for(uint32_t i = 0; i < 32; i++)
         if(pending & (1U << i))
         {
-            volatile uint8_t *pr = c->registers + 0x100 + i * 0x80;
+            volatile uint8_t *pr     = c->registers + 0x100 + i * 0x80;
+            uint32_t          status = *(volatile uint32_t *)(pr + PORT_IS);
 
-            *(volatile uint32_t *)(pr + PORT_IS) = *(volatile uint32_t *)(pr + PORT_IS);
+            *(volatile uint32_t *)(pr + PORT_IS) = status;
+
+            // Keep what was cleared, so the waiting command sees errors.
+            if(c->ports[i]) c->ports[i]->pending |= status;
         }
 
     hba_write(c, HBA_IS, pending);
@@ -261,13 +267,17 @@ static block_status execute(port *p, const command *cmd, uint8_t *error)
     }
 
     port_write(p, PORT_IS, 0xFFFFFFFF);
+    p->pending = 0;
     port_write(p, PORT_CI, 1);
 
     uint64_t until = timer_ticks() + cmd->timeout;
 
     for(;;)
     {
-        if(port_read(p, PORT_IS) & IS_ERRORS) break;
+        uint32_t status = port_read(p, PORT_TFD);
+
+        if((port_read(p, PORT_IS) | p->pending) & IS_ERRORS) break;
+        if((status & TFD_ERR) && !(status & TFD_BSY)) break;  // After an error the slot stays busy until a restart.
         if(!(port_read(p, PORT_CI) & 1)) break;
 
         if(timer_ticks() >= until)
@@ -281,7 +291,7 @@ static block_status execute(port *p, const command *cmd, uint8_t *error)
 
     uint32_t tfd = port_read(p, PORT_TFD);
 
-    if((port_read(p, PORT_IS) & IS_ERRORS) || (tfd & TFD_ERR))
+    if(((port_read(p, PORT_IS) | p->pending) & IS_ERRORS) || (tfd & TFD_ERR))
     {
         *error = (uint8_t)(tfd >> 8);
 
@@ -360,6 +370,171 @@ static block_status disk_submit(block_device *device, const block_request *reque
 
 static const block_operations disk_operations = {.submit = disk_submit};
 
+// ATAPI (SCSI) commands
+#define SCSI_TEST_UNIT_READY 0x00
+#define SCSI_REQUEST_SENSE   0x03
+#define SCSI_READ_CAPACITY   0x25
+#define SCSI_READ_10         0x28
+#define SCSI_READ_TOC        0x43
+
+#define SENSE_NOT_READY        0x02
+#define SENSE_UNIT_ATTENTION   0x06
+#define ASC_MEDIUM_NOT_PRESENT 0x3A
+
+static uint32_t big_endian32(const uint8_t *p) { return (uint32_t)p[0] << 24 | p[1] << 16 | p[2] << 8 | p[3]; }
+
+/** Sends an ATAPI command that reads @p bytes into the bounce buffer. */
+static block_status packet(port *p, const uint8_t cdb[12], uint32_t bytes, uint8_t *sense_key)
+{
+    uint8_t error;
+    command cmd = {.command  = ATA_PACKET,
+                   .features = bytes ? 1 : 0,                    // DMA
+                   .lba      = (uint64_t)(bytes & 0xFFFF) << 8,  // Byte count limit, for PIO devices
+                   .packet   = cdb,
+                   .bytes    = bytes,
+                   .timeout  = TIMEOUT_CD};
+
+    block_status status = execute(p, &cmd, &error);
+
+    *sense_key = error >> 4;
+
+    return status;
+}
+
+/** Asks the drive why the last command failed. */
+static void request_sense(port *p, uint8_t *key, uint8_t *asc)
+{
+    uint8_t cdb[12] = {SCSI_REQUEST_SENSE, 0, 0, 0, 18};
+    uint8_t ignored;
+
+    *key = 0;
+    *asc = 0;
+
+    if(packet(p, cdb, 18, &ignored) == BLOCK_OK)
+    {
+        *key = p->bounce[2] & 0x0F;
+        *asc = p->bounce[12];
+    }
+}
+
+/** Turns a failed ATAPI command into a block status, noticing changed and missing discs. */
+static block_status atapi_failure(port *p)
+{
+    uint8_t key, asc;
+
+    request_sense(p, &key, &asc);
+
+    if(key == SENSE_UNIT_ATTENTION)
+    {
+        p->device.generation++;
+        return BLOCK_MEDIA_CHANGED;
+    }
+
+    if(key == SENSE_NOT_READY && asc == ASC_MEDIUM_NOT_PRESENT)
+    {
+        p->device.media_present = false;
+        p->device.sectors       = 0;
+        return BLOCK_NO_MEDIA;
+    }
+
+    return BLOCK_ERROR;
+}
+
+/** Checks the disc and reads its capacity. */
+static block_status cd_check_media(block_device *device)
+{
+    port   *p = device->driver;
+    uint8_t key;
+
+    for(int attempt = 0; attempt < 3; attempt++)
+    {
+        uint8_t      ready[12] = {SCSI_TEST_UNIT_READY};
+        block_status status    = packet(p, ready, 0, &key);
+
+        if(status == BLOCK_OK) break;
+
+        status = atapi_failure(p);
+
+        if(status != BLOCK_MEDIA_CHANGED) return status;
+    }
+
+    uint8_t capacity[12] = {SCSI_READ_CAPACITY};
+
+    if(packet(p, capacity, 8, &key) != BLOCK_OK) return atapi_failure(p);
+
+    uint32_t block_size = big_endian32(p->bounce + 4);
+
+    if(!device->media_present) device->generation++;
+
+    // Data is read in 2048-byte sectors whatever block size the drive reports for the disc.
+    if(block_size != 2048) klog("ahci", "%s: disc reports %u-byte blocks", device->name, block_size);
+
+    device->media_present = true;
+    device->sectors       = (uint64_t)big_endian32(p->bounce) + 1;
+    device->sector_size   = 2048;
+
+    return BLOCK_OK;
+}
+
+/** Lists the disc's tracks in the log. */
+static void cd_log_toc(port *p)
+{
+    uint8_t cdb[12] = {SCSI_READ_TOC, 0, 0, 0, 0, 0, 0, 0x03, 0x24};  // Format 0, LBA addresses, 804 bytes
+    uint8_t key;
+
+    if(packet(p, cdb, 804, &key) != BLOCK_OK) return;
+
+    uint8_t first = p->bounce[2], last = p->bounce[3];
+
+    for(uint32_t i = 0; i <= (uint32_t)(last - first) && i < 99; i++)
+    {
+        const uint8_t *track = p->bounce + 4 + i * 8;
+
+        klog("ahci", "%s: track %u, %s, starts at %u", p->device.name, track[2], track[1] & 4 ? "data" : "audio",
+             big_endian32(track + 4));
+    }
+}
+
+static block_status cd_submit(block_device *device, const block_request *request)
+{
+    port *p = device->driver;
+
+    if(request->operation == BLOCK_FLUSH) return BLOCK_OK;
+    if(request->operation == BLOCK_WRITE) return BLOCK_WRITE_PROTECTED;
+
+    uint32_t per_command = BOUNCE_SIZE / 2048;
+    uint8_t *buffer      = request->buffer;
+
+    for(uint32_t done = 0; done < request->count;)
+    {
+        uint32_t count = request->count - done;
+
+        if(count > per_command) count = per_command;
+
+        uint32_t lba     = (uint32_t)(request->sector + done);
+        uint8_t  cdb[12] = {SCSI_READ_10, 0, (uint8_t)(lba >> 24),  (uint8_t)(lba >> 16), (uint8_t)(lba >> 8),
+                            (uint8_t)lba, 0, (uint8_t)(count >> 8), (uint8_t)count};
+        uint8_t  key;
+
+        if(packet(p, cdb, count * 2048, &key) != BLOCK_OK)
+        {
+            block_status status = atapi_failure(p);
+
+            // A changed disc: take the new one's size and report the change; the caller decides what to do.
+            if(status == BLOCK_MEDIA_CHANGED) cd_check_media(device);
+
+            return status;
+        }
+
+        base_memcpy(buffer + (uint64_t)done * 2048, p->bounce, count * 2048);
+        done += count;
+    }
+
+    return BLOCK_OK;
+}
+
+static const block_operations cd_operations = {.submit = cd_submit, .check_media = cd_check_media};
+
 /** Copies an ATA string (byte-swapped words), trimming trailing spaces. */
 static void ata_string(const uint16_t *words, uint32_t count, char *out)
 {
@@ -422,15 +597,17 @@ static void probe_port(controller *c, uint32_t number)
 
     if(!p) return;
 
-    p->hba       = c;
-    p->number    = number;
-    p->registers = c->registers + 0x100 + number * 0x80;
+    p->hba           = c;
+    p->number        = number;
+    p->registers     = c->registers + 0x100 + number * 0x80;
+    c->ports[number] = p;
 
     uint32_t ssts = port_read(p, PORT_SSTS);
 
     // A device present (DET 3) and the interface active (IPM 1).
     if((ssts & 0x0F) != 3 || ((ssts >> 8) & 0x0F) != 1)
     {
+        c->ports[number] = NULL;
         kfree(p);
         return;
     }
@@ -438,6 +615,7 @@ static void probe_port(controller *c, uint32_t number)
     if(!start_port(p))
     {
         klog("ahci", "port %u: cannot start", number);
+        c->ports[number] = NULL;
         kfree(p);
         return;
     }
@@ -453,6 +631,7 @@ static void probe_port(controller *c, uint32_t number)
     {
         klog("ahci", "port %u: unknown device signature %08x", number, signature);
         stop_port(p);
+        c->ports[number] = NULL;
         kfree(p);
         return;
     }
@@ -463,6 +642,7 @@ static void probe_port(controller *c, uint32_t number)
     if(execute(p, &identify, &error) != BLOCK_OK)
     {
         klog("ahci", "port %u: IDENTIFY failed, error %02x", number, error);
+        c->ports[number] = NULL;
         kfree(p);
         return;
     }
@@ -508,12 +688,23 @@ static void probe_port(controller *c, uint32_t number)
              (unsigned long long)d->sectors, d->sector_size, (unsigned long long)(d->sectors * d->sector_size >> 20));
     }
 
-    if(!p->atapi)
-    {
-        d->operations = &disk_operations;
+    d->operations = p->atapi ? &cd_operations : &disk_operations;
 
-        if(!block_register(d)) klog("ahci", "%s: too many block devices", d->name);
+    if(p->atapi)
+    {
+        block_status media = cd_check_media(d);
+
+        if(media == BLOCK_OK)
+        {
+            klog("ahci", "%s: disc of %llu sectors (%llu MiB)", d->name, (unsigned long long)d->sectors,
+                 (unsigned long long)(d->sectors * 2048 >> 20));
+            cd_log_toc(p);
+        }
+        else
+            klog("ahci", "%s: %s", d->name, block_status_text(media));
     }
+
+    if(!block_register(d)) klog("ahci", "%s: too many block devices", d->name);
 }
 
 static void init_controller(const pci_device *pci)
