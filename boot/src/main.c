@@ -61,6 +61,7 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *system_table)
     EFI_FILE_PROTOCOL *root;
     void              *kernel_file;
     UINTN              kernel_file_size;
+    loaded_kernel      kernel;
 
     ST    = system_table;
     BS    = system_table->BootServices;
@@ -93,6 +94,11 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *system_table)
     }
 
     log_info("read \\DOS64.SYS, %llu bytes", (unsigned long long)kernel_file_size);
+
+    status = kernel_load(kernel_file, kernel_file_size, &kernel);
+    BS->FreePool(kernel_file);
+
+    if(EFI_ERROR(status)) return fail(status);
 
     return EFI_SUCCESS;
 }
