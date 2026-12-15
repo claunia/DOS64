@@ -91,7 +91,8 @@ struct block_device
     bool                    removable;
     bool                    read_only;
     bool                    media_present;
-    uint32_t                generation;  ///< Changes whenever the media is changed; caches compare it.
+    uint32_t                generation;     ///< Changes whenever the media is changed; caches compare it.
+    uint64_t                media_checked;  ///< Tick of the last media check, for removable devices.
     const block_operations *operations;
     void                   *driver;
 

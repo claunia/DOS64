@@ -31,7 +31,8 @@
 #include "mm/kheap.h"
 #include "mm/pmm.h"
 
-#define FLUSH_DELAY 2000  ///< Milliseconds without writes before written sectors go to the disks.
+#define FLUSH_DELAY       2000  ///< Milliseconds without writes before written sectors go to the disks.
+#define MEDIA_CHECK_DELAY 1000  ///< Removable media are checked again when unused for this long, as DOS does.
 
 static cache             sectors;
 static bool              ready;
@@ -101,6 +102,25 @@ bool bcache_init(uint32_t buffers)
     return true;
 }
 
+/**
+ * Makes sure cached sectors of removable media are still current: after a while without a check, the media is
+ * checked, which moves its generation on if it was changed, so the cache drops what belonged to the old one.
+ */
+static block_status current_media(block_device *disk)
+{
+    if(!disk->removable) return BLOCK_OK;
+
+    uint64_t now = timer_ticks();
+
+    if(disk->media_checked && now - disk->media_checked < MEDIA_CHECK_DELAY)
+        return disk->media_present ? BLOCK_OK : BLOCK_NO_MEDIA;
+
+    block_status status = block_check_media(disk);
+    disk->media_checked = now;
+
+    return status == BLOCK_MEDIA_CHANGED ? BLOCK_OK : status;
+}
+
 /** Checks a request against the device it names, before it is moved to the disk. */
 static block_status check(block_device *device, uint64_t sector, uint32_t count, bool write)
 {
@@ -114,12 +134,13 @@ block_status bcache_read(block_device *device, uint64_t sector, uint32_t count, 
 {
     if(!ready) return block_read(device, sector, count, buffer);
 
-    block_status status = check(device, sector, count, false);
+    // The media first: a changed disc can have another size.
+    uint64_t      first  = sector;
+    block_device *disk   = root_of(device, &sector);
+    uint8_t      *out    = buffer;
+    block_status  status = current_media(disk);
 
-    if(status != BLOCK_OK) return status;
-
-    block_device *disk = root_of(device, &sector);
-    uint8_t      *out  = buffer;
+    if(status != BLOCK_OK || (status = check(device, first, count, false)) != BLOCK_OK) return status;
 
     if(disk->sector_size > BCACHE_SECTOR_MAX) return block_read(disk, sector, count, buffer);
 
@@ -137,12 +158,12 @@ block_status bcache_write(block_device *device, uint64_t sector, uint32_t count,
 {
     if(!ready) return block_write(device, sector, count, buffer);
 
-    block_status status = check(device, sector, count, true);
+    uint64_t       first  = sector;
+    block_device  *disk   = root_of(device, &sector);
+    const uint8_t *in     = buffer;
+    block_status   status = current_media(disk);
 
-    if(status != BLOCK_OK) return status;
-
-    block_device  *disk = root_of(device, &sector);
-    const uint8_t *in   = buffer;
+    if(status != BLOCK_OK || (status = check(device, first, count, true)) != BLOCK_OK) return status;
 
     if(disk->sector_size > BCACHE_SECTOR_MAX) return block_write(disk, sector, count, buffer);
 
