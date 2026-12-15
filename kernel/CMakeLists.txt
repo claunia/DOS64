@@ -53,6 +53,7 @@ dos64_add_kernel_image(kernel
     src/dev/hpet.c
     src/dev/i8042.c
     src/dev/pit.c
+    src/dev/ports.c
     src/dev/ps2kbd.c
     src/dev/rtc.c
     src/dev/serial.c

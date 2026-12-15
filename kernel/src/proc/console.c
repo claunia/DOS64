@@ -69,7 +69,7 @@ static int64_t sys_console_status(syscall_frame *frame)
 
     if(!f) return 0;
 
-    if(f->device) return f->device->input_ready() ? 1 : 0;
+    if(f->device) return f->device->input_ready(f->device) ? 1 : 0;
 
     return f->position < f->size ? 1 : 0;
 }

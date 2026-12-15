@@ -18,7 +18,8 @@
  */
 /**
  * @file chardev.h
- * @brief Character devices: CON, AUX, PRN, NUL and the others, whose names work in any directory.
+ * @brief Character devices: CON, AUX, PRN, NUL, CLOCK$, COM1 to COM4 and LPT1 to LPT3, whose names work in any
+ * directory.
  */
 
 #ifndef DOS64_KERNEL_DEV_CHARDEV_H
@@ -28,18 +29,19 @@
 #include <stddef.h>
 #include <stdint.h>
 
-typedef struct
+typedef struct char_device
 {
     const char *name;  ///< Upper case, without a colon.
     uint16_t    info;  ///< DOS64_DEVICE_* bits for IOCTL.
+    uint16_t    port;  ///< The I/O port of COMn and LPTn.
 
     /** Reads up to @p length bytes; returns the bytes read, 0 at the end, or a negated DOS64_E_* code. */
-    int64_t (*read)(void *buffer, size_t length);
+    int64_t (*read)(const struct char_device *device, void *buffer, size_t length);
 
     /** Writes bytes; returns the bytes written or a negated DOS64_E_* code. */
-    int64_t (*write)(const void *buffer, size_t length);
+    int64_t (*write)(const struct char_device *device, const void *buffer, size_t length);
 
-    bool (*input_ready)(void);
+    bool (*input_ready)(const struct char_device *device);
 } char_device;
 
 /** Finds a device by name, without regard to case; "CON" and "CON:" are the same. NULL when there is none. */

@@ -206,7 +206,7 @@ int64_t files_read(int64_t handle, void *buffer, size_t length)
 
     if((f->mode & DOS64_OPEN_ACCESS) == DOS64_OPEN_WRITE) return SYSCALL_ERROR(DOS64_E_ACCESS_DENIED);
 
-    if(f->device) return f->device->read(buffer, length);
+    if(f->device) return f->device->read(f->device, buffer, length);
 
     size_t    done = 0;
     fs_status read = f->volume->driver->file_read(f->file, f->position, buffer, length, &done);
@@ -225,7 +225,7 @@ int64_t files_write(int64_t handle, const void *buffer, size_t length)
 
     if((f->mode & DOS64_OPEN_ACCESS) == DOS64_OPEN_READ) return SYSCALL_ERROR(DOS64_E_ACCESS_DENIED);
 
-    if(f->device) return f->device->write(buffer, length);
+    if(f->device) return f->device->write(f->device, buffer, length);
 
     const fs_driver *d = f->volume->driver;
 

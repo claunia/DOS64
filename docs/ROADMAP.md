@@ -160,7 +160,7 @@ USB drivers of M11.
 - [ ] Ctrl-C and Ctrl-Break handling according to `BREAK`
 - [ ] `KeepResident` (TSR)
 - [ ] Hook API: timer, keyboard, idle, Ctrl-C, before and after syscalls, multiplex services
-- [ ] Character devices: `NUL`, `CLOCK$`, `COMn`, `LPTn`
+- [x] Character devices: `NUL`, `CLOCK$`, `COMn`, `LPTn`
 
 **Exit criteria:** a test program built against a minimal crt0 opens, writes and reads a file, runs a child program,
 gets its return code, and installs a TSR that keeps counting timer ticks after the program exits.
