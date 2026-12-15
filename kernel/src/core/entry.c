@@ -57,6 +57,7 @@
 #include "mm/pmm.h"
 #include "mm/vmm.h"
 #include "proc/exec.h"
+#include "proc/files.h"
 #include "proc/handles.h"
 #include "proc/process.h"
 
@@ -113,6 +114,7 @@ __attribute__((ms_abi)) _Noreturn void kernel_entry(dos64_boot_info *info)
     process_init();
     exec_init();
     handles_init();
+    files_init();
     pmm_init();
     vmm_init();
     framebuffer_map_write_combining();

@@ -138,7 +138,7 @@ USB drivers of M11.
 - [x] Syscall table and `kernel/include/dos64/syscalls.h`
 - [x] Process Info Block (PIB), environment block and command line
 - [x] Handle table and system file table; standard handles bound to `CON`, `AUX` and `PRN`
-- [ ] File handle syscalls: open, create, close, read, write, seek, duplicate, truncate, flush
+- [x] File handle syscalls: open, create, close, read, write, seek, duplicate, truncate, flush
 - [ ] Directory syscalls: find first and next with long names, mkdir, rmdir, chdir, getcwd, rename, delete, attributes,
       times
 - [ ] Drive syscalls: current drive, free space, volume information

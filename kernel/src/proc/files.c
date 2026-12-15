@@ -1,0 +1,370 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * This file is part of DOS64.
+ * Copyright (c) 2026 Natalia Portillo.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+/**
+ * @file files.c
+ * @brief The file handle syscalls: opening, reading, writing, seeking and closing files and devices.
+ *
+ * A device name opens the device in any directory, as on DOS. An open file keeps its volume, and its own idea of the
+ * file's size, which its writes change. Files on a volume whose media went away fail with "invalid disk change"
+ * until they are closed. A write of no bytes sets the file's size to the current position, as INT 21h function 40h
+ * did.
+ */
+
+#include <base/string.h>
+
+#include "block/bcache.h"
+#include "core/syscall.h"
+#include "fs/drives.h"
+#include "fs/vfs.h"
+#include "proc/files.h"
+#include "proc/handles.h"
+#include "proc/process.h"
+
+#define PATH_BYTES FS_PATH_MAX
+
+/// DOS's "invalid disk change".
+#define E_INVALID_DISK_CHANGE 34
+
+static int64_t open_device(const char *name, uint32_t mode, open_file **out)
+{
+    open_file *f = sft_alloc();
+
+    if(!f) return SYSCALL_ERROR(DOS64_E_TOO_MANY_OPEN);
+
+    f->device = chardev_find(name);
+    f->mode   = mode;
+
+    if(!f->device)
+    {
+        sft_release(f);
+        return SYSCALL_ERROR(DOS64_E_FILE_NOT_FOUND);
+    }
+
+    *out = f;
+
+    return 0;
+}
+
+/** Opens or creates the file of a path for an entry of the system file table. */
+static int64_t open_path(const char *path, uint32_t mode, uint8_t attributes, open_file **out)
+{
+    char device[9];
+
+    if(vfs_device(path, device)) return open_device(device, mode, out);
+
+    char canonical[PATH_BYTES];
+    int  drive;
+
+    if(vfs_resolve(path, &drive, canonical, sizeof(canonical)) != FS_OK) drive = -1;
+
+    bool       writing = (mode & DOS64_OPEN_ACCESS) != DOS64_OPEN_READ;
+    fs_volume *volume;
+    fs_entry   entry;
+    fs_status  status = vfs_lookup(path, &volume, &entry);
+    bool       made   = false;
+
+    if(status == FS_OK)
+    {
+        if(entry.attributes & FS_ATTR_DIRECTORY) return SYSCALL_ERROR(DOS64_E_ACCESS_DENIED);
+
+        if((mode & DOS64_OPEN_CREATE) && (mode & DOS64_OPEN_EXCLUSIVE)) return SYSCALL_ERROR(DOS64_E_FILE_EXISTS);
+
+        if(writing && (entry.attributes & FS_ATTR_READ_ONLY)) return SYSCALL_ERROR(DOS64_E_ACCESS_DENIED);
+    }
+    else if(status == FS_NOT_FOUND && (mode & DOS64_OPEN_CREATE))
+    {
+        fs_entry directory;
+        char     name[FS_NAME_MAX];
+
+        status = vfs_parent(path, &drive, &volume, &directory, name, sizeof(name));
+
+        if(status == FS_OK && !volume->driver->create) status = FS_READ_ONLY;
+
+        if(status == FS_OK)
+            status = volume->driver->create(volume, &directory, name,
+                                            attributes & (FS_ATTR_READ_ONLY | FS_ATTR_HIDDEN | FS_ATTR_SYSTEM), &entry);
+
+        made = status == FS_OK;
+    }
+    else if(status == FS_NOT_DIRECTORY)
+        return SYSCALL_ERROR(DOS64_E_PATH_NOT_FOUND);
+
+    if(status != FS_OK) return syscall_fs_error(status);
+
+    if(writing && !volume->driver->file_write) return SYSCALL_ERROR(DOS64_E_ACCESS_DENIED);
+
+    open_file *f = sft_alloc();
+
+    if(!f) return SYSCALL_ERROR(DOS64_E_TOO_MANY_OPEN);
+
+    if((status = volume->driver->file_open(volume, &entry, &f->file)) != FS_OK)
+    {
+        sft_release(f);
+        return syscall_fs_error(status);
+    }
+
+    f->volume = volume;
+    f->drive  = drive;
+    f->entry  = entry;
+    f->mode   = mode;
+    f->size   = entry.size;
+    vfs_hold(volume);
+
+    // Truncating a file just made is a no-op; an existing one needs write access, which the read-only check above
+    // already required.
+    if((mode & DOS64_OPEN_TRUNCATE) && !made && entry.size)
+    {
+        if(!writing || (status = volume->driver->file_truncate(f->file, 0)) != FS_OK)
+        {
+            sft_release(f);
+            return writing ? syscall_fs_error(status) : SYSCALL_ERROR(DOS64_E_ACCESS_DENIED);
+        }
+
+        f->size = 0;
+    }
+
+    *out = f;
+
+    return 0;
+}
+
+static int64_t install(open_file *f, uint32_t mode)
+{
+    int64_t handle = handle_install(process_current(), f, !(mode & DOS64_OPEN_NO_INHERIT));
+
+    if(handle < 0) sft_release(f);
+
+    return handle;
+}
+
+static int64_t sys_open(syscall_frame *frame)
+{
+    char       path[PATH_BYTES];
+    uint32_t   mode   = (uint32_t)SYSCALL_ARG1(frame);
+    int64_t    status = user_string(path, (const char *)SYSCALL_ARG0(frame), sizeof(path));
+    open_file *f;
+
+    if(status < 0) return status;
+
+    if((mode & DOS64_OPEN_ACCESS) == DOS64_OPEN_ACCESS) return SYSCALL_ERROR(DOS64_E_INVALID_ACCESS);
+
+    if((status = open_path(path, mode, (uint8_t)SYSCALL_ARG2(frame), &f)) < 0) return status;
+
+    return install(f, mode);
+}
+
+static int64_t sys_create(syscall_frame *frame)
+{
+    char       path[PATH_BYTES];
+    uint32_t   mode   = DOS64_OPEN_READ_WRITE | DOS64_OPEN_CREATE | DOS64_OPEN_TRUNCATE;
+    int64_t    status = user_string(path, (const char *)SYSCALL_ARG0(frame), sizeof(path));
+    open_file *f;
+
+    if(status < 0) return status;
+
+    if((status = open_path(path, mode, (uint8_t)SYSCALL_ARG1(frame), &f)) < 0) return status;
+
+    return install(f, mode);
+}
+
+/** The file of a handle, checked: open, a file rather than a device, on media still there. */
+static int64_t usable(int64_t handle, open_file **out)
+{
+    open_file *f = handle_get(process_current(), handle);
+
+    if(!f) return SYSCALL_ERROR(DOS64_E_INVALID_HANDLE);
+
+    if(f->file && !vfs_valid(f->volume)) return SYSCALL_ERROR(E_INVALID_DISK_CHANGE);
+
+    *out = f;
+
+    return 0;
+}
+
+static int64_t sys_read(syscall_frame *frame)
+{
+    open_file *f;
+    void      *buffer = (void *)SYSCALL_ARG1(frame);
+    size_t     length = SYSCALL_ARG2(frame);
+    int64_t    status = usable((int64_t)SYSCALL_ARG0(frame), &f);
+
+    if(status < 0) return status;
+
+    if((f->mode & DOS64_OPEN_ACCESS) == DOS64_OPEN_WRITE) return SYSCALL_ERROR(DOS64_E_ACCESS_DENIED);
+
+    if(!user_access(buffer, length, true)) return SYSCALL_ERROR(DOS64_E_BAD_POINTER);
+
+    if(f->device) return f->device->read(buffer, length);
+
+    size_t    done = 0;
+    fs_status read = f->volume->driver->file_read(f->file, f->position, buffer, length, &done);
+
+    f->position += done;
+
+    return read == FS_OK ? (int64_t)done : syscall_fs_error(read);
+}
+
+static int64_t sys_write(syscall_frame *frame)
+{
+    open_file  *f;
+    const void *buffer = (const void *)SYSCALL_ARG1(frame);
+    size_t      length = SYSCALL_ARG2(frame);
+    int64_t     status = usable((int64_t)SYSCALL_ARG0(frame), &f);
+
+    if(status < 0) return status;
+
+    if((f->mode & DOS64_OPEN_ACCESS) == DOS64_OPEN_READ) return SYSCALL_ERROR(DOS64_E_ACCESS_DENIED);
+
+    if(!user_access(buffer, length, false)) return SYSCALL_ERROR(DOS64_E_BAD_POINTER);
+
+    if(f->device) return f->device->write(buffer, length);
+
+    const fs_driver *d = f->volume->driver;
+
+    if(f->mode & DOS64_OPEN_APPEND) f->position = f->size;
+
+    // Nothing to write: the file ends at the position, as DOS has it.
+    if(!length)
+    {
+        fs_status truncated = d->file_truncate(f->file, f->position);
+
+        if(truncated == FS_OK) f->size = f->position;
+
+        return truncated == FS_OK ? 0 : syscall_fs_error(truncated);
+    }
+
+    size_t    done    = 0;
+    fs_status written = d->file_write(f->file, f->position, buffer, length, &done);
+
+    f->position += done;
+
+    if(f->position > f->size) f->size = f->position;
+
+    // A short write on a full disk is not an error: the count says it.
+    return written == FS_OK || (written == FS_NO_SPACE && done) ? (int64_t)done : syscall_fs_error(written);
+}
+
+static int64_t sys_seek(syscall_frame *frame)
+{
+    open_file *f;
+    int64_t    offset = (int64_t)SYSCALL_ARG1(frame);
+    int64_t    status = usable((int64_t)SYSCALL_ARG0(frame), &f);
+
+    if(status < 0) return status;
+
+    if(f->device) return 0;
+
+    int64_t base;
+
+    switch(SYSCALL_ARG2(frame))
+    {
+        case DOS64_SEEK_SET:
+            base = 0;
+            break;
+        case DOS64_SEEK_CURRENT:
+            base = (int64_t)f->position;
+            break;
+        case DOS64_SEEK_END:
+            base = (int64_t)f->size;
+            break;
+        default:
+            return SYSCALL_ERROR(DOS64_E_INVALID_FUNCTION);
+    }
+
+    if((offset < 0 && base + offset < 0) || (offset > 0 && base + offset < base)) return SYSCALL_ERROR(DOS64_E_SEEK);
+
+    f->position = (uint64_t)(base + offset);
+
+    return (int64_t)f->position;
+}
+
+static int64_t sys_truncate(syscall_frame *frame)
+{
+    open_file *f;
+    int64_t    status = usable((int64_t)SYSCALL_ARG0(frame), &f);
+
+    if(status < 0) return status;
+
+    if(f->device) return 0;
+
+    if((f->mode & DOS64_OPEN_ACCESS) == DOS64_OPEN_READ) return SYSCALL_ERROR(DOS64_E_ACCESS_DENIED);
+
+    fs_status truncated = f->volume->driver->file_truncate(f->file, f->position);
+
+    if(truncated == FS_OK) f->size = f->position;
+
+    return syscall_fs_error(truncated);
+}
+
+static int64_t sys_flush(syscall_frame *frame)
+{
+    open_file *f;
+    int64_t    status = usable((int64_t)SYSCALL_ARG0(frame), &f);
+
+    if(status < 0 || f->device) return status;
+
+    // The file's entry goes out when it is closed; a flush writes what the volume and the cache hold.
+    if(f->volume->driver->flush) f->volume->driver->flush(f->volume);
+
+    const drive *d = drives_get(f->drive);
+
+    if(d && bcache_flush(d->device) != BLOCK_OK) return SYSCALL_ERROR(DOS64_E_WRITE_FAULT);
+
+    return 0;
+}
+
+static void time_out(const fs_time *in, dos64_time *out)
+{ *out = (dos64_time){in->year, in->month, in->day, in->hour, in->minute, in->second, in->hundredths}; }
+
+static int64_t sys_file_info(syscall_frame *frame)
+{
+    open_file      *f;
+    dos64_file_info info;
+    int64_t         status = usable((int64_t)SYSCALL_ARG0(frame), &f);
+
+    if(status < 0) return status;
+
+    base_memset(&info, 0, sizeof(info));
+
+    if(f->file)
+    {
+        info.size       = f->size;
+        info.attributes = f->entry.attributes;
+        info.drive      = (uint8_t)f->drive;
+        time_out(&f->entry.created, &info.created);
+        time_out(&f->entry.modified, &info.modified);
+        time_out(&f->entry.accessed, &info.accessed);
+    }
+    else
+        info.drive = 0xFF;
+
+    return user_write((void *)SYSCALL_ARG1(frame), &info, sizeof(info));
+}
+
+void files_init(void)
+{
+    syscall_register(DOS64_SYS_OPEN, sys_open);
+    syscall_register(DOS64_SYS_CREATE, sys_create);
+    syscall_register(DOS64_SYS_READ, sys_read);
+    syscall_register(DOS64_SYS_WRITE, sys_write);
+    syscall_register(DOS64_SYS_SEEK, sys_seek);
+    syscall_register(DOS64_SYS_TRUNCATE, sys_truncate);
+    syscall_register(DOS64_SYS_FLUSH, sys_flush);
+    syscall_register(DOS64_SYS_FILE_INFO, sys_file_info);
+}

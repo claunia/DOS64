@@ -24,6 +24,7 @@
 #include <base/string.h>
 
 #include "core/syscall.h"
+#include "fs/vfs.h"
 #include "proc/handles.h"
 #include "proc/process.h"
 
@@ -48,7 +49,11 @@ void sft_release(open_file *f)
 {
     if(!f || !f->references || --f->references) return;
 
-    if(f->file) f->volume->driver->file_close(f->file);
+    if(f->file)
+    {
+        f->volume->driver->file_close(f->file);
+        vfs_release(f->volume);
+    }
 
     f->file   = NULL;
     f->device = NULL;
@@ -131,40 +136,6 @@ void handles_close_all(process *p)
 
 static int64_t sys_close(syscall_frame *frame) { return handle_close(process_current(), (int64_t)SYSCALL_ARG0(frame)); }
 
-static int64_t sys_read(syscall_frame *frame)
-{
-    open_file *f      = handle_get(process_current(), (int64_t)SYSCALL_ARG0(frame));
-    void      *buffer = (void *)SYSCALL_ARG1(frame);
-    size_t     length = SYSCALL_ARG2(frame);
-
-    if(!f) return SYSCALL_ERROR(DOS64_E_INVALID_HANDLE);
-
-    if((f->mode & DOS64_OPEN_ACCESS) == DOS64_OPEN_WRITE) return SYSCALL_ERROR(DOS64_E_ACCESS_DENIED);
-
-    if(!user_access(buffer, length, true)) return SYSCALL_ERROR(DOS64_E_BAD_POINTER);
-
-    if(f->device) return f->device->read(buffer, length);
-
-    return SYSCALL_ERROR(DOS64_E_INVALID_HANDLE);
-}
-
-static int64_t sys_write(syscall_frame *frame)
-{
-    open_file  *f      = handle_get(process_current(), (int64_t)SYSCALL_ARG0(frame));
-    const void *buffer = (const void *)SYSCALL_ARG1(frame);
-    size_t      length = SYSCALL_ARG2(frame);
-
-    if(!f) return SYSCALL_ERROR(DOS64_E_INVALID_HANDLE);
-
-    if((f->mode & DOS64_OPEN_ACCESS) == DOS64_OPEN_READ) return SYSCALL_ERROR(DOS64_E_ACCESS_DENIED);
-
-    if(!user_access(buffer, length, false)) return SYSCALL_ERROR(DOS64_E_BAD_POINTER);
-
-    if(f->device) return f->device->write(buffer, length);
-
-    return SYSCALL_ERROR(DOS64_E_INVALID_HANDLE);
-}
-
 static int64_t sys_duplicate(syscall_frame *frame)
 {
     process   *p = process_current();
@@ -201,8 +172,6 @@ static int64_t sys_redirect(syscall_frame *frame)
 void handles_init(void)
 {
     syscall_register(DOS64_SYS_CLOSE, sys_close);
-    syscall_register(DOS64_SYS_READ, sys_read);
-    syscall_register(DOS64_SYS_WRITE, sys_write);
     syscall_register(DOS64_SYS_DUPLICATE, sys_duplicate);
     syscall_register(DOS64_SYS_REDIRECT, sys_redirect);
 }

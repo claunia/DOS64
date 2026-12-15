@@ -50,6 +50,7 @@ typedef struct open_file
     fs_entry   entry;
     int        drive;
     uint64_t   position;
+    uint64_t   size;  ///< As this entry's writes left it.
 } open_file;
 
 struct process;
