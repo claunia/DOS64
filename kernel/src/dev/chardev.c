@@ -68,7 +68,12 @@ static int64_t con_read(const char_device *self, void *buffer, size_t length)
     {
         int n = con_read_line(line, LINE_SIZE);
 
-        if(n < 0) n = 0;
+        // Ctrl-C: an empty line; the break check after the syscall ends the program or calls its handler.
+        if(n < 0)
+        {
+            n = 0;
+            con_stuff_break();
+        }
 
         line[n]     = '\r';
         line[n + 1] = '\n';

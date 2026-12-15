@@ -56,6 +56,8 @@
 #include "mm/kheap.h"
 #include "mm/pmm.h"
 #include "mm/vmm.h"
+#include "proc/break.h"
+#include "proc/callback.h"
 #include "proc/dirs.h"
 #include "proc/exec.h"
 #include "proc/files.h"
@@ -118,6 +120,7 @@ __attribute__((ms_abi)) _Noreturn void kernel_entry(dos64_boot_info *info)
     handles_init();
     files_init();
     dirs_init();
+    break_init();
     console_syscalls_init();
     drive_syscalls_init();
     ioctl_syscalls_init();
@@ -128,6 +131,7 @@ __attribute__((ms_abi)) _Noreturn void kernel_entry(dos64_boot_info *info)
     vmm_init();
     framebuffer_map_write_combining();
     kheap_init();
+    callback_init();
     acpi_init();
     irq_init();
     timer_init();

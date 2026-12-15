@@ -288,6 +288,10 @@ int64_t exec_run(const char *path, const char *command_line, const char *environ
 
     if(child->context.ending == USER_FAULTED)
         ending = DOS64_ENDED_FAULT;
+    else if(child->context.ending == USER_BREAK)
+        ending = DOS64_ENDED_CTRL_C;
+    else if(child->context.ending == USER_CRITICAL)
+        ending = DOS64_ENDED_CRITICAL;
     else if(child->context.ending == USER_NOT_STARTED)
         status = SYSCALL_ERROR(DOS64_E_NO_MEMORY);
 

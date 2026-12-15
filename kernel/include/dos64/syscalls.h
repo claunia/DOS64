@@ -45,10 +45,12 @@ extern "C"
 
 #define DOS64_SYS_EXIT 0x0001  ///< (code): ends the program.
 #define DOS64_SYS_EXEC 0x0002  ///< (path, command line, environment or NULL, flags): runs a program to its end.
-#define DOS64_SYS_KEEP_RESIDENT 0x0003  ///< (code, bytes of the image to keep): ends the program and stays resident.
-#define DOS64_SYS_RETURN_CODE   0x0004  ///< (): the code of the last child, with its dos64_ending in bits 8 to 15.
-#define DOS64_SYS_GET_PIB       0x0005  ///< (): the program's dos64_pib.
-#define DOS64_SYS_SET_HANDLER   0x0006  ///< (DOS64_HANDLER_*, handler): installs a handler, returns the previous one.
+#define DOS64_SYS_KEEP_RESIDENT   0x0003  ///< (code, bytes of the image to keep): ends the program and stays resident.
+#define DOS64_SYS_RETURN_CODE     0x0004  ///< (): the code of the last child, with its dos64_ending in bits 8 to 15.
+#define DOS64_SYS_GET_PIB         0x0005  ///< (): the program's dos64_pib.
+#define DOS64_SYS_SET_HANDLER     0x0006  ///< (DOS64_HANDLER_*, handler): installs a handler, returns the previous one.
+#define DOS64_SYS_CALLBACK_RETURN 0x0007  ///< (value): how kernel callbacks return; programs do not call it.
+#define DOS64_SYS_BREAK           0x0008  ///< (1 on, 0 off, -1 to ask): BREAK; returns the old setting.
 
     // Group 0x01: console, through the standard handles.
 

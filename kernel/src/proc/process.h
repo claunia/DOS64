@@ -46,6 +46,11 @@ typedef struct process
 
     uint16_t child_code;  ///< Of the last child that ended: its code, and its dos64_ending in the high byte.
 
+    uint64_t ctrl_c_handler;    ///< DOS64_HANDLER_CTRL_C, or 0 for ending the program.
+    uint64_t critical_handler;  ///< DOS64_HANDLER_CRITICAL_ERROR, or 0 for the prompt.
+    uint64_t hook_stack;        ///< Where callbacks into the program run, made when first needed.
+    bool     in_callback;
+
     open_file *handles[PROCESS_HANDLES];
     uint8_t    handle_flags[PROCESS_HANDLES];
 } process;

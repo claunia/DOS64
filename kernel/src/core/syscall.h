@@ -54,6 +54,9 @@ typedef int64_t (*syscall_handler)(syscall_frame *frame);
 /** The DOS error for a filesystem status, negated as handlers return it; 0 for FS_OK. */
 int64_t syscall_fs_error(fs_status status);
 
+/** Called after every syscall with its number, for the break checks; set once at start-up. */
+extern void (*syscall_after)(syscall_frame *frame, uint64_t number);
+
 /** Registers the handler of a function number. */
 void syscall_register(uint16_t number, syscall_handler handler);
 

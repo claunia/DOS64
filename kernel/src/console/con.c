@@ -72,6 +72,10 @@ bool con_key_waiting(void)
     return keyboard_peek(&word);
 }
 
+void con_stuff_break(void) { break_pending = true; }
+
+bool con_break_pending(void) { return break_pending; }
+
 bool con_check_break(void)
 {
     uint16_t word;

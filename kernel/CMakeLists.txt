@@ -61,6 +61,8 @@ dos64_add_kernel_image(kernel
     src/mm/kheap.c
     src/mm/pmm.c
     src/mm/vmm.c
+    src/proc/break.c
+    src/proc/callback.c
     src/proc/console.c
     src/proc/dirs.c
     src/proc/drive.c

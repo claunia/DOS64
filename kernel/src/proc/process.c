@@ -144,6 +144,32 @@ static int64_t sys_get_pib(syscall_frame *frame)
     return current ? (int64_t)(uint64_t)current->pib : SYSCALL_ERROR(DOS64_E_INVALID_FUNCTION);
 }
 
+static int64_t sys_set_handler(syscall_frame *frame)
+{
+    process  *p = current;
+    uint64_t *slot;
+
+    if(!p) return SYSCALL_ERROR(DOS64_E_INVALID_FUNCTION);
+
+    switch(SYSCALL_ARG0(frame))
+    {
+        case DOS64_HANDLER_CTRL_C:
+            slot = &p->ctrl_c_handler;
+            break;
+        case DOS64_HANDLER_CRITICAL_ERROR:
+            slot = &p->critical_handler;
+            break;
+        default:
+            return SYSCALL_ERROR(DOS64_E_INVALID_FUNCTION);
+    }
+
+    uint64_t previous = *slot;
+
+    *slot = SYSCALL_ARG1(frame);
+
+    return (int64_t)previous;
+}
+
 static int64_t sys_return_code(syscall_frame *frame)
 {
     (void)frame;
@@ -155,4 +181,5 @@ void process_init(void)
 {
     syscall_register(DOS64_SYS_GET_PIB, sys_get_pib);
     syscall_register(DOS64_SYS_RETURN_CODE, sys_return_code);
+    syscall_register(DOS64_SYS_SET_HANDLER, sys_set_handler);
 }

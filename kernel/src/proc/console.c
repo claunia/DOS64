@@ -30,6 +30,7 @@
 #include "console/con.h"
 #include "console/keyboard.h"
 #include "core/syscall.h"
+#include "proc/break.h"
 #include "proc/files.h"
 #include "proc/handles.h"
 #include "proc/process.h"
@@ -49,7 +50,15 @@ static int64_t sys_console_read(syscall_frame *frame)
 {
     bool echo = SYSCALL_ARG0(frame) & DOS64_CONSOLE_ECHO;
 
-    if(input_is_console()) return con_read_char(echo, false) & 0xFF;
+    // Ctrl-C at the keyboard is a break in cooked mode, as with INT 21h functions 01h and 08h.
+    if(input_is_console())
+    {
+        int c = con_read_char(echo, !con_is_raw());
+
+        if(c < 0) break_take(false);
+
+        return c & 0xFF;
+    }
 
     uint8_t c;
     int64_t read = files_read(DOS64_STDIN, &c, 1);
@@ -99,7 +108,11 @@ static int64_t sys_console_line(syscall_frame *frame)
     {
         n = con_read_line(line, room + 1);
 
-        if(n < 0) n = 0;
+        if(n < 0)
+        {
+            break_take(true);
+            n = 0;
+        }
 
         con_write("\r\n", 2);
     }

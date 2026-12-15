@@ -41,12 +41,16 @@ void syscall_register(uint16_t number, syscall_handler handler)
     if(DOS64_SYSCALL_GROUP(number) < GROUPS) table[DOS64_SYSCALL_GROUP(number)][number & 0xFF] = handler;
 }
 
+void (*syscall_after)(syscall_frame *frame, uint64_t number);
+
 void syscall_dispatch(syscall_frame *frame)
 {
     uint64_t        number  = frame->rax;
     syscall_handler handler = number < GROUPS * 256 ? table[number >> 8][number & 0xFF] : NULL;
 
     frame->rax = (uint64_t)(handler ? handler(frame) : SYSCALL_ERROR(DOS64_E_INVALID_FUNCTION));
+
+    if(syscall_after) syscall_after(frame, number);
 }
 
 int64_t syscall_fs_error(fs_status status)

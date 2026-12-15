@@ -72,4 +72,10 @@ int con_read_line(char *buffer, size_t size);
  */
 bool con_check_break(void);
 
+/** Marks a break as seen, for the next con_check_break(): what a Ctrl-C during line input on CON leaves behind. */
+void con_stuff_break(void);
+
+/** True when a break waits for con_check_break(), without taking it. */
+bool con_break_pending(void);
+
 #endif  // DOS64_KERNEL_CONSOLE_CON_H
