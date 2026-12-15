@@ -309,6 +309,11 @@ procedure in [FreeDOS-based programs](#freedos-based-programs). This applies to 
 - [ ] USB HID keyboard
 - [ ] USB HID mouse
 - [ ] USB mass storage (Bulk-Only Transport) feeding the block layer
+- [ ] USB floppy drives: the UFI command set over Control/Bulk/Interrupt and Bulk-Only transports, with media change
+- [ ] Floppy disk controller driver (82077AA-compatible, ISA DMA): detection through CMOS register 10h and probing the
+      controller at 3F0h, then reading, writing, formatting tracks and media change for 360 KiB to 2.88 MiB drives
+- [ ] Floppy controller detection through the ACPI `PNP0700` device and its `_FDE` and `_FDI` methods, once AML can be
+      evaluated
 - [ ] NVMe driver
 - [ ] Serial port driver with interrupts and buffering for `COMn`
 - [ ] Test on real hardware with no PS/2 emulation, and record the results in TESTING.md
@@ -413,7 +418,10 @@ hardware or feature does not apply).
 
 - [ ] `APPEND`, `ASSIGN`, `JOIN`
 - [ ] `BACKUP`, `RESTORE`, `MSBACKUP`
-- [ ] `DISKCOPY`, `DISKCOMP`
+- [ ] `DISKCOPY`, `DISKCOMP`, with DR-DOS disk images: copying a disk to an image file, an image to a disk and an
+      image to an image, and comparing images with disks or images. The format is the raw sectors followed by a footer
+      with the `DiskImage 2.01 (C) 1990,1991 Digital Research Inc` signature and two copies of a BPB-like record
+      (Aaru's `DriDiskCopy` plugin documents it)
 - [ ] `EDLIN`, `EXE2BIN`, `EXPAND`
 - [ ] `FASTOPEN`, `SMARTDRV`, `SHARE`
 - [ ] `GRAFTABL`, `GRAPHICS`, `DISPLAY.SYS`, `ANSI.SYS`, `DRIVER.SYS`, `RAMDRIVE.SYS`
