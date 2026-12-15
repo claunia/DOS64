@@ -1,19 +1,151 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 #
 # This file is part of DOS64.
 # Copyright (c) 2026 Natalia Portillo.
 #
-# This program is free software: you can redistribute it and/or modify
-# it under the terms of the GNU General Public License as published by
-# the Free Software Foundation, either version 3 of the License, or
-# (at your option) any later version.
+# Licensed under the Apache License, Version 2.0 with LLVM Exceptions; see
+# <https://llvm.org/LICENSE.txt> for the license and its exceptions.
 #
-# This program is distributed in the hope that it will be useful, but
-# WITHOUT ANY WARRANTY; without even the implied warranty of
-# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
-# General Public License for more details.
+# The DOS64 SDK: its sysroot, built from LLVM's runtimes with DOS64's operating system layer, and its samples.
 #
-# You should have received a copy of the GNU General Public License
-# along with this program. If not, see <https://www.gnu.org/licenses/>.
-#
-# Software development kit.
+# The sysroot goes to <build>/sdk/sysroot. LLVM libc and compiler-rt's builtins come from the llvm-project submodule,
+# with libc copied and given DOS64's patches and overlay (libc/); libdos64 adds the syscall wrappers. Each is an
+# external project configured with the SDK's own toolchain file (cmake/dos64-toolchain.cmake), the way programs built
+# with the SDK are. Building LLVM libc's headers needs a Python with PyYAML.
+
+option(DOS64_BUILD_SDK "Build the SDK's sysroot and its sample programs" ON)
+
+if(NOT DOS64_BUILD_SDK)
+    return()
+endif()
+
+include(ExternalProject)
+
+set(DOS64_SDK_DIR "${CMAKE_BINARY_DIR}/sdk")
+set(DOS64_SYSROOT "${DOS64_SDK_DIR}/sysroot" CACHE INTERNAL "The DOS64 SDK's sysroot")
+set(DOS64_SDK_TOOLCHAIN "${CMAKE_CURRENT_SOURCE_DIR}/cmake/dos64-toolchain.cmake" CACHE INTERNAL "")
+set(llvm_project "${PROJECT_SOURCE_DIR}/third_party/llvm-project")
+set(llvm_source "${DOS64_SDK_DIR}/llvm-src")
+
+if(NOT EXISTS "${llvm_project}/libc/CMakeLists.txt")
+    message(FATAL_ERROR "The SDK needs the llvm-project submodule: "
+                        "git submodule update --init third_party/llvm-project")
+endif()
+
+# LLVM libc makes its headers with a Python script that needs PyYAML.
+find_program(DOS64_SDK_PYTHON NAMES python3 PATHS /usr/bin NO_DEFAULT_PATH)
+
+if(NOT DOS64_SDK_PYTHON)
+    find_program(DOS64_SDK_PYTHON NAMES python3 REQUIRED)
+endif()
+
+execute_process(COMMAND "${DOS64_SDK_PYTHON}" -c "import yaml" RESULT_VARIABLE no_yaml OUTPUT_QUIET ERROR_QUIET)
+
+if(no_yaml)
+    message(FATAL_ERROR "${DOS64_SDK_PYTHON} lacks PyYAML, which LLVM libc needs; install it or set DOS64_SDK_PYTHON")
+endif()
+
+# The LLVM source tree, remade when DOS64's patches or overlay change.
+file(GLOB_RECURSE overlay CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/libc/overlay/*")
+file(GLOB patches CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/libc/patches/*.patch")
+list(SORT patches)
+set(source_stamp "${DOS64_SDK_DIR}/llvm-src.stamp")
+
+add_custom_command(OUTPUT "${source_stamp}"
+    COMMAND "${CMAKE_COMMAND}" "-DSOURCE=${llvm_project}" "-DDESTINATION=${llvm_source}"
+            "-DOVERLAY=${CMAKE_CURRENT_SOURCE_DIR}/libc/overlay" "-DPATCHES=${patches}"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/PrepareLlvmSource.cmake"
+    COMMAND "${CMAKE_COMMAND}" -E touch "${source_stamp}"
+    DEPENDS ${overlay} ${patches} "${CMAKE_CURRENT_SOURCE_DIR}/cmake/PrepareLlvmSource.cmake"
+    COMMENT "Preparing LLVM's sources for the DOS64 SDK"
+    VERBATIM)
+
+add_custom_target(sdk-llvm-source DEPENDS "${source_stamp}")
+
+# DOS64's public syscall header, which the C library's operating system layer uses too.
+set(syscalls_header "${DOS64_SYSROOT}/include/dos64/syscalls.h")
+
+add_custom_command(OUTPUT "${syscalls_header}"
+    COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${PROJECT_SOURCE_DIR}/kernel/include/dos64/syscalls.h"
+            "${syscalls_header}"
+    DEPENDS "${PROJECT_SOURCE_DIR}/kernel/include/dos64/syscalls.h"
+    VERBATIM)
+
+add_custom_target(sdk-headers DEPENDS "${syscalls_header}")
+
+set(sdk_cmake_args
+    "-DCMAKE_TOOLCHAIN_FILE=${DOS64_SDK_TOOLCHAIN}"
+    "-DDOS64_SYSROOT=${DOS64_SYSROOT}"
+    "-DCMAKE_INSTALL_PREFIX=${DOS64_SYSROOT}"
+    -DCMAKE_BUILD_TYPE=Release
+    -DDOS64_SDK_BOOTSTRAP=ON)
+
+# Each runs its own build every time, which does nothing when nothing changed.
+ExternalProject_Add(sdk-libc
+    SOURCE_DIR "${llvm_source}/runtimes"
+    BINARY_DIR "${DOS64_SDK_DIR}/libc-build"
+    DOWNLOAD_COMMAND ""
+    CMAKE_ARGS ${sdk_cmake_args}
+        -DLLVM_ENABLE_RUNTIMES=libc
+        -DLLVM_LIBC_FULL_BUILD=ON
+        -DLIBC_TARGET_OS_DOS64=ON
+        -DLIBC_WNO_ERROR=ON
+        -DLIBC_INCLUDE_DOCS=OFF
+        -DLLVM_INCLUDE_TESTS=OFF
+        "-DPython3_EXECUTABLE=${DOS64_SDK_PYTHON}"
+    BUILD_COMMAND "${CMAKE_COMMAND}" --build . --target libc libm libc-startup
+    INSTALL_COMMAND "${CMAKE_COMMAND}" --install .
+    BUILD_ALWAYS ON
+    DEPENDS sdk-llvm-source sdk-headers)
+
+ExternalProject_Add(sdk-builtins
+    SOURCE_DIR "${llvm_source}/runtimes"
+    BINARY_DIR "${DOS64_SDK_DIR}/builtins-build"
+    DOWNLOAD_COMMAND ""
+    CMAKE_ARGS ${sdk_cmake_args}
+        -DDOS64_KEEP_WINDOWS_MACROS=ON
+        -DLLVM_ENABLE_RUNTIMES=compiler-rt
+        -DCOMPILER_RT_BUILD_BUILTINS=ON
+        -DCOMPILER_RT_BUILD_SANITIZERS=OFF
+        -DCOMPILER_RT_BUILD_XRAY=OFF
+        -DCOMPILER_RT_BUILD_LIBFUZZER=OFF
+        -DCOMPILER_RT_BUILD_PROFILE=OFF
+        -DCOMPILER_RT_BUILD_MEMPROF=OFF
+        -DCOMPILER_RT_BUILD_ORC=OFF
+        -DCOMPILER_RT_BUILD_CTX_PROFILE=OFF
+        -DCOMPILER_RT_BUILD_GWP_ASAN=OFF
+        -DCOMPILER_RT_DEFAULT_TARGET_ONLY=ON
+        -DCOMPILER_RT_BAREMETAL_BUILD=ON
+        -DHAVE_UNWIND_H=OFF
+        -DLLVM_ENABLE_PER_TARGET_RUNTIME_DIR=OFF
+        "-DCOMPILER_RT_INSTALL_LIBRARY_DIR=${DOS64_SYSROOT}/lib"
+        -DLLVM_INCLUDE_TESTS=OFF
+    BUILD_ALWAYS ON
+    DEPENDS sdk-libc)
+
+ExternalProject_Add(sdk-libdos64
+    SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/libdos64"
+    BINARY_DIR "${DOS64_SDK_DIR}/libdos64-build"
+    DOWNLOAD_COMMAND ""
+    CMAKE_ARGS ${sdk_cmake_args}
+    BUILD_ALWAYS ON
+    DEPENDS sdk-libc)
+
+add_custom_target(sdk ALL DEPENDS sdk-libc sdk-builtins sdk-libdos64)
+
+# Programs built with the SDK, as a user of the SDK would build them: external projects with the toolchain file.
+function(dos64_add_sdk_sample name)
+    ExternalProject_Add(sdk-sample-${name}
+        SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/samples/${name}"
+        BINARY_DIR "${DOS64_SDK_DIR}/samples/${name}"
+        DOWNLOAD_COMMAND ""
+        CMAKE_ARGS "-DCMAKE_TOOLCHAIN_FILE=${DOS64_SDK_TOOLCHAIN}" "-DDOS64_SYSROOT=${DOS64_SYSROOT}"
+                   -DCMAKE_BUILD_TYPE=Release
+        INSTALL_COMMAND ""
+        BUILD_ALWAYS ON
+        BUILD_BYPRODUCTS ${ARGN}
+        DEPENDS sdk)
+endfunction()
+
+dos64_add_sdk_sample(hello "${DOS64_SDK_DIR}/samples/hello/HELLO.EXE")
+dos64_stage_file(FILE "${DOS64_SDK_DIR}/samples/hello/HELLO.EXE" DESTINATION SAMPLES/HELLO.EXE DEPENDS sdk-sample-hello)

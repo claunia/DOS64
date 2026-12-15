@@ -372,7 +372,16 @@ The command parser and the expression evaluator live in `lib/shell`, so they can
 
 ## 11. SDK
 
-The SDK is installed to a sysroot (`sdk/sysroot`) together with a CMake toolchain file.
+The SDK is installed to a sysroot (`<build>/sdk/sysroot` while building DOS64) together with a CMake toolchain file
+(`sdk/cmake/dos64-toolchain.cmake`) and a CMake platform module (`sdk/cmake/Platform/DOS64.cmake`).
+
+- **Target:** `x86_64-w64-windows-gnu` with the Windows macros undefined, `__DOS64__` defined and a 32-bit `wchar_t`.
+  Programs are `.exe` files starting at `dos64_start` in `crt1.o`; DLLs are `.dll` files starting at
+  `dos64_dll_start` in `dllcrt1.o`, with an import library.
+- **Building:** `sdk/CMakeLists.txt` builds each runtime as an external project with the toolchain file, from the
+  llvm-project submodule (`third_party/llvm-project`, pinned at llvmorg-23.1.8, Apache-2.0 WITH LLVM-exception). LLVM
+  libc is built from a copy of its sources given DOS64's patches (`sdk/libc/patches`) and overlay of new files
+  (`sdk/libc/overlay`, which mirrors LLVM's tree), as the `dos64` operating system (D028).
 
 | Component                                    | Role
 |----------------------------------------------|------
