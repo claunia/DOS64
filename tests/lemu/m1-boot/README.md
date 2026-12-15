@@ -13,7 +13,7 @@ For the `disk` and `floppy` variants:
    rest:
    1. `\[boot\] read \\DOS64\.SYS, \d+ bytes`
    2. `\[boot\] kernel laid out at [0-9a-f]+, \d+ KiB, to run at ffffffff80000000`
-   3. `\[boot\] graphics mode \d+: 1024x768`
+   3. `\[boot\] graphics mode \d+: 1280x800`
    4. `\[boot\] page tables: 4 GiB mapped twice`
    5. `\[boot\] boot services left`
    6. `\[boot\] runtime services moved to the direct map`

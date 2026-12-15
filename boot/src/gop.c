@@ -24,8 +24,8 @@
 #include "loader.h"
 #include "log.h"
 
-#define DEFAULT_WIDTH  1024
-#define DEFAULT_HEIGHT 768
+#define DEFAULT_WIDTH  1280
+#define DEFAULT_HEIGHT 800
 
 static uint32_t distance(uint32_t a, uint32_t b) { return a > b ? a - b : b - a; }
 

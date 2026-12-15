@@ -64,7 +64,7 @@ make it, then record it in the [Decision log](#decision-log) at the end in the s
      which UEFI firmware cannot read.
 3. The loader reads `\DOS64.SYS` and relocates it to the kernel's higher-half base.
 4. The loader picks the framebuffer mode with GOP. The mode cannot change after boot without a native GPU driver, so the
-   loader takes a mode in this order: an optional `\EFI\DOS64\LOADER.INI` setting, then the mode nearest to 1024x768,
+   loader takes a mode in this order: an optional `\EFI\DOS64\LOADER.INI` setting, then the mode nearest to 1280x800,
    then the current mode.
 5. The loader collects the memory map, the GOP framebuffer, the ACPI RSDP, SMBIOS, the boot device path and the
    partition identity, and the runtime services table.
@@ -487,3 +487,9 @@ the page tables with OS loader memory types (0x80000000 to 0x80000003), which th
 2026-12-15. The console and the code page support use the fonts of the FreeDOS CPIDOS package (GPL-2.0-or-later),
 imported in `third_party/cpidos`. The kernel's built-in code page 437 fonts, 8x16 and 8x8, are generated from
 `EGA.CPI` at build time by `tools/cpi2c`; other code pages are read from the CPI files at run time with `lib/cpi`.
+
+### D012: Default graphics mode 1280x800
+
+2026-12-15. The loader picks the mode closest to 1280x800 unless `LOADER.INI` says otherwise. The console draws text
+modes at integer scales, centred: 80x25 with the 8x16 font is 640x400 pixels, so 1280x800 shows it at exactly twice
+its size, filling the screen. Panels with other sizes usually offer 1280x1024 or larger, which also scale by two.

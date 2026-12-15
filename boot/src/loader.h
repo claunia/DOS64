@@ -137,8 +137,8 @@ void info_set_framebuffer(dos64_boot_info *info, EFI_GRAPHICS_OUTPUT_PROTOCOL *g
 void config_load(EFI_FILE_PROTOCOL *root, loader_config *config);
 
 /**
- * Picks the graphics mode: the resolution LOADER.INI asks for, otherwise the one closest to 1024x768. Modes without a
- * framebuffer are never chosen.
+ * Picks the graphics mode: the resolution LOADER.INI asks for, otherwise the one closest to 1280x800, twice the
+ * 640x400 of an 80x25 text screen. Modes without a framebuffer are never chosen.
  */
 void gop_select_mode(EFI_GRAPHICS_OUTPUT_PROTOCOL *gop, const loader_config *config);
 
