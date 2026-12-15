@@ -158,8 +158,8 @@ USB drivers of M11.
 - [x] Executable type detection: native, DPMI or 16-bit (the 16-bit and DPMI types report "not supported" until M12)
 - [x] Critical-error handler hook and the default "Abort, Retry, Ignore, Fail?" prompt
 - [x] Ctrl-C and Ctrl-Break handling according to `BREAK`
-- [ ] `KeepResident` (TSR)
-- [ ] Hook API: timer, keyboard, idle, Ctrl-C, before and after syscalls, multiplex services
+- [x] `KeepResident` (TSR)
+- [x] Hook API: timer, keyboard, idle, Ctrl-C, before and after syscalls, multiplex services
 - [x] Character devices: `NUL`, `CLOCK$`, `COMn`, `LPTn`
 
 **Exit criteria:** a test program built against a minimal crt0 opens, writes and reads a file, runs a child program,
