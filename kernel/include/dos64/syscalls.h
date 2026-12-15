@@ -1,0 +1,469 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * This file is part of DOS64.
+ * Copyright (c) 2026 Natalia Portillo.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+/**
+ * @file syscalls.h
+ * @brief The DOS64 system call interface: function numbers, error codes, flags and structures.
+ *
+ * This header is the single source of truth for the interface between programs and the kernel, and the SDK installs
+ * it. Programs enter the kernel with the syscall instruction: RAX holds the function number, arguments go in RDI, RSI,
+ * RDX, R10, R8 and R9, and RAX comes back with the result, or a negated DOS64_E_* error code. RDX holds a second result
+ * where a function has one. RCX and R11 are lost; every other register, the vector registers included, is kept.
+ *
+ * Function numbers are grouped as in INT 21h: the group in the high byte, the function in the low byte. Strings are
+ * UTF-8 and end with a zero byte; paths may use long names, drive letters, \\ or / and device names.
+ */
+
+#ifndef DOS64_SYSCALLS_H
+#define DOS64_SYSCALLS_H
+
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C"
+{
+#endif
+
+#define DOS64_SYSCALL_GROUP(number) ((number) >> 8)
+
+    // Group 0x00: processes.
+
+#define DOS64_SYS_EXIT 0x0001  ///< (code): ends the program.
+#define DOS64_SYS_EXEC 0x0002  ///< (path, command line, environment or NULL, flags): runs a program to its end.
+#define DOS64_SYS_KEEP_RESIDENT 0x0003  ///< (code, bytes of the image to keep): ends the program and stays resident.
+#define DOS64_SYS_RETURN_CODE   0x0004  ///< (): the code of the last child, with its dos64_ending in bits 8 to 15.
+#define DOS64_SYS_GET_PIB       0x0005  ///< (): the program's dos64_pib.
+#define DOS64_SYS_SET_HANDLER   0x0006  ///< (DOS64_HANDLER_*, handler): installs a handler, returns the previous one.
+
+    // Group 0x01: console, through the standard handles.
+
+#define DOS64_SYS_CONSOLE_READ   0x0100  ///< (flags): reads a character; DOS64_CONSOLE_ECHO echoes it.
+#define DOS64_SYS_CONSOLE_STATUS 0x0101  ///< (): 1 when a character is waiting, 0 otherwise.
+#define DOS64_SYS_CONSOLE_WRITE  0x0102  ///< (buffer, bytes): writes to standard output.
+#define DOS64_SYS_CONSOLE_LINE   0x0103  ///< (buffer, size): reads an edited line, without its end; returns its length.
+#define DOS64_SYS_CONSOLE_MODE   0x0104  ///< (DOS64_CONSOLE_RAW or 0): sets raw or cooked mode; returns the old one.
+#define DOS64_SYS_CONSOLE_FLUSH  0x0105  ///< (): discards waiting input.
+
+#define DOS64_CONSOLE_ECHO 0x01
+#define DOS64_CONSOLE_RAW  0x01  ///< No Ctrl-C checks, no line editing, no tab expansion.
+
+    // Group 0x02: file handles.
+
+#define DOS64_SYS_OPEN      0x0200  ///< (path, DOS64_OPEN_* flags, attributes for a new file): returns a handle.
+#define DOS64_SYS_CREATE    0x0201  ///< (path, attributes): creates or truncates a file, opened to read and write.
+#define DOS64_SYS_CLOSE     0x0202  ///< (handle)
+#define DOS64_SYS_READ      0x0203  ///< (handle, buffer, bytes): returns the bytes read; 0 at the end.
+#define DOS64_SYS_WRITE     0x0204  ///< (handle, buffer, bytes): returns the bytes written.
+#define DOS64_SYS_SEEK      0x0205  ///< (handle, offset, DOS64_SEEK_*): returns the new position.
+#define DOS64_SYS_DUPLICATE 0x0206  ///< (handle): returns a new handle to the same file.
+#define DOS64_SYS_REDIRECT  0x0207  ///< (handle, target): makes target refer to handle's file, closing it first.
+#define DOS64_SYS_TRUNCATE  0x0208  ///< (handle): sets the size of the file to the current position.
+#define DOS64_SYS_FLUSH     0x0209  ///< (handle): writes what is cached for the file.
+#define DOS64_SYS_FILE_INFO 0x020A  ///< (handle, dos64_file_info *)
+
+#define DOS64_OPEN_READ       0x0000
+#define DOS64_OPEN_WRITE      0x0001
+#define DOS64_OPEN_READ_WRITE 0x0002
+#define DOS64_OPEN_ACCESS     0x0003  ///< The access bits.
+#define DOS64_OPEN_NO_INHERIT 0x0080  ///< Children do not get the handle.
+#define DOS64_OPEN_CREATE     0x0100  ///< Creates the file when it does not exist.
+#define DOS64_OPEN_TRUNCATE   0x0200  ///< Empties the file when it exists.
+#define DOS64_OPEN_EXCLUSIVE  0x0400  ///< With DOS64_OPEN_CREATE: fails when the file exists.
+#define DOS64_OPEN_APPEND     0x0800  ///< Every write goes to the end.
+
+#define DOS64_SEEK_SET     0
+#define DOS64_SEEK_CURRENT 1
+#define DOS64_SEEK_END     2
+
+/// Standard handles, open in every program.
+#define DOS64_STDIN  0
+#define DOS64_STDOUT 1
+#define DOS64_STDERR 2
+#define DOS64_STDAUX 3
+#define DOS64_STDPRN 4
+
+    // Group 0x03: directories and names.
+
+#define DOS64_SYS_FIND_FIRST     0x0300  ///< (pattern, attributes, dos64_find_data *): returns a search handle.
+#define DOS64_SYS_FIND_NEXT      0x0301  ///< (search handle, dos64_find_data *)
+#define DOS64_SYS_FIND_CLOSE     0x0302  ///< (search handle)
+#define DOS64_SYS_MKDIR          0x0303  ///< (path)
+#define DOS64_SYS_RMDIR          0x0304  ///< (path)
+#define DOS64_SYS_CHDIR          0x0305  ///< (path)
+#define DOS64_SYS_GETCWD         0x0306  ///< (drive, 0 for the current one, 1 for A:; buffer, size): "C:\\DIR"
+#define DOS64_SYS_RENAME         0x0307  ///< (old path, new path): renames or moves within a drive.
+#define DOS64_SYS_DELETE         0x0308  ///< (path): deletes files; wildcards delete every match.
+#define DOS64_SYS_GET_ATTRIBUTES 0x0309  ///< (path): returns the attributes.
+#define DOS64_SYS_SET_ATTRIBUTES 0x030A  ///< (path, attributes)
+#define DOS64_SYS_GET_INFO       0x030B  ///< (path, dos64_file_info *)
+#define DOS64_SYS_SET_TIMES      0x030C  ///< (path, created, modified, accessed: dos64_time * or NULL each)
+#define DOS64_SYS_TRUENAME       0x030D  ///< (path, buffer, size): the full, canonical long path.
+#define DOS64_SYS_SHORT_NAME     0x030E  ///< (path, buffer, size): the full path in 8.3 names.
+
+/// Attributes.
+#define DOS64_ATTR_READ_ONLY 0x01
+#define DOS64_ATTR_HIDDEN    0x02
+#define DOS64_ATTR_SYSTEM    0x04
+#define DOS64_ATTR_VOLUME    0x08
+#define DOS64_ATTR_DIRECTORY 0x10
+#define DOS64_ATTR_ARCHIVE   0x20
+
+    // Group 0x04: memory.
+
+#define DOS64_SYS_ALLOCATE 0x0400  ///< (bytes, DOS64_MEMORY_* flags): returns the address of a new block.
+#define DOS64_SYS_FREE     0x0401  ///< (address)
+#define DOS64_SYS_RESIZE   0x0402  ///< (address, bytes): resizes a block in place.
+#define DOS64_SYS_QUERY    0x0403  ///< (address or NULL): the size of a block, or with NULL the largest free block.
+
+#define DOS64_MEMORY_EXECUTE 0x01  ///< Code may run from the block.
+#define DOS64_MEMORY_ZERO    0x02  ///< The block is zeroed.
+
+    // Group 0x05: time.
+
+#define DOS64_SYS_GET_TIME 0x0500  ///< (dos64_time *): local date and time.
+#define DOS64_SYS_SET_TIME 0x0501  ///< (const dos64_time *)
+#define DOS64_SYS_TICKS    0x0502  ///< (): milliseconds since start-up.
+#define DOS64_SYS_SLEEP    0x0503  ///< (milliseconds)
+
+    // Group 0x06: devices.
+
+#define DOS64_SYS_IOCTL 0x0600  ///< (handle, DOS64_IOCTL_*, argument): see each function.
+
+#define DOS64_IOCTL_GET_INFO 0x00  ///< Returns DOS64_DEVICE_* bits, or the drive number for files.
+#define DOS64_IOCTL_SET_INFO 0x01  ///< (bits): sets DOS64_DEVICE_RAW on a device.
+#define DOS64_IOCTL_INPUT    0x06  ///< Returns 1 when input is ready.
+#define DOS64_IOCTL_OUTPUT   0x07  ///< Returns 1 when output can be written.
+
+#define DOS64_DEVICE_STDIN  0x0001  ///< The console's input.
+#define DOS64_DEVICE_STDOUT 0x0002  ///< The console's output.
+#define DOS64_DEVICE_NUL    0x0004
+#define DOS64_DEVICE_CLOCK  0x0008
+#define DOS64_DEVICE_RAW    0x0020
+#define DOS64_DEVICE_EOF    0x0040  ///< No more input.
+#define DOS64_DEVICE_CHAR   0x0080  ///< A character device, not a file.
+
+    // Group 0x07: drives.
+
+#define DOS64_SYS_GET_DRIVE  0x0700  ///< (): the current drive, 0 for A:.
+#define DOS64_SYS_SET_DRIVE  0x0701  ///< (drive): returns the number of drive letters.
+#define DOS64_SYS_DRIVE_INFO 0x0702  ///< (drive, 0 for the current one, 1 for A:; dos64_drive_info *)
+#define DOS64_SYS_SET_LABEL  0x0703  ///< (drive, label)
+
+    // Group 0x08: system.
+
+#define DOS64_SYS_VERSION 0x0800  ///< (): DOS64's version; RDX gets the DOS version programs see, 7.10.
+#define DOS64_SYS_UEFI_GET_VARIABLE \
+    0x0810  ///< (name, const guid *, buffer, size): returns the size; RDX the attributes.
+#define DOS64_SYS_UEFI_SET_VARIABLE  0x0811  ///< (name, const guid *, attributes, buffer, size)
+#define DOS64_SYS_UEFI_NEXT_VARIABLE 0x0812  ///< (name buffer of UTF-16 units, its size, guid *): the next variable.
+#define DOS64_SYS_REBOOT             0x0820
+#define DOS64_SYS_POWER_OFF          0x0821
+
+#define DOS64_VERSION(major, minor) ((major) << 8 | (minor))
+
+    // Group 0x09: TSR hooks and multiplex services.
+
+#define DOS64_SYS_HOOK           0x0900  ///< (DOS64_HOOK_*, callback, context): returns a hook id.
+#define DOS64_SYS_UNHOOK         0x0901  ///< (hook id)
+#define DOS64_SYS_SERVICE_ADD    0x0902  ///< (name, callback, context): offers a multiplex service.
+#define DOS64_SYS_SERVICE_REMOVE 0x0903  ///< (name)
+#define DOS64_SYS_SERVICE_CALL   0x0904  ///< (name, function, argument): calls a multiplex service.
+
+#define DOS64_HOOK_TIMER       1  ///< Every DOS tick, 18.2 times a second.
+#define DOS64_HOOK_KEYBOARD    2  ///< Each keystroke, before programs see it; returning 1 swallows it.
+#define DOS64_HOOK_IDLE        3  ///< While the system waits for input.
+#define DOS64_HOOK_CTRL_C      4  ///< Ctrl-C or Ctrl-Break; returning 1 swallows it.
+#define DOS64_HOOK_BEFORE_CALL 5  ///< Before every syscall.
+#define DOS64_HOOK_AFTER_CALL  6  ///< After every syscall.
+
+    // Group 0x0A: video, what the VGA BIOS (INT 10h) and VESA BIOS gave DOS programs.
+    //
+    // The real display keeps the resolution chosen at start-up: UEFI cannot change it once the kernel runs. The text
+    // modes are cell grids the console draws; the classic graphics modes, CGA, EGA, VGA and VESA ones, are surfaces in
+    // memory the kernel scales onto the display. DOS64_VIDEO_NATIVE is the display itself, 32 bits a pixel.
+
+/** (dos64_video_mode *): the current mode. INT 10h AH=0Fh. */
+#define DOS64_SYS_VIDEO_GET_MODE 0x0A00
+
+/** (mode, DOS64_VIDEO_KEEP or 0): sets a mode. INT 10h AH=00h, VBE 4F02h. */
+#define DOS64_SYS_VIDEO_SET_MODE 0x0A01
+
+/** (mode, dos64_video_mode *): describes a mode. VBE 4F01h. */
+#define DOS64_SYS_VIDEO_MODE_INFO 0x0A02
+
+/** (mode, or -1 to start): the next mode there is. VBE 4F00h. */
+#define DOS64_SYS_VIDEO_NEXT_MODE 0x0A03
+
+/** (25, 43 or 50): rows of the 80-column text mode. INT 10h AX=1111h to 1114h. */
+#define DOS64_SYS_VIDEO_TEXT_ROWS 0x0A04
+
+/** (row, column, page). INT 10h AH=02h. */
+#define DOS64_SYS_VIDEO_SET_CURSOR 0x0A05
+
+/** (page): row << 8 | column; RDX the shape. INT 10h AH=03h. */
+#define DOS64_SYS_VIDEO_GET_CURSOR 0x0A06
+
+/** (first scan line, last scan line, hidden). INT 10h AH=01h. */
+#define DOS64_SYS_VIDEO_CURSOR_SHAPE 0x0A07
+
+/** (page): shows a page of the text mode. INT 10h AH=05h. */
+#define DOS64_SYS_VIDEO_SET_PAGE 0x0A08
+
+/** (const dos64_rect *, lines, attribute): positive lines go up, negative down, 0 clears. INT 10h AH=06h, 07h. */
+#define DOS64_SYS_VIDEO_SCROLL 0x0A09
+
+/** (row, column, uint16_t cells[], count): characters, in the low bytes, and attributes. INT 10h AH=08h. */
+#define DOS64_SYS_VIDEO_READ_CELLS 0x0A0A
+
+/** (row, column, const uint16_t cells[], count). INT 10h AH=09h. */
+#define DOS64_SYS_VIDEO_WRITE_CELLS 0x0A0B
+
+/** (character, attribute or -1 to keep it, count): at the cursor, which stays. INT 10h AH=09h, 0Ah. */
+#define DOS64_SYS_VIDEO_WRITE_CHAR 0x0A0C
+
+/**
+ * (character, colour in graphics modes): writes and moves on; bell, backspace, line feed and carriage return act.
+ * INT 10h AH=0Eh.
+ */
+#define DOS64_SYS_VIDEO_TELETYPE 0x0A0D
+
+/** (row, column, string, length, attribute, DOS64_STRING_*). INT 10h AH=13h. */
+#define DOS64_SYS_VIDEO_WRITE_STRING 0x0A0E
+
+/** (x, y, colour, DOS64_PIXEL_XOR or 0). INT 10h AH=0Ch. */
+#define DOS64_SYS_VIDEO_SET_PIXEL 0x0A0F
+
+/** (x, y): the colour. INT 10h AH=0Dh. */
+#define DOS64_SYS_VIDEO_GET_PIXEL 0x0A10
+
+/** (first, count, const dos64_rgb *): 8 bits a component. INT 10h AX=1010h, 1012h. */
+#define DOS64_SYS_VIDEO_SET_DAC 0x0A11
+
+/** (first, count, dos64_rgb *). INT 10h AX=1015h, 1017h. */
+#define DOS64_SYS_VIDEO_GET_DAC 0x0A12
+
+/** (const uint8_t registers[17]): the 16 attribute palette registers, then the border. INT 10h AX=1002h. */
+#define DOS64_SYS_VIDEO_SET_PALETTE 0x0A13
+
+/** (1 for blinking, 0 for bright backgrounds). INT 10h AX=1003h. */
+#define DOS64_SYS_VIDEO_BLINK 0x0A14
+
+/** (height, first, count, const uint8_t *bitmaps): replaces characters of the text mode's font. INT 10h AX=1100h. */
+#define DOS64_SYS_VIDEO_LOAD_FONT 0x0A15
+
+/** (height, uint8_t *bitmaps): the 256 characters. INT 10h AX=1130h. */
+#define DOS64_SYS_VIDEO_GET_FONT 0x0A16
+
+/**
+ * (dos64_video_map *): maps the cells of a text mode, or the pixels of a graphics mode, into the program: segments
+ * B800h and A000h, the VBE linear framebuffer.
+ */
+#define DOS64_SYS_VIDEO_MAP 0x0A17
+
+/** (const dos64_rect * or NULL): shows what changed in mapped memory now rather than at the next tick. */
+#define DOS64_SYS_VIDEO_PRESENT 0x0A18
+
+/** (): waits for the next frame, 60 a second; what polling port 3DAh did. */
+#define DOS64_SYS_VIDEO_WAIT_RETRACE 0x0A19
+
+/** (dos64_video_state *, 1 to save or 0 to restore). INT 10h AH=1Ch. */
+#define DOS64_SYS_VIDEO_STATE     0x0A1A
+/// Mode numbers: the VGA BIOS ones below 0x100, VESA ones from 0x100, and DOS64's own.
+#define DOS64_VIDEO_TEXT_40X25    0x01  ///< 16 colours.
+#define DOS64_VIDEO_TEXT_80X25    0x03  ///< 16 colours; 43 or 50 rows with DOS64_SYS_VIDEO_TEXT_ROWS.
+#define DOS64_VIDEO_CGA_320X200   0x04  ///< 4 colours.
+#define DOS64_VIDEO_CGA_640X200   0x06  ///< 2 colours.
+#define DOS64_VIDEO_TEXT_MONO     0x07  ///< 80x25, monochrome attributes.
+#define DOS64_VIDEO_EGA_320X200   0x0D  ///< 16 colours.
+#define DOS64_VIDEO_EGA_640X200   0x0E  ///< 16 colours.
+#define DOS64_VIDEO_EGA_640X350   0x10  ///< 16 colours.
+#define DOS64_VIDEO_VGA_640X480X2 0x11
+#define DOS64_VIDEO_VGA_640X480   0x12   ///< 16 colours.
+#define DOS64_VIDEO_VGA_320X200   0x13   ///< 256 colours.
+#define DOS64_VIDEO_VESA_640X480  0x101  ///< 256 colours; the other VESA modes up to 1280x1024 follow the VBE numbers.
+#define DOS64_VIDEO_NATIVE        0x200  ///< The display itself, 32 bits a pixel.
+
+#define DOS64_VIDEO_KEEP 0x01  ///< Does not clear the screen, as bit 7 of the BIOS mode number did.
+
+#define DOS64_STRING_MOVE_CURSOR 0x01  ///< The cursor follows the string.
+#define DOS64_STRING_ATTRIBUTES  0x02  ///< The string holds character and attribute pairs.
+
+#define DOS64_PIXEL_XOR 0x01
+
+/// Handlers of DOS64_SYS_SET_HANDLER.
+#define DOS64_HANDLER_CTRL_C         1  ///< int handler(void): 1 to go on, 0 to end the program.
+#define DOS64_HANDLER_CRITICAL_ERROR 2  ///< int handler(const dos64_critical_error *): a DOS64_CRITICAL_* answer.
+
+#define DOS64_CRITICAL_IGNORE 0
+#define DOS64_CRITICAL_RETRY  1
+#define DOS64_CRITICAL_ABORT  2
+#define DOS64_CRITICAL_FAIL   3
+
+    // Errors, as DOS numbers them; those above 0x100 are DOS64's own.
+
+#define DOS64_E_INVALID_FUNCTION    1
+#define DOS64_E_FILE_NOT_FOUND      2
+#define DOS64_E_PATH_NOT_FOUND      3
+#define DOS64_E_TOO_MANY_OPEN       4
+#define DOS64_E_ACCESS_DENIED       5
+#define DOS64_E_INVALID_HANDLE      6
+#define DOS64_E_ARENA_TRASHED       7
+#define DOS64_E_NO_MEMORY           8
+#define DOS64_E_INVALID_BLOCK       9
+#define DOS64_E_BAD_ENVIRONMENT     10
+#define DOS64_E_BAD_FORMAT          11
+#define DOS64_E_INVALID_ACCESS      12
+#define DOS64_E_INVALID_DATA        13
+#define DOS64_E_INVALID_DRIVE       15
+#define DOS64_E_CURRENT_DIRECTORY   16
+#define DOS64_E_NOT_SAME_DEVICE     17
+#define DOS64_E_NO_MORE_FILES       18
+#define DOS64_E_WRITE_PROTECT       19
+#define DOS64_E_NOT_READY           21
+#define DOS64_E_SEEK                25
+#define DOS64_E_WRITE_FAULT         29
+#define DOS64_E_READ_FAULT          30
+#define DOS64_E_GENERAL_FAILURE     31
+#define DOS64_E_SHARING_VIOLATION   32
+#define DOS64_E_LOCK_VIOLATION      33
+#define DOS64_E_DISK_FULL           39
+#define DOS64_E_NOT_SUPPORTED       50
+#define DOS64_E_FILE_EXISTS         80
+#define DOS64_E_CANNOT_MAKE         82
+#define DOS64_E_FAIL_ON_CRITICAL    83
+#define DOS64_E_INVALID_PARAMETER   87
+#define DOS64_E_BUFFER_TOO_SMALL    122
+#define DOS64_E_INVALID_NAME        123
+#define DOS64_E_DIRECTORY_NOT_EMPTY 145
+#define DOS64_E_BAD_POINTER         0x101  ///< An argument points to memory the program cannot use.
+#define DOS64_E_NOT_A_PROGRAM       0x102  ///< EXEC: a 16-bit or DPMI program, not supported yet.
+
+    // Structures.
+
+    /** A local date and time. Zero year means unknown. */
+    typedef struct
+    {
+        uint16_t year;
+        uint8_t  month;
+        uint8_t  day;
+        uint8_t  hour;
+        uint8_t  minute;
+        uint8_t  second;
+        uint8_t  hundredths;
+    } dos64_time;
+
+    typedef struct
+    {
+        uint64_t   size;
+        dos64_time created;
+        dos64_time modified;
+        dos64_time accessed;
+        uint8_t    attributes;
+        uint8_t    drive;  ///< 0 for A:.
+    } dos64_file_info;
+
+    /** One match of a search. */
+    typedef struct
+    {
+        dos64_file_info info;
+        char            short_name[13 * 3];  ///< "NAME.EXT", UTF-8; empty when the file system has none.
+        char            name[768];           ///< The long name, UTF-8.
+    } dos64_find_data;
+
+    typedef struct
+    {
+        char     filesystem[16];  ///< "FAT16", "exFAT", "ISO9660" and so on.
+        char     label[64];       ///< UTF-8, empty when there is none.
+        uint32_t serial;
+        uint32_t cluster_size;
+        uint64_t clusters;
+        uint64_t free_clusters;
+        uint8_t  kind;  ///< DOS64_DRIVE_*.
+    } dos64_drive_info;
+
+#define DOS64_DRIVE_FLOPPY 1
+#define DOS64_DRIVE_FIXED  2
+#define DOS64_DRIVE_CDROM  3
+#define DOS64_DRIVE_RAM    4
+
+    typedef struct
+    {
+        uint8_t  drive;  ///< 0 for A:, or 0xFF for a character device.
+        uint8_t  writing;
+        uint8_t  allowed;  ///< DOS64_CRITICAL_* bits the handler may answer.
+        uint16_t error;    ///< A DOS64_E_* code.
+        char     device[16];
+    } dos64_critical_error;
+
+    typedef struct
+    {
+        uint16_t number;
+        uint8_t  graphics;        ///< 0 for a text mode.
+        uint8_t  bits_per_pixel;  ///< 1, 2, 4, 8 or 32 in graphics modes.
+        uint16_t width;           ///< Pixels, or columns in text modes.
+        uint16_t height;          ///< Pixels, or rows in text modes.
+        uint16_t columns;         ///< Character cells.
+        uint16_t rows;
+        uint16_t pages;
+        uint16_t font_height;  ///< Scan lines of a character.
+        uint32_t colours;
+        uint8_t  native;  ///< 1 when the mode is the display itself rather than scaled onto it.
+    } dos64_video_mode;
+
+    typedef struct
+    {
+        uint16_t top, left, bottom, right;  ///< Rows and columns in text modes, pixels in graphics modes; inclusive.
+    } dos64_rect;
+
+    typedef struct
+    {
+        uint8_t red, green, blue;
+    } dos64_rgb;
+
+    /** Where DOS64_SYS_VIDEO_MAP put the screen. */
+    typedef struct
+    {
+        void    *address;  ///< uint16_t cells in text modes; pixels, one byte each up to 8 bits, in graphics modes.
+        uint32_t pitch;    ///< Bytes from one row to the next.
+        uint16_t width;
+        uint16_t height;
+        uint8_t  bits_per_pixel;
+        uint8_t  red_shift, green_shift, blue_shift;  ///< In 32-bit modes.
+    } dos64_video_map;
+
+    /** The whole video state: mode, cursors, palette, DAC and font, for a program to give back what it found. */
+    typedef struct
+    {
+        uint8_t data[8192];
+    } dos64_video_state;
+
+    /** How a program ended, as DOS64_SYS_RETURN_CODE reports it. */
+    typedef enum
+    {
+        DOS64_ENDED_NORMALLY = 0,
+        DOS64_ENDED_CTRL_C   = 1,
+        DOS64_ENDED_CRITICAL = 2,
+        DOS64_ENDED_RESIDENT = 3,
+        DOS64_ENDED_FAULT    = 4,  ///< DOS64's own: the program raised an exception.
+    } dos64_ending;
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif  // DOS64_SYSCALLS_H

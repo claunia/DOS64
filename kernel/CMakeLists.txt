@@ -76,7 +76,7 @@ foreach(height 16 8)
     target_sources(kernel PRIVATE "${font_source}")
 endforeach()
 
-target_include_directories(kernel PRIVATE src "${PROJECT_SOURCE_DIR}/boot/include")
+target_include_directories(kernel PRIVATE src include "${PROJECT_SOURCE_DIR}/boot/include")
 target_link_libraries(kernel PRIVATE dos64_base dos64_cache dos64_kbd dos64_fs dos64_mm dos64_part)
 
 # The debug monitor on COM1 is for developers and runtime tests; release builds leave it out by default.

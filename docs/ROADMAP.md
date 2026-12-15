@@ -135,7 +135,7 @@ USB drivers of M11.
 ## M6. System calls and program loading
 
 - [x] `syscall` and `sysret` entry, ring 3 transition, register conventions
-- [ ] Syscall table and `kernel/include/dos64/syscalls.h`
+- [x] Syscall table and `kernel/include/dos64/syscalls.h`
 - [ ] Process Info Block (PIB), environment block and command line
 - [ ] Handle table and system file table; standard handles bound to `CON`, `AUX` and `PRN`
 - [ ] File handle syscalls: open, create, close, read, write, seek, duplicate, truncate, flush
@@ -145,6 +145,12 @@ USB drivers of M11.
 - [ ] Memory syscalls: allocate, free, resize and query, with owner tagging
 - [ ] Time syscalls: date, time, ticks, sleep
 - [ ] Console syscalls: character and line I/O, raw and cooked modes, input status
+- [ ] Video syscalls, text (the INT 10h services): 40x25, 80x25, 80x43, 80x50 and monochrome modes, cursor position
+      and shape, pages, scrolling, reading and writing characters and attributes, teletype output, writing strings
+- [ ] Video syscalls, palette and fonts: attribute palette, DAC, blinking or bright backgrounds, loading and reading
+      fonts, saving and restoring the video state
+- [ ] Video syscalls, graphics: the CGA, EGA, VGA and VESA modes as surfaces scaled onto the display, the native mode,
+      pixels, mapping the screen into programs, presenting and waiting for retrace
 - [ ] Device IOCTL syscalls
 - [ ] UEFI variable syscalls (get, set, enumerate) over runtime services
 - [ ] PE32+ program loading in ring 3, with relocation

@@ -227,8 +227,12 @@ A 64-bit program cannot simply patch an interrupt vector, so TSRs use a hook API
   437 fonts are built into the kernel (decision D011).
 - **Text encoding:** native programs write UTF-8, mapped to the active code page's glyphs, with a fallback character.
   DOS programs in the VDM use code pages directly.
-- **Graphics:** native programs may map the framebuffer and draw directly. The VDM renders emulated VGA output into it,
-  scaled and centred.
+- **Video syscalls:** the services of the VGA and VESA BIOS (INT 10h and VBE) as syscalls of group `0x0A`: modes,
+  cursor, pages, scrolling, characters and attributes, palette and DAC, fonts, pixels and video state.
+- **Graphics:** UEFI cannot change the display mode once the kernel runs, so the display keeps the mode chosen at
+  start-up. The classic CGA, EGA, VGA and VESA modes are surfaces in memory, with their palettes, that the kernel
+  scales and centres onto the display at every tick or when a program asks. Programs may map the surface, or in the
+  native mode the framebuffer itself, and draw directly. The VDM renders emulated VGA output the same way.
 - **Keyboard:** PS/2 through the i8042, and USB HID through xHCI.
   - Scan codes are translated to keys by `KEYB` layouts, with the US layout built in.
   - A type-ahead buffer and a key stack for the `KEYSTACK` command.

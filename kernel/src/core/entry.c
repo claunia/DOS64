@@ -45,6 +45,7 @@
 #endif
 #include "core/power.h"
 #include "core/session.h"
+#include "core/syscall.h"
 #include "core/work.h"
 #include "dev/framebuffer.h"
 #include "dev/rtc.h"
@@ -105,6 +106,7 @@ __attribute__((ms_abi)) _Noreturn void kernel_entry(dos64_boot_info *info)
     idt_init();
     fpu_init();
     user_init();
+    syscall_init();
     pmm_init();
     vmm_init();
     framebuffer_map_write_combining();

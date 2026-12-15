@@ -18,26 +18,110 @@
  */
 /**
  * @file syscall.c
- * @brief The syscall table.
- *
- * Until the table is filled in, only ending the program is known; every other function answers "invalid function".
+ * @brief The syscall table, and safe access to the memory of programs.
  */
 
-#include "arch/user.h"
+#include <base/string.h>
 
-#define SYS_EXIT 0x0001
+#include "core/log.h"
+#include "core/syscall.h"
+#include "mm/pmm.h"
+#include "mm/vmm.h"
 
-/// DOS error 1, invalid function, negated as syscalls return errors.
-#define ERROR_INVALID_FUNCTION 1
+#define GROUPS         0x10
+#define USER_SPACE_END 0x0000800000000000ULL
+#define DOS64_MAJOR    0
+#define DOS64_MINOR    1
+#define DOS_COMPATIBLE DOS64_VERSION(7, 10)
+
+static syscall_handler table[GROUPS][256];
+
+void syscall_register(uint16_t number, syscall_handler handler)
+{
+    if(DOS64_SYSCALL_GROUP(number) < GROUPS) table[DOS64_SYSCALL_GROUP(number)][number & 0xFF] = handler;
+}
 
 void syscall_dispatch(syscall_frame *frame)
 {
-    switch(frame->rax)
+    uint64_t        number  = frame->rax;
+    syscall_handler handler = number < GROUPS * 256 ? table[number >> 8][number & 0xFF] : NULL;
+
+    frame->rax = (uint64_t)(handler ? handler(frame) : SYSCALL_ERROR(DOS64_E_INVALID_FUNCTION));
+}
+
+static int64_t sys_exit(syscall_frame *frame) { user_exit(SYSCALL_ARG0(frame)); }
+
+static int64_t sys_version(syscall_frame *frame)
+{
+    frame->rdx = DOS_COMPATIBLE;
+
+    return DOS64_VERSION(DOS64_MAJOR, DOS64_MINOR);
+}
+
+void syscall_init(void)
+{
+    syscall_register(DOS64_SYS_EXIT, sys_exit);
+    syscall_register(DOS64_SYS_VERSION, sys_version);
+}
+
+bool user_access(const void *address, size_t bytes, bool write)
+{
+    uint64_t start = (uint64_t)address;
+
+    if(!bytes) return true;
+
+    if(start >= USER_SPACE_END || bytes > USER_SPACE_END - start) return false;
+
+    // Each page once.
+    for(uint64_t page = start & ~(PAGE_SIZE - 1); page < start + bytes; page += PAGE_SIZE)
+        if(!vmm_user_access(page, write)) return false;
+
+    return true;
+}
+
+int64_t user_read(void *to, const void *from, size_t bytes)
+{
+    if(!user_access(from, bytes, false)) return SYSCALL_ERROR(DOS64_E_BAD_POINTER);
+
+    base_memcpy(to, from, bytes);
+
+    return 0;
+}
+
+int64_t user_write(void *to, const void *from, size_t bytes)
+{
+    if(!user_access(to, bytes, true)) return SYSCALL_ERROR(DOS64_E_BAD_POINTER);
+
+    base_memcpy(to, from, bytes);
+
+    return 0;
+}
+
+int64_t user_string(char *to, const char *from, size_t size)
+{
+    // A page at a time, so that a string ending just before an unmapped page is fine.
+    for(size_t i = 0; i < size; i++)
     {
-        case SYS_EXIT:
-            user_exit(frame->rdi);
-        default:
-            frame->rax = (uint64_t)-ERROR_INVALID_FUNCTION;
-            break;
+        const char *p = from + i;
+
+        if((i == 0 || ((uint64_t)p & (PAGE_SIZE - 1)) == 0) && !user_access(p, 1, false))
+            return SYSCALL_ERROR(DOS64_E_BAD_POINTER);
+
+        to[i] = *p;
+
+        if(!to[i]) return (int64_t)i;
     }
+
+    return SYSCALL_ERROR(DOS64_E_INVALID_NAME);
+}
+
+int64_t user_put_string(char *to, size_t size, const char *from)
+{
+    size_t length = base_strlen(from);
+
+    if(length + 1 > size) return SYSCALL_ERROR(DOS64_E_BUFFER_TOO_SMALL);
+
+    int64_t status = user_write(to, from, length + 1);
+
+    return status < 0 ? status : (int64_t)length;
 }

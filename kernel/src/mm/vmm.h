@@ -49,6 +49,9 @@ void vmm_unmap(uint64_t virtual_, uint64_t pages);
 /** Changes the flags of mapped pages. Fails if any of them is not mapped. */
 bool vmm_protect(uint64_t virtual_, uint64_t pages, unsigned flags);
 
+/** True when ring 3 may read the page holding @p virtual_, and write it if @p write. */
+bool vmm_user_access(uint64_t virtual_, bool write);
+
 /** Finds the physical address @p virtual_ maps to. */
 bool vmm_translate(uint64_t virtual_, uint64_t *physical);
 

@@ -256,6 +256,25 @@ bool vmm_translate(uint64_t virtual_, uint64_t *physical)
     return false;
 }
 
+bool vmm_user_access(uint64_t virtual_, bool write)
+{
+    uint64_t *table = pml4;
+
+    for(int level = 3; level >= 0; level--)
+    {
+        uint64_t entry = table[index_of(virtual_, level)];
+
+        // Every level must allow ring 3, and writing when asked.
+        if(!(entry & PTE_PRESENT) || !(entry & PTE_USER) || (write && !(entry & PTE_WRITABLE))) return false;
+
+        if(level == 0 || (level == 1 && (entry & PTE_LARGE))) return true;
+
+        table = table_at(entry);
+    }
+
+    return false;
+}
+
 void *vmm_map_device(uint64_t physical, uint64_t bytes, unsigned flags)
 {
     uint64_t offset = physical & 0xFFF;
