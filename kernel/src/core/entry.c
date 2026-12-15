@@ -31,6 +31,7 @@
 #include "core/log.h"
 #include "dev/framebuffer.h"
 #include "dev/serial.h"
+#include "mm/kheap.h"
 #include "mm/pmm.h"
 #include "mm/vmm.h"
 
@@ -83,6 +84,7 @@ __attribute__((ms_abi)) _Noreturn void kernel_entry(dos64_boot_info *info)
     idt_init();
     pmm_init();
     vmm_init();
+    kheap_init();
 
     klog("kernel", "halted");
     cpu_halt_forever();
