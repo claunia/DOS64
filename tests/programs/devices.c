@@ -20,10 +20,17 @@
  * @file devices.c
  * @brief Checks the character devices and IOCTL; the failure mask goes to AUX.
  *
- * COM2 must be present, as the test VM's second serial port, and COM4 absent.
+ * COM2 must be present, as the test VM's second serial port, and COM4 absent, which is a critical error.
  */
 
 #include "dos64.h"
+
+static int fail(const dos64_critical_error *e)
+{
+    (void)e;
+
+    return DOS64_CRITICAL_FAIL;
+}
 
 int main(dos64_pib *pib)
 {
@@ -80,7 +87,10 @@ int main(dos64_pib *pib)
     DOS64_CALL1(DOS64_SYS_CLOSE, h);
     h = DOS64_CALL3(DOS64_SYS_OPEN, "C:\\ANYDIR\\COM4.TXT", DOS64_OPEN_WRITE, 0);
 
-    if(h < 0 || test_write(h, "x") != -DOS64_E_NOT_READY) failed |= 1 << 10;
+    // A port that is not there is a critical error; the handler fails it rather than the prompt asking.
+    DOS64_CALL2(DOS64_SYS_SET_HANDLER, DOS64_HANDLER_CRITICAL_ERROR, fail);
+
+    if(h < 0 || test_write(h, "x") != -DOS64_E_FAIL_ON_CRITICAL) failed |= 1 << 10;
 
     DOS64_CALL1(DOS64_SYS_CLOSE, h);
 
