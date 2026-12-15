@@ -27,6 +27,7 @@
 #include "arch/irq.h"
 #include "core/log.h"
 #include "core/panic.h"
+#include "core/work.h"
 #include "dev/hpet.h"
 #include "dev/pit.h"
 
@@ -107,5 +108,5 @@ void timer_sleep(uint64_t milliseconds)
 {
     uint64_t until = ticks + milliseconds;
 
-    while(ticks < until) cpu_wait_for_interrupt();
+    while(ticks < until) kernel_wait();
 }

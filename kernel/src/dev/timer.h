@@ -47,7 +47,7 @@ typedef void (*timer_callback)(uint64_t ticks);
 /** Adds a function to call on every tick. Returns false when all slots are taken. */
 bool timer_on_tick(timer_callback callback);
 
-/** Waits at least @p milliseconds, halting the CPU between ticks. Interrupts must be enabled. */
+/** Waits at least @p milliseconds, running deferred work and halting between ticks. Interrupts must be enabled. */
 void timer_sleep(uint64_t milliseconds);
 
 #endif  // DOS64_KERNEL_DEV_TIMER_H
