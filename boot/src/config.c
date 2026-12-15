@@ -1,0 +1,133 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * This file is part of DOS64.
+ * Copyright (c) 2026 Natalia Portillo.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+/**
+ * @file config.c
+ * @brief Reading the loader settings in \\EFI\\DOS64\\LOADER.INI.
+ *
+ * Supported settings:
+ *   resolution=<width>x<height>  graphics mode to use, if the firmware offers it
+ *   resolution=keep              keep the mode the firmware set
+ */
+
+#include <base/string.h>
+
+#include "loader.h"
+#include "log.h"
+
+static bool is_space(char c) { return c == ' ' || c == '\t' || c == '\r'; }
+
+/** Parses a decimal number, advancing @p p past it. */
+static uint32_t parse_number(const char **p, const char *end)
+{
+    uint32_t value = 0;
+
+    while(*p < end && **p >= '0' && **p <= '9' && value < 100000) value = value * 10 + (uint32_t)(*(*p)++ - '0');
+
+    return value;
+}
+
+static void apply(loader_config *config, const char *key, size_t key_length, const char *value, size_t value_length)
+{
+    if(key_length == 10 && !base_strncasecmp(key, "resolution", 10))
+    {
+        if(value_length == 4 && !base_strncasecmp(value, "keep", 4))
+        {
+            config->keep_mode = true;
+            return;
+        }
+
+        const char *p      = value;
+        const char *end    = value + value_length;
+        uint32_t    width  = parse_number(&p, end);
+        uint32_t    height = 0;
+
+        if(p < end && (*p == 'x' || *p == 'X'))
+        {
+            p++;
+            height = parse_number(&p, end);
+        }
+
+        if(p == end && width && height)
+        {
+            config->width  = width;
+            config->height = height;
+            return;
+        }
+    }
+
+    log_info("LOADER.INI: ignoring %.*s=%.*s", (int)key_length, key, (int)value_length, value);
+}
+
+void config_load(EFI_FILE_PROTOCOL *root, loader_config *config)
+{
+    char *text;
+    UINTN size;
+
+    base_memset(config, 0, sizeof(*config));
+
+    EFI_STATUS status = file_read(root, u"\\EFI\\DOS64\\LOADER.INI", (void **)&text, &size);
+
+    if(status == EFI_NOT_FOUND) return;
+
+    if(EFI_ERROR(status))
+    {
+        log_info("cannot read LOADER.INI: %s", efi_status_text(status));
+        return;
+    }
+
+    const char *p   = text;
+    const char *end = text + size;
+
+    while(p < end)
+    {
+        const char *line = p;
+
+        while(p < end && *p != '\n') p++;
+
+        const char *line_end = p;
+
+        if(p < end) p++;
+
+        while(line < line_end && is_space(*line)) line++;
+        while(line_end > line && is_space(line_end[-1])) line_end--;
+
+        if(line == line_end || *line == ';' || *line == '#' || *line == '[') continue;
+
+        const char *equals = line;
+
+        while(equals < line_end && *equals != '=') equals++;
+
+        if(equals == line_end)
+        {
+            log_info("LOADER.INI: ignoring %.*s", (int)(line_end - line), line);
+            continue;
+        }
+
+        const char *key_end = equals;
+        const char *value   = equals + 1;
+
+        while(key_end > line && is_space(key_end[-1])) key_end--;
+        while(value < line_end && is_space(*value)) value++;
+
+        apply(config, line, (size_t)(key_end - line), value, (size_t)(line_end - value));
+    }
+
+    BS->FreePool(text);
+    log_info("LOADER.INI read");
+}

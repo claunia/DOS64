@@ -65,6 +65,14 @@ typedef struct
 /// Number of descriptors in a memory map.
 #define MEMORY_DESCRIPTOR_COUNT(map) ((map)->size / (map)->descriptor_size)
 
+/** Settings from \EFI\DOS64\LOADER.INI. */
+typedef struct
+{
+    bool     keep_mode;  ///< resolution=keep: leave the firmware's graphics mode alone.
+    uint32_t width;      ///< resolution=WxH, or 0 for the default choice.
+    uint32_t height;
+} loader_config;
+
 extern EFI_SYSTEM_TABLE  *ST;     ///< The UEFI system table.
 extern EFI_BOOT_SERVICES *BS;     ///< The UEFI boot services, until ExitBootServices.
 extern EFI_HANDLE         IMAGE;  ///< The loader's own image handle.
@@ -108,5 +116,18 @@ EFI_STATUS info_create(uint32_t map_capacity, dos64_boot_info **info);
 
 /** Records the current mode of the graphics output, or no framebuffer when @p gop is NULL. */
 void info_set_framebuffer(dos64_boot_info *info, EFI_GRAPHICS_OUTPUT_PROTOCOL *gop);
+
+/**
+ * Reads \EFI\DOS64\LOADER.INI from the boot volume, if it exists. Lines are key=value pairs; blank lines, lines
+ * starting with ; or # and [section] lines are ignored, and keys are case-insensitive. Unknown keys are logged and
+ * ignored.
+ */
+void config_load(EFI_FILE_PROTOCOL *root, loader_config *config);
+
+/**
+ * Picks the graphics mode: the resolution LOADER.INI asks for, otherwise the one closest to 1024x768. Modes without a
+ * framebuffer are never chosen.
+ */
+void gop_select_mode(EFI_GRAPHICS_OUTPUT_PROTOCOL *gop, const loader_config *config);
 
 #endif  // DOS64_BOOT_LOADER_H

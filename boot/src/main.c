@@ -62,6 +62,7 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *system_table)
     void              *kernel_file;
     UINTN              kernel_file_size;
     loaded_kernel      kernel;
+    loader_config      config;
 
     ST    = system_table;
     BS    = system_table->BootServices;
@@ -84,6 +85,8 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *system_table)
         log_error("cannot open the boot volume: %s", efi_status_text(status));
         return fail(status);
     }
+
+    config_load(root, &config);
 
     status = file_read(root, u"\\DOS64.SYS", &kernel_file, &kernel_file_size);
 
@@ -118,6 +121,8 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *system_table)
     }
 
     if(EFI_ERROR(BS->LocateProtocol(&gop_guid, NULL, (void **)&gop))) gop = NULL;
+
+    if(gop) gop_select_mode(gop, &config);
 
     info_set_framebuffer(info, gop);
 

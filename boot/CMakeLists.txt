@@ -19,8 +19,16 @@
 #
 # UEFI loader, installed as \EFI\BOOT\BOOTX64.EFI.
 
-dos64_add_efi_application(bootx64 src/efi.c src/file.c src/info.c src/kernel.c src/log.c src/main.c
-                          src/memory_map.c)
+dos64_add_efi_application(bootx64
+    src/config.c
+    src/efi.c
+    src/file.c
+    src/gop.c
+    src/info.c
+    src/kernel.c
+    src/log.c
+    src/main.c
+    src/memory_map.c)
 target_include_directories(bootx64 PRIVATE include)
 target_link_libraries(bootx64 PRIVATE dos64_base dos64_pe)
 set_target_properties(bootx64 PROPERTIES OUTPUT_NAME BOOTX64)
