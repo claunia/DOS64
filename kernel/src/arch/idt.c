@@ -25,6 +25,7 @@
 #include "arch/cpu.h"
 #include "arch/gdt.h"
 #include "core/log.h"
+#include "core/panic.h"
 
 /** One 64-bit interrupt gate. */
 typedef struct __attribute__((packed))
@@ -124,17 +125,6 @@ void idt_init(void)
 
 void idt_set_handler(uint8_t vector, interrupt_handler handler) { handlers[vector] = handler; }
 
-/** Reports an exception nobody handles, then stops the machine. */
-static _Noreturn void unhandled_exception(interrupt_frame *f)
-{
-    klog("cpu", "unhandled exception %llu (%s), error code %llx", (unsigned long long)f->vector,
-         exception_name(f->vector), (unsigned long long)f->error_code);
-    klog("cpu", "rip %016llx cs %04llx rflags %016llx rsp %016llx ss %04llx", (unsigned long long)f->rip,
-         (unsigned long long)f->cs, (unsigned long long)f->rflags, (unsigned long long)f->rsp,
-         (unsigned long long)f->ss);
-    cpu_halt_forever();
-}
-
 /** Called by the entry stubs with the saved registers. */
 void interrupt_dispatch(interrupt_frame *frame)
 {
@@ -143,7 +133,7 @@ void interrupt_dispatch(interrupt_frame *frame)
     if(handler)
         handler(frame);
     else if(frame->vector < VECTOR_FIRST_IRQ)
-        unhandled_exception(frame);
+        panic_exception(frame);
     else
         klog("cpu", "spurious interrupt on vector %llu", (unsigned long long)frame->vector);
 }
