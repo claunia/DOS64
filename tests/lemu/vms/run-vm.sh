@@ -27,6 +27,9 @@
 #   floppy   boots build/<preset>/images/dos64-floppy.img, attached as a USB drive because OVMF has no floppy driver
 #   storage  boots dos64.img like disk, with the M4 test disks (see tests/lemu/m4-storage) and dos64.iso on the same
 #            AHCI controller
+#   m5-floppy, m5-fat16, m5-fat32, m5-exfat, m5-cdrom
+#            boot the M5 filesystem images (see tests/lemu/m5-filesystems); m5-floppy also attaches a copy of the
+#            floppy as an AHCI disk, as the kernel has no USB driver yet
 #
 # Environment:
 #   LEMU_QEMU   LEMU's qemu-system-x86_64 (default: qemu-system-x86_64 from PATH; a stock QEMU runs the VM, but the
@@ -45,7 +48,7 @@ root="$(git -C "$(dirname "$0")" rev-parse --show-toplevel)"
 variant="${1:-}"
 
 if [ -z "$variant" ]; then
-    sed -n '20,40p' "$0"
+    sed -n '20,43p' "$0"
     exit 2
 fi
 
@@ -101,6 +104,32 @@ case "$variant" in
     floppy)
         args+=(-drive "if=none,id=fd0,format=raw,file=$images/dos64-floppy.img"
             -device qemu-xhci,id=xhci -device usb-storage,drive=fd0,bus=xhci.0)
+        ;;
+    m5-*)
+        image="$state/$variant.img"
+        [ "$variant" = m5-cdrom ] && image="$state/m5.iso"
+
+        if [ ! -f "$image" ]; then
+            echo "run-vm.sh: $image is missing; run tests/lemu/m5-filesystems/make-images.sh first" >&2
+            exit 1
+        fi
+
+        case "$variant" in
+            m5-cdrom)
+                args+=(-drive "if=none,id=cd0,format=raw,media=cdrom,readonly=on,file=$image"
+                    -device ide-cd,drive=cd0,bus=ahci.0)
+                ;;
+            m5-floppy)
+                cp "$image" "$state/m5-floppy-copy.img"
+                args+=(-drive "if=none,id=fd0,format=raw,file=$image"
+                    -device qemu-xhci,id=xhci -device usb-storage,drive=fd0,bus=xhci.0,bootindex=0
+                    -drive "if=none,id=disk0,format=raw,file=$state/m5-floppy-copy.img"
+                    -device ide-hd,drive=disk0,bus=ahci.0)
+                ;;
+            *)
+                args+=(-drive "if=none,id=disk0,format=raw,file=$image" -device ide-hd,drive=disk0,bus=ahci.0)
+                ;;
+        esac
         ;;
     *)
         echo "run-vm.sh: unknown variant '$variant'" >&2

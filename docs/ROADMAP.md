@@ -128,7 +128,9 @@ order, and reads sectors from each.
       round
 
 **Exit criteria:** LEMU boots from a FAT12 floppy image, FAT16 and FAT32 disks, an exFAT disk with a small ESP, and an
-ISO9660 CD. In each case the kernel lists the root directory with long names.
+ISO9660 CD. In each case the kernel lists the root directory with long names. Scenario:
+[tests/lemu/m5-filesystems](../tests/lemu/m5-filesystems/README.md); the floppy is read from an AHCI copy until the
+USB drivers of M11.
 
 ## M6. System calls and program loading
 
