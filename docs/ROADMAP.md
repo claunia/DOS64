@@ -378,7 +378,7 @@ apply).
 - [ ] `POWER`
 - [ ] `PRINT`
 - [ ] `QBASIC`
-- [ ] `DEFRAG`
+- [ ] `DEFRAG`, also installed as `DISKOPT` for DR-DOS compatibility (one program, both command lines)
 - [ ] `DOSSHELL`
 - [ ] `SETUP` (installs DOS64 to a disk)
 
@@ -397,7 +397,6 @@ apply).
 - [ ] `PASSWORD`, `LOCK`
 - [ ] `SCRIPT`
 - [ ] `XDEL`, `XDIR`
-- [ ] `DISKOPT`
 - [ ] `SID` debugger
 - [ ] `CURSOR`
 - [ ] `DOSBOOK`
