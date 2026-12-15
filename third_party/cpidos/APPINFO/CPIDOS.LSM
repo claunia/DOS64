@@ -1,0 +1,16 @@
+Begin3
+Title:          Code Page Information (CPI)
+Version:        3.0a
+Entered-Date:   2013-06-13
+Description:    DISPLAY-type DOS codepages
+Summary:        Package of DISPLAY-type, UPX-compressed CPI files with various
+                DOS codepages.
+Keywords:       display, codepage, code page, cp, dos codepage, dos cp, charset
+Author:         hperon@terra.com.br (Henrique Peron)
+Maintained-By:  hperon@terra.com.br (Henrique Peron)
+Platforms:      FreeDOS
+Copying-Policy: GNU General Public License, Version 2
+Modified-Date:  2025-06-04.0
+Changes:        * adjusted package title|* NLS: English typo corrections and
+                Swedish translation update
+End
