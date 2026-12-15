@@ -63,3 +63,4 @@ Each milestone has a folder with a `README.md` giving its steps and expected res
 | Folder                     | Milestone
 |----------------------------|-----------
 | [m0-hello](m0-hello/)      | M0: the UEFI test application boots from every variant
+| [m1-boot](m1-boot/)        | M1: the loader starts the stub kernel
