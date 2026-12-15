@@ -21,9 +21,9 @@
  * @brief The x87, SSE, AVX and AVX-512 state of programs.
  *
  * The kernel enables every vector extension the CPU has and the OS must enable: SSE always, AVX (which AVX2 uses too)
- *  * and AVX-512 through XSAVE when present. Kernel code never touches the vector registers, so syscalls and interrupts
- *  * leave them alone. Their state is saved only where one program's code stops for another's: when a program starts a
- *  * child, and around TSR hooks.
+ * and AVX-512 through XSAVE when present. Kernel code never touches the vector registers, so syscalls and interrupts
+ * leave them alone. Their state is saved only where one program's code stops for another's: when a program starts a
+ * child, and around TSR hooks.
  */
 
 #ifndef DOS64_KERNEL_ARCH_FPU_H
