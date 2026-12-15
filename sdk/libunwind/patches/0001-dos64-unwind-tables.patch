@@ -1,0 +1,90 @@
+SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+
+This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
+Licensed under the Apache License, Version 2.0 with LLVM Exceptions; see <https://llvm.org/LICENSE.txt>.
+
+libunwind on DOS64, built as for Windows x64 (whose ABI and object format DOS64 programs share) but with DWARF
+unwind tables: it finds them through DOS64_SYS_FIND_MODULE and the image's .eh_fram section instead of the Windows
+API, and includes no Windows headers.
+
+--- a/src/RWMutex.hpp
++++ b/src/RWMutex.hpp
+@@ -13,7 +13,7 @@
+ #ifndef __RWMUTEX_HPP__
+ #define __RWMUTEX_HPP__
+ 
+-#if defined(_WIN32)
++#if defined(_WIN32) && !defined(__DOS64__)
+ #include <windows.h>
+ #elif !defined(_LIBUNWIND_HAS_NO_THREADS)
+ #include <pthread.h>
+@@ -34,7 +34,7 @@
+   bool unlock() { return true; }
+ };
+ 
+-#elif defined(_WIN32)
++#elif defined(_WIN32) && !defined(__DOS64__)
+ 
+ class _LIBUNWIND_HIDDEN RWMutex {
+ public:
+--- a/src/UnwindCursor.hpp
++++ b/src/UnwindCursor.hpp
+@@ -17,7 +17,7 @@
+ #include <stdlib.h>
+ #include <unwind.h>
+ 
+-#ifdef _WIN32
++#if defined(_WIN32) && !defined(__DOS64__)
+   #include <windows.h>
+   #include <ntverp.h>
+ #endif
+--- a/src/AddressSpace.hpp
++++ b/src/AddressSpace.hpp
+@@ -109,6 +109,11 @@
+ extern char __exidx_start;
+ extern char __exidx_end;
+ 
++#elif defined(_LIBUNWIND_SUPPORT_DWARF_UNWIND) && defined(__DOS64__)
++
++// DOS64: the kernel tells which program image or DLL holds an address.
++#include <dos64/syscalls.h>
++
+ #elif defined(_LIBUNWIND_SUPPORT_DWARF_UNWIND) && defined(_WIN32)
+ 
+ #include <windows.h>
+@@ -556,6 +561,35 @@
+                              (void *)info.arm_section, (void *)info.arm_section_length);
+   if (info.arm_section && info.arm_section_length)
+     return true;
++#elif defined(_LIBUNWIND_SUPPORT_DWARF_UNWIND) && defined(__DOS64__)
++  // The module holding the address, then its .eh_frame, which the linker
++  // shortens to .eh_fram in images.
++  long long base;
++  unsigned long long number = DOS64_SYS_FIND_MODULE;
++  unsigned long long address = targetAddr;
++  __asm__ volatile("syscall"
++                   : "=a"(base), "+D"(address)
++                   : "a"(number)
++                   : "rcx", "rdx", "rsi", "r8", "r9", "r10", "r11", "memory");
++  if (base < 0)
++    return false;
++
++  const uint8_t *image = reinterpret_cast<const uint8_t *>(base);
++  const uint8_t *pe = image + *reinterpret_cast<const uint32_t *>(image + 0x3C);
++  uint16_t sections = *reinterpret_cast<const uint16_t *>(pe + 6);
++  uint16_t optional = *reinterpret_cast<const uint16_t *>(pe + 20);
++  const uint8_t *section = pe + 24 + optional;
++
++  for (unsigned i = 0; i < sections; i++, section += 40) {
++    if (memcmp(section, ".eh_fram", 8) != 0)
++      continue;
++    info.dso_base = static_cast<uintptr_t>(base);
++    info.dwarf_section = static_cast<uintptr_t>(base) +
++                         *reinterpret_cast<const uint32_t *>(section + 12);
++    info.dwarf_section_length = *reinterpret_cast<const uint32_t *>(section + 8);
++    return true;
++  }
++  return false;
+ #elif defined(_LIBUNWIND_SUPPORT_DWARF_UNWIND) && defined(_WIN32)
+   HMODULE mods[1024];
+   HANDLE process = GetCurrentProcess();

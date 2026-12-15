@@ -136,7 +136,59 @@ ExternalProject_Add(sdk-libdos64
     BUILD_ALWAYS ON
     DEPENDS sdk-libc)
 
-add_custom_target(sdk ALL DEPENDS sdk-libc sdk-builtins sdk-libdos64)
+# libunwind is built as for Windows x64, whose ABI and object format DOS64 programs share, with DWARF unwind tables.
+ExternalProject_Add(sdk-libunwind
+    SOURCE_DIR "${llvm_source}/runtimes"
+    BINARY_DIR "${DOS64_SDK_DIR}/libunwind-build"
+    DOWNLOAD_COMMAND ""
+    CMAKE_ARGS ${sdk_cmake_args}
+        -DDOS64_KEEP_WINDOWS_MACROS=ON
+        -DLLVM_ENABLE_RUNTIMES=libunwind
+        -DLIBUNWIND_ENABLE_SHARED=OFF
+        -DLIBUNWIND_ENABLE_STATIC=ON
+        -DLIBUNWIND_ENABLE_THREADS=OFF
+        -DLIBUNWIND_USE_COMPILER_RT=ON
+        -DLIBUNWIND_INCLUDE_TESTS=OFF
+        -DLLVM_INCLUDE_TESTS=OFF
+    BUILD_ALWAYS ON
+    DEPENDS sdk-libc sdk-builtins)
+
+# libc++ and libc++abi on LLVM libc: static, without threads, the file system, a random device, time zones or wide
+# characters, which DOS64's C library does not offer yet.
+ExternalProject_Add(sdk-libcxx
+    SOURCE_DIR "${llvm_source}/runtimes"
+    BINARY_DIR "${DOS64_SDK_DIR}/libcxx-build"
+    DOWNLOAD_COMMAND ""
+    LIST_SEPARATOR |
+    CMAKE_ARGS ${sdk_cmake_args}
+        "-DLLVM_ENABLE_RUNTIMES=libcxxabi|libcxx"
+        -DRUNTIMES_USE_LIBC=llvm-libc
+        -DLIBCXX_CXX_ABI=libcxxabi
+        -DLIBCXX_ENABLE_SHARED=OFF
+        -DLIBCXX_ENABLE_STATIC=ON
+        -DLIBCXXABI_ENABLE_SHARED=OFF
+        -DLIBCXXABI_ENABLE_STATIC=ON
+        -DLIBCXX_ENABLE_THREADS=OFF
+        -DLIBCXXABI_ENABLE_THREADS=OFF
+        -DLIBCXX_HAS_PTHREAD_API=OFF
+        -DLIBCXX_ENABLE_MONOTONIC_CLOCK=ON
+        -DLIBCXX_ENABLE_FILESYSTEM=OFF
+        -DLIBCXX_ENABLE_RANDOM_DEVICE=OFF
+        -DLIBCXX_ENABLE_LOCALIZATION=ON
+        -DLIBCXX_ENABLE_WIDE_CHARACTERS=OFF
+        -DLIBCXX_ENABLE_TIME_ZONE_DATABASE=OFF
+        -DLIBCXXABI_USE_LLVM_UNWINDER=OFF
+        -DLIBCXXABI_BAREMETAL=ON
+        -DLIBCXX_USE_COMPILER_RT=ON
+        -DLIBCXXABI_USE_COMPILER_RT=ON
+        -DLIBCXX_INCLUDE_BENCHMARKS=OFF
+        -DLIBCXX_INCLUDE_TESTS=OFF
+        -DLIBCXXABI_INCLUDE_TESTS=OFF
+        -DLLVM_INCLUDE_TESTS=OFF
+    BUILD_ALWAYS ON
+    DEPENDS sdk-libc sdk-builtins sdk-libunwind)
+
+add_custom_target(sdk ALL DEPENDS sdk-libc sdk-builtins sdk-libdos64 sdk-libunwind sdk-libcxx)
 
 # Programs built with the SDK, as a user of the SDK would build them: external projects with the toolchain file.
 function(dos64_add_sdk_sample name)

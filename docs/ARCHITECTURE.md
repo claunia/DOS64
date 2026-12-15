@@ -671,3 +671,14 @@ the llvm-project submodule's `libc` at build time, so the submodule stays pristi
 - `setjmp` keeps what the Microsoft x64 ABI requires: RSI, RDI and XMM6 to XMM15 besides the System V registers.
 - Each DLL links its own copy of the C library; its constructors and exit handlers run when it attaches and
   detaches.
+
+### D029: C++ exceptions unwind with DWARF tables
+
+2026-12-15. On `x86_64-w64-windows-gnu` clang unwinds C++ exceptions with Windows' SEH tables, whose unwinder is part of
+Windows. The SDK compiles with `-fdwarf-exceptions` instead: images carry `.eh_frame` (shortened to `.eh_fram` by the
+linker) and the personality is `__gxx_personality_v0`. libunwind reads those tables; it is built as for Windows x64,
+whose register conventions and object format DOS64 programs share, but finds a frame's tables by asking the kernel for
+the module holding its address (`DOS64_SYS_FIND_MODULE`) and reading that image's section table, with no Windows API.
+libc++abi and libc++ are built for LLVM libc, statically, without threads, the file system, a random device, time zones
+or wide characters, which the C library does not offer yet; libc++abi takes the 64-bit exception layout, as `long` is
+32 bits wide.

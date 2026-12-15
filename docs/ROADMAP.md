@@ -175,7 +175,7 @@ gets its return code, and installs a TSR that keeps counting timer ticks after t
 - [x] LLVM libc: stdio, files, time, errno mapping from DOS errors
 - [ ] POSIX shim: `open`, `read`, `write`, `stat`, `dirent`, `getcwd`, `unistd` basics
 - [x] compiler-rt builtins
-- [ ] libunwind, libc++abi and libc++ (no threads)
+- [x] libunwind, libc++abi and libc++ (no threads)
 - [x] `sdk/samples/hello` (C), staged in `\\SAMPLES`
 - [ ] `sdk/samples/hellocpp` (C++ with exceptions)
 - [ ] Kernel import library `dos64krnl.lib` and a sample loadable driver

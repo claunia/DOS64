@@ -1,0 +1,55 @@
+SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+
+This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
+Licensed under the Apache License, Version 2.0 with LLVM Exceptions; see <https://llvm.org/LICENSE.txt>.
+
+libc++abi on DOS64: pointers are 64 bits wide but long is not (LLP64, as on Windows x64), so the exception
+headers take the 64-bit layout for __DOS64__ as they do for _WIN64.
+
+--- a/src/cxa_exception.h
++++ b/src/cxa_exception.h
+@@ -28,7 +28,7 @@
+ _LIBCXXABI_HIDDEN bool     __isOurExceptionClass(const _Unwind_Exception*);
+ 
+ struct _LIBCXXABI_HIDDEN __cxa_exception {
+-#if defined(__LP64__) || defined(_WIN64) || defined(_LIBCXXABI_ARM_EHABI)
++#if defined(__LP64__) || defined(_WIN64) || defined(__DOS64__) || defined(_LIBCXXABI_ARM_EHABI)
+     // Now _Unwind_Exception is marked with __attribute__((aligned)),
+     // which implies __cxa_exception is also aligned. Insert padding
+     // in the beginning of the struct, rather than before unwindHeader.
+@@ -67,7 +67,7 @@
+     void *__ptrauth_cxxabi_adjusted_ptr adjustedPtr;
+ #endif
+ 
+-#if !defined(__LP64__) && !defined(_WIN64) && !defined(_LIBCXXABI_ARM_EHABI)
++#if !defined(__LP64__) && !defined(_WIN64) && !defined(__DOS64__) && !defined(_LIBCXXABI_ARM_EHABI)
+     // This is a new field to support C++11 exception_ptr.
+     // For binary compatibility it is placed where the compiler
+     // previously added padding to 64-bit align unwindHeader.
+@@ -82,7 +82,7 @@
+ // The pointer authentication schemas specified here must also match those of
+ // the corresponding members in __cxa_exception.
+ struct _LIBCXXABI_HIDDEN __cxa_dependent_exception {
+-#if defined(__LP64__) || defined(_WIN64) || defined(_LIBCXXABI_ARM_EHABI)
++#if defined(__LP64__) || defined(_WIN64) || defined(__DOS64__) || defined(_LIBCXXABI_ARM_EHABI)
+     void* reserve; // padding.
+     void* primaryException;
+ #endif
+@@ -107,7 +107,7 @@
+     void *__ptrauth_cxxabi_adjusted_ptr adjustedPtr;
+ #endif
+ 
+-#if !defined(__LP64__) && !defined(_WIN64) && !defined(_LIBCXXABI_ARM_EHABI)
++#if !defined(__LP64__) && !defined(_WIN64) && !defined(__DOS64__) && !defined(_LIBCXXABI_ARM_EHABI)
+     void* primaryException;
+ #endif
+     _Unwind_Exception unwindHeader;
+@@ -132,7 +132,7 @@
+                       sizeof(_Unwind_Exception) + sizeof(void*) ==
+                   sizeof(__cxa_dependent_exception),
+               "propagationCount has wrong negative offset");
+-#elif defined(__LP64__) || defined(_WIN64)
++#elif defined(__LP64__) || defined(_WIN64) || defined(__DOS64__)
+ static_assert(offsetof(__cxa_exception, adjustedPtr) +
+                       sizeof(_Unwind_Exception) + sizeof(void*) ==
+                   sizeof(__cxa_exception),

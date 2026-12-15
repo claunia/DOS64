@@ -72,7 +72,9 @@ if(DOS64_KEEP_WINDOWS_MACROS)
     set(DOS64_UNDEFINE "")
 endif()
 
-set(DOS64_COMMON_FLAGS "--target=${DOS64_TARGET_TRIPLE} -D__DOS64__=1 ${DOS64_UNDEFINE} -fno-short-wchar -nostdlibinc")
+# Exceptions unwind with DWARF tables (.eh_frame), which libunwind reads, rather than Windows' SEH, which needs Windows.
+set(DOS64_COMMON_FLAGS
+    "--target=${DOS64_TARGET_TRIPLE} -D__DOS64__=1 ${DOS64_UNDEFINE} -fno-short-wchar -fdwarf-exceptions -nostdlibinc")
 set(CMAKE_C_FLAGS_INIT "${DOS64_COMMON_FLAGS}")
 set(CMAKE_CXX_FLAGS_INIT "${DOS64_COMMON_FLAGS}")
 set(CMAKE_ASM_FLAGS_INIT "${DOS64_COMMON_FLAGS}")
