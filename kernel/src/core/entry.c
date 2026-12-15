@@ -64,6 +64,7 @@
 #include "proc/files.h"
 #include "proc/handles.h"
 #include "proc/hooks.h"
+#include "proc/modules.h"
 #include "proc/process.h"
 #include "proc/syscalls.h"
 
@@ -119,6 +120,7 @@ __attribute__((ms_abi)) _Noreturn void kernel_entry(dos64_boot_info *info)
     syscall_init();
     process_init();
     exec_init();
+    modules_init();
     handles_init();
     files_init();
     dirs_init();

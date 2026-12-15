@@ -71,6 +71,14 @@ int main(dos64_pib *pib)
 
     if(!self || self & 0xFFF) failed |= 1 << 6;
 
+    // The module holding an address: the program, and the DLL, each by an address inside it.
+    extern char __ImageBase;
+
+    if(DOS64_CALL1(DOS64_SYS_FIND_MODULE, (uint64_t)&main) != (int64_t)&__ImageBase ||
+       DOS64_CALL1(DOS64_SYS_FIND_MODULE, (uint64_t)&testdll_add) == (int64_t)&__ImageBase ||
+       DOS64_CALL1(DOS64_SYS_FIND_MODULE, (uint64_t)&testdll_add) < 0 || DOS64_CALL1(DOS64_SYS_FIND_MODULE, 16) >= 0)
+        failed |= 1 << 8;
+
     // A program whose DLL is missing does not start.
     if(DOS64_CALL3(DOS64_SYS_EXEC, "NODLL.EXE", "", 0) != -DOS64_E_MODULE_NOT_FOUND) failed |= 1 << 7;
 

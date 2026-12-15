@@ -502,3 +502,20 @@ void modules_free(process *p)
 
     p->init_order = NULL;
 }
+
+static int64_t sys_find_module(syscall_frame *frame)
+{
+    process *p       = process_current();
+    uint64_t address = SYSCALL_ARG0(frame);
+
+    for(module *m = p ? p->modules : NULL; m; m = m->next)
+        if(address >= m->base && address - m->base < m->pages * PAGE_SIZE)
+        {
+            frame->rdx = m->pages * PAGE_SIZE;
+            return (int64_t)m->base;
+        }
+
+    return SYSCALL_ERROR(DOS64_E_INVALID_PARAMETER);
+}
+
+void modules_init(void) { syscall_register(DOS64_SYS_FIND_MODULE, sys_find_module); }

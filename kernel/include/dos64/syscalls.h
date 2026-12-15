@@ -42,6 +42,9 @@ extern "C"
 #define DOS64_SYS_CALLBACK_RETURN 0x0007  ///< (value): how kernel callbacks return; programs do not call it.
 #define DOS64_SYS_BREAK           0x0008  ///< (1 on, 0 off, -1 to ask): BREAK; returns the old setting.
 
+/** (address): the base of the program image or DLL holding the address; RDX its size. For unwinders. */
+#define DOS64_SYS_FIND_MODULE 0x0009
+
     // Group 0x01: console, through the standard handles.
 
 #define DOS64_SYS_CONSOLE_READ   0x0100  ///< (flags): reads a character; DOS64_CONSOLE_ECHO echoes it.

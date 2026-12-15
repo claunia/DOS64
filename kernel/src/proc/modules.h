@@ -67,6 +67,9 @@ int64_t modules_start(struct process *p, uint64_t stack_top);
 /** After the program ended normally: the TLS callbacks and DLL entry points again, for detaching, in reverse order. */
 void modules_stop(struct process *p, uint64_t stack_top);
 
+/** Registers DOS64_SYS_FIND_MODULE. */
+void modules_init(void);
+
 /** Frees the module list of a process whose memory is being freed. */
 void modules_free(struct process *p);
 
