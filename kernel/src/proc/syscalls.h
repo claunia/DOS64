@@ -27,4 +27,7 @@
 /** Current drive, drive information and labels (drive.c). */
 void drive_syscalls_init(void);
 
+/** Allocating, freeing, resizing and querying program memory (memory.c). */
+void memory_syscalls_init(void);
+
 #endif  // DOS64_KERNEL_PROC_SYSCALLS_H

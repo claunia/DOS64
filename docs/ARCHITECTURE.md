@@ -568,3 +568,9 @@ syscall keeps every vector register. AMX and other components that need a permis
 them apart. Native programs carry a `dos64_program_header` (magic `DOS64EXE` and the ABI version) in a section named
 `.dos64`, which the SDK's crt0 provides; `EXEC` runs only images that have it, and refuses other AMD64 PE files as
 Windows programs. The header leaves room for flags a later ABI needs.
+
+### D020: Executable memory blocks are also writable
+
+2026-12-15. Program images are never writable and executable at once, but a block a program allocates as executable
+is writable too, so that programs that make code at run time, such as JIT compilers and DOSBox's dynamic core, can
+write and run it without a protection syscall for every change.
