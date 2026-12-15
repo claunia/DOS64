@@ -47,7 +47,8 @@
 
 #define FLAG_NO_FAT_CHAIN 0x02
 
-#define CONTIGUOUS_ID (1ull << 32)  ///< In entry ids: the clusters follow one another, without FAT chain.
+#define CONTIGUOUS_ID  (1ull << 32)  ///< In entry ids: the clusters follow one another, without FAT chain.
+#define CLUSTERS_SHIFT 33  ///< In the parent ids of entries: the clusters of a contiguous directory, which bound it.
 
 #define END_OF_CHAIN 0xFFFFFFF8  ///< FAT values from here up end a chain; 0xFFFFFFF7 marks a bad cluster.
 
@@ -92,7 +93,20 @@ typedef struct
     uint64_t bitmap_cached;  ///< Sector held in bitmap_cache, or UINT64_MAX.
     uint32_t next_free;      ///< Where to look for a free cluster first.
     bool     dirty;          ///< VolumeDirty is set on disk; flush clears it.
+    bool     saving_names;   ///< A short name file is being written.
 } exfat_volume;
+
+/** The short names of a directory, as its short name file keeps them. */
+typedef struct
+{
+    uint8_t *data;  ///< Records: 11 bytes of short name, a length, then that many UTF-16 units.
+    size_t   size;
+    size_t   capacity;
+    uint32_t count;
+    uint8_t *seen;  ///< One byte a record: seen by the listing so far.
+    uint32_t seen_capacity;
+    bool     dirty;
+} name_map;
 
 struct fs_dir
 {
@@ -101,7 +115,9 @@ struct fs_dir
     uint32_t      index;  ///< Next entry to read.
     uint8_t      *sector;
     uint64_t      sector_number;  ///< Held in sector, or UINT64_MAX.
-    fs_alias_list aliases;
+    fs_alias_list aliases;        ///< Internal listings: aliases for this listing only.
+    name_map     *names;          ///< Listings of the driver interface: the short names kept on disk.
+    fs_entry      directory;
 };
 
 struct fs_file
@@ -325,9 +341,20 @@ static fs_status dir_entry(fs_dir *d, uint32_t index, uint8_t **entry)
     return FS_OK;
 }
 
+/** The id entries give for the directory holding them: contiguous directories also carry their length. */
+static uint64_t directory_id(const exfat_volume *v, uint32_t first, bool contiguous, uint64_t size)
+{
+    if(!contiguous) return first;
+
+    return first | CONTIGUOUS_ID | (uint64_t)((size + v->cluster_size - 1) / v->cluster_size) << CLUSTERS_SHIFT;
+}
+
 static fs_status open_dir(exfat_volume *v, uint64_t id, uint64_t size, fs_dir **dir)
 {
     fs_dir *d = allocate(v, sizeof(*d));
+
+    // A contiguous directory known by its id ends where its id says.
+    if(!size && (id & CONTIGUOUS_ID)) size = (id >> CLUSTERS_SHIFT) * (uint64_t)v->cluster_size;
 
     if(!d) return FS_NO_MEMORY;
 
@@ -349,6 +376,11 @@ static fs_status open_dir(exfat_volume *v, uint64_t id, uint64_t size, fs_dir **
 }
 
 static void exfat_dir_close(fs_dir *d);
+
+static fs_status names_open(fs_dir *d, const fs_entry *directory);
+static void      names_close(fs_dir *d);
+static fs_status names_give_listed(fs_dir *d, fs_entry *entry, bool *hidden);
+static void      names_listed_all(fs_dir *d);
 
 /** Where the data of an entry is now, from its stream extension entry: entries the caller kept may be out of date. */
 typedef struct
@@ -401,11 +433,16 @@ static fs_status exfat_dir_open(fs_volume *volume, const fs_entry *directory, fs
 
     fs_status status = load_stream(v, directory, &info);
 
-    return status == FS_OK ? open_dir(v, info.id, info.size, dir) : status;
+    if(status == FS_OK) status = open_dir(v, info.id, info.size, dir);
+
+    if(status == FS_OK && (status = names_open(*dir, directory)) != FS_OK) exfat_dir_close(*dir);
+
+    return status;
 }
 
 static void exfat_dir_close(fs_dir *d)
 {
+    names_close(d);
     fs_alias_list_free(&d->aliases, &d->volume->common.device);
     release(d->volume, d->sector);
     release(d->volume, d);
@@ -517,9 +554,15 @@ static fs_status exfat_dir_read(fs_dir *d, fs_entry *entry)
         uint8_t  *e;
         fs_status status = dir_entry(d, d->index, &e);
 
+        if(status == FS_END) names_listed_all(d);
+
         if(status != FS_OK) return status;
 
-        if(e[0] == TYPE_END) return FS_END;
+        if(e[0] == TYPE_END)
+        {
+            names_listed_all(d);
+            return FS_END;
+        }
 
         if(e[0] != TYPE_FILE)
         {
@@ -540,9 +583,13 @@ static fs_status exfat_dir_read(fs_dir *d, fs_entry *entry)
         if(status != FS_OK) return status;
 
         d->index += count;
-        entry->parent = d->data.first | (d->data.contiguous ? CONTIGUOUS_ID : 0);
+        entry->parent = directory_id(d->volume, d->data.first, d->data.contiguous, d->data.size);
 
-        return fs_alias_give(&d->aliases, &d->volume->common.device, entry, entry->name);
+        if(!d->names) return fs_alias_give(&d->aliases, &d->volume->common.device, entry, entry->name);
+
+        bool hidden;
+
+        if((status = names_give_listed(d, entry, &hidden)) != FS_OK || !hidden) return status;
     }
 }
 
@@ -1481,6 +1528,13 @@ static fs_status find_free_run(exfat_volume *v, const fs_entry *directory, strea
 
         if(status == FS_END)
         {
+            // Without the directory's own entry its size cannot be recorded, so it does not grow.
+            if(!directory)
+            {
+                status = FS_NO_SPACE;
+                break;
+            }
+
             if((status = grow_directory(v, directory, info)) != FS_OK) break;
 
             chain_start(&d->data, info->id, info->size);
@@ -1522,6 +1576,12 @@ static void entry_from_set(const entry_set *set, const char *name, uint64_t dire
     decode_time(get32(set->e[0] + 16), 0, &out->accessed);
 }
 
+static bool      is_names_file(const char *name);
+static fs_status create_entry(exfat_volume *v, const fs_entry *directory, stream_info *info, const uint16_t *units,
+                              uint32_t count, const char *clean, uint8_t attributes, fs_entry *created);
+static fs_status names_added(exfat_volume *v, const fs_entry *directory, stream_info *info, const uint16_t *units,
+                             uint32_t count, const char *clean, fs_entry *created);
+
 static fs_status exfat_create(fs_volume *volume, const fs_entry *directory, const char *name, uint8_t attributes,
                               fs_entry *created)
 {
@@ -1540,12 +1600,27 @@ static fs_status exfat_create(fs_volume *volume, const fs_entry *directory, cons
 
     if((status = begin_change(v)) != FS_OK) return status;
 
+    if(is_names_file(clean)) return FS_EXISTS;
+
     // Aliases count as names too, as on FAT.
     if((status = fs_lookup(volume, directory, clean, &existing)) != FS_NOT_FOUND)
         return status == FS_OK ? FS_EXISTS : status;
 
     if((status = load_stream(v, directory, &info)) != FS_OK) return status;
 
+    if((status = create_entry(v, directory, &info, units, count, clean, attributes, created)) != FS_OK) return status;
+
+    return names_added(v, directory, &info, units, count, clean, created);
+}
+
+/**
+ * Writes the entry set of a new file or directory, whose name is known to be free, in a directory. @p directory may be
+ * NULL when the caller does not have it; the directory then cannot grow.
+ */
+static fs_status create_entry(exfat_volume *v, const fs_entry *directory, stream_info *info, const uint16_t *units,
+                              uint32_t count, const char *clean, uint8_t attributes, fs_entry *created)
+{
+    fs_status status;
     bool      folder = (attributes & FS_ATTR_DIRECTORY) != 0;
     chain     data   = {0, false, 0, 0, 0};
     uint32_t  have   = 0;
@@ -1579,8 +1654,8 @@ static fs_status exfat_create(fs_volume *volume, const fs_entry *directory, cons
 
     uint32_t index;
 
-    if((status = find_free_run(v, directory, &info, set.count, &index)) == FS_OK)
-        status = write_set(v, info.id, index, &set);
+    if((status = find_free_run(v, directory, info, set.count, &index)) == FS_OK)
+        status = write_set(v, info->id, index, &set);
 
     if(status != FS_OK)
     {
@@ -1588,7 +1663,9 @@ static fs_status exfat_create(fs_volume *volume, const fs_entry *directory, cons
         return status;
     }
 
-    if(created) entry_from_set(&set, clean, info.id, index, created);
+    if(created)
+        entry_from_set(&set, clean, directory_id(v, (uint32_t)info->id, info->id & CONTIGUOUS_ID, info->size), index,
+                       created);
 
     return FS_OK;
 }
@@ -1611,6 +1688,12 @@ static fs_status directory_empty(exfat_volume *v, const fs_entry *entry, bool *e
 
         if(e[0] == TYPE_FILE)
         {
+            fs_entry entry;
+            uint32_t count;
+
+            // The short name file does not count.
+            if(read_set(d, i, &entry, &count) == FS_OK && is_names_file(entry.name)) continue;
+
             *empty = false;
             break;
         }
@@ -1620,6 +1703,11 @@ static fs_status directory_empty(exfat_volume *v, const fs_entry *entry, bool *e
 
     return status == FS_END ? FS_OK : status;
 }
+
+static fs_status names_drop_file(exfat_volume *v, const stream_info *directory);
+static void      names_removed(exfat_volume *v, uint64_t directory, const entry_set *set);
+static void names_renamed(exfat_volume *v, uint64_t from, const entry_set *old, const fs_entry *to, stream_info *info,
+                          const entry_set *set, fs_entry *renamed);
 
 static fs_status exfat_remove(fs_volume *volume, const fs_entry *entry)
 {
@@ -1636,8 +1724,10 @@ static fs_status exfat_remove(fs_volume *volume, const fs_entry *entry)
 
     if(status == FS_OK && !empty) status = FS_NOT_EMPTY;
     if(status == FS_OK) status = load_stream(v, entry, &info);
+    if(status == FS_OK && (entry->attributes & FS_ATTR_DIRECTORY)) status = names_drop_file(v, &info);
     if(status == FS_OK) status = load_set(v, entry->parent, (uint32_t)entry->position, &set);
     if(status == FS_OK) status = delete_set(v, entry->parent, (uint32_t)entry->position, set.count);
+    if(status == FS_OK) names_removed(v, entry->parent, &set);
 
     if(status == FS_OK)
     {
@@ -1692,6 +1782,7 @@ static fs_status exfat_rename(fs_volume *volume, const fs_entry *entry, const fs
 
     fs_status status = name_units(name, clean, sizeof(clean), units, &count);
 
+    if(status == FS_OK && is_names_file(clean)) status = FS_EXISTS;
     if(status == FS_OK) status = begin_change(v);
     if(status == FS_OK) status = load_stream(v, directory, &info);
 
@@ -1733,7 +1824,12 @@ static fs_status exfat_rename(fs_volume *volume, const fs_entry *entry, const fs
         return status;
     }
 
-    if(renamed) entry_from_set(&set, clean, info.id, index, renamed);
+    fs_entry made;
+
+    entry_from_set(&set, clean, directory_id(v, (uint32_t)info.id, info.id & CONTIGUOUS_ID, info.size), index, &made);
+    names_renamed(v, entry->parent, &old, directory, &info, &set, &made);
+
+    if(renamed) *renamed = made;
 
     return FS_OK;
 }
@@ -2036,6 +2132,545 @@ static fs_status exfat_flush(fs_volume *volume)
     if(status == FS_OK) v->dirty = false;
 
     return status;
+}
+
+// Short names kept on disk.
+//
+// exFAT has no 8.3 names, so DOS64 gives each entry one and keeps them in a hidden file of each directory, the short
+// name file, so that they stay the same from one listing to the next. Listings give names to the entries the file does
+// not know yet, such as those another system added, and drop the records of entries that are gone; creating,
+// removing and renaming entries keep the file up to date.
+
+static const char names_file[] = ".dos64-shortnames";
+
+#define NAMES_MAGIC   "DOS64SFN"
+#define NAMES_VERSION 1
+#define NAMES_HEADER  16  ///< Magic, version, reserved, record count.
+
+static bool is_names_file(const char *name) { return !nls_utf8_casecmp(name, names_file); }
+
+static void map_free(exfat_volume *v, name_map *map)
+{
+    release(v, map->data);
+    release(v, map->seen);
+    base_memset(map, 0, sizeof(*map));
+}
+
+/** Finds the record of a long name, compared through the up-case table. */
+static bool map_find(const exfat_volume *v, const name_map *map, const uint16_t *units, uint32_t count, size_t *at,
+                     uint32_t *index)
+{
+    size_t offset = 0;
+
+    for(uint32_t i = 0; i < map->count; i++)
+    {
+        const uint8_t *r      = map->data + offset;
+        uint32_t       length = r[11];
+        bool           same   = length == count;
+
+        for(uint32_t c = 0; same && c < count; c++) same = v->upcase[get16(r + 12 + 2 * c)] == v->upcase[units[c]];
+
+        if(same)
+        {
+            *at    = offset;
+            *index = i;
+            return true;
+        }
+
+        offset += 12 + 2 * length;
+    }
+
+    return false;
+}
+
+static bool map_short_taken(void *context, const uint8_t name[FS_SHORT_NAME])
+{
+    const name_map *map    = context;
+    size_t          offset = 0;
+
+    for(uint32_t i = 0; i < map->count; i++)
+    {
+        if(!base_memcmp(map->data + offset, name, FS_SHORT_NAME)) return true;
+
+        offset += 12 + 2 * (size_t)map->data[offset + 11];
+    }
+
+    return false;
+}
+
+static fs_status map_add(exfat_volume *v, name_map *map, const uint8_t short_name[FS_SHORT_NAME], const uint16_t *units,
+                         uint32_t count)
+{
+    size_t length = 12 + 2 * (size_t)count;
+
+    if(map->size + length > map->capacity)
+    {
+        size_t   capacity = map->capacity ? map->capacity * 2 : 1024;
+        uint8_t *data;
+
+        while(capacity < map->size + length) capacity *= 2;
+
+        if(!(data = allocate(v, capacity))) return FS_NO_MEMORY;
+
+        if(map->data) base_memcpy(data, map->data, map->size);
+
+        release(v, map->data);
+        map->data     = data;
+        map->capacity = capacity;
+    }
+
+    if(map->count == map->seen_capacity)
+    {
+        uint32_t capacity = map->seen_capacity ? map->seen_capacity * 2 : 64;
+        uint8_t *seen     = allocate(v, capacity);
+
+        if(!seen) return FS_NO_MEMORY;
+
+        base_memset(seen, 0, capacity);
+
+        if(map->seen) base_memcpy(seen, map->seen, map->count);
+
+        release(v, map->seen);
+        map->seen          = seen;
+        map->seen_capacity = capacity;
+    }
+
+    uint8_t *r = map->data + map->size;
+
+    base_memcpy(r, short_name, FS_SHORT_NAME);
+    r[11] = (uint8_t)count;
+
+    for(uint32_t c = 0; c < count; c++) put16(r + 12 + 2 * c, units[c]);
+
+    map->seen[map->count++] = 1;
+    map->size += length;
+    map->dirty = true;
+
+    return FS_OK;
+}
+
+static void map_remove(name_map *map, size_t at, uint32_t index)
+{
+    size_t length = 12 + 2 * (size_t)map->data[at + 11];
+
+    base_memmove(map->data + at, map->data + at + length, map->size - at - length);
+    base_memmove(map->seen + index, map->seen + index + 1, map->count - index - 1);
+    map->size -= length;
+    map->count--;
+    map->dirty = true;
+}
+
+/**
+ * Gives a long name its short name: the name itself in upper case when it is a valid 8.3 name no other entry has,
+ * otherwise an alias with a numeric tail, and records it.
+ */
+static fs_status map_give(exfat_volume *v, name_map *map, const uint16_t *units, uint32_t count, const char *name,
+                          uint8_t out[FS_SHORT_NAME])
+{
+    const nls_codepage *codepage = v->common.device.codepage;
+
+    if((!fs_short_name_parse(name, codepage, out) || map_short_taken(map, out)) &&
+       !fs_alias_make(name, codepage, map_short_taken, map, out))
+        return FS_NO_SPACE;
+
+    return map_add(v, map, out, units, count);
+}
+
+/** Reads the records of a short name file; a damaged file gives what can be read of it, and is written again. */
+static void map_parse(exfat_volume *v, name_map *map, const uint8_t *bytes, size_t size)
+{
+    if(size < NAMES_HEADER || base_memcmp(bytes, NAMES_MAGIC, 8) || get16(bytes + 8) != NAMES_VERSION)
+    {
+        map->dirty = true;
+        return;
+    }
+
+    uint32_t count   = get32(bytes + 12);
+    size_t   offset  = NAMES_HEADER;
+    bool     damaged = false;
+
+    for(uint32_t i = 0; i < count; i++)
+    {
+        if(offset + 12 > size || offset + 12 + 2 * (size_t)bytes[offset + 11] > size || !bytes[offset + 11])
+        {
+            damaged = true;
+            break;
+        }
+
+        uint16_t units[255];
+        uint32_t length = bytes[offset + 11];
+
+        for(uint32_t c = 0; c < length; c++) units[c] = get16(bytes + offset + 12 + 2 * c);
+
+        if(map_add(v, map, bytes + offset, units, length) != FS_OK) break;
+
+        offset += 12 + 2 * (size_t)length;
+    }
+
+    // Nothing is seen yet, and what was read is what the file holds.
+    if(map->seen) base_memset(map->seen, 0, map->count);
+
+    map->dirty = damaged || offset != size;
+}
+
+/** Finds the short name file of a directory. */
+static fs_status find_names_file(exfat_volume *v, uint64_t directory, uint64_t size, fs_entry *file)
+{
+    fs_dir   *d;
+    fs_status status = open_dir(v, directory, size, &d);
+
+    if(status != FS_OK) return status;
+
+    status = FS_NOT_FOUND;
+
+    for(uint32_t i = 0;; i++)
+    {
+        uint8_t *e;
+        uint32_t count;
+
+        fs_status read = dir_entry(d, i, &e);
+
+        if(read != FS_OK || e[0] == TYPE_END)
+        {
+            if(read != FS_OK && read != FS_END) status = read;
+
+            break;
+        }
+
+        if(e[0] == TYPE_FILE && read_set(d, i, file, &count) == FS_OK && is_names_file(file->name))
+        {
+            file->parent = size ? directory_id(v, (uint32_t)directory, directory & CONTIGUOUS_ID, size) : directory;
+            status       = FS_OK;
+            break;
+        }
+    }
+
+    exfat_dir_close(d);
+
+    return status;
+}
+
+static fs_status map_load(exfat_volume *v, uint64_t directory, uint64_t size, name_map *map)
+{
+    fs_entry  file;
+    fs_file  *f;
+    size_t    done;
+    fs_status status = find_names_file(v, directory, size, &file);
+
+    if(status == FS_NOT_FOUND) return FS_OK;
+
+    if(status != FS_OK) return status;
+
+    if(file.size > 16u << 20) return FS_CORRUPT;
+
+    uint8_t *bytes = allocate(v, (size_t)file.size);
+
+    if(!bytes) return FS_NO_MEMORY;
+
+    if((status = exfat_file_open(&v->common, &file, &f)) == FS_OK)
+    {
+        status = exfat_file_read(f, 0, bytes, (size_t)file.size, &done);
+        exfat_file_close(f);
+    }
+
+    if(status == FS_OK) map_parse(v, map, bytes, done);
+
+    release(v, bytes);
+
+    return status;
+}
+
+/**
+ * Writes a directory's short name file, creating it when it does not exist and removing it when it has nothing to
+ * keep. @p directory may be NULL when the caller does not have the directory's entry; the directory then cannot grow
+ * to make room for a new file.
+ */
+static fs_status map_save(exfat_volume *v, const fs_entry *directory, stream_info *info, name_map *map)
+{
+    if(!writable(v) || v->saving_names) return FS_OK;
+
+    fs_entry  file;
+    fs_status status = find_names_file(v, info->id, info->size, &file);
+
+    if(status != FS_OK && status != FS_NOT_FOUND) return status;
+
+    bool exists = status == FS_OK;
+
+    v->saving_names = true;
+
+    if(!map->count)
+    {
+        status          = exists ? exfat_remove(&v->common, &file) : FS_OK;
+        v->saving_names = false;
+        map->dirty      = status != FS_OK;
+
+        return status;
+    }
+
+    uint16_t units[sizeof(names_file)];
+    uint32_t count = (uint32_t)nls_utf8_to_utf16(names_file, units, sizeof(names_file));
+    uint8_t *bytes = allocate(v, NAMES_HEADER + map->size);
+    fs_file *f;
+    size_t   done;
+
+    status = bytes ? FS_OK : FS_NO_MEMORY;
+
+    if(status == FS_OK && !exists)
+        status = create_entry(v, directory, info, units, count, names_file, FS_ATTR_HIDDEN | FS_ATTR_SYSTEM, &file);
+
+    if(status == FS_OK && (status = exfat_file_open(&v->common, &file, &f)) == FS_OK)
+    {
+        base_memcpy(bytes, NAMES_MAGIC, 8);
+        put16(bytes + 8, NAMES_VERSION);
+        put16(bytes + 10, 0);
+        put32(bytes + 12, map->count);
+        base_memcpy(bytes + NAMES_HEADER, map->data, map->size);
+
+        status = exfat_file_write(f, 0, bytes, NAMES_HEADER + map->size, &done);
+
+        if(status == FS_OK) status = exfat_file_truncate(f, NAMES_HEADER + map->size);
+
+        exfat_file_close(f);
+    }
+
+    release(v, bytes);
+    v->saving_names = false;
+
+    if(status == FS_OK) map->dirty = false;
+
+    return status;
+}
+
+/** The entry of a directory known only by its id: only the root directory's is known without looking further. */
+static const fs_entry *known_directory(exfat_volume *v, uint64_t id, fs_entry *root)
+{
+    if((uint32_t)id != v->root_cluster) return NULL;
+
+    exfat_root(&v->common, root);
+
+    return root;
+}
+
+/** The long name of an entry set, in UTF-16. */
+static uint32_t set_units(const entry_set *set, uint16_t *units)
+{
+    uint32_t count = set->e[1][3], have = 0;
+
+    for(uint32_t n = 2; n < set->count && have < count; n++)
+        for(uint32_t c = 0; c < 15 && have < count; c++) units[have++] = get16(set->e[n] + 2 + 2 * c);
+
+    return have;
+}
+
+static fs_status names_open(fs_dir *d, const fs_entry *directory)
+{
+    exfat_volume *v = d->volume;
+
+    d->directory = *directory;
+    d->names     = allocate(v, sizeof(name_map));
+
+    if(!d->names) return FS_NO_MEMORY;
+
+    base_memset(d->names, 0, sizeof(name_map));
+
+    // A file that cannot be read leaves the names to the listing, which writes them again.
+    if(map_load(v, d->data.first | (d->data.contiguous ? CONTIGUOUS_ID : 0), d->data.size, d->names) != FS_OK)
+    {
+        map_free(v, d->names);
+        d->names->dirty = true;
+    }
+
+    return FS_OK;
+}
+
+static void names_close(fs_dir *d)
+{
+    if(!d->names) return;
+
+    map_free(d->volume, d->names);
+    release(d->volume, d->names);
+    d->names = NULL;
+}
+
+static fs_status names_give_listed(fs_dir *d, fs_entry *entry, bool *hidden)
+{
+    exfat_volume *v = d->volume;
+    uint16_t      units[255];
+    uint8_t       short_name[FS_SHORT_NAME];
+    size_t        at;
+    uint32_t      index;
+
+    *hidden = is_names_file(entry->name);
+
+    if(*hidden) return FS_OK;
+
+    size_t count = nls_utf8_to_utf16(entry->name, units, 255);
+
+    if(count == (size_t)-1) return FS_OK;
+
+    if(map_find(v, d->names, units, (uint32_t)count, &at, &index))
+    {
+        base_memcpy(short_name, d->names->data + at, FS_SHORT_NAME);
+        d->names->seen[index] = 1;
+    }
+    else if(map_give(v, d->names, units, (uint32_t)count, entry->name, short_name) != FS_OK)
+        return FS_OK;
+
+    fs_short_name_format(short_name, v->common.device.codepage, entry->short_name, sizeof(entry->short_name));
+
+    return FS_OK;
+}
+
+/** At the end of a listing: drops the records of entries that are gone, and writes what changed. */
+static void names_listed_all(fs_dir *d)
+{
+    name_map *map = d->names;
+
+    if(!map) return;
+
+    size_t at = 0;
+
+    for(uint32_t i = 0; i < map->count;)
+        if(!map->seen[i])
+            map_remove(map, at, i);
+        else
+        {
+            at += 12 + 2 * (size_t)map->data[at + 11];
+            i++;
+        }
+
+    if(!map->dirty || !writable(d->volume) || d->volume->saving_names || begin_change(d->volume) != FS_OK) return;
+
+    stream_info info = {d->data.first | (d->data.contiguous ? CONTIGUOUS_ID : 0), d->data.size, d->data.size};
+
+    map_save(d->volume, &d->directory, &info, map);
+
+    // Every entry was seen; a second end of the listing must not drop them.
+    base_memset(map->seen, 1, map->count);
+}
+
+/** Gives a new entry its short name and records it; a failure leaves the name to the next listing. */
+static fs_status names_added(exfat_volume *v, const fs_entry *directory, stream_info *info, const uint16_t *units,
+                             uint32_t count, const char *clean, fs_entry *created)
+{
+    name_map map;
+    uint8_t  short_name[FS_SHORT_NAME];
+    size_t   at;
+    uint32_t index;
+
+    base_memset(&map, 0, sizeof(map));
+
+    if(map_load(v, info->id, info->size, &map) == FS_OK)
+    {
+        if(map_find(v, &map, units, count, &at, &index)) map_remove(&map, at, index);
+
+        if(map_give(v, &map, units, count, clean, short_name) == FS_OK && map_save(v, directory, info, &map) == FS_OK &&
+           created)
+            fs_short_name_format(short_name, v->common.device.codepage, created->short_name,
+                                 sizeof(created->short_name));
+    }
+
+    map_free(v, &map);
+
+    return FS_OK;
+}
+
+/** Frees the short name file of a directory about to be removed. */
+static fs_status names_drop_file(exfat_volume *v, const stream_info *directory)
+{
+    fs_entry    file;
+    stream_info info;
+    entry_set   set;
+    fs_status   status = find_names_file(v, directory->id, directory->size, &file);
+
+    if(status == FS_NOT_FOUND) return FS_OK;
+
+    if(status == FS_OK) status = load_stream(v, &file, &info);
+    if(status == FS_OK) status = load_set(v, file.parent, (uint32_t)file.position, &set);
+    if(status == FS_OK) status = delete_set(v, file.parent, (uint32_t)file.position, set.count);
+
+    if(status == FS_OK)
+    {
+        chain data;
+
+        chain_start(&data, info.id, info.size);
+        status = chain_shrink(v, &data, clusters_for(v, info.size), 0);
+    }
+
+    return status;
+}
+
+/** Forgets the short name of a removed entry. */
+static void names_removed(exfat_volume *v, uint64_t directory, const entry_set *set)
+{
+    name_map    map;
+    uint16_t    units[255];
+    uint32_t    count = set_units(set, units);
+    size_t      at;
+    uint32_t    index;
+    stream_info info = {directory, 0, 0};
+    fs_entry    root;
+
+    base_memset(&map, 0, sizeof(map));
+
+    // A directory known by its id only cannot grow, and keeps its file only if it has one already.
+    const fs_entry *known = known_directory(v, directory, &root);
+
+    if(known && load_stream(v, known, &info) != FS_OK) return;
+
+    if(map_load(v, info.id, info.size, &map) == FS_OK && map_find(v, &map, units, count, &at, &index))
+    {
+        map_remove(&map, at, index);
+        map_save(v, known, &info, &map);
+    }
+
+    map_free(v, &map);
+}
+
+/**
+ * Moves the short name of a renamed entry: it stays when only the case changed in the same directory; otherwise the
+ * new name gets one as a new entry would.
+ */
+static void names_renamed(exfat_volume *v, uint64_t from, const entry_set *old, const fs_entry *to, stream_info *info,
+                          const entry_set *set, fs_entry *renamed)
+{
+    uint16_t old_units[255], new_units[255];
+    uint32_t old_count = set_units(old, old_units), new_count = set_units(set, new_units);
+    name_map map;
+    size_t   at;
+    uint32_t index;
+    uint8_t  short_name[FS_SHORT_NAME];
+    bool     same_directory = (uint32_t)from == (uint32_t)info->id;
+    bool     same_name      = old_count == new_count;
+
+    for(uint32_t c = 0; same_name && c < old_count; c++) same_name = v->upcase[old_units[c]] == v->upcase[new_units[c]];
+
+    if(!same_directory)
+    {
+        names_removed(v, from, old);
+        names_added(v, to, info, new_units, new_count, renamed->name, renamed);
+        return;
+    }
+
+    base_memset(&map, 0, sizeof(map));
+
+    if(map_load(v, info->id, info->size, &map) == FS_OK)
+    {
+        bool had = map_find(v, &map, old_units, old_count, &at, &index);
+
+        if(had) base_memcpy(short_name, map.data + at, FS_SHORT_NAME);
+
+        if(had) map_remove(&map, at, index);
+
+        fs_status status = had && same_name ? map_add(v, &map, short_name, new_units, new_count)
+                                            : map_give(v, &map, new_units, new_count, renamed->name, short_name);
+
+        if(status == FS_OK && map_save(v, to, info, &map) == FS_OK)
+            fs_short_name_format(short_name, v->common.device.codepage, renamed->short_name,
+                                 sizeof(renamed->short_name));
+    }
+
+    map_free(v, &map);
 }
 
 const fs_driver fs_exfat_driver = {

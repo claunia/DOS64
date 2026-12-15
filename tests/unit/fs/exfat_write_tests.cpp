@@ -366,6 +366,100 @@ TEST_F(ExfatWrite, FullVolume)
     EXPECT_TRUE(clean());
 }
 
+/** The short name a directory listing gives an entry. */
+static std::string short_name_of(fs_volume *volume, const char *directory, const char *name)
+{
+    fs_entry dir, entry;
+    fs_dir  *list;
+
+    if(fs_walk(volume, directory, &dir) != FS_OK) return "<no directory>";
+
+    EXPECT_EQ(volume->driver->dir_open(volume, &dir, &list), FS_OK);
+
+    std::string found = "<not found>";
+
+    while(volume->driver->dir_read(list, &entry) == FS_OK)
+        if(std::string(entry.name) == name) found = entry.short_name;
+
+    volume->driver->dir_close(list);
+
+    return found;
+}
+
+TEST_F(ExfatWrite, ShortNamesStayPut)
+{
+    fs_entry created, entry;
+
+    EXPECT_EQ(short_name_of(volume, "\\", "Long File Name.txt"), "LONGFI~1.TXT");
+    ASSERT_EQ(d()->create(volume, &root, "Long File Number.txt", 0, &created), FS_OK);
+    EXPECT_STREQ(created.short_name, "LONGFI~2.TXT");
+
+    // Removing the first one does not move the second one's name, not even after mounting again.
+    ASSERT_EQ(fs_walk(volume, "\\Long File Name.txt", &entry), FS_OK);
+    ASSERT_EQ(d()->remove(volume, &entry), FS_OK);
+    mount();
+    EXPECT_EQ(short_name_of(volume, "\\", "Long File Number.txt"), "LONGFI~2.TXT");
+    EXPECT_EQ(fs_walk(volume, "\\LONGFI~2.TXT", &entry), FS_OK);
+
+    // The freed name goes to the next entry that needs one.
+    ASSERT_EQ(d()->create(volume, &root, "Long File Nonsense.txt", 0, &created), FS_OK);
+    EXPECT_STREQ(created.short_name, "LONGFI~1.TXT");
+
+    // The file keeping the names is not listed, and its name is taken.
+    EXPECT_EQ(short_name_of(volume, "\\", ".dos64-shortnames"), "<not found>");
+    EXPECT_EQ(d()->create(volume, &root, ".DOS64-SHORTNAMES", 0, &created), FS_EXISTS);
+    EXPECT_TRUE(clean());
+}
+
+TEST_F(ExfatWrite, RenamedShortNames)
+{
+    fs_entry entry, renamed, target;
+
+    ASSERT_EQ(d()->create(volume, &root, "Long File Number.txt", 0, &entry), FS_OK);
+    ASSERT_EQ(fs_walk(volume, "\\Long File Number.txt", &entry), FS_OK);
+
+    // Only the case: the short name stays.
+    ASSERT_EQ(d()->rename(volume, &entry, &root, "LONG FILE NUMBER.TXT", &renamed), FS_OK);
+    EXPECT_STREQ(renamed.short_name, "LONGFI~2.TXT");
+
+    // Another name: a new short name, as on Windows.
+    ASSERT_EQ(d()->rename(volume, &renamed, &root, "Something Else.txt", &renamed), FS_OK);
+    EXPECT_STREQ(renamed.short_name, "SOMETH~1.TXT");
+
+    // Into another directory: the name leaves the first one's file and gets one in the other.
+    ASSERT_EQ(d()->create(volume, &root, "Target", FS_ATTR_DIRECTORY, &target), FS_OK);
+    ASSERT_EQ(d()->rename(volume, &renamed, &target, "Long File Name.txt", &renamed), FS_OK);
+    EXPECT_STREQ(renamed.short_name, "LONGFI~1.TXT");
+
+    mount();
+
+    EXPECT_EQ(short_name_of(volume, "\\Target", "Long File Name.txt"), "LONGFI~1.TXT");
+    EXPECT_EQ(short_name_of(volume, "\\", "Long File Name.txt"), "LONGFI~1.TXT") << "the root's own is untouched";
+    EXPECT_EQ(short_name_of(volume, "\\", "Something Else.txt"), "<not found>");
+    EXPECT_TRUE(clean());
+}
+
+TEST_F(ExfatWrite, DirectoriesWithOnlyTheirNamesFileAreEmpty)
+{
+    fs_entry folder, file;
+    uint64_t before = free_clusters();
+
+    ASSERT_EQ(d()->create(volume, &root, "Folder", FS_ATTR_DIRECTORY, &folder), FS_OK);
+    ASSERT_EQ(d()->create(volume, &folder, "a long file name.txt", 0, &file), FS_OK);
+    EXPECT_EQ(short_name_of(volume, "\\Folder", "a long file name.txt"), "ALONGF~1.TXT");
+    EXPECT_EQ(d()->remove(volume, &folder), FS_NOT_EMPTY);
+
+    ASSERT_EQ(fs_walk(volume, "\\Folder\\a long file name.txt", &file), FS_OK);
+    ASSERT_EQ(d()->remove(volume, &file), FS_OK);
+    ASSERT_EQ(fs_walk(volume, "\\Folder", &folder), FS_OK);
+    EXPECT_EQ(d()->remove(volume, &folder), FS_OK) << "only the short name file is left";
+    EXPECT_EQ(short_name_of(volume, "\\", "Folder"), "<not found>");
+
+    // The root's own short name file may have been made meanwhile.
+    EXPECT_GE(free_clusters() + 1, before);
+    EXPECT_TRUE(clean());
+}
+
 TEST_F(ExfatWrite, ReadOnlyDevices)
 {
     fs_device  device = image.device(true);

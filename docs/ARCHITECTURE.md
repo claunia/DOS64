@@ -512,9 +512,22 @@ looks like an alias given earlier can still collide with it.
 
 ### D015: exFAT reading and its short names
 
-2026-12-15. exFAT keeps no 8.3 names, but the classic DOS calls need them, so exFAT listings give aliases the same way
-as CDs (D014). On a volume that changes, an alias can change when an entry earlier in the directory is created or
-deleted, as with any name generated at listing time. Entry sets with a wrong checksum are skipped rather than failing
-the listing, and a main boot region with a wrong checksum is not mounted. The exFAT test image is written by the Linux
-exFAT driver through udisks and kept compressed in the repository, since no tool adds files to exFAT without
-mounting it.
+2026-12-15. (The aliases are now kept on disk: see D016.) exFAT keeps no 8.3 names, but the classic DOS calls need
+them, so exFAT listings give aliases the same way as CDs (D014). On a volume that changes, an alias can change when an
+entry earlier in the directory is created or deleted, as with any name generated at listing time. Entry sets with a
+wrong checksum are skipped rather than failing the listing, and a main boot region with a wrong checksum is not
+mounted. The exFAT test image is written by the Linux exFAT driver through udisks and kept compressed in the
+repository, since no tool adds files to exFAT without mounting it.
+
+### D016: Short names of exFAT kept in a file of each directory
+
+2026-12-15. Replaces the aliases made at listing time of D015, which could change when another entry came or went.
+Each exFAT directory DOS64 lists or changes gets a hidden, system file, `.dos64-shortnames` (the dot also hides it on
+Unix), keeping the short name of every entry by its long name, the way Mac OS X keeps `.DS_Store`. Listings give
+entries the file does not know a name that no recorded entry has and record it, and drop the records of entries
+that are gone once they have seen the whole directory; creating, removing and renaming through DOS64 update it. A
+rename that only changes the case keeps the short name; other renames get a new one, as on Windows. DOS64 never
+lists the file, refuses its name for new entries, and counts a directory holding only it as empty. Read-only volumes
+use the file without writing it. Changes other systems make are caught up at the next listing; a short name only
+changes if its entry is renamed or removed elsewhere. Entry parent ids carry the cluster count of contiguous
+directories, so that a directory known only by its id is still bounded.
