@@ -46,10 +46,13 @@ typedef struct process
 
     uint16_t child_code;  ///< Of the last child that ended: its code, and its dos64_ending in the high byte.
 
-    uint64_t ctrl_c_handler;    ///< DOS64_HANDLER_CTRL_C, or 0 for ending the program.
-    uint64_t critical_handler;  ///< DOS64_HANDLER_CRITICAL_ERROR, or 0 for the prompt.
-    uint64_t hook_stack;        ///< Where callbacks into the program run, made when first needed.
-    bool     in_callback;
+    uint64_t        ctrl_c_handler;    ///< DOS64_HANDLER_CTRL_C, or 0 for ending the program.
+    uint64_t        critical_handler;  ///< DOS64_HANDLER_CRITICAL_ERROR, or 0 for the prompt.
+    uint64_t        hook_stack;        ///< Where callbacks into the program run, made when first needed.
+    bool            in_callback;
+    bool            resident;    ///< Ended with KEEP_RESIDENT: stays, with its memory, handles and hooks.
+    uint64_t        keep_bytes;  ///< Of its image, 0 for all of it.
+    struct process *next_resident;
 
     open_file *handles[PROCESS_HANDLES];
     uint8_t    handle_flags[PROCESS_HANDLES];
@@ -70,6 +73,12 @@ process *process_create(process *parent, const char *program, const char *comman
 
 /** Frees a process that has ended, and the memory it owns. */
 void process_destroy(process *p);
+
+/** The process of an id: the running one, one waiting for a child, or a resident one. NULL when there is none. */
+process *process_find(uint64_t id);
+
+/** Keeps an ended process resident. */
+void process_keep(process *p);
 
 /** Makes @p p the running process; NULL when none runs. */
 void process_set_current(process *p);

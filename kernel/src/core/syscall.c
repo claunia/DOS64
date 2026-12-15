@@ -42,6 +42,8 @@ void syscall_register(uint16_t number, syscall_handler handler)
 }
 
 void (*syscall_after)(syscall_frame *frame, uint64_t number);
+void (*syscall_before)(uint64_t number);
+void (*syscall_after_hooks)(uint64_t number);
 bool (*syscall_critical)(int64_t *result);
 
 void syscall_dispatch(syscall_frame *frame)
@@ -49,6 +51,8 @@ void syscall_dispatch(syscall_frame *frame)
     uint64_t        number  = frame->rax;
     syscall_handler handler = number < GROUPS * 256 ? table[number >> 8][number & 0xFF] : NULL;
     int64_t         result  = SYSCALL_ERROR(DOS64_E_INVALID_FUNCTION);
+
+    if(syscall_before) syscall_before(number);
 
     // A critical error may be retried: the arguments are still in the frame.
     if(handler)
@@ -67,6 +71,8 @@ void syscall_dispatch(syscall_frame *frame)
     }
 
     frame->rax = (uint64_t)result;
+
+    if(syscall_after_hooks) syscall_after_hooks(number);
 
     if(syscall_after) syscall_after(frame, number);
 }

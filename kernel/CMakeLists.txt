@@ -70,6 +70,7 @@ dos64_add_kernel_image(kernel
     src/proc/exec.c
     src/proc/files.c
     src/proc/handles.c
+    src/proc/hooks.c
     src/proc/ioctl.c
     src/proc/memory.c
     src/proc/process.c

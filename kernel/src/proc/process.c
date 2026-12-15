@@ -33,6 +33,7 @@
 #include "mm/kheap.h"
 #include "mm/pmm.h"
 #include "proc/dirs.h"
+#include "proc/hooks.h"
 #include "proc/process.h"
 #include "proc/umem.h"
 
@@ -40,11 +41,29 @@
 #define ENVIRONMENT_MINIMUM 4096  ///< Bytes of environment every program gets at least, for its SET commands.
 
 static process *current;
+static process *residents;
 static uint64_t next_id = 1;
 
 process *process_current(void) { return current; }
 
 void process_set_current(process *p) { current = p; }
+
+process *process_find(uint64_t id)
+{
+    for(process *p = current; p; p = p->parent)
+        if(p->id == id) return p;
+
+    for(process *p = residents; p; p = p->next_resident)
+        if(p->id == id) return p;
+
+    return NULL;
+}
+
+void process_keep(process *p)
+{
+    p->next_resident = residents;
+    residents        = p;
+}
 
 /** Bytes of an environment block, its final empty string included. */
 static size_t environment_length(const char *environment)
@@ -133,6 +152,7 @@ void process_destroy(process *p)
 {
     handles_close_all(p);
     dirs_process_ended(p->id);
+    hooks_process_ended(p->id);
     umem_free_owner(p->id);
     kfree(p);
 }
@@ -170,6 +190,15 @@ static int64_t sys_set_handler(syscall_frame *frame)
     return (int64_t)previous;
 }
 
+static int64_t sys_keep_resident(syscall_frame *frame)
+{
+    if(!current) return SYSCALL_ERROR(DOS64_E_INVALID_FUNCTION);
+
+    current->resident   = true;
+    current->keep_bytes = SYSCALL_ARG1(frame);
+    user_exit(SYSCALL_ARG0(frame));
+}
+
 static int64_t sys_return_code(syscall_frame *frame)
 {
     (void)frame;
@@ -182,4 +211,5 @@ void process_init(void)
     syscall_register(DOS64_SYS_GET_PIB, sys_get_pib);
     syscall_register(DOS64_SYS_RETURN_CODE, sys_return_code);
     syscall_register(DOS64_SYS_SET_HANDLER, sys_set_handler);
+    syscall_register(DOS64_SYS_KEEP_RESIDENT, sys_keep_resident);
 }

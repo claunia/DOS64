@@ -82,11 +82,16 @@ int64_t callback_call(process *p, uint64_t function, uint64_t a, uint64_t b, uin
     const uint64_t arguments[4] = {a, b, c, d};
     user_context   context;
 
+    // The callback acts as its own process: a TSR's hook allocates memory and opens files as the TSR.
+    process *running = process_current();
+
     *(uint64_t *)rsp = trampoline;
     p->in_callback   = true;
+    process_set_current(p);
 
     int64_t result = (int64_t)user_call(&context, function, rsp, arguments);
 
+    process_set_current(running);
     p->in_callback = false;
     *returned      = context.ending == USER_RETURNED;
 

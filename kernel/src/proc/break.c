@@ -30,6 +30,7 @@
 #include "core/syscall.h"
 #include "proc/callback.h"
 #include "proc/files.h"
+#include "proc/hooks.h"
 #include "proc/process.h"
 
 static bool checking;  ///< BREAK=ON.
@@ -39,6 +40,9 @@ void break_take(bool shown)
     process *p = process_current();
 
     if(!p) return;
+
+    // A TSR's Ctrl-C hook may take the break for itself.
+    if(hooks_ctrl_c()) return;
 
     if(!shown) files_write(DOS64_STDOUT, "^C\r\n", 4);
 

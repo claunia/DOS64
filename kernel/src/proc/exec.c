@@ -296,7 +296,23 @@ int64_t exec_run(const char *path, const char *command_line, const char *environ
         status = SYSCALL_ERROR(DOS64_E_NO_MEMORY);
 
     process_set_current(parent);
-    process_destroy(child);
+
+    // A resident program keeps everything but its stack, and its image up to what it asked to keep.
+    if(child->resident && ending == DOS64_ENDED_NORMALLY)
+    {
+        ending = DOS64_ENDED_RESIDENT;
+        umem_free(child->stack);
+
+        uint64_t pages = (child->keep_bytes + PAGE_SIZE - 1) / PAGE_SIZE;
+
+        if(pages && pages < umem_pages(child->image)) umem_resize(child->image, pages);
+
+        child->parent = NULL;
+        process_keep(child);
+        klog("exec", "%s stays resident", child->pib->program);
+    }
+    else
+        process_destroy(child);
 
     if(status != 0) return status;
 

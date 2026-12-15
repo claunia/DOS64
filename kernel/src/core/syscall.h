@@ -57,6 +57,10 @@ int64_t syscall_fs_error(fs_status status);
 /** Called after every syscall with its number, for the break checks; set once at start-up. */
 extern void (*syscall_after)(syscall_frame *frame, uint64_t number);
 
+/** Called before and after every syscall with its number, for the TSR hooks; set once at start-up. */
+extern void (*syscall_before)(uint64_t number);
+extern void (*syscall_after_hooks)(uint64_t number);
+
 /**
  * Called when a syscall fails, for critical errors: true to run it again; it may change the result. Called with NULL
  * before each attempt, to forget what earlier ones noted. Set once at start-up.
