@@ -29,6 +29,7 @@ function(dos64_add_unit_test name)
 endfunction()
 
 add_subdirectory(base)
+add_subdirectory(cache)
 add_subdirectory(cpi)
 add_subdirectory(kbd)
 add_subdirectory(pe)
