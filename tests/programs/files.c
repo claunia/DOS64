@@ -122,7 +122,5 @@ int main(dos64_pib *pib)
 
     if(DOS64_CALL3(DOS64_SYS_SEEK, h, 0, DOS64_SEEK_SET) != -DOS64_E_INVALID_HANDLE) failed |= 1 << 19;
 
-    test_write(DOS64_STDAUX, failed ? "FILES.EXE: failed\r\n" : "FILES.EXE: all passed\r\n");
-
-    return failed;
+    return test_report("FILES.EXE", failed);
 }

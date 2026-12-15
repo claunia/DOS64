@@ -104,6 +104,24 @@ static inline const char *test_getenv(const dos64_pib *pib, const char *name)
 static inline int64_t test_write(int64_t handle, const char *text)
 { return DOS64_CALL3(DOS64_SYS_WRITE, handle, text, test_strlen(text)); }
 
+/** Writes "NAME: all passed" or "NAME: failed <bits in hex>" to AUX, and gives back @p failed. */
+static inline int test_report(const char *name, int failed)
+{
+    char hex[11] = "0x";
+
+    for(int i = 0; i < 8; i++) hex[2 + i] = "0123456789abcdef"[(failed >> (28 - 4 * i)) & 0xF];
+
+    hex[10] = '\0';
+    test_write(DOS64_STDAUX, name);
+    test_write(DOS64_STDAUX, failed ? ": failed " : ": all passed");
+
+    if(failed) test_write(DOS64_STDAUX, hex);
+
+    test_write(DOS64_STDAUX, "\r\n");
+
+    return failed;
+}
+
 /** The program's entry point calls this. */
 int main(dos64_pib *pib);
 
