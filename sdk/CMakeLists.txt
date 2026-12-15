@@ -45,18 +45,23 @@ if(no_yaml)
     message(FATAL_ERROR "${DOS64_SDK_PYTHON} lacks PyYAML, which LLVM libc needs; install it or set DOS64_SDK_PYTHON")
 endif()
 
-# The LLVM source tree, remade when DOS64's patches or overlay change.
-file(GLOB_RECURSE overlay CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/libc/overlay/*")
-file(GLOB patches CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/libc/patches/*.patch")
-list(SORT patches)
+# The LLVM source tree, remade when DOS64's patches or overlays change.
+set(changed_projects libc libunwind libcxxabi)
+set(changes "")
+
+foreach(project IN LISTS changed_projects)
+    file(GLOB_RECURSE project_changes CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/${project}/*")
+    list(APPEND changes ${project_changes})
+endforeach()
+
 set(source_stamp "${DOS64_SDK_DIR}/llvm-src.stamp")
 
 add_custom_command(OUTPUT "${source_stamp}"
     COMMAND "${CMAKE_COMMAND}" "-DSOURCE=${llvm_project}" "-DDESTINATION=${llvm_source}"
-            "-DOVERLAY=${CMAKE_CURRENT_SOURCE_DIR}/libc/overlay" "-DPATCHES=${patches}"
+            "-DSDK=${CMAKE_CURRENT_SOURCE_DIR}" "-DPROJECTS=${changed_projects}"
             -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/PrepareLlvmSource.cmake"
     COMMAND "${CMAKE_COMMAND}" -E touch "${source_stamp}"
-    DEPENDS ${overlay} ${patches} "${CMAKE_CURRENT_SOURCE_DIR}/cmake/PrepareLlvmSource.cmake"
+    DEPENDS ${changes} "${CMAKE_CURRENT_SOURCE_DIR}/cmake/PrepareLlvmSource.cmake"
     COMMENT "Preparing LLVM's sources for the DOS64 SDK"
     VERBATIM)
 

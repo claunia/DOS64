@@ -8,13 +8,14 @@
 #
 # Script mode (cmake -P): makes the LLVM source tree the SDK's runtimes are built from.
 #
-# The tree at DESTINATION links every top-level directory of the llvm-project submodule (SOURCE) except libc, which is a
-# copy: the pristine one first, then DOS64's patches (PATCHES, a list of unified diffs) and its overlay of new files
-# (OVERLAY). Files are only written when their contents change, so that rebuilds stay incremental.
+# The tree at DESTINATION links every top-level directory of the llvm-project submodule (SOURCE) but the PROJECTS DOS64
+# changes, which are copies: the pristine project first, then the unified diffs in <SDK>/<project>/patches and the new
+# files of <SDK>/<project>/overlay, which mirrors the project's tree. Files are only written when their contents change,
+# so that rebuilds stay incremental.
 
 cmake_minimum_required(VERSION 3.25)
 
-foreach(variable SOURCE DESTINATION OVERLAY PATCHES)
+foreach(variable SOURCE DESTINATION SDK PROJECTS)
     if(NOT DEFINED ${variable})
         message(FATAL_ERROR "PrepareLlvmSource.cmake needs ${variable}")
     endif()
@@ -24,11 +25,11 @@ find_program(PATCH_PROGRAM patch REQUIRED)
 
 file(MAKE_DIRECTORY "${DESTINATION}")
 
-# Everything but libc is used as it is.
+# Everything DOS64 does not change is used as it is.
 file(GLOB entries RELATIVE "${SOURCE}" "${SOURCE}/*")
 
 foreach(entry IN LISTS entries)
-    if(entry STREQUAL "libc" OR IS_SYMLINK "${DESTINATION}/${entry}")
+    if(entry IN_LIST PROJECTS OR IS_SYMLINK "${DESTINATION}/${entry}")
         continue()
     endif()
 
@@ -37,91 +38,108 @@ foreach(entry IN LISTS entries)
     file(CREATE_LINK "${SOURCE}/${entry}" "${DESTINATION}/${entry}" SYMBOLIC)
 endforeach()
 
-# The pristine libc, once for each LLVM commit.
 execute_process(COMMAND git -C "${SOURCE}" rev-parse HEAD OUTPUT_VARIABLE commit OUTPUT_STRIP_TRAILING_WHITESPACE)
 
-set(stamp "${DESTINATION}/libc/.dos64-pristine")
-set(have "")
+foreach(project IN LISTS PROJECTS)
+    set(pristine "${SOURCE}/${project}")
+    set(target "${DESTINATION}/${project}")
+    set(overlay "${SDK}/${project}/overlay")
+    file(GLOB patches "${SDK}/${project}/patches/*.patch")
+    list(SORT patches)
 
-if(EXISTS "${stamp}")
-    file(READ "${stamp}" have)
-endif()
+    # A link left from before the project was changed gives way to a copy.
+    if(IS_SYMLINK "${target}")
+        file(REMOVE "${target}")
+    endif()
 
-if(NOT have STREQUAL commit)
-    file(REMOVE_RECURSE "${DESTINATION}/libc")
-    file(COPY "${SOURCE}/libc" DESTINATION "${DESTINATION}")
-    file(WRITE "${stamp}" "${commit}")
-endif()
+    # The pristine project, once for each LLVM commit.
+    set(stamp "${target}/.dos64-pristine")
+    set(have "")
 
-# Patched files are made in a staging directory from the pristine ones, then copied over when they differ.
-set(staging "${DESTINATION}/.dos64-staging")
-file(REMOVE_RECURSE "${staging}")
-file(MAKE_DIRECTORY "${staging}")
+    if(EXISTS "${stamp}")
+        file(READ "${stamp}" have)
+    endif()
 
-foreach(patch IN LISTS PATCHES)
-    file(STRINGS "${patch}" targets REGEX "^\\+\\+\\+ b/")
+    if(NOT have STREQUAL commit)
+        file(REMOVE_RECURSE "${target}")
+        file(COPY "${pristine}" DESTINATION "${DESTINATION}")
+        file(WRITE "${stamp}" "${commit}")
+    endif()
 
-    foreach(target IN LISTS targets)
-        string(REGEX REPLACE "^\\+\\+\\+ b/([^\t]*).*$" "\\1" target "${target}")
+    # Patched files are made in a staging directory from the pristine ones, then copied over when they differ.
+    set(staging "${DESTINATION}/.dos64-staging")
+    set(changed "")
+    file(REMOVE_RECURSE "${staging}")
+    file(MAKE_DIRECTORY "${staging}")
 
-        if(NOT EXISTS "${staging}/${target}" AND EXISTS "${SOURCE}/libc/${target}")
-            get_filename_component(directory "${staging}/${target}" DIRECTORY)
-            file(COPY "${SOURCE}/libc/${target}" DESTINATION "${directory}")
+    foreach(patch IN LISTS patches)
+        file(STRINGS "${patch}" files REGEX "^\\+\\+\\+ b/")
+
+        foreach(file IN LISTS files)
+            string(REGEX REPLACE "^\\+\\+\\+ b/([^\t]*).*$" "\\1" file "${file}")
+
+            if(NOT EXISTS "${staging}/${file}" AND EXISTS "${pristine}/${file}")
+                get_filename_component(directory "${staging}/${file}" DIRECTORY)
+                file(COPY "${pristine}/${file}" DESTINATION "${directory}")
+            endif()
+
+            list(APPEND changed "${file}")
+        endforeach()
+
+        execute_process(COMMAND "${PATCH_PROGRAM}" -s -p1 -d "${staging}" -i "${patch}" RESULT_VARIABLE result)
+
+        if(NOT result EQUAL 0)
+            message(FATAL_ERROR "${patch} does not apply to LLVM ${commit}")
         endif()
-
-        list(APPEND patched "${target}")
     endforeach()
 
-    execute_process(COMMAND "${PATCH_PROGRAM}" -s -p1 -d "${staging}" -i "${patch}" RESULT_VARIABLE result)
-
-    if(NOT result EQUAL 0)
-        message(FATAL_ERROR "${patch} does not apply to LLVM ${commit}")
-    endif()
-endforeach()
-
-file(GLOB_RECURSE overlay RELATIVE "${OVERLAY}" "${OVERLAY}/*")
-
-# DOS64's files end without a newline, as its style has it; LLVM's warns about that, so they get one here.
-foreach(file IN LISTS overlay)
-    file(READ "${OVERLAY}/${file}" contents)
-
-    if(NOT contents MATCHES "\n$")
-        string(APPEND contents "\n")
+    # DOS64's files end without a newline, as its style has it; LLVM's warns about that, so they get one here.
+    if(EXISTS "${overlay}")
+        file(GLOB_RECURSE added RELATIVE "${overlay}" "${overlay}/*")
+    else()
+        set(added "")
     endif()
 
-    file(WRITE "${staging}/${file}" "${contents}")
-    list(APPEND patched "${file}")
-endforeach()
+    foreach(file IN LISTS added)
+        file(READ "${overlay}/${file}" contents)
 
-if(patched)
-    list(REMOVE_DUPLICATES patched)
-endif()
-
-foreach(file IN LISTS patched)
-    get_filename_component(directory "${DESTINATION}/libc/${file}" DIRECTORY)
-    file(MAKE_DIRECTORY "${directory}")
-    file(COPY_FILE "${staging}/${file}" "${DESTINATION}/libc/${file}" ONLY_IF_DIFFERENT)
-endforeach()
-
-# Files patched or added last time but not now go back to what LLVM has, or away.
-set(list_file "${DESTINATION}/libc/.dos64-files")
-set(before "")
-
-if(EXISTS "${list_file}")
-    file(STRINGS "${list_file}" before)
-endif()
-
-foreach(file IN LISTS before)
-    if(NOT file IN_LIST patched)
-        if(EXISTS "${SOURCE}/libc/${file}")
-            file(COPY_FILE "${SOURCE}/libc/${file}" "${DESTINATION}/libc/${file}" ONLY_IF_DIFFERENT)
-        else()
-            file(REMOVE "${DESTINATION}/libc/${file}")
+        if(NOT contents MATCHES "\n$")
+            string(APPEND contents "\n")
         endif()
+
+        file(WRITE "${staging}/${file}" "${contents}")
+        list(APPEND changed "${file}")
+    endforeach()
+
+    if(changed)
+        list(REMOVE_DUPLICATES changed)
     endif()
+
+    foreach(file IN LISTS changed)
+        get_filename_component(directory "${target}/${file}" DIRECTORY)
+        file(MAKE_DIRECTORY "${directory}")
+        file(COPY_FILE "${staging}/${file}" "${target}/${file}" ONLY_IF_DIFFERENT)
+    endforeach()
+
+    # Files patched or added last time but not now go back to what LLVM has, or away.
+    set(list_file "${target}/.dos64-files")
+    set(before "")
+
+    if(EXISTS "${list_file}")
+        file(STRINGS "${list_file}" before)
+    endif()
+
+    foreach(file IN LISTS before)
+        if(NOT file IN_LIST changed)
+            if(EXISTS "${pristine}/${file}")
+                file(COPY_FILE "${pristine}/${file}" "${target}/${file}" ONLY_IF_DIFFERENT)
+            else()
+                file(REMOVE "${target}/${file}")
+            endif()
+        endif()
+    endforeach()
+
+    list(JOIN changed "\n" listed)
+    file(WRITE "${list_file}" "${listed}")
+    file(REMOVE_RECURSE "${staging}")
 endforeach()
-
-list(JOIN patched "\n" listed)
-file(WRITE "${list_file}" "${listed}")
-
-file(REMOVE_RECURSE "${staging}")
