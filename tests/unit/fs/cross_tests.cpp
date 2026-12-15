@@ -21,7 +21,7 @@
  * @brief Unit tests where other systems read what DOS64 writes: mtools for FAT, 7-Zip for ISO9660, Linux for exFAT.
  *
  * The opposite direction, DOS64 reading what other tools write, is in the tests of each driver. The exFAT test mounts a
- *  * loop device through udisks, which needs a desktop session, so it runs only when DOS64_TEST_UDISKS=1 is set.
+ * loop device through udisks, which needs a desktop session, so it runs only when DOS64_TEST_UDISKS=1 is set.
  */
 
 #include <cstdlib>
