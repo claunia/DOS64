@@ -47,6 +47,25 @@ function(dos64_add_program target)
 endfunction()
 
 # Virtual address the kernel image is linked at and mapped to.
+# A DLL for native programs, with its import library at <binary dir>/<target>.lib. CMake's generic platform has no
+# shared libraries, so the DLL is an executable target linked with -shared. Programs link the import library with
+# dos64_link_library().
+function(dos64_add_library target)
+    add_executable(${target} ${ARGN})
+    set_target_properties(${target} PROPERTIES SUFFIX ".DLL")
+    set(implib "${CMAKE_CURRENT_BINARY_DIR}/${target}.lib")
+    target_link_options(${target} PRIVATE -shared "LINKER:--subsystem,console" "LINKER:--entry,dos64_dll_start"
+                        "LINKER:--dynamicbase" "LINKER:--out-implib,${implib}")
+    set_target_properties(${target} PROPERTIES DOS64_IMPORT_LIBRARY "${implib}")
+endfunction()
+
+function(dos64_link_library target library)
+    get_target_property(implib ${library} DOS64_IMPORT_LIBRARY)
+    # A link option rather than a library: Ninja does not know the DLL's link step makes the import library.
+    add_dependencies(${target} ${library})
+    target_link_options(${target} PRIVATE "${implib}")
+endfunction()
+
 set(DOS64_KERNEL_BASE 0xFFFFFFFF80000000)
 
 # Adds the kernel image: a PE32+ image with the native subsystem, linked at DOS64_KERNEL_BASE, entered at
