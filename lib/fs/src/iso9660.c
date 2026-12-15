@@ -31,6 +31,8 @@
 #include <fs/fs.h>
 #include <fs/names.h>
 
+#include "aliases.h"
+
 #define BLOCK_SIZE 2048
 
 #define FLAG_HIDDEN     0x01
@@ -67,10 +69,7 @@ struct fs_dir
     uint8_t    *block;
     uint32_t    cached;  ///< Logical block held in block, or UINT32_MAX.
 
-    // The short names given so far in this listing, for making aliases.
-    uint8_t *taken;
-    uint32_t taken_count;
-    uint32_t taken_capacity;
+    fs_alias_list aliases;  ///< The short names given so far in this listing.
 };
 
 typedef struct
@@ -350,14 +349,13 @@ static fs_status iso_dir_open(fs_volume *volume, const fs_entry *directory, fs_d
 
     if(!d) return FS_NO_MEMORY;
 
-    d->volume      = v;
-    d->extent      = (uint32_t)directory->id;
-    d->size        = (uint32_t)directory->size;
-    d->offset      = 0;
-    d->cached      = UINT32_MAX;
-    d->taken       = NULL;
-    d->taken_count = d->taken_capacity = 0;
-    d->block                           = allocate(v, BLOCK_SIZE);
+    d->volume  = v;
+    d->extent  = (uint32_t)directory->id;
+    d->size    = (uint32_t)directory->size;
+    d->offset  = 0;
+    d->cached  = UINT32_MAX;
+    d->aliases = (fs_alias_list){NULL, 0, 0};
+    d->block   = allocate(v, BLOCK_SIZE);
 
     if(!d->block)
     {
@@ -386,51 +384,9 @@ static fs_status iso_dir_open(fs_volume *volume, const fs_entry *directory, fs_d
     return FS_OK;
 }
 
-static bool alias_taken(void *context, const uint8_t name[FS_SHORT_NAME])
-{
-    const fs_dir *d = context;
-
-    for(uint32_t i = 0; i < d->taken_count; i++)
-        if(!base_memcmp(d->taken + (size_t)i * FS_SHORT_NAME, name, FS_SHORT_NAME)) return true;
-
-    return false;
-}
-
-/**
- * Gives an entry its short name: @p candidate (the name, or the ISO9660 name under Rock Ridge) in upper case when it
- * is a valid 8.3 name not given yet, otherwise an alias of the name with a numeric tail. Directories are read in order,
- * so the names given before are always the same ones.
- */
+/** The short name of an entry: @p candidate (its name, or its ISO9660 name under Rock Ridge), or an alias. */
 static fs_status give_short_name(fs_dir *d, fs_entry *entry, const char *candidate)
-{
-    const nls_codepage *codepage = d->volume->common.device.codepage;
-    uint8_t             name[FS_SHORT_NAME];
-
-    if(entry->name[0] == '.' && (!entry->name[1] || (entry->name[1] == '.' && !entry->name[2]))) return FS_OK;
-
-    if((!fs_short_name_parse(candidate, codepage, name) || alias_taken(d, name)) &&
-       !fs_alias_make(entry->name, codepage, alias_taken, d, name))
-        return FS_OK;
-
-    if(d->taken_count == d->taken_capacity)
-    {
-        uint32_t capacity = d->taken_capacity ? d->taken_capacity * 2 : 32;
-        uint8_t *taken    = allocate(d->volume, (size_t)capacity * FS_SHORT_NAME);
-
-        if(!taken) return FS_NO_MEMORY;
-
-        if(d->taken) base_memcpy(taken, d->taken, (size_t)d->taken_count * FS_SHORT_NAME);
-
-        release(d->volume, d->taken);
-        d->taken          = taken;
-        d->taken_capacity = capacity;
-    }
-
-    base_memcpy(d->taken + (size_t)d->taken_count++ * FS_SHORT_NAME, name, FS_SHORT_NAME);
-    fs_short_name_format(name, codepage, entry->short_name, sizeof(entry->short_name));
-
-    return FS_OK;
-}
+{ return fs_alias_give(&d->aliases, &d->volume->common.device, entry, candidate); }
 
 /** Steps to the next directory record, and tells where it is in the directory. */
 static fs_status next_record(fs_dir *d, const uint8_t **record, uint32_t *position)
@@ -541,7 +497,7 @@ static fs_status iso_dir_read(fs_dir *d, fs_entry *entry)
 
 static void iso_dir_close(fs_dir *d)
 {
-    release(d->volume, d->taken);
+    fs_alias_list_free(&d->aliases, &d->volume->common.device);
     release(d->volume, d->block);
     release(d->volume, d);
 }
@@ -550,7 +506,8 @@ static void iso_dir_close(fs_dir *d)
 static fs_status gather_extents(fs_file *f, const fs_entry *entry)
 {
     fs_dir d = {
-        f->volume, (uint32_t)entry->parent, UINT32_MAX, (uint32_t)entry->position, f->block, UINT32_MAX, NULL, 0, 0};
+        f->volume, (uint32_t)entry->parent, UINT32_MAX, (uint32_t)entry->position, f->block, UINT32_MAX, {NULL, 0, 0}
+    };
     uint32_t       capacity = 0;
     uint64_t       total    = 0;
     const uint8_t *r;

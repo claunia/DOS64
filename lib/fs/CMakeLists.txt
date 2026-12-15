@@ -19,7 +19,15 @@
 #
 # lib/fs: file names, paths and the FAT, exFAT and ISO9660 filesystems.
 
-add_library(dos64_fs STATIC src/fat.c src/eltorito.c src/fat_format.c src/fs.c src/iso9660.c src/names.c src/path.c)
+add_library(dos64_fs STATIC
+    src/aliases.c
+    src/eltorito.c
+    src/fat.c
+    src/fat_format.c
+    src/fs.c
+    src/iso9660.c
+    src/names.c
+    src/path.c)
 target_include_directories(dos64_fs PUBLIC include)
 target_link_libraries(dos64_fs PUBLIC dos64_base dos64_nls)
 
