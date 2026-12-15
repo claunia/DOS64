@@ -171,7 +171,10 @@ extern "C"
         fs_status (*set_attributes)(fs_volume *volume, const fs_entry *entry, uint8_t attributes);
         fs_status (*set_times)(fs_volume *volume, const fs_entry *entry, const fs_time *created,
                                const fs_time *modified, const fs_time *accessed);
+        /** Sets the volume label, UTF-8; an empty label removes it. */
         fs_status (*set_label)(fs_volume *volume, const char *label);
+        fs_status (*set_serial)(fs_volume *volume, uint32_t serial);
+        /** Writes what the driver keeps in memory, such as the FAT32 free cluster count. Unmounting does not. */
         fs_status (*flush)(fs_volume *volume);
     };
 

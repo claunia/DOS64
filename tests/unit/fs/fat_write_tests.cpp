@@ -281,6 +281,53 @@ TEST_P(FatWrite, ReadOnlyDevices)
     fs_unmount(read_only);
 }
 
+TEST_P(FatWrite, LabelAndSerial)
+{
+    fs_volume_info info;
+
+    EXPECT_EQ(d()->set_label(volume, "bad.label"), FS_NAME_INVALID);
+    EXPECT_EQ(d()->set_label(volume, "twelve chars"), FS_NAME_INVALID);
+    ASSERT_EQ(d()->set_label(volume, "Café Disk"), FS_OK);
+    ASSERT_EQ(d()->set_serial(volume, 0xCAFEF00D), FS_OK);
+
+    mount();
+
+    ASSERT_EQ(d()->info(volume, &info), FS_OK);
+    EXPECT_STREQ(info.label, "CAFÉ DISK");
+    EXPECT_EQ(info.serial, 0xCAFEF00Du);
+
+    // fsck.fat 4.2 refuses label bytes from 0x80 up, which DOS allows.
+    ASSERT_EQ(d()->set_label(volume, "DOS64 TEST"), FS_OK);
+    EXPECT_TRUE(fsck_clean()) << "the boot sector and its backup agree";
+
+    ASSERT_EQ(d()->set_label(volume, ""), FS_OK);
+    mount();
+    ASSERT_EQ(d()->info(volume, &info), FS_OK);
+    EXPECT_STREQ(info.label, "");
+
+    // A label entry is created where there was none.
+    ASSERT_EQ(d()->set_label(volume, "AGAIN"), FS_OK);
+    mount();
+    ASSERT_EQ(d()->info(volume, &info), FS_OK);
+    EXPECT_STREQ(info.label, "AGAIN");
+    EXPECT_TRUE(fsck_clean());
+}
+
+TEST_P(FatWrite, FreeCountAfterFlush)
+{
+    fs_volume_info before, after;
+
+    ASSERT_EQ(d()->info(volume, &before), FS_OK);
+    write_file(root, "BIG2.BIN", pattern(150000, 3));
+    ASSERT_EQ(d()->flush(volume), FS_OK);
+
+    mount();
+
+    ASSERT_EQ(d()->info(volume, &after), FS_OK);
+    EXPECT_EQ(after.free_clusters, before.free_clusters - (150000 + after.cluster_size - 1) / after.cluster_size);
+    EXPECT_TRUE(fsck_clean()) << "FSInfo holds the right count";
+}
+
 INSTANTIATE_TEST_SUITE_P(Images, FatWrite, ::testing::Values("fat12.img", "fat16.img", "fat32.img"));
 
 TEST(FatWriteLimits, FullDiskAndFullRoot)

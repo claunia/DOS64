@@ -54,14 +54,16 @@ typedef struct
     uint32_t  root_cluster;  ///< FAT32.
     uint32_t  fsinfo_sector;
     uint32_t  serial;
-    char      label[12];
+    char      label[64];    ///< UTF-8.
+    uint32_t  extended;     ///< Offset of the extended boot record in the boot sector, 0 when absent.
+    uint32_t  backup_boot;  ///< FAT32 backup boot sector, 0 when absent.
 
     uint8_t *fat_cache;
     uint64_t fat_cached;  ///< FAT sector held in fat_cache, or UINT64_MAX.
 
     uint32_t next_free;     ///< Where to look for a free cluster first.
     int64_t  free_count;    ///< Free clusters, or -1 when not known.
-    bool     fsinfo_stale;  ///< The FAT32 FSInfo free count was marked unknown.
+    bool     fsinfo_dirty;  ///< The FAT changed since FSInfo was last written; on disk its count is unknown.
 } fat_volume;
 
 struct fs_dir
@@ -208,14 +210,14 @@ static bool fat_set_byte(fat_volume *v, uint64_t offset, uint8_t value)
 }
 
 /**
- * Marks the FAT32 FSInfo free cluster count as unknown before the first change to the FAT, so that a volume left
- * without a later flush never claims a wrong count.
+ * Marks the FAT32 FSInfo free cluster count as unknown before the first change to the FAT since the last flush, so
+ * that a volume left without a flush never claims a wrong count.
  */
 static void fsinfo_mark_stale(fat_volume *v)
 {
-    if(v->type != 32 || v->fsinfo_stale) return;
+    if(v->type != 32 || v->fsinfo_dirty) return;
 
-    v->fsinfo_stale = true;
+    v->fsinfo_dirty = true;
 
     if(v->fsinfo_sector == 0 || v->fsinfo_sector == 0xFFFF) return;
 
@@ -1502,6 +1504,32 @@ static void fat_file_close(fs_file *f)
     release(f->volume, f);
 }
 
+/** Counts the free clusters when the count is not known yet. */
+static fs_status count_free(fat_volume *v)
+{
+    if(v->free_count >= 0) return FS_OK;
+
+    int64_t count = 0;
+
+    for(uint32_t c = 2; c <= v->clusters + 1; c++)
+    {
+        uint32_t  value;
+        fs_status status = fat_get(v, c, &value);
+
+        if(status != FS_OK)
+        {
+            v->free_count = 0;
+            return status;
+        }
+
+        if(!value) count++;
+    }
+
+    v->free_count = count;
+
+    return FS_OK;
+}
+
 static fs_status fat_info(fs_volume *volume, fs_volume_info *info)
 {
     fat_volume *v = (fat_volume *)volume;
@@ -1517,17 +1545,11 @@ static fs_status fat_info(fs_volume *volume, fs_volume_info *info)
     info->cluster_size = v->cluster_size;
     info->clusters     = v->clusters;
 
-    for(uint32_t c = 2; c <= v->clusters + 1; c++)
-    {
-        uint32_t  value;
-        fs_status status = fat_get(v, c, &value);
+    fs_status status = count_free(v);
 
-        if(status != FS_OK) return status;
+    info->free_clusters = (uint64_t)v->free_count;
 
-        if(!value) info->free_clusters++;
-    }
-
-    return FS_OK;
+    return status;
 }
 
 /** The volume label, from the root directory's label entry or else the boot sector. */
@@ -1575,6 +1597,228 @@ static void read_label(fat_volume *v, const uint8_t *boot_label)
 
     text[n] = '\0';
     base_strlcpy(v->label, text, sizeof(v->label));
+}
+
+/** Rewrites the boot sector, and the FAT32 backup boot sector, through @p change. */
+static fs_status boot_update(fat_volume *v, void (*change)(fat_volume *v, uint8_t *boot, const void *context),
+                             const void *context)
+{
+    uint8_t *boot = allocate(v, v->bytes_per_sector);
+
+    if(!boot) return FS_NO_MEMORY;
+
+    fs_status status    = FS_OK;
+    uint32_t  copies[2] = {0, v->backup_boot};
+
+    for(uint32_t i = 0; i < 2 && status == FS_OK; i++)
+    {
+        if(i && !copies[i]) break;
+
+        if(!read_sectors(v, copies[i], 1, boot))
+            status = FS_IO_ERROR;
+        else
+        {
+            change(v, boot, context);
+
+            if(!write_sectors(v, copies[i], 1, boot)) status = FS_IO_ERROR;
+        }
+    }
+
+    release(v, boot);
+
+    return status;
+}
+
+static void put_boot_label(fat_volume *v, uint8_t *boot, const void *context)
+{ base_memcpy(boot + v->extended + 7, context, 11); }
+
+static void put_boot_serial(fat_volume *v, uint8_t *boot, const void *context)
+{ put32(boot + v->extended + 3, *(const uint32_t *)context); }
+
+static void put_label_entry(fat_volume *v, uint8_t *e, const void *context)
+{
+    entry_data data;
+
+    base_memset(&data, 0, sizeof(data));
+    data.attributes = FS_ATTR_VOLUME;
+    now(v, &data.modified);
+    fill_short(v, e, context, &data);
+}
+
+/**
+ * Converts a label to its 11 bytes: upper case in the OEM code page, padded with spaces. Labels take the characters of
+ * short names and spaces, but no dot.
+ */
+static fs_status label_bytes(fat_volume *v, const char *label, uint8_t out[FS_SHORT_NAME])
+{
+    const nls_codepage *codepage = v->common.device.codepage;
+    size_t              length = base_strlen(label), n = 0;
+
+    base_memset(out, ' ', FS_SHORT_NAME);
+
+    for(size_t i = 0; i < length;)
+    {
+        uint32_t character;
+        uint8_t  byte;
+        size_t   used = nls_utf8_decode(label + i, length - i, &character);
+
+        if(!used || !nls_unicode_to_byte(codepage, character, &byte)) return FS_NAME_INVALID;
+
+        byte = nls_byte_upper(codepage, byte);
+
+        if((!fs_short_char_valid(byte) && byte != ' ') || n == FS_SHORT_NAME) return FS_NAME_INVALID;
+
+        out[n++] = byte;
+        i += used;
+    }
+
+    if(out[0] == ' ' && n) return FS_NAME_INVALID;
+
+    if(out[0] == 0xE5) out[0] = 0x05;
+
+    return FS_OK;
+}
+
+/** Finds the label entry of the root directory. */
+static fs_status find_label(fs_dir *d, uint32_t *position)
+{
+    for(uint32_t i = 0;; i++)
+    {
+        uint8_t  *e;
+        fs_status status = dir_entry(d, i, &e);
+
+        if(status != FS_OK) return status == FS_END ? FS_NOT_FOUND : status;
+
+        if(e[0] == 0) return FS_NOT_FOUND;
+
+        if(e[0] != 0xE5 && (e[11] & 0x3F) != ATTR_LONG_NAME && (e[11] & FS_ATTR_VOLUME))
+        {
+            *position = i;
+            return FS_OK;
+        }
+    }
+}
+
+static void read_label(fat_volume *v, const uint8_t *boot_label);
+
+static fs_status fat_set_label(fs_volume *volume, const char *label)
+{
+    fat_volume *v = (fat_volume *)volume;
+    uint8_t     bytes[FS_SHORT_NAME];
+    fs_dir     *d;
+    uint32_t    position;
+
+    if(!writable(v)) return FS_READ_ONLY;
+
+    fs_status status = label_bytes(v, label, bytes);
+
+    if(status != FS_OK) return status;
+
+    bool empty = bytes[0] == ' ';
+
+    if((status = dir_open_cluster(v, 0, &d)) != FS_OK) return status;
+
+    status = find_label(d, &position);
+
+    if(status == FS_NOT_FOUND && !empty) status = find_free_run(d, 1, &position);
+
+    fat_dir_close(d);
+
+    if(status == FS_NOT_FOUND && empty)
+        status = FS_OK;
+    else if(status == FS_OK && empty)
+        status = delete_entries(v, 0, position);
+    else if(status == FS_OK)
+        status = update_entry(v, 0, position, put_label_entry, bytes);
+
+    if(status != FS_OK) return status;
+
+    if(v->extended)
+    {
+        static const uint8_t no_name[FS_SHORT_NAME] = {'N', 'O', ' ', 'N', 'A', 'M', 'E', ' ', ' ', ' ', ' '};
+
+        status = boot_update(v, put_boot_label, empty ? no_name : bytes);
+    }
+
+    v->label[0] = '\0';
+
+    if(!empty)
+    {
+        if(bytes[0] == 0x05) bytes[0] = 0xE5;
+
+        read_label(v, bytes);
+    }
+
+    return status;
+}
+
+static fs_status fat_set_serial(fs_volume *volume, uint32_t serial)
+{
+    fat_volume *v = (fat_volume *)volume;
+
+    if(!writable(v)) return FS_READ_ONLY;
+
+    if(!v->extended) return FS_UNSUPPORTED;
+
+    fs_status status = boot_update(v, put_boot_serial, &serial);
+
+    if(status == FS_OK) v->serial = serial;
+
+    return status;
+}
+
+/** Writes the FAT32 FSInfo sector with the free cluster count and the next free cluster hint. */
+static fs_status fat_flush(fs_volume *volume)
+{
+    fat_volume *v = (fat_volume *)volume;
+
+    if(!v->fsinfo_dirty || !writable(v)) return FS_OK;
+
+    v->fsinfo_dirty = false;
+
+    if(v->fsinfo_sector == 0 || v->fsinfo_sector == 0xFFFF) return FS_OK;
+
+    fs_status status = count_free(v);
+
+    if(status != FS_OK) return status;
+
+    uint8_t *sector = allocate(v, v->bytes_per_sector);
+
+    if(!sector) return FS_NO_MEMORY;
+
+    if(!read_sectors(v, v->fsinfo_sector, 1, sector))
+        status = FS_IO_ERROR;
+    else if(get32(sector) == 0x41615252 && get32(sector + 484) == 0x61417272)
+    {
+        put32(sector + 488, (uint32_t)v->free_count);
+        put32(sector + 492, v->next_free);
+
+        if(!write_sectors(v, v->fsinfo_sector, 1, sector)) status = FS_IO_ERROR;
+    }
+
+    release(v, sector);
+
+    return status;
+}
+
+/** Takes the free cluster count and the next free cluster hint from the FAT32 FSInfo sector when they look right. */
+static void read_fsinfo(fat_volume *v)
+{
+    if(v->type != 32 || v->fsinfo_sector == 0 || v->fsinfo_sector == 0xFFFF) return;
+
+    uint8_t *sector = allocate(v, v->bytes_per_sector);
+
+    if(!sector) return;
+
+    if(read_sectors(v, v->fsinfo_sector, 1, sector) && get32(sector) == 0x41615252 && get32(sector + 484) == 0x61417272)
+    {
+        uint32_t count = get32(sector + 488), hint = get32(sector + 492);
+
+        if(count <= v->clusters) v->free_count = count;
+        if(valid_cluster(v, hint)) v->next_free = hint;
+    }
+
+    release(v, sector);
 }
 
 static fs_status fat_mount(const fs_device *device, fs_volume **volume)
@@ -1649,7 +1893,10 @@ static fs_status fat_mount(const fs_device *device, fs_volume **volume)
     {
         v->root_cluster  = get32(boot + 44);
         v->fsinfo_sector = get16(boot + 48);
+        v->backup_boot   = get16(boot + 50);
         extended         = boot + 64;
+
+        if(v->backup_boot == 0xFFFF || v->backup_boot >= reserved) v->backup_boot = 0;
 
         if(roots || !valid_cluster(v, v->root_cluster))
         {
@@ -1686,12 +1933,14 @@ static fs_status fat_mount(const fs_device *device, fs_volume **volume)
 
     if(extended[2] == 0x29)
     {
-        v->serial = get32(extended + 3);
+        v->extended = (uint32_t)(extended - boot);
+        v->serial   = get32(extended + 3);
         base_memcpy(label, extended + 7, 11);
     }
 
     device->free(boot);
     read_label(v, label);
+    read_fsinfo(v);
 
     *volume = &v->common;
 
@@ -1725,4 +1974,7 @@ const fs_driver fs_fat_driver = {
     .rename         = fat_rename,
     .set_attributes = fat_set_attributes,
     .set_times      = fat_set_times,
+    .set_label      = fat_set_label,
+    .set_serial     = fat_set_serial,
+    .flush          = fat_flush,
 };
