@@ -121,4 +121,14 @@ PY
     xorriso -as mkisofs -quiet -J -R -rr_reloc_dir RR_MOVED -V DOS64CD -o "$out/rockridge.iso" -graft-points \
         "/=$content" "/Deep Tree=$deep" > /dev/null 2>&1
     rm -rf "$deep"
+
+    # El Torito: a BIOS image without emulation, then an EFI image (a FAT floppy) in a section of its own.
+    boot="$(mktemp -d)"
+    mkdir "$boot/boot"
+    python3 -c 'import sys; sys.stdout.buffer.write(bytes(i % 256 for i in range(2048)))' > "$boot/boot/bios.bin"
+    mkfs.fat -C -i 12345678 "$boot/boot/efi.img" 1440 > /dev/null 2>&1
+    rm -f "$out/eltorito.iso"
+    xorriso -as mkisofs -quiet --norock -V ELTORITO -b boot/bios.bin -no-emul-boot -boot-load-size 4 \
+        -eltorito-alt-boot -e boot/efi.img -no-emul-boot -o "$out/eltorito.iso" "$boot" > /dev/null 2>&1
+    rm -rf "$boot"
 fi

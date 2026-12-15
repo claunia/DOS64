@@ -22,7 +22,7 @@
 set(DOS64_FS_IMAGES "${CMAKE_CURRENT_BINARY_DIR}/images")
 
 add_custom_command(OUTPUT "${DOS64_FS_IMAGES}/fat32.img" "${DOS64_FS_IMAGES}/plain.iso"
-    "${DOS64_FS_IMAGES}/joliet.iso" "${DOS64_FS_IMAGES}/rockridge.iso"
+    "${DOS64_FS_IMAGES}/joliet.iso" "${DOS64_FS_IMAGES}/rockridge.iso" "${DOS64_FS_IMAGES}/eltorito.iso"
     COMMAND "${CMAKE_CURRENT_SOURCE_DIR}/images/make-images.sh" "${DOS64_FS_IMAGES}"
     DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/images/make-images.sh"
     COMMENT "Building filesystem test images"
@@ -30,7 +30,14 @@ add_custom_command(OUTPUT "${DOS64_FS_IMAGES}/fat32.img" "${DOS64_FS_IMAGES}/pla
 add_custom_target(fs_test_images DEPENDS "${DOS64_FS_IMAGES}/fat32.img")
 
 dos64_add_unit_test(fs_tests
-    SOURCES fat_format_tests.cpp fat_tests.cpp fat_write_tests.cpp iso9660_tests.cpp names_tests.cpp path_tests.cpp
+    SOURCES
+        eltorito_tests.cpp
+        fat_format_tests.cpp
+        fat_tests.cpp
+        fat_write_tests.cpp
+        iso9660_tests.cpp
+        names_tests.cpp
+        path_tests.cpp
     LIBRARIES dos64_fs)
 target_compile_definitions(fs_tests PRIVATE DOS64_FS_IMAGES="${DOS64_FS_IMAGES}")
 add_dependencies(fs_tests fs_test_images)
