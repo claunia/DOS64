@@ -189,6 +189,8 @@ throws and catches an exception.
 - [ ] `FILES`, `BUFFERS`, `LASTDRIVE`, `BREAK`, `STACKS`, `DOS` (the last two ignored)
 - [ ] `SET`, `COUNTRY`, `NUMLOCK`, `SWITCHES`
 - [ ] `DEVICE` and `DEVICEHIGH`: load PE32+ `.SYS` drivers
+- [ ] `DEVLOAD`: loads a `.SYS` driver from the command line after boot, with its arguments, through a driver loading
+      syscall that `DEVICE` shares; block drivers get the next free drive letters, character devices their names
 - [ ] `INSTALL` and `INSTALLHIGH`
 - [ ] `SHELL` and the default shell; running `AUTOEXEC.BAT`
 - [ ] Menus: `[MENU]`, `[COMMON]`, `MENUITEM`, `MENUDEFAULT`, `MENUCOLOR`, `SUBMENU`, `INCLUDE`; `%CONFIG%`
