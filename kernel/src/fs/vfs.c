@@ -38,7 +38,7 @@ typedef struct
     char          directory[FS_PATH_MAX];
 } mounted_drive;
 
-static const fs_driver *const drivers[] = {&fs_fat_driver, &fs_iso9660_driver, NULL};
+static const fs_driver *const drivers[] = {&fs_fat_driver, &fs_exfat_driver, &fs_iso9660_driver, NULL};
 
 static mounted_drive mounts[DRIVE_COUNT];
 static int           current_drive;
