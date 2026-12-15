@@ -25,6 +25,8 @@
 #   disk     boots build/<preset>/images/dos64.img from an AHCI hard disk
 #   cdrom    boots build/<preset>/images/dos64.iso from an AHCI CD-ROM drive
 #   floppy   boots build/<preset>/images/dos64-floppy.img, attached as a USB drive because OVMF has no floppy driver
+#   storage  boots dos64.img like disk, with the M4 test disks (see tests/lemu/m4-storage) and dos64.iso on the same
+#            AHCI controller
 #
 # Environment:
 #   LEMU_QEMU   LEMU's qemu-system-x86_64 (default: qemu-system-x86_64 from PATH; a stock QEMU runs the VM, but the
@@ -43,7 +45,7 @@ root="$(git -C "$(dirname "$0")" rev-parse --show-toplevel)"
 variant="${1:-}"
 
 if [ -z "$variant" ]; then
-    sed -n '20,38p' "$0"
+    sed -n '20,40p' "$0"
     exit 2
 fi
 
@@ -80,6 +82,21 @@ case "$variant" in
     cdrom)
         args+=(-drive "if=none,id=cd0,format=raw,media=cdrom,readonly=on,file=$images/dos64.iso"
             -device ide-cd,drive=cd0,bus=ahci.0)
+        ;;
+    storage)
+        for extra in m4-mbr.img m4-gpt.img; do
+            if [ ! -f "$state/$extra" ]; then
+                echo "run-vm.sh: $state/$extra is missing; run tests/lemu/m4-storage/make-disks.sh first" >&2
+                exit 1
+            fi
+        done
+
+        args+=(-drive "if=none,id=disk0,format=raw,file=$images/dos64.img"
+            -device ide-hd,drive=disk0,bus=ahci.0,bootindex=0
+            -drive "if=none,id=disk1,format=raw,file=$state/m4-mbr.img" -device ide-hd,drive=disk1,bus=ahci.1
+            -drive "if=none,id=disk2,format=raw,file=$state/m4-gpt.img" -device ide-hd,drive=disk2,bus=ahci.2
+            -drive "if=none,id=cd0,format=raw,media=cdrom,readonly=on,file=$images/dos64.iso"
+            -device ide-cd,drive=cd0,bus=ahci.3)
         ;;
     floppy)
         args+=(-drive "if=none,id=fd0,format=raw,file=$images/dos64-floppy.img"

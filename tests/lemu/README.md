@@ -41,6 +41,7 @@ tests/lemu/vms/run-vm.sh disk -S &
 | `disk`   | `dos64.img` on an AHCI hard disk
 | `cdrom`  | `dos64.iso` on an AHCI CD-ROM drive
 | `floppy` | `dos64-floppy.img` on a USB drive, since OVMF has no floppy driver
+| `storage` | `dos64.img` plus the M4 test disks and `dos64.iso`, all on one AHCI controller
 
 Each VM is named `dos64-<variant>`. Extra arguments go to QEMU: `-S` starts the VM paused, so that nothing is missed
 before the agent attaches. `DISPLAY_UI=sdl` opens a window.
@@ -67,3 +68,4 @@ Each milestone has a folder with a `README.md` giving its steps and expected res
 | [m1-boot](m1-boot/)        | M1: the loader starts the kernel
 | [m2-kernel](m2-kernel/)    | M2: kernel core, debug monitor, panic, restart and power off
 | [m3-console](m3-console/)  | M3: text screen, keyboard, CON line editing, screen dump
+| [m4-storage](m4-storage/)  | M4: AHCI disks and CD-ROM, MBR and GPT, drive letters, media change
