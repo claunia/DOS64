@@ -112,7 +112,10 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *system_table)
 
     status = memory_map_get(&map);
 
-    if(!EFI_ERROR(status)) status = info_create((uint32_t)MEMORY_DESCRIPTOR_COUNT(&map) + 64, &info);
+    // Room for the final map, which has a few more descriptors after the loader's own allocations.
+    uint32_t map_capacity = (uint32_t)MEMORY_DESCRIPTOR_COUNT(&map) + 64;
+
+    if(!EFI_ERROR(status)) status = info_create(map_capacity, &info);
 
     if(EFI_ERROR(status))
     {
@@ -127,7 +130,7 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *system_table)
     info_set_framebuffer(info, gop);
 
     dos64_memory_region *regions = (dos64_memory_region *)(info + 1);
-    uint32_t             count   = memory_map_convert(&map, regions, (uint32_t)MEMORY_DESCRIPTOR_COUNT(&map) + 64);
+    uint32_t             count   = memory_map_convert(&map, regions, map_capacity);
     uint64_t             free    = 0;
 
     for(uint32_t i = 0; i < count; i++)
@@ -142,6 +145,26 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *system_table)
     status = paging_build(&map, &kernel, &info->framebuffer, &tables);
 
     if(EFI_ERROR(status)) return fail(status);
+
+    log_info("leaving the boot services");
+
+    status = exit_boot_services(&map);
+
+    if(EFI_ERROR(status))
+    {
+        log_error("cannot leave the boot services: %s", efi_status_text(status));
+        return fail(status);
+    }
+
+    log_info("boot services left");
+
+    info->memory_map_count              = memory_map_convert(&map, regions, map_capacity);
+    info->memory_map_virtual            = DIRECT_MAP_BASE + (uint64_t)regions;
+    info->uefi_runtime_services_virtual = set_virtual_address_map(&map);
+
+    log_info("final memory map: %u regions", info->memory_map_count);
+
+    for(;;) __asm__ volatile("cli; hlt");
 
     return EFI_SUCCESS;
 }

@@ -153,4 +153,17 @@ void gop_select_mode(EFI_GRAPHICS_OUTPUT_PROTOCOL *gop, const loader_config *con
 EFI_STATUS paging_build(const efi_memory_map *map, const loaded_kernel *kernel, const dos64_framebuffer *framebuffer,
                         page_tables *tables);
 
+/**
+ * Takes the final memory map and leaves the boot services, retrying when the map changed in between. On success the
+ * boot services must not be used any more, and @p map holds the map that was current at exit.
+ */
+EFI_STATUS exit_boot_services(efi_memory_map *map);
+
+/**
+ * Moves the runtime services to their addresses in the direct map. Call after exit_boot_services(), while the
+ * firmware's identity mapping is still active.
+ * @return The virtual address of the runtime services table, or 0 when the firmware refused.
+ */
+uint64_t set_virtual_address_map(efi_memory_map *map);
+
 #endif  // DOS64_BOOT_LOADER_H

@@ -22,6 +22,7 @@
 dos64_add_efi_application(bootx64
     src/config.c
     src/efi.c
+    src/exit.c
     src/file.c
     src/gop.c
     src/info.c

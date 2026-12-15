@@ -45,7 +45,7 @@ an empty UEFI application that LEMU boots to its "hello" message on serial.
 - [x] Collect the memory map, GOP framebuffer, ACPI RSDP, SMBIOS and the boot device path
 - [x] GOP mode selection, with optional `\EFI\DOS64\LOADER.INI`
 - [x] Page tables: identity map for the transition, higher-half kernel, direct map
-- [ ] `ExitBootServices` with a memory-map retry loop, then `SetVirtualAddressMap`
+- [x] `ExitBootServices` with a memory-map retry loop, then `SetVirtualAddressMap`
 - [ ] Jump to the kernel entry. A stub kernel prints `DOS64` to serial and halts
 
 **Exit criteria:** in LEMU the loader logs every step and the stub kernel prints its message after exiting boot
