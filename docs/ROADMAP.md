@@ -468,6 +468,15 @@ hardware or feature does not apply).
 - [ ] Build `CLAMSCAN.EXE` and `SIGTOOL.EXE`; scanning files, directories and drives with a local database
 - [ ] Port libcurl and build `FRESHCLAM.EXE` for database updates over HTTPS (needs M15)
 - [ ] LEMU scenario: `CLAMSCAN` finds the EICAR test file with a database on a disk image; `FRESHCLAM` updates it
+- [ ] Keyboard event syscall for games: key presses and releases with their scan codes, and the modifier state
+- [ ] Add doomgeneric (GPL-2.0, the id Software source made portable) as `third_party/doomgeneric` and build it as
+      `DOOM.EXE`: mode 13h through `DOS64_SYS_VIDEO_MAP`, keyboard events, the timer; sound and music after M16
+- [ ] Bundle the shareware `DOOM1.WAD` (version 1.9) unmodified, after checking that its shareware license
+      (`LICENSE.DOC`, `VENDOR.DOC`) allows including it in DOS64; record the terms in decision D023
+- [ ] LEMU scenario: `DOOM` starts the shareware episode, plays the demo, and responds to the keyboard
+- [ ] Add MPlayer (GPL-2.0-or-later) as `third_party/mplayer` and port it with its built-in FFmpeg as `MPLAYER.EXE`:
+      video through the native mode or a VESA mode, audio through the M16 syscalls, no threads
+- [ ] LEMU scenario: `MPLAYER` plays a video file with sound, and LEMU's sound tool hears it
 
 **Exit criteria:** every program has a LEMU scenario, and every stub prints an accurate explanation.
 

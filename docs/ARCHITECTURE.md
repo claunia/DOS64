@@ -597,3 +597,11 @@ so D008 allows it), built with the SDK: `CLAMSCAN` scans files and drives and `F
 database over the network. MS-DOS's `MSAV` and its resident monitor `VSAFE` are not provided, under those names or
 any other. ClamAV 1.x needs Rust, so the SDK gains a Rust target first. `clamd` and on-access scanning have no place
 in a single-tasking system.
+
+### D023: DOOM and MPlayer are bundled
+
+2026-12-15. DOS64 ships `DOOM.EXE`, a native build of doomgeneric (the GPL-2.0 release of id Software's DOOM source,
+made portable), with the shareware `DOOM1.WAD` unmodified, and `MPLAYER.EXE`, a native port of MPlayer and its
+built-in FFmpeg. Both are separate programs (D008). The WAD is not free software: it is included only once its
+shareware terms are checked to allow it, and those terms are recorded here when they are. The original `DOOM.EXE`,
+a DOS/4GW program, also serves as a test of the native DPMI host (M13) for those who have it.
