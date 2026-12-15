@@ -21,7 +21,7 @@ endif()
 
 include(ExternalProject)
 
-set(DOS64_SDK_DIR "${CMAKE_BINARY_DIR}/sdk")
+set(DOS64_SDK_DIR "${CMAKE_BINARY_DIR}/sdk" CACHE INTERNAL "Where the SDK is built")
 set(DOS64_SYSROOT "${DOS64_SDK_DIR}/sysroot" CACHE INTERNAL "The DOS64 SDK's sysroot")
 set(DOS64_SDK_TOOLCHAIN "${CMAKE_CURRENT_SOURCE_DIR}/cmake/dos64-toolchain.cmake" CACHE INTERNAL "")
 set(llvm_project "${PROJECT_SOURCE_DIR}/third_party/llvm-project")
@@ -101,6 +101,8 @@ ExternalProject_Add(sdk-libc
     BUILD_COMMAND "${CMAKE_COMMAND}" --build . --target libc libm libc-startup
     INSTALL_COMMAND "${CMAKE_COMMAND}" --install .
     BUILD_ALWAYS ON
+    INSTALL_BYPRODUCTS "${DOS64_SYSROOT}/lib/libc.a" "${DOS64_SYSROOT}/lib/libm.a" "${DOS64_SYSROOT}/lib/crt1.o"
+                       "${DOS64_SYSROOT}/lib/dllcrt1.o"
     DEPENDS sdk-llvm-source sdk-headers)
 
 ExternalProject_Add(sdk-builtins
@@ -126,6 +128,7 @@ ExternalProject_Add(sdk-builtins
         "-DCOMPILER_RT_INSTALL_LIBRARY_DIR=${DOS64_SYSROOT}/lib"
         -DLLVM_INCLUDE_TESTS=OFF
     BUILD_ALWAYS ON
+    INSTALL_BYPRODUCTS "${DOS64_SYSROOT}/lib/libclang_rt.builtins-x86_64.a"
     DEPENDS sdk-libc)
 
 ExternalProject_Add(sdk-libdos64
@@ -134,6 +137,7 @@ ExternalProject_Add(sdk-libdos64
     DOWNLOAD_COMMAND ""
     CMAKE_ARGS ${sdk_cmake_args}
     BUILD_ALWAYS ON
+    INSTALL_BYPRODUCTS "${DOS64_SYSROOT}/lib/libdos64.a"
     DEPENDS sdk-libc)
 
 # libunwind is built as for Windows x64, whose ABI and object format DOS64 programs share, with DWARF unwind tables.
@@ -151,6 +155,7 @@ ExternalProject_Add(sdk-libunwind
         -DLIBUNWIND_INCLUDE_TESTS=OFF
         -DLLVM_INCLUDE_TESTS=OFF
     BUILD_ALWAYS ON
+    INSTALL_BYPRODUCTS "${DOS64_SYSROOT}/lib/libunwind.a"
     DEPENDS sdk-libc sdk-builtins)
 
 # libc++ and libc++abi on LLVM libc: static, without threads, the file system, a random device, time zones or wide
@@ -186,27 +191,50 @@ ExternalProject_Add(sdk-libcxx
         -DLIBCXXABI_INCLUDE_TESTS=OFF
         -DLLVM_INCLUDE_TESTS=OFF
     BUILD_ALWAYS ON
+    INSTALL_BYPRODUCTS "${DOS64_SYSROOT}/lib/libc++.a" "${DOS64_SYSROOT}/lib/libc++abi.a"
     DEPENDS sdk-libc sdk-builtins sdk-libunwind)
 
 add_custom_target(sdk ALL DEPENDS sdk-libc sdk-builtins sdk-libdos64 sdk-libunwind sdk-libcxx)
 
-# Programs built with the SDK, as a user of the SDK would build them: external projects with the toolchain file.
-function(dos64_add_sdk_sample name)
-    ExternalProject_Add(sdk-sample-${name}
-        SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/samples/${name}"
-        BINARY_DIR "${DOS64_SDK_DIR}/samples/${name}"
+# What programs link from the sysroot: when it changes, they are linked again.
+set(DOS64_SDK_LIBRARIES
+    "${DOS64_SYSROOT}/lib/libc.a" "${DOS64_SYSROOT}/lib/libm.a" "${DOS64_SYSROOT}/lib/crt1.o"
+    "${DOS64_SYSROOT}/lib/dllcrt1.o" "${DOS64_SYSROOT}/lib/libclang_rt.builtins-x86_64.a"
+    "${DOS64_SYSROOT}/lib/libdos64.a" "${DOS64_SYSROOT}/lib/libunwind.a" "${DOS64_SYSROOT}/lib/libc++.a"
+    "${DOS64_SYSROOT}/lib/libc++abi.a"
+    CACHE INTERNAL "")
+
+# Programs built with the SDK, as a user of the SDK would build them: external projects with the toolchain file. The
+# program in <directory> makes <output>, a path relative to its build directory.
+#
+#   dos64_add_sdk_program(<name> <directory> <output>)
+function(dos64_add_sdk_program name directory output)
+    set(binary "${DOS64_SDK_DIR}/programs/${name}")
+
+    ExternalProject_Add(sdk-program-${name}
+        SOURCE_DIR "${directory}"
+        BINARY_DIR "${binary}"
         DOWNLOAD_COMMAND ""
         CMAKE_ARGS "-DCMAKE_TOOLCHAIN_FILE=${DOS64_SDK_TOOLCHAIN}" "-DDOS64_SYSROOT=${DOS64_SYSROOT}"
                    -DCMAKE_BUILD_TYPE=Release
         INSTALL_COMMAND ""
         BUILD_ALWAYS ON
-        BUILD_BYPRODUCTS ${ARGN}
+        BUILD_BYPRODUCTS "${binary}/${output}"
         DEPENDS sdk)
+
+    # The build of an external project does not know of the sysroot: a changed library removes the program, which
+    # its build then links again.
+    ExternalProject_Add_Step(sdk-program-${name} relink
+        COMMAND "${CMAKE_COMMAND}" -E rm -f "${binary}/${output}"
+        DEPENDS ${DOS64_SDK_LIBRARIES}
+        DEPENDEES configure
+        DEPENDERS build)
 endfunction()
 
-dos64_add_sdk_sample(hello "${DOS64_SDK_DIR}/samples/hello/HELLO.EXE")
-dos64_stage_file(FILE "${DOS64_SDK_DIR}/samples/hello/HELLO.EXE" DESTINATION SAMPLES/HELLO.EXE DEPENDS sdk-sample-hello)
+dos64_add_sdk_program(hello "${CMAKE_CURRENT_SOURCE_DIR}/samples/hello" HELLO.EXE)
+dos64_stage_file(FILE "${DOS64_SDK_DIR}/programs/hello/HELLO.EXE" DESTINATION SAMPLES/HELLO.EXE
+                 DEPENDS sdk-program-hello)
 
-dos64_add_sdk_sample(hellocpp "${DOS64_SDK_DIR}/samples/hellocpp/HELLOCPP.EXE")
-dos64_stage_file(FILE "${DOS64_SDK_DIR}/samples/hellocpp/HELLOCPP.EXE" DESTINATION SAMPLES/HELLOCPP.EXE
-                 DEPENDS sdk-sample-hellocpp)
+dos64_add_sdk_program(hellocpp "${CMAKE_CURRENT_SOURCE_DIR}/samples/hellocpp" HELLOCPP.EXE)
+dos64_stage_file(FILE "${DOS64_SDK_DIR}/programs/hellocpp/HELLOCPP.EXE" DESTINATION SAMPLES/HELLOCPP.EXE
+                 DEPENDS sdk-program-hellocpp)
