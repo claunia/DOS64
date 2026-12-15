@@ -61,6 +61,7 @@
 #include "proc/files.h"
 #include "proc/handles.h"
 #include "proc/process.h"
+#include "proc/syscalls.h"
 
 const dos64_boot_info *boot_info;
 
@@ -117,6 +118,7 @@ __attribute__((ms_abi)) _Noreturn void kernel_entry(dos64_boot_info *info)
     handles_init();
     files_init();
     dirs_init();
+    drive_syscalls_init();
     pmm_init();
     vmm_init();
     framebuffer_map_write_combining();
