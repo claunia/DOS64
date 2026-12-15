@@ -98,7 +98,7 @@ console is drawn on a framebuffer.)
 - [x] MBR partitions, including extended and logical (parser in `lib/part`, unit tested)
 - [x] GPT partitions, including CRC checks
 - [x] RAM disk driver
-- [ ] Drive letter assignment in DOS order; boot drive from `BootInfo`
+- [x] Drive letter assignment in DOS order; boot drive from `BootInfo`
 
 **Exit criteria:** the kernel lists every disk, partition and CD-ROM in the LEMU VM, with drive letters in the right
 order, and reads sectors from each.

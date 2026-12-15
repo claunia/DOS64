@@ -1,0 +1,258 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * This file is part of DOS64.
+ * Copyright (c) 2026 Natalia Portillo.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+/**
+ * @file drives.c
+ * @brief Drive letters.
+ */
+
+#include <base/string.h>
+#include <part/part.h>
+
+#include "core/kernel.h"
+#include "core/log.h"
+#include "fs/drives.h"
+
+static drive drives[DRIVE_COUNT];
+static int   boot_drive = -1;
+
+const drive *drives_get(int index)
+{ return index >= 0 && index < DRIVE_COUNT && drives[index].kind != DRIVE_NONE ? &drives[index] : NULL; }
+
+int drives_boot(void) { return boot_drive; }
+
+/** True when DOS64 can use the partition: FAT, exFAT and EFI System types, or GPT basic data and EFI System. */
+static bool usable(const block_device *p)
+{
+    if(p->partition_type == PART_TYPE_GPT)
+        return !base_memcmp(p->partition_guid, part_guid_basic_data, 16) ||
+               !base_memcmp(p->partition_guid, part_guid_efi_system, 16);
+
+    return part_type_is_dos(p->partition_type);
+}
+
+static bool assigned(const block_device *device)
+{
+    for(int i = 0; i < DRIVE_COUNT; i++)
+        if(drives[i].device == device) return true;
+
+    return false;
+}
+
+int drives_add(drive_kind kind, block_device *device)
+{
+    for(int i = 2; i < DRIVE_COUNT; i++)
+        if(drives[i].kind == DRIVE_NONE)
+        {
+            drives[i] = (drive){kind, device};
+            return i;
+        }
+
+    return -1;
+}
+
+/** Usable partitions of @p disk, in table order, of the kind asked for. */
+static block_device *next_partition(block_device *disk, bool logical, block_device *after)
+{
+    block_device *best = NULL;
+
+    for(uint32_t i = 0; i < block_count(); i++)
+    {
+        block_device *p = block_get(i);
+
+        if(p->parent != disk || p->partition_logical != logical || !usable(p) || assigned(p)) continue;
+
+        if(after && p->partition_number <= after->partition_number) continue;
+
+        if(!best || p->partition_number < best->partition_number) best = p;
+    }
+
+    return best;
+}
+
+/** The partition DOS would call C: on this disk: the active usable primary partition, or else the first. */
+static block_device *first_primary(block_device *disk)
+{
+    if(disk->whole_volume) return assigned(disk) ? NULL : disk;
+
+    for(uint32_t i = 0; i < block_count(); i++)
+    {
+        block_device *p = block_get(i);
+
+        if(p->parent == disk && !p->partition_logical && p->partition_active && usable(p) && !assigned(p)) return p;
+    }
+
+    return next_partition(disk, false, NULL);
+}
+
+static uint64_t get64(const uint8_t *p)
+{
+    uint64_t v;
+
+    base_memcpy(&v, p, 8);
+
+    return v;
+}
+
+/** Finds the drive the loader's boot device path points to. */
+static void find_boot_drive(void)
+{
+    const uint8_t *path = boot_info->boot_device_path;
+    uint32_t       size = boot_info->boot_device_path_size;
+
+    for(uint32_t at = 0; at + 4 <= size;)
+    {
+        uint8_t  type    = path[at];
+        uint8_t  subtype = path[at + 1];
+        uint16_t length  = (uint16_t)(path[at + 2] | path[at + 3] << 8);
+
+        if(length < 4 || at + length > size || type == 0x7F) break;
+
+        // Media device path, hard drive: partition number, start, size, signature, MBR type, signature type.
+        if(type == 4 && subtype == 1 && length >= 42)
+        {
+            uint64_t       start     = get64(path + at + 8);
+            uint64_t       sectors   = get64(path + at + 16);
+            const uint8_t *signature = path + at + 24;
+            uint8_t        kind      = path[at + 41];
+
+            for(int i = 0; i < DRIVE_COUNT; i++)
+            {
+                block_device *d = drives[i].device;
+
+                if(!d || !d->parent || d->first_sector != start || d->sectors != sectors) continue;
+
+                uint32_t mbr;
+
+                base_memcpy(&mbr, signature, 4);
+
+                if((kind == 1 && d->parent->mbr_signature == mbr) ||
+                   (kind == 2 && !base_memcmp(d->partition_unique, signature, 16)))
+                {
+                    boot_drive = i;
+                    return;
+                }
+            }
+        }
+
+        // Media device path, CD-ROM: the El Torito boot image of a disc.
+        if(type == 4 && subtype == 2)
+            for(int i = 0; i < DRIVE_COUNT; i++)
+                if(drives[i].kind == DRIVE_CDROM)
+                {
+                    boot_drive = i;
+                    return;
+                }
+
+        at += length;
+    }
+}
+
+static const char *kind_name(drive_kind kind)
+{
+    switch(kind)
+    {
+        case DRIVE_FLOPPY:
+            return "floppy";
+        case DRIVE_FIXED:
+            return "fixed";
+        case DRIVE_CDROM:
+            return "CD-ROM";
+        case DRIVE_RAM:
+            return "RAM disk";
+        default:
+            return "none";
+    }
+}
+
+void drives_init(void)
+{
+    int next = 0;
+
+    base_memset(drives, 0, sizeof(drives));
+
+    for(uint32_t i = 0; i < block_count() && next < 2; i++)
+        if(block_get(i)->kind == BLOCK_FLOPPY) drives[next++] = (drive){DRIVE_FLOPPY, block_get(i)};
+
+    next = 2;
+
+    for(uint32_t i = 0; i < block_count() && next < DRIVE_COUNT; i++)
+    {
+        block_device *disk = block_get(i);
+        block_device *p    = disk->kind == BLOCK_DISK ? first_primary(disk) : NULL;
+
+        if(p) drives[next++] = (drive){DRIVE_FIXED, p};
+    }
+
+    for(uint32_t i = 0; i < block_count() && next < DRIVE_COUNT; i++)
+    {
+        block_device *disk = block_get(i);
+
+        if(disk->kind != BLOCK_DISK) continue;
+
+        for(block_device *p = next_partition(disk, true, NULL); p && next < DRIVE_COUNT;
+            p               = next_partition(disk, true, p))
+            drives[next++] = (drive){DRIVE_FIXED, p};
+    }
+
+    for(uint32_t i = 0; i < block_count() && next < DRIVE_COUNT; i++)
+    {
+        block_device *disk = block_get(i);
+
+        if(disk->kind != BLOCK_DISK) continue;
+
+        for(block_device *p = next_partition(disk, false, NULL); p && next < DRIVE_COUNT;
+            p               = next_partition(disk, false, p))
+            drives[next++] = (drive){DRIVE_FIXED, p};
+    }
+
+    for(uint32_t i = 0; i < block_count() && next < DRIVE_COUNT; i++)
+        if(block_get(i)->kind == BLOCK_CDROM) drives[next++] = (drive){DRIVE_CDROM, block_get(i)};
+
+    for(uint32_t i = 0; i < block_count() && next < DRIVE_COUNT; i++)
+        if(block_get(i)->kind == BLOCK_RAM) drives[next++] = (drive){DRIVE_RAM, block_get(i)};
+
+    find_boot_drive();
+
+    for(int i = 0; i < DRIVE_COUNT; i++)
+    {
+        const drive *d = drives_get(i);
+
+        if(!d) continue;
+
+        klog("drives", "%c: %s, %s, %llu MiB%s", 'A' + i, d->device->name, kind_name(d->kind),
+             (unsigned long long)(d->device->sectors * d->device->sector_size >> 20),
+             i == boot_drive ? ", boot drive" : "");
+    }
+
+    if(boot_drive < 0) klog("drives", "the boot drive was not found");
+}
+
+block_device *drives_parse(const char *text)
+{
+    char letter = (char)base_toupper((unsigned char)text[0]);
+
+    if(letter >= 'A' && letter <= 'Z' && (text[1] == '\0' || (text[1] == ':' && text[2] == '\0')))
+    {
+        const drive *d = drives_get(letter - 'A');
+
+        return d ? d->device : NULL;
+    }
+
+    return block_find(text);
+}

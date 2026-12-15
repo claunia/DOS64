@@ -83,6 +83,7 @@ void block_scan_partitions(block_device *disk)
 
         p->partition_type    = e->type;
         p->partition_logical = e->logical;
+        p->partition_active  = e->active;
         base_memcpy(p->partition_guid, e->type_guid, 16);
         base_memcpy(p->partition_unique, e->unique_guid, 16);
 

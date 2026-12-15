@@ -48,6 +48,7 @@
 #include "dev/rtc.h"
 #include "dev/serial.h"
 #include "dev/timer.h"
+#include "fs/drives.h"
 #include "mm/kheap.h"
 #include "mm/pmm.h"
 #include "mm/vmm.h"
@@ -122,6 +123,8 @@ __attribute__((ms_abi)) _Noreturn void kernel_entry(dos64_boot_info *info)
 
         if(disk->kind == BLOCK_DISK) block_scan_partitions(disk);
     }
+
+    drives_init();
 
     if(screen_init()) klog("console", "text screen %ux%u", screen_columns(), screen_rows());
 

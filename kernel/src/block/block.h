@@ -103,6 +103,7 @@ struct block_device
     uint8_t       partition_guid[16];    ///< GPT partition type GUID.
     uint8_t       partition_unique[16];  ///< GPT partition identity.
     bool          partition_logical;     ///< In an extended partition.
+    bool          partition_active;      ///< MBR boot flag.
     uint32_t      partition_number;      ///< 1-based, in table order: primaries 1-4, logicals from 5, GPT entries.
 
     // Disks only, filled by block_scan_partitions().

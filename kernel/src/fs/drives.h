@@ -1,0 +1,66 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * This file is part of DOS64.
+ * Copyright (c) 2026 Natalia Portillo.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+/**
+ * @file drives.h
+ * @brief Drive letters.
+ *
+ * Letters are given in the order MS-DOS used: floppies take A: and B:; then the first DOS partition of each hard disk,
+ * the logical partitions of each disk, the remaining primary and GPT partitions, CD-ROM drives, and RAM disks.
+ */
+
+#ifndef DOS64_KERNEL_FS_DRIVES_H
+#define DOS64_KERNEL_FS_DRIVES_H
+
+#include <stdbool.h>
+
+#include "block/block.h"
+
+#define DRIVE_COUNT 26
+
+typedef enum
+{
+    DRIVE_NONE = 0,
+    DRIVE_FLOPPY,
+    DRIVE_FIXED,
+    DRIVE_CDROM,
+    DRIVE_RAM
+} drive_kind;
+
+typedef struct
+{
+    drive_kind    kind;
+    block_device *device;  ///< A partition, or a whole disk without a partition table.
+} drive;
+
+/** Gives letters to every volume on the block devices registered so far, and finds the boot drive. */
+void drives_init(void);
+
+/** The drive of @p index, 0 for A: to 25 for Z:, or NULL when the letter is not in use. */
+const drive *drives_get(int index);
+
+/** Index of the drive DOS64 was started from, or -1 when it is not known. */
+int drives_boot(void);
+
+/** Gives the next free letter to a RAM disk created later, as RAMDRIVE.SYS does. Returns the index, or -1. */
+int drives_add(drive_kind kind, block_device *device);
+
+/** Parses a drive given as a letter ("C" or "C:") or a block device name. Returns NULL when there is none. */
+block_device *drives_parse(const char *text);
+
+#endif  // DOS64_KERNEL_FS_DRIVES_H

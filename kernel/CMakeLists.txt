@@ -43,6 +43,7 @@ dos64_add_kernel_image(kernel
     src/core/session.c
     src/core/work.c
     src/dev/framebuffer.c
+    src/fs/drives.c
     src/dev/hpet.c
     src/dev/i8042.c
     src/dev/pit.c
