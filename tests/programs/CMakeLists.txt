@@ -18,7 +18,7 @@
 #
 # Runtime test programs, run from the debug monitor in LEMU. They use a minimal crt0 until the SDK has its own (M7).
 
-foreach(program child dirs files handles parent pibtest wxtest)
+foreach(program child dirs files handles parent pibtest system wxtest)
     string(TOUPPER ${program} name)
     dos64_add_program(${program} crt0.c ${program}.c)
     set_target_properties(${program} PROPERTIES OUTPUT_NAME ${name})
