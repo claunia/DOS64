@@ -30,6 +30,9 @@ void console_syscalls_init(void);
 /** Current drive, drive information and labels (drive.c). */
 void drive_syscalls_init(void);
 
+/** Device information, raw mode and input and output status (ioctl.c). */
+void ioctl_syscalls_init(void);
+
 /** Allocating, freeing, resizing and querying program memory (memory.c). */
 void memory_syscalls_init(void);
 

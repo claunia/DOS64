@@ -151,7 +151,7 @@ USB drivers of M11.
       fonts, saving and restoring the video state
 - [ ] Video syscalls, graphics: the CGA, EGA, VGA and VESA modes as surfaces scaled onto the display, the native mode,
       pixels, mapping the screen into programs, presenting and waiting for retrace
-- [ ] Device IOCTL syscalls
+- [x] Device IOCTL syscalls
 - [ ] UEFI variable syscalls (get, set, enumerate) over runtime services
 - [x] PE32+ program loading in ring 3, with relocation
 - [x] `EXEC` and `EXIT`, return codes, freeing resources on exit
