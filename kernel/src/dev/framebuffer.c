@@ -73,6 +73,23 @@ uint32_t framebuffer_width(void) { return fb.width; }
 
 uint32_t framebuffer_height(void) { return fb.height; }
 
+uint32_t framebuffer_pitch(void) { return fb.pitch; }
+
+uint64_t framebuffer_physical(void) { return boot_info->framebuffer.base; }
+
+uint64_t framebuffer_size(void) { return boot_info->framebuffer.size; }
+
+void framebuffer_shifts(uint8_t *red, uint8_t *green, uint8_t *blue)
+{
+    uint32_t r = framebuffer_color(0xFF0000), g = framebuffer_color(0x00FF00), b = framebuffer_color(0x0000FF);
+
+    *red   = lowest_bit(r);
+    *green = lowest_bit(g);
+    *blue  = lowest_bit(b);
+}
+
+uint32_t *framebuffer_pixel(uint32_t x, uint32_t y) { return (uint32_t *)(fb.pixels + (uint64_t)y * fb.pitch) + x; }
+
 /** Converts 0xRRGGBB to the framebuffer's pixel format. Bitmask formats are assumed to use 8 bits per colour. */
 uint32_t framebuffer_color(uint32_t rgb)
 {

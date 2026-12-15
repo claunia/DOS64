@@ -38,6 +38,17 @@ bool framebuffer_available(void);
 
 uint32_t framebuffer_width(void);
 uint32_t framebuffer_height(void);
+uint32_t framebuffer_pitch(void);  ///< Bytes from one row to the next.
+
+/** Where the framebuffer is, for mapping it into a program, and its size in bytes. */
+uint64_t framebuffer_physical(void);
+uint64_t framebuffer_size(void);
+
+/** The bit positions of red, green and blue in a pixel. */
+void framebuffer_shifts(uint8_t *red, uint8_t *green, uint8_t *blue);
+
+/** Where pixel (x, y) is; the caller keeps inside the framebuffer. */
+uint32_t *framebuffer_pixel(uint32_t x, uint32_t y);
 
 /**
  * Maps the framebuffer write-combining through the VMM instead of the direct map, which makes drawing much faster.
