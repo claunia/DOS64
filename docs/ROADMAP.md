@@ -178,7 +178,7 @@ gets its return code, and installs a TSR that keeps counting timer ticks after t
 - [x] libunwind, libc++abi and libc++ (no threads)
 - [x] `sdk/samples/hello` (C), staged in `\SAMPLES`
 - [x] `sdk/samples/hellocpp` (C++ with exceptions), staged in `\SAMPLES`
-- [ ] SDK packaging: install tree and a README
+- [x] SDK packaging: install tree and a README (`sdk-package` target)
 
 **Exit criteria:** HELLO.EXE and HELLOCPP.EXE, built on the host, run in LEMU and print their output. The C++ sample
 throws and catches an exception.

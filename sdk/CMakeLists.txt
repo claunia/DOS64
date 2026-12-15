@@ -238,3 +238,24 @@ dos64_stage_file(FILE "${DOS64_SDK_DIR}/programs/hello/HELLO.EXE" DESTINATION SA
 dos64_add_sdk_program(hellocpp "${CMAKE_CURRENT_SOURCE_DIR}/samples/hellocpp" HELLOCPP.EXE)
 dos64_stage_file(FILE "${DOS64_SDK_DIR}/programs/hellocpp/HELLOCPP.EXE" DESTINATION SAMPLES/HELLOCPP.EXE
                  DEPENDS sdk-program-hellocpp)
+
+# The SDK as it is given to others: sdk-package makes <build>/sdk/package/dos64-sdk and a .tar.gz of it.
+set(package "${DOS64_SDK_DIR}/package/dos64-sdk")
+set(archive "${DOS64_SDK_DIR}/package/dos64-sdk-${PROJECT_VERSION}.tar.gz")
+
+add_custom_command(OUTPUT "${archive}"
+    COMMAND "${CMAKE_COMMAND}" -E rm -rf "${package}"
+    COMMAND "${CMAKE_COMMAND}" -E make_directory "${package}"
+    COMMAND "${CMAKE_COMMAND}" -E copy "${CMAKE_CURRENT_SOURCE_DIR}/README.md" "${package}/README.md"
+    COMMAND "${CMAKE_COMMAND}" -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/cmake/Platform"
+            "${package}/cmake/Platform"
+    COMMAND "${CMAKE_COMMAND}" -E copy "${DOS64_SDK_TOOLCHAIN}" "${package}/cmake/dos64-toolchain.cmake"
+    COMMAND "${CMAKE_COMMAND}" -E copy_directory "${DOS64_SYSROOT}" "${package}/sysroot"
+    COMMAND "${CMAKE_COMMAND}" -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/samples" "${package}/samples"
+    COMMAND "${CMAKE_COMMAND}" -E tar czf "${archive}" dos64-sdk
+    WORKING_DIRECTORY "${DOS64_SDK_DIR}/package"
+    DEPENDS sdk ${DOS64_SDK_LIBRARIES} "${CMAKE_CURRENT_SOURCE_DIR}/README.md" "${DOS64_SDK_TOOLCHAIN}"
+    COMMENT "Packaging the DOS64 SDK"
+    VERBATIM)
+
+add_custom_target(sdk-package DEPENDS "${archive}")
