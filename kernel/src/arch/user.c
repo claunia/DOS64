@@ -38,7 +38,7 @@
 #define SYSCALL_FLAG_MASK 0x47700
 
 extern void           syscall_entry(void);
-extern uint64_t       user_enter(user_context *context, uint64_t rip, uint64_t rsp, uint64_t argument);
+extern uint64_t       user_enter(user_context *context, uint64_t rip, uint64_t rsp, const uint64_t arguments[4]);
 extern _Noreturn void user_leave(user_context *context, uint64_t code);
 
 static user_context *current;
@@ -57,6 +57,13 @@ void user_init(void)
 
 uint64_t user_run(user_context *context, uint64_t rip, uint64_t rsp, uint64_t argument)
 {
+    const uint64_t arguments[4] = {argument, 0, 0, 0};
+
+    return user_call(context, rip, rsp, arguments);
+}
+
+uint64_t user_call(user_context *context, uint64_t rip, uint64_t rsp, const uint64_t arguments[4])
+{
     // The vector registers of the program that starts this one come back when it ends; this one starts clean.
     void *saved = NULL;
 
@@ -74,7 +81,7 @@ uint64_t user_run(user_context *context, uint64_t rip, uint64_t rsp, uint64_t ar
     context->ending   = USER_EXITED;
     current           = context;
 
-    uint64_t code = user_enter(context, rip, rsp, argument);
+    uint64_t code = user_enter(context, rip, rsp, arguments);
 
     current = context->previous;
 
@@ -88,6 +95,12 @@ uint64_t user_run(user_context *context, uint64_t rip, uint64_t rsp, uint64_t ar
 }
 
 _Noreturn void user_exit(uint64_t code) { user_leave(current, code); }
+
+_Noreturn void user_end(user_ending ending, uint64_t code)
+{
+    current->ending = ending;
+    user_leave(current, code);
+}
 
 user_context *user_current(void) { return current; }
 

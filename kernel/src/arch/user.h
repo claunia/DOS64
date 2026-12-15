@@ -35,6 +35,9 @@ typedef enum
     USER_EXITED,       ///< It asked to end, with an exit code.
     USER_FAULTED,      ///< It raised an exception.
     USER_NOT_STARTED,  ///< There was no memory to save the state of the program that started it.
+    USER_RETURNED,     ///< A callback returned.
+    USER_BREAK,        ///< Ended by Ctrl-C or Ctrl-Break.
+    USER_CRITICAL,     ///< Ended by Abort at a critical error.
 } user_ending;
 
 /** One program in ring 3. The first two fields are used by syscall.S. */
@@ -67,8 +70,17 @@ void user_init(void);
  */
 uint64_t user_run(user_context *context, uint64_t rip, uint64_t rsp, uint64_t argument);
 
+/**
+ * Calls code in ring 3 as a Microsoft x64 function, with four arguments, on a stack @p rsp the caller has prepared
+ * with a return address, until it ends; user_run() is this with one argument.
+ */
+uint64_t user_call(user_context *context, uint64_t rip, uint64_t rsp, const uint64_t arguments[4]);
+
 /** Ends the running program from a syscall, returning @p code from its user_run(). */
 _Noreturn void user_exit(uint64_t code);
+
+/** Ends the running program or callback in a given way. */
+_Noreturn void user_end(user_ending ending, uint64_t code);
 
 /** The program running in ring 3, or NULL. */
 user_context *user_current(void);

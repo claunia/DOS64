@@ -35,8 +35,8 @@
 
     .text
 
-// uint64_t user_enter(user_context *context, uint64_t rip, uint64_t rsp, uint64_t argument)
-//   RCX = context, RDX = rip, R8 = rsp, R9 = argument
+// uint64_t user_enter(user_context *context, uint64_t rip, uint64_t rsp, const uint64_t arguments[4])
+//   RCX = context, RDX = rip, R8 = rsp, R9 = arguments
     .globl user_enter
     .p2align 4
 user_enter:
@@ -67,16 +67,17 @@ user_enter:
     pushq $(GDT_USER_CODE64 | 3)
     pushq %rdx
 
-    // The program starts with its argument in RCX, as a Microsoft x64 function would, and nothing else.
-    mov %r9, %rcx
+    // The code starts with its four arguments in RCX, RDX, R8 and R9, as a Microsoft x64 function would, and nothing
+    // else.
+    mov 0(%r9), %rcx
+    mov 8(%r9), %rdx
+    mov 16(%r9), %r8
+    mov 24(%r9), %r9
     xor %eax, %eax
     xor %ebx, %ebx
-    xor %edx, %edx
     xor %esi, %esi
     xor %edi, %edi
     xor %ebp, %ebp
-    xor %r8d, %r8d
-    xor %r9d, %r9d
     xor %r10d, %r10d
     xor %r11d, %r11d
     xor %r12d, %r12d
