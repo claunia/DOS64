@@ -29,6 +29,7 @@
 #include "arch/gdt.h"
 #include "arch/idt.h"
 #include "arch/irq.h"
+#include "bus/pci.h"
 #include "console/con.h"
 #include "console/keyboard.h"
 #include "console/screen.h"
@@ -108,6 +109,7 @@ __attribute__((ms_abi)) _Noreturn void kernel_entry(dos64_boot_info *info)
     // Nothing from the firmware's boot services memory is needed any more: the kernel has its own descriptor tables
     // and stacks, and has read the ACPI tables, which live in their own memory.
     pmm_reclaim_boot_memory();
+    pci_init();
 
     if(screen_init()) klog("console", "text screen %ux%u", screen_columns(), screen_rows());
 

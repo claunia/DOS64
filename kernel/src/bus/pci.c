@@ -1,0 +1,311 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * This file is part of DOS64.
+ * Copyright (c) 2026 Natalia Portillo.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+/**
+ * @file pci.c
+ * @brief PCI configuration space, enumeration and device setup.
+ */
+
+#include "bus/pci.h"
+#include "acpi/acpi.h"
+#include "arch/apic.h"
+#include "arch/cpu.h"
+#include "core/log.h"
+#include "mm/vmm.h"
+
+#define LEGACY_ADDRESS 0xCF8
+#define LEGACY_DATA    0xCFC
+
+#define CAPABILITY_MSI      0x05
+#define STATUS_CAPABILITIES 0x0010
+
+static pci_device devices[PCI_MAX_DEVICES];
+static uint32_t   device_count;
+
+/// The ECAM window of segment 0, if ACPI describes one: bus_start's configuration space is at ecam.
+static volatile uint8_t *ecam;
+static uint8_t           ecam_bus_start;
+static uint8_t           ecam_bus_end;
+
+/** Address of a register in the ECAM window, or NULL when the bus is outside it. */
+static volatile uint8_t *ecam_address(uint8_t bus, uint8_t device, uint8_t function, uint16_t offset)
+{
+    if(!ecam || bus < ecam_bus_start || bus > ecam_bus_end) return NULL;
+
+    return ecam + ((uint64_t)(bus - ecam_bus_start) << 20 | (uint64_t)device << 15 | (uint64_t)function << 12 | offset);
+}
+
+static uint32_t legacy_select(uint8_t bus, uint8_t device, uint8_t function, uint16_t offset)
+{ return 0x80000000U | (uint32_t)bus << 16 | (uint32_t)device << 11 | (uint32_t)function << 8 | (offset & 0xFC); }
+
+static uint32_t raw_read32(uint8_t bus, uint8_t device, uint8_t function, uint16_t offset)
+{
+    volatile uint8_t *mapped = ecam_address(bus, device, function, offset);
+
+    if(mapped) return *(volatile uint32_t *)mapped;
+
+    uint64_t flags = cpu_save_flags_and_disable();
+
+    outl(LEGACY_ADDRESS, legacy_select(bus, device, function, offset));
+
+    uint32_t value = inl(LEGACY_DATA);
+
+    cpu_restore_flags(flags);
+
+    return value;
+}
+
+static void raw_write32(uint8_t bus, uint8_t device, uint8_t function, uint16_t offset, uint32_t value)
+{
+    volatile uint8_t *mapped = ecam_address(bus, device, function, offset);
+
+    if(mapped)
+    {
+        *(volatile uint32_t *)mapped = value;
+        return;
+    }
+
+    uint64_t flags = cpu_save_flags_and_disable();
+
+    outl(LEGACY_ADDRESS, legacy_select(bus, device, function, offset));
+    outl(LEGACY_DATA, value);
+    cpu_restore_flags(flags);
+}
+
+uint32_t pci_read32(const pci_device *d, uint16_t offset)
+{ return raw_read32(d->bus, d->device, d->function, offset & ~3); }
+
+uint16_t pci_read16(const pci_device *d, uint16_t offset)
+{ return (uint16_t)(pci_read32(d, offset) >> ((offset & 2) * 8)); }
+
+uint8_t pci_read8(const pci_device *d, uint16_t offset)
+{ return (uint8_t)(pci_read32(d, offset) >> ((offset & 3) * 8)); }
+
+void pci_write32(const pci_device *d, uint16_t offset, uint32_t value)
+{ raw_write32(d->bus, d->device, d->function, offset & ~3, value); }
+
+void pci_write16(const pci_device *d, uint16_t offset, uint16_t value)
+{
+    uint32_t shift = (offset & 2) * 8;
+    uint32_t word  = pci_read32(d, offset);
+
+    word = (word & ~(0xFFFFU << shift)) | (uint32_t)value << shift;
+    pci_write32(d, offset, word);
+}
+
+static void scan_bus(uint8_t bus, int depth);
+
+static void add_function(uint8_t bus, uint8_t device, uint8_t function, int depth)
+{
+    uint32_t id = raw_read32(bus, device, function, PCI_VENDOR_ID);
+
+    if((id & 0xFFFF) == 0xFFFF || device_count == PCI_MAX_DEVICES) return;
+
+    uint32_t    class_revision = raw_read32(bus, device, function, PCI_CLASS_REVISION);
+    pci_device *d              = &devices[device_count++];
+
+    *d = (pci_device){.bus         = bus,
+                      .device      = device,
+                      .function    = function,
+                      .vendor_id   = (uint16_t)id,
+                      .device_id   = (uint16_t)(id >> 16),
+                      .class_code  = (uint8_t)(class_revision >> 24),
+                      .subclass    = (uint8_t)(class_revision >> 16),
+                      .prog_if     = (uint8_t)(class_revision >> 8),
+                      .revision    = (uint8_t)class_revision,
+                      .header_type = (uint8_t)(raw_read32(bus, device, function, 0x0C) >> 16) & 0x7F};
+
+    klog("pci", "%02x:%02x.%u %04x:%04x class %02x.%02x.%02x", bus, device, function, d->vendor_id, d->device_id,
+         d->class_code, d->subclass, d->prog_if);
+
+    // PCI-to-PCI bridges lead to more buses.
+    if(d->class_code == 0x06 && d->subclass == 0x04 && depth < 16)
+    {
+        uint8_t secondary = (uint8_t)(raw_read32(bus, device, function, 0x18) >> 8);
+
+        if(secondary > bus) scan_bus(secondary, depth + 1);
+    }
+}
+
+static void scan_bus(uint8_t bus, int depth)
+{
+    for(uint8_t device = 0; device < 32; device++)
+    {
+        if((raw_read32(bus, device, 0, PCI_VENDOR_ID) & 0xFFFF) == 0xFFFF) continue;
+
+        bool multifunction = (raw_read32(bus, device, 0, 0x0C) >> 16) & 0x80;
+
+        for(uint8_t function = 0; function < (multifunction ? 8 : 1); function++)
+            add_function(bus, device, function, depth);
+    }
+}
+
+void pci_init(void)
+{
+    for(uint32_t i = 0; i < acpi_info.ecam_count; i++)
+    {
+        const acpi_ecam *e = &acpi_info.ecam[i];
+
+        if(e->segment != 0) continue;
+
+        uint64_t size = ((uint64_t)(e->bus_end - e->bus_start) + 1) << 20;
+
+        ecam = vmm_map_device(e->base, size, VMM_WRITE | VMM_UNCACHED);
+
+        if(ecam)
+        {
+            ecam_bus_start = e->bus_start;
+            ecam_bus_end   = e->bus_end;
+        }
+
+        break;
+    }
+
+    klog("pci", "configuration space through %s", ecam ? "ECAM" : "ports 0xCF8/0xCFC");
+
+    // Several host bridges (multi-function device 0 on bus 0) mean several root buses.
+    if((raw_read32(0, 0, 0, 0x0C) >> 16) & 0x80)
+    {
+        for(uint8_t function = 0; function < 8; function++)
+            if((raw_read32(0, 0, function, PCI_VENDOR_ID) & 0xFFFF) != 0xFFFF) scan_bus(function, 0);
+    }
+    else
+        scan_bus(0, 0);
+
+    klog("pci", "%u devices", device_count);
+}
+
+uint32_t pci_device_count(void) { return device_count; }
+
+const pci_device *pci_get(uint32_t index) { return index < device_count ? &devices[index] : NULL; }
+
+const pci_device *pci_find_class(uint8_t class_code, uint8_t subclass, uint8_t prog_if, uint32_t index)
+{
+    for(uint32_t i = 0; i < device_count; i++)
+    {
+        const pci_device *d = &devices[i];
+
+        if(d->class_code == class_code && d->subclass == subclass && (prog_if == 0xFF || d->prog_if == prog_if) &&
+           index-- == 0)
+            return d;
+    }
+
+    return NULL;
+}
+
+bool pci_read_bar(const pci_device *d, uint32_t index, pci_bar *bar)
+{
+    if(index > 5 || (d->header_type == 1 && index > 1)) return false;
+
+    uint16_t offset   = (uint16_t)(PCI_BAR0 + index * 4);
+    uint32_t original = pci_read32(d, offset);
+    uint16_t command  = pci_read16(d, PCI_COMMAND);
+
+    // Decoding stays off while the BAR is probed, so the all-ones address never claims anything.
+    pci_write16(d, PCI_COMMAND, command & ~(PCI_COMMAND_IO | PCI_COMMAND_MEMORY));
+
+    bar->io = original & 1;
+
+    if(bar->io)
+    {
+        pci_write32(d, offset, 0xFFFFFFFF);
+        uint32_t mask = pci_read32(d, offset) & ~3U;
+        pci_write32(d, offset, original);
+
+        bar->address      = original & ~3U;
+        bar->size         = mask ? (~mask & 0xFFFF) + 1 : 0;
+        bar->prefetchable = false;
+    }
+    else
+    {
+        bool     wide  = ((original >> 1) & 3) == 2;
+        uint32_t upper = wide ? pci_read32(d, offset + 4) : 0;
+
+        pci_write32(d, offset, 0xFFFFFFFF);
+        uint64_t mask = pci_read32(d, offset) & ~0xFULL;
+        pci_write32(d, offset, original);
+
+        if(wide)
+        {
+            pci_write32(d, offset + 4, 0xFFFFFFFF);
+            mask |= (uint64_t)pci_read32(d, offset + 4) << 32;
+            pci_write32(d, offset + 4, upper);
+        }
+        else
+            mask |= 0xFFFFFFFF00000000ULL;
+
+        bar->address      = (original & ~0xFULL) | (uint64_t)upper << 32;
+        bar->size         = mask ? ~mask + 1 : 0;
+        bar->prefetchable = original & 8;
+    }
+
+    pci_write16(d, PCI_COMMAND, command);
+
+    return bar->size != 0;
+}
+
+void pci_enable(const pci_device *d)
+{
+    pci_write16(d, PCI_COMMAND,
+                pci_read16(d, PCI_COMMAND) | PCI_COMMAND_IO | PCI_COMMAND_MEMORY | PCI_COMMAND_BUS_MASTER);
+}
+
+/** Finds a capability in the device's list. Returns its offset, or 0. */
+static uint8_t find_capability(const pci_device *d, uint8_t id)
+{
+    if(!(pci_read16(d, PCI_STATUS) & STATUS_CAPABILITIES)) return 0;
+
+    uint8_t offset = pci_read8(d, PCI_CAPABILITIES) & 0xFC;
+
+    for(int guard = 0; offset && guard < 48; guard++)
+    {
+        if(pci_read8(d, offset) == id) return offset;
+
+        offset = pci_read8(d, offset + 1) & 0xFC;
+    }
+
+    return 0;
+}
+
+bool pci_enable_msi(const pci_device *d, uint8_t vector)
+{
+    uint8_t cap = find_capability(d, CAPABILITY_MSI);
+
+    if(!cap) return false;
+
+    uint16_t control = pci_read16(d, cap + 2);
+    bool     wide    = control & 0x80;
+    uint32_t apic_id = lapic_read(0x20) >> 24;
+
+    // Fixed delivery to this CPU's local APIC, edge triggered.
+    pci_write32(d, cap + 4, 0xFEE00000U | apic_id << 12);
+
+    if(wide)
+    {
+        pci_write32(d, cap + 8, 0);
+        pci_write16(d, cap + 12, vector);
+    }
+    else
+        pci_write16(d, cap + 8, vector);
+
+    // One message, enabled; and the legacy INTx line off.
+    pci_write16(d, cap + 2, (uint16_t)((control & ~0x0070) | 0x0001));
+    pci_write16(d, PCI_COMMAND, pci_read16(d, PCI_COMMAND) | PCI_COMMAND_NO_INTERRUPTS);
+
+    return true;
+}

@@ -1,0 +1,107 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * This file is part of DOS64.
+ * Copyright (c) 2026 Natalia Portillo.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+/**
+ * @file pci.h
+ * @brief PCI configuration space, enumeration and device setup.
+ *
+ * Configuration space is reached through the memory-mapped ECAM window ACPI's MCFG table describes, or through the
+ * legacy 0xCF8/0xCFC ports without one. Devices are found once at start-up by walking the buses behind bridges.
+ * Interrupts use MSI: without an AML interpreter the kernel cannot route the legacy INTx lines.
+ */
+
+#ifndef DOS64_KERNEL_BUS_PCI_H
+#define DOS64_KERNEL_BUS_PCI_H
+
+#include <stdbool.h>
+#include <stdint.h>
+
+#define PCI_MAX_DEVICES 256
+
+/// Configuration space registers.
+#define PCI_VENDOR_ID      0x00
+#define PCI_DEVICE_ID      0x02
+#define PCI_COMMAND        0x04
+#define PCI_STATUS         0x06
+#define PCI_CLASS_REVISION 0x08
+#define PCI_HEADER_TYPE    0x0E
+#define PCI_BAR0           0x10
+#define PCI_SECONDARY_BUS  0x19
+#define PCI_CAPABILITIES   0x34
+
+#define PCI_COMMAND_IO            0x0001
+#define PCI_COMMAND_MEMORY        0x0002
+#define PCI_COMMAND_BUS_MASTER    0x0004
+#define PCI_COMMAND_NO_INTERRUPTS 0x0400
+
+typedef struct
+{
+    uint16_t segment;
+    uint8_t  bus;
+    uint8_t  device;
+    uint8_t  function;
+    uint16_t vendor_id;
+    uint16_t device_id;
+    uint8_t  class_code;
+    uint8_t  subclass;
+    uint8_t  prog_if;
+    uint8_t  revision;
+    uint8_t  header_type;
+} pci_device;
+
+/** Finds the configuration mechanism and lists every device. */
+void pci_init(void);
+
+/** Number of devices found, and the @p index th one. */
+uint32_t          pci_device_count(void);
+const pci_device *pci_get(uint32_t index);
+
+/**
+ * Finds the @p index th device (counting from 0) of a class, subclass and programming interface. 0xFF for
+ * @p prog_if matches any interface.
+ */
+const pci_device *pci_find_class(uint8_t class_code, uint8_t subclass, uint8_t prog_if, uint32_t index);
+
+uint8_t  pci_read8(const pci_device *device, uint16_t offset);
+uint16_t pci_read16(const pci_device *device, uint16_t offset);
+uint32_t pci_read32(const pci_device *device, uint16_t offset);
+void     pci_write16(const pci_device *device, uint16_t offset, uint16_t value);
+void     pci_write32(const pci_device *device, uint16_t offset, uint32_t value);
+
+/** A decoded base address register. */
+typedef struct
+{
+    uint64_t address;
+    uint64_t size;
+    bool     io;  ///< I/O ports rather than memory.
+    bool     prefetchable;
+} pci_bar;
+
+/** Decodes BAR @p index (0 to 5), measuring its size. Returns false when it is not implemented. */
+bool pci_read_bar(const pci_device *device, uint32_t index, pci_bar *bar);
+
+/** Turns on memory and I/O decoding and bus mastering, so the device can do DMA. */
+void pci_enable(const pci_device *device);
+
+/**
+ * Makes the device signal @p vector on this CPU with MSI, and turns its legacy interrupt line off.
+ * @return false when the device has no MSI capability.
+ */
+bool pci_enable_msi(const pci_device *device, uint8_t vector);
+
+#endif  // DOS64_KERNEL_BUS_PCI_H
