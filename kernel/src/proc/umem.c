@@ -38,19 +38,29 @@ typedef struct region
     uint64_t       pages;  ///< Guard page included.
     uint64_t       owner;
     unsigned       flags;
+    uint64_t       physical;  ///< What a UMEM_PHYSICAL region maps.
     struct region *next;
 } region;
 
 static region *regions;  ///< Sorted by start.
 
 static unsigned vmm_flags(unsigned flags)
-{ return VMM_USER | (flags & UMEM_WRITE ? VMM_WRITE : 0) | (flags & UMEM_EXECUTE ? VMM_EXECUTE : 0); }
+{
+    return VMM_USER | (flags & UMEM_WRITE ? VMM_WRITE : 0) | (flags & UMEM_EXECUTE ? VMM_EXECUTE : 0) |
+           (flags & UMEM_WRITE_COMBINING ? VMM_WRITE_COMBINING : 0);
+}
 
 static uint64_t usable(const region *r) { return r->start + (r->flags & UMEM_GUARD ? PAGE_SIZE : 0); }
 
-/** Unmaps and frees mapped pages, skipping those that are not mapped. */
-static void release_pages(uint64_t start, uint64_t pages)
+/** Unmaps and frees mapped pages, skipping those that are not mapped; pages of a UMEM_PHYSICAL region stay. */
+static void release_pages(uint64_t start, uint64_t pages, unsigned flags)
 {
+    if(flags & UMEM_PHYSICAL)
+    {
+        vmm_unmap(start, pages);
+        return;
+    }
+
     for(uint64_t i = 0; i < pages; i++)
     {
         uint64_t physical;
@@ -76,7 +86,7 @@ static bool populate(uint64_t start, uint64_t pages, unsigned flags)
         {
             if(physical) pmm_free(physical, 1);
 
-            release_pages(start, i);
+            release_pages(start, i, flags);
             return false;
         }
     }
@@ -92,11 +102,10 @@ static region *find(uint64_t address)
     return NULL;
 }
 
-uint64_t umem_alloc(uint64_t pages, uint64_t owner, unsigned flags)
+/** Finds room for @p total pages and links a new region there, unpopulated. Returns NULL when there is none. */
+static region *place(uint64_t total, uint64_t owner, unsigned flags)
 {
-    uint64_t total = pages + (flags & UMEM_GUARD ? 1 : 0);
-
-    if(!pages || total > (SPACE_END - SPACE_START) / PAGE_SIZE) return 0;
+    if(!total || total > (SPACE_END - SPACE_START) / PAGE_SIZE) return NULL;
 
     // The first gap that fits, so that the space stays packed toward its start.
     uint64_t start = SPACE_START;
@@ -110,27 +119,90 @@ uint64_t umem_alloc(uint64_t pages, uint64_t owner, unsigned flags)
         link  = &r->next;
     }
 
-    if(SPACE_END - start < total * PAGE_SIZE) return 0;
+    if(SPACE_END - start < total * PAGE_SIZE) return NULL;
 
     region *r = kzalloc(sizeof(*r));
 
-    if(!r) return 0;
+    if(!r) return NULL;
 
     r->start = start;
     r->pages = total;
     r->owner = owner;
     r->flags = flags;
+    r->next  = *link;
+    *link    = r;
+
+    return r;
+}
+
+/** Unlinks and frees a region whose pages are not mapped. */
+static void unplace(region *r)
+{
+    for(region **link = &regions; *link; link = &(*link)->next)
+        if(*link == r)
+        {
+            *link = r->next;
+            kfree(r);
+            return;
+        }
+}
+
+uint64_t umem_alloc(uint64_t pages, uint64_t owner, unsigned flags)
+{
+    flags &= ~(unsigned)(UMEM_PHYSICAL | UMEM_WRITE_COMBINING);
+
+    region *r = pages ? place(pages + (flags & UMEM_GUARD ? 1 : 0), owner, flags) : NULL;
+
+    if(!r) return 0;
 
     if(!populate(usable(r), pages, flags))
     {
-        kfree(r);
+        unplace(r);
         return 0;
     }
 
-    r->next = *link;
-    *link   = r;
-
     return usable(r);
+}
+
+uint64_t umem_map_physical(uint64_t physical, uint64_t pages, uint64_t owner, unsigned flags)
+{
+    for(region *r = regions; r; r = r->next)
+        if((r->flags & UMEM_PHYSICAL) && r->physical == physical && r->owner == owner && r->pages == pages)
+            return r->start;
+
+    flags = (flags & ~(unsigned)UMEM_GUARD) | UMEM_PHYSICAL | UMEM_SYSTEM;
+
+    region *r = place(pages, owner, flags);
+
+    if(!r) return 0;
+
+    r->physical = physical;
+
+    if(!vmm_map(r->start, physical, pages, vmm_flags(flags)))
+    {
+        unplace(r);
+        return 0;
+    }
+
+    return r->start;
+}
+
+void umem_unmap_physical(uint64_t physical)
+{
+    for(region **link = &regions; *link;)
+    {
+        region *r = *link;
+
+        if(!(r->flags & UMEM_PHYSICAL) || r->physical != physical)
+        {
+            link = &r->next;
+            continue;
+        }
+
+        vmm_unmap(r->start, r->pages);
+        *link = r->next;
+        kfree(r);
+    }
 }
 
 bool umem_free(uint64_t address)
@@ -141,7 +213,7 @@ bool umem_free(uint64_t address)
 
         if(usable(r) != address) continue;
 
-        release_pages(r->start, r->pages);
+        release_pages(r->start, r->pages, r->flags);
         *link = r->next;
         kfree(r);
 
@@ -155,12 +227,12 @@ bool umem_resize(uint64_t address, uint64_t pages)
 {
     region *r = find(address);
 
-    if(!r || !pages) return false;
+    if(!r || !pages || (r->flags & UMEM_PHYSICAL)) return false;
 
     uint64_t have = r->pages - (r->flags & UMEM_GUARD ? 1 : 0);
 
     if(pages < have)
-        release_pages(address + pages * PAGE_SIZE, have - pages);
+        release_pages(address + pages * PAGE_SIZE, have - pages, r->flags);
     else if(pages > have)
     {
         uint64_t end   = address + pages * PAGE_SIZE;
@@ -225,7 +297,7 @@ uint64_t umem_free_owner(uint64_t owner)
         }
 
         freed += r->pages;
-        release_pages(r->start, r->pages);
+        release_pages(r->start, r->pages, r->flags);
         *link = r->next;
         kfree(r);
     }

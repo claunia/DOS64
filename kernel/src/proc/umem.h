@@ -35,9 +35,20 @@
 #define UMEM_EXECUTE 0x02
 #define UMEM_GUARD   0x04  ///< The first page stays unmapped, to catch stack overflows.
 #define UMEM_SYSTEM 0x08  ///< Managed by the kernel, such as a PIB, image or stack: the memory syscalls leave it alone.
+#define UMEM_PHYSICAL        0x10  ///< Maps memory the kernel keeps, such as a video surface: freeing only unmaps it.
+#define UMEM_WRITE_COMBINING 0x20  ///< For framebuffers.
 
 /** Makes a region of @p pages pages for @p owner. Returns its first usable address, or 0 without memory. */
 uint64_t umem_alloc(uint64_t pages, uint64_t owner, unsigned flags);
+
+/**
+ * Maps @p pages pages of kernel memory from @p physical for @p owner, as a UMEM_PHYSICAL and UMEM_SYSTEM region. An
+ * owner that already maps the same pages gets that region again. Returns its address, or 0.
+ */
+uint64_t umem_map_physical(uint64_t physical, uint64_t pages, uint64_t owner, unsigned flags);
+
+/** Unmaps every region, of any owner, that maps the memory at @p physical, before the kernel frees it. */
+void umem_unmap_physical(uint64_t physical);
 
 /** Frees the region starting at @p address. False when there is none there. */
 bool umem_free(uint64_t address);
