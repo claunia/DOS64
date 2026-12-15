@@ -139,6 +139,7 @@ extern "C"
         fs_device        device;
     } fs_volume;
 
+    /** A filesystem's operations. Read-only filesystems leave the operations that change things NULL. */
     struct fs_driver
     {
         const char *name;
@@ -194,6 +195,9 @@ extern "C"
 
     /** The FAT filesystem driver: FAT12, FAT16 and FAT32 with VFAT long names. */
     extern const fs_driver fs_fat_driver;
+
+    /** The ISO9660 filesystem driver, read only. */
+    extern const fs_driver fs_iso9660_driver;
 
 #ifdef __cplusplus
 }

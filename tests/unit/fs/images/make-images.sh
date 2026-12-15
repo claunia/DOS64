@@ -27,7 +27,8 @@
 #   many\file number NNN.txt              150 files, NNN from 000, each holding its number
 #
 # Usage: make-images.sh <output directory>
-# Needs mkfs.fat and mtools; prints "missing tools" and exits 0 without them, so the tests can be skipped.
+# Needs mkfs.fat and mtools; prints "missing tools" and exits 0 without them, so the tests can be skipped. The ISO9660
+# images also need xorriso, and are left out without it.
 
 set -euo pipefail
 
@@ -67,3 +68,9 @@ make_image() {
 make_image "$out/fat12.img" 12 1440 "FLOPPY12"
 make_image "$out/fat16.img" 16 32768 "DISK16"
 make_image "$out/fat32.img" 32 65536 "DISK32"
+
+if command -v xorriso > /dev/null; then
+    # Level 1 names only: no Joliet, no Rock Ridge.
+    rm -f "$out/plain.iso"
+    xorriso -as mkisofs -quiet -iso-level 1 -V DOS64CD -o "$out/plain.iso" "$content" > /dev/null 2>&1
+fi

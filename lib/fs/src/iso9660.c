@@ -1,0 +1,457 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * This file is part of DOS64.
+ * Copyright (c) 2026 Natalia Portillo.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+/**
+ * @file iso9660.c
+ * @brief The ISO9660 filesystem, read only.
+ *
+ * Volumes are found through the primary volume descriptor. Entry ids are the first logical block of a file or
+ *  * directory's data, after any extended attribute record, and an entry's position is the byte offset of its directory
+ *  * record in the parent directory. Directory sizes travel in the entries, as the records hold them. Names lose their
+ *  * ";1" version and a trailing dot. Associated files are skipped; interleaved files are not supported.
+ */
+
+#include <base/string.h>
+
+#include <fs/fs.h>
+
+#define BLOCK_SIZE 2048
+
+#define FLAG_HIDDEN     0x01
+#define FLAG_DIRECTORY  0x02
+#define FLAG_ASSOCIATED 0x04
+
+#define RECORD_MIN 34  ///< A directory record with a one-byte name.
+
+typedef struct
+{
+    fs_volume common;
+
+    uint32_t device_per_block;  ///< Device sectors in a logical block.
+    uint32_t blocks;            ///< Volume space size.
+    uint32_t root_extent;
+    uint32_t root_size;
+    uint32_t serial;
+    char     label[64];  ///< UTF-8.
+} iso_volume;
+
+struct fs_dir
+{
+    iso_volume *volume;
+    uint32_t    extent;
+    uint32_t    size;
+    uint32_t    offset;  ///< Of the next record.
+    uint8_t    *block;
+    uint32_t    cached;  ///< Logical block held in block, or UINT32_MAX.
+};
+
+struct fs_file
+{
+    iso_volume *volume;
+    uint32_t    extent;
+    uint64_t    size;
+    uint8_t    *block;
+    uint32_t    cached;
+};
+
+static uint32_t get32(const uint8_t *p)
+{ return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24; }
+
+static void *allocate(iso_volume *v, size_t size) { return v->common.device.allocate(size); }
+
+static void release(iso_volume *v, void *p) { v->common.device.free(p); }
+
+/** Reads whole logical blocks. */
+static bool read_blocks(iso_volume *v, uint32_t block, uint32_t count, void *buffer)
+{
+    const fs_device *d      = &v->common.device;
+    uint64_t         sector = (uint64_t)block * v->device_per_block;
+    uint64_t         total  = (uint64_t)count * v->device_per_block;
+
+    if(sector + total > d->sectors) return false;
+
+    return d->read(d->context, sector, (uint32_t)total, buffer);
+}
+
+/** Loads a logical block into a one-block cache. */
+static fs_status cache_block(iso_volume *v, uint8_t *buffer, uint32_t *cached, uint32_t block)
+{
+    if(*cached == block) return FS_OK;
+
+    if(!read_blocks(v, block, 1, buffer))
+    {
+        *cached = UINT32_MAX;
+        return FS_IO_ERROR;
+    }
+
+    *cached = block;
+
+    return FS_OK;
+}
+
+/** Recording dates are local time at the place of recording, with its offset from GMT; DOS shows them as they are. */
+static void decode_time(const uint8_t *p, fs_time *t)
+{
+    base_memset(t, 0, sizeof(*t));
+
+    if(!p[1] || !p[2]) return;
+
+    t->year   = (uint16_t)(1900 + p[0]);
+    t->month  = p[1];
+    t->day    = p[2];
+    t->hour   = p[3];
+    t->minute = p[4];
+    t->second = p[5];
+}
+
+/** Converts bytes in the code page to UTF-8. */
+static void bytes_to_text(const iso_volume *v, const uint8_t *in, size_t length, char *out, size_t size)
+{
+    size_t n = 0;
+
+    for(size_t i = 0; i < length && n + 4 < size; i++)
+        n += nls_utf8_encode(nls_byte_to_unicode(v->common.device.codepage, in[i]), out + n);
+
+    out[n] = '\0';
+}
+
+/** The name of a directory record: "." and ".." for the special ones, otherwise without version and trailing dot. */
+static void record_name(const iso_volume *v, const uint8_t *r, char *out, size_t size)
+{
+    uint32_t       length = r[32];
+    const uint8_t *name   = r + 33;
+
+    if(length == 1 && name[0] <= 1)
+    {
+        base_strlcpy(out, name[0] ? ".." : ".", size);
+        return;
+    }
+
+    for(uint32_t i = 0; i < length; i++)
+        if(name[i] == ';')
+        {
+            length = i;
+            break;
+        }
+
+    if(length > 1 && name[length - 1] == '.') length--;
+
+    bytes_to_text(v, name, length, out, size);
+}
+
+static void fill_entry(const iso_volume *v, const uint8_t *r, fs_entry *e)
+{
+    base_memset(e, 0, sizeof(*e));
+    record_name(v, r, e->name, sizeof(e->name));
+    e->attributes = FS_ATTR_READ_ONLY;
+
+    if(r[25] & FLAG_DIRECTORY) e->attributes |= FS_ATTR_DIRECTORY;
+    if(r[25] & FLAG_HIDDEN) e->attributes |= FS_ATTR_HIDDEN;
+
+    e->id   = get32(r + 2) + r[1];
+    e->size = get32(r + 10);
+    decode_time(r + 18, &e->modified);
+    e->created  = e->modified;
+    e->accessed = e->modified;
+}
+
+static fs_status iso_root(fs_volume *volume, fs_entry *entry)
+{
+    iso_volume *v = (iso_volume *)volume;
+
+    base_memset(entry, 0, sizeof(*entry));
+    entry->attributes = FS_ATTR_DIRECTORY | FS_ATTR_READ_ONLY;
+    entry->id         = v->root_extent;
+    entry->size       = v->root_size;
+
+    return FS_OK;
+}
+
+static fs_status iso_dir_open(fs_volume *volume, const fs_entry *directory, fs_dir **dir)
+{
+    iso_volume *v = (iso_volume *)volume;
+
+    if(!(directory->attributes & FS_ATTR_DIRECTORY)) return FS_NOT_DIRECTORY;
+
+    fs_dir *d = allocate(v, sizeof(*d));
+
+    if(!d) return FS_NO_MEMORY;
+
+    d->volume = v;
+    d->extent = (uint32_t)directory->id;
+    d->size   = (uint32_t)directory->size;
+    d->offset = 0;
+    d->cached = UINT32_MAX;
+    d->block  = allocate(v, BLOCK_SIZE);
+
+    if(!d->block)
+    {
+        release(v, d);
+        return FS_NO_MEMORY;
+    }
+
+    *dir = d;
+
+    return FS_OK;
+}
+
+static fs_status iso_dir_read(fs_dir *d, fs_entry *entry)
+{
+    while(d->offset < d->size)
+    {
+        uint32_t  within = d->offset % BLOCK_SIZE;
+        fs_status status = cache_block(d->volume, d->block, &d->cached, d->extent + d->offset / BLOCK_SIZE);
+
+        if(status != FS_OK) return status;
+
+        const uint8_t *r      = d->block + within;
+        uint32_t       length = r[0];
+
+        // Records do not cross blocks; a zero length ends the records of this one.
+        if(length == 0)
+        {
+            d->offset += BLOCK_SIZE - within;
+            continue;
+        }
+
+        if(length < RECORD_MIN || within + length > BLOCK_SIZE || (uint32_t)33 + r[32] > length) return FS_CORRUPT;
+
+        uint32_t position = d->offset;
+
+        d->offset += length;
+
+        if(r[25] & FLAG_ASSOCIATED) continue;
+
+        fill_entry(d->volume, r, entry);
+        entry->parent   = d->extent;
+        entry->position = position;
+
+        return FS_OK;
+    }
+
+    return FS_END;
+}
+
+static void iso_dir_close(fs_dir *d)
+{
+    release(d->volume, d->block);
+    release(d->volume, d);
+}
+
+static fs_status iso_file_open(fs_volume *volume, const fs_entry *entry, fs_file **file)
+{
+    iso_volume *v = (iso_volume *)volume;
+
+    if(entry->attributes & FS_ATTR_DIRECTORY) return FS_IS_DIRECTORY;
+
+    fs_file *f = allocate(v, sizeof(*f));
+
+    if(!f) return FS_NO_MEMORY;
+
+    f->volume = v;
+    f->extent = (uint32_t)entry->id;
+    f->size   = entry->size;
+    f->cached = UINT32_MAX;
+    f->block  = allocate(v, BLOCK_SIZE);
+
+    if(!f->block)
+    {
+        release(v, f);
+        return FS_NO_MEMORY;
+    }
+
+    *file = f;
+
+    return FS_OK;
+}
+
+static fs_status iso_file_read(fs_file *f, uint64_t offset, void *buffer, size_t length, size_t *done)
+{
+    uint8_t *out = buffer;
+
+    *done = 0;
+
+    if(offset >= f->size) return FS_OK;
+
+    if(length > f->size - offset) length = (size_t)(f->size - offset);
+
+    while(length)
+    {
+        uint32_t block  = f->extent + (uint32_t)(offset / BLOCK_SIZE);
+        uint32_t within = (uint32_t)(offset % BLOCK_SIZE);
+
+        // Whole blocks go straight to the caller.
+        if(!within && length >= BLOCK_SIZE)
+        {
+            uint32_t count = (uint32_t)(length / BLOCK_SIZE);
+
+            if(count > 64) count = 64;
+
+            if(!read_blocks(f->volume, block, count, out)) return FS_IO_ERROR;
+
+            out += (size_t)count * BLOCK_SIZE;
+            offset += (uint64_t)count * BLOCK_SIZE;
+            length -= (size_t)count * BLOCK_SIZE;
+            *done += (size_t)count * BLOCK_SIZE;
+            continue;
+        }
+
+        fs_status status = cache_block(f->volume, f->block, &f->cached, block);
+
+        if(status != FS_OK) return status;
+
+        size_t part = BLOCK_SIZE - within;
+
+        if(part > length) part = length;
+
+        base_memcpy(out, f->block + within, part);
+        out += part;
+        offset += part;
+        length -= part;
+        *done += part;
+    }
+
+    return FS_OK;
+}
+
+static void iso_file_close(fs_file *f)
+{
+    release(f->volume, f->block);
+    release(f->volume, f);
+}
+
+static fs_status iso_info(fs_volume *volume, fs_volume_info *info)
+{
+    iso_volume *v = (iso_volume *)volume;
+
+    base_memset(info, 0, sizeof(*info));
+    base_strlcpy(info->type, "ISO9660", sizeof(info->type));
+    base_strlcpy(info->label, v->label, sizeof(info->label));
+    info->serial       = v->serial;
+    info->cluster_size = BLOCK_SIZE;
+    info->clusters     = v->blocks;
+
+    return FS_OK;
+}
+
+/**
+ * The serial number DOS and Windows show for a CD: the four bytes are sums of every fourth byte of the volume
+ * descriptor, highest byte first.
+ */
+static uint32_t descriptor_serial(const uint8_t *descriptor)
+{
+    uint8_t sum[4] = {0, 0, 0, 0};
+
+    for(uint32_t i = 0; i < BLOCK_SIZE; i++) sum[i % 4] = (uint8_t)(sum[i % 4] + descriptor[i]);
+
+    return (uint32_t)sum[0] << 24 | (uint32_t)sum[1] << 16 | (uint32_t)sum[2] << 8 | sum[3];
+}
+
+/** Takes what the volume needs from the primary volume descriptor. */
+static bool use_primary(iso_volume *v, const uint8_t *pvd)
+{
+    const uint8_t *root = pvd + 156;
+
+    if((pvd[128] | pvd[129] << 8) != BLOCK_SIZE) return false;
+
+    if(root[0] < RECORD_MIN || !(root[25] & FLAG_DIRECTORY)) return false;
+
+    v->blocks      = get32(pvd + 80);
+    v->root_extent = get32(root + 2) + root[1];
+    v->root_size   = get32(root + 10);
+    v->serial      = descriptor_serial(pvd);
+
+    size_t length = 32;
+
+    while(length && (pvd[40 + length - 1] == ' ' || pvd[40 + length - 1] == 0)) length--;
+
+    bytes_to_text(v, pvd + 40, length, v->label, sizeof(v->label));
+
+    return v->root_extent < v->blocks || !v->blocks;
+}
+
+static fs_status iso_mount(const fs_device *device, fs_volume **volume)
+{
+    if(!device->sector_size || device->sector_size > BLOCK_SIZE || BLOCK_SIZE % device->sector_size) return FS_NOT_FS;
+
+    iso_volume *v = device->allocate(sizeof(*v));
+
+    if(!v) return FS_NO_MEMORY;
+
+    base_memset(v, 0, sizeof(*v));
+    v->common.driver    = &fs_iso9660_driver;
+    v->common.device    = *device;
+    v->device_per_block = BLOCK_SIZE / device->sector_size;
+
+    uint8_t *block = allocate(v, BLOCK_SIZE);
+
+    if(!block)
+    {
+        release(v, v);
+        return FS_NO_MEMORY;
+    }
+
+    // The volume descriptor set starts at block 16 and ends with a terminator.
+    fs_status status = FS_NOT_FS;
+
+    for(uint32_t at = 16; at < 16 + 64; at++)
+    {
+        if(!read_blocks(v, at, 1, block))
+        {
+            status = at == 16 ? FS_NOT_FS : FS_IO_ERROR;
+            break;
+        }
+
+        if(base_memcmp(block + 1, "CD001", 5) || block[6] != 1 || block[0] == 255) break;
+
+        if(block[0] == 1 && status == FS_NOT_FS) status = use_primary(v, block) ? FS_OK : FS_CORRUPT;
+    }
+
+    release(v, block);
+
+    if(status != FS_OK)
+    {
+        release(v, v);
+        return status;
+    }
+
+    *volume = &v->common;
+
+    return FS_OK;
+}
+
+static void iso_unmount(fs_volume *volume)
+{
+    iso_volume *v = (iso_volume *)volume;
+
+    release(v, v);
+}
+
+const fs_driver fs_iso9660_driver = {
+    .name       = "ISO9660",
+    .mount      = iso_mount,
+    .unmount    = iso_unmount,
+    .info       = iso_info,
+    .root       = iso_root,
+    .dir_open   = iso_dir_open,
+    .dir_read   = iso_dir_read,
+    .dir_close  = iso_dir_close,
+    .file_open  = iso_file_open,
+    .file_read  = iso_file_read,
+    .file_close = iso_file_close,
+};
