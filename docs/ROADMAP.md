@@ -153,9 +153,9 @@ USB drivers of M11.
       pixels, mapping the screen into programs, presenting and waiting for retrace
 - [ ] Device IOCTL syscalls
 - [ ] UEFI variable syscalls (get, set, enumerate) over runtime services
-- [ ] PE32+ program loading in ring 3, with relocation
-- [ ] `EXEC` and `EXIT`, return codes, freeing resources on exit
-- [ ] Executable type detection: native, DPMI or 16-bit (the 16-bit and DPMI types report "not supported" until M12)
+- [x] PE32+ program loading in ring 3, with relocation
+- [x] `EXEC` and `EXIT`, return codes, freeing resources on exit
+- [x] Executable type detection: native, DPMI or 16-bit (the 16-bit and DPMI types report "not supported" until M12)
 - [ ] Critical-error handler hook and the default "Abort, Retry, Ignore, Fail?" prompt
 - [ ] Ctrl-C and Ctrl-Break handling according to `BREAK`
 - [ ] `KeepResident` (TSR)
@@ -167,6 +167,7 @@ gets its return code, and installs a TSR that keeps counting timer ticks after t
 
 ## M7. SDK (cross-compiling)
 
+- [ ] Program loader: imports from DOS64 libraries (DLLs) and TLS callbacks
 - [ ] `sdk/cmake/dos64-toolchain.cmake` for `x86_64-w64-windows-gnu` with the DOS64 sysroot
 - [ ] `crt0`: entry point, argument splitting, exit
 - [ ] `libdos64`: syscall wrappers and the `<dos64/...>` headers

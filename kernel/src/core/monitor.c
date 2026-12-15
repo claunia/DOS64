@@ -47,6 +47,7 @@
 #include "mm/kheap.h"
 #include "mm/pmm.h"
 #include "mm/vmm.h"
+#include "proc/exec.h"
 
 #define POLL_INTERVAL 10  ///< Milliseconds between polls of COM1.
 #define LINE_MAX      120
@@ -59,7 +60,8 @@ static void command_help(void)
 {
     klog("monitor", "commands: help, mem, regions, peek <address> [bytes], phys <address> [bytes], acpi, keys,");
     klog("monitor", "          screen, drives, read <drive> <sector> [bytes], time, uptime, fault, panic, reboot,");
-    klog("monitor", "          poweroff, dir [path], type <path>, vol [drive], cd [path], ring3");
+    klog("monitor", "          poweroff, dir [path], type <path>, vol [drive], cd [path], ring3,");
+    klog("monitor", "          exec <program> [arguments]");
 }
 
 /** Parses a hexadecimal number, with or without 0x, advancing @p p past it and any spaces after. */
@@ -528,6 +530,30 @@ static void command_ring3(void)
     pmm_free(stack, 1);
 }
 
+/** Runs a program to its end, as the first program: "exec C:\\TESTS\\PIBTEST.EXE one two". */
+static void command_exec(const char *arguments)
+{
+    char path[128];
+    int  n = 0;
+
+    while(*arguments == ' ') arguments++;
+
+    while(*arguments && *arguments != ' ' && n < (int)sizeof(path) - 1) path[n++] = *arguments++;
+
+    path[n] = '\0';
+
+    if(*arguments == ' ') arguments++;
+
+    uint64_t start  = timer_ticks();
+    int64_t  result = exec_run(path, arguments, NULL);
+
+    if(result < 0)
+        klog("monitor", "%s did not run: error %lld", path, (long long)-result);
+    else
+        klog("monitor", "%s ended: code %lld, ending %lld, %llu ms", path, (long long)(result & 0xFF),
+             (long long)(result >> 8), (unsigned long long)(timer_ticks() - start));
+}
+
 static void execute(void)
 {
     line[length] = '\0';
@@ -571,6 +597,8 @@ static void execute(void)
         klog("monitor", "writing to an unmapped address");
         *(volatile uint64_t *)0xFFFF900000000000ULL = 0;
     }
+    else if(!base_strncmp(line, "exec ", 5))
+        command_exec(line + 5);
     else if(!base_strcmp(line, "ring3"))
         command_ring3();
     else if(!base_strcmp(line, "panic"))

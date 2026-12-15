@@ -59,6 +59,7 @@ dos64_add_kernel_image(kernel
     src/mm/kheap.c
     src/mm/pmm.c
     src/mm/vmm.c
+    src/proc/exec.c
     src/proc/process.c
     src/proc/umem.c)
 # The built-in code page 437 fonts, from the FreeDOS CPIDOS package.
@@ -79,7 +80,7 @@ foreach(height 16 8)
 endforeach()
 
 target_include_directories(kernel PRIVATE src include "${PROJECT_SOURCE_DIR}/boot/include")
-target_link_libraries(kernel PRIVATE dos64_base dos64_cache dos64_kbd dos64_fs dos64_mm dos64_part)
+target_link_libraries(kernel PRIVATE dos64_base dos64_cache dos64_kbd dos64_fs dos64_mm dos64_part dos64_pe)
 
 # The debug monitor on COM1 is for developers and runtime tests; release builds leave it out by default.
 if(CMAKE_BUILD_TYPE STREQUAL "Debug")

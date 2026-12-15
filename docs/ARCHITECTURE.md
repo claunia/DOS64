@@ -295,11 +295,15 @@ readable by programs through syscall group `0x08`.
 
 | Content                                               | Runs as
 |-------------------------------------------------------|---------
-| PE32+, machine AMD64, DOS64 subsystem marker          | Native program
+| PE32+, machine AMD64, `.dos64` program header        | Native program
 | MZ with an LE, LX or PE32 (i386) payload, or a DOS extender stub | VDM, with the native DPMI host
 | Plain MZ or headerless `.COM`                         | 16-bit DOS program in the VDM
 
 - **Native loader:** the PE32+ loader lives in `lib/pe` and is shared with the loader and the host tests.
+  - Every program shares one address space with its parents and the TSRs, so images go where there is room in the
+    native program space and are always relocated.
+  - Each section gets the protection it asks for; no page is ever writable and executable.
+  - The stack has the size the image asks for (1 MiB by default), with a guard page below.
   - It applies base relocations.
   - It resolves imports against DOS64's own DLL-like libraries, if the program uses any.
   - It runs TLS callbacks.
@@ -557,3 +561,10 @@ QBASIC run it in the VDM like any 16-bit program.
 state with XSAVE (FXSAVE on CPUs without it) only where one program's code gives way to another's: `EXEC` and TSR
 hooks. The kernel itself is built with general registers only, so syscalls and interrupts cost no state saving and a
 syscall keeps every vector register. AMX and other components that need a permission request are left off.
+
+### D019: Native programs carry a .dos64 header
+
+2026-12-15. A DOS64 program is a PE32+ console image for AMD64, like a Windows one, so the format alone cannot tell
+them apart. Native programs carry a `dos64_program_header` (magic `DOS64EXE` and the ABI version) in a section named
+`.dos64`, which the SDK's crt0 provides; `EXEC` runs only images that have it, and refuses other AMD64 PE files as
+Windows programs. The header leaves room for flags a later ABI needs.

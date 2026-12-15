@@ -49,6 +49,42 @@ void syscall_dispatch(syscall_frame *frame)
     frame->rax = (uint64_t)(handler ? handler(frame) : SYSCALL_ERROR(DOS64_E_INVALID_FUNCTION));
 }
 
+int64_t syscall_fs_error(fs_status status)
+{
+    switch(status)
+    {
+        case FS_OK:
+            return 0;
+        case FS_END:
+            return SYSCALL_ERROR(DOS64_E_NO_MORE_FILES);
+        case FS_NOT_FOUND:
+            return SYSCALL_ERROR(DOS64_E_FILE_NOT_FOUND);
+        case FS_NOT_DIRECTORY:
+            return SYSCALL_ERROR(DOS64_E_PATH_NOT_FOUND);
+        case FS_IS_DIRECTORY:
+            return SYSCALL_ERROR(DOS64_E_ACCESS_DENIED);
+        case FS_EXISTS:
+            return SYSCALL_ERROR(DOS64_E_FILE_EXISTS);
+        case FS_NOT_EMPTY:
+            return SYSCALL_ERROR(DOS64_E_DIRECTORY_NOT_EMPTY);
+        case FS_NO_SPACE:
+            return SYSCALL_ERROR(DOS64_E_DISK_FULL);
+        case FS_READ_ONLY:
+            return SYSCALL_ERROR(DOS64_E_WRITE_PROTECT);
+        case FS_NAME_INVALID:
+            return SYSCALL_ERROR(DOS64_E_INVALID_NAME);
+        case FS_NO_MEMORY:
+            return SYSCALL_ERROR(DOS64_E_NO_MEMORY);
+        case FS_UNSUPPORTED:
+            return SYSCALL_ERROR(DOS64_E_NOT_SUPPORTED);
+        case FS_NOT_FS:
+        case FS_CORRUPT:
+        case FS_IO_ERROR:
+        default:
+            return SYSCALL_ERROR(DOS64_E_GENERAL_FAILURE);
+    }
+}
+
 static int64_t sys_exit(syscall_frame *frame) { user_exit(SYSCALL_ARG0(frame)); }
 
 static int64_t sys_version(syscall_frame *frame)

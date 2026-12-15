@@ -33,6 +33,7 @@
 #include <stdint.h>
 
 #include <dos64/syscalls.h>
+#include <fs/fs.h>
 
 #include "arch/user.h"
 
@@ -49,6 +50,9 @@
 
 /** Handles one function; set frame->rdx for a second result. */
 typedef int64_t (*syscall_handler)(syscall_frame *frame);
+
+/** The DOS error for a filesystem status, negated as handlers return it; 0 for FS_OK. */
+int64_t syscall_fs_error(fs_status status);
 
 /** Registers the handler of a function number. */
 void syscall_register(uint16_t number, syscall_handler handler);
