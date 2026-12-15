@@ -29,6 +29,26 @@ __attribute__((section(".dos64"), used)) const dos64_program_header dos64_header
     .abi_minor = DOS64_ABI_MINOR,
 };
 
+/** The compiler calls these for copies and initialisations; the SDK's C library will provide them. */
+void *memset(void *destination, int value, size_t length)
+{
+    unsigned char *d = destination;
+
+    while(length--) *d++ = (unsigned char)value;
+
+    return destination;
+}
+
+void *memcpy(void *destination, const void *source, size_t length)
+{
+    unsigned char       *d = destination;
+    const unsigned char *s = source;
+
+    while(length--) *d++ = *s++;
+
+    return destination;
+}
+
 /** Called at the start of main by the MinGW target, to run static constructors; C test programs have none. */
 void __main(void) {}
 
