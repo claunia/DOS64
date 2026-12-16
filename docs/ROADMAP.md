@@ -240,7 +240,7 @@ may be read as a reference for behaviour, switches and messages (decision D032);
 - [x] `ECHO`, `ECHOS`, `ECHOERR`, `ECHOSERR`, `TEXT`/`ENDTEXT`
 - [x] `DRAWBOX`, `DRAWHLINE`, `DRAWVLINE`, `SCREEN`, `SCRPUT`, `VSCRPUT`
 - [x] `ESET`, `SET`, `UNSET`, `SETLOCAL`, `ENDLOCAL`
-- [ ] `EXCEPT`, `GLOBAL`, `SELECT`
+- [x] `EXCEPT`, `GLOBAL`, `SELECT`
 - [x] `EXIT`, `REBOOT`
 - [ ] `FFIND`, `HEAD`, `TAIL`, `TEE`, `Y`, `LIST`, `TYPE`
 - [x] `FREE`, `MEMORY`, `TREE`, `TRUENAME`, `VOL`, `VER`, `VERIFY`
