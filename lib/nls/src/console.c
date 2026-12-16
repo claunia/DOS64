@@ -354,6 +354,71 @@ size_t nls_console_bytes(const nls_codepage *codepage, const nls_dbcs *dbcs, uin
 /** A trail byte: what follows a lead byte in the four double-byte code pages. */
 static bool trail_byte(uint8_t byte) { return byte >= 0x40 && byte != 0x7F && byte != 0xFF; }
 
+/** Whether the bytes kept and those written are UTF-8 throughout, but for a sequence cut short at the end. */
+static bool all_utf8(const nls_utf8_stream *stream, const uint8_t *in, size_t length)
+{
+    size_t kept = stream->count, total = kept + length;
+
+    for(size_t i = 0; i < total;)
+    {
+        char   sequence[4];
+        size_t need = nls_utf8_sequence_length(i < kept ? stream->bytes[i] : in[i - kept]);
+        size_t have = total - i < need ? total - i : need;
+
+        for(size_t k = 0; k < have; k++) sequence[k] = (char)(i + k < kept ? stream->bytes[i + k] : in[i + k - kept]);
+
+        uint32_t character;
+
+        if(need == 1 && (uint8_t)sequence[0] >= 0x80) return false;
+
+        if(need > 1 && have == need && !nls_utf8_decode(sequence, need, &character)) return false;
+
+        for(size_t k = 1; k < have && have < need; k++)
+            if(((uint8_t)sequence[k] & 0xC0) != 0x80) return false;
+
+        i += have;
+    }
+
+    return true;
+}
+
+/** Code page text of a double-byte code page: its bytes as they are, a lead byte kept with its trail byte. */
+static size_t code_page_text(const nls_codepage *codepage, nls_utf8_stream *stream, const uint8_t *in, size_t length,
+                             uint8_t *out)
+{
+    size_t  kept = stream->count, total = kept + length, n = 0;
+    uint8_t first[4];
+
+    for(size_t k = 0; k < kept; k++) first[k] = stream->bytes[k];
+
+    stream->count = 0;
+
+    for(size_t i = 0; i < total; i++)
+    {
+        uint8_t b = i < kept ? first[i] : in[i - kept];
+
+        if(!nls_is_lead_byte(codepage, b))
+        {
+            out[n++] = b;
+            continue;
+        }
+
+        if(i + 1 == total)
+        {
+            // Its trail byte comes with the next write.
+            stream->bytes[0] = b;
+            stream->count    = 1;
+            break;
+        }
+
+        out[n++] = b;
+        out[n++] = i + 1 < kept ? first[i + 1] : in[i + 1 - kept];
+        i++;
+    }
+
+    return n;
+}
+
 size_t nls_console_encode(const nls_codepage *codepage, const nls_dbcs *dbcs, nls_utf8_stream *stream, const char *text,
                           size_t length, uint8_t *out)
 {
@@ -361,6 +426,11 @@ size_t nls_console_encode(const nls_codepage *codepage, const nls_dbcs *dbcs, nl
     size_t         kept  = stream->count;
     size_t         total = kept + length;
     size_t         n     = 0;
+
+    // The pairs of double-byte code pages often read as UTF-8 too, a sequence at a time, so there a write is UTF-8
+    // only when the whole of it is: otherwise it is code page text, as the text filters decide for files (D043).
+    if(nls_codepage_is_dbcs(codepage) && !all_utf8(stream, in, length))
+        return code_page_text(codepage, stream, in, length, out);
 
     stream->count = 0;
 

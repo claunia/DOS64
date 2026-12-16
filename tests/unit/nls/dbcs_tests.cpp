@@ -261,6 +261,13 @@ TEST(Dbcs, ConsoleShowsPairs)
     EXPECT_EQ(shown(932, &cp932, {"\x95\x5C\x93\xFA"}), "\x95\x5C\x93\xFA");
     EXPECT_EQ(shown(936, &cp936, {"\xD6\xD0\xCE\xC4"}), "\xD6\xD0\xCE\xC4");
 
+    // A write that is not UTF-8 throughout is code page text: ﾅ then も (C5 82 E0) would read as UTF-8 ł alone, and
+    // GBK's 说 (CB B5) is UTF-8 too.
+    EXPECT_EQ(shown(932, &cp932, {"\xB6\xC5\x82\xE0OK"}), "\xB6\xC5\x82\xE0OK");
+    EXPECT_EQ(shown(936, &cp936, {"\xCB\xB5\xD6\xD0"}), "\xCB\xB5\xD6\xD0");
+    EXPECT_EQ(shown(932, &cp932, {"\x93\xFA\x93", "\xFA"}), "\x93\xFA\x93\xFA") << "a pair cut between writes";
+    EXPECT_EQ(shown(932, &cp932, {"A\x93\xFA"}), "A\x93\xFA") << "its trail byte is a lead byte, not kept";
+
     // A lead byte before a byte that cannot follow it, or at the very end, is shown alone.
     EXPECT_EQ(shown(932, &cp932, {"\x93\r\n"}), "\x93\r\n");
     EXPECT_EQ(shown(932, &cp932, {"A\x93"}), "A\x93");
