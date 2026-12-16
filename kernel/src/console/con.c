@@ -201,12 +201,12 @@ size_t con_encode_utf8(const char *text, size_t length, char *out)
     nls_utf8_stream stream = {.count = 0};
     size_t          n      = nls_console_encode(active_codepage(), NULL, &stream, text, length, (uint8_t *)out);
 
-    return n + nls_console_flush(&stream, (uint8_t *)out + n);
+    return n + nls_console_flush(active_codepage(), NULL, &stream, (uint8_t *)out + n);
 }
 
 void con_print_utf8(const char *text)
 {
-    char   shown[256 + 3];
+    char   shown[256 + 16];
     size_t length = base_strlen(text);
 
     while(length)

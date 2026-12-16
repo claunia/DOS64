@@ -67,7 +67,7 @@ void con_print(const char *text);
 
 /**
  * The code page bytes that show UTF-8 text, for the kernel's own text that comes from files, such as CONFIG.SYS's
- * lines: @p out needs room for @p length bytes plus 3. Returns how many.
+ * lines: @p out needs room for @p length bytes plus 16 (a letter waiting for its marks). Returns how many.
  */
 size_t con_encode_utf8(const char *text, size_t length, char *out);
 

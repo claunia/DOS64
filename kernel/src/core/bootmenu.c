@@ -48,7 +48,7 @@
 /** Writes @p text, UTF-8, at a row and column in the menu's colours, in the active code page. */
 static void put(uint32_t row, uint32_t column, const char *text, uint8_t attribute)
 {
-    char   shown[128 + 3];
+    char   shown[128 + 16];
     size_t length = base_strlen(text);
 
     if(length > 128) length = 128;
