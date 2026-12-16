@@ -119,6 +119,7 @@
 // Completion codes.
 #define CC_SUCCESS 1
 #define CC_STALL   6
+#define CC_STOPPED 26  ///< And 27: the endpoint was stopped by a command, not an error.
 #define CC_SHORT   13
 
 typedef struct
@@ -159,6 +160,8 @@ typedef struct
     usb_report_callback callback;
     void               *context;
     uint16_t            length;
+    volatile uint8_t    failed_code;  ///< A report ended in this error: the endpoint waits for restart_listeners.
+    uint16_t            restarts;
 } endpoint;
 
 typedef struct
@@ -200,8 +203,9 @@ typedef struct
 
     volatile uint32_t port_changes[8];  ///< Ports with a change to look at, a bit each.
     volatile bool     port_work_queued;
-    bool              ready;         ///< The first scan of the ports is done: changes are looked at as they come.
-    bool              in_port_work;  ///< Waits run pending work: the port work must not run inside itself.
+    volatile bool     listeners_queued;  ///< restart_listeners is queued.
+    bool              ready;             ///< The first scan of the ports is done: changes are looked at as they come.
+    bool              in_port_work;      ///< Waits run pending work: the port work must not run inside itself.
 } xhci_controller;
 
 static xhci_controller controllers[MAX_CONTROLLERS];
@@ -326,6 +330,8 @@ static void transfer_event(endpoint *ep, uint32_t code, uint32_t residual, uint6
 
         if(code == CC_SUCCESS || code == CC_SHORT)
             ep->last = enqueue(&ep->ring, ep->buffer_physical, ep->length, TRB_NORMAL << 10 | TRB_IOC | TRB_ISP);
+        else if(code != CC_STOPPED && code != CC_STOPPED + 1)
+            ep->failed_code = (uint8_t)code;
 
         return;
     }
@@ -344,6 +350,7 @@ static void transfer_event(endpoint *ep, uint32_t code, uint32_t residual, uint6
 }
 
 static void queue_port_work(xhci_controller *hc);
+static void restart_listeners(void *argument);
 
 static void process_events(xhci_controller *hc)
 {
@@ -377,8 +384,11 @@ static void process_events(xhci_controller *hc)
 
                 transfer_event(ep, e->status >> 24, e->status & 0xFFFFFF, e->parameter);
 
-                // Listening endpoints ring their own doorbell.
-                if(ep->callback) doorbell(hc, slot, index);
+                // Listening endpoints ring their own doorbell; one that failed is restarted outside the interrupt.
+                if(ep->callback && !ep->failed_code)
+                    doorbell(hc, slot, index);
+                else if(ep->callback && !hc->listeners_queued)
+                    hc->listeners_queued = work_defer(restart_listeners, hc);
             }
         }
         else if(type == TRB_PORT_EVENT)
@@ -804,6 +814,56 @@ static bool clear_halt(usb_device *d, uint8_t address)
     }
 
     return true;
+}
+
+/**
+ * Restarts the report endpoints whose last transfer failed, as Linux resubmits an interrupt URB: a transaction error
+ * halts the endpoint, which is reset and moved past the failed TRB before the next transfer is queued. A full or low
+ * speed device behind a high speed hub sees such errors now and then; without this a mouse stops at its first one.
+ */
+static void restart_listeners(void *argument)
+{
+    xhci_controller *hc = argument;
+
+    hc->listeners_queued = false;
+
+    for(uint32_t slot = 1; slot <= hc->max_slots && slot < 256; slot++)
+    {
+        slot_state *s = hc->slots[slot];
+
+        if(!s || !s->device || s->device->gone) continue;
+
+        for(uint32_t index = 2; index < 32; index++)
+        {
+            endpoint *ep   = &s->endpoints[index];
+            uint8_t   code = ep->failed_code;
+
+            if(!ep->used || !ep->callback || !code) continue;
+
+            ep->failed_code = 0;
+
+            if(ep->restarts < 4)
+                klog("xhci", "%s: report on endpoint %u failed (%u), restarted", s->device->name, index, code);
+
+            if(++ep->restarts == 1000)
+            {
+                klog("xhci", "%s: report endpoint %u keeps failing, given up", s->device->name, index);
+                continue;
+            }
+
+            if(ep->restarts > 1000) continue;
+
+            command(hc, 0, TRB_RESET_EP << 10 | index << 16 | slot << 24);
+            command(hc, (ep->ring.physical + ep->ring.enqueue * sizeof(trb)) | ep->ring.cycle,
+                    TRB_SET_DEQUEUE << 10 | index << 16 | slot << 24);
+
+            uint64_t flags = cpu_save_flags_and_disable();
+
+            ep->last = enqueue(&ep->ring, ep->buffer_physical, ep->length, TRB_NORMAL << 10 | TRB_IOC | TRB_ISP);
+            doorbell(hc, slot, index);
+            cpu_restore_flags(flags);
+        }
+    }
 }
 
 static bool listen(usb_device *d, uint8_t address, uint16_t length, usb_report_callback callback, void *context_)
