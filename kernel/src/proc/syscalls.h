@@ -36,6 +36,9 @@ void ioctl_syscalls_init(void);
 /** Allocating, freeing, resizing and querying program memory (memory.c). */
 void memory_syscalls_init(void);
 
+/** The mouse, with INT 33h's functions (mouse.c). */
+void mouse_syscalls_init(void);
+
 /** Memory statistics and what is loaded, for MEM (sysinfo.c). */
 void sysinfo_syscalls_init(void);
 

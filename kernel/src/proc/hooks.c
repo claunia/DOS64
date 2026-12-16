@@ -21,7 +21,8 @@
  * @brief TSR hooks and multiplex services: what hooking interrupt vectors and INT 2Fh were for DOS programs.
  *
  * A hook is a function of a program, often one that stayed resident, that the kernel calls for an event: each DOS
- * timer tick, each keystroke before programs see it, idling, Ctrl-C, and before and after each syscall. Hooks run in
+ * timer tick, each keystroke before programs see it, idling, Ctrl-C, and before and after each syscall. Mouse event
+ * handlers (proc/mouse.c) are called at the same safe points. Hooks run in
  * ring 3, as their own process, at safe points: after syscalls, on the way back from an interrupt to a program, and
  * while the system waits. A timer hook is called once for each tick that went by. A multiplex service is a named
  * function other programs call through the kernel.
@@ -40,6 +41,7 @@
 #include "dev/timer.h"
 #include "proc/callback.h"
 #include "proc/hooks.h"
+#include "proc/mouse.h"
 #include "proc/process.h"
 
 #define HOOKS         64
@@ -110,6 +112,7 @@ static void poll(void)
 
     if(counts[DOS64_HOOK_KEYBOARD]) keyboard_filter_new();
 
+    mouse_deliver();
     running = false;
 }
 

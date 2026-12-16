@@ -38,6 +38,7 @@
 #include "proc/dirs.h"
 #include "proc/hooks.h"
 #include "proc/modules.h"
+#include "proc/mouse.h"
 #include "proc/process.h"
 #include "proc/syscalls.h"
 #include "proc/umem.h"
@@ -245,6 +246,7 @@ void process_destroy(process *p)
     handles_close_all(p);
     dirs_process_ended(p->id);
     hooks_process_ended(p->id);
+    mouse_process_ended(p->id);
     vfs_process_ended(p->id);
     umem_free_owner(p->id);
     modules_free(p);
