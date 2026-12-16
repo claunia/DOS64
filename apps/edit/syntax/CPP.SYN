@@ -1,0 +1,43 @@
+; SPDX-License-Identifier: GPL-3.0-or-later
+;
+; This file is part of DOS64.
+; Copyright (c) 2026 Natalia Portillo.
+;
+; This program is free software: you can redistribute it and/or modify
+; it under the terms of the GNU General Public License as published by
+; the Free Software Foundation, either version 3 of the License, or
+; (at your option) any later version.
+;
+; This program is distributed in the hope that it will be useful, but
+; WITHOUT ANY WARRANTY; without even the implied warranty of
+; MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+; General Public License for more details.
+;
+; You should have received a copy of the GNU General Public License
+; along with this program. If not, see <https://www.gnu.org/licenses/>.
+;
+; EDIT's syntax highlighting for C++. The format is described in lib/editor/include/editor/syntax.h.
+
+[Syntax]
+Name=C++
+Files=*.cpp *.cc *.cxx *.hpp *.hh *.hxx *.h++ *.c++ *.ipp
+Escape=\
+[Comment]
+Line=//
+Block=/* */
+[String]
+Delimiters=" '
+[Line]
+Preprocessor=#
+[Keywords]
+auto break case const continue default do else enum extern for goto if inline register restrict return sizeof
+static struct switch typedef union volatile while _Alignas _Alignof _Atomic _Generic _Noreturn _Static_assert
+_Thread_local alignas alignof static_assert thread_local true false NULL nullptr typeof constexpr alignas and
+and_eq asm bitand bitor catch class compl concept consteval constinit co_await co_return co_yield decltype
+delete dynamic_cast explicit export final friend mutable namespace new noexcept not not_eq operator or or_eq
+override private protected public reinterpret_cast requires static_cast template this throw try typeid
+typename using virtual xor xor_eq const_cast
+[Types]
+void char short int long float double signed unsigned _Bool bool _Complex size_t ssize_t ptrdiff_t intptr_t
+uintptr_t int8_t int16_t int32_t int64_t uint8_t uint16_t uint32_t uint64_t wchar_t FILE char8_t char16_t
+char32_t auto string vector map

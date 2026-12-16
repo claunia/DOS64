@@ -1,0 +1,42 @@
+; SPDX-License-Identifier: GPL-3.0-or-later
+;
+; This file is part of DOS64.
+; Copyright (c) 2026 Natalia Portillo.
+;
+; This program is free software: you can redistribute it and/or modify
+; it under the terms of the GNU General Public License as published by
+; the Free Software Foundation, either version 3 of the License, or
+; (at your option) any later version.
+;
+; This program is distributed in the hope that it will be useful, but
+; WITHOUT ANY WARRANTY; without even the implied warranty of
+; MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+; General Public License for more details.
+;
+; You should have received a copy of the GNU General Public License
+; along with this program. If not, see <https://www.gnu.org/licenses/>.
+;
+; EDIT's syntax highlighting for BASIC. The format is described in lib/editor/include/editor/syntax.h.
+
+[Syntax]
+Name=BASIC
+Files=*.bas *.bi
+IgnoreCase=Yes
+WordCharacters=_$%!#&
+[Comment]
+Line='
+LineStart=REM 
+[String]
+Delimiters="
+[Line]
+Preprocessor=$
+[Keywords]
+and as beep call case chain circle close cls color common const data declare def defint deflng defsng defdbl
+defstr dim do else elseif end endif environ erase error exit field for function get gosub goto if input key
+kill let line locate loop lprint lset mid mod name next not on open option or out paint palette play poke
+print pset put randomize read redim restore resume return rset run screen seek select shared shell sleep sound
+static step stop sub swap system then to type until using view wait wend while width window write xor
+[Types]
+integer long single double string any abs asc atn chr$ cint clng cos csng cvi date$ eof exp fix hex$ inkey$
+instr int lbound lcase$ left$ len log ltrim$ oct$ peek pos right$ rnd rtrim$ sgn sin space$ sqr str$ string$
+tan time$ timer ubound ucase$ val

@@ -1,0 +1,41 @@
+; SPDX-License-Identifier: GPL-3.0-or-later
+;
+; This file is part of DOS64.
+; Copyright (c) 2026 Natalia Portillo.
+;
+; This program is free software: you can redistribute it and/or modify
+; it under the terms of the GNU General Public License as published by
+; the Free Software Foundation, either version 3 of the License, or
+; (at your option) any later version.
+;
+; This program is distributed in the hope that it will be useful, but
+; WITHOUT ANY WARRANTY; without even the implied warranty of
+; MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+; General Public License for more details.
+;
+; You should have received a copy of the GNU General Public License
+; along with this program. If not, see <https://www.gnu.org/licenses/>.
+;
+; EDIT's syntax highlighting for NASM. The format is described in lib/editor/include/editor/syntax.h.
+
+[Syntax]
+Name=NASM
+Files=*.asm *.nasm *.inc *.s
+IgnoreCase=Yes
+WordCharacters=_.$
+[Comment]
+Line=;
+[String]
+Delimiters=" ' `
+[Line]
+Preprocessor=%
+[Keywords]
+mov movzx movsx movsxd lea push pop call ret jmp je jne jz jnz ja jae jb jbe jg jge jl jle jc jnc jo jno js
+jns loop cmp test add adc sub sbb mul imul div idiv inc dec neg not and or xor shl shr sal sar rol ror rcl rcr
+nop int iret iretq hlt cli sti cld std rep repe repne movsb movsw movsd movsq stosb stosw stosd stosq lodsb
+cmpsb scasb in out syscall sysret cpuid rdtsc xchg cmpxchg lock bt bts btr bsf bsr cmov cmove cmovne setz
+setnz sete setne enter leave pushf popf lgdt lidt ltr
+[Types]
+db dw dd dq dt resb resw resd resq times equ section segment global extern bits org align byte word dword
+qword tword ptr rel default rax rbx rcx rdx rsi rdi rbp rsp r8 r9 r10 r11 r12 r13 r14 r15 eax ebx ecx edx esi
+edi ebp esp ax bx cx dx si di bp sp al bl cl dl ah bh ch dh cs ds es fs gs ss cr0 cr2 cr3 cr4

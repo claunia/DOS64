@@ -129,3 +129,7 @@ Each step reports as described.
    typing and undoing there are immediate.
 5. **Options.** Settings sets the tab stops, whether Tab inserts tab characters, syntax highlighting, and what new
    files are; Colors changes each colour. Both are kept in `C:\DOS64\EDIT.INI`.
+6. **Syntax highlighting.** `C:\DOS64\SYNTAX` holds a definition for each language; the C file shows its
+   `#include` line in the preprocessor colour, the comment over two lines, `int` and `void` as types, `return` as a
+   keyword, the string and the numbers each in theirs, and the batch file its `rem` lines, `:loop` label,
+   `%PATH%` and `echo` and `goto`. The status bar names the definition, and Options turns highlighting off.

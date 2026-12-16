@@ -27,6 +27,14 @@ if(DOS64_BUILD_SDK)
                          DEPENDS sdk-program-${program})
     endforeach()
 
+    # EDIT's syntax definitions, in the SYNTAX directory beside it.
+    file(GLOB syntax_definitions CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/edit/syntax/*.SYN")
+
+    foreach(definition ${syntax_definitions})
+        get_filename_component(name "${definition}" NAME)
+        dos64_stage_file(FILE "${definition}" DESTINATION DOS64/SYNTAX/${name})
+    endforeach()
+
     # ScanDisk's settings, beside it.
     dos64_stage_file(FILE "${CMAKE_CURRENT_SOURCE_DIR}/scandisk/SCANDISK.INI" DESTINATION DOS64/SCANDISK.INI)
 

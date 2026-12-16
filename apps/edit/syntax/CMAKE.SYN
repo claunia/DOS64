@@ -1,0 +1,42 @@
+; SPDX-License-Identifier: GPL-3.0-or-later
+;
+; This file is part of DOS64.
+; Copyright (c) 2026 Natalia Portillo.
+;
+; This program is free software: you can redistribute it and/or modify
+; it under the terms of the GNU General Public License as published by
+; the Free Software Foundation, either version 3 of the License, or
+; (at your option) any later version.
+;
+; This program is distributed in the hope that it will be useful, but
+; WITHOUT ANY WARRANTY; without even the implied warranty of
+; MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+; General Public License for more details.
+;
+; You should have received a copy of the GNU General Public License
+; along with this program. If not, see <https://www.gnu.org/licenses/>.
+;
+; EDIT's syntax highlighting for CMake. The format is described in lib/editor/include/editor/syntax.h.
+
+[Syntax]
+Name=CMake
+Files=CMakeLists.txt *.cmake
+IgnoreCase=Yes
+WordCharacters=_
+[Comment]
+Line=#
+[String]
+Delimiters="
+[Region]
+Type=${ }
+[Keywords]
+add_compile_options add_custom_command add_custom_target add_definitions add_dependencies add_executable
+add_library add_subdirectory add_test break cmake_minimum_required cmake_parse_arguments configure_file
+continue else elseif endforeach endfunction endif endmacro endwhile enable_language enable_testing
+execute_process file find_package find_path find_library find_program foreach function get_filename_component
+get_property if include include_directories install list macro math message option project return set
+set_property set_target_properties string target_compile_definitions target_compile_options
+target_include_directories target_link_libraries target_link_options target_sources unset while
+[Types]
+AND OR NOT STREQUAL EQUAL LESS GREATER MATCHES DEFINED EXISTS PUBLIC PRIVATE INTERFACE STATIC SHARED OBJECT
+TRUE FALSE ON OFF

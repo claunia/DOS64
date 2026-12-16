@@ -1,0 +1,43 @@
+; SPDX-License-Identifier: GPL-3.0-or-later
+;
+; This file is part of DOS64.
+; Copyright (c) 2026 Natalia Portillo.
+;
+; This program is free software: you can redistribute it and/or modify
+; it under the terms of the GNU General Public License as published by
+; the Free Software Foundation, either version 3 of the License, or
+; (at your option) any later version.
+;
+; This program is distributed in the hope that it will be useful, but
+; WITHOUT ANY WARRANTY; without even the implied warranty of
+; MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+; General Public License for more details.
+;
+; You should have received a copy of the GNU General Public License
+; along with this program. If not, see <https://www.gnu.org/licenses/>.
+;
+; EDIT's syntax highlighting for batch files. The format is described in lib/editor/include/editor/syntax.h.
+
+[Syntax]
+Name=Batch
+Files=*.bat *.btm *.cmd
+IgnoreCase=Yes
+Numbers=No
+WordCharacters=_
+[Comment]
+LineStart=REM 
+LineStart=@REM 
+LineStart=::
+[String]
+Delimiters="
+[Line]
+Preprocessor=:
+[Region]
+Type=% %
+[Keywords]
+alias attrib beep break call cancel cd cdd chcp chdir cls color copy ctty date del delay describe dir dirs do
+drawbox drawhline drawvline echo echoerr echos echoserr else elseiff endiff endlocal endswitch endtext enddo
+erase errorlevel eset except exist exit ffind for free global gosub goto history if iff inkey input keybd
+keystack lfnfor list loadbtm loadhigh lh log md memory mkdir move not on option path pause popd prompt pushd
+quit rd reboot ren rename return rmdir screen scrput select set setdos setlocal shift swapping switch case
+default tail tee text time timer touch tree truename type unalias unset ver verify vol vscrput y in

@@ -1,0 +1,39 @@
+; SPDX-License-Identifier: GPL-3.0-or-later
+;
+; This file is part of DOS64.
+; Copyright (c) 2026 Natalia Portillo.
+;
+; This program is free software: you can redistribute it and/or modify
+; it under the terms of the GNU General Public License as published by
+; the Free Software Foundation, either version 3 of the License, or
+; (at your option) any later version.
+;
+; This program is distributed in the hope that it will be useful, but
+; WITHOUT ANY WARRANTY; without even the implied warranty of
+; MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+; General Public License for more details.
+;
+; You should have received a copy of the GNU General Public License
+; along with this program. If not, see <https://www.gnu.org/licenses/>.
+;
+; EDIT's syntax highlighting for C#. The format is described in lib/editor/include/editor/syntax.h.
+
+[Syntax]
+Name=C#
+Files=*.cs
+Escape=\
+[Comment]
+Line=//
+Block=/* */
+[String]
+Delimiters=" '
+[Line]
+Preprocessor=#
+[Keywords]
+abstract as base break case catch checked class const continue default delegate do else enum event explicit
+extern false finally fixed for foreach goto if implicit in interface internal is lock namespace new null
+operator out override params private protected public readonly ref return sealed sizeof stackalloc static
+struct switch this throw true try typeof unchecked unsafe using virtual volatile while async await var dynamic
+yield get set init record where when with nameof
+[Types]
+bool byte sbyte char decimal double float int uint long ulong short ushort object string void nint nuint
