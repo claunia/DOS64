@@ -209,3 +209,39 @@ TEST(FatFormat, FloppyDmf)
     EXPECT_EQ(f.word(24), 21u) << "sectors per track";
     EXPECT_TRUE(fsck_fat_clean(f.image));
 }
+
+TEST(FatFormat, MarkBad)
+{
+    for(uint64_t bytes : {1474560ull, 64ull << 20, 520ull << 20})
+    {
+        Formatted f(bytes);
+
+        ASSERT_EQ(f.status, FS_OK);
+        fs_unmount(f.volume);
+        f.volume = nullptr;
+
+        fs_device device = f.image.device();
+        uint64_t  last   = bytes / 512 - 1;
+
+        // Two sectors that may share a cluster, in the middle of the data area, and one near its end.
+        uint64_t bad[] = {last / 2, last / 2 + 1, last - 40};
+        uint32_t marked;
+
+        ASSERT_EQ(fs_fat_mark_bad(&device, bad, 3, &marked), FS_OK) << bytes;
+        EXPECT_GE(marked, 2u);
+        EXPECT_LE(marked, 3u);
+
+        fs_volume     *volume;
+        fs_volume_info info{};
+
+        ASSERT_EQ(fs_fat_driver.mount(&device, &volume), FS_OK);
+        volume->driver->info(volume, &info);
+        EXPECT_EQ(f.info.free_clusters - info.free_clusters, marked) << bytes;
+        fs_unmount(volume);
+        EXPECT_TRUE(fsck_fat_clean(f.image)) << bytes;
+
+        uint64_t boot[] = {0};
+
+        EXPECT_EQ(fs_fat_mark_bad(&device, boot, 1, &marked), FS_IO_ERROR);
+    }
+}

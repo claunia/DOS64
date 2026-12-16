@@ -411,3 +411,108 @@ fs_status fs_fat_format(const fs_device *device, const fs_fat_format_options *op
 
     return status;
 }
+
+/** Reads a little-endian value of @p bytes bytes. */
+static uint32_t get_le(const uint8_t *p, uint32_t bytes)
+{
+    uint32_t v = 0;
+
+    while(bytes--) v = v << 8 | p[bytes];
+
+    return v;
+}
+
+/** Changes @p bits bits of the FAT entry at bit @p bit of the FAT starting at sector @p fat, in place on the device. */
+static bool set_entry(const fs_device *device, uint8_t *two, uint64_t fat, uint64_t bit, uint32_t bits, uint32_t value)
+{
+    uint32_t size   = device->sector_size;
+    uint64_t byte   = bit / 8;
+    uint64_t sector = fat + byte / size;
+    uint32_t at     = (uint32_t)(byte % size);
+    uint32_t shift  = (uint32_t)(bit % 8);
+    uint32_t span   = (shift + bits + 7) / 8;
+    bool     both   = at + span > size;
+
+    // An entry of FAT12 may straddle two sectors.
+    if(!device->read(device->context, sector, both ? 2 : 1, two)) return false;
+
+    uint64_t old  = get_le(two + at, span);
+    uint64_t mask = ((1ull << bits) - 1) << shift;
+
+    old = (old & ~mask) | ((uint64_t)value << shift & mask);
+
+    for(uint32_t i = 0; i < span; i++) two[at + i] = (uint8_t)(old >> (8 * i));
+
+    return device->write(device->context, sector, both ? 2 : 1, two);
+}
+
+fs_status fs_fat_mark_bad(const fs_device *device, const uint64_t *sectors, size_t count, uint32_t *marked)
+{
+    *marked = 0;
+
+    uint8_t *two = device->allocate((size_t)device->sector_size * 2);
+
+    if(!two) return FS_NO_MEMORY;
+
+    fs_status status = FS_OK;
+
+    if(!device->read(device->context, 0, 1, two)) status = FS_IO_ERROR;
+
+    uint32_t bps = get_le(two + 11, 2), spc = two[13], reserved = get_le(two + 14, 2), fats = two[16];
+    uint32_t root = get_le(two + 17, 2), fat_size = get_le(two + 22, 2), fsinfo = fat_size ? 0 : get_le(two + 48, 2);
+    uint64_t total = get_le(two + 19, 2);
+
+    if(!total) total = get_le(two + 32, 4);
+    if(!fat_size) fat_size = get_le(two + 36, 4);
+
+    if(status == FS_OK && (bps != device->sector_size || !spc || !fats || !fat_size)) status = FS_NOT_FS;
+
+    uint64_t data     = reserved + (uint64_t)fats * fat_size + ((uint64_t)root * 32 + bps - 1) / bps;
+    uint64_t clusters = status == FS_OK && total > data ? (total - data) / spc : 0;
+    uint32_t bits     = clusters < 4085 ? 12 : clusters < 65525 ? 16 : 32;
+    uint32_t bad      = bits == 12 ? 0xFF7 : bits == 16 ? 0xFFF7 : 0x0FFFFFF7;
+
+    for(size_t i = 0; i < count && status == FS_OK; i++)
+    {
+        // Nothing stands in for the boot sector, the FATs or the root directory.
+        if(sectors[i] < data)
+        {
+            status = FS_IO_ERROR;
+            break;
+        }
+
+        uint64_t cluster = 2 + (sectors[i] - data) / spc;
+
+        // Sectors after the last whole cluster belong to none.
+        if(cluster >= clusters + 2) continue;
+
+        // A cluster may hold more than one of the sectors: it is counted once.
+        bool again = false;
+
+        for(size_t j = 0; j < i && !again; j++) again = sectors[j] >= data && 2 + (sectors[j] - data) / spc == cluster;
+
+        if(again) continue;
+
+        for(uint32_t copy = 0; copy < fats && status == FS_OK; copy++)
+            if(!set_entry(device, two, reserved + (uint64_t)copy * fat_size, cluster * (bits == 32 ? 32 : bits),
+                          bits == 32 ? 28 : bits, bad))
+                status = FS_IO_ERROR;
+
+        if(status == FS_OK) ++*marked;
+    }
+
+    // FAT32 keeps a count of free clusters, which the bad ones leave.
+    if(status == FS_OK && *marked && bits == 32 && fsinfo && fsinfo < reserved &&
+       device->read(device->context, fsinfo, 1, two) && get_le(two, 4) == 0x41615252)
+    {
+        uint32_t free = get_le(two + 488, 4);
+
+        if(free != 0xFFFFFFFF && free >= *marked) put32(two + 488, free - *marked);
+
+        if(!device->write(device->context, fsinfo, 1, two)) status = FS_IO_ERROR;
+    }
+
+    device->free(two);
+
+    return status;
+}

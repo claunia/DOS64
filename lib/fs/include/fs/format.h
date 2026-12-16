@@ -56,6 +56,13 @@ extern "C"
      */
     fs_status fs_fat_format(const fs_device *device, const fs_fat_format_options *options);
 
+    /**
+     * Marks the clusters that hold @p sectors bad in every FAT of the FAT volume on @p device, as FORMAT does with the
+     * sectors it cannot read; @p marked counts them. FS_IO_ERROR when a sector is in the boot sector, the FATs or the
+     * root directory, which nothing can stand in for.
+     */
+    fs_status fs_fat_mark_bad(const fs_device *device, const uint64_t *sectors, size_t count, uint32_t *marked);
+
     /** How to format an exFAT volume. Zeros choose the usual values for the size of the device. */
     typedef struct
     {
