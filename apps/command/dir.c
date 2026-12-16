@@ -123,6 +123,27 @@ static void shown_name(const dir_options *options, const dos64_find_data *data, 
             *p = (char)toupper((unsigned char)*p);
 }
 
+/** Characters in a UTF-8 name, which short names with accented letters are: what the columns are measured in. */
+static size_t characters(const char *text)
+{
+    size_t count = 0;
+
+    for(; *text; text++)
+        if(((unsigned char)*text & 0xC0) != 0x80) count++;
+
+    return count;
+}
+
+/** Pads @p name (of @p size bytes) with blanks to @p width characters. */
+static void pad(char *name, size_t size, size_t width)
+{
+    size_t length = strlen(name);
+
+    for(size_t have = characters(name); have < width && length + 1 < size; have++) name[length++] = ' ';
+
+    name[length] = '\0';
+}
+
 static void attribute_text(uint8_t attributes, char *out)
 {
     out[0] = attributes & DOS64_ATTR_READ_ONLY ? 'R' : '_';
@@ -182,15 +203,27 @@ static void show_entry(dir_state *state, const char *directory, const dos64_find
         // The traditional layout: the name, truncated to 12 characters, first.
         shown_name(o, data, o->short_names, name, sizeof(name));
 
-        if(strlen(name) > 12)
+        if(characters(name) > 12)
         {
-            name[11] = '>';
-            name[12] = '\0';
+            // Cut after 11 characters, not in the middle of one.
+            size_t at = 0;
+
+            for(size_t kept = 0; kept < 11; kept++)
+            {
+                at++;
+
+                while(((unsigned char)name[at] & 0xC0) == 0x80) at++;
+            }
+
+            name[at]     = '>';
+            name[at + 1] = '\0';
         }
+
+        pad(name, sizeof(name), 12);
 
         format_date(t->year, t->month, t->day, false, true, date, sizeof(date));
         // /T shows the attributes where the description would be.
-        line(state, "%-12s %13s  %s  %s%s%s", name, size, date, time, o->attributes || description ? "  " : "",
+        line(state, "%s %13s  %s  %s%s%s", name, size, date, time, o->attributes || description ? "  " : "",
              o->attributes ? attributes
              : description ? description
                            : "");
@@ -202,11 +235,13 @@ static void show_entry(dir_state *state, const char *directory, const dos64_find
 
     if(o->short_names)
     {
-        char short_name[16] = "";
+        char short_name[64] = "";
 
-        if(data->short_name[0] && strcmp(data->short_name, data->name)) shown_name(o, data, true, short_name, 16);
+        if(data->short_name[0] && strcmp(data->short_name, data->name))
+            shown_name(o, data, true, short_name, sizeof(short_name));
 
-        line(state, "%s  %s  %13s  %s%s%-12s  %s", date, time, size, o->attributes ? attributes : "",
+        pad(short_name, sizeof(short_name), 12);
+        line(state, "%s  %s  %13s  %s%s%s  %s", date, time, size, o->attributes ? attributes : "",
              o->attributes ? "  " : "", short_name, name);
         return;
     }
