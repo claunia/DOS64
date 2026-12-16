@@ -30,6 +30,7 @@ add_executable(command
     copy.c
     dir.c
     dirs.c
+    envcmds.c
     environment.c
     filecmds.c
     files.c

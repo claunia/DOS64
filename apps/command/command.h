@@ -67,6 +67,14 @@ bool        env_set(const char *name, size_t length, const char *value);
 const char *env_block(void);
 void        env_list(void);
 
+/** The variables as NAME=value, by index; NULL past the last. */
+int         env_count(void);
+const char *env_entry(int index);
+
+/** A copy of every variable, for SETLOCAL; env_restore puts it back and frees it. */
+char **env_save(int *count);
+void   env_restore(char **saved, int count);
+
 // ----- Running commands.
 
 /** Runs a line: parses it and runs its tree. The exit code of what ran last. */
@@ -107,6 +115,9 @@ bool     batch_echo(void);
 void     batch_set_echo(bool on);
 bool     batch_parameter(unsigned n, char *out, size_t size);
 unsigned batch_parameter_count(void);
+
+/** How many batch files are running, one inside another. */
+int batch_depth(void);
 
 bool batch_has_label(const char *name);
 
@@ -184,6 +195,16 @@ typedef struct
 
 bool     pager_line(pager *p);
 unsigned screen_rows(void);
+
+/** SET's list, by pages. */
+void env_list_paged(pager *page);
+
+// ----- SETLOCAL
+
+/** Ends the SETLOCALs of batch files nested @p level deep or more, as when they end. */
+void locals_end(int level);
+
+extern const builtin environment_builtins[];
 
 // ----- File commands
 

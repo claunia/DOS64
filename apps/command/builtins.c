@@ -72,8 +72,6 @@ int split_arguments(const char *text, char *storage, size_t size, char **argv, i
     return count;
 }
 
-static bool is_help(const char *arguments) { return !strncmp(arguments, "/?", 2); }
-
 // ----- ECHO
 
 /** ECHOS, ECHOERR and ECHOSERR: the text as it is, with or without a line end, to output or errors. */
@@ -125,52 +123,6 @@ static int cmd_echo(const char *arguments)
 }
 
 // ----- SET
-
-static int cmd_set(const char *arguments)
-{
-    if(is_help(arguments))
-    {
-        out_print("Display, create, modify, or delete environment variables.\n\nSET [name[=][value]]\n");
-        return 0;
-    }
-
-    while(*arguments == ' ') arguments++;
-
-    if(!*arguments)
-    {
-        env_list();
-        return 0;
-    }
-
-    const char *equals = strchr(arguments, '=');
-
-    if(!equals)
-    {
-        // SET name shows that variable, as 4DOS does.
-        const char *value = env_get(arguments, strlen(arguments));
-
-        if(!value)
-        {
-            err_print("Not in environment \"%s\"\n", arguments);
-            return 1;
-        }
-
-        out_print("%s\n", value);
-        return 0;
-    }
-
-    size_t length = (size_t)(equals - arguments);
-
-    while(length && arguments[length - 1] == ' ') length--;
-
-    if(!env_set(arguments, length, equals + 1))
-    {
-        err_print("Out of environment space\n");
-        return 1;
-    }
-
-    return 0;
-}
 
 // ----- CD
 
@@ -249,14 +201,14 @@ static const builtin builtins[] = {
     {    "PATH",     cmd_path},
     {  "PROMPT",   cmd_prompt},
     {     "REM",      cmd_rem},
-    {     "SET",      cmd_set},
     {     "VER",      cmd_ver},
     {      NULL,         NULL},
 };
 
 /** Every table of internal commands, each ended by an entry without a name. */
-static const builtin *const tables[] = {builtins,      batch_builtins, conditional_builtins, directory_builtins,
-                                        file_builtins, copy_builtins,  dir_builtins,         loop_builtins};
+static const builtin *const tables[] = {builtins,           batch_builtins, conditional_builtins,
+                                        directory_builtins, file_builtins,  copy_builtins,
+                                        dir_builtins,       loop_builtins,  environment_builtins};
 
 const builtin *builtin_find(const char *name, size_t length)
 {

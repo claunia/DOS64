@@ -119,3 +119,42 @@ void env_list(void)
 {
     for(int i = 0; i < count; i++) out_print("%s\n", variables[i]);
 }
+
+void env_list_paged(pager *page)
+{
+    for(int i = 0; i < count; i++)
+    {
+        out_print("%s\n", variables[i]);
+
+        if(!pager_line(page)) break;
+    }
+}
+
+int env_count(void) { return count; }
+
+const char *env_entry(int index) { return index >= 0 && index < count ? variables[index] : NULL; }
+
+char **env_save(int *saved)
+{
+    char **copy = malloc(sizeof(char *) * (size_t)(count ? count : 1));
+
+    *saved = 0;
+
+    if(!copy) return NULL;
+
+    for(int i = 0; i < count; i++)
+        if((copy[*saved] = strdup(variables[i]))) (*saved)++;
+
+    return copy;
+}
+
+void env_restore(char **saved, int saved_count)
+{
+    for(int i = 0; i < count; i++) free(variables[i]);
+
+    count = 0;
+
+    for(int i = 0; i < saved_count && count < MAX_VARIABLES; i++) variables[count++] = saved[i];
+
+    free(saved);
+}

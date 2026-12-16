@@ -101,6 +101,8 @@ static bool chained;
 
 bool batch_active(void) { return depth > 0; }
 
+int batch_depth(void) { return depth; }
+
 bool batch_echo(void) { return depth ? stack[depth - 1]->echo : true; }
 
 void batch_set_echo(bool on)
@@ -266,11 +268,14 @@ static int run_top(void)
             break;
         }
 
+        // The batch file it replaces ends its SETLOCALs.
+        locals_end(depth);
         next->echo = b->echo;
         release(b);
         stack[depth - 1] = next;
     }
 
+    locals_end(depth);
     release(stack[--depth]);
     conditional_unwind(blocks);
 
