@@ -24,8 +24,9 @@
  * The forms are %%, which is %; %0 to %9; %n& and %&, the parameters from n (1 for %&) on; %$, all of them; %#, how
  * many; %?, the internal variable "?" (the last exit code); %name%, %name, ending at the first character no name has,
  * and %[name]; %_name, an internal variable; and
- * %@name[arguments], a function, whose arguments are expanded first. Within back quotes nothing is expanded. What a
- * variable holds is not expanded again.
+ * %@name[arguments], a function, whose arguments are expanded first. Within back quotes nothing is expanded. What an
+ * environment variable holds is expanded in turn, as 4DOS's nested expansion does, unless shell_values says flat; a
+ * variable that names itself, however deep, is too complex.
  */
 
 #ifndef DOS64_SHELL_EXPAND_H
@@ -66,6 +67,9 @@ extern "C"
          * %p's value followed by "ath", as in 4DOS. Optional.
          */
         bool (*single)(void *context, char letter, char *out, size_t size);
+
+        /** SETDOS /X-4: what variables hold is not expanded again. */
+        bool flat;
     } shell_values;
 
     /**

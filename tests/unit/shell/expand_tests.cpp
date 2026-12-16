@@ -72,6 +72,7 @@ struct World
     };
     std::vector<std::string>    parameters{"TEST.BAT", "one", "two", "three"};
     std::map<char, std::string> singles;
+    bool                        flat = false;
 };
 
 bool copy(const std::string &value, char *out, size_t size)
@@ -87,6 +88,7 @@ std::string expand(const std::string &text, World *world = nullptr)
     shell_values values{};
 
     values.context  = w;
+    values.flat     = w->flat;
     values.variable = [](void *c, const char *name, size_t length, char *out, size_t size)
     {
         auto *self = static_cast<World *>(c);
@@ -228,12 +230,19 @@ TEST(ShellExpand, BackQuotesAndEscapesProtect)
     EXPECT_EQ(expand("\x18%NAME%"), "\x18%NAME%");
 }
 
-TEST(ShellExpand, ValuesAreNotExpandedAgain)
+TEST(ShellExpand, NestedVariables)
 {
     World w;
 
+    w.variables["INNER"] = "%NAME%";
+    w.variables["OUTER"] = "[%INNER%]";
+    EXPECT_EQ(expand("%OUTER%", &w), "[World]");
+
     w.variables["LOOP"] = "%LOOP%";
-    EXPECT_EQ(expand("%LOOP%", &w), "%LOOP%");
+    EXPECT_EQ(expand("%LOOP%", &w), "error") << "a variable naming itself";
+
+    w.flat = true;
+    EXPECT_EQ(expand("%OUTER%", &w), "[%INNER%]") << "SETDOS /X-4";
 }
 
 TEST(ShellExpand, SingleLetterVariablesComeFirst)

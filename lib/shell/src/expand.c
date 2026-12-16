@@ -264,7 +264,17 @@ static shell_status variable(const char *text, size_t length, size_t *at, const 
     else
         known = values->variable && values->variable(values->context, text + name, end - name, value, sizeof(value));
 
-    if(known) put(o, value, strlen(value));
+    if(!known) return SHELL_OK;
+
+    // An environment variable's value is expanded in turn: nested expansion.
+    if(!values->flat && text[name] != '_' && strchr(value, '%'))
+    {
+        if(depth == MAX_DEPTH) return SHELL_TOO_COMPLEX;
+
+        return expand(value, strlen(value), syntax, values, o, depth + 1);
+    }
+
+    put(o, value, strlen(value));
 
     return SHELL_OK;
 }
