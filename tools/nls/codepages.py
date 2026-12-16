@@ -64,9 +64,20 @@ FILES = {
 
 # Bytes the sources leave undefined, or map otherwise, that DOS fonts give a character: code page 864's 0x9F is the
 # tail that completes the initial forms of seen, sheen, sad and dad at the end of a word, in IBM's and CPIDOS's fonts,
-# and the FreeDOS Arabic layouts type it after them.
+# and the FreeDOS Arabic layouts type it after them. FreeDOS's fonts of 852, 853, 856, 857, 869 and 1125, which are the
+# ones DOS64 shows (D059), differ from IBM's and Microsoft's tables: 852's AAh, 856's ADh, 857's D5h and 869's 87h are
+# the euro sign; 853 has the euro, cent, yen, lira and spesmilo signs, the plus-minus sign and a middle dot where its
+# table has nothing, 856 the new shekel sign at 9Fh, and 1125 the division and plus-minus signs at FAh and FBh, where
+# IBM's has the middle dot and the square root.
 OVERRIDES = {
+    852: {0xAA: "\u20ac"},
+    853: {0xAA: "\u20ac", 0xD0: "\u00a2", 0xD1: "\u00a5", 0xDD: "\u20a4", 0xEE: "\u00b7", 0xF1: "\u00b1",
+          0xFB: "\u20b7"},
+    856: {0x9F: "\u20aa", 0xAD: "\u20ac"},
+    857: {0xD5: "\u20ac"},
     864: {0x9F: "\ufe73"},
+    869: {0x87: "\u20ac"},
+    1125: {0xFA: "\u00f7", 0xFB: "\u00b1"},
 }
 
 DOSBOX = os.path.join(MAPPINGS, "dosbox-staging")

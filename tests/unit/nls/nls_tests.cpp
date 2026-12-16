@@ -377,3 +377,18 @@ TEST(CodePage, GlyphsTheFontsLeaveOpen)
     ASSERT_EQ(nls_byte_to_characters(nls_codepage_find(30016), 0xDC, characters), 2u);
     EXPECT_EQ(characters[0], 0x0415u);
 }
+
+TEST(CodePage, FreeDosFontsOfIbmCodePages)
+{
+    // FreeDOS's fonts of IBM's code pages, which DOS64 shows: the euro sign and the symbols they add (D059).
+    EXPECT_EQ(nls_byte_to_unicode(nls_codepage_find(852), 0xAA), 0x20ACu);
+    EXPECT_EQ(nls_byte_to_unicode(nls_codepage_find(853), 0xAA), 0x20ACu);
+    EXPECT_EQ(nls_byte_to_unicode(nls_codepage_find(853), 0xD0), 0x00A2u);
+    EXPECT_EQ(nls_byte_to_unicode(nls_codepage_find(853), 0xFB), 0x20B7u);
+    EXPECT_EQ(nls_byte_to_unicode(nls_codepage_find(856), 0xAD), 0x20ACu);
+    EXPECT_EQ(nls_byte_to_unicode(nls_codepage_find(856), 0x9F), 0x20AAu);
+    EXPECT_EQ(nls_byte_to_unicode(nls_codepage_find(857), 0xD5), 0x20ACu);
+    EXPECT_EQ(nls_byte_to_unicode(nls_codepage_find(869), 0x87), 0x20ACu);
+    EXPECT_EQ(nls_byte_to_unicode(nls_codepage_find(1125), 0xFA), 0x00F7u);
+    EXPECT_EQ(nls_byte_to_unicode(nls_codepage_find(1125), 0xFB), 0x00B1u);
+}
