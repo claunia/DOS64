@@ -39,20 +39,38 @@
 
 #define MAX_DEPTH      16
 #define MAX_PARAMETERS 128
+#define MAX_LOOPS      16
+
+/** A DO loop that is running: its lines go from first to the ENDDO before after. */
+typedef struct
+{
+    long      line;   ///< Where the DO line starts, to read its condition again.
+    long      first;  ///< The line after DO.
+    long      after;  ///< The line after the matching ENDDO.
+    char      kind;   ///< 'n' counted, 'f' forever, 'v' a variable from start to end, 'w' while, 'u' until, 'i' in.
+    long long remaining, end, step;
+    char      variable[64];
+    char    **values;
+    size_t    count, index;
+    unsigned  blocks;  ///< The IFF blocks open when it started.
+} do_loop;
 
 typedef struct
 {
-    char  path[PATH_BYTES];
-    char *text;
-    long  length;
-    long  at;  ///< Where the next line starts.
-    char *parameters[MAX_PARAMETERS];
-    int   count;
-    int   shift;
-    bool  echo;
-    bool  ended;
-    bool  returning;    ///< RETURN ends the subroutine running.
-    int   subroutines;  ///< GOSUBs running in this batch file.
+    char    path[PATH_BYTES];
+    char   *text;
+    long    length;
+    long    at;  ///< Where the next line starts.
+    char   *parameters[MAX_PARAMETERS];
+    int     count;
+    int     shift;
+    bool    echo;
+    bool    ended;
+    bool    returning;    ///< RETURN ends the subroutine running.
+    int     subroutines;  ///< GOSUBs running in this batch file.
+    long    line_start;   ///< Where the line running starts.
+    do_loop loops[MAX_LOOPS];
+    int     loop_count;
 } batch;
 
 static batch *stack[MAX_DEPTH];
@@ -112,8 +130,21 @@ unsigned batch_parameter_count(void)
     return b->count - 1 > b->shift ? (unsigned)(b->count - 1 - b->shift) : 0;
 }
 
+static void end_loop(batch *b)
+{
+    do_loop *loop = &b->loops[--b->loop_count];
+
+    for(size_t i = 0; i < loop->count; i++) free(loop->values[i]);
+
+    free(loop->values);
+    loop->values = NULL;
+    loop->count  = 0;
+}
+
 static void release(batch *b)
 {
+    while(b->loop_count) end_loop(b);
+
     for(int i = 0; i < b->count; i++) free(b->parameters[i]);
 
     free(b->text);
@@ -162,6 +193,8 @@ static batch *load(const char *path, const char *arguments)
 static bool next_line(batch *b, char *line, size_t size)
 {
     if(b->at >= b->length) return false;
+
+    b->line_start = b->at;
 
     long end = b->at;
 
@@ -343,6 +376,10 @@ static int cmd_goto(const char *arguments)
 
     if(at >= 0)
     {
+        // The loops the label is outside of end.
+        while(b->loop_count && (at < b->loops[b->loop_count - 1].first || at >= b->loops[b->loop_count - 1].after))
+            end_loop(b);
+
         b->at = at;
         jumps++;
         return 0;
@@ -439,6 +476,7 @@ static int cmd_gosub(const char *arguments)
     // The subroutine has IFF blocks of its own; where it was called from goes on after it.
     long     back   = b->at;
     unsigned blocks = conditional_depth();
+    int      loops  = b->loop_count;
 
     b->subroutines++;
     b->at = at;
@@ -456,6 +494,9 @@ static int cmd_gosub(const char *arguments)
 
     b->subroutines--;
     conditional_unwind(blocks);
+
+    // A subroutine's DO loops end with it.
+    while(b->loop_count > loops) end_loop(b);
 
     for(int i = 0; i < frame->count; i++)
     {
@@ -557,14 +598,405 @@ static int cmd_pause(const char *arguments)
     return 0;
 }
 
+// ----- DO
+
+/** Whether the line at @p at starts with the word @p word, after blanks and an @. */
+static bool line_starts_with(const batch *b, long at, const char *word)
+{
+    while(at < b->length && (b->text[at] == ' ' || b->text[at] == '\t' || b->text[at] == '@')) at++;
+
+    size_t length = strlen(word);
+
+    if(b->length - at < (long)length || strncasecmp(b->text + at, word, length)) return false;
+
+    long next = at + (long)length;
+
+    return next >= b->length || b->text[next] == ' ' || b->text[next] == '\t' || b->text[next] == '\r' ||
+           b->text[next] == '\n';
+}
+
+/** The line after the ENDDO that matches a DO whose lines start at @p first, or the end of the file. */
+static long after_enddo(const batch *b, long first)
+{
+    int nested = 0;
+
+    for(long at = first; at < b->length;)
+    {
+        long end = at;
+
+        while(end < b->length && b->text[end] != '\n') end++;
+
+        long next = end < b->length ? end + 1 : end;
+
+        if(line_starts_with(b, at, "DO"))
+            nested++;
+        else if(line_starts_with(b, at, "ENDDO") && nested-- == 0)
+            return next;
+
+        at = next;
+    }
+
+    return b->length;
+}
+
+/** Evaluates the condition of a WHILE or UNTIL loop, reading its DO line again for fresh variables. */
+static bool loop_condition(const batch *b, const do_loop *loop, bool *result)
+{
+    char raw[LINE_MAX_BYTES], text[LINE_MAX_BYTES];
+    long end = loop->line;
+
+    while(end < b->length && b->text[end] != '\n' && b->text[end] != '\r') end++;
+
+    snprintf(raw, sizeof(raw), "%.*s", (int)(end - loop->line), b->text + loop->line);
+
+    // Past DO and WHILE or UNTIL.
+    char *p = raw;
+
+    while(*p == ' ' || *p == '\t' || *p == '@') p++;
+
+    for(int words = 0; words < 2; words++)
+    {
+        while(*p && *p != ' ' && *p != '\t') p++;
+        while(*p == ' ' || *p == '\t') p++;
+    }
+
+    size_t used;
+
+    return expand_text(p, text, sizeof(text)) && conditional_evaluate(text, result, &used);
+}
+
+static void set_number(const char *name, long long value)
+{
+    char text[32];
+
+    snprintf(text, sizeof(text), "%lld", value);
+    env_set(name, strlen(name), text);
+}
+
+/** Whether the loop goes round again, moving it on to its next value. */
+static bool loop_again(batch *b, do_loop *loop)
+{
+    bool result = false;
+
+    switch(loop->kind)
+    {
+        case 'n':
+            return --loop->remaining > 0;
+        case 'f':
+            return true;
+        case 'v':
+        {
+            const char *value = env_get(loop->variable, strlen(loop->variable));
+            long long   next  = (value ? atoll(value) : 0) + loop->step;
+
+            set_number(loop->variable, next);
+
+            return loop->step > 0 ? next <= loop->end : next >= loop->end;
+        }
+        case 'w':
+            return loop_condition(b, loop, &result) && result;
+        case 'u':
+            return loop_condition(b, loop, &result) && !result;
+        case 'i':
+            if(++loop->index >= loop->count) return false;
+
+            env_set(loop->variable, strlen(loop->variable), loop->values[loop->index]);
+            return true;
+        default:
+            return false;
+    }
+}
+
+static batch *loop_batch(const char *command)
+{
+    batch *b = depth ? stack[depth - 1] : NULL;
+
+    if(!b || !b->loop_count)
+    {
+        err_print("%s outside of a DO loop\n", command);
+        return NULL;
+    }
+
+    return b;
+}
+
+/** Goes round again, or past the ENDDO when the loop is over. */
+static void next_round(batch *b)
+{
+    do_loop *loop = &b->loops[b->loop_count - 1];
+
+    conditional_unwind(loop->blocks);
+
+    if(loop_again(b, loop))
+        b->at = loop->first;
+    else
+    {
+        b->at = loop->after;
+        end_loop(b);
+    }
+}
+
+typedef struct
+{
+    char **values;
+    size_t count, capacity;
+} value_list;
+
+static bool add_value(value_list *list, const char *value)
+{
+    if(list->count == list->capacity)
+    {
+        size_t capacity = list->capacity ? list->capacity * 2 : 32;
+        char **grown    = realloc(list->values, capacity * sizeof(*grown));
+
+        if(!grown) return false;
+
+        list->values   = grown;
+        list->capacity = capacity;
+    }
+
+    list->values[list->count] = strdup(value);
+
+    if(!list->values[list->count]) return false;
+
+    list->count++;
+    return true;
+}
+
+static bool collect_file(void *context, const char *path, const dos64_find_data *data)
+{
+    (void)data;
+
+    return add_value(context, path);
+}
+
+/** DO var IN set: the values, file names unless /L, or the lines of @file. */
+static void gather_set(const char *set, value_list *list)
+{
+    char  storage[LINE_MAX_BYTES];
+    char *argv[MAX_PARAMETERS];
+    bool  text = false;
+    int   argc = split_arguments(set, storage, sizeof(storage), argv, MAX_PARAMETERS, true);
+
+    for(int i = 0; i < argc; i++)
+    {
+        if(!strcasecmp(argv[i], "/L"))
+        {
+            text = true;
+            continue;
+        }
+
+        if(argv[i][0] == '/') continue;
+
+        if(argv[i][0] == '@' && argv[i][1] && dos64_get_attributes(argv[i]) < 0)
+        {
+            FILE *file = fopen(argv[i] + 1, "r");
+            char  line[LINE_MAX_BYTES];
+
+            if(!file)
+            {
+                err_print("Can't open \"%s\"\n", argv[i] + 1);
+                continue;
+            }
+
+            while(fgets(line, sizeof(line), file))
+            {
+                line[strcspn(line, "\r\n")] = '\0';
+                add_value(list, line);
+            }
+
+            fclose(file);
+        }
+        else if(text)
+            add_value(list, argv[i]);
+        else
+        {
+            file_selection selection = {0};
+
+            files_each(argv[i], &selection, collect_file, list);
+        }
+    }
+}
+
+static int cmd_do(const char *arguments)
+{
+    batch *b = depth ? stack[depth - 1] : NULL;
+
+    if(!b)
+    {
+        err_print("Command only valid in batch file\n");
+        return 1;
+    }
+
+    if(b->loop_count == MAX_LOOPS)
+    {
+        err_print("DO nested too deeply\n");
+        return 1;
+    }
+
+    do_loop loop = {.line = b->line_start, .first = b->at, .blocks = conditional_depth()};
+    char    word[64];
+    size_t  n = 0;
+    bool    enter;
+
+    loop.after = after_enddo(b, loop.first);
+
+    while(*arguments == ' ' || *arguments == '\t') arguments++;
+
+    while(arguments[n] && arguments[n] != ' ' && arguments[n] != '\t' && arguments[n] != '=' && n + 1 < sizeof(word))
+    {
+        word[n] = arguments[n];
+        n++;
+    }
+
+    word[n] = '\0';
+
+    const char *rest = arguments + n;
+
+    while(*rest == ' ' || *rest == '\t') rest++;
+
+    if(!word[0] || isdigit((unsigned char)word[0]))
+    {
+        loop.kind      = 'n';
+        loop.remaining = word[0] ? atoll(word) : 0;
+        enter          = loop.remaining > 0;
+    }
+    else if(!strcasecmp(word, "FOREVER"))
+    {
+        loop.kind = 'f';
+        enter     = true;
+    }
+    else if(!strcasecmp(word, "WHILE") || !strcasecmp(word, "UNTIL"))
+    {
+        bool   result;
+        size_t used;
+
+        loop.kind = toupper((unsigned char)word[0]) == 'W' ? 'w' : 'u';
+
+        if(!conditional_evaluate(rest, &result, &used)) return 1;
+
+        enter = loop.kind == 'u' || result;
+    }
+    else if(*rest == '=')
+    {
+        // var = start TO end [BY step]
+        char *end;
+
+        loop.kind = 'v';
+        snprintf(loop.variable, sizeof(loop.variable), "%s", word);
+
+        long long start = strtoll(rest + 1, &end, 10);
+
+        while(*end == ' ') end++;
+
+        if(strncasecmp(end, "TO", 2))
+        {
+            err_print("Syntax error\n");
+            return 1;
+        }
+
+        loop.end  = strtoll(end + 2, &end, 10);
+        loop.step = 1;
+
+        while(*end == ' ') end++;
+
+        if(!strncasecmp(end, "BY", 2)) loop.step = strtoll(end + 2, &end, 10);
+
+        if(!loop.step)
+        {
+            err_print("Syntax error\n");
+            return 1;
+        }
+
+        set_number(loop.variable, start);
+        enter = loop.step > 0 ? start <= loop.end : start >= loop.end;
+    }
+    else if(!strncasecmp(rest, "IN", 2) && (rest[2] == ' ' || rest[2] == '\t'))
+    {
+        value_list list = {0};
+
+        loop.kind = 'i';
+        snprintf(loop.variable, sizeof(loop.variable), "%s", word);
+        gather_set(rest + 2, &list);
+        loop.values = list.values;
+        loop.count  = list.count;
+        enter       = loop.count > 0;
+
+        if(enter) env_set(loop.variable, strlen(loop.variable), loop.values[0]);
+    }
+    else
+    {
+        err_print("Syntax error\n");
+        return 1;
+    }
+
+    b->loops[b->loop_count++] = loop;
+
+    // A loop that does not run goes on past its ENDDO.
+    if(!enter)
+    {
+        b->at = loop.after;
+        end_loop(b);
+    }
+
+    return 0;
+}
+
+static int cmd_enddo(const char *arguments)
+{
+    (void)arguments;
+
+    batch *b = loop_batch("ENDDO");
+
+    if(!b) return 1;
+
+    next_round(b);
+
+    return 0;
+}
+
+static int cmd_iterate(const char *arguments)
+{
+    (void)arguments;
+
+    batch *b = loop_batch("ITERATE");
+
+    if(!b) return 1;
+
+    next_round(b);
+    jumps++;
+
+    return 0;
+}
+
+static int cmd_leave(const char *arguments)
+{
+    (void)arguments;
+
+    batch *b = loop_batch("LEAVE");
+
+    if(!b) return 1;
+
+    conditional_unwind(b->loops[b->loop_count - 1].blocks);
+    b->at = b->loops[b->loop_count - 1].after;
+    end_loop(b);
+    jumps++;
+
+    return 0;
+}
+
 const builtin batch_builtins[] = {
-    {  "CALL",   cmd_call},
-    {"CANCEL", cmd_cancel},
-    { "GOSUB",  cmd_gosub},
-    {  "GOTO",   cmd_goto},
-    { "PAUSE",  cmd_pause},
-    {  "QUIT",   cmd_quit},
-    {"RETURN", cmd_return},
-    { "SHIFT",  cmd_shift},
-    {    NULL,       NULL},
+    {   "CALL",    cmd_call},
+    { "CANCEL",  cmd_cancel},
+    {     "DO",      cmd_do},
+    {  "ENDDO",   cmd_enddo},
+    {  "GOSUB",   cmd_gosub},
+    {   "GOTO",    cmd_goto},
+    {"ITERATE", cmd_iterate},
+    {  "LEAVE",   cmd_leave},
+    {  "PAUSE",   cmd_pause},
+    {   "QUIT",    cmd_quit},
+    { "RETURN",  cmd_return},
+    {  "SHIFT",   cmd_shift},
+    {     NULL,        NULL},
 };
