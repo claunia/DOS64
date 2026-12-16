@@ -883,8 +883,12 @@ static fs_status exfat_mount(const fs_device *device, fs_volume **volume)
     }
 
     base_memset(v, 0, sizeof(*v));
-    v->common.driver       = &fs_exfat_driver;
-    v->common.device       = *device;
+    v->common.driver = &fs_exfat_driver;
+    v->common.device = *device;
+
+    // Short names are read in code page 437 when the device gives none.
+    if(!v->common.device.codepage) v->common.device.codepage = nls_codepage_find(437);
+
     v->bytes_per_sector    = 1u << bps_shift;
     v->device_per_sector   = v->bytes_per_sector / device->sector_size;
     v->sectors_per_cluster = 1u << spc_shift;

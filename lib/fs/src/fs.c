@@ -85,6 +85,18 @@ void fs_unmount(fs_volume *volume)
     if(volume) volume->driver->unmount(volume);
 }
 
+void fs_set_codepage(fs_volume *volume, const nls_codepage *codepage)
+{ volume->device.codepage = codepage ? codepage : nls_codepage_find(437); }
+
+/** Whether a listed entry's short name has the bytes of @p typed, a name the user gave converted to its 8.3 form. */
+static bool same_short(const fs_entry *entry, const uint8_t typed[FS_SHORT_NAME], const nls_codepage *codepage)
+{
+    uint8_t listed[FS_SHORT_NAME];
+
+    return entry->short_name[0] && fs_short_name_parse(entry->short_name, codepage, listed) &&
+           !base_memcmp(listed, typed, FS_SHORT_NAME);
+}
+
 fs_status fs_lookup(fs_volume *volume, const fs_entry *directory, const char *name, fs_entry *entry)
 {
     if(!(directory->attributes & FS_ATTR_DIRECTORY)) return FS_NOT_DIRECTORY;
@@ -94,11 +106,33 @@ fs_status fs_lookup(fs_volume *volume, const fs_entry *directory, const char *na
 
     if(status != FS_OK) return status;
 
+    // As on DOS, a name typed as an 8.3 name is upper-cased with the code page's own table and compared as bytes.
+    uint8_t typed[FS_SHORT_NAME];
+    bool    short_typed = fs_short_name_parse(name, volume->device.codepage, typed);
+
+    // A long name wins over another entry's short name, which after a code page change may read the same.
+    fs_entry by_short;
+    bool     found_short = false;
+
     while((status = volume->driver->dir_read(dir, entry)) == FS_OK)
-        if(!nls_utf8_casecmp(entry->name, name) || (entry->short_name[0] && !nls_utf8_casecmp(entry->short_name, name)))
-            break;
+    {
+        if(!nls_utf8_casecmp(entry->name, name)) break;
+
+        if(!found_short && ((entry->short_name[0] && !nls_utf8_casecmp(entry->short_name, name)) ||
+                            (short_typed && same_short(entry, typed, volume->device.codepage))))
+        {
+            by_short    = *entry;
+            found_short = true;
+        }
+    }
 
     volume->driver->dir_close(dir);
+
+    if(status == FS_END && found_short)
+    {
+        *entry = by_short;
+        return FS_OK;
+    }
 
     return status == FS_END ? FS_NOT_FOUND : status;
 }
@@ -158,6 +192,104 @@ fs_status fs_walk_named(fs_volume *volume, const char *path, fs_entry *entry, ch
         base_memcpy(named + used, disk, disk_length);
         used += disk_length;
         named[used] = '\0';
+    }
+
+    return status;
+}
+
+static bool same_entry(const fs_entry *a, const fs_entry *b)
+{ return a->id == b->id && a->parent == b->parent && a->position == b->position; }
+
+/** Gives the characters of a name written in code page @p from the characters their bytes have in @p to. */
+static bool recode_name(const char *name, const nls_codepage *from, const nls_codepage *to, char *out, size_t size)
+{
+    size_t used = 0;
+
+    while(*name)
+    {
+        uint32_t character;
+        uint8_t  byte;
+        size_t   length = nls_utf8_decode(name, 4, &character);
+
+        if(!length || !nls_unicode_to_byte(from, character, &byte) || used + 5 > size) return false;
+
+        used += nls_utf8_encode(nls_byte_to_unicode(to, byte), out + used);
+        name += length;
+    }
+
+    out[used] = '\0';
+
+    return true;
+}
+
+fs_status fs_walk_recode(fs_volume *volume, const nls_codepage *from, const char *path, char *out, size_t size)
+{
+    const nls_codepage *to = volume->device.codepage;
+    fs_entry            directory;
+    fs_status           status = volume->driver->root(volume, &directory);
+    size_t              used   = 0;
+
+    if(!from) from = nls_codepage_find(437);
+
+    if(size < 2) return FS_NAME_INVALID;
+
+    out[used++] = '\\';
+    out[used]   = '\0';
+
+    while(status == FS_OK && *path)
+    {
+        while(*path == '\\' || *path == '/') path++;
+
+        if(!*path) break;
+
+        char   name[FS_NAME_MAX], recoded[FS_NAME_MAX];
+        size_t length = 0;
+
+        while(*path && *path != '\\' && *path != '/')
+        {
+            if(length + 1 >= sizeof(name)) return FS_NAME_INVALID;
+
+            name[length++] = *path++;
+        }
+
+        name[length] = '\0';
+
+        // The entry the name gave in the old code page.
+        fs_entry was, now;
+
+        volume->device.codepage = from;
+        status                  = fs_lookup(volume, &directory, name, &was);
+        volume->device.codepage = to;
+
+        if(status != FS_OK) break;
+
+        // A long name still finds it; a short name's characters are those its bytes have now.
+        const char *kept = name;
+
+        status = fs_lookup(volume, &directory, name, &now);
+
+        if(status != FS_OK || !same_entry(&was, &now))
+        {
+            if(!recode_name(name, from, to, recoded, sizeof(recoded))) return FS_NAME_INVALID;
+
+            status = fs_lookup(volume, &directory, recoded, &now);
+
+            if(status == FS_OK && !same_entry(&was, &now)) status = FS_NOT_FOUND;
+            if(status != FS_OK) break;
+
+            kept = recoded;
+        }
+
+        size_t kept_length = base_strlen(kept);
+
+        if(used + kept_length + (used > 1) + 1 > size) return FS_NAME_INVALID;
+
+        if(used > 1) out[used++] = '\\';
+
+        base_memcpy(out + used, kept, kept_length);
+        used += kept_length;
+        out[used] = '\0';
+        directory = now;
     }
 
     return status;

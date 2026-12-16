@@ -765,21 +765,13 @@ typedef struct
 } fat_dir;
 
 /** The 8.3 name of a directory entry, as DOS shows it. */
-static void short_name(const uint8_t *e, char *out)
-{
-    int n = 0;
+/** The code page short names and labels are read in: the device's, or 437 (D052). */
+static const nls_codepage *codepage_of(const checker *c)
+{ return c->device->codepage ? c->device->codepage : nls_codepage_find(437); }
 
-    for(int i = 0; i < 8 && e[i] != ' '; i++) out[n++] = (char)(i == 0 && e[i] == 0x05 ? 0xE5 : e[i]);
-
-    if(e[8] != ' ')
-    {
-        out[n++] = '.';
-
-        for(int i = 8; i < 11 && e[i] != ' '; i++) out[n++] = (char)e[i];
-    }
-
-    out[n] = '\0';
-}
+/** An entry's 8.3 name as UTF-8, its bytes read in the code page, for the paths reported. */
+static void short_name(const checker *c, const uint8_t *e, char *out, size_t size)
+{ fs_short_name_format(e, codepage_of(c), out, size); }
 
 static uint8_t lfn_checksum(const uint8_t *name)
 {
@@ -1089,13 +1081,15 @@ static void fat_entry_check(checker *c, fat_dir *dir, uint8_t *e, int depth)
 
         if(!c->report->label[0])
         {
-            int n = 11;
+            int    n    = 11;
+            size_t used = 0;
 
-            base_memcpy(c->report->label, e, 11);
+            while(n && e[n - 1] == ' ') n--;
 
-            while(n && c->report->label[n - 1] == ' ') n--;
+            for(int i = 0; i < n; i++)
+                used += nls_utf8_encode(nls_byte_to_unicode(codepage_of(c), e[i]), c->report->label + used);
 
-            c->report->label[n] = '\0';
+            c->report->label[used] = '\0';
 
             uint16_t time = get16(e + 22), date = get16(e + 24);
 
@@ -1113,10 +1107,10 @@ static void fat_entry_check(checker *c, fat_dir *dir, uint8_t *e, int depth)
         return;
     }
 
-    char   name[16];
+    char   name[FS_SHORT_TEXT * 4];
     size_t back;
 
-    short_name(e, name);
+    short_name(c, e, name, sizeof(name));
     back = enter(c, name);
 
     // A long name belongs to the short entry after it, which its checksum names.
@@ -1513,14 +1507,19 @@ static bool same_units(const uint8_t *a, const uint8_t *b, uint32_t length)
     return true;
 }
 
-/** Whether a long name, as UTF-16 units, is a valid short name itself, and which. */
+/**
+ * Whether a long name, as UTF-16 units, is a valid short name itself, and which. Only names of ASCII characters count:
+ * the short name of one with other characters depends on the code page it was given in, which may not be the active
+ * one, and any valid record of it holds (D052).
+ */
 static bool units_short_name(const uint8_t *data, uint32_t length, const nls_codepage *codepage,
                              uint8_t out[FS_SHORT_NAME])
 {
     uint16_t units[255];
     char     name[1024];
 
-    for(uint32_t i = 0; i < length; i++) units[i] = get16(data + 2 * i);
+    for(uint32_t i = 0; i < length; i++)
+        if((units[i] = get16(data + 2 * i)) >= 0x80) return false;
 
     nls_utf16_to_utf8(units, length, name, sizeof(name));
 
@@ -1590,7 +1589,7 @@ static void check_names_file(checker *c, exfat_dir *dir)
 
     // The records that hold: well formed, for an entry that is there and has no other, a valid short name given once,
     // the name itself when it is a valid short name. Those come first, so that no alias takes their names.
-    const nls_codepage *codepage  = c->device->codepage ? c->device->codepage : nls_codepage_find(437);
+    const nls_codepage *codepage  = codepage_of(c);
     size_t              kept_size = 0;
     uint32_t            wrong     = 0;
     bool                damaged   = size < 16 || base_memcmp(bytes, "DOS64SFN", 8) || get16(bytes + 8) != 1;

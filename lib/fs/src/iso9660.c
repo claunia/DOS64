@@ -54,10 +54,12 @@ typedef struct
     uint32_t root_extent;
     uint32_t root_size;
     uint32_t serial;
-    char     label[64];   ///< UTF-8.
-    bool     joliet;      ///< Names come from the Joliet tree, in UCS-2.
-    bool     rock_ridge;  ///< Names come from the Rock Ridge entries of the primary tree.
-    uint32_t susp_skip;   ///< Bytes to skip at the start of every System Use field.
+    char     label[64];        ///< UTF-8, from Joliet.
+    uint8_t  label_bytes[32];  ///< The primary descriptor's label, in the code page, read in the active one (D052).
+    uint8_t  label_length;     ///< Bytes in label_bytes; 0 when the label is Joliet's or there is none.
+    bool     joliet;           ///< Names come from the Joliet tree, in UCS-2.
+    bool     rock_ridge;       ///< Names come from the Rock Ridge entries of the primary tree.
+    uint32_t susp_skip;        ///< Bytes to skip at the start of every System Use field.
 } iso_volume;
 
 struct fs_dir
@@ -660,7 +662,11 @@ static fs_status iso_info(fs_volume *volume, fs_volume_info *info)
 
     base_memset(info, 0, sizeof(*info));
     base_strlcpy(info->type, "ISO9660", sizeof(info->type));
-    base_strlcpy(info->label, v->label, sizeof(info->label));
+    if(v->label_length)
+        bytes_to_text(v, v->label_bytes, v->label_length, info->label, sizeof(info->label));
+    else
+        base_strlcpy(info->label, v->label, sizeof(info->label));
+
     info->serial       = v->serial;
     info->cluster_size = BLOCK_SIZE;
     info->clusters     = v->blocks;
@@ -714,6 +720,8 @@ static bool use_descriptor(iso_volume *v, const uint8_t *pvd)
         while(count && (units[count - 1] == ' ' || units[count - 1] == 0)) count--;
 
         if(nls_utf16_to_utf8(units, count, v->label, sizeof(v->label)) == (size_t)-1) v->label[0] = '\0';
+
+        v->label_length = 0;
     }
     else
     {
@@ -721,7 +729,9 @@ static bool use_descriptor(iso_volume *v, const uint8_t *pvd)
 
         while(length && (pvd[40 + length - 1] == ' ' || pvd[40 + length - 1] == 0)) length--;
 
-        bytes_to_text(v, pvd + 40, length, v->label, sizeof(v->label));
+        base_memcpy(v->label_bytes, pvd + 40, length);
+        v->label_length = (uint8_t)length;
+        v->label[0]     = '\0';
     }
 
     return v->root_extent < v->blocks || !v->blocks;
@@ -751,8 +761,12 @@ static fs_status iso_mount(const fs_device *device, fs_volume **volume)
     if(!v) return FS_NO_MEMORY;
 
     base_memset(v, 0, sizeof(*v));
-    v->common.driver    = &fs_iso9660_driver;
-    v->common.device    = *device;
+    v->common.driver = &fs_iso9660_driver;
+    v->common.device = *device;
+
+    // Short names are read in code page 437 when the device gives none.
+    if(!v->common.device.codepage) v->common.device.codepage = nls_codepage_find(437);
+
     v->device_per_block = BLOCK_SIZE / device->sector_size;
 
     uint8_t *block = allocate(v, BLOCK_SIZE);

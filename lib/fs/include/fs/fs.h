@@ -97,7 +97,11 @@ extern "C"
         void *(*allocate)(size_t size);
         void (*free)(void *pointer);
 
-        const nls_codepage *codepage;  ///< For short names.
+        /**
+         * The OEM code page short names and FAT labels are read and written in; NULL means 437. Short names are kept
+         * as bytes, which this code page gives characters to (D052).
+         */
+        const nls_codepage *codepage;
 
         /** The current time, for new and changed entries; may be NULL. */
         void (*now)(fs_time *time);
@@ -192,7 +196,18 @@ extern "C"
 
     void fs_unmount(fs_volume *volume);
 
-    /** Finds @p name in a directory, comparing long and short names without regard to case. */
+    /**
+     * Sets the code page a mounted volume's short names and FAT label are read and written in from now on, as when
+     * CHCP changes the active code page. Short names stay the bytes they are: the same bytes now read as other
+     * characters, as on DOS. NULL means 437.
+     */
+    void fs_set_codepage(fs_volume *volume, const nls_codepage *codepage);
+
+    /**
+     * Finds @p name in a directory, comparing long and short names without regard to case. A name that is a valid 8.3
+     * name also finds the entry whose short name has the same bytes once upper-cased in the volume's code page, as DOS
+     * matched names.
+     */
     fs_status fs_lookup(fs_volume *volume, const fs_entry *directory, const char *name, fs_entry *entry);
 
     /** Follows a path of components separated by backslashes from the root, such as "\DOS\EDIT.COM". */
@@ -203,6 +218,14 @@ extern "C"
      * the short one when the path gave the short one. "\dos\edit.com" may give "\DOS\EDIT.COM".
      */
     fs_status fs_walk_named(fs_volume *volume, const char *path, fs_entry *entry, char *named, size_t size);
+
+    /**
+     * Rewrites @p path (as fs_walk takes it), whose names were written while the volume's code page was @p from, so
+     * that it names the same entries in the code page the volume has now: a name given by its short name's bytes takes
+     * the characters those bytes have now, and a long name stays as it is. Used for the current directories when the
+     * code page changes. Writes the new path to @p out, @p size bytes.
+     */
+    fs_status fs_walk_recode(fs_volume *volume, const nls_codepage *from, const char *path, char *out, size_t size);
 
     /** The FAT filesystem driver: FAT12, FAT16 and FAT32 with VFAT long names. */
     extern const fs_driver fs_fat_driver;

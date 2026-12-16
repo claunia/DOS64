@@ -54,9 +54,10 @@ typedef struct
     uint32_t  root_cluster;  ///< FAT32.
     uint32_t  fsinfo_sector;
     uint32_t  serial;
-    char      label[64];    ///< UTF-8.
-    uint32_t  extended;     ///< Offset of the extended boot record in the boot sector, 0 when absent.
-    uint32_t  backup_boot;  ///< FAT32 backup boot sector, 0 when absent.
+    uint8_t   label[11];     ///< In the OEM code page, as on disk, shown in the active one (D052).
+    uint8_t   label_length;  ///< Bytes of the label without its padding; 0 when there is none.
+    uint32_t  extended;      ///< Offset of the extended boot record in the boot sector, 0 when absent.
+    uint32_t  backup_boot;   ///< FAT32 backup boot sector, 0 when absent.
 
     uint8_t *fat_cache;
     uint64_t fat_cached;  ///< FAT sector held in fat_cache, or UINT64_MAX.
@@ -1613,7 +1614,13 @@ static fs_status fat_info(fs_volume *volume, fs_volume_info *info)
     info->type[2] = 'T';
     info->type[3] = (char)('0' + v->type / 10);
     info->type[4] = (char)('0' + v->type % 10);
-    base_strlcpy(info->label, v->label, sizeof(info->label));
+    // The label's bytes read in the code page the volume has now.
+    size_t n      = 0;
+
+    for(size_t i = 0; i < v->label_length && n + 4 < sizeof(info->label); i++)
+        n += nls_utf8_encode(nls_byte_to_unicode(v->common.device.codepage, v->label[i]), info->label + n);
+
+    info->label[n]     = '\0';
     info->serial       = v->serial;
     info->cluster_size = v->cluster_size;
     info->clusters     = v->clusters;
@@ -1657,19 +1664,13 @@ static void read_label(fat_volume *v, const uint8_t *boot_label)
 
     if(!found && !base_memcmp(label, "NO NAME    ", 11)) return;
 
-    // Labels are 11 bytes in the OEM code page, padded with spaces.
+    // Labels are 11 bytes in the OEM code page, padded with spaces; they are kept as bytes, like short names.
     size_t length = 11;
 
     while(length && label[length - 1] == ' ') length--;
 
-    char   text[64];
-    size_t n = 0;
-
-    for(size_t i = 0; i < length && n + 4 < sizeof(text); i++)
-        n += nls_utf8_encode(nls_byte_to_unicode(v->common.device.codepage, label[i]), text + n);
-
-    text[n] = '\0';
-    base_strlcpy(v->label, text, sizeof(v->label));
+    base_memcpy(v->label, label, 11);
+    v->label_length = (uint8_t)length;
 }
 
 /** Rewrites the boot sector, and the FAT32 backup boot sector, through @p change. */
@@ -1813,7 +1814,7 @@ static fs_status fat_set_label(fs_volume *volume, const char *label)
         status = boot_update(v, put_boot_label, empty ? no_name : bytes);
     }
 
-    v->label[0] = '\0';
+    v->label_length = 0;
 
     if(!empty)
     {
@@ -1933,8 +1934,12 @@ static fs_status fat_mount(const fs_device *device, fs_volume **volume)
     }
 
     base_memset(v, 0, sizeof(*v));
-    v->common.driver       = &fs_fat_driver;
-    v->common.device       = *device;
+    v->common.driver = &fs_fat_driver;
+    v->common.device = *device;
+
+    // Short names are read in code page 437 when the device gives none.
+    if(!v->common.device.codepage) v->common.device.codepage = nls_codepage_find(437);
+
     v->bytes_per_sector    = bps;
     v->device_per_sector   = bps / device->sector_size;
     v->sectors_per_cluster = spc;

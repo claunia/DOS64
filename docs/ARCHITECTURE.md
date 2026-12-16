@@ -883,3 +883,24 @@ kernel a CPI file's 16 and 8-line fonts (`DOS64_SYS_NLS_PREPARE_FONT`) after che
 page asked for. The built-in font is the hardware code page, 437, and every other font the kernel holds, prepared or
 loaded from `\DOS64` for `CHCP`, is a prepared one. `REFRESH` has nothing to restore, as the kernel draws the console
 from the font it keeps; it only checks that the active code page has one. Printers have no code pages.
+
+### D052: Short names are bytes, read and written in the active code page
+
+2026-12-16. As on MS-DOS, and as Windows does with the OEM code page, a short name is the 11 bytes on disk, and the
+active code page only says which characters they are. The kernel mounts every volume in the active code page and,
+when `CHCP` or `COUNTRY` changes it, gives the new one to every mounted volume (`fs_set_codepage`): nothing on disk
+changes, and the same bytes now read as other characters, so a name made in 850 as `SØ.TXT` reads `S¥.TXT` in 437 and
+is found by those characters. Names are not converted between code pages, because DOS programs keep paths as bytes
+(in their files, batch files and settings) and must still find them after `CHCP`; and no name can change on disk
+without the user asking. New short names, aliases of long names (Windows' rule: characters the code page lacks become
+`_`) and FAT labels are made in the active code page. A name typed as an 8.3 name also finds the entry whose short
+name has its bytes once upper-cased with the code page's own table, as DOS matched names; a long name that is the
+same as another entry's short name wins over it, which matters once a code page change makes them read alike. The
+current directories and SUBST drives' directories, which the kernel keeps as text, are written anew
+(`fs_walk_recode`): a name that still finds the same entry stays, and one that found it by its short name takes the
+characters its bytes have now. Labels and names are not cached as text: FAT and ISO9660 keep their labels' bytes.
+exFAT's short name files (D016) hold bytes in the same way, so a file written in another code page is kept as it is;
+SCANDISK expects an entry's own name as its short name only when the name is ASCII, since the short name of an
+accented name depends on the code page it was made in. CHKDSK, SCANDISK and FORMAT read and write names and labels
+in the active code page, and COMMAND compares names without regard to case in any script lib/nls folds. A code page
+lib/nls has no table for leaves short names in 437; double-byte code pages are left for their own task.
