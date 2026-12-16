@@ -94,13 +94,18 @@ AUX, which is COM1.
     problem. `TYPE C:\SCANDISK.LOG` shows the log it saved, with the lost clusters `(fixed)`, and `DIR D:` has no
     `FILE0000.CHK`. Without /CUSTOM the [Custom] settings do nothing. `SCANDISK /CUSTOM /AUTOFIX` says they cannot be
     used together.
-15. **The text-mode interface.** `C:\TESTS\TUIDEMO` fills the screen with a menu bar, a blue desktop and a cyan status
+15. **SCANDISK /FRAGMENT.** On a FAT drive D: made on the host with `F1.TXT` and then `F2.BIN` (70,000 bytes) copied,
+    `F1.TXT` deleted, then `Z.BIN` (20,000 bytes) and `Long name file.txt` copied: `SCANDISK /FRAGMENT D:\Z.BIN`
+    says `D:\Z.BIN contains 2 noncontiguous blocks.`; `SCANDISK /FRAGMENT "D:\Long name file.txt"` that
+    `D:\LONGNA~1.TXT is not fragmented.`; `SCANDISK /FRAGMENT D:\*.*` gives a line for each file and directory in
+    the root, and `SCANDISK /FRAGMENT D:\SUB\*.TXT` those of SUB.
+16. **The text-mode interface.** `C:\TESTS\TUIDEMO` fills the screen with a menu bar, a blue desktop and a cyan status
     bar. F10 highlights the bar with its letters; Down opens File, with `Open...` and its shortcut `F3`, `Print`
     greyed and a separator; Esc closes it and Alt-O opens Options. F3 shows the Open dialog, with its shadow: typing
     replaces the name, Alt-F and the arrows move in the list, Alt-R checks `Read only`, Alt-B chooses `Binary`, and
     Enter closes it; the desktop's first line then gives button 1 and what was chosen. Alt-H then A shows the About
     box; Alt-F then P a progress window that fills; Esc asks `Leave TUIDEMO?`, and Y puts the screen back as it was.
-16. `vm-power quit`.
+17. `vm-power quit`.
 
 ## Expected result
 

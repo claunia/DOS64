@@ -870,6 +870,172 @@ static int report_scan(scan_job *job, const scan_options *options)
     return 1;
 }
 
+// ----- /FRAGMENT
+
+/**
+ * What /FRAGMENT looks for: a directory and a name, each by its long and its short form, the name a pattern. FAT's
+ * paths in the check are short names, exFAT's long ones.
+ */
+typedef struct
+{
+    char     directory[2][260];
+    char     pattern[2][260];
+    char     letter;
+    unsigned matched;
+} fragment_search;
+
+/** DOS's wildcards, without regard to case: '*' for any characters, '?' for one; "*.*" is every name. */
+static bool wild_match(const char *pattern, const char *name)
+{
+    if(!strcmp(pattern, "*.*")) pattern = "*";
+
+    for(; *pattern; pattern++, name++)
+    {
+        if(*pattern == '*')
+        {
+            for(const char *rest = name;; rest++)
+            {
+                if(wild_match(pattern + 1, rest)) return true;
+                if(!*rest) return false;
+            }
+        }
+
+        if(!*name || (*pattern != '?' && toupper((unsigned char)*pattern) != toupper((unsigned char)*name)))
+            return false;
+    }
+
+    return !*name;
+}
+
+static void fragment_file(void *context, const char *path, uint8_t attributes, uint64_t size, uint32_t fragments)
+{
+    fragment_search *f    = context;
+    const char      *name = strrchr(path, '\\');
+    bool             in = false, named = false;
+
+    (void)attributes;
+    (void)size;
+
+    if(!name) return;
+
+    // The root's files are "\NAME": their directory is "\".
+    size_t length = (size_t)(name - path);
+
+    for(int i = 0; i < 2; i++)
+    {
+        const char *d = f->directory[i];
+
+        if(*d && (length ? strlen(d) == length && !strncasecmp(d, path, length) : !strcmp(d, "\\"))) in = true;
+        if(f->pattern[i][0] && wild_match(f->pattern[i], name + 1)) named = true;
+    }
+
+    if(!in || !named) return;
+
+    f->matched++;
+
+    if(fragments <= 1)
+        printf("%c:%s %s.\n", f->letter, path, fragments ? "is not fragmented" : "holds no data");
+    else
+        printf("%c:%s contains %u noncontiguous blocks.\n", f->letter, path, fragments);
+}
+
+/** Splits a full path, "D:\DIR\NAME", into its directory without the drive ("\" for the root) and its last name. */
+static void split_path(const char *full, char *directory, char *name)
+{
+    const char *slash = strrchr(full, '\\');
+
+    if(!slash || full[1] != ':')
+    {
+        strcpy(directory, "\\");
+        snprintf(name, 260, "%s", full);
+        return;
+    }
+
+    if(slash == full + 2)
+        strcpy(directory, "\\");
+    else
+        snprintf(directory, 260, "%.*s", (int)(slash - full - 2), full + 2);
+
+    snprintf(name, 260, "%s", slash + 1);
+}
+
+/** /FRAGMENT: how many pieces the files @p spec names are in. */
+static int fragment(const char *spec, const scan_options *options)
+{
+    fragment_search f = {0};
+    char            full[260], short_full[260], target[260];
+
+    // With wildcards, the directory is looked up and the last name is the pattern.
+    const char *last   = strrchr(spec, '\\');
+    const char *drive  = spec[0] && spec[1] == ':' ? spec + 2 : spec;
+    const char *base   = last ? last + 1 : drive;
+    bool        wild   = strpbrk(base, "*?") != NULL;
+    int         prefix = (int)(base - spec);
+
+    if(!wild)
+        snprintf(target, sizeof(target), "%s", spec);
+    else if(base == drive)
+        snprintf(target, sizeof(target), "%.*s.", prefix, spec);
+    else if(base == drive + 1)
+        snprintf(target, sizeof(target), "%.*s", prefix, spec);  // "D:\*.*": the root, with its backslash.
+    else
+        snprintf(target, sizeof(target), "%.*s", prefix - 1, spec);
+
+    if(dos64_truename(target, full, sizeof(full)) < 0)
+    {
+        printf("%s was not found.\n", spec);
+        return 2;
+    }
+
+    bool has_short = dos64_short_name(target, short_full, sizeof(short_full)) >= 0;
+
+    if(wild)
+    {
+        snprintf(f.directory[0], sizeof(f.directory[0]), "%s", full[2] && full[3] ? full + 2 : "\\");
+        snprintf(f.pattern[0], sizeof(f.pattern[0]), "%s", base);
+
+        if(has_short) snprintf(f.directory[1], sizeof(f.directory[1]), "%s", short_full[3] ? short_full + 2 : "\\");
+    }
+    else
+    {
+        split_path(full, f.directory[0], f.pattern[0]);
+
+        if(has_short) split_path(short_full, f.directory[1], f.pattern[1]);
+    }
+
+    f.letter = (char)toupper((unsigned char)full[0]);
+
+    scan_job    job;
+    const char *why;
+
+    job.options = options;
+
+    if(!job_open(&job, f.letter - 'A' + 1, &why))
+    {
+        printf("%s - %c:\n", why, f.letter);
+        return 2;
+    }
+
+    fs_check_callbacks callbacks = {.file = fragment_file, .context = &f};
+    fs_status          status    = fs_check(&job.device, &job.report, &callbacks);
+
+    job_close(&job);
+
+    if(status != FS_OK)
+    {
+        printf("Drive %c: cannot be checked.\n", f.letter);
+        return 2;
+    }
+
+    if(!f.matched)
+    {
+        printf("%s was not found.\n", spec);
+        return 2;
+    }
+
+    return 0;
+}
+
 /** SCANDISK.INI's path: in SCANDISK.EXE's directory, or \\DOS64 on the drive DOS64 started from. */
 static void ini_location(const char *program, char *path, size_t size)
 {
@@ -892,7 +1058,8 @@ static void usage(void)
     printf("Checks disks for errors.\n\n"
            "SCANDISK [drive: [drive: ...] | /ALL] [/CHECKONLY | /AUTOFIX [/NOSAVE] | /CUSTOM] [/SURFACE] [/MONO]\n"
            "         [/NOSUMMARY]\n"
-           "SCANDISK /UNDO [drive:] [/MONO]\n\n"
+           "SCANDISK /UNDO [drive:] [/MONO]\n"
+           "SCANDISK /FRAGMENT [drive:][path]filename\n\n"
            "  drive:      The drives to check; the current one when none is given.\n"
            "  /ALL        Checks every local drive.\n"
            "  /CHECKONLY  Checks, and fixes nothing; no surface scan unless /SURFACE.\n"
@@ -903,7 +1070,8 @@ static void usage(void)
            "  /MONO       Shows ScanDisk's screens for a monochrome display.\n"
            "  /NOSUMMARY  Leaves out the summary of each drive.\n"
            "  /UNDO       Undoes the repairs, with the undo file " UNDO_NAME " on drive: or the first drive\n"
-           "              that has one.\n\n"
+           "              that has one.\n"
+           "  /FRAGMENT   Says how many pieces each file is in; wildcards are allowed.\n\n"
            "ScanDisk checks the media descriptor, the file allocation tables, the directory structure, the file\n"
            "system and the free space of FAT and exFAT drives, and their surface. It asks before each repair, and\n"
            "can keep what the repairs change in an undo file on another drive. With its output redirected it fixes\n"
@@ -914,7 +1082,8 @@ int main(int argc, char **argv)
 {
     int          drives[26], count = 0;
     bool         all = false, undo = false;
-    scan_options options = {.summary = true};
+    const char  *fragment_spec = NULL;
+    scan_options options       = {.summary = true};
 
     for(int i = 1; i < argc; i++)
     {
@@ -946,6 +1115,16 @@ int main(int argc, char **argv)
             options.nosave = true;
         else if(!strcasecmp(a, "/UNDO"))
             undo = true;
+        else if(!strcasecmp(a, "/FRAGMENT"))
+        {
+            if(i + 1 >= argc)
+            {
+                printf("Required parameter missing - /FRAGMENT\n");
+                return 2;
+            }
+
+            fragment_spec = argv[++i];
+        }
         else if(!strcasecmp(a, "/CUSTOM"))
             options.custom = true;
         else
@@ -969,6 +1148,8 @@ int main(int argc, char **argv)
     ini_read(&options.ini, ini_path);
 
     if(options.ini.display == 'M') options.mono = true;
+
+    if(fragment_spec) return fragment(fragment_spec, &options);
 
     if(undo) return undo_repairs(count ? (char)('A' + drives[0] - 1) : 0, isatty(1), options.mono);
 
