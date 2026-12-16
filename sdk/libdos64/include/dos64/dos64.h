@@ -309,6 +309,54 @@ extern "C"
     /** The cursor of a text page; also its shape, first scan line << 8 | last, when @p shape is not NULL. */
     int64_t dos64_video_get_cursor(unsigned page, unsigned *row, unsigned *column, unsigned *shape);
 
+    /** Resets the mouse (INT 33h AX=0000h): its buttons, or 0 when there is no mouse. */
+    int64_t dos64_mouse_reset(void);
+    /** Shows the mouse cursor, once as many times as it was hidden. */
+    int64_t dos64_mouse_show(void);
+    /** Hides the mouse cursor. */
+    int64_t dos64_mouse_hide(void);
+    /** Where the pointer is, the buttons down, and the wheel's steps since the last call. */
+    int64_t dos64_mouse_get_status(dos64_mouse_status *status);
+    /** Moves the pointer. */
+    int64_t dos64_mouse_set_position(int x, int y);
+    /** A button's presses since the last call (0 left, 1 right, 2 middle, 3 and 4), or the wheel's steps for -1. */
+    int64_t dos64_mouse_presses(int button, dos64_mouse_count *count);
+    /** A button's releases since the last call. */
+    int64_t dos64_mouse_releases(int button, dos64_mouse_count *count);
+    /** Where the pointer may go across. */
+    int64_t dos64_mouse_range_x(int minimum, int maximum);
+    /** Where the pointer may go down. */
+    int64_t dos64_mouse_range_y(int minimum, int maximum);
+    /** The graphics cursor: its hot spot, and 16 rows of the screen mask then 16 of the cursor mask. */
+    int64_t dos64_mouse_graphics_cursor(int hot_x, int hot_y, const uint16_t masks[32]);
+    /** The text cursor: DOS64_MOUSE_SOFTWARE with its screen and cursor masks, or DOS64_MOUSE_HARDWARE's scan lines. */
+    int64_t dos64_mouse_text_cursor(unsigned type, unsigned first, unsigned second);
+    /** The mickeys moved since the last call. */
+    int64_t dos64_mouse_mickeys(int32_t *x, int32_t *y);
+    /** Calls @p handler for the DOS64_MOUSE_* conditions of @p mask; NULL removes it. */
+    int64_t dos64_mouse_handler(unsigned mask, uint64_t (*handler)(void *, uint64_t, uint64_t, uint64_t),
+                                void    *context);
+    /** The mickeys for 8 pixels across and down. */
+    int64_t dos64_mouse_ratio(int x, int y);
+    /** An area that hides the cursor until it is shown again. */
+    int64_t dos64_mouse_exclude(int left, int top, int right, int bottom);
+    /** The speed in mickeys a second above which movement counts twice. */
+    int64_t dos64_mouse_double_speed(unsigned threshold);
+    /** The bytes dos64_mouse_save() needs. */
+    int64_t dos64_mouse_state_size(void);
+    /** Saves the mouse's state. */
+    int64_t dos64_mouse_save(void *buffer);
+    /** Puts back a state dos64_mouse_save() saved. */
+    int64_t dos64_mouse_restore(const void *buffer);
+    /** The sensitivity across, down and of the double speed threshold, 1 to 100, 50 normal. */
+    int64_t dos64_mouse_set_sensitivity(unsigned x, unsigned y, unsigned threshold);
+    /** Reads the sensitivity. */
+    int64_t dos64_mouse_get_sensitivity(dos64_mouse_sensitivity *sensitivity);
+    /** Stops (0) or starts again (1) following the mouse. */
+    int64_t dos64_mouse_enable(int enabled);
+    /** What the mouse is, and the virtual screen. */
+    int64_t dos64_mouse_get_info(dos64_mouse_info *info);
+
     /** DOS64's version, major << 8 | minor; the DOS version programs see goes to @p dos_version when not NULL. */
     int64_t dos64_version(unsigned *dos_version);
 

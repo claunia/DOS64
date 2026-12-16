@@ -396,3 +396,80 @@ int64_t dos64_version(unsigned *dos_version)
 
     return r.value;
 }
+
+int64_t dos64_mouse_reset(void) { return dos64_syscall(DOS64_SYS_MOUSE_RESET, 0, 0, 0, 0, 0, 0); }
+
+int64_t dos64_mouse_show(void) { return dos64_syscall(DOS64_SYS_MOUSE_SHOW, 0, 0, 0, 0, 0, 0); }
+
+int64_t dos64_mouse_hide(void) { return dos64_syscall(DOS64_SYS_MOUSE_HIDE, 0, 0, 0, 0, 0, 0); }
+
+int64_t dos64_mouse_get_status(dos64_mouse_status *status)
+{ return dos64_syscall(DOS64_SYS_MOUSE_STATUS, (uint64_t)status, 0, 0, 0, 0, 0); }
+
+int64_t dos64_mouse_set_position(int x, int y)
+{ return dos64_syscall(DOS64_SYS_MOUSE_SET_POSITION, (uint64_t)(int64_t)x, (uint64_t)(int64_t)y, 0, 0, 0, 0); }
+
+int64_t dos64_mouse_presses(int button, dos64_mouse_count *count)
+{ return dos64_syscall(DOS64_SYS_MOUSE_PRESSES, (uint64_t)(int64_t)button, (uint64_t)count, 0, 0, 0, 0); }
+
+int64_t dos64_mouse_releases(int button, dos64_mouse_count *count)
+{ return dos64_syscall(DOS64_SYS_MOUSE_RELEASES, (uint64_t)(int64_t)button, (uint64_t)count, 0, 0, 0, 0); }
+
+int64_t dos64_mouse_range_x(int minimum, int maximum)
+{ return dos64_syscall(DOS64_SYS_MOUSE_RANGE_X, (uint64_t)(int64_t)minimum, (uint64_t)(int64_t)maximum, 0, 0, 0, 0); }
+
+int64_t dos64_mouse_range_y(int minimum, int maximum)
+{ return dos64_syscall(DOS64_SYS_MOUSE_RANGE_Y, (uint64_t)(int64_t)minimum, (uint64_t)(int64_t)maximum, 0, 0, 0, 0); }
+
+int64_t dos64_mouse_graphics_cursor(int hot_x, int hot_y, const uint16_t masks[32])
+{
+    return dos64_syscall(DOS64_SYS_MOUSE_GRAPHICS_CURSOR, (uint64_t)(int64_t)hot_x, (uint64_t)(int64_t)hot_y,
+                         (uint64_t)masks, 0, 0, 0);
+}
+
+int64_t dos64_mouse_text_cursor(unsigned type, unsigned first, unsigned second)
+{ return dos64_syscall(DOS64_SYS_MOUSE_TEXT_CURSOR, type, first, second, 0, 0, 0); }
+
+int64_t dos64_mouse_mickeys(int32_t *x, int32_t *y)
+{
+    int32_t mickeys[2] = {0, 0};
+    int64_t status     = dos64_syscall(DOS64_SYS_MOUSE_MICKEYS, (uint64_t)mickeys, 0, 0, 0, 0, 0);
+
+    *x = mickeys[0];
+    *y = mickeys[1];
+    return status;
+}
+
+int64_t dos64_mouse_handler(unsigned mask, uint64_t (*handler)(void *, uint64_t, uint64_t, uint64_t), void *context)
+{ return dos64_syscall(DOS64_SYS_MOUSE_HANDLER, mask, (uint64_t)handler, (uint64_t)context, 0, 0, 0); }
+
+int64_t dos64_mouse_ratio(int x, int y)
+{ return dos64_syscall(DOS64_SYS_MOUSE_RATIO, (uint64_t)(int64_t)x, (uint64_t)(int64_t)y, 0, 0, 0, 0); }
+
+int64_t dos64_mouse_exclude(int left, int top, int right, int bottom)
+{
+    return dos64_syscall(DOS64_SYS_MOUSE_EXCLUDE, (uint64_t)(int64_t)left, (uint64_t)(int64_t)top,
+                         (uint64_t)(int64_t)right, (uint64_t)(int64_t)bottom, 0, 0);
+}
+
+int64_t dos64_mouse_double_speed(unsigned threshold)
+{ return dos64_syscall(DOS64_SYS_MOUSE_DOUBLE_SPEED, threshold, 0, 0, 0, 0, 0); }
+
+int64_t dos64_mouse_state_size(void) { return dos64_syscall(DOS64_SYS_MOUSE_STATE_SIZE, 0, 0, 0, 0, 0, 0); }
+
+int64_t dos64_mouse_save(void *buffer) { return dos64_syscall(DOS64_SYS_MOUSE_SAVE, (uint64_t)buffer, 0, 0, 0, 0, 0); }
+
+int64_t dos64_mouse_restore(const void *buffer)
+{ return dos64_syscall(DOS64_SYS_MOUSE_RESTORE, (uint64_t)buffer, 0, 0, 0, 0, 0); }
+
+int64_t dos64_mouse_set_sensitivity(unsigned x, unsigned y, unsigned threshold)
+{ return dos64_syscall(DOS64_SYS_MOUSE_SET_SENSITIVITY, x, y, threshold, 0, 0, 0); }
+
+int64_t dos64_mouse_get_sensitivity(dos64_mouse_sensitivity *sensitivity)
+{ return dos64_syscall(DOS64_SYS_MOUSE_GET_SENSITIVITY, (uint64_t)sensitivity, 0, 0, 0, 0, 0); }
+
+int64_t dos64_mouse_enable(int enabled)
+{ return dos64_syscall(enabled ? DOS64_SYS_MOUSE_ENABLE : DOS64_SYS_MOUSE_DISABLE, 0, 0, 0, 0, 0, 0); }
+
+int64_t dos64_mouse_get_info(dos64_mouse_info *info)
+{ return dos64_syscall(DOS64_SYS_MOUSE_INFO, (uint64_t)info, 0, 0, 0, 0, 0); }
