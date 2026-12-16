@@ -27,7 +27,9 @@
  * KEYB installs a layout from KEYBOARD.SYS (kbd/keyfile.h), which is built for the active code page now and again
  * whenever the code page changes. Ctrl+Alt+F1 goes back to the US layout and Ctrl+Alt+F2 to the installed one, as with
  * MS-DOS's KEYB; on layouts with two alphabets, Alt+Left Shift chooses the first and Alt+Right Shift the second. A dead
- * key waits for the next key: the character they make together, or the dead key's own and then that key's.
+ * key waits for the next key: the character they make together, or the dead key's own and then that key's. The shift
+ * planes of FreeDOS layouts may also make a key type a string, or turn one of the layout's user flags on or off, such
+ * as Kana Lock; the user flags are kept in the top byte of the shift state.
  */
 
 #include <base/string.h>
@@ -267,8 +269,35 @@ static void on_key(kbd_event event)
     }
 
     const kbd_layout *current = layout;
-    int               dead    = kbd_dead_key(current, event.key, flags);
     uint8_t           result;
+    int               command = kbd_command_key(current, event.key, flags);
+
+    if(command >= 0)
+    {
+        flags = kbd_user_flags(flags, command);
+        return;
+    }
+
+    // A string ends a waiting dead key, which gives its own character first.
+    int string = kbd_string_key(current, event.key, flags);
+
+    if(string >= 0)
+    {
+        if(pending_dead >= 0 && kbd_compose(current, pending_dead, ' ', &result))
+            deliver((uint16_t)(pending_scan << 8 | result));
+
+        pending_dead = -1;
+
+        const uint8_t *chars;
+        size_t         count = kbd_string(current, string, &chars);
+        uint8_t        scan  = current->keys[event.key].scan ? current->keys[event.key].scan : event.key;
+
+        for(size_t i = 0; i < count; i++) deliver((uint16_t)(scan << 8 | chars[i]));
+
+        return;
+    }
+
+    int dead = kbd_dead_key(current, event.key, flags);
 
     if(dead >= 0)
     {
@@ -332,7 +361,8 @@ void keyboard_set_locks(uint32_t locks)
 void keyboard_set_layout(const kbd_layout *new_layout)
 {
     pending_dead = -1;
-    layout       = new_layout ? new_layout : &kbd_layout_us;
+    flags &= ~(0xFFU << KBD_USER_FLAGS_SHIFT);  // The user flags are the layout's.
+    layout = new_layout ? new_layout : &kbd_layout_us;
 }
 
 static uint32_t typematic_rate = DEFAULT_RATE, typematic_delay = DEFAULT_DELAY;
