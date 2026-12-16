@@ -18,12 +18,13 @@
  */
 /**
  * @file sys.c
- * @brief SYS: copies the DOS64 system files to a volume, so that it starts DOS64.
+ * @brief SYS: copies the DOS64 system files to a volume so that it starts DOS64, and manages its UEFI boot entry.
  *
- * The system is the loader, \EFI\BOOT\BOOTX64.EFI, the kernel, \DOS64.SYS, and the shell, \COMMAND.COM. On a FAT
- * volume all three go on it, where the firmware finds the loader. The firmware cannot read exFAT, so for an exFAT
- * volume the loader goes on the EFI System partition of the same disk, which SYS formats first when it is empty; the
- * loader then finds the exFAT volume holding \DOS64.SYS.
+ * The system is the kernel, \DOS64.SYS, and the shell, \COMMAND.COM, which go on the volume, and the loader,
+ * \EFI\BOOT\BOOTX64.EFI, which goes on the EFI System partition of the volume's disk. EFI System partitions have no
+ * drive letter (D039), so SYS reaches them through the drive IOCTLs of their disk and lib/fs, and formats an empty one
+ * first. A FAT volume on a disk without one gets the loader itself; an exFAT volume, which the firmware cannot read,
+ * needs one. SYS then creates or updates the volume's Boot#### entry, which /DEFAULT puts first.
  */
 
 #include <ctype.h>
@@ -33,12 +34,15 @@
 #include <string.h>
 #include <strings.h>
 
-#include <dos64/dos64.h>
+#include <fs/format.h>
+#include <fs/fs.h>
 #include <part/part.h>
 
-static const char *const system_files[] = {"DOS64.SYS", "COMMAND.COM"};
+#include "sys.h"
 
-static const char loader[] = "EFI\\BOOT\\BOOTX64.EFI";
+#define MAX_PARTITIONS 256
+
+static const char *const system_files[] = {"DOS64.SYS", "COMMAND.COM"};
 
 static void out(const char *format, ...) __attribute__((format(printf, 1, 2)));
 
@@ -51,6 +55,8 @@ static void out(const char *format, ...)
     va_end(arguments);
     fflush(stdout);
 }
+
+// ----- Files through DOS64
 
 /** The drive DOS64's system comes from: COMSPEC's, else the first holding \DOS64.SYS. */
 static char source_drive(void)
@@ -75,151 +81,343 @@ static char source_drive(void)
     return 0;
 }
 
-/** Copies @p from to @p to, replacing it, without its read-only, hidden or system attributes. */
+/** A whole file, from malloc; NULL when it cannot be read. */
+static uint8_t *read_file(const char *path, size_t *size)
+{
+    FILE *in = fopen(path, "rb");
+
+    if(!in) return NULL;
+
+    size_t   capacity = 256 * 1024, used = 0, got;
+    uint8_t *data = malloc(capacity);
+
+    while(data && (got = fread(data + used, 1, capacity - used, in)) > 0)
+    {
+        used += got;
+
+        if(used == capacity)
+        {
+            uint8_t *bigger = realloc(data, capacity *= 2);
+
+            if(!bigger)
+            {
+                free(data);
+                data = NULL;
+            }
+            else
+                data = bigger;
+        }
+    }
+
+    fclose(in);
+    *size = used;
+    return data;
+}
+
+static bool write_file(const char *path, const uint8_t *data, size_t size)
+{
+    // The target may be read-only, as other systems leave their files.
+    dos64_set_attributes(path, 0);
+
+    FILE *output = fopen(path, "wb");
+    bool  ok     = output && fwrite(data, 1, size, output) == size;
+
+    if(output && fclose(output) != 0) ok = false;
+
+    if(!ok) out("Unable to write %s: is the disk full?\n", path);
+
+    return ok;
+}
+
 static bool copy_file(const char *from, const char *to)
 {
-    FILE *in = fopen(from, "rb");
+    size_t   size;
+    uint8_t *data = read_file(from, &size);
 
-    if(!in)
+    if(!data)
     {
         out("Unable to read %s\n", from);
         return false;
     }
 
-    // The target may be read-only, as other systems leave their files.
-    dos64_set_attributes(to, 0);
+    bool ok = write_file(to, data, size);
 
-    FILE *output = fopen(to, "wb");
-
-    if(!output)
-    {
-        fclose(in);
-        out("Unable to write %s\n", to);
-        return false;
-    }
-
-    static char buffer[64 * 1024];
-    size_t      got;
-    bool        ok = true;
-
-    while(ok && (got = fread(buffer, 1, sizeof(buffer), in)) > 0) ok = fwrite(buffer, 1, got, output) == got;
-
-    fclose(in);
-
-    if(fclose(output) != 0) ok = false;
-
-    if(!ok) out("Unable to write %s: is the disk full?\n", to);
-
+    free(data);
     return ok;
 }
 
-/** Copies the loader to the root of @p drive, making \EFI\BOOT when it is not there. */
-static bool copy_loader(char source, char drive)
+// ----- Partitions and the EFI System partition, through the drive IOCTLs
+
+typedef struct
 {
-    char from[64], to[64], directory[16];
-
-    snprintf(directory, sizeof(directory), "%c:\\EFI", drive);
-    dos64_mkdir(directory);
-    snprintf(directory, sizeof(directory), "%c:\\EFI\\BOOT", drive);
-    dos64_mkdir(directory);
-    snprintf(from, sizeof(from), "%c:\\%s", source, loader);
-    snprintf(to, sizeof(to), "%c:\\%s", drive, loader);
-
-    return copy_file(from, to);
-}
-
-// ----- The EFI System partition of a disk
+    uint8_t  disk;   ///< DOS64_DISK_FIRST and up.
+    uint64_t first;  ///< Where the partition starts, for the fs_device over it.
+    uint64_t sectors;
+} disk_area;
 
 static bool read_disk(void *context, uint64_t sector, uint32_t count, void *buffer)
 {
-    dos64_sector_request request = {.sector = sector, .count = count, .buffer = buffer};
+    const disk_area     *a       = context;
+    dos64_sector_request request = {.sector = a->first + sector, .count = count, .buffer = buffer};
 
-    return dos64_ioctl(*(uint8_t *)context, DOS64_IOCTL_READ_SECTORS, (uint64_t)&request) >= 0;
+    return dos64_ioctl(a->disk, DOS64_IOCTL_READ_SECTORS, (uint64_t)&request) >= 0;
 }
 
-/** The drive letter of the EFI System partition on the disk of @p volume, or 0 when it has none. */
-static char efi_partition(const dos64_disk_info *volume)
+static bool write_disk(void *context, uint64_t sector, uint32_t count, const void *buffer)
 {
-    dos64_disk_info   disk;
-    part_table        table;
-    static part_entry entries[256];
-    uint8_t           number = volume->disk;
+    const disk_area     *a       = context;
+    dos64_sector_request request = {.sector = a->first + sector, .count = count, .buffer = (void *)buffer};
 
-    if(dos64_ioctl(number, DOS64_IOCTL_DISK_INFO, (uint64_t)&disk) < 0) return 0;
+    return dos64_ioctl(a->disk, DOS64_IOCTL_WRITE_SECTORS, (uint64_t)&request) >= 0;
+}
 
-    if(part_scan(read_disk, &number, disk.sector_size, disk.sectors, &table, entries, 256) != PART_OK &&
+static void now(fs_time *time)
+{
+    dos64_time t;
+
+    memset(time, 0, sizeof(*time));
+
+    if(dos64_get_time(&t) >= 0) *time = (fs_time){t.year, t.month, t.day, t.hour, t.minute, t.second, t.hundredths};
+}
+
+static part_entry entries[MAX_PARTITIONS];
+
+/**
+ * Finds the partition of @p disk starting at @p first, or with @p first 0 its EFI System partition. Fills @p where for
+ * its boot entry. False when there is none.
+ */
+static bool find_partition(uint8_t disk, uint64_t first, boot_partition *where, uint32_t *sector_size)
+{
+    dos64_disk_info info;
+    part_table      table;
+    disk_area       whole = {disk, 0, 0};
+
+    if(dos64_ioctl(disk, DOS64_IOCTL_DISK_INFO, (uint64_t)&info) < 0) return false;
+
+    *sector_size = info.sector_size;
+
+    if(part_scan(read_disk, &whole, info.sector_size, info.sectors, &table, entries, MAX_PARTITIONS) != PART_OK &&
        table.scheme == PART_SCHEME_NONE)
-        return 0;
+        return false;
 
     for(uint32_t i = 0; i < table.count; i++)
     {
         const part_entry *e = &entries[i];
         bool efi = e->type == PART_TYPE_GPT ? !memcmp(e->type_guid, part_guid_efi_system, 16) : e->type == 0xEF;
 
-        if(!efi) continue;
+        if(first ? e->first != first : !efi) continue;
 
-        // Its letter: the volume on the same disk that starts there.
-        for(int drive = 1; drive <= 26; drive++)
-        {
-            dos64_disk_info info;
+        memset(where, 0, sizeof(*where));
+        where->number  = e->number;
+        where->first   = e->first;
+        where->sectors = e->sectors;
+        where->gpt     = table.scheme == PART_SCHEME_GPT;
 
-            if(dos64_ioctl(drive, DOS64_IOCTL_DISK_INFO, (uint64_t)&info) >= 0 && info.disk == number &&
-               info.first_sector == e->first)
-                return (char)('A' + drive - 1);
-        }
+        if(where->gpt)
+            memcpy(where->signature, e->unique_guid, 16);
+        else
+            memcpy(where->signature, &table.mbr_signature, 4);
+
+        return true;
     }
 
-    return 0;
+    return false;
 }
 
-/** Formats an empty EFI System partition as FAT, with FORMAT. */
-static bool format_efi(char source, char drive)
+/** Mounts the FAT volume of an EFI System partition, formatting it first with @p format when it has none. */
+static fs_volume *mount_efi(disk_area *area, uint32_t sector_size, bool format)
 {
-    char path[64], line[48];
+    fs_device  device = {.sector_size = sector_size,
+                         .sectors     = area->sectors,
+                         .read        = read_disk,
+                         .write       = write_disk,
+                         .context     = area,
+                         .allocate    = malloc,
+                         .free        = free,
+                         .now         = now};
+    fs_volume *volume;
+    fs_status  status = fs_mount(&device, (const fs_driver *const[]){&fs_fat_driver, NULL}, &volume);
 
-    snprintf(path, sizeof(path), "%c:\\DOS64\\FORMAT.EXE", source);
-    snprintf(line, sizeof(line), "%c: /Q /V:EFI /AUTOTEST", drive);
-    out("Formatting the EFI System partition, %c:\n", drive);
+    if(status == FS_NOT_FS && format)
+    {
+        fs_fat_format_options options = {.label = "EFI", .hidden = area->first, .media = 0xF8, .drive = 0x80};
 
-    int64_t code = dos64_exec(path, line, NULL, 0);
+        out("Formatting the EFI System partition\n");
 
-    return code >= 0 && !(code & 0xFF);
+        if(fs_fat_format(&device, &options) != FS_OK) return NULL;
+
+        status = fs_mount(&device, (const fs_driver *const[]){&fs_fat_driver, NULL}, &volume);
+    }
+
+    return status == FS_OK ? volume : NULL;
+}
+
+/** Finds or makes @p name in @p directory. */
+static fs_status directory_in(fs_volume *volume, fs_entry *directory, const char *name)
+{
+    fs_entry found;
+
+    if(fs_lookup(volume, directory, name, &found) == FS_OK)
+    {
+        *directory = found;
+        return FS_OK;
+    }
+
+    fs_status status = volume->driver->create(volume, directory, name, FS_ATTR_DIRECTORY, &found);
+
+    if(status == FS_OK) *directory = found;
+
+    return status;
+}
+
+/** Writes the loader to \EFI\BOOT\BOOTX64.EFI on @p volume, replacing it. */
+static bool write_loader(fs_volume *volume, const uint8_t *data, size_t size)
+{
+    const fs_driver *d = volume->driver;
+    fs_entry         directory, file;
+    fs_file         *handle;
+    size_t           done;
+
+    if(d->root(volume, &directory) != FS_OK || directory_in(volume, &directory, "EFI") != FS_OK ||
+       directory_in(volume, &directory, "BOOT") != FS_OK)
+        return false;
+
+    if(fs_lookup(volume, &directory, "BOOTX64.EFI", &file) != FS_OK &&
+       d->create(volume, &directory, "BOOTX64.EFI", FS_ATTR_ARCHIVE, &file) != FS_OK)
+        return false;
+
+    if(d->file_open(volume, &file, &handle) != FS_OK) return false;
+
+    bool ok =
+        d->file_truncate(handle, 0) == FS_OK && d->file_write(handle, 0, data, size, &done) == FS_OK && done == size;
+
+    d->file_close(handle);
+
+    if(d->flush) d->flush(volume);
+
+    return ok;
+}
+
+/** Reads \EFI\BOOT\BOOTX64.EFI from @p volume. */
+static uint8_t *read_loader(fs_volume *volume, size_t *size)
+{
+    const fs_driver *d = volume->driver;
+    fs_entry         entry;
+    fs_file         *handle;
+    size_t           done;
+
+    if(fs_walk(volume, "\\EFI\\BOOT\\BOOTX64.EFI", &entry) != FS_OK || d->file_open(volume, &entry, &handle) != FS_OK)
+        return NULL;
+
+    uint8_t *data = malloc(entry.size ? entry.size : 1);
+
+    if(data && (d->file_read(handle, 0, data, entry.size, &done) != FS_OK || done != entry.size))
+    {
+        free(data);
+        data = NULL;
+    }
+
+    d->file_close(handle);
+    *size = entry.size;
+    return data;
+}
+
+/** The loader: on the source drive, or else on the EFI System partition of its disk. */
+static uint8_t *find_loader(char source, const char *prefix, size_t *size)
+{
+    char path[300];
+
+    snprintf(path, sizeof(path), "%sEFI\\BOOT\\BOOTX64.EFI", prefix);
+
+    uint8_t *data = read_file(path, size);
+
+    if(data) return data;
+
+    dos64_disk_info info;
+    boot_partition  efi;
+    uint32_t        sector_size;
+
+    if(dos64_ioctl(source - 'A' + 1, DOS64_IOCTL_DISK_INFO, (uint64_t)&info) < 0 ||
+       !find_partition(info.disk, 0, &efi, &sector_size))
+        return NULL;
+
+    disk_area  area   = {info.disk, efi.first, efi.sectors};
+    fs_volume *volume = mount_efi(&area, sector_size, false);
+
+    if(!volume) return NULL;
+
+    data = read_loader(volume, size);
+    fs_unmount(volume);
+    return data;
 }
 
 // ----- SYS
 
 static void usage(void)
 {
-    out("Copies the DOS64 system files to a disk, so that it starts DOS64.\n\n"
-        "SYS [drive1:][path] drive2:\n\n"
+    out("Copies the DOS64 system files to a disk, so that it starts DOS64, and manages UEFI boot entries.\n\n"
+        "SYS [drive1:][path] drive2: [/DEFAULT] [/NOBOOT]\n"
+        "SYS /LIST\n"
+        "SYS /DEFAULT:nnnn\n\n"
         "  [drive1:][path]  Where the system files are: the drive DOS64 started from when not given.\n"
-        "  drive2:          The drive to copy them to.\n\n"
-        "On an exFAT drive, the loader goes on the disk's EFI System partition, which FDISK /ESP creates.\n");
+        "  drive2:          The drive to copy them to.\n"
+        "  /DEFAULT         Makes the drive's boot entry the one the firmware starts first.\n"
+        "  /NOBOOT          Leaves the UEFI boot entries alone.\n"
+        "  /LIST            Lists the UEFI boot entries.\n"
+        "  /DEFAULT:nnnn    Makes boot entry Boot nnnn the one the firmware starts first.\n\n"
+        "The loader goes on the EFI System partition of the drive's disk, which SYS formats when it is empty.\n"
+        "An exFAT drive needs one; FDISK /ESP creates it.\n");
 }
 
 int main(int argc, char **argv)
 {
     char source_path[256] = "", target = 0;
+    bool make_default = false, no_boot = false;
 
     for(int i = 1; i < argc; i++)
     {
-        if(!strcmp(argv[i], "/?"))
+        const char *a = argv[i];
+
+        if(!strcmp(a, "/?"))
         {
             usage();
             return 0;
         }
 
-        if(argv[i][0] == '/')
+        if(!strcasecmp(a, "/LIST"))
         {
-            out("Invalid switch - %s\n", argv[i]);
-            return 1;
+            boot_list();
+            return 0;
         }
 
-        // The last argument is the target; one before it is where the files come from.
-        if(i == argc - 1 && isalpha((unsigned char)argv[i][0]) && argv[i][1] == ':' && !argv[i][2])
-            target = (char)toupper((unsigned char)argv[i][0]);
+        if(!strncasecmp(a, "/DEFAULT:", 9))
+        {
+            uint16_t number = (uint16_t)strtoul(a + 9, NULL, 16);
+
+            if(!boot_set_default(number))
+            {
+                out("There is no boot entry Boot%04X\n", number);
+                return 1;
+            }
+
+            out("Boot%04X is now the default boot entry\n", number);
+            return 0;
+        }
+
+        if(!strcasecmp(a, "/DEFAULT"))
+            make_default = true;
+        else if(!strcasecmp(a, "/NOBOOT"))
+            no_boot = true;
+        else if(a[0] == '/')
+        {
+            out("Invalid switch - %s\n", a);
+            return 1;
+        }
+        else if(isalpha((unsigned char)a[0]) && a[1] == ':' && !a[2] &&
+                (target || i == argc - 1 || argv[i + 1][0] == '/'))
+            target = (char)toupper((unsigned char)a[0]);
         else
-            snprintf(source_path, sizeof(source_path), "%s", argv[i]);
+            snprintf(source_path, sizeof(source_path), "%s", a);
     }
 
     if(!target)
@@ -230,7 +428,7 @@ int main(int argc, char **argv)
 
     // Where the files come from: a drive, or a drive and a directory.
     char source = source_path[0] ? (char)toupper((unsigned char)source_path[0]) : source_drive();
-    char from_prefix[260];
+    char prefix[260];
 
     if(!source)
     {
@@ -239,10 +437,9 @@ int main(int argc, char **argv)
     }
 
     if(source_path[0] && source_path[1] == ':' && source_path[2])
-        snprintf(from_prefix, sizeof(from_prefix), "%s%s", source_path,
-                 source_path[strlen(source_path) - 1] == '\\' ? "" : "\\");
+        snprintf(prefix, sizeof(prefix), "%s%s", source_path, source_path[strlen(source_path) - 1] == '\\' ? "" : "\\");
     else
-        snprintf(from_prefix, sizeof(from_prefix), "%c:\\", source);
+        snprintf(prefix, sizeof(prefix), "%c:\\", source);
 
     dos64_disk_info  volume;
     dos64_drive_info drive;
@@ -266,13 +463,25 @@ int main(int argc, char **argv)
         return 1;
     }
 
-    bool exfat = !strcasecmp(drive.filesystem, "exFAT");
-    char efi   = exfat ? efi_partition(&volume) : 0;
+    // Where the loader goes: the disk's EFI System partition, or the volume itself when it is FAT and there is none.
+    boot_partition loader_place;
+    uint32_t       sector_size;
+    bool           exfat = !strcasecmp(drive.filesystem, "exFAT");
+    bool           esp   = find_partition(volume.disk, 0, &loader_place, &sector_size);
 
-    if(exfat && !efi)
+    if(!esp && exfat)
     {
         out("An exFAT drive needs an EFI System partition on the same disk for the loader:\n"
             "create one with FDISK /ESP.\n");
+        return 1;
+    }
+
+    size_t   loader_size;
+    uint8_t *loader = find_loader(source, prefix, &loader_size);
+
+    if(!loader)
+    {
+        out("Unable to find the loader, \\EFI\\BOOT\\BOOTX64.EFI\n");
         return 1;
     }
 
@@ -280,28 +489,60 @@ int main(int argc, char **argv)
     {
         char from[300], to[32];
 
-        snprintf(from, sizeof(from), "%s%s", from_prefix, system_files[i]);
+        snprintf(from, sizeof(from), "%s%s", prefix, system_files[i]);
         snprintf(to, sizeof(to), "%c:\\%s", target, system_files[i]);
 
         if(!copy_file(from, to)) return 1;
     }
 
-    // The loader, where the firmware will find it.
-    char loader_drive = exfat ? efi : target;
-
-    if(exfat)
+    if(esp)
     {
-        dos64_drive_info efi_info;
+        disk_area  area = {volume.disk, loader_place.first, loader_place.sectors};
+        fs_volume *efi  = mount_efi(&area, sector_size, true);
+        bool       ok   = efi && write_loader(efi, loader, loader_size);
 
-        if(dos64_get_drive_info(efi - 'A' + 1, &efi_info) < 0 && !format_efi(source, efi))
+        if(efi) fs_unmount(efi);
+
+        if(!ok)
         {
-            out("Unable to format the EFI System partition\n");
+            out("Unable to write the loader on the EFI System partition\n");
             return 1;
         }
     }
+    else
+    {
+        char directory[16], path[32];
 
-    if(!copy_loader(source, loader_drive)) return 1;
+        snprintf(directory, sizeof(directory), "%c:\\EFI", target);
+        dos64_mkdir(directory);
+        snprintf(directory, sizeof(directory), "%c:\\EFI\\BOOT", target);
+        dos64_mkdir(directory);
+        snprintf(path, sizeof(path), "%c:\\EFI\\BOOT\\BOOTX64.EFI", target);
 
+        if(!write_file(path, loader, loader_size)) return 1;
+
+        // A disk without a partition table has no partition for a boot entry to name.
+        if(!volume.first_sector || !find_partition(volume.disk, volume.first_sector, &loader_place, &sector_size))
+            no_boot = true;
+    }
+
+    free(loader);
     out("System transferred\n");
+
+    if(no_boot) return 0;
+
+    // The entry the firmware starts it from, named after the volume.
+    char     description[80];
+    uint16_t number;
+
+    snprintf(description, sizeof(description), drive.label[0] ? "DOS64 (%s)" : "DOS64", drive.label);
+
+    if(!boot_install(&loader_place, description, make_default, &number))
+    {
+        out("Unable to write the UEFI boot entry\n");
+        return 1;
+    }
+
+    out("UEFI boot entry Boot%04X, \"%s\"%s\n", number, description, make_default ? ", is now the default" : "");
     return 0;
 }

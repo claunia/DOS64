@@ -282,7 +282,7 @@ procedure in [FreeDOS-based programs](#freedos-based-programs). This applies to 
 - [x] `FDISK`: MBR and GPT; creating and deleting partitions; ESP creation for exFAT boot disks
 - [x] `FORMAT`: FAT12/16/32 and exFAT; `/Q`, `/S`, `/V`, `/FS:`
 - [x] `SYS`: makes a volume bootable, ESP handling included
-- [ ] `SYS`: creates or updates the volume's UEFI `Boot####` entry and can make it the default boot entry in
+- [x] `SYS`: creates or updates the volume's UEFI `Boot####` entry and can make it the default boot entry in
       `BootOrder` (with a switch to list entries and choose the default)
 - [ ] `LABEL`
 - [ ] `CHKDSK`: FAT and exFAT volume report and checks; it repairs nothing and sends users to `SCANDISK` (D038)

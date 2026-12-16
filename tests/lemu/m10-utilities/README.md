@@ -30,15 +30,20 @@ AUX, which is COM1.
    and the space, allocation units and serial number. Files written to each read back, `VOL` shows the labels, and
    on the host `fsck.fat -n` and `fsck.exfat -n` find the volumes clean. Without `/AUTOTEST`, FORMAT asks
    `Proceed with Format (Y/N)?` first and the volume label after.
-6. **FORMAT /S and SYS on FAT.** With a fresh `blank.img`, run `FDISK 2 /PRI` and `FDISK 2 /ACTIVATE:1`, restart,
-   then `FORMAT D: /S /Q /V:NEWSYS /AUTOTEST`: it formats FAT32 and says `System transferred`. `D:\` holds
-   `DOS64.SYS`, `COMMAND.COM` and `EFI\BOOT\BOOTX64.EFI`. After `vm-power quit`, a VM with `blank.img` as its only
-   disk starts DOS64 from it: the log shows `C: hd0p1 ... boot drive` and `C: FAT32, label "NEWSYS"`, and the prompt
-   appears.
-7. **SYS on exFAT.** With a fresh `blank.img`, run `FDISK 2 /ESP:64` and `FDISK 2 /PRI /SPEC:07`, restart, then
-   `FORMAT E: /FS:EXFAT /Q /AUTOTEST` and `SYS E:`. SYS formats the empty EFI System partition (D:) and puts the
-   loader there, and the system files on E:. Started alone, that disk runs the loader from the EFI System partition
-   and DOS64 from the exFAT volume: the log shows `D: hd0p2 ... boot drive` and `shell: D:\COMMAND.COM`.
+6. **FORMAT /S and SYS on FAT.** With a fresh `blank.img`, run `FDISK 2 /PRI`, restart, then
+   `FORMAT D: /S /Q /V:FATSYS /AUTOTEST`: it formats FAT32 and says `System transferred` and
+   `UEFI boot entry Boot0009, "DOS64 (FATSYS)"` (the number may differ). The disk has no EFI System partition, so
+   `D:\` holds `EFI\BOOT\BOOTX64.EFI` with `DOS64.SYS` and `COMMAND.COM`. `SYS /LIST` shows the entry last, as
+   `MBR xxxxxxxx #1 BOOTX64.EFI`. After `vm-power quit`, a VM with `blank.img` as its only disk starts DOS64 from it:
+   the log shows `C: hd0p1 ... boot drive` and `C: FAT32, label "FATSYS"`, and the prompt appears.
+7. **SYS on exFAT, and the default boot entry.** With a fresh `blank.img`, run `FDISK 2 /ESP:64` and
+   `FDISK 2 /PRI /SPEC:07`, restart (the EFI System partition gets no letter, so the exFAT partition is D:), then
+   `FORMAT D: /FS:EXFAT /Q /V:EXSYS /AUTOTEST` and `SYS D: /DEFAULT`. SYS formats the empty EFI System partition, puts
+   the loader there and the system files on D:, and makes `DOS64 (EXSYS)` the default: `SYS /LIST` shows it first,
+   marked `>`. Restarted with the same UEFI variables (`run-vm.sh` keeps them for its variant), the log shows
+   `BdsDxe: starting Boot0009 "DOS64 (EXSYS)" from HD(1,MBR,...)/\EFI\BOOT\BOOTX64.EFI`, then
+   `C: hd1p2 ... boot drive`: the exFAT volume is C:, and the first disk's system D:. `SYS /DEFAULT:0002` gives the
+   firmware's own entry back the first place.
 8. `vm-power quit`.
 
 ## Expected result
