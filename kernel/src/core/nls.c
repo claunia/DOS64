@@ -30,6 +30,7 @@
 #include <base/string.h>
 #include <cpi/cpi.h>
 #include <fs/path.h>
+#include <kbd/keyfile.h>
 #include <nls/codepage.h>
 #include <nls/country.h>
 
@@ -485,6 +486,52 @@ static int64_t sys_font_codepages(syscall_frame *frame)
     return count;
 }
 
+#define LAYOUT_MAX (64U * 1024)
+
+static int64_t sys_keyb_install(syscall_frame *frame)
+{
+    const void *record = (const void *)SYSCALL_ARG0(frame);
+    size_t      size   = SYSCALL_ARG1(frame);
+
+    if(!record) return keyboard_install(NULL, 0) ? 0 : SYSCALL_ERROR(DOS64_E_GENERAL_FAILURE);
+
+    if(size < sizeof(kbd_file_layout) || size > LAYOUT_MAX) return SYSCALL_ERROR(DOS64_E_INVALID_DATA);
+
+    void *copy = kmalloc(size);
+
+    if(!copy) return SYSCALL_ERROR(DOS64_E_NO_MEMORY);
+
+    int64_t status = user_read(copy, record, size);
+
+    if(status == 0 && !keyboard_install(copy, size)) status = SYSCALL_ERROR(DOS64_E_INVALID_DATA);
+
+    kfree(copy);
+
+    return status;
+}
+
+static int64_t sys_keyb_info(syscall_frame *frame)
+{
+    dos64_keyb_info info;
+
+    keyboard_info(&info);
+
+    return user_write((void *)SYSCALL_ARG0(frame), &info, sizeof(info));
+}
+
+static int64_t sys_keyb_select(syscall_frame *frame)
+{
+    dos64_keyb_info info;
+
+    keyboard_info(&info);
+
+    if(SYSCALL_ARG0(frame) && !info.installed) return SYSCALL_ERROR(DOS64_E_INVALID_FUNCTION);
+
+    keyboard_select(SYSCALL_ARG0(frame) != 0);
+
+    return 0;
+}
+
 void nls_syscalls_init(void)
 {
     nls_country_default(&current);
@@ -497,4 +544,7 @@ void nls_syscalls_init(void)
     syscall_register(DOS64_SYS_NLS_CODEPAGES, sys_codepages);
     syscall_register(DOS64_SYS_NLS_PREPARE_FONT, sys_prepare_font);
     syscall_register(DOS64_SYS_NLS_FONT_CODEPAGES, sys_font_codepages);
+    syscall_register(DOS64_SYS_KEYB_INSTALL, sys_keyb_install);
+    syscall_register(DOS64_SYS_KEYB_INFO, sys_keyb_info);
+    syscall_register(DOS64_SYS_KEYB_SELECT, sys_keyb_select);
 }

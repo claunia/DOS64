@@ -857,3 +857,15 @@ finds in a CPI file of `\DOS64`, so `CHCP` works without `DISPLAY.SYS` and `MODE
 country reloads the record and switches the console font and the keyboard layout's characters together, which is what
 `CHCP` did on MS-DOS. As on MS-DOS, programs may only change them once `NLSFUNC` has run; as the kernel holds all of it,
 `NLSFUNC` does not stay resident and only tells the kernel which country file to read.
+
+### D047: Keyboard layouts are Unicode records that the kernel builds for the active code page
+
+2026-12-16. DOS64's `KEYBOARD.SYS` (`lib/kbd/keyfile.h`) keeps each layout once, in Unicode, rather than a table of
+bytes for each code page as MS-DOS's did: what each key gives normally, with Shift, AltGr and Shift+AltGr, the scan
+code it reports when it is another key's (German Y and Z), Caps Lock, and dead keys with their combinations; keyboards
+with two alphabets have two layers. It is generated at build time from the FreeDOS layout sources (GPL-2.0-or-later
+data; FreeDOS's KEYB itself is not used). `KEYB` finds the record and hands it to the kernel (`DOS64_SYS_KEYB_INSTALL`),
+which keeps a copy and builds the layout's bytes for the active code page, again whenever the code page changes, so
+`KEYB` does not stay resident and `CHCP` needs nothing from it. Characters a code page lacks give nothing. The kernel
+does what MS-DOS's resident KEYB did: dead keys, Ctrl+Alt+F1 for the US layout and Ctrl+Alt+F2 for the installed one,
+and, as FreeDOS's KEYB has it, Alt+Left Shift and Alt+Right Shift for the two alphabets.

@@ -25,7 +25,10 @@
 #define DOS64_KERNEL_CONSOLE_KEYBOARD_H
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
+
+#include <dos64/syscalls.h>
 
 #include <kbd/layout.h>
 
@@ -43,6 +46,21 @@ void keyboard_set_layout(const kbd_layout *layout);
 
 /** Tells the keyboard the active code page changed, so that an installed layout gives that code page's characters. */
 void keyboard_set_codepage(uint16_t codepage);
+
+/**
+ * Installs a layout record of KEYBOARD.SYS, which is copied, or with NULL goes back to the US layout only. Returns
+ * false when the record is damaged or there is no memory.
+ */
+bool keyboard_install(const void *record, size_t size);
+
+/** Uses the installed layout (true) or the US one (false), as Ctrl+Alt+F2 and Ctrl+Alt+F1 do. */
+void keyboard_select(bool installed_layout);
+
+/** Chooses the alphabet of a layout with two: 0 or 1. */
+void keyboard_set_layer(unsigned layer);
+
+/** Describes the keyboard layout for DOS64_SYS_KEYB_INFO. */
+void keyboard_info(dos64_keyb_info *info);
 
 /**
  * Sets the key repeat like MODE CON RATE= DELAY=: @p rate from 1 (2 a second) to 32 (30 a second), @p delay from

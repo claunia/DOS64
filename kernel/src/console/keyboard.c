@@ -23,20 +23,38 @@
  * Key events arrive from the PS/2 driver in its interrupt. Modifiers and lock keys change the shift state, holding
  * Alt while typing a number on the keypad enters that character code, Ctrl+Alt+Del restarts the machine as on DOS,
  * Ctrl+Break and Pause are reported, and every other key is translated to a BIOS key word.
+ *
+ * KEYB installs a layout from KEYBOARD.SYS (kbd/keyfile.h), which is built for the active code page now and again
+ * whenever the code page changes. Ctrl+Alt+F1 goes back to the US layout and Ctrl+Alt+F2 to the installed one, as with
+ * MS-DOS's KEYB; on layouts with two alphabets, Alt+Left Shift chooses the first and Alt+Right Shift the second. A dead
+ * key waits for the next key: the character they make together, or the dead key's own and then that key's.
  */
 
-#include "console/keyboard.h"
+#include <base/string.h>
+#include <kbd/keyfile.h>
+#include <nls/codepage.h>
+
 #include "arch/cpu.h"
+#include "console/keyboard.h"
 #include "core/log.h"
 #include "core/power.h"
 #include "core/work.h"
 #include "dev/ps2kbd.h"
+#include "mm/kheap.h"
 
 #define DEFAULT_RATE  20  ///< MODE CON RATE=20: about 10 characters a second.
 #define DEFAULT_DELAY 2   ///< MODE CON DELAY=2: half a second.
 
-static const kbd_layout      *layout   = &kbd_layout_us;
-static uint16_t               codepage = 437;  ///< The active code page, which layouts give characters in.
+static const kbd_layout *volatile layout = &kbd_layout_us;
+static uint16_t codepage                 = 437;  ///< The active code page, which layouts give characters in.
+
+static kbd_file_layout       *installed;          ///< The record KEYB installed, or NULL.
+static kbd_layout             built[2];           ///< The installed layout for the code page; one in use, one spare.
+static unsigned               built_index;        ///< Which of built[] is the one in use.
+static bool                   use_installed;      ///< False after Ctrl+Alt+F1.
+static unsigned               layer;              ///< Of a layout with two alphabets.
+static int                    pending_dead = -1;  ///< A dead key waiting for the next key.
+static uint8_t                pending_scan;       ///< Its scan code.
 static volatile uint32_t      flags;
 static keyboard_break_handler break_handler;
 static uint32_t               alt_number;  ///< Character code typed on the keypad while Alt is held.
@@ -125,6 +143,11 @@ static bool modifier(kbd_event event)
 
     flags = event.released ? flags & ~bit : flags | bit;
     update_combined();
+
+    // Alt and a Shift key choose the alphabet of a layout with two.
+    if(!event.released && (bit & KBD_SHIFT) && (flags & KBD_ALT) && installed && use_installed &&
+       kbd_file_layers(installed, codepage) > 1)
+        keyboard_set_layer(bit == KBD_LEFT_SHIFT ? 0 : 1);
 
     // Releasing Alt after typing a number on the keypad enters that character.
     if(event.released && !(flags & KBD_ALT) && alt_number_active)
@@ -236,9 +259,52 @@ static void on_key(kbd_event event)
     if(insert && !(flags & KBD_INSERT_DOWN)) flags ^= KBD_INSERT;
     if(insert) flags |= KBD_INSERT_DOWN;
 
-    uint16_t word = kbd_translate(layout, event.key, flags);
+    // Ctrl+Alt+F1 and Ctrl+Alt+F2 switch between the US layout and the installed one.
+    if((flags & KBD_CTRL) && (flags & KBD_ALT) && (event.key == KEY_F1 || event.key == KEY_F1 + 1))
+    {
+        keyboard_select(event.key != KEY_F1);
+        return;
+    }
 
-    if(word) deliver(word);
+    const kbd_layout *current = layout;
+    int               dead    = kbd_dead_key(current, event.key, flags);
+    uint8_t           result;
+
+    if(dead >= 0)
+    {
+        // A dead key after another gives the first one's own character.
+        if(pending_dead >= 0 && kbd_compose(current, pending_dead, ' ', &result))
+            deliver((uint16_t)(pending_scan << 8 | result));
+
+        pending_dead = dead;
+        pending_scan = current->keys[event.key].scan ? current->keys[event.key].scan : event.key;
+        return;
+    }
+
+    uint16_t word = kbd_translate(current, event.key, flags);
+
+    if(!word) return;
+
+    if(pending_dead >= 0)
+    {
+        uint8_t character = (uint8_t)word;
+        int     waiting   = pending_dead;
+
+        pending_dead = -1;
+
+        if(character && character != 0xE0)
+        {
+            if(kbd_compose(current, waiting, character, &result))
+            {
+                deliver((uint16_t)((word & 0xFF00) | result));
+                return;
+            }
+
+            if(kbd_compose(current, waiting, ' ', &result)) deliver((uint16_t)(pending_scan << 8 | result));
+        }
+    }
+
+    deliver(word);
 }
 
 bool keyboard_init(void)
@@ -263,11 +329,115 @@ void keyboard_set_locks(uint32_t locks)
     update_leds();
 }
 
-void keyboard_set_layout(const kbd_layout *new_layout) { layout = new_layout ? new_layout : &kbd_layout_us; }
+void keyboard_set_layout(const kbd_layout *new_layout)
+{
+    pending_dead = -1;
+    layout       = new_layout ? new_layout : &kbd_layout_us;
+}
 
 static uint32_t typematic_rate = DEFAULT_RATE, typematic_delay = DEFAULT_DELAY;
 
-void keyboard_set_codepage(uint16_t new_codepage) { codepage = new_codepage; }
+/** Builds the installed layout for the code page and layer into the spare buffer, then makes it the one in use. */
+static void rebuild(void)
+{
+    if(!installed) return;
+
+    const nls_codepage *cp    = nls_codepage_find(codepage);
+    unsigned            spare = built_index ^ 1;
+
+    if(layer >= kbd_file_layers(installed, codepage)) layer = 0;
+
+    kbd_file_build(installed, layer, cp ? cp : nls_codepage_find(437), &built[spare]);
+
+    uint64_t saved = cpu_save_flags_and_disable();
+
+    built_index = spare;
+
+    if(use_installed) keyboard_set_layout(&built[spare]);
+
+    cpu_restore_flags(saved);
+}
+
+void keyboard_set_codepage(uint16_t new_codepage)
+{
+    codepage = new_codepage;
+    rebuild();
+}
+
+bool keyboard_install(const void *record, size_t size)
+{
+    if(!record)
+    {
+        uint64_t saved = cpu_save_flags_and_disable();
+
+        keyboard_set_layout(&kbd_layout_us);
+        cpu_restore_flags(saved);
+
+        kfree(installed);
+        installed     = NULL;
+        use_installed = false;
+        return true;
+    }
+
+    kbd_file_layout *copy = kmalloc(size);
+
+    if(!copy) return false;
+
+    base_memcpy(copy, record, size);
+
+    if(!kbd_file_check(copy, size))
+    {
+        kfree(copy);
+        return false;
+    }
+
+    uint64_t saved = cpu_save_flags_and_disable();
+
+    keyboard_set_layout(&kbd_layout_us);
+    cpu_restore_flags(saved);
+
+    kfree(installed);
+    installed     = copy;
+    use_installed = true;
+    layer         = 0;
+    rebuild();
+
+    klog("keyboard", "layout %.8s for code page %u", copy->name, codepage);
+
+    return true;
+}
+
+void keyboard_select(bool installed_layout)
+{
+    if(installed_layout && !installed) return;
+
+    use_installed = installed_layout;
+    keyboard_set_layout(installed_layout ? &built[built_index] : &kbd_layout_us);
+}
+
+void keyboard_set_layer(unsigned new_layer)
+{
+    if(new_layer == layer) return;
+
+    layer = new_layer;
+    rebuild();
+}
+
+void keyboard_info(dos64_keyb_info *info)
+{
+    base_memset(info, 0, sizeof(*info));
+    info->codepage = codepage;
+
+    if(!installed) return;
+
+    base_memcpy(info->name, installed->name, sizeof(installed->name));
+    info->installed = 1;
+    info->active    = use_installed;
+    info->layer     = (uint8_t)layer;
+    info->id        = installed->id;
+
+    for(unsigned i = 0; i < 8 && i < KBD_FILE_CODEPAGES; i++) info->codepages[i] = installed->codepages[i];
+}
 
 bool keyboard_set_typematic(uint32_t rate, uint32_t delay)
 {
