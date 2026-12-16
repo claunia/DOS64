@@ -178,6 +178,8 @@ __attribute__((ms_abi)) _Noreturn void kernel_entry(dos64_boot_info *info)
 #endif
     klog("kernel", "DOS64: kernel ready");
 
+    startup_shell();
+
     if(framebuffer_available()) session_run();
 
     kernel_idle();

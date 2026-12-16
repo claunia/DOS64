@@ -40,6 +40,7 @@
 #include "fs/vfs.h"
 #include "mm/kheap.h"
 #include "proc/break.h"
+#include "proc/exec.h"
 #include "proc/handles.h"
 #include "proc/process.h"
 #include "proc/syscalls.h"
@@ -50,6 +51,17 @@
 
 /** What CONFIG.SYS set, for DOS64_SYS_CONFIG_INFO. */
 static dos64_config_info settings = {.size = sizeof(dos64_config_info), .country = 1, .numlock = 0xFF};
+
+#define INSTALL_MAX 16
+
+/** INSTALL lines, run in order once CONFIG.SYS is read, as MS-DOS did. */
+static struct
+{
+    char     line[260];
+    unsigned number;
+} installs[INSTALL_MAX];
+
+static unsigned install_count;
 
 /** Copies a value into a field of @p size bytes, cut short if needed. */
 static void copy_value(char *field, size_t size, const char *value, size_t length)
@@ -260,6 +272,23 @@ static bool apply(void *context, const config_line *line)
 
             break;
         }
+        case CONFIG_INSTALL:
+            if(!line->value_length || install_count == INSTALL_MAX)
+                error_at(line);
+            else
+            {
+                copy_value(installs[install_count].line, sizeof(installs[0].line), line->value, line->value_length);
+                installs[install_count++].number = line->number;
+            }
+
+            break;
+        case CONFIG_SHELL:
+            if(!line->value_length)
+                error_at(line);
+            else
+                copy_value(settings.shell, sizeof(settings.shell), line->value, line->value_length);
+
+            break;
         case CONFIG_STACKS:
         case CONFIG_DOS:
             // Nothing to do in a 64-bit system: there are no interrupt stacks to give, nor memory below 1 MiB.
@@ -275,6 +304,8 @@ static bool apply(void *context, const config_line *line)
 
     return true;
 }
+
+static void run_installs(void);
 
 static int64_t sys_config_info(syscall_frame *frame)
 {
@@ -320,4 +351,58 @@ void startup_config(void)
     klog("config", "%s, %u bytes", path, (unsigned)done);
     config_walk(text, done, NULL, apply, NULL);
     kfree(text);
+    run_installs();
+}
+
+/** Splits "program arguments" at the first blank: the program into @p program, and where the arguments start. */
+static const char *split_command(const char *line, char *program, size_t size)
+{
+    size_t length = 0;
+
+    while(line[length] && line[length] != ' ' && line[length] != '\t') length++;
+
+    copy_value(program, size, line, length);
+
+    while(line[length] == ' ' || line[length] == '\t') length++;
+
+    return line + length;
+}
+
+static void run_installs(void)
+{
+    for(unsigned i = 0; i < install_count; i++)
+    {
+        char        program[260];
+        const char *arguments = split_command(installs[i].line, program, sizeof(program));
+        int64_t     result    = exec_run(program, arguments, NULL);
+
+        if(result < 0)
+        {
+            say("Bad or missing %s", program);
+            say("Error in CONFIG.SYS line %u", installs[i].number);
+        }
+    }
+}
+
+void startup_shell(void)
+{
+    char program[260];
+
+    if(!settings.shell[0])
+    {
+        int boot = drives_boot();
+
+        base_snprintf(settings.shell, sizeof(settings.shell), "%c:\\COMMAND.COM /P", 'A' + (boot >= 0 ? boot : 2));
+    }
+
+    const char *arguments = split_command(settings.shell, program, sizeof(program));
+
+    klog("config", "shell: %s", settings.shell);
+
+    int64_t result = exec_run(program, arguments, NULL);
+
+    if(result < 0)
+        say("Bad or missing Command Interpreter: %s", program);
+    else
+        say("The command interpreter ended");
 }

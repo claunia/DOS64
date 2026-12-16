@@ -29,4 +29,10 @@
 /** Reads \CONFIG.SYS from the boot drive and applies what it says. */
 void startup_config(void);
 
+/**
+ * Runs SHELL=, by default \COMMAND.COM /P on the boot drive, with the first program's environment. Returns, having
+ * said why, when there is none or it ends, for the kernel's own console to take over.
+ */
+void startup_shell(void);
+
 #endif  // DOS64_KERNEL_CORE_STARTUP_H

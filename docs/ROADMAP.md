@@ -192,8 +192,8 @@ throws and catches an exception.
 - [x] `DEVICE` and `DEVICEHIGH`: load PE32+ `.SYS` drivers
 - [x] `DEVLOAD`: loads a `.SYS` driver from the command line after boot, with its arguments, through a driver loading
       syscall that `DEVICE` shares; block drivers get the next free drive letters, character devices their names
-- [ ] `INSTALL` and `INSTALLHIGH`
-- [ ] `SHELL` and the default shell; running `AUTOEXEC.BAT`
+- [x] `INSTALL` and `INSTALLHIGH`, run in order once `CONFIG.SYS` is read
+- [x] `SHELL` and the default shell, `\COMMAND.COM /P`; the kernel's console when there is none
 - [ ] Menus: `[MENU]`, `[COMMON]`, `MENUITEM`, `MENUDEFAULT`, `MENUCOLOR`, `SUBMENU`, `INCLUDE`; `%CONFIG%`
 - [ ] F5 (clean boot) and F8 (step-by-step confirmation); `?` before a directive
 - [ ] DR-DOS extensions: `GOTO`, `GOSUB`, `RETURN`, `ECHO`, `CLS`, `CPOS`, `TIMEOUT`, `SWITCH`
@@ -224,6 +224,7 @@ file. Use documentation and behaviour only, never 4DOS source code.
 - [ ] `4DOS.INI` parsing and options
 - [ ] `DESCRIPT.ION` file descriptions
 - [ ] Switches `/P`, `/C`, `/K`, `/E`, `/F`, `/L`, `/Y`
+- [ ] `/P` runs `AUTOEXEC.BAT` from the boot drive, with `%CONFIG%` from the `CONFIG.SYS` menu
 - [ ] Ctrl-C handling and "Terminate batch job" prompts
 
 ### Internal commands
