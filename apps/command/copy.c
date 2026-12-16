@@ -23,7 +23,7 @@
  * Both work through one engine. A destination that is a directory takes the files under their names, one with
  * wildcards renames them, and a file name takes them appended one after another; + joins sources into one file.
  * COPY keeps each file's date and sets its archive attribute; MOVE renames on the same drive and copies, then
- * deletes, between drives. Description matching (/I), ranges, /G and /V are not done yet.
+ * deletes, between drives. /V reads each copy back.
  */
 
 #include <ctype.h>
@@ -160,6 +160,30 @@ static void progress_clear(void)
     out_write(blanks, sizeof(blanks));
 }
 
+/** /V: whether @p target holds what @p source does, from where the copy started. */
+static bool same_data(const char *source, const char *target, long long from)
+{
+    int  a = open(source, O_RDONLY), b = open(target, O_RDONLY);
+    bool same = a >= 0 && b >= 0;
+    char x[4096], y[4096];
+
+    if(same) lseek(b, from, SEEK_SET);
+
+    while(same)
+    {
+        ssize_t n = read(a, x, sizeof(x));
+
+        if(n <= 0) break;
+
+        same = read(b, y, (size_t)n) == n && !memcmp(x, y, (size_t)n);
+    }
+
+    if(a >= 0) close(a);
+    if(b >= 0) close(b);
+
+    return same;
+}
+
 static bool copy_data(copy_state *state, const char *source, const char *target, bool append, bool to_device)
 {
     int input = open(source, O_RDONLY);
@@ -226,9 +250,19 @@ static bool copy_data(copy_state *state, const char *source, const char *target,
         ok = false;
     }
 
+    // Where the copy started in the target, for /V.
+    long long start = to_device ? 0 : lseek(output, 0, SEEK_CUR) - (long long)done;
+
     free(buffer);
     close(input);
     close(output);
+
+    // /V reads the copy back, unless it was cut at a Ctrl-Z or went to a device.
+    if(ok && on(state, 'V') && !to_device && !state->ascii && !same_data(source, target, start < 0 ? 0 : start))
+    {
+        error(state, "Verify failed \"%s\"%s\n", target, "");
+        ok = false;
+    }
 
     return ok;
 }
