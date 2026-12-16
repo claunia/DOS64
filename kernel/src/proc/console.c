@@ -29,6 +29,7 @@
 
 #include "console/con.h"
 #include "console/keyboard.h"
+#include "console/screen.h"
 #include "core/syscall.h"
 #include "proc/break.h"
 #include "proc/files.h"
@@ -156,6 +157,16 @@ static int64_t sys_console_flush(syscall_frame *frame)
     return 0;
 }
 
+static int64_t sys_console_attribute(syscall_frame *frame)
+{
+    int64_t wanted = (int64_t)SYSCALL_ARG0(frame);
+    uint8_t old    = screen_attribute();
+
+    if(wanted >= 0) screen_set_attribute((uint8_t)wanted);
+
+    return old;
+}
+
 void console_syscalls_init(void)
 {
     syscall_register(DOS64_SYS_CONSOLE_READ, sys_console_read);
@@ -164,4 +175,5 @@ void console_syscalls_init(void)
     syscall_register(DOS64_SYS_CONSOLE_LINE, sys_console_line);
     syscall_register(DOS64_SYS_CONSOLE_MODE, sys_console_mode);
     syscall_register(DOS64_SYS_CONSOLE_FLUSH, sys_console_flush);
+    syscall_register(DOS64_SYS_CONSOLE_ATTRIBUTE, sys_console_attribute);
 }

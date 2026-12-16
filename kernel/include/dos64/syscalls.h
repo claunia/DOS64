@@ -53,6 +53,8 @@ extern "C"
 #define DOS64_SYS_CONSOLE_LINE   0x0103  ///< (buffer, size): reads an edited line, without its end; returns its length.
 #define DOS64_SYS_CONSOLE_MODE   0x0104  ///< (DOS64_CONSOLE_RAW or 0): sets raw or cooked mode; returns the old one.
 #define DOS64_SYS_CONSOLE_FLUSH  0x0105  ///< (): discards waiting input.
+/** (attribute, or -1 to ask): the colours text written to the console gets; returns the old ones. */
+#define DOS64_SYS_CONSOLE_ATTRIBUTE 0x0106
 
 #define DOS64_CONSOLE_ECHO 0x01
 #define DOS64_CONSOLE_RAW  0x01  ///< No Ctrl-C checks, no line editing, no tab expansion.
