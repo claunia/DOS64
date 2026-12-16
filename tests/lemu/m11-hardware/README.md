@@ -38,6 +38,13 @@ Build the uefi-debug preset. The steps say which variant of `tests/lemu/vms/run-
    cursor at the middle of the screen, X 312 Y 96; after `mouse_set` to the mouse, `mouse_move 20 10` moves it right
    and down, `mouse_button 2` counts a right click, and `mouse_move 0 0 2` turns the wheel the way the PS/2 mouse
    does for the same command.
+8. **USB floppy drives.** QEMU has no UFI device, so the floppy path runs on its `usb-storage` only with a local
+   change that makes the storage driver take it for one (`s->ufi` set for QEMU's vendor 46f4), on a 1.44 MB image
+   (`mkfs.fat -C fd.img 1440`): the log says `usb0: ... floppy drive, removable`, A: and B: are the drive, and `DIR
+   A:` reads it. `FORMAT A: /U /V:UFI` says `Formatting 1.44M` and formats it a track at a time (FORMAT UNIT and
+   VERIFY; QEMU does not know READ FORMAT CAPACITIES, so the media's capacity is the format), and `fsck.fat` finds the
+   image clean afterwards. Plugged in after start-up, the drive takes A:. The Control/Bulk/Interrupt transport needs a
+   real USB floppy drive: most of them use it.
 
 ## NVMe
 

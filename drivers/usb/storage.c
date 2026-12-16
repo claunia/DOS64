@@ -18,15 +18,18 @@
  */
 /**
  * @file storage.c
- * @brief USB mass storage: disks, flash drives, card readers and CD drives on the Bulk-Only Transport.
+ * @brief USB mass storage: disks, flash drives, card readers, CD drives and floppy drives.
  *
  * Each logical unit is a block device, usb0, usb1 and so on, whose partitions get drive letters as the device comes
- * and lose them when it goes (D074). Commands are SCSI's, wrapped for the Bulk-Only Transport one at a time, and
- * waited for without running deferred work, so that a device going away cannot be torn down under its own command.
+ * and lose them when it goes (D074). Commands are SCSI's, or UFI's for floppy drives, sent one at a time through the
+ * Bulk-Only Transport or the older Control/Bulk/Interrupt one, and waited for without running deferred work, so that a
+ * device going away cannot be torn down under its own command. Floppy drives are floppies to the block layer: FORMAT
+ * formats them a track at a time with UFI's FORMAT UNIT (D069).
  */
 
 #include <base/format.h>
 #include <base/string.h>
+#include <floppy/floppy.h>
 #include <usb/storage.h>
 
 #include "arch/cpu.h"
@@ -60,7 +63,10 @@ struct storage
     usb_driver_instance instance;
     usb_device         *device;
     uint8_t             interface;
-    uint8_t             in, out;  ///< Bulk endpoint addresses.
+    uint8_t             in, out;    ///< Bulk endpoint addresses.
+    uint8_t             interrupt;  ///< CBI's status endpoint address, 0 for CB.
+    uint8_t             protocol;   ///< USB_STORAGE_PROTOCOL_*.
+    bool                ufi;        ///< A floppy drive, speaking UFI.
     uint32_t            tag;
     volatile bool       gone;
     uint8_t             luns;
@@ -82,7 +88,18 @@ static void reset_recovery(storage *s)
 {
     if(s->gone) return;
 
-    usb_control(s->device, USB_TYPE_CLASS | USB_TYPE_INTERFACE, USB_BOT_REQUEST_RESET, 0, s->interface, NULL, 0);
+    if(s->protocol == USB_STORAGE_PROTOCOL_BOT)
+        usb_control(s->device, USB_TYPE_CLASS | USB_TYPE_INTERFACE, USB_BOT_REQUEST_RESET, 0, s->interface, NULL, 0);
+    else
+    {
+        // CBI's Command Block Reset: SEND DIAGNOSTIC with the self-test bits, then 0xFF to the end.
+        uint8_t reset[12] = {SCSI_SEND_DIAGNOSTIC, 0x04, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
+
+        usb_control(s->device, USB_TYPE_CLASS | USB_TYPE_INTERFACE, USB_CBI_REQUEST_ADSC, 0, s->interface, reset,
+                    sizeof(reset));
+        delay(50);
+    }
+
     usb_clear_halt(s->device, s->in);
     usb_clear_halt(s->device, s->out);
 }
@@ -156,6 +173,85 @@ static block_status bot(storage *s, uint8_t lun, const uint8_t *cdb, uint8_t cdb
 }
 
 /**
+ * Runs one command through the Control/Bulk/Interrupt transport: the command block by a control request, the data on
+ * the bulk endpoints, and the status on the interrupt endpoint (CBI). Without one (CB), @p failed asks command() to
+ * read the sense, which alone says how the command went. Returns as bot() does.
+ */
+static block_status cbi(storage *s, const uint8_t *cdb, uint8_t cdb_length, void *data, uint32_t length, bool in,
+                        uint32_t timeout, uint32_t *moved, bool *failed)
+{
+    *moved  = 0;
+    *failed = false;
+
+    if(s->gone) return BLOCK_NO_MEDIA;
+
+    // A command the device refuses stalls the control pipe; the sense says why.
+    if(usb_control(s->device, USB_TYPE_CLASS | USB_TYPE_INTERFACE, USB_CBI_REQUEST_ADSC, 0, s->interface, (void *)cdb,
+                   cdb_length) < 0)
+    {
+        *failed = !s->gone;
+        return s->gone ? BLOCK_NO_MEDIA : BLOCK_ERROR;
+    }
+
+    if(length)
+    {
+        uint8_t endpoint = in ? s->in : s->out;
+        int     got      = usb_transfer(s->device, endpoint, data, length, timeout);
+
+        if(got == -2)
+        {
+            reset_recovery(s);
+            return s->gone ? BLOCK_NO_MEDIA : BLOCK_TIMEOUT;
+        }
+
+        if(got < 0)
+        {
+            usb_clear_halt(s->device, endpoint);
+            *failed = !s->gone;
+            return s->gone ? BLOCK_NO_MEDIA : BLOCK_ERROR;
+        }
+
+        *moved = (uint32_t)got;
+    }
+
+    // REQUEST SENSE and INQUIRY report no failure of their own.
+    bool sense_command = cdb[0] == SCSI_REQUEST_SENSE || cdb[0] == SCSI_INQUIRY;
+
+    if(!s->interrupt)
+    {
+        *failed = !sense_command;
+        return *failed ? BLOCK_ERROR : BLOCK_OK;
+    }
+
+    uint8_t status[2] = {0};
+    int     got       = usb_transfer(s->device, s->interrupt, status, sizeof(status), timeout);
+
+    if(s->gone) return BLOCK_NO_MEDIA;
+
+    if(got != (int)sizeof(status))
+    {
+        reset_recovery(s);
+        return BLOCK_ERROR;
+    }
+
+    if(sense_command) return BLOCK_OK;
+
+    // UFI's status is the additional sense code and its qualifier; others' a type of 0 and a status in two bits.
+    *failed = s->ufi ? (status[0] || status[1]) : (status[1] & 3) != 0;
+    return *failed ? BLOCK_ERROR : BLOCK_OK;
+}
+
+/** Runs a command through the device's transport. */
+static block_status transport(storage *s, uint8_t lun, const uint8_t *cdb, uint8_t cdb_length, void *data,
+                              uint32_t length, bool in, uint32_t timeout, uint32_t *moved, bool *failed)
+{
+    if(s->protocol == USB_STORAGE_PROTOCOL_BOT)
+        return bot(s, lun, cdb, cdb_length, data, length, in, timeout, moved, failed);
+
+    return cbi(s, cdb, 12, data, length, in, timeout, moved, failed);
+}
+
+/**
  * Runs a SCSI command on a unit and, when it fails, reads its sense into @p sense (zeroed otherwise, and when it has
  * none). Returns what bot() returns.
  */
@@ -171,8 +267,9 @@ static block_status command(unit *u, const uint8_t *cdb, uint8_t cdb_length, voi
 
     if(u->twelve && cdb_length < 12) cdb_length = 12;
 
-    block_status status = bot(u->owner, u->lun, padded, cdb_length, data, length, in,
-                              timeout ? timeout : COMMAND_TIMEOUT, moved ? moved : &ignored, &failed);
+    storage     *s      = u->owner;
+    block_status status = transport(s, u->lun, padded, cdb_length, data, length, in,
+                                    timeout ? timeout : COMMAND_TIMEOUT, moved ? moved : &ignored, &failed);
 
     if(status == BLOCK_ERROR && failed)
     {
@@ -180,11 +277,16 @@ static block_status command(unit *u, const uint8_t *cdb, uint8_t cdb_length, voi
         uint8_t  data_[18]  = {0};
         uint32_t got;
 
+        base_memset(padded, 0, sizeof(padded));
         base_memcpy(padded, request, sizeof(request));
 
-        if(bot(u->owner, u->lun, padded, u->twelve ? 12 : 6, data_, sizeof(data_), true, 2000, &got, &failed) ==
-           BLOCK_OK)
-            scsi_parse_sense(data_, got, sense);
+        block_status read =
+            transport(s, u->lun, padded, u->twelve ? 12 : 6, data_, sizeof(data_), true, 2000, &got, &failed);
+
+        if(read == BLOCK_OK) scsi_parse_sense(data_, got, sense);
+
+        // Without a status stage (CB), a command whose sense holds nothing passed.
+        if(s->protocol == USB_STORAGE_PROTOCOL_CB && read == BLOCK_OK && !sense->key && !sense->asc) status = BLOCK_OK;
     }
 
     return status;
@@ -275,8 +377,16 @@ static void read_protection(unit *u)
     scsi_sense sense;
     uint32_t   moved;
 
+    // UFI and SFF-8070i devices know only MODE SENSE (10).
+    uint8_t ten[10] = {SCSI_MODE_SENSE_10, 0, 0x3F, 0, 0, 0, 0, 0, 192, 0};
+
     if(u->block.kind == BLOCK_CDROM)
         u->block.read_only = true;
+    else if(u->twelve)
+    {
+        if(command(u, ten, 10, data, sizeof(data), true, 2000, &moved, &sense) == BLOCK_OK && moved >= 8)
+            u->block.read_only = data[3] & 0x80;
+    }
     else if(command(u, cdb, 6, data, sizeof(data), true, 2000, &moved, &sense) == BLOCK_OK && moved >= 4)
         u->block.read_only = data[2] & 0x80;
 }
@@ -431,7 +541,145 @@ static block_status scsi(block_device *device, block_scsi_request *request)
     return status;
 }
 
-static const block_operations operations = {.submit = submit, .check_media = check_media, .scsi = scsi};
+// ----- Floppy drives
+
+/** The shape of a floppy of @p blocks blocks of @p size bytes; false when it is none DOS knows. */
+static bool floppy_shape(uint32_t blocks, uint32_t size, block_geometry *geometry)
+{
+    // The Japanese 1.25 MB format: 77 cylinders of 8 sectors of 1024 bytes a side.
+    if(size == 1024 && blocks == 1232)
+    {
+        *geometry = (block_geometry){77, 2, 8, 1024};
+        return true;
+    }
+
+    size_t               count;
+    const floppy_format *formats = floppy_formats(&count);
+    const floppy_format *found   = NULL;
+
+    // DMF shares its size with no other format, but a plain one is preferred when sizes meet.
+    for(size_t i = 0; i < count && size == 512; i++)
+        if(floppy_format_sectors(&formats[i]) == blocks && (!found || found->dmf)) found = &formats[i];
+
+    if(!found) return false;
+
+    *geometry = (block_geometry){found->cylinders, found->heads, found->sectors, 512};
+    return true;
+}
+
+/** What the drive formats, from READ FORMAT CAPACITIES: its largest format first, as the drive's own. */
+static block_status floppy_info(block_device *device, block_floppy_info *info)
+{
+    unit                *u        = device->driver;
+    uint8_t              cdb[12]  = {SCSI_READ_FORMAT_CAPS, 0, 0, 0, 0, 0, 0, 0, 252}, data[252];
+    scsi_format_capacity list[17] = {0};
+    scsi_sense           sense;
+    uint32_t             moved;
+
+    if(device->kind != BLOCK_FLOPPY) return BLOCK_UNSUPPORTED;
+
+    block_status status = command(u, cdb, 12, data, sizeof(data), true, 5000, &moved, &sense);
+
+    if(status == BLOCK_ERROR && (sense.key || sense.asc)) status = sense_status(&sense);
+
+    size_t count = status == BLOCK_OK ? scsi_parse_format_capacities(data, moved, list, 17) : 0;
+
+    base_memset(info, 0, sizeof(*info));
+
+    // Drives that do not know the command can format what they have.
+    if(!count && status != BLOCK_NO_MEDIA && device->media_present &&
+       floppy_shape((uint32_t)device->sectors, device->sector_size, &info->media))
+    {
+        list[0] = (scsi_format_capacity){(uint32_t)device->sectors, device->sector_size, 2};
+        count   = 1;
+    }
+
+    if(!count) return status == BLOCK_OK ? BLOCK_ERROR : status;
+
+    if(list[0].kind == 2) floppy_shape(list[0].blocks, list[0].block_size, &info->media);
+
+    // The formattable list follows the first descriptor; a drive that gives none can format what it has.
+    size_t largest = 0;
+
+    for(size_t i = count > 1 ? 1 : 0; i < count && info->count < 16; i++)
+    {
+        block_geometry g;
+
+        if(!floppy_shape(list[i].blocks, list[i].block_size, &g)) continue;
+
+        if(list[i].blocks * list[i].block_size > list[largest].blocks * list[largest].block_size || !largest)
+            largest = i;
+
+        info->formats[info->count++] = g;
+    }
+
+    for(uint8_t i = 1; i < info->count; i++)
+    {
+        uint32_t size  = info->formats[i].cylinders * info->formats[i].heads * info->formats[i].sectors;
+        uint32_t first = info->formats[0].cylinders * info->formats[0].heads * info->formats[0].sectors;
+
+        if(size * info->formats[i].sector_size > first * info->formats[0].sector_size)
+        {
+            block_geometry swap = info->formats[0];
+
+            info->formats[0] = info->formats[i];
+            info->formats[i] = swap;
+        }
+    }
+
+    info->drive_kib = (uint16_t)(list[largest].blocks * list[largest].block_size / 1024);
+    return BLOCK_OK;
+}
+
+/** Formats one track with UFI's FORMAT UNIT, and verifies it when asked. */
+static block_status format_track(block_device *device, const block_format_request *request)
+{
+    unit                 *u = device->driver;
+    const block_geometry *g = &request->geometry;
+    uint8_t               cdb[12], parameters[12];
+    scsi_sense            sense;
+
+    if(device->kind != BLOCK_FLOPPY || !g->sectors || request->cylinder >= g->cylinders || request->head >= g->heads ||
+       request->cylinder > 0xFF)
+        return BLOCK_UNSUPPORTED;
+
+    uint32_t blocks = (uint32_t)g->cylinders * g->heads * g->sectors;
+
+    ufi_format_track(cdb, parameters, (uint8_t)request->cylinder, request->head, blocks, g->sector_size);
+
+    block_status status = command(u, cdb, 12, parameters, sizeof(parameters), false, 30000, NULL, &sense);
+
+    if(status == BLOCK_ERROR && (sense.key || sense.asc)) status = sense_status(&sense);
+    if(status != BLOCK_OK) return status;
+
+    // The media takes the new format.
+    if(device->sectors != blocks || device->sector_size != g->sector_size || !device->media_present)
+    {
+        device->sectors       = blocks;
+        device->sector_size   = g->sector_size;
+        device->media_present = true;
+        device->generation++;
+    }
+
+    if(!request->verify) return BLOCK_OK;
+
+    uint32_t lba        = ((uint32_t)request->cylinder * g->heads + request->head) * g->sectors;
+    uint8_t  verify[12] = {
+        SCSI_VERIFY_10, 0, (uint8_t)(lba >> 24), (uint8_t)(lba >> 16), (uint8_t)(lba >> 8), (uint8_t)lba, 0, 0,
+        g->sectors};
+
+    status = command(u, verify, 12, NULL, 0, false, 30000, NULL, &sense);
+
+    if(status == BLOCK_ERROR && (sense.key || sense.asc)) status = sense_status(&sense);
+
+    return status;
+}
+
+static const block_operations operations = {.submit       = submit,
+                                            .check_media  = check_media,
+                                            .scsi         = scsi,
+                                            .floppy_info  = floppy_info,
+                                            .format_track = format_track};
 
 // ----- Attaching and going away
 
@@ -465,6 +713,9 @@ static void detach(usb_driver_instance *instance)
         }
 }
 
+static const char *kind_name(block_kind kind)
+{ return kind == BLOCK_CDROM ? "CD drive" : kind == BLOCK_FLOPPY ? "floppy drive" : "disk"; }
+
 /** Looks at a logical unit and makes it a block device when it is a disk or a CD drive. */
 static void add_unit(storage *s, uint8_t lun, bool twelve)
 {
@@ -488,7 +739,9 @@ static void add_unit(storage *s, uint8_t lun, bool twelve)
         return;
     }
 
-    if(inquiry.type == SCSI_TYPE_CDROM)
+    if(s->ufi)
+        u->block.kind = BLOCK_FLOPPY;
+    else if(inquiry.type == SCSI_TYPE_CDROM)
         u->block.kind = BLOCK_CDROM;
     else if(inquiry.type == SCSI_TYPE_DISK || inquiry.type == SCSI_TYPE_OPTICAL || inquiry.type == SCSI_TYPE_RBC)
         u->block.kind = BLOCK_DISK;
@@ -508,7 +761,7 @@ static void add_unit(storage *s, uint8_t lun, bool twelve)
         if(!block_find(u->block.name)) break;
     }
 
-    u->block.removable   = inquiry.removable || inquiry.type == SCSI_TYPE_CDROM;
+    u->block.removable   = inquiry.removable || inquiry.type == SCSI_TYPE_CDROM || s->ufi;
     u->block.sector_size = 512;
     u->block.operations  = &operations;
     u->block.driver      = u;
@@ -526,12 +779,12 @@ static void add_unit(storage *s, uint8_t lun, bool twelve)
 
     if(media == BLOCK_OK)
         klog("usb", "%s: %s %s, %s%s, %llu MiB in %u byte sectors%s", u->block.name, inquiry.vendor, inquiry.product,
-             u->block.kind == BLOCK_CDROM ? "CD drive" : "disk", u->block.removable ? ", removable" : "",
+             kind_name(u->block.kind), u->block.removable ? ", removable" : "",
              (unsigned long long)(u->block.sectors * u->block.sector_size >> 20), u->block.sector_size,
              u->block.read_only ? ", write protected" : "");
     else
-        klog("usb", "%s: %s %s, %s, %s", u->block.name, inquiry.vendor, inquiry.product,
-             u->block.kind == BLOCK_CDROM ? "CD drive" : "disk", block_status_text(media));
+        klog("usb", "%s: %s %s, %s, %s", u->block.name, inquiry.vendor, inquiry.product, kind_name(u->block.kind),
+             block_status_text(media));
 
     if(u->block.kind == BLOCK_DISK && u->block.media_present) block_scan_partitions(&u->block);
 
@@ -541,24 +794,41 @@ static void add_unit(storage *s, uint8_t lun, bool twelve)
 
 bool usb_storage_probe(usb_device *d, const usb_interface *interface)
 {
-    if(interface->interface_class != USB_CLASS_STORAGE || interface->protocol != USB_STORAGE_PROTOCOL_BOT) return false;
+    uint8_t protocol = interface->protocol, subclass = interface->subclass;
 
-    if(interface->subclass != USB_STORAGE_SUBCLASS_SCSI && interface->subclass != USB_STORAGE_SUBCLASS_MMC &&
-       interface->subclass != USB_STORAGE_SUBCLASS_SFF8070 && interface->subclass != USB_STORAGE_SUBCLASS_RBC)
-        return false;
+    if(interface->interface_class != USB_CLASS_STORAGE) return false;
 
-    const usb_endpoint *in = NULL, *out = NULL;
+    // Bulk-Only for every command set; Control/Bulk(/Interrupt) for the floppy and SFF-8070i drives that used it.
+    bool bot = protocol == USB_STORAGE_PROTOCOL_BOT &&
+               (subclass == USB_STORAGE_SUBCLASS_SCSI || subclass == USB_STORAGE_SUBCLASS_MMC ||
+                subclass == USB_STORAGE_SUBCLASS_SFF8070 || subclass == USB_STORAGE_SUBCLASS_RBC ||
+                subclass == USB_STORAGE_SUBCLASS_UFI);
+    bool cbi = (protocol == USB_STORAGE_PROTOCOL_CBI || protocol == USB_STORAGE_PROTOCOL_CB) &&
+               (subclass == USB_STORAGE_SUBCLASS_UFI || subclass == USB_STORAGE_SUBCLASS_SFF8070 ||
+                subclass == USB_STORAGE_SUBCLASS_SCSI);
+
+    if(!bot && !cbi) return false;
+
+    const usb_endpoint *in = NULL, *out = NULL, *status = NULL;
 
     for(int i = 0; i < interface->endpoint_count; i++)
-        if(interface->endpoints[i].type == USB_ENDPOINT_BULK)
-        {
-            if(interface->endpoints[i].address & 0x80)
-                in = in ? in : &interface->endpoints[i];
-            else
-                out = out ? out : &interface->endpoints[i];
-        }
+    {
+        const usb_endpoint *e = &interface->endpoints[i];
 
-    if(!in || !out || !usb_configure_endpoint(d, in) || !usb_configure_endpoint(d, out)) return false;
+        if(e->type == USB_ENDPOINT_BULK && e->address & 0x80)
+            in = in ? in : e;
+        else if(e->type == USB_ENDPOINT_BULK)
+            out = out ? out : e;
+        else if(e->type == USB_ENDPOINT_INTERRUPT && e->address & 0x80)
+            status = status ? status : e;
+    }
+
+    // CBI's status comes on its interrupt endpoint; CB has none, or ignores it.
+    if(protocol != USB_STORAGE_PROTOCOL_CBI) status = NULL;
+
+    if(!in || !out || (protocol == USB_STORAGE_PROTOCOL_CBI && !status) || !usb_configure_endpoint(d, in) ||
+       !usb_configure_endpoint(d, out) || (status && !usb_configure_endpoint(d, status)))
+        return false;
 
     storage *s = kzalloc(sizeof(*s));
     int      slot;
@@ -576,21 +846,24 @@ bool usb_storage_probe(usb_device *d, const usb_interface *interface)
     s->interface       = interface->number;
     s->in              = in->address;
     s->out             = out->address;
+    s->interrupt       = status ? status->address : 0;
+    s->protocol        = protocol;
+    s->ufi             = subclass == USB_STORAGE_SUBCLASS_UFI;
     d->drivers[slot]   = &s->instance;
 
-    // Devices with one unit may stall GET MAX LUN.
+    // Devices with one unit may stall GET MAX LUN, which only Bulk-Only has.
     uint8_t max_lun = 0;
 
-    if(usb_control(d, USB_TYPE_IN | USB_TYPE_CLASS | USB_TYPE_INTERFACE, USB_BOT_REQUEST_MAX_LUN, 0, s->interface,
-                   &max_lun, 1) != 1 ||
-       max_lun >= MAX_LUNS)
+    if(bot && (usb_control(d, USB_TYPE_IN | USB_TYPE_CLASS | USB_TYPE_INTERFACE, USB_BOT_REQUEST_MAX_LUN, 0,
+                           s->interface, &max_lun, 1) != 1 ||
+               max_lun >= MAX_LUNS))
         max_lun = 0;
 
     s->luns = (uint8_t)(max_lun + 1);
 
-    // SFF-8070i devices take 12 byte commands, as UFI ones do.
+    // UFI and SFF-8070i devices take 12 byte commands.
     for(uint8_t lun = 0; lun < s->luns && !s->gone; lun++)
-        add_unit(s, lun, interface->subclass == USB_STORAGE_SUBCLASS_SFF8070);
+        add_unit(s, lun, s->ufi || subclass == USB_STORAGE_SUBCLASS_SFF8070);
 
     return true;
 }

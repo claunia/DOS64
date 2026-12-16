@@ -407,14 +407,14 @@ procedure in [FreeDOS-based programs](#freedos-based-programs). This applies to 
 - [x] USB HID keyboard (D071)
 - [x] USB HID mouse and tablet (D066)
 - [x] USB mass storage (Bulk-Only Transport) feeding the block layer (D074)
-- [ ] USB floppy drives: the UFI command set over Control/Bulk/Interrupt and Bulk-Only transports, with media change
+- [x] USB floppy drives: the UFI command set over Control/Bulk/Interrupt and Bulk-Only transports, with media change
 - [x] Floppy disk controller driver (82077AA-compatible, ISA DMA): detection through CMOS register 10h and probing the
       controller at 3F0h, then reading, writing, formatting tracks and media change for 360 KiB to 2.88 MiB drives
 - [x] Floppy controller detection through the ACPI `PNP0700` device and its `_FDE` and `_FDI` methods, once AML can be
       evaluated
 - [x] `FORMAT`: low-level formatting of floppies through the floppy controller driver (track formatting), with
       `/F:size`, `/T`, `/N`, `/1`, `/4`, `/8` and `/U`, and verifying the tracks it formats (D069)
-- [ ] `FORMAT`: low-level formatting of USB floppies: the UFI driver implements the floppy IOCTLs (D069) with READ
+- [x] `FORMAT`: low-level formatting of USB floppies: the UFI driver implements the floppy IOCTLs (D069) with READ
       FORMAT CAPACITIES, FORMAT UNIT and VERIFY
 - [x] NVMe driver (D067)
 - [ ] Serial port driver with interrupts and buffering for `COMn`

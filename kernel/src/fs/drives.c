@@ -322,10 +322,20 @@ void drives_attach(block_device *disk)
         return;
     }
 
+    // Floppy drives take A: or B: when one is free, as a USB floppy drive plugged in later does.
     if(disk->kind == BLOCK_FLOPPY)
     {
-        if(!assigned(disk)) give(DRIVE_FLOPPY, disk);
+        if(assigned(disk)) return;
 
+        for(int i = 0; i < 2; i++)
+            if(drives[i].kind == DRIVE_NONE)
+            {
+                drives[i] = (drive){.kind = DRIVE_FLOPPY, .device = disk};
+                klog("drives", "%c: %s, floppy", 'A' + i, disk->name);
+                return;
+            }
+
+        give(DRIVE_FLOPPY, disk);
         return;
     }
 
