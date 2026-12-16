@@ -18,42 +18,98 @@
  */
 /**
  * @file main.c
- * @brief COMMAND.COM's start: its switches, AUTOEXEC.BAT, and the loop that reads and runs lines.
+ * @brief COMMAND.COM's start: its command line, COMMAND.INI, 4START, AUTOEXEC.BAT, and the loop that reads lines.
  *
- * /P keeps the shell (EXIT does not end it) and runs AUTOEXEC.BAT from the boot drive, unless F5 bypassed it; /C runs
- * the rest of the line and ends; /K runs it, then reads lines. Lines are read with the console's editing until the
- * shell's own comes.
+ * The command line is 4DOS's: [d:\path] [@inifile] [//directive]... [/D] [/E:n] [/F] [/L...] [/Y] [/P[:file]]
+ * [[/C | /K] command]. The shell reads COMMAND.INI, runs 4START with the command line as its parameters, then, when
+ * permanent (/P), AUTOEXEC.BAT with %CONFIG% set from the CONFIG.SYS menu, unless F5 or /D skipped it; F8 or /Y
+ * steps through it. /C runs its command and ends, /K runs it and goes on; a command without either is run as with
+ * /K. 4EXIT runs when the shell ends.
  */
 
+#include <ctype.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <strings.h>
 #include <unistd.h>
 
 #include <dos64/dos64.h>
-
 #include <shell/eval.h>
 
 #include "command.h"
 
+#define MAX_DIRECTIVES 16
+
 shell_state shell;
 
-static void run_autoexec(void)
+/** Runs the automatic batch file @p name (4START or 4EXIT), .BTM or .BAT, from 4StartPath or COMMAND.COM's directory.
+ */
+static void run_automatic(const char *name, const char *arguments)
 {
-    dos64_config_info info;
+    char        directory[PATH_BYTES] = "", path[PATH_BYTES];
+    const char *comspec               = env_get("COMSPEC", 7);
 
-    if(dos64_syscall(DOS64_SYS_CONFIG_INFO, (uint64_t)&info, 0, 0, 0, 0, 0) == 0 && info.start == DOS64_START_BYPASS)
-        return;
+    if(shell.start_path[0])
+    {
+        size_t length = strlen(shell.start_path);
 
-    char path[PATH_BYTES], cwd[PATH_BYTES];
+        snprintf(directory, sizeof(directory), "%s%s", shell.start_path,
+                 shell.start_path[length - 1] == '\\' ? "" : "\\");
+    }
+    else if(comspec && strrchr(comspec, '\\'))
+        snprintf(directory, sizeof(directory), "%.*s", (int)(strrchr(comspec, '\\') - comspec + 1), comspec);
 
-    // AUTOEXEC.BAT is in the root of the boot drive, which the first program starts on.
-    snprintf(path, sizeof(path), "%c:\\AUTOEXEC.BAT", 'A' + (int)dos64_get_drive());
+    static const char *const extensions[] = {".BTM", ".BAT"};
+
+    for(int i = 0; i < 2; i++)
+    {
+        snprintf(path, sizeof(path), "%s%s%s", directory, name, extensions[i]);
+
+        if(dos64_get_attributes(path) >= 0)
+        {
+            batch_run(path, arguments, true);
+            return;
+        }
+    }
+}
+
+static void run_autoexec(bool skip, bool step)
+{
+    dos64_config_info info = {0};
+
+    dos64_syscall(DOS64_SYS_CONFIG_INFO, (uint64_t)&info, 0, 0, 0, 0, 0);
+
+    // %CONFIG%: the CONFIG.SYS menu item chosen.
+    if(info.config[0]) env_set("CONFIG", 6, info.config);
+
+    if(skip || info.start == DOS64_START_BYPASS) return;
+
+    char path[PATH_BYTES];
+
+    // AUTOEXEC.BAT is in the root of the boot drive, unless AutoExecPath or /P:file name another.
+    if(shell.autoexec_path[0])
+        snprintf(path, sizeof(path), "%s", shell.autoexec_path);
+    else
+        snprintf(path, sizeof(path), "%c:\\AUTOEXEC.BAT", shell.boot_drive);
 
     if(dos64_get_attributes(path) < 0) return;
 
-    (void)cwd;
-    run_line(path);
+    // F8 at "Starting DOS64" asks whether to run it, and then steps through it.
+    if(info.start == DOS64_START_CONFIRM && !step)
+    {
+        char question[PATH_BYTES + 16];
+
+        snprintf(question, sizeof(question), "Process %s", path);
+
+        if(prompt_choice(question, "YN") != 'Y') return;
+
+        step = true;
+    }
+
+    shell.single_step = step;
+    batch_run(path, shell.autoexec_parameters, true);
+    shell.single_step = false;
 }
 
 static void interactive(void)
@@ -63,7 +119,6 @@ static void interactive(void)
     while(!shell.exiting)
     {
         show_prompt();
-
         shell.interrupted = false;
 
         if(!read_command_line(line, sizeof(line))) continue;
@@ -71,6 +126,13 @@ static void interactive(void)
         snprintf(shell.command_line, sizeof(shell.command_line), "%s", line);
         run_line(line);
     }
+}
+
+static int critical_fail(const dos64_critical_error *error)
+{
+    (void)error;
+
+    return DOS64_CRITICAL_FAIL;
 }
 
 int main(int argc, char **argv, char **envp)
@@ -82,53 +144,116 @@ int main(int argc, char **argv, char **envp)
     shell.boot_drive = (char)('A' + (int)dos64_get_drive());
 
     if(!getcwd(shell.start_directory, sizeof(shell.start_directory))) shell.start_directory[0] = '\0';
+
     env_init(envp);
 
-    // The command line, joined back: switches first, then what /C or /K run.
-    char command[LINE_MAX_BYTES] = "";
-    int  mode                    = 0;  // 'C', 'K' or 0.
+    char  command[LINE_MAX_BYTES] = "", arguments[LINE_MAX_BYTES] = "", ini_path[PATH_BYTES] = "";
+    char *directives[MAX_DIRECTIVES];
+    int   directive_count = 0, mode = 0;  // mode: 'C', 'K' or 0.
+    bool  skip_autoexec = false, step = false;
 
     for(int i = 1; i < argc; i++)
     {
-        if(!mode && argv[i][0] == '/' && argv[i][1] && !argv[i][2])
-        {
-            switch(argv[i][1] & ~0x20)
-            {
-                case 'P':
-                    shell.permanent = true;
-                    continue;
-                case 'C':
-                case 'K':
-                    mode = argv[i][1] & ~0x20;
-                    continue;
-                default:
-                    // /E, /F, /L, /Y and the rest come with their tasks.
-                    continue;
-            }
-        }
+        const char *a = argv[i];
 
+        // What follows /C or /K, or the first word that is not an option, is the command.
         if(mode)
         {
-            if(*command) strncat(command, " ", sizeof(command) - strlen(command) - 1);
+            strncat(command, *command ? " " : "", sizeof(command) - strlen(command) - 1);
+            strncat(command, a, sizeof(command) - strlen(command) - 1);
+            continue;
+        }
 
-            strncat(command, argv[i], sizeof(command) - strlen(command) - 1);
+        strncat(arguments, *arguments ? " " : "", sizeof(arguments) - strlen(arguments) - 1);
+        strncat(arguments, a, sizeof(arguments) - strlen(arguments) - 1);
+
+        if(a[0] == '/' && a[1] == '/')
+        {
+            if(directive_count < MAX_DIRECTIVES) directives[directive_count++] = argv[i] + 2;
+        }
+        else if(a[0] == '@')
+            snprintf(ini_path, sizeof(ini_path), "%s", a + 1);
+        else if(a[0] == '/' && a[1])
+        {
+            switch(toupper((unsigned char)a[1]))
+            {
+                case 'C':
+                case 'K':
+                    mode = toupper((unsigned char)a[1]);
+
+                    // The command may follow straight on: /Cdir.
+                    if(a[2]) snprintf(command, sizeof(command), "%s", a + 2);
+                    break;
+                case 'P':
+                    shell.permanent = true;
+
+                    if(a[2] == ':') snprintf(shell.autoexec_path, sizeof(shell.autoexec_path), "%s", a + 3);
+                    break;
+                case 'D':
+                    skip_autoexec = true;
+                    break;
+                case 'F':
+                    shell.critical_fail = true;
+                    break;
+                case 'Y':
+                    step = true;
+                    break;
+                default:
+                    break;  // /E:n, /L, /LA, /LD, /LF and /LH: one environment, local lists.
+            }
+        }
+        else if(isalpha((unsigned char)a[0]) && a[1] == ':' && !command[0] && dos64_get_attributes(a) >= 0 &&
+                (dos64_get_attributes(a) & DOS64_ATTR_DIRECTORY))
+        {
+            // The COMSPEC directory.
+            char   comspec[PATH_BYTES];
+            size_t length = strlen(a);
+
+            snprintf(comspec, sizeof(comspec), "%s%sCOMMAND.COM", a, a[length - 1] == '\\' ? "" : "\\");
+            env_set("COMSPEC", 7, comspec);
+        }
+        else
+        {
+            mode = 'K';
+            snprintf(command, sizeof(command), "%s", a);
         }
     }
 
     if(!env_get("COMSPEC", 7)) env_set("COMSPEC", 7, argv[0]);
 
-    settings_read(NULL);
+    settings_read(ini_path);
 
-    if(shell.permanent) run_autoexec();
+    for(int i = 0; i < directive_count; i++)
+    {
+        char  *equals = strchr(directives[i], '=');
+        char   name[64];
+        size_t length = equals ? (size_t)(equals - directives[i]) : strlen(directives[i]);
+
+        snprintf(name, sizeof(name), "%.*s", (int)length, directives[i]);
+        setting_apply(name, equals ? equals + 1 : "", NULL, 0);
+    }
+
+    if(shell.critical_fail) dos64_set_handler(DOS64_HANDLER_CRITICAL_ERROR, (void *)critical_fail);
+
+    run_automatic("4START", arguments);
+
+    if(shell.permanent) run_autoexec(skip_autoexec, step);
+
+    int code = 0;
 
     if(mode)
     {
-        int code = run_line(command);
+        code = run_line(command);
 
-        if(mode == 'C') return code;
+        if(mode == 'C')
+        {
+            run_automatic("4EXIT", "");
+            return code;
+        }
     }
 
     interactive();
+    run_automatic("4EXIT", "");
 
-    return 0;
+    return shell.exit_code;
 }
