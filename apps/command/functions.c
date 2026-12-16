@@ -22,7 +22,7 @@
  *
  * The functions that ask the system, about files, drives, memory, the screen and the shell, are here; lib/shell works
  * out the others. Each gets its arguments already expanded. A function that fails says why on standard error and
- * gives nothing. @FUNCTION, @SELECT and @TIMER come with their commands.
+ * gives nothing. @FUNCTION and @SELECT come with their commands.
  */
 
 #include <ctype.h>
@@ -893,6 +893,13 @@ static bool fn_descript(char **argv, int argc, char *out, size_t size)
     return true;
 }
 
+static bool fn_timer(char **argv, int argc, char *out, size_t size)
+{
+    (void)argc;
+
+    return timer_split(atoi(argv[0]), out, size);
+}
+
 static bool fn_alias(char **argv, int argc, char *out, size_t size)
 {
     (void)argc;
@@ -1259,6 +1266,7 @@ static const struct
     { "REMOVABLE",  fn_removable},
     {    "SEARCH",     fn_search},
     {       "SFN",      fn_short},
+    {     "TIMER",      fn_timer},
     {  "TRUENAME",   fn_truename},
     {    "UNIQUE",     fn_unique},
     {       "XMS",     fn_memory},

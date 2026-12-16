@@ -44,8 +44,10 @@ add_executable(command
     output.c
     run.c
     settings.c
+    syscmds.c
     variables.c
     "${shell_library}/src/alias.c"
+    "${shell_library}/src/colors.c"
     "${shell_library}/src/condition.c"
     "${shell_library}/src/descript.c"
     "${shell_library}/src/edit.c"

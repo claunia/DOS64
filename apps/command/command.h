@@ -182,6 +182,14 @@ typedef struct
 
 const builtin *builtin_find(const char *name, size_t length);
 
+/** The names of the internal commands, in @p names (@p max of them). How many. */
+size_t builtin_names(const char **names, size_t max);
+
+extern const builtin system_builtins[];
+
+/** @TIMER: stopwatch @p number's time, h:mm:ss.hh; false for one that is not 1, 2 or 3. */
+bool timer_split(int number, char *out, size_t size);
+
 // ----- Batch files
 
 /** Runs a batch file; without @p call, one run from another takes its place, as DOS does. */

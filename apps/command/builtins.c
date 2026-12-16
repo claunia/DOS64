@@ -128,19 +128,6 @@ static int cmd_echo(const char *arguments)
 
 // ----- Small ones
 
-static int cmd_cls(const char *arguments)
-{
-    (void)arguments;
-
-    // The screen of the console, as ANSI does not exist yet: clear the text page and home the cursor.
-    dos64_rect all = {0, 0, 0xFFFF, 0xFFFF};
-
-    dos64_video_scroll(&all, 0, 0x07);
-    dos64_video_set_cursor(0, 0, 0);
-
-    return 0;
-}
-
 static int cmd_exit(const char *arguments)
 {
     if(!shell.permanent) shell.exiting = true;
@@ -151,19 +138,6 @@ static int cmd_exit(const char *arguments)
 static int cmd_rem(const char *arguments)
 {
     (void)arguments;
-
-    return 0;
-}
-
-static int cmd_ver(const char *arguments)
-{
-    (void)arguments;
-
-    unsigned dos;
-    int64_t  version = dos64_version(&dos);
-
-    out_print("\nDOS64 %u.%02u (DOS %u.%02u) with its 4DOS-compatible COMMAND.COM\n", (unsigned)(version >> 8),
-              (unsigned)(version & 0xFF), dos >> 8, dos & 0xFF);
 
     return 0;
 }
@@ -192,7 +166,6 @@ static int cmd_prompt(const char *arguments) { return set_named("PROMPT", argume
 // ----- The table
 
 static const builtin builtins[] = {
-    {     "CLS",      cmd_cls},
     {    "ECHO",     cmd_echo},
     { "ECHOERR",  cmd_echoerr},
     {   "ECHOS",    cmd_echos},
@@ -201,14 +174,24 @@ static const builtin builtins[] = {
     {    "PATH",     cmd_path},
     {  "PROMPT",   cmd_prompt},
     {     "REM",      cmd_rem},
-    {     "VER",      cmd_ver},
     {      NULL,         NULL},
 };
 
 /** Every table of internal commands, each ended by an entry without a name. */
 static const builtin *const tables[] = {
-    builtins,     batch_builtins, conditional_builtins, directory_builtins, file_builtins,    copy_builtins,
-    dir_builtins, loop_builtins,  environment_builtins, alias_builtins,     history_builtins, description_builtins};
+    builtins,         batch_builtins,       conditional_builtins, directory_builtins,   file_builtins,
+    copy_builtins,    dir_builtins,         loop_builtins,        environment_builtins, alias_builtins,
+    history_builtins, description_builtins, system_builtins};
+
+size_t builtin_names(const char **names, size_t max)
+{
+    size_t count = 0;
+
+    for(size_t t = 0; t < sizeof(tables) / sizeof(tables[0]); t++)
+        for(const builtin *b = tables[t]; b->name && count < max; b++) names[count++] = b->name;
+
+    return count;
+}
 
 const builtin *builtin_find(const char *name, size_t length)
 {
