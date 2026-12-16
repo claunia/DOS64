@@ -24,13 +24,20 @@
  * encoded (E r/m, G reg, I immediate, J relative, M memory, O offset, S segment, C control, D debug, R register from
  * r/m, Z register in the opcode, V/W/U XMM, P/Q/N MMX) and the size (b, w, d, q, v, z, y, x, t, p); fixed operands are
  * named (AL, rAX, eAX, DX, 1, ST, STi, ES...). Flags: i64 invalid in 64-bit code, o64 only there, d64 64-bit operands
- * by default there, f64 always 64-bit there. A mnemonic "A/B/C" is chosen by the operand size (16, 32, 64), "@A/B/C" by
- * the address size. "#n" sends to group n (by ModRM.reg), "$n" to SSE entry n (by the 66, F3 or F2 prefix), "!n"
+ * by default there, f64 always 64-bit there, w1 VEX.W set. A mnemonic "A/B/C" is chosen by the operand size (16, 32,
+ * 64), "@A/B/C" by the address size, "A~B" A for memory and B for registers, "A^B" A without W (REX.W or VEX.W) and B
+ * with it.
+VEX operands: H the register in VEX.vvvv (Hm only in the register form), B a general register there, L the register
+in the immediate's high four bits; x is 16 or 32 bytes by VEX.L, qq always 32 and dq always 16. "#n" sends to group n
+(by ModRM.reg), "$n" to SSE entry n (by the 66, F3 or F2 prefix), "!n"
  * to the special table n (by ModRM.rm, for register forms).
  */
 
 #ifndef DOS64_X86_TABLES_H
 #define DOS64_X86_TABLES_H
+
+#include <stdbool.h>
+#include <stddef.h>
 
 typedef struct
 {
@@ -53,6 +60,13 @@ extern const char *const x86_fpu_memory[8][8];     ///< D8 to DF, ModRM.reg, mem
 extern const char *const x86_fpu_register[8][64];  ///< D8 to DF, ModRM 0C0h to 0FFh.
 extern const char *const x86_three_byte_38[256];
 extern const char *const x86_three_byte_3a[256];
+extern const char *const x86_vex_only[3][256];  ///< VEX maps 1 (0F), 2 (0F 38) and 3 (0F 3A).
+
+/**
+ * The VEX form of a legacy SSE entry: V before the name and, where the instruction takes one, VEX.vvvv's register
+ * (H) after the destination. False when the entry has none: MMX, XMM0 implied, general registers only, SHA.
+ */
+bool x86_vexify(const char *entry, char *out, size_t size);
 
 extern const unsigned x86_group_count, x86_sse_count, x86_special_count;
 

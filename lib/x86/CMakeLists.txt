@@ -19,5 +19,5 @@
 # lib/x86: decoding and assembling x86 instructions, for DEBUG. It uses the C library: DEBUG compiles its sources, and
 # the host builds it for the tests.
 
-add_library(dos64_x86 STATIC src/assemble.c src/decode.c src/tables.c)
+add_library(dos64_x86 STATIC src/assemble.c src/decode.c src/tables.c src/vex.c)
 target_include_directories(dos64_x86 PUBLIC include)

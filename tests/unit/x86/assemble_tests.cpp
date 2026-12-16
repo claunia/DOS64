@@ -120,6 +120,27 @@ TEST(X86Assemble, RoundTrip)
     for(const auto &c : cases) EXPECT_EQ(round_trip(c.mode, c.text), c.text);
 }
 
+TEST(X86Assemble, Avx)
+{
+    // The bytes llvm-mc gives.
+    EXPECT_EQ(assemble(64, "VADDPS YMM0,YMM1,YMM2"), (std::vector<uint8_t>{0xC5, 0xF4, 0x58, 0xC2}));
+    EXPECT_EQ(assemble(64, "VXORPS YMM8,YMM9,YMM10"), (std::vector<uint8_t>{0xC4, 0x41, 0x34, 0x57, 0xC2}));
+    EXPECT_EQ(assemble(64, "VMOVSS XMM0,DWORD PTR [RAX]"), (std::vector<uint8_t>{0xC5, 0xFA, 0x10, 0x00}));
+    EXPECT_EQ(assemble(64, "VMOVSS XMM0,XMM1,XMM2"), (std::vector<uint8_t>{0xC5, 0xF2, 0x10, 0xC2}));
+    EXPECT_EQ(assemble(64, "VPERMQ YMM1,YMM2,1B"), (std::vector<uint8_t>{0xC4, 0xE3, 0xFD, 0x00, 0xCA, 0x1B}));
+    EXPECT_EQ(assemble(64, "VBLENDVPS YMM1,YMM2,YMM3,YMM4"),
+              (std::vector<uint8_t>{0xC4, 0xE3, 0x6D, 0x4A, 0xCB, 0x40}));
+    EXPECT_EQ(assemble(64, "VZEROALL"), (std::vector<uint8_t>{0xC5, 0xFC, 0x77}));
+    EXPECT_EQ(assemble(64, "SHLX RSP,RCX,RSI"), (std::vector<uint8_t>{0xC4, 0xE2, 0xC9, 0xF7, 0xE1}));
+    EXPECT_EQ(assemble(64, "PEXTRB EAX,XMM1,3"), (std::vector<uint8_t>{0x66, 0x0F, 0x3A, 0x14, 0xC8, 0x03}));
+    EXPECT_EQ(round_trip(64, "VFMADD231PS YMM1,YMM2,YMM3"), "VFMADD231PS YMM1,YMM2,YMM3");
+    EXPECT_EQ(round_trip(64, "VINSERTF128 YMM1,YMM2,XMM3,01"), "VINSERTF128 YMM1,YMM2,XMM3,01");
+    EXPECT_EQ(round_trip(64, "PBLENDVB XMM1,XMM2,XMM0"), "PBLENDVB XMM1,XMM2,XMM0");
+
+    // YMM registers need VEX.
+    EXPECT_TRUE(assemble(64, "ADDPS YMM0,YMM1").empty());
+}
+
 TEST(X86Assemble, EquivalentForms)
 {
     // Synonyms, hints, spacing and case give the same instruction.

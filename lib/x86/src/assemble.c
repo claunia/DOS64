@@ -137,6 +137,8 @@ static bool parse_register(const char *name, operand *o)
         *o = (operand){.kind = OPERAND_REGISTER, .cls = CLASS_DEBUG, .number = number};
     else if(sscanf(name, "XMM%d%c", &number, &extra) == 1 && number >= 0 && number < 16)
         *o = (operand){.kind = OPERAND_REGISTER, .cls = CLASS_XMM, .number = number, .size = 16};
+    else if(sscanf(name, "YMM%d%c", &number, &extra) == 1 && number >= 0 && number < 16)
+        *o = (operand){.kind = OPERAND_REGISTER, .cls = CLASS_XMM, .number = number, .size = 32};
     else if(sscanf(name, "MM%d%c", &number, &extra) == 1 && number >= 0 && number < 8)
         *o = (operand){.kind = OPERAND_REGISTER, .cls = CLASS_MMX, .number = number, .size = 8};
     else if(!strcmp(name, "ST"))
@@ -290,6 +292,7 @@ static bool parse_operand(char *text, operand *o)
         {  "QWORD",  8},
         {  "TBYTE", 10},
         {"XMMWORD", 16},
+        {"YMMWORD", 32},
     };
 
     for(unsigned i = 0; i < sizeof(sizes) / sizeof(sizes[0]); i++)
@@ -399,7 +402,13 @@ typedef struct
     bool     rip_relative;
     uint64_t rip_target;
 
-    int      segment;  ///< Override of the memory operand, -1 for none.
+    int segment;  ///< Override of the memory operand, -1 for none.
+
+    bool     vex;      ///< A VEX instruction: these replace REX and the 66, F3 and F2 prefixes.
+    int      vex_map;  ///< 1: 0F, 2: 0F 38, 3: 0F 3A.
+    int      vex_pp;   ///< 0 none, 1 66, 2 F3, 3 F2.
+    int      vex_l;    ///< -1 until an operand says, 0 for 128 bits, 1 for 256.
+    int      vvvv;     ///< VEX.vvvv's register, 0 for none.
     uint8_t  immediate[16];
     int      immediate_length;
     bool     relative;  ///< The immediate is a jump: computed from the target once the length is known.
@@ -413,7 +422,11 @@ static int size_letters(const encoding *e, const char *letters)
     if(!strcmp(letters, "w")) return 2;
     if(!strcmp(letters, "d") || !strcmp(letters, "ss")) return 4;
     if(!strcmp(letters, "q") || !strcmp(letters, "sd")) return 8;
-    if(!strcmp(letters, "x") || !strcmp(letters, "dq")) return 16;
+    if(!strcmp(letters, "x")) return e->vex_l == 1 ? 32 : 16;
+    if(!strcmp(letters, "dq")) return 16;
+    if(!strcmp(letters, "qq")) return 32;
+    if(!strcmp(letters, "db")) return 1;
+    if(!strcmp(letters, "dw")) return 2;
     if(!strcmp(letters, "t")) return 10;
     if(!strcmp(letters, "v")) return e->opsize / 8;
     if(!strcmp(letters, "z")) return e->opsize == 16 ? 2 : 4;
@@ -667,6 +680,36 @@ static bool use_memory(encoding *e, const operand *o)
 
 // ----- Matching
 
+/**
+ * Whether a vector register fits the size letters: x is XMM, or YMM with VEX (which sets VEX.L), qq YMM, dq and the
+ * scalar sizes XMM.
+ */
+static bool vector_size(encoding *e, const operand *o, const char *letters)
+{
+    if(o->kind != OPERAND_REGISTER || o->cls != CLASS_XMM) return false;
+
+    if(!strcmp(letters, "x"))
+    {
+        int l = o->size == 32;
+
+        if(l && !e->vex) return false;
+        if(e->vex_l >= 0 && e->vex_l != l) return false;
+
+        e->vex_l = l;
+        return true;
+    }
+
+    if(!strcmp(letters, "qq"))
+    {
+        if(o->size != 32 || e->vex_l == 0) return false;
+
+        e->vex_l = 1;
+        return true;
+    }
+
+    return o->size == 16;
+}
+
 /** Whether an operand fits a table operand, filling in the encoding. */
 static bool match(encoding *e, const char *spec, const operand *o, const operand *all, int count, uint64_t address)
 {
@@ -711,6 +754,8 @@ static bool match(encoding *e, const char *spec, const operand *o, const operand
                o->size == (e->opsize == 16 ? 2 : 4);
     if(!strcmp(spec, "1") || !strcmp(spec, "3")) return o->kind == OPERAND_IMMEDIATE && o->value == spec[0] - '0';
     if(!strcmp(spec, "ST")) return o->kind == OPERAND_REGISTER && o->cls == CLASS_ST && o->number == 0;
+    if(!strcmp(spec, "XMM0"))
+        return o->kind == OPERAND_REGISTER && o->cls == CLASS_XMM && o->number == 0 && o->size == 16;
     if(!strcmp(spec, "STi"))
     {
         if(o->kind != OPERAND_REGISTER || o->cls != CLASS_ST) return false;
@@ -725,7 +770,11 @@ static bool match(encoding *e, const char *spec, const operand *o, const operand
     switch(kind)
     {
         case 'E':
-            if(o->kind == OPERAND_REGISTER) return o->cls == CLASS_GPR && o->size == bytes && use_register(e, o, 1);
+            // Edb and Edw: a 32-bit register, or a byte or a word of memory (PEXTRB, PINSRB, PEXTRW).
+            if(o->kind == OPERAND_REGISTER)
+                return o->cls == CLASS_GPR &&
+                       o->size == (!strcmp(letters, "db") || !strcmp(letters, "dw") ? 4 : bytes) &&
+                       use_register(e, o, 1);
 
             return memory_ok && use_memory(e, o);
         case 'M':
@@ -754,16 +803,32 @@ static bool match(encoding *e, const char *spec, const operand *o, const operand
             e->reg = o->number & 7;
             return true;
         case 'V':
-            if(o->kind != OPERAND_REGISTER || o->cls != CLASS_XMM) return false;
-
+            if(!vector_size(e, o, letters)) return false;
             if(o->number >= 8) e->rex |= 4;
 
             e->reg = o->number & 7;
             return true;
+        case 'H':
+        case 'L':
+            if(!e->vex || !vector_size(e, o, letters[0] == 'm' ? "x" : letters)) return false;
+
+            // L is the register in the immediate's high four bits.
+            if(kind == 'L')
+                put_immediate(e, (uint64_t)o->number << 4, 1);
+            else
+                e->vvvv = o->number;
+
+            return e->mode == 64 || o->number < 8;
+        case 'B':
+            if(!e->vex || o->kind != OPERAND_REGISTER || o->cls != CLASS_GPR || o->size != bytes) return false;
+
+            e->vvvv = o->number;
+            return e->mode == 64 || o->number < 8;
         case 'U':
         case 'W':
             if(o->kind == OPERAND_REGISTER && o->cls == CLASS_XMM)
             {
+                if(!vector_size(e, o, letters)) return false;
                 if(o->number >= 8) e->rex |= 1;
 
                 e->has_modrm = true;
@@ -772,7 +837,16 @@ static bool match(encoding *e, const char *spec, const operand *o, const operand
                 return true;
             }
 
-            return kind == 'W' && memory_ok && use_memory(e, o);
+            if(kind == 'W' && !strcmp(letters, "x") && o->kind == OPERAND_MEMORY && o->mem_size == 32)
+            {
+                // A YMMWORD operand: 256 bits, VEX only.
+                if(!e->vex || e->vex_l == 0) return false;
+
+                e->vex_l = 1;
+            }
+
+            return kind == 'W' && o->kind == OPERAND_MEMORY && !o->far &&
+                   (!o->mem_size || o->mem_size == size_letters(e, letters)) && use_memory(e, o);
         case 'P':
             return o->kind == OPERAND_REGISTER && o->cls == CLASS_MMX && (e->reg = o->number, true);
         case 'N':
@@ -879,20 +953,40 @@ static size_t emit(encoding *e, uint64_t address, uint8_t *out)
     // The operand and address size prefixes.
     int default_opsize = e->mode == 16 ? 16 : 32;
 
-    if(e->opsize == 16 && default_opsize == 32) bytes[n++] = 0x66;
-    if(e->opsize == 32 && default_opsize == 16) bytes[n++] = 0x66;
+    if(!e->vex && e->opsize == 16 && default_opsize == 32) bytes[n++] = 0x66;
+    if(!e->vex && e->opsize == 32 && default_opsize == 16) bytes[n++] = 0x66;
 
     if(e->address_size && e->address_size != e->mode && !(e->mode == 64 && e->address_size == 64)) bytes[n++] = 0x67;
 
+    if(e->vex)
+    {
+        int r = e->rex >> 2 & 1, x = e->rex >> 1 & 1, b = e->rex & 1, w = e->rex >> 3 & 1;
+        int v = (~e->vvvv & 15) << 3 | (e->vex_l == 1) << 2 | e->vex_pp;
+
+        if(e->vex_map == 1 && !x && !b && !w)
+        {
+            bytes[n++] = 0xC5;
+            bytes[n++] = (uint8_t)(!r << 7 | v);
+        }
+        else
+        {
+            bytes[n++] = 0xC4;
+            bytes[n++] = (uint8_t)(!r << 7 | !x << 6 | !b << 5 | e->vex_map);
+            bytes[n++] = (uint8_t)(w << 7 | v);
+        }
+
+        bytes[n++] = e->opcode[e->opcode_length - 1];
+    }
     // Mandatory SSE prefixes go after the others, right before REX.
-    if(e->rex || e->rex_needed)
+    else if(e->rex || e->rex_needed)
     {
         if(e->rex_forbidden || e->mode != 64) return 0;
 
         bytes[n++] = (uint8_t)(0x40 | e->rex);
     }
 
-    for(int i = 0; i < e->opcode_length; i++) bytes[n++] = e->opcode[i];
+    if(!e->vex)
+        for(int i = 0; i < e->opcode_length; i++) bytes[n++] = e->opcode[i];
 
     // An address too far for RIP-relative: absolute, through a SIB with no base and no index.
     if(e->rip_relative)
@@ -966,6 +1060,8 @@ typedef struct
     int         reg;     ///< ModRM.reg of a group member, or -1.
     int         modrm;   ///< A whole fixed ModRM (x87 and special register forms), or -1.
     int         form;    ///< 0 any, 1 memory only, 2 register only.
+    bool        vex;     ///< A VEX instruction, of this map; prefix is then its pp.
+    int         vex_map;
 } candidate;
 
 typedef struct
@@ -1126,6 +1222,22 @@ static void try_candidate(search *s, const candidate *c)
 
     for(char *t = strtok(copy, ","); t && count < 4; t = strtok(NULL, ",")) specs[count++] = t;
 
+    // VMOVSS and VMOVSD have VEX.vvvv's register only between registers: without it, the memory form.
+    if(count == s->count + 1)
+    {
+        int at = -1;
+
+        for(int i = 0; i < count; i++)
+            if(!strcmp(specs[i], "Hm")) at = i;
+
+        if(at < 0) return;
+
+        for(int i = at; i + 1 < count; i++) specs[i] = specs[i + 1];
+
+        count--;
+        form = 1;
+    }
+
     if(count != s->count) return;
 
     // Every operand size the entry may run at.
@@ -1142,8 +1254,8 @@ static void try_candidate(search *s, const candidate *c)
         if(rex_w == 1 && opsize != 64) continue;
         if(rex_w == 0 && opsize == 64) continue;
 
-        // An SSE form with a 66 prefix has no operand size of its own.
-        if(c->prefix == 0x66 && opsize == 16) continue;
+        // An SSE form with a 66 prefix has no operand size of its own, nor have VEX instructions 16-bit ones.
+        if((c->prefix == 0x66 || c->vex) && opsize == 16) continue;
 
         encoding e = {.mode = s->mode, .opsize = opsize, .reg = c->reg >= 0 ? c->reg : 0, .segment = -1};
 
@@ -1152,7 +1264,16 @@ static void try_candidate(search *s, const candidate *c)
 
         for(int i = 0; i < s->prefix_count; i++) e.prefixes[e.prefix_count++] = s->prefixes[i];
 
-        if(c->prefix) e.prefixes[e.prefix_count++] = (uint8_t)c->prefix;
+        if(c->vex)
+        {
+            e.vex     = true;
+            e.vex_map = c->vex_map;
+            e.vex_pp  = c->prefix == 0x66 ? 1 : c->prefix == 0xF3 ? 2 : c->prefix == 0xF2 ? 3 : 0;
+        }
+        else if(c->prefix)
+            e.prefixes[e.prefix_count++] = (uint8_t)c->prefix;
+
+        e.vex_l = -1;
 
         if(c->modrm >= 0)
         {
@@ -1174,14 +1295,21 @@ static void try_candidate(search *s, const candidate *c)
         // A group member, or an instruction with ModRM but no operand that sets it.
         if(c->reg >= 0 || strpbrk(operands, "EGMRSCDVWUPQN")) e.has_modrm = e.has_modrm || c->reg >= 0 || c->modrm >= 0;
 
+        // VZEROUPPER and VZEROALL differ by VEX.L, not by a ModRM.
+        if(c->vex && !operands[0] && form)
+        {
+            e.vex_l = form == 2;
+            form    = 0;
+        }
+
         if(form == 1 && e.mod == 3) continue;
         if(form == 2 && e.mod != 3) continue;
 
         // REX.W for 64-bit operands, except where 64 is the default.
         bool default64 = s->mode == 64 && (strstr(flags, "d64") || strstr(flags, "f64"));
 
-        if(opsize == 64 && !default64 && c->prefix != 0x66) e.rex |= 8;
-        if(rex_w == 1) e.rex |= 8;
+        if(opsize == 64 && !default64 && (c->prefix != 0x66 || c->vex)) e.rex |= 8;
+        if(rex_w == 1 || (c->vex && strstr(flags, "w1"))) e.rex |= 8;
 
         // Instructions without operands that differ only by size: the 66 prefix or REX.W chose them.
         if(c->prefix == 0x66) e.opsize = s->mode == 16 ? 16 : 32;
@@ -1304,8 +1432,98 @@ static void try_entry(search *s, const char *text, const uint8_t *opcode, int le
     try_candidate(s, &c);
 }
 
+/** One VEX candidate: @p text as it is, or made into its AVX form from the SSE entry when @p derive. */
+static void try_vex_form(search *s, const char *text, int map, int opcode, int prefix, int reg, int form, bool derive)
+{
+    static char vexed[96];
+
+    if(!text) return;
+
+    if(derive)
+    {
+        if(!x86_vexify(text, vexed, sizeof(vexed))) return;
+
+        text = vexed;
+    }
+
+    candidate c = {.text          = text,
+                   .opcode        = {(uint8_t)opcode},
+                   .opcode_length = 1,
+                   .prefix        = prefix,
+                   .reg           = reg,
+                   .modrm         = form == 2 && reg >= 0 ? 0xC0 | reg << 3 : -1,
+                   .form          = form,
+                   .vex           = true,
+                   .vex_map       = map};
+
+    try_candidate(s, &c);
+}
+
+static void try_vex_entry(search *s, const char *text, int map, int opcode, bool derive)
+{
+    static const int prefixes[] = {0, 0x66, 0xF3, 0xF2};
+
+    if(!text || text[0] == '%') return;
+
+    if(text[0] == '$')
+    {
+        const x86_sse *forms = &x86_sse_forms[strtoul(text + 1, NULL, 10)];
+
+        for(int i = 0; i < 4; i++) try_vex_form(s, forms->forms[i], map, opcode, prefixes[i], -1, 0, derive);
+
+        return;
+    }
+
+    if(text[0] == '#')
+    {
+        const x86_group *g = &x86_groups[strtoul(text + 1, NULL, 10)];
+
+        for(int reg = 0; reg < 8; reg++)
+        {
+            if(g->memory[reg] && g->memory[reg][0] != '$')
+                try_vex_form(s, g->memory[reg], map, opcode, 0, reg, g->registers[reg] ? 1 : 0, derive);
+
+            const char *registers = g->registers[reg];
+
+            if(!registers || registers[0] != '$') continue;
+
+            const x86_sse *forms = &x86_sse_forms[strtoul(registers + 1, NULL, 10)];
+
+            for(int i = 0; i < 4; i++) try_vex_form(s, forms->forms[i], map, opcode, prefixes[i], reg, 2, derive);
+        }
+
+        return;
+    }
+
+    try_vex_form(s, text, map, opcode, 0, -1, 0, derive);
+}
+
+/** The VEX instructions: their own, then the SSE ones in their AVX form. */
+static void try_all_vex(search *s)
+{
+    if(s->mnemonic[0] != 'V' && !strpbrk(s->mnemonic, "ABMPRS")) return;
+
+    for(int map = 1; map <= 3; map++)
+        for(int op = 0; op < 256; op++)
+        {
+            const char *own = x86_vex_only[map - 1][op];
+
+            if(own)
+            {
+                try_vex_entry(s, own, map, op, false);
+                continue;
+            }
+
+            const char *legacy = map == 1 ? x86_two_byte[op] : map == 2 ? x86_three_byte_38[op] : x86_three_byte_3a[op];
+
+            try_vex_entry(s, legacy, map, op, true);
+        }
+}
+
 static void try_all(search *s)
 {
+    try_all_vex(s);
+
     for(int op = 0; op < 256; op++)
     {
         uint8_t code[3] = {(uint8_t)op};

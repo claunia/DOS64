@@ -23,7 +23,12 @@ project(debug LANGUAGES C)
 
 set(lib "${CMAKE_CURRENT_SOURCE_DIR}/../../lib")
 
-add_executable(debug debug.c "${lib}/x86/src/assemble.c" "${lib}/x86/src/decode.c" "${lib}/x86/src/tables.c")
+add_executable(debug
+    debug.c
+    "${lib}/x86/src/assemble.c"
+    "${lib}/x86/src/decode.c"
+    "${lib}/x86/src/tables.c"
+    "${lib}/x86/src/vex.c")
 target_include_directories(debug PRIVATE "${lib}/x86/include")
 target_compile_options(debug PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
 set_target_properties(debug PROPERTIES OUTPUT_NAME DEBUG SUFFIX ".EXE" C_STANDARD 17)

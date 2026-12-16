@@ -120,6 +120,50 @@ TEST(X86Decode, Text)
     }
 }
 
+TEST(X86Decode, Sse4AndAvx)
+{
+    const Case cases[] = {
+        {64,       {0x66, 0x0F, 0x38, 0x30, 0x08},       "PMOVZXBW XMM1,QWORD PTR [RAX]"},
+        {64,       {0x66, 0x0F, 0x38, 0x10, 0xCA},             "PBLENDVB XMM1,XMM2,XMM0"},
+        {64, {0x66, 0x0F, 0x3A, 0x14, 0xC8, 0x03},                  "PEXTRB EAX,XMM1,03"},
+        {64, {0x66, 0x0F, 0x3A, 0x14, 0x08, 0x03},       "PEXTRB BYTE PTR [RAX],XMM1,03"},
+        {64,       {0x66, 0x0F, 0x38, 0xDC, 0xCA},                    "AESENC XMM1,XMM2"},
+        {64,             {0xC5, 0xF4, 0x58, 0xC2},               "VADDPS YMM0,YMM1,YMM2"},
+        {64,       {0xC5, 0xDA, 0x58, 0x5B, 0x08}, "VADDSS XMM3,XMM4,DWORD PTR [RBX+08]"},
+        {64,             {0xC5, 0xFC, 0x28, 0x29},                  "VMOVAPS YMM5,[RCX]"},
+        {64,             {0xC5, 0xF2, 0x10, 0xC2},               "VMOVSS XMM0,XMM1,XMM2"},
+        {64,             {0xC5, 0xFA, 0x10, 0x00},         "VMOVSS XMM0,DWORD PTR [RAX]"},
+        {64,       {0xC4, 0x41, 0x34, 0x57, 0xC2},              "VXORPS YMM8,YMM9,YMM10"},
+        {64,       {0xC5, 0xF5, 0x73, 0xD2, 0x04},                 "VPSRLQ YMM1,YMM2,04"},
+        {64,             {0xC5, 0xFC, 0x51, 0xCA},                   "VSQRTPS YMM1,YMM2"},
+        {64, {0xC4, 0xE3, 0x6D, 0x4A, 0xCB, 0x40},       "VBLENDVPS YMM1,YMM2,YMM3,YMM4"},
+        {64,       {0xC4, 0xE2, 0x6D, 0xB8, 0xCB},          "VFMADD231PS YMM1,YMM2,YMM3"},
+        {64,       {0xC4, 0xE2, 0xE9, 0xA9, 0x08},         "VFMADD213SD XMM1,XMM2,[RAX]"},
+        {64,                   {0xC5, 0xF8, 0x77},                          "VZEROUPPER"},
+        {64,                   {0xC5, 0xFC, 0x77},                            "VZEROALL"},
+        {64, {0xC4, 0xE3, 0xFD, 0x00, 0xCA, 0x1B},                 "VPERMQ YMM1,YMM2,1B"},
+        {64, {0xC4, 0xE3, 0x6D, 0x18, 0xCB, 0x01},       "VINSERTF128 YMM1,YMM2,XMM3,01"},
+        {64,       {0xC4, 0xE2, 0x60, 0xF2, 0xC1},                    "ANDN EAX,EBX,ECX"},
+        {64,       {0xC4, 0xE2, 0xF0, 0xF3, 0x0F},                      "BLSR RCX,[RDI]"},
+        {64, {0xC4, 0xE3, 0x7B, 0xF0, 0xC3, 0x03},                     "RORX EAX,EBX,03"},
+        {32,             {0xC5, 0xF4, 0x58, 0xC2},               "VADDPS YMM0,YMM1,YMM2"},
+        {32,                         {0xC5, 0x00},             "LDS EAX,FWORD PTR [EAX]"},
+    };
+
+    for(const Case &c : cases)
+    {
+        x86_instruction in = decode(c.mode, c.bytes);
+
+        EXPECT_TRUE(in.valid) << c.text;
+        EXPECT_EQ(in.length, c.bytes.size()) << c.text;
+        EXPECT_EQ(squeeze(in.text), c.text);
+    }
+
+    // Two operands with VEX.vvvv set, and VPERMQ without VEX.W, are no instructions.
+    EXPECT_FALSE(decode(64, {0xC5, 0xF0, 0x28, 0xC0}).valid);
+    EXPECT_FALSE(decode(64, {0xC4, 0xE3, 0x7D, 0x00, 0xCA, 0x1B}).valid);
+}
+
 TEST(X86Decode, InvalidAndCutShort)
 {
     // Not in 64-bit code, a register LEA, an F3 on an MMX opcode, and an instruction cut short: one byte, a DB.

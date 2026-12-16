@@ -51,6 +51,11 @@ typedef struct
     int     displacement_size;
     int64_t displacement;
 
+    bool vex;      ///< A VEX prefix came, with these.
+    int  vex_map;  ///< 1: 0F, 2: 0F 38, 3: 0F 3A.
+    int  vvvv;     ///< VEX.vvvv's register.
+    bool vex_l;    ///< VEX.L: 256-bit vectors.
+
     uint64_t next_ip;  ///< Where the next instruction starts, once the length is known: RIP-relative operands and
                        ///< relative targets count from there.
 } decoder;
@@ -112,6 +117,9 @@ static const char *gpr(const decoder *d, int number, int size)
     }
 }
 
+/** A vector register: XMM, or YMM for 32 bytes. */
+static const char *vector_name(int bytes) { return bytes == 32 ? "YMM" : "XMM"; }
+
 // ----- Text
 
 typedef struct
@@ -146,7 +154,11 @@ static int size_of(const decoder *d, const char *letters)
     if(!strcmp(letters, "w")) return 2;
     if(!strcmp(letters, "d") || !strcmp(letters, "ss")) return 4;
     if(!strcmp(letters, "q") || !strcmp(letters, "sd")) return 8;
-    if(!strcmp(letters, "x") || !strcmp(letters, "dq")) return 16;
+    if(!strcmp(letters, "x")) return d->vex_l ? 32 : 16;
+    if(!strcmp(letters, "dq")) return 16;
+    if(!strcmp(letters, "qq")) return 32;
+    if(!strcmp(letters, "db")) return 1;  // A 32-bit register, or a byte of memory.
+    if(!strcmp(letters, "dw")) return 2;
     if(!strcmp(letters, "t")) return 10;
     if(!strcmp(letters, "v")) return d->opsize / 8;
     if(!strcmp(letters, "z")) return d->opsize == 16 ? 2 : 4;
@@ -174,6 +186,8 @@ static const char *size_name(int bytes)
             return "TBYTE PTR ";
         case 16:
             return "XMMWORD PTR ";
+        case 32:
+            return "YMMWORD PTR ";
         default:
             return "";
     }
@@ -490,8 +504,10 @@ static int register_size(decoder *d, const char *op)
 
     if(kind == 'G' || kind == 'R' || kind == 'Z') return size_of(d, op + 1);
     if(kind == 'E' && (d->modrm >> 6) == 3) return size_of(d, op + 1);
-    if(kind == 'V' || kind == 'U') return 16;
-    if(kind == 'W' && (d->modrm >> 6) == 3) return 16;
+    if(kind == 'V' || kind == 'U' || kind == 'H' || kind == 'L')
+        return kind == 'H' && op[1] == 'm' ? 16 : size_of(d, op + 1);
+    if(kind == 'W' && (d->modrm >> 6) == 3) return size_of(d, op + 1);
+    if(kind == 'B') return size_of(d, op + 1);
     if(kind == 'P' || kind == 'N') return 8;
     if(kind == 'Q' && (d->modrm >> 6) == 3) return 8;
     if(!strcmp(op, "AL") || !strcmp(op, "CL")) return 1;
@@ -542,9 +558,9 @@ static void put_operand(decoder *d, out_text *o, const char *op, int other_size,
             if((d->modrm >> 6) == 3)
             {
                 if(kind == 'E')
-                    put(o, "%s", gpr(d, modrm_rm(d), bytes));
+                    put(o, "%s", gpr(d, modrm_rm(d), !strcmp(size, "db") || !strcmp(size, "dw") ? 4 : bytes));
                 else if(kind == 'W')
-                    put(o, "XMM%d", modrm_rm(d));
+                    put(o, "%s%d", vector_name(bytes), modrm_rm(d));
                 else
                     put(o, "MM%d", d->modrm & 7);
 
@@ -563,10 +579,20 @@ static void put_operand(decoder *d, out_text *o, const char *op, int other_size,
             put(o, "%s", gpr(d, modrm_rm(d), bytes));
             return;
         case 'V':
-            put(o, "XMM%d", modrm_reg(d));
+            put(o, "%s%d", vector_name(bytes), modrm_reg(d));
             return;
         case 'U':
-            put(o, "XMM%d", modrm_rm(d));
+            put(o, "%s%d", vector_name(bytes), modrm_rm(d));
+            return;
+        case 'H':
+            // Hm is only there between registers.
+            put(o, "%s%d", vector_name(!strcmp(size, "m") ? (d->vex_l ? 32 : 16) : bytes), d->vvvv);
+            return;
+        case 'B':
+            put(o, "%s", gpr(d, d->vvvv, bytes));
+            return;
+        case 'L':
+            put(o, "%s%d", vector_name(bytes), (int)(next(d) >> 4) & (d->mode == 64 ? 15 : 7));
             return;
         case 'P':
             put(o, "MM%d", d->modrm >> 3 & 7);
@@ -683,10 +709,62 @@ static bool look_up(decoder *d, entry *e, bool *fpu)
     uint8_t     opcode = next(d);
     const char *text   = x86_one_byte[opcode];
     entry       main_entry;
+    bool        derive = false;  ///< A VEX instruction taken from its SSE form.
 
     *fpu = false;
 
-    if(opcode == 0x0F)
+    // VEX: C4 and C5, which outside 64-bit code are LES and LDS unless a register ModRM follows.
+    if((opcode == 0xC4 || opcode == 0xC5) && d->at < d->size && (d->mode == 64 || (d->code[d->at] & 0xC0) == 0xC0))
+    {
+        if(d->rex || d->operand_prefix || d->rep || d->repne || d->lock) return false;
+
+        uint8_t b1 = next(d), b2 = b1;
+        int     w = 0, r = !(b1 >> 7), x = 0, b = 0, map = 1;
+
+        if(opcode == 0xC4)
+        {
+            x   = !(b1 >> 6 & 1);
+            b   = !(b1 >> 5 & 1);
+            map = b1 & 31;
+            b2  = next(d);
+            w   = b2 >> 7;
+        }
+
+        if(map < 1 || map > 3) return false;
+
+        d->vex     = true;
+        d->vex_map = map;
+        d->vvvv    = (~b2 >> 3) & (d->mode == 64 ? 15 : 7);
+        d->vex_l   = b2 >> 2 & 1;
+
+        if(d->mode == 64) d->rex = (uint8_t)(0x40 | w << 3 | r << 2 | x << 1 | b);
+
+        switch(b2 & 3)
+        {
+            case 1:
+                d->operand_prefix = true;
+                break;
+            case 2:
+                d->rep = true;
+                break;
+            case 3:
+                d->repne = true;
+                break;
+            default:
+                break;
+        }
+
+        d->opsize = w && d->mode == 64 ? 64 : 32;
+        opcode    = next(d);
+        text      = x86_vex_only[map - 1][opcode];
+
+        if(!text)
+        {
+            text   = map == 1 ? x86_two_byte[opcode] : map == 2 ? x86_three_byte_38[opcode] : x86_three_byte_3a[opcode];
+            derive = true;
+        }
+    }
+    else if(opcode == 0x0F)
     {
         uint8_t second = next(d);
 
@@ -724,6 +802,15 @@ static bool look_up(decoder *d, entry *e, bool *fpu)
         if(!text) return false;
     }
 
+    static char vexed[96];
+
+    if(derive && text[0] != '#')
+    {
+        if(!x86_vexify(text, vexed, sizeof(vexed))) return false;
+
+        text = vexed;
+    }
+
     if(text[0] == '#')
     {
         split(text, NULL, &main_entry);
@@ -740,6 +827,13 @@ static bool look_up(decoder *d, entry *e, bool *fpu)
         if(member[0] == '!') member = x86_special[strtoul(member + 1, NULL, 10)][d->modrm & 7];
         if(member && member[0] == '$') member = sse_form(d, (unsigned)strtoul(member + 1, NULL, 10));
         if(!member) return false;
+
+        if(derive)
+        {
+            if(!x86_vexify(member, vexed, sizeof(vexed))) return false;
+
+            member = vexed;
+        }
 
         split(member, &main_entry, e);
 
@@ -838,6 +932,13 @@ static void decode_pass(const uint8_t *code, size_t size, uint64_t address, int 
     // An operand that must be memory cannot be a register.
     if(ok && d.has_modrm && (d.modrm >> 6) == 3 && memory_only(e.operands)) ok = false;
 
+    // w1: an instruction that VEX.W must be set for.
+    if(ok && d.vex && has_flag(&e, "w1") && !(d.rex & 8)) ok = false;
+
+    // VEX.vvvv must be 1111 (no register) where the instruction has no operand there.
+    if(ok && d.vex && d.vvvv && !strchr(e.operands, 'H') && !strchr(e.operands, 'B')) ok = false;
+    if(ok && d.vex && d.vvvv && strstr(e.operands, "Hm") && (d.modrm >> 6) != 3) ok = false;
+
     if(!ok || d.failed)
     {
         out->length = 1;
@@ -861,7 +962,7 @@ static void decode_pass(const uint8_t *code, size_t size, uint64_t address, int 
 
     if(tilde)
     {
-        if((d.modrm >> 6) == 3)
+        if(d.vex && !d.has_modrm ? d.vex_l : (d.modrm >> 6) == 3)
             memmove(name, tilde + 1, strlen(tilde + 1) + 1);
         else
             *tilde = '\0';
@@ -931,10 +1032,16 @@ static void decode_pass(const uint8_t *code, size_t size, uint64_t address, int 
         if(name_length >= 8) put(&o, " ");
 
         // Immediates come after the ModRM bytes, in operand order: decode them all now.
+        bool first = true;
+
         for(unsigned i = 0; i < count; i++)
         {
-            if(i) put(&o, ",");
+            // Hm is VEX.vvvv's register only between registers (VMOVSS, VMOVSD).
+            if(!strcmp(operands[i], "Hm") && (d.modrm >> 6) != 3) continue;
 
+            if(!first) put(&o, ",");
+
+            first = false;
             put_operand(&d, &o, operands[i], register_bytes, out);
         }
     }
