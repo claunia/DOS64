@@ -140,7 +140,7 @@ static int scan(int drive, bool show_summary)
                                     .context     = &job,
                                     .allocate    = malloc,
                                     .free        = free};
-    fs_check_callbacks callbacks = {problem, NULL, &job};
+    fs_check_callbacks callbacks = {.problem = problem, .context = &job};
     fs_check_report    r;
 
     printf("\nScanDisk is checking drive %c:\n\n", job.letter);

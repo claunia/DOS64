@@ -74,14 +74,37 @@ extern "C"
         /** Every file and directory, with how many separate pieces its clusters are in. May be NULL. */
         void (*file)(void *context, const char *path, uint8_t attributes, uint64_t size, uint32_t fragments);
 
+        /**
+         * How far the check is: @p done of @p total in @p area, which the areas follow in order. Returning false stops
+         * the check. May be NULL.
+         */
+        bool (*progress)(void *context, fs_check_area area, uint64_t done, uint64_t total);
+
         void *context;
     } fs_check_callbacks;
 
     /**
      * Checks the FAT or exFAT volume on @p device. FS_NOT_FS when it holds neither, FS_NO_MEMORY when its FAT does not
-     * fit in memory; otherwise FS_OK, with what was found in @p report.
+     * fit in memory, FS_END when the progress callback stopped it; otherwise FS_OK, with what was found in @p report.
      */
     fs_status fs_check(const fs_device *device, fs_check_report *report, const fs_check_callbacks *callbacks);
+
+    /** Where a volume's clusters are, and which are in use or marked bad: what a surface scan reads and shows. */
+    typedef struct
+    {
+        uint64_t data_start;       ///< The sector of the first cluster.
+        uint32_t cluster_sectors;  ///< Sectors in each cluster.
+        uint32_t clusters;         ///< Clusters, the first numbered 2.
+        uint8_t *used;             ///< One bit for each cluster in use, from cluster 2.
+        uint8_t *bad;              ///< One bit for each cluster marked bad.
+    } fs_surface;
+
+    /** Reads the layout and the FAT, or exFAT's allocation bitmap, of the volume on @p device. */
+    fs_status fs_surface_open(const fs_device *device, fs_surface *surface);
+    void      fs_surface_close(const fs_device *device, fs_surface *surface);
+
+    static inline bool fs_surface_bit(const uint8_t *bits, uint32_t cluster)
+    { return bits[(cluster - 2) / 8] & 1 << (cluster - 2) % 8; }
 
 #ifdef __cplusplus
 }

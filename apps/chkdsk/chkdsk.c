@@ -225,7 +225,7 @@ int main(int argc, char **argv)
                                     .context     = &job,
                                     .allocate    = malloc,
                                     .free        = free};
-    fs_check_callbacks callbacks = {problem, file, &job};
+    fs_check_callbacks callbacks = {.problem = problem, .file = file, .context = &job};
     fs_check_report    r;
     fs_status          status = fs_check(&device, &r, &callbacks);
 

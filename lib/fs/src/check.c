@@ -62,6 +62,10 @@ typedef struct
 
     bool     has_fsinfo;  ///< FAT32's FSInfo was valid, with these.
     uint32_t fsinfo_free, fsinfo_next;
+
+    bool     cancelled;  ///< The progress callback stopped the check.
+    uint64_t reached;    ///< Clusters reached, for the progress of the directories.
+    uint64_t in_use;     ///< Clusters the FAT or bitmap says are in use, to measure it against.
 } checker;
 
 static uint16_t get16(const uint8_t *p) { return (uint16_t)(p[0] | p[1] << 8); }
@@ -107,10 +111,38 @@ static bool in_heap(const checker *c, uint32_t cluster) { return cluster >= 2 &&
 static bool is_owned(const checker *c, uint32_t cluster)
 { return c->owned[(cluster - 2) / 8] & 1 << (cluster - 2) % 8; }
 
-static void own(checker *c, uint32_t cluster) { c->owned[(cluster - 2) / 8] |= (uint8_t)(1 << (cluster - 2) % 8); }
+/** Tells the caller how far the check is; false once it has been stopped. */
+static bool progress(checker *c, fs_check_area area, uint64_t done, uint64_t total)
+{
+    if(!c->cancelled && c->callbacks && c->callbacks->progress &&
+       !c->callbacks->progress(c->callbacks->context, area, done, total))
+        c->cancelled = true;
+
+    return !c->cancelled;
+}
+
+static void own(checker *c, uint32_t cluster)
+{
+    c->owned[(cluster - 2) / 8] |= (uint8_t)(1 << (cluster - 2) % 8);
+
+    if(!(++c->reached % 256)) progress(c, FS_AREA_DIRECTORIES, c->reached, c->in_use);
+}
 
 static uint64_t cluster_sector(const checker *c, uint32_t cluster)
 { return c->data_start + (uint64_t)(cluster - 2) * c->cluster_sectors; }
+
+/** Counts the clusters in use, as the FAT or the bitmap says, to measure the directories' progress by. */
+static void count_in_use(checker *c)
+{
+    c->in_use = 0;
+
+    for(uint32_t cluster = 2; cluster < c->clusters + 2; cluster++)
+        if(c->exfat ? c->bitmap && c->bitmap[(cluster - 2) / 8] & 1 << (cluster - 2) % 8
+                    : fat_entry(c, cluster) && fat_entry(c, cluster) != bad_mark(c))
+            c->in_use++;
+
+    if(!c->in_use) c->in_use = 1;
+}
 
 typedef struct
 {
@@ -132,7 +164,7 @@ static void follow(checker *c, uint32_t first, bool contiguous, uint64_t length,
 
     uint32_t cluster = first, previous = 0;
 
-    for(uint64_t n = 0;; n++)
+    for(uint64_t n = 0; !c->cancelled; n++)
     {
         if(!in_heap(c, cluster))
         {
@@ -593,7 +625,7 @@ static void fat_entry_check(checker *c, fat_dir *dir, const uint8_t *e, int dept
 
 static void fat_directory(checker *c, fat_dir *dir, const uint8_t *entries, uint32_t count, int depth, bool *done)
 {
-    for(uint32_t i = 0; i < count; i++)
+    for(uint32_t i = 0; i < count && !c->cancelled; i++)
     {
         const uint8_t *e = entries + i * 32;
 
@@ -848,7 +880,7 @@ static void exfat_directory(checker *c, const chain *clusters, int depth)
     uint32_t  wanted = 0, have = 0;
     name_list names = {.width = 256};
 
-    for(uint32_t i = 0; i < clusters->count; i++)
+    for(uint32_t i = 0; i < clusters->count && !c->cancelled; i++)
     {
         uint8_t *data = c->device->allocate(c->cluster_size);
 
@@ -1021,20 +1053,15 @@ static void check_exfat_boot(checker *c, const uint8_t *boot)
     if(backup) c->device->free(backup);
 }
 
-static fs_status check_exfat(checker *c)
+/** Finds exFAT's allocation bitmap in the root directory, whose chain the FAT gives, and reads it. */
+static void load_bitmap(checker *c)
 {
-    chain root;
+    uint32_t bitmap_first = 0, cluster = c->root_cluster;
+    uint64_t bitmap_size = 0;
 
-    follow(c, c->root_cluster, false, 0, "\\", true, &root);
-    c->report->directory_clusters += root.count;
-
-    // The allocation bitmap, found in the root directory, to compare with what was reached.
-    uint32_t bitmap_first = 0;
-    uint64_t bitmap_size  = 0;
-
-    for(uint32_t i = 0; i < root.count && !bitmap_first; i++)
+    for(uint32_t n = 0; n < c->clusters && in_heap(c, cluster) && !bitmap_first; n++)
     {
-        if(!read_sectors(c, cluster_sector(c, root.list[i]), c->cluster_sectors, c->buffer)) break;
+        if(!read_sectors(c, cluster_sector(c, cluster), c->cluster_sectors, c->buffer)) break;
 
         for(uint32_t at = 0; at < c->cluster_size; at += 32)
             if(c->buffer[at] == 0x81)
@@ -1043,21 +1070,38 @@ static fs_status check_exfat(checker *c)
                 bitmap_size  = get64(c->buffer + at + 24);
                 break;
             }
+
+        uint32_t next = fat_entry(c, cluster);
+
+        if(!next || end_of_chain(c, next)) break;
+
+        cluster = next;
     }
 
-    if(bitmap_first && in_heap(c, bitmap_first) && bitmap_size >= (c->clusters + 7) / 8)
+    if(!bitmap_first || !in_heap(c, bitmap_first) || bitmap_size < (c->clusters + 7) / 8) return;
+
+    uint64_t sectors = (bitmap_size + c->sector_size - 1) / c->sector_size;
+
+    c->bitmap = c->device->allocate(sectors * c->sector_size);
+
+    // The bitmap is contiguous in the clusters.
+    if(c->bitmap && !read_sectors(c, cluster_sector(c, bitmap_first), (uint32_t)sectors, c->bitmap))
     {
-        uint64_t sectors = (bitmap_size + c->sector_size - 1) / c->sector_size;
-
-        c->bitmap = c->device->allocate(sectors * c->sector_size);
-
-        // The bitmap is contiguous in the clusters; its chain is followed with the rest.
-        if(c->bitmap && !read_sectors(c, cluster_sector(c, bitmap_first), (uint32_t)sectors, c->bitmap))
-        {
-            c->device->free(c->bitmap);
-            c->bitmap = NULL;
-        }
+        c->device->free(c->bitmap);
+        c->bitmap = NULL;
     }
+}
+
+static fs_status check_exfat(checker *c)
+{
+    chain root;
+
+    follow(c, c->root_cluster, false, 0, "\\", true, &root);
+    c->report->directory_clusters += root.count;
+
+    load_bitmap(c);
+    count_in_use(c);
+    progress(c, FS_AREA_DIRECTORIES, 0, c->in_use);
 
     if(!c->bitmap) problem(c, FS_AREA_FREE_SPACE, "", "has no allocation bitmap that can be read");
 
@@ -1152,7 +1196,9 @@ static void check_fats(checker *c)
         problem(c, FS_AREA_FAT, "", "was not unmounted cleanly, or had disk errors");
 
     for(uint32_t copy = 1; copy < c->fats; copy++)
-        for(uint64_t s = 0; s < c->fat_sectors; s++)
+        for(uint64_t s = 0; s < c->fat_sectors &&
+                            progress(c, FS_AREA_FAT, (copy - 1) * c->fat_sectors + s, (c->fats - 1) * c->fat_sectors);
+            s++)
         {
             if(!read_sectors(c, c->fat_start + copy * c->fat_sectors + s, 1, c->buffer)) break;
 
@@ -1185,7 +1231,8 @@ static fs_status count_clusters(checker *c)
 
     bool marked_free = false;
 
-    for(uint32_t cluster = 2; cluster < c->clusters + 2; cluster++)
+    for(uint32_t cluster = 2; cluster < c->clusters + 2 && progress(c, FS_AREA_FREE_SPACE, cluster - 2, c->clusters);
+        cluster++)
     {
         uint32_t value = fat_entry(c, cluster);
         bool     used;
@@ -1262,16 +1309,27 @@ fs_status fs_check(const fs_device *device, fs_check_report *report, const fs_ch
 
     if(status == FS_OK)
     {
+        progress(&c, FS_AREA_BOOT, 0, 1);
+
         if(c.exfat)
             check_exfat_boot(&c, boot);
         else
             check_fat_boot(&c, boot);
 
+        progress(&c, FS_AREA_FAT, 0, 1);
         check_fats(&c);
+
+        if(!c.exfat)
+        {
+            count_in_use(&c);
+            progress(&c, FS_AREA_DIRECTORIES, 0, c.in_use);
+        }
+
         status = c.exfat ? check_exfat(&c) : check_fat_directories(&c);
+        progress(&c, FS_AREA_FILES, 1, 1);
     }
 
-    if(status == FS_OK) status = count_clusters(&c);
+    if(status == FS_OK && !c.cancelled) status = count_clusters(&c);
 
     if(status == FS_OK && c.has_fsinfo)
     {
@@ -1287,5 +1345,70 @@ fs_status fs_check(const fs_device *device, fs_check_report *report, const fs_ch
     if(c.buffer) device->free(c.buffer);
     if(c.bitmap) device->free(c.bitmap);
 
+    return status == FS_OK && c.cancelled ? FS_END : status;
+}
+
+// ----- The surface
+
+fs_status fs_surface_open(const fs_device *device, fs_surface *surface)
+{
+    checker         c = {.device = device};
+    fs_check_report report;
+    uint8_t         boot[4096];
+
+    base_memset(surface, 0, sizeof(*surface));
+    c.report = &report;
+
+    if(device->sector_size > sizeof(boot) || !read_boot(&c, boot)) return FS_NOT_FS;
+
+    size_t bits = (c.clusters + 7) / 8;
+
+    c.fat         = device->allocate(c.fat_sectors * c.sector_size);
+    c.buffer      = device->allocate(c.cluster_size > c.sector_size ? c.cluster_size : c.sector_size);
+    surface->used = device->allocate(bits);
+    surface->bad  = device->allocate(bits);
+
+    fs_status status = FS_NO_MEMORY;
+
+    if(c.fat && c.buffer && surface->used && surface->bad)
+        status = read_sectors(&c, c.fat_start, (uint32_t)c.fat_sectors, c.fat) ? FS_OK : FS_IO_ERROR;
+
+    if(status == FS_OK)
+    {
+        if(c.exfat) load_bitmap(&c);
+
+        base_memset(surface->used, 0, bits);
+        base_memset(surface->bad, 0, bits);
+
+        for(uint32_t cluster = 2; cluster < c.clusters + 2; cluster++)
+        {
+            uint32_t value = fat_entry(&c, cluster);
+            uint8_t  bit   = (uint8_t)(1 << (cluster - 2) % 8);
+
+            if(value == bad_mark(&c))
+                surface->bad[(cluster - 2) / 8] |= bit;
+            else if(c.exfat ? c.bitmap && c.bitmap[(cluster - 2) / 8] & bit : value != 0)
+                surface->used[(cluster - 2) / 8] |= bit;
+        }
+
+        surface->data_start      = c.data_start;
+        surface->cluster_sectors = c.cluster_sectors;
+        surface->clusters        = c.clusters;
+    }
+
+    if(c.fat) device->free(c.fat);
+    if(c.buffer) device->free(c.buffer);
+    if(c.bitmap) device->free(c.bitmap);
+
+    if(status != FS_OK) fs_surface_close(device, surface);
+
     return status;
+}
+
+void fs_surface_close(const fs_device *device, fs_surface *surface)
+{
+    if(surface->used) device->free(surface->used);
+    if(surface->bad) device->free(surface->bad);
+
+    surface->used = surface->bad = NULL;
 }

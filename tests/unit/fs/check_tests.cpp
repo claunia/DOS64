@@ -463,6 +463,77 @@ TEST_P(FsCheckImages, AreClean)
 INSTANTIATE_TEST_SUITE_P(LinuxImages, FsCheckImages,
                          ::testing::Values("fat12.img", "fat16.img", "fat32.img", "exfat.img"));
 
+TEST(FsCheck, ProgressAndStopping)
+{
+    Volume v(32 << 20, false, 16);
+
+    struct Seen
+    {
+        int  last_area = -1;
+        bool ordered   = true;
+        int  calls     = 0;
+        int  stop_in   = -1;
+    } seen;
+
+    fs_device          device = v.image.device(true);
+    fs_check_report    report;
+    fs_check_callbacks callbacks{};
+
+    callbacks.context  = &seen;
+    callbacks.progress = [](void *context, fs_check_area area, uint64_t done, uint64_t total) -> bool
+    {
+        auto *s = static_cast<Seen *>(context);
+
+        if((int)area < s->last_area || done > total) s->ordered = false;
+
+        s->last_area = (int)area;
+        s->calls++;
+        return (int)area != s->stop_in;
+    };
+
+    ASSERT_EQ(fs_check(&device, &report, &callbacks), FS_OK);
+    EXPECT_TRUE(seen.ordered);
+    EXPECT_EQ(seen.last_area, FS_AREA_FREE_SPACE);
+    EXPECT_GT(seen.calls, 5);
+
+    // Stopped in the directories, the check ends there.
+    seen         = Seen{};
+    seen.stop_in = FS_AREA_DIRECTORIES;
+    EXPECT_EQ(fs_check(&device, &report, &callbacks), FS_END);
+    EXPECT_EQ(seen.last_area, FS_AREA_DIRECTORIES);
+}
+
+TEST(FsCheck, Surface)
+{
+    for(bool exfat : {false, true})
+    {
+        Volume     v(exfat ? 64 << 20 : 32 << 20, exfat, 16);
+        fs_surface surface;
+
+        if(!exfat) v.set_fat16(3000, 0xFFF7);
+
+        ASSERT_EQ(v.check(), FS_OK);
+
+        fs_device device = v.image.device(true);
+
+        ASSERT_EQ(fs_surface_open(&device, &surface), FS_OK) << exfat;
+        EXPECT_EQ(surface.clusters, v.report.clusters);
+
+        uint64_t used = 0, bad = 0;
+
+        for(uint32_t cluster = 2; cluster < surface.clusters + 2; cluster++)
+        {
+            used += fs_surface_bit(surface.used, cluster);
+            bad += fs_surface_bit(surface.bad, cluster);
+        }
+
+        EXPECT_EQ(used, v.report.clusters - v.report.free_clusters - v.report.bad_clusters) << exfat;
+        EXPECT_EQ(bad, exfat ? 0u : 1u);
+        EXPECT_GT(surface.data_start, 0u);
+        fs_surface_close(&device, &surface);
+    }
+}
+
 TEST(FsCheck, NotAFilesystem)
 {
     Image           image;
