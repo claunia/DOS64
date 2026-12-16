@@ -57,7 +57,8 @@
 
 extern const uint8_t __ImageBase[];
 
-static uint64_t area_next = DRIVER_AREA_BASE;
+static uint64_t       area_next = DRIVER_AREA_BASE;
+static loaded_driver *loaded, **loaded_end = &loaded;
 
 // ----- What DOS64.SYS exports -----
 
@@ -358,7 +359,40 @@ int64_t driver_load(const char *path, const char *arguments)
 
     area_next = base + (pages + 1) * PAGE_SIZE;  // A guard page between drivers.
 
+    // MEM lists it; a driver that loaded stays for good.
+    loaded_driver *record = kzalloc(sizeof(*record));
+
+    if(record)
+    {
+        const char *name = base_strrchr(path, '\\');
+
+        base_snprintf(record->name, sizeof(record->name), "%s", name ? name + 1 : path);
+        base_snprintf(record->path, sizeof(record->path), "%s", path);
+        base_snprintf(record->arguments, sizeof(record->arguments), "%s", arguments ? arguments : "");
+        record->base  = base;
+        record->pages = pages;
+        *loaded_end   = record;
+        loaded_end    = &record->next;
+    }
+
     return 0;
+}
+
+const loaded_driver *driver_at(unsigned index)
+{
+    const loaded_driver *d = loaded;
+
+    while(d && index--) d = d->next;
+
+    return d;
+}
+
+const loaded_driver *driver_owning(const void *address)
+{
+    for(const loaded_driver *d = loaded; d; d = d->next)
+        if((uint64_t)address >= d->base && (uint64_t)address < d->base + d->pages * PAGE_SIZE) return d;
+
+    return NULL;
 }
 
 static int64_t sys_load_driver(syscall_frame *frame)

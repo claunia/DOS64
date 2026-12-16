@@ -55,4 +55,7 @@ bool chardev_add(const char_device *device);
 /** Whether a name, without a colon, is that of an added device. */
 bool chardev_is_added(const char *name);
 
+/** Device @p index in the order chardev_find() searches them: the added ones, latest first, then the built-in ones. */
+const char_device *chardev_at(unsigned index);
+
 #endif  // DOS64_KERNEL_DEV_CHARDEV_H

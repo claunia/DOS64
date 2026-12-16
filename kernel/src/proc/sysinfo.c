@@ -1,0 +1,328 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * This file is part of DOS64.
+ * Copyright (c) 2026 Natalia Portillo.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+/**
+ * @file sysinfo.c
+ * @brief The system information syscalls MEM uses: memory statistics, the firmware's memory map, the free runs, what
+ * is loaded and the blocks of program memory (D045).
+ *
+ * Nothing here keeps state: each list is walked again for every index asked for, which is cheap for the few dozen
+ * items there are, and lets a list change between calls without anything to invalidate.
+ */
+
+#include <base/format.h>
+#include <base/string.h>
+
+#include "block/block.h"
+#include "core/drivers.h"
+#include "core/kernel.h"
+#include "core/syscall.h"
+#include "dev/chardev.h"
+#include "fs/drives.h"
+#include "mm/kheap.h"
+#include "mm/pmm.h"
+#include "proc/modules.h"
+#include "proc/process.h"
+#include "proc/syscalls.h"
+#include "proc/umem.h"
+
+#define KERNEL_NAME "DOS64.SYS"
+
+static const dos64_memory_region *firmware_map(void)
+{ return (const dos64_memory_region *)boot_info->memory_map_virtual; }
+
+/** Whether a region of the firmware's map is RAM the firmware keeps for itself. */
+static bool firmware_keeps(uint32_t type)
+{ return type == DOS64_MEMORY_RUNTIME_CODE || type == DOS64_MEMORY_RUNTIME_DATA || type == DOS64_MEMORY_ACPI_NVS; }
+
+/** Whether a region of the firmware's map is RAM at all, rather than device memory or a reserved hole. */
+static bool is_ram(uint32_t type)
+{ return type != DOS64_MEMORY_MMIO && type != DOS64_MEMORY_RESERVED && type != DOS64_MEMORY_PERSISTENT; }
+
+/** Bytes and blocks of program memory @p owner holds, mapped kernel memory left out. */
+static uint64_t owned_bytes(uint64_t owner, uint64_t *blocks)
+{
+    umem_block block;
+    uint64_t   bytes = 0;
+
+    *blocks = 0;
+
+    for(uint64_t i = 0; umem_at(i, &block); i++)
+    {
+        if(block.owner != owner) continue;
+
+        ++*blocks;
+
+        if(!(block.flags & UMEM_PHYSICAL)) bytes += block.pages * PAGE_SIZE;
+    }
+
+    return bytes;
+}
+
+static int64_t sys_memory_info(syscall_frame *frame)
+{
+    dos64_memory_info info = {0};
+
+    info.size      = sizeof(info);
+    info.page_size = PAGE_SIZE;
+
+    for(uint32_t i = 0; i < boot_info->memory_map_count; i++)
+    {
+        const dos64_memory_region *r = &firmware_map()[i];
+
+        if(is_ram(r->type)) info.installed += r->pages * PAGE_SIZE;
+
+        if(firmware_keeps(r->type)) info.firmware += r->pages * PAGE_SIZE;
+    }
+
+    info.map_regions = boot_info->memory_map_count;
+    info.total       = pmm_total_pages() * PAGE_SIZE;
+    info.free        = pmm_free_pages() * PAGE_SIZE;
+    info.largest_run = pmm_largest_run() * PAGE_SIZE;
+
+    uint64_t base, pages;
+
+    while(pmm_free_run(info.free_runs, &base, &pages)) info.free_runs++;
+
+    info.kernel           = boot_info->kernel_size;
+    info.kernel_heap      = kheap_pages() * PAGE_SIZE;
+    info.kernel_heap_used = kheap_bytes_in_use();
+
+    const loaded_driver *d;
+
+    for(unsigned i = 0; (d = driver_at(i)) != NULL; i++) info.drivers += d->pages * PAGE_SIZE;
+
+    process *p;
+
+    for(uint64_t i = 0; (p = process_at(i)) != NULL; i++)
+    {
+        uint64_t blocks, bytes = owned_bytes(p->id, &blocks);
+
+        if(p->resident)
+            info.resident += bytes;
+        else
+            info.programs += bytes;
+    }
+
+    uint64_t accounted = info.free + info.kernel + info.kernel_heap + info.drivers + info.programs + info.resident;
+
+    // Whatever no one above holds: page tables, the kernel's stacks, buffers for devices, video surfaces.
+    info.system = info.total > accounted ? info.total - accounted : 0;
+
+    return user_write((void *)SYSCALL_ARG0(frame), &info, sizeof(info));
+}
+
+static int64_t sys_memory_map(syscall_frame *frame)
+{
+    uint64_t index = SYSCALL_ARG0(frame);
+
+    if(index >= boot_info->memory_map_count) return SYSCALL_ERROR(DOS64_E_NO_MORE_FILES);
+
+    const dos64_memory_region *r     = &firmware_map()[index];
+    dos64_memory_range         range = {r->base, r->pages * PAGE_SIZE, r->type};
+
+    return user_write((void *)SYSCALL_ARG1(frame), &range, sizeof(range));
+}
+
+static int64_t sys_free_memory(syscall_frame *frame)
+{
+    uint64_t base, pages;
+
+    if(SYSCALL_ARG0(frame) > UINT32_MAX || !pmm_free_run((uint32_t)SYSCALL_ARG0(frame), &base, &pages))
+        return SYSCALL_ERROR(DOS64_E_NO_MORE_FILES);
+
+    dos64_memory_range range = {base, pages * PAGE_SIZE, 0};
+
+    return user_write((void *)SYSCALL_ARG1(frame), &range, sizeof(range));
+}
+
+/** The file name of a path, after its last backslash. */
+static const char *file_name(const char *path)
+{
+    const char *name = base_strrchr(path, '\\');
+
+    return name ? name + 1 : path;
+}
+
+static void describe_process(const process *p, dos64_module_info *info)
+{
+    info->kind      = p->resident ? DOS64_MODULE_RESIDENT : DOS64_MODULE_PROGRAM;
+    info->flags     = p == process_current() ? DOS64_MODULE_CALLER : 0;
+    info->id        = p->id;
+    info->parent_id = p->parent ? p->parent->id : 0;
+    info->address   = p->image;
+    info->bytes     = owned_bytes(p->id, &info->blocks);
+
+    base_snprintf(info->name, sizeof(info->name), "%s", file_name(p->pib->program));
+    base_snprintf(info->path, sizeof(info->path), "%s", p->pib->program);
+    base_snprintf(info->arguments, sizeof(info->arguments), "%s", p->pib->command_line);
+}
+
+/** Fills @p info with module @p index, in the order DOS64_SYS_MODULE_INFO gives them. False past the last. */
+static bool module_at(uint64_t index, dos64_module_info *info)
+{
+    base_memset(info, 0, sizeof(*info));
+
+    // The kernel.
+    if(index-- == 0)
+    {
+        int boot = drives_boot();
+
+        info->kind    = DOS64_MODULE_KERNEL;
+        info->address = boot_info->kernel_virtual;
+        info->bytes   = boot_info->kernel_size;
+        base_snprintf(info->name, sizeof(info->name), KERNEL_NAME);
+        base_snprintf(info->path, sizeof(info->path), "%c:\\" KERNEL_NAME, boot >= 0 ? 'A' + boot : 'C');
+
+        return true;
+    }
+
+    // The drivers loaded.
+    const loaded_driver *d;
+
+    for(unsigned i = 0; (d = driver_at(i)) != NULL; i++)
+        if(index-- == 0)
+        {
+            info->kind    = DOS64_MODULE_DRIVER;
+            info->address = d->base;
+            info->bytes   = d->pages * PAGE_SIZE;
+            base_snprintf(info->name, sizeof(info->name), "%s", d->name);
+            base_snprintf(info->path, sizeof(info->path), "%s", d->path);
+            base_snprintf(info->arguments, sizeof(info->arguments), "%s", d->arguments);
+
+            return true;
+        }
+
+    // The character devices, in the order names are looked up, and the disks.
+    const char_device *c;
+
+    for(unsigned i = 0; (c = chardev_at(i)) != NULL; i++)
+        if(index-- == 0)
+        {
+            const loaded_driver *owner = c->driver ? driver_owning(c->driver) : NULL;
+
+            info->kind    = DOS64_MODULE_DEVICE;
+            info->address = owner ? owner->base : boot_info->kernel_virtual;
+            base_snprintf(info->name, sizeof(info->name), "%s", c->name);
+            base_snprintf(info->path, sizeof(info->path), "%s", owner ? owner->name : KERNEL_NAME);
+
+            return true;
+        }
+
+    for(uint32_t i = 0; i < block_count(); i++)
+    {
+        const block_device *b = block_get(i);
+
+        if(!b || b->parent || index-- != 0) continue;
+
+        const loaded_driver *owner = b->driver ? driver_owning(b->driver) : NULL;
+
+        info->kind    = DOS64_MODULE_DEVICE;
+        info->flags   = DOS64_MODULE_BLOCK_DEVICE;
+        info->address = owner ? owner->base : boot_info->kernel_virtual;
+        base_snprintf(info->name, sizeof(info->name), "%s", b->name);
+        base_snprintf(info->path, sizeof(info->path), "%s", owner ? owner->name : KERNEL_NAME);
+
+        return true;
+    }
+
+    // The programs, resident and running, each with its DLLs.
+    process *p;
+
+    for(uint64_t i = 0; (p = process_at(i)) != NULL; i++)
+    {
+        if(index-- == 0)
+        {
+            describe_process(p, info);
+            return true;
+        }
+
+        for(const module *m = p->modules; m; m = m->next)
+        {
+            if(!m->dll || index-- != 0) continue;
+
+            info->kind    = DOS64_MODULE_DLL;
+            info->id      = p->id;
+            info->address = m->base;
+            info->bytes   = m->pages * PAGE_SIZE;
+            base_snprintf(info->name, sizeof(info->name), "%s", m->name);
+            base_snprintf(info->path, sizeof(info->path), "%s", m->name);
+
+            return true;
+        }
+    }
+
+    return false;
+}
+
+static int64_t sys_module_info(syscall_frame *frame)
+{
+    dos64_module_info info;
+
+    if(!module_at(SYSCALL_ARG0(frame), &info)) return SYSCALL_ERROR(DOS64_E_NO_MORE_FILES);
+
+    return user_write((void *)SYSCALL_ARG1(frame), &info, sizeof(info));
+}
+
+/** What a block of program memory is for, from what its owner keeps track of. */
+static uint8_t block_use(const umem_block *block)
+{
+    if(block->flags & UMEM_PHYSICAL) return DOS64_BLOCK_MAPPED;
+
+    const process *p = block->owner ? process_find(block->owner) : NULL;
+
+    if(!p) return block->flags & UMEM_SYSTEM ? DOS64_BLOCK_SYSTEM : DOS64_BLOCK_DATA;
+
+    if(block->address == p->image) return DOS64_BLOCK_PROGRAM;
+
+    if(block->address == (uint64_t)p->pib) return DOS64_BLOCK_ENVIRONMENT;
+
+    if(block->address == p->stack) return DOS64_BLOCK_STACK;
+
+    for(const module *m = p->modules; m; m = m->next)
+        if(m->base == block->address) return m->dll ? DOS64_BLOCK_DLL : DOS64_BLOCK_PROGRAM;
+
+    return block->flags & UMEM_SYSTEM ? DOS64_BLOCK_SYSTEM : DOS64_BLOCK_DATA;
+}
+
+static int64_t sys_memory_block(syscall_frame *frame)
+{
+    umem_block block;
+
+    if(!umem_at(SYSCALL_ARG0(frame), &block)) return SYSCALL_ERROR(DOS64_E_NO_MORE_FILES);
+
+    dos64_memory_block out = {
+        .address    = block.address,
+        .bytes      = block.pages * PAGE_SIZE,
+        .owner      = block.owner,
+        .use        = block_use(&block),
+        .writable   = (block.flags & UMEM_WRITE) != 0,
+        .executable = (block.flags & UMEM_EXECUTE) != 0,
+    };
+
+    return user_write((void *)SYSCALL_ARG1(frame), &out, sizeof(out));
+}
+
+void sysinfo_syscalls_init(void)
+{
+    syscall_register(DOS64_SYS_MEMORY_INFO, sys_memory_info);
+    syscall_register(DOS64_SYS_MEMORY_MAP, sys_memory_map);
+    syscall_register(DOS64_SYS_FREE_MEMORY, sys_free_memory);
+    syscall_register(DOS64_SYS_MODULE_INFO, sys_module_info);
+    syscall_register(DOS64_SYS_MEMORY_BLOCK, sys_memory_block);
+}

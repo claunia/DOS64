@@ -91,6 +91,12 @@ process *process_find(uint64_t id);
 /** Keeps an ended process resident. */
 void process_keep(process *p);
 
+/**
+ * Process @p index of those in memory: the resident ones in the order they stayed, then those running, from the first
+ * program to the current one. NULL past the last.
+ */
+process *process_at(uint64_t index);
+
 /** Makes @p p the running process; NULL when none runs. */
 void process_set_current(process *p);
 

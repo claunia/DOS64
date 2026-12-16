@@ -189,7 +189,7 @@ Function numbers are grouped as in INT 21h, with a group in the high byte and th
 | `0x08` | System: version, country, NLS and code pages, `CONFIG.SYS` values, UEFI variables, reboot, power off
 | `0x09` | Hooks: register and unregister TSR hooks, multiplex services
 | `0x0A` | Video: mode information, framebuffer mapping, text-mode cell access, font, cursor
-| `0x0B` | Input: keyboard state, key stack, mouse
+| `0x0B` | System information: memory figures and maps, loaded modules, devices and memory blocks (D045)
 | `0x0C` | Network: sockets, name resolution, interface configuration
 | `0x0D` | Audio: open, configure and write streams
 
@@ -784,3 +784,19 @@ first sector and size on its disk, and when) and then each sector's number and o
 them back to the same volume, locked, after checking it is where it was, and deletes the file. `/AUTOFIX` keeps no undo
 information. The clusters the surface scan cannot read are given to a second check, which moves what files had in
 them and marks them bad.
+
+### D045: MEM shows flat memory, through system information syscalls
+
+2026-12-16. DOS64's memory is flat, so MEM keeps MS-DOS 6's look and switches but not its memory types. Instead of the
+conventional, upper, reserved and extended rows, its summary has `Native`, the RAM DOS64 manages, and `Firmware`, the
+RAM the firmware keeps (UEFI runtime services and ACPI storage), with Total, Used and Free for each. The largest
+executable program is all the free memory, since program blocks need not be physically contiguous; the largest
+contiguous free run is shown beside it. `/CLASSIFY` lists the kernel image, the kernel heap, the rest of what the kernel
+uses (`System`: page tables, stacks, buffers, video surfaces), the drivers, the resident and the running programs.
+`/DEBUG` adds the firmware's memory map, the kernel's figures, the devices under the module that added them, and every
+block of program memory with its use. MEM asks the kernel through a new syscall group, `0x0B`, system information, which
+the table had kept for input (the keyboard functions are in group `0x01`, and the mouse will have a group of its own):
+`DOS64_SYS_MEMORY_INFO` gives the figures, and `DOS64_SYS_MEMORY_MAP`, `DOS64_SYS_FREE_MEMORY`, `DOS64_SYS_MODULE_INFO`
+and `DOS64_SYS_MEMORY_BLOCK` give one item of a list by its index, so nothing has to be kept between calls. Once the VDM
+and the DPMI host give DOS programs conventional, upper, extended and expanded memory, MEM shows those as MS-DOS's rows,
+through new functions of the same group.

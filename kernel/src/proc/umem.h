@@ -74,4 +74,19 @@ void umem_give(uint64_t from, uint64_t to);
 /** Frees every region of @p owner. Returns the pages freed. */
 uint64_t umem_free_owner(uint64_t owner);
 
+/** A region as umem_at() describes it. */
+typedef struct
+{
+    uint64_t address;  ///< Its first usable byte, as umem_alloc() gave it.
+    uint64_t pages;    ///< Usable pages, the guard page left out.
+    uint64_t owner;
+    unsigned flags;  ///< UMEM_* bits.
+} umem_block;
+
+/**
+ * Describes region @p index, in address order, for MEM.
+ * @return false past the last one.
+ */
+bool umem_at(uint64_t index, umem_block *block);
+
 #endif  // DOS64_KERNEL_PROC_UMEM_H

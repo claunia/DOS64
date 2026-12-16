@@ -411,6 +411,66 @@ extern "C"
 
 #define DOS64_PIXEL_XOR 0x01
 
+    // Group 0x0B: system information, what MEM shows: memory, and what is loaded in it.
+    //
+    // Memory is flat: there is no conventional, upper, extended or expanded memory, only the RAM DOS64 manages, of
+    // which the firmware keeps a part. The lists are read one item at a time by index, from 0, each call giving
+    // DOS64_E_NO_MORE_FILES past the last; they may change between calls.
+
+/** (dos64_memory_info *): how much memory there is, how much is free, and what uses the rest. */
+#define DOS64_SYS_MEMORY_INFO 0x0B00
+
+/** (index, dos64_memory_range *): region @p index of the memory map the firmware gave, in address order. */
+#define DOS64_SYS_MEMORY_MAP 0x0B01
+
+/** (index, dos64_memory_range *): run @p index of contiguous free memory, in address order; type is 0. */
+#define DOS64_SYS_FREE_MEMORY 0x0B02
+
+/**
+ * (index, dos64_module_info *): what is loaded: the kernel, the drivers loaded with DEVICE= or DEVLOAD, the devices,
+ * the resident programs, and the programs running from the first to the caller, each followed by its DLLs.
+ */
+#define DOS64_SYS_MODULE_INFO 0x0B03
+
+/** (index, dos64_memory_block *): block @p index of program memory, in address order, with its owner and its use. */
+#define DOS64_SYS_MEMORY_BLOCK 0x0B04
+
+/// Regions of DOS64_SYS_MEMORY_MAP, as the loader names the firmware's memory types.
+#define DOS64_REGION_USABLE           1   ///< RAM, free or in use.
+#define DOS64_REGION_RECLAIMABLE      2   ///< Firmware and loader memory, given back to DOS64 once it started.
+#define DOS64_REGION_RUNTIME_CODE     3   ///< UEFI runtime services, which stay.
+#define DOS64_REGION_RUNTIME_DATA     4   ///< UEFI runtime services, which stay.
+#define DOS64_REGION_ACPI_RECLAIMABLE 5   ///< ACPI tables.
+#define DOS64_REGION_ACPI_NVS         6   ///< ACPI's own storage, never usable.
+#define DOS64_REGION_MMIO             7   ///< Device memory.
+#define DOS64_REGION_RESERVED         8   ///< Kept by the firmware.
+#define DOS64_REGION_UNUSABLE         9   ///< RAM with errors.
+#define DOS64_REGION_PERSISTENT       10  ///< Non-volatile memory.
+#define DOS64_REGION_KERNEL           11  ///< The kernel image.
+#define DOS64_REGION_KERNEL_STACK     12  ///< The stack the kernel started on.
+#define DOS64_REGION_BOOT_INFO        13  ///< What the loader gave the kernel, the memory map included.
+#define DOS64_REGION_PAGE_TABLES      14  ///< The page tables the loader built.
+
+/// Kinds of DOS64_SYS_MODULE_INFO.
+#define DOS64_MODULE_KERNEL   1  ///< DOS64.SYS.
+#define DOS64_MODULE_DRIVER   2  ///< A driver loaded with DEVICE= or DEVLOAD.
+#define DOS64_MODULE_DEVICE   3  ///< A device of DOS64.SYS or of the driver that added it; it has no bytes.
+#define DOS64_MODULE_RESIDENT 4  ///< A program that stayed resident (a TSR).
+#define DOS64_MODULE_PROGRAM  5  ///< A running program: the shell, the programs it started, the caller last.
+#define DOS64_MODULE_DLL      6  ///< A DLL of the program before it; its bytes are part of that program's.
+
+#define DOS64_MODULE_BLOCK_DEVICE 0x01  ///< A DOS64_MODULE_DEVICE that is a disk rather than a character device.
+#define DOS64_MODULE_CALLER       0x02  ///< The program asking.
+
+/// Uses of DOS64_SYS_MEMORY_BLOCK.
+#define DOS64_BLOCK_SYSTEM      0  ///< The kernel's, in program memory: callback trampolines, thread blocks.
+#define DOS64_BLOCK_PROGRAM     1  ///< The program image.
+#define DOS64_BLOCK_ENVIRONMENT 2  ///< The PIB, the command line and the environment.
+#define DOS64_BLOCK_STACK       3
+#define DOS64_BLOCK_DLL         4
+#define DOS64_BLOCK_DATA        5  ///< What the program allocated.
+#define DOS64_BLOCK_MAPPED      6  ///< Memory of the kernel shown to the program, such as a video surface.
+
 /// Handlers of DOS64_SYS_SET_HANDLER.
 #define DOS64_HANDLER_CTRL_C         1  ///< int handler(void): 1 to go on, 0 to end the program.
 #define DOS64_HANDLER_CRITICAL_ERROR 2  ///< int handler(const dos64_critical_error *): a DOS64_CRITICAL_* answer.
@@ -569,6 +629,61 @@ extern "C"
     {
         uint8_t data[8192];
     } dos64_video_state;
+
+    /** What DOS64_SYS_MEMORY_INFO gives, in bytes. */
+    typedef struct
+    {
+        uint32_t size;              ///< Of this structure, which may grow.
+        uint32_t page_size;         ///< Memory is handed out in pages of this size.
+        uint64_t installed;         ///< RAM in the firmware's memory map, the firmware's own included.
+        uint64_t total;             ///< RAM DOS64 manages: installed less what the firmware keeps.
+        uint64_t free;              ///< Free RAM; a program can allocate all of it as one block.
+        uint64_t largest_run;       ///< The largest contiguous free run, which only drivers and devices need.
+        uint64_t firmware;          ///< RAM the firmware keeps: UEFI runtime services and ACPI storage.
+        uint64_t kernel;            ///< The kernel image.
+        uint64_t kernel_heap;       ///< Pages of the kernel heap.
+        uint64_t kernel_heap_used;  ///< Of which handed out.
+        uint64_t drivers;           ///< Images of the drivers loaded with DEVICE= or DEVLOAD.
+        uint64_t programs;          ///< Memory of the running programs.
+        uint64_t resident;          ///< Memory of the resident programs.
+        uint64_t system;       ///< The rest of what is used: page tables, buffers, video surfaces, the kernel's stacks.
+        uint32_t free_runs;    ///< Entries of DOS64_SYS_FREE_MEMORY.
+        uint32_t map_regions;  ///< Entries of DOS64_SYS_MEMORY_MAP.
+    } dos64_memory_info;
+
+    /** A region of DOS64_SYS_MEMORY_MAP or DOS64_SYS_FREE_MEMORY. */
+    typedef struct
+    {
+        uint64_t address;  ///< Physical.
+        uint64_t bytes;
+        uint32_t type;  ///< DOS64_REGION_*, 0 for free runs.
+    } dos64_memory_range;
+
+    /** What DOS64_SYS_MODULE_INFO gives about one module. */
+    typedef struct
+    {
+        uint8_t  kind;            ///< DOS64_MODULE_*.
+        uint8_t  flags;           ///< DOS64_MODULE_* flags.
+        uint64_t id;              ///< The process id of programs, and of the program a DLL belongs to; 0 otherwise.
+        uint64_t parent_id;       ///< The program that started a running one; 0 otherwise.
+        uint64_t address;         ///< Where the image starts; for a device, that of the module that added it.
+        uint64_t bytes;           ///< Memory it holds: the image, and for programs every block they own.
+        uint64_t blocks;          ///< DOS64_SYS_MEMORY_BLOCK blocks a program owns.
+        char     name[64];        ///< The file or device name, without a directory.
+        char     path[260];       ///< The full path; for devices, the name of the module that added it.
+        char     arguments[128];  ///< What followed a driver's name; a program's command line, cut short.
+    } dos64_module_info;
+
+    /** What DOS64_SYS_MEMORY_BLOCK gives about one block of program memory. */
+    typedef struct
+    {
+        uint64_t address;
+        uint64_t bytes;
+        uint64_t owner;  ///< The process id, 0 for the kernel.
+        uint8_t  use;    ///< DOS64_BLOCK_*.
+        uint8_t  writable;
+        uint8_t  executable;
+    } dos64_memory_block;
 
     /// SWITCHES= in CONFIG.SYS.
 #define DOS64_SWITCH_F 0x01  ///< /F: no pause after "Starting DOS64".

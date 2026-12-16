@@ -370,3 +370,12 @@ const char_device *chardev_find(const char *name)
 
     return NULL;
 }
+
+const char_device *chardev_at(unsigned index)
+{
+    if(index < added_count) return added[added_count - 1 - index];
+
+    index -= added_count;
+
+    return index < sizeof(devices) / sizeof(devices[0]) ? &devices[index] : NULL;
+}

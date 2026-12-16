@@ -24,6 +24,7 @@
 #ifndef DOS64_KERNEL_MM_PMM_H
 #define DOS64_KERNEL_MM_PMM_H
 
+#include <stdbool.h>
 #include <stdint.h>
 
 #define PAGE_SIZE 4096ULL
@@ -54,5 +55,14 @@ uint64_t pmm_free_pages(void);
 
 /** Pages of RAM the firmware reported, free or not. */
 uint64_t pmm_total_pages(void);
+
+/** Pages of the largest run of contiguous free pages. */
+uint64_t pmm_largest_run(void);
+
+/**
+ * The free run @p index, in address order, for MEM /FREE.
+ * @return false past the last one.
+ */
+bool pmm_free_run(uint32_t index, uint64_t *base, uint64_t *pages);
 
 #endif  // DOS64_KERNEL_MM_PMM_H

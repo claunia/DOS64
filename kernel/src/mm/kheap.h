@@ -41,4 +41,7 @@ void kfree(void *pointer);
 /** Bytes currently allocated from the kernel heap. */
 size_t kheap_bytes_in_use(void);
 
+/** Pages the kernel heap holds, used or not. */
+size_t kheap_pages(void);
+
 #endif  // DOS64_KERNEL_MM_KHEAP_H

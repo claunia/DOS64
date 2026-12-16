@@ -87,3 +87,5 @@ void kfree(void *pointer)
 }
 
 size_t kheap_bytes_in_use(void) { return kernel_heap.bytes_in_use; }
+
+size_t kheap_pages(void) { return kernel_heap.pages_in_use; }

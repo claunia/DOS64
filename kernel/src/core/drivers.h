@@ -28,11 +28,28 @@
 
 #include <stdint.h>
 
+/** A driver that stayed loaded, as MEM lists it. */
+typedef struct loaded_driver
+{
+    struct loaded_driver *next;      ///< In the order they were loaded.
+    char                  name[64];  ///< The file name, without its directory.
+    char                  path[260];
+    char                  arguments[128];
+    uint64_t              base;
+    uint64_t              pages;
+} loaded_driver;
+
 /**
  * Loads the driver at @p path, with what followed it on its line, and runs its entry point. 0 when it stays loaded,
  * otherwise a negated DOS64_E_* code.
  */
 int64_t driver_load(const char *path, const char *arguments);
+
+/** Driver @p index of those loaded, in the order they were loaded; NULL past the last. */
+const loaded_driver *driver_at(unsigned index);
+
+/** The loaded driver whose image holds @p address, or NULL. */
+const loaded_driver *driver_owning(const void *address);
 
 /** Registers DOS64_SYS_LOAD_DRIVER. */
 void drivers_init(void);

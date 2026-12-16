@@ -79,6 +79,7 @@ dos64_add_kernel_image(kernel
     src/proc/ioctl.c
     src/proc/memory.c
     src/proc/process.c
+    src/proc/sysinfo.c
     src/proc/system.c
     src/proc/time.c
     src/proc/umem.c

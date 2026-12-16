@@ -128,3 +128,32 @@ void pmm_free(uint64_t physical, uint64_t pages)
 uint64_t pmm_free_pages(void) { return free_runs.free_pages; }
 
 uint64_t pmm_total_pages(void) { return total_pages; }
+
+uint64_t pmm_largest_run(void)
+{
+    uint64_t flags   = cpu_save_flags_and_disable();
+    uint64_t largest = 0;
+
+    for(uint32_t i = 0; i < free_runs.count; i++)
+        if(free_runs.runs[i].pages > largest) largest = free_runs.runs[i].pages;
+
+    cpu_restore_flags(flags);
+
+    return largest;
+}
+
+bool pmm_free_run(uint32_t index, uint64_t *base, uint64_t *pages)
+{
+    uint64_t flags = cpu_save_flags_and_disable();
+    bool     found = index < free_runs.count;
+
+    if(found)
+    {
+        *base  = free_runs.runs[index].base;
+        *pages = free_runs.runs[index].pages;
+    }
+
+    cpu_restore_flags(flags);
+
+    return found;
+}

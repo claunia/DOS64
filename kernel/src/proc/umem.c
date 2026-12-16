@@ -304,3 +304,20 @@ uint64_t umem_free_owner(uint64_t owner)
 
     return freed;
 }
+
+bool umem_at(uint64_t index, umem_block *block)
+{
+    for(region *r = regions; r; r = r->next)
+    {
+        if(index--) continue;
+
+        block->address = usable(r);
+        block->pages   = r->pages - (r->flags & UMEM_GUARD ? 1 : 0);
+        block->owner   = r->owner;
+        block->flags   = r->flags;
+
+        return true;
+    }
+
+    return false;
+}

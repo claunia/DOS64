@@ -76,6 +76,35 @@ void process_keep(process *p)
     residents        = p;
 }
 
+process *process_at(uint64_t index)
+{
+    uint64_t count = 0, running = 0;
+
+    for(process *p = residents; p; p = p->next_resident) count++;
+
+    // The list has the latest first.
+    if(index < count)
+    {
+        process *p = residents;
+
+        for(uint64_t i = count - 1 - index; i; i--) p = p->next_resident;
+
+        return p;
+    }
+
+    index -= count;
+
+    for(process *p = current; p; p = p->parent) running++;
+
+    if(index >= running) return NULL;
+
+    process *p = current;
+
+    for(uint64_t i = running - 1 - index; i; i--) p = p->parent;
+
+    return p;
+}
+
 /** Bytes of an environment block, its final empty string included. */
 static size_t environment_length(const char *environment)
 {
