@@ -38,20 +38,6 @@
 
 static unsigned columns, rows;
 
-static void screen_size(void)
-{
-    dos64_video_mode mode;
-
-    columns = 80;
-    rows    = 25;
-
-    if(dos64_video_get_mode(&mode) >= 0 && mode.columns && mode.rows)
-    {
-        columns = mode.columns;
-        rows    = mode.rows;
-    }
-}
-
 static uint16_t cell_at(int row, int column)
 {
     uint16_t cell = 0;
@@ -161,7 +147,7 @@ static int cmd_drawbox(const char *arguments)
     static const char usage_text[] =
         "DRAWBOX ulrow ulcol lrrow lrcol style [BRIght] [BLInk] fg ON [BRIght] bg [FILl bg] [ZOOm] [SHAdow]";
 
-    screen_size();
+    screen_size(&columns, &rows);
 
     for(int i = 0; i < 5; i++)
         if(!number(&p, &values[i], NULL)) return usage(usage_text);
@@ -297,7 +283,7 @@ static int draw_line(const char *arguments, bool vertical)
     static const char usage_v[]  = "DRAWVLINE row column len style [BRIght] [BLInk] fg ON [BRIght] bg";
     const char       *usage_text = vertical ? usage_v : usage_h;
 
-    screen_size();
+    screen_size(&columns, &rows);
 
     if(!number(&p, &row, NULL) || !number(&p, &column, NULL) || !number(&p, &length, NULL) ||
        !number(&p, &style, NULL) || style < 1 || style > 2 || length < 1 || !colors_at(&p, &colors) || *skip_blanks(p))
@@ -361,7 +347,7 @@ static int cmd_screen(const char *arguments)
     int         row, column;
     long        dummy;
 
-    screen_size();
+    screen_size(&columns, &rows);
 
     // The text is what follows the two numbers.
     text = arguments;
@@ -384,7 +370,7 @@ static int put_text(const char *arguments, bool down)
     long         dummy;
     shell_colors colors;
 
-    screen_size();
+    screen_size(&columns, &rows);
 
     // Where the text is: after the numbers and the colours.
     number(&text, &dummy, NULL);

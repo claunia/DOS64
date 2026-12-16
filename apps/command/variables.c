@@ -100,20 +100,6 @@ static bool cursor(unsigned *row, unsigned *column)
     return dos64_video_get_cursor(0, row, column, &shape) >= 0;
 }
 
-static void screen_size(unsigned *columns, unsigned *rows)
-{
-    dos64_video_mode mode;
-
-    *columns = 80;
-    *rows    = 25;
-
-    if(dos64_video_get_mode(&mode) >= 0 && mode.columns && mode.rows)
-    {
-        *columns = mode.columns;
-        *rows    = mode.rows;
-    }
-}
-
 static int attribute_at_cursor(void)
 {
     unsigned row, column;

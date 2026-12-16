@@ -197,65 +197,6 @@ static int cmd_dirhistory(const char *arguments) { return history_command(argume
 
 // ----- The windows
 
-typedef struct
-{
-    unsigned  top, left, width, height;  ///< Inside the frame.
-    uint16_t *saved;
-} window;
-
-static void put_cell(unsigned row, unsigned column, char c, uint8_t attribute)
-{
-    uint16_t cell = (uint16_t)((uint8_t)c | attribute << 8);
-
-    dos64_video_write_cells(row, column, &cell, 1);
-}
-
-static bool window_open(window *w, const char *title, unsigned columns, unsigned rows)
-{
-    w->width  = columns > 50 ? 48 : columns - 4;
-    w->height = rows > 12 ? rows / 2 : rows - 4;
-    w->top    = 1;
-    w->left   = columns - w->width - 2;
-
-    size_t cells = (size_t)(w->width + 2) * (w->height + 2);
-
-    w->saved = malloc(cells * sizeof(uint16_t));
-
-    if(!w->saved) return false;
-
-    for(unsigned r = 0; r < w->height + 2; r++)
-        dos64_video_read_cells(w->top - 1 + r, w->left - 1, w->saved + (size_t)r * (w->width + 2), w->width + 2);
-
-    // The frame, in the line drawing characters of code page 437.
-    const uint8_t frame = 0x1F;
-
-    for(unsigned r = 0; r < w->height + 2; r++)
-    {
-        unsigned row  = w->top - 1 + r;
-        bool     edge = r == 0 || r == w->height + 1;
-
-        put_cell(row, w->left - 1, (char)(r == 0 ? 0xDA : r == w->height + 1 ? 0xC0 : 0xB3), frame);
-        put_cell(row, w->left + w->width, (char)(r == 0 ? 0xBF : r == w->height + 1 ? 0xD9 : 0xB3), frame);
-
-        for(unsigned c = 0; c < w->width; c++) put_cell(row, w->left + c, (char)(edge ? 0xC4 : ' '), frame);
-    }
-
-    size_t length = strlen(title);
-
-    for(size_t i = 0; i < length && i + 2 < w->width; i++)
-        put_cell(w->top - 1, w->left + (unsigned)((w->width - length) / 2 + i), title[i], frame);
-
-    return true;
-}
-
-static void window_close(window *w)
-{
-    for(unsigned r = 0; r < w->height + 2; r++)
-        dos64_video_write_cells(w->top - 1 + r, w->left - 1, w->saved + (size_t)r * (w->width + 2), w->width + 2);
-
-    free(w->saved);
-}
-
 static bool starts_with(const char *line, const char *prefix)
 {
     for(; *prefix; prefix++, line++)
@@ -270,18 +211,15 @@ static bool starts_with(const char *line, const char *prefix)
  */
 static bool pick(shell_history *history, const char *title, const char *filter, char *out, size_t size, bool *edit)
 {
-    dos64_video_mode mode;
-    unsigned         columns = 80, rows = 25, row, column, shape;
-    window           w;
-    bool             picked = false;
+    unsigned columns, rows, row, column, shape;
+    popup    w;
+    bool     picked = false;
 
-    if(dos64_video_get_mode(&mode) >= 0 && mode.columns && mode.rows)
-    {
-        columns = mode.columns;
-        rows    = mode.rows;
-    }
+    screen_size(&columns, &rows);
 
-    if(!window_open(&w, title, columns, rows)) return false;
+    unsigned width = columns > 50 ? 48 : columns - 4, height = rows > 12 ? rows / 2 : rows - 4;
+
+    if(!popup_open(&w, title, 1, columns - width - 2, height, width, 0x1F)) return false;
 
     dos64_video_get_cursor(0, &row, &column, &shape);
     dos64_video_cursor_shape(0, 0, 1);
@@ -314,7 +252,7 @@ static bool pick(shell_history *history, const char *title, const char *filter, 
             {
                 char ch = c < strlen(text + skip) ? text[skip + c] : ' ';
 
-                put_cell(w.top + r, w.left + c, ch, i == selected ? 0x71 : 0x1F);
+                popup_put(w.top + r, w.left + c, ch, i == selected ? 0x71 : 0x1F);
             }
         }
 
@@ -369,7 +307,7 @@ static bool pick(shell_history *history, const char *title, const char *filter, 
     }
 
     free(shown);
-    window_close(&w);
+    popup_close(&w);
     dos64_video_set_cursor(row, column, 0);
     dos64_video_cursor_shape(13, 14, 0);
 

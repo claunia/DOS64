@@ -191,6 +191,25 @@ void directory_leaving(void);
 bool history_window(const char *filter, char *out, size_t size, bool *edit);
 bool directory_window(char *out, size_t size, bool *edit);
 
+// ----- Popup windows
+
+/** The text screen's size. */
+void screen_size(unsigned *columns, unsigned *rows);
+
+/** A framed area of the screen; top, left, width and height are inside the frame. */
+typedef struct
+{
+    unsigned  top, left, width, height;
+    uint8_t   attribute;
+    uint16_t *saved;  ///< What was under it.
+} popup;
+
+/** Opens @p w, saving what is under it, with @p title on its top edge. False without memory. */
+bool popup_open(popup *w, const char *title, unsigned top, unsigned left, unsigned height, unsigned width,
+                uint8_t attribute);
+void popup_close(popup *w);
+void popup_put(unsigned row, unsigned column, char c, uint8_t attribute);
+
 // ----- Internal commands.
 
 /** An internal command: it gets what followed its name, with its blanks before it removed. */

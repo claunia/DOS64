@@ -46,6 +46,7 @@ add_executable(command
     main.c
     misccmds.c
     output.c
+    popup.c
     run.c
     settings.c
     syscmds.c
