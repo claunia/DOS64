@@ -179,6 +179,9 @@ extern "C"
  */
 #define DOS64_SYS_UEFI_NEXT_VARIABLE 0x0812
 
+/** (dos64_config_info *): what CONFIG.SYS set. */
+#define DOS64_SYS_CONFIG_INFO 0x0818
+
 /** (): restarts the computer. */
 #define DOS64_SYS_REBOOT 0x0820
 
@@ -483,6 +486,30 @@ extern "C"
     {
         uint8_t data[8192];
     } dos64_video_state;
+
+    /// SWITCHES= in CONFIG.SYS.
+#define DOS64_SWITCH_F 0x01  ///< /F: no pause after "Starting DOS64".
+#define DOS64_SWITCH_N 0x02  ///< /N: F5 and F8 do nothing.
+#define DOS64_SWITCH_K 0x04  ///< /K: an enhanced keyboard acts as a conventional one.
+#define DOS64_SWITCH_E 0x08  ///< /E: accepted for compatibility.
+#define DOS64_SWITCH_W 0x10  ///< /W: accepted for compatibility.
+
+    /** What CONFIG.SYS set, as DOS64_SYS_CONFIG_INFO gives it. */
+    typedef struct
+    {
+        uint32_t size;  ///< Of this structure, which may grow.
+        uint16_t files;
+        uint16_t buffers;
+        uint8_t  last_drive;  ///< Drive letters: 26 for A: to Z:.
+        uint8_t  break_on;
+        uint8_t  numlock;   ///< 1 on, 0 off, 0xFF left as it was.
+        uint8_t  switches;  ///< DOS64_SWITCH_* bits.
+        uint16_t country;
+        uint16_t code_page;  ///< 0 when COUNTRY gave none.
+        char     country_file[128];
+        char     config[64];  ///< The menu item chosen, as %CONFIG% has it; empty without a menu.
+        char     shell[128];
+    } dos64_config_info;
 
     /// The program header of native programs.
 #define DOS64_PROGRAM_MAGIC "DOS64EXE"

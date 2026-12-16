@@ -83,6 +83,8 @@ static void on_tick(uint64_t ticks)
     flush_queued = work_defer(flush_work, NULL);
 }
 
+uint32_t bcache_size(void) { return buffer_count; }
+
 bool bcache_grow(uint32_t buffers)
 {
     if(buffers <= buffer_count) return true;

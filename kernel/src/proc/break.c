@@ -84,6 +84,8 @@ static int64_t sys_break(syscall_frame *frame)
 
 void break_set(bool on) { checking = on; }
 
+bool break_is_on(void) { return checking; }
+
 void break_init(void)
 {
     syscall_after = after;

@@ -31,18 +31,33 @@
 
 #include "block/bcache.h"
 #include "console/con.h"
+#include "console/keyboard.h"
 #include "core/log.h"
 #include "core/startup.h"
+#include "core/syscall.h"
 #include "fs/drives.h"
 #include "fs/vfs.h"
 #include "mm/kheap.h"
 #include "proc/break.h"
 #include "proc/handles.h"
+#include "proc/process.h"
 #include "proc/syscalls.h"
 
 #define CONFIG_MAX_BYTES (1U << 20)
 #define FILES_MAXIMUM    4096
 #define BUFFERS_MAXIMUM  16384
+
+/** What CONFIG.SYS set, for DOS64_SYS_CONFIG_INFO. */
+static dos64_config_info settings = {.size = sizeof(dos64_config_info), .country = 1, .numlock = 0xFF};
+
+/** Copies a value into a field of @p size bytes, cut short if needed. */
+static void copy_value(char *field, size_t size, const char *value, size_t length)
+{
+    if(length >= size) length = size - 1;
+
+    base_memcpy(field, value, length);
+    field[length] = '\0';
+}
 
 /** Says something on the console and in the log. */
 static void say(const char *format, ...)
@@ -119,6 +134,103 @@ static bool apply(void *context, const config_line *line)
                 break_set(on);
 
             break;
+        case CONFIG_SET:
+        {
+            size_t equals = 0;
+
+            while(equals < line->value_length && line->value[equals] != '=') equals++;
+
+            size_t name_length = equals;
+
+            while(name_length && line->value[name_length - 1] == ' ') name_length--;
+
+            if(!name_length || equals == line->value_length)
+                error_at(line);
+            else if(!process_set_initial_variable(line->value, name_length, line->value + equals + 1,
+                                                  line->value_length - equals - 1))
+                say("Out of environment space");
+
+            break;
+        }
+        case CONFIG_COUNTRY:
+        {
+            // COUNTRY=country[,[code page][,file]]
+            const char *v = line->value, *end = line->value + line->value_length;
+            unsigned    fields[2] = {0, 0};
+            int         field     = 0;
+            bool        ok        = v < end;
+
+            for(; v < end && field < 2; v++)
+            {
+                if(*v == ',')
+                {
+                    field++;
+                    continue;
+                }
+
+                if(*v < '0' || *v > '9' || fields[field] > 9999)
+                {
+                    ok = false;
+                    break;
+                }
+
+                fields[field] = fields[field] * 10 + (unsigned)(*v - '0');
+            }
+
+            if(!ok || fields[0] == 0 || fields[0] > 999)
+            {
+                error_at(line);
+                break;
+            }
+
+            settings.country   = (uint16_t)fields[0];
+            settings.code_page = (uint16_t)fields[1];
+
+            if(v < end) copy_value(settings.country_file, sizeof(settings.country_file), v, (size_t)(end - v));
+
+            break;
+        }
+        case CONFIG_NUMLOCK:
+            if(!config_on_off(line, &on))
+            {
+                error_at(line);
+                break;
+            }
+
+            settings.numlock = on;
+            keyboard_set_locks((keyboard_shift_flags() & (KBD_SCROLL_LOCK | KBD_CAPS_LOCK)) | (on ? KBD_NUM_LOCK : 0));
+            break;
+        case CONFIG_SWITCHES:
+            for(size_t i = 0; i < line->value_length; i++)
+            {
+                char c = line->value[i];
+
+                if(c == ' ' || c == '/') continue;
+
+                switch(c & ~0x20)
+                {
+                    case 'F':
+                        settings.switches |= DOS64_SWITCH_F;
+                        break;
+                    case 'N':
+                        settings.switches |= DOS64_SWITCH_N;
+                        break;
+                    case 'K':
+                        settings.switches |= DOS64_SWITCH_K;
+                        break;
+                    case 'E':
+                        settings.switches |= DOS64_SWITCH_E;
+                        break;
+                    case 'W':
+                        settings.switches |= DOS64_SWITCH_W;
+                        break;
+                    default:
+                        error_at(line);
+                        return true;
+                }
+            }
+
+            break;
         case CONFIG_STACKS:
         case CONFIG_DOS:
             // Nothing to do in a 64-bit system: there are no interrupt stacks to give, nor memory below 1 MiB.
@@ -135,8 +247,21 @@ static bool apply(void *context, const config_line *line)
     return true;
 }
 
+static int64_t sys_config_info(syscall_frame *frame)
+{
+    settings.files      = (uint16_t)sft_size();
+    settings.buffers    = (uint16_t)bcache_size();
+    settings.last_drive = (uint8_t)drive_last();
+
+    settings.break_on = break_is_on();
+
+    return user_write((void *)SYSCALL_ARG0(frame), &settings, sizeof(settings));
+}
+
 void startup_config(void)
 {
+    syscall_register(DOS64_SYS_CONFIG_INFO, sys_config_info);
+
     int boot = drives_boot();
 
     if(boot < 0) return;
