@@ -328,13 +328,13 @@ procedure in [FreeDOS-based programs](#freedos-based-programs). This applies to 
 - [x] `KEYB`: the layouts of FreeDOS's own code pages (Armenian, Azeri, Georgian, Kazakh, Kyrgyz, Mongolian, Tajik,
       Turkmen, Uzbek, Vietnamese, the 30000 series and the rest that only CPIDOS's fonts define), once their Unicode
       tables are written from those fonts and the layouts' documentation, as no published mapping has them (D051)
-- [ ] Code pages: the 267 bytes of FreeDOS's code pages that are letters Unicode has no character for (777, 778,
+- [x] Code pages: the 267 bytes of FreeDOS's code pages that are letters Unicode has no character for (777, 778,
       30003, 30005, 30016, 30029, 30030 and others, `APPROXIMATE` in `tools/nls/codepages.py`), undefined for now,
       which would need a byte to stand for a letter and its combining marks; the few whose character the font cannot
       tell (777 and 778's CBh, theta or capital theta, 778's C2h, reversed open e or open e, 30027's F4h and F6h,
       u with caron or breve, 30012's CFh, Cyrillic I or a dotted I); FreeDOS's versions of 852, 853, 856, 857 and
       869, whose fonts add the euro sign and a few symbols lib/nls's tables lack, and 1125, whose font has ÷ and ±
-      at FAh and FBh; and the Azeri layout's Shift+I and Shift with the dotless i's key, swapped in 60258 (D051)
+      at FAh and FBh; and the Azeri layout's Shift+I and Shift with the dotless i's key, swapped in 60258 (D051, D059)
 - [x] `KEYB`: keys beyond F12 in layouts (the Japanese keyboard's Hiragana, Henkan and Muhenkan keys, with which Kana
       Lock is turned on and off), keys' release lines, and switching submappings with the `!120` commands (D055)
 - [x] Code page 864 (Arabic) with country 785, and the double-byte code pages 932, 936, 949 and 950 with their DBCS

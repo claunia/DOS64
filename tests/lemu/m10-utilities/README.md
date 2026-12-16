@@ -691,7 +691,7 @@ key types.
    `C:\DOS64\EGA6.CPI`. `KEYB HY`: Q and W type `q` and `w`; after Alt+Right Shift they type `փ` and `բ`, and
    Shift+Q `Փ`; Alt+Left Shift goes back.
 2. **Azeri.** `COUNTRY=994`: code page 60258, from `EGA6.CPI`. `ECHO INFO DIR` shows a plain I, as the kernel puts
-   ASCII's I back in place. `KEYB AZ`: the comma key types `ı` and Shift with it `İ`; Shift+I types `I`; after
+   ASCII's I back in place. `KEYB AZ`: the comma key types `ı` and Shift with it `I`; Shift+I types `İ` (D059); after
    Alt+Right Shift, Q and W type `й` and `ц`.
 3. **Georgian.** `COUNTRY=995`: code page 59829. `KEYB KA`, then Alt+Right Shift: Q, W and E type Georgian letters
    (`ღ`, `წ`, `ე`).
@@ -765,3 +765,21 @@ file: `T.BAT` with `KEYSTACK @79 147 250 130 160` (End, `日` and `あ` in Shift
    `中`; File > Save writes it in GBK (`D6 D0`). The same with `COUNTRY=082`, `CHCP 949`, `KEYSTACK @79 199 209` and
    `UHC.TXT` types `한` (`C7 D1`), and with `COUNTRY=088`, `CHCP 950`, `KEYSTACK @79 164 164` and `BIG5.TXT`, `中`
    (`A4 A4`).
+
+## Letters with marks in FreeDOS's code pages
+
+Each step sets `COUNTRY=` in `C:\CONFIG.SYS`, restarts and selects the code page with `MODE CON CP SELECT`. The text
+files are copied to `C:\` with mtools: one in UTF-8, written once in NFC and once in NFD, and one in the code page.
+
+1. **Lithuanian accented.** `COUNTRY=370`, `MODE CON CP SELECT=777`. `TYPE` of a UTF-8 file with `ą́ ą̃ L̃ į̇̃ ė̃`, in
+   NFC and in NFD, and of a file with the bytes 89h, B5h, A6h, E7h and 8Bh: the three lines show the same five
+   glyphs. `ECHO x > ą́L̃.TXT` and `ECHO y > ą̃.TXT` (in NFD) in a UTF-8 batch file, then `DIR`: the names show with
+   their marks, and the aliases on the disk are `ED A6 ~1` and `BD ~1`.
+2. **Beninese.** `COUNTRY=229`, `MODE CON CP SELECT=30027`. `TYPE` of `ɛ̆ Ɛ̆ ɔ̆ Ɔ̆ ŭ Ŭ ẹ̀ ɔ́` in UTF-8 and of the bytes
+   E7h E8h FCh FDh F4h F6h 84h ECh show the same glyphs, breves on all six. `ECHO z > Ɛ̆Ŭ.TXT` makes an 8.3 name that
+   `DIR` shows, and `TYPE ɛ̆ŭ.txt` finds it in lower case. `KEYB BN`: Shift with the ù key (the breve dead key) and
+   then the open e key, U, the open o key and Shift+U type `ɛ̆ŭɔ̆Ŭ`.
+3. **Azeri.** `COUNTRY=994` (code page 60258), `KEYB AZ`: Shift+I types `İ`, the comma key `ı`, Shift with it `I`.
+4. **FreeDOS's fonts of IBM's code pages.** `COUNTRY=048` (852; the kernel log says its font came from
+   `C:\DOS64\EGA.CPI`): `TYPE` of `€ ÷ ±` in UTF-8 shows `€ ÷ ?`, and the byte AAh shows `€`. `COUNTRY=380` with
+   `MODE CON CP SELECT=1125`: the same file shows `? ÷ ±`, and the bytes FAh and FBh `÷ ±`.

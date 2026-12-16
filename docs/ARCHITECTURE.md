@@ -941,15 +941,16 @@ Bytes 0x00-0x7F stay ASCII in every code page, 864 included.
   names. Letters Unicode has no character for (vowels with a tone and an underline in 30003, 30005, 30029 and 30030,
   Cyrillic letters with a macron in 30016, the accented Lithuanian of 777 and 778, 267 bytes in all) are given the
   letter without their marks by DOSBox Staging; DOS64 leaves them undefined, so that every character has one byte
-  and text converts back to its bytes, and the layouts cannot type them. Code page 60258's font has Azeri's dotted
-  capital I on 49h and the I at F2h, which DOS64, keeping 49h ASCII, gives the dotted capital I; the kernel swaps
-  the two glyphs when it loads the font. FreeDOS's Azeri layout, made for the font's order, therefore types I with
-  Shift and the I key and the dotted capital I with Shift and the dotless i's key, the other way round from an Azeri
-  keyboard, as a layout's record cannot give Shift+I the dotted I in 60258 and the plain one in 58210. The private
-  code points DOSBox Staging gives the Polish zloty sign and a few Cyrillic letters Unicode lacks are kept. Code
-  page 856 comes from Python. All the FreeDOS layouts but LT 210, whose file has a mistake, are in `KEYBOARD.SYS`
-  now, with these code pages' fonts in `\DOS64`; FreeDOS's own versions of 852, 853, 856, 857 and 869, whose fonts
-  add the euro sign, are still read with the standard tables.
+  and text converts back to its bytes, and the layouts cannot type them (D059 makes them a letter and its marks).
+  Code page 60258's font has Azeri's dotted capital I on 49h and the I at F2h, which DOS64, keeping 49h ASCII, gives
+  the dotted capital I; the kernel swaps the two glyphs when it loads the font. FreeDOS's Azeri layout, made for the
+  font's order, therefore types I with Shift and the I key and the dotted capital I with Shift and the dotless i's
+  key, the other way round from an Azeri keyboard, as a layout's record cannot give Shift+I the dotted I in 60258 and
+  the plain one in 58210 (D059 swaps them when the layout is built). The private code points DOSBox Staging gives the
+  Polish zloty sign and a few Cyrillic letters Unicode lacks are kept. Code page 856 comes from Python. All the
+  FreeDOS layouts but LT 210, whose file has a mistake, are in `KEYBOARD.SYS` now, with these code pages' fonts in
+  `\DOS64`; FreeDOS's own versions of 852, 853, 856, 857 and 869, whose fonts add the euro sign, are still read with
+  the standard tables (D059 follows their fonts).
 
 - **Double-byte code pages:** 932, 936, 949 and 950 are in `nls_codepages[]` like the others, with their lead byte
   ranges (`nls_codepage.lead_bytes`, a field added at the end so that existing code keeps working: their single bytes
@@ -1143,6 +1144,56 @@ together on the 1.44 MB floppy image. `tools/nls/gen_codepages.py` puts each cod
 count is the array's size. The loader compiles `codepages.c` again with `NLS_ONLY_CODEPAGE` 437 (`boot/src/codepage.c`):
 as that object defines `nls_codepages` and `nls_codepage_count`, the only symbols lib/nls's `codepages.c` has, the
 linker never takes that object from the library. The loader is 53 KB smaller, and the floppy has about 52 KB free.
+
+### D059: A byte of a code page may stand for a letter and its combining marks
+
+2026-12-16. FreeDOS's own code pages have 274 letters with marks that Unicode has no character for: 777 and 778's
+accented Lithuanian, the vowels with tones and an underline of 30003, 30005, 30029 and 30030, 30016's Cyrillic letters
+with a macron, the African 30022 to 30027 and others. D051 left them undefined; each of those bytes now stands for a
+letter and its combining marks, which DOSBox Staging's mapping gives and which were checked glyph by glyph against the
+fonts (`tools/nls/check_codepages.py` counts them apart). `nls_codepage.sequences` lists them, the byte, its count of
+characters and the characters, in NFC and then in NFD when that differs, about 4 KB for all code pages; `to_unicode`
+keeps U+FFFD for them, so `nls_byte_to_unicode` and the code that takes one character a byte (sorting, the text
+filters) are unchanged.
+
+- **To Unicode:** `nls_byte_to_characters` gives the NFC, at most `NLS_SEQUENCE_MAX` (4) characters and 6 bytes of
+  UTF-8, which `nls_codepage_to_utf8`, short names (`FS_SHORT_UTF8`, and `dos64_find_data.short_name`, now 78 bytes),
+  CON's typed keys and line input, COMMAND's lines in the code page (D057) and EDIT's files read.
+- **From Unicode:** `nls_characters_to_byte` takes the longest letter with marks, in NFC or NFD, that a byte stands
+  for, or the first character's byte; `nls_codepage_encode_utf8` does it for UTF-8 text, for short names, aliases,
+  patterns, labels and EDIT's code page files. Other forms of the same letter (marks in another order, precomposed
+  letters written decomposed when no sequence has them) still take the letter's byte, and their marks none.
+- **The console:** CON shows a letter and the marks after it as their byte. A letter that may begin one, at the end of
+  a write, waits for the next write with its marks, as a cut UTF-8 sequence does (D053), and is shown when another
+  write comes, when the program waits for a key or when another program runs (`nls_console_flush` now converts it).
+- **Upper case:** a sequence's upper case is its letter's with the same marks; `nls_unicode_upper` now folds the
+  Latin Extended-B, Latin Extended Additional, African and IPA letters these code pages have, so that `ɛ̆.txt` finds
+  `Ɛ̆.TXT`.
+- **Keyboard layouts:** a key or dead key whose byte stands for a sequence is kept in `KEYBOARD.SYS` as a string of its
+  characters, which lib/kbd turns back into the byte; `KBD_STRINGS_MAX` is 64, for LT's 777 and 778 submappings.
+
+Where the font shows another letter than the mapping, the font wins as in D051: 30016's Mansi vowels with a macron
+are Cyrillic letters and a macron rather than the Latin letters, 30019's iotified E has its dot, 30030's F7h is z
+with a breve (the mapping's comment says so; its code says e with acute), and 30006's C5h is A with breve without the
+mapping's dot. 58335's 97h, a second u with grave, stays undefined. No byte is a letter without any decomposition.
+
+The glyphs the font cannot tell apart were decided from FreeDOS's own files. 30027's breve-like marks on u, open e and
+open o are breves: FreeDOS's Beninese layout (`BN.KEY`, documented in `ENHANCED.TXT`) types F4h, F6h, E7h, E8h, FCh
+and FDh with its breve dead key, with the other vowels' breves, so they are ŭ, Ŭ and open e and o with a breve, where
+the mapping has carons and an open o. CPIDOS's history says 777 and 778's C2h was redrawn as the reversed open e, which
+both keep; their CBh is the small theta of the IPA these code pages carry, as the mapping has; and 30012's CFh is the
+Ukrainian I, the "latin-like i/I" of the RX layout's documentation (`RUSSIA.TXT`), as the mapping has.
+
+FreeDOS's fonts of IBM's code pages, which are those DOS64 loads (852 from `EGA.CPI`, the others from their only
+file), differ from IBM's tables, and lib/nls now follows them: the euro sign at 852's AAh (IBM's not sign), 856's ADh,
+857's D5h and 869's 87h; 853's euro, cent, yen, lira and spesmilo signs, plus-minus sign and middle dot; 856's new
+shekel sign at 9Fh; and 1125's division and plus-minus signs at FAh and FBh (IBM's middle dot and square root).
+
+Code page 60258's font has Azeri's dotted capital I at 49h and the I at F2h, which the kernel swaps (D051). FreeDOS's
+layouts that list 60258 type the font's bytes, so lib/kbd swaps 49h and F2h in what they type in 60258
+(`nls_codepage_moved_ascii`): AZ types the dotted capital I with Shift and the I key and the I with Shift and the
+dotless i's key, as an Azeri keyboard does, and is unchanged in 58210. COUNTRY.SYS gives Lithuania 777 and 778 and has
+Benin (229, code page 30027), so that `MODE CON CP SELECT` and `CHCP` reach them.
 
 ### D062: CONFIG.SYS is read in the code page of the COUNTRY line that applies, which is selected first
 
