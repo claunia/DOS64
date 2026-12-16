@@ -219,8 +219,8 @@ may be read as a reference for behaviour, switches and messages (decision D032);
 - [x] Batch file execution (`.BAT`) with labels and `%0`-`%9`
 - [x] `.BTM` files (loaded in memory)
 - [ ] Aliases, including multi-command and keystroke aliases
-- [ ] Command line editing, history, history window and filename completion
-- [ ] Directory history
+- [x] Command line editing, history, history window and filename completion
+- [x] Directory history
 - [ ] `4DOS.INI` parsing and options
 - [ ] `DESCRIPT.ION` file descriptions
 - [ ] Switches `/P`, `/C`, `/K`, `/E`, `/F`, `/L`, `/Y`
@@ -230,7 +230,7 @@ may be read as a reference for behaviour, switches and messages (decision D032);
 ### Internal commands
 
 - [ ] `?`, `ALIAS`, `UNALIAS`, `ATTRIB`, `BEEP`, `BREAK`, `CALL`, `CANCEL`, `QUIT`
-- [ ] `CD`/`CHDIR`, `CDD`, `MD`/`MKDIR`, `RD`/`RMDIR`, `PUSHD`, `POPD`, `DIRS`, `DIRHISTORY`
+- [x] `CD`/`CHDIR`, `CDD`, `MD`/`MKDIR`, `RD`/`RMDIR`, `PUSHD`, `POPD`, `DIRS`, `DIRHISTORY`
 - [ ] `CHCP`, `CLS`, `COLOR`, `CTTY`, `DATE`, `TIME`, `TIMER`, `DELAY`
 - [ ] `COPY` (including concatenation, `/S`, `/U`, `/R` and the rest of the switches)
 - [x] `DEL`/`ERASE`, `MOVE`, `REN`/`RENAME`
