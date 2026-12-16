@@ -20,6 +20,7 @@
 # UEFI loader, installed as \EFI\BOOT\BOOTX64.EFI.
 
 dos64_add_efi_application(bootx64
+    src/codepage.c
     src/config.c
     src/efi.c
     src/exit.c

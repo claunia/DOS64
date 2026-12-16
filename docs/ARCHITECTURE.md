@@ -1123,3 +1123,13 @@ whole in UTF-8 when a description changes. Bytes copied as they are stay as they
 do not convert what they move, nor does `@INIWRITE` the lines of the file it does not change. Text that COMMAND shows
 or searches rather than runs (`TYPE`, `LIST`, `FFIND`, the file handle functions) is not converted either. The kernel's
 own uses of CONFIG.SYS (`DEVICE`, `INSTALL`) still take its bytes as they are.
+
+### D058: The loader builds in code page 437's table alone
+
+2026-12-16. The loader links lib/fs, and through it lib/nls, to read its volume, which it does in code page 437 only
+(`boot/src/volume.c`). With the 99 code pages lib/nls has (D051, D055) the loader and the kernel no longer fitted
+together on the 1.44 MB floppy image. `tools/nls/gen_codepages.py` puts each code page's tables in
+`codepages.c` behind `NLS_HAS(number)`, true for every code page unless `NLS_ONLY_CODEPAGE` names one, and the table
+count is the array's size. The loader compiles `codepages.c` again with `NLS_ONLY_CODEPAGE` 437 (`boot/src/codepage.c`):
+as that object defines `nls_codepages` and `nls_codepage_count`, the only symbols lib/nls's `codepages.c` has, the
+linker never takes that object from the library. The loader is 53 KB smaller, and the floppy has about 52 KB free.
