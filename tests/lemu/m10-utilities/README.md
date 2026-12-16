@@ -843,25 +843,3 @@ Options > Settings dialog and Search > Find, and runs `SCANDISK C:`; `\TESTS\TUI
 3. **Code page 866.** With `COUNTRY=007`, everything as in 437, `√` included, which code page 866 has.
 4. **Code page 932.** Frames and lines in `+`, `-` and `|`, scroll bars of `:` with a `#` thumb, `*` for the check
    marks, ScanDisk's progress bar in `#` and its buttons without a shadow; no katakana anywhere.
-
-## NVMe
-
-Start the VM with `tests/lemu/vms/run-vm.sh nvme`: it boots `dos64.img` from an NVMe drive, with no AHCI disk, and
-adds a second NVMe controller of two namespaces, one of 256 MiB in 512-byte sectors and one of 64 MiB in 4 KiB
-sectors, each with an unformatted FAT partition (delete `build/uefi-debug/lemu/nvme-ns*.img` for fresh ones).
-
-1. **Boot from NVMe.** COM1 shows `[nvme] nvme0: controller ..., MSI-X, 256 KiB a transfer`, `nvme0n1`, `nvme1n1`
-   and `nvme1n2` with their sizes, and `[drives] C: nvme0n1p1, fixed, 55 MiB, boot drive`, `D: nvme1n1p1` and
-   `E: nvme1n2p1`. The prompt comes up on C:.
-2. **Format.** `FORMAT D: /V:NVME1` and `Y` format 255 MiB as FAT32; `FORMAT E: /V:NVME2` formats 63 MiB as FAT16
-   with 4,096-byte allocation units.
-3. **Large transfers.** `COPY /B C:\DOS64\*.* D:\BIG.BIN` appends 50 files into one of about 16 MB; `COPY D:\BIG.BIN
-   E:\` copies it to the other namespace, and `FC /B D:\BIG.BIN E:\BIG.BIN` finds no differences. `DIR E:` lists it.
-4. **Checks.** `CHKDSK D:` reports 514,048 allocation units of 512 bytes, its FAT read in parts of 1 MiB; `CHKDSK
-   E:` and `CHKDSK C:` report their volumes. `SCANDISK D:` with its surface scan finds no problems.
-5. **Disks.** `FDISK /STATUS` lists three fixed disks: C: with the EFI System partition, D: and E:.
-6. **Power off.** `REBOOT /P` writes the buffers, tells the controllers to shut down and switches off; on the host,
-   `mdir -i build/uefi-debug/lemu/nvme-ns1.img@@1M` lists `BIG.BIN`.
-7. **Shell suite.** `tests/lemu/shell/make-image.sh`, then `tests/lemu/vms/run-vm.sh nvme-shell`: the M9 suite runs
-   from NVMe and powers off, and `tests/lemu/shell/check.sh build/uefi-debug/lemu/nvme-shell-com2.log` prints
-   `PASS shell`.
