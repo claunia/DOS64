@@ -18,7 +18,7 @@
  */
 /**
  * @file copy.c
- * @brief Pieces of XCOPY and REPLACE that do not touch files: dates, paths and exclusion lists.
+ * @brief Pieces of XCOPY and REPLACE that do not touch files: dates, paths, exclusion lists and restart records.
  */
 
 #include <ctype.h>
@@ -205,4 +205,99 @@ bool copy_excluded(const char *const *strings, size_t count, const char *path)
     }
 
     return false;
+}
+
+static const uint8_t restart_magic[8] = {'D', 'O', 'S', '6', '4', 'X', 'Z', 0x1A};
+
+static void put(uint8_t *out, uint64_t value, unsigned bytes)
+{
+    for(unsigned i = 0; i < bytes; i++) out[i] = (uint8_t)(value >> (8 * i));
+}
+
+static uint64_t get(const uint8_t *in, unsigned bytes)
+{
+    uint64_t value = 0;
+
+    for(unsigned i = 0; i < bytes; i++) value |= (uint64_t)in[i] << (8 * i);
+
+    return value;
+}
+
+/** FNV-1a, so that a record torn by a power cut is not taken for a good one. */
+static uint32_t checksum(const uint8_t *in, size_t size)
+{
+    uint32_t hash = 2166136261u;
+
+    for(size_t i = 0; i < size; i++) hash = (hash ^ in[i]) * 16777619u;
+
+    return hash;
+}
+
+size_t copy_restart_encode(const copy_restart *record, uint8_t *out, size_t size)
+{
+    size_t length = strnlen(record->source, COPY_RESTART_PATH);
+
+    if(length == COPY_RESTART_PATH || size < 44 + length) return 0;
+
+    memcpy(out, restart_magic, sizeof(restart_magic));
+    put(out + 8, 1, 4);
+    put(out + 12, length, 4);
+    put(out + 16, record->size, 8);
+    put(out + 24, record->modified.year, 2);
+    out[26] = record->modified.month;
+    out[27] = record->modified.day;
+    out[28] = record->modified.hour;
+    out[29] = record->modified.minute;
+    out[30] = record->modified.second;
+    out[31] = record->modified.hundredths;
+    put(out + 32, record->done, 8);
+    memcpy(out + 40, record->source, length);
+    put(out + 40 + length, checksum(out, 40 + length), 4);
+
+    return 44 + length;
+}
+
+bool copy_restart_decode(const uint8_t *in, size_t size, copy_restart *record)
+{
+    if(size < 44 || memcmp(in, restart_magic, sizeof(restart_magic)) || get(in + 8, 4) != 1) return false;
+
+    uint64_t length = get(in + 12, 4);
+
+    if(length >= COPY_RESTART_PATH || size < 44 + length) return false;
+    if(get(in + 40 + length, 4) != checksum(in, 40 + length)) return false;
+
+    record->size                = get(in + 16, 8);
+    record->modified.year       = (uint16_t)get(in + 24, 2);
+    record->modified.month      = in[26];
+    record->modified.day        = in[27];
+    record->modified.hour       = in[28];
+    record->modified.minute     = in[29];
+    record->modified.second     = in[30];
+    record->modified.hundredths = in[31];
+    record->done                = get(in + 32, 8);
+    memcpy(record->source, in + 40, length);
+    record->source[length] = '\0';
+
+    return true;
+}
+
+uint64_t copy_restart_resume(const copy_restart *saved, const copy_restart *now, uint64_t target_size)
+{
+    if(saved->size != now->size || copy_compare_times(&saved->modified, &now->modified)) return 0;
+    if(strlen(saved->source) != strlen(now->source)) return 0;
+
+    for(const char *a = saved->source, *b = now->source; *a; a++, b++)
+        if(fold(*a) != fold(*b)) return 0;
+
+    // A copy shorter than the record says lost what was written after it: its entry was not brought up to date.
+    if(saved->done > saved->size || saved->done > target_size) return 0;
+
+    return saved->done;
+}
+
+bool copy_restart_name(const char *target, char *out, size_t size)
+{
+    int length = snprintf(out, size, "%s.$XZ", target);
+
+    return length >= 0 && (size_t)length < size;
 }

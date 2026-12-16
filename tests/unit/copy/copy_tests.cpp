@@ -18,8 +18,11 @@
  */
 /**
  * @file copy_tests.cpp
- * @brief Unit tests for lib/copy: dates, paths and exclusion lists.
+ * @brief Unit tests for lib/copy: dates, paths, exclusion lists and restart records.
  */
+
+#include <cstdio>
+#include <cstring>
 
 #include <gtest/gtest.h>
 
@@ -137,4 +140,91 @@ TEST(Copy, Excludes)
     EXPECT_TRUE(copy_excluded(strings, 3, "C:\\PROJECT\\notes.bak"));
     EXPECT_FALSE(copy_excluded(strings, 3, "C:\\PROJECT\\MAIN.C"));
     EXPECT_FALSE(copy_excluded(strings, 0, "C:\\PROJECT\\notes.bak"));
+}
+
+static copy_restart sample()
+{
+    copy_restart record = {};
+
+    record.size     = 100 * 1024 * 1024;
+    record.modified = {2026, 12, 16, 10, 30, 15, 50};
+    record.done     = 8 * 1024 * 1024;
+    snprintf(record.source, sizeof(record.source), "%s", "C:\\DATA\\Big file.bin");
+
+    return record;
+}
+
+TEST(Copy, RestartRecordsRoundTrip)
+{
+    copy_restart record = sample(), read;
+    uint8_t      bytes[COPY_RESTART_BYTES];
+    size_t       size = copy_restart_encode(&record, bytes, sizeof(bytes));
+
+    ASSERT_EQ(size, 44 + strlen(record.source));
+    ASSERT_TRUE(copy_restart_decode(bytes, size, &read));
+    EXPECT_EQ(read.size, record.size);
+    EXPECT_EQ(read.done, record.done);
+    EXPECT_EQ(copy_compare_times(&read.modified, &record.modified), 0);
+    EXPECT_STREQ(read.source, record.source);
+
+    // Too small a buffer.
+    EXPECT_EQ(copy_restart_encode(&record, bytes, 20), 0u);
+}
+
+TEST(Copy, RejectsTornRestartRecords)
+{
+    copy_restart record = sample(), read;
+    uint8_t      bytes[COPY_RESTART_BYTES];
+    size_t       size = copy_restart_encode(&record, bytes, sizeof(bytes));
+
+    EXPECT_FALSE(copy_restart_decode(bytes, size - 1, &read));
+    EXPECT_FALSE(copy_restart_decode(bytes, 10, &read));
+
+    bytes[33] ^= 0x40;
+    EXPECT_FALSE(copy_restart_decode(bytes, size, &read));
+    bytes[33] ^= 0x40;
+
+    bytes[0] = 'X';
+    EXPECT_FALSE(copy_restart_decode(bytes, size, &read));
+}
+
+TEST(Copy, ResumesOnlyTheSameSource)
+{
+    copy_restart saved = sample(), now = sample();
+
+    now.done = 0;
+    EXPECT_EQ(copy_restart_resume(&saved, &now, saved.done), saved.done);
+    EXPECT_EQ(copy_restart_resume(&saved, &now, saved.done + 4096), saved.done);
+
+    // The name's case does not matter.
+    snprintf(now.source, sizeof(now.source), "%s", "c:\\data\\BIG FILE.BIN");
+    EXPECT_EQ(copy_restart_resume(&saved, &now, saved.done), saved.done);
+
+    // The copy lost what the record says it holds.
+    EXPECT_EQ(copy_restart_resume(&saved, &now, saved.done - 1), 0u);
+
+    now = sample();
+    now.size++;
+    EXPECT_EQ(copy_restart_resume(&saved, &now, saved.done), 0u);
+
+    now = sample();
+    now.modified.second++;
+    EXPECT_EQ(copy_restart_resume(&saved, &now, saved.done), 0u);
+
+    now = sample();
+    snprintf(now.source, sizeof(now.source), "%s", "C:\\DATA\\Other.bin");
+    EXPECT_EQ(copy_restart_resume(&saved, &now, saved.done), 0u);
+
+    saved.done = saved.size + 1;
+    now        = sample();
+    EXPECT_EQ(copy_restart_resume(&saved, &now, saved.done), 0u);
+}
+
+TEST(Copy, NamesRestartRecords)
+{
+    char name[32];
+
+    ASSERT_TRUE(copy_restart_name("D:\\BACKUP\\BIG.BIN", name, sizeof(name)));
+    EXPECT_STREQ(name, "D:\\BACKUP\\BIG.BIN.$XZ");
+    EXPECT_FALSE(copy_restart_name("D:\\A\\VERY\\LONG\\PATH\\NAME.BIN", name, 16));
 }

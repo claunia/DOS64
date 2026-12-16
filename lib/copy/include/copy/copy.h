@@ -18,7 +18,7 @@
  */
 /**
  * @file copy.h
- * @brief Pieces of XCOPY and REPLACE that do not touch files: dates, paths and exclusion lists.
+ * @brief Pieces of XCOPY and REPLACE that do not touch files: dates, paths, exclusion lists and restart records.
  */
 
 #ifndef DOS64_COPY_COPY_H
@@ -78,6 +78,40 @@ extern "C"
      * case of ASCII letters. Empty strings exclude nothing.
      */
     bool copy_excluded(const char *const *strings, size_t count, const char *path);
+
+    /** The longest source path a restart record holds, in bytes. */
+#define COPY_RESTART_PATH 1024
+
+    /** The most bytes a restart record takes on disk. */
+#define COPY_RESTART_BYTES (44 + COPY_RESTART_PATH)
+
+    /**
+     * XCOPY /Z's restart record (decision D049): which source a partial copy comes from, and how many of its bytes
+     * the copy is known to hold.
+     */
+    typedef struct
+    {
+        uint64_t  size;                       ///< The source's size.
+        copy_time modified;                   ///< The source's last change.
+        uint64_t  done;                       ///< The bytes of the copy that are on the disk.
+        char      source[COPY_RESTART_PATH];  ///< The source's absolute path.
+    } copy_restart;
+
+    /** Lays @p record out for the disk; returns its bytes, or 0 when it does not fit @p size. */
+    size_t copy_restart_encode(const copy_restart *record, uint8_t *out, size_t size);
+
+    /** Reads a record laid out by copy_restart_encode(); false when it is not one, or is torn. */
+    bool copy_restart_decode(const uint8_t *in, size_t size, copy_restart *record);
+
+    /**
+     * Where a copy of the source @p now describes resumes, given the record @p saved found beside its partial copy
+     * of @p target_size bytes: the bytes saved holds, or 0 to start again when the source is another, has changed,
+     * or the copy is shorter than the record says.
+     */
+    uint64_t copy_restart_resume(const copy_restart *saved, const copy_restart *now, uint64_t target_size);
+
+    /** The name of the restart record of the copy @p target: the copy's name followed by ".$XZ". */
+    bool copy_restart_name(const char *target, char *out, size_t size);
 
 #ifdef __cplusplus
 }
