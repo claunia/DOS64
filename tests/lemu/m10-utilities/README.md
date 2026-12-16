@@ -44,7 +44,11 @@ AUX, which is COM1.
    `BdsDxe: starting Boot0009 "DOS64 (EXSYS)" from HD(1,MBR,...)/\EFI\BOOT\BOOTX64.EFI`, then
    `C: hd1p2 ... boot drive`: the exFAT volume is C:, and the first disk's system D:. `SYS /DEFAULT:0002` gives the
    firmware's own entry back the first place.
-8. `vm-power quit`.
+8. **LABEL.** On a formatted drive D:, `LABEL D:Hello Disk` sets the label (`VOL D:` shows `HELLO DISK`), and
+   `LABEL D:waytoolonglabel` says `Volume label is longer than 11 characters`. `LABEL D:` shows the label and the
+   serial number and asks for a new one; Enter, then `Y` to `Delete current volume label (Y/N)?`, removes it, and
+   `VOL D:` says the volume is unlabeled.
+9. `vm-power quit`.
 
 ## Expected result
 

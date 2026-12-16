@@ -284,7 +284,7 @@ procedure in [FreeDOS-based programs](#freedos-based-programs). This applies to 
 - [x] `SYS`: makes a volume bootable, ESP handling included
 - [x] `SYS`: creates or updates the volume's UEFI `Boot####` entry and can make it the default boot entry in
       `BootOrder` (with a switch to list entries and choose the default)
-- [ ] `LABEL`
+- [x] `LABEL`
 - [ ] `CHKDSK`: FAT and exFAT volume report and checks; it repairs nothing and sends users to `SCANDISK` (D038)
 - [ ] `SCANDISK`
 - [ ] `XCOPY`
