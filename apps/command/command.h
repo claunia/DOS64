@@ -42,22 +42,29 @@
 /** What the shell knows while it runs. */
 typedef struct
 {
-    shell_syntax syntax;
-    int          exit_code;                     ///< %?: of the last program.
-    int          internal_code;                 ///< %_?: of the last internal command.
-    bool         exiting;                       ///< EXIT was given.
-    bool         permanent;                     ///< /P: EXIT does not end this shell.
-    unsigned     eval_min;                      ///< The fewest decimals @EVAL shows.
-    unsigned     eval_max;                      ///< The most decimals @EVAL shows.
-    int          ending;                        ///< %??: how the last program ended (dos64_ending).
-    int          system_error;                  ///< %_syserr: the last error the system gave.
-    char         boot_drive;                    ///< %_boot.
-    bool         in_pipe;                       ///< Reading from a pipe.
-    char         start_directory[PATH_BYTES];   ///< %_startpath.
-    char         command_line[LINE_MAX_BYTES];  ///< %_cmdline: the line being run.
+    shell_syntax  syntax;
+    int           exit_code;                     ///< %?: of the last program.
+    int           internal_code;                 ///< %_?: of the last internal command.
+    bool          exiting;                       ///< EXIT was given.
+    bool          permanent;                     ///< /P: EXIT does not end this shell.
+    unsigned      eval_min;                      ///< The fewest decimals @EVAL shows.
+    unsigned      eval_max;                      ///< The most decimals @EVAL shows.
+    int           ending;                        ///< %??: how the last program ended (dos64_ending).
+    int           system_error;                  ///< %_syserr: the last error the system gave.
+    char          boot_drive;                    ///< %_boot.
+    bool          in_pipe;                       ///< Reading from a pipe.
+    volatile bool interrupted;                   ///< Ctrl-C or Ctrl-Break was pressed: what runs stops.
+    char          start_directory[PATH_BYTES];   ///< %_startpath.
+    char          command_line[LINE_MAX_BYTES];  ///< %_cmdline: the line being run.
 } shell_state;
 
 extern shell_state shell;
+
+/** Takes Ctrl-C and Ctrl-Break for the shell, which stops what it runs rather than ending. */
+void breaks_install(void);
+
+/** Looks for a Ctrl-C typed while the shell runs without using the console; true when there was one. */
+bool break_check(void);
 
 // ----- Output: to standard output or error, with LF made CR LF, as DOS files have it.
 

@@ -79,7 +79,7 @@ static bool type_file(void *context, const char *path, const dos64_find_data *da
 
     state->line = 0;
 
-    while(!state->stop && (got = read(handle, buffer, sizeof(buffer))) > 0)
+    while(!state->stop && !shell.interrupted && (got = read(handle, buffer, sizeof(buffer))) > 0)
     {
         // Text ends at Ctrl-Z.
         char *end = memchr(buffer, 0x1A, (size_t)got);

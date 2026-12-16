@@ -92,7 +92,7 @@ static void line(dir_state *state, const char *format, ...)
 
     out_print("%s\n", text);
 
-    if(!pager_line(&state->page)) state->stop = true;
+    if(!pager_line(&state->page) || shell.interrupted) state->stop = true;
 }
 
 /** @p value with thousands separators. */

@@ -150,7 +150,7 @@ static bool copy_data(copy_state *state, const char *source, const char *target,
     bool    ok     = buffer != NULL;
     bool    ended  = false;
 
-    while(ok && !ended && (got = read(input, buffer, 65536)) > 0)
+    while(ok && !ended && !shell.interrupted && (got = read(input, buffer, 65536)) > 0)
     {
         // Text ends at Ctrl-Z.
         char *end = state->ascii ? memchr(buffer, 0x1A, (size_t)got) : NULL;

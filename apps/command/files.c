@@ -258,7 +258,7 @@ static long each_in(const char *directory, const char *pattern, const file_selec
         dos64_find_close(handle);
     }
 
-    for(size_t i = 0; i < matches.count && !*stop; i++)
+    for(size_t i = 0; i < matches.count && !*stop && !shell.interrupted; i++)
     {
         char path[PATH_BYTES];
 

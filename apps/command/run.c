@@ -217,6 +217,9 @@ static int run_program(const char *path, const char *arguments)
     shell.exit_code = (int)(result & 0xFF);
     shell.ending    = (int)((result >> 8) & 0xFF);
 
+    // A program ended by Ctrl-C stops the line, and asks to cancel a batch file.
+    if(shell.ending == DOS64_ENDED_CTRL_C) shell.interrupted = true;
+
     return shell.exit_code;
 }
 
@@ -561,9 +564,26 @@ static int run_pipe(const shell_node *node)
 /** The jumps counted when the line started: a GOTO, QUIT or RETURN ends the rest of the line. */
 static unsigned line_jumps;
 
+static int on_break(void)
+{
+    shell.interrupted = true;
+
+    return 1;
+}
+
+void breaks_install(void) { dos64_set_handler(DOS64_HANDLER_CTRL_C, (void *)on_break); }
+
+bool break_check(void)
+{
+    // A console call lets the system find a Ctrl-C waiting, and call on_break.
+    dos64_console_status();
+
+    return shell.interrupted;
+}
+
 static int run_node(const shell_node *node)
 {
-    if(!node || shell.exiting || batch_jumps() != line_jumps) return 0;
+    if(!node || shell.exiting || shell.interrupted || batch_jumps() != line_jumps) return 0;
 
     switch(node->kind)
     {

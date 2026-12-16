@@ -126,7 +126,8 @@ typedef struct
     int token_count;
 } for_state;
 
-static bool loop_over(for_state *state) { return state->stop || shell.exiting || batch_jumps() != state->jumps; }
+static bool loop_over(for_state *state)
+{ return state->stop || shell.exiting || break_check() || batch_jumps() != state->jumps; }
 
 /** Runs the command once with the variable set to @p value. */
 static void iterate(for_state *state, const char *value)

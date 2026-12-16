@@ -230,14 +230,42 @@ static bool next_line(batch *b, char *line, size_t size)
     return true;
 }
 
+/** After Ctrl-C: asks whether to end this batch file (Y), go on (N) or end all of them (A). */
+static void ask_cancel(batch *b)
+{
+    char question[PATH_BYTES + 32];
+
+    shell.interrupted = false;
+    snprintf(question, sizeof(question), "\nCancel batch job %s", b->path);
+
+    switch(prompt_choice(question, "YNA"))
+    {
+        case 'N':
+            break;
+        case 'A':
+            for(int i = 0; i < depth; i++) stack[i]->ended = true;
+
+            jumps++;
+            break;
+        default:
+            b->ended = true;
+            jumps++;
+            break;
+    }
+}
+
 /** Runs @p b's lines until its end, a RETURN, or a batch file that takes its place. */
 static int run_lines(batch *b)
 {
     int  code = 0;
     char line[LINE_MAX_BYTES];
 
-    while(!b->ended && !b->returning && !shell.exiting && next_line(b, line, sizeof(line)))
+    while(!b->ended && !b->returning && !shell.exiting)
     {
+        if(break_check()) ask_cancel(b);
+
+        if(b->ended || !next_line(b, line, sizeof(line))) break;
+
         char *text = line;
 
         while(*text == ' ' || *text == '\t') text++;

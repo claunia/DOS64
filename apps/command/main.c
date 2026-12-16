@@ -64,6 +64,8 @@ static void interactive(void)
     {
         show_prompt();
 
+        shell.interrupted = false;
+
         if(!read_command_line(line, sizeof(line))) continue;
 
         snprintf(shell.command_line, sizeof(shell.command_line), "%s", line);
@@ -74,6 +76,7 @@ static void interactive(void)
 int main(int argc, char **argv, char **envp)
 {
     shell_syntax_default(&shell.syntax);
+    breaks_install();
     shell.eval_max   = SHELL_EVAL_DECIMALS;
     shell.boot_drive = (char)('A' + (int)dos64_get_drive());
 
