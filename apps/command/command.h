@@ -150,6 +150,10 @@ void show_prompt(void);
 /** Reads a command line with 4DOS's editing keys and history; false when there is no more input. */
 bool read_command_line(char *out, size_t size);
 
+/** Reads a line for a command that asks, such as DESCRIBE or INPUT: editing keys, no history; it starts as @p initial.
+ */
+bool read_input_line(const char *initial, char *out, size_t size);
+
 // ----- Histories
 
 shell_history *command_history(void);

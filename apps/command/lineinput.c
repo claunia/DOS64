@@ -363,7 +363,8 @@ static bool action_of(int c, int scan, shell_edit_action *action)
     }
 }
 
-bool read_command_line(char *out, size_t size)
+/** Reads a line starting with @p initial; with @p command, with the history, completion and windows of the prompt. */
+static bool edit_line(const char *initial, bool command, char *out, size_t size)
 {
     if(!isatty(0))
     {
@@ -375,7 +376,7 @@ bool read_command_line(char *out, size_t size)
         return true;
     }
 
-    shell_history *history = command_history();
+    shell_history *history = command ? command_history() : NULL;
 
     screen_line      s = {0};
     dos64_video_mode mode;
@@ -392,14 +393,21 @@ bool read_command_line(char *out, size_t size)
 
     dos64_video_get_cursor(0, &s.row, &s.column, &shape);
     shell_editor_start(&editor, history);
+    shell_editor_set(&editor, initial ? initial : "");
 
     // Each line starts in the mode EditMode says, unless an Init mode keeps the last line's.
     if(shell.edit_mode == EDIT_OVERSTRIKE) editor.overstrike = true;
     if(shell.edit_mode == EDIT_INSERT) editor.overstrike = false;
 
-    history->min_length = shell.history_min;
-    history->wrap       = shell.history_wrap;
+    if(history)
+    {
+        history->min_length = shell.history_min;
+        history->wrap       = shell.history_wrap;
+    }
+
     cursor_shape();
+
+    if(editor.length) draw(&s);
 
     int64_t old_mode = dos64_console_mode(DOS64_CONSOLE_RAW);
     bool    done = false, cancelled = false, keep = false, quiet = false;
@@ -421,7 +429,7 @@ bool read_command_line(char *out, size_t size)
         }
         else if(c == 3)
             done = cancelled = true;
-        else if(scan == 0x49 || scan == 0x51 || scan == 0x84 || scan == 0x76)
+        else if(command && (scan == 0x49 || scan == 0x51 || scan == 0x84 || scan == 0x76))
         {
             // PgUp or PgDn: the history window, of the lines starting with what was typed; with Ctrl, directories.
             bool edit = false, chosen;
@@ -455,7 +463,7 @@ bool read_command_line(char *out, size_t size)
 
             draw(&s);
         }
-        else if(c == '\t' || scan == 0x0F || scan == 0x42 || scan == 0x43 || scan == 0x44)
+        else if(command && (c == '\t' || scan == 0x0F || scan == 0x42 || scan == 0x43 || scan == 0x44))
         {
             // Tab or F9 the next name, Shift-Tab or F8 the one before, F10 keeps one and goes on.
             if(scan == 0x44)
@@ -493,7 +501,7 @@ bool read_command_line(char *out, size_t size)
 
     snprintf(out, size, "%s", quiet ? picked : editor.text);
 
-    if(quiet) return true;
+    if(quiet || !history) return true;
 
     // A recalled line run unchanged stays where it is in the history, unless Ctrl-Enter, HistCopy or HistMove put it
     // at the end.
@@ -517,3 +525,7 @@ bool read_command_line(char *out, size_t size)
 
     return true;
 }
+
+bool read_command_line(char *out, size_t size) { return edit_line(NULL, true, out, size); }
+
+bool read_input_line(const char *initial, char *out, size_t size) { return edit_line(initial, false, out, size); }
