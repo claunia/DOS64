@@ -156,6 +156,9 @@ char prompt_choice(const char *question, const char *choices)
 
 unsigned screen_rows(void)
 {
+    // SETDOS /R and ScreenRows say how many rows to page by.
+    if(shell.rows) return shell.rows;
+
     dos64_video_mode mode;
 
     if(dos64_video_get_mode(&mode) >= 0 && mode.rows) return mode.rows;

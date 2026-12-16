@@ -196,7 +196,7 @@ static const builtin builtins[] = {
 static const builtin *const tables[] = {
     builtins,        batch_builtins, conditional_builtins, directory_builtins, file_builtins,    copy_builtins,
     dir_builtins,    loop_builtins,  environment_builtins, alias_builtins,     history_builtins, description_builtins,
-    system_builtins, text_builtins,  misc_builtins,        input_builtins,     draw_builtins};
+    system_builtins, text_builtins,  misc_builtins,        input_builtins,     draw_builtins,    config_builtins};
 
 size_t builtin_names(const char **names, size_t max)
 {
@@ -210,6 +210,13 @@ size_t builtin_names(const char **names, size_t max)
 
 const builtin *builtin_find(const char *name, size_t length)
 {
+    char wanted[32];
+
+    // SETDOS /I- turns internal commands off, so that programs of the same name run.
+    snprintf(wanted, sizeof(wanted), "%.*s", (int)(length < sizeof(wanted) ? length : sizeof(wanted) - 1), name);
+
+    if(builtin_disabled(wanted)) return NULL;
+
     for(size_t t = 0; t < sizeof(tables) / sizeof(tables[0]); t++)
         for(const builtin *b = tables[t]; b->name; b++)
             if(strlen(b->name) == length && !strncasecmp(b->name, name, length)) return b;

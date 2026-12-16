@@ -125,6 +125,8 @@ static void interactive(void)
         if(!read_command_line(line, sizeof(line))) continue;
 
         snprintf(shell.command_line, sizeof(shell.command_line), "%s", line);
+
+        if(shell.history_log_on && line[0]) log_write(true, line);
         run_line(line);
     }
 }
@@ -138,11 +140,11 @@ static int critical_fail(const dos64_critical_error *error)
 
 int main(int argc, char **argv, char **envp)
 {
+    shell.boot_drive = (char)('A' + (int)dos64_get_drive());
     shell_syntax_default(&shell.syntax);
     settings_defaults();
     breaks_install();
-    shell.eval_max   = SHELL_EVAL_DECIMALS;
-    shell.boot_drive = (char)('A' + (int)dos64_get_drive());
+    shell.eval_max = SHELL_EVAL_DECIMALS;
 
     if(!getcwd(shell.start_directory, sizeof(shell.start_directory))) shell.start_directory[0] = '\0';
 

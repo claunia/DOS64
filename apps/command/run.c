@@ -113,11 +113,13 @@ static bool value_single(void *context, char letter, char *out, size_t size)
     return value && copy_value(value, out, size);
 }
 
-static const shell_values values = {NULL,           value_variable, value_parameter, value_parameter_count,
-                                    value_internal, value_function, value_single};
+static shell_values values = {NULL,           value_variable, value_parameter, value_parameter_count,
+                              value_internal, value_function, value_single};
 
 bool expand_text(const char *text, char *out, size_t size)
 {
+    values.flat = !expansion_enabled(4);
+
     shell_status status = shell_expand(text, strlen(text), &shell.syntax, &values, out, size);
 
     if(status == SHELL_OK) return true;
@@ -430,8 +432,9 @@ static bool run_alias(const char *text, size_t length, int *code)
 
     while(name < end && (*name == ' ' || *name == '\t' || *name == '@')) name++;
 
-    // A * before the name keeps it from aliases.
+    // A * before the name keeps it from aliases; SETDOS /X-1 turns them off, /X-2 those within aliases.
     if(name < end && *name == '*') return false;
+    if(!expansion_enabled(1) || (alias_depth && !expansion_enabled(2))) return false;
 
     size_t n = 0;
 
@@ -521,14 +524,18 @@ static int run_command(const char *text, size_t length)
 
     shell_status status = SHELL_OK;
 
-    if(already_expanded)
+    // SETDOS /X-3 leaves variables as they are.
+    if(already_expanded || !expansion_enabled(3))
     {
         if(length >= sizeof(expanded)) status = SHELL_TOO_COMPLEX;
 
         snprintf(expanded, sizeof(expanded), "%.*s", (int)length, text);
     }
     else
-        status = shell_expand(text, length, &shell.syntax, &values, expanded, sizeof(expanded));
+    {
+        values.flat = !expansion_enabled(4);
+        status      = shell_expand(text, length, &shell.syntax, &values, expanded, sizeof(expanded));
+    }
 
     if(status != SHELL_OK)
     {
@@ -536,9 +543,18 @@ static int run_command(const char *text, size_t length)
         return 1;
     }
 
+    if(shell.log_on) log_write(false, expanded);
+
     shell_redirection redirection;
 
-    status = shell_redirections(expanded, strlen(expanded), &shell.syntax, rest, sizeof(rest), &redirection);
+    // SETDOS /X-6 leaves redirection characters as they are.
+    if(expansion_enabled(6))
+        status = shell_redirections(expanded, strlen(expanded), &shell.syntax, rest, sizeof(rest), &redirection);
+    else
+    {
+        memset(&redirection, 0, sizeof(redirection));
+        snprintf(rest, sizeof(rest), "%s", expanded);
+    }
 
     if(status != SHELL_OK)
     {
@@ -734,8 +750,22 @@ static int run_text(const char *line)
 
     line_jumps = batch_jumps();
 
-    shell_status status = shell_parse(line, strlen(line), &shell.syntax, nodes, MAX_NODES, &root);
-    int          code   = 1;
+    // SETDOS /X-5: the line is one command, separators and all; /X-8: no escape character.
+    shell_syntax syntax = shell.syntax;
+
+    if(!expansion_enabled(8)) syntax.escape = '\0';
+
+    shell_status status;
+
+    if(expansion_enabled(5))
+        status = shell_parse(line, strlen(line), &syntax, nodes, MAX_NODES, &root);
+    else
+    {
+        nodes[0] = (shell_node){.kind = SHELL_COMMAND, .text = line, .length = strlen(line)};
+        root     = &nodes[0];
+        status   = SHELL_OK;
+    }
+    int code = 1;
 
     if(status == SHELL_OK)
         code = run_node(root);

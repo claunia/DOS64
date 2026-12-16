@@ -390,7 +390,8 @@ static bool editing_key(int c, int scan)
 /** Reads a line starting with @p initial; with @p command, with the history, completion and windows of the prompt. */
 static bool edit_line(const char *initial, bool command, char *out, size_t size)
 {
-    if(!isatty(0))
+    // SETDOS /L1 reads lines whole, as COMMAND.COM did.
+    if(!isatty(0) || (command && shell.line_input))
     {
         long long length = dos64_console_line(out, size);
 

@@ -80,9 +80,20 @@ typedef struct
     bool     complete_hidden;                      ///< CompleteHidden.
     bool     descriptions;                         ///< Descriptions: commands keep DESCRIPT.ION.
     bool     history_wrap, history_copy, history_move;
-    bool     pause_on_error;      ///< PauseOnError: errors in COMMAND.INI wait for a key.
-    bool     single_step;         ///< /Y: batch files ask before each line.
-    bool     lfnfor;              ///< LFNFOR: FOR gives long names, or short ones when off.
+    bool     pause_on_error;     ///< PauseOnError: errors in COMMAND.INI wait for a key.
+    bool     single_step;        ///< /Y: batch files ask before each line.
+    bool     lfnfor;             ///< LFNFOR: FOR gives long names, or short ones when off.
+    unsigned expansion_off;      ///< SETDOS /X: bit n set turns feature n (1 to 8) off.
+    bool     line_input;         ///< SETDOS /L1: lines are read whole, as COMMAND.COM did, without editing.
+    bool     upper_case;         ///< SETDOS /U1.
+    bool     bright_background;  ///< SETDOS /B1.
+    int      ansi;               ///< SETDOS /A: 0 find out, 1 there is ANSI, 2 there is not.
+    int      verbose;            ///< SETDOS /V2: batch files echo every line.
+    unsigned rows;               ///< SETDOS /R: the rows to page by, or 0 for the screen's.
+    char     switch_char;        ///< SETDOS /W.
+    bool     log_on, history_log_on, error_log_on;
+    bool     error_raised;  ///< An error was reported since the batch file line started.
+    char     log_name[PATH_BYTES], history_log_name[PATH_BYTES];
     char     history_duplicates;  ///< HistDups: 'O'ff, 'F'irst or 'L'ast.
     char     decimal_char, thousands_char;
     int      edit_mode;  ///< EditMode: EDIT_*.
@@ -98,6 +109,13 @@ extern shell_state shell;
 void settings_defaults(void);
 bool settings_read(const char *path);
 bool setting_apply(const char *name, const char *value, const char *file, unsigned line);
+
+/** SETDOS /X's features: 1 aliases, 2 nested aliases, 3 variables, 4 nested variables, 5 compound commands,
+ * 6 redirection, 7 quoting, 8 the escape character. */
+static inline bool expansion_enabled(int feature) { return !(shell.expansion_off & (1u << feature)); }
+
+/** Writes a line to a log, with the date and time before it unless it is the history log. */
+void log_write(bool history, const char *text);
 
 /** Takes Ctrl-C and Ctrl-Break for the shell, which stops what it runs rather than ending. */
 void breaks_install(void);
@@ -194,6 +212,13 @@ extern const builtin text_builtins[];
 extern const builtin misc_builtins[];
 extern const builtin input_builtins[];
 extern const builtin draw_builtins[];
+extern const builtin config_builtins[];
+
+/** Whether SETDOS /I- turned off the internal command @p name. */
+bool builtin_disabled(const char *name);
+
+/** The shell is in a batch file with ON ERROR, which takes errors without their messages. */
+bool batch_errors_quiet(void);
 
 /** User-defined functions: the definition of one, and calling one; false when there is none of that name. */
 const char *user_function_find(const char *name, size_t length);

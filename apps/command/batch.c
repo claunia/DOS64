@@ -66,9 +66,10 @@ typedef struct
     int     shift;
     bool    echo;
     bool    ended;
-    bool    returning;    ///< RETURN ends the subroutine running.
-    int     subroutines;  ///< GOSUBs running in this batch file.
-    long    line_start;   ///< Where the line running starts.
+    bool    returning;                               ///< RETURN ends the subroutine running.
+    int     subroutines;                             ///< GOSUBs running in this batch file.
+    char   *on_break, *on_error, *on_error_message;  ///< ON\'s commands, from malloc.
+    long    line_start;                              ///< Where the line running starts.
     do_loop loops[MAX_LOOPS];
     int     loop_count;
 } batch;
@@ -161,6 +162,10 @@ static void end_loop(batch *b)
 static void release(batch *b)
 {
     while(b->loop_count) end_loop(b);
+
+    free(b->on_break);
+    free(b->on_error);
+    free(b->on_error_message);
 
     for(int i = 0; i < b->count; i++) free(b->parameters[i]);
 
@@ -262,7 +267,17 @@ static int run_lines(batch *b)
 
     while(!b->ended && !b->returning && !shell.exiting)
     {
-        if(break_check()) ask_cancel(b);
+        if(break_check())
+        {
+            // ON BREAK runs its command in place of the question.
+            if(b->on_break)
+            {
+                shell.interrupted = false;
+                run_line(b->on_break);
+            }
+            else
+                ask_cancel(b);
+        }
 
         if(b->ended || !next_line(b, line, sizeof(line))) break;
 
@@ -272,7 +287,7 @@ static int run_lines(batch *b)
 
         if(*text == ':' || !*text) continue;
 
-        if(b->echo && *text != '@')
+        if(shell.verbose == 2 || (b->echo && *text != '@'))
         {
             show_prompt();
             out_print("%s\n", text);
@@ -296,7 +311,17 @@ static int run_lines(batch *b)
             }
         }
 
-        code = run_line(text);
+        shell.error_raised = false;
+        code               = run_line(text);
+
+        // ON ERROR and ON ERRORMSG run their command after an error.
+        const char *handler = b->on_error ? b->on_error : b->on_error_message;
+
+        if(shell.error_raised && handler && !chained)
+        {
+            shell.error_raised = false;
+            run_line(handler);
+        }
 
         if(chained) break;
     }
@@ -660,6 +685,48 @@ static int cmd_pause(const char *arguments)
     out_print("%s", *arguments ? arguments : "Press any key when ready...");
     dos64_console_read(0);
     out_print("\n");
+
+    return 0;
+}
+
+// ----- ON
+
+bool batch_errors_quiet(void) { return depth && stack[depth - 1]->on_error; }
+
+static int cmd_on(const char *arguments)
+{
+    batch *b = depth ? stack[depth - 1] : NULL;
+
+    if(!b)
+    {
+        err_print("Command only valid in batch file\n");
+        return 1;
+    }
+
+    while(*arguments == ' ' || *arguments == '\t') arguments++;
+
+    size_t n = strcspn(arguments, " \t");
+    char **slot;
+
+    if(n == 5 && !strncasecmp(arguments, "BREAK", 5))
+        slot = &b->on_break;
+    else if(n == 5 && !strncasecmp(arguments, "ERROR", 5))
+        slot = &b->on_error;
+    else if(n == 8 && !strncasecmp(arguments, "ERRORMSG", 8))
+        slot = &b->on_error_message;
+    else
+    {
+        err_print("Syntax error \"%s\"\n", arguments);
+        return 1;
+    }
+
+    const char *command = arguments + n;
+
+    while(*command == ' ' || *command == '\t') command++;
+
+    // A new command takes the place of the old; none turns it off.
+    free(*slot);
+    *slot = *command ? strdup(command) : NULL;
 
     return 0;
 }
@@ -1094,19 +1161,20 @@ static int cmd_leave(const char *arguments)
 }
 
 const builtin batch_builtins[] = {
-    {   "CALL",    cmd_call},
-    { "CANCEL",  cmd_cancel},
-    {     "DO",      cmd_do},
-    {  "ENDDO",   cmd_enddo},
+    {"CALL", cmd_call},
+    {"CANCEL", cmd_cancel},
+    {"DO", cmd_do},
+    {"ENDDO", cmd_enddo},
     {"ENDTEXT", cmd_endtext},
-    {  "GOSUB",   cmd_gosub},
-    {   "GOTO",    cmd_goto},
+    {"GOSUB", cmd_gosub},
+    {"GOTO", cmd_goto},
     {"ITERATE", cmd_iterate},
-    {  "LEAVE",   cmd_leave},
-    {  "PAUSE",   cmd_pause},
-    {   "QUIT",    cmd_quit},
-    { "RETURN",  cmd_return},
-    {  "SHIFT",   cmd_shift},
-    {   "TEXT",    cmd_text},
-    {     NULL,        NULL},
+    {"LEAVE", cmd_leave},
+    {"ON", cmd_on, true},
+    {"PAUSE", cmd_pause},
+    {"QUIT", cmd_quit},
+    {"RETURN", cmd_return},
+    {"SHIFT", cmd_shift},
+    {"TEXT", cmd_text},
+    {NULL, NULL},
 };

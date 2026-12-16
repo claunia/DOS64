@@ -23,6 +23,7 @@
 
 #include <stdarg.h>
 #include <stdio.h>
+#include <string.h>
 #include <unistd.h>
 
 #include "command.h"
@@ -67,8 +68,22 @@ void out_print(const char *format, ...)
 void err_print(const char *format, ...)
 {
     va_list arguments;
+    char    text[LINE_MAX_BYTES];
 
     va_start(arguments, format);
-    print(2, format, arguments);
+    vsnprintf(text, sizeof(text), format, arguments);
     va_end(arguments);
+
+    // An error, for ON ERROR; ON ERROR without MSG keeps its message, which LOG /E still records.
+    shell.error_raised = true;
+
+    if(shell.error_log_on)
+    {
+        char line[LINE_MAX_BYTES];
+
+        snprintf(line, sizeof(line), "%.*s", (int)strcspn(text, "\n"), text);
+        log_write(false, line);
+    }
+
+    if(!batch_errors_quiet()) write_converted(2, text, strlen(text));
 }

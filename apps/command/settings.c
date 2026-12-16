@@ -56,7 +56,6 @@ static bool quiet;
 static const char *const ignored[] = {
     "ANSI",
     "AmPm",
-    "BrightBG",
     "CDDWinColors",
     "CDDWinHeight",
     "CDDWinLeft",
@@ -78,7 +77,6 @@ static const char *const ignored[] = {
     "Inherit",
     "InstallPath",
     "LFNToggle",
-    "LineInput",
     "ListColors",
     "ListStatBarColors",
     "ListboxBarColors",
@@ -86,9 +84,6 @@ static const char *const ignored[] = {
     "LocalDirHistory",
     "LocalFunctions",
     "LocalHistory",
-    "LogErrors",
-    "LogName",
-    "HistLogName",
     "MessageServer",
     "Mouse",
     "NetwareNames",
@@ -103,7 +98,6 @@ static const char *const ignored[] = {
     "REXXPath",
     "SDFlush",
     "ScreenColumns",
-    "ScreenRows",
     "SelectColors",
     "SelectStatBarColors",
     "StackSize",
@@ -120,7 +114,6 @@ static const char *const ignored[] = {
     "Win95LFN",
     "Win95SFNSearch",
     "TabStops",
-    "UpperCase",
     "DescriptionMax",
     "FileCompletion",
     "CopyPrompt",
@@ -213,7 +206,7 @@ bool setting_apply(const char *name, const char *raw_value, const char *file, un
 
     // Strings keep everything after the =; other values lose a comment after them.
     bool string = is(name, "AutoExecPath") || is(name, "AutoExecParms") || is(name, "4StartPath") ||
-                  is(name, "ColorDir") || is(name, "DescriptionName");
+                  is(name, "ColorDir") || is(name, "DescriptionName") || is(name, "LogName") || is(name, "HistLogName");
 
     if(!string) shell_ini_uncomment(value);
 
@@ -250,6 +243,13 @@ bool setting_apply(const char *name, const char *raw_value, const char *file, un
     STRING_SETTING("4StartPath", start_path)
     STRING_SETTING("ColorDir", color_dir)
     STRING_SETTING("DescriptionName", description_name)
+    STRING_SETTING("LogName", log_name)
+    STRING_SETTING("HistLogName", history_log_name)
+    BOOL_SETTING("LogErrors", error_log_on)
+    BOOL_SETTING("LineInput", line_input)
+    BOOL_SETTING("UpperCase", upper_case)
+    BOOL_SETTING("BrightBG", bright_background)
+    NUMBER_SETTING("ScreenRows", rows, 0, 255)
     BOOL_SETTING("BatchEcho", batch_echo)
     BOOL_SETTING("NoClobber", no_clobber)
     BOOL_SETTING("CritFail", critical_fail)
@@ -381,12 +381,16 @@ void settings_defaults(void)
     shell.beep_frequency          = 440;
     shell.beep_length             = 2;
     shell.cursor_insert           = 100;
-    shell.cursor_overstrike       = 15;
+    shell.cursor_overstrike       = 10;
+    shell.switch_char             = '/';
     shell.descriptions            = true;
     shell.pause_on_error          = true;
     shell.decimal_char            = '.';
     shell.thousands_char          = ',';
     snprintf(shell.description_name, sizeof(shell.description_name), "DESCRIPT.ION");
+    snprintf(shell.log_name, sizeof(shell.log_name), "%c:\\COMLOG", shell.boot_drive ? shell.boot_drive : 'C');
+    snprintf(shell.history_log_name, sizeof(shell.history_log_name), "%c:\\COMHLOG",
+             shell.boot_drive ? shell.boot_drive : 'C');
 }
 
 bool settings_read(const char *path)
