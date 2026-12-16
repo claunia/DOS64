@@ -218,6 +218,16 @@ static shell_status variable(const char *text, size_t length, size_t *at, const 
             return SHELL_OK;
         }
 
+        // A one-letter variable takes its letter alone, whatever follows it.
+        value[0] = '\0';
+
+        if(values->single && text[name] != '_' && values->single(values->context, text[name], value, sizeof(value)))
+        {
+            put(o, value, strlen(value));
+            *at = name + 1 < length && text[name + 1] == '%' && end == name + 1 ? name + 2 : name + 1;
+            return SHELL_OK;
+        }
+
         // The closing % is optional.
         *at = end < length && text[end] == '%' ? end + 1 : end;
     }

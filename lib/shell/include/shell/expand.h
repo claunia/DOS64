@@ -60,6 +60,12 @@ extern "C"
 
         /** A function, %@name[arguments], its arguments already expanded. */
         bool (*function)(void *context, const char *name, size_t length, const char *arguments, char *out, size_t size);
+
+        /**
+         * A one-letter variable, such as FOR's %p, that comes before longer names starting with it: %path is then
+         * %p's value followed by "ath", as in 4DOS. Optional.
+         */
+        bool (*single)(void *context, char letter, char *out, size_t size);
     } shell_values;
 
     /**

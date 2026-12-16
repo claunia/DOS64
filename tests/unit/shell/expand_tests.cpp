@@ -70,7 +70,8 @@ struct World
         { "NAME",     "World"},
         {"EMPTY",          ""}
     };
-    std::vector<std::string> parameters{"TEST.BAT", "one", "two", "three"};
+    std::vector<std::string>    parameters{"TEST.BAT", "one", "two", "three"};
+    std::map<char, std::string> singles;
 };
 
 bool copy(const std::string &value, char *out, size_t size)
@@ -122,6 +123,14 @@ std::string expand(const std::string &text, World *world = nullptr)
         }
 
         return false;
+    };
+
+    values.single = [](void *c, char letter, char *out, size_t size)
+    {
+        auto *self = static_cast<World *>(c);
+        auto  it   = self->singles.find((char)toupper((unsigned char)letter));
+
+        return it != self->singles.end() && copy(it->second, out, size);
     };
 
     char         out[512];
@@ -224,4 +233,16 @@ TEST(ShellExpand, ValuesAreNotExpandedAgain)
 
     w.variables["LOOP"] = "%LOOP%";
     EXPECT_EQ(expand("%LOOP%", &w), "%LOOP%");
+}
+
+TEST(ShellExpand, SingleLetterVariablesComeFirst)
+{
+    World world;
+
+    world.singles['P'] = "a:";
+
+    EXPECT_EQ(expand("path %path;%p", &world), "path a:ath;a:");
+    EXPECT_EQ(expand("%p%x", &world), "a:x");
+    EXPECT_EQ(expand("%[PATH]", &world), "C:\\DOS64") << "brackets still name the whole variable";
+    EXPECT_EQ(expand("%NAME", &world), "World") << "other letters are not touched";
 }
