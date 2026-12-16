@@ -52,6 +52,13 @@ FILES = {
     1131: "icu/ibm-1131_P100-1997.ucm",
 }
 
+# Bytes the sources leave undefined, or map otherwise, that DOS fonts give a character: code page 864's 0x9F is the
+# tail that completes the initial forms of seen, sheen, sad and dad at the end of a word, in IBM's and CPIDOS's fonts,
+# and the FreeDOS Arabic layouts type it after them.
+OVERRIDES = {
+    864: {0x9F: "\ufe73"},
+}
+
 _tables = {}
 
 def _read_ucm(path):
@@ -107,6 +114,7 @@ def table(codepage):
     else:
         raise KeyError("code page %d is not known" % codepage)
 
+    result.update(OVERRIDES.get(codepage, {}))
     _tables[codepage] = result
     return result
 
