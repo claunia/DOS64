@@ -210,7 +210,7 @@ may be read as a reference for behaviour, switches and messages (decision D032);
 
 - [x] `lib/shell` tokenizer and parser: quoting, escape character, command separators, conditional `&&` and `||`,
       grouping with `( )`
-- [ ] Redirection: `<`, `>`, `>>`, `>&`, `>&>`; pipes through temporary files
+- [x] Redirection: `<`, `>`, `>>`, `>&`, `>&>`; pipes through temporary files
 - [x] Variable expansion: `%VAR%`, `%n`, `%&`, `%$`, nested expansion
 - [ ] Internal variables (`%_cwd`, `%_date`, `%_dos`, `%_row` and the rest of the 4DOS set)
 - [ ] Variable functions (`%@ext[]`, `%@len[]`, `%@substr[]`, `%@eval[]` and the rest of the 4DOS set)
