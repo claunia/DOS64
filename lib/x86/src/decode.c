@@ -1,0 +1,972 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * This file is part of DOS64.
+ * Copyright (c) 2026 Natalia Portillo.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+/**
+ * @file decode.c
+ * @brief Decoding x86 instructions to DEBUG's text.
+ */
+
+#include <stdarg.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include <x86/x86.h>
+
+#include "tables.h"
+
+/** What decoding has found so far. */
+typedef struct
+{
+    const uint8_t *code;
+    size_t         size, at;
+    int            mode;
+    bool           failed;
+
+    // Prefixes.
+    uint8_t rex;
+    bool    operand_prefix, address_prefix, lock, rep, repne;
+    int     segment;  ///< -1 for none.
+
+    int opsize, address_size;  ///< 16, 32 or 64.
+
+    bool    has_modrm;
+    uint8_t modrm, sib;
+    bool    has_sib;
+    int     displacement_size;
+    int64_t displacement;
+
+    uint64_t next_ip;  ///< Where the next instruction starts, once the length is known: RIP-relative operands and
+                       ///< relative targets count from there.
+} decoder;
+
+static uint8_t next(decoder *d)
+{
+    if(d->at >= d->size || d->at >= X86_MAX_LENGTH)
+    {
+        d->failed = true;
+        return 0;
+    }
+
+    return d->code[d->at++];
+}
+
+static uint64_t next_n(decoder *d, int bytes)
+{
+    uint64_t v = 0;
+
+    for(int i = 0; i < bytes; i++) v |= (uint64_t)next(d) << (8 * i);
+
+    return v;
+}
+
+static int64_t sign_extend(uint64_t value, int bytes)
+{
+    if(bytes >= 8) return (int64_t)value;
+
+    uint64_t sign = 1ULL << (bytes * 8 - 1);
+
+    return (int64_t)((value ^ sign) - sign);
+}
+
+// ----- Registers
+
+static const char *const reg8[]     = {"AL", "CL", "DL", "BL", "AH", "CH", "DH", "BH"};
+static const char *const reg8_rex[] = {"AL",  "CL",  "DL",   "BL",   "SPL",  "BPL",  "SIL",  "DIL",
+                                       "R8B", "R9B", "R10B", "R11B", "R12B", "R13B", "R14B", "R15B"};
+static const char *const reg16[]    = {"AX",  "CX",  "DX",   "BX",   "SP",   "BP",   "SI",   "DI",
+                                       "R8W", "R9W", "R10W", "R11W", "R12W", "R13W", "R14W", "R15W"};
+static const char *const reg32[]    = {"EAX", "ECX", "EDX",  "EBX",  "ESP",  "EBP",  "ESI",  "EDI",
+                                       "R8D", "R9D", "R10D", "R11D", "R12D", "R13D", "R14D", "R15D"};
+static const char *const reg64[]    = {"RAX", "RCX", "RDX", "RBX", "RSP", "RBP", "RSI", "RDI",
+                                       "R8",  "R9",  "R10", "R11", "R12", "R13", "R14", "R15"};
+static const char *const segments[] = {"ES", "CS", "SS", "DS", "FS", "GS", "?S", "?S"};
+
+static const char *gpr(const decoder *d, int number, int size)
+{
+    switch(size)
+    {
+        case 1:
+            return d->rex ? reg8_rex[number & 15] : reg8[number & 7];
+        case 2:
+            return reg16[number & 15];
+        case 4:
+            return reg32[number & 15];
+        default:
+            return reg64[number & 15];
+    }
+}
+
+// ----- Text
+
+typedef struct
+{
+    char  *text;
+    size_t size, length;
+} out_text;
+
+static void put(out_text *o, const char *format, ...) __attribute__((format(printf, 2, 3)));
+
+static void put(out_text *o, const char *format, ...)
+{
+    va_list arguments;
+
+    va_start(arguments, format);
+
+    int n = vsnprintf(o->text + o->length, o->size - o->length, format, arguments);
+
+    va_end(arguments);
+
+    if(n > 0) o->length = o->length + (size_t)n < o->size ? o->length + (size_t)n : o->size - 1;
+}
+
+static void hex(out_text *o, uint64_t value, int digits) { put(o, "%0*llX", digits, (unsigned long long)value); }
+
+// ----- Sizes
+
+/** The bytes of an operand size letter. */
+static int size_of(const decoder *d, const char *letters)
+{
+    if(!strcmp(letters, "b")) return 1;
+    if(!strcmp(letters, "w")) return 2;
+    if(!strcmp(letters, "d") || !strcmp(letters, "ss")) return 4;
+    if(!strcmp(letters, "q") || !strcmp(letters, "sd")) return 8;
+    if(!strcmp(letters, "x") || !strcmp(letters, "dq")) return 16;
+    if(!strcmp(letters, "t")) return 10;
+    if(!strcmp(letters, "v")) return d->opsize / 8;
+    if(!strcmp(letters, "z")) return d->opsize == 16 ? 2 : 4;
+    if(!strcmp(letters, "y")) return d->opsize == 64 ? 8 : 4;
+    if(!strcmp(letters, "p")) return d->opsize == 16 ? 4 : d->opsize == 32 ? 6 : 10;
+
+    return 0;
+}
+
+static const char *size_name(int bytes)
+{
+    switch(bytes)
+    {
+        case 1:
+            return "BYTE PTR ";
+        case 2:
+            return "WORD PTR ";
+        case 4:
+            return "DWORD PTR ";
+        case 6:
+            return "FWORD PTR ";
+        case 8:
+            return "QWORD PTR ";
+        case 10:
+            return "TBYTE PTR ";
+        case 16:
+            return "XMMWORD PTR ";
+        default:
+            return "";
+    }
+}
+
+// ----- ModRM
+
+static void read_modrm(decoder *d)
+{
+    if(d->has_modrm) return;
+
+    d->has_modrm = true;
+    d->modrm     = next(d);
+
+    int mod = d->modrm >> 6, rm = d->modrm & 7;
+
+    if(mod == 3) return;
+
+    if(d->address_size == 16)
+    {
+        if(mod == 1)
+            d->displacement_size = 1;
+        else if(mod == 2 || (mod == 0 && rm == 6))
+            d->displacement_size = 2;
+    }
+    else
+    {
+        if(rm == 4)
+        {
+            d->has_sib = true;
+            d->sib     = next(d);
+        }
+
+        if(mod == 1)
+            d->displacement_size = 1;
+        else if(mod == 2 || (mod == 0 && rm == 5) || (mod == 0 && d->has_sib && (d->sib & 7) == 5))
+            d->displacement_size = 4;
+    }
+
+    if(d->displacement_size) d->displacement = sign_extend(next_n(d, d->displacement_size), d->displacement_size);
+}
+
+static int modrm_reg(const decoder *d) { return (d->modrm >> 3 & 7) | (d->rex & 4 ? 8 : 0); }
+
+static int modrm_rm(const decoder *d) { return (d->modrm & 7) | (d->rex & 1 ? 8 : 0); }
+
+static void put_displacement(out_text *o, int64_t value, int size, bool alone)
+{
+    int digits = size == 1 ? 2 : size == 2 ? 4 : 8;
+
+    if(alone)
+        hex(o, (uint64_t)value & (size == 2 ? 0xFFFF : 0xFFFFFFFFu), digits);
+    else if(value < 0)
+    {
+        put(o, "-");
+        hex(o, (uint64_t)(-value), digits);
+    }
+    else
+    {
+        put(o, "+");
+        hex(o, (uint64_t)value, digits);
+    }
+}
+
+/** The memory operand of the ModRM byte, with its size when @p show_size. */
+static void put_memory(decoder *d, out_text *o, int bytes, bool show_size, x86_instruction *out)
+{
+    static const char *const base16[]        = {"BX+SI", "BX+DI", "BP+SI", "BP+DI", "SI", "DI", "BP", "BX"};
+    static const int8_t      base16_reg[][2] = {
+        {3,  6},
+        {3,  7},
+        {5,  6},
+        {5,  7},
+        {6, -1},
+        {7, -1},
+        {5, -1},
+        {3, -1}
+    };
+    int         mod = d->modrm >> 6, rm = d->modrm & 7;
+    x86_memory *m = &out->memory;
+
+    m->present      = true;
+    m->size         = (uint8_t)bytes;
+    m->base         = -1;
+    m->index        = -1;
+    m->scale        = 1;
+    m->segment      = (int8_t)d->segment;
+    m->displacement = d->displacement;
+
+    if(show_size) put(o, "%s", size_name(bytes));
+    if(d->segment >= 0) put(o, "%s:", segments[d->segment]);
+
+    put(o, "[");
+
+    if(d->address_size == 16)
+    {
+        if(mod == 0 && rm == 6)
+            put_displacement(o, d->displacement, 2, true);
+        else
+        {
+            put(o, "%s", base16[rm]);
+            m->base  = base16_reg[rm][0];
+            m->index = base16_reg[rm][1];
+
+            if(d->displacement_size) put_displacement(o, d->displacement, d->displacement_size, false);
+        }
+
+        put(o, "]");
+        return;
+    }
+
+    const char *const *names = d->address_size == 64 ? reg64 : reg32;
+
+    if(!d->has_sib && mod == 0 && rm == 5)
+    {
+        if(d->mode == 64)
+        {
+            // RIP-relative: the address itself.
+            uint64_t address = d->next_ip + (uint64_t)d->displacement;
+
+            if(d->address_size == 32) address &= 0xFFFFFFFF;
+
+            m->rip     = true;
+            m->address = address;
+            hex(o, address, d->address_size == 64 ? 16 : 8);
+        }
+        else
+            put_displacement(o, d->displacement, 4, true);
+
+        put(o, "]");
+        return;
+    }
+
+    bool written = false;
+
+    if(d->has_sib)
+    {
+        int base = (d->sib & 7) | (d->rex & 1 ? 8 : 0), index = (d->sib >> 3 & 7) | (d->rex & 2 ? 8 : 0);
+        int scale = 1 << (d->sib >> 6);
+
+        if(!(mod == 0 && (d->sib & 7) == 5))
+        {
+            put(o, "%s", names[base]);
+            m->base = (int8_t)base;
+            written = true;
+        }
+
+        if(index != 4)
+        {
+            put(o, "%s%s", written ? "+" : "", names[index]);
+            m->index = (int8_t)index;
+            m->scale = (uint8_t)scale;
+
+            if(scale > 1) put(o, "*%d", scale);
+
+            written = true;
+        }
+    }
+    else
+    {
+        put(o, "%s", names[modrm_rm(d)]);
+        m->base = (int8_t)modrm_rm(d);
+        written = true;
+    }
+
+    if(d->displacement_size || !written)
+        put_displacement(o, d->displacement, d->displacement_size ? d->displacement_size : 4, !written);
+
+    put(o, "]");
+}
+
+// ----- Entries
+
+typedef struct
+{
+    char name[32];
+    char operands[48];
+    char flags[16];
+} entry;
+
+/** Splits "NAME|OPERANDS|FLAGS"; a member without operands takes @p inherit's. */
+static void split(const char *text, const entry *inherit, entry *e)
+{
+    const char *bar = strchr(text, '|');
+
+    memset(e, 0, sizeof(*e));
+
+    if(!bar)
+    {
+        snprintf(e->name, sizeof(e->name), "%s", text);
+
+        if(inherit)
+        {
+            memcpy(e->operands, inherit->operands, sizeof(e->operands));
+            memcpy(e->flags, inherit->flags, sizeof(e->flags));
+        }
+
+        return;
+    }
+
+    snprintf(e->name, sizeof(e->name), "%.*s", (int)(bar - text), text);
+
+    const char *second = strchr(bar + 1, '|');
+
+    if(second)
+    {
+        snprintf(e->operands, sizeof(e->operands), "%.*s", (int)(second - bar - 1), bar + 1);
+        snprintf(e->flags, sizeof(e->flags), "%s", second + 1);
+    }
+    else
+        snprintf(e->operands, sizeof(e->operands), "%s", bar + 1);
+
+    // A group member with only a name and flags keeps the group's operands.
+    if(inherit && !e->operands[0] && bar[1] == '|') memcpy(e->operands, inherit->operands, sizeof(e->operands));
+}
+
+/** Chooses among "A/B/C" by @p index (0, 1, 2); two choices serve 64 with the second. */
+static void choose(char *name, int index)
+{
+    char    *parts[3];
+    unsigned count = 0;
+    char     copy[32];
+
+    snprintf(copy, sizeof(copy), "%s", name);
+
+    for(char *p = copy; p && count < 3;)
+    {
+        parts[count++] = p;
+        p              = strchr(p, '/');
+
+        if(p) *p++ = '\0';
+    }
+
+    if(count < 2) return;
+
+    snprintf(name, 32, "%s", parts[index < (int)count ? index : (int)count - 1]);
+}
+
+/** The SSE form for the prefixes: F3 or F2 when there is one, else 66 when there is one, else none. */
+static const char *sse_form(decoder *d, unsigned index)
+{
+    const x86_sse *s = &x86_sse_forms[index];
+
+    // An MMX or SSE opcode has no form for an F3 or F2 prefix it does not list.
+    if(s->forms[1] && ((d->rep && !s->forms[2]) || (d->repne && !s->forms[3]))) return NULL;
+
+    if(d->rep && s->forms[2])
+    {
+        d->rep = false;
+        return s->forms[2];
+    }
+
+    if(d->repne && s->forms[3])
+    {
+        d->repne = false;
+        return s->forms[3];
+    }
+
+    if(d->operand_prefix && s->forms[1])
+    {
+        // The 66 prefix chooses the form; it is no operand size.
+        d->operand_prefix = false;
+        d->opsize         = d->rex & 8 ? 64 : 32;
+        return s->forms[1];
+    }
+
+    return s->forms[0];
+}
+
+// ----- Operands
+
+static bool needs_modrm(const char *operands)
+{
+    static const char *const fixed[] = {"ES", "CS", "SS", "DS", "FS", "GS", "CL", "DX", "ST", "STi", "AL", "AX"};
+    char                     copy[48];
+
+    snprintf(copy, sizeof(copy), "%s", operands);
+
+    for(char *token = strtok(copy, ","); token; token = strtok(NULL, ","))
+    {
+        bool is_fixed = false;
+
+        if(!strncmp(token, "FAR ", 4)) token += 4;
+
+        for(unsigned i = 0; i < sizeof(fixed) / sizeof(fixed[0]); i++)
+            if(!strcmp(token, fixed[i])) is_fixed = true;
+
+        if(!is_fixed && strchr("EGMRSCDVWUPQN", token[0])) return true;
+    }
+
+    return false;
+}
+
+/** Whether an operand must be in memory (M), not a register. */
+static bool memory_only(const char *operands)
+{
+    char copy[48];
+
+    snprintf(copy, sizeof(copy), "%s", operands);
+
+    for(char *token = strtok(copy, ","); token; token = strtok(NULL, ","))
+    {
+        if(!strncmp(token, "FAR ", 4)) token += 4;
+        if(token[0] == 'M') return true;
+    }
+
+    return false;
+}
+
+/** The register operand's size in bytes, or 0 when the operand is no register. */
+static int register_size(decoder *d, const char *op)
+{
+    char kind = op[0];
+
+    if(kind == 'G' || kind == 'R' || kind == 'Z') return size_of(d, op + 1);
+    if(kind == 'E' && (d->modrm >> 6) == 3) return size_of(d, op + 1);
+    if(kind == 'V' || kind == 'U') return 16;
+    if(kind == 'W' && (d->modrm >> 6) == 3) return 16;
+    if(kind == 'P' || kind == 'N') return 8;
+    if(kind == 'Q' && (d->modrm >> 6) == 3) return 8;
+    if(!strcmp(op, "AL") || !strcmp(op, "CL")) return 1;
+    if(!strcmp(op, "AX") || !strcmp(op, "DX")) return 2;
+    if(!strcmp(op, "rAX")) return d->opsize / 8;
+    if(!strcmp(op, "eAX")) return d->opsize == 16 ? 2 : 4;
+
+    return 0;
+}
+
+static void put_operand(decoder *d, out_text *o, const char *op, int other_size, x86_instruction *out)
+{
+    char kind = op[0];
+
+    // A far pointer in memory: FAR says what it is, without a size.
+    if(!strncmp(op, "FAR ", 4))
+    {
+        put(o, "FAR ");
+        put_memory(d, o, size_of(d, op + 5), false, out);
+        return;
+    }
+
+    const char *size  = op + 1;
+    int         bytes = size_of(d, size);
+    int         mode  = d->mode;
+
+    // Named registers and numbers are written as they are.
+    static const char *const fixed[] = {"AL", "AX", "CL", "DX", "ES", "CS", "SS", "DS", "FS", "GS", "ST", "1", "3"};
+
+    for(unsigned i = 0; i < sizeof(fixed) / sizeof(fixed[0]); i++)
+        if(!strcmp(op, fixed[i]))
+        {
+            put(o, "%s", op);
+            return;
+        }
+
+    if(!strcmp(op, "STi"))
+    {
+        put(o, "ST(%d)", d->modrm & 7);
+        return;
+    }
+
+    switch(kind)
+    {
+        case 'E':
+        case 'W':
+        case 'Q':
+            if((d->modrm >> 6) == 3)
+            {
+                if(kind == 'E')
+                    put(o, "%s", gpr(d, modrm_rm(d), bytes));
+                else if(kind == 'W')
+                    put(o, "XMM%d", modrm_rm(d));
+                else
+                    put(o, "MM%d", d->modrm & 7);
+
+                return;
+            }
+
+            put_memory(d, o, bytes, bytes != other_size, out);
+            return;
+        case 'M':
+            put_memory(d, o, bytes, bytes && bytes != other_size, out);
+            return;
+        case 'G':
+            put(o, "%s", gpr(d, modrm_reg(d), bytes));
+            return;
+        case 'R':
+            put(o, "%s", gpr(d, modrm_rm(d), bytes));
+            return;
+        case 'V':
+            put(o, "XMM%d", modrm_reg(d));
+            return;
+        case 'U':
+            put(o, "XMM%d", modrm_rm(d));
+            return;
+        case 'P':
+            put(o, "MM%d", d->modrm >> 3 & 7);
+            return;
+        case 'N':
+            put(o, "MM%d", d->modrm & 7);
+            return;
+        case 'S':
+            put(o, "%s", segments[d->modrm >> 3 & 7]);
+            return;
+        case 'C':
+            put(o, "CR%d", modrm_reg(d));
+            return;
+        case 'D':
+            put(o, "DR%d", modrm_reg(d));
+            return;
+        case 'Z':
+            put(o, "%s", gpr(d, (d->code[d->at - 1] & 7) | (d->rex & 1 ? 8 : 0), bytes));
+            return;
+        case 'I':
+        {
+            if(!strcmp(size, "bs"))
+            {
+                // A byte sign-extended to the operand size, shown signed as DEBUG does.
+                int64_t value = sign_extend(next_n(d, 1), 1);
+
+                put(o, "%c", value < 0 ? '-' : '+');
+                hex(o, (uint64_t)(value < 0 ? -value : value), 2);
+                return;
+            }
+
+            if(!strcmp(size, "v"))
+            {
+                hex(o, next_n(d, d->opsize / 8), d->opsize / 4);
+                return;
+            }
+
+            int n = !strcmp(size, "z") ? (d->opsize == 16 ? 2 : 4) : bytes;
+
+            hex(o, next_n(d, n), n * 2);
+            return;
+        }
+        case 'J':
+        {
+            int      n      = !strcmp(size, "b") ? 1 : (d->opsize == 16 ? 2 : 4);
+            int64_t  offset = sign_extend(next_n(d, n), n);
+            uint64_t target = d->next_ip + (uint64_t)offset;
+
+            if(mode == 16 || d->opsize == 16)
+                target &= 0xFFFF;
+            else if(mode == 32)
+                target &= 0xFFFFFFFF;
+
+            out->has_target = true;
+            out->target     = target;
+            hex(o, target, mode == 64 ? 16 : mode == 32 ? 8 : 4);
+            return;
+        }
+        case 'O':
+        {
+            uint64_t offset = next_n(d, d->address_size / 8);
+
+            put(o, "%s", bytes != other_size ? size_name(bytes) : "");
+
+            if(d->segment >= 0) put(o, "%s:", segments[d->segment]);
+
+            put(o, "[");
+            hex(o, offset, d->address_size / 4);
+            put(o, "]");
+            out->memory = (x86_memory){.present      = true,
+                                       .size         = (uint8_t)bytes,
+                                       .base         = -1,
+                                       .index        = -1,
+                                       .scale        = 1,
+                                       .segment      = (int8_t)d->segment,
+                                       .displacement = (int64_t)offset};
+            return;
+        }
+        case 'A':
+        {
+            uint64_t offset   = next_n(d, d->opsize == 16 ? 2 : 4);
+            uint64_t selector = next_n(d, 2);
+
+            hex(o, selector, 4);
+            put(o, ":");
+            hex(o, offset, d->opsize == 16 ? 4 : 8);
+            return;
+        }
+        default:
+            break;
+    }
+
+    // Fixed operands.
+    if(!strcmp(op, "rAX"))
+        put(o, "%s", gpr(d, 0, d->opsize / 8));
+    else if(!strcmp(op, "eAX"))
+        put(o, "%s", d->opsize == 16 ? "AX" : "EAX");
+    else if(!strcmp(op, "STi"))
+        put(o, "ST(%d)", d->modrm & 7);
+    else
+        put(o, "%s", op);
+}
+
+// ----- Decoding
+
+static bool has_flag(const entry *e, const char *flag) { return strstr(e->flags, flag) != NULL; }
+
+/** The entry of the opcode, after the prefixes; false when there is none. */
+static bool look_up(decoder *d, entry *e, bool *fpu)
+{
+    uint8_t     opcode = next(d);
+    const char *text   = x86_one_byte[opcode];
+    entry       main_entry;
+
+    *fpu = false;
+
+    if(opcode == 0x0F)
+    {
+        uint8_t second = next(d);
+
+        text = x86_two_byte[second];
+
+        if(second == 0x38) text = x86_three_byte_38[next(d)];
+        if(second == 0x3A) text = x86_three_byte_3a[next(d)];
+    }
+    else if(opcode >= 0xD8 && opcode <= 0xDF)
+    {
+        read_modrm(d);
+
+        int reg = d->modrm >> 3 & 7;
+
+        text = (d->modrm >> 6) == 3 ? x86_fpu_register[opcode - 0xD8][d->modrm - 0xC0]
+                                    : x86_fpu_memory[opcode - 0xD8][reg];
+        *fpu = true;
+    }
+    else if(opcode == 0x63 && d->mode == 64)
+        text = "MOVSXD|Gv,Ed";
+    else if(opcode == 0x90 && (d->rex & 1))
+        text = "XCHG|Zv,rAX";
+    else if(opcode == 0x90 && d->rep)
+    {
+        d->rep = false;
+        text   = "PAUSE|";
+    }
+
+    if(!text || d->failed) return false;
+
+    if(text[0] == '$')
+    {
+        text = sse_form(d, (unsigned)strtoul(text + 1, NULL, 10));
+
+        if(!text) return false;
+    }
+
+    if(text[0] == '#')
+    {
+        split(text, NULL, &main_entry);
+
+        const x86_group *g = &x86_groups[strtoul(text + 1, NULL, 10)];
+
+        read_modrm(d);
+
+        int         reg    = d->modrm >> 3 & 7;
+        const char *member = (d->modrm >> 6) == 3 && g->registers[reg] ? g->registers[reg] : g->memory[reg];
+
+        if(!member) return false;
+
+        if(member[0] == '!') member = x86_special[strtoul(member + 1, NULL, 10)][d->modrm & 7];
+        if(member && member[0] == '$') member = sse_form(d, (unsigned)strtoul(member + 1, NULL, 10));
+        if(!member) return false;
+
+        split(member, &main_entry, e);
+
+        return true;
+    }
+
+    if(text[0] == '%') return false;
+
+    split(text, NULL, e);
+    return true;
+}
+
+/** One pass: @p length is the instruction's length once a first pass has found it, else 0. */
+static void decode_pass(const uint8_t *code, size_t size, uint64_t address, int mode, size_t length,
+                        x86_instruction *out)
+{
+    decoder  d = {.code = code, .size = size, .mode = mode, .segment = -1, .next_ip = address + length};
+    char     text[128];
+    out_text o = {text, sizeof(text), 0};
+
+    memset(out, 0, sizeof(*out));
+
+    // Prefixes; in 64-bit code a REX prefix counts only right before the opcode.
+    for(;;)
+    {
+        if(d.at >= size || d.at >= X86_MAX_LENGTH) break;
+
+        uint8_t b = code[d.at];
+
+        if(b == 0x66)
+            d.operand_prefix = true;
+        else if(b == 0x67)
+            d.address_prefix = true;
+        else if(b == 0xF0)
+            d.lock = true;
+        else if(b == 0xF3)
+        {
+            d.rep   = true;
+            d.repne = false;
+        }
+        else if(b == 0xF2)
+        {
+            d.repne = true;
+            d.rep   = false;
+        }
+        else if(b == 0x26 || b == 0x2E || b == 0x36 || b == 0x3E)
+            d.segment = (b >> 3) & 3;
+        else if(b == 0x64 || b == 0x65)
+            d.segment = b - 0x60;
+        else if(mode == 64 && b >= 0x40 && b <= 0x4F)
+        {
+            d.rex = b;
+            d.at++;
+
+            // Another prefix after REX cancels it.
+            if(d.at < size && (code[d.at] == 0x66 || code[d.at] == 0x67 || code[d.at] == 0xF0 || code[d.at] == 0xF2 ||
+                               code[d.at] == 0xF3 || (code[d.at] >= 0x40 && code[d.at] <= 0x4F)))
+            {
+                d.rex = 0;
+                continue;
+            }
+
+            break;
+        }
+        else
+            break;
+
+        d.rex = 0;
+        d.at++;
+    }
+
+    // In 64-bit code only FS and GS overrides mean anything.
+    if(mode == 64 && d.segment >= 0 && d.segment < 4) d.segment = -1;
+
+    d.opsize       = mode == 16 ? (d.operand_prefix ? 32 : 16) : (d.operand_prefix ? 16 : 32);
+    d.address_size = mode == 64   ? (d.address_prefix ? 32 : 64)
+                     : mode == 32 ? (d.address_prefix ? 16 : 32)
+                                  : (d.address_prefix ? 32 : 16);
+
+    if(d.rex & 8) d.opsize = 64;
+
+    entry e;
+    bool  fpu;
+    bool  ok = look_up(&d, &e, &fpu);
+
+    if(ok && mode == 64 && has_flag(&e, "i64")) ok = false;
+    if(ok && mode != 64 && has_flag(&e, "o64")) ok = false;
+
+    if(ok && mode == 64)
+    {
+        if(has_flag(&e, "f64") || (has_flag(&e, "d64") && !d.operand_prefix)) d.opsize = 64;
+    }
+
+    if(ok && needs_modrm(e.operands)) read_modrm(&d);
+
+    // An operand that must be memory cannot be a register.
+    if(ok && d.has_modrm && (d.modrm >> 6) == 3 && memory_only(e.operands)) ok = false;
+
+    if(!ok || d.failed)
+    {
+        out->length = 1;
+        out->valid  = false;
+        snprintf(out->text, sizeof(out->text), "DB      %02X", code[0]);
+        return;
+    }
+
+    // The name, by operand size, address size, ModRM form or REX.W.
+    char *name = e.name;
+
+    if(name[0] == '@')
+    {
+        memmove(name, name + 1, strlen(name));
+        choose(name, d.address_size == 16 ? 0 : d.address_size == 32 ? 1 : 2);
+    }
+    else
+        choose(name, d.opsize == 16 ? 0 : d.opsize == 32 ? 1 : 2);
+
+    char *tilde = strchr(name, '~');
+
+    if(tilde)
+    {
+        if((d.modrm >> 6) == 3)
+            memmove(name, tilde + 1, strlen(tilde + 1) + 1);
+        else
+            *tilde = '\0';
+    }
+
+    char *caret = strchr(name, '^');
+
+    if(caret)
+    {
+        if(d.rex & 8)
+            memmove(name, caret + 1, strlen(caret + 1) + 1);
+        else
+            *caret = '\0';
+    }
+
+    // Prefixes shown with the instruction.
+    bool string =
+        !e.operands[0] && (!strncmp(name, "MOVS", 4) || !strncmp(name, "CMPS", 4) || !strncmp(name, "SCAS", 4) ||
+                           !strncmp(name, "LODS", 4) || !strncmp(name, "STOS", 4) || !strncmp(name, "INS", 3) ||
+                           !strncmp(name, "OUTS", 4));
+
+    if(d.lock) put(&o, "LOCK ");
+
+    if(string && (d.rep || d.repne))
+    {
+        bool compares = !strncmp(name, "CMPS", 4) || !strncmp(name, "SCAS", 4);
+
+        put(&o, "%s ", d.repne ? "REPNZ" : compares ? "REPZ" : "REP");
+        out->flow = X86_FLOW_REPEAT;
+    }
+
+    // MS-DOS DEBUG writes the mnemonic in a column of eight.
+    size_t start = o.length;
+
+    put(&o, "%s", name);
+
+    // The operands, in a second pass once all bytes are known, as relative targets are counted from the end.
+    char     operands[4][16];
+    unsigned count = 0;
+
+    if(e.operands[0])
+    {
+        for(char *p = e.operands; p && count < 4;)
+        {
+            char  *comma = strchr(p, ',');
+            size_t n     = comma ? (size_t)(comma - p) : strlen(p);
+
+            snprintf(operands[count++], sizeof(operands[0]), "%.*s", (int)n, p);
+            p = comma ? comma + 1 : NULL;
+        }
+    }
+
+    // Each operand's size is shown only where no register operand gives it.
+    int register_bytes = 0;
+
+    for(unsigned i = 0; i < count && !register_bytes; i++) register_bytes = register_size(&d, operands[i]);
+
+    // MOVZX and MOVSX widen: their memory operand's size is always shown.
+    if(!strncmp(name, "MOVZX", 5) || !strncmp(name, "MOVSX", 5)) register_bytes = -1;
+
+    if(count)
+    {
+        size_t name_length = o.length - start;
+
+        for(size_t n = name_length; n < 8; n++) put(&o, " ");
+
+        if(name_length >= 8) put(&o, " ");
+
+        // Immediates come after the ModRM bytes, in operand order: decode them all now.
+        for(unsigned i = 0; i < count; i++)
+        {
+            if(i) put(&o, ",");
+
+            put_operand(&d, &o, operands[i], register_bytes, out);
+        }
+    }
+
+    if(d.failed)
+    {
+        out->length = 1;
+        out->valid  = false;
+        snprintf(out->text, sizeof(out->text), "DB      %02X", code[0]);
+        return;
+    }
+
+    // Relative operands and RIP-relative memory were computed before the immediates that follow them were read: fix
+    // them up with the final length.
+    out->length = (uint8_t)d.at;
+    out->valid  = true;
+    snprintf(out->text, sizeof(out->text), "%s", text);
+
+    // The flow of the program.
+    if(!strcmp(name, "JMP") || !strcmp(name, "LJMP"))
+        out->flow = X86_FLOW_JUMP;
+    else if(name[0] == 'J' || !strncmp(name, "LOOP", 4))
+        out->flow = X86_FLOW_BRANCH;
+    else if(!strcmp(name, "CALL"))
+        out->flow = X86_FLOW_CALL;
+    else if(!strncmp(name, "RET", 3) || !strncmp(name, "IRET", 4) || !strcmp(name, "SYSRET"))
+        out->flow = X86_FLOW_RETURN;
+    else if(!strcmp(name, "INT") || !strcmp(name, "INTO") || !strcmp(name, "INT1") || !strcmp(name, "SYSCALL"))
+        out->flow = X86_FLOW_INTERRUPT;
+}
+
+void x86_decode(const uint8_t *code, size_t size, uint64_t address, int mode, x86_instruction *out)
+{
+    // The first pass finds the length, which relative operands need; the second writes them.
+    decode_pass(code, size, address, mode, 0, out);
+
+    if(out->valid) decode_pass(code, size, address, mode, out->length, out);
+}

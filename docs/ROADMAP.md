@@ -338,7 +338,14 @@ procedure in [FreeDOS-based programs](#freedos-based-programs). This applies to 
       first line, with colours from the colour scheme
 - [x] `EDIT`: definitions for batch files (`.BAT`, `.BTM`), `CONFIG.SYS`, `.INI`, C and C++, C#, Java, JavaScript,
       NASM, BASIC, REXX, Makefiles and CMake, Markdown and HTML
-- [ ] `DEBUG`: 64-bit native mode, plus 16-bit mode through the VDM CPU core (the latter after M12)
+- [x] `DEBUG`: the x86 disassembler (`lib/x86`): general-purpose, system, x87, MMX, SSE and SSE2 instructions, with a
+      few SSE3, SSSE3 and others, in 16-, 32- and 64-bit code, in DEBUG's style
+- [ ] `DEBUG`: the assembler for its `A` command, from the same tables
+- [ ] `DEBUG`: kernel support for debugging a program: loading it stopped, running and single-stepping it, breakpoints,
+      its registers and memory, port I/O
+- [ ] `DEBUG`: the 64-bit native debugger, with MS-DOS DEBUG's commands
+- [ ] `DEBUG`: 16-bit mode through the VDM CPU core (after M12)
+- [ ] `DEBUG`: the rest of SSE3 to SSE4.2, and AVX and AVX2 (VEX), in the disassembler and the assembler
 - [x] `SUBST`: SUBST drives in the kernel, seen by every program, refused by the disk utilities (D044)
 - [x] `REPLACE`
 - [x] `CHOICE`
