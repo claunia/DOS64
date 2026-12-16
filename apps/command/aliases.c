@@ -369,6 +369,8 @@ void aliases_restore(void *saved)
     free(copy);
 }
 
+bool alias_define(const char *name, const char *value) { return define(name, strlen(name), value); }
+
 const builtin alias_builtins[] = {
     {  "ALIAS",   cmd_alias},
     {"UNALIAS", cmd_unalias},

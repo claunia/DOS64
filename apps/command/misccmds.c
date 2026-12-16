@@ -127,6 +127,15 @@ static bool define_function(const char *line)
     return true;
 }
 
+bool user_function_define(const char *name, const char *value)
+{
+    char line[LINE_MAX_BYTES];
+
+    snprintf(line, sizeof(line), "%s=%s", name, value);
+
+    return define_function(line);
+}
+
 bool user_function_call(const char *name, size_t length, const char *arguments, char *out, size_t size)
 {
     const char *value = user_function_find(name, length);

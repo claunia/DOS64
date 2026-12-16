@@ -38,6 +38,7 @@ add_executable(command
     files.c
     functions.c
     history.c
+    inputcmds.c
     lineinput.c
     loops.c
     main.c
@@ -57,6 +58,7 @@ add_executable(command
     "${shell_library}/src/expand.c"
     "${shell_library}/src/functions.c"
     "${shell_library}/src/ini.c"
+    "${shell_library}/src/keys.c"
     "${shell_library}/src/parse.c"
     "${shell_library}/src/redirect.c"
     "${shell_library}/src/select.c")

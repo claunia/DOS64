@@ -192,10 +192,12 @@ size_t builtin_names(const char **names, size_t max);
 extern const builtin system_builtins[];
 extern const builtin text_builtins[];
 extern const builtin misc_builtins[];
+extern const builtin input_builtins[];
 
 /** User-defined functions: the definition of one, and calling one; false when there is none of that name. */
 const char *user_function_find(const char *name, size_t length);
 bool        user_function_call(const char *name, size_t length, const char *arguments, char *out, size_t size);
+bool        user_function_define(const char *name, const char *value);
 
 /** Runs the system's HELP about @p topic (empty for its contents): HELP, and /? after a command. */
 int system_help(const char *topic);
@@ -350,6 +352,9 @@ const char *alias_find(const char *name, size_t length);
 /** A copy of every alias, for SETLOCAL; aliases_restore puts it back and frees it. */
 void *aliases_save(void);
 void  aliases_restore(void *saved);
+
+/** Sets an alias, or removes it when @p value is empty. */
+bool alias_define(const char *name, const char *value);
 
 extern const builtin alias_builtins[];
 extern const builtin history_builtins[];
