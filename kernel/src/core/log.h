@@ -28,6 +28,7 @@
 #define DOS64_KERNEL_CORE_LOG_H
 
 #include <stdarg.h>
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -42,6 +43,12 @@ void kvlog(const char *tag, const char *format, va_list args);
 
 /** Writes text to the log sinks as is, without a tag or a line break. For multi-line dumps such as a panic. */
 void klog_raw(const char *format, ...) __attribute__((format(printf, 1, 2)));
+
+/**
+ * Shows the log on the screen as it is written, or stops: for LOADER.INI's log=screen, from when the framebuffer is up
+ * until the console takes the screen. Nothing happens without a framebuffer.
+ */
+void klog_screen(bool on);
 
 /** Total bytes ever logged. The ring keeps the last KLOG_RING_SIZE of them. */
 uint64_t klog_written(void);

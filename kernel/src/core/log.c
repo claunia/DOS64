@@ -25,16 +25,68 @@
 
 #include "arch/cpu.h"
 #include "core/log.h"
+#include "dev/font.h"
+#include "dev/framebuffer.h"
 #include "dev/serial.h"
 
 static char     ring[KLOG_RING_SIZE];
 static uint64_t written;
+
+/** The log on the screen, while LOADER.INI's log=screen asks for it and the console has not started. */
+static struct
+{
+    bool     on;
+    uint32_t column, row, columns, rows;
+} screen;
+
+/** Clears a line of the screen log. */
+static void screen_clear_row(uint32_t row)
+{ framebuffer_fill(0, row * FONT_HEIGHT, framebuffer_width(), FONT_HEIGHT, 0x000000); }
+
+static void screen_putc(char c)
+{
+    if(c == '\n' || screen.column == screen.columns)
+    {
+        screen.column = 0;
+
+        // From the top again at the bottom, the line after the newest one kept blank to show where it ends.
+        if(++screen.row == screen.rows) screen.row = 0;
+
+        screen_clear_row(screen.row);
+        screen_clear_row((screen.row + 1) % screen.rows);
+
+        if(c == '\n') return;
+    }
+
+    framebuffer_draw_char(screen.column * FONT_WIDTH, screen.row * FONT_HEIGHT, (unsigned char)c, 0xC0C0C0, 0x000000);
+    screen.column++;
+}
+
+void klog_screen(bool on)
+{
+    uint64_t flags = cpu_save_flags_and_disable();
+
+    screen.on = on && framebuffer_available();
+
+    if(screen.on)
+    {
+        screen.columns = framebuffer_width() / FONT_WIDTH;
+        screen.rows    = framebuffer_height() / FONT_HEIGHT;
+        screen.column  = 0;
+        screen.row     = 0;
+        framebuffer_fill(0, 0, framebuffer_width(), framebuffer_height(), 0x000000);
+    }
+
+    cpu_restore_flags(flags);
+}
 
 static void sink(void *context, char c)
 {
     (void)context;
     ring[written++ % KLOG_RING_SIZE] = c;
     serial_putc(c);
+
+    if(screen.on) screen_putc(c);
 }
 
 void kvlog(const char *tag, const char *format, va_list args)

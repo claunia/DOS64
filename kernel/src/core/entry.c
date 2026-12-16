@@ -121,7 +121,12 @@ __attribute__((ms_abi)) _Noreturn void kernel_entry(dos64_boot_info *info)
          (unsigned long long)(info->kernel_size / 1024), (unsigned long long)info->kernel_physical);
 
     if(framebuffer_init())
+    {
+        // LOADER.INI's log=screen: the log on the screen, to see how far start-up goes without a serial port.
+        if(info->flags & DOS64_BOOT_LOG_SCREEN) klog_screen(true);
+
         klog("video", "framebuffer %ux%u", framebuffer_width(), framebuffer_height());
+    }
     else
         klog("video", "no framebuffer");
 
@@ -190,6 +195,8 @@ __attribute__((ms_abi)) _Noreturn void kernel_entry(dos64_boot_info *info)
     drives_init();
     vfs_init();
     vfs_show_boot_drive();
+
+    klog_screen(false);
 
     if(screen_init()) klog("console", "text screen %ux%u", screen_columns(), screen_rows());
 
