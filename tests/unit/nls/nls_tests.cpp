@@ -351,3 +351,29 @@ TEST(CodePage, LettersWithMarksInUtf8)
     EXPECT_EQ(nls_codepage_encode_utf8(cp30029, nullptr, "\xC9\x9B\xCC\xB1\xCC\x81", 6, out, &count), 6u);
     EXPECT_EQ((uint8_t)out[0], 0xC6);
 }
+
+TEST(CodePage, GlyphsTheFontsLeaveOpen)
+{
+    // What the fonts DOS64 loads show (D059): 30027's breves, which its layout types with the breve dead key.
+    const nls_codepage *cp30027 = nls_codepage_find(30027);
+    uint32_t            characters[NLS_SEQUENCE_MAX];
+
+    EXPECT_EQ(nls_byte_to_unicode(cp30027, 0xF4), 0x016Du);  // u with breve
+    EXPECT_EQ(nls_byte_to_unicode(cp30027, 0xF6), 0x016Cu);
+    ASSERT_EQ(nls_byte_to_characters(cp30027, 0xE7, characters), 2u);
+    EXPECT_EQ(characters[0], 0x025Bu);  // open e
+    EXPECT_EQ(characters[1], 0x0306u);
+    ASSERT_EQ(nls_byte_to_characters(cp30027, 0xFC, characters), 2u);
+    EXPECT_EQ(characters[0], 0x0254u);  // open o
+    EXPECT_EQ(characters[1], 0x0306u);
+
+    // The font's undecided ones: small theta and reversed open e in 777 and 778, Ukrainian I in 30012.
+    EXPECT_EQ(nls_byte_to_unicode(nls_codepage_find(777), 0xCB), 0x03B8u);
+    EXPECT_EQ(nls_byte_to_unicode(nls_codepage_find(778), 0xCB), 0x03B8u);
+    EXPECT_EQ(nls_byte_to_unicode(nls_codepage_find(778), 0xC2), 0x025Cu);
+    EXPECT_EQ(nls_byte_to_unicode(nls_codepage_find(30012), 0xCF), 0x0406u);
+
+    // 30016's Mansi vowels with a macron are Cyrillic letters with the mark.
+    ASSERT_EQ(nls_byte_to_characters(nls_codepage_find(30016), 0xDC, characters), 2u);
+    EXPECT_EQ(characters[0], 0x0415u);
+}

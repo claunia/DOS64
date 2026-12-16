@@ -75,8 +75,9 @@ DOSBOX = os.path.join(MAPPINGS, "dosbox-staging")
 # code page's for that character, and not a letter of another script drawn alike (Cyrillic and Latin letters, Cherokee
 # letters, which keep DOSBox Staging's). The Baltic code pages 773, 774 and 1118 have code page 775's symbols where
 # the table has box drawing; 30025's D with hook and tail, which Unicode lacks, is drawn as the African D. A string is
-# a letter and its combining marks (D059): 30030's z with a breve, which the table gives as e with an acute. 30006's
-# A with breve has no dot above, which the table gives it too.
+# a letter and its combining marks (D059): 30027's breves, which its Beninese layout types with its breve dead key
+# (FreeDOS's BN.KEY: u, open e and open o), where the table has a caron or another letter; 30030's z with a breve,
+# which the table gives as e with an acute; and 30006's A with breve, which the table gives a dot above too.
 FONT_FIXES = {
     770: {0xA9: 0x201C},
     772: {0xD8: 0x017E, 0xD9: 0x2518},
@@ -96,6 +97,8 @@ FONT_FIXES = {
     30004: {0xD3: 0x0118},
     30006: {0xC5: 0x0102},
     30025: {0xFB: 0x0189},
+    30027: {0xE7: "\u025b\u0306", 0xE8: "\u0190\u0306", 0xF4: 0x016D, 0xF6: 0x016C, 0xFC: "\u0254\u0306",
+            0xFD: "\u0186\u0306"},
     30030: {0xF7: "z\u0306"},
     30032: {0xF9: 0x00B7},
     30039: {0xFA: 0x00AB, 0xFB: 0x00BB},
