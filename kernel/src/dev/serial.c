@@ -32,6 +32,7 @@
 
 #include <uart/uart.h>
 
+#include "acpi/acpi.h"
 #include "arch/cpu.h"
 #include "arch/irq.h"
 #include "bus/pci.h"
@@ -265,17 +266,7 @@ static void serve_irq(uint8_t irq)
     }
 }
 
-static void irq3(interrupt_frame *frame)
-{
-    (void)frame;
-    serve_irq(3);
-}
-
-static void irq4(interrupt_frame *frame)
-{
-    (void)frame;
-    serve_irq(4);
-}
+static void interrupt(interrupt_frame *frame) { serve_irq((uint8_t)(frame->vector - IRQ_ISA_BASE)); }
 
 static void tick(uint64_t ticks)
 {
@@ -337,10 +328,10 @@ static void setup(port *p)
     cpu_restore_flags(flags);
 }
 
-/** The first COM number without a port, or SERIAL_PORTS. */
+/** The first COM number without a port, or SERIAL_PORTS. COM1 is 3F8h's alone, as the log writes there. */
 static unsigned free_number(void)
 {
-    unsigned i = 0;
+    unsigned i = 1;
 
     while(i < SERIAL_PORTS && ports[i].present) i++;
 
@@ -394,30 +385,92 @@ static void find_pci(void)
     }
 }
 
-void serial_start(void)
+/** Takes COM number @p index for a UART at @p io interrupting on @p irq (0 to poll it), when one answers there. */
+static bool claim(unsigned index, uint16_t io, uint8_t irq)
 {
-    for(unsigned i = 0; i < SERIAL_PORTS; i++)
+    port *p = &ports[index];
+
+    p->io  = io;
+    p->irq = irq;
+
+    // COM1 is the log's and was programmed blindly: a missing UART reads as all ones.
+    p->present = index == 0 ? get(p, REG_LINE_STATUS) != 0xFF || probe(p) : probe(p);
+
+    if(p->present && index)
     {
-        port *p = &ports[i];
-
-        p->io  = standard_io[i];
-        p->irq = standard_irq[i];
-
-        // COM1 is the log's and was programmed blindly: a missing UART reads as all ones.
-        p->present = i == 0 ? get(p, REG_LINE_STATUS) != 0xFF || probe(p) : probe(p);
-
-        if(!p->present) continue;
-
-        if(i)
-        {
-            p->baud = 9600;
-            p->lcr  = 0x03;
-        }
+        p->baud = 9600;
+        p->lcr  = 0x03;
     }
 
-    // The handlers come first, so an interrupt raised by setting a port up finds one.
-    bool irq3_ok = (ports[1].present || ports[3].present) && irq_install_isa(3, irq3);
-    bool irq4_ok = (ports[0].present || ports[2].present) && irq_install_isa(4, irq4);
+    return p->present;
+}
+
+/// Serial ports ACPI describes: their addresses and IRQs, and numbers from _UID.
+#define ACPI_PORTS 8
+
+static aml_serial acpi_ports[ACPI_PORTS];
+static unsigned   acpi_count;
+
+static void find_acpi(void)
+{
+    aml_namespace *ns = acpi_namespace();
+
+    while(ns && acpi_count < ACPI_PORTS && aml_serial_find(ns, acpi_count, &acpi_ports[acpi_count])) acpi_count++;
+}
+
+/** The IRQ ACPI gives the port at @p io, or @p standard when it describes none there. */
+static uint8_t acpi_irq(uint16_t io, uint8_t standard)
+{
+    for(unsigned i = 0; i < acpi_count; i++)
+        if(acpi_ports[i].base == io) return acpi_ports[i].irq < 16 ? acpi_ports[i].irq : 0;
+
+    return standard;
+}
+
+static bool is_standard(uint16_t io)
+{
+    for(unsigned i = 0; i < SERIAL_PORTS; i++)
+        if(standard_io[i] == io) return true;
+
+    return false;
+}
+
+/** Ports ACPI places elsewhere get the numbers left, the one their _UID says when it is free. */
+static void claim_acpi(void)
+{
+    for(unsigned i = 0; i < acpi_count; i++)
+    {
+        const aml_serial *a = &acpi_ports[i];
+
+        if(!a->base || is_standard(a->base)) continue;
+
+        unsigned number =
+            a->uid >= 2 && a->uid <= SERIAL_PORTS && !ports[a->uid - 1].present ? (unsigned)a->uid - 1 : free_number();
+
+        if(number == SERIAL_PORTS)
+            klog("serial", "no COM number left for the port at %Xh", a->base);
+        else if(!claim(number, a->base, a->irq < 16 ? a->irq : 0))
+            klog("serial", "no UART answers at %Xh, where ACPI puts one", a->base);
+    }
+}
+
+void serial_start(void)
+{
+    find_acpi();
+
+    for(unsigned i = 0; i < SERIAL_PORTS; i++) claim(i, standard_io[i], acpi_irq(standard_io[i], standard_irq[i]));
+
+    claim_acpi();
+
+    // The handlers come first, so an interrupt raised by setting a port up finds one. Ports whose IRQ cannot be had
+    // are polled.
+    uint16_t wanted = 0, installed = 0;
+
+    for(unsigned i = 0; i < SERIAL_PORTS; i++)
+        if(ports[i].present && ports[i].irq) wanted |= (uint16_t)(1u << ports[i].irq);
+
+    for(uint8_t irq = 1; irq < 16; irq++)
+        if((wanted & 1u << irq) && irq_install_isa(irq, interrupt)) installed |= (uint16_t)(1u << irq);
 
     for(unsigned i = 0; i < SERIAL_PORTS; i++)
     {
@@ -425,7 +478,7 @@ void serial_start(void)
 
         if(!p->present) continue;
 
-        if(!(p->irq == 3 ? irq3_ok : irq4_ok)) p->irq = 0;
+        if(!(installed & 1u << p->irq)) p->irq = 0;
 
         setup(p);
 

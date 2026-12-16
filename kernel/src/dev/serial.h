@@ -20,9 +20,10 @@
  * @file serial.h
  * @brief 16550 UART driver for COM1 to COM4, which also carries the kernel log on COM1.
  *
- * The ports are found at start-up at the standard addresses, 3F8h, 2F8h, 3E8h and 2E8h, and PCI UARTs (class 07h,
- * subclass 00h) take the numbers left. Standard ports interrupt on IRQ 4 (COM1 and COM3) and IRQ 3 (COM2 and COM4);
- * PCI ones are polled every millisecond, as their legacy interrupt cannot be routed without an AML interpreter.
+ * The ports are found at start-up at the standard addresses, 3F8h, 2F8h, 3E8h and 2E8h; then ports ACPI describes
+ * elsewhere (PNP0501) and PCI UARTs (class 07h, subclass 00h) take the numbers left, COM1 being 3F8h's alone. Standard
+ * ports interrupt on IRQ 4 (COM1 and COM3) and IRQ 3 (COM2 and COM4), or on the IRQ ACPI gives them; PCI ones are
+ * polled every millisecond, as their legacy interrupt is not routed.
  * What arrives and what is written go through ring buffers, with the flow control and timeouts MODE COMn sets.
  *
  * The kernel log writes to COM1 directly, waiting for the UART, so it works from the first line, with interrupts off
