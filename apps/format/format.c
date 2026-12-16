@@ -53,7 +53,7 @@ typedef struct
     int             drive;  ///< 1 for A:.
     dos64_disk_info info;
     bool            quick, system, autotest, label_given;
-    char            label[12];
+    char            label[64];  ///< UTF-8, at most 11 bytes in the code page.
     fs_choice       filesystem;
     uint32_t        cluster_size;
 } format_job;
@@ -122,7 +122,10 @@ static bool read_line(char *text, size_t size)
 
         if(key == '\b' && length)
         {
-            length--;
+            // A character typed comes as its UTF-8, and goes as a whole.
+            do length--;
+            while(length && ((unsigned char)text[length] & 0xC0) == 0x80);
+
             out("\b \b");
         }
         else if(key >= ' ' && length + 1 < size)
@@ -364,6 +367,35 @@ static bool substituted(int drive)
     return dos64_get_drive_info(drive, &info) >= 0 && (info.flags & DOS64_DRIVE_FLAG_SUBST);
 }
 
+/**
+ * Cuts a label of UTF-8 short to the 11 bytes the volume keeps in the active code page, at a character's end: in a
+ * double-byte code page a pair takes two, whatever its UTF-8 takes (D056).
+ */
+static void cut_label(char *label)
+{
+    const nls_codepage *codepage = active_codepage();
+    size_t              length = strlen(label), bytes = 0;
+
+    if(!codepage) codepage = nls_codepage_find(437);
+
+    for(size_t i = 0; i < length;)
+    {
+        uint32_t character;
+        char     out[2];
+        size_t   used  = nls_utf8_decode(label + i, length - i, &character);
+        size_t   count = used && codepage ? nls_codepage_encode(codepage, NULL, character, out) : 0;
+
+        if(bytes + (count ? count : 1) > 11)
+        {
+            label[i] = '\0';
+            return;
+        }
+
+        bytes += count ? count : 1;
+        i += used ? used : 1;
+    }
+}
+
 static int format_drive(format_job *job)
 {
     char letter = (char)('A' + job->drive - 1);
@@ -427,7 +459,12 @@ static int format_drive(format_job *job)
 
         out("\nVolume label (11 characters, ENTER for none)? ");
 
-        if(read_line(label, 12) && label[0] && dos64_set_label(job->drive, label) < 0) out("Invalid volume label\n");
+        if(read_line(label, sizeof(label)) && label[0])
+        {
+            cut_label(label);
+
+            if(dos64_set_label(job->drive, label) < 0) out("Invalid volume label\n");
+        }
     }
 
     summary(job);
@@ -509,7 +546,11 @@ int main(int argc, char **argv)
         {
             job.label_given = value != NULL;
 
-            if(value) snprintf(job.label, sizeof(job.label), "%s", value);
+            if(value)
+            {
+                snprintf(job.label, sizeof(job.label), "%s", value);
+                cut_label(job.label);
+            }
         }
         else if(!strcasecmp(name, "FS") && value)
         {
