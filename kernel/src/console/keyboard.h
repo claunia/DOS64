@@ -31,9 +31,25 @@
 #include <dos64/syscalls.h>
 
 #include <kbd/layout.h>
+#include <kbd/scancode.h>
 
 /** Starts the keyboard with the US layout and Num Lock on. Returns false when there is no keyboard. */
 bool keyboard_init(void);
+
+/**
+ * A key from a keyboard other than the PS/2 one (USB HID), in interrupt context or with interrupts off: it goes
+ * through the layout, the locks and the type-ahead buffer as the PS/2 keyboard's keys do. Repeats are the caller's.
+ */
+void keyboard_key(kbd_event event);
+
+/** Shows the lock keys' LEDs (bit 0 Scroll, 1 Num, 2 Caps); called in interrupt context. */
+typedef void (*keyboard_leds_function)(uint8_t leds);
+
+/** Adds a keyboard whose LEDs follow the lock keys, and shows them on it at once. */
+bool keyboard_add_leds(keyboard_leds_function function);
+
+/** Removes it. */
+void keyboard_remove_leds(keyboard_leds_function function);
 
 /** The shift state, as the KBD_ flags in kbd/layout.h. */
 uint32_t keyboard_shift_flags(void);

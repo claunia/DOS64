@@ -91,11 +91,38 @@ static bool push(uint16_t word)
 
 static void deliver(uint16_t word) { push(word); }
 
+/// Other keyboards' LEDs (USB), and whether the PS/2 keyboard is there.
+static keyboard_leds_function led_sinks[8];
+static bool                   ps2_present;
+
 static void update_leds(void)
 {
     uint8_t leds = (flags & KBD_SCROLL_LOCK ? 1 : 0) | (flags & KBD_NUM_LOCK ? 2 : 0) | (flags & KBD_CAPS_LOCK ? 4 : 0);
 
-    ps2kbd_set_leds(leds);
+    if(ps2_present) ps2kbd_set_leds(leds);
+
+    for(int i = 0; i < 8; i++)
+        if(led_sinks[i]) led_sinks[i](leds);
+}
+
+bool keyboard_add_leds(keyboard_leds_function function)
+{
+    for(int i = 0; i < 8; i++)
+        if(!led_sinks[i])
+        {
+            led_sinks[i] = function;
+            function((flags & KBD_SCROLL_LOCK ? 1 : 0) | (flags & KBD_NUM_LOCK ? 2 : 0) |
+                     (flags & KBD_CAPS_LOCK ? 4 : 0));
+            return true;
+        }
+
+    return false;
+}
+
+void keyboard_remove_leds(keyboard_leds_function function)
+{
+    for(int i = 0; i < 8; i++)
+        if(led_sinks[i] == function) led_sinks[i] = NULL;
 }
 
 static void reboot_work(void *argument)
@@ -380,11 +407,16 @@ static void on_key(kbd_event event)
     deliver(word);
 }
 
+void keyboard_key(kbd_event event) { on_key(event); }
+
 bool keyboard_init(void)
 {
     flags = KBD_NUM_LOCK;
 
-    if(!ps2kbd_init(on_key)) return false;
+    // Without a PS/2 keyboard the layer still takes the keys of others (USB).
+    ps2_present = ps2kbd_init(on_key);
+
+    if(!ps2_present) klog("console", "no PS/2 keyboard");
 
     update_leds();
     keyboard_set_typematic(DEFAULT_RATE, DEFAULT_DELAY);
@@ -519,7 +551,7 @@ bool keyboard_set_typematic(uint32_t rate, uint32_t delay)
 
     typematic_rate  = rate;
     typematic_delay = delay;
-    ps2kbd_set_typematic((uint8_t)((delay - 1) << 5 | (32 - rate)));
+    if(ps2_present) ps2kbd_set_typematic((uint8_t)((delay - 1) << 5 | (32 - rate)));
 
     return true;
 }
