@@ -24,6 +24,7 @@
 add_library(dos64_shell STATIC
     src/alias.c
     src/condition.c
+    src/descript.c
     src/edit.c
     src/eval.c
     src/expand.c
