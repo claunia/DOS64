@@ -23,7 +23,9 @@
  * The country's information and tables come from DOS64's COUNTRY.SYS (lib/nls/country.h), read when COUNTRY= sets the
  * country and again when the code page or the country changes. A code page is only taken when the console can show it:
  * code page 437 has the built-in font, others need a font a program prepared (MODE) or one of the CPI files in
- * \\DOS64. As on MS-DOS, changing either needs NLSFUNC, which here only tells the kernel it may (D048).
+ * \\DOS64. As on MS-DOS, changing either needs NLSFUNC, which here only tells the kernel it may (D048). The double-byte
+ * code pages need the pairs of \\DOS64\\DBCS.SYS and the glyphs of \\DOS64\\DBCSFONT.SYS, read the first time one is
+ * selected and kept (D056).
  */
 
 #include <base/format.h>
@@ -33,6 +35,7 @@
 #include <kbd/keyfile.h>
 #include <nls/codepage.h>
 #include <nls/country.h>
+#include <nls/font.h>
 
 #include "console/con.h"
 #include "console/keyboard.h"
@@ -41,6 +44,7 @@
 #include "core/log.h"
 #include "core/nls.h"
 #include "core/syscall.h"
+#include "dev/font.h"
 #include "fs/drives.h"
 #include "fs/vfs.h"
 #include "mm/kheap.h"
@@ -68,6 +72,23 @@ typedef struct
 } codepage_font;
 
 static codepage_font *fonts[FONTS_MAX];
+
+#define DBCS_FILE_MAX (4U << 20)
+#define DBCS_PAGES    4
+
+/// The double-byte code pages' pairs and glyphs, read once (D056).
+static struct
+{
+    bool            tried;
+    uint8_t        *pairs_file;
+    size_t          pairs_size;
+    uint8_t        *font_file;
+    size_t          font_size;
+    nls_dbcs        pairs[DBCS_PAGES];  ///< Registered with lib/nls for every program of the kernel's, lib/fs included.
+    unsigned        count;
+    const nls_dbcs *shown_pairs;  ///< Those of the code page on the screen, and its glyphs.
+    nls_font        shown_font;
+} dbcs;
 
 const nls_country *nls_current(void) { return &current; }
 
@@ -266,10 +287,100 @@ static codepage_font *font_for(uint16_t codepage)
     return font && font->has16 ? font : NULL;
 }
 
+/** Reads DBCS.SYS and DBCSFONT.SYS from \\DOS64, once, and registers the pairs of every code page DBCS.SYS has. */
+static bool load_dbcs(void)
+{
+    if(dbcs.tried) return dbcs.pairs_file && dbcs.font_file;
+
+    int boot = drives_boot();
+
+    if(boot < 0) return false;
+
+    dbcs.tried = true;
+
+    char    path[FS_PATH_MAX];
+    int64_t error;
+
+    base_snprintf(path, sizeof(path), "%c:\\DOS64\\DBCS.SYS", 'A' + boot);
+    dbcs.pairs_file = read_file(path, DBCS_FILE_MAX, &dbcs.pairs_size, &error);
+    base_snprintf(path, sizeof(path), "%c:\\DOS64\\DBCSFONT.SYS", 'A' + boot);
+    dbcs.font_file = read_file(path, DBCS_FILE_MAX, &dbcs.font_size, &error);
+
+    if(!dbcs.pairs_file || !dbcs.font_file)
+    {
+        klog("nls", "no DBCS.SYS or DBCSFONT.SYS: double-byte code pages cannot be shown");
+        return false;
+    }
+
+    for(unsigned i = 0; i < nls_codepage_count && dbcs.count < DBCS_PAGES; i++)
+    {
+        const nls_codepage *codepage = &nls_codepages[i];
+
+        if(nls_codepage_is_dbcs(codepage) &&
+           nls_dbcs_find(dbcs.pairs_file, dbcs.pairs_size, codepage->number, &dbcs.pairs[dbcs.count]))
+        {
+            nls_dbcs_register(codepage->number, &dbcs.pairs[dbcs.count]);
+            dbcs.count++;
+        }
+    }
+
+    return true;
+}
+
+/**
+ * The console fonts of a double-byte code page: code page 437's glyphs for bytes 0x00-0x7F and DBCSFONT.SYS's for the
+ * single bytes from 0x80, the 8-line ones made from the 16-line ones two lines at a time. NULL without the files.
+ */
+static codepage_font *dbcs_font_for(uint16_t codepage, nls_font *glyphs)
+{
+    if(!load_dbcs() || !nls_dbcs_registered(codepage) ||
+       !nls_font_find(dbcs.font_file, dbcs.font_size, codepage, glyphs))
+        return NULL;
+
+    codepage_font *font = cached_font(codepage);
+
+    if(font && font->has16) return font;
+
+    if(!font && !(font = new_font(codepage))) return NULL;
+
+    base_memcpy(font->font16, font_cp437_8x16, 128 * 16);
+    base_memcpy(font->font16 + 128 * 16, glyphs->narrow, 128 * 16);
+    base_memcpy(font->font8, font_cp437_8x8, 128 * 8);
+
+    for(unsigned i = 0; i < 128 * 8; i++)
+        font->font8[128 * 8 + i] = (uint8_t)(glyphs->narrow[i * 2] | glyphs->narrow[i * 2 + 1]);
+
+    font->has16 = font->has8 = true;
+
+    return font;
+}
+
+/** The glyph of a pair of the code page on the screen. */
+static const uint8_t *wide_glyph(uint8_t lead, uint8_t trail)
+{
+    uint32_t character = nls_dbcs_to_unicode(dbcs.shown_pairs, lead, trail);
+
+    return character == NLS_REPLACEMENT_CHARACTER ? NULL : nls_font_wide(&dbcs.shown_font, character);
+}
+
 /** Shows a code page's font on the console. */
 static void show_font(uint16_t codepage)
 {
-    codepage_font *font = codepage == 437 ? cached_font(437) : font_for(codepage);
+    const nls_codepage *table = nls_codepage_find(codepage);
+    nls_font            glyphs;
+    codepage_font      *font;
+
+    if(nls_codepage_is_dbcs(table) && (font = dbcs_font_for(codepage, &glyphs)))
+    {
+        dbcs.shown_pairs = nls_dbcs_registered(codepage);
+        dbcs.shown_font  = glyphs;
+        screen_set_dbcs(table->lead_bytes, wide_glyph);
+    }
+    else
+    {
+        screen_set_dbcs(NULL, NULL);
+        font = codepage == 437 ? cached_font(437) : font_for(codepage);
+    }
 
     if(!font || !font->has16)
     {
@@ -289,10 +400,15 @@ static int64_t select(uint16_t country, uint16_t codepage)
 
     if(status < 0) return status;
 
-    // The console's fonts have one byte a character: double-byte code pages have country data, but cannot be shown.
-    if(nls_codepage_is_dbcs(nls_codepage_find(found.codepage))) return SYSCALL_ERROR(DOS64_E_NOT_SUPPORTED);
+    // Double-byte code pages are shown with the glyphs of DBCSFONT.SYS, characters of two bytes two cells wide (D056).
+    nls_font glyphs;
 
-    if(found.codepage != 437 && !font_for(found.codepage)) return SYSCALL_ERROR(DOS64_E_NOT_SUPPORTED);
+    if(nls_codepage_is_dbcs(nls_codepage_find(found.codepage)))
+    {
+        if(!dbcs_font_for(found.codepage, &glyphs)) return SYSCALL_ERROR(DOS64_E_NOT_SUPPORTED);
+    }
+    else if(found.codepage != 437 && !font_for(found.codepage))
+        return SYSCALL_ERROR(DOS64_E_NOT_SUPPORTED);
 
     uint8_t dbcs[NLS_DBCS_TABLE_SIZE];
 
