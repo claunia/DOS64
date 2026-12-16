@@ -603,6 +603,142 @@ extern "C"
 #define DOS64_BLOCK_DATA        5  ///< What the program allocated.
 #define DOS64_BLOCK_MAPPED      6  ///< Memory of the kernel shown to the program, such as a video surface.
 
+    // Group 0x0C, functions 0x00 to 0x3F: the mouse, with INT 33h's semantics (D066).
+    //
+    // Each function's low byte is the INT 33h function it does, so the VDM maps INT 33h straight onto them. Positions
+    // are in virtual screen coordinates as on Microsoft's driver: the pixels of a graphics mode (640 across for modes
+    // 320 pixels wide), and eight a character cell in text modes (sixteen across in 40-column ones), rounded down to a
+    // cell. The wheel follows CuteMouse's extension to INT 33h: positive steps are towards the user. The cursor is
+    // drawn by the console over what the screen shows, without changing it, in text modes and in the classic graphics
+    // modes; programs drawing on the display itself (DOS64_VIDEO_NATIVE) draw their own. The rest of group 0x0C, from
+    // 0x40, is the network's.
+
+/** (): resets the mouse as INT 33h AX=0000h: returns its buttons, or 0 when there is no mouse. */
+#define DOS64_SYS_MOUSE_RESET 0x0C00
+
+/** (): shows the cursor, once it has been shown as many times as it was hidden. INT 33h AX=0001h. */
+#define DOS64_SYS_MOUSE_SHOW 0x0C01
+
+/** (): hides the cursor. INT 33h AX=0002h. */
+#define DOS64_SYS_MOUSE_HIDE 0x0C02
+
+/** (dos64_mouse_status *): the position and buttons, and the wheel's steps since they were last asked for. */
+#define DOS64_SYS_MOUSE_STATUS 0x0C03
+
+/** (x, y): moves the pointer, inside the range. INT 33h AX=0004h. */
+#define DOS64_SYS_MOUSE_SET_POSITION 0x0C04
+
+/**
+ * (button, dos64_mouse_count *): a button's presses since they were last asked for, and where the last one was; button
+ * 0 is the left one, 1 the right one, 2 the middle one, 3 and 4 a five-button mouse's others. Button -1 gives the
+ * wheel's steps, as CuteMouse's INT 33h AX=0005h BX=FFFFh did. INT 33h AX=0005h.
+ */
+#define DOS64_SYS_MOUSE_PRESSES 0x0C05
+
+/** (button, dos64_mouse_count *): the same for releases. INT 33h AX=0006h. */
+#define DOS64_SYS_MOUSE_RELEASES 0x0C06
+
+/** (minimum, maximum): the range across. INT 33h AX=0007h. */
+#define DOS64_SYS_MOUSE_RANGE_X 0x0C07
+
+/** (minimum, maximum): the range down. INT 33h AX=0008h. */
+#define DOS64_SYS_MOUSE_RANGE_Y 0x0C08
+
+/**
+ * (hot spot x, hot spot y, const uint16_t masks[32]): the graphics cursor: 16 rows of the screen mask, ANDed with what
+ * is under it, then 16 of the cursor mask, XORed; bit 15 is the leftmost pixel. INT 33h AX=0009h.
+ */
+#define DOS64_SYS_MOUSE_GRAPHICS_CURSOR 0x0C09
+
+/**
+ * (DOS64_MOUSE_SOFTWARE, screen mask, cursor mask) or (DOS64_MOUSE_HARDWARE, first scan line, last scan line): the text
+ * cursor. The software one is the cell under the pointer, its character and attribute word ANDed with the screen mask
+ * and XORed with the cursor mask. INT 33h AX=000Ah.
+ */
+#define DOS64_SYS_MOUSE_TEXT_CURSOR 0x0C0A
+
+/** (int32_t mickeys[2]): the mickeys moved across and down since they were last asked for. INT 33h AX=000Bh. */
+#define DOS64_SYS_MOUSE_MICKEYS 0x0C0B
+
+/**
+ * (DOS64_MOUSE_* conditions, handler or NULL, context): a function the kernel calls when one of the conditions happens,
+ * as INT 33h AX=000Ch's. It runs in ring 3 at the next safe point, as hooks do (DOS64_SYS_HOOK), once for what
+ * happened since its last call, and is removed when its program ends:
+ * uint64_t handler(void *context, uint64_t event, uint64_t position, uint64_t mickeys), with the DOS64_MOUSE_EVENT_*
+ * macros to read the arguments.
+ */
+#define DOS64_SYS_MOUSE_HANDLER 0x0C0C
+
+/** (mickeys across, mickeys down): the mickeys for 8 pixels, 8 and 16 at first. INT 33h AX=000Fh. */
+#define DOS64_SYS_MOUSE_RATIO 0x0C0F
+
+/** (left, top, right, bottom): an area the cursor is hidden in, until it is shown again. INT 33h AX=0010h. */
+#define DOS64_SYS_MOUSE_EXCLUDE 0x0C10
+
+/** (mickeys a second): the speed above which movement counts twice, 64 at first. INT 33h AX=0013h. */
+#define DOS64_SYS_MOUSE_DOUBLE_SPEED 0x0C13
+
+/** (): the bytes DOS64_SYS_MOUSE_SAVE needs. INT 33h AX=0015h. */
+#define DOS64_SYS_MOUSE_STATE_SIZE 0x0C15
+
+/** (buffer): saves the state programs set and the counts, for a program that runs another. INT 33h AX=0016h. */
+#define DOS64_SYS_MOUSE_SAVE 0x0C16
+
+/** (const buffer): puts back what DOS64_SYS_MOUSE_SAVE saved. INT 33h AX=0017h. */
+#define DOS64_SYS_MOUSE_RESTORE 0x0C17
+
+/** (across, down, double speed threshold): the sensitivity, 1 to 100 each, 50 normal. INT 33h AX=001Ah. */
+#define DOS64_SYS_MOUSE_SET_SENSITIVITY 0x0C1A
+
+/** (dos64_mouse_sensitivity *): INT 33h AX=001Bh. */
+#define DOS64_SYS_MOUSE_GET_SENSITIVITY 0x0C1B
+
+/** (): stops following the mouse and hides the cursor. INT 33h AX=001Fh. */
+#define DOS64_SYS_MOUSE_DISABLE 0x0C1F
+
+/** (): follows the mouse again. INT 33h AX=0020h. */
+#define DOS64_SYS_MOUSE_ENABLE 0x0C20
+
+/** (): resets the state as DOS64_SYS_MOUSE_RESET does, without the hardware. INT 33h AX=0021h. */
+#define DOS64_SYS_MOUSE_SOFT_RESET 0x0C21
+
+/** (dos64_mouse_info *): what the mouse is, and the virtual screen. INT 33h AX=0024h, AX=0026h and CuteMouse's 0011h.
+ */
+#define DOS64_SYS_MOUSE_INFO 0x0C24
+
+/// Buttons, in dos64_mouse_status's buttons and handlers' events.
+#define DOS64_MOUSE_LEFT    0x01
+#define DOS64_MOUSE_RIGHT   0x02
+#define DOS64_MOUSE_MIDDLE  0x04
+#define DOS64_MOUSE_BUTTON4 0x08
+#define DOS64_MOUSE_BUTTON5 0x10
+
+/// Conditions of DOS64_SYS_MOUSE_HANDLER: INT 33h AX=000Ch's, and CuteMouse's wheel.
+#define DOS64_MOUSE_MOVED       0x01
+#define DOS64_MOUSE_LEFT_DOWN   0x02
+#define DOS64_MOUSE_LEFT_UP     0x04
+#define DOS64_MOUSE_RIGHT_DOWN  0x08
+#define DOS64_MOUSE_RIGHT_UP    0x10
+#define DOS64_MOUSE_MIDDLE_DOWN 0x20
+#define DOS64_MOUSE_MIDDLE_UP   0x40
+#define DOS64_MOUSE_WHEEL       0x80
+
+/// A handler's arguments: event holds the conditions, the buttons down and the wheel's steps, position the pointer,
+/// and mickeys the mickeys counted, as INT 33h gave in SI and DI.
+#define DOS64_MOUSE_EVENT_CONDITIONS(event) ((uint32_t)((event) & 0xFFFF))
+#define DOS64_MOUSE_EVENT_BUTTONS(event)    ((uint32_t)(((event) >> 16) & 0xFFFF))
+#define DOS64_MOUSE_EVENT_WHEEL(event)      ((int32_t)(uint32_t)((event) >> 32))
+#define DOS64_MOUSE_EVENT_X(pair)           ((int32_t)(uint32_t)((pair) & 0xFFFFFFFF))
+#define DOS64_MOUSE_EVENT_Y(pair)           ((int32_t)(uint32_t)((pair) >> 32))
+
+#define DOS64_MOUSE_SOFTWARE 0  ///< DOS64_SYS_MOUSE_TEXT_CURSOR: masks over the cell.
+#define DOS64_MOUSE_HARDWARE 1  ///< DOS64_SYS_MOUSE_TEXT_CURSOR: scan lines, as the text cursor.
+
+/// Kinds of mouse, in dos64_mouse_info: INT 33h AX=0024h's, and DOS64's own for USB.
+#define DOS64_MOUSE_NONE 0
+#define DOS64_MOUSE_PS2  4
+#define DOS64_MOUSE_USB  6
+
     // Group 0x0F: national language support, what COUNTRY.SYS, NLSFUNC and KEYB gave DOS.
     //
     // The kernel keeps the current country's information and tables for the active code page, from DOS64's
@@ -1044,6 +1180,41 @@ extern "C"
         uint8_t collate[256];     ///< Sorting weight of each byte, AX=6506h.
         uint8_t terminators[24];  ///< The file name terminator table of AX=6505h, its size word first.
     } dos64_country_info;
+
+    /** Where the mouse is, as DOS64_SYS_MOUSE_STATUS gives it. */
+    typedef struct
+    {
+        int32_t  x, y;
+        uint32_t buttons;  ///< DOS64_MOUSE_LEFT and the others down.
+        int32_t  wheel;    ///< Steps towards the user since the last call; away from the user when negative.
+    } dos64_mouse_status;
+
+    /** A button's presses or releases, as DOS64_SYS_MOUSE_PRESSES and DOS64_SYS_MOUSE_RELEASES give them. */
+    typedef struct
+    {
+        int32_t  count;    ///< Since the last call; for the wheel, its steps.
+        int32_t  x, y;     ///< Where the pointer was at the last one.
+        uint32_t buttons;  ///< The buttons down now.
+    } dos64_mouse_count;
+
+    /** DOS64_SYS_MOUSE_GET_SENSITIVITY. */
+    typedef struct
+    {
+        uint32_t x, y, double_speed;
+    } dos64_mouse_sensitivity;
+
+    /** What the mouse is, as DOS64_SYS_MOUSE_INFO gives it. */
+    typedef struct
+    {
+        uint16_t version;        ///< Of the driver's interface, as INT 33h AX=0024h's BX: 8.20 is 0x0820.
+        uint8_t  type;           ///< DOS64_MOUSE_*: the first mouse's.
+        uint8_t  irq;            ///< 0 for a USB mouse.
+        uint8_t  buttons;        ///< The most any mouse has.
+        uint8_t  wheel;          ///< 1 when a mouse has a wheel.
+        uint8_t  mice;           ///< How many there are; their movements and buttons are put together.
+        uint8_t  enabled;        ///< 0 after DOS64_SYS_MOUSE_DISABLE.
+        int32_t  width, height;  ///< The virtual screen: coordinates go from 0 to width - 1 and height - 1.
+    } dos64_mouse_info;
 
     /** The keyboard, as DOS64_SYS_KEYB_INFO gives it. */
     typedef struct

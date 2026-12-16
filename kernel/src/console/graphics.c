@@ -61,6 +61,21 @@ static struct
 } g;
 
 static uint32_t span[MAX_SPAN];
+static uint8_t  covered[MAX_SPAN];  ///< A line with the mouse cursor over it.
+
+#define POINTER_SIZE 16
+
+/// The mouse cursor (D066): 16x16 pixels, ANDed with the screen mask and XORed with the cursor mask, drawn over the
+/// surface on the display without changing it. Lines it covered at the last flush are drawn again.
+static struct
+{
+    volatile bool shown;
+    int32_t       x, y;
+    uint16_t      masks[32];
+    volatile bool changed;  ///< Since the last flush.
+    bool          drawn;
+    int32_t       drawn_y;
+} pointer;
 
 bool graphics_active(void) { return g.active; }
 
@@ -155,6 +170,7 @@ bool graphics_enter(uint32_t width, uint32_t height, uint32_t bits)
     g.cell_height   = height == 200 ? 8 : height == 350 ? 14 : 16;
     g.cursor_column = g.cursor_row = 0;
     g.active                       = true;
+    pointer.drawn                  = false;
     g.everything                   = true;
 
     if(g.native) framebuffer_fill(0, 0, width, height, 0x000000);
@@ -366,11 +382,64 @@ void graphics_write(const char *text, size_t length, uint8_t colour)
     for(size_t i = 0; i < length; i++) graphics_teletype((uint8_t)text[i], colour);
 }
 
+void graphics_set_pointer(bool shown, int32_t x, int32_t y, const uint16_t masks[32])
+{
+    if(shown == pointer.shown &&
+       (!shown || (x == pointer.x && y == pointer.y && !base_memcmp(masks, pointer.masks, sizeof(pointer.masks)))))
+        return;
+
+    pointer.shown = false;
+
+    if(shown)
+    {
+        pointer.x = x;
+        pointer.y = y;
+        base_memcpy(pointer.masks, masks, sizeof(pointer.masks));
+        pointer.shown = true;
+    }
+
+    pointer.changed = true;
+}
+
+/** Whether line @p y has the cursor over it, at @p top. */
+static bool pointer_line(int32_t top, uint32_t y) { return (int32_t)y >= top && (int32_t)y < top + POINTER_SIZE; }
+
+/** @p line with the cursor's row @p row over it, in covered. */
+static const uint8_t *with_pointer(const uint8_t *line, uint32_t row, int32_t x)
+{
+    uint8_t white = (uint8_t)(g.bits >= 4 ? 0x0F : (1U << g.bits) - 1);
+
+    base_memcpy(covered, line, g.width);
+
+    for(int32_t bit = 0; bit < POINTER_SIZE; bit++)
+    {
+        int32_t at = x + bit;
+
+        if(at < 0 || at >= (int32_t)g.width) continue;
+
+        uint16_t mask = (uint16_t)(0x8000 >> bit);
+
+        if(!(pointer.masks[row] & mask)) covered[at] = 0;
+        if(pointer.masks[16 + row] & mask) covered[at] ^= white;
+    }
+
+    return covered;
+}
+
 void graphics_flush(void)
 {
     if(!g.active || g.native) return;
 
-    bool everything = g.everything;
+    bool    everything = g.everything;
+    bool    shown      = pointer.shown;
+    int32_t px = pointer.x, py = pointer.y;
+    bool    was     = pointer.drawn;
+    int32_t was_y   = pointer.drawn_y;
+    bool    changed = pointer.changed;
+
+    pointer.changed = false;
+    pointer.drawn   = shown;
+    pointer.drawn_y = py;
 
     if(everything)
     {
@@ -398,9 +467,14 @@ void graphics_flush(void)
         uint8_t *line = &g.pixels[(uint64_t)y * g.width];
         uint8_t *seen = &g.shadow[(uint64_t)y * g.width];
 
-        if(!everything && !base_memcmp(line, seen, g.width)) continue;
+        bool under  = shown && pointer_line(py, y);
+        bool redraw = changed && (under || (was && pointer_line(was_y, y)));
+
+        if(!everything && !redraw && !base_memcmp(line, seen, g.width)) continue;
 
         base_memcpy(seen, line, g.width);
+
+        if(under) line = (uint8_t *)with_pointer(line, (uint32_t)((int32_t)y - py), px);
 
         uint32_t at = 0;
 

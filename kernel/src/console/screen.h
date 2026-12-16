@@ -206,4 +206,11 @@ uint64_t screen_page_offset(void);
 /** A program has the cells mapped: they are checked for changes at every redraw from now on. */
 void screen_note_mapped(void);
 
+/**
+ * The mouse cursor (D066), drawn over the cell at @p column and @p row of the page shown without changing the cell:
+ * its character and attribute word ANDed with @p and_mask and XORed with @p xor_mask, or with @p hardware, the scan
+ * lines @p and_mask to @p xor_mask inverted. Hidden when not @p shown.
+ */
+void screen_set_pointer(bool shown, uint32_t column, uint32_t row, bool hardware, uint16_t and_mask, uint16_t xor_mask);
+
 #endif  // DOS64_KERNEL_CONSOLE_SCREEN_H

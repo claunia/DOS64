@@ -89,6 +89,13 @@ void graphics_write(const char *text, size_t length, uint8_t colour);
 /** The palette, DAC or border changed: everything is drawn again. */
 void graphics_invalidate(void);
 
+/**
+ * The mouse cursor (D066): 16x16 pixels from @p x, @p y of the surface, the pixels under it ANDed with the screen mask,
+ * @p masks' first 16 rows, then XORed with the cursor mask, the last 16, as white. Drawn on the display over the
+ * surface, which keeps its pixels; not in the native mode. Hidden when not @p shown.
+ */
+void graphics_set_pointer(bool shown, int32_t x, int32_t y, const uint16_t masks[32]);
+
 /** Draws the lines of the surface that changed since the last time onto the display. */
 void graphics_flush(void);
 

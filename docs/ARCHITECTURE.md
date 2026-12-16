@@ -193,7 +193,7 @@ Function numbers are grouped as in INT 21h, with a group in the high byte and th
 | `0x09` | Hooks: register and unregister TSR hooks, multiplex services
 | `0x0A` | Video: mode information, framebuffer mapping, text-mode cell access, font, cursor
 | `0x0B` | System information: memory figures and maps, loaded modules, devices, memory blocks (D045) and disk buffers
-| `0x0C` | Network: sockets, name resolution, interface configuration
+| `0x0C` | Mouse to `0x0C3F`, INT 33h's functions (D066); network from `0x0C40`: sockets, name resolution, interfaces
 | `0x0D` | Audio: open, configure and write streams
 | `0x0E` | Ports: serial and parallel port settings, for `MODE` (D046)
 | `0x0F` | National language support: country information, code pages, console fonts, keyboard layouts (D048)
@@ -273,7 +273,7 @@ A 64-bit program cannot simply patch an interrupt vector, so TSRs use a hook API
   - A type-ahead buffer and a key stack for the `KEYSTACK` command.
   - Many machines stop emulating PS/2 once boot services exit, so USB HID is required for real hardware.
 - **Mouse:** PS/2 and USB HID, behind an API with the same semantics as INT 33h (position, buttons, ranges, text and
-  graphics cursor). The VDM exposes it to DOS programs as INT 33h.
+  graphics cursor), with CuteMouse's wheel (D066). The VDM exposes it to DOS programs as INT 33h.
 
 ## 6. Storage and filesystems
 
@@ -440,7 +440,7 @@ timer and idle hooks, because there are no threads.
 1. **NIC drivers:** virtio-net, Intel e1000 and e1000e, Realtek RTL8139 and RTL8168.
 2. **TCP/IP stack:** DOS64's own stack in `net/`. Its protocol logic lives in `lib/net` and is unit tested on the host.
    - It covers Ethernet, ARP, IPv4, ICMP, UDP, TCP, DHCP and DNS, then IPv6.
-   - Programs reach it through the socket syscalls in group `0x0C`.
+   - Programs reach it through the socket syscalls in group `0x0C`, from `0x0C40` (D066).
 3. **Packet driver interface:** a packet driver inside the VDM, so 16-bit DOS network programs work.
 4. **SMB client:** a redirector that mounts SMB2 and SMB3 shares as drive letters, with NTLMv2 authentication. SMB1 is
    optional, for old servers.
@@ -1313,6 +1313,34 @@ no Jcc, moffs MOV, LOOP, relative call or jump, nor MOV to or from CR and DR; ma
 choose another instruction; a SIB base 101 with mod 00 is no base even with B4; B4 is not a vector register's fifth bit,
 and rounding takes no clear P1 bit 2 (AVX10.2's 256-bit rounding, which its final version leaves out). DEBUG shows no
 memory value for an address made with R16 to R31, which it does not keep.
+
+### D066: One kernel mouse that every mouse driver feeds, with INT 33h's functions as syscalls
+
+2026-12-16. The kernel has one pointer, kept in `kernel/src/dev/mouse.c` with the state INT 33h programs see
+(`lib/mouse`, unit tested), and mouse drivers only know their hardware: each registers its mouse with
+`mouse_register(name, kind, irq, buttons, wheel)` and hands every report to `mouse_report(device, dx, dy, dz, buttons)`,
+the movement in mickeys right and down, the wheel's steps towards the user and the buttons down after it, from an
+interrupt or from polling. The buttons of several mice are put together and their movements add up, so the PS/2 mouse
+and the USB HID mouse can be used at once. The PS/2 driver (`ps2mouse.c`) resets the mouse on the i8042's auxiliary
+port, finds the IntelliMouse wheel and the fifth button with the sample-rate knocks, and finds the start of a packet
+again after a lost byte; the keyboard and the mouse share the controller's output buffer, which `i8042_dispatch()`
+reads for both.
+
+The syscalls take group `0x0C`'s functions `0x00` to `0x3F`, the rest of the group staying the network's: each
+function's low byte is the INT 33h function it does (`DOS64_SYS_MOUSE_SHOW` is `0x0C01` for AX=0001h), so that the VDM
+maps INT 33h onto them one for one. Positions are Microsoft's virtual screen coordinates: pixels in graphics modes, 640
+across for the 320-pixel ones, and eight a cell in text modes, sixteen across in 40-column ones, rounded to a cell. The
+wheel is CuteMouse's extension: a counter returned and cleared with the status and by AX=0005h's button -1, and bit 7
+of the event mask. An event handler (AX=000Ch) is a program's function that the kernel calls in ring 3 at the next
+safe point, as hooks are (4.6), once for what happened since its last call, with the conditions, buttons, wheel steps,
+position and mickeys packed in its arguments; it goes when its program ends, and so does the cursor a program showed
+and did not hide. The state is the same for every program, as INT 33h's was; AX=0016h and 0017h save and restore it.
+
+The cursor is drawn by the console over what the screen shows, without changing the cells or pixels, so it stays
+right whatever writes or scrolls the screen, programs mapping the cells included. In text modes it is the cell under
+it ANDed with the screen mask and XORed with the cursor mask (by default the colours inverted), or the hardware
+cursor's scan lines; in the classic graphics modes a 16x16 cursor with its two masks over the surface's pixels, by
+default a white arrow with a black edge. Programs drawing on the display itself (the native mode) draw their own.
 
 ### D067: NVMe runs one command at a time on one queue pair, through a bounce buffer with a fixed PRP list
 

@@ -49,10 +49,11 @@
 #define TEXT_BLINK     457  ///< Milliseconds between blinking text phases, as on VGA.
 
 /// Bits of a cell's appearance above the character and attribute.
-#define LOOK_CURSOR 0x10000U  ///< The cursor is drawn over the cell.
-#define LOOK_HIDDEN 0x20000U  ///< Blinking text in its off phase: only the background shows.
-#define LOOK_LEFT   0x40000U  ///< The left half of a character of two bytes; bits 24-31 hold its trail byte.
-#define LOOK_RIGHT  0x80000U  ///< The right half of a character of two bytes; bits 24-31 hold its lead byte.
+#define LOOK_CURSOR 0x10000U   ///< The cursor is drawn over the cell.
+#define LOOK_HIDDEN 0x20000U   ///< Blinking text in its off phase: only the background shows.
+#define LOOK_LEFT   0x40000U   ///< The left half of a character of two bytes; bits 24-31 hold its trail byte.
+#define LOOK_RIGHT  0x80000U   ///< The right half of a character of two bytes; bits 24-31 hold its lead byte.
+#define LOOK_MOUSE  0x100000U  ///< The mouse's hardware text cursor is drawn over the cell.
 
 /// The palette registers of VGA's text modes: EGA's 64-colour indices of the 16 CGA colours.
 static const uint8_t default_palette[16] = {0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x14, 0x07,
@@ -135,6 +136,14 @@ static struct
     bool     has_cursor;
     uint32_t cursor_column, cursor_row;
 } shown;
+
+/// The mouse cursor (D066): the cell under it shown ANDed with one mask and XORed with the other, or scan lines.
+static struct
+{
+    bool     shown, hardware;
+    uint32_t column, row;
+    uint16_t and_mask, xor_mask;
+} pointer;
 
 static void place_overlays(void);
 
@@ -788,6 +797,14 @@ static uint32_t appearance(uint16_t cell, uint32_t column, uint32_t row)
 
     if(shown.has_cursor) c = (cursor_position){shown.cursor_column, shown.cursor_row};
 
+    if(pointer.shown && column == pointer.column && row == pointer.row)
+    {
+        if(pointer.hardware)
+            look |= LOOK_MOUSE;
+        else
+            look = (look & ~0xFFFFU) | (uint16_t)((cell & pointer.and_mask) ^ pointer.xor_mask);
+    }
+
     if(screen.blink && (look & 0x8000))
     {
         look &= ~0x8000U;  // Blink bit: background colours 0 to 7 only.
@@ -865,6 +882,9 @@ static void draw_cell(uint32_t column, uint32_t row, uint32_t look)
     uint32_t cursor_from = screen.cursor_start * screen.cell_height / 16;
     uint32_t cursor_to   = screen.cursor_end * screen.cell_height / 16;
 
+    // The mouse's hardware cursor gives scan lines of the cell as it is.
+    uint32_t pointer_from = pointer.and_mask, pointer_to = pointer.xor_mask;
+
     if(half)
     {
         uint8_t partner = (uint8_t)(look >> 24);
@@ -881,6 +901,8 @@ static void draw_cell(uint32_t column, uint32_t row, uint32_t look)
         if(underline && line == screen.cell_height - 1 && !(look & LOOK_HIDDEN)) bits = 0xFF;
 
         if((look & LOOK_CURSOR) && line >= cursor_from && line <= cursor_to) bits = 0xFF;
+
+        if((look & LOOK_MOUSE) && line >= pointer_from && line <= pointer_to) bits ^= 0xFF;
 
         for(uint32_t bit = 0; bit < CELL_WIDTH; bit++)
             for(uint32_t s = 0; s < sx; s++) pixels[bit * sx + s] = bits & (0x80 >> bit) ? fg : bg;
@@ -1049,3 +1071,19 @@ uint64_t screen_cells_pages(void) { return CELL_PAGES; }
 uint64_t screen_page_offset(void) { return (uint64_t)screen.page * PAGE_CELLS * sizeof(uint16_t); }
 
 void screen_note_mapped(void) { screen.mapped = true; }
+
+void screen_set_pointer(bool shown, uint32_t column, uint32_t row, bool hardware, uint16_t and_mask, uint16_t xor_mask)
+{
+    if(pointer.shown == shown &&
+       (!shown || (pointer.column == column && pointer.row == row && pointer.hardware == hardware &&
+                   pointer.and_mask == and_mask && pointer.xor_mask == xor_mask)))
+        return;
+
+    pointer.shown    = shown;
+    pointer.column   = column;
+    pointer.row      = row;
+    pointer.hardware = hardware;
+    pointer.and_mask = and_mask;
+    pointer.xor_mask = xor_mask;
+    mark_dirty();
+}

@@ -55,6 +55,7 @@
 #include "core/syscall.h"
 #include "core/work.h"
 #include "dev/framebuffer.h"
+#include "dev/mouse.h"
 #include "dev/rtc.h"
 #include "dev/serial.h"
 #include "dev/timer.h"
@@ -183,6 +184,8 @@ __attribute__((ms_abi)) _Noreturn void kernel_entry(dos64_boot_info *info)
     if(screen_init()) klog("console", "text screen %ux%u", screen_columns(), screen_rows());
 
     if(!keyboard_init()) klog("console", "no keyboard");
+
+    mouse_init();
 
     if(framebuffer_available()) con_init();
 
