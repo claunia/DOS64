@@ -47,6 +47,9 @@ void keyboard_set_layout(const kbd_layout *layout);
  */
 bool keyboard_set_typematic(uint32_t rate, uint32_t delay);
 
+/** The key repeat last set, as keyboard_set_typematic() takes it. */
+void keyboard_get_typematic(uint32_t *rate, uint32_t *delay);
+
 /** Takes the next key word from the type-ahead buffer, like INT 16h AH=10h without waiting. */
 bool keyboard_read(uint16_t *word);
 

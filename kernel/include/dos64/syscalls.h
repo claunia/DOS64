@@ -54,12 +54,17 @@ extern "C"
 #define DOS64_SYS_CONSOLE_MODE   0x0104  ///< (DOS64_CONSOLE_RAW or 0): sets raw or cooked mode; returns the old one.
 #define DOS64_SYS_CONSOLE_FLUSH  0x0105  ///< (): discards waiting input.
 /** (attribute, or -1 to ask): the colours text written to the console gets; returns the old ones. */
-#define DOS64_SYS_CONSOLE_ATTRIBUTE 0x0106
+#define DOS64_SYS_CONSOLE_ATTRIBUTE  0x0106
 /** (DOS64_KEY_* locks, or -1 to ask): sets Scroll, Num and Caps Lock; returns the shift state, as INT 16h AH=12h. */
-#define DOS64_SYS_KEYBOARD_STATE    0x0107
+#define DOS64_SYS_KEYBOARD_STATE     0x0107
 /** (key word: scan code << 8 | character): puts a key in the type-ahead buffer as if typed; 0, or an error when full.
  */
-#define DOS64_SYS_KEYBOARD_STUFF    0x0108
+#define DOS64_SYS_KEYBOARD_STUFF     0x0108
+/**
+ * (rate, delay; 0 keeps each): the key repeat, as MODE CON RATE= DELAY=: rate from 1 (2 a second) to 32 (30 a
+ * second), delay from 1 (a quarter of a second) to 4 (a second). Returns the old rate | delay << 8.
+ */
+#define DOS64_SYS_KEYBOARD_TYPEMATIC 0x0180
 
 /// The shift state of DOS64_SYS_KEYBOARD_STATE, as the BIOS keeps it.
 #define DOS64_KEY_RIGHT_SHIFT 0x01

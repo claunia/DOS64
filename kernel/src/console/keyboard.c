@@ -264,13 +264,23 @@ void keyboard_set_locks(uint32_t locks)
 
 void keyboard_set_layout(const kbd_layout *new_layout) { layout = new_layout ? new_layout : &kbd_layout_us; }
 
+static uint32_t typematic_rate = DEFAULT_RATE, typematic_delay = DEFAULT_DELAY;
+
 bool keyboard_set_typematic(uint32_t rate, uint32_t delay)
 {
     if(rate < 1 || rate > 32 || delay < 1 || delay > 4) return false;
 
+    typematic_rate  = rate;
+    typematic_delay = delay;
     ps2kbd_set_typematic((uint8_t)((delay - 1) << 5 | (32 - rate)));
 
     return true;
+}
+
+void keyboard_get_typematic(uint32_t *rate, uint32_t *delay)
+{
+    *rate  = typematic_rate;
+    *delay = typematic_delay;
 }
 
 void keyboard_on_break(keyboard_break_handler handler) { break_handler = handler; }

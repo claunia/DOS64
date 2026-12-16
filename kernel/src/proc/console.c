@@ -180,6 +180,26 @@ static int64_t sys_keyboard_state(syscall_frame *frame)
 static int64_t sys_keyboard_stuff(syscall_frame *frame)
 { return keyboard_stuff((uint16_t)SYSCALL_ARG0(frame)) ? 0 : SYSCALL_ERROR(DOS64_E_GENERAL_FAILURE); }
 
+static int64_t sys_keyboard_typematic(syscall_frame *frame)
+{
+    uint32_t rate, delay;
+
+    keyboard_get_typematic(&rate, &delay);
+
+    int64_t old = rate | delay << 8;
+
+    if(SYSCALL_ARG0(frame) || SYSCALL_ARG1(frame))
+    {
+        uint32_t new_rate  = SYSCALL_ARG0(frame) ? (uint32_t)SYSCALL_ARG0(frame) : rate;
+        uint32_t new_delay = SYSCALL_ARG1(frame) ? (uint32_t)SYSCALL_ARG1(frame) : delay;
+
+        if(SYSCALL_ARG0(frame) > 32 || SYSCALL_ARG1(frame) > 4 || !keyboard_set_typematic(new_rate, new_delay))
+            return SYSCALL_ERROR(DOS64_E_INVALID_PARAMETER);
+    }
+
+    return old;
+}
+
 void console_syscalls_init(void)
 {
     syscall_register(DOS64_SYS_CONSOLE_READ, sys_console_read);
@@ -191,4 +211,5 @@ void console_syscalls_init(void)
     syscall_register(DOS64_SYS_CONSOLE_ATTRIBUTE, sys_console_attribute);
     syscall_register(DOS64_SYS_KEYBOARD_STATE, sys_keyboard_state);
     syscall_register(DOS64_SYS_KEYBOARD_STUFF, sys_keyboard_stuff);
+    syscall_register(DOS64_SYS_KEYBOARD_TYPEMATIC, sys_keyboard_typematic);
 }
