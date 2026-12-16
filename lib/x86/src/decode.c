@@ -959,8 +959,9 @@ static void decode_pass(const uint8_t *code, size_t size, uint64_t address, int 
     // An operand that must be memory cannot be a register.
     if(ok && d.has_modrm && (d.modrm >> 6) == 3 && memory_only(e.operands)) ok = false;
 
-    // w1: an instruction that VEX.W must be set for.
+    // w1 and w0: instructions that VEX.W must be set or clear for.
     if(ok && d.vex && has_flag(&e, "w1") && !d.vex_w) ok = false;
+    if(ok && d.vex && has_flag(&e, "w0") && d.vex_w) ok = false;
 
     // VEX.vvvv must be 1111 (no register) where the instruction has no operand there.
     if(ok && d.vex && d.vvvv && !strchr(e.operands, 'H') && !strchr(e.operands, 'B')) ok = false;

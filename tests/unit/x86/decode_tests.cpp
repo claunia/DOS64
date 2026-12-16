@@ -159,9 +159,11 @@ TEST(X86Decode, Sse4AndAvx)
         EXPECT_EQ(squeeze(in.text), c.text);
     }
 
-    // Two operands with VEX.vvvv set, and VPERMQ without VEX.W, are no instructions.
+    // Two operands with VEX.vvvv set, VPERMQ without VEX.W and VPBROADCASTD with it are no instructions.
     EXPECT_FALSE(decode(64, {0xC5, 0xF0, 0x28, 0xC0}).valid);
     EXPECT_FALSE(decode(64, {0xC4, 0xE3, 0x7D, 0x00, 0xCA, 0x1B}).valid);
+    EXPECT_FALSE(decode(64, {0xC4, 0xE2, 0xFD, 0x58, 0xE3}).valid);
+    EXPECT_TRUE(decode(64, {0xC4, 0xE2, 0x7D, 0x58, 0xE3}).valid);
 }
 
 TEST(X86Decode, Gathers)
