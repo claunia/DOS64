@@ -261,22 +261,29 @@ int tui_label(tui_screen *screen, int row, int column, const char *label, uint8_
 
     for(const char *p = label; *p; p++)
     {
+        uint8_t colour = attribute;
+
         if(*p == '&' && p[1] && !hot)
         {
-            if(p[1] == '&')
-            {
-                tui_put(screen, row, column + n++, '&', attribute);
-                p++;
-                continue;
-            }
+            p++;
 
-            hot = true;
-            tui_put(screen, row, column + n++, (uint8_t)p[1], hot_attribute);
+            if(*p != '&')
+            {
+                hot    = true;
+                colour = hot_attribute;
+            }
+        }
+
+        // A double-byte code page's pair, such as in a file's name, is written whole.
+        if(tui_lead_byte(screen, (uint8_t)*p) && p[1])
+        {
+            tui_put_pair(screen, row, column + n, (uint8_t)p[0], (uint8_t)p[1], colour);
+            n += 2;
             p++;
             continue;
         }
 
-        tui_put(screen, row, column + n++, (uint8_t)*p, attribute);
+        tui_put(screen, row, column + n++, (uint8_t)*p, colour);
     }
 
     return n;

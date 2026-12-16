@@ -511,6 +511,15 @@ int tui_message(tui_screen *screen, const char *title, const char *text, const c
 
         for(size_t i = 0; i < n && kept + 3 < sizeof(lines[0]) && shown < 76; i++, shown++)
         {
+            // A pair of a double-byte code page whole or not at all.
+            if(tui_lead_byte(screen, (uint8_t)p[i]) && i + 1 < n)
+            {
+                if(shown + 2 > 76 || kept + 4 >= sizeof(lines[0])) break;
+
+                lines[line_count][kept++] = p[i++];
+                shown++;
+            }
+
             if(p[i] == '&') lines[line_count][kept++] = '&';
 
             lines[line_count][kept++] = p[i];

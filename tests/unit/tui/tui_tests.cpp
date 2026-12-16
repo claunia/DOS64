@@ -386,6 +386,12 @@ TEST(Tui, DoubleByteTextAndFields)
     tui_put_pair(&s.screen, 2, 79, 0x82, 0xA0, 0x07);
     EXPECT_EQ(s.ch(2, 79), ' ');
 
+    // Labels write pairs whole, as do message boxes' lines.
+    EXPECT_EQ(tui_label(&s.screen, 4, 0, "&1 \x93\xFA\x96\x7B.TXT", 0x70, 0x7F), 10);
+    EXPECT_EQ(s.text(4, 0, 10), "1 \x93\xFA\x96\x7B.TXT");
+    EXPECT_EQ(s.attribute(4, 0), 0x7F);
+    EXPECT_EQ(s.attribute(4, 3), 0x70);
+
     // A window over characters cut by its edges blanks their other halves, and putting back what was under it brings
     // them back whole.
     tui_text(&s.screen, 3, 0, 10, "\x93\xFA\x96\x7B\x8C\xEA\x82\xA0", 0x07, false);
