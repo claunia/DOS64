@@ -133,3 +133,29 @@ Each step reports as described.
    `#include` line in the preprocessor colour, the comment over two lines, `int` and `void` as types, `return` as a
    keyword, the string and the numbers each in theirs, and the batch file its `rem` lines, `:loop` label,
    `%PATH%` and `echo` and `goto`. The status bar names the definition, and Options turns highlighting off.
+
+## MEM
+
+Start the `disk` variant as in the setup above.
+
+1. **Summary.** `MEM` shows the table with the `Native`, `Firmware` and `Total memory` rows, Total = Used + Free in
+   each, then `Largest executable program size`, which is the native free memory, `Largest contiguous free block`
+   and `DOS64 is resident in the kernel's half of the address space.` With 512 MiB the native total is close to
+   518,000K.
+2. **/CLASSIFY.** `MEM /C` lists `DOS64.SYS`, `Kernel heap` and `System` as Kernel, `COMMAND.COM` and `MEM.EXE` as
+   Program, `Firmware` and `Free`, then the summary; the sizes of the kernel's and programs' lines add up to the
+   native Used figure.
+3. **A driver and a TSR.** `DEVLOAD C:\SAMPLES\SAMPLE.SYS hello there`, then `C:\TESTS\TSR.EXE`. `MEM /C` now also
+   lists `SAMPLE.SYS` as Driver (28K) and `TSR.EXE` as Resident, and the free memory went down by their sizes.
+4. **/DEBUG.** `MEM /D` shows the firmware's memory map (Usable, Usable (boot), UEFI runtime code and data, ACPI,
+   Kernel image, Page tables and so on), the kernel's memory, and the modules: `DOS64.SYS` with the devices CON, AUX,
+   COM1 to COM4, PRN, LPT1 to LPT3, NUL, CLOCK$ and the disk under it, `SAMPLE.SYS` with `SAMPLE$` under it, then
+   the blocks of `TSR.EXE`, `COMMAND.COM` and `MEM.EXE` (Environment, Program, Stack, Data, System), then the summary.
+5. **/FREE.** `MEM /F` lists the free runs with their addresses; their total is the summary's free memory, and the
+   largest is its largest contiguous block.
+6. **/MODULE.** `MEM /M sample` shows `SAMPLE.SYS` at FFFFFFFFA0000000 and `Loaded as C:\SAMPLES\SAMPLE.SYS hello
+   there`; `MEM /M:tsr.exe` the blocks of `TSR.EXE` and their total; `MEM /M SAMPLE$` says it is a device of
+   `SAMPLE.SYS` and uses no memory of its own; `MEM /M nothing` says `NOTHING is not currently in memory.`
+7. **/PAGE.** `MEM /D /P` stops after each screen with `Press any key to continue . . .`, and a key shows the next.
+8. **Errors.** `MEM /X` says `Invalid switch - /X`, `MEM /M` `Required parameter missing`, `MEM extra`
+   `Too many parameters - extra`; `MEM /C/F` runs both; `MEM /?` shows the help.

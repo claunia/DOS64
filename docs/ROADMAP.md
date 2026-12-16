@@ -306,7 +306,8 @@ procedure in [FreeDOS-based programs](#freedos-based-programs). This applies to 
 - [ ] `XCOPY`
 - [ ] `DELTREE`
 - [ ] `MORE`, `FIND`, `SORT`, `FC`
-- [ ] `MEM`: reports DOS64 memory, TSRs and drivers
+- [x] `MEM`: reports DOS64 memory, TSRs and drivers (D045)
+- [ ] `MEM`: DR-DOS MEM's own switches, checked against its documentation
 - [ ] `MODE`: console lines and columns, serial and parallel ports, code page preparation and selection, typematic rate
 - [ ] `KEYB` and the keyboard layouts (US, UK, DE, FR, ES, IT and the rest of the MS-DOS set)
 - [ ] Country data (`COUNTRY.SYS` equivalent) and `NLSFUNC`
@@ -379,6 +380,8 @@ fully usable.
 - [ ] XMS and VCPI services for extenders that need them
 - [ ] Compatibility list in `VDM.INI` for programs that must run fully emulated
 - [ ] `HIMEM`, `EMM386` and `DPMS` as front ends that configure the VDM and the DPMI host
+- [ ] `MEM`: the VDM's conventional, upper, HMA, XMS and EMS memory, as MS-DOS's rows of the summary and in
+      `/CLASSIFY` and `/DEBUG`, through new system information syscalls (D045)
 - [ ] Test matrix: DOS/4GW, PMODE/W, DOS32A, CWSDPMI/DJGPP and Borland PowerPack programs
 
 **Exit criteria:** the test matrix programs run natively in LEMU and their results are listed in TESTING.md.

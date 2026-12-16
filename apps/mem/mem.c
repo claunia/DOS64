@@ -1,0 +1,581 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * This file is part of DOS64.
+ * Copyright (c) 2026 Natalia Portillo.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+/**
+ * @file mem.c
+ * @brief MEM: shows how memory is used, and the kernel, drivers, devices, resident and running programs in it.
+ *
+ * DOS64's memory is flat, so the summary has no conventional, upper, extended or expanded rows: it shows the RAM
+ * DOS64 manages ("Native") and the RAM the firmware keeps (D045). The switches are MS-DOS 6's: /CLASSIFY lists the
+ * modules and their sizes, /DEBUG adds the firmware's memory map, the kernel's use and every block of program memory,
+ * /FREE lists the free runs, /MODULE shows one module's blocks and /PAGE pauses after each screen. Everything comes
+ * from the system information syscalls, group 0x0B.
+ */
+
+#include <ctype.h>
+#include <stdarg.h>
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+#include <strings.h>
+#include <unistd.h>
+
+#include <dos64/dos64.h>
+
+#define MAX_MODULES 256
+
+static bool     paging;
+static unsigned screen_rows = 25, lines_shown;
+
+static dos64_module_info modules[MAX_MODULES];
+static unsigned          module_count;
+
+// ----- Output
+
+/** Prints like printf(), pausing after each screen with /PAGE. */
+static void out(const char *format, ...)
+{
+    char    text[512];
+    va_list arguments;
+
+    va_start(arguments, format);
+    vsnprintf(text, sizeof(text), format, arguments);
+    va_end(arguments);
+
+    for(const char *p = text; *p; p++)
+    {
+        putchar(*p);
+
+        if(*p != '\n' || !paging || ++lines_shown < screen_rows - 1) continue;
+
+        printf("Press any key to continue . . .");
+        fflush(stdout);
+        dos64_console_read(0);
+        printf("\r                               \r");
+        lines_shown = 0;
+    }
+}
+
+/** @p value with thousands separators, in one of a few rotating buffers. */
+static const char *grouped(uint64_t value)
+{
+    static char buffers[8][32];
+    static int  next;
+    char       *text = buffers[next++ % 8];
+    char        digits[24];
+    int         length = snprintf(digits, sizeof(digits), "%llu", (unsigned long long)value), at = 0;
+
+    for(int i = 0; i < length; i++)
+    {
+        if(i && (length - i) % 3 == 0) text[at++] = ',';
+
+        text[at++] = digits[i];
+    }
+
+    text[at] = '\0';
+
+    return text;
+}
+
+/** Kilobytes, rounded to the nearest, as MEM shows them. */
+static uint64_t kilobytes(uint64_t bytes) { return (bytes + 512) / 1024; }
+
+/** "  1,234,567  (1,206K)": bytes and kilobytes in a column 25 characters wide. */
+static const char *size_column(uint64_t bytes)
+{
+    static char buffers[4][48];
+    static int  next;
+    char       *text = buffers[next++ % 4];
+    char        k[32];
+
+    snprintf(k, sizeof(k), "(%sK)", grouped(kilobytes(bytes)));
+    snprintf(text, 48, "%14s %10s", grouped(bytes), k);
+
+    return text;
+}
+
+// ----- What the system says
+
+static const char *kind_name(const dos64_module_info *m)
+{
+    switch(m->kind)
+    {
+        case DOS64_MODULE_KERNEL:
+            return "Kernel";
+        case DOS64_MODULE_DRIVER:
+            return "Driver";
+        case DOS64_MODULE_DEVICE:
+            return m->flags & DOS64_MODULE_BLOCK_DEVICE ? "Disk device" : "Device";
+        case DOS64_MODULE_RESIDENT:
+            return "Resident";
+        case DOS64_MODULE_PROGRAM:
+            return "Program";
+        case DOS64_MODULE_DLL:
+            return "DLL";
+        default:
+            return "?";
+    }
+}
+
+static const char *use_name(unsigned use)
+{
+    static const char *const names[] = {"System", "Program", "Environment", "Stack", "DLL", "Data", "Mapped"};
+
+    return use < sizeof(names) / sizeof(names[0]) ? names[use] : "?";
+}
+
+static const char *region_name(uint32_t type)
+{
+    static const char *const names[] = {"",
+                                        "Usable",
+                                        "Usable (boot)",
+                                        "UEFI runtime code",
+                                        "UEFI runtime data",
+                                        "ACPI tables",
+                                        "ACPI storage",
+                                        "Device memory",
+                                        "Reserved",
+                                        "Unusable",
+                                        "Persistent",
+                                        "Kernel image",
+                                        "Kernel stack",
+                                        "Boot information",
+                                        "Page tables"};
+
+    return type < sizeof(names) / sizeof(names[0]) ? names[type] : "Unknown";
+}
+
+static bool load_modules(void)
+{
+    module_count = 0;
+
+    while(module_count < MAX_MODULES && dos64_get_module_info(module_count, &modules[module_count]) >= 0)
+        module_count++;
+
+    return module_count > 0;
+}
+
+/** Whether @p typed names module @p m: its file name, with or without the extension, case aside. */
+static bool name_matches(const dos64_module_info *m, const char *typed)
+{
+    if(!strcasecmp(m->name, typed)) return true;
+
+    const char *dot = strrchr(m->name, '.');
+
+    return dot && strlen(typed) == (size_t)(dot - m->name) && !strncasecmp(m->name, typed, strlen(typed));
+}
+
+/** The module that owns blocks of process @p id: the program itself, not its DLLs. */
+static const dos64_module_info *process_module(uint64_t id)
+{
+    for(unsigned i = 0; i < module_count; i++)
+        if((modules[i].kind == DOS64_MODULE_PROGRAM || modules[i].kind == DOS64_MODULE_RESIDENT) && modules[i].id == id)
+            return &modules[i];
+
+    return NULL;
+}
+
+/** The DLL a block of process @p id holds, or NULL. */
+static const dos64_module_info *dll_at(uint64_t id, uint64_t address)
+{
+    for(unsigned i = 0; i < module_count; i++)
+        if(modules[i].kind == DOS64_MODULE_DLL && modules[i].id == id && modules[i].address == address)
+            return &modules[i];
+
+    return NULL;
+}
+
+// ----- The reports
+
+static void summary(const dos64_memory_info *info)
+{
+    uint64_t used = info->total - info->free;
+
+    out("\nMemory Type         Total   =    Used    +    Free\n");
+    out("----------------  ----------  ----------  ----------\n");
+    out("Native            %9sK  %9sK  %9sK\n", grouped(kilobytes(info->total)), grouped(kilobytes(used)),
+        grouped(kilobytes(info->free)));
+    out("Firmware          %9sK  %9sK  %9sK\n", grouped(kilobytes(info->firmware)), grouped(kilobytes(info->firmware)),
+        grouped(0));
+    out("----------------  ----------  ----------  ----------\n");
+    out("Total memory      %9sK  %9sK  %9sK\n", grouped(kilobytes(info->total + info->firmware)),
+        grouped(kilobytes(used + info->firmware)), grouped(kilobytes(info->free)));
+    out("\n");
+    out("Largest executable program size  %9sK (%s bytes)\n", grouped(kilobytes(info->free)), grouped(info->free));
+    out("Largest contiguous free block    %9sK (%s bytes)\n", grouped(kilobytes(info->largest_run)),
+        grouped(info->largest_run));
+    out("DOS64 is resident in the kernel's half of the address space.\n");
+}
+
+/** One line of /CLASSIFY. */
+static void classify_line(const char *name, const char *type, uint64_t bytes)
+{ out("  %-12.12s  %-12.12s %s\n", name, type, size_column(bytes)); }
+
+static void classify(const dos64_memory_info *info)
+{
+    out("\nModules using memory:\n\n");
+    out("  Name          Type                    Total\n");
+    out("  ------------  ------------ -------------------------\n");
+
+    for(unsigned i = 0; i < module_count; i++)
+    {
+        const dos64_module_info *m = &modules[i];
+
+        // Devices hold no memory of their own, and a DLL's is part of its program's.
+        if(m->kind == DOS64_MODULE_DEVICE || m->kind == DOS64_MODULE_DLL) continue;
+
+        classify_line(m->name, kind_name(m), m->bytes);
+
+        if(m->kind == DOS64_MODULE_KERNEL)
+        {
+            classify_line("Kernel heap", "Kernel", info->kernel_heap);
+            classify_line("System", "Kernel", info->system);
+        }
+    }
+
+    classify_line("Firmware", "Firmware", info->firmware);
+    classify_line("Free", "", info->free);
+}
+
+static void free_list(const dos64_memory_info *info)
+{
+    dos64_memory_range range;
+
+    out("\nFree Memory:\n\n");
+    out("  Address                       Total\n");
+    out("  ----------------  -------------------------\n");
+
+    for(uint64_t i = 0; dos64_get_free_memory(i, &range) >= 0; i++)
+        out("  %016llX  %s\n", (unsigned long long)range.address, size_column(range.bytes));
+
+    out("                    -------------------------\n");
+    out("  Total free:       %s\n", size_column(info->free));
+    out("  Largest block:    %s\n", size_column(info->largest_run));
+}
+
+/** One line of the module and block list of /DEBUG and /MODULE. */
+static void block_line(uint64_t address, uint64_t bytes, const char *name, const char *type)
+{
+    if(address)
+        out("  %016llX  %s  %-12.12s  %s\n", (unsigned long long)address, size_column(bytes), name, type);
+    else
+        out("  %16s  %25s  %-12.12s  %s\n", "", "", name, type);
+}
+
+static void block_header(void)
+{
+    out("  Address                       Total            Name          Type\n");
+    out("  ----------------  -------------------------  ------------  ------------\n");
+}
+
+/** The blocks of program memory process @p id owns, or the kernel's with 0. */
+static uint64_t owned_blocks(uint64_t id, const char *name)
+{
+    dos64_memory_block block;
+    uint64_t           total = 0;
+
+    for(uint64_t i = 0; dos64_get_memory_block(i, &block) >= 0; i++)
+    {
+        if(block.owner != id) continue;
+
+        const dos64_module_info *dll = block.use == DOS64_BLOCK_DLL ? dll_at(id, block.address) : NULL;
+
+        block_line(block.address, block.bytes, dll ? dll->name : name, use_name(block.use));
+
+        if(block.use != DOS64_BLOCK_MAPPED) total += block.bytes;
+    }
+
+    return total;
+}
+
+/** The devices the module at @p address added, under it. */
+static void devices_of(uint64_t address)
+{
+    for(unsigned i = 0; i < module_count; i++)
+        if(modules[i].kind == DOS64_MODULE_DEVICE && modules[i].address == address)
+            block_line(0, 0, modules[i].name, kind_name(&modules[i]));
+}
+
+static void debug(const dos64_memory_info *info)
+{
+    dos64_memory_range range;
+
+    out("\nMemory Map from the Firmware:\n\n");
+    out("  Address                       Total            Type\n");
+    out("  ----------------  -------------------------  ------------------\n");
+
+    for(uint64_t i = 0; dos64_get_memory_map(i, &range) >= 0; i++)
+        out("  %016llX  %s  %s\n", (unsigned long long)range.address, size_column(range.bytes),
+            region_name(range.type));
+
+    out("\nKernel Memory:\n\n");
+    out("  Kernel image            %s\n", size_column(info->kernel));
+    out("  Kernel heap             %s, %s bytes in use\n", size_column(info->kernel_heap),
+        grouped(info->kernel_heap_used));
+    out("  Drivers                 %s\n", size_column(info->drivers));
+    out("  System                  %s\n", size_column(info->system));
+    out("  Firmware                %s\n", size_column(info->firmware));
+    out("  Installed RAM           %s\n", size_column(info->installed));
+    out("  Page size               %14s\n", grouped(info->page_size));
+
+    out("\nModules and Memory Blocks:\n\n");
+    block_header();
+
+    for(unsigned i = 0; i < module_count; i++)
+    {
+        const dos64_module_info *m = &modules[i];
+
+        switch(m->kind)
+        {
+            case DOS64_MODULE_KERNEL:
+                block_line(m->address, m->bytes, m->name, "Kernel");
+                devices_of(m->address);
+                owned_blocks(0, "System");
+                break;
+            case DOS64_MODULE_DRIVER:
+                block_line(m->address, m->bytes, m->name, "Driver");
+                devices_of(m->address);
+                break;
+            case DOS64_MODULE_RESIDENT:
+            case DOS64_MODULE_PROGRAM:
+                owned_blocks(m->id, m->name);
+                break;
+            default:
+                break;
+        }
+    }
+
+    out("\n  Programs                %s\n", size_column(info->programs));
+    out("  Resident programs       %s\n", size_column(info->resident));
+    out("  Free                    %s in %s runs\n", size_column(info->free), grouped(info->free_runs));
+}
+
+/** /MODULE: the blocks of every module of that name. False when there is none. */
+static bool module_report(const char *name)
+{
+    bool found = false;
+
+    for(unsigned i = 0; i < module_count; i++)
+    {
+        const dos64_module_info *m = &modules[i];
+
+        if(!name_matches(m, name)) continue;
+
+        found = true;
+
+        if(m->kind == DOS64_MODULE_DEVICE)
+        {
+            out("\n%s is a device of %s, and uses no memory of its own.\n", m->name, m->path);
+            continue;
+        }
+
+        out("\n%s is using the following memory:\n\n", m->name);
+        block_header();
+
+        uint64_t total = m->bytes;
+
+        if(m->kind == DOS64_MODULE_PROGRAM || m->kind == DOS64_MODULE_RESIDENT)
+            total = owned_blocks(m->id, m->name);
+        else if(m->kind == DOS64_MODULE_DLL)
+        {
+            const dos64_module_info *owner = process_module(m->id);
+
+            block_line(m->address, m->bytes, m->name, owner ? owner->name : "DLL");
+        }
+        else
+            block_line(m->address, m->bytes, m->name, kind_name(m));
+
+        out("                    -------------------------\n");
+        out("  Total size:       %s\n", size_column(total));
+
+        if(m->kind == DOS64_MODULE_DRIVER && m->arguments[0]) out("  Loaded as %s %s\n", m->path, m->arguments);
+    }
+
+    return found;
+}
+
+// ----- Switches
+
+static void help(void)
+{
+    printf("Displays the amount of used and free memory in your system.\n\n"
+           "MEM [/CLASSIFY | /DEBUG | /FREE | /MODULE modulename] [/PAGE]\n\n"
+           "  /CLASSIFY or /C  Classifies programs by memory usage. Lists the size of\n"
+           "                   the kernel, drivers, resident and running programs.\n"
+           "  /DEBUG or /D     Displays the status of all modules in memory, the\n"
+           "                   firmware's memory map and the kernel's memory.\n"
+           "  /FREE or /F      Displays information about the free memory.\n"
+           "  /MODULE or /M    Displays a detailed listing of a module's memory use.\n"
+           "                   This option must be followed by the name of a module,\n"
+           "                   optionally separated from /M by a colon.\n"
+           "  /PAGE or /P      Pauses after each screenful of information.\n\n"
+           "DOS64's memory is not divided into conventional, upper and extended memory.\n");
+}
+
+/** Whether @p switch_ is @p short_ or @p long_; @p value gets what follows a colon. */
+static bool is_switch(const char *switch_, const char *short_, const char *long_, const char **value)
+{
+    size_t      length  = strcspn(switch_, ":");
+    const char *names[] = {short_, long_};
+
+    for(int i = 0; i < 2; i++)
+        if(names[i] && strlen(names[i]) == length && !strncasecmp(switch_, names[i], length))
+        {
+            *value = switch_[length] == ':' ? switch_ + length + 1 : NULL;
+            return true;
+        }
+
+    return false;
+}
+
+int main(int argc, char **argv)
+{
+    bool        want_classify = false, want_debug = false, want_free = false;
+    const char *module_name = NULL;
+    bool        want_module = false;
+    char        words[64][128];
+    int         count = 0;
+
+    // Switches may run together, as in MEM /C/P: each slash starts one.
+    for(int i = 1; i < argc; i++)
+    {
+        const char *a = argv[i];
+
+        if(*a != '/')
+        {
+            if(count < 64) snprintf(words[count++], sizeof(words[0]), "%s", a);
+
+            continue;
+        }
+
+        while(*a == '/')
+        {
+            const char *end    = strchr(a + 1, '/');
+            size_t      length = end ? (size_t)(end - a) : strlen(a);
+
+            if(count < 64) snprintf(words[count++], sizeof(words[0]), "%.*s", (int)length, a);
+
+            a += length;
+        }
+    }
+
+    for(int i = 0; i < count; i++)
+    {
+        const char *w = words[i];
+        const char *value;
+
+        if(w[0] != '/')
+        {
+            if(want_module && !module_name)
+            {
+                module_name = w;
+                continue;
+            }
+
+            printf("Too many parameters - %s\n", w);
+            return 1;
+        }
+
+        if(!strcmp(w, "/?"))
+        {
+            help();
+            return 0;
+        }
+
+        if(is_switch(w + 1, "M", "MODULE", &value))
+        {
+            want_module = true;
+
+            if(value && *value) module_name = value;
+
+            continue;
+        }
+
+        // MS-DOS 5's /PROGRAM listed the programs, as /CLASSIFY does.
+        bool known = true;
+
+        if(is_switch(w + 1, "C", "CLASSIFY", &value) || is_switch(w + 1, NULL, "PROGRAM", &value))
+            want_classify = true;
+        else if(is_switch(w + 1, "D", "DEBUG", &value))
+            want_debug = true;
+        else if(is_switch(w + 1, "F", "FREE", &value))
+            want_free = true;
+        else if(is_switch(w + 1, "P", "PAGE", &value))
+            paging = true;
+        else
+            known = false;
+
+        if(!known || value)
+        {
+            printf("Invalid switch - %s\n", w);
+            return 1;
+        }
+    }
+
+    if(want_module && !module_name)
+    {
+        printf("Required parameter missing\n");
+        return 1;
+    }
+
+    if(paging)
+    {
+        dos64_video_mode mode;
+
+        if(!isatty(1))
+            paging = false;
+        else if(dos64_video_get_mode(&mode) >= 0 && mode.rows > 2)
+            screen_rows = mode.rows;
+    }
+
+    dos64_memory_info info;
+
+    if(dos64_get_memory_info(&info) < 0 || !load_modules())
+    {
+        printf("Memory information is not available\n");
+        return 1;
+    }
+
+    if(want_module)
+    {
+        if(!module_report(module_name))
+        {
+            for(char *p = (char *)module_name; *p; p++) *p = (char)toupper((unsigned char)*p);
+
+            out("\n  %s is not currently in memory.\n", module_name);
+        }
+
+        return 0;
+    }
+
+    if(want_classify) classify(&info);
+
+    if(want_debug) debug(&info);
+
+    if(want_free)
+    {
+        free_list(&info);
+
+        if(!want_classify && !want_debug) return 0;
+    }
+
+    summary(&info);
+
+    return 0;
+}
