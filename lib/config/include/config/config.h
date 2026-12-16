@@ -118,6 +118,12 @@ extern "C"
      */
     void config_walk(const char *text, size_t length, const char *chosen, config_visit visit, void *context);
 
+    /**
+     * Finds the first line, in any block, with @p directive: for what must be known before any block is chosen, such
+     * as SWITCHES. False when there is none.
+     */
+    bool config_find(const char *text, size_t length, config_directive directive, config_line *line);
+
     /** A number value, decimal. False when the value is not one, or does not fit. */
     bool config_number(const config_line *line, unsigned *number);
 

@@ -247,3 +247,14 @@ TEST(Config, ReadsNumbersAndSwitches)
     EXPECT_FALSE(on);
     EXPECT_FALSE(config_on_off(&(const config_line &)parse("BREAK=maybe"), &on));
 }
+
+TEST(Config, FindsADirectiveInAnyBlock)
+{
+    std::string text = "[menu]\nmenuitem=A\n[A]\nSWITCHES=/N\n";
+    config_line line;
+
+    ASSERT_TRUE(config_find(text.data(), text.size(), CONFIG_SWITCHES, &line));
+    EXPECT_EQ(value(line), "/N");
+    EXPECT_EQ(line.number, 4u);
+    EXPECT_FALSE(config_find(text.data(), text.size(), CONFIG_SHELL, &line));
+}

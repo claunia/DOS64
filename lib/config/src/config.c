@@ -410,6 +410,22 @@ void config_walk(const char *text, size_t length, const char *chosen, config_vis
     }
 }
 
+bool config_find(const char *text, size_t length, config_directive directive, config_line *line)
+{
+    const char *start;
+    size_t      at     = 0, line_length;
+    unsigned    number = 0;
+
+    while(next_line(text, length, &at, &start, &line_length))
+    {
+        config_parse_line(start, line_length, ++number, line);
+
+        if(line->directive == directive) return true;
+    }
+
+    return false;
+}
+
 bool config_number(const config_line *line, unsigned *number)
 {
     char text[16];
