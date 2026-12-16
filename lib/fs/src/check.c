@@ -74,6 +74,7 @@ typedef struct
     size_t    saved_count, saved_capacity;
     uint32_t  next_free;  ///< Where to look for a free cluster next.
 
+    bool     pinned;     ///< The first cluster of the chain being followed cannot move: the boot sector holds it.
     bool     cancelled;  ///< The progress callback stopped the check.
     uint64_t reached;    ///< Clusters reached, for the progress of the directories.
     uint64_t in_use;     ///< Clusters the FAT or bitmap says are in use, to measure it against.
@@ -354,6 +355,7 @@ typedef struct
     uint32_t  fragments;
     bool      first_changed;  ///< A repair changed the first cluster to first; the entry must say so.
     uint32_t  first;
+    bool      unchained;  ///< exFAT: the clusters, contiguous, were given a FAT chain; NoFatChain must be cleared.
 } chain;
 
 static bool push(checker *c, chain *out, uint32_t cluster)
@@ -439,6 +441,61 @@ static void copy_shared(checker *c, uint32_t previous, uint32_t shared, chain *o
     if(last == previous) cut(c, previous, out);
 }
 
+/** Whether the surface scan could not read @p cluster, which is not marked bad yet. */
+static bool unreadable(const checker *c, uint32_t cluster)
+{
+    const uint8_t *bits = c->callbacks ? c->callbacks->unreadable : NULL;
+
+    return bits && bits[(cluster - 2) / 8] & 1 << (cluster - 2) % 8 && fat_entry(c, cluster) != bad_mark(c);
+}
+
+/**
+ * Moves what @p cluster holds to a free cluster, the sectors that cannot be read left zero, linking it after
+ * @p previous in its place, and marks @p cluster bad. The new cluster, or 0 when there is no free one.
+ */
+static uint32_t move_cluster(checker *c, uint32_t previous, uint32_t cluster, chain *out)
+{
+    uint32_t fresh = find_free(c);
+    uint8_t *data  = fresh ? c->device->allocate(c->cluster_size) : NULL;
+
+    if(!data) return 0;
+
+    for(uint32_t s = 0; s < c->cluster_sectors; s++)
+        if(!read_sectors(c, cluster_sector(c, cluster) + s, 1, data + (size_t)s * c->sector_size))
+            base_memset(data + (size_t)s * c->sector_size, 0, c->sector_size);
+
+    bool written = write_out(c, cluster_sector(c, fresh), c->cluster_sectors, data);
+
+    c->device->free(data);
+
+    if(!written) return 0;
+
+    set_fat(c, fresh, fat_entry(c, cluster));
+    set_fat(c, cluster, bad_mark(c));
+    set_bitmap(c, fresh, true);
+    set_bitmap(c, cluster, true);
+    c->report->marked_bad++;
+
+    if(previous)
+        set_fat(c, previous, fresh);
+    else
+    {
+        out->first_changed = true;
+        out->first         = fresh;
+    }
+
+    return fresh;
+}
+
+/** Gives @p length contiguous clusters from @p first a FAT chain, so that they need not stay together. */
+static void give_chain(checker *c, uint32_t first, uint64_t length, chain *out)
+{
+    for(uint64_t i = 0; i < length; i++)
+        set_fat(c, first + (uint32_t)i, i + 1 < length ? first + (uint32_t)i + 1 : end_mark(c));
+
+    out->unchained = true;
+}
+
 /**
  * Follows a chain from @p first, marking its clusters; with @p contiguous, @p length clusters in a row as exFAT's
  * NoFatChain says. Problems go to @p path, and when repaired the chain is cut or the shared clusters copied; a new
@@ -452,6 +509,7 @@ static void follow(checker *c, uint32_t first, bool contiguous, uint64_t length,
     if(!first) return;
 
     uint32_t cluster = first, previous = 0;
+    int      move = -1;  ///< Whether to move the data out of clusters the surface scan could not read.
 
     for(uint64_t n = 0; !c->cancelled; n++)
     {
@@ -477,6 +535,29 @@ static void follow(checker *c, uint32_t first, bool contiguous, uint64_t length,
                 cut(c, previous, out);
 
             break;
+        }
+
+        if(unreadable(c, cluster))
+        {
+            // The clusters a boot sector or a system entry points to first, or keeps together, stay where they are.
+            if(c->pinned && (!previous || contiguous))
+                problem(c, FS_AREA_FILES, path, "has data the surface scan could not read, which cannot be moved");
+            else
+            {
+                if(move < 0)
+                    move = ask(c, FS_AREA_FILES, path, "has data in clusters the surface scan could not read",
+                               "Move it to good clusters, and mark those bad", NULL) != FS_FIX_SKIP;
+
+                if(move && contiguous)
+                {
+                    give_chain(c, first, length, out);
+                    contiguous = false;
+                }
+
+                uint32_t fresh = move ? move_cluster(c, previous, cluster, out) : 0;
+
+                if(fresh) cluster = fresh;
+            }
         }
 
         own(c, cluster);
@@ -1190,7 +1271,9 @@ static fs_status check_fat_directories(checker *c)
     {
         chain clusters;
 
+        c->pinned = true;
         follow(c, c->root_cluster, false, 0, "\\", true, &clusters);
+        c->pinned = false;
         c->report->directory_clusters += clusters.count;
 
         for(uint32_t i = 0; i < clusters.count && !ended && !c->cancelled; i++)
@@ -1729,6 +1812,14 @@ static void exfat_file(checker *c, exfat_dir *dir, uint8_t *set, uint32_t count,
     follow(c, first, contiguous, (size + c->cluster_size - 1) / c->cluster_size, c->path,
            directory || c->writable || names, &clusters);
 
+    // Clusters moved out of a contiguous run make it a FAT chain.
+    if(clusters.unchained)
+    {
+        stream[1] &= (uint8_t)~2;
+        contiguous = false;
+        dirty      = true;
+    }
+
     if(check_size(c, c->path, size, clusters.count))
     {
         size = trim(c, &clusters, size, !contiguous);
@@ -1887,9 +1978,11 @@ static void exfat_directory(checker *c, const chain *clusters, int depth)
                         break;
                     }
 
+                    c->pinned = true;
                     follow(c, first, in_heap(c, first) && fat_entry(c, first) == 0,
                            (size + c->cluster_size - 1) / c->cluster_size,
                            e[0] == 0x81 ? "Allocation bitmap" : "Up-case table", false, &ch);
+                    c->pinned = false;
 
                     if(e[0] == 0x82) check_upcase(c, first, size, get32(e + 4));
 
@@ -2070,7 +2163,9 @@ static fs_status check_exfat(checker *c)
 {
     chain root;
 
+    c->pinned = true;
     follow(c, c->root_cluster, false, 0, "\\", true, &root);
+    c->pinned = false;
     c->report->directory_clusters += root.count;
 
     load_bitmap(c);
@@ -2350,6 +2445,43 @@ static void repair_lost(checker *c, const uint8_t *pointed, bool save)
             set_fat(c, cluster, 0);
 }
 
+/** Marks the free clusters the surface scan could not read as bad, and counts those still left unmarked. */
+static void mark_unreadable(checker *c)
+{
+    fs_check_report *report = c->report;
+    bool             asked = false, mark = false;
+
+    for(uint32_t cluster = 2; cluster < c->clusters + 2; cluster++)
+    {
+        if(!unreadable(c, cluster)) continue;
+
+        bool used =
+            c->exfat ? c->bitmap && c->bitmap[(cluster - 2) / 8] & 1 << (cluster - 2) % 8 : fat_entry(c, cluster) != 0;
+
+        if(!used && !is_owned(c, cluster))
+        {
+            if(!asked)
+            {
+                asked = true;
+                mark  = ask(c, FS_AREA_FREE_SPACE, "", "has free clusters the surface scan could not read",
+                            "Mark them bad", NULL) != FS_FIX_SKIP;
+            }
+
+            if(mark)
+            {
+                set_fat(c, cluster, bad_mark(c));
+                set_bitmap(c, cluster, true);
+                report->marked_bad++;
+                report->bad_clusters++;
+                report->free_clusters--;
+                continue;
+            }
+        }
+
+        report->unreadable++;
+    }
+}
+
 /** Counts free, bad and lost clusters, and on exFAT compares what was reached with the allocation bitmap. */
 static fs_status count_clusters(checker *c)
 {
@@ -2451,6 +2583,7 @@ static fs_status count_clusters(checker *c)
         }
     }
 
+    mark_unreadable(c);
     c->device->free(pointed);
     return FS_OK;
 }

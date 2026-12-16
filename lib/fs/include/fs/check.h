@@ -65,6 +65,8 @@ extern "C"
         uint64_t area_errors[FS_AREA_COUNT];  ///< The problems in each area.
         uint64_t lost_clusters, lost_chains;  ///< In use, but in no file or directory.
         uint64_t cross_linked;                ///< Files or directories that share a cluster with another.
+        uint64_t unreadable;                  ///< Clusters the surface scan could not read, left unmarked.
+        uint64_t marked_bad;                  ///< Those marked bad, after moving what they held.
     } fs_check_report;
 
     /** What to do about a problem that can be repaired. */
@@ -98,6 +100,13 @@ extern "C"
 
         /** Before a sector is first changed, what it held: for an undo file. May be NULL. */
         void (*saving)(void *context, uint64_t sector, const void *data, uint32_t size);
+
+        /**
+         * The clusters a surface scan could not read, one bit each from cluster 2, as in fs_surface; NULL for none.
+         * What files have in them is moved to good clusters, which converts exFAT files kept without a FAT chain, and
+         * they are marked bad, as the fix callback allows.
+         */
+        const uint8_t *unreadable;
 
         void *context;
     } fs_check_callbacks;

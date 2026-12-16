@@ -132,7 +132,8 @@ struct Volume
             self->fixes.push_back(std::string(path) + " " + problem);
             return self->repair_choice;
         };
-        callbacks.saving = [](void *context, uint64_t sector, const void *data, uint32_t size)
+        callbacks.unreadable = unreadable.empty() ? nullptr : unreadable.data();
+        callbacks.saving     = [](void *context, uint64_t sector, const void *data, uint32_t size)
         {
             auto *self  = static_cast<Volume *>(context);
             auto *bytes = static_cast<const uint8_t *>(data);
@@ -145,6 +146,16 @@ struct Volume
 
     fs_fix_choice repair_choice = FS_FIX_REPAIR;
 
+    /** The clusters a surface scan could not read, as given to fs_check; empty for none. */
+    std::vector<uint8_t> unreadable;
+
+    void set_unreadable(uint32_t cluster)
+    {
+        if(unreadable.empty()) unreadable.assign(1 << 16, 0);
+
+        unreadable[(cluster - 2) / 8] |= (uint8_t)(1 << (cluster - 2) % 8);
+    }
+
     fs_status check()
     {
         fs_device          device = image.device(true);
@@ -152,8 +163,9 @@ struct Volume
 
         problems.clear();
         paths.clear();
-        callbacks.context = this;
-        callbacks.problem = [](void *context, fs_check_area, const char *path, const char *text)
+        callbacks.context    = this;
+        callbacks.unreadable = unreadable.empty() ? nullptr : unreadable.data();
+        callbacks.problem    = [](void *context, fs_check_area, const char *path, const char *text)
         { static_cast<Volume *>(context)->problems.push_back(std::string(path) + " " + text); };
         callbacks.file = [](void *context, const char *path, uint8_t, uint64_t, uint32_t)
         { static_cast<Volume *>(context)->paths.push_back(path); };
@@ -939,6 +951,104 @@ TEST(FsRepair, ExfatShortNameFileDamaged)
     expect_exfat_repaired(v);
     EXPECT_EQ(names_records(v, data).size(), 4u);
     EXPECT_EQ(std::memcmp(&v.image.bytes[data], "DOS64SFN", 8), 0);
+}
+
+TEST(FsRepair, UnreadableClustersMovedAndMarkedBad)
+{
+    Volume v(16 << 20, false, 16);
+    size_t a       = v.entry("A       TXT");
+    size_t cluster = (size_t)v.image.bytes[13] * 512;
+    size_t data    = v.root() + v.word(17) * 32;
+
+    ASSERT_NE(a, 0u);
+
+    uint32_t first = v.word(a + 26), second = v.word(v.fat(0) + first * 2), free_cluster = 1000;
+
+    ASSERT_GE(second, 2u);
+    ASSERT_LT(second, 0xFFF8u);
+    ASSERT_EQ(v.word(v.fat(0) + free_cluster * 2), 0u);
+
+    // Both of A.TXT's clusters, and a free one.
+    v.set_unreadable(first);
+    v.set_unreadable(second);
+    v.set_unreadable(free_cluster);
+
+    ASSERT_EQ(v.check(), FS_OK);
+    EXPECT_TRUE(has_problem(v, "could not read"));
+    EXPECT_EQ(v.report.unreadable, 3u);
+
+    ASSERT_EQ(v.repair(), FS_OK);
+    EXPECT_EQ(v.report.marked_bad, 3u);
+    EXPECT_EQ(v.report.unreadable, 0u);
+
+    for(uint32_t n : {first, second, free_cluster}) EXPECT_EQ(v.word(v.fat(0) + n * 2), 0xFFF7u) << n;
+
+    // A.TXT is in new clusters, with what it held.
+    uint32_t held = 0;
+
+    for(uint32_t n = v.word(a + 26); n >= 2 && n < 0xFFF8; n = v.word(v.fat(0) + n * 2), held++)
+    {
+        EXPECT_NE(n, first);
+        EXPECT_NE(n, second);
+        EXPECT_EQ(v.image.bytes[data + (n - 2) * cluster], 'x');
+    }
+
+    EXPECT_EQ(held, (5000 + cluster - 1) / cluster);
+
+    ASSERT_EQ(v.check(), FS_OK);
+    EXPECT_EQ(v.report.errors, 0u) << (v.problems.empty() ? "" : v.problems[0]);
+    EXPECT_EQ(v.report.bad_clusters, 3u);
+    EXPECT_EQ(v.report.unreadable, 0u);
+    EXPECT_TRUE(fsck_fat_clean(v.image));
+}
+
+TEST(FsRepair, ExfatUnreadableClustersMovedAndMarkedBad)
+{
+    Volume      v(64 << 20, true);
+    ExfatLayout layout{v};
+    size_t      file   = layout.root_entry(0x85);
+    size_t      stream = file + 32;
+    uint32_t    first  = v.dword(stream + 20);
+    uint32_t    count  = (uint32_t)((v.dword(stream + 24) + layout.cluster_size() - 1) / layout.cluster_size());
+
+    ASSERT_GE(count, 2u);
+
+    // A file kept without a FAT chain, its last cluster unreadable, and a free cluster.
+    ASSERT_TRUE(v.image.bytes[stream + 1] & 2);
+
+    uint32_t last = first + count - 1, free_cluster = v.dword(92) - 1;
+
+    v.set_unreadable(last);
+    v.set_unreadable(free_cluster);
+    expect_exfat_repaired(v);
+    EXPECT_EQ(v.report.bad_clusters, 2u);
+
+    // The file has a FAT chain now, to a new cluster in place of the bad one.
+    size_t fat = v.dword(80) * 512ull;
+
+    EXPECT_FALSE(v.image.bytes[stream + 1] & 2);
+    EXPECT_EQ(v.dword(fat + last * 4), 0xFFFFFFF7u);
+    EXPECT_EQ(v.dword(fat + free_cluster * 4), 0xFFFFFFF7u);
+    EXPECT_NE(v.dword(fat + (last - 1) * 4), last);
+    EXPECT_EQ(v.image.bytes[layout.cluster(v.dword(fat + (last - 1) * 4))], 'x');
+}
+
+TEST(FsRepair, UnreadableDirectoryClusterMoved)
+{
+    Volume v(16 << 20, false, 16);
+    size_t sub = v.entry("SUB        ");
+
+    ASSERT_NE(sub, 0u);
+
+    uint32_t first = v.word(sub + 26);
+
+    v.set_unreadable(first);
+    ASSERT_EQ(v.repair(), FS_OK);
+    EXPECT_NE(v.word(sub + 26), first);
+    ASSERT_EQ(v.check(), FS_OK);
+    EXPECT_EQ(v.report.errors, 0u) << (v.problems.empty() ? "" : v.problems[0]);
+    EXPECT_EQ(v.report.bad_clusters, 1u);
+    EXPECT_TRUE(fsck_fat_clean(v.image));
 }
 
 TEST(FsCheck, NotAFilesystem)
