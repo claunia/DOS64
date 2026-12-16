@@ -24,21 +24,23 @@
 #include "loader.h"
 #include "log.h"
 
-#define DEFAULT_WIDTH  1280
-#define DEFAULT_HEIGHT 800
-
 static uint32_t distance(uint32_t a, uint32_t b) { return a > b ? a - b : b - a; }
 
 void gop_select_mode(EFI_GRAPHICS_OUTPUT_PROTOCOL *gop, const loader_config *config)
 {
-    if(config->keep_mode)
+    // The firmware's mode is one the monitor shows; others it lists may not be (D076). It is kept unless LOADER.INI
+    // asks for another, or it has no framebuffer.
+    bool usable = gop->Mode->Info->PixelFormat != PixelBltOnly;
+
+    if((config->keep_mode || !config->width) && usable)
     {
-        log_info("graphics mode: keeping the firmware's mode");
+        log_info("graphics mode %u: %ux%u, the firmware's", gop->Mode->Mode, gop->Mode->Info->HorizontalResolution,
+                 gop->Mode->Info->VerticalResolution);
         return;
     }
 
-    uint32_t want_width  = config->width ? config->width : DEFAULT_WIDTH;
-    uint32_t want_height = config->width ? config->height : DEFAULT_HEIGHT;
+    uint32_t want_width  = config->width ? config->width : gop->Mode->Info->HorizontalResolution;
+    uint32_t want_height = config->width ? config->height : gop->Mode->Info->VerticalResolution;
     uint32_t best        = gop->Mode->Mode;
     uint32_t best_score  = UINT32_MAX;
 

@@ -21,8 +21,8 @@
  * @brief Reading the loader settings in \\EFI\\DOS64\\LOADER.INI.
  *
  * Supported settings:
- *   resolution=<width>x<height>  graphics mode to use, if the firmware offers it
- *   resolution=keep              keep the mode the firmware set
+ *   resolution=<width>x<height>  graphics mode to use, or the closest the firmware offers
+ *   resolution=keep              keep the mode the firmware set, as is done without the setting
  *   log=screen                   the kernel shows its log on the screen while it starts, for machines whose start-up
  *                                stops before its console and that have no serial port
  */

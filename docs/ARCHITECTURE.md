@@ -66,8 +66,8 @@ make it, then record it in the [Decision log](#decision-log) at the end in the s
      loader from the EFI System Partition rather than from the DOS partition beside it.
 3. The loader reads `\DOS64.SYS` and relocates it to the kernel's higher-half base.
 4. The loader picks the framebuffer mode with GOP. The mode cannot change after boot without a native GPU driver, so the
-   loader takes a mode in this order: an optional `\EFI\DOS64\LOADER.INI` setting, then the mode nearest to 1280x800,
-   then the current mode.
+   loader takes a mode in this order: an optional `\EFI\DOS64\LOADER.INI` setting, then the firmware's current mode,
+   which the monitor is known to show (D076), then, when that one has no framebuffer, the closest that has.
 5. The loader collects the memory map, the GOP framebuffer, the ACPI RSDP, SMBIOS, the boot device path and the
    partition identity, and the runtime services table.
 6. It builds the initial page tables: identity map of low memory for the transition, higher-half kernel, and a direct
@@ -562,7 +562,8 @@ imported in `third_party/cpidos`. The kernel's built-in code page 437 fonts, 8x1
 
 ### D012: Default graphics mode 1280x800
 
-2026-12-15. The loader picks the mode closest to 1280x800 unless `LOADER.INI` says otherwise. The console draws text
+2026-12-15. Superseded by D076 for the loader's choice. The loader picks the mode closest to 1280x800 unless
+`LOADER.INI` says otherwise. The console draws text
 modes at integer scales, centred: 80x25 with the 8x16 font is 640x400 pixels, so 1280x800 shows it at exactly twice
 its size, filling the screen. Panels with other sizes usually offer 1280x1024 or larger, which also scale by two.
 
@@ -1538,3 +1539,12 @@ driver times a root port's reset itself (50 ms) and enables the port after it; a
 running deferred work from that reset to SET_ADDRESS. Legacy support (USBLEGSUP) is cleared to end the firmware's SMIs
 and keyboard emulation before the global and controller resets; `uhci_init()` runs after `ehci_init()`, so that the
 ports EHCI hands over are there when the companion's ports are first scanned.
+
+### D076: The loader keeps the firmware's graphics mode
+
+2026-12-16. Changes D012. Firmware lists the modes its graphics adapter can produce, not those the attached monitor
+accepts, so switching to the mode closest to 1280x800 could leave a real machine's screen without a picture. Without a
+`resolution=` setting in `LOADER.INI` the loader keeps the mode the firmware is showing, usually the panel's native
+one, and only looks for another, the closest in size, when that mode has no framebuffer. The console still draws its
+text modes at the largest integer scale that fits, centred, as D012 describes; `resolution=1280x800` gives the old
+choice.
