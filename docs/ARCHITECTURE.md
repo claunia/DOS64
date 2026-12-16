@@ -1106,7 +1106,8 @@ over half of one blanks the other half, as Windows' console does; scrolling move
   an 8.3 name is decoded on its own.
 - **Programs:** COMMAND's line editor and DIR count East Asian wide characters as two cells while the code page is a
   double-byte one. lib/tui's screens draw code page 437's lines, shades and blocks in ASCII there, as those bytes are
-  katakana or lead bytes. lib/tui writes a pair's two cells at once, and like the teletype blanks the other half of a
+  katakana or lead bytes; in every other code page each of code page 437's characters that lib/tui and its programs
+  draw is the code page's own byte for it, or the nearest the console would show, or ASCII (`*` for the check mark). lib/tui writes a pair's two cells at once, and like the teletype blanks the other half of a
   character it writes over half of, which a window's frame or a menu does at its edges; putting back what was under
   the window brings those halves back. Its fields take a pair whole for Backspace and never show half of one.
 - **EDIT:** EDIT reads `DBCS.SYS` beside `EDIT.EXE` and registers the pairs of the active code page, as the kernel's

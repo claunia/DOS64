@@ -830,3 +830,16 @@ in Shift-JIS for code page 932.
 3. **Kanji names.** With `COUNTRY=081`, `NLSFUNC` and `CHCP 932`, File > Open lists `日本語.TXT` and opens it, its
    name in the title. In Save As five Backspaces take `.TXT` and `語`, and `2.TXT` saves `日本2.TXT`, an 8.3 name
    whose bytes are the code page's (`93 FA 96 7B 32`), and the title shows it.
+
+## Text-mode screens in other code pages
+
+Each step sets `COUNTRY=` in `C:\CONFIG.SYS`, runs `NLSFUNC` and `CHCP`, and then opens `EDIT`'s View menu, its
+Options > Settings dialog and Search > Find, and runs `SCANDISK C:`; `\TESTS\TUIDEMO` shows the desktop's shade.
+
+1. **Code page 437.** The View menu marks the active document with `√`, the radio buttons are `(•)`, the scroll bars
+   are shades with arrows, and ScanDisk marks the areas it checked with `√` and its buttons with `◄` and `►` and a
+   half-block shadow.
+2. **Code page 850.** The same, but the check marks are `*`, as code page 850 has no `√`.
+3. **Code page 866.** With `COUNTRY=007`, everything as in 437, `√` included, which code page 866 has.
+4. **Code page 932.** Frames and lines in `+`, `-` and `|`, scroll bars of `:` with a `#` thumb, `*` for the check
+   marks, ScanDisk's progress bar in `#` and its buttons without a shadow; no katakana anywhere.
