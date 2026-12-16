@@ -222,7 +222,7 @@ may be read as a reference for behaviour, switches and messages (decision D032);
 - [x] Command line editing, history, history window and filename completion
 - [x] Directory history
 - [x] `COMMAND.INI` parsing and options, with 4DOS.INI's directives (D033)
-- [ ] `DESCRIPT.ION` file descriptions
+- [x] `DESCRIPT.ION` file descriptions
 - [x] Switches `/P`, `/C`, `/K`, `/E`, `/F`, `/L`, `/Y`
 - [x] `/P` runs `AUTOEXEC.BAT` from the boot drive, with `%CONFIG%` from the `CONFIG.SYS` menu
 - [x] Ctrl-C handling and "Terminate batch job" prompts
@@ -234,7 +234,7 @@ may be read as a reference for behaviour, switches and messages (decision D032);
 - [ ] `CHCP`, `CLS`, `COLOR`, `CTTY`, `DATE`, `TIME`, `TIMER`, `DELAY`
 - [ ] `COPY` (including concatenation, `/S`, `/U`, `/R` and the rest of the switches)
 - [x] `DEL`/`ERASE`, `MOVE`, `REN`/`RENAME`
-- [ ] `DESCRIBE`
+- [x] `DESCRIBE`
 - [ ] `DIR` with every 4DOS switch (colours, descriptions, sorting, `/F`, `/B` and so on)
 - [ ] `DO` with all its forms; `FOR` (with `/R`, `/L`, `/F`); `LFNFOR`
 - [x] `ECHO`, `ECHOS`, `ECHOERR`, `ECHOSERR`, `TEXT`/`ENDTEXT`
