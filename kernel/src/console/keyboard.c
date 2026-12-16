@@ -26,10 +26,13 @@
  *
  * KEYB installs a layout from KEYBOARD.SYS (kbd/keyfile.h), which is built for the active code page now and again
  * whenever the code page changes. Ctrl+Alt+F1 goes back to the US layout and Ctrl+Alt+F2 to the installed one, as with
- * MS-DOS's KEYB; on layouts with two alphabets, Alt+Left Shift chooses the first and Alt+Right Shift the second. A dead
- * key waits for the next key: the character they make together, or the dead key's own and then that key's. The shift
- * planes of FreeDOS layouts may also make a key type a string, or turn one of the layout's user flags on or off, such
- * as Kana Lock; the user flags are kept in the top byte of the shift state.
+ * MS-DOS's KEYB; on layouts with several alphabets, the layout's commands choose one (Alt with a Shift key, in
+ * FreeDOS's layouts), and on those with two that have none, Alt+Left Shift chooses the first and Alt+Right Shift the
+ * second. A dead key waits for the next key: the character they make together, or the dead key's own and then that
+ * key's. The shift planes of FreeDOS layouts may also make a key type a string, or turn one of the layout's user flags
+ * on or off, such as Kana Lock; the user flags are kept in the top byte of the shift state. A layout may also take a
+ * lock key for itself in some shift states, as the Japanese layout makes Caps Lock without Shift the Eisu key, and give
+ * a key something to do when it is released, as it turns Kana Lock off when that key is released.
  */
 
 #include <base/string.h>
@@ -114,6 +117,21 @@ static void update_combined(void)
     flags = f;
 }
 
+/** Carries out a command of the layout: choosing one of its layers, or turning a user flag on or off. */
+static void layout_command(int command)
+{
+    if(command >= KBD_COMMAND_LAYER && command < KBD_COMMAND_LAYER + KBD_LAYERS_MAX)
+    {
+        unsigned wanted = (unsigned)(command - KBD_COMMAND_LAYER);
+
+        if(installed && use_installed && wanted < kbd_file_layers(installed, codepage)) keyboard_set_layer(wanted);
+
+        return;
+    }
+
+    if(command >= 0) flags = kbd_user_flags(flags, command);
+}
+
 /** Handles modifier keys. Returns true when @p event was one. */
 static bool modifier(kbd_event event)
 {
@@ -143,13 +161,17 @@ static bool modifier(kbd_event event)
             return false;
     }
 
+    // The layout may give the key a command, such as choosing an alphabet, with the modifiers held before it.
+    int command = event.released ? -1 : kbd_command_key(layout, event.key, flags);
+
     flags = event.released ? flags & ~bit : flags | bit;
     update_combined();
 
-    // Alt and a Shift key choose the alphabet of a layout with two.
-    if(!event.released && (bit & KBD_SHIFT) && (flags & KBD_ALT) && installed && use_installed &&
-       kbd_file_layers(installed, codepage) > 1)
-        keyboard_set_layer(bit == KBD_LEFT_SHIFT ? 0 : 1);
+    if(command >= 0)
+        layout_command(command);
+    else if(!event.released && (bit & KBD_SHIFT) && (flags & KBD_ALT) && installed && use_installed &&
+            kbd_file_layers(installed, codepage) == 2)
+        keyboard_set_layer(bit == KBD_LEFT_SHIFT ? 0 : 1);  // Alt and a Shift key choose the alphabet of one with two
 
     // Releasing Alt after typing a number on the keypad enters that character.
     if(event.released && !(flags & KBD_ALT) && alt_number_active)
@@ -205,16 +227,33 @@ static int keypad_digit(uint8_t key)
     return key >= KEY_KEYPAD_7 && key <= KEY_KEYPAD_0 ? digits[key - KEY_KEYPAD_7] : -1;
 }
 
+/** What releasing a key does: the layout may give it a key word or a command, and lock keys and Insert come up. */
+static void on_release(kbd_event event)
+{
+    int      command;
+    uint16_t word = kbd_release_key(layout, event.key, flags, &command);
+
+    layout_command(command);
+
+    if(word) deliver(word);
+
+    lock(event);
+
+    if(event.key == KEY_INSERT || event.key == KEY_KEYPAD_0) flags &= ~KBD_INSERT_DOWN;
+}
+
 static void on_key(kbd_event event)
 {
-    if(modifier(event) || lock(event)) return;
+    if(modifier(event)) return;
 
     if(event.released)
     {
-        if(event.key == KEY_INSERT || event.key == KEY_KEYPAD_0) flags &= ~KBD_INSERT_DOWN;
-
+        on_release(event);
         return;
     }
+
+    // A lock key is the layout's when it gives the key something of its own in this shift state.
+    if(!kbd_layout_takes(layout, event.key, flags) && lock(event)) return;
 
     // Any key ends a pause, and is not otherwise used.
     if(flags & KBD_PAUSED)
@@ -274,7 +313,7 @@ static void on_key(kbd_event event)
 
     if(command >= 0)
     {
-        flags = kbd_user_flags(flags, command);
+        layout_command(command);
         return;
     }
 
