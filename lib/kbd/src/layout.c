@@ -189,17 +189,42 @@ static uint16_t alt_key(const kbd_layout *layout, uint8_t code)
     return layout->keys[code].normal ? word(scan_of(layout, code), 0) : 0;
 }
 
-/** What a typing key gives with Shift, Caps Lock and AltGr: a character, a dead key or 0. */
-static uint16_t plane_char(const kbd_layout *layout, uint8_t code, uint32_t flags, bool alt_gr)
+/**
+ * What a typing key gives with Shift, Caps Lock and AltGr: a character, a dead key or 0; and in @p scan the scan code
+ * the layout gives that character, or 0.
+ */
+static uint16_t plane_char(const kbd_layout *layout, uint8_t code, uint32_t flags, bool alt_gr, uint8_t *scan)
 {
     const kbd_key_chars *k     = &layout->keys[code];
     bool                 shift = flags & KBD_SHIFT;
+    unsigned             column;
 
-    if(alt_gr) return shift ? k->shift_alt_gr : k->alt_gr;
+    if(alt_gr)
+        column = shift ? 3 : 2;
+    else
+        column = shift != ((flags & KBD_CAPS_LOCK) && (k->flags & KBD_KEY_CAPS)) ? 1 : 0;
 
-    bool upper = shift != ((flags & KBD_CAPS_LOCK) && (k->flags & KBD_KEY_CAPS));
+    if(scan) *scan = k->scans[column];
 
-    return upper ? k->shifted : k->normal;
+    switch(column)
+    {
+        case 0:
+            return k->normal;
+        case 1:
+            return k->shifted;
+        case 2:
+            return k->alt_gr;
+        default:
+            return k->shift_alt_gr;
+    }
+}
+
+/** The key word of a character the layout gives, with its own scan code or the key's; 0 gives the scan code alone. */
+static uint16_t char_word(const kbd_layout *layout, uint8_t code, uint16_t c, uint8_t scan)
+{
+    if(c >= KBD_DEAD_KEY || (!c && !scan)) return 0;
+
+    return word(scan ? scan : scan_of(layout, code), (uint8_t)c);
 }
 
 /** True for the keys whose characters come from the layout, not from the BIOS's fixed tables. */
@@ -253,21 +278,19 @@ static uint16_t plane_state(uint32_t flags)
 }
 
 /**
- * What a key gives in the layout's plane for the shift state, or KBD_COMMAND_DEFAULT when no plane is for it: Shift
- * alone or nothing, locks no plane mentions and no user flag keep the normal and shifted characters, as with FreeDOS's
- * KEYB, and so does a shift state no plane matches.
+ * The layout's plane for the shift state, or -1 when no plane is for it: Shift alone or nothing, locks no plane
+ * mentions and no user flag keep the normal and shifted characters, as with FreeDOS's KEYB, and so does a shift state
+ * no plane matches.
  */
-static uint16_t plane_value(const kbd_layout *layout, uint8_t key, uint32_t flags)
+static int plane_of(const kbd_layout *layout, uint32_t flags)
 {
-    if(!layout->plane_count || !layout_key(key)) return KBD_COMMAND_DEFAULT;
-
     uint16_t state = plane_state(flags), locks = 0;
     uint8_t  user = (uint8_t)(flags >> KBD_USER_FLAGS_SHIFT);
 
-    for(unsigned p = 0; p < layout->plane_count; p++)
+    for(unsigned p = 0; p < layout->plane_count && p < KBD_PLANES_MAX; p++)
         locks |= (layout->planes[p].required | layout->planes[p].forbidden) & KBD_PLANE_LOCKS;
 
-    if(!user && !(state & (KBD_PLANE_CTRL | KBD_PLANE_ALT | locks))) return KBD_COMMAND_DEFAULT;
+    if(!user && !(state & (KBD_PLANE_CTRL | KBD_PLANE_ALT | locks))) return -1;
 
     for(unsigned p = 0; p < layout->plane_count && p < KBD_PLANES_MAX; p++)
     {
@@ -275,15 +298,34 @@ static uint16_t plane_value(const kbd_layout *layout, uint8_t key, uint32_t flag
 
         if((state & plane->required) == plane->required && !(state & plane->forbidden) &&
            (user & plane->user_required) == plane->user_required && !(user & plane->user_forbidden))
-            return layout->plane_chars[key][p];
+            return (int)p;
     }
 
-    return KBD_COMMAND_DEFAULT;
+    return -1;
+}
+
+/**
+ * What a key gives in the layout's plane for the shift state, or KBD_COMMAND_DEFAULT when no plane is for it; and in
+ * @p scan, when not NULL, the scan code the plane gives it, or 0.
+ */
+static uint16_t plane_value(const kbd_layout *layout, uint8_t key, uint32_t flags, uint8_t *scan)
+{
+    if(scan) *scan = 0;
+
+    if(!layout->plane_count || !layout_key(key)) return KBD_COMMAND_DEFAULT;
+
+    int plane = plane_of(layout, flags);
+
+    if(plane < 0) return KBD_COMMAND_DEFAULT;
+
+    if(scan) *scan = layout->plane_scans[key][plane];
+
+    return layout->plane_chars[key][plane];
 }
 
 int kbd_dead_key(const kbd_layout *layout, uint8_t key, uint32_t flags)
 {
-    uint16_t value = plane_value(layout, key, flags);
+    uint16_t value = plane_value(layout, key, flags, NULL);
 
     if(value != KBD_COMMAND_DEFAULT)
         return value >= KBD_DEAD_KEY && value - KBD_DEAD_KEY < layout->dead_count ? value - KBD_DEAD_KEY : -1;
@@ -293,7 +335,7 @@ int kbd_dead_key(const kbd_layout *layout, uint8_t key, uint32_t flags)
 
     if(!typing_key(key) || alt || (flags & KBD_CTRL)) return -1;
 
-    uint16_t c = plane_char(layout, key, flags, alt_gr);
+    uint16_t c = plane_char(layout, key, flags, alt_gr, NULL);
 
     return c >= KBD_DEAD_KEY && c - KBD_DEAD_KEY < layout->dead_count ? c - KBD_DEAD_KEY : -1;
 }
@@ -322,7 +364,7 @@ bool kbd_compose(const kbd_layout *layout, int dead, uint8_t base, uint8_t *resu
 
 int kbd_string_key(const kbd_layout *layout, uint8_t key, uint32_t flags)
 {
-    uint16_t value = plane_value(layout, key, flags);
+    uint16_t value = plane_value(layout, key, flags, NULL);
 
     if(value == KBD_COMMAND_DEFAULT)
     {
@@ -331,7 +373,7 @@ int kbd_string_key(const kbd_layout *layout, uint8_t key, uint32_t flags)
 
         if(!typing_key(key) || alt || (flags & KBD_CTRL)) return -1;
 
-        value = plane_char(layout, key, flags, alt_gr);
+        value = plane_char(layout, key, flags, alt_gr, NULL);
     }
 
     return value >= KBD_STRING && value < KBD_COMMAND && value - KBD_STRING < layout->string_count ? value - KBD_STRING
@@ -351,11 +393,57 @@ size_t kbd_string(const kbd_layout *layout, int index, const uint8_t **chars)
     return end - first;
 }
 
-int kbd_command_key(const kbd_layout *layout, uint8_t key, uint32_t flags)
+/** A plane value's command that the keyboard driver carries out: a layer or a user flag; or -1. */
+static int command_of(uint16_t value)
 {
-    uint16_t value = plane_value(layout, key, flags);
+    if(value >= KBD_COMMAND + KBD_COMMAND_LAYER && value < KBD_COMMAND + KBD_COMMAND_LAYER + KBD_LAYERS_MAX)
+        return value - KBD_COMMAND;
 
     return value >= KBD_COMMAND + 180 && value <= KBD_COMMAND + 195 ? value - KBD_COMMAND : -1;
+}
+
+int kbd_command_key(const kbd_layout *layout, uint8_t key, uint32_t flags)
+{ return command_of(plane_value(layout, key, flags, NULL)); }
+
+bool kbd_layout_takes(const kbd_layout *layout, uint8_t key, uint32_t flags)
+{
+    if(plane_value(layout, key, flags, NULL) != KBD_COMMAND_DEFAULT) return true;
+
+    bool alt_gr = layout->has_alt_gr && (flags & KBD_RIGHT_ALT_DOWN);
+    bool alt    = alt_gr ? flags & KBD_LEFT_ALT_DOWN : flags & KBD_ALT;
+
+    if(!typing_key(key) || alt || (flags & KBD_CTRL)) return false;
+
+    uint8_t  scan;
+    uint16_t c = plane_char(layout, key, flags, alt_gr, &scan);
+
+    return c || scan;
+}
+
+uint16_t kbd_release_key(const kbd_layout *layout, uint8_t key, uint32_t flags, int *command)
+{
+    *command = -1;
+
+    for(unsigned r = 0; r < layout->release_count && r < KBD_RELEASES_MAX; r++)
+    {
+        const kbd_release *release = &layout->releases[r];
+
+        if(release->key != key) continue;
+
+        int      plane  = layout->plane_count ? plane_of(layout, flags) : -1;
+        unsigned column = plane >= 0 ? 2 + (unsigned)plane : (flags & KBD_SHIFT) ? 1 : 0;
+        uint16_t value  = release->values[column];
+
+        if(value >= KBD_COMMAND)
+        {
+            *command = command_of(value);
+            return 0;
+        }
+
+        return value < KBD_DEAD_KEY ? word(release->scans[column] ? release->scans[column] : key, (uint8_t)value) : 0;
+    }
+
+    return 0;
 }
 
 uint32_t kbd_user_flags(uint32_t flags, int command)
@@ -380,15 +468,16 @@ uint16_t kbd_translate(const kbd_layout *layout, uint8_t key, uint32_t flags)
     if(key & KEY_EXTENDED) return extended_key(code, ctrl, alt);
 
     // A plane of the layout: a character, a character 0 that makes Alt's key code, or nothing.
-    uint16_t value = plane_value(layout, key, flags);
+    uint8_t  scan;
+    uint16_t value = plane_value(layout, key, flags, &scan);
 
     if(value != KBD_COMMAND_DEFAULT)
     {
         if(value >= KBD_DEAD_KEY) return 0;
 
-        uint16_t alt_word = value || !alt ? 0 : alt_key(layout, code);
+        uint16_t alt_word = value || !alt || scan ? 0 : alt_key(layout, code);
 
-        return alt_word ? alt_word : word(scan_of(layout, code), (uint8_t)value);
+        return alt_word ? alt_word : word(scan ? scan : scan_of(layout, code), (uint8_t)value);
     }
 
     if(code >= KBD_LAYOUT_KEYS) return 0;
@@ -401,9 +490,9 @@ uint16_t kbd_translate(const kbd_layout *layout, uint8_t key, uint32_t flags)
 
     if(alt_gr && !ctrl)
     {
-        uint16_t c = plane_char(layout, code, flags, true);
+        uint16_t c = plane_char(layout, code, flags, true, &scan);
 
-        return c && c < KBD_DEAD_KEY ? word(scan_of(layout, code), (uint8_t)c) : 0;
+        return char_word(layout, code, c, scan);
     }
 
     if(alt) return alt_key(layout, code);
@@ -411,7 +500,7 @@ uint16_t kbd_translate(const kbd_layout *layout, uint8_t key, uint32_t flags)
 
     if(code == KEY_TAB && shift) return word(code, 0);
 
-    uint16_t c = plane_char(layout, code, flags, false);
+    uint16_t c = plane_char(layout, code, flags, false, &scan);
 
-    return c && c < KBD_DEAD_KEY ? word(scan_of(layout, code), (uint8_t)c) : 0;
+    return char_word(layout, code, c, scan);
 }

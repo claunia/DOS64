@@ -32,15 +32,19 @@
  * - The layouts: a kbd_file_layout, then its layers (kbd_file_layer each), its dead keys (kbd_file_dead each) and the
  *   pairs of the dead keys (kbd_file_pair each).
  *
- * A layout has one layer, or two for keyboards with two alphabets, such as Russian with Latin and Cyrillic, where
- * Alt+Left Shift chooses the first and Alt+Right Shift the second, as FreeDOS's KEYB has it.
+ * A layout has one layer, or more for keyboards with several alphabets, such as Russian with Latin and Cyrillic, where
+ * the layout's commands choose the layer (usually Alt with a Shift key, as FreeDOS's KEYB has it).
  *
- * From version 2, a layout with KBD_FILE_EXTENDED in its flags has more after its pairs, for what the .KEY files give
- * beyond four characters a key: a kbd_file_extension, its shift planes (kbd_file_plane each, the conditions of
- * kbd_plane), what each key gives in each plane for each layer (a uint32_t a key and plane, key by key, layer by layer:
- * a character, KBD_FILE_DEAD, KBD_FILE_STRING or KBD_FILE_COMMAND with a number), then the strings: where each
- * starts (a uint32_t each, and one for the end) and their characters (uint32_t each). The four characters of a key
- * may be strings too. Version 1 files are read as well.
+ * A layout with KBD_FILE_EXTENDED in its flags has more after its pairs, for what the .KEY files give beyond four
+ * characters a key: a kbd_file_extension, its shift planes (kbd_file_plane each, the conditions of kbd_plane), what
+ * each key gives in each plane for each layer (a uint32_t a key and plane, key by key, layer by layer: a character,
+ * KBD_FILE_DEAD, KBD_FILE_STRING or KBD_FILE_COMMAND with a number), the scan codes of those (a uint8_t each, in the
+ * same order, then zero bytes up to a multiple of 4), what keys do when they are released (kbd_file_release each),
+ * then the strings: where each starts (a uint32_t each, and one for the end) and their characters (uint32_t each).
+ * The four characters of a key may be strings too.
+ *
+ * Version 3 added the keys beyond F12, a scan code for each character of a key, more than two layers and keys'
+ * releases; older versions are not read, as KEYBOARD.SYS is built with the kernel.
  */
 
 #ifndef DOS64_KBD_KEYFILE_H
@@ -59,7 +63,7 @@ extern "C"
 #endif
 
 #define KBD_FILE_MAGIC   "DOS64KBD"
-#define KBD_FILE_VERSION 2
+#define KBD_FILE_VERSION 3
 
 #define KBD_FILE_ALT_GR   0x0001  ///< kbd_file_layout.flags: the right Alt key is AltGr.
 #define KBD_FILE_EXTENDED 0x0002  ///< kbd_file_layout.flags: a kbd_file_extension follows the pairs.
@@ -67,12 +71,14 @@ extern "C"
 #define KBD_FILE_DEAD      0x80000000U  ///< A kbd_file_key character with this bit is a dead key's number.
 #define KBD_FILE_STRING    0x40000000U  ///< A character with this bit is the number of one of the layout's strings.
 /**
- * A plane's value with this bit is a command of FreeDOS's KEYB: 0 leaves the key to the BIOS's rules, 160 gives
- * nothing, 161 the decimal character, 180 to 187 turn user flags 1 to 8 off and 188 to 195 on.
+ * A plane's value with this bit is a command of FreeDOS's KEYB: 0 leaves the key to the BIOS's rules, 120 to 123
+ * choose layer 0 to 3 (KBD_COMMAND_LAYER), 160 gives nothing, 161 the decimal character, 180 to 187 turn user flags 1
+ * to 8 off and 188 to 195 on.
  */
 #define KBD_FILE_COMMAND   0x20000000U
 #define KBD_FILE_CODEPAGES 16
-#define KBD_FILE_LAYERS    2
+#define KBD_FILE_LAYERS    KBD_LAYERS_MAX
+#define KBD_FILE_COLUMNS   (2 + KBD_PLANES_MAX)  ///< Of a key's release: normal, Shift, then each plane.
 
     typedef struct
     {
@@ -85,6 +91,7 @@ extern "C"
     typedef struct
     {
         uint32_t chars[4];  ///< Unicode of normal, Shift, AltGr and Shift+AltGr; 0 for nothing; or KBD_FILE_DEAD | n.
+        uint8_t  scans[4];  ///< The scan code of each character, or 0 for the key's; a character 0 with one gives it.
         uint8_t  scan;      ///< The scan code programs see, or 0 for the key's own.
         uint8_t  flags;     ///< KBD_KEY_CAPS
         uint16_t reserved;
@@ -128,7 +135,8 @@ extern "C"
         uint16_t plane_count;
         uint16_t string_count;
         uint32_t string_chars;  ///< Characters of all the strings.
-        uint32_t reserved;
+        uint16_t release_count;
+        uint16_t reserved;
     } kbd_file_extension;
 
     typedef struct
@@ -139,6 +147,15 @@ extern "C"
         uint8_t  user_forbidden;
         uint16_t reserved;
     } kbd_file_plane;
+
+    /** What releasing a key does in one layer: a value and scan code for normal, Shift and each plane. */
+    typedef struct
+    {
+        uint8_t  key;
+        uint8_t  layer;
+        uint8_t  scans[KBD_FILE_COLUMNS];
+        uint32_t values[KBD_FILE_COLUMNS];  ///< A character, or KBD_FILE_COMMAND with a number (0 for nothing).
+    } kbd_file_release;
 
     typedef enum
     {
@@ -158,7 +175,7 @@ extern "C"
     /** Checks that a layout record of @p size bytes is whole and consistent, as the kernel does before taking one. */
     bool kbd_file_check(const void *record, size_t size);
 
-    /** The layers of a checked layout that work with @p codepage: 1 or 2. */
+    /** The layers of a checked layout that work with @p codepage: from 1 to KBD_FILE_LAYERS. */
     unsigned kbd_file_layers(const kbd_file_layout *layout, uint16_t codepage);
 
     /** Whether the layout was made for @p codepage. */

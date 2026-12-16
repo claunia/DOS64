@@ -25,10 +25,11 @@
 #include <kbd/keyfile.h>
 
 _Static_assert(sizeof(kbd_file_name) == 16, "kbd_file_name is 16 bytes in the file");
-_Static_assert(sizeof(kbd_file_key) == 20, "kbd_file_key is 20 bytes in the file");
+_Static_assert(sizeof(kbd_file_key) == 24, "kbd_file_key is 24 bytes in the file");
 _Static_assert(sizeof(kbd_file_layout) == 56, "kbd_file_layout is 56 bytes in the file");
 _Static_assert(sizeof(kbd_file_extension) == 16, "kbd_file_extension is 16 bytes in the file");
 _Static_assert(sizeof(kbd_file_plane) == 8, "kbd_file_plane is 8 bytes in the file");
+_Static_assert(sizeof(kbd_file_release) == 52, "kbd_file_release is 52 bytes in the file");
 
 /// Characters a layout's strings may have in the file, before they are built for a code page.
 #define STRING_CHARS_MAX 4096
@@ -58,9 +59,20 @@ static const kbd_file_plane *planes_of(const kbd_file_layout *layout)
 static const uint32_t *plane_values_of(const kbd_file_layout *layout)
 { return (const uint32_t *)(planes_of(layout) + extension_of(layout)->plane_count); }
 
+/** The number of plane values, and of their scan codes, in an extended layout. */
+static size_t plane_value_count(const kbd_file_layout *layout)
+{ return (size_t)layout->layers * KBD_LAYOUT_KEYS * extension_of(layout)->plane_count; }
+
+/** The scan codes of the plane values. */
+static const uint8_t *plane_scans_of(const kbd_file_layout *layout)
+{ return (const uint8_t *)(plane_values_of(layout) + plane_value_count(layout)); }
+
+static const kbd_file_release *releases_of(const kbd_file_layout *layout)
+{ return (const kbd_file_release *)(plane_scans_of(layout) + ((plane_value_count(layout) + 3) & ~(size_t)3)); }
+
 /** Where each string starts, and the end. */
 static const uint32_t *string_starts_of(const kbd_file_layout *layout)
-{ return plane_values_of(layout) + (size_t)layout->layers * KBD_LAYOUT_KEYS * extension_of(layout)->plane_count; }
+{ return (const uint32_t *)(releases_of(layout) + extension_of(layout)->release_count); }
 
 static const uint32_t *string_chars_of(const kbd_file_layout *layout)
 { return string_starts_of(layout) + extension_of(layout)->string_count + 1; }
@@ -98,11 +110,14 @@ bool kbd_file_check(const void *record, size_t size)
         planes  = extension->plane_count;
         strings = extension->string_count;
 
-        if(planes > KBD_PLANES_MAX || strings > KBD_STRINGS_MAX || extension->string_chars > STRING_CHARS_MAX)
+        if(planes > KBD_PLANES_MAX || strings > KBD_STRINGS_MAX || extension->string_chars > STRING_CHARS_MAX ||
+           extension->release_count > KBD_RELEASES_MAX * KBD_FILE_LAYERS)
             return false;
 
-        needed += sizeof(kbd_file_extension) + planes * sizeof(kbd_file_plane) +
-                  ((size_t)layout->layers * KBD_LAYOUT_KEYS * planes + strings + 1 + extension->string_chars) * 4;
+        size_t values = (size_t)layout->layers * KBD_LAYOUT_KEYS * planes;
+
+        needed += sizeof(kbd_file_extension) + planes * sizeof(kbd_file_plane) + values * 4 + ((values + 3) & ~3U) +
+                  extension->release_count * sizeof(kbd_file_release) + (strings + 1 + extension->string_chars) * 4;
     }
 
     if(layout->size != needed || size < needed) return false;
@@ -124,6 +139,17 @@ bool kbd_file_check(const void *record, size_t size)
     for(size_t i = 0; i < (size_t)layout->layers * KBD_LAYOUT_KEYS * planes; i++)
         if(!valid_value(values[i], layout->dead_count, strings)) return false;
 
+    const kbd_file_release *releases = releases_of(layout);
+
+    for(unsigned r = 0; r < extension_of(layout)->release_count; r++)
+    {
+        if(releases[r].key >= KBD_LAYOUT_KEYS || releases[r].layer >= layout->layers) return false;
+
+        // A release gives a character or a command, not a dead key or a string.
+        for(unsigned c = 0; c < KBD_FILE_COLUMNS; c++)
+            if(releases[r].values[c] & (KBD_FILE_DEAD | KBD_FILE_STRING)) return false;
+    }
+
     const uint32_t *starts = string_starts_of(layout);
 
     for(unsigned i = 0; i < strings; i++)
@@ -138,8 +164,8 @@ kbd_file_status kbd_file_find(const void *file, size_t size, const char *name, u
     static const char magic[] = KBD_FILE_MAGIC;
     const uint8_t    *data    = file;
 
-    if(!data || size < HEADER_SIZE || base_memcmp(data, magic, 8) ||
-       (read16(data + 8) != 1 && read16(data + 8) != KBD_FILE_VERSION) || read32(data + 12) > size)
+    if(!data || size < HEADER_SIZE || base_memcmp(data, magic, 8) || read16(data + 8) != KBD_FILE_VERSION ||
+       read32(data + 12) > size)
         return KBD_FILE_BAD;
 
     unsigned count = read16(data + 10);
@@ -190,8 +216,12 @@ bool kbd_file_has_codepage(const kbd_file_layout *layout, uint16_t codepage)
 
 unsigned kbd_file_layers(const kbd_file_layout *layout, uint16_t codepage)
 {
-    // The second layer is another alphabet, which only the code pages that have it can type.
-    return layout->layers > 1 && listed(layers_of(layout)[1].codepages, codepage) ? 2 : 1;
+    // The layers after the first are other alphabets, which only the code pages that have them can type.
+    unsigned count = 1;
+
+    while(count < layout->layers && listed(layers_of(layout)[count].codepages, codepage)) count++;
+
+    return count;
 }
 
 /** A Unicode character in the code page, or 0 when it lacks it. */
@@ -276,11 +306,37 @@ static void build_extension(const kbd_file_layout *layout, unsigned layer, const
         out->planes[p].user_forbidden = planes[p].user_forbidden;
     }
 
-    const uint32_t *of_layer = values + (size_t)layer * KBD_LAYOUT_KEYS * extension->plane_count;
+    size_t          first    = (size_t)layer * KBD_LAYOUT_KEYS * extension->plane_count;
+    const uint32_t *of_layer = values + first;
+    const uint8_t  *scans    = plane_scans_of(layout) + first;
 
     for(unsigned k = 0; k < KBD_LAYOUT_KEYS; k++)
         for(unsigned p = 0; p < extension->plane_count; p++)
+        {
             out->plane_chars[k][p] = build_value(out, codepage, of_layer[k * extension->plane_count + p], true);
+            out->plane_scans[k][p] = scans[k * extension->plane_count + p];
+        }
+
+    // What keys do when they are released, in this layer.
+    const kbd_file_release *releases = releases_of(layout);
+
+    for(unsigned r = 0; r < extension->release_count && out->release_count < KBD_RELEASES_MAX; r++)
+    {
+        if(releases[r].layer != layer) continue;
+
+        kbd_release *release = &out->releases[out->release_count++];
+
+        release->key = releases[r].key;
+
+        for(unsigned c = 0; c < KBD_FILE_COLUMNS; c++)
+        {
+            uint32_t value = releases[r].values[c];
+
+            release->scans[c] = releases[r].scans[c];
+
+            release->values[c] = build_value(out, codepage, value, true);
+        }
+    }
 }
 
 void kbd_file_build(const kbd_file_layout *layout, unsigned layer, const nls_codepage *codepage, kbd_layout *out)
@@ -336,6 +392,9 @@ void kbd_file_build(const kbd_file_layout *layout, unsigned layer, const nls_cod
         out->keys[k].shift_alt_gr = chars[3];
         out->keys[k].scan         = key->scan;
         out->keys[k].flags        = key->flags;
+
+        // A character 0 with a scan code gives the scan code alone; a character the code page lacks gives nothing.
+        for(unsigned c = 0; c < 4; c++) out->keys[k].scans[c] = key->chars[c] && !chars[c] ? 0 : key->scans[c];
     }
 
     if(layout->flags & KBD_FILE_EXTENDED) build_extension(layout, layer < layout->layers ? layer : 0, codepage, out);

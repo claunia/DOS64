@@ -28,8 +28,10 @@
 # ones first, so that a key takes its character from the first code page that gives it one. Only the code pages
 # lib/nls knows are read. Besides the characters of the normal, Shift and AltGr planes and the dead keys, every shift
 # plane of the [PLANES] section is kept with its conditions (Ctrl, Alt, Caps Lock, Kana Lock, one Ctrl key...), as are
-# the strings keys type and the keypad's decimal character (format version 2). Commands other than strings, nothing,
-# the decimal character and the user flags are left to the BIOS's rules, and so are keys' release lines.
+# the strings keys type, the keypad's decimal character, the scan code each character is given with, keys beyond F12
+# and what keys do when released (format version 3). Of the commands, nothing, the decimal character, the user flags
+# and the switches between submappings are kept, the last as the layer each submapping became; the others are left to
+# the BIOS's rules.
 
 import argparse
 import os
@@ -40,8 +42,8 @@ import sys
 import codepages
 
 MAGIC = b"DOS64KBD"
-VERSION = 2
-KEYS = 0x59
+VERSION = 3
+KEYS = 0x80
 CODEPAGES_MAX = 16
 DEAD_MAX = 32
 PAIRS_MAX = 512
@@ -53,6 +55,10 @@ FILE_STRING = 0x40000000
 FILE_COMMAND = 0x20000000
 PLANES_MAX = 8
 STRINGS_MAX = 32
+LAYERS_MAX = 4
+RELEASES_MAX = 4
+COLUMNS = 2 + PLANES_MAX
+LAYER_COMMAND = 120
 
 # The shift states plane conditions name, as lib/kbd's KBD_PLANE_* and user flags.
 PLANE_FLAGS = {"rshift": 0x0001, "lshift": 0x0002, "ctrl": 0x0004, "alt": 0x0008, "scrolllock": 0x0010,
@@ -60,8 +66,10 @@ PLANE_FLAGS = {"rshift": 0x0001, "lshift": 0x0002, "ctrl": 0x0004, "alt": 0x0008
                "altgr": 0x0800, "ralt": 0x0800, "shift": 0x4000}
 USER_FLAGS = {"kanalock": 0x80}
 
-# The commands a plane may give that DOS64 does something with: nothing, the decimal character, and the user flags.
-COMMANDS = [160, 161] + list(range(180, 196))
+# The commands a plane may give that DOS64 does something with: the switches between submappings, nothing, the decimal
+# character, and the user flags.
+SWITCHES = range(120, 140)
+COMMANDS = list(SWITCHES) + [160, 161] + list(range(180, 196))
 
 # The code pages lib/nls converts, and the order in which code pages give a key its character.
 SUPPORTED = codepages.ALL
@@ -87,8 +95,10 @@ for scan, letter in zip(LETTER_SCANS, "qwertyuiopasdfghjklzxcvbnm"):
 MSDOS_NAMES = {("SK", 245): "SL"}
 
 # Values of a table cell: None when the cell says nothing (!0, or missing), NOTHING for a key that gives nothing
-# (!160, #0), ("dead", n) for diacritic n, or a byte.
+# (!160, #0), ZERO for a character 0 given with a scan code of its own (the key gives that code alone), ("dead", n) for
+# diacritic n, or a byte.
 NOTHING = "nothing"
+ZERO = "zero"
 
 NO_CODEPAGE = "no code page DOS64 knows"
 
@@ -206,43 +216,57 @@ def parse(path):
     return sections
 
 def read_keys(lines, planes):
+    """The keys of a [KEYS] section, and what the keys of its release lines (R) do when released."""
     keys = {}
+    releases = {}
 
     for line in lines:
         tokens = split(line)
         head = tokens[0]
+        release = head[:1].upper() == "R"
+        head = head[1:] if release else head
         digits = ""
 
         while head and head[0].isdigit():
             digits += head[0]
             head = head[1:]
 
-        # Lines for what DOS64 does not do, such as keys that change other keys (R), are left out.
         if not digits:
             continue
 
         scan = int(digits)
         flags = head.upper()
-        entry = {"caps": "C" in flags, "default": "X" in flags, "cells": {}, "scan": None, "columns": []}
+        entry = {"caps": "C" in flags, "default": "X" in flags, "cells": {}, "scan": None, "columns": [], "scans": [],
+                 "column_scans": {}}
 
         for column, token in enumerate(tokens[1:]):
             plane = "normal" if column == 0 else "shifted" if column == 1 else planes.get(column - 2)
+            column_scan = 0
 
             if "S" in flags and "/" in token and token.split("/", 1)[0].isdigit():
                 scan_text, token = token.split("/", 1)
+                column_scan = int(scan_text)
 
-                if int(scan_text) and entry["scan"] is None:
-                    entry["scan"] = int(scan_text)
+                if column_scan and entry["scan"] is None:
+                    entry["scan"] = column_scan
 
             cell = value(token)
+
+            # A character 0 with a scan code of its own gives that scan code alone, such as the Japanese keyboard's
+            # Henkan key.
+            if cell == NOTHING and column_scan and token.startswith("#"):
+                cell = ZERO
+
             entry["columns"].append(token)
+            entry["scans"].append(column_scan if column_scan < 256 else 0)
 
             if plane:
                 entry["cells"][plane] = cell
+                entry["column_scans"][plane] = entry["scans"][-1]
 
-        keys[scan] = entry
+        (releases if release else keys)[scan] = entry
 
-    return keys
+    return keys, releases
 
 def read_diacritics(lines):
     table = []
@@ -296,7 +320,7 @@ def convert(path):
 
     def keys_of(name):
         if name in ("", "-"):
-            return {}
+            return {}, {}
         return read_keys(sections.get(("KEYS", name.lower()), []), planes)
 
     def diacritics_of(name):
@@ -310,10 +334,12 @@ def convert(path):
         return sections.get(("STRINGS", name.lower()), [])
 
     common = {}
+    common_releases = {}
     common_diacritics = []
     common_strings = []
     has_common = False
     submappings = []
+    numbered = []  # The code page of each submapping after the common one, as FreeDOS's commands number them.
 
     for line in sections.get(("SUBMAPPINGS", ""), []):
         fields = split(line)
@@ -322,18 +348,22 @@ def convert(path):
         diacritics = fields[2] if len(fields) > 2 else "-"
         strings = fields[3] if len(fields) > 3 else "-"
 
+        if has_common:
+            numbered.append(codepage)
+
         # The first code page 0 submapping is the common one; a later one is a fallback for unknown code pages.
         if codepage == 0 and has_common:
             continue
 
         if codepage == 0:
             has_common = True
-            common = keys_of(keys)
+            common, common_releases = keys_of(keys)
             common_diacritics = diacritics_of(diacritics)
             common_strings = strings_of(strings)
             continue
 
-        submappings.append((codepage, keys_of(keys), diacritics_of(diacritics), strings_of(strings)))
+        own, releases = keys_of(keys)
+        submappings.append((codepage, own, releases, diacritics_of(diacritics), strings_of(strings)))
 
     names = []
     decimal = 0
@@ -351,9 +381,9 @@ def convert(path):
     # The layers of each code page, in the order the submappings give them.
     layers_of = {}
 
-    for codepage, keys, diacritics, strings in submappings:
+    for codepage, keys, releases, diacritics, strings in submappings:
         if codepage in SUPPORTED:
-            layers_of.setdefault(codepage, []).append((keys, diacritics, strings))
+            layers_of.setdefault(codepage, []).append((keys, releases, diacritics, strings))
 
     # Most layouts end with a code page 853 submapping, a Latin fallback for any keyboard; a layout that has only that
     # one, and is not a code page 853 layout, would be another layout under its name.
@@ -361,7 +391,18 @@ def convert(path):
         raise LayoutError(NO_CODEPAGE)
 
     order = [cp for cp in FIRST if cp in layers_of] + [cp for cp in layers_of if cp not in FIRST]
-    layer_count = min(2, max(len(layers) for layers in layers_of.values()))
+    layer_count = min(LAYERS_MAX, max(len(layers) for layers in layers_of.values()))
+
+    def switch_value(number):
+        """FreeDOS's command 120 + n chooses submapping n + 1; DOS64 keeps the layer that submapping became, which is
+        its place among the submappings of its code page. None when that layer is not kept."""
+        index = number - 119
+
+        if index < 1 or index > len(numbered):
+            return None
+
+        layer = numbered[:index].count(numbered[index - 1]) - 1
+        return FILE_COMMAND | (LAYER_COMMAND + layer) if layer < layer_count else None
     dead_keys = []  # (character, [(base, result), ...])
     built_layers = []
     all_strings = []  # Unicode
@@ -415,19 +456,39 @@ def convert(path):
 
         return FILE_STRING | all_strings.index(text)
 
+    def plane_result(cell, diacritics, strings, codepage):
+        """A shift plane's cell as a value of KEYBOARD.SYS, or None."""
+        kind, number = cell
+
+        if kind == "byte":
+            character = decode(number, codepage)
+            return ord(character) if character is not None else None
+        if kind == "dead":
+            return dead_value(number, diacritics, codepage)
+        if kind == "string":
+            return string_value(number, strings, codepage)
+        if number in SWITCHES:
+            return switch_value(number)
+        return FILE_COMMAND | number
+
+    built_releases = []
+
     for layer in range(layer_count):
         cells = {}
+        cell_scans = {}
         plane_cells = {}
+        plane_scans = {}
         scans = {}
         caps = {}
         codepages = []
+        releases = {}
 
         for codepage in order:
             if layer >= len(layers_of[codepage]):
                 continue
 
             codepages.append(codepage)
-            keys, diacritics, strings = layers_of[codepage][layer]
+            keys, own_releases, diacritics, strings = layers_of[codepage][layer]
 
             if not diacritics:
                 diacritics = common_diacritics
@@ -456,7 +517,12 @@ def convert(path):
                     if cell is None or cell == NOTHING or (scan, column) in cells:
                         continue
 
-                    if isinstance(cell, tuple):
+                    column_scan = source["column_scans"].get(plane, 0)
+
+                    if cell == ZERO:
+                        cells[(scan, column)] = 0
+                        cell_scans[(scan, column)] = column_scan
+                    elif isinstance(cell, tuple):
                         dead = dead_value(cell[1], diacritics, codepage)
 
                         if dead is not None:
@@ -466,6 +532,7 @@ def convert(path):
 
                         if character:
                             cells[(scan, column)] = ord(character)
+                            cell_scans[(scan, column)] = column_scan
 
                 for entry in (own, shared):
                     if entry and entry["scan"] and scan not in scans:
@@ -488,20 +555,30 @@ def convert(path):
                     if cell is None:
                         continue
 
-                    kind, number = cell
-
-                    if kind == "byte":
-                        character = decode(number, codepage)
-                        result = ord(character) if character is not None else None
-                    elif kind == "dead":
-                        result = dead_value(number, diacritics, codepage)
-                    elif kind == "string":
-                        result = string_value(number, strings, codepage)
-                    else:
-                        result = FILE_COMMAND | number
+                    result = plane_result(cell, diacritics, strings, codepage)
 
                     if result is not None:
                         plane_cells[(scan, plane)] = result
+                        plane_scans[(scan, plane)] = entry["scans"][2 + plane]
+
+            # What keys do when released: the first code page that has a release line for a key gives it.
+            for scan, entry in list(own_releases.items()) + list(common_releases.items()):
+                if scan in releases or scan >= KEYS or len(releases) >= RELEASES_MAX:
+                    continue
+
+                values = []
+
+                for column in range(2 + len(conditions)):
+                    cell = plane_cell(entry["columns"][column]) if column < len(entry["columns"]) else None
+                    result = None
+
+                    if cell and cell[0] in ("byte", "command"):
+                        result = plane_result(cell, diacritics, strings, codepage)
+
+                    values.append(result if result is not None else FILE_COMMAND)
+
+                scans_of = entry["scans"][:2 + len(conditions)]
+                releases[scan] = (values, scans_of + [0] * (COLUMNS - len(scans_of)))
 
         # Keys the layout says nothing about keep the US layout's characters.
         records = []
@@ -515,11 +592,19 @@ def convert(path):
                     chars[column] = ord(us[column])
 
             flags = KEY_CAPS if caps.get(scan, bool(us and len(us) > 2)) else 0
-            records.append(struct.pack("<IIIIBBH", *chars, scans.get(scan, 0) & 0xFF, flags, 0))
+            column_scans = bytes(cell_scans.get((scan, column), 0) for column in range(4))
+            records.append(struct.pack("<IIII4sBBH", *chars, column_scans, scans.get(scan, 0) & 0xFF, flags, 0))
 
         values = [plane_cells.get((scan, plane), FILE_COMMAND) for scan in range(KEYS)
                   for plane in range(len(conditions))]
-        built_layers.append((codepages, records, values))
+        value_scans = bytes(plane_scans.get((scan, plane), 0) for scan in range(KEYS)
+                            for plane in range(len(conditions)))
+        built_layers.append((codepages, records, values, value_scans))
+
+        for scan, (release_values, release_scans) in sorted(releases.items()):
+            release_values += [FILE_COMMAND] * (COLUMNS - len(release_values))
+            built_releases.append(struct.pack("<BB%dB%dI" % (COLUMNS, COLUMNS), scan, layer, *release_scans,
+                                              *release_values))
 
     pairs = []
     dead_records = []
@@ -539,7 +624,7 @@ def convert(path):
 
     body = b""
 
-    for codepages, records, values in built_layers:
+    for codepages, records, values, value_scans in built_layers:
         body += struct.pack("<%dH" % CODEPAGES_MAX, *(codepages[:CODEPAGES_MAX] +
                                                    [0] * (CODEPAGES_MAX - len(codepages[:CODEPAGES_MAX]))))
         body += b"".join(records)
@@ -550,14 +635,19 @@ def convert(path):
     # What the .KEY file gives beyond four characters a key: the decimal character, the planes and the strings.
     flags = ALT_GR if has_alt_gr else 0
 
-    if conditions or all_strings or decimal:
+    if conditions or all_strings or decimal or built_releases:
         flags |= EXTENDED
         string_chars = [ord(char) for text in all_strings for char in text]
-        body += struct.pack("<IHHII", decimal, len(conditions), len(all_strings), len(string_chars), 0)
+        body += struct.pack("<IHHIHH", decimal, len(conditions), len(all_strings), len(string_chars),
+                            len(built_releases), 0)
         body += b"".join(struct.pack("<HHBBH", *condition, 0) for condition in conditions)
 
-        for codepages, records, values in built_layers:
+        for codepages, records, values, value_scans in built_layers:
             body += struct.pack("<%dI" % len(values), *values)
+
+        all_scans = b"".join(value_scans for codepages, records, values, value_scans in built_layers)
+        body += all_scans + bytes(-len(all_scans) % 4)
+        body += b"".join(built_releases)
 
         starts = [0]
 

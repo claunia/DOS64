@@ -260,3 +260,87 @@ TEST(KeyFile, KanaLockPlanes)
     EXPECT_EQ(kbd_translate(&jp, 0x10, KBD_KANA_LOCK), 0x10C0);  // Katakana ta
     EXPECT_EQ(kbd_translate(&jp, 0x02, KBD_KANA_LOCK), 0x02C7);  // Katakana nu
 }
+
+TEST(KeyFile, KeysBeyondF12)
+{
+    // Japanese: the keys of the 106-key keyboard give the key codes of the OADG's DOS/V, scan codes alone.
+    kbd_layout jp = build("JP", 932);
+
+    EXPECT_EQ(kbd_translate(&jp, KEY_HENKAN, 0), 0xA700);
+    EXPECT_EQ(kbd_translate(&jp, KEY_HENKAN, KBD_LEFT_SHIFT), 0xA800);
+    EXPECT_EQ(kbd_translate(&jp, KEY_HENKAN, KBD_CTRL | KBD_LEFT_CTRL_DOWN), 0xA900);
+    EXPECT_EQ(kbd_translate(&jp, KEY_HENKAN, KBD_ALT | KBD_LEFT_ALT_DOWN), 0xAA00);
+    EXPECT_EQ(kbd_translate(&jp, KEY_MUHENKAN, 0), 0xAB00);
+    EXPECT_EQ(kbd_translate(&jp, KEY_HIRAGANA, 0), 0xB600);
+    EXPECT_EQ(kbd_translate(&jp, 0x29, 0), 0xAF00);  // Hankaku/Zenkaku
+    EXPECT_EQ(kbd_translate(&jp, 0x29, KBD_RIGHT_SHIFT), 0xB000);
+    EXPECT_EQ(kbd_translate(&jp, KEY_RO, 0), 0x735C);
+    EXPECT_EQ(kbd_translate(&jp, KEY_RO, KBD_LEFT_SHIFT), 0x735F);
+    EXPECT_EQ(kbd_translate(&jp, KEY_RO, KBD_KANA_LOCK), 0x73DB);  // Katakana ro
+    EXPECT_EQ(kbd_translate(&jp, KEY_YEN, 0), 0x7D5C);
+
+    // Alt+Hiragana turns Kana Lock on, and off again when it is on.
+    EXPECT_EQ(kbd_command_key(&jp, KEY_HIRAGANA, KBD_ALT | KBD_LEFT_ALT_DOWN), 195);
+    EXPECT_EQ(kbd_command_key(&jp, KEY_HIRAGANA, KBD_ALT | KBD_LEFT_ALT_DOWN | KBD_KANA_LOCK), 187);
+    EXPECT_EQ(kbd_command_key(&jp, KEY_HIRAGANA, 0), -1);
+
+    // Caps Lock without Shift is the Eisu key, whose release turns Kana Lock off; with Shift it is Caps Lock.
+    int command;
+
+    EXPECT_TRUE(kbd_layout_takes(&jp, KEY_CAPS_LOCK, 0));
+    EXPECT_EQ(kbd_translate(&jp, KEY_CAPS_LOCK, 0), 0xB300);
+    EXPECT_TRUE(kbd_layout_takes(&jp, KEY_CAPS_LOCK, KBD_KANA_LOCK));
+    EXPECT_FALSE(kbd_layout_takes(&jp, KEY_CAPS_LOCK, KBD_LEFT_SHIFT));
+    EXPECT_FALSE(kbd_layout_takes(&jp, KEY_CAPS_LOCK, KBD_LEFT_SHIFT | KBD_KANA_LOCK));
+    EXPECT_FALSE(kbd_layout_takes(&kbd_layout_us, KEY_CAPS_LOCK, 0));
+    EXPECT_EQ(kbd_release_key(&jp, KEY_CAPS_LOCK, KBD_KANA_LOCK, &command), 0);
+    EXPECT_EQ(command, 187);
+    EXPECT_EQ(kbd_release_key(&jp, KEY_CAPS_LOCK, 0, &command), 0);
+    EXPECT_EQ(command, -1);
+    EXPECT_EQ(kbd_release_key(&jp, 0x10, KBD_KANA_LOCK, &command), 0);
+
+    // Code page 437 has no katakana, but the key codes and Kana Lock stay.
+    kbd_layout jp437 = build("JP", 437);
+
+    EXPECT_EQ(kbd_translate(&jp437, KEY_HENKAN, 0), 0xA700);
+    EXPECT_EQ(kbd_translate(&jp437, 0x10, KBD_KANA_LOCK), 0);
+    EXPECT_EQ(kbd_translate(&jp437, KEY_RO, KBD_KANA_LOCK), 0);
+    EXPECT_EQ(kbd_command_key(&jp437, KEY_HIRAGANA, KBD_ALT | KBD_LEFT_ALT_DOWN), 195);
+
+    // Brazil's ABNT keyboard: / and ? beside the right Shift key, and a dot on the keypad.
+    kbd_layout br = build("BR", 850);
+
+    EXPECT_EQ(kbd_translate(&br, KEY_RO, 0), 0x732F);
+    EXPECT_EQ(kbd_translate(&br, KEY_RO, KBD_LEFT_SHIFT), 0x733F);
+    EXPECT_EQ(kbd_translate(&br, KEY_KEYPAD_ABNT, 0), 0x7E2E);
+    EXPECT_EQ(kbd_translate(&kbd_layout_us, KEY_RO, 0), 0);
+}
+
+TEST(KeyFile, KeyReleases)
+{
+    // Colemak: Caps Lock is a Backspace typed when the key is released.
+    kbd_layout co = build("CO", 850);
+    int        command;
+
+    EXPECT_TRUE(kbd_layout_takes(&co, KEY_CAPS_LOCK, 0));
+    EXPECT_EQ(kbd_release_key(&co, KEY_CAPS_LOCK, 0, &command), 0x0E08);
+    EXPECT_EQ(command, -1);
+    EXPECT_EQ(kbd_release_key(&co, KEY_CAPS_LOCK, KBD_CTRL | KBD_LEFT_CTRL_DOWN, &command), 0x0E7F);
+}
+
+TEST(KeyFile, SubmappingSwitches)
+{
+    // Russian: Alt with the right Shift key chooses the Cyrillic layer, and with the left one the Latin layer.
+    kbd_layout latin = build("RU", 866, 0, 0), cyrillic = build("RU", 866, 0, 1);
+    uint32_t   alt = KBD_ALT | KBD_LEFT_ALT_DOWN;
+
+    EXPECT_EQ(kbd_command_key(&latin, KEY_RIGHT_SHIFT, alt), KBD_COMMAND_LAYER + 1);
+    EXPECT_EQ(kbd_command_key(&cyrillic, KEY_LEFT_SHIFT, alt), KBD_COMMAND_LAYER + 0);
+    EXPECT_EQ(kbd_command_key(&latin, KEY_RIGHT_SHIFT, 0), -1);
+
+    // Latvian 455 in code page 3012 has three layers, the third chosen with Alt and the left Ctrl key.
+    const kbd_file_layout *record = nullptr;
+
+    ASSERT_EQ(kbd_file_find(keyboard_file().data(), keyboard_file().size(), "LV", 455, &record), KBD_FILE_OK);
+    EXPECT_EQ(kbd_file_layers(record, 775), 2u);
+}
