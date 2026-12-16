@@ -140,9 +140,27 @@ static void program_line(const port *p)
 static void program_modem(const port *p)
 { set(p, REG_MODEM, (uint8_t)(uart_flow_modem_control(&p->flow) | (p->irq ? MCR_OUT2 : 0))); }
 
+/** True when a 16450 or later answers: its scratch register keeps what is written to it. */
+static bool probe(const port *p)
+{
+    set(p, REG_SCRATCH, 0x5A);
+
+    if(get(p, REG_SCRATCH) != 0x5A) return false;
+
+    set(p, REG_SCRATCH, 0xA5);
+
+    return get(p, REG_SCRATCH) == 0xA5;
+}
+
 void serial_init(void)
 {
     port *p = &ports[0];
+
+    // Without a UART at 3F8h, each byte of the log would wait for a transmitter that is not there: on machines whose
+    // missing port reads as zeros, a tenth of a second a byte, which looks like a hang.
+    p->present = probe(p);
+
+    if(!p->present) return;
 
     set(p, REG_INTERRUPTS, 0x00);
     program_line(p);
@@ -283,18 +301,6 @@ static void tick(uint64_t ticks)
     }
 }
 
-/** True when a 16450 or later answers: its scratch register keeps what is written to it. */
-static bool probe(const port *p)
-{
-    set(p, REG_SCRATCH, 0x5A);
-
-    if(get(p, REG_SCRATCH) != 0x5A) return false;
-
-    set(p, REG_SCRATCH, 0xA5);
-
-    return get(p, REG_SCRATCH) == 0xA5;
-}
-
 /** Sets a port that answered up: FIFOs when they work, the rings, flow control, and its interrupts when it has one. */
 static void setup(port *p)
 {
@@ -393,8 +399,8 @@ static bool claim(unsigned index, uint16_t io, uint8_t irq)
     p->io  = io;
     p->irq = irq;
 
-    // COM1 is the log's and was programmed blindly: a missing UART reads as all ones.
-    p->present = index == 0 ? get(p, REG_LINE_STATUS) != 0xFF || probe(p) : probe(p);
+    // A missing UART may read as all ones or as zeros: only one whose scratch register keeps a value is there.
+    p->present = probe(p);
 
     if(p->present && index)
     {
@@ -496,7 +502,10 @@ void serial_putc(char c)
 {
     if(c == '\n') serial_putc('\r');
 
-    port    *p     = &ports[0];
+    port *p = &ports[0];
+
+    if(!p->present) return;
+
     uint64_t flags = cpu_save_flags_and_disable();
 
     // What programs wrote before goes out first, so the log does not cut into it.
