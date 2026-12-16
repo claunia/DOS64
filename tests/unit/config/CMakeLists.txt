@@ -18,4 +18,4 @@
 #
 # Unit tests for lib/config.
 
-dos64_add_unit_test(config_tests SOURCES config_tests.cpp LIBRARIES dos64_config)
+dos64_add_unit_test(config_tests SOURCES config_tests.cpp LIBRARIES dos64_config dos64_nls)

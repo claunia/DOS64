@@ -20,7 +20,7 @@
 
 add_library(dos64_config STATIC src/config.c)
 target_include_directories(dos64_config PUBLIC include)
-target_link_libraries(dos64_config PUBLIC dos64_base)
+target_link_libraries(dos64_config PUBLIC dos64_base dos64_nls)
 
 if(NOT DOS64_HOST)
     dos64_target_no_simd(dos64_config)

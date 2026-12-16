@@ -31,6 +31,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include <nls/codepage.h>
+
 #ifdef __cplusplus
 extern "C"
 {
@@ -155,6 +157,28 @@ extern "C"
 
     /** An ON or OFF value. False when it is neither. */
     bool config_on_off(const config_line *line, bool *on);
+
+    /**
+     * The COUNTRY line that applies when @p chosen is the menu item picked, or NULL before one is: the last one the
+     * walk visits, as each overrides the one before. The walk asks nothing, so SWITCH carries on after its line, and a
+     * COUNTRY line only a SWITCH reaches is not found. False when none applies.
+     */
+    bool config_country(const char *text, size_t length, const char *chosen, config_line *line);
+
+    /**
+     * Reads a COUNTRY=country[,[code page][,file]] value: the code page is 0 when not given, and the file, when there
+     * is one, is what follows the second comma. False when it is not one, or the country is not 1 to 999.
+     */
+    bool config_parse_country(const config_line *line, unsigned *country, unsigned *codepage, const char **file,
+                              size_t *file_length);
+
+    /**
+     * Converts the text to UTF-8 a line at a time, as COMMAND reads its lines (D057): a line that is valid UTF-8 is
+     * kept as it is, and any other line is all text of @p codepage, its pairs included in a double-byte code page
+     * when their pairs are registered (437 when NULL). @p out needs room for 3 bytes a byte of the text; the result
+     * is not terminated. @return Its length.
+     */
+    size_t config_to_utf8(const char *text, size_t length, const nls_codepage *codepage, char *out);
 
     /** Whether a name of @p length bytes is @p word, case-insensitively. */
     bool config_name_is(const char *name, size_t length, const char *word);

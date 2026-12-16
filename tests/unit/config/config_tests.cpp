@@ -349,3 +349,95 @@ TEST(Config, PassesOverMissingLabelsAndEndsLoops)
     EXPECT_GT(seen.size(), 100u);
     EXPECT_LT(seen.size(), 100000u);
 }
+
+TEST(Config, FindsTheCountryLineThatApplies)
+{
+    std::string text = "COUNTRY=034,850\n"
+                       "[MENU]\n"
+                       "MENUITEM=JP\n"
+                       "MENUITEM=DE\n"
+                       "[JP]\n"
+                       "COUNTRY=081,932\n"
+                       "[DE]\n"
+                       "FILES=20\n";
+    config_line line;
+
+    ASSERT_TRUE(config_country(text.data(), text.size(), "JP", &line));
+    EXPECT_EQ(value(line), "081,932");
+    ASSERT_TRUE(config_country(text.data(), text.size(), "DE", &line));
+    EXPECT_EQ(value(line), "034,850");
+    ASSERT_TRUE(config_country(text.data(), text.size(), nullptr, &line));
+    EXPECT_EQ(value(line), "034,850");
+
+    std::string none = "[MENU]\nMENUITEM=A\n[A]\nCOUNTRY=049\n";
+
+    EXPECT_FALSE(config_country(none.data(), none.size(), nullptr, &line));
+    EXPECT_TRUE(config_country(none.data(), none.size(), "A", &line));
+}
+
+TEST(Config, ReadsCountryValues)
+{
+    unsigned    country, codepage;
+    const char *file;
+    size_t      file_length;
+    config_line first = parse("COUNTRY=049");
+
+    ASSERT_TRUE(config_parse_country(&first, &country, &codepage, &file, &file_length));
+    EXPECT_EQ(country, 49u);
+    EXPECT_EQ(codepage, 0u);
+    EXPECT_EQ(file_length, 0u);
+
+    config_line line = parse("COUNTRY=034,850,C:\\DOS64\\COUNTRY.SYS");
+
+    ASSERT_TRUE(config_parse_country(&line, &country, &codepage, &file, &file_length));
+    EXPECT_EQ(country, 34u);
+    EXPECT_EQ(codepage, 850u);
+    EXPECT_EQ(std::string(file, file_length), "C:\\DOS64\\COUNTRY.SYS");
+
+    line = parse("COUNTRY=001,,A:\\COUNTRY.SYS");
+    ASSERT_TRUE(config_parse_country(&line, &country, &codepage, &file, &file_length));
+    EXPECT_EQ(codepage, 0u);
+    EXPECT_EQ(std::string(file, file_length), "A:\\COUNTRY.SYS");
+
+    line = parse("COUNTRY=1000");
+    EXPECT_FALSE(config_parse_country(&line, &country, &codepage, &file, &file_length));
+    line = parse("COUNTRY=US");
+    EXPECT_FALSE(config_parse_country(&line, &country, &codepage, &file, &file_length));
+    line = parse("COUNTRY=");
+    EXPECT_FALSE(config_parse_country(&line, &country, &codepage, &file, &file_length));
+}
+
+std::string to_utf8(const std::string &text, uint16_t codepage)
+{
+    std::string out(text.size() * 3, '\0');
+
+    out.resize(config_to_utf8(text.data(), text.size(), nls_codepage_find(codepage), out.data()));
+
+    return out;
+}
+
+TEST(Config, ReadsEachLineAsUtf8OrInTheCodePage)
+{
+    // É is 90h in code pages 437 and 850, Ø is 9Dh in 850; a line in UTF-8 is kept.
+    EXPECT_EQ(to_utf8("DEVICE=C:\\DRIVERS\\CAF\x90\\SAMPLE.SYS\r\n", 850),
+              "DEVICE=C:\\DRIVERS\\CAF\xC3\x89\\SAMPLE.SYS\r\n");
+    EXPECT_EQ(to_utf8("SET A=S\x9D\r\nSET B=S\xC3\x98\r\n", 850), "SET A=S\xC3\x98\r\nSET B=S\xC3\x98\r\n");
+    EXPECT_EQ(to_utf8("SET A=S\x9D\n", 437), "SET A=S\xC2\xA5\n");
+
+    // A line with one byte that is not UTF-8 is all code page: C3h A9h is ├® in 850, not é.
+    EXPECT_EQ(to_utf8("SET A=\xC3\xA9\x82\n", 850), "SET A=\xE2\x94\x9C\xC2\xAE\xC3\xA9\n");
+
+    // The last line may have no end, and ASCII control bytes stay.
+    EXPECT_EQ(to_utf8("REM\tx\x1A", 437), "REM\tx\x1A");
+    EXPECT_EQ(to_utf8("", 437), "");
+}
+
+TEST(Config, MenuTextsReadInTheCodePage)
+{
+    std::string raw  = "[MENU]\nMENUITEM=A,Caf\x82\n[A]\n";
+    std::string text = to_utf8(raw, 850);
+    config_menu menu;
+
+    ASSERT_TRUE(config_read_menu(text.data(), text.size(), "MENU", &menu));
+    EXPECT_STREQ(menu.items[0].text, "Caf\xC3\xA9");
+}

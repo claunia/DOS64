@@ -27,6 +27,7 @@
 #include <base/string.h>
 
 #include <config/config.h>
+#include <nls/codepage.h>
 
 #define MAX_INCLUDE_DEPTH 8
 #define MAX_GOSUB_DEPTH   16
@@ -216,7 +217,13 @@ static void copy_field(const char *field, size_t length, char *out)
 
     while(length && is_blank(field[length - 1])) length--;
 
-    if(length >= CONFIG_NAME_MAX) length = CONFIG_NAME_MAX - 1;
+    // Cut short at a character's start, as the lines are UTF-8 once read.
+    if(length >= CONFIG_NAME_MAX)
+    {
+        length = CONFIG_NAME_MAX - 1;
+
+        while(length && ((unsigned char)field[length] & 0xC0) == 0x80) length--;
+    }
 
     base_memcpy(out, field, length);
     out[length] = '\0';
@@ -604,4 +611,127 @@ bool config_on_off(const config_line *line, bool *on)
         return false;
 
     return true;
+}
+
+typedef struct
+{
+    config_line line;
+    bool        found;
+} country_search;
+
+static bool visit_country(void *context, const config_line *line)
+{
+    country_search *search = context;
+
+    if(line->directive == CONFIG_COUNTRY)
+    {
+        search->line  = *line;
+        search->found = true;
+    }
+
+    return true;
+}
+
+bool config_country(const char *text, size_t length, const char *chosen, config_line *line)
+{
+    country_search search = {.found = false};
+
+    config_walk_with(text, length, chosen, visit_country, NULL, &search);
+
+    if(search.found) *line = search.line;
+
+    return search.found;
+}
+
+bool config_parse_country(const config_line *line, unsigned *country, unsigned *codepage, const char **file,
+                          size_t *file_length)
+{
+    const char *v = line->value, *end = line->value + line->value_length;
+    unsigned    fields[2] = {0, 0};
+    int         field     = 0;
+
+    if(v == end) return false;
+
+    for(; v < end && field < 2; v++)
+    {
+        if(*v == ',')
+        {
+            field++;
+            continue;
+        }
+
+        if(*v < '0' || *v > '9' || fields[field] > 9999) return false;
+
+        fields[field] = fields[field] * 10 + (unsigned)(*v - '0');
+    }
+
+    if(fields[0] == 0 || fields[0] > 999) return false;
+
+    *country     = fields[0];
+    *codepage    = fields[1];
+    *file        = v;
+    *file_length = (size_t)(end - v);
+
+    return true;
+}
+
+/** Whether a line is valid UTF-8 from start to end. */
+static bool is_utf8(const char *text, size_t length)
+{
+    for(size_t i = 0; i < length;)
+    {
+        if((unsigned char)text[i] < 0x80)
+        {
+            i++;
+            continue;
+        }
+
+        uint32_t character;
+        size_t   used = nls_utf8_decode(text + i, length - i, &character);
+
+        if(!used) return false;
+
+        i += used;
+    }
+
+    return true;
+}
+
+size_t config_to_utf8(const char *text, size_t length, const nls_codepage *codepage, char *out)
+{
+    size_t n = 0;
+
+    if(!codepage) codepage = nls_codepage_find(437);
+
+    for(size_t at = 0; at < length;)
+    {
+        size_t end = at;
+
+        while(end < length && text[end] != '\n') end++;
+
+        if(end < length) end++;
+
+        if(is_utf8(text + at, end - at) || !codepage)
+        {
+            base_memcpy(out + n, text + at, end - at);
+            n += end - at;
+            at = end;
+            continue;
+        }
+
+        while(at < end)
+        {
+            uint32_t character;
+            size_t   used = nls_codepage_decode(codepage, NULL, text + at, end - at, &character);
+
+            if((unsigned char)text[at] < 0x80 && used == 1)
+                out[n++] = text[at];
+            else
+                n += nls_utf8_encode(character, out + n);
+
+            at += used;
+        }
+    }
+
+    return n;
 }
