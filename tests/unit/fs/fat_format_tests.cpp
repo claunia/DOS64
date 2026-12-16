@@ -197,3 +197,15 @@ TEST(FatFormat, LargeSectors)
     EXPECT_EQ(f.info.cluster_size, 4096u);
     EXPECT_TRUE(fsck_fat_clean(f.image));
 }
+
+TEST(FatFormat, FloppyDmf)
+{
+    Formatted f(1720320);
+
+    ASSERT_EQ(f.status, FS_OK);
+    EXPECT_STREQ(f.info.type, "FAT12");
+    EXPECT_EQ(f.byte(13), 4u) << "sectors per cluster";
+    EXPECT_EQ(f.word(17), 16u) << "root entries";
+    EXPECT_EQ(f.word(24), 21u) << "sectors per track";
+    EXPECT_TRUE(fsck_fat_clean(f.image));
+}
