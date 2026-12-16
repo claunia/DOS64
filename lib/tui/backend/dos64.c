@@ -23,6 +23,9 @@
  * The cells go to the text screen row by row. Keys come from the console as DOS gives them, a zero and a scan code
  * for those without a character; Alt pressed and let go with no key in between, which the console does not report,
  * is found by watching the shift state while waiting. Mouse events will come with the mouse driver (M11).
+ *
+ * The cells hold the screen's code page, so while the screen is open the console gives typed characters in the code
+ * page too, rather than as UTF-8 (decision D053).
  */
 
 #include <stdlib.h>
@@ -36,6 +39,7 @@ typedef struct
     uint16_t *saved;  ///< What the screen showed.
     unsigned  row, column, shape;
     bool      alt_down, alt_used;
+    int64_t   encoding;  ///< The console's, put back when the screen closes.
 } dos64_state;
 
 static dos64_state state;
@@ -218,11 +222,14 @@ bool tui_dos64_open(tui_screen *screen, const tui_theme *theme)
         .present = present, .next_event = next_event, .cursor = cursor, .allocate = malloc, .free = free};
 
     memset(&state, 0, sizeof(state));
+    state.encoding = dos64_console_encoding(DOS64_CONSOLE_CODEPAGE);
     dos64_video_get_cursor(0, &state.row, &state.column, &state.shape);
     state.saved = malloc((size_t)columns * rows * sizeof(uint16_t));
 
     if(!state.saved || !tui_open(screen, columns, rows, &backend, theme))
     {
+        if(state.encoding >= 0) dos64_console_encoding((int)state.encoding);
+
         free(state.saved);
         return false;
     }
@@ -245,5 +252,8 @@ void tui_dos64_close(tui_screen *screen)
     dos64_video_cursor_shape(state.shape >> 8 & 0xFF, state.shape & 0xFF, 0);
     free(state.saved);
     state.saved = NULL;
+
+    if(state.encoding >= 0) dos64_console_encoding((int)state.encoding);
+
     tui_close(screen);
 }
