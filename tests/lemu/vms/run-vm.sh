@@ -33,6 +33,9 @@
 #   usb-boot boots dos64.img from a USB flash drive, without PS/2 and with no AHCI disk
 #   ohci     boots dos64.img like disk, without PS/2, with an OHCI controller, a USB keyboard and a hub with another
 #            keyboard (see tests/lemu/m11-hardware)
+#   uhci     boots dos64.img like disk, without PS/2, with a PIIX3 UHCI controller, a USB keyboard, and a hub with
+#            another keyboard, a mouse and a flash drive, build/<preset>/lemu/uhci-stick.img (8 MiB, FAT without a
+#            partition table, with HELLO.TXT and a 1 MiB BIG.BIN), made when missing (see tests/lemu/m11-hardware)
 #   ehci     boots dos64.img like disk, without PS/2, with an ICH9 EHCI controller and its two UHCI companions, a
 #            high speed USB keyboard and a full speed hub (see tests/lemu/m11-hardware)
 #   m5-floppy, m5-fat16, m5-fat32, m5-exfat, m5-cdrom
@@ -137,6 +140,25 @@ case "$variant" in
             -device ide-hd,drive=disk0,bus=ahci.0
             -device pci-ohci,id=ohci -device usb-kbd,bus=ohci.0,port=1,id=k1
             -device usb-hub,bus=ohci.0,port=2,id=hub -device usb-kbd,bus=ohci.0,port=2.1)
+        ;;
+    uhci)
+        # No PS/2: a UHCI controller with a keyboard, and a hub with another, a mouse and a flash drive (see
+        # tests/lemu/m11-hardware).
+        if [ ! -f "$state/uhci-stick.img" ]; then
+            truncate -s 8M "$state/uhci-stick.img"
+            mformat -i "$state/uhci-stick.img" -v USTICK ::
+            printf 'Hello from UHCI\r\n' | mcopy -i "$state/uhci-stick.img" - ::/HELLO.TXT
+            head -c 1048576 /dev/urandom | mcopy -i "$state/uhci-stick.img" - ::/BIG.BIN
+        fi
+
+        args+=(-machine q35,i8042=off
+            -drive "if=none,id=disk0,format=raw,file=$images/dos64.img"
+            -device ide-hd,drive=disk0,bus=ahci.0
+            -device piix3-usb-uhci,id=uhci -device usb-kbd,bus=uhci.0,port=1,id=k1
+            -device usb-hub,bus=uhci.0,port=2,id=hub -device usb-kbd,bus=uhci.0,port=2.1
+            -device usb-mouse,bus=uhci.0,port=2.3,id=mouse
+            -drive "if=none,id=stick,format=raw,file=$state/uhci-stick.img"
+            -device usb-storage,bus=uhci.0,port=2.2,drive=stick,id=stick)
         ;;
     ehci)
         # No PS/2: an EHCI controller with a keyboard, and a full speed hub that goes to a UHCI companion.

@@ -167,9 +167,10 @@ and `120`; the change and eject steps use the monitor's `change fl0 <image> raw 
    `EHCI 1.00, 6 ports, 2 companions, 32 addressing, polled`, `ehci0:1: 0627:0001, high speed, class HID` and
    `ehci0:1: keyboard`. Typing `echo hello ehci` runs the command.
 2. **Companion handoff.** The log shows `ehci0: port 2: full speed device, handed to a companion controller`: the hub
-   is full speed only, so its port goes to the UHCI companion (which has no driver yet; with an OHCI companion,
-   `-device pci-ohci,masterbus=ehci.0,firstport=0,num-ports=6` instead of the UHCIs, the OHCI driver takes it). A low
-   speed device is handed over before its port is reset; QEMU has none to try this with.
+   is full speed only, so its port goes to the UHCI companion, whose driver enumerates it as `uhci0:2` with the
+   keyboard behind it (with an OHCI companion, `-device pci-ohci,masterbus=ehci.0,firstport=0,num-ports=6` instead of
+   the UHCIs, the OHCI driver takes it). A low speed device is handed over before its port is reset; QEMU has none to
+   try this with. See also the UHCI steps below.
 3. **Hot-plugging.** In the QEMU monitor (LEMU's `hmp`), `device_add usb-kbd,bus=ehci.0,port=3,id=k3` logs `ehci0:3:
    keyboard`; `device_del k3` logs `ehci0:3 disconnected`. A full speed keyboard, `device_add
    usb-kbd,usb_version=1,bus=ehci.0,port=4,id=f4`, logs the handoff of port 4; after `device_del f4` the port comes back
@@ -182,3 +183,30 @@ and `120`; the change and eject steps use the monitor's `change fl0 <image> raw 
    whose transfers the hub's transaction translator splits, can only be checked on a real machine: a USB 2 hub on an
    EHCI port, with a USB 1.1 keyboard (low speed) and a full speed device behind it. The log shows the hub as
    `ehci0:N: hub`, the keyboard as `ehci0:N.M: ..., low speed` and `keyboard`, and typing on it works.
+
+## UHCI
+
+1. **UHCI, enumeration and hubs.** Start the `uhci` variant: no PS/2 controller, a PIIX3 UHCI controller with a USB
+   keyboard (`k1`) on root port 1, and a full speed hub on root port 2 with a keyboard on its port 1, a flash drive on
+   port 2 and a mouse on port 3. The kernel log shows the controller (`uhci0` ... `2 ports, polled`),
+   `uhci0:1: keyboard`, `uhci0:2: hub, 8 ports`, `uhci0:2.1: keyboard`, `uhci0:2.2` (`class storage`, then
+   `usb0: QEMU QEMU HARDDISK, disk, 8 MiB`), `USB mouse uhci0:2.3: 5 buttons and a wheel`, and `D: usb0, fixed, 8 MiB`.
+2. **Typing.** Typing `echo hello uhci` runs the command. Caps Lock gives capitals and turns off again.
+3. **Mass storage (bulk transfers).** `DIR D:` lists `HELLO.TXT` and the 1 MiB `BIG.BIN`; `TYPE D:\HELLO.TXT` prints
+   `Hello from UHCI`. `COPY D:\BIG.BIN C:\`, `COPY C:\BIG.BIN D:\BIG2.BIN`, then `FC /B D:\BIG.BIN D:\BIG2.BIN` and
+   `FC /B C:\BIG.BIN D:\BIG.BIN` find no differences (each copy takes a few seconds: QEMU's UHCI moves about 1 KiB a
+   frame).
+4. **Mouse.** In `C:\TESTS\MOUSETST`, `mouse_move 20 10` in the QEMU monitor (LEMU's `hmp`) moves the cursor right and
+   down.
+5. **Hot-plugging.** `device_del k1` logs `uhci0:1 disconnected`, and typing goes on through the keyboard behind the
+   hub. `device_add usb-kbd,bus=uhci.0,port=2.4,id=k2` logs `uhci0:2.4: keyboard`; `device_del k2` logs `uhci0:2.4
+   disconnected`. `device_del stick` logs `D: usb0 is gone` once the next command starts, and `DIR D:` finds no drive.
+   `device_add usb-kbd,bus=uhci.0,port=1,id=k3` gives `uhci0:1: keyboard` again, which types; `device_del hub` logs
+   `uhci0:2 disconnected`. A flash drive added on the free root port
+   (`drive_add 0 if=none,id=s2,format=raw,file=build/uefi-debug/lemu/uhci-stick.img` then
+   `device_add usb-storage,bus=uhci.0,port=2,drive=s2,id=s2`) gets D: again, its files intact.
+6. **As EHCI's companion.** Start the `ehci` variant: the full speed hub on EHCI's port 2 is handed over, and the log
+   shows `uhci0:2: hub, 8 ports` (the companions are `uhci0` for EHCI ports 1 and 2 and `uhci1` for ports 3 and 4). In
+   the monitor, `device_add usb-kbd,bus=ehci.0,port=2.1` logs `uhci0:2.1: keyboard`, and
+   `device_add usb-kbd,usb_version=1,bus=ehci.0,port=3,id=f3` logs `ehci0: port 3: full speed device, handed to a
+   companion controller` then `uhci1:1: keyboard`. Typing works on both; `device_del f3` logs `uhci1:1 disconnected`.
