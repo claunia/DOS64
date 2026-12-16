@@ -70,4 +70,5 @@
 386 | Slovenia              | 852,850     | DMY | € EUR       | .     | , | . | : | 3 | 2 | 24 | ; | cs
 420 | Czech Republic        | 852,850     | DMY | Kč Kc       | space | , | . | : | 3 | 2 | 24 | ; | cs
 421 | Slovakia              | 852,850     | DMY | € EUR       | space | , | . | : | 3 | 2 | 24 | ; | cs
+785 | Arabic                | 864,850     | DMY | ¤           | .     | , | / | : | 3 | 3 | 12 | ; | default
 972 | Israel                | 862,850     | DMY | ₪ NIS       | ,     | . | / | : | 2 | 2 | 24 | , | default

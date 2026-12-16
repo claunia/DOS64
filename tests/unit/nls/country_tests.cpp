@@ -185,6 +185,23 @@ TEST(Country, CollatingAndUpperCase)
     EXPECT_EQ(de.terminators[0] | de.terminators[1] << 8, NLS_TERMINATORS_SIZE - 2);
 }
 
+TEST(Country, Arabic)
+{
+    nls_country ar = find(785, 0);
+
+    EXPECT_EQ(ar.codepage, 864);
+    EXPECT_EQ(ar.info.date_format, NLS_DATE_DMY);
+    EXPECT_EQ((uint8_t)ar.info.currency[0], 0xA4);  // The currency sign
+    EXPECT_EQ(ar.info.currency_digits, 3);
+    EXPECT_STREQ(ar.info.decimal, ",");
+
+    // The forms of a letter sort as the letter, and the letters in their order: alef, beh, then meem.
+    EXPECT_EQ(nls_country_compare(&ar, "\xA9", "\xC8"), 0);  // Beh, isolated and initial
+    EXPECT_LT(nls_country_compare(&ar, "\xC7", "\xA9"), 0);  // Alef before beh
+    EXPECT_LT(nls_country_compare(&ar, "\xC8", "\xE5"), 0);  // Beh before meem
+    EXPECT_EQ(find(785, 850).codepage, 850);
+}
+
 TEST(Country, DefaultIsTheUnitedStates)
 {
     nls_country def{}, us = find(1, 437);

@@ -74,12 +74,14 @@ def base_letter(char):
     if char in LATIN_LIKE:
         return LATIN_LIKE[char]
 
-    decomposed = unicodedata.normalize("NFD", upper)
+    # Arabic presentation forms, as code page 864 has them, sort as their letters.
+    form = "NFKD" if 0xFB50 <= ord(upper) <= 0xFEFF else "NFD"
+    decomposed = unicodedata.normalize(form, upper)
     return decomposed[0] if decomposed else upper
 
 def alphabet(rules):
     """The order of the letters: the Latin alphabet with the country's own letters where they go, then Greek,
-    Cyrillic and Hebrew in Unicode order."""
+    Cyrillic, Hebrew and Arabic in Unicode order."""
     order = [chr(c) for c in range(ord("A"), ord("Z") + 1)]
     own = set()
 
@@ -100,6 +102,7 @@ def alphabet(rules):
     order += [chr(c) for c in range(0x391, 0x3AA) if unicodedata.category(chr(c)) == "Lu"]
     order += [chr(c) for c in range(0x400, 0x530) if unicodedata.category(chr(c)) == "Lu"]
     order += [chr(c) for c in range(0x5D0, 0x5EB)]
+    order += [chr(c) for c in range(0x621, 0x64B) if unicodedata.category(chr(c)) == "Lo"]
     return order, own
 
 def collating_table(codepage, rule):
