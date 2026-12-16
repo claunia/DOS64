@@ -13,8 +13,8 @@ staged files plus `Long File Name.txt`, `naïve café.txt`, `LongNameWithoutSpac
 | Variant     | Image           | Boot volume
 |-------------|-----------------|-------------
 | `m5-floppy` | `m5-floppy.img` | FAT12 (M5FLOPPY), on a USB drive
-| `m5-fat16`  | `m5-fat16.img`  | FAT16 EFI System partition (M5FAT16)
-| `m5-fat32`  | `m5-fat32.img`  | FAT32 EFI System partition (M5FAT32)
+| `m5-fat16`  | `m5-fat16.img`  | FAT16 partition (M5FAT16), then an 8 MiB EFI System partition
+| `m5-fat32`  | `m5-fat32.img`  | FAT32 partition (M5FAT32), then an 8 MiB EFI System partition
 | `m5-exfat`  | `m5-exfat.img`  | exFAT partition (M5EXFAT); the loader starts from an 8 MiB FAT ESP before it
 | `m5-cdrom`  | `m5.iso`        | ISO9660 with Joliet and Rock Ridge (M5CD); the loader starts from the El Torito image
 
@@ -29,15 +29,14 @@ For each variant:
 
    ```
    [boot] found \DOS64.SYS on the exFAT volume of another device
-   [drives] C: hd0p1, fixed, 8 MiB
-   [drives] D: hd0p2, fixed, 55 MiB, boot drive
-   [vfs] D: exFAT, label "M5EXFAT"
-   [vfs] D:\DOS64.SYS
-   [vfs] D:\Directory With A Long Name\
-   [vfs] D:\EFI\
-   [vfs] D:\Long File Name.txt
-   [vfs] D:\LongNameWithoutSpaces.txt
-   [vfs] D:\naïve café.txt
+   [drives] C: hd0p2, fixed, 55 MiB, boot drive
+   [vfs] C: exFAT, label "M5EXFAT"
+   [vfs] C:\DOS64.SYS
+   [vfs] C:\Directory With A Long Name\
+   [vfs] C:\EFI\
+   [vfs] C:\Long File Name.txt
+   [vfs] C:\LongNameWithoutSpaces.txt
+   [vfs] C:\naïve café.txt
    ```
 
    The CD and the exFAT disk show the `found \DOS64.SYS` line: the loader reads the kernel through lib/fs. On the CD

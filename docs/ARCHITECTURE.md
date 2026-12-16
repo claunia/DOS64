@@ -77,7 +77,9 @@ make it, then record it in the [Decision log](#decision-log) at the end in the s
 
 ### 3.3 Boot media
 
-- **FAT12/16/32:** the volume is the ESP itself, or any FAT volume the firmware boots from.
+- **FAT12/16/32:** the system is on a FAT partition. The firmware starts the loader from the disk's EFI System
+  partition, or from the volume's own `\EFI\BOOT` when the disk has none. DOS64's disk images put the system first and
+  an 8 MiB EFI System partition at the end of the disk; the EFI System partition gets no drive letter (D039).
 - **ISO9660:** an El Torito EFI boot entry points to a small FAT image that holds only the loader. The system files live
   on the ISO9660 filesystem, Joliet and Rock Ridge included, which the loader reads with `lib/fs`.
 - **exFAT:** the firmware cannot read exFAT, so the disk needs a small FAT ESP holding the loader. The loader finds the
@@ -755,3 +757,12 @@ took it. A changed partition table takes effect when DOS64 restarts, as with MS-
 2026-12-16. CHKDSK only reports: the volume's information (size, files, directories, free space, clusters and their
 size) and the errors it finds. It has no `/F` and changes nothing, and when it finds errors it tells the user to run
 SCANDISK, which is the program that repairs volumes.
+
+### D039: C: is the drive DOS64 started from, and EFI System partitions get no letter
+
+2026-12-16. The volume the loader read `\DOS64.SYS` from is always C:, whatever disk, partition or CD it is, so that
+the system's files are where DOS programs expect them. A floppy is the exception, and keeps its A: or B: as in DOS.
+The other volumes take the letters after it in DOS's order. An EFI System partition never gets a letter, even when
+DOS64 started from one: it holds the loader and belongs to the firmware, and SYS reaches it through the drive IOCTLs
+of its disk. So a system volume cannot be the EFI System partition itself, and DOS64's disk images have a FAT
+system partition at 1 MiB and an 8 MiB EFI System partition at the end of the disk; exFAT disks keep theirs first.
