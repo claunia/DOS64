@@ -60,13 +60,14 @@
 086 | China                 | 437,850,936 | YMD | ¥ ￥         | ,     | . | - | : | 0 | 2 | 24 | , | default
 088 | Taiwan                | 437,850,950 | YMD | NT$         | ,     | . | / | : | 0 | 2 | 24 | , | default
 090 | Turkey                | 857,850     | DMY | ₺ TL        | .     | , | . | : | 3 | 2 | 24 | ; | tr
+229 | Benin                 | 30027,850,437 | DMY | FCFA XOF  | space | , | / | : | 3 | 0 | 24 | ; | default
 351 | Portugal              | 860,850,858 | DMY | € EUR       | .     | , | - | : | 3 | 2 | 24 | ; | default
 353 | Ireland               | 850,858,437 | DMY | € EUR       | ,     | . | / | : | 0 | 2 | 24 | , | default
 354 | Iceland               | 861,850     | DMY | kr          | .     | , | . | : | 3 | 0 | 24 | ; | is
 356 | Malta                 | 853,850     | DMY | € EUR       | ,     | . | / | : | 0 | 2 | 24 | , | default
 358 | Finland               | 850,858,437 | DMY | € EUR       | space | , | . | . | 3 | 2 | 24 | ; | sv
 359 | Bulgaria              | 855,872,866,850 | DMY | лв. lv.     | space | , | . | : | 3 | 2 | 24 | ; | default
-370 | Lithuania             | 775,850     | YMD | € EUR       | space | , | - | : | 3 | 2 | 24 | ; | lt
+370 | Lithuania             | 775,850,777,778 | YMD | € EUR       | space | , | - | : | 3 | 2 | 24 | ; | lt
 371 | Latvia                | 775,850     | DMY | € EUR       | space | , | . | : | 3 | 2 | 24 | ; | lv
 372 | Estonia               | 775,850     | DMY | € EUR       | space | , | . | : | 3 | 2 | 24 | ; | et
 374 | Armenia               | 899,850,437 | DMY | ֏ դր. AMD   | space | , | . | : | 3 | 2 | 24 | ; | default
