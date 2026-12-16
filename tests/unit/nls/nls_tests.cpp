@@ -48,6 +48,33 @@ TEST(CodePage, KnownCharacters)
     EXPECT_EQ(nls_byte_to_unicode(cp866, 0x80), 0x0410u);  // Cyrillic A
 }
 
+TEST(CodePage, MsDosSet)
+{
+    static const struct
+    {
+        uint16_t number;
+        uint8_t  byte;
+        uint32_t unicode;
+    } samples[] = {
+        {737, 0x80, 0x0391}, // Greek capital alpha
+        {855, 0x80, 0x0452}, // Cyrillic small dje
+        {860, 0x84, 0x00E3}, // a tilde, where 437 has a diaeresis
+        {861, 0x8B, 0x00D0}, // Eth
+        {862, 0x80, 0x05D0}, // Hebrew alef
+        {863, 0x84, 0x00C2}, // A circumflex
+        {865, 0x9B, 0x00F8}, // o slash
+        {869, 0x86, 0x0386}, // Greek capital alpha with tonos
+    };
+
+    for(const auto &sample : samples)
+    {
+        const nls_codepage *cp = nls_codepage_find(sample.number);
+
+        ASSERT_NE(cp, nullptr) << sample.number;
+        EXPECT_EQ(nls_byte_to_unicode(cp, sample.byte), sample.unicode) << sample.number;
+    }
+}
+
 TEST(CodePage, RoundTrips)
 {
     for(unsigned i = 0; i < nls_codepage_count; i++)

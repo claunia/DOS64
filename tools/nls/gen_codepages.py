@@ -28,7 +28,7 @@ import codecs
 import os
 import sys
 
-CODEPAGES = [437, 850, 852, 857, 858, 866]
+CODEPAGES = [437, 737, 850, 852, 855, 857, 858, 860, 861, 862, 863, 865, 866, 869]
 
 here = os.path.dirname(os.path.abspath(__file__))
 header = open(os.path.join(here, "..", "..", "lib", "nls", "include", "nls", "codepage.h")).read()
