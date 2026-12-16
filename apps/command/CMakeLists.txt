@@ -36,6 +36,7 @@ add_executable(command
     filecmds.c
     files.c
     functions.c
+    history.c
     lineinput.c
     loops.c
     main.c

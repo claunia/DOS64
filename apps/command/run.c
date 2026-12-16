@@ -244,6 +244,8 @@ static int dispatch(char *command)
     // D: changes drives.
     if(length == 2 && command[1] == ':' && isalpha((unsigned char)command[0]))
     {
+        directory_leaving();
+
         if(dos64_set_drive(toupper((unsigned char)command[0]) - 'A') < 0 ||
            dos64_get_drive() != toupper((unsigned char)command[0]) - 'A')
         {

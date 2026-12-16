@@ -207,8 +207,8 @@ static const builtin builtins[] = {
 
 /** Every table of internal commands, each ended by an entry without a name. */
 static const builtin *const tables[] = {
-    builtins,      batch_builtins, conditional_builtins, directory_builtins,   file_builtins,
-    copy_builtins, dir_builtins,   loop_builtins,        environment_builtins, alias_builtins};
+    builtins,     batch_builtins, conditional_builtins, directory_builtins, file_builtins,   copy_builtins,
+    dir_builtins, loop_builtins,  environment_builtins, alias_builtins,     history_builtins};
 
 const builtin *builtin_find(const char *name, size_t length)
 {

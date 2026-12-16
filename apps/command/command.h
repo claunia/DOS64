@@ -32,6 +32,7 @@
 #include <stdint.h>
 
 #include <dos64/dos64.h>
+#include <shell/edit.h>
 #include <shell/parse.h>
 #include <shell/select.h>
 
@@ -94,6 +95,20 @@ void show_prompt(void);
 
 /** Reads a command line with 4DOS's editing keys and history; false when there is no more input. */
 bool read_command_line(char *out, size_t size);
+
+// ----- Histories
+
+shell_history *command_history(void);
+
+/** Records the current directory in the directory history, before it changes. */
+void directory_leaving(void);
+
+/**
+ * The history windows: a line picked, to run or (@p edit) to edit. The directory window's line changes to the
+ * directory, or is the directory itself to edit.
+ */
+bool history_window(const char *filter, char *out, size_t size, bool *edit);
+bool directory_window(char *out, size_t size, bool *edit);
 
 // ----- Internal commands.
 
@@ -229,6 +244,7 @@ void *aliases_save(void);
 void  aliases_restore(void *saved);
 
 extern const builtin alias_builtins[];
+extern const builtin history_builtins[];
 
 // ----- Loops
 

@@ -38,11 +38,7 @@
 
 #include "command.h"
 
-#define HISTORY_LINES 256
-
-static shell_history history;
-static shell_editor  editor;
-static bool          started;
+static shell_editor editor;
 
 typedef struct
 {
@@ -376,11 +372,7 @@ bool read_command_line(char *out, size_t size)
         return true;
     }
 
-    if(!started)
-    {
-        shell_history_init(&history, HISTORY_LINES);
-        started = true;
-    }
+    shell_history *history = command_history();
 
     screen_line      s = {0};
     dos64_video_mode mode;
@@ -396,11 +388,12 @@ bool read_command_line(char *out, size_t size)
     }
 
     dos64_video_get_cursor(0, &s.row, &s.column, &shape);
-    shell_editor_start(&editor, &history);
+    shell_editor_start(&editor, history);
     cursor_shape();
 
     int64_t old_mode = dos64_console_mode(DOS64_CONSOLE_RAW);
-    bool    done = false, cancelled = false, keep = false;
+    bool    done = false, cancelled = false, keep = false, quiet = false;
+    char    picked[SHELL_EDIT_MAX];
 
     while(!done)
     {
@@ -418,6 +411,40 @@ bool read_command_line(char *out, size_t size)
         }
         else if(c == 3)
             done = cancelled = true;
+        else if(scan == 0x49 || scan == 0x51 || scan == 0x84 || scan == 0x76)
+        {
+            // PgUp or PgDn: the history window, of the lines starting with what was typed; with Ctrl, directories.
+            bool edit = false, chosen;
+
+            completion_end();
+
+            if(scan == 0x49 || scan == 0x51)
+                chosen = history_window(editor.text, picked, sizeof(picked), &edit);
+            else
+                chosen = directory_window(picked, sizeof(picked), &edit);
+
+            if(chosen && (edit || scan == 0x49 || scan == 0x51))
+            {
+                shell_editor_set(&editor, picked);
+                done = !edit;
+
+                // A line picked from the history is a recalled one.
+                for(size_t i = history->count; scan != 0x84 && scan != 0x76 && i-- > 0;)
+                    if(!strcmp(history->lines[i], picked))
+                    {
+                        editor.recall = (long)i;
+                        break;
+                    }
+            }
+            else if(chosen)
+            {
+                // A directory picked is changed to without its command being shown.
+                shell_editor_set(&editor, "");
+                done = quiet = true;
+            }
+
+            draw(&s);
+        }
         else if(c == '\t' || scan == 0x0F || scan == 0x42 || scan == 0x43 || scan == 0x44)
         {
             // Tab or F9 the next name, Shift-Tab or F8 the one before, F10 keeps one and goes on.
@@ -454,12 +481,19 @@ bool read_command_line(char *out, size_t size)
         return true;
     }
 
-    snprintf(out, size, "%s", editor.text);
+    snprintf(out, size, "%s", quiet ? picked : editor.text);
 
-    if(keep && history.count && !strcmp(history.lines[history.count - 1], out))
-        shell_history_remove(&history, history.count - 1);
+    if(quiet) return true;
 
-    shell_history_add(&history, out);
+    // A recalled line run unchanged stays where it is in the history, unless Ctrl-Enter moves it to the end.
+    bool recalled =
+        editor.recall >= 0 && (size_t)editor.recall < history->count && !strcmp(history->lines[editor.recall], out);
+
+    if(recalled && !keep) return true;
+
+    if(recalled) shell_history_remove(history, (size_t)editor.recall);
+
+    shell_history_add(history, out);
 
     return true;
 }

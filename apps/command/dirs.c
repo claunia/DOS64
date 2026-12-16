@@ -77,6 +77,8 @@ static bool change_to(const char *path, bool change_drive)
     char    target[PATH_BYTES];
     int64_t drive = dos64_get_drive();
 
+    directory_leaving();
+
     expand_parents(path, target, sizeof(target));
 
     if(change_drive && has_drive(target))
