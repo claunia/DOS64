@@ -277,3 +277,20 @@ directories `Sub Directory` (with `A.TXT` and `Deeper\Deep note.txt`), `EMPTY`, 
     `SRC\A.TXT (Y/N)?` for each file. `XCOPY SRC\*.TXT ND /W` says `Press any key to begin copying file(s)`, and
     All at the overwrite question copies the rest without asking. Ctrl-C at a question shows `^C` and ends XCOPY with
     exit code 2.
+
+## DELTREE
+
+Uses the tree of the XCOPY section.
+
+1. **A tree with every attribute.** `XCOPY C:\SRC C:\T1\ /E /H /K /Q`, then `DELTREE /Y C:\T1` says
+   `Deleting C:\T1...` and removes it all, the hidden directory, the hidden, system and read-only files included;
+   exit code 0.
+2. **Wildcards.** With a new copy in `C:\T2`, `DELTREE /Y C:\T2\*.TXT C:\T2\S*` deletes the `.TXT` files (hidden and
+   read-only ones too), `SYS.DAT` and `Sub Directory`, a line for each; `EMPTY`, `OBJ`, `HIDDIR` and `X.BAK` stay.
+3. **Questions.** At the prompt, `DELTREE T\*` asks `Delete file "T\A.TXT"? [yn]` for files and
+   `Delete directory "T\EMPTY" and all its subdirectories? [yn]` for directories; one key answers, and only the
+   matches answered Y are deleted.
+4. **The current directory.** After `CD T\OBJ`, `DELTREE \T` and Y says `Cannot delete the current directory - \T`
+   and deletes nothing (exit code 1).
+5. **Errors.** `DELTREE /Q C:\T2` says `Invalid switch - /Q`, `DELTREE` alone `Required parameter missing` and
+   `DELTREE /Y C:\` `Invalid path - C:\`, each with exit code 1. A name that matches nothing does nothing.

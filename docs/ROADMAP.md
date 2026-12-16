@@ -306,7 +306,7 @@ procedure in [FreeDOS-based programs](#freedos-based-programs). This applies to 
 - [x] `XCOPY`
 - [ ] `XCOPY`: `/Z` resumes a copy that was cut off, as Windows NT's restartable mode does; it only shows how far
       each file is for now
-- [ ] `DELTREE`
+- [x] `DELTREE`
 - [ ] `MORE`, `FIND`, `SORT`, `FC`
 - [x] `MEM`: reports DOS64 memory, TSRs and drivers (D045)
 - [ ] `MEM`: DR-DOS MEM's own switches, checked against its documentation
