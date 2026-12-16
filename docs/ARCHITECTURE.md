@@ -1442,16 +1442,16 @@ reset another port).
 
 ### D074: Drives that come and go get and lose their letters at a safe point, the start of a system call
 
-2026-12-16. USB disks, flash drives and card readers can be plugged in and pulled out at any time, but the drive table, the
-mounted volumes and the buffer cache are used by operations that may be under way: deferred work, which is where
-hot-plugging runs, also runs whenever the kernel waits, in the middle of a read on another disk or of a buffer flush.
-So a device that comes or goes only marks itself (a gone device answers "no media" at once), and its drive letters
-change through `work_defer_safe()`, whose work runs at the start of the next system call, when no kernel operation is
-half done. `drives_attach()` gives the volumes of a disk registered after start-up the first free letters from C:, in
-DOS's order (the first primary partition, the logical drives, the other primaries); `drives_detach()` takes them, and
-those of SUBST drives on them, and the VFS lets their volumes go as it does on a media change: files open on one keep
-it, failing, until they are closed. The block devices of a device that went away stay in memory, unregistered, as such
-a volume may still point at them. Removable units whose media comes or changes, such as a card reader's, have their
-partitions scanned anew at a safe point the same way. Devices found before `drives_init()` get their letters from it,
-in the usual order. The USB storage driver waits for its transfers without running deferred work, so a device cannot be
+2026-12-16. USB disks, flash drives and card readers can be plugged in and pulled out at any time, but the drive table,
+the mounted volumes and the buffer cache are used by operations that may be under way: deferred work, which is where
+hot-plugging runs, also runs whenever the kernel waits, in the middle of a read on another disk or of a buffer flush. So
+a device that comes or goes only marks itself (a gone device answers "no media" at once), and its drive letters change
+through `work_defer_safe()`, whose work runs at the start of the next system call, when no kernel operation is half
+done. `drives_attach()` gives the volumes of a disk registered after start-up the first free letters from C:, in DOS's
+order (the first primary partition, the logical drives, the other primaries); `drives_detach()` takes them, and those of
+SUBST drives on them, and the VFS lets their volumes go as it does on a media change: files open on one keep it,
+failing, until they are closed. The block devices of a device that went away stay in memory, unregistered, as such a
+volume may still point at them. Removable units whose media comes or changes, such as a card reader's, have their
+partitions scanned anew at a safe point the same way. Devices found before `drives_init()` get their letters from it, in
+the usual order. The USB storage driver waits for its transfers without running deferred work, so a device cannot be
 taken away under its own command.
