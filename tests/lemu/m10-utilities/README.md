@@ -856,3 +856,5 @@ Boot the `q35` machine three times and read the kernel log on COM1 (`[acpi]` lin
    geometry the drive type takes).
 3. **Two drives.** Adding `-device floppy,drive=f1,unit=1,drive-type=120` with a 1.2 MB image adds
    `floppy drive B: present, type 2 (1.2 MiB), 83 cylinders, 2 heads, 20 sectors`.
+4. **Power off.** `REBOOT /P` logs `switching off` and QEMU exits. With UEFI's `ResetSystem` left out of
+   `power_off()`, it logs `entering S5 through ACPI` and QEMU exits all the same.

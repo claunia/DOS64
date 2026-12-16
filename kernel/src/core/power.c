@@ -76,6 +76,7 @@ _Noreturn void power_off(void)
     cpu_disable_interrupts();
 
     uefi_reset(EfiResetShutdown);
+    acpi_power_off();
 
     klog("power", "the firmware cannot switch off; it is now safe to turn off your computer");
 

@@ -19,7 +19,7 @@
 /**
  * @file namespace.c
  * @brief The AML namespace: loading the DSDT and SSDTs into lib/acpi, the interpreter's access to the machine,
- * device initialization and the floppy controller.
+ * device initialization, the floppy controller and S5 power off.
  *
  * Methods run from copies of the tables on the kernel heap, as the firmware's ACPI memory is reclaimed. Operation
  * regions reach memory through a few device mappings that are reused, I/O ports directly, and PCI configuration
@@ -44,6 +44,8 @@
 static aml_namespace *ns;
 static acpi_floppy    floppy;
 static bool           have_floppy;
+static bool           have_s5;
+static uint8_t        s5_types[2];  ///< SLP_TYPa and SLP_TYPb of \_S5.
 
 static struct
 {
@@ -295,6 +297,27 @@ static void find_floppy(void)
     }
 }
 
+static void find_s5(void)
+{
+    aml_object *s5;
+
+    if(aml_evaluate(ns, NULL, "\\_S5", NULL, 0, &s5) != AML_OK) return;
+
+    if(s5 && s5->type == AML_PACKAGE && s5->package.count >= 1)
+    {
+        uint64_t a = 0, b = 0;
+
+        have_s5 = aml_to_integer(ns, s5->package.items[0], &a);
+
+        if(s5->package.count >= 2) aml_to_integer(ns, s5->package.items[1], &b);
+
+        s5_types[0] = (uint8_t)a;
+        s5_types[1] = (uint8_t)b;
+    }
+
+    aml_unref(ns, s5);
+}
+
 void acpi_namespace_init(void)
 {
     static const aml_host host  = {.allocate = kmalloc,
@@ -340,6 +363,7 @@ void acpi_namespace_init(void)
 
     klog("acpi", "%u _INI methods run", aml_initialize(ns));
 
+    find_s5();
     find_floppy();
 }
 
@@ -359,4 +383,51 @@ bool acpi_floppy_info(acpi_floppy *out)
     if(have_floppy) *out = floppy;
 
     return have_floppy;
+}
+
+static bool pm1_access(const acpi_address *r, uint64_t *value, bool write)
+{
+    if(!r->address) return false;
+
+    if(r->space == ACPI_SPACE_IO) return port_access(r->address, 2, value, write);
+
+    if(r->space == ACPI_SPACE_MEMORY) return memory_access(r->address, 2, value, write);
+
+    return false;
+}
+
+void acpi_power_off(void)
+{
+    uint64_t control = 0;
+
+    if(!have_s5 || !pm1_access(&acpi_info.pm1a_control, &control, false)) return;
+
+    klog("power", "entering S5 through ACPI");
+
+    // Switch the firmware into ACPI mode first, if it is not there: SCI_EN, bit 0, says it is.
+    if(!(control & 1) && acpi_info.smi_command && acpi_info.acpi_enable)
+    {
+        outb((uint16_t)acpi_info.smi_command, acpi_info.acpi_enable);
+
+        for(int i = 0; i < 1000000 && !(control & 1); i++)
+        {
+            io_wait();
+            pm1_access(&acpi_info.pm1a_control, &control, false);
+        }
+    }
+
+    // SLP_TYP in bits 10-12, and SLP_EN, bit 13, to enter it.
+    const acpi_address *registers[2] = {&acpi_info.pm1a_control, &acpi_info.pm1b_control};
+
+    for(int i = 0; i < 2; i++)
+    {
+        uint64_t value = 0;
+
+        if(!pm1_access(registers[i], &value, false)) continue;
+
+        value = (value & ~(7ULL << 10)) | (uint64_t)(s5_types[i] & 7) << 10 | 1ULL << 13;
+        pm1_access(registers[i], &value, true);
+    }
+
+    for(int i = 0; i < 1000000; i++) io_wait();
 }

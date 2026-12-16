@@ -22,7 +22,7 @@
  *
  * acpi_init() reads the static tables and collects what the rest of the kernel needs from them in acpi_info. Later,
  * once memory, the timer and PCI are up, acpi_namespace_init() loads the DSDT and the SSDTs into lib/acpi's AML
- * interpreter, initializes the devices, and looks up the floppy controller.
+ * interpreter, initializes the devices, and looks up the objects the kernel uses: the floppy controller and \_S5.
  */
 
 #ifndef DOS64_KERNEL_ACPI_ACPI_H
@@ -105,6 +105,10 @@ typedef struct
     // FADT
     bool         has_fadt;
     uint64_t     dsdt_address;
+    uint32_t     smi_command;   ///< The port that switches the firmware into ACPI mode.
+    uint8_t      acpi_enable;   ///< The value that does it.
+    acpi_address pm1a_control;  ///< PM1 control registers, where sleep states are entered.
+    acpi_address pm1b_control;
     acpi_address reset_register;
     uint8_t      reset_value;
     bool         has_reset_register;
@@ -162,5 +166,8 @@ typedef aml_floppy acpi_floppy;
  * Returns false when ACPI describes none, or has no namespace.
  */
 bool acpi_floppy_info(acpi_floppy *out);
+
+/** Enters the S5 sleep state (soft off) through the PM1 control registers. Returns only if that fails. */
+void acpi_power_off(void);
 
 #endif  // DOS64_KERNEL_ACPI_ACPI_H

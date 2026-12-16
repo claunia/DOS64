@@ -166,7 +166,22 @@ static void parse_fadt(const acpi_header *fadt)
         acpi_info.dsdt_address = dsdt;
     }
 
-    // The 64-bit address of ACPI 2.0, when present, takes precedence.
+    if(fadt->length >= 53)
+    {
+        base_memcpy(&acpi_info.smi_command, p + 48, 4);
+        acpi_info.acpi_enable = p[52];
+    }
+
+    if(fadt->length >= 72)
+    {
+        uint32_t control[2];
+
+        base_memcpy(control, p + 64, 8);
+        acpi_info.pm1a_control = (acpi_address){.space = ACPI_SPACE_IO, .bit_width = 16, .address = control[0]};
+        acpi_info.pm1b_control = (acpi_address){.space = ACPI_SPACE_IO, .bit_width = 16, .address = control[1]};
+    }
+
+    // The 64-bit addresses of ACPI 2.0, when present, take precedence.
     if(fadt->length >= 148)
     {
         uint64_t dsdt;
@@ -174,6 +189,19 @@ static void parse_fadt(const acpi_header *fadt)
         base_memcpy(&dsdt, p + 140, 8);
 
         if(dsdt) acpi_info.dsdt_address = dsdt;
+    }
+
+    if(fadt->length >= 196)
+    {
+        acpi_address control;
+
+        base_memcpy(&control, p + 172, sizeof(control));
+
+        if(control.address) acpi_info.pm1a_control = control;
+
+        base_memcpy(&control, p + 184, sizeof(control));
+
+        if(control.address) acpi_info.pm1b_control = control;
     }
 
     // Offsets from the ACPI specification's FADT layout; later fields exist only in longer tables.
