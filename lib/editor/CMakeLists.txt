@@ -19,6 +19,6 @@
 # lib/editor: what EDIT is made of below its screens: the text buffer and the syntax highlighting. It uses the C
 # library: EDIT compiles its sources, and the host builds it for the tests.
 
-add_library(dos64_editor STATIC src/buffer.c)
+add_library(dos64_editor STATIC src/buffer.c src/syntax.c)
 target_include_directories(dos64_editor PUBLIC include)
 target_link_libraries(dos64_editor PUBLIC dos64_nls)

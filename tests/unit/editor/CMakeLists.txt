@@ -18,4 +18,4 @@
 #
 # Unit tests for lib/editor.
 
-dos64_add_unit_test(editor_tests SOURCES buffer_tests.cpp LIBRARIES dos64_editor)
+dos64_add_unit_test(editor_tests SOURCES buffer_tests.cpp syntax_tests.cpp LIBRARIES dos64_editor)
