@@ -208,6 +208,9 @@ static bool relay_progress(void *context, fs_check_area area, uint64_t done, uin
 {
     relay *r = context;
 
+    // An action of SCANDISK.INI said Quit.
+    if(r->job->quit) return false;
+
     return !r->outer->progress || r->outer->progress(r->outer->context, area, done, total);
 }
 
@@ -251,11 +254,32 @@ static fs_status relay_check(scan_job *job, relay *r, fs_check_report *report)
     return fs_check(&job->device, report, &callbacks);
 }
 
+/** Whether a volume label has characters DOS does not allow in one. */
+static bool bad_label(const char *label)
+{
+    for(const char *p = label; *p; p++)
+        if((unsigned char)*p < ' ' || strchr("*?/\\|.,;:+=[]<>\"", *p)) return true;
+
+    return false;
+}
+
 fs_status job_check(scan_job *job, fs_check_callbacks *callbacks)
 {
-    relay r = {.job = job, .outer = callbacks};
+    relay     r      = {.job = job, .outer = callbacks};
+    fs_status status = relay_check(job, &r, &job->report);
 
-    return relay_check(job, &r, &job->report);
+    // SCANDISK.INI's LabelCheck: the label's characters. LABEL gives the volume another.
+    if(status == FS_OK && job->options->ini.label_check && bad_label(job->report.label))
+    {
+        job->report.errors++;
+        job->report.area_errors[FS_AREA_DIRECTORIES]++;
+
+        if(callbacks->problem)
+            callbacks->problem(callbacks->context, FS_AREA_DIRECTORIES, "",
+                               "has a label with characters DOS does not allow: LABEL gives it another");
+    }
+
+    return status;
 }
 
 fs_status job_mark_unreadable(scan_job *job, const fs_check_callbacks *callbacks)
@@ -501,6 +525,17 @@ const char *grouped(unsigned long long value, char *text, size_t size)
     return text;
 }
 
+/** Reads sectors as many times as SCANDISK.INI's NumPasses says: false when one of them fails. */
+static bool read_passes(scan_job *job, uint64_t sector, uint32_t count, void *buffer)
+{
+    unsigned passes = job->options->ini.passes ? job->options->ini.passes : 1;
+
+    for(unsigned pass = 0; pass < passes; pass++)
+        if(!read_sectors(job, sector, count, buffer)) return false;
+
+    return true;
+}
+
 uint32_t surface_read(scan_job *job, surface_state *state, uint32_t first, uint32_t count)
 {
     static uint8_t    buffer[256 * 4096];
@@ -515,7 +550,7 @@ uint32_t surface_read(scan_job *job, surface_state *state, uint32_t first, uint3
         uint32_t n      = count - at < per ? count - at : per;
         uint64_t sector = s->data_start + (uint64_t)(first + at - 2) * sectors;
 
-        if(n * sectors * job->info.sector_size <= sizeof(buffer) && read_sectors(job, sector, n * sectors, buffer))
+        if(n * sectors * job->info.sector_size <= sizeof(buffer) && read_passes(job, sector, n * sectors, buffer))
         {
             state->examined += n;
             continue;
@@ -526,7 +561,7 @@ uint32_t surface_read(scan_job *job, surface_state *state, uint32_t first, uint3
         {
             uint64_t start = s->data_start + (uint64_t)(first + at + i - 2) * sectors;
 
-            if(sectors * job->info.sector_size > sizeof(buffer) || !read_sectors(job, start, sectors, buffer))
+            if(sectors * job->info.sector_size > sizeof(buffer) || !read_passes(job, start, sectors, buffer))
             {
                 uint32_t cluster = first + at + i;
 
@@ -633,7 +668,7 @@ void log_free(char **lines, unsigned count)
     free(lines);
 }
 
-bool log_save(const scan_job *job, char *path, size_t size)
+bool log_save(const scan_job *job, char *path, size_t size, bool append)
 {
     // The root of the drive DOS64 started from, as MS-DOS ScanDisk saved its log on C:.
     const char *comspec = getenv("COMSPEC");
@@ -645,7 +680,7 @@ bool log_save(const scan_job *job, char *path, size_t size)
 
     unsigned count;
     char   **lines = log_lines(job, &count);
-    FILE    *file  = lines ? fopen(path, "w") : NULL;
+    FILE    *file  = lines ? fopen(path, append ? "a" : "w") : NULL;
     bool     ok    = file != NULL;
 
     for(unsigned i = 0; ok && i < count; i++) ok = fprintf(file, "%s\n", lines[i]) >= 0;
@@ -683,12 +718,24 @@ static void summary(const fs_check_report *r)
 static fs_fix_choice report_fix(void *context, fs_check_area area, const char *path, const char *problem,
                                 const char *fix, const char *other)
 {
-    scan_job     *job    = context;
-    fs_fix_choice choice = job_autofix(job, area, other);
+    scan_job *job    = context;
+    int       answer = custom_answer(job, area, problem, fix, other);
 
-    (void)path;
-    (void)problem;
-    (void)fix;
+    if(answer < 0 && job->options->autofix) answer = job_autofix(job, area, other);
+
+    // Prompt, with /CUSTOM: asked on the console, when there is one to answer.
+    if(answer < 0 && isatty(0))
+    {
+        char what[400], line[8] = "";
+
+        job_describe(job, path, problem, what, sizeof(what));
+        fprintf(stderr, "%s.\nFix it: %s (Y/N)? ", what, fix);
+        answer =
+            fgets(line, sizeof(line), stdin) && toupper((unsigned char)line[0]) == 'Y' ? FS_FIX_REPAIR : FS_FIX_SKIP;
+    }
+
+    fs_fix_choice choice = answer < 0 ? FS_FIX_SKIP : (fs_fix_choice)answer;
+
     job_fixed(job, choice);
     return choice;
 }
@@ -707,8 +754,8 @@ static int report_scan(scan_job *job, const scan_options *options)
 
     printf("\nScanDisk is checking drive %c:\n\n", job->letter);
 
-    // Repairs only with /AUTOFIX: there is no one to ask.
-    if(options->autofix)
+    // Repairs only with /AUTOFIX or /CUSTOM: there is no screen to ask on.
+    if(options->autofix || options->custom)
     {
         if(job_lock(job))
             callbacks.fix = report_fix;
@@ -723,6 +770,12 @@ static int report_scan(scan_job *job, const scan_options *options)
     {
         printf("Drive %c: has no FAT or exFAT file system.\n", job->letter);
         return 2;
+    }
+
+    if(job->quit)
+    {
+        printf("ScanDisk stopped on drive %c:, as SCANDISK.INI says.\n", job->letter);
+        return 3;
     }
 
     if(status != FS_OK)
@@ -755,7 +808,7 @@ static int report_scan(scan_job *job, const scan_options *options)
             printf("      and %llu more\n", (unsigned long long)(r->area_errors[area] - job->listed[area]));
     }
 
-    if(options->surface)
+    if(options->surface || (options->custom && options->ini.surface == 'A'))
     {
         surface_state state = {0};
 
@@ -786,7 +839,10 @@ static int report_scan(scan_job *job, const scan_options *options)
 
     if(r->marked_bad) printf("\n  %llu clusters marked bad.\n", (unsigned long long)r->marked_bad);
 
-    if(options->summary) summary(r);
+    // /CUSTOM's DriveSummary: always, never, or when there were problems.
+    char each = options->custom ? options->ini.drive_summary : 'O';
+
+    if(options->summary && (each == 'O' || (each == 'A' && r->errors))) summary(r);
 
     if(!r->errors)
     {
@@ -814,6 +870,23 @@ static int report_scan(scan_job *job, const scan_options *options)
     return 1;
 }
 
+/** SCANDISK.INI's path: in SCANDISK.EXE's directory, or \\DOS64 on the drive DOS64 started from. */
+static void ini_location(const char *program, char *path, size_t size)
+{
+    const char *slash = strrchr(program, '\\');
+
+    if(slash)
+    {
+        snprintf(path, size, "%.*s\\SCANDISK.INI", (int)(slash - program), program);
+        return;
+    }
+
+    const char *comspec = getenv("COMSPEC");
+    char        drive   = comspec && isalpha((unsigned char)comspec[0]) && comspec[1] == ':' ? comspec[0] : 'C';
+
+    snprintf(path, size, "%c:\\DOS64\\SCANDISK.INI", drive);
+}
+
 static void usage(void)
 {
     printf("Checks disks for errors.\n\n"
@@ -824,6 +897,7 @@ static void usage(void)
            "  /ALL        Checks every local drive.\n"
            "  /CHECKONLY  Checks, and fixes nothing; no surface scan unless /SURFACE.\n"
            "  /AUTOFIX    Fixes what it finds without asking, and keeps no undo information.\n"
+           "  /CUSTOM     Does what the [Custom] section of SCANDISK.INI says.\n"
            "  /NOSAVE     With /AUTOFIX, frees lost clusters rather than saving them as files.\n"
            "  /SURFACE    Scans the surface of each drive without asking.\n"
            "  /MONO       Shows ScanDisk's screens for a monochrome display.\n"
@@ -873,7 +947,7 @@ int main(int argc, char **argv)
         else if(!strcasecmp(a, "/UNDO"))
             undo = true;
         else if(!strcasecmp(a, "/CUSTOM"))
-            continue;
+            options.custom = true;
         else
         {
             printf("Invalid parameter - %s\n", a);
@@ -881,11 +955,20 @@ int main(int argc, char **argv)
         }
     }
 
-    if(options.check_only && options.autofix)
+    if(options.check_only + options.autofix + options.custom > 1)
     {
-        printf("/CHECKONLY and /AUTOFIX cannot be used together.\n");
+        printf("/CHECKONLY, /AUTOFIX and /CUSTOM cannot be used together.\n");
         return 2;
     }
+
+    // SCANDISK.INI, beside SCANDISK.EXE: [Environment] always, [Custom] with /CUSTOM.
+    char ini_path[260];
+
+    ini_defaults(&options.ini);
+    ini_location(argc ? argv[0] : "", ini_path, sizeof(ini_path));
+    ini_read(&options.ini, ini_path);
+
+    if(options.ini.display == 'M') options.mono = true;
 
     if(undo) return undo_repairs(count ? (char)('A' + drives[0] - 1) : 0, isatty(1), options.mono);
 
@@ -902,9 +985,13 @@ int main(int argc, char **argv)
 
     if(!count) drives[count++] = (int)dos64_get_drive() + 1;
 
-    // ScanDisk's screens on the console; a report where the output goes elsewhere.
-    bool screen = isatty(1);
-    int  worst  = 0;
+    // ScanDisk's screens on the console, unless SCANDISK.INI's Display is Off; a report where the output goes
+    // elsewhere.
+    bool               screen = isatty(1) && options.ini.display != 'O';
+    int                worst = 0, checked = 0;
+    char               letters[26];
+    int                results[26];
+    unsigned long long found[26], fixed[26];
 
     for(int i = 0; i < count; i++)
     {
@@ -920,7 +1007,23 @@ int main(int argc, char **argv)
             result = 2;
         }
         else
+        {
             result = screen ? screen_scan(&job, &options) : report_scan(&job, &options);
+
+            // /CUSTOM's SaveLog: each drive's log, added to the last or in its place.
+            if(options.custom && options.ini.save_log != 'F' && result != 2)
+            {
+                char path[32];
+
+                log_save(&job, path, sizeof(path), options.ini.save_log == 'A' && checked > 0);
+            }
+
+            letters[checked] = job.letter;
+            results[checked] = result;
+            found[checked]   = job.report.errors;
+            fixed[checked]   = job.report.fixed;
+            checked++;
+        }
 
         job_close(&job);
 
@@ -928,6 +1031,21 @@ int main(int argc, char **argv)
 
         // Exit in the screens ends ScanDisk.
         if(result == 3) break;
+    }
+
+    // /CUSTOM's AllSummary: a line for each drive, always or when one had problems.
+    char every = options.custom ? options.ini.all_summary : 'F';
+
+    if(checked > 1 && (every == 'O' || (every == 'A' && worst)))
+    {
+        printf("\nScanDisk checked %d drives:\n", checked);
+
+        for(int i = 0; i < checked; i++)
+            if(!found[i])
+                printf("  %c: no problems%s\n", letters[i], results[i] == 3 ? ", stopped" : "");
+            else
+                printf("  %c: %llu problems, %llu fixed%s\n", letters[i], found[i], fixed[i],
+                       results[i] == 3 ? ", stopped" : "");
     }
 
     return worst > 2 ? 2 : worst;

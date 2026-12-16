@@ -24,6 +24,7 @@ project(scandisk LANGUAGES C)
 set(lib "${CMAKE_CURRENT_SOURCE_DIR}/../../lib")
 
 add_executable(scandisk
+    ini.c
     scandisk.c
     screen.c
     "${lib}/base/src/string.c"

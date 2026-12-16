@@ -33,14 +33,55 @@
 
 #define MAX_LISTED 64
 
+/** What SCANDISK.INI's [Custom] section says to do about a kind of problem. */
+typedef enum
+{
+    ACTION_PROMPT,  ///< Ask.
+    ACTION_FIX,     ///< Repair it the first way, without asking.
+    ACTION_SKIP,    ///< Leave it.
+    ACTION_QUIT,    ///< Stop ScanDisk.
+    ACTION_SAVE,    ///< Lost clusters: save them as files.
+    ACTION_DELETE,  ///< Lost clusters: free them; damaged entries: delete them.
+} scan_action;
+
+/** The kinds of problems SCANDISK.INI gives an action, by MS-DOS ScanDisk's names for them. */
+typedef enum
+{
+    KIND_BOOT_SECTOR,    ///< Boot_Sector: the boot sector or region, its backup.
+    KIND_FAT_MEDIA,      ///< FAT_Media: the FAT's media descriptor.
+    KIND_MISMATCH_FAT,   ///< Mismatch_FAT: FAT copies, the dirty bits, what the FAT or bitmap says is in use.
+    KIND_OKAY_ENTRIES,   ///< Okay_Entries: directory entries that can be corrected.
+    KIND_BAD_ENTRIES,    ///< Bad_Entries: directory entries that can only be deleted.
+    KIND_BAD_CHAIN,      ///< Bad_Chain: files whose chain or size is wrong, cut or corrected.
+    KIND_CROSSLINKS,     ///< Crosslinks: files sharing clusters.
+    KIND_LOST_CLUSTERS,  ///< LostClust: clusters in use in no file.
+    KIND_BAD_CLUSTERS,   ///< Bad_Clusters: clusters the surface scan cannot read.
+    KIND_COUNT
+} problem_kind;
+
+/** SCANDISK.INI: [Environment] always, [Custom] with /CUSTOM. */
 typedef struct
 {
-    bool surface;     ///< /SURFACE: scan the surface without asking.
-    bool check_only;  ///< /CHECKONLY: no questions, no repairs, no surface scan unless /SURFACE.
-    bool autofix;     ///< /AUTOFIX: repairs without asking, and no undo file.
-    bool nosave;      ///< /NOSAVE: lost clusters are freed rather than saved as files.
-    bool summary;     ///< Not /NOSUMMARY.
-    bool mono;        ///< /MONO.
+    char        display;                     ///< 'A'uto, 'M'ono, 'C'olor or 'O'ff (no screens).
+    unsigned    passes;                      ///< NumPasses: reads of each cluster in the surface scan.
+    bool        label_check;                 ///< LabelCheck: check the volume label.
+    char        drive_summary, all_summary;  ///< 'A'uto (when there were problems), 'O'n or o'F'f.
+    char        surface;                     ///< 'N'ever, 'A'lways or 'P'rompt.
+    char        save_log;                    ///< 'F' off, 'A'ppend or 'O'verwrite.
+    bool        undo;                        ///< Undo=Prompt: offer the undo file.
+    scan_action actions[KIND_COUNT];
+} scan_ini;
+
+typedef struct
+{
+    bool     custom;  ///< /CUSTOM: [Custom]'s answers and settings.
+    scan_ini ini;
+    bool     surface;     ///< /SURFACE: scan the surface without asking.
+    bool     check_only;  ///< /CHECKONLY: no questions, no repairs, no surface scan unless /SURFACE.
+    bool     autofix;     ///< /AUTOFIX: repairs without asking, and no undo file.
+    bool     nosave;      ///< /NOSAVE: lost clusters are freed rather than saved as files.
+    bool     summary;     ///< Not /NOSUMMARY.
+    bool     mono;        ///< /MONO.
 } scan_options;
 
 /** The undo file: in the root of a drive other than the one repaired. */
@@ -67,6 +108,7 @@ typedef struct
     char                undo_path[16];
     bool                undo_asked;   ///< Whether to keep undo information has been decided.
     bool                undo_failed;  ///< Something could not be written to it: it cannot undo everything.
+    bool                quit;         ///< An action said Quit: ScanDisk stops.
 } scan_job;
 
 extern const char *const area_names[FS_AREA_COUNT];
@@ -100,6 +142,22 @@ fs_status job_check(scan_job *job, fs_check_callbacks *callbacks);
  */
 fs_status job_mark_unreadable(scan_job *job, const fs_check_callbacks *callbacks);
 
+/** Reads SCANDISK.INI from @p path into @p ini, which keeps its defaults where the file says nothing. */
+void ini_defaults(scan_ini *ini);
+bool ini_read(scan_ini *ini, const char *path);
+
+/** Which of SCANDISK.INI's kinds a problem is, from where it is and how it would be fixed. */
+problem_kind problem_kind_of(fs_check_area area, const char *problem, const char *fix);
+
+/**
+ * What /CUSTOM's [Custom] section answers for a problem: FS_FIX_SKIP, FS_FIX_REPAIR or FS_FIX_OTHER; -1 to ask.
+ * Quit sets the job's quit, and answers FS_FIX_SKIP.
+ */
+int custom_answer(scan_job *job, fs_check_area area, const char *problem, const char *fix, const char *other);
+
+/** Whether to offer the undo file before the first repair. */
+bool undo_wanted(const scan_job *job);
+
 /** The drives an undo file can go on: writable, with media, not the one checked. Up to @p max letters. */
 int undo_drives(const scan_job *job, char *letters, int max);
 
@@ -115,7 +173,7 @@ char **log_lines(const scan_job *job, unsigned *count);
 void   log_free(char **lines, unsigned count);
 
 /** Writes the log to SCANDISK.LOG in the root of the drive DOS64 started from; its path goes to @p path. */
-bool log_save(const scan_job *job, char *path, size_t size);
+bool log_save(const scan_job *job, char *path, size_t size, bool append);
 
 /** What a surface scan found, and how far it is. */
 typedef struct

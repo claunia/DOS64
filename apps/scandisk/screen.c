@@ -381,13 +381,17 @@ static fs_fix_choice fix_dialog(ui *u, fs_check_area area, const char *path, con
 static fs_fix_choice on_fix(void *context, fs_check_area area, const char *path, const char *problem, const char *fix,
                             const char *other)
 {
-    ui           *u   = context;
-    scan_job     *job = u->job;
-    fs_fix_choice choice =
-        u->options->autofix ? job_autofix(job, area, other) : fix_dialog(u, area, path, problem, fix, other);
+    ui       *u      = context;
+    scan_job *job    = u->job;
+    int       answer = custom_answer(job, area, problem, fix, other);
 
-    // /AUTOFIX keeps no undo information, as MS-DOS ScanDisk's did not.
-    if(choice != FS_FIX_SKIP && !job->undo_asked && !u->options->autofix) ask_undo(u);
+    if(answer < 0)
+        answer = u->options->autofix ? job_autofix(job, area, other) : fix_dialog(u, area, path, problem, fix, other);
+
+    fs_fix_choice choice = (fs_fix_choice)answer;
+
+    // /AUTOFIX keeps no undo information, as MS-DOS ScanDisk's did not, nor /CUSTOM unless Undo=Prompt.
+    if(choice != FS_FIX_SKIP && !job->undo_asked && undo_wanted(job)) ask_undo(u);
 
     job_fixed(job, choice);
     return choice;
@@ -618,7 +622,7 @@ static void view_log(ui *u)
     if(tui_dialog_run(&u->screen, &dialog) == 2)
     {
         char path[32], text[96];
-        bool saved = log_save(u->job, path, sizeof(path));
+        bool saved = log_save(u->job, path, sizeof(path), false);
 
         snprintf(text, sizeof(text), saved ? "ScanDisk saved the log as %s." : "ScanDisk could not write %s.", path);
         tui_message(&u->screen, "ScanDisk", text, "OK", !saved);
@@ -659,7 +663,7 @@ int screen_scan(scan_job *job, const scan_options *options)
     int                result    = 0;
     const char        *failure   = NULL;
 
-    if(status == FS_END)
+    if(status == FS_END || job->quit)
         result = 3;
     else if(status == FS_NOT_FS)
         failure = "has no FAT or exFAT file system";
@@ -682,10 +686,12 @@ int screen_scan(scan_job *job, const scan_options *options)
         u.percent = 100;
         draw_main(&u);
 
-        // The surface scan: with /SURFACE at once; otherwise asked for, unless /CHECKONLY.
-        bool scan = options->surface;
+        // The surface scan: with /SURFACE at once; otherwise asked for, unless /CHECKONLY. /CUSTOM's Surface
+        // says Never, Always, or to ask.
+        char custom = options->custom ? options->ini.surface : 'P';
+        bool scan   = options->surface || custom == 'A';
 
-        if(!scan && !options->check_only)
+        if(!scan && !options->check_only && custom == 'P')
             scan = tui_message(&u.screen, "ScanDisk",
                                "ScanDisk will now check the disk surface for physical problems.\n"
                                "Do you want to perform a surface scan now?",
@@ -730,7 +736,11 @@ int screen_scan(scan_job *job, const scan_options *options)
                                       : "\n\nSCANDISK /UNDO undoes the repairs, with %s.",
                      job->undo_path);
 
-        while(tui_message(&u.screen, "ScanDisk", text, "&View Log|E&xit", left != 0) == 0) view_log(&u);
+        // /CUSTOM's DriveSummary: always, never, or when there were problems.
+        char each = options->custom ? options->ini.drive_summary : 'O';
+
+        if(each == 'O' || (each == 'A' && r->errors))
+            while(tui_message(&u.screen, "ScanDisk", text, "&View Log|E&xit", left != 0) == 0) view_log(&u);
 
         result = left ? 1 : 0;
     }

@@ -87,13 +87,20 @@ AUX, which is COM1.
     host only that cluster is marked bad (FFF7h) in the FAT, the file's chain goes round it, it differs from the
     original only in the 512 bytes of the sector that could not be read, which are zero, and `fsck.fat -n` finds D:
     clean. The kernel log reports the failed reads of that sector only.
-14. **The text-mode interface.** `C:\TESTS\TUIDEMO` fills the screen with a menu bar, a blue desktop and a cyan status
+14. **SCANDISK.INI and /CUSTOM.** `C:\DOS64\SCANDISK.INI` holds ScanDisk's settings, with a comment for each. Put
+    one there, on the host, with `NumPasses=2` under `[Environment]` and `Surface=Always`, `SaveLog=Overwrite`,
+    `DriveSummary=On` and `LostClust=Delete` under `[Custom]`, and give D: a lost chain of two clusters.
+    `SCANDISK D: /CUSTOM` asks nothing: it frees the lost clusters, scans the surface, and says it found and fixed 1
+    problem. `TYPE C:\SCANDISK.LOG` shows the log it saved, with the lost clusters `(fixed)`, and `DIR D:` has no
+    `FILE0000.CHK`. Without /CUSTOM the [Custom] settings do nothing. `SCANDISK /CUSTOM /AUTOFIX` says they cannot be
+    used together.
+15. **The text-mode interface.** `C:\TESTS\TUIDEMO` fills the screen with a menu bar, a blue desktop and a cyan status
     bar. F10 highlights the bar with its letters; Down opens File, with `Open...` and its shortcut `F3`, `Print`
     greyed and a separator; Esc closes it and Alt-O opens Options. F3 shows the Open dialog, with its shadow: typing
     replaces the name, Alt-F and the arrows move in the list, Alt-R checks `Read only`, Alt-B chooses `Binary`, and
     Enter closes it; the desktop's first line then gives button 1 and what was chosen. Alt-H then A shows the About
     box; Alt-F then P a progress window that fills; Esc asks `Leave TUIDEMO?`, and Y puts the screen back as it was.
-15. `vm-power quit`.
+16. `vm-power quit`.
 
 ## Expected result
 

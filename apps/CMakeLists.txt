@@ -27,6 +27,9 @@ if(DOS64_BUILD_SDK)
                          DEPENDS sdk-program-${program})
     endforeach()
 
+    # ScanDisk's settings, beside it.
+    dos64_stage_file(FILE "${CMAKE_CURRENT_SOURCE_DIR}/scandisk/SCANDISK.INI" DESTINATION DOS64/SCANDISK.INI)
+
     # COMMAND.COM, the shell, in the root of the boot drive, where SHELL= looks by default.
     dos64_add_sdk_program(command "${CMAKE_CURRENT_SOURCE_DIR}/command" COMMAND.COM)
     dos64_stage_file(FILE "${DOS64_SDK_DIR}/programs/command/COMMAND.COM" DESTINATION COMMAND.COM
