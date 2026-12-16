@@ -31,6 +31,7 @@ add_library(dos64_shell STATIC
     src/expand.c
     src/functions.c
     src/ini.c
+    src/keys.c
     src/parse.c
     src/redirect.c
     src/select.c)
