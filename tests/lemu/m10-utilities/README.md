@@ -817,3 +817,16 @@ bottom row shows it at its right end, and what is being composed shows at the cu
 5. **Chinese, zhuyin.** `COUNTRY=088`, `CHCP 950`. Type `MD `, Ctrl+Space (`[注音]`), `5j/` shows `ㄓㄨㄥ`, Space (the
    first tone) lists `1中 2鐘 3鍾 4終 ...`; `jp6` (`ㄨㄣˊ`) takes `中` and lists `1文 2聞 3紋 ...`, and 1 types `文`.
    Ctrl+Space and Enter make `中文`. With `FEP /P`, code page 950 takes pinyin: `taiwan` lists `1太 2台 3臺 ...`.
+
+## EDIT and file names in the code page
+
+Copy files with long names to `C:\` with mtools in a UTF-8 locale: `Ñandú.txt` for code page 850, and `日本語.TXT`
+in Shift-JIS for code page 932.
+
+1. **Accented names.** After `NLSFUNC` and `CHCP 850`, `EDIT` and File > Open list `Ñandú.txt` as it is, and opening
+   it from the list puts `Ñandú.txt` in the window's title. The Open dialog's OK and Cancel sit below the lists.
+2. **Saving under an accented name.** File > Save As shows `Ñandú.txt` in File Name; four Backspaces and `2.txt`
+   save it as `Ñandú2.txt`, which View lists as `2 Ñandú2.txt` and `mdir` shows with that long name.
+3. **Kanji names.** With `COUNTRY=081`, `NLSFUNC` and `CHCP 932`, File > Open lists `日本語.TXT` and opens it, its
+   name in the title. In Save As five Backspaces take `.TXT` and `語`, and `2.TXT` saves `日本2.TXT`, an 8.3 name
+   whose bytes are the code page's (`93 FA 96 7B 32`), and the title shows it.

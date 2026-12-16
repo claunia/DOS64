@@ -1114,7 +1114,8 @@ over half of one blanks the other half, as Windows' console does; scrolling move
   character each in the UTF-8 lines; Save As and Settings name the code page. A character the code page has as a pair
   takes two cells, in its columns, the cursor and the status bar, and one the horizontal scroll or the window's edge
   would cut shows as blanks. A lead byte typed waits for the trail byte that CON gives after it, and the two are one
-  character typed.
+  character typed. File names, which are UTF-8, are shown in the code page in titles, menus, messages and the file
+  dialogs, whose name field is code page text turned back into UTF-8 when it is changed.
 
 ### D057: COMMAND reads each line as UTF-8, or in the code page where it is not UTF-8, and writes UTF-8
 
