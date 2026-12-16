@@ -323,6 +323,8 @@ procedure in [FreeDOS-based programs](#freedos-based-programs). This applies to 
       controller at 3F0h, then reading, writing, formatting tracks and media change for 360 KiB to 2.88 MiB drives
 - [ ] Floppy controller detection through the ACPI `PNP0700` device and its `_FDE` and `_FDI` methods, once AML can be
       evaluated
+- [ ] `FORMAT`: low-level formatting of floppies through the UFI and floppy controller drivers (FORMAT UNIT and track
+      formatting), with `/F:size`, `/T`, `/N`, `/1`, `/4`, `/8` and `/U`, and verifying the tracks it formats
 - [ ] NVMe driver
 - [ ] Serial port driver with interrupts and buffering for `COMn`
 - [ ] Test on real hardware with no PS/2 emulation, and record the results in TESTING.md
