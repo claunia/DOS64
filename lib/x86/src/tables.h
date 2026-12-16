@@ -24,9 +24,9 @@
  * encoded (E r/m, G reg, I immediate, J relative, M memory, O offset, S segment, C control, D debug, R register from
  * r/m, Z register in the opcode, V/W/U XMM, P/Q/N MMX) and the size (b, w, d, q, v, z, y, x, t, p); fixed operands are
  * named (AL, rAX, eAX, DX, 1, ST, STi, ES...). Flags: i64 invalid in 64-bit code, o64 only there, d64 64-bit operands
- * by default there, f64 always 64-bit there, w1 VEX.W set, w0 VEX.W clear. A mnemonic "A/B/C" is chosen by the operand
- * size (16, 32, 64), "@A/B/C" by the address size, "A~B" A for memory and B for registers, "A^B" A without W (REX.W or
- * VEX.W) and B with it.
+ * by default there, f64 always 64-bit there, w1 VEX.W set, w0 VEX.W clear, l0 VEX.L clear. A mnemonic "A/B/C" is chosen
+ * by the operand size (16, 32, 64), "@A/B/C" by the address size, "A~B" A for memory and B for registers, "A^B" A
+ * without W (REX.W or VEX.W) and B with it.
  *
  * VEX operands: H the register in VEX.vvvv (Hm only in the register form), B a general register there, L the register
  * in the immediate's high four bits, K memory with a vector of dword (Kd) or qword (Kq) indices (VSIB); x is 16 or 32

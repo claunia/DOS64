@@ -43,6 +43,22 @@ static const char *const one_source[] = {
     "EXTRACTPS", "PEXTRB",   "PEXTRW",   "PEXTRD",          "PEXTRQ",
 };
 
+/** SSE instructions whose VEX form is 128-bit only: VEX.L set makes them no instructions. */
+static const char *const only_128[] = {
+    "MOVD",      "MOVQ",      "MOVHPS",    "MOVHPD",    "MOVLPS",     "MOVLPD",  "MOVHLPS",
+    "MOVLHPS",   "PEXTRB",    "PEXTRW",    "PEXTRD",    "PEXTRQ",     "PINSRB",  "PINSRW",
+    "PINSRD",    "PINSRQ",    "EXTRACTPS", "INSERTPS",  "PHMINPOSUW", "AESIMC",  "AESKEYGENASSIST",
+    "PCMPESTRM", "PCMPESTRI", "PCMPISTRM", "PCMPISTRI", "MASKMOVDQU", "LDMXCSR", "STMXCSR",
+};
+
+static bool is_only_128(const char *name)
+{
+    for(unsigned i = 0; i < sizeof(only_128) / sizeof(only_128[0]); i++)
+        if(!strcmp(name, only_128[i])) return true;
+
+    return false;
+}
+
 static bool has_one_source(const char *name)
 {
     if(!strncmp(name, "PMOVSX", 6) || !strncmp(name, "PMOVZX", 6)) return true;
@@ -124,6 +140,14 @@ bool x86_vexify(const char *entry, char *out, size_t size)
         size_t first = strcspn(operands, ",");
 
         snprintf(result, sizeof(result), "%.*s,Hx%s", (int)first, operands, operands + first);
+    }
+
+    // l0: VEX.L must be clear.
+    if(is_only_128(base))
+    {
+        size_t n = strlen(flags);
+
+        snprintf(flags + n, sizeof(flags) - n, "%sl0", n ? "," : "");
     }
 
     snprintf(out, size, "%s|%s%s%s", vname, result, flags[0] ? "|" : "", flags);

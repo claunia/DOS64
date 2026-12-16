@@ -1346,6 +1346,7 @@ static void try_candidate(search *s, const candidate *c)
             form    = 0;
         }
 
+        if(c->vex && strstr(flags, "l0") && e.vex_l == 1) continue;
         if(form == 1 && e.mod == 3) continue;
         if(form == 2 && e.mod != 3) continue;
 

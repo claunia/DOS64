@@ -158,6 +158,8 @@ TEST(X86Assemble, Avx)
     EXPECT_EQ(assemble(64, "VPDPWUSDS XMM1,XMM2,XMM3"), (std::vector<uint8_t>{0xC4, 0xE2, 0x69, 0xD3, 0xCB}));
     EXPECT_EQ(assemble(64, "CMPNLEXADD [R9+8],R10,R11"), (std::vector<uint8_t>{0xC4, 0x42, 0xA1, 0xEF, 0x51, 0x08}));
     EXPECT_TRUE(assemble(32, "CMPBEXADD [EAX],ECX,EDX").empty());
+    EXPECT_TRUE(assemble(64, "VPEXTRW EAX,YMM2,3").empty());
+    EXPECT_EQ(assemble(64, "VPEXTRW EAX,XMM2,3"), (std::vector<uint8_t>{0xC5, 0xF9, 0xC5, 0xC2, 0x03}));
 
     // VEX.W chooses forms outside 64-bit code too.
     EXPECT_EQ(assemble(32, "VPSRLVQ XMM1,XMM2,XMM3"), (std::vector<uint8_t>{0xC4, 0xE2, 0xE9, 0x45, 0xCB}));

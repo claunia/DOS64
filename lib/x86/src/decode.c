@@ -963,6 +963,10 @@ static void decode_pass(const uint8_t *code, size_t size, uint64_t address, int 
     if(ok && d.vex && has_flag(&e, "w1") && !d.vex_w) ok = false;
     if(ok && d.vex && has_flag(&e, "w0") && d.vex_w) ok = false;
 
+    // l0: instructions that VEX.L must be clear for; qq operands are 256 bits, which it must be set for.
+    if(ok && d.vex && has_flag(&e, "l0") && d.vex_l) ok = false;
+    if(ok && d.vex && strstr(e.operands, "qq") && !d.vex_l) ok = false;
+
     // VEX.vvvv must be 1111 (no register) where the instruction has no operand there.
     if(ok && d.vex && d.vvvv && !strchr(e.operands, 'H') && !strchr(e.operands, 'B')) ok = false;
     if(ok && d.vex && d.vvvv && strstr(e.operands, "Hm") && (d.modrm >> 6) != 3) ok = false;
