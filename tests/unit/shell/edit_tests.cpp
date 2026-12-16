@@ -188,3 +188,21 @@ TEST(ShellEdit, HistoryKeys)
     EXPECT_STREQ(history.lines[1], "later");
     shell_history_free(&history);
 }
+
+TEST(ShellEdit, Replace)
+{
+    shell_editor editor{};
+
+    shell_editor_start(&editor, nullptr);
+    type(&editor, "copy au b:");
+    ASSERT_TRUE(shell_editor_replace(&editor, 5, 7, "AUTOEXEC.BAT"));
+    EXPECT_EQ(line(editor), "copy AUTOEXEC.BAT b:");
+    EXPECT_EQ(editor.cursor, 17u);
+    ASSERT_TRUE(shell_editor_replace(&editor, 5, 17, "\"Long Name.txt\""));
+    EXPECT_EQ(line(editor), "copy \"Long Name.txt\" b:");
+
+    std::string big(SHELL_EDIT_MAX, 'x');
+
+    EXPECT_FALSE(shell_editor_replace(&editor, 0, 0, big.c_str()));
+    EXPECT_EQ(line(editor), "copy \"Long Name.txt\" b:");
+}

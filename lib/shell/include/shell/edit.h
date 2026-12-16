@@ -102,6 +102,12 @@ extern "C"
     /** Puts @p text in place of the line, the cursor at its end. */
     void shell_editor_set(shell_editor *editor, const char *text);
 
+    /**
+     * Puts @p text in place of the characters from @p from to @p to, the cursor after it, as filename completion
+     * does. False when the line would be too long, leaving it as it was.
+     */
+    bool shell_editor_replace(shell_editor *editor, size_t from, size_t to, const char *text);
+
 #ifdef __cplusplus
 }
 #endif

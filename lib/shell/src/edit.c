@@ -89,6 +89,22 @@ void shell_editor_set(shell_editor *editor, const char *text)
     editor->cursor       = length;
 }
 
+bool shell_editor_replace(shell_editor *editor, size_t from, size_t to, const char *text)
+{
+    size_t length = strlen(text);
+
+    if(to > editor->length) to = editor->length;
+    if(from > to) return false;
+    if(editor->length - (to - from) + length >= SHELL_EDIT_MAX) return false;
+
+    memmove(editor->text + from + length, editor->text + to, editor->length - to + 1);
+    memcpy(editor->text + from, text, length);
+    editor->length = editor->length - (to - from) + length;
+    editor->cursor = from + length;
+
+    return true;
+}
+
 void shell_editor_start(shell_editor *editor, shell_history *history)
 {
     bool overstrike = editor->overstrike;
