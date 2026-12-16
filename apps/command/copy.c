@@ -640,7 +640,13 @@ static int copy_or_move(const char *arguments, bool move)
 
             snprintf(data.name, sizeof(data.name), "%s", sources[i]);
             state.base[0] = '\0';
+
+            // What a device sends ends at Ctrl-Z, as on DOS, unless /B asks for all of it.
+            bool ascii = state.ascii;
+
+            state.ascii = !on(&state, 'B');
             copy_file(&state, sources[i], &data);
+            state.ascii = ascii;
             continue;
         }
 
