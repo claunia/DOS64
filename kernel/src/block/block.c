@@ -152,6 +152,22 @@ block_status block_check_media(block_device *device)
     return device->operations->check_media(device);
 }
 
+block_status block_scsi(block_device *device, block_scsi_request *request)
+{
+    while(device->parent) device = device->parent;
+
+    if(!device->operations->scsi) return BLOCK_UNSUPPORTED;
+
+    if(request->cdb_length == 0 || request->cdb_length > sizeof(request->cdb)) return BLOCK_ERROR;
+
+    block_status status = device->operations->scsi(device, request);
+
+    // The command may have ejected or changed the media: the next use looks again.
+    device->media_checked = 0;
+
+    return status;
+}
+
 block_device *block_add_partition(block_device *parent, uint32_t number, uint64_t first_sector, uint64_t sectors)
 {
     if(!sectors || first_sector >= parent->sectors || sectors > parent->sectors - first_sector) return NULL;

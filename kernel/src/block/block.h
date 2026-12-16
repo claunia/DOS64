@@ -62,6 +62,28 @@ typedef enum
     BLOCK_FLUSH
 } block_operation;
 
+/** Which way a SCSI command's data goes. */
+typedef enum
+{
+    BLOCK_SCSI_NONE,
+    BLOCK_SCSI_IN,   ///< From the device.
+    BLOCK_SCSI_OUT,  ///< To the device.
+} block_scsi_direction;
+
+/** A SCSI command passed through to a device, such as an ATAPI drive. */
+typedef struct
+{
+    uint8_t              cdb[16];
+    uint8_t              cdb_length;
+    block_scsi_direction direction;
+    void                *buffer;  ///< length bytes; any kernel address.
+    uint32_t             length;
+    uint32_t             timeout;      ///< Milliseconds, or 0 for the driver's own.
+    uint32_t             transferred;  ///< Set by the driver.
+    uint8_t              status;       ///< SCSI status: 0 good, 2 check condition.
+    uint8_t              sense[18];    ///< Fixed-format sense data after a check condition.
+} block_scsi_request;
+
 typedef struct block_device block_device;
 
 /** One transfer. */
@@ -80,6 +102,9 @@ typedef struct
 
     /** Optional: checks removable media, updating media_present, sectors and generation. */
     block_status (*check_media)(block_device *device);
+
+    /** Optional: passes a SCSI command through to the device. */
+    block_status (*scsi)(block_device *device, block_scsi_request *request);
 } block_operations;
 
 struct block_device
@@ -132,6 +157,13 @@ block_status block_flush(block_device *device);
 
 /** Checks removable media; for fixed devices returns BLOCK_OK at once. */
 block_status block_check_media(block_device *device);
+
+/**
+ * Passes a SCSI command through to the device or, for a partition, its disk. BLOCK_ERROR when the command failed,
+ * with its status and sense in @p request. The media is checked again before its next use, as the command may have
+ * changed or ejected it.
+ */
+block_status block_scsi(block_device *device, block_scsi_request *request);
 
 /**
  * Creates and registers a partition of @p parent named <parent>p<number>.
