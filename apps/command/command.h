@@ -103,6 +103,9 @@ unsigned batch_parameter_count(void);
 
 bool batch_has_label(const char *name);
 
+/** A variable of the running GOSUB, which masks the environment's; NULL when there is none. */
+const char *batch_variable(const char *name, size_t length);
+
 extern const builtin batch_builtins[];
 
 // ----- Conditions

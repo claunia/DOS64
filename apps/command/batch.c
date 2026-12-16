@@ -51,10 +51,27 @@ typedef struct
     int   shift;
     bool  echo;
     bool  ended;
+    bool  returning;    ///< RETURN ends the subroutine running.
+    int   subroutines;  ///< GOSUBs running in this batch file.
 } batch;
 
 static batch *stack[MAX_DEPTH];
 static int    depth;
+
+#define MAX_GOSUB      32
+#define MAX_GOSUB_VARS 32
+
+/** A GOSUB's variables, named on its label line, which mask the environment's while it runs. */
+typedef struct
+{
+    const batch *owner;
+    int          count;
+    char        *names[MAX_GOSUB_VARS];
+    char        *values[MAX_GOSUB_VARS];
+} gosub_frame;
+
+static gosub_frame frames[MAX_GOSUB];
+static int         frame_count;
 
 /** A batch file to run in place of the current one, when one ran another without CALL. */
 static char chained_path[PATH_BYTES];
@@ -160,35 +177,45 @@ static bool next_line(batch *b, char *line, size_t size)
     return true;
 }
 
+/** Runs @p b's lines until its end, a RETURN, or a batch file that takes its place. */
+static int run_lines(batch *b)
+{
+    int  code = 0;
+    char line[LINE_MAX_BYTES];
+
+    while(!b->ended && !b->returning && !shell.exiting && next_line(b, line, sizeof(line)))
+    {
+        char *text = line;
+
+        while(*text == ' ' || *text == '\t') text++;
+
+        if(*text == ':' || !*text) continue;
+
+        if(b->echo && *text != '@')
+        {
+            show_prompt();
+            out_print("%s\n", text);
+        }
+
+        code = run_line(text);
+
+        if(chained) break;
+    }
+
+    return code;
+}
+
 /** Runs the batch file on top of the stack to its end, following chains to other batch files. */
 static int run_top(void)
 {
     int      code   = 0;
     unsigned blocks = conditional_depth();
-    char     line[LINE_MAX_BYTES];
 
     for(;;)
     {
         batch *b = stack[depth - 1];
 
-        while(!b->ended && !shell.exiting && next_line(b, line, sizeof(line)))
-        {
-            char *text = line;
-
-            while(*text == ' ' || *text == '\t') text++;
-
-            if(*text == ':' || !*text) continue;
-
-            if(b->echo && *text != '@')
-            {
-                show_prompt();
-                out_print("%s\n", text);
-            }
-
-            code = run_line(text);
-
-            if(chained) break;
-        }
+        code = run_lines(b);
 
         if(!chained) break;
 
@@ -248,8 +275,11 @@ int batch_run(const char *path, const char *arguments, bool call)
 
 // ----- Commands that act on batch files
 
-/** Where the line after label @p name (@p length bytes) starts in @p b, or -1. */
-static long find_label(const batch *b, const char *name, size_t length)
+/**
+ * Where the line after label @p name (@p length bytes) starts in @p b, or -1. @p rest, when given, receives where the
+ * label line goes on after the name.
+ */
+static long find_label(const batch *b, const char *name, size_t length, long *rest)
 {
     // Labels are found from the start of the file, whatever their case.
     for(long at = 0; at < b->length;)
@@ -265,7 +295,11 @@ static long find_label(const batch *b, const char *name, size_t length)
         if(start < end && b->text[start] == ':' && end - start - 1 >= (long)length &&
            !strncasecmp(b->text + start + 1, name, length) &&
            (start + 1 + (long)length == end || !isalnum((unsigned char)b->text[start + 1 + length])))
+        {
+            if(rest) *rest = start + 1 + (long)length;
+
             return end < b->length ? end + 1 : end;
+        }
 
         at = end + 1;
     }
@@ -286,7 +320,7 @@ bool batch_has_label(const char *name)
 {
     while(*name == ':') name++;
 
-    return depth && find_label(stack[depth - 1], name, label_length(name)) >= 0;
+    return depth && find_label(stack[depth - 1], name, label_length(name), NULL) >= 0;
 }
 
 static int cmd_goto(const char *arguments)
@@ -302,7 +336,7 @@ static int cmd_goto(const char *arguments)
     while(*arguments == ' ' || *arguments == ':') arguments++;
 
     size_t length = label_length(arguments);
-    long   at     = find_label(b, arguments, length);
+    long   at     = find_label(b, arguments, length, NULL);
 
     if(at >= 0)
     {
@@ -314,6 +348,137 @@ static int cmd_goto(const char *arguments)
     b->ended = true;
 
     return 1;
+}
+
+const char *batch_variable(const char *name, size_t length)
+{
+    if(!frame_count || !depth || frames[frame_count - 1].owner != stack[depth - 1]) return NULL;
+
+    const gosub_frame *frame = &frames[frame_count - 1];
+
+    for(int i = 0; i < frame->count; i++)
+        if(strlen(frame->names[i]) == length && !strncasecmp(frame->names[i], name, length)) return frame->values[i];
+
+    return NULL;
+}
+
+/** Names the GOSUB variables of the label line from @p rest ([name ...]) after the values in @p arguments. */
+static void name_variables(const batch *b, long rest, const char *arguments, gosub_frame *frame)
+{
+    char  names[LINE_MAX_BYTES], values[LINE_MAX_BYTES];
+    char *name_list[MAX_GOSUB_VARS], *value_list[MAX_GOSUB_VARS];
+    long  end = rest;
+
+    while(end < b->length && b->text[end] != '\n' && b->text[end] != '\r') end++;
+    while(rest < end && (b->text[rest] == ' ' || b->text[rest] == '\t')) rest++;
+
+    if(rest >= end || b->text[rest] != '[') return;
+
+    const char *close = memchr(b->text + rest, ']', (size_t)(end - rest));
+    char        list[LINE_MAX_BYTES];
+
+    if(!close) return;
+
+    snprintf(list, sizeof(list), "%.*s", (int)(close - b->text - rest - 1), b->text + rest + 1);
+
+    int count = split_arguments(list, names, sizeof(names), name_list, MAX_GOSUB_VARS, false);
+    int given = split_arguments(arguments, values, sizeof(values), value_list, MAX_GOSUB_VARS, true);
+
+    for(int i = 0; i < count; i++)
+    {
+        frame->names[frame->count]  = strdup(name_list[i]);
+        frame->values[frame->count] = strdup(i < given ? value_list[i] : "");
+
+        if(frame->names[frame->count] && frame->values[frame->count]) frame->count++;
+    }
+}
+
+static int cmd_gosub(const char *arguments)
+{
+    if(!depth)
+    {
+        err_print("Not in a batch file\n");
+        return 1;
+    }
+
+    batch *b = stack[depth - 1];
+
+    while(*arguments == ' ' || *arguments == ':') arguments++;
+
+    size_t length = label_length(arguments);
+    long   rest   = 0;
+    long   at     = find_label(b, arguments, length, &rest);
+
+    if(at < 0)
+    {
+        err_print("Label not found \"%.*s\"\n", (int)length, arguments);
+        b->ended = true;
+        return 1;
+    }
+
+    if(frame_count == MAX_GOSUB)
+    {
+        err_print("GOSUB nested too deeply\n");
+        b->ended = true;
+        return 1;
+    }
+
+    gosub_frame *frame  = &frames[frame_count++];
+    const char  *values = arguments + length;
+
+    *frame = (gosub_frame){.owner = b};
+
+    while(*values == ' ' || *values == '\t') values++;
+
+    name_variables(b, rest, values, frame);
+
+    // The subroutine has IFF blocks of its own; where it was called from goes on after it.
+    long     back   = b->at;
+    unsigned blocks = conditional_depth();
+
+    b->subroutines++;
+    b->at = at;
+
+    int code = run_lines(b);
+
+    if(b->returning)
+    {
+        b->returning = false;
+        code         = shell.exit_code;
+        b->at        = back;
+    }
+    else if(!chained)
+        b->ended = true;
+
+    b->subroutines--;
+    conditional_unwind(blocks);
+
+    for(int i = 0; i < frame->count; i++)
+    {
+        free(frame->names[i]);
+        free(frame->values[i]);
+    }
+
+    frame_count--;
+
+    return code;
+}
+
+static int cmd_return(const char *arguments)
+{
+    batch *b = depth ? stack[depth - 1] : NULL;
+
+    if(!b || !b->subroutines)
+    {
+        err_print("Missing GOSUB\n");
+        return 1;
+    }
+
+    if(*arguments) shell.exit_code = atoi(arguments) & 0xFF;
+
+    b->returning = true;
+
+    return shell.exit_code;
 }
 
 static int cmd_call(const char *arguments)
@@ -386,9 +551,11 @@ static int cmd_pause(const char *arguments)
 const builtin batch_builtins[] = {
     {  "CALL",   cmd_call},
     {"CANCEL", cmd_cancel},
+    { "GOSUB",  cmd_gosub},
     {  "GOTO",   cmd_goto},
     { "PAUSE",  cmd_pause},
     {  "QUIT",   cmd_quit},
+    {"RETURN", cmd_return},
     { "SHIFT",  cmd_shift},
     {    NULL,       NULL},
 };

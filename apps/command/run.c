@@ -52,7 +52,9 @@ static bool value_variable(void *context, const char *name, size_t length, char 
 {
     (void)context;
 
-    const char *value = env_get(name, length);
+    const char *value = batch_variable(name, length);
+
+    if(!value) value = env_get(name, length);
 
     return value && copy_value(value, out, size);
 }
