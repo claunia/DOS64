@@ -60,6 +60,8 @@ Keep the images small, ideally under 2 MiB, and compress them in the repository 
 | CD-ROM          | ATAPI on AHCI; `build/<preset>/images/dos64.iso` for ISO boot tests
 | NVMe            | Variant `nvme`: `dos64.img` on NVMe, no AHCI disk, and a controller of 512-byte and 4 KiB namespaces
 | NVMe shell      | Variant `nvme-shell`: the M9 shell suite booted from NVMe
+| USB             | Variant `usb`: no PS/2; xHCI with a keyboard, a hub with another and a flash drive
+| USB boot        | Variant `usb-boot`: `dos64.img` on a USB flash drive, no AHCI disk, no PS/2
 | Serial          | COM1, read through LEMU's serial tools
 | Display         | Standard VGA with GOP via OVMF, captured with LEMU's screenshot tool
 | Variants        | Floppy (FAT12), exFAT with ESP, NVMe, USB input and storage without PS/2, network cards

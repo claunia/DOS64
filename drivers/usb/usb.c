@@ -69,7 +69,7 @@ void usb_attach(usb_device *d)
 
     for(unsigned i = 0; usb_config_interface(d->config, d->config_length, i, &interface); i++)
     {
-        bool taken = usb_hub_probe(d, &interface) || usb_hid_probe(d, &interface);
+        bool taken = usb_hub_probe(d, &interface) || usb_hid_probe(d, &interface) || usb_storage_probe(d, &interface);
 
         if(!taken)
             klog("usb", "%s: interface %u, class %02x/%02x/%02x, has no driver", d->name, interface.number,

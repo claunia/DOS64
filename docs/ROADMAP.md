@@ -405,7 +405,7 @@ procedure in [FreeDOS-based programs](#freedos-based-programs). This applies to 
 - [x] USB enumeration, hubs (D071)
 - [x] USB HID keyboard (D071)
 - [ ] USB HID mouse
-- [ ] USB mass storage (Bulk-Only Transport) feeding the block layer
+- [x] USB mass storage (Bulk-Only Transport) feeding the block layer (D074)
 - [ ] USB floppy drives: the UFI command set over Control/Bulk/Interrupt and Bulk-Only transports, with media change
 - [ ] Floppy disk controller driver (82077AA-compatible, ISA DMA): detection through CMOS register 10h and probing the
       controller at 3F0h, then reading, writing, formatting tracks and media change for 360 KiB to 2.88 MiB drives

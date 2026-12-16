@@ -22,6 +22,17 @@ Build the uefi-debug preset. The steps say which variant of `tests/lemu/vms/run-
    (`info usb` does not show LEDs; typing after Caps Lock gives capitals). A keyboard added behind the hub with
    `device_add` types at once.
 
+4. **Mass storage.** The `usb` variant's flash drive is `usb0` in the log, `QEMU QEMU HARDDISK, disk, 64 MiB in 512
+   byte sectors`, with its partition `usb0p1` as `D:`. `TYPE D:\HELLO.TXT` prints `Hello from the USB stick`;
+   `COPY C:\DOS64.SYS D:\` and `FC /B C:\DOS64.SYS D:\DOS64.SYS` find no differences.
+5. **Drives that come and go.** `device_del stick` logs `D: usb0p1 is gone` once the next command starts, and `DIR D:`
+   finds no drive D:; if D: was the current drive, C: becomes it. A drive added later
+   (`drive_add 0 if=none,id=s2,format=raw,file=...` then `device_add usb-storage,bus=xhci.0,drive=s2,id=s2`) gets
+   the first free letter, its files intact. A disk without a partition table (made by `mkfs.fat` on the whole image)
+   gets one letter for the whole disk.
+6. **Booting from USB.** The `usb-boot` variant starts DOS64 from a USB flash drive with no AHCI disk: the log shows
+   `C: usb0p1, fixed, 55 MiB, boot drive`, and the prompt comes up.
+
 ## NVMe
 
 Start the VM with `tests/lemu/vms/run-vm.sh nvme`: it boots `dos64.img` from an NVMe drive, with no AHCI disk, and

@@ -24,6 +24,8 @@
  * entry point checks the boot information and brings the kernel up one subsystem at a time.
  */
 
+#include <part/part.h>
+
 #include "acpi/acpi.h"
 #include "arch/cpu.h"
 #include "arch/fpu.h"
@@ -168,7 +170,9 @@ __attribute__((ms_abi)) _Noreturn void kernel_entry(dos64_boot_info *info)
     {
         block_device *disk = block_get(i);
 
-        if(disk->kind == BLOCK_DISK) block_scan_partitions(disk);
+        // USB disks scanned theirs as they came.
+        if(disk->kind == BLOCK_DISK && disk->scheme == PART_SCHEME_NONE && !disk->whole_volume)
+            block_scan_partitions(disk);
     }
 
     drives_init();

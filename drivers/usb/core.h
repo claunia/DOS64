@@ -157,5 +157,6 @@ void usb_remove(usb_device *device);
 /** Class drivers: each looks at an interface and takes it when it is theirs. */
 bool usb_hub_probe(usb_device *device, const usb_interface *interface);
 bool usb_hid_probe(usb_device *device, const usb_interface *interface);
+bool usb_storage_probe(usb_device *device, const usb_interface *interface);
 
 #endif  // DOS64_DRIVERS_USB_CORE_H

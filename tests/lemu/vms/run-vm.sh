@@ -27,8 +27,10 @@
 #   floppy   boots build/<preset>/images/dos64-floppy.img, attached as a USB drive because OVMF has no floppy driver
 #   storage  boots dos64.img like disk, with the M4 test disks (see tests/lemu/m4-storage) and dos64.iso on the same
 #            AHCI controller
-#   usb      boots dos64.img like disk, without PS/2, with an xHCI controller, a USB keyboard and a hub with another
-#            keyboard (see tests/lemu/m11-hardware)
+#   usb      boots dos64.img like disk, without PS/2, with an xHCI controller, a USB keyboard, a hub with another
+#            keyboard and a flash drive, build/<preset>/lemu/usb-stick.img (64 MiB, one FAT partition), made when
+#            missing (see tests/lemu/m11-hardware)
+#   usb-boot boots dos64.img from a USB flash drive, without PS/2 and with no AHCI disk
 #   m5-floppy, m5-fat16, m5-fat32, m5-exfat, m5-cdrom
 #            boot the M5 filesystem images (see tests/lemu/m5-filesystems); m5-floppy also attaches a copy of the
 #            floppy as an AHCI disk, as the kernel has no USB driver yet
@@ -62,7 +64,7 @@ root="$(git -C "$(dirname "$0")" rev-parse --show-toplevel)"
 variant="${1:-}"
 
 if [ -z "$variant" ]; then
-    sed -n '20,57p' "$0"
+    sed -n '20,59p' "$0"
     exit 2
 fi
 
@@ -104,6 +106,24 @@ case "$variant" in
             -device ide-hd,drive=disk0,bus=ahci.0
             -device qemu-xhci,id=xhci -device usb-kbd,bus=xhci.0,port=1
             -device usb-hub,bus=xhci.0,port=2,id=hub -device usb-kbd,bus=xhci.0,port=2.1)
+
+        # A flash drive: one FAT partition with HELLO.TXT.
+        if [ ! -f "$state/usb-stick.img" ]; then
+            truncate -s 64M "$state/usb-stick.img"
+            echo 'start=2048, type=6' | sfdisk -q "$state/usb-stick.img"
+            mformat -i "$state/usb-stick.img@@1M" -T 129024 -h 16 -s 63 -v STICK ::
+            printf 'Hello from the USB stick\r\n' | mcopy -i "$state/usb-stick.img@@1M" - ::/HELLO.TXT
+        fi
+
+        args+=(-drive "if=none,id=stick,format=raw,file=$state/usb-stick.img"
+            -device usb-storage,bus=xhci.0,port=3,drive=stick,id=stick)
+        ;;
+    usb-boot)
+        # Started from a USB flash drive, with no disk on AHCI.
+        args+=(-machine q35,i8042=off
+            -drive "if=none,id=disk0,format=raw,file=$images/dos64.img"
+            -device qemu-xhci,id=xhci -device usb-kbd,bus=xhci.0
+            -device usb-storage,bus=xhci.0,drive=disk0,bootindex=0)
         ;;
     cdrom)
         args+=(-drive "if=none,id=cd0,format=raw,media=cdrom,readonly=on,file=$images/dos64.iso"
