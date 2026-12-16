@@ -303,7 +303,9 @@ procedure in [FreeDOS-based programs](#freedos-based-programs). This applies to 
 - [x] `SCANDISK`: exFAT repairs in `fs_check`, and DOS64's short name files (D016) checked against their
       directories and brought up to date
 - [x] `SCANDISK`: marking the clusters the surface scan cannot read as bad, and moving what files had in them
-- [ ] `XCOPY`
+- [x] `XCOPY`
+- [ ] `XCOPY`: `/Z` resumes a copy that was cut off, as Windows NT's restartable mode does; it only shows how far
+      each file is for now
 - [ ] `DELTREE`
 - [ ] `MORE`, `FIND`, `SORT`, `FC`
 - [x] `MEM`: reports DOS64 memory, TSRs and drivers (D045)

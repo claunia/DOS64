@@ -238,3 +238,42 @@ The shell's ATTRIB is internal, so these steps run `ATTRIB.EXE`.
 4. **Errors.** `ATTRIB.EXE NOTHING.XYZ` says `File not found - NOTHING.XYZ` with ERRORLEVEL 1, `ATTRIB.EXE +Q X`
    `Parameter format not correct - +Q`, and `ATTRIB.EXE /X` `Invalid switch - /X`.
 5. **The internal ATTRIB still works.** `ATTRIB -R ONE.TXT` and `ATTRIB` list in 4DOS's form (`___A_  C:\T\ONE.TXT`).
+
+## XCOPY
+
+The XCOPY, DELTREE and REPLACE steps use a tree made on the host in the system partition of a copy of `dos64.img`
+(at offset 1 MiB, with mtools) before the `disk` variant starts: `C:\SRC` with `Long File Name.txt`, `A.TXT`,
+`RO.TXT` (read-only), `HID.TXT` (hidden), `SYS.DAT` (system) and `X.BAK` (archive attribute cleared); the
+directories `Sub Directory` (with `A.TXT` and `Deeper\Deep note.txt`), `EMPTY`, `OBJ` (with `MAIN.O`) and `HIDDIR`
+(hidden, with `IN.TXT`); and `C:\EXCL.LST` holding the line `\obj\`. `ECHO %?` shows each exit code.
+
+1. **A tree.** `XCOPY C:\SRC C:\D1\ /S /E` says `Reading source file(s)...`, lists the seven files that are neither
+   hidden nor system as `C:\SRC\...`, long names included, and `7 File(s) copied`; exit code 0. `DIR /S /A /B C:\D1`
+   has `EMPTY` too, and no `HID.TXT`, `SYS.DAT` or `HIDDIR`. The copy of `RO.TXT` is not read-only, and the copies
+   have their sources' dates.
+2. **/H /K /I.** `XCOPY C:\SRC C:\D2 /S /H /K /I` copies ten files without asking, and `ATTRIB /S C:\D2\*.*` shows
+   `HID.TXT` hidden, `SYS.DAT` system, `RO.TXT` read-only and `X.BAK` without the archive attribute.
+3. **Nothing to copy.** `XCOPY C:\SRC\*.ZZZ C:\D3\` says `File not found - C:\SRC\*.ZZZ` and `0 File(s) copied`;
+   exit code 1.
+4. **/L /F.** `XCOPY C:\SRC\*.TXT C:\D4\ /L /F` lists `C:\SRC\A.TXT -> C:\D4\A.TXT` and the others and `3 File(s)`;
+   `C:\D4` is not made.
+5. **/T /E and /EXCLUDE:.** `XCOPY C:\SRC C:\D5\ /T /E` makes only the directories, empty ones included.
+   `XCOPY C:\SRC C:\D6\ /S /EXCLUDE:C:\EXCL.LST` copies six files and nothing of `OBJ`.
+6. **/M and /A.** `XCOPY C:\SRC\*.* C:\D7\ /M` copies the three visible files with the archive attribute and clears
+   it on the sources; `XCOPY C:\SRC\*.* C:\D8\ /A` then finds none (exit code 1).
+7. **Errors.** `XCOPY C:\SRC C:\SRC\IN\ /S` says `Cannot perform a cyclic copy`, `XCOPY C:\SRC C:\X /J` says
+   `Invalid switch - /J`, `XCOPY C:\SRC C:\X\ /D:13-45-2020` says `Invalid date`: exit code 4 each.
+   `XCOPY C:\SRC\A.TXT C:\SRC\ /Y` says `File cannot be copied onto itself` (4).
+8. **Updating.** `XCOPY C:\SRC\*.* C:\D1\ /U /Y /Q` copies only the four files `C:\D1` has; `XCOPY C:\SRC\*.* C:\D1\
+   /D /Y` copies none, as none is newer. `XCOPY C:\SRC C:\D9\ /S /N` gives the copies short names: `SUBDIR~1`,
+   `LONGFI~1.TXT` and `SUBDIR~1\DEEPER\DEEPNO~1.TXT`.
+9. **Renaming, read-only targets, COPYCMD.** `XCOPY C:\SRC\*.TXT C:\D10\*.OLD /I /V` makes `A.OLD`,
+   `Long File Name.OLD` and `RO.OLD`. After `ATTRIB +R C:\D10\A.OLD`, `XCOPY C:\SRC\A.TXT C:\D10\A.OLD /Y` says
+   `Access denied - C:\D10\A.OLD` (exit code 5), and with `/R` it copies. With `/C` an access denied file is
+   reported and the rest are copied (exit code 5). After `SET COPYCMD=/Y` XCOPY overwrites without asking.
+10. **Questions.** At the prompt, `XCOPY SRC\A.TXT NEWNAME.TXT` asks `Does NEWNAME.TXT specify a file name`, `or
+    directory name on the target`, `(F = file, D = directory)?`; F copies it as that file. Run again, it asks
+    `Overwrite C:\NEWNAME.TXT (Yes/No/All)?`; N leaves it. `XCOPY SRC\*.TXT ND /P` asks D or F, then
+    `SRC\A.TXT (Y/N)?` for each file. `XCOPY SRC\*.TXT ND /W` says `Press any key to begin copying file(s)`, and
+    All at the overwrite question copies the rest without asking. Ctrl-C at a question shows `^C` and ends XCOPY with
+    exit code 2.

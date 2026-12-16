@@ -785,6 +785,14 @@ them back to the same volume, locked, after checking it is where it was, and del
 information. The clusters the surface scan cannot read are given to a second check, which moves what files had in
 them and marks them bad.
 
+### D042: FreeDOS utilities under GPL-2.0-only are rewritten, not ported
+
+2026-12-16. Refines D009. A FreeDOS program licensed GPL-2.0-only cannot be combined in one executable with DOS64's
+GPL-3.0-or-later libraries (lib/copy, lib/shell, lib/tui and the rest), which the utilities share. Such a program is
+therefore not imported and ported; DOS64 writes its own, using the FreeDOS program's documentation only to see what
+it adds over the MS-DOS, PC-DOS and DR-DOS originals. XCOPY and REPLACE (both GPL-2.0-only) are the first; DELTREE,
+GPL-2.0-or-later but written in 16-bit assembly, is rewritten under D009's step 4 instead.
+
 ### D044: SUBST drives are kept by the kernel and resolved to their host's paths
 
 2026-12-16. A SUBST drive is an entry of the kernel's drive table that names a directory of another drive, its host,
