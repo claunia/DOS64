@@ -41,13 +41,75 @@
 
 // ----- Switches
 
+static shell_stamp stamp(const dos64_time *t)
+{ return (shell_stamp){t->year, t->month, t->day, t->hour, t->minute, t->second}; }
+
+bool ranges_strip(const char *text, char *out, size_t size, shell_ranges *ranges, bool *found)
+{
+    dos64_time t     = {0};
+    size_t     n     = 0;
+    char       quote = 0;
+
+    dos64_get_time(&t);
+
+    shell_stamp now = stamp(&t);
+
+    for(const char *p = text; *p;)
+    {
+        if(quote)
+        {
+            if(*p == quote) quote = 0;
+        }
+        else if(*p == '"')
+            quote = '"';
+        else if(p[0] == '/' && p[1] == '[')
+        {
+            size_t used;
+
+            if(!shell_range_parse(p, &now, ranges, &used))
+            {
+                err_print("Invalid range \"%.*s\"\n", (int)strcspn(p, "] \t"), p);
+                return false;
+            }
+
+            *found = true;
+            p += used;
+            continue;
+        }
+
+        if(n + 1 < size) out[n++] = *p;
+
+        p++;
+    }
+
+    out[n] = '\0';
+    return true;
+}
+
+bool ranges_match(const shell_ranges *ranges, const dos64_find_data *data)
+{
+    shell_range_file file = {data->name,
+                             data->short_name,
+                             data->info.size,
+                             stamp(&data->info.modified),
+                             stamp(&data->info.accessed),
+                             stamp(&data->info.created)};
+
+    return shell_range_match(ranges, &file);
+}
+
 int command_line(const char *arguments, char *storage, size_t size, char **argv, int max, switches *found)
 {
     char *all[MAX_ARGUMENTS];
-    int   count = split_arguments(arguments, storage, size, all, MAX_ARGUMENTS, true);
-    int   kept  = 0;
+    char  text[LINE_MAX_BYTES];
 
     memset(found, 0, sizeof(*found));
+
+    // Ranges first: they may hold blanks.
+    if(!ranges_strip(arguments, text, sizeof(text), &found->ranges, &found->has_ranges)) text[0] = '\0';
+
+    int count = split_arguments(text, storage, size, all, MAX_ARGUMENTS, true);
+    int kept  = 0;
 
     for(int i = 0; i < count; i++)
     {
@@ -101,6 +163,7 @@ bool has_switch(const switches *found, char letter) { return strchr(found->lette
 bool selection_from_switches(const switches *found, file_selection *selection)
 {
     if(found->has_description) selection->description = found->description;
+    if(found->has_ranges) selection->ranges = &found->ranges;
 
     if(!found->has_attributes) return true;
 
@@ -215,6 +278,8 @@ static bool add_match(match_list *list, const dos64_find_data *data)
 static bool selected(const file_selection *selection, const dos64_find_data *data)
 {
     uint8_t attributes = data->info.attributes;
+
+    if(selection->ranges && !ranges_match(selection->ranges, data)) return false;
 
     if(selection->selected) return shell_attributes_match(&selection->attributes, attributes);
 

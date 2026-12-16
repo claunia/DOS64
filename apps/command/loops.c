@@ -113,10 +113,11 @@ typedef struct
     int            code;
 
     // /F
-    bool     parse;
-    unsigned skip;
-    char     eol;
-    char     delims[32];
+    bool         parse;
+    unsigned     skip;
+    char         eol;
+    char         delims[32];
+    shell_ranges ranges;
 
     struct
     {
@@ -521,6 +522,31 @@ static int cmd_for(const char *arguments)
 
     if(!state) return 1;
 
+    // Ranges come straight after FOR, and apply to the files of its set.
+    for(;;)
+    {
+        while(*at == ' ' || *at == '\t') at++;
+
+        if(at[0] != '/' || at[1] != '[') break;
+
+        dos64_time  t = {0};
+        size_t      used;
+        shell_stamp now;
+
+        dos64_get_time(&t);
+        now = (shell_stamp){t.year, t.month, t.day, t.hour, t.minute, t.second};
+
+        if(!shell_range_parse(at, &now, &state->ranges, &used))
+        {
+            err_print("Invalid range \"%.*s\"\n", (int)strcspn(at, "] \t"), at);
+            free(state);
+            return 1;
+        }
+
+        state->selection.ranges = &state->ranges;
+        at += used;
+    }
+
     state->slash_splits = true;
     state->jumps        = batch_jumps();
 
@@ -533,7 +559,7 @@ static int cmd_for(const char *arguments)
 
         at = next;
 
-        if(word[1] == '[') continue;  // Ranges are not done yet.
+        if(word[1] == '[') continue;  // Taken out with the others before.
 
         switch(toupper((unsigned char)word[1]))
         {

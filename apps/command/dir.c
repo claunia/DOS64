@@ -55,6 +55,8 @@ typedef struct
     bool             reverse_all;
     bool             ordered;  ///< /O was given.
     bool             by_description;
+    bool             has_ranges;
+    shell_ranges     ranges;
     char             description[128];  ///< /I: the wildcards descriptions must match.
 } dir_options;
 
@@ -442,6 +444,8 @@ static bool wanted(const dir_options *options, const dos64_find_data *data)
     bool dots = !strcmp(data->name, ".") || !strcmp(data->name, "..");
 
     if(dots) return !options->hide_dots && !options->bare && !options->full;
+
+    if(options->has_ranges && !ranges_match(&options->ranges, data)) return false;
 
     if(options->selected) return shell_attributes_match(&options->select, data->info.attributes);
 
@@ -867,13 +871,16 @@ static bool read_switches(dir_options *o, const char *text)
 
 static int cmd_dir(const char *arguments)
 {
-    char      storage[LINE_MAX_BYTES];
+    char      storage[LINE_MAX_BYTES], text[LINE_MAX_BYTES];
     char     *argv[MAX_NAMES];
-    int       argc  = split_arguments(arguments, storage, sizeof(storage), argv, MAX_NAMES, true);
     dir_state state = {0};
     int       names = 0;
 
     defaults(&state.options);
+
+    if(!ranges_strip(arguments, text, sizeof(text), &state.options.ranges, &state.options.has_ranges)) return 1;
+
+    int argc = split_arguments(text, storage, sizeof(storage), argv, MAX_NAMES, true);
 
     // The switches before a name apply to it and to those after it.
     for(int i = 0; i < argc && !state.stop; i++)

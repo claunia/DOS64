@@ -34,6 +34,7 @@
 #include <dos64/dos64.h>
 #include <shell/edit.h>
 #include <shell/parse.h>
+#include <shell/ranges.h>
 #include <shell/select.h>
 
 #define LINE_MAX_BYTES 4096
@@ -274,11 +275,13 @@ extern const builtin conditional_builtins[];
 /** The switches of a command: their letters, upper case, and the values of /A: and /I. */
 typedef struct
 {
-    char letters[32];
-    char attributes[16];
-    bool has_attributes;
-    char description[128];
-    bool has_description;
+    char         letters[32];
+    char         attributes[16];
+    bool         has_attributes;
+    char         description[128];
+    bool         has_description;
+    shell_ranges ranges;  ///< /[s...], /[d...], /[t...] and /[!...].
+    bool         has_ranges;
 } switches;
 
 /** Splits a command's arguments, taking out its switches. The arguments that are left. */
@@ -288,14 +291,24 @@ bool has_switch(const switches *found, char letter);
 /** Which files a name selects. */
 typedef struct
 {
-    shell_attributes attributes;  ///< /A:'s selection, when selected.
-    bool             selected;
-    bool             hidden;       ///< Hidden and system files too, without /A:.
-    bool             directories;  ///< Directories too, without /A:.
-    bool             recurse;      ///< /S: in the subdirectories too.
-    bool             contents;     ///< A directory named alone means the files in it.
-    const char      *description;  ///< /I: only files whose description matches these wildcards.
+    shell_attributes    attributes;  ///< /A:'s selection, when selected.
+    bool                selected;
+    bool                hidden;       ///< Hidden and system files too, without /A:.
+    bool                directories;  ///< Directories too, without /A:.
+    bool                recurse;      ///< /S: in the subdirectories too.
+    bool                contents;     ///< A directory named alone means the files in it.
+    const char         *description;  ///< /I: only files whose description matches these wildcards.
+    const shell_ranges *ranges;       ///< Only files in these ranges, or NULL.
 } file_selection;
+
+/**
+ * Takes the ranges out of a command's text, into @p ranges (@p found set when there were any), leaving the rest in
+ * @p out. False after saying why a range is not valid.
+ */
+bool ranges_strip(const char *text, char *out, size_t size, shell_ranges *ranges, bool *found);
+
+/** Whether a file found is in the ranges. */
+bool ranges_match(const shell_ranges *ranges, const dos64_find_data *data);
 
 /** Fills in /A:'s selection; false after saying why when it is not valid. */
 bool selection_from_switches(const switches *found, file_selection *selection);

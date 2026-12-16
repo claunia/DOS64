@@ -63,6 +63,7 @@ add_executable(command
     "${shell_library}/src/ini.c"
     "${shell_library}/src/keys.c"
     "${shell_library}/src/parse.c"
+    "${shell_library}/src/ranges.c"
     "${shell_library}/src/redirect.c"
     "${shell_library}/src/select.c")
 target_include_directories(command PRIVATE "${shell_library}/include" "${CMAKE_CURRENT_SOURCE_DIR}")
