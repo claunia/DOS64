@@ -92,8 +92,9 @@ if(DOS64_SDK_BOOTSTRAP)
     # Building the runtimes themselves: there is nothing to link a test program with yet.
     set(CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY)
 else()
-    set(CMAKE_C_STANDARD_LIBRARIES_INIT "-lc -lm -ldos64 -lclang_rt.builtins-x86_64")
-    set(CMAKE_CXX_STANDARD_LIBRARIES_INIT "-lc++ -lc++abi -lunwind -lc -lm -ldos64 -lclang_rt.builtins-x86_64")
+    # Programs and DLLs get the runtime libraries from the platform's link rules; drivers do not.
+    set(DOS64_C_LIBRARIES "-lc -lm -ldos64 -lclang_rt.builtins-x86_64")
+    set(DOS64_CXX_LIBRARIES "-lc++ -lc++abi -lunwind ${DOS64_C_LIBRARIES}")
 endif()
 
 set(CMAKE_FIND_ROOT_PATH "${DOS64_SYSROOT}")

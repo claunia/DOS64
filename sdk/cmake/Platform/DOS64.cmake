@@ -29,15 +29,20 @@ set(CMAKE_DL_LIBS "")
 
 set_property(GLOBAL PROPERTY TARGET_SUPPORTS_SHARED_LIBS TRUE)
 
-# Programs start with crt1.o and DLLs with dllcrt1.o, from the C library.
+# Programs start with crt1.o and DLLs with dllcrt1.o, from the C library, and both link the runtime libraries.
+# MODULE libraries are drivers: they start at DriverEntry, import from the kernel through dos64krnl.lib, and get
+# neither the C library, which makes syscalls and uses the vector registers, nor its start-up code.
+set(CMAKE_SHARED_MODULE_SUFFIX ".sys")
 
 foreach(lang C CXX)
     string(CONCAT CMAKE_${lang}_LINK_EXECUTABLE
                   "<CMAKE_${lang}_COMPILER> <FLAGS> <CMAKE_${lang}_LINK_FLAGS> <LINK_FLAGS> -Wl,--entry,dos64_start "
-                  "${DOS64_SYSROOT}/lib/crt1.o <OBJECTS> -o <TARGET> <LINK_LIBRARIES>")
+                  "${DOS64_SYSROOT}/lib/crt1.o <OBJECTS> -o <TARGET> <LINK_LIBRARIES> ${DOS64_${lang}_LIBRARIES}")
     string(CONCAT CMAKE_${lang}_CREATE_SHARED_LIBRARY
                   "<CMAKE_${lang}_COMPILER> <CMAKE_SHARED_LIBRARY_${lang}_FLAGS> <LANGUAGE_COMPILE_FLAGS> <LINK_FLAGS> "
                   "-shared -Wl,--entry,dos64_dll_start ${DOS64_SYSROOT}/lib/dllcrt1.o -o <TARGET> "
-                  "-Wl,--out-implib,<TARGET_IMPLIB> <OBJECTS> <LINK_LIBRARIES>")
-    set(CMAKE_${lang}_CREATE_SHARED_MODULE "${CMAKE_${lang}_CREATE_SHARED_LIBRARY}")
+                  "-Wl,--out-implib,<TARGET_IMPLIB> <OBJECTS> <LINK_LIBRARIES> ${DOS64_${lang}_LIBRARIES}")
+    string(CONCAT CMAKE_${lang}_CREATE_SHARED_MODULE
+                  "<CMAKE_${lang}_COMPILER> <LANGUAGE_COMPILE_FLAGS> <LINK_FLAGS> -shared -Wl,--entry,DriverEntry "
+                  "-Wl,--subsystem,native -o <TARGET> <OBJECTS> <LINK_LIBRARIES> ${DOS64_SYSROOT}/lib/dos64krnl.lib")
 endforeach()

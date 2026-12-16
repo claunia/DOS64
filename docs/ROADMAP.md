@@ -188,7 +188,7 @@ throws and catches an exception.
 - [x] `lib/config` parser with unit tests: directives, comments, case-insensitivity
 - [x] `FILES`, `BUFFERS`, `LASTDRIVE`, `BREAK`, `STACKS`, `DOS` (the last two ignored)
 - [x] `SET`, `COUNTRY`, `NUMLOCK`, `SWITCHES`
-- [ ] Kernel import library `dos64krnl.lib`: the functions the kernel exports to drivers, and a sample loadable driver
+- [x] Kernel import library `dos64krnl.lib`: the functions the kernel exports to drivers, and a sample loadable driver
 - [ ] `DEVICE` and `DEVICEHIGH`: load PE32+ `.SYS` drivers
 - [ ] `DEVLOAD`: loads a `.SYS` driver from the command line after boot, with its arguments, through a driver loading
       syscall that `DEVICE` shares; block drivers get the next free drive letters, character devices their names
