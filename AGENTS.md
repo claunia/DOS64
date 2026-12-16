@@ -152,8 +152,8 @@ how MS-DOS did something (data structures, algorithms, edge cases, messages). Th
 DOS64.
 
 The 4DOS sources released under an MIT-style license (4DOS 7.50.1 and 8.00) may be read in the same way, to learn
-how 4DOS behaves (commands, switches, syntax, messages, edge cases). Their code is not used until the whole license
-has been checked and decided on (decision D032).
+how 4DOS behaves (commands, switches, syntax, messages, edge cases). Their code is never used: their license is not
+compatible with GPL-3.0-or-later (decision D032).
 
 ### Third-party code
 

@@ -203,9 +203,8 @@ throws and catches an exception.
 
 ## M9. 4DOS-compatible shell (`COMMAND.COM`)
 
-Before starting, check this command list against the 4DOS 7.50 and 8.00 documentation and fix any differences in this
-file. The 4DOS sources released under an MIT-style license may be read as a reference for behaviour (decision D032);
-their code is not used.
+The command list below was checked against the command table of the 4DOS 8.00 sources (`CMDS.C`). Those sources
+may be read as a reference for behaviour, switches and messages (decision D032); their code is not used.
 
 ### Core
 
@@ -252,8 +251,10 @@ their code is not used.
 - [ ] `LH`/`LOADHIGH`, `LOADBTM`, `SWAPPING` (accepted; meaningful where possible)
 - [ ] `PATH`, `PROMPT` (all 4DOS prompt metacharacters)
 - [ ] `TOUCH`
-- [ ] `FUNCTION`, `UNFUNCTION`: user-defined functions, which 4DOS 7.50 added (check the details against its
-      documentation, which the command list above has not been checked against yet)
+- [ ] `FUNCTION`, `UNFUNCTION`: user-defined functions
+- [ ] `SETERROR`, `WHICH`, `TRANSIENT`, `COUNTRY`, `IDLE`
+- [ ] `EJECTMEDIA`, `CLOSETRAY`, `LOCK`, `UNLOCK`
+- [ ] `START`, `TITLE` (4DOS's commands for Windows sessions: accepted, explaining what DOS64 does instead)
 
 **Exit criteria:** a LEMU scenario runs a batch test suite under `tests/lemu/shell/` that touches every internal
 command, and its output matches the expected transcript.

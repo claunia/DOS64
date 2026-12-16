@@ -707,5 +707,6 @@ letters.
 
 2026-12-16. Rex Conn released the 4DOS sources (4DOS 7.50.1, then 8.00) under an MIT-style license. Like the
 MIT-licensed MS-DOS sources, they may be read to learn how 4DOS behaves: its command list, switches, parsing rules,
-messages and edge cases, so that `COMMAND.COM` matches it. Their code is not copied into DOS64 until the whole
-license, conditions included, has been read and decided on; until then the shell stays DOS64's own code.
+messages and edge cases, so that `COMMAND.COM` matches it. Their code is not copied into DOS64: the license forbids
+use in a commercial product without Rex Conn's written permission, which GPL-3.0-or-later cannot carry, and most of it
+is 16-bit assembly besides.
