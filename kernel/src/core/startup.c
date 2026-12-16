@@ -32,6 +32,7 @@
 #include "block/bcache.h"
 #include "console/con.h"
 #include "console/keyboard.h"
+#include "core/drivers.h"
 #include "core/log.h"
 #include "core/startup.h"
 #include "core/syscall.h"
@@ -231,6 +232,34 @@ static bool apply(void *context, const config_line *line)
             }
 
             break;
+        case CONFIG_DEVICE:
+        {
+            // The driver's path, then what it is given.
+            size_t path_length = 0;
+
+            while(path_length < line->value_length && line->value[path_length] != ' ' &&
+                  line->value[path_length] != '\t')
+                path_length++;
+
+            size_t from = path_length;
+
+            while(from < line->value_length && (line->value[from] == ' ' || line->value[from] == '\t')) from++;
+
+            char path[260], arguments[256], canonical[260];
+            int  drive;
+
+            copy_value(path, sizeof(path), line->value, path_length);
+            copy_value(arguments, sizeof(arguments), line->value + from, line->value_length - from);
+
+            if(!path_length || vfs_resolve(path, &drive, canonical, sizeof(canonical)) != FS_OK ||
+               driver_load(canonical, arguments) != 0)
+            {
+                say("Bad or missing %s", path);
+                error_at(line);
+            }
+
+            break;
+        }
         case CONFIG_STACKS:
         case CONFIG_DOS:
             // Nothing to do in a 64-bit system: there are no interrupt stacks to give, nor memory below 1 MiB.
