@@ -59,11 +59,15 @@ AUX, which is COM1.
     `1 error found. Run SCANDISK D: to correct it.` and code 1.
 11. **SCANDISK.** On the same disk, with a FAT16 drive D: and an exFAT drive E:, damage D: on the host with the VM
     stopped: a chain of two clusters in both FATs that no file holds, a cluster changed in the second FAT only, and a
-    `?` in the short name of a directory. `SCANDISK D: E: /NOSUMMARY` lists the boot sector, file allocation tables,
-    directory structure, file system and free space of each drive: D: has one problem in the tables (`FAT copies
-    that differ`), one in the directories (`D:\S?B has a character DOS forbids in its short name`) and one in the
-    free space (lost clusters, `2 lost allocation units in 1 chains.`), and SCANDISK says it cannot repair them yet;
-    E: is all OK. It ends with code 1. Unit tests check much more (`FsCheck`), including the images Linux's tools make.
+    `?` in the short name of a directory. `SCANDISK D:` shows DOS64 ScanDisk's screen: the areas of drive D:, each
+    ticked once checked, the Pause, More Info and Exit buttons, and the percent done with its yellow bar. It asks
+    whether to scan the surface; `Y` opens the Surface Scan window, whose map of the clusters turns yellow as it is
+    read, beside the counts of clusters, examined and bad, and the legend. It then says it found 3 problems, which it
+    cannot repair yet, in red; View Log lists `The volume has FAT copies that differ`, `D:\S?B has a character DOS
+    forbids in its short name` and the lost clusters, with the totals; Exit puts the screen back. With the output
+    redirected, `SCANDISK E: /SURFACE /NOSUMMARY > C:\SD.TXT` writes a report instead: every area OK, the surface
+    scan OK, and `ScanDisk found no problems on drive E:.` Unit tests check much more (`FsCheck`), including the
+    images Linux's tools make.
 12. **The text-mode interface.** `C:\TESTS\TUIDEMO` fills the screen with a menu bar, a blue desktop and a cyan status
     bar. F10 highlights the bar with its letters; Down opens File, with `Open...` and its shortcut `F3`, `Print`
     greyed and a separator; Esc closes it and Alt-O opens Options. F3 shows the Open dialog, with its shadow: typing

@@ -18,36 +18,25 @@
  */
 /**
  * @file scandisk.c
- * @brief SCANDISK: checks FAT and exFAT volumes as thoroughly as fsck does, area by area.
+ * @brief SCANDISK: checks FAT and exFAT volumes as thoroughly as fsck does, and scans their surface.
  *
- * SCANDISK goes through the areas MS-DOS's did, in its order: the boot sector, the file allocation tables, the
- * directory structure, the file system and the free space, and lists the problems of each, from lib/fs's fs_check.
- * Repairs, their undo file, the surface scan and the full-screen interface are the next task of the roadmap; until
- * then SCANDISK checks only, as with /CHECKONLY.
+ * SCANDISK goes through the areas MS-DOS's did, in its order: the media descriptor (the boot sector), the file
+ * allocation tables, the directory structure, the file system, the free space and the surface scan, with lib/fs's
+ * fs_check and fs_surface_open. On the console it shows MS-DOS ScanDisk's screens, in screen.c; with its output
+ * redirected it writes a report instead. Repairs and their undo file are the next task of the roadmap.
  */
 
 #include <ctype.h>
-#include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
+#include <unistd.h>
 
-#include <dos64/dos64.h>
-#include <fs/check.h>
+#include "scandisk.h"
 
-#define MAX_LISTED 64
-
-static const char *const area_names[FS_AREA_COUNT] = {"Boot sector", "File allocation tables", "Directory structure",
-                                                      "File system", "Free space"};
-
-typedef struct
-{
-    int      drive;  ///< 1 for A:.
-    char     letter;
-    char    *lines[FS_AREA_COUNT][MAX_LISTED];
-    unsigned listed[FS_AREA_COUNT];
-} scan_job;
+const char *const area_names[FS_AREA_COUNT] = {"Media descriptor", "File allocation tables", "Directory structure",
+                                               "File system", "Free space"};
 
 static bool read_sectors(void *context, uint64_t sector, uint32_t count, void *buffer)
 {
@@ -57,8 +46,41 @@ static bool read_sectors(void *context, uint64_t sector, uint32_t count, void *b
     return dos64_ioctl(job->drive, DOS64_IOCTL_READ_SECTORS, (uint64_t)&request) >= 0;
 }
 
-/** Keeps a problem to list under its area. */
-static void problem(void *context, fs_check_area area, const char *path, const char *text)
+bool job_open(scan_job *job, int drive, const char **why)
+{
+    memset(job, 0, sizeof(*job));
+    job->drive  = drive;
+    job->letter = (char)('A' + drive - 1);
+
+    if(dos64_ioctl(drive, DOS64_IOCTL_DISK_INFO, (uint64_t)&job->info) < 0)
+    {
+        *why = "Invalid drive specification";
+        return false;
+    }
+
+    if(job->info.kind == DOS64_DRIVE_CDROM)
+    {
+        *why = "ScanDisk cannot check a CD-ROM drive";
+        return false;
+    }
+
+    job->device = (fs_device){.sector_size = job->info.sector_size,
+                              .sectors     = job->info.sectors,
+                              .read_only   = true,
+                              .read        = read_sectors,
+                              .context     = job,
+                              .allocate    = malloc,
+                              .free        = free};
+    return true;
+}
+
+void job_close(scan_job *job)
+{
+    for(int area = 0; area < FS_AREA_COUNT; area++)
+        for(unsigned i = 0; i < job->listed[area]; i++) free(job->lines[area][i]);
+}
+
+void job_problem(void *context, fs_check_area area, const char *path, const char *text)
 {
     scan_job *job = context;
 
@@ -77,7 +99,7 @@ static void problem(void *context, fs_check_area area, const char *path, const c
     job->lines[area][job->listed[area]++] = line;
 }
 
-static const char *grouped(unsigned long long value, char *text, size_t size)
+const char *grouped(unsigned long long value, char *text, size_t size)
 {
     char   digits[32];
     size_t length = (size_t)snprintf(digits, sizeof(digits), "%llu", value), n = 0;
@@ -93,7 +115,44 @@ static const char *grouped(unsigned long long value, char *text, size_t size)
     return text;
 }
 
-static void summary(const scan_job *job, const fs_check_report *r)
+uint32_t surface_read(scan_job *job, surface_state *state, uint32_t first, uint32_t count)
+{
+    static uint8_t    buffer[256 * 4096];
+    const fs_surface *s       = &state->surface;
+    uint32_t          sectors = s->cluster_sectors, bad = 0;
+    uint32_t          per = (uint32_t)(sizeof(buffer) / job->info.sector_size / sectors);
+
+    if(!per) per = 1;
+
+    for(uint32_t at = 0; at < count; at += per)
+    {
+        uint32_t n      = count - at < per ? count - at : per;
+        uint64_t sector = s->data_start + (uint64_t)(first + at - 2) * sectors;
+
+        if(n * sectors * job->info.sector_size <= sizeof(buffer) && read_sectors(job, sector, n * sectors, buffer))
+        {
+            state->examined += n;
+            continue;
+        }
+
+        // One cluster at a time, to find the ones that cannot be read.
+        for(uint32_t i = 0; i < n; i++)
+        {
+            uint64_t start = s->data_start + (uint64_t)(first + at + i - 2) * sectors;
+
+            if(sectors * job->info.sector_size > sizeof(buffer) || !read_sectors(job, start, sectors, buffer)) bad++;
+
+            state->examined++;
+        }
+    }
+
+    state->bad_found += bad;
+    return bad;
+}
+
+// ----- The report, when the output is not the console
+
+static void summary(const fs_check_report *r)
 {
     char               a[32], b[32];
     unsigned long long unit = r->cluster_size;
@@ -112,56 +171,32 @@ static void summary(const scan_job *job, const fs_check_report *r)
     printf("%15s bytes in each allocation unit\n", grouped(unit, a, sizeof(a)));
     printf("%15s total allocation units on disk\n", grouped(r->clusters, a, sizeof(a)));
     printf("%15s available allocation units on disk\n", grouped(r->free_clusters, a, sizeof(a)));
-    (void)job;
 }
 
-/** Checks one drive: 0 when it has no problems, 1 when it has, 2 when it cannot be checked. */
-static int scan(int drive, bool show_summary)
+static int report_scan(scan_job *job, const scan_options *options)
 {
-    scan_job        job = {.drive = drive, .letter = (char)('A' + drive - 1)};
-    dos64_disk_info info;
+    fs_check_callbacks callbacks = {.problem = job_problem, .context = job};
+    fs_check_report   *r         = &job->report;
 
-    if(dos64_ioctl(drive, DOS64_IOCTL_DISK_INFO, (uint64_t)&info) < 0)
-    {
-        printf("Invalid drive specification - %c:\n", job.letter);
-        return 2;
-    }
+    printf("\nScanDisk is checking drive %c:\n\n", job->letter);
 
-    if(info.kind == DOS64_DRIVE_CDROM)
-    {
-        printf("ScanDisk cannot check drive %c:, a CD-ROM drive.\n", job.letter);
-        return 2;
-    }
-
-    fs_device          device    = {.sector_size = info.sector_size,
-                                    .sectors     = info.sectors,
-                                    .read_only   = true,
-                                    .read        = read_sectors,
-                                    .context     = &job,
-                                    .allocate    = malloc,
-                                    .free        = free};
-    fs_check_callbacks callbacks = {.problem = problem, .context = &job};
-    fs_check_report    r;
-
-    printf("\nScanDisk is checking drive %c:\n\n", job.letter);
-
-    fs_status status = fs_check(&device, &r, &callbacks);
+    fs_status status = fs_check(&job->device, r, &callbacks);
 
     if(status == FS_NOT_FS)
     {
-        printf("Drive %c: has no FAT or exFAT file system.\n", job.letter);
+        printf("Drive %c: has no FAT or exFAT file system.\n", job->letter);
         return 2;
     }
 
     if(status != FS_OK)
     {
-        printf("Drive %c: cannot be checked: %s.\n", job.letter,
+        printf("Drive %c: cannot be checked: %s.\n", job->letter,
                status == FS_NO_MEMORY ? "there is not enough memory for its FAT" : "it cannot be read");
         return 2;
     }
 
-    printf("  %s volume%s%s, serial number %04X-%04X\n\n", r.type, r.label[0] ? " " : "", r.label,
-           (unsigned)(r.serial >> 16), (unsigned)(r.serial & 0xFFFF));
+    printf("  %s volume%s%s, serial number %04X-%04X\n\n", r->type, r->label[0] ? " " : "", r->label,
+           (unsigned)(r->serial >> 16), (unsigned)(r->serial & 0xFFFF));
 
     for(int area = 0; area < FS_AREA_COUNT; area++)
     {
@@ -171,37 +206,48 @@ static int scan(int drive, bool show_summary)
         memset(dots, '.', sizeof(dots));
         dots[n > 0 ? n : 1] = '\0';
 
-        if(!r.area_errors[area])
+        if(!r->area_errors[area])
             printf("  %s %s OK\n", area_names[area], dots);
         else
-            printf("  %s %s %llu problem%s\n", area_names[area], dots, (unsigned long long)r.area_errors[area],
-                   r.area_errors[area] == 1 ? "" : "s");
+            printf("  %s %s %llu problem%s\n", area_names[area], dots, (unsigned long long)r->area_errors[area],
+                   r->area_errors[area] == 1 ? "" : "s");
 
-        for(unsigned i = 0; i < job.listed[area]; i++)
-        {
-            printf("      %s\n", job.lines[area][i]);
-            free(job.lines[area][i]);
-        }
+        for(unsigned i = 0; i < job->listed[area]; i++) printf("      %s\n", job->lines[area][i]);
 
-        if(r.area_errors[area] > job.listed[area])
-            printf("      and %llu more\n", (unsigned long long)(r.area_errors[area] - job.listed[area]));
+        if(r->area_errors[area] > job->listed[area])
+            printf("      and %llu more\n", (unsigned long long)(r->area_errors[area] - job->listed[area]));
     }
 
-    if(r.lost_clusters)
-        printf("\n  %llu lost allocation units in %llu chains.\n", (unsigned long long)r.lost_clusters,
-               (unsigned long long)r.lost_chains);
-
-    if(show_summary) summary(&job, &r);
-
-    if(!r.errors)
+    if(options->surface)
     {
-        printf("\nScanDisk found no problems on drive %c:.\n", job.letter);
+        surface_state state = {0};
+
+        if(fs_surface_open(&job->device, &state.surface) == FS_OK)
+        {
+            surface_read(job, &state, 2, state.surface.clusters);
+            printf("  Surface scan ................ %s\n", state.bad_found ? "bad clusters found" : "OK");
+
+            if(state.bad_found) printf("      %u clusters cannot be read\n", state.bad_found);
+
+            fs_surface_close(&job->device, &state.surface);
+        }
+    }
+
+    if(r->lost_clusters)
+        printf("\n  %llu lost allocation units in %llu chains.\n", (unsigned long long)r->lost_clusters,
+               (unsigned long long)r->lost_chains);
+
+    if(options->summary) summary(r);
+
+    if(!r->errors)
+    {
+        printf("\nScanDisk found no problems on drive %c:.\n", job->letter);
         return 0;
     }
 
-    printf("\nScanDisk found %llu problem%s on drive %c:. This version of ScanDisk checks only: it cannot repair them "
-           "yet.\n",
-           (unsigned long long)r.errors, r.errors == 1 ? "" : "s", job.letter);
+    printf("\nScanDisk found %llu problem%s on drive %c:. This version of ScanDisk checks only: it cannot repair "
+           "them yet.\n",
+           (unsigned long long)r->errors, r->errors == 1 ? "" : "s", job->letter);
     return 1;
 }
 
@@ -212,17 +258,20 @@ static void usage(void)
            "         [/NOSUMMARY]\n\n"
            "  drive:      The drives to check; the current one when none is given.\n"
            "  /ALL        Checks every local drive.\n"
-           "  /CHECKONLY  Checks, and repairs nothing.\n"
+           "  /CHECKONLY  Checks, and asks nothing; no surface scan unless /SURFACE.\n"
+           "  /SURFACE    Scans the surface of each drive without asking.\n"
+           "  /MONO       Shows ScanDisk's screens for a monochrome display.\n"
            "  /NOSUMMARY  Leaves out the summary of each drive.\n\n"
-           "ScanDisk checks the boot sector, the file allocation tables, the directory structure, the file system\n"
-           "and the free space of FAT and exFAT drives. Repairs (/AUTOFIX, /CUSTOM), the undo file and the surface\n"
-           "scan (/SURFACE) are not available yet: they are accepted, and ScanDisk checks only.\n");
+           "ScanDisk checks the media descriptor, the file allocation tables, the directory structure, the file\n"
+           "system and the free space of FAT and exFAT drives, and their surface. Repairs (/AUTOFIX, /CUSTOM) and\n"
+           "the undo file are not available yet: ScanDisk checks only.\n");
 }
 
 int main(int argc, char **argv)
 {
-    int  drives[26], count = 0;
-    bool all = false, show_summary = true;
+    int          drives[26], count = 0;
+    bool         all     = false;
+    scan_options options = {.summary = true};
 
     for(int i = 1; i < argc; i++)
     {
@@ -241,9 +290,14 @@ int main(int argc, char **argv)
         else if(!strcasecmp(a, "/ALL"))
             all = true;
         else if(!strcasecmp(a, "/NOSUMMARY"))
-            show_summary = false;
-        else if(!strcasecmp(a, "/CHECKONLY") || !strcasecmp(a, "/AUTOFIX") || !strcasecmp(a, "/NOSAVE") ||
-                !strcasecmp(a, "/CUSTOM") || !strcasecmp(a, "/SURFACE") || !strcasecmp(a, "/MONO"))
+            options.summary = false;
+        else if(!strcasecmp(a, "/SURFACE"))
+            options.surface = true;
+        else if(!strcasecmp(a, "/CHECKONLY"))
+            options.check_only = true;
+        else if(!strcasecmp(a, "/MONO"))
+            options.mono = true;
+        else if(!strcasecmp(a, "/AUTOFIX") || !strcasecmp(a, "/NOSAVE") || !strcasecmp(a, "/CUSTOM"))
             continue;
         else
         {
@@ -265,14 +319,31 @@ int main(int argc, char **argv)
 
     if(!count) drives[count++] = (int)dos64_get_drive() + 1;
 
-    int worst = 0;
+    // ScanDisk's screens on the console; a report where the output goes elsewhere.
+    bool screen = isatty(1);
+    int  worst  = 0;
 
     for(int i = 0; i < count; i++)
     {
-        int result = scan(drives[i], show_summary);
+        scan_job    job;
+        const char *why;
+        int         result;
+
+        if(!job_open(&job, drives[i], &why))
+        {
+            printf("%s - %c:\n", why, 'A' + drives[i] - 1);
+            result = 2;
+        }
+        else
+            result = screen ? screen_scan(&job, &options) : report_scan(&job, &options);
+
+        job_close(&job);
 
         if(result > worst) worst = result;
+
+        // Exit in the screens ends ScanDisk.
+        if(result == 3) break;
     }
 
-    return worst;
+    return worst > 2 ? 2 : worst;
 }

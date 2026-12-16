@@ -293,9 +293,13 @@ procedure in [FreeDOS-based programs](#freedos-based-programs). This applies to 
 - [x] Text-mode user interface library (`lib/tui`), which SCANDISK, EDIT and the other full-screen programs share:
       MS-DOS 6's menu bar and pull-down menus, dialogs with buttons, fields, check boxes, radio buttons, lists and
       progress bars, message boxes, colour and monochrome themes, and its DOS64 backend
-- [ ] `SCANDISK`: repairs, asking before each one unless told not to (`/AUTOFIX`, `/CUSTOM`), with an undo file
-      as MS-DOS's had (`/UNDO`, `/NOSAVE`), the surface scan that marks bad clusters (`/SURFACE`), and MS-DOS
-      ScanDisk's full-screen interface on the shared text-mode library
+- [x] `SCANDISK`: MS-DOS ScanDisk's screens on `lib/tui`: the areas as they are checked, with Pause, More Info and
+      Exit; the surface scan's map of the clusters; the results and the log; a report instead when the output is
+      redirected
+- [ ] `SCANDISK`: FAT repairs in `fs_check`, asking before each one unless told not to (`/AUTOFIX`, `/CUSTOM`),
+      with an undo file as MS-DOS's had (`/UNDO`, `/NOSAVE`)
+- [ ] `SCANDISK`: exFAT repairs
+- [ ] `SCANDISK`: marking the clusters the surface scan cannot read as bad, and moving what files had in them
 - [ ] `XCOPY`
 - [ ] `DELTREE`
 - [ ] `MORE`, `FIND`, `SORT`, `FC`
