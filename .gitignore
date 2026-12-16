@@ -59,3 +59,6 @@ Makefile
 # OS files
 .DS_Store
 Thumbs.db
+
+# Python bytecode of the build's generators
+__pycache__/
