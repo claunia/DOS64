@@ -681,3 +681,20 @@ names for the Japanese keys are `henkan`, `muhenkan`, `katakanahiragana`, `ro` a
    Alt+Hiragana twice turns it on and off.
 3. **Layers.** With `COUNTRY=007` and `KEYB RU`, Q types `q`; after Alt+Right Shift Q types `й` and W `ц`;
    Alt+Left Shift goes back to `q`.
+
+## FreeDOS's own code pages and their layouts
+
+Each step sets `COUNTRY=` in `C:\CONFIG.SYS` and restarts; the key batch file of the previous section shows what each
+key types.
+
+1. **Armenian.** `COUNTRY=374`: `CHCP` says `Active code page: 899` and the kernel log that its font came from
+   `C:\DOS64\EGA6.CPI`. `KEYB HY`: Q and W type `q` and `w`; after Alt+Right Shift they type `փ` and `բ`, and
+   Shift+Q `Փ`; Alt+Left Shift goes back.
+2. **Azeri.** `COUNTRY=994`: code page 60258, from `EGA6.CPI`. `ECHO INFO DIR` shows a plain I, as the kernel puts
+   ASCII's I back in place. `KEYB AZ`: the comma key types `ı` and Shift with it `İ`; Shift+I types `I`; after
+   Alt+Right Shift, Q and W type `й` and `ц`.
+3. **Georgian.** `COUNTRY=995`: code page 59829. `KEYB KA`, then Alt+Right Shift: Q, W and E type Georgian letters
+   (`ღ`, `წ`, `ე`).
+4. **Vietnamese.** `COUNTRY=084`: code page 30006, from `EGA14.CPI`. `KEYB VI`: 1 to 4 type `ăâêô`, `[` and `]` type
+   `ư` and `ơ`, and 0 types `đ`.
+5. **Kazakh.** `COUNTRY=997`: code page 58152, from `EGA13.CPI`. `KEYB KK`, then Alt+Right Shift: Q types `й`.

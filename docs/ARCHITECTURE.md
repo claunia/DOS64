@@ -943,10 +943,13 @@ Bytes 0x00-0x7F stay ASCII in every code page, 864 included.
   letter without their marks by DOSBox Staging; DOS64 leaves them undefined, so that every character has one byte
   and text converts back to its bytes, and the layouts cannot type them. Code page 60258's font has Azeri's dotted
   capital I on 49h and the I at F2h, which DOS64, keeping 49h ASCII, gives the dotted capital I; the kernel swaps
-  the two glyphs when it loads the font. The private code points DOSBox Staging gives the Polish zloty sign and a
-  few Cyrillic letters Unicode lacks are kept. Code page 856 comes from Python. All the FreeDOS layouts but LT 210,
-  whose file has a mistake, are in `KEYBOARD.SYS` now, with these code pages' fonts in `\DOS64`; FreeDOS's own
-  versions of 852, 853, 856, 857 and 869, whose fonts add the euro sign, are still read with the standard tables.
+  the two glyphs when it loads the font. FreeDOS's Azeri layout, made for the font's order, therefore types I with
+  Shift and the I key and the dotted capital I with Shift and the dotless i's key, the other way round from an Azeri
+  keyboard, as a layout's record cannot give Shift+I the dotted I in 60258 and the plain one in 58210. The private
+  code points DOSBox Staging gives the Polish zloty sign and a few Cyrillic letters Unicode lacks are kept. Code
+  page 856 comes from Python. All the FreeDOS layouts but LT 210, whose file has a mistake, are in `KEYBOARD.SYS`
+  now, with these code pages' fonts in `\DOS64`; FreeDOS's own versions of 852, 853, 856, 857 and 869, whose fonts
+  add the euro sign, are still read with the standard tables.
 
 - **Double-byte code pages:** 932, 936, 949 and 950 are in `nls_codepages[]` like the others, with their lead byte
   ranges (`nls_codepage.lead_bytes`, a field added at the end so that existing code keeps working: their single bytes
