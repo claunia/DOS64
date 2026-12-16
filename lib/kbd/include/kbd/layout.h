@@ -29,6 +29,7 @@
 #ifndef DOS64_KBD_LAYOUT_H
 #define DOS64_KBD_LAYOUT_H
 
+#include <stdbool.h>
 #include <stdint.h>
 
 #include <kbd/scancode.h>
@@ -66,20 +67,46 @@ extern "C"
 /// kbd_key_chars.flags: Caps Lock works like Shift for this key (letters).
 #define KBD_KEY_CAPS 0x01
 
-    /** What a typing key produces. 0 means nothing. */
+/// A kbd_key_chars character from KBD_DEAD_KEY up is dead key number (value - KBD_DEAD_KEY) of the layout.
+#define KBD_DEAD_KEY 0x100
+
+#define KBD_DEAD_MAX  32   ///< Dead keys a layout may have.
+#define KBD_PAIRS_MAX 512  ///< Combinations of dead keys and letters a layout may have.
+
+    /** What a typing key produces: a character in the active code page, a dead key, or 0 for nothing. */
     typedef struct
     {
-        uint8_t normal;
-        uint8_t shifted;
-        uint8_t alt_gr;  ///< With the right Alt key, on layouts that have AltGr.
-        uint8_t flags;
+        uint16_t normal;
+        uint16_t shifted;
+        uint16_t alt_gr;  ///< With the right Alt key, on layouts that have AltGr.
+        uint8_t  flags;
+        uint8_t  scan;          ///< The scan code programs see, when it is not the key's own; 0 keeps it.
+        uint16_t shift_alt_gr;  ///< With Shift and AltGr.
     } kbd_key_chars;
+
+    /** A dead key: what it gives alone (with Space or a key it does not combine with), and its combinations. */
+    typedef struct
+    {
+        uint8_t  character;
+        uint8_t  count;
+        uint16_t first;  ///< Index of its first kbd_dead_pair.
+    } kbd_dead;
 
     typedef struct
     {
-        const char   *name;
+        uint8_t base;
+        uint8_t result;
+    } kbd_dead_pair;
+
+    typedef struct
+    {
+        char          name[9];
         bool          has_alt_gr;  ///< The right Alt key is AltGr rather than Alt.
         kbd_key_chars keys[KBD_LAYOUT_KEYS];
+        uint16_t      dead_count;
+        uint16_t      pair_count;
+        kbd_dead      dead[KBD_DEAD_MAX];
+        kbd_dead_pair pairs[KBD_PAIRS_MAX];
     } kbd_layout;
 
     /** The US layout, built in. */
@@ -87,9 +114,18 @@ extern "C"
 
     /**
      * Returns the BIOS key word for pressing @p key with the shift state @p flags, or 0 when the key produces none
-     * (modifiers, lock keys, and combinations the BIOS ignores).
+     * (modifiers, lock keys, dead keys, and combinations the BIOS ignores).
      */
     uint16_t kbd_translate(const kbd_layout *layout, uint8_t key, uint32_t flags);
+
+    /** The dead key @p key is with the shift state @p flags, or -1 when it is not one. */
+    int kbd_dead_key(const kbd_layout *layout, uint8_t key, uint32_t flags);
+
+    /**
+     * What dead key @p dead and then the character @p base give together. Returns false when they do not combine; a
+     * space gives the dead key's own character.
+     */
+    bool kbd_compose(const kbd_layout *layout, int dead, uint8_t base, uint8_t *result);
 
 #ifdef __cplusplus
 }
