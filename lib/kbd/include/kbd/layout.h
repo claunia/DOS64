@@ -100,7 +100,7 @@ extern "C"
 #define KBD_RELEASES_MAX 4  ///< Keys of a layout that do something when they are released.
 
 #define KBD_PLANES_MAX       8    ///< Shift planes a layout may define, besides normal and Shift.
-#define KBD_STRINGS_MAX      32   ///< Strings a layout may have.
+#define KBD_STRINGS_MAX      64   ///< Strings a layout may have.
 #define KBD_STRING_CHARS_MAX 256  ///< Bytes of all a layout's strings.
 
 /// kbd_plane conditions: the shift state a plane needs, or must not have.

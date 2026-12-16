@@ -210,6 +210,19 @@ TEST(KeyFile, LayoutsOfTheNewerCodePages)
     EXPECT_EQ(kbd_translate(&armenian, 0x10, 0), 0x10F7);
 }
 
+TEST(KeyFile, LettersWithMarks)
+{
+    // Bytes that stand for a letter and its marks (D059) are typed: Lithuanian's tilde dead key with a ogonek in
+    // code page 777, and Beninese's breve dead key with open e, open o and u in 30027.
+    kbd_layout lt = build("LT", 777), bn = build("BN", 30027);
+
+    EXPECT_EQ(compose(lt, 0x29, KBD_LEFT_SHIFT, 0x02), 0xB5);
+    EXPECT_EQ(compose(bn, 0x28, KBD_LEFT_SHIFT, 0x29), 0xE7);
+    EXPECT_EQ(compose(bn, 0x28, KBD_LEFT_SHIFT, 0x2B), 0xFC);
+    EXPECT_EQ(compose(bn, 0x28, KBD_LEFT_SHIFT, 0x16), 0xF4);
+    EXPECT_EQ(compose(bn, 0x28, KBD_LEFT_SHIFT, 0x16, KBD_LEFT_SHIFT), 0xF6);
+}
+
 TEST(KeyFile, CapsLockAndCtrlPlanes)
 {
     // Swiss German has planes for Caps Lock: u umlaut gives U umlaut, and Shift with it e grave.

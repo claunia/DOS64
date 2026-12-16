@@ -234,6 +234,53 @@ static uint8_t to_byte(const nls_codepage *codepage, uint32_t character)
     return nls_unicode_to_byte(codepage, character, &byte) ? byte : 0;
 }
 
+/**
+ * The byte of the characters at the start of a string: a control character, the byte of a letter and the combining
+ * marks after it that one byte stands for (D059), or the byte of a character; 0 when the code page lacks it.
+ * @return The characters it took, at least 1.
+ */
+static size_t string_byte(const nls_codepage *codepage, const uint32_t *chars, size_t count, uint8_t *byte)
+{
+    uint32_t characters[NLS_SEQUENCE_MAX];
+    size_t   n = 0;
+
+    if(chars[0] < 0x20)
+    {
+        *byte = (uint8_t)chars[0];
+        return 1;
+    }
+
+    while(n < count && n < NLS_SEQUENCE_MAX && (!n || nls_is_combining(chars[n])))
+    {
+        characters[n] = chars[n];
+        n++;
+    }
+
+    size_t taken = nls_characters_to_byte(codepage, characters, n, byte);
+
+    if(taken) return taken;
+
+    *byte = 0;
+    return 1;
+}
+
+/** The byte of a dead key's result: a character, or a string that one byte of the code page stands for; or 0. */
+static uint8_t result_byte(const kbd_file_layout *layout, const nls_codepage *codepage, uint32_t result)
+{
+    if(!(result & KBD_FILE_STRING)) return to_byte(codepage, result);
+
+    const kbd_file_extension *extension = extension_of(layout);
+    uint32_t                  index     = result & ~KBD_FILE_STRING;
+
+    if(!(layout->flags & KBD_FILE_EXTENDED) || index >= extension->string_count) return 0;
+
+    const uint32_t *starts = string_starts_of(layout);
+    uint8_t         byte   = 0;
+    size_t          count  = starts[index + 1] - starts[index];
+
+    return count && string_byte(codepage, string_chars_of(layout) + starts[index], count, &byte) == count ? byte : 0;
+}
+
 /** A key's character or plane value for the code page. */
 static uint16_t build_value(const kbd_layout *out, const nls_codepage *codepage, uint32_t value, bool plane)
 {
@@ -287,11 +334,14 @@ static void build_extension(const kbd_file_layout *layout, unsigned layer, const
     {
         out->string_first[i] = (uint16_t)length;
 
-        for(uint32_t c = starts[i]; c < starts[i + 1]; c++)
+        for(uint32_t c = starts[i]; c < starts[i + 1];)
         {
-            uint8_t byte = chars[c] < 0x20 ? (uint8_t)chars[c] : to_byte(codepage, chars[c]);
+            uint8_t byte  = 0;
+            size_t  taken = string_byte(codepage, chars + c, starts[i + 1] - c, &byte);
 
             if(byte && length < KBD_STRING_CHARS_MAX) out->string_chars[length++] = byte;
+
+            c += (uint32_t)taken;
         }
     }
 
@@ -362,7 +412,7 @@ void kbd_file_build(const kbd_file_layout *layout, unsigned layer, const nls_cod
 
         for(unsigned p = dead[d].first; p < (unsigned)dead[d].first + dead[d].count; p++)
         {
-            uint8_t base = to_byte(codepage, pair[p].base), result = to_byte(codepage, pair[p].result);
+            uint8_t base = to_byte(codepage, pair[p].base), result = result_byte(layout, codepage, pair[p].result);
 
             if(!base || !result || out->pair_count >= KBD_PAIRS_MAX) continue;
 

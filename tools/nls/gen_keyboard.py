@@ -54,7 +54,7 @@ EXTENDED = 0x0002
 FILE_STRING = 0x40000000
 FILE_COMMAND = 0x20000000
 PLANES_MAX = 8
-STRINGS_MAX = 32
+STRINGS_MAX = 64
 LAYERS_MAX = 4
 RELEASES_MAX = 4
 COLUMNS = 2 + PLANES_MAX
@@ -308,9 +308,10 @@ def read_planes(lines):
     return planes
 
 def decode(byte, codepage):
+    """The characters of a byte: one, or a letter and its combining marks (D059); None when it is undefined."""
     if isinstance(byte, str):
         byte = ord(byte)  # Lines are read as Latin-1, so a character is its byte.
-    return codepages.decode(byte, codepage)
+    return codepages.decode_text(byte, codepage)
 
 def convert(path):
     sections = parse(path)
@@ -430,10 +431,23 @@ def convert(path):
         for base, result in pairs:
             pair = (decode(base, codepage), decode(result, codepage))
 
-            if pair[0] and pair[1] and pair[0] != " " and pair not in known:
+            if pair[0] and pair[1] and len(pair[0]) == 1 and pair[0] != " " and pair not in known:
                 known.append(pair)
 
         return FILE_DEAD | index
+
+    def add_string(text):
+        if text not in all_strings:
+            if len(all_strings) >= STRINGS_MAX:
+                raise LayoutError("too many strings")
+            all_strings.append(text)
+
+        return FILE_STRING | all_strings.index(text)
+
+    def text_value(text):
+        """A character as a value of KEYBOARD.SYS; a letter and its combining marks, which one byte of the code page
+        stands for (D059), as a string, which lib/kbd turns back into that byte."""
+        return ord(text) if len(text) == 1 else add_string(text)
 
     def string_value(number, strings, codepage):
         """String number of a submapping as a string of the layout, or None when the code page cannot read it."""
@@ -449,12 +463,7 @@ def convert(path):
                 return None
             text += char
 
-        if text not in all_strings:
-            if len(all_strings) >= STRINGS_MAX:
-                raise LayoutError("too many strings")
-            all_strings.append(text)
-
-        return FILE_STRING | all_strings.index(text)
+        return add_string(text)
 
     def plane_result(cell, diacritics, strings, codepage):
         """A shift plane's cell as a value of KEYBOARD.SYS, or None."""
@@ -462,7 +471,7 @@ def convert(path):
 
         if kind == "byte":
             character = decode(number, codepage)
-            return ord(character) if character is not None else None
+            return text_value(character) if character is not None else None
         if kind == "dead":
             return dead_value(number, diacritics, codepage)
         if kind == "string":
@@ -531,7 +540,7 @@ def convert(path):
                         character = decode(cell, codepage)
 
                         if character:
-                            cells[(scan, column)] = ord(character)
+                            cells[(scan, column)] = text_value(character)
                             cell_scans[(scan, column)] = column_scan
 
                 for entry in (own, shared):
@@ -610,7 +619,8 @@ def convert(path):
     dead_records = []
 
     for character, combinations in dead_keys:
-        dead_records.append(struct.pack("<IHH", ord(character), len(pairs), len(combinations)))
+        dead_records.append(struct.pack("<IHH", ord(character) if len(character) == 1 else 0, len(pairs),
+                                        len(combinations)))
         pairs += combinations
 
     if len(pairs) > PAIRS_MAX:
@@ -630,7 +640,7 @@ def convert(path):
         body += b"".join(records)
 
     body += b"".join(dead_records)
-    body += b"".join(struct.pack("<II", ord(base), ord(result)) for base, result in pairs)
+    body += b"".join(struct.pack("<II", ord(base), text_value(result)) for base, result in pairs)
 
     # What the .KEY file gives beyond four characters a key: the decimal character, the planes and the strings.
     flags = ALT_GR if has_alt_gr else 0
