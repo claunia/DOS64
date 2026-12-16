@@ -1395,6 +1395,21 @@ hubs' alike, is deferred work, run while something waits; waits run pending work
 resets, does not run inside itself: a call that finds it running leaves the change to it, and it looks again before
 it ends. A controller's ports are looked at as changes come only once its first scan at boot is done.
 
+### D073: OHCI reads completions from its endpoint descriptors, and owns the default address from reset to SET_ADDRESS
+
+2026-12-16. The OHCI driver (`drivers/usb/ohci.c`) is polled on the timer tick, like xHCI without MSI. A transfer's
+descriptors are queued behind its endpoint's dummy descriptor, and the transfer is over when the endpoint's head
+reaches its tail or the endpoint halts; each descriptor's condition code and current buffer pointer, written back
+when the controller retires it, give the error and the bytes moved. The done queue is therefore only emptied, never
+followed: descriptors can be freed as soon as their transfer ends, with no list of retired descriptors to keep in
+step. Interrupt IN endpoints hang from a tree of 63 skipped EDs (intervals of 1 to 32 frames), on the least used node
+of their interval, and are looked at on each tick. EDs leave the control and bulk lists with the list disabled for a
+frame, as the controller keeps its place in them; periodic ones are unlinked and left two frames.
+
+OHCI gives every new device the default address 0 until SET_ADDRESS, so two devices must never be there at once: from a
+root port's reset to its device's SET_ADDRESS the driver waits without running deferred work (where a hub's work could
+reset another port).
+
 ### D074: Drives that come and go get and lose their letters at a safe point, the start of a system call
 
 2026-12-16. USB disks, flash drives and card readers can be plugged in and pulled out at any time, but the drive table, the

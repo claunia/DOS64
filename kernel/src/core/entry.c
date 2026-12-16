@@ -43,6 +43,7 @@
 #include "core/log.h"
 #include "storage/ahci.h"
 #include "storage/nvme.h"
+#include "usb/ohci.h"
 #include "usb/xhci.h"
 #ifdef DOS64_DEBUG_MONITOR
 #include "core/monitor.h"
@@ -168,6 +169,7 @@ __attribute__((ms_abi)) _Noreturn void kernel_entry(dos64_boot_info *info)
     ahci_init();
     nvme_init();
     xhci_init();
+    ohci_init();  // After EHCI, which hands its companions the full and low speed ports.
 
     for(uint32_t i = 0; i < block_count(); i++)
     {
