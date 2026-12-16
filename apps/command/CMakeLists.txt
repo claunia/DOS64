@@ -43,6 +43,7 @@ add_executable(command
     history.c
     inputcmds.c
     lineinput.c
+    list.c
     loops.c
     main.c
     misccmds.c

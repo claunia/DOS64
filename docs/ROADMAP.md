@@ -242,7 +242,7 @@ may be read as a reference for behaviour, switches and messages (decision D032);
 - [x] `ESET`, `SET`, `UNSET`, `SETLOCAL`, `ENDLOCAL`
 - [x] `EXCEPT`, `GLOBAL`, `SELECT`
 - [x] `EXIT`, `REBOOT`
-- [ ] `FFIND`, `HEAD`, `TAIL`, `TEE`, `Y`, `LIST`, `TYPE`
+- [x] `FFIND`, `HEAD`, `TAIL`, `TEE`, `Y`, `LIST`, `TYPE`
 - [x] `FREE`, `MEMORY`, `TREE`, `TRUENAME`, `VOL`, `VER`, `VERIFY`
 - [x] `GOSUB`, `RETURN`, `GOTO`, `SHIFT`, `REM`, `PAUSE`
 - [x] `IF`, `IFF`/`ELSEIFF`/`ELSE`/`ENDIFF`, `SWITCH`/`CASE`/`DEFAULT`/`ENDSWITCH`
