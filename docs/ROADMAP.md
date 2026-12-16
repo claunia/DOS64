@@ -249,7 +249,7 @@ may be read as a reference for behaviour, switches and messages (decision D032);
 - [ ] `INKEY`, `INPUT`, `KEYBD`, `KEYSTACK`
 - [ ] `HELP` (runs the system's `HELP`, D035), `HISTORY`, `LOG`, `ON`, `OPTION`, `SETDOS`
 - [x] `LH`/`LOADHIGH`, `LOADBTM`, `SWAPPING` (accepted; meaningful where possible)
-- [ ] `PATH`, `PROMPT` (all 4DOS prompt metacharacters)
+- [x] `PATH`, `PROMPT` (all 4DOS prompt metacharacters)
 - [x] `TOUCH`
 - [x] `FUNCTION`, `UNFUNCTION`: user-defined functions
 - [x] `SETERROR`, `WHICH`, `TRANSIENT`, `COUNTRY`, `IDLE`
