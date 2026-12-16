@@ -106,6 +106,7 @@ std::string expand(const std::string &text, World *world = nullptr)
         std::string n(name, length);
 
         if(n == "?") return copy("3", out, size);
+        if(n == "_?") return copy("5", out, size);
 
         return n == "cwd" && copy("C:\\TESTS", out, size);
     };
@@ -252,4 +253,5 @@ TEST(ShellExpand, SyntaxCharacters)
     EXPECT_EQ(expand("a%+b"), "a^b");
     EXPECT_EQ(expand("a%=b"), std::string("a") + "\x18" + "b");
     EXPECT_EQ(expand("[%??]"), "[]") << "the world has no %??";
+    EXPECT_EQ(expand("%_? %?"), "5 3");
 }

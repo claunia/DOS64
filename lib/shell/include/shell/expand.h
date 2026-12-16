@@ -55,7 +55,7 @@ extern "C"
         /** How many parameters there are, %0 not counted. */
         unsigned (*parameter_count)(void *context);
 
-        /** An internal variable, %_name, without its _. */
+        /** An internal variable, %_name, without its _; but %? is "?", %?? "??" and %_? "_?". */
         bool (*internal)(void *context, const char *name, size_t length, char *out, size_t size);
 
         /** A function, %@name[arguments], its arguments already expanded. */

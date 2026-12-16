@@ -132,6 +132,16 @@ static shell_status variable(const char *text, size_t length, size_t *at, const 
         return SHELL_OK;
     }
 
+    // %_?: the exit code of the last internal command; the name is given with its _, unlike other internals.
+    if(c == '_' && i + 1 < length && text[i + 1] == '?')
+    {
+        if(values->internal && values->internal(values->context, "_?", 2, value, sizeof(value)))
+            put(o, value, strlen(value));
+
+        *at = i + 2;
+        return SHELL_OK;
+    }
+
     // %= and %+: the escape character and the command separator, whatever they are.
     if(c == '=' || c == '+')
     {
