@@ -402,6 +402,7 @@ procedure in [FreeDOS-based programs](#freedos-based-programs). This applies to 
 - [x] EHCI controller driver (USB 2), handing full and low speed devices to its companion controllers, with split
       transactions through high speed hubs (D072)
 - [x] OHCI controller driver (USB 1.1) (D073)
+- [ ] UHCI controller driver (USB 1.1), the companion of Intel chipsets' EHCI controllers
 - [x] USB enumeration, hubs (D071)
 - [x] USB HID keyboard (D071)
 - [x] USB HID mouse and tablet (D066)
