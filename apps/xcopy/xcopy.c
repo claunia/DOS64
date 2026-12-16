@@ -41,6 +41,7 @@ _Static_assert(sizeof(copy_time) == sizeof(dos64_time), "copy_time is laid out a
 
 #define PATH_BYTES 1024
 #define BUFFER     (256 * 1024)
+#define CHECKPOINT (4 * 1024 * 1024)  ///< /Z records how far a copy is at least this often.
 
 #define EXIT_OK    0
 #define EXIT_NONE  1
@@ -239,7 +240,8 @@ static void usage(void)
            "  /U           Copies only files that already exist in destination.\n"
            "  /K           Copies attributes. Normal XCOPY will reset read-only attributes.\n"
            "  /N           Copies using the generated short names.\n"
-           "  /Z           Copies in restartable mode, showing how far each file is.\n"
+           "  /Z           Copies in restartable mode: a copy cut off by Ctrl-C, an error\n"
+           "               or a power cut resumes where it stopped when run again.\n"
            "  /Y           Suppresses prompting to confirm you want to overwrite an\n"
            "               existing destination file.\n"
            "  /-Y          Causes prompting to confirm you want to overwrite an\n"
@@ -483,9 +485,87 @@ static bool same_data(const char *source, const char *target)
     return same;
 }
 
-/** Copies @p source to @p target with its date and time; false after saying what went wrong. */
-static bool copy_data(const char *source, const char *target, const dos64_find_data *data)
+/** /Z: writes @p record to @p marker, hidden; false when it cannot be written. */
+static bool write_restart(const char *marker, const copy_restart *record)
 {
+    uint8_t bytes[COPY_RESTART_BYTES];
+    size_t  size = copy_restart_encode(record, bytes, sizeof(bytes));
+
+    if(!size) return false;
+
+    // Written over the old record in place: a power cut leaves one record or the other, or a torn one that
+    // copy_restart_decode() rejects.
+    int64_t handle = dos64_open(marker, DOS64_OPEN_WRITE | DOS64_OPEN_CREATE, DOS64_ATTR_HIDDEN);
+
+    if(handle < 0) return false;
+
+    bool ok = dos64_write(handle, bytes, size) == (int64_t)size && dos64_truncate(handle) >= 0;
+
+    dos64_close(handle);
+
+    return ok;
+}
+
+/** /Z: where the copy of @p source in @p target resumes, from the restart record beside it; 0 to start again. */
+static uint64_t restart_point(const char *source, const char *target, const dos64_find_data *data, uint64_t target_size)
+{
+    char marker[PATH_BYTES];
+
+    if(!copy_restart_name(target, marker, sizeof(marker))) return 0;
+
+    int64_t handle = dos64_open(marker, DOS64_OPEN_READ, 0);
+
+    if(handle < 0) return 0;
+
+    uint8_t      bytes[COPY_RESTART_BYTES];
+    int64_t      got = dos64_read(handle, bytes, sizeof(bytes));
+    copy_restart saved, now = {.size = data->info.size};
+
+    dos64_close(handle);
+
+    if(got <= 0 || !copy_restart_decode(bytes, (size_t)got, &saved)) return 0;
+
+    memcpy(&now.modified, &data->info.modified, sizeof(now.modified));
+    snprintf(now.source, sizeof(now.source), "%s", source);
+
+    return copy_restart_resume(&saved, &now, target_size);
+}
+
+/**
+ * /Z: makes the first @p done bytes of the copy last through a power cut, then records them. The copy's entry, with
+ * its size, is only written when it is closed, so the copy is closed and opened again before the cache is flushed.
+ */
+static bool checkpoint(int64_t *output, const char *target, const char *marker, copy_restart *record, uint64_t done)
+{
+    dos64_close(*output);
+
+    *output = dos64_open(target, DOS64_OPEN_WRITE, 0);
+
+    if(*output < 0 || dos64_seek(*output, (int64_t)done, DOS64_SEEK_SET) < 0 || dos64_flush(*output) < 0) return false;
+
+    // The record counts only bytes that are already on the disk.
+    record->done = done;
+
+    return write_restart(marker, record) && dos64_flush(*output) >= 0;
+}
+
+/**
+ * Copies @p source to @p target with its date and time, from byte @p resume of both on (/Z); false after saying what
+ * went wrong. With /Z the copy keeps a restart record beside it until it is whole, and a copy cut off by Ctrl-C, an
+ * error or a power cut is kept, for the same XCOPY /Z to resume.
+ */
+static bool copy_data(const char *source, const char *target, const dos64_find_data *data, uint64_t resume)
+{
+    char         marker[PATH_BYTES];
+    copy_restart record      = {.size = data->info.size};
+    bool         restartable = opt.restartable && copy_restart_name(target, marker, sizeof(marker));
+
+    if(restartable)
+    {
+        memcpy(&record.modified, &data->info.modified, sizeof(record.modified));
+        snprintf(record.source, sizeof(record.source), "%s", source);
+    }
+
     int64_t input = dos64_open(source, DOS64_OPEN_READ, 0);
 
     if(input < 0)
@@ -498,7 +578,18 @@ static bool copy_data(const char *source, const char *target, const dos64_find_d
         return false;
     }
 
-    int64_t output = dos64_create(target, 0);
+    // A new copy gets its record first; a source too long for one is copied as without /Z.
+    if(restartable && !resume) restartable = write_restart(marker, &record);
+
+    int64_t output = resume ? dos64_open(target, DOS64_OPEN_WRITE, 0) : dos64_create(target, 0);
+
+    if(output >= 0 && resume &&
+       (dos64_seek(input, (int64_t)resume, DOS64_SEEK_SET) < 0 ||
+        dos64_seek(output, (int64_t)resume, DOS64_SEEK_SET) < 0 || dos64_truncate(output) < 0))
+    {
+        dos64_close(output);
+        output = -DOS64_E_ACCESS_DENIED;
+    }
 
     if(output < 0)
     {
@@ -507,12 +598,15 @@ static bool copy_data(const char *source, const char *target, const dos64_find_d
         return false;
     }
 
-    uint64_t total = data->info.size, done = 0;
-    bool     ok = true, full = false;
-    int64_t  got;
+    uint64_t total = data->info.size, done = resume, since = 0;
+    bool     ok = true, full = false, stopped = false;
+    int64_t  got = 0;
 
-    while((got = dos64_read(input, buffer, BUFFER)) > 0)
+    while(!(stopped = restartable && interrupted) && (got = dos64_read(input, buffer, BUFFER)) > 0)
     {
+        // The kernel sees a Ctrl-C typed ahead only at console calls, as DOS does with BREAK OFF.
+        dos64_console_status();
+
         int64_t put = dos64_write(output, buffer, (size_t)got);
 
         if(put != got)
@@ -523,6 +617,18 @@ static bool copy_data(const char *source, const char *target, const dos64_find_d
         }
 
         done += (uint64_t)got;
+        since += (uint64_t)got;
+
+        if(restartable && since >= CHECKPOINT)
+        {
+            since = 0;
+
+            if(!checkpoint(&output, target, marker, &record, done))
+            {
+                ok = false;
+                break;
+            }
+        }
 
         // /Z shows how far the file is.
         if(opt.restartable && total)
@@ -534,19 +640,26 @@ static bool copy_data(const char *source, const char *target, const dos64_find_d
 
     if(opt.restartable && total) printf("\r    \r");
 
+    // /Z keeps what was copied of a file cut off, and records how far it got.
+    if(restartable && (stopped || !ok || got < 0) && output >= 0) checkpoint(&output, target, marker, &record, done);
+
     dos64_close(input);
-    dos64_close(output);
+
+    if(output >= 0) dos64_close(output);
+
+    if(stopped) stop_by_user();
 
     if(ok && got < 0)
     {
-        dos64_delete(target);
+        if(!restartable) dos64_delete(target);
+
         fail(EXIT_WRITE, "Read error - %s", source);
         return false;
     }
 
     if(!ok)
     {
-        dos64_delete(target);
+        if(!restartable) dos64_delete(target);
 
         if(full)
         {
@@ -568,6 +681,14 @@ static bool copy_data(const char *source, const char *target, const dos64_find_d
     if(!opt.keep) attributes = (attributes & ~DOS64_ATTR_READ_ONLY) | DOS64_ATTR_ARCHIVE;
 
     dos64_set_attributes(target, attributes);
+
+    // The copy is whole: its record goes, and so does one an earlier XCOPY /Z left beside a copy this one replaced.
+    if((restartable || copy_restart_name(target, marker, sizeof(marker))) && dos64_get_attributes(marker) >= 0)
+    {
+        // Hidden files are not deleted.
+        dos64_set_attributes(marker, 0);
+        dos64_delete(marker);
+    }
 
     if(opt.verify && !same_data(source, target))
     {
@@ -616,9 +737,13 @@ static void copy_one(const char *directory, const char *target_directory, const 
         return;
     }
 
-    // /U copies only what the destination has; /D, only what is newer than the copy there.
+    // /Z resumes a copy an earlier XCOPY /Z left with a restart record beside it.
+    uint64_t resume = exists && opt.restartable ? restart_point(source, target, data, existing.size) : 0;
+
+    // /U copies only what the destination has; /D, only what is newer than the copy there, which a partial copy is
+    // not.
     if(opt.update && !exists) return;
-    if(opt.newer && exists &&
+    if(opt.newer && exists && !resume &&
        copy_compare_times((const copy_time *)&data->info.modified, (const copy_time *)&existing.modified) <= 0)
         return;
 
@@ -650,7 +775,8 @@ static void copy_one(const char *directory, const char *target_directory, const 
         if(answer == 'N') return;
     }
 
-    if(exists && opt.ask && !opt.list)
+    // A partial copy is XCOPY's own: it is resumed without asking.
+    if(exists && opt.ask && !opt.list && !resume)
     {
         char question[PATH_BYTES + 32];
 
@@ -691,7 +817,7 @@ static void copy_one(const char *directory, const char *target_directory, const 
         return;
     }
 
-    if(!copy_data(source, target, data)) return;
+    if(!copy_data(source, target, data, resume)) return;
 
     copied++;
 

@@ -304,8 +304,7 @@ procedure in [FreeDOS-based programs](#freedos-based-programs). This applies to 
       directories and brought up to date
 - [x] `SCANDISK`: marking the clusters the surface scan cannot read as bad, and moving what files had in them
 - [x] `XCOPY`
-- [ ] `XCOPY`: `/Z` resumes a copy that was cut off, as Windows NT's restartable mode does; it only shows how far
-      each file is for now
+- [x] `XCOPY`: `/Z` resumes a copy that was cut off, as Windows NT's restartable mode does (D049)
 - [x] `DELTREE`
 - [x] `MORE`: a filter and with files, the console's height, and Windows NT's `/E`, `/C`, `/P`, `/S`, `/Tn` and `+n`
 - [x] `FIND`: `/V`, `/C`, `/N`, `/I`, DR-DOS's `/F` and `/S`, several files, wildcards and long names

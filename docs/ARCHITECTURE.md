@@ -887,6 +887,21 @@ country reloads the record and switches the console font and the keyboard layout
 `CHCP` did on MS-DOS. As on MS-DOS, programs may only change them once `NLSFUNC` has run; as the kernel holds all of it,
 `NLSFUNC` does not stay resident and only tells the kernel which country file to read.
 
+### D049: XCOPY /Z keeps a restart record beside each partial copy
+
+2026-12-16. Windows NT's XCOPY /Z keeps how far a copy got with the copy itself; DOS64's file systems have nowhere to
+put that, so XCOPY /Z writes the copy in place and keeps a hidden restart record beside it, named after the copy with
+`.$XZ` added (`BIG.BIN.$XZ`). The record (`lib/copy`, `copy_restart`) holds the source's absolute path, size and last
+change and the number of bytes of the copy known to be on the disk, with a checksum. A file's directory entry, with its
+size, is only written when the file is closed, so every 4 MiB XCOPY closes and reopens the copy, flushes the drive,
+then rewrites the record in place and flushes again: the record never counts bytes that are not on the disk, and a
+power cut leaves the old record, the new one or a torn one that the checksum rejects. Ctrl-C, which XCOPY otherwise
+only obeys between files, stops a /Z copy at once, and a read or write error also keeps the partial copy and its
+record. Run again with /Z, XCOPY resumes a copy whose record matches the source and whose size is at least what the
+record says, from that byte, without asking to overwrite it and whatever its date (/D); anything else starts the copy
+again. A finished copy loses its record, including one left by an earlier /Z that a copy without /Z replaced. Clusters
+written after the last record of a copy cut off by a power cut are lost clusters, for SCANDISK.
+
 ### D050: MODE CON CP selects code pages as CHCP does, without NLSFUNC
 
 2026-12-16. DOS64 has one code page for the console, the keyboard and the country data together (D048), so `MODE CON

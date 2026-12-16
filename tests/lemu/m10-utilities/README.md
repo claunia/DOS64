@@ -532,3 +532,23 @@ batch file, since COMMAND passes a line's bytes on unchanged; output is redirect
 4. **A program.** `N C:\SAMPLES\HELLO.EXE` and `L` load it stopped at its entry: `R` shows RIP there and `PUSH RBP`.
    `G` runs it: it prints its lines, then `Program terminated normally (0)`. `XS` says `EMS not installed`, a wrong
    command puts `^ Error` under it, and `Q` leaves.
+
+## XCOPY /Z
+
+These steps use a second disk made on the host, kept across restarts: a 600 MiB image with one FAT32 partition
+(`sfdisk`, then `mkfs.fat -F32 --offset 2048`) holding `\SRC\BIG.BIN`, 128 MiB of random bytes (`mcopy`), attached as
+a second AHCI disk, where it is drive `D:`. A copy of 128 MiB takes about a minute and a half.
+
+1. **Ctrl-C.** `XCOPY D:\SRC\BIG.BIN D:\DST\ /Z /I` shows the copy's percentage; Ctrl-C at about 15% shows `^C` and
+   `0 File(s) copied` at once, and `ECHO %?` says 2. `DIR /A D:\DST` shows `BIG.BIN`, a multiple of 4 MiB long
+   (18,874,368 bytes), and the hidden 58-byte `BIG.BIN.$XZ`.
+2. **Resume.** The same `XCOPY D:\SRC\BIG.BIN D:\DST\ /Z /I` does not ask to overwrite `BIG.BIN` and starts counting
+   from where it stopped (14%).
+3. **Power cut.** At about 40%, power the VM off (`quit` in the QEMU monitor, or kill QEMU). On the host,
+   `mdir -a -i data.img@@1M ::/DST` shows `BIG.BIN` at the last 4 MiB step and `BIG.BIN.$XZ`, and the copy is the
+   start of the source (`mcopy -n -i data.img@@1M ::/DST/BIG.BIN /dev/stdout | cmp - big.bin` stops only at its end).
+4. **Resume after the restart.** Start the VM again with the same disks and run the same XCOPY: it ends with
+   `1 File(s) copied` in about the time the rest of the file takes. `DIR /A D:\DST` shows `BIG.BIN` at 134,217,728
+   bytes with the source's date, and no `BIG.BIN.$XZ`; on the host `cmp` finds the copy and the source the same.
+5. **Whole copies are not resumed.** Once more the same XCOPY asks `Overwrite D:\DST\BIG.BIN (Yes/No/All)?`, as there
+   is no restart record.
