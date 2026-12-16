@@ -232,7 +232,7 @@ may be read as a reference for behaviour, switches and messages (decision D032);
 - [x] `?`, `ALIAS`, `UNALIAS`, `ATTRIB`, `BEEP`, `BREAK`, `CALL`, `CANCEL`, `QUIT`
 - [x] `CD`/`CHDIR`, `CDD`, `MD`/`MKDIR`, `RD`/`RMDIR`, `PUSHD`, `POPD`, `DIRS`, `DIRHISTORY`
 - [x] `CHCP`, `CLS`, `COLOR`, `CTTY`, `DATE`, `TIME`, `TIMER`, `DELAY`
-- [ ] `COPY` (including concatenation, `/S`, `/U`, `/R` and the rest of the switches)
+- [x] `COPY` (including concatenation, `/S`, `/U`, `/R` and the rest of the switches)
 - [x] `DEL`/`ERASE`, `MOVE`, `REN`/`RENAME`
 - [x] `DESCRIBE`
 - [ ] `DIR` with every 4DOS switch (colours, descriptions, sorting, `/F`, `/B` and so on)
