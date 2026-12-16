@@ -1263,3 +1263,11 @@ menu) is shown from UTF-8 in that code page, and `SET` values, `SHELL` and `INST
 When the COUNTRY line is to be confirmed (F8, or `?`), or its country file is not there yet (on a drive a `DEVICE`
 line adds), or the walk carries out another COUNTRY line (only reachable through `SWITCH`, which the search does not
 follow), it is selected after the walk as before, and the lines before it find names in code page 437.
+
+### D063: The floppy image takes the loader and the kernel without their debugging information
+
+2026-12-16. The debug build's DOS64.SYS and BOOTX64.EFI carry DWARF sections, more than half of their size, and with
+the code pages, the double-byte console and the input methods the floppy image had 17 KB left even after D058. The
+floppy is there to start the system, not to debug it: its two files are copies made with `llvm-objcopy --strip-debug`
+(`cmake/Dos64Images.cmake`), 495 KB and 110 KB, which leaves about 850 KB free. The disk, exFAT and CD images, from
+which the kernel is debugged, keep the files as built.

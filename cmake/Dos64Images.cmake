@@ -82,10 +82,13 @@ function(dos64_add_images_target)
     add_custom_command(OUTPUT "${disk}" "${floppy}" "${iso}" "${exfat}"
         COMMAND "${CMAKE_COMMAND}" -E make_directory "${DOS64_IMAGES_DIR}"
         COMMAND "${DOS64_MKIMAGE}" disk --output "${disk}" --root "${DOS64_STAGE_DIR}" --size 64 --fs fat16
-        # A floppy holds only what starts the system: the loader and the kernel.
+        # A floppy holds only what starts the system: the loader and the kernel, without their debugging information,
+        # which the other images keep (D063).
         COMMAND "${CMAKE_COMMAND}" -E rm -rf "${floppy_stage}"
-        COMMAND "${CMAKE_COMMAND}" -E copy_directory "${DOS64_STAGE_DIR}/EFI" "${floppy_stage}/EFI"
-        COMMAND "${CMAKE_COMMAND}" -E copy "${DOS64_STAGE_DIR}/DOS64.SYS" "${floppy_stage}/DOS64.SYS"
+        COMMAND "${CMAKE_COMMAND}" -E make_directory "${floppy_stage}/EFI/BOOT"
+        COMMAND "${DOS64_LLVM_OBJCOPY}" --strip-debug "${DOS64_STAGE_DIR}/EFI/BOOT/BOOTX64.EFI"
+                "${floppy_stage}/EFI/BOOT/BOOTX64.EFI"
+        COMMAND "${DOS64_LLVM_OBJCOPY}" --strip-debug "${DOS64_STAGE_DIR}/DOS64.SYS" "${floppy_stage}/DOS64.SYS"
         COMMAND "${DOS64_MKIMAGE}" floppy --output "${floppy}" --root "${floppy_stage}"
         COMMAND "${DOS64_MKIMAGE}" iso --output "${iso}" --root "${DOS64_STAGE_DIR}" --label DOS64
         COMMAND "${DOS64_MKIMAGE}" disk --output "${exfat}" --root "${DOS64_STAGE_DIR}" --size 64 --fs exfat
