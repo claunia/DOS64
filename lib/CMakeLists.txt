@@ -29,3 +29,9 @@ add_subdirectory(pe)
 add_subdirectory(mm)
 add_subdirectory(nls)
 add_subdirectory(part)
+
+# The shell's library uses the C library, which programs built with the SDK have: COMMAND.COM compiles its sources, and
+# the host builds it for the tests.
+if(DOS64_HOST)
+    add_subdirectory(shell)
+endif()

@@ -208,7 +208,7 @@ file. Use documentation and behaviour only, never 4DOS source code.
 
 ### Core
 
-- [ ] `lib/shell` tokenizer and parser: quoting, escape character, command separators, conditional `&&` and `||`,
+- [x] `lib/shell` tokenizer and parser: quoting, escape character, command separators, conditional `&&` and `||`,
       grouping with `( )`
 - [ ] Redirection: `<`, `>`, `>>`, `>&`, `>&>`; pipes through temporary files
 - [ ] Variable expansion: `%VAR%`, `%n`, `%&`, `%$`, nested expansion
