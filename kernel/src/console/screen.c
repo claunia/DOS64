@@ -101,6 +101,9 @@ static uint32_t drawn[PAGE_CELLS];  ///< What each cell on the framebuffer shows
 static uint8_t  font16[256][16];    ///< The font of 25-row modes.
 static uint8_t  font8[256][8];      ///< The font of 43- and 50-row modes.
 
+static const uint8_t *codepage_font16 = &font_cp437_8x16[0][0];  ///< The code page's fonts, which modes start with.
+static const uint8_t *codepage_font8  = &font_cp437_8x8[0][0];
+
 uint32_t screen_columns(void) { return screen.columns; }
 
 uint32_t screen_rows(void) { return screen.rows; }
@@ -292,6 +295,19 @@ bool screen_load_font(uint32_t height, uint32_t first, uint32_t count, const uin
     return true;
 }
 
+void screen_set_codepage_font(const uint8_t *font16_glyphs, const uint8_t *font8_glyphs)
+{
+    codepage_font16 = font16_glyphs ? font16_glyphs : &font_cp437_8x16[0][0];
+    codepage_font8  = font8_glyphs ? font8_glyphs : &font_cp437_8x8[0][0];
+
+    base_memcpy(font16, codepage_font16, sizeof(font16));
+    base_memcpy(font8, codepage_font8, sizeof(font8));
+
+    for(uint32_t i = 0; i < PAGE_CELLS; i++) drawn[i] = NOT_DRAWN;
+
+    mark_dirty();
+}
+
 bool screen_get_font(uint32_t height, uint8_t *bitmaps)
 {
     if(height != 16 && height != 8) return false;
@@ -430,8 +446,8 @@ bool screen_set_mode(uint32_t columns, uint32_t rows, bool mono, bool clear)
     screen.cell_height = rows == 25 ? 16 : 8;
     screen.font        = rows == 25 ? &font16[0][0] : &font8[0][0];
 
-    base_memcpy(font16, font_cp437_8x16, sizeof(font16));
-    base_memcpy(font8, font_cp437_8x8, sizeof(font8));
+    base_memcpy(font16, codepage_font16, sizeof(font16));
+    base_memcpy(font8, codepage_font8, sizeof(font8));
     layout();
     draw_border();
 

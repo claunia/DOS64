@@ -527,6 +527,77 @@ extern "C"
 #define DOS64_BLOCK_DATA        5  ///< What the program allocated.
 #define DOS64_BLOCK_MAPPED      6  ///< Memory of the kernel shown to the program, such as a video surface.
 
+    // Group 0x0D, functions 0x00 to 0x1F: national language support, what COUNTRY.SYS, NLSFUNC and KEYB gave DOS.
+    //
+    // The kernel keeps the current country's information and tables for the active code page, from DOS64's
+    // COUNTRY.SYS. Changing the code page also changes the console's font and the keyboard layout's characters; it
+    // needs NLSFUNC, as on MS-DOS. Errors: DOS64_E_FILE_NOT_FOUND without the country file, DOS64_E_BAD_FORMAT when it
+    // is damaged, DOS64_E_INVALID_DATA when it lacks the country or code page, DOS64_E_NOT_SUPPORTED when the console
+    // has no font for the code page, DOS64_E_INVALID_FUNCTION when NLSFUNC is needed and not installed.
+
+/**
+ * (country or 0 for the current one, code page or 0 for the country's own, dos64_country_info *): a country's
+ * information and tables, as INT 21h AH=38h and AX=6501h to 6507h gave them. Other countries come from the country
+ * file.
+ */
+#define DOS64_SYS_NLS_COUNTRY_INFO 0x0D00
+
+/**
+ * (country): makes it the current country, as INT 21h AH=38h with DX=FFFFh, keeping the code page when the country has
+ * data for it and taking the country's own otherwise.
+ */
+#define DOS64_SYS_NLS_SET_COUNTRY 0x0D01
+
+/** (): the active code page; RDX gets the system code page, the one COUNTRY= started with. INT 21h AX=6601h. */
+#define DOS64_SYS_NLS_GET_CODEPAGE 0x0D02
+
+/** (code page): makes it the active code page of the current country, as CHCP and INT 21h AX=6602h. */
+#define DOS64_SYS_NLS_SET_CODEPAGE 0x0D03
+
+/**
+ * (path of the country file, empty for the one COUNTRY= used; or NULL to ask): NLSFUNC, which lets programs change the
+ * code page and the country. Returns 1 when it was already installed, and 0 when asked and it is not.
+ */
+#define DOS64_SYS_NLS_INSTALL 0x0D04
+
+/** (uint16_t *code pages, how many fit): the code pages the current country has data for; returns their number. */
+#define DOS64_SYS_NLS_CODEPAGES 0x0D05
+
+/**
+ * (code page, height, const uint8_t glyphs[256 * height] or NULL): gives the console a font for a code page, 16 rows
+ * for 25-line modes and 8 for 43 and 50, as MODE CON CODEPAGE PREPARE; NULL forgets the code page's fonts. Without one,
+ * the console looks for the code page in the CPI files of \\DOS64.
+ */
+#define DOS64_SYS_NLS_PREPARE_FONT 0x0D06
+
+/** (uint16_t *code pages, how many fit): the code pages the console has fonts for so far; returns their number. */
+#define DOS64_SYS_NLS_FONT_CODEPAGES 0x0D07
+
+/**
+ * (const void *layout, bytes): installs a keyboard layout, one record of DOS64's KEYBOARD.SYS (kbd/keyfile.h), as KEYB
+ * does; NULL leaves the built-in US layout alone. The kernel turns the layout's Unicode characters into the active code
+ * page's, again whenever it changes.
+ */
+#define DOS64_SYS_KEYB_INSTALL 0x0D08
+
+/** (dos64_keyb_info *): the keyboard layout. */
+#define DOS64_SYS_KEYB_INFO 0x0D09
+
+/** (0 for the US layout, 1 for the installed one): switches layouts, as Ctrl+Alt+F1 and Ctrl+Alt+F2 do. */
+#define DOS64_SYS_KEYB_SELECT 0x0D0A
+
+/// dos64_country_info.info.date_format
+#define DOS64_DATE_MDY 0
+#define DOS64_DATE_DMY 1
+#define DOS64_DATE_YMD 2
+
+/// dos64_country_info.info.currency_format bits
+#define DOS64_CURRENCY_AFTER   0x01  ///< The symbol follows the amount.
+#define DOS64_CURRENCY_SPACE   0x02  ///< A space between the amount and the symbol.
+#define DOS64_CURRENCY_DECIMAL 0x04  ///< The symbol takes the place of the decimal separator.
+
+#define DOS64_TIME_24 0x01  ///< dos64_country_info.info.time_format: a 24-hour clock.
+
 /// Handlers of DOS64_SYS_SET_HANDLER.
 #define DOS64_HANDLER_CTRL_C         1  ///< int handler(void): 1 to go on, 0 to end the program.
 #define DOS64_HANDLER_CRITICAL_ERROR 2  ///< int handler(const dos64_critical_error *): a DOS64_CRITICAL_* answer.
@@ -808,6 +879,46 @@ extern "C"
         uint32_t flags;
         uint64_t reserved[2];
     } dos64_program_header;
+
+    /** A country's information, the 34 bytes of INT 21h AH=38h, then its tables. Strings are in the code page. */
+    typedef struct
+    {
+        uint16_t country;
+        uint16_t codepage;
+
+        struct
+        {
+            uint16_t date_format;  ///< DOS64_DATE_*
+            char     currency[5];
+            char     thousands[2];
+            char     decimal[2];
+            char     date_separator[2];
+            char     time_separator[2];
+            uint8_t  currency_format;  ///< DOS64_CURRENCY_* bits.
+            uint8_t  currency_digits;
+            uint8_t  time_format;  ///< DOS64_TIME_24 or 0.
+            uint8_t  case_map[4];  ///< DOS's case map routine; zero.
+            char     list_separator[2];
+            uint8_t  reserved[10];
+        } info;
+
+        uint8_t upper[128];       ///< Upper case of bytes 0x80 to 0xFF, as INT 21h AX=6502h.
+        uint8_t file_upper[128];  ///< The same for file names, AX=6504h.
+        uint8_t collate[256];     ///< Sorting weight of each byte, AX=6506h.
+        uint8_t terminators[24];  ///< The file name terminator table of AX=6505h, its size word first.
+    } dos64_country_info;
+
+    /** The keyboard, as DOS64_SYS_KEYB_INFO gives it. */
+    typedef struct
+    {
+        char     name[9];       ///< The installed layout's code, such as "GR"; empty when there is none.
+        uint8_t  installed;     ///< 1 when KEYB installed a layout.
+        uint8_t  active;        ///< 1 while the installed layout is used, 0 while the US one is.
+        uint8_t  layer;         ///< The layout's layer, for layouts with two alphabets.
+        uint16_t id;            ///< The keyboard id of /ID:.
+        uint16_t codepage;      ///< The code page the layout's characters are in: the active one.
+        uint16_t codepages[8];  ///< Those the layout was made for, the first preferred; 0 after the last.
+    } dos64_keyb_info;
 
     /**
      * The Process Info Block: what the PSP was to a DOS program. A program gets it in RCX at its entry point, and it

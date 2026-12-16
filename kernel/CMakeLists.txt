@@ -42,6 +42,7 @@ dos64_add_kernel_image(kernel
     src/console/screen.c
     src/core/entry.c
     src/core/log.c
+    src/core/nls.c
     src/core/panic.c
     src/core/power.c
     src/core/session.c
@@ -102,14 +103,20 @@ foreach(height 16 8)
     target_sources(kernel PRIVATE "${font_source}")
 endforeach()
 
+# The code page fonts the console takes when COUNTRY= or CHCP choose another code page, in \\DOS64.
+foreach(cpi EGA EGA3 EGA5 EGA9 EGA17)
+    dos64_stage_file(FILE "${PROJECT_SOURCE_DIR}/third_party/cpidos/decompressed/${cpi}.CPI"
+                     DESTINATION DOS64/${cpi}.CPI)
+endforeach()
+
 target_include_directories(kernel PRIVATE src include "${PROJECT_SOURCE_DIR}/boot/include")
 
 # The functions <dos64/driver.h> declares are exported, and dos64krnl.lib lets drivers import them.
 target_compile_definitions(kernel PRIVATE DOS64_KERNEL_BUILD=1)
 set(DOS64_KERNEL_IMPORT_LIBRARY "${CMAKE_CURRENT_BINARY_DIR}/dos64krnl.lib" CACHE INTERNAL "")
 target_link_options(kernel PRIVATE "LINKER:--out-implib,${DOS64_KERNEL_IMPORT_LIBRARY}")
-target_link_libraries(kernel PRIVATE dos64_base dos64_cache dos64_config dos64_kbd dos64_fs dos64_mm dos64_part
-                                     dos64_pe)
+target_link_libraries(kernel PRIVATE dos64_base dos64_cache dos64_config dos64_cpi dos64_kbd dos64_fs dos64_mm dos64_nls
+                                     dos64_part dos64_pe)
 
 # The debug monitor on COM1 is for developers and runtime tests; release builds leave it out by default.
 if(CMAKE_BUILD_TYPE STREQUAL "Debug")

@@ -41,6 +41,9 @@ void keyboard_set_locks(uint32_t locks);
 /** Switches the layout of the typing keys. */
 void keyboard_set_layout(const kbd_layout *layout);
 
+/** Tells the keyboard the active code page changed, so that an installed layout gives that code page's characters. */
+void keyboard_set_codepage(uint16_t codepage);
+
 /**
  * Sets the key repeat like MODE CON RATE= DELAY=: @p rate from 1 (2 a second) to 32 (30 a second), @p delay from
  * 1 (0.25 s) to 4 (1 s). Returns false when either is out of range.

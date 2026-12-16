@@ -44,6 +44,7 @@
 #include "core/monitor.h"
 #endif
 #include "core/drivers.h"
+#include "core/nls.h"
 #include "core/power.h"
 #include "core/session.h"
 #include "core/startup.h"
@@ -139,6 +140,7 @@ __attribute__((ms_abi)) _Noreturn void kernel_entry(dos64_boot_info *info)
     system_syscalls_init();
     time_syscalls_init();
     video_syscalls_init();
+    nls_syscalls_init();
     pmm_init();
     vmm_init();
     framebuffer_map_write_combining();

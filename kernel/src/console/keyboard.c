@@ -35,7 +35,8 @@
 #define DEFAULT_RATE  20  ///< MODE CON RATE=20: about 10 characters a second.
 #define DEFAULT_DELAY 2   ///< MODE CON DELAY=2: half a second.
 
-static const kbd_layout      *layout = &kbd_layout_us;
+static const kbd_layout      *layout   = &kbd_layout_us;
+static uint16_t               codepage = 437;  ///< The active code page, which layouts give characters in.
 static volatile uint32_t      flags;
 static keyboard_break_handler break_handler;
 static uint32_t               alt_number;  ///< Character code typed on the keypad while Alt is held.
@@ -265,6 +266,8 @@ void keyboard_set_locks(uint32_t locks)
 void keyboard_set_layout(const kbd_layout *new_layout) { layout = new_layout ? new_layout : &kbd_layout_us; }
 
 static uint32_t typematic_rate = DEFAULT_RATE, typematic_delay = DEFAULT_DELAY;
+
+void keyboard_set_codepage(uint16_t new_codepage) { codepage = new_codepage; }
 
 bool keyboard_set_typematic(uint32_t rate, uint32_t delay)
 {

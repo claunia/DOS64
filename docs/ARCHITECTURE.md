@@ -843,3 +843,17 @@ applies when a port does not take a byte in time: P tries until it does or Ctrl-
 it had been sent, and E, B and N fail the write as not ready. COM1, the kernel log's and debug monitor's port, starts
 at 115200 baud and may be changed like the others; the log follows. The ports stay polled until the M11 serial
 driver. `MODE CON RATE= DELAY=` goes through `DOS64_SYS_KEYBOARD_TYPEMATIC` (0x0180).
+
+### D048: Country data and code pages live in the kernel, and NLSFUNC only enables switching
+
+2026-12-16. DOS64's `COUNTRY.SYS` is its own format (`lib/nls/country.h`), generated at build time from a table of
+countries (`tools/nls/countries.txt`): one record for each country and code page, with INT 21h AH=38h's 34 bytes and
+the upper-case, file name, collating and terminator tables of AX=65xxh, all in that code page. The kernel reads the
+record `COUNTRY=` names, from `\DOS64\COUNTRY.SYS` unless the line gives a file, after the rest of `CONFIG.SYS` and
+before `INSTALL` lines, and keeps the current country for programs (`DOS64_SYS_NLS_*`, syscall group `0x0D`, functions
+`0x00` to `0x1F`). A code page is only taken when the console can show it: 437 has the built-in font; the others need a
+font a program prepared (`DOS64_SYS_NLS_PREPARE_FONT`, for `MODE CON CP PREPARE`) or, failing that, one the kernel
+finds in a CPI file of `\DOS64`, so `CHCP` works without `DISPLAY.SYS` and `MODE` lines. Changing the code page or the
+country reloads the record and switches the console font and the keyboard layout's characters together, which is what
+`CHCP` did on MS-DOS. As on MS-DOS, programs may only change them once `NLSFUNC` has run; as the kernel holds all of it,
+`NLSFUNC` does not stay resident and only tells the kernel which country file to read.

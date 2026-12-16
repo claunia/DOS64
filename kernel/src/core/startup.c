@@ -36,6 +36,7 @@
 #include "core/bootmenu.h"
 #include "core/drivers.h"
 #include "core/log.h"
+#include "core/nls.h"
 #include "core/startup.h"
 #include "core/syscall.h"
 #include "core/work.h"
@@ -134,6 +135,9 @@ static bool parse_switches(const config_line *line)
 
 /** F8 or a ? asks before lines; Esc answers yes to all the rest, and F5 bypasses the rest. */
 static bool confirm_each;
+
+static bool     country_given;  ///< A COUNTRY line was carried out.
+static unsigned country_line;
 
 /** DR-DOS's TIMEOUT: seconds ? prompts and SWITCH wait before taking their default, or 0 to wait for ever. */
 static unsigned timeout_seconds;
@@ -353,6 +357,8 @@ static bool apply(void *context, const config_line *line)
 
             settings.country   = (uint16_t)fields[0];
             settings.code_page = (uint16_t)fields[1];
+            country_given      = true;
+            country_line       = line->number;
 
             if(v < end) copy_value(settings.country_file, sizeof(settings.country_file), v, (size_t)(end - v));
 
@@ -578,6 +584,7 @@ void startup_config(void)
     {
         say("DOS64 is bypassing your CONFIG.SYS and AUTOEXEC.BAT files.");
         kfree(text);
+        nls_startup(1, 0, NULL, false);
         return;
     }
 
@@ -586,6 +593,13 @@ void startup_config(void)
     if(text) config_walk_with(text, length, settings.config[0] ? settings.config : NULL, apply, choose, NULL);
 
     kfree(text);
+
+    // The country comes after the whole file, so that INSTALL=NLSFUNC finds it set.
+    if(!nls_startup(settings.country, settings.code_page, settings.country_file, country_given))
+    {
+        say("Invalid country code or code page");
+        say("Error in CONFIG.SYS line %u", country_line);
+    }
 
     // F5 during the confirmation bypasses what is left, INSTALL lines included.
     if(settings.start != DOS64_START_BYPASS) run_installs();

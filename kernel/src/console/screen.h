@@ -154,6 +154,12 @@ bool screen_load_font(uint32_t height, uint32_t first, uint32_t count, const uin
 /** Copies the 256 characters of the 16-line or the 8-line font. */
 bool screen_get_font(uint32_t height, uint8_t *bitmaps);
 
+/**
+ * Sets the code page's fonts, 256 glyphs of 16 and of 8 lines, which text modes start with from now on, and shows them
+ * at once; NULL for either goes back to the built-in code page 437 one. The memory must stay.
+ */
+void screen_set_codepage_font(const uint8_t *font16_glyphs, const uint8_t *font8_glyphs);
+
 /** Bytes screen_save_state() writes: the mode, cursors, palette, DAC and fonts, not the cells. */
 size_t screen_state_size(void);
 void   screen_save_state(void *buffer);
