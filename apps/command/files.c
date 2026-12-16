@@ -27,6 +27,7 @@
  */
 
 #include <ctype.h>
+#include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -681,4 +682,80 @@ int file_order_compare(const file_order *order, const dos64_find_data *a, const 
     }
 
     return 0;
+}
+
+// ----- Reading text files
+
+char *file_read_all(const char *path, size_t *length)
+{
+    int fd = open(path, O_RDONLY);
+
+    if(fd < 0) return NULL;
+
+    size_t capacity = 4096, used = 0;
+    char  *data = malloc(capacity);
+
+    while(data)
+    {
+        if(used == capacity)
+        {
+            char *bigger = realloc(data, capacity * 2);
+
+            if(!bigger)
+            {
+                free(data);
+                data = NULL;
+                break;
+            }
+
+            data = bigger;
+            capacity *= 2;
+        }
+
+        ssize_t got = read(fd, data + used, capacity - used);
+
+        if(got <= 0) break;
+
+        used += (size_t)got;
+    }
+
+    close(fd);
+    *length = used;
+    return data;
+}
+
+text_line *text_lines_split(const char *data, size_t length, size_t *count)
+{
+    char       end      = memchr(data, '\n', length) ? '\n' : '\r';
+    size_t     capacity = 64, n = 0;
+    text_line *lines = malloc(capacity * sizeof(*lines));
+
+    for(size_t at = 0; lines && at < length;)
+    {
+        size_t stop = at;
+
+        while(stop < length && data[stop] != end && stop - at < TEXT_LINE_MAX) stop++;
+
+        if(n == capacity)
+        {
+            text_line *bigger = realloc(lines, capacity * 2 * sizeof(*lines));
+
+            if(!bigger) break;
+
+            lines = bigger;
+            capacity *= 2;
+        }
+
+        size_t shown = stop - at;
+
+        // The CR of a CR LF is not part of the line.
+        if(end == '\n' && shown && data[stop - 1] == '\r') shown--;
+
+        lines[n] = (text_line){at, shown, (long)n + 1};
+        n++;
+        at = stop < length && data[stop] == end ? stop + 1 : stop;
+    }
+
+    *count = n;
+    return lines;
 }

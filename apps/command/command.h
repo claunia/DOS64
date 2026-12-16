@@ -410,6 +410,21 @@ const dos64_time *file_order_time(const file_order *order, const dos64_find_data
 int file_order_compare(const file_order *order, const dos64_find_data *a, const char *a_description,
                        const dos64_find_data *b, const char *b_description);
 
+/** A whole file, from malloc, or NULL; its size in @p length. */
+char *file_read_all(const char *path, size_t *length);
+
+#define TEXT_LINE_MAX 511
+
+/** One line of a text, without its end. */
+typedef struct
+{
+    size_t start, length;
+    long   number;  ///< From 1.
+} text_line;
+
+/** Splits @p data into lines, at LF when it has any, else at CR, and every 511 characters. From malloc. */
+text_line *text_lines_split(const char *data, size_t length, size_t *count);
+
 const char *grouped_number(unsigned long long value, char *out, size_t size);
 unsigned    screen_rows(void);
 

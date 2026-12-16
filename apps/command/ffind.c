@@ -26,12 +26,10 @@
  */
 
 #include <ctype.h>
-#include <fcntl.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <unistd.h>
 
 #include <dos64/dos64.h>
 #include <shell/search.h>
@@ -39,7 +37,6 @@
 #include "command.h"
 
 #define MAX_NAMES 64
-#define LINE_MAX  511
 
 typedef struct
 {
@@ -247,87 +244,6 @@ static bool go_on(ffind_state *state)
     return !state->stop;
 }
 
-static char *read_file(const char *path, size_t *length)
-{
-    int fd = open(path, O_RDONLY);
-
-    if(fd < 0) return NULL;
-
-    size_t capacity = 4096, used = 0;
-    char  *data = malloc(capacity);
-
-    while(data)
-    {
-        if(used == capacity)
-        {
-            char *bigger = realloc(data, capacity * 2);
-
-            if(!bigger)
-            {
-                free(data);
-                data = NULL;
-                break;
-            }
-
-            data = bigger;
-            capacity *= 2;
-        }
-
-        ssize_t got = read(fd, data + used, capacity - used);
-
-        if(got <= 0) break;
-
-        used += (size_t)got;
-    }
-
-    close(fd);
-    *length = used;
-    return data;
-}
-
-typedef struct
-{
-    size_t start, length;
-    long   number;  ///< From 1.
-} text_line;
-
-/** Splits @p data into lines, at LF when it has any, else at CR, and every 511 characters. */
-static text_line *split_lines(const char *data, size_t length, size_t *count)
-{
-    char       end      = memchr(data, '\n', length) ? '\n' : '\r';
-    size_t     capacity = 64, n = 0;
-    text_line *lines = malloc(capacity * sizeof(*lines));
-
-    for(size_t at = 0; lines && at < length;)
-    {
-        size_t stop = at;
-
-        while(stop < length && data[stop] != end && stop - at < LINE_MAX) stop++;
-
-        if(n == capacity)
-        {
-            text_line *bigger = realloc(lines, capacity * 2 * sizeof(*lines));
-
-            if(!bigger) break;
-
-            lines = bigger;
-            capacity *= 2;
-        }
-
-        size_t shown = stop - at;
-
-        // The CR of a CR LF is not part of the line.
-        if(end == '\n' && shown && data[stop - 1] == '\r') shown--;
-
-        lines[n] = (text_line){at, shown, (long)n + 1};
-        n++;
-        at = stop < length && data[stop] == end ? stop + 1 : stop;
-    }
-
-    *count = n;
-    return lines;
-}
-
 static bool header(ffind_state *state, const char *full)
 { return on(state, 'K') || on(state, 'U') || line(state, "---- %s", full); }
 
@@ -335,7 +251,7 @@ static bool header(ffind_state *state, const char *full)
 static bool search_file(ffind_state *state, const char *path, const char *full)
 {
     size_t length;
-    char  *data = read_file(path, &length);
+    char  *data = file_read_all(path, &length);
 
     if(!data) return false;
 
@@ -375,7 +291,7 @@ static bool search_file(ffind_state *state, const char *path, const char *full)
     else
     {
         size_t     count;
-        text_line *lines = split_lines(data, length, &count);
+        text_line *lines = text_lines_split(data, length, &count);
 
         for(size_t i = 0; lines && i < count && !state->stop; i++)
         {
