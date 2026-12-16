@@ -575,6 +575,9 @@ static void put_operand(decoder *d, out_text *o, const char *op, int other_size,
             put(o, "MM%d", d->modrm & 7);
             return;
         case 'S':
+            // There are six segment registers: 6 and 7 are no instruction.
+            if((d->modrm >> 3 & 7) > 5) d->failed = true;
+
             put(o, "%s", segments[d->modrm >> 3 & 7]);
             return;
         case 'C':

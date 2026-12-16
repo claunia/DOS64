@@ -18,4 +18,4 @@
 #
 # Unit tests for lib/x86.
 
-dos64_add_unit_test(x86_tests SOURCES decode_tests.cpp LIBRARIES dos64_x86)
+dos64_add_unit_test(x86_tests SOURCES assemble_tests.cpp decode_tests.cpp LIBRARIES dos64_x86)
