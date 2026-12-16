@@ -246,7 +246,7 @@ may be read as a reference for behaviour, switches and messages (decision D032);
 - [x] `FREE`, `MEMORY`, `TREE`, `TRUENAME`, `VOL`, `VER`, `VERIFY`
 - [x] `GOSUB`, `RETURN`, `GOTO`, `SHIFT`, `REM`, `PAUSE`
 - [x] `IF`, `IFF`/`ELSEIFF`/`ELSE`/`ENDIFF`, `SWITCH`/`CASE`/`DEFAULT`/`ENDSWITCH`
-- [ ] `INKEY`, `INPUT`, `KEYBD`, `KEYSTACK`
+- [x] `INKEY`, `INPUT`, `KEYBD`, `KEYSTACK`
 - [ ] `HELP` (runs the system's `HELP`, D035), `HISTORY`, `LOG`, `ON`, `OPTION`, `SETDOS`
 - [x] `LH`/`LOADHIGH`, `LOADBTM`, `SWAPPING` (accepted; meaningful where possible)
 - [x] `PATH`, `PROMPT` (all 4DOS prompt metacharacters)
