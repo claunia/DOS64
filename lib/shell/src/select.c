@@ -131,6 +131,78 @@ bool shell_wildcard(const char *pattern, const char *name)
     return match(pattern, dotted, 0);
 }
 
+typedef struct
+{
+    char  *out;
+    size_t size;
+    size_t used;
+    bool   fits;
+} target;
+
+static void put(target *t, char c)
+{
+    if(t->used + 1 < t->size)
+        t->out[t->used++] = c;
+    else
+        t->fits = false;
+}
+
+/** Writes one part, name or extension, of the target: @p pattern applied to @p old. */
+static void target_part(target *t, const char *pattern, size_t pattern_length, const char *old, size_t old_length)
+{
+    size_t at = 0;
+
+    for(size_t i = 0; i < pattern_length; i++)
+        if(pattern[i] == '?')
+        {
+            if(at < old_length) put(t, old[at]);
+
+            at++;
+        }
+        else if(pattern[i] == '*')
+        {
+            while(at < old_length) put(t, old[at++]);
+        }
+        else
+        {
+            put(t, pattern[i]);
+            at++;
+        }
+}
+
+bool shell_wildcard_target(const char *pattern, const char *name, char *out, size_t size)
+{
+    target      t       = {out, size, 0, size > 0};
+    const char *dot     = strrchr(pattern, '.');
+    const char *old_dot = strrchr(name, '.');
+    size_t      base    = dot ? (size_t)(dot - pattern) : strlen(pattern);
+    size_t      old     = old_dot ? (size_t)(old_dot - name) : strlen(name);
+
+    // A pattern without an extension keeps none of the old one, unless it ends with *.
+    target_part(&t, pattern, base, name, old);
+
+    if(dot)
+    {
+        const char *extension = old_dot ? old_dot + 1 : "";
+
+        // A trailing dot leaves no extension.
+        if(dot[1])
+        {
+            put(&t, '.');
+            target_part(&t, dot + 1, strlen(dot + 1), extension, strlen(extension));
+        }
+    }
+
+    if(!t.size) return false;
+
+    t.out[t.used < t.size ? t.used : t.size - 1] = '\0';
+
+    // A name made of an extension alone has no dot to start it.
+    if(t.used && t.out[t.used - 1] == '.') t.out[--t.used] = '\0';
+
+    return t.fits;
+}
+
 bool shell_has_wildcards(const char *pattern) { return strpbrk(pattern, "*?[") != NULL; }
 
 static uint8_t attribute(char c)

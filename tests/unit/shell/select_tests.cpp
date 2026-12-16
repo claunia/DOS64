@@ -21,6 +21,8 @@
  * @brief Unit tests for lib/shell's wildcards and attribute selection.
  */
 
+#include <string>
+
 #include <gtest/gtest.h>
 
 #include <shell/select.h>
@@ -67,6 +69,37 @@ TEST(ShellSelect, Brackets)
     EXPECT_FALSE(shell_wildcard("[?]*", ""));
     EXPECT_TRUE(shell_wildcard("[]", ""));
     EXPECT_FALSE(shell_wildcard("[]", "x"));
+}
+
+namespace
+{
+
+std::string target(const char *pattern, const char *name)
+{
+    char out[64];
+
+    return shell_wildcard_target(pattern, name, out, sizeof(out)) ? out : "<too long>";
+}
+
+}  // namespace
+
+TEST(ShellSelect, Targets)
+{
+    EXPECT_EQ(target("*.bak", "letter.txt"), "letter.bak");
+    EXPECT_EQ(target("*.*", "letter.txt"), "letter.txt");
+    EXPECT_EQ(target("new.*", "letter.txt"), "new.txt");
+    EXPECT_EQ(target("?x*.*", "letter.txt"), "lxtter.txt");
+    EXPECT_EQ(target("*.t?t", "a.doc"), "a.tot");
+    EXPECT_EQ(target("*.", "letter.txt"), "letter");
+    EXPECT_EQ(target("*", "letter.txt"), "letter");
+    EXPECT_EQ(target("*.txt", "README"), "README.txt");
+    EXPECT_EQ(target("plain.dat", "letter.txt"), "plain.dat");
+    EXPECT_EQ(target("*.gz", "archive.tar.bz2"), "archive.tar.gz");
+    EXPECT_EQ(target("????.*", "ab.c"), "ab.c");
+
+    char small[4];
+
+    EXPECT_FALSE(shell_wildcard_target("*.*", "letter.txt", small, sizeof(small)));
 }
 
 TEST(ShellSelect, HasWildcards)

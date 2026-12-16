@@ -32,6 +32,7 @@
 #define DOS64_SHELL_SELECT_H
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 #ifdef __cplusplus
@@ -54,6 +55,13 @@ extern "C"
 
     /** Whether @p name matches @p pattern. */
     bool shell_wildcard(const char *pattern, const char *name);
+
+    /**
+     * The name @p name takes under wildcard target @p pattern, as REN and COPY make it: in the name and in the
+     * extension (after the last dot) apart, ? takes the character of the old name at its place and * the rest of
+     * that part. False when it does not fit @p size bytes.
+     */
+    bool shell_wildcard_target(const char *pattern, const char *name, char *out, size_t size);
 
     /** Whether @p pattern has wildcards in it. */
     bool shell_has_wildcards(const char *pattern);
