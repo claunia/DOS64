@@ -232,27 +232,18 @@ static const builtin builtins[] = {
     {   "REM",    cmd_rem},
     {   "SET",    cmd_set},
     {   "VER",    cmd_ver},
+    {    NULL,       NULL},
 };
+
+/** Every table of internal commands, each ended by an entry without a name. */
+static const builtin *const tables[] = {builtins,           batch_builtins, conditional_builtins,
+                                        directory_builtins, file_builtins,  copy_builtins};
 
 const builtin *builtin_find(const char *name, size_t length)
 {
-    for(size_t i = 0; i < sizeof(builtins) / sizeof(builtins[0]); i++)
-        if(strlen(builtins[i].name) == length && !strncasecmp(builtins[i].name, name, length)) return &builtins[i];
-
-    for(const builtin *b = batch_builtins; b->name; b++)
-        if(strlen(b->name) == length && !strncasecmp(b->name, name, length)) return b;
-
-    for(const builtin *b = conditional_builtins; b->name; b++)
-        if(strlen(b->name) == length && !strncasecmp(b->name, name, length)) return b;
-
-    for(const builtin *b = directory_builtins; b->name; b++)
-        if(strlen(b->name) == length && !strncasecmp(b->name, name, length)) return b;
-
-    for(const builtin *b = file_builtins; b->name; b++)
-        if(strlen(b->name) == length && !strncasecmp(b->name, name, length)) return b;
-
-    for(const builtin *b = copy_builtins; b->name; b++)
-        if(strlen(b->name) == length && !strncasecmp(b->name, name, length)) return b;
+    for(size_t t = 0; t < sizeof(tables) / sizeof(tables[0]); t++)
+        for(const builtin *b = tables[t]; b->name; b++)
+            if(strlen(b->name) == length && !strncasecmp(b->name, name, length)) return b;
 
     return NULL;
 }
