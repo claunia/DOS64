@@ -290,6 +290,9 @@ procedure in [FreeDOS-based programs](#freedos-based-programs). This applies to 
       sector and its FAT32 and exFAT backups, FSInfo, the exFAT boot checksum and up-case table, every directory entry
       (names, long-name pieces and their checksums, `.` and `..`, duplicate names, dates, attributes), the FAT copies,
       cluster chains, lost and cross-linked clusters and the allocation bitmap
+- [x] Text-mode user interface library (`lib/tui`), which SCANDISK, EDIT and the other full-screen programs share:
+      MS-DOS 6's menu bar and pull-down menus, dialogs with buttons, fields, check boxes, radio buttons, lists and
+      progress bars, message boxes, colour and monochrome themes, and its DOS64 backend
 - [ ] `SCANDISK`: repairs, asking before each one unless told not to (`/AUTOFIX`, `/CUSTOM`), with an undo file
       as MS-DOS's had (`/UNDO`, `/NOSAVE`), the surface scan that marks bad clusters (`/SURFACE`), and MS-DOS
       ScanDisk's full-screen interface on the shared text-mode library
@@ -301,7 +304,7 @@ procedure in [FreeDOS-based programs](#freedos-based-programs). This applies to 
 - [ ] `KEYB` and the keyboard layouts (US, UK, DE, FR, ES, IT and the rest of the MS-DOS set)
 - [ ] Country data (`COUNTRY.SYS` equivalent) and `NLSFUNC`
 - [ ] `EDIT`: full-screen editor with the MS-DOS 6 menus, dialogs, mouse, several windows and long names; the
-      text-mode user interface (menus, dialogs, mouse) is a library other programs share
+      text-mode user interface (menus, dialogs, mouse) is `lib/tui`, which other programs share
 - [ ] `EDIT`: large files, any line length, undo and redo, search and replace, code pages and UTF-8, DOS and Unix line
       endings
 - [ ] `EDIT`: syntax highlighting driven by definition files (`.SYN`) in `\DOS64\SYNTAX`, so users add languages
@@ -318,7 +321,8 @@ procedure in [FreeDOS-based programs](#freedos-based-programs). This applies to 
 
 ## M11. More hardware
 
-- [ ] PS/2 mouse driver; mouse API with INT 33h semantics; text-mode cursor
+- [ ] PS/2 mouse driver; mouse API with INT 33h semantics; text-mode cursor; mouse events in `lib/tui`'s DOS64
+      backend
 - [ ] xHCI controller driver
 - [ ] USB enumeration, hubs
 - [ ] USB HID keyboard

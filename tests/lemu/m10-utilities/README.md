@@ -64,7 +64,13 @@ AUX, which is COM1.
     that differ`), one in the directories (`D:\S?B has a character DOS forbids in its short name`) and one in the
     free space (lost clusters, `2 lost allocation units in 1 chains.`), and SCANDISK says it cannot repair them yet;
     E: is all OK. It ends with code 1. Unit tests check much more (`FsCheck`), including the images Linux's tools make.
-12. `vm-power quit`.
+12. **The text-mode interface.** `C:\TESTS\TUIDEMO` fills the screen with a menu bar, a blue desktop and a cyan status
+    bar. F10 highlights the bar with its letters; Down opens File, with `Open...` and its shortcut `F3`, `Print`
+    greyed and a separator; Esc closes it and Alt-O opens Options. F3 shows the Open dialog, with its shadow: typing
+    replaces the name, Alt-F and the arrows move in the list, Alt-R checks `Read only`, Alt-B chooses `Binary`, and
+    Enter closes it; the desktop's first line then gives button 1 and what was chosen. Alt-H then A shows the About
+    box; Alt-F then P a progress window that fills; Esc asks `Leave TUIDEMO?`, and Y puts the screen back as it was.
+13. `vm-power quit`.
 
 ## Expected result
 

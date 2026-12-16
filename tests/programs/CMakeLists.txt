@@ -56,4 +56,7 @@ if(DOS64_BUILD_SDK)
     dos64_add_sdk_program(posix "${PROJECT_SOURCE_DIR}/tests/sdk/posix" POSIX.EXE)
     dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/posix/POSIX.EXE" DESTINATION TESTS/POSIX.EXE
                      DEPENDS sdk-program-posix)
+    dos64_add_sdk_program(tuidemo "${PROJECT_SOURCE_DIR}/tests/sdk/tuidemo" TUIDEMO.EXE)
+    dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/tuidemo/TUIDEMO.EXE" DESTINATION TESTS/TUIDEMO.EXE
+                     DEPENDS sdk-program-tuidemo)
 endif()
