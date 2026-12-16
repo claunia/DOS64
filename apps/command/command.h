@@ -216,6 +216,17 @@ extern const builtin file_builtins[];
 
 extern const builtin directory_builtins[];
 
+// ----- Aliases
+
+/** The value of the alias @p name answers to, or NULL. */
+const char *alias_find(const char *name, size_t length);
+
+/** A copy of every alias, for SETLOCAL; aliases_restore puts it back and frees it. */
+void *aliases_save(void);
+void  aliases_restore(void *saved);
+
+extern const builtin alias_builtins[];
+
 // ----- Loops
 
 /** A FOR variable, which masks the environment's; NULL when there is none. */

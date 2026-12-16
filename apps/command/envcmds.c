@@ -21,7 +21,8 @@
  * @brief COMMAND.COM's environment commands: SET, UNSET, SETLOCAL and ENDLOCAL.
  *
  * There is one environment, so /M (the master environment) works on it too. SETLOCAL saves the environment, the
- * current drive and directory and the command line characters; ENDLOCAL, or the end of the batch file, puts them back.
+ * aliases, the current drive and directory and the command line characters; ENDLOCAL, or the end of the batch file,
+ * puts them back.
  */
 
 #include <ctype.h>
@@ -211,6 +212,7 @@ typedef struct
 {
     char       **variables;
     int          count;
+    void        *aliases;
     int          drive;
     char         directory[PATH_BYTES];
     shell_syntax syntax;
@@ -223,6 +225,7 @@ static int         local_count;
 static void restore(local_frame *frame)
 {
     env_restore(frame->variables, frame->count);
+    aliases_restore(frame->aliases);
     dos64_set_drive(frame->drive);
     chdir(frame->directory);
     shell.syntax = frame->syntax;
@@ -266,7 +269,8 @@ static int cmd_setlocal(const char *arguments)
         return 1;
     }
 
-    frame->drive = (int)dos64_get_drive();
+    frame->aliases = aliases_save();
+    frame->drive   = (int)dos64_get_drive();
 
     if(!getcwd(frame->directory, sizeof(frame->directory))) frame->directory[0] = '\0';
 

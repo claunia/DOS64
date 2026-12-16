@@ -24,6 +24,7 @@ project(command LANGUAGES C)
 set(shell_library "${CMAKE_CURRENT_SOURCE_DIR}/../../lib/shell")
 
 add_executable(command
+    aliases.c
     batch.c
     builtins.c
     conditional.c
@@ -39,6 +40,7 @@ add_executable(command
     main.c
     output.c
     run.c
+    "${shell_library}/src/alias.c"
     "${shell_library}/src/condition.c"
     "${shell_library}/src/eval.c"
     "${shell_library}/src/expand.c"

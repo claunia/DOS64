@@ -33,6 +33,7 @@
 #include <unistd.h>
 
 #include <dos64/dos64.h>
+#include <shell/alias.h>
 #include <shell/expand.h>
 #include <shell/redirect.h>
 
@@ -227,8 +228,9 @@ static int dispatch(char *command)
 {
     while(*command == ' ' || *command == '\t') command++;
 
-    // A leading @ hides the command in batch files; here it is only passed over.
+    // A leading @ hides the command in batch files; here it is only passed over. A * only kept it from aliases.
     if(*command == '@') command++;
+    if(*command == '*') command++;
 
     if(!*command) return 0;
 
@@ -312,6 +314,79 @@ static void redirect_handle(int handle, int target, int *saved)
     dup2(handle, target);
 }
 
+/** Writes @p r back as redirection text, such as >>&out.txt, into @p out. */
+static void redirection_text(const shell_redirection *r, char *out, size_t size)
+{
+    size_t n = 0;
+
+    out[0] = '\0';
+
+    if(r->input[0]) n += (size_t)snprintf(out + n, size - n, " <\"%s\"", r->input);
+
+    if(r->output[0] && n < size)
+        n += (size_t)snprintf(out + n, size - n, " %s%s%s\"%s\"", r->append ? ">>" : ">", r->errors_too ? "&" : "",
+                              r->clobber ? "!" : "", r->output);
+
+    if(r->errors[0] && n < size) snprintf(out + n, size - n, " %s\"%s\"", r->errors_append ? ">>&>" : ">&>", r->errors);
+}
+
+static int alias_depth;
+
+/** Runs the command as an alias when its name is one; false when it is not. */
+static bool run_alias(const char *text, size_t length, int *code)
+{
+    const char *name = text, *end = text + length;
+
+    while(name < end && (*name == ' ' || *name == '\t' || *name == '@')) name++;
+
+    // A * before the name keeps it from aliases.
+    if(name < end && *name == '*') return false;
+
+    size_t n = 0;
+
+    while(name + n < end && !strchr(" \t<>|", name[n])) n++;
+
+    const char *value = n ? alias_find(name, n) : NULL;
+
+    if(!value) return false;
+
+    if(alias_depth >= 16)
+    {
+        err_print("Alias loop \"%.*s\"\n", (int)n, name);
+        *code = 1;
+        return true;
+    }
+
+    // The alias's redirections go around all of it.
+    char              rest[LINE_MAX_BYTES], arguments[LINE_MAX_BYTES], expanded[LINE_MAX_BYTES], line[LINE_MAX_BYTES];
+    char              alias_name[PATH_BYTES], redirections[PATH_BYTES * 3 + 32];
+    shell_redirection redirection;
+
+    snprintf(rest, sizeof(rest), "%.*s", (int)(end - name - n), name + n);
+    snprintf(alias_name, sizeof(alias_name), "%.*s", (int)n, name);
+
+    if(shell_redirections(rest, strlen(rest), &shell.syntax, arguments, sizeof(arguments), &redirection) != SHELL_OK ||
+       shell_alias_arguments(alias_name, value, arguments, expanded, sizeof(expanded)) != SHELL_OK)
+    {
+        err_print("Command line too long\n");
+        *code = 1;
+        return true;
+    }
+
+    redirection_text(&redirection, redirections, sizeof(redirections));
+
+    if(redirections[0])
+        snprintf(line, sizeof(line), "(%s)%s", expanded, redirections);
+    else
+        snprintf(line, sizeof(line), "%s", expanded);
+
+    alias_depth++;
+    *code = run_line(line);
+    alias_depth--;
+
+    return true;
+}
+
 static int run_command(const char *text, size_t length)
 {
     char expanded[LINE_MAX_BYTES], rest[LINE_MAX_BYTES];
@@ -324,11 +399,16 @@ static int run_command(const char *text, size_t length)
         if(!conditional_command(expanded)) return 0;
     }
 
+    // An alias takes the place of the command.
+    int code;
+
+    if(run_alias(text, length, &code)) return code;
+
     // FOR and its like get their text as it is, to expand it themselves.
     {
         const char *name = text, *end = text + length;
 
-        while(name < end && (*name == ' ' || *name == '\t' || *name == '@')) name++;
+        while(name < end && (*name == ' ' || *name == '\t' || *name == '@' || *name == '*')) name++;
 
         size_t n = 0;
 
