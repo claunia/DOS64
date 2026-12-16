@@ -170,10 +170,10 @@ and `120`; the change and eject steps use the monitor's `change fl0 <image> raw 
    is full speed only, so its port goes to the UHCI companion (which has no driver yet; with an OHCI companion,
    `-device pci-ohci,masterbus=ehci.0,firstport=0,num-ports=6` instead of the UHCIs, the OHCI driver takes it). A low
    speed device is handed over before its port is reset; QEMU has none to try this with.
-3. **Hot-plugging.** In the QEMU monitor (LEMU's `hmp`), `device_add usb-kbd,bus=ehci.0,port=3,id=k3` logs
-   `ehci0:3: keyboard`; `device_del k3` logs `ehci0:3 disconnected`. A full speed keyboard,
-   `device_add usb-kbd,usb_version=1,bus=ehci.0,port=4,id=f4`, logs the handoff of port 4; after `device_del f4` the
-   port comes back to EHCI, and `device_add usb-kbd,bus=ehci.0,port=4` gives `ehci0:4: keyboard` there. `device_del hub` then
+3. **Hot-plugging.** In the QEMU monitor (LEMU's `hmp`), `device_add usb-kbd,bus=ehci.0,port=3,id=k3` logs `ehci0:3:
+   keyboard`; `device_del k3` logs `ehci0:3 disconnected`. A full speed keyboard, `device_add
+   usb-kbd,usb_version=1,bus=ehci.0,port=4,id=f4`, logs the handoff of port 4; after `device_del f4` the port comes back
+   to EHCI, and `device_add usb-kbd,bus=ehci.0,port=4` gives `ehci0:4: keyboard` there. `device_del hub` then
    `device_add usb-kbd,bus=ehci.0,port=2` gives `ehci0:2: keyboard`. Typing works on the keyboards added.
 4. **Mass storage.** `drive_add 0 if=none,id=sd,format=raw,file=<some image>` then
    `device_add usb-storage,bus=ehci.0,drive=sd` logs a high speed `class storage` device on EHCI (bulk transfers
