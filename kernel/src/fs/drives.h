@@ -62,6 +62,16 @@ const drive *drives_get(int index);
 /** Index of the drive DOS64 was started from, or -1 when it is not known. */
 int drives_boot(void);
 
+/**
+ * Gives letters to the volumes of a disk, CD or floppy registered after drives_init(), such as a USB drive plugged in
+ * later, from the first free one. Nothing before drives_init(), which gives them theirs. Called at a safe point
+ * (work_defer_safe()).
+ */
+void drives_attach(block_device *disk);
+
+/** Takes the letters of a device that went away, and of its partitions and SUBST drives. Called at a safe point. */
+void drives_detach(block_device *disk);
+
 /** Gives the next free letter to a RAM disk created later, as RAMDRIVE.SYS does. Returns the index, or -1. */
 int drives_add(drive_kind kind, block_device *device);
 

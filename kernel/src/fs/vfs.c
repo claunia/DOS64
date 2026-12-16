@@ -88,6 +88,24 @@ static void unmount(mounted_drive *m)
     m->volume = NULL;
 }
 
+/** Lets a drive's volume go, as its media did: open files keep it, without reaching the disk, until they are closed. */
+static void retire(mounted_drive *m)
+{
+    retired *r = m->users ? kmalloc(sizeof(*r)) : NULL;
+
+    if(r)
+    {
+        *r              = (retired){m->volume, m->users, retired_volumes};
+        retired_volumes = r;
+        m->volume       = NULL;
+        m->users        = 0;
+    }
+    else
+        unmount(m);
+
+    base_strlcpy(m->directory, "\\", sizeof(m->directory));
+}
+
 void vfs_init(void)
 {
     for(int i = 0; i < DRIVE_COUNT; i++) base_strlcpy(mounts[i].directory, "\\", sizeof(mounts[i].directory));
@@ -125,22 +143,7 @@ fs_status vfs_volume(int index, fs_volume **volume)
         block_check_media(disk);
 
         if(m->volume && (m->device != d->device || m->generation != disk->generation || !disk->media_present))
-        {
-            retired *r = m->users ? kmalloc(sizeof(*r)) : NULL;
-
-            // Open files keep the old volume, which no longer reaches the disk; it goes when they are closed.
-            if(r)
-            {
-                *r              = (retired){m->volume, m->users, retired_volumes};
-                retired_volumes = r;
-                m->volume       = NULL;
-                m->users        = 0;
-            }
-            else
-                unmount(m);
-
-            base_strlcpy(m->directory, "\\", sizeof(m->directory));
-        }
+            retire(m);
 
         // DOS's "Not ready reading drive A", for the critical-error handler.
         if(!disk->media_present)
@@ -540,6 +543,16 @@ fs_status vfs_change_directory(const char *path)
 
     base_strlcpy(mounts[written].directory, kept, sizeof(mounts[written].directory));
     return FS_OK;
+}
+
+void vfs_drive_gone(int index)
+{
+    if(index < 0 || index >= DRIVE_COUNT) return;
+
+    if(mounts[index].volume) retire(&mounts[index]);
+
+    mounts[index].locked_by = 0;
+    vfs_drive_ended(index);
 }
 
 void vfs_drive_ended(int index)

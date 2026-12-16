@@ -63,6 +63,12 @@ fs_status vfs_resolve(const char *path, int *drive, char *canonical, size_t size
 /** True when @p canonical ("\\DIR") on drive @p host is a SUBST drive's directory or its current directory. */
 bool vfs_subst_in_use(int host, const char *canonical);
 
+/**
+ * Lets go of the volume of a drive whose device went away, as when its media is removed (files open on it fail until
+ * they are closed), and forgets its current directory. Called at a safe point (work_defer_safe()).
+ */
+void vfs_drive_gone(int index);
+
 /** Forgets the current directory of a drive that went away, such as a SUBST drive. */
 void vfs_drive_ended(int index);
 

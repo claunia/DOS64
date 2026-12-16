@@ -27,8 +27,10 @@
 #include "core/kernel.h"
 #include "core/log.h"
 #include "fs/drives.h"
+#include "fs/vfs.h"
 
 static drive         drives[DRIVE_COUNT];
+static bool          ready;  ///< drives_init() has run: devices that come later get their letters as they come.
 static int           boot_drive = -1;
 static block_device *boot_volume;  ///< Where the loader found DOS64.SYS.
 
@@ -290,6 +292,70 @@ void drives_init(void)
     }
 
     if(boot_drive < 0) klog("drives", "the boot drive was not found");
+
+    ready = true;
+}
+
+/** Gives @p device the next free letter from C:, and logs it. */
+static void give(drive_kind kind, block_device *device)
+{
+    int index = drives_add(kind, device);
+
+    if(index < 0)
+        klog("drives", "%s: no drive letter is free", device->name);
+    else
+        klog("drives", "%c: %s, %s, %llu MiB", 'A' + index, device->name, kind_name(kind),
+             (unsigned long long)(device->sectors * device->sector_size >> 20));
+}
+
+void drives_attach(block_device *disk)
+{
+    if(!ready) return;
+
+    if(disk->kind == BLOCK_CDROM)
+    {
+        if(!assigned(disk)) give(DRIVE_CDROM, disk);
+
+        return;
+    }
+
+    if(disk->kind == BLOCK_FLOPPY)
+    {
+        if(!assigned(disk)) give(DRIVE_FLOPPY, disk);
+
+        return;
+    }
+
+    // In DOS's order: the first primary partition, then the logical drives, then the other primaries.
+    block_device *p = first_primary(disk);
+
+    if(p) give(DRIVE_FIXED, p);
+
+    for(p = next_partition(disk, true, NULL); p; p = next_partition(disk, true, p)) give(DRIVE_FIXED, p);
+
+    for(p = next_partition(disk, false, NULL); p; p = next_partition(disk, false, p)) give(DRIVE_FIXED, p);
+}
+
+void drives_detach(block_device *disk)
+{
+    for(int i = 0; i < DRIVE_COUNT; i++)
+    {
+        if(drives[i].kind == DRIVE_NONE || drives[i].kind == DRIVE_SUBST ||
+           (drives[i].device != disk && drives[i].device->parent != disk))
+            continue;
+
+        // SUBST drives on it go with it.
+        for(int j = 0; j < DRIVE_COUNT; j++)
+            if(drives[j].kind == DRIVE_SUBST && drives[j].host == i)
+            {
+                vfs_drive_gone(j);
+                base_memset(&drives[j], 0, sizeof(drives[j]));
+            }
+
+        klog("drives", "%c: %s is gone", 'A' + i, drives[i].device->name);
+        vfs_drive_gone(i);
+        base_memset(&drives[i], 0, sizeof(drives[i]));
+    }
 }
 
 block_device *drives_parse(const char *text)
