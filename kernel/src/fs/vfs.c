@@ -38,6 +38,7 @@ typedef struct
     uint32_t      generation;  ///< Media generation at mount.
     uint32_t      users;       ///< Open files on the volume.
     char          directory[FS_PATH_MAX];
+    uint64_t      locked_by;  ///< The process that locked the volume, or 0.
 } mounted_drive;
 
 /** A volume whose media went away while files were open on it; it is freed when they are closed. */
@@ -107,6 +108,9 @@ fs_status vfs_volume(int index, fs_volume **volume)
     mounted_drive *m    = &mounts[index];
     block_device  *disk = d->device;
 
+    // A locked volume is the locking program's, through its sectors alone.
+    if(m->locked_by) return FS_LOCKED;
+
     while(disk->parent) disk = disk->parent;
 
     // Removable media is checked first; a changed one is mounted afresh.
@@ -168,6 +172,49 @@ fs_status vfs_volume(int index, fs_volume **volume)
     *volume = m->volume;
 
     return FS_OK;
+}
+
+fs_status vfs_lock(int index, uint64_t owner)
+{
+    const drive *d = drives_get(index);
+
+    if(!d) return FS_NOT_FOUND;
+
+    mounted_drive *m = &mounts[index];
+
+    if(m->locked_by) return m->locked_by == owner ? FS_OK : FS_LOCKED;
+
+    // Files open on it would be written to a volume that is changing under them.
+    if(m->users) return FS_LOCKED;
+
+    unmount(m);
+    bcache_flush(d->device);
+    base_strlcpy(m->directory, "\\", sizeof(m->directory));
+    m->locked_by = owner;
+    return FS_OK;
+}
+
+fs_status vfs_unlock(int index, uint64_t owner)
+{
+    if(index < 0 || index >= DRIVE_COUNT || !drives_get(index)) return FS_NOT_FOUND;
+
+    mounted_drive *m = &mounts[index];
+
+    if(m->locked_by != owner) return FS_LOCKED;
+
+    // What the program wrote is on the disk, and the volume is mounted afresh when next used.
+    bcache_flush(drives_get(index)->device);
+    m->locked_by = 0;
+    return FS_OK;
+}
+
+bool vfs_locked_by(int index, uint64_t owner)
+{ return index >= 0 && index < DRIVE_COUNT && owner && mounts[index].locked_by == owner; }
+
+void vfs_process_ended(uint64_t owner)
+{
+    for(int i = 0; i < DRIVE_COUNT; i++)
+        if(mounts[i].locked_by == owner) vfs_unlock(i, owner);
 }
 
 void vfs_hold(fs_volume *volume)

@@ -51,6 +51,21 @@ fs_status vfs_change_directory(const char *path);
 fs_status vfs_resolve(const char *path, int *drive, char *canonical, size_t size);
 
 /** Counts an open file on a volume, so that a media change keeps the volume for it. */
+/**
+ * Locks drive @p index for process @p owner: the volume is dismounted, and until it is unlocked no program can use
+ * its files. FS_LOCKED when another process holds it or files are open on it.
+ */
+fs_status vfs_lock(int index, uint64_t owner);
+
+/** Unlocks a volume @p owner locked; it is mounted again when next used. */
+fs_status vfs_unlock(int index, uint64_t owner);
+
+/** True when @p owner holds the lock of drive @p index. */
+bool vfs_locked_by(int index, uint64_t owner);
+
+/** Unlocks every volume a process locked, when it ends. */
+void vfs_process_ended(uint64_t owner);
+
 void vfs_hold(fs_volume *volume);
 
 /** Undoes vfs_hold(); a volume whose media went away is freed with its last open file. */

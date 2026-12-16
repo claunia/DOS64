@@ -61,6 +61,8 @@ const char *fs_status_text(fs_status status)
             return "not supported";
         case FS_NOT_READY:
             return "not ready";
+        case FS_LOCKED:
+            return "locked";
     }
 
     return "unknown error";

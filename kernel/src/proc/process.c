@@ -31,6 +31,7 @@
 #include "core/kernel.h"
 #include "core/syscall.h"
 #include "fs/drives.h"
+#include "fs/vfs.h"
 #include "mm/kheap.h"
 #include "mm/pmm.h"
 #include "proc/dirs.h"
@@ -207,6 +208,7 @@ void process_destroy(process *p)
     handles_close_all(p);
     dirs_process_ended(p->id);
     hooks_process_ended(p->id);
+    vfs_process_ended(p->id);
     umem_free_owner(p->id);
     modules_free(p);
     kfree(p);

@@ -107,6 +107,8 @@ int64_t syscall_fs_error(fs_status status)
             return SYSCALL_ERROR(DOS64_E_NOT_SUPPORTED);
         case FS_NOT_READY:
             return SYSCALL_ERROR(DOS64_E_NOT_READY);
+        case FS_LOCKED:
+            return SYSCALL_ERROR(DOS64_E_ACCESS_DENIED);
         case FS_NOT_FS:
         case FS_CORRUPT:
         case FS_IO_ERROR:
