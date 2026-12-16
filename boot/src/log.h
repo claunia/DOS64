@@ -28,6 +28,7 @@
 #ifndef DOS64_BOOT_LOG_H
 #define DOS64_BOOT_LOG_H
 
+#include <bootinfo.h>
 #include <efi.h>
 
 /** Sets up COM1 and remembers the UEFI console. Call first. */
@@ -38,6 +39,16 @@ void log_boot_services_exited(void);
 
 /** Shows the progress messages on the UEFI console as well, for LOADER.INI's log=screen. */
 void log_set_verbose(bool on);
+
+/**
+ * With log=screen, paints square @p step of row @p row at the top of the screen, straight into the framebuffer: from
+ * ExitBootServices on, nothing else shows how far start-up goes on a machine without a serial port (D077). Row 0 counts
+ * the steps after the boot services, which the kernel goes on with; row 1 the ExitBootServices attempts.
+ */
+void log_mark(const dos64_boot_info *info, unsigned row, unsigned step);
+
+/** With log=screen, paints a grey bar under the squares: the boot services could not be left. */
+void log_mark_failure(const dos64_boot_info *info);
 
 /** Logs a progress message to COM1, and to the UEFI console when verbose. */
 void log_info(const char *format, ...) __attribute__((format(printf, 1, 2)));

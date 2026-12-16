@@ -67,26 +67,6 @@ static _Noreturn void enter_kernel(uint64_t pml4, uint64_t stack_top, uint64_t e
     __builtin_unreachable();
 }
 
-/**
- * With log=screen, paints square @p step of a row at the top of the screen, straight into the framebuffer: after the
- * boot services are left nothing else can show how far start-up goes on a machine without a serial port. The kernel
- * paints the squares after these (D077).
- */
-static void progress(const dos64_boot_info *info, unsigned step)
-{
-    const dos64_framebuffer *fb = &info->framebuffer;
-
-    if(!(info->flags & DOS64_BOOT_LOG_SCREEN) || !fb->base || fb->width < 24 * (step + 1) + 8 || fb->height < 24)
-        return;
-
-    for(uint32_t y = 4; y < 20; y++)
-    {
-        uint32_t *row = (uint32_t *)(uintptr_t)(fb->base + (uint64_t)y * fb->pitch);
-
-        for(uint32_t x = 8 + 24 * step; x < 24 + 24 * step; x++) row[x] = 0x00FFFFFF;
-    }
-}
-
 /** Reports a fatal error on the console and serial, waits so it can be read, and returns to the firmware. */
 static EFI_STATUS fail(EFI_STATUS status)
 {
@@ -214,22 +194,27 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *system_table)
 
     log_info("leaving the boot services");
 
-    status = exit_boot_services(&map);
+    // Set first, for the squares (D077).
+    info->flags = config.flags;
+
+    status = exit_boot_services(&map, info);
 
     if(EFI_ERROR(status))
     {
+        // The console may be gone once ExitBootServices has failed: a grey bar, the log on COM1, and back to the
+        // firmware.
+        log_mark_failure(info);
+        log_boot_services_exited();
         log_error("cannot leave the boot services: %s", efi_status_text(status));
-        return fail(status);
+        return status;
     }
 
     log_info("boot services left");
-
-    info->flags = config.flags;
-    progress(info, 0);
+    log_mark(info, 0, 0);
 
     info->memory_map_count   = memory_map_convert(&map, regions, map_capacity);
     info->memory_map_virtual = DIRECT_MAP_BASE + (uint64_t)regions;
-    progress(info, 1);
+    log_mark(info, 0, 1);
 
     // runtime=off leaves the firmware's runtime services alone, for firmware whose SetVirtualAddressMap fails.
     if(config.no_runtime)
@@ -237,7 +222,7 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *system_table)
     else
         info->uefi_runtime_services_virtual = set_virtual_address_map(&map);
 
-    progress(info, 2);
+    log_mark(info, 0, 2);
     log_info("final memory map: %u regions", info->memory_map_count);
 
     info->kernel_physical    = kernel.physical;
@@ -250,7 +235,7 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *system_table)
     info->page_tables        = tables.pml4;
 
     log_info("jumping to the kernel at %llx", (unsigned long long)kernel.entry);
-    progress(info, 3);
+    log_mark(info, 0, 3);
 
     enter_kernel(tables.pml4, DIRECT_MAP_BASE + stack + KERNEL_STACK_SIZE, kernel.entry,
                  DIRECT_MAP_BASE + (uint64_t)info);

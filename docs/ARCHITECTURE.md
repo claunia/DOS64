@@ -1552,11 +1552,13 @@ choice.
 
 ### D077: Start-up shows its progress on the screen when there is no serial port
 
-2026-12-16. Between leaving the boot services and the kernel's first use of the framebuffer, DOS64 logged only to
-COM1, which most machines no longer have: a real machine that stopped there showed nothing. With `log=screen` in
-`LOADER.INI` the loader writes its progress to the UEFI console, and from `ExitBootServices` on paints a row of white
-squares at the top of the screen straight into the framebuffer, one per step: boot services left, memory map
-converted, runtime services moved, kernel entered; the kernel paints three more (entered, serial port set up, boot
-information checked) through the direct map, and then shows its log on the screen until its console starts. The squares
-count how far start-up got. `runtime=off` skips `SetVirtualAddressMap`, which some firmware gets wrong: the kernel then
-reads the clock from CMOS and switches off through ACPI.
+2026-12-16. Between leaving the boot services and the kernel's first use of the framebuffer, DOS64 logged only to COM1,
+which most machines no longer have: a real machine that stopped there showed nothing. With `log=screen` in `LOADER.INI`
+the loader writes its progress to the UEFI console, and from `ExitBootServices` on paints a row of white squares at the
+top of the screen straight into the framebuffer, one per step: boot services left, memory map converted, runtime
+services moved, kernel entered; the kernel paints three more (entered, serial port set up, boot information checked)
+through the direct map, and then shows its log on the screen until its console starts. The squares count how far
+start-up got. A second row counts the `ExitBootServices` attempts, one painted before each call (the memory map is
+fetched again for each), and a grey bar under them tells that every attempt failed, when the console can no longer be
+trusted to show it. `runtime=off` skips `SetVirtualAddressMap`, which some firmware gets wrong: the kernel then reads
+the clock from CMOS and switches off through ACPI.

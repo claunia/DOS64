@@ -178,3 +178,27 @@ void log_console(const char *format, ...)
     to_console("", format, args);
     va_end(args);
 }
+
+/** Paints a box of the screen, straight into the framebuffer, as 32-bit pixels. */
+static void paint(const dos64_framebuffer *fb, uint32_t left, uint32_t top, uint32_t width, uint32_t height,
+                  uint32_t color)
+{
+    if(!fb->base || left + width > fb->width || top + height > fb->height) return;
+
+    for(uint32_t y = top; y < top + height; y++)
+    {
+        uint32_t *row = (uint32_t *)(uintptr_t)(fb->base + (uint64_t)y * fb->pitch);
+
+        for(uint32_t x = left; x < left + width; x++) row[x] = color;
+    }
+}
+
+void log_mark(const dos64_boot_info *info, unsigned row, unsigned step)
+{
+    if(info->flags & DOS64_BOOT_LOG_SCREEN) paint(&info->framebuffer, 8 + 24 * step, 4 + 24 * row, 16, 16, 0x00FFFFFF);
+}
+
+void log_mark_failure(const dos64_boot_info *info)
+{
+    if(info->flags & DOS64_BOOT_LOG_SCREEN) paint(&info->framebuffer, 8, 52, 400, 16, 0x00808080);
+}

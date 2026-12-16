@@ -24,10 +24,10 @@
 #include "loader.h"
 #include "log.h"
 
-/// ExitBootServices fails when the map changed since it was fetched; a few retries are always enough.
-#define EXIT_ATTEMPTS 8
+/// ExitBootServices fails when the map changed since it was fetched, as firmware timers may do; retries make it.
+#define EXIT_ATTEMPTS 32
 
-EFI_STATUS exit_boot_services(efi_memory_map *map)
+EFI_STATUS exit_boot_services(efi_memory_map *map, const dos64_boot_info *info)
 {
     EFI_STATUS status = EFI_INVALID_PARAMETER;
 
@@ -38,6 +38,8 @@ EFI_STATUS exit_boot_services(efi_memory_map *map)
 
         if(EFI_ERROR(status)) break;
 
+        // A square for each attempt: memory, not the console, so the map stays as it is.
+        log_mark(info, 1, (unsigned)attempt);
         status = BS->ExitBootServices(IMAGE, map->key);
 
         if(status != EFI_INVALID_PARAMETER) break;

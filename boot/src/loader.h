@@ -175,9 +175,10 @@ EFI_STATUS paging_build(const efi_memory_map *map, const loaded_kernel *kernel, 
 
 /**
  * Takes the final memory map and leaves the boot services, retrying when the map changed in between. On success the
- * boot services must not be used any more, and @p map holds the map that was current at exit.
+ * boot services must not be used any more, and @p map holds the map that was current at exit. Each attempt paints a
+ * square (log_mark()).
  */
-EFI_STATUS exit_boot_services(efi_memory_map *map);
+EFI_STATUS exit_boot_services(efi_memory_map *map, const dos64_boot_info *info);
 
 /**
  * Moves the runtime services to their addresses in the direct map. Call after exit_boot_services(), while the
