@@ -300,7 +300,8 @@ procedure in [FreeDOS-based programs](#freedos-based-programs). This applies to 
       Info) unless `/AUTOFIX`, lost clusters saved as files or freed (`/NOSAVE`), with an undo file (`/UNDO`)
 - [ ] `SCANDISK`: `SCANDISK.INI` and `/CUSTOM`, which take the answers from it, and `/FRAGMENT` for a file's
       fragments
-- [ ] `SCANDISK`: exFAT repairs
+- [x] `SCANDISK`: exFAT repairs in `fs_check`, and DOS64's short name files (D016) checked against their
+      directories and brought up to date
 - [ ] `SCANDISK`: marking the clusters the surface scan cannot read as bad, and moving what files had in them
 - [ ] `XCOPY`
 - [ ] `DELTREE`

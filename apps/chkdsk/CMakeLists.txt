@@ -23,7 +23,13 @@ project(chkdsk LANGUAGES C)
 
 set(lib "${CMAKE_CURRENT_SOURCE_DIR}/../../lib")
 
-add_executable(chkdsk chkdsk.c "${lib}/base/src/string.c" "${lib}/fs/src/check.c")
+add_executable(chkdsk
+    chkdsk.c
+    "${lib}/base/src/string.c"
+    "${lib}/fs/src/check.c"
+    "${lib}/fs/src/names.c"
+    "${lib}/nls/src/codepages.c"
+    "${lib}/nls/src/nls.c")
 target_include_directories(chkdsk PRIVATE "${lib}/base/include" "${lib}/fs/include" "${lib}/nls/include")
 target_compile_options(chkdsk PRIVATE -Wall -Wextra)
 set_target_properties(chkdsk PROPERTIES OUTPUT_NAME CHKDSK SUFFIX ".EXE" C_STANDARD 17)

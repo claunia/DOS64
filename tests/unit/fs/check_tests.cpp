@@ -22,6 +22,7 @@
  */
 
 #include <cstring>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -802,6 +803,142 @@ TEST(FsRepair, ExfatCrossLinked)
 
     v.put16(second + 2, sum);
     expect_exfat_repaired(v);
+}
+
+namespace
+{
+
+/** The data of the root directory's short name file, .dos64-shortnames (D016), and the size it has. */
+size_t names_file(Volume &v, ExfatLayout &layout, size_t *size_at = nullptr)
+{
+    size_t root = layout.cluster(v.dword(96));
+
+    for(size_t at = root; at < root + layout.cluster_size(); at += 32)
+    {
+        if(v.image.bytes[at] != 0x85 || v.image.bytes[at + 64] != 0xC1) continue;
+
+        std::string name;
+
+        for(int i = 0; i < v.image.bytes[at + 32 + 3]; i++)
+            name += (char)v.image.bytes[at + 64 + i / 15 * 32 + 2 + i % 15 * 2];
+
+        if(name != ".dos64-shortnames") continue;
+
+        if(size_at) *size_at = at + 32 + 24;
+
+        return layout.cluster(v.dword(at + 32 + 20));
+    }
+
+    return 0;
+}
+
+/** The records of a short name file: each short name, by the long name it is for. */
+std::map<std::string, std::string> names_records(const Volume &v, size_t data)
+{
+    std::map<std::string, std::string> records;
+    size_t                             at = data + 16;
+
+    for(uint32_t r = 0; r < v.dword(data + 12); r++)
+    {
+        std::string long_name;
+
+        for(int i = 0; i < v.image.bytes[at + 11]; i++) long_name += (char)v.image.bytes[at + 12 + i * 2];
+
+        records[long_name] = std::string(reinterpret_cast<const char *>(&v.image.bytes[at]), 11);
+        at += 12 + 2 * (size_t)v.image.bytes[at + 11];
+    }
+
+    return records;
+}
+
+/** The offset of the record for @p long_name. */
+size_t names_record(const Volume &v, size_t data, const char *long_name)
+{
+    size_t at = data + 16;
+
+    for(uint32_t r = 0; r < v.dword(data + 12); r++)
+    {
+        std::string name;
+
+        for(int i = 0; i < v.image.bytes[at + 11]; i++) name += (char)v.image.bytes[at + 12 + i * 2];
+
+        if(name == long_name) return at;
+
+        at += 12 + 2 * (size_t)v.image.bytes[at + 11];
+    }
+
+    return 0;
+}
+
+}  // namespace
+
+TEST(FsCheck, ExfatShortNameFileInStep)
+{
+    Volume      v(64 << 20, true);
+    ExfatLayout layout{v};
+
+    v.add_file("A long file name.txt", 10);
+
+    size_t data = names_file(v, layout);
+
+    ASSERT_NE(data, 0u);
+
+    auto records = names_records(v, data);
+
+    EXPECT_EQ(records.size(), 5u);
+    EXPECT_EQ(records["A.TXT"], "A       TXT");
+    EXPECT_EQ(records["A long file name.txt"], "ALONGF~1TXT");
+
+    ASSERT_EQ(v.check(), FS_OK);
+    EXPECT_EQ(v.report.errors, 0u) << (v.problems.empty() ? "" : v.problems[0]);
+}
+
+TEST(FsRepair, ExfatShortNameFileRecords)
+{
+    Volume      v(64 << 20, true);
+    ExfatLayout layout{v};
+
+    v.add_file("A long file name.txt", 10);
+
+    size_t data = names_file(v, layout);
+
+    ASSERT_NE(data, 0u);
+
+    // A record for an entry that is gone, which leaves A.TXT without one; B.TXT given A.TXT's short name.
+    size_t a = names_record(v, data, "A.TXT"), b = names_record(v, data, "B.TXT");
+
+    ASSERT_NE(a, 0u);
+    ASSERT_NE(b, 0u);
+    v.image.bytes[a + 12] = 'Z';
+    std::memcpy(&v.image.bytes[b], "A       TXT", 11);
+
+    ASSERT_EQ(v.check(), FS_OK);
+    EXPECT_TRUE(has_problem(v, "short name file"));
+    expect_exfat_repaired(v);
+
+    auto records = names_records(v, data);
+
+    EXPECT_EQ(records.size(), 5u);
+    EXPECT_EQ(records.count("Z.TXT"), 0u);
+    EXPECT_EQ(records["A.TXT"], "A       TXT");
+    EXPECT_EQ(records["B.TXT"], "B       TXT");
+    EXPECT_EQ(records["A long file name.txt"], "ALONGF~1TXT");
+}
+
+TEST(FsRepair, ExfatShortNameFileDamaged)
+{
+    Volume      v(64 << 20, true);
+    ExfatLayout layout{v};
+    size_t      size_at = 0;
+    size_t      data    = names_file(v, layout, &size_at);
+
+    ASSERT_NE(data, 0u);
+
+    // A broken header and a size past the records: the file is made again from the directory.
+    v.image.bytes[data] = 'X';
+    expect_exfat_repaired(v);
+    EXPECT_EQ(names_records(v, data).size(), 4u);
+    EXPECT_EQ(std::memcmp(&v.image.bytes[data], "DOS64SFN", 8), 0);
 }
 
 TEST(FsCheck, NotAFilesystem)

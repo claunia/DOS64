@@ -31,6 +31,8 @@
 #include <base/string.h>
 
 #include <fs/check.h>
+#include <fs/names.h>
+#include <nls/codepage.h>
 
 #define MAX_DEPTH 64
 #define PATH_MAX  1024
@@ -1353,7 +1355,298 @@ static void put64(uint8_t *p, uint64_t v)
     put32(p + 4, (uint32_t)(v >> 32));
 }
 
-static void exfat_file(checker *c, name_list *names, uint8_t *set, uint32_t count, const set_place *place, int depth)
+/** What the walk of one exFAT directory keeps: the names in it, for duplicates and for its short name file. */
+typedef struct
+{
+    name_list names;
+    uint8_t  *entries;  ///< Each entry's long name: its length in UTF-16 units, then the units, two bytes each.
+    size_t    entries_size, entries_capacity;
+    bool      has_file;  ///< The directory has a short name file, .dos64-shortnames (D016), with:
+    uint8_t   file_set[19 * 32];
+    uint32_t  file_count;
+    set_place file_place;
+    chain     file_chain;
+} exfat_dir;
+
+static const char names_file[] = ".dos64-shortnames";
+
+/** Compares a name with the short name file's, without regard to the case of ASCII letters. */
+static bool is_names_file(const char *name)
+{
+    for(size_t i = 0;; i++)
+    {
+        char a = name[i], b = names_file[i];
+
+        if(a >= 'A' && a <= 'Z') a = (char)(a + 32);
+        if(a != b) return false;
+        if(!a) return true;
+    }
+}
+
+/** Keeps an entry's long name, as UTF-16 units, to compare with the short name file. */
+static void keep_entry(checker *c, exfat_dir *dir, const uint8_t *set, uint32_t count, uint32_t length)
+{
+    size_t need = 1 + 2 * (size_t)length;
+
+    if(dir->entries_size + need > dir->entries_capacity)
+    {
+        size_t   capacity = (dir->entries_capacity + need) * 2;
+        uint8_t *bigger   = c->device->allocate(capacity);
+
+        if(!bigger) return;
+
+        if(dir->entries)
+        {
+            base_memcpy(bigger, dir->entries, dir->entries_size);
+            c->device->free(dir->entries);
+        }
+
+        dir->entries          = bigger;
+        dir->entries_capacity = capacity;
+    }
+
+    uint8_t *out = dir->entries + dir->entries_size;
+
+    out[0] = (uint8_t)length;
+
+    for(uint32_t e = 2, done = 0; e < count && done < length; e++)
+        for(int i = 0; i < 15 && done < length; i++, done++)
+        {
+            out[1 + 2 * done]     = set[e * 32 + 2 + i * 2];
+            out[1 + 2 * done + 1] = set[e * 32 + 3 + i * 2];
+        }
+
+    dir->entries_size += need;
+}
+
+static uint16_t fold_unit(uint16_t u) { return u >= 'a' && u <= 'z' ? (uint16_t)(u - 32) : u; }
+
+/** Whether two long names, as UTF-16 units, are the same name: ASCII letters compared without regard to case. */
+static bool same_units(const uint8_t *a, const uint8_t *b, uint32_t length)
+{
+    for(uint32_t i = 0; i < length; i++)
+        if(fold_unit(get16(a + 2 * i)) != fold_unit(get16(b + 2 * i))) return false;
+
+    return true;
+}
+
+/** Whether a long name, as UTF-16 units, is a valid short name itself, and which. */
+static bool units_short_name(const uint8_t *data, uint32_t length, const nls_codepage *codepage,
+                             uint8_t out[FS_SHORT_NAME])
+{
+    uint16_t units[255];
+    char     name[1024];
+
+    for(uint32_t i = 0; i < length; i++) units[i] = get16(data + 2 * i);
+
+    nls_utf16_to_utf8(units, length, name, sizeof(name));
+
+    return fs_short_name_parse(name, codepage, out);
+}
+
+/** The records the rebuilt short name file is made of, to look short names up in. */
+typedef struct
+{
+    const uint8_t *data;
+    size_t         size;
+} record_set;
+
+static bool record_taken(void *context, const uint8_t name[FS_SHORT_NAME])
+{
+    const record_set *r = context;
+
+    for(size_t at = 0; at + 12 <= r->size; at += 12 + 2 * (size_t)r->data[at + 11])
+        if(!base_memcmp(r->data + at, name, FS_SHORT_NAME)) return true;
+
+    return false;
+}
+
+/** Frees the clusters of the short name file from @p from on. */
+static void free_file_clusters(checker *c, exfat_dir *dir, uint32_t from, bool chained)
+{
+    for(uint32_t i = from; i < dir->file_chain.count; i++)
+    {
+        if(chained) set_fat(c, dir->file_chain.list[i], 0);
+
+        set_bitmap(c, dir->file_chain.list[i], false);
+        unown(c, dir->file_chain.list[i]);
+    }
+
+    if(chained && from) set_fat(c, dir->file_chain.list[from - 1], end_mark(c));
+}
+
+/**
+ * Checks that a directory's short name file is in step with its entries: whole, a record for every entry, none for
+ * entries that are gone, no short name twice, every one valid. Repaired, it is written again with the records that
+ * still hold and names for the entries without one, or deleted when that does not fit, for DOS64 to make again.
+ */
+static void check_names_file(checker *c, exfat_dir *dir)
+{
+    if(!dir->has_file) return;
+
+    uint8_t *stream  = dir->file_set + 32;
+    uint64_t size    = get64(stream + 24);
+    bool     chained = !(stream[1] & 2);
+    uint64_t room    = (uint64_t)dir->file_chain.count * c->cluster_size;
+    uint8_t *bytes   = c->device->allocate(room + 1);
+    uint8_t *kept    = bytes ? c->device->allocate(room + dir->entries_size * 2 + 64) : NULL;
+
+    if(!kept)
+    {
+        if(bytes) c->device->free(bytes);
+
+        return;
+    }
+
+    for(uint32_t i = 0; i < dir->file_chain.count; i++)
+        if(!read_sectors(c, cluster_sector(c, dir->file_chain.list[i]), c->cluster_sectors,
+                         bytes + (size_t)i * c->cluster_size))
+            size = 0;
+
+    if(size > room) size = room;
+
+    // The records that hold: well formed, for an entry that is there and has no other, a valid short name given once,
+    // the name itself when it is a valid short name. Those come first, so that no alias takes their names.
+    const nls_codepage *codepage  = c->device->codepage ? c->device->codepage : nls_codepage_find(437);
+    size_t              kept_size = 0;
+    uint32_t            wrong     = 0;
+    bool                damaged   = size < 16 || base_memcmp(bytes, "DOS64SFN", 8) || get16(bytes + 8) != 1;
+    uint32_t            records = damaged ? 0 : get32(bytes + 12), whole = 0;
+    size_t              end = 16;
+
+    for(; whole < records; whole++)
+    {
+        if(end + 12 > size || !bytes[end + 11] || end + 12 + 2 * (size_t)bytes[end + 11] > size) break;
+
+        end += 12 + 2 * (size_t)bytes[end + 11];
+    }
+
+    if(whole < records || (!damaged && end != size)) damaged = true;
+
+    for(int pass = 0; pass < 2; pass++)
+    {
+        size_t at = 16;
+
+        for(uint32_t r = 0; r < whole; r++)
+        {
+            const uint8_t *record = bytes + at;
+            uint32_t       length = record[11];
+            bool           found = false, taken = false;
+            record_set     so_far = {kept, kept_size};
+            uint8_t        own[FS_SHORT_NAME];
+            bool           exact = units_short_name(record + 12, length, codepage, own);
+
+            at += 12 + 2 * (size_t)length;
+
+            if(exact != !pass) continue;
+
+            for(size_t e = 0; e < dir->entries_size && !found; e += 1 + 2 * (size_t)dir->entries[e])
+                found = dir->entries[e] == length && same_units(dir->entries + e + 1, record + 12, length);
+
+            for(size_t k = 0; k < kept_size && !taken; k += 12 + 2 * (size_t)kept[k + 11])
+                taken = kept[k + 11] == length && same_units(kept + k + 12, record + 12, length);
+
+            if(found && !taken && !bad_short_name(record) && !record_taken(&so_far, record) &&
+               (!exact || !base_memcmp(own, record, FS_SHORT_NAME)))
+            {
+                base_memcpy(kept + kept_size, record, 12 + 2 * (size_t)length);
+                kept_size += 12 + 2 * (size_t)length;
+            }
+            else
+                wrong++;
+        }
+    }
+
+    // The entries no record names.
+    uint32_t missing = 0;
+
+    for(size_t e = 0; e < dir->entries_size; e += 1 + 2 * (size_t)dir->entries[e])
+    {
+        bool found = false;
+
+        for(size_t k = 0; k < kept_size && !found; k += 12 + 2 * (size_t)kept[k + 11])
+            found = kept[k + 11] == dir->entries[e] && same_units(kept + k + 12, dir->entries + e + 1, dir->entries[e]);
+
+        if(!found) missing++;
+    }
+
+    if((damaged || wrong || missing) &&
+       ask(c, FS_AREA_DIRECTORIES, c->path,
+           damaged ? "has a damaged short name file"
+           : wrong ? "has a short name file with records of entries that are gone, or wrong"
+                   : "has entries that its short name file gives no short name",
+           "Bring the short name file up to date", NULL))
+    {
+        // A short name for each entry without one, as DOS64 gives them.
+        for(size_t e = 0; e < dir->entries_size; e += 1 + 2 * (size_t)dir->entries[e])
+        {
+            uint32_t length = dir->entries[e];
+            bool     found  = false;
+
+            for(size_t k = 0; k < kept_size && !found; k += 12 + 2 * (size_t)kept[k + 11])
+                found = kept[k + 11] == length && same_units(kept + k + 12, dir->entries + e + 1, length);
+
+            if(found) continue;
+
+            uint16_t   units[255];
+            char       name[1024];
+            uint8_t    short_name[FS_SHORT_NAME];
+            record_set so_far = {kept, kept_size};
+
+            for(uint32_t i = 0; i < length; i++) units[i] = get16(dir->entries + e + 1 + 2 * i);
+
+            nls_utf16_to_utf8(units, length, name, sizeof(name));
+
+            if((!fs_short_name_parse(name, codepage, short_name) || record_taken(&so_far, short_name)) &&
+               !fs_alias_make(name, codepage, record_taken, &so_far, short_name))
+                continue;
+
+            base_memcpy(kept + kept_size, short_name, FS_SHORT_NAME);
+            kept[kept_size + 11] = (uint8_t)length;
+            base_memcpy(kept + kept_size + 12, dir->entries + e + 1, 2 * (size_t)length);
+            kept_size += 12 + 2 * (size_t)length;
+        }
+
+        uint32_t count    = 0;
+        uint64_t new_size = 16 + kept_size;
+        uint32_t clusters = (uint32_t)((new_size + c->cluster_size - 1) / c->cluster_size);
+
+        for(size_t k = 0; k < kept_size; k += 12 + 2 * (size_t)kept[k + 11]) count++;
+
+        if(count && new_size <= room)
+        {
+            // Written again in its own clusters; those it no longer needs are freed.
+            base_memset(bytes, 0, room);
+            base_memcpy(bytes, "DOS64SFN", 8);
+            put16(bytes + 8, 1);
+            put32(bytes + 12, count);
+            base_memcpy(bytes + 16, kept, kept_size);
+
+            for(uint32_t i = 0; i < clusters; i++)
+                write_out(c, cluster_sector(c, dir->file_chain.list[i]), c->cluster_sectors,
+                          bytes + (size_t)i * c->cluster_size);
+
+            free_file_clusters(c, dir, clusters, chained);
+            put64(stream + 24, new_size);
+            put64(stream + 8, new_size);
+            write_set(c, dir->file_set, dir->file_count, &dir->file_place, true);
+        }
+        else
+        {
+            // Nothing to keep, or no room: the file goes, and DOS64 makes it again at the next listing.
+            free_file_clusters(c, dir, 0, chained);
+
+            for(uint32_t i = 0; i < dir->file_count; i++) dir->file_set[i * 32] &= 0x7F;
+
+            write_set(c, dir->file_set, dir->file_count, &dir->file_place, false);
+        }
+    }
+
+    c->device->free(kept);
+    c->device->free(bytes);
+}
+
+static void exfat_file(checker *c, exfat_dir *dir, uint8_t *set, uint32_t count, const set_place *place, int depth)
 {
     char name[512] = "";
     bool dirty     = false;
@@ -1403,8 +1696,13 @@ static void exfat_file(checker *c, name_list *names, uint8_t *set, uint32_t coun
         dirty = true;
     }
 
-    if(!add_name(c, names, name, n))
+    if(!add_name(c, &dir->names, name, n))
         problem(c, FS_AREA_DIRECTORIES, c->path, "has the same name as another entry in its directory");
+
+    // The short name file is compared with the others once they are all known; they are kept for it.
+    bool names = depth >= 0 && is_names_file(name);
+
+    if(!names) keep_entry(c, dir, set, count, length);
 
     uint8_t  attributes = (uint8_t)get16(set + 4);
     bool     directory  = attributes & FS_ATTR_DIRECTORY;
@@ -1428,8 +1726,8 @@ static void exfat_file(checker *c, name_list *names, uint8_t *set, uint32_t coun
     bool  contiguous = stream[1] & 2;
     chain clusters;
 
-    follow(c, first, contiguous, (size + c->cluster_size - 1) / c->cluster_size, c->path, directory || c->writable,
-           &clusters);
+    follow(c, first, contiguous, (size + c->cluster_size - 1) / c->cluster_size, c->path,
+           directory || c->writable || names, &clusters);
 
     if(check_size(c, c->path, size, clusters.count))
     {
@@ -1466,6 +1764,18 @@ static void exfat_file(checker *c, name_list *names, uint8_t *set, uint32_t coun
 
     if(directory && depth < MAX_DEPTH) exfat_directory(c, &clusters, depth + 1);
 
+    // The short name file's clusters, which a repair rewrites, stay with the directory.
+    if(names && !directory && !dir->has_file && (clusters.list || !clusters.count))
+    {
+        dir->has_file   = true;
+        dir->file_count = count;
+        dir->file_place = *place;
+        dir->file_chain = clusters;
+        base_memcpy(dir->file_set, set, (size_t)count * 32);
+        c->path[back] = '\0';
+        return;
+    }
+
     release(c, &clusters);
     c->path[back] = '\0';
 }
@@ -1497,7 +1807,7 @@ static void exfat_directory(checker *c, const chain *clusters, int depth)
     uint8_t   set[19 * 32];
     set_place place;
     uint32_t  wanted = 0, have = 0;
-    name_list names = {.width = 256};
+    exfat_dir dir = {.names = {.width = 256}};
 
     for(uint32_t i = 0; i < clusters->count && !c->cancelled; i++)
     {
@@ -1539,7 +1849,7 @@ static void exfat_directory(checker *c, const chain *clusters, int depth)
 
                     if(++have == wanted)
                     {
-                        exfat_file(c, &names, set, wanted, &place, depth);
+                        exfat_file(c, &dir, set, wanted, &place, depth);
                         wanted = 0;
                     }
 
@@ -1627,7 +1937,11 @@ static void exfat_directory(checker *c, const chain *clusters, int depth)
         write_set(c, set, 1, &place, false);
     }
 
-    free_names(c, &names);
+    check_names_file(c, &dir);
+    release(c, &dir.file_chain);
+    free_names(c, &dir.names);
+
+    if(dir.entries) c->device->free(dir.entries);
 }
 
 /** The boot region's checksum, its backup and the fields every exFAT volume must have. */

@@ -28,6 +28,9 @@ add_executable(scandisk
     screen.c
     "${lib}/base/src/string.c"
     "${lib}/fs/src/check.c"
+    "${lib}/fs/src/names.c"
+    "${lib}/nls/src/codepages.c"
+    "${lib}/nls/src/nls.c"
     "${lib}/tui/backend/dos64.c"
     "${lib}/tui/src/dialog.c"
     "${lib}/tui/src/menu.c"
