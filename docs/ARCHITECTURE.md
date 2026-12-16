@@ -731,3 +731,11 @@ automatic batch files are `COMSTART` and `COMEXIT` (`.BTM` or `.BAT`) instead of
 2026-12-16. COMMAND.COM has no help of its own. Its `HELP` command and `/?` after any internal command run the
 operating system's `HELP` program on that command, so that one help system covers the shell, the utilities and the
 rest of DOS64. Until that program exists, they say that HELP is not installed.
+
+### D036: Removable media is controlled through SCSI passthrough
+
+2026-12-16. There is no system call for each thing a drive can do with its media. Instead, `DOS64_IOCTL_SCSI`, a
+drive IOCTL like DOS's 4408h and 440Dh, passes any SCSI command through to the drive's device, as ASPI did, and
+programs build the commands they need: `EJECTMEDIA` and `CLOSETRAY` send START STOP UNIT, and a CD player or a
+burner can send the rest. The kernel copies the data through its own memory, takes no more than 64 KiB per command,
+and checks the media again before its next use, as the command may have ejected or changed it.

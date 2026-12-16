@@ -161,6 +161,32 @@ extern "C"
 #define DOS64_IOCTL_INPUT    0x06  ///< Returns 1 when input is ready.
 #define DOS64_IOCTL_OUTPUT   0x07  ///< Returns 1 when output can be written.
 
+/**
+ * (dos64_scsi_request *): passes a SCSI command through to a drive's device, such as an ATAPI CD drive. As with DOS's
+ * drive IOCTLs, the handle argument is a drive instead: 0 for the current one, 1 for A:. DOS64_E_NOT_SUPPORTED when
+ * the device takes no SCSI commands; DOS64_E_GENERAL_FAILURE when the command failed, with its status and sense
+ * filled in.
+ */
+#define DOS64_IOCTL_SCSI 0x10
+
+#define DOS64_SCSI_NONE 0  ///< The command moves no data.
+#define DOS64_SCSI_IN   1  ///< Data comes from the device.
+#define DOS64_SCSI_OUT  2  ///< Data goes to the device.
+
+    typedef struct
+    {
+        uint8_t  cdb[16];  ///< The command descriptor block; ATAPI devices take 12 bytes.
+        uint8_t  cdb_length;
+        uint8_t  direction;     ///< DOS64_SCSI_*.
+        uint8_t  status;        ///< Set: the SCSI status, 0 good, 2 check condition.
+        uint8_t  sense_length;  ///< Set: the bytes of sense data.
+        uint32_t length;        ///< The data's size, at most 64 KiB.
+        uint32_t timeout;       ///< Milliseconds, or 0 for the driver's own.
+        void    *buffer;
+        uint32_t transferred;  ///< Set: the bytes moved.
+        uint8_t  sense[18];    ///< Set: fixed-format sense data after a check condition.
+    } dos64_scsi_request;
+
 #define DOS64_DEVICE_STDIN  0x0001  ///< The console's input.
 #define DOS64_DEVICE_STDOUT 0x0002  ///< The console's output.
 #define DOS64_DEVICE_NUL    0x0004
