@@ -74,6 +74,9 @@ int run_line(const char *line);
 /** Runs a line whose variables were already expanded, such as IF's command. */
 int run_expanded(const char *line);
 
+/** Expands a command's variables into @p out; false after saying why it could not. */
+bool expand_text(const char *text, char *out, size_t size);
+
 /** Finds a program as 4DOS does: as given, or in the current directory then along PATH, with .COM, .EXE, .BTM, .BAT. */
 bool find_program(const char *name, char *path, size_t size);
 
@@ -190,6 +193,16 @@ extern const builtin file_builtins[];
 // ----- Directories
 
 extern const builtin directory_builtins[];
+
+// ----- Loops
+
+/** A FOR variable, which masks the environment's; NULL when there is none. */
+const char *loop_variable(const char *name, size_t length);
+
+/** A one-letter FOR variable, which comes before longer names; NULL when there is none. */
+const char *loop_single(char letter);
+
+extern const builtin loop_builtins[];
 
 // ----- Variable functions
 

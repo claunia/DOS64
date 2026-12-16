@@ -34,6 +34,7 @@ add_executable(command
     filecmds.c
     files.c
     functions.c
+    loops.c
     main.c
     output.c
     run.c

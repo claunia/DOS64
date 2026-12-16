@@ -52,8 +52,9 @@ static bool value_variable(void *context, const char *name, size_t length, char 
 {
     (void)context;
 
-    const char *value = batch_variable(name, length);
+    const char *value = loop_variable(name, length);
 
+    if(!value) value = batch_variable(name, length);
     if(!value) value = env_get(name, length);
 
     return value && copy_value(value, out, size);
@@ -103,8 +104,27 @@ static bool value_function(void *context, const char *name, size_t length, const
     return function_call(name, length, arguments, out, size);
 }
 
+static bool value_single(void *context, char letter, char *out, size_t size)
+{
+    (void)context;
+
+    const char *value = loop_single(letter);
+
+    return value && copy_value(value, out, size);
+}
+
 static const shell_values values = {NULL,           value_variable, value_parameter, value_parameter_count,
-                                    value_internal, value_function};
+                                    value_internal, value_function, value_single};
+
+bool expand_text(const char *text, char *out, size_t size)
+{
+    shell_status status = shell_expand(text, strlen(text), &shell.syntax, &values, out, size);
+
+    if(status == SHELL_OK) return true;
+
+    err_print(status == SHELL_TOO_COMPLEX ? "Command line too long\n" : "Syntax error\n");
+    return false;
+}
 
 /** The line being run was expanded already: its commands are not expanded again. */
 static bool already_expanded;
