@@ -59,8 +59,9 @@ typedef struct
     bool          prompt;                   ///< /P, until R.
     bool          replace_prompt;           ///< /R, until R.
     bool          stop;
-    bool          started;  ///< TO_FILE: the first file was written.
-    bool          ascii;    ///< Sources end at Ctrl-Z.
+    bool          started;   ///< TO_FILE: the first file was written.
+    bool          ascii;     ///< Sources end at Ctrl-Z.
+    bool          progress;  ///< Show a bar while big files copy.
     unsigned long count;
     int           result;
 } copy_state;
@@ -125,6 +126,40 @@ static void make_parents(const char *path)
 }
 
 /** Copies @p source into @p target, appended with @p append. False after saying why it could not. */
+#define PROGRESS_LEAST (256 * 1024)  ///< Smaller files are copied without a bar, unless /G asks for one.
+#define PROGRESS_WIDTH 30
+
+/** Draws the progress bar of a file being copied: how much is done, as a bar, a percentage and bytes. */
+static void progress_draw(unsigned long long done, unsigned long long total)
+{
+    char     line[160], bytes[32], all[32];
+    unsigned filled  = total ? (unsigned)(done * PROGRESS_WIDTH / total) : PROGRESS_WIDTH;
+    unsigned percent = total ? (unsigned)(done * 100 / total) : 100;
+    size_t   n       = 0;
+
+    line[n++] = '\r';
+    line[n++] = '[';
+
+    // Code page 437's full and light shade blocks.
+    for(unsigned i = 0; i < PROGRESS_WIDTH; i++) line[n++] = (char)(i < filled ? 0xDB : 0xB0);
+
+    snprintf(line + n, sizeof(line) - n, "] %3u%%  %s of %s bytes", percent, grouped_number(done, bytes, sizeof(bytes)),
+             grouped_number(total, all, sizeof(all)));
+    out_write(line, strlen(line));
+}
+
+/** Takes the bar off the screen, leaving the cursor where it started. */
+static void progress_clear(void)
+{
+    // 79 blanks: a whole row would move the cursor to the next.
+    char blanks[81];
+
+    memset(blanks, ' ', sizeof(blanks));
+    blanks[0]  = '\r';
+    blanks[80] = '\r';
+    out_write(blanks, sizeof(blanks));
+}
+
 static bool copy_data(copy_state *state, const char *source, const char *target, bool append, bool to_device)
 {
     int input = open(source, O_RDONLY);
@@ -150,6 +185,14 @@ static bool copy_data(copy_state *state, const char *source, const char *target,
     bool    ok     = buffer != NULL;
     bool    ended  = false;
 
+    // The bar, on the console, for files big enough to wait for or with /G.
+    long long          total    = to_device ? -1 : lseek(input, 0, SEEK_END);
+    unsigned long long done     = 0;
+    bool               progress = state->progress && total > 0 && (on(state, 'G') || total >= PROGRESS_LEAST);
+
+    if(total > 0) lseek(input, 0, SEEK_SET);
+    if(progress) progress_draw(0, (unsigned long long)total);
+
     while(ok && !ended && !shell.interrupted && (got = read(input, buffer, 65536)) > 0)
     {
         // Text ends at Ctrl-Z.
@@ -163,10 +206,19 @@ static bool copy_data(copy_state *state, const char *source, const char *target,
 
         if(write(output, buffer, (size_t)got) != got)
         {
+            if(progress) progress_clear();
+
+            progress = false;
             error(state, "Error writing \"%s\"%s\n", target, "");
             ok = false;
         }
+
+        done += (unsigned long long)got;
+
+        if(progress) progress_draw(done, (unsigned long long)total);
     }
+
+    if(progress) progress_clear();
 
     if(got < 0)
     {
@@ -534,6 +586,9 @@ static int copy_or_move(const char *arguments, bool move)
     }
 
     state.ascii = (joined && !on(&state, 'B')) || on(&state, 'A');
+
+    // The bar is drawn on the console only, and not when /Q keeps COPY quiet.
+    state.progress = isatty(1) && !on(&state, 'Q');
 
     // A single file to a new name is renamed rather than appended to.
     if(state.kind == TO_FILE && !joined && count == 1 && !shell_has_wildcards(sources[0]) &&
