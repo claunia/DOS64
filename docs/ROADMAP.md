@@ -309,8 +309,10 @@ procedure in [FreeDOS-based programs](#freedos-based-programs). This applies to 
 - [x] `DELTREE`
 - [ ] `MORE`: a filter and with files, the console's height, and Windows NT's `/E`, `/C`, `/P`, `/S`, `/Tn` and `+n`
 - [x] `FIND`: `/V`, `/C`, `/N`, `/I`, DR-DOS's `/F` and `/S`, several files, wildcards and long names
-- [ ] `SORT`: `/R`, `/+n`, a collating order, large inputs, and Windows NT's input file, `/O`, `/L C`, `/M`, `/T` and
+- [x] `SORT`: `/R`, `/+n`, a collating order, large inputs, and Windows NT's input file, `/O`, `/L C`, `/M`, `/T` and
       `/REC`
+- [ ] `SORT`: the collating table of the country chosen in `CONFIG.SYS`, once there is country data, instead of its
+      own order (case ignored, accented Latin letters with their base letters)
 - [ ] `FC`: text comparisons with MS-DOS's resynchronisation and output (`/A`, `/C`, `/L`, `/LBn`, `/N`, `/T`, `/W`,
       `/nnnn`), binary ones (`/B`), wildcards and exit codes
 - [x] `MEM`: reports DOS64 memory, TSRs and drivers (D045)

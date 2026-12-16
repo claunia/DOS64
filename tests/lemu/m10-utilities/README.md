@@ -332,3 +332,20 @@ Uses the tree of the XCOPY section. Make `C:\R` with `SUB`, copy `RO.TXT` to `C:
    `FIND "apple" < F2.TXT` gives `another apple` without a heading.
 6. `MD SUB`, `COPY F2.TXT SUB`, then `FIND /F /S /I "apple" \*.TXT` lists the names of the files that have it,
    `\SUB\F2.TXT` among them.
+
+## SORT
+
+1. At the prompt on C:, make `S1.TXT` with the lines `pear`, `Apple`, `banana`, `apple`, `Cherry`, `éclair`, `Egg`
+   and `zebra` (`ECHO pear> S1.TXT`, then `ECHO Apple>> S1.TXT` and so on).
+2. `SORT < S1.TXT` gives `Apple`, `apple`, `banana`, `Cherry`, `éclair`, `Egg`, `pear`, `zebra`: case is ignored, the
+   two apples keep their order, and `éclair` sorts as `eclair`. `ECHO %?` gives 0.
+3. `TYPE S1.TXT | SORT /R` gives the reverse, from `zebra` to `Apple` and `apple`. `SORT /+2 S1.TXT` sorts from the
+   second letter: `banana`, `éclair`, `pear`, `zebra`, `Egg`, `Cherry`, `Apple`, `apple`. `SORT /L C S1.TXT` sorts
+   by bytes: capitals first and `éclair` last.
+4. `DIR /B | SORT /R` lists the root in reverse order.
+5. `SORT /X S1.TXT` says `SORT: Invalid switch - /X`, `SORT NOFILE.TXT` says `SORT: File not found - NOFILE.TXT`,
+   `SORT /L FR S1.TXT` says `SORT: Invalid locale - FR` and `SORT /REC 5 S1.TXT` that a line is longer than the
+   record length; each gives 1.
+6. Large input: copy to C: a 2.5 MB text file of 150,000 random lines of letters, digits and blanks (`BIG.TXT`).
+   `SORT BIG.TXT /O BIGS.TXT /M 1024 /T C:\` takes about a second; after `vm-power quit`, `BIGS.TXT` on the host is
+   the same as `LC_ALL=C sort -f -s` gives for `BIG.TXT`, line ends aside.
