@@ -212,3 +212,33 @@ TEST(Dbcs, Conversions)
         EXPECT_GT(checked, 9000u) << dbcs->codepage;
     }
 }
+
+TEST(Dbcs, RegisteredPairs)
+{
+    nls_dbcs            cp932    = find(932);
+    const nls_codepage *codepage = nls_codepage_find(932);
+    char                out[16];
+
+    EXPECT_EQ(nls_dbcs_registered(932), nullptr);
+    EXPECT_EQ(decode(932, nullptr, "\x93\xFA"), U"�");
+
+    // Registered, the pairs are used when none are given.
+    nls_dbcs_register(932, &cp932);
+    EXPECT_EQ(nls_dbcs_registered(932), &cp932);
+    EXPECT_EQ(decode(932, nullptr, "\x93\xFA"), U"日");
+    EXPECT_EQ(encode(932, nullptr, U"日"), "\x93\xFA");
+
+    EXPECT_EQ(nls_codepage_to_utf8(codepage,
+                                   "\x93\xFA\x96\x7B"
+                                   "A\xB1",
+                                   6, out, sizeof(out)),
+              10u);
+    EXPECT_STREQ(out, "日本Aｱ");
+    EXPECT_EQ(nls_codepage_to_utf8(codepage, "\x93\xFA\x96\x7B", 4, out, 5), 3u) << "stops before what does not fit";
+    EXPECT_STREQ(out, "日");
+    EXPECT_EQ(nls_codepage_to_utf8(codepage, "A\0B", 3, out, sizeof(out)), 1u) << "a 0 byte ends the text";
+
+    nls_dbcs_register(932, nullptr);
+    EXPECT_EQ(nls_dbcs_registered(932), nullptr);
+    EXPECT_EQ(nls_dbcs_registered(437), nullptr);
+}

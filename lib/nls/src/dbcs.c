@@ -118,6 +118,33 @@ bool nls_dbcs_find(const void *file, size_t size, uint16_t codepage, nls_dbcs *o
     return false;
 }
 
+#define REGISTERED_MAX 8
+
+static const nls_dbcs *registered[REGISTERED_MAX];
+
+void nls_dbcs_register(uint16_t codepage, const nls_dbcs *dbcs)
+{
+    for(unsigned i = 0; i < REGISTERED_MAX; i++)
+        if(registered[i] && registered[i]->codepage == codepage) registered[i] = NULL;
+
+    if(!dbcs || dbcs->codepage != codepage) return;
+
+    for(unsigned i = 0; i < REGISTERED_MAX; i++)
+        if(!registered[i])
+        {
+            registered[i] = dbcs;
+            return;
+        }
+}
+
+const nls_dbcs *nls_dbcs_registered(uint16_t codepage)
+{
+    for(unsigned i = 0; i < REGISTERED_MAX; i++)
+        if(registered[i] && registered[i]->codepage == codepage) return registered[i];
+
+    return NULL;
+}
+
 uint32_t nls_dbcs_to_unicode(const nls_dbcs *dbcs, uint8_t lead, uint8_t trail)
 {
     if(!dbcs || lead < dbcs->lead_first || lead > dbcs->lead_last || trail < dbcs->trail_first ||
@@ -174,6 +201,8 @@ size_t nls_codepage_decode(const nls_codepage *codepage, const nls_dbcs *dbcs, c
         return 1;
     }
 
+    if(!dbcs) dbcs = nls_dbcs_registered(codepage->number);
+
     *character =
         dbcs && dbcs->codepage == codepage->number ? nls_dbcs_to_unicode(dbcs, s[0], s[1]) : NLS_REPLACEMENT_CHARACTER;
 
@@ -191,6 +220,8 @@ size_t nls_codepage_encode(const nls_codepage *codepage, const nls_dbcs *dbcs, u
         return 1;
     }
 
+    if(nls_codepage_is_dbcs(codepage) && !dbcs) dbcs = nls_dbcs_registered(codepage->number);
+
     if(!nls_codepage_is_dbcs(codepage) || !dbcs || dbcs->codepage != codepage->number ||
        !nls_dbcs_from_unicode(dbcs, character, &code))
         return 0;
@@ -199,4 +230,29 @@ size_t nls_codepage_encode(const nls_codepage *codepage, const nls_dbcs *dbcs, u
     out[1] = (char)(code & 0xFF);
 
     return 2;
+}
+
+size_t nls_codepage_to_utf8(const nls_codepage *codepage, const char *text, size_t count, char *out, size_t size)
+{
+    size_t n = 0;
+
+    if(!size) return 0;
+
+    for(size_t at = 0; at < count && text[at];)
+    {
+        uint32_t character;
+        char     bytes[4];
+        size_t   used   = nls_codepage_decode(codepage, NULL, text + at, count - at, &character);
+        size_t   length = nls_utf8_encode(character, bytes);
+
+        if(!used || n + length >= size) break;
+
+        for(size_t i = 0; i < length; i++) out[n++] = bytes[i];
+
+        at += used;
+    }
+
+    out[n] = '\0';
+
+    return n;
 }

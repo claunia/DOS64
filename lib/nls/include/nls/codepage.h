@@ -154,18 +154,36 @@ extern "C"
     bool nls_dbcs_from_unicode(const nls_dbcs *dbcs, uint32_t character, uint16_t *code);
 
     /**
+     * Makes @p dbcs the pairs of its code page that the functions below use when they are given none, so that code
+     * converting names and text in any code page (lib/fs) needs no pairs of its own. The structure must stay; NULL for
+     * @p dbcs forgets those of @p codepage.
+     */
+    void nls_dbcs_register(uint16_t codepage, const nls_dbcs *dbcs);
+
+    /** The pairs registered for a code page, or NULL. */
+    const nls_dbcs *nls_dbcs_registered(uint16_t codepage);
+
+    /**
      * Decodes one character of text in a code page: a byte, or a lead byte and its trail byte. @p dbcs may be NULL,
-     * when the pairs become U+FFFD; a lead byte at the end of the text, or before a 0 byte, is U+FFFD on its own.
+     * when the registered pairs are used, or without them the pairs become U+FFFD; a lead byte at the end of the text,
+     * or before a 0 byte, is U+FFFD on its own.
      * @return Bytes used: 1 or 2, or 0 when @p length is 0.
      */
     size_t nls_codepage_decode(const nls_codepage *codepage, const nls_dbcs *dbcs, const char *text, size_t length,
                                uint32_t *character);
 
     /**
-     * Encodes a character in a code page into @p out (2 bytes): a byte, or a lead and a trail byte when @p dbcs has
-     * it. @return Bytes written, 1 or 2, or 0 when the code page lacks the character.
+     * Encodes a character in a code page into @p out (2 bytes): a byte, or a lead and a trail byte when @p dbcs, or the
+     * pairs registered when it is NULL, has it. @return Bytes written, 1 or 2, or 0 when the code page lacks the
+     * character.
      */
     size_t nls_codepage_encode(const nls_codepage *codepage, const nls_dbcs *dbcs, uint32_t character, char *out);
+
+    /**
+     * Converts @p count bytes of text in a code page, pairs included, to a terminated UTF-8 string, with the registered
+     * pairs. A 0 byte ends the text. @return The UTF-8 length; it stops before a character that does not fit.
+     */
+    size_t nls_codepage_to_utf8(const nls_codepage *codepage, const char *text, size_t count, char *out, size_t size);
 
 #ifdef __cplusplus
 }
