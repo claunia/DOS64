@@ -181,14 +181,14 @@ These rules are mandatory for every commit.
 Commit messages use the form `[Section] Feature`:
 
 - **`[Section]`:** The area of the codebase the commit touches, in square brackets. Use the filesystem, driver,
-  program or component name (e.g. `[FAT]`, `[exFAT]`, `[AHCI]`, `[4DOS]`, `[FORMAT]`, `[VDM]`), or the module name
+  program or component name (e.g. `[FAT]`, `[exFAT]`, `[AHCI]`, `[COMMAND]`, `[FORMAT]`, `[VDM]`), or the module name
   when the change is not specific to one of those (e.g. `[Kernel]`, `[Boot]`, `[SDK]`, `[Docs]`).
 - **`Feature`:** A short description of the single thing the commit does.
 
 ```
 [FAT] Add VFAT long file name reading
 [AHCI] Fix port reset timeout on slow drives
-[4DOS] Add the SWITCH command
+[COMMAND] Add the SWITCH command
 ```
 
 The first line is only the `[Section] Feature` subject. A longer description (what changed and why, details,
