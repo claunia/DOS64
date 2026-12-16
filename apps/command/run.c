@@ -65,22 +65,20 @@ static bool value_internal(void *context, const char *name, size_t length, char 
 {
     (void)context;
 
-    char number[16];
+    char full[64];
 
-    if(length == 1 && name[0] == '?')
-    {
-        snprintf(number, sizeof(number), "%d", shell.exit_code);
-        return copy_value(number, out, size);
-    }
+    // ?, ?? and _? as they are; the others with their _ back.
+    if(name[0] == '?' || name[0] == '_')
+        snprintf(full, sizeof(full), "%.*s", (int)length, name);
+    else
+        snprintf(full, sizeof(full), "_%.*s", (int)length, name);
 
-    if(length == 3 && !strncasecmp(name, "cwd", 3))
-    {
-        char cwd[PATH_BYTES];
+    // A variable of the environment of the same name comes first.
+    const char *value = full[0] == '_' ? env_get(full, strlen(full)) : NULL;
 
-        return getcwd(cwd, sizeof(cwd)) && copy_value(cwd, out, size);
-    }
+    if(value) return copy_value(value, out, size);
 
-    return false;
+    return internal_variable(full, strlen(full), out, size);
 }
 
 static bool value_parameter(void *context, unsigned n, char *out, size_t size)
@@ -217,6 +215,7 @@ static int run_program(const char *path, const char *arguments)
     }
 
     shell.exit_code = (int)(result & 0xFF);
+    shell.ending    = (int)((result >> 8) & 0xFF);
 
     return shell.exit_code;
 }
@@ -543,9 +542,13 @@ static int run_pipe(const shell_node *node)
 
     if(input >= 0)
     {
+        bool was_in_pipe = shell.in_pipe;
+
         dup2(input, 0);
         close(input);
-        result = run_node(node->right);
+        shell.in_pipe = true;
+        result        = run_node(node->right);
+        shell.in_pipe = was_in_pipe;
         dup2(saved_in, 0);
     }
 

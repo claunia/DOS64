@@ -42,6 +42,7 @@ add_executable(command
     main.c
     output.c
     run.c
+    variables.c
     "${shell_library}/src/alias.c"
     "${shell_library}/src/condition.c"
     "${shell_library}/src/edit.c"

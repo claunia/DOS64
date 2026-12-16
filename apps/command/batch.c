@@ -103,6 +103,21 @@ bool batch_active(void) { return depth > 0; }
 
 int batch_depth(void) { return depth; }
 
+const char *batch_name(void) { return depth ? stack[depth - 1]->path : NULL; }
+
+long batch_line(void)
+{
+    if(!depth) return 0;
+
+    const batch *b    = stack[depth - 1];
+    long         line = 1;
+
+    for(long i = 0; i < b->line_start && i < b->length; i++)
+        if(b->text[i] == '\n') line++;
+
+    return line;
+}
+
 bool batch_echo(void) { return depth ? stack[depth - 1]->echo : true; }
 
 void batch_set_echo(bool on)

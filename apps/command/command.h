@@ -43,12 +43,18 @@
 typedef struct
 {
     shell_syntax syntax;
-    int          exit_code;      ///< %?: of the last program.
-    int          internal_code;  ///< %_?: of the last internal command.
-    bool         exiting;        ///< EXIT was given.
-    bool         permanent;      ///< /P: EXIT does not end this shell.
-    unsigned     eval_min;       ///< The fewest decimals @EVAL shows.
-    unsigned     eval_max;       ///< The most decimals @EVAL shows.
+    int          exit_code;                     ///< %?: of the last program.
+    int          internal_code;                 ///< %_?: of the last internal command.
+    bool         exiting;                       ///< EXIT was given.
+    bool         permanent;                     ///< /P: EXIT does not end this shell.
+    unsigned     eval_min;                      ///< The fewest decimals @EVAL shows.
+    unsigned     eval_max;                      ///< The most decimals @EVAL shows.
+    int          ending;                        ///< %??: how the last program ended (dos64_ending).
+    int          system_error;                  ///< %_syserr: the last error the system gave.
+    char         boot_drive;                    ///< %_boot.
+    bool         in_pipe;                       ///< Reading from a pipe.
+    char         start_directory[PATH_BYTES];   ///< %_startpath.
+    char         command_line[LINE_MAX_BYTES];  ///< %_cmdline: the line being run.
 } shell_state;
 
 extern shell_state shell;
@@ -77,6 +83,9 @@ char **env_save(int *count);
 void   env_restore(char **saved, int count);
 
 // ----- Running commands.
+
+/** An internal variable, with its _ (%_cwd is "_cwd"), or ? and ??; false when there is none of that name. */
+bool internal_variable(const char *name, size_t length, char *out, size_t size);
 
 /** Runs a line: parses it and runs its tree. The exit code of what ran last. */
 int run_line(const char *line);
@@ -136,6 +145,10 @@ unsigned batch_parameter_count(void);
 
 /** How many batch files are running, one inside another. */
 int batch_depth(void);
+
+/** The running batch file's path and the number of the line it runs, from 1; NULL and 0 outside one. */
+const char *batch_name(void);
+long        batch_line(void);
 
 bool batch_has_label(const char *name);
 

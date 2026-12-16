@@ -28,6 +28,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <strings.h>
+#include <unistd.h>
 
 #include <dos64/dos64.h>
 
@@ -65,6 +66,7 @@ static void interactive(void)
 
         if(!read_command_line(line, sizeof(line))) continue;
 
+        snprintf(shell.command_line, sizeof(shell.command_line), "%s", line);
         run_line(line);
     }
 }
@@ -72,7 +74,10 @@ static void interactive(void)
 int main(int argc, char **argv, char **envp)
 {
     shell_syntax_default(&shell.syntax);
-    shell.eval_max = SHELL_EVAL_DECIMALS;
+    shell.eval_max   = SHELL_EVAL_DECIMALS;
+    shell.boot_drive = (char)('A' + (int)dos64_get_drive());
+
+    if(!getcwd(shell.start_directory, sizeof(shell.start_directory))) shell.start_directory[0] = '\0';
     env_init(envp);
 
     // The command line, joined back: switches first, then what /C or /K run.
