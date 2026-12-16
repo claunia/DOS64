@@ -1,0 +1,73 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# This file is part of DOS64.
+# Copyright (c) 2026 Natalia Portillo.
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful, but
+# WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+# General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program. If not, see <https://www.gnu.org/licenses/>.
+#
+# The countries of DOS64's COUNTRY.SYS, which tools/nls/gen_country.py turns into the file. The country codes and code
+# pages are those MS-DOS 6.22 and PC-DOS 7 documented for COUNTRY=, plus a few later ones; the formats are each
+# country's usual way of writing dates, times, numbers and money. Currencies are today's, so the euro countries have
+# the euro, written EUR in code pages without the sign.
+#
+# One country a line, fields separated by |:
+#   code | name | code pages, preferred first | date order (MDY, DMY, YMD) | currency symbols, the first the code page
+#   has | thousands | decimal | date separator | time separator | currency format (bits: 1 symbol after the amount,
+#   2 a space between, 4 symbol for the decimal separator) | currency digits | clock (12 or 24) | list separator |
+#   collating rules (see gen_country.py)
+# A separator written as "space" is a blank.
+
+001 | United States         | 437,850     | MDY | $           | ,     | . | - | : | 0 | 2 | 12 | , | default
+002 | Canadian-French       | 863,850     | YMD | $           | space | , | - | : | 3 | 2 | 24 | ; | default
+003 | Latin America         | 850,437     | DMY | $           | ,     | . | / | : | 0 | 2 | 12 | , | es
+007 | Russia                | 866,855,437 | DMY | ₽ р. RUB    | space | , | . | : | 3 | 2 | 24 | ; | default
+030 | Greece                | 869,737,850 | DMY | € EUR       | .     | , | / | : | 3 | 2 | 24 | ; | default
+031 | Netherlands           | 850,858,437 | DMY | € EUR       | .     | , | - | : | 2 | 2 | 24 | ; | default
+032 | Belgium               | 850,858,437 | DMY | € EUR       | .     | , | / | : | 3 | 2 | 24 | ; | default
+033 | France                | 850,858,437 | DMY | € EUR       | space | , | / | : | 3 | 2 | 24 | ; | default
+034 | Spain                 | 850,858,437 | DMY | € EUR       | .     | , | / | : | 3 | 2 | 24 | ; | es
+036 | Hungary               | 852,850     | YMD | Ft          | space | , | - | : | 3 | 2 | 24 | ; | hu
+038 | Yugoslavia            | 852,855,850 | YMD | din.        | .     | , | - | : | 3 | 2 | 24 | ; | cs
+039 | Italy                 | 850,858,437 | DMY | € EUR       | .     | , | / | . | 3 | 2 | 24 | ; | default
+040 | Romania               | 852,850     | DMY | lei         | .     | , | . | : | 3 | 2 | 24 | ; | default
+041 | Switzerland           | 850,858,437 | DMY | Fr.         | '     | . | . | , | 2 | 2 | 24 | ; | default
+042 | Czechoslovakia        | 852,850     | YMD | Kč Kc       | space | , | - | : | 3 | 2 | 24 | ; | cs
+043 | Austria               | 850,858,437 | DMY | € EUR       | .     | , | . | : | 2 | 2 | 24 | ; | default
+044 | United Kingdom        | 437,850     | DMY | £           | ,     | . | / | : | 0 | 2 | 24 | , | default
+045 | Denmark               | 850,865     | DMY | kr          | .     | , | - | . | 2 | 2 | 24 | ; | da
+046 | Sweden                | 850,437     | YMD | kr          | space | , | - | . | 3 | 2 | 24 | ; | sv
+047 | Norway                | 850,865     | DMY | kr          | .     | , | . | : | 2 | 2 | 24 | ; | da
+048 | Poland                | 852,850     | YMD | zł zl       | space | , | - | : | 3 | 2 | 24 | ; | pl
+049 | Germany               | 850,858,437 | DMY | € EUR       | .     | , | . | : | 3 | 2 | 24 | ; | default
+052 | Mexico                | 850,437     | DMY | $           | ,     | . | / | : | 0 | 2 | 12 | , | es
+054 | Argentina             | 850,437     | DMY | $           | .     | , | / | : | 2 | 2 | 24 | ; | es
+055 | Brazil                | 850,860,437 | DMY | R$          | .     | , | / | : | 2 | 2 | 24 | ; | default
+061 | International English | 437,850     | DMY | $           | ,     | . | - | : | 0 | 2 | 24 | , | default
+081 | Japan                 | 437,850     | YMD | ¥           | ,     | . | - | : | 0 | 0 | 24 | , | default
+082 | Korea                 | 437,850     | YMD | ₩ W         | ,     | . | . | : | 0 | 0 | 24 | , | default
+086 | China                 | 437,850     | YMD | ¥           | ,     | . | - | : | 0 | 2 | 24 | , | default
+088 | Taiwan                | 437,850     | YMD | NT$         | ,     | . | / | : | 0 | 2 | 24 | , | default
+090 | Turkey                | 857,850     | DMY | ₺ TL        | .     | , | . | : | 3 | 2 | 24 | ; | tr
+351 | Portugal              | 860,850,858 | DMY | € EUR       | .     | , | - | : | 3 | 2 | 24 | ; | default
+353 | Ireland               | 850,858,437 | DMY | € EUR       | ,     | . | / | : | 0 | 2 | 24 | , | default
+354 | Iceland               | 861,850     | DMY | kr          | .     | , | . | : | 3 | 0 | 24 | ; | is
+358 | Finland               | 850,858,437 | DMY | € EUR       | space | , | . | . | 3 | 2 | 24 | ; | sv
+359 | Bulgaria              | 855,866,850 | DMY | лв. lv.     | space | , | . | : | 3 | 2 | 24 | ; | default
+380 | Ukraine               | 866,855,850 | DMY | ₴ грн. hrn. | space | , | . | : | 3 | 2 | 24 | ; | default
+381 | Serbia                | 855,852,850 | DMY | дин. din.   | .     | , | . | : | 3 | 2 | 24 | ; | default
+385 | Croatia               | 852,850     | DMY | € EUR       | .     | , | . | : | 3 | 2 | 24 | ; | cs
+386 | Slovenia              | 852,850     | DMY | € EUR       | .     | , | . | : | 3 | 2 | 24 | ; | cs
+420 | Czech Republic        | 852,850     | DMY | Kč Kc       | space | , | . | : | 3 | 2 | 24 | ; | cs
+421 | Slovakia              | 852,850     | DMY | € EUR       | space | , | . | : | 3 | 2 | 24 | ; | cs
+972 | Israel                | 862,850     | DMY | ₪ NIS       | ,     | . | / | : | 2 | 2 | 24 | , | default

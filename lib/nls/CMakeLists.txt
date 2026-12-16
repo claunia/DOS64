@@ -17,11 +17,27 @@
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
 #
-# lib/nls: code pages, Unicode and case folding.
+# lib/nls: code pages, Unicode and case folding, and country data.
 
-add_library(dos64_nls STATIC src/codepages.c src/nls.c)
+add_library(dos64_nls STATIC src/codepages.c src/country.c src/nls.c)
 target_include_directories(dos64_nls PUBLIC include)
 
 if(NOT DOS64_HOST)
     dos64_target_no_simd(dos64_nls)
+endif()
+
+# DOS64's COUNTRY.SYS, made from tools/nls/countries.txt; the target build puts it in \DOS64, the unit tests read it.
+find_program(DOS64_PYTHON NAMES python3 REQUIRED)
+set(DOS64_COUNTRY_SYS "${CMAKE_CURRENT_BINARY_DIR}/COUNTRY.SYS" CACHE INTERNAL "")
+set(tools "${PROJECT_SOURCE_DIR}/tools/nls")
+
+add_custom_command(OUTPUT "${DOS64_COUNTRY_SYS}"
+    COMMAND "${DOS64_PYTHON}" "${tools}/gen_country.py" --input "${tools}/countries.txt" --output "${DOS64_COUNTRY_SYS}"
+    DEPENDS "${tools}/gen_country.py" "${tools}/countries.txt"
+    COMMENT "Generating COUNTRY.SYS"
+    VERBATIM)
+add_custom_target(dos64_country_sys DEPENDS "${DOS64_COUNTRY_SYS}")
+
+if(COMMAND dos64_stage_file)
+    dos64_stage_file(FILE "${DOS64_COUNTRY_SYS}" DESTINATION DOS64/COUNTRY.SYS DEPENDS dos64_country_sys)
 endif()
