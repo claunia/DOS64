@@ -1321,7 +1321,9 @@ memory value for an address made with R16 to R31, which it does not keep.
 `mouse_register(name, kind, irq, buttons, wheel)` and hands every report to `mouse_report(device, dx, dy, dz, buttons)`,
 the movement in mickeys right and down, the wheel's steps towards the user and the buttons down after it, from an
 interrupt or from polling. The buttons of several mice are put together and their movements add up, so the PS/2 mouse
-and the USB HID mouse can be used at once. The PS/2 driver (`ps2mouse.c`) resets the mouse on the i8042's auxiliary
+and the USB HID mouse can be used at once. Pointers that know where they are, such as USB tablets (and the virtual
+machines' pointers LEMU drives), hand theirs to `mouse_report_absolute()`, a position in their own range that puts the
+pointer at the same place across the screen. The PS/2 driver (`ps2mouse.c`) resets the mouse on the i8042's auxiliary
 port, finds the IntelliMouse wheel and the fifth button with the sample-rate knocks, and finds the start of a packet
 again after a lost byte; the keyboard and the mouse share the controller's output buffer, which `i8042_dispatch()`
 reads for both.

@@ -152,7 +152,9 @@ void mouse_unregister(int device)
     devices[device].present = false;
 }
 
-void mouse_report(int device, int32_t dx, int32_t dy, int32_t dz, uint32_t buttons)
+/** Moves the pointer by @p dx and @p dy mickeys or, when @p absolute, to (@p x / @p x_range, @p y / @p y_range). */
+static void report(int device, bool absolute, int32_t dx, int32_t dy, uint32_t x, uint32_t x_range, uint32_t y,
+                   uint32_t y_range, int32_t dz, uint32_t buttons)
 {
     if(device < 0 || device >= MOUSE_DEVICES || !devices[device].present) return;
 
@@ -168,6 +170,20 @@ void mouse_report(int device, int32_t dx, int32_t dy, int32_t dz, uint32_t butto
     if(enabled)
     {
         follow_mode();
+
+        if(absolute)
+        {
+            int32_t before_x = mouse_x(&state), before_y = mouse_y(&state);
+
+            mouse_set_position(&state,
+                               (int32_t)((uint64_t)(x < x_range ? x : x_range) * (uint32_t)(state.width - 1) /
+                                         (x_range ? x_range : 1)),
+                               (int32_t)((uint64_t)(y < y_range ? y : y_range) * (uint32_t)(state.height - 1) /
+                                         (y_range ? y_range : 1)));
+
+            if(mouse_x(&state) != before_x || mouse_y(&state) != before_y) conditions |= MOUSE_MOVED;
+        }
+
         conditions |= mouse_motion(&state, dx, dy, dz, (uint8_t)down, (uint32_t)(now - last_report));
         wheel += dz;
         show_cursor();
@@ -176,6 +192,13 @@ void mouse_report(int device, int32_t dx, int32_t dy, int32_t dz, uint32_t butto
     last_report = now;
     cpu_restore_flags(flags);
 }
+
+void mouse_report(int device, int32_t dx, int32_t dy, int32_t dz, uint32_t buttons)
+{ report(device, false, dx, dy, 0, 0, 0, 0, dz, buttons); }
+
+void mouse_report_absolute(int device, uint32_t x, uint32_t x_range, uint32_t y, uint32_t y_range, int32_t dz,
+                           uint32_t buttons)
+{ report(device, true, 0, 0, x, x_range, y, y_range, dz, buttons); }
 
 mouse_state *mouse_begin(void)
 {

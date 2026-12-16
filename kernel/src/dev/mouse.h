@@ -58,6 +58,13 @@ void mouse_unregister(int device);
  */
 void mouse_report(int device, int32_t dx, int32_t dy, int32_t dz, uint32_t buttons);
 
+/**
+ * Hands over a report of a pointer that knows where it is, such as a tablet: the pointer goes to @p x of @p x_range
+ * across the screen and @p y of @p y_range down it, within the range programs set. The rest is as mouse_report().
+ */
+void mouse_report_absolute(int device, uint32_t x, uint32_t x_range, uint32_t y, uint32_t y_range, int32_t dz,
+                           uint32_t buttons);
+
 /** Sets the mouse up for the screen, and looks for a PS/2 mouse. False when none was found yet. */
 bool mouse_init(void);
 
