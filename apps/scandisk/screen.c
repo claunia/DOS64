@@ -158,7 +158,7 @@ static void draw_main(ui *u)
 
         tui_put(s, 6 + i, 10, marks[u->state[i]], u->p->mark);
         put_text(u, 6 + i, 14, i < FS_AREA_COUNT ? area_names[i] : "Surface scan",
-                 u->state[i] == 3 ? (uint8_t)(u->p->background & 0xF0 | 0x07) : u->p->text);
+                 u->state[i] == 3 ? (uint8_t)((u->p->background & 0xF0) | 0x07) : u->p->text);
     }
 
     draw_buttons(u, (int)s->rows - 7);
