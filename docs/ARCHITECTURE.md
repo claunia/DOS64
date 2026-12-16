@@ -116,8 +116,9 @@ Page 0 is never mapped for native programs, to catch null pointers.
   only as a fallback when there is no MADT.
 - **Time:** the LAPIC timer, calibrated against the HPET or the PIT, ticks at 1 kHz. The DOS 18.2 Hz tick count is
   derived from it. Date and time come from UEFI runtime `GetTime`/`SetTime`, with CMOS as a fallback.
-- **ACPI-lite:** table discovery only (RSDP, XSDT, MADT, FADT, HPET, MCFG). Shutdown uses UEFI `ResetSystem`.
-  No AML interpreter. One may be added later for power management.
+- **ACPI:** the static tables (RSDP, XSDT, MADT, FADT, HPET, MCFG) are read at start-up. Once PCI is up the DSDT and
+  SSDTs are loaded into an AML interpreter, `lib/acpi` (D070), which runs `\_PIC` and the devices' `_STA` and `_INI`,
+  and gives the kernel devices by `_HID` and `_CID` and the methods they have. Shutdown uses UEFI `ResetSystem`.
 - **Logging:** a kernel log ring buffer, mirrored to COM1 at 115200 8N1. Tests rely on it.
 - **Vector extensions:** SSE always, and AVX, AVX2 and AVX-512 when the CPU has them, enabled through XSAVE. Kernel
   code never uses the vector registers, so syscalls and interrupts leave them as they are. Their state, sized by
@@ -1328,6 +1329,25 @@ completion queue in a short spin before waiting for the next tick. While a comma
 `sti; hlt` rather than `kernel_wait()`: deferred work, such as the disk buffers' delayed flush, would otherwise run
 inside the command and reuse the queue and the bounce buffer.
 
+### D070: An AML interpreter of our own, evaluating as it parses, that answers _OSI as Windows
+
+2026-12-16. `lib/acpi` is written from the ACPI specification rather than taken from ACPICA, to keep DOS64's code its
+own and small. It evaluates AML by recursive descent over the bytes, with no parse tree: a method call parses as many
+arguments as the method declares, so code at a table's top level can only call methods defined before it, which is
+how firmware is written. Integers are shared and never changed; strings, buffers and packages are copied when stored
+into a local variable, and shared otherwise, so that `Index()` and buffer fields change the object they name. An
+unknown opcode or a failed operation ends the method with an error and nothing else; while a table loads, it skips the
+rest of the enclosing `Scope()` or `Device()`. A `While` loop gives up after 30 seconds, as one waiting for hardware
+that never answers would hang the boot.
+
+`_OSI` answers true for every `Windows 20xx` string and for the feature strings Windows reports, and false for
+anything else, `Linux` included, as firmware is tested against Windows; `\_OS` is `Microsoft Windows NT` and `\_REV`
+is 2. The kernel copies the tables to its heap, as the firmware's ACPI memory is reclaimed, and gives the interpreter
+memory (through a few reused uncached mappings), I/O ports and PCI configuration space; embedded controllers, SMBus
+and the other address spaces have no handler, so methods using them fail and the devices they describe are taken as
+present. `_REG` is not run. The PCI interrupt routing (`_PRT`) can now be read, but PCI drivers keep using MSI (D013)
+until a device needs INTx.
+
 ### D071: The USB core works through each host controller's operations, and waits for its transfers
 
 2026-12-16. USB is in `drivers/usb`, with what can be tested on the host in `lib/usb` (descriptors, HID reports).
@@ -1347,7 +1367,7 @@ it ends. A controller's ports are looked at as changes come only once its first 
 
 ### D074: Drives that come and go get and lose their letters at a safe point, the start of a system call
 
-USB disks, flash drives and card readers can be plugged in and pulled out at any time, but the drive table, the
+2026-12-16. USB disks, flash drives and card readers can be plugged in and pulled out at any time, but the drive table, the
 mounted volumes and the buffer cache are used by operations that may be under way: deferred work, which is where
 hot-plugging runs, also runs whenever the kernel waits, in the middle of a read on another disk or of a buffer flush.
 So a device that comes or goes only marks itself (a gone device answers "no media" at once), and its drive letters

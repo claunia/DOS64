@@ -161,6 +161,7 @@ __attribute__((ms_abi)) _Noreturn void kernel_entry(dos64_boot_info *info)
     // and stacks, and has read the ACPI tables, which live in their own memory.
     pmm_reclaim_boot_memory();
     pci_init();
+    acpi_namespace_init();
     bcache_init(BCACHE_DEFAULT_BUFFERS);
     ahci_init();
     nvme_init();

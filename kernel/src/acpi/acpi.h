@@ -18,10 +18,11 @@
  */
 /**
  * @file acpi.h
- * @brief ACPI table discovery.
+ * @brief ACPI table discovery, and the AML namespace.
  *
- * Only the static tables are read; there is no AML interpreter. What the rest of the kernel needs from them is
- * collected in acpi_info.
+ * acpi_init() reads the static tables and collects what the rest of the kernel needs from them in acpi_info. Later,
+ * once memory, the timer and PCI are up, acpi_namespace_init() loads the DSDT and the SSDTs into lib/acpi's AML
+ * interpreter and initializes the devices.
  */
 
 #ifndef DOS64_KERNEL_ACPI_ACPI_H
@@ -29,6 +30,8 @@
 
 #include <stdbool.h>
 #include <stdint.h>
+
+#include <acpi/aml.h>
 
 #define ACPI_MAX_IOAPICS   8
 #define ACPI_MAX_OVERRIDES 24
@@ -101,6 +104,7 @@ typedef struct
 
     // FADT
     bool         has_fadt;
+    uint64_t     dsdt_address;
     acpi_address reset_register;
     uint8_t      reset_value;
     bool         has_reset_register;
@@ -128,5 +132,26 @@ void acpi_init(void);
 
 /** Finds the @p index th table (counting from 0) with @p signature. Returns NULL when there is none. */
 const acpi_header *acpi_find_table(const char signature[4], uint32_t index);
+
+/** Maps the table at @p physical and checks its checksum. Returns NULL when it is not valid. */
+const acpi_header *acpi_map_table(uint64_t physical);
+
+/**
+ * Loads the DSDT and the SSDTs into the AML namespace, tells the firmware the interrupt model (\_PIC), and runs the
+ * devices' _INI methods.
+ */
+void acpi_namespace_init(void);
+
+/** The AML namespace, or NULL when there is none. */
+aml_namespace *acpi_namespace(void);
+
+/** The next device after @p after (NULL to start) whose _HID or _CID is @p id, such as "PNP0501". */
+aml_node *acpi_find_device(const char *id, aml_node *after);
+
+/**
+ * Evaluates the object or method @p path, relative to @p scope (NULL for the root), with @p count arguments.
+ * Returns AML_OK, AML_NOT_FOUND or AML_FAILED; on AML_OK, *result is released with aml_unref(acpi_namespace(), ...).
+ */
+int acpi_evaluate(aml_node *scope, const char *path, aml_object **args, uint32_t count, aml_object **result);
 
 #endif  // DOS64_KERNEL_ACPI_ACPI_H

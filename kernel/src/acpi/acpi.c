@@ -64,8 +64,7 @@ static bool checksum_ok(const void *data, uint32_t length)
     return sum == 0;
 }
 
-/** Maps a table from its physical address and checks it. */
-static const acpi_header *table_at(uint64_t physical)
+const acpi_header *acpi_map_table(uint64_t physical)
 {
     const acpi_header *header = map(physical, sizeof(acpi_header));
 
@@ -90,7 +89,7 @@ const acpi_header *acpi_find_table(const char signature[4], uint32_t index)
 
         base_memcpy(&physical, list + i * entry_size, entry_size);
 
-        const acpi_header *table = table_at(physical);
+        const acpi_header *table = acpi_map_table(physical);
 
         if(table && !base_memcmp(table->signature, signature, 4) && index-- == 0) return table;
     }
@@ -159,6 +158,24 @@ static void parse_fadt(const acpi_header *fadt)
 
     acpi_info.has_fadt = true;
 
+    if(fadt->length >= 44)
+    {
+        uint32_t dsdt;
+
+        base_memcpy(&dsdt, p + 40, 4);
+        acpi_info.dsdt_address = dsdt;
+    }
+
+    // The 64-bit address of ACPI 2.0, when present, takes precedence.
+    if(fadt->length >= 148)
+    {
+        uint64_t dsdt;
+
+        base_memcpy(&dsdt, p + 140, 8);
+
+        if(dsdt) acpi_info.dsdt_address = dsdt;
+    }
+
     // Offsets from the ACPI specification's FADT layout; later fields exist only in longer tables.
     if(fadt->length > 108) acpi_info.century_register = p[108];
     if(fadt->length >= 111) base_memcpy(&acpi_info.boot_flags, p + 109, 2);
@@ -219,11 +236,11 @@ void acpi_init(void)
 
     if(r->revision >= 2 && r->xsdt_address && checksum_ok(r, r->length))
     {
-        root         = table_at(r->xsdt_address);
+        root         = acpi_map_table(r->xsdt_address);
         root_is_xsdt = root != NULL;
     }
 
-    if(!root) root = table_at(r->rsdt_address);
+    if(!root) root = acpi_map_table(r->rsdt_address);
 
     if(!root)
     {

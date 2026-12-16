@@ -22,7 +22,7 @@
  *
  * Configuration space is reached through the memory-mapped ECAM window ACPI's MCFG table describes, or through the
  * legacy 0xCF8/0xCFC ports without one. Devices are found once at start-up by walking the buses behind bridges.
- * Interrupts use MSI or MSI-X: without an AML interpreter the kernel cannot route the legacy INTx lines.
+ * Interrupts use MSI or MSI-X; the legacy INTx lines, which ACPI's _PRT routes, are not used.
  */
 
 #ifndef DOS64_KERNEL_BUS_PCI_H

@@ -1,0 +1,317 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * This file is part of DOS64.
+ * Copyright (c) 2026 Natalia Portillo.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+/**
+ * @file namespace.c
+ * @brief The AML namespace: loading the DSDT and SSDTs into lib/acpi, the interpreter's access to the machine,
+ * and device initialization.
+ *
+ * Methods run from copies of the tables on the kernel heap, as the firmware's ACPI memory is reclaimed. Operation
+ * regions reach memory through a few device mappings that are reused, I/O ports directly, and PCI configuration
+ * space through the PCI driver. Embedded controllers, SMBus and the other address spaces have no handler: the
+ * methods that use them fail, and the devices they describe are taken as present.
+ */
+
+#include <base/string.h>
+
+#include "acpi/acpi.h"
+#include "arch/cpu.h"
+#include "arch/irq.h"
+#include "bus/pci.h"
+#include "core/log.h"
+#include "dev/hpet.h"
+#include "dev/timer.h"
+#include "mm/kheap.h"
+#include "mm/vmm.h"
+
+#define MAP_SLOTS 16
+
+static aml_namespace *ns;
+
+static struct
+{
+    uint64_t page;
+    uint8_t *mapped;
+} slots[MAP_SLOTS];
+
+static uint32_t next_slot;
+
+/** A mapping of the page that holds @p address, from a small set of device mappings reused in turn. */
+static volatile uint8_t *memory_at(uint64_t address)
+{
+    uint64_t page = address & ~0xFFFULL;
+
+    for(uint32_t i = 0; i < MAP_SLOTS; i++)
+        if(slots[i].mapped && slots[i].page == page) return slots[i].mapped + (address & 0xFFF);
+
+    uint32_t i = next_slot++ % MAP_SLOTS;
+
+    if(slots[i].mapped)
+    {
+        vmm_unmap((uint64_t)slots[i].mapped, 1);
+
+        if(!vmm_map((uint64_t)slots[i].mapped, page, 1, VMM_WRITE | VMM_UNCACHED)) return NULL;
+    }
+    else if(!(slots[i].mapped = vmm_map_device(page, 4096, VMM_WRITE | VMM_UNCACHED)))
+        return NULL;
+
+    slots[i].page = page;
+
+    return slots[i].mapped + (address & 0xFFF);
+}
+
+static bool memory_access(uint64_t address, uint8_t bytes, uint64_t *value, bool write)
+{
+    // An access that crosses a page is made a byte at a time.
+    if((address & 0xFFF) + bytes > 4096)
+    {
+        for(uint8_t i = 0; i < bytes; i++)
+        {
+            uint64_t byte = write ? *value >> (8 * i) & 0xFF : 0;
+
+            if(!memory_access(address + i, 1, &byte, write)) return false;
+
+            if(!write) *value |= byte << (8 * i);
+        }
+
+        return true;
+    }
+
+    volatile uint8_t *p = memory_at(address);
+
+    if(!p) return false;
+
+    switch(bytes)
+    {
+        case 1:
+            if(write)
+                *p = (uint8_t)*value;
+            else
+                *value = *p;
+            break;
+        case 2:
+            if(write)
+                *(volatile uint16_t *)p = (uint16_t)*value;
+            else
+                *value = *(volatile uint16_t *)p;
+            break;
+        case 4:
+            if(write)
+                *(volatile uint32_t *)p = (uint32_t)*value;
+            else
+                *value = *(volatile uint32_t *)p;
+            break;
+        default:
+            if(write)
+                *(volatile uint64_t *)p = *value;
+            else
+                *value = *(volatile uint64_t *)p;
+            break;
+    }
+
+    return true;
+}
+
+static bool port_access(uint64_t port, uint8_t bytes, uint64_t *value, bool write)
+{
+    if(port > 0xFFFF) return false;
+
+    switch(bytes)
+    {
+        case 1:
+            if(write)
+                outb((uint16_t)port, (uint8_t)*value);
+            else
+                *value = inb((uint16_t)port);
+            return true;
+        case 2:
+            if(write)
+                outw((uint16_t)port, (uint16_t)*value);
+            else
+                *value = inw((uint16_t)port);
+            return true;
+        case 4:
+            if(write)
+                outl((uint16_t)port, (uint32_t)*value);
+            else
+                *value = inl((uint16_t)port);
+            return true;
+        default:
+            return false;
+    }
+}
+
+static bool pci_access(uint64_t address, uint8_t bytes, uint64_t *value, bool write)
+{
+    pci_device device = {.segment  = (uint16_t)(address >> 40),
+                         .bus      = (uint8_t)(address >> 32),
+                         .device   = (uint8_t)(address >> 24) & 0x1F,
+                         .function = (uint8_t)(address >> 16) & 7};
+    uint16_t   offset = (uint16_t)address & 0xFFF;
+    uint32_t   shift  = (offset & 3) * 8;
+
+    // Only segment 0 is reachable, and accesses stay within a register.
+    if(device.segment || bytes > 4 || (offset & 3) + bytes > 4) return false;
+
+    uint32_t dword = pci_read32(&device, offset & ~3);
+    uint32_t mask  = bytes == 4 ? 0xFFFFFFFFU : ((1U << (8 * bytes)) - 1) << shift;
+
+    if(!write)
+    {
+        *value = (dword & mask) >> shift;
+        return true;
+    }
+
+    pci_write32(&device, offset & ~3, (dword & ~mask) | ((uint32_t)*value << shift & mask));
+
+    return true;
+}
+
+static bool host_access(uint8_t space, uint64_t address, uint8_t width, uint64_t *value, bool write)
+{
+    uint8_t bytes = width / 8;
+
+    switch(space)
+    {
+        case AML_SPACE_MEMORY:
+            return memory_access(address, bytes, value, write);
+        case AML_SPACE_IO:
+            return port_access(address, bytes, value, write);
+        case AML_SPACE_PCI:
+            return pci_access(address, bytes, value, write);
+        default:
+            return false;
+    }
+}
+
+static bool host_read(void *context, uint8_t space, uint64_t address, uint8_t width, uint64_t *value)
+{
+    (void)context;
+    *value = 0;
+
+    return host_access(space, address, width, value, false);
+}
+
+static bool host_write(void *context, uint8_t space, uint64_t address, uint8_t width, uint64_t value)
+{
+    (void)context;
+
+    return host_access(space, address, width, &value, true);
+}
+
+static void host_sleep(void *context, uint64_t milliseconds)
+{
+    (void)context;
+    timer_sleep(milliseconds);
+}
+
+static void host_stall(void *context, uint64_t microseconds)
+{
+    (void)context;
+
+    if(hpet_available())
+        hpet_delay_us(microseconds);
+    else
+        for(uint64_t i = 0; i < microseconds; i++) io_wait();  // About a microsecond each.
+}
+
+static uint64_t host_timer(void *context)
+{
+    (void)context;
+
+    return timer_ticks() * 10000;
+}
+
+static void host_log(void *context, const char *message)
+{
+    (void)context;
+    klog("acpi", "%s", message);
+}
+
+/** Copies a definition block to the heap and loads it. */
+static bool load(const acpi_header *table)
+{
+    void *copy;
+
+    if(!table || !(copy = kmalloc(table->length))) return false;
+
+    base_memcpy(copy, table, table->length);
+
+    if(aml_load_table(ns, copy, table->length)) return true;
+
+    kfree(copy);
+
+    return false;
+}
+
+void acpi_namespace_init(void)
+{
+    static const aml_host host  = {.allocate = kmalloc,
+                                   .free     = kfree,
+                                   .read     = host_read,
+                                   .write    = host_write,
+                                   .sleep    = host_sleep,
+                                   .stall    = host_stall,
+                                   .timer    = host_timer,
+                                   .log      = host_log};
+    uint32_t              ssdts = 0, nodes = 0;
+    const acpi_header    *dsdt;
+
+    if(!acpi_info.dsdt_address || !(dsdt = acpi_map_table(acpi_info.dsdt_address)))
+    {
+        klog("acpi", "no DSDT");
+        return;
+    }
+
+    if(!(ns = aml_create(&host)) || !load(dsdt))
+    {
+        klog("acpi", "cannot load the DSDT");
+        aml_destroy(ns);
+        ns = NULL;
+        return;
+    }
+
+    for(const acpi_header *ssdt; (ssdt = acpi_find_table("SSDT", ssdts)); ssdts++) load(ssdt);
+
+    for(aml_node *n = aml_root(ns); n; n = aml_next_node(n)) nodes++;
+
+    klog("acpi", "AML namespace: DSDT revision %u, %u SSDTs, %u objects", dsdt->revision, ssdts, nodes);
+
+    // \_PIC tells the firmware which interrupt model the interrupt routing (_PRT) is for: 1 is the APIC.
+    if(irq_uses_apic() && aml_find(ns, NULL, "\\_PIC"))
+    {
+        aml_object *mode = aml_integer(ns, 1), *result = NULL;
+
+        aml_evaluate(ns, NULL, "\\_PIC", &mode, 1, &result);
+        aml_unref(ns, mode);
+        aml_unref(ns, result);
+    }
+
+    klog("acpi", "%u _INI methods run", aml_initialize(ns));
+}
+
+aml_namespace *acpi_namespace(void) { return ns; }
+
+aml_node *acpi_find_device(const char *id, aml_node *after) { return ns ? aml_find_device(ns, id, after) : NULL; }
+
+int acpi_evaluate(aml_node *scope, const char *path, aml_object **args, uint32_t count, aml_object **result)
+{
+    *result = NULL;
+
+    return ns ? aml_evaluate(ns, scope, path, args, count, result) : AML_NOT_FOUND;
+}
