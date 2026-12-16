@@ -188,7 +188,7 @@ static bool browse(editor *e, const char *title, char *out, size_t size, const c
         screen_text(e, name, field, sizeof(field));
         memcpy(field_shown, field, sizeof(field));
 
-        int         rows = format ? 22 : 18;
+        int         rows = format ? 22 : 19;  // The buttons below the lists, which end on row 14.
         tui_control c[16];
         unsigned    n = 0;
 
