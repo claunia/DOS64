@@ -163,8 +163,9 @@ static bool next_line(batch *b, char *line, size_t size)
 /** Runs the batch file on top of the stack to its end, following chains to other batch files. */
 static int run_top(void)
 {
-    int  code = 0;
-    char line[LINE_MAX_BYTES];
+    int      code   = 0;
+    unsigned blocks = conditional_depth();
+    char     line[LINE_MAX_BYTES];
 
     for(;;)
     {
@@ -208,6 +209,7 @@ static int run_top(void)
     }
 
     release(stack[--depth]);
+    conditional_unwind(blocks);
 
     return code;
 }
@@ -246,22 +248,9 @@ int batch_run(const char *path, const char *arguments, bool call)
 
 // ----- Commands that act on batch files
 
-static int cmd_goto(const char *arguments)
+/** Where the line after label @p name (@p length bytes) starts in @p b, or -1. */
+static long find_label(const batch *b, const char *name, size_t length)
 {
-    if(!depth)
-    {
-        err_print("Not in a batch file\n");
-        return 1;
-    }
-
-    batch *b = stack[depth - 1];
-
-    while(*arguments == ' ' || *arguments == ':') arguments++;
-
-    size_t length = 0;
-
-    while(arguments[length] && arguments[length] != ' ' && arguments[length] != '\t') length++;
-
     // Labels are found from the start of the file, whatever their case.
     for(long at = 0; at < b->length;)
     {
@@ -274,14 +263,51 @@ static int cmd_goto(const char *arguments)
         while(start < end && (b->text[start] == ' ' || b->text[start] == '\t')) start++;
 
         if(start < end && b->text[start] == ':' && end - start - 1 >= (long)length &&
-           !strncasecmp(b->text + start + 1, arguments, length) &&
+           !strncasecmp(b->text + start + 1, name, length) &&
            (start + 1 + (long)length == end || !isalnum((unsigned char)b->text[start + 1 + length])))
-        {
-            b->at = end < b->length ? end + 1 : end;
-            return 0;
-        }
+            return end < b->length ? end + 1 : end;
 
         at = end + 1;
+    }
+
+    return -1;
+}
+
+static size_t label_length(const char *name)
+{
+    size_t length = 0;
+
+    while(name[length] && name[length] != ' ' && name[length] != '\t') length++;
+
+    return length;
+}
+
+bool batch_has_label(const char *name)
+{
+    while(*name == ':') name++;
+
+    return depth && find_label(stack[depth - 1], name, label_length(name)) >= 0;
+}
+
+static int cmd_goto(const char *arguments)
+{
+    if(!depth)
+    {
+        err_print("Not in a batch file\n");
+        return 1;
+    }
+
+    batch *b = stack[depth - 1];
+
+    while(*arguments == ' ' || *arguments == ':') arguments++;
+
+    size_t length = label_length(arguments);
+    long   at     = find_label(b, arguments, length);
+
+    if(at >= 0)
+    {
+        b->at = at;
+        return 0;
     }
 
     err_print("Label not found \"%.*s\"\n", (int)length, arguments);

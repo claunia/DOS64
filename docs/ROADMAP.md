@@ -214,7 +214,7 @@ may be read as a reference for behaviour, switches and messages (decision D032);
 - [x] Variable expansion: `%VAR%`, `%n`, `%&`, `%$`, nested expansion
 - [ ] Internal variables (`%_cwd`, `%_date`, `%_dos`, `%_row` and the rest of the 4DOS set)
 - [ ] Variable functions (`%@ext[]`, `%@len[]`, `%@substr[]`, `%@eval[]` and the rest of the 4DOS set)
-- [ ] Expression evaluator for `@EVAL` and `IF`
+- [x] Expression evaluator for `@EVAL` and `IF`
 - [ ] Program search through `PATH`, executable extensions and `PATHEXT`-like rules
 - [x] Batch file execution (`.BAT`) with labels and `%0`-`%9`
 - [x] `.BTM` files (loaded in memory)

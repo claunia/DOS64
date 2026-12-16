@@ -287,5 +287,8 @@ const builtin *builtin_find(const char *name, size_t length)
     for(const builtin *b = batch_builtins; b->name; b++)
         if(strlen(b->name) == length && !strncasecmp(b->name, name, length)) return b;
 
+    for(const builtin *b = conditional_builtins; b->name; b++)
+        if(strlen(b->name) == length && !strncasecmp(b->name, name, length)) return b;
+
     return NULL;
 }

@@ -31,6 +31,8 @@
 
 #include <dos64/dos64.h>
 
+#include <shell/eval.h>
+
 #include "command.h"
 
 shell_state shell;
@@ -74,6 +76,7 @@ static void interactive(void)
 int main(int argc, char **argv, char **envp)
 {
     shell_syntax_default(&shell.syntax);
+    shell.eval_max = SHELL_EVAL_DECIMALS;
     env_init(envp);
 
     // The command line, joined back: switches first, then what /C or /K run.

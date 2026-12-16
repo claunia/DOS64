@@ -44,6 +44,8 @@ typedef struct
     int          internal_code;  ///< %_?: of the last internal command.
     bool         exiting;        ///< EXIT was given.
     bool         permanent;      ///< /P: EXIT does not end this shell.
+    unsigned     eval_min;       ///< The fewest decimals @EVAL shows.
+    unsigned     eval_max;       ///< The most decimals @EVAL shows.
 } shell_state;
 
 extern shell_state shell;
@@ -66,6 +68,9 @@ void        env_list(void);
 
 /** Runs a line: parses it and runs its tree. The exit code of what ran last. */
 int run_line(const char *line);
+
+/** Runs a line whose variables were already expanded, such as IF's command. */
+int run_expanded(const char *line);
 
 /** Finds a program as 4DOS does: as given, or in the current directory then along PATH, with .COM, .EXE, .BTM, .BAT. */
 bool find_program(const char *name, char *path, size_t size);
@@ -96,7 +101,24 @@ void     batch_set_echo(bool on);
 bool     batch_parameter(unsigned n, char *out, size_t size);
 unsigned batch_parameter_count(void);
 
+bool batch_has_label(const char *name);
+
 extern const builtin batch_builtins[];
+
+// ----- Conditions
+
+/** Evaluates an IF condition; false after saying why when it is not valid. @p used: where the rest starts. */
+bool     conditional_evaluate(const char *text, bool *result, size_t *used);
+bool     conditional_skipping(void);
+bool     conditional_command(const char *text);
+unsigned conditional_depth(void);
+void     conditional_unwind(unsigned to);
+
+extern const builtin conditional_builtins[];
+
+// ----- Variable functions
+
+bool function_call(const char *name, size_t length, const char *arguments, char *out, size_t size);
 
 /** Splits arguments at blanks, quotes grouping, into @p argv (@p max of them), in @p storage. The count. */
 int split_arguments(const char *text, char *storage, size_t size, char **argv, int max, bool strip_quotes);

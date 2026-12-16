@@ -93,7 +93,19 @@ static unsigned value_parameter_count(void *context)
     return batch_parameter_count();
 }
 
-static const shell_values values = {NULL, value_variable, value_parameter, value_parameter_count, value_internal, NULL};
+static bool value_function(void *context, const char *name, size_t length, const char *arguments, char *out,
+                           size_t size)
+{
+    (void)context;
+
+    return function_call(name, length, arguments, out, size);
+}
+
+static const shell_values values = {NULL,           value_variable, value_parameter, value_parameter_count,
+                                    value_internal, value_function};
+
+/** The line being run was expanded already: its commands are not expanded again. */
+static bool already_expanded;
 
 // ----- Programs
 
@@ -282,7 +294,24 @@ static int run_command(const char *text, size_t length)
 {
     char expanded[LINE_MAX_BYTES], rest[LINE_MAX_BYTES];
 
-    shell_status status = shell_expand(text, length, &shell.syntax, &values, expanded, sizeof(expanded));
+    // In the skipped part of an IFF block, only the commands of IFF blocks count, and nothing is expanded.
+    if(conditional_skipping())
+    {
+        snprintf(expanded, sizeof(expanded), "%.*s", (int)length, text);
+
+        if(!conditional_command(expanded)) return 0;
+    }
+
+    shell_status status = SHELL_OK;
+
+    if(already_expanded)
+    {
+        if(length >= sizeof(expanded)) status = SHELL_TOO_COMPLEX;
+
+        snprintf(expanded, sizeof(expanded), "%.*s", (int)length, text);
+    }
+    else
+        status = shell_expand(text, length, &shell.syntax, &values, expanded, sizeof(expanded));
 
     if(status != SHELL_OK)
     {
@@ -452,7 +481,7 @@ static int run_node(const shell_node *node)
     return 0;
 }
 
-int run_line(const char *line)
+static int run_text(const char *line)
 {
     shell_node *nodes = malloc(sizeof(shell_node) * MAX_NODES);
     shell_node *root;
@@ -468,6 +497,32 @@ int run_line(const char *line)
         err_print(status == SHELL_TOO_COMPLEX ? "Command line too complex\n" : "Syntax error\n");
 
     free(nodes);
+
+    return code;
+}
+
+int run_line(const char *line)
+{
+    bool saved = already_expanded;
+
+    already_expanded = false;
+
+    int code = run_text(line);
+
+    already_expanded = saved;
+
+    return code;
+}
+
+int run_expanded(const char *line)
+{
+    bool saved = already_expanded;
+
+    already_expanded = true;
+
+    int code = run_text(line);
+
+    already_expanded = saved;
 
     return code;
 }
