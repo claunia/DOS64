@@ -127,7 +127,15 @@ bool        close_document(editor *e, int index, bool ask);
 void        choose_syntax(editor *e, document *d);
 void        save_settings(editor *e);
 void        show_message(editor *e, const char *text, bool error);
+/** The document's name, as the screen shows it: in its code page. */
 const char *document_title(editor *e, const document *d, char *out, size_t size);
+
+/**
+ * UTF-8 text, such as a name, in the screen's code page for drawing or a field: a double-byte code page's pairs
+ * included, '?' for what it lacks. utf8_text() turns a field's text back.
+ */
+void screen_text(const editor *e, const char *text, char *out, size_t size);
+void utf8_text(const editor *e, const char *text, char *out, size_t size);
 
 // view.c
 void draw_pane(editor *e, int index);

@@ -137,6 +137,40 @@ document *active_document(editor *e) { return &e->documents[e->panes[e->active].
 
 pane *active_pane(editor *e) { return &e->panes[e->active]; }
 
+void screen_text(const editor *e, const char *text, char *out, size_t size)
+{
+    size_t n = 0, length = strlen(text);
+
+    if(!size) return;
+
+    for(size_t i = 0; i < length;)
+    {
+        uint32_t c;
+        char     bytes[2];
+        size_t   used = nls_utf8_decode(text + i, length - i, &c);
+
+        if(!used)
+        {
+            c    = (uint8_t)text[i];
+            used = 1;
+        }
+
+        size_t count = c < 0x80 ? (bytes[0] = (char)c, 1) : nls_codepage_encode(e->codepage, NULL, c, bytes);
+
+        if(!count) bytes[count++] = '?';
+        if(n + count >= size) break;
+
+        memcpy(out + n, bytes, count);
+        n += count;
+        i += used;
+    }
+
+    out[n] = '\0';
+}
+
+void utf8_text(const editor *e, const char *text, char *out, size_t size)
+{ nls_codepage_to_utf8(e->codepage, text, strlen(text), out, size); }
+
 const char *document_title(editor *e, const document *d, char *out, size_t size)
 {
     if(!d->path[0])
@@ -156,8 +190,10 @@ const char *document_title(editor *e, const document *d, char *out, size_t size)
     }
 
     const char *slash = strrchr(name, '\\');
+    char        title[PATH_SIZE + 4];
 
-    snprintf(out, size, "%s%s", slash ? slash + 1 : name, d->buffer.modified ? " *" : "");
+    snprintf(title, sizeof(title), "%s%s", slash ? slash + 1 : name, d->buffer.modified ? " *" : "");
+    screen_text(e, title, out, size);
     return out;
 }
 

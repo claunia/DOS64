@@ -46,15 +46,37 @@ static const char *codepage_label(const editor *e)
 
 typedef struct
 {
-    char    *items[MAX_ENTRIES];
+    char    *items[MAX_ENTRIES];  ///< The names, in UTF-8.
+    char    *shown[MAX_ENTRIES];  ///< The same in the screen's code page, as the list shows them.
     unsigned count;
 } entries;
 
 static void entries_free(entries *list)
 {
-    for(unsigned i = 0; i < list->count; i++) free(list->items[i]);
+    for(unsigned i = 0; i < list->count; i++)
+    {
+        free(list->items[i]);
+        free(list->shown[i]);
+        list->shown[i] = NULL;
+    }
 
     list->count = 0;
+}
+
+/** Makes the names shown, once the list is complete and sorted; a name that cannot be converted is shown as it is. */
+static void entries_show(const editor *e, entries *list)
+{
+    for(unsigned i = 0; i < list->count; i++)
+    {
+        size_t size = strlen(list->items[i]) + 1;
+
+        list->shown[i] = malloc(size);
+
+        if(list->shown[i])
+            screen_text(e, list->items[i], list->shown[i], size);
+        else
+            list->shown[i] = strdup(list->items[i]);
+    }
 }
 
 static void entries_add(entries *list, const char *text)
@@ -110,6 +132,9 @@ static void list_directory(editor *e, const char *directory, const char *pattern
         snprintf(drive, sizeof(drive), "[-%c-]", 'A' + d - 1);
         entries_add(dirs, drive);
     }
+
+    entries_show(e, files);
+    entries_show(e, dirs);
 }
 
 /** Joins a directory and a name. */
@@ -132,6 +157,7 @@ static bool browse(editor *e, const char *title, char *out, size_t size, const c
                    ed_encoding *encoding, ed_eol *eol)
 {
     char    directory[PATH_SIZE], pattern[64] = "*.*", name[PATH_SIZE], shown[PATH_SIZE + 8];
+    char    field[PATH_SIZE], field_shown[PATH_SIZE];  // The name as the field shows it, in the screen's code page.
     entries files = {0}, dirs = {0};
     bool    chosen = false;
 
@@ -151,9 +177,16 @@ static bool browse(editor *e, const char *title, char *out, size_t size, const c
     for(;;)
     {
         list_directory(e, directory, pattern, &files, &dirs);
-        snprintf(shown, sizeof(shown), "%s", directory);
+        screen_text(e, directory, shown, sizeof(shown));
 
-        if(strlen(shown) > 56) memmove(shown, shown + strlen(shown) - 56, 57);
+        // The end of a long directory, from a whole character on.
+        size_t start = 0, length = strlen(shown);
+
+        while(length - start > 56) start += nls_is_lead_byte(e->codepage, (uint8_t)shown[start]) ? 2 : 1;
+
+        memmove(shown, shown + start, length - start + 1);
+        screen_text(e, name, field, sizeof(field));
+        memcpy(field_shown, field, sizeof(field));
 
         int         rows = format ? 22 : 18;
         tui_control c[16];
@@ -162,18 +195,18 @@ static bool browse(editor *e, const char *title, char *out, size_t size, const c
         memset(c, 0, sizeof(c));
         c[n++] = (tui_control){.kind = TUI_LABEL, .row = 1, .column = 2, .label = "File &Name:"};
         c[n++] =
-            (tui_control){.kind = TUI_FIELD, .row = 1, .column = 14, .width = 44, .text = name, .size = sizeof(name)};
+            (tui_control){.kind = TUI_FIELD, .row = 1, .column = 14, .width = 44, .text = field, .size = sizeof(field)};
         c[n++]         = (tui_control){.kind = TUI_LABEL, .row = 2, .column = 2, .label = shown};
         c[n++]         = (tui_control){.kind = TUI_LABEL, .row = 4, .column = 2, .label = "&Files"};
         c[n++]         = (tui_control){.kind = TUI_LIST, .row = 5, .column = 2, .width = 34, .height = 10};
-        c[n - 1].items = (const char *const *)files.items;
+        c[n - 1].items = (const char *const *)files.shown;
         c[n - 1].count = files.count;
 
         int files_list = (int)n - 1;
 
         c[n++]         = (tui_control){.kind = TUI_LABEL, .row = 4, .column = 38, .label = "&Dirs/Drives"};
         c[n++]         = (tui_control){.kind = TUI_LIST, .row = 5, .column = 38, .width = 20, .height = 10};
-        c[n - 1].items = (const char *const *)dirs.items;
+        c[n - 1].items = (const char *const *)dirs.shown;
         c[n - 1].count = dirs.count;
 
         int dirs_list = (int)n - 1, first_format = (int)n;
@@ -220,6 +253,9 @@ static bool browse(editor *e, const char *title, char *out, size_t size, const c
                              .focus    = 1};
 
         if(tui_dialog_run(&e->screen, &dialog) != 1) break;
+
+        // A name typed is in the code page; one not changed keeps its characters, those the code page lacks included.
+        if(strcmp(field, field_shown)) utf8_text(e, field, name, sizeof(name));
 
         char target[PATH_SIZE];
 
@@ -332,40 +368,6 @@ bool dialog_save_as(editor *e, int index)
 
 // ----- Search
 
-/** UTF-8 as a field shows it, in the screen's code page: a double-byte one's pairs included, '?' for the rest. */
-static void field_from_utf8(const editor *e, const char *text, char *out, size_t size)
-{
-    size_t n = 0, length = strlen(text);
-
-    for(size_t i = 0; i < length;)
-    {
-        uint32_t c;
-        char     bytes[2];
-        size_t   used = nls_utf8_decode(text + i, length - i, &c);
-
-        if(!used)
-        {
-            c    = (uint8_t)text[i];
-            used = 1;
-        }
-
-        size_t count = c < 0x80 ? (bytes[0] = (char)c, 1) : nls_codepage_encode(e->codepage, NULL, c, bytes);
-
-        if(!count) bytes[count++] = '?';
-        if(n + count >= size) break;
-
-        memcpy(out + n, bytes, count);
-        n += count;
-        i += used;
-    }
-
-    out[n] = '\0';
-}
-
-/** A field's code page text as UTF-8. */
-static void field_to_utf8(const editor *e, const char *text, char *out, size_t size)
-{ nls_codepage_to_utf8(e->codepage, text, strlen(text), out, size); }
-
 /** The Find and Replace dialogs' common part; the button pressed. */
 static int search_dialog(editor *e, bool replace)
 {
@@ -452,8 +454,8 @@ static int search_dialog(editor *e, bool replace)
     // The fields are in the screen's code page, as typed and shown; the text searched for is UTF-8.
     char       find[sizeof(e->find_text)], with[sizeof(e->replace_text)];
 
-    field_from_utf8(e, e->find_text, find, sizeof(find));
-    field_from_utf8(e, e->replace_text, with, sizeof(with));
+    screen_text(e, e->find_text, find, sizeof(find));
+    screen_text(e, e->replace_text, with, sizeof(with));
     c[1].text = find;
 
     if(replace) c[3].text = with;
@@ -466,8 +468,8 @@ static int search_dialog(editor *e, bool replace)
     int pressed = tui_dialog_run(&e->screen, &dialog);
 
     // What was not changed keeps its characters, those the code page lacks included.
-    if(strcmp(find, shown_find)) field_to_utf8(e, find, e->find_text, sizeof(e->find_text));
-    if(replace && strcmp(with, shown_with)) field_to_utf8(e, with, e->replace_text, sizeof(e->replace_text));
+    if(strcmp(find, shown_find)) utf8_text(e, find, e->find_text, sizeof(e->find_text));
+    if(replace && strcmp(with, shown_with)) utf8_text(e, with, e->replace_text, sizeof(e->replace_text));
 
     e->find_flags = (c[checks].checked ? ED_FIND_CASE : 0) | (c[checks + 1].checked ? ED_FIND_WORD : 0) |
                     (!replace && c[checks + 2].checked ? ED_FIND_BACKWARD : 0);
