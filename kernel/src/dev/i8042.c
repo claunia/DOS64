@@ -41,6 +41,8 @@
 #define CONFIG_TRANSLATE      0x40
 
 #define TIMEOUT 100  ///< Milliseconds to wait for the controller.
+#define TEST_TIMEOUT \
+    1000  ///< For its self test, which real controllers, and busy hosts' virtual ones, take longer over.
 
 static uint8_t config;
 
@@ -117,7 +119,7 @@ bool i8042_init(void)
 
     if(!write_config(wanted)) return false;
 
-    if(!command(COMMAND_SELF_TEST) || !i8042_read(&byte, TIMEOUT) || byte != 0x55)
+    if(!command(COMMAND_SELF_TEST) || !i8042_read(&byte, TEST_TIMEOUT) || byte != 0x55)
     {
         klog("ps2", "keyboard controller self test failed");
         return false;
