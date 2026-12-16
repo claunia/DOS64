@@ -26,6 +26,12 @@ if(NOT DOS64_HOST)
     dos64_target_no_simd(dos64_nls)
 endif()
 
+# Reading DBCS.SYS from a file needs a C library: programs build src/dbcsfile.c themselves, and the host tests here.
+if(DOS64_HOST)
+    add_library(dos64_nls_file STATIC src/dbcsfile.c)
+    target_link_libraries(dos64_nls_file PUBLIC dos64_nls)
+endif()
+
 # DOS64's COUNTRY.SYS, made from tools/nls/countries.txt; the target build puts it in \DOS64, the unit tests read it.
 find_program(DOS64_PYTHON NAMES python3 REQUIRED)
 set(DOS64_COUNTRY_SYS "${CMAKE_CURRENT_BINARY_DIR}/COUNTRY.SYS" CACHE INTERNAL "")
