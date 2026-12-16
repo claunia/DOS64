@@ -48,8 +48,9 @@ KEY_CAPS = 0x01
 ALT_GR = 0x0001
 
 # The code pages lib/nls converts, and the order in which code pages give a key its character.
-SUPPORTED = [437, 737, 850, 852, 855, 857, 858, 860, 861, 862, 863, 865, 866, 869]
+SUPPORTED = codepages.SINGLE_BYTE
 FIRST = [858, 850, 437]
+FALLBACK = 853
 
 # The US layout, which keys the .KEY files leave alone keep: normal and shifted characters, and whether Caps Lock
 # shifts them.
@@ -270,7 +271,9 @@ def convert(path):
         if codepage in SUPPORTED:
             layers_of.setdefault(codepage, []).append((keys, diacritics))
 
-    if not layers_of:
+    # Most layouts end with a code page 853 submapping, a Latin fallback for any keyboard; a layout that has only that
+    # one, and is not a code page 853 layout, would be another layout under its name.
+    if not layers_of or (list(layers_of) == [FALLBACK] and submappings[0][0] != FALLBACK):
         raise LayoutError(NO_CODEPAGE)
 
     order = [cp for cp in FIRST if cp in layers_of] + [cp for cp in layers_of if cp not in FIRST]

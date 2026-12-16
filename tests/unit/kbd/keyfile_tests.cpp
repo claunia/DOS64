@@ -169,7 +169,8 @@ TEST(KeyFile, TwoAlphabets)
     const kbd_file_layout *record = nullptr;
 
     ASSERT_EQ(kbd_file_find(keyboard_file().data(), keyboard_file().size(), "RU", 0, &record), KBD_FILE_OK);
-    EXPECT_EQ(record->codepages[0], 866);
+    EXPECT_EQ(record->codepages[0], 808);  // 866 with the euro, which FreeDOS lists first
+    EXPECT_TRUE(kbd_file_has_codepage(record, 866));
     EXPECT_EQ(kbd_file_layers(record, 866), 2u);
     EXPECT_EQ(kbd_file_layers(record, 437), 1u);
 
@@ -177,4 +178,29 @@ TEST(KeyFile, TwoAlphabets)
 
     EXPECT_EQ(kbd_translate(&latin, 0x10, 0), 0x1071);     // q
     EXPECT_EQ(kbd_translate(&cyrillic, 0x10, 0), 0x10A9);  // Cyrillic short i in code page 866
+}
+
+TEST(KeyFile, LayoutsOfTheNewerCodePages)
+{
+    // Lithuanian in the Baltic code page 775: a ogonek on the 1 key.
+    kbd_layout lt = build("LT", 775), lv = build("LV", 775), mt = build("MT", 853);
+
+    EXPECT_EQ(kbd_translate(&lt, 0x02, 0), 0x02D0);
+    EXPECT_EQ(kbd_translate(&lv, 0x1E, ALT_GR), 0x1E83);  // Latvian a macron
+
+    // Maltese in code page 853: a grave with AltGr.
+    EXPECT_EQ(kbd_translate(&mt, 0x1E, ALT_GR), 0x1E85);
+
+    // Arabic in code page 864: the Arabic layer has dad on the Q key, while the scan code stays the AZERTY one.
+    const kbd_file_layout *record = nullptr;
+
+    ASSERT_EQ(kbd_file_find(keyboard_file().data(), keyboard_file().size(), "AR", 462, &record), KBD_FILE_OK);
+    EXPECT_EQ(kbd_file_layers(record, 864), 2u);
+
+    kbd_layout arabic = build("AR", 864, 462, 1);
+
+    EXPECT_EQ(kbd_translate(&arabic, 0x10, 0) & 0xFF, 0xD6);
+
+    // A layout with only the Latin fallback of code page 853 is left out rather than taken for that layout.
+    EXPECT_EQ(kbd_file_find(keyboard_file().data(), keyboard_file().size(), "HY", 0, &record), KBD_FILE_NO_LAYOUT);
 }
