@@ -1562,3 +1562,12 @@ start-up got. A second row counts the `ExitBootServices` attempts, one painted b
 fetched again for each), and a grey bar under them tells that every attempt failed, when the console can no longer be
 trusted to show it. `runtime=off` skips `SetVirtualAddressMap`, which some firmware gets wrong: the kernel then reads
 the clock from CMOS and switches off through ACPI.
+
+### D078: The loader allocates only EfiLoaderData, and tells its areas apart by address
+
+2026-12-16. The loader allocated the kernel image, its stack, the boot information and the page tables with memory
+types of its own, from `0x80000000` on, which UEFI reserves for OS loaders, so that the kernel would find them in the
+memory map. Some firmware mishandles those types, and a real machine hung inside `ExitBootServices`. The loader now
+allocates everything as `EfiLoaderData`, remembers each area it allocates for the kernel, and, when it converts the
+map for the kernel, splits loader data around those areas and gives them their DOS64 types: the kernel's map is the
+same as before.

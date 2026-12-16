@@ -77,18 +77,43 @@ static uint32_t convert_type(uint32_t type)
             return DOS64_MEMORY_UNUSABLE;
         case EfiPersistentMemory:
             return DOS64_MEMORY_PERSISTENT;
-        case LOADER_MEMORY_KERNEL:
-            return DOS64_MEMORY_KERNEL;
-        case LOADER_MEMORY_KERNEL_STACK:
-            return DOS64_MEMORY_KERNEL_STACK;
-        case LOADER_MEMORY_BOOT_INFO:
-            return DOS64_MEMORY_BOOT_INFO;
-        case LOADER_MEMORY_PAGE_TABLES:
-            return DOS64_MEMORY_PAGE_TABLES;
         default:
             // Reserved, PAL code, unaccepted memory and unknown types are all left alone.
             return DOS64_MEMORY_RESERVED;
     }
+}
+
+/// The areas the loader allocated for the kernel, all EfiLoaderData to the firmware (D078).
+#define AREAS_MAX 8
+
+static struct
+{
+    uint64_t base, end;
+    uint32_t type;
+} areas[AREAS_MAX];
+
+static unsigned area_count;
+
+void memory_area_add(uint64_t base, uint64_t pages, uint32_t type)
+{
+    if(area_count < AREAS_MAX) areas[area_count++] = (typeof(areas[0])){base, base + pages * PAGE_SIZE, type};
+}
+
+/** Inserts a region in address order; UEFI maps are usually sorted already, so this is close to linear. */
+static void insert(dos64_memory_region *regions, uint32_t *count, uint32_t capacity, dos64_memory_region r)
+{
+    if(!r.pages || *count == capacity) return;
+
+    uint32_t at = *count;
+
+    while(at > 0 && regions[at - 1].base > r.base)
+    {
+        regions[at] = regions[at - 1];
+        at--;
+    }
+
+    regions[at] = r;
+    (*count)++;
 }
 
 uint32_t memory_map_convert(const efi_memory_map *map, dos64_memory_region *regions, uint32_t capacity)
@@ -96,27 +121,42 @@ uint32_t memory_map_convert(const efi_memory_map *map, dos64_memory_region *regi
     uint32_t count = 0;
     UINTN    total = MEMORY_DESCRIPTOR_COUNT(map);
 
-    for(UINTN i = 0; i < total && count < capacity; i++)
+    for(UINTN i = 0; i < total; i++)
     {
-        const EFI_MEMORY_DESCRIPTOR *d = MEMORY_DESCRIPTOR(map, i);
-        dos64_memory_region          r = {.base       = d->PhysicalStart,
-                                          .pages      = d->NumberOfPages,
-                                          .type       = convert_type(d->Type),
-                                          .attributes = d->Attribute};
+        const EFI_MEMORY_DESCRIPTOR *d     = MEMORY_DESCRIPTOR(map, i);
+        uint64_t                     start = d->PhysicalStart;
+        uint64_t                     end   = start + d->NumberOfPages * PAGE_SIZE;
+        uint32_t                     type  = convert_type(d->Type);
 
-        if(!r.pages) continue;
-
-        // Insertion sort: UEFI maps are usually sorted already, so this is close to linear.
-        uint32_t at = count;
-
-        while(at > 0 && regions[at - 1].base > r.base)
+        // Loader data holding the loader's areas is split around them, each piece with its own type.
+        while(d->Type == EfiLoaderData && start < end)
         {
-            regions[at] = regions[at - 1];
-            at--;
+            unsigned first = AREAS_MAX;
+
+            for(unsigned a = 0; a < area_count; a++)
+                if(areas[a].end > start && areas[a].base < end &&
+                   (first == AREAS_MAX || areas[a].base < areas[first].base))
+                    first = a;
+
+            if(first == AREAS_MAX) break;
+
+            uint64_t from = areas[first].base > start ? areas[first].base : start;
+            uint64_t to   = areas[first].end < end ? areas[first].end : end;
+
+            insert(regions, &count, capacity,
+                   (dos64_memory_region){
+                       .base = start, .pages = (from - start) / PAGE_SIZE, .type = type, .attributes = d->Attribute});
+            insert(regions, &count, capacity,
+                   (dos64_memory_region){.base       = from,
+                                         .pages      = (to - from) / PAGE_SIZE,
+                                         .type       = areas[first].type,
+                                         .attributes = d->Attribute});
+            start = to;
         }
 
-        regions[at] = r;
-        count++;
+        insert(regions, &count, capacity,
+               (dos64_memory_region){
+                   .base = start, .pages = (end - start) / PAGE_SIZE, .type = type, .attributes = d->Attribute});
     }
 
     // Merge neighbours of the same type and attributes.

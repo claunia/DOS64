@@ -27,11 +27,12 @@
 #include <bootinfo.h>
 #include <efi.h>
 
-/// Memory types the loader allocates with, so the kernel can tell its own memory apart in the memory map.
-#define LOADER_MEMORY_KERNEL       ((EFI_MEMORY_TYPE)(EFI_OS_LOADER_MEMORY_TYPE_BASE + 0))
-#define LOADER_MEMORY_KERNEL_STACK ((EFI_MEMORY_TYPE)(EFI_OS_LOADER_MEMORY_TYPE_BASE + 1))
-#define LOADER_MEMORY_BOOT_INFO    ((EFI_MEMORY_TYPE)(EFI_OS_LOADER_MEMORY_TYPE_BASE + 2))
-#define LOADER_MEMORY_PAGE_TABLES  ((EFI_MEMORY_TYPE)(EFI_OS_LOADER_MEMORY_TYPE_BASE + 3))
+/**
+ * What the loader allocates for the kernel is EfiLoaderData to the firmware: some firmware mishandles the memory types
+ * reserved for OS loaders, from 0x80000000 on, and hangs in ExitBootServices (D078). The loader remembers each area
+ * with memory_area_add(), and memory_map_convert() gives it its DOS64 type by address.
+ */
+#define LOADER_MEMORY EfiLoaderData
 
 #define PAGE_SIZE 4096ULL
 
@@ -135,6 +136,9 @@ EFI_STATUS memory_map_get(efi_memory_map *map);
  * @return The number of regions written, at most @p capacity.
  */
 uint32_t memory_map_convert(const efi_memory_map *map, dos64_memory_region *regions, uint32_t capacity);
+
+/** Remembers an area the loader allocated for the kernel, of @p pages pages at @p base, as a dos64_memory_type. */
+void memory_area_add(uint64_t base, uint64_t pages, uint32_t type);
 
 /**
  * Allocates the boot information and room for a memory map of @p map_capacity regions after it, and fills in the

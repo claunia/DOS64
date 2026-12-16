@@ -56,13 +56,15 @@ EFI_STATUS kernel_load(const void *file, UINTN size, loaded_kernel *kernel)
 
     uint64_t             pages = PAGES(image.image_size);
     EFI_PHYSICAL_ADDRESS physical;
-    EFI_STATUS           status = BS->AllocatePages(AllocateAnyPages, LOADER_MEMORY_KERNEL, pages, &physical);
+    EFI_STATUS           status = BS->AllocatePages(AllocateAnyPages, LOADER_MEMORY, pages, &physical);
 
     if(EFI_ERROR(status))
     {
         log_error("no memory for the kernel (%llu pages)", (unsigned long long)pages);
         return status;
     }
+
+    memory_area_add(physical, pages, DOS64_MEMORY_KERNEL);
 
     pe = pe_load(&image, (void *)physical, pages * PAGE_SIZE);
 

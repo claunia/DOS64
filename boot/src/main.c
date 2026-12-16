@@ -184,13 +184,15 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *system_table)
 
     EFI_PHYSICAL_ADDRESS stack;
 
-    status = BS->AllocatePages(AllocateAnyPages, LOADER_MEMORY_KERNEL_STACK, PAGES(KERNEL_STACK_SIZE), &stack);
+    status = BS->AllocatePages(AllocateAnyPages, LOADER_MEMORY, PAGES(KERNEL_STACK_SIZE), &stack);
 
     if(EFI_ERROR(status))
     {
         log_error("no memory for the kernel stack");
         return fail(status);
     }
+
+    memory_area_add(stack, PAGES(KERNEL_STACK_SIZE), DOS64_MEMORY_KERNEL_STACK);
 
     log_info("leaving the boot services");
 

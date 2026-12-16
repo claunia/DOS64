@@ -106,9 +106,11 @@ EFI_STATUS info_create(uint32_t map_capacity, dos64_boot_info **out)
 {
     uint64_t             bytes = sizeof(dos64_boot_info) + (uint64_t)map_capacity * sizeof(dos64_memory_region);
     EFI_PHYSICAL_ADDRESS physical;
-    EFI_STATUS           status = BS->AllocatePages(AllocateAnyPages, LOADER_MEMORY_BOOT_INFO, PAGES(bytes), &physical);
+    EFI_STATUS           status = BS->AllocatePages(AllocateAnyPages, LOADER_MEMORY, PAGES(bytes), &physical);
 
     if(EFI_ERROR(status)) return status;
+
+    memory_area_add(physical, PAGES(bytes), DOS64_MEMORY_BOOT_INFO);
 
     dos64_boot_info *info = (dos64_boot_info *)physical;
 

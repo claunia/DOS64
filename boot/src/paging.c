@@ -140,13 +140,15 @@ EFI_STATUS paging_build(const efi_memory_map *map, const loaded_kernel *kernel, 
     uint64_t table_pages = 1 + 2 * (pdpts + gib) + 2 + kernel_pts;
 
     EFI_PHYSICAL_ADDRESS base;
-    EFI_STATUS           status = BS->AllocatePages(AllocateAnyPages, LOADER_MEMORY_PAGE_TABLES, table_pages, &base);
+    EFI_STATUS           status = BS->AllocatePages(AllocateAnyPages, LOADER_MEMORY, table_pages, &base);
 
     if(EFI_ERROR(status))
     {
         log_error("no memory for the page tables (%llu pages)", (unsigned long long)table_pages);
         return status;
     }
+
+    memory_area_add(base, table_pages, DOS64_MEMORY_PAGE_TABLES);
 
     table_pool pool = {.base = base, .pages = table_pages, .used = 0};
     uint64_t  *pml4 = new_table(&pool);
