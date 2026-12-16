@@ -677,12 +677,18 @@ static int cmd_help(const char *arguments) { return system_help(skip_blanks(argu
 
 static int cmd_reboot(const char *arguments)
 {
-    // /C, a cold start, is what DOS64 always does; /V asks first.
-    if(has_option(arguments, 'V') && prompt_choice("Confirm system reboot", "YN") != 'Y') return 0;
+    // /C, a cold start, is what DOS64 always does; /V asks first. /P powers off, as unattended tests end.
+    bool off = has_option(arguments, 'P');
 
-    dos64_reboot();
+    if(has_option(arguments, 'V') && prompt_choice(off ? "Confirm power off" : "Confirm system reboot", "YN") != 'Y')
+        return 0;
 
-    err_print("Can't reboot\n");
+    if(off)
+        dos64_power_off();
+    else
+        dos64_reboot();
+
+    err_print("%s\n", off ? "Can't power off" : "Can't reboot");
     return 1;
 }
 
