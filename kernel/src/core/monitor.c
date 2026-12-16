@@ -659,7 +659,6 @@ static void on_tick(uint64_t ticks)
 
 void monitor_init(void)
 {
-    serial_enable_receive_interrupt();
     timer_on_tick(on_tick);
     klog("monitor", "debug monitor on COM1, type help");
 }

@@ -528,8 +528,8 @@ extern "C"
 #define DOS64_SYS_PORT_GET 0x0E00
 
 /**
- * (DOS64_PORT_*, const dos64_port_settings *): sets a serial port's line and retry, or a parallel port's retry and
- * redirection; presence, address and status are ignored. A serial port must be present.
+ * (DOS64_PORT_*, const dos64_port_settings *): sets a serial port's line, retry, timeout and flow control, or a
+ * parallel port's retry and redirection; what is read only is ignored. A serial port must be present.
  */
 #define DOS64_SYS_PORT_SET 0x0E01
 
@@ -548,6 +548,25 @@ extern "C"
 #define DOS64_RETRY_BUSY       2  ///< B: fails as not ready, and the output status says busy.
 #define DOS64_RETRY_CONTINUOUS 3  ///< P: tries again until the port takes it, or Ctrl-C.
 #define DOS64_RETRY_READY      4  ///< R: drops the byte and goes on as if it had been sent.
+
+/// Flow control of a serial port: dos64_port_settings.flow.
+#define DOS64_FLOW_XON  0x01  ///< XON/XOFF both ways: MODE's XON=ON.
+#define DOS64_FLOW_OCTS 0x02  ///< Output waits while CTS is off: OCTS=ON.
+#define DOS64_FLOW_ODSR 0x04  ///< Output waits while DSR is off: ODSR=ON.
+#define DOS64_FLOW_IDSR 0x08  ///< Input is dropped while DSR is off: IDSR=ON.
+
+/// What a serial port's RTS or DTR line does: dos64_port_settings.rts and dtr.
+#define DOS64_SIGNAL_OFF       0
+#define DOS64_SIGNAL_ON        1
+#define DOS64_SIGNAL_HANDSHAKE 2  ///< On, and off while the port's receive buffer is nearly full: MODE's HS.
+
+/// Errors a serial port counts: dos64_port_settings.errors[].
+#define DOS64_PORT_ERROR_OVERRUN 0  ///< The UART received a byte before the last one was read.
+#define DOS64_PORT_ERROR_PARITY  1
+#define DOS64_PORT_ERROR_FRAMING 2
+#define DOS64_PORT_ERROR_BREAK   3  ///< Breaks received.
+#define DOS64_PORT_ERROR_LOST    4  ///< Bytes dropped because the receive buffer was full.
+#define DOS64_PORT_ERRORS        5
 
 /// Bits of a parallel port's status, active high: what INT 17h AH=02h returned.
 #define DOS64_PRINTER_TIME_OUT    0x01
@@ -1025,7 +1044,12 @@ extern "C"
         uint8_t red, green, blue;
     } dos64_rgb;
 
-    /** A serial or parallel port, for DOS64_SYS_PORT_GET and DOS64_SYS_PORT_SET. */
+    /**
+     * A serial or parallel port, for DOS64_SYS_PORT_GET and DOS64_SYS_PORT_SET. A serial port's status has the error
+     * bits (1 to 4) of every byte received since the last DOS64_SYS_PORT_GET, as INT 14h AH=03h had them. Its timeout
+     * is how long a read waits for its first byte, and a write for the port to take more, before RETRY= decides; 0
+     * is the standard: reads wait for as long as it takes, writes for a second.
+     */
     typedef struct
     {
         uint8_t  present;       ///< 1 when the port answers.
@@ -1038,7 +1062,14 @@ extern "C"
         uint32_t baud;          ///< Serial ports: 50 to 115200, whose divisor of 115200 is kept.
         uint8_t  status;        ///< The line status register (serial) or DOS64_PRINTER_* bits (parallel).
         uint8_t  modem_status;  ///< Serial ports: the modem status register.
-        uint8_t  reserved[2];
+        uint8_t  flow;          ///< Serial ports: DOS64_FLOW_* bits.
+        uint8_t  rts;           ///< Serial ports: DOS64_SIGNAL_*.
+        uint8_t  dtr;           ///< Serial ports: DOS64_SIGNAL_*.
+        uint8_t  irq;           ///< Serial ports: the IRQ, or 0 when polled; read only.
+        uint16_t timeout;       ///< Serial ports: seconds, 1 to 3600, or 0.
+        uint16_t unread;        ///< Serial ports: bytes received and not read yet; read only.
+        uint16_t unsent;        ///< Serial ports: bytes written and not sent yet; read only.
+        uint32_t errors[DOS64_PORT_ERRORS];  ///< Serial ports: DOS64_PORT_ERROR_* counts since start-up; read only.
     } dos64_port_settings;
 
     /** A GUID, laid out as UEFI has it, for UEFI variables. */

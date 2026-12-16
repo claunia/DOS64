@@ -18,93 +18,707 @@
  */
 /**
  * @file serial.c
- * @brief Polled 16550 UART driver for COM1.
+ * @brief 16550 UART driver for COM1 to COM4, which also carries the kernel log on COM1.
+ *
+ * Each port has a receive and a transmit ring buffer. The interrupt handler, or the timer tick for polled ports, takes
+ * everything the UART received into the receive ring, applying flow control, and refills the transmit FIFO from the
+ * transmit ring while flow control lets output go. Reads and writes only touch the rings, with interrupts off, and
+ * wait in kernel_wait() for the handler to make progress. Ports sharing an IRQ are served together until none of them
+ * has an interrupt pending, so the edge-triggered ISA line falls again; the timer tick also looks at every port now and
+ * then, so a lost edge only delays a port.
  */
 
-#include "dev/serial.h"
+#include <base/string.h>
+
+#include <uart/uart.h>
+
 #include "arch/cpu.h"
 #include "arch/irq.h"
+#include "bus/pci.h"
+#include "console/con.h"
+#include "core/log.h"
+#include "core/work.h"
+#include "dev/serial.h"
+#include "dev/timer.h"
 
-#define COM1 0x3F8
+#define REG_DATA         0
+#define REG_INTERRUPTS   1
+#define REG_FIFO         2  ///< Written: FIFO control.
+#define REG_IDENT        2  ///< Read: interrupt identification.
+#define REG_LINE         3
+#define REG_MODEM        4
+#define REG_LINE_STATUS  5
+#define REG_MODEM_STATUS 6
+#define REG_SCRATCH      7
 
-#define REG_DATA        0
-#define REG_INTERRUPTS  1
-#define REG_FIFO        2
-#define REG_LINE        3
-#define REG_MODEM       4
-#define REG_LINE_STATUS 5
+#define LSR_DATA_READY 0x01
+#define LSR_OVERRUN    0x02
+#define LSR_PARITY     0x04
+#define LSR_FRAMING    0x08
+#define LSR_BREAK      0x10
+#define LSR_ERRORS     0x1E
+#define LSR_THR_EMPTY  0x20
+#define LSR_IDLE       0x40  ///< The transmitter's shift register is empty too.
 
-#define LINE_STATUS_DATA_READY 0x01
-#define LINE_STATUS_THR_EMPTY  0x20
+#define IIR_NONE  0x01  ///< No interrupt pending.
+#define IIR_FIFOS 0xC0  ///< Both set on a 16550A with its FIFOs on.
 
-/// Polls before giving up on a character, so a missing UART cannot hang the kernel.
-#define TIMEOUT 100000
+#define IER_ALL   0x0F  ///< Received data, transmitter empty, line status and modem status.
+#define MCR_OUT2  0x08  ///< Lets the UART's interrupt reach the interrupt controller.
+#define LCR_BREAK 0x40
+#define LCR_DLAB  0x80
+
+#define FCR_ON       0x07  ///< FIFOs on, both cleared.
+#define FCR_TRIGGER8 0x80  ///< Receive interrupt at 8 bytes, which leaves room for 8 more at 115200 baud.
+
+#define FIFO_SIZE 16
+
+#define RECEIVE_SIZE  4096
+#define TRANSMIT_SIZE 2048
+
+/// Polls before giving up on the UART, so a missing or stuck one cannot hang the kernel.
+#define POLLS 100000
+
+/// How long a write waits for the port to take more when MODE gives no timeout, and how long the monitor leaves COM1
+/// alone after a program read from it, in milliseconds.
+#define WRITE_WAIT   1000
+#define PROGRAM_HOLD 2000
+
+/// How often, in timer ticks, interrupt-driven ports are looked at in case an edge was lost.
+#define CHECK_INTERVAL 16
+
+typedef struct
+{
+    uint16_t          io;   ///< I/O base.
+    uint8_t           irq;  ///< 0 when polled from the timer.
+    bool              present;
+    bool              started;  ///< Served by the interrupt handler or the timer, with its rings in use.
+    bool              fifo;     ///< A 16550A with working FIFOs.
+    volatile bool     breaking;
+    uint8_t           lcr;
+    volatile uint8_t  msr;
+    uint8_t           line_errors;  ///< Error bits of the line status since the last serial_get().
+    uint8_t           retry;        ///< DOS64_RETRY_*.
+    uint16_t          timeout;      ///< Seconds; 0 for the standard waits.
+    uint32_t          baud;
+    volatile uint32_t sent;     ///< Bytes moved to the UART, so writers see progress.
+    unsigned          readers;  ///< Programs waiting in serial_read().
+    uint64_t          read_at;  ///< When a program last read; COM1 only, for the monitor.
+    bool              read_once;
+    uart_flow         flow;
+    uart_ring         received;
+    uart_ring         to_send;
+    uint32_t          errors[DOS64_PORT_ERRORS];
+    uint8_t           received_data[RECEIVE_SIZE];
+    uint8_t           to_send_data[TRANSMIT_SIZE];
+} port;
+
+static const uint16_t standard_io[SERIAL_PORTS]  = {0x3F8, 0x2F8, 0x3E8, 0x2E8};
+static const uint8_t  standard_irq[SERIAL_PORTS] = {4, 3, 4, 3};
+
+/// COM1 is usable from serial_init(), before the others are looked for.
+static port ports[SERIAL_PORTS] = {
+    {.io = 0x3F8, .lcr = 0x03, .baud = 115200}
+};
+
+static uint8_t get(const port *p, unsigned reg) { return inb((uint16_t)(p->io + reg)); }
+
+static void set(const port *p, unsigned reg, uint8_t value) { outb((uint16_t)(p->io + reg), value); }
+
+/** Programs the speed and framing; interrupts must be off, as the divisor latch hides the data register. */
+static void program_line(const port *p)
+{
+    uint16_t divisor = (uint16_t)((UART_BASE_BAUD + p->baud / 2) / p->baud);
+
+    set(p, REG_LINE, LCR_DLAB);
+    set(p, REG_DATA, (uint8_t)divisor);
+    set(p, REG_INTERRUPTS, (uint8_t)(divisor >> 8));
+    set(p, REG_LINE, (uint8_t)(p->lcr | (p->breaking ? LCR_BREAK : 0)));
+}
+
+static void program_modem(const port *p)
+{ set(p, REG_MODEM, (uint8_t)(uart_flow_modem_control(&p->flow) | (p->irq ? MCR_OUT2 : 0))); }
 
 void serial_init(void)
 {
-    outb(COM1 + REG_INTERRUPTS, 0x00);
-    outb(COM1 + REG_LINE, 0x80);  // Divisor latch access
-    outb(COM1 + REG_DATA, 0x01);  // 115200 baud
-    outb(COM1 + REG_INTERRUPTS, 0x00);
-    outb(COM1 + REG_LINE, 0x03);   // 8N1
-    outb(COM1 + REG_FIFO, 0xC7);   // FIFOs on and cleared
-    outb(COM1 + REG_MODEM, 0x03);  // DTR and RTS
+    port *p = &ports[0];
+
+    set(p, REG_INTERRUPTS, 0x00);
+    program_line(p);
+    set(p, REG_FIFO, FCR_ON | FCR_TRIGGER8);
+    set(p, REG_MODEM, UART_MCR_DTR | UART_MCR_RTS);
+}
+
+/** Writes a byte once the transmitter has room, without the rings or flow control. */
+static void put_polled(const port *p, uint8_t byte)
+{
+    for(int i = 0; i < POLLS && !(get(p, REG_LINE_STATUS) & LSR_THR_EMPTY); i++) cpu_pause();
+
+    set(p, REG_DATA, byte);
+}
+
+/** Sends what flow control lets go: a waiting XON or XOFF first, then as much of the ring as the FIFO takes. */
+static void transmit(port *p)
+{
+    if(p->breaking) return;
+
+    int room    = p->fifo ? FIFO_SIZE : 1;
+    int control = uart_flow_next_control(&p->flow);
+
+    if(control >= 0)
+    {
+        set(p, REG_DATA, (uint8_t)control);
+        room--;
+    }
+
+    if(!uart_flow_may_send(&p->flow, p->msr)) return;
+
+    for(int c; room > 0 && (c = uart_ring_get(&p->to_send)) >= 0; room--)
+    {
+        set(p, REG_DATA, (uint8_t)c);
+        p->sent++;
+    }
+}
+
+/** Starts sending when the transmitter is idle; with interrupts off. */
+static void kick(port *p)
+{
+    if(get(p, REG_LINE_STATUS) & LSR_THR_EMPTY) transmit(p);
+}
+
+/** Follows the receive ring's level with the flow control signals. */
+static void follow_input(port *p)
+{
+    bool was = p->flow.input_throttled;
+
+    uart_flow_input_level(&p->flow, uart_ring_count(&p->received), RECEIVE_SIZE);
+
+    if(was != p->flow.input_throttled) program_modem(p);
+}
+
+static void receive(port *p, uint8_t byte, uint8_t lsr)
+{
+    // A break comes with a null byte that was never sent.
+    if(lsr & LSR_BREAK) return;
+
+    if(!uart_flow_receive(&p->flow, byte, p->msr)) return;
+
+    if(!uart_ring_put(&p->received, byte)) p->errors[DOS64_PORT_ERROR_LOST]++;
+
+    follow_input(p);
+}
+
+/** Takes what the UART received, notes errors and modem changes, and sends what may go; with interrupts off. */
+static void service(port *p)
+{
+    p->msr = get(p, REG_MODEM_STATUS);
+
+    for(int i = 0; i < 4 * FIFO_SIZE; i++)
+    {
+        uint8_t lsr = get(p, REG_LINE_STATUS);
+
+        // A UART that went away reads as all ones.
+        if(lsr == 0xFF) return;
+
+        if(lsr & LSR_ERRORS)
+        {
+            p->line_errors |= lsr & LSR_ERRORS;
+
+            if(lsr & LSR_OVERRUN) p->errors[DOS64_PORT_ERROR_OVERRUN]++;
+
+            if(lsr & LSR_BREAK)
+                p->errors[DOS64_PORT_ERROR_BREAK]++;
+            else
+            {
+                if(lsr & LSR_PARITY) p->errors[DOS64_PORT_ERROR_PARITY]++;
+
+                if(lsr & LSR_FRAMING) p->errors[DOS64_PORT_ERROR_FRAMING]++;
+            }
+        }
+
+        if(!(lsr & LSR_DATA_READY)) break;
+
+        receive(p, get(p, REG_DATA), lsr);
+    }
+
+    kick(p);
+}
+
+/** Serves every port on @p irq until none of them has an interrupt pending. */
+static void serve_irq(uint8_t irq)
+{
+    for(int pass = 0; pass < 8; pass++)
+    {
+        bool busy = false;
+
+        for(unsigned i = 0; i < SERIAL_PORTS; i++)
+        {
+            port *p = &ports[i];
+
+            if(!p->started || p->irq != irq || (get(p, REG_IDENT) & IIR_NONE)) continue;
+
+            busy = true;
+            service(p);
+        }
+
+        if(!busy) return;
+    }
+}
+
+static void irq3(interrupt_frame *frame)
+{
+    (void)frame;
+    serve_irq(3);
+}
+
+static void irq4(interrupt_frame *frame)
+{
+    (void)frame;
+    serve_irq(4);
+}
+
+static void tick(uint64_t ticks)
+{
+    for(unsigned i = 0; i < SERIAL_PORTS; i++)
+    {
+        port *p = &ports[i];
+
+        if(!p->started) continue;
+
+        if(!p->irq)
+            service(p);
+        else if(!(ticks % CHECK_INTERVAL) && !(get(p, REG_IDENT) & IIR_NONE))
+            service(p);
+    }
+}
+
+/** True when a 16450 or later answers: its scratch register keeps what is written to it. */
+static bool probe(const port *p)
+{
+    set(p, REG_SCRATCH, 0x5A);
+
+    if(get(p, REG_SCRATCH) != 0x5A) return false;
+
+    set(p, REG_SCRATCH, 0xA5);
+
+    return get(p, REG_SCRATCH) == 0xA5;
+}
+
+/** Sets a port that answered up: FIFOs when they work, the rings, flow control, and its interrupts when it has one. */
+static void setup(port *p)
+{
+    // Clearing the FIFOs must not cut off what the log is sending.
+    for(int i = 0; i < POLLS && !(get(p, REG_LINE_STATUS) & LSR_IDLE); i++) cpu_pause();
+
+    uint64_t flags = cpu_save_flags_and_disable();
+
+    set(p, REG_INTERRUPTS, 0x00);
+
+    // A 16550 without the A has FIFOs that lose bytes: only the 16550A says both FIFO bits are on.
+    set(p, REG_FIFO, FCR_ON | FCR_TRIGGER8);
+    p->fifo = (get(p, REG_IDENT) & IIR_FIFOS) == IIR_FIFOS;
+
+    if(!p->fifo) set(p, REG_FIFO, 0x00);
+
+    program_line(p);
+    uart_ring_init(&p->received, p->received_data, RECEIVE_SIZE);
+    uart_ring_init(&p->to_send, p->to_send_data, TRANSMIT_SIZE);
+    uart_flow_configure(&p->flow, 0, UART_SIGNAL_ON, UART_SIGNAL_ON);
+    program_modem(p);
+
+    // What arrived before the port was set up belongs to nobody.
+    for(int i = 0; i < 4 * FIFO_SIZE && (get(p, REG_LINE_STATUS) & LSR_DATA_READY); i++) get(p, REG_DATA);
+
+    p->msr     = get(p, REG_MODEM_STATUS);
+    p->started = true;
+
+    if(p->irq) set(p, REG_INTERRUPTS, IER_ALL);
+
+    cpu_restore_flags(flags);
+}
+
+/** The first COM number without a port, or SERIAL_PORTS. */
+static unsigned free_number(void)
+{
+    unsigned i = 0;
+
+    while(i < SERIAL_PORTS && ports[i].present) i++;
+
+    return i;
+}
+
+/** Gives PCI UARTs with I/O registers the COM numbers left, eight registers a port. */
+static void find_pci(void)
+{
+    const pci_device *device;
+
+    for(uint32_t n = 0; (device = pci_find_class(0x07, 0x00, 0xFF, n)) != NULL; n++)
+    {
+        pci_bar bar;
+
+        if(!pci_read_bar(device, 0, &bar) || !bar.io)
+        {
+            klog("serial", "PCI UART %04x:%04x has no I/O registers, left alone", device->vendor_id, device->device_id);
+            continue;
+        }
+
+        pci_enable(device);
+
+        // Its legacy interrupt cannot be routed: it is polled, and the line is kept quiet.
+        pci_write16(device, PCI_COMMAND, (uint16_t)(pci_read16(device, PCI_COMMAND) | PCI_COMMAND_NO_INTERRUPTS));
+
+        for(uint64_t offset = 0; offset + 8 <= bar.size && offset < 8 * SERIAL_PORTS; offset += 8)
+        {
+            unsigned i = free_number();
+
+            if(i == SERIAL_PORTS)
+            {
+                klog("serial", "no COM number left for PCI UART %04x:%04x", device->vendor_id, device->device_id);
+                return;
+            }
+
+            port *p = &ports[i];
+
+            p->io = (uint16_t)(bar.address + offset);
+
+            if(!probe(p)) continue;
+
+            p->present = true;
+            p->irq     = 0;
+            p->baud    = 9600;
+            p->lcr     = 0x03;
+            setup(p);
+            klog("serial", "COM%u at %Xh, PCI %04x:%04x, polled, %s", i + 1, p->io, device->vendor_id,
+                 device->device_id, p->fifo ? "16550A" : "16450");
+        }
+    }
+}
+
+void serial_start(void)
+{
+    for(unsigned i = 0; i < SERIAL_PORTS; i++)
+    {
+        port *p = &ports[i];
+
+        p->io  = standard_io[i];
+        p->irq = standard_irq[i];
+
+        // COM1 is the log's and was programmed blindly: a missing UART reads as all ones.
+        p->present = i == 0 ? get(p, REG_LINE_STATUS) != 0xFF || probe(p) : probe(p);
+
+        if(!p->present) continue;
+
+        if(i)
+        {
+            p->baud = 9600;
+            p->lcr  = 0x03;
+        }
+    }
+
+    // The handlers come first, so an interrupt raised by setting a port up finds one.
+    bool irq3_ok = (ports[1].present || ports[3].present) && irq_install_isa(3, irq3);
+    bool irq4_ok = (ports[0].present || ports[2].present) && irq_install_isa(4, irq4);
+
+    for(unsigned i = 0; i < SERIAL_PORTS; i++)
+    {
+        port *p = &ports[i];
+
+        if(!p->present) continue;
+
+        if(!(p->irq == 3 ? irq3_ok : irq4_ok)) p->irq = 0;
+
+        setup(p);
+
+        if(p->irq)
+            klog("serial", "COM%u at %Xh, IRQ %u, %s", i + 1, p->io, p->irq, p->fifo ? "16550A" : "16450");
+        else
+            klog("serial", "COM%u at %Xh, polled, %s", i + 1, p->io, p->fifo ? "16550A" : "16450");
+    }
+
+    find_pci();
+    timer_on_tick(tick);
 }
 
 void serial_putc(char c)
 {
     if(c == '\n') serial_putc('\r');
 
-    for(int i = 0; i < TIMEOUT && !(inb(COM1 + REG_LINE_STATUS) & LINE_STATUS_THR_EMPTY); i++) cpu_pause();
+    port    *p     = &ports[0];
+    uint64_t flags = cpu_save_flags_and_disable();
 
-    outb(COM1 + REG_DATA, (uint8_t)c);
+    // What programs wrote before goes out first, so the log does not cut into it.
+    if(p->started)
+        for(int c2; (c2 = uart_ring_get(&p->to_send)) >= 0; p->sent++) put_polled(p, (uint8_t)c2);
+
+    put_polled(p, (uint8_t)c);
+    cpu_restore_flags(flags);
 }
 
-#define RECEIVE_BUFFER 256
+/** Takes a received byte, letting the other end go on when the ring has drained; with interrupts off. */
+static int take(port *p)
+{
+    int c = uart_ring_get(&p->received);
 
-static uint8_t           received[RECEIVE_BUFFER];
-static volatile uint32_t received_head;
-static volatile uint32_t received_tail;
-static bool              receive_interrupt;
+    if(c >= 0 && p->flow.input_throttled)
+    {
+        follow_input(p);
+        kick(p);
+    }
+
+    return c;
+}
 
 int serial_getc(void)
 {
-    if(receive_interrupt)
+    port *p = &ports[0];
+
+    if(!p->started)
     {
+        uint8_t status = get(p, REG_LINE_STATUS);
+
+        return status == 0xFF || !(status & LSR_DATA_READY) ? -1 : get(p, REG_DATA);
+    }
+
+    if(p->readers || (p->read_once && timer_ticks() - p->read_at < PROGRAM_HOLD)) return -1;
+
+    uint64_t flags = cpu_save_flags_and_disable();
+    int      c     = take(p);
+
+    cpu_restore_flags(flags);
+
+    return c;
+}
+
+static port *started(unsigned index) { return index < SERIAL_PORTS && ports[index].started ? &ports[index] : NULL; }
+
+bool serial_present(unsigned index) { return started(index) != NULL; }
+
+/** Whether Ctrl-C or Ctrl-Break was pressed, leaving it for the break check after the syscall. */
+static bool break_seen(void)
+{
+    if(con_break_pending()) return true;
+
+    if(!con_check_break()) return false;
+
+    con_stuff_break();
+
+    return true;
+}
+
+int64_t serial_read(unsigned index, void *buffer, size_t length)
+{
+    port    *p   = started(index);
+    uint8_t *out = buffer;
+    int64_t  result;
+
+    if(!p) return -(int64_t)DOS64_E_NOT_READY;
+
+    if(!length) return 0;
+
+    uint64_t since = timer_ticks();
+
+    p->readers++;
+
+    for(;;)
+    {
+        size_t   n     = 0;
         uint64_t flags = cpu_save_flags_and_disable();
-        int      c     = received_head != received_tail ? received[received_head++ % RECEIVE_BUFFER] : -1;
+
+        for(int c; n < length && (c = take(p)) >= 0;) out[n++] = (uint8_t)c;
 
         cpu_restore_flags(flags);
 
-        return c;
+        if(n)
+        {
+            result = (int64_t)n;
+            break;
+        }
+
+        // Nothing read: the break check after the syscall takes it.
+        if(break_seen())
+        {
+            result = 0;
+            break;
+        }
+
+        if(p->timeout && p->retry != DOS64_RETRY_CONTINUOUS && timer_ticks() - since >= p->timeout * 1000ull)
+        {
+            result = p->retry == DOS64_RETRY_READY ? 0 : -(int64_t)DOS64_E_NOT_READY;
+            break;
+        }
+
+        kernel_wait();
     }
 
-    uint8_t status = inb(COM1 + REG_LINE_STATUS);
+    p->readers--;
+    p->read_at   = timer_ticks();
+    p->read_once = true;
 
-    // A missing UART reads as all ones.
-    if(status == 0xFF || !(status & LINE_STATUS_DATA_READY)) return -1;
-
-    return inb(COM1 + REG_DATA);
+    return result;
 }
 
-static void receive(interrupt_frame *frame)
+int64_t serial_write(unsigned index, const void *buffer, size_t length)
 {
-    (void)frame;
+    port          *p    = started(index);
+    const uint8_t *in   = buffer;
+    size_t         done = 0;
 
-    for(int i = 0; i < 64 && (inb(COM1 + REG_LINE_STATUS) & LINE_STATUS_DATA_READY); i++)
+    if(!p) return -(int64_t)DOS64_E_NOT_READY;
+
+    uint64_t since = timer_ticks();
+    uint32_t sent  = p->sent;
+    uint64_t wait  = p->timeout ? p->timeout * 1000ull : WRITE_WAIT;
+
+    for(;;)
     {
-        uint8_t c = inb(COM1 + REG_DATA);
+        uint64_t flags = cpu_save_flags_and_disable();
 
-        // A full buffer drops new characters; the oldest are what the reader is waiting for.
-        if(received_tail - received_head < RECEIVE_BUFFER) received[received_tail++ % RECEIVE_BUFFER] = c;
+        while(done < length && uart_ring_put(&p->to_send, in[done])) done++;
+
+        kick(p);
+        cpu_restore_flags(flags);
+
+        if(done == length) return (int64_t)length;
+
+        // The ring is full: wait while the port takes bytes, and until RETRY= says otherwise when it stops taking them.
+        if(p->sent != sent)
+        {
+            sent  = p->sent;
+            since = timer_ticks();
+        }
+
+        if(p->retry == DOS64_RETRY_CONTINUOUS)
+        {
+            if(break_seen()) return done ? (int64_t)done : -(int64_t)DOS64_E_NOT_READY;
+        }
+        else if(timer_ticks() - since >= wait)
+        {
+            if(p->retry == DOS64_RETRY_READY) return (int64_t)length;
+
+            return done ? (int64_t)done : -(int64_t)DOS64_E_NOT_READY;
+        }
+
+        kernel_wait();
     }
 }
 
-void serial_enable_receive_interrupt(void)
+bool serial_input_ready(unsigned index)
 {
-    if(inb(COM1 + REG_LINE_STATUS) == 0xFF || !irq_install_isa(4, receive)) return;
+    port *p = started(index);
 
-    receive_interrupt = true;
-    outb(COM1 + REG_MODEM, 0x0B);       // DTR, RTS and OUT2, which lets the UART's interrupt reach the controller
-    outb(COM1 + REG_INTERRUPTS, 0x01);  // Received data available
+    return p && uart_ring_count(&p->received);
+}
+
+/** Waits up to @p milliseconds for everything written to have left the UART. */
+static void drain(port *p, uint64_t milliseconds)
+{
+    uint64_t since = timer_ticks();
+
+    while(timer_ticks() - since < milliseconds)
+    {
+        uint64_t flags = cpu_save_flags_and_disable();
+        bool     empty = !uart_ring_count(&p->to_send) && (get(p, REG_LINE_STATUS) & LSR_IDLE);
+
+        cpu_restore_flags(flags);
+
+        if(empty) return;
+
+        kernel_wait();
+    }
+}
+
+int64_t serial_get(unsigned index, dos64_port_settings *out)
+{
+    if(index >= SERIAL_PORTS) return -(int64_t)DOS64_E_INVALID_PARAMETER;
+
+    port     *p = &ports[index];
+    uart_line line;
+
+    uart_line_decode(p->started ? p->lcr : 0x03, &line);
+    out->present     = p->started;
+    out->address     = p->started ? p->io : standard_io[index];
+    out->baud        = p->started ? p->baud : 9600;
+    out->data_bits   = line.data_bits;
+    out->stop_halves = line.stop_halves;
+    out->parity      = line.parity;
+    out->retry       = p->retry;
+
+    if(!p->started) return 0;
+
+    uint64_t flags = cpu_save_flags_and_disable();
+
+    out->status       = (uint8_t)(get(p, REG_LINE_STATUS) | p->line_errors);
+    out->modem_status = get(p, REG_MODEM_STATUS);
+    out->flow         = p->flow.flags;
+    out->rts          = p->flow.rts;
+    out->dtr          = p->flow.dtr;
+    out->irq          = p->irq;
+    out->timeout      = p->timeout;
+    out->unread       = (uint16_t)uart_ring_count(&p->received);
+    out->unsent       = (uint16_t)uart_ring_count(&p->to_send);
+    base_memcpy(out->errors, p->errors, sizeof(out->errors));
+    p->line_errors = 0;
+    cpu_restore_flags(flags);
+
+    return 0;
+}
+
+int64_t serial_set(unsigned index, const dos64_port_settings *in)
+{
+    if(index >= SERIAL_PORTS) return -(int64_t)DOS64_E_INVALID_PARAMETER;
+
+    port     *p    = &ports[index];
+    uart_line line = {in->baud, in->data_bits, in->stop_halves, in->parity};
+    uint16_t  divisor;
+    uint8_t   lcr;
+
+    if(in->retry > DOS64_RETRY_READY || in->flow & ~0x0F || in->rts > DOS64_SIGNAL_HANDSHAKE ||
+       in->dtr > DOS64_SIGNAL_HANDSHAKE || in->timeout > 3600 || !uart_line_encode(&line, &divisor, &lcr))
+        return -(int64_t)DOS64_E_INVALID_PARAMETER;
+
+    if(!p->started) return -(int64_t)DOS64_E_NOT_READY;
+
+    // What is on its way goes out as it was meant to.
+    if(in->baud != p->baud || lcr != p->lcr) drain(p, 2000);
+
+    uint64_t flags = cpu_save_flags_and_disable();
+
+    p->baud    = in->baud;
+    p->lcr     = lcr;
+    p->retry   = in->retry;
+    p->timeout = in->timeout;
+    program_line(p);
+    uart_flow_configure(&p->flow, in->flow, in->rts, in->dtr);
+    follow_input(p);
+    program_modem(p);
+    p->msr = get(p, REG_MODEM_STATUS);
+    kick(p);
+    cpu_restore_flags(flags);
+
+    return 0;
+}
+
+int64_t serial_break(unsigned index, unsigned milliseconds)
+{
+    port *p = started(index);
+
+    if(!milliseconds || milliseconds > 10000) return -(int64_t)DOS64_E_INVALID_PARAMETER;
+
+    if(!p) return -(int64_t)DOS64_E_NOT_READY;
+
+    drain(p, 2000 + milliseconds);
+
+    uint64_t flags = cpu_save_flags_and_disable();
+
+    p->breaking = true;
+    set(p, REG_LINE, (uint8_t)(p->lcr | LCR_BREAK));
+    cpu_restore_flags(flags);
+    timer_sleep(milliseconds);
+    flags       = cpu_save_flags_and_disable();
+    p->breaking = false;
+    set(p, REG_LINE, p->lcr);
+    kick(p);
+    cpu_restore_flags(flags);
+
+    return 0;
 }

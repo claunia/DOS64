@@ -168,6 +168,7 @@ __attribute__((ms_abi)) _Noreturn void kernel_entry(dos64_boot_info *info)
     pmm_reclaim_boot_memory();
     pci_init();
     acpi_namespace_init();
+    serial_start();
     bcache_init(BCACHE_DEFAULT_BUFFERS);
     ahci_init();
     nvme_init();

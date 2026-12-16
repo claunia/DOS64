@@ -23,9 +23,10 @@
  *
  * CON reads whole edited lines in cooked mode, as DOS did: a read takes what is left of the last line typed, or waits
  * for a new one, which ends with a carriage return and a line feed. In raw mode it reads characters as they come.
- * COM1, which AUX is, shares its UART with the kernel log; COM2 to COM4 and LPT1 to LPT3, which PRN is, are polled
- * ports found when first used. A port that is not there, or does not take a byte in time, is "not ready", unless
- * MODE's retry setting says otherwise, and MODE LPTn=COMm sends what is printed to a serial port. CLOCK$
+ * COM1 to COM4, AUX being COM1, are the serial driver's buffered ports (serial.h), which also keeps their settings.
+ * LPT1 to LPT3, which PRN is, are polled ports found when first used. A port that is not there, or does not take a
+ * byte in time, is "not ready", unless MODE's retry setting says otherwise, and MODE LPTn=COMm sends what is printed
+ * to a serial port. CLOCK$
  * reads and sets the date and time in DOS's six-byte form: days since 1980, minutes, hours, hundredths and seconds.
  */
 
@@ -108,43 +109,6 @@ static bool con_ready(const char_device *self)
     return line_at < line_length || con_key_waiting();
 }
 
-static int64_t aux_read(const char_device *self, void *buffer, size_t length)
-{
-    uint8_t *out = buffer;
-    size_t   n   = 0;
-
-    (void)self;
-
-    // What has arrived, waiting for at least one byte.
-    while(n < length)
-    {
-        int c = serial_getc();
-
-        if(c < 0)
-        {
-            if(n) break;
-
-            __asm__ volatile("hlt");
-            continue;
-        }
-
-        out[n++] = (uint8_t)c;
-    }
-
-    return (int64_t)n;
-}
-
-static int64_t aux_write(const char_device *self, const void *buffer, size_t length)
-{
-    const char *in = buffer;
-
-    (void)self;
-
-    for(size_t i = 0; i < length; i++) serial_putc(in[i]);
-
-    return (int64_t)length;
-}
-
 static int64_t nul_read(const char_device *self, void *buffer, size_t length)
 {
     (void)self;
@@ -183,25 +147,17 @@ typedef struct
     uint16_t address;
     uint8_t  state;
     uint8_t  retry;     ///< DOS64_RETRY_*.
-    uint8_t  redirect;  ///< Parallel ports: the DOS64_PORT_COMn their output goes to, or 0.
-    uint8_t  line;      ///< Serial ports: the line control register.
-    uint32_t baud;
+    uint8_t  redirect;  ///< The DOS64_PORT_COMn the output goes to, or 0.
 } port_info;
 
-#define PORT_COUNT 7
+#define PORT_COUNT 3
 
-/// COM1 to COM4, then LPT1 to LPT3. COM1 is the kernel log's, set up by serial_init().
+/// LPT1 to LPT3.
 static port_info ports[PORT_COUNT] = {
-    {0x3F8, UNKNOWN, 0, 0, 0x03, 115200},
-    {0x2F8, UNKNOWN, 0, 0, 0x03,   9600},
-    {0x3E8, UNKNOWN, 0, 0, 0x03,   9600},
-    {0x2E8, UNKNOWN, 0, 0, 0x03,   9600},
-    {0x378, UNKNOWN, 0, 0,    0,      0},
-    {0x278, UNKNOWN, 0, 0,    0,      0},
-    {0x3BC, UNKNOWN, 0, 0,    0,      0},
+    {0x378, UNKNOWN, 0, 0},
+    {0x278, UNKNOWN, 0, 0},
+    {0x3BC, UNKNOWN, 0, 0},
 };
-
-static bool is_serial(const port_info *p) { return p < &ports[4]; }
 
 static port_info *info_of(uint16_t address)
 {
@@ -214,20 +170,10 @@ static port_info *info_of(uint16_t address)
 /** Whether the port is there, looking the first time. */
 static bool port_present(port_info *p)
 {
-    if(p->state == UNKNOWN)
-    {
-        if(p == &ports[0])
-            p->state = inb(0x3F8 + 5) != 0xFF ? PRESENT : ABSENT;  // A missing UART reads as all ones.
-        else if(is_serial(p))
-            p->state = uart_probe(p->address) ? PRESENT : ABSENT;
-        else
-            p->state = lpt_probe(p->address) ? PRESENT : ABSENT;
-    }
+    if(p->state == UNKNOWN) p->state = lpt_probe(p->address) ? PRESENT : ABSENT;
 
     return p->state == PRESENT;
 }
-
-static bool present(const char_device *self) { return port_present(info_of(self->port)); }
 
 /**
  * What a write does when a port does not take byte @p done: with RETRY=P, true to try again until Ctrl-C; with
@@ -244,48 +190,15 @@ static bool retry(const port_info *p, size_t *done)
     return p->retry == DOS64_RETRY_CONTINUOUS && !con_break_pending();
 }
 
+// COMn: the device's port is its number, 1 for COM1.
+
 static int64_t com_read(const char_device *self, void *buffer, size_t length)
-{
-    uint8_t *out = buffer;
-    size_t   n   = 0;
-
-    if(!present(self)) return SYSCALL_NOT_READY;
-
-    while(n < length)
-    {
-        int c = uart_read(self->port);
-
-        if(c < 0)
-        {
-            if(n) break;
-
-            __asm__ volatile("hlt");
-            continue;
-        }
-
-        out[n++] = (uint8_t)c;
-    }
-
-    return (int64_t)n;
-}
+{ return serial_read(self->port - 1u, buffer, length); }
 
 static int64_t com_write(const char_device *self, const void *buffer, size_t length)
-{
-    const uint8_t *in = buffer;
-    port_info     *p  = info_of(self->port);
+{ return serial_write(self->port - 1u, buffer, length); }
 
-    if(!port_present(p)) return SYSCALL_NOT_READY;
-
-    for(size_t i = 0; i < length;)
-        if(uart_write(self->port, in[i]))
-            i++;
-        else if(!retry(p, &i))
-            return i ? (int64_t)i : SYSCALL_NOT_READY;
-
-    return (int64_t)length;
-}
-
-static bool com_ready(const char_device *self) { return present(self) && (uart_line_status(self->port) & 0x01); }
+static bool com_ready(const char_device *self) { return serial_input_ready(self->port - 1u); }
 
 static int64_t lpt_write_bytes(const char_device *self, const void *buffer, size_t length)
 {
@@ -312,84 +225,44 @@ static int64_t lpt_write_bytes(const char_device *self, const void *buffer, size
     return (int64_t)length;
 }
 
-/** The port of DOS64_PORT_* number @p number, or NULL. */
-static port_info *port_numbered(unsigned number)
-{
-    if(number >= DOS64_PORT_COM1 && number < DOS64_PORT_COM1 + 4) return &ports[number - DOS64_PORT_COM1];
+static bool is_com(unsigned number) { return number >= DOS64_PORT_COM1 && number < DOS64_PORT_COM1 + SERIAL_PORTS; }
 
-    if(number >= DOS64_PORT_LPT1 && number < DOS64_PORT_LPT1 + 3) return &ports[4 + number - DOS64_PORT_LPT1];
-
-    return NULL;
-}
+/** The parallel port of DOS64_PORT_* number @p number, or NULL. */
+static port_info *parallel_numbered(unsigned number)
+{ return number >= DOS64_PORT_LPT1 && number < DOS64_PORT_LPT1 + PORT_COUNT ? &ports[number - DOS64_PORT_LPT1] : NULL; }
 
 int64_t chardev_port_get(unsigned number, dos64_port_settings *out)
 {
-    port_info *p = port_numbered(number);
+    base_memset(out, 0, sizeof(*out));
+
+    if(is_com(number)) return serial_get(number - DOS64_PORT_COM1, out);
+
+    port_info *p = parallel_numbered(number);
 
     if(!p) return SYSCALL_ERROR_PARAMETER;
 
-    base_memset(out, 0, sizeof(*out));
     out->present  = port_present(p);
     out->address  = p->address;
     out->retry    = p->retry;
     out->redirect = p->redirect;
 
-    if(!is_serial(p))
-    {
-        if(out->present) out->status = lpt_status(p->address);
-
-        return 0;
-    }
-
-    static const uint8_t parities[8] = {DOS64_PARITY_NONE, DOS64_PARITY_ODD,  DOS64_PARITY_NONE, DOS64_PARITY_EVEN,
-                                        DOS64_PARITY_NONE, DOS64_PARITY_MARK, DOS64_PARITY_NONE, DOS64_PARITY_SPACE};
-
-    out->baud        = p->baud;
-    out->data_bits   = (uint8_t)(5 + (p->line & 0x03));
-    out->stop_halves = !(p->line & 0x04) ? 2 : out->data_bits == 5 ? 3 : 4;
-    out->parity      = parities[p->line >> 3 & 0x07];
-
-    if(out->present)
-    {
-        out->status       = uart_line_status(p->address);
-        out->modem_status = uart_modem_status(p->address);
-    }
+    if(out->present) out->status = lpt_status(p->address);
 
     return 0;
 }
 
 int64_t chardev_port_set(unsigned number, const dos64_port_settings *in)
 {
-    port_info *p = port_numbered(number);
+    if(is_com(number)) return serial_set(number - DOS64_PORT_COM1, in);
+
+    port_info *p = parallel_numbered(number);
 
     if(!p || in->retry > DOS64_RETRY_READY) return SYSCALL_ERROR_PARAMETER;
 
-    if(!is_serial(p))
-    {
-        if(in->redirect && (in->redirect < DOS64_PORT_COM1 || in->redirect >= DOS64_PORT_COM1 + 4))
-            return SYSCALL_ERROR_PARAMETER;
+    if(in->redirect && !is_com(in->redirect)) return SYSCALL_ERROR_PARAMETER;
 
-        p->retry    = in->retry;
-        p->redirect = in->redirect;
-        return 0;
-    }
-
-    static const uint8_t parity_bits[5] = {0x00, 0x08, 0x18, 0x28, 0x38};
-
-    bool long_stop = in->data_bits == 5 ? in->stop_halves == 3 : in->stop_halves == 4;
-
-    if(in->baud < 50 || in->baud > 115200 || in->data_bits < 5 || in->data_bits > 8 ||
-       (in->stop_halves != 2 && !long_stop) || in->parity > DOS64_PARITY_SPACE)
-        return SYSCALL_ERROR_PARAMETER;
-
-    if(!port_present(p)) return SYSCALL_NOT_READY;
-
-    uint32_t divisor = (115200 + in->baud / 2) / in->baud;
-
-    p->baud  = in->baud;
-    p->line  = (uint8_t)((in->data_bits - 5) | (long_stop ? 0x04 : 0) | parity_bits[in->parity]);
-    p->retry = in->retry;
-    uart_configure(p->address, (uint16_t)divisor, p->line);
+    p->retry    = in->retry;
+    p->redirect = in->redirect;
 
     return 0;
 }
@@ -464,11 +337,11 @@ static int64_t clock_write(const char_device *self, const void *buffer, size_t l
 // clang-format off
 static const char_device devices[] = {
     {"CON",    CHAR | DOS64_DEVICE_STDIN | DOS64_DEVICE_STDOUT, 0,     con_read,   con_write_bytes, con_ready},
-    {"AUX",    CHAR,                                            0x3F8, aux_read,   aux_write,       never},
-    {"COM1",   CHAR,                                            0x3F8, aux_read,   aux_write,       never},
-    {"COM2",   CHAR,                                            0x2F8, com_read,   com_write,       com_ready},
-    {"COM3",   CHAR,                                            0x3E8, com_read,   com_write,       com_ready},
-    {"COM4",   CHAR,                                            0x2E8, com_read,   com_write,       com_ready},
+    {"AUX",    CHAR,                                            1,     com_read,   com_write,       com_ready},
+    {"COM1",   CHAR,                                            1,     com_read,   com_write,       com_ready},
+    {"COM2",   CHAR,                                            2,     com_read,   com_write,       com_ready},
+    {"COM3",   CHAR,                                            3,     com_read,   com_write,       com_ready},
+    {"COM4",   CHAR,                                            4,     com_read,   com_write,       com_ready},
     {"PRN",    CHAR,                                            0x378, nul_read,   lpt_write_bytes, never},
     {"LPT1",   CHAR,                                            0x378, nul_read,   lpt_write_bytes, never},
     {"LPT2",   CHAR,                                            0x278, nul_read,   lpt_write_bytes, never},

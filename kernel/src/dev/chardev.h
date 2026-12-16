@@ -35,7 +35,7 @@ typedef struct char_device
 {
     const char *name;  ///< Upper case, without a colon.
     uint16_t    info;  ///< DOS64_DEVICE_* bits for IOCTL.
-    uint16_t    port;  ///< The I/O port of COMn and LPTn.
+    uint16_t    port;  ///< COMn: n. LPTn: the I/O port.
 
     /** Reads up to @p length bytes; returns the bytes read, 0 at the end, or a negated DOS64_E_* code. */
     int64_t (*read)(const struct char_device *device, void *buffer, size_t length);
