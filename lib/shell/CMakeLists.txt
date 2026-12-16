@@ -27,6 +27,7 @@ add_library(dos64_shell STATIC
     src/edit.c
     src/eval.c
     src/expand.c
+    src/functions.c
     src/parse.c
     src/redirect.c
     src/select.c)
