@@ -76,3 +76,4 @@ Each milestone has a folder with a `README.md` giving its steps and expected res
 | [m7-sdk](m7-sdk/)           | M7: programs built with the SDK: C, C++ with exceptions, DLLs, POSIX
 | [m8-config](m8-config/)     | M8: CONFIG.SYS: settings, drivers, menus, F5 and F8, DR-DOS commands
 | [shell](shell/)             | M9: COMMAND.COM: every internal command, against an expected transcript
+| [m10-utilities](m10-utilities/) | M10: the essential utilities and the drive IOCTLs they use
