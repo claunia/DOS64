@@ -186,6 +186,171 @@ static mode_error value(mode_request *request, device_kind kind, int position, c
 
 static bool is_status(const char *word) { return !strcmp(word, "/STATUS") || !strcmp(word, "/STA"); }
 
+/** Whether the @p length characters at @p word are @p full or @p brief. */
+static bool keyword(const char *word, size_t length, const char *full, const char *brief)
+{
+    return (length == strlen(full) && !strncmp(word, full, length)) ||
+           (length == strlen(brief) && !strncmp(word, brief, length));
+}
+
+/** A code page number at @p *p, which moves past its digits; 0 when it is not one. */
+static unsigned codepage_number(char **p)
+{
+    unsigned long value = 0;
+    char         *start = *p;
+
+    while(isdigit((unsigned char)**p) && *p - start < 6) value = value * 10 + (unsigned long)(*(*p)++ - '0');
+
+    return *p == start || isdigit((unsigned char)**p) || value < 1 || value > 65535 ? 0 : (unsigned)value;
+}
+
+/** What follows PREPARE=: ((cp[,cp...]) file), commas or blanks between the code pages, empty places skipped. */
+static mode_error prepare(char *p, mode_request *request)
+{
+    char *value = p;
+
+    if(*p++ != '(') return fail(request, MODE_INVALID_PARAMETER, value);
+
+    p = skip_blanks(p);
+
+    if(*p++ != '(') return fail(request, MODE_INVALID_PARAMETER, value);
+
+    for(;;)
+    {
+        p = skip_blanks(p);
+
+        if(*p == ')') break;
+
+        if(*p == ',')
+        {
+            p++;
+            continue;
+        }
+
+        char    *start    = p;
+        unsigned codepage = codepage_number(&p);
+
+        if(!codepage || (*p && !blank(*p) && *p != ',' && *p != ')'))
+        {
+            while(*p && !blank(*p) && *p != ',' && *p != ')') p++;
+
+            *p = '\0';
+            return fail(request, MODE_INVALID_PARAMETER, start);
+        }
+
+        if(request->codepage_count == MODE_CP_MAX)
+        {
+            *p = '\0';
+            return fail(request, MODE_TOO_MANY, start);
+        }
+
+        request->codepages[request->codepage_count++] = codepage;
+    }
+
+    // The file runs to the closing parenthesis, the last character.
+    char *file = skip_blanks(p + 1);
+    char *end  = file + strlen(file);
+
+    while(end > file && blank(end[-1])) end--;
+
+    if(end == file || end[-1] != ')' || !request->codepage_count) return fail(request, MODE_INVALID_PARAMETER, value);
+
+    end--;
+
+    while(end > file && blank(end[-1])) end--;
+
+    size_t length = (size_t)(end - file);
+
+    if(!length || length >= sizeof(request->cp_file) || memchr(file, '(', length) || memchr(file, ')', length))
+        return fail(request, MODE_INVALID_PARAMETER, value);
+
+    memcpy(request->cp_file, file, length);
+    request->cp_file[length] = '\0';
+
+    return MODE_OK;
+}
+
+/** What follows CP or CODEPAGE. */
+static mode_error codepage_operation(char *p, mode_request *request)
+{
+    p = skip_blanks(p);
+
+    if(!*p) return MODE_OK;
+
+    char *word = p;
+
+    while(*p && !blank(*p) && *p != '=') p++;
+
+    size_t length = (size_t)(p - word);
+
+    if(*word == '/')
+    {
+        char *rest = skip_blanks(p);
+
+        *p = '\0';
+
+        if(!is_status(word)) return fail(request, MODE_INVALID_PARAMETER, word);
+
+        request->status = true;
+
+        return *rest ? fail(request, MODE_INVALID_PARAMETER, rest) : MODE_OK;
+    }
+
+    if(keyword(word, length, "REFRESH", "REF"))
+    {
+        request->cp_operation = MODE_CP_REFRESH;
+        p                     = skip_blanks(p);
+
+        return *p ? fail(request, MODE_INVALID_PARAMETER, p) : MODE_OK;
+    }
+
+    bool is_prepare = keyword(word, length, "PREPARE", "PREP");
+
+    if(!is_prepare && !keyword(word, length, "SELECT", "SEL"))
+    {
+        *p = '\0';
+        return fail(request, MODE_INVALID_PARAMETER, word);
+    }
+
+    char *word_end = p;
+
+    p = skip_blanks(p);
+
+    if(*p != '=')
+    {
+        *word_end = '\0';
+        return fail(request, MODE_INVALID_PARAMETER, word);
+    }
+
+    p = skip_blanks(p + 1);
+
+    if(is_prepare)
+    {
+        request->cp_operation = MODE_CP_PREPARE;
+        return prepare(p, request);
+    }
+
+    char    *value    = p;
+    unsigned codepage = codepage_number(&p);
+    char    *rest     = skip_blanks(p);
+
+    if(!codepage || (*p && !blank(*p)))
+    {
+        while(*p && !blank(*p)) p++;
+
+        *p = '\0';
+        return fail(request, MODE_INVALID_PARAMETER, value);
+    }
+
+    if(*rest) return fail(request, MODE_INVALID_PARAMETER, rest);
+
+    request->cp_operation   = MODE_CP_SELECT;
+    request->codepages[0]   = codepage;
+    request->codepage_count = 1;
+
+    return MODE_OK;
+}
+
 /** Whether anything was asked beyond the status. */
 static bool asks(const mode_request *r)
 {
@@ -319,7 +484,7 @@ mode_error mode_parse(char *arguments, mode_request *request)
         {
             request->action   = MODE_CODEPAGE;
             request->codepage = skip_blanks(p);
-            return MODE_OK;
+            return codepage_operation(p, request);
         }
 
         p = word;

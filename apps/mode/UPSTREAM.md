@@ -7,6 +7,11 @@ ports through its own system calls (decision D046), so porting would cost more t
 FreeDOS-based programs, step 4). Its syntax is the union of MS-DOS's, PC-DOS's and DR-DOS's, and its messages
 follow MS-DOS's MODE.
 
-Not done yet: code page preparation and selection (`MODE CON CP ...`, `MODE LPTn CP ...`), which comes after the
-country data and code page work, and the screen shifting and test pattern of CGA (`,R`, `,L`, `,T`), which say that
-the function is not supported.
+`MODE CON CP` prepares, selects and shows the console's code pages through the national language support calls:
+`PREPARE` hands the kernel the fonts of a CPI file (MS-DOS FONT and Windows NT FONT.NT formats, through lib/cpi; not
+DR-DOS's compressed DRFONT), `SELECT` makes a code page active as `CHCP` does, without needing `NLSFUNC` (decision
+D050), and `REFRESH` has nothing to restore, as the kernel keeps the font it draws with. The built-in font is the
+hardware code page, 437. Printers have no code pages: `MODE LPTn CP` says the operation is not supported.
+
+Not done yet: the screen shifting and test pattern of CGA (`,R`, `,L`, `,T`), which say that the function is not
+supported.

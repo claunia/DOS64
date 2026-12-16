@@ -24,7 +24,10 @@
  *   MODE [device] [/STATUS]
  *   MODE [40|80|BW40|BW80|CO40|CO80|MONO][,lines][,R|L][,T]
  *   MODE CON[:] [COLS=c] [LINES=n] [RATE=r] [DELAY=d]
- *   MODE CON[:] CP|CODEPAGE PREPARE|SELECT|REFRESH|/STATUS ...
+ *   MODE CON[:] CP|CODEPAGE PREPARE|PREP=((cp[,cp...]) [drive:][path]file.CPI)
+ *   MODE CON[:] CP|CODEPAGE SELECT|SEL=cp
+ *   MODE CON[:] CP|CODEPAGE REFRESH|REF
+ *   MODE CON[:] CP|CODEPAGE [/STATUS|/STA]
  *   MODE COMn[:] baud[,parity[,data[,stop[,retry]]]]
  *   MODE COMn[:] [BAUD=b] [PARITY=p] [DATA=d] [STOP=s] [RETRY=r]
  *   MODE LPTn[:] [cols][,[lines][,retry]]
@@ -77,6 +80,17 @@ extern "C"
         MODE_ADAPTER_MONO,
     } mode_adapter;
 
+    typedef enum
+    {
+        MODE_CP_STATUS,   ///< CP alone, or CP /STATUS.
+        MODE_CP_PREPARE,  ///< codepages[] from cp_file.
+        MODE_CP_SELECT,   ///< codepages[0].
+        MODE_CP_REFRESH,
+    } mode_cp_operation;
+
+/// The most code pages one PREPARE takes, as many as DISPLAY.SYS had room for.
+#define MODE_CP_MAX 12
+
     typedef struct
     {
         mode_action action;
@@ -93,6 +107,12 @@ extern "C"
         unsigned     delay;     ///< 1 to 4.
         const char  *codepage;  ///< What follows CP or CODEPAGE.
 
+        // MODE device CP.
+        mode_cp_operation cp_operation;
+        unsigned          codepages[MODE_CP_MAX];  ///< PREPARE's, empty places left out; SELECT's one.
+        unsigned          codepage_count;
+        char              cp_file[260];  ///< PREPARE's font file.
+
         // Serial and parallel ports.
         unsigned long baud;
         char          parity;           ///< 'N', 'E', 'O', 'M' or 'S'.
@@ -107,8 +127,8 @@ extern "C"
     } mode_request;
 
     /**
-     * Reads MODE's arguments, all of them as one string, into @p request. The string is changed; codepage points
-     * into it.
+     * Reads MODE's arguments, all of them as one string, into @p request. The string is changed (upper-cased);
+     * codepage points into it.
      */
     mode_error mode_parse(char *arguments, mode_request *request);
 

@@ -318,7 +318,7 @@ procedure in [FreeDOS-based programs](#freedos-based-programs). This applies to 
 - [x] `MEM`: reports DOS64 memory, TSRs and drivers (D045)
 - [ ] `MEM`: DR-DOS MEM's own switches, checked against its documentation
 - [x] `MODE`: console lines and columns, serial and parallel ports, typematic rate (D046)
-- [ ] `MODE CON CP PREPARE/SELECT/REFRESH/ /STATUS`, after the country data and code page work
+- [x] `MODE CON CP PREPARE/SELECT/REFRESH/ /STATUS`, after the country data and code page work
 - [x] `KEYB` and the keyboard layouts (US, UK, DE, FR, ES, IT and the rest of the MS-DOS set)
 - [x] Country data (`COUNTRY.SYS` equivalent) and `NLSFUNC`
 - [ ] `KEYB`: the FreeDOS layouts for code pages lib/nls does not know yet (Arabic, Armenian, Azeri, Baltic, Georgian,

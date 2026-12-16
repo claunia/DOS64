@@ -21,15 +21,22 @@
  * @brief MODE: sets up the console, the serial ports and the parallel ports, and shows how they are set.
  *
  * The console's modes and lines go through the video calls and its key repeat through the keyboard's; the ports'
- * settings through DOS64's port calls, so they last until DOS64 restarts without anything staying resident.
+ * settings through DOS64's port calls, so they last until DOS64 restarts without anything staying resident. Code
+ * pages go through the national language support calls: PREPARE hands the kernel a CPI file's fonts, SELECT makes a
+ * code page active as CHCP does, without needing NLSFUNC (D050).
  */
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include <dos64/dos64.h>
 
+#include <cpi/cpi.h>
 #include <mode/parse.h>
+
+/// The largest CPI file MODE reads.
+#define CPI_FILE_MAX (1024U * 1024)
 
 static void heading(const char *device)
 {
@@ -47,6 +54,52 @@ static const char *retry_name(unsigned retry)
     return retry < 5 ? names[retry] : "NONE";
 }
 
+/** The code pages the console has fonts for, the built-in 437 first; how many. */
+static unsigned font_codepages(uint16_t *codepages, unsigned max)
+{
+    int64_t count = dos64_syscall(DOS64_SYS_NLS_FONT_CODEPAGES, (uint64_t)codepages, max, 0, 0, 0, 0);
+
+    if(count <= 0)
+    {
+        codepages[0] = 437;
+        return 1;
+    }
+
+    return (unsigned)count < max ? (unsigned)count : max;
+}
+
+static unsigned active_codepage(void)
+{
+    int64_t active = dos64_syscall(DOS64_SYS_NLS_GET_CODEPAGE, 0, 0, 0, 0, 0, 0);
+
+    return active > 0 ? (unsigned)active : 437;
+}
+
+/** MODE CON CP /STATUS: the console's built-in font is its hardware code page, the others are prepared ones. */
+static int codepage_status(void)
+{
+    uint16_t codepages[32];
+    unsigned count    = font_codepages(codepages, 32);
+    bool     prepared = false;
+
+    printf("Active code page for device CON is %u\n", active_codepage());
+    printf("Hardware code pages:\n  code page 437\n");
+    printf("Prepared code pages:\n");
+
+    for(unsigned i = 0; i < count; i++)
+        if(codepages[i] != 437)
+        {
+            printf("  code page %u\n", codepages[i]);
+            prepared = true;
+        }
+
+    if(!prepared) printf("  code page not prepared\n");
+
+    printf("MODE status code page function completed\n");
+
+    return 0;
+}
+
 static int console_status(void)
 {
     dos64_video_mode mode;
@@ -61,8 +114,174 @@ static int console_status(void)
     if(typematic >= 0) printf("Rate=%u\nDelay=%u\n", (unsigned)(typematic & 0xFF), (unsigned)(typematic >> 8 & 0xFF));
 
     putchar('\n');
+    codepage_status();
+    putchar('\n');
 
     return 0;
+}
+
+/** Reads a whole CPI file; NULL when it cannot be read. */
+static uint8_t *read_font_file(const char *path, size_t *size)
+{
+    int64_t handle = dos64_open(path, DOS64_OPEN_READ, 0);
+
+    if(handle < 0) return NULL;
+
+    uint8_t *file = malloc(CPI_FILE_MAX);
+    int64_t  got  = file ? dos64_read(handle, file, CPI_FILE_MAX) : -1;
+
+    dos64_close(handle);
+
+    if(got < 0)
+    {
+        free(file);
+        return NULL;
+    }
+
+    *size = (size_t)got;
+
+    return file;
+}
+
+/** MODE CON CP PREPARE: checks that the file has every code page, then gives the kernel their fonts. */
+static int codepage_prepare(const mode_request *r)
+{
+    size_t   size;
+    uint8_t *file = read_font_file(r->cp_file, &size);
+
+    if(!file)
+    {
+        printf("Failure to access code page font file\n");
+        return 1;
+    }
+
+    cpi_font font;
+
+    for(unsigned i = 0; i < r->codepage_count; i++)
+    {
+        cpi_status status = cpi_find_font(file, size, (uint16_t)r->codepages[i], 16, &font);
+
+        if(status == CPI_NOT_FOUND || (status == CPI_OK && (font.width != 8 || font.count < 256)))
+        {
+            printf("Device or code page missing from font file\n");
+            free(file);
+            return 1;
+        }
+
+        if(status != CPI_OK)
+        {
+            printf("Font file contents invalid\n");
+            free(file);
+            return 1;
+        }
+    }
+
+    uint16_t had[32];
+    unsigned had_count = font_codepages(had, 32);
+    bool     replaced  = false;
+
+    for(unsigned i = 0; i < r->codepage_count; i++)
+    {
+        uint16_t codepage = (uint16_t)r->codepages[i];
+
+        for(unsigned j = 0; j < had_count; j++) replaced = replaced || (had[j] == codepage && codepage != 437);
+
+        // 43 and 50-line modes use the 8-line font; without one they keep code page 437's.
+        static const uint8_t heights[] = {16, 8};
+
+        for(unsigned h = 0; h < 2; h++)
+        {
+            if(cpi_find_font(file, size, codepage, heights[h], &font) != CPI_OK || font.width != 8 || font.count < 256)
+                continue;
+
+            if(dos64_syscall(DOS64_SYS_NLS_PREPARE_FONT, codepage, heights[h], (uint64_t)font.glyphs, 0, 0, 0) < 0)
+            {
+                printf("Device error during prepare\n");
+                free(file);
+                return 1;
+            }
+        }
+    }
+
+    free(file);
+
+    if(replaced) printf("Previously prepared code page replaced\n");
+
+    printf("MODE prepare code page function completed\n");
+
+    return 0;
+}
+
+static int codepage_select(const mode_request *r)
+{
+    unsigned codepage = r->codepages[0];
+    int64_t  status   = dos64_syscall(DOS64_SYS_NLS_SET_CODEPAGE, codepage, DOS64_NLS_SELECT_DEVICE, 0, 0, 0, 0);
+
+    switch(status < 0 ? -status : 0)
+    {
+        case 0:
+            printf("MODE select code page function completed\n");
+            return 0;
+        case DOS64_E_NOT_SUPPORTED:
+            printf("Code page specified has not been prepared\n");
+            break;
+        case DOS64_E_INVALID_DATA:
+            printf("Code page %u is not valid for the current country\n", codepage);
+            break;
+        case DOS64_E_FILE_NOT_FOUND:
+        case DOS64_E_PATH_NOT_FOUND:
+        case DOS64_E_BAD_FORMAT:
+            printf("Cannot open specified country information file\n");
+            break;
+        default:
+            printf("Device error during select\n");
+            break;
+    }
+
+    return 1;
+}
+
+/** The kernel draws the console from the font it keeps, which nothing else changes: there is nothing to restore. */
+static int codepage_refresh(void)
+{
+    uint16_t codepages[32];
+    unsigned count  = font_codepages(codepages, 32);
+    unsigned active = active_codepage();
+
+    for(unsigned i = 0; i < count; i++)
+        if(codepages[i] == active)
+        {
+            printf("MODE refresh code page function completed\n");
+            return 0;
+        }
+
+    printf("Unable to perform refresh operation\n");
+
+    return 1;
+}
+
+static int codepage(const mode_request *r)
+{
+    // Printers have no code pages in DOS64.
+    if(r->port)
+    {
+        printf("Code page operation not supported on this device\n");
+        return 1;
+    }
+
+    switch(r->cp_operation)
+    {
+        case MODE_CP_PREPARE:
+            return codepage_prepare(r);
+        case MODE_CP_SELECT:
+            return codepage_select(r);
+        case MODE_CP_REFRESH:
+            return codepage_refresh();
+        case MODE_CP_STATUS:
+            break;
+    }
+
+    return codepage_status();
 }
 
 static unsigned port_number(bool serial, unsigned n) { return (serial ? DOS64_PORT_COM1 : DOS64_PORT_LPT1) + n - 1; }
@@ -392,7 +611,10 @@ static void help(void)
            "Printer port:  MODE LPTn[:] [c][,[l][,r]]\n"
            "               MODE LPTn[:] [COLS=c] [LINES=l] [RETRY=r]\n"
            "Redirection:   MODE LPTn[:]=COMm[:]\n"
-           "Code pages:    MODE device CP PREPARE|SELECT|REFRESH|/STATUS\n"
+           "Code pages:    MODE CON[:] CP PREPARE=((cp[,cp...]) [drive:][path]file.CPI)\n"
+           "               MODE CON[:] CP SELECT=cp\n"
+           "               MODE CON[:] CP REFRESH\n"
+           "               MODE CON[:] CP [/STATUS]\n"
            "Status:        MODE [device] [/STATUS]\n\n"
            "  display-adapter  40, 80, BW40, BW80, CO40, CO80 or MONO.\n"
            "  n, LINES=n       Lines on the screen: 25, 43 or 50.\n"
@@ -406,7 +628,9 @@ static void help(void)
            "  s, STOP=s        Stop bits: 1, 1.5 or 2.\n"
            "  r, RETRY=r       On a time-out: E (error), B (busy), P (retry until accepted),\n"
            "                   R (ready, dropping the output) or N (none).\n"
-           "  l, LINES=l       Printer lines an inch, 6 or 8.\n\n"
+           "  l, LINES=l       Printer lines an inch, 6 or 8.\n"
+           "  cp               A code page, such as 437, 850 or 852; CODEPAGE, PREP, SEL and\n"
+           "                   REF may be written for CP, PREPARE, SELECT and REFRESH.\n\n"
            "Settings left out keep their current values.\n");
 }
 
@@ -465,7 +689,5 @@ int main(int argc, char **argv)
             break;
     }
 
-    printf("Code page operation not supported on this device\n");
-
-    return 1;
+    return codepage(&r);
 }

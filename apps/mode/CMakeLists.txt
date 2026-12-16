@@ -16,14 +16,14 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
-# Builds MODE.EXE with the DOS64 SDK, and with it lib/mode's command line parser.
+# Builds MODE.EXE with the DOS64 SDK, and with it lib/mode's command line parser and lib/cpi.
 
 cmake_minimum_required(VERSION 3.25)
 project(mode LANGUAGES C)
 
 set(lib "${CMAKE_CURRENT_SOURCE_DIR}/../../lib")
 
-add_executable(mode mode.c "${lib}/mode/src/parse.c")
-target_include_directories(mode PRIVATE "${lib}/mode/include")
+add_executable(mode mode.c "${lib}/mode/src/parse.c" "${lib}/cpi/src/cpi.c" "${lib}/base/src/string.c")
+target_include_directories(mode PRIVATE "${lib}/mode/include" "${lib}/cpi/include" "${lib}/base/include")
 target_compile_options(mode PRIVATE -Wall -Wextra)
 set_target_properties(mode PROPERTIES OUTPUT_NAME MODE SUFFIX ".EXE" C_STANDARD 17)

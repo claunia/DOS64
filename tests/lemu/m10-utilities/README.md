@@ -443,3 +443,21 @@ Type with `key` and the `us` layout: the keys are the physical ones, which KEYB 
    `Olle`, `zebra`, `Zeta`, `Åsa`, `Äpple`, `Ödla`, case ignored and Å, Ä and Ö after Z; `SORT /R < SV.TXT` the
    reverse; `SORT /L C SV.TXT` the bytes' order, `Apa`, `Olle`, `Zeta`, `zebra`, `Äpple`, `Ödla`, `Åsa`.
 2. **Without country data.** With no COUNTRY line, Å, Ä and Ö sort with A and O.
+
+## MODE and code pages
+
+1. **Status.** Without a COUNTRY line, `MODE CON CP` (or `MODE CON CP /STATUS`) shows
+   `Active code page for device CON is 437`, `Hardware code pages:` with `code page 437`, `Prepared code pages:` with
+   `code page not prepared`, and `MODE status code page function completed`. `MODE CON` and `MODE` show the same block
+   after the console's lines and key rate.
+2. **Select.** `MODE CON CP SELECT=850`, without NLSFUNC, says `MODE select code page function completed`; the screen
+   changes to code page 850's font and `CHCP` says `Active code page: 850`.
+3. **Prepare.** `MODE CON CP PREP=((852,850) \DOS64\EGA.CPI)` says `Previously prepared code page replaced` (850's
+   font was loaded for the SELECT) and `MODE prepare code page function completed`; the status then lists 850 and 852
+   as prepared.
+4. **Errors.** `MODE CON CP SEL=852` says `Code page 852 is not valid for the current country` (the United States
+   have 437 and 850); `MODE CON CP PREP=((850) NOFILE.CPI)` `Failure to access code page font file`;
+   `MODE CON CP PREP=((737) \DOS64\EGA.CPI)` `Device or code page missing from font file`;
+   `MODE CON CP PREP=((850 \DOS64\EGA.CPI)` `Invalid parameter - \DOS64\EGA.CPI`; `MODE LPT1 CP /STA`
+   `Code page operation not supported on this device`.
+5. **Refresh.** `MODE CON CP REF` says `MODE refresh code page function completed`; `MODE CON CP SEL=437` goes back.

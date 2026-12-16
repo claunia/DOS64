@@ -123,6 +123,64 @@ TEST(ModeParse, CodePages)
     EXPECT_EQ(r.port, 1u);
 }
 
+TEST(ModeParse, CodePageOperations)
+{
+    mode_request r;
+
+    ASSERT_EQ(parse("CON CP", r), MODE_OK);
+    EXPECT_EQ(r.action, MODE_CODEPAGE);
+    EXPECT_EQ(r.cp_operation, MODE_CP_STATUS);
+    ASSERT_EQ(parse("con codepage /sta", r), MODE_OK);
+    EXPECT_EQ(r.cp_operation, MODE_CP_STATUS);
+    EXPECT_TRUE(r.status);
+
+    ASSERT_EQ(parse("CON CP SELECT=850", r), MODE_OK);
+    EXPECT_EQ(r.cp_operation, MODE_CP_SELECT);
+    ASSERT_EQ(r.codepage_count, 1u);
+    EXPECT_EQ(r.codepages[0], 850u);
+    ASSERT_EQ(parse("con: cp sel = 852", r), MODE_OK);
+    EXPECT_EQ(r.cp_operation, MODE_CP_SELECT);
+    EXPECT_EQ(r.codepages[0], 852u);
+
+    ASSERT_EQ(parse("CON CP REF", r), MODE_OK);
+    EXPECT_EQ(r.cp_operation, MODE_CP_REFRESH);
+    ASSERT_EQ(parse("CON CP REFRESH", r), MODE_OK);
+    EXPECT_EQ(r.cp_operation, MODE_CP_REFRESH);
+}
+
+TEST(ModeParse, CodePagePrepare)
+{
+    mode_request r;
+
+    ASSERT_EQ(parse("CON CP PREPARE=((850,437) C:\\DOS64\\EGA.CPI)", r), MODE_OK);
+    EXPECT_EQ(r.cp_operation, MODE_CP_PREPARE);
+    ASSERT_EQ(r.codepage_count, 2u);
+    EXPECT_EQ(r.codepages[0], 850u);
+    EXPECT_EQ(r.codepages[1], 437u);
+    EXPECT_STREQ(r.cp_file, "C:\\DOS64\\EGA.CPI");
+
+    // Empty places, blanks between the code pages and none before the file.
+    ASSERT_EQ(parse("con cp prep = ( ( ,850 852,,866 )ega2.cpi )", r), MODE_OK);
+    ASSERT_EQ(r.codepage_count, 3u);
+    EXPECT_EQ(r.codepages[2], 866u);
+    EXPECT_STREQ(r.cp_file, "EGA2.CPI");
+
+    EXPECT_EQ(parse("CON CP PREP=((850))", r), MODE_INVALID_PARAMETER);
+    EXPECT_EQ(parse("CON CP PREP=(850) EGA.CPI", r), MODE_INVALID_PARAMETER);
+    EXPECT_EQ(parse("CON CP PREP=(() EGA.CPI)", r), MODE_INVALID_PARAMETER);
+    EXPECT_EQ(parse("CON CP PREP=((85X) EGA.CPI)", r), MODE_INVALID_PARAMETER);
+    EXPECT_STREQ(r.bad, "85X");
+    EXPECT_EQ(parse("CON CP PREP=((1,2,3,4,5,6,7,8,9,10,11,12,13) EGA.CPI)", r), MODE_TOO_MANY);
+    EXPECT_STREQ(r.bad, "13");
+    EXPECT_EQ(parse("CON CP SELECT=0", r), MODE_INVALID_PARAMETER);
+    EXPECT_EQ(parse("CON CP SELECT 850", r), MODE_INVALID_PARAMETER);
+    EXPECT_STREQ(r.bad, "SELECT");
+    EXPECT_EQ(parse("CON CP SWITCH=850", r), MODE_INVALID_PARAMETER);
+    EXPECT_STREQ(r.bad, "SWITCH");
+    EXPECT_EQ(parse("CON CP /X", r), MODE_INVALID_PARAMETER);
+    EXPECT_EQ(parse("CON CP REFRESH NOW", r), MODE_INVALID_PARAMETER);
+}
+
 TEST(ModeParse, SerialShortForm)
 {
     mode_request r;
