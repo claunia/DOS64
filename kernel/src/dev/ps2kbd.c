@@ -103,30 +103,27 @@ static void enqueue(const uint8_t *bytes, uint32_t count)
     cpu_restore_flags(flags);
 }
 
+static void on_byte(uint8_t byte)
+{
+    kbd_event event;
+
+    if(waiting && (byte == ACK || byte == RESEND))
+    {
+        waiting = false;
+
+        if(byte == ACK) queue_head++;
+
+        send_next();
+        return;
+    }
+
+    if(kbd_decode_set1(&decoder, byte, &event) && handler) handler(event);
+}
+
 static void interrupt(interrupt_frame *frame)
 {
     (void)frame;
-
-    while(inb(I8042_STATUS) & I8042_STATUS_OUTPUT_FULL)
-    {
-        uint8_t   status = inb(I8042_STATUS);
-        uint8_t   byte   = inb(I8042_DATA);
-        kbd_event event;
-
-        if(status & I8042_STATUS_AUX) continue;  // The mouse port is not in use yet.
-
-        if(waiting && (byte == ACK || byte == RESEND))
-        {
-            waiting = false;
-
-            if(byte == ACK) queue_head++;
-
-            send_next();
-            continue;
-        }
-
-        if(kbd_decode_set1(&decoder, byte, &event) && handler) handler(event);
-    }
+    i8042_dispatch();
 }
 
 void ps2kbd_set_leds(uint8_t leds)
@@ -162,6 +159,7 @@ bool ps2kbd_init(ps2kbd_handler on_key)
     }
 
     handler = on_key;
+    i8042_set_handler(false, on_byte);
 
     if(!irq_install_isa(1, interrupt)) return false;
 
