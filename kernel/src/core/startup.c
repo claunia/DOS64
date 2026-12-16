@@ -88,7 +88,7 @@ static void say(const char *format, ...)
     va_end(arguments);
 
     klog("config", "%s", text);
-    con_print(text);
+    con_print_utf8(text);
     con_print("\r\n");
 }
 
@@ -139,6 +139,14 @@ static bool confirm_each;
 static bool     country_given;  ///< A COUNTRY line was carried out.
 static unsigned country_line;
 
+/** The country selected before the lines are carried out (D062), to know whether the walk left it as it is. */
+static struct
+{
+    bool     done;
+    uint16_t country, code_page;
+    char     file[sizeof(settings.country_file)];
+} selected;
+
 /** DR-DOS's TIMEOUT: seconds ? prompts and SWITCH wait before taking their default, or 0 to wait for ever. */
 static unsigned timeout_seconds;
 
@@ -178,7 +186,7 @@ static answer ask(const config_line *line)
         base_snprintf(text, sizeof(text), "%.*s=%.*s [Y,N]? ", (int)line->name_length, line->name,
                       (int)line->value_length, line->value);
 
-    con_print(text);
+    con_print_utf8(text);
 
     for(;;)
     {
@@ -327,41 +335,21 @@ static bool apply(void *context, const config_line *line)
         case CONFIG_COUNTRY:
         {
             // COUNTRY=country[,[code page][,file]]
-            const char *v = line->value, *end = line->value + line->value_length;
-            unsigned    fields[2] = {0, 0};
-            int         field     = 0;
-            bool        ok        = v < end;
+            unsigned    country, code_page;
+            const char *file;
+            size_t      file_length;
 
-            for(; v < end && field < 2; v++)
-            {
-                if(*v == ',')
-                {
-                    field++;
-                    continue;
-                }
-
-                if(*v < '0' || *v > '9' || fields[field] > 9999)
-                {
-                    ok = false;
-                    break;
-                }
-
-                fields[field] = fields[field] * 10 + (unsigned)(*v - '0');
-            }
-
-            if(!ok || fields[0] == 0 || fields[0] > 999)
+            if(!config_parse_country(line, &country, &code_page, &file, &file_length))
             {
                 error_at(line);
                 break;
             }
 
-            settings.country   = (uint16_t)fields[0];
-            settings.code_page = (uint16_t)fields[1];
+            settings.country   = (uint16_t)country;
+            settings.code_page = (uint16_t)code_page;
             country_given      = true;
             country_line       = line->number;
-
-            if(v < end) copy_value(settings.country_file, sizeof(settings.country_file), v, (size_t)(end - v));
-
+            copy_value(settings.country_file, sizeof(settings.country_file), file, file_length);
             break;
         }
         case CONFIG_NUMLOCK:
@@ -428,7 +416,7 @@ static bool apply(void *context, const config_line *line)
             char text[256];
 
             copy_value(text, sizeof(text), line->value, line->value_length);
-            con_print(text);
+            con_print_utf8(text);
             con_print("\r\n");
             break;
         }
@@ -556,28 +544,136 @@ static char *read_config(size_t *length)
     return text;
 }
 
+/**
+ * Selects the country of a COUNTRY line before any line is carried out, as MS-DOS carried COUNTRY out before loading
+ * drivers, so that short names are read in its code page from the first DEVICE line (D052, D062); not when the line is
+ * to be confirmed, when it is selected after the walk as before. Without a line, a country selected before goes back
+ * to the United States.
+ */
+static void select_early(const config_line *line)
+{
+    unsigned    country = 0, code_page = 0;
+    const char *file;
+    size_t      file_length;
+    char        path[sizeof(settings.country_file)];
+
+    if(line && (confirm_each || line->ask || !config_parse_country(line, &country, &code_page, &file, &file_length)))
+        return;
+
+    if(!line)
+    {
+        if(selected.done) nls_startup(1, 0, NULL, false);
+
+        selected.done = false;
+        return;
+    }
+
+    copy_value(path, sizeof(path), file, file_length);
+
+    if(selected.done && selected.country == country && selected.code_page == code_page &&
+       !base_strcmp(selected.file, path))
+        return;
+
+    selected.done = nls_startup((uint16_t)country, (uint16_t)code_page, path, true);
+
+    if(!selected.done)
+    {
+        // Tried again, and its error told, after the walk: the file may be on a drive a DEVICE line adds.
+        nls_startup(1, 0, NULL, false);
+        return;
+    }
+
+    selected.country   = (uint16_t)country;
+    selected.code_page = (uint16_t)code_page;
+    base_strlcpy(selected.file, path, sizeof(selected.file));
+}
+
+/**
+ * CONFIG.SYS as UTF-8 (D062): its lines that are not UTF-8 are read in the code page of the COUNTRY line that applies
+ * when @p chosen is the menu item picked, or NULL before the menu, found in @p search, which is CONFIG.SYS as it is or
+ * as last read; 437 without one. That country is selected now, unless it is to be confirmed. NULL without memory.
+ */
+static char *read_lines(const char *raw, size_t raw_length, const char *search, size_t search_length,
+                        const char *chosen, size_t *length)
+{
+    config_line line;
+    uint16_t    code_page = 437;
+
+    if(config_country(search, search_length, chosen, &line))
+    {
+        unsigned    country, given;
+        const char *file;
+        size_t      file_length;
+        char        path[sizeof(settings.country_file)];
+
+        select_early(&line);
+
+        if(config_parse_country(&line, &country, &given, &file, &file_length))
+        {
+            copy_value(path, sizeof(path), file, file_length);
+            code_page = nls_country_codepage((uint16_t)country, (uint16_t)given, path);
+        }
+
+        if(!code_page) code_page = 437;
+    }
+    else
+        select_early(NULL);
+
+    char *text = kmalloc(raw_length * 3 + 1);
+
+    if(!text) return NULL;
+
+    *length = config_to_utf8(raw, raw_length, nls_codepage_find(code_page), text);
+    klog("config", "lines not in UTF-8 read in code page %u", code_page);
+
+    return text;
+}
+
 void startup_config(void)
 {
     syscall_register(DOS64_SYS_CONFIG_INFO, sys_config_info);
 
-    size_t      length = 0;
-    char       *text   = read_config(&length);
+    size_t      raw_length = 0, length = 0;
+    char       *raw  = read_config(&raw_length);
+    char       *text = NULL;
     config_line line;
 
     // SWITCHES decides whether F5 and F8 work, so it is looked for first, in any block.
-    if(text && config_find(text, length, CONFIG_SWITCHES, &line)) parse_switches(&line);
+    if(raw && config_find(raw, raw_length, CONFIG_SWITCHES, &line)) parse_switches(&line);
 
     int start = wait_for_start_keys();
 
     if(start == DOS64_START_CONFIRM) say("DOS64 will prompt you to confirm each CONFIG.SYS command.");
 
-    // With a menu, the item chosen picks the blocks that apply, and becomes %CONFIG%; F5 and F8 work there too.
-    if(text && start != DOS64_START_BYPASS &&
-       bootmenu_choose(text, length, settings.config, sizeof(settings.config), !(settings.switches & DOS64_SWITCH_N),
-                       &start) &&
-       settings.config[0])
-        process_set_initial_variable("CONFIG", 6, settings.config, base_strlen(settings.config));
+    confirm_each = start == DOS64_START_CONFIRM;
 
+    // The menu's texts are read in the code page of the COUNTRY line that applies whatever item is chosen.
+    if(raw && start != DOS64_START_BYPASS) text = read_lines(raw, raw_length, raw, raw_length, NULL, &length);
+
+    // With a menu, the item chosen picks the blocks that apply, and becomes %CONFIG%; F5 and F8 work there too.
+    if(text && bootmenu_choose(text, length, settings.config, sizeof(settings.config),
+                               !(settings.switches & DOS64_SWITCH_N), &start))
+    {
+        confirm_each = start == DOS64_START_CONFIRM;
+
+        if(settings.config[0])
+        {
+            process_set_initial_variable("CONFIG", 6, settings.config, base_strlen(settings.config));
+
+            // The other lines, in the code page of the COUNTRY line the item chosen brings.
+            if(start != DOS64_START_BYPASS)
+            {
+                size_t chosen_length = 0;
+                char  *chosen        = read_lines(raw, raw_length, text, length, settings.config, &chosen_length);
+
+                kfree(text);
+                text   = chosen;
+                length = chosen_length;
+            }
+        }
+    }
+
+    kfree(raw);
     settings.start = (uint8_t)start;
 
     if(start == DOS64_START_BYPASS)
@@ -588,14 +684,15 @@ void startup_config(void)
         return;
     }
 
-    confirm_each = start == DOS64_START_CONFIRM;
-
     if(text) config_walk_with(text, length, settings.config[0] ? settings.config : NULL, apply, choose, NULL);
 
     kfree(text);
 
-    // The country comes after the whole file, so that INSTALL=NLSFUNC finds it set.
-    if(!nls_startup(settings.country, settings.code_page, settings.country_file, country_given))
+    // A country not selected before the lines, or another one, comes after the whole file, before INSTALL=NLSFUNC.
+    bool same = selected.done && country_given && settings.country == selected.country &&
+                settings.code_page == selected.code_page && !base_strcmp(settings.country_file, selected.file);
+
+    if(!same && !nls_startup(settings.country, settings.code_page, settings.country_file, country_given))
     {
         say("Invalid country code or code page");
         say("Error in CONFIG.SYS line %u", country_line);

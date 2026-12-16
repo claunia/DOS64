@@ -196,6 +196,34 @@ void con_write(const char *data, size_t length)
 
 void con_print(const char *text) { con_write(text, base_strlen(text)); }
 
+size_t con_encode_utf8(const char *text, size_t length, char *out)
+{
+    nls_utf8_stream stream = {.count = 0};
+    size_t          n      = nls_console_encode(active_codepage(), NULL, &stream, text, length, (uint8_t *)out);
+
+    return n + nls_console_flush(&stream, (uint8_t *)out + n);
+}
+
+void con_print_utf8(const char *text)
+{
+    char   shown[256 + 3];
+    size_t length = base_strlen(text);
+
+    while(length)
+    {
+        // Pieces end where a character starts.
+        size_t part = length < 256 ? length : 256;
+
+        while(part < length && part && ((uint8_t)text[part] & 0xC0) == 0x80) part--;
+
+        if(!part) part = length < 256 ? length : 256;
+
+        con_write(shown, con_encode_utf8(text, part, shown));
+        text += part;
+        length -= part;
+    }
+}
+
 void con_write_text(const char *data, size_t length)
 {
     if(!program_utf8)

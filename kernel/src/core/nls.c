@@ -470,16 +470,21 @@ static int64_t select(uint16_t country, uint16_t codepage)
     return 0;
 }
 
-bool nls_startup(uint16_t country, uint16_t codepage, const char *file, bool given)
+/** The country file COUNTRY= names, or \\DOS64\\COUNTRY.SYS on the boot drive. */
+static void set_country_file(const char *file)
 {
-    nls_country_default(&current);
-    nls_codepage_dbcs_table(nls_codepage_find(437), current_dbcs, sizeof(current_dbcs));
-
     if(file && file[0])
         base_strlcpy(country_file, file, sizeof(country_file));
     else
         base_snprintf(country_file, sizeof(country_file), "%c:\\DOS64\\COUNTRY.SYS",
                       'A' + (drives_boot() >= 0 ? drives_boot() : 2));
+}
+
+bool nls_startup(uint16_t country, uint16_t codepage, const char *file, bool given)
+{
+    nls_country_default(&current);
+    nls_codepage_dbcs_table(nls_codepage_find(437), current_dbcs, sizeof(current_dbcs));
+    set_country_file(file);
 
     int64_t status = select(given ? country : 1, given ? codepage : 0);
 
@@ -488,6 +493,24 @@ bool nls_startup(uint16_t country, uint16_t codepage, const char *file, bool giv
     if(status < 0 && given) klog("nls", "COUNTRY=%u,%u: error %d", country, codepage, (int)-status);
 
     return status >= 0 || !given;
+}
+
+uint16_t nls_country_codepage(uint16_t country, uint16_t codepage, const char *file)
+{
+    if(!codepage)
+    {
+        nls_country found;
+
+        set_country_file(file);
+
+        if(find_country(country, 0, &found) < 0) return 0;
+
+        codepage = found.codepage;
+    }
+
+    if(nls_codepage_is_dbcs(nls_codepage_find(codepage))) load_dbcs();
+
+    return codepage;
 }
 
 static int64_t sys_country_info(syscall_frame *frame)

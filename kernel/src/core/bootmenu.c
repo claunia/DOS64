@@ -45,11 +45,18 @@
 #define CHOSE_BYPASS   (~0U)
 #define FIRST_ITEM_ROW 4
 
-/** Writes @p text at a row and column in the menu's colours. */
+/** Writes @p text, UTF-8, at a row and column in the menu's colours, in the active code page. */
 static void put(uint32_t row, uint32_t column, const char *text, uint8_t attribute)
 {
-    for(uint32_t i = 0; text[i] && column + i < screen_columns(); i++)
-        screen_put(column + i, row, (uint8_t)text[i], attribute);
+    char   shown[128 + 3];
+    size_t length = base_strlen(text);
+
+    if(length > 128) length = 128;
+
+    length = con_encode_utf8(text, length, shown);
+
+    for(uint32_t i = 0; i < length && column + i < screen_columns(); i++)
+        screen_put(column + i, row, (uint8_t)shown[i], attribute);
 }
 
 static void draw(const config_menu *menu, unsigned selected, int seconds_left)

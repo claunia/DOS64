@@ -65,6 +65,15 @@ void con_write(const char *data, size_t length);
 /** Same as con_write() for a C string. */
 void con_print(const char *text);
 
+/**
+ * The code page bytes that show UTF-8 text, for the kernel's own text that comes from files, such as CONFIG.SYS's
+ * lines: @p out needs room for @p length bytes plus 3. Returns how many.
+ */
+size_t con_encode_utf8(const char *text, size_t length, char *out);
+
+/** Shows a C string of UTF-8 in the active code page, as con_print() does. */
+void con_print_utf8(const char *text);
+
 /** Discards the keys waiting, and what is left of a character given as UTF-8. */
 void con_flush_input(void);
 

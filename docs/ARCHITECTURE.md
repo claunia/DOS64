@@ -1122,7 +1122,7 @@ in. What COMMAND writes is UTF-8, as every native program's redirected output is
 whole in UTF-8 when a description changes. Bytes copied as they are stay as they were: `COPY`, `TEE`, `Y` and `TYPE`
 do not convert what they move, nor does `@INIWRITE` the lines of the file it does not change. Text that COMMAND shows
 or searches rather than runs (`TYPE`, `LIST`, `FFIND`, the file handle functions) is not converted either. The kernel's
-own uses of CONFIG.SYS (`DEVICE`, `INSTALL`) still take its bytes as they are.
+own uses of CONFIG.SYS read its lines in the same way (D062).
 
 ### D058: The loader builds in code page 437's table alone
 
@@ -1133,3 +1133,23 @@ together on the 1.44 MB floppy image. `tools/nls/gen_codepages.py` puts each cod
 count is the array's size. The loader compiles `codepages.c` again with `NLS_ONLY_CODEPAGE` 437 (`boot/src/codepage.c`):
 as that object defines `nls_codepages` and `nls_codepage_count`, the only symbols lib/nls's `codepages.c` has, the
 linker never takes that object from the library. The loader is 53 KB smaller, and the floppy has about 52 KB free.
+
+### D062: CONFIG.SYS is read in the code page of the COUNTRY line that applies, which is selected first
+
+2026-12-16. The kernel reads CONFIG.SYS's lines as COMMAND reads its own (D057): a line that is valid UTF-8 is kept,
+and any other line is all bytes of a code page, its pairs included in a double-byte one (`config_to_utf8`). The code
+page is the one the COUNTRY line chooses, which is only known once the lines are read, and with a menu once an item
+is chosen. So the text is read twice, in two steps. First the lines that apply whatever the item (those before any
+block and in `[COMMON]`) are searched for the COUNTRY line (`config_country`), its words and digits being ASCII in
+any code page; the menu's texts are read in its code page, or 437 without one. Once the item is chosen, the COUNTRY
+line that applies to it is found the same way, and the text read anew in its code page when that differs. A COUNTRY
+line without a code page reads in its country's own, from the country file.
+
+That country is selected before any line is carried out, rather than after the whole file, as MS-DOS carried out
+COUNTRY in its first pass, before loading drivers: short names are read in the active code page (D052), so a
+`DEVICE` path whose directory was named in code page 850 (`DRVØ`, 9Dh) is found only once 850 is active, wherever the
+COUNTRY line is in the file. The kernel's own text from CONFIG.SYS (`ECHO`, the `[Y,N]?` prompts, errors and the
+menu) is shown from UTF-8 in that code page, and `SET` values, `SHELL` and `INSTALL` lines reach programs as UTF-8.
+When the COUNTRY line is to be confirmed (F8, or `?`), or its country file is not there yet (on a drive a `DEVICE`
+line adds), or the walk carries out another COUNTRY line (only reachable through `SWITCH`, which the search does not
+follow), it is selected after the walk as before, and the lines before it find names in code page 437.

@@ -40,6 +40,12 @@ void nls_syscalls_init(void);
  */
 bool nls_startup(uint16_t country, uint16_t codepage, const char *file, bool given);
 
+/**
+ * The code page COUNTRY=country,codepage,file chooses: @p codepage, or when 0 the country's own from the country file,
+ * without selecting it; the pairs of a double-byte one are registered. 0 when the country file lacks the country.
+ */
+uint16_t nls_country_codepage(uint16_t country, uint16_t codepage, const char *file);
+
 /** The current country and its tables for the active code page. */
 const nls_country *nls_current(void);
 
