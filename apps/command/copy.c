@@ -1,0 +1,573 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * This file is part of DOS64.
+ * Copyright (c) 2026 Natalia Portillo.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+/**
+ * @file copy.c
+ * @brief COMMAND.COM's COPY and MOVE.
+ *
+ * Both work through one engine. A destination that is a directory takes the files under their names, one with
+ * wildcards renames them, and a file name takes them appended one after another; + joins sources into one file.
+ * COPY keeps each file's date and sets its archive attribute; MOVE renames on the same drive and copies, then
+ * deletes, between drives. Description matching (/I), ranges, /G and /V are not done yet.
+ */
+
+#include <ctype.h>
+#include <fcntl.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <strings.h>
+#include <unistd.h>
+
+#include <dos64/dos64.h>
+#include <shell/select.h>
+
+#include "command.h"
+
+#define MAX_NAMES 128
+
+typedef enum
+{
+    TO_DIRECTORY,  ///< Each file under its name.
+    TO_PATTERN,    ///< Each file under the name the wildcards make.
+    TO_FILE,       ///< All files into one, appended.
+    TO_DEVICE      ///< Each file written to a device.
+} target_kind;
+
+typedef struct
+{
+    bool          move;
+    switches      found;
+    target_kind   kind;
+    char          destination[PATH_BYTES];  ///< A directory ends with \.
+    char          base[PATH_BYTES];         ///< The source's directory, for /S's relative paths.
+    bool          prompt;                   ///< /P, until R.
+    bool          replace_prompt;           ///< /R, until R.
+    bool          stop;
+    bool          started;  ///< TO_FILE: the first file was written.
+    bool          ascii;    ///< Sources end at Ctrl-Z.
+    unsigned long count;
+    int           result;
+} copy_state;
+
+static bool on(const copy_state *state, char letter) { return has_switch(&state->found, letter); }
+
+static const char *full_name(const char *path, char *out, size_t size)
+{
+    if(dos64_truename(path, out, size) < 0) snprintf(out, size, "%s", path);
+
+    return out;
+}
+
+static int compare_times(const dos64_time *a, const dos64_time *b)
+{
+    int fields[2][7] = {
+        {a->year, a->month, a->day, a->hour, a->minute, a->second, a->hundredths},
+        {b->year, b->month, b->day, b->hour, b->minute, b->second, b->hundredths}
+    };
+
+    for(int i = 0; i < 7; i++)
+        if(fields[0][i] != fields[1][i]) return fields[0][i] < fields[1][i] ? -1 : 1;
+
+    return 0;
+}
+
+static bool is_device(const char *name)
+{
+    static const char *const devices[] = {"CON",  "PRN",  "NUL",  "AUX",  "LPT1", "LPT2",
+                                          "LPT3", "COM1", "COM2", "COM3", "COM4", "CLOCK$"};
+    size_t                   length    = strlen(name);
+
+    if(length && name[length - 1] == ':') length--;
+
+    for(size_t i = 0; i < sizeof(devices) / sizeof(devices[0]); i++)
+        if(strlen(devices[i]) == length && !strncasecmp(devices[i], name, length)) return true;
+
+    return false;
+}
+
+static void error(copy_state *state, const char *format, const char *a, const char *b)
+{
+    if(!on(state, 'E')) err_print(format, a, b);
+
+    state->result = 1;
+}
+
+/** Makes the directories of @p path that are missing, up to its last \. */
+static void make_parents(const char *path)
+{
+    char copy[PATH_BYTES];
+
+    snprintf(copy, sizeof(copy), "%s", path);
+
+    for(char *p = copy + (isalpha((unsigned char)copy[0]) && copy[1] == ':' ? 3 : 1); *p; p++)
+        if(*p == '\\')
+        {
+            *p = '\0';
+            dos64_mkdir(copy);
+            *p = '\\';
+        }
+}
+
+/** Copies @p source into @p target, appended with @p append. False after saying why it could not. */
+static bool copy_data(copy_state *state, const char *source, const char *target, bool append, bool to_device)
+{
+    int input = open(source, O_RDONLY);
+
+    if(input < 0)
+    {
+        error(state, "Can't open \"%s\"%s\n", source, "");
+        return false;
+    }
+
+    int output =
+        to_device ? open(target, O_WRONLY) : open(target, O_WRONLY | O_CREAT | (append ? O_APPEND : O_TRUNC), 0666);
+
+    if(output < 0)
+    {
+        close(input);
+        error(state, "Can't create \"%s\"%s\n", target, "");
+        return false;
+    }
+
+    char   *buffer = malloc(65536);
+    ssize_t got    = 0;
+    bool    ok     = buffer != NULL;
+    bool    ended  = false;
+
+    while(ok && !ended && (got = read(input, buffer, 65536)) > 0)
+    {
+        // Text ends at Ctrl-Z.
+        char *end = state->ascii ? memchr(buffer, 0x1A, (size_t)got) : NULL;
+
+        if(end)
+        {
+            got   = end - buffer;
+            ended = true;
+        }
+
+        if(write(output, buffer, (size_t)got) != got)
+        {
+            error(state, "Error writing \"%s\"%s\n", target, "");
+            ok = false;
+        }
+    }
+
+    if(got < 0)
+    {
+        error(state, "Error reading \"%s\"%s\n", source, "");
+        ok = false;
+    }
+
+    free(buffer);
+    close(input);
+    close(output);
+
+    return ok;
+}
+
+/** The destination of one source file, in @p out. */
+static bool destination_of(copy_state *state, const char *path, const dos64_find_data *data, char *out, size_t size)
+{
+    // With /S, the file keeps its place below the source's directory.
+    const char *relative = path;
+    size_t      base     = strlen(state->base);
+
+    if(base && !strncasecmp(path, state->base, base)) relative = path + base;
+
+    const char *slash     = strrchr(relative, '\\');
+    int         directory = slash ? (int)(slash - relative + 1) : 0;
+
+    switch(state->kind)
+    {
+        case TO_DIRECTORY:
+            snprintf(out, size, "%s%.*s%s", state->destination, directory, relative, data->name);
+            return true;
+        case TO_PATTERN:
+        {
+            const char *pattern = strrchr(state->destination, '\\');
+            const char *colon   = strchr(state->destination, ':');
+            char        name[PATH_BYTES];
+
+            if(!pattern) pattern = colon ? colon : NULL;
+
+            const char *mask   = pattern ? pattern + 1 : state->destination;
+            int         prefix = pattern ? (int)(pattern - state->destination + 1) : 0;
+
+            if(!shell_wildcard_target(mask, data->name, name, sizeof(name))) return false;
+
+            snprintf(out, size, "%.*s%.*s%s", prefix, state->destination, directory, relative, name);
+            return true;
+        }
+        default:
+            snprintf(out, size, "%s", state->destination);
+            return true;
+    }
+}
+
+static bool copy_file(void *context, const char *path, const dos64_find_data *data)
+{
+    copy_state *state = context;
+    char        target[PATH_BYTES], from[PATH_BYTES], to[PATH_BYTES];
+
+    if(data->info.attributes & DOS64_ATTR_DIRECTORY) return true;
+
+    // /M: only files with the archive attribute.
+    if(on(state, 'M') && !(data->info.attributes & DOS64_ATTR_ARCHIVE)) return true;
+
+    if(!destination_of(state, path, data, target, sizeof(target)))
+    {
+        error(state, "File name too long \"%s\"%s\n", path, "");
+        return true;
+    }
+
+    // The directories the target goes in are made first, so that it has its full name.
+    if(!on(state, 'N') && state->kind != TO_DEVICE) make_parents(target);
+
+    full_name(path, from, sizeof(from));
+    full_name(target, to, sizeof(to));
+
+    bool append = state->kind == TO_FILE && state->started;
+
+    if(!strcasecmp(from, to) && !append)
+    {
+        error(state, "Can't COPY or MOVE file to itself \"%s\"%s\n", from, "");
+        return true;
+    }
+
+    dos64_file_info existing;
+    bool            exists = state->kind != TO_DEVICE && !append && dos64_get_info(target, &existing) >= 0;
+
+    // /O only when the target is missing; /U when it is missing or older; /C when it is there and older.
+    if(exists && on(state, 'O')) return true;
+    if(exists && (on(state, 'U') || on(state, 'C')) && compare_times(&data->info.modified, &existing.modified) <= 0)
+        return true;
+    if(!exists && on(state, 'C')) return true;
+
+    if(state->prompt)
+    {
+        char question[PATH_BYTES * 2 + 16];
+
+        snprintf(question, sizeof(question), "%s %s", state->move ? "Move" : "Copy", from);
+
+        switch(prompt_choice(question, "YNR"))
+        {
+            case 'N':
+                return true;
+            case 'R':
+                state->prompt = false;
+                break;
+            case 'Y':
+                break;
+            default:
+                state->stop = true;
+                return false;
+        }
+    }
+
+    if(exists && state->replace_prompt)
+    {
+        char question[PATH_BYTES + 16];
+
+        snprintf(question, sizeof(question), "Replace %s", to);
+
+        switch(prompt_choice(question, "YNR"))
+        {
+            case 'N':
+                return true;
+            case 'R':
+                state->replace_prompt = false;
+                break;
+            case 'Y':
+                break;
+            default:
+                state->stop = true;
+                return false;
+        }
+    }
+
+    if(exists && (existing.attributes & DOS64_ATTR_READ_ONLY))
+    {
+        if(!on(state, 'Z'))
+        {
+            error(state, "Access denied \"%s\"%s\n", to, "");
+            return true;
+        }
+
+        if(!on(state, 'N')) dos64_set_attributes(target, existing.attributes & ~DOS64_ATTR_READ_ONLY);
+    }
+
+    if(!on(state, 'Q') && !on(state, 'T'))
+        out_print("%s %s %s%s\n", from, state->move ? "->" : "=>", to, append ? " (Append)" : "");
+
+    if(!on(state, 'N'))
+    {
+        // MOVE on the same drive renames.
+        bool renamed = state->move && toupper((unsigned char)from[0]) == toupper((unsigned char)to[0]) &&
+                       state->kind != TO_FILE && state->kind != TO_DEVICE && !exists && dos64_rename(path, target) >= 0;
+
+        if(!renamed)
+        {
+            if(exists && state->move) dos64_delete(target);
+
+            if(!copy_data(state, path, target, append, state->kind == TO_DEVICE)) return true;
+
+            if(state->kind != TO_DEVICE)
+            {
+                // The copy keeps the source's date, and has its archive attribute set.
+                uint8_t attributes = DOS64_ATTR_ARCHIVE;
+
+                if(on(state, 'H') || state->move)
+                    attributes |= data->info.attributes & (DOS64_ATTR_HIDDEN | DOS64_ATTR_SYSTEM);
+                if(on(state, 'K') || state->move) attributes |= data->info.attributes & DOS64_ATTR_READ_ONLY;
+
+                if(!append && data->info.modified.year) dos64_set_times(target, NULL, &data->info.modified, NULL);
+
+                dos64_set_attributes(target, attributes);
+            }
+
+            if(state->move)
+            {
+                if(data->info.attributes & DOS64_ATTR_READ_ONLY)
+                    dos64_set_attributes(path, data->info.attributes & ~DOS64_ATTR_READ_ONLY);
+
+                if(dos64_delete(path) < 0) error(state, "Can't delete \"%s\"%s\n", from, "");
+            }
+        }
+
+        // /X: the source's archive attribute is cleared.
+        if(!state->move && on(state, 'X')) dos64_set_attributes(path, data->info.attributes & ~DOS64_ATTR_ARCHIVE);
+    }
+
+    state->started = true;
+    state->count++;
+
+    return true;
+}
+
+/** Removes the directories a MOVE /S emptied, deepest first. */
+static void remove_moved(const char *directory, int depth)
+{
+    char            search[PATH_BYTES];
+    dos64_find_data data;
+    char           *names[256];
+    int             count = 0;
+
+    snprintf(search, sizeof(search), "%s*", directory);
+
+    int64_t handle = dos64_find_first(search, DOS64_ATTR_DIRECTORY | DOS64_ATTR_HIDDEN | DOS64_ATTR_SYSTEM, &data);
+
+    if(handle < 0) return;
+
+    do
+        if((data.info.attributes & DOS64_ATTR_DIRECTORY) && strcmp(data.name, ".") && strcmp(data.name, "..") &&
+           count < 256)
+            names[count++] = strdup(data.name);
+    while(dos64_find_next(handle, &data) >= 0);
+
+    dos64_find_close(handle);
+
+    for(int i = 0; i < count; i++)
+    {
+        char path[PATH_BYTES];
+
+        if(!names[i]) continue;
+
+        snprintf(path, sizeof(path), "%s%s\\", directory, names[i]);
+
+        if(depth < 64) remove_moved(path, depth + 1);
+
+        path[strlen(path) - 1] = '\0';
+        dos64_rmdir(path);
+        free(names[i]);
+    }
+}
+
+/** The directory part of @p spec, with its \, or what a directory named alone holds. */
+static void base_of(const char *spec, char *out, size_t size)
+{
+    if(names_directory(spec))
+    {
+        size_t length = strlen(spec);
+
+        snprintf(out, size, "%s%s", spec, length && spec[length - 1] != '\\' && spec[length - 1] != ':' ? "\\" : "");
+        return;
+    }
+
+    const char *slash = strrchr(spec, '\\');
+    size_t      n = slash ? (size_t)(slash - spec + 1) : (isalpha((unsigned char)spec[0]) && spec[1] == ':' ? 2 : 0);
+
+    snprintf(out, size, "%.*s", (int)n, spec);
+}
+
+static int copy_or_move(const char *arguments, bool move)
+{
+    char           storage[LINE_MAX_BYTES];
+    char          *argv[MAX_NAMES];
+    copy_state     state     = {.move = move};
+    int            argc      = command_line(arguments, storage, sizeof(storage), argv, MAX_NAMES, &state.found);
+    file_selection selection = {0};
+
+    if(!argc)
+    {
+        err_print("Required parameter missing\n");
+        return 1;
+    }
+
+    if(!selection_from_switches(&state.found, &selection)) return 1;
+
+    selection.hidden     = on(&state, 'H');
+    selection.recurse    = on(&state, 'S');
+    selection.contents   = true;
+    state.prompt         = on(&state, 'P');
+    state.replace_prompt = on(&state, 'R');
+
+    // Sources joined by + go into one file.
+    char *sources[MAX_NAMES];
+    int   count  = 0;
+    bool  joined = false;
+
+    for(int i = 0; i < argc; i++)
+    {
+        if(strchr(argv[i], '+')) joined = true;
+
+        for(char *part = strtok(argv[i], "+"); part && count < MAX_NAMES; part = strtok(NULL, "+"))
+            sources[count++] = part;
+    }
+
+    // The last name is the destination, unless there is only one, which goes to the current directory.
+    const char *destination = ".";
+
+    if(!move && joined && argc == 1)
+    {
+        const char *first = sources[0], *slash = strrchr(first, '\\');
+
+        destination = slash ? slash + 1 : (isalpha((unsigned char)first[0]) && first[1] == ':' ? first + 2 : first);
+    }
+    else if(argc > 1)
+        destination = sources[--count];
+    else if(move)
+    {
+        err_print("Required parameter missing\n");
+        return 1;
+    }
+
+    size_t length = strlen(destination);
+    bool   slash  = length && destination[length - 1] == '\\';
+
+    if(is_device(destination))
+    {
+        state.kind = TO_DEVICE;
+        snprintf(state.destination, sizeof(state.destination), "%.*s", (int)(length - (destination[length - 1] == ':')),
+                 destination);
+    }
+    else if(names_directory(destination) || slash || (length == 2 && destination[1] == ':') || on(&state, 'S') ||
+            (move && on(&state, 'D')))
+    {
+        if(!names_directory(destination) && !(length == 2 && destination[1] == ':'))
+        {
+            // MOVE /D asks before making the destination; /S makes it; otherwise it must be there.
+            if(move && on(&state, 'D'))
+            {
+                char question[PATH_BYTES + 16];
+
+                if(dos64_get_attributes(destination) >= 0)
+                {
+                    err_print("Access denied \"%s\"\n", destination);
+                    return 1;
+                }
+
+                snprintf(question, sizeof(question), "Create \"%s\"", destination);
+
+                if(prompt_choice(question, "YN") != 'Y') return 1;
+            }
+            else if(!on(&state, 'S'))
+            {
+                err_print("Not a directory \"%s\"\n", destination);
+                return 1;
+            }
+
+            char directory[PATH_BYTES];
+
+            snprintf(directory, sizeof(directory), "%s%s", destination, slash ? "" : "\\");
+            make_parents(directory);
+        }
+
+        state.kind = TO_DIRECTORY;
+        snprintf(state.destination, sizeof(state.destination), "%s%s", destination,
+                 slash || (length == 2 && destination[1] == ':') ? "" : "\\");
+    }
+    else if(shell_has_wildcards(destination))
+    {
+        state.kind = TO_PATTERN;
+        snprintf(state.destination, sizeof(state.destination), "%s", destination);
+    }
+    else
+    {
+        // Several files into one name are appended, as + asks; one file is copied under the name.
+        state.kind = TO_FILE;
+        snprintf(state.destination, sizeof(state.destination), "%s", destination);
+    }
+
+    state.ascii = (joined && !on(&state, 'B')) || on(&state, 'A');
+
+    // A single file to a new name is renamed rather than appended to.
+    if(state.kind == TO_FILE && !joined && count == 1 && !shell_has_wildcards(sources[0]) &&
+       !names_directory(sources[0]))
+        state.kind = TO_PATTERN;
+
+    for(int i = 0; i < count && !state.stop; i++)
+    {
+        base_of(sources[i], state.base, sizeof(state.base));
+
+        if(is_device(sources[i]))
+        {
+            // A device as source, such as COPY CON FILE.
+            dos64_find_data data = {0};
+
+            snprintf(data.name, sizeof(data.name), "%s", sources[i]);
+            state.base[0] = '\0';
+            copy_file(&state, sources[i], &data);
+            continue;
+        }
+
+        if(files_each(sources[i], &selection, copy_file, &state) == 0)
+        {
+            if(!on(&state, 'E')) err_print("File not found \"%s\"\n", sources[i]);
+
+            state.result = 2;
+        }
+
+        if(move && on(&state, 'S') && !on(&state, 'N')) remove_moved(state.base, 0);
+    }
+
+    if(!on(&state, 'Q'))
+        out_print("%6lu %s %s\n", state.count, state.count == 1 ? "file" : "files", move ? "moved" : "copied");
+
+    return state.count ? state.result : (state.result ? state.result : 1);
+}
+
+static int cmd_copy(const char *arguments) { return copy_or_move(arguments, false); }
+
+static int cmd_move(const char *arguments) { return copy_or_move(arguments, true); }
+
+const builtin copy_builtins[] = {
+    {"COPY", cmd_copy},
+    {"MOVE", cmd_move},
+    {  NULL,     NULL},
+};

@@ -27,6 +27,7 @@ add_executable(command
     batch.c
     builtins.c
     conditional.c
+    copy.c
     dirs.c
     environment.c
     filecmds.c
