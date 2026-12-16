@@ -43,6 +43,7 @@ tests/lemu/vms/run-vm.sh disk -S &
 | `floppy` | `dos64-floppy.img` on a USB drive, since OVMF has no floppy driver
 | `storage` | `dos64.img` plus the M4 test disks and `dos64.iso`, all on one AHCI controller
 | `m5-*`   | The M5 filesystem images: `m5-floppy`, `m5-fat16`, `m5-fat32`, `m5-exfat`, `m5-cdrom`
+| `blank`  | `dos64.img` plus a blank 1 GiB disk, `blank.img`, kept until deleted
 | `shell`  | `shell.img`, a copy of `dos64.img` that runs the shell test suite and powers off
 
 Each VM is named `dos64-<variant>`. Extra arguments go to QEMU: `-S` starts the VM paused, so that nothing is missed

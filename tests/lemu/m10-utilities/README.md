@@ -13,7 +13,18 @@ AUX, which is COM1.
    `DISKIO.EXE: all passed`: the information of the first disk and of C:, sector reads from both, a volume written
    only once locked, its files out of reach while it is, and a disk written without a lock. Every write puts back
    what was read.
-2. `vm-power quit`.
+2. **FDISK on a blank disk.** Delete `build/uefi-debug/lemu/blank.img` and start the `blank` variant: fixed disk 2
+   is blank. Run `C:\DOS64\FDISK 2 /PRI:300`, `FDISK 2 /EXT`, `FDISK 2 /LOG:200`, `FDISK 2 /LOG:50%` and
+   `FDISK 2 /ACTIVATE:1`; each says what it did and lists the disk. After `vm-power quit`, `fdisk -l blank.img` on the
+   host shows a 300 MiB active FAT16 partition, an extended partition, and in it logical drives of 200 MiB (FAT16)
+   and 512 MiB (FAT32).
+3. **The menus.** Start the `blank` variant again: the kernel log gives D: to F: to the new partitions. `FDISK`, then
+   `5` and `2` choose disk 2; `4` shows the partitions with their letters and, answering `Y`, the logical drives.
+   `3`, `3`, `F` and `Y` delete the second logical drive. Leaving FDISK after a change asks to restart DOS64.
+4. **GPT.** `FDISK 2 /CLEAR /GPT`, then in the menus `1`, `2` and `100` create a 100 Mbyte EFI System partition and
+   `1`, `1` and Enter a data partition in the rest. On the host, `sgdisk -v blank.img` finds no problems and
+   `fdisk -l blank.img` lists `EFI System` and `Microsoft basic data`.
+5. `vm-power quit`.
 
 ## Expected result
 

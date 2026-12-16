@@ -30,6 +30,8 @@
 #   m5-floppy, m5-fat16, m5-fat32, m5-exfat, m5-cdrom
 #            boot the M5 filesystem images (see tests/lemu/m5-filesystems); m5-floppy also attaches a copy of the
 #            floppy as an AHCI disk, as the kernel has no USB driver yet
+#   blank    boots dos64.img like disk, with a blank 1 GiB second disk, build/<preset>/lemu/blank.img, made when
+#            missing; delete it for a fresh one (see tests/lemu/m10-utilities)
 #   shell    boots build/<preset>/lemu/shell.img, which runs the shell test suite and powers off (see
 #            tests/lemu/shell)
 #
@@ -108,6 +110,12 @@ case "$variant" in
     floppy)
         args+=(-drive "if=none,id=fd0,format=raw,file=$images/dos64-floppy.img"
             -device qemu-xhci,id=xhci -device usb-storage,drive=fd0,bus=xhci.0)
+        ;;
+    blank)
+        [ -f "$state/blank.img" ] || truncate -s 1G "$state/blank.img"
+        args+=(-drive "if=none,id=disk0,format=raw,file=$images/dos64.img"
+            -device ide-hd,drive=disk0,bus=ahci.0,bootindex=0
+            -drive "if=none,id=disk1,format=raw,file=$state/blank.img" -device ide-hd,drive=disk1,bus=ahci.1)
         ;;
     shell)
         if [ ! -f "$state/shell.img" ]; then
