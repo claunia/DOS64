@@ -200,6 +200,16 @@ extern "C"
     int64_t dos64_reboot(void);
     /** Turns the computer off. */
     int64_t dos64_power_off(void);
+    /** How much memory there is, how much is free, and what uses the rest. */
+    int64_t dos64_get_memory_info(dos64_memory_info *info);
+    /** Region @p index of the firmware's memory map; DOS64_E_NO_MORE_FILES past the last. */
+    int64_t dos64_get_memory_map(uint64_t index, dos64_memory_range *range);
+    /** Run @p index of contiguous free memory; DOS64_E_NO_MORE_FILES past the last. */
+    int64_t dos64_get_free_memory(uint64_t index, dos64_memory_range *range);
+    /** Module @p index of what is loaded; DOS64_E_NO_MORE_FILES past the last. */
+    int64_t dos64_get_module_info(uint64_t index, dos64_module_info *info);
+    /** Block @p index of program memory; DOS64_E_NO_MORE_FILES past the last. */
+    int64_t dos64_get_memory_block(uint64_t index, dos64_memory_block *block);
     /** Hooks a DOS64_HOOK_* event; returns a hook id. */
     int64_t dos64_hook(int event, void *callback, void *context);
     /** Removes a hook. */

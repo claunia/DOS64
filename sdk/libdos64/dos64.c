@@ -201,6 +201,21 @@ int64_t dos64_reboot(void) { return dos64_syscall(DOS64_SYS_REBOOT, 0, 0, 0, 0, 
 
 int64_t dos64_power_off(void) { return dos64_syscall(DOS64_SYS_POWER_OFF, 0, 0, 0, 0, 0, 0); }
 
+int64_t dos64_get_memory_info(dos64_memory_info *info)
+{ return dos64_syscall(DOS64_SYS_MEMORY_INFO, (uint64_t)(info), 0, 0, 0, 0, 0); }
+
+int64_t dos64_get_memory_map(uint64_t index, dos64_memory_range *range)
+{ return dos64_syscall(DOS64_SYS_MEMORY_MAP, index, (uint64_t)(range), 0, 0, 0, 0); }
+
+int64_t dos64_get_free_memory(uint64_t index, dos64_memory_range *range)
+{ return dos64_syscall(DOS64_SYS_FREE_MEMORY, index, (uint64_t)(range), 0, 0, 0, 0); }
+
+int64_t dos64_get_module_info(uint64_t index, dos64_module_info *info)
+{ return dos64_syscall(DOS64_SYS_MODULE_INFO, index, (uint64_t)(info), 0, 0, 0, 0); }
+
+int64_t dos64_get_memory_block(uint64_t index, dos64_memory_block *block)
+{ return dos64_syscall(DOS64_SYS_MEMORY_BLOCK, index, (uint64_t)(block), 0, 0, 0, 0); }
+
 int64_t dos64_hook(int event, void *callback, void *context)
 { return dos64_syscall(DOS64_SYS_HOOK, (uint64_t)(event), (uint64_t)(callback), (uint64_t)(context), 0, 0, 0); }
 
