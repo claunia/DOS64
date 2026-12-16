@@ -285,7 +285,7 @@ procedure in [FreeDOS-based programs](#freedos-based-programs). This applies to 
 - [x] `SYS`: creates or updates the volume's UEFI `Boot####` entry and can make it the default boot entry in
       `BootOrder` (with a switch to list entries and choose the default)
 - [x] `LABEL`
-- [ ] `CHKDSK`: FAT and exFAT volume report and checks; it repairs nothing and sends users to `SCANDISK` (D038)
+- [x] `CHKDSK`: FAT and exFAT volume report and checks; it repairs nothing and sends users to `SCANDISK` (D038)
 - [ ] `SCANDISK`: a check as thorough as `fsck.vfat` and `fsck.exfat`, or more, built on lib/fs's `fs_check`: the boot
       sector and its FAT32 and exFAT backups, FSInfo, the exFAT boot checksum and up-case table, every directory entry
       (names, long-name pieces and their checksums, `.` and `..`, duplicate names, dates, attributes), the FAT copies,

@@ -48,7 +48,16 @@ AUX, which is COM1.
    `LABEL D:waytoolonglabel` says `Volume label is longer than 11 characters`. `LABEL D:` shows the label and the
    serial number and asks for a new one; Enter, then `Y` to `Delete current volume label (Y/N)?`, removes it, and
    `VOL D:` says the volume is unlabeled.
-9. `vm-power quit`.
+9. **CHKDSK.** `C:\DOS64\CHKDSK` reports C:: the label and when it was written, the serial number, the bytes in
+   hidden files, directories and user files and available, which add up to the total, and the allocation units.
+   `CHKDSK C:\DOS64\*.EXE` adds `All specified file(s) are contiguous.` On a fresh `blank.img` partitioned with
+   `FDISK 2 /PRI` and formatted with `FORMAT D: /S /Q /AUTOTEST`, `CHKDSK D:` finds no error and ends with code 0:
+   with step 6's start from that disk alone, this is M10's exit criterion.
+10. **CHKDSK finds errors.** On a FAT16 drive D: whose two FATs were given a chain of two clusters no file holds (on
+    the host, with the VM stopped), `CHKDSK D: /F` first says it does not repair disks and to run SCANDISK, then
+    reports `2 lost allocation units found in 1 chains.` and `8,192 bytes in lost allocation units`, and ends with
+    `1 error found. Run SCANDISK D: to correct it.` and code 1.
+11. `vm-power quit`.
 
 ## Expected result
 
