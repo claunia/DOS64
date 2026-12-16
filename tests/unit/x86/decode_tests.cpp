@@ -399,6 +399,40 @@ TEST(X86Decode, ApxRegisters)
               "ADD R19,[R31*2-63521DE3]");
 }
 
+TEST(X86Decode, ApxInstructions)
+{
+    // EVEX map 4 and APX's EVEX forms of VEX instructions, with the bytes of llvm-mc.
+    const Case cases[] = {
+        {64,             {0x62, 0xF4, 0xE4, 0x18, 0x01, 0xCA},             "ADD RBX,RDX,RCX"},
+        {64,             {0x62, 0xF4, 0xE4, 0x1C, 0x01, 0xCA},        "{NF} ADD RBX,RDX,RCX"},
+        {64,             {0x62, 0xF4, 0x65, 0x18, 0x01, 0xCA},                "ADD BX,DX,CX"},
+        {64,             {0x62, 0xF4, 0x64, 0x08, 0x38, 0xCA},     "CCMPS {DFV=OF,SF} DL,CL"},
+        {64,             {0x62, 0xF4, 0x64, 0x18, 0x40, 0xCA},           "CMOVO EBX,ECX,EDX"},
+        {64,             {0x62, 0xF4, 0x7C, 0x08, 0x40, 0xCA},             "CFCMOVO ECX,EDX"},
+        {64,             {0x62, 0xF4, 0x64, 0x1C, 0x40, 0xCA},         "CFCMOVO EBX,ECX,EDX"},
+        {64,             {0x62, 0xF4, 0x7F, 0x18, 0x40, 0xC2},                   "SETZUO DL"},
+        {64,             {0x62, 0xF4, 0xE4, 0x18, 0x8F, 0xC2},               "POP2P RBX,RDX"},
+        {64,             {0x62, 0xF4, 0x64, 0x18, 0xFF, 0xF2},               "PUSH2 RBX,RDX"},
+        {64, {0x62, 0xF4, 0x65, 0x1C, 0x24, 0x48, 0x01, 0x05}, "{NF} SHLD BX,[RAX+01],CX,05"},
+        {64,             {0x62, 0xF2, 0x7C, 0x0C, 0xF2, 0xCA},       "{NF} ANDN ECX,EAX,EDX"},
+        {64,             {0x62, 0xF1, 0x7F, 0x08, 0x92, 0xCA},                "KMOVD K1,EDX"},
+    };
+
+    for(const Case &c : cases)
+    {
+        x86_instruction in = decode(c.mode, c.bytes);
+
+        EXPECT_TRUE(in.valid) << c.text;
+        EXPECT_EQ(in.length, c.bytes.size()) << c.text;
+        EXPECT_EQ(squeeze(in.text), c.text);
+    }
+
+    // NF where the instruction has none (ADC), F3 on ADD, map 4 outside 64-bit code.
+    EXPECT_FALSE(decode(64, {0x62, 0xF4, 0x64, 0x1C, 0x11, 0xCA}).valid);
+    EXPECT_FALSE(decode(64, {0x62, 0xF4, 0x66, 0x18, 0x01, 0xCA}).valid);
+    EXPECT_FALSE(decode(32, {0x62, 0xF4, 0x64, 0x18, 0x01, 0xCA}).valid);
+}
+
 TEST(X86Decode, InvalidAndCutShort)
 {
     // Not in 64-bit code, a register LEA, an F3 on an MMX opcode, and an instruction cut short: one byte, a DB.

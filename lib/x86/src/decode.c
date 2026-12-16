@@ -63,19 +63,21 @@ typedef struct
     int  vsib;     ///< While a VSIB operand is written: its index vector's bytes, 16 or 32.
 
     // EVEX (AVX-512), with the VEX fields above.
-    bool evex;
-    int  vl;         ///< Vector length in bytes, 16, 32 or 64, once ModRM is known.
-    int  ll;         ///< EVEX.L'L: the vector length, or the rounding with EVEX.b between registers.
-    bool evex_b;     ///< Broadcast from memory, or rounding or SAE between registers.
-    bool evex_z;     ///< Zeroing masking.
-    int  aaa;        ///< The opmask register, 0 for none.
-    bool high_reg;   ///< EVEX.R': ModRM.reg's vector register is 16 higher.
-    bool high_rm;    ///< EVEX.X: ModRM.rm's vector register is 16 higher, between registers.
-    int  broadcast;  ///< The element size broadcast from memory (flags b2, b4, b8, bw), 0 when it cannot be.
-    int  disp8;      ///< EVEX's disp8*N: N, once the memory operand's size is known.
-    int  element;    ///< N when it is the element's size rather than the memory operand's (flags e1 to e8).
-    bool vsib_high;  ///< EVEX.V', which for VSIB is the index's fifth bit.
-    bool vvvv_bit3;  ///< Outside 64-bit code: vvvv's ignored high bit, which must still be clear when it is unused.
+    bool    evex;
+    int     vl;         ///< Vector length in bytes, 16, 32 or 64, once ModRM is known.
+    int     ll;         ///< EVEX.L'L: the vector length, or the rounding with EVEX.b between registers.
+    bool    evex_b;     ///< Broadcast from memory, or rounding or SAE between registers.
+    bool    evex_z;     ///< Zeroing masking.
+    int     aaa;        ///< The opmask register, 0 for none.
+    bool    high_reg;   ///< EVEX.R': ModRM.reg's vector register is 16 higher.
+    bool    high_rm;    ///< EVEX.X: ModRM.rm's vector register is 16 higher, between registers.
+    int     broadcast;  ///< The element size broadcast from memory (flags b2, b4, b8, bw), 0 when it cannot be.
+    int     disp8;      ///< EVEX's disp8*N: N, once the memory operand's size is known.
+    int     element;    ///< N when it is the element's size rather than the memory operand's (flags e1 to e8).
+    bool    vsib_high;  ///< EVEX.V', which for VSIB is the index's fifth bit.
+    bool    vvvv_bit3;  ///< Outside 64-bit code: vvvv's ignored high bit, which must still be clear when it is unused.
+    bool    apx;        ///< EVEX map 4, with its P1 and P2 (ND, V4, NF and the condition).
+    uint8_t p1, p2;
 
     uint64_t next_ip;  ///< Where the next instruction starts, once the length is known: RIP-relative operands and
                        ///< relative targets count from there.
@@ -313,7 +315,7 @@ static void put_memory(decoder *d, out_text *o, int bytes, bool show_size, x86_i
     x86_memory *m = &out->memory;
 
     // EVEX's disp8 counts in units of the memory operand's size, or of the element broadcast.
-    if(d->evex && d->displacement_size == 1 && !d->disp8)
+    if(d->evex && !d->apx && d->displacement_size == 1 && !d->disp8)
     {
         d->disp8 = d->element ? d->element : bytes ? bytes : 1;
         d->displacement *= d->disp8;
@@ -495,6 +497,13 @@ static const char *sse_form(decoder *d, unsigned index)
 {
     const x86_sse *s = &x86_sse_forms[index];
 
+    // VEX's and EVEX's pp is part of the opcode: its form or none. Map 4's 66 is the operand size of v16 forms.
+    if(d->vex)
+    {
+        d->operand_prefix = d->rep = d->repne = false;
+        return s->forms[d->vex_pp];
+    }
+
     // An MMX or SSE opcode has no form for an F3 or F2 prefix it does not list.
     if(s->forms[1] && ((d->rep && !s->forms[2]) || (d->repne && !s->forms[3]))) return NULL;
 
@@ -633,7 +642,7 @@ static void put_operand(decoder *d, out_text *o, const char *op, int other_size,
             }
 
             // EVEX.b: one element broadcast to every one of the operand's.
-            if(d->evex && d->evex_b)
+            if(d->evex && !d->apx && d->evex_b)
             {
                 if(kind != 'W' || !d->broadcast)
                 {
@@ -649,7 +658,7 @@ static void put_operand(decoder *d, out_text *o, const char *op, int other_size,
             put_memory(d, o, bytes, bytes != other_size, out);
             return;
         case 'M':
-            if(d->evex && d->evex_b) d->failed = true;
+            if(d->evex && !d->apx && d->evex_b) d->failed = true;
 
             put_memory(d, o, bytes, bytes && bytes != other_size, out);
             return;
@@ -706,7 +715,7 @@ static void put_operand(decoder *d, out_text *o, const char *op, int other_size,
         case 'K':
             // VSIB memory, with dword (Kd) or qword (Kq) indices: the elements are dwords without VEX.W, qwords with
             // it, and dword indices of qwords fill only an XMM register.
-            if(!d->has_sib || d->address_size == 16 || (d->evex && d->evex_b))
+            if(!d->has_sib || d->address_size == 16 || (d->evex && !d->apx && d->evex_b))
             {
                 d->failed = true;
                 return;
@@ -917,7 +926,7 @@ static bool look_up(decoder *d, entry *e, bool *fpu)
 
         // Maps 1 (0F), 2 (0F 38), 3 (0F 3A), 5 and 6 (AVX-512-FP16). P0's bit 3 and P1's bit 2 are APX's B4 and X4
         // (inverted) in 64-bit code, and clear and set outside it.
-        if(map == 0 || map == 4 || map == 7) return false;
+        if(map == 0 || map == 7 || (map == 4 && d->mode != 64)) return false;
         if(d->mode != 64 && ((p0 & 8) || !(p1 & 4))) return false;
 
         int w = p1 >> 7, r = !(p0 >> 7), x = !(p0 >> 6 & 1), b = !(p0 >> 5 & 1);
@@ -934,6 +943,8 @@ static bool look_up(decoder *d, entry *e, bool *fpu)
         d->aaa      = p2 & 7;
         d->high_reg = !(p0 >> 4 & 1);
         d->high_rm  = x;
+        d->p1       = p1;
+        d->p2       = p2;
         d->r4       = d->mode == 64 && d->high_reg;
         d->b4       = d->mode == 64 && (p0 & 8);
         d->x4       = d->mode == 64 && !(p1 & 4);
@@ -955,6 +966,14 @@ static bool look_up(decoder *d, entry *e, bool *fpu)
         d->opsize         = w && d->mode == 64 ? 64 : 32;
         opcode            = next(d);
         text              = x86_evex[map <= 3 ? map - 1 : map - 2][opcode];
+
+        // APX's map 4: legacy instructions, whose operand size 66 and W choose; P2 is ND, NF and the condition.
+        if(map == 4)
+        {
+            d->apx    = true;
+            d->opsize = w ? 64 : d->vex_pp == 1 ? 16 : 32;
+            text      = x86_apx[opcode];
+        }
     }
     else if(vex || xop)
     {
@@ -1191,6 +1210,38 @@ static void decode_pass(const uint8_t *code, size_t size, uint64_t address, int 
     bool  fpu;
     bool  ok = look_up(&d, &e, &fpu);
 
+    // APX's map 4: the entry's form for ND, NF and the condition; P2's z and L'L are clear, and its low two bits are
+    // ignored but for a condition, as LLVM does.
+    bool nf_mark = false, dfv = false;
+
+    // APX's EVEX forms of VEX instructions: P2 has NF, like map 4's.
+    if(ok && d.evex && has_flag(&e, "apx")) d.apx = true;
+
+    if(ok && d.apx)
+    {
+        char text[160], form[160];
+
+        snprintf(text, sizeof(text), "%s|%s|%s", e.name, e.operands, e.flags);
+        ok = x86_apx_form(text, d.p2 >> 4 & 1, d.p2 >> 2 & 1, d.p2 & 15, form, sizeof(form)) && !(d.p2 & 0xE0);
+
+        if(ok)
+        {
+            split(form, NULL, &e);
+
+            // Choosing the 66 form took it as a mandatory prefix: in map 4 it is the operand size.
+            d.opsize = d.vex_w ? 64 : d.vex_pp == 1 && d.vex_map == 4 ? 16 : 32;
+
+            dfv     = has_flag(&e, "cc");
+            nf_mark = (d.p2 & 4) && !dfv && !has_flag(&e, "cf");
+
+            // Outside map 4, P2's low two bits are clear, as LLVM reads them.
+            if(d.vex_map != 4 && (d.p2 & 3)) ok = false;
+
+            // CCMPcc and CTESTcc keep their default flags in vvvv.
+            if(dfv) d.vvvv = 0;
+        }
+    }
+
     // sw: VEX.W swaps the last two operands (FMA4, and XOP's which take a register or memory in either place).
     if(ok && d.vex && d.vex_w && has_flag(&e, "sw"))
     {
@@ -1241,7 +1292,7 @@ static void decode_pass(const uint8_t *code, size_t size, uint64_t address, int 
     // 256 or 512 bits, or 512. Masks: nk takes none, km needs one, nz cannot zero, and zeroing needs a mask.
     bool rounding = false;
 
-    if(ok && d.evex)
+    if(ok && d.evex && !d.apx)
     {
         if(d.evex_b && (d.modrm >> 6) == 3)
         {
@@ -1344,6 +1395,7 @@ static void decode_pass(const uint8_t *code, size_t size, uint64_t address, int 
                            !strncmp(name, "OUTS", 4));
 
     if(d.lock) put(&o, "LOCK ");
+    if(nf_mark) put(&o, "{NF} ");
 
     if(string && (d.rep || d.repne))
     {
@@ -1390,6 +1442,25 @@ static void decode_pass(const uint8_t *code, size_t size, uint64_t address, int 
 
         if(name_length >= 8) put(&o, " ");
 
+        // CCMPcc's and CTESTcc's default flags: vvvv's bits, as they are, OF SF ZF CF.
+        if(dfv)
+        {
+            static const char *const names[] = {"CF", "ZF", "SF", "OF"};
+            unsigned                 bits    = d.p1 >> 3 & 15;
+            bool                     any     = false;
+
+            put(&o, "{DFV=");
+
+            for(int bit = 3; bit >= 0; bit--)
+                if(bits >> bit & 1)
+                {
+                    put(&o, "%s%s", any ? "," : "", names[bit]);
+                    any = true;
+                }
+
+            put(&o, "} ");
+        }
+
         // Immediates come after the ModRM bytes, in operand order: decode them all now.
         bool first = true;
 
@@ -1410,7 +1481,7 @@ static void decode_pass(const uint8_t *code, size_t size, uint64_t address, int 
             put_operand(&d, &o, operands[i], register_bytes, out);
 
             // The opmask, and zeroing, follow the destination.
-            if(first && d.evex && (d.aaa || d.evex_z)) put(&o, "{K%d}%s", d.aaa, d.evex_z ? "{Z}" : "");
+            if(first && d.evex && !d.apx && (d.aaa || d.evex_z)) put(&o, "{K%d}%s", d.aaa, d.evex_z ? "{Z}" : "");
 
             first = false;
         }

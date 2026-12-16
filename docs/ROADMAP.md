@@ -384,8 +384,8 @@ procedure in [FreeDOS-based programs](#freedos-based-programs). This applies to 
       SHA512, SM3, SM4, CMPccXADD), in the disassembler and the assembler
 - [x] `DEBUG`: AMD's FMA4, XOP, TBM and LWP, AVX-512 (EVEX) with AVX-512-FP16, AVX-512-BF16 and AVX10.2, and AMX,
       in the disassembler and the assembler (D064)
-- [ ] `DEBUG`: APX (REX2, and the EVEX forms of legacy and VEX instructions with R16 to R31), in the disassembler and
-      the assembler
+- [x] `DEBUG`: APX (REX2, and the EVEX forms of legacy and VEX instructions with R16 to R31), in the disassembler and
+      the assembler (D065)
 - [x] `SUBST`: SUBST drives in the kernel, seen by every program, refused by the disk utilities (D044)
 - [x] `REPLACE`
 - [x] `CHOICE`

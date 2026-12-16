@@ -25,6 +25,7 @@ set(lib "${CMAKE_CURRENT_SOURCE_DIR}/../../lib")
 
 add_executable(debug
     debug.c
+    "${lib}/x86/src/apx.c"
     "${lib}/x86/src/assemble.c"
     "${lib}/x86/src/decode.c"
     "${lib}/x86/src/tables.c"

@@ -41,6 +41,11 @@
  * broadcasts from memory; er rounding and sae suppressing exceptions with EVEX.b between registers; nk no opmask, km
  * one needed, nz no zeroing; l0 128 bits only, ly 256 or 512, lz 512; e1 to e8 disp8*N's N when it is the element's
  * size rather than the memory operand's; l1 VEX.L set (VEX).
+ *
+ * APX's map 4 (x86_apx) is in the legacy notation; its flags: nd a new data destination (VEX.vvvv) with EVEX.ND, nd1
+ * ND needed (PUSH2, POP2), nf no flags with EVEX.NF, zu ND making SETZUcc and IMULZU, cf CMOVcc's CFCMOVcc forms, cc
+ * CCMPcc and CTESTcc (condition in P2, default flags in vvvv), v16 a 66 form that is the 16-bit one. apx marks EVEX
+ * forms of VEX instructions whose P2 is APX's (NF, no disp8*N).
  */
 
 #ifndef DOS64_X86_TABLES_H
@@ -74,6 +79,14 @@ extern const char *const x86_vex_only[3][256];  ///< VEX maps 1 (0F), 2 (0F 38) 
 extern const char *const x86_xop[3][256];       ///< AMD's XOP maps 8, 9 and 10.
 extern const char *const x86_evex[5][256];      ///< EVEX maps 1, 2, 3, 5 and 6.
 extern const char *const x86_wforms[][2];       ///< "&n": entry n's forms with VEX.W or EVEX.W clear and set.
+extern const char *const x86_apx[256];          ///< APX's EVEX map 4.
+
+/**
+ * A map-4 entry's form for EVEX.ND, NF and the condition (P2's low four bits, for CCMPcc and CTESTcc), as
+ * "NAME|OPERANDS|FLAGS" in @p out: ND's new data destination first, ZU names, CFCMOVcc, the condition in the name.
+ * False when the entry has no such form.
+ */
+bool x86_apx_form(const char *entry, bool nd, bool nf, int condition, char *out, size_t size);
 
 /**
  * The VEX form of a legacy SSE entry: V before the name and, where the instruction takes one, VEX.vvvv's register

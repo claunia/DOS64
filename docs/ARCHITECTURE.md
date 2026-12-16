@@ -1292,3 +1292,21 @@ random encodings, and every decoded form is assembled back. Where LLVM differs f
 manuals: EVEX.L'L 11 without rounding is no instruction, EVEX.W is honoured outside 64-bit code, the store forms of
 AVX10.2's VMOVD and VMOVW write to ModRM.rm. Xeon Phi's AVX-512ER, PF, 4FMAPS and 4VNNIW are left out, and APX's EVEX
 forms of legacy and VEX instructions come with APX.
+
+### D065: DEBUG writes APX's instructions as LLVM does, and reads their encodings as Intel's specification gives them
+
+2026-12-16. APX adds R16 to R31, REX2 for legacy instructions and EVEX forms of them (map 4) with a new data
+destination (ND), without flags (NF), and CCMPcc, CTESTcc, CFCMOVcc, SETZUcc, IMULZU, PUSH2 and POP2. DEBUG writes the
+new destination as the first operand, `ADD RBX,RDX,RCX`, NF as `{NF}` before the mnemonic, and CCMPcc's and CTESTcc's
+default flags as `{DFV=OF,SF}` after it, as LLVM does; the assembler takes the same and uses REX2 or EVEX only when a
+register above 15, a new destination, `{NF}` or an instruction of APX's own needs it. Map 4's entries are in the legacy
+notation with flags for what ND, NF and the condition do (`lib/x86/src/apx.c` gives an entry's form for them, for the
+decoder and the assembler alike); the EVEX forms of VEX instructions on general and opmask registers are in the EVEX
+table, flagged `apx`.
+
+Their forms were surveyed from LLVM's disassembler as AVX-512's were (D064) and checked against it, and REX2's limits
+against GNU objdump. Where LLVM is more lenient than Intel's specification DEBUG follows the specification: REX2 takes
+no Jcc, moffs MOV, LOOP, relative call or jump, nor MOV to or from CR and DR; map 4 takes F3 and F2 only where they
+choose another instruction; a SIB base 101 with mod 00 is no base even with B4; B4 is not a vector register's fifth bit,
+and rounding takes no clear P1 bit 2 (AVX10.2's 256-bit rounding, which its final version leaves out). DEBUG shows no
+memory value for an address made with R16 to R31, which it does not keep.

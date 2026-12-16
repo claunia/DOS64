@@ -499,8 +499,11 @@ typedef struct
     bool vsib;       ///< The memory operand takes a vector of indices.
     bool force_sib;  ///< The memory operand needs a SIB byte (AMX's tile loads and stores).
 
-    // APX's fifth bits of the index and of ModRM.rm or the base; high_reg below is ModRM.reg's.
+    // APX's fifth bits of the index and of ModRM.rm or the base; high_reg below is ModRM.reg's. Map 4's P2: ND in b,
+    // NF in aaa, or the condition of CCMPcc and CTESTcc.
     bool x4, b4;
+    bool apx;
+    int  condition;  ///< -1 when P2 has no condition.
 
     // EVEX, with the VEX fields above.
     bool     evex;
@@ -798,7 +801,7 @@ static bool use_memory(encoding *e, const operand *o)
     }
 
     // RBP and R13 need a displacement. EVEX's disp8 counts in units of N.
-    int n = e->evex && e->disp8_n > 1 ? e->disp8_n : 1;
+    int n = e->evex && !e->apx && e->disp8_n > 1 ? e->disp8_n : 1;
 
     if(!o->displacement && (base & 7) != 5)
         e->mod = 0;
@@ -1228,7 +1231,10 @@ static size_t emit(encoding *e, uint64_t address, uint8_t *out)
         bytes[n++] = 0x62;
         bytes[n++] = (uint8_t)(!r << 7 | !x << 6 | !b << 5 | !e->high_reg << 4 | e->b4 << 3 | e->vex_map);
         bytes[n++] = (uint8_t)(w << 7 | (~e->vvvv & 15) << 3 | !e->x4 << 2 | e->vex_pp);
-        bytes[n++] = (uint8_t)(e->zero << 7 | (e->vex_l & 3) << 5 | e->b << 4 | !(e->vvvv & 16) << 3 | e->aaa);
+        if(e->apx && e->condition >= 0)
+            bytes[n++] = (uint8_t)(e->condition & 15);
+        else
+            bytes[n++] = (uint8_t)(e->zero << 7 | (e->vex_l & 3) << 5 | e->b << 4 | !(e->vvvv & 16) << 3 | e->aaa);
         bytes[n++] = e->opcode[e->opcode_length - 1];
     }
     else if(e->vex)
@@ -1357,6 +1363,9 @@ typedef struct
     bool        vex;     ///< A VEX instruction, of this map; prefix is then its pp.
     bool        evex;    ///< An EVEX one, as VEX.
     int         vex_map;
+    bool        apx;  ///< APX's map 4, with EVEX.ND, NF and the condition of CCMPcc and CTESTcc.
+    bool        nd, nf;
+    int         condition;
 } candidate;
 
 typedef struct
@@ -1377,6 +1386,9 @@ typedef struct
     int  rounding;  ///< -1 for none, 0 to 3 {RN-SAE} to {RZ-SAE}, 4 {SAE}.
     bool broadcast;
     bool evex_pass;  ///< The candidates being tried are EVEX's.
+    bool apx_pass;   ///< They are APX's map 4.
+    bool nf;         ///< {NF} came before the mnemonic.
+    int  dfv;        ///< {DFV=...}'s flags, OF SF ZF CF, or -1.
 } search;
 
 /** Splits "NAME|OPERANDS|FLAGS". */
@@ -1548,6 +1560,21 @@ static void try_written(search *s, const candidate *c)
 
     if(!c->evex && (s->mask || s->zero || rounding || s->broadcast)) return;
 
+    // APX's {NF} and {DFV=...} need map 4's instructions that take them; CFCMOVcc and CCMPcc carry NF themselves.
+    // APX's EVEX forms of VEX instructions (apx) take NF where they have it (nf).
+    bool apx_entry = c->apx || (c->evex && strstr(flags, "apx"));
+
+    if(apx_entry)
+    {
+        bool own_nf = strstr(flags, "cc") || strstr(flags, "cf");
+
+        if(s->mode != 64 || s->mask || s->zero || rounding || s->broadcast) return;
+        if(c->apx ? (own_nf ? s->nf : s->nf != c->nf) : s->nf && !strstr(flags, "nf")) return;
+        if(!strstr(flags, "cc") && s->dfv >= 0) return;
+    }
+    else if(s->nf || s->dfv >= 0)
+        return;
+
     if(c->evex)
     {
         if(s->mask && strstr(flags, "nk")) return;
@@ -1582,8 +1609,14 @@ static void try_written(search *s, const candidate *c)
         if(c->vex && (strstr(flags, "w0") || strstr(flags, "sw")) && opsize == 64) continue;
         if(rex_w == 0 && opsize == 64) continue;
 
-        // An SSE form with a 66 prefix has no operand size of its own, nor have VEX instructions 16-bit ones.
-        if((c->prefix == 0x66 || c->vex) && opsize == 16) continue;
+        // An SSE form with a 66 prefix has no operand size of its own, nor have VEX instructions 16-bit ones; map 4's
+        // 66 forms of v-sized entries are their 16-bit forms.
+        if(c->apx)
+        {
+            if((strstr(flags, "v16") != NULL) != (opsize == 16)) continue;
+        }
+        else if((c->prefix == 0x66 || c->vex) && opsize == 16)
+            continue;
 
         // EVEX: each vector length the entry takes, or the rounding in EVEX.L'L; {SAE} leaves it 0. Others: one pass.
         int first = -1, last = -1;
@@ -1594,6 +1627,7 @@ static void try_written(search *s, const candidate *c)
             last  = strstr(flags, "l0") ? 0 : 2;
 
             if(rounding) first = last = s->rounding == 4 ? 0 : s->rounding;
+            if(apx_entry) first = last = 0;
         }
 
         for(int ll = first; ll <= last; ll++)
@@ -1622,6 +1656,27 @@ static void try_written(search *s, const candidate *c)
             e.zero      = s->zero;
             e.b         = s->rounding >= 0;
             e.element   = element;
+            e.apx       = apx_entry;
+            e.condition = -1;
+
+            if(apx_entry && !c->apx)
+            {
+                e.b   = false;
+                e.aaa = s->nf ? 4 : 0;
+            }
+
+            // Map 4's P2: ND and NF, or the condition, with the default flags in vvvv as they are.
+            if(c->apx)
+            {
+                e.b   = c->nd;
+                e.aaa = c->nf ? 4 : 0;
+
+                if(strstr(flags, "cc"))
+                {
+                    e.condition = c->condition;
+                    e.vvvv      = ~(s->dfv < 0 ? 0 : s->dfv) & 15;
+                }
+            }
             e.broadcast = strstr(flags, "bw") ? (e.w ? 8 : 4) : broadcast;
 
             // l1: VEX.L must be set, which no operand says (the opmask instructions of two sources).
@@ -1852,6 +1907,42 @@ static void try_vex_form(search *s, const char *text, int map, int opcode, int p
         text = vexed;
     }
 
+    // APX's map 4: each form for ND, NF and the condition.
+    if(s->apx_pass)
+    {
+        for(int nd = 0; nd < 2; nd++)
+            for(int nf = 0; nf < 2; nf++)
+                for(int condition = 0; condition < 16; condition++)
+                {
+                    char apx_text[160];
+
+                    if(condition && !strstr(text, "|cc")) break;
+                    if(!x86_apx_form(text, nd, nf, condition | (nf ? 4 : 0), apx_text, sizeof(apx_text))) continue;
+                    if(strstr(apx_text, "|cc") && (condition & 4) != (nf ? 4 : 0)) continue;
+
+                    candidate c = {.text          = apx_text,
+                                   .opcode        = {(uint8_t)opcode},
+                                   .opcode_length = 1,
+                                   .prefix        = prefix,
+                                   .reg           = reg,
+                                   .modrm         = modrm >= 0              ? modrm
+                                                    : form == 2 && reg >= 0 ? 0xC0 | reg << 3
+                                                                            : -1,
+                                   .form          = form,
+                                   .vex           = true,
+                                   .evex          = true,
+                                   .vex_map       = 4,
+                                   .apx           = true,
+                                   .nd            = nd,
+                                   .nf            = nf,
+                                   .condition     = condition | (nf ? 4 : 0)};
+
+                    try_candidate(s, &c);
+                }
+
+        return;
+    }
+
     candidate c = {.text          = text,
                    .opcode        = {(uint8_t)opcode},
                    .opcode_length = 1,
@@ -1950,6 +2041,18 @@ static void try_all_vex(search *s)
         }
 }
 
+/** APX's map 4, in 64-bit code: legacy instructions with a new data destination, without flags, CCMPcc and the rest. */
+static void try_all_apx(search *s)
+{
+    if(s->mode != 64) return;
+
+    s->apx_pass = true;
+
+    for(int op = 0; op < 256; op++) try_vex_entry(s, x86_apx[op], 4, op, 0, false);
+
+    s->apx_pass = false;
+}
+
 /** The EVEX instructions, tried only when nothing shorter fits, as their marks or registers need them. */
 static void try_all_evex(search *s)
 {
@@ -2023,6 +2126,7 @@ static void try_all(search *s)
     try_entry(s, "PAUSE|", pause, 1, 0xF3);
 
     if(!s->best_length) try_all_evex(s);
+    if(!s->best_length) try_all_apx(s);
 }
 
 // ----- DB, DW, DD, DQ
@@ -2116,7 +2220,14 @@ size_t x86_assemble(const char *text, uint64_t address, int mode, uint8_t *out, 
 
     upper(p);
 
-    search s = {.mode = mode, .address = address};
+    search s = {.mode = mode, .address = address, .dfv = -1};
+
+    // APX's {NF}: no flags.
+    if(!strncmp(p, "{NF}", 4))
+    {
+        s.nf = true;
+        p    = trim(p + 4);
+    }
 
     // Prefixes written before the instruction.
     for(;;)
@@ -2201,6 +2312,34 @@ size_t x86_assemble(const char *text, uint64_t address, int mode, uint8_t *out, 
     operand operands[5];
     int     count = 0;
     char   *rest  = trim(p);
+
+    // CCMPcc's and CTESTcc's default flags: {DFV=OF,SF,ZF,CF}, any of them.
+    if(!strncmp(rest, "{DFV=", 5))
+    {
+        char *close = strchr(rest, '}');
+
+        if(!close) return 0;
+
+        *close = '\0';
+        s.dfv  = 0;
+
+        for(char *flag = strtok(rest + 5, ","); flag; flag = strtok(NULL, ","))
+        {
+            static const char *const names[] = {"CF", "ZF", "SF", "OF"};
+            int                      bit     = -1;
+
+            flag = trim(flag);
+
+            for(int i = 0; i < 4; i++)
+                if(!strcmp(flag, names[i])) bit = i;
+
+            if(bit < 0) return 0;
+
+            s.dfv |= 1 << bit;
+        }
+
+        rest = trim(close + 1);
+    }
 
     // SHORT and NEAR are hints DEBUG takes; the shortest form is chosen anyway.
     if(!strncmp(rest, "SHORT ", 6)) rest = trim(rest + 6);

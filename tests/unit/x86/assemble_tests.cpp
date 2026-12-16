@@ -205,6 +205,16 @@ TEST(X86Assemble, Avx)
     EXPECT_TRUE(assemble(64, "MOV AH,R16B").empty());
     EXPECT_TRUE(assemble(32, "ADD R16,R17").empty());
 
+    // APX's map 4: a new data destination, no flags, CCMPcc's default flags; plain forms stay legacy.
+    EXPECT_EQ(assemble(64, "ADD RBX,RDX,RCX"), (std::vector<uint8_t>{0x62, 0xF4, 0xE4, 0x18, 0x01, 0xCA}));
+    EXPECT_EQ(assemble(64, "{NF} ADD EDX,ECX"), (std::vector<uint8_t>{0x62, 0xF4, 0x7C, 0x0C, 0x01, 0xCA}));
+    EXPECT_EQ(assemble(64, "CTESTL {DFV=CF} EDX,08070605"),
+              (std::vector<uint8_t>{0x62, 0xF4, 0x0C, 0x0C, 0xF7, 0xC2, 0x05, 0x06, 0x07, 0x08}));
+    EXPECT_EQ(assemble(64, "PUSH2 RBX,RDX"), (std::vector<uint8_t>{0x62, 0xF4, 0x64, 0x18, 0xFF, 0xF2}));
+    EXPECT_EQ(assemble(64, "{NF} ANDN ECX,EAX,EDX"), (std::vector<uint8_t>{0x62, 0xF2, 0x7C, 0x0C, 0xF2, 0xCA}));
+    EXPECT_EQ(assemble(64, "ADD EDX,ECX"), (std::vector<uint8_t>{0x01, 0xCA}));
+    EXPECT_TRUE(assemble(64, "{NF} ADC EDX,ECX").empty());
+
     // VEX.W chooses forms outside 64-bit code too.
     EXPECT_EQ(assemble(32, "VPSRLVQ XMM1,XMM2,XMM3"), (std::vector<uint8_t>{0xC4, 0xE2, 0xE9, 0x45, 0xCB}));
     EXPECT_EQ(round_trip(32, "VPSRLVQ XMM1,XMM2,XMM3"), "VPSRLVQ XMM1,XMM2,XMM3");
