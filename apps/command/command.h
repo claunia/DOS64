@@ -193,6 +193,7 @@ extern const builtin system_builtins[];
 extern const builtin text_builtins[];
 extern const builtin misc_builtins[];
 extern const builtin input_builtins[];
+extern const builtin draw_builtins[];
 
 /** User-defined functions: the definition of one, and calling one; false when there is none of that name. */
 const char *user_function_find(const char *name, size_t length);

@@ -31,6 +31,7 @@ add_executable(command
     copy.c
     descriptions.c
     dir.c
+    drawcmds.c
     dirs.c
     envcmds.c
     environment.c
@@ -50,6 +51,7 @@ add_executable(command
     textcmds.c
     variables.c
     "${shell_library}/src/alias.c"
+    "${shell_library}/src/boxes.c"
     "${shell_library}/src/colors.c"
     "${shell_library}/src/condition.c"
     "${shell_library}/src/descript.c"
