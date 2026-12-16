@@ -21,16 +21,20 @@
  * @brief COMMAND.COM's command line input: 4DOS's editing keys and history, drawn on the screen.
  *
  * Keys are read raw, one at a time, and lib/shell's editor does what each does; the line is drawn again from where
- * the prompt left the cursor, allowing for lines that wrap and screens that scroll. When the input is not the
+ * the prompt left the cursor, allowing for lines that wrap and screens that scroll. Tab completes file names, and
+ * variable names after a %; at the start of a line, only programs and directories. When the input is not the
  * keyboard, the console's own line input reads it.
  */
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <unistd.h>
 
 #include <dos64/dos64.h>
 #include <shell/edit.h>
+#include <shell/select.h>
 
 #include "command.h"
 
@@ -91,6 +95,193 @@ static void cursor_shape(void)
         dos64_video_cursor_shape(0, 15, 0);
     else
         dos64_video_cursor_shape(13, 14, 0);
+}
+
+// ----- Filename completion
+
+typedef struct
+{
+    bool   active;
+    size_t start, end;  ///< The span of the line the matches go in.
+    char   directory[PATH_BYTES];
+    char **names;
+    size_t count, capacity;
+    long   index;
+} completion;
+
+static completion matches;
+
+static void completion_end(void)
+{
+    for(size_t i = 0; i < matches.count; i++) free(matches.names[i]);
+
+    free(matches.names);
+    matches = (completion){0};
+}
+
+static bool add_match(const char *name)
+{
+    if(matches.count == matches.capacity)
+    {
+        size_t capacity = matches.capacity ? matches.capacity * 2 : 64;
+        char **grown    = realloc(matches.names, capacity * sizeof(*grown));
+
+        if(!grown) return false;
+
+        matches.names    = grown;
+        matches.capacity = capacity;
+    }
+
+    if(!(matches.names[matches.count] = strdup(name))) return false;
+
+    matches.count++;
+    return true;
+}
+
+static int by_name(const void *a, const void *b) { return strcasecmp(*(char *const *)a, *(char *const *)b); }
+
+static bool is_program(const char *name)
+{
+    const char *dot = strrchr(name, '.');
+
+    return dot && (!strcasecmp(dot, ".COM") || !strcasecmp(dot, ".EXE") || !strcasecmp(dot, ".BTM") ||
+                   !strcasecmp(dot, ".BAT"));
+}
+
+/** Gathers what the word before the cursor completes to: file names, or variable names after a %. */
+static bool completion_start(void)
+{
+    size_t start  = editor.cursor;
+    bool   quoted = false;
+
+    // The word: back to a blank outside quotes, or to a ; in an include list.
+    for(size_t i = 0; i < editor.cursor; i++)
+        if(editor.text[i] == '"') quoted = !quoted;
+
+    while(start && (quoted || (editor.text[start - 1] != ' ' && editor.text[start - 1] != '\t')) &&
+          editor.text[start - 1] != ';')
+    {
+        if(editor.text[start - 1] == '"')
+        {
+            if(quoted) break;
+
+            quoted = true;
+        }
+
+        start--;
+    }
+
+    char word[PATH_BYTES];
+    bool first = true;
+
+    snprintf(word, sizeof(word), "%.*s", (int)(editor.cursor - start), editor.text + start);
+
+    for(size_t i = 0; i < start; i++)
+        if(editor.text[i] != ' ' && editor.text[i] != '\t' && editor.text[i] != '@') first = false;
+
+    // Quotes around the word are not part of what it matches.
+    char   unquoted[PATH_BYTES];
+    size_t n = 0;
+
+    for(const char *p = word; *p && n + 1 < sizeof(unquoted); p++)
+        if(*p != '"') unquoted[n++] = *p;
+
+    unquoted[n] = '\0';
+    matches     = (completion){.active = true, .start = start, .end = editor.cursor, .index = -1};
+
+    if(unquoted[0] == '%')
+    {
+        // Variable names.
+        for(int i = 0; i < env_count(); i++)
+        {
+            const char *entry  = env_entry(i);
+            size_t      length = strcspn(entry, "=");
+            char        name[PATH_BYTES];
+
+            snprintf(name, sizeof(name), "%%%.*s", (int)length, entry);
+
+            if(!strncasecmp(name, unquoted, strlen(unquoted))) add_match(name);
+        }
+    }
+    else
+    {
+        const char *slash = strrchr(unquoted, '\\');
+        const char *name  = slash ? slash + 1 : (unquoted[0] && unquoted[1] == ':' ? unquoted + 2 : unquoted);
+        char        pattern[PATH_BYTES], search[PATH_BYTES + 2];
+
+        snprintf(matches.directory, sizeof(matches.directory), "%.*s", (int)(name - unquoted), unquoted);
+        snprintf(pattern, sizeof(pattern), "%s%s", name, shell_has_wildcards(name) ? "" : "*");
+        snprintf(search, sizeof(search), "%s*", matches.directory);
+
+        dos64_find_data data;
+        int64_t         handle = dos64_find_first(search, DOS64_ATTR_DIRECTORY | DOS64_ATTR_READ_ONLY, &data);
+
+        if(handle >= 0)
+        {
+            do
+            {
+                bool directory = data.info.attributes & DOS64_ATTR_DIRECTORY;
+
+                if(!strcmp(data.name, ".") || !strcmp(data.name, "..")) continue;
+                if(!shell_wildcard(pattern, data.name)) continue;
+
+                // At the start of a line, only what can be run, and directories to change to.
+                if(first && !directory && !is_program(data.name)) continue;
+
+                char shown[PATH_BYTES];
+
+                snprintf(shown, sizeof(shown), "%s%s", data.name, directory && first ? "\\" : "");
+                add_match(shown);
+            } while(dos64_find_next(handle, &data) >= 0);
+
+            dos64_find_close(handle);
+        }
+    }
+
+    if(!matches.count)
+    {
+        completion_end();
+        return false;
+    }
+
+    qsort(matches.names, matches.count, sizeof(char *), by_name);
+
+    return true;
+}
+
+/** Shows the match @p step on from the one shown; false at either end. */
+static bool completion_step(int step)
+{
+    if(!matches.active && !completion_start()) return false;
+
+    long next = matches.index + step;
+
+    if(next < 0 || next >= (long)matches.count) return false;
+
+    char text[PATH_BYTES * 2];
+    bool blank = strpbrk(matches.directory, " &^|<>") || strpbrk(matches.names[next], " &^|<>");
+
+    snprintf(text, sizeof(text), "%s%s%s%s", blank ? "\"" : "", matches.directory, matches.names[next],
+             blank ? "\"" : "");
+
+    if(!shell_editor_replace(&editor, matches.start, matches.end, text)) return false;
+
+    matches.end   = editor.cursor;
+    matches.index = next;
+
+    return true;
+}
+
+/** F10: keeps the name shown and puts the next one after it. */
+static bool completion_keep(void)
+{
+    if(!matches.active || matches.index < 0) return completion_step(1);
+
+    if(!shell_editor_replace(&editor, matches.end, matches.end, " ")) return false;
+
+    matches.start = matches.end = editor.cursor;
+
+    return completion_step(1);
 }
 
 /** The action of a key: a character, or 0 and a scan code. False for keys without one. */
@@ -227,8 +418,20 @@ bool read_command_line(char *out, size_t size)
         }
         else if(c == 3)
             done = cancelled = true;
+        else if(c == '\t' || scan == 0x0F || scan == 0x42 || scan == 0x43 || scan == 0x44)
+        {
+            // Tab or F9 the next name, Shift-Tab or F8 the one before, F10 keeps one and goes on.
+            if(scan == 0x44)
+                completion_keep();
+            else
+                completion_step(scan == 0x0F || scan == 0x42 ? -1 : 1);
+
+            draw(&s);
+            continue;
+        }
         else if(action_of(c, scan, &action))
         {
+            completion_end();
             shell_editor_do(&editor, action, (char)c);
 
             if(action == SHELL_EDIT_INSERT) cursor_shape();
@@ -237,6 +440,7 @@ bool read_command_line(char *out, size_t size)
         }
     }
 
+    completion_end();
     dos64_console_mode(old_mode > 0 ? DOS64_CONSOLE_RAW : 0);
     dos64_video_cursor_shape(13, 14, 0);
 
