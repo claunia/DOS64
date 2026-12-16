@@ -24,6 +24,9 @@
  * More Info and Exit, and how much is done along the bottom. The surface scan draws a map of the clusters, each
  * block yellow once read, used, partly used, unused or bad. Bright backgrounds replace blinking while ScanDisk runs,
  * as its colours need them.
+ *
+ * Each problem that can be repaired is shown as it is found, with Fix It, More Info and Don't Fix, unless /AUTOFIX;
+ * before the first repair ScanDisk offers to keep undo information on another drive.
  */
 
 #include <stdio.h>
@@ -256,6 +259,140 @@ static const unsigned area_weight[FS_AREA_COUNT] = {2, 8, 70, 5, 15};
 static void on_problem(void *context, fs_check_area area, const char *path, const char *text)
 { job_problem(((ui *)context)->job, area, path, text); }
 
+/** Breaks the lines of @p text longer than @p width at a blank or a backslash, into @p out. */
+static void wrap(const char *text, char *out, size_t size, int width)
+{
+    size_t n = 0;
+
+    while(*text && n + 2 < size)
+    {
+        size_t length = strcspn(text, "\n");
+
+        while((int)length > width)
+        {
+            int cut = width;
+
+            while(cut > width / 2 && text[cut - 1] != ' ' && text[cut - 1] != '\\') cut--;
+
+            if(cut <= width / 2) cut = width;
+
+            for(int i = 0; i < cut && n + 2 < size; i++) out[n++] = text[i];
+
+            out[n++] = '\n';
+            text += cut;
+            length -= (size_t)cut;
+
+            while(*text == ' ')
+            {
+                text++;
+                length--;
+            }
+        }
+
+        for(size_t i = 0; i < length && n + 2 < size; i++) out[n++] = text[i];
+
+        text += length;
+
+        if(*text == '\n') out[n++] = *text++;
+    }
+
+    out[n] = '\0';
+}
+
+/** Before the first repair: whether to keep undo information, and on which drive. */
+static void ask_undo(ui *u)
+{
+    scan_job *job = u->job;
+    char      letters[3], buttons[64] = "", text[300];
+    int       count = undo_drives(job, letters, 3);
+
+    job->undo_asked = true;
+
+    if(!count)
+    {
+        snprintf(text, sizeof(text),
+                 "ScanDisk cannot keep undo information for drive %c:,\n"
+                 "there is no other drive it can write it to.",
+                 job->letter);
+        tui_message(&u->screen, "ScanDisk Undo", text, "OK", false);
+        return;
+    }
+
+    for(int i = 0; i < count; i++)
+    {
+        size_t n = strlen(buttons);
+
+        snprintf(buttons + n, sizeof(buttons) - n, "Drive &%c:|", letters[i]);
+    }
+
+    strcat(buttons, "&Skip Undo");
+    snprintf(text, sizeof(text),
+             "Do you want to save undo information, so that you can\n"
+             "undo the repairs ScanDisk makes to drive %c:?\n\n"
+             "It goes in %s, in the root of the drive you choose.\n"
+             "SCANDISK /UNDO writes back what the repairs changed.",
+             job->letter, UNDO_NAME);
+
+    int choice = tui_message(&u->screen, "ScanDisk Undo", text, buttons, false);
+
+    if(choice >= 0 && choice < count && !undo_open(job, letters[choice]))
+    {
+        snprintf(text, sizeof(text),
+                 "ScanDisk could not create %c:\\%s.\n"
+                 "It will go on without undo information.",
+                 letters[choice], UNDO_NAME);
+        tui_message(&u->screen, "ScanDisk Undo", text, "OK", true);
+    }
+}
+
+/** A problem that can be repaired: Fix It, the other fix when there is one, More Info, Don't Fix. */
+static fs_fix_choice fix_dialog(ui *u, fs_check_area area, const char *path, const char *problem, const char *fix,
+                                const char *other)
+{
+    char what[400], text[900], wrapped[1000];
+
+    job_describe(u->job, path, problem, what, sizeof(what));
+
+    if(other)
+        snprintf(text, sizeof(text), "ScanDisk found a problem on drive %c:\n\n%s.\n\nFix It: %s.\nOther Fix: %s.",
+                 u->job->letter, what, fix, other);
+    else
+        snprintf(text, sizeof(text), "ScanDisk found a problem on drive %c:\n\n%s.\n\nFix It: %s.", u->job->letter,
+                 what, fix);
+
+    wrap(text, wrapped, sizeof(wrapped), 64);
+
+    for(;;)
+    {
+        int choice =
+            tui_message(&u->screen, "Problem Found", wrapped,
+                        other ? "&Fix It|&Other Fix|&More Info|&Don't Fix" : "&Fix It|&More Info|&Don't Fix", false);
+
+        if(choice == 0) return FS_FIX_REPAIR;
+
+        if(other && choice == 1) return FS_FIX_OTHER;
+
+        if(choice != (other ? 2 : 1)) return FS_FIX_SKIP;
+
+        tui_message(&u->screen, "More Info", area_help[area], "OK", false);
+    }
+}
+
+static fs_fix_choice on_fix(void *context, fs_check_area area, const char *path, const char *problem, const char *fix,
+                            const char *other)
+{
+    ui           *u   = context;
+    scan_job     *job = u->job;
+    fs_fix_choice choice =
+        u->options->autofix ? job_autofix(job, area, other) : fix_dialog(u, area, path, problem, fix, other);
+
+    // /AUTOFIX keeps no undo information, as MS-DOS ScanDisk's did not.
+    if(choice != FS_FIX_SKIP && !job->undo_asked && !u->options->autofix) ask_undo(u);
+
+    job_fixed(job, choice);
+    return choice;
+}
+
 static bool on_progress(void *context, fs_check_area area, uint64_t done, uint64_t total)
 {
     ui *u = context;
@@ -441,23 +578,17 @@ static int surface_scan(ui *u)
     draw_progress(u);
     tui_flush(s);
 
+    u->state[SURFACE_AREA] = 2;
+    surface_done(u->job, &state, !result);
+
+    // What files had in the clusters that cannot be read is moved, and they are marked bad.
     if(!result && state.bad_found)
     {
-        char text[160];
+        fs_check_callbacks callbacks = {.problem = on_problem, .fix = on_fix, .context = u};
 
-        snprintf(text, sizeof(text),
-                 "ScanDisk found %u clusters on drive %c: that cannot be read.\n"
-                 "This version of ScanDisk cannot mark them bad yet.",
-                 state.bad_found, u->job->letter);
-        tui_message(s, "Surface Scan", text, "OK", true);
-        job_problem(u->job, FS_AREA_FREE_SPACE, "", "has clusters that cannot be read");
-        u->job->report.errors++;
+        job_mark_unreadable(u->job, &callbacks);
     }
 
-    u->state[SURFACE_AREA]   = 2;
-    u->job->surface_scanned  = !result;
-    u->job->surface_clusters = state.surface.clusters;
-    u->job->surface_bad      = state.bad_found;
     free(blocks);
     fs_surface_close(&u->job->device, &state.surface);
     return result;
@@ -511,8 +642,20 @@ int screen_scan(scan_job *job, const scan_options *options)
     u.count      = 3;
     draw_main(&u);
 
-    fs_check_callbacks callbacks = {.problem = on_problem, .progress = on_progress, .context = &u};
-    fs_status          status    = fs_check(&job->device, &job->report, &callbacks);
+    // Repairs need the volume to themselves; it is checked only when it cannot have it.
+    if(!options->check_only && !job_lock(job))
+    {
+        char text[200];
+
+        snprintf(text, sizeof(text),
+                 "Drive %c: is in use, or cannot be written.\n"
+                 "ScanDisk will check it, but it cannot fix what it finds.",
+                 job->letter);
+        tui_message(&u.screen, "ScanDisk", text, "OK", false);
+    }
+
+    fs_check_callbacks callbacks = {.problem = on_problem, .progress = on_progress, .fix = on_fix, .context = &u};
+    fs_status          status    = job_check(job, &callbacks);
     int                result    = 0;
     const char        *failure   = NULL;
 
@@ -554,29 +697,63 @@ int screen_scan(scan_job *job, const scan_options *options)
             u.state[SURFACE_AREA] = 3;
     }
 
+    // The volume is the system's again, and the log can be saved on it.
+    job_unlock(job);
+    undo_close(job);
+
     if(!result)
     {
-        fs_check_report *r = &job->report;
-        char             text[200];
+        fs_check_report *r    = &job->report;
+        uint64_t         left = r->errors > r->fixed ? r->errors - r->fixed : 0;
+        char             text[400];
+        size_t           n;
 
         u.count   = 0;
         u.percent = 100;
         draw_main(&u);
 
-        if(r->errors)
-            snprintf(text, sizeof(text),
-                     "ScanDisk found %llu problem%s on drive %c:.\n"
-                     "This version of ScanDisk cannot repair them yet.\nThe log lists them.",
-                     (unsigned long long)r->errors, r->errors == 1 ? "" : "s", job->letter);
+        if(!r->errors)
+            n = (size_t)snprintf(text, sizeof(text), "ScanDisk did not find any problems on drive %c:.", job->letter);
+        else if(!left)
+            n = (size_t)snprintf(text, sizeof(text), "ScanDisk found and fixed %llu problem%s on drive %c:.",
+                                 (unsigned long long)r->errors, r->errors == 1 ? "" : "s", job->letter);
         else
-            snprintf(text, sizeof(text), "ScanDisk did not find any problems on drive %c:.", job->letter);
+            n = (size_t)snprintf(text, sizeof(text),
+                                 "ScanDisk found %llu problem%s on drive %c:,\nand fixed %llu of them.\n"
+                                 "The log lists them.",
+                                 (unsigned long long)r->errors, r->errors == 1 ? "" : "s", job->letter,
+                                 (unsigned long long)r->fixed);
 
-        while(tui_message(&u.screen, "ScanDisk", text, "&View Log|E&xit", r->errors != 0) == 0) view_log(&u);
+        if(job->undo_path[0] && n < sizeof(text))
+            snprintf(text + n, sizeof(text) - n,
+                     job->undo_failed ? "\n\nThe undo information in %s is not complete."
+                                      : "\n\nSCANDISK /UNDO undoes the repairs, with %s.",
+                     job->undo_path);
 
-        result = r->errors ? 1 : 0;
+        while(tui_message(&u.screen, "ScanDisk", text, "&View Log|E&xit", left != 0) == 0) view_log(&u);
+
+        result = left ? 1 : 0;
     }
 
     dos64_video_blink(1);
     tui_dos64_close(&u.screen);
     return result;
+}
+
+bool screen_ask(const char *title, const char *text, const char *buttons, bool mono)
+{
+    tui_screen screen;
+
+    if(!tui_dos64_open(&screen, mono ? &tui_theme_mono : &tui_theme_dos)) return false;
+
+    tui_fill(&screen, (tui_rect){0, 0, (int)screen.rows, (int)screen.columns}, ' ', mono ? 0x07 : 0x1F);
+
+    char wrapped[1000];
+
+    wrap(text, wrapped, sizeof(wrapped), 64);
+
+    bool first = tui_message(&screen, title, wrapped, buttons, false) == 0;
+
+    tui_dos64_close(&screen);
+    return first;
 }

@@ -773,3 +773,14 @@ system partition at 1 MiB and an 8 MiB EFI System partition at the end of the di
 has `b`: what it writes has each LF as CR LF, and when it reads, CR LF becomes LF. The standard streams are text mode
 too, so a program's redirected output is a DOS text file. `t` in a mode is accepted, and devices keep the
 translation they always had. The POSIX calls `read` and `write` move bytes as they are.
+
+### D041: SCANDISK repairs a locked volume, with its undo file on another drive
+
+2026-12-16. SCANDISK locks the volume before it checks it, unless `/CHECKONLY`, and repairs it through the drive
+IOCTLs (D037) while it is locked; a volume in use is checked only. Before each sector is first changed, what it held
+goes to the undo file `SCANDISK.UND` in the root of another drive the user chooses, as MS-DOS ScanDisk kept its undo
+information on a floppy: a 64-byte header (`DOS64UND`, the version, the sector size, the drive letter, the volume's
+first sector and size on its disk, and when) and then each sector's number and old contents. `SCANDISK /UNDO` writes
+them back to the same volume, locked, after checking it is where it was, and deletes the file. `/AUTOFIX` keeps no undo
+information. The clusters the surface scan cannot read are given to a second check, which moves what files had in
+them and marks them bad.

@@ -296,13 +296,13 @@ procedure in [FreeDOS-based programs](#freedos-based-programs). This applies to 
 - [x] `SCANDISK`: MS-DOS ScanDisk's screens on `lib/tui`: the areas as they are checked, with Pause, More Info and
       Exit; the surface scan's map of the clusters; the results and the log; a report instead when the output is
       redirected
-- [ ] `SCANDISK`: FAT repairs in `fs_check`, each problem in MS-DOS ScanDisk's dialog (Fix It, Don't Fix, More
+- [x] `SCANDISK`: FAT repairs in `fs_check`, each problem in MS-DOS ScanDisk's dialog (Fix It, Don't Fix, More
       Info) unless `/AUTOFIX`, lost clusters saved as files or freed (`/NOSAVE`), with an undo file (`/UNDO`)
 - [ ] `SCANDISK`: `SCANDISK.INI` and `/CUSTOM`, which take the answers from it, and `/FRAGMENT` for a file's
       fragments
 - [x] `SCANDISK`: exFAT repairs in `fs_check`, and DOS64's short name files (D016) checked against their
       directories and brought up to date
-- [ ] `SCANDISK`: marking the clusters the surface scan cannot read as bad, and moving what files had in them
+- [x] `SCANDISK`: marking the clusters the surface scan cannot read as bad, and moving what files had in them
 - [ ] `XCOPY`
 - [ ] `DELTREE`
 - [ ] `MORE`, `FIND`, `SORT`, `FC`

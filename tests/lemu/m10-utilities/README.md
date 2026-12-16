@@ -60,22 +60,40 @@ AUX, which is COM1.
 11. **SCANDISK.** On the same disk, with a FAT16 drive D: and an exFAT drive E:, damage D: on the host with the VM
     stopped: a chain of two clusters in both FATs that no file holds, a cluster changed in the second FAT only, and a
     `?` in the short name of a directory. `SCANDISK D:` shows DOS64 ScanDisk's screen: the areas of drive D:, each
-    ticked once checked, the Pause, More Info and Exit buttons, and the percent done with its yellow bar. It asks
-    whether to scan the surface; `Y` opens the Surface Scan window, whose map of the clusters turns yellow as it is
-    read, beside the counts of clusters, examined and bad, and the legend. It then says it found 3 problems, which it
-    cannot repair yet, in red; View Log lists `The volume has FAT copies that differ`, `D:\S?B has a character DOS
-    forbids in its short name` and the lost clusters, with the totals; its Save Log button writes the log to
-    `C:\SCANDISK.LOG`, which `TYPE` shows; Exit puts the screen back. With the output redirected,
+    ticked once checked, the Pause, More Info and Exit buttons, and the percent done with its yellow bar. Each
+    problem it can repair stops the check with a Problem Found box: what is wrong, how Fix It would repair it, and
+    Fix It, More Info and Don't Fix; the lost clusters also have Other Fix, which frees them. Don't Fix each time. It
+    asks whether to scan the surface; `Y` opens the Surface Scan window, whose map of the clusters turns yellow as it
+    is read, beside the counts of clusters, examined and bad, and the legend. It then says it found 3 problems and
+    fixed 0, in red; View Log lists `The volume has FAT copies that differ (not fixed)`, `D:\S?B has a character DOS
+    forbids in its short name (not fixed)` and the lost clusters, with the totals; its Save Log button writes the log
+    to `C:\SCANDISK.LOG`, which `TYPE` shows; Exit puts the screen back. With the output redirected,
     `SCANDISK E: /SURFACE /NOSUMMARY > C:\SD.TXT` writes a report instead: every area OK, the surface
     scan OK, and `ScanDisk found no problems on drive E:.` Unit tests check much more (`FsCheck`), including the
     images Linux's tools make.
-12. **The text-mode interface.** `C:\TESTS\TUIDEMO` fills the screen with a menu bar, a blue desktop and a cyan status
+12. **SCANDISK repairs, and undoes them.** Keep a copy of D:'s damaged partition on the host. `SCANDISK D:` again,
+    and Fix It each time. Before the first repair it offers to save undo information, with a button for each other
+    drive it can write to and Skip Undo; choose C:. The results say it found and fixed 3 problems, and that
+    `SCANDISK /UNDO` undoes them with `C:\SCANDISK.UND`. `DIR D:` shows the lost clusters as `FILE0000.CHK`, and on
+    the host `fsck.fat -n` finds D: clean. `SCANDISK /UNDO` finds the undo file, asks whether to undo the repairs to
+    D: made at that time, and Undo writes back what they changed and removes the undo file: D:'s partition is again
+    the same, byte for byte, as the damaged copy. `SCANDISK D: /AUTOFIX /NOSAVE /NOSUMMARY > C:\SD.TXT` then fixes
+    the same problems without asking: each `(fixed)`, the lost clusters freed rather than saved, and
+    `ScanDisk found and fixed 3 problems on drive D:.`; `fsck.fat -n` finds D: clean.
+13. **Bad clusters.** Format D: as FAT16 on the host, copy a file of 70,000 bytes to it, and find a sector of the
+    disk in its third cluster. Start the `blank` variant with `BAD_SECTORS=<sector>`. `SCANDISK D: /SURFACE` scans
+    the surface, shows that cluster with a red `B` in the map, and then says that the file has data in clusters the
+    surface scan could not read, with Fix It to move it to good clusters and mark those bad. After Fix It, on the
+    host only that cluster is marked bad (FFF7h) in the FAT, the file's chain goes round it, it differs from the
+    original only in the 512 bytes of the sector that could not be read, which are zero, and `fsck.fat -n` finds D:
+    clean. The kernel log reports the failed reads of that sector only.
+14. **The text-mode interface.** `C:\TESTS\TUIDEMO` fills the screen with a menu bar, a blue desktop and a cyan status
     bar. F10 highlights the bar with its letters; Down opens File, with `Open...` and its shortcut `F3`, `Print`
     greyed and a separator; Esc closes it and Alt-O opens Options. F3 shows the Open dialog, with its shadow: typing
     replaces the name, Alt-F and the arrows move in the list, Alt-R checks `Read only`, Alt-B chooses `Binary`, and
     Enter closes it; the desktop's first line then gives button 1 and what was chosen. Alt-H then A shows the About
     box; Alt-F then P a progress window that fills; Esc asks `Leave TUIDEMO?`, and Y puts the screen back as it was.
-13. `vm-power quit`.
+15. `vm-power quit`.
 
 ## Expected result
 
