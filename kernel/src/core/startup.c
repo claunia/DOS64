@@ -32,6 +32,7 @@
 #include "block/bcache.h"
 #include "console/con.h"
 #include "console/keyboard.h"
+#include "core/bootmenu.h"
 #include "core/drivers.h"
 #include "core/log.h"
 #include "core/startup.h"
@@ -349,7 +350,11 @@ void startup_config(void)
     }
 
     klog("config", "%s, %u bytes", path, (unsigned)done);
-    config_walk(text, done, NULL, apply, NULL);
+    // With a menu, the item chosen picks the blocks that apply, and becomes %CONFIG%.
+    if(bootmenu_choose(text, done, settings.config, sizeof(settings.config)) && settings.config[0])
+        process_set_initial_variable("CONFIG", 6, settings.config, base_strlen(settings.config));
+
+    config_walk(text, done, settings.config[0] ? settings.config : NULL, apply, NULL);
     kfree(text);
     run_installs();
 }

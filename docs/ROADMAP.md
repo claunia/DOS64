@@ -194,7 +194,7 @@ throws and catches an exception.
       syscall that `DEVICE` shares; block drivers get the next free drive letters, character devices their names
 - [x] `INSTALL` and `INSTALLHIGH`, run in order once `CONFIG.SYS` is read
 - [x] `SHELL` and the default shell, `\COMMAND.COM /P`; the kernel's console when there is none
-- [ ] Menus: `[MENU]`, `[COMMON]`, `MENUITEM`, `MENUDEFAULT`, `MENUCOLOR`, `SUBMENU`, `INCLUDE`; `%CONFIG%`
+- [x] Menus: `[MENU]`, `[COMMON]`, `MENUITEM`, `MENUDEFAULT`, `MENUCOLOR`, `SUBMENU`, `INCLUDE`; `%CONFIG%`
 - [ ] F5 (clean boot) and F8 (step-by-step confirmation); `?` before a directive
 - [ ] DR-DOS extensions: `GOTO`, `GOSUB`, `RETURN`, `ECHO`, `CLS`, `CPOS`, `TIMEOUT`, `SWITCH`
 
