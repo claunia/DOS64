@@ -1,0 +1,160 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * This file is part of DOS64.
+ * Copyright (c) 2026 Natalia Portillo.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+/**
+ * @file core.h
+ * @brief The USB core: devices on the bus, transfers, and the class drivers' entry points.
+ */
+
+#ifndef DOS64_DRIVERS_USB_CORE_H
+#define DOS64_DRIVERS_USB_CORE_H
+
+#include <stdbool.h>
+#include <stdint.h>
+
+#include <usb/usb.h>
+
+/// Speeds, as xHCI's port speed IDs give them; the other controllers' drivers use the same numbers.
+#define USB_SPEED_FULL  1
+#define USB_SPEED_LOW   2
+#define USB_SPEED_HIGH  3
+#define USB_SPEED_SUPER 4
+
+#define USB_MAX_CHILDREN 15
+
+typedef struct usb_device usb_device;
+typedef struct usb_host   usb_host;
+
+/** Called, in interrupt context, with each report an interrupt IN endpoint gives. */
+typedef void (*usb_report_callback)(void *context, const uint8_t *data, uint32_t length);
+
+/**
+ * What a host controller driver (xHCI, EHCI, OHCI) does for the USB core and the class drivers. Each controller
+ * registers one usb_host; root ports, hot-plugging on them and the controller's own interrupts stay in its driver.
+ */
+typedef struct
+{
+    /**
+     * Takes a device a port has just reset (speed, route, parent and TT filled in): what the controller keeps for it,
+     * and its address (xHCI's Address Device, or SET_ADDRESS); endpoint 0 is usable after it.
+     */
+    bool (*add_device)(usb_device *device);
+
+    /** Forgets a device that went away, and frees what the controller kept for it. */
+    void (*remove_device)(usb_device *device);
+
+    /** Endpoint 0's real maximum packet size, once the device descriptor says it. */
+    bool (*set_max_packet0)(usb_device *device, uint16_t max_packet);
+
+    /** The device is a hub: its port count, TT think time and multi-TT, as far as the controller needs them. */
+    bool (*set_hub)(usb_device *device);
+
+    int (*control)(usb_device *device, const usb_setup *setup, void *data);
+    bool (*configure_endpoint)(usb_device *device, const usb_endpoint *endpoint);
+    int (*transfer)(usb_device *device, uint8_t endpoint, void *data, uint32_t length, uint32_t timeout);
+    bool (*clear_halt)(usb_device *device, uint8_t endpoint);
+    bool (*listen)(usb_device *device, uint8_t endpoint, uint16_t length, usb_report_callback callback, void *context);
+} usb_host_ops;
+
+/** A host controller, as the core sees it. */
+struct usb_host
+{
+    const usb_host_ops *ops;
+    void               *data;     ///< The controller driver's own.
+    char                name[8];  ///< "xhci0", "ehci1".
+};
+
+/** What a class driver keeps for an interface it took. */
+typedef struct usb_driver_instance
+{
+    void (*detach)(struct usb_driver_instance *instance);  ///< The device went away; free what it held.
+} usb_driver_instance;
+
+/** A device on the bus: where it hangs, and what it is. */
+struct usb_device
+{
+    usb_host   *host;
+    void       *host_data;  ///< What the controller keeps for the device.
+    uint8_t     address;    ///< Its USB address (for xHCI, its slot).
+    uint8_t     speed;
+    uint8_t     root_port;    ///< The controller's port it hangs from, from 1.
+    uint32_t    route;        ///< xHCI's route string: the hub ports below the root port, four bits each.
+    uint8_t     depth;        ///< 0 on a root port.
+    usb_device *parent;       ///< The hub it hangs from, NULL on a root port.
+    uint8_t     parent_port;  ///< Its port on that hub.
+    bool        gone;
+
+    usb_device_descriptor descriptor;
+    uint8_t              *config;  ///< The whole configuration descriptor.
+    uint16_t              config_length;
+
+    // Hubs.
+    bool        hub;
+    uint8_t     hub_ports;
+    bool        multi_tt;
+    uint8_t     tt_think_time;
+    usb_device *children[USB_MAX_CHILDREN + 1];
+
+    // For LS and FS devices behind a HS hub: that hub (whose transaction translator splits their transfers) and port.
+    usb_device *tt_hub;
+    uint8_t     tt_port;
+
+    usb_driver_instance *drivers[8];
+    char                 name[24];  ///< For the log: "usb3:1.2".
+};
+
+/**
+ * The transfers below go to the device's host controller.
+ *
+ * A control transfer on endpoint 0: @p length bytes to or from @p data, by the request type's direction.
+ * @return The bytes moved, or -1 on an error or a stall.
+ */
+int usb_control(usb_device *device, uint8_t request_type, uint8_t request, uint16_t value, uint16_t index, void *data,
+                uint16_t length);
+
+/** Makes an endpoint of the configuration usable. */
+bool usb_configure_endpoint(usb_device *device, const usb_endpoint *endpoint);
+
+/**
+ * A bulk (or interrupt) transfer on an endpoint, waiting at most @p timeout milliseconds.
+ * @return The bytes moved, or -1 on an error (a stall is cleared, see usb_clear_halt), -2 on a timeout.
+ */
+int usb_transfer(usb_device *device, uint8_t endpoint, void *data, uint32_t length, uint32_t timeout);
+
+/** Clears a halted endpoint: the controller's state and the device's (CLEAR_FEATURE ENDPOINT_HALT). */
+bool usb_clear_halt(usb_device *device, uint8_t endpoint);
+
+/** Keeps reading an interrupt IN endpoint, @p length bytes at a time, calling @p callback with each report. */
+bool usb_listen(usb_device *device, uint8_t endpoint, uint16_t length, usb_report_callback callback, void *context);
+
+/** Attaches the drivers of a newly addressed device's configuration; called by the core and by hubs. */
+void usb_attach(usb_device *device);
+
+/**
+ * Addresses a device that a hub port or a root port has just reset: its address, descriptors, configuration, then
+ * its drivers. NULL when it does not answer.
+ */
+usb_device *usb_enumerate(usb_host *host, usb_device *parent, uint8_t port, uint8_t speed);
+
+/** Detaches a device and those below it, and lets its controller forget it. */
+void usb_remove(usb_device *device);
+
+/** Class drivers: each looks at an interface and takes it when it is theirs. */
+bool usb_hub_probe(usb_device *device, const usb_interface *interface);
+
+#endif  // DOS64_DRIVERS_USB_CORE_H

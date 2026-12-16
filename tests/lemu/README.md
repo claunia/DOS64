@@ -78,3 +78,4 @@ Each milestone has a folder with a `README.md` giving its steps and expected res
 | [m8-config](m8-config/)     | M8: CONFIG.SYS: settings, drivers, menus, F5 and F8, DR-DOS commands
 | [shell](shell/)             | M9: COMMAND.COM: every internal command, against an expected transcript
 | [m10-utilities](m10-utilities/) | M10: the essential utilities and the drive IOCTLs they use
+| [m11-hardware](m11-hardware/) | M11: USB, and the other drivers of more hardware

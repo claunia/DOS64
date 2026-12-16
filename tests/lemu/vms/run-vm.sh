@@ -27,6 +27,8 @@
 #   floppy   boots build/<preset>/images/dos64-floppy.img, attached as a USB drive because OVMF has no floppy driver
 #   storage  boots dos64.img like disk, with the M4 test disks (see tests/lemu/m4-storage) and dos64.iso on the same
 #            AHCI controller
+#   usb      boots dos64.img like disk, without PS/2, with an xHCI controller, a USB keyboard and a hub with another
+#            keyboard (see tests/lemu/m11-hardware)
 #   m5-floppy, m5-fat16, m5-fat32, m5-exfat, m5-cdrom
 #            boot the M5 filesystem images (see tests/lemu/m5-filesystems); m5-floppy also attaches a copy of the
 #            floppy as an AHCI disk, as the kernel has no USB driver yet
@@ -55,7 +57,7 @@ root="$(git -C "$(dirname "$0")" rev-parse --show-toplevel)"
 variant="${1:-}"
 
 if [ -z "$variant" ]; then
-    sed -n '20,43p' "$0"
+    sed -n '20,52p' "$0"
     exit 2
 fi
 
@@ -89,6 +91,14 @@ case "$variant" in
     disk)
         args+=(-drive "if=none,id=disk0,format=raw,file=$images/dos64.img"
             -device ide-hd,drive=disk0,bus=ahci.0)
+        ;;
+    usb)
+        # No PS/2: an xHCI controller with a keyboard, and a hub with another (see tests/lemu/m11-hardware).
+        args+=(-machine q35,i8042=off
+            -drive "if=none,id=disk0,format=raw,file=$images/dos64.img"
+            -device ide-hd,drive=disk0,bus=ahci.0
+            -device qemu-xhci,id=xhci -device usb-kbd,bus=xhci.0,port=1
+            -device usb-hub,bus=xhci.0,port=2,id=hub -device usb-kbd,bus=xhci.0,port=2.1)
         ;;
     cdrom)
         args+=(-drive "if=none,id=cd0,format=raw,media=cdrom,readonly=on,file=$images/dos64.iso"

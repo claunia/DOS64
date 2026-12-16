@@ -1310,3 +1310,20 @@ no Jcc, moffs MOV, LOOP, relative call or jump, nor MOV to or from CR and DR; ma
 choose another instruction; a SIB base 101 with mod 00 is no base even with B4; B4 is not a vector register's fifth bit,
 and rounding takes no clear P1 bit 2 (AVX10.2's 256-bit rounding, which its final version leaves out). DEBUG shows no
 memory value for an address made with R16 to R31, which it does not keep.
+
+### D071: The USB core works through each host controller's operations, and waits for its transfers
+
+2026-12-16. USB is in `drivers/usb`, with what can be tested on the host in `lib/usb` (descriptors, HID reports).
+Each host controller driver (xHCI now, EHCI and OHCI after it) registers a `usb_host` with its operations: taking a
+device a port has reset (giving it its address: xHCI's Address Device, or SET_ADDRESS), control, bulk and interrupt
+transfers, configuring endpoints, telling the controller that a device is a hub, clearing halts, and keeping an
+interrupt IN endpoint listened to, its reports given to a callback in interrupt context. The core (`usb.c`) enumerates
+a device through them, from its descriptors to its configuration, and offers each interface to the class drivers
+(hubs, HID, storage); hubs (`hub.c`) enumerate what their ports have and follow their changes. Root ports stay with
+their controller's driver.
+
+DOS64 does one thing at a time, so transfers wait for their completion; the events come by MSI (xHCI's vectors 0x58 to
+0x5F, after AHCI's 0x50 to 0x57) or, without it, are looked for on each timer tick. Hot-plugging, root ports' and
+hubs' alike, is deferred work, run while something waits; waits run pending work, so a port's work, which waits during
+resets, does not run inside itself: a call that finds it running leaves the change to it, and it looks again before
+it ends. A controller's ports are looked at as changes come only once its first scan at boot is done.

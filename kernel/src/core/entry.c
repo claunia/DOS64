@@ -40,6 +40,7 @@
 #include "core/kernel.h"
 #include "core/log.h"
 #include "storage/ahci.h"
+#include "usb/xhci.h"
 #ifdef DOS64_DEBUG_MONITOR
 #include "core/monitor.h"
 #endif
@@ -159,6 +160,7 @@ __attribute__((ms_abi)) _Noreturn void kernel_entry(dos64_boot_info *info)
     pci_init();
     bcache_init(BCACHE_DEFAULT_BUFFERS);
     ahci_init();
+    xhci_init();
 
     for(uint32_t i = 0; i < block_count(); i++)
     {

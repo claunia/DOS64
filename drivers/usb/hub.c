@@ -1,0 +1,232 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * This file is part of DOS64.
+ * Copyright (c) 2026 Natalia Portillo.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+/**
+ * @file hub.c
+ * @brief USB hubs: their ports, resets and hot-plugging.
+ */
+
+#include <base/string.h>
+
+#include "core.h"
+#include "core/log.h"
+#include "core/work.h"
+#include "dev/timer.h"
+#include "mm/kheap.h"
+
+// Hub class requests and features.
+#define HUB_GET_STATUS    0
+#define HUB_CLEAR_FEATURE 1
+#define HUB_SET_FEATURE   3
+#define HUB_SET_DEPTH     12
+#define PORT_RESET        4
+#define PORT_POWER        8
+#define C_PORT_CONNECTION 16
+
+#define STATUS_CONNECTION 0x0001
+#define STATUS_ENABLE     0x0002
+#define STATUS_LOW_SPEED  0x0200
+#define STATUS_HIGH_SPEED 0x0400
+#define CHANGE_RESET      0x0010
+#define CHANGE_BH_RESET   0x0020  ///< SuperSpeed hubs: warm reset done.
+
+#define TYPE_PORT_IN  (USB_TYPE_IN | USB_TYPE_CLASS | USB_TYPE_OTHER)
+#define TYPE_PORT_OUT (USB_TYPE_CLASS | USB_TYPE_OTHER)
+
+typedef struct
+{
+    usb_driver_instance instance;
+    usb_device         *device;
+    uint8_t             endpoint;
+    bool                super;
+    volatile bool       work_queued;
+    bool                in_work;  ///< Waits run pending work: the hub's must not run inside itself.
+    volatile bool       again;
+} hub;
+
+/** A port's status and changes; false when the hub does not answer. */
+static bool port_status(hub *h, uint8_t port, uint16_t *status, uint16_t *change)
+{
+    uint16_t words[2];
+
+    if(usb_control(h->device, TYPE_PORT_IN, HUB_GET_STATUS, 0, port, words, 4) < 4) return false;
+
+    *status = words[0];
+    *change = words[1];
+    return true;
+}
+
+/** Clears the changes a port reports, each its C_ feature (16 + its bit). */
+static void clear_changes(hub *h, uint8_t port, uint16_t change)
+{
+    for(int bit = 0; bit < 16; bit++)
+        if(change >> bit & 1)
+            usb_control(h->device, TYPE_PORT_OUT, HUB_CLEAR_FEATURE, (uint16_t)(16 + bit), port, NULL, 0);
+}
+
+/** Resets a port with a device and returns its speed, 0 when it does not come up. */
+static uint8_t reset_port(hub *h, uint8_t port)
+{
+    uint16_t status, change;
+
+    usb_control(h->device, TYPE_PORT_OUT, HUB_SET_FEATURE, PORT_RESET, port, NULL, 0);
+
+    uint64_t until = timer_ticks() + 500;
+
+    do
+    {
+        timer_sleep(10);
+
+        if(!port_status(h, port, &status, &change)) return 0;
+    } while(!(change & (CHANGE_RESET | CHANGE_BH_RESET)) && timer_ticks() < until);
+
+    clear_changes(h, port, change);
+    timer_sleep(10);  // Reset recovery.
+
+    if(!port_status(h, port, &status, &change) || !(status & STATUS_CONNECTION) || !(status & STATUS_ENABLE)) return 0;
+    if(h->super) return USB_SPEED_SUPER;
+
+    return status & STATUS_LOW_SPEED ? USB_SPEED_LOW : status & STATUS_HIGH_SPEED ? USB_SPEED_HIGH : USB_SPEED_FULL;
+}
+
+static void port_changed(hub *h, uint8_t port)
+{
+    usb_device *d = h->device;
+    uint16_t    status, change;
+
+    if(d->gone || !port_status(h, port, &status, &change)) return;
+
+    clear_changes(h, port, change);
+
+    if(!(status & STATUS_CONNECTION))
+    {
+        if(d->children[port])
+        {
+            klog("usb", "%s disconnected", d->children[port]->name);
+            usb_remove(d->children[port]);
+            d->children[port] = NULL;
+        }
+
+        return;
+    }
+
+    if(d->children[port]) return;
+
+    timer_sleep(100);  // The connection settles.
+
+    uint8_t speed = reset_port(h, port);
+
+    if(speed) d->children[port] = usb_enumerate(d->host, d, port, speed);
+}
+
+static void hub_work(void *argument)
+{
+    hub *h = argument;
+
+    h->work_queued = false;
+
+    if(h->in_work)
+    {
+        h->again = true;
+        return;
+    }
+
+    h->in_work = true;
+
+    do
+    {
+        h->again = false;
+
+        for(uint8_t port = 1; port <= h->device->hub_ports && !h->device->gone; port++) port_changed(h, port);
+    } while(h->again && !h->device->gone);
+
+    h->in_work = false;
+}
+
+/** The status change endpoint: a bit for the hub and for each port that changed. */
+static void changed(void *context, const uint8_t *data, uint32_t length)
+{
+    hub *h = context;
+
+    (void)data;
+    (void)length;
+
+    if(!h->work_queued) h->work_queued = work_defer(hub_work, h);
+}
+
+static void detach(usb_driver_instance *instance) { kfree(instance); }
+
+bool usb_hub_probe(usb_device *d, const usb_interface *interface)
+{
+    if(interface->interface_class != USB_CLASS_HUB || !interface->endpoint_count) return false;
+
+    hub *h = kzalloc(sizeof(*h));
+
+    if(!h) return false;
+
+    h->instance.detach = detach;
+    h->device          = d;
+    h->endpoint        = interface->endpoints[0].address;
+    h->super           = d->speed >= USB_SPEED_SUPER;
+
+    uint8_t descriptor[16];
+    uint8_t type = h->super ? USB_DESCRIPTOR_SS_HUB : USB_DESCRIPTOR_HUB;
+
+    if(usb_control(d, USB_TYPE_IN | USB_TYPE_CLASS, USB_REQUEST_GET_DESCRIPTOR, (uint16_t)(type << 8), 0, descriptor,
+                   sizeof(descriptor)) < 7)
+    {
+        kfree(h);
+        return false;
+    }
+
+    d->hub           = true;
+    d->hub_ports     = descriptor[2] < USB_MAX_CHILDREN ? descriptor[2] : USB_MAX_CHILDREN;
+    d->tt_think_time = (uint8_t)(descriptor[3] >> 5 & 3);
+    d->multi_tt      = d->descriptor.device_protocol == 2;
+
+    if(!d->host->ops->set_hub(d))
+    {
+        kfree(h);
+        return false;
+    }
+
+    if(h->super) usb_control(d, USB_TYPE_CLASS, HUB_SET_DEPTH, d->depth, 0, NULL, 0);
+
+    klog("usb", "%s: hub, %u ports", d->name, d->hub_ports);
+
+    for(uint8_t port = 1; port <= d->hub_ports; port++)
+        usb_control(d, TYPE_PORT_OUT, HUB_SET_FEATURE, PORT_POWER, port, NULL, 0);
+
+    timer_sleep(descriptor[5] * 2u + 20);
+
+    for(int i = 0; i < 8; i++)
+        if(!d->drivers[i])
+        {
+            d->drivers[i] = &h->instance;
+            break;
+        }
+
+    // What is plugged in already, then the changes as they come.
+    hub_work(h);
+
+    usb_endpoint endpoint = interface->endpoints[0];
+
+    if(usb_configure_endpoint(d, &endpoint)) usb_listen(d, h->endpoint, (uint16_t)((d->hub_ports + 8) / 8), changed, h);
+
+    return true;
+}

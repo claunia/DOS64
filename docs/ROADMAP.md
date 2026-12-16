@@ -398,8 +398,11 @@ procedure in [FreeDOS-based programs](#freedos-based-programs). This applies to 
 
 - [ ] PS/2 mouse driver; mouse API with INT 33h semantics; text-mode cursor; mouse events in `lib/tui`'s DOS64
       backend
-- [ ] xHCI controller driver
-- [ ] USB enumeration, hubs
+- [x] xHCI controller driver (D071)
+- [ ] EHCI controller driver (USB 2), handing full and low speed devices to its companion controllers, with split
+      transactions through high speed hubs
+- [ ] OHCI controller driver (USB 1.1)
+- [x] USB enumeration, hubs (D071)
 - [ ] USB HID keyboard
 - [ ] USB HID mouse
 - [ ] USB mass storage (Bulk-Only Transport) feeding the block layer
