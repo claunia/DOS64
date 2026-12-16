@@ -18,7 +18,8 @@
 #
 # Unit tests for lib/ime.
 
-dos64_add_unit_test(ime_tests SOURCES dict_tests.cpp LIBRARIES dos64_ime)
+dos64_add_unit_test(ime_tests SOURCES dict_tests.cpp hangul_tests.cpp kana_tests.cpp zhuyin_tests.cpp
+                    LIBRARIES dos64_ime)
 
 # The input method tests read the dictionaries the build makes.
 add_dependencies(ime_tests dos64_ime_dictionaries)

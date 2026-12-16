@@ -18,7 +18,7 @@
 #
 # lib/ime: the input methods of the double-byte code pages (D060), and their dictionaries.
 
-add_library(dos64_ime STATIC src/dict.c)
+add_library(dos64_ime STATIC src/dict.c src/hangul.c src/kana.c src/zhuyin.c)
 target_include_directories(dos64_ime PUBLIC include)
 
 if(NOT DOS64_HOST)
