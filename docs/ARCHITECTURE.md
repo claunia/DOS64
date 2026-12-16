@@ -1425,11 +1425,11 @@ a device through them, from its descriptors to its configuration, and offers eac
 (hubs, HID, storage); hubs (`hub.c`) enumerate what their ports have and follow their changes. Root ports stay with
 their controller's driver.
 
-DOS64 does one thing at a time, so transfers wait for their completion; the events come by MSI (xHCI's vectors 0x58 to
-0x5F, after AHCI's 0x50 to 0x57) or, without it, are looked for on each timer tick. Hot-plugging, root ports' and
-hubs' alike, is deferred work, run while something waits; waits run pending work, so a port's work, which waits during
-resets, does not run inside itself: a call that finds it running leaves the change to it, and it looks again before
-it ends. A controller's ports are looked at as changes come only once its first scan at boot is done.
+DOS64 does one thing at a time, so transfers wait for their completion; the events come by MSI-X or MSI (xHCI's vectors
+0x58 to 0x5F, after AHCI's 0x50 to 0x57) or, without either, are looked for on each timer tick. Hot-plugging, root
+ports' and hubs' alike, is deferred work, run while something waits; waits run pending work, so a port's work, which
+waits during resets, does not run inside itself: a call that finds it running leaves the change to it, and it looks
+again before it ends. A controller's ports are looked at as changes come only once its first scan at boot is done.
 
 ### D072: EHCI keeps a queue head per endpoint, polls them, and hands slower devices to its companions
 

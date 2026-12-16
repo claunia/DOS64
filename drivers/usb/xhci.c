@@ -173,6 +173,7 @@ typedef struct
     volatile uint8_t *cap, *op, *rt, *db;
     uint32_t          max_slots, max_ports, context_size;
     bool              ac64, msi;
+    const char       *interrupts;  ///< "MSI-X" or "MSI", NULL when polled.
 
     uint64_t *dcbaa;
     ring      commands;
@@ -1005,9 +1006,12 @@ static bool start_controller(xhci_controller *hc)
     write64(hc->rt, RT_ERSTBA, table_physical);
     write32(hc->rt, RT_IMOD, 1000);  // 250 us.
 
-    hc->msi = pci_enable_msi(hc->pci, (uint8_t)(VECTOR_BASE + hc->index));
+    // Interrupter 0 signals MSI-X entry 0 or MSI; QEMU's controller has only MSI-X.
+    uint8_t vector = (uint8_t)(VECTOR_BASE + hc->index);
 
-    if(hc->msi) idt_set_handler((uint8_t)(VECTOR_BASE + hc->index), interrupt);
+    idt_set_handler(vector, interrupt);
+    hc->interrupts = pci_enable_msix(hc->pci, 0, vector) ? "MSI-X" : pci_enable_msi(hc->pci, vector) ? "MSI" : NULL;
+    hc->msi        = hc->interrupts != NULL;
 
     write32(hc->rt, RT_IMAN, 3);
     write32(hc->op, OP_USBCMD, CMD_RUN | (hc->msi ? CMD_INTE : 0));
@@ -1046,7 +1050,7 @@ static void init_controller(const pci_device *pci)
     uint32_t version = read32(hc->cap, CAP_LENGTH) >> 16;
 
     klog("xhci", "controller %02x:%02x.%u, xHCI %x.%02x, %u slots, %u ports, %s", pci->bus, pci->device, pci->function,
-         version >> 8, version & 0xFF, hc->max_slots, hc->max_ports, hc->msi ? "MSI" : "polled");
+         version >> 8, version & 0xFF, hc->max_slots, hc->max_ports, hc->msi ? hc->interrupts : "polled");
 
     // Ports the reset left unpowered, then what is connected already.
     for(uint32_t port = 1; port <= hc->max_ports; port++)
