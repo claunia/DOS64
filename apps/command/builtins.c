@@ -95,12 +95,6 @@ static int cmd_echo(const char *arguments)
     // ECHO. and ECHO followed by its separator show an empty line, or the text after the dot.
     if(*arguments == '.' || *arguments == '/')
     {
-        if(*arguments == '/' && arguments[1] == '?')
-        {
-            out_print("Display a message, or turn command echoing on or off.\n\nECHO [ON | OFF | message]\n");
-            return 0;
-        }
-
         out_print("%s\n", arguments + 1);
         return 0;
     }

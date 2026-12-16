@@ -272,6 +272,20 @@ static int dispatch(char *command)
         // The separator after the name goes; what ECHO. means is kept for ECHO.
         if(*arguments == ' ' || *arguments == '\t') arguments++;
 
+        // name /? asks the system's HELP about the command.
+        const char *question = arguments;
+
+        while(*question == ' ' || *question == '\t') question++;
+
+        if(question[0] == '/' && question[1] == '?' && (!question[2] || question[2] == ' '))
+        {
+            char topic[64];
+
+            snprintf(topic, sizeof(topic), "%.*s", (int)name_length, command);
+            shell.internal_code = system_help(topic);
+            return shell.internal_code;
+        }
+
         shell.internal_code = b->run(arguments);
         return shell.internal_code;
     }

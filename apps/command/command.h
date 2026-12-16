@@ -187,6 +187,9 @@ size_t builtin_names(const char **names, size_t max);
 
 extern const builtin system_builtins[];
 
+/** Runs the system's HELP about @p topic (empty for its contents): HELP, and /? after a command. */
+int system_help(const char *topic);
+
 /** @TIMER: stopwatch @p number's time, h:mm:ss.hh; false for one that is not 1, 2 or 3. */
 bool timer_split(int number, char *out, size_t size);
 

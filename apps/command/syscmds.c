@@ -651,6 +651,28 @@ static int cmd_truename(const char *arguments)
     return 0;
 }
 
+// ----- HELP
+
+int system_help(const char *topic)
+{
+    char path[PATH_BYTES];
+
+    // COMMAND.COM has no help of its own: the system's HELP covers it.
+    if(!find_program("HELP", path, sizeof(path)))
+    {
+        err_print("HELP is not installed\n");
+        return 1;
+    }
+
+    char line[LINE_MAX_BYTES];
+
+    snprintf(line, sizeof(line), "\"%s\" %s", path, topic);
+
+    return run_line(line);
+}
+
+static int cmd_help(const char *arguments) { return system_help(skip_blanks(arguments)); }
+
 // ----- REBOOT and VER
 
 static int cmd_reboot(const char *arguments)
@@ -692,6 +714,7 @@ const builtin system_builtins[] = {
     {    "DATE",     cmd_date},
     {   "DELAY",    cmd_delay},
     {    "FREE",     cmd_free},
+    {    "HELP",     cmd_help},
     {  "MEMORY",   cmd_memory},
     {  "REBOOT",   cmd_reboot},
     {    "TIME",     cmd_time},

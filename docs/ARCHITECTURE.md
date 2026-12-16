@@ -725,3 +725,9 @@ new name works, and is looked for as 4DOS looks for its file: where `@inifile` o
 automatic batch files are `COMSTART` and `COMEXIT` (`.BTM` or `.BAT`) instead of 4START and 4EXIT, `%_cmdproc` is
 `COMMAND`, and COMMAND.INI's global section may be called `[COMMAND]` as well as `[4DOS]`. 4DOS's directive names,
 4StartPath among them, are kept, so that its settings carry over.
+
+### D035: COMMAND.COM's help is the system's
+
+2026-12-16. COMMAND.COM has no help of its own. Its `HELP` command and `/?` after any internal command run the
+operating system's `HELP` program on that command, so that one help system covers the shell, the utilities and the
+rest of DOS64. Until that program exists, they say that HELP is not installed.

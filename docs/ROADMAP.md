@@ -247,7 +247,7 @@ may be read as a reference for behaviour, switches and messages (decision D032);
 - [x] `GOSUB`, `RETURN`, `GOTO`, `SHIFT`, `REM`, `PAUSE`
 - [x] `IF`, `IFF`/`ELSEIFF`/`ELSE`/`ENDIFF`, `SWITCH`/`CASE`/`DEFAULT`/`ENDSWITCH`
 - [ ] `INKEY`, `INPUT`, `KEYBD`, `KEYSTACK`
-- [ ] `HELP`, `HISTORY`, `LOG`, `ON`, `OPTION`, `SETDOS`
+- [ ] `HELP` (runs the system's `HELP`, D035), `HISTORY`, `LOG`, `ON`, `OPTION`, `SETDOS`
 - [ ] `LH`/`LOADHIGH`, `LOADBTM`, `SWAPPING` (accepted; meaningful where possible)
 - [ ] `PATH`, `PROMPT` (all 4DOS prompt metacharacters)
 - [ ] `TOUCH`
@@ -435,7 +435,7 @@ hardware or feature does not apply).
 - [ ] `EDLIN`, `EXE2BIN`, `EXPAND`
 - [ ] `FASTOPEN`, `SMARTDRV`, `SHARE`
 - [ ] `GRAFTABL`, `GRAPHICS`, `DISPLAY.SYS`, `ANSI.SYS`, `DRIVER.SYS`, `RAMDRIVE.SYS`
-- [ ] `HELP` (hypertext help for every command)
+- [ ] `HELP` (hypertext help for every command, COMMAND.COM's internal ones included: D035)
 - [ ] `INTERLNK`, `INTERSVR`
 - [ ] `LOADFIX`, `SETVER`
 - [ ] `MIRROR`, `UNDELETE`, `UNFORMAT`, `RECOVER`
