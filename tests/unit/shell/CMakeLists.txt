@@ -21,6 +21,7 @@
 dos64_add_unit_test(shell_tests
     SOURCES
         alias_tests.cpp
+        attrib_tests.cpp
         boxes_tests.cpp
         colors_tests.cpp
         condition_tests.cpp

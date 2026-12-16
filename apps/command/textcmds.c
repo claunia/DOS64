@@ -31,6 +31,7 @@
 #include <unistd.h>
 
 #include <dos64/dos64.h>
+#include <shell/attrib.h>
 #include <shell/functions.h>
 #include <shell/select.h>
 
@@ -59,19 +60,19 @@ static const char *full_name(const char *path, char *out, size_t size)
 
 typedef struct
 {
-    switches found;
-    uint8_t  set, clear;  ///< The attributes to set and clear; neither shows them.
-    pager    page;
-    int      result;
+    switches               found;
+    shell_attribute_change change;  ///< The attributes to set and clear; neither shows them.
+    pager                  page;
+    int                    result;
 } attrib_state;
 
 static bool attrib_file(void *context, const char *path, const dos64_find_data *data)
 {
     attrib_state *state = context;
-    uint8_t       now   = (uint8_t)((data->info.attributes | state->set) & ~state->clear);
+    uint8_t       now   = shell_attribute_apply(&state->change, data->info.attributes);
     char          text[8], full[PATH_BYTES];
 
-    if((state->set || state->clear) && now != data->info.attributes &&
+    if((state->change.set || state->change.clear) && now != data->info.attributes &&
        dos64_set_attributes(path, now & ~DOS64_ATTR_DIRECTORY) < 0)
     {
         if(!has_switch(&state->found, 'E')) err_print("Can't set the attributes of \"%s\"\n", path);
@@ -86,57 +87,6 @@ static bool attrib_file(void *context, const char *path, const dos64_find_data *
     out_print("%s  %s\n", text, full_name(path, full, sizeof(full)));
 
     return pager_line(&state->page);
-}
-
-/** Reads +RHSA and -RHSA; underscores are passed over, as @ATTRIB writes them. */
-static bool attribute_change(const char *text, attrib_state *state, bool *directories)
-{
-    bool plus = *text == '+';
-
-    for(const char *p = text + 1; *p; p++)
-    {
-        uint8_t bit;
-
-        switch(toupper((unsigned char)*p))
-        {
-            case 'R':
-                bit = DOS64_ATTR_READ_ONLY;
-                break;
-            case 'H':
-                bit = DOS64_ATTR_HIDDEN;
-                break;
-            case 'S':
-                bit = DOS64_ATTR_SYSTEM;
-                break;
-            case 'A':
-                bit = DOS64_ATTR_ARCHIVE;
-                break;
-            case 'D':
-                *directories = true;
-                continue;
-            case '_':
-                continue;
-            case '+':
-            case '-':
-                plus = *p == '+';
-                continue;
-            default:
-                return false;
-        }
-
-        if(plus)
-        {
-            state->set |= bit;
-            state->clear &= (uint8_t)~bit;
-        }
-        else
-        {
-            state->clear |= bit;
-            state->set &= (uint8_t)~bit;
-        }
-    }
-
-    return true;
 }
 
 static int cmd_attrib(const char *arguments)
@@ -162,14 +112,15 @@ static int cmd_attrib(const char *arguments)
     {
         const char *a = argv[i];
 
-        if((a[0] == '+' || a[0] == '-') && a[1])
+        if(shell_attribute_is_change(a))
         {
-            if(!attribute_change(a, &state, &directories))
+            if(!shell_attribute_change_parse(a, &state.change))
             {
                 err_print("Invalid attribute \"%s\"\n", a);
                 return 1;
             }
 
+            directories |= state.change.directories;
             continue;
         }
 

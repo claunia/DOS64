@@ -56,6 +56,7 @@ add_executable(command
     variables.c
     wrapcmds.c
     "${shell_library}/src/alias.c"
+    "${shell_library}/src/attrib.c"
     "${shell_library}/src/boxes.c"
     "${shell_library}/src/colors.c"
     "${shell_library}/src/condition.c"
