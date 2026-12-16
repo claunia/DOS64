@@ -45,6 +45,7 @@
 #endif
 #include "core/power.h"
 #include "core/session.h"
+#include "core/startup.h"
 #include "core/syscall.h"
 #include "core/work.h"
 #include "dev/framebuffer.h"
@@ -166,16 +167,16 @@ __attribute__((ms_abi)) _Noreturn void kernel_entry(dos64_boot_info *info)
     if(screen_init()) klog("console", "text screen %ux%u", screen_columns(), screen_rows());
 
     if(!keyboard_init()) klog("console", "no keyboard");
+
+    if(framebuffer_available()) con_init();
+
+    startup_config();
 #ifdef DOS64_DEBUG_MONITOR
     monitor_init();
 #endif
     klog("kernel", "DOS64: kernel ready");
 
-    if(framebuffer_available())
-    {
-        con_init();
-        session_run();
-    }
+    if(framebuffer_available()) session_run();
 
     kernel_idle();
 }

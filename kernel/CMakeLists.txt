@@ -45,6 +45,7 @@ dos64_add_kernel_image(kernel
     src/core/panic.c
     src/core/power.c
     src/core/session.c
+    src/core/startup.c
     src/core/syscall.c
     src/core/work.c
     src/dev/chardev.c
@@ -98,7 +99,8 @@ foreach(height 16 8)
 endforeach()
 
 target_include_directories(kernel PRIVATE src include "${PROJECT_SOURCE_DIR}/boot/include")
-target_link_libraries(kernel PRIVATE dos64_base dos64_cache dos64_kbd dos64_fs dos64_mm dos64_part dos64_pe)
+target_link_libraries(kernel PRIVATE dos64_base dos64_cache dos64_config dos64_kbd dos64_fs dos64_mm dos64_part
+                                     dos64_pe)
 
 # The debug monitor on COM1 is for developers and runtime tests; release builds leave it out by default.
 if(CMAKE_BUILD_TYPE STREQUAL "Debug")
