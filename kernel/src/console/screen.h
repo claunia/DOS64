@@ -172,6 +172,21 @@ typedef const uint8_t *(*screen_wide_glyph)(uint8_t lead, uint8_t trail);
  */
 void screen_set_dbcs(const uint8_t *lead_bytes, screen_wide_glyph glyph);
 
+#define SCREEN_OVERLAYS  2            ///< Overlays the screen shows at once.
+#define SCREEN_AT_CURSOR 0xFFFFFFFFU  ///< screen_set_overlay's column: from the cursor of the page shown.
+
+/**
+ * Shows @p count cells (character | attribute << 8) over the screen from (@p column, @p row) on, the cells under them
+ * unchanged, as an input method shows what is being converted (decision D060): they continue on the next row at the
+ * end of one, and a character of two bytes that would start in the last column starts the next row; a @p column of
+ * SCREEN_AT_CURSOR puts them where the cursor of the page shown is. @p cursor is the
+ * cell the cursor is shown on instead of its own place, @p count for just after the last one, or -1. Overlay @p index
+ * (0 or 1) is shown over the earlier one; @p count 0 removes it. A mode change removes them all. False for a position
+ * out of the screen or too many cells.
+ */
+bool screen_set_overlay(uint32_t index, uint32_t column, uint32_t row, const uint16_t *cells, uint32_t count,
+                        int32_t cursor);
+
 /** Bytes screen_save_state() writes: the mode, cursors, palette, DAC and fonts, not the cells. */
 size_t screen_state_size(void);
 void   screen_save_state(void *buffer);

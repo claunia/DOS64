@@ -115,6 +115,29 @@ static struct
     bool              trail_next;  ///< The teletype wrote a lead byte: the next byte is its trail byte.
 } dbcs;
 
+#define OVERLAY_CELLS (SCREEN_COLUMNS * 4)  ///< Cells an overlay may have.
+
+/// Cells shown over the screen without changing it, an input method's conversion line and candidates (D060).
+static struct
+{
+    uint32_t column, row, count;
+    int32_t  cursor;  ///< The cell the cursor is shown on, or -1.
+    uint16_t cells[OVERLAY_CELLS];
+} overlays[SCREEN_OVERLAYS];
+
+/// The overlays laid out on the screen: the cells they cover and the cursor one of them shows.
+static struct
+{
+    uint16_t cells[PAGE_CELLS];
+    bool     covered[PAGE_CELLS];
+    bool     rows[SCREEN_MAX_ROWS];  ///< Rows with covered cells.
+    bool     any;
+    bool     has_cursor;
+    uint32_t cursor_column, cursor_row;
+} shown;
+
+static void place_overlays(void);
+
 uint32_t screen_columns(void) { return screen.columns; }
 
 uint32_t screen_rows(void) { return screen.rows; }
@@ -503,6 +526,10 @@ bool screen_set_mode(uint32_t columns, uint32_t rows, bool mono, bool clear)
 
     if(clear) clear_pages(screen.attribute);
 
+    // Overlays were placed for the old mode.
+    for(uint32_t i = 0; i < SCREEN_OVERLAYS; i++) overlays[i].count = 0;
+
+    place_overlays();
     screen.page = 0;
     mark_dirty();
 
@@ -754,10 +781,12 @@ void screen_set_blink(bool enabled)
 bool screen_blink(void) { return screen.blink; }
 
 /** What a cell looks like on the framebuffer: its character and attribute, the cursor and the blink phase. */
-static uint32_t appearance(uint32_t column, uint32_t row)
+static uint32_t appearance(uint16_t cell, uint32_t column, uint32_t row)
 {
-    uint32_t               look = cells[screen.page][row * SCREEN_COLUMNS + column];
-    const cursor_position *c    = &screen.cursor[screen.page];
+    uint32_t        look = cell;
+    cursor_position c    = screen.cursor[screen.page];
+
+    if(shown.has_cursor) c = (cursor_position){shown.cursor_column, shown.cursor_row};
 
     if(screen.blink && (look & 0x8000))
     {
@@ -766,7 +795,8 @@ static uint32_t appearance(uint32_t column, uint32_t row)
         if(!screen.text_phase) look |= LOOK_HIDDEN;
     }
 
-    if(column == c->column && row == c->row && !screen.cursor_hidden && screen.cursor_phase) look |= LOOK_CURSOR;
+    if(column == c.column && row == c.row && (!screen.cursor_hidden || shown.has_cursor) && screen.cursor_phase)
+        look |= LOOK_CURSOR;
 
     return look;
 }
@@ -860,6 +890,115 @@ static void draw_cell(uint32_t column, uint32_t row, uint32_t look)
     }
 }
 
+/**
+ * A row with the overlays' cells in place of the screen's: a character of two bytes the overlay covers half of loses
+ * its other half, which shows blank.
+ */
+static const uint16_t *overlay_row(uint32_t row, const uint16_t *under, uint16_t *out)
+{
+    const bool *covered = shown.covered + row * SCREEN_COLUMNS;
+    bool        starts[SCREEN_COLUMNS + 1];
+
+    for(uint32_t column = 0; column <= screen.columns; column++) starts[column] = false;
+
+    for(uint32_t column = 0; column < screen.columns; column += starts[column] ? 2 : 1)
+        starts[column] = pair_at(under, column);
+
+    for(uint32_t column = 0; column < screen.columns; column++)
+    {
+        out[column] = covered[column] ? shown.cells[row * SCREEN_COLUMNS + column] : under[column];
+
+        if(covered[column]) continue;
+
+        bool left_of_covered  = column + 1 < screen.columns && covered[column + 1] && starts[column];
+        bool right_of_covered = column > 0 && covered[column - 1] && starts[column - 1];
+
+        if(left_of_covered || right_of_covered) out[column] = (uint16_t)((under[column] & 0xFF00) | ' ');
+    }
+
+    return out;
+}
+
+/** Lays the overlays out on the screen, the later ones over the earlier ones. */
+static void place_overlays(void)
+{
+    base_memset(&shown, 0, sizeof(shown));
+
+    for(uint32_t i = 0; i < SCREEN_OVERLAYS; i++)
+    {
+        uint32_t column = overlays[i].column, row = overlays[i].row;
+
+        for(uint32_t k = 0; k < overlays[i].count && row < screen.rows; k++)
+        {
+            uint16_t cell = overlays[i].cells[k];
+            bool     lead = dbcs.active && dbcs.lead[cell & 0xFF] && k + 1 < overlays[i].count;
+
+            // A character of two bytes stays in one row, as the teletype keeps it.
+            if(lead && column + 1 >= screen.columns)
+            {
+                shown.cells[row * SCREEN_COLUMNS + column]   = (uint16_t)((cell & 0xFF00) | ' ');
+                shown.covered[row * SCREEN_COLUMNS + column] = true;
+                shown.rows[row]                              = true;
+                column                                       = 0;
+
+                if(++row >= screen.rows) break;
+            }
+
+            shown.cells[row * SCREEN_COLUMNS + column]   = cell;
+            shown.covered[row * SCREEN_COLUMNS + column] = true;
+            shown.rows[row]                              = true;
+            shown.any                                    = true;
+
+            if(overlays[i].cursor == (int32_t)k)
+            {
+                shown.has_cursor    = true;
+                shown.cursor_column = column;
+                shown.cursor_row    = row;
+            }
+
+            if(++column >= screen.columns)
+            {
+                column = 0;
+                row++;
+            }
+        }
+
+        // A cursor just after the last cell.
+        if(overlays[i].count && overlays[i].cursor == (int32_t)overlays[i].count && row < screen.rows)
+        {
+            shown.has_cursor    = true;
+            shown.cursor_column = column;
+            shown.cursor_row    = row;
+        }
+    }
+
+    mark_dirty();
+}
+
+bool screen_set_overlay(uint32_t index, uint32_t column, uint32_t row, const uint16_t *cells_shown, uint32_t count,
+                        int32_t cursor)
+{
+    if(column == SCREEN_AT_CURSOR)
+    {
+        column = screen.cursor[screen.page].column;
+        row    = screen.cursor[screen.page].row;
+    }
+
+    if(index >= SCREEN_OVERLAYS || count > OVERLAY_CELLS || (count && (column >= screen.columns || row >= screen.rows)))
+        return false;
+
+    overlays[index].column = column;
+    overlays[index].row    = row;
+    overlays[index].count  = count;
+    overlays[index].cursor = cursor;
+
+    for(uint32_t k = 0; k < count; k++) overlays[index].cells[k] = cells_shown[k];
+
+    place_overlays();
+
+    return true;
+}
+
 void screen_flush(void)
 {
     if(!screen.ready) return;
@@ -874,7 +1013,10 @@ void screen_flush(void)
 
     for(uint32_t row = 0; row < screen.rows; row++)
     {
+        uint16_t        covered_row[SCREEN_COLUMNS];
         const uint16_t *cells_of_row = cells[screen.page] + row * SCREEN_COLUMNS;
+
+        if(shown.rows[row]) cells_of_row = overlay_row(row, cells_of_row, covered_row);
 
         for(uint32_t column = 0; column < screen.columns;)
         {
@@ -883,7 +1025,7 @@ void screen_flush(void)
 
             for(uint32_t k = 0; k < width; k++)
             {
-                uint32_t look = appearance(column + k, row);
+                uint32_t look = appearance(cells_of_row[column + k], column + k, row);
                 uint32_t at   = row * SCREEN_COLUMNS + column + k;
 
                 if(width == 2)

@@ -110,7 +110,7 @@ extern "C"
  */
 #define DOS64_SYS_CONSOLE_ENCODING   0x0190
 
-// The keys of input methods (D060).
+// The input methods' keys and overlays (D060).
 /**
  * (key words, count): puts key words in the type-ahead buffer before the keys DOS64_HOOK_KEYBOARD hooks have not seen
  * yet, and after the one they are deciding about, without passing them to the hooks, as an input method gives the
@@ -122,6 +122,15 @@ extern "C"
  * tells Ctrl+Space from Space; the current one outside the hooks.
  */
 #define DOS64_SYS_KEYBOARD_KEY_SHIFTS 0x01B1
+/**
+ * (overlay 0 or 1, column, row, cells, count, cursor): shows cells (character | attribute << 8) over the screen from
+ * (column, row) on without changing what is under them, as an input method's conversion line and candidates, the
+ * cursor on cell @p cursor (count for after the last, -1 for its own place); 0 cells removes the overlay. They go on
+ * at the next row, and a character of two bytes keeps to one row. A column of DOS64_OVERLAY_AT_CURSOR puts them where
+ * the cursor is. A mode change removes the overlays.
+ */
+#define DOS64_SYS_CONSOLE_OVERLAY     0x01B2
+#define DOS64_OVERLAY_AT_CURSOR       0xFFFFFFFFU  ///< DOS64_SYS_CONSOLE_OVERLAY's column: at the cursor.
 
 /// The shift state of DOS64_SYS_KEYBOARD_STATE, as the BIOS keeps it.
 #define DOS64_KEY_RIGHT_SHIFT 0x01

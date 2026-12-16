@@ -217,6 +217,23 @@ static int64_t sys_keyboard_key_shifts(syscall_frame *frame)
     return keyboard_key_shifts();
 }
 
+static int64_t sys_console_overlay(syscall_frame *frame)
+{
+    const uint16_t *cells  = (const uint16_t *)SYSCALL_ARG3(frame);
+    uint64_t        count  = SYSCALL_ARG4(frame);
+    int64_t         cursor = (int64_t)SYSCALL_ARG5(frame);
+
+    if(count > 0x10000 || !user_access(cells, count * sizeof(uint16_t), false))
+        return SYSCALL_ERROR(DOS64_E_BAD_POINTER);
+
+    if(cursor < -1 || cursor > (int64_t)count ||
+       !screen_set_overlay((uint32_t)SYSCALL_ARG0(frame), (uint32_t)SYSCALL_ARG1(frame), (uint32_t)SYSCALL_ARG2(frame),
+                           cells, (uint32_t)count, (int32_t)cursor))
+        return SYSCALL_ERROR(DOS64_E_INVALID_PARAMETER);
+
+    return 0;
+}
+
 static int64_t sys_keyboard_typematic(syscall_frame *frame)
 {
     uint32_t rate, delay;
@@ -252,4 +269,5 @@ void console_syscalls_init(void)
     syscall_register(DOS64_SYS_CONSOLE_ENCODING, sys_console_encoding);
     syscall_register(DOS64_SYS_KEYBOARD_INSERT, sys_keyboard_insert);
     syscall_register(DOS64_SYS_KEYBOARD_KEY_SHIFTS, sys_keyboard_key_shifts);
+    syscall_register(DOS64_SYS_CONSOLE_OVERLAY, sys_console_overlay);
 }
