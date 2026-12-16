@@ -59,12 +59,25 @@ static const nls_codepage *active_codepage(void)
     return nls_codepage_find((uint16_t)codepage);
 }
 
+/** Reads sectors in parts of at most 1 MiB, as the IOCTL takes them: a large FAT32 volume's FAT is larger. */
 static bool read_sectors(void *context, uint64_t sector, uint32_t count, void *buffer)
 {
-    const scan_job      *job     = context;
-    dos64_sector_request request = {.sector = sector, .count = count, .buffer = buffer};
+    const scan_job *job  = context;
+    uint32_t        size = job->info.sector_size;
+    uint32_t        per  = size && size <= 1024 * 1024 ? 1024 * 1024 / size : 1;
 
-    return dos64_ioctl(job->drive, DOS64_IOCTL_READ_SECTORS, (uint64_t)&request) >= 0;
+    for(uint32_t done = 0; done < count;)
+    {
+        uint32_t             n       = count - done < per ? count - done : per;
+        dos64_sector_request request = {
+            .sector = sector + done, .count = n, .buffer = (uint8_t *)buffer + (size_t)done * size};
+
+        if(dos64_ioctl(job->drive, DOS64_IOCTL_READ_SECTORS, (uint64_t)&request) < 0) return false;
+
+        done += n;
+    }
+
+    return true;
 }
 
 static bool write_sectors(void *context, uint64_t sector, uint32_t count, const void *buffer)
