@@ -111,6 +111,39 @@ struct Volume
         fs_unmount(volume);
     }
 
+    /** The sectors the repairs gave to the saving callback, with what they held. */
+    std::vector<std::pair<uint64_t, std::vector<uint8_t>>> saved;
+    std::vector<std::string>                               fixes;
+
+    /** Checks the volume, repairing what can be the way @p choice says, and remembering what was changed. */
+    fs_status repair(fs_fix_choice choice = FS_FIX_REPAIR)
+    {
+        fs_device          device = image.device();
+        fs_check_callbacks callbacks{};
+
+        repair_choice     = choice;
+        callbacks.context = this;
+        callbacks.fix     = [](void *context, fs_check_area, const char *path, const char *problem, const char *,
+                               const char *) -> fs_fix_choice
+        {
+            auto *self = static_cast<Volume *>(context);
+
+            self->fixes.push_back(std::string(path) + " " + problem);
+            return self->repair_choice;
+        };
+        callbacks.saving = [](void *context, uint64_t sector, const void *data, uint32_t size)
+        {
+            auto *self  = static_cast<Volume *>(context);
+            auto *bytes = static_cast<const uint8_t *>(data);
+
+            self->saved.push_back({sector, std::vector<uint8_t>(bytes, bytes + size)});
+        };
+
+        return fs_check(&device, &report, &callbacks);
+    }
+
+    fs_fix_choice repair_choice = FS_FIX_REPAIR;
+
     fs_status check()
     {
         fs_device          device = image.device(true);
@@ -532,6 +565,169 @@ TEST(FsCheck, Surface)
         EXPECT_GT(surface.data_start, 0u);
         fs_surface_close(&device, &surface);
     }
+}
+
+namespace
+{
+
+/** Repairs @p v, then checks that nothing is left to repair, and that fsck.fat agrees. */
+void expect_repaired(Volume &v, fs_fix_choice choice = FS_FIX_REPAIR)
+{
+    ASSERT_EQ(v.repair(choice), FS_OK);
+    EXPECT_GT(v.report.fixed, 0u);
+    ASSERT_EQ(v.check(), FS_OK);
+    EXPECT_EQ(v.report.errors, 0u) << (v.problems.empty() ? "" : v.problems[0]);
+    EXPECT_TRUE(fsck_fat_clean(v.image));
+}
+
+}  // namespace
+
+TEST(FsRepair, LostClustersBecomeFiles)
+{
+    Volume v(32 << 20, false, 16);
+
+    v.set_fat16(3000, 3001);
+    v.set_fat16(3001, 0xFFFF);
+    expect_repaired(v);
+
+    // The chain is FILE0000.CHK, two clusters long.
+    size_t file = v.entry("FILE0000CHK");
+
+    ASSERT_NE(file, 0u);
+    EXPECT_EQ(v.word(file + 26), 3000u);
+    EXPECT_EQ(v.dword(file + 28), 2u * v.report.cluster_size);
+}
+
+TEST(FsRepair, LostClustersFreed)
+{
+    Volume v(32 << 20, false, 16);
+
+    v.set_fat16(3000, 3001);
+    v.set_fat16(3001, 0xFFFF);
+    expect_repaired(v, FS_FIX_OTHER);
+    EXPECT_EQ(v.entry("FILE0000CHK"), 0u);
+    EXPECT_EQ(v.word(v.fat(1) + 3000 * 2), 0u);
+}
+
+TEST(FsRepair, CrossLinkedFilesGetCopies)
+{
+    Volume v(32 << 20, false, 16);
+    size_t a = v.entry("A       TXT"), b = v.entry("B       TXT");
+
+    v.put16(b + 26, v.word(a + 26));
+    expect_repaired(v);
+
+    // B now has clusters of its own, a copy of A's; its old ones became a file of their own.
+    EXPECT_NE(v.word(b + 26), v.word(a + 26));
+    EXPECT_NE(v.entry("FILE0000CHK"), 0u);
+}
+
+TEST(FsRepair, CrossLinkedFilesCut)
+{
+    Volume v(32 << 20, false, 16);
+    size_t a = v.entry("A       TXT"), b = v.entry("B       TXT");
+
+    v.put16(b + 26, v.word(a + 26));
+    expect_repaired(v, FS_FIX_OTHER);
+    EXPECT_EQ(v.word(b + 26), 0u);
+    EXPECT_EQ(v.dword(b + 28), 0u);
+}
+
+TEST(FsRepair, SizesFatsAndHeader)
+{
+    Volume v(32 << 20, false, 16);
+    size_t a = v.entry("A       TXT");
+
+    v.put16(a + 28, 100);
+    v.image.bytes[v.fat(1) + 1000] ^= 0xFF;
+    v.image.bytes[v.fat(0) + 3] &= 0x7F;
+    v.image.bytes[v.fat(0)] = 0xF0;
+    expect_repaired(v);
+
+    EXPECT_EQ(v.dword(a + 28), 100u);
+    EXPECT_EQ(std::memcmp(&v.image.bytes[v.fat(0)], &v.image.bytes[v.fat(1)], v.word(22) * 512), 0);
+}
+
+TEST(FsRepair, Entries)
+{
+    Volume v(32 << 20, false, 16);
+    size_t a = v.entry("A       TXT"), b = v.entry("B       TXT"), h = v.entry("H       SYS");
+
+    v.image.bytes[a + 1] = '*';
+    v.image.bytes[a + 9] = 'x';
+    std::memcpy(&v.image.bytes[b], "H       SYS", 11);
+    v.put16(h + 24, v.word(h + 24) | 0x1E0);
+    v.image.bytes[h + 11] |= 0x40;
+    expect_repaired(v);
+
+    EXPECT_NE(v.entry("A_      TXT"), 0u);
+    EXPECT_NE(v.entry("H~1     SYS"), 0u);
+}
+
+TEST(FsRepair, DotsAndLongNames)
+{
+    Volume v(32 << 20, false, 16);
+
+    v.add_file("A long file name.txt", 10);
+
+    size_t sub    = v.entry("SUB        ");
+    size_t dotdot = (size_t)(v.word(14) + v.image.bytes[16] * v.word(22)) * 512 + v.word(17) * 32 +
+                    (v.word(sub + 26) - 2) * (size_t)v.image.bytes[13] * 512 + 32;
+    size_t piece  = 0;
+
+    for(size_t at = v.root(); at < v.root() + v.word(17) * 32 && !piece; at += 32)
+        if(v.image.bytes[at + 11] == 0x0F && (v.image.bytes[at] & 0x40)) piece = at;
+
+    v.put16(dotdot + 26, v.word(sub + 26));
+    v.image.bytes[piece + 13] ^= 0x01;
+    expect_repaired(v);
+    EXPECT_EQ(v.word(dotdot + 26), 0u);
+}
+
+TEST(FsRepair, Fat32BootAndFsinfo)
+{
+    Volume v(300 << 20, false, 32);
+    size_t fsinfo = v.word(48) * 512, backup = v.word(50) * 512;
+
+    v.put16(fsinfo + 488, 12345);
+    v.image.bytes[backup + 3] ^= 0x20;
+    expect_repaired(v);
+}
+
+TEST(FsRepair, SavedSectorsUndoTheRepairs)
+{
+    Volume v(32 << 20, false, 16);
+    size_t a = v.entry("A       TXT"), b = v.entry("B       TXT");
+
+    v.set_fat16(3000, 0xFFFF);
+    v.put16(b + 26, v.word(a + 26));
+    v.image.bytes[a + 1] = '*';
+
+    std::vector<uint8_t> damaged = v.image.bytes;
+
+    ASSERT_EQ(v.repair(), FS_OK);
+    EXPECT_NE(v.image.bytes, damaged);
+    EXPECT_FALSE(v.saved.empty());
+
+    // Each sector written back as it was gives the damaged volume again.
+    for(const auto &[sector, data] : v.saved) std::memcpy(&v.image.bytes[sector * 512], data.data(), data.size());
+
+    EXPECT_EQ(v.image.bytes, damaged);
+}
+
+TEST(FsRepair, ReadOnlyOrNotAskedChangesNothing)
+{
+    Volume v(32 << 20, false, 16);
+
+    v.set_fat16(3000, 0xFFFF);
+
+    std::vector<uint8_t> before = v.image.bytes;
+
+    ASSERT_EQ(v.repair(FS_FIX_SKIP), FS_OK);
+    EXPECT_EQ(v.report.fixed, 0u);
+    EXPECT_EQ(v.image.bytes, before);
+    ASSERT_EQ(v.check(), FS_OK);
+    EXPECT_EQ(v.image.bytes, before);
 }
 
 TEST(FsCheck, NotAFilesystem)

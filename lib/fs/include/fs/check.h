@@ -61,10 +61,19 @@ extern "C"
         uint64_t file_clusters, hidden_clusters, directory_clusters;
 
         uint64_t errors;                      ///< Every problem reported.
+        uint64_t fixed;                       ///< Those repaired.
         uint64_t area_errors[FS_AREA_COUNT];  ///< The problems in each area.
         uint64_t lost_clusters, lost_chains;  ///< In use, but in no file or directory.
         uint64_t cross_linked;                ///< Files or directories that share a cluster with another.
     } fs_check_report;
+
+    /** What to do about a problem that can be repaired. */
+    typedef enum
+    {
+        FS_FIX_SKIP,    ///< Leave it.
+        FS_FIX_REPAIR,  ///< Repair it the first way offered.
+        FS_FIX_OTHER,   ///< Repair it the other way, when there is one.
+    } fs_fix_choice;
 
     typedef struct
     {
@@ -79,6 +88,16 @@ extern "C"
          * the check. May be NULL.
          */
         bool (*progress)(void *context, fs_check_area area, uint64_t done, uint64_t total);
+
+        /**
+         * Asked, after the problem callback, for each problem that can be repaired, when the device can be written:
+         * @p fix says how it would be, @p other the other way there is, or NULL. NULL to repair nothing.
+         */
+        fs_fix_choice (*fix)(void *context, fs_check_area area, const char *path, const char *problem, const char *fix,
+                             const char *other);
+
+        /** Before a sector is first changed, what it held: for an undo file. May be NULL. */
+        void (*saving)(void *context, uint64_t sector, const void *data, uint32_t size);
 
         void *context;
     } fs_check_callbacks;
