@@ -124,7 +124,7 @@ static void draw_control(tui_screen *screen, const tui_dialog *d, tui_rect frame
 
             // Code page 437's full block for what is done, a light shade for the rest.
             for(int i = 0; i < c->width; i++)
-                tui_put(screen, row, column + i, (uint64_t)i < done ? 0xDB : 0xB0,
+                tui_put(screen, row, column + i, tui_line(screen, (uint64_t)i < done ? 0xDB : 0xB0),
                         (uint64_t)i < done ? t->progress_done : t->progress);
 
             break;

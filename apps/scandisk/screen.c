@@ -114,9 +114,10 @@ static void draw_buttons(ui *u, int row)
         tui_put(s, row, b->column + width - 1, focused ? 0x10 : '>', face);
 
         // The button's shadow: black half blocks to its right and below, on what is there.
-        tui_put(s, row, b->column + width, 0xDC, shadow_on(u, row, b->column + width));
+        tui_put(s, row, b->column + width, tui_line(s, 0xDC), shadow_on(u, row, b->column + width));
 
-        for(int c = 1; c <= width; c++) tui_put(s, row + 1, b->column + c, 0xDF, shadow_on(u, row + 1, b->column + c));
+        for(int c = 1; c <= width; c++)
+            tui_put(s, row + 1, b->column + c, tui_line(s, 0xDF), shadow_on(u, row + 1, b->column + c));
     }
 }
 
@@ -128,7 +129,7 @@ static void draw_progress(ui *u)
 
     tui_fill(s, (tui_rect){row - 1, 0, 2, (int)s->columns}, ' ', u->p->background);
 
-    for(int c = 2; c < (int)s->columns - 2; c++) tui_put(s, row - 1, c, 0xC4, u->p->text);
+    for(int c = 2; c < (int)s->columns - 2; c++) tui_put(s, row - 1, c, tui_line(s, 0xC4), u->p->text);
 
     snprintf(text, sizeof(text), "%3u%% complete", u->percent);
     put_text(u, row, 2, text, u->p->percent);
@@ -136,7 +137,7 @@ static void draw_progress(ui *u)
     int done = (int)(u->percent * (unsigned)width / 100);
 
     for(int c = 0; c < width; c++)
-        tui_put(s, row, start + c, c < done ? 0xDB : 0xB1, c < done ? u->p->bar_done : u->p->bar_rest);
+        tui_put(s, row, start + c, tui_line(s, c < done ? 0xDB : 0xB1), c < done ? u->p->bar_done : u->p->bar_rest);
 }
 
 static void draw_main(ui *u)
@@ -147,7 +148,7 @@ static void draw_main(ui *u)
     tui_fill(s, (tui_rect){0, 0, (int)s->rows, (int)s->columns}, ' ', u->p->background);
     put_text(u, 1, 2, "DOS64 ScanDisk", u->p->title);
 
-    for(int c = 2; c < (int)s->columns - 2; c++) tui_put(s, 2, c, 0xC4, u->p->text);
+    for(int c = 2; c < (int)s->columns - 2; c++) tui_put(s, 2, c, tui_line(s, 0xC4), u->p->text);
 
     snprintf(line, sizeof(line), "ScanDisk is now checking the following areas of drive %c:", u->job->letter);
     put_text(u, 4, 2, line, u->p->text);
@@ -441,7 +442,7 @@ static void map_cell(ui *u, int row, int column, const block *b)
     }
     else if(!b->used)
     {
-        character = 0xB1;
+        character = tui_line(&u->screen, 0xB1);
         attribute = b->read ? p->read_unused : p->unused;
     }
     else if(b->used == b->count)
@@ -451,7 +452,7 @@ static void map_cell(ui *u, int row, int column, const block *b)
     }
     else
     {
-        character = 0xB1;
+        character = tui_line(&u->screen, 0xB1);
         attribute = b->read ? p->read_partly : p->partly;
     }
 
@@ -538,15 +539,15 @@ static int surface_scan(ui *u)
 
     int split = box.column + 43, bottom = box.row + box.rows - 3;
 
-    for(int r = box.row + 1; r < bottom; r++) tui_put(s, r, split, 0xB3, dialog);
+    for(int r = box.row + 1; r < bottom; r++) tui_put(s, r, split, tui_line(s, 0xB3), dialog);
 
-    tui_put(s, box.row, split, 0xC2, dialog);
-    tui_put(s, bottom, box.column, 0xC3, dialog);
+    tui_put(s, box.row, split, tui_line(s, 0xC2), dialog);
+    tui_put(s, bottom, box.column, tui_line(s, 0xC3), dialog);
 
-    for(int c = box.column + 1; c < box.column + box.columns - 1; c++) tui_put(s, bottom, c, 0xC4, dialog);
+    for(int c = box.column + 1; c < box.column + box.columns - 1; c++) tui_put(s, bottom, c, tui_line(s, 0xC4), dialog);
 
-    tui_put(s, bottom, split, 0xC1, dialog);
-    tui_put(s, bottom, box.column + box.columns - 1, 0xB4, dialog);
+    tui_put(s, bottom, split, tui_line(s, 0xC1), dialog);
+    tui_put(s, bottom, box.column + box.columns - 1, tui_line(s, 0xB4), dialog);
 
     for(uint32_t i = 0; i < count; i++)
         map_cell(u, box.row + 1 + (int)(i / GRID_COLUMNS), box.column + 2 + (int)(i % GRID_COLUMNS), &blocks[i]);

@@ -44,6 +44,22 @@ typedef struct
 
 static dos64_state state;
 
+/**
+ * Code page 437's shades, lines, boxes and blocks (0xB0 to 0xDF) in ASCII, for double-byte code pages, whose single
+ * bytes there are other characters or lead bytes (D056).
+ */
+static const uint8_t ascii_lines[48] = {':', ':', '#', '|', '+', '+', '+', '+', '+', '+', '|', '+', '+', '+', '+', '+',
+                                        '+', '+', '+', '+', '-', '+', '+', '+', '+', '+', '+', '+', '+', '=', '+', '+',
+                                        '+', '+', '+', '+', '+', '+', '+', '+', '+', '+', '+', '#', ' ', ' ', ' ', ' '};
+
+/** Whether the console shows a double-byte code page: its DBCS lead byte table has ranges. */
+static bool double_byte(void)
+{
+    uint8_t table[DOS64_DBCS_TABLE_SIZE];
+
+    return dos64_syscall(DOS64_SYS_NLS_DBCS, 0, 0, (uint64_t)(uintptr_t)table, sizeof(table), 0, 0) > 4;
+}
+
 static void present(void *context, const uint16_t *cells, unsigned columns, unsigned top, unsigned count)
 {
     (void)context;
@@ -218,8 +234,12 @@ bool tui_dos64_open(tui_screen *screen, const tui_theme *theme)
         rows    = mode.rows;
     }
 
-    tui_backend backend = {
-        .present = present, .next_event = next_event, .cursor = cursor, .allocate = malloc, .free = free};
+    tui_backend backend = {.present    = present,
+                           .next_event = next_event,
+                           .cursor     = cursor,
+                           .allocate   = malloc,
+                           .free       = free,
+                           .lines      = double_byte() ? ascii_lines : NULL};
 
     memset(&state, 0, sizeof(state));
     state.encoding = dos64_console_encoding(DOS64_CONSOLE_CODEPAGE);

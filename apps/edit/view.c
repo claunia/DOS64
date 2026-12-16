@@ -156,7 +156,8 @@ static void draw_scroll_bars(editor *e, const pane *p, const document *d, tui_re
         size_t lines = d->buffer.count > 1 ? d->buffer.count - 1 : 1;
         int    thumb = (int)(p->cursor.line * (size_t)(track - 1) / lines);
 
-        for(int r = 0; r < track; r++) tui_put(s, text.row + 1 + r, right, r == thumb ? 0xDB : 0xB0, colour);
+        for(int r = 0; r < track; r++)
+            tui_put(s, text.row + 1 + r, right, tui_line(s, r == thumb ? 0xDB : 0xB0), colour);
     }
 
     // The horizontal one, on the bottom edge.
@@ -170,7 +171,8 @@ static void draw_scroll_bars(editor *e, const pane *p, const document *d, tui_re
 
         if(thumb >= track) thumb = track - 1;
 
-        for(int c = 0; c < track; c++) tui_put(s, bottom, text.column + 1 + c, c == thumb ? 0xDB : 0xB0, colour);
+        for(int c = 0; c < track; c++)
+            tui_put(s, bottom, text.column + 1 + c, tui_line(s, c == thumb ? 0xDB : 0xB0), colour);
     }
 }
 

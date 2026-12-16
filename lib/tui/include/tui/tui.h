@@ -100,6 +100,12 @@ extern "C"
         void *(*allocate)(size_t size);
         void (*free)(void *pointer);
         void *context;
+
+        /**
+         * What shows code page 437's box, line, shade and block characters (0xB0 to 0xDF) on this display, from 0xB0;
+         * NULL when they are themselves. A double-byte code page has none of them among its single bytes (D056).
+         */
+        const uint8_t *lines;
     } tui_backend;
 
     /** The attributes of everything the library draws. */
@@ -149,7 +155,10 @@ extern "C"
     // ----- Drawing
 
     void tui_put(tui_screen *screen, int row, int column, uint8_t character, uint8_t attribute);
-    void tui_fill(tui_screen *screen, tui_rect rect, uint8_t character, uint8_t attribute);
+
+    /** The byte that shows code page 437's line drawing character @p character on the screen. */
+    uint8_t tui_line(const tui_screen *screen, uint8_t character);
+    void    tui_fill(tui_screen *screen, tui_rect rect, uint8_t character, uint8_t attribute);
 
     /** Writes @p text from @p column, at most @p width cells, padding with blanks to @p width when @p pad. */
     int tui_text(tui_screen *screen, int row, int column, int width, const char *text, uint8_t attribute, bool pad);

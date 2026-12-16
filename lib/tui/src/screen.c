@@ -219,13 +219,21 @@ char tui_label_hotkey(const char *label)
     return 0;
 }
 
+uint8_t tui_line(const tui_screen *screen, uint8_t character)
+{
+    return screen->backend.lines && character >= 0xB0 && character <= 0xDF ? screen->backend.lines[character - 0xB0]
+                                                                           : character;
+}
+
 void tui_frame(tui_screen *screen, tui_rect rect, uint8_t attribute, bool double_line, const char *title,
                uint8_t title_attribute)
 {
-    // Code page 437's line drawing characters.
-    uint8_t corner_tl = double_line ? 0xC9 : 0xDA, corner_tr = double_line ? 0xBB : 0xBF;
-    uint8_t corner_bl = double_line ? 0xC8 : 0xC0, corner_br = double_line ? 0xBC : 0xD9;
-    uint8_t across = double_line ? 0xCD : 0xC4, down = double_line ? 0xBA : 0xB3;
+    // Code page 437's line drawing characters, as the screen shows them.
+    uint8_t corner_tl = tui_line(screen, double_line ? 0xC9 : 0xDA),
+            corner_tr = tui_line(screen, double_line ? 0xBB : 0xBF);
+    uint8_t corner_bl = tui_line(screen, double_line ? 0xC8 : 0xC0),
+            corner_br = tui_line(screen, double_line ? 0xBC : 0xD9);
+    uint8_t across = tui_line(screen, double_line ? 0xCD : 0xC4), down = tui_line(screen, double_line ? 0xBA : 0xB3);
     int     bottom = rect.row + rect.rows - 1, right = rect.column + rect.columns - 1;
 
     for(int c = rect.column + 1; c < right; c++)

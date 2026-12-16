@@ -120,11 +120,12 @@ static void draw_menu(tui_screen *screen, const tui_menu_bar *bar, unsigned inde
 
         if(item->flags & TUI_ITEM_SEPARATOR)
         {
-            tui_put(screen, row, box.column, 0xC3, t->menu_bar);
+            tui_put(screen, row, box.column, tui_line(screen, 0xC3), t->menu_bar);
 
-            for(int c = 1; c < box.columns - 1; c++) tui_put(screen, row, box.column + c, 0xC4, t->menu_bar);
+            for(int c = 1; c < box.columns - 1; c++)
+                tui_put(screen, row, box.column + c, tui_line(screen, 0xC4), t->menu_bar);
 
-            tui_put(screen, row, box.column + box.columns - 1, 0xB4, t->menu_bar);
+            tui_put(screen, row, box.column + box.columns - 1, tui_line(screen, 0xB4), t->menu_bar);
             continue;
         }
 
