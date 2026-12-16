@@ -51,6 +51,8 @@
 /// Bits of a cell's appearance above the character and attribute.
 #define LOOK_CURSOR 0x10000U  ///< The cursor is drawn over the cell.
 #define LOOK_HIDDEN 0x20000U  ///< Blinking text in its off phase: only the background shows.
+#define LOOK_LEFT   0x40000U  ///< The left half of a character of two bytes; bits 24-31 hold its trail byte.
+#define LOOK_RIGHT  0x80000U  ///< The right half of a character of two bytes; bits 24-31 hold its lead byte.
 
 /// The palette registers of VGA's text modes: EGA's 64-colour indices of the 16 CGA colours.
 static const uint8_t default_palette[16] = {0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x14, 0x07,
@@ -103,6 +105,15 @@ static uint8_t  font8[256][8];      ///< The font of 43- and 50-row modes.
 
 static const uint8_t *codepage_font16 = &font_cp437_8x16[0][0];  ///< The code page's fonts, which modes start with.
 static const uint8_t *codepage_font8  = &font_cp437_8x8[0][0];
+
+/// A double-byte code page shown (D056): its lead bytes and the glyphs of its pairs.
+static struct
+{
+    bool              active;
+    bool              lead[256];
+    screen_wide_glyph glyph;
+    bool              trail_next;  ///< The teletype wrote a lead byte: the next byte is its trail byte.
+} dbcs;
 
 uint32_t screen_columns(void) { return screen.columns; }
 
@@ -307,6 +318,45 @@ void screen_set_codepage_font(const uint8_t *font16_glyphs, const uint8_t *font8
 
     mark_dirty();
 }
+
+void screen_set_dbcs(const uint8_t *lead_bytes, screen_wide_glyph glyph)
+{
+    base_memset(dbcs.lead, 0, sizeof(dbcs.lead));
+
+    for(const uint8_t *range = lead_bytes; range && range[0]; range += 2)
+        for(uint32_t byte = range[0]; byte <= range[1]; byte++) dbcs.lead[byte] = true;
+
+    dbcs.active     = lead_bytes && glyph;
+    dbcs.glyph      = glyph;
+    dbcs.trail_next = false;
+
+    for(uint32_t i = 0; i < PAGE_CELLS; i++) drawn[i] = NOT_DRAWN;
+
+    mark_dirty();
+}
+
+/** Whether a byte may follow a lead byte as its trail byte. */
+static bool trail_byte(uint8_t byte) { return byte >= 0x40; }
+
+/** Whether the cell at @p column starts a character of two bytes with the next one, reading the row from the left. */
+static bool pair_at(const uint16_t *row, uint32_t column)
+{
+    return dbcs.active && dbcs.lead[row[column] & 0xFF] && column + 1 < screen.columns &&
+           trail_byte(row[column + 1] & 0xFF);
+}
+
+/** Whether the cell at @p column is the right half of a character of two bytes. */
+static bool right_half(const uint16_t *row, uint32_t column)
+{
+    uint32_t at = 0;
+
+    while(at < column) at += pair_at(row, at) ? 2 : 1;
+
+    return at > column;
+}
+
+/** Blanks a cell, keeping its colours. */
+static void blank_cell(uint16_t *row, uint32_t column) { row[column] = (uint16_t)((row[column] & 0xFF00) | ' '); }
 
 bool screen_get_font(uint32_t height, uint8_t *bitmaps)
 {
@@ -563,6 +613,8 @@ void screen_set_cursor_page(uint32_t page, uint32_t column, uint32_t row)
 {
     if(page >= SCREEN_PAGES) return;
 
+    dbcs.trail_next = false;
+
     screen.cursor[page].column = column < screen.columns ? column : screen.columns - 1;
     screen.cursor[page].row    = row < screen.rows ? row : screen.rows - 1;
 
@@ -594,6 +646,43 @@ static void new_line(void)
     }
 }
 
+/**
+ * Keeps the characters of two bytes whole before the teletype writes @p ch at the cursor: one that would start in the
+ * last column goes to the next line, and the other half of one that is written over is blanked.
+ */
+static void write_dbcs(uint8_t ch)
+{
+    cursor_position *c   = &screen.cursor[screen.page];
+    uint16_t        *row = cells[screen.page] + c->row * SCREEN_COLUMNS;
+
+    if(dbcs.trail_next)
+    {
+        // The trail byte of the lead byte just written: they replaced whatever was there.
+        dbcs.trail_next = false;
+        return;
+    }
+
+    bool lead = dbcs.lead[ch];
+
+    if(lead && c->column + 1 >= screen.columns)
+    {
+        if(right_half(row, c->column)) blank_cell(row, c->column - 1);
+
+        screen_put(c->column, c->row, ' ', screen.attribute);
+        new_line();
+        row = cells[screen.page] + c->row * SCREEN_COLUMNS;
+    }
+
+    if(right_half(row, c->column)) blank_cell(row, c->column - 1);
+
+    // A character of two bytes written over takes its trail byte with it; a new one covers the next cell as well.
+    uint32_t next = lead ? c->column + 1 : c->column;
+
+    if(next + 1 < screen.columns && !right_half(row, next) && pair_at(row, next)) blank_cell(row, next + 1);
+
+    dbcs.trail_next = lead;
+}
+
 void screen_write(const char *text, size_t length)
 {
     cursor_position *c = &screen.cursor[screen.page];
@@ -611,9 +700,12 @@ void screen_write(const char *text, size_t length)
         switch(ch)
         {
             case '\r':
-                c->column = 0;
+                c->column       = 0;
+                dbcs.trail_next = false;
                 break;
             case '\n':
+                dbcs.trail_next = false;
+
                 if(++c->row >= screen.rows)
                 {
                     c->row = screen.rows - 1;
@@ -621,11 +713,15 @@ void screen_write(const char *text, size_t length)
                 }
                 break;
             case '\b':
+                dbcs.trail_next = false;
+
                 if(c->column) c->column--;
                 break;
             case '\a':
                 break;
             default:
+                if(dbcs.active) write_dbcs(ch);
+
                 screen_put(c->column, c->row, ch, screen.attribute);
 
                 if(++c->column >= screen.columns) new_line();
@@ -697,6 +793,27 @@ static bool mono_colors(uint8_t attribute, uint32_t *fg, uint32_t *bg)
     return (attribute & 0x07) == 0x01;
 }
 
+/**
+ * A line of one half of a 16x16 glyph, in the mode's cell height: 8-line cells take two lines at a time. A pair without
+ * a glyph shows as an empty box.
+ */
+static uint8_t wide_line(const uint8_t *wide, bool right, uint32_t line)
+{
+    uint32_t step = 16 / screen.cell_height;
+    uint8_t  bits = 0;
+
+    if(!wide)
+    {
+        if(line == 1 / step || line == screen.cell_height - 2 / step) return right ? 0xFC : 0x3F;
+
+        return line > 1 / step && line < screen.cell_height - 2 / step ? (right ? 0x04 : 0x20) : 0;
+    }
+
+    for(uint32_t k = 0; k < step; k++) bits |= wide[(line * step + k) * 2 + (right ? 1 : 0)];
+
+    return bits;
+}
+
 static void draw_cell(uint32_t column, uint32_t row, uint32_t look)
 {
     uint32_t       pixels[CELL_WIDTH * MAX_SCALE * 2];
@@ -706,6 +823,9 @@ static void draw_cell(uint32_t column, uint32_t row, uint32_t look)
     uint32_t       bg        = screen.colors[(attribute >> 4) & 0x0F];
     bool           underline = screen.mono && mono_colors(attribute, &fg, &bg);
     const uint8_t *glyph     = screen.font + character * screen.cell_height;
+    const uint8_t *wide      = NULL;
+    bool           half      = look & (LOOK_LEFT | LOOK_RIGHT);
+    bool           right     = look & LOOK_RIGHT;
     uint32_t       sx        = cell_scale_x();
     uint32_t       x         = screen.origin_x + column * CELL_WIDTH * sx;
     uint32_t       y         = screen.origin_y + row * screen.cell_height * screen.scale;
@@ -715,9 +835,18 @@ static void draw_cell(uint32_t column, uint32_t row, uint32_t look)
     uint32_t cursor_from = screen.cursor_start * screen.cell_height / 16;
     uint32_t cursor_to   = screen.cursor_end * screen.cell_height / 16;
 
+    if(half)
+    {
+        uint8_t partner = (uint8_t)(look >> 24);
+
+        wide = right ? dbcs.glyph(partner, character) : dbcs.glyph(character, partner);
+    }
+
     for(uint32_t line = 0; line < screen.cell_height; line++)
     {
-        uint8_t bits = look & LOOK_HIDDEN ? 0 : glyph[line];
+        uint8_t bits = half ? wide_line(wide, right, line) : glyph[line];
+
+        if(look & LOOK_HIDDEN) bits = 0;
 
         if(underline && line == screen.cell_height - 1 && !(look & LOOK_HIDDEN)) bits = 0xFF;
 
@@ -744,16 +873,31 @@ void screen_flush(void)
     }
 
     for(uint32_t row = 0; row < screen.rows; row++)
-        for(uint32_t column = 0; column < screen.columns; column++)
+    {
+        const uint16_t *cells_of_row = cells[screen.page] + row * SCREEN_COLUMNS;
+
+        for(uint32_t column = 0; column < screen.columns;)
         {
-            uint32_t look = appearance(column, row);
-            uint32_t at   = row * SCREEN_COLUMNS + column;
+            // A character of two bytes takes this cell and the next, reading the row from the left.
+            uint32_t width = pair_at(cells_of_row, column) ? 2 : 1;
 
-            if(drawn[at] == look) continue;
+            for(uint32_t k = 0; k < width; k++)
+            {
+                uint32_t look = appearance(column + k, row);
+                uint32_t at   = row * SCREEN_COLUMNS + column + k;
 
-            draw_cell(column, row, look);
-            drawn[at] = look;
+                if(width == 2)
+                    look |= (k ? LOOK_RIGHT : LOOK_LEFT) | (uint32_t)(cells_of_row[column + 1 - k] & 0xFF) << 24;
+
+                if(drawn[at] == look) continue;
+
+                draw_cell(column + k, row, look);
+                drawn[at] = look;
+            }
+
+            column += width;
         }
+    }
 }
 
 uint64_t screen_cells_physical(void) { return cells ? virt_to_phys(cells) : 0; }

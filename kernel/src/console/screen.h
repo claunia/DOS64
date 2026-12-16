@@ -96,8 +96,8 @@ void screen_get_cursor(uint32_t *column, uint32_t *row);
 
 /**
  * Writes text at the cursor like the BIOS teletype: carriage return, line feed, backspace (moves left without
- * erasing) and bell are obeyed, every other byte is shown as its code page 437 glyph. Writing past the bottom scrolls
- * the screen up.
+ * erasing) and bell are obeyed, every other byte is shown as its glyph in the code page. Writing past the bottom
+ * scrolls the screen up. In a double-byte code page the two bytes of a character stay in one row (screen_set_dbcs).
  */
 void screen_write(const char *text, size_t length);
 
@@ -159,6 +159,18 @@ bool screen_get_font(uint32_t height, uint8_t *bitmaps);
  * at once; NULL for either goes back to the built-in code page 437 one. The memory must stay.
  */
 void screen_set_codepage_font(const uint8_t *font16_glyphs, const uint8_t *font8_glyphs);
+
+/** The glyph of a character of two bytes, 16x16 with 2 bytes a line, the left half first; NULL when there is none. */
+typedef const uint8_t *(*screen_wide_glyph)(uint8_t lead, uint8_t trail);
+
+/**
+ * Makes the screen show a double-byte code page (decision D056), or single bytes again with NULL: @p lead_bytes are
+ * ranges of lead bytes, first and last, then 0, 0, as nls_codepage has them. A lead byte and a trail byte (0x40 and
+ * up) after it in the same row are one character, drawn across the two cells with @p glyph, each half in its own
+ * cell's colours, as DOS/V did. The teletype keeps the two together: a character that would start in the last column
+ * goes to the next line, and writing over half of one blanks the other half. The memory must stay.
+ */
+void screen_set_dbcs(const uint8_t *lead_bytes, screen_wide_glyph glyph);
 
 /** Bytes screen_save_state() writes: the mode, cursors, palette, DAC and fonts, not the cells. */
 size_t screen_state_size(void);
