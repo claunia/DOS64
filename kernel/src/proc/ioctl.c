@@ -189,6 +189,9 @@ static int64_t disk_info(block_device *device, int index, void *argument)
     return user_write(argument, &info, sizeof(info));
 }
 
+/** Transfers of this many sectors or more bypass the disk cache. */
+#define DIRECT_SECTORS 16
+
 static int64_t sectors(block_device *device, int index, void *argument, bool write)
 {
     dos64_sector_request request;
@@ -211,19 +214,41 @@ static int64_t sectors(block_device *device, int index, void *argument, bool wri
 
     block_status result;
 
-    // Through the disk cache, which keeps what the volumes see the same as what is written here.
-    if(write)
+    if(request.count < DIRECT_SECTORS)
     {
-        base_memcpy(buffer, request.buffer, bytes);
-        result = bcache_write(device, request.sector, request.count, buffer);
+        // Small transfers through the disk cache, which keeps what the volumes see the same as what is written here.
+        if(write)
+        {
+            base_memcpy(buffer, request.buffer, bytes);
+            result = bcache_write(device, request.sector, request.count, buffer);
 
-        if(result == BLOCK_OK) result = bcache_flush(device);
+            if(result == BLOCK_OK) result = bcache_flush(device);
+        }
+        else
+        {
+            result = bcache_read(device, request.sector, request.count, buffer);
+
+            if(result == BLOCK_OK) base_memcpy(request.buffer, buffer, bytes);
+        }
     }
     else
     {
-        result = bcache_read(device, request.sector, request.count, buffer);
+        // Large ones, as FORMAT's surface check makes, go to the disk in one command, once the cache's changes are
+        // written; after a write, the cache forgets the disk's sectors rather than keep old copies.
+        result = bcache_flush(device);
 
-        if(result == BLOCK_OK) base_memcpy(request.buffer, buffer, bytes);
+        if(result == BLOCK_OK && write)
+        {
+            base_memcpy(buffer, request.buffer, bytes);
+            result = block_write(device, request.sector, request.count, buffer);
+            bcache_invalidate(device);
+        }
+        else if(result == BLOCK_OK)
+        {
+            result = block_read(device, request.sector, request.count, buffer);
+
+            if(result == BLOCK_OK) base_memcpy(request.buffer, buffer, bytes);
+        }
     }
 
     kfree(buffer);
