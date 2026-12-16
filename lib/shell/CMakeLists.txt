@@ -34,6 +34,7 @@ add_library(dos64_shell STATIC
     src/ini.c
     src/keys.c
     src/parse.c
+    src/ranges.c
     src/redirect.c
     src/select.c)
 target_include_directories(dos64_shell PUBLIC include)
