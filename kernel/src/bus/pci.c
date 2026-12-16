@@ -145,6 +145,13 @@ static void add_function(uint8_t bus, uint8_t device, uint8_t function, int dept
 
 static void scan_bus(uint8_t bus, int depth)
 {
+    static uint8_t scanned[256 / 8];
+
+    // A bus is scanned once, however many ways lead to it: twice would give each of its devices two drivers.
+    if(scanned[bus / 8] & 1u << (bus % 8)) return;
+
+    scanned[bus / 8] |= (uint8_t)(1u << (bus % 8));
+
     for(uint8_t device = 0; device < 32; device++)
     {
         if((raw_read32(bus, device, 0, PCI_VENDOR_ID) & 0xFFFF) == 0xFFFF) continue;
@@ -179,14 +186,15 @@ void pci_init(void)
 
     klog("pci", "configuration space through %s", ecam ? "ECAM" : "ports 0xCF8/0xCFC");
 
-    // Several host bridges (multi-function device 0 on bus 0) mean several root buses.
+    // Several host bridges (functions of device 0 on bus 0 that are host bridges) mean several root buses. Other
+    // functions there, such as AMD's IOMMU at 00:00.2, are devices of bus 0.
+    scan_bus(0, 0);
+
     if((raw_read32(0, 0, 0, 0x0C) >> 16) & 0x80)
-    {
-        for(uint8_t function = 0; function < 8; function++)
-            if((raw_read32(0, 0, function, PCI_VENDOR_ID) & 0xFFFF) != 0xFFFF) scan_bus(function, 0);
-    }
-    else
-        scan_bus(0, 0);
+        for(uint8_t function = 1; function < 8; function++)
+            if((raw_read32(0, 0, function, PCI_VENDOR_ID) & 0xFFFF) != 0xFFFF &&
+               raw_read32(0, 0, function, PCI_CLASS_REVISION) >> 16 == 0x0600)
+                scan_bus(function, 0);
 
     klog("pci", "%u devices", device_count);
 }
