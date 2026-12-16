@@ -108,12 +108,35 @@ static bool boot_info_valid(const dos64_boot_info *info)
     return true;
 }
 
+/**
+ * With log=screen, paints square @p step at the top of the screen through the loader's direct map, as the loader does
+ * for its last steps (D077), until the log itself can show on the screen.
+ */
+static void progress(const dos64_boot_info *info, unsigned step)
+{
+    const dos64_framebuffer *fb = &info->framebuffer;
+
+    if(!(info->flags & DOS64_BOOT_LOG_SCREEN) || !fb->base || fb->width < 24 * (step + 1) + 8 || fb->height < 24)
+        return;
+
+    for(uint32_t y = 4; y < 20; y++)
+    {
+        uint32_t *row = (uint32_t *)(info->direct_map_virtual + fb->base + (uint64_t)y * fb->pitch);
+
+        for(uint32_t x = 8 + 24 * step; x < 24 + 24 * step; x++) row[x] = 0x00FFFFFF;
+    }
+}
+
 __attribute__((ms_abi)) _Noreturn void kernel_entry(dos64_boot_info *info)
 {
+    progress(info, 4);
     serial_init();
+    progress(info, 5);
     klog("kernel", "DOS64 kernel starting");
 
     if(!boot_info_valid(info)) cpu_halt_forever();
+
+    progress(info, 6);
 
     boot_info = info;
 
