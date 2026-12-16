@@ -76,6 +76,9 @@ int64_t dos64_port_get(unsigned port, dos64_port_settings *settings)
 int64_t dos64_port_set(unsigned port, const dos64_port_settings *settings)
 { return dos64_syscall(DOS64_SYS_PORT_SET, port, (uint64_t)settings, 0, 0, 0, 0); }
 
+int64_t dos64_port_break(unsigned port, unsigned milliseconds)
+{ return dos64_syscall(DOS64_SYS_PORT_BREAK, port, milliseconds, 0, 0, 0, 0); }
+
 int64_t dos64_console_attribute(int attribute)
 { return dos64_syscall(DOS64_SYS_CONSOLE_ATTRIBUTE, (uint64_t)(int64_t)attribute, 0, 0, 0, 0, 0); }
 

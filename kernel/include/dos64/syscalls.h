@@ -533,6 +533,12 @@ extern "C"
  */
 #define DOS64_SYS_PORT_SET 0x0E01
 
+/**
+ * (DOS64_PORT_COMn, milliseconds): sends a break, holding the line at space for 1 to 10000 milliseconds once what was
+ * written before it has gone out. DOS64_E_NOT_READY when the port is not there.
+ */
+#define DOS64_SYS_PORT_BREAK 0x0E40
+
 #define DOS64_PORT_COM1 0x01  ///< COM1 to COM4 are 0x01 to 0x04.
 #define DOS64_PORT_LPT1 0x11  ///< LPT1 to LPT3 are 0x11 to 0x13.
 

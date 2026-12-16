@@ -18,11 +18,13 @@
  */
 /**
  * @file ports.c
- * @brief The port syscalls: the settings of the serial and parallel ports, as MODE COMn and MODE LPTn see them.
+ * @brief The port syscalls: the settings of the serial and parallel ports, as MODE COMn and MODE LPTn see them, and
+ * serial breaks.
  */
 
 #include "core/syscall.h"
 #include "dev/chardev.h"
+#include "dev/serial.h"
 #include "proc/syscalls.h"
 
 static int64_t sys_port_get(syscall_frame *frame)
@@ -41,8 +43,18 @@ static int64_t sys_port_set(syscall_frame *frame)
     return status < 0 ? status : chardev_port_set((unsigned)SYSCALL_ARG0(frame), &settings);
 }
 
+static int64_t sys_port_break(syscall_frame *frame)
+{
+    uint64_t number = SYSCALL_ARG0(frame);
+
+    if(number < DOS64_PORT_COM1 || number >= DOS64_PORT_COM1 + SERIAL_PORTS) return -(int64_t)DOS64_E_INVALID_PARAMETER;
+
+    return serial_break((unsigned)(number - DOS64_PORT_COM1), (unsigned)SYSCALL_ARG1(frame));
+}
+
 void ports_syscalls_init(void)
 {
     syscall_register(DOS64_SYS_PORT_GET, sys_port_get);
     syscall_register(DOS64_SYS_PORT_SET, sys_port_set);
+    syscall_register(DOS64_SYS_PORT_BREAK, sys_port_break);
 }

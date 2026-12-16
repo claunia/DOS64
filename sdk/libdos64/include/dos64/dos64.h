@@ -118,6 +118,8 @@ extern "C"
     int64_t        dos64_port_get(unsigned port, dos64_port_settings *settings);
     /** Sets a serial or parallel port up, as MODE COMn and MODE LPTn do. */
     int64_t        dos64_port_set(unsigned port, const dos64_port_settings *settings);
+    /** Sends a break on a serial port for 1 to 10000 milliseconds. */
+    int64_t        dos64_port_break(unsigned port, unsigned milliseconds);
     /** Opens a file with DOS64_OPEN_* flags; returns a handle. */
     int64_t        dos64_open(const char *path, unsigned flags, unsigned attributes);
     /** Creates or truncates a file, opened to read and write; returns a handle. */
