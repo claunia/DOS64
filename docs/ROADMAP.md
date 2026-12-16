@@ -338,6 +338,8 @@ procedure in [FreeDOS-based programs](#freedos-based-programs). This applies to 
       first line, with colours from the colour scheme
 - [x] `EDIT`: definitions for batch files (`.BAT`, `.BTM`), `CONFIG.SYS`, `.INI`, C and C++, C#, Java, JavaScript,
       NASM, BASIC, REXX, Makefiles and CMake, Markdown and HTML
+- [x] `EDIT`: the active code page for the screen, the keyboard and new files, instead of code page 437, so it follows
+      `CHCP` and `MODE CON CP SELECT`
 - [x] `DEBUG`: the x86 disassembler (`lib/x86`): general-purpose, system, x87, MMX, SSE and SSE2 instructions, with a
       few SSE3, SSSE3 and others, in 16-, 32- and 64-bit code, in DEBUG's style
 - [x] `DEBUG`: the assembler for its `A` command, from the same tables

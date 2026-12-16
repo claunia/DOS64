@@ -857,6 +857,18 @@ static void open_matches(editor *e, const char *pattern)
     if(search >= 0) dos64_find_close(search);
 }
 
+/**
+ * The console's code page, which CHCP or MODE set before EDIT started: the screen shows it, the keyboard types it,
+ * and new files and those that are not UTF-8 are in it. 437 when lib/nls does not know it.
+ */
+static const nls_codepage *active_codepage(void)
+{
+    int64_t             active   = dos64_syscall(DOS64_SYS_NLS_GET_CODEPAGE, 0, 0, 0, 0, 0, 0);
+    const nls_codepage *codepage = active > 0 ? nls_codepage_find((uint16_t)active) : NULL;
+
+    return codepage ? codepage : nls_codepage_find(437);
+}
+
 int main(int argc, char **argv)
 {
     static editor e;
@@ -867,7 +879,7 @@ int main(int argc, char **argv)
     e.tab       = 8;
     e.highlight = true;
     e.insert    = true;
-    e.codepage  = nls_codepage_find(437);
+    e.codepage  = active_codepage();
 
     for(int i = 1; i < argc; i++)
     {

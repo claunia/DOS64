@@ -461,3 +461,13 @@ Type with `key` and the `us` layout: the keys are the physical ones, which KEYB 
    `MODE CON CP PREP=((850 \DOS64\EGA.CPI)` `Invalid parameter - \DOS64\EGA.CPI`; `MODE LPT1 CP /STA`
    `Code page operation not supported on this device`.
 5. **Refresh.** `MODE CON CP REF` says `MODE refresh code page function completed`; `MODE CON CP SEL=437` goes back.
+
+## EDIT and the active code page
+
+1. **Setup.** Put `COUNTRY=049,437` and `INSTALL=C:\DOS64\NLSFUNC.EXE` in `C:\CONFIG.SYS`, restart, and run `KEYB GR`
+   and `CHCP 850`.
+2. **UTF-8 files.** `EDIT U8.TXT`, a UTF-8 file holding `À é § Ø`, shows those four characters (in code page 437 À, §
+   and Ø would be `?`), with `UTF-8` in the status bar.
+3. **Typing.** File, New: the status bar says `CP850`. Shift+´ then Shift+A, Shift+3, Ö, Ä, ß, Y, a blank, ´ then E
+   type `À§öäßz é`. File, Save As `NEU.TXT` with `Code page` chosen: the file holds the bytes `B7 F5 94 84 E1 7A 20 82`
+   and CR LF, code page 850's.
