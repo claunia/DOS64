@@ -217,12 +217,27 @@ typedef struct
     bool                boot;    ///< Boot protocol reports: buttons, X, Y and maybe a wheel, a byte each.
     int                 number;  ///< The kernel mouse's.
     char                name[24];
+    uint8_t             logged;  ///< Reports written to the log so far, to see how a new pointer speaks.
 } pointer;
 
 static void pointer_report(void *context, const uint8_t *data, uint32_t length)
 {
     pointer               *p = context;
     usb_hid_pointer_report r;
+
+    // The first reports go to the log, raw: a pointer that does not move shows what it sends.
+    if(p->logged < 3)
+    {
+        char   text[3 * 16 + 1];
+        size_t used = 0;
+
+        for(uint32_t i = 0; i < length && i < 16; i++)
+            used += (size_t)base_snprintf(text + used, sizeof(text) - used, " %02x", data[i]);
+
+        text[used] = '\0';
+        klog("usb", "%s: report of %u bytes:%s", p->name, length, text);
+        p->logged++;
+    }
 
     if(p->boot)
     {
@@ -311,6 +326,12 @@ static bool attach_pointer(usb_device *d, const usb_interface *interface, const 
 
     usb_listen(d, in->address, in->max_packet ? in->max_packet : 8, pointer_report, p);
     klog("usb", "%s: %s%s", d->name, tablet ? "tablet" : "mouse", p->boot ? ", boot protocol" : "");
+
+    if(parsed)
+        klog("usb", "%s: report %u: buttons %u at bit %u, X %u bits at %u, Y %u bits at %u, wheel %u bits at %u",
+             d->name, p->pointer.x.report_id, p->pointer.button_count, p->pointer.buttons.offset, p->pointer.x.size,
+             p->pointer.x.offset, p->pointer.y.size, p->pointer.y.offset,
+             p->pointer.wheel.present ? p->pointer.wheel.size : 0, p->pointer.wheel.offset);
     return true;
 }
 
