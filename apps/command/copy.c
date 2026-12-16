@@ -88,18 +88,18 @@ static int compare_times(const dos64_time *a, const dos64_time *b)
     return 0;
 }
 
+/** Whether @p name is a character device, the kernel's or a driver's, as the kernel says. */
 static bool is_device(const char *name)
 {
-    static const char *const devices[] = {"CON",  "PRN",  "NUL",  "AUX",  "LPT1", "LPT2",
-                                          "LPT3", "COM1", "COM2", "COM3", "COM4", "CLOCK$"};
-    size_t                   length    = strlen(name);
+    int fd = open(name, O_RDONLY);
 
-    if(length && name[length - 1] == ':') length--;
+    if(fd < 0) return false;
 
-    for(size_t i = 0; i < sizeof(devices) / sizeof(devices[0]); i++)
-        if(strlen(devices[i]) == length && !strncasecmp(devices[i], name, length)) return true;
+    int64_t info = dos64_ioctl(fd, DOS64_IOCTL_GET_INFO, 0);
 
-    return false;
+    close(fd);
+
+    return info >= 0 && (info & DOS64_DEVICE_CHAR);
 }
 
 static void error(copy_state *state, const char *format, const char *a, const char *b)
