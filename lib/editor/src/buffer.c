@@ -243,7 +243,8 @@ bool ed_load(ed_buffer *buffer, const uint8_t *data, size_t size, const nls_code
         }
     }
     else
-        // A double-byte code page's pairs are one character each, with the registered pairs.
+        // A double-byte code page's pairs are one character each, with the registered pairs; a single byte may stand
+        // for a letter and its combining marks (D059).
         for(size_t i = 0; ok && i < size;)
         {
             uint32_t character;
@@ -256,7 +257,16 @@ bool ed_load(ed_buffer *buffer, const uint8_t *data, size_t size, const nls_code
                 n         = 1;
             }
 
-            ok = put_utf8(&text, &length, &capacity, character);
+            if(n == 1 && character == NLS_REPLACEMENT_CHARACTER)
+            {
+                uint32_t characters[NLS_SEQUENCE_MAX];
+                size_t   count = nls_byte_to_characters(codepage, data[i], characters);
+
+                for(size_t k = 0; ok && k < count; k++) ok = put_utf8(&text, &length, &capacity, characters[k]);
+            }
+            else
+                ok = put_utf8(&text, &length, &capacity, character);
+
             i += n;
         }
 
@@ -438,6 +448,19 @@ uint8_t *ed_save(const ed_buffer *buffer, size_t *size, size_t *lost)
         {
             uint32_t c;
             size_t   n = nls_utf8_decode(line->text + i, line->length - i, &c);
+            char     byte[2];
+            size_t   count = 0, used = 0;
+
+            // A letter and the combining marks after it that one byte of the code page stands for (D059).
+            if(buffer->encoding == ED_ENCODING_CODEPAGE && n)
+                used = nls_codepage_encode_utf8(buffer->codepage, NULL, line->text + i, line->length - i, byte, &count);
+
+            if(used > n && count == 1)
+            {
+                out_put(&o, byte, 1);
+                i += used;
+                continue;
+            }
 
             if(!n)
             {

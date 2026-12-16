@@ -168,6 +168,19 @@ TEST(EditorBuffer, Encodings)
     EXPECT_EQ(lost, 1u);
 }
 
+TEST(EditorBuffer, LettersWithMarks)
+{
+    // Code page 777's 89h is a with ogonek and acute, which Unicode has as a letter and a mark (D059).
+    Buffer cp("\x89x\r\n", 777);
+
+    EXPECT_EQ(cp.all(), "\xC4\x85\xCC\x81x");
+    EXPECT_EQ(cp.saved(), "\x89x\r\n");
+
+    // Typed in NFD, they are saved as the byte too.
+    cp.insert({0, 0}, "a\xCC\xA8\xCC\x81");
+    EXPECT_EQ(cp.saved(), "\x89\x89x\r\n");
+}
+
 TEST(EditorBuffer, InsertAndDeleteAcrossLines)
 {
     Buffer b("first\nsecond\nthird\n");
