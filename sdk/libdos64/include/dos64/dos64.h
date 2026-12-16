@@ -215,6 +215,18 @@ extern "C"
     int64_t dos64_reboot(void);
     /** Turns the computer off. */
     int64_t dos64_power_off(void);
+    /** Loads a program stopped at its entry, for debugging; its registers go to @p registers. Returns its PIB. */
+    int64_t dos64_debug_load(const char *path, const char *command_line, dos64_debug_registers *registers);
+    /** Runs the program being debugged until it stops or ends; returns the DOS64_DEBUG_EVENT_* in @p event. */
+    int64_t dos64_debug_run(dos64_debug_registers *registers, uint64_t flags, dos64_debug_event *event);
+    /** Reads memory of any program, as far as it is mapped; returns the bytes read. */
+    int64_t dos64_debug_read(uint64_t address, void *buffer, uint64_t bytes);
+    /** Writes memory of any program, read-only code included; returns the bytes written. */
+    int64_t dos64_debug_write(uint64_t address, const void *buffer, uint64_t bytes);
+    /** Ends the program being debugged. */
+    int64_t dos64_debug_end(void);
+    /** Reads (@p write 0) or writes an I/O port of 1, 2 or 4 bytes; returns the value read. */
+    int64_t dos64_debug_port(uint16_t port, unsigned bytes, uint32_t value, int write);
     /** How much memory there is, how much is free, and what uses the rest. */
     int64_t dos64_get_memory_info(dos64_memory_info *info);
     /** Region @p index of the firmware's memory map; DOS64_E_NO_MORE_FILES past the last. */

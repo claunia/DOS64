@@ -221,6 +221,23 @@ int64_t dos64_reboot(void) { return dos64_syscall(DOS64_SYS_REBOOT, 0, 0, 0, 0, 
 
 int64_t dos64_power_off(void) { return dos64_syscall(DOS64_SYS_POWER_OFF, 0, 0, 0, 0, 0, 0); }
 
+int64_t dos64_debug_load(const char *path, const char *command_line, dos64_debug_registers *registers)
+{ return dos64_syscall(DOS64_SYS_DEBUG_LOAD, (uint64_t)path, (uint64_t)command_line, (uint64_t)registers, 0, 0, 0); }
+
+int64_t dos64_debug_run(dos64_debug_registers *registers, uint64_t flags, dos64_debug_event *event)
+{ return dos64_syscall(DOS64_SYS_DEBUG_RUN, (uint64_t)registers, flags, (uint64_t)event, 0, 0, 0); }
+
+int64_t dos64_debug_read(uint64_t address, void *buffer, uint64_t bytes)
+{ return dos64_syscall(DOS64_SYS_DEBUG_READ, address, (uint64_t)buffer, bytes, 0, 0, 0); }
+
+int64_t dos64_debug_write(uint64_t address, const void *buffer, uint64_t bytes)
+{ return dos64_syscall(DOS64_SYS_DEBUG_WRITE, address, (uint64_t)buffer, bytes, 0, 0, 0); }
+
+int64_t dos64_debug_end(void) { return dos64_syscall(DOS64_SYS_DEBUG_END, 0, 0, 0, 0, 0, 0); }
+
+int64_t dos64_debug_port(uint16_t port, unsigned bytes, uint32_t value, int write)
+{ return dos64_syscall(DOS64_SYS_DEBUG_PORT, port, bytes, value, (uint64_t)write, 0, 0); }
+
 int64_t dos64_get_memory_info(dos64_memory_info *info)
 { return dos64_syscall(DOS64_SYS_MEMORY_INFO, (uint64_t)(info), 0, 0, 0, 0, 0); }
 
