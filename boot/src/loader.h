@@ -71,7 +71,8 @@ typedef struct
     bool     keep_mode;  ///< resolution=keep: leave the firmware's graphics mode alone.
     uint32_t width;      ///< resolution=WxH, or 0 for the default choice.
     uint32_t height;
-    uint32_t flags;  ///< DOS64_BOOT_* for the kernel: log=screen.
+    uint32_t flags;       ///< DOS64_BOOT_* for the kernel: log=screen.
+    bool     no_runtime;  ///< runtime=off: no SetVirtualAddressMap, and no runtime services for the kernel.
 } loader_config;
 
 /// Virtual address where the direct map of all physical memory starts.

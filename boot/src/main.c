@@ -231,7 +231,11 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *system_table)
     info->memory_map_virtual = DIRECT_MAP_BASE + (uint64_t)regions;
     progress(info, 1);
 
-    info->uefi_runtime_services_virtual = set_virtual_address_map(&map);
+    // runtime=off leaves the firmware's runtime services alone, for firmware whose SetVirtualAddressMap fails.
+    if(config.no_runtime)
+        log_info("runtime services not used (runtime=off)");
+    else
+        info->uefi_runtime_services_virtual = set_virtual_address_map(&map);
 
     progress(info, 2);
     log_info("final memory map: %u regions", info->memory_map_count);

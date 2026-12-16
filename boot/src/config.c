@@ -26,6 +26,7 @@
  *   log=screen                   the loader shows its progress, and the kernel its log, on the screen while they start,
  *                                for machines whose start-up stops before the console and that have no serial port;
  *                                after the boot services, a row of squares at the top counts the steps (D077)
+ *   runtime=off                  no SetVirtualAddressMap: the kernel does without the firmware's runtime services
  */
 
 #include <base/string.h>
@@ -78,6 +79,13 @@ static void apply(loader_config *config, const char *key, size_t key_length, con
        !base_strncasecmp(value, "screen", 6))
     {
         config->flags |= DOS64_BOOT_LOG_SCREEN;
+        return;
+    }
+
+    if(key_length == 7 && !base_strncasecmp(key, "runtime", 7) && value_length == 3 &&
+       !base_strncasecmp(value, "off", 3))
+    {
+        config->no_runtime = true;
         return;
     }
 
