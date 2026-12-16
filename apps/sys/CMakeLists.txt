@@ -38,6 +38,7 @@ add_executable(sys
     "${lib}/fs/src/path.c"
     "${lib}/nls/src/codepages.c"
     "${lib}/nls/src/dbcs.c"
+    "${lib}/nls/src/dbcsfile.c"
     "${lib}/nls/src/nls.c"
     "${lib}/part/src/part.c")
 target_include_directories(sys PRIVATE "${lib}/base/include" "${lib}/fs/include" "${lib}/nls/include"

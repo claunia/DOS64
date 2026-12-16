@@ -36,6 +36,7 @@
 
 #include <fs/format.h>
 #include <fs/fs.h>
+#include <nls/dbcsfile.h>
 #include <part/part.h>
 
 #include "sys.h"
@@ -224,6 +225,21 @@ static bool find_partition(uint8_t disk, uint64_t first, boot_partition *where, 
     return false;
 }
 
+static const char *program_path = "";  ///< argv[0], beside which DBCS.SYS is.
+
+/** The active code page, which short names are read and written in (D052); NULL leaves them in 437. */
+static const nls_codepage *active_codepage(void)
+{
+    int64_t codepage = dos64_syscall(DOS64_SYS_NLS_GET_CODEPAGE, 0, 0, 0, 0, 0, 0);
+
+    if(codepage <= 0) return NULL;
+
+    // A double-byte code page's pairs, from the DBCS.SYS beside the program, as the kernel has them (D056).
+    nls_dbcs_load_beside(program_path, (uint16_t)codepage);
+
+    return nls_codepage_find((uint16_t)codepage);
+}
+
 /** Mounts the FAT volume of an EFI System partition, formatting it first with @p format when it has none. */
 static fs_volume *mount_efi(disk_area *area, uint32_t sector_size, bool format)
 {
@@ -234,7 +250,8 @@ static fs_volume *mount_efi(disk_area *area, uint32_t sector_size, bool format)
                          .context     = area,
                          .allocate    = malloc,
                          .free        = free,
-                         .now         = now};
+                         .now         = now,
+                         .codepage    = active_codepage()};
     fs_volume *volume;
     fs_status  status = fs_mount(&device, (const fs_driver *const[]){&fs_fat_driver, NULL}, &volume);
 
@@ -373,6 +390,8 @@ int main(int argc, char **argv)
 {
     char source_path[256] = "", target = 0;
     bool make_default = false, no_boot = false;
+
+    if(argc) program_path = argv[0];
 
     for(int i = 1; i < argc; i++)
     {
