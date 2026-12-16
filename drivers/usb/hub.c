@@ -23,6 +23,7 @@
 
 #include <base/string.h>
 
+#include "arch/cpu.h"
 #include "core.h"
 #include "core/log.h"
 #include "core/work.h"
@@ -79,6 +80,17 @@ static void clear_changes(hub *h, uint8_t port, uint16_t change)
             usb_control(h->device, TYPE_PORT_OUT, HUB_CLEAR_FEATURE, (uint16_t)(16 + bit), port, NULL, 0);
 }
 
+/**
+ * Waits without running deferred work: from a port's reset until the device has its address, other ports' work must
+ * not run, or two devices could answer at address 0 at once.
+ */
+static void delay(uint32_t milliseconds)
+{
+    uint64_t until = timer_ticks() + milliseconds;
+
+    while(timer_ticks() < until) cpu_pause();
+}
+
 /** Resets a port with a device and returns its speed, 0 when it does not come up. */
 static uint8_t reset_port(hub *h, uint8_t port)
 {
@@ -90,13 +102,13 @@ static uint8_t reset_port(hub *h, uint8_t port)
 
     do
     {
-        timer_sleep(10);
+        delay(10);
 
         if(!port_status(h, port, &status, &change)) return 0;
     } while(!(change & (CHANGE_RESET | CHANGE_BH_RESET)) && timer_ticks() < until);
 
     clear_changes(h, port, change);
-    timer_sleep(10);  // Reset recovery.
+    delay(10);  // Reset recovery.
 
     if(!port_status(h, port, &status, &change) || !(status & STATUS_CONNECTION) || !(status & STATUS_ENABLE)) return 0;
     if(h->super) return USB_SPEED_SUPER;
@@ -128,6 +140,8 @@ static void port_changed(hub *h, uint8_t port)
     if(d->children[port]) return;
 
     timer_sleep(100);  // The connection settles.
+
+    if(d->gone || d->children[port]) return;
 
     uint8_t speed = reset_port(h, port);
 
