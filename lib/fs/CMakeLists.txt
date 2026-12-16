@@ -21,6 +21,7 @@
 
 add_library(dos64_fs STATIC
     src/aliases.c
+    src/check.c
     src/eltorito.c
     src/exfat.c
     src/exfat_format.c

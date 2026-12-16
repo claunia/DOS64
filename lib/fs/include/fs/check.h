@@ -1,0 +1,75 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * This file is part of DOS64.
+ * Copyright (c) 2026 Natalia Portillo.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+/**
+ * @file check.h
+ * @brief Checking FAT and exFAT volumes: their structures, read without mounting them, and what is on them.
+ *
+ * CHKDSK reports what fs_check() finds; SCANDISK repairs it (D038). The check reads the FATs, the directories, and for
+ * exFAT the allocation bitmap and the entry sets' checksums, and follows every cluster chain. It changes nothing.
+ */
+
+#ifndef DOS64_FS_CHECK_H
+#define DOS64_FS_CHECK_H
+
+#include <fs/fs.h>
+
+#ifdef __cplusplus
+extern "C"
+{
+#endif
+
+    /** What a volume holds, and how many problems it has. Sizes are in clusters. */
+    typedef struct
+    {
+        char     type[8];  ///< "FAT12", "FAT16", "FAT32" or "exFAT".
+        char     label[64];
+        fs_time  label_time;  ///< When the FAT volume label was written; a zero year when unknown.
+        uint32_t serial;
+        uint32_t cluster_size;  ///< In bytes.
+        uint64_t clusters, free_clusters, bad_clusters;
+        uint64_t files, hidden_files, directories;
+        uint64_t file_clusters, hidden_clusters, directory_clusters;
+
+        uint64_t errors;                      ///< Every problem reported.
+        uint64_t lost_clusters, lost_chains;  ///< In use, but in no file or directory.
+        uint64_t cross_linked;                ///< Files or directories that share a cluster with another.
+    } fs_check_report;
+
+    typedef struct
+    {
+        /** A problem: in the file or directory at @p path, or the volume's own when @p path is empty. */
+        void (*problem)(void *context, const char *path, const char *text);
+
+        /** Every file and directory, with how many separate pieces its clusters are in. May be NULL. */
+        void (*file)(void *context, const char *path, uint8_t attributes, uint64_t size, uint32_t fragments);
+
+        void *context;
+    } fs_check_callbacks;
+
+    /**
+     * Checks the FAT or exFAT volume on @p device. FS_NOT_FS when it holds neither, FS_NO_MEMORY when its FAT does not
+     * fit in memory; otherwise FS_OK, with what was found in @p report.
+     */
+    fs_status fs_check(const fs_device *device, fs_check_report *report, const fs_check_callbacks *callbacks);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif  // DOS64_FS_CHECK_H
