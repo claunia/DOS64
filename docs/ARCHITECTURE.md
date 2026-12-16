@@ -1558,10 +1558,10 @@ the loader writes its progress to the UEFI console, and from `ExitBootServices` 
 top of the screen straight into the framebuffer, one per step: boot services left, memory map converted, runtime
 services moved, kernel entered; the kernel paints three more (entered, serial port set up, boot information checked)
 through the direct map, and then shows its log on the screen until its console starts. The squares count how far
-start-up got. A second row counts the `ExitBootServices` attempts, one painted before each call (the memory map is
-fetched again for each), and a grey bar under them tells that every attempt failed, when the console can no longer be
-trusted to show it. `runtime=off` skips `SetVirtualAddressMap`, which some firmware gets wrong: the kernel then reads
-the clock from CMOS and switches off through ACPI.
+start-up got. A second row of thin bars counts the `ExitBootServices` attempts, one painted before each call (the memory
+map is fetched again for each), and a grey bar under them tells that every attempt failed, when the console can no
+longer be trusted to show it. `runtime=off` skips `SetVirtualAddressMap`, which some firmware gets wrong: the kernel
+then reads the clock from CMOS and switches off through ACPI.
 
 ### D078: The loader allocates only EfiLoaderData, and tells its areas apart by address
 

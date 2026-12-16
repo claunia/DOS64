@@ -43,7 +43,8 @@ void log_set_verbose(bool on);
 /**
  * With log=screen, paints square @p step of row @p row at the top of the screen, straight into the framebuffer: from
  * ExitBootServices on, nothing else shows how far start-up goes on a machine without a serial port (D077). Row 0 counts
- * the steps after the boot services, which the kernel goes on with; row 1 the ExitBootServices attempts.
+ * the steps after the boot services, which the kernel goes on with, as squares; row 1 the ExitBootServices attempts, as
+ * thin bars.
  */
 void log_mark(const dos64_boot_info *info, unsigned row, unsigned step);
 

@@ -195,7 +195,9 @@ static void paint(const dos64_framebuffer *fb, uint32_t left, uint32_t top, uint
 
 void log_mark(const dos64_boot_info *info, unsigned row, unsigned step)
 {
-    if(info->flags & DOS64_BOOT_LOG_SCREEN) paint(&info->framebuffer, 8 + 24 * step, 4 + 24 * row, 16, 16, 0x00FFFFFF);
+    // Squares for the steps, thin bars for the attempts, so that the rows cannot be taken one for the other.
+    if(info->flags & DOS64_BOOT_LOG_SCREEN)
+        paint(&info->framebuffer, 8 + 24 * step, 4 + 24 * row, row ? 4 : 16, 16, 0x00FFFFFF);
 }
 
 void log_mark_failure(const dos64_boot_info *info)
