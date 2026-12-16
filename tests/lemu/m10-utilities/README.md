@@ -159,3 +159,32 @@ Start the `disk` variant as in the setup above.
 7. **/PAGE.** `MEM /D /P` stops after each screen with `Press any key to continue . . .`, and a key shows the next.
 8. **Errors.** `MEM /X` says `Invalid switch - /X`, `MEM /M` `Required parameter missing`, `MEM extra`
    `Too many parameters - extra`; `MEM /C/F` runs both; `MEM /?` shows the help.
+
+## MODE
+
+Start the VM with a second serial port and a parallel port: COM2 on a pseudo-terminal made with
+`socat -d -d pty,raw,echo=0,link=com2a pty,raw,echo=0,link=com2b` (QEMU `-serial file:s.log -serial /dev/pts/N`, N
+being where `com2a` points, with `cat com2b` reading what the guest sends), and `-parallel file:lpt1.log`. The QEMU
+monitor's `i/b 0x2fb` reads COM2's line control register.
+
+1. **Status.** `MODE` lists LPT1 (`LPT1: not rerouted`, `Retry=NONE`, `Printer ready`), CON (`Columns=80`,
+   `Lines=25`, `Rate=20`, `Delay=2`), COM1 (`Baud=115200`, `Parity=NONE`, `Data=8`, `Stop=1`) and COM2 (9600, 8N1),
+   each under `Status for device ...:`; absent ports are left out. `MODE COM3` says `Illegal device name - COM3`;
+   `MODE LPT2 /STATUS` says `Printer port not present`.
+2. **Screen lines.** `MODE CON LINES=50` clears the screen and shows 50 lines in the 8x8 font; `MODE CON` then says
+   `Lines=50`. `MODE CO80,43` gives 43 lines, `MODE 40` 40 columns and 25 lines, after which `MODE CON LINES=43` says
+   `Function not supported on this computer - 43`. `MODE MONO`, `MODE CON COLS=80 LINES=25` and `MODE CO80` go back.
+3. **Typematic.** `MODE CON RATE=1 DELAY=4` then `MODE CON` shows `Rate=1` and `Delay=4`; `MODE CON RATE=33` says
+   `Invalid parameter - RATE=33`. Keys still work. (QEMU's PS/2 keyboard does not repeat by itself, so the repeat is
+   seen only on real hardware.)
+4. **Serial ports.** `MODE COM2:96,E,7,1` says `COM2: 9600,e,7,1,-`, and `i/b 0x2fb` reads 0x1a. `MODE COM2 BAUD=19200
+   PARITY=N DATA=8 STOP=2 RETRY=P` says `COM2: 19200,n,8,2,p`; `stty -a -F /dev/pts/N` on the host shows
+   `speed 19200 baud` and `cstopb` (a Linux pseudo-terminal always reports cs8 and no parity), and `i/b 0x2fb` 0x07.
+   `ECHO HELLO > COM2` arrives on `com2b`. `MODE COM1 97` says `Invalid baud rate specified`, `MODE COM2 96,N,8,1.5`
+   `Invalid parameter - 1.5`.
+5. **Printers.** `MODE LPT1:132,8` says `LPT1: set for 132` and `Printer lines per inch set`, and `lpt1.log` starts
+   with 0Fh, 1Bh `0`. `MODE LPT1=COM2` says `LPT1: rerouted to COM2:`, and `ECHO REROUTED > LPT1` arrives on COM2;
+   `MODE` shows the rerouting. `MODE LPT1` says `LPT1: not rerouted`, and LPT1's output goes to `lpt1.log` again.
+   `MODE LPT2:132`, with no LPT2, says `Printer error`; after `MODE LPT2 RETRY=R` it succeeds, dropping the output.
+6. **Code pages.** `MODE CON CP SELECT=850` says `Code page operation not supported on this device` (until the code
+   page task is done). `MODE XYZ` says `Invalid parameter - XYZ`.

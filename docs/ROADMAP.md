@@ -308,7 +308,8 @@ procedure in [FreeDOS-based programs](#freedos-based-programs). This applies to 
 - [ ] `MORE`, `FIND`, `SORT`, `FC`
 - [x] `MEM`: reports DOS64 memory, TSRs and drivers (D045)
 - [ ] `MEM`: DR-DOS MEM's own switches, checked against its documentation
-- [ ] `MODE`: console lines and columns, serial and parallel ports, code page preparation and selection, typematic rate
+- [x] `MODE`: console lines and columns, serial and parallel ports, typematic rate (D046)
+- [ ] `MODE CON CP PREPARE/SELECT/REFRESH/ /STATUS`, after the country data and code page work
 - [ ] `KEYB` and the keyboard layouts (US, UK, DE, FR, ES, IT and the rest of the MS-DOS set)
 - [ ] Country data (`COUNTRY.SYS` equivalent) and `NLSFUNC`
 - [x] `EDIT`: full-screen editor with the MS-DOS 6 menus, dialogs, mouse, several windows and long names; the
