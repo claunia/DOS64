@@ -200,6 +200,36 @@ TEST(X86Decode, Gathers)
     EXPECT_FALSE(decode(64, {0xC4, 0xE2, 0x6D, 0x90, 0xC1}).valid);
 }
 
+TEST(X86Decode, NewestVex)
+{
+    // The bytes of llvm-mc; LLVM writes CMPNLEXADD as CMPGXADD.
+    const Case cases[] = {
+        {64,       {0x66, 0x0F, 0x38, 0xCF, 0xCA},               "GF2P8MULB XMM1,XMM2"},
+        {64, {0xC4, 0xE3, 0xED, 0xCE, 0x08, 0x05}, "VGF2P8AFFINEQB YMM1,YMM2,[RAX],05"},
+        {64,       {0xC4, 0xE2, 0x6D, 0x50, 0xCB},           "VPDPBUSD YMM1,YMM2,YMM3"},
+        {64,       {0xC4, 0xE2, 0x6F, 0x50, 0xCB},           "VPDPBSSD YMM1,YMM2,YMM3"},
+        {64,       {0xC4, 0xE2, 0xED, 0xB4, 0xCB},        "VPMADD52LUQ YMM1,YMM2,YMM3"},
+        {64,       {0xC4, 0xE2, 0x7E, 0x72, 0xCA},           "VCVTNEPS2BF16 XMM1,YMM2"},
+        {64,       {0xC4, 0xE2, 0x6F, 0xCB, 0xCB},       "VSHA512RNDS2 YMM1,YMM2,XMM3"},
+        {64,       {0xC4, 0xE2, 0x6E, 0xDA, 0xCB},           "VSM4KEY4 YMM1,YMM2,YMM3"},
+        {64,       {0xC4, 0xE2, 0x69, 0xE6, 0x08},           "CMPBEXADD [RAX],ECX,EDX"},
+        {64, {0xC4, 0x42, 0xA1, 0xEF, 0x51, 0x08},        "CMPNLEXADD [R9+08],R10,R11"},
+    };
+
+    for(const Case &c : cases)
+    {
+        x86_instruction in = decode(c.mode, c.bytes);
+
+        EXPECT_TRUE(in.valid) << c.text;
+        EXPECT_EQ(in.length, c.bytes.size()) << c.text;
+        EXPECT_EQ(squeeze(in.text), c.text);
+    }
+
+    // CMPccXADD is 64-bit only, and takes memory only.
+    EXPECT_FALSE(decode(32, {0xC4, 0xE2, 0x69, 0xE6, 0x08}).valid);
+    EXPECT_FALSE(decode(64, {0xC4, 0xE2, 0x69, 0xE6, 0xC8}).valid);
+}
+
 TEST(X86Decode, InvalidAndCutShort)
 {
     // Not in 64-bit code, a register LEA, an F3 on an MMX opcode, and an instruction cut short: one byte, a DB.

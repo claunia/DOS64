@@ -365,8 +365,9 @@ procedure in [FreeDOS-based programs](#freedos-based-programs). This applies to 
 - [x] `DEBUG`: the rest of SSE3 to SSE4.2, and AVX and AVX2 (VEX), in the disassembler and the assembler, with AES,
       PCLMULQDQ, SHA, FMA, F16C, BMI1 and BMI2
 - [x] `DEBUG`: the AVX2 gathers (VSIB addressing), in the disassembler and the assembler
-- [ ] `DEBUG`: AMD's FMA4 and XOP, AVX-512 (EVEX), APX (REX2) and the newest instructions (CMPccXADD, AVX-IFMA, AMX), in
-      the disassembler and the assembler
+- [x] `DEBUG`: the newest VEX instructions (GFNI, AVX-VNNI and its INT8 and INT16 forms, AVX-IFMA, AVX-NE-CONVERT,
+      SHA512, SM3, SM4, CMPccXADD), in the disassembler and the assembler
+- [ ] `DEBUG`: AMD's FMA4 and XOP, AVX-512 (EVEX), APX (REX2) and AMX, in the disassembler and the assembler
 - [x] `SUBST`: SUBST drives in the kernel, seen by every program, refused by the disk utilities (D044)
 - [x] `REPLACE`
 - [x] `CHOICE`

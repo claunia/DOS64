@@ -152,6 +152,13 @@ TEST(X86Assemble, Avx)
     EXPECT_TRUE(assemble(64, "VPGATHERDD YMM0,[RAX+RBX],YMM2").empty());
     EXPECT_TRUE(assemble(64, "VMOVDQU XMM0,[RAX+XMM1]").empty());
 
+    // The newest VEX instructions.
+    EXPECT_EQ(assemble(64, "VGF2P8AFFINEQB YMM1,YMM2,[RAX],5"),
+              (std::vector<uint8_t>{0xC4, 0xE3, 0xED, 0xCE, 0x08, 0x05}));
+    EXPECT_EQ(assemble(64, "VPDPWUSDS XMM1,XMM2,XMM3"), (std::vector<uint8_t>{0xC4, 0xE2, 0x69, 0xD3, 0xCB}));
+    EXPECT_EQ(assemble(64, "CMPNLEXADD [R9+8],R10,R11"), (std::vector<uint8_t>{0xC4, 0x42, 0xA1, 0xEF, 0x51, 0x08}));
+    EXPECT_TRUE(assemble(32, "CMPBEXADD [EAX],ECX,EDX").empty());
+
     // VEX.W chooses forms outside 64-bit code too.
     EXPECT_EQ(assemble(32, "VPSRLVQ XMM1,XMM2,XMM3"), (std::vector<uint8_t>{0xC4, 0xE2, 0xE9, 0x45, 0xCB}));
     EXPECT_EQ(round_trip(32, "VPSRLVQ XMM1,XMM2,XMM3"), "VPSRLVQ XMM1,XMM2,XMM3");
