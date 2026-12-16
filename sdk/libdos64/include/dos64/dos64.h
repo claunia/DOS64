@@ -101,6 +101,9 @@ extern "C"
     int64_t        dos64_console_line(char *buffer, size_t size);
     /** Sets raw (DOS64_CONSOLE_RAW) or cooked mode; returns the old one. */
     int64_t        dos64_console_mode(unsigned mode);
+    /** How the program's console text is encoded: DOS64_CONSOLE_UTF8 or _CODEPAGE, or -1 to ask; returns the old one.
+     */
+    int64_t        dos64_console_encoding(int encoding);
     /** Discards waiting console input. */
     int64_t        dos64_console_flush(void);
     /** The colours of console text: sets them, or with -1 only asks; returns the old ones. */
