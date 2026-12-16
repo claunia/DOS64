@@ -119,9 +119,10 @@ Page 0 is never mapped for native programs, to catch null pointers.
 - **ACPI:** the static tables (RSDP, XSDT, MADT, FADT, HPET, MCFG) are read at start-up. Once PCI is up the DSDT and
   SSDTs are loaded into an AML interpreter, `lib/acpi` (D070), which runs `\_PIC` and the devices' `_STA` and `_INI`,
   and gives the kernel devices by `_HID` and `_CID` and the methods they have: the floppy controller (`PNP0700`, with
-  `_CRS`, `_FDE` and `_FDI`) and `\_S5` come from it. Shutdown uses UEFI `ResetSystem`, and ACPI's S5 when that
-  fails.
-- **Logging:** a kernel log ring buffer, mirrored to COM1 at 115200 8N1. Tests rely on it.
+  `_CRS`, `_FDE` and `_FDI`), the serial ports (`PNP0501`, D068) and `\_S5` come from it. Shutdown uses UEFI
+  `ResetSystem`, and ACPI's S5 when that fails.
+- **Logging:** a kernel log ring buffer, mirrored to COM1 at 115200 8N1, written to the UART directly so that it works
+  before interrupts are up and in a panic (D068). Tests rely on it.
 - **Vector extensions:** SSE always, and AVX, AVX2 and AVX-512 when the CPU has them, enabled through XSAVE. Kernel
   code never uses the vector registers, so syscalls and interrupts leave them as they are. Their state, sized by
   CPUID, is saved only when one program's code stops for another's: a parent around the child it starts, and a
@@ -195,7 +196,7 @@ Function numbers are grouped as in INT 21h, with a group in the high byte and th
 | `0x0B` | System information: memory figures and maps, loaded modules, devices, memory blocks (D045) and disk buffers
 | `0x0C` | Mouse to `0x0C3F`, INT 33h's functions (D066); network from `0x0C40`: sockets, name resolution, interfaces
 | `0x0D` | Audio: open, configure and write streams
-| `0x0E` | Ports: serial and parallel port settings, for `MODE` (D046)
+| `0x0E` | Ports: serial and parallel port settings, for `MODE` (D046), and serial breaks (D068)
 | `0x0F` | National language support: country information, code pages, console fonts, keyboard layouts (D048)
 
 The concrete function table lives in `kernel/include/dos64/syscalls.h`. That header is the single source of truth and
@@ -217,7 +218,8 @@ A 64-bit program cannot simply patch an interrupt vector, so TSRs use a hook API
 ### 4.7 Drivers
 
 - **Character devices:** `CON`, `AUX`, `PRN`, `NUL`, `CLOCK$`, `COM1`-`COM4` and `LPT1`-`LPT3`, with names that work
-  in any directory, as in DOS.
+  in any directory, as in DOS. `COM1`-`COM4` are 16550 UARTs driven by interrupts, with buffers and flow control
+  (D068).
 - **Block devices:** disks and partitions, exposing a sector read/write interface to the block layer.
 - **Built-in drivers:** the drivers needed to boot are linked into `DOS64.SYS`: framebuffer console, PS/2, AHCI and
   ATAPI, PCI, the timer, and later xHCI and NVMe.
@@ -1360,6 +1362,33 @@ controller from NVMe's range 0x60-0x6F (AHCI has 0x50-0x57, xHCI 0x58-0x5F); wit
 completion queue in a short spin before waiting for the next tick. While a command runs the driver halts with
 `sti; hlt` rather than `kernel_wait()`: deferred work, such as the disk buffers' delayed flush, would otherwise run
 inside the command and reuse the queue and the bounce buffer.
+
+### D068: Serial ports are interrupt driven and buffered, and COM1 keeps the kernel log
+
+2026-12-16. The 16550 driver (`kernel/src/dev/serial.c`, with its rings and flow control in `lib/uart`) finds COM1 to
+COM4 at start-up at 3F8h, 2F8h, 3E8h and 2E8h, as the BIOS data area that listed them is not there under UEFI; ACPI's
+`PNP0501` devices give a standard port another IRQ, and ports at other addresses the numbers left (their `_UID` when
+it is free), then PCI UARTs with I/O registers (class 07h, subclass 00h) take what remains. COM1 is 3F8h's alone, where
+the log writes. Ports interrupt on IRQ 4 and IRQ 3, or the IRQ ACPI gives, through the I/O APIC; COM1 and COM3, and
+COM2 and COM4, share an edge-triggered line, so the handler serves every port on its IRQ until none has an interrupt
+pending, and the timer tick looks at them every 16 ms in case an edge was lost all the same. PCI UARTs are polled every
+millisecond, which their 16-byte FIFO bridges at 115200 baud, as their INTx line is not routed.
+
+Each port has a 4 KiB receive ring and a 2 KiB transmit ring. MODE COMn sets, besides speed, framing and `RETRY=`,
+Windows NT's `TO=`, `XON=`, `OCTS=`, `ODSR=`, `IDSR=`, `DTR=` and `RTS=` (`RTS=TG` is not supported), kept in
+`dos64_port_settings`. XON/XOFF works both ways; with `RTS=HS` or `DTR=HS` the line drops when the receive ring is
+three quarters full and rises again at a quarter. A write waits while the port takes bytes; once it has taken nothing
+for the timeout, a second unless `TO=` gives seconds, `RETRY=` decides as D046 says. A read waits for its first byte,
+for ever unless `TO=` is set, when `RETRY=R` ends it with nothing and the others fail it as not ready; Ctrl-C ends the
+wait. `DOS64_SYS_PORT_BREAK` (0x0E40) sends a break, and MODE COMn BREAK uses it. Line status errors and breaks
+received are counted and shown by MODE.
+
+The kernel log does not go through the rings: it waits for COM1's transmitter and writes to it, with interrupts off,
+first sending what programs had queued for COM1, so log lines and AUX output stay in order and the log works from the
+first line to a panic, without flow control. The debug monitor reads COM1 too; it leaves the input to a program that
+reads COM1 (CTTY COM1, COPY COM1 file), while it waits and for two seconds after. Lines read from a device, such as
+COM2 after CTTY COM2, end at a carriage return without waiting for a line feed, and what is typed is echoed, as DOS's
+buffered input did with AUX as the console. COPY and TYPE read devices until Ctrl-Z.
 
 ### D069: Floppies are formatted through two IOCTLs that every floppy driver implements
 

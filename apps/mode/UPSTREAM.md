@@ -13,5 +13,9 @@ DR-DOS's compressed DRFONT), `SELECT` makes a code page active as `CHCP` does, w
 D050), and `REFRESH` has nothing to restore, as the kernel keeps the font it draws with. The built-in font is the
 hardware code page, 437. Printers have no code pages: `MODE LPTn CP` says the operation is not supported.
 
+`MODE COMn` also takes Windows NT's `TO=`, `XON=`, `OCTS=`, `ODSR=`, `IDSR=`, `DTR=` and `RTS=` (not `RTS=TG`),
+`TO=` being seconds or `OFF`, and DOS64's `BREAK[=ms]`, which sends a break; its status lists them as Windows NT's
+MODE did (decision D068).
+
 Not done yet: the screen shifting and test pattern of CGA (`,R`, `,L`, `,T`), which say that the function is not
 supported.

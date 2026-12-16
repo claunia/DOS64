@@ -210,3 +210,39 @@ and `120`; the change and eject steps use the monitor's `change fl0 <image> raw 
    the monitor, `device_add usb-kbd,bus=ehci.0,port=2.1` logs `uhci0:2.1: keyboard`, and
    `device_add usb-kbd,usb_version=1,bus=ehci.0,port=3,id=f3` logs `ehci0: port 3: full speed device, handed to a
    companion controller` then `uhci1:1: keyboard`. Typing works on both; `device_del f3` logs `uhci1:1 disconnected`.
+
+## Serial ports
+
+Start the VM with COM2 on a Unix socket the host scripts (`-chardev socket,id=c2,path=c2,server=on,wait=off -serial
+chardev:c2`), and for the shared-IRQ step COM3 and COM4 as well (`-device isa-serial,chardev=c3,iobase=0x3e8,irq=4`,
+`-device isa-serial,chardev=c4,iobase=0x2e8,irq=3`), or a PCI UART instead (`-device pci-serial,chardev=c3`). The
+QEMU monitor's `i/b` and `o/b` read and write the UART's registers, and `chardev-send-break c2` sends COM2 a break.
+
+1. **Ports found.** The log has `[serial] COM1 at 3F8h, IRQ 4, 16550A`, `COM2 at 2F8h, IRQ 3`, `COM3 at 3E8h, IRQ 4`
+   and `COM4 at 2E8h, IRQ 3`; with `pci-serial` and no COM3, `COM3 at ...h, PCI 1b36:0002, polled`. A port only ACPI
+   knows of, `-device isa-serial,chardev=c3,iobase=0x3e0,irq=5`, is `COM3 at 3E0h, IRQ 5` (its `_UID` is 3), and
+   step 2 works through it, with `info irq` counting IRQ 5.
+2. **Input while busy.** `ECHO READY> COM2`, `DELAY 4`, `COPY COM2 IN.TXT`, `TYPE IN.TXT > COM2`: 3 KB the host sends
+   during the DELAY, ended by Ctrl-Z, come back whole. The same at once on COM2, COM3 and COM4 (COM2 and COM4 share
+   IRQ 3, COM3 shares IRQ 4 with COM1) and on a PCI COM3.
+3. **XON/XOFF.** After `MODE COM2:115,N,8,1 XON=ON`, the host sends 100 KB while COM2 is not read, stopping at the
+   XOFF COM2 sends when its buffer is three quarters full and going on at its XON; `COPY COM2 BIG.TXT` gets all of it
+   and `MODE COM2` shows no `Errors:` line. The other way, `COPY BIG.TXT COM2` stops when the host sends XOFF (nothing
+   more for 3 seconds) and goes on at XON. With `RETRY=P` it waits for as long as XOFF lasts; with `RETRY=R` COPY ends
+   about a second after it, dropping the rest; with `RETRY=N`, `Not ready writing device COM2` and `Abort, Retry,
+   Ignore, Fail?`.
+4. **RTS/CTS.** `MODE COM2 OCTS=ON`; `o/b 0x2fc 0x18` (loopback with RTS off, so CTS off); `ECHO HELD OUTPUT> COM2`
+   is held, and arrives on the host's socket after `o/b 0x2fc 0x0b` brings CTS back. `MODE COM2 OCTS=OFF RTS=HS`, the
+   host sends 3,500 bytes while COM2 is not read: `i/b 0x2fc` reads 0x09 (RTS off), and 0x0b once `COPY COM2 R.TXT`
+   has read them.
+5. **Framing and breaks.** `MODE COM2:96,E,7,1` makes `i/b 0x2fb` read 0x1a; with COM2 on a pseudo-terminal (as in the
+   MODE steps), `MODE COM2 BAUD=19200 STOP=2` makes `stty -a` show `speed 19200 baud` and `cstopb`. `MODE COM2
+   BREAK=3000` says `COM2: break sent`, and `i/b 0x2fb` reads 0x43 meanwhile. After `chardev-send-break c2`, `MODE
+   COM2` shows `Errors: overrun 0, parity 0, framing 0, breaks 1, lost 0`.
+6. **Timeouts.** `MODE COM2 TO=2 RETRY=R`: `TYPE COM2` ends after 2 seconds with nothing. `MODE COM2 RETRY=N`: `TYPE
+   COM2` says `Not ready reading device COM2` after 2 seconds.
+7. **CTTY.** `CTTY COM2`: COM2 shows the prompt; `VER` typed on the host is echoed and answered there, Backspace
+   erases, `CTTY CON` gives the console back. With COM1 on a socket too, `CTTY COM1` works the same, `COPY COM1
+   C1.TXT` takes what the host sends until Ctrl-Z, and after `CTTY CON` the debug monitor answers `help` on COM1
+   again. `TYPE COM2` shows what the host sends until Ctrl-Z.
+8. **Log.** The monitor's `panic` still writes the `[panic]` lines on COM1 after programs have written to AUX.

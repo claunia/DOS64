@@ -417,7 +417,7 @@ procedure in [FreeDOS-based programs](#freedos-based-programs). This applies to 
 - [x] `FORMAT`: low-level formatting of USB floppies: the UFI driver implements the floppy IOCTLs (D069) with READ
       FORMAT CAPACITIES, FORMAT UNIT and VERIFY
 - [x] NVMe driver (D067)
-- [ ] Serial port driver with interrupts and buffering for `COMn`
+- [x] Serial port driver with interrupts and buffering for `COMn` (D068)
 - [ ] Test on real hardware with no PS/2 emulation, and record the results in TESTING.md
 
 **Exit criteria:** with LEMU set up for USB keyboard, USB mouse and NVMe and no PS/2, the system boots from NVMe and is
