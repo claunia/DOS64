@@ -59,6 +59,9 @@ int64_t dos64_console_mode(unsigned mode)
 
 int64_t dos64_console_flush(void) { return dos64_syscall(DOS64_SYS_CONSOLE_FLUSH, 0, 0, 0, 0, 0, 0); }
 
+int64_t dos64_console_attribute(int attribute)
+{ return dos64_syscall(DOS64_SYS_CONSOLE_ATTRIBUTE, (uint64_t)(int64_t)attribute, 0, 0, 0, 0, 0); }
+
 int64_t dos64_open(const char *path, unsigned flags, unsigned attributes)
 { return dos64_syscall(DOS64_SYS_OPEN, (uint64_t)(path), (uint64_t)(flags), (uint64_t)(attributes), 0, 0, 0); }
 

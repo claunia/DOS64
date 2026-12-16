@@ -103,6 +103,8 @@ extern "C"
     int64_t        dos64_console_mode(unsigned mode);
     /** Discards waiting console input. */
     int64_t        dos64_console_flush(void);
+    /** The colours of console text: sets them, or with -1 only asks; returns the old ones. */
+    int64_t        dos64_console_attribute(int attribute);
     /** Opens a file with DOS64_OPEN_* flags; returns a handle. */
     int64_t        dos64_open(const char *path, unsigned flags, unsigned attributes);
     /** Creates or truncates a file, opened to read and write; returns a handle. */
