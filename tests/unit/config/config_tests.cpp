@@ -258,3 +258,94 @@ TEST(Config, FindsADirectiveInAnyBlock)
     EXPECT_EQ(line.number, 4u);
     EXPECT_FALSE(config_find(text.data(), text.size(), CONFIG_SHELL, &line));
 }
+
+namespace
+{
+
+/** The lines config_walk_with() visits, picking option @p pick at each SWITCH. */
+std::vector<std::string> walk_dr(const std::string &text, unsigned pick)
+{
+    struct context
+    {
+        std::vector<std::string> seen;
+        unsigned                 pick;
+    } c{{}, pick};
+
+    config_walk_with(
+        text.data(), text.size(), nullptr,
+        [](void *ctx, const config_line *line)
+        {
+            static_cast<context *>(ctx)->seen.push_back(name(*line) + "=" + value(*line));
+            return true;
+        },
+        [](void *ctx, const config_line *, unsigned options)
+        {
+            auto *self = static_cast<context *>(ctx);
+            return self->pick <= options ? self->pick : 0u;
+        },
+        &c);
+
+    return c.seen;
+}
+
+}  // namespace
+
+TEST(Config, ReadsLabelsAndDrDosDirectives)
+{
+    config_line line = parse(":Network");
+
+    EXPECT_EQ(line.directive, CONFIG_LABEL);
+    EXPECT_EQ(name(line), "Network");
+    EXPECT_EQ(parse("GOSUB=net").directive, CONFIG_GOSUB);
+    EXPECT_EQ(parse("echo Hello world").directive, CONFIG_ECHO);
+    EXPECT_EQ(value(parse("echo Hello world")), "Hello world");
+    EXPECT_EQ(parse("CPOS 10,5").directive, CONFIG_CPOS);
+    EXPECT_EQ(parse("TIMEOUT=5").directive, CONFIG_TIMEOUT);
+}
+
+TEST(Config, FollowsGotoGosubAndReturn)
+{
+    std::string text = "FILES=1\n"
+                       "GOSUB sub\n"
+                       "FILES=3\n"
+                       "GOTO end\n"
+                       "FILES=99\n"
+                       ":sub\n"
+                       "FILES=2\n"
+                       "RETURN\n"
+                       ":end\n"
+                       "FILES=4\n"
+                       "EXIT\n"
+                       "FILES=100\n";
+
+    EXPECT_EQ(walk_dr(text, 0), (std::vector<std::string>{"FILES=1", "FILES=2", "FILES=3", "FILES=4"}));
+}
+
+TEST(Config, SwitchCallsTheLabelPicked)
+{
+    std::string text = "ECHO 1 or 2?\n"
+                       "SWITCH one, two\n"
+                       "FILES=9\n"
+                       "EXIT\n"
+                       ":one\n"
+                       "FILES=1\n"
+                       "RETURN\n"
+                       ":two\n"
+                       "FILES=2\n"
+                       "RETURN\n";
+
+    EXPECT_EQ(walk_dr(text, 1), (std::vector<std::string>{"ECHO=1 or 2?", "FILES=1", "FILES=9"}));
+    EXPECT_EQ(walk_dr(text, 2), (std::vector<std::string>{"ECHO=1 or 2?", "FILES=2", "FILES=9"}));
+    EXPECT_EQ(walk_dr(text, 0), (std::vector<std::string>{"ECHO=1 or 2?", "FILES=9"}));
+}
+
+TEST(Config, PassesOverMissingLabelsAndEndsLoops)
+{
+    EXPECT_EQ(walk_dr("GOTO nowhere\nFILES=1\n", 0), (std::vector<std::string>{"FILES=1"}));
+
+    // A loop ends after a bounded number of lines rather than hanging.
+    auto seen = walk_dr(":top\nFILES=1\nGOTO top\n", 0);
+
+    EXPECT_GT(seen.size(), 100u);
+    EXPECT_LT(seen.size(), 100000u);
+}

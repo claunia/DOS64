@@ -29,6 +29,8 @@
 #include <config/config.h>
 
 #define MAX_INCLUDE_DEPTH 8
+#define MAX_GOSUB_DEPTH   16
+#define MAX_WALK_LINES    100000  ///< Lines a walk visits at most, for files that loop.
 
 static const struct
 {
@@ -36,6 +38,15 @@ static const struct
     config_directive directive;
 } directives[] = {
     {        "BREAK",       CONFIG_BREAK},
+    {          "CLS",         CONFIG_CLS},
+    {         "CPOS",        CONFIG_CPOS},
+    {         "ECHO",        CONFIG_ECHO},
+    {         "EXIT",        CONFIG_EXIT},
+    {        "GOSUB",       CONFIG_GOSUB},
+    {         "GOTO",        CONFIG_GOTO},
+    {       "RETURN",      CONFIG_RETURN},
+    {       "SWITCH",      CONFIG_SWITCH},
+    {      "TIMEOUT",     CONFIG_TIMEOUT},
     {      "BUFFERS",     CONFIG_BUFFERS},
     {  "BUFFERSHIGH",     CONFIG_BUFFERS},
     {      "COUNTRY",     CONFIG_COUNTRY},
@@ -90,6 +101,19 @@ void config_parse_line(const char *text, size_t length, unsigned number, config_
     while(length > at && (is_blank(text[length - 1]) || text[length - 1] == '\r')) length--;
 
     if(at == length || text[at] == ';') return;
+
+    // DR-DOS: a label.
+    if(text[at] == ':')
+    {
+        size_t end = at + 1;
+
+        while(end < length && !is_blank(text[end])) end++;
+
+        line->directive   = CONFIG_LABEL;
+        line->name        = text + at + 1;
+        line->name_length = end - at - 1;
+        return;
+    }
 
     if(text[at] == '[')
     {
@@ -385,30 +409,158 @@ static void walk_block(walker *w, const char *name, size_t name_length, int dept
     }
 }
 
-void config_walk(const char *text, size_t length, const char *chosen, config_visit visit, void *context)
+/** Where a walk is: the next line's offset and number, and whether the block it is in applies. */
+typedef struct
 {
-    walker      w = {text, length, visit, context, false};
-    const char *start;
-    size_t      at      = 0, line_length;
-    unsigned    number  = 0;
-    bool        applies = true;  // Lines before any block apply.
+    size_t   at;
+    unsigned number;
+    bool     applies;
+} position;
 
-    while(!w.stopped && next_line(text, length, &at, &start, &line_length))
+static bool block_applies(const config_line *header, const char *chosen)
+{
+    return config_name_is(header->name, header->name_length, "COMMON") ||
+           (chosen && config_name_is(header->name, header->name_length, chosen));
+}
+
+/** Finds :label, giving the position after it. False when there is no such label. */
+static bool find_label(const char *text, size_t length, const char *chosen, const char *label, size_t label_length,
+                       position *where)
+{
+    const char *start;
+    size_t      line_length;
+    position    p = {0, 0, true};
+
+    while(label_length && is_blank(label[label_length - 1])) label_length--;
+
+    while(next_line(text, length, &p.at, &start, &line_length))
     {
         config_line line;
 
-        config_parse_line(start, line_length, ++number, &line);
+        config_parse_line(start, line_length, ++p.number, &line);
+
+        if(line.directive == CONFIG_BLOCK)
+            p.applies = block_applies(&line, chosen);
+        else if(line.directive == CONFIG_LABEL && line.name_length == label_length &&
+                !base_strncasecmp(line.name, label, label_length))
+        {
+            *where = p;
+            return true;
+        }
+    }
+
+    return false;
+}
+
+/** The @p index th label of a SWITCH's comma-separated list, from 1. */
+static bool switch_label(const config_line *line, unsigned index, const char **label, size_t *label_length)
+{
+    const char *v = line->value, *end = line->value + line->value_length;
+
+    for(unsigned i = 1; v <= end; i++)
+    {
+        const char *comma = v;
+
+        while(comma < end && *comma != ',') comma++;
+
+        if(i == index)
+        {
+            while(v < comma && is_blank(*v)) v++;
+
+            *label        = v;
+            *label_length = (size_t)(comma - v);
+            return *label_length > 0;
+        }
+
+        v = comma + 1;
+    }
+
+    return false;
+}
+
+static unsigned switch_options(const config_line *line)
+{
+    unsigned options = line->value_length ? 1 : 0;
+
+    for(size_t i = 0; i < line->value_length; i++) options += line->value[i] == ',';
+
+    return options;
+}
+
+void config_walk_with(const char *text, size_t length, const char *chosen, config_visit visit, config_choose choose,
+                      void *context)
+{
+    walker      w = {text, length, visit, context, false};
+    const char *start;
+    size_t      line_length;
+    position    p = {0, 0, true};  // Lines before any block apply.
+    position    returns[MAX_GOSUB_DEPTH];
+    unsigned    depth = 0, lines = 0;
+
+    while(!w.stopped && lines++ < MAX_WALK_LINES && next_line(text, length, &p.at, &start, &line_length))
+    {
+        config_line line;
+        const char *label        = NULL;
+        size_t      label_length = 0;
+        bool        call         = false;
+
+        config_parse_line(start, line_length, ++p.number, &line);
 
         if(line.directive == CONFIG_BLOCK)
         {
-            applies = config_name_is(line.name, line.name_length, "COMMON") ||
-                      (chosen && config_name_is(line.name, line.name_length, chosen));
+            p.applies = block_applies(&line, chosen);
             continue;
         }
 
-        if(applies) apply(&w, &line, 0);
+        if(!p.applies) continue;
+
+        switch(line.directive)
+        {
+            case CONFIG_LABEL:
+                continue;
+            case CONFIG_GOTO:
+            case CONFIG_GOSUB:
+                label        = line.value;
+                label_length = line.value_length;
+                call         = line.directive == CONFIG_GOSUB;
+                break;
+            case CONFIG_RETURN:
+                if(depth) p = returns[--depth];
+
+                continue;
+            case CONFIG_EXIT:
+                return;
+            case CONFIG_SWITCH:
+            {
+                unsigned picked = choose ? choose(context, &line, switch_options(&line)) : 0;
+
+                if(!picked || !switch_label(&line, picked, &label, &label_length)) continue;
+
+                call = true;
+                break;
+            }
+            default:
+                apply(&w, &line, 0);
+                continue;
+        }
+
+        position target;
+
+        if(!find_label(text, length, chosen, label, label_length, &target)) continue;
+
+        if(call)
+        {
+            if(depth == MAX_GOSUB_DEPTH) continue;
+
+            returns[depth++] = p;
+        }
+
+        p = target;
     }
 }
+
+void config_walk(const char *text, size_t length, const char *chosen, config_visit visit, void *context)
+{ config_walk_with(text, length, chosen, visit, NULL, context); }
 
 bool config_find(const char *text, size_t length, config_directive directive, config_line *line)
 {

@@ -60,6 +60,18 @@ extern "C"
         CONFIG_STACKS,
         CONFIG_SUBMENU,
         CONFIG_SWITCHES,
+
+        // DR-DOS's: labels, jumps and subroutines, messages, and choices.
+        CONFIG_LABEL,  ///< :name, its name in name.
+        CONFIG_GOTO,
+        CONFIG_GOSUB,
+        CONFIG_RETURN,
+        CONFIG_EXIT,
+        CONFIG_ECHO,
+        CONFIG_CLS,
+        CONFIG_CPOS,
+        CONFIG_TIMEOUT,
+        CONFIG_SWITCH,
     } config_directive;
 
     /** One line of CONFIG.SYS. Its strings point into the text, which must outlive it; they are not terminated. */
@@ -117,6 +129,20 @@ extern "C"
      * of the INCLUDE lines. Menu lines, block headers, blank lines and comments are not visited.
      */
     void config_walk(const char *text, size_t length, const char *chosen, config_visit visit, void *context);
+
+    /**
+     * For SWITCH label1,label2,...: which of @p options the user picks, from 1, or 0 to carry on after the line.
+     */
+    typedef unsigned (*config_choose)(void *context, const config_line *line, unsigned options);
+
+    /**
+     * config_walk() with DR-DOS's flow: GOTO and GOSUB jump to a :label anywhere in the text, RETURN goes back after
+     * the GOSUB, EXIT ends the walk, and SWITCH asks @p choose, then GOSUBs to the label picked. ECHO, CLS, CPOS and
+     * TIMEOUT are visited for the caller to carry out. A missing label is passed over, and the walk ends after many
+     * lines, so that a loop cannot hang start-up.
+     */
+    void config_walk_with(const char *text, size_t length, const char *chosen, config_visit visit, config_choose choose,
+                          void *context);
 
     /**
      * Finds the first line, in any block, with @p directive: for what must be known before any block is chosen, such
