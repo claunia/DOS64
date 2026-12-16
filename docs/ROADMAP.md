@@ -223,8 +223,8 @@ may be read as a reference for behaviour, switches and messages (decision D032);
 - [x] Directory history
 - [x] `COMMAND.INI` parsing and options, with 4DOS.INI's directives (D033)
 - [ ] `DESCRIPT.ION` file descriptions
-- [ ] Switches `/P`, `/C`, `/K`, `/E`, `/F`, `/L`, `/Y`
-- [ ] `/P` runs `AUTOEXEC.BAT` from the boot drive, with `%CONFIG%` from the `CONFIG.SYS` menu
+- [x] Switches `/P`, `/C`, `/K`, `/E`, `/F`, `/L`, `/Y`
+- [x] `/P` runs `AUTOEXEC.BAT` from the boot drive, with `%CONFIG%` from the `CONFIG.SYS` menu
 - [x] Ctrl-C handling and "Terminate batch job" prompts
 
 ### Internal commands
