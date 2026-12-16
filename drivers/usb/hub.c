@@ -74,12 +74,23 @@ static bool port_status(hub *h, uint8_t port, uint16_t *status, uint16_t *change
     return true;
 }
 
-/** Clears the changes a port reports, each its C_ feature (16 + its bit). */
+/**
+ * Clears the changes a port reports, each with its C_ feature. On a USB 2 hub that is 16 plus the change's bit; a
+ * SuperSpeed hub has its own for the warm reset (29), link state (25) and configuration error (26) changes. A change
+ * not cleared is reported again and again.
+ */
 static void clear_changes(hub *h, uint8_t port, uint16_t change)
 {
+    static const uint8_t super_features[16] = {16, 0, 0, 19, 20, 29, 25, 26};
+
     for(int bit = 0; bit < 16; bit++)
-        if(change >> bit & 1)
-            usb_control(h->device, TYPE_PORT_OUT, HUB_CLEAR_FEATURE, (uint16_t)(16 + bit), port, NULL, 0);
+    {
+        if(!(change >> bit & 1)) continue;
+
+        uint8_t feature = h->super ? super_features[bit] : (uint8_t)(16 + bit);
+
+        if(feature) usb_control(h->device, TYPE_PORT_OUT, HUB_CLEAR_FEATURE, feature, port, NULL, 0);
+    }
 }
 
 /**
