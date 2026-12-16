@@ -572,3 +572,24 @@ Start the VM with a second disk, as for the XCOPY /Z steps, so that there are tw
    reserved memory, then `Each character is 684K of physical memory:` (with 512 MiB) and the legend. `MEM /M MEM`
    still shows MEM.EXE's blocks, as MS-DOS's /MODULE does.
 5. **/A.** `MEM /A /P` shows /DEBUG's report, then the disk buffers, the map and the summary, a screen at a time.
+
+## Newer code pages, double-byte country data and keyboard planes
+
+1. **Arabic.** With `COUNTRY=785` in `C:\CONFIG.SYS` and a restart, `CHCP` says `Active code page: 864` and the kernel
+   log that its font came from `C:\DOS64\EGA17.CPI`; `COUNTRY` says `Country code: 785`. `KEYB AR` installs the
+   Arabic AZERTY layout (id 462): Q, W, E type `aze` and 1 `&`; after Alt+Right Shift the same keys type Arabic
+   letters (`ضصث`), and AltGr+Q types dad with its tail fragment, two characters. Alt+Left Shift goes back.
+2. **Baltic.** With `COUNTRY=370` and a restart, `CHCP` says `775` (font from `EGA2.CPI`), and `KEYB LT`: the keys 1
+   to 8 type `ąčęėįšųū`, `=` types `ž`, and Shift+1 `Ą`. `COUNTRY=371` with `KEYB LV`, and `COUNTRY=372` with
+   `KEYB ET`, take code page 775 too; `COUNTRY=356` with `KEYB MT` takes 853.
+3. **Caps Lock planes.** With `COUNTRY=041` and `KEYB SG`: `[` types `ü` and Shift+`[` `è`; with Caps Lock on they
+   type `Ü` and `È`.
+4. **Decimal key and one Ctrl key.** `KEYB BR`: the keypad's decimal key types `,` with Num Lock on. With
+   `COUNTRY=002,850` and `KEYB CF /ID:445`: Right Ctrl+1 types `¹` and Right Ctrl+Shift+1 `¡`, while 1 and Shift+1
+   still type `1` and `!`.
+5. **Double-byte code pages.** A program calling `DOS64_SYS_NLS_DBCS` (0x0F20) for country 81 and code page 932 gets
+   `06 00 81 9F E0 FC 00 00`, for 82, 86 and 88 with 949, 936 and 950 `04 00 81 FE 00 00`, and for the current
+   country `02 00 00 00`; `DOS64_SYS_NLS_COUNTRY_INFO` for 81 and 932 gives the currency `\` and year-month-day
+   dates, for 82 and 949 the full-width won sign `A3 DC`. With `COUNTRY=081` and `NLSFUNC`, `CHCP 932` says
+   `Code page 932 not prepared for all devices`, as the console cannot show double-byte code pages yet, and the code
+   page stays 437. `\DOS64\DBCS.SYS` holds the double-byte characters.

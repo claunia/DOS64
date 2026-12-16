@@ -326,10 +326,14 @@ procedure in [FreeDOS-based programs](#freedos-based-programs). This applies to 
 - [x] `MODE CON CP PREPARE/SELECT/REFRESH/ /STATUS`, after the country data and code page work
 - [x] `KEYB` and the keyboard layouts (US, UK, DE, FR, ES, IT and the rest of the MS-DOS set)
 - [x] Country data (`COUNTRY.SYS` equivalent) and `NLSFUNC`
-- [ ] `KEYB`: the FreeDOS layouts for code pages lib/nls does not know yet (Arabic, Armenian, Azeri, Baltic, Georgian,
-      Kazakh, Kyrgyz, Maltese, Mongolian, Tajik, Turkmen, Uzbek, Vietnamese and the 30000 series), and what
-      `KEYBOARD.SYS` leaves out of the `.KEY` files: the keypad decimal key, strings, Ctrl and Alt planes, and shift
-      planes on Caps Lock, Kana Lock or one Ctrl key
+- [x] `KEYB`: the FreeDOS layouts for the code pages that have published mappings (Arabic, Baltic, Maltese), with
+      those code pages and their countries, and what `KEYBOARD.SYS` left out of the `.KEY` files: the keypad decimal
+      key, strings, Ctrl and Alt planes, and shift planes on Caps Lock, Kana Lock or one Ctrl key (D051)
+- [ ] `KEYB`: the layouts of FreeDOS's own code pages (Armenian, Azeri, Georgian, Kazakh, Kyrgyz, Mongolian, Tajik,
+      Turkmen, Uzbek, Vietnamese, the 30000 series and the rest that only CPIDOS's fonts define), once their Unicode
+      tables are written from those fonts and the layouts' documentation, as no published mapping has them (D051)
+- [ ] `KEYB`: keys beyond F12 in layouts (the Japanese keyboard's Hiragana, Henkan and Muhenkan keys, with which Kana
+      Lock is turned on and off), keys' release lines, and switching submappings with the `!120` commands
 - [x] Code page 864 (Arabic) with country 785, and the double-byte code pages 932, 936, 949 and 950 with their DBCS
       tables for Japan, China, Korea and Taiwan (D051)
 - [ ] Console: double-byte code pages shown, with a 16x16 font whose license allows it and characters two cells
