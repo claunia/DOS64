@@ -22,7 +22,7 @@
  *
  * The functions that ask the system, about files, drives, memory, the screen and the shell, are here; lib/shell works
  * out the others. Each gets its arguments already expanded. A function that fails says why on standard error and
- * gives nothing. @FUNCTION and @SELECT come with their commands.
+ * gives nothing. @SELECT comes with its command.
  */
 
 #include <ctype.h>
@@ -893,6 +893,15 @@ static bool fn_descript(char **argv, int argc, char *out, size_t size)
     return true;
 }
 
+static bool fn_function(char **argv, int argc, char *out, size_t size)
+{
+    (void)argc;
+
+    const char *value = user_function_find(argv[0], strlen(argv[0]));
+
+    return put(out, size, "%s", value ? value : "");
+}
+
 static bool fn_timer(char **argv, int argc, char *out, size_t size)
 {
     (void)argc;
@@ -1249,6 +1258,7 @@ static const struct
     { "FINDFIRST",  fn_findfirst},
     {  "FINDNEXT",   fn_findnext},
     {      "FULL",   fn_truename},
+    {  "FUNCTION",   fn_function},
     {        "IF",         fn_if},
     {   "INIREAD",    fn_iniread},
     {  "INIWRITE",   fn_iniwrite},
@@ -1274,6 +1284,9 @@ static const struct
 
 bool function_call(const char *name, size_t length, const char *arguments, char *out, size_t size)
 {
+    // User-defined functions come first, as they may stand in for others.
+    if(user_function_call(name, length, arguments, out, size)) return true;
+
     for(size_t i = 0; i < sizeof(functions) / sizeof(functions[0]); i++)
         if(strlen(functions[i].name) == length && !strncasecmp(functions[i].name, name, length))
         {

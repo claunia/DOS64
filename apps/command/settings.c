@@ -372,6 +372,7 @@ static void read_ini_file(const char *path, ini_reading *r)
 void settings_defaults(void)
 {
     shell.batch_echo              = true;
+    shell.lfnfor                  = true;
     shell.edit_mode               = EDIT_OVERSTRIKE;
     shell.history_wrap            = true;
     shell.history_duplicates      = 'O';

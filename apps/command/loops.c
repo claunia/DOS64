@@ -264,8 +264,17 @@ typedef struct
 static bool collect(void *context, const char *path, const dos64_find_data *data)
 {
     file_values *values = context;
+    char         short_path[PATH_BYTES];
 
-    (void)data;
+    // LFNFOR OFF: the short name in place of the long one.
+    if(!shell.lfnfor && data->short_name[0])
+    {
+        const char *slash  = strrchr(path, '\\');
+        int         prefix = slash ? (int)(slash - path + 1) : 0;
+
+        snprintf(short_path, sizeof(short_path), "%.*s%s", prefix, path, data->short_name);
+        path = short_path;
+    }
 
     if(values->count == values->capacity)
     {

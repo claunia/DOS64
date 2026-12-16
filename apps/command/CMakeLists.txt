@@ -41,6 +41,7 @@ add_executable(command
     lineinput.c
     loops.c
     main.c
+    misccmds.c
     output.c
     run.c
     settings.c

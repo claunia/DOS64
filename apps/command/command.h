@@ -82,6 +82,7 @@ typedef struct
     bool     history_wrap, history_copy, history_move;
     bool     pause_on_error;      ///< PauseOnError: errors in COMMAND.INI wait for a key.
     bool     single_step;         ///< /Y: batch files ask before each line.
+    bool     lfnfor;              ///< LFNFOR: FOR gives long names, or short ones when off.
     char     history_duplicates;  ///< HistDups: 'O'ff, 'F'irst or 'L'ast.
     char     decimal_char, thousands_char;
     int      edit_mode;  ///< EditMode: EDIT_*.
@@ -190,6 +191,11 @@ size_t builtin_names(const char **names, size_t max);
 
 extern const builtin system_builtins[];
 extern const builtin text_builtins[];
+extern const builtin misc_builtins[];
+
+/** User-defined functions: the definition of one, and calling one; false when there is none of that name. */
+const char *user_function_find(const char *name, size_t length);
+bool        user_function_call(const char *name, size_t length, const char *arguments, char *out, size_t size);
 
 /** Runs the system's HELP about @p topic (empty for its contents): HELP, and /? after a command. */
 int system_help(const char *topic);
