@@ -167,6 +167,19 @@ static int64_t sys_console_attribute(syscall_frame *frame)
     return old;
 }
 
+static int64_t sys_keyboard_state(syscall_frame *frame)
+{
+    int64_t wanted = (int64_t)SYSCALL_ARG0(frame);
+
+    if(wanted >= 0) keyboard_set_locks((uint32_t)wanted & (KBD_SCROLL_LOCK | KBD_NUM_LOCK | KBD_CAPS_LOCK));
+
+    // The public flags are the BIOS's, which the keyboard's low ones are.
+    return keyboard_shift_flags() & 0xFF;
+}
+
+static int64_t sys_keyboard_stuff(syscall_frame *frame)
+{ return keyboard_stuff((uint16_t)SYSCALL_ARG0(frame)) ? 0 : SYSCALL_ERROR(DOS64_E_GENERAL_FAILURE); }
+
 void console_syscalls_init(void)
 {
     syscall_register(DOS64_SYS_CONSOLE_READ, sys_console_read);
@@ -176,4 +189,6 @@ void console_syscalls_init(void)
     syscall_register(DOS64_SYS_CONSOLE_MODE, sys_console_mode);
     syscall_register(DOS64_SYS_CONSOLE_FLUSH, sys_console_flush);
     syscall_register(DOS64_SYS_CONSOLE_ATTRIBUTE, sys_console_attribute);
+    syscall_register(DOS64_SYS_KEYBOARD_STATE, sys_keyboard_state);
+    syscall_register(DOS64_SYS_KEYBOARD_STUFF, sys_keyboard_stuff);
 }

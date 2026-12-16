@@ -55,6 +55,21 @@ extern "C"
 #define DOS64_SYS_CONSOLE_FLUSH  0x0105  ///< (): discards waiting input.
 /** (attribute, or -1 to ask): the colours text written to the console gets; returns the old ones. */
 #define DOS64_SYS_CONSOLE_ATTRIBUTE 0x0106
+/** (DOS64_KEY_* locks, or -1 to ask): sets Scroll, Num and Caps Lock; returns the shift state, as INT 16h AH=12h. */
+#define DOS64_SYS_KEYBOARD_STATE    0x0107
+/** (key word: scan code << 8 | character): puts a key in the type-ahead buffer as if typed; 0, or an error when full.
+ */
+#define DOS64_SYS_KEYBOARD_STUFF    0x0108
+
+/// The shift state of DOS64_SYS_KEYBOARD_STATE, as the BIOS keeps it.
+#define DOS64_KEY_RIGHT_SHIFT 0x01
+#define DOS64_KEY_LEFT_SHIFT  0x02
+#define DOS64_KEY_CTRL        0x04
+#define DOS64_KEY_ALT         0x08
+#define DOS64_KEY_SCROLL_LOCK 0x10
+#define DOS64_KEY_NUM_LOCK    0x20
+#define DOS64_KEY_CAPS_LOCK   0x40
+#define DOS64_KEY_INSERT      0x80
 
 #define DOS64_CONSOLE_ECHO 0x01
 #define DOS64_CONSOLE_RAW  0x01  ///< No Ctrl-C checks, no line editing, no tab expansion.
