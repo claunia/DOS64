@@ -51,6 +51,7 @@ add_executable(command
     syscmds.c
     textcmds.c
     variables.c
+    wrapcmds.c
     "${shell_library}/src/alias.c"
     "${shell_library}/src/boxes.c"
     "${shell_library}/src/colors.c"

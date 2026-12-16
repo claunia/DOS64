@@ -214,6 +214,7 @@ extern const builtin misc_builtins[];
 extern const builtin input_builtins[];
 extern const builtin draw_builtins[];
 extern const builtin config_builtins[];
+extern const builtin wrap_builtins[];
 
 /** Whether SETDOS /I- turned off the internal command @p name. */
 bool builtin_disabled(const char *name);
