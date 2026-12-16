@@ -444,6 +444,12 @@ int main(int argc, char **argv)
     dos64_disk_info  volume;
     dos64_drive_info drive;
 
+    if(dos64_get_drive_info(target - 'A' + 1, &drive) >= 0 && (drive.flags & DOS64_DRIVE_FLAG_SUBST))
+    {
+        out("Cannot SYS to a SUBSTed or ASSIGNed drive\n");
+        return 1;
+    }
+
     if(dos64_ioctl(target - 'A' + 1, DOS64_IOCTL_DISK_INFO, (uint64_t)&volume) < 0 ||
        dos64_get_drive_info(target - 'A' + 1, &drive) < 0)
     {
