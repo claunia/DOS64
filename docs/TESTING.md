@@ -51,9 +51,10 @@ Keep the images small, ideally under 2 MiB, and compress them in the repository 
 ### AML test tables
 
 The AML interpreter's tests (`tests/unit/acpi/`) run tables that `iasl`, from the ACPI Component Architecture,
-compiles at build time from the ASL files in `tests/unit/acpi/asl/`; without `iasl` those tests are skipped. The
-fake machine in `fake_host.h` backs memory, I/O ports and PCI configuration space with arrays and maps, so the tests
-check what fields read and write.
+compiles at build time from the ASL files in `tests/unit/acpi/asl/`; without `iasl` those tests are skipped. They also
+load a DSDT dumped from QEMU, kept in `tests/unit/acpi/data/` with its origin in `UPSTREAM.md`. The fake machine in
+`fake_host.h` backs memory, I/O ports and PCI configuration space with arrays and maps, so the tests check what
+fields read and write.
 
 ## 2. Runtime tests (LEMU)
 
