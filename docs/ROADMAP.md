@@ -286,12 +286,13 @@ procedure in [FreeDOS-based programs](#freedos-based-programs). This applies to 
       `BootOrder` (with a switch to list entries and choose the default)
 - [x] `LABEL`
 - [x] `CHKDSK`: FAT and exFAT volume report and checks; it repairs nothing and sends users to `SCANDISK` (D038)
-- [ ] `SCANDISK`: a check as thorough as `fsck.vfat` and `fsck.exfat`, or more, built on lib/fs's `fs_check`: the boot
+- [x] `SCANDISK`: a check as thorough as `fsck.vfat` and `fsck.exfat`, or more, built on lib/fs's `fs_check`: the boot
       sector and its FAT32 and exFAT backups, FSInfo, the exFAT boot checksum and up-case table, every directory entry
       (names, long-name pieces and their checksums, `.` and `..`, duplicate names, dates, attributes), the FAT copies,
       cluster chains, lost and cross-linked clusters and the allocation bitmap
-- [ ] `SCANDISK`: repairs, asking before each one unless told not to, with an undo file as MS-DOS's had, and the
-      surface scan that marks bad clusters
+- [ ] `SCANDISK`: repairs, asking before each one unless told not to (`/AUTOFIX`, `/CUSTOM`), with an undo file
+      as MS-DOS's had (`/UNDO`, `/NOSAVE`), the surface scan that marks bad clusters (`/SURFACE`), and MS-DOS
+      ScanDisk's full-screen interface on the shared text-mode library
 - [ ] `XCOPY`
 - [ ] `DELTREE`
 - [ ] `MORE`, `FIND`, `SORT`, `FC`

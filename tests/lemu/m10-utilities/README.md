@@ -57,7 +57,14 @@ AUX, which is COM1.
     the host, with the VM stopped), `CHKDSK D: /F` first says it does not repair disks and to run SCANDISK, then
     reports `2 lost allocation units found in 1 chains.` and `8,192 bytes in lost allocation units`, and ends with
     `1 error found. Run SCANDISK D: to correct it.` and code 1.
-11. `vm-power quit`.
+11. **SCANDISK.** On the same disk, with a FAT16 drive D: and an exFAT drive E:, damage D: on the host with the VM
+    stopped: a chain of two clusters in both FATs that no file holds, a cluster changed in the second FAT only, and a
+    `?` in the short name of a directory. `SCANDISK D: E: /NOSUMMARY` lists the boot sector, file allocation tables,
+    directory structure, file system and free space of each drive: D: has one problem in the tables (`FAT copies
+    that differ`), one in the directories (`D:\S?B has a character DOS forbids in its short name`) and one in the
+    free space (lost clusters, `2 lost allocation units in 1 chains.`), and SCANDISK says it cannot repair them yet;
+    E: is all OK. It ends with code 1. Unit tests check much more (`FsCheck`), including the images Linux's tools make.
+12. `vm-power quit`.
 
 ## Expected result
 
