@@ -185,6 +185,38 @@ static codepage_font *new_font(uint16_t codepage)
     return NULL;
 }
 
+/**
+ * Puts ASCII's glyphs back where a code page's font moved them. Bytes 00h-7Fh are ASCII in every code page DOS64
+ * knows (D051), but FreeDOS's font for code page 60258 has Azeri's dotted capital I on the letter I, and the I at F2h,
+ * which lib/nls's table gives the dotted capital I, as DOSBox Staging does.
+ */
+static void ascii_glyphs(codepage_font *font, uint8_t height)
+{
+    static const struct
+    {
+        uint16_t codepage;
+        uint8_t  ascii;
+        uint8_t  moved;
+    } swaps[] = {
+        {60258, 'I', 0xF2},
+    };
+
+    uint8_t *glyphs = height == 16 ? font->font16 : font->font8;
+
+    for(unsigned i = 0; i < sizeof(swaps) / sizeof(swaps[0]); i++)
+    {
+        if(swaps[i].codepage != font->codepage) continue;
+
+        for(unsigned row = 0; row < height; row++)
+        {
+            uint8_t saved = glyphs[swaps[i].ascii * height + row];
+
+            glyphs[swaps[i].ascii * height + row] = glyphs[swaps[i].moved * height + row];
+            glyphs[swaps[i].moved * height + row] = saved;
+        }
+    }
+}
+
 /** Copies a font of a CPI file into the cache entry; 14-line fonts are not used by the console. */
 static void take_glyphs(codepage_font *font, const uint8_t *file, size_t size, uint8_t height)
 {
@@ -194,6 +226,7 @@ static void take_glyphs(codepage_font *font, const uint8_t *file, size_t size, u
         return;
 
     base_memcpy(height == 16 ? font->font16 : font->font8, found.glyphs, 256U * height);
+    ascii_glyphs(font, height);
 
     if(height == 16)
         font->has16 = true;
@@ -640,6 +673,8 @@ static int64_t sys_prepare_font(syscall_frame *frame)
 
     if(user_read(height == 16 ? font->font16 : font->font8, glyphs, 256U * height) < 0)
         return SYSCALL_ERROR(DOS64_E_BAD_POINTER);
+
+    ascii_glyphs(font, height);
 
     if(height == 16)
         font->has16 = true;
