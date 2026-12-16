@@ -30,12 +30,13 @@ add_subdirectory(mm)
 add_subdirectory(nls)
 add_subdirectory(part)
 
-# The editor's and the shell's libraries use the C library, which programs built with the SDK have: EDIT and
-# COMMAND.COM compile their sources, and the host builds them for the tests.
+# These libraries use the C library, which programs built with the SDK have: the programs compile their sources, and
+# the host builds them for the tests.
 if(DOS64_HOST)
+    add_subdirectory(copy)
     add_subdirectory(editor)
     add_subdirectory(mode)
-    add_subdirectory(copy)
     add_subdirectory(shell)
+    add_subdirectory(text)
     add_subdirectory(tui)
 endif()

@@ -793,6 +793,15 @@ therefore not imported and ported; DOS64 writes its own, using the FreeDOS progr
 it adds over the MS-DOS, PC-DOS and DR-DOS originals. XCOPY and REPLACE (both GPL-2.0-only) are the first; DELTREE,
 GPL-2.0-or-later but written in 16-bit assembly, is rewritten under D009's step 4 instead.
 
+### D043: The text filters read UTF-8, or the code page where a file is not UTF-8
+
+2026-12-16. MORE, FIND, SORT and FC share lib/text, which reads a text file's characters as UTF-8 and takes any byte
+that does not start a valid UTF-8 sequence as a character of the active code page, so files written by DOS programs
+and by DOS64's own programs both work, even mixed. Case is folded on Unicode characters, and SORT weighs accented Latin
+letters as their base letters until country data gives a collating table. Lines end at a line feed, with the carriage
+return before it dropped, and a Ctrl-Z ends a text, as in DOS. The filters read their whole input before they work on
+it, as the shell's pipes are temporary files anyway; MORE then takes its keys from CON.
+
 ### D044: SUBST drives are kept by the kernel and resolved to their host's paths
 
 2026-12-16. A SUBST drive is an entry of the kernel's drive table that names a directory of another drive, its host,
