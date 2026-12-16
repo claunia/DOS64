@@ -278,6 +278,7 @@ procedure in [FreeDOS-based programs](#freedos-based-programs). This applies to 
 
 ### Tasks
 
+- [x] Drive IOCTLs for the disk utilities: disk and volume information, sector reads and writes, volume locks (D037)
 - [ ] `FDISK`: MBR and GPT; creating and deleting partitions; ESP creation for exFAT boot disks
 - [ ] `FORMAT`: FAT12/16/32 and exFAT; `/Q`, `/S`, `/V`, `/FS:`
 - [ ] `SYS`: makes a volume bootable, ESP handling included

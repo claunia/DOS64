@@ -23,6 +23,7 @@
 
 #include <base/string.h>
 
+#include "block/bcache.h"
 #include "block/block.h"
 #include "console/con.h"
 #include "core/syscall.h"
@@ -96,15 +97,187 @@ static int64_t scsi_passthrough(int index, void *argument)
     }
 }
 
+/** A drive argument: a drive letter's volume (@p index set), or a physical disk (@p index -1); NULL for none. */
+static block_device *drive_device(uint64_t argument, int *index)
+{
+    *index = -1;
+
+    if(argument >= DOS64_DISK_FIRST)
+    {
+        // Physical disks: the devices that are not partitions, in the order they were found.
+        uint64_t wanted = argument - DOS64_DISK_FIRST, n = 0;
+
+        for(uint32_t i = 0; i < block_count(); i++)
+        {
+            block_device *b = block_get(i);
+
+            if(b && !b->parent && n++ == wanted) return b;
+        }
+
+        return NULL;
+    }
+
+    int          letter = argument ? (int)argument - 1 : vfs_current_drive();
+    const drive *d      = letter >= 0 && letter < DRIVE_COUNT ? drives_get(letter) : NULL;
+
+    *index = d ? letter : -1;
+    return d ? d->device : NULL;
+}
+
+/** The DOS64_DISK_FIRST number of @p disk. */
+static uint8_t disk_number(const block_device *disk)
+{
+    uint32_t n = 0;
+
+    for(uint32_t i = 0; i < block_count(); i++)
+    {
+        block_device *b = block_get(i);
+
+        if(b == disk) break;
+        if(b && !b->parent) n++;
+    }
+
+    return (uint8_t)(DOS64_DISK_FIRST + n);
+}
+
+static int64_t block_error(block_status status)
+{
+    switch(status)
+    {
+        case BLOCK_OK:
+            return 0;
+        case BLOCK_NO_MEDIA:
+        case BLOCK_TIMEOUT:
+            return SYSCALL_ERROR(DOS64_E_NOT_READY);
+        case BLOCK_WRITE_PROTECTED:
+            return SYSCALL_ERROR(DOS64_E_WRITE_PROTECT);
+        case BLOCK_OUT_OF_RANGE:
+            return SYSCALL_ERROR(DOS64_E_SEEK);
+        case BLOCK_UNSUPPORTED:
+            return SYSCALL_ERROR(DOS64_E_NOT_SUPPORTED);
+        default:
+            return SYSCALL_ERROR(DOS64_E_GENERAL_FAILURE);
+    }
+}
+
+static int64_t disk_info(block_device *device, int index, void *argument)
+{
+    dos64_disk_info info;
+    block_device   *disk = device;
+
+    while(disk->parent) disk = disk->parent;
+
+    block_check_media(disk);
+    base_memset(&info, 0, sizeof(info));
+    base_strlcpy(info.name, device->name, sizeof(info.name));
+    info.kind             = disk->kind == BLOCK_CDROM    ? DOS64_DRIVE_CDROM
+                            : disk->kind == BLOCK_FLOPPY ? DOS64_DRIVE_FLOPPY
+                            : disk->kind == BLOCK_RAM    ? DOS64_DRIVE_RAM
+                                                         : DOS64_DRIVE_FIXED;
+    info.removable        = disk->removable;
+    info.read_only        = device->read_only;
+    info.media_present    = disk->media_present;
+    info.sector_size      = device->sector_size;
+    info.sectors          = device->sectors;
+    info.disk             = disk_number(disk);
+    info.locked           = index >= 0 && vfs_locked_by(index, process_current()->id);
+    info.partition_number = device->parent ? device->partition_number : 0;
+    info.partition_type   = device->parent ? device->partition_type : 0;
+
+    for(block_device *d = device; d->parent; d = d->parent) info.first_sector += d->first_sector;
+
+    return user_write(argument, &info, sizeof(info));
+}
+
+static int64_t sectors(block_device *device, int index, void *argument, bool write)
+{
+    dos64_sector_request request;
+    int64_t              status = user_read(&request, argument, sizeof(request));
+
+    if(status < 0) return status;
+
+    // A volume's sectors are written only by the program that locked it.
+    if(write && index >= 0 && !vfs_locked_by(index, process_current()->id)) return SYSCALL_ERROR(DOS64_E_ACCESS_DENIED);
+
+    uint64_t bytes = (uint64_t)request.count * device->sector_size;
+
+    if(!request.count || bytes > 1024 * 1024) return SYSCALL_ERROR(DOS64_E_INVALID_PARAMETER);
+
+    if(!user_access(request.buffer, bytes, !write)) return SYSCALL_ERROR(DOS64_E_BAD_POINTER);
+
+    void *buffer = kmalloc(bytes);
+
+    if(!buffer) return SYSCALL_ERROR(DOS64_E_NO_MEMORY);
+
+    block_status result;
+
+    // Through the disk cache, which keeps what the volumes see the same as what is written here.
+    if(write)
+    {
+        base_memcpy(buffer, request.buffer, bytes);
+        result = bcache_write(device, request.sector, request.count, buffer);
+
+        if(result == BLOCK_OK) result = bcache_flush(device);
+    }
+    else
+    {
+        result = bcache_read(device, request.sector, request.count, buffer);
+
+        if(result == BLOCK_OK) base_memcpy(request.buffer, buffer, bytes);
+    }
+
+    kfree(buffer);
+    return block_error(result);
+}
+
+/** The functions that take a drive, not a handle; -1 when @p function is not one. */
+static int64_t drive_ioctl(uint64_t function, uint64_t drive, void *argument, bool *handled)
+{
+    *handled = true;
+
+    if(function == DOS64_IOCTL_SCSI)
+        return scsi_passthrough(drive >= DOS64_DISK_FIRST ? -1
+                                : drive                   ? (int)drive - 1
+                                                          : vfs_current_drive(),
+                                argument);
+
+    if(function < DOS64_IOCTL_DISK_INFO || function > DOS64_IOCTL_UNLOCK_VOLUME)
+    {
+        *handled = false;
+        return 0;
+    }
+
+    int           index;
+    block_device *device = drive_device(drive, &index);
+
+    if(!device) return SYSCALL_ERROR(DOS64_E_INVALID_DRIVE);
+
+    switch(function)
+    {
+        case DOS64_IOCTL_DISK_INFO:
+            return disk_info(device, index, argument);
+        case DOS64_IOCTL_READ_SECTORS:
+            return sectors(device, index, argument, false);
+        case DOS64_IOCTL_WRITE_SECTORS:
+            return sectors(device, index, argument, true);
+        case DOS64_IOCTL_LOCK_VOLUME:
+        case DOS64_IOCTL_UNLOCK_VOLUME:
+            if(index < 0) return SYSCALL_ERROR(DOS64_E_INVALID_FUNCTION);
+
+            return syscall_fs_error(function == DOS64_IOCTL_LOCK_VOLUME ? vfs_lock(index, process_current()->id)
+                                                                        : vfs_unlock(index, process_current()->id));
+        default:
+            return SYSCALL_ERROR(DOS64_E_INVALID_FUNCTION);
+    }
+}
+
 static int64_t sys_ioctl(syscall_frame *frame)
 {
     // Drive IOCTLs take a drive where the others take a handle.
-    if(SYSCALL_ARG1(frame) == DOS64_IOCTL_SCSI)
-    {
-        uint64_t drive = SYSCALL_ARG0(frame);
+    bool    handled;
+    int64_t result = drive_ioctl(SYSCALL_ARG1(frame), SYSCALL_ARG0(frame), (void *)SYSCALL_ARG2(frame), &handled);
 
-        return scsi_passthrough(drive ? (int)drive - 1 : vfs_current_drive(), (void *)SYSCALL_ARG2(frame));
-    }
+    if(handled) return result;
 
     open_file *f = handle_get(process_current(), (int64_t)SYSCALL_ARG0(frame));
 

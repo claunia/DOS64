@@ -169,6 +169,43 @@ extern "C"
  */
 #define DOS64_IOCTL_SCSI 0x10
 
+/**
+ * Drive IOCTLs (D037) take a drive where the others take a handle: 0 for the current drive, 1 for A: to 26 for Z:,
+ * or a physical disk from DOS64_DISK_FIRST on, in the order DOS64 found them.
+ */
+#define DOS64_DISK_FIRST 0x80
+
+#define DOS64_IOCTL_DISK_INFO     0x11  ///< (dos64_disk_info *): the drive's or disk's information.
+#define DOS64_IOCTL_READ_SECTORS  0x12  ///< (dos64_sector_request *): reads sectors, at most 1 MiB.
+#define DOS64_IOCTL_WRITE_SECTORS 0x13  ///< (dos64_sector_request *): writes; a volume must be locked by the caller.
+#define DOS64_IOCTL_LOCK_VOLUME   0x14  ///< (): dismounts a volume and keeps other programs off it until unlocked.
+#define DOS64_IOCTL_UNLOCK_VOLUME 0x15  ///< (): ends the lock; the volume is mounted again when next used.
+
+    typedef struct
+    {
+        char     name[16];       ///< The kernel's name for the device, such as hd0 or hd0p1.
+        uint8_t  kind;           ///< DOS64_DRIVE_*.
+        uint8_t  removable;      ///< 1 for removable media.
+        uint8_t  read_only;      ///< 1 when it cannot be written.
+        uint8_t  media_present;  ///< 0 for an empty removable drive.
+        uint32_t sector_size;
+        uint64_t sectors;
+        uint64_t first_sector;      ///< A volume's first sector on its disk; 0 for a disk.
+        uint32_t partition_number;  ///< A volume's partition: 1-4 primary, 5 on logical, GPT entries; 0 for none.
+        uint8_t  partition_type;    ///< Its MBR type, or 0xEE for a GPT partition.
+        uint8_t  disk;              ///< The DOS64_DISK_FIRST number of the disk the drive or volume is on.
+        uint8_t  locked;            ///< 1 when a program has locked the volume.
+        uint8_t  reserved;
+    } dos64_disk_info;
+
+    typedef struct
+    {
+        uint64_t sector;  ///< The first sector, from the start of the drive or disk.
+        uint32_t count;
+        uint32_t reserved;
+        void    *buffer;  ///< count sectors.
+    } dos64_sector_request;
+
 #define DOS64_SCSI_NONE 0  ///< The command moves no data.
 #define DOS64_SCSI_IN   1  ///< Data comes from the device.
 #define DOS64_SCSI_OUT  2  ///< Data goes to the device.
