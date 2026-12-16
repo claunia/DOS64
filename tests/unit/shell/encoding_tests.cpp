@@ -1,0 +1,116 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * This file is part of DOS64.
+ * Copyright (c) 2026 Natalia Portillo.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+/**
+ * @file encoding_tests.cpp
+ * @brief Unit tests for lib/shell's reading of lines as UTF-8 or in a code page.
+ */
+
+#include <cstdlib>
+#include <string>
+
+#include <gtest/gtest.h>
+
+#include <shell/encoding.h>
+
+namespace
+{
+
+std::string convert(const std::string &line, unsigned codepage, size_t size = 256)
+{
+    std::string out(size, '\0');
+    size_t n = shell_line_to_utf8(line.data(), line.size(), nls_codepage_find((uint16_t)codepage), out.data(), size);
+
+    EXPECT_EQ(out[n], '\0');
+    out.resize(n);
+    return out;
+}
+
+std::string text(const std::string &in, unsigned codepage)
+{
+    size_t      length = 0;
+    char       *out    = shell_text_to_utf8(in.data(), in.size(), nls_codepage_find((uint16_t)codepage), &length);
+    std::string result(out, length);
+
+    free(out);
+    return result;
+}
+
+}  // namespace
+
+TEST(ShellEncoding, AsciiIsUtf8)
+{
+    EXPECT_TRUE(shell_is_utf8("TYPE FILE.TXT", 13));
+    EXPECT_TRUE(shell_is_utf8("", 0));
+    EXPECT_EQ(convert("ECHO hello", 850), "ECHO hello");
+}
+
+TEST(ShellEncoding, ValidUtf8IsKept)
+{
+    EXPECT_TRUE(shell_is_utf8("caf\xC3\xA9", 5));
+    EXPECT_EQ(convert("TYPE caf\xC3\xA9.txt", 850), "TYPE caf\xC3\xA9.txt");
+    EXPECT_EQ(convert("ECHO \xE2\x82\xAC \xF0\x9F\x98\x80", 437), "ECHO \xE2\x82\xAC \xF0\x9F\x98\x80");
+}
+
+TEST(ShellEncoding, CodePageBytesAreDecoded)
+{
+    // é is 82h in code pages 437 and 850; Ø is 9Dh in 850, where 437 has ¥.
+    EXPECT_FALSE(shell_is_utf8("caf\x82", 4));
+    EXPECT_EQ(convert("TYPE caf\x82.txt", 850), "TYPE caf\xC3\xA9.txt");
+    EXPECT_EQ(convert("TYPE S\x9D.TXT", 850), "TYPE S\xC3\x98.TXT");
+    EXPECT_EQ(convert("TYPE S\x9D.TXT", 437), "TYPE S\xC2\xA5.TXT");
+}
+
+TEST(ShellEncoding, NoCodePageIs437)
+{
+    std::string out(32, '\0');
+    size_t      n = shell_line_to_utf8("S\x9D", 2, nullptr, out.data(), out.size());
+
+    EXPECT_EQ(std::string(out.data(), n), "S\xC2\xA5");
+}
+
+TEST(ShellEncoding, InvalidLineIsDecodedWhole)
+{
+    // A line with a byte that is not UTF-8 is all code page, even where its bytes would make a UTF-8 character:
+    // C3h A9h are ├® in code page 850.
+    EXPECT_EQ(convert("\xC3\xA9 caf\x82", 850), "\xE2\x94\x9C\xC2\xAE caf\xC3\xA9");
+}
+
+TEST(ShellEncoding, MalformedUtf8IsCodePage)
+{
+    // Overlong, cut short and surrogate sequences are not UTF-8.
+    EXPECT_FALSE(shell_is_utf8("\xC0\xAF", 2));
+    EXPECT_FALSE(shell_is_utf8("caf\xC3", 4));
+    EXPECT_FALSE(shell_is_utf8("\xED\xA0\x80", 3));
+    EXPECT_EQ(convert("caf\xC3", 437), "caf\xE2\x94\x9C");
+}
+
+TEST(ShellEncoding, CutAtCharacters)
+{
+    // Room for 5 bytes: a character that does not fit whole is left out.
+    EXPECT_EQ(convert("caf\xC3\xA9!", 850, 5), "caf");
+    EXPECT_EQ(convert("caf\x82!", 850, 5), "caf");
+    EXPECT_EQ(convert("caf\x82!", 850, 6), "caf\xC3\xA9");
+    EXPECT_EQ(convert("abc", 850, 1), "");
+}
+
+TEST(ShellEncoding, TextLinesAreDecidedEachOnTheirOwn)
+{
+    EXPECT_EQ(text("caf\xC3\xA9\r\ncaf\x82\r\nplain\n\x9D", 850), "caf\xC3\xA9\r\ncaf\xC3\xA9\r\nplain\n\xC3\x98");
+    EXPECT_EQ(text("", 850), "");
+}

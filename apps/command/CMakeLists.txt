@@ -64,6 +64,7 @@ add_executable(command
     "${shell_library}/src/condition.c"
     "${shell_library}/src/descript.c"
     "${shell_library}/src/edit.c"
+    "${shell_library}/src/encoding.c"
     "${shell_library}/src/eval.c"
     "${shell_library}/src/expand.c"
     "${shell_library}/src/functions.c"

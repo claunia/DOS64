@@ -27,6 +27,7 @@ dos64_add_unit_test(shell_tests
         condition_tests.cpp
         descript_tests.cpp
         edit_tests.cpp
+        encoding_tests.cpp
         eval_tests.cpp
         expand_tests.cpp
         functions_tests.cpp
