@@ -186,6 +186,7 @@ typedef struct
     bool     in_events;
 
     volatile bool     command_done;
+    bool              commands_dead; /**< The command ring did not stop after an abort: no more commands. */
     volatile uint32_t command_code;
     volatile uint8_t  command_slot;
     volatile uint64_t command_trb;
@@ -423,10 +424,14 @@ static void poll(uint64_t ticks)
 /**
  * Runs a command and waits for it; returns its completion code, 0 when it timed out. A command the controller does not
  * finish in 5 seconds, as Linux waits, is aborted: the ring runs its commands in order, and every command after it
- * would wait behind it. The next doorbell starts the ring again after it.
+ * would wait behind it. The next doorbell starts the ring again after it. The abort writes only the low half of CRCR:
+ * on some controllers a write of the high half after it moves the ring pointer (Linux commit ff0e50d3564f). A ring that
+ * does not stop takes no more commands, so that the controller cannot hold up the rest of the system.
  */
 static uint32_t command(xhci_controller *hc, uint64_t parameter, uint32_t control)
 {
+    if(hc->commands_dead) return 0;
+
     hc->command_done = false;
     hc->command_trb  = enqueue(&hc->commands, parameter, 0, control);
     doorbell(hc, 0, 0);
@@ -434,10 +439,13 @@ static uint32_t command(xhci_controller *hc, uint64_t parameter, uint32_t contro
     if(!wait_flag(&hc->command_done, 5000))
     {
         klog("xhci", "%s: command %u timed out, aborted", hc->host.name, control >> 10 & 63);
-        write64(hc->op, OP_CRCR, CRCR_CA);
+        write32(hc->op, OP_CRCR, CRCR_CA);
 
         if(!wait_register(hc->op, OP_CRCR, CRCR_CRR, 0, 5000))
-            klog("xhci", "%s: the command ring does not stop", hc->host.name);
+        {
+            klog("xhci", "%s: the command ring does not stop, no more commands", hc->host.name);
+            hc->commands_dead = true;
+        }
 
         return 0;
     }
