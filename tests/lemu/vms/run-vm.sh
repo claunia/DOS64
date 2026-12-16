@@ -42,6 +42,8 @@
 #   OVMF_CODE   OVMF firmware code (default: /usr/share/edk2/x64/OVMF_CODE.4m.fd)
 #   OVMF_VARS   OVMF variable store template (default: /usr/share/edk2/x64/OVMF_VARS.4m.fd)
 #   DISPLAY_UI  QEMU display, such as sdl or gtk (default: none; LEMU screenshots work without a window)
+#   BAD_SECTORS blank variant: sectors of the second disk that fail to read, separated by blanks, for SCANDISK's
+#               surface scan (default: none)
 #
 # The VM is named dos64-<variant>. COM1 is also logged to build/<preset>/lemu/<variant>-serial.log, COM2 goes to
 # <variant>-com2.log for the tests of the COMn devices, and each variant
@@ -113,9 +115,24 @@ case "$variant" in
         ;;
     blank)
         [ -f "$state/blank.img" ] || truncate -s 1G "$state/blank.img"
+        second="$state/blank.img"
+
+        # Sectors of the second disk that cannot be read, through QEMU's blkdebug.
+        if [ -n "${BAD_SECTORS:-}" ]; then
+            config="$state/bad-sectors.cfg"
+            : >"$config"
+
+            for sector in $BAD_SECTORS; do
+                printf '[inject-error]\nevent = "read_aio"\nerrno = "5"\nsector = "%s"\nonce = "off"\n\n' \
+                    "$sector" >>"$config"
+            done
+
+            second="blkdebug:$config:$second"
+        fi
+
         args+=(-drive "if=none,id=disk0,format=raw,file=$images/dos64.img"
             -device ide-hd,drive=disk0,bus=ahci.0,bootindex=0
-            -drive "if=none,id=disk1,format=raw,file=$state/blank.img" -device ide-hd,drive=disk1,bus=ahci.1)
+            -drive "if=none,id=disk1,format=raw,file=$second" -device ide-hd,drive=disk1,bus=ahci.1)
         ;;
     shell)
         if [ ! -f "$state/shell.img" ]; then
