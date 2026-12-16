@@ -73,7 +73,8 @@ def main():
     entries = b""
     body = b""
 
-    for number, (lead_first, lead_last, trail_first, trail_last, to_unicode, from_unicode, count) in zip(numbers, built):
+    for number, tables_of in zip(numbers, built):
+        lead_first, lead_last, trail_first, trail_last, to_unicode, from_unicode, count = tables_of
         to_offset = position + len(body)
         body += to_unicode + bytes(-len(to_unicode) % 4)
         from_offset = position + len(body)

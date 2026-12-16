@@ -19,7 +19,8 @@
 #
 # Generates DOS64's COUNTRY.SYS from tools/nls/countries.txt, in the format lib/nls/include/nls/country.h describes:
 # for each country and code page, the country information, the upper-case, file name and collating tables and the
-# file name terminators, and the DBCS lead byte table. The tables come from the code pages of tools/nls/codepages.py and Python's Unicode data:
+# file name terminators, and the DBCS lead byte table. The tables come from the code pages of tools/nls/codepages.py
+# and Python's Unicode data:
 #
 #   tools/nls/gen_country.py --input tools/nls/countries.txt --output COUNTRY.SYS
 
