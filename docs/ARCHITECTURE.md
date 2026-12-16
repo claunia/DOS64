@@ -1087,7 +1087,9 @@ over half of one blanks the other half, as Windows' console does; scrolling move
   there, and fail as for a code page without a font otherwise.
 - **Pairs for every part of the kernel:** `nls_dbcs_register` makes a code page's pairs the ones lib/nls uses when it
   is given none, so lib/fs and CON convert pairs without carrying them; the kernel registers those of `DBCS.SYS`.
-  Programs that link lib/fs (CHKDSK, SCANDISK, FORMAT, SYS) register none yet, and read pairs as `?`.
+  Programs that link lib/fs (CHKDSK, SCANDISK, FORMAT, SYS) read the volumes themselves, so in a double-byte code
+  page they read the `DBCS.SYS` beside them and register its pairs for that code page (`nls_dbcs_load_beside`, in
+  `lib/nls/src/dbcsfile.c`, which needs a C library and so is not in the kernel's lib/nls).
 - **CON (D053):** UTF-8 a double-byte code page has as a pair is shown as the pair, except box drawing characters,
   which keep one cell as programs count them as one (as ASCII lines when the code page has no single byte for them).
   As pairs of code page text very often read as UTF-8 one sequence at a time, in a double-byte code page a write is

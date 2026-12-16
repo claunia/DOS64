@@ -726,3 +726,18 @@ last:
 4. **Confirmed.** With `?COUNTRY=034,850` first, the line asks `(Y/N)?`; after `Y` the country is selected after the
    other lines, which are still read in code page 850: `SET X=Ø` sets `X=Ø`, and `DEVICE=C:\DRIVERS\CAFÉ\SAMPLE.SYS`
    loads, as `É` is 90h in code page 437 too.
+
+## CHKDSK, SCANDISK, FORMAT, SYS and LABEL in double-byte code pages
+
+With `COUNTRY=081,932` in `C:\CONFIG.SYS`, a second disk with a FAT partition as `D:`, and a UTF-8 batch file:
+`ECHO x > C:\日本語.TXT`, `MD C:\漢字`, `ECHO x > C:\漢字\表示.TXT`, and a copy of `CHKDSK.EXE` in `C:\CHK`, where
+no `DBCS.SYS` is beside it.
+
+1. **LABEL.** `LABEL C:日本ラベル` sets the label, 10 bytes in code page 932 though 15 in UTF-8, and `VOL C:` shows
+   it; `LABEL C:日本ラベル長` says `Volume label is longer than 11 characters`.
+2. **CHKDSK.** `CHKDSK C: /V` lists `C:\日本語.TXT`, `C:\漢字` and `C:\漢字\表示.TXT`, and
+   `Volume 日本ラベル created ...`; `C:\CHK\CHKDSK C: /V` shows their pairs as `?`.
+3. **SCANDISK.** `SCANDISK C: /CHECKONLY > report` shows `FAT16 volume 日本ラベル` and finds no problems.
+4. **FORMAT.** `FORMAT D: /Q /V:漢字ラベル /AUTOTEST` labels the volume `漢字ラベル`; with `/V:漢字ラベル長い` the label is
+   cut to the same 10 bytes.
+5. **SYS.** `SYS D:` says `System transferred`, and `CHKDSK D: /V` lists the files it wrote beside `D:\表示.TXT`.

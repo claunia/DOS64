@@ -346,7 +346,7 @@ procedure in [FreeDOS-based programs](#freedos-based-programs). This applies to 
       Hiragana key and the layout's commands, in the task of keys beyond F12); the layout itself installs in 932
 - [ ] `EDIT`: files in double-byte code pages, their pairs read, shown across two cells, and edited as one character
       (today they show as `?`)
-- [ ] `CHKDSK`, `SCANDISK`, `FORMAT` and `SYS`: read `DBCS.SYS` and register its pairs, so that short names and labels
+- [x] `CHKDSK`, `SCANDISK`, `FORMAT` and `SYS`: read `DBCS.SYS` and register its pairs, so that short names and labels
       of double-byte code pages read as their characters (D056)
 - [ ] Console: input methods for typing the characters of double-byte code pages (DOS/V's front-end processors), as
       today only pairs that programs or `KEYSTACK` put in the type-ahead buffer reach CON
