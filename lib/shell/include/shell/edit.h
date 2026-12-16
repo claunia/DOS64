@@ -24,6 +24,9 @@
  * draws the line. The history is a list of command lines, oldest first. Recalling with Up and Down searches for lines
  * that start with what was typed, and goes round the ends of the list when wrap is set; any other key ends the search,
  * and the line shown becomes the one to match.
+ *
+ * The line is UTF-8: the cursor and the editing keys move over whole characters, each of which takes one cell of the
+ * screen.
  */
 
 #ifndef DOS64_SHELL_EDIT_H
@@ -96,8 +99,18 @@ extern "C"
     /** Starts a new, empty line; overstrike is kept from the last one. */
     void shell_editor_start(shell_editor *editor, shell_history *history);
 
-    /** Does what @p action does; false when it could not, for a beep. */
+    /** Does what @p action does; false when it could not, for a beep. SHELL_EDIT_CHAR puts in the byte @p c. */
     bool shell_editor_do(shell_editor *editor, shell_edit_action action, char c);
+
+    /** Puts in a character of @p length UTF-8 bytes, or over the one at the cursor; false when the line is full. */
+    bool shell_editor_insert(shell_editor *editor, const char *character, size_t length);
+
+    /** The cells @p length bytes of UTF-8 take on the screen: one a character. */
+    size_t shell_text_cells(const char *text, size_t length);
+
+    /** Where the character after the one at @p at starts, or the one before it, in @p text of @p length bytes. */
+    size_t shell_text_next(const char *text, size_t length, size_t at);
+    size_t shell_text_previous(const char *text, size_t at);
 
     /** Puts @p text in place of the line, the cursor at its end. */
     void shell_editor_set(shell_editor *editor, const char *text);

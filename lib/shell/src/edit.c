@@ -75,13 +75,66 @@ void shell_history_add(shell_history *history, const char *line)
     history->lines[history->count++] = copy;
 }
 
+// ----- UTF-8
+
+static bool continuation(char c) { return ((unsigned char)c & 0xC0) == 0x80; }
+
+size_t shell_text_cells(const char *text, size_t length)
+{
+    size_t cells = 0;
+
+    for(size_t i = 0; i < length; i++)
+        if(!continuation(text[i]) || !i) cells++;
+
+    return cells;
+}
+
+size_t shell_text_next(const char *text, size_t length, size_t at)
+{
+    if(at >= length) return length;
+
+    at++;
+
+    // At most three continuation bytes go with a character.
+    for(int i = 0; i < 3 && at < length && continuation(text[at]); i++) at++;
+
+    return at;
+}
+
+size_t shell_text_previous(const char *text, size_t at)
+{
+    if(!at) return 0;
+
+    at--;
+
+    for(int i = 0; i < 3 && at && continuation(text[at]); i++) at--;
+
+    return at;
+}
+
+/** The byte where character @p index starts, counting characters as cells. */
+static size_t byte_of_cell(const char *text, size_t length, size_t index)
+{
+    size_t at = 0;
+
+    while(index-- && at < length) at = shell_text_next(text, length, at);
+
+    return at;
+}
+
 // ----- The line
 
 void shell_editor_set(shell_editor *editor, const char *text)
 {
     size_t length = strlen(text);
 
-    if(length >= SHELL_EDIT_MAX) length = SHELL_EDIT_MAX - 1;
+    // Cut at the start of a character.
+    if(length >= SHELL_EDIT_MAX)
+    {
+        length = SHELL_EDIT_MAX - 1;
+
+        while(length && continuation(text[length])) length--;
+    }
 
     memcpy(editor->text, text, length);
     editor->text[length] = '\0';
@@ -199,6 +252,26 @@ static bool recall(shell_editor *editor, int step)
     return false;
 }
 
+bool shell_editor_insert(shell_editor *editor, const char *character, size_t length)
+{
+    size_t replaced = 0;
+
+    editor->searching = false;
+
+    if(editor->overstrike && editor->cursor < editor->length)
+        replaced = shell_text_next(editor->text, editor->length, editor->cursor) - editor->cursor;
+
+    if(editor->length - replaced + length >= SHELL_EDIT_MAX) return false;
+
+    memmove(editor->text + editor->cursor + length, editor->text + editor->cursor + replaced,
+            editor->length - editor->cursor - replaced + 1);
+    memcpy(editor->text + editor->cursor, character, length);
+    editor->length = editor->length - replaced + length;
+    editor->cursor += length;
+
+    return true;
+}
+
 bool shell_editor_do(shell_editor *editor, shell_edit_action action, char c)
 {
     shell_history *history = editor->history;
@@ -209,28 +282,16 @@ bool shell_editor_do(shell_editor *editor, shell_edit_action action, char c)
     switch(action)
     {
         case SHELL_EDIT_CHAR:
-            if(editor->overstrike && editor->cursor < editor->length)
-            {
-                editor->text[editor->cursor++] = c;
-                return true;
-            }
-
-            if(editor->length + 1 >= SHELL_EDIT_MAX) return false;
-
-            memmove(editor->text + editor->cursor + 1, editor->text + editor->cursor,
-                    editor->length - editor->cursor + 1);
-            editor->text[editor->cursor++] = c;
-            editor->length++;
-            return true;
+            return shell_editor_insert(editor, &c, 1);
         case SHELL_EDIT_LEFT:
             if(!editor->cursor) return false;
 
-            editor->cursor--;
+            editor->cursor = shell_text_previous(editor->text, editor->cursor);
             return true;
         case SHELL_EDIT_RIGHT:
             if(editor->cursor == editor->length) return false;
 
-            editor->cursor++;
+            editor->cursor = shell_text_next(editor->text, editor->length, editor->cursor);
             return true;
         case SHELL_EDIT_WORD_LEFT:
             editor->cursor = word_left(editor);
@@ -248,9 +309,9 @@ bool shell_editor_do(shell_editor *editor, shell_edit_action action, char c)
             editor->overstrike = !editor->overstrike;
             return true;
         case SHELL_EDIT_DELETE:
-            return cut(editor, editor->cursor, editor->cursor + (editor->cursor < editor->length));
+            return cut(editor, editor->cursor, shell_text_next(editor->text, editor->length, editor->cursor));
         case SHELL_EDIT_BACKSPACE:
-            return editor->cursor && cut(editor, editor->cursor - 1, editor->cursor);
+            return editor->cursor && cut(editor, shell_text_previous(editor->text, editor->cursor), editor->cursor);
         case SHELL_EDIT_DELETE_WORD_LEFT:
             return cut(editor, word_left(editor), editor->cursor);
         case SHELL_EDIT_DELETE_WORD_RIGHT:
@@ -271,21 +332,26 @@ bool shell_editor_do(shell_editor *editor, shell_edit_action action, char c)
         {
             if(!history || !history->count) return false;
 
+            // The last line from the character under the cursor on, counting characters rather than bytes.
             const char *last   = history->lines[history->count - 1];
             size_t      length = strlen(last);
+            size_t      cursor = editor->cursor;
+            size_t      from   = byte_of_cell(last, length, shell_text_cells(editor->text, cursor));
+            size_t      rest   = length - from;
 
-            if(length <= editor->cursor) return false;
+            if(from >= length) return false;
 
-            size_t cursor = editor->cursor;
+            if(cursor + rest >= SHELL_EDIT_MAX)
+            {
+                rest = SHELL_EDIT_MAX - 1 - cursor;
 
-            editor->text[cursor] = '\0';
+                while(rest && continuation(last[from + rest])) rest--;
+            }
 
-            if(cursor + (length - cursor) >= SHELL_EDIT_MAX) length = SHELL_EDIT_MAX - 1;
-
-            memcpy(editor->text + cursor, last + cursor, length - cursor);
-            editor->text[length] = '\0';
-            editor->length       = length;
-            editor->cursor       = length;
+            memcpy(editor->text + cursor, last + from, rest);
+            editor->text[cursor + rest] = '\0';
+            editor->length              = cursor + rest;
+            editor->cursor              = editor->length;
             return true;
         }
         case SHELL_EDIT_FORGET:

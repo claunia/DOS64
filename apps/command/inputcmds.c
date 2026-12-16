@@ -33,6 +33,7 @@
 #include <unistd.h>
 
 #include <dos64/dos64.h>
+#include <shell/edit.h>
 #include <shell/keys.h>
 
 #include "command.h"
@@ -134,13 +135,29 @@ static bool wait_for_key(long seconds)
     }
 }
 
-/** A key from the keyboard, raw, so that Ctrl-C comes as a key; false after Ctrl-C. */
-static bool read_key(shell_key *key)
+/**
+ * A key from the keyboard, raw, so that Ctrl-C comes as a key; false after Ctrl-C. @p text gets the character's UTF-8,
+ * of which the key's code is the first byte, or is left empty for a key without a character.
+ */
+static bool read_key(shell_key *key, char text[5])
 {
     int64_t old = dos64_console_mode(DOS64_CONSOLE_RAW);
     int     c = (int)(dos64_console_read(0) & 0xFF), scan = 0;
 
+    text[0] = (char)c;
+    text[1] = '\0';
+
     if(!c) scan = (int)(dos64_console_read(0) & 0xFF);
+
+    // A character beyond ASCII comes as its UTF-8: the rest of it follows.
+    if(c >= 0xC2 && c <= 0xF4)
+    {
+        size_t length = c < 0xE0 ? 2 : c < 0xF0 ? 3 : 4;
+
+        for(size_t i = 1; i < length; i++) text[i] = (char)(dos64_console_read(0) & 0xFF);
+
+        text[length] = '\0';
+    }
 
     dos64_console_mode(old > 0 ? DOS64_CONSOLE_RAW : 0);
 
@@ -157,8 +174,11 @@ static bool read_key(shell_key *key)
 }
 
 /** Whether INKEY /K takes @p key: its characters, without regard to case, and [names]. */
-static bool key_allowed(const char *keys, const shell_key *key)
+static bool key_allowed(const char *keys, const shell_key *key, const char *text)
 {
+    // A character beyond ASCII, as it was typed.
+    if(key->code >= 0x80 && key->code < 256 && strstr(keys, text)) return true;
+
     for(const char *p = keys; *p; p++)
     {
         if(*p == '[')
@@ -178,7 +198,7 @@ static bool key_allowed(const char *keys, const shell_key *key)
             continue;
         }
 
-        if(key->code < 256 && toupper((unsigned char)*p) == toupper((int)key->code)) return true;
+        if(key->code < 0x80 && toupper((unsigned char)*p) == toupper((int)key->code)) return true;
     }
 
     return false;
@@ -187,7 +207,7 @@ static bool key_allowed(const char *keys, const shell_key *key)
 static int cmd_inkey(const char *arguments)
 {
     input_options o;
-    char          value[16];
+    char          value[16], text[5] = "";
     shell_key     key = {0};
 
     if(!read_options(arguments, &o)) return 1;
@@ -216,23 +236,23 @@ static int cmd_inkey(const char *arguments)
 
         for(;;)
         {
-            if(!read_key(&key)) return 1;
+            if(!read_key(&key, text)) return 1;
 
             bool digit = key.code < 256 && isdigit((int)key.code);
 
-            if((!o.keys[0] || key_allowed(o.keys, &key)) && (!option(&o, 'D') || digit)) break;
+            if((!o.keys[0] || key_allowed(o.keys, &key, text)) && (!option(&o, 'D') || digit)) break;
 
             // Not one of the keys asked for: a bell, and another key.
             dos64_console_write("\a", 1);
         }
 
-        if(!option(&o, 'P') && key.code >= 32 && key.code < 256) out_print("%c", (char)key.code);
+        if(!option(&o, 'P') && key.code >= 32 && key.code < 256) out_print("%s", text);
     }
 
     if(key.code >= SHELL_KEY_EXTENDED)
         snprintf(value, sizeof(value), "@%u", key.code - SHELL_KEY_EXTENDED);
     else
-        snprintf(value, sizeof(value), "%c", (char)key.code);
+        snprintf(value, sizeof(value), "%s", text);
 
     if(!option(&o, 'X')) out_print("\n");
 
@@ -249,24 +269,29 @@ static bool read_restricted(const input_options *o, char *out, size_t size)
     for(;;)
     {
         shell_key key;
+        char      text[5];
 
-        if(!read_key(&key)) return false;
+        if(!read_key(&key, text)) return false;
+
+        size_t bytes = strlen(text);
 
         if(key.code == SHELL_KEY_EXTENDED + 28) break;
 
         if(key.code == 8 && n)
         {
-            n--;
+            n = shell_text_previous(out, n);
             out_print("\b \b");
         }
         else if(key.code == 27)
         {
-            for(; n; n--) out_print("\b \b");
+            for(; n; n = shell_text_previous(out, n)) out_print("\b \b");
         }
-        else if(key.code >= 32 && key.code < 256 && n < most && (!option(o, 'D') || isdigit((int)key.code)))
+        else if(key.code >= 32 && key.code < 256 && shell_text_cells(out, n) < most && n + bytes < size &&
+                (!option(o, 'D') || isdigit((int)key.code)))
         {
-            out[n++] = (char)key.code;
-            out_print("%c", option(o, 'P') ? '*' : (char)key.code);
+            memcpy(out + n, text, bytes);
+            n += bytes;
+            out_print("%s", option(o, 'P') ? "*" : text);
         }
         else
             dos64_console_write("\a", 1);

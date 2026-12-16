@@ -206,3 +206,56 @@ TEST(ShellEdit, Replace)
     EXPECT_FALSE(shell_editor_replace(&editor, 0, 0, big.c_str()));
     EXPECT_EQ(line(editor), "copy \"Long Name.txt\" b:");
 }
+
+TEST(ShellEdit, Utf8Characters)
+{
+    shell_editor editor{};
+
+    shell_editor_start(&editor, nullptr);
+    type(&editor, "caf");
+    ASSERT_TRUE(shell_editor_insert(&editor, "\xC3\xA9", 2));
+    type(&editor, "!");
+    EXPECT_EQ(line(editor), "caf\xC3\xA9!");
+    EXPECT_EQ(shell_text_cells(editor.text, editor.length), 5u);
+
+    // Left goes over the whole é, and Backspace takes it whole.
+    shell_editor_do(&editor, SHELL_EDIT_LEFT, 0);
+    shell_editor_do(&editor, SHELL_EDIT_LEFT, 0);
+    EXPECT_EQ(editor.cursor, 3u);
+    shell_editor_do(&editor, SHELL_EDIT_RIGHT, 0);
+    EXPECT_EQ(editor.cursor, 5u);
+    shell_editor_do(&editor, SHELL_EDIT_BACKSPACE, 0);
+    EXPECT_EQ(line(editor), "caf!");
+
+    // Overstrike puts a character over a longer one; Delete takes a whole one.
+    shell_editor_set(&editor, "\xE2\x82\xAC"
+                              "5");
+    shell_editor_do(&editor, SHELL_EDIT_HOME, 0);
+    editor.overstrike = true;
+    ASSERT_TRUE(shell_editor_insert(&editor, "$", 1));
+    EXPECT_EQ(line(editor), "$5");
+    editor.overstrike = false;
+    shell_editor_set(&editor, "\xC3\xB1x");
+    shell_editor_do(&editor, SHELL_EDIT_HOME, 0);
+    shell_editor_do(&editor, SHELL_EDIT_DELETE, 0);
+    EXPECT_EQ(line(editor), "x");
+}
+
+TEST(ShellEdit, Utf8Fill)
+{
+    shell_history history;
+    shell_editor  editor{};
+
+    shell_history_init(&history, 10);
+    shell_history_add(&history, "dir \xC3\xA9t\xC3\xA9.txt");
+
+    // F3 goes on from the same character of the last line, not the same byte.
+    shell_editor_start(&editor, &history);
+    type(&editor, "type ");
+    ASSERT_TRUE(shell_editor_do(&editor, SHELL_EDIT_FILL, 0));
+    EXPECT_EQ(line(editor), "type t\xC3\xA9.txt");
+    shell_history_free(&history);
+
+    EXPECT_EQ(shell_text_previous("a\xE2\x82\xAC", 4), 1u);
+    EXPECT_EQ(shell_text_next("a\xE2\x82\xAC", 4, 1), 4u);
+}

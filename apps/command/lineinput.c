@@ -23,7 +23,8 @@
  * Keys are read raw, one at a time, and lib/shell's editor does what each does; the line is drawn again from where
  * the prompt left the cursor, allowing for lines that wrap and screens that scroll. Tab completes file names, and
  * variable names after a %; at the start of a line, only programs and directories. When the input is not the
- * keyboard, the console's own line input reads it.
+ * keyboard, the console's own line input reads it. The line is UTF-8, as the console gives typed characters, and each
+ * character takes a cell.
  */
 
 #include <stdio.h>
@@ -48,9 +49,10 @@ typedef struct
     size_t   drawn;  ///< How many characters the screen shows.
 } screen_line;
 
+/** Puts the cursor on the character that starts at byte @p index of the line. */
 static void place(const screen_line *s, size_t index)
 {
-    size_t at = s->column + index;
+    size_t at = s->column + shell_text_cells(editor.text, index);
 
     dos64_video_set_cursor(s->row + (unsigned)(at / s->columns), (unsigned)(at % s->columns), 0);
 }
@@ -58,12 +60,12 @@ static void place(const screen_line *s, size_t index)
 /** Draws the line again, wiping what is left of a longer one, and puts the cursor where it is. */
 static void draw(screen_line *s)
 {
-    size_t length = editor.length;
+    size_t length = shell_text_cells(editor.text, editor.length);
     size_t wipe   = s->drawn > length ? s->drawn - length : 0;
     char   blanks[64];
 
     place(s, 0);
-    dos64_console_write(editor.text, length);
+    dos64_console_write(editor.text, editor.length);
     memset(blanks, ' ', sizeof(blanks));
 
     for(size_t left = wipe; left;)
@@ -516,6 +518,18 @@ static bool edit_line(const char *initial, bool command, char *out, size_t size)
 
             draw(&s);
             continue;
+        }
+        else if(c >= 0xC2 && c <= 0xF4)
+        {
+            // A character beyond ASCII: the rest of its UTF-8 follows.
+            char   character[4] = {(char)c};
+            size_t length       = c < 0xE0 ? 2 : c < 0xF0 ? 3 : 4;
+
+            for(size_t i = 1; i < length; i++) character[i] = (char)(dos64_console_read(0) & 0xFF);
+
+            completion_end();
+            shell_editor_insert(&editor, character, length);
+            draw(&s);
         }
         else if(action_of(c, scan, &action))
         {
