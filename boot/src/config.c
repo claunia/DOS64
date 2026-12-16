@@ -24,7 +24,8 @@
  *   resolution=<width>x<height>  graphics mode to use, or the closest the firmware offers
  *   resolution=keep              keep the mode the firmware set, as is done without the setting
  *   log=screen                   the loader shows its progress, and the kernel its log, on the screen while they start,
- *                                for machines whose start-up stops before the console and that have no serial port
+ *                                for machines whose start-up stops before the console and that have no serial port;
+ *                                after the boot services, a row of squares at the top counts the steps (D077)
  */
 
 #include <base/string.h>

@@ -1549,3 +1549,14 @@ accepts, so switching to the mode closest to 1280x800 could leave a real machine
 one, and only looks for another, the closest in size, when that mode has no framebuffer. The console still draws its
 text modes at the largest integer scale that fits, centred, as D012 describes; `resolution=1280x800` gives the old
 choice.
+
+### D077: Start-up shows its progress on the screen when there is no serial port
+
+2026-12-16. Between leaving the boot services and the kernel's first use of the framebuffer, DOS64 logged only to
+COM1, which most machines no longer have: a real machine that stopped there showed nothing. With `log=screen` in
+`LOADER.INI` the loader writes its progress to the UEFI console, and from `ExitBootServices` on paints a row of white
+squares at the top of the screen straight into the framebuffer, one per step: boot services left, memory map
+converted, runtime services moved, kernel entered; the kernel paints three more (entered, serial port set up, boot
+information checked) through the direct map, and then shows its log on the screen until its console starts. The squares
+count how far start-up got. `runtime=off` skips `SetVirtualAddressMap`, which some firmware gets wrong: the kernel then
+reads the clock from CMOS and switches off through ACPI.
