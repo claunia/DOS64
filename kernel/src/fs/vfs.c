@@ -21,15 +21,19 @@
  * @brief The virtual filesystem: drives, their mounted volumes and current directories.
  */
 
+#include <base/format.h>
 #include <base/string.h>
 
 #include "block/bcache.h"
+#include "console/con.h"
 #include "core/log.h"
 #include "dev/rtc.h"
 #include "fs/drives.h"
 #include "fs/vfs.h"
 #include "mm/kheap.h"
 #include "proc/critical.h"
+
+#define IDENTITY_BYTES 90  ///< The boot sector's jump, OEM name, BPB, serial number and label.
 
 typedef struct
 {
@@ -38,7 +42,9 @@ typedef struct
     uint32_t      generation;  ///< Media generation at mount.
     uint32_t      users;       ///< Open files on the volume.
     char          directory[FS_PATH_MAX];
-    uint64_t      locked_by;  ///< The process that locked the volume, or 0.
+    uint64_t      locked_by;   ///< The process that locked the volume, or 0.
+    bool          identified;  ///< A diskette's volume, with its boot sector's identity kept.
+    uint8_t       identity[IDENTITY_BYTES];
 } mounted_drive;
 
 /** A volume whose media went away while files were open on it; it is freed when they are closed. */
@@ -56,6 +62,8 @@ static const fs_driver *const drivers[] = {&fs_fat_driver, &fs_exfat_driver, &fs
 static mounted_drive       mounts[DRIVE_COUNT];
 static int                 current_drive;
 static const nls_codepage *codepage;  ///< The active code page, for short names; NULL until CHCP or COUNTRY sets one.
+
+static int floppy_letter = -1;  ///< Of A: and B: on one floppy drive, the one used last.
 
 static const nls_codepage *active_codepage(void) { return codepage ? codepage : nls_codepage_find(437); }
 
@@ -120,6 +128,67 @@ static const char *directory_of(void *context, int drive)
     return mounts[drive].directory;
 }
 
+/** Reads the identity of the diskette in the drive: its boot sector's start, without the labels. */
+static bool identify(block_device *device, uint8_t identity[IDENTITY_BYTES])
+{
+    uint8_t *sector = kmalloc(device->sector_size);
+    bool     read   = sector && bcache_read(device, 0, 1, sector) == BLOCK_OK;
+
+    if(read)
+    {
+        base_memcpy(identity, sector, IDENTITY_BYTES);
+
+        // LABEL changes the boot sector's copy of the label, of FAT12 and FAT16 or of FAT32, not the disk.
+        base_memset(identity + 43, 0, 11);
+        base_memset(identity + 71, 0, 11);
+    }
+
+    kfree(sector);
+    return read;
+}
+
+/**
+ * True when the diskette in the drive is the one @p m's volume was mounted from, as DOS 4 and later told by the
+ * volume serial number: its volume stays, open files and all, when it was taken out and put back, as one floppy
+ * drive for A: and B: needs.
+ */
+static bool same_diskette(const mounted_drive *m, block_device *device)
+{
+    uint8_t identity[IDENTITY_BYTES];
+
+    return m->identified && identify(device, identity) && !base_memcmp(identity, m->identity, IDENTITY_BYTES);
+}
+
+/**
+ * With one floppy drive for A: and B:, going from one letter to the other asks for the other letter's diskette, as
+ * DOS did, when @p ask; each letter keeps its volume, which the diskette's identity checks when it is back.
+ */
+static void switch_floppy_letter(int index, const drive *d, bool ask)
+{
+    int other = index == 0 ? 1 : index == 1 ? 0 : -1;
+
+    if(other < 0 || !drives_get(other) || drives_get(other)->device != d->device) return;
+
+    // What was written to the other letter's diskette goes to it before it is taken out.
+    if(floppy_letter == other) bcache_flush(d->device);
+
+    if(floppy_letter == other && ask)
+    {
+        char line[96];
+
+        base_snprintf(line, sizeof(line), "\r\nInsert diskette for drive %c: and press any key when ready\r\n",
+                      'A' + index);
+        klog("vfs", "asking for the diskette of %c:", 'A' + index);
+        con_print(line);
+        con_read_char(false, false, false);
+
+        // The diskette is looked at again before it is used.
+        d->device->media_checked = 0;
+    }
+
+    floppy_letter = index;
+}
+
 fs_status vfs_volume(int index, fs_volume **volume)
 {
     const drive *d = drives_get(index);
@@ -137,13 +206,22 @@ fs_status vfs_volume(int index, fs_volume **volume)
 
     while(disk->parent) disk = disk->parent;
 
+    if(d->kind == DRIVE_FLOPPY) switch_floppy_letter(index, d, true);
+
     // Removable media is checked first; a changed one is mounted afresh.
     if(disk->removable)
     {
         block_check_media(disk);
 
+        // Open files keep the old volume, which no longer reaches the disk; it goes when they are closed. A diskette
+        // taken out and put back keeps its volume.
         if(m->volume && (m->device != d->device || m->generation != disk->generation || !disk->media_present))
-            retire(m);
+        {
+            if(m->device == d->device && disk->media_present && same_diskette(m, d->device))
+                m->generation = disk->generation;
+            else
+                retire(m);
+        }
 
         // DOS's "Not ready reading drive A", for the critical-error handler.
         if(!disk->media_present)
@@ -176,6 +254,7 @@ fs_status vfs_volume(int index, fs_volume **volume)
 
         m->device     = d->device;
         m->generation = disk->generation;
+        m->identified = d->kind == DRIVE_FLOPPY && identify(d->device, m->identity);
     }
 
     *volume = m->volume;
@@ -281,6 +360,9 @@ fs_status vfs_lock(int index, uint64_t owner)
 
     // Files open on it would be written to a volume that is changing under them.
     if(m->users) return FS_LOCKED;
+
+    // The program that locks B: on A:'s drive asks for its diskette itself, as with DOS's IOCTL 440Fh.
+    if(d->kind == DRIVE_FLOPPY) switch_floppy_letter(index, d, false);
 
     unmount(m);
     bcache_flush(d->device);

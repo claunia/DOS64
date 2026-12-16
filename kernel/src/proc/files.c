@@ -211,6 +211,15 @@ static int64_t usable(int64_t handle, open_file **out)
 
     if(!f) return SYSCALL_ERROR(DOS64_E_INVALID_HANDLE);
 
+    // A file of a diskette: B: on A:'s drive asks for its diskette, and the diskette is looked at, so that its volume
+    // goes when it was changed for another.
+    if(f->file && on_floppy(f->drive))
+    {
+        fs_volume *volume;
+
+        if(vfs_volume(f->drive, &volume) == FS_NOT_READY) return SYSCALL_ERROR(DOS64_E_NOT_READY);
+    }
+
     if(f->file && !vfs_valid(f->volume)) return SYSCALL_ERROR(E_INVALID_DISK_CHANGE);
 
     *out = f;

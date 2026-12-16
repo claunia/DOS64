@@ -49,7 +49,7 @@ typedef struct
 {
     drive_kind    kind;
     block_device *device;  ///< A partition, or a whole disk without a partition table; a SUBST drive's host's.
-    int           host;    ///< A SUBST drive's host drive, 0 for A:.
+    int           host;    ///< A SUBST drive's host drive, 0 for A:; for B: on the A: drive, A:.
     char          path[FS_PATH_MAX];  ///< A SUBST drive's directory on its host, "\" or "\DIR\SUB".
 } drive;
 

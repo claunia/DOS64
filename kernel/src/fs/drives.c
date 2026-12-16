@@ -230,6 +230,9 @@ void drives_init(void)
     for(uint32_t i = 0; i < block_count() && next < 2; i++)
         if(block_get(i)->kind == BLOCK_FLOPPY) drives[next++] = (drive){DRIVE_FLOPPY, block_get(i)};
 
+    // A single floppy drive is both A: and B:, as in DOS; the VFS asks for each letter's diskette in turn.
+    if(next == 1) drives[1] = (drive){.kind = DRIVE_FLOPPY, .device = drives[0].device, .host = 0};
+
     next = 2;
 
     // C: is the drive DOS64 started from, unless that is a floppy, which keeps its A: or B: (D039).
