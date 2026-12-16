@@ -219,9 +219,13 @@ __attribute__((ms_abi)) _Noreturn void kernel_entry(dos64_boot_info *info)
     vfs_init();
     vfs_show_boot_drive();
 
-    klog_screen(false);
-
-    if(screen_init()) klog("console", "text screen %ux%u", screen_columns(), screen_rows());
+    // With log=screen the log goes on in the console's text, so that a start-up that stops in CONFIG.SYS, in loading
+    // the shell or in a driver shows where.
+    if(screen_init())
+    {
+        klog_screen_console();
+        klog("console", "text screen %ux%u", screen_columns(), screen_rows());
+    }
 
     if(!keyboard_init()) klog("console", "no keyboard");
 

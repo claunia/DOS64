@@ -45,10 +45,13 @@ void kvlog(const char *tag, const char *format, va_list args);
 void klog_raw(const char *format, ...) __attribute__((format(printf, 1, 2)));
 
 /**
- * Shows the log on the screen as it is written, or stops: for LOADER.INI's log=screen, from when the framebuffer is up
- * until the console takes the screen. Nothing happens without a framebuffer.
+ * Shows the log on the screen as it is written, or stops: for LOADER.INI's log=screen, from when the framebuffer is up,
+ * over what the console shows. Nothing happens without a framebuffer.
  */
 void klog_screen(bool on);
+
+/** With the log on the screen, goes on with it through the console's text once the console has started. */
+void klog_screen_console(void);
 
 /** Total bytes ever logged. The ring keeps the last KLOG_RING_SIZE of them. */
 uint64_t klog_written(void);

@@ -24,6 +24,7 @@
 #include <base/format.h>
 
 #include "arch/cpu.h"
+#include "console/screen.h"
 #include "core/log.h"
 #include "dev/font.h"
 #include "dev/framebuffer.h"
@@ -36,7 +37,10 @@ static uint64_t written;
 static struct
 {
     bool     on;
+    bool     console;  ///< Through the console's text, once it has the screen.
     uint32_t column, row, columns, rows;
+    char     line[160];  ///< A console line being gathered.
+    uint32_t used;
 } screen;
 
 /** Clears a line of the screen log. */
@@ -80,13 +84,42 @@ void klog_screen(bool on)
     cpu_restore_flags(flags);
 }
 
+/** Gathers a line for the console, which takes text a line at a time. */
+static void console_putc(char c)
+{
+    if(c != '\n' && screen.used < sizeof(screen.line) - 2)
+    {
+        screen.line[screen.used++] = c;
+        return;
+    }
+
+    if(c != '\n') return;
+
+    screen.line[screen.used++] = '\r';
+    screen.line[screen.used++] = '\n';
+    screen_write(screen.line, screen.used);
+    screen.used = 0;
+}
+
 static void sink(void *context, char c)
 {
     (void)context;
     ring[written++ % KLOG_RING_SIZE] = c;
     serial_putc(c);
 
-    if(screen.on) screen_putc(c);
+    if(screen.console)
+        console_putc(c);
+    else if(screen.on)
+        screen_putc(c);
+}
+
+void klog_screen_console(void)
+{
+    uint64_t flags = cpu_save_flags_and_disable();
+
+    screen.console = screen.on;
+    screen.used    = 0;
+    cpu_restore_flags(flags);
 }
 
 void kvlog(const char *tag, const char *format, va_list args)
