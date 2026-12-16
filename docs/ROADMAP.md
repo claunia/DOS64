@@ -280,8 +280,8 @@ procedure in [FreeDOS-based programs](#freedos-based-programs). This applies to 
 
 - [x] Drive IOCTLs for the disk utilities: disk and volume information, sector reads and writes, volume locks (D037)
 - [x] `FDISK`: MBR and GPT; creating and deleting partitions; ESP creation for exFAT boot disks
-- [ ] `FORMAT`: FAT12/16/32 and exFAT; `/Q`, `/S`, `/V`, `/FS:`
-- [ ] `SYS`: makes a volume bootable, ESP handling included
+- [x] `FORMAT`: FAT12/16/32 and exFAT; `/Q`, `/S`, `/V`, `/FS:`
+- [x] `SYS`: makes a volume bootable, ESP handling included
 - [ ] `SYS`: creates or updates the volume's UEFI `Boot####` entry and can make it the default boot entry in
       `BootOrder` (with a switch to list entries and choose the default)
 - [ ] `LABEL`

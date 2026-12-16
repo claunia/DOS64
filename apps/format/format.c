@@ -386,9 +386,8 @@ static int format_drive(format_job *job)
 
     out("Format complete.\n");
 
+    // SYS says "System transferred".
     if(job->system && !transfer_system(job)) return 4;
-
-    if(job->system) out("System transferred\n");
 
     // MS-DOS asked for the label once the volume was ready.
     if(!job->label_given && !job->autotest)
