@@ -95,7 +95,7 @@ static const navigation navigation_keys[0x54] = {
 static bool is_navigation(uint8_t code) { return code >= 0x47 && code <= 0x53 && navigation_keys[code].digit; }
 
 /** The keypad when Num Lock and Shift say digits; otherwise its navigation keys. */
-static uint16_t keypad_key(uint8_t code, uint32_t flags, bool shift, bool ctrl, bool alt)
+static uint16_t keypad_key(const kbd_layout *layout, uint8_t code, uint32_t flags, bool shift, bool ctrl, bool alt)
 {
     switch(code)
     {
@@ -114,7 +114,8 @@ static uint16_t keypad_key(uint8_t code, uint32_t flags, bool shift, bool ctrl, 
 
     if(ctrl) return word(navigation_keys[code].ctrl, 0);
 
-    if(((flags & KBD_NUM_LOCK) != 0) != shift) return word(code, (uint8_t)navigation_keys[code].digit);
+    if(((flags & KBD_NUM_LOCK) != 0) != shift)
+        return word(code, code == 0x53 && layout->decimal ? layout->decimal : (uint8_t)navigation_keys[code].digit);
 
     return word(code, 0);
 }
@@ -212,8 +213,81 @@ static bool typing_key(uint8_t key)
     return code != 0x37 && code != KEY_KEYPAD_MINUS && code != KEY_KEYPAD_PLUS && !is_navigation(code);
 }
 
+/** True for the keys a layout's planes may give characters to: every key it describes but the function keys. */
+static bool layout_key(uint8_t key)
+{
+    uint8_t code = key & ~KEY_EXTENDED;
+
+    if((key & KEY_EXTENDED) || code >= KBD_LAYOUT_KEYS) return false;
+
+    return !(code >= KEY_F1 && code <= KEY_F10) && code != KEY_F11 && code != KEY_F12;
+}
+
+/** The shift state as kbd_plane conditions. */
+static uint16_t plane_state(uint32_t flags)
+{
+    static const struct
+    {
+        uint32_t flag;
+        uint16_t plane;
+    } map[] = {
+        {    KBD_RIGHT_SHIFT, KBD_PLANE_RIGHT_SHIFT | KBD_PLANE_SHIFT},
+        {     KBD_LEFT_SHIFT,  KBD_PLANE_LEFT_SHIFT | KBD_PLANE_SHIFT},
+        {           KBD_CTRL,                          KBD_PLANE_CTRL},
+        {            KBD_ALT,                           KBD_PLANE_ALT},
+        {    KBD_SCROLL_LOCK,                   KBD_PLANE_SCROLL_LOCK},
+        {       KBD_NUM_LOCK,                      KBD_PLANE_NUM_LOCK},
+        {      KBD_CAPS_LOCK,                     KBD_PLANE_CAPS_LOCK},
+        { KBD_LEFT_CTRL_DOWN,                     KBD_PLANE_LEFT_CTRL},
+        {KBD_RIGHT_CTRL_DOWN,                    KBD_PLANE_RIGHT_CTRL},
+        {  KBD_LEFT_ALT_DOWN,                      KBD_PLANE_LEFT_ALT},
+        { KBD_RIGHT_ALT_DOWN,                        KBD_PLANE_ALT_GR},
+    };
+
+    uint16_t state = 0;
+
+    for(unsigned i = 0; i < sizeof(map) / sizeof(map[0]); i++)
+        if(flags & map[i].flag) state |= map[i].plane;
+
+    return state;
+}
+
+/**
+ * What a key gives in the layout's plane for the shift state, or KBD_COMMAND_DEFAULT when no plane is for it: Shift
+ * alone or nothing, locks no plane mentions and no user flag keep the normal and shifted characters, as with FreeDOS's
+ * KEYB, and so does a shift state no plane matches.
+ */
+static uint16_t plane_value(const kbd_layout *layout, uint8_t key, uint32_t flags)
+{
+    if(!layout->plane_count || !layout_key(key)) return KBD_COMMAND_DEFAULT;
+
+    uint16_t state = plane_state(flags), locks = 0;
+    uint8_t  user = (uint8_t)(flags >> KBD_USER_FLAGS_SHIFT);
+
+    for(unsigned p = 0; p < layout->plane_count; p++)
+        locks |= (layout->planes[p].required | layout->planes[p].forbidden) & KBD_PLANE_LOCKS;
+
+    if(!user && !(state & (KBD_PLANE_CTRL | KBD_PLANE_ALT | locks))) return KBD_COMMAND_DEFAULT;
+
+    for(unsigned p = 0; p < layout->plane_count && p < KBD_PLANES_MAX; p++)
+    {
+        const kbd_plane *plane = &layout->planes[p];
+
+        if((state & plane->required) == plane->required && !(state & plane->forbidden) &&
+           (user & plane->user_required) == plane->user_required && !(user & plane->user_forbidden))
+            return layout->plane_chars[key][p];
+    }
+
+    return KBD_COMMAND_DEFAULT;
+}
+
 int kbd_dead_key(const kbd_layout *layout, uint8_t key, uint32_t flags)
 {
+    uint16_t value = plane_value(layout, key, flags);
+
+    if(value != KBD_COMMAND_DEFAULT)
+        return value >= KBD_DEAD_KEY && value - KBD_DEAD_KEY < layout->dead_count ? value - KBD_DEAD_KEY : -1;
+
     bool alt_gr = layout->has_alt_gr && (flags & KBD_RIGHT_ALT_DOWN);
     bool alt    = alt_gr ? flags & KBD_LEFT_ALT_DOWN : flags & KBD_ALT;
 
@@ -246,6 +320,52 @@ bool kbd_compose(const kbd_layout *layout, int dead, uint8_t base, uint8_t *resu
     return false;
 }
 
+int kbd_string_key(const kbd_layout *layout, uint8_t key, uint32_t flags)
+{
+    uint16_t value = plane_value(layout, key, flags);
+
+    if(value == KBD_COMMAND_DEFAULT)
+    {
+        bool alt_gr = layout->has_alt_gr && (flags & KBD_RIGHT_ALT_DOWN);
+        bool alt    = alt_gr ? flags & KBD_LEFT_ALT_DOWN : flags & KBD_ALT;
+
+        if(!typing_key(key) || alt || (flags & KBD_CTRL)) return -1;
+
+        value = plane_char(layout, key, flags, alt_gr);
+    }
+
+    return value >= KBD_STRING && value < KBD_COMMAND && value - KBD_STRING < layout->string_count ? value - KBD_STRING
+                                                                                                   : -1;
+}
+
+size_t kbd_string(const kbd_layout *layout, int index, const uint8_t **chars)
+{
+    if(index < 0 || index >= layout->string_count || index >= KBD_STRINGS_MAX) return 0;
+
+    unsigned first = layout->string_first[index], end = layout->string_first[index + 1];
+
+    if(first > end || end > KBD_STRING_CHARS_MAX) return 0;
+
+    *chars = layout->string_chars + first;
+
+    return end - first;
+}
+
+int kbd_command_key(const kbd_layout *layout, uint8_t key, uint32_t flags)
+{
+    uint16_t value = plane_value(layout, key, flags);
+
+    return value >= KBD_COMMAND + 180 && value <= KBD_COMMAND + 195 ? value - KBD_COMMAND : -1;
+}
+
+uint32_t kbd_user_flags(uint32_t flags, int command)
+{
+    if(command >= 180 && command <= 187) return flags & ~(1U << (KBD_USER_FLAGS_SHIFT + command - 180));
+    if(command >= 188 && command <= 195) return flags | 1U << (KBD_USER_FLAGS_SHIFT + command - 188);
+
+    return flags;
+}
+
 uint16_t kbd_translate(const kbd_layout *layout, uint8_t key, uint32_t flags)
 {
     bool    shift  = flags & KBD_SHIFT;
@@ -259,13 +379,25 @@ uint16_t kbd_translate(const kbd_layout *layout, uint8_t key, uint32_t flags)
 
     if(key & KEY_EXTENDED) return extended_key(code, ctrl, alt);
 
+    // A plane of the layout: a character, a character 0 that makes Alt's key code, or nothing.
+    uint16_t value = plane_value(layout, key, flags);
+
+    if(value != KBD_COMMAND_DEFAULT)
+    {
+        if(value >= KBD_DEAD_KEY) return 0;
+
+        uint16_t alt_word = value || !alt ? 0 : alt_key(layout, code);
+
+        return alt_word ? alt_word : word(scan_of(layout, code), (uint8_t)value);
+    }
+
     if(code >= KBD_LAYOUT_KEYS) return 0;
 
     if((code >= KEY_F1 && code <= KEY_F10) || code == KEY_F11 || code == KEY_F12)
         return function_key(code, shift, ctrl, alt);
 
     if(code == 0x37 || code == KEY_KEYPAD_MINUS || code == KEY_KEYPAD_PLUS || is_navigation(code))
-        return keypad_key(code, flags, shift, ctrl, alt);
+        return keypad_key(layout, code, flags, shift, ctrl, alt);
 
     if(alt_gr && !ctrl)
     {

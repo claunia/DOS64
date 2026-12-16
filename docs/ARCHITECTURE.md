@@ -939,6 +939,17 @@ out of `KEYBOARD.SYS` until someone writes their tables from the fonts and the l
   for a code page without a font, rather than showing lead bytes as box drawing. Showing them needs a font of
   characters two cells wide (16x16, from a bitmap font whose license allows it) and a console that keeps the two
   bytes of a character together, which is a task of its own; the keyboard layout JP waits for it as well.
+- **Shift planes, strings and the decimal key in KEYBOARD.SYS:** format version 2 keeps, after a layout's dead keys,
+  what the FreeDOS `.KEY` files give beyond four characters a key: every shift plane of their `[PLANES]` section with
+  its conditions (shift states that must be on or off, and the layout's eight user flags, of which Kana Lock is the
+  eighth), what each key gives in each, the strings keys type (`[STRINGS]`, such as the Arabic letters that need their
+  tail fragment) and the keypad's decimal character (`DecimalChar=`). The kernel tries the planes in order, as
+  FreeDOS's KEYB does, when Ctrl, Alt, a lock key a plane mentions or a user flag is on: so Caps Lock gives Swiss German
+  its capital umlauts, the right Ctrl key is a shift for the Canadian multilingual layout's fourth characters, and Ctrl
+  planes give the control characters of keys the US rules do not know. A key a plane leaves alone, and a shift state
+  no plane matches, follow the BIOS's rules as before. Of the commands, DOS64 does nothing, the decimal character,
+  strings and the user flags; switching submappings (`!120` and up) is left to Alt with a Shift key, as before, and the
+  power, interrupt and beep commands are ignored.
 
 ### D052: Short names are bytes, read and written in the active code page
 

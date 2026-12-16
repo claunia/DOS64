@@ -30,6 +30,7 @@
 #define DOS64_KBD_LAYOUT_H
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 #include <kbd/scancode.h>
@@ -61,6 +62,10 @@ extern "C"
 
 #define KBD_SHIFT (KBD_LEFT_SHIFT | KBD_RIGHT_SHIFT)
 
+/// The layout's eight user flags, which keys of FreeDOS layouts turn on and off, in the top byte of the shift state.
+#define KBD_USER_FLAGS_SHIFT 24
+#define KBD_KANA_LOCK        0x80000000  ///< User flag 8, Kana Lock on Japanese layouts.
+
 /// Number of key codes a layout describes: every non-extended key up to F12.
 #define KBD_LAYOUT_KEYS 0x59
 
@@ -72,6 +77,50 @@ extern "C"
 
 #define KBD_DEAD_MAX  32   ///< Dead keys a layout may have.
 #define KBD_PAIRS_MAX 512  ///< Combinations of dead keys and letters a layout may have.
+
+/// A kbd_key_chars character or plane value from KBD_STRING up is string (value - KBD_STRING) of the layout.
+#define KBD_STRING 0x200
+
+/**
+ * A plane value from KBD_COMMAND up is a command of FreeDOS's KEYB: KBD_COMMAND_DEFAULT leaves the key to the BIOS's
+ * rules, KBD_COMMAND_NOTHING gives nothing, and 180 to 187 turn user flags 1 to 8 off and 188 to 195 on.
+ */
+#define KBD_COMMAND         0x400
+#define KBD_COMMAND_DEFAULT (KBD_COMMAND + 0)
+#define KBD_COMMAND_NOTHING (KBD_COMMAND + 160)
+
+#define KBD_PLANES_MAX       8    ///< Shift planes a layout may define, besides normal and Shift.
+#define KBD_STRINGS_MAX      32   ///< Strings a layout may have.
+#define KBD_STRING_CHARS_MAX 256  ///< Bytes of all a layout's strings.
+
+/// kbd_plane conditions: the shift state a plane needs, or must not have.
+#define KBD_PLANE_RIGHT_SHIFT 0x0001
+#define KBD_PLANE_LEFT_SHIFT  0x0002
+#define KBD_PLANE_CTRL        0x0004  ///< Either Ctrl key.
+#define KBD_PLANE_ALT         0x0008  ///< Either Alt key, AltGr included.
+#define KBD_PLANE_SCROLL_LOCK 0x0010
+#define KBD_PLANE_NUM_LOCK    0x0020
+#define KBD_PLANE_CAPS_LOCK   0x0040
+#define KBD_PLANE_LEFT_CTRL   0x0100
+#define KBD_PLANE_LEFT_ALT    0x0200
+#define KBD_PLANE_RIGHT_CTRL  0x0400
+#define KBD_PLANE_ALT_GR      0x0800  ///< The right Alt key.
+#define KBD_PLANE_SHIFT       0x4000  ///< Either Shift key.
+
+#define KBD_PLANE_LOCKS (KBD_PLANE_SCROLL_LOCK | KBD_PLANE_NUM_LOCK | KBD_PLANE_CAPS_LOCK)
+
+    /**
+     * A shift plane of a FreeDOS layout: the shift states it is for. The planes are tried in order, and the first
+     * that matches gives the key's character, as FreeDOS's KEYB does; a key with only modifiers it does not
+     * mention, Shift or nothing pressed uses the normal and shifted characters instead.
+     */
+    typedef struct
+    {
+        uint16_t required;   ///< KBD_PLANE_* that must be on.
+        uint16_t forbidden;  ///< KBD_PLANE_* that must be off.
+        uint8_t  user_required;
+        uint8_t  user_forbidden;
+    } kbd_plane;
 
     /** What a typing key produces: a character in the active code page, a dead key, or 0 for nothing. */
     typedef struct
@@ -107,6 +156,13 @@ extern "C"
         uint16_t      pair_count;
         kbd_dead      dead[KBD_DEAD_MAX];
         kbd_dead_pair pairs[KBD_PAIRS_MAX];
+        uint8_t       decimal;      ///< What the keypad's decimal key gives with Num Lock; 0 for '.'.
+        uint8_t       plane_count;  ///< Planes of planes[] and plane_chars.
+        kbd_plane     planes[KBD_PLANES_MAX];
+        uint16_t      plane_chars[KBD_LAYOUT_KEYS][KBD_PLANES_MAX];  ///< Characters, dead keys, strings or commands.
+        uint16_t      string_count;
+        uint16_t      string_first[KBD_STRINGS_MAX + 1];  ///< Where each string starts in string_chars, and the end.
+        uint8_t       string_chars[KBD_STRING_CHARS_MAX];
     } kbd_layout;
 
     /** The US layout, built in. */
@@ -126,6 +182,21 @@ extern "C"
      * space gives the dead key's own character.
      */
     bool kbd_compose(const kbd_layout *layout, int dead, uint8_t base, uint8_t *result);
+
+    /** The string key @p key types with the shift state @p flags, or -1 when it types none. */
+    int kbd_string_key(const kbd_layout *layout, uint8_t key, uint32_t flags);
+
+    /** The bytes of string @p index of a layout; returns their number. */
+    size_t kbd_string(const kbd_layout *layout, int index, const uint8_t **chars);
+
+    /**
+     * The command @p key gives with the shift state @p flags, from 180 to 195 for the user flags, or -1 when it gives
+     * none. kbd_user_flags applies it.
+     */
+    int kbd_command_key(const kbd_layout *layout, uint8_t key, uint32_t flags);
+
+    /** The shift state @p flags after a user flag command. */
+    uint32_t kbd_user_flags(uint32_t flags, int command);
 
 #ifdef __cplusplus
 }

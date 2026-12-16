@@ -204,3 +204,59 @@ TEST(KeyFile, LayoutsOfTheNewerCodePages)
     // A layout with only the Latin fallback of code page 853 is left out rather than taken for that layout.
     EXPECT_EQ(kbd_file_find(keyboard_file().data(), keyboard_file().size(), "HY", 0, &record), KBD_FILE_NO_LAYOUT);
 }
+
+TEST(KeyFile, CapsLockAndCtrlPlanes)
+{
+    // Swiss German has planes for Caps Lock: u umlaut gives U umlaut, and Shift with it e grave.
+    kbd_layout sg = build("SG", 850);
+
+    EXPECT_EQ(kbd_translate(&sg, 0x1A, 0), 0x1A81);
+    EXPECT_EQ(kbd_translate(&sg, 0x1A, KBD_CAPS_LOCK), 0x1A9A);
+    EXPECT_EQ(kbd_translate(&sg, 0x1A, KBD_CAPS_LOCK | KBD_LEFT_SHIFT), 0x1AD4);
+    EXPECT_EQ(kbd_translate(&sg, 0x1A, KBD_LEFT_SHIFT), 0x1A8A);  // e grave without Caps Lock too
+
+    // Its Ctrl plane gives control characters where the US layout's rules give none.
+    EXPECT_EQ(kbd_translate(&sg, 0x35, KBD_CTRL | KBD_LEFT_CTRL_DOWN), 0x351F);
+    EXPECT_EQ(kbd_translate(&sg, 0x56, KBD_CTRL | KBD_LEFT_CTRL_DOWN), 0x561C);
+    EXPECT_EQ(kbd_translate(&sg, 0x15, KBD_CTRL | KBD_LEFT_CTRL_DOWN), 0x2C1A);  // Ctrl+Z on the Z key, scan 2Ch
+    EXPECT_EQ(kbd_translate(&sg, 0x15, KBD_ALT | KBD_LEFT_ALT_DOWN), 0x2C00);    // and Alt+Z
+
+    // The Canadian multilingual layout makes the right Ctrl key a shift for a fourth character.
+    kbd_layout cf = build("CF", 850, 445);
+
+    EXPECT_EQ(kbd_translate(&cf, 0x02, KBD_CTRL | KBD_RIGHT_CTRL_DOWN), 0x02FB);  // Superscript one
+    EXPECT_EQ(kbd_translate(&cf, 0x02, KBD_CTRL | KBD_RIGHT_CTRL_DOWN | KBD_LEFT_SHIFT), 0x02AD);
+    EXPECT_EQ(kbd_translate(&cf, 0x10, KBD_CTRL | KBD_LEFT_CTRL_DOWN), 0x1011);  // The left one stays Ctrl
+}
+
+TEST(KeyFile, StringsAndDecimalKey)
+{
+    // Arabic: AltGr with the D key types dad and the tail that ends it, two bytes of code page 864.
+    kbd_layout     arabic = build("AR", 864, 462, 1);
+    const uint8_t *chars  = nullptr;
+
+    ASSERT_EQ(kbd_string_key(&arabic, 0x10, ALT_GR), 0);
+    ASSERT_EQ(kbd_string(&arabic, 0, &chars), 2u);
+    EXPECT_EQ(chars[0], 0xEB);
+    EXPECT_EQ(chars[1], 0x9F);
+    EXPECT_EQ(kbd_translate(&arabic, 0x10, ALT_GR), 0);
+    EXPECT_EQ(kbd_string_key(&arabic, 0x10, 0), -1);
+    EXPECT_EQ(kbd_string(&arabic, 7, &chars), 0u);
+
+    // Brazil: the keypad's decimal key gives a comma with Num Lock.
+    kbd_layout br = build("BR", 850);
+
+    EXPECT_EQ(kbd_translate(&br, 0x53, KBD_NUM_LOCK), 0x532C);
+    EXPECT_EQ(kbd_translate(&br, 0x53, 0), 0x5300);
+    EXPECT_EQ(kbd_translate(&kbd_layout_us, 0x53, KBD_NUM_LOCK), 0x532E);
+}
+
+TEST(KeyFile, KanaLockPlanes)
+{
+    // Japanese: Kana Lock, user flag 8, gives half-width katakana in code page 932.
+    kbd_layout jp = build("JP", 932);
+
+    EXPECT_EQ(kbd_translate(&jp, 0x10, 0), 0x1071);              // q
+    EXPECT_EQ(kbd_translate(&jp, 0x10, KBD_KANA_LOCK), 0x10C0);  // Katakana ta
+    EXPECT_EQ(kbd_translate(&jp, 0x02, KBD_KANA_LOCK), 0x02C7);  // Katakana nu
+}

@@ -21,6 +21,8 @@
  * @brief Unit tests for the key translation, checked against IBM enhanced BIOS key codes.
  */
 
+#include <cstring>
+
 #include <gtest/gtest.h>
 
 #include <kbd/layout.h>
@@ -133,4 +135,55 @@ TEST(Layout, AltGrUsesTheThirdCharacter)
     EXPECT_EQ(kbd_translate(&layout, 0x12, KBD_ALT | KBD_RIGHT_ALT_DOWN), 0x12EE);
     EXPECT_EQ(kbd_translate(&layout, 0x1E, KBD_ALT | KBD_RIGHT_ALT_DOWN), 0x0000);
     EXPECT_EQ(kbd_translate(&layout, 0x12, KBD_ALT | KBD_LEFT_ALT_DOWN), 0x1200) << "left Alt is still Alt";
+}
+
+TEST(Layout, PlanesStringsAndUserFlags)
+{
+    // The US layout with three planes: one needing user flag 1, a Ctrl plane, and an Alt plane.
+    kbd_layout layout = kbd_layout_us;
+
+    layout.plane_count = 3;
+    layout.planes[0]   = {0, KBD_PLANE_CTRL | KBD_PLANE_ALT, 0x01, 0};
+    layout.planes[1]   = {KBD_PLANE_CTRL, 0, 0, 0};
+    layout.planes[2]   = {KBD_PLANE_ALT, 0, 0, 0};
+
+    for(auto &key : layout.plane_chars)
+        for(auto &value : key) value = KBD_COMMAND_DEFAULT;
+
+    layout.plane_chars[0x10][0] = 0xE0;                 // A character with user flag 1
+    layout.plane_chars[0x11][0] = KBD_STRING + 0;       // A string
+    layout.plane_chars[0x12][0] = KBD_COMMAND_NOTHING;  // Nothing
+    layout.plane_chars[0x13][1] = 0x12;                 // Ctrl+R gives Ctrl+R's own character
+    layout.plane_chars[0x14][1] = KBD_COMMAND + 188;    // Ctrl+T turns user flag 1 on
+    layout.plane_chars[0x14][2] = KBD_COMMAND + 180;    // and Alt+T off
+    layout.plane_chars[0x02][2] = 0;                    // Alt+1 keeps its key code
+    layout.string_count         = 1;
+    layout.string_first[0]      = 0;
+    layout.string_first[1]      = 3;
+    std::memcpy(layout.string_chars, "abc", 3);
+
+    uint32_t user = 1U << KBD_USER_FLAGS_SHIFT;
+
+    EXPECT_EQ(kbd_translate(&layout, 0x10, 0), 0x1071);  // Without the flag: the normal plane
+    EXPECT_EQ(kbd_translate(&layout, 0x10, user), 0x10E0);
+    EXPECT_EQ(kbd_translate(&layout, 0x12, user), 0);
+    EXPECT_EQ(kbd_translate(&layout, 0x15, user), 0x1579);  // A key the plane leaves alone
+
+    const uint8_t *chars;
+
+    EXPECT_EQ(kbd_string_key(&layout, 0x11, user), 0);
+    EXPECT_EQ(kbd_string_key(&layout, 0x11, 0), -1);
+    EXPECT_EQ(kbd_string(&layout, 0, &chars), 3u);
+    EXPECT_EQ(std::memcmp(chars, "abc", 3), 0);
+    EXPECT_EQ(kbd_translate(&layout, 0x11, user), 0);
+
+    EXPECT_EQ(kbd_translate(&layout, 0x13, KBD_CTRL), 0x1312);
+    EXPECT_EQ(kbd_translate(&layout, 0x02, KBD_ALT), 0x7800);
+
+    EXPECT_EQ(kbd_command_key(&layout, 0x14, KBD_CTRL), 188);
+    EXPECT_EQ(kbd_command_key(&layout, 0x14, KBD_ALT), 180);
+    EXPECT_EQ(kbd_command_key(&layout, 0x14, 0), -1);
+    EXPECT_EQ(kbd_user_flags(0, 188), user);
+    EXPECT_EQ(kbd_user_flags(user | KBD_CAPS_LOCK, 180), (uint32_t)KBD_CAPS_LOCK);
+    EXPECT_EQ(kbd_user_flags(0, 195), KBD_KANA_LOCK);
 }

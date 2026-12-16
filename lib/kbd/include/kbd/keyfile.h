@@ -34,6 +34,13 @@
  *
  * A layout has one layer, or two for keyboards with two alphabets, such as Russian with Latin and Cyrillic, where
  * Alt+Left Shift chooses the first and Alt+Right Shift the second, as FreeDOS's KEYB has it.
+ *
+ * From version 2, a layout with KBD_FILE_EXTENDED in its flags has more after its pairs, for what the .KEY files give
+ * beyond four characters a key: a kbd_file_extension, its shift planes (kbd_file_plane each, the conditions of
+ * kbd_plane), what each key gives in each plane for each layer (a uint32_t a key and plane, key by key, layer by layer:
+ * a character, KBD_FILE_DEAD, KBD_FILE_STRING or KBD_FILE_COMMAND with a number), then the strings: where each
+ * starts (a uint32_t each, and one for the end) and their characters (uint32_t each). The four characters of a key
+ * may be strings too. Version 1 files are read as well.
  */
 
 #ifndef DOS64_KBD_KEYFILE_H
@@ -52,11 +59,18 @@ extern "C"
 #endif
 
 #define KBD_FILE_MAGIC   "DOS64KBD"
-#define KBD_FILE_VERSION 1
+#define KBD_FILE_VERSION 2
 
-#define KBD_FILE_ALT_GR 0x0001  ///< kbd_file_layout.flags: the right Alt key is AltGr.
+#define KBD_FILE_ALT_GR   0x0001  ///< kbd_file_layout.flags: the right Alt key is AltGr.
+#define KBD_FILE_EXTENDED 0x0002  ///< kbd_file_layout.flags: a kbd_file_extension follows the pairs.
 
 #define KBD_FILE_DEAD      0x80000000U  ///< A kbd_file_key character with this bit is a dead key's number.
+#define KBD_FILE_STRING    0x40000000U  ///< A character with this bit is the number of one of the layout's strings.
+/**
+ * A plane's value with this bit is a command of FreeDOS's KEYB: 0 leaves the key to the BIOS's rules, 160 gives
+ * nothing, 161 the decimal character, 180 to 187 turn user flags 1 to 8 off and 188 to 195 on.
+ */
+#define KBD_FILE_COMMAND   0x20000000U
 #define KBD_FILE_CODEPAGES 16
 #define KBD_FILE_LAYERS    2
 
@@ -107,6 +121,24 @@ extern "C"
         uint32_t size;                           ///< Of the whole record: this, the layers, dead keys and pairs.
         uint16_t codepages[KBD_FILE_CODEPAGES];  ///< Those it was made for, the preferred first, 0 after the last.
     } kbd_file_layout;
+
+    typedef struct
+    {
+        uint32_t decimal;  ///< What the keypad's decimal key gives with Num Lock, or 0 for '.'.
+        uint16_t plane_count;
+        uint16_t string_count;
+        uint32_t string_chars;  ///< Characters of all the strings.
+        uint32_t reserved;
+    } kbd_file_extension;
+
+    typedef struct
+    {
+        uint16_t required;   ///< KBD_PLANE_* that must be on.
+        uint16_t forbidden;  ///< KBD_PLANE_* that must be off.
+        uint8_t  user_required;
+        uint8_t  user_forbidden;
+        uint16_t reserved;
+    } kbd_file_plane;
 
     typedef enum
     {
