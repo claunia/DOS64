@@ -869,6 +869,54 @@ static const nls_codepage *active_codepage(void)
     return codepage ? codepage : nls_codepage_find(437);
 }
 
+/**
+ * Reads the pairs of a double-byte code page from DBCS.SYS beside EDIT.EXE, or in \\DOS64 of COMSPEC's drive, and
+ * registers them, so that files in it are read and written and its characters shown and typed (D056). The kernel
+ * keeps its own copy, which programs cannot reach. Without the file the pairs read as U+FFFD.
+ */
+static void load_pairs(const nls_codepage *codepage, const char *directory)
+{
+    static nls_dbcs pairs;
+    char            path[PATH_SIZE + 16];
+    const char     *comspec = getenv("COMSPEC");
+
+    if(!nls_codepage_is_dbcs(codepage) || nls_dbcs_registered(codepage->number)) return;
+
+    for(int i = 0; i < 2; i++)
+    {
+        if(i == 0)
+            snprintf(path, sizeof(path), "%s\\DBCS.SYS", directory);
+        else if(comspec && isalpha((unsigned char)comspec[0]) && comspec[1] == ':')
+            snprintf(path, sizeof(path), "%c:\\DOS64\\DBCS.SYS", comspec[0]);
+        else
+            break;
+
+        FILE *file = fopen(path, "rb");
+
+        if(!file) continue;
+
+        fseek(file, 0, SEEK_END);
+
+        long  size = ftell(file);
+        void *data = size > 0 ? malloc((size_t)size) : NULL;
+
+        fseek(file, 0, SEEK_SET);
+
+        bool ok = data && fread(data, 1, (size_t)size, file) == (size_t)size;
+
+        fclose(file);
+
+        // The pairs point into the file, which stays for as long as EDIT runs.
+        if(ok && nls_dbcs_find(data, (size_t)size, codepage->number, &pairs))
+        {
+            nls_dbcs_register(codepage->number, &pairs);
+            return;
+        }
+
+        free(data);
+    }
+}
+
 int main(int argc, char **argv)
 {
     static editor e;
@@ -925,6 +973,7 @@ int main(int argc, char **argv)
     load_settings(&e);
     snprintf(syntax_directory, sizeof(syntax_directory), "%s\\SYNTAX", directory);
     load_syntaxes(&e, syntax_directory);
+    load_pairs(e.codepage, directory);
 
     // /H: 50 lines, put back on the way out.
     dos64_video_mode mode = {0};

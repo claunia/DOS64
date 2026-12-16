@@ -33,6 +33,15 @@
 
 #define MAX_ENTRIES 1024
 
+/** "Code page" and the number of the screen's, which new files and code page files are written in. */
+static const char *codepage_label(const editor *e)
+{
+    static char label[24];
+
+    snprintf(label, sizeof(label), "Code &page %u", e->codepage ? e->codepage->number : 437);
+    return label;
+}
+
 // ----- Browsing for a file
 
 typedef struct
@@ -171,8 +180,9 @@ static bool browse(editor *e, const char *title, char *out, size_t size, const c
 
         if(format)
         {
-            static const char *const encodings[]   = {"Code &page", "UTF-&8", "UTF-8 + &BOM", "UTF-1&6"};
-            static const int         enc_columns[] = {2, 19, 31, 49};
+            // The code page is the screen's, a double-byte one included, so its number is shown.
+            const char *const        encodings[]   = {codepage_label(e), "UTF-&8", "UTF-8 + &BOM", "UTF-1&6"};
+            static const int         enc_columns[] = {2, 21, 33, 51};
             static const char *const eols[]        = {"CR+LF (D&OS)", "LF (Uni&x)", "&CR"};
             int                      current       = *encoding >= ED_ENCODING_UTF16LE ? 3 : (int)*encoding;
 
@@ -322,6 +332,40 @@ bool dialog_save_as(editor *e, int index)
 
 // ----- Search
 
+/** UTF-8 as a field shows it, in the screen's code page: a double-byte one's pairs included, '?' for the rest. */
+static void field_from_utf8(const editor *e, const char *text, char *out, size_t size)
+{
+    size_t n = 0, length = strlen(text);
+
+    for(size_t i = 0; i < length;)
+    {
+        uint32_t c;
+        char     bytes[2];
+        size_t   used = nls_utf8_decode(text + i, length - i, &c);
+
+        if(!used)
+        {
+            c    = (uint8_t)text[i];
+            used = 1;
+        }
+
+        size_t count = c < 0x80 ? (bytes[0] = (char)c, 1) : nls_codepage_encode(e->codepage, NULL, c, bytes);
+
+        if(!count) bytes[count++] = '?';
+        if(n + count >= size) break;
+
+        memcpy(out + n, bytes, count);
+        n += count;
+        i += used;
+    }
+
+    out[n] = '\0';
+}
+
+/** A field's code page text as UTF-8. */
+static void field_to_utf8(const editor *e, const char *text, char *out, size_t size)
+{ nls_codepage_to_utf8(e->codepage, text, strlen(text), out, size); }
+
 /** The Find and Replace dialogs' common part; the button pressed. */
 static int search_dialog(editor *e, bool replace)
 {
@@ -397,15 +441,33 @@ static int search_dialog(editor *e, bool replace)
             .kind = TUI_BUTTON, .row = row + 3, .column = 30, .label = "Cancel", .id = 0, .is_cancel = true};
     }
 
-    tui_dialog dialog  = {.title    = replace ? "Replace" : "Find",
-                          .row      = -1,
-                          .column   = -1,
-                          .rows     = replace ? 11 : 10,
-                          .columns  = 60,
-                          .controls = c,
-                          .count    = n,
-                          .focus    = 1};
-    int        pressed = tui_dialog_run(&e->screen, &dialog);
+    tui_dialog dialog = {.title    = replace ? "Replace" : "Find",
+                         .row      = -1,
+                         .column   = -1,
+                         .rows     = replace ? 11 : 10,
+                         .columns  = 60,
+                         .controls = c,
+                         .count    = n,
+                         .focus    = 1};
+    // The fields are in the screen's code page, as typed and shown; the text searched for is UTF-8.
+    char       find[sizeof(e->find_text)], with[sizeof(e->replace_text)];
+
+    field_from_utf8(e, e->find_text, find, sizeof(find));
+    field_from_utf8(e, e->replace_text, with, sizeof(with));
+    c[1].text = find;
+
+    if(replace) c[3].text = with;
+
+    char shown_find[sizeof(find)], shown_with[sizeof(with)];
+
+    memcpy(shown_find, find, sizeof(find));
+    memcpy(shown_with, with, sizeof(with));
+
+    int pressed = tui_dialog_run(&e->screen, &dialog);
+
+    // What was not changed keeps its characters, those the code page lacks included.
+    if(strcmp(find, shown_find)) field_to_utf8(e, find, e->find_text, sizeof(e->find_text));
+    if(replace && strcmp(with, shown_with)) field_to_utf8(e, with, e->replace_text, sizeof(e->replace_text));
 
     e->find_flags = (c[checks].checked ? ED_FIND_CASE : 0) | (c[checks + 1].checked ? ED_FIND_WORD : 0) |
                     (!replace && c[checks + 2].checked ? ED_FIND_BACKWARD : 0);
@@ -531,7 +593,7 @@ void dialog_settings(editor *e)
     c[n++] = (tui_control){.kind = TUI_LABEL, .row = 5, .column = 2, .label = "New files:"};
 
     static const char *const eols[]      = {"CR+LF (&DOS)", "LF (&Unix)", "C&R"};
-    static const char *const encodings[] = {"Code &page", "UTF-&8", "UTF-8 + &BOM"};
+    const char *const        encodings[] = {codepage_label(e), "UTF-&8", "UTF-8 + &BOM"};
 
     for(int i = 0; i < 3; i++)
         c[n++] = (tui_control){.kind    = TUI_RADIO,
@@ -693,7 +755,7 @@ void dialog_print(editor *e)
     {
         uint32_t ch;
         size_t   n = nls_utf8_decode(text + i, length - i, &ch);
-        uint8_t  byte;
+        char     bytes[2];
 
         if(!n)
         {
@@ -706,7 +768,14 @@ void dialog_print(editor *e)
         if(ch == '\n')
             ok = fputs("\r\n", out) >= 0;
         else
-            ok = fputc(ch < 0x80 ? (int)ch : nls_unicode_to_byte(e->codepage, ch, &byte) ? byte : '?', out) != EOF;
+        {
+            // In the code page, a double-byte one's pairs included.
+            size_t count = ch < 0x80 ? (bytes[0] = (char)ch, 1) : nls_codepage_encode(e->codepage, NULL, ch, bytes);
+
+            if(!count) bytes[count++] = '?';
+
+            ok = fwrite(bytes, 1, count, out) == count;
+        }
     }
 
     if(ok) ok = fputs("\r\n\f", out) >= 0;

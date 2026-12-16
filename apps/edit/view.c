@@ -21,9 +21,10 @@
  * @brief EDIT's windows: drawing documents and editing them from the keyboard and the mouse.
  *
  * Each window shows a document in a frame, its name on top, a scroll bar on the right and one at the bottom. Text is
- * drawn in the screen's code page from its UTF-8, coloured by the document's syntax, the selection reversed. The keys
- * are MS-DOS EDIT's: the arrows and their Ctrl forms, Shift to select, Shift+Del, Ctrl+Ins and Shift+Ins for the
- * clipboard, and the WordStar keys (Ctrl+E, X, S, D, A, F, R, C, W, G, H, T, Y, N, V, P, the Ctrl+Q and Ctrl+K
+ * drawn in the screen's code page from its UTF-8, coloured by the document's syntax, the selection reversed; in a
+ * double-byte code page a character that is a pair takes two cells, and the cursor, columns and typing take it whole.
+ * The keys are MS-DOS EDIT's: the arrows and their Ctrl forms, Shift to select, Shift+Del, Ctrl+Ins and Shift+Ins for
+ * the clipboard, and the WordStar keys (Ctrl+E, X, S, D, A, F, R, C, W, G, H, T, Y, N, V, P, the Ctrl+Q and Ctrl+K
  * prefixes and four bookmarks). Ctrl+Z undoes and Ctrl+Shift+Z redoes.
  */
 
@@ -129,14 +130,24 @@ static uint8_t class_colour(const editor *e, uint8_t cls)
     }
 }
 
-/** The screen's byte for a character: itself below 80h, else the code page's, else '?'. */
-static uint8_t screen_byte(const editor *e, uint32_t c)
+/**
+ * The screen's bytes for a character, one a cell: itself below 80h, else the code page's byte, or in a double-byte
+ * code page its lead and trail byte, which the screen draws across two cells (D056), else '?'. Returns how many.
+ */
+static size_t screen_bytes(const editor *e, uint32_t c, uint8_t *bytes)
 {
-    uint8_t byte;
+    size_t n;
 
-    if(c < 0x80) return (uint8_t)c;
+    bytes[0] = (uint8_t)c;
 
-    return nls_unicode_to_byte(e->codepage, c, &byte) ? byte : '?';
+    if(c < 0x80) return 1;
+
+    n = nls_codepage_encode(e->codepage, NULL, c, (char *)bytes);
+
+    if(n) return n;
+
+    bytes[0] = '?';
+    return 1;
 }
 
 static void draw_scroll_bars(editor *e, const pane *p, const document *d, tui_rect text)
@@ -253,12 +264,23 @@ void draw_pane(editor *e, int index)
             uint8_t colour   = selected                               ? e->colours[COLOUR_SELECTED]
                                : e->highlight && d->syntax && classes ? class_colour(e, classes[i])
                                                                       : e->colours[COLOUR_TEXT];
-            size_t  cells    = c == '\t' ? e->tab - column % e->tab : 1;
+            uint8_t bytes[2] = {' ', ' '};
+            size_t  cells    = c == '\t' ? e->tab - column % e->tab : screen_bytes(e, c, bytes);
+            size_t  right    = p->left + (size_t)t.columns;
 
-            for(size_t k = 0; k < cells; k++, column++)
-                if(column >= p->left && column < p->left + (size_t)t.columns)
-                    tui_put(s, t.row + r, t.column + (int)(column - p->left), c == '\t' ? ' ' : screen_byte(e, c),
-                            colour);
+            // A wide character cut by either edge of the window shows as blanks: half a pair is not a character.
+            bool pair = cells == 2 && c != '\t';
+
+            if(pair && column >= p->left && column + 2 <= right)
+            {
+                tui_put_pair(s, t.row + r, t.column + (int)(column - p->left), bytes[0], bytes[1], colour);
+                column += 2;
+            }
+            else
+                for(size_t k = 0; k < cells; k++, column++)
+                    if(column >= p->left && column < right)
+                        tui_put(s, t.row + r, t.column + (int)(column - p->left), c == '\t' || pair ? ' ' : bytes[0],
+                                colour);
 
             i += n;
         }
@@ -299,8 +321,15 @@ void keep_visible(editor *e, pane *p)
     if(p->cursor.line < p->top) p->top = p->cursor.line;
     if(t.rows > 0 && p->cursor.line >= p->top + (size_t)t.rows) p->top = p->cursor.line - (size_t)t.rows + 1;
 
+    // The whole of a wide character the cursor is on, not only its first cell.
+    const ed_line *line  = &d->buffer.lines[p->cursor.line];
+    size_t         width = 1;
+
+    if(p->cursor.offset < line->length && line->text[p->cursor.offset] != '\t')
+        width = ed_column(line, ed_next_char(line, p->cursor.offset), e->tab, e->codepage) - col;
+
     if(col < p->left) p->left = col;
-    if(t.columns > 0 && col >= p->left + (size_t)t.columns) p->left = col - (size_t)t.columns + 1;
+    if(t.columns > 0 && col + width > p->left + (size_t)t.columns) p->left = col + width - (size_t)t.columns;
 }
 
 /** Puts the cursor at @p at, extending the selection when @p extend, else ending it. */
@@ -410,15 +439,14 @@ static void insert_text(editor *e, pane *p, const char *text, size_t length)
     keep_visible(e, p);
 }
 
-/** Types a character of the screen's code page. */
-static void type_byte(editor *e, pane *p, uint8_t byte)
+/** Types a character. */
+static void type_char(editor *e, pane *p, uint32_t c)
 {
     document *d = &e->documents[p->document];
     char      utf8[4];
-    uint32_t  c = nls_byte_to_unicode(e->codepage, byte);
     size_t    n = nls_utf8_encode(c, utf8);
 
-    if(!writable(e, d)) return;
+    if(!n || !writable(e, d)) return;
 
     // Overwriting replaces the character under the cursor, but never a line's end.
     if(!e->insert && !has_selection(p) && p->cursor.offset < d->buffer.lines[p->cursor.line].length)
@@ -433,6 +461,30 @@ static void type_byte(editor *e, pane *p, uint8_t byte)
     }
 
     insert_text(e, p, utf8, n);
+}
+
+/**
+ * Types a byte of the screen's code page. In a double-byte code page a lead byte waits for the trail byte the keyboard
+ * gives after it, as CON delivers a typed pair (D056), and the two are one character.
+ */
+static void type_byte(editor *e, pane *p, uint8_t byte)
+{
+    if(nls_is_lead_byte(e->codepage, byte))
+    {
+        e->lead = byte;
+        return;
+    }
+
+    type_char(e, p, nls_byte_to_unicode(e->codepage, byte));
+}
+
+/** A lead byte typed before and the trail byte after it. */
+static void type_pair(editor *e, pane *p, uint8_t lead, uint8_t trail)
+{
+    char     pair[2] = {(char)lead, (char)trail};
+    uint32_t c;
+
+    if(nls_codepage_decode(e->codepage, NULL, pair, 2, &c) == 2) type_char(e, p, c);
 }
 
 /** A new line, indented as the one it leaves, as EDIT does. */
@@ -780,6 +832,20 @@ void handle_key(editor *e, const tui_event *event)
     bool      shift = event->modifiers & TUI_MOD_SHIFT;
     bool      ctrl  = event->modifiers & TUI_MOD_CTRL;
     size_t    rows  = (size_t)(text_area(p).rows > 1 ? text_area(p).rows - 1 : 1);
+
+    // The trail byte of a typed pair; any other key drops the lead byte before it.
+    if(e->lead)
+    {
+        uint8_t lead = e->lead;
+
+        e->lead = 0;
+
+        if(key >= 0x40 && key < 0x100 && !(event->modifiers & TUI_MOD_ALT))
+        {
+            type_pair(e, p, lead, (uint8_t)key);
+            return;
+        }
+    }
 
     if(e->wordstar_q || e->wordstar_k)
     {

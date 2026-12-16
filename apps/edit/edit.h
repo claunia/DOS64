@@ -109,9 +109,10 @@ typedef struct
 
     const nls_codepage *codepage;  ///< The screen's and the keyboard's.
     bool                quit;
-    bool   wordstar_q, wordstar_k, literal;  ///< Ctrl+Q, Ctrl+K and Ctrl+P typed, waiting for the next key.
-    ed_pos bookmarks[4];
-    bool   bookmark_set[4];
+    bool    wordstar_q, wordstar_k, literal;  ///< Ctrl+Q, Ctrl+K and Ctrl+P typed, waiting for the next key.
+    uint8_t lead;                             ///< A double-byte code page's lead byte typed, waiting for its trail.
+    ed_pos  bookmarks[4];
+    bool    bookmark_set[4];
 } editor;
 
 // main.c
