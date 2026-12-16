@@ -137,12 +137,57 @@ static bool exists(const char *path)
     return attributes >= 0 && !(attributes & DOS64_ATTR_DIRECTORY);
 }
 
+bool executable_extension(const char *path, char *handler, size_t size)
+{
+    const char *dot   = strrchr(path, '.');
+    const char *slash = strrchr(path, '\\');
+
+    if(!dot || (slash && dot < slash)) return false;
+
+    const char *value = env_get(dot, strlen(dot));
+
+    if(!value || !*value) return false;
+
+    snprintf(handler, size, "%s", value);
+    return true;
+}
+
+/** The extensions a name without one is tried with: PATHEXT's, or 4DOS's, then the executable extensions. */
+static int search_extensions(char extensions[][16], int max)
+{
+    const char *list  = env_get("PATHEXT", 7);
+    int         count = 0;
+
+    if(!list) list = ".COM;.EXE;.BTM;.BAT";
+
+    for(const char *p = list; *p && count < max;)
+    {
+        size_t n = strcspn(p, ";");
+
+        if(n && n < 16) snprintf(extensions[count++], 16, "%.*s", (int)n, p);
+
+        p += n + (p[n] == ';');
+    }
+
+    // SET .TXT=LIST makes README run as LIST README.TXT.
+    for(int i = 0; i < env_count() && count < max; i++)
+    {
+        const char *entry = env_entry(i);
+        size_t      n     = strcspn(entry, "=");
+
+        if(entry[0] == '.' && n > 1 && n < 16) snprintf(extensions[count++], 16, "%.*s", (int)n, entry);
+    }
+
+    return count;
+}
+
 /** Tries @p name, with each executable extension when it has none, in @p directory or as it is. */
 static bool try_in(const char *directory, const char *name, bool has_extension, char *path, size_t size)
 {
-    static const char *const extensions[] = {".COM", ".EXE", ".BTM", ".BAT"};
+    char extensions[32][16];
+    int  count = has_extension ? 0 : search_extensions(extensions, 32);
 
-    for(int i = has_extension ? -1 : 0; i < (has_extension ? 0 : 4); i++)
+    for(int i = has_extension ? -1 : 0; i < (has_extension ? 0 : count); i++)
     {
         const char *extension = i < 0 ? "" : extensions[i];
 
@@ -200,6 +245,18 @@ static int run_program(const char *path, const char *arguments)
 
     if(extension && (!strcasecmp(extension, ".BAT") || !strcasecmp(extension, ".BTM")))
         return batch_run(path, arguments, false);
+
+    // A file with an executable extension runs through the program it names.
+    char handler[LINE_MAX_BYTES];
+
+    if(extension && strcasecmp(extension, ".COM") && strcasecmp(extension, ".EXE") &&
+       executable_extension(path, handler, sizeof(handler)))
+    {
+        char line[LINE_MAX_BYTES * 2];
+
+        snprintf(line, sizeof(line), "%s \"%s\" %s", handler, path, arguments);
+        return run_line(line);
+    }
 
     // DOS programs see their command line with the blank before it.
     char line[LINE_MAX_BYTES];

@@ -141,6 +141,9 @@ int run_expanded(const char *line);
 /** Expands a command's variables into @p out; false after saying why it could not. */
 bool expand_text(const char *text, char *out, size_t size);
 
+/** The program an executable extension names for @p path (SET .TXT=LIST), in @p handler; false when none. */
+bool executable_extension(const char *path, char *handler, size_t size);
+
 /** Finds a program as 4DOS does: as given, or in the current directory then along PATH, with .COM, .EXE, .BTM, .BAT. */
 bool find_program(const char *name, char *path, size_t size);
 
