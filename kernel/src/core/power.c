@@ -70,8 +70,11 @@ _Noreturn void power_reboot(void)
 
 _Noreturn void power_off(void)
 {
-    klog("power", "switching off");
+    // Each step is logged: once interrupts are off the status line stops, and the last line on the screen says where
+    // a machine that does not switch off stopped.
+    klog("power", "switching off: writing the disk buffers");
     bcache_flush(NULL);
+    klog("power", "shutting down the NVMe controllers");
     nvme_shutdown();
 
     // ACPI's S5 first, as Linux does: the firmware's ResetSystem hangs on some machines instead of returning. It comes
@@ -80,6 +83,8 @@ _Noreturn void power_off(void)
 
     if(ns)
     {
+        klog("power", "running \\_PTS(5)");
+
         aml_object *argument = aml_integer(ns, 5), *result = NULL;
 
         if(acpi_evaluate(NULL, "\\_PTS", &argument, 1, &result) == AML_OK && result) aml_unref(ns, result);
@@ -90,6 +95,7 @@ _Noreturn void power_off(void)
     cpu_disable_interrupts();
 
     acpi_power_off();
+    klog("power", "asking the firmware (ResetSystem)");
     uefi_reset(EfiResetShutdown);
 
     klog("power", "the firmware cannot switch off; it is now safe to turn off your computer");

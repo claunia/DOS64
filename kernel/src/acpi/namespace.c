@@ -402,7 +402,8 @@ void acpi_power_off(void)
 
     if(!have_s5 || !pm1_access(&acpi_info.pm1a_control, &control, false)) return;
 
-    klog("power", "entering S5 through ACPI");
+    klog("power", "entering S5 through ACPI: PM1a control %llx, SLP_TYP %u and %u", (unsigned long long)control,
+         s5_types[0] & 7, s5_types[1] & 7);
 
     // Switch the firmware into ACPI mode first, if it is not there: SCI_EN, bit 0, says it is.
     if(!(control & 1) && acpi_info.smi_command && acpi_info.acpi_enable)
@@ -435,4 +436,7 @@ void acpi_power_off(void)
         }
 
     for(int i = 0; i < 1000000; i++) io_wait();
+
+    pm1_access(&acpi_info.pm1a_control, &control, false);
+    klog("power", "still on after S5: PM1a control %llx", (unsigned long long)control);
 }
