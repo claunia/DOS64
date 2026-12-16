@@ -471,9 +471,7 @@ typedef struct
 typedef struct
 {
     bool           one, no_colours, upper, lower, justify, short_names;
-    char           order[16];
-    bool           reverse_all, ascii;
-    char           time;  ///< 'w'rite, 'c'reation or 'a'ccess.
+    file_order     order;
     file_selection selection;
     shell_ranges   ranges;
     char           attributes[16];
@@ -485,61 +483,11 @@ typedef struct
 
 static const select_state *sorting;
 
-static const dos64_time *select_time(const select_state *state, const dos64_find_data *data)
-{ return state->time == 'c' ? &data->info.created : state->time == 'a' ? &data->info.accessed : &data->info.modified; }
-
-static long long time_value(const dos64_time *t)
-{ return (((((long long)t->year * 13 + t->month) * 32 + t->day) * 24 + t->hour) * 60 + t->minute) * 60 + t->second; }
-
-static const char *name_extension(const char *name)
-{
-    const char *dot = strrchr(name, '.');
-
-    return dot && dot != name ? dot + 1 : "";
-}
-
 static int compare_selected(const void *left, const void *right)
 {
     const select_entry *x = left, *y = right;
 
-    for(const char *key = sorting->order; *key; key++)
-    {
-        int       order = 0;
-        long long a, b;
-
-        switch(tolower((unsigned char)*key))
-        {
-            case 'g':
-                order = (int)((y->data.info.attributes & DOS64_ATTR_DIRECTORY) != 0) -
-                        (int)((x->data.info.attributes & DOS64_ATTR_DIRECTORY) != 0);
-                break;
-            case 'n':
-                order = compare_file_names(x->data.name, y->data.name, sorting->ascii);
-                break;
-            case 'e':
-                order = compare_file_names(name_extension(x->data.name), name_extension(y->data.name), sorting->ascii);
-                break;
-            case 'i':
-                order = strcasecmp(x->description, y->description);
-                break;
-            case 's':
-                order = x->data.info.size < y->data.info.size ? -1 : x->data.info.size > y->data.info.size;
-                break;
-            case 'd':
-                a     = time_value(select_time(sorting, &x->data));
-                b     = time_value(select_time(sorting, &y->data));
-                order = a < b ? -1 : a > b;
-                break;
-            default:
-                break;
-        }
-
-        if(isupper((unsigned char)*key)) order = -order;
-        if(sorting->reverse_all) order = -order;
-        if(order) return order;
-    }
-
-    return 0;
+    return file_order_compare(&sorting->order, &x->data, x->description, &y->data, y->description);
 }
 
 static bool select_add(void *context, const char *path, const dos64_find_data *data)
@@ -573,8 +521,7 @@ static bool select_switches(const char *text, select_state *state, const char **
 {
     const char *p = skip_blanks(text);
 
-    snprintf(state->order, sizeof(state->order), "n");
-    state->time = 'w';
+    file_order_default(&state->order);
 
     while(*p == '/')
     {
@@ -654,47 +601,13 @@ static bool select_switches(const char *text, select_state *state, const char **
                 break;
             }
             case 'O':
-            {
-                size_t k     = 0;
-                bool   minus = false;
-
-                if(*p == ':') p++;
-
-                for(; *p && *p != ' ' && *p != '\t' && *p != '/'; p++)
-                {
-                    char key = (char)tolower((unsigned char)*p);
-
-                    if(key == '-')
-                        minus = true;
-                    else if(key == 'r')
-                        state->reverse_all = true;
-                    else if(key == 'a')
-                        state->ascii = true;
-                    else if(key == 'u')
-                        k = 0, state->order[0] = 'u';
-                    else if(strchr("degins", key) && k + 2 < sizeof(state->order))
-                    {
-                        state->order[k++] = minus ? (char)toupper((unsigned char)key) : key;
-                        minus             = false;
-                    }
-                    else if(key != 'c')
-                    {
-                        err_print("Invalid option: /O:%c\n", *p);
-                        return false;
-                    }
-                }
-
-                if(state->order[0] == 'u')
-                    state->order[0] = '\0';
-                else if(k)
-                    state->order[k] = '\0';
+                if(!(p = file_order_parse(p, &state->order))) return false;
 
                 break;
-            }
             case 'T':
                 if(*p == ':') p++;
 
-                if(*p && strchr("acwACW", *p)) state->time = (char)tolower((unsigned char)*p++);
+                if(*p && strchr("acwACW", *p)) state->order.time = (char)tolower((unsigned char)*p++);
 
                 break;
             case 'I':
@@ -807,7 +720,7 @@ static void select_draw(select_view *v, long selected, long first)
         if(i < (long)state->count)
         {
             const select_entry *e = &state->entries[i];
-            const dos64_time   *t = select_time(state, &e->data);
+            const dos64_time   *t = file_order_time(&state->order, &e->data);
             char                name[PATH_BYTES], size[32];
             int                 colour = dir_colour_of(&state->colours, &e->data);
 
@@ -1123,7 +1036,7 @@ static int cmd_select(const char *arguments)
 
         sorting = &state;
 
-        if(state.order[0]) qsort(state.entries, state.count, sizeof(select_entry), compare_selected);
+        if(state.order.keys[0]) qsort(state.entries, state.count, sizeof(select_entry), compare_selected);
 
         dos64_video_cursor_shape(0, 0, 1);
 

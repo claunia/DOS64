@@ -577,3 +577,108 @@ int compare_file_names(const char *a, const char *b, bool ascii)
 
     return *a ? 1 : *b ? -1 : 0;
 }
+
+void file_order_default(file_order *order)
+{
+    snprintf(order->keys, sizeof(order->keys), "n");
+    order->reverse_all = false;
+    order->ascii       = false;
+    order->time        = 'w';
+}
+
+const char *file_order_parse(const char *p, file_order *order)
+{
+    size_t k     = 0;
+    bool   minus = false, unsorted = false;
+
+    if(*p == ':') p++;
+
+    for(; *p && *p != ' ' && *p != '\t' && *p != '/'; p++)
+    {
+        char key = (char)tolower((unsigned char)*p);
+
+        if(key == '-')
+            minus = true;
+        else if(key == 'r')
+            order->reverse_all = true;
+        else if(key == 'a')
+            order->ascii = true;
+        else if(key == 'u')
+            unsorted = true;
+        else if(strchr("degins", key))
+        {
+            if(k + 1 < sizeof(order->keys)) order->keys[k++] = minus ? (char)toupper((unsigned char)key) : key;
+
+            minus = false;
+        }
+        else if(key != 'c')
+        {
+            // c, the compression ratio, is accepted: DOS64 has no compressed drives.
+            err_print("Invalid option: /O:%c\n", *p);
+            return NULL;
+        }
+    }
+
+    if(unsorted)
+        order->keys[0] = '\0';
+    else if(k)
+        order->keys[k] = '\0';
+
+    return p;
+}
+
+const dos64_time *file_order_time(const file_order *order, const dos64_find_data *data)
+{ return order->time == 'c' ? &data->info.created : order->time == 'a' ? &data->info.accessed : &data->info.modified; }
+
+static long long time_value(const dos64_time *t)
+{ return (((((long long)t->year * 13 + t->month) * 32 + t->day) * 24 + t->hour) * 60 + t->minute) * 60 + t->second; }
+
+static const char *name_extension(const char *name)
+{
+    const char *dot = strrchr(name, '.');
+
+    return dot && dot != name ? dot + 1 : "";
+}
+
+int file_order_compare(const file_order *order, const dos64_find_data *a, const char *a_description,
+                       const dos64_find_data *b, const char *b_description)
+{
+    for(const char *key = order->keys; *key; key++)
+    {
+        int       result = 0;
+        long long x, y;
+
+        switch(tolower((unsigned char)*key))
+        {
+            case 'g':
+                result = (int)((b->info.attributes & DOS64_ATTR_DIRECTORY) != 0) -
+                         (int)((a->info.attributes & DOS64_ATTR_DIRECTORY) != 0);
+                break;
+            case 'n':
+                result = compare_file_names(a->name, b->name, order->ascii);
+                break;
+            case 'e':
+                result = compare_file_names(name_extension(a->name), name_extension(b->name), order->ascii);
+                break;
+            case 'i':
+                result = strcasecmp(a_description ? a_description : "", b_description ? b_description : "");
+                break;
+            case 's':
+                result = a->info.size < b->info.size ? -1 : a->info.size > b->info.size;
+                break;
+            case 'd':
+                x      = time_value(file_order_time(order, a));
+                y      = time_value(file_order_time(order, b));
+                result = x < y ? -1 : x > y;
+                break;
+            default:
+                break;
+        }
+
+        if(isupper((unsigned char)*key)) result = -result;
+        if(order->reverse_all) result = -result;
+        if(result) return result;
+    }
+
+    return 0;
+}

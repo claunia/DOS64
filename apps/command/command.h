@@ -388,6 +388,27 @@ int dir_colour_of(const dir_colours *colours, const dos64_find_data *data);
 /** Compares names with runs of digits as numbers, as 4DOS sorts, or as plain text with @p ascii. */
 int compare_file_names(const char *a, const char *b, bool ascii);
 
+/** /O: the order to sort files in. */
+typedef struct
+{
+    char keys[16];  ///< d, e, g, i, n or s; upper case reverses one. Empty for unsorted.
+    bool reverse_all;
+    bool ascii;  ///< Digits compared as characters, not as numbers.
+    char time;   ///< The time /T chose: 'w'rite, 'c'reation or 'a'ccess.
+} file_order;
+
+/** By name, with the last write time. */
+void file_order_default(file_order *order);
+
+/** Reads /O's argument at @p p, after the O; the text after it, or NULL with an error shown. */
+const char *file_order_parse(const char *p, file_order *order);
+
+/** The time of @p data that @p order compares and shows. */
+const dos64_time *file_order_time(const file_order *order, const dos64_find_data *data);
+
+int file_order_compare(const file_order *order, const dos64_find_data *a, const char *a_description,
+                       const dos64_find_data *b, const char *b_description);
+
 const char *grouped_number(unsigned long long value, char *out, size_t size);
 unsigned    screen_rows(void);
 
