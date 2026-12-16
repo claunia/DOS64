@@ -15,8 +15,9 @@ make it, then record it in the [Decision log](#decision-log) at the end in the s
 - **Testable portable core.** Anything that does not touch hardware (filesystems, parsers, loaders, network protocols)
   lives in `lib/`, builds for the host as well, and is unit tested with GoogleTest.
 - **Clean room.** Programs are reimplemented from documentation and observed behaviour. Never copy code from MS-DOS,
-  PC-DOS, DR-DOS or 4DOS sources. The MIT-licensed MS-DOS 1.25, 2.0 and 4.0 sources may be read as a reference for how
-  MS-DOS did things, but their code is never used.
+  PC-DOS, DR-DOS or 4DOS sources. The MIT-licensed MS-DOS 1.25, 2.0 and 4.0 sources, and the 4DOS 7.50.1 and 8.00
+  sources released under an MIT-style license, may be read as a reference for how those did things, but their code is
+  not used (decision D032).
 - **Third-party code.** Code linked into DOS64 must be compatible with GPL-3.0-or-later, as DOSBox Staging is. Bundled
   programs that are separate executables only need a license that allows distribution (decision D008).
 - **FreeDOS first.** Utilities start from FreeDOS programs where possible, then are completed to match the originals
@@ -701,3 +702,10 @@ each section's protection and started at `DriverEntry`, which can refuse to stay
 vector registers and get no C library, as both would disturb the program the kernel serves. Devices a driver adds come
 before the built-in ones of the same name, as DOS's device chain had it, and block devices take the next free drive
 letters.
+
+### D032: The 4DOS sources may be read as a reference
+
+2026-12-16. Rex Conn released the 4DOS sources (4DOS 7.50.1, then 8.00) under an MIT-style license. Like the
+MIT-licensed MS-DOS sources, they may be read to learn how 4DOS behaves: its command list, switches, parsing rules,
+messages and edge cases, so that `COMMAND.COM` matches it. Their code is not copied into DOS64 until the whole
+license, conditions included, has been read and decided on; until then the shell stays DOS64's own code.

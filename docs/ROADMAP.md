@@ -204,7 +204,8 @@ throws and catches an exception.
 ## M9. 4DOS-compatible shell (`COMMAND.COM`)
 
 Before starting, check this command list against the 4DOS 7.50 and 8.00 documentation and fix any differences in this
-file. Use documentation and behaviour only, never 4DOS source code.
+file. The 4DOS sources released under an MIT-style license may be read as a reference for behaviour (decision D032);
+their code is not used.
 
 ### Core
 

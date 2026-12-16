@@ -151,6 +151,10 @@ The MS-DOS 1.25, 2.0 and 4.0 sources Microsoft released under the MIT license ma
 how MS-DOS did something (data structures, algorithms, edge cases, messages). Their code is still never used in
 DOS64.
 
+The 4DOS sources released under an MIT-style license (4DOS 7.50.1 and 8.00) may be read in the same way, to learn
+how 4DOS behaves (commands, switches, syntax, messages, edge cases). Their code is not used until the whole license
+has been checked and decided on (decision D032).
+
 ### Third-party code
 
 - **Code linked into DOS64** (the kernel, drivers, `lib/`, the shell) must have a license compatible
