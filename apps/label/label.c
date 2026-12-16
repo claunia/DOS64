@@ -27,6 +27,37 @@
 #include <string.h>
 
 #include <dos64/dos64.h>
+#include <nls/codepage.h>
+#include <nls/dbcsfile.h>
+
+static const char *program_path = "";  ///< argv[0], beside which DBCS.SYS is.
+
+/**
+ * The bytes a label of UTF-8 takes on the volume, in the active code page: a character of two bytes in a double-byte
+ * code page counts two (D056), whatever its UTF-8 takes. A character the code page lacks counts one, and the volume
+ * refuses it.
+ */
+static size_t label_length(const char *label)
+{
+    int64_t             number   = dos64_syscall(DOS64_SYS_NLS_GET_CODEPAGE, 0, 0, 0, 0, 0, 0);
+    const nls_codepage *codepage = nls_codepage_find(number > 0 ? (uint16_t)number : 437);
+    size_t              length = strlen(label), n = 0;
+
+    if(number > 0) nls_dbcs_load_beside(program_path, (uint16_t)number);
+
+    for(size_t i = 0; i < length;)
+    {
+        uint32_t character;
+        char     bytes[2];
+        size_t   used  = nls_utf8_decode(label + i, length - i, &character);
+        size_t   count = used && codepage ? nls_codepage_encode(codepage, NULL, character, bytes) : 0;
+
+        n += count ? count : 1;
+        i += used ? used : 1;
+    }
+
+    return n;
+}
 
 /** Reads a line of up to @p size - 1 characters, echoing it; false for Esc or Ctrl-C. */
 static bool read_line(char *text, size_t size)
@@ -58,7 +89,10 @@ static bool read_line(char *text, size_t size)
 
         if(key == '\b' && length)
         {
-            length--;
+            // A character typed comes as its UTF-8, and goes as a whole.
+            do length--;
+            while(length && ((unsigned char)text[length] & 0xC0) == 0x80);
+
             printf("\b \b");
         }
         else if(key >= ' ' && length + 1 < size)
@@ -87,6 +121,8 @@ int main(int argc, char **argv)
     int  drive     = 0;
     char label[64] = "";
 
+    if(argc) program_path = argv[0];
+
     // LABEL [drive:][label]: the label may follow the drive without a blank, and may hold blanks.
     for(int i = 1; i < argc; i++)
     {
@@ -114,7 +150,7 @@ int main(int argc, char **argv)
         }
     }
 
-    if(strlen(label) > 11)
+    if(label_length(label) > 11)
     {
         printf("Volume label is longer than 11 characters\n");
         return 1;
@@ -152,7 +188,7 @@ int main(int argc, char **argv)
 
         if(!read_line(label, sizeof(label))) return 1;
 
-        if(strlen(label) <= 11) break;
+        if(label_length(label) <= 11) break;
 
         printf("Volume label is longer than 11 characters\n");
     }
