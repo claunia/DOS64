@@ -36,6 +36,7 @@
 
 #include "arch/cpu.h"
 #include "console/con.h"
+#include "core/log.h"
 #include "dev/chardev.h"
 #include "dev/ports.h"
 #include "dev/rtc.h"
@@ -332,6 +333,59 @@ static int64_t clock_write(const char_device *self, const void *buffer, size_t l
     return rtc_set(&when) ? 6 : SYSCALL_NOT_READY;
 }
 
+/**
+ * KLOG$: the kernel log, from the oldest text the ring keeps to what was logged when the device was opened, then
+ * Ctrl-Z, which ends TYPE and COPY, then nothing. For machines without a serial port to show it.
+ */
+static enum
+{
+    KLOG_IDLE,
+    KLOG_READING,
+    KLOG_ENDED
+} klog_state;
+
+static void klog_dev_open(const char_device *self)
+{
+    (void)self;
+    klog_state = KLOG_IDLE;
+}
+
+static int64_t klog_dev_read(const char_device *self, void *buffer, size_t length)
+{
+    static uint64_t offset, end;
+
+    (void)self;
+
+    if(klog_state == KLOG_ENDED) return 0;
+
+    if(klog_state == KLOG_IDLE)
+    {
+        offset     = 0;
+        end        = klog_written();
+        klog_state = KLOG_READING;
+    }
+
+    size_t copied =
+        offset < end ? klog_read(&offset, buffer, length < end - offset ? length : (size_t)(end - offset)) : 0;
+
+    if(copied) return (int64_t)copied;
+
+    if(!length) return 0;
+
+    *(char *)buffer = 0x1A;
+    klog_state      = KLOG_ENDED;
+    return 1;
+}
+
+static int64_t klog_dev_write(const char_device *self, const void *buffer, size_t length)
+{
+    (void)self;
+    (void)buffer;
+    (void)length;
+
+    return -(int64_t)DOS64_E_ACCESS_DENIED;
+}
+
 #define CHAR DOS64_DEVICE_CHAR
 
 // clang-format off
@@ -348,6 +402,8 @@ static const char_device devices[] = {
     {"LPT3",   CHAR,                                            0x3BC, nul_read,   lpt_write_bytes, never},
     {"NUL",    CHAR | DOS64_DEVICE_NUL,                         0,     nul_read,   nul_write,       never},
     {"CLOCK$", CHAR | DOS64_DEVICE_CLOCK,                       0,     clock_read, clock_write,     never},
+    {.name = "KLOG$", .info = CHAR, .read = klog_dev_read, .write = klog_dev_write, .input_ready = never,
+     .open = klog_dev_open},
 };
 // clang-format on
 
@@ -372,6 +428,8 @@ bool chardev_is_added(const char *name)
 
     return false;
 }
+
+bool chardev_is_known(const char *name) { return chardev_find(name) != NULL; }
 
 const char_device *chardev_find(const char *name)
 {

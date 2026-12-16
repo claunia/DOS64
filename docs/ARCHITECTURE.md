@@ -219,10 +219,11 @@ A 64-bit program cannot simply patch an interrupt vector, so TSRs use a hook API
 
 - **Character devices:** `CON`, `AUX`, `PRN`, `NUL`, `CLOCK$`, `COM1`-`COM4` and `LPT1`-`LPT3`, with names that work
   in any directory, as in DOS. `COM1`-`COM4` are 16550 UARTs driven by interrupts, with buffers and flow control
-  (D068).
+  (D068). `KLOG$` reads the kernel log, as far as its ring keeps it, ending with Ctrl-Z: `COPY KLOG$ C:\KLOG.TXT`
+  saves it on machines without a serial port.
 - **Block devices:** disks and partitions, exposing a sector read/write interface to the block layer.
 - **Built-in drivers:** the drivers needed to boot are linked into `DOS64.SYS`: framebuffer console, PS/2, AHCI and
-  ATAPI, PCI, the timer, and later xHCI and NVMe.
+  ATAPI, NVMe, USB (xHCI, EHCI, OHCI, UHCI, with keyboards, mice and mass storage), PCI and the timer.
 - **Loadable drivers:** PE32+ images with the `.SYS` extension, loaded by `DEVICE=` in `CONFIG.SYS` or by `DEVLOAD`
   (decision D031).
   - The entry point is `int DriverEntry(const dos64_driver_info *)`, which gets the driver's path and arguments.

@@ -431,6 +431,6 @@ void drivers_init(void)
 {
     syscall_register(DOS64_SYS_LOAD_DRIVER, sys_load_driver);
 
-    // Devices drivers add are names in every directory, as DOS's own are.
-    fs_path_set_device_check(chardev_is_added);
+    // The kernel's other devices and those drivers add are names in every directory, as DOS's own are.
+    fs_path_set_device_check(chardev_is_known);
 }

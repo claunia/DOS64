@@ -46,6 +46,9 @@ typedef struct char_device
     bool (*input_ready)(const struct char_device *device);
 
     const void *driver;  ///< A loaded driver's device this one stands for, or NULL.
+
+    /** Optional: a program opened the device, as a file by its name. */
+    void (*open)(const struct char_device *device);
 } char_device;
 
 /** Finds a device by name, without regard to case; "CON" and "CON:" are the same. NULL when there is none. */
@@ -56,6 +59,9 @@ bool chardev_add(const char_device *device);
 
 /** Whether a name, without a colon, is that of an added device. */
 bool chardev_is_added(const char *name);
+
+/** Whether a name, without a colon, is that of any device, DOS's own, the kernel's (such as KLOG$) or an added one. */
+bool chardev_is_known(const char *name);
 
 /** Device @p index in the order chardev_find() searches them: the added ones, latest first, then the built-in ones. */
 const char_device *chardev_at(unsigned index);
