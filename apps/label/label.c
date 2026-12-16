@@ -120,9 +120,15 @@ int main(int argc, char **argv)
         return 1;
     }
 
-    if(label[0]) return set(drive, label);
-
     dos64_drive_info info;
+
+    if(dos64_get_drive_info(drive, &info) >= 0 && (info.flags & DOS64_DRIVE_FLAG_SUBST))
+    {
+        printf("Cannot LABEL a SUBSTed or ASSIGNed drive\n");
+        return 1;
+    }
+
+    if(label[0]) return set(drive, label);
 
     if(dos64_get_drive_info(drive, &info) < 0)
     {
