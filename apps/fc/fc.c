@@ -570,11 +570,10 @@ int main(int argc, char **argv)
         return EXIT_ERROR;
     }
 
-    dos64_config_info info = {0};
+    // Text that is not UTF-8 is in the active code page, which CHCP may have changed since CONFIG.SYS.
+    int64_t active = dos64_syscall(DOS64_SYS_NLS_GET_CODEPAGE, 0, 0, 0, 0, 0, 0);
 
-    info.size = sizeof(info);
-    dos64_syscall(DOS64_SYS_CONFIG_INFO, (uint64_t)&info, 0, 0, 0, 0, 0);
-    options.codepage = nls_codepage_find(info.code_page ? info.code_page : 437);
+    options.codepage = nls_codepage_find(active > 0 ? (uint16_t)active : 437);
 
     if(names[0][0] == '@')
         compare_list(names[0] + 1, names[1]);
