@@ -19,8 +19,10 @@
 #
 # Unit tests for lib/nls.
 
-dos64_add_unit_test(nls_tests SOURCES nls_tests.cpp console_tests.cpp country_tests.cpp LIBRARIES dos64_nls)
+dos64_add_unit_test(nls_tests SOURCES nls_tests.cpp console_tests.cpp country_tests.cpp dbcs_tests.cpp
+                    LIBRARIES dos64_nls)
 
-# The country tests read the COUNTRY.SYS the build makes.
-add_dependencies(nls_tests dos64_country_sys)
-target_compile_definitions(nls_tests PRIVATE "DOS64_COUNTRY_SYS=\"${DOS64_COUNTRY_SYS}\"")
+# The country and DBCS tests read the COUNTRY.SYS and DBCS.SYS the build makes.
+add_dependencies(nls_tests dos64_country_sys dos64_dbcs_sys)
+target_compile_definitions(nls_tests PRIVATE "DOS64_COUNTRY_SYS=\"${DOS64_COUNTRY_SYS}\""
+                                             "DOS64_DBCS_SYS=\"${DOS64_DBCS_SYS}\"")

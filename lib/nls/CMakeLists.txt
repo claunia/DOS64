@@ -19,7 +19,7 @@
 #
 # lib/nls: code pages, Unicode and case folding, and country data.
 
-add_library(dos64_nls STATIC src/codepages.c src/console.c src/country.c src/nls.c)
+add_library(dos64_nls STATIC src/codepages.c src/console.c src/country.c src/dbcs.c src/nls.c)
 target_include_directories(dos64_nls PUBLIC include)
 
 if(NOT DOS64_HOST)
@@ -40,6 +40,17 @@ add_custom_command(OUTPUT "${DOS64_COUNTRY_SYS}"
     VERBATIM)
 add_custom_target(dos64_country_sys DEPENDS "${DOS64_COUNTRY_SYS}")
 
+# DBCS.SYS: the characters of two bytes of the double-byte code pages (nls_dbcs), too large to be built in.
+set(DOS64_DBCS_SYS "${CMAKE_CURRENT_BINARY_DIR}/DBCS.SYS" CACHE INTERNAL "")
+
+add_custom_command(OUTPUT "${DOS64_DBCS_SYS}"
+    COMMAND "${DOS64_PYTHON}" "${tools}/gen_dbcs.py" --output "${DOS64_DBCS_SYS}"
+    DEPENDS "${tools}/gen_dbcs.py" "${tools}/codepages.py"
+    COMMENT "Generating DBCS.SYS"
+    VERBATIM)
+add_custom_target(dos64_dbcs_sys DEPENDS "${DOS64_DBCS_SYS}")
+
 if(COMMAND dos64_stage_file)
     dos64_stage_file(FILE "${DOS64_COUNTRY_SYS}" DESTINATION DOS64/COUNTRY.SYS DEPENDS dos64_country_sys)
+    dos64_stage_file(FILE "${DOS64_DBCS_SYS}" DESTINATION DOS64/DBCS.SYS DEPENDS dos64_dbcs_sys)
 endif()

@@ -914,6 +914,25 @@ page asked for. The built-in font is the hardware code page, 437, and every othe
 loaded from `\DOS64` for `CHCP`, is a prepared one. `REFRESH` has nothing to restore, as the kernel draws the console
 from the font it keeps; it only checks that the active code page has one. Printers have no code pages.
 
+### D051: Code pages beyond MS-DOS's, and double-byte code pages without a console for them yet
+
+2026-12-16. lib/nls knows the code pages of the FreeDOS keyboard layouts and CPIDOS fonts that published mappings
+cover: 775, 808, 848, 849, 853, 859, 864, 872, 1125 and 1131 besides MS-DOS's set. `tools/nls/codepages.py` takes each
+from Python's codecs, or from the mappings imported in `third_party/codepages` (ICU's, Unicode License v3, and GNU
+libiconv's code page 853, LGPL-2.1-or-later) when Python lacks it, and all the generators of `tools/nls` share it.
+Bytes 0x00-0x7F stay ASCII in every code page, 864 included. FreeDOS's own code pages (the 30000 series, 58152, 59829,
+60258, 62306, 899 and the like, by Henrique Peron) have no published mapping, only fonts, so their layouts are left
+out of `KEYBOARD.SYS` until someone writes their tables from the fonts and the layouts' documentation.
+
+- **Double-byte code pages:** 932, 936, 949 and 950 are in `nls_codepages[]` like the others, with their lead byte
+  ranges (`nls_codepage.lead_bytes`, a field added at the end so that existing code keeps working: their single bytes
+  convert as before, and a lead byte alone is U+FFFD). Their characters of two bytes, about 62,000, would add 400 KiB
+  to the kernel and to every program that links lib/nls, so they live in a file, `\DOS64\DBCS.SYS` (`nls_dbcs`),
+  generated at build time from Python's `cp932`, `gbk`, `cp949` and `cp950` codecs, which follow the mappings
+  Microsoft published through Unicode: a table to Unicode for each lead byte and a sorted one from Unicode. Programs
+  that need them read the file; `nls_codepage_decode` and `nls_codepage_encode` convert text one character at a time,
+  in any code page, given the code page and, for double-byte ones, its `nls_dbcs`.
+
 ### D052: Short names are bytes, read and written in the active code page
 
 2026-12-16. As on MS-DOS, and as Windows does with the OEM code page, a short name is the 11 bytes on disk, and the
