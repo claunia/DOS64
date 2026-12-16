@@ -35,6 +35,7 @@
 
 #include <dos64/dos64.h>
 #include <fs/check.h>
+#include <nls/dbcsfile.h>
 
 typedef struct
 {
@@ -46,12 +47,19 @@ typedef struct
     unsigned fragmented, matched;
 } chkdsk_job;
 
+static const char *program_path = "";  ///< argv[0], beside which DBCS.SYS is.
+
 /** The active code page, which short names and labels are read and written in (D052); NULL leaves them in 437. */
 static const nls_codepage *active_codepage(void)
 {
     int64_t codepage = dos64_syscall(DOS64_SYS_NLS_GET_CODEPAGE, 0, 0, 0, 0, 0, 0);
 
-    return codepage > 0 ? nls_codepage_find((uint16_t)codepage) : NULL;
+    if(codepage <= 0) return NULL;
+
+    // A double-byte code page's pairs, from the DBCS.SYS beside the program, as the kernel has them (D056).
+    nls_dbcs_load_beside(program_path, (uint16_t)codepage);
+
+    return nls_codepage_find((uint16_t)codepage);
 }
 
 static bool read_sectors(void *context, uint64_t sector, uint32_t count, void *buffer)
@@ -176,6 +184,8 @@ int main(int argc, char **argv)
     chkdsk_job  job  = {0};
     bool        fix  = false;
     const char *spec = NULL;
+
+    if(argc) program_path = argv[0];
 
     for(int i = 1; i < argc; i++)
     {
