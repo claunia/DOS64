@@ -533,7 +533,59 @@ static block_status cd_submit(block_device *device, const block_request *request
     return BLOCK_OK;
 }
 
-static const block_operations cd_operations = {.submit = cd_submit, .check_media = cd_check_media};
+/** Passes a SCSI command through to the drive: ATAPI takes 12-byte commands, and data through the bounce buffer. */
+static block_status cd_scsi(block_device *device, block_scsi_request *request)
+{
+    port   *p       = device->driver;
+    uint8_t cdb[12] = {0};
+    bool    moves   = request->direction != BLOCK_SCSI_NONE && request->length;
+    uint8_t ignored;
+
+    if(request->cdb_length > sizeof(cdb) || request->length > BOUNCE_SIZE) return BLOCK_UNSUPPORTED;
+
+    base_memcpy(cdb, request->cdb, request->cdb_length);
+
+    if(moves && request->direction == BLOCK_SCSI_OUT) base_memcpy(p->bounce, request->buffer, request->length);
+
+    uint32_t bytes = moves ? request->length : 0;
+    command  cmd   = {.command  = ATA_PACKET,
+                      .features = bytes ? 1 : 0,  // DMA
+                      .lba      = (uint64_t)(bytes & 0xFFFF) << 8,
+                      .packet   = cdb,
+                      .bytes    = bytes,
+                      .write    = request->direction == BLOCK_SCSI_OUT,
+                      .timeout  = request->timeout ? request->timeout : TIMEOUT_CD};
+
+    request->transferred = 0;
+    request->status      = 0;
+    base_memset(request->sense, 0, sizeof(request->sense));
+
+    block_status status = execute(p, &cmd, &ignored);
+
+    if(status == BLOCK_TIMEOUT) return status;
+
+    if(status != BLOCK_OK)
+    {
+        uint8_t sense[12] = {SCSI_REQUEST_SENSE, 0, 0, 0, sizeof(request->sense)};
+
+        request->status = 2;  // Check condition
+
+        if(packet(p, sense, sizeof(request->sense), &ignored) == BLOCK_OK)
+            base_memcpy(request->sense, p->bounce, sizeof(request->sense));
+
+        return BLOCK_ERROR;
+    }
+
+    request->transferred = header_of(p)->transferred;
+
+    if(request->transferred > bytes) request->transferred = bytes;
+
+    if(moves && request->direction == BLOCK_SCSI_IN) base_memcpy(request->buffer, p->bounce, request->transferred);
+
+    return BLOCK_OK;
+}
+
+static const block_operations cd_operations = {.submit = cd_submit, .check_media = cd_check_media, .scsi = cd_scsi};
 
 /** Copies an ATA string (byte-swapped words), trimming trailing spaces. */
 static void ata_string(const uint16_t *words, uint32_t count, char *out)
