@@ -31,6 +31,7 @@ add_executable(edit
     "${lib}/editor/src/buffer.c"
     "${lib}/editor/src/syntax.c"
     "${lib}/nls/src/codepages.c"
+    "${lib}/nls/src/console.c"
     "${lib}/nls/src/dbcs.c"
     "${lib}/nls/src/nls.c"
     "${lib}/tui/backend/dos64.c"

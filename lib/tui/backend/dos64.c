@@ -25,13 +25,16 @@
  * is found by watching the shift state while waiting. Mouse events will come with the mouse driver (M11).
  *
  * The cells hold the screen's code page, so while the screen is open the console gives typed characters in the code
- * page too, rather than as UTF-8 (decision D053).
+ * page too, rather than as UTF-8 (decision D053). Code page 437's lines and symbols, which the library and its
+ * programs draw, are turned into the code page's, with lib/nls, which the programs link.
  */
 
 #include <stdlib.h>
 #include <string.h>
 
 #include <dos64/dos64.h>
+#include <nls/codepage.h>
+#include <nls/console.h>
 #include <tui/dos64.h>
 
 typedef struct
@@ -45,12 +48,83 @@ typedef struct
 static dos64_state state;
 
 /**
- * Code page 437's shades, lines, boxes and blocks (0xB0 to 0xDF) in ASCII, for double-byte code pages, whose single
- * bytes there are other characters or lead bytes (D056).
+ * Code page 437's shades, lines, boxes and blocks (0xB0 to 0xDF) in ASCII, for code pages that have neither them nor
+ * anything near them among their single bytes, as double-byte code pages do (D056).
  */
 static const uint8_t ascii_lines[48] = {':', ':', '#', '|', '+', '+', '+', '+', '+', '+', '|', '+', '+', '+', '+', '+',
                                         '+', '+', '+', '+', '-', '+', '+', '+', '+', '+', '+', '+', '+', '=', '+', '+',
                                         '+', '+', '+', '+', '+', '+', '+', '+', '+', '+', '+', '#', ' ', ' ', ' ', ' '};
+
+/** What shows code page 437's characters 0x80 to 0xFF in the console's code page. */
+static uint8_t glyphs[128];
+
+/** ASCII for a character of code page 437 that the console's code page has nothing near to. */
+static uint8_t ascii_glyph(uint8_t byte)
+{
+    switch(byte)
+    {
+        case 0xFB:  // √, the check mark
+            return '*';
+        case 0xFE:  // ■
+            return '#';
+        case 0xF8:  // °
+            return 'o';
+        case 0xF9:  // ∙
+        case 0xFA:  // ·
+            return '.';
+        case 0xF0:  // ≡
+            return '=';
+        case 0xF1:  // ±
+            return '+';
+        case 0xAE:  // «
+            return '<';
+        case 0xAF:  // »
+            return '>';
+        default:
+            return byte >= 0xB0 && byte <= 0xDF ? ascii_lines[byte - 0xB0] : '?';
+    }
+}
+
+/**
+ * The glyphs for the console's code page: each character's own byte there, or the nearest one the console would show
+ * for it (D053), or ASCII. NULL in code page 437, or when lib/nls does not know the code page.
+ */
+static const uint8_t *code_page_glyphs(void)
+{
+    int64_t             number = dos64_syscall(DOS64_SYS_NLS_GET_CODEPAGE, 0, 0, 0, 0, 0, 0);
+    const nls_codepage *active = number > 0 ? nls_codepage_find((uint16_t)number) : NULL;
+    const nls_codepage *cp437  = nls_codepage_find(437);
+
+    if(!active || !cp437 || active->number == 437) return NULL;
+
+    for(unsigned i = 0; i < 128; i++)
+    {
+        uint8_t  exact;
+        uint32_t character = cp437->to_unicode[i];
+
+        // A double-byte code page keeps D056's ASCII lines, shades and blocks, which are drawn the same everywhere.
+        if(nls_unicode_to_byte(active, character, &exact) && !nls_is_lead_byte(active, exact))
+        {
+            glyphs[i] = exact;
+            continue;
+        }
+
+        if(nls_codepage_is_dbcs(active) && i >= 0x30 && i <= 0x5F)
+        {
+            glyphs[i] = ascii_lines[i - 0x30];
+            continue;
+        }
+
+        int byte = nls_console_byte(active, character);
+
+        // A byte that would start a pair is never a glyph of its own.
+        glyphs[i] = (uint8_t)(byte <= 0 || byte == NLS_CONSOLE_UNKNOWN || nls_is_lead_byte(active, (uint8_t)byte)
+                                  ? ascii_glyph((uint8_t)(0x80 + i))
+                                  : byte);
+    }
+
+    return glyphs;
+}
 
 /** The console's code page's DBCS lead byte table: a length word, then the ranges, ending with 0, 0. */
 static uint8_t dbcs_table[DOS64_DBCS_TABLE_SIZE + 2];
@@ -246,14 +320,8 @@ bool tui_dos64_open(tui_screen *screen, const tui_theme *theme)
                            .cursor     = cursor,
                            .allocate   = malloc,
                            .free       = free,
-                           .lines      = NULL,
-                           .lead_bytes = NULL};
-
-    if(double_byte())
-    {
-        backend.lines      = ascii_lines;
-        backend.lead_bytes = dbcs_table + 2;
-    }
+                           .glyphs     = code_page_glyphs(),
+                           .lead_bytes = double_byte() ? dbcs_table + 2 : NULL};
 
     memset(&state, 0, sizeof(state));
     state.encoding = dos64_console_encoding(DOS64_CONSOLE_CODEPAGE);

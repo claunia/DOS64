@@ -137,7 +137,7 @@ static void draw_menu(tui_screen *screen, const tui_menu_bar *bar, unsigned inde
         tui_fill(screen, (tui_rect){row, box.column + 1, 1, box.columns - 2}, ' ', normal);
 
         // A check mark before checked items, as in MS-DOS's EDIT.
-        if(item->flags & TUI_ITEM_CHECKED) tui_put(screen, row, box.column + 1, 0xFB, normal);
+        if(item->flags & TUI_ITEM_CHECKED) tui_put(screen, row, box.column + 1, tui_line(screen, 0xFB), normal);
 
         tui_label(screen, row, box.column + 2, item->label, normal, hot);
 

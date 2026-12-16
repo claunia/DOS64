@@ -60,7 +60,8 @@ static tui_menu menus[] = {
 
 static void desktop(tui_screen *screen, tui_menu_bar *bar, const char *last)
 {
-    tui_fill(screen, (tui_rect){1, 0, (int)screen->rows - 2, (int)screen->columns}, 0xB1, screen->theme->desktop);
+    tui_fill(screen, (tui_rect){1, 0, (int)screen->rows - 2, (int)screen->columns}, tui_line(screen, 0xB1),
+             screen->theme->desktop);
     tui_menu_bar_draw(screen, bar, -1, false);
     tui_status(screen, "<Alt> or <F10> Menus  <F3> Open  <Esc> Exit");
     tui_text(screen, 2, 2, 60, last, screen->theme->menu_bar, false);

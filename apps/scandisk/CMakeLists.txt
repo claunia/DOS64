@@ -31,6 +31,7 @@ add_executable(scandisk
     "${lib}/fs/src/check.c"
     "${lib}/fs/src/names.c"
     "${lib}/nls/src/codepages.c"
+    "${lib}/nls/src/console.c"
     "${lib}/nls/src/dbcs.c"
     "${lib}/nls/src/dbcsfile.c"
     "${lib}/nls/src/nls.c"

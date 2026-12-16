@@ -319,10 +319,7 @@ char tui_label_hotkey(const char *label)
 }
 
 uint8_t tui_line(const tui_screen *screen, uint8_t character)
-{
-    return screen->backend.lines && character >= 0xB0 && character <= 0xDF ? screen->backend.lines[character - 0xB0]
-                                                                           : character;
-}
+{ return screen->backend.glyphs && character >= 0x80 ? screen->backend.glyphs[character - 0x80] : character; }
 
 void tui_frame(tui_screen *screen, tui_rect rect, uint8_t attribute, bool double_line, const char *title,
                uint8_t title_attribute)

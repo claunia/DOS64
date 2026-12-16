@@ -102,10 +102,12 @@ extern "C"
         void *context;
 
         /**
-         * What shows code page 437's box, line, shade and block characters (0xB0 to 0xDF) on this display, from 0xB0;
-         * NULL when they are themselves. A double-byte code page has none of them among its single bytes (D056).
+         * What shows code page 437's characters 0x80 to 0xFF (boxes, lines, shades, blocks, the check mark and the
+         * others the library and its programs draw) on this display, from 0x80; NULL when they are themselves, in code
+         * page 437. Another code page gives its own byte for the same character, or the nearest it has, or ASCII: a
+         * double-byte one has none of the lines among its single bytes (D056).
          */
-        const uint8_t *lines;
+        const uint8_t *glyphs;
 
         /**
          * The ranges of lead bytes of the display's double-byte code page, first and last, ending with 0, 0; NULL in a
@@ -170,7 +172,10 @@ extern "C"
     /** Writes a double-byte code page's lead and trail byte across two cells; a blank in the last column. */
     void tui_put_pair(tui_screen *screen, int row, int column, uint8_t lead, uint8_t trail, uint8_t attribute);
 
-    /** The byte that shows code page 437's line drawing character @p character on the screen. */
+    /**
+     * The byte that shows code page 437's character @p character, such as a line, a shade or the check mark, on the
+     * screen; bytes below 0x80 are themselves, as are the glyphs of 0x01 to 0x1F that every font has.
+     */
     uint8_t tui_line(const tui_screen *screen, uint8_t character);
     void    tui_fill(tui_screen *screen, tui_rect rect, uint8_t character, uint8_t attribute);
 
