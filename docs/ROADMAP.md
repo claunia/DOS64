@@ -218,7 +218,7 @@ may be read as a reference for behaviour, switches and messages (decision D032);
 - [x] Program search through `PATH`, executable extensions and `PATHEXT`-like rules
 - [x] Batch file execution (`.BAT`) with labels and `%0`-`%9`
 - [x] `.BTM` files (loaded in memory)
-- [ ] Aliases, including multi-command and keystroke aliases
+- [x] Aliases, including multi-command and keystroke aliases
 - [x] Command line editing, history, history window and filename completion
 - [x] Directory history
 - [x] `COMMAND.INI` parsing and options, with 4DOS.INI's directives (D033)
