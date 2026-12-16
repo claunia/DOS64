@@ -339,6 +339,20 @@ extern "C"
      */
     bool aml_floppy_find(aml_namespace *ns, uint32_t index, aml_floppy *out);
 
+    /** A serial port, a PNP0501 (16550) or PNP0500 (8250 or 16450) device. */
+    typedef struct
+    {
+        aml_node *node;
+        uint64_t  uid;        ///< Its _UID, which is COM1 to COM4's number as a rule; 0 without one.
+        uint16_t  base;       ///< The first I/O range of eight ports or more in its _CRS; 0 when there is none.
+        uint8_t   irq;        ///< 0xFF when the _CRS has no interrupt.
+        uint8_t   irq_flags;  ///< AML_IRQ_*.
+    } aml_serial;
+
+    /** Describes the @p index th present serial port in the namespace from its _CRS. Returns false when there is none.
+     */
+    bool aml_serial_find(aml_namespace *ns, uint32_t index, aml_serial *out);
+
 #ifdef __cplusplus
 }
 #endif

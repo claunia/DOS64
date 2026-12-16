@@ -17,9 +17,11 @@
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
 #
-# lib/acpi: the ACPI Machine Language interpreter, resource templates and floppy controller information.
+# lib/acpi: the ACPI Machine Language interpreter, resource templates, and floppy controller and serial port
+# information.
 
-add_library(dos64_acpi STATIC src/field.c src/floppy.c src/interp.c src/namespace.c src/object.c src/resource.c)
+add_library(dos64_acpi STATIC src/field.c src/floppy.c src/interp.c src/namespace.c src/object.c src/resource.c
+                              src/serial.c)
 target_include_directories(dos64_acpi PUBLIC include)
 target_link_libraries(dos64_acpi PUBLIC dos64_base)
 
