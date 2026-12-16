@@ -307,7 +307,12 @@ procedure in [FreeDOS-based programs](#freedos-based-programs). This applies to 
 - [ ] `XCOPY`: `/Z` resumes a copy that was cut off, as Windows NT's restartable mode does; it only shows how far
       each file is for now
 - [x] `DELTREE`
-- [ ] `MORE`, `FIND`, `SORT`, `FC`
+- [ ] `MORE`: a filter and with files, the console's height, and Windows NT's `/E`, `/C`, `/P`, `/S`, `/Tn` and `+n`
+- [x] `FIND`: `/V`, `/C`, `/N`, `/I`, DR-DOS's `/F` and `/S`, several files, wildcards and long names
+- [ ] `SORT`: `/R`, `/+n`, a collating order, large inputs, and Windows NT's input file, `/O`, `/L C`, `/M`, `/T` and
+      `/REC`
+- [ ] `FC`: text comparisons with MS-DOS's resynchronisation and output (`/A`, `/C`, `/L`, `/LBn`, `/N`, `/T`, `/W`,
+      `/nnnn`), binary ones (`/B`), wildcards and exit codes
 - [x] `MEM`: reports DOS64 memory, TSRs and drivers (D045)
 - [ ] `MEM`: DR-DOS MEM's own switches, checked against its documentation
 - [x] `MODE`: console lines and columns, serial and parallel ports, typematic rate (D046)

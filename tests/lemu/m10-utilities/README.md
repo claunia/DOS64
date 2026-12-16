@@ -314,3 +314,21 @@ Uses the tree of the XCOPY section. Make `C:\R` with `SUB`, copy `RO.TXT` to `C:
    C:\NEW` `No files found - C:\SRC\*.ZZZ` (2); a source or destination directory that is not there
    `Path not found - ...` (3); `REPLACE` alone `Source path required` (11); `/Q` `Invalid switch - /Q` (11); and
    `Q:\` as the destination `Invalid drive specification` (15).
+
+## FIND
+
+1. At the prompt on C:, make the test files: `ECHO apple pie> F1.TXT`, `ECHO Banana split>> F1.TXT`,
+   `ECHO APPLE juice>> F1.TXT`, `ECHO "quoted" apple>> F1.TXT`, `ECHO another apple> F2.TXT` and
+   `ECHO Long name with Apple> "Long name.txt"`.
+2. `FIND "apple" F1.TXT` shows a blank line, `---------- F1.TXT`, then `apple pie` and `"quoted" apple`;
+   `ECHO %?` gives 0. `FIND /I /N "apple" F1.TXT F2.TXT` adds `APPLE juice` and numbers the lines `[1]`, `[3]` and
+   `[4]`, with a heading for each file.
+3. `FIND /C /I "apple" *.TXT` gives a `---------- NAME: count` line for each text file, `LONG NAME.TXT: 1` among
+   them. `FIND /V /C "" F1.TXT` counts the 4 lines. `FIND """quoted""" F1.TXT` shows only the quoted line.
+4. `FIND "zzz" F1.TXT` shows only the heading and `ECHO %?` gives 1. `FIND "x" NOFILE.TXT` says
+   `FIND: File not found - NOFILE.TXT`, `FIND apple F1.TXT` says `FIND: Parameter format not correct` and
+   `FIND /Q "a" F1.TXT` says `FIND: Invalid switch - /Q`; each gives 2.
+5. Pipes: `DIR /B | FIND /I "txt"` lists the text files, `TYPE F1.TXT | FIND /C "apple"` gives `2`, and
+   `FIND "apple" < F2.TXT` gives `another apple` without a heading.
+6. `MD SUB`, `COPY F2.TXT SUB`, then `FIND /F /S /I "apple" \*.TXT` lists the names of the files that have it,
+   `\SUB\F2.TXT` among them.
