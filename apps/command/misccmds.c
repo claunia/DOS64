@@ -528,12 +528,42 @@ static int cmd_lock(const char *arguments)
     return 0;
 }
 
+/** START STOP UNIT on the drive named, or the first CD drive: LoEj, with Start to close the tray. */
 static int cmd_media(const char *arguments, bool eject)
 {
-    (void)arguments;
+    int drive = 0;
 
-    err_print("%s\n", eject ? "Can't eject media" : "Can't close tray");
-    return 1;
+    while(*arguments == ' ' || *arguments == '\t') arguments++;
+
+    if(isalpha((unsigned char)arguments[0]) && arguments[1] == ':')
+        drive = toupper((unsigned char)arguments[0]) - 'A' + 1;
+    else if(*arguments)
+    {
+        err_print("Invalid drive \"%s\"\n", arguments);
+        return 1;
+    }
+    else
+        for(int d = 1; d <= 26 && !drive; d++)
+        {
+            // The first drive that takes SCSI commands, disc or no disc: TEST UNIT READY.
+            dos64_scsi_request probe  = {.cdb_length = 12};
+            int64_t            status = dos64_ioctl(d, DOS64_IOCTL_SCSI, (uint64_t)&probe);
+
+            if(status >= 0 || status == -DOS64_E_GENERAL_FAILURE) drive = d;
+        }
+
+    dos64_scsi_request request = {
+        .cdb = {0x1B, 0, 0, 0, eject ? 0x02 : 0x03},
+          .cdb_length = 12
+    };
+
+    if(!drive || dos64_ioctl(drive, DOS64_IOCTL_SCSI, (uint64_t)&request) < 0)
+    {
+        err_print("%s\n", eject ? "Can't eject media" : "Can't close tray");
+        return 1;
+    }
+
+    return 0;
 }
 
 static int cmd_ejectmedia(const char *arguments) { return cmd_media(arguments, true); }
