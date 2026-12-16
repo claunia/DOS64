@@ -152,3 +152,26 @@ and `120`; the change and eject steps use the monitor's `change fl0 <image> raw 
    drive and `FORMAT A: /4` give `Parameters not supported by drive`, `FORMAT A: /F:999` gives
    `Invalid media size - 999`, and `FORMAT C: /F:720` `Parameters not supported by drive`, all before asking for
    a diskette.
+
+## EHCI
+
+1. **Controller and keyboard.** Start the `ehci` variant: it has no PS/2 controller, an ICH9 EHCI controller with two
+   UHCI companions, a high speed USB keyboard on port 1 and a full speed hub on port 2. The kernel log shows
+   `EHCI 1.00, 6 ports, 2 companions, 32 addressing, polled`, `ehci0:1: 0627:0001, high speed, class HID` and
+   `ehci0:1: keyboard`. Typing `echo hello ehci` runs the command.
+2. **Companion handoff.** The log shows `ehci0: port 2: full speed device, handed to a companion controller`: the hub
+   is full speed only, so its port goes to the UHCI companion (which has no driver yet; with an OHCI companion,
+   `-device pci-ohci,masterbus=ehci.0,firstport=0,num-ports=6` instead of the UHCIs, the OHCI driver takes it). A low
+   speed device is handed over before its port is reset; QEMU has none to try this with.
+3. **Hot-plugging.** In the QEMU monitor (LEMU's `hmp`), `device_add usb-kbd,bus=ehci.0,port=3,id=k3` logs
+   `ehci0:3: keyboard`; `device_del k3` logs `ehci0:3 disconnected`. A full speed keyboard,
+   `device_add usb-kbd,usb_version=1,bus=ehci.0,port=4,id=f4`, logs the handoff of port 4; after `device_del f4` the
+   port comes back to EHCI, and `device_add usb-kbd,bus=ehci.0,port=4` gives `ehci0:4: keyboard` there. `device_del hub` then
+   `device_add usb-kbd,bus=ehci.0,port=2` gives `ehci0:2: keyboard`. Typing works on the keyboards added.
+4. **Mass storage.** `drive_add 0 if=none,id=sd,format=raw,file=<some image>` then
+   `device_add usb-storage,bus=ehci.0,drive=sd` logs a high speed `class storage` device on EHCI (bulk transfers
+   carry the mass storage driver's commands once it exists).
+5. **Split transactions (real hardware only).** QEMU has no high speed hub, so full and low speed devices behind one,
+   whose transfers the hub's transaction translator splits, can only be checked on a real machine: a USB 2 hub on an
+   EHCI port, with a USB 1.1 keyboard (low speed) and a full speed device behind it. The log shows the hub as
+   `ehci0:N: hub`, the keyboard as `ehci0:N.M: ..., low speed` and `keyboard`, and typing on it works.

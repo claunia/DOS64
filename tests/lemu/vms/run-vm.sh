@@ -33,6 +33,8 @@
 #   usb-boot boots dos64.img from a USB flash drive, without PS/2 and with no AHCI disk
 #   ohci     boots dos64.img like disk, without PS/2, with an OHCI controller, a USB keyboard and a hub with another
 #            keyboard (see tests/lemu/m11-hardware)
+#   ehci     boots dos64.img like disk, without PS/2, with an ICH9 EHCI controller and its two UHCI companions, a
+#            high speed USB keyboard and a full speed hub (see tests/lemu/m11-hardware)
 #   m5-floppy, m5-fat16, m5-fat32, m5-exfat, m5-cdrom
 #            boot the M5 filesystem images (see tests/lemu/m5-filesystems); m5-floppy also attaches a copy of the
 #            floppy as an AHCI disk, as the kernel has no USB driver yet
@@ -66,7 +68,7 @@ root="$(git -C "$(dirname "$0")" rev-parse --show-toplevel)"
 variant="${1:-}"
 
 if [ -z "$variant" ]; then
-    sed -n '20,61p' "$0"
+    sed -n '20,63p' "$0"
     exit 2
 fi
 
@@ -135,6 +137,16 @@ case "$variant" in
             -device ide-hd,drive=disk0,bus=ahci.0
             -device pci-ohci,id=ohci -device usb-kbd,bus=ohci.0,port=1,id=k1
             -device usb-hub,bus=ohci.0,port=2,id=hub -device usb-kbd,bus=ohci.0,port=2.1)
+        ;;
+    ehci)
+        # No PS/2: an EHCI controller with a keyboard, and a full speed hub that goes to a UHCI companion.
+        args+=(-machine q35,i8042=off
+            -drive "if=none,id=disk0,format=raw,file=$images/dos64.img"
+            -device ide-hd,drive=disk0,bus=ahci.0
+            -device ich9-usb-ehci1,id=ehci,addr=1d.7,multifunction=on
+            -device ich9-usb-uhci1,masterbus=ehci.0,firstport=0,addr=1d.0,multifunction=on
+            -device ich9-usb-uhci2,masterbus=ehci.0,firstport=2,addr=1d.1
+            -device usb-kbd,bus=ehci.0,port=1 -device usb-hub,bus=ehci.0,port=2,id=hub)
         ;;
     cdrom)
         args+=(-drive "if=none,id=cd0,format=raw,media=cdrom,readonly=on,file=$images/dos64.iso"
