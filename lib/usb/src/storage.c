@@ -176,3 +176,43 @@ bool scsi_parse_sense(const uint8_t *data, size_t length, scsi_sense *sense)
             return false;
     }
 }
+
+size_t scsi_parse_format_capacities(const uint8_t *data, size_t length, scsi_format_capacity *out, size_t max)
+{
+    if(length < 4) return 0;
+
+    size_t list = data[3], count = 0;
+
+    for(size_t at = 4; at + 8 <= length && at + 8 <= 4 + list && count < max; at += 8)
+    {
+        const uint8_t *d = data + at;
+
+        out[count] = (scsi_format_capacity){.blocks     = get32be(d),
+                                            .block_size = (uint32_t)d[5] << 16 | d[6] << 8 | d[7],
+                                            .kind       = count ? 0 : (uint8_t)(d[4] & 3)};
+        count++;
+    }
+
+    return count;
+}
+
+void ufi_format_track(uint8_t cdb[12], uint8_t parameters[12], uint8_t track, uint8_t head, uint32_t blocks,
+                      uint32_t block_size)
+{
+    base_memset(cdb, 0, 12);
+    base_memset(parameters, 0, 12);
+
+    // FmtData, and the defect list in the format UFI defines (7).
+    cdb[0] = SCSI_FORMAT_UNIT;
+    cdb[1] = 0x17;
+    cdb[2] = track;
+    cdb[8] = 12;
+
+    // FOV, DCRT (no certification), SingleTrack, and the side.
+    parameters[1] = (uint8_t)(0xA0 | 0x10 | (head & 1));
+    parameters[3] = 8;
+    put32be(parameters + 4, blocks);
+    parameters[9]  = (uint8_t)(block_size >> 16);
+    parameters[10] = (uint8_t)(block_size >> 8);
+    parameters[11] = (uint8_t)block_size;
+}

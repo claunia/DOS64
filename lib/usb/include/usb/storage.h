@@ -52,6 +52,9 @@ extern "C"
 #define USB_BOT_REQUEST_RESET   0xFF
 #define USB_BOT_REQUEST_MAX_LUN 0xFE
 
+/// Control/Bulk/Interrupt class request: Accept Device-Specific Command, which carries a command block.
+#define USB_CBI_REQUEST_ADSC 0x00
+
 #define USB_BOT_CBW_LENGTH 31
 #define USB_BOT_CSW_LENGTH 13
 
@@ -62,11 +65,13 @@ extern "C"
 #define SCSI_INQUIRY           0x12
 #define SCSI_MODE_SENSE_6      0x1A
 #define SCSI_START_STOP        0x1B
+#define SCSI_SEND_DIAGNOSTIC   0x1D
 #define SCSI_PREVENT_REMOVAL   0x1E
 #define SCSI_READ_FORMAT_CAPS  0x23
 #define SCSI_READ_CAPACITY_10  0x25
 #define SCSI_READ_10           0x28
 #define SCSI_WRITE_10          0x2A
+#define SCSI_VERIFY_10         0x2F
 #define SCSI_SYNCHRONIZE_CACHE 0x35
 #define SCSI_MODE_SENSE_10     0x5A
 #define SCSI_READ_16           0x88
@@ -158,6 +163,27 @@ extern "C"
 
     /** Parses sense data; false when it holds none (no valid response code). */
     bool scsi_parse_sense(const uint8_t *data, size_t length, scsi_sense *sense);
+
+    /** A capacity from READ FORMAT CAPACITIES. */
+    typedef struct
+    {
+        uint32_t blocks;
+        uint32_t block_size;
+        uint8_t  kind;  ///< For the first, the media's: 1 unformatted, 2 formatted, 3 none. 0 for the others.
+    } scsi_format_capacity;
+
+    /**
+     * Parses READ FORMAT CAPACITIES' data: the current or largest capacity first, then those the drive can format.
+     * Returns how many were written to @p out (at most @p max).
+     */
+    size_t scsi_parse_format_capacities(const uint8_t *data, size_t length, scsi_format_capacity *out, size_t max);
+
+    /**
+     * Writes UFI's FORMAT UNIT for one track: the 12 byte command and its 12 byte parameter list (the defect list
+     * header, then the format descriptor of the whole disk: @p blocks of @p block_size bytes).
+     */
+    void ufi_format_track(uint8_t cdb[12], uint8_t parameters[12], uint8_t track, uint8_t head, uint32_t blocks,
+                          uint32_t block_size);
 
 #ifdef __cplusplus
 }

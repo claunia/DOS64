@@ -145,3 +145,40 @@ TEST(UsbStorage, Sense)
     const uint8_t none[18] = {};
     EXPECT_FALSE(scsi_parse_sense(none, sizeof(none), &sense));
 }
+
+TEST(UsbStorage, FormatCapacities)
+{
+    // A 1.44 MB disk in the drive, and the drive's 1.44 MB, 720 KB and 1.25 MB formats.
+    const uint8_t        data[] = {0, 0, 0,    32,                            //
+                                   0, 0, 0x0B, 0x40, 0x02, 0x00, 0x02, 0x00,  //
+                                   0, 0, 0x0B, 0x40, 0x00, 0x00, 0x02, 0x00,  //
+                                   0, 0, 0x05, 0xA0, 0x00, 0x00, 0x02, 0x00,  //
+                                   0, 0, 0x04, 0xD0, 0x00, 0x00, 0x04, 0x00};
+    scsi_format_capacity capacities[8];
+
+    ASSERT_EQ(4u, scsi_parse_format_capacities(data, sizeof(data), capacities, 8));
+    EXPECT_EQ(2880u, capacities[0].blocks);
+    EXPECT_EQ(512u, capacities[0].block_size);
+    EXPECT_EQ(2, capacities[0].kind);
+    EXPECT_EQ(1440u, capacities[2].blocks);
+    EXPECT_EQ(0, capacities[2].kind);
+    EXPECT_EQ(1232u, capacities[3].blocks);
+    EXPECT_EQ(1024u, capacities[3].block_size);
+
+    // The list length bounds it, and so does max.
+    EXPECT_EQ(2u, scsi_parse_format_capacities(data, sizeof(data), capacities, 2));
+    EXPECT_EQ(0u, scsi_parse_format_capacities(data, 3, capacities, 8));
+}
+
+TEST(UsbStorage, UfiFormatTrack)
+{
+    uint8_t cdb[12], parameters[12];
+
+    ufi_format_track(cdb, parameters, 79, 1, 2880, 512);
+
+    const uint8_t expected_cdb[12] = {SCSI_FORMAT_UNIT, 0x17, 79, 0, 0, 0, 0, 0, 12, 0, 0, 0};
+    const uint8_t expected[12]     = {0, 0xB1, 0, 8, 0, 0, 0x0B, 0x40, 0, 0, 0x02, 0};
+
+    EXPECT_EQ(0, memcmp(cdb, expected_cdb, sizeof(cdb)));
+    EXPECT_EQ(0, memcmp(parameters, expected, sizeof(parameters)));
+}
