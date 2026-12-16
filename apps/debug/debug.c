@@ -1,0 +1,1257 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * This file is part of DOS64.
+ * Copyright (c) 2026 Natalia Portillo.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+/**
+ * @file debug.c
+ * @brief DEBUG: MS-DOS DEBUG's commands for 64-bit programs.
+ *
+ * DEBUG [[drive:][path]filename [parameters]] loads a program, stopped at its entry, or a file into memory, and takes
+ * MS-DOS DEBUG's commands at its - prompt: A, C, D, E, F, G, H, I, L, M, N, O, P, Q, R, S, T, U, W, and XA, XD, XM
+ * and XS, which say that there is no expanded memory. Addresses are 64-bit, numbers hexadecimal. Without a program, a
+ * 64 KiB work area plays the part of DEBUG's segment: files load at its offset 100h, and what A assembles there runs,
+ * in a program of its own (DOS64_SYS_DEBUG_LOAD without a path) so that a fault ends it and not DEBUG.
+ */
+
+#include <ctype.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <strings.h>
+
+#include <dos64/dos64.h>
+#include <x86/x86.h>
+
+#define WORK_SIZE   (64 * 1024)
+#define LOAD_OFFSET 0x100
+#define MAX_BREAKS  16
+#define LINE_SIZE   512
+
+typedef struct
+{
+    uint8_t              *work;  ///< The work area, executable.
+    dos64_debug_registers registers;
+    bool                  running;     ///< A program, loaded or empty, waits to run.
+    bool                  executable;  ///< It came from an executable file: W does not write it back.
+    char                  name[260];   ///< N's file name.
+    char                  arguments[256];
+    uint64_t              dump_at, unassemble_at, assemble_at;
+    bool                  quit;
+} debugger;
+
+static debugger dbg;
+
+// ----- Output
+
+static void error_at(const char *line, const char *at)
+{
+    // MS-DOS DEBUG points at what it could not take, under the prompt's line.
+    int column = (int)(at - line) + 1;
+
+    printf("%*s^ Error\n", column, "");
+}
+
+// ----- Parsing
+
+static const char *skip(const char *p)
+{
+    while(*p == ' ' || *p == '\t' || *p == ',') p++;
+
+    return p;
+}
+
+/** A hexadecimal number. */
+static bool number(const char **p, uint64_t *value)
+{
+    const char *s = skip(*p);
+
+    if(!isxdigit((unsigned char)*s)) return false;
+
+    uint64_t v      = 0;
+    int      digits = 0;
+
+    while(isxdigit((unsigned char)*s))
+    {
+        int d = isdigit((unsigned char)*s) ? *s - '0' : toupper((unsigned char)*s) - 'A' + 10;
+
+        v = v << 4 | (uint64_t)d;
+        s++;
+
+        if(++digits > 16) return false;
+    }
+
+    *value = v;
+    *p     = s;
+    return true;
+}
+
+static bool at_end(const char *p) { return !*skip(p); }
+
+/**
+ * An address: below 10000h, where DOS64 maps nothing, an offset in the work area, as DEBUG's addresses were offsets
+ * in its segment; any other value is the address itself.
+ */
+static bool parse_address(const char **p, uint64_t *value)
+{
+    if(!number(p, value)) return false;
+
+    if(*value < WORK_SIZE) *value += (uint64_t)dbg.work;
+
+    return true;
+}
+
+/** A range: "start end" or "start L length"; @p length is the default length when only the start is given. */
+static bool range(const char **p, uint64_t *start, uint64_t *count, uint64_t default_start, uint64_t length)
+{
+    const char *s = skip(*p);
+
+    if(!*s)
+    {
+        *start = default_start;
+        *count = length;
+        return true;
+    }
+
+    if(!parse_address(&s, start)) return false;
+
+    s = skip(s);
+
+    if(toupper((unsigned char)*s) == 'L')
+    {
+        s++;
+
+        if(!number(&s, count) || !*count) return false;
+    }
+    else if(isxdigit((unsigned char)*s))
+    {
+        uint64_t end;
+
+        if(!parse_address(&s, &end) || end < *start) return false;
+
+        *count = end - *start + 1;
+    }
+    else
+        *count = length;
+
+    *p = s;
+    return true;
+}
+
+/** A list of bytes and quoted strings, as E, F and S take. */
+static bool list(const char **p, uint8_t *out, size_t size, size_t *count)
+{
+    const char *s = skip(*p);
+
+    *count = 0;
+
+    while(*s)
+    {
+        if(*s == '\'' || *s == '"')
+        {
+            char quote = *s++;
+
+            while(*s && !(*s == quote && s[1] != quote))
+            {
+                if(*s == quote) s++;
+                if(*count >= size) return false;
+
+                out[(*count)++] = (uint8_t)*s++;
+            }
+
+            if(*s != quote) return false;
+
+            s = skip(s + 1);
+            continue;
+        }
+
+        uint64_t value;
+
+        if(!number(&s, &value) || value > 0xFF || *count >= size) return false;
+
+        out[(*count)++] = (uint8_t)value;
+        s               = skip(s);
+    }
+
+    *p = s;
+    return *count > 0;
+}
+
+// ----- Memory
+
+static size_t read_memory(uint64_t address, void *buffer, size_t bytes)
+{
+    int64_t n = dos64_debug_read(address, buffer, bytes);
+
+    return n > 0 ? (size_t)n : 0;
+}
+
+static bool write_memory(uint64_t address, const void *buffer, size_t bytes)
+{ return dos64_debug_write(address, buffer, bytes) == (int64_t)bytes; }
+
+// ----- Registers
+
+static const char *const register_names[] = {"RAX", "RBX", "RCX", "RDX", "RSI", "RDI", "RBP", "RSP", "R8",
+                                             "R9",  "R10", "R11", "R12", "R13", "R14", "R15", "RIP", "RFL"};
+
+static uint64_t *register_slot(int index) { return &dbg.registers.rax + index; }
+
+static void show_flags(uint64_t flags)
+{
+    static const struct
+    {
+        uint64_t    bit;
+        const char *set, *clear;
+    } names[] = {
+        {0x800, "OV", "NV"},
+        {0x400, "DN", "UP"},
+        {0x200, "EI", "DI"},
+        {0x080, "NG", "PL"},
+        {0x040, "ZR", "NZ"},
+        {0x010, "AC", "NA"},
+        {0x004, "PE", "PO"},
+        {0x001, "CY", "NC"},
+    };
+
+    for(unsigned i = 0; i < sizeof(names) / sizeof(names[0]); i++)
+        printf("%s%s", i ? " " : "", flags & names[i].bit ? names[i].set : names[i].clear);
+}
+
+/** One line of U: the address, the bytes, the instruction; the address after it. */
+static uint64_t unassemble_one(uint64_t address)
+{
+    uint8_t         code[X86_MAX_LENGTH];
+    size_t          n = read_memory(address, code, sizeof(code));
+    x86_instruction in;
+
+    if(!n)
+    {
+        printf("%016llX ??\n", (unsigned long long)address);
+        return address + 1;
+    }
+
+    x86_decode(code, n, address, 64, &in);
+
+    char bytes[40] = "";
+
+    for(unsigned i = 0; i < in.length && i < 10; i++)
+        snprintf(bytes + strlen(bytes), sizeof(bytes) - strlen(bytes), "%02X", code[i]);
+
+    printf("%016llX %-20s %s", (unsigned long long)address, bytes, in.text);
+
+    // The memory operand's value, as DEBUG shows it for the next instruction.
+    return address + in.length;
+}
+
+// The general registers' slots are in the order RAX, RBX, RCX, RDX, RSI, RDI, RBP, RSP, R8...: the decoder numbers
+// them RAX, RCX, RDX, RBX, RSP, RBP, RSI, RDI, R8... Map one to the other for the memory operand above.
+static int decoder_to_slot(int number)
+{
+    static const int map[16] = {0, 2, 3, 1, 7, 6, 4, 5, 8, 9, 10, 11, 12, 13, 14, 15};
+
+    return number >= 0 && number < 16 ? map[number] : number;
+}
+
+static void show_registers(void)
+{
+    for(int i = 0; i < 16; i++)
+        printf("%s%-3s=%016llX%s", i % 4 ? "  " : "", register_names[i], (unsigned long long)*register_slot(i),
+               i % 4 == 3 ? "\n" : "");
+
+    printf("RIP=%016llX  ", (unsigned long long)dbg.registers.rip);
+    show_flags(dbg.registers.rflags);
+    printf("\n");
+
+    uint8_t         code[X86_MAX_LENGTH];
+    size_t          n = read_memory(dbg.registers.rip, code, sizeof(code));
+    x86_instruction in;
+
+    unassemble_one(dbg.registers.rip);
+
+    // The value of the memory operand the next instruction uses.
+    if(n)
+    {
+        x86_decode(code, n, dbg.registers.rip, 64, &in);
+
+        if(in.valid && in.memory.present && in.memory.size && in.memory.size <= 8 && in.memory.segment < 4)
+        {
+            uint64_t address = in.memory.rip ? in.memory.address : (uint64_t)in.memory.displacement;
+
+            if(!in.memory.rip)
+            {
+                if(in.memory.base >= 0 && in.memory.base < 16)
+                    address += *register_slot(decoder_to_slot(in.memory.base));
+                if(in.memory.index >= 0) address += *register_slot(decoder_to_slot(in.memory.index)) * in.memory.scale;
+            }
+
+            uint64_t value = 0;
+
+            if(read_memory(address, &value, in.memory.size) == in.memory.size)
+                printf("  [%016llX]=%0*llX", (unsigned long long)address, in.memory.size * 2,
+                       (unsigned long long)value);
+        }
+    }
+
+    printf("\n");
+    dbg.unassemble_at = dbg.registers.rip;
+}
+
+// ----- Running
+
+/** Makes sure there is a program to run: the empty one, running the work area's code, when none was loaded. */
+static bool ensure_program(void)
+{
+    if(dbg.running) return true;
+
+    dos64_debug_registers registers;
+
+    if(dos64_debug_load(NULL, dbg.arguments, &registers) < 0)
+    {
+        printf("Cannot make a program to run the code in\n");
+        return false;
+    }
+
+    // The empty program's stack, the work area's offset 100h.
+    uint64_t rip = dbg.registers.rip ? dbg.registers.rip : (uint64_t)dbg.work + LOAD_OFFSET;
+
+    registers.rip     = rip;
+    registers.rflags  = dbg.registers.rflags ? dbg.registers.rflags : 0x202;
+    dbg.registers.rsp = registers.rsp;
+    dbg.running       = true;
+    dbg.executable    = false;
+
+    // The other registers stay as the user set them.
+    dbg.registers.rip    = registers.rip;
+    dbg.registers.rflags = registers.rflags;
+    return true;
+}
+
+/** Runs until a stop: one step, or to the breakpoints. True when the program is still there. */
+static bool run(bool step, const uint64_t *breaks, int count)
+{
+    if(!ensure_program()) return false;
+
+    uint8_t saved[MAX_BREAKS];
+    bool    placed[MAX_BREAKS] = {false};
+
+    for(int i = 0; i < count; i++)
+    {
+        static const uint8_t int3 = 0xCC;
+
+        if(read_memory(breaks[i], &saved[i], 1) == 1 && write_memory(breaks[i], &int3, 1)) placed[i] = true;
+    }
+
+    dos64_debug_event event;
+    int64_t           kind = dos64_debug_run(&dbg.registers, step ? DOS64_DEBUG_STEP : 0, &event);
+
+    // The breakpoints come out again, and a stop at one of them is before its INT 3.
+    for(int i = 0; i < count; i++)
+        if(placed[i])
+        {
+            write_memory(breaks[i], &saved[i], 1);
+
+            if(kind == DOS64_DEBUG_EVENT_BREAKPOINT && dbg.registers.rip - 1 == breaks[i]) dbg.registers.rip--;
+        }
+
+    if(kind == DOS64_DEBUG_EVENT_ENDED)
+    {
+        unsigned ending = (unsigned)(event.exit_code >> 8 & 0xFF);
+
+        if(ending == DOS64_ENDED_NORMALLY)
+            printf("\nProgram terminated normally (%u)\n", (unsigned)(event.exit_code & 0xFF));
+        else if(ending == DOS64_ENDED_CTRL_C)
+            printf("\nProgram terminated by Ctrl-C\n");
+        else if(ending == DOS64_ENDED_RESIDENT)
+            printf("\nProgram terminated and stayed resident\n");
+        else
+            printf("\nProgram terminated (%u)\n", ending);
+
+        dbg.running       = false;
+        dbg.executable    = false;
+        dbg.registers.rip = 0;
+        return false;
+    }
+
+    if(kind == DOS64_DEBUG_EVENT_EXCEPTION)
+    {
+        printf("Exception %02X", event.vector);
+
+        if(event.vector == 14)
+            printf(" (page fault at %016llX, error %llX)", (unsigned long long)event.address,
+                   (unsigned long long)event.error_code);
+        else if(event.vector == 13)
+            printf(" (general protection, error %llX)", (unsigned long long)event.error_code);
+        else if(event.vector == 6)
+            printf(" (invalid opcode)");
+        else if(event.vector == 0)
+            printf(" (divide error)");
+
+        printf("\n");
+    }
+    else if(kind < 0)
+    {
+        printf("Cannot run the program\n");
+        return false;
+    }
+
+    return true;
+}
+
+/** The next instruction, for P: its length and whether P steps over it. */
+static bool steps_over(uint64_t address, uint64_t *next)
+{
+    uint8_t         code[X86_MAX_LENGTH];
+    size_t          n = read_memory(address, code, sizeof(code));
+    x86_instruction in;
+
+    if(!n) return false;
+
+    x86_decode(code, n, address, 64, &in);
+    *next = address + in.length;
+
+    return in.flow == X86_FLOW_CALL || in.flow == X86_FLOW_INTERRUPT || in.flow == X86_FLOW_REPEAT ||
+           !strncmp(in.text, "LOOP", 4);
+}
+
+/** "=address" before G, P and T's other arguments. */
+static bool start_address(const char **p)
+{
+    const char *s = skip(*p);
+
+    if(*s != '=') return true;
+
+    s++;
+
+    uint64_t address;
+
+    if(!parse_address(&s, &address)) return false;
+
+    dbg.registers.rip = address;
+    *p                = s;
+    return true;
+}
+
+// ----- Commands
+
+/**
+ * A jump or call's target below 10000h is an offset in the work area, as other addresses are: it is written out as
+ * the address it is for the assembler.
+ */
+static void target_in_work_area(const char *line, char *out, size_t size)
+{
+    const char *p = skip(line);
+    size_t      n = strcspn(p, " \t");
+    char        mnemonic[16];
+
+    snprintf(out, size, "%s", line);
+    snprintf(mnemonic, sizeof(mnemonic), "%.*s", (int)(n < 15 ? n : 15), p);
+
+    for(char *c = mnemonic; *c; c++) *c = (char)toupper((unsigned char)*c);
+
+    if(mnemonic[0] != 'J' && strncmp(mnemonic, "CALL", 4) && strncmp(mnemonic, "LOOP", 4)) return;
+
+    const char *operand = skip(p + n);
+
+    // SHORT and NEAR stay; the number after them is the target.
+    char prefix[16] = "";
+
+    if(!strncasecmp(operand, "SHORT ", 6) || !strncasecmp(operand, "NEAR ", 5))
+    {
+        size_t k = (size_t)(strchr(operand, ' ') - operand) + 1;
+
+        snprintf(prefix, sizeof(prefix), "%.*s", (int)k, operand);
+        operand = skip(operand + k);
+    }
+
+    uint64_t    value;
+    const char *end = operand;
+
+    if(!number(&end, &value) || !at_end(end) || value >= WORK_SIZE) return;
+
+    snprintf(out, size, "%s %s%llX", mnemonic, prefix, (unsigned long long)(value + (uint64_t)dbg.work));
+}
+
+static bool command_assemble(const char *args)
+{
+    uint64_t address = dbg.assemble_at;
+
+    if(!at_end(args) && !parse_address(&args, &address)) return false;
+
+    // One instruction a line, until an empty one.
+    for(;;)
+    {
+        char line[LINE_SIZE];
+
+        printf("%016llX ", (unsigned long long)address);
+        fflush(stdout);
+
+        if(!fgets(line, sizeof(line), stdin)) break;
+
+        line[strcspn(line, "\r\n")] = '\0';
+
+        if(!*skip(line)) break;
+
+        uint8_t     bytes[256];
+        const char *error;
+        char        text[LINE_SIZE];
+
+        target_in_work_area(line, text, sizeof(text));
+
+        size_t n = x86_assemble(text, address, 64, bytes, sizeof(bytes), &error);
+
+        if(!n || !write_memory(address, bytes, n))
+        {
+            // The line was typed after the address and a blank.
+            printf("%*s^ Error\n", 17, "");
+            continue;
+        }
+
+        address += n;
+    }
+
+    dbg.assemble_at = address;
+    return true;
+}
+
+static bool command_compare(const char *args)
+{
+    uint64_t start, count, other;
+
+    if(!range(&args, &start, &count, 0, 0) || !count || !parse_address(&args, &other) || !at_end(args)) return false;
+
+    for(uint64_t i = 0; i < count; i++)
+    {
+        uint8_t a = 0, b = 0;
+
+        read_memory(start + i, &a, 1);
+        read_memory(other + i, &b, 1);
+
+        if(a != b)
+            printf("%016llX  %02X  %02X  %016llX\n", (unsigned long long)(start + i), a, b,
+                   (unsigned long long)(other + i));
+    }
+
+    return true;
+}
+
+static bool command_dump(const char *args)
+{
+    uint64_t start, count;
+
+    if(!range(&args, &start, &count, dbg.dump_at, 0x80) || !at_end(args)) return false;
+
+    // Lines of 16 bytes on 16-byte boundaries, with the characters on the right.
+    uint64_t end = start + count;
+
+    for(uint64_t line = start & ~15ULL; line < end; line += 16)
+    {
+        uint8_t bytes[16];
+        size_t  have = read_memory(line, bytes, 16);
+        char    text[17];
+
+        printf("%016llX ", (unsigned long long)line);
+
+        for(int i = 0; i < 16; i++)
+        {
+            uint64_t at = line + (uint64_t)i;
+
+            text[i] = ' ';
+
+            if(at < start || at >= end)
+                printf("   ");
+            else if((size_t)i >= have)
+            {
+                printf(" ??");
+                text[i] = '?';
+            }
+            else
+            {
+                printf("%c%02X", i == 8 ? '-' : ' ', bytes[i]);
+                text[i] = bytes[i] >= 0x20 && bytes[i] < 0x7F ? (char)bytes[i] : '.';
+            }
+        }
+
+        text[16] = '\0';
+        printf("   %s\n", text);
+    }
+
+    dbg.dump_at = end;
+    return true;
+}
+
+static bool command_enter(const char *args)
+{
+    uint64_t address;
+
+    if(!parse_address(&args, &address)) return false;
+
+    // With a list: written at once.
+    if(!at_end(args))
+    {
+        uint8_t bytes[LINE_SIZE];
+        size_t  count;
+
+        if(!list(&args, bytes, sizeof(bytes), &count)) return false;
+
+        write_memory(address, bytes, count);
+        return true;
+    }
+
+    // Without one: each byte shown, and replaced by what is typed; - goes back, an empty line ends.
+    for(;;)
+    {
+        uint8_t old = 0;
+        char    line[LINE_SIZE];
+
+        if(read_memory(address, &old, 1) != 1)
+        {
+            printf("%016llX  ??\n", (unsigned long long)address);
+            return true;
+        }
+
+        printf("%016llX  %02X.", (unsigned long long)address, old);
+        fflush(stdout);
+
+        if(!fgets(line, sizeof(line), stdin)) return true;
+
+        line[strcspn(line, "\r\n")] = '\0';
+
+        const char *p = skip(line);
+
+        if(!*p) return true;
+
+        while(*p)
+        {
+            uint64_t value;
+
+            if(*p == '-')
+            {
+                address--;
+                p = skip(p + 1);
+                continue;
+            }
+
+            if(!number(&p, &value) || value > 0xFF)
+            {
+                printf("        ^ Error\n");
+                break;
+            }
+
+            uint8_t byte = (uint8_t)value;
+
+            write_memory(address++, &byte, 1);
+            p = skip(p);
+        }
+    }
+}
+
+static bool command_fill(const char *args)
+{
+    uint64_t start, count;
+    uint8_t  pattern[LINE_SIZE];
+    size_t   n;
+
+    if(!range(&args, &start, &count, 0, 0) || !count || !list(&args, pattern, sizeof(pattern), &n)) return false;
+
+    for(uint64_t i = 0; i < count; i++) write_memory(start + i, &pattern[i % n], 1);
+
+    return true;
+}
+
+static bool command_go(const char *args, bool step, bool proceed)
+{
+    if(!start_address(&args)) return false;
+
+    if(!step)
+    {
+        uint64_t breaks[MAX_BREAKS];
+        int      count = 0;
+
+        while(!at_end(args))
+        {
+            if(count >= MAX_BREAKS || !parse_address(&args, &breaks[count])) return false;
+
+            count++;
+        }
+
+        if(run(false, breaks, count)) show_registers();
+
+        return true;
+    }
+
+    // T and P: a number of instructions.
+    uint64_t times = 1;
+
+    if(!at_end(args) && (!number(&args, &times) || !times || !at_end(args))) return false;
+
+    for(uint64_t i = 0; i < times; i++)
+    {
+        uint64_t next;
+        bool     alive;
+
+        if(proceed && steps_over(dbg.registers.rip, &next))
+            alive = run(false, &next, 1);
+        else
+            alive = run(true, NULL, 0);
+
+        if(!alive) break;
+
+        show_registers();
+    }
+
+    return true;
+}
+
+static bool command_hex(const char *args)
+{
+    uint64_t a, b;
+
+    if(!number(&args, &a) || !number(&args, &b) || !at_end(args)) return false;
+
+    printf("%016llX  %016llX\n", (unsigned long long)(a + b), (unsigned long long)(a - b));
+    return true;
+}
+
+static bool command_port(const char *args, bool output)
+{
+    uint64_t port, value = 0;
+
+    if(!number(&args, &port) || port > 0xFFFF) return false;
+    if(output && (!number(&args, &value) || value > 0xFF)) return false;
+    if(!at_end(args)) return false;
+
+    int64_t result = dos64_debug_port((uint16_t)port, 1, (uint32_t)value, output);
+
+    if(!output) printf("%02X\n", (unsigned)(result & 0xFF));
+
+    return true;
+}
+
+static bool command_move(const char *args)
+{
+    uint64_t start, count, to;
+
+    if(!range(&args, &start, &count, 0, 0) || !count || !parse_address(&args, &to) || !at_end(args)) return false;
+
+    uint8_t *copy = malloc(count);
+
+    if(!copy)
+    {
+        printf("Insufficient memory\n");
+        return true;
+    }
+
+    size_t have = read_memory(start, copy, count);
+
+    write_memory(to, copy, have);
+    free(copy);
+    return true;
+}
+
+static bool command_name(const char *args)
+{
+    const char *p = skip(args);
+    size_t      n = strcspn(p, " \t");
+
+    snprintf(dbg.name, sizeof(dbg.name), "%.*s", (int)n, p);
+    snprintf(dbg.arguments, sizeof(dbg.arguments), "%s", p);
+    return true;
+}
+
+/** Whether a file is a DOS64 program: an MZ header leading to a PE32+ for AMD64. */
+static bool is_program(const uint8_t *data, size_t size)
+{
+    if(size < 0x40 || data[0] != 'M' || data[1] != 'Z') return false;
+
+    uint32_t pe = (uint32_t)(data[0x3C] | data[0x3D] << 8 | data[0x3E] << 16 | (uint32_t)data[0x3F] << 24);
+
+    return pe + 6 < size && !memcmp(data + pe, "PE\0\0", 4) && data[pe + 4] == 0x64 && data[pe + 5] == 0x86;
+}
+
+/** Absolute sectors, for L and W with a drive: drive 0 is A:. */
+static bool sectors(uint64_t address, const char **args, bool write)
+{
+    uint64_t drive, first, count;
+
+    if(!number(args, &drive) || !number(args, &first) || !number(args, &count) || !at_end(*args) || !count)
+        return false;
+
+    dos64_disk_info info;
+    int             number_ = (int)drive + 1;
+
+    if(dos64_ioctl(number_, DOS64_IOCTL_DISK_INFO, (uint64_t)&info) < 0)
+    {
+        printf("Invalid drive specification\n");
+        return true;
+    }
+
+    size_t   bytes  = (size_t)(count * info.sector_size);
+    uint8_t *buffer = malloc(bytes);
+
+    if(!buffer)
+    {
+        printf("Insufficient memory\n");
+        return true;
+    }
+
+    dos64_sector_request request = {.sector = first, .count = (uint32_t)count, .buffer = buffer};
+    bool                 ok;
+
+    if(write)
+    {
+        // Writing a volume's sectors needs it locked.
+        read_memory(address, buffer, bytes);
+        ok = dos64_ioctl(number_, DOS64_IOCTL_LOCK_VOLUME, 0) >= 0 &&
+             dos64_ioctl(number_, DOS64_IOCTL_WRITE_SECTORS, (uint64_t)&request) >= 0;
+        dos64_ioctl(number_, DOS64_IOCTL_UNLOCK_VOLUME, 0);
+    }
+    else
+    {
+        ok = dos64_ioctl(number_, DOS64_IOCTL_READ_SECTORS, (uint64_t)&request) >= 0;
+
+        if(ok) write_memory(address, buffer, bytes);
+    }
+
+    free(buffer);
+
+    if(!ok) printf("Disk error %s drive %c\n", write ? "writing" : "reading", (int)('A' + drive));
+
+    return true;
+}
+
+static void load_file(uint64_t address)
+{
+    FILE *file = dbg.name[0] ? fopen(dbg.name, "rb") : NULL;
+
+    if(!file)
+    {
+        printf(dbg.name[0] ? "File not found\n" : "File name must be specified\n");
+        return;
+    }
+
+    fseek(file, 0, SEEK_END);
+
+    long size = ftell(file);
+
+    fseek(file, 0, SEEK_SET);
+
+    uint8_t *data = size > 0 ? malloc((size_t)size) : NULL;
+    size_t   have = data ? fread(data, 1, (size_t)size, file) : 0;
+
+    fclose(file);
+
+    if(data && is_program(data, have))
+    {
+        free(data);
+
+        // A program is loaded stopped at its entry, in a program of its own.
+        if(dbg.running) dos64_debug_end();
+
+        const char *rest = dbg.arguments + strcspn(dbg.arguments, " \t");
+
+        if(dos64_debug_load(dbg.name, rest, &dbg.registers) < 0)
+        {
+            printf("Cannot load %s\n", dbg.name);
+            dbg.running = false;
+            return;
+        }
+
+        dbg.running       = true;
+        dbg.executable    = true;
+        dbg.unassemble_at = dbg.assemble_at = dbg.registers.rip;
+        return;
+    }
+
+    // Any other file goes into memory, its size in RCX, as DEBUG gave it in BX:CX.
+    if(have) write_memory(address, data, have);
+
+    free(data);
+    dbg.registers.rcx = have;
+}
+
+static bool command_load(const char *args, bool write)
+{
+    uint64_t address = (uint64_t)dbg.work + LOAD_OFFSET;
+
+    if(!at_end(args))
+    {
+        if(!parse_address(&args, &address)) return false;
+
+        if(!at_end(args)) return sectors(address, &args, write);
+    }
+
+    if(!write)
+    {
+        load_file(address);
+        return true;
+    }
+
+    if(dbg.executable)
+    {
+        printf("EXE and HEX files cannot be written\n");
+        return true;
+    }
+
+    if(!dbg.name[0])
+    {
+        printf("File name must be specified\n");
+        return true;
+    }
+
+    uint64_t bytes = dbg.registers.rcx;
+    uint8_t *data  = malloc(bytes ? bytes : 1);
+    FILE    *file  = data ? fopen(dbg.name, "wb") : NULL;
+
+    if(!file)
+    {
+        free(data);
+        printf("Access denied\n");
+        return true;
+    }
+
+    size_t have = read_memory(address, data, bytes);
+
+    printf("Writing %016llX bytes\n", (unsigned long long)have);
+
+    if(fwrite(data, 1, have, file) != have) printf("Disk full\n");
+
+    fclose(file);
+    free(data);
+    return true;
+}
+
+static bool command_register(const char *args)
+{
+    const char *p = skip(args);
+
+    if(!*p)
+    {
+        show_registers();
+        return true;
+    }
+
+    char name[8];
+    int  n = 0;
+
+    while(isalnum((unsigned char)*p) && n < 7) name[n++] = (char)toupper((unsigned char)*p++);
+
+    name[n] = '\0';
+
+    if(!at_end(p)) return false;
+
+    char line[LINE_SIZE];
+
+    // F: the flags, by MS-DOS DEBUG's names.
+    if(!strcmp(name, "F"))
+    {
+        show_flags(dbg.registers.rflags);
+        printf("  -");
+        fflush(stdout);
+
+        if(!fgets(line, sizeof(line), stdin)) return true;
+
+        static const struct
+        {
+            const char *name;
+            uint64_t    bit;
+            bool        set;
+        } flags[] = {
+            {"OV", 0x800,  true},
+            {"NV", 0x800, false},
+            {"DN", 0x400,  true},
+            {"UP", 0x400, false},
+            {"EI", 0x200,  true},
+            {"DI", 0x200, false},
+            {"NG", 0x080,  true},
+            {"PL", 0x080, false},
+            {"ZR", 0x040,  true},
+            {"NZ", 0x040, false},
+            {"AC", 0x010,  true},
+            {"NA", 0x010, false},
+            {"PE", 0x004,  true},
+            {"PO", 0x004, false},
+            {"CY", 0x001,  true},
+            {"NC", 0x001, false},
+        };
+
+        for(char *t = strtok(line, " \t\r\n,"); t; t = strtok(NULL, " \t\r\n,"))
+        {
+            bool found = false;
+
+            for(unsigned i = 0; i < sizeof(flags) / sizeof(flags[0]) && !found; i++)
+                if(!strcasecmp(t, flags[i].name))
+                {
+                    found = true;
+
+                    if(flags[i].set)
+                        dbg.registers.rflags |= flags[i].bit;
+                    else
+                        dbg.registers.rflags &= ~flags[i].bit;
+                }
+
+            if(!found)
+            {
+                printf("Bad flag\n");
+                break;
+            }
+        }
+
+        return true;
+    }
+
+    int index = -1;
+
+    for(int i = 0; i < 18; i++)
+        if(!strcmp(name, register_names[i])) index = i;
+
+    if(!strcmp(name, "RFLAGS")) index = 17;
+
+    if(index < 0)
+    {
+        printf("Bad register name\n");
+        return true;
+    }
+
+    printf("%s %016llX\n:", register_names[index], (unsigned long long)*register_slot(index));
+    fflush(stdout);
+
+    if(!fgets(line, sizeof(line), stdin)) return true;
+
+    const char *q = line;
+    uint64_t    value;
+
+    if(!*skip(q) || *skip(q) == '\r' || *skip(q) == '\n') return true;
+
+    if(!number(&q, &value) || (*skip(q) && *skip(q) != '\r' && *skip(q) != '\n'))
+    {
+        printf(" ^ Error\n");
+        return true;
+    }
+
+    *register_slot(index) = value;
+    return true;
+}
+
+static bool command_search(const char *args)
+{
+    uint64_t start, count;
+    uint8_t  pattern[LINE_SIZE];
+    size_t   n;
+
+    if(!range(&args, &start, &count, 0, 0) || !count || !list(&args, pattern, sizeof(pattern), &n)) return false;
+
+    for(uint64_t i = 0; i + n <= count; i++)
+    {
+        uint8_t here[LINE_SIZE];
+
+        if(read_memory(start + i, here, n) == n && !memcmp(here, pattern, n))
+            printf("%016llX\n", (unsigned long long)(start + i));
+    }
+
+    return true;
+}
+
+static bool command_unassemble(const char *args)
+{
+    uint64_t start, count;
+
+    if(!range(&args, &start, &count, dbg.unassemble_at, 0x20) || !at_end(args)) return false;
+
+    uint64_t address = start;
+
+    while(address < start + count)
+    {
+        address = unassemble_one(address);
+        printf("\n");
+    }
+
+    dbg.unassemble_at = address;
+    return true;
+}
+
+static void help(void)
+{
+    printf("assemble     A [address]\n"
+           "compare      C range address\n"
+           "dump         D [range]\n"
+           "enter        E address [list]\n"
+           "fill         F range list\n"
+           "go           G [=address] [addresses]\n"
+           "hex          H value1 value2\n"
+           "input        I port\n"
+           "load         L [address] [drive] [firstsector] [number]\n"
+           "move         M range address\n"
+           "name         N [pathname] [arglist]\n"
+           "output       O port byte\n"
+           "proceed      P [=address] [number]\n"
+           "quit         Q\n"
+           "register     R [register]\n"
+           "search       S range list\n"
+           "trace        T [=address] [number]\n"
+           "unassemble   U [range]\n"
+           "write        W [address] [drive] [firstsector] [number]\n"
+           "allocate expanded memory        XA [#pages]\n"
+           "deallocate expanded memory      XD [handle]\n"
+           "map expanded memory pages       XM [Lpage] [Ppage] [handle]\n"
+           "display expanded memory status  XS\n");
+}
+
+static void execute(const char *line)
+{
+    const char *p = skip(line);
+
+    if(!*p) return;
+
+    char        letter = (char)toupper((unsigned char)*p);
+    const char *args   = p + 1;
+    bool        ok     = true;
+
+    switch(letter)
+    {
+        case 'A':
+            ok = command_assemble(args);
+            break;
+        case 'C':
+            ok = command_compare(args);
+            break;
+        case 'D':
+            ok = command_dump(args);
+            break;
+        case 'E':
+            ok = command_enter(args);
+            break;
+        case 'F':
+            ok = command_fill(args);
+            break;
+        case 'G':
+            ok = command_go(args, false, false);
+            break;
+        case 'H':
+            ok = command_hex(args);
+            break;
+        case 'I':
+            ok = command_port(args, false);
+            break;
+        case 'L':
+            ok = command_load(args, false);
+            break;
+        case 'M':
+            ok = command_move(args);
+            break;
+        case 'N':
+            ok = command_name(args);
+            break;
+        case 'O':
+            ok = command_port(args, true);
+            break;
+        case 'P':
+            ok = command_go(args, true, true);
+            break;
+        case 'Q':
+            dbg.quit = at_end(args);
+            ok       = dbg.quit;
+            break;
+        case 'R':
+            ok = command_register(args);
+            break;
+        case 'S':
+            ok = command_search(args);
+            break;
+        case 'T':
+            ok = command_go(args, true, false);
+            break;
+        case 'U':
+            ok = command_unassemble(args);
+            break;
+        case 'W':
+            ok = command_load(args, true);
+            break;
+        case 'X':
+            // DOS64 has no expanded memory.
+            if(strchr("ADMS", toupper((unsigned char)*args)))
+                printf("EMS not installed\n");
+            else
+                ok = false;
+
+            break;
+        case '?':
+            help();
+            break;
+        default:
+            ok = false;
+            break;
+    }
+
+    if(!ok) error_at(line, p);
+}
+
+int main(int argc, char **argv)
+{
+    if(argc > 1 && !strcmp(argv[1], "/?"))
+    {
+        printf("Runs Debug, a program testing and editing tool.\n\n"
+               "DEBUG [[drive:][path]filename [testfile-parameters]]\n\n"
+               "  [drive:][path]filename  Specifies the file you want to test.\n"
+               "  testfile-parameters     Specifies command-line information required by\n"
+               "                          the file you want to test.\n\n"
+               "After Debug starts, type ? to display a list of debugging commands.\n");
+        return 0;
+    }
+
+    dbg.work = dos64_allocate(WORK_SIZE, DOS64_MEMORY_EXECUTE | DOS64_MEMORY_ZERO);
+
+    if(!dbg.work)
+    {
+        printf("Insufficient memory\n");
+        return 1;
+    }
+
+    uint64_t origin      = (uint64_t)dbg.work + LOAD_OFFSET;
+    dbg.dump_at          = origin;
+    dbg.unassemble_at    = origin;
+    dbg.assemble_at      = origin;
+    dbg.registers.rip    = origin;
+    dbg.registers.rflags = 0x202;
+
+    // The file named on the command line, with its parameters.
+    if(argc > 1)
+    {
+        char line[LINE_SIZE] = "";
+
+        for(int i = 1; i < argc; i++)
+            snprintf(line + strlen(line), sizeof(line) - strlen(line), "%s%s", i > 1 ? " " : "", argv[i]);
+
+        command_name(line);
+        load_file(origin);
+    }
+
+    char line[LINE_SIZE];
+
+    while(!dbg.quit)
+    {
+        printf("-");
+        fflush(stdout);
+
+        if(!fgets(line, sizeof(line), stdin)) break;
+
+        line[strcspn(line, "\r\n")] = '\0';
+        execute(line);
+    }
+
+    if(dbg.running) dos64_debug_end();
+
+    return 0;
+}

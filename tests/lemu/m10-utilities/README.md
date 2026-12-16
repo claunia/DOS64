@@ -517,3 +517,18 @@ batch file, since COMMAND passes a line's bytes on unchanged; output is redirect
    on the host `od -c` shows `303 251 303 250`; `TYPE T.TXT` shows `éè` again, in 437 or 850.
 7. **TUI programs.** In `EDIT`, the keys 2, 7, 9 with KEYB FR type `éèç`, as before: lib/tui reads the console in the
    code page while its screen is open.
+
+## DEBUG
+
+1. **Code in the work area.** `C:\DOS64\DEBUG` gives the `-` prompt. `A 100`, then `MOV RCX,3`, `DEC RCX`, `JNZ 107`
+   and `INT3` and an empty line, assembles a loop: each line's address is shown before it. `U 100 L D` lists it back,
+   with its bytes. `G` runs it to the INT 3: the registers show RCX 0 and ZR, and the next instruction. `T =100`
+   runs the first instruction again; `P 3` three more, each with the registers.
+2. **Memory.** `F 200 L 10 41 42` fills, `D 200 L 20` shows `ABAB...` with the characters on the right, `S 200 L 20
+   41 42` lists every place, `E 300 90 90` writes two NOPs that `U 300 L 2` shows, `M 200 L 4 400` copies, `C`
+   compares, `H 10 4` gives `14` and `C`, `R RAX` asks for a new value with `:`.
+3. **Files and disks.** `N C:\DBGOUT.BIN`, `R RCX` to 10, then `W 200` writes 16 bytes; `L 500` loads them back.
+   `L 600 2 0 1` reads drive C:'s first sector, which `D 7F0 L 10` shows ending in `55 AA`.
+4. **A program.** `N C:\SAMPLES\HELLO.EXE` and `L` load it stopped at its entry: `R` shows RIP there and `PUSH RBP`.
+   `G` runs it: it prints its lines, then `Program terminated normally (0)`. `XS` says `EMS not installed`, a wrong
+   command puts `^ Error` under it, and `Q` leaves.

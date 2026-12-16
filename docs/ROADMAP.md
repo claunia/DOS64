@@ -349,7 +349,7 @@ procedure in [FreeDOS-based programs](#freedos-based-programs). This applies to 
 - [x] `DEBUG`: the assembler for its `A` command, from the same tables
 - [x] `DEBUG`: kernel support for debugging a program: loading it stopped, running and single-stepping it, breakpoints,
       its registers and memory, port I/O
-- [ ] `DEBUG`: the 64-bit native debugger, with MS-DOS DEBUG's commands
+- [x] `DEBUG`: the 64-bit native debugger, with MS-DOS DEBUG's commands
 - [ ] `DEBUG`: 16-bit mode through the VDM CPU core (after M12)
 - [ ] `DEBUG`: the rest of SSE3 to SSE4.2, and AVX and AVX2 (VEX), in the disassembler and the assembler
 - [x] `SUBST`: SUBST drives in the kernel, seen by every program, refused by the disk utilities (D044)
