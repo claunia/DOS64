@@ -155,6 +155,14 @@ static void split_name(chkdsk_job *job, const char *spec)
     snprintf(job->directory, sizeof(job->directory), "%s", cwd[0] ? cwd : "\\");
 }
 
+/** True when @p drive (1 for A:) is a SUBST drive: a directory of another drive, not a volume. */
+static bool substituted(int drive)
+{
+    dos64_drive_info info;
+
+    return dos64_get_drive_info(drive, &info) >= 0 && (info.flags & DOS64_DRIVE_FLAG_SUBST);
+}
+
 int main(int argc, char **argv)
 {
     chkdsk_job  job  = {0};
@@ -203,6 +211,12 @@ int main(int argc, char **argv)
     if(fix) printf("CHKDSK does not repair disks: run SCANDISK %c: to correct the errors it finds.\n\n", job.letter);
 
     dos64_disk_info info;
+
+    if(substituted(job.drive))
+    {
+        printf("Cannot CHKDSK a SUBSTed or ASSIGNed drive\n");
+        return 1;
+    }
 
     if(dos64_ioctl(job.drive, DOS64_IOCTL_DISK_INFO, (uint64_t)&info) < 0)
     {
