@@ -143,14 +143,7 @@ static void decode_time(const uint8_t *p, fs_time *t)
 
 /** Converts bytes in the code page to UTF-8. */
 static void bytes_to_text(const iso_volume *v, const uint8_t *in, size_t length, char *out, size_t size)
-{
-    size_t n = 0;
-
-    for(size_t i = 0; i < length && n + 4 < size; i++)
-        n += nls_utf8_encode(nls_byte_to_unicode(v->common.device.codepage, in[i]), out + n);
-
-    out[n] = '\0';
-}
+{ nls_codepage_to_utf8(v->common.device.codepage, (const char *)in, length, out, size); }
 
 /** The name of a directory record: "." and ".." for the special ones, otherwise without version and trailing dot. */
 static void record_name(const iso_volume *v, const uint8_t *r, char *out, size_t size)

@@ -21,6 +21,9 @@
  * @brief Unit tests for short names in the active code page and its changes (D052).
  */
 
+#include <cstring>
+#include <fstream>
+#include <iterator>
 #include <string>
 #include <vector>
 
@@ -298,4 +301,54 @@ TEST(CodePage, ExfatShortNamesWrittenInAnotherCodePage)
     EXPECT_EQ(v.short_of("\\" YEN "2.TXT"), YEN "2.TXT");
     ASSERT_EQ(v.check(437), FS_OK);
     EXPECT_EQ(v.report.errors, 0u) << (v.problems.empty() ? "" : v.problems[0]);
+}
+
+TEST(CodePage, DoubleByteShortNames)
+{
+    // The pairs of code page 932, from the build's DBCS.SYS, for lib/fs (D056).
+    std::ifstream         in(DOS64_DBCS_SYS, std::ios::binary);
+    std::vector<uint8_t>  bytes(std::istreambuf_iterator<char>(in), {});
+    std::vector<uint16_t> file((bytes.size() + 1) / 2);
+    nls_dbcs              cp932{};
+
+    std::memcpy(file.data(), bytes.data(), bytes.size());
+    ASSERT_TRUE(nls_dbcs_find(file.data(), bytes.size(), 932, &cp932));
+    nls_dbcs_register(932, &cp932);
+
+    Volume v(false, 932);
+
+    // 8.3 names of pairs are short names alone; longer ones get aliases of whole characters.
+    v.create(v.root, "日本.TXT");
+    v.create(v.root, "餌.TXT");
+    v.create(v.root, "日本語のファイル.txt");
+    EXPECT_EQ(v.short_of("\\日本.TXT"), "日本.TXT");
+    EXPECT_EQ(v.short_of("\\日本.txt"), "日本.TXT");
+    EXPECT_EQ(v.short_of("\\餌.TXT"), "餌.TXT") << "its trail byte is a lower case a";
+    EXPECT_EQ(v.short_of("\\日本語のファイル.txt"), "日本語~1.TXT");
+    EXPECT_EQ(v.short_of("\\日本語~1.TXT"), "日本語~1.TXT");
+
+    // A label of pairs.
+    fs_volume_info info;
+
+    ASSERT_EQ(v.volume->driver->set_label(v.volume, "日本語"), FS_OK);
+    ASSERT_EQ(v.volume->driver->info(v.volume, &info), FS_OK);
+    EXPECT_STREQ(info.label, "日本語");
+
+    ASSERT_EQ(v.check(932), FS_OK);
+    EXPECT_EQ(v.report.errors, 0u) << (v.problems.empty() ? "" : v.problems[0]);
+    EXPECT_STREQ(v.report.label, "日本語");
+
+    // The current directory's path follows a change to 437 by its bytes, and back.
+    v.create(v.root, "漢字", FS_ATTR_DIRECTORY);
+
+    char path[FS_PATH_MAX], back[FS_PATH_MAX];
+
+    fs_set_codepage(v.volume, cp(437));
+    ASSERT_EQ(fs_walk_recode(v.volume, cp(932), "\\漢字", path, sizeof(path)), FS_OK);
+    EXPECT_STRNE(path, "\\漢字");
+    fs_set_codepage(v.volume, cp(932));
+    ASSERT_EQ(fs_walk_recode(v.volume, cp(437), path, back, sizeof(back)), FS_OK);
+    EXPECT_STREQ(back, "\\漢字");
+
+    nls_dbcs_register(932, nullptr);
 }

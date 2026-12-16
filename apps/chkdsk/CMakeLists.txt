@@ -29,6 +29,7 @@ add_executable(chkdsk
     "${lib}/fs/src/check.c"
     "${lib}/fs/src/names.c"
     "${lib}/nls/src/codepages.c"
+    "${lib}/nls/src/dbcs.c"
     "${lib}/nls/src/nls.c")
 target_include_directories(chkdsk PRIVATE "${lib}/base/include" "${lib}/fs/include" "${lib}/nls/include")
 target_compile_options(chkdsk PRIVATE -Wall -Wextra)

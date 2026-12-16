@@ -37,6 +37,7 @@ add_executable(format
     "${lib}/fs/src/names.c"
     "${lib}/fs/src/path.c"
     "${lib}/nls/src/codepages.c"
+    "${lib}/nls/src/dbcs.c"
     "${lib}/nls/src/nls.c")
 target_include_directories(format PRIVATE "${lib}/base/include" "${lib}/fs/include" "${lib}/nls/include")
 target_compile_options(format PRIVATE -Wall -Wextra)

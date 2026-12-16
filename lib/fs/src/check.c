@@ -795,8 +795,27 @@ static bool valid_time(uint16_t time) { return time >> 11 < 24 && (time >> 5 & 6
 
 static const char forbidden[] = "\"*+,./:;<=>?[\\]|";
 
+/**
+ * Whether byte @p i of an 8.3 name is the trail byte of a character of two bytes, which may be any byte from 0x40 up,
+ * lowercase letters and backslashes included (D056). A pair never runs from the name into the extension.
+ */
+static bool trail_at(const nls_codepage *codepage, const uint8_t *e, int i)
+{
+    int start = i < 8 ? 0 : 8;
+    int at    = start;
+
+    while(at < i)
+    {
+        uint8_t lead = at == 0 && e[0] == 0x05 ? 0xE5 : e[at];
+
+        at += nls_is_lead_byte(codepage, lead) && at + 1 < (start ? 11 : 8) ? 2 : 1;
+    }
+
+    return at > i;
+}
+
 /** The checks of an 8.3 name's characters: none below a blank, none of those DOS forbids, no lowercase. */
-static const char *bad_short_name(const uint8_t *e)
+static const char *bad_short_name(const nls_codepage *codepage, const uint8_t *e)
 {
     if(e[0] == ' ') return "has a short name that starts with a blank";
 
@@ -804,7 +823,7 @@ static const char *bad_short_name(const uint8_t *e)
     {
         uint8_t ch = e[i];
 
-        if(i == 0 && ch == 0x05) continue;
+        if((i == 0 && ch == 0x05) || (ch >= 0x40 && trail_at(codepage, e, i))) continue;
         if(ch < 0x20) return "has a control character in its short name";
         if(ch >= 'a' && ch <= 'z') return "has lowercase letters in its short name";
         if(ch < 0x80 && base_strchr(forbidden, ch)) return "has a character DOS forbids in its short name";
@@ -814,13 +833,13 @@ static const char *bad_short_name(const uint8_t *e)
 }
 
 /** Makes an 8.3 name valid: capitals for lowercase letters, '_' for the characters DOS does not allow. */
-static void repair_short_name(uint8_t *e)
+static void repair_short_name(const nls_codepage *codepage, uint8_t *e)
 {
     for(int i = 0; i < 11; i++)
     {
         uint8_t ch = e[i];
 
-        if(i == 0 && ch == 0x05) continue;
+        if((i == 0 && ch == 0x05) || (ch >= 0x40 && trail_at(codepage, e, i))) continue;
 
         if(ch >= 'a' && ch <= 'z')
             e[i] = (uint8_t)(ch - 32);
@@ -1081,15 +1100,12 @@ static void fat_entry_check(checker *c, fat_dir *dir, uint8_t *e, int depth)
 
         if(!c->report->label[0])
         {
-            int    n    = 11;
-            size_t used = 0;
+            int n = 11;
 
             while(n && e[n - 1] == ' ') n--;
 
-            for(int i = 0; i < n; i++)
-                used += nls_utf8_encode(nls_byte_to_unicode(codepage_of(c), e[i]), c->report->label + used);
-
-            c->report->label[used] = '\0';
+            nls_codepage_to_utf8(codepage_of(c), (const char *)e, (size_t)n, c->report->label,
+                                 sizeof(c->report->label));
 
             uint16_t time = get16(e + 22), date = get16(e + 24);
 
@@ -1125,13 +1141,13 @@ static void fat_entry_check(checker *c, fat_dir *dir, uint8_t *e, int depth)
         dir->lfn_count   = 0;
     }
 
-    const char *bad = e[0] == '.' ? "has a name that starts with a dot" : bad_short_name(e);
+    const char *bad = e[0] == '.' ? "has a name that starts with a dot" : bad_short_name(codepage_of(c), e);
 
     if(bad && ask(c, FS_AREA_DIRECTORIES, c->path, bad, "Replace the characters DOS does not allow", NULL))
     {
         if(e[0] == '.') e[0] = '_';
 
-        repair_short_name(e);
+        repair_short_name(codepage_of(c), e);
         dir->dirty = true;
     }
 
@@ -1628,7 +1644,7 @@ static void check_names_file(checker *c, exfat_dir *dir)
             for(size_t k = 0; k < kept_size && !taken; k += 12 + 2 * (size_t)kept[k + 11])
                 taken = kept[k + 11] == length && same_units(kept + k + 12, record + 12, length);
 
-            if(found && !taken && !bad_short_name(record) && !record_taken(&so_far, record) &&
+            if(found && !taken && !bad_short_name(codepage, record) && !record_taken(&so_far, record) &&
                (!exact || !base_memcmp(own, record, FS_SHORT_NAME)))
             {
                 base_memcpy(kept + kept_size, record, 12 + 2 * (size_t)length);

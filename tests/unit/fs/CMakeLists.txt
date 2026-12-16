@@ -48,5 +48,8 @@ dos64_add_unit_test(fs_tests
         names_tests.cpp
         path_tests.cpp
     LIBRARIES dos64_fs)
-target_compile_definitions(fs_tests PRIVATE DOS64_FS_IMAGES="${DOS64_FS_IMAGES}")
-add_dependencies(fs_tests fs_test_images)
+target_compile_definitions(fs_tests PRIVATE DOS64_FS_IMAGES="${DOS64_FS_IMAGES}"
+                                           DOS64_DBCS_SYS="${DOS64_DBCS_SYS}")
+
+# The tests of short names in double-byte code pages read the DBCS.SYS the build makes.
+add_dependencies(fs_tests fs_test_images dos64_dbcs_sys)

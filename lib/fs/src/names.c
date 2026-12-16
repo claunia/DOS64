@@ -33,13 +33,16 @@ bool fs_short_char_valid(uint8_t c)
     return base_strchr("!#$%&'()-@^_`{}~", c) != NULL && c != 0;
 }
 
-/** Converts one UTF-8 character to a code page byte. Returns the bytes used, or 0 when it cannot be done. */
-static size_t to_byte(const char *text, const nls_codepage *codepage, uint8_t *byte)
+/**
+ * Converts one UTF-8 character to its code page bytes: one, or a lead and a trail byte in a double-byte code page.
+ * Returns the UTF-8 bytes used, or 0 when it cannot be done.
+ */
+static size_t to_bytes(const char *text, const nls_codepage *codepage, uint8_t bytes[2], size_t *count)
 {
     uint32_t c;
     size_t   used = nls_utf8_decode(text, 4, &c);
 
-    if(!used || !nls_unicode_to_byte(codepage, c, byte)) return 0;
+    if(!used || !(*count = nls_codepage_encode(codepage, NULL, c, (char *)bytes))) return 0;
 
     return used;
 }
@@ -68,41 +71,60 @@ bool fs_short_name_parse(const char *name, const nls_codepage *codepage, uint8_t
             continue;
         }
 
-        uint8_t byte;
-        size_t  used = to_byte(name, codepage, &byte);
+        uint8_t bytes[2];
+        size_t  count;
+        size_t  used = to_bytes(name, codepage, bytes, &count);
 
-        if(!used || !fs_short_char_valid(byte) || length == part_limit) return false;
+        if(!used || !fs_short_char_valid(bytes[0]) || length + count > part_limit) return false;
 
-        out[(in_extension ? 8 : 0) + length++] = nls_byte_upper(codepage, byte);
+        // A character of two bytes is never split, and its trail byte is not a letter to upper-case (D056).
+        if(count == 2)
+        {
+            out[(in_extension ? 8 : 0) + length++] = bytes[0];
+            out[(in_extension ? 8 : 0) + length++] = bytes[1];
+        }
+        else
+            out[(in_extension ? 8 : 0) + length++] = nls_byte_upper(codepage, bytes[0]);
+
         name += used;
     }
 
-    // A first byte of 0xE5 marks deleted entries on disk, so it is stored as 0x05.
+    // A first byte of 0xE5 marks deleted entries on disk, so it is stored as 0x05: a lead byte too in double-byte
+    // code pages, which DOS handled the same way.
     if(out[0] == 0xE5) out[0] = 0x05;
 
     return true;
 }
 
+/** The bytes of a part of a short name without its spaces, decoded as UTF-8 at @p out. Returns the length. */
+static size_t format_part(const uint8_t *part, size_t count, const nls_codepage *codepage, char *out, size_t size)
+{
+    char   bytes[8];
+    size_t n = 0;
+
+    for(size_t i = 0; i < count; i++)
+        if(part[i] != ' ') bytes[n++] = (char)part[i];
+
+    // Decoded on its own, so that a pair never runs into the next part.
+    return nls_codepage_to_utf8(codepage, bytes, n, out, size);
+}
+
 size_t fs_short_name_format(const uint8_t name[FS_SHORT_NAME], const nls_codepage *codepage, char *out, size_t size)
 {
-    char   text[FS_SHORT_TEXT * 4];
-    size_t length = 0;
+    char    text[FS_SHORT_TEXT * 4];
+    uint8_t base[8];
+    size_t  length;
 
-    for(int i = 0; i < 11; i++)
+    base_memcpy(base, name, 8);
+
+    if(base[0] == 0x05) base[0] = 0xE5;
+
+    length = format_part(base, 8, codepage, text, sizeof(text));
+
+    if(name[8] != ' ')
     {
-        if(i == 8)
-        {
-            if(name[8] == ' ') break;
-
-            text[length++] = '.';
-        }
-
-        uint8_t byte = name[i];
-
-        if(byte == ' ') continue;
-        if(i == 0 && byte == 0x05) byte = 0xE5;
-
-        length += nls_utf8_encode(nls_byte_to_unicode(codepage, byte), text + length);
+        text[length++] = '.';
+        length += format_part(name + 8, 3, codepage, text + length, sizeof(text) - length);
     }
 
     text[length] = '\0';
@@ -126,7 +148,8 @@ bool fs_name_needs_long(const char *name, const nls_codepage *codepage)
 }
 
 /** Writes the decimal tail "~N" at the end of the 8-byte name part, after at most the basis characters that fit. */
-static void apply_tail(uint8_t out[FS_SHORT_NAME], const uint8_t *basis, size_t basis_length, uint32_t number)
+static void apply_tail(uint8_t out[FS_SHORT_NAME], const uint8_t *basis, size_t basis_length, uint32_t number,
+                       const nls_codepage *codepage)
 {
     char     digits[8];
     unsigned n = 0;
@@ -137,6 +160,20 @@ static void apply_tail(uint8_t out[FS_SHORT_NAME], const uint8_t *basis, size_t 
     size_t keep = basis_length;
 
     if(keep > 7 - n) keep = 7 - n;
+
+    // The tail never cuts a character of two bytes in half.
+    size_t whole = 0;
+
+    while(whole < keep)
+    {
+        size_t size = nls_is_lead_byte(codepage, basis[whole]) && whole + 1 < basis_length ? 2 : 1;
+
+        if(whole + size > keep) break;
+
+        whole += size;
+    }
+
+    keep = whole;
 
     for(size_t i = 0; i < 8; i++) out[i] = ' ';
     for(size_t i = 0; i < keep; i++) out[i] = basis[i];
@@ -168,33 +205,37 @@ bool fs_alias_make(const char *name, const nls_codepage *codepage, fs_name_exist
             continue;
         }
 
-        uint8_t byte;
-        size_t  used    = to_byte(p, codepage, &byte);
+        uint8_t bytes[2];
+        size_t  count   = 1;
+        size_t  used    = to_bytes(p, codepage, bytes, &count);
         bool    in_ext  = last_dot && p > last_dot;
         bool    dropped = *p == ' ' || (*p == '.' && !in_ext);
 
         if(!used)
         {
             uint32_t ignored;
-            used = nls_utf8_decode(p, 4, &ignored);
-            used = used ? used : 1;
-            byte = '_';
+            used     = nls_utf8_decode(p, 4, &ignored);
+            used     = used ? used : 1;
+            bytes[0] = '_';
+            count    = 1;
         }
-        else if(!fs_short_char_valid(byte))
-            byte = '_';
+        else if(!fs_short_char_valid(bytes[0]))
+            bytes[0] = '_';
 
         p += used;
 
         if(dropped) continue;
 
-        byte = nls_byte_upper(codepage, byte);
+        // A character of two bytes goes in whole or not at all, and is not upper-cased (D056).
+        if(count == 1) bytes[0] = nls_byte_upper(codepage, bytes[0]);
 
-        if(in_ext)
-        {
-            if(extension_length < 3) extension[extension_length++] = byte;
-        }
-        else if(basis_length < 8)
-            basis[basis_length++] = byte;
+        uint8_t *part   = in_ext ? extension : basis;
+        size_t  *length = in_ext ? &extension_length : &basis_length;
+        size_t   limit  = in_ext ? 3 : 8;
+
+        if(*length + count > limit) continue;
+
+        for(size_t k = 0; k < count; k++) part[(*length)++] = bytes[k];
     }
 
     if(!basis_length) basis[basis_length++] = '_';
@@ -204,7 +245,7 @@ bool fs_alias_make(const char *name, const nls_codepage *codepage, fs_name_exist
 
     for(uint32_t number = 1; number <= 999999; number++)
     {
-        apply_tail(out, basis, basis_length, number);
+        apply_tail(out, basis, basis_length, number, codepage);
 
         if(out[0] == 0xE5) out[0] = 0x05;
 
@@ -241,14 +282,22 @@ bool fs_pattern_to_fcb(const char *pattern, const nls_codepage *codepage, uint8_
             continue;
         }
 
-        uint8_t byte;
-        size_t  used = *pattern == '?' ? 1 : to_byte(pattern, codepage, &byte);
+        uint8_t bytes[2] = {'?', 0};
+        size_t  count    = 1;
+        size_t  used     = *pattern == '?' ? 1 : to_bytes(pattern, codepage, bytes, &count);
 
-        if(*pattern == '?') byte = '?';
+        if(!used || (bytes[0] != '?' && !fs_short_char_valid(bytes[0]))) return false;
 
-        if(!used || (byte != '?' && !fs_short_char_valid(byte))) return false;
-
-        if(position < limit) out[offset + position++] = nls_byte_upper(codepage, byte);
+        // Characters past the part's end are ignored, as DOS does; one of two bytes goes in whole or not at all.
+        if(count == 1 && position < limit)
+            out[offset + position++] = bytes[0] == '?' ? '?' : nls_byte_upper(codepage, bytes[0]);
+        else if(count == 2 && position + 2 <= limit)
+        {
+            out[offset + position++] = bytes[0];
+            out[offset + position++] = bytes[1];
+        }
+        else
+            position = limit;
 
         pattern += used;
     }

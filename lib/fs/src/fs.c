@@ -200,26 +200,32 @@ fs_status fs_walk_named(fs_volume *volume, const char *path, fs_entry *entry, ch
 static bool same_entry(const fs_entry *a, const fs_entry *b)
 { return a->id == b->id && a->parent == b->parent && a->position == b->position; }
 
-/** Gives the characters of a name written in code page @p from the characters their bytes have in @p to. */
+/**
+ * Gives the characters of a name written in code page @p from the characters their bytes have in @p to. The name's
+ * bytes are read again as a whole, as pairs of a double-byte code page may begin and end elsewhere in another.
+ */
 static bool recode_name(const char *name, const nls_codepage *from, const nls_codepage *to, char *out, size_t size)
 {
-    size_t used = 0;
+    char   bytes[FS_NAME_MAX];
+    size_t count = 0;
 
     while(*name)
     {
         uint32_t character;
-        uint8_t  byte;
         size_t   length = nls_utf8_decode(name, 4, &character);
+        char     encoded[2];
+        size_t   n = length ? nls_codepage_encode(from, NULL, character, encoded) : 0;
 
-        if(!length || !nls_unicode_to_byte(from, character, &byte) || used + 5 > size) return false;
+        if(!n || count + n >= sizeof(bytes)) return false;
 
-        used += nls_utf8_encode(nls_byte_to_unicode(to, byte), out + used);
+        for(size_t i = 0; i < n; i++) bytes[count++] = encoded[i];
+
         name += length;
     }
 
-    out[used] = '\0';
+    size_t used = nls_codepage_to_utf8(to, bytes, count, out, size);
 
-    return true;
+    return used + 1 < size || !count;
 }
 
 fs_status fs_walk_recode(fs_volume *volume, const nls_codepage *from, const char *path, char *out, size_t size)

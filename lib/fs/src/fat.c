@@ -1620,10 +1620,8 @@ static fs_status fat_info(fs_volume *volume, fs_volume_info *info)
     info->type[3] = (char)('0' + v->type / 10);
     info->type[4] = (char)('0' + v->type % 10);
     // The label's bytes read in the code page the volume has now.
-    size_t n      = 0;
-
-    for(size_t i = 0; i < v->label_length && n + 4 < sizeof(info->label); i++)
-        n += nls_utf8_encode(nls_byte_to_unicode(v->common.device.codepage, v->label[i]), info->label + n);
+    size_t n = nls_codepage_to_utf8(v->common.device.codepage, (const char *)v->label, v->label_length, info->label,
+                                    sizeof(info->label));
 
     info->label[n]     = '\0';
     info->serial       = v->serial;
@@ -1738,16 +1736,19 @@ static fs_status label_bytes(fat_volume *v, const char *label, uint8_t out[FS_SH
     for(size_t i = 0; i < length;)
     {
         uint32_t character;
-        uint8_t  byte;
-        size_t   used = nls_utf8_decode(label + i, length - i, &character);
+        uint8_t  bytes[2];
+        size_t   used  = nls_utf8_decode(label + i, length - i, &character);
+        size_t   count = used ? nls_codepage_encode(codepage, NULL, character, (char *)bytes) : 0;
 
-        if(!used || !nls_unicode_to_byte(codepage, character, &byte)) return FS_NAME_INVALID;
+        if(!count) return FS_NAME_INVALID;
 
-        byte = nls_byte_upper(codepage, byte);
+        // A character of two bytes is kept whole and its trail byte as it is (D056).
+        if(count == 1) bytes[0] = nls_byte_upper(codepage, bytes[0]);
 
-        if((!fs_short_char_valid(byte) && byte != ' ') || n == FS_SHORT_NAME) return FS_NAME_INVALID;
+        if((!fs_short_char_valid(bytes[0]) && bytes[0] != ' ') || n + count > FS_SHORT_NAME) return FS_NAME_INVALID;
 
-        out[n++] = byte;
+        for(size_t k = 0; k < count; k++) out[n++] = bytes[k];
+
         i += used;
     }
 
