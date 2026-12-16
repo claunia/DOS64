@@ -267,6 +267,34 @@ TEST(X86Decode, Fma4AndXop)
     EXPECT_EQ(squeeze(decode(64, {0x8F, 0x00}).text), "POP QWORD PTR [RAX]");
 }
 
+TEST(X86Decode, Amx)
+{
+    // The bytes and text of llvm-mc and llvm-objdump.
+    const Case cases[] = {
+        {64,       {0xC4, 0xE2, 0x78, 0x49, 0x00},             "LDTILECFG [RAX]"},
+        {64,       {0xC4, 0xE2, 0x78, 0x49, 0xC0},                 "TILERELEASE"},
+        {64,       {0xC4, 0xE2, 0x7B, 0x49, 0xD8},               "TILEZERO TMM3"},
+        {64, {0xC4, 0xE2, 0x7B, 0x4B, 0x0C, 0x88},  "TILELOADD TMM1,[RAX+RCX*4]"},
+        {64, {0xC4, 0xE2, 0x7A, 0x4B, 0x3C, 0x88}, "TILESTORED [RAX+RCX*4],TMM7"},
+        {64,       {0xC4, 0xE2, 0x63, 0x5E, 0xCA},      "TDPBSSD TMM1,TMM2,TMM3"},
+        {64,       {0xC4, 0xE2, 0x69, 0x6C, 0xC1}, "TCMMIMFP16PS TMM0,TMM1,TMM2"},
+    };
+
+    for(const Case &c : cases)
+    {
+        x86_instruction in = decode(c.mode, c.bytes);
+
+        EXPECT_TRUE(in.valid) << c.text;
+        EXPECT_EQ(in.length, c.bytes.size()) << c.text;
+        EXPECT_EQ(squeeze(in.text), c.text);
+    }
+
+    // AMX is 64-bit only, TILEZERO takes ModRM.rm 0, and tile loads need a SIB byte.
+    EXPECT_FALSE(decode(32, {0xC4, 0xE2, 0x7B, 0x49, 0xD8}).valid);
+    EXPECT_FALSE(decode(64, {0xC4, 0xE2, 0x7B, 0x49, 0xD9}).valid);
+    EXPECT_FALSE(decode(64, {0xC4, 0xE2, 0x7B, 0x4B, 0x08}).valid);
+}
+
 TEST(X86Decode, InvalidAndCutShort)
 {
     // Not in 64-bit code, a register LEA, an F3 on an MMX opcode, and an instruction cut short: one byte, a DB.

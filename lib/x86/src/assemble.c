@@ -54,6 +54,7 @@ typedef enum
     CLASS_XMM,
     CLASS_MMX,
     CLASS_ST,
+    CLASS_TMM,
 } register_class;
 
 typedef struct
@@ -140,6 +141,8 @@ static bool parse_register(const char *name, operand *o)
         *o = (operand){.kind = OPERAND_REGISTER, .cls = CLASS_XMM, .number = number, .size = 16};
     else if(sscanf(name, "YMM%d%c", &number, &extra) == 1 && number >= 0 && number < 16)
         *o = (operand){.kind = OPERAND_REGISTER, .cls = CLASS_XMM, .number = number, .size = 32};
+    else if(sscanf(name, "TMM%d%c", &number, &extra) == 1 && number >= 0 && number < 8)
+        *o = (operand){.kind = OPERAND_REGISTER, .cls = CLASS_TMM, .number = number};
     else if(sscanf(name, "MM%d%c", &number, &extra) == 1 && number >= 0 && number < 8)
         *o = (operand){.kind = OPERAND_REGISTER, .cls = CLASS_MMX, .number = number, .size = 8};
     else if(!strcmp(name, "ST"))
@@ -414,13 +417,14 @@ typedef struct
 
     int segment;  ///< Override of the memory operand, -1 for none.
 
-    bool     vex;      ///< A VEX instruction: these replace REX and the 66, F3 and F2 prefixes.
-    int      vex_map;  ///< 1: 0F, 2: 0F 38, 3: 0F 3A.
-    int      vex_pp;   ///< 0 none, 1 66, 2 F3, 3 F2.
-    int      vex_l;    ///< -1 until an operand says, 0 for 128 bits, 1 for 256.
-    int      vvvv;     ///< VEX.vvvv's register, 0 for none.
-    bool     w;        ///< VEX.W, known from the name or the table before the operands are matched.
-    bool     vsib;     ///< The memory operand takes a vector of indices.
+    bool     vex;        ///< A VEX instruction: these replace REX and the 66, F3 and F2 prefixes.
+    int      vex_map;    ///< 1: 0F, 2: 0F 38, 3: 0F 3A; 8 to 10 AMD's XOP maps.
+    int      vex_pp;     ///< 0 none, 1 66, 2 F3, 3 F2.
+    int      vex_l;      ///< -1 until an operand says, 0 for 128 bits, 1 for 256.
+    int      vvvv;       ///< VEX.vvvv's register, 0 for none.
+    bool     w;          ///< VEX.W, known from the name or the table before the operands are matched.
+    bool     vsib;       ///< The memory operand takes a vector of indices.
+    bool     force_sib;  ///< The memory operand needs a SIB byte (AMX's tile loads and stores).
     uint8_t  immediate[16];
     int      immediate_length;
     bool     relative;  ///< The immediate is a jump: computed from the target once the length is known.
@@ -648,7 +652,7 @@ static bool use_memory(encoding *e, const operand *o)
 
     e->displacement = o->displacement;
 
-    bool need_sib = index >= 0 || base < 0 || (base & 7) == 4;
+    bool need_sib = index >= 0 || base < 0 || (base & 7) == 4 || e->force_sib;
 
     if(base < 0)
     {
@@ -798,6 +802,29 @@ static bool match(encoding *e, const char *spec, const operand *o, const operand
             return memory_ok && use_memory(e, o);
         case 'M':
             return memory_ok && use_memory(e, o);
+        case 'T':
+            // AMX tiles: in ModRM.reg (Tr), ModRM.rm between registers (Tm) or VEX.vvvv (Th).
+            if(o->kind != OPERAND_REGISTER || o->cls != CLASS_TMM || !e->vex) return false;
+
+            if(letters[0] == 'r')
+                e->reg = o->number;
+            else if(letters[0] == 'h')
+                e->vvvv = o->number;
+            else
+            {
+                e->has_modrm = true;
+                e->mod       = 3;
+                e->rm        = o->number;
+            }
+
+            return true;
+        case 'Y':
+            // Memory with a SIB byte, which AMX's tile loads and stores take: a base or an index register.
+            if(o->kind != OPERAND_MEMORY || o->far || o->mem_size || (o->base < 0 && o->index < 0) || o->base == 16)
+                return false;
+
+            e->force_sib = true;
+            return use_memory(e, o);
         case 'K':
         {
             // VSIB: dword (Kd) or qword (Kq) indices of dwords, or of qwords with VEX.W; dword indices of qwords fill
@@ -1338,7 +1365,7 @@ static void try_written(search *s, const candidate *c)
         if(c->reg < 0 && c->modrm >= 0 && (c->modrm >> 6) == 3) e.mod = 3;
 
         // A group member, or an instruction with ModRM but no operand that sets it.
-        if(c->reg >= 0 || strpbrk(operands, "EGMRSCDVWUPQNK"))
+        if(c->reg >= 0 || strpbrk(operands, "EGMRSCDVWUPQNKTY"))
             e.has_modrm = e.has_modrm || c->reg >= 0 || c->modrm >= 0;
 
         // VZEROUPPER and VZEROALL differ by VEX.L, not by a ModRM.
@@ -1603,7 +1630,7 @@ static void try_vex_entry(search *s, const char *text, int map, int opcode, int 
 /** The VEX instructions: their own, then the SSE ones in their AVX form. */
 static void try_all_vex(search *s)
 {
-    if(s->mnemonic[0] != 'V' && !strpbrk(s->mnemonic, "ABMPRS")) return;
+    if(s->mnemonic[0] != 'V' && !strpbrk(s->mnemonic, "ABMPRST")) return;
 
     for(int map = 8; map <= 10; map++)
         for(int op = 0; op < 256; op++) try_vex_entry(s, x86_xop[map - 8][op], map, op, 0, false);

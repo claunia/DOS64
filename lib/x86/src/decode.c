@@ -488,7 +488,7 @@ static bool needs_modrm(const char *operands)
         for(unsigned i = 0; i < sizeof(fixed) / sizeof(fixed[0]); i++)
             if(!strcmp(token, fixed[i])) is_fixed = true;
 
-        if(!is_fixed && strchr("EGMRSCDVWUPQNK", token[0])) return true;
+        if(!is_fixed && strchr("EGMRSCDVWUPQNKTY", token[0])) return true;
     }
 
     return false;
@@ -504,7 +504,7 @@ static bool memory_only(const char *operands)
     for(char *token = strtok(copy, ","); token; token = strtok(NULL, ","))
     {
         if(!strncmp(token, "FAR ", 4)) token += 4;
-        if(token[0] == 'M' || token[0] == 'K') return true;
+        if(token[0] == 'M' || token[0] == 'K' || token[0] == 'Y') return true;
     }
 
     return false;
@@ -584,6 +584,26 @@ static void put_operand(decoder *d, out_text *o, const char *op, int other_size,
             return;
         case 'M':
             put_memory(d, o, bytes, bytes && bytes != other_size, out);
+            return;
+        case 'T':
+        {
+            // AMX tiles: in ModRM.reg (Tr), ModRM.rm between registers (Tm) or VEX.vvvv (Th); there are eight.
+            int number = op[1] == 'r' ? modrm_reg(d) : op[1] == 'm' ? modrm_rm(d) : d->vvvv;
+
+            if(number > 7 || (op[1] == 'm' && (d->modrm >> 6) != 3)) d->failed = true;
+
+            put(o, "TMM%d", number & 7);
+            return;
+        }
+        case 'Y':
+            // Memory with a SIB byte, which AMX's tile loads and stores take.
+            if(!d->has_sib)
+            {
+                d->failed = true;
+                return;
+            }
+
+            put_memory(d, o, 0, false, out);
             return;
         case 'K':
             // VSIB memory, with dword (Kd) or qword (Kq) indices: the elements are dwords without VEX.W, qwords with
@@ -986,7 +1006,8 @@ static void decode_pass(const uint8_t *code, size_t size, uint64_t address, int 
     if(ok && d.vex && strstr(e.operands, "qq") && !d.vex_l) ok = false;
 
     // VEX.vvvv must be 1111 (no register) where the instruction has no operand there.
-    if(ok && d.vex && d.vvvv && !strchr(e.operands, 'H') && !strchr(e.operands, 'B')) ok = false;
+    if(ok && d.vex && d.vvvv && !strchr(e.operands, 'H') && !strchr(e.operands, 'B') && !strstr(e.operands, "Th"))
+        ok = false;
     if(ok && d.vex && d.vvvv && strstr(e.operands, "Hm") && (d.modrm >> 6) != 3) ok = false;
 
     if(!ok || d.failed)

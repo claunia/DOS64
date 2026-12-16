@@ -169,6 +169,12 @@ TEST(X86Assemble, Avx)
     EXPECT_EQ(assemble(64, "LLWPCB RAX"), (std::vector<uint8_t>{0x8F, 0xE9, 0xF8, 0x12, 0xC0}));
     EXPECT_EQ(round_trip(64, "VFMADDPS XMM1,XMM2,XMM3,XMM4"), "VFMADDPS XMM1,XMM2,XMM3,XMM4");
 
+    // AMX: a tile load's memory takes a SIB byte even without an index.
+    EXPECT_EQ(assemble(64, "TILELOADD TMM2,[RAX]"), (std::vector<uint8_t>{0xC4, 0xE2, 0x7B, 0x4B, 0x14, 0x20}));
+    EXPECT_EQ(assemble(64, "TILERELEASE"), (std::vector<uint8_t>{0xC4, 0xE2, 0x78, 0x49, 0xC0}));
+    EXPECT_EQ(assemble(64, "TDPBF16PS TMM4,TMM5,TMM6"), (std::vector<uint8_t>{0xC4, 0xE2, 0x4A, 0x5C, 0xE5}));
+    EXPECT_TRUE(assemble(32, "TILEZERO TMM3").empty());
+
     // VEX.W chooses forms outside 64-bit code too.
     EXPECT_EQ(assemble(32, "VPSRLVQ XMM1,XMM2,XMM3"), (std::vector<uint8_t>{0xC4, 0xE2, 0xE9, 0x45, 0xCB}));
     EXPECT_EQ(round_trip(32, "VPSRLVQ XMM1,XMM2,XMM3"), "VPSRLVQ XMM1,XMM2,XMM3");

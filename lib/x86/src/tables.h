@@ -29,10 +29,10 @@
  * A for memory and B for registers, "A^B" A without W (REX.W or VEX.W) and B with it.
  *
  * VEX operands: H the register in VEX.vvvv (Hm only in the register form), B a general register there, L the register
- * in the immediate's high four bits, K memory with a vector of dword (Kd) or qword (Kq) indices (VSIB); x is 16 or 32
- * bytes by VEX.L, xq that with VEX.W and 16 without it, qq always 32 and dq always 16. "#n" sends to group n (by
- * ModRM.reg), "$n" to SSE entry n (by the 66, F3 or F2 prefix), "!n" to the special table n (by ModRM.rm, for register
- * forms).
+ * in the immediate's high four bits, K memory with a vector of dword (Kd) or qword (Kq) indices (VSIB), T an AMX tile
+ * in ModRM.reg (Tr), ModRM.rm (Tm) or VEX.vvvv (Th), Y memory that takes a SIB byte; x is 16 or 32 bytes by VEX.L, xq
+ * that with VEX.W and 16 without it, qq always 32 and dq always 16. "#n" sends to group n (by ModRM.reg), "$n" to SSE
+ * entry n (by the 66, F3 or F2 prefix), "!n" to the special table n (by ModRM.rm, for register forms).
  */
 
 #ifndef DOS64_X86_TABLES_H
