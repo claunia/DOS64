@@ -106,6 +106,13 @@ extern "C"
          * NULL when they are themselves. A double-byte code page has none of them among its single bytes (D056).
          */
         const uint8_t *lines;
+
+        /**
+         * The ranges of lead bytes of the display's double-byte code page, first and last, ending with 0, 0; NULL in a
+         * single-byte one. A lead byte and the byte after it are one character two cells wide (D056), which text and
+         * fields keep whole.
+         */
+        const uint8_t *lead_bytes;
     } tui_backend;
 
     /** The attributes of everything the library draws. */
@@ -154,13 +161,26 @@ extern "C"
 
     // ----- Drawing
 
+    /**
+     * Writes a cell. On a double-byte code page's screen, the other half of a character whose half it overwrites
+     * becomes a blank, as half a character is not one (D056).
+     */
     void tui_put(tui_screen *screen, int row, int column, uint8_t character, uint8_t attribute);
+
+    /** Writes a double-byte code page's lead and trail byte across two cells; a blank in the last column. */
+    void tui_put_pair(tui_screen *screen, int row, int column, uint8_t lead, uint8_t trail, uint8_t attribute);
 
     /** The byte that shows code page 437's line drawing character @p character on the screen. */
     uint8_t tui_line(const tui_screen *screen, uint8_t character);
     void    tui_fill(tui_screen *screen, tui_rect rect, uint8_t character, uint8_t attribute);
 
-    /** Writes @p text from @p column, at most @p width cells, padding with blanks to @p width when @p pad. */
+    /** Whether @p byte starts a character of two bytes on the screen's double-byte code page. */
+    bool tui_lead_byte(const tui_screen *screen, uint8_t byte);
+
+    /**
+     * Writes @p text from @p column, at most @p width cells, padding with blanks to @p width when @p pad. A pair of a
+     * double-byte code page that does not fit whole leaves a blank.
+     */
     int tui_text(tui_screen *screen, int row, int column, int width, const char *text, uint8_t attribute, bool pad);
 
     /** Writes a label, its letter after '&' in @p hot_attribute; "&&" is an ampersand. Returns the cells it took. */

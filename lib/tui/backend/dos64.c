@@ -52,12 +52,19 @@ static const uint8_t ascii_lines[48] = {':', ':', '#', '|', '+', '+', '+', '+', 
                                         '+', '+', '+', '+', '-', '+', '+', '+', '+', '+', '+', '+', '+', '=', '+', '+',
                                         '+', '+', '+', '+', '+', '+', '+', '+', '+', '+', '+', '#', ' ', ' ', ' ', ' '};
 
+/** The console's code page's DBCS lead byte table: a length word, then the ranges, ending with 0, 0. */
+static uint8_t dbcs_table[DOS64_DBCS_TABLE_SIZE + 2];
+
 /** Whether the console shows a double-byte code page: its DBCS lead byte table has ranges. */
 static bool double_byte(void)
 {
-    uint8_t table[DOS64_DBCS_TABLE_SIZE];
+    int64_t length =
+        dos64_syscall(DOS64_SYS_NLS_DBCS, 0, 0, (uint64_t)(uintptr_t)dbcs_table, DOS64_DBCS_TABLE_SIZE, 0, 0);
 
-    return dos64_syscall(DOS64_SYS_NLS_DBCS, 0, 0, (uint64_t)(uintptr_t)table, sizeof(table), 0, 0) > 4;
+    // Always ended by 0, 0, whatever the call gave.
+    dbcs_table[sizeof(dbcs_table) - 2] = dbcs_table[sizeof(dbcs_table) - 1] = 0;
+
+    return length > 4;
 }
 
 static void present(void *context, const uint16_t *cells, unsigned columns, unsigned top, unsigned count)
@@ -239,7 +246,14 @@ bool tui_dos64_open(tui_screen *screen, const tui_theme *theme)
                            .cursor     = cursor,
                            .allocate   = malloc,
                            .free       = free,
-                           .lines      = double_byte() ? ascii_lines : NULL};
+                           .lines      = NULL,
+                           .lead_bytes = NULL};
+
+    if(double_byte())
+    {
+        backend.lines      = ascii_lines;
+        backend.lead_bytes = dbcs_table + 2;
+    }
 
     memset(&state, 0, sizeof(state));
     state.encoding = dos64_console_encoding(DOS64_CONSOLE_CODEPAGE);

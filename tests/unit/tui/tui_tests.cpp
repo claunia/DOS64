@@ -44,9 +44,12 @@ struct Screen
     bool                  cursor_on  = false;
     unsigned              cursor_row = 0, cursor_column = 0;
 
-    Screen()
+    /** @p lead_bytes: the ranges of a double-byte code page's lead bytes, as the backend gives them, or none. */
+    explicit Screen(const uint8_t *lead_bytes = nullptr)
     {
         tui_backend backend{};
+
+        backend.lead_bytes = lead_bytes;
 
         backend.present = [](void *context, const uint16_t *, unsigned, unsigned, unsigned)
         {
@@ -352,4 +355,77 @@ TEST(Tui, Menus)
     s.key('\r');
     EXPECT_EQ(tui_menu_run(&s.screen, &bar, &alt), 6);
     EXPECT_EQ(s.find("Ctrl+Ins"), -1);
+}
+
+TEST(Tui, DoubleByteTextAndFields)
+{
+    static const uint8_t cp932[] = {0x81, 0x9F, 0xE0, 0xFC, 0, 0};
+    Screen               s(cp932);
+
+    EXPECT_TRUE(tui_lead_byte(&s.screen, 0x93));
+    EXPECT_FALSE(tui_lead_byte(&s.screen, 0xB1));
+    Screen single;
+
+    EXPECT_FALSE(tui_lead_byte(&single.screen, 0x93));
+
+    // A pair that does not fit whole leaves a blank.
+    EXPECT_EQ(tui_text(&s.screen, 0, 0, 3, "A\x93\xFA\x96\x7B", 0x07, false), 3);
+    EXPECT_EQ(s.text(0, 0, 3), "A\x93\xFA");
+    EXPECT_EQ(tui_text(&s.screen, 1, 0, 4, "A\x93\xFA\x96\x7B", 0x07, false), 4);
+    EXPECT_EQ(s.text(1, 0, 4), "A\x93\xFA ");
+
+    // Overwriting half of a character blanks its other half; rewriting the same byte, as a shadow does, does not.
+    tui_text(&s.screen, 2, 0, 10, "\x93\xFA\x96\x7B\x8C\xEA", 0x07, false);
+    tui_put(&s.screen, 2, 1, '|', 0x70);
+    tui_put(&s.screen, 2, 4, 0x8C, 0x08);
+    EXPECT_EQ(s.text(2, 0, 6), " |\x96\x7B\x8C\xEA");
+    tui_put_pair(&s.screen, 2, 3, 0x82, 0xA0, 0x07);
+    EXPECT_EQ(s.text(2, 0, 6), " | \x82\xA0 ");
+    tui_put(&s.screen, 2, 4, 'x', 0x07);
+    EXPECT_EQ(s.text(2, 0, 6), " |  x ");
+    tui_put_pair(&s.screen, 2, 79, 0x82, 0xA0, 0x07);
+    EXPECT_EQ(s.ch(2, 79), ' ');
+
+    // A window over characters cut by its edges blanks their other halves, and putting back what was under it brings
+    // them back whole.
+    tui_text(&s.screen, 3, 0, 10, "\x93\xFA\x96\x7B\x8C\xEA\x82\xA0", 0x07, false);
+
+    tui_rect  area  = {3, 3, 1, 4};
+    uint16_t *saved = tui_save(&s.screen, area);
+
+    tui_fill(&s.screen, area, '#', 0x70);
+    EXPECT_EQ(s.text(3, 0, 8), "\x93\xFA #### ");
+    tui_restore(&s.screen, area, saved);
+    EXPECT_EQ(s.text(3, 0, 8), "\x93\xFA\x96\x7B\x8C\xEA\x82\xA0");
+
+    // Backspace takes a pair whole; a lead byte waits for its trail byte, and goes when what follows cannot be one.
+    char        name[8]    = "a\x93\xFA";
+    tui_control controls[] = {
+        { .kind = TUI_FIELD, .row = 1, .column = 2,    .width = 4, .text = name, .size = sizeof(name)},
+        {.kind = TUI_BUTTON, .row = 3, .column = 2, .label = "OK",     .id = 10,   .is_default = true},
+    };
+    tui_dialog d = {.title = "Name", .row = 0, .column = 0, .rows = 6, .columns = 20, .controls = controls, .count = 2};
+
+    s.key(8);
+    s.key(0x96);
+    s.key(0x7B);
+    s.key(0x82);
+    s.key(' ');
+    s.key('\r');
+    EXPECT_EQ(tui_dialog_run(&s.screen, &d), 10);
+    EXPECT_STREQ(name, "a\x96\x7B ");
+
+    // The field shows whole pairs from the left: "a日本" in four cells skips the "a" and a pair cut in two.
+    strcpy(name, "a\x93\xFA\x96\x7B");
+    s.key(27);
+    tui_dialog_run(&s.screen, &d);
+    tui_dialog_draw(&s.screen, &d);
+    EXPECT_EQ(s.text(2, 3, 4), std::string("\x96\x7B  "));
+
+    // A lead byte without room for its trail byte is not typed.
+    strcpy(name, "abcdef");
+    s.key(0x93);
+    s.key('\r');
+    tui_dialog_run(&s.screen, &d);
+    EXPECT_STREQ(name, "abcdef");
 }

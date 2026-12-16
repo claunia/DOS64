@@ -137,12 +137,87 @@ bool tui_event_next(tui_screen *screen, tui_event *event, bool wait)
 
 // ----- Drawing
 
+bool tui_lead_byte(const tui_screen *screen, uint8_t byte)
+{
+    if(!screen->backend.lead_bytes) return false;
+
+    for(const uint8_t *range = screen->backend.lead_bytes; range[0]; range += 2)
+        if(byte >= range[0] && byte <= range[1]) return true;
+
+    return false;
+}
+
+/**
+ * The column where the character covering @p column of a row starts, reading the row from the left as the screen
+ * does: a lead byte and a byte of 0x40 or more after it are one character in a double-byte code page (D056).
+ */
+static int char_start(const tui_screen *screen, const uint16_t *line, int column)
+{
+    int c = 0;
+
+    while(c < column)
+    {
+        int length =
+            tui_lead_byte(screen, (uint8_t)line[c]) && c + 1 < (int)screen->columns && (uint8_t)line[c + 1] >= 0x40 ? 2
+                                                                                                                    : 1;
+
+        if(c + length > column) return c;
+
+        c += length;
+    }
+
+    return column;
+}
+
+/**
+ * Writes @p count cells from @p column of a row. Half of a double-byte character left by the write, its other half
+ * overwritten, becomes a blank, so that it does not join what was written into another character.
+ */
+static void put_cells(tui_screen *screen, int row, int column, const uint16_t *cells, int count)
+{
+    uint16_t *line = screen->cells + (size_t)row * screen->columns;
+    int       last = column + count - 1;
+
+    // Only a change of a character can split a pair: a shadow rewrites the same ones in other colours.
+    if(screen->backend.lead_bytes && !(count == 1 && (uint8_t)line[column] == (uint8_t)cells[0]))
+    {
+        // Both from the row as it was: a trail byte that is a lead byte too must not pair with what follows.
+        int  start = char_start(screen, line, column);
+        bool split = char_start(screen, line, last) == last && last + 1 < (int)screen->columns &&
+                     tui_lead_byte(screen, (uint8_t)line[last]) && (uint8_t)line[last + 1] >= 0x40;
+
+        if(start < column) line[start] = (uint16_t)((line[start] & 0xFF00) | ' ');
+        if(split) line[last + 1] = (uint16_t)((line[last + 1] & 0xFF00) | ' ');
+    }
+
+    for(int i = 0; i < count; i++) line[column + i] = cells[i];
+
+    touch(screen, row, row);
+}
+
 void tui_put(tui_screen *screen, int row, int column, uint8_t character, uint8_t attribute)
 {
     if(row < 0 || column < 0 || row >= (int)screen->rows || column >= (int)screen->columns) return;
 
-    screen->cells[(size_t)row * screen->columns + (size_t)column] = (uint16_t)(character | attribute << 8);
-    touch(screen, row, row);
+    uint16_t cell = (uint16_t)(character | attribute << 8);
+
+    put_cells(screen, row, column, &cell, 1);
+}
+
+void tui_put_pair(tui_screen *screen, int row, int column, uint8_t lead, uint8_t trail, uint8_t attribute)
+{
+    uint16_t pair[2] = {(uint16_t)(lead | attribute << 8), (uint16_t)(trail | attribute << 8)};
+
+    if(row < 0 || column < 0 || row >= (int)screen->rows || column >= (int)screen->columns) return;
+
+    // Half a character is not shown.
+    if(column + 1 >= (int)screen->columns)
+    {
+        tui_put(screen, row, column, ' ', attribute);
+        return;
+    }
+
+    put_cells(screen, row, column, pair, 2);
 }
 
 void tui_fill(tui_screen *screen, tui_rect rect, uint8_t character, uint8_t attribute)
@@ -155,7 +230,24 @@ int tui_text(tui_screen *screen, int row, int column, int width, const char *tex
 {
     int n = 0;
 
-    for(; text[n] && n < width; n++) tui_put(screen, row, column + n, (uint8_t)text[n], attribute);
+    while(text[n] && n < width)
+    {
+        int length = tui_lead_byte(screen, (uint8_t)text[n]) && text[n + 1] ? 2 : 1;
+
+        // Half a pair is not a character.
+        if(n + length > width)
+        {
+            tui_put(screen, row, column + n++, ' ', attribute);
+            break;
+        }
+
+        if(length == 2)
+            tui_put_pair(screen, row, column + n, (uint8_t)text[n], (uint8_t)text[n + 1], attribute);
+        else
+            tui_put(screen, row, column + n, (uint8_t)text[n], attribute);
+
+        n += length;
+    }
 
     for(int i = n; pad && i < width; i++) tui_put(screen, row, column + i, ' ', attribute);
 
@@ -283,22 +375,47 @@ void tui_shadow(tui_screen *screen, tui_rect rect)
             tui_put(screen, r, c, (uint8_t)screen->cells[(size_t)r * screen->columns + (size_t)c], shade);
 }
 
+/** A cell of the screen, or 0 outside it. */
+static uint16_t cell_at(const tui_screen *screen, int row, int column)
+{
+    return row >= 0 && column >= 0 && row < (int)screen->rows && column < (int)screen->columns
+               ? screen->cells[(size_t)row * screen->columns + (size_t)column]
+               : 0;
+}
+
+/*
+ * A saved area keeps a cell more on each side of each row: the half outside the area of a double-byte character that
+ * the area cuts, which drawing over the area blanks, to be put back with it; 0 when no character is cut there.
+ */
+
 uint16_t *tui_save(tui_screen *screen, tui_rect rect)
 {
-    uint16_t *saved = screen->backend.allocate((size_t)rect.rows * rect.columns * sizeof(uint16_t));
+    int       width = rect.columns + 2;
+    uint16_t *saved = screen->backend.allocate((size_t)rect.rows * width * sizeof(uint16_t));
 
     if(!saved) return NULL;
 
     for(int r = 0; r < rect.rows; r++)
-        for(int c = 0; c < rect.columns; c++)
-        {
-            int row = rect.row + r, column = rect.column + c;
+    {
+        int       row  = rect.row + r;
+        uint16_t *line = saved + r * width;
 
-            saved[r * rect.columns + c] =
-                row >= 0 && column >= 0 && row < (int)screen->rows && column < (int)screen->columns
-                    ? screen->cells[(size_t)row * screen->columns + (size_t)column]
-                    : 0;
-        }
+        for(int c = 0; c < rect.columns; c++) line[c + 1] = cell_at(screen, row, rect.column + c);
+
+        line[0] = line[width - 1] = 0;
+
+        if(!screen->backend.lead_bytes || row < 0 || row >= (int)screen->rows) continue;
+
+        const uint16_t *cells = screen->cells + (size_t)row * screen->columns;
+        int             right = rect.column + rect.columns;
+
+        if(rect.column > 0 && rect.column < (int)screen->columns &&
+           char_start(screen, cells, rect.column) == rect.column - 1)
+            line[0] = cells[rect.column - 1];
+
+        if(right > 0 && right < (int)screen->columns && char_start(screen, cells, right) == right - 1)
+            line[width - 1] = cells[right];
+    }
 
     return saved;
 }
@@ -307,13 +424,26 @@ void tui_restore(tui_screen *screen, tui_rect rect, uint16_t *saved)
 {
     if(!saved) return;
 
-    for(int r = 0; r < rect.rows; r++)
-        for(int c = 0; c < rect.columns; c++)
-        {
-            uint16_t cell = saved[r * rect.columns + c];
+    int width = rect.columns + 2;
 
-            tui_put(screen, rect.row + r, rect.column + c, (uint8_t)cell, (uint8_t)(cell >> 8));
-        }
+    // A row at a time, so that the pairs of a double-byte code page come back whole, with the halves outside the area
+    // that drawing over it blanked, when they are still blank.
+    for(int r = 0; r < rect.rows; r++)
+    {
+        int             row  = rect.row + r;
+        const uint16_t *line = saved + r * width;
+        int             from = 1, to = width - 1;
+
+        if(line[0] && (uint8_t)cell_at(screen, row, rect.column - 1) == ' ') from = 0;
+        if(line[width - 1] && (uint8_t)cell_at(screen, row, rect.column + rect.columns) == ' ') to = width;
+
+        // What lies off the screen.
+        if(rect.column - 1 + from < 0) from = 1 - rect.column;
+        if(rect.column - 1 + to > (int)screen->columns) to = (int)screen->columns - rect.column + 1;
+
+        if(row >= 0 && row < (int)screen->rows && from < to)
+            put_cells(screen, row, rect.column - 1 + from, line + from, to - from);
+    }
 
     screen->backend.free(saved);
 }

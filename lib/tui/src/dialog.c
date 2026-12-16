@@ -29,6 +29,10 @@
 
 #include <tui/tui.h>
 
+/** Bytes of the character at @p at of a field's text: 2 for a double-byte code page's pair, else 1. */
+static size_t char_length(const tui_screen *screen, const char *text, size_t at)
+{ return tui_lead_byte(screen, (uint8_t)text[at]) && text[at + 1] ? 2 : 1; }
+
 static tui_rect frame_of(const tui_screen *screen, const tui_dialog *d)
 {
     tui_rect r = {d->row, d->column, d->rows, d->columns};
@@ -69,7 +73,11 @@ static void draw_control(tui_screen *screen, const tui_dialog *d, tui_rect frame
         {
             uint8_t attribute = focused ? t->field_focused : t->field;
             size_t  length    = base_strlen(c->text);
-            size_t  skip      = length >= (size_t)c->width ? length - (size_t)c->width + 1 : 0;
+            size_t  need      = length >= (size_t)c->width ? length - (size_t)c->width + 1 : 0;
+            size_t  skip      = 0;
+
+            // Whole characters off the left: a double-byte code page's pairs are not cut.
+            while(skip < need) skip += char_length(screen, c->text, skip);
 
             tui_text(screen, row, column, c->width, c->text + skip, attribute, true);
 
@@ -212,13 +220,31 @@ static int step_radio(const tui_dialog *d, int index, int step)
     return index;
 }
 
-static void edit_field(tui_control *c, const tui_event *e)
+/**
+ * Typing and Backspace in a field. In a double-byte code page a lead byte needs room for its trail byte, and Backspace
+ * takes a pair whole; a lead byte left without its trail byte goes when the next key cannot be one.
+ */
+static void edit_field(const tui_screen *screen, tui_control *c, const tui_event *e)
 {
-    size_t length = base_strlen(c->text);
+    size_t length = base_strlen(c->text), last = 0;
+
+    for(size_t i = 0; i < length; i += char_length(screen, c->text, i)) last = i;
+
+    bool lone_lead = length && tui_lead_byte(screen, (uint8_t)c->text[last]) && last + 1 == length;
+
+    if(lone_lead && (e->key < 0x40 || e->key >= 0x100))
+    {
+        c->text[--length] = '\0';
+
+        if(e->key == 8) return;
+
+        for(size_t i = last = 0; i < length; i += char_length(screen, c->text, i)) last = i;
+    }
 
     if(e->key == 8 && length)
-        c->text[length - 1] = '\0';
-    else if(e->key >= ' ' && e->key < 0x100 && e->key != 127 && length + 1 < c->size)
+        c->text[last] = '\0';
+    else if(e->key >= ' ' && e->key < 0x100 && e->key != 127 &&
+            length + (tui_lead_byte(screen, (uint8_t)e->key) && !lone_lead ? 2 : 1) < c->size)
     {
         c->text[length]     = (char)e->key;
         c->text[length + 1] = '\0';
@@ -239,7 +265,7 @@ static void move_list(tui_control *c, int to)
 }
 
 /** What @p e does to the control with the focus; true when it was used. */
-static bool control_key(tui_dialog *d, tui_control *c, const tui_event *e)
+static bool control_key(const tui_screen *screen, tui_dialog *d, tui_control *c, const tui_event *e)
 {
     int shown = c->height - 2;
 
@@ -248,7 +274,7 @@ static bool control_key(tui_dialog *d, tui_control *c, const tui_event *e)
         case TUI_FIELD:
             if(e->key == 8 || (e->key >= ' ' && e->key < 0x100 && !(e->modifiers & TUI_MOD_ALT)))
             {
-                edit_field(c, e);
+                edit_field(screen, c, e);
                 return true;
             }
 
@@ -436,7 +462,7 @@ int tui_dialog_run(tui_screen *screen, tui_dialog *d)
         // Alt and a letter always; a letter alone where it is not typed into a field.
         bool alt = e.modifiers & TUI_MOD_ALT;
 
-        if(c && !alt && control_key(d, c, &e)) continue;
+        if(c && !alt && control_key(screen, d, c, &e)) continue;
 
         if(e.key < 0x100 && (alt || !c || c->kind != TUI_FIELD))
         {
