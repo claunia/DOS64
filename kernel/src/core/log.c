@@ -123,9 +123,9 @@ static void sink(void *context, char c)
 
 /**
  * log=screen's status line, drawn at the bottom of the screen straight into the framebuffer once an HPET second has
- * passed, from whichever interrupt comes: the HPET's time against the tick's, the interrupts of the busiest vectors in
- * that second, and where the CPU was. It shows how a start-up that stops spends its time, even when the timer's
- * interrupt is starved and the console no longer draws.
+ * passed, from whichever interrupt comes: the HPET's time against the tick's, where the CPU was with its four callers,
+ * and the interrupts of the busiest vectors in that second. It shows how a start-up that stops spends its time, even
+ * when the timer's interrupt is starved and the console no longer draws.
  */
 static void status_line(const interrupt_frame *frame)
 {
@@ -139,10 +139,25 @@ static void status_line(const interrupt_frame *frame)
 
     last_us = now;
 
-    char   text[200];
-    size_t used = (size_t)base_snprintf(text, sizeof(text), "hpet %llus ticks %llu rip %llx |",
-                                        (unsigned long long)(now / 1000000), (unsigned long long)timer_ticks(),
-                                        (unsigned long long)frame->rip);
+    char   text[320];
+    size_t used =
+        (size_t)base_snprintf(text, sizeof(text), "hpet %llus ticks %llu rip %llx", (unsigned long long)(now / 1000000),
+                              (unsigned long long)timer_ticks(), (unsigned long long)frame->rip);
+
+    // Its callers, by the frame pointers, while they stay on the same kernel stack.
+    const uint64_t *rbp = (const uint64_t *)frame->rbp;
+
+    for(int n = 0; n < 4 && (frame->cs & 3) == 0; n++)
+    {
+        uint64_t at = (uint64_t)rbp;
+
+        if(at < 0xFFFF800000000000ULL || (at & 7) || at < frame->rsp || at - frame->rsp > 0x10000) break;
+
+        used += (size_t)base_snprintf(text + used, sizeof(text) - used, " < %llx", (unsigned long long)rbp[1]);
+        rbp = (const uint64_t *)rbp[0];
+    }
+
+    used += (size_t)base_snprintf(text + used, sizeof(text) - used, " |");
 
     // The four busiest vectors of the last second.
     uint64_t delta[256];
