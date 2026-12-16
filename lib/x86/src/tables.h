@@ -32,7 +32,15 @@
  * in the immediate's high four bits, K memory with a vector of dword (Kd) or qword (Kq) indices (VSIB), T an AMX tile
  * in ModRM.reg (Tr), ModRM.rm (Tm) or VEX.vvvv (Th), Y memory that takes a SIB byte; x is 16 or 32 bytes by VEX.L, xq
  * that with VEX.W and 16 without it, qq always 32 and dq always 16. "#n" sends to group n (by ModRM.reg), "$n" to SSE
- * entry n (by the 66, F3 or F2 prefix), "!n" to the special table n (by ModRM.rm, for register forms).
+ * entry n (by the 66, F3 or F2 prefix), "!n" to the special table n (by ModRM.rm, for register forms), "&n" to the
+ * pair of entries n for VEX.W or EVEX.W clear and set. X is an opmask register K0 to K7: in ModRM.reg (Xr, Xp for an
+ * even pair), VEX.vvvv (Xh) or ModRM.rm (Xm, and with a size after it memory too).
+ *
+ * EVEX (AVX-512): x is the vector length, 16, 32 or 64 bytes, x2, x4 and x8 a half, a quarter and an eighth of it, xd
+ * VMOVDDUP's 8 bytes at 16 and the vector length above. Flags: b2, b4, b8 and bw (4 or 8 by W) the element EVEX.b
+ * broadcasts from memory; er rounding and sae suppressing exceptions with EVEX.b between registers; nk no opmask, km
+ * one needed, nz no zeroing; l0 128 bits only, ly 256 or 512, lz 512; e1 to e8 disp8*N's N when it is the element's
+ * size rather than the memory operand's; l1 VEX.L set (VEX).
  */
 
 #ifndef DOS64_X86_TABLES_H
@@ -64,6 +72,8 @@ extern const char *const x86_three_byte_38[256];
 extern const char *const x86_three_byte_3a[256];
 extern const char *const x86_vex_only[3][256];  ///< VEX maps 1 (0F), 2 (0F 38) and 3 (0F 3A).
 extern const char *const x86_xop[3][256];       ///< AMD's XOP maps 8, 9 and 10.
+extern const char *const x86_evex[5][256];      ///< EVEX maps 1, 2, 3, 5 and 6.
+extern const char *const x86_wforms[][2];       ///< "&n": entry n's forms with VEX.W or EVEX.W clear and set.
 
 /**
  * The VEX form of a legacy SSE entry: V before the name and, where the instruction takes one, VEX.vvvv's register

@@ -180,6 +180,22 @@ TEST(X86Assemble, Avx)
     EXPECT_EQ(assemble(64, "KMOVD K1,[RAX]"), (std::vector<uint8_t>{0xC4, 0xE1, 0xF9, 0x90, 0x08}));
     EXPECT_EQ(assemble(64, "KMOVW EAX,K1"), (std::vector<uint8_t>{0xC5, 0xF8, 0x93, 0xC1}));
 
+    // AVX-512: EVEX only where the operands need it, as their marks, registers or sizes do.
+    EXPECT_EQ(assemble(64, "VADDPS ZMM1{K1}{Z},ZMM2,[RAX+40]"),
+              (std::vector<uint8_t>{0x62, 0xF1, 0x6C, 0xC9, 0x58, 0x48, 0x01}));
+    EXPECT_EQ(assemble(64, "VADDPS ZMM1,ZMM2,DWORD PTR [RAX+8]{1TO16}"),
+              (std::vector<uint8_t>{0x62, 0xF1, 0x6C, 0x58, 0x58, 0x48, 0x02}));
+    EXPECT_EQ(assemble(64, "VADDPS ZMM1,ZMM2,ZMM3,{RN-SAE}"),
+              (std::vector<uint8_t>{0x62, 0xF1, 0x6C, 0x18, 0x58, 0xCB}));
+    EXPECT_EQ(assemble(64, "VCVTPS2PH YMM1,ZMM2,{SAE},3"),
+              (std::vector<uint8_t>{0x62, 0xF3, 0x7D, 0x18, 0x1D, 0xD1, 0x03}));
+    EXPECT_EQ(assemble(64, "VPGATHERDD ZMM1{K1},[RAX+ZMM2*4+100]"),
+              (std::vector<uint8_t>{0x62, 0xF2, 0x7D, 0x49, 0x90, 0x4C, 0x90, 0x40}));
+    EXPECT_EQ(assemble(64, "VADDPD XMM17,XMM18,XMM19"), (std::vector<uint8_t>{0x62, 0xA1, 0xED, 0x00, 0x58, 0xCB}));
+    EXPECT_EQ(assemble(64, "VADDPS YMM1,YMM2,YMM3"), (std::vector<uint8_t>{0xC5, 0xEC, 0x58, 0xCB}));
+    EXPECT_TRUE(assemble(64, "VMOVAPS [RAX]{K1}{Z},ZMM1").empty());
+    EXPECT_TRUE(assemble(64, "VPEXTRB EAX{K1},XMM1,1").empty());
+
     // VEX.W chooses forms outside 64-bit code too.
     EXPECT_EQ(assemble(32, "VPSRLVQ XMM1,XMM2,XMM3"), (std::vector<uint8_t>{0xC4, 0xE2, 0xE9, 0x45, 0xCB}));
     EXPECT_EQ(round_trip(32, "VPSRLVQ XMM1,XMM2,XMM3"), "VPSRLVQ XMM1,XMM2,XMM3");

@@ -1274,3 +1274,21 @@ the code pages, the double-byte console and the input methods the floppy image h
 floppy is there to start the system, not to debug it: its two files are copies made with `llvm-objcopy --strip-debug`
 (`cmake/Dos64Images.cmake`), 495 KB and 110 KB, which leaves about 850 KB free. The disk, exFAT and CD images, from
 which the kernel is debugged, keep the files as built.
+
+### D064: DEBUG writes AVX-512 in Intel's syntax, and its EVEX table is checked against LLVM
+
+2026-12-16. AVX-512 adds to an instruction what Intel's syntax writes beside its operands: DEBUG writes them as it
+writes the rest, in capitals and without blanks, `VADDPS ZMM1{K1}{Z},ZMM2,DWORD PTR [RAX+08]{1TO16}`, the opmask and
+zeroing after the destination, a broadcast after its memory operand, and rounding or SAE as an operand of its own
+(`{RN-SAE}`, `{SAE}`) after the vector registers, before an immediate or a general register, where LLVM puts it.
+Displacements are shown after disp8*N's scaling. The assembler takes the same forms and uses EVEX only when nothing
+shorter fits, as an assembler for the encodings people expect would; zeroing with no opmask is shown as `{K0}{Z}`.
+
+The EVEX space has about 400 opcodes in five maps, each with its prefix, W, vector lengths, broadcast element, rounding
+and opmask rules. Their forms were surveyed from LLVM's disassembler (libLLVM, called one instruction at a time on
+every map, opcode, prefix and W, and the forms of each), turned into DEBUG's notation, reviewed and corrected by hand,
+and are kept in `lib/x86/src/tables.c` like the rest; the decoder is checked against LLVM on those 44,000 forms and on
+random encodings, and every decoded form is assembled back. Where LLVM differs from Intel's manuals DEBUG follows the
+manuals: EVEX.L'L 11 without rounding is no instruction, EVEX.W is honoured outside 64-bit code, the store forms of
+AVX10.2's VMOVD and VMOVW write to ModRM.rm. Xeon Phi's AVX-512ER, PF, 4FMAPS and 4VNNIW are left out, and APX's EVEX
+forms of legacy and VEX instructions come with APX.

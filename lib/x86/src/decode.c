@@ -59,6 +59,21 @@ typedef struct
     int  vex_pp;   ///< VEX.pp: 0 none, 1 66, 2 F3, 3 F2, kept after choosing the form clears the prefixes.
     int  vsib;     ///< While a VSIB operand is written: its index vector's bytes, 16 or 32.
 
+    // EVEX (AVX-512), with the VEX fields above.
+    bool evex;
+    int  vl;         ///< Vector length in bytes, 16, 32 or 64, once ModRM is known.
+    int  ll;         ///< EVEX.L'L: the vector length, or the rounding with EVEX.b between registers.
+    bool evex_b;     ///< Broadcast from memory, or rounding or SAE between registers.
+    bool evex_z;     ///< Zeroing masking.
+    int  aaa;        ///< The opmask register, 0 for none.
+    bool high_reg;   ///< EVEX.R': ModRM.reg's vector register is 16 higher.
+    bool high_rm;    ///< EVEX.X: ModRM.rm's vector register is 16 higher, between registers.
+    int  broadcast;  ///< The element size broadcast from memory (flags b2, b4, b8, bw), 0 when it cannot be.
+    int  disp8;      ///< EVEX's disp8*N: N, once the memory operand's size is known.
+    int  element;    ///< N when it is the element's size rather than the memory operand's (flags e1 to e8).
+    bool vsib_high;  ///< EVEX.V', which for VSIB is the index's fifth bit.
+    bool vvvv_bit3;  ///< Outside 64-bit code: vvvv's ignored high bit, which must still be clear when it is unused.
+
     uint64_t next_ip;  ///< Where the next instruction starts, once the length is known: RIP-relative operands and
                        ///< relative targets count from there.
 } decoder;
@@ -121,7 +136,12 @@ static const char *gpr(const decoder *d, int number, int size)
 }
 
 /** A vector register: XMM, or YMM for 32 bytes. */
-static const char *vector_name(int bytes) { return bytes == 32 ? "YMM" : "XMM"; }
+static const char *vector_name(int bytes) { return bytes == 64 ? "ZMM" : bytes == 32 ? "YMM" : "XMM"; }
+
+/** ModRM.reg's and ModRM.rm's vector registers, which EVEX numbers up to 31. */
+static int vector_reg(const decoder *d) { return (d->modrm >> 3 & 7) | (d->rex & 4 ? 8 : 0) | (d->high_reg ? 16 : 0); }
+
+static int vector_rm(const decoder *d) { return (d->modrm & 7) | (d->rex & 1 ? 8 : 0) | (d->high_rm ? 16 : 0); }
 
 // ----- Text
 
@@ -157,8 +177,14 @@ static int size_of(const decoder *d, const char *letters)
     if(!strcmp(letters, "w")) return 2;
     if(!strcmp(letters, "d") || !strcmp(letters, "ss")) return 4;
     if(!strcmp(letters, "q") || !strcmp(letters, "sd")) return 8;
-    if(!strcmp(letters, "x")) return d->vex_l ? 32 : 16;
-    if(!strcmp(letters, "xq")) return d->vex_l && d->vex_w ? 32 : 16;
+    int vl = d->evex ? d->vl : d->vex_l ? 32 : 16;
+
+    if(!strcmp(letters, "x")) return vl;
+    if(!strcmp(letters, "xq")) return d->vex_w ? vl : vl / 2 < 16 ? 16 : vl / 2;
+    if(!strcmp(letters, "x2")) return vl / 2;
+    if(!strcmp(letters, "xd")) return vl == 16 ? 8 : vl;  // VMOVDDUP's memory: a qword, or the vector.
+    if(!strcmp(letters, "x4")) return vl / 4;
+    if(!strcmp(letters, "x8")) return vl / 8;
     if(!strcmp(letters, "k")) return d->vex_pp == 1 ? (d->vex_w ? 4 : 1) : (d->vex_w ? 8 : 2);
     if(!strcmp(letters, "dq")) return 16;
     if(!strcmp(letters, "qq")) return 32;
@@ -274,6 +300,13 @@ static void put_memory(decoder *d, out_text *o, int bytes, bool show_size, x86_i
     int         mod = d->modrm >> 6, rm = d->modrm & 7;
     x86_memory *m = &out->memory;
 
+    // EVEX's disp8 counts in units of the memory operand's size, or of the element broadcast.
+    if(d->evex && d->displacement_size == 1 && !d->disp8)
+    {
+        d->disp8 = d->element ? d->element : bytes ? bytes : 1;
+        d->displacement *= d->disp8;
+    }
+
     m->present      = true;
     m->size         = (uint8_t)bytes;
     m->base         = -1;
@@ -340,6 +373,9 @@ static void put_memory(decoder *d, out_text *o, int bytes, bool show_size, x86_i
             written = true;
         }
 
+        // EVEX.V' is the VSIB index's fifth bit.
+        if(d->vsib && d->evex && d->vsib_high) index |= 16;
+
         if(d->vsib)
         {
             // VSIB: the index is a vector of them, and is always there.
@@ -378,9 +414,9 @@ static void put_memory(decoder *d, out_text *o, int bytes, bool show_size, x86_i
 
 typedef struct
 {
-    char name[32];
+    char name[48];
     char operands[48];
-    char flags[16];
+    char flags[32];
 } entry;
 
 /** Splits "NAME|OPERANDS|FLAGS"; a member without operands takes @p inherit's. */
@@ -424,7 +460,7 @@ static void choose(char *name, int index)
 {
     char    *parts[3];
     unsigned count = 0;
-    char     copy[32];
+    char     copy[48];
 
     snprintf(copy, sizeof(copy), "%s", name);
 
@@ -576,16 +612,32 @@ static void put_operand(decoder *d, out_text *o, const char *op, int other_size,
                 if(kind == 'E')
                     put(o, "%s", gpr(d, modrm_rm(d), !strcmp(size, "db") || !strcmp(size, "dw") ? 4 : bytes));
                 else if(kind == 'W')
-                    put(o, "%s%d", vector_name(bytes), modrm_rm(d));
+                    put(o, "%s%d", vector_name(bytes), vector_rm(d));
                 else
                     put(o, "MM%d", d->modrm & 7);
 
                 return;
             }
 
+            // EVEX.b: one element broadcast to every one of the operand's.
+            if(d->evex && d->evex_b)
+            {
+                if(kind != 'W' || !d->broadcast)
+                {
+                    d->failed = true;
+                    return;
+                }
+
+                put_memory(d, o, d->broadcast, true, out);
+                put(o, "{1TO%d}", bytes / d->broadcast);
+                return;
+            }
+
             put_memory(d, o, bytes, bytes != other_size, out);
             return;
         case 'M':
+            if(d->evex && d->evex_b) d->failed = true;
+
             put_memory(d, o, bytes, bytes && bytes != other_size, out);
             return;
         case 'T':
@@ -608,7 +660,11 @@ static void put_operand(decoder *d, out_text *o, const char *op, int other_size,
 
             // AVX-512's opmask registers K0 to K7: in ModRM.reg (Xr), VEX.vvvv (Xh) or ModRM.rm (Xm), which with a
             // size after it may also be memory of that size (KMOV).
-            int number = op[1] == 'r' ? modrm_reg(d) : op[1] == 'h' ? d->vvvv : modrm_rm(d);
+            // Xp: a pair of them in ModRM.reg, the even one named (VP2INTERSECT).
+            int number = op[1] == 'r'   ? modrm_reg(d)
+                         : op[1] == 'p' ? modrm_reg(d) & ~1
+                         : op[1] == 'h' ? d->vvvv
+                                        : modrm_rm(d);
 
             if(op[1] == 'm' && (d->modrm >> 6) != 3)
             {
@@ -636,13 +692,16 @@ static void put_operand(decoder *d, out_text *o, const char *op, int other_size,
         case 'K':
             // VSIB memory, with dword (Kd) or qword (Kq) indices: the elements are dwords without VEX.W, qwords with
             // it, and dword indices of qwords fill only an XMM register.
-            if(!d->has_sib || d->address_size == 16)
+            if(!d->has_sib || d->address_size == 16 || (d->evex && d->evex_b))
             {
                 d->failed = true;
                 return;
             }
 
-            d->vsib = op[1] == 'd' && d->vex_w ? 16 : d->vex_l ? 32 : 16;
+            // Dword indices of qwords fill half the vector.
+            int full = d->evex ? d->vl : d->vex_l ? 32 : 16;
+
+            d->vsib = op[1] == 'd' && d->vex_w ? (full / 2 < 16 ? 16 : full / 2) : full;
             put_memory(d, o, d->vex_w ? 8 : 4, true, out);
             d->vsib = 0;
             return;
@@ -653,10 +712,10 @@ static void put_operand(decoder *d, out_text *o, const char *op, int other_size,
             put(o, "%s", gpr(d, modrm_rm(d), bytes));
             return;
         case 'V':
-            put(o, "%s%d", vector_name(bytes), modrm_reg(d));
+            put(o, "%s%d", vector_name(bytes), vector_reg(d));
             return;
         case 'U':
-            put(o, "%s%d", vector_name(bytes), modrm_rm(d));
+            put(o, "%s%d", vector_name(bytes), vector_rm(d));
             return;
         case 'H':
             // Hm is only there between registers.
@@ -777,6 +836,17 @@ static void put_operand(decoder *d, out_text *o, const char *op, int other_size,
 
 static bool has_flag(const entry *e, const char *flag) { return strstr(e->flags, flag) != NULL; }
 
+/** "&n": the form for VEX.W or EVEX.W; outside 64-bit code W cannot make general registers 64-bit (o64). */
+static const char *w_form(decoder *d, const char *text)
+{
+    const char *const *forms = x86_wforms[strtoul(text + 1, NULL, 10)];
+
+    // There W is taken as clear.
+    if(d->vex_w && d->mode != 64 && strstr(forms[1], "o64")) d->vex_w = false;
+
+    return forms[d->vex_w];
+}
+
 /** The entry of the opcode, after the prefixes; false when there is none. */
 static bool look_up(decoder *d, entry *e, bool *fpu)
 {
@@ -793,7 +863,51 @@ static bool look_up(decoder *d, entry *e, bool *fpu)
         (opcode == 0xC4 || opcode == 0xC5) && d->at < d->size && (d->mode == 64 || (d->code[d->at] & 0xC0) == 0xC0);
     bool xop = opcode == 0x8F && d->at < d->size && (d->code[d->at] & 31) >= 8;
 
-    if(vex || xop)
+    // EVEX: 62, which outside 64-bit code is BOUND unless a register ModRM follows.
+    if(opcode == 0x62 && d->at + 3 <= d->size && (d->mode == 64 || (d->code[d->at] & 0xC0) == 0xC0))
+    {
+        if(d->rex || d->operand_prefix || d->rep || d->repne || d->lock) return false;
+
+        uint8_t p0 = next(d), p1 = next(d), p2 = next(d);
+        int     map = p0 & 7;
+
+        // P0's bit 3 is clear and P1's bit 2 set; maps 1 (0F), 2 (0F 38), 3 (0F 3A), 5 and 6 (AVX-512-FP16).
+        if((p0 & 8) || !(p1 & 4) || map == 0 || map == 4 || map == 7) return false;
+
+        int w = p1 >> 7, r = !(p0 >> 7), x = !(p0 >> 6 & 1), b = !(p0 >> 5 & 1);
+
+        d->vex      = true;
+        d->evex     = true;
+        d->vex_map  = map;
+        d->vex_w    = w;
+        d->vex_pp   = p1 & 3;
+        d->vvvv     = (~p1 >> 3 & 15) | (p2 & 8 ? 0 : 16);
+        d->evex_z   = p2 >> 7;
+        d->ll       = p2 >> 5 & 3;
+        d->evex_b   = p2 >> 4 & 1;
+        d->aaa      = p2 & 7;
+        d->high_reg = !(p0 >> 4 & 1);
+        d->high_rm  = x;
+
+        if(d->mode == 64)
+            d->rex = (uint8_t)(0x40 | w << 3 | r << 2 | x << 1 | b);
+        else
+        {
+            // Outside 64-bit code there are eight registers: the extension bits are ignored, as VEX's are.
+            d->high_rm   = false;
+            d->high_reg  = false;
+            d->vvvv_bit3 = d->vvvv & 8;
+            d->vvvv &= 7;
+        }
+
+        d->operand_prefix = d->vex_pp == 1;
+        d->rep            = d->vex_pp == 2;
+        d->repne          = d->vex_pp == 3;
+        d->opsize         = w && d->mode == 64 ? 64 : 32;
+        opcode            = next(d);
+        text              = x86_evex[map <= 3 ? map - 1 : map - 2][opcode];
+    }
+    else if(vex || xop)
     {
         if(d->rex || d->operand_prefix || d->rep || d->repne || d->lock) return false;
 
@@ -883,6 +997,8 @@ static bool look_up(decoder *d, entry *e, bool *fpu)
         if(!text) return false;
     }
 
+    if(text[0] == '&') text = w_form(d, text);
+
     static char vexed[96];
 
     if(derive && text[0] != '#')
@@ -907,6 +1023,7 @@ static bool look_up(decoder *d, entry *e, bool *fpu)
 
         if(member[0] == '!') member = x86_special[strtoul(member + 1, NULL, 10)][d->modrm & 7];
         if(member && member[0] == '$') member = sse_form(d, (unsigned)strtoul(member + 1, NULL, 10));
+        if(member && member[0] == '&') member = w_form(d, member);
         if(!member) return false;
 
         if(derive)
@@ -925,6 +1042,17 @@ static bool look_up(decoder *d, entry *e, bool *fpu)
 
     split(text, NULL, e);
     return true;
+}
+
+/** EVEX's rounding between registers ({RN-SAE} to {RZ-SAE}, by EVEX.L'L), or {SAE}, as an operand of its own. */
+static void put_rounding(const decoder *d, out_text *o, const entry *e)
+{
+    static const char *const modes[] = {"RN", "RD", "RU", "RZ"};
+
+    if(has_flag(e, "er"))
+        put(o, ",{%s-SAE}", modes[d->ll]);
+    else
+        put(o, ",{SAE}");
 }
 
 /** One pass: @p length is the instruction's length once a first pass has found it, else 0. */
@@ -1031,15 +1159,75 @@ static void decode_pass(const uint8_t *code, size_t size, uint64_t address, int 
     if(ok && d.vex && has_flag(&e, "w0") && d.vex_w) ok = false;
 
     // l0: instructions that VEX.L must be clear for; qq operands are 256 bits, which it must be set for.
-    if(ok && d.vex && has_flag(&e, "l0") && d.vex_l) ok = false;
-    if(ok && d.vex && has_flag(&e, "l1") && !d.vex_l) ok = false;
-    if(ok && d.vex && strstr(e.operands, "qq") && !d.vex_l) ok = false;
+    if(ok && d.vex && !d.evex && has_flag(&e, "l0") && d.vex_l) ok = false;
+    if(ok && d.vex && !d.evex && has_flag(&e, "l1") && !d.vex_l) ok = false;
+    if(ok && d.vex && !d.evex && strstr(e.operands, "qq") && !d.vex_l) ok = false;
 
-    // VEX.vvvv must be 1111 (no register) where the instruction has no operand there.
-    if(ok && d.vex && d.vvvv && !strchr(e.operands, 'H') && !strchr(e.operands, 'B') && !strstr(e.operands, "Th") &&
-       !strstr(e.operands, "Xh"))
+    // VEX and EVEX operands that ModRM.rm gives only as a register: general (R), vector (U), opmask or tile.
+    if(ok && d.vex && (d.modrm >> 6) != 3)
+    {
+        char copy[48];
+
+        snprintf(copy, sizeof(copy), "%s", e.operands);
+
+        for(char *t = strtok(copy, ","); t && ok; t = strtok(NULL, ","))
+            if(t[0] == 'R' || t[0] == 'U' || !strcmp(t, "Xm") || !strcmp(t, "Tm")) ok = false;
+    }
+
+    // EVEX: the vector length, or 512 bits with rounding (er) or SAE between registers; ly and lz instructions need
+    // 256 or 512 bits, or 512. Masks: nk takes none, km needs one, nz cannot zero, and zeroing needs a mask.
+    bool rounding = false;
+
+    if(ok && d.evex)
+    {
+        if(d.evex_b && (d.modrm >> 6) == 3)
+        {
+            rounding = true;
+            d.vl     = 64;
+
+            if(!has_flag(&e, "er") && !has_flag(&e, "sae")) ok = false;
+        }
+        else
+            d.vl = 16 << d.ll;
+
+        if(d.ll == 3 && !rounding) ok = false;
+        if(has_flag(&e, "l0") && d.ll && !rounding) ok = false;
+        if(has_flag(&e, "ly") && d.vl < 32) ok = false;
+        if(has_flag(&e, "lz") && d.vl < 64) ok = false;
+        if(has_flag(&e, "nk") && (d.aaa || d.evex_z)) ok = false;
+        if(has_flag(&e, "km") && !d.aaa) ok = false;
+        if(has_flag(&e, "nz") && d.evex_z) ok = false;
+
+        // Nor to an opmask. EVEX.R' and V' are APX's for general registers (R16 to R31), EVEX.X for tiles nothing.
+        if(d.evex_z && e.operands[0] == 'X') ok = false;
+        if((strchr(e.operands, 'G') && d.high_reg) || (strchr(e.operands, 'B') && d.vvvv > 15)) ok = false;
+        if(strstr(e.operands, "Tm") && d.high_rm) ok = false;
+
+        // Zeroing cannot apply to a store to memory.
+        if(d.evex_z && (d.modrm >> 6) != 3 && strchr("WMEK", e.operands[0])) ok = false;
+
+        d.element   = has_flag(&e, "e1")   ? 1
+                      : has_flag(&e, "e2") ? 2
+                      : has_flag(&e, "e4") ? 4
+                      : has_flag(&e, "e8") ? 8
+                                           : 0;
+        d.broadcast = has_flag(&e, "b2")   ? 2
+                      : has_flag(&e, "b4") ? 4
+                      : has_flag(&e, "b8") ? 8
+                      : has_flag(&e, "bw") ? (d.vex_w ? 8 : 4)
+                                           : 0;
+    }
+
+    // VEX.vvvv must be 1111 (no register) where the instruction has no operand there; EVEX.V' is a VSIB index's.
+    if(ok && d.evex && strchr(e.operands, 'K'))
+    {
+        d.vsib_high = d.vvvv & 16;
+        d.vvvv &= 15;
+    }
+    if(ok && d.vex && (d.vvvv || d.vvvv_bit3) && !strchr(e.operands, 'H') && !strchr(e.operands, 'B') &&
+       !strstr(e.operands, "Th") && !strstr(e.operands, "Xh"))
         ok = false;
-    if(ok && d.vex && d.vvvv && strstr(e.operands, "Hm") && (d.modrm >> 6) != 3) ok = false;
+    if(ok && d.vex && (d.vvvv || d.vvvv_bit3) && strstr(e.operands, "Hm") && (d.modrm >> 6) != 3) ok = false;
 
     if(!ok || d.failed)
     {
@@ -1141,11 +1329,24 @@ static void decode_pass(const uint8_t *code, size_t size, uint64_t address, int 
             // Hm is VEX.vvvv's register only between registers (VMOVSS, VMOVSD).
             if(!strcmp(operands[i], "Hm") && (d.modrm >> 6) != 3) continue;
 
+            // EVEX's rounding or SAE comes after the vector registers, before an immediate or a general register.
+            if(rounding && i && (operands[i][0] == 'I' || operands[i][0] == 'E'))
+            {
+                put_rounding(&d, &o, &e);
+                rounding = false;
+            }
+
             if(!first) put(&o, ",");
 
-            first = false;
             put_operand(&d, &o, operands[i], register_bytes, out);
+
+            // The opmask, and zeroing, follow the destination.
+            if(first && d.evex && (d.aaa || d.evex_z)) put(&o, "{K%d}%s", d.aaa, d.evex_z ? "{Z}" : "");
+
+            first = false;
         }
+
+        if(rounding) put_rounding(&d, &o, &e);
     }
 
     if(d.failed)

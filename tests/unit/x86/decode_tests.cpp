@@ -321,6 +321,49 @@ TEST(X86Decode, Opmask)
     EXPECT_FALSE(decode(64, {0xC5, 0xFC, 0x44, 0xCA}).valid);
 }
 
+TEST(X86Decode, Evex)
+{
+    // The bytes of llvm-mc: masks, zeroing, broadcasts, rounding, disp8*N, registers above 15, VSIB.
+    const Case cases[] = {
+        {64,             {0x62, 0xF1, 0x6C, 0x48, 0x58, 0xCB},                             "VADDPS ZMM1,ZMM2,ZMM3"},
+        {64,       {0x62, 0xF1, 0x6C, 0xC9, 0x58, 0x48, 0x01},                  "VADDPS ZMM1{K1}{Z},ZMM2,[RAX+40]"},
+        {64,       {0x62, 0xF1, 0x6C, 0x58, 0x58, 0x48, 0x02},        "VADDPS ZMM1,ZMM2,DWORD PTR [RAX+08]{1TO16}"},
+        {64,             {0x62, 0xF1, 0x6C, 0x18, 0x58, 0xCB},                    "VADDPS ZMM1,ZMM2,ZMM3,{RN-SAE}"},
+        {64,             {0x62, 0xA1, 0xED, 0x00, 0x58, 0xCB},                          "VADDPD XMM17,XMM18,XMM19"},
+        {64,       {0x62, 0xF1, 0x6C, 0x4A, 0xC2, 0xCB, 0x03},                        "VCMPPS K1{K2},ZMM2,ZMM3,03"},
+        {64,       {0x62, 0xF3, 0x7D, 0x18, 0x1D, 0xD1, 0x03},                      "VCVTPS2PH YMM1,ZMM2,{SAE},03"},
+        {64,       {0x62, 0xF1, 0xED, 0x39, 0xD4, 0x48, 0x20},    "VPADDQ YMM1{K1},YMM2,QWORD PTR [RAX+100]{1TO4}"},
+        {64,             {0x62, 0xF1, 0x7F, 0xC9, 0x6F, 0x08},                        "VMOVDQU8 ZMM1{K1}{Z},[RAX]"},
+        {64,       {0x62, 0xF1, 0x7C, 0x48, 0x29, 0x48, 0x40},                           "VMOVAPS [RAX+1000],ZMM1"},
+        {64, {0x62, 0xF2, 0x7D, 0x49, 0x90, 0x4C, 0x90, 0x40},    "VPGATHERDD ZMM1{K1},DWORD PTR [RAX+ZMM2*4+100]"},
+        {64,       {0x62, 0xF2, 0x7D, 0x41, 0xA3, 0x0C, 0xD0},      "VSCATTERQPS DWORD PTR [RAX+ZMM18*8]{K1},YMM1"},
+        {64,       {0x62, 0xF3, 0x7D, 0x48, 0x19, 0xD1, 0x01},                        "VEXTRACTF32X4 XMM1,ZMM2,01"},
+        {64,             {0x62, 0xF1, 0x6D, 0x48, 0x76, 0xCB},                             "VPCMPEQD K1,ZMM2,ZMM3"},
+        {64,             {0x62, 0xF1, 0xEE, 0x38, 0x2A, 0xC8},                  "VCVTSI2SS XMM1,XMM2,{RD-SAE},RAX"},
+        {64,       {0x62, 0xF2, 0x7D, 0x49, 0x62, 0x48, 0x05},                       "VPEXPANDB ZMM1{K1},[RAX+05]"},
+        {64, {0x62, 0xC3, 0xFD, 0x5E, 0x71, 0x70, 0x01, 0x82}, "VPSHLDQ ZMM22{K6},ZMM0,QWORD PTR [R8+08]{1TO8},82"},
+        {64,       {0x62, 0xF5, 0x7E, 0x09, 0x10, 0x48, 0x01},                 "VMOVSH XMM1{K1},WORD PTR [RAX+02]"},
+        {64,             {0x62, 0xF2, 0x67, 0x48, 0x68, 0xD4},                        "VP2INTERSECTD K2,ZMM3,ZMM4"},
+    };
+
+    for(const Case &c : cases)
+    {
+        x86_instruction in = decode(c.mode, c.bytes);
+
+        EXPECT_TRUE(in.valid) << c.text;
+        EXPECT_EQ(in.length, c.bytes.size()) << c.text;
+        EXPECT_EQ(squeeze(in.text), c.text);
+    }
+
+    // EVEX.L'L 11 without rounding, zeroing a store, a mask where none is taken, and an extension bit outside
+    // 64-bit code are no instructions; outside 64-bit code 62 with a memory ModRM is BOUND.
+    EXPECT_FALSE(decode(64, {0x62, 0xF1, 0x6C, 0x68, 0x58, 0xCB}).valid);
+    EXPECT_FALSE(decode(64, {0x62, 0xF1, 0x7C, 0xC9, 0x29, 0x08}).valid);
+    EXPECT_FALSE(decode(64, {0x62, 0xF3, 0x7D, 0x09, 0x14, 0xC8, 0x01}).valid);
+    EXPECT_EQ(squeeze(decode(32, {0x62, 0x08}).text), "BOUND ECX,[EAX]");
+    EXPECT_EQ(squeeze(decode(32, {0x62, 0xF1, 0x6C, 0x48, 0x58, 0xCB}).text), "VADDPS ZMM1,ZMM2,ZMM3");
+}
+
 TEST(X86Decode, InvalidAndCutShort)
 {
     // Not in 64-bit code, a register LEA, an F3 on an MMX opcode, and an instruction cut short: one byte, a DB.
