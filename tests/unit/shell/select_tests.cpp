@@ -1,0 +1,106 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * This file is part of DOS64.
+ * Copyright (c) 2026 Natalia Portillo.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+/**
+ * @file select_tests.cpp
+ * @brief Unit tests for lib/shell's wildcards and attribute selection.
+ */
+
+#include <gtest/gtest.h>
+
+#include <shell/select.h>
+
+TEST(ShellSelect, Wildcards)
+{
+    EXPECT_TRUE(shell_wildcard("*.*", "README.TXT"));
+    EXPECT_TRUE(shell_wildcard("*.*", "README"));
+    EXPECT_TRUE(shell_wildcard("*", "Long File Name.txt"));
+    EXPECT_TRUE(shell_wildcard("*.txt", "Long File Name.TXT"));
+    EXPECT_FALSE(shell_wildcard("*.txt", "notes.doc"));
+    EXPECT_TRUE(shell_wildcard("*.", "README"));
+    EXPECT_FALSE(shell_wildcard("*.", "README.TXT"));
+    EXPECT_TRUE(shell_wildcard("st*.d*", "STATE.DAT"));
+    EXPECT_TRUE(shell_wildcard("st*.d*", "ST.D"));
+    EXPECT_TRUE(shell_wildcard("*am*.txt", "stamp.txt"));
+    EXPECT_TRUE(shell_wildcard("*am*.txt", "AM.TXT"));
+    EXPECT_FALSE(shell_wildcard("*am*.txt", "AN.TXT"));
+    EXPECT_TRUE(shell_wildcard("a.b.*", "a.b.c"));
+}
+
+TEST(ShellSelect, QuestionMarks)
+{
+    EXPECT_TRUE(shell_wildcard("l?tter.d??", "LETTER.DOC"));
+    EXPECT_TRUE(shell_wildcard("l?tter.d??", "litter.du"));
+    EXPECT_TRUE(shell_wildcard("letter?.doc", "LETTER.DOC"));
+    EXPECT_TRUE(shell_wildcard("letter?.doc", "LETTER1.DOC"));
+    EXPECT_FALSE(shell_wildcard("letter?.doc", "LETTER12.DOC"));
+    EXPECT_TRUE(shell_wildcard("file????", "FILE"));
+    EXPECT_FALSE(shell_wildcard("l?tter", "ltter"));
+}
+
+TEST(ShellSelect, Brackets)
+{
+    EXPECT_TRUE(shell_wildcard("letter[0-9].doc", "LETTER5.DOC"));
+    EXPECT_FALSE(shell_wildcard("letter[0-9].doc", "LETTERA.DOC"));
+    EXPECT_TRUE(shell_wildcard("?[aeiouy]*.*", "LETTER.DOC"));
+    EXPECT_FALSE(shell_wildcard("?[!aeiouy]*.*", "LETTER.DOC"));
+    EXPECT_TRUE(shell_wildcard("?[!aeiouy]*.*", "STATE.DAT"));
+    EXPECT_TRUE(shell_wildcard("[a-dt-v]ip", "BIP"));
+    EXPECT_TRUE(shell_wildcard("[a-dt-v]ip", "tip"));
+    EXPECT_FALSE(shell_wildcard("[a-dt-v]ip", "NIP"));
+    EXPECT_TRUE(shell_wildcard("[?]*", "x"));
+    EXPECT_FALSE(shell_wildcard("[?]*", ""));
+    EXPECT_TRUE(shell_wildcard("[]", ""));
+    EXPECT_FALSE(shell_wildcard("[]", "x"));
+}
+
+TEST(ShellSelect, HasWildcards)
+{
+    EXPECT_TRUE(shell_has_wildcards("*.c"));
+    EXPECT_TRUE(shell_has_wildcards("a?"));
+    EXPECT_TRUE(shell_has_wildcards("[ab]"));
+    EXPECT_FALSE(shell_has_wildcards("C:\\DOS\\EDIT.COM"));
+}
+
+TEST(ShellSelect, Attributes)
+{
+    shell_attributes select;
+
+    ASSERT_TRUE(shell_attribute_select("", &select));
+    EXPECT_TRUE(shell_attributes_match(&select, SHELL_ATTR_HIDDEN | SHELL_ATTR_SYSTEM));
+    EXPECT_TRUE(shell_attributes_match(&select, 0));
+
+    ASSERT_TRUE(shell_attribute_select("rhs", &select));
+    EXPECT_TRUE(shell_attributes_match(&select, SHELL_ATTR_READ_ONLY | SHELL_ATTR_HIDDEN | SHELL_ATTR_SYSTEM));
+    EXPECT_FALSE(shell_attributes_match(&select, SHELL_ATTR_READ_ONLY | SHELL_ATTR_HIDDEN));
+
+    ASSERT_TRUE(shell_attribute_select("-d", &select));
+    EXPECT_TRUE(shell_attributes_match(&select, SHELL_ATTR_ARCHIVE));
+    EXPECT_FALSE(shell_attributes_match(&select, SHELL_ATTR_DIRECTORY));
+
+    ASSERT_TRUE(shell_attribute_select("+h+s", &select));
+    EXPECT_TRUE(shell_attributes_match(&select, SHELL_ATTR_HIDDEN));
+    EXPECT_TRUE(shell_attributes_match(&select, SHELL_ATTR_SYSTEM));
+    EXPECT_FALSE(shell_attributes_match(&select, SHELL_ATTR_ARCHIVE));
+
+    ASSERT_TRUE(shell_attribute_select("A-R", &select));
+    EXPECT_TRUE(shell_attributes_match(&select, SHELL_ATTR_ARCHIVE));
+    EXPECT_FALSE(shell_attributes_match(&select, SHELL_ATTR_ARCHIVE | SHELL_ATTR_READ_ONLY));
+
+    EXPECT_FALSE(shell_attribute_select("x", &select));
+}
