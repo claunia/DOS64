@@ -396,8 +396,8 @@ procedure in [FreeDOS-based programs](#freedos-based-programs). This applies to 
 
 ## M11. More hardware
 
-- [ ] PS/2 mouse driver; mouse API with INT 33h semantics; text-mode cursor; mouse events in `lib/tui`'s DOS64
-      backend
+- [x] PS/2 mouse driver; mouse API with INT 33h semantics; text-mode cursor; mouse events in `lib/tui`'s DOS64
+      backend (D066)
 - [x] xHCI controller driver (D071)
 - [ ] EHCI controller driver (USB 2), handing full and low speed devices to its companion controllers, with split
       transactions through high speed hubs

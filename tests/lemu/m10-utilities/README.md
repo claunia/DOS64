@@ -858,3 +858,30 @@ Boot the `q35` machine three times and read the kernel log on COM1 (`[acpi]` lin
    `floppy drive B: present, type 2 (1.2 MiB), 83 cylinders, 2 heads, 20 sectors`.
 4. **Power off.** `REBOOT /P` logs `switching off` and QEMU exits. With UEFI's `ResetSystem` left out of
    `power_off()`, it logs `entering S5 through ACPI` and QEMU exits all the same.
+
+## Mouse
+
+The PS/2 mouse is always there on the q35 machine; LEMU's `mouse-move`, `mouse-button` and `mouse-wheel` (or QEMU's
+monitor commands `mouse_move dx dy [dz]` and `mouse_button`) drive it. The kernel log says `[mouse] PS/2 mouse with
+five buttons: 5 buttons and a wheel`. Movement faster than 64 mickeys a second counts twice, as on Microsoft's driver:
+to land on a given cell, move to the top left corner first and then in steps of at most 60 mickeys a second apart
+(8 mickeys a cell across, 16 down).
+
+1. **The cursor at the prompt.** `C:\TESTS\MOUSETST` prints `Mouse: 5 buttons, kind 4, IRQ 12, wheel 1, 1 mice,
+   screen 640x200` and shows the cursor, a cell with its colours inverted, in the middle of the screen. Moving the
+   mouse moves it a cell at a time, the text under it coming back as it leaves; the last row shows `X=`, `Y=` in
+   multiples of 8, the buttons, the wheel's steps (positive towards the user), the left button's presses and releases
+   and the event handler's calls with the conditions it saw (`87` after moving, clicking and turning the wheel). A key
+   ends it and the cursor goes.
+2. **The graphics cursor.** `C:\TESTS\MOUSETST /G` switches to 640x480 in 16 colours with colour bars: the cursor is a
+   white arrow with a black edge, drawn over the bars without changing them, and `X=` and `Y=` count pixels.
+3. **EDIT.** `EDIT` with a file of a hundred lines. A click in the text puts the cursor there (the status line shows
+   its line and column); a drag, or Shift and a click, selects. The wheel scrolls the window three lines a step,
+   the cursor staying where it was. Holding the button on the scroll bar's down arrow scrolls on until it is let go;
+   dragging the thumb to the bottom shows the end. Pressing File and dragging to Exit, letting go there, ends EDIT; a
+   click on File leaves the menu open for a click on an item. In File > Open, a double click on a directory goes into
+   it, and the wheel scrolls the file list, which has a scroll bar when it is longer than its box.
+4. **ScanDisk.** `SCANDISK C:`: a click on Yes starts the surface scan, View Log shows the log, which the wheel
+   scrolls, and OK and Exit end it. With `NumPasses=400` in `C:\DOS64\SCANDISK.INI`, `SCANDISK C: /SURFACE` is slow
+   enough to click More Info, OK and Exit while it scans. With `Mouse=Off` there, ScanDisk shows no cursor and ignores
+   the mouse.
