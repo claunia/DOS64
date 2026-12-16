@@ -16,3 +16,8 @@ Build the uefi-debug preset. The steps say which variant of `tests/lemu/vms/run-
    keyboard behind the hub: the log shows `xhci0:6.3`. `device_del k2` logs `xhci0:6.3 disconnected`; `device_del hub`
    logs the hub's and its keyboard's disconnections; `device_add usb-kbd,bus=xhci.0,port=3` gives a root port device
    again. The system goes on as before.
+3. **HID keyboard.** In the `usb` variant both keyboards are driven: the log shows `xhci0:5: keyboard` and
+   `xhci0:6.1: keyboard`, and typing `echo hello usb` on either runs the command, with no PS/2 controller in the
+   machine. Holding a key repeats it at the typematic rate, and Caps Lock and Num Lock light the LEDs of every keyboard
+   (`info usb` does not show LEDs; typing after Caps Lock gives capitals). A keyboard added behind the hub with
+   `device_add` types at once.

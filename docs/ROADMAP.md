@@ -403,7 +403,7 @@ procedure in [FreeDOS-based programs](#freedos-based-programs). This applies to 
       transactions through high speed hubs
 - [ ] OHCI controller driver (USB 1.1)
 - [x] USB enumeration, hubs (D071)
-- [ ] USB HID keyboard
+- [x] USB HID keyboard (D071)
 - [ ] USB HID mouse
 - [ ] USB mass storage (Bulk-Only Transport) feeding the block layer
 - [ ] USB floppy drives: the UFI command set over Control/Bulk/Interrupt and Bulk-Only transports, with media change
