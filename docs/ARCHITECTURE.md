@@ -1580,3 +1580,10 @@ deeper C-states a halt may lead to, so time crawled: on a real machine start-up 
 whose two second wait for F5 and F8 lasted minutes, and the cursor blinked very slowly. Without ARAT the tick comes from
 the PIT through the I/O APIC, an interrupt from outside the CPU that wakes it, once the HPET confirms that it ticks at
 the right rate (chipsets may gate the PIT); otherwise, and with ARAT, the local APIC timer gives it as before.
+
+### D080: DOS64 switches off through ACPI first, and the firmware's ResetSystem after
+
+2026-12-16. Power-off asked the firmware's runtime `ResetSystem` first and used ACPI's S5 only when it returned; on a
+real machine the call hung instead. As Linux does, DOS64 now evaluates `\_PTS(5)`, writes the S5 sleep type to the
+PM1 control registers and then sets SLP_EN in a second write, and only calls `ResetSystem` when there is no S5 state
+or the machine is still on.

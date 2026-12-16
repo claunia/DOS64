@@ -416,18 +416,23 @@ void acpi_power_off(void)
         }
     }
 
-    // SLP_TYP in bits 10-12, and SLP_EN, bit 13, to enter it.
+    // SLP_TYP in bits 10-12 first, then with SLP_EN, bit 13, to enter it, as two writes: some chipsets take the
+    // state from the first.
     const acpi_address *registers[2] = {&acpi_info.pm1a_control, &acpi_info.pm1b_control};
 
-    for(int i = 0; i < 2; i++)
-    {
-        uint64_t value = 0;
+    for(int pass = 0; pass < 2; pass++)
+        for(int i = 0; i < 2; i++)
+        {
+            uint64_t value = 0;
 
-        if(!pm1_access(registers[i], &value, false)) continue;
+            if(!pm1_access(registers[i], &value, false)) continue;
 
-        value = (value & ~(7ULL << 10)) | (uint64_t)(s5_types[i] & 7) << 10 | 1ULL << 13;
-        pm1_access(registers[i], &value, true);
-    }
+            value = (value & ~(7ULL << 10 | 1ULL << 13)) | (uint64_t)(s5_types[i] & 7) << 10;
+
+            if(pass) value |= 1ULL << 13;
+
+            pm1_access(registers[i], &value, true);
+        }
 
     for(int i = 0; i < 1000000; i++) io_wait();
 }

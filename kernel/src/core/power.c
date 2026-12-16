@@ -73,10 +73,24 @@ _Noreturn void power_off(void)
     klog("power", "switching off");
     bcache_flush(NULL);
     nvme_shutdown();
+
+    // ACPI's S5 first, as Linux does: the firmware's ResetSystem hangs on some machines instead of returning. It comes
+    // second, for machines without the S5 state. \_PTS(5) tells the firmware first, with interrupts still on.
+    aml_namespace *ns = acpi_namespace();
+
+    if(ns)
+    {
+        aml_object *argument = aml_integer(ns, 5), *result = NULL;
+
+        if(acpi_evaluate(NULL, "\\_PTS", &argument, 1, &result) == AML_OK && result) aml_unref(ns, result);
+
+        aml_unref(ns, argument);
+    }
+
     cpu_disable_interrupts();
 
-    uefi_reset(EfiResetShutdown);
     acpi_power_off();
+    uefi_reset(EfiResetShutdown);
 
     klog("power", "the firmware cannot switch off; it is now safe to turn off your computer");
 
