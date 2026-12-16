@@ -112,12 +112,15 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *system_table)
 
     status = file_read(root, u"\\DOS64.SYS", &kernel_file, &kernel_file_size);
 
-    // Not on the FAT volume the loader came from: on a volume only DOS64 reads, such as the ISO9660 tree of a CD.
+    // Not on the volume the loader came from: on another FAT volume, such as the DOS partition beside the EFI System
+    // Partition the firmware started the loader from, or on one only DOS64 reads, such as the ISO9660 tree of a CD.
     if(status == EFI_NOT_FOUND)
     {
         EFI_HANDLE source;
 
-        status = volume_read_file("\\DOS64.SYS", &kernel_file, &kernel_file_size, &source);
+        status = volume_read_firmware_file(u"\\DOS64.SYS", &kernel_file, &kernel_file_size, &source);
+
+        if(status == EFI_NOT_FOUND) status = volume_read_file("\\DOS64.SYS", &kernel_file, &kernel_file_size, &source);
 
         if(!EFI_ERROR(status)) info_set_boot_device(source);
     }

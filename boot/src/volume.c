@@ -18,12 +18,13 @@
  */
 /**
  * @file volume.c
- * @brief Reading files from volumes the firmware cannot read, through Block I/O and lib/fs.
+ * @brief Finding files on other volumes than the loader's: through the firmware, or through Block I/O and lib/fs.
  *
- * When DOS64.SYS is not on the volume the loader came from, as when the firmware starts it from the EFI System
- * Partition of a disk whose DOS partition holds the system, on a CD whose El Torito image holds just the EFI directory,
- * or on an exFAT disk that starts from a small EFI System Partition, the loader looks for it on the other Block I/O
- * devices with the lib/fs drivers (FAT, ISO9660, exFAT): first on the disk the loader came from, then everywhere else.
+ * When DOS64.SYS is not on the volume the loader came from, the loader looks for it elsewhere, first on the disk it
+ * came from, then everywhere else: on the other volumes the firmware reads (FAT), as when it starts the loader from the
+ * EFI System Partition of a disk whose DOS partition holds the system; then, with the lib/fs drivers, on the Block I/O
+ * devices of volumes it cannot read, as a CD whose El Torito image holds just the EFI directory, or an exFAT disk that
+ * starts from a small EFI System Partition.
  */
 
 #include <base/string.h>
@@ -35,8 +36,8 @@
 
 #define BOUNCE_PAGES 16  ///< 64 KiB for reads into buffers the device cannot use directly.
 
-// FAT too: firmware starts the loader from the EFI System Partition, while DOS64.SYS is on the DOS partition beside it.
-static const fs_driver *const drivers[] = {&fs_fat_driver, &fs_iso9660_driver, &fs_exfat_driver, NULL};
+// FAT volumes are read through the firmware's own file system protocol (volume_read_firmware_file()).
+static const fs_driver *const drivers[] = {&fs_iso9660_driver, &fs_exfat_driver, NULL};
 
 static void *pool_allocate(size_t size)
 {
@@ -243,6 +244,63 @@ EFI_STATUS volume_read_file(const char *path, void **data, UINTN *size, EFI_HAND
         }
 
     BS->FreePages(bounce, BOUNCE_PAGES);
+    BS->FreePool(handles);
+
+    return status;
+}
+
+EFI_STATUS volume_read_firmware_file(const CHAR16 *path, void **data, UINTN *size, EFI_HANDLE *source)
+{
+    static const EFI_GUID      loaded_image_guid = EFI_LOADED_IMAGE_PROTOCOL_GUID;
+    static const EFI_GUID      file_system_guid  = EFI_SIMPLE_FILE_SYSTEM_PROTOCOL_GUID;
+    EFI_LOADED_IMAGE_PROTOCOL *loaded_image;
+    EFI_HANDLE                *handles;
+    UINTN                      count;
+
+    if(EFI_ERROR(BS->HandleProtocol(IMAGE, &loaded_image_guid, (void **)&loaded_image))) return EFI_NOT_FOUND;
+
+    EFI_STATUS status = BS->LocateHandleBuffer(ByProtocol, &file_system_guid, NULL, &count, &handles);
+
+    if(EFI_ERROR(status)) return status;
+
+    EFI_DEVICE_PATH_PROTOCOL *boot   = device_path(loaded_image->DeviceHandle);
+    size_t                    prefix = boot ? disk_prefix(boot) : 0;
+
+    status = EFI_NOT_FOUND;
+
+    // The disk the loader came from first, then the others.
+    for(int pass = 0; pass < 2 && status == EFI_NOT_FOUND; pass++)
+        for(UINTN i = 0; i < count && status == EFI_NOT_FOUND; i++)
+        {
+            EFI_SIMPLE_FILE_SYSTEM_PROTOCOL *file_system;
+            EFI_FILE_PROTOCOL               *root;
+
+            if(handles[i] == loaded_image->DeviceHandle ||
+               on_disk(device_path(handles[i]), boot, prefix) != (pass == 0))
+                continue;
+
+            log_info("looking for DOS64.SYS on volume %u%s", (unsigned)i, pass ? "" : ", on the loader's disk");
+
+            if(EFI_ERROR(BS->HandleProtocol(handles[i], &file_system_guid, (void **)&file_system)) ||
+               EFI_ERROR(file_system->OpenVolume(file_system, &root)))
+                continue;
+
+            status = file_read(root, path, data, size);
+            root->Close(root);
+
+            if(status == EFI_NOT_FOUND) continue;
+
+            if(EFI_ERROR(status))
+            {
+                log_info("volume %u: %s", (unsigned)i, efi_status_text(status));
+                status = EFI_NOT_FOUND;
+                continue;
+            }
+
+            *source = handles[i];
+            log_info("found DOS64.SYS on volume %u", (unsigned)i);
+        }
+
     BS->FreePool(handles);
 
     return status;

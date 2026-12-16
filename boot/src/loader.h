@@ -113,6 +113,12 @@ EFI_STATUS file_read(EFI_FILE_PROTOCOL *root, const CHAR16 *path, void **data, U
  */
 EFI_STATUS volume_read_file(const char *path, void **data, UINTN *size, EFI_HANDLE *source);
 
+/**
+ * Reads a file from another volume the firmware reads itself (FAT), those on the loader's disk first, and gives the
+ * device it was found on in @p source. EFI_NOT_FOUND when none has it.
+ */
+EFI_STATUS volume_read_firmware_file(const CHAR16 *path, void **data, UINTN *size, EFI_HANDLE *source);
+
 /** Lays out and relocates the kernel image read from disk. */
 EFI_STATUS kernel_load(const void *file, UINTN size, loaded_kernel *kernel);
 
