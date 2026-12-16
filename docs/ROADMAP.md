@@ -399,8 +399,8 @@ procedure in [FreeDOS-based programs](#freedos-based-programs). This applies to 
 - [x] PS/2 mouse driver; mouse API with INT 33h semantics; text-mode cursor; mouse events in `lib/tui`'s DOS64
       backend (D066)
 - [x] xHCI controller driver (D071)
-- [ ] EHCI controller driver (USB 2), handing full and low speed devices to its companion controllers, with split
-      transactions through high speed hubs
+- [x] EHCI controller driver (USB 2), handing full and low speed devices to its companion controllers, with split
+      transactions through high speed hubs (D072)
 - [x] OHCI controller driver (USB 1.1) (D073)
 - [x] USB enumeration, hubs (D071)
 - [x] USB HID keyboard (D071)

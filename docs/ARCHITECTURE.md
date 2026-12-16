@@ -1425,6 +1425,26 @@ hubs' alike, is deferred work, run while something waits; waits run pending work
 resets, does not run inside itself: a call that finds it running leaves the change to it, and it looks again before
 it ends. A controller's ports are looked at as changes come only once its first scan at boot is done.
 
+### D072: EHCI keeps a queue head per endpoint, polls them, and hands slower devices to its companions
+
+2026-12-16. The EHCI driver (`drivers/usb/ehci.c`) implements D071's operations with one queue head per endpoint:
+control and bulk ones in the asynchronous schedule, interrupt ones in the periodic schedule. Every entry of the 1024
+frame list reaches the same chain of interrupt queue heads, so each is visited every frame: high speed endpoints in the
+microframes of an S-mask that follows their interval below a frame, and full and low speed ones, behind a high speed
+hub's transaction translator, start their split in microframe 0 and look for its completion in microframes 2 to 4.
+Polling an endpoint more often than its interval asks is allowed, and saves building a bandwidth-balanced tree for the
+few devices DOS64 drives. A transfer queues one chain of transfer descriptors (setup, data, status; or one descriptor
+of at most 20 KiB from a page-aligned bounce buffer) and waits by looking at them; a timeout, a stall or an error takes
+the queue head out of the schedule (Interrupt on Async Advance, or a frame for the periodic one) so that the controller
+forgets what it cached. Queue heads, descriptors and the frame list stay below 4 GiB, the one segment
+CTRLDSSEGMENT names; buffers go anywhere when the controller has 64-bit addressing.
+
+EHCI has no MSI on most chipsets and DOS64 does not route legacy interrupts, so the port change bit, and the interrupt
+endpoints that are listened to, are looked at on each timer tick. The driver sets CONFIGFLAG, routing every port to
+itself, and gives a port back to its companion controller (OHCI or UHCI, whose driver then sees the device connect)
+when the device on it is low speed (the line idles in the K state) or is not enabled by the reset (full speed). EHCI is
+therefore started after xHCI and before the companions' drivers.
+
 ### D073: OHCI reads completions from its endpoint descriptors, and owns the default address from reset to SET_ADDRESS
 
 2026-12-16. The OHCI driver (`drivers/usb/ohci.c`) is polled on the timer tick, like xHCI without MSI. A transfer's
