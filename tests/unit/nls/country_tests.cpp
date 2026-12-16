@@ -234,6 +234,23 @@ TEST(Country, DoubleByteCodePages)
     EXPECT_FALSE(nls_country_dbcs(file.data(), file.size(), 999, 0, table));
 }
 
+TEST(Country, CountriesOfTheNewerCodePages)
+{
+    nls_country lt = find(370, 0);
+
+    EXPECT_EQ(lt.codepage, 775);
+    EXPECT_EQ(lt.info.date_format, NLS_DATE_YMD);
+    EXPECT_GT(nls_country_compare(&lt, "\xB6", "C"), 0);  // C caron after C
+    EXPECT_LT(nls_country_compare(&lt, "\xB6", "D"), 0);  // and before D
+
+    EXPECT_EQ(find(371, 0).codepage, 775);
+    EXPECT_EQ(find(372, 0).codepage, 775);
+    EXPECT_EQ(find(356, 0).codepage, 853);
+    EXPECT_EQ(find(375, 0).codepage, 1131);
+    EXPECT_EQ(find(380, 1125).codepage, 1125);
+    EXPECT_EQ(find(7, 808).codepage, 808);
+}
+
 TEST(Country, DefaultIsTheUnitedStates)
 {
     nls_country def{}, us = find(1, 437);

@@ -31,7 +31,7 @@
 001 | United States         | 437,850     | MDY | $           | ,     | . | - | : | 0 | 2 | 12 | , | default
 002 | Canadian-French       | 863,850     | YMD | $           | space | , | - | : | 3 | 2 | 24 | ; | default
 003 | Latin America         | 850,437     | DMY | $           | ,     | . | / | : | 0 | 2 | 12 | , | es
-007 | Russia                | 866,855,437 | DMY | ₽ р. RUB    | space | , | . | : | 3 | 2 | 24 | ; | default
+007 | Russia                | 866,808,855,437 | DMY | ₽ р. RUB    | space | , | . | : | 3 | 2 | 24 | ; | default
 030 | Greece                | 869,737,850 | DMY | € EUR       | .     | , | / | : | 3 | 2 | 24 | ; | default
 031 | Netherlands           | 850,858,437 | DMY | € EUR       | .     | , | - | : | 2 | 2 | 24 | ; | default
 032 | Belgium               | 850,858,437 | DMY | € EUR       | .     | , | / | : | 3 | 2 | 24 | ; | default
@@ -62,10 +62,15 @@
 351 | Portugal              | 860,850,858 | DMY | € EUR       | .     | , | - | : | 3 | 2 | 24 | ; | default
 353 | Ireland               | 850,858,437 | DMY | € EUR       | ,     | . | / | : | 0 | 2 | 24 | , | default
 354 | Iceland               | 861,850     | DMY | kr          | .     | , | . | : | 3 | 0 | 24 | ; | is
+356 | Malta                 | 853,850     | DMY | € EUR       | ,     | . | / | : | 0 | 2 | 24 | , | default
 358 | Finland               | 850,858,437 | DMY | € EUR       | space | , | . | . | 3 | 2 | 24 | ; | sv
-359 | Bulgaria              | 855,866,850 | DMY | лв. lv.     | space | , | . | : | 3 | 2 | 24 | ; | default
-380 | Ukraine               | 866,855,850 | DMY | ₴ грн. hrn. | space | , | . | : | 3 | 2 | 24 | ; | default
-381 | Serbia                | 855,852,850 | DMY | дин. din.   | .     | , | . | : | 3 | 2 | 24 | ; | default
+359 | Bulgaria              | 855,872,866,850 | DMY | лв. lv.     | space | , | . | : | 3 | 2 | 24 | ; | default
+370 | Lithuania             | 775,850     | YMD | € EUR       | space | , | - | : | 3 | 2 | 24 | ; | lt
+371 | Latvia                | 775,850     | DMY | € EUR       | space | , | . | : | 3 | 2 | 24 | ; | lv
+372 | Estonia               | 775,850     | DMY | € EUR       | space | , | . | : | 3 | 2 | 24 | ; | et
+375 | Belarus               | 1131,849,866,850 | DMY | Br     | space | , | . | : | 3 | 2 | 24 | ; | default
+380 | Ukraine               | 866,1125,848,855,850 | DMY | ₴ грн. hrn. | space | , | . | : | 3 | 2 | 24 | ; | default
+381 | Serbia                | 855,872,852,850 | DMY | дин. din.   | .     | , | . | : | 3 | 2 | 24 | ; | default
 385 | Croatia               | 852,850     | DMY | € EUR       | .     | , | . | : | 3 | 2 | 24 | ; | cs
 386 | Slovenia              | 852,850     | DMY | € EUR       | .     | , | . | : | 3 | 2 | 24 | ; | cs
 420 | Czech Republic        | 852,850     | DMY | Kč Kc       | space | , | . | : | 3 | 2 | 24 | ; | cs
