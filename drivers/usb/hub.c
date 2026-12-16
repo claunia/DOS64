@@ -58,6 +58,7 @@ typedef struct
     volatile bool       work_queued;
     bool                in_work;  ///< Waits run pending work: the hub's must not run inside itself.
     volatile bool       again;
+    uint8_t             failures[USB_MAX_CHILDREN + 1];  ///< Failed enumerations on a port since it was last empty.
 } hub;
 
 /** A port's status and changes; false when the hub does not answer. */
@@ -127,6 +128,8 @@ static void port_changed(hub *h, uint8_t port)
 
     if(!(status & STATUS_CONNECTION))
     {
+        h->failures[port] = 0;
+
         if(d->children[port])
         {
             klog("usb", "%s disconnected", d->children[port]->name);
@@ -137,7 +140,8 @@ static void port_changed(hub *h, uint8_t port)
         return;
     }
 
-    if(d->children[port]) return;
+    // A device that does not work is left alone until it is unplugged: each reset of its port is a change again.
+    if(d->children[port] || h->failures[port] >= USB_ENUMERATE_ATTEMPTS) return;
 
     timer_sleep(100);  // The connection settles.
 
@@ -146,6 +150,11 @@ static void port_changed(hub *h, uint8_t port)
     uint8_t speed = reset_port(h, port);
 
     if(speed) d->children[port] = usb_enumerate(d->host, d, port, speed);
+
+    if(d->children[port])
+        h->failures[port] = 0;
+    else if(++h->failures[port] == USB_ENUMERATE_ATTEMPTS)
+        klog("usb", "%s.%u: the device does not work; it is left alone until it is unplugged", d->name, port);
 }
 
 static void hub_work(void *argument)

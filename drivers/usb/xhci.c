@@ -191,6 +191,7 @@ typedef struct
     slot_state *slots[256];
     uint8_t     port_major[256];  ///< USB 2 or 3, by port from 1.
     usb_device *roots[256];
+    uint8_t     failures[256];  ///< Failed enumerations of what is on a port, since it was last empty.
 
     volatile uint32_t port_changes[8];  ///< Ports with a change to look at, a bit each.
     volatile bool     port_work_queued;
@@ -819,6 +820,20 @@ static bool reset_port(xhci_controller *hc, uint32_t port, uint8_t *speed)
     return (status & (PORT_CCS | PORT_PED)) == (PORT_CCS | PORT_PED);
 }
 
+/** Resets a root port and enumerates its device, counting the failures. */
+static void enumerate_root(xhci_controller *hc, uint32_t port)
+{
+    uint8_t speed;
+
+    if(reset_port(hc, port, &speed)) hc->roots[port] = usb_enumerate(&hc->host, NULL, (uint8_t)port, speed);
+
+    if(hc->roots[port])
+        hc->failures[port] = 0;
+    else if(++hc->failures[port] == USB_ENUMERATE_ATTEMPTS)
+        klog("usb", "%s port %u: the device does not work; it is left alone until it is unplugged", hc->host.name,
+             port);
+}
+
 static void root_port_changed(xhci_controller *hc, uint32_t port)
 {
     uint32_t status = port_read(hc, port);
@@ -827,6 +842,8 @@ static void root_port_changed(xhci_controller *hc, uint32_t port)
 
     if(!(status & PORT_CCS))
     {
+        hc->failures[port] = 0;
+
         if(hc->roots[port])
         {
             klog("usb", "%s disconnected", hc->roots[port]->name);
@@ -837,13 +854,12 @@ static void root_port_changed(xhci_controller *hc, uint32_t port)
         return;
     }
 
-    if(hc->roots[port]) return;
-
-    uint8_t speed;
+    // A device that does not work is left alone until it is unplugged: each reset of its port is a change again.
+    if(hc->roots[port] || hc->failures[port] >= USB_ENUMERATE_ATTEMPTS) return;
 
     timer_sleep(100);  // The connection settles.
 
-    if(reset_port(hc, port, &speed)) hc->roots[port] = usb_enumerate(&hc->host, NULL, (uint8_t)port, speed);
+    enumerate_root(hc, port);
 }
 
 static void port_work(void *argument)
@@ -1059,12 +1075,7 @@ static void init_controller(const pci_device *pci)
     timer_sleep(100);
 
     for(uint32_t port = 1; port <= hc->max_ports; port++)
-    {
-        uint8_t speed;
-
-        if(port_read(hc, port) & PORT_CCS && reset_port(hc, port, &speed))
-            hc->roots[port] = usb_enumerate(&hc->host, NULL, (uint8_t)port, speed);
-    }
+        if(port_read(hc, port) & PORT_CCS) enumerate_root(hc, port);
 
     // The changes the scan made, and any since.
     hc->ready = true;

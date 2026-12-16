@@ -71,6 +71,9 @@ typedef struct
     bool (*listen)(usb_device *device, uint8_t endpoint, uint16_t length, usb_report_callback callback, void *context);
 } usb_host_ops;
 
+/** Times a port's device may fail to enumerate before the port is left alone until the device is unplugged. */
+#define USB_ENUMERATE_ATTEMPTS 3
+
 /** A host controller, as the core sees it. */
 struct usb_host
 {
