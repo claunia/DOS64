@@ -236,7 +236,7 @@ may be read as a reference for behaviour, switches and messages (decision D032);
 - [x] `DEL`/`ERASE`, `MOVE`, `REN`/`RENAME`
 - [x] `DESCRIBE`
 - [ ] `DIR` with every 4DOS switch (colours, descriptions, sorting, `/F`, `/B` and so on)
-- [ ] `DO` with all its forms; `FOR` (with `/R`, `/L`, `/F`); `LFNFOR`
+- [x] `DO` with all its forms; `FOR` (with `/R`, `/L`, `/F`); `LFNFOR`
 - [x] `ECHO`, `ECHOS`, `ECHOERR`, `ECHOSERR`, `TEXT`/`ENDTEXT`
 - [ ] `DRAWBOX`, `DRAWHLINE`, `DRAWVLINE`, `SCREEN`, `SCRPUT`, `VSCRPUT`
 - [ ] `ESET`, `SET`, `UNSET`, `SETLOCAL`, `ENDLOCAL`
