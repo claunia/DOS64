@@ -99,6 +99,62 @@ extern "C"
     extern const uint8_t part_guid_efi_system[16];
     extern const uint8_t part_guid_basic_data[16];
 
+    // ----- Writing partition tables
+
+    /** Writes @p count sectors starting at @p sector. Returns true on success. */
+    typedef bool (*part_write)(void *context, uint64_t sector, uint32_t count, const void *buffer);
+
+#define PART_MAX_LOGICAL 64
+
+    /** One MBR partition, primary or logical, as FDISK edits it. */
+    typedef struct
+    {
+        uint64_t first;    ///< First sector of its data.
+        uint64_t sectors;  ///< Number of sectors; 0 for an unused primary slot.
+        uint8_t  type;     ///< MBR type: PART_TYPE_EXTENDED_LBA for the extended partition.
+        bool     active;
+        uint64_t ebr;  ///< Logical partitions: the sector of their extended boot record, before their data.
+    } part_mbr_slot;
+
+    /**
+     * An MBR partition table: the four primary slots, one of which may hold the extended partition, and the logical
+     * partitions in it, in disk order.
+     */
+    typedef struct
+    {
+        uint32_t      signature;  ///< The disk signature at offset 440.
+        part_mbr_slot primary[4];
+        uint32_t      logical_count;
+        part_mbr_slot logical[PART_MAX_LOGICAL];
+    } part_mbr;
+
+    /**
+     * Reads the MBR table of a disk, the extended partition and its chain included. A disk without one, or with a GPT,
+     * gives an empty table; @p scheme says which it was.
+     */
+    part_status part_mbr_read(part_read read, void *context, uint32_t sector_size, uint64_t disk_sectors, part_mbr *mbr,
+                              part_scheme *scheme);
+
+    /**
+     * Writes @p mbr: sector 0, keeping its boot code when it had a valid table (else a stub that asks the firmware for
+     * the next boot device), and the extended boot record of each logical partition. An extended partition without
+     * logical ones gets an empty record. Sizes and places are not checked against each other: FDISK does that.
+     */
+    part_status part_mbr_write(part_read read, part_write write, void *context, uint32_t sector_size,
+                               uint64_t disk_sectors, const part_mbr *mbr);
+
+#define PART_GPT_ENTRIES 128
+
+    /** The sectors GPT partitions may use on a disk: after the primary table and before the backup. */
+    void part_gpt_usable(uint32_t sector_size, uint64_t disk_sectors, uint64_t *first, uint64_t *last);
+
+    /**
+     * Writes a GPT with @p count partitions, each in entry number - 1 of 128: the protective MBR, the primary header
+     * and entries, and their backups at the end of the disk.
+     */
+    part_status part_gpt_write(part_write write, void *context, uint32_t sector_size, uint64_t disk_sectors,
+                               const uint8_t disk_guid[16], const part_entry *entries, uint32_t count);
+
 #ifdef __cplusplus
 }
 #endif
