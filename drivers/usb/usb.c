@@ -177,3 +177,21 @@ void usb_remove(usb_device *d)
     kfree(d->config);
     kfree(d);
 }
+
+bool usb_port_may_try(const usb_port_retry *retry)
+{ return retry->failures < USB_ENUMERATE_ATTEMPTS || timer_ticks() >= retry->retry_at; }
+
+void usb_port_tried(usb_port_retry *retry, bool worked, const char *name)
+{
+    if(worked)
+    {
+        retry->failures = 0;
+        return;
+    }
+
+    if(retry->failures < USB_ENUMERATE_ATTEMPTS && ++retry->failures == USB_ENUMERATE_ATTEMPTS)
+        klog("usb", "%s: the device does not work; it is tried again every %u seconds", name,
+             USB_RETRY_INTERVAL / 1000);
+
+    if(retry->failures == USB_ENUMERATE_ATTEMPTS) retry->retry_at = timer_ticks() + USB_RETRY_INTERVAL;
+}

@@ -71,8 +71,22 @@ typedef struct
     bool (*listen)(usb_device *device, uint8_t endpoint, uint16_t length, usb_report_callback callback, void *context);
 } usb_host_ops;
 
-/** Times a port's device may fail to enumerate before the port is left alone until the device is unplugged. */
+/** Times a port's device may fail to enumerate in a row before the port is tried only now and then. */
 #define USB_ENUMERATE_ATTEMPTS 3
+
+/** Milliseconds between the tries of a port whose device failed USB_ENUMERATE_ATTEMPTS times. */
+#define USB_RETRY_INTERVAL 30000
+
+/**
+ * A port's failed enumerations. A device that does not work is tried only now and then: each reset of its port is a
+ * change again, and it may also drop off and come back, so neither changes nor disconnections set the count back; a
+ * device that works does.
+ */
+typedef struct
+{
+    uint8_t  failures;
+    uint64_t retry_at;  ///< Tick of the next try once failures reached USB_ENUMERATE_ATTEMPTS.
+} usb_port_retry;
 
 /** A host controller, as the core sees it. */
 struct usb_host
@@ -156,6 +170,12 @@ usb_device *usb_enumerate(usb_host *host, usb_device *parent, uint8_t port, uint
 
 /** Detaches a device and those below it, and lets its controller forget it. */
 void usb_remove(usb_device *device);
+
+/** Whether a port's device is to be enumerated now. */
+bool usb_port_may_try(const usb_port_retry *retry);
+
+/** Counts an enumeration of a port's device, named @p name for the log, that @p worked or not. */
+void usb_port_tried(usb_port_retry *retry, bool worked, const char *name);
 
 /** Class drivers: each looks at an interface and takes it when it is theirs. */
 bool usb_hub_probe(usb_device *device, const usb_interface *interface);

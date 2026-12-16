@@ -21,6 +21,7 @@
  * @brief USB hubs: their ports, resets and hot-plugging.
  */
 
+#include <base/format.h>
 #include <base/string.h>
 
 #include "arch/cpu.h"
@@ -58,7 +59,7 @@ typedef struct
     volatile bool       work_queued;
     bool                in_work;  ///< Waits run pending work: the hub's must not run inside itself.
     volatile bool       again;
-    uint8_t             failures[USB_MAX_CHILDREN + 1];  ///< Failed enumerations on a port since it was last empty.
+    usb_port_retry      retries[USB_MAX_CHILDREN + 1];
 } hub;
 
 /** A port's status and changes; false when the hub does not answer. */
@@ -128,8 +129,6 @@ static void port_changed(hub *h, uint8_t port)
 
     if(!(status & STATUS_CONNECTION))
     {
-        h->failures[port] = 0;
-
         if(d->children[port])
         {
             klog("usb", "%s disconnected", d->children[port]->name);
@@ -140,8 +139,8 @@ static void port_changed(hub *h, uint8_t port)
         return;
     }
 
-    // A device that does not work is left alone until it is unplugged: each reset of its port is a change again.
-    if(d->children[port] || h->failures[port] >= USB_ENUMERATE_ATTEMPTS) return;
+    // A device that does not work is tried only now and then (usb_port_retry).
+    if(d->children[port] || !usb_port_may_try(&h->retries[port])) return;
 
     timer_sleep(100);  // The connection settles.
 
@@ -151,10 +150,10 @@ static void port_changed(hub *h, uint8_t port)
 
     if(speed) d->children[port] = usb_enumerate(d->host, d, port, speed);
 
-    if(d->children[port])
-        h->failures[port] = 0;
-    else if(++h->failures[port] == USB_ENUMERATE_ATTEMPTS)
-        klog("usb", "%s.%u: the device does not work; it is left alone until it is unplugged", d->name, port);
+    char name[32];
+
+    base_snprintf(name, sizeof(name), "%s.%u", d->name, port);
+    usb_port_tried(&h->retries[port], d->children[port] != NULL, name);
 }
 
 static void hub_work(void *argument)

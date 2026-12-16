@@ -188,10 +188,10 @@ typedef struct
     volatile uint8_t  command_slot;
     volatile uint64_t command_trb;
 
-    slot_state *slots[256];
-    uint8_t     port_major[256];  ///< USB 2 or 3, by port from 1.
-    usb_device *roots[256];
-    uint8_t     failures[256];  ///< Failed enumerations of what is on a port, since it was last empty.
+    slot_state    *slots[256];
+    uint8_t        port_major[256];  ///< USB 2 or 3, by port from 1.
+    usb_device    *roots[256];
+    usb_port_retry retries[256];
 
     volatile uint32_t port_changes[8];  ///< Ports with a change to look at, a bit each.
     volatile bool     port_work_queued;
@@ -824,14 +824,12 @@ static bool reset_port(xhci_controller *hc, uint32_t port, uint8_t *speed)
 static void enumerate_root(xhci_controller *hc, uint32_t port)
 {
     uint8_t speed;
+    char    name[24];
 
     if(reset_port(hc, port, &speed)) hc->roots[port] = usb_enumerate(&hc->host, NULL, (uint8_t)port, speed);
 
-    if(hc->roots[port])
-        hc->failures[port] = 0;
-    else if(++hc->failures[port] == USB_ENUMERATE_ATTEMPTS)
-        klog("usb", "%s port %u: the device does not work; it is left alone until it is unplugged", hc->host.name,
-             port);
+    base_snprintf(name, sizeof(name), "%s:%u", hc->host.name, port);
+    usb_port_tried(&hc->retries[port], hc->roots[port] != NULL, name);
 }
 
 static void root_port_changed(xhci_controller *hc, uint32_t port)
@@ -842,8 +840,6 @@ static void root_port_changed(xhci_controller *hc, uint32_t port)
 
     if(!(status & PORT_CCS))
     {
-        hc->failures[port] = 0;
-
         if(hc->roots[port])
         {
             klog("usb", "%s disconnected", hc->roots[port]->name);
@@ -854,8 +850,8 @@ static void root_port_changed(xhci_controller *hc, uint32_t port)
         return;
     }
 
-    // A device that does not work is left alone until it is unplugged: each reset of its port is a change again.
-    if(hc->roots[port] || hc->failures[port] >= USB_ENUMERATE_ATTEMPTS) return;
+    // A device that does not work is tried only now and then (usb_port_retry).
+    if(hc->roots[port] || !usb_port_may_try(&hc->retries[port])) return;
 
     timer_sleep(100);  // The connection settles.
 

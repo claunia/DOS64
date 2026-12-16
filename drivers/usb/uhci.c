@@ -186,8 +186,8 @@ typedef struct
 
     usb_device *roots[MAX_PORTS + 1];
 
-    uint8_t           failures[MAX_PORTS + 1];  ///< Failed enumerations of what is on a port, since it was last empty.
-    volatile uint32_t port_changes;             ///< Ports with a change to look at, a bit each.
+    usb_port_retry    retries[MAX_PORTS + 1];
+    volatile uint32_t port_changes;  ///< Ports with a change to look at, a bit each.
     volatile bool     port_work_queued;
     bool              ready;         ///< The first scan of the ports is done: changes are looked at as they come.
     bool              in_port_work;  ///< Waits run pending work: the port work must not run inside itself.
@@ -978,10 +978,8 @@ static void root_port_changed(uhci_controller *hc, uint32_t port)
         hc->roots[port] = NULL;
     }
 
-    if(!(status & PORT_CCS)) hc->failures[port] = 0;
-
-    // A device that does not work is left alone until it is unplugged: each reset of its port is a change again.
-    if(!(status & PORT_CCS) || hc->roots[port] || hc->failures[port] >= USB_ENUMERATE_ATTEMPTS) return;
+    // A device that does not work is tried only now and then (usb_port_retry).
+    if(!(status & PORT_CCS) || hc->roots[port] || !usb_port_may_try(&hc->retries[port])) return;
 
     uint8_t speed;
 
@@ -989,11 +987,10 @@ static void root_port_changed(uhci_controller *hc, uint32_t port)
 
     if(reset_port(hc, port, &speed)) hc->roots[port] = usb_enumerate(&hc->host, NULL, (uint8_t)port, speed);
 
-    if(hc->roots[port])
-        hc->failures[port] = 0;
-    else if(++hc->failures[port] == USB_ENUMERATE_ATTEMPTS)
-        klog("usb", "%s port %u: the device does not work; it is left alone until it is unplugged", hc->host.name,
-             port);
+    char name[24];
+
+    base_snprintf(name, sizeof(name), "%s:%u", hc->host.name, port);
+    usb_port_tried(&hc->retries[port], hc->roots[port] != NULL, name);
 }
 
 static void port_work(void *argument)
