@@ -36,6 +36,11 @@
 #            missing; delete it for a fresh one (see tests/lemu/m10-utilities)
 #   shell    boots build/<preset>/lemu/shell.img, which runs the shell test suite and powers off (see
 #            tests/lemu/shell)
+#   nvme     boots dos64.img from an NVMe drive, with no AHCI disk, and adds a second NVMe controller with two
+#            namespaces: build/<preset>/lemu/nvme-ns1.img (256 MiB, 512-byte sectors) and nvme-ns2.img (64 MiB,
+#            4096-byte sectors), each with one unformatted FAT partition, made when missing; delete them for fresh ones
+#   nvme-shell
+#            boots shell.img from an NVMe drive, like shell
 #
 # Environment:
 #   LEMU_QEMU   LEMU's qemu-system-x86_64 (default: qemu-system-x86_64 from PATH; a stock QEMU runs the VM, but the
@@ -57,7 +62,7 @@ root="$(git -C "$(dirname "$0")" rev-parse --show-toplevel)"
 variant="${1:-}"
 
 if [ -z "$variant" ]; then
-    sed -n '20,52p' "$0"
+    sed -n '20,57p' "$0"
     exit 2
 fi
 
@@ -150,6 +155,27 @@ case "$variant" in
             exit 1
         fi
         args+=(-drive "if=none,id=disk0,format=raw,file=$state/shell.img" -device ide-hd,drive=disk0,bus=ahci.0)
+        ;;
+    nvme)
+        # One partition of type 0Ch on the first namespace, of type 06h on the second, both from their first MiB.
+        [ -f "$state/nvme-ns1.img" ] || { truncate -s 256M "$state/nvme-ns1.img" &&
+            echo 'start=2048, type=0c' | sfdisk -q "$state/nvme-ns1.img"; }
+        [ -f "$state/nvme-ns2.img" ] || { truncate -s 64M "$state/nvme-ns2.img" &&
+            echo 'start=256, type=06' | sfdisk -q --sector-size 4096 "$state/nvme-ns2.img"; }
+
+        args+=(-drive "if=none,id=nvme0,format=raw,file=$images/dos64.img"
+            -device nvme,drive=nvme0,serial=DOS64BOOT,bootindex=0
+            -device nvme,id=nvme1,serial=DOS64SECOND
+            -drive "if=none,id=ns1,format=raw,file=$state/nvme-ns1.img" -device nvme-ns,drive=ns1,bus=nvme1,nsid=1
+            -drive "if=none,id=ns2,format=raw,file=$state/nvme-ns2.img"
+            -device nvme-ns,drive=ns2,bus=nvme1,nsid=2,logical_block_size=4096,physical_block_size=4096)
+        ;;
+    nvme-shell)
+        if [ ! -f "$state/shell.img" ]; then
+            echo "run-vm.sh: $state/shell.img is missing; run tests/lemu/shell/make-image.sh first" >&2
+            exit 1
+        fi
+        args+=(-drive "if=none,id=nvme0,format=raw,file=$state/shell.img" -device nvme,drive=nvme0,serial=DOS64SHELL)
         ;;
     m5-*)
         image="$state/$variant.img"
