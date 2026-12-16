@@ -8,9 +8,13 @@ and 950 (Traditional Chinese), from which `tools/nls/gen_dbcs_font.py` makes `\D
 | Package  | GNU Unifont 18.0.02, `unifont-18.0.02.tar.gz`
 | Origin   | https://ftp.gnu.org/gnu/unifont/unifont-18.0.02/
 | SHA-256  | `a36f000d6f465880a285c0b9aa45bcbed66fb9a217e9d593efc81e8b7066f8c7` (the package)
-| Authors  | Roman Czyborra, Paul Hardy and the Unifont contributors; Wen Quan Yi's glyphs for CJK ideographs; the public domain Izumi16 (izmg16) glyphs for unifont_jp
-| License  | GPL-2.0-or-later with the GNU font embedding exception, or SIL Open Font License 1.1, at the user's choice (`COPYING`, `OFL-1.1.txt`). DOS64 takes them under GPL-2.0-or-later, which GPL-3.0-or-later allows
+| Authors  | Roman Czyborra, Paul Hardy and the Unifont contributors (see below)
+| License  | GPL-2.0-or-later with the GNU font embedding exception, or OFL-1.1 (`COPYING`, `OFL-1.1.txt`)
 | Imported | 2026-12-16
+
+The license is the user's choice of the two; DOS64 takes the glyphs under GPL-2.0-or-later, which GPL-3.0-or-later
+allows. The CJK ideographs come from Wen Quan Yi's glyphs, and unifont_jp's Japanese forms from the public domain
+Izumi16 (izmg16) font, both under Unifont's license.
 
 Only the glyphs DOS64 needs are kept, made from the package's precompiled `font/precompiled/unifont-18.0.02.hex`
 (SHA-256 `4c69f0b8eaa326ff60604a12f41dea810941be7b6458737162df44d8de8d5f1a`) and `unifont_jp-18.0.02.hex`
