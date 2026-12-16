@@ -59,6 +59,8 @@
 #define OP_USBSTS   0x04
 #define OP_PAGESIZE 0x08
 #define OP_CRCR     0x18
+#define CRCR_CA     0x04  ///< Command Abort.
+#define CRCR_CRR    0x08  ///< Command Ring Running.
 #define OP_DCBAAP   0x30
 #define OP_CONFIG   0x38
 #define OP_PORTSC   0x400  ///< And 0x10 more for each port after the first.
@@ -418,16 +420,25 @@ static void poll(uint64_t ticks)
 
 // ----- Commands
 
-/** Runs a command and waits for it; returns its completion code, 0 when it timed out. */
+/**
+ * Runs a command and waits for it; returns its completion code, 0 when it timed out. A command the controller does not
+ * finish in 5 seconds, as Linux waits, is aborted: the ring runs its commands in order, and every command after it
+ * would wait behind it. The next doorbell starts the ring again after it.
+ */
 static uint32_t command(xhci_controller *hc, uint64_t parameter, uint32_t control)
 {
     hc->command_done = false;
     hc->command_trb  = enqueue(&hc->commands, parameter, 0, control);
     doorbell(hc, 0, 0);
 
-    if(!wait_flag(&hc->command_done, 2000))
+    if(!wait_flag(&hc->command_done, 5000))
     {
-        klog("xhci", "command %u timed out", control >> 10 & 63);
+        klog("xhci", "%s: command %u timed out, aborted", hc->host.name, control >> 10 & 63);
+        write64(hc->op, OP_CRCR, CRCR_CA);
+
+        if(!wait_register(hc->op, OP_CRCR, CRCR_CRR, 0, 5000))
+            klog("xhci", "%s: the command ring does not stop", hc->host.name);
+
         return 0;
     }
 
