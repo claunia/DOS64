@@ -89,6 +89,7 @@ typedef struct
 {
     const char      *name;
     builtin_function run;
+    bool             raw;  ///< Gets its arguments unexpanded and with their redirections, as FOR does.
 } builtin;
 
 const builtin *builtin_find(const char *name, size_t length);

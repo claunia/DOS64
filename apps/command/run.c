@@ -304,6 +304,30 @@ static int run_command(const char *text, size_t length)
         if(!conditional_command(expanded)) return 0;
     }
 
+    // FOR and its like get their text as it is, to expand it themselves.
+    {
+        const char *name = text, *end = text + length;
+
+        while(name < end && (*name == ' ' || *name == '\t' || *name == '@')) name++;
+
+        size_t n = 0;
+
+        while(name + n < end && name[n] != ' ' && name[n] != '\t' && name[n] != '/') n++;
+
+        const builtin *b = n ? builtin_find(name, n) : NULL;
+
+        if(b && b->raw)
+        {
+            const char *arguments = name + n;
+
+            while(arguments < end && (*arguments == ' ' || *arguments == '\t')) arguments++;
+
+            snprintf(expanded, sizeof(expanded), "%.*s", (int)(end - arguments), arguments);
+            shell.internal_code = b->run(expanded);
+            return shell.internal_code;
+        }
+    }
+
     shell_status status = SHELL_OK;
 
     if(already_expanded)

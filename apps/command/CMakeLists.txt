@@ -44,5 +44,6 @@ add_executable(command
     "${shell_library}/src/redirect.c"
     "${shell_library}/src/select.c")
 target_include_directories(command PRIVATE "${shell_library}/include" "${CMAKE_CURRENT_SOURCE_DIR}")
-target_compile_options(command PRIVATE -Wall -Wextra)
+# The command tables give only the fields an entry needs; the rest are zero.
+target_compile_options(command PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
 set_target_properties(command PROPERTIES OUTPUT_NAME COMMAND SUFFIX ".COM" C_STANDARD 17)
