@@ -16,7 +16,7 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
-# Builds FORMAT.EXE with the DOS64 SDK, and lib/fs's formatters with it.
+# Builds FORMAT.EXE with the DOS64 SDK, and lib/fs's formatters and lib/floppy's formats with it.
 
 cmake_minimum_required(VERSION 3.25)
 project(format LANGUAGES C)
@@ -26,6 +26,7 @@ set(lib "${CMAKE_CURRENT_SOURCE_DIR}/../../lib")
 add_executable(format
     format.c
     "${lib}/base/src/string.c"
+    "${lib}/floppy/src/floppy.c"
     "${lib}/fs/src/aliases.c"
     "${lib}/fs/src/exfat.c"
     "${lib}/fs/src/exfat_format.c"
@@ -40,6 +41,7 @@ add_executable(format
     "${lib}/nls/src/dbcs.c"
     "${lib}/nls/src/dbcsfile.c"
     "${lib}/nls/src/nls.c")
-target_include_directories(format PRIVATE "${lib}/base/include" "${lib}/fs/include" "${lib}/nls/include")
+target_include_directories(format PRIVATE "${lib}/base/include" "${lib}/floppy/include" "${lib}/fs/include"
+                                          "${lib}/nls/include")
 target_compile_options(format PRIVATE -Wall -Wextra)
 set_target_properties(format PROPERTIES OUTPUT_NAME FORMAT SUFFIX ".EXE" C_STANDARD 17)

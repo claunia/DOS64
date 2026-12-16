@@ -21,8 +21,12 @@
  * @brief FORMAT: writes an empty FAT12, FAT16, FAT32 or exFAT filesystem on a drive, through the drive IOCTLs.
  *
  * The volume is locked while it is formatted (D037). A full format reads every sector first, as MS-DOS's checked the
- * surface; /Q skips that. The filesystem follows the partition type and size, or /FS. Low-level formatting of
- * floppies waits for their drivers (M11).
+ * surface; /Q skips that. The filesystem follows the partition type and size, or /FS.
+ *
+ * Floppies are formatted as MS-DOS 6 formatted them, through the floppy IOCTLs (D069): the format comes from /F, /T
+ * and /N, /1, /4 and /8, or is the drive's own. A disk that already has that format is only verified, unless /U asks
+ * for an unconditional format; any other is formatted track by track, and each track read back. The clusters of
+ * sectors that cannot be read are marked bad, and a bad track 0 makes the disk unusable.
  */
 
 #include <ctype.h>
@@ -33,6 +37,7 @@
 #include <strings.h>
 
 #include <dos64/dos64.h>
+#include <floppy/floppy.h>
 #include <fs/format.h>
 #include <nls/dbcsfile.h>
 
@@ -56,6 +61,15 @@ typedef struct
     char            label[64];  ///< UTF-8, at most 11 bytes in the code page.
     fs_choice       filesystem;
     uint32_t        cluster_size;
+
+    // Floppies
+    bool              floppy;  ///< The drive takes the floppy IOCTLs.
+    bool              unconditional;
+    floppy_request    request;  ///< /F, /T, /N, /1, /4 and /8.
+    dos64_floppy_info drive_info;
+    uint64_t         *bad;  ///< Sectors that cannot be read.
+    size_t            bad_count;
+    uint32_t          bad_clusters;  ///< Marked bad in the FAT.
 } format_job;
 
 // ----- Output
@@ -276,6 +290,226 @@ static bool verify(format_job *job)
     return true;
 }
 
+// ----- Floppies
+
+/** A format's name as MS-DOS gave it: 360K, 1.2M, 1.44M. */
+static const char *size_name(const floppy_format *f, char *text, size_t size)
+{
+    if(f->kib < 1000)
+        snprintf(text, size, "%uK", f->kib);
+    else if(f->kib % 100)
+        snprintf(text, size, "%u.%02uM", f->kib / 1000, f->kib % 1000 / 10);
+    else
+        snprintf(text, size, "%u.%uM", f->kib / 1000, f->kib % 1000 / 100);
+
+    return text;
+}
+
+static dos64_floppy_geometry geometry_of(const floppy_format *f)
+{
+    return (dos64_floppy_geometry){
+        .cylinders = f->cylinders, .heads = f->heads, .sectors = f->sectors, .sector_size = 512};
+}
+
+static bool same_geometry(const dos64_floppy_geometry *a, const dos64_floppy_geometry *b)
+{ return a->cylinders == b->cylinders && a->heads == b->heads && a->sectors == b->sectors; }
+
+/** The format the switches ask for, which the drive can write; NULL after saying why not. */
+static const floppy_format *floppy_target(const format_job *job)
+{
+    const dos64_floppy_info *info  = &job->drive_info;
+    floppy_drive             drive = (floppy_drive)info->drive_type;
+
+    // Drives of other kinds, such as USB ones, are taken as the controller's drive of the same capacity.
+    if(!floppy_drive_kib(drive))
+        for(int type = FLOPPY_DRIVE_360K; type <= FLOPPY_DRIVE_2880K; type++)
+            if(floppy_drive_kib((floppy_drive)type) == info->drive_kib) drive = (floppy_drive)type;
+
+    const floppy_format *f;
+
+    switch(floppy_choose(drive, &job->request, &f))
+    {
+        case FLOPPY_CHOICE_OK:
+            break;
+        case FLOPPY_CHOICE_INCOMPATIBLE:
+            out("Parameters not compatible\n");
+            return NULL;
+        default:
+            out("Parameters not supported by drive\n");
+            return NULL;
+    }
+
+    dos64_floppy_geometry wanted = geometry_of(f);
+
+    for(uint32_t i = 0; i < info->count && i < 16; i++)
+        if(same_geometry(&info->formats[i], &wanted)) return f;
+
+    out("Parameters not supported by drive\n");
+    return NULL;
+}
+
+static void note_bad(format_job *job, uint64_t sector)
+{
+    uint64_t *more = realloc(job->bad, (job->bad_count + 1) * sizeof(*job->bad));
+
+    if(!more) return;
+
+    job->bad                   = more;
+    job->bad[job->bad_count++] = sector;
+}
+
+/** Says why a floppy command failed; true when the format must stop. */
+static bool floppy_error(const format_job *job, int64_t error)
+{
+    switch(-error)
+    {
+        case DOS64_E_WRITE_PROTECT:
+            out("\nWrite protect error\n");
+            return true;
+        case DOS64_E_NOT_READY:
+            out("\nNot ready reading drive %c\n", 'A' + job->drive - 1);
+            return true;
+        case DOS64_E_NOT_SUPPORTED:
+            out("\nParameters not supported by drive\n");
+            return true;
+        default:
+            return false;
+    }
+}
+
+/** Reads a track back, one sector at a time once the whole does not read, noting the sectors that do not. */
+static bool check_track(format_job *job, const floppy_format *f, uint64_t first)
+{
+    static uint8_t       track[64 * 512];
+    dos64_sector_request request = {.sector = first, .count = f->sectors, .buffer = track};
+    int64_t              result  = dos64_ioctl(job->drive, DOS64_IOCTL_READ_SECTORS, (uint64_t)&request);
+
+    if(result >= 0) return true;
+    if(floppy_error(job, result)) return false;
+
+    for(uint32_t i = 0; i < f->sectors; i++)
+    {
+        dos64_sector_request one = {.sector = first + i, .count = 1, .buffer = track};
+
+        if(dos64_ioctl(job->drive, DOS64_IOCTL_READ_SECTORS, (uint64_t)&one) < 0) note_bad(job, first + i);
+    }
+
+    return true;
+}
+
+/**
+ * Formats every track of the disk in @p f, or with @p low_level false only reads them back, as MS-DOS checked a disk
+ * that already had the format. False when the format must stop.
+ */
+static bool floppy_tracks(format_job *job, const floppy_format *f, bool low_level)
+{
+    uint32_t tracks = (uint32_t)f->cylinders * f->heads;
+    unsigned shown  = 101;
+
+    for(uint32_t t = 0; t < tracks; t++)
+    {
+        unsigned percent = t * 100 / tracks;
+        uint64_t first   = (uint64_t)t * f->sectors;
+
+        if(percent != shown)
+        {
+            out("\r%3u percent completed.", percent);
+            shown = percent;
+        }
+
+        if(low_level)
+        {
+            dos64_format_track track  = {.geometry = geometry_of(f),
+                                         .cylinder = (uint16_t)(t / f->heads),
+                                         .head     = (uint8_t)(t % f->heads),
+                                         .flags    = DOS64_FORMAT_VERIFY};
+            int64_t            result = dos64_ioctl(job->drive, DOS64_IOCTL_FORMAT_TRACK, (uint64_t)&track);
+
+            if(result < 0 && floppy_error(job, result)) return false;
+
+            // A track that does not read back has its sectors looked at one by one.
+            if(result < 0 && !check_track(job, f, first)) return false;
+        }
+        else if(!check_track(job, f, first))
+            return false;
+
+        // Nothing can stand in for track 0, which holds the boot sector, the FATs and the root directory.
+        if(job->bad_count && job->bad[0] < (uint64_t)f->sectors * f->heads)
+        {
+            out("\nInvalid media or Track 0 bad - disk unusable\n");
+            return false;
+        }
+
+        if(dos64_console_status() > 0 && read_key() == 3)
+        {
+            out("\n");
+            return false;
+        }
+    }
+
+    out("\r100 percent completed.\n");
+    return true;
+}
+
+/** The low-level part of a floppy's format; false when the format must stop. */
+static bool format_floppy(format_job *job)
+{
+    const floppy_format *f = floppy_target(job);
+    char                 name[16];
+
+    if(!f) return false;
+
+    size_name(f, name, sizeof(name));
+
+    dos64_floppy_geometry wanted   = geometry_of(f);
+    bool                  existing = job->drive_info.media.cylinders != 0;
+    bool                  same     = existing && same_geometry(&job->drive_info.media, &wanted);
+    bool                  low      = job->unconditional || !same;
+
+    if(job->quick && !same)
+    {
+        out("Invalid existing format.\nThis disk cannot be QuickFormatted.\n");
+
+        if(!job->autotest)
+        {
+            out("Proceed with Unconditional Format (Y/N)?");
+
+            if(!yes()) return false;
+        }
+
+        job->quick = false;
+        low        = true;
+    }
+
+    if(job->quick)
+    {
+        out("Checking existing disk format.\nQuickFormatting %s\n", name);
+        return true;
+    }
+
+    if(existing && !same && !job->unconditional && !job->autotest)
+    {
+        out("Existing format differs from that specified.\nThis disk cannot be unformatted.\n"
+            "Proceed with Format (Y/N)?");
+
+        if(!yes()) return false;
+    }
+
+    if(!low) out("Checking existing disk format.\n");
+
+    out("%s %s\n", low ? "Formatting" : "Verifying", name);
+
+    if(!floppy_tracks(job, f, low))
+    {
+        out("Format terminated.\n");
+        return false;
+    }
+
+    // The disk's size is the new format's now.
+    dos64_ioctl(job->drive, DOS64_IOCTL_DISK_INFO, (uint64_t)&job->info);
+    return true;
+}
+
 static bool format_volume(format_job *job, fs_choice choice)
 {
     fs_device device = {.sector_size = job->info.sector_size,
@@ -310,7 +544,23 @@ static bool format_volume(format_job *job, fs_choice choice)
                                          .media             = job->info.removable ? 0xF0 : 0xF8,
                                          .drive             = job->info.removable ? 0x00 : 0x80};
 
+        // A floppy gets the layout DOS gave its size: tracks, heads, media byte and root directory.
+        if(job->floppy) options.sectors_per_track = options.heads = options.media = 0;
+
         status = fs_fat_format(&device, &options);
+
+        if(status == FS_OK && job->bad_count)
+        {
+            uint32_t marked = 0;
+
+            if((status = fs_fat_mark_bad(&device, job->bad, job->bad_count, &marked)) == FS_IO_ERROR)
+            {
+                out("Invalid media or Track 0 bad - disk unusable\n");
+                return false;
+            }
+
+            job->bad_clusters = marked;
+        }
     }
 
     if(status == FS_UNSUPPORTED)
@@ -353,6 +603,9 @@ static void summary(const format_job *job)
     unsigned long long cluster = info.cluster_size, total = info.clusters * cluster;
 
     out("\n%18s bytes total disk space\n", grouped(total, a, sizeof(a)));
+
+    if(job->bad_clusters) out("%18s bytes in bad sectors\n", grouped(job->bad_clusters * cluster, a, sizeof(a)));
+
     out("%18s bytes available on disk\n\n", grouped(info.free_clusters * cluster, a, sizeof(a)));
     out("%18s bytes in each allocation unit.\n", grouped(cluster, a, sizeof(a)));
     out("%18s allocation units available on disk.\n\n", grouped(info.free_clusters, b, sizeof(b)));
@@ -412,11 +665,25 @@ static int format_drive(format_job *job)
         return 4;
     }
 
-    if(job->info.kind == DOS64_DRIVE_CDROM || job->info.read_only)
+    job->floppy = dos64_ioctl(job->drive, DOS64_IOCTL_FLOPPY_INFO, (uint64_t)&job->drive_info) >= 0;
+
+    if(job->info.kind == DOS64_DRIVE_CDROM || (job->info.read_only && !job->floppy))
     {
         out("Cannot format a read-only or CD-ROM drive.\n");
         return 4;
     }
+
+    bool chosen = job->request.kib || job->request.tracks || job->request.sectors || job->request.one_side ||
+                  job->request.four || job->request.eight;
+
+    if(chosen && !job->floppy)
+    {
+        out("Parameters not supported by drive\n");
+        return 4;
+    }
+
+    // The switches are checked before the diskette is asked for.
+    if(job->floppy && !floppy_target(job)) return 4;
 
     if(!job->autotest)
     {
@@ -429,19 +696,47 @@ static int format_drive(format_job *job)
         if(job->info.removable ? !read_line((char[2]){0}, 2) : !yes()) return 5;
     }
 
+    // The disk asked for is in the drive now.
+    if(job->floppy)
+    {
+        dos64_ioctl(job->drive, DOS64_IOCTL_FLOPPY_INFO, (uint64_t)&job->drive_info);
+        dos64_ioctl(job->drive, DOS64_IOCTL_DISK_INFO, (uint64_t)&job->info);
+
+        if(job->info.read_only)
+        {
+            out("\nWrite protect error\nFormat terminated.\n");
+            return 4;
+        }
+    }
+
     if(dos64_ioctl(job->drive, DOS64_IOCTL_LOCK_VOLUME, 0) < 0)
     {
         out("Drive %c: is in use: close the files open on it and try again.\n", letter);
         return 4;
     }
 
-    fs_choice choice = choose(job);
-    uint64_t  bytes  = job->info.sectors * job->info.sector_size;
+    bool done;
 
-    out("\n%s format of %llu.%02lluM as %s\n", job->quick ? "Quick" : "Full", bytes / (1024 * 1024),
-        bytes % (1024 * 1024) * 100 / (1024 * 1024), choice_name(choice));
+    free(job->bad);
+    job->bad          = NULL;
+    job->bad_count    = 0;
+    job->bad_clusters = 0;
 
-    bool done = (job->quick || verify(job)) && format_volume(job, choice);
+    if(job->floppy)
+    {
+        out("\n");
+        done = format_floppy(job) && format_volume(job, choose(job));
+    }
+    else
+    {
+        fs_choice choice = choose(job);
+        uint64_t  bytes  = job->info.sectors * job->info.sector_size;
+
+        out("\n%s format of %llu.%02lluM as %s\n", job->quick ? "Quick" : "Full", bytes / (1024 * 1024),
+            bytes % (1024 * 1024) * 100 / (1024 * 1024), choice_name(choice));
+
+        done = (job->quick || verify(job)) && format_volume(job, choice);
+    }
 
     dos64_ioctl(job->drive, DOS64_IOCTL_UNLOCK_VOLUME, 0);
 
@@ -476,10 +771,19 @@ static int format_drive(format_job *job)
 static void usage(void)
 {
     out("Formats a disk for use with DOS64.\n\n"
-        "FORMAT drive: [/V[:label]] [/Q] [/U] [/S] [/FS:filesystem] [/A:size] [/AUTOTEST]\n\n"
+        "FORMAT drive: [/V[:label]] [/Q] [/U] [/S] [/FS:filesystem] [/A:size] [/AUTOTEST]\n"
+        "FORMAT drive: [/V[:label]] [/Q] [/U] [/S] [/F:size]\n"
+        "FORMAT drive: [/V[:label]] [/Q] [/U] [/S] [/T:tracks /N:sectors]\n"
+        "FORMAT drive: [/V[:label]] [/Q] [/U] [/S] [/1] [/4] [/8]\n\n"
         "  /V[:label]      The volume label; without it, FORMAT asks for one.\n"
         "  /Q              Quick format: writes the filesystem without reading every sector first.\n"
-        "  /U              Unconditional: DOS64 never keeps the old volume's data for UNFORMAT.\n"
+        "  /U              Unconditional: formats a floppy track by track even when it already has the format.\n"
+        "  /F:size         The size of the floppy: 160, 180, 320, 360, 720, 1.2, 1.44, 1.68 or 2.88.\n"
+        "  /T:tracks       The tracks of each side of the floppy, with /N.\n"
+        "  /N:sectors      The sectors of each track, with /T.\n"
+        "  /1              One side of the floppy.\n"
+        "  /4              A 5.25\" 360K floppy in a 1.2M drive.\n"
+        "  /8              Eight sectors a track.\n"
         "  /S              Copies the system files, as SYS does, to make the volume start DOS64.\n"
         "  /FS:filesystem  FAT (FAT12 or FAT16 by size), FAT12, FAT16, FAT32 or EXFAT; by the partition type and\n"
         "                  size when not given.\n"
@@ -540,7 +844,9 @@ int main(int argc, char **argv)
             job.system = true;
         else if(!strcasecmp(name, "AUTOTEST"))
             job.autotest = true;
-        else if(!strcasecmp(name, "U") || !strcasecmp(name, "B") || !strcasecmp(name, "C"))
+        else if(!strcasecmp(name, "U"))
+            job.unconditional = true;
+        else if(!strcasecmp(name, "B") || !strcasecmp(name, "C"))
             continue;
         else if(!strcasecmp(name, "V"))
         {
@@ -575,12 +881,36 @@ int main(int argc, char **argv)
                 return 4;
             }
         }
-        else if(!strcasecmp(name, "F") || !strcasecmp(name, "T") || !strcasecmp(name, "N") || !strcmp(name, "1") ||
-                !strcmp(name, "4") || !strcmp(name, "8"))
+        else if(!strcasecmp(name, "F") && value)
         {
-            out("Choosing a floppy format needs low-level formatting, which DOS64 does not have yet.\n");
-            return 4;
+            if(!(job.request.kib = floppy_parse_size(value)))
+            {
+                out("Invalid media size - %s\n", value);
+                return 4;
+            }
         }
+        else if((!strcasecmp(name, "T") || !strcasecmp(name, "N")) && value)
+        {
+            char         *end;
+            unsigned long number = strtoul(value, &end, 10);
+
+            if(*end || !number || number > 255)
+            {
+                out("Invalid parameter - %s\n", a);
+                return 4;
+            }
+
+            if(toupper((unsigned char)name[0]) == 'T')
+                job.request.tracks = (uint16_t)number;
+            else
+                job.request.sectors = (uint16_t)number;
+        }
+        else if(!strcmp(name, "1"))
+            job.request.one_side = true;
+        else if(!strcmp(name, "4"))
+            job.request.four = true;
+        else if(!strcmp(name, "8"))
+            job.request.eight = true;
         else
         {
             out("Invalid switch - %s\n", a);
@@ -594,5 +924,22 @@ int main(int argc, char **argv)
         return 4;
     }
 
-    return format_drive(&job);
+    int code;
+
+    // MS-DOS offered to format the next diskette.
+    for(;;)
+    {
+        code = format_drive(&job);
+
+        if(code || !job.floppy || job.autotest) break;
+
+        out("\nFormat another (Y/N)?");
+
+        if(!yes()) break;
+
+        out("\n");
+    }
+
+    free(job.bad);
+    return code;
 }

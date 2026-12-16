@@ -6,5 +6,6 @@ formatters through the drive IOCTLs (D037) and adds exFAT, so little of the Free
 FreeDOS-based programs, step 4).
 
 Its messages and switches follow MS-DOS 6 and 7's FORMAT (`/V`, `/Q`, `/U`, `/S`, `/B`, `/C`, `/AUTOTEST`), with
-Windows' `/FS` and `/A` for choosing the filesystem and the cluster size. The switches that choose a floppy's format
-(`/F`, `/T`, `/N`, `/1`, `/4`, `/8`) wait for low-level formatting, in M11.
+Windows' `/FS` and `/A` for choosing the filesystem and the cluster size. Floppies are formatted track by track through
+the floppy IOCTLs (D069), with the switches that choose their format (`/F`, `/T`, `/N`, `/1`, `/4`, `/8`), MS-DOS 6's
+check of an existing format, which `/U` skips, and its marking of bad sectors.
