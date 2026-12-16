@@ -353,6 +353,9 @@ const char *alias_find(const char *name, size_t length);
 void *aliases_save(void);
 void  aliases_restore(void *saved);
 
+/** The keystroke alias of a key (its 4DOS code), and whether it runs at once (@@key); NULL when there is none. */
+const char *alias_for_key(unsigned code, bool *run);
+
 /** Sets an alias, or removes it when @p value is empty. */
 bool alias_define(const char *name, const char *value);
 

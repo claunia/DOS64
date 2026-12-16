@@ -31,6 +31,7 @@
 #include <string.h>
 #include <strings.h>
 
+#include <shell/keys.h>
 #include <shell/select.h>
 
 #include "command.h"
@@ -367,6 +368,29 @@ void aliases_restore(void *saved)
     for(; copy[count].name && count < MAX_ALIASES; count++) aliases[count] = copy[count];
 
     free(copy);
+}
+
+const char *alias_for_key(unsigned code, bool *run)
+{
+    // @key puts the alias on the command line; @@key runs it at once.
+    for(int i = 0; i < count; i++)
+    {
+        const char *name = aliases[i].name;
+        shell_key   key;
+        size_t      used;
+
+        if(name[0] != '@') continue;
+
+        bool now = name[1] == '@';
+
+        if(shell_key_parse(name + 1 + now, &key, &used) && !name[1 + now + used] && key.code == code)
+        {
+            *run = now;
+            return aliases[i].value;
+        }
+    }
+
+    return NULL;
 }
 
 bool alias_define(const char *name, const char *value) { return define(name, strlen(name), value); }

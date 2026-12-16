@@ -34,6 +34,7 @@
 
 #include <dos64/dos64.h>
 #include <shell/edit.h>
+#include <shell/keys.h>
 #include <shell/select.h>
 
 #include "command.h"
@@ -363,6 +364,29 @@ static bool action_of(int c, int scan, shell_edit_action *action)
     }
 }
 
+/** Whether the command line has a use of its own for a key, which keystroke aliases then cannot take. */
+static bool editing_key(int c, int scan)
+{
+    shell_edit_action action;
+
+    if(c == '\t' || c == '\r' || c == '\n' || c == 3) return true;
+
+    switch(scan)
+    {
+        case 0x0F:
+        case 0x42:
+        case 0x43:
+        case 0x44:
+        case 0x49:
+        case 0x51:
+        case 0x84:
+        case 0x76:
+            return true;
+        default:
+            return action_of(c, scan, &action);
+    }
+}
+
 /** Reads a line starting with @p initial; with @p command, with the history, completion and windows of the prompt. */
 static bool edit_line(const char *initial, bool command, char *out, size_t size)
 {
@@ -409,9 +433,10 @@ static bool edit_line(const char *initial, bool command, char *out, size_t size)
 
     if(editor.length) draw(&s);
 
-    int64_t old_mode = dos64_console_mode(DOS64_CONSOLE_RAW);
-    bool    done = false, cancelled = false, keep = false, quiet = false;
-    char    picked[SHELL_EDIT_MAX];
+    int64_t     old_mode = dos64_console_mode(DOS64_CONSOLE_RAW);
+    bool        done = false, cancelled = false, keep = false, quiet = false, run_now = false;
+    const char *alias;
+    char        picked[SHELL_EDIT_MAX];
 
     while(!done)
     {
@@ -429,6 +454,23 @@ static bool edit_line(const char *initial, bool command, char *out, size_t size)
         }
         else if(c == 3)
             done = cancelled = true;
+        else if(command && !editing_key(c, scan) &&
+                (alias = alias_for_key(shell_key_typed((unsigned)c, (unsigned)scan).code, &run_now)))
+        {
+            // A keystroke alias: on the line to finish, or run without being shown.
+            completion_end();
+
+            if(run_now)
+            {
+                snprintf(picked, sizeof(picked), "%s", alias);
+                shell_editor_set(&editor, "");
+                done = quiet = true;
+            }
+            else
+                shell_editor_set(&editor, alias);
+
+            draw(&s);
+        }
         else if(command && (scan == 0x49 || scan == 0x51 || scan == 0x84 || scan == 0x76))
         {
             // PgUp or PgDn: the history window, of the lines starting with what was typed; with Ctrl, directories.
