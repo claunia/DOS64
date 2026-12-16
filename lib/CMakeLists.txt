@@ -34,6 +34,7 @@ add_subdirectory(part)
 # COMMAND.COM compile their sources, and the host builds them for the tests.
 if(DOS64_HOST)
     add_subdirectory(editor)
+    add_subdirectory(mode)
     add_subdirectory(shell)
     add_subdirectory(tui)
 endif()
