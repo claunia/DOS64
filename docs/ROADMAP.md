@@ -332,9 +332,17 @@ procedure in [FreeDOS-based programs](#freedos-based-programs). This applies to 
       Lock is turned on and off), keys' release lines, and switching submappings with the `!120` commands
 - [x] Code page 864 (Arabic) with country 785, and the double-byte code pages 932, 936, 949 and 950 with their DBCS
       tables for Japan, China, Korea and Taiwan (D051)
-- [ ] Console: double-byte code pages shown, with a 16x16 font whose license allows it and characters two cells
-      wide, so that `CHCP 932`, `936`, `949` and `950` work; then the JP layout's kana, and DBCS in short names and
-      in the conversion of native programs' UTF-8 (D051)
+- [x] Console: double-byte code pages shown, with a 16x16 font whose license allows it and characters two cells
+      wide, so that `CHCP 932`, `936`, `949` and `950` work; DBCS in short names and in the conversion of native
+      programs' UTF-8 (D051, D056)
+- [ ] `KEYB JP`: the kana of the JP layout's Kana Lock planes in code page 932, once Kana Lock can be turned on (the
+      Hiragana key and the layout's commands, in the task of keys beyond F12); the layout itself installs in 932
+- [ ] `EDIT`: files in double-byte code pages, their pairs read, shown across two cells, and edited as one character
+      (today they show as `?`)
+- [ ] `CHKDSK`, `SCANDISK`, `FORMAT` and `SYS`: read `DBCS.SYS` and register its pairs, so that short names and labels
+      of double-byte code pages read as their characters (D056)
+- [ ] Console: input methods for typing the characters of double-byte code pages (DOS/V's front-end processors), as
+      today only pairs that programs or `KEYSTACK` put in the type-ahead buffer reach CON
 - [x] Short names on FAT, exFAT and ISO9660 read and written in the active code page rather than 437, following `CHCP`
       (D052)
 - [x] `COMMAND`: command lines and batch files read as UTF-8, or in the code page where a line is not UTF-8, so that

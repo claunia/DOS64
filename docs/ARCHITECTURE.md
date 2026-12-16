@@ -232,6 +232,9 @@ A 64-bit program cannot simply patch an interrupt vector, so TSRs use a hook API
   - Rendering is incremental: only dirty cells are redrawn.
 - **Fonts:** bitmap fonts per code page, in standard CPI files from FreeDOS CPIDOS (`\DOS\EGA*.CPI`). The code page
   437 fonts are built into the kernel (decision D011).
+- **Double-byte code pages:** 932, 936, 949 and 950 are shown as DOS/V showed them: a lead byte and its trail byte in
+  two cells are one character drawn 16x16 across both, with glyphs from GNU Unifont in `\DOS64\DBCSFONT.SYS`, and the
+  teletype keeps the two bytes in one row (decision D056).
 - **Text encoding:** the screen and the keyboard work in the active code page; native programs speak UTF-8 to CON, and
   the kernel converts between the two (decision D053).
   - What a native program writes to CON is shown in the code page. A UTF-8 sequence cut between two writes waits for
@@ -1004,6 +1007,43 @@ checking that ring 3 may read the page, which lets breakpoints go into read-only
 program of nothing but a stack and runs the code it has in a 64 KiB work area of its own, allocated executable, which
 plays the part of DEBUG's segment: addresses below 10000h are offsets in it. Ctrl-C ends the debugged program, as it
 would end it outside DEBUG.
+
+### D056: Double-byte code pages are shown two cells a character, with Unifont's glyphs in DBCSFONT.SYS
+
+2026-12-16. The screen's cells keep holding code page bytes, as DOS/V's text screen did: in code pages 932, 936, 949
+and 950 a lead byte and the trail byte (0x40 or more) after it in the same row are one character, which the screen
+finds by reading each row from the left when it draws, and draws as a 16x16 glyph across the two cells, each half in
+its own cell's colours (two lines at a time in 43 and 50-line modes). Nothing else about the screen changes, so the
+video syscalls, programs that map the cells and the VDM see bytes as before. The teletype keeps the two bytes of a
+character in one row: one that would start in the last column leaves it blank and goes to the next line, and writing
+over half of one blanks the other half, as Windows' console does; scrolling moves whole rows.
+
+- **Glyphs:** GNU Unifont (18.0.02) is the only bitmap font with 16x16 glyphs for every character of the four code
+  pages whose license allows DOS64 to use it: GPL-2.0-or-later with the font embedding exception, or OFL-1.1. Only the
+  glyphs of the four code pages' characters are imported (`third_party/unifont`), with unifont_jp's Japanese forms
+  of the ideographs for code page 932. Like the pairs (D051) they are too large to build in, about 41,000 glyphs and
+  1.3 MiB, so `tools/nls/gen_dbcs_font.py` makes `\DOS64\DBCSFONT.SYS` (`lib/nls/font.h`): for each code page the
+  8x16 glyphs of its single bytes from 0x80 (code page 932's half-width katakana) and a table of 16x16 glyphs by
+  Unicode character, which the Chinese and Korean code pages share. The kernel reads it and `DBCS.SYS` the first time
+  a double-byte code page is selected, and keeps them; the screen finds a pair's glyph through its character. Bytes
+  0x00-0x7F keep code page 437's glyphs. `CHCP` and `MODE CON CP SELECT` take the four code pages when both files are
+  there, and fail as for a code page without a font otherwise.
+- **Pairs for every part of the kernel:** `nls_dbcs_register` makes a code page's pairs the ones lib/nls uses when it
+  is given none, so lib/fs and CON convert pairs without carrying them; the kernel registers those of `DBCS.SYS`.
+  Programs that link lib/fs (CHKDSK, SCANDISK, FORMAT, SYS) register none yet, and read pairs as `?`.
+- **CON (D053):** UTF-8 a double-byte code page has as a pair is shown as the pair, except box drawing characters,
+  which keep one cell as programs count them as one (as ASCII lines when the code page has no single byte for them).
+  As pairs of code page text very often read as UTF-8 one sequence at a time, in a double-byte code page a write is
+  taken as UTF-8 only when all of it is, but for a sequence cut short at its end, and as code page text otherwise, as
+  the text filters decide for whole files (D043); a lead byte at the end of a write waits for its trail byte. Typed
+  pairs reach programs as their UTF-8, and line input edits a pair as one character.
+- **Short names (D052):** a pair goes into a short name, an alias, a pattern or a label whole or not at all, and its
+  trail byte, which may be a lowercase letter or a backslash, is neither upper-cased nor refused; an alias's tail never
+  cuts one in half. A first byte 0xE5, a lead byte in all four code pages, is stored as 0x05, as DOS did. Each part of
+  an 8.3 name is decoded on its own.
+- **Programs:** COMMAND's line editor and DIR count East Asian wide characters as two cells while the code page is a
+  double-byte one. lib/tui's screens draw code page 437's lines, shades and blocks in ASCII there, as those bytes are
+  katakana or lead bytes; EDIT shows a double-byte file's pairs as `?` until it edits them.
 
 ### D057: COMMAND reads each line as UTF-8, or in the code page where it is not UTF-8, and writes UTF-8
 

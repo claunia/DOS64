@@ -638,3 +638,32 @@ are the same text saved in code page 850 (`é` as 82h, `Ø` as 9Dh: `iconv -t CP
    the line of /I; `MEM /HELPX` says `Invalid switch - /HELPX` and `MEM /I:X` `Invalid switch - /I:X`.
 3. **Together.** `MEM /I /F` lists the devices, the free runs and the summary; `MEM /PROGRAM` shows the same list as
    `MEM /C`.
+
+   dates, for 82 and 949 the full-width won sign `A3 DC`. With `COUNTRY=081` and `NLSFUNC`, `CHCP 932` makes code page
+   932 active, as the steps of the double-byte code pages on the console show. `\DOS64\DBCS.SYS` holds the
+   double-byte characters.
+
+## Double-byte code pages on the console
+
+Copy text files to `C:\` first: `SJIS.TXT` in Shift-JIS (`シフトJISの日本語テキスト：表示テスト` and
+`半角ｶﾀｶﾅもOK`), `UTF8.TXT` with Japanese in UTF-8, `GBK.TXT` in GBK, `UHC.TXT` in code page 949, `BIG5.TXT` in
+Big5, and `UTF8ZH.TXT` with Chinese and Korean in UTF-8. The batch files below are UTF-8.
+
+1. **Japanese.** With `COUNTRY=081` in `C:\CONFIG.SYS`, after `NLSFUNC`, `CHCP 932` works, and the kernel log says
+   `country 81, code page 932`. `TYPE SJIS.TXT` shows both lines in kanji, kana and half-width katakana, each
+   full-width character two cells wide, `表` (95 5C) included; `TYPE UTF8.TXT` shows its Japanese the same way.
+2. **Japanese names.** A batch file with `ECHO x > 日本語.TXT`, `ECHO x > 漢字のファイル名です.TXT` and `MD 漢字`:
+   `DIR /W` lists `[漢字]`, `日本語.TXT` and `漢字のファイル名です.TXT` with its columns in line; `DIR /X *.TXT` gives
+   the long name the short name `漢字の~1.TXT` (three whole characters before the tail) and `日本語.TXT` none, as it
+   is an 8.3 name. `CHCP 437` then shows the same short names as their bytes in code page 437.
+3. **Wrapping.** A Shift-JIS file of `A` and 44 characters: `TYPE` shows `A` and 39 characters, leaves the last
+   column blank and starts the next line with the 40th character, never half of one.
+4. **Chinese and Korean.** `COUNTRY=086` with `CHCP 936` and `TYPE GBK.TXT`, `COUNTRY=082` with `CHCP 949` and
+   `TYPE UHC.TXT`, `COUNTRY=088` with `CHCP 950` and `TYPE BIG5.TXT` show their text; `TYPE UTF8ZH.TXT` shows the
+   Chinese in 936 and 950 and the Korean in 949, and `?` for the characters the code page lacks. Names made with
+   `ECHO x > 中文长文件名测试.TXT` (936), `한국어긴파일이름.TXT` (949) and `繁體中文長檔名測試.TXT` (950) get the
+   short names `中文长~1.TXT`, `한국어~1.TXT` and `繁體中~1.TXT`.
+5. **EDIT.** In code page 936, `EDIT GBK.TXT` draws its frames, menus and scroll bars with `+`, `-`, `|` and `:`, and
+   the file's pairs as `?`.
+6. **Without the font.** With `\DOS64\DBCSFONT.SYS` renamed, `CHCP 932` says
+   `Code page 932 not prepared for all devices` and the code page stays as it was.
