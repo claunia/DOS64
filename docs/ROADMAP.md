@@ -344,8 +344,8 @@ procedure in [FreeDOS-based programs](#freedos-based-programs). This applies to 
       programs' UTF-8 (D051, D056)
 - [ ] `KEYB JP`: the kana of the JP layout's Kana Lock planes in code page 932, once Kana Lock can be turned on (the
       Hiragana key and the layout's commands, in the task of keys beyond F12); the layout itself installs in 932
-- [ ] `EDIT`: files in double-byte code pages, their pairs read, shown across two cells, and edited as one character
-      (today they show as `?`)
+- [x] `EDIT`: files in double-byte code pages, their pairs read, shown across two cells, and edited as one character
+      (D056)
 - [x] `CHKDSK`, `SCANDISK`, `FORMAT` and `SYS`: read `DBCS.SYS` and register its pairs, so that short names and labels
       of double-byte code pages read as their characters (D056)
 - [ ] Console: input methods for typing the characters of double-byte code pages (DOS/V's front-end processors), as

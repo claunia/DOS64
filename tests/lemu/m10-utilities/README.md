@@ -664,7 +664,7 @@ Big5, and `UTF8ZH.TXT` with Chinese and Korean in UTF-8. The batch files below a
    `ECHO x > 中文长文件名测试.TXT` (936), `한국어긴파일이름.TXT` (949) and `繁體中文長檔名測試.TXT` (950) get the
    short names `中文长~1.TXT`, `한국어~1.TXT` and `繁體中~1.TXT`.
 5. **EDIT.** In code page 936, `EDIT GBK.TXT` draws its frames, menus and scroll bars with `+`, `-`, `|` and `:`, and
-   the file's pairs as `?`.
+   the file's characters two cells wide, as the steps of EDIT in double-byte code pages show.
 6. **Without the font.** With `\DOS64\DBCSFONT.SYS` renamed, `CHCP 932` says
    `Code page 932 not prepared for all devices` and the code page stays as it was.
 
@@ -741,3 +741,27 @@ no `DBCS.SYS` is beside it.
 4. **FORMAT.** `FORMAT D: /Q /V:漢字ラベル /AUTOTEST` labels the volume `漢字ラベル`; with `/V:漢字ラベル長い` the label is
    cut to the same 10 bytes.
 5. **SYS.** `SYS D:` says `System transferred`, and `CHKDSK D: /V` lists the files it wrote beside `D:\表示.TXT`.
+
+## EDIT in double-byte code pages
+
+Copy the files of the double-byte console's steps to `C:\`, with `UTF8JP.TXT` holding Japanese in UTF-8 with LF line
+endings, and give `SJIS.TXT` a third line of `A` and 56 kanji and kana. Typed pairs come from `KEYSTACK` in a batch
+file: `T.BAT` with `KEYSTACK @79 147 250 130 160` (End, `日` and `あ` in Shift-JIS) and `EDIT UTF8JP.TXT`.
+
+1. **Shift-JIS.** With `COUNTRY=081`, `NLSFUNC` and `CHCP 932`, `EDIT SJIS.TXT` shows the file's kanji, kana and
+   full-width characters two cells wide and its half-width katakana one; the status bar says `CP932 CRLF`. The third
+   line's last kanji, cut by the window's right edge, is a blank.
+2. **Moving.** Right three times on the first line moves over three characters: `Col:7`. Down twice and End scroll the
+   window sideways; `Col:114`, and the first column, the second half of a kanji, is a blank.
+3. **Deleting.** Backspace takes the last kanji whole (`Col:112`), Ctrl+Home and Del the first one.
+4. **Selecting and finding.** Shift+Right three times selects two kanji and a letter; Search > Find shows them in its
+   field, Backspace takes `J` and then a whole kanji, and Enter finds and selects the two kanji.
+5. **Saving.** File > Save, then `TYPE SJIS.TXT` shows the changed text, and the file is still Shift-JIS.
+6. **Typing.** `T` opens `UTF8JP.TXT` with `日あ` typed at the end of its first line (`UTF-8 LF`, `Col:34`). The File
+   menu and the Save As dialog over the text blank the halves of the characters their edges cut, never joining them
+   with their frames. Save As offers `Code page 932`; saving as `NEW.TXT` in it and `EDIT NEW.TXT` show the same text
+   and `CP932`.
+7. **Chinese and Korean.** With `COUNTRY=086` and `CHCP 936`, `KEYSTACK @79 214 208` before `EDIT GBK.TXT` types
+   `中`; File > Save writes it in GBK (`D6 D0`). The same with `COUNTRY=082`, `CHCP 949`, `KEYSTACK @79 199 209` and
+   `UHC.TXT` types `한` (`C7 D1`), and with `COUNTRY=088`, `CHCP 950`, `KEYSTACK @79 164 164` and `BIG5.TXT`, `中`
+   (`A4 A4`).

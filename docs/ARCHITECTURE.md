@@ -1102,7 +1102,15 @@ over half of one blanks the other half, as Windows' console does; scrolling move
   an 8.3 name is decoded on its own.
 - **Programs:** COMMAND's line editor and DIR count East Asian wide characters as two cells while the code page is a
   double-byte one. lib/tui's screens draw code page 437's lines, shades and blocks in ASCII there, as those bytes are
-  katakana or lead bytes; EDIT shows a double-byte file's pairs as `?` until it edits them.
+  katakana or lead bytes. lib/tui writes a pair's two cells at once, and like the teletype blanks the other half of a
+  character it writes over half of, which a window's frame or a menu does at its edges; putting back what was under
+  the window brings those halves back. Its fields take a pair whole for Backspace and never show half of one.
+- **EDIT:** EDIT reads `DBCS.SYS` beside `EDIT.EXE` and registers the pairs of the active code page, as the kernel's
+  copy is not reachable from programs. Files in a double-byte code page are read and written with their pairs, a
+  character each in the UTF-8 lines; Save As and Settings name the code page. A character the code page has as a pair
+  takes two cells, in its columns, the cursor and the status bar, and one the horizontal scroll or the window's edge
+  would cut shows as blanks. A lead byte typed waits for the trail byte that CON gives after it, and the two are one
+  character typed.
 
 ### D057: COMMAND reads each line as UTF-8, or in the code page where it is not UTF-8, and writes UTF-8
 
