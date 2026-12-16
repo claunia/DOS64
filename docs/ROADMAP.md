@@ -215,7 +215,7 @@ may be read as a reference for behaviour, switches and messages (decision D032);
 - [x] Internal variables (`%_cwd`, `%_date`, `%_dos`, `%_row` and the rest of the 4DOS set)
 - [ ] Variable functions (`%@ext[]`, `%@len[]`, `%@substr[]`, `%@eval[]` and the rest of the 4DOS set)
 - [x] Expression evaluator for `@EVAL` and `IF`
-- [ ] Program search through `PATH`, executable extensions and `PATHEXT`-like rules
+- [x] Program search through `PATH`, executable extensions and `PATHEXT`-like rules
 - [x] Batch file execution (`.BAT`) with labels and `%0`-`%9`
 - [x] `.BTM` files (loaded in memory)
 - [ ] Aliases, including multi-command and keystroke aliases
@@ -248,13 +248,13 @@ may be read as a reference for behaviour, switches and messages (decision D032);
 - [x] `IF`, `IFF`/`ELSEIFF`/`ELSE`/`ENDIFF`, `SWITCH`/`CASE`/`DEFAULT`/`ENDSWITCH`
 - [ ] `INKEY`, `INPUT`, `KEYBD`, `KEYSTACK`
 - [ ] `HELP` (runs the system's `HELP`, D035), `HISTORY`, `LOG`, `ON`, `OPTION`, `SETDOS`
-- [ ] `LH`/`LOADHIGH`, `LOADBTM`, `SWAPPING` (accepted; meaningful where possible)
+- [x] `LH`/`LOADHIGH`, `LOADBTM`, `SWAPPING` (accepted; meaningful where possible)
 - [ ] `PATH`, `PROMPT` (all 4DOS prompt metacharacters)
 - [x] `TOUCH`
-- [ ] `FUNCTION`, `UNFUNCTION`: user-defined functions
-- [ ] `SETERROR`, `WHICH`, `TRANSIENT`, `COUNTRY`, `IDLE`
+- [x] `FUNCTION`, `UNFUNCTION`: user-defined functions
+- [x] `SETERROR`, `WHICH`, `TRANSIENT`, `COUNTRY`, `IDLE`
 - [ ] `EJECTMEDIA`, `CLOSETRAY`, `LOCK`, `UNLOCK`
-- [ ] `START`, `TITLE` (4DOS's commands for Windows sessions: accepted, explaining what DOS64 does instead)
+- [x] `START`, `TITLE` (4DOS's commands for Windows sessions: accepted, explaining what DOS64 does instead)
 
 **Exit criteria:** a LEMU scenario runs a batch test suite under `tests/lemu/shell/` that touches every internal
 command, and its output matches the expected transcript.
