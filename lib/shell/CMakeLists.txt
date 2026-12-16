@@ -23,6 +23,7 @@
 
 add_library(dos64_shell STATIC
     src/alias.c
+    src/boxes.c
     src/colors.c
     src/condition.c
     src/descript.c
