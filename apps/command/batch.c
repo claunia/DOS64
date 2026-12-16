@@ -72,6 +72,9 @@ typedef struct
 
 static gosub_frame frames[MAX_GOSUB];
 static int         frame_count;
+static unsigned    jumps;
+
+unsigned batch_jumps(void) { return jumps; }
 
 /** A batch file to run in place of the current one, when one ran another without CALL. */
 static char chained_path[PATH_BYTES];
@@ -341,6 +344,7 @@ static int cmd_goto(const char *arguments)
     if(at >= 0)
     {
         b->at = at;
+        jumps++;
         return 0;
     }
 
@@ -477,6 +481,7 @@ static int cmd_return(const char *arguments)
     if(*arguments) shell.exit_code = atoi(arguments) & 0xFF;
 
     b->returning = true;
+    jumps++;
 
     return shell.exit_code;
 }
@@ -527,6 +532,8 @@ static int cmd_shift(const char *arguments)
 
 static int cmd_quit(const char *arguments)
 {
+    jumps++;
+
     if(depth) stack[depth - 1]->ended = true;
 
     return *arguments ? atoi(arguments) : 0;
@@ -534,6 +541,8 @@ static int cmd_quit(const char *arguments)
 
 static int cmd_cancel(const char *arguments)
 {
+    jumps++;
+
     for(int i = 0; i < depth; i++) stack[i]->ended = true;
 
     return *arguments ? atoi(arguments) : 0;

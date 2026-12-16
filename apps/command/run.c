@@ -453,9 +453,12 @@ static int run_pipe(const shell_node *node)
     return result;
 }
 
+/** The jumps counted when the line started: a GOTO, QUIT or RETURN ends the rest of the line. */
+static unsigned line_jumps;
+
 static int run_node(const shell_node *node)
 {
-    if(!node || shell.exiting) return 0;
+    if(!node || shell.exiting || batch_jumps() != line_jumps) return 0;
 
     switch(node->kind)
     {
@@ -511,8 +514,11 @@ static int run_text(const char *line)
 {
     shell_node *nodes = malloc(sizeof(shell_node) * MAX_NODES);
     shell_node *root;
+    unsigned    saved = line_jumps;
 
     if(!nodes) return 1;
+
+    line_jumps = batch_jumps();
 
     shell_status status = shell_parse(line, strlen(line), &shell.syntax, nodes, MAX_NODES, &root);
     int          code   = 1;
@@ -523,6 +529,7 @@ static int run_text(const char *line)
         err_print(status == SHELL_TOO_COMPLEX ? "Command line too complex\n" : "Syntax error\n");
 
     free(nodes);
+    line_jumps = saved;
 
     return code;
 }
