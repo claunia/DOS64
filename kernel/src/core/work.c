@@ -38,6 +38,9 @@ static volatile uint32_t head;  ///< Next item to run.
 static volatile uint32_t tail;  ///< Next free slot.
 static uint32_t          dropped;
 
+static work_item safe_queue[QUEUE_SIZE / 8];
+static uint32_t  safe_count;
+
 bool work_defer(work_function function, void *argument)
 {
     uint64_t flags = cpu_save_flags_and_disable();
@@ -80,6 +83,22 @@ void work_run_pending(void)
         klog("kernel", "deferred work queue overflowed, %u items dropped", dropped);
         dropped = 0;
     }
+}
+
+bool work_defer_safe(work_function function, void *argument)
+{
+    if(safe_count == sizeof(safe_queue) / sizeof(safe_queue[0])) return false;
+
+    safe_queue[safe_count++] = (work_item){function, argument};
+    return true;
+}
+
+void work_run_safe(void)
+{
+    // Work queued meanwhile runs too, after what came before it.
+    for(uint32_t i = 0; i < safe_count; i++) safe_queue[i].function(safe_queue[i].argument);
+
+    safe_count = 0;
 }
 
 void (*work_idle_hook)(void);

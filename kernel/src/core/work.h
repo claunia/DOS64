@@ -38,6 +38,16 @@ bool work_defer(work_function function, void *argument);
 void work_run_pending(void);
 
 /**
+ * Queues @p function to run at the next safe point, the start of a system call, when no kernel operation is half done:
+ * for changes that an operation in progress must not see, such as a drive going away. Not from interrupt handlers.
+ * Returns false when the queue is full.
+ */
+bool work_defer_safe(work_function function, void *argument);
+
+/** Runs what work_defer_safe() queued, in order; called at the safe points. */
+void work_run_safe(void);
+
+/**
  * Runs queued work, then halts the CPU until the next interrupt if nothing more was queued. Code waiting for input or
  * a device calls this in a loop until what it waits for has happened. Since a work function may itself wait, work can
  * run while another piece of work is in progress: work that must not overlap with itself has to guard against that.

@@ -25,6 +25,7 @@
 
 #include "core/log.h"
 #include "core/syscall.h"
+#include "core/work.h"
 #include "mm/pmm.h"
 #include "mm/vmm.h"
 
@@ -51,6 +52,9 @@ void syscall_dispatch(syscall_frame *frame)
     uint64_t        number  = frame->rax;
     syscall_handler handler = number < GROUPS * 256 ? table[number >> 8][number & 0xFF] : NULL;
     int64_t         result  = SYSCALL_ERROR(DOS64_E_INVALID_FUNCTION);
+
+    // No kernel operation is under way at the start of a system call: work that must not overlap one runs here.
+    work_run_safe();
 
     if(syscall_before) syscall_before(number);
 
