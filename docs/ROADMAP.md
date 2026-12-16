@@ -313,7 +313,7 @@ procedure in [FreeDOS-based programs](#freedos-based-programs). This applies to 
       `/REC`
 - [ ] `SORT`: the collating table of the country chosen in `CONFIG.SYS`, once there is country data, instead of its
       own order (case ignored, accented Latin letters with their base letters)
-- [ ] `FC`: text comparisons with MS-DOS's resynchronisation and output (`/A`, `/C`, `/L`, `/LBn`, `/N`, `/T`, `/W`,
+- [x] `FC`: text comparisons with MS-DOS's resynchronisation and output (`/A`, `/C`, `/L`, `/LBn`, `/N`, `/T`, `/W`,
       `/nnnn`), binary ones (`/B`), wildcards and exit codes
 - [x] `MEM`: reports DOS64 memory, TSRs and drivers (D045)
 - [ ] `MEM`: DR-DOS MEM's own switches, checked against its documentation

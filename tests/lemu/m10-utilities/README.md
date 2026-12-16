@@ -349,3 +349,27 @@ Uses the tree of the XCOPY section. Make `C:\R` with `SUB`, copy `RO.TXT` to `C:
 6. Large input: copy to C: a 2.5 MB text file of 150,000 random lines of letters, digits and blanks (`BIG.TXT`).
    `SORT BIG.TXT /O BIGS.TXT /M 1024 /T C:\` takes about a second; after `vm-power quit`, `BIGS.TXT` on the host is
    the same as `LC_ALL=C sort -f -s` gives for `BIG.TXT`, line ends aside.
+
+## FC
+
+1. At the prompt on C:, make `A.TXT` with the lines `a`, `b`, `c`, `d`; `B.TXT` with `a`, `x`, `c`, `d`; `A.BAK` the
+   same as `A.TXT`; `B.BAK` with `a`, `X`, `c`, `d`; and `C.TXT` with `A`, `B`, `C`, `D`. Copy to C: two short binary
+   files `P1.BIN` (`MZ` and the bytes 1, 2, 3, 4) and `P2.BIN` (`MZ`, 1, 9, 3, 4, 5), and `L1.TXT` and `L2.TXT` of
+   30 lines `line0` to `line29`, where lines 5 to 19 of `L2.TXT` are `other5` to `other19`.
+2. `FC A.TXT B.TXT` shows `Comparing files A.TXT and B.TXT`, then `***** A.TXT` with `a`, `b`, `c`,
+   `***** B.TXT` with `a`, `x`, `c`, and `*****`; `ECHO %?` gives 1. `FC A.TXT A.BAK` says
+   `FC: no differences encountered` and gives 0. `FC /C A.TXT C.TXT` finds no differences, and `FC /N A.TXT B.TXT`
+   numbers the lines `    1:  a`.
+3. `FC P1.BIN P2.BIN` compares bytes, as `.BIN` files are binary: `00000003: 02 09` and
+   `FC: P2.BIN longer than P1.BIN`. `FC /B A.TXT B.TXT` gives `00000003: 62 78`; `FC /B /M1 P1.BIN P2.BIN` stops
+   after 1 mismatch.
+4. `FC /A L1.TXT L2.TXT` shows `line4`, `...`, `line20` for each file. `FC /LB10 L1.TXT L2.TXT` shows ten lines of
+   each and `Resync failed.  Files are too different.`
+5. A file with `a`, a tab and `b` matches one with `a       b`, but not with `/T`; with `/W`, `  x   y ` matches
+   `x y`.
+6. Wildcards: `FC ?.TXT *.BAK` compares `A.TXT` with `A.BAK` and `B.TXT` with `B.BAK`, and says that it cannot open
+   `C.BAK`. `MD SUB`, `COPY A.TXT SUB`, `COPY B.BAK SUB\B.TXT`, then `FC *.TXT SUB` compares each text file with the
+   one of the same name in SUB. A file `LIST.LST` with the lines `A.TXT` and `B.TXT`: `FC @LIST.LST SUB` compares
+   those two.
+7. `FC A.TXT` says `FC: Insufficient number of file specifications`, `FC A.TXT NONE.TXT` that it cannot open
+   `NONE.TXT`, and `FC /Z A.TXT B.TXT` `FC: Invalid switch - /Z`; each gives 2.
