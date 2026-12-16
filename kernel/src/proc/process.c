@@ -85,21 +85,65 @@ static size_t environment_length(const char *environment)
     return length + 1;
 }
 
-/** The environment of the first program, until CONFIG.SYS and AUTOEXEC.BAT give one. */
-static size_t default_environment(char *out, size_t size)
+#define INITIAL_ENVIRONMENT_BYTES 4096
+
+/** The environment of the first program: DOS64's defaults, then what CONFIG.SYS sets. Empty until first used. */
+static char initial_environment[INITIAL_ENVIRONMENT_BYTES];
+
+static void make_initial_environment(void)
 {
+    if(initial_environment[0]) return;
+
     char drive = (char)('A' + (drives_boot() >= 0 ? drives_boot() : 2));
-    int  n = base_snprintf(out, size, "COMSPEC=%c:\\COMMAND.COM%cPATH=%c:\\DOS64;%c:\\%cPROMPT=$P$G%c", drive, 0, drive,
-                           drive, 0, 0);
+    int  n =
+        base_snprintf(initial_environment, sizeof(initial_environment) - 1,
+                      "COMSPEC=%c:\\COMMAND.COM%cPATH=%c:\\DOS64;%c:\\%cPROMPT=$P$G%c", drive, 0, drive, drive, 0, 0);
 
-    out[n] = '\0';
+    initial_environment[n] = '\0';
+}
 
-    return (size_t)n + 1;
+bool process_set_initial_variable(const char *name, size_t name_length, const char *value, size_t value_length)
+{
+    make_initial_environment();
+
+    // Without the variable, then with it at the end, as DOS adds it.
+    char  *env  = initial_environment;
+    size_t used = environment_length(env), at = 0;
+
+    while(env[at])
+    {
+        size_t length = base_strlen(env + at);
+
+        if(length > name_length && env[at + name_length] == '=' && !base_strncasecmp(env + at, name, name_length))
+        {
+            base_memmove(env + at, env + at + length + 1, used - (at + length + 1));
+            used -= length + 1;
+            continue;
+        }
+
+        at += length + 1;
+    }
+
+    if(!value_length) return true;
+
+    // NAME=value, the zero byte, and the empty string that ends the block.
+    if(used - 1 + name_length + 1 + value_length + 1 + 1 > sizeof(initial_environment)) return false;
+
+    char *out = env + used - 1;
+
+    for(size_t i = 0; i < name_length; i++) *out++ = (char)base_toupper(name[i]);
+
+    *out++ = '=';
+    base_memcpy(out, value, value_length);
+    out += value_length;
+    *out++ = '\0';
+    *out   = '\0';
+
+    return true;
 }
 
 process *process_create(process *parent, const char *program, const char *command_line, const char *environment)
 {
-    char        defaults[256];
     const char *env = environment;
     size_t      env_length;
 
@@ -107,8 +151,8 @@ process *process_create(process *parent, const char *program, const char *comman
         env = parent->pib->environment;
     else if(!env)
     {
-        default_environment(defaults, sizeof(defaults));
-        env = defaults;
+        make_initial_environment();
+        env = initial_environment;
     }
 
     env_length = environment_length(env);

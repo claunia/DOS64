@@ -70,6 +70,12 @@ void process_init(void);
 process *process_current(void);
 
 /**
+ * SET in CONFIG.SYS: sets a variable of the first program's environment, its name in upper case as DOS has it, or
+ * removes it when @p value_length is 0. False when the environment is full.
+ */
+bool process_set_initial_variable(const char *name, size_t name_length, const char *value, size_t value_length);
+
+/**
  * Makes a process and its PIB. @p environment is a block of NAME=value strings ending with an empty one, or NULL for a
  * copy of the parent's, or the default environment for the first program.
  * @return The process, or NULL without memory.
