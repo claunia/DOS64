@@ -36,9 +36,34 @@
 
 #include <dos64/dos64.h>
 #include <shell/descript.h>
+#include <shell/edit.h>
 #include <shell/select.h>
 
 #include "command.h"
+
+/** The cells a UTF-8 name takes on the screen: one a character. */
+static size_t cells_of(const char *text) { return shell_text_cells(text, strlen(text)); }
+
+/** The width to give printf so that @p text, padded with blanks, takes @p cells cells. */
+static int padded(const char *text, size_t cells) { return (int)(cells + strlen(text) - cells_of(text)); }
+
+/** Cuts a UTF-8 name to its first @p cells characters, the last one then shown as @p mark unless it is 0. */
+static void cut_cells(char *text, size_t cells, char mark)
+{
+    size_t length = strlen(text), at = 0;
+
+    if(cells_of(text) <= cells) return;
+
+    for(size_t i = 0; i + 1 < cells; i++) at = shell_text_next(text, length, at);
+
+    if(mark)
+    {
+        text[at]     = mark;
+        text[at + 1] = '\0';
+    }
+    else
+        text[shell_text_next(text, length, at)] = '\0';
+}
 
 #define MAX_NAMES 64
 #define MAX_KEYS  12
@@ -123,27 +148,6 @@ static void shown_name(const dir_options *options, const dos64_find_data *data, 
             *p = (char)toupper((unsigned char)*p);
 }
 
-/** Characters in a UTF-8 name, which short names with accented letters are: what the columns are measured in. */
-static size_t characters(const char *text)
-{
-    size_t count = 0;
-
-    for(; *text; text++)
-        if(((unsigned char)*text & 0xC0) != 0x80) count++;
-
-    return count;
-}
-
-/** Pads @p name (of @p size bytes) with blanks to @p width characters. */
-static void pad(char *name, size_t size, size_t width)
-{
-    size_t length = strlen(name);
-
-    for(size_t have = characters(name); have < width && length + 1 < size; have++) name[length++] = ' ';
-
-    name[length] = '\0';
-}
-
 static void attribute_text(uint8_t attributes, char *out)
 {
     out[0] = attributes & DOS64_ATTR_READ_ONLY ? 'R' : '_';
@@ -203,27 +207,12 @@ static void show_entry(dir_state *state, const char *directory, const dos64_find
         // The traditional layout: the name, truncated to 12 characters, first.
         shown_name(o, data, o->short_names, name, sizeof(name));
 
-        if(characters(name) > 12)
-        {
-            // Cut after 11 characters, not in the middle of one.
-            size_t at = 0;
-
-            for(size_t kept = 0; kept < 11; kept++)
-            {
-                at++;
-
-                while(((unsigned char)name[at] & 0xC0) == 0x80) at++;
-            }
-
-            name[at]     = '>';
-            name[at + 1] = '\0';
-        }
-
-        pad(name, sizeof(name), 12);
+        cut_cells(name, 12, '>');
 
         format_date(t->year, t->month, t->day, false, true, date, sizeof(date));
         // /T shows the attributes where the description would be.
-        line(state, "%s %13s  %s  %s%s%s", name, size, date, time, o->attributes || description ? "  " : "",
+        line(state, "%-*s %13s  %s  %s%s%s", padded(name, 12), name, size, date, time,
+             o->attributes || description ? "  " : "",
              o->attributes ? attributes
              : description ? description
                            : "");
@@ -240,9 +229,8 @@ static void show_entry(dir_state *state, const char *directory, const dos64_find
         if(data->short_name[0] && strcmp(data->short_name, data->name))
             shown_name(o, data, true, short_name, sizeof(short_name));
 
-        pad(short_name, sizeof(short_name), 12);
-        line(state, "%s  %s  %13s  %s%s%s  %s", date, time, size, o->attributes ? attributes : "",
-             o->attributes ? "  " : "", short_name, name);
+        line(state, "%s  %s  %13s  %s%s%-*s  %s", date, time, size, o->attributes ? attributes : "",
+             o->attributes ? "  " : "", padded(short_name, 12), short_name, name);
         return;
     }
 
@@ -264,7 +252,7 @@ static void show_columns(dir_state *state, dir_entry *entries, size_t count)
     {
         shown_name(o, &entries[i].data, o->short_names, name, sizeof(name));
 
-        unsigned length = (unsigned)strlen(name) + (is_directory(&entries[i].data) ? 2 : 0);
+        unsigned length = (unsigned)cells_of(name) + (is_directory(&entries[i].data) ? 2 : 0);
 
         if(length > longest) longest = length;
     }
@@ -302,13 +290,13 @@ static void show_columns(dir_state *state, dir_entry *entries, size_t count)
 
             if((o->fat || o->short_names) && o->columns == 2)
             {
-                if(strlen(name) > 12) name[12] = '\0';
+                cut_cells(name, 12, 0);
 
                 char date[16], time[8];
 
                 format_date(t->year, t->month, t->day, false, true, date, sizeof(date));
                 format_time(t->hour, t->minute, -1, true, time, sizeof(time));
-                snprintf(cell, sizeof(cell), "%-12s %9s %s %s", name,
+                snprintf(cell, sizeof(cell), "%-*s %9s %s %s", padded(name, 12), name,
                          is_directory(data) ? "<DIR>" : grouped_number(size_of(state, data), number, sizeof(number)),
                          date, time);
             }
@@ -316,7 +304,7 @@ static void show_columns(dir_state *state, dir_entry *entries, size_t count)
             {
                 unsigned long long size = size_of(state, data);
 
-                if(strlen(name) > 12) name[12] = '\0';
+                cut_cells(name, 12, 0);
 
                 if(is_directory(data))
                     snprintf(number, sizeof(number), "<D>");
@@ -328,7 +316,7 @@ static void show_columns(dir_state *state, dir_entry *entries, size_t count)
                 else
                     snprintf(number, sizeof(number), "%lluM", size / (1024 * 1024));
 
-                snprintf(cell, sizeof(cell), "%-12s %5s", name, number);
+                snprintf(cell, sizeof(cell), "%-*s %5s", padded(name, 12), name, number);
             }
             else if(is_directory(data))
                 snprintf(cell, sizeof(cell), "[%s]", name);
@@ -343,7 +331,7 @@ static void show_columns(dir_state *state, dir_entry *entries, size_t count)
                 colours[cells++] = dir_colour_of(&state->colours, data);
             }
 
-            snprintf(row + used, sizeof(row) - used, "%-*s", c + 1 < columns ? (int)cell_width : 0, cell);
+            snprintf(row + used, sizeof(row) - used, "%-*s", c + 1 < columns ? padded(cell, cell_width) : 0, cell);
         }
 
         // No blanks at the end of a row.
