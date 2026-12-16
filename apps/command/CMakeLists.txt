@@ -36,12 +36,14 @@ add_executable(command
     filecmds.c
     files.c
     functions.c
+    lineinput.c
     loops.c
     main.c
     output.c
     run.c
     "${shell_library}/src/alias.c"
     "${shell_library}/src/condition.c"
+    "${shell_library}/src/edit.c"
     "${shell_library}/src/eval.c"
     "${shell_library}/src/expand.c"
     "${shell_library}/src/parse.c"

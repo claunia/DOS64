@@ -63,12 +63,8 @@ static void interactive(void)
     {
         show_prompt();
 
-        // The console's line editing ends the line itself.
-        long long length = dos64_console_line(line, sizeof(line));
+        if(!read_command_line(line, sizeof(line))) continue;
 
-        if(length < 0) continue;
-
-        line[length] = '\0';
         run_line(line);
     }
 }

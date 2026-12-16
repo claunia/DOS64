@@ -92,6 +92,9 @@ bool find_program(const char *name, char *path, size_t size);
 /** The prompt, from PROMPT or $P$G. */
 void show_prompt(void);
 
+/** Reads a command line with 4DOS's editing keys and history; false when there is no more input. */
+bool read_command_line(char *out, size_t size);
+
 // ----- Internal commands.
 
 /** An internal command: it gets what followed its name, with its blanks before it removed. */
