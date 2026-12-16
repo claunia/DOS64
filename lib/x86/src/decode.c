@@ -56,6 +56,7 @@ typedef struct
     int  vvvv;     ///< VEX.vvvv's register.
     bool vex_l;    ///< VEX.L: 256-bit vectors.
     bool vex_w;    ///< VEX.W, which outside 64-bit code chooses forms without making operands 64-bit.
+    int  vex_pp;   ///< VEX.pp: 0 none, 1 66, 2 F3, 3 F2, kept after choosing the form clears the prefixes.
     int  vsib;     ///< While a VSIB operand is written: its index vector's bytes, 16 or 32.
 
     uint64_t next_ip;  ///< Where the next instruction starts, once the length is known: RIP-relative operands and
@@ -158,6 +159,7 @@ static int size_of(const decoder *d, const char *letters)
     if(!strcmp(letters, "q") || !strcmp(letters, "sd")) return 8;
     if(!strcmp(letters, "x")) return d->vex_l ? 32 : 16;
     if(!strcmp(letters, "xq")) return d->vex_l && d->vex_w ? 32 : 16;
+    if(!strcmp(letters, "k")) return d->vex_pp == 1 ? (d->vex_w ? 4 : 1) : (d->vex_w ? 8 : 2);
     if(!strcmp(letters, "dq")) return 16;
     if(!strcmp(letters, "qq")) return 32;
     if(!strcmp(letters, "db")) return 1;  // A 32-bit register, or a byte of memory.
@@ -474,7 +476,8 @@ static const char *sse_form(decoder *d, unsigned index)
 
 static bool needs_modrm(const char *operands)
 {
-    static const char *const fixed[] = {"ES", "CS", "SS", "DS", "FS", "GS", "CL", "DX", "ST", "STi", "AL", "AX"};
+    static const char *const fixed[] = {"ES", "CS", "SS",  "DS", "FS", "GS",  "CL",
+                                        "DX", "ST", "STi", "AL", "AX", "XMM0"};
     char                     copy[48];
 
     snprintf(copy, sizeof(copy), "%s", operands);
@@ -488,7 +491,7 @@ static bool needs_modrm(const char *operands)
         for(unsigned i = 0; i < sizeof(fixed) / sizeof(fixed[0]); i++)
             if(!strcmp(token, fixed[i])) is_fixed = true;
 
-        if(!is_fixed && strchr("EGMRSCDVWUPQNKTY", token[0])) return true;
+        if(!is_fixed && strchr("EGMRSCDVWUPQNKTYX", token[0])) return true;
     }
 
     return false;
@@ -593,6 +596,31 @@ static void put_operand(decoder *d, out_text *o, const char *op, int other_size,
             if(number > 7 || (op[1] == 'm' && (d->modrm >> 6) != 3)) d->failed = true;
 
             put(o, "TMM%d", number & 7);
+            return;
+        }
+        case 'X':
+        {
+            if(!strcmp(op, "XMM0"))
+            {
+                put(o, "XMM0");
+                return;
+            }
+
+            // AVX-512's opmask registers K0 to K7: in ModRM.reg (Xr), VEX.vvvv (Xh) or ModRM.rm (Xm), which with a
+            // size after it may also be memory of that size (KMOV).
+            int number = op[1] == 'r' ? modrm_reg(d) : op[1] == 'h' ? d->vvvv : modrm_rm(d);
+
+            if(op[1] == 'm' && (d->modrm >> 6) != 3)
+            {
+                if(!op[2]) d->failed = true;
+
+                put_memory(d, o, size_of(d, op + 2), true, out);
+                return;
+            }
+
+            if(number > 7) d->failed = true;
+
+            put(o, "K%d", number & 7);
             return;
         }
         case 'Y':
@@ -788,6 +816,7 @@ static bool look_up(decoder *d, entry *e, bool *fpu)
         d->vvvv    = (~b2 >> 3) & (d->mode == 64 ? 15 : 7);
         d->vex_l   = b2 >> 2 & 1;
         d->vex_w   = w;
+        d->vex_pp  = b2 & 3;
 
         if(d->mode == 64) d->rex = (uint8_t)(0x40 | w << 3 | r << 2 | x << 1 | b);
 
@@ -1003,10 +1032,12 @@ static void decode_pass(const uint8_t *code, size_t size, uint64_t address, int 
 
     // l0: instructions that VEX.L must be clear for; qq operands are 256 bits, which it must be set for.
     if(ok && d.vex && has_flag(&e, "l0") && d.vex_l) ok = false;
+    if(ok && d.vex && has_flag(&e, "l1") && !d.vex_l) ok = false;
     if(ok && d.vex && strstr(e.operands, "qq") && !d.vex_l) ok = false;
 
     // VEX.vvvv must be 1111 (no register) where the instruction has no operand there.
-    if(ok && d.vex && d.vvvv && !strchr(e.operands, 'H') && !strchr(e.operands, 'B') && !strstr(e.operands, "Th"))
+    if(ok && d.vex && d.vvvv && !strchr(e.operands, 'H') && !strchr(e.operands, 'B') && !strstr(e.operands, "Th") &&
+       !strstr(e.operands, "Xh"))
         ok = false;
     if(ok && d.vex && d.vvvv && strstr(e.operands, "Hm") && (d.modrm >> 6) != 3) ok = false;
 

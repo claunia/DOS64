@@ -295,6 +295,32 @@ TEST(X86Decode, Amx)
     EXPECT_FALSE(decode(64, {0xC4, 0xE2, 0x7B, 0x4B, 0x08}).valid);
 }
 
+TEST(X86Decode, Opmask)
+{
+    // The bytes of llvm-mc: W and the 66 prefix choose the mask's size.
+    const Case cases[] = {
+        {64,             {0xC5, 0xEC, 0x41, 0xCB},           "KANDW K1,K2,K3"},
+        {64,       {0xC4, 0xE1, 0xED, 0x41, 0xCB},           "KANDD K1,K2,K3"},
+        {64,             {0xC5, 0xF9, 0x90, 0x08},  "KMOVB K1,BYTE PTR [RAX]"},
+        {64,       {0xC4, 0xE1, 0xF8, 0x91, 0x08}, "KMOVQ QWORD PTR [RAX],K1"},
+        {64,       {0xC4, 0xE1, 0xFB, 0x92, 0xC8},             "KMOVQ K1,RAX"},
+        {64, {0xC4, 0xE3, 0xF9, 0x30, 0xCA, 0x03},        "KSHIFTRW K1,K2,03"},
+    };
+
+    for(const Case &c : cases)
+    {
+        x86_instruction in = decode(c.mode, c.bytes);
+
+        EXPECT_TRUE(in.valid) << c.text;
+        EXPECT_EQ(in.length, c.bytes.size()) << c.text;
+        EXPECT_EQ(squeeze(in.text), c.text);
+    }
+
+    // KANDW needs VEX.L set, KNOTW clear.
+    EXPECT_FALSE(decode(64, {0xC5, 0xE8, 0x41, 0xCB}).valid);
+    EXPECT_FALSE(decode(64, {0xC5, 0xFC, 0x44, 0xCA}).valid);
+}
+
 TEST(X86Decode, InvalidAndCutShort)
 {
     // Not in 64-bit code, a register LEA, an F3 on an MMX opcode, and an instruction cut short: one byte, a DB.

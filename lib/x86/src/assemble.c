@@ -55,6 +55,7 @@ typedef enum
     CLASS_MMX,
     CLASS_ST,
     CLASS_TMM,
+    CLASS_MASK,
 } register_class;
 
 typedef struct
@@ -141,6 +142,8 @@ static bool parse_register(const char *name, operand *o)
         *o = (operand){.kind = OPERAND_REGISTER, .cls = CLASS_XMM, .number = number, .size = 16};
     else if(sscanf(name, "YMM%d%c", &number, &extra) == 1 && number >= 0 && number < 16)
         *o = (operand){.kind = OPERAND_REGISTER, .cls = CLASS_XMM, .number = number, .size = 32};
+    else if(sscanf(name, "K%d%c", &number, &extra) == 1 && number >= 0 && number < 8)
+        *o = (operand){.kind = OPERAND_REGISTER, .cls = CLASS_MASK, .number = number};
     else if(sscanf(name, "TMM%d%c", &number, &extra) == 1 && number >= 0 && number < 8)
         *o = (operand){.kind = OPERAND_REGISTER, .cls = CLASS_TMM, .number = number};
     else if(sscanf(name, "MM%d%c", &number, &extra) == 1 && number >= 0 && number < 8)
@@ -440,6 +443,7 @@ static int size_letters(const encoding *e, const char *letters)
     if(!strcmp(letters, "q") || !strcmp(letters, "sd")) return 8;
     if(!strcmp(letters, "x")) return e->vex_l == 1 ? 32 : 16;
     if(!strcmp(letters, "xq")) return e->vex_l == 1 && e->w ? 32 : 16;
+    if(!strcmp(letters, "k")) return e->vex_pp == 1 ? (e->w ? 4 : 1) : (e->w ? 8 : 2);
     if(!strcmp(letters, "dq")) return 16;
     if(!strcmp(letters, "qq")) return 32;
     if(!strcmp(letters, "db")) return 1;
@@ -805,6 +809,26 @@ static bool match(encoding *e, const char *spec, const operand *o, const operand
         case 'T':
             // AMX tiles: in ModRM.reg (Tr), ModRM.rm between registers (Tm) or VEX.vvvv (Th).
             if(o->kind != OPERAND_REGISTER || o->cls != CLASS_TMM || !e->vex) return false;
+
+            if(letters[0] == 'r')
+                e->reg = o->number;
+            else if(letters[0] == 'h')
+                e->vvvv = o->number;
+            else
+            {
+                e->has_modrm = true;
+                e->mod       = 3;
+                e->rm        = o->number;
+            }
+
+            return true;
+        case 'X':
+            // Opmask registers: in ModRM.reg (Xr), VEX.vvvv (Xh) or ModRM.rm (Xm), or memory there with a size (Xmk).
+            if(o->kind == OPERAND_MEMORY)
+                return letters[0] == 'm' && letters[1] && !o->far &&
+                       (!o->mem_size || o->mem_size == size_letters(e, letters + 1)) && use_memory(e, o);
+
+            if(o->kind != OPERAND_REGISTER || o->cls != CLASS_MASK || !e->vex) return false;
 
             if(letters[0] == 'r')
                 e->reg = o->number;
@@ -1347,6 +1371,9 @@ static void try_written(search *s, const candidate *c)
         e.vex_l = -1;
         e.w     = rex_w == 1 || (c->vex && strstr(flags, "w1"));
 
+        // l1: VEX.L must be set, which no operand says (the opmask instructions of two sources).
+        if(c->vex && strstr(flags, "l1")) e.vex_l = 1;
+
         if(c->modrm >= 0)
         {
             e.has_modrm = true;
@@ -1365,7 +1392,7 @@ static void try_written(search *s, const candidate *c)
         if(c->reg < 0 && c->modrm >= 0 && (c->modrm >> 6) == 3) e.mod = 3;
 
         // A group member, or an instruction with ModRM but no operand that sets it.
-        if(c->reg >= 0 || strpbrk(operands, "EGMRSCDVWUPQNKTY"))
+        if(c->reg >= 0 || strpbrk(operands, "EGMRSCDVWUPQNKTYX"))
             e.has_modrm = e.has_modrm || c->reg >= 0 || c->modrm >= 0;
 
         // VZEROUPPER and VZEROALL differ by VEX.L, not by a ModRM.
@@ -1630,7 +1657,7 @@ static void try_vex_entry(search *s, const char *text, int map, int opcode, int 
 /** The VEX instructions: their own, then the SSE ones in their AVX form. */
 static void try_all_vex(search *s)
 {
-    if(s->mnemonic[0] != 'V' && !strpbrk(s->mnemonic, "ABMPRST")) return;
+    if(s->mnemonic[0] != 'V' && !strpbrk(s->mnemonic, "ABKMPRST")) return;
 
     for(int map = 8; map <= 10; map++)
         for(int op = 0; op < 256; op++) try_vex_entry(s, x86_xop[map - 8][op], map, op, 0, false);

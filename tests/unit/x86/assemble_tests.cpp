@@ -175,6 +175,11 @@ TEST(X86Assemble, Avx)
     EXPECT_EQ(assemble(64, "TDPBF16PS TMM4,TMM5,TMM6"), (std::vector<uint8_t>{0xC4, 0xE2, 0x4A, 0x5C, 0xE5}));
     EXPECT_TRUE(assemble(32, "TILEZERO TMM3").empty());
 
+    // Opmask instructions.
+    EXPECT_EQ(assemble(64, "KXNORQ K1,K2,K3"), (std::vector<uint8_t>{0xC4, 0xE1, 0xEC, 0x46, 0xCB}));
+    EXPECT_EQ(assemble(64, "KMOVD K1,[RAX]"), (std::vector<uint8_t>{0xC4, 0xE1, 0xF9, 0x90, 0x08}));
+    EXPECT_EQ(assemble(64, "KMOVW EAX,K1"), (std::vector<uint8_t>{0xC5, 0xF8, 0x93, 0xC1}));
+
     // VEX.W chooses forms outside 64-bit code too.
     EXPECT_EQ(assemble(32, "VPSRLVQ XMM1,XMM2,XMM3"), (std::vector<uint8_t>{0xC4, 0xE2, 0xE9, 0x45, 0xCB}));
     EXPECT_EQ(round_trip(32, "VPSRLVQ XMM1,XMM2,XMM3"), "VPSRLVQ XMM1,XMM2,XMM3");
