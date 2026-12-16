@@ -267,11 +267,21 @@ int con_read_char(bool echo, bool check_break, bool utf8)
 
         if(echo) con_write((const char *)&c, 1);
 
-        // A character of the code page is given as its UTF-8, a byte at a time.
+        // A character of the code page is given as its UTF-8, a byte at a time; a lead byte with its trail byte.
         if(utf8 && c >= 0x80)
         {
-            typed_count = nls_console_decode(active_codepage(), c, typed);
-            typed_at    = 1;
+            if(nls_is_lead_byte(active_codepage(), c))
+            {
+                uint8_t trail = con_read_key() & 0xFF;
+
+                if(echo) con_write((const char *)&trail, 1);
+
+                typed_count = nls_console_decode_pair(active_codepage(), NULL, c, trail, typed);
+            }
+            else
+                typed_count = nls_console_decode(active_codepage(), c, typed);
+
+            typed_at = 1;
             return (uint8_t)typed[0];
         }
 
@@ -307,25 +317,48 @@ static void echo_char(char c, uint32_t *width)
     }
 }
 
-/** Bytes a code page character takes in the line given: its UTF-8 for a program that reads UTF-8. */
-static size_t cost(uint8_t c, bool utf8)
+/** Bytes of the character at @p at of a line in the code page: 2 for a lead byte and its trail byte, else 1. */
+static size_t char_size(const char *line, size_t length, size_t at)
+{ return nls_is_lead_byte(active_codepage(), (uint8_t)line[at]) && at + 1 < length ? 2 : 1; }
+
+/** Where the last character of a line in the code page starts. */
+static size_t last_char(const char *line, size_t length)
+{
+    size_t at = 0, last = 0;
+
+    while(at < length)
+    {
+        last = at;
+        at += char_size(line, length, at);
+    }
+
+    return last;
+}
+
+/** Bytes a code page character of @p size bytes takes in the line given: its UTF-8 for a program that reads UTF-8. */
+static size_t cost(const char *character, size_t size, bool utf8)
 {
     char bytes[4];
 
-    return utf8 ? nls_console_decode(active_codepage(), c, bytes) : 1;
+    if(!utf8) return size;
+
+    return size == 2
+               ? nls_console_decode_pair(active_codepage(), NULL, (uint8_t)character[0], (uint8_t)character[1], bytes)
+               : nls_console_decode(active_codepage(), (uint8_t)character[0], bytes);
 }
 
 int con_read_line(char *buffer, size_t size, bool utf8)
 {
     char     line[LINE_MAX];
-    uint32_t widths[LINE_MAX];  // Screen cells each character took, for Backspace.
+    uint32_t widths[LINE_MAX];  // Screen cells each byte took, for Backspace.
     size_t   length    = 0;
     size_t   bytes     = 0;  // What the line takes in the buffer.
     size_t   from      = 0;  // Position in the template.
     bool     inserting = false;
     size_t   max       = size ? size - 1 : 0;
 
-    // The line is edited in the code page, a byte a character, and given as UTF-8 at the end when asked.
+    // The line is edited in the code page, a character of one or two bytes at a time, and given as UTF-8 at the end
+    // when asked.
     for(;;)
     {
         uint16_t word = con_read_key();
@@ -357,12 +390,16 @@ int con_read_line(char *buffer, size_t size, bool utf8)
         {
             if(length)
             {
-                length--;
-                bytes -= cost((uint8_t)line[length], utf8);
+                // A character of two bytes goes as a whole, both its cells.
+                size_t start = last_char(line, length);
 
-                for(uint32_t i = 0; i < widths[length]; i++) con_print("\b \b");
+                bytes -= cost(line + start, length - start, utf8);
 
-                if(from) from--;
+                for(size_t k = start; k < length; k++)
+                    for(uint32_t i = 0; i < widths[k]; i++) con_print("\b \b");
+
+                from   = from > length - start ? from - (length - start) : 0;
+                length = start;
             }
 
             continue;
@@ -373,21 +410,26 @@ int con_read_line(char *buffer, size_t size, bool utf8)
         {
             bool   one  = (scan == 0x3B || scan == 0x4D) && from < template_length;  // F1, Right
             bool   rest = scan == 0x3D;                                              // F3: the rest of the template
-            size_t step;
+            size_t step, n;
 
             if(one || rest)
-                while(from < template_length && length < LINE_MAX - 1 &&
-                      bytes + (step = cost((uint8_t)template_line[from], utf8)) <= max)
+                while(from < template_length &&
+                      length + (n = char_size(template_line, template_length, from)) < LINE_MAX &&
+                      bytes + (step = cost(template_line + from, n, utf8)) <= max)
                 {
-                    line[length] = template_line[from++];
-                    echo_char(line[length], &widths[length]);
-                    length++;
+                    for(size_t k = 0; k < n; k++)
+                    {
+                        line[length] = template_line[from++];
+                        echo_char(line[length], &widths[length]);
+                        length++;
+                    }
+
                     bytes += step;
 
                     if(one) break;
                 }
             else if(scan == 0x53 && from < template_length)  // Delete: skip a template character
-                from++;
+                from += char_size(template_line, template_length, from);
             else if(scan == 0x52)  // Insert
                 inserting = !inserting;
 
@@ -396,16 +438,30 @@ int con_read_line(char *buffer, size_t size, bool utf8)
 
         if(c == CTRL_P || c == CTRL_S) continue;
 
-        size_t step = cost(c, utf8);
+        // A lead byte of a double-byte code page and the key after it, its trail byte, are one character.
+        char   typed_char[2] = {(char)c, 0};
+        size_t n             = 1;
 
-        if(length >= LINE_MAX - 1 || bytes + step > max) continue;  // DOS beeps here.
+        if(nls_is_lead_byte(active_codepage(), c))
+        {
+            typed_char[1] = (char)(con_read_key() & 0xFF);
+            n             = 2;
+        }
 
-        line[length] = (char)c;
-        echo_char(line[length], &widths[length]);
-        length++;
+        size_t step = cost(typed_char, n, utf8);
+
+        if(length + n >= LINE_MAX || bytes + step > max) continue;  // DOS beeps here.
+
+        for(size_t k = 0; k < n; k++)
+        {
+            line[length] = typed_char[k];
+            echo_char(line[length], &widths[length]);
+            length++;
+        }
+
         bytes += step;
 
-        if(!inserting && from < template_length) from++;
+        if(!inserting && from < template_length) from += char_size(template_line, template_length, from);
     }
 
     base_memcpy(template_line, line, length);
@@ -415,11 +471,19 @@ int con_read_line(char *buffer, size_t size, bool utf8)
 
     size_t n = 0;
 
-    for(size_t i = 0; i < length; i++)
-        if(utf8)
-            n += nls_console_decode(active_codepage(), (uint8_t)line[i], buffer + n);
+    for(size_t i = 0; i < length;)
+    {
+        size_t step = char_size(line, length, i);
+
+        if(!utf8)
+            for(size_t k = 0; k < step; k++) buffer[n++] = line[i + k];
+        else if(step == 2)
+            n += nls_console_decode_pair(active_codepage(), NULL, (uint8_t)line[i], (uint8_t)line[i + 1], buffer + n);
         else
-            buffer[n++] = line[i];
+            n += nls_console_decode(active_codepage(), (uint8_t)line[i], buffer + n);
+
+        i += step;
+    }
 
     buffer[n] = '\r';
 
