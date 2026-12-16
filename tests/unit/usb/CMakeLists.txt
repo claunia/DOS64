@@ -18,4 +18,4 @@
 #
 # Unit tests for lib/usb.
 
-dos64_add_unit_test(usb_tests SOURCES hid_tests.cpp usb_tests.cpp LIBRARIES dos64_usb)
+dos64_add_unit_test(usb_tests SOURCES hid_tests.cpp storage_tests.cpp usb_tests.cpp LIBRARIES dos64_usb)
