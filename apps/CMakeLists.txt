@@ -17,3 +17,13 @@
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
 # Shell and utilities.
+
+# The programs that come with DOS64, built with the SDK and put in \DOS64.
+if(DOS64_BUILD_SDK)
+    foreach(program devload)
+        string(TOUPPER ${program} name)
+        dos64_add_sdk_program(${program} "${CMAKE_CURRENT_SOURCE_DIR}/${program}" ${name}.EXE)
+        dos64_stage_file(FILE "${DOS64_SDK_DIR}/programs/${program}/${name}.EXE" DESTINATION DOS64/${name}.EXE
+                         DEPENDS sdk-program-${program})
+    endforeach()
+endif()
