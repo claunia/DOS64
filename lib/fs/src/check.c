@@ -1123,7 +1123,7 @@ static void fat_entry_check(checker *c, fat_dir *dir, uint8_t *e, int depth)
         return;
     }
 
-    char   name[FS_SHORT_TEXT * 4];
+    char   name[FS_SHORT_UTF8];
     size_t back;
 
     short_name(c, e, name, sizeof(name));

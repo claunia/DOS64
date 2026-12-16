@@ -848,7 +848,7 @@ static bool selected(const dos64_find_data *data)
 typedef struct
 {
     char name[768];
-    char short_name[13 * 3];
+    char short_name[13 * 6];
 } subdirectory;
 
 /** Copies what @p directory holds to @p target_directory, and with /S its subdirectories too. */

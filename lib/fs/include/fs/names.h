@@ -40,6 +40,8 @@ extern "C"
 
 #define FS_SHORT_NAME 11  ///< Bytes of a short name on disk.
 #define FS_SHORT_TEXT 13  ///< Bytes of "NAME.EXT" with its terminator.
+/// Bytes of a short name in UTF-8, with its terminator: a byte may stand for a letter and its marks (D059).
+#define FS_SHORT_UTF8 (FS_SHORT_TEXT * NLS_SEQUENCE_UTF8_MAX)
 
     /** True for bytes DOS allows in short names: letters, digits, !#$%&'()-@^_`{}~ and everything from 0x80 up. */
     bool fs_short_char_valid(uint8_t byte);

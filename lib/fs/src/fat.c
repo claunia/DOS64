@@ -800,7 +800,7 @@ typedef enum
  */
 static short_kind short_form(const fat_volume *v, const char *name, uint8_t short_name[FS_SHORT_NAME], uint8_t *flags)
 {
-    char   upper[FS_SHORT_TEXT * 4];
+    char   upper[FS_SHORT_UTF8];
     bool   lower[2] = {false, false}, upper_seen[2] = {false, false};
     int    part   = 0;
     size_t length = base_strlen(name);
@@ -1735,12 +1735,11 @@ static fs_status label_bytes(fat_volume *v, const char *label, uint8_t out[FS_SH
 
     for(size_t i = 0; i < length;)
     {
-        uint32_t character;
-        uint8_t  bytes[2];
-        size_t   used  = nls_utf8_decode(label + i, length - i, &character);
-        size_t   count = used ? nls_codepage_encode(codepage, NULL, character, (char *)bytes) : 0;
+        uint8_t bytes[2];
+        size_t  count = 0;
+        size_t  used  = nls_codepage_encode_utf8(codepage, NULL, label + i, length - i, (char *)bytes, &count);
 
-        if(!count) return FS_NAME_INVALID;
+        if(!used) return FS_NAME_INVALID;
 
         // A character of two bytes is kept whole and its trail byte as it is (D056).
         if(count == 1) bytes[0] = nls_byte_upper(codepage, bytes[0]);

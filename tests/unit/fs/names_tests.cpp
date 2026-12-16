@@ -89,7 +89,7 @@ TEST(ShortNames, DeletedMarkerByteIsStoredAs05)
     ASSERT_TRUE(fs_short_name_parse("\xC3\x95.TXT", nls_codepage_find(850), out));
     EXPECT_EQ(raw(out), "\x05       TXT");
 
-    char text[FS_SHORT_TEXT * 4];
+    char text[FS_SHORT_UTF8];
 
     fs_short_name_format(out, nls_codepage_find(850), text, sizeof(text));
     EXPECT_STREQ(text, "\xC3\x95.TXT") << "and formatted back";
@@ -97,7 +97,7 @@ TEST(ShortNames, DeletedMarkerByteIsStoredAs05)
 
 TEST(ShortNames, Format)
 {
-    char out[FS_SHORT_TEXT * 4];
+    char out[FS_SHORT_UTF8];
 
     fs_short_name_format((const uint8_t *)"COMMAND COM", cp437(), out, sizeof(out));
     EXPECT_STREQ(out, "COMMAND.COM");
@@ -136,6 +136,34 @@ TEST(Aliases, TailsGrowLonger)
     for(int i = 1; i <= 9; i++) taken.insert("LONGFI~" + std::to_string(i) + "TXT");
 
     EXPECT_EQ(alias("Long File Name.txt", taken), "LONGF~10TXT");
+}
+
+TEST(ShortNames, LettersWithMarks)
+{
+    // 777's a with ogonek and acute is one byte, typed in NFC or NFD, upper-cased with its marks (D059).
+    const nls_codepage *cp777 = nls_codepage_find(777);
+    uint8_t             out[FS_SHORT_NAME];
+    char                text[FS_SHORT_UTF8];
+
+    ASSERT_TRUE(fs_short_name_parse("\xC4\x85\xCC\x81.TXT", cp777, out));
+    EXPECT_EQ(raw(out), "\xED       TXT");
+    ASSERT_TRUE(fs_short_name_parse("a\xCC\xA8\xCC\x81.TXT", cp777, out));
+    EXPECT_EQ(raw(out), "\xED       TXT");
+
+    fs_short_name_format(out, cp777, text, sizeof(text));
+    EXPECT_STREQ(text, "\xC4\x84\xCC\x81.TXT");
+    EXPECT_FALSE(fs_name_needs_long("\xC4\x84\xCC\x81.TXT", cp777));
+    EXPECT_TRUE(fs_name_needs_long("A\xCC\xA8\xCC\x81.TXT", cp777)) << "NFD is kept in a long name";
+    EXPECT_FALSE(fs_short_name_parse("\xC4\x85\xCC\x80.TXT", cp777, out)) << "a mark 777 has not with that letter";
+
+    // Eleven bytes of letters with marks fit in a formatted name.
+    const uint8_t all[FS_SHORT_NAME] = {0xE7, 0xE7, 0xE7, 0xE7, 0xE7, 0xE7, 0xE7, 0xE7, 0xE7, 0xE7, 0xE7};
+
+    EXPECT_EQ(fs_short_name_format(all, cp777, text, sizeof(text)), 11u * 6 + 1);
+
+    // An alias keeps them too.
+    ASSERT_TRUE(fs_alias_make("\xC4\x85\xCC\x81 long name.txt", cp777, nullptr, nullptr, out));
+    EXPECT_EQ(raw(out), "\xEDLONGN~1TXT");
 }
 
 TEST(Patterns, ToFcb)
@@ -208,7 +236,7 @@ protected:
 
     static std::string format(uint16_t codepage, const std::string &name)
     {
-        char out[FS_SHORT_TEXT * 4];
+        char out[FS_SHORT_UTF8];
 
         fs_short_name_format((const uint8_t *)name.data(), nls_codepage_find(codepage), out, sizeof(out));
 

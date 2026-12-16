@@ -452,7 +452,7 @@ static fs_status describe(fs_dir *d, const uint8_t *r, uint32_t position, fs_ent
     if(!rr.has_name || !rr.length) return give_short_name(d, entry, entry->name);
 
     // The ISO9660 name becomes the short name when it can be one.
-    char iso_name[FS_SHORT_TEXT * 4];
+    char iso_name[FS_SHORT_UTF8];
 
     base_strlcpy(iso_name, entry->name, sizeof(iso_name));
     base_strlcpy(entry->name, rr.name, sizeof(entry->name));

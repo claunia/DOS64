@@ -766,7 +766,7 @@ extern "C"
     typedef struct
     {
         dos64_file_info info;
-        char            short_name[13 * 3];  ///< "NAME.EXT", UTF-8; empty when the file system has none.
+        char            short_name[13 * 6];  ///< "NAME.EXT", UTF-8; empty when the file system has none.
         char            name[768];           ///< The long name, UTF-8.
     } dos64_find_data;
 

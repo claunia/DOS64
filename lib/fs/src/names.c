@@ -34,18 +34,12 @@ bool fs_short_char_valid(uint8_t c)
 }
 
 /**
- * Converts one UTF-8 character to its code page bytes: one, or a lead and a trail byte in a double-byte code page.
- * Returns the UTF-8 bytes used, or 0 when it cannot be done.
+ * Converts one UTF-8 character to its code page bytes: one, or a lead and a trail byte in a double-byte code page; a
+ * letter and the combining marks after it that one byte stands for go into that byte (D059). Returns the UTF-8 bytes
+ * used, or 0 when it cannot be done.
  */
 static size_t to_bytes(const char *text, const nls_codepage *codepage, uint8_t bytes[2], size_t *count)
-{
-    uint32_t c;
-    size_t   used = nls_utf8_decode(text, 4, &c);
-
-    if(!used || !(*count = nls_codepage_encode(codepage, NULL, c, (char *)bytes))) return 0;
-
-    return used;
-}
+{ return nls_codepage_encode_utf8(codepage, NULL, text, base_strlen(text), (char *)bytes, count); }
 
 bool fs_short_name_parse(const char *name, const nls_codepage *codepage, uint8_t out[FS_SHORT_NAME])
 {
@@ -111,7 +105,7 @@ static size_t format_part(const uint8_t *part, size_t count, const nls_codepage 
 
 size_t fs_short_name_format(const uint8_t name[FS_SHORT_NAME], const nls_codepage *codepage, char *out, size_t size)
 {
-    char    text[FS_SHORT_TEXT * 4];
+    char    text[FS_SHORT_UTF8];
     uint8_t base[8];
     size_t  length;
 
@@ -140,7 +134,7 @@ bool fs_name_needs_long(const char *name, const nls_codepage *codepage)
     if(!fs_short_name_parse(name, codepage, short_name)) return true;
 
     // A valid 8.3 name still needs a long name to keep lower case letters or a trailing dot.
-    char formatted[FS_SHORT_TEXT * 4];
+    char formatted[FS_SHORT_UTF8];
 
     fs_short_name_format(short_name, codepage, formatted, sizeof(formatted));
 

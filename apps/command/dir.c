@@ -230,7 +230,7 @@ static void show_entry(dir_state *state, const char *directory, const dos64_find
 
     if(o->short_names)
     {
-        char short_name[64] = "";
+        char short_name[sizeof(data->short_name)] = "";
 
         if(data->short_name[0] && strcmp(data->short_name, data->name))
             shown_name(o, data, true, short_name, sizeof(short_name));

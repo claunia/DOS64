@@ -110,8 +110,8 @@ extern "C"
     /** A file or directory found in a directory. */
     typedef struct
     {
-        char     name[FS_NAME_MAX];              ///< Long name, or the short name when there is none.
-        char     short_name[FS_SHORT_TEXT * 4];  ///< 8.3 name, empty on filesystems without them.
+        char     name[FS_NAME_MAX];          ///< Long name, or the short name when there is none.
+        char     short_name[FS_SHORT_UTF8];  ///< 8.3 name, empty on filesystems without them.
         uint8_t  attributes;
         uint64_t size;
         fs_time  created;

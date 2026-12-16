@@ -211,12 +211,11 @@ static bool recode_name(const char *name, const nls_codepage *from, const nls_co
 
     while(*name)
     {
-        uint32_t character;
-        size_t   length = nls_utf8_decode(name, 4, &character);
-        char     encoded[2];
-        size_t   n = length ? nls_codepage_encode(from, NULL, character, encoded) : 0;
+        char   encoded[2];
+        size_t n      = 0;
+        size_t length = nls_codepage_encode_utf8(from, NULL, name, base_strlen(name), encoded, &n);
 
-        if(!n || count + n >= sizeof(bytes)) return false;
+        if(!length || count + n >= sizeof(bytes)) return false;
 
         for(size_t i = 0; i < n; i++) bytes[count++] = encoded[i];
 
