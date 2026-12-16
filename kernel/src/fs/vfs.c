@@ -303,10 +303,13 @@ fs_status vfs_change_directory(const char *path)
     fs_status  status = vfs_resolve(path, &drive, canonical, sizeof(canonical));
 
     if(status == FS_OK) status = vfs_volume(drive, &volume);
-    if(status == FS_OK) status = fs_walk(volume, canonical + 2, &entry);
+    // The directory is kept with its names as the disk has them, whatever case they were given in.
+    char named[FS_PATH_MAX];
+
+    if(status == FS_OK) status = fs_walk_named(volume, canonical + 2, &entry, named, sizeof(named));
     if(status == FS_OK && !(entry.attributes & FS_ATTR_DIRECTORY)) status = FS_NOT_DIRECTORY;
 
-    if(status == FS_OK) base_strlcpy(mounts[drive].directory, canonical + 2, sizeof(mounts[drive].directory));
+    if(status == FS_OK) base_strlcpy(mounts[drive].directory, named, sizeof(mounts[drive].directory));
 
     return status;
 }
