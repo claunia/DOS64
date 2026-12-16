@@ -739,3 +739,19 @@ drive IOCTL like DOS's 4408h and 440Dh, passes any SCSI command through to the d
 programs build the commands they need: `EJECTMEDIA` and `CLOSETRAY` send START STOP UNIT, and a CD player or a
 burner can send the rest. The kernel copies the data through its own memory, takes no more than 64 KiB per command,
 and checks the media again before its next use, as the command may have ejected or changed it.
+
+### D037: Disk utilities reach disks through drive IOCTLs
+
+2026-12-16. FDISK, FORMAT, SYS, CHKDSK and SCANDISK read and write sectors through drive IOCTL functions of
+`DOS64_SYS_IOCTL`, as DOS's INT 25h, INT 26h and IOCTL 440Dh did, rather than through handles or new system calls. The
+handle argument names a drive: 0 for the current one, 1 for A: to 26 for Z:, and from `DOS64_DISK_FIRST` (0x80, as in
+INT 13h) the physical disks in the order the kernel found them. Functions give the drive's or disk's information,
+read and write sectors through the disk cache, and lock and unlock a volume: a locked volume is dismounted and no
+program can open files on it, and only the locking program may write its sectors. A lock ends with the program that
+took it. A changed partition table takes effect when DOS64 restarts, as with MS-DOS's FDISK.
+
+### D038: CHKDSK reports and SCANDISK repairs
+
+2026-12-16. CHKDSK only reports: the volume's information (size, files, directories, free space, clusters and their
+size) and the errors it finds. It has no `/F` and changes nothing, and when it finds errors it tells the user to run
+SCANDISK, which is the program that repairs volumes.
