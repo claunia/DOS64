@@ -316,12 +316,8 @@ procedure in [FreeDOS-based programs](#freedos-based-programs). This applies to 
       `/nnnn`), binary ones (`/B`), wildcards and exit codes
 - [x] `MEM`: reports DOS64 memory, TSRs and drivers (D045)
 - [x] `MEM`: DR DOS 6's own switches (`/A`, `/B`, `/S`, `/M`, `/H`), checked against the DR DOS 6.0 User Guide
-- [ ] `MEM`: the switches Novell DOS 7, OpenDOS 7.01 and DR-DOS 7.03 added, if any, once their documentation is found.
-      Their user guides send MEM to DOSBook's Command Reference; searched without finding it as text: bitsavers'
-      DR DOS 6 and 7 manuals, the DR-DOS 7.03 online manual (drdos.com/dosdoc, drdos.net/documentation) whose pages
-      the Wayback Machine did not serve, Novell's AppNotes, the DR DOS tip files, Wikipedia and the DOS command
-      references on the web. The DOSBOOK and MEM.EXE of the Novell DOS 7 and DR-DOS 7.03 disks on archive.org are
-      compressed (PNUNPACK, PKLITE)
+- [x] `MEM`: the switches Novell DOS 7, OpenDOS 7.01 and DR-DOS 7.03 added (`/I`, `/HELP`), from Matthias Paul's
+      NWDOSTIP and Novell's Novell DOS 7 TIDs, DOSBook not being found as text
 - [x] `MODE`: console lines and columns, serial and parallel ports, typematic rate (D046)
 - [x] `MODE CON CP PREPARE/SELECT/REFRESH/ /STATUS`, after the country data and code page work
 - [x] `KEYB` and the keyboard layouts (US, UK, DE, FR, ES, IT and the rest of the MS-DOS set)

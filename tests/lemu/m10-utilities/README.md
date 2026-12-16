@@ -628,3 +628,13 @@ are the same text saved in code page 850 (`é` as 82h, `Ø` as 9Dh: `iconv -t CP
 5. **Aliases and history.** `ALIAS /R AL.TXT`, with `tcafé=TYPE café.txt` in code page 850, defines `tcafé`, which
    shows `café`; `HISTORY /R HIST.TXT` with `ECHO histoire é` in code page 850 adds it to the history. `ALIAS > A.TXT`
    and `HISTORY > H.TXT` write them in UTF-8 (`é` as C3h A9h).
+
+## MEM: Novell DOS 7's switches
+
+1. **/I.** `MEM /I` lists `Installed Devices` with their names, types and what added them: `CON`, `AUX`, `COM1` to
+   `COM4`, `PRN`, `LPT1` to `LPT3`, `NUL` and `CLOCK$` as Device and `hd0` as Disk device, all added by `DOS64.SYS`;
+   after `DEVLOAD C:\SAMPLES\SAMPLE.SYS`, `SAMPLE$` comes first, a Device added by `SAMPLE.SYS`. The summary follows.
+2. **/HELP.** `MEM /HELP` shows the same help as `MEM /?` and `MEM /H`, with `MEM [/A] [/B] [/I] [/S] [/M] [/P]` and
+   the line of /I; `MEM /HELPX` says `Invalid switch - /HELPX` and `MEM /I:X` `Invalid switch - /I:X`.
+3. **Together.** `MEM /I /F` lists the devices, the free runs and the summary; `MEM /PROGRAM` shows the same list as
+   `MEM /C`.

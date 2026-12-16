@@ -30,6 +30,10 @@
  * drivers, firmware and programs, /S the disk buffers, /M without a module name draws a map of memory, /A shows all
  * of it, /P pauses as /PAGE does and /H is /?. DR DOS's /D, which listed the device drivers, is MS-DOS's /DEBUG, which
  * lists them too.
+ *
+ * Novell DOS 7 and OpenDOS 7.01 added /I, which lists the devices by their names, and /HELP; their /CLASSIFY, /DEBUG
+ * and /PROGRAM are MS-DOS's. Their /F, the high memory area, is MS-DOS's /FREE here, and /U, upper memory, has nothing
+ * to show in DOS64.
  */
 
 #include <ctype.h>
@@ -371,6 +375,18 @@ static void debug(const dos64_memory_info *info)
     out("  Free                    %s in %s runs\n", size_column(info->free), grouped(info->free_runs));
 }
 
+/** Novell DOS 7's /I: the devices by their names, which need not be those of their drivers' files. */
+static void devices_report(void)
+{
+    out("\nInstalled Devices:\n\n");
+    out("  Name          Type          Added by\n");
+    out("  ------------  ------------  ------------\n");
+
+    for(unsigned i = 0; i < module_count; i++)
+        if(modules[i].kind == DOS64_MODULE_DEVICE)
+            out("  %-12.12s  %-12.12s  %s\n", modules[i].name, kind_name(&modules[i]), modules[i].path);
+}
+
 /** /MODULE: the blocks of every module of that name. False when there is none. */
 static bool module_report(const char *name)
 {
@@ -594,7 +610,7 @@ static void help(void)
 {
     printf("Displays the amount of used and free memory in your system.\n\n"
            "MEM [/CLASSIFY | /DEBUG | /FREE | /MODULE modulename] [/PAGE]\n"
-           "MEM [/A] [/B] [/S] [/M] [/P]\n\n"
+           "MEM [/A] [/B] [/I] [/S] [/M] [/P]\n\n"
            "  /CLASSIFY or /C  Classifies programs by memory usage. Lists the size of\n"
            "                   the kernel, drivers, resident and running programs.\n"
            "  /DEBUG or /D     Displays the status of all modules in memory, the\n"
@@ -606,10 +622,11 @@ static void help(void)
            "  /PAGE or /P      Pauses after each screenful of information.\n"
            "  /B               Displays the memory blocks of the kernel, drivers, firmware\n"
            "                   and programs.\n"
+           "  /I               Displays the installed devices by name.\n"
            "  /S               Displays the disk buffers.\n"
            "  /M               Without a module name, displays a map of memory.\n"
            "  /A               Displays all of the information above.\n"
-           "  /H               Displays this help, as /? does.\n\n"
+           "  /H or /HELP      Displays this help, as /? does.\n\n"
            "DOS64's memory is not divided into conventional, upper and extended memory.\n");
 }
 
@@ -632,7 +649,7 @@ static bool is_switch(const char *switch_, const char *short_, const char *long_
 int main(int argc, char **argv)
 {
     bool        want_classify = false, want_debug = false, want_free = false, want_blocks = false, want_buffers = false;
-    bool        want_map    = false;
+    bool        want_map = false, want_devices = false;
     const char *module_name = NULL;
     bool        want_module = false;
     char        words[64][128];
@@ -678,7 +695,7 @@ int main(int argc, char **argv)
             return 1;
         }
 
-        if(!strcmp(w, "/?") || !strcasecmp(w, "/H"))
+        if(!strcmp(w, "/?") || !strcasecmp(w, "/H") || !strcasecmp(w, "/HELP"))
         {
             help();
             return 0;
@@ -708,6 +725,8 @@ int main(int argc, char **argv)
             want_blocks = true;
         else if(is_switch(w + 1, "S", NULL, &value))
             want_buffers = true;
+        else if(is_switch(w + 1, "I", NULL, &value))
+            want_devices = true;
         else if(is_switch(w + 1, "A", NULL, &value))
             want_debug = want_buffers = want_map = true;
         else
@@ -764,6 +783,8 @@ int main(int argc, char **argv)
     // /DEBUG lists the blocks already.
     if(want_blocks && !want_debug) blocks_report();
 
+    if(want_devices) devices_report();
+
     if(want_buffers) buffers_report();
 
     if(want_map) map_report();
@@ -772,7 +793,7 @@ int main(int argc, char **argv)
     {
         free_list(&info);
 
-        if(!want_classify && !want_debug && !want_blocks && !want_buffers && !want_map) return 0;
+        if(!want_classify && !want_debug && !want_blocks && !want_devices && !want_buffers && !want_map) return 0;
     }
 
     summary(&info);
