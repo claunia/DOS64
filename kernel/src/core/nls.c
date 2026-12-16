@@ -79,7 +79,6 @@ static codepage_font *fonts[FONTS_MAX];
 /// The double-byte code pages' pairs and glyphs, read once (D056).
 static struct
 {
-    bool            tried;
     uint8_t        *pairs_file;
     size_t          pairs_size;
     uint8_t        *font_file;
@@ -287,16 +286,17 @@ static codepage_font *font_for(uint16_t codepage)
     return font && font->has16 ? font : NULL;
 }
 
-/** Reads DBCS.SYS and DBCSFONT.SYS from \\DOS64, once, and registers the pairs of every code page DBCS.SYS has. */
+/**
+ * Reads DBCS.SYS and DBCSFONT.SYS from \\DOS64 and registers the pairs of every code page DBCS.SYS has, once both
+ * are there; they are kept from then on.
+ */
 static bool load_dbcs(void)
 {
-    if(dbcs.tried) return dbcs.pairs_file && dbcs.font_file;
+    if(dbcs.pairs_file && dbcs.font_file) return true;
 
     int boot = drives_boot();
 
     if(boot < 0) return false;
-
-    dbcs.tried = true;
 
     char    path[FS_PATH_MAX];
     int64_t error;
@@ -308,6 +308,10 @@ static bool load_dbcs(void)
 
     if(!dbcs.pairs_file || !dbcs.font_file)
     {
+        if(dbcs.pairs_file) kfree(dbcs.pairs_file);
+        if(dbcs.font_file) kfree(dbcs.font_file);
+
+        dbcs.pairs_file = dbcs.font_file = NULL;
         klog("nls", "no DBCS.SYS or DBCSFONT.SYS: double-byte code pages cannot be shown");
         return false;
     }
