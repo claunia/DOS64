@@ -332,7 +332,7 @@ procedure in [FreeDOS-based programs](#freedos-based-programs). This applies to 
 - [ ] `COMMAND`: command lines and batch files read as UTF-8, or in the code page where a line is not UTF-8, so that
       names with accented letters written in a code page's bytes reach the system as the characters they are (D043,
       D052); today their bytes pass through unchanged and only UTF-8 batch files name such files
-- [ ] Console: native programs' UTF-8 output shown in the active code page, and keyboard input given to them as UTF-8
+- [x] Console: native programs' UTF-8 output shown in the active code page, and keyboard input given to them as UTF-8
 - [x] `EDIT`: full-screen editor with the MS-DOS 6 menus, dialogs, mouse, several windows and long names; the
       text-mode user interface (menus, dialogs, mouse) is `lib/tui`, which other programs share
 - [x] `EDIT`: large files, any line length, undo and redo, search and replace, code pages and UTF-8, DOS and Unix line

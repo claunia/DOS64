@@ -493,3 +493,27 @@ batch file, since COMMAND passes a line's bytes on unchanged; output is redirect
    `DATA¥`. On the host, `mdir` with code page 850 shows the names DOS64 made as they were typed.
 5. **CHKDSK and SCANDISK.** `CHKDSK D:` and `SCANDISK D: /CHECKONLY`, in 850 and in 437, report no errors and
    `ScanDisk found no problems on drive D:`.
+
+## Console text in UTF-8
+
+1. **Output in the code page.** Put a UTF-8 batch file `C:\U8.BAT` on the image from the host (`mcopy`), holding
+   `ECHO acc: éàç euro: € box: ┌─┐ mixed: ╒═╕ L-stroke: Ł han: 中 smile: ☺`. In code page 437 it shows
+   `acc: éàç euro: ? box: ┌─┐ mixed: ╒═╕ L-stroke: L han: ? smile: ☺`: each character in one cell, the euro sign and
+   the Chinese one, which 437 lacks, as `?`, and Ł as its letter. With `NLSFUNC` and `CHCP 850` the corners of the mixed
+   box become `╔ ╗`, as 850 has no mixed ones; with `COUNTRY 33` and `CHCP 858` the euro sign shows as `€`. A program
+   that writes `caf` and the first byte of `é` in one write and the second byte in the next shows `café`.
+2. **Code page text.** A file of code page bytes, such as `ECHO` followed by 82h, 20h and 9Bh, still shows `é ¢` in code
+   page 437, as bytes that start no UTF-8 sequence are taken as the code page's. Two code page bytes that happen to make
+   a UTF-8 sequence (such as D5h B5h) show as that character, or `?`.
+3. **Long names.** Copy files named `Résumé été.txt`, `Ñandú año.doc`, `Łódź-plan.txt` and
+   `Crème brûlée recipe long name.txt` to `C:\LFN` from the host. `DIR \LFN` shows them with their accents, `Łódź` as
+   `Lódz` in 437; `DIR /W \LFN` and `DIR /X \LFN` keep their columns lined up.
+4. **Typing in the shell.** `KEYB FR`, then type `echo ` and the keys 2, 7, 9, 0 (`éèçà`): the line shows them, Left
+   and Right move over one character each, Backspace takes one character, and Enter echoes `éèçà`. `INKEY %%k` and `é`
+   make `ECHO [%k]` show `[é]`; `INPUT /L3 %%t` takes three accented characters and no more.
+5. **Typing into a program.** A program reading standard input with `fgets` gets `é` typed with KEYB FR as the bytes
+   C3h A9h; Backspace in the console's line input takes the whole character.
+6. **Redirection.** `ECHO éè > T.TXT` (typed with KEYB FR) and a program's redirected output write UTF-8 to the file:
+   on the host `od -c` shows `303 251 303 250`; `TYPE T.TXT` shows `éè` again, in 437 or 850.
+7. **TUI programs.** In `EDIT`, the keys 2, 7, 9 with KEYB FR type `éèç`, as before: lib/tui reads the console in the
+   code page while its screen is open.
