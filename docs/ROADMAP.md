@@ -233,7 +233,7 @@ may be read as a reference for behaviour, switches and messages (decision D032);
 - [ ] `CD`/`CHDIR`, `CDD`, `MD`/`MKDIR`, `RD`/`RMDIR`, `PUSHD`, `POPD`, `DIRS`, `DIRHISTORY`
 - [ ] `CHCP`, `CLS`, `COLOR`, `CTTY`, `DATE`, `TIME`, `TIMER`, `DELAY`
 - [ ] `COPY` (including concatenation, `/S`, `/U`, `/R` and the rest of the switches)
-- [ ] `DEL`/`ERASE`, `MOVE`, `REN`/`RENAME`
+- [x] `DEL`/`ERASE`, `MOVE`, `REN`/`RENAME`
 - [ ] `DESCRIBE`
 - [ ] `DIR` with every 4DOS switch (colours, descriptions, sorting, `/F`, `/B` and so on)
 - [ ] `DO` with all its forms; `FOR` (with `/R`, `/L`, `/F`); `LFNFOR`
