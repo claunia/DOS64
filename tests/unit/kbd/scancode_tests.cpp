@@ -101,7 +101,29 @@ TEST(Set1, PauseIsOnePress)
               (Events{{KEY_PAUSE, false}, {0x1E, false}}));
 }
 
-TEST(Set1, ControllerAnswersAreNotKeys) { EXPECT_TRUE(decode(false, {0xFA, 0xFE, 0xEE, 0x00, 0xFF}).empty()); }
+TEST(Set1, ControllerAnswersAreNotKeys) { EXPECT_TRUE(decode(false, {0xFA, 0xEE, 0x00, 0xFF}).empty()); }
+
+TEST(Set1, KeysBeyondF12)
+{
+    // The Japanese and ABNT keys, pressed and released; the releases of Yen and the ABNT separator look like the
+    // keyboard's answers 0xFD and 0xFE, which the driver takes before they reach the decoder.
+    EXPECT_EQ(decode(false,
+                     {
+                         0x70, 0xF0, 0x79, 0xF9, 0x7B, 0xFB, 0x73, 0xF3, 0x7D, 0xFD, 0x7E, 0xFE
+    }),
+              (Events{{KEY_HIRAGANA, false},
+                      {KEY_HIRAGANA, true},
+                      {KEY_HENKAN, false},
+                      {KEY_HENKAN, true},
+                      {KEY_MUHENKAN, false},
+                      {KEY_MUHENKAN, true},
+                      {KEY_RO, false},
+                      {KEY_RO, true},
+                      {KEY_YEN, false},
+                      {KEY_YEN, true},
+                      {KEY_KEYPAD_ABNT, false},
+                      {KEY_KEYPAD_ABNT, true}}));
+}
 
 TEST(Set2, PlainKeysAndReleases)
 {
@@ -160,7 +182,13 @@ TEST(Set2, MatchesSet1ForEveryTranslatedKey)
         {0x77,    KEY_NUM_LOCK},
         {0x7E, KEY_SCROLL_LOCK},
         {0x70,    KEY_KEYPAD_0},
-        {0x61,       KEY_102ND}
+        {0x61,       KEY_102ND},
+        {0x13,    KEY_HIRAGANA},
+        {0x51,          KEY_RO},
+        {0x64,      KEY_HENKAN},
+        {0x67,    KEY_MUHENKAN},
+        {0x6A,         KEY_YEN},
+        {0x6D, KEY_KEYPAD_ABNT}
     };
 
     for(auto [set2, set1] : keys)

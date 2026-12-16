@@ -69,6 +69,12 @@ extern "C"
 #define KEY_102ND         0x56
 #define KEY_F11           0x57
 #define KEY_F12           0x58
+#define KEY_HIRAGANA      0x70  ///< Japanese keyboard: Hiragana/Katakana (Romaji with Alt).
+#define KEY_RO            0x73  ///< Japanese keyboard: Ro, \ and _; Brazilian ABNT keyboard: / and ?.
+#define KEY_HENKAN        0x79  ///< Japanese keyboard: Henkan (convert).
+#define KEY_MUHENKAN      0x7B  ///< Japanese keyboard: Muhenkan (do not convert).
+#define KEY_YEN           0x7D  ///< Japanese keyboard: Yen and |.
+#define KEY_KEYPAD_ABNT   0x7E  ///< Brazilian ABNT keyboard: the keypad's second separator.
 #define KEY_KEYPAD_ENTER  (KEY_EXTENDED | 0x1C)
 #define KEY_RIGHT_CTRL    (KEY_EXTENDED | 0x1D)
 #define KEY_KEYPAD_SLASH  (KEY_EXTENDED | 0x35)
