@@ -1,0 +1,14 @@
+Begin3
+Title:          KEYB layouts
+Version:        3.1a
+Entered-Date:   2013-12-14
+Description:    Keyboard layouts for KEYB
+Keywords:       keyb,layouts
+Author:         Henrique Peron (hperon@terra.com.br)
+Primary-Site:   http://gitlab.com/FDOS/base/keyb_lay
+Platforms:      DOS
+Copying-Policy: GNU General Public License, Version 2
+Wiki-Site:      http://wiki.freedos.org/wiki/index.php/Keyb
+Modified-Date:  2022-01-31.0
+Changes:        Update to package LSM metadata
+End
