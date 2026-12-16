@@ -30,6 +30,7 @@ add_subdirectory(kbd)
 add_subdirectory(pe)
 add_subdirectory(usb)
 add_subdirectory(mm)
+add_subdirectory(mouse)
 add_subdirectory(nls)
 add_subdirectory(part)
 
