@@ -26,6 +26,7 @@ dos64_add_unit_test(shell_tests
         eval_tests.cpp
         expand_tests.cpp
         functions_tests.cpp
+        ini_tests.cpp
         parse_tests.cpp
         select_tests.cpp
     LIBRARIES dos64_shell)
