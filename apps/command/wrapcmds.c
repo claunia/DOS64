@@ -18,16 +18,18 @@
  */
 /**
  * @file wrapcmds.c
- * @brief COMMAND.COM's EXCEPT: a command that runs another command over files.
+ * @brief COMMAND.COM's EXCEPT and GLOBAL: commands that run another command over files or directories.
  *
- * EXCEPT hides the files it is given while the command runs, as 4DOS does. It gets its text unexpanded, and expands
- * the file list itself, so that the command is expanded as it runs.
+ * EXCEPT hides the files it is given while the command runs, as 4DOS does. GLOBAL runs the command in the current
+ * directory and in each directory under it. Both get their text unexpanded, and expand the parts they take
+ * themselves, so that the command is expanded as it runs.
  */
 
 #include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 #include <dos64/dos64.h>
 
@@ -304,7 +306,159 @@ static int cmd_except(const char *arguments)
     return code;
 }
 
+// ----- GLOBAL
+
+typedef struct
+{
+    const char *command;
+    char       *on;
+    int         code;
+    bool        stop;
+} global_state;
+
+static bool global_on(const global_state *state, char letter) { return strchr(state->on, letter) != NULL; }
+
+/** Runs the command in @p directory and then in the directories under it. */
+static void global_in(global_state *state, const char *directory, int depth)
+{
+    if(state->stop || depth > 64) return;
+
+    if(chdir(directory) != 0)
+    {
+        err_print("Invalid directory \"%s\"\n", directory);
+        return;
+    }
+
+    char here[PATH_BYTES];
+
+    if(!getcwd(here, sizeof(here))) snprintf(here, sizeof(here), "%s", directory);
+
+    bool run = true;
+
+    // With /P the prompt follows the name.
+    bool ask = global_on(state, 'P');
+
+    if(!global_on(state, 'Q')) out_print("\nGLOBAL: %s%s", here, ask ? "" : "\n");
+
+    if(ask)
+    {
+        switch(prompt_choice(global_on(state, 'Q') ? here : "", "YNR"))
+        {
+            case 'Y':
+                break;
+            case 'R':
+                // The rest without asking.
+                memmove(strchr(state->on, 'P'), strchr(state->on, 'P') + 1, strlen(strchr(state->on, 'P')));
+                break;
+            case 'N':
+                run = false;
+                break;
+            default:
+                state->stop = true;
+                return;
+        }
+    }
+
+    if(run)
+    {
+        state->code = run_line(state->command);
+
+        // Back where it was, should the command have gone elsewhere.
+        chdir(here);
+
+        if(shell.interrupted || break_check() || shell.exiting || (state->code && !global_on(state, 'I')))
+        {
+            state->stop = true;
+            return;
+        }
+    }
+
+    // The directories under it, found before any is entered.
+    dos64_find_data data;
+    char          **names = NULL;
+    size_t          count = 0, capacity = 0;
+    unsigned        mask   = DOS64_ATTR_DIRECTORY | (global_on(state, 'H') ? DOS64_ATTR_HIDDEN | DOS64_ATTR_SYSTEM : 0);
+    int64_t         handle = dos64_find_first("*", mask, &data);
+
+    if(handle >= 0)
+    {
+        do
+        {
+            if(!(data.info.attributes & DOS64_ATTR_DIRECTORY) || !strcmp(data.name, ".") || !strcmp(data.name, ".."))
+                continue;
+
+            if(count == capacity)
+            {
+                capacity      = capacity ? capacity * 2 : 16;
+                char **bigger = realloc(names, capacity * sizeof(*names));
+
+                if(!bigger) break;
+
+                names = bigger;
+            }
+
+            names[count] = strdup(data.name);
+
+            if(names[count]) count++;
+        } while(dos64_find_next(handle, &data) >= 0);
+
+        dos64_find_close(handle);
+    }
+
+    for(size_t i = 0; i < count; i++)
+    {
+        if(!state->stop)
+        {
+            char path[PATH_BYTES];
+
+            snprintf(path, sizeof(path), "%s%s%s", here, here[strlen(here) - 1] == '\\' ? "" : "\\", names[i]);
+            global_in(state, path, depth + 1);
+        }
+
+        free(names[i]);
+    }
+
+    free(names);
+}
+
+static int cmd_global(const char *arguments)
+{
+    char on[8] = "", head[LINE_MAX_BYTES], start[PATH_BYTES];
+
+    // The switches come first; the command is what follows them.
+    const char *command = skip_blanks(arguments);
+
+    while(*command == '/') command = skip_blanks(command + strcspn(command, " \t"));
+
+    snprintf(head, sizeof(head), "%.*s", (int)(command - arguments), arguments);
+
+    shell_ranges ranges;
+    bool         has_ranges = false;
+
+    if(!leading_switches(head, "HIPQ", on, sizeof(on), &ranges, &has_ranges, NULL, 0, NULL)) return 1;
+
+    if(!*command)
+    {
+        err_print("Usage: GLOBAL [/H /I /P /Q] command\n");
+        return 1;
+    }
+
+    if(!getcwd(start, sizeof(start)))
+    {
+        err_print("Invalid directory\n");
+        return 1;
+    }
+
+    global_state state = {command, on, 0, false};
+
+    global_in(&state, start, 0);
+    chdir(start);
+
+    return state.code;
+}
+
 const builtin wrap_builtins[] = {
     {"EXCEPT", cmd_except, true},
+    {"GLOBAL", cmd_global, true},
     {NULL, NULL},
 };
