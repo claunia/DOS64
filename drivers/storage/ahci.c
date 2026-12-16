@@ -30,12 +30,12 @@
 #include <base/string.h>
 
 #include "ahci.h"
+#include "arch/cpu.h"
 #include "arch/idt.h"
 #include "block/block.h"
 #include "bus/pci.h"
 #include "core/kernel.h"
 #include "core/log.h"
-#include "core/work.h"
 #include "dev/timer.h"
 #include "mm/kheap.h"
 #include "mm/pmm.h"
@@ -174,6 +174,12 @@ static uint8_t *table_of(port *p) { return p->memory + 2048; }
 
 static uint64_t table_physical(port *p) { return p->memory_physical + 2048; }
 
+/**
+ * Halts until the next interrupt, a completion's or the timer's, without running deferred work as kernel_wait() does:
+ * that work may write the disk buffers, which would start another command on a port while this one runs.
+ */
+static void halt_until_interrupt(void) { cpu_wait_for_interrupt(); }
+
 /** Waits until (register & mask) == value, or @p milliseconds pass. */
 static bool wait_for(volatile uint8_t *registers, uint32_t reg, uint32_t mask, uint32_t value, uint32_t milliseconds)
 {
@@ -183,7 +189,7 @@ static bool wait_for(volatile uint8_t *registers, uint32_t reg, uint32_t mask, u
     {
         if(timer_ticks() >= until) return false;
 
-        kernel_wait();
+        halt_until_interrupt();
     }
 
     return true;
@@ -285,7 +291,13 @@ static block_status execute(port *p, const command *cmd, uint8_t *error)
             return BLOCK_TIMEOUT;
         }
 
-        kernel_wait();
+        // Checked again with interrupts off, so that the halt cannot miss the completion's interrupt.
+        cpu_disable_interrupts();
+
+        if(((port_read(p, PORT_IS) | p->pending) & IS_ERRORS) || !(port_read(p, PORT_CI) & 1))
+            cpu_enable_interrupts();
+        else
+            cpu_wait_for_interrupt();
     }
 
     uint32_t tfd = port_read(p, PORT_TFD);
