@@ -30,7 +30,7 @@
 static std::string encode(const nls_codepage *cp, nls_utf8_stream *stream, const std::string &text)
 {
     uint8_t out[256];
-    size_t  n = nls_console_encode(cp, stream, text.data(), text.size(), out);
+    size_t  n = nls_console_encode(cp, nullptr, stream, text.data(), text.size(), out);
 
     return std::string((const char *)out, n);
 }

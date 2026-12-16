@@ -30,6 +30,7 @@
 #include <gtest/gtest.h>
 
 #include <nls/codepage.h>
+#include <nls/console.h>
 
 namespace
 {
@@ -211,6 +212,77 @@ TEST(Dbcs, Conversions)
 
         EXPECT_GT(checked, 9000u) << dbcs->codepage;
     }
+}
+
+namespace
+{
+/** What the console shows of UTF-8 written in parts, the rest kept between them shown at the end. */
+std::string shown(uint16_t number, const nls_dbcs *dbcs, std::initializer_list<std::string> writes)
+{
+    const nls_codepage *codepage = nls_codepage_find(number);
+    nls_utf8_stream     stream   = {};
+    std::string         out;
+
+    for(const std::string &text : writes)
+    {
+        uint8_t bytes[64];
+        size_t  n = nls_console_encode(codepage, dbcs, &stream, text.data(), text.size(), bytes);
+
+        out.append((const char *)bytes, n);
+    }
+
+    uint8_t rest[4];
+    size_t  n = nls_console_flush(&stream, rest);
+
+    return out + std::string((const char *)rest, n);
+}
+}  // namespace
+
+TEST(Dbcs, ConsoleShowsPairs)
+{
+    nls_dbcs cp932 = find(932), cp936 = find(936), cp949 = find(949), cp950 = find(950);
+
+    // UTF-8 becomes the pairs, a half-width katakana its byte.
+    EXPECT_EQ(shown(932, &cp932, {"日本語ｱA"}), "\x93\xFA\x96\x7B\x8C\xEA\xB1"
+                                                "A");
+    EXPECT_EQ(shown(936, &cp936, {"中文"}), "\xD6\xD0\xCE\xC4");
+    EXPECT_EQ(shown(949, &cp949, {"한국어"}), "\xC7\xD1\xB1\xB9\xBE\xEE");
+    EXPECT_EQ(shown(950, &cp950, {"中文"}), "\xA4\xA4\xA4\xE5");
+
+    // Cut between writes, as UTF-8 or as a pair.
+    EXPECT_EQ(shown(932, &cp932, {"\xE6\x97", "\xA5"}), "\x93\xFA");
+    EXPECT_EQ(shown(932, &cp932,
+                    {"\x93", "\xFA"
+                             "A"}),
+              "\x93\xFA"
+              "A");
+
+    // Code page text stays as it is, its trail bytes never read as UTF-8 or ASCII: 表 is 0x95 0x5C in 932.
+    EXPECT_EQ(shown(932, &cp932, {"\x95\x5C\x93\xFA"}), "\x95\x5C\x93\xFA");
+    EXPECT_EQ(shown(936, &cp936, {"\xD6\xD0\xCE\xC4"}), "\xD6\xD0\xCE\xC4");
+
+    // A lead byte before a byte that cannot follow it, or at the very end, is shown alone.
+    EXPECT_EQ(shown(932, &cp932, {"\x93\r\n"}), "\x93\r\n");
+    EXPECT_EQ(shown(932, &cp932, {"A\x93"}), "A\x93");
+
+    // Box drawing keeps one cell; characters the code page lacks get one too.
+    EXPECT_EQ(shown(932, &cp932, {"\xE2\x94\x80"}), "-");
+    EXPECT_EQ(shown(932, &cp932, {"한"}), "?");
+    EXPECT_EQ(shown(932, nullptr, {"日"}), "?");
+}
+
+TEST(Dbcs, ConsoleTypedPairs)
+{
+    nls_dbcs            cp932    = find(932);
+    const nls_codepage *codepage = nls_codepage_find(932);
+    char                out[4];
+
+    ASSERT_EQ(nls_console_decode_pair(codepage, &cp932, 0x93, 0xFA, out), 3u);
+    EXPECT_EQ(std::string(out, 3), "日");
+    ASSERT_EQ(nls_console_decode_pair(codepage, nullptr, 0x93, 0xFA, out), 1u);
+    EXPECT_EQ(out[0], '?');
+    ASSERT_EQ(nls_console_decode(codepage, 0xB1, out), 3u);
+    EXPECT_EQ(std::string(out, 3), "ｱ");
 }
 
 TEST(Dbcs, RegisteredPairs)

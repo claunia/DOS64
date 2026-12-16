@@ -209,7 +209,7 @@ void con_write_text(const char *data, size_t length)
     while(length)
     {
         size_t part = length < 256 ? length : 256;
-        size_t n    = nls_console_encode(active_codepage(), &output, data, part, shown);
+        size_t n    = nls_console_encode(active_codepage(), NULL, &output, data, part, shown);
 
         con_write((const char *)shown, n);
         data += part;

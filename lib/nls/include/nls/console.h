@@ -25,6 +25,11 @@
  * as a code page byte already, so text written in the code page still shows as it did. A character the code page lacks
  * gets the nearest one it has (the letter without its accent, a straight quote, a single line instead of a double
  * one), or '?'; combining marks and zero-width characters take no cell.
+ *
+ * In a double-byte code page, given its pairs (nls_dbcs), a character the pairs have is shown as its lead and trail
+ * byte, which the screen draws across two cells; a lead byte that is not UTF-8 is kept with the byte after it, so that
+ * the pairs of code page text stay together (decision D056). Box drawing characters keep one cell, as programs that
+ * draw boxes count them as one: a pair of a double-byte code page would take two.
  */
 
 #ifndef DOS64_NLS_CONSOLE_H
@@ -59,18 +64,33 @@ extern "C"
     int nls_console_byte(const nls_codepage *codepage, uint32_t character);
 
     /**
-     * Converts UTF-8 to code page bytes for the screen. A sequence cut short at the end of @p text is kept in
-     * @p stream for the next call; @p out needs room for @p length bytes plus those kept from the last call.
+     * The code page bytes that show @p character: those of nls_console_byte(), or in a double-byte code page whose
+     * pairs @p dbcs gives, the lead and trail byte of a character only a pair has.
+     * @return The bytes put in @p out (2 bytes): 1 or 2, or 0 for a character that takes no cell.
+     */
+    size_t nls_console_bytes(const nls_codepage *codepage, const nls_dbcs *dbcs, uint32_t character, uint8_t *out);
+
+    /**
+     * Converts UTF-8 to code page bytes for the screen. A sequence cut short at the end of @p text, or a lead byte of
+     * a double-byte code page without its trail byte, is kept in @p stream for the next call; @p out needs room for
+     * @p length bytes plus those kept from the last call. @p dbcs, the pairs of a double-byte code page, may be NULL.
      * @return The bytes put in @p out.
      */
-    size_t nls_console_encode(const nls_codepage *codepage, nls_utf8_stream *stream, const char *text, size_t length,
-                              uint8_t *out);
+    size_t nls_console_encode(const nls_codepage *codepage, const nls_dbcs *dbcs, nls_utf8_stream *stream,
+                              const char *text, size_t length, uint8_t *out);
 
     /** Gives the bytes of a cut sequence kept in @p stream as code page bytes, at most 3, and forgets them. */
     size_t nls_console_flush(nls_utf8_stream *stream, uint8_t *out);
 
     /** The UTF-8 of a code page byte typed at the keyboard, in @p out (3 bytes at most). Returns its length. */
     size_t nls_console_decode(const nls_codepage *codepage, uint8_t byte, char *out);
+
+    /**
+     * The UTF-8 of a lead and a trail byte of a double-byte code page typed at the keyboard, in @p out (3 bytes at
+     * most). A pair @p dbcs lacks gives '?'. Returns its length.
+     */
+    size_t nls_console_decode_pair(const nls_codepage *codepage, const nls_dbcs *dbcs, uint8_t lead, uint8_t trail,
+                                   char *out);
 
     /** Bytes of the UTF-8 sequence that @p lead starts, 1 for ASCII and for bytes that start none. */
     size_t nls_utf8_sequence_length(uint8_t lead);
