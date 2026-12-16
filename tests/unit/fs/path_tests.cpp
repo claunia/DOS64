@@ -126,3 +126,18 @@ TEST(Path, TooLong)
     EXPECT_EQ(resolve(deep.c_str()), "error 3");
     EXPECT_EQ(resolve("C:\\abcdef", 6), "error 3");
 }
+
+TEST(Path, AsksForDevicesDriversAdd)
+{
+    char device[9];
+
+    fs_path_set_device_check([](const char *name) { return std::string(name) == "SAMPLE$"; });
+    EXPECT_TRUE(fs_device_name("sample$", device));
+    EXPECT_STREQ(device, "SAMPLE$");
+    EXPECT_TRUE(fs_device_name("SAMPLE$.TXT", device));
+    EXPECT_FALSE(fs_device_name("OTHER$", device));
+    EXPECT_TRUE(fs_device_name("CON", device));
+
+    fs_path_set_device_check(nullptr);
+    EXPECT_FALSE(fs_device_name("SAMPLE$", device));
+}

@@ -69,6 +69,12 @@ extern "C"
      */
     bool fs_device_name(const char *name, char *device);
 
+    /** Says whether an upper case name, without a colon or extension, is a device besides DOS's own. */
+    typedef bool (*fs_device_check)(const char *name);
+
+    /** Makes fs_device_name() also ask @p check, for devices drivers added; NULL for DOS's own only. */
+    void fs_path_set_device_check(fs_device_check check);
+
 #ifdef __cplusplus
 }
 #endif

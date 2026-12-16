@@ -27,6 +27,10 @@
 
 static bool separator(char c) { return c == '\\' || c == '/'; }
 
+static fs_device_check extra_devices;
+
+void fs_path_set_device_check(fs_device_check check) { extra_devices = check; }
+
 bool fs_device_name(const char *name, char *device)
 {
     static const char *const devices[] = {"CON",  "PRN",  "AUX",  "NUL",  "CLOCK$", "COM1",
@@ -47,14 +51,13 @@ bool fs_device_name(const char *name, char *device)
     // A trailing colon may only end the name: "NUL:" but not "NUL:X".
     if(name[n] == ':' && name[n + 1]) return false;
 
-    for(size_t i = 0; i < sizeof(devices) / sizeof(devices[0]); i++)
-        if(!base_strcmp(base, devices[i]))
-        {
-            base_strlcpy(device, base, 9);
-            return true;
-        }
+    bool found = n && extra_devices && extra_devices(base);
 
-    return false;
+    for(size_t i = 0; !found && i < sizeof(devices) / sizeof(devices[0]); i++) found = !base_strcmp(base, devices[i]);
+
+    if(found) base_strlcpy(device, base, 9);
+
+    return found;
 }
 
 /** Characters no path component may hold. */
