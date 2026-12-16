@@ -180,6 +180,7 @@ unsigned screen_rows(void);
 // ----- File commands
 
 extern const builtin copy_builtins[];
+extern const builtin dir_builtins[];
 extern const builtin file_builtins[];
 
 // ----- Directories
