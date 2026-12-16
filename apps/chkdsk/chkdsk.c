@@ -46,6 +46,14 @@ typedef struct
     unsigned fragmented, matched;
 } chkdsk_job;
 
+/** The active code page, which short names and labels are read and written in (D052); NULL leaves them in 437. */
+static const nls_codepage *active_codepage(void)
+{
+    int64_t codepage = dos64_syscall(DOS64_SYS_NLS_GET_CODEPAGE, 0, 0, 0, 0, 0, 0);
+
+    return codepage > 0 ? nls_codepage_find((uint16_t)codepage) : NULL;
+}
+
 static bool read_sectors(void *context, uint64_t sector, uint32_t count, void *buffer)
 {
     const chkdsk_job    *job     = context;
@@ -238,7 +246,8 @@ int main(int argc, char **argv)
                                     .read        = read_sectors,
                                     .context     = &job,
                                     .allocate    = malloc,
-                                    .free        = free};
+                                    .free        = free,
+                                    .codepage    = active_codepage()};
     fs_check_callbacks callbacks = {.problem = problem, .file = file, .context = &job};
     fs_check_report    r;
     fs_status          status = fs_check(&device, &r, &callbacks);
