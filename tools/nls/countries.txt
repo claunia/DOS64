@@ -56,6 +56,7 @@
 061 | International English | 437,850     | DMY | $           | ,     | . | - | : | 0 | 2 | 24 | , | default
 081 | Japan                 | 437,850,932 | YMD | ¥ \         | ,     | . | - | : | 0 | 0 | 24 | , | default
 082 | Korea                 | 437,850,949 | YMD | ₩ ￦ W       | ,     | . | . | : | 0 | 0 | 24 | , | default
+084 | Vietnam               | 30006,850,437 | DMY | ₫ đ VND     | .     | , | / | : | 3 | 0 | 24 | ; | default
 086 | China                 | 437,850,936 | YMD | ¥ ￥         | ,     | . | - | : | 0 | 2 | 24 | , | default
 088 | Taiwan                | 437,850,950 | YMD | NT$         | ,     | . | / | : | 0 | 2 | 24 | , | default
 090 | Turkey                | 857,850     | DMY | ₺ TL        | .     | , | . | : | 3 | 2 | 24 | ; | tr
@@ -68,6 +69,7 @@
 370 | Lithuania             | 775,850     | YMD | € EUR       | space | , | - | : | 3 | 2 | 24 | ; | lt
 371 | Latvia                | 775,850     | DMY | € EUR       | space | , | . | : | 3 | 2 | 24 | ; | lv
 372 | Estonia               | 775,850     | DMY | € EUR       | space | , | . | : | 3 | 2 | 24 | ; | et
+374 | Armenia               | 899,850,437 | DMY | ֏ դր. AMD   | space | , | . | : | 3 | 2 | 24 | ; | default
 375 | Belarus               | 1131,849,866,850 | DMY | Br     | space | , | . | : | 3 | 2 | 24 | ; | default
 380 | Ukraine               | 866,1125,848,855,850 | DMY | ₴ грн. hrn. | space | , | . | : | 3 | 2 | 24 | ; | default
 381 | Serbia                | 855,872,852,850 | DMY | дин. din.   | .     | , | . | : | 3 | 2 | 24 | ; | default
@@ -77,3 +79,11 @@
 421 | Slovakia              | 852,850     | DMY | € EUR       | space | , | . | : | 3 | 2 | 24 | ; | cs
 785 | Arabic                | 864,850     | DMY | ¤           | .     | , | / | : | 3 | 3 | 12 | ; | default
 972 | Israel                | 862,850     | DMY | ₪ NIS       | ,     | . | / | : | 2 | 2 | 24 | , | default
+976 | Mongolia              | 58152,866,850 | YMD | ₮ MNT       | ,     | . | . | : | 2 | 2 | 24 | , | default
+992 | Tajikistan            | 30002,866,850 | DMY | смн. TJS    | space | , | . | : | 3 | 2 | 24 | ; | default
+993 | Turkmenistan          | 852,59234,850 | DMY | m. TMT      | space | , | . | : | 3 | 2 | 24 | ; | default
+994 | Azerbaijan            | 60258,58210,866,850 | DMY | ₼ man. AZN | space | , | . | : | 3 | 2 | 24 | ; | default
+995 | Georgia               | 59829,60853,850,437 | DMY | ₾ GEL   | space | , | . | : | 3 | 2 | 24 | ; | default
+996 | Kyrgyzstan            | 58152,866,850 | DMY | сом KGS     | space | , | . | : | 3 | 2 | 24 | ; | default
+997 | Kazakhstan            | 58152,866,850 | DMY | ₸ тг. KZT   | space | , | . | : | 3 | 2 | 24 | ; | default
+998 | Uzbekistan            | 62306,866,850 | DMY | сўм so'm UZS | space | , | . | : | 3 | 2 | 24 | ; | default
