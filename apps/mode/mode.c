@@ -295,9 +295,31 @@ static void serial_status(unsigned n, const dos64_port_settings *s)
 
     snprintf(name, sizeof(name), "COM%u", n);
     heading(name);
-    printf("Baud=%lu\nParity=%s\nData=%u\nStop=%s\nRetry=%s\n\n", (unsigned long)s->baud,
+    static const char *const signals[] = {"OFF", "ON", "HS"};
+
+    printf("Baud=%lu\nParity=%s\nData=%u\nStop=%s\nRetry=%s\n", (unsigned long)s->baud,
            parities[s->parity <= DOS64_PARITY_SPACE ? s->parity : 0], s->data_bits,
            stop_names[s->stop_halves <= 4 ? s->stop_halves : 2], retry_name(s->retry));
+
+    // Windows NT's lines.
+    if(s->timeout)
+        printf("Timeout=%u\n", s->timeout);
+    else
+        printf("Timeout=OFF\n");
+
+    printf("XON/XOFF=%s\nCTS handshaking=%s\nDSR handshaking=%s\nDSR sensitivity=%s\nDTR circuit=%s\nRTS circuit=%s\n",
+           s->flow & DOS64_FLOW_XON ? "ON" : "OFF", s->flow & DOS64_FLOW_OCTS ? "ON" : "OFF",
+           s->flow & DOS64_FLOW_ODSR ? "ON" : "OFF", s->flow & DOS64_FLOW_IDSR ? "ON" : "OFF",
+           signals[s->dtr <= DOS64_SIGNAL_HANDSHAKE ? s->dtr : 1],
+           signals[s->rts <= DOS64_SIGNAL_HANDSHAKE ? s->rts : 1]);
+
+    const uint32_t *e = s->errors;
+
+    if(e[0] || e[1] || e[2] || e[3] || e[4])
+        printf("Errors: overrun %lu, parity %lu, framing %lu, breaks %lu, lost %lu\n", (unsigned long)e[0],
+               (unsigned long)e[1], (unsigned long)e[2], (unsigned long)e[3], (unsigned long)e[4]);
+
+    putchar('\n');
 }
 
 static void rerouted(unsigned n, unsigned to)
@@ -438,6 +460,20 @@ static int illegal_device(const char *kind, unsigned n)
     return 1;
 }
 
+/** MODE COMn BREAK: holds the line at space for a while. */
+static int send_break(unsigned n, unsigned milliseconds)
+{
+    if(dos64_port_break(port_number(true, n), milliseconds) < 0)
+    {
+        printf("Invalid parameter\n");
+        return 1;
+    }
+
+    printf("COM%u: break sent\n", n);
+
+    return 0;
+}
+
 static int serial(const mode_request *r)
 {
     dos64_port_settings s;
@@ -445,11 +481,27 @@ static int serial(const mode_request *r)
 
     if(dos64_port_get(number, &s) < 0 || !s.present) return illegal_device("COM", r->port);
 
-    if(!r->baud && !r->parity && !r->data_bits && !r->stop_halves && !r->retry)
+    bool flow = r->xon || r->octs || r->odsr || r->idsr || r->dtr || r->rts || r->timeout_given;
+
+    if(!r->baud && !r->parity && !r->data_bits && !r->stop_halves && !r->retry && !flow)
     {
+        if(r->break_ms) return send_break(r->port, r->break_ms);
+
         serial_status(r->port, &s);
         return 0;
     }
+
+    const char *const    given[4] = {&r->xon, &r->octs, &r->odsr, &r->idsr};
+    static const uint8_t bits[4]  = {DOS64_FLOW_XON, DOS64_FLOW_OCTS, DOS64_FLOW_ODSR, DOS64_FLOW_IDSR};
+
+    for(int i = 0; i < 4; i++)
+        if(*given[i]) s.flow = (uint8_t)(*given[i] == 'Y' ? s.flow | bits[i] : s.flow & ~bits[i]);
+
+    if(r->dtr) s.dtr = (uint8_t)(strchr("NYH", r->dtr) - "NYH");
+
+    if(r->rts) s.rts = (uint8_t)(strchr("NYH", r->rts) - "NYH");
+
+    if(r->timeout_given) s.timeout = (uint16_t)r->timeout;
 
     if(r->baud) s.baud = (uint32_t)r->baud;
 
@@ -485,7 +537,7 @@ static int serial(const mode_request *r)
     printf("COM%u: %lu,%c,%u,%s,%c\n", r->port, (unsigned long)s.baud, "noems"[s.parity], s.data_bits,
            stop_names[s.stop_halves], s.retry ? "-ebpr"[s.retry] : '-');
 
-    return 0;
+    return r->break_ms ? send_break(r->port, r->break_ms) : 0;
 }
 
 /** A printer that is not ready is MODE's "Printer error", not a question to the user. */
@@ -608,6 +660,8 @@ static void help(void)
            "Typematic:     MODE CON[:] [RATE=r] [DELAY=d]\n"
            "Serial port:   MODE COMm[:] [b[,p[,d[,s[,r]]]]]\n"
            "               MODE COMm[:] [BAUD=b] [PARITY=p] [DATA=d] [STOP=s] [RETRY=r]\n"
+           "               MODE COMm[:] [TO=t] [XON=x] [OCTS=x] [ODSR=x] [IDSR=x] [DTR=y] [RTS=y]\n"
+           "               MODE COMm[:] BREAK[=ms]\n"
            "Printer port:  MODE LPTn[:] [c][,[l][,r]]\n"
            "               MODE LPTn[:] [COLS=c] [LINES=l] [RETRY=r]\n"
            "Redirection:   MODE LPTn[:]=COMm[:]\n"
@@ -628,6 +682,12 @@ static void help(void)
            "  s, STOP=s        Stop bits: 1, 1.5 or 2.\n"
            "  r, RETRY=r       On a time-out: E (error), B (busy), P (retry until accepted),\n"
            "                   R (ready, dropping the output) or N (none).\n"
+           "  TO=t             Seconds a read or write waits, or OFF: reads wait, writes 1 s.\n"
+           "  XON=x            ON or OFF: XON/XOFF flow control.\n"
+           "  OCTS=x, ODSR=x   ON or OFF: output waits for CTS, or for DSR.\n"
+           "  IDSR=x           ON or OFF: input is taken only while DSR is on.\n"
+           "  DTR=y, RTS=y     ON, OFF or HS (handshake: off while the input buffer is full).\n"
+           "  BREAK            Sends a break, of 250 or ms milliseconds.\n"
            "  l, LINES=l       Printer lines an inch, 6 or 8.\n"
            "  cp               A code page, such as 437, 850 or 852; CODEPAGE, PREP, SEL and\n"
            "                   REF may be written for CP, PREPARE, SELECT and REFRESH.\n\n"

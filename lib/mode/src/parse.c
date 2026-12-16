@@ -106,6 +106,47 @@ static char retry(const char *text)
     return text[0] && !text[1] && strchr("EBPRN", text[0]) ? text[0] : '\0';
 }
 
+/** ON or OFF, as 'Y' or 'N', and HS as 'H' when @p handshake allows it; '\0' when it is none of them. */
+static char switch_value(const char *text, bool handshake)
+{
+    if(!strcmp(text, "ON")) return 'Y';
+
+    if(!strcmp(text, "OFF")) return 'N';
+
+    return handshake && !strcmp(text, "HS") ? 'H' : '\0';
+}
+
+/** Windows NT's KEY=value settings of a serial port, and DOS64's BREAK; false when @p key is none of them. */
+static bool serial_extra(mode_request *request, const char *key, const char *text, bool *ok)
+{
+    static const char *const switches[] = {"XON", "OCTS", "ODSR", "IDSR", "DTR", "RTS"};
+    char *const              targets[]  = {&request->xon,  &request->octs, &request->odsr,
+                                           &request->idsr, &request->dtr,  &request->rts};
+
+    for(size_t i = 0; i < sizeof(switches) / sizeof(switches[0]); i++)
+        if(!strcmp(key, switches[i]))
+        {
+            *ok = (*targets[i] = switch_value(text, i >= 4)) != '\0';
+            return true;
+        }
+
+    if(!strcmp(key, "TO"))
+    {
+        request->timeout_given = true;
+        request->timeout       = (unsigned)number(text, 1, 3600);
+        *ok                    = request->timeout || !strcmp(text, "OFF");
+        return true;
+    }
+
+    if(!strcmp(key, "BREAK"))
+    {
+        *ok = (request->break_ms = (unsigned)number(text, 1, 10000)) != 0;
+        return true;
+    }
+
+    return false;
+}
+
 typedef enum
 {
     DEVICE_CON,
@@ -141,6 +182,9 @@ static mode_error value(mode_request *request, device_kind kind, int position, c
         else if(!strcmp(key, "DELAY"))
             ok = (request->delay = (unsigned)number(text, 1, 4)) != 0;
     }
+    else if(kind == DEVICE_SERIAL && !key && !strcmp(text, "BREAK"))
+        ok = (request->break_ms = 250) != 0;
+    else if(kind == DEVICE_SERIAL && key && serial_extra(request, key, text, &ok)) {}
     else if(kind == DEVICE_SERIAL)
     {
         if(position > 4) return fail(request, MODE_TOO_MANY, text);
@@ -355,7 +399,8 @@ static mode_error codepage_operation(char *p, mode_request *request)
 static bool asks(const mode_request *r)
 {
     return r->adapter || r->columns || r->lines || r->shift || r->test || r->rate || r->delay || r->baud || r->parity ||
-           r->data_bits || r->stop_halves || r->retry || r->printer_columns || r->printer_lines;
+           r->data_bits || r->stop_halves || r->retry || r->printer_columns || r->printer_lines || r->xon || r->octs ||
+           r->odsr || r->idsr || r->dtr || r->rts || r->timeout_given || r->break_ms;
 }
 
 mode_error mode_parse(char *arguments, mode_request *request)

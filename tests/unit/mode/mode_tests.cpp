@@ -217,6 +217,50 @@ TEST(ModeParse, SerialShortForm)
     EXPECT_STREQ(r.bad, "X");
 }
 
+TEST(ModeParse, SerialFlowControl)
+{
+    mode_request r;
+
+    ASSERT_EQ(parse("COM2 XON=ON OCTS=on ODSR=OFF IDSR=OFF DTR=HS RTS=hs TO=30", r), MODE_OK);
+    EXPECT_EQ(r.action, MODE_SERIAL);
+    EXPECT_EQ(r.xon, 'Y');
+    EXPECT_EQ(r.octs, 'Y');
+    EXPECT_EQ(r.odsr, 'N');
+    EXPECT_EQ(r.idsr, 'N');
+    EXPECT_EQ(r.dtr, 'H');
+    EXPECT_EQ(r.rts, 'H');
+    EXPECT_TRUE(r.timeout_given);
+    EXPECT_EQ(r.timeout, 30u);
+    EXPECT_EQ(r.baud, 0ul);
+    ASSERT_EQ(parse("COM1 96,N,8,1 RTS=OFF TO=OFF", r), MODE_OK);
+    EXPECT_EQ(r.baud, 9600ul);
+    EXPECT_EQ(r.rts, 'N');
+    EXPECT_EQ(r.xon, '\0');
+    EXPECT_TRUE(r.timeout_given);
+    EXPECT_EQ(r.timeout, 0u);
+    ASSERT_EQ(parse("COM2", r), MODE_OK);
+    EXPECT_FALSE(r.timeout_given);
+    EXPECT_EQ(parse("COM2 XON=HS", r), MODE_INVALID_PARAMETER);
+    EXPECT_STREQ(r.bad, "XON=HS");
+    EXPECT_EQ(parse("COM2 RTS=TG", r), MODE_INVALID_PARAMETER);
+    EXPECT_EQ(parse("COM2 TO=0", r), MODE_INVALID_PARAMETER);
+    EXPECT_EQ(parse("COM2 TO=3601", r), MODE_INVALID_PARAMETER);
+    EXPECT_EQ(parse("LPT1 XON=ON", r), MODE_INVALID_PARAMETER);
+}
+
+TEST(ModeParse, SerialBreak)
+{
+    mode_request r;
+
+    ASSERT_EQ(parse("COM2 BREAK", r), MODE_OK);
+    EXPECT_EQ(r.action, MODE_SERIAL);
+    EXPECT_EQ(r.break_ms, 250u);
+    ASSERT_EQ(parse("COM2 BREAK=1000", r), MODE_OK);
+    EXPECT_EQ(r.break_ms, 1000u);
+    EXPECT_EQ(parse("COM2 BREAK=0", r), MODE_INVALID_PARAMETER);
+    EXPECT_EQ(parse("COM2 BREAK=10001", r), MODE_INVALID_PARAMETER);
+}
+
 TEST(ModeParse, SerialKeywords)
 {
     mode_request r;

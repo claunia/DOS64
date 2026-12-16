@@ -29,12 +29,14 @@
  *   MODE CON[:] CP|CODEPAGE REFRESH|REF
  *   MODE CON[:] CP|CODEPAGE [/STATUS|/STA]
  *   MODE COMn[:] baud[,parity[,data[,stop[,retry]]]]
- *   MODE COMn[:] [BAUD=b] [PARITY=p] [DATA=d] [STOP=s] [RETRY=r]
+ *   MODE COMn[:] [BAUD=b] [PARITY=p] [DATA=d] [STOP=s] [RETRY=r] [TO=OFF|s] [XON=ON|OFF] [ODSR=ON|OFF]
+ *                [OCTS=ON|OFF] [DTR=ON|OFF|HS] [RTS=ON|OFF|HS] [IDSR=ON|OFF] [BREAK[=ms]]
  *   MODE LPTn[:] [cols][,[lines][,retry]]
  *   MODE LPTn[:] [COLS=c] [LINES=l] [RETRY=r]
  *   MODE LPTn[:]=COMm[:]
- * Commas and blanks both separate positional values; an empty one between commas is left as it is. What the command
- * line does not give is left as it is, too: a zero, or '\0' for letters.
+ * TO= to IDSR= are Windows NT's, TO= taking seconds rather than ON; BREAK, DOS64's, sends a break (250 ms by
+ * default). Commas and blanks both separate positional values; an empty one between commas is left as it is. What the
+ * command line does not give is left as it is, too: a zero, or '\0' for letters.
  */
 
 #ifndef DOS64_MODE_PARSE_H
@@ -122,6 +124,15 @@ extern "C"
         unsigned      printer_columns;  ///< 80 or 132.
         unsigned      printer_lines;    ///< Lines an inch: 6 or 8.
         unsigned      redirect;         ///< MODE LPTn=COMm: m.
+        char          xon;              ///< XON=: 'Y' for ON, 'N' for OFF.
+        char          octs;             ///< OCTS=, the same.
+        char          odsr;             ///< ODSR=, the same.
+        char          idsr;             ///< IDSR=, the same.
+        char          dtr;              ///< DTR=: 'Y', 'N', or 'H' for HS.
+        char          rts;              ///< RTS=, the same.
+        bool          timeout_given;    ///< TO= was given.
+        unsigned      timeout;          ///< TO=: seconds, 1 to 3600, or 0 for OFF.
+        unsigned      break_ms;         ///< BREAK: milliseconds, 1 to 10000.
 
         char bad[32];  ///< The value an error is about.
     } mode_request;
