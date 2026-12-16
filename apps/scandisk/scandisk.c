@@ -67,6 +67,14 @@ static void now(fs_time *time)
     if(dos64_get_time(&t) >= 0) *time = (fs_time){t.year, t.month, t.day, t.hour, t.minute, t.second, t.hundredths};
 }
 
+/** True when @p drive (1 for A:) is a SUBST drive: a directory of another drive, not a volume. */
+static bool substituted(int drive)
+{
+    dos64_drive_info info;
+
+    return dos64_get_drive_info(drive, &info) >= 0 && (info.flags & DOS64_DRIVE_FLAG_SUBST);
+}
+
 bool job_open(scan_job *job, int drive, const char **why)
 {
     const scan_options *options = job->options;
@@ -75,6 +83,12 @@ bool job_open(scan_job *job, int drive, const char **why)
     job->options = options;
     job->drive   = drive;
     job->letter  = (char)('A' + drive - 1);
+
+    if(substituted(drive))
+    {
+        *why = "ScanDisk cannot check a SUBSTed or ASSIGNed drive";
+        return false;
+    }
 
     if(dos64_ioctl(drive, DOS64_IOCTL_DISK_INFO, (uint64_t)&job->info) < 0)
     {
