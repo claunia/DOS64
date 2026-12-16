@@ -60,10 +60,11 @@ make it, then record it in the [Decision log](#decision-log) at the end in the s
 1. The firmware runs `BOOTX64.EFI`.
 2. The loader starts serial (COM1) and ConOut logging, then locates the system volume:
    - First it tries its own volume through `EFI_SIMPLE_FILE_SYSTEM_PROTOCOL`.
-   - Otherwise, or when its own volume does not hold `\DOS64.SYS`, it reads every `EFI_BLOCK_IO_PROTOCOL` device and
-     partition with DOS64's own filesystem readers (`lib/fs`), the disk it came from first. This is how DOS64 boots
-     from **exFAT** and **ISO9660**, which UEFI firmware cannot read, and from a FAT disk whose firmware starts the
-     loader from the EFI System Partition rather than from the DOS partition beside it.
+   - Otherwise, or when its own volume does not hold `\DOS64.SYS`, it looks on the other volumes, the disk it came
+     from first: those the firmware reads, through the same protocol, as when the firmware starts the loader from the
+     EFI System Partition rather than from the DOS partition beside it; then every `EFI_BLOCK_IO_PROTOCOL` device and
+     partition, with DOS64's own filesystem readers (`lib/fs`). This is how DOS64 boots from **exFAT** and **ISO9660**,
+     which UEFI firmware cannot read.
 3. The loader reads `\DOS64.SYS` and relocates it to the kernel's higher-half base.
 4. The loader picks the framebuffer mode with GOP. The mode cannot change after boot without a native GPU driver, so the
    loader takes a mode in this order: an optional `\EFI\DOS64\LOADER.INI` setting, then the firmware's current mode,
@@ -74,9 +75,9 @@ make it, then record it in the [Decision log](#decision-log) at the end in the s
    map of all physical memory.
 7. It calls `ExitBootServices`, then `SetVirtualAddressMap` to move the runtime services into the direct map.
 8. It jumps to the kernel entry with a pointer to a versioned `BootInfo` structure, defined in
-   `boot/include/bootinfo.h` and shared with the kernel. `log=screen` in `LOADER.INI` sets a flag in it with which the
-   kernel shows its log on the screen until its console starts, to see how far start-up goes on machines without a
-   serial port.
+   `boot/include/bootinfo.h` and shared with the kernel. `log=screen` in `LOADER.INI` shows the loader's progress on
+   the screen, and sets a flag in it with which the kernel shows its log there until its console starts: on machines
+   without a serial port, the screen tells how far start-up goes.
 
 ### 3.3 Boot media
 
