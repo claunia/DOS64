@@ -471,3 +471,25 @@ Type with `key` and the `us` layout: the keys are the physical ones, which KEYB 
 3. **Typing.** File, New: the status bar says `CP850`. Shift+´ then Shift+A, Shift+3, Ö, Ä, ß, Y, a blank, ´ then E
    type `À§öäßz é`. File, Save As `NEU.TXT` with `Code page` chosen: the file holds the bytes `B7 F5 94 84 E1 7A 20 82`
    and CR LF, code page 850's.
+
+## Short names in the active code page
+
+A second disk, a 32 MiB FAT16 volume made on the host with `mkfs.fat -F 16 -n DATA`, holds files copied with mtools
+under `default_codepage=437` (`S¥437.TXT`, `Σ437.TXT`: bytes 9Dh and E4h) and under `default_codepage=850`
+(`SØ850.TXT`, `Ã850.TXT`, the directory `DIRØ` with `IN.TXT` in it: bytes 9Dh and C7h). The commands are in a UTF-8
+batch file, since COMMAND passes a line's bytes on unchanged; output is redirected to files on C: and read on the host.
+
+1. **437.** After `NLSFUNC`, `DIR /B D:\` lists `DIR¥`, `S¥437.TXT`, `S¥850.TXT`, `Σ437.TXT` and `╟850.TXT`;
+   `CD D:\DIR¥` works, `TYPE D:\S¥850.TXT` and `TYPE D:\σ437.TXT` show the files.
+2. **CHCP 850.** In `D:\DIR¥`, `CHCP 850`: `CD` shows `D:\DIRØ` and `TYPE IN.TXT` still works. `DIR /B D:\` now
+   lists `DIRØ`, `SØ437.TXT`, `SØ850.TXT`, `Ã850.TXT` and `õ437.TXT`, and `TYPE` finds `SØ437.TXT`, `ã850.TXT` and
+   `õ437.TXT`.
+3. **New names in 850.** `ECHO one > àRBOL.TXT`, `ECHO two > "Ãrvore longa.txt"`, `ECHO three > café.txt`,
+   `ECHO four > ÉTÉ.TXT` and `MD ØRE` work; `DIR /X` shows the aliases `ÀRBOL~1.TXT`, `ÃRVORE~1.TXT` and
+   `CAFÉ~1.TXT` in their column, and `ÉTÉ.TXT` and `ØRE` with no long name. `TYPE Àrbol.txt`, `TYPE ãRVORE~1.TXT`,
+   `TYPE CAFÉ~1.TXT` and `TYPE été.txt` show them. `LABEL D:DATAØ` makes `VOL D:` say `DATAØ`.
+4. **Back to 437.** After `CHCP 437`, `DIR D:\` shows `DIR¥`, `¥RE`, `S¥850.TXT`, `╟850.TXT` and the alias
+   `╟RVORE~1.TXT` beside `Ãrvore longa.txt`; `TYPE ╟RVORE~1.TXT` and `TYPE ╖RBOL~1.TXT` find them, and `VOL D:` says
+   `DATA¥`. On the host, `mdir` with code page 850 shows the names DOS64 made as they were typed.
+5. **CHKDSK and SCANDISK.** `CHKDSK D:` and `SCANDISK D: /CHECKONLY`, in 850 and in 437, report no errors and
+   `ScanDisk found no problems on drive D:`.

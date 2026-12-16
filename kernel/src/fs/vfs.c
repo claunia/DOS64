@@ -53,8 +53,11 @@ static retired *retired_volumes;
 
 static const fs_driver *const drivers[] = {&fs_fat_driver, &fs_exfat_driver, &fs_iso9660_driver, NULL};
 
-static mounted_drive mounts[DRIVE_COUNT];
-static int           current_drive;
+static mounted_drive       mounts[DRIVE_COUNT];
+static int                 current_drive;
+static const nls_codepage *codepage;  ///< The active code page, for short names; NULL until CHCP or COUNTRY sets one.
+
+static const nls_codepage *active_codepage(void) { return codepage ? codepage : nls_codepage_find(437); }
 
 static bool device_read(void *context, uint64_t sector, uint32_t count, void *buffer)
 { return bcache_read(context, sector, count, buffer) == BLOCK_OK; }
@@ -157,7 +160,7 @@ fs_status vfs_volume(int index, fs_volume **volume)
                             .context     = d->device,
                             .allocate    = kmalloc,
                             .free        = kfree,
-                            .codepage    = nls_codepage_find(437),
+                            .codepage    = active_codepage(),
                             .now         = device_now};
 
         fs_status status = fs_mount(&device, drivers, &m->volume);
@@ -175,6 +178,88 @@ fs_status vfs_volume(int index, fs_volume **volume)
     *volume = m->volume;
 
     return FS_OK;
+}
+
+/** Writes @p path ("\\DIR") of drive @p index anew for the new code page; the root when it is no longer there. */
+static void recode_directory(int index, const nls_codepage *from, const char *path, char *out, size_t size)
+{
+    fs_volume *volume = mounts[index].volume;
+
+    if(!base_strcmp(path, "\\") || !volume || fs_walk_recode(volume, from, path, out, size) != FS_OK)
+    {
+        if(base_strcmp(path, "\\") && volume) klog("vfs", "%c:%s is not found in the new code page", 'A' + index, path);
+
+        base_strlcpy(out, volume ? "\\" : path, size);
+    }
+}
+
+/** The part of @p path below the first @p skip names: "\\SUB" for "\\DIR\\SUB" and 1. */
+static const char *below(const char *path, int skip)
+{
+    for(; skip > 0 && *path; skip--)
+    {
+        path++;
+
+        while(*path && *path != '\\') path++;
+    }
+
+    return *path ? path : "\\";
+}
+
+static int depth(const char *directory);
+
+void vfs_set_codepage(const nls_codepage *new_codepage)
+{
+    const nls_codepage *from = active_codepage();
+
+    if(!new_codepage) new_codepage = nls_codepage_find(437);
+
+    if(new_codepage == from) return;
+
+    codepage = new_codepage;
+
+    // Short names are bytes on disk: the volumes read them in the new code page from now on, as DOS did.
+    for(int i = 0; i < DRIVE_COUNT; i++)
+        if(mounts[i].volume) fs_set_codepage(mounts[i].volume, new_codepage);
+
+    for(retired *r = retired_volumes; r; r = r->next) fs_set_codepage(r->volume, new_codepage);
+
+    // The directories kept as text: a name given by its short name's bytes takes the characters they have now.
+    char path[FS_PATH_MAX];
+
+    for(int i = 0; i < DRIVE_COUNT; i++)
+    {
+        const drive *d = drives_get(i);
+
+        if(!d || d->kind == DRIVE_SUBST) continue;
+
+        recode_directory(i, from, mounts[i].directory, path, sizeof(path));
+        base_strlcpy(mounts[i].directory, path, sizeof(mounts[i].directory));
+    }
+
+    for(int i = 0; i < DRIVE_COUNT; i++)
+    {
+        const drive *d = drives_get(i);
+
+        if(!d || d->kind != DRIVE_SUBST) continue;
+
+        // The drive's current directory is below its own directory on the host: both are written anew together.
+        char full[FS_PATH_MAX], root[FS_PATH_MAX];
+        int  names = depth(d->path);
+
+        base_strlcpy(full, d->path, sizeof(full));
+
+        if(base_strcmp(mounts[i].directory, "\\"))
+            base_strlcat(full, !base_strcmp(d->path, "\\") ? mounts[i].directory + 1 : mounts[i].directory,
+                         sizeof(full));
+
+        recode_directory(d->host, from, d->path, root, sizeof(root));
+        recode_directory(d->host, from, full, path, sizeof(path));
+
+        drives_subst_move(i, root);
+        base_strlcpy(mounts[i].directory, depth(path) >= names ? below(path, names) : "\\",
+                     sizeof(mounts[i].directory));
+    }
 }
 
 fs_status vfs_lock(int index, uint64_t owner)

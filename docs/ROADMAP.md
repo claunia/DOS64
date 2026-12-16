@@ -327,7 +327,11 @@ procedure in [FreeDOS-based programs](#freedos-based-programs). This applies to 
       planes on Caps Lock, Kana Lock or one Ctrl key
 - [ ] Code page 864 (Arabic) with country 785, and the double-byte code pages 932, 936, 949 and 950 with their DBCS
       tables for Japan, China, Korea and Taiwan
-- [ ] Short names on FAT, exFAT and ISO9660 read and written in the active code page rather than 437, following `CHCP`
+- [x] Short names on FAT, exFAT and ISO9660 read and written in the active code page rather than 437, following `CHCP`
+      (D052)
+- [ ] `COMMAND`: command lines and batch files read as UTF-8, or in the code page where a line is not UTF-8, so that
+      names with accented letters written in a code page's bytes reach the system as the characters they are (D043,
+      D052); today their bytes pass through unchanged and only UTF-8 batch files name such files
 - [ ] Console: native programs' UTF-8 output shown in the active code page, and keyboard input given to them as UTF-8
 - [x] `EDIT`: full-screen editor with the MS-DOS 6 menus, dialogs, mouse, several windows and long names; the
       text-mode user interface (menus, dialogs, mouse) is `lib/tui`, which other programs share

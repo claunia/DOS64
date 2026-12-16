@@ -276,6 +276,13 @@ static int64_t select(uint16_t country, uint16_t codepage)
     show_font(found.codepage);
     keyboard_set_codepage(found.codepage);
 
+    // Short names follow the code page (D052); one whose table DOS64 lacks leaves them in 437.
+    const nls_codepage *names = nls_codepage_find(found.codepage);
+
+    if(!names) klog("nls", "no table of code page %u for short names: they stay in 437", found.codepage);
+
+    vfs_set_codepage(names);
+
     klog("nls", "country %u, code page %u", country, found.codepage);
 
     return 0;

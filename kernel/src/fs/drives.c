@@ -90,6 +90,16 @@ bool drives_subst(int index, int host, const char *path)
     return true;
 }
 
+bool drives_subst_move(int index, const char *path)
+{
+    if(index < 0 || index >= DRIVE_COUNT || drives[index].kind != DRIVE_SUBST || path[0] != '\\' ||
+       base_strlen(path) >= sizeof(drives[index].path))
+        return false;
+
+    base_strlcpy(drives[index].path, path, sizeof(drives[index].path));
+    return true;
+}
+
 bool drives_unsubst(int index)
 {
     if(index < 0 || index >= DRIVE_COUNT || drives[index].kind != DRIVE_SUBST) return false;

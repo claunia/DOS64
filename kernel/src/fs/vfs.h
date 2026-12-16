@@ -34,6 +34,13 @@
 /** Sets the current drive to the boot drive and every current directory to the root. */
 void vfs_init(void);
 
+/**
+ * Sets the code page short names are read and written in on every volume, mounted or not, when the active code page
+ * changes (D052). Short names stay bytes; the current directories and SUBST drives' directories are written anew so
+ * that they still name the same directories.
+ */
+void vfs_set_codepage(const nls_codepage *codepage);
+
 /** The volume of a drive, mounting it if needed. */
 fs_status vfs_volume(int drive, fs_volume **volume);
 

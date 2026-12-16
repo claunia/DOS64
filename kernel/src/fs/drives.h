@@ -71,6 +71,9 @@ int drives_add(drive_kind kind, block_device *device);
  */
 bool drives_subst(int index, int host, const char *path);
 
+/** Gives SUBST drive @p index its directory written anew, as when the code page changes its names' characters. */
+bool drives_subst_move(int index, const char *path);
+
 /** Ends SUBST drive @p index. False when it is not one. */
 bool drives_unsubst(int index);
 
