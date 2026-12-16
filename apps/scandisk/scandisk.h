@@ -65,6 +65,7 @@ typedef struct
     char        display;                     ///< 'A'uto, 'M'ono, 'C'olor or 'O'ff (no screens).
     unsigned    passes;                      ///< NumPasses: reads of each cluster in the surface scan.
     bool        label_check;                 ///< LabelCheck: check the volume label.
+    bool        mouse;                       ///< Mouse: use the mouse on the screens.
     char        drive_summary, all_summary;  ///< 'A'uto (when there were problems), 'O'n or o'F'f.
     char        surface;                     ///< 'N'ever, 'A'lways or 'P'rompt.
     char        save_log;                    ///< 'F' off, 'A'ppend or 'O'verwrite.
@@ -194,6 +195,9 @@ void surface_done(scan_job *job, surface_state *state, bool finished);
 
 /** The full-screen interface: checks the drive, offers the surface scan, shows the results. As main's exit codes. */
 int screen_scan(scan_job *job, const scan_options *options);
+
+/** Whether the screens use the mouse (SCANDISK.INI's Mouse). */
+void screen_use_mouse(bool enabled);
 
 /** A question on ScanDisk's screen, for /UNDO: true for the first of @p buttons. */
 bool screen_ask(const char *title, const char *text, const char *buttons, bool mono);

@@ -1196,6 +1196,8 @@ int main(int argc, char **argv)
 
     if(options.ini.display == 'M') options.mono = true;
 
+    screen_use_mouse(options.ini.mouse);
+
     if(fragment_spec) return fragment(fragment_spec, &options);
 
     if(undo) return undo_repairs(count ? (char)('A' + drives[0] - 1) : 0, isatty(1), options.mono);

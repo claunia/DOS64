@@ -20,9 +20,9 @@
  * @file ini.c
  * @brief SCANDISK.INI: ScanDisk's settings, and what /CUSTOM does about each kind of problem.
  *
- * SCANDISK.INI has MS-DOS ScanDisk's sections and keys. [Environment] always applies: Display, NumPasses and
- * LabelCheck; Mouse, ScanTimeOut and LfnCheck are accepted, as DOS64 has no mouse in ScanDisk yet, reports timeouts as
- * read errors, and always checks long names. [Custom] applies with /CUSTOM: Surface, Undo, SaveLog, DriveSummary,
+ * SCANDISK.INI has MS-DOS ScanDisk's sections and keys. [Environment] always applies: Display, NumPasses, LabelCheck
+ * and Mouse; ScanTimeOut and LfnCheck are accepted, as DOS64 reports timeouts as read errors and always checks long
+ * names. [Custom] applies with /CUSTOM: Surface, Undo, SaveLog, DriveSummary,
  * AllSummary, and the action for each kind of problem. Its keys for compressed drives (CheckHost and the DS_ ones) are
  * accepted and ignored, as DOS64 has no DoubleSpace.
  */
@@ -46,6 +46,7 @@ void ini_defaults(scan_ini *ini)
     ini->display       = 'A';
     ini->passes        = 1;
     ini->label_check   = true;
+    ini->mouse         = true;
     ini->drive_summary = 'A';
     ini->all_summary   = 'A';
     ini->surface       = 'N';
@@ -103,6 +104,8 @@ static void environment(scan_ini *ini, const char *key, const char *value)
     }
     else if(!strcasecmp(key, "LabelCheck"))
         on_off(value, &ini->label_check);
+    else if(!strcasecmp(key, "Mouse"))
+        on_off(value, &ini->mouse);
 }
 
 static void custom(scan_ini *ini, const char *key, const char *value)

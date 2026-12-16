@@ -187,38 +187,62 @@ static void more_info(ui *u)
     draw_main(u);
 }
 
-/** Acts on @p e: moves between the buttons, pauses, shows help, or asks to stop. */
-static void act(ui *u, const tui_event *e)
+/** The button at @p column of the buttons' row, or -1. */
+static int button_at(const ui *u, int column)
 {
-    if(e->kind != TUI_EVENT_KEY) return;
+    for(int i = 0; i < u->count; i++)
+        if(column >= u->buttons[i].column && column < u->buttons[i].column + tui_label_width(u->buttons[i].label) + 4)
+            return i;
 
-    int pressed = -1;
+    return -1;
+}
 
+/** What a key does to the buttons: the button it presses, or -1. */
+static int key_button(ui *u, const tui_event *e)
+{
     switch(e->key)
     {
         case '\t':
         case TUI_KEY_RIGHT:
             u->focus = (u->focus + 1) % u->count;
-            break;
+            return -1;
         case TUI_KEY_BACKTAB:
         case TUI_KEY_LEFT:
             u->focus = (u->focus + u->count - 1) % u->count;
-            break;
+            return -1;
         case '\r':
         case ' ':
-            pressed = u->focus;
-            break;
+            return u->focus;
         case 27:
             u->exit = true;
-            break;
+            return -1;
         default:
             // A button's letter.
             for(int i = 0; i < u->count && e->key < 0x100; i++)
                 if(tui_label_hotkey(u->buttons[i].label) ==
                    (char)(e->key >= 'a' && e->key <= 'z' ? e->key - 32 : e->key))
-                    pressed = i;
+                    return i;
 
-            break;
+            return -1;
+    }
+}
+
+/**
+ * Acts on @p e: moves between the buttons, pauses, shows help, or asks to stop. The buttons are on row @p row; a press
+ * of the mouse on one gives it the focus, and letting go on it presses it.
+ */
+static void act(ui *u, const tui_event *e, int row)
+{
+    int pressed = -1;
+
+    if(e->kind == TUI_EVENT_KEY)
+        pressed = key_button(u, e);
+    else if(e->kind == TUI_EVENT_MOUSE && e->row == row && button_at(u, e->column) >= 0)
+    {
+        int at = button_at(u, e->column);
+
+        if(e->pressed & TUI_MOUSE_LEFT) u->focus = at;
+        if((e->released & TUI_MOUSE_LEFT) && at == u->focus) pressed = at;
     }
 
     if(pressed < 0) return;
@@ -245,7 +269,7 @@ static bool poll(ui *u, int row)
 
     while(!u->exit && tui_event_next(&u->screen, &e, u->paused))
     {
-        act(u, &e);
+        act(u, &e, row);
         draw_buttons(u, row);
         tui_flush(&u->screen);
     }
@@ -750,6 +774,8 @@ int screen_scan(scan_job *job, const scan_options *options)
     tui_dos64_close(&u.screen);
     return result;
 }
+
+void screen_use_mouse(bool enabled) { tui_dos64_use_mouse(enabled); }
 
 bool screen_ask(const char *title, const char *text, const char *buttons, bool mono)
 {
