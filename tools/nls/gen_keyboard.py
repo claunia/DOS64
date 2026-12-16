@@ -609,6 +609,13 @@ def main():
             seen.add((name, number))
             entries.append((name, number, index))
 
+    # KEYB without /ID takes a name's id 0; layouts that only give their names with ids, such as Arabic's 462 and 470,
+    # get one for the first of them.
+    for name, number, index in list(entries):
+        if (name, 0) not in seen:
+            seen.add((name, 0))
+            entries.append((name, 0, index))
+
     data_start = 16 + 16 * len(entries)
     offsets = []
     position = data_start
