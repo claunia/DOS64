@@ -24,7 +24,13 @@ AUX, which is COM1.
 4. **GPT.** `FDISK 2 /CLEAR /GPT`, then in the menus `1`, `2` and `100` create a 100 Mbyte EFI System partition and
    `1`, `1` and Enter a data partition in the rest. On the host, `sgdisk -v blank.img` finds no problems and
    `fdisk -l blank.img` lists `EFI System` and `Microsoft basic data`.
-5. `vm-power quit`.
+5. **FORMAT.** With the MBR partitions of step 2 and a restart, so that they are D:, E: and F:, run
+   `C:\DOS64\FORMAT D: /Q /V:QUICK /AUTOTEST`, `FORMAT E: /V:FULL /AUTOTEST` (it reads every sector, counting up to
+   100 percent) and `FORMAT F: /FS:EXFAT /Q /V:EX /AUTOTEST`. Each says FAT16, FAT16 and exFAT, `Format complete.`,
+   and the space, allocation units and serial number. Files written to each read back, `VOL` shows the labels, and
+   on the host `fsck.fat -n` and `fsck.exfat -n` find the volumes clean. Without `/AUTOTEST`, FORMAT asks
+   `Proceed with Format (Y/N)?` first and the volume label after.
+6. `vm-power quit`.
 
 ## Expected result
 
