@@ -319,8 +319,16 @@ procedure in [FreeDOS-based programs](#freedos-based-programs). This applies to 
 - [ ] `MEM`: DR-DOS MEM's own switches, checked against its documentation
 - [x] `MODE`: console lines and columns, serial and parallel ports, typematic rate (D046)
 - [ ] `MODE CON CP PREPARE/SELECT/REFRESH/ /STATUS`, after the country data and code page work
-- [ ] `KEYB` and the keyboard layouts (US, UK, DE, FR, ES, IT and the rest of the MS-DOS set)
-- [ ] Country data (`COUNTRY.SYS` equivalent) and `NLSFUNC`
+- [x] `KEYB` and the keyboard layouts (US, UK, DE, FR, ES, IT and the rest of the MS-DOS set)
+- [x] Country data (`COUNTRY.SYS` equivalent) and `NLSFUNC`
+- [ ] `KEYB`: the FreeDOS layouts for code pages lib/nls does not know yet (Arabic, Armenian, Azeri, Baltic, Georgian,
+      Kazakh, Kyrgyz, Maltese, Mongolian, Tajik, Turkmen, Uzbek, Vietnamese and the 30000 series), and what
+      `KEYBOARD.SYS` leaves out of the `.KEY` files: the keypad decimal key, strings, Ctrl and Alt planes, and shift
+      planes on Caps Lock, Kana Lock or one Ctrl key
+- [ ] Code page 864 (Arabic) with country 785, and the double-byte code pages 932, 936, 949 and 950 with their DBCS
+      tables for Japan, China, Korea and Taiwan
+- [ ] Short names on FAT, exFAT and ISO9660 read and written in the active code page rather than 437, following `CHCP`
+- [ ] Console: native programs' UTF-8 output shown in the active code page, and keyboard input given to them as UTF-8
 - [x] `EDIT`: full-screen editor with the MS-DOS 6 menus, dialogs, mouse, several windows and long names; the
       text-mode user interface (menus, dialogs, mouse) is `lib/tui`, which other programs share
 - [x] `EDIT`: large files, any line length, undo and redo, search and replace, code pages and UTF-8, DOS and Unix line
@@ -376,6 +384,8 @@ fully usable.
 - [ ] `EXEC` starts `\DOS\VDM.EXE` for 16-bit programs, so they run without user interaction
 - [ ] `\DOS\VDM.INI` configuration and per-program overrides
 - [ ] Hide the DOSBox shell, messages and its own commands
+- [ ] National language support for DOS programs: INT 21h AH=38h, AH=65h and AX=66xxh, and KEYB's INT 2Fh AD80h
+      functions, from the kernel's country, code page and keyboard layout (`DOS64_SYS_NLS_*`, `DOS64_SYS_KEYB_*`)
 
 **Exit criteria:** from the shell, typing the name of a 16-bit program (for example a FreeDOS utility or a test
 `.COM`) runs it full screen and returns to the prompt with its return code in `%?`.

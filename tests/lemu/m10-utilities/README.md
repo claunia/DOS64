@@ -392,3 +392,46 @@ Uses the tree of the XCOPY section. Make `C:\R` with `SUB`, copy `RO.TXT` to `C:
    `TYPE NUM.TXT | MORE /E` fills 49 rows before the prompt.
 6. `DIR | MORE` stops after each screen of a long listing, such as `DIR /S C:\ | MORE`. `MORE /X` says
    `MORE: Invalid switch - /X`, and `MORE NOFILE.TXT` `Cannot access file NOFILE.TXT`.
+
+## KEYB
+
+Type with `key` and the `us` layout: the keys are the physical ones, which KEYB turns into the layout's characters.
+
+1. **No layout.** `KEYB` says `KEYB has not been installed` and `Current CON code page: 437`.
+2. **German.** `KEYB GR` says nothing and ends with code 0; `KEYB` then says
+   `Current keyboard code: GR  code page: 437`. Type `echo ` and then the keys Y, Z, `[`, `;`, `'` and `-`: the line
+   shows `zyüöäß`. AltGr+Q gives `@`, AltGr+8 `[`, AltGr+0 `}`. The key left of 1 is the circumflex dead key: it and
+   then E give `ê`, it and Space `^`, it and X `^x`. `=` is the acute dead key (with A: `á`), Shift+`=` the grave
+   one (with E: `è`). Enter echoes the same characters.
+3. **Switching.** Ctrl+Alt+F1 brings back the US layout (Y types `y`), Ctrl+Alt+F2 the German one (Y types `z`).
+4. **French.** `KEYB FR`: Q, W, A and Z type `a`, `z`, `q` and `w`; the top row gives `&é"'(-è_çà)=` and, with
+   Shift or Caps Lock, the digits. `[` is the circumflex dead key and Shift+`[` the diaeresis (with I: `ï`);
+   AltGr+0 gives `@`, AltGr+2 is the tilde dead key (with N: `ñ`), and `'` gives `ù`.
+5. **Errors.** `KEYB XX` says `Invalid keyboard code specified` (code 1), `KEYB GR,866` `Invalid code page specified`
+   (code 1), `KEYB GR /ID:999` `Invalid keyboard ID specified` (code 1), `KEYB GR,,C:\NONE.SYS`
+   `Bad or missing Keyboard Definition File` (code 2), and `KEYB GR,850` while the console has code page 437 installs
+   the layout and warns `Code page specified is inconsistent with the selected code page`.
+6. **Two alphabets.** With `COUNTRY=007` in `C:\CONFIG.SYS` and a restart, `KEYB RU`, then Alt+Right Shift: Q, W, E,
+   R, T, Y type `йцукен` in code page 866's font; Alt+Left Shift goes back to `qwerty`.
+7. **The code page follows CHCP.** With `COUNTRY=049,850` and `INSTALL=C:\DOS64\NLSFUNC.EXE` in `C:\CONFIG.SYS` and a
+   restart, `KEYB GR`: AltGr+E gives nothing in code page 850, which has no euro sign; after `CHCP 858` it gives `€`.
+
+## Country data, NLSFUNC and CHCP
+
+1. **Default.** Without a COUNTRY line, `COUNTRY` says `Country code: 1` and `CHCP` `Active code page: 437`; `DIR`
+   shows `12-16-2026  17:05` and sizes as `56,708`, and `DATE` asks `New date (mm-dd-yy)`.
+2. **COUNTRY=.** Put `COUNTRY=049,850` in `C:\CONFIG.SYS` (for example with `ECHO COUNTRY=049,850> C:\CONFIG.SYS`) and
+   restart. The kernel log says `country 49, code page 850` and that the code page 850 font came from
+   `C:\DOS64\EGA.CPI`. `DIR C:\DOS64\COUNTRY.SYS` shows the date as `16.12.2026`, the size as `56.708` and free
+   space with dots; `ECHO %_DATE %_TIME %_COUNTRY %_CODEPAGE` shows `16.12.26 17:05:09 49 850`; `DATE` asks
+   `New date (dd.mm.yy)` and takes `24.12.2026`, which `DATE /T` then shows as `Thu  Dec 24, 2026`.
+3. **Other formats.** `COUNTRY=041,,C:\DOS64\COUNTRY.SYS` gives `6,38` times and `56'708` sizes in DIR, and
+   `TIME /T` `6,39,51`; `COUNTRY=046` gives `2026-12-16` dates; `COUNTRY=007` gives code page 866 and `56 708`.
+4. **Errors.** `COUNTRY=999` reports at start-up `Invalid country code or code page` and
+   `Error in CONFIG.SYS line 1`, and the United States stay.
+5. **CHCP needs NLSFUNC.** With `COUNTRY=049,850` and no NLSFUNC, `CHCP 437` says `NLSFUNC not installed`. `NLSFUNC`
+   says nothing, and again `NLSFUNC already installed`.
+6. **CHCP.** With an `ECHO` line in a batch file holding the bytes 9Bh, D5h and B5h: in code page 850 they show as
+   `ø ı Á`; after `CHCP 858` the D5h becomes `€`, and after `CHCP 437` they show as `¢ ╒ ╡` (the whole screen changes
+   font at once). `CHCP 866` says `Invalid code page "866"`, as Germany has no data for it, and `CHCP` says
+   `Active code page: 437`. `COUNTRY 1` makes `%_DATE` `12-16-26` while keeping the code page.
