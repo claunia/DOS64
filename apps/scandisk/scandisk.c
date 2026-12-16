@@ -150,6 +150,101 @@ uint32_t surface_read(scan_job *job, surface_state *state, uint32_t first, uint3
     return bad;
 }
 
+// ----- The log
+
+char **log_lines(const scan_job *job, unsigned *count)
+{
+    const fs_check_report *r        = &job->report;
+    unsigned               capacity = 24 + FS_AREA_COUNT * (MAX_LISTED + 2), n = 0;
+    char                 **lines = calloc(capacity, sizeof(char *));
+    char                   text[200], a[32], b[32];
+    dos64_time             now = {0};
+
+    *count = 0;
+
+    if(!lines) return NULL;
+
+#define ADD(...)                                                   \
+    do                                                             \
+    {                                                              \
+        snprintf(text, sizeof(text), __VA_ARGS__);                 \
+        if(n < capacity && (lines[n] = strdup(text)) != NULL) n++; \
+    } while(0)
+
+    dos64_get_time(&now);
+    ADD("DOS64 ScanDisk log, %02u-%02u-%04u %02u:%02u", now.month, now.day, now.year, now.hour, now.minute);
+    ADD("Drive %c:, %s volume%s%s, serial number %04X-%04X", job->letter, r->type, r->label[0] ? " " : "", r->label,
+        (unsigned)(r->serial >> 16), (unsigned)(r->serial & 0xFFFF));
+    ADD("%s", "");
+
+    for(int area = 0; area < FS_AREA_COUNT; area++)
+    {
+        ADD("%s: %s", area_names[area], r->area_errors[area] ? "problems found" : "no problems found");
+
+        for(unsigned i = 0; i < job->listed[area]; i++) ADD("   %s", job->lines[area][i]);
+    }
+
+    if(job->surface_scanned)
+        ADD("Surface scan: %s of %s clusters could not be read", grouped(job->surface_bad, a, sizeof(a)),
+            grouped(job->surface_clusters, b, sizeof(b)));
+    else
+        ADD("Surface scan: not done");
+
+    if(r->lost_clusters)
+        ADD("%llu lost allocation units in %llu chains", (unsigned long long)r->lost_clusters,
+            (unsigned long long)r->lost_chains);
+
+    ADD("%s", "");
+    ADD("%s bytes total disk space", grouped(r->clusters * r->cluster_size, a, sizeof(a)));
+
+    if(r->bad_clusters) ADD("%s bytes in bad sectors", grouped(r->bad_clusters * r->cluster_size, a, sizeof(a)));
+
+    ADD("%s bytes in %s hidden files", grouped(r->hidden_clusters * r->cluster_size, a, sizeof(a)),
+        grouped(r->hidden_files, b, sizeof(b)));
+    ADD("%s bytes in %s directories", grouped(r->directory_clusters * r->cluster_size, a, sizeof(a)),
+        grouped(r->directories, b, sizeof(b)));
+    ADD("%s bytes in %s user files", grouped(r->file_clusters * r->cluster_size, a, sizeof(a)),
+        grouped(r->files, b, sizeof(b)));
+    ADD("%s bytes available on disk", grouped(r->free_clusters * r->cluster_size, a, sizeof(a)));
+    ADD("%s bytes in each allocation unit", grouped(r->cluster_size, a, sizeof(a)));
+    ADD("%s total allocation units on disk", grouped(r->clusters, a, sizeof(a)));
+    ADD("%s available allocation units on disk", grouped(r->free_clusters, a, sizeof(a)));
+#undef ADD
+
+    *count = n;
+    return lines;
+}
+
+void log_free(char **lines, unsigned count)
+{
+    for(unsigned i = 0; lines && i < count; i++) free(lines[i]);
+
+    free(lines);
+}
+
+bool log_save(const scan_job *job, char *path, size_t size)
+{
+    // The root of the drive DOS64 started from, as MS-DOS ScanDisk saved its log on C:.
+    const char *comspec = getenv("COMSPEC");
+    char        drive   = comspec && isalpha((unsigned char)comspec[0]) && comspec[1] == ':'
+                              ? (char)toupper((unsigned char)comspec[0])
+                              : 'C';
+
+    snprintf(path, size, "%c:\\SCANDISK.LOG", drive);
+
+    unsigned count;
+    char   **lines = log_lines(job, &count);
+    FILE    *file  = lines ? fopen(path, "w") : NULL;
+    bool     ok    = file != NULL;
+
+    for(unsigned i = 0; ok && i < count; i++) ok = fprintf(file, "%s\n", lines[i]) >= 0;
+
+    if(file && fclose(file) != 0) ok = false;
+
+    log_free(lines, count);
+    return ok;
+}
+
 // ----- The report, when the output is not the console
 
 static void summary(const fs_check_report *r)
@@ -225,6 +320,9 @@ static int report_scan(scan_job *job, const scan_options *options)
         if(fs_surface_open(&job->device, &state.surface) == FS_OK)
         {
             surface_read(job, &state, 2, state.surface.clusters);
+            job->surface_scanned  = true;
+            job->surface_clusters = state.surface.clusters;
+            job->surface_bad      = state.bad_found;
             printf("  Surface scan ................ %s\n", state.bad_found ? "bad clusters found" : "OK");
 
             if(state.bad_found) printf("      %u clusters cannot be read\n", state.bad_found);

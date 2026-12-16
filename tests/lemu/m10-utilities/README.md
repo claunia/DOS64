@@ -64,8 +64,9 @@ AUX, which is COM1.
     whether to scan the surface; `Y` opens the Surface Scan window, whose map of the clusters turns yellow as it is
     read, beside the counts of clusters, examined and bad, and the legend. It then says it found 3 problems, which it
     cannot repair yet, in red; View Log lists `The volume has FAT copies that differ`, `D:\S?B has a character DOS
-    forbids in its short name` and the lost clusters, with the totals; Exit puts the screen back. With the output
-    redirected, `SCANDISK E: /SURFACE /NOSUMMARY > C:\SD.TXT` writes a report instead: every area OK, the surface
+    forbids in its short name` and the lost clusters, with the totals; its Save Log button writes the log to
+    `C:\SCANDISK.LOG`, which `TYPE` shows; Exit puts the screen back. With the output redirected,
+    `SCANDISK E: /SURFACE /NOSUMMARY > C:\SD.TXT` writes a report instead: every area OK, the surface
     scan OK, and `ScanDisk found no problems on drive E:.` Unit tests check much more (`FsCheck`), including the
     images Linux's tools make.
 12. **The text-mode interface.** `C:\TESTS\TUIDEMO` fills the screen with a menu bar, a blue desktop and a cyan status

@@ -49,6 +49,8 @@ typedef struct
     fs_check_report report;
     char           *lines[FS_AREA_COUNT][MAX_LISTED];  ///< The problems of each area, from malloc.
     unsigned        listed[FS_AREA_COUNT];
+    bool            surface_scanned;  ///< The surface scan ran to its end, with these.
+    uint32_t        surface_clusters, surface_bad;
 } scan_job;
 
 extern const char *const area_names[FS_AREA_COUNT];
@@ -62,6 +64,13 @@ void job_problem(void *context, fs_check_area area, const char *path, const char
 
 /** @p value with thousands separators. */
 const char *grouped(unsigned long long value, char *text, size_t size);
+
+/** The log of a check: its lines, from malloc, each freed with the array by log_free(). */
+char **log_lines(const scan_job *job, unsigned *count);
+void   log_free(char **lines, unsigned count);
+
+/** Writes the log to SCANDISK.LOG in the root of the drive DOS64 started from; its path goes to @p path. */
+bool log_save(const scan_job *job, char *path, size_t size);
 
 /** What a surface scan found, and how far it is. */
 typedef struct

@@ -454,7 +454,10 @@ static int surface_scan(ui *u)
         u->job->report.errors++;
     }
 
-    u->state[SURFACE_AREA] = 2;
+    u->state[SURFACE_AREA]   = 2;
+    u->job->surface_scanned  = !result;
+    u->job->surface_clusters = state.surface.clusters;
+    u->job->surface_bad      = state.bad_found;
     free(blocks);
     fs_surface_close(&u->job->device, &state.surface);
     return result;
@@ -464,55 +467,33 @@ static int surface_scan(ui *u)
 
 static void view_log(ui *u)
 {
-    fs_check_report *r = &u->job->report;
-    char           **lines;
-    unsigned         count = 0, capacity = 16 + FS_AREA_COUNT * (MAX_LISTED + 1);
-    char             text[160], a[32], b[32];
-
-    lines = calloc(capacity, sizeof(char *));
+    unsigned count;
+    char   **lines = log_lines(u->job, &count);
 
     if(!lines) return;
 
-#define ADD(...)                                            \
-    do                                                      \
-    {                                                       \
-        snprintf(text, sizeof(text), __VA_ARGS__);          \
-        if(count < capacity) lines[count++] = strdup(text); \
-    } while(0)
-
-    ADD("ScanDisk checked drive %c:, %s %s", u->job->letter, r->type, r->label);
-
-    for(int area = 0; area < FS_AREA_COUNT; area++)
-    {
-        ADD("%s: %s", area_names[area], r->area_errors[area] ? "problems found" : "no problems found");
-
-        for(unsigned i = 0; i < u->job->listed[area]; i++) ADD("   %s", u->job->lines[area][i]);
-    }
-
-    ADD("%s bytes total disk space", grouped(r->clusters * r->cluster_size, a, sizeof(a)));
-    ADD("%s bytes in %s user files", grouped(r->file_clusters * r->cluster_size, a, sizeof(a)),
-        grouped(r->files, b, sizeof(b)));
-    ADD("%s bytes in %s directories", grouped(r->directory_clusters * r->cluster_size, a, sizeof(a)),
-        grouped(r->directories, b, sizeof(b)));
-    ADD("%s bytes available on disk", grouped(r->free_clusters * r->cluster_size, a, sizeof(a)));
-#undef ADD
-
-    tui_control controls[2] = {0};
+    tui_control controls[3] = {0};
 
     controls[0]            = (tui_control){.kind = TUI_LIST, .column = 1, .width = 70, .height = 14};
     controls[0].items      = (const char *const *)lines;
     controls[0].count      = count;
-    controls[1]            = (tui_control){.kind = TUI_BUTTON, .row = 15, .column = 31, .label = "OK", .id = 1};
+    controls[1]            = (tui_control){.kind = TUI_BUTTON, .row = 15, .column = 22, .label = "OK", .id = 1};
     controls[1].is_default = controls[1].is_cancel = true;
+    controls[2] = (tui_control){.kind = TUI_BUTTON, .row = 15, .column = 36, .label = "&Save Log", .id = 2};
 
     tui_dialog dialog = {
-        .title = "ScanDisk Log", .row = -1, .column = -1, .rows = 19, .columns = 74, .controls = controls, .count = 2};
+        .title = "ScanDisk Log", .row = -1, .column = -1, .rows = 19, .columns = 74, .controls = controls, .count = 3};
 
-    tui_dialog_run(&u->screen, &dialog);
+    if(tui_dialog_run(&u->screen, &dialog) == 2)
+    {
+        char path[32], text[96];
+        bool saved = log_save(u->job, path, sizeof(path));
 
-    for(unsigned i = 0; i < count; i++) free(lines[i]);
+        snprintf(text, sizeof(text), saved ? "ScanDisk saved the log as %s." : "ScanDisk could not write %s.", path);
+        tui_message(&u->screen, "ScanDisk", text, "OK", !saved);
+    }
 
-    free(lines);
+    log_free(lines, count);
 }
 
 int screen_scan(scan_job *job, const scan_options *options)
