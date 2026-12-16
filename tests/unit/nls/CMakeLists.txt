@@ -20,9 +20,11 @@
 # Unit tests for lib/nls.
 
 dos64_add_unit_test(nls_tests SOURCES nls_tests.cpp console_tests.cpp country_tests.cpp dbcs_tests.cpp
+                    font_tests.cpp
                     LIBRARIES dos64_nls)
 
-# The country and DBCS tests read the COUNTRY.SYS and DBCS.SYS the build makes.
-add_dependencies(nls_tests dos64_country_sys dos64_dbcs_sys)
+# The country, DBCS and font tests read the COUNTRY.SYS, DBCS.SYS and DBCSFONT.SYS the build makes.
+add_dependencies(nls_tests dos64_country_sys dos64_dbcs_sys dos64_dbcs_font)
 target_compile_definitions(nls_tests PRIVATE "DOS64_COUNTRY_SYS=\"${DOS64_COUNTRY_SYS}\""
-                                             "DOS64_DBCS_SYS=\"${DOS64_DBCS_SYS}\"")
+                                             "DOS64_DBCS_SYS=\"${DOS64_DBCS_SYS}\""
+                                             "DOS64_DBCS_FONT=\"${DOS64_DBCS_FONT}\"")

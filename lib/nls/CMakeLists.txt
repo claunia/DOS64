@@ -19,7 +19,7 @@
 #
 # lib/nls: code pages, Unicode and case folding, and country data.
 
-add_library(dos64_nls STATIC src/codepages.c src/console.c src/country.c src/dbcs.c src/nls.c)
+add_library(dos64_nls STATIC src/codepages.c src/console.c src/country.c src/dbcs.c src/font.c src/nls.c)
 target_include_directories(dos64_nls PUBLIC include)
 
 if(NOT DOS64_HOST)
@@ -50,7 +50,20 @@ add_custom_command(OUTPUT "${DOS64_DBCS_SYS}"
     VERBATIM)
 add_custom_target(dos64_dbcs_sys DEPENDS "${DOS64_DBCS_SYS}")
 
+# DBCSFONT.SYS: the console's glyphs for the double-byte code pages (nls_font), from GNU Unifont (D056).
+set(DOS64_DBCS_FONT "${CMAKE_CURRENT_BINARY_DIR}/DBCSFONT.SYS" CACHE INTERNAL "")
+set(unifont "${PROJECT_SOURCE_DIR}/third_party/unifont")
+
+add_custom_command(OUTPUT "${DOS64_DBCS_FONT}"
+    COMMAND "${DOS64_PYTHON}" "${tools}/gen_dbcs_font.py" --unifont "${unifont}" --output "${DOS64_DBCS_FONT}"
+    DEPENDS "${tools}/gen_dbcs_font.py" "${tools}/codepages.py" "${unifont}/unifont-dbcs.hex"
+            "${unifont}/unifont_jp-932.hex"
+    COMMENT "Generating DBCSFONT.SYS"
+    VERBATIM)
+add_custom_target(dos64_dbcs_font DEPENDS "${DOS64_DBCS_FONT}")
+
 if(COMMAND dos64_stage_file)
     dos64_stage_file(FILE "${DOS64_COUNTRY_SYS}" DESTINATION DOS64/COUNTRY.SYS DEPENDS dos64_country_sys)
     dos64_stage_file(FILE "${DOS64_DBCS_SYS}" DESTINATION DOS64/DBCS.SYS DEPENDS dos64_dbcs_sys)
+    dos64_stage_file(FILE "${DOS64_DBCS_FONT}" DESTINATION DOS64/DBCSFONT.SYS DEPENDS dos64_dbcs_font)
 endif()
