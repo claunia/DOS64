@@ -105,6 +105,10 @@ extern "C"
     int64_t        dos64_console_flush(void);
     /** The colours of console text: sets them, or with -1 only asks; returns the old ones. */
     int64_t        dos64_console_attribute(int attribute);
+    /** The lock keys (DOS64_KEY_*): sets them, or with -1 only asks; returns the shift state. */
+    int64_t        dos64_keyboard_state(int locks);
+    /** Puts a key (scan code << 8 | character) in the type-ahead buffer as if it had been typed. */
+    int64_t        dos64_keyboard_stuff(unsigned key);
     /** Opens a file with DOS64_OPEN_* flags; returns a handle. */
     int64_t        dos64_open(const char *path, unsigned flags, unsigned attributes);
     /** Creates or truncates a file, opened to read and write; returns a handle. */
