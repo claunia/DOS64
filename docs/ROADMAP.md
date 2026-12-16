@@ -307,7 +307,7 @@ procedure in [FreeDOS-based programs](#freedos-based-programs). This applies to 
 - [ ] `XCOPY`: `/Z` resumes a copy that was cut off, as Windows NT's restartable mode does; it only shows how far
       each file is for now
 - [x] `DELTREE`
-- [ ] `MORE`: a filter and with files, the console's height, and Windows NT's `/E`, `/C`, `/P`, `/S`, `/Tn` and `+n`
+- [x] `MORE`: a filter and with files, the console's height, and Windows NT's `/E`, `/C`, `/P`, `/S`, `/Tn` and `+n`
 - [x] `FIND`: `/V`, `/C`, `/N`, `/I`, DR-DOS's `/F` and `/S`, several files, wildcards and long names
 - [x] `SORT`: `/R`, `/+n`, a collating order, large inputs, and Windows NT's input file, `/O`, `/L C`, `/M`, `/T` and
       `/REC`

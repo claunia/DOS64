@@ -373,3 +373,22 @@ Uses the tree of the XCOPY section. Make `C:\R` with `SUB`, copy `RO.TXT` to `C:
    those two.
 7. `FC A.TXT` says `FC: Insufficient number of file specifications`, `FC A.TXT NONE.TXT` that it cannot open
    `NONE.TXT`, and `FC /Z A.TXT B.TXT` `FC: Invalid switch - /Z`; each gives 2.
+
+## MORE
+
+1. Copy to C: `NUM.TXT`, 60 lines `line 1` to `line 60` where line 5 is 80 `X`s, line 6 is 100 `Y`s, line 7 is
+   `tab`, a tab, `here`, a tab, `end`, and lines 10 to 13 are empty; `FF.TXT` with `page1 a`, `page1 b`, then a form
+   feed before `page2 a` and `page2 b`; and `SHORT.TXT` with two lines.
+2. `TYPE NUM.TXT | MORE` fills the screen to `line 23` with `-- More --` on its last row: the 80 `X`s take one row,
+   the `Y`s two, and the tabs stop every 8 columns. Enter shows one more line, `=` shows `-- Line: 24 --` until a key
+   is pressed, and Space shows the next page, to `line 48`. `P`, `3` and Enter show three more lines, to `line 51`;
+   `S`, `5` and Enter show `line 52`, skip five lines and show `line 58` to `line 60`, back at the prompt.
+3. `MORE /E /C /T4 NUM.TXT FF.TXT` clears the screen, shows the tabs every 4 columns and `-- More (nn%) --`; `F`
+   goes on with `FF.TXT` on a cleared screen, where the form feed shows as a character. `MORE /P FF.TXT` stops after
+   `page1 b` instead. `Q` at the prompt, or Ctrl-C, ends MORE.
+4. `MORE /S +8 NUM.TXT SHORT.TXT > AUX` copies `line 9`, one empty line, `line 14` to `line 60` and `SHORT.TXT` to
+   AUX without stopping, as its output is not the console. `MORE < SHORT.TXT` shows the two lines and no prompt.
+5. With the console in 50 rows (`MODE CON LINES=50`, or a program calling `dos64_video_text_rows(50)`),
+   `TYPE NUM.TXT | MORE /E` fills 49 rows before the prompt.
+6. `DIR | MORE` stops after each screen of a long listing, such as `DIR /S C:\ | MORE`. `MORE /X` says
+   `MORE: Invalid switch - /X`, and `MORE NOFILE.TXT` `Cannot access file NOFILE.TXT`.
