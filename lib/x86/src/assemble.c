@@ -1251,7 +1251,7 @@ static void try_candidate(search *s, const candidate *c)
         if(s->mode != 64 && opsize == 64) continue;
         if(s->mode == 64 && strstr(flags, "f64") && opsize != 64) continue;
         if(s->mode == 64 && strstr(flags, "d64") && opsize == 32) continue;
-        if(rex_w == 1 && opsize != 64) continue;
+        if(rex_w == 1 && opsize != 64 && !c->vex) continue;
         if(rex_w == 0 && opsize == 64) continue;
 
         // An SSE form with a 66 prefix has no operand size of its own, nor have VEX instructions 16-bit ones.

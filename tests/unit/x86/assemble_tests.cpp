@@ -137,6 +137,11 @@ TEST(X86Assemble, Avx)
     EXPECT_EQ(round_trip(64, "VINSERTF128 YMM1,YMM2,XMM3,01"), "VINSERTF128 YMM1,YMM2,XMM3,01");
     EXPECT_EQ(round_trip(64, "PBLENDVB XMM1,XMM2,XMM0"), "PBLENDVB XMM1,XMM2,XMM0");
 
+    // VEX.W chooses forms outside 64-bit code too.
+    EXPECT_EQ(assemble(32, "VPSRLVQ XMM1,XMM2,XMM3"), (std::vector<uint8_t>{0xC4, 0xE2, 0xE9, 0x45, 0xCB}));
+    EXPECT_EQ(round_trip(32, "VPSRLVQ XMM1,XMM2,XMM3"), "VPSRLVQ XMM1,XMM2,XMM3");
+    EXPECT_EQ(round_trip(32, "VPERMQ YMM1,YMM2,1B"), "VPERMQ YMM1,YMM2,1B");
+
     // YMM registers need VEX.
     EXPECT_TRUE(assemble(64, "ADDPS YMM0,YMM1").empty());
 }

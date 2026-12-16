@@ -55,6 +55,7 @@ typedef struct
     int  vex_map;  ///< 1: 0F, 2: 0F 38, 3: 0F 3A.
     int  vvvv;     ///< VEX.vvvv's register.
     bool vex_l;    ///< VEX.L: 256-bit vectors.
+    bool vex_w;    ///< VEX.W, which outside 64-bit code chooses forms without making operands 64-bit.
 
     uint64_t next_ip;  ///< Where the next instruction starts, once the length is known: RIP-relative operands and
                        ///< relative targets count from there.
@@ -736,6 +737,7 @@ static bool look_up(decoder *d, entry *e, bool *fpu)
         d->vex_map = map;
         d->vvvv    = (~b2 >> 3) & (d->mode == 64 ? 15 : 7);
         d->vex_l   = b2 >> 2 & 1;
+        d->vex_w   = w;
 
         if(d->mode == 64) d->rex = (uint8_t)(0x40 | w << 3 | r << 2 | x << 1 | b);
 
@@ -933,7 +935,7 @@ static void decode_pass(const uint8_t *code, size_t size, uint64_t address, int 
     if(ok && d.has_modrm && (d.modrm >> 6) == 3 && memory_only(e.operands)) ok = false;
 
     // w1: an instruction that VEX.W must be set for.
-    if(ok && d.vex && has_flag(&e, "w1") && !(d.rex & 8)) ok = false;
+    if(ok && d.vex && has_flag(&e, "w1") && !d.vex_w) ok = false;
 
     // VEX.vvvv must be 1111 (no register) where the instruction has no operand there.
     if(ok && d.vex && d.vvvv && !strchr(e.operands, 'H') && !strchr(e.operands, 'B')) ok = false;
@@ -972,7 +974,7 @@ static void decode_pass(const uint8_t *code, size_t size, uint64_t address, int 
 
     if(caret)
     {
-        if(d.rex & 8)
+        if(d.rex & 8 || d.vex_w)
             memmove(name, caret + 1, strlen(caret + 1) + 1);
         else
             *caret = '\0';
