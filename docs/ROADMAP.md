@@ -368,8 +368,9 @@ procedure in [FreeDOS-based programs](#freedos-based-programs). This applies to 
 - [ ] `DEBUG`: 16-bit mode through the VDM CPU core (after M12)
 - [x] `DEBUG`: the rest of SSE3 to SSE4.2, and AVX and AVX2 (VEX), in the disassembler and the assembler, with AES,
       PCLMULQDQ, SHA, FMA, F16C, BMI1 and BMI2
-- [ ] `DEBUG`: the AVX2 gathers (VSIB addressing), AMD's FMA4 and XOP, AVX-512 (EVEX), APX (REX2) and the newest
-      instructions (CMPccXADD, AVX-IFMA, AMX), in the disassembler and the assembler
+- [x] `DEBUG`: the AVX2 gathers (VSIB addressing), in the disassembler and the assembler
+- [ ] `DEBUG`: AMD's FMA4 and XOP, AVX-512 (EVEX), APX (REX2) and the newest instructions (CMPccXADD, AVX-IFMA, AMX), in
+      the disassembler and the assembler
 - [x] `SUBST`: SUBST drives in the kernel, seen by every program, refused by the disk utilities (D044)
 - [x] `REPLACE`
 - [x] `CHOICE`

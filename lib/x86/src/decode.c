@@ -56,6 +56,7 @@ typedef struct
     int  vvvv;     ///< VEX.vvvv's register.
     bool vex_l;    ///< VEX.L: 256-bit vectors.
     bool vex_w;    ///< VEX.W, which outside 64-bit code chooses forms without making operands 64-bit.
+    int  vsib;     ///< While a VSIB operand is written: its index vector's bytes, 16 or 32.
 
     uint64_t next_ip;  ///< Where the next instruction starts, once the length is known: RIP-relative operands and
                        ///< relative targets count from there.
@@ -156,6 +157,7 @@ static int size_of(const decoder *d, const char *letters)
     if(!strcmp(letters, "d") || !strcmp(letters, "ss")) return 4;
     if(!strcmp(letters, "q") || !strcmp(letters, "sd")) return 8;
     if(!strcmp(letters, "x")) return d->vex_l ? 32 : 16;
+    if(!strcmp(letters, "xq")) return d->vex_l && d->vex_w ? 32 : 16;
     if(!strcmp(letters, "dq")) return 16;
     if(!strcmp(letters, "qq")) return 32;
     if(!strcmp(letters, "db")) return 1;  // A 32-bit register, or a byte of memory.
@@ -336,7 +338,17 @@ static void put_memory(decoder *d, out_text *o, int bytes, bool show_size, x86_i
             written = true;
         }
 
-        if(index != 4)
+        if(d->vsib)
+        {
+            // VSIB: the index is a vector of them, and is always there.
+            put(o, "%s%s%d", written ? "+" : "", vector_name(d->vsib), index);
+            m->present = false;
+
+            if(scale > 1) put(o, "*%d", scale);
+
+            written = true;
+        }
+        else if(index != 4)
         {
             put(o, "%s%s", written ? "+" : "", names[index]);
             m->index = (int8_t)index;
@@ -476,7 +488,7 @@ static bool needs_modrm(const char *operands)
         for(unsigned i = 0; i < sizeof(fixed) / sizeof(fixed[0]); i++)
             if(!strcmp(token, fixed[i])) is_fixed = true;
 
-        if(!is_fixed && strchr("EGMRSCDVWUPQN", token[0])) return true;
+        if(!is_fixed && strchr("EGMRSCDVWUPQNK", token[0])) return true;
     }
 
     return false;
@@ -492,7 +504,7 @@ static bool memory_only(const char *operands)
     for(char *token = strtok(copy, ","); token; token = strtok(NULL, ","))
     {
         if(!strncmp(token, "FAR ", 4)) token += 4;
-        if(token[0] == 'M') return true;
+        if(token[0] == 'M' || token[0] == 'K') return true;
     }
 
     return false;
@@ -572,6 +584,19 @@ static void put_operand(decoder *d, out_text *o, const char *op, int other_size,
             return;
         case 'M':
             put_memory(d, o, bytes, bytes && bytes != other_size, out);
+            return;
+        case 'K':
+            // VSIB memory, with dword (Kd) or qword (Kq) indices: the elements are dwords without VEX.W, qwords with
+            // it, and dword indices of qwords fill only an XMM register.
+            if(!d->has_sib || d->address_size == 16)
+            {
+                d->failed = true;
+                return;
+            }
+
+            d->vsib = op[1] == 'd' && d->vex_w ? 16 : d->vex_l ? 32 : 16;
+            put_memory(d, o, d->vex_w ? 8 : 4, true, out);
+            d->vsib = 0;
             return;
         case 'G':
             put(o, "%s", gpr(d, modrm_reg(d), bytes));

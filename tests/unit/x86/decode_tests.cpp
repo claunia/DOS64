@@ -164,6 +164,40 @@ TEST(X86Decode, Sse4AndAvx)
     EXPECT_FALSE(decode(64, {0xC4, 0xE3, 0x7D, 0x00, 0xCA, 0x1B}).valid);
 }
 
+TEST(X86Decode, Gathers)
+{
+    // The bytes and text of llvm-mc and llvm-objdump.
+    const Case cases[] = {
+        {64,       {0xC4, 0xE2, 0x6D, 0x90, 0x04, 0x88},   "VPGATHERDD YMM0,DWORD PTR [RAX+YMM1*4],YMM2"},
+        {64,       {0xC4, 0xE2, 0xED, 0x90, 0x04, 0xC8},   "VPGATHERDQ YMM0,QWORD PTR [RAX+XMM1*8],YMM2"},
+        {64,       {0xC4, 0xE2, 0x6D, 0x91, 0x04, 0x88},   "VPGATHERQD XMM0,DWORD PTR [RAX+YMM1*4],XMM2"},
+        {64,       {0xC4, 0xE2, 0xE9, 0x91, 0x04, 0xC8},   "VPGATHERQQ XMM0,QWORD PTR [RAX+XMM1*8],XMM2"},
+        {64, {0xC4, 0x82, 0x59, 0x92, 0x5C, 0x88, 0x10}, "VGATHERDPS XMM3,DWORD PTR [R8+XMM9*4+10],XMM4"},
+        {64,       {0xC4, 0xA2, 0x5D, 0x93, 0x1C, 0xA3},  "VGATHERQPS XMM3,DWORD PTR [RBX+YMM12*4],XMM4"},
+        {64,       {0xC4, 0x62, 0x0D, 0x92, 0x2C, 0x24},   "VGATHERDPS YMM13,DWORD PTR [RSP+YMM4],YMM14"},
+        {32,       {0xC4, 0xE2, 0xED, 0x91, 0x04, 0xC8},   "VPGATHERQQ YMM0,QWORD PTR [EAX+YMM1*8],YMM2"},
+    };
+
+    for(const Case &c : cases)
+    {
+        x86_instruction in = decode(c.mode, c.bytes);
+
+        EXPECT_TRUE(in.valid) << c.text;
+        EXPECT_EQ(in.length, c.bytes.size()) << c.text;
+        EXPECT_EQ(squeeze(in.text), c.text);
+    }
+
+    // Without a base: a 32-bit displacement.
+    x86_instruction in = decode(64, {0xC4, 0x62, 0x0D, 0x92, 0x2C, 0x65, 0x00, 0x10, 0x00, 0x00});
+
+    EXPECT_EQ(in.length, 10);
+    EXPECT_EQ(squeeze(in.text), "VGATHERDPS YMM13,DWORD PTR [YMM4*2+00001000],YMM14");
+
+    // VSIB needs a SIB byte and memory.
+    EXPECT_FALSE(decode(64, {0xC4, 0xE2, 0x6D, 0x90, 0x00}).valid);
+    EXPECT_FALSE(decode(64, {0xC4, 0xE2, 0x6D, 0x90, 0xC1}).valid);
+}
+
 TEST(X86Decode, InvalidAndCutShort)
 {
     // Not in 64-bit code, a register LEA, an F3 on an MMX opcode, and an instruction cut short: one byte, a DB.

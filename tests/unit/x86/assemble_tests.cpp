@@ -137,6 +137,21 @@ TEST(X86Assemble, Avx)
     EXPECT_EQ(round_trip(64, "VINSERTF128 YMM1,YMM2,XMM3,01"), "VINSERTF128 YMM1,YMM2,XMM3,01");
     EXPECT_EQ(round_trip(64, "PBLENDVB XMM1,XMM2,XMM0"), "PBLENDVB XMM1,XMM2,XMM0");
 
+    // VSIB: the index vector's size and VEX.W choose the form.
+    EXPECT_EQ(assemble(64, "VPGATHERDD YMM0,DWORD PTR [RAX+YMM1*4],YMM2"),
+              (std::vector<uint8_t>{0xC4, 0xE2, 0x6D, 0x90, 0x04, 0x88}));
+    EXPECT_EQ(assemble(64, "VPGATHERQD XMM0,[RAX+YMM1*4],XMM2"),
+              (std::vector<uint8_t>{0xC4, 0xE2, 0x6D, 0x91, 0x04, 0x88}));
+    EXPECT_EQ(assemble(64, "VGATHERDPD YMM3,[RBX+XMM9*8],YMM4"),
+              (std::vector<uint8_t>{0xC4, 0xA2, 0xDD, 0x92, 0x1C, 0xCB}));
+    EXPECT_EQ(assemble(64, "VGATHERDPS YMM13,[R13+YMM4*8-80],YMM14"),
+              (std::vector<uint8_t>{0xC4, 0x42, 0x0D, 0x92, 0x6C, 0xE5, 0x80}));
+    EXPECT_EQ(round_trip(32, "VGATHERDPD XMM3,QWORD PTR [EBX+XMM7*8],XMM4"),
+              "VGATHERDPD XMM3,QWORD PTR [EBX+XMM7*8],XMM4");
+    EXPECT_TRUE(assemble(64, "VPGATHERDQ YMM0,[RAX+YMM1*8],YMM2").empty());
+    EXPECT_TRUE(assemble(64, "VPGATHERDD YMM0,[RAX+RBX],YMM2").empty());
+    EXPECT_TRUE(assemble(64, "VMOVDQU XMM0,[RAX+XMM1]").empty());
+
     // VEX.W chooses forms outside 64-bit code too.
     EXPECT_EQ(assemble(32, "VPSRLVQ XMM1,XMM2,XMM3"), (std::vector<uint8_t>{0xC4, 0xE2, 0xE9, 0x45, 0xCB}));
     EXPECT_EQ(round_trip(32, "VPSRLVQ XMM1,XMM2,XMM3"), "VPSRLVQ XMM1,XMM2,XMM3");

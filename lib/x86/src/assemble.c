@@ -71,6 +71,7 @@ typedef struct
     int     mem_size;            ///< From BYTE PTR and the like, 0 when not given.
     int     segment;             ///< -1 for none.
     int     base, index, scale;  ///< -1 for none; 16 for RIP.
+    int     index_size;          ///< 16 or 32 when the index is a vector register (VSIB), 0 otherwise.
     int     address_size;        ///< 0 when only a displacement.
     bool    has_displacement;
     int64_t displacement;
@@ -219,6 +220,15 @@ static bool parse_address(char *text, operand *o)
 
         if(!strcmp(p, "RIP") && sign > 0)
             o->base = 16;
+        else if(parse_register(p, &r) && r.cls == CLASS_XMM && sign > 0)
+        {
+            // A vector of indices (VSIB), whether or not a base came first.
+            if(o->index >= 0) return false;
+
+            o->index      = r.number;
+            o->index_size = r.size;
+            o->scale      = scale;
+        }
         else if(parse_register(p, &r) && r.cls == CLASS_GPR && r.size >= 2 && sign > 0)
         {
             int size = r.size == 2 ? 16 : r.size == 4 ? 32 : 64;
@@ -409,6 +419,8 @@ typedef struct
     int      vex_pp;   ///< 0 none, 1 66, 2 F3, 3 F2.
     int      vex_l;    ///< -1 until an operand says, 0 for 128 bits, 1 for 256.
     int      vvvv;     ///< VEX.vvvv's register, 0 for none.
+    bool     w;        ///< VEX.W, known from the name or the table before the operands are matched.
+    bool     vsib;     ///< The memory operand takes a vector of indices.
     uint8_t  immediate[16];
     int      immediate_length;
     bool     relative;  ///< The immediate is a jump: computed from the target once the length is known.
@@ -423,6 +435,7 @@ static int size_letters(const encoding *e, const char *letters)
     if(!strcmp(letters, "d") || !strcmp(letters, "ss")) return 4;
     if(!strcmp(letters, "q") || !strcmp(letters, "sd")) return 8;
     if(!strcmp(letters, "x")) return e->vex_l == 1 ? 32 : 16;
+    if(!strcmp(letters, "xq")) return e->vex_l == 1 && e->w ? 32 : 16;
     if(!strcmp(letters, "dq")) return 16;
     if(!strcmp(letters, "qq")) return 32;
     if(!strcmp(letters, "db")) return 1;
@@ -488,6 +501,11 @@ static bool use_register(encoding *e, const operand *o, int where)
 static bool use_memory(encoding *e, const operand *o)
 {
     int address_size = o->address_size;
+
+    // Vector indices go only with VSIB, which takes them only, with 32- or 64-bit addressing.
+    if((o->index_size != 0) != e->vsib) return false;
+    if(e->vsib && !address_size) address_size = e->mode == 64 ? 64 : 32;
+    if(e->vsib && address_size == 16) return false;
 
     e->has_modrm = true;
     e->segment   = o->segment;
@@ -623,7 +641,7 @@ static bool use_memory(encoding *e, const operand *o)
 
     int base = o->base, index = o->index;
 
-    if(index == 4) return false;  // RSP cannot be an index.
+    if(index == 4 && !e->vsib) return false;  // RSP cannot be an index.
 
     if(base >= 8) e->rex |= 1;
     if(index >= 8) e->rex |= 2;
@@ -688,7 +706,8 @@ static bool vector_size(encoding *e, const operand *o, const char *letters)
 {
     if(o->kind != OPERAND_REGISTER || o->cls != CLASS_XMM) return false;
 
-    if(!strcmp(letters, "x"))
+    // xq: by VEX.L with VEX.W, an XMM register without it.
+    if(!strcmp(letters, "x") || (!strcmp(letters, "xq") && e->w))
     {
         int l = o->size == 32;
 
@@ -779,6 +798,29 @@ static bool match(encoding *e, const char *spec, const operand *o, const operand
             return memory_ok && use_memory(e, o);
         case 'M':
             return memory_ok && use_memory(e, o);
+        case 'K':
+        {
+            // VSIB: dword (Kd) or qword (Kq) indices of dwords, or of qwords with VEX.W; dword indices of qwords fill
+            // only an XMM register, other indices set VEX.L.
+            if(o->kind != OPERAND_MEMORY || o->far || !o->index_size) return false;
+            if(o->mem_size && o->mem_size != (e->w ? 8 : 4)) return false;
+
+            if(letters[0] == 'd' && e->w)
+            {
+                if(o->index_size != 16) return false;
+            }
+            else
+            {
+                int l = o->index_size == 32;
+
+                if(e->vex_l >= 0 && e->vex_l != l) return false;
+
+                e->vex_l = l;
+            }
+
+            e->vsib = true;
+            return use_memory(e, o);
+        }
         case 'G':
             return o->kind == OPERAND_REGISTER && o->cls == CLASS_GPR && o->size == bytes && use_register(e, o, 0);
         case 'R':
@@ -1274,6 +1316,7 @@ static void try_candidate(search *s, const candidate *c)
             e.prefixes[e.prefix_count++] = (uint8_t)c->prefix;
 
         e.vex_l = -1;
+        e.w     = rex_w == 1 || (c->vex && strstr(flags, "w1"));
 
         if(c->modrm >= 0)
         {
