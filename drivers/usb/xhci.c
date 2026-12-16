@@ -102,6 +102,7 @@
 #define TRB_CONFIGURE_EP   12
 #define TRB_EVALUATE       13
 #define TRB_RESET_EP       14
+#define TRB_STOP_EP        15
 #define TRB_SET_DEQUEUE    16
 #define TRB_TRANSFER_EVENT 32
 #define TRB_COMMAND_EVENT  33
@@ -147,6 +148,7 @@ typedef struct
     volatile uint32_t code;
     volatile uint32_t short_residual;
     volatile uint64_t last;
+    bool              timeouts_logged;  ///< A timed-out transfer was logged: the next ones are not.
 
     // Its bounce buffer.
     uint8_t *buffer;
@@ -666,10 +668,36 @@ static bool configure_endpoint(usb_device *d, const usb_endpoint *e)
 
 // ----- Transfers
 
-/** Waits for an endpoint's transfer; the bytes it moved of @p length, or -1, or -2 on a timeout. */
-static int finish(usb_device *d, endpoint *ep, uint32_t length, uint32_t timeout)
+/**
+ * After a transfer timed out: stops the endpoint and moves its ring past the transfer's TRBs, as Linux does. A transfer
+ * left on the ring would stay ahead of every later one, and each of those would time out too.
+ */
+static void cancel_transfer(usb_device *d, endpoint *ep, uint32_t index)
 {
-    if(!wait_flag(&ep->done, timeout)) return -2;
+    xhci_controller *hc = of(d);
+
+    if(!ep->timeouts_logged)
+    {
+        klog("xhci", "%s: transfer on endpoint %u timed out, cancelled", d->name, index);
+        ep->timeouts_logged = true;
+    }
+
+    command(hc, 0, TRB_STOP_EP << 10 | index << 16 | (uint32_t)d->address << 24);
+
+    uint64_t dequeue = ep->ring.physical + ep->ring.enqueue * sizeof(trb);
+
+    command(hc, dequeue | ep->ring.cycle, TRB_SET_DEQUEUE << 10 | index << 16 | (uint32_t)d->address << 24);
+}
+
+/** Waits for an endpoint's transfer; the bytes it moved of @p length, or -1, or -2 on a timeout. */
+static int finish(usb_device *d, endpoint *ep, uint32_t index, uint32_t length, uint32_t timeout)
+{
+    if(!wait_flag(&ep->done, timeout))
+    {
+        if(!d->gone) cancel_transfer(d, ep, index);
+
+        return -2;
+    }
     if(d->gone || (ep->code != CC_SUCCESS && ep->code != CC_SHORT)) return -1;
 
     return (int)(length - (ep->short_residual < length ? ep->short_residual : length));
@@ -707,7 +735,7 @@ static int control(usb_device *d, const usb_setup *setup, void *data)
     enqueue(&ep->ring, 0, 0, TRB_STATUS << 10 | TRB_IOC | (length && in ? 0 : TRB_IN));
     doorbell(hc, d->address, 1);
 
-    int moved = finish(d, ep, length, 2000);
+    int moved = finish(d, ep, 1, length, 2000);
 
     if(moved == -1 && ep->code == CC_STALL) clear_halt(d, 0);
     if(moved > 0 && in) base_memcpy(data, ep->buffer, (size_t)moved);
@@ -739,7 +767,7 @@ static int transfer(usb_device *d, uint8_t address, void *data, uint32_t length,
         enqueue(&ep->ring, ep->buffer_physical, part, TRB_NORMAL << 10 | TRB_IOC | TRB_ISP);
         doorbell(hc, d->address, index);
 
-        int got = finish(d, ep, part, timeout);
+        int got = finish(d, ep, index, part, timeout);
 
         if(got < 0) return got;
         if(in) base_memcpy((uint8_t *)data + moved, ep->buffer, (size_t)got);
