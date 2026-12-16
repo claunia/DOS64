@@ -37,7 +37,7 @@
 #include "proc/process.h"
 #include "proc/syscalls.h"
 
-#define LINE_BYTES 512
+#define LINE_BYTES 1024  ///< 255 characters of three UTF-8 bytes each, at most.
 
 /** True when standard input is the console itself. */
 static bool input_is_console(void)
@@ -54,7 +54,7 @@ static int64_t sys_console_read(syscall_frame *frame)
     // Ctrl-C at the keyboard is a break in cooked mode, as with INT 21h functions 01h and 08h.
     if(input_is_console())
     {
-        int c = con_read_char(echo, !con_is_raw());
+        int c = con_read_char(echo, !con_is_raw(), con_is_utf8());
 
         if(c < 0) break_take(false);
 
@@ -107,7 +107,7 @@ static int64_t sys_console_line(syscall_frame *frame)
 
     if(input_is_console())
     {
-        n = con_read_line(line, room + 1);
+        n = con_read_line(line, room + 1, con_is_utf8());
 
         if(n < 0)
         {
@@ -148,11 +148,28 @@ static int64_t sys_console_mode(syscall_frame *frame)
     return was ? DOS64_CONSOLE_RAW : 0;
 }
 
+static int64_t sys_console_encoding(syscall_frame *frame)
+{
+    process *p   = process_current();
+    int64_t  old = p->console_codepage ? DOS64_CONSOLE_CODEPAGE : DOS64_CONSOLE_UTF8;
+    int64_t  set = (int64_t)SYSCALL_ARG0(frame);
+
+    if(set == DOS64_CONSOLE_UTF8 || set == DOS64_CONSOLE_CODEPAGE)
+    {
+        p->console_codepage = set == DOS64_CONSOLE_CODEPAGE;
+        con_set_utf8(!p->console_codepage);
+    }
+    else if(set >= 0)
+        return SYSCALL_ERROR(DOS64_E_INVALID_PARAMETER);
+
+    return old;
+}
+
 static int64_t sys_console_flush(syscall_frame *frame)
 {
     (void)frame;
 
-    keyboard_flush();
+    con_flush_input();
 
     return 0;
 }
@@ -212,4 +229,5 @@ void console_syscalls_init(void)
     syscall_register(DOS64_SYS_KEYBOARD_STATE, sys_keyboard_state);
     syscall_register(DOS64_SYS_KEYBOARD_STUFF, sys_keyboard_stuff);
     syscall_register(DOS64_SYS_KEYBOARD_TYPEMATIC, sys_keyboard_typematic);
+    syscall_register(DOS64_SYS_CONSOLE_ENCODING, sys_console_encoding);
 }

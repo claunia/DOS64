@@ -53,7 +53,7 @@ _Noreturn void session_run(void)
     {
         con_print("DOS64>");
 
-        int length = con_read_line(line, sizeof(line));
+        int length = con_read_line(line, sizeof(line), false);
 
         con_print("\n");
 

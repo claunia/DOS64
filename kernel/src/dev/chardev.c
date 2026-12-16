@@ -41,7 +41,7 @@
 #include "dev/serial.h"
 #include "dev/timer.h"
 
-#define LINE_SIZE 512
+#define LINE_SIZE 1024  ///< A line of 255 characters of three UTF-8 bytes each, at most.
 
 #define SYSCALL_NOT_READY  (-(int64_t)DOS64_E_NOT_READY)
 #define SYSCALL_ERROR_DATA (-(int64_t)DOS64_E_INVALID_DATA)
@@ -61,7 +61,7 @@ static int64_t con_read(const char_device *self, void *buffer, size_t length)
 
     if(con_is_raw())
     {
-        for(size_t i = 0; i < length; i++) out[i] = (uint8_t)con_read_char(false, false);
+        for(size_t i = 0; i < length; i++) out[i] = (uint8_t)con_read_char(false, false, con_is_utf8());
 
         return (int64_t)length;
     }
@@ -69,7 +69,7 @@ static int64_t con_read(const char_device *self, void *buffer, size_t length)
     // Cooked: a new line when the last one is used up, then as much of it as fits.
     if(line_at == line_length)
     {
-        int n = con_read_line(line, LINE_SIZE);
+        int n = con_read_line(line, LINE_SIZE, con_is_utf8());
 
         // Ctrl-C: an empty line; the break check after the syscall ends the program or calls its handler.
         if(n < 0)
@@ -96,7 +96,7 @@ static int64_t con_read(const char_device *self, void *buffer, size_t length)
 static int64_t con_write_bytes(const char_device *self, const void *buffer, size_t length)
 {
     (void)self;
-    con_write(buffer, length);
+    con_write_text(buffer, length);
 
     return (int64_t)length;
 }

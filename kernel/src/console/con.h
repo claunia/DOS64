@@ -22,6 +22,10 @@
  *
  * In cooked mode, the default, output expands tabs, stops while Ctrl+S or Pause is in effect and notices Ctrl+C, and
  * line input has the DOS editing keys. Raw mode passes characters through untouched, as after IOCTL sets raw mode.
+ *
+ * The screen and the keyboard work in the active code page. Programs that read and write UTF-8, as native ones do
+ * unless they ask otherwise (decision D053), go through con_write_text() and get typed characters as UTF-8; the
+ * kernel's own text goes to con_write() in the code page.
  */
 
 #ifndef DOS64_KERNEL_CONSOLE_CON_H
@@ -38,11 +42,31 @@ void con_init(void);
 void con_set_raw(bool raw);
 bool con_is_raw(void);
 
-/** Writes characters to the screen. In cooked mode tabs are expanded and Ctrl+S, Pause and Ctrl+C are obeyed. */
+/** The active code page, for showing UTF-8 and giving typed characters as UTF-8. */
+void con_set_codepage(uint16_t codepage);
+
+/** Whether the running program reads and writes UTF-8 (true) or code page bytes on CON. */
+void con_set_utf8(bool utf8);
+bool con_is_utf8(void);
+
+/**
+ * Writes what the running program writes to CON: UTF-8 shown in the code page, keeping a sequence cut short for the
+ * next write, unless it writes code page bytes.
+ */
+void con_write_text(const char *data, size_t length);
+
+/** Shows a sequence the last con_write_text() cut short, as code page bytes. */
+void con_flush_text(void);
+
+/** Writes code page characters to the screen. In cooked mode tabs are expanded and Ctrl+S, Pause and Ctrl+C are obeyed.
+ */
 void con_write(const char *data, size_t length);
 
 /** Same as con_write() for a C string. */
 void con_print(const char *text);
+
+/** Discards the keys waiting, and what is left of a character given as UTF-8. */
+void con_flush_input(void);
 
 /** True when a key is waiting. */
 bool con_key_waiting(void);
@@ -55,16 +79,18 @@ uint16_t con_read_key(void);
  * code on the next call, as on DOS.
  * @param echo Show the character.
  * @param check_break Treat Ctrl+C and Ctrl+Break as a break instead of returning them.
+ * @param utf8 Give a character of the code page as its UTF-8, a byte a call.
  * @return The character, or -1 when a break was taken.
  */
-int con_read_char(bool echo, bool check_break);
+int con_read_char(bool echo, bool check_break, bool utf8);
 
 /**
- * Reads a line with the DOS editing keys, like INT 21h function 0Ah, at most @p size - 1 characters, which are
- * stored with a terminating carriage return (and no zero). The previous line is the template for F1, F3 and Delete.
- * @return The number of characters typed, without the carriage return, or -1 when Ctrl+C or Ctrl+Break was pressed.
+ * Reads a line with the DOS editing keys, like INT 21h function 0Ah, at most @p size - 1 bytes, which are stored with
+ * a terminating carriage return (and no zero). The previous line is the template for F1, F3 and Delete. The line is
+ * edited in the code page, a cell a character, and given in UTF-8 with @p utf8.
+ * @return The bytes of the line, without the carriage return, or -1 when Ctrl+C or Ctrl+Break was pressed.
  */
-int con_read_line(char *buffer, size_t size);
+int con_read_line(char *buffer, size_t size, bool utf8);
 
 /**
  * Takes a Ctrl+C or Ctrl+Break waiting in the type-ahead buffer, if any, like the DOS break check.

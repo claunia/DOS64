@@ -50,8 +50,9 @@ typedef struct process
     uint64_t        critical_handler;  ///< DOS64_HANDLER_CRITICAL_ERROR, or 0 for the prompt.
     uint64_t        hook_stack;        ///< Where callbacks into the program run, made when first needed.
     bool            in_callback;
-    bool            resident;    ///< Ended with KEEP_RESIDENT: stays, with its memory, handles and hooks.
-    uint64_t        keep_bytes;  ///< Of its image, 0 for all of it.
+    bool            console_codepage;  ///< Reads and writes CON in the code page rather than UTF-8 (D053).
+    bool            resident;          ///< Ended with KEEP_RESIDENT: stays, with its memory, handles and hooks.
+    uint64_t        keep_bytes;        ///< Of its image, 0 for all of it.
     struct process *next_resident;
 
     struct module *modules;       ///< The program image and its DLLs, most recently loaded first.

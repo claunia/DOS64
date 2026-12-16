@@ -65,6 +65,12 @@ extern "C"
  * second), delay from 1 (a quarter of a second) to 4 (a second). Returns the old rate | delay << 8.
  */
 #define DOS64_SYS_KEYBOARD_TYPEMATIC 0x0180
+/**
+ * (DOS64_CONSOLE_UTF8 or DOS64_CONSOLE_CODEPAGE, or -1 to ask): how the program's text on CON is encoded; returns the
+ * old one. Native programs start with UTF-8: what they write is shown in the active code page, and typed characters
+ * come as UTF-8. With DOS64_CONSOLE_CODEPAGE, bytes go to the screen and come from the keyboard as they are.
+ */
+#define DOS64_SYS_CONSOLE_ENCODING   0x0190
 
 /// The shift state of DOS64_SYS_KEYBOARD_STATE, as the BIOS keeps it.
 #define DOS64_KEY_RIGHT_SHIFT 0x01
@@ -78,6 +84,9 @@ extern "C"
 
 #define DOS64_CONSOLE_ECHO 0x01
 #define DOS64_CONSOLE_RAW  0x01  ///< No Ctrl-C checks, no line editing, no tab expansion.
+
+#define DOS64_CONSOLE_UTF8     0  ///< DOS64_SYS_CONSOLE_ENCODING: UTF-8, shown in the code page.
+#define DOS64_CONSOLE_CODEPAGE 1  ///< DOS64_SYS_CONSOLE_ENCODING: the active code page's bytes as they are.
 
     // Group 0x02: file handles.
 

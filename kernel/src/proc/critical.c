@@ -93,7 +93,7 @@ static int prompt(const dos64_critical_error *e)
     {
         con_print("Abort, Retry, Ignore, Fail?");
 
-        int c = con_read_char(true, false);
+        int c = con_read_char(true, false, false);
 
         con_print("\r\n");
 

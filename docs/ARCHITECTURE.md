@@ -232,8 +232,23 @@ A 64-bit program cannot simply patch an interrupt vector, so TSRs use a hook API
   - Rendering is incremental: only dirty cells are redrawn.
 - **Fonts:** bitmap fonts per code page, in standard CPI files from FreeDOS CPIDOS (`\DOS\EGA*.CPI`). The code page
   437 fonts are built into the kernel (decision D011).
-- **Text encoding:** native programs write UTF-8, mapped to the active code page's glyphs, with a fallback character.
-  DOS programs in the VDM use code pages directly.
+- **Text encoding:** the screen and the keyboard work in the active code page; native programs speak UTF-8 to CON, and
+  the kernel converts between the two (decision D053).
+  - What a native program writes to CON is shown in the code page. A UTF-8 sequence cut between two writes waits for
+    the rest; a byte that starts no valid sequence is shown as the code page byte it is, so code page text still
+    shows right. A character the code page lacks gets the font's glyph of bytes 01h-1Fh when it is one of them (☺, ♥,
+    arrows), else the nearest the code page has (the letter without its accent, straight quotes, lighter or single box
+    lines, ASCII), else `?`; combining marks and zero-width characters take no cell.
+  - Typed characters reach native programs as UTF-8, a byte a read, in raw and cooked reads alike; scan codes of keys
+    without a character are not converted. Cooked line input edits in the code page, a cell a character, and gives
+    the line as UTF-8, its size limit counted in UTF-8 bytes. COMMAND.COM's own line editor and its INKEY and INPUT
+    work on whole UTF-8 characters.
+  - A program that wants code page bytes asks with `DOS64_SYS_CONSOLE_ENCODING` (0x0190); lib/tui's screens do so
+    while open, as their cells are code page bytes. Raw mode (`DOS64_CONSOLE_RAW`) only turns off line editing, Ctrl-C
+    and tab expansion, not the conversion. Cells written through the video syscalls are code page bytes. DOS programs
+    in the VDM and under the DPMI host use code pages directly.
+  - Files, pipes and devices other than CON get the bytes a program writes, so a native program's redirected output
+    is UTF-8, in text mode as D040 says; TYPE, MORE and the other filters read both (D043).
 - **Video syscalls:** the services of the VGA and VESA BIOS (INT 10h and VBE) as syscalls of group `0x0A`: modes,
   cursor, pages, scrolling, characters and attributes, palette and DAC, fonts, pixels and video state.
   - Text colours go through 16 palette registers into a 256-entry DAC with 8 bits a component, as on VGA; text modes
@@ -904,3 +919,21 @@ SCANDISK expects an entry's own name as its short name only when the name is ASC
 accented name depends on the code page it was made in. CHKDSK, SCANDISK and FORMAT read and write names and labels
 in the active code page, and COMMAND compares names without regard to case in any script lib/nls folds. A code page
 lib/nls has no table for leaves short names in 437; double-byte code pages are left for their own task.
+
+### D053: The kernel's CON converts between native programs' UTF-8 and the console's code page
+
+2026-12-16. The screen's cells and the keyboard's key words hold bytes of the active code page, as on DOS, while
+native programs and DOS64's interfaces use UTF-8. The conversion is done once, in the kernel's CON device, rather
+than in the SDK's stdio, so that every way of reaching the console (stdio, `write`, `DOS64_SYS_CONSOLE_*`, a handle to
+`CON` opened by name) and every language behaves the same, and the code page needs no copy in each program. Each
+process has a console encoding, UTF-8 when it starts; `DOS64_SYS_CONSOLE_ENCODING` (0x0190) switches its own to the
+code page's bytes, which lib/tui does while a screen is open and the DPMI host and the VDM will do for DOS programs.
+Output keeps a sequence cut short by the end of a write until the next write, until the program waits for a key, or
+until another program runs; then it is shown as code page bytes. Any byte that does not start a valid UTF-8 sequence
+is taken as a code page byte, as the text filters do (D043), so code page text from DOS programs and old files shows
+as before. A character the code page lacks gets one cell: the font's glyph for bytes 01h-1Fh and 7Fh if it is one of
+those, else the nearest character the code page has, else `?`; combining marks and zero-width characters get none.
+Input is given as UTF-8 a byte at a time, so a program that reads keys one by one never mistakes part of a character
+for ASCII; line input is edited in the code page and handed over as UTF-8. Redirected output is left as the program
+wrote it, UTF-8 for native programs: converting it would lose every character the code page lacks and make a file's
+contents depend on `CHCP`, while DOS64's TYPE, MORE, FIND, SORT, FC and EDIT read UTF-8 and code page text alike.

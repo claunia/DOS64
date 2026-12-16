@@ -34,6 +34,7 @@
 #include <nls/codepage.h>
 #include <nls/country.h>
 
+#include "console/con.h"
 #include "console/keyboard.h"
 #include "console/screen.h"
 #include "core/kernel.h"
@@ -275,6 +276,7 @@ static int64_t select(uint16_t country, uint16_t codepage)
     current = found;
     show_font(found.codepage);
     keyboard_set_codepage(found.codepage);
+    con_set_codepage(found.codepage);
 
     // Short names follow the code page (D052); one whose table DOS64 lacks leaves them in 437.
     const nls_codepage *names = nls_codepage_find(found.codepage);

@@ -23,6 +23,8 @@
 
 #include <base/string.h>
 
+#include <nls/console.h>
+
 #include "console/con.h"
 #include "console/keyboard.h"
 #include "console/screen.h"
@@ -41,11 +43,44 @@ static char          template_line[LINE_MAX];
 static size_t        template_length;
 static int           pending_scan = -1;  ///< Scan code to return after a key without a character.
 
+static const nls_codepage *codepage;             ///< The active code page, NULL for 437 before NLS starts.
+static bool                program_utf8 = true;  ///< The running program reads and writes UTF-8.
+static nls_utf8_stream     output;               ///< A UTF-8 sequence that the last write cut short.
+static char                typed[4];             ///< The rest of a typed character's UTF-8, for the next reads.
+static size_t              typed_count, typed_at;
+
 static void on_break(void) { break_pending = true; }
 
 void con_init(void) { keyboard_on_break(on_break); }
 
 void con_set_raw(bool value) { raw = value; }
+
+static const nls_codepage *active_codepage(void)
+{
+    if(!codepage) codepage = nls_codepage_find(437);
+
+    return codepage;
+}
+
+void con_set_codepage(uint16_t number)
+{
+    con_flush_text();
+
+    const nls_codepage *found = nls_codepage_find(number);
+
+    codepage = found ? found : nls_codepage_find(437);
+}
+
+void con_set_utf8(bool utf8)
+{
+    if(utf8 == program_utf8) return;
+
+    con_flush_text();
+    program_utf8 = utf8;
+    typed_count = typed_at = 0;
+}
+
+bool con_is_utf8(void) { return program_utf8; }
 
 bool con_is_raw(void) { return raw; }
 
@@ -54,6 +89,7 @@ uint16_t con_read_key(void)
 {
     uint16_t word;
 
+    con_flush_text();
     screen_flush();
 
     while(!keyboard_read(&word))
@@ -69,7 +105,13 @@ bool con_key_waiting(void)
 {
     uint16_t word;
 
-    return keyboard_peek(&word);
+    return typed_at < typed_count || keyboard_peek(&word);
+}
+
+void con_flush_input(void)
+{
+    typed_count = typed_at = 0;
+    keyboard_flush();
 }
 
 void con_stuff_break(void) { break_pending = true; }
@@ -154,8 +196,46 @@ void con_write(const char *data, size_t length)
 
 void con_print(const char *text) { con_write(text, base_strlen(text)); }
 
-int con_read_char(bool echo, bool check_break)
+void con_write_text(const char *data, size_t length)
 {
+    if(!program_utf8)
+    {
+        con_write(data, length);
+        return;
+    }
+
+    uint8_t shown[256 + sizeof(output.bytes)];
+
+    while(length)
+    {
+        size_t part = length < 256 ? length : 256;
+        size_t n    = nls_console_encode(active_codepage(), &output, data, part, shown);
+
+        con_write((const char *)shown, n);
+        data += part;
+        length -= part;
+    }
+}
+
+void con_flush_text(void)
+{
+    uint8_t rest[sizeof(output.bytes)];
+    size_t  n = nls_console_flush(&output, rest);
+
+    if(n) con_write((const char *)rest, n);
+}
+
+/** The keyboard gives the grey keys' scan codes with E0h: the cursor and editing keys, alone and with Ctrl. */
+static bool grey_key(uint8_t scan)
+{
+    return (scan >= 0x47 && scan <= 0x53 && scan != 0x4A && scan != 0x4C && scan != 0x4E) ||
+           (scan >= 0x73 && scan <= 0x77) || scan == 0x84 || scan == 0x8D || (scan >= 0x91 && scan <= 0x93);
+}
+
+int con_read_char(bool echo, bool check_break, bool utf8)
+{
+    if(utf8 && typed_at < typed_count) return (uint8_t)typed[typed_at++];
+
     if(pending_scan >= 0)
     {
         int scan     = pending_scan;
@@ -177,7 +257,7 @@ int con_read_char(bool echo, bool check_break)
         }
 
         // Keys without a character give 0 now and their scan code next time; the grey keys too.
-        if(c == 0 || c == 0xE0)
+        if(c == 0 || (c == 0xE0 && grey_key(word >> 8)))
         {
             if(word == 0x0000) continue;
 
@@ -186,6 +266,14 @@ int con_read_char(bool echo, bool check_break)
         }
 
         if(echo) con_write((const char *)&c, 1);
+
+        // A character of the code page is given as its UTF-8, a byte at a time.
+        if(utf8 && c >= 0x80)
+        {
+            typed_count = nls_console_decode(active_codepage(), c, typed);
+            typed_at    = 1;
+            return (uint8_t)typed[0];
+        }
 
         return c;
     }
@@ -219,17 +307,25 @@ static void echo_char(char c, uint32_t *width)
     }
 }
 
-int con_read_line(char *buffer, size_t size)
+/** Bytes a code page character takes in the line given: its UTF-8 for a program that reads UTF-8. */
+static size_t cost(uint8_t c, bool utf8)
+{
+    char bytes[4];
+
+    return utf8 ? nls_console_decode(active_codepage(), c, bytes) : 1;
+}
+
+int con_read_line(char *buffer, size_t size, bool utf8)
 {
     char     line[LINE_MAX];
     uint32_t widths[LINE_MAX];  // Screen cells each character took, for Backspace.
     size_t   length    = 0;
+    size_t   bytes     = 0;  // What the line takes in the buffer.
     size_t   from      = 0;  // Position in the template.
     bool     inserting = false;
     size_t   max       = size ? size - 1 : 0;
 
-    if(max >= LINE_MAX) max = LINE_MAX - 1;
-
+    // The line is edited in the code page, a byte a character, and given as UTF-8 at the end when asked.
     for(;;)
     {
         uint16_t word = con_read_key();
@@ -252,8 +348,8 @@ int con_read_line(char *buffer, size_t size)
         if(c == 0x1B)  // Escape: abandon the line, as DOS does
         {
             con_print("\\\r\n");
-            length = 0;
-            from   = 0;
+            length = bytes = 0;
+            from           = 0;
             continue;
         }
 
@@ -262,6 +358,7 @@ int con_read_line(char *buffer, size_t size)
             if(length)
             {
                 length--;
+                bytes -= cost((uint8_t)line[length], utf8);
 
                 for(uint32_t i = 0; i < widths[length]; i++) con_print("\b \b");
 
@@ -272,20 +369,22 @@ int con_read_line(char *buffer, size_t size)
         }
 
         // Template editing keys.
-        if(c == 0 || c == 0xE0)
+        if(c == 0 || (c == 0xE0 && grey_key(scan)))
         {
-            if((scan == 0x3B || scan == 0x4D) && from < template_length && length < max)  // F1, Right
-            {
-                line[length] = template_line[from++];
-                echo_char(line[length], &widths[length]);
-                length++;
-            }
-            else if(scan == 0x3D)  // F3: the rest of the template
-                while(from < template_length && length < max)
+            bool   one  = (scan == 0x3B || scan == 0x4D) && from < template_length;  // F1, Right
+            bool   rest = scan == 0x3D;                                              // F3: the rest of the template
+            size_t step;
+
+            if(one || rest)
+                while(from < template_length && length < LINE_MAX - 1 &&
+                      bytes + (step = cost((uint8_t)template_line[from], utf8)) <= max)
                 {
                     line[length] = template_line[from++];
                     echo_char(line[length], &widths[length]);
                     length++;
+                    bytes += step;
+
+                    if(one) break;
                 }
             else if(scan == 0x53 && from < template_length)  // Delete: skip a template character
                 from++;
@@ -297,11 +396,14 @@ int con_read_line(char *buffer, size_t size)
 
         if(c == CTRL_P || c == CTRL_S) continue;
 
-        if(length >= max) continue;  // DOS beeps here.
+        size_t step = cost(c, utf8);
+
+        if(length >= LINE_MAX - 1 || bytes + step > max) continue;  // DOS beeps here.
 
         line[length] = (char)c;
         echo_char(line[length], &widths[length]);
         length++;
+        bytes += step;
 
         if(!inserting && from < template_length) from++;
     }
@@ -309,11 +411,17 @@ int con_read_line(char *buffer, size_t size)
     base_memcpy(template_line, line, length);
     template_length = length;
 
-    if(size)
-    {
-        base_memcpy(buffer, line, length);
-        buffer[length] = '\r';
-    }
+    if(!size) return 0;
 
-    return (int)length;
+    size_t n = 0;
+
+    for(size_t i = 0; i < length; i++)
+        if(utf8)
+            n += nls_console_decode(active_codepage(), (uint8_t)line[i], buffer + n);
+        else
+            buffer[n++] = line[i];
+
+    buffer[n] = '\r';
+
+    return (int)n;
 }

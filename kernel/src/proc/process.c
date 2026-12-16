@@ -28,6 +28,7 @@
 #include <base/string.h>
 
 #include "arch/cpu.h"
+#include "console/con.h"
 #include "core/kernel.h"
 #include "core/syscall.h"
 #include "fs/drives.h"
@@ -53,7 +54,12 @@ process *process_current(void) { return current; }
 
 void process_set_current(process *p)
 {
+    // CON speaks the program's encoding: UTF-8 unless it asked for code page bytes. A sequence the last program cut
+    // short is shown as it is, unless a resident program's hook only runs in between.
+    if(!(p && p->in_callback) && !(current && current->in_callback)) con_flush_text();
+
     current = p;
+    con_set_utf8(!p || !p->console_codepage);
 
     // The kernel leaves GS alone, so the program's thread block stays in it across interrupts and syscalls.
     wrmsr(MSR_GS_BASE, p ? p->thread_block : 0);
