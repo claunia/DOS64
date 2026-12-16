@@ -236,6 +236,37 @@ TEST(X86Decode, NewestVex)
     EXPECT_FALSE(decode(64, {0xC4, 0xE2, 0x69, 0xE6, 0xC8}).valid);
 }
 
+TEST(X86Decode, Fma4AndXop)
+{
+    // The bytes of llvm-mc; VEX.W swaps the last two operands of FMA4 and of some XOP instructions.
+    const Case cases[] = {
+        {64,                   {0xC4, 0xE3, 0xE9, 0x68, 0xCC, 0x30},             "VFMADDPS XMM1,XMM2,XMM3,XMM4"},
+        {64,                   {0xC4, 0xE3, 0x69, 0x68, 0xCB, 0x40},             "VFMADDPS XMM1,XMM2,XMM3,XMM4"},
+        {64,             {0xC4, 0xE3, 0x6D, 0x68, 0x48, 0x08, 0x40},         "VFMADDPS YMM1,YMM2,[RAX+08],YMM4"},
+        {64,                   {0xC4, 0xE3, 0xE9, 0x7F, 0x08, 0x40}, "VFNMSUBSD XMM1,XMM2,XMM4,QWORD PTR [RAX]"},
+        {64,                   {0x8F, 0xE8, 0x6C, 0xA2, 0xCB, 0x40},               "VPCMOV YMM1,YMM2,YMM3,YMM4"},
+        {64,                   {0x8F, 0xE8, 0xE8, 0xA2, 0x08, 0x30},              "VPCMOV XMM1,XMM2,XMM3,[RAX]"},
+        {64,                   {0x8F, 0xE8, 0x78, 0xC0, 0xCA, 0x05},                      "VPROTB XMM1,XMM2,05"},
+        {64,                         {0x8F, 0xE9, 0x60, 0x92, 0x08},                   "VPROTD XMM1,[RAX],XMM3"},
+        {64,                         {0x8F, 0xE9, 0xE8, 0x93, 0x08},                   "VPROTQ XMM1,XMM2,[RAX]"},
+        {64,                         {0x8F, 0xC9, 0xB0, 0x01, 0xFA},                            "T1MSKC R9,R10"},
+        {64,                         {0x8F, 0xE9, 0xF8, 0x12, 0xC0},                               "LLWPCB RAX"},
+        {64, {0x8F, 0xEA, 0x78, 0x10, 0xC1, 0x78, 0x56, 0x34, 0x12},                   "BEXTR EAX,ECX,12345678"},
+    };
+
+    for(const Case &c : cases)
+    {
+        x86_instruction in = decode(c.mode, c.bytes);
+
+        EXPECT_TRUE(in.valid) << c.text;
+        EXPECT_EQ(in.length, c.bytes.size()) << c.text;
+        EXPECT_EQ(squeeze(in.text), c.text);
+    }
+
+    // 8F with ModRM.reg 0 is still POP.
+    EXPECT_EQ(squeeze(decode(64, {0x8F, 0x00}).text), "POP QWORD PTR [RAX]");
+}
+
 TEST(X86Decode, InvalidAndCutShort)
 {
     // Not in 64-bit code, a register LEA, an F3 on an MMX opcode, and an instruction cut short: one byte, a DB.

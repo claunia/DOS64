@@ -1012,7 +1012,8 @@ static size_t emit(encoding *e, uint64_t address, uint8_t *out)
         }
         else
         {
-            bytes[n++] = 0xC4;
+            // AMD's XOP maps (8 and up) follow 8F instead.
+            bytes[n++] = e->vex_map >= 8 ? 0x8F : 0xC4;
             bytes[n++] = (uint8_t)(!r << 7 | !x << 6 | !b << 5 | e->vex_map);
             bytes[n++] = (uint8_t)(w << 7 | v);
         }
@@ -1243,7 +1244,7 @@ static bool name_matches(const char *pattern, const char *mnemonic, int *opsize,
     return false;
 }
 
-static void try_candidate(search *s, const candidate *c)
+static void try_written(search *s, const candidate *c)
 {
     char name[32], operands[48], flags[16];
 
@@ -1294,7 +1295,7 @@ static void try_candidate(search *s, const candidate *c)
         if(s->mode == 64 && strstr(flags, "f64") && opsize != 64) continue;
         if(s->mode == 64 && strstr(flags, "d64") && opsize == 32) continue;
         if(rex_w == 1 && opsize != 64 && !c->vex) continue;
-        if(c->vex && strstr(flags, "w0") && opsize == 64) continue;
+        if(c->vex && (strstr(flags, "w0") || strstr(flags, "sw")) && opsize == 64) continue;
         if(rex_w == 0 && opsize == 64) continue;
 
         // An SSE form with a 66 prefix has no operand size of its own, nor have VEX instructions 16-bit ones.
@@ -1337,7 +1338,8 @@ static void try_candidate(search *s, const candidate *c)
         if(c->reg < 0 && c->modrm >= 0 && (c->modrm >> 6) == 3) e.mod = 3;
 
         // A group member, or an instruction with ModRM but no operand that sets it.
-        if(c->reg >= 0 || strpbrk(operands, "EGMRSCDVWUPQN")) e.has_modrm = e.has_modrm || c->reg >= 0 || c->modrm >= 0;
+        if(c->reg >= 0 || strpbrk(operands, "EGMRSCDVWUPQNK"))
+            e.has_modrm = e.has_modrm || c->reg >= 0 || c->modrm >= 0;
 
         // VZEROUPPER and VZEROALL differ by VEX.L, not by a ModRM.
         if(c->vex && !operands[0] && form)
@@ -1373,6 +1375,40 @@ static void try_candidate(search *s, const candidate *c)
 
         // A name that gave its size is done at that size.
         if(wanted_opsize) break;
+    }
+}
+
+static void try_candidate(search *s, const candidate *c)
+{
+    try_written(s, c);
+
+    char name[32], operands[48], flags[16];
+
+    split(c->text, c->inherit, name, operands, flags);
+
+    // sw: with VEX.W set the last two operands trade places. The entry is tried as written with VEX.W clear, then
+    // here with them swapped as a w1 entry, which a form as short does not replace.
+    char *sw   = strstr(flags, "sw");
+    char *last = strrchr(operands, ',');
+
+    if(c->vex && sw && last && last != strchr(operands, ','))
+    {
+        char *before = last;
+
+        while(before[-1] != ',') before--;
+
+        char text[96], swapped_flags[16];
+
+        snprintf(swapped_flags, sizeof(swapped_flags), "%s", flags);
+        memcpy(swapped_flags + (sw - flags), "w1", 2);
+        snprintf(text, sizeof(text), "%s|%.*s%s,%.*s|%s", name, (int)(before - operands), operands, last + 1,
+                 (int)(last - before), before, swapped_flags);
+
+        candidate swapped = *c;
+
+        swapped.text    = text;
+        swapped.inherit = NULL;
+        try_written(s, &swapped);
     }
 }
 
@@ -1478,7 +1514,8 @@ static void try_entry(search *s, const char *text, const uint8_t *opcode, int le
 }
 
 /** One VEX candidate: @p text as it is, or made into its AVX form from the SSE entry when @p derive. */
-static void try_vex_form(search *s, const char *text, int map, int opcode, int prefix, int reg, int form, bool derive)
+static void try_vex_form(search *s, const char *text, int map, int opcode, int prefix, int reg, int modrm, int form,
+                         bool derive)
 {
     static char vexed[96];
 
@@ -1496,7 +1533,9 @@ static void try_vex_form(search *s, const char *text, int map, int opcode, int p
                    .opcode_length = 1,
                    .prefix        = prefix,
                    .reg           = reg,
-                   .modrm         = form == 2 && reg >= 0 ? 0xC0 | reg << 3 : -1,
+                   .modrm         = modrm >= 0              ? modrm
+                                    : form == 2 && reg >= 0 ? 0xC0 | reg << 3
+                                                            : -1,
                    .form          = form,
                    .vex           = true,
                    .vex_map       = map};
@@ -1504,7 +1543,8 @@ static void try_vex_form(search *s, const char *text, int map, int opcode, int p
     try_candidate(s, &c);
 }
 
-static void try_vex_entry(search *s, const char *text, int map, int opcode, bool derive)
+/** A VEX or XOP table entry with the pp prefix @p prefix: its SSE forms, group members and special forms. */
+static void try_vex_entry(search *s, const char *text, int map, int opcode, int prefix, bool derive)
 {
     static const int prefixes[] = {0, 0x66, 0xF3, 0xF2};
 
@@ -1514,7 +1554,7 @@ static void try_vex_entry(search *s, const char *text, int map, int opcode, bool
     {
         const x86_sse *forms = &x86_sse_forms[strtoul(text + 1, NULL, 10)];
 
-        for(int i = 0; i < 4; i++) try_vex_form(s, forms->forms[i], map, opcode, prefixes[i], -1, 0, derive);
+        for(int i = 0; i < 4; i++) try_vex_entry(s, forms->forms[i], map, opcode, prefixes[i], derive);
 
         return;
     }
@@ -1526,27 +1566,47 @@ static void try_vex_entry(search *s, const char *text, int map, int opcode, bool
         for(int reg = 0; reg < 8; reg++)
         {
             if(g->memory[reg] && g->memory[reg][0] != '$')
-                try_vex_form(s, g->memory[reg], map, opcode, 0, reg, g->registers[reg] ? 1 : 0, derive);
+                try_vex_form(s, g->memory[reg], map, opcode, prefix, reg, -1, g->registers[reg] ? 1 : 0, derive);
 
             const char *registers = g->registers[reg];
 
-            if(!registers || registers[0] != '$') continue;
+            if(!registers) continue;
+
+            // Forms of their own by ModRM.rm (TILERELEASE, TILEZERO).
+            if(registers[0] == '!')
+            {
+                for(int rm = 0; rm < 8; rm++)
+                    try_vex_form(s, x86_special[strtoul(registers + 1, NULL, 10)][rm], map, opcode, prefix, reg,
+                                 0xC0 | reg << 3 | rm, 0, derive);
+
+                continue;
+            }
+
+            // A register form of its own: LLWPCB and SLWPCB.
+            if(registers[0] != '$')
+            {
+                try_vex_form(s, registers, map, opcode, prefix, reg, -1, 2, derive);
+                continue;
+            }
 
             const x86_sse *forms = &x86_sse_forms[strtoul(registers + 1, NULL, 10)];
 
-            for(int i = 0; i < 4; i++) try_vex_form(s, forms->forms[i], map, opcode, prefixes[i], reg, 2, derive);
+            for(int i = 0; i < 4; i++) try_vex_form(s, forms->forms[i], map, opcode, prefixes[i], reg, -1, 2, derive);
         }
 
         return;
     }
 
-    try_vex_form(s, text, map, opcode, 0, -1, 0, derive);
+    try_vex_form(s, text, map, opcode, prefix, -1, -1, 0, derive);
 }
 
 /** The VEX instructions: their own, then the SSE ones in their AVX form. */
 static void try_all_vex(search *s)
 {
     if(s->mnemonic[0] != 'V' && !strpbrk(s->mnemonic, "ABMPRS")) return;
+
+    for(int map = 8; map <= 10; map++)
+        for(int op = 0; op < 256; op++) try_vex_entry(s, x86_xop[map - 8][op], map, op, 0, false);
 
     for(int map = 1; map <= 3; map++)
         for(int op = 0; op < 256; op++)
@@ -1555,13 +1615,13 @@ static void try_all_vex(search *s)
 
             if(own)
             {
-                try_vex_entry(s, own, map, op, false);
+                try_vex_entry(s, own, map, op, 0, false);
                 continue;
             }
 
             const char *legacy = map == 1 ? x86_two_byte[op] : map == 2 ? x86_three_byte_38[op] : x86_three_byte_3a[op];
 
-            try_vex_entry(s, legacy, map, op, true);
+            try_vex_entry(s, legacy, map, op, 0, true);
         }
 }
 

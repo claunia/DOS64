@@ -739,15 +739,20 @@ static bool look_up(decoder *d, entry *e, bool *fpu)
 
     *fpu = false;
 
-    // VEX: C4 and C5, which outside 64-bit code are LES and LDS unless a register ModRM follows.
-    if((opcode == 0xC4 || opcode == 0xC5) && d->at < d->size && (d->mode == 64 || (d->code[d->at] & 0xC0) == 0xC0))
+    // VEX: C4 and C5, which outside 64-bit code are LES and LDS unless a register ModRM follows. AMD's XOP: 8F, which
+    // is POP with ModRM.reg 0, followed by a map of 8 or more, which as ModRM has another reg.
+    bool vex =
+        (opcode == 0xC4 || opcode == 0xC5) && d->at < d->size && (d->mode == 64 || (d->code[d->at] & 0xC0) == 0xC0);
+    bool xop = opcode == 0x8F && d->at < d->size && (d->code[d->at] & 31) >= 8;
+
+    if(vex || xop)
     {
         if(d->rex || d->operand_prefix || d->rep || d->repne || d->lock) return false;
 
         uint8_t b1 = next(d), b2 = b1;
         int     w = 0, r = !(b1 >> 7), x = 0, b = 0, map = 1;
 
-        if(opcode == 0xC4)
+        if(opcode != 0xC5)
         {
             x   = !(b1 >> 6 & 1);
             b   = !(b1 >> 5 & 1);
@@ -756,7 +761,7 @@ static bool look_up(decoder *d, entry *e, bool *fpu)
             w   = b2 >> 7;
         }
 
-        if(map < 1 || map > 3) return false;
+        if(xop ? map > 10 || (b2 & 3) : map < 1 || map > 3) return false;
 
         d->vex     = true;
         d->vex_map = map;
@@ -783,9 +788,9 @@ static bool look_up(decoder *d, entry *e, bool *fpu)
 
         d->opsize = w && d->mode == 64 ? 64 : 32;
         opcode    = next(d);
-        text      = x86_vex_only[map - 1][opcode];
+        text      = xop ? x86_xop[map - 8][opcode] : x86_vex_only[map - 1][opcode];
 
-        if(!text)
+        if(!text && !xop)
         {
             text   = map == 1 ? x86_two_byte[opcode] : map == 2 ? x86_three_byte_38[opcode] : x86_three_byte_3a[opcode];
             derive = true;
@@ -945,6 +950,19 @@ static void decode_pass(const uint8_t *code, size_t size, uint64_t address, int 
     entry e;
     bool  fpu;
     bool  ok = look_up(&d, &e, &fpu);
+
+    // sw: VEX.W swaps the last two operands (FMA4, and XOP's which take a register or memory in either place).
+    if(ok && d.vex && d.vex_w && has_flag(&e, "sw"))
+    {
+        char *last = strrchr(e.operands, ','), *before = last;
+
+        while(before > e.operands && before[-1] != ',') before--;
+
+        char swapped[48];
+
+        snprintf(swapped, sizeof(swapped), "%s,%.*s", last + 1, (int)(last - before), before);
+        memcpy(before, swapped, strlen(swapped) + 1);
+    }
 
     if(ok && mode == 64 && has_flag(&e, "i64")) ok = false;
     if(ok && mode != 64 && has_flag(&e, "o64")) ok = false;

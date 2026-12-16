@@ -24,9 +24,9 @@
  * encoded (E r/m, G reg, I immediate, J relative, M memory, O offset, S segment, C control, D debug, R register from
  * r/m, Z register in the opcode, V/W/U XMM, P/Q/N MMX) and the size (b, w, d, q, v, z, y, x, t, p); fixed operands are
  * named (AL, rAX, eAX, DX, 1, ST, STi, ES...). Flags: i64 invalid in 64-bit code, o64 only there, d64 64-bit operands
- * by default there, f64 always 64-bit there, w1 VEX.W set, w0 VEX.W clear, l0 VEX.L clear. A mnemonic "A/B/C" is chosen
- * by the operand size (16, 32, 64), "@A/B/C" by the address size, "A~B" A for memory and B for registers, "A^B" A
- * without W (REX.W or VEX.W) and B with it.
+ * by default there, f64 always 64-bit there, w1 VEX.W set, w0 VEX.W clear, l0 VEX.L clear, sw the last two operands
+ * swapped by VEX.W. A mnemonic "A/B/C" is chosen by the operand size (16, 32, 64), "@A/B/C" by the address size, "A~B"
+ * A for memory and B for registers, "A^B" A without W (REX.W or VEX.W) and B with it.
  *
  * VEX operands: H the register in VEX.vvvv (Hm only in the register form), B a general register there, L the register
  * in the immediate's high four bits, K memory with a vector of dword (Kd) or qword (Kq) indices (VSIB); x is 16 or 32
@@ -63,6 +63,7 @@ extern const char *const x86_fpu_register[8][64];  ///< D8 to DF, ModRM 0C0h to 
 extern const char *const x86_three_byte_38[256];
 extern const char *const x86_three_byte_3a[256];
 extern const char *const x86_vex_only[3][256];  ///< VEX maps 1 (0F), 2 (0F 38) and 3 (0F 3A).
+extern const char *const x86_xop[3][256];       ///< AMD's XOP maps 8, 9 and 10.
 
 /**
  * The VEX form of a legacy SSE entry: V before the name and, where the instruction takes one, VEX.vvvv's register

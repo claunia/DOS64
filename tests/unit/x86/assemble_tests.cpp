@@ -161,6 +161,14 @@ TEST(X86Assemble, Avx)
     EXPECT_TRUE(assemble(64, "VPEXTRW EAX,YMM2,3").empty());
     EXPECT_EQ(assemble(64, "VPEXTRW EAX,XMM2,3"), (std::vector<uint8_t>{0xC5, 0xF9, 0xC5, 0xC2, 0x03}));
 
+    // FMA4 and XOP: VEX.W chooses which of the last two operands may be memory.
+    EXPECT_EQ(assemble(64, "VFNMSUBSD XMM1,XMM2,XMM4,QWORD PTR [RAX]"),
+              (std::vector<uint8_t>{0xC4, 0xE3, 0xE9, 0x7F, 0x08, 0x40}));
+    EXPECT_EQ(assemble(64, "VPROTD XMM1,[RAX],XMM3"), (std::vector<uint8_t>{0x8F, 0xE9, 0x60, 0x92, 0x08}));
+    EXPECT_EQ(assemble(64, "VPROTQ XMM1,XMM2,[RAX]"), (std::vector<uint8_t>{0x8F, 0xE9, 0xE8, 0x93, 0x08}));
+    EXPECT_EQ(assemble(64, "LLWPCB RAX"), (std::vector<uint8_t>{0x8F, 0xE9, 0xF8, 0x12, 0xC0}));
+    EXPECT_EQ(round_trip(64, "VFMADDPS XMM1,XMM2,XMM3,XMM4"), "VFMADDPS XMM1,XMM2,XMM3,XMM4");
+
     // VEX.W chooses forms outside 64-bit code too.
     EXPECT_EQ(assemble(32, "VPSRLVQ XMM1,XMM2,XMM3"), (std::vector<uint8_t>{0xC4, 0xE2, 0xE9, 0x45, 0xCB}));
     EXPECT_EQ(round_trip(32, "VPSRLVQ XMM1,XMM2,XMM3"), "VPSRLVQ XMM1,XMM2,XMM3");
