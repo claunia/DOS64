@@ -22,6 +22,7 @@
  */
 
 #include <ctype.h>
+#include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -79,12 +80,42 @@ void shell_history_add(shell_history *history, const char *line)
 
 static bool continuation(char c) { return ((unsigned char)c & 0xC0) == 0x80; }
 
+static bool wide_cells;  ///< Wide characters take two cells: the console shows a double-byte code page.
+
+void shell_text_set_wide(bool wide) { wide_cells = wide; }
+
+/** Whether a character is wide in East Asian text: CJK ideographs, kana, Hangul and full-width forms. */
+static bool wide_character(uint32_t c)
+{
+    return (c >= 0x1100 && c <= 0x115F) || (c >= 0x2E80 && c <= 0x303E) || (c >= 0x3041 && c <= 0x33FF) ||
+           (c >= 0x3400 && c <= 0x4DBF) || (c >= 0x4E00 && c <= 0x9FFF) || (c >= 0xA000 && c <= 0xA4CF) ||
+           (c >= 0xAC00 && c <= 0xD7A3) || (c >= 0xF900 && c <= 0xFAFF) || (c >= 0xFE30 && c <= 0xFE4F) ||
+           (c >= 0xFF00 && c <= 0xFF60) || (c >= 0xFFE0 && c <= 0xFFE6);
+}
+
+/** The cells of the character that starts at @p at, of @p size bytes. */
+static size_t character_cells(const char *text, size_t at, size_t size)
+{
+    const unsigned char *s = (const unsigned char *)text + at;
+
+    if(!wide_cells || size < 3) return 1;
+
+    uint32_t c = size == 3 ? (uint32_t)(s[0] & 0x0F) << 12 | (uint32_t)(s[1] & 0x3F) << 6 | (s[2] & 0x3F) : 0;
+
+    return wide_character(c) ? 2 : 1;
+}
+
 size_t shell_text_cells(const char *text, size_t length)
 {
     size_t cells = 0;
 
-    for(size_t i = 0; i < length; i++)
-        if(!continuation(text[i]) || !i) cells++;
+    for(size_t at = 0; at < length;)
+    {
+        size_t next = shell_text_next(text, length, at);
+
+        cells += character_cells(text, at, next - at);
+        at = next;
+    }
 
     return cells;
 }
@@ -112,12 +143,18 @@ size_t shell_text_previous(const char *text, size_t at)
     return at;
 }
 
-/** The byte where character @p index starts, counting characters as cells. */
+/** The byte where the character at cell @p index starts. */
 static size_t byte_of_cell(const char *text, size_t length, size_t index)
 {
-    size_t at = 0;
+    size_t at = 0, cells = 0;
 
-    while(index-- && at < length) at = shell_text_next(text, length, at);
+    while(cells < index && at < length)
+    {
+        size_t next = shell_text_next(text, length, at);
+
+        cells += character_cells(text, at, next - at);
+        at = next;
+    }
 
     return at;
 }

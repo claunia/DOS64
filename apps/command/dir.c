@@ -41,7 +41,7 @@
 
 #include "command.h"
 
-/** The cells a UTF-8 name takes on the screen: one a character. */
+/** The cells a UTF-8 name takes on the screen: one a character, two for wide ones in double-byte code pages. */
 static size_t cells_of(const char *text) { return shell_text_cells(text, strlen(text)); }
 
 /** The width to give printf so that @p text, padded with blanks, takes @p cells cells. */
@@ -54,7 +54,9 @@ static void cut_cells(char *text, size_t cells, char mark)
 
     if(cells_of(text) <= cells) return;
 
-    for(size_t i = 0; i + 1 < cells; i++) at = shell_text_next(text, length, at);
+    // The characters that fit in one cell fewer, then the mark or one more character that still fits.
+    while(at < length && shell_text_cells(text, shell_text_next(text, length, at)) + 1 <= cells)
+        at = shell_text_next(text, length, at);
 
     if(mark)
     {
@@ -62,7 +64,11 @@ static void cut_cells(char *text, size_t cells, char mark)
         text[at + 1] = '\0';
     }
     else
-        text[shell_text_next(text, length, at)] = '\0';
+    {
+        size_t next = shell_text_next(text, length, at);
+
+        text[shell_text_cells(text, next) <= cells ? next : at] = '\0';
+    }
 }
 
 #define MAX_NAMES 64
@@ -910,6 +916,7 @@ static int cmd_dir(const char *arguments)
     int       names = 0;
 
     defaults(&state.options);
+    follow_console_cells();
 
     if(!ranges_strip(arguments, text, sizeof(text), &state.options.ranges, &state.options.has_ranges)) return 1;
 

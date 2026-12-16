@@ -259,3 +259,15 @@ TEST(ShellEdit, Utf8Fill)
     EXPECT_EQ(shell_text_previous("a\xE2\x82\xAC", 4), 1u);
     EXPECT_EQ(shell_text_next("a\xE2\x82\xAC", 4, 1), 4u);
 }
+
+TEST(ShellEdit, WideCharacters)
+{
+    const std::string text = "日本語.TXT ｱ한€";
+
+    // One a character, until wide ones take two cells in a double-byte code page; half-width katakana take one.
+    EXPECT_EQ(shell_text_cells(text.data(), text.size()), 11u);
+    shell_text_set_wide(true);
+    EXPECT_EQ(shell_text_cells(text.data(), text.size()), 15u);
+    shell_text_set_wide(false);
+    EXPECT_EQ(shell_text_cells(text.data(), text.size()), 11u);
+}

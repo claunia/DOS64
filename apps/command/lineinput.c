@@ -34,6 +34,7 @@
 #include <unistd.h>
 
 #include <dos64/dos64.h>
+#include <nls/codepage.h>
 #include <shell/edit.h>
 #include <shell/keys.h>
 #include <shell/select.h>
@@ -420,6 +421,7 @@ static bool edit_line(const char *initial, bool command, char *out, size_t size)
     }
 
     dos64_video_get_cursor(0, &s.row, &s.column, &shape);
+    follow_console_cells();
     shell_editor_start(&editor, history);
     shell_editor_set(&editor, initial ? initial : "");
 
@@ -582,6 +584,14 @@ static bool edit_line(const char *initial, bool command, char *out, size_t size)
     shell_history_add(history, out);
 
     return true;
+}
+
+void follow_console_cells(void)
+{
+    int64_t             active   = dos64_syscall(DOS64_SYS_NLS_GET_CODEPAGE, 0, 0, 0, 0, 0, 0);
+    const nls_codepage *codepage = active > 0 ? nls_codepage_find((uint16_t)active) : NULL;
+
+    shell_text_set_wide(codepage && codepage->lead_bytes);
 }
 
 bool read_command_line(char *out, size_t size) { return edit_line(NULL, true, out, size); }

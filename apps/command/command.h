@@ -173,6 +173,9 @@ void show_prompt(void);
 /** Reads a command line with 4DOS's editing keys and history; false when there is no more input. */
 bool read_command_line(char *out, size_t size);
 
+/** Measures wide characters as two cells while the console shows a double-byte code page, as it does then (D056). */
+void follow_console_cells(void);
+
 /** Reads a line for a command that asks, such as DESCRIBE or INPUT: editing keys, no history; it starts as @p initial.
  */
 bool read_input_line(const char *initial, char *out, size_t size);

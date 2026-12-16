@@ -105,8 +105,14 @@ extern "C"
     /** Puts in a character of @p length UTF-8 bytes, or over the one at the cursor; false when the line is full. */
     bool shell_editor_insert(shell_editor *editor, const char *character, size_t length);
 
-    /** The cells @p length bytes of UTF-8 take on the screen: one a character. */
+    /**
+     * The cells @p length bytes of UTF-8 take on the screen: one a character, or two for the wide characters of East
+     * Asian text (ideographs, kana, Hangul, full-width forms) while shell_text_set_wide() says so.
+     */
     size_t shell_text_cells(const char *text, size_t length);
+
+    /** Whether wide characters take two cells, as they do while the console shows a double-byte code page (D056). */
+    void shell_text_set_wide(bool wide);
 
     /** Where the character after the one at @p at starts, or the one before it, in @p text of @p length bytes. */
     size_t shell_text_next(const char *text, size_t length, size_t at);
