@@ -73,6 +73,16 @@ typedef struct
     tui_rect area;            ///< The window, its frame included.
 } pane;
 
+/** What the mouse is doing with its left button held. */
+typedef enum
+{
+    DRAG_NONE,
+    DRAG_TEXT,        ///< Selecting.
+    DRAG_BAR,         ///< Held on a scroll bar's arrow or track, which repeats.
+    DRAG_VERTICAL,    ///< The vertical thumb.
+    DRAG_HORIZONTAL,  ///< The horizontal thumb.
+} drag_kind;
+
 typedef struct
 {
     tui_screen   screen;
@@ -109,6 +119,7 @@ typedef struct
 
     const nls_codepage *codepage;  ///< The screen's and the keyboard's.
     bool                quit;
+    drag_kind           drag;
     bool    wordstar_q, wordstar_k, literal;  ///< Ctrl+Q, Ctrl+K and Ctrl+P typed, waiting for the next key.
     uint8_t lead;                             ///< A double-byte code page's lead byte typed, waiting for its trail.
     ed_pos  bookmarks[4];

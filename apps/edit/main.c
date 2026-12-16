@@ -1041,7 +1041,7 @@ int main(int argc, char **argv)
 
         if(!tui_event_next(&e.screen, &event, true)) continue;
 
-        if(event.kind == TUI_EVENT_MOUSE)
+        if(event.kind == TUI_EVENT_MOUSE && !tui_menu_opens(&e.bar, &event))
         {
             handle_mouse(&e, &event);
             continue;

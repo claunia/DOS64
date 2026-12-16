@@ -26,6 +26,10 @@
  * The keys are MS-DOS EDIT's: the arrows and their Ctrl forms, Shift to select, Shift+Del, Ctrl+Ins and Shift+Ins for
  * the clipboard, and the WordStar keys (Ctrl+E, X, S, D, A, F, R, C, W, G, H, T, Y, N, V, P, the Ctrl+Q and Ctrl+K
  * prefixes and four bookmarks). Ctrl+Z undoes and Ctrl+Shift+Z redoes.
+ *
+ * With the mouse, a click puts the cursor in the text, Shift and a click or a drag selects, and dragging past the
+ * window's top or bottom scrolls it; the scroll bars' arrows and tracks move a line or a page, held down they repeat,
+ * and their thumbs can be dragged; the wheel scrolls the window under the pointer.
  */
 
 #include <stdio.h>
@@ -307,7 +311,11 @@ void place_cursor(editor *e)
     int       cell = t.column + (int)(col - p->left);
 
     tui_flush(&e->screen);
-    e->screen.backend.cursor(e->screen.backend.context, (unsigned)row, (unsigned)cell, true);
+
+    // The wheel may have scrolled the cursor out of its window.
+    bool inside = row >= t.row && row < t.row + t.rows && col >= p->left && cell < t.column + t.columns;
+
+    e->screen.backend.cursor(e->screen.backend.context, (unsigned)row, (unsigned)cell, inside);
 }
 
 // ----- Moving
@@ -1091,57 +1099,189 @@ void handle_key(editor *e, const tui_event *event)
 
 // ----- The mouse
 
-void handle_mouse(editor *e, const tui_event *event)
+/** The window under a cell, or -1. */
+static int pane_at(const editor *e, int row, int column)
 {
-    if(!(event->buttons & TUI_MOUSE_LEFT)) return;
-
     for(int i = 0; i < e->pane_count; i++)
     {
-        pane    *p = &e->panes[i];
-        tui_rect t = text_area(p);
+        const tui_rect *a = &e->panes[i].area;
 
-        if(event->row < p->area.row || event->row >= p->area.row + p->area.rows || event->column < p->area.column ||
-           event->column >= p->area.column + p->area.columns)
-            continue;
+        if(row >= a->row && row < a->row + a->rows && column >= a->column && column < a->column + a->columns) return i;
+    }
 
-        bool same = i == e->active;
+    return -1;
+}
 
-        e->active   = i;
-        document *d = &e->documents[p->document];
+/** The text under a cell of a window's text area, or beside it, as close as the document has. */
+static ed_pos text_at(editor *e, pane *p, int row, int column)
+{
+    document *d     = &e->documents[p->document];
+    tui_rect  t     = text_area(p);
+    long      line  = (long)p->top + (row - t.row);
+    long      shown = (long)p->left + (column - t.column);
 
-        // The scroll bars: the arrows move a line or a column, the track a page.
-        if(event->column == p->area.column + p->area.columns - 1 && event->row >= t.row && event->row < t.row + t.rows)
+    if(line < 0) line = 0;
+    if(line >= (long)d->buffer.count) line = (long)d->buffer.count - 1;
+
+    return line_at_column(e, d, (size_t)line, shown < 0 ? 0 : (size_t)shown);
+}
+
+/** A press or a held button on a window's scroll bars; true when the event was on one. */
+static bool scroll_bars(editor *e, pane *p, const tui_event *event)
+{
+    document *d      = &e->documents[p->document];
+    tui_rect  t      = text_area(p);
+    int       right  = p->area.column + p->area.columns - 1;
+    int       bottom = p->area.row + p->area.rows - 1;
+
+    // The vertical bar: the arrows move a line, the track a page, the thumb is dragged.
+    if(event->column == right && event->row >= t.row && event->row < t.row + t.rows && t.rows >= 3)
+    {
+        int    track = t.rows - 2, at = event->row - t.row - 1;
+        size_t lines = d->buffer.count > 1 ? d->buffer.count - 1 : 1;
+        int    thumb = (int)(p->cursor.line * (size_t)(track - 1) / lines);
+
+        if(at < 0)
+            vertical(e, p, -1, false);
+        else if(at >= track)
+            vertical(e, p, 1, false);
+        else if(at == thumb && event->pressed)
+            e->drag = DRAG_VERTICAL;
+        else if(at != thumb)
+            vertical(e, p, at < thumb ? -t.rows : t.rows, false);
+
+        return true;
+    }
+
+    // The horizontal one.
+    if(event->row == bottom && event->column >= t.column && event->column < t.column + t.columns && t.columns >= 3)
+    {
+        int track = t.columns - 2, at = event->column - t.column - 1;
+        int thumb = (int)(p->left * (size_t)(track - 1) / 255);
+
+        if(thumb >= track) thumb = track - 1;
+
+        if(at < 0)
+            p->left = p->left ? p->left - 1 : 0;
+        else if(at >= track)
+            p->left++;
+        else if(at == thumb && event->pressed)
+            e->drag = DRAG_HORIZONTAL;
+        else if(at != thumb)
+            p->left = at < thumb ? (p->left > (size_t)t.columns ? p->left - (size_t)t.columns : 0)
+                                 : p->left + (size_t)t.columns;
+
+        return true;
+    }
+
+    return false;
+}
+
+/** The pointer moved with the button held: the selection or a thumb follows it. */
+static void drag(editor *e, pane *p, const tui_event *event)
+{
+    document *d = &e->documents[p->document];
+    tui_rect  t = text_area(p);
+
+    switch(e->drag)
+    {
+        case DRAG_TEXT:
+            // Above or below the text, held or moved, it scrolls a line at a time.
+            if(event->row < t.row)
+                vertical(e, p, -1, true);
+            else if(event->row >= t.row + t.rows)
+                vertical(e, p, 1, true);
+            else if(!event->repeat)
+                move_to(e, p, text_at(e, p, event->row, event->column), true, false);
+            break;
+        case DRAG_VERTICAL:
         {
-            long step = event->row == t.row ? -1 : event->row == t.row + t.rows - 1 ? 1 : 0;
+            int track = t.rows - 2, at = event->row - t.row - 1;
 
-            if(!step)
-                step =
-                    (size_t)(event->row - t.row) * d->buffer.count / (size_t)t.rows > p->cursor.line ? t.rows : -t.rows;
+            if(track < 2) break;
 
-            vertical(e, p, step, false);
-            return;
+            at = at < 0 ? 0 : at >= track ? track - 1 : at;
+            move_to(e, p,
+                    line_at_column(e, d, (size_t)at * (d->buffer.count - 1) / (size_t)(track - 1), p->want_column),
+                    false, true);
+            break;
         }
-
-        if(event->row == p->area.row + p->area.rows - 1)
+        case DRAG_HORIZONTAL:
         {
-            if(event->column <= t.column + t.columns / 2)
-                p->left = p->left ? p->left - 1 : 0;
-            else
-                p->left++;
+            int track = t.columns - 2, at = event->column - t.column - 1;
 
-            return;
+            if(track < 2) break;
+
+            at      = at < 0 ? 0 : at >= track ? track - 1 : at;
+            p->left = (size_t)at * 255 / (size_t)(track - 1);
+            break;
         }
+        default:
+            break;
+    }
+}
 
-        if(event->row < t.row || event->row >= t.row + t.rows || event->column < t.column) return;
+void handle_mouse(editor *e, const tui_event *event)
+{
+    int under = pane_at(e, event->row, event->column);
 
-        size_t line = p->top + (size_t)(event->row - t.row);
+    // The wheel scrolls the window under the pointer three lines a step, the cursor staying where it is.
+    if(event->wheel)
+    {
+        if(under < 0) return;
 
-        if(line >= d->buffer.count) line = d->buffer.count - 1;
+        pane     *p    = &e->panes[under];
+        document *d    = &e->documents[p->document];
+        long      top  = (long)p->top + 3L * event->wheel;
+        long      last = (long)d->buffer.count - 1;
 
-        ed_pos at = line_at_column(e, d, line, p->left + (size_t)(event->column - t.column));
-
-        // A drag, the button held from a press in the same window, extends the selection.
-        move_to(e, p, at, same && event->modifiers & TUI_MOD_SHIFT, false);
+        p->top = (size_t)(top < 0 ? 0 : top > last ? last : top);
         return;
     }
+
+    if(event->released & TUI_MOUSE_LEFT)
+    {
+        e->drag = DRAG_NONE;
+        return;
+    }
+
+    if(!(event->buttons & TUI_MOUSE_LEFT)) return;
+
+    if(!(event->pressed & TUI_MOUSE_LEFT))
+    {
+        pane *p = &e->panes[e->active];
+
+        // Held on a scroll bar's arrow or track, it repeats; dragged, the selection or the thumb follows.
+        if(e->drag == DRAG_BAR && event->repeat && pane_at(e, event->row, event->column) == e->active)
+            scroll_bars(e, p, event);
+        else if(e->drag != DRAG_NONE && e->drag != DRAG_BAR)
+            drag(e, p, event);
+
+        return;
+    }
+
+    if(under < 0) return;
+
+    pane *p    = &e->panes[under];
+    bool  same = under == e->active;
+
+    e->active = under;
+    e->drag   = DRAG_NONE;
+
+    if(scroll_bars(e, p, event))
+    {
+        if(e->drag == DRAG_NONE) e->drag = DRAG_BAR;
+
+        return;
+    }
+
+    tui_rect t = text_area(p);
+
+    if(event->row < t.row || event->row >= t.row + t.rows || event->column < t.column ||
+       event->column >= t.column + t.columns)
+        return;
+
+    // Shift with a click extends the selection, in the window that had the cursor.
+    move_to(e, p, text_at(e, p, event->row, event->column), same && (event->modifiers & TUI_MOD_SHIFT), false);
+    e->drag = DRAG_TEXT;
 }
