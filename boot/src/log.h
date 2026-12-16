@@ -36,7 +36,10 @@ void log_init(EFI_SYSTEM_TABLE *system_table);
 /** Stops using the UEFI console. Call right after ExitBootServices succeeds. */
 void log_boot_services_exited(void);
 
-/** Logs a progress message to COM1. */
+/** Shows the progress messages on the UEFI console as well, for LOADER.INI's log=screen. */
+void log_set_verbose(bool on);
+
+/** Logs a progress message to COM1, and to the UEFI console when verbose. */
 void log_info(const char *format, ...) __attribute__((format(printf, 1, 2)));
 
 /** Logs an error to COM1 and the UEFI console. */

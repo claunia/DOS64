@@ -109,6 +109,7 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *system_table)
     }
 
     config_load(root, &config);
+    log_set_verbose(config.flags & DOS64_BOOT_LOG_SCREEN);
 
     status = file_read(root, u"\\DOS64.SYS", &kernel_file, &kernel_file_size);
 

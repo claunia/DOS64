@@ -33,6 +33,7 @@
 #define SERIAL_TIMEOUT 100000
 
 static EFI_SIMPLE_TEXT_OUTPUT_PROTOCOL *console;
+static bool                             verbose;  ///< Progress messages on the console too: LOADER.INI's log=screen.
 
 static inline void outb(uint16_t port, uint8_t value) { __asm__ volatile("outb %0, %1" : : "a"(value), "Nd"(port)); }
 
@@ -119,12 +120,20 @@ void log_init(EFI_SYSTEM_TABLE *system_table)
 
 void log_boot_services_exited(void) { console = NULL; }
 
+void log_set_verbose(bool on) { verbose = on; }
+
 void log_info(const char *format, ...)
 {
     va_list args;
 
     va_start(args, format);
     to_serial(format, args);
+    va_end(args);
+
+    if(!verbose) return;
+
+    va_start(args, format);
+    to_console("", format, args);
     va_end(args);
 }
 
