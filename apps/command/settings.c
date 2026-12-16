@@ -371,7 +371,12 @@ static void read_ini_file(const char *path, ini_reading *r)
     char *text = size > 0 ? malloc((size_t)size) : NULL;
 
     if(text && lseek(fd, 0, SEEK_SET) == 0 && read(fd, text, (size_t)size) == size)
-        shell_ini_parse(text, (size_t)size, directive, r);
+    {
+        size_t length = (size_t)size;
+
+        text = text_to_utf8(text, &length);
+        shell_ini_parse(text, length, directive, r);
+    }
 
     free(text);
     close(fd);

@@ -26,8 +26,11 @@
  */
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
+#include <nls/codepage.h>
+#include <shell/encoding.h>
 #include <shell/functions.h>
 
 #include "command.h"
@@ -54,6 +57,43 @@ const dos64_country_info *country(void)
     shell_date_separator = info.info.date_separator[0];
 
     return &info;
+}
+
+/** The active code page's table; NULL for code page 437 or one lib/nls lacks, which read as 437. */
+static const nls_codepage *active_codepage(void)
+{
+    int64_t active = dos64_syscall(DOS64_SYS_NLS_GET_CODEPAGE, 0, 0, 0, 0, 0, 0);
+
+    return active > 0 ? nls_codepage_find((uint16_t)active) : NULL;
+}
+
+void line_to_utf8(char *line, size_t size)
+{
+    size_t length = strlen(line);
+
+    if(!size || shell_is_utf8(line, length)) return;
+
+    char *converted = malloc(size);
+
+    if(!converted) return;
+
+    shell_line_to_utf8(line, length, active_codepage(), converted, size);
+    memcpy(line, converted, strlen(converted) + 1);
+    free(converted);
+}
+
+char *text_to_utf8(char *text, size_t *length)
+{
+    if(!text || shell_is_utf8(text, *length)) return text;
+
+    size_t converted_length;
+    char  *converted = shell_text_to_utf8(text, *length, active_codepage(), &converted_length);
+
+    if(!converted) return text;
+
+    free(text);
+    *length = converted_length;
+    return converted;
 }
 
 char decimal_separator(void)

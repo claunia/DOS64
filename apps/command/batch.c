@@ -35,6 +35,8 @@
 
 #include <dos64/dos64.h>
 
+#include <shell/encoding.h>
+
 #include "command.h"
 
 #define MAX_DEPTH      16
@@ -229,6 +231,7 @@ static bool next_line(batch *b, char *line, size_t size)
 
     memcpy(line, b->text + b->at, length);
     line[length] = '\0';
+    line_to_utf8(line, size);
 
     b->at = end < b->length && b->text[end] == '\n' ? end + 1 : b->length;
 
@@ -419,13 +422,36 @@ static long find_label(const batch *b, const char *name, size_t length, long *re
 
         while(start < end && (b->text[start] == ' ' || b->text[start] == '\t')) start++;
 
-        if(start < end && b->text[start] == ':' && end - start - 1 >= (long)length &&
-           !strncasecmp(b->text + start + 1, name, length) &&
-           (start + 1 + (long)length == end || !isalnum((unsigned char)b->text[start + 1 + length])))
+        if(start < end && b->text[start] == ':')
         {
-            if(rest) *rest = start + 1 + (long)length;
+            // The label as UTF-8, as the line naming it was read.
+            char   label[LINE_MAX_BYTES];
+            size_t raw = (size_t)(end - start - 1);
 
-            return end < b->length ? end + 1 : end;
+            if(raw >= sizeof(label)) raw = sizeof(label) - 1;
+
+            memcpy(label, b->text + start + 1, raw);
+            label[raw] = '\0';
+
+            bool utf8 = shell_is_utf8(b->text + start + 1, (size_t)(end - start - 1));
+
+            line_to_utf8(label, sizeof(label));
+
+            size_t have = strlen(label);
+
+            if(have >= length && !strncasecmp(label, name, length) &&
+               (have == length || !isalnum((unsigned char)label[length])))
+            {
+                // Where the label line goes on, in the file's own bytes: a code page line has a byte a character.
+                long skipped = 0;
+
+                for(size_t i = 0; i < length; i++)
+                    if(utf8 || ((unsigned char)label[i] & 0xC0) != 0x80) skipped++;
+
+                if(rest) *rest = start + 1 + skipped;
+
+                return end < b->length ? end + 1 : end;
+            }
         }
 
         at = end + 1;
@@ -512,6 +538,7 @@ static void name_variables(const batch *b, long rest, const char *arguments, gos
     if(!close) return;
 
     snprintf(list, sizeof(list), "%.*s", (int)(close - b->text - rest - 1), b->text + rest + 1);
+    line_to_utf8(list, sizeof(list));
 
     int count = split_arguments(list, names, sizeof(names), name_list, MAX_GOSUB_VARS, false);
     int given = split_arguments(arguments, values, sizeof(values), value_list, MAX_GOSUB_VARS, true);
@@ -823,6 +850,7 @@ static bool loop_condition(const batch *b, const do_loop *loop, bool *result)
     while(end < b->length && b->text[end] != '\n' && b->text[end] != '\r') end++;
 
     snprintf(raw, sizeof(raw), "%.*s", (int)(end - loop->line), b->text + loop->line);
+    line_to_utf8(raw, sizeof(raw));
 
     // Past DO and WHILE or UNTIL.
     char *p = raw;
@@ -977,6 +1005,7 @@ static void gather_set(const char *set, value_list *list)
             while(fgets(line, sizeof(line), file))
             {
                 line[strcspn(line, "\r\n")] = '\0';
+                line_to_utf8(line, sizeof(line));
                 add_value(list, line);
             }
 

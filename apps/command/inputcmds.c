@@ -320,6 +320,7 @@ static int cmd_input(const char *arguments)
             if(c != '\r') line[n++] = c;
 
         line[n] = '\0';
+        line_to_utf8(line, sizeof(line));
     }
     else
     {

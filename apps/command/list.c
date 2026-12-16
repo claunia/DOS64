@@ -964,6 +964,7 @@ static int cmd_list(const char *arguments)
         while(fgets(line, sizeof(line), file))
         {
             line[strcspn(line, "\r\n")] = '\0';
+            line_to_utf8(line, sizeof(line));
 
             if(line[0]) files_each(line, &selection, add_path, &list);
         }

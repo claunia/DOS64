@@ -270,6 +270,16 @@ char decimal_separator(void);
 char thousands_separator(void);
 
 /**
+ * A line COMMAND.COM read as UTF-8, in place: as it is when it is valid UTF-8, or else taken as bytes of the active
+ * code page (D057). Batch files, files of aliases, functions and names, command lines and redirected input are read
+ * through it; @p size is the room in @p line.
+ */
+void line_to_utf8(char *line, size_t size);
+
+/** A whole text read from a file, as line_to_utf8() reads each of its lines; frees @p text and returns the new one. */
+char *text_to_utf8(char *text, size_t *length);
+
+/**
  * A date in the country's order and separator: 12-06-26 or 06.12.2026; @p blank pads the first number with a blank
  * rather than a zero, as DIR does.
  */

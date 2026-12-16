@@ -241,6 +241,7 @@ static void each_line(for_state *state, const char *path)
         if(line[length] == 0x1A) state->stop = true;
 
         line[length] = '\0';
+        line_to_utf8(line, sizeof(line));
 
         if(state->parse && skipped < state->skip)
         {

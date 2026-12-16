@@ -87,6 +87,7 @@ char *descriptions_load(const char *directory, size_t *length)
     {
         text[size] = '\0';
         *length    = (size_t)size;
+        text       = text_to_utf8(text, length);
     }
 
     return text;

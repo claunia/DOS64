@@ -1004,3 +1004,25 @@ checking that ring 3 may read the page, which lets breakpoints go into read-only
 program of nothing but a stack and runs the code it has in a 64 KiB work area of its own, allocated executable, which
 plays the part of DEBUG's segment: addresses below 10000h are offsets in it. Ctrl-C ends the debugged program, as it
 would end it outside DEBUG.
+
+### D057: COMMAND reads each line as UTF-8, or in the code page where it is not UTF-8, and writes UTF-8
+
+2026-12-16. COMMAND.COM keeps its lines in UTF-8, as the names it gives the kernel are (D052, D053), while batch files
+and the other text it reads may have been written by DOS programs and editors in a code page's bytes. Each line it
+reads is taken as it is when it is valid UTF-8 and otherwise as bytes of the code page active when it is read
+(`shell_line_to_utf8`): batch files (`.BAT` and `.BTM`, AUTOEXEC.BAT, COMSTART and COMEXIT), its own command line
+(from EXEC, or CONFIG.SYS's `SHELL` line) and the environment it starts with (CONFIG.SYS's `SET` lines), redirected
+input (`COMMAND < file`, `INPUT`), `COMMAND.INI`, and the files of `ALIAS /R`, `FUNCTION /R`, `SET /R`, `HISTORY /R`,
+`DESCRIPT.ION` and the `@file` lists of names, `FOR`'s and `DO`'s lines and the functions `@LINE`, `@LINES`,
+`@SELECT` and `@INIREAD`. So `TYPE café.txt` in a batch file saved in code page 850 finds `café.txt`, and a short name
+written in the code page's bytes finds the same entry after `CHCP`, as the kernel reads it in the new one (D052). The
+choice is made for each line rather than for each byte, as the text filters do (D043): a line with one byte that is
+not UTF-8 is all code page, so that code page text whose bytes happen to make a UTF-8 character (`├®`, C3h A9h in 850)
+is still read as what it is, and a file may mix lines of both. A batch file is read line by line as it runs, so lines
+after a `CHCP` in it are read in the new code page; a label is found by its characters, whatever its line was written
+in. What COMMAND writes is UTF-8, as every native program's redirected output is (D053): `ECHO` and `TEXT` to a file,
+`LOG` and the history log, `HISTORY` and `ALIAS` saved with `>`, and `DESCRIPT.ION` files, which are written again
+whole in UTF-8 when a description changes. Bytes copied as they are stay as they were: `COPY`, `TEE`, `Y` and `TYPE`
+do not convert what they move, nor does `@INIWRITE` the lines of the file it does not change. Text that COMMAND shows
+or searches rather than runs (`TYPE`, `LIST`, `FFIND`, the file handle functions) is not converted either. The kernel's
+own uses of CONFIG.SYS (`DEVICE`, `INSTALL`) still take its bytes as they are.

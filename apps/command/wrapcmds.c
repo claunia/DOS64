@@ -197,6 +197,7 @@ static bool each_listed(const char *list, bool (*visit)(void *context, const cha
         while(going && fgets(line, sizeof(line), file))
         {
             line[strcspn(line, "\r\n")] = '\0';
+            line_to_utf8(line, sizeof(line));
 
             const char *name = skip_blanks(line);
 

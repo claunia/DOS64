@@ -276,6 +276,7 @@ static int read_definitions(const char *files, bool remove)
         while(fgets(line, sizeof(line), file))
         {
             line[strcspn(line, "\r\n")] = '\0';
+            line_to_utf8(line, sizeof(line));
 
             const char *text = line + strspn(line, " \t");
 

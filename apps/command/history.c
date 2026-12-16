@@ -110,6 +110,7 @@ static int read_list(shell_history *history, const char *path, bool directory)
     while(fgets(line, sizeof(line), file))
     {
         line[strcspn(line, "\r\n")] = '\0';
+        line_to_utf8(line, sizeof(line));
 
         if(!line[0]) continue;
 

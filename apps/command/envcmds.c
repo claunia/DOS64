@@ -85,6 +85,7 @@ static int read_files(const char *files, bool unset)
         while(fgets(line, sizeof(line), file))
         {
             line[strcspn(line, "\r\n")] = '\0';
+            line_to_utf8(line, sizeof(line));
 
             char  *equals = strchr(line, '=');
             size_t length = equals ? (size_t)(equals - line) : strlen(line);

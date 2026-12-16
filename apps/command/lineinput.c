@@ -400,6 +400,7 @@ static bool edit_line(const char *initial, bool command, char *out, size_t size)
         if(length < 0) return false;
 
         out[length] = '\0';
+        line_to_utf8(out, size);
         return true;
     }
 

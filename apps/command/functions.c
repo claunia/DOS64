@@ -453,6 +453,7 @@ static bool file_lines(const char *path, long n, bool count, char *out, size_t s
         if(!count && at == n)
         {
             line[strcspn(line, "\r\n")] = '\0';
+            line_to_utf8(line, sizeof(line));
             put(out, size, "%s", line);
 
             if(file != stdin) fclose(file);
@@ -502,6 +503,7 @@ static bool fn_select(char **argv, int argc, char *out, size_t size)
     while(fgets(line, sizeof(line), file))
     {
         line[strcspn(line, "\r\n")] = '\0';
+        line_to_utf8(line, sizeof(line));
 
         if(count == capacity)
         {
@@ -1109,6 +1111,7 @@ static bool ini_read(const char *path, const char *section, const char *key, cha
         char *text = line;
 
         line[strcspn(line, "\r\n")] = '\0';
+        line_to_utf8(line, sizeof(line));
 
         while(*text == ' ' || *text == '\t') text++;
 

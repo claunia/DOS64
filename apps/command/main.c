@@ -150,6 +150,19 @@ int main(int argc, char **argv, char **envp)
 
     env_init(envp);
 
+    // The command line, from a program or from CONFIG.SYS's SHELL line, may be in the code page's bytes.
+    for(int i = 1; i < argc; i++)
+    {
+        char argument[LINE_MAX_BYTES];
+
+        snprintf(argument, sizeof(argument), "%s", argv[i]);
+        line_to_utf8(argument, sizeof(argument));
+
+        char *copy = strcmp(argument, argv[i]) ? strdup(argument) : NULL;
+
+        if(copy) argv[i] = copy;
+    }
+
     char  command[LINE_MAX_BYTES] = "", arguments[LINE_MAX_BYTES] = "", ini_path[PATH_BYTES] = "";
     char *directives[MAX_DIRECTIVES];
     int   directive_count = 0, mode = 0;  // mode: 'C', 'K' or 0.

@@ -24,6 +24,7 @@
  */
 
 #include <ctype.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
@@ -48,9 +49,15 @@ void env_init(char **envp)
 {
     for(int i = 0; envp && envp[i]; i++)
     {
-        const char *equals = strchr(envp[i], '=');
+        // CONFIG.SYS's SET lines come as the bytes they were written in.
+        char variable[LINE_MAX_BYTES];
 
-        if(equals) env_set(envp[i], (size_t)(equals - envp[i]), equals + 1);
+        snprintf(variable, sizeof(variable), "%s", envp[i]);
+        line_to_utf8(variable, sizeof(variable));
+
+        const char *equals = strchr(variable, '=');
+
+        if(equals) env_set(variable, (size_t)(equals - variable), equals + 1);
     }
 }
 

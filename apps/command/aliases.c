@@ -213,6 +213,7 @@ static int read_files(const char *files, bool remove)
         while(fgets(line, sizeof(line), file))
         {
             line[strcspn(line, "\r\n")] = '\0';
+            line_to_utf8(line, sizeof(line));
 
             const char *text = line;
 
