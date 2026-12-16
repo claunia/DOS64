@@ -135,6 +135,7 @@ __attribute__((ms_abi)) _Noreturn void kernel_entry(dos64_boot_info *info)
     ioctl_syscalls_init();
     memory_syscalls_init();
     sysinfo_syscalls_init();
+    ports_syscalls_init();
     system_syscalls_init();
     time_syscalls_init();
     video_syscalls_init();

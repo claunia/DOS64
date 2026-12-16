@@ -394,6 +394,41 @@ extern "C"
 /** (uint8_t registers[17]): the 16 attribute palette registers, then the border. INT 10h AX=1009h. */
 #define DOS64_SYS_VIDEO_GET_PALETTE 0x0A1B
 
+    // Group 0x0C, functions 0x00 to 0x0F: serial and parallel ports, as MODE COMn and MODE LPTn set them up.
+
+/** (DOS64_PORT_*, dos64_port_settings *): a port's settings and status. */
+#define DOS64_SYS_PORT_GET 0x0C00
+
+/**
+ * (DOS64_PORT_*, const dos64_port_settings *): sets a serial port's line and retry, or a parallel port's retry and
+ * redirection; presence, address and status are ignored. A serial port must be present.
+ */
+#define DOS64_SYS_PORT_SET 0x0C01
+
+#define DOS64_PORT_COM1 0x01  ///< COM1 to COM4 are 0x01 to 0x04.
+#define DOS64_PORT_LPT1 0x11  ///< LPT1 to LPT3 are 0x11 to 0x13.
+
+#define DOS64_PARITY_NONE  0
+#define DOS64_PARITY_ODD   1
+#define DOS64_PARITY_EVEN  2
+#define DOS64_PARITY_MARK  3
+#define DOS64_PARITY_SPACE 4
+
+/// What a write does when the port does not take a byte in time, as MODE's RETRY= had it.
+#define DOS64_RETRY_NONE       0  ///< N: fails as not ready.
+#define DOS64_RETRY_ERROR      1  ///< E: fails as not ready, and the output status says so.
+#define DOS64_RETRY_BUSY       2  ///< B: fails as not ready, and the output status says busy.
+#define DOS64_RETRY_CONTINUOUS 3  ///< P: tries again until the port takes it, or Ctrl-C.
+#define DOS64_RETRY_READY      4  ///< R: drops the byte and goes on as if it had been sent.
+
+/// Bits of a parallel port's status, active high: what INT 17h AH=02h returned.
+#define DOS64_PRINTER_TIME_OUT    0x01
+#define DOS64_PRINTER_IO_ERROR    0x08
+#define DOS64_PRINTER_SELECTED    0x10
+#define DOS64_PRINTER_PAPER_OUT   0x20
+#define DOS64_PRINTER_ACKNOWLEDGE 0x40
+#define DOS64_PRINTER_NOT_BUSY    0x80
+
 /// Mode numbers: the VGA BIOS ones below 0x100, VESA ones from 0x100, and DOS64's own.
 #define DOS64_VIDEO_TEXT_40X25    0x01  ///< 16 colours.
 #define DOS64_VIDEO_TEXT_80X25    0x03  ///< 16 colours; 43 or 50 rows with DOS64_SYS_VIDEO_TEXT_ROWS.
@@ -608,6 +643,22 @@ extern "C"
     {
         uint8_t red, green, blue;
     } dos64_rgb;
+
+    /** A serial or parallel port, for DOS64_SYS_PORT_GET and DOS64_SYS_PORT_SET. */
+    typedef struct
+    {
+        uint8_t  present;       ///< 1 when the port answers.
+        uint8_t  parity;        ///< DOS64_PARITY_*; serial ports.
+        uint8_t  data_bits;     ///< 5 to 8; serial ports.
+        uint8_t  stop_halves;   ///< Stop bits times two: 2, 3 (only with 5 data bits) or 4 (6 data bits or more).
+        uint8_t  retry;         ///< DOS64_RETRY_*.
+        uint8_t  redirect;      ///< Parallel ports: the DOS64_PORT_COMn their output goes to, or 0.
+        uint16_t address;       ///< The I/O port.
+        uint32_t baud;          ///< Serial ports: 50 to 115200, whose divisor of 115200 is kept.
+        uint8_t  status;        ///< The line status register (serial) or DOS64_PRINTER_* bits (parallel).
+        uint8_t  modem_status;  ///< Serial ports: the modem status register.
+        uint8_t  reserved[2];
+    } dos64_port_settings;
 
     /** A GUID, laid out as UEFI has it, for UEFI variables. */
     typedef struct

@@ -34,6 +34,18 @@
 /** True when a 16550-compatible UART answers at @p base; it is then set to 9600 baud, 8N1. */
 bool uart_probe(uint16_t base);
 
+/**
+ * Sets the speed, as a divisor of 115200 baud, and the line control register's word length, stop bits and parity,
+ * leaving the interrupts as they are.
+ */
+void uart_configure(uint16_t base, uint16_t divisor, uint8_t line);
+
+/** The line status register. */
+uint8_t uart_line_status(uint16_t base);
+
+/** The modem status register. */
+uint8_t uart_modem_status(uint16_t base);
+
 /** Sends a byte; false when the port does not take it in time. */
 bool uart_write(uint16_t base, uint8_t byte);
 
@@ -42,6 +54,9 @@ int uart_read(uint16_t base);
 
 /** True when a parallel port answers at @p base. */
 bool lpt_probe(uint16_t base);
+
+/** The status as INT 17h gave it, DOS64_PRINTER_* bits, active high. */
+uint8_t lpt_status(uint16_t base);
 
 /** Prints a byte; false when the printer stays busy or reports an error. */
 bool lpt_write(uint16_t base, uint8_t byte);

@@ -800,3 +800,16 @@ the table had kept for input (the keyboard functions are in group `0x01`, and th
 and `DOS64_SYS_MEMORY_BLOCK` give one item of a list by its index, so nothing has to be kept between calls. Once the VDM
 and the DPMI host give DOS programs conventional, upper, extended and expanded memory, MEM shows those as MS-DOS's rows,
 through new functions of the same group.
+
+### D046: The ports' settings are kept by the kernel
+
+2026-12-16. `MODE COMn` and `MODE LPTn` set the ports up through two system calls, `DOS64_SYS_PORT_GET` and
+`DOS64_SYS_PORT_SET`, functions 0x00 and 0x01 of group 0x0C, whose first sixteen functions are kept for the ports,
+instead of a resident part as MS-DOS's MODE had for `RETRY=`. The kernel keeps each port's speed, data bits, parity,
+stop bits and retry action and, for a parallel port, the serial port its output is rerouted to (`MODE LPTn=COMm`),
+until DOS64 restarts. Values that MODE's command line leaves out keep their current settings, as in Windows NT's MODE,
+rather than taking MS-DOS's defaults of even parity and 7 data bits; new ports start at 9600 baud, 8N1. `RETRY=`
+applies when a port does not take a byte in time: P tries until it does or Ctrl-C is pressed, R drops the byte as if
+it had been sent, and E, B and N fail the write as not ready. COM1, the kernel log's and debug monitor's port, starts
+at 115200 baud and may be changed like the others; the log follows. The ports stay polled until the M11 serial
+driver. `MODE CON RATE= DELAY=` goes through `DOS64_SYS_KEYBOARD_TYPEMATIC` (0x0180).

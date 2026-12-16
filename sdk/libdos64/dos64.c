@@ -67,6 +67,12 @@ int64_t dos64_keyboard_stuff(unsigned key) { return dos64_syscall(DOS64_SYS_KEYB
 int64_t dos64_keyboard_typematic(unsigned rate, unsigned delay)
 { return dos64_syscall(DOS64_SYS_KEYBOARD_TYPEMATIC, rate, delay, 0, 0, 0, 0); }
 
+int64_t dos64_port_get(unsigned port, dos64_port_settings *settings)
+{ return dos64_syscall(DOS64_SYS_PORT_GET, port, (uint64_t)settings, 0, 0, 0, 0); }
+
+int64_t dos64_port_set(unsigned port, const dos64_port_settings *settings)
+{ return dos64_syscall(DOS64_SYS_PORT_SET, port, (uint64_t)settings, 0, 0, 0, 0); }
+
 int64_t dos64_console_attribute(int attribute)
 { return dos64_syscall(DOS64_SYS_CONSOLE_ATTRIBUTE, (uint64_t)(int64_t)attribute, 0, 0, 0, 0, 0); }
 

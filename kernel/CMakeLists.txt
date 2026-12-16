@@ -78,6 +78,7 @@ dos64_add_kernel_image(kernel
     src/proc/hooks.c
     src/proc/ioctl.c
     src/proc/memory.c
+    src/proc/ports.c
     src/proc/process.c
     src/proc/sysinfo.c
     src/proc/system.c

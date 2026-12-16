@@ -24,13 +24,14 @@
 #include "dev/ports.h"
 #include "arch/cpu.h"
 
-#define UART_DATA        0
-#define UART_INTERRUPTS  1
-#define UART_FIFO        2
-#define UART_LINE        3
-#define UART_MODEM       4
-#define UART_LINE_STATUS 5
-#define UART_SCRATCH     7
+#define UART_DATA         0
+#define UART_INTERRUPTS   1
+#define UART_FIFO         2
+#define UART_LINE         3
+#define UART_MODEM        4
+#define UART_LINE_STATUS  5
+#define UART_MODEM_STATUS 6
+#define UART_SCRATCH      7
 
 #define LPT_DATA    0
 #define LPT_STATUS  1
@@ -54,15 +55,28 @@ bool uart_probe(uint16_t base)
     if(inb(base + UART_SCRATCH) != 0xA5) return false;
 
     outb(base + UART_INTERRUPTS, 0x00);
-    outb(base + UART_LINE, 0x80);  // Divisor latch access
-    outb(base + UART_DATA, 12);    // 9600 baud, as MODE sets by default
-    outb(base + UART_INTERRUPTS, 0x00);
-    outb(base + UART_LINE, 0x03);   // 8N1
-    outb(base + UART_FIFO, 0xC7);   // FIFOs on and cleared
-    outb(base + UART_MODEM, 0x03);  // DTR and RTS
+    uart_configure(base, 12, 0x03);  // 9600 baud, 8N1, as MODE sets by default
+    outb(base + UART_FIFO, 0xC7);    // FIFOs on and cleared
+    outb(base + UART_MODEM, 0x03);   // DTR and RTS
 
     return true;
 }
+
+void uart_configure(uint16_t base, uint16_t divisor, uint8_t line)
+{
+    // Nothing may write to the port while the divisor latch hides its data register.
+    uint64_t flags = cpu_save_flags_and_disable();
+
+    outb(base + UART_LINE, 0x80);  // Divisor latch access
+    outb(base + UART_DATA, (uint8_t)divisor);
+    outb(base + UART_INTERRUPTS, (uint8_t)(divisor >> 8));
+    outb(base + UART_LINE, line & 0x3F);
+    cpu_restore_flags(flags);
+}
+
+uint8_t uart_line_status(uint16_t base) { return inb(base + UART_LINE_STATUS); }
+
+uint8_t uart_modem_status(uint16_t base) { return inb(base + UART_MODEM_STATUS); }
 
 bool uart_write(uint16_t base, uint8_t byte)
 {
@@ -98,6 +112,12 @@ bool lpt_probe(uint16_t base)
     outb(base + LPT_CONTROL, 0x0C);  // Initialised, selected, strobe off
 
     return true;
+}
+
+uint8_t lpt_status(uint16_t base)
+{
+    // The register's busy, acknowledge and error lines are active low; INT 17h turned them around.
+    return (uint8_t)((inb(base + LPT_STATUS) ^ 0x48) & 0xF8);
 }
 
 bool lpt_write(uint16_t base, uint8_t byte)

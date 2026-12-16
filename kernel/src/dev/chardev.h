@@ -29,6 +29,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include <dos64/syscalls.h>
+
 typedef struct char_device
 {
     const char *name;  ///< Upper case, without a colon.
@@ -57,5 +59,11 @@ bool chardev_is_added(const char *name);
 
 /** Device @p index in the order chardev_find() searches them: the added ones, latest first, then the built-in ones. */
 const char_device *chardev_at(unsigned index);
+
+/** A serial or parallel port's settings and status, by DOS64_PORT_* number; 0 or a negated DOS64_E_* code. */
+int64_t chardev_port_get(unsigned number, dos64_port_settings *out);
+
+/** Sets a port up, as MODE COMn and MODE LPTn do; 0 or a negated DOS64_E_* code. */
+int64_t chardev_port_set(unsigned number, const dos64_port_settings *in);
 
 #endif  // DOS64_KERNEL_DEV_CHARDEV_H
