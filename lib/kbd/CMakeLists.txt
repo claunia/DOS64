@@ -32,11 +32,13 @@ endif()
 find_program(DOS64_PYTHON NAMES python3 REQUIRED)
 set(DOS64_KEYBOARD_SYS "${CMAKE_CURRENT_BINARY_DIR}/KEYBOARD.SYS" CACHE INTERNAL "")
 file(GLOB layouts CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/third_party/keyb_lay/SOURCE/KEYB/LAYOUTS/*.KEY")
+file(GLOB mappings CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/third_party/codepages/*/*")
 
 add_custom_command(OUTPUT "${DOS64_KEYBOARD_SYS}"
     COMMAND "${DOS64_PYTHON}" "${PROJECT_SOURCE_DIR}/tools/nls/gen_keyboard.py" --output "${DOS64_KEYBOARD_SYS}"
             ${layouts}
     DEPENDS "${PROJECT_SOURCE_DIR}/tools/nls/gen_keyboard.py" ${layouts}
+            "${PROJECT_SOURCE_DIR}/tools/nls/codepages.py" ${mappings}
     COMMENT "Generating KEYBOARD.SYS"
     VERBATIM)
 add_custom_target(dos64_keyboard_sys DEPENDS "${DOS64_KEYBOARD_SYS}")

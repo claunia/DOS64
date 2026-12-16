@@ -75,6 +75,41 @@ TEST(CodePage, MsDosSet)
     }
 }
 
+TEST(CodePage, KeyboardLayoutSet)
+{
+    // The code pages of the FreeDOS keyboard layouts that MS-DOS did not have.
+    static const struct
+    {
+        uint16_t number;
+        uint8_t  byte;
+        uint32_t unicode;
+    } samples[] = {
+        { 775, 0x80, 0x0106}, // C acute, Baltic
+        { 775, 0xD0, 0x0105}, // a ogonek
+        { 808, 0xFD, 0x20AC}, // Euro sign, where 866 has the currency sign
+        { 848, 0xFD, 0x20AC}, // Euro sign
+        { 849, 0xFD, 0x0491}, // Ukrainian ghe with upturn
+        { 853, 0x86, 0x0109}, // c circumflex, Esperanto
+        { 859, 0xD5, 0x20AC}, // Euro sign, Latin-9
+        { 864, 0xC1, 0xFE80}, // Arabic hamza, isolated form
+        { 872, 0xCF, 0x20AC}, // Euro sign
+        {1125, 0xF2, 0x0490}, // Ukrainian capital ghe with upturn
+        {1131, 0xF6, 0x040E}, // Belarusian capital short u
+    };
+
+    for(const auto &sample : samples)
+    {
+        const nls_codepage *cp = nls_codepage_find(sample.number);
+
+        ASSERT_NE(cp, nullptr) << sample.number;
+        EXPECT_EQ(nls_byte_to_unicode(cp, sample.byte), sample.unicode) << sample.number;
+    }
+
+    // Code page 864's ASCII half stays ASCII: 0x25 is the percent sign, not the Arabic one.
+    EXPECT_EQ(nls_byte_to_unicode(nls_codepage_find(864), 0x25), (uint32_t)'%');
+    EXPECT_EQ(nls_byte_upper(nls_codepage_find(775), 0xD0), 0xB5);  // A ogonek
+}
+
 TEST(CodePage, RoundTrips)
 {
     for(unsigned i = 0; i < nls_codepage_count; i++)

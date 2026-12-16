@@ -105,7 +105,7 @@ foreach(height 16 8)
 endforeach()
 
 # The code page fonts the console takes when COUNTRY= or CHCP choose another code page, in \\DOS64.
-foreach(cpi EGA EGA3 EGA5 EGA9 EGA17)
+foreach(cpi EGA EGA2 EGA3 EGA4 EGA5 EGA9 EGA17)
     dos64_stage_file(FILE "${PROJECT_SOURCE_DIR}/third_party/cpidos/decompressed/${cpi}.CPI"
                      DESTINATION DOS64/${cpi}.CPI)
 endforeach()

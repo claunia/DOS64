@@ -19,13 +19,15 @@
 #
 # Generates DOS64's COUNTRY.SYS from tools/nls/countries.txt, in the format lib/nls/include/nls/country.h describes:
 # for each country and code page, the country information, the upper-case, file name and collating tables and the
-# file name terminators. The tables come from Python's code page codecs and Unicode data:
+# file name terminators. The tables come from the code pages of tools/nls/codepages.py and Python's Unicode data:
 #
 #   tools/nls/gen_country.py --input tools/nls/countries.txt --output COUNTRY.SYS
 
 import argparse
 import struct
 import unicodedata
+
+import codepages
 
 MAGIC = b"DOS64CTY"
 VERSION = 1
@@ -50,16 +52,10 @@ LATIN_LIKE = {"ß": "S", "Æ": "A", "Ø": "O", "Ð": "D", "Đ": "D", "Þ": "T", 
               "Œ": "O", "ı": "I", "ƒ": "F", "ĸ": "K"}
 
 def decode(byte, codepage):
-    try:
-        return bytes([byte]).decode("cp%d" % codepage)
-    except UnicodeDecodeError:
-        return None
+    return codepages.decode(byte, codepage)
 
 def encode(text, codepage):
-    try:
-        return text.encode("cp%d" % codepage)
-    except UnicodeEncodeError:
-        return None
+    return codepages.encode(text, codepage)
 
 def single_upper(char, codepage, byte):
     upper = char.upper()

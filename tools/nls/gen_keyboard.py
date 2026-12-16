@@ -35,6 +35,8 @@ import re
 import struct
 import sys
 
+import codepages
+
 MAGIC = b"DOS64KBD"
 VERSION = 1
 KEYS = 0x59
@@ -218,12 +220,7 @@ def read_planes(lines):
 def decode(byte, codepage):
     if isinstance(byte, str):
         byte = ord(byte)  # Lines are read as Latin-1, so a character is its byte.
-    if byte < 0x80:
-        return chr(byte)
-    try:
-        return bytes([byte]).decode("cp%d" % codepage)
-    except UnicodeDecodeError:
-        return None
+    return codepages.decode(byte, codepage)
 
 def convert(path):
     sections = parse(path)
