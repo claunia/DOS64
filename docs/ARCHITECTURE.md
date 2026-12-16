@@ -118,7 +118,8 @@ Page 0 is never mapped for native programs, to catch null pointers.
   derived from it. Date and time come from UEFI runtime `GetTime`/`SetTime`, with CMOS as a fallback.
 - **ACPI:** the static tables (RSDP, XSDT, MADT, FADT, HPET, MCFG) are read at start-up. Once PCI is up the DSDT and
   SSDTs are loaded into an AML interpreter, `lib/acpi` (D070), which runs `\_PIC` and the devices' `_STA` and `_INI`,
-  and gives the kernel devices by `_HID` and `_CID` and the methods they have. Shutdown uses UEFI `ResetSystem`.
+  and gives the kernel devices by `_HID` and `_CID` and the methods they have: the floppy controller (`PNP0700`, with
+  `_CRS`, `_FDE` and `_FDI`) comes from it. Shutdown uses UEFI `ResetSystem`.
 - **Logging:** a kernel log ring buffer, mirrored to COM1 at 115200 8N1. Tests rely on it.
 - **Vector extensions:** SSE always, and AVX, AVX2 and AVX-512 when the CPU has them, enabled through XSAVE. Kernel
   code never uses the vector registers, so syscalls and interrupts leave them as they are. Their state, sized by

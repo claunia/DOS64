@@ -19,7 +19,7 @@
 /**
  * @file namespace.c
  * @brief The AML namespace: loading the DSDT and SSDTs into lib/acpi, the interpreter's access to the machine,
- * and device initialization.
+ * device initialization and the floppy controller.
  *
  * Methods run from copies of the tables on the kernel heap, as the firmware's ACPI memory is reclaimed. Operation
  * regions reach memory through a few device mappings that are reused, I/O ports directly, and PCI configuration
@@ -42,6 +42,8 @@
 #define MAP_SLOTS 16
 
 static aml_namespace *ns;
+static acpi_floppy    floppy;
+static bool           have_floppy;
 
 static struct
 {
@@ -259,6 +261,40 @@ static bool load(const acpi_header *table)
     return false;
 }
 
+static const char *floppy_type(uint8_t type)
+{
+    static const char *const names[] = {"none", "360 KiB", "1.2 MiB", "720 KiB", "1.44 MiB", "2.88 MiB"};
+
+    return type < sizeof(names) / sizeof(names[0]) ? names[type] : "unknown";
+}
+
+static void find_floppy(void)
+{
+    char path[64];
+
+    if(!(have_floppy = aml_floppy_find(ns, 0, &floppy)))
+    {
+        klog("acpi", "no floppy disk controller (PNP0700)");
+        return;
+    }
+
+    aml_path(floppy.node, path, sizeof(path));
+    klog("acpi", "floppy disk controller %s at %xh, IRQ %d, DMA %d%s", path, floppy.base,
+         floppy.irq == 0xFF ? -1 : floppy.irq, floppy.dma == 0xFF ? -1 : floppy.dma, floppy.has_fde ? "" : ", no _FDE");
+
+    for(int i = 0; i < 4; i++)
+    {
+        const aml_floppy_drive *d = &floppy.drives[i];
+
+        if(d->has_geometry)
+            klog("acpi", "floppy drive %c: %s, type %u (%s), %u cylinders, %u heads, %u sectors", 'A' + i,
+                 d->present ? "present" : "absent", d->type, floppy_type(d->type), d->max_cylinder + 1U,
+                 d->max_head + 1U, d->max_sector);
+        else if(d->present)
+            klog("acpi", "floppy drive %c: present", 'A' + i);
+    }
+}
+
 void acpi_namespace_init(void)
 {
     static const aml_host host  = {.allocate = kmalloc,
@@ -303,6 +339,8 @@ void acpi_namespace_init(void)
     }
 
     klog("acpi", "%u _INI methods run", aml_initialize(ns));
+
+    find_floppy();
 }
 
 aml_namespace *acpi_namespace(void) { return ns; }
@@ -314,4 +352,11 @@ int acpi_evaluate(aml_node *scope, const char *path, aml_object **args, uint32_t
     *result = NULL;
 
     return ns ? aml_evaluate(ns, scope, path, args, count, result) : AML_NOT_FOUND;
+}
+
+bool acpi_floppy_info(acpi_floppy *out)
+{
+    if(have_floppy) *out = floppy;
+
+    return have_floppy;
 }

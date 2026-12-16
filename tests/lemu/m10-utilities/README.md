@@ -843,3 +843,16 @@ Options > Settings dialog and Search > Find, and runs `SCANDISK C:`; `\TESTS\TUI
 3. **Code page 866.** With `COUNTRY=007`, everything as in 437, `√` included, which code page 866 has.
 4. **Code page 932.** Frames and lines in `+`, `-` and `|`, scroll bars of `:` with a `#` thumb, `*` for the check
    marks, ScanDisk's progress bar in `#` and its buttons without a shadow; no katakana anywhere.
+
+## ACPI floppy controller detection
+
+Boot the `q35` machine three times and read the kernel log on COM1 (`[acpi]` lines).
+
+1. **No controller.** Without floppy devices the log shows `AML namespace: DSDT revision 1, 0 SSDTs, ... objects`,
+   `0 _INI methods run` and `no floppy disk controller (PNP0700)`, with no `AML error` line, and the shell starts.
+2. **One drive.** With `-drive if=none,id=f0,format=raw,file=fd.img -device isa-fdc -device floppy,drive=f0,unit=0`
+   and a 1.44 MB image, the log shows `floppy disk controller \_SB_.PCI0.SF8_.FDC0 at 3f0h, IRQ 6, DMA 2` and
+   `floppy drive A: present, type 4 (1.44 MiB), 83 cylinders, 2 heads, 24 sectors` (QEMU's `_FDI` gives the largest
+   geometry the drive type takes).
+3. **Two drives.** Adding `-device floppy,drive=f1,unit=1,drive-type=120` with a 1.2 MB image adds
+   `floppy drive B: present, type 2 (1.2 MiB), 83 cylinders, 2 heads, 20 sectors`.

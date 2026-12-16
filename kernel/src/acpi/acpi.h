@@ -22,7 +22,7 @@
  *
  * acpi_init() reads the static tables and collects what the rest of the kernel needs from them in acpi_info. Later,
  * once memory, the timer and PCI are up, acpi_namespace_init() loads the DSDT and the SSDTs into lib/acpi's AML
- * interpreter and initializes the devices.
+ * interpreter, initializes the devices, and looks up the floppy controller.
  */
 
 #ifndef DOS64_KERNEL_ACPI_ACPI_H
@@ -137,8 +137,8 @@ const acpi_header *acpi_find_table(const char signature[4], uint32_t index);
 const acpi_header *acpi_map_table(uint64_t physical);
 
 /**
- * Loads the DSDT and the SSDTs into the AML namespace, tells the firmware the interrupt model (\_PIC), and runs the
- * devices' _INI methods.
+ * Loads the DSDT and the SSDTs into the AML namespace, tells the firmware the interrupt model (\_PIC), runs the
+ * devices' _INI methods, and logs the floppy controllers it finds.
  */
 void acpi_namespace_init(void);
 
@@ -153,5 +153,14 @@ aml_node *acpi_find_device(const char *id, aml_node *after);
  * Returns AML_OK, AML_NOT_FOUND or AML_FAILED; on AML_OK, *result is released with aml_unref(acpi_namespace(), ...).
  */
 int acpi_evaluate(aml_node *scope, const char *path, aml_object **args, uint32_t count, aml_object **result);
+
+/** A floppy disk controller as ACPI describes it: its ports, IRQ and DMA channel, and its drives. */
+typedef aml_floppy acpi_floppy;
+
+/**
+ * Describes the first present floppy disk controller (a PNP0700 device): its _CRS, _FDE and its drives' _FDI.
+ * Returns false when ACPI describes none, or has no namespace.
+ */
+bool acpi_floppy_info(acpi_floppy *out);
 
 #endif  // DOS64_KERNEL_ACPI_ACPI_H
