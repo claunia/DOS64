@@ -1481,3 +1481,27 @@ volume may still point at them. Removable units whose media comes or changes, su
 partitions scanned anew at a safe point the same way. Devices found before `drives_init()` get their letters from it, in
 the usual order. The USB storage driver waits for its transfers without running deferred work, so a device cannot be
 taken away under its own command.
+
+### D075: UHCI walks a chain of one descriptor per packet depth first, and keeps the data toggles itself
+
+2026-12-16. The UHCI driver (`drivers/usb/uhci.c`) implements D071's operations with a queue head per endpoint after
+a skeleton queue head: one skeleton per interrupt interval (1, 2, 4 ... 128 frames), each leading to the next shorter
+one, the 1-frame one to the control skeleton and that one to the bulk skeleton. Frame n of the 1024-entry frame list
+enters the chain at the longest interval that divides n, so an interrupt queue head is visited every 2^k frames, the
+longest power of two not above its endpoint's interval; queue heads of the same interval are not spread over frames,
+as DOS64 drives few devices. A UHCI descriptor carries one packet, so a transfer is a chain of them (at most 16 KiB of
+bulk data at once from a bounce buffer below 4 GiB), linked depth first so that the controller moves as many packets
+of the queue in a frame as the frame has room for; there is no bandwidth reclamation loop. The descriptors carry the
+data toggles, which the driver keeps per endpoint: each packet that completes flips it, and clearing a halt sets it
+back to DATA0.
+
+IN descriptors have short packet detection on: a short packet leaves the queue head pointing at its descriptor, which
+the driver takes as the end of a bulk transfer, or, in a control transfer, points the queue head at the status stage.
+A transfer is over when the queue head's element pointer ends or stops at an inactive descriptor that failed or was
+short. Descriptors still active after an error, a short packet or a timeout are made inactive and left two frames
+before the element pointer is cleared and they are freed, since the controller may be writing one back. Root ports have
+no change interrupt: their status registers are read on each timer tick, like the listened interrupt endpoints. The
+driver times a root port's reset itself (50 ms) and enables the port after it; as with OHCI (D073), it waits without
+running deferred work from that reset to SET_ADDRESS. Legacy support (USBLEGSUP) is cleared to end the firmware's SMIs
+and keyboard emulation before the global and controller resets; `uhci_init()` runs after `ehci_init()`, so that the
+ports EHCI hands over are there when the companion's ports are first scanned.

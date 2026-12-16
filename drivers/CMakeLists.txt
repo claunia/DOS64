@@ -21,5 +21,5 @@
 
 target_include_directories(kernel PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_sources(kernel PRIVATE storage/ahci.c storage/fdc.c storage/nvme.c storage/ramdisk.c
-    usb/ehci.c usb/hid.c usb/hub.c usb/ohci.c usb/storage.c usb/usb.c usb/xhci.c)
+    usb/ehci.c usb/hid.c usb/hub.c usb/ohci.c usb/storage.c usb/uhci.c usb/usb.c usb/xhci.c)
 target_link_libraries(kernel PRIVATE dos64_usb)
