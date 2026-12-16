@@ -63,9 +63,12 @@ typedef struct
     bool     has_fsinfo;  ///< FAT32's FSInfo was valid, with these.
     uint32_t fsinfo_free, fsinfo_next, fsinfo_sector;
 
-    bool      writable;   ///< Repairs can be made: the device is writable and the caller asks.
-    uint8_t  *fat_dirty;  ///< One bit for each sector of the FAT changed, to write to every copy.
-    uint64_t *saved;      ///< The sectors given to the saving callback, in order.
+    bool      writable;      ///< Repairs can be made: the device is writable and the caller asks.
+    uint8_t  *fat_dirty;     ///< One bit for each sector of the FAT changed, to write to every copy.
+    uint64_t  bitmap_start;  ///< exFAT: the sector where the allocation bitmap starts.
+    uint32_t  bitmap_sectors;
+    uint8_t  *bitmap_dirty;  ///< exFAT: one bit for each sector of the bitmap changed.
+    uint64_t *saved;         ///< The sectors given to the saving callback, in order.
     size_t    saved_count, saved_capacity;
     uint32_t  next_free;  ///< Where to look for a free cluster next.
 
@@ -272,6 +275,34 @@ static bool flush_fat(checker *c)
 
 static void unown(checker *c, uint32_t cluster) { c->owned[(cluster - 2) / 8] &= (uint8_t)~(1 << (cluster - 2) % 8); }
 
+/** Marks a cluster in use or free in exFAT's allocation bitmap; flush_bitmap() writes what changed. */
+static void set_bitmap(checker *c, uint32_t cluster, bool used)
+{
+    if(!c->exfat || !c->bitmap) return;
+
+    uint32_t byte = (cluster - 2) / 8;
+
+    if(used)
+        c->bitmap[byte] |= (uint8_t)(1 << (cluster - 2) % 8);
+    else
+        c->bitmap[byte] &= (uint8_t)~(1 << (cluster - 2) % 8);
+
+    uint32_t sector = byte / c->sector_size;
+
+    if(c->bitmap_dirty) c->bitmap_dirty[sector / 8] |= (uint8_t)(1 << sector % 8);
+}
+
+static bool flush_bitmap(checker *c)
+{
+    bool ok = true;
+
+    for(uint32_t s = 0; c->bitmap_dirty && s < c->bitmap_sectors; s++)
+        if(c->bitmap_dirty[s / 8] & 1 << s % 8)
+            ok = write_out(c, c->bitmap_start + s, 1, c->bitmap + (size_t)s * c->sector_size) && ok;
+
+    return ok;
+}
+
 /** A free cluster no file holds, or 0. */
 static uint32_t find_free(checker *c)
 {
@@ -377,6 +408,7 @@ static void copy_shared(checker *c, uint32_t previous, uint32_t shared, chain *o
 
         own(c, fresh);
         set_fat(c, fresh, end_mark(c));
+        set_bitmap(c, fresh, true);
 
         if(last)
             set_fat(c, last, fresh);
@@ -516,6 +548,7 @@ static uint64_t trim(checker *c, chain *ch, uint64_t size, bool chained)
     for(uint32_t i = (uint32_t)needed; i < ch->count; i++)
     {
         set_fat(c, ch->list[i], 0);
+        set_bitmap(c, ch->list[i], false);
         unown(c, ch->list[i]);
     }
 
@@ -1284,19 +1317,61 @@ static bool name_hash(const uint8_t *set, uint32_t count, uint32_t length, uint1
 static void exfat_directory(checker *c, const chain *clusters, int depth);
 
 /** Checks the entry set starting at @p set, of @p count entries in all, and what it holds. */
-static void exfat_file(checker *c, name_list *names, const uint8_t *set, uint32_t count, int depth)
+/** Where each entry of a set is on the disk, to write a repaired set back. */
+typedef struct
+{
+    uint64_t sector[19];
+    uint32_t offset[19];
+} set_place;
+
+/** Writes the entries of a set back where they came from, with @p checksum its checksum recomputed. */
+static void write_set(checker *c, uint8_t *set, uint32_t count, const set_place *place, bool checksum)
+{
+    uint8_t *sector = c->device->allocate(c->sector_size);
+
+    if(checksum)
+    {
+        uint16_t sum = set_checksum(set, count);
+
+        set[2] = (uint8_t)sum;
+        set[3] = (uint8_t)(sum >> 8);
+    }
+
+    for(uint32_t i = 0; sector && i < count; i++)
+        if(read_sectors(c, place->sector[i], 1, sector))
+        {
+            base_memcpy(sector + place->offset[i], set + i * 32, 32);
+            write_out(c, place->sector[i], 1, sector);
+        }
+
+    if(sector) c->device->free(sector);
+}
+
+static void put64(uint8_t *p, uint64_t v)
+{
+    put32(p, (uint32_t)v);
+    put32(p + 4, (uint32_t)(v >> 32));
+}
+
+static void exfat_file(checker *c, name_list *names, uint8_t *set, uint32_t count, const set_place *place, int depth)
 {
     char name[512] = "";
+    bool dirty     = false;
 
     if(count < 2 || set[32] != 0xC0)
     {
-        problem(c, FS_AREA_DIRECTORIES, c->path, "has a file entry without its stream");
+        if(ask(c, FS_AREA_DIRECTORIES, c->path, "has a file entry without its stream", "Delete the entry", NULL))
+        {
+            set[0] &= 0x7F;
+            write_set(c, set, 1, place, false);
+        }
+
         return;
     }
 
-    const uint8_t *stream = set + 32;
-    uint32_t       length = stream[3];
-    size_t         n      = 0;
+    uint8_t *stream = set + 32;
+    uint32_t length = stream[3];
+    size_t   n      = 0;
 
     for(uint32_t e = 2, done = 0; e < count && done < length; e++)
     {
@@ -1308,8 +1383,9 @@ static void exfat_file(checker *c, name_list *names, const uint8_t *set, uint32_
 
     size_t back = enter(c, name);
 
-    if(set_checksum(set, count) != get16(set + 2))
-        problem(c, FS_AREA_DIRECTORIES, c->path, "has an entry set with a wrong checksum");
+    if(set_checksum(set, count) != get16(set + 2) &&
+       ask(c, FS_AREA_DIRECTORIES, c->path, "has an entry set with a wrong checksum", "Correct the checksum", NULL))
+        dirty = true;
 
     if(!length || count < 2 + (length + 14) / 15)
         problem(c, FS_AREA_DIRECTORIES, c->path, "has a name that does not fit its entry set");
@@ -1320,8 +1396,12 @@ static void exfat_file(checker *c, name_list *names, const uint8_t *set, uint32_
 
     uint16_t hash;
 
-    if(name_hash(set, count, length, &hash) && hash != get16(stream + 4))
-        problem(c, FS_AREA_DIRECTORIES, c->path, "has a name hash that does not match its name");
+    if(name_hash(set, count, length, &hash) && hash != get16(stream + 4) &&
+       ask(c, FS_AREA_DIRECTORIES, c->path, "has a name hash that does not match its name", "Correct the hash", NULL))
+    {
+        put16(stream + 4, hash);
+        dirty = true;
+    }
 
     if(!add_name(c, names, name, n))
         problem(c, FS_AREA_DIRECTORIES, c->path, "has the same name as another entry in its directory");
@@ -1331,16 +1411,58 @@ static void exfat_file(checker *c, name_list *names, const uint8_t *set, uint32_
     uint64_t size       = get64(stream + 24);
     uint32_t first      = get32(stream + 20);
 
-    if(get64(stream + 8) > size) problem(c, FS_AREA_FILES, c->path, "has more valid data than it has data");
+    if(get64(stream + 8) > size &&
+       ask(c, FS_AREA_FILES, c->path, "has more valid data than it has data", "Make them the same", NULL))
+    {
+        put64(stream + 8, size);
+        dirty = true;
+    }
 
-    if(!(stream[1] & 1) && first) problem(c, FS_AREA_FILES, c->path, "has clusters but says it may not have any");
+    if(!(stream[1] & 1) && first &&
+       ask(c, FS_AREA_FILES, c->path, "has clusters but says it may not have any", "Let it have them", NULL))
+    {
+        stream[1] |= 1;
+        dirty = true;
+    }
 
+    bool  contiguous = stream[1] & 2;
     chain clusters;
 
-    follow(c, first, stream[1] & 2, (size + c->cluster_size - 1) / c->cluster_size, c->path, directory, &clusters);
+    follow(c, first, contiguous, (size + c->cluster_size - 1) / c->cluster_size, c->path, directory || c->writable,
+           &clusters);
+
+    if(check_size(c, c->path, size, clusters.count))
+    {
+        size = trim(c, &clusters, size, !contiguous);
+        put64(stream + 24, size);
+
+        if(get64(stream + 8) > size) put64(stream + 8, size);
+
+        dirty = true;
+    }
+
+    // A file left without data has no first cluster either.
+    if(clusters.first_changed || (!size && first && dirty))
+    {
+        first = clusters.first_changed ? clusters.first : 0;
+        put32(stream + 20, first);
+
+        // An empty file has no clusters to be contiguous: fsck.exfat wants NoFatChain clear then.
+        if(!first)
+        {
+            size = 0;
+            put64(stream + 24, 0);
+            put64(stream + 8, 0);
+            stream[1] &= (uint8_t)~2;
+        }
+
+        dirty = true;
+    }
+
+    if(dirty) write_set(c, set, count, place, true);
+
     count_entry(c, attributes, clusters.count);
     visit(c, attributes, size, clusters.fragments);
-    check_size(c, c->path, size, clusters.count);
 
     if(directory && depth < MAX_DEPTH) exfat_directory(c, &clusters, depth + 1);
 
@@ -1373,6 +1495,7 @@ static void check_upcase(checker *c, uint32_t first, uint64_t size, uint32_t che
 static void exfat_directory(checker *c, const chain *clusters, int depth)
 {
     uint8_t   set[19 * 32];
+    set_place place;
     uint32_t  wanted = 0, have = 0;
     name_list names = {.width = 256};
 
@@ -1399,16 +1522,24 @@ static void exfat_directory(checker *c, const chain *clusters, int depth)
                 // A set ends early where a primary entry, or the end, comes before it is whole.
                 if(e[0] < 0xC0)
                 {
-                    problem(c, FS_AREA_DIRECTORIES, c->path, "has an entry set cut short");
+                    if(ask(c, FS_AREA_DIRECTORIES, c->path, "has an entry set cut short", "Delete what there is of it",
+                           NULL))
+                    {
+                        set[0] &= 0x7F;
+                        write_set(c, set, 1, &place, false);
+                    }
+
                     wanted = 0;
                 }
                 else
                 {
                     base_memcpy(set + have * 32, e, 32);
+                    place.sector[have] = cluster_sector(c, clusters->list[i]) + at / c->sector_size;
+                    place.offset[have] = at % c->sector_size;
 
                     if(++have == wanted)
                     {
-                        exfat_file(c, &names, set, wanted, depth);
+                        exfat_file(c, &names, set, wanted, &place, depth);
                         wanted = 0;
                     }
 
@@ -1455,13 +1586,21 @@ static void exfat_directory(checker *c, const chain *clusters, int depth)
                     break;
                 }
                 case 0x85:
-                    wanted = (uint32_t)e[1] + 1;
-                    have   = 1;
+                    wanted          = (uint32_t)e[1] + 1;
+                    have            = 1;
+                    place.sector[0] = cluster_sector(c, clusters->list[i]) + at / c->sector_size;
+                    place.offset[0] = at % c->sector_size;
                     base_memcpy(set, e, 32);
 
                     if(wanted > 19 || wanted < 3)
                     {
-                        problem(c, FS_AREA_DIRECTORIES, c->path, "has an entry set of a wrong length");
+                        if(ask(c, FS_AREA_DIRECTORIES, c->path, "has an entry set of a wrong length",
+                               "Delete its file entry", NULL))
+                        {
+                            set[0] &= 0x7F;
+                            write_set(c, set, 1, &place, false);
+                        }
+
                         wanted = 0;
                     }
 
@@ -1482,7 +1621,11 @@ static void exfat_directory(checker *c, const chain *clusters, int depth)
         if(ended) break;
     }
 
-    if(wanted) problem(c, FS_AREA_DIRECTORIES, c->path, "has an entry set cut short");
+    if(wanted && ask(c, FS_AREA_DIRECTORIES, c->path, "has an entry set cut short", "Delete what there is of it", NULL))
+    {
+        set[0] &= 0x7F;
+        write_set(c, set, 1, &place, false);
+    }
 
     free_names(c, &names);
 }
@@ -1522,7 +1665,15 @@ static void check_exfat_boot(checker *c, const uint8_t *boot)
             if(s || (i != 106 && i != 107 && i != 112)) sum = ((sum & 1) ? 0x80000000 : 0) + (sum >> 1) + sector[i];
     }
 
-    if(!readable || !read_sectors(c, 11, 1, sector) || get32(sector) != sum)
+    if(readable && (!read_sectors(c, 11, 1, sector) || get32(sector) != sum) &&
+       ask(c, FS_AREA_BOOT, "", "has a boot region with a wrong checksum", "Write the checksum again", NULL))
+    {
+        // Sector 11 holds the checksum over and over.
+        for(uint32_t i = 0; i + 4 <= c->sector_size; i += 4) put32(sector + i, sum);
+
+        write_out(c, 11, 1, sector);
+    }
+    else if(!readable)
         problem(c, FS_AREA_BOOT, "", "has a boot region with a wrong checksum");
 
     uint8_t *backup = c->device->allocate(c->sector_size);
@@ -1541,7 +1692,11 @@ static void check_exfat_boot(checker *c, const uint8_t *boot)
 
         if(!same || base_memcmp(sector, backup, c->sector_size))
         {
-            problem(c, FS_AREA_BOOT, "", "has a backup boot region that differs from the boot region");
+            if(ask(c, FS_AREA_BOOT, "", "has a backup boot region that differs from the boot region",
+                   "Copy the boot region to its backup", NULL))
+                for(uint32_t copy = 0; copy < 12; copy++)
+                    if(read_sectors(c, copy, 1, sector)) write_out(c, 12 + copy, 1, sector);
+
             break;
         }
     }
@@ -1578,7 +1733,16 @@ static void load_bitmap(checker *c)
 
     uint64_t sectors = (bitmap_size + c->sector_size - 1) / c->sector_size;
 
-    c->bitmap = c->device->allocate(sectors * c->sector_size);
+    c->bitmap         = c->device->allocate(sectors * c->sector_size);
+    c->bitmap_start   = cluster_sector(c, bitmap_first);
+    c->bitmap_sectors = (uint32_t)sectors;
+
+    if(c->writable && !c->bitmap_dirty)
+    {
+        c->bitmap_dirty = c->device->allocate((sectors + 7) / 8);
+
+        if(c->bitmap_dirty) base_memset(c->bitmap_dirty, 0, (sectors + 7) / 8);
+    }
 
     // The bitmap is contiguous in the clusters.
     if(c->bitmap && !read_sectors(c, cluster_sector(c, bitmap_first), (uint32_t)sectors, c->bitmap))
@@ -1891,7 +2055,7 @@ static fs_status count_clusters(checker *c)
         if(!is_owned(c, cluster) && next && in_heap(c, next)) pointed[(next - 2) / 8] |= (uint8_t)(1 << (next - 2) % 8);
     }
 
-    bool marked_free = false;
+    bool marked_free = false, mark_used = false;
 
     for(uint32_t cluster = 2; cluster < c->clusters + 2 && progress(c, FS_AREA_FREE_SPACE, cluster - 2, c->clusters);
         cluster++)
@@ -1919,8 +2083,16 @@ static fs_status count_clusters(checker *c)
 
             if(is_owned(c, cluster) && !marked_free)
             {
-                problem(c, FS_AREA_FREE_SPACE, "", "has clusters in use that are marked free");
                 marked_free = true;
+                mark_used   = ask(c, FS_AREA_FREE_SPACE, "", "has clusters in use that are marked free",
+                                  "Mark them in use", NULL);
+            }
+
+            // In use after all: no longer counted free.
+            if(is_owned(c, cluster) && mark_used)
+            {
+                set_bitmap(c, cluster, true);
+                report->free_clusters--;
             }
 
             continue;
@@ -1940,6 +2112,18 @@ static fs_status count_clusters(checker *c)
     {
         fs_fix_choice choice = ask(c, FS_AREA_FREE_SPACE, "", "has lost clusters, in use but in no file or directory",
                                    c->exfat ? "Free them" : "Save them as files", c->exfat ? NULL : "Free them");
+
+        // exFAT's lost clusters are freed in the bitmap, and in the FAT when it chains them.
+        if(choice != FS_FIX_SKIP && c->exfat)
+            for(uint32_t cluster = 2; cluster < c->clusters + 2; cluster++)
+                if(c->bitmap && c->bitmap[(cluster - 2) / 8] & 1 << (cluster - 2) % 8 && !is_owned(c, cluster))
+                {
+                    set_bitmap(c, cluster, false);
+
+                    if(fat_entry(c, cluster) && fat_entry(c, cluster) != bad_mark(c)) set_fat(c, cluster, 0);
+
+                    report->free_clusters++;
+                }
 
         if(choice != FS_FIX_SKIP && !c->exfat)
         {
@@ -2039,13 +2223,14 @@ fs_status fs_check(const fs_device *device, fs_check_report *report, const fs_ch
         }
     }
 
-    if(status == FS_OK && c.writable && !flush_fat(&c)) status = FS_IO_ERROR;
+    if(status == FS_OK && c.writable && (!flush_fat(&c) || !flush_bitmap(&c))) status = FS_IO_ERROR;
 
     if(c.fat) device->free(c.fat);
     if(c.owned) device->free(c.owned);
     if(c.buffer) device->free(c.buffer);
     if(c.bitmap) device->free(c.bitmap);
     if(c.fat_dirty) device->free(c.fat_dirty);
+    if(c.bitmap_dirty) device->free(c.bitmap_dirty);
     if(c.saved) device->free(c.saved);
 
     return status == FS_OK && c.cancelled ? FS_END : status;

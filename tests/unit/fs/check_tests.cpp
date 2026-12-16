@@ -730,6 +730,80 @@ TEST(FsRepair, ReadOnlyOrNotAskedChangesNothing)
     EXPECT_EQ(v.image.bytes, before);
 }
 
+namespace
+{
+
+void expect_exfat_repaired(Volume &v)
+{
+    ASSERT_EQ(v.repair(), FS_OK);
+    EXPECT_GT(v.report.fixed, 0u);
+    ASSERT_EQ(v.check(), FS_OK);
+    EXPECT_EQ(v.report.errors, 0u) << (v.problems.empty() ? "" : v.problems[0]);
+    EXPECT_TRUE(fsck_exfat_clean(v.image));
+}
+
+}  // namespace
+
+TEST(FsRepair, ExfatBootRegion)
+{
+    Volume v(64 << 20, true);
+
+    v.image.bytes[200] ^= 0xFF;
+    expect_exfat_repaired(v);
+}
+
+TEST(FsRepair, ExfatEntrySets)
+{
+    Volume      v(64 << 20, true);
+    ExfatLayout layout{v};
+    size_t      file = layout.root_entry(0x85);
+
+    // A changed name: its set's checksum and its hash are wrong; then more valid data than data.
+    v.image.bytes[file + 64 + 2] ^= 0x01;
+    v.image.bytes[file + 32 + 8] = 0xFF;
+    v.image.bytes[file + 32 + 9] = 0xFF;
+    expect_exfat_repaired(v);
+}
+
+TEST(FsRepair, ExfatBitmap)
+{
+    Volume      v(64 << 20, true);
+    ExfatLayout layout{v};
+    size_t      bitmap = layout.root_entry(0x81), file = layout.root_entry(0x85);
+    size_t      bits = layout.cluster(v.dword(bitmap + 20));
+    uint32_t    last = v.dword(92) - 1, used = v.dword(file + 32 + 20) - 2;
+
+    // A cluster marked in use that nothing holds, and a file's cluster marked free.
+    v.image.bytes[bits + last / 8] |= (uint8_t)(1 << last % 8);
+    v.image.bytes[bits + used / 8] &= (uint8_t)~(1 << used % 8);
+    expect_exfat_repaired(v);
+}
+
+TEST(FsRepair, ExfatCrossLinked)
+{
+    Volume      v(64 << 20, true);
+    ExfatLayout layout{v};
+    size_t      first = layout.root_entry(0x85), second = 0;
+
+    // The second file's set, after the first one's.
+    for(size_t at = first + 32; at < first + 32 * 19 && !second; at += 32)
+        if(v.image.bytes[at] == 0x85) second = at;
+
+    ASSERT_NE(second, 0u);
+    v.put16(second + 32 + 20, v.word(first + 32 + 20));
+    v.put16(second + 32 + 22, v.word(first + 32 + 22));
+
+    // The checksum follows the change, as a damaged volume's might.
+    std::vector<uint8_t> set(&v.image.bytes[second], &v.image.bytes[second] + 32 * (v.image.bytes[second + 1] + 1));
+    uint16_t             sum = 0;
+
+    for(size_t i = 0; i < set.size(); i++)
+        if(i != 2 && i != 3) sum = (uint16_t)(((sum & 1) ? 0x8000 : 0) + (sum >> 1) + set[i]);
+
+    v.put16(second + 2, sum);
+    expect_exfat_repaired(v);
+}
+
 TEST(FsCheck, NotAFilesystem)
 {
     Image           image;
