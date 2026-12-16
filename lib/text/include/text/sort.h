@@ -20,9 +20,11 @@
  * @file sort.h
  * @brief SORT's ordering of lines.
  *
- * Lines are compared from a column on, character by character by their collating weights (text_collate()), so case
- * does not matter and accented letters go with their base letters, as with a country's collating table; or, for
- * Windows NT's /L C, byte by byte. Lines that compare equal keep the order they came in, in either direction.
+ * Lines are compared from a column on, character by character by their collating weights: the country's collating
+ * table when there is one, for the characters of its code page, or else text_collate()'s own order, in which case does
+ * not matter and accented letters go with their base letters; or, for Windows NT's /L C, byte by byte. Characters the
+ * code page lacks sort after those it has, in text_collate()'s order. Lines that compare equal keep the order they
+ * came in, in either direction.
  */
 
 #ifndef DOS64_TEXT_SORT_H
@@ -30,6 +32,7 @@
 
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdint.h>
 
 #include <text/chars.h>
 
@@ -44,6 +47,7 @@ extern "C"
         size_t              column;    ///< /+n: the first character compared, from 1; 0 is the same as 1.
         bool                binary;    ///< /L C: bytes, with no collating table.
         const nls_codepage *codepage;  ///< For bytes that are not UTF-8; NULL for 437.
+        const uint8_t      *collate;   ///< The country's weight of each byte of codepage (AX=6506h), or NULL.
     } sort_options;
 
     /** Negative, zero or positive as @p a sorts before, with or after @p b; /R is not applied. */

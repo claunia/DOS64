@@ -85,6 +85,29 @@ TEST(TextSort, Binary)
     EXPECT_EQ(sorted({"b", "B", "a", "A"}, o), (std::vector<std::string>{"A", "B", "a", "b"}));
 }
 
+TEST(TextSort, CountryTable)
+{
+    // A Swedish-like table for code page 850: case ignored, and A with diaeresis after Z.
+    uint8_t collate[256];
+
+    for(unsigned i = 0; i < 256; i++) collate[i] = (uint8_t)(i >= 'a' && i <= 'z' ? i - 32 : i);
+
+    collate[0x8E] = collate[0x84] = 'Z' + 1;
+
+    sort_options o = {};
+
+    o.codepage = nls_codepage_find(850);
+    o.collate  = collate;
+
+    // UTF-8 and code page bytes both weigh as the code page's byte; a character outside the code page goes last.
+    EXPECT_EQ(sorted({"\xC3\xA4r", "zeta", "Alfa", "\x84ta", "\xE2\x82\xAC", "beta"}, o),
+              (std::vector<std::string>{"Alfa", "beta", "zeta", "\xC3\xA4r", "\x84ta", "\xE2\x82\xAC"}));
+
+    // Without the table, lib/text's own order puts it with A.
+    o.collate = nullptr;
+    EXPECT_EQ(sorted({"zeta", "\xC3\xA4r", "Alfa"}, o), (std::vector<std::string>{"Alfa", "\xC3\xA4r", "zeta"}));
+}
+
 TEST(TextSort, Large)
 {
     std::mt19937             random(42);

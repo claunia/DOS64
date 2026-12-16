@@ -26,6 +26,21 @@
 
 #include <text/sort.h>
 
+/** The weight of a character: its byte's in the country's table, or after all of those in lib/text's order. */
+static uint32_t weight(uint32_t character, const sort_options *options)
+{
+    if(!options->collate) return text_collate(character);
+
+    uint8_t byte;
+
+    if(character < 0x80)
+        byte = (uint8_t)character;
+    else if(!nls_unicode_to_byte(options->codepage ? options->codepage : nls_codepage_find(437), character, &byte))
+        return 0x100 + text_collate(character);
+
+    return options->collate[byte];
+}
+
 int sort_compare(const text_line *a, const text_line *b, const sort_options *options)
 {
     size_t skip = options->column > 1 ? options->column - 1 : 0;
@@ -45,8 +60,8 @@ int sort_compare(const text_line *a, const text_line *b, const sort_options *opt
     while(i < a->length && j < b->length)
     {
         size_t   ua, ub;
-        uint32_t wa = text_collate(text_decode(a->text + i, a->length - i, options->codepage, &ua));
-        uint32_t wb = text_collate(text_decode(b->text + j, b->length - j, options->codepage, &ub));
+        uint32_t wa = weight(text_decode(a->text + i, a->length - i, options->codepage, &ua), options);
+        uint32_t wb = weight(text_decode(b->text + j, b->length - j, options->codepage, &ub), options);
 
         if(wa != wb) return wa < wb ? -1 : 1;
 

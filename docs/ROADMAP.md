@@ -311,7 +311,7 @@ procedure in [FreeDOS-based programs](#freedos-based-programs). This applies to 
 - [x] `FIND`: `/V`, `/C`, `/N`, `/I`, DR-DOS's `/F` and `/S`, several files, wildcards and long names
 - [x] `SORT`: `/R`, `/+n`, a collating order, large inputs, and Windows NT's input file, `/O`, `/L C`, `/M`, `/T` and
       `/REC`
-- [ ] `SORT`: the collating table of the country chosen in `CONFIG.SYS`, once there is country data, instead of its
+- [x] `SORT`: the collating table of the country chosen in `CONFIG.SYS`, once there is country data, instead of its
       own order (case ignored, accented Latin letters with their base letters)
 - [x] `FC`: text comparisons with MS-DOS's resynchronisation and output (`/A`, `/C`, `/L`, `/LBn`, `/N`, `/T`, `/W`,
       `/nnnn`), binary ones (`/B`), wildcards and exit codes

@@ -23,7 +23,9 @@
  * MS-DOS and DR-DOS SORT's /R and /+n, with Windows NT SORT's input file as an argument and its /O, /L, /M, /T and
  * /REC. The whole input is sorted in memory, which DOS64 has plenty of, so the 64 KiB limit of MS-DOS's is gone and
  * /M and /T, which size the memory and place the temporary files of NT's, are accepted and change nothing. Lines are
- * compared without regard to case, with accented letters by their base letters (lib/text); /L C compares bytes.
+ * compared by the collating table of the current country for the active code page, as MS-DOS's SORT did, or, without
+ * country data, without regard to case and with accented letters by their base letters (lib/text); /L C compares
+ * bytes.
  */
 
 #include <ctype.h>
@@ -67,7 +69,7 @@ static void help(void)
            "  /M, /T     Accepted for compatibility; SORT works in memory.\n"
            "  filename1  Specifies the file to be sorted; without it, SORT reads its input.\n"
            "  /O         Specifies the file to write the sorted lines to.\n\n"
-           "Upper and lower case letters sort alike, and accented letters with their base letters.\n");
+           "Lines sort by the collating order of the current country and code page.\n");
 }
 
 /** Whether @p argument is @p name or longer (its prefix: /M, /MEM, /MEMORY), from @p shortest characters on. */
@@ -165,11 +167,16 @@ int main(int argc, char **argv)
             return fail("Invalid switch", a);
     }
 
-    dos64_config_info info = {0};
+    // The current country's collating table for the active code page; lib/text's own order without one.
+    static dos64_country_info country;
 
-    info.size = sizeof(info);
-    dos64_syscall(DOS64_SYS_CONFIG_INFO, (uint64_t)&info, 0, 0, 0, 0, 0);
-    options.codepage = nls_codepage_find(info.code_page ? info.code_page : 437);
+    if(dos64_syscall(DOS64_SYS_NLS_COUNTRY_INFO, 0, 0, (uint64_t)&country, 0, 0, 0) >= 0)
+    {
+        options.codepage = nls_codepage_find(country.codepage);
+        options.collate  = options.codepage ? country.collate : NULL;
+    }
+    else
+        options.codepage = nls_codepage_find(437);
 
     int64_t handle = 0;
 

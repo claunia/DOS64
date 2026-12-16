@@ -435,3 +435,11 @@ Type with `key` and the `us` layout: the keys are the physical ones, which KEYB 
    `ø ı Á`; after `CHCP 858` the D5h becomes `€`, and after `CHCP 437` they show as `¢ ╒ ╡` (the whole screen changes
    font at once). `CHCP 866` says `Invalid code page "866"`, as Germany has no data for it, and `CHCP` says
    `Active code page: 437`. `COUNTRY 1` makes `%_DATE` `12-16-26` while keeping the code page.
+
+## SORT and the country's collating table
+
+1. **Swedish order.** Put `COUNTRY=046,850` in `C:\CONFIG.SYS` and restart. A file `SV.TXT` with the lines `Zeta`,
+   `Äpple` (byte 8Eh), `Apa`, `Ödla` (byte 99h), `zebra`, `Åsa` (in UTF-8) and `Olle`: `SORT SV.TXT` gives `Apa`,
+   `Olle`, `zebra`, `Zeta`, `Åsa`, `Äpple`, `Ödla`, case ignored and Å, Ä and Ö after Z; `SORT /R < SV.TXT` the
+   reverse; `SORT /L C SV.TXT` the bytes' order, `Apa`, `Olle`, `Zeta`, `zebra`, `Äpple`, `Ödla`, `Åsa`.
+2. **Without country data.** With no COUNTRY line, Å, Ä and Ö sort with A and O.
