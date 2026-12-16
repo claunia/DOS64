@@ -121,6 +121,20 @@ static bool type_file(void *context, const char *path, const dos64_find_data *da
     return !state->stop;
 }
 
+/** Whether @p name is a character device, such as COM2, which TYPE reads until Ctrl-Z. */
+static bool is_char_device(const char *name)
+{
+    int fd = open(name, O_RDONLY);
+
+    if(fd < 0) return false;
+
+    int64_t info = dos64_ioctl(fd, DOS64_IOCTL_GET_INFO, 0);
+
+    close(fd);
+
+    return info >= 0 && (info & DOS64_DEVICE_CHAR);
+}
+
 static int cmd_type(const char *arguments)
 {
     char           storage[LINE_MAX_BYTES];
@@ -143,7 +157,13 @@ static int cmd_type(const char *arguments)
     if(!selection_from_switches(&found, &selection)) return 1;
 
     for(int i = 0; i < argc && !state.stop; i++)
-        if(files_each(argv[i], &selection, type_file, &state) == 0)
+        if(is_char_device(argv[i]))
+        {
+            dos64_find_data data = {0};
+
+            type_file(&state, argv[i], &data);
+        }
+        else if(files_each(argv[i], &selection, type_file, &state) == 0)
         {
             err_print("File not found \"%s\"\n", argv[i]);
             result = 2;
