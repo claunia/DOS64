@@ -134,3 +134,24 @@ unsigned char shell_box_join(unsigned char existing, shell_arms wanted)
 
     return shell_box_character(both);
 }
+
+unsigned char shell_box_nearest(unsigned char character, bool (*has)(unsigned char character, void *context),
+                                void         *context)
+{
+    if(has(character, context)) return character;
+
+    shell_arms arms;
+
+    if(!shell_box_arms(character, &arms)) return 0;
+
+    for(unsigned char weight = 2; weight >= 1; weight--)
+    {
+        shell_arms    even  = {arms.up ? weight : 0, arms.down ? weight : 0, arms.left ? weight : 0,
+                               arms.right ? weight : 0};
+        unsigned char found = shell_box_character(even);
+
+        if(found && has(found, context)) return found;
+    }
+
+    return 0;
+}

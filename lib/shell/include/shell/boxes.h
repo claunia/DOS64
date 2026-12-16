@@ -50,6 +50,14 @@ extern "C"
     /** The character that joins @p wanted to the line drawing character already in a cell, @p existing. */
     unsigned char shell_box_join(unsigned char existing, shell_arms wanted);
 
+    /**
+     * For code pages that lack some of code page 437's line drawing characters: the nearest to @p character that
+     * @p has accepts, trying the character itself, then its arms all double, then all single. 0 when there is none, or
+     * @p character is not a line drawing character and @p has refuses it.
+     */
+    unsigned char shell_box_nearest(unsigned char character, bool (*has)(unsigned char character, void *context),
+                                    void         *context);
+
 #ifdef __cplusplus
 }
 #endif

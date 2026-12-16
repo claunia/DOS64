@@ -21,7 +21,9 @@
  * @brief COMMAND.COM's screen commands: DRAWBOX, DRAWHLINE, DRAWVLINE, SCREEN, SCRPUT and VSCRPUT.
  *
  * They write the text screen's cells directly. Rows and columns count from 0; 999 centres, and SCREEN, SCRPUT and
- * VSCRPUT take +n and -n from the cursor.
+ * VSCRPUT take +n and -n from the cursor. Boxes and lines are worked out in code page 437's line drawing characters
+ * and written in the active code page's, the nearest it has where it lacks one, so that code page 850, which has no
+ * mixed single and double lines, does not show letters in their place.
  */
 
 #include <ctype.h>
@@ -31,6 +33,7 @@
 #include <strings.h>
 
 #include <dos64/dos64.h>
+#include <nls/codepage.h>
 #include <shell/boxes.h>
 #include <shell/colors.h>
 
@@ -54,6 +57,53 @@ static void put_cell(int row, int column, unsigned char character, unsigned char
 
     if(row >= 0 && column >= 0 && (unsigned)row < rows && (unsigned)column < columns)
         dos64_video_write_cells((unsigned)row, (unsigned)column, &cell, 1);
+}
+
+/** The console's code page; NULL for 437, whose line drawing characters need no change. */
+static const nls_codepage *screen_codepage(void)
+{
+    int64_t active = dos64_syscall(DOS64_SYS_NLS_GET_CODEPAGE, 0, 0, 0, 0, 0, 0);
+
+    return active > 0 && active != 437 ? nls_codepage_find((uint16_t)active) : NULL;
+}
+
+/** Whether a code page has one of code page 437's characters, and which byte it is there. */
+static bool in_codepage(const nls_codepage *codepage, unsigned char character, uint8_t *byte)
+{ return nls_unicode_to_byte(codepage, nls_byte_to_unicode(nls_codepage_find(437), character), byte); }
+
+static bool has_box(unsigned char character, void *context)
+{
+    uint8_t byte;
+
+    return in_codepage(context, character, &byte);
+}
+
+/** Puts a line drawing character of code page 437 in the active code page. */
+static void put_box(int row, int column, unsigned char character, unsigned char attribute)
+{
+    const nls_codepage *codepage = character >= 0x80 ? screen_codepage() : NULL;
+    uint8_t             byte;
+
+    if(codepage)
+    {
+        unsigned char nearest = shell_box_nearest(character, has_box, (void *)codepage);
+
+        character = nearest && in_codepage(codepage, nearest, &byte) ? byte : '+';
+    }
+
+    put_cell(row, column, character, attribute);
+}
+
+/** The character in a cell as code page 437's, for joining lines; 0 when the code page's has none there. */
+static unsigned char box_at(int row, int column)
+{
+    unsigned char       character = (unsigned char)(cell_at(row, column) & 0xFF);
+    const nls_codepage *codepage  = character >= 0x80 ? screen_codepage() : NULL;
+    uint8_t             byte;
+
+    if(!codepage) return character;
+
+    return nls_unicode_to_byte(nls_codepage_find(437), nls_byte_to_unicode(codepage, character), &byte) ? byte : 0;
 }
 
 static const char *skip_blanks(const char *text)
@@ -127,11 +177,11 @@ static void box(int top, int left, int bottom, int right, int style, unsigned ch
             bool edge_row = r == top || r == bottom, edge_column = c == left || c == right;
 
             if(edge_row && edge_column)
-                put_cell(r, c, s[r == top ? (c == left ? 0 : 1) : (c == left ? 2 : 3)], attribute);
+                put_box(r, c, s[r == top ? (c == left ? 0 : 1) : (c == left ? 2 : 3)], attribute);
             else if(edge_row)
-                put_cell(r, c, s[4], attribute);
+                put_box(r, c, s[4], attribute);
             else if(edge_column)
-                put_cell(r, c, s[5], attribute);
+                put_box(r, c, s[5], attribute);
             else if(fill >= 0)
                 put_cell(r, c, ' ', (unsigned char)((fill << 4) | (attribute & 0x0F)));
         }
@@ -259,7 +309,7 @@ static unsigned char arm(int row, int column, char side)
 {
     shell_arms arms;
 
-    if(!shell_box_arms((unsigned char)(cell_at(row, column) & 0xFF), &arms)) return 0;
+    if(!shell_box_arms(box_at(row, column), &arms)) return 0;
 
     switch(side)
     {
@@ -314,7 +364,7 @@ static int draw_line(const char *arguments, bool vertical)
         if(vertical && !wanted.up && !wanted.down) wanted.up = wanted.down = weight;
         if(!vertical && !wanted.left && !wanted.right) wanted.left = wanted.right = weight;
 
-        put_cell(r, c, shell_box_join((unsigned char)(cell_at(r, c) & 0xFF), wanted), colors.attribute);
+        put_box(r, c, shell_box_join(box_at(r, c), wanted), colors.attribute);
     }
 
     return 0;
