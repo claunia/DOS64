@@ -248,5 +248,8 @@ const builtin *builtin_find(const char *name, size_t length)
     for(const builtin *b = directory_builtins; b->name; b++)
         if(strlen(b->name) == length && !strncasecmp(b->name, name, length)) return b;
 
+    for(const builtin *b = file_builtins; b->name; b++)
+        if(strlen(b->name) == length && !strncasecmp(b->name, name, length)) return b;
+
     return NULL;
 }

@@ -29,6 +29,7 @@ add_executable(command
     conditional.c
     dirs.c
     environment.c
+    filecmds.c
     files.c
     functions.c
     main.c
