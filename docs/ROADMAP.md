@@ -325,7 +325,7 @@ procedure in [FreeDOS-based programs](#freedos-based-programs). This applies to 
 - [x] `SUBST`: SUBST drives in the kernel, seen by every program, refused by the disk utilities (D044)
 - [ ] `REPLACE`
 - [x] `CHOICE`
-- [ ] `ATTRIB` (external version, for scripts that call it directly)
+- [x] `ATTRIB` (external version, for scripts that call it directly)
 
 **Exit criteria:** a fresh LEMU disk is partitioned with `FDISK`, formatted with `FORMAT /S`, boots, and passes
 `CHKDSK`. Every utility has a LEMU scenario.
