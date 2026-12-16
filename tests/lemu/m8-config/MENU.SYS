@@ -1,0 +1,19 @@
+; The M8 menu test: three items, a submenu and common lines. CFGMENU.EXE, the shell, reports the item.
+[MENU]
+MENUITEM=First, Start with the first block
+MENUITEM=Second, Start with the second block
+SUBMENU=More, More choices
+MENUDEFAULT=Second, 3
+MENUCOLOR=15,1
+[More]
+MENUITEM=Third, Start with the third block
+[COMMON]
+SET COMMON=yes
+SHELL=C:\TESTS\CFGMENU.EXE
+[First]
+SET ITEM=one
+[Second]
+SET ITEM=two
+[Third]
+INCLUDE=First
+SET ITEM=three
