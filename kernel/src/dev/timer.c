@@ -68,6 +68,46 @@ static void wait_10ms(void)
         pit_wait_10ms();
 }
 
+/** True when the local APIC timer goes on while the CPU sleeps in a C-state (CPUID 6, EAX bit 2: ARAT). */
+static bool apic_timer_always_runs(void)
+{
+    uint32_t a, b, c, d;
+
+    cpuid(0, 0, &a, &b, &c, &d);
+
+    if(a < 6) return false;
+
+    cpuid(6, 0, &a, &b, &c, &d);
+
+    return a & 4;
+}
+
+/**
+ * Ticks with the PIT through the I/O APIC, an interrupt from outside the CPU that wakes it, and checks against the HPET
+ * that the ticks come. False, with the PIT's interrupt let go, when they do not.
+ */
+static bool pit_tick(void)
+{
+    pit_start_periodic(TIMER_HZ);
+
+    if(!irq_install_isa(0, tick)) return false;
+
+    if(!hpet_available()) return true;
+
+    uint64_t before = ticks;
+
+    cpu_enable_interrupts();
+    hpet_delay_us(50000);
+    cpu_disable_interrupts();
+
+    // 50 expected; chipsets whose PIT is gated give none.
+    if(ticks - before >= 40 && ticks - before <= 60) return true;
+
+    irq_remove_isa(0);
+    klog("timer", "the PIT ticked %llu times in 50 ms", (unsigned long long)(ticks - before));
+    return false;
+}
+
 void timer_init(void)
 {
     hpet_init();
@@ -79,6 +119,14 @@ void timer_init(void)
         if(!irq_install_isa(0, tick)) panic("cannot route the PIT interrupt");
 
         klog("timer", "PIT tick at %u Hz", TIMER_HZ);
+        return;
+    }
+
+    // Without ARAT the local APIC timer stops while the CPU sleeps in the deeper C-states that hlt may lead to, as on
+    // AMD processors, and time would only go on when something else woke it (D079).
+    if(!apic_timer_always_runs() && pit_tick())
+    {
+        klog("timer", "PIT tick at %u Hz: the local APIC timer stops while the CPU sleeps", TIMER_HZ);
         return;
     }
 

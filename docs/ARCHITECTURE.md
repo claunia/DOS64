@@ -1571,3 +1571,12 @@ memory map. Some firmware mishandles those types, and a real machine hung inside
 allocates everything as `EfiLoaderData`, remembers each area it allocates for the kernel, and, when it converts the
 map for the kernel, splits loader data around those areas and gives them their DOS64 types: the kernel's map is the
 same as before.
+
+### D079: The PIT gives the tick when the local APIC timer stops in C-states
+
+2026-12-16. The kernel's 1 ms tick came from the local APIC timer, and its waits halt the CPU between interrupts. On
+processors without ARAT (CPUID leaf 6, EAX bit 2), as many AMD ones, that timer stops while the core sleeps in the
+deeper C-states a halt may lead to, so time crawled: on a real machine start-up seemed to hang at "Starting DOS64...",
+whose two second wait for F5 and F8 lasted minutes, and the cursor blinked very slowly. Without ARAT the tick comes from
+the PIT through the I/O APIC, an interrupt from outside the CPU that wakes it, once the HPET confirms that it ticks at
+the right rate (chipsets may gate the PIT); otherwise, and with ARAT, the local APIC timer gives it as before.
