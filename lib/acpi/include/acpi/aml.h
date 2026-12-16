@@ -306,6 +306,39 @@ extern "C"
      */
     bool aml_decode_resources(const uint8_t *data, size_t length, aml_resource_callback callback, void *context);
 
+    /** A floppy drive, as the controller's _FDE and the drive's _FDI describe it. */
+    typedef struct
+    {
+        bool     present;       ///< _FDE says the drive exists, or it has an _FDI.
+        bool     has_geometry;  ///< An _FDI gave the fields below.
+        uint8_t  type;          ///< _FDI device type: 1 360 KiB, 2 1.2 MiB, 3 720 KiB, 4 1.44 MiB, 5 2.88 MiB.
+        uint16_t max_cylinder;
+        uint8_t  max_sector;
+        uint8_t  max_head;
+        uint8_t  parameters[11];  ///< The BIOS diskette parameter table: specify bytes, motor wait, sector size...
+    } aml_floppy_drive;
+
+    /** A floppy disk controller, a PNP0700 device. */
+    typedef struct
+    {
+        aml_node        *node;
+        uint16_t         ports[4];  ///< The I/O ranges of its _CRS.
+        uint16_t         port_lengths[4];
+        uint8_t          port_count;
+        uint16_t         base;     ///< The controller's base port, 3F0h for the first controller.
+        uint8_t          irq;      ///< 0xFF when the _CRS has no interrupt.
+        uint8_t          dma;      ///< 0xFF when the _CRS has no DMA channel.
+        bool             has_fde;  ///< _FDE was there: present below comes from it.
+        bool             tape;     ///< _FDE says a tape drive is attached.
+        aml_floppy_drive drives[4];
+    } aml_floppy;
+
+    /**
+     * Describes the @p index th present floppy disk controller (PNP0700) in the namespace: its _CRS, its _FDE and the
+     * _FDI of each drive (on the drive devices below it, or on the controller). Returns false when there is none.
+     */
+    bool aml_floppy_find(aml_namespace *ns, uint32_t index, aml_floppy *out);
+
 #ifdef __cplusplus
 }
 #endif
