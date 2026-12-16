@@ -77,6 +77,13 @@ void usb_attach(usb_device *d)
     }
 }
 
+static const char *speed_name(uint8_t speed)
+{
+    static const char *const speeds[] = {"?", "full", "low", "high", "super", "super+"};
+
+    return speeds[speed < 6 ? speed : 0];
+}
+
 /** The descriptor of @p type and @p index, @p length bytes of it at most; the bytes read, or -1. */
 static int get_descriptor(usb_device *d, uint8_t type, uint8_t index, void *out, uint16_t length)
 { return usb_control(d, USB_TYPE_IN, USB_REQUEST_GET_DESCRIPTOR, (uint16_t)(type << 8 | index), 0, out, length); }
@@ -119,40 +126,64 @@ usb_device *usb_enumerate(usb_host *host, usb_device *parent, uint8_t port, uint
         return NULL;
     }
 
-    // Endpoint 0's packet size first, then the whole device descriptor.
-    if(get_descriptor(d, USB_DESCRIPTOR_DEVICE, 0, &d->descriptor, 8) < 8) goto fail;
+    // The address's recovery time, 2 ms by the specification and 10 as Linux gives it. Then endpoint 0's packet size,
+    // tried a few times as Linux does, and the whole device descriptor.
+    const char *step = "first 8 bytes of the device descriptor";
+    int         got  = -1;
+
+    timer_sleep(10);
+
+    for(int attempt = 0; attempt < 3 && got < 8; attempt++)
+    {
+        if(attempt) timer_sleep(10);
+
+        got = get_descriptor(d, USB_DESCRIPTOR_DEVICE, 0, &d->descriptor, 8);
+    }
+
+    if(got < 8) goto fail;
 
     if(speed != USB_SPEED_SUPER && d->descriptor.max_packet0 &&
        !host->ops->set_max_packet0(d, d->descriptor.max_packet0))
+    {
+        step = "endpoint 0's packet size";
         goto fail;
+    }
 
-    if(get_descriptor(d, USB_DESCRIPTOR_DEVICE, 0, &d->descriptor, sizeof(d->descriptor)) < (int)sizeof(d->descriptor))
+    step = "device descriptor";
+
+    if((got = get_descriptor(d, USB_DESCRIPTOR_DEVICE, 0, &d->descriptor, sizeof(d->descriptor))) <
+       (int)sizeof(d->descriptor))
         goto fail;
 
     usb_config_descriptor config;
 
-    if(get_descriptor(d, USB_DESCRIPTOR_CONFIGURATION, 0, &config, sizeof(config)) < (int)sizeof(config)) goto fail;
+    step = "configuration descriptor";
+
+    if((got = get_descriptor(d, USB_DESCRIPTOR_CONFIGURATION, 0, &config, sizeof(config))) < (int)sizeof(config))
+        goto fail;
 
     d->config_length = config.total_length;
     d->config        = kmalloc(config.total_length);
 
-    if(!d->config ||
-       get_descriptor(d, USB_DESCRIPTOR_CONFIGURATION, 0, d->config, config.total_length) < (int)config.total_length)
+    step = "whole configuration";
+
+    if(!d->config || (got = get_descriptor(d, USB_DESCRIPTOR_CONFIGURATION, 0, d->config, config.total_length)) <
+                         (int)config.total_length)
         goto fail;
 
-    if(usb_control(d, 0, USB_REQUEST_SET_CONFIGURATION, config.value, 0, NULL, 0) < 0) goto fail;
+    step = "SET_CONFIGURATION";
 
-    static const char *const speeds[] = {"?", "full", "low", "high", "super", "super+"};
+    if((got = usb_control(d, 0, USB_REQUEST_SET_CONFIGURATION, config.value, 0, NULL, 0)) < 0) goto fail;
 
     klog("usb", "%s: %04x:%04x, %s speed, class %s", d->name, d->descriptor.vendor, d->descriptor.product,
-         speeds[speed < 6 ? speed : 0],
-         class_name(d->descriptor.device_class ? d->descriptor.device_class : d->config[9 + 5]));
+         speed_name(speed), class_name(d->descriptor.device_class ? d->descriptor.device_class : d->config[9 + 5]));
 
     usb_attach(d);
     return d;
 
 fail:
-    klog("usb", "%s: does not answer", d->name);
+    // got: the bytes moved, -1 for an error (a stall or a transaction error), -2 for a timeout.
+    klog("usb", "%s: %s speed, does not answer: %s (%d)", d->name, speed_name(speed), step, got);
     host->ops->remove_device(d);
     kfree(d->config);
     kfree(d);
