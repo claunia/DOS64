@@ -188,3 +188,53 @@ monitor's `i/b 0x2fb` reads COM2's line control register.
    `MODE LPT2:132`, with no LPT2, says `Printer error`; after `MODE LPT2 RETRY=R` it succeeds, dropping the output.
 6. **Code pages.** `MODE CON CP SELECT=850` says `Code page operation not supported on this device` (until the code
    page task is done). `MODE XYZ` says `Invalid parameter - XYZ`.
+
+## SUBST
+
+1. **Making and listing.** `MD C:\WORK\SUB`, `ECHO hello > C:\WORK\SUB\F.TXT`, then `SUBST X: C:\WORK`. `SUBST`
+   alone lists `X: => C:\WORK`, and the kernel log says `X: is C:\WORK`. `DIR X:\` shows `SUB` and the free space of
+   C:, and `TYPE X:\SUB\F.TXT` shows `hello`.
+2. **The drive in the shell.** `X:` then `CD SUB`: `CD` shows `X:\SUB`; `TRUENAME F.TXT` shows `C:\WORK\SUB\F.TXT`
+   and `TRUENAME X:\` `C:\WORK`. `CD ..` twice stays at `X:\`, the second saying the directory is invalid.
+   `COPY F.TXT G.TXT` makes `C:\WORK\SUB\G.TXT`.
+3. **Errors.** `SUBST X: C:\WORK` again and `SUBST C: C:\WORK` say `Invalid parameter - X:` and `- C:`;
+   `SUBST Y: C:\NOPE` says `Path not found - C:\NOPE`; `SUBST X: /D` on X: itself says `Invalid parameter - X:`;
+   `SUBST Q: /D` the same for Q:. `SUBST Y: X:\SUB` lists as `Y: => C:\WORK\SUB`. With `LASTDRIVE=M` in CONFIG.SYS
+   and a restart, `SUBST N: C:\WORK` says `Invalid parameter - N:`.
+4. **In use.** While X: exists `RD C:\WORK` cannot remove it, nor C:\WORK\SUB while Y: does.
+5. **Disk utilities refuse it.** `LABEL X: FOO` and `LABEL X:` say `Cannot LABEL a SUBSTed or ASSIGNed drive`,
+   `FORMAT X: /Q /AUTOTEST` `Cannot format an ASSIGNed or SUBSTed drive.`, `CHKDSK X:` `Cannot CHKDSK a SUBSTed or
+   ASSIGNed drive`, `SCANDISK X:` `ScanDisk cannot check a SUBSTed or ASSIGNed drive - X:` and `SYS X:`
+   `Cannot SYS to a SUBSTed or ASSIGNed drive`. C: is untouched.
+6. **Ending it.** `C:`, then `SUBST X: /D`: `SUBST` lists only Y:, and `DIR X:\` finds nothing.
+
+## CHOICE
+
+1. **In a batch file.** A batch file with `CHOICE /C:ABC /T:B,2 Pick one` followed by `IF ERRORLEVEL 3 GOTO THREE`
+   and `IF ERRORLEVEL 2 GOTO TWO` shows `Pick one[A,B,C]?`, and after two seconds `B` and goes to `TWO`. Run again,
+   pressing `c` takes it to `THREE` at once; pressing `x` or F1 beeps and keeps waiting.
+2. **Defaults.** `CHOICE` alone shows `[Y,N]?`; `Y` gives ERRORLEVEL 1 and `N` 2. `CHOICE /N /C:yn` shows nothing,
+   `CHOICE /S /C:yn` shows `[y,n]?` and takes only lower-case keys. `CHOICE /C ABC /T 3 /D C /M "Windows style"`
+   shows `Windows style [A,B,C]?` and takes C after three seconds (ERRORLEVEL 3).
+3. **Redirected input.** `ECHO y | CHOICE "Pipe test "` answers `Y` by itself (ERRORLEVEL 1). With a file holding
+   `xq`, `CHOICE /C:XYZ < FILE` takes `X`; `CHOICE /C:Q < EMPTY.TXT` ends with ERRORLEVEL 255, and
+   `CHOICE /C:XYZ /T:Z,0 < EMPTY.TXT` takes Z.
+4. **Errors.** Each gives ERRORLEVEL 255: `CHOICE /T:Q,5` (`Timeout default not in specified (or default)
+   choices.`), `CHOICE /T:5` (`incorrect timeout syntax`), `CHOICE /X` (`invalid switch - /X`) and
+   `CHOICE one /N two` (`only one prompt string allowed`). `CHOICE /?` shows the help.
+
+## ATTRIB
+
+The shell's ATTRIB is internal, so these steps run `ATTRIB.EXE`.
+
+1. **Listing.** In a directory with `ONE.TXT`, `A long file name.txt`, `SUB\TWO.TXT` and
+   `Long Directory\THREE.DAT`, `ATTRIB.EXE` lists `A          C:\T\ONE.TXT` and the long name, and no directories.
+2. **Changes.** `ATTRIB.EXE +R ONE.TXT` and `ATTRIB.EXE +H -A "A long file name.txt"` print nothing; the listing
+   then shows `A    R     ` and `    H      `. `ATTRIB.EXE -A "A long file name.txt"` says
+   `Not resetting hidden file - C:\T\A long file name.txt` and changes nothing.
+3. **/S, /D and directories.** `ATTRIB.EXE +S /S *.DAT` marks THREE.DAT system; `ATTRIB.EXE /S` lists the files of
+   every directory below. `ATTRIB.EXE +R SUB` changes the directory itself, `ATTRIB.EXE /D` lists SUB and
+   `Long Directory` with the files, and `ATTRIB.EXE C:\T\A*.*` matches long names.
+4. **Errors.** `ATTRIB.EXE NOTHING.XYZ` says `File not found - NOTHING.XYZ` with ERRORLEVEL 1, `ATTRIB.EXE +Q X`
+   `Parameter format not correct - +Q`, and `ATTRIB.EXE /X` `Invalid switch - /X`.
+5. **The internal ATTRIB still works.** `ATTRIB -R ONE.TXT` and `ATTRIB` list in 4DOS's form (`___A_  C:\T\ONE.TXT`).
