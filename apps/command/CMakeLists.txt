@@ -30,6 +30,7 @@ add_executable(command
     conditional.c
     configcmds.c
     copy.c
+    country.c
     descriptions.c
     dir.c
     drawcmds.c

@@ -21,8 +21,8 @@
  * @brief COMMAND.COM's system commands: ?, BEEP, BREAK, CHCP, CLS, COLOR, CTTY, DATE, TIME, TIMER, DELAY, VERIFY, VOL,
  * FREE, MEMORY, TRUENAME, REBOOT and VER.
  *
- * BEEP has no speaker to sound yet: it writes a bell and waits as long as the beep would last. CHCP shows the code
- * page; changing it comes with the national language support.
+ * BEEP has no speaker to sound yet: it writes a bell and waits as long as the beep would last. CHCP changes the code
+ * page through the kernel, once NLSFUNC is installed; DATE and TIME show and read dates the country's way.
  */
 
 #include <ctype.h>
@@ -208,11 +208,30 @@ static int cmd_verify(const char *arguments)
 
 static unsigned code_page(void)
 {
-    dos64_config_info info = {0};
+    int64_t active = dos64_syscall(DOS64_SYS_NLS_GET_CODEPAGE, 0, 0, 0, 0, 0, 0);
 
-    dos64_syscall(DOS64_SYS_CONFIG_INFO, (uint64_t)&info, 0, 0, 0, 0, 0);
+    return active > 0 ? (unsigned)active : 437;
+}
 
-    return info.code_page ? info.code_page : 437;
+void nls_error(int64_t status, const char *what, unsigned number)
+{
+    switch(-status)
+    {
+        case DOS64_E_INVALID_FUNCTION:
+            err_print("NLSFUNC not installed\n");
+            break;
+        case DOS64_E_FILE_NOT_FOUND:
+        case DOS64_E_PATH_NOT_FOUND:
+        case DOS64_E_BAD_FORMAT:
+            err_print("Cannot open specified country information file\n");
+            break;
+        case DOS64_E_NOT_SUPPORTED:
+            err_print("Code page %u not prepared for all devices\n", number);
+            break;
+        default:
+            err_print("Invalid %s \"%u\"\n", what, number);
+            break;
+    }
 }
 
 static int cmd_chcp(const char *arguments)
@@ -225,10 +244,24 @@ static int cmd_chcp(const char *arguments)
         return 0;
     }
 
-    if((unsigned)atoi(arguments) == code_page()) return 0;
+    char    *end;
+    unsigned wanted = (unsigned)strtoul(arguments, &end, 10);
 
-    err_print("Invalid code page \"%s\"\n", arguments);
-    return 1;
+    if(*skip_blanks(end) || !wanted || wanted > 0xFFFF)
+    {
+        err_print("Invalid code page \"%s\"\n", arguments);
+        return 1;
+    }
+
+    int64_t status = dos64_syscall(DOS64_SYS_NLS_SET_CODEPAGE, wanted, 0, 0, 0, 0, 0);
+
+    if(status < 0)
+    {
+        nls_error(status, "code page", wanted);
+        return 1;
+    }
+
+    return 0;
 }
 
 // ----- CLS and COLOR
@@ -343,16 +376,20 @@ static int cmd_ctty(const char *arguments)
 
 static void show_date_time(const dos64_time *t)
 {
-    int weekday = (int)((shell_days(t->year, t->month, t->day) % 7 + 11) % 7);
+    int  weekday = (int)((shell_days(t->year, t->month, t->day) % 7 + 11) % 7);
+    char time[16];
 
-    out_print("%s  %s %u, %u  %2u:%02u:%02u\n", day_names[weekday], month_names[(t->month + 11) % 12], t->day, t->year,
-              t->hour, t->minute, t->second);
+    format_time(t->hour, t->minute, t->second, true, time, sizeof(time));
+    out_print("%s  %s %u, %u  %s\n", day_names[weekday], month_names[(t->month + 11) % 12], t->day, t->year, time);
 }
 
 static bool set_date(const char *text)
 {
     dos64_time t;
     int        year, month, day;
+
+    // In the country's order, which country() gives the date functions.
+    country();
 
     if(!shell_parse_date(text, &year, &month, &day) || dos64_get_time(&t) < 0)
     {
@@ -373,12 +410,13 @@ static bool set_time(const char *text)
     long        parts[3] = {0, 0, 0};
     int         n        = 0;
     const char *p        = skip_blanks(text);
+    char        own      = country()->info.time_separator[0];
 
     while(n < 3 && isdigit((unsigned char)*p))
     {
         parts[n++] = strtol(p, (char **)&p, 10);
 
-        if(*p != ':' && *p != '.') break;
+        if(*p != ':' && *p != '.' && (!own || *p != own)) break;
 
         p++;
     }
@@ -422,9 +460,15 @@ static int date_or_time(const char *arguments, bool date)
 
     if(show_only) return 0;
 
-    char line[64];
+    char line[64], pattern[16];
+    char separator = country()->info.time_separator[0] ? country()->info.time_separator[0] : ':';
 
-    out_print(date ? "\nNew date (mm-dd-yy): " : "\nNew time (hh:mm:ss): ");
+    if(date)
+        date_pattern(pattern, sizeof(pattern));
+    else
+        snprintf(pattern, sizeof(pattern), "hh%cmm%css", separator, separator);
+
+    out_print(date ? "\nNew date (%s): " : "\nNew time (%s): ", pattern);
 
     if(!read_input_line("", line, sizeof(line)) || !*skip_blanks(line)) return 0;
 

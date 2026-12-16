@@ -260,6 +260,30 @@ int system_help(const char *topic);
 /** @TIMER: stopwatch @p number's time, h:mm:ss.hh; false for one that is not 1, 2 or 3. */
 bool timer_split(int number, char *out, size_t size);
 
+// ----- The country: how dates, times and numbers are written (country.c)
+
+/** The current country's information, read again from the kernel; it also sets the date order functions read. */
+const dos64_country_info *country(void);
+
+/** The decimal and thousands separators: DecimalChar and ThousandsChar, or the country's when they are Auto (0). */
+char decimal_separator(void);
+char thousands_separator(void);
+
+/**
+ * A date in the country's order and separator: 12-06-26 or 06.12.2026; @p blank pads the first number with a blank
+ * rather than a zero, as DIR does.
+ */
+void format_date(unsigned year, unsigned month, unsigned day, bool four_digit_year, bool blank, char *out, size_t size);
+
+/** A time with the country's separator, 24 hours: 17:05, or 17:05:09 when @p seconds is not negative. */
+void format_time(unsigned hour, unsigned minute, int seconds, bool blank, char *out, size_t size);
+
+/** The date DATE asks for: mm-dd-yy, dd.mm.yy or yy-mm-dd. */
+void date_pattern(char *out, size_t size);
+
+/** Reports an error of the country and code page system calls, for @p what ("code page") @p number. */
+void nls_error(int64_t status, const char *what, unsigned number);
+
 // ----- Batch files
 
 /** Runs a batch file; without @p call, one run from another takes its place, as DOS does. */

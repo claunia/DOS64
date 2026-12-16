@@ -173,7 +173,7 @@ static void show_entry(dir_state *state, const char *directory, const dos64_find
     }
 
     attribute_text(data->info.attributes, attributes);
-    snprintf(time, sizeof(time), "%2u:%02u", t->hour, t->minute);
+    format_time(t->hour, t->minute, -1, true, time, sizeof(time));
 
     const char *size = is_directory(data) ? "<DIR>" : grouped_number(size_of(state, data), number, sizeof(number));
 
@@ -188,7 +188,7 @@ static void show_entry(dir_state *state, const char *directory, const dos64_find
             name[12] = '\0';
         }
 
-        snprintf(date, sizeof(date), "%2u-%02u-%02u", t->month, t->day, t->year % 100);
+        format_date(t->year, t->month, t->day, false, true, date, sizeof(date));
         // /T shows the attributes where the description would be.
         line(state, "%-12s %13s  %s  %s%s%s", name, size, date, time, o->attributes || description ? "  " : "",
              o->attributes ? attributes
@@ -197,7 +197,7 @@ static void show_entry(dir_state *state, const char *directory, const dos64_find
         return;
     }
 
-    snprintf(date, sizeof(date), "%2u-%02u-%04u", t->month, t->day, t->year);
+    format_date(t->year, t->month, t->day, true, true, date, sizeof(date));
     shown_name(o, data, false, name, sizeof(name));
 
     if(o->short_names)
@@ -269,9 +269,13 @@ static void show_columns(dir_state *state, dir_entry *entries, size_t count)
             {
                 if(strlen(name) > 12) name[12] = '\0';
 
-                snprintf(cell, sizeof(cell), "%-12s %9s %2u-%02u-%02u %2u:%02u", name,
+                char date[16], time[8];
+
+                format_date(t->year, t->month, t->day, false, true, date, sizeof(date));
+                format_time(t->hour, t->minute, -1, true, time, sizeof(time));
+                snprintf(cell, sizeof(cell), "%-12s %9s %s %s", name,
                          is_directory(data) ? "<DIR>" : grouped_number(size_of(state, data), number, sizeof(number)),
-                         t->month, t->day, t->year % 100, t->hour, t->minute);
+                         date, time);
             }
             else if((o->fat || o->short_names) && o->columns == 4)
             {

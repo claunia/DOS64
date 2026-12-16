@@ -85,7 +85,7 @@ static void show_settings(void)
               "INPUT=%d\nMODE=%d\nNOCLOBBER=%d\nPARAMETERS=%c\nROWS=%u\nCURSOR OVERSTRIKE=%u\nCURSOR INSERT=%u\n"
               "UPPER CASE=%d\nVERBOSE=%d\nSWITCH=%c\nSINGLESTEP=%d\n",
               shell.ansi, shell.bright_background, shell.syntax.separator, shell.descriptions, shell.description_name,
-              shell.syntax.escape, shell.eval_min, shell.decimal_char, shell.eval_max, expansion, shell.line_input,
+              shell.syntax.escape, shell.eval_min, decimal_separator(), shell.eval_max, expansion, shell.line_input,
               shell.edit_mode == EDIT_INSERT || shell.edit_mode == EDIT_INIT_INSERT, shell.no_clobber,
               shell.syntax.parameter, shell.rows ? shell.rows : screen_rows(), shell.cursor_overstrike,
               shell.cursor_insert, shell.upper_case, shell.verbose ? shell.verbose : shell.batch_echo,
@@ -177,10 +177,11 @@ static int cmd_setdos(const char *arguments)
                 break;
             }
             case 'G':
+                // 0 goes back to the country's separators.
                 if(!strcmp(value, "0"))
                 {
-                    shell.decimal_char   = '.';
-                    shell.thousands_char = ',';
+                    shell.decimal_char   = 0;
+                    shell.thousands_char = 0;
                 }
                 else if(!strcmp(value, ".,") || !strcmp(value, ",."))
                 {

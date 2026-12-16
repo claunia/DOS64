@@ -500,24 +500,36 @@ static int cmd_loadhigh(const char *arguments)
 
 static int cmd_country(const char *arguments)
 {
-    dos64_config_info info = {0};
-
-    dos64_syscall(DOS64_SYS_CONFIG_INFO, (uint64_t)&info, 0, 0, 0, 0, 0);
-
-    unsigned country = info.country ? info.country : 1;
+    unsigned code = country()->country;
 
     while(*arguments == ' ') arguments++;
 
     if(!*arguments)
     {
-        out_print("Country code: %u\n", country);
+        out_print("Country code: %u\n", code);
         return 0;
     }
 
-    if((unsigned)atoi(arguments) == country) return 0;
+    char    *end;
+    unsigned wanted = (unsigned)strtoul(arguments, &end, 10);
 
-    err_print("Changing the country comes with the national language support: set COUNTRY in CONFIG.SYS\n");
-    return 1;
+    while(*end == ' ') end++;
+
+    if(*end || !wanted || wanted > 999)
+    {
+        err_print("Invalid country code \"%s\"\n", arguments);
+        return 1;
+    }
+
+    int64_t status = dos64_syscall(DOS64_SYS_NLS_SET_COUNTRY, wanted, 0, 0, 0, 0, 0);
+
+    if(status < 0)
+    {
+        nls_error(status, "country code", wanted);
+        return 1;
+    }
+
+    return 0;
 }
 
 static int cmd_lock(const char *arguments)

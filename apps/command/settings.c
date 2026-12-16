@@ -231,6 +231,14 @@ bool setting_apply(const char *name, const char *raw_value, const char *file, un
         shell.field = c;                                                      \
         return true;                                                          \
     }
+// DecimalChar and ThousandsChar may be Auto, the country's.
+#define SEPARATOR_SETTING(directive, field)               \
+    if(is(name, directive) && !strcasecmp(value, "Auto")) \
+    {                                                     \
+        shell.field = 0;                                  \
+        return true;                                      \
+    }                                                     \
+    CHAR_SETTING(directive, field)
 #define STRING_SETTING(directive, field)                         \
     if(is(name, directive))                                      \
     {                                                            \
@@ -272,8 +280,8 @@ bool setting_apply(const char *name, const char *raw_value, const char *file, un
     CHAR_SETTING("CommandSep", syntax.separator)
     CHAR_SETTING("EscapeChar", syntax.escape)
     CHAR_SETTING("ParameterChar", syntax.parameter)
-    CHAR_SETTING("DecimalChar", decimal_char)
-    CHAR_SETTING("ThousandsChar", thousands_char)
+    SEPARATOR_SETTING("DecimalChar", decimal_char)
+    SEPARATOR_SETTING("ThousandsChar", thousands_char)
 
     if(is(name, "EditMode"))
     {
@@ -385,8 +393,8 @@ void settings_defaults(void)
     shell.switch_char             = '/';
     shell.descriptions            = true;
     shell.pause_on_error          = true;
-    shell.decimal_char            = '.';
-    shell.thousands_char          = ',';
+    shell.decimal_char            = 0;  // Auto: the country's.
+    shell.thousands_char          = 0;
     snprintf(shell.description_name, sizeof(shell.description_name), "DESCRIPT.ION");
     snprintf(shell.log_name, sizeof(shell.log_name), "%c:\\COMLOG", shell.boot_drive ? shell.boot_drive : 'C');
     snprintf(shell.history_log_name, sizeof(shell.history_log_name), "%c:\\COMHLOG",

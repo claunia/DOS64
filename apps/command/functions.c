@@ -172,7 +172,7 @@ static const dos64_time *time_field(const dos64_file_info *info, const char *whi
     }
 }
 
-static void format_date(const dos64_time *t, int format, char *out, size_t size)
+static void file_date(const dos64_time *t, int format, char *out, size_t size)
 {
     switch(format)
     {
@@ -189,7 +189,7 @@ static void format_date(const dos64_time *t, int format, char *out, size_t size)
             snprintf(out, size, "%02u/%02u/%02u", t->month, t->day, t->year % 100);
             break;
         default:
-            snprintf(out, size, "%02u-%02u-%02u", t->month, t->day, t->year % 100);
+            format_date(t->year, t->month, t->day, false, false, out, size);
             break;
     }
 }
@@ -380,7 +380,7 @@ static bool fn_filedate(char **argv, int argc, char *out, size_t size)
 
     if(dos64_get_info(unquote(argv[0]), &info) < 0) return put(out, size, "%s", "");
 
-    format_date(time_field(&info, argc > 1 ? argv[1] : "w"), argc > 2 ? atoi(argv[2]) : 0, out, size);
+    file_date(time_field(&info, argc > 1 ? argv[1] : "w"), argc > 2 ? atoi(argv[2]) : 0, out, size);
     return true;
 }
 

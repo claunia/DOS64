@@ -200,10 +200,24 @@ bool internal_variable(const char *name, size_t length, char *out, size_t size)
     {
         int week, week_year;
 
-        if(IS("_date")) return PUT("%02u-%02u-%02u", t.month, t.day, t.year % 100);
+        if(IS("_date"))
+        {
+            char date[16];
+
+            format_date(t.year, t.month, t.day, false, false, date, sizeof(date));
+            return PUT("%s", date);
+        }
+
         if(IS("_isodate") || IS("_utcisodate")) return PUT("%04u-%02u-%02u", t.year, t.month, t.day);
         if(IS("_utcdate")) return PUT("%02u-%02u-%02u", t.month, t.day, t.year % 100);
-        if(IS("_time") || IS("_utctime")) return PUT("%02u:%02u:%02u", t.hour, t.minute, t.second);
+        if(IS("_time") || IS("_utctime"))
+        {
+            char time[16];
+
+            format_time(t.hour, t.minute, t.second, false, time, sizeof(time));
+            return PUT("%s", time);
+        }
+
         if(IS("_datetime") || IS("_utcdatetime"))
             return PUT("%04u%02u%02u%02u%02u%02u", t.year, t.month, t.day, t.hour, t.minute, t.second);
         if(IS("_day")) return PUT("%u", t.day);
@@ -295,16 +309,8 @@ bool internal_variable(const char *name, size_t length, char *out, size_t size)
         dos64_version(&version);
         return PUT("%u.%02u", version >> 8, version & 0xFF);
     }
-    if(IS("_codepage") || IS("_country"))
-    {
-        dos64_config_info info = {0};
-
-        dos64_syscall(DOS64_SYS_CONFIG_INFO, (uint64_t)&info, 0, 0, 0, 0, 0);
-
-        if(IS("_country")) return PUT("%u", info.country ? info.country : 1);
-
-        return PUT("%u", info.code_page ? info.code_page : 437);
-    }
+    if(IS("_codepage")) return PUT("%u", country()->codepage);
+    if(IS("_country")) return PUT("%u", country()->country);
     if(IS("_cpu")) return PUT("686");
     if(IS("_ndp")) return PUT("387");
     if(IS("_alias") || IS("_env")) return PUT("65535");

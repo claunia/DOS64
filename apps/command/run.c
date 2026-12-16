@@ -909,8 +909,13 @@ void show_prompt(void)
                 out_write("\b \b", 3);
                 break;
             case 'd':
-                out_print("%s %2u-%02u-%02u", days[weekday], t.month, t.day, t.year % 100);
+            {
+                char date[16];
+
+                format_date(t.year, t.month, t.day, false, true, date, sizeof(date));
+                out_print("%s %s", days[weekday], date);
                 break;
+            }
             case 'D':
                 out_print("%s  %s %u, %u", days[weekday], months[(t.month + 11) % 12], t.day, t.year);
                 break;

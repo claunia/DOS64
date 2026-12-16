@@ -449,7 +449,7 @@ const char *grouped_number(unsigned long long value, char *out, size_t size)
 
     for(int i = 0; i < n && o + 2 < size; i++)
     {
-        if(i && (n - i) % 3 == 0) out[o++] = ',';
+        if(i && (n - i) % 3 == 0) out[o++] = thousands_separator();
 
         out[o++] = digits[i];
     }
