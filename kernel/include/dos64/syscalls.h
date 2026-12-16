@@ -110,6 +110,19 @@ extern "C"
  */
 #define DOS64_SYS_CONSOLE_ENCODING   0x0190
 
+// The keys of input methods (D060).
+/**
+ * (key words, count): puts key words in the type-ahead buffer before the keys DOS64_HOOK_KEYBOARD hooks have not seen
+ * yet, and after the one they are deciding about, without passing them to the hooks, as an input method gives the
+ * characters it made of the keys it swallowed. Returns the words put, fewer when the buffer is full.
+ */
+#define DOS64_SYS_KEYBOARD_INSERT     0x01B0
+/**
+ * (): the shift state (DOS64_KEY_*) with which the key DOS64_HOOK_KEYBOARD hooks are deciding about was typed, which
+ * tells Ctrl+Space from Space; the current one outside the hooks.
+ */
+#define DOS64_SYS_KEYBOARD_KEY_SHIFTS 0x01B1
+
 /// The shift state of DOS64_SYS_KEYBOARD_STATE, as the BIOS keeps it.
 #define DOS64_KEY_RIGHT_SHIFT 0x01
 #define DOS64_KEY_LEFT_SHIFT  0x02

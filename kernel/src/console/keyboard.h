@@ -86,6 +86,19 @@ void keyboard_flush(void);
  */
 bool keyboard_stuff(uint16_t word);
 
+/**
+ * Puts a key word in the type-ahead buffer before the keys the filter has not seen yet, and after the one it is
+ * deciding about, as an input method gives the characters it made of the keys it swallowed (decision D060). The word
+ * does not go through the filter. Returns false when the buffer is full.
+ */
+bool keyboard_insert(uint16_t word);
+
+/**
+ * The shift state, its low byte as the BIOS keeps it, with which the key the filter is deciding about was typed; the
+ * current one outside the filter.
+ */
+uint8_t keyboard_key_shifts(void);
+
 /** Decides about a new key word before programs see it: true swallows it. */
 typedef bool (*keyboard_filter_function)(uint16_t word);
 

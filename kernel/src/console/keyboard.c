@@ -68,8 +68,9 @@ static bool                   alt_number_active;
 #define BUFFER_SIZE 64  ///< Key words the type-ahead buffer holds; the PC BIOS held 15.
 
 static uint16_t          buffer[BUFFER_SIZE];
-static volatile uint32_t buffer_head;  ///< Next word to read.
-static volatile uint32_t buffer_tail;  ///< Next free slot.
+static uint8_t           buffer_shifts[BUFFER_SIZE];  ///< The shift state each key was typed with, its low byte.
+static volatile uint32_t buffer_head;                 ///< Next word to read.
+static volatile uint32_t buffer_tail;                 ///< Next free slot.
 
 /** Adds a key word to the type-ahead buffer; a key typed into a full buffer is lost, as on the PC. */
 static bool push(uint16_t word)
@@ -77,7 +78,11 @@ static bool push(uint16_t word)
     uint64_t saved = cpu_save_flags_and_disable();
     bool     room  = buffer_tail - buffer_head < BUFFER_SIZE;
 
-    if(room) buffer[buffer_tail++ % BUFFER_SIZE] = word;
+    if(room)
+    {
+        buffer_shifts[buffer_tail % BUFFER_SIZE] = (uint8_t)flags;
+        buffer[buffer_tail++ % BUFFER_SIZE]      = word;
+    }
 
     cpu_restore_flags(saved);
 
@@ -530,6 +535,7 @@ void keyboard_on_break(keyboard_break_handler handler) { break_handler = handler
 static keyboard_filter_function filter;
 static uint32_t                 filtered;  ///< Words before this one have been through the filter.
 static bool                     filtering;
+static uint8_t                  filter_shifts;  ///< The shift state of the word in the filter.
 
 void keyboard_set_filter(keyboard_filter_function function) { filter = function; }
 
@@ -548,6 +554,7 @@ void keyboard_filter_new(void)
         bool     more = filtered != buffer_tail;
         uint16_t word = more ? buffer[filtered % BUFFER_SIZE] : 0;
 
+        filter_shifts = more ? buffer_shifts[filtered % BUFFER_SIZE] : 0;
         cpu_restore_flags(saved);
 
         if(!more) break;
@@ -562,13 +569,46 @@ void keyboard_filter_new(void)
         // Swallowed: the words after it move down by one.
         saved = cpu_save_flags_and_disable();
 
-        for(uint32_t i = filtered; i + 1 != buffer_tail; i++) buffer[i % BUFFER_SIZE] = buffer[(i + 1) % BUFFER_SIZE];
+        for(uint32_t i = filtered; i + 1 != buffer_tail; i++)
+        {
+            buffer[i % BUFFER_SIZE]        = buffer[(i + 1) % BUFFER_SIZE];
+            buffer_shifts[i % BUFFER_SIZE] = buffer_shifts[(i + 1) % BUFFER_SIZE];
+        }
 
         buffer_tail--;
         cpu_restore_flags(saved);
     }
 
     filtering = false;
+}
+
+uint8_t keyboard_key_shifts(void) { return filtering ? filter_shifts : (uint8_t)flags; }
+
+bool keyboard_insert(uint16_t word)
+{
+    uint64_t saved = cpu_save_flags_and_disable();
+    bool     room  = buffer_tail - buffer_head < BUFFER_SIZE;
+
+    if(room)
+    {
+        if((int32_t)(filtered - buffer_head) < 0) filtered = buffer_head;
+
+        // The words the filter has not seen move up by one, and the new one goes before them, as seen.
+        for(uint32_t i = buffer_tail; i != filtered; i--)
+        {
+            buffer[i % BUFFER_SIZE]        = buffer[(i - 1) % BUFFER_SIZE];
+            buffer_shifts[i % BUFFER_SIZE] = buffer_shifts[(i - 1) % BUFFER_SIZE];
+        }
+
+        buffer[filtered % BUFFER_SIZE]        = word;
+        buffer_shifts[filtered % BUFFER_SIZE] = 0;
+        filtered++;
+        buffer_tail++;
+    }
+
+    cpu_restore_flags(saved);
+
+    return room;
 }
 
 bool keyboard_read(uint16_t *word)

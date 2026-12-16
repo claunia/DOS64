@@ -197,6 +197,26 @@ static int64_t sys_keyboard_state(syscall_frame *frame)
 static int64_t sys_keyboard_stuff(syscall_frame *frame)
 { return keyboard_stuff((uint16_t)SYSCALL_ARG0(frame)) ? 0 : SYSCALL_ERROR(DOS64_E_GENERAL_FAILURE); }
 
+static int64_t sys_keyboard_insert(syscall_frame *frame)
+{
+    const uint16_t *words = (const uint16_t *)SYSCALL_ARG0(frame);
+    uint64_t        count = SYSCALL_ARG1(frame), done = 0;
+
+    if(count > 0x10000 || !user_access(words, count * sizeof(uint16_t), false))
+        return SYSCALL_ERROR(DOS64_E_BAD_POINTER);
+
+    while(done < count && keyboard_insert(words[done])) done++;
+
+    return (int64_t)done;
+}
+
+static int64_t sys_keyboard_key_shifts(syscall_frame *frame)
+{
+    (void)frame;
+
+    return keyboard_key_shifts();
+}
+
 static int64_t sys_keyboard_typematic(syscall_frame *frame)
 {
     uint32_t rate, delay;
@@ -230,4 +250,6 @@ void console_syscalls_init(void)
     syscall_register(DOS64_SYS_KEYBOARD_STUFF, sys_keyboard_stuff);
     syscall_register(DOS64_SYS_KEYBOARD_TYPEMATIC, sys_keyboard_typematic);
     syscall_register(DOS64_SYS_CONSOLE_ENCODING, sys_console_encoding);
+    syscall_register(DOS64_SYS_KEYBOARD_INSERT, sys_keyboard_insert);
+    syscall_register(DOS64_SYS_KEYBOARD_KEY_SHIFTS, sys_keyboard_key_shifts);
 }
