@@ -196,6 +196,15 @@ TEST(X86Assemble, Avx)
     EXPECT_TRUE(assemble(64, "VMOVAPS [RAX]{K1}{Z},ZMM1").empty());
     EXPECT_TRUE(assemble(64, "VPEXTRB EAX{K1},XMM1,1").empty());
 
+    // APX's R16 to R31: REX2 for legacy instructions, EVEX's bits for the others.
+    EXPECT_EQ(assemble(64, "ADD R16,R17"), (std::vector<uint8_t>{0xD5, 0x58, 0x01, 0xC8}));
+    EXPECT_EQ(assemble(64, "MOVZX R16D,BYTE PTR [R17]"), (std::vector<uint8_t>{0xD5, 0xD0, 0xB6, 0x01}));
+    EXPECT_EQ(assemble(64, "PUSHP R29"), (std::vector<uint8_t>{0xD5, 0x19, 0x55}));
+    EXPECT_EQ(assemble(64, "VADDPS XMM1,XMM2,[R31+R30*8+40]"),
+              (std::vector<uint8_t>{0x62, 0x99, 0x68, 0x08, 0x58, 0x4C, 0xF7, 0x04}));
+    EXPECT_TRUE(assemble(64, "MOV AH,R16B").empty());
+    EXPECT_TRUE(assemble(32, "ADD R16,R17").empty());
+
     // VEX.W chooses forms outside 64-bit code too.
     EXPECT_EQ(assemble(32, "VPSRLVQ XMM1,XMM2,XMM3"), (std::vector<uint8_t>{0xC4, 0xE2, 0xE9, 0x45, 0xCB}));
     EXPECT_EQ(round_trip(32, "VPSRLVQ XMM1,XMM2,XMM3"), "VPSRLVQ XMM1,XMM2,XMM3");

@@ -36,6 +36,9 @@
 
 // ----- Operands
 
+/** The base of a RIP-relative address, past the 32 general registers. */
+#define RIP_BASE 32
+
 typedef enum
 {
     OPERAND_NONE,
@@ -73,7 +76,7 @@ typedef struct
     // Memory.
     int     mem_size;            ///< From BYTE PTR and the like, 0 when not given.
     int     segment;             ///< -1 for none.
-    int     base, index, scale;  ///< -1 for none; 16 for RIP.
+    int     base, index, scale;  ///< -1 for none; RIP_BASE for RIP.
     int     index_size;          ///< 16 or 32 when the index is a vector register (VSIB), 0 otherwise.
     int     address_size;        ///< 0 when only a displacement.
     bool    has_displacement;
@@ -92,15 +95,24 @@ typedef struct
 } operand;
 
 // clang-format off
-static const char *const gpr_names[4][16] = {
+// R16 to R31 are APX's.
+static const char *const gpr_names[4][32] = {
     {"AL", "CL", "DL", "BL", "AH", "CH", "DH", "BH",
-     "R8B", "R9B", "R10B", "R11B", "R12B", "R13B", "R14B", "R15B"},
+     "R8B", "R9B", "R10B", "R11B", "R12B", "R13B", "R14B", "R15B",
+     "R16B", "R17B", "R18B", "R19B", "R20B", "R21B", "R22B", "R23B",
+     "R24B", "R25B", "R26B", "R27B", "R28B", "R29B", "R30B", "R31B"},
     {"AX", "CX", "DX", "BX", "SP", "BP", "SI", "DI",
-     "R8W", "R9W", "R10W", "R11W", "R12W", "R13W", "R14W", "R15W"},
+     "R8W", "R9W", "R10W", "R11W", "R12W", "R13W", "R14W", "R15W",
+     "R16W", "R17W", "R18W", "R19W", "R20W", "R21W", "R22W", "R23W",
+     "R24W", "R25W", "R26W", "R27W", "R28W", "R29W", "R30W", "R31W"},
     {"EAX", "ECX", "EDX", "EBX", "ESP", "EBP", "ESI", "EDI",
-     "R8D", "R9D", "R10D", "R11D", "R12D", "R13D", "R14D", "R15D"},
+     "R8D", "R9D", "R10D", "R11D", "R12D", "R13D", "R14D", "R15D",
+     "R16D", "R17D", "R18D", "R19D", "R20D", "R21D", "R22D", "R23D",
+     "R24D", "R25D", "R26D", "R27D", "R28D", "R29D", "R30D", "R31D"},
     {"RAX", "RCX", "RDX", "RBX", "RSP", "RBP", "RSI", "RDI",
-     "R8", "R9", "R10", "R11", "R12", "R13", "R14", "R15"},
+     "R8", "R9", "R10", "R11", "R12", "R13", "R14", "R15",
+     "R16", "R17", "R18", "R19", "R20", "R21", "R22", "R23",
+     "R24", "R25", "R26", "R27", "R28", "R29", "R30", "R31"},
 };
 // clang-format on
 static const char *const segment_names[] = {"ES", "CS", "SS", "DS", "FS", "GS"};
@@ -111,7 +123,7 @@ static bool parse_register(const char *name, operand *o)
     static const int sizes[] = {1, 2, 4, 8};
 
     for(int s = 0; s < 4; s++)
-        for(int n = 0; n < 16; n++)
+        for(int n = 0; n < 32; n++)
             if(!strcmp(name, gpr_names[s][n]))
             {
                 *o      = (operand){.kind = OPERAND_REGISTER, .cls = CLASS_GPR, .number = n, .size = sizes[s]};
@@ -233,7 +245,7 @@ static bool parse_address(char *text, operand *o)
         operand r;
 
         if(!strcmp(p, "RIP") && sign > 0)
-            o->base = 16;
+            o->base = RIP_BASE;
         else if(parse_register(p, &r) && r.cls == CLASS_XMM && sign > 0)
         {
             // A vector of indices (VSIB), whether or not a base came first.
@@ -487,10 +499,13 @@ typedef struct
     bool vsib;       ///< The memory operand takes a vector of indices.
     bool force_sib;  ///< The memory operand needs a SIB byte (AMX's tile loads and stores).
 
+    // APX's fifth bits of the index and of ModRM.rm or the base; high_reg below is ModRM.reg's.
+    bool x4, b4;
+
     // EVEX, with the VEX fields above.
     bool     evex;
     int      vl;         ///< Vector length in bytes.
-    bool     high_reg;   ///< EVEX.R': ModRM.reg's register is 16 higher.
+    bool     high_reg;   ///< EVEX.R' or REX2.R4: ModRM.reg's register is 16 higher.
     int      aaa;        ///< The opmask.
     bool     zero;       ///< Zeroing.
     bool     b;          ///< EVEX.b: broadcast, rounding or SAE.
@@ -564,8 +579,18 @@ static bool use_register(encoding *e, const operand *o, int where)
     {
         if(e->mode != 64) return false;
 
-        e->rex |= where == 0 ? 4 : 1;
+        if(o->number & 8) e->rex |= where == 0 ? 4 : 1;
+
         e->rex_needed = true;
+    }
+
+    // APX's R16 to R31: REX2.R4 or B4, EVEX.R' or B4.
+    if(o->number & 16)
+    {
+        if(where == 0)
+            e->high_reg = true;
+        else
+            e->b4 = true;
     }
 
     if(where == 0)
@@ -633,7 +658,7 @@ static bool use_memory(encoding *e, const operand *o)
         address_size = e->mode;
     }
 
-    if(o->base == 16)
+    if(o->base == RIP_BASE)
     {
         if(e->mode != 64 || o->index >= 0) return false;
 
@@ -725,11 +750,19 @@ static bool use_memory(encoding *e, const operand *o)
     int base = o->base, index = o->index;
 
     if(index == 4 && !e->vsib) return false;  // RSP cannot be an index.
-    if(index >= 16 && !(e->evex && e->vsib)) return false;
 
-    if(base >= 8) e->rex |= 1;
+    if(base >= 0 && base & 8) e->rex |= 1;
+    if(base >= 0 && base & 16) e->b4 = true;
     if(index >= 0 && index & 8) e->rex |= 2;
-    if(index >= 0 && index & 16) e->vvvv |= 16;  // EVEX.V': a VSIB index above 15.
+
+    // A fifth index bit: EVEX.V' for a VSIB index, APX's X4 for a general register.
+    if(index >= 0 && index & 16)
+    {
+        if(e->vsib)
+            e->vvvv |= 16;
+        else
+            e->x4 = true;
+    }
 
     e->displacement = o->displacement;
 
@@ -947,7 +980,8 @@ static bool match(encoding *e, const char *spec, const operand *o, const operand
             return true;
         case 'Y':
             // Memory with a SIB byte, which AMX's tile loads and stores take: a base or an index register.
-            if(o->kind != OPERAND_MEMORY || o->far || o->mem_size || (o->base < 0 && o->index < 0) || o->base == 16)
+            if(o->kind != OPERAND_MEMORY || o->far || o->mem_size || (o->base < 0 && o->index < 0) ||
+               o->base == RIP_BASE)
                 return false;
 
             e->force_sib = true;
@@ -994,7 +1028,8 @@ static bool match(encoding *e, const char *spec, const operand *o, const operand
 
             if(o->high) e->rex_forbidden = true;
             if(o->rex) e->rex_needed = true;
-            if(o->number >= 8) e->rex |= 1;
+            if(o->number & 8) e->rex |= 1;
+            if(o->number & 16) e->b4 = true;
 
             e->opcode[e->opcode_length - 1] = (uint8_t)((e->opcode[e->opcode_length - 1] & ~7) | (o->number & 7));
             return e->mode == 64 || o->number < 8;
@@ -1166,7 +1201,8 @@ static bool match(encoding *e, const char *spec, const operand *o, const operand
 static size_t emit(encoding *e, uint64_t address, uint8_t *out)
 {
     uint8_t bytes[32];
-    size_t  n = 0;
+    size_t  n    = 0;
+    bool    rex2 = false;  ///< REX2 with M0: the opcode's 0F is not written.
 
     static const uint8_t segment_prefixes[] = {0x26, 0x2E, 0x36, 0x3E, 0x64, 0x65};
 
@@ -1187,11 +1223,11 @@ static size_t emit(encoding *e, uint64_t address, uint8_t *out)
         int r = e->rex >> 2 & 1, x = e->rex >> 1 & 1, b = e->rex & 1, w = e->rex >> 3 & 1;
 
         // Outside 64-bit code there are eight registers of each kind.
-        if(e->mode != 64 && (r || x || b || e->high_reg || e->vvvv > 7)) return 0;
+        if(e->mode != 64 && (r || x || b || e->high_reg || e->x4 || e->b4 || e->vvvv > 7)) return 0;
 
         bytes[n++] = 0x62;
-        bytes[n++] = (uint8_t)(!r << 7 | !x << 6 | !b << 5 | !e->high_reg << 4 | e->vex_map);
-        bytes[n++] = (uint8_t)(w << 7 | (~e->vvvv & 15) << 3 | 4 | e->vex_pp);
+        bytes[n++] = (uint8_t)(!r << 7 | !x << 6 | !b << 5 | !e->high_reg << 4 | e->b4 << 3 | e->vex_map);
+        bytes[n++] = (uint8_t)(w << 7 | (~e->vvvv & 15) << 3 | !e->x4 << 2 | e->vex_pp);
         bytes[n++] = (uint8_t)(e->zero << 7 | (e->vex_l & 3) << 5 | e->b << 4 | !(e->vvvv & 16) << 3 | e->aaa);
         bytes[n++] = e->opcode[e->opcode_length - 1];
     }
@@ -1199,6 +1235,9 @@ static size_t emit(encoding *e, uint64_t address, uint8_t *out)
     {
         int r = e->rex >> 2 & 1, x = e->rex >> 1 & 1, b = e->rex & 1, w = e->rex >> 3 & 1;
         int v = (~e->vvvv & 15) << 3 | (e->vex_l == 1) << 2 | e->vex_pp;
+
+        // VEX has sixteen registers of each kind.
+        if(e->high_reg || e->x4 || e->b4 || e->vvvv > 15) return 0;
 
         if(e->vex_map == 1 && !x && !b && !w)
         {
@@ -1215,6 +1254,22 @@ static size_t emit(encoding *e, uint64_t address, uint8_t *out)
 
         bytes[n++] = e->opcode[e->opcode_length - 1];
     }
+    // APX's REX2, for R16 to R31: the one-byte map or the 0F one, without the opcodes that take none.
+    else if(e->high_reg || e->x4 || e->b4)
+    {
+        bool    map1 = e->opcode_length == 2 && e->opcode[0] == 0x0F;
+        uint8_t op   = e->opcode[e->opcode_length - 1];
+
+        if(e->rex_forbidden || e->mode != 64 || e->opcode_length > 2 || (e->opcode_length == 2 && !map1)) return 0;
+        if(map1 && (op == 0x38 || op == 0x3A || (op >= 0x80 && op <= 0x8F) || (op >= 0x20 && op <= 0x23))) return 0;
+        if(!map1 && ((op & 0xF0) == 0x40 || (op & 0xF0) == 0x70 || (op >= 0xA0 && op <= 0xA3) ||
+                     (op >= 0xE0 && op <= 0xE3) || op == 0xE8 || op == 0xE9))
+            return 0;
+
+        bytes[n++] = 0xD5;
+        bytes[n++] = (uint8_t)(map1 << 7 | e->high_reg << 6 | e->x4 << 5 | e->b4 << 4 | (e->rex & 15));
+        rex2       = map1;
+    }
     // Mandatory SSE prefixes go after the others, right before REX.
     else if(e->rex || e->rex_needed)
     {
@@ -1223,8 +1278,9 @@ static size_t emit(encoding *e, uint64_t address, uint8_t *out)
         bytes[n++] = (uint8_t)(0x40 | e->rex);
     }
 
+    // REX2.M0 stands for the 0F.
     if(!e->vex)
-        for(int i = 0; i < e->opcode_length; i++) bytes[n++] = e->opcode[i];
+        for(int i = rex2 ? 1 : 0; i < e->opcode_length; i++) bytes[n++] = e->opcode[i];
 
     // An address too far for RIP-relative: absolute, through a SIB with no base and no index.
     if(e->rip_relative)
@@ -2210,6 +2266,35 @@ size_t x86_assemble(const char *text, uint64_t address, int mode, uint8_t *out, 
 
     s.operands = operands;
     s.count    = count;
+
+    // APX's instructions of REX2 alone: PUSHP and POPP (REX2.W with PUSH and POP), JMPABS (A1 and a 64-bit address).
+    if(mode == 64 && count == 1 && (!strcmp(mnemonic, "PUSHP") || !strcmp(mnemonic, "POPP")))
+    {
+        const operand *o = &operands[0];
+
+        if(o->kind != OPERAND_REGISTER || o->cls != CLASS_GPR || o->size != 8) return 0;
+
+        out[0] = 0xD5;
+        out[1] = (uint8_t)(0x08 | (o->number & 16 ? 0x10 : 0) | (o->number & 8 ? 1 : 0));
+        out[2] = (uint8_t)((!strcmp(mnemonic, "PUSHP") ? 0x50 : 0x58) | (o->number & 7));
+        *error = NULL;
+        return 3;
+    }
+
+    if(mode == 64 && count == 1 && !strcmp(mnemonic, "JMPABS"))
+    {
+        if(operands[0].kind != OPERAND_IMMEDIATE) return 0;
+
+        out[0] = 0xD5;
+        out[1] = 0x00;
+        out[2] = 0xA1;
+
+        for(int i = 0; i < 8; i++) out[3 + i] = (uint8_t)((uint64_t)operands[0].value >> (8 * i));
+
+        *error = NULL;
+        return 11;
+    }
+
     try_all(&s);
 
     if(!s.best_length) return 0;

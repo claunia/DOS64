@@ -286,7 +286,9 @@ static void show_registers(void)
     {
         x86_decode(code, n, dbg.registers.rip, 64, &in);
 
-        if(in.valid && in.memory.present && in.memory.size && in.memory.size <= 8 && in.memory.segment < 4)
+        // APX's R16 to R31 are not among the registers DEBUG keeps: an address made with them is not shown.
+        if(in.valid && in.memory.present && in.memory.size && in.memory.size <= 8 && in.memory.segment < 4 &&
+           in.memory.base < 16 && in.memory.index < 16)
         {
             uint64_t address = in.memory.rip ? in.memory.address : (uint64_t)in.memory.displacement;
 

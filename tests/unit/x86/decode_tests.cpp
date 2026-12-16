@@ -364,6 +364,41 @@ TEST(X86Decode, Evex)
     EXPECT_EQ(squeeze(decode(32, {0x62, 0xF1, 0x6C, 0x48, 0x58, 0xCB}).text), "VADDPS ZMM1,ZMM2,ZMM3");
 }
 
+TEST(X86Decode, ApxRegisters)
+{
+    // REX2 and EVEX's fifth register bits, with the bytes of llvm-mc.
+    const Case cases[] = {
+        {64,                                           {0xD5, 0x58, 0x01, 0xC8},                     "ADD R16,R17"},
+        {64,                                     {0xD5, 0x55, 0x8A, 0x77, 0x01},               "MOV R30B,[R31+01]"},
+        {64,                                           {0xD5, 0xC0, 0xAF, 0x0A},                 "IMUL R17D,[RDX]"},
+        {64,                               {0xD5, 0x78, 0x8D, 0x44, 0x51, 0x04},          "LEA R16,[R17+R18*2+04]"},
+        {64,                                                 {0xD5, 0x18, 0x58},                        "POPP R16"},
+        {64,                                                 {0xD5, 0x19, 0x55},                       "PUSHP R29"},
+        {64, {0xD5, 0x00, 0xA1, 0x78, 0x56, 0x34, 0x12, 0x00, 0x00, 0x00, 0x00},         "JMPABS 0000000012345678"},
+        {64,                               {0x62, 0xF9, 0x6C, 0x48, 0x58, 0x08},          "VADDPS ZMM1,ZMM2,[R16]"},
+        {64,                   {0x62, 0x99, 0x68, 0x08, 0x58, 0x4C, 0xF7, 0x04}, "VADDPS XMM1,XMM2,[R31+R30*8+40]"},
+        {64,                               {0x62, 0xFA, 0x7D, 0x48, 0x7C, 0xCA},          "VPBROADCASTD ZMM1,R18D"},
+        {64,                               {0x62, 0xE1, 0xFE, 0x08, 0x2D, 0xE1},              "VCVTSS2SI R20,XMM1"},
+    };
+
+    for(const Case &c : cases)
+    {
+        x86_instruction in = decode(c.mode, c.bytes);
+
+        EXPECT_TRUE(in.valid) << c.text;
+        EXPECT_EQ(in.length, c.bytes.size()) << c.text;
+        EXPECT_EQ(squeeze(in.text), c.text);
+    }
+
+    // REX2 takes no Jcc, moffs MOV, LOOP, relative call or jump, nor MOV to CR; SIB base 101 with mod 00 is no base,
+    // even with B4, as GNU objdump reads it.
+    EXPECT_FALSE(decode(64, {0xD5, 0x00, 0x74, 0x05}).valid);
+    EXPECT_FALSE(decode(64, {0xD5, 0x00, 0xE8, 0x00, 0x00, 0x00, 0x00}).valid);
+    EXPECT_FALSE(decode(64, {0xD5, 0x80, 0x22, 0xC0}).valid);
+    EXPECT_EQ(squeeze(decode(64, {0xD5, 0x7B, 0x03, 0x1C, 0x7D, 0x1D, 0xE2, 0xAD, 0x9C}).text),
+              "ADD R19,[R31*2-63521DE3]");
+}
+
 TEST(X86Decode, InvalidAndCutShort)
 {
     // Not in 64-bit code, a register LEA, an F3 on an MMX opcode, and an instruction cut short: one byte, a DB.

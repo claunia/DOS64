@@ -40,6 +40,9 @@ typedef struct
 
     // Prefixes.
     uint8_t rex;
+    bool    rex2;        ///< APX's REX2 came: rex has its W, R3, X3 and B3.
+    bool    rex2_map1;   ///< REX2.M0: the opcode is in the 0F map.
+    bool    r4, x4, b4;  ///< APX's fifth bits of ModRM.reg, the index and ModRM.rm or the base.
     bool    operand_prefix, address_prefix, lock, rep, repne;
     int     segment;  ///< -1 for none.
 
@@ -110,14 +113,22 @@ static int64_t sign_extend(uint64_t value, int bytes)
 // ----- Registers
 
 static const char *const reg8[]     = {"AL", "CL", "DL", "BL", "AH", "CH", "DH", "BH"};
-static const char *const reg8_rex[] = {"AL",  "CL",  "DL",   "BL",   "SPL",  "BPL",  "SIL",  "DIL",
-                                       "R8B", "R9B", "R10B", "R11B", "R12B", "R13B", "R14B", "R15B"};
-static const char *const reg16[]    = {"AX",  "CX",  "DX",   "BX",   "SP",   "BP",   "SI",   "DI",
-                                       "R8W", "R9W", "R10W", "R11W", "R12W", "R13W", "R14W", "R15W"};
-static const char *const reg32[]    = {"EAX", "ECX", "EDX",  "EBX",  "ESP",  "EBP",  "ESI",  "EDI",
-                                       "R8D", "R9D", "R10D", "R11D", "R12D", "R13D", "R14D", "R15D"};
-static const char *const reg64[]    = {"RAX", "RCX", "RDX", "RBX", "RSP", "RBP", "RSI", "RDI",
-                                       "R8",  "R9",  "R10", "R11", "R12", "R13", "R14", "R15"};
+// R16 to R31 are APX's.
+static const char *const reg8_rex[] = {"AL",   "CL",   "DL",   "BL",   "SPL",  "BPL",  "SIL",  "DIL",
+                                       "R8B",  "R9B",  "R10B", "R11B", "R12B", "R13B", "R14B", "R15B",
+                                       "R16B", "R17B", "R18B", "R19B", "R20B", "R21B", "R22B", "R23B",
+                                       "R24B", "R25B", "R26B", "R27B", "R28B", "R29B", "R30B", "R31B"};
+static const char *const reg16[]    = {"AX",   "CX",   "DX",   "BX",   "SP",   "BP",   "SI",   "DI",
+                                       "R8W",  "R9W",  "R10W", "R11W", "R12W", "R13W", "R14W", "R15W",
+                                       "R16W", "R17W", "R18W", "R19W", "R20W", "R21W", "R22W", "R23W",
+                                       "R24W", "R25W", "R26W", "R27W", "R28W", "R29W", "R30W", "R31W"};
+static const char *const reg32[]    = {"EAX",  "ECX",  "EDX",  "EBX",  "ESP",  "EBP",  "ESI",  "EDI",
+                                       "R8D",  "R9D",  "R10D", "R11D", "R12D", "R13D", "R14D", "R15D",
+                                       "R16D", "R17D", "R18D", "R19D", "R20D", "R21D", "R22D", "R23D",
+                                       "R24D", "R25D", "R26D", "R27D", "R28D", "R29D", "R30D", "R31D"};
+static const char *const reg64[]    = {"RAX", "RCX", "RDX", "RBX", "RSP", "RBP", "RSI", "RDI", "R8",  "R9",  "R10",
+                                       "R11", "R12", "R13", "R14", "R15", "R16", "R17", "R18", "R19", "R20", "R21",
+                                       "R22", "R23", "R24", "R25", "R26", "R27", "R28", "R29", "R30", "R31"};
 static const char *const segments[] = {"ES", "CS", "SS", "DS", "FS", "GS", "?S", "?S"};
 
 static const char *gpr(const decoder *d, int number, int size)
@@ -125,13 +136,13 @@ static const char *gpr(const decoder *d, int number, int size)
     switch(size)
     {
         case 1:
-            return d->rex ? reg8_rex[number & 15] : reg8[number & 7];
+            return d->rex || d->rex2 || d->evex ? reg8_rex[number & 31] : reg8[number & 7];
         case 2:
-            return reg16[number & 15];
+            return reg16[number & 31];
         case 4:
-            return reg32[number & 15];
+            return reg32[number & 31];
         default:
-            return reg64[number & 15];
+            return reg64[number & 31];
     }
 }
 
@@ -261,9 +272,10 @@ static void read_modrm(decoder *d)
     if(d->displacement_size) d->displacement = sign_extend(next_n(d, d->displacement_size), d->displacement_size);
 }
 
-static int modrm_reg(const decoder *d) { return (d->modrm >> 3 & 7) | (d->rex & 4 ? 8 : 0); }
+/** ModRM's general registers, with APX's fifth bits (REX2.R4 and B4, EVEX.R' and B4). */
+static int modrm_reg(const decoder *d) { return (d->modrm >> 3 & 7) | (d->rex & 4 ? 8 : 0) | (d->r4 ? 16 : 0); }
 
-static int modrm_rm(const decoder *d) { return (d->modrm & 7) | (d->rex & 1 ? 8 : 0); }
+static int modrm_rm(const decoder *d) { return (d->modrm & 7) | (d->rex & 1 ? 8 : 0) | (d->b4 ? 16 : 0); }
 
 static void put_displacement(out_text *o, int64_t value, int size, bool alone)
 {
@@ -363,7 +375,8 @@ static void put_memory(decoder *d, out_text *o, int bytes, bool show_size, x86_i
 
     if(d->has_sib)
     {
-        int base = (d->sib & 7) | (d->rex & 1 ? 8 : 0), index = (d->sib >> 3 & 7) | (d->rex & 2 ? 8 : 0);
+        int base  = (d->sib & 7) | (d->rex & 1 ? 8 : 0) | (d->b4 ? 16 : 0),
+            index = (d->sib >> 3 & 7) | (d->rex & 2 ? 8 : 0) | (d->x4 && !d->vsib ? 16 : 0);
         int scale = 1 << (d->sib >> 6);
 
         if(!(mod == 0 && (d->sib & 7) == 5))
@@ -643,7 +656,8 @@ static void put_operand(decoder *d, out_text *o, const char *op, int other_size,
         case 'T':
         {
             // AMX tiles: in ModRM.reg (Tr), ModRM.rm between registers (Tm) or VEX.vvvv (Th); there are eight.
-            int number = op[1] == 'r' ? modrm_reg(d) : op[1] == 'm' ? modrm_rm(d) : d->vvvv;
+            // APX's R4 and B4 are for general registers.
+            int number = op[1] == 'r' ? modrm_reg(d) & 15 : op[1] == 'm' ? modrm_rm(d) & 15 : d->vvvv;
 
             if(number > 7 || (op[1] == 'm' && (d->modrm >> 6) != 3)) d->failed = true;
 
@@ -661,10 +675,10 @@ static void put_operand(decoder *d, out_text *o, const char *op, int other_size,
             // AVX-512's opmask registers K0 to K7: in ModRM.reg (Xr), VEX.vvvv (Xh) or ModRM.rm (Xm), which with a
             // size after it may also be memory of that size (KMOV).
             // Xp: a pair of them in ModRM.reg, the even one named (VP2INTERSECT).
-            int number = op[1] == 'r'   ? modrm_reg(d)
-                         : op[1] == 'p' ? modrm_reg(d) & ~1
+            int number = op[1] == 'r'   ? modrm_reg(d) & 15
+                         : op[1] == 'p' ? modrm_reg(d) & 14
                          : op[1] == 'h' ? d->vvvv
-                                        : modrm_rm(d);
+                                        : modrm_rm(d) & 15;
 
             if(op[1] == 'm' && (d->modrm >> 6) != 3)
             {
@@ -746,7 +760,7 @@ static void put_operand(decoder *d, out_text *o, const char *op, int other_size,
             put(o, "DR%d", modrm_reg(d));
             return;
         case 'Z':
-            put(o, "%s", gpr(d, (d->code[d->at - 1] & 7) | (d->rex & 1 ? 8 : 0), bytes));
+            put(o, "%s", gpr(d, (d->code[d->at - 1] & 7) | (d->rex & 1 ? 8 : 0) | (d->b4 ? 16 : 0), bytes));
             return;
         case 'I':
         {
@@ -863,16 +877,48 @@ static bool look_up(decoder *d, entry *e, bool *fpu)
         (opcode == 0xC4 || opcode == 0xC5) && d->at < d->size && (d->mode == 64 || (d->code[d->at] & 0xC0) == 0xC0);
     bool xop = opcode == 0x8F && d->at < d->size && (d->code[d->at] & 31) >= 8;
 
+    // APX's REX2: the one-byte map or the 0F one, without the opcodes that take no REX2 (REX, the escapes, Jcc,
+    // the moffs MOVs, LOOP, JCXZ, relative calls and jumps, and MOV to and from CR and DR). JMPABS and PUSHP/POPP are
+    // REX2's own.
+    if(d->rex2)
+    {
+        vex = xop = false;
+
+        if(d->rex2_map1)
+        {
+            if(opcode == 0x38 || opcode == 0x3A || (opcode >= 0x80 && opcode <= 0x8F) ||
+               (opcode >= 0x20 && opcode <= 0x23))
+                return false;
+        }
+        else if((opcode & 0xF0) == 0x40 || (opcode & 0xF0) == 0x70 ||
+                (opcode >= 0xA0 && opcode <= 0xA3 && opcode != 0xA1) || (opcode >= 0xE0 && opcode <= 0xE3) ||
+                opcode == 0xE8 || opcode == 0xE9 || opcode == 0x0F || opcode == 0x62 || opcode == 0xC4 ||
+                opcode == 0xC5 || opcode == 0xD5)
+            return false;
+        else if(opcode == 0xA1)
+        {
+            if(d->rex & 8) return false;
+
+            text = "JMPABS|Iq";
+        }
+        else if(opcode >= 0x50 && opcode <= 0x5F && d->rex & 8)
+            text = opcode < 0x58 ? "PUSHP|Zq" : "POPP|Zq";
+    }
+
+    // REX2's own instructions have their entry already.
+    if(d->rex2 && !d->rex2_map1 && text != x86_one_byte[opcode]) {}
     // EVEX: 62, which outside 64-bit code is BOUND unless a register ModRM follows.
-    if(opcode == 0x62 && d->at + 3 <= d->size && (d->mode == 64 || (d->code[d->at] & 0xC0) == 0xC0))
+    else if(!d->rex2 && opcode == 0x62 && d->at + 3 <= d->size && (d->mode == 64 || (d->code[d->at] & 0xC0) == 0xC0))
     {
         if(d->rex || d->operand_prefix || d->rep || d->repne || d->lock) return false;
 
         uint8_t p0 = next(d), p1 = next(d), p2 = next(d);
         int     map = p0 & 7;
 
-        // P0's bit 3 is clear and P1's bit 2 set; maps 1 (0F), 2 (0F 38), 3 (0F 3A), 5 and 6 (AVX-512-FP16).
-        if((p0 & 8) || !(p1 & 4) || map == 0 || map == 4 || map == 7) return false;
+        // Maps 1 (0F), 2 (0F 38), 3 (0F 3A), 5 and 6 (AVX-512-FP16). P0's bit 3 and P1's bit 2 are APX's B4 and X4
+        // (inverted) in 64-bit code, and clear and set outside it.
+        if(map == 0 || map == 4 || map == 7) return false;
+        if(d->mode != 64 && ((p0 & 8) || !(p1 & 4))) return false;
 
         int w = p1 >> 7, r = !(p0 >> 7), x = !(p0 >> 6 & 1), b = !(p0 >> 5 & 1);
 
@@ -888,6 +934,9 @@ static bool look_up(decoder *d, entry *e, bool *fpu)
         d->aaa      = p2 & 7;
         d->high_reg = !(p0 >> 4 & 1);
         d->high_rm  = x;
+        d->r4       = d->mode == 64 && d->high_reg;
+        d->b4       = d->mode == 64 && (p0 & 8);
+        d->x4       = d->mode == 64 && !(p1 & 4);
 
         if(d->mode == 64)
             d->rex = (uint8_t)(0x40 | w << 3 | r << 2 | x << 1 | b);
@@ -959,9 +1008,9 @@ static bool look_up(decoder *d, entry *e, bool *fpu)
             derive = true;
         }
     }
-    else if(opcode == 0x0F)
+    else if(opcode == 0x0F || (d->rex2 && d->rex2_map1))
     {
-        uint8_t second = next(d);
+        uint8_t second = d->rex2 ? opcode : next(d);  // REX2.M0 stands for the 0F.
 
         text = x86_two_byte[second];
 
@@ -1092,6 +1141,20 @@ static void decode_pass(const uint8_t *code, size_t size, uint64_t address, int 
             d.segment = (b >> 3) & 3;
         else if(b == 0x64 || b == 0x65)
             d.segment = b - 0x60;
+        else if(mode == 64 && b == 0xD5 && d.at + 1 < size)
+        {
+            // APX's REX2: M0 R4 X4 B4 W R3 X3 B3, last before the opcode.
+            uint8_t payload = code[d.at + 1];
+
+            d.rex2      = true;
+            d.rex2_map1 = payload >> 7;
+            d.r4        = payload >> 6 & 1;
+            d.x4        = payload >> 5 & 1;
+            d.b4        = payload >> 4 & 1;
+            d.rex       = (uint8_t)(0x40 | (payload & 15));
+            d.at += 2;
+            break;
+        }
         else if(mode == 64 && b >= 0x40 && b <= 0x4F)
         {
             d.rex = b;
@@ -1198,9 +1261,15 @@ static void decode_pass(const uint8_t *code, size_t size, uint64_t address, int 
         if(has_flag(&e, "km") && !d.aaa) ok = false;
         if(has_flag(&e, "nz") && d.evex_z) ok = false;
 
-        // Nor to an opmask. EVEX.R' and V' are APX's for general registers (R16 to R31), EVEX.X for tiles nothing.
+        // APX's X4 means nothing where no index takes it; with rounding, P1's bit 2
+        // clear was AVX10.2's 256-bit rounding, which its final version leaves out.
+        if(rounding && d.x4) ok = false;
+
+        // A vector register in ModRM.rm has its fifth bit in EVEX.X: B4 is not for it.
+        if(d.b4 && (d.modrm >> 6) == 3 && !strpbrk(e.operands, "ER")) ok = false;
+
+        // Nor to an opmask. EVEX.X means nothing for tiles.
         if(d.evex_z && e.operands[0] == 'X') ok = false;
-        if((strchr(e.operands, 'G') && d.high_reg) || (strchr(e.operands, 'B') && d.vvvv > 15)) ok = false;
         if(strstr(e.operands, "Tm") && d.high_rm) ok = false;
 
         // Zeroing cannot apply to a store to memory.
@@ -1364,7 +1433,7 @@ static void decode_pass(const uint8_t *code, size_t size, uint64_t address, int 
     snprintf(out->text, sizeof(out->text), "%s", text);
 
     // The flow of the program.
-    if(!strcmp(name, "JMP") || !strcmp(name, "LJMP"))
+    if(!strcmp(name, "JMP") || !strcmp(name, "LJMP") || !strcmp(name, "JMPABS"))
         out->flow = X86_FLOW_JUMP;
     else if(name[0] == 'J' || !strncmp(name, "LOOP", 4))
         out->flow = X86_FLOW_BRANCH;
