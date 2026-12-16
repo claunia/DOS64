@@ -152,6 +152,25 @@ block_status block_check_media(block_device *device)
     return device->operations->check_media(device);
 }
 
+block_status block_get_floppy_info(block_device *device, block_floppy_info *info)
+{
+    if(device->parent || !device->operations->floppy_info) return BLOCK_UNSUPPORTED;
+
+    return device->operations->floppy_info(device, info);
+}
+
+block_status block_format_track(block_device *device, const block_format_request *request)
+{
+    if(device->parent || !device->operations->format_track) return BLOCK_UNSUPPORTED;
+
+    if(device->read_only && !device->removable) return BLOCK_WRITE_PROTECTED;
+
+    // The media's size may change, and its sectors with it.
+    device->media_checked = 0;
+
+    return device->operations->format_track(device, request);
+}
+
 block_status block_scsi(block_device *device, block_scsi_request *request)
 {
     while(device->parent) device = device->parent;

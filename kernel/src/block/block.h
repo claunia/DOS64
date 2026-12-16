@@ -84,6 +84,34 @@ typedef struct
     uint8_t              sense[18];    ///< Fixed-format sense data after a check condition.
 } block_scsi_request;
 
+/** The shape of a floppy disk, or of one a drive can format. */
+typedef struct
+{
+    uint16_t cylinders;
+    uint8_t  heads;
+    uint8_t  sectors;  ///< Per track.
+    uint16_t sector_size;
+} block_geometry;
+
+/** What a floppy drive is and takes, for FORMAT (D069). */
+typedef struct
+{
+    uint16_t       drive_kib;    ///< The drive's own capacity, such as 1440.
+    uint8_t        drive_type;   ///< As CMOS register 10h numbers them; 0 for a drive of another kind, such as USB.
+    uint8_t        count;        ///< Entries in formats.
+    block_geometry media;        ///< The media's format, all zeros when it is unknown or there is none.
+    block_geometry formats[16];  ///< The formats the drive can write, its own first.
+} block_floppy_info;
+
+/** One track to format. */
+typedef struct
+{
+    block_geometry geometry;  ///< The format of the whole disk, which the media takes from now on.
+    uint16_t       cylinder;
+    uint8_t        head;
+    bool           verify;  ///< Read the track back.
+} block_format_request;
+
 typedef struct block_device block_device;
 
 /** One transfer. */
@@ -105,6 +133,15 @@ typedef struct
 
     /** Optional: passes a SCSI command through to the device. */
     block_status (*scsi)(block_device *device, block_scsi_request *request);
+
+    /** Optional, for floppy drives: what the drive is and takes. */
+    block_status (*floppy_info)(block_device *device, block_floppy_info *info);
+
+    /**
+     * Optional, for floppy drives: formats one track, and verifies it when asked. The media takes the request's
+     * geometry: its size changes, and its generation moves on when it does.
+     */
+    block_status (*format_track)(block_device *device, const block_format_request *request);
 } block_operations;
 
 struct block_device
@@ -164,6 +201,12 @@ block_status block_check_media(block_device *device);
  * changed or ejected it.
  */
 block_status block_scsi(block_device *device, block_scsi_request *request);
+
+/** A floppy drive's information; BLOCK_UNSUPPORTED for other devices and partitions. */
+block_status block_get_floppy_info(block_device *device, block_floppy_info *info);
+
+/** Formats a track of a floppy drive; BLOCK_UNSUPPORTED for other devices and partitions. */
+block_status block_format_track(block_device *device, const block_format_request *request);
 
 /**
  * Creates and registers a partition of @p parent named <parent>p<number>.
