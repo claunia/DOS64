@@ -243,8 +243,22 @@ bool ed_load(ed_buffer *buffer, const uint8_t *data, size_t size, const nls_code
         }
     }
     else
-        for(size_t i = 0; ok && i < size; i++)
-            ok = put_utf8(&text, &length, &capacity, nls_byte_to_unicode(codepage, data[i]));
+        // A double-byte code page's pairs are one character each, with the registered pairs.
+        for(size_t i = 0; ok && i < size;)
+        {
+            uint32_t character;
+            size_t   n = nls_codepage_decode(codepage, NULL, (const char *)data + i, size - i, &character);
+
+            // A lead byte before a byte that cannot follow it, such as a line ending, is a character of its own.
+            if(n == 2 && data[i + 1] < 0x40)
+            {
+                character = NLS_REPLACEMENT_CHARACTER;
+                n         = 1;
+            }
+
+            ok = put_utf8(&text, &length, &capacity, character);
+            i += n;
+        }
 
     if(!ok)
     {
@@ -356,16 +370,20 @@ static void out_char(out_bytes *o, const ed_buffer *b, uint32_t c, size_t *lost)
     switch(b->encoding)
     {
         case ED_ENCODING_CODEPAGE:
-            if(c < 0x80)
-                bytes[0] = (uint8_t)c;
-            else if(!nls_unicode_to_byte(b->codepage, c, &bytes[0]))
+        {
+            // A byte, or a pair of a double-byte code page.
+            size_t n = c < 0x80 ? (bytes[0] = (uint8_t)c, 1) : nls_codepage_encode(b->codepage, NULL, c, (char *)bytes);
+
+            if(!n)
             {
                 bytes[0] = NLS_REPLACEMENT_BYTE;
+                n        = 1;
                 (*lost)++;
             }
 
-            out_put(o, bytes, 1);
+            out_put(o, bytes, n);
             break;
+        }
         case ED_ENCODING_UTF16LE:
         case ED_ENCODING_UTF16BE:
         {
@@ -455,6 +473,14 @@ uint8_t *ed_save(const ed_buffer *buffer, size_t *size, size_t *lost)
 }
 
 // ----- Changes, without history
+
+/** Whether text is one character: a byte, or one UTF-8 sequence, such as a typed letter or ideograph. */
+static bool one_char(const char *text, size_t length)
+{
+    uint32_t c;
+
+    return length == 1 || (length && nls_utf8_decode(text, length, &c) == length);
+}
 
 /** Inserts text, '\n' between lines; its end goes to @p end. */
 static bool raw_insert(ed_buffer *b, ed_pos at, const char *text, size_t length, ed_pos *end)
@@ -699,11 +725,11 @@ bool ed_insert(ed_buffer *buffer, ed_pos at, const char *text, size_t length, ed
 
     if(!raw_insert(buffer, at, text, length, &stop)) return false;
 
-    bool merge = buffer->merge && length == 1;
+    bool single = one_char(text, length) && text[0] != '\n';
 
-    buffer->merge = merge;
+    buffer->merge = buffer->merge && single;
     record(buffer, true, at, stop, text, length);
-    buffer->merge = length == 1 && text[0] != '\n';
+    buffer->merge = single;
 
     if(end) *end = stop;
 
@@ -727,7 +753,7 @@ bool ed_delete(ed_buffer *buffer, ed_pos from, ed_pos to)
 
     if(!text) return false;
 
-    bool single = length <= 4 && !memchr(text, '\n', length);
+    bool single = one_char(text, length) && text[0] != '\n';
 
     buffer->merge = buffer->merge && single;
 
@@ -925,19 +951,46 @@ ed_pos ed_prev_word(const ed_buffer *buffer, ed_pos at)
     return at;
 }
 
-size_t ed_column(const ed_line *line, size_t offset, unsigned tab)
+size_t ed_cells(const nls_codepage *screen, uint32_t character)
+{
+    char bytes[2];
+
+    if(character < 0x80 || !nls_codepage_is_dbcs(screen)) return 1;
+
+    return nls_codepage_encode(screen, NULL, character, bytes) == 2 ? 2 : 1;
+}
+
+/** The cells of the character at @p i, which ends at @p next, from @p column. */
+static size_t char_cells(const ed_line *line, size_t i, size_t next, size_t column, unsigned tab,
+                         const nls_codepage *screen)
+{
+    uint32_t c;
+
+    if(line->text[i] == '\t') return tab - column % tab;
+    if((uint8_t)line->text[i] < 0x80 || !nls_codepage_is_dbcs(screen)) return 1;
+    if(nls_utf8_decode(line->text + i, next - i, &c) != next - i) return 1;
+
+    return ed_cells(screen, c);
+}
+
+size_t ed_column(const ed_line *line, size_t offset, unsigned tab, const nls_codepage *screen)
 {
     size_t column = 0;
 
     if(!tab) tab = 8;
 
-    for(size_t i = 0; i < offset && i < line->length; i = ed_next_char(line, i))
-        column = line->text[i] == '\t' ? (column / tab + 1) * tab : column + 1;
+    for(size_t i = 0; i < offset && i < line->length;)
+    {
+        size_t next = ed_next_char(line, i);
+
+        column += char_cells(line, i, next, column, tab, screen);
+        i = next;
+    }
 
     return column;
 }
 
-size_t ed_offset_at(const ed_line *line, size_t column, unsigned tab)
+size_t ed_offset_at(const ed_line *line, size_t column, unsigned tab, const nls_codepage *screen)
 {
     size_t at = 0, i = 0;
 
@@ -945,7 +998,7 @@ size_t ed_offset_at(const ed_line *line, size_t column, unsigned tab)
 
     while(i < line->length)
     {
-        size_t next = line->text[i] == '\t' ? (at / tab + 1) * tab : at + 1;
+        size_t next = at + char_cells(line, i, ed_next_char(line, i), at, tab, screen);
 
         if(next > column) return i;
 

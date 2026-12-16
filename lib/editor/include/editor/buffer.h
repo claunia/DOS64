@@ -25,6 +25,10 @@
  * UTF-16, by their byte order mark or their bytes) and written back in it, with the line endings they had (CR LF, LF
  * or CR). Every change is recorded for undo and redo; typing and deleting characters one after another make one
  * change.
+ *
+ * In a double-byte code page (932, 936, 949 and 950) a lead and a trail byte are one character, read and written
+ * with the pairs registered with nls_dbcs_register(). On such a screen the characters that are pairs take two cells,
+ * as the console draws them (decision D056); columns count cells.
  */
 
 #ifndef DOS64_EDITOR_BUFFER_H
@@ -52,7 +56,7 @@ extern "C"
     /** What the file's bytes are. */
     typedef enum
     {
-        ED_ENCODING_CODEPAGE,  ///< A DOS code page, one byte a character.
+        ED_ENCODING_CODEPAGE,  ///< A DOS code page, one byte a character, or two for the pairs of double-byte ones.
         ED_ENCODING_UTF8,      ///< UTF-8 without a byte order mark.
         ED_ENCODING_UTF8_BOM,  ///< UTF-8 starting with EF BB BF.
         ED_ENCODING_UTF16LE,   ///< UTF-16, little endian, with its byte order mark.
@@ -100,8 +104,9 @@ extern "C"
 
     /**
      * Replaces the text with a file's bytes. The encoding comes from a byte order mark, else UTF-8 when the bytes are
-     * valid UTF-8 with some above 7Fh, else @p codepage; the line ending is the commonest one; a Ctrl+Z at the end is
-     * dropped. The history is cleared. False without memory.
+     * valid UTF-8 with some above 7Fh, else @p codepage, whose pairs are the registered ones when it is a double-byte
+     * one; the line ending is the commonest one; a Ctrl+Z at the end is dropped. The history is cleared. False without
+     * memory.
      */
     bool ed_load(ed_buffer *buffer, const uint8_t *data, size_t size, const nls_codepage *codepage);
 
@@ -152,11 +157,20 @@ extern "C"
     ed_pos ed_next_word(const ed_buffer *buffer, ed_pos at);
     ed_pos ed_prev_word(const ed_buffer *buffer, ed_pos at);
 
-    /** The screen column of @p offset in a line, tabs every @p tab columns. */
-    size_t ed_column(const ed_line *line, size_t offset, unsigned tab);
+    /**
+     * The cells a character takes on a screen showing @p screen: two for those a double-byte code page has as a pair
+     * (with the registered pairs), else one. NULL for @p screen counts one a character.
+     */
+    size_t ed_cells(const nls_codepage *screen, uint32_t character);
 
-    /** The offset at screen column @p column, or the line's end; inside a tab, the tab's own offset. */
-    size_t ed_offset_at(const ed_line *line, size_t column, unsigned tab);
+    /** The screen column of @p offset in a line, tabs every @p tab columns, characters as wide as ed_cells() says. */
+    size_t ed_column(const ed_line *line, size_t offset, unsigned tab, const nls_codepage *screen);
+
+    /**
+     * The offset at screen column @p column, or the line's end; inside a tab or the second cell of a wide character,
+     * the character's own offset.
+     */
+    size_t ed_offset_at(const ed_line *line, size_t column, unsigned tab, const nls_codepage *screen);
 
     // ----- Search
 

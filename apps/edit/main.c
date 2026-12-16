@@ -194,7 +194,7 @@ static void draw_status(editor *e)
 
     snprintf(codepage, sizeof(codepage), "CP%u", d->buffer.codepage ? d->buffer.codepage->number : 437);
 
-    size_t column = ed_column(&d->buffer.lines[p->cursor.line], p->cursor.offset, e->tab) + 1;
+    size_t column = ed_column(&d->buffer.lines[p->cursor.line], p->cursor.offset, e->tab, e->codepage) + 1;
 
     snprintf(right, sizeof(right), "%s%s %s %s %s  Line:%zu Col:%zu", d->read_only ? "R/O " : "",
              d->syntax && e->highlight ? ed_syntax_name(d->syntax) : "", encodings[d->buffer.encoding],

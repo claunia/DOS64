@@ -280,7 +280,7 @@ void place_cursor(editor *e)
     pane     *p    = active_pane(e);
     document *d    = active_document(e);
     tui_rect  t    = text_area(p);
-    size_t    col  = ed_column(&d->buffer.lines[p->cursor.line], p->cursor.offset, e->tab);
+    size_t    col  = ed_column(&d->buffer.lines[p->cursor.line], p->cursor.offset, e->tab, e->codepage);
     int       row  = t.row + (int)(p->cursor.line - p->top);
     int       cell = t.column + (int)(col - p->left);
 
@@ -294,7 +294,7 @@ void keep_visible(editor *e, pane *p)
 {
     document *d   = &e->documents[p->document];
     tui_rect  t   = text_area(p);
-    size_t    col = ed_column(&d->buffer.lines[p->cursor.line], p->cursor.offset, e->tab);
+    size_t    col = ed_column(&d->buffer.lines[p->cursor.line], p->cursor.offset, e->tab, e->codepage);
 
     if(p->cursor.line < p->top) p->top = p->cursor.line;
     if(t.rows > 0 && p->cursor.line >= p->top + (size_t)t.rows) p->top = p->cursor.line - (size_t)t.rows + 1;
@@ -311,14 +311,14 @@ static void move_to(editor *e, pane *p, ed_pos at, bool extend, bool keep_column
     p->cursor = at;
 
     if(!extend) p->anchor = at;
-    if(!keep_column) p->want_column = ed_column(&d->buffer.lines[at.line], at.offset, e->tab);
+    if(!keep_column) p->want_column = ed_column(&d->buffer.lines[at.line], at.offset, e->tab, e->codepage);
 
     ed_break_merge(&d->buffer);
     keep_visible(e, p);
 }
 
 static ed_pos line_at_column(editor *e, document *d, size_t line, size_t column)
-{ return (ed_pos){line, ed_offset_at(&d->buffer.lines[line], column, e->tab)}; }
+{ return (ed_pos){line, ed_offset_at(&d->buffer.lines[line], column, e->tab, e->codepage)}; }
 
 static void vertical(editor *e, pane *p, long lines, bool extend)
 {
@@ -406,7 +406,7 @@ static void insert_text(editor *e, pane *p, const char *text, size_t length)
     if(grouped) ed_group_end(&d->buffer);
 
     changed(e, d, line);
-    p->want_column = ed_column(&d->buffer.lines[p->cursor.line], p->cursor.offset, e->tab);
+    p->want_column = ed_column(&d->buffer.lines[p->cursor.line], p->cursor.offset, e->tab, e->codepage);
     keep_visible(e, p);
 }
 
@@ -517,7 +517,7 @@ static void tab(editor *e, pane *p, bool back)
     if(!back && !(has_selection(p) && from.line != to.line))
     {
         char   blanks[64];
-        size_t column = ed_column(&d->buffer.lines[p->cursor.line], p->cursor.offset, e->tab);
+        size_t column = ed_column(&d->buffer.lines[p->cursor.line], p->cursor.offset, e->tab, e->codepage);
         size_t n      = e->insert_tabs ? 1 : e->tab - column % e->tab;
 
         if(n > sizeof(blanks)) n = sizeof(blanks);

@@ -19,3 +19,7 @@
 # Unit tests for lib/editor.
 
 dos64_add_unit_test(editor_tests SOURCES buffer_tests.cpp syntax_tests.cpp LIBRARIES dos64_editor)
+
+# The double-byte tests read the DBCS.SYS the build makes.
+add_dependencies(editor_tests dos64_dbcs_sys)
+target_compile_definitions(editor_tests PRIVATE "DOS64_DBCS_SYS=\"${DOS64_DBCS_SYS}\"")

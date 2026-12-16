@@ -22,7 +22,10 @@
  */
 
 #include <cstdlib>
+#include <fstream>
+#include <iterator>
 #include <string>
+#include <vector>
 
 #include <gtest/gtest.h>
 
@@ -30,6 +33,25 @@
 
 namespace
 {
+
+/** Registers the pairs of a double-byte code page from the DBCS.SYS the build makes, for as long as it lives. */
+struct Pairs
+{
+    std::vector<uint8_t> file;
+    nls_dbcs             dbcs{};
+    uint16_t             codepage;
+
+    explicit Pairs(uint16_t number) : codepage(number)
+    {
+        std::ifstream in(DOS64_DBCS_SYS, std::ios::binary);
+
+        file = std::vector<uint8_t>(std::istreambuf_iterator<char>(in), {});
+        EXPECT_TRUE(nls_dbcs_find(file.data(), file.size(), number, &dbcs));
+        nls_dbcs_register(number, &dbcs);
+    }
+
+    ~Pairs() { nls_dbcs_register(codepage, nullptr); }
+};
 
 struct Buffer
 {
@@ -270,11 +292,11 @@ TEST(EditorBuffer, ColumnsAndWords)
     Buffer         b("\tab\xC3\xA9 cd\nef\n");
     const ed_line *line = &b.b.lines[0];
 
-    EXPECT_EQ(ed_column(line, 1, 8), 8u);
-    EXPECT_EQ(ed_column(line, 5, 8), 11u);    // The é is one column.
-    EXPECT_EQ(ed_offset_at(line, 3, 8), 0u);  // Inside the tab.
-    EXPECT_EQ(ed_offset_at(line, 9, 8), 2u);
-    EXPECT_EQ(ed_offset_at(line, 99, 8), line->length);
+    EXPECT_EQ(ed_column(line, 1, 8, nullptr), 8u);
+    EXPECT_EQ(ed_column(line, 5, 8, nullptr), 11u);    // The é is one column.
+    EXPECT_EQ(ed_offset_at(line, 3, 8, nullptr), 0u);  // Inside the tab.
+    EXPECT_EQ(ed_offset_at(line, 9, 8, nullptr), 2u);
+    EXPECT_EQ(ed_offset_at(line, 99, 8, nullptr), line->length);
     EXPECT_EQ(ed_next_char(line, 3), 5u);
     EXPECT_EQ(ed_prev_char(line, 5), 3u);
 
@@ -290,4 +312,104 @@ TEST(EditorBuffer, ColumnsAndWords)
     prev = ed_prev_word(&b.b, {1, 0});
     EXPECT_EQ(prev.line, 0u);
     EXPECT_EQ(prev.offset, 6u);
+}
+
+TEST(EditorBuffer, DoubleByteFiles)
+{
+    Pairs pairs(932);
+
+    // Shift-JIS: "A日本語" then a half-width katakana and a line of its own; each pair is one character.
+    std::string sjis = "A\x93\xFA\x96\x7B\x8C\xEA\xB1\r\n\x82\xA0\r\n";
+    Buffer      b(sjis, 932);
+
+    EXPECT_EQ(b.b.encoding, ED_ENCODING_CODEPAGE);
+    EXPECT_EQ(b.b.count, 2u);
+    EXPECT_EQ(b.all(), "A\xE6\x97\xA5\xE6\x9C\xAC\xE8\xAA\x9E\xEF\xBD\xB1\n\xE3\x81\x82");
+
+    // Written back as the pairs, with one typed: a single change for undo.
+    size_t lost = 99;
+
+    EXPECT_EQ(b.saved(&lost), sjis);
+    EXPECT_EQ(lost, 0u);
+
+    ed_pos cursor;
+
+    b.insert({1, 3}, "\xE3\x81\x84");  // い
+    b.insert({1, 6}, "\xE3\x81\x86");  // う
+    EXPECT_EQ(b.saved(), "A\x93\xFA\x96\x7B\x8C\xEA\xB1\r\n\x82\xA0\x82\xA2\x82\xA4\r\n");
+    ASSERT_TRUE(ed_undo(&b.b, &cursor));
+    EXPECT_EQ(b.saved(), sjis);
+
+    // A character the code page lacks is lost; a lead byte without its trail byte is one character too.
+    b.insert({1, 0}, "\xC3\xA9");
+    EXPECT_EQ(b.saved(&lost), "A\x93\xFA\x96\x7B\x8C\xEA\xB1\r\n_\x82\xA0\r\n");
+    EXPECT_EQ(lost, 1u);
+
+    Buffer cut("\x93\r\nB", 932);
+
+    EXPECT_EQ(cut.b.count, 2u);
+    EXPECT_EQ(cut.all(), "\xEF\xBF\xBD\nB");
+}
+
+TEST(EditorBuffer, DoubleByteCells)
+{
+    Pairs               pairs(932);
+    const nls_codepage *cp932 = nls_codepage_find(932);
+    const nls_codepage *cp437 = nls_codepage_find(437);
+
+    // Pairs take two cells on a double-byte screen; single bytes, ASCII and what the code page lacks take one.
+    EXPECT_EQ(ed_cells(cp932, 0x65E5), 2u);  // 日
+    EXPECT_EQ(ed_cells(cp932, 0xFF71), 1u);  // Half-width ｱ
+    EXPECT_EQ(ed_cells(cp932, 'A'), 1u);
+    EXPECT_EQ(ed_cells(cp932, 0x0E01), 1u);  // Thai: shown as '?'
+    EXPECT_EQ(ed_cells(cp437, 0x65E5), 1u);
+    EXPECT_EQ(ed_cells(nullptr, 0x65E5), 1u);
+
+    // "a日\tｱ本b": a at 0, 日 at 1-2, the tab to 8, ｱ at 8, 本 at 9-10, b at 11.
+    Buffer         b("a\xE6\x97\xA5\t\xEF\xBD\xB1\xE6\x9C\xAC"
+                     "b\n");
+    const ed_line *line = &b.b.lines[0];
+
+    EXPECT_EQ(ed_column(line, 1, 8, cp932), 1u);
+    EXPECT_EQ(ed_column(line, 4, 8, cp932), 3u);
+    EXPECT_EQ(ed_column(line, 5, 8, cp932), 8u);
+    EXPECT_EQ(ed_column(line, 8, 8, cp932), 9u);
+    EXPECT_EQ(ed_column(line, 11, 8, cp932), 11u);
+    EXPECT_EQ(ed_column(line, 12, 8, cp932), 12u);
+    EXPECT_EQ(ed_column(line, 11, 8, cp437), 10u);  // One cell each on a single-byte screen.
+
+    // A column in a wide character's second cell is the character's.
+    EXPECT_EQ(ed_offset_at(line, 1, 8, cp932), 1u);
+    EXPECT_EQ(ed_offset_at(line, 2, 8, cp932), 1u);
+    EXPECT_EQ(ed_offset_at(line, 3, 8, cp932), 4u);
+    EXPECT_EQ(ed_offset_at(line, 9, 8, cp932), 8u);
+    EXPECT_EQ(ed_offset_at(line, 10, 8, cp932), 8u);
+    EXPECT_EQ(ed_offset_at(line, 11, 8, cp932), 11u);
+    EXPECT_EQ(ed_offset_at(line, 99, 8, cp932), line->length);
+
+    // Moving and deleting take a whole character.
+    EXPECT_EQ(ed_next_char(line, 1), 4u);
+    EXPECT_EQ(ed_prev_char(line, 11), 8u);
+    ASSERT_TRUE(ed_delete(&b.b, {0, ed_prev_char(line, 4)}, {0, 4}));
+    EXPECT_EQ(b.all(), "a\t\xEF\xBD\xB1\xE6\x9C\xAC"
+                       "b");
+}
+
+TEST(EditorBuffer, TypingWideCharactersMergesIntoOneChange)
+{
+    Buffer b;
+    ed_pos cursor;
+
+    b.insert({0, 0}, "\xE6\x97\xA5");
+    b.insert({0, 3}, "\xE6\x9C\xAC");
+    b.insert({0, 6}, "x");
+    EXPECT_EQ(b.all(), "\xE6\x97\xA5\xE6\x9C\xACx");
+    ASSERT_TRUE(ed_undo(&b.b, &cursor));
+    EXPECT_EQ(b.all(), "");
+
+    // Text of more than one character is a change of its own, as a paste is.
+    b.insert({0, 0}, "a");
+    b.insert({0, 1}, "bc");
+    ASSERT_TRUE(ed_undo(&b.b, &cursor));
+    EXPECT_EQ(b.all(), "a");
 }
