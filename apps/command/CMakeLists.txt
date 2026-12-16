@@ -36,6 +36,7 @@ add_executable(command
     dirs.c
     envcmds.c
     environment.c
+    ffind.c
     filecmds.c
     files.c
     functions.c
@@ -67,6 +68,7 @@ add_executable(command
     "${shell_library}/src/parse.c"
     "${shell_library}/src/ranges.c"
     "${shell_library}/src/redirect.c"
+    "${shell_library}/src/search.c"
     "${shell_library}/src/select.c")
 target_include_directories(command PRIVATE "${shell_library}/include" "${CMAKE_CURRENT_SOURCE_DIR}")
 # The command tables give only the fields an entry needs; the rest are zero.
