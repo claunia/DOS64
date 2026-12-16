@@ -1,0 +1,180 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * This file is part of DOS64.
+ * Copyright (c) 2026 Natalia Portillo.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+/**
+ * @file keyfile_tests.cpp
+ * @brief Unit tests for DOS64's KEYBOARD.SYS: finding layouts and building them for a code page.
+ */
+
+#include <fstream>
+#include <iterator>
+#include <vector>
+
+#include <gtest/gtest.h>
+
+#include <kbd/keyfile.h>
+
+namespace
+{
+
+const std::vector<uint8_t> &keyboard_file()
+{
+    static const std::vector<uint8_t> file = []
+    {
+        std::ifstream in(DOS64_KEYBOARD_SYS, std::ios::binary);
+
+        return std::vector<uint8_t>(std::istreambuf_iterator<char>(in), {});
+    }();
+
+    return file;
+}
+
+/** Builds a layout's layer for a code page; fails the test when the layout is missing. */
+kbd_layout build(const char *name, uint16_t codepage, uint16_t id = 0, unsigned layer = 0)
+{
+    const kbd_file_layout *record = nullptr;
+    kbd_layout             layout{};
+
+    EXPECT_EQ(kbd_file_find(keyboard_file().data(), keyboard_file().size(), name, id, &record), KBD_FILE_OK) << name;
+
+    if(record) kbd_file_build(record, layer, nls_codepage_find(codepage), &layout);
+
+    return layout;
+}
+
+constexpr uint32_t ALT_GR = KBD_ALT | KBD_RIGHT_ALT_DOWN;
+
+/** Types a dead key and then a key, as the keyboard driver does: the character they give together, or 0. */
+uint8_t compose(const kbd_layout &layout, uint8_t dead_key, uint32_t dead_flags, uint8_t key, uint32_t flags = 0)
+{
+    int     dead = kbd_dead_key(&layout, dead_key, dead_flags);
+    uint8_t result;
+
+    EXPECT_GE(dead, 0);
+
+    return kbd_compose(&layout, dead, (uint8_t)kbd_translate(&layout, key, flags), &result) ? result : 0;
+}
+
+}  // namespace
+
+TEST(KeyFile, FindsLayoutsByNameAndId)
+{
+    const std::vector<uint8_t> &file   = keyboard_file();
+    const kbd_file_layout      *layout = nullptr;
+
+    ASSERT_FALSE(file.empty());
+
+    for(const char *name : {"US", "UK", "GR", "FR", "IT", "SP", "LA", "PO", "SF", "SG", "SU", "SV", "NO",
+                            "DK", "BE", "NL", "CF", "BR", "CZ", "SL", "HU", "PL", "YU", "RU", "TR"})
+        EXPECT_EQ(kbd_file_find(file.data(), file.size(), name, 0, &layout), KBD_FILE_OK) << name;
+
+    EXPECT_EQ(kbd_file_find(file.data(), file.size(), "gr", 129, &layout), KBD_FILE_OK);
+    EXPECT_EQ(kbd_file_find(file.data(), file.size(), "DE", 0, &layout), KBD_FILE_OK);
+    EXPECT_EQ(kbd_file_find(file.data(), file.size(), "GR", 999, &layout), KBD_FILE_NO_ID);
+    EXPECT_EQ(kbd_file_find(file.data(), file.size(), "XX", 0, &layout), KBD_FILE_NO_LAYOUT);
+    EXPECT_EQ(kbd_file_find(file.data(), 12, "GR", 0, &layout), KBD_FILE_BAD);
+
+    ASSERT_EQ(kbd_file_find(file.data(), file.size(), "UK", 168, &layout), KBD_FILE_OK);
+    EXPECT_TRUE(kbd_file_has_codepage(layout, 437));
+    EXPECT_FALSE(kbd_file_has_codepage(layout, 866));
+}
+
+TEST(KeyFile, ChecksRecords)
+{
+    const kbd_file_layout *layout = nullptr;
+
+    ASSERT_EQ(kbd_file_find(keyboard_file().data(), keyboard_file().size(), "GR", 0, &layout), KBD_FILE_OK);
+    EXPECT_TRUE(kbd_file_check(layout, layout->size));
+    EXPECT_FALSE(kbd_file_check(layout, layout->size - 1));
+
+    std::vector<uint8_t> copy((const uint8_t *)layout, (const uint8_t *)layout + layout->size);
+    auto                *damaged = (kbd_file_layout *)copy.data();
+
+    damaged->dead_count = 200;
+    EXPECT_FALSE(kbd_file_check(damaged, copy.size()));
+}
+
+TEST(KeyFile, GermanLayout)
+{
+    kbd_layout de = build("GR", 850);
+
+    EXPECT_TRUE(de.has_alt_gr);
+    EXPECT_EQ(kbd_translate(&de, 0x15, 0), 0x2C7A);               // The Y key gives z, with Z's scan code
+    EXPECT_EQ(kbd_translate(&de, 0x2C, KBD_LEFT_SHIFT), 0x1559);  // and the Z key Y
+    EXPECT_EQ(kbd_translate(&de, 0x15, KBD_CAPS_LOCK), 0x2C5A);
+    EXPECT_EQ(kbd_translate(&de, 0x10, ALT_GR), 0x1040);           // AltGr+Q: @
+    EXPECT_EQ(kbd_translate(&de, 0x0C, 0), 0x0CE1);                // sharp s in code page 850
+    EXPECT_EQ(kbd_translate(&de, 0x27, KBD_LEFT_SHIFT), 0x2799);   // O umlaut
+    EXPECT_EQ(kbd_translate(&de, 0x03, KBD_RIGHT_SHIFT), 0x0322);  // "
+    EXPECT_EQ(kbd_translate(&de, 0x15, KBD_CTRL), 0x2C1A);         // Ctrl+Z on the Y key
+
+    // Circumflex and acute are dead keys; with Space they give themselves.
+    EXPECT_EQ(kbd_translate(&de, 0x29, 0), 0);
+    EXPECT_EQ(compose(de, 0x29, 0, 0x12), 0x88);                  // e circumflex
+    EXPECT_EQ(compose(de, 0x29, 0, 0x16, KBD_LEFT_SHIFT), 0xEA);  // U circumflex
+    EXPECT_EQ(compose(de, 0x29, 0, KEY_SPACE), '^');
+    EXPECT_EQ(compose(de, 0x0D, 0, 0x1E), 0xA0);               // a acute
+    EXPECT_EQ(compose(de, 0x0D, KBD_LEFT_SHIFT, 0x1E), 0x85);  // a grave
+    EXPECT_EQ(compose(de, 0x29, 0, 0x2D), 0);                  // x has no circumflex
+
+    // Code page 858 has the euro sign where 850 has a dotless i; 850 has none.
+    EXPECT_EQ(kbd_translate(&de, 0x12, ALT_GR), 0);
+    kbd_layout euro = build("GR", 858);
+
+    EXPECT_EQ(kbd_translate(&euro, 0x12, ALT_GR), 0x12D5);
+}
+
+TEST(KeyFile, FrenchLayout)
+{
+    kbd_layout fr = build("FR", 850);
+
+    EXPECT_EQ(kbd_translate(&fr, 0x10, 0), 0x1E61);  // The Q key gives a, with A's scan code
+    EXPECT_EQ(kbd_translate(&fr, 0x1E, 0), 0x1071);
+    EXPECT_EQ(kbd_translate(&fr, 0x27, 0), 0x326D);  // m beside l
+    EXPECT_EQ(kbd_translate(&fr, 0x03, 0), 0x0382);  // e acute on the 2 key
+    EXPECT_EQ(kbd_translate(&fr, 0x03, KBD_LEFT_SHIFT), 0x0332);
+    EXPECT_EQ(kbd_translate(&fr, 0x03, KBD_CAPS_LOCK), 0x0332);  // Caps Lock shifts the top row
+    EXPECT_EQ(kbd_translate(&fr, 0x0B, ALT_GR), 0x0B40);         // AltGr+0: @
+    EXPECT_EQ(compose(fr, 0x1A, 0, 0x12), 0x88);                 // circumflex e
+    EXPECT_EQ(compose(fr, 0x1A, KBD_LEFT_SHIFT, 0x17), 0x8B);    // diaeresis i
+}
+
+TEST(KeyFile, CodePageWithoutTheCharacters)
+{
+    // Code page 437 lacks the acute accent itself, but has a acute.
+    kbd_layout de = build("GR", 437);
+    uint8_t    result;
+
+    EXPECT_EQ(compose(de, 0x0D, 0, 0x1E), 0xA0);
+    EXPECT_FALSE(kbd_compose(&de, kbd_dead_key(&de, 0x0D, 0), ' ', &result));
+}
+
+TEST(KeyFile, TwoAlphabets)
+{
+    const kbd_file_layout *record = nullptr;
+
+    ASSERT_EQ(kbd_file_find(keyboard_file().data(), keyboard_file().size(), "RU", 0, &record), KBD_FILE_OK);
+    EXPECT_EQ(record->codepages[0], 866);
+    EXPECT_EQ(kbd_file_layers(record, 866), 2u);
+    EXPECT_EQ(kbd_file_layers(record, 437), 1u);
+
+    kbd_layout latin = build("RU", 866, 0, 0), cyrillic = build("RU", 866, 0, 1);
+
+    EXPECT_EQ(kbd_translate(&latin, 0x10, 0), 0x1071);     // q
+    EXPECT_EQ(kbd_translate(&cyrillic, 0x10, 0), 0x10A9);  // Cyrillic short i in code page 866
+}

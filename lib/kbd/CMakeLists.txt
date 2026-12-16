@@ -19,10 +19,28 @@
 #
 # lib/kbd: keyboard scan codes and layouts.
 
-add_library(dos64_kbd STATIC src/layout.c src/scancode.c)
+add_library(dos64_kbd STATIC src/keyfile.c src/layout.c src/scancode.c)
 target_include_directories(dos64_kbd PUBLIC include)
-target_link_libraries(dos64_kbd PUBLIC dos64_base)
+target_link_libraries(dos64_kbd PUBLIC dos64_base dos64_nls)
 
 if(NOT DOS64_HOST)
     dos64_target_no_simd(dos64_kbd)
+endif()
+
+# DOS64's KEYBOARD.SYS, made from the FreeDOS layout sources: the target build puts it in \DOS64, and the unit tests
+# read it.
+find_program(DOS64_PYTHON NAMES python3 REQUIRED)
+set(DOS64_KEYBOARD_SYS "${CMAKE_CURRENT_BINARY_DIR}/KEYBOARD.SYS" CACHE INTERNAL "")
+file(GLOB layouts CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/third_party/keyb_lay/SOURCE/KEYB/LAYOUTS/*.KEY")
+
+add_custom_command(OUTPUT "${DOS64_KEYBOARD_SYS}"
+    COMMAND "${DOS64_PYTHON}" "${PROJECT_SOURCE_DIR}/tools/nls/gen_keyboard.py" --output "${DOS64_KEYBOARD_SYS}"
+            ${layouts}
+    DEPENDS "${PROJECT_SOURCE_DIR}/tools/nls/gen_keyboard.py" ${layouts}
+    COMMENT "Generating KEYBOARD.SYS"
+    VERBATIM)
+add_custom_target(dos64_keyboard_sys DEPENDS "${DOS64_KEYBOARD_SYS}")
+
+if(COMMAND dos64_stage_file)
+    dos64_stage_file(FILE "${DOS64_KEYBOARD_SYS}" DESTINATION DOS64/KEYBOARD.SYS DEPENDS dos64_keyboard_sys)
 endif()

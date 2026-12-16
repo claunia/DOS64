@@ -19,4 +19,8 @@
 #
 # Unit tests for lib/kbd.
 
-dos64_add_unit_test(kbd_tests SOURCES layout_tests.cpp scancode_tests.cpp LIBRARIES dos64_kbd)
+dos64_add_unit_test(kbd_tests SOURCES keyfile_tests.cpp layout_tests.cpp scancode_tests.cpp LIBRARIES dos64_kbd)
+
+# The key file tests read the KEYBOARD.SYS the build makes.
+add_dependencies(kbd_tests dos64_keyboard_sys)
+target_compile_definitions(kbd_tests PRIVATE "DOS64_KEYBOARD_SYS=\"${DOS64_KEYBOARD_SYS}\"")

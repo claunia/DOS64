@@ -1,0 +1,145 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * This file is part of DOS64.
+ * Copyright (c) 2026 Natalia Portillo.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+/**
+ * @file keyfile.h
+ * @brief DOS64's KEYBOARD.SYS: keyboard layouts in Unicode, and building a layout for a code page from one.
+ *
+ * MS-DOS's KEYBOARD.SYS kept a table of bytes for each code page a layout worked with. DOS64's keeps each layout once,
+ * in Unicode, and the kernel turns it into the active code page's bytes when KEYB installs it and again whenever the
+ * code page changes; what the code page lacks is left out. tools/nls/gen_keyboard.py generates the file from the
+ * FreeDOS layout sources. Every number is little-endian.
+ *
+ * - A 16-byte header: the magic "DOS64KBD", the format version (uint16_t), the number of names (uint16_t) and the size
+ *   of the file (uint32_t).
+ * - The names, kbd_file_name each: the keyboard code KEYB takes, such as "GR", with a keyboard id, and the offset of
+ *   its layout. A layout may have several names and ids; an id of 0 is the one taken when KEYB is given no /ID.
+ * - The layouts: a kbd_file_layout, then its layers (kbd_file_layer each), its dead keys (kbd_file_dead each) and the
+ *   pairs of the dead keys (kbd_file_pair each).
+ *
+ * A layout has one layer, or two for keyboards with two alphabets, such as Russian with Latin and Cyrillic, where
+ * Alt+Left Shift chooses the first and Alt+Right Shift the second, as FreeDOS's KEYB has it.
+ */
+
+#ifndef DOS64_KBD_KEYFILE_H
+#define DOS64_KBD_KEYFILE_H
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#include <kbd/layout.h>
+#include <nls/codepage.h>
+
+#ifdef __cplusplus
+extern "C"
+{
+#endif
+
+#define KBD_FILE_MAGIC   "DOS64KBD"
+#define KBD_FILE_VERSION 1
+
+#define KBD_FILE_ALT_GR 0x0001  ///< kbd_file_layout.flags: the right Alt key is AltGr.
+
+#define KBD_FILE_DEAD      0x80000000U  ///< A kbd_file_key character with this bit is a dead key's number.
+#define KBD_FILE_CODEPAGES 16
+#define KBD_FILE_LAYERS    2
+
+    typedef struct
+    {
+        char     name[8];  ///< Upper case, zero bytes after a shorter one.
+        uint16_t id;       ///< Keyboard id for /ID:, or 0.
+        uint16_t reserved;
+        uint32_t layout;  ///< Offset of the kbd_file_layout in the file.
+    } kbd_file_name;
+
+    typedef struct
+    {
+        uint32_t chars[4];  ///< Unicode of normal, Shift, AltGr and Shift+AltGr; 0 for nothing; or KBD_FILE_DEAD | n.
+        uint8_t  scan;      ///< The scan code programs see, or 0 for the key's own.
+        uint8_t  flags;     ///< KBD_KEY_CAPS
+        uint16_t reserved;
+    } kbd_file_key;
+
+    typedef struct
+    {
+        uint16_t     codepages[KBD_FILE_CODEPAGES];  ///< The code pages the layer is for, 0 after the last.
+        kbd_file_key keys[KBD_LAYOUT_KEYS];
+    } kbd_file_layer;
+
+    typedef struct
+    {
+        uint32_t character;  ///< What the dead key gives alone.
+        uint16_t first;      ///< Its first pair.
+        uint16_t count;
+    } kbd_file_dead;
+
+    typedef struct
+    {
+        uint32_t base;
+        uint32_t result;
+    } kbd_file_pair;
+
+    typedef struct
+    {
+        char     name[8];  ///< The layout's own keyboard code.
+        uint16_t id;       ///< Its usual keyboard id.
+        uint16_t flags;    ///< KBD_FILE_ALT_GR
+        uint16_t layers;   ///< 1 or 2.
+        uint16_t dead_count;
+        uint16_t pair_count;
+        uint16_t reserved;
+        uint32_t size;                           ///< Of the whole record: this, the layers, dead keys and pairs.
+        uint16_t codepages[KBD_FILE_CODEPAGES];  ///< Those it was made for, the preferred first, 0 after the last.
+    } kbd_file_layout;
+
+    typedef enum
+    {
+        KBD_FILE_OK = 0,
+        KBD_FILE_BAD,        ///< Not DOS64's KEYBOARD.SYS, or damaged.
+        KBD_FILE_NO_LAYOUT,  ///< No layout has that name.
+        KBD_FILE_NO_ID,      ///< The name is there, but not with that keyboard id.
+    } kbd_file_status;
+
+    /**
+     * Finds the layout KEYB @p name /ID:@p id names; an @p id of 0 takes the name's usual layout. The record found
+     * is checked, and stays inside the file.
+     */
+    kbd_file_status kbd_file_find(const void *file, size_t size, const char *name, uint16_t id,
+                                  const kbd_file_layout **layout);
+
+    /** Checks that a layout record of @p size bytes is whole and consistent, as the kernel does before taking one. */
+    bool kbd_file_check(const void *record, size_t size);
+
+    /** The layers of a checked layout that work with @p codepage: 1 or 2. */
+    unsigned kbd_file_layers(const kbd_file_layout *layout, uint16_t codepage);
+
+    /** Whether the layout was made for @p codepage. */
+    bool kbd_file_has_codepage(const kbd_file_layout *layout, uint16_t codepage);
+
+    /**
+     * Builds layer @p layer of a checked layout for a code page: characters the code page lacks give nothing, and so
+     * do dead keys whose character and combinations it lacks altogether.
+     */
+    void kbd_file_build(const kbd_file_layout *layout, unsigned layer, const nls_codepage *codepage, kbd_layout *out);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif  // DOS64_KBD_KEYFILE_H
