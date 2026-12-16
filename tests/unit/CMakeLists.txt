@@ -30,6 +30,7 @@ endfunction()
 
 add_subdirectory(base)
 add_subdirectory(cache)
+add_subdirectory(config)
 add_subdirectory(cpi)
 add_subdirectory(fs)
 add_subdirectory(kbd)

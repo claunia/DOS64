@@ -1,0 +1,249 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * This file is part of DOS64.
+ * Copyright (c) 2026 Natalia Portillo.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+/**
+ * @file config_tests.cpp
+ * @brief Unit tests for lib/config: lines, menus and the walk over the lines that apply.
+ */
+
+#include <cstring>
+#include <string>
+#include <vector>
+
+#include <gtest/gtest.h>
+
+#include <config/config.h>
+
+namespace
+{
+
+config_line parse(const char *text)
+{
+    config_line line;
+
+    config_parse_line(text, std::strlen(text), 1, &line);
+
+    return line;
+}
+
+std::string value(const config_line &line) { return std::string(line.value, line.value_length); }
+
+std::string name(const config_line &line) { return std::string(line.name, line.name_length); }
+
+/** The lines config_walk() visits, as "NAME=value". */
+std::vector<std::string> walk(const std::string &text, const char *chosen)
+{
+    std::vector<std::string> seen;
+
+    config_walk(
+        text.data(), text.size(), chosen,
+        [](void *context, const config_line *line)
+        {
+            static_cast<std::vector<std::string> *>(context)->push_back(name(*line) + "=" + value(*line));
+            return true;
+        },
+        &seen);
+
+    return seen;
+}
+
+const char *const kMenuConfig = "; Three ways to start\r\n"
+                                "[menu]\r\n"
+                                "menuitem=Normal, Start normally\r\n"
+                                "MENUITEM = Net,Start with the network\r\n"
+                                "submenu=More\r\n"
+                                "menudefault=Net, 5\r\n"
+                                "menucolor=15,1\r\n"
+                                "numlock=off\r\n"
+                                "[More]\r\n"
+                                "menuitem=Clean\r\n"
+                                "[common]\r\n"
+                                "FILES=40\r\n"
+                                "[Normal]\r\n"
+                                "BUFFERS=20\r\n"
+                                "[Net]\r\n"
+                                "INCLUDE=Normal\r\n"
+                                "DEVICE=C:\\NET\\NIC.SYS /IRQ=5\r\n"
+                                "[Clean]\r\n"
+                                "SHELL=C:\\COMMAND.COM\r\n"
+                                "[COMMON]\r\n"
+                                "SET PATH=C:\\DOS64\r\n"
+                                "\x1A"
+                                "FILES=99\r\n";
+
+}  // namespace
+
+TEST(Config, ParsesDirectivesAndValues)
+{
+    config_line line = parse("  files = 30  ");
+
+    EXPECT_EQ(line.directive, CONFIG_FILES);
+    EXPECT_EQ(name(line), "files");
+    EXPECT_EQ(value(line), "30");
+    EXPECT_FALSE(line.ask);
+
+    line = parse("DEVICEHIGH=C:\\DOS64\\ANSI.SYS /X");
+    EXPECT_EQ(line.directive, CONFIG_DEVICE);
+    EXPECT_EQ(value(line), "C:\\DOS64\\ANSI.SYS /X");
+
+    // Blanks instead of =, and a value that holds =.
+    line = parse("SET PATH=C:\\;C:\\DOS64\r");
+    EXPECT_EQ(line.directive, CONFIG_SET);
+    EXPECT_EQ(value(line), "PATH=C:\\;C:\\DOS64");
+
+    line = parse("InstallHigh C:\\TSR.EXE");
+    EXPECT_EQ(line.directive, CONFIG_INSTALL);
+    EXPECT_EQ(value(line), "C:\\TSR.EXE");
+
+    EXPECT_EQ(parse("FROBNICATE=1").directive, CONFIG_UNKNOWN);
+}
+
+TEST(Config, SkipsBlankLinesAndComments)
+{
+    EXPECT_EQ(parse("").directive, CONFIG_NONE);
+    EXPECT_EQ(parse("   \t ").directive, CONFIG_NONE);
+    EXPECT_EQ(parse("; a comment").directive, CONFIG_NONE);
+    EXPECT_EQ(parse("REM DEVICE=X.SYS").directive, CONFIG_NONE);
+    EXPECT_EQ(parse("rem").directive, CONFIG_NONE);
+
+    // REMARK is not REM.
+    EXPECT_EQ(parse("REMARK=1").directive, CONFIG_UNKNOWN);
+}
+
+TEST(Config, ReadsQuestionMarks)
+{
+    config_line line = parse("DEVICE?=C:\\HIMEM.SYS");
+
+    EXPECT_EQ(line.directive, CONFIG_DEVICE);
+    EXPECT_TRUE(line.ask);
+    EXPECT_EQ(line.prompt, nullptr);
+    EXPECT_EQ(value(line), "C:\\HIMEM.SYS");
+
+    line = parse("?\"Load the mouse driver\" DEVICE=MOUSE.SYS");
+    EXPECT_EQ(line.directive, CONFIG_DEVICE);
+    EXPECT_TRUE(line.ask);
+    EXPECT_EQ(std::string(line.prompt, line.prompt_length), "Load the mouse driver");
+    EXPECT_EQ(value(line), "MOUSE.SYS");
+
+    line = parse("?BUFFERS=10");
+    EXPECT_EQ(line.directive, CONFIG_BUFFERS);
+    EXPECT_TRUE(line.ask);
+}
+
+TEST(Config, ReadsBlockHeaders)
+{
+    config_line line = parse("[ Common ]");
+
+    EXPECT_EQ(line.directive, CONFIG_BLOCK);
+    EXPECT_EQ(name(line), "Common");
+}
+
+TEST(Config, ReadsMenus)
+{
+    std::string text = kMenuConfig;
+    config_menu menu;
+
+    ASSERT_TRUE(config_read_menu(text.data(), text.size(), "MENU", &menu));
+    ASSERT_EQ(menu.count, 3u);
+    EXPECT_STREQ(menu.items[0].name, "Normal");
+    EXPECT_STREQ(menu.items[0].text, "Start normally");
+    EXPECT_STREQ(menu.items[1].name, "Net");
+    EXPECT_STREQ(menu.items[1].text, "Start with the network");
+    EXPECT_STREQ(menu.items[2].name, "More");
+    EXPECT_STREQ(menu.items[2].text, "More");
+    EXPECT_TRUE(menu.items[2].submenu);
+    EXPECT_FALSE(menu.items[0].submenu);
+    EXPECT_EQ(menu.default_item, 1u);
+    EXPECT_EQ(menu.timeout, 5);
+    EXPECT_EQ(menu.foreground, 15);
+    EXPECT_EQ(menu.background, 1);
+    EXPECT_EQ(menu.numlock, 0);
+
+    ASSERT_TRUE(config_read_menu(text.data(), text.size(), "more", &menu));
+    ASSERT_EQ(menu.count, 1u);
+    EXPECT_STREQ(menu.items[0].name, "Clean");
+    EXPECT_EQ(menu.timeout, -1);
+    EXPECT_EQ(menu.numlock, -1);
+
+    EXPECT_FALSE(config_read_menu(text.data(), text.size(), "Nothing", &menu));
+}
+
+TEST(Config, WalksTheChosenBlockWithCommonAndIncludes)
+{
+    std::string text = kMenuConfig;
+
+    // Ctrl-Z ends the text: the last FILES line is never seen.
+    EXPECT_EQ(walk(text, "Normal"), (std::vector<std::string>{"FILES=40", "BUFFERS=20", "SET=PATH=C:\\DOS64"}));
+    EXPECT_EQ(walk(text, "net"), (std::vector<std::string>{"FILES=40", "BUFFERS=20", "DEVICE=C:\\NET\\NIC.SYS /IRQ=5",
+                                                           "SET=PATH=C:\\DOS64"}));
+    EXPECT_EQ(walk(text, "Clean"),
+              (std::vector<std::string>{"FILES=40", "SHELL=C:\\COMMAND.COM", "SET=PATH=C:\\DOS64"}));
+    EXPECT_EQ(walk(text, nullptr), (std::vector<std::string>{"FILES=40", "SET=PATH=C:\\DOS64"}));
+}
+
+TEST(Config, WalksAFileWithoutMenus)
+{
+    std::string text = "FILES=30\nBUFFERS=10\n\nDEVICE=A.SYS";
+
+    EXPECT_EQ(walk(text, nullptr), (std::vector<std::string>{"FILES=30", "BUFFERS=10", "DEVICE=A.SYS"}));
+}
+
+TEST(Config, StopsWhenTheVisitorSaysSo)
+{
+    std::string text  = "FILES=30\nBUFFERS=10\n";
+    int         calls = 0;
+
+    config_walk(
+        text.data(), text.size(), nullptr,
+        [](void *context, const config_line *)
+        {
+            ++*static_cast<int *>(context);
+            return false;
+        },
+        &calls);
+
+    EXPECT_EQ(calls, 1);
+}
+
+TEST(Config, IncludesAreLimitedInDepth)
+{
+    // A block that includes itself must not loop for ever.
+    std::string text = "[A]\nINCLUDE=A\nFILES=1\n";
+    auto        seen = walk(text, "A");
+
+    EXPECT_FALSE(seen.empty());
+    EXPECT_LT(seen.size(), 20u);
+}
+
+TEST(Config, ReadsNumbersAndSwitches)
+{
+    unsigned number;
+    bool     on;
+
+    EXPECT_TRUE(config_number(&(const config_line &)parse("FILES=255"), &number));
+    EXPECT_EQ(number, 255u);
+    EXPECT_FALSE(config_number(&(const config_line &)parse("FILES=12x"), &number));
+    EXPECT_FALSE(config_number(&(const config_line &)parse("FILES="), &number));
+    EXPECT_FALSE(config_number(&(const config_line &)parse("FILES=99999999999"), &number));
+
+    EXPECT_TRUE(config_on_off(&(const config_line &)parse("BREAK=on"), &on));
+    EXPECT_TRUE(on);
+    EXPECT_TRUE(config_on_off(&(const config_line &)parse("NUMLOCK OFF"), &on));
+    EXPECT_FALSE(on);
+    EXPECT_FALSE(config_on_off(&(const config_line &)parse("BREAK=maybe"), &on));
+}

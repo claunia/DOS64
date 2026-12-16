@@ -1,0 +1,134 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * This file is part of DOS64.
+ * Copyright (c) 2026 Natalia Portillo.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+/**
+ * @file config.h
+ * @brief The CONFIG.SYS parser: lines, menus, and which lines apply to the chosen menu item.
+ *
+ * Portable: the kernel uses it at start-up, and the host tests check it. It reads the text in place and allocates
+ * nothing.
+ */
+
+#ifndef DOS64_CONFIG_CONFIG_H
+#define DOS64_CONFIG_CONFIG_H
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C"
+{
+#endif
+
+    /** The directives of CONFIG.SYS. */
+    typedef enum
+    {
+        CONFIG_NONE,     ///< A blank line or a comment.
+        CONFIG_UNKNOWN,  ///< A word that is no directive.
+        CONFIG_BLOCK,    ///< A block header: [MENU], [COMMON] or [name].
+        CONFIG_BREAK,
+        CONFIG_BUFFERS,
+        CONFIG_COUNTRY,
+        CONFIG_DEVICE,  ///< DEVICE and DEVICEHIGH.
+        CONFIG_DOS,
+        CONFIG_FILES,
+        CONFIG_INCLUDE,
+        CONFIG_INSTALL,  ///< INSTALL and INSTALLHIGH.
+        CONFIG_LASTDRIVE,
+        CONFIG_MENUCOLOR,
+        CONFIG_MENUDEFAULT,
+        CONFIG_MENUITEM,
+        CONFIG_NUMLOCK,
+        CONFIG_SET,
+        CONFIG_SHELL,
+        CONFIG_STACKS,
+        CONFIG_SUBMENU,
+        CONFIG_SWITCHES,
+    } config_directive;
+
+    /** One line of CONFIG.SYS. Its strings point into the text, which must outlive it; they are not terminated. */
+    typedef struct
+    {
+        config_directive directive;
+        const char      *name;  ///< The directive's word as written, or the block's name.
+        size_t           name_length;
+        const char      *value;  ///< What follows the directive and its = or blanks, without trailing blanks.
+        size_t           value_length;
+        bool             ask;     ///< A ? asked to confirm the line: DEVICE?= or ?DEVICE=.
+        const char      *prompt;  ///< The DR-DOS ?"text" before the directive, or NULL.
+        size_t           prompt_length;
+        unsigned         number;  ///< The line's number, from 1.
+    } config_line;
+
+    /** Reads one line, @p length bytes without its end, numbered @p number. */
+    void config_parse_line(const char *text, size_t length, unsigned number, config_line *line);
+
+    /** The directive named by a word, of @p length bytes, case-insensitively. */
+    config_directive config_directive_of(const char *word, size_t length);
+
+#define CONFIG_MENU_ITEMS 9  ///< As in MS-DOS: items 1 to 9.
+#define CONFIG_NAME_MAX   64
+
+    /** An item of a menu: a block to run, or a submenu to show. */
+    typedef struct
+    {
+        char name[CONFIG_NAME_MAX];  ///< The block, or the submenu's block.
+        char text[CONFIG_NAME_MAX];  ///< What the menu shows; the name when the line gives none.
+        bool submenu;
+    } config_menu_item;
+
+    /** A menu block: [MENU], or a block a SUBMENU names. */
+    typedef struct
+    {
+        config_menu_item items[CONFIG_MENU_ITEMS];
+        unsigned         count;
+        unsigned         default_item;  ///< Its index; 0 when MENUDEFAULT names none.
+        int              timeout;       ///< Seconds to wait before taking the default, or -1 to wait for ever.
+        uint8_t          foreground;    ///< MENUCOLOR, 7 and 0 when not given.
+        uint8_t          background;
+        int              numlock;  ///< 1 on, 0 off, -1 unchanged.
+    } config_menu;
+
+    /** Reads the menu block called @p block, such as "MENU". False when the text has no such block. */
+    bool config_read_menu(const char *text, size_t length, const char *block, config_menu *menu);
+
+    /** Called by config_walk() for each line that applies, in order; return false to stop. */
+    typedef bool (*config_visit)(void *context, const config_line *line);
+
+    /**
+     * Visits, in order, the lines that apply when @p chosen is the menu item picked, or NULL without a menu: those
+     * before any block, those of [COMMON] blocks, and those of the chosen block, with the blocks it INCLUDEs in place
+     * of the INCLUDE lines. Menu lines, block headers, blank lines and comments are not visited.
+     */
+    void config_walk(const char *text, size_t length, const char *chosen, config_visit visit, void *context);
+
+    /** A number value, decimal. False when the value is not one, or does not fit. */
+    bool config_number(const config_line *line, unsigned *number);
+
+    /** An ON or OFF value. False when it is neither. */
+    bool config_on_off(const config_line *line, bool *on);
+
+    /** Whether a name of @p length bytes is @p word, case-insensitively. */
+    bool config_name_is(const char *name, size_t length, const char *word);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif  // DOS64_CONFIG_CONFIG_H

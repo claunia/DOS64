@@ -1,0 +1,439 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * This file is part of DOS64.
+ * Copyright (c) 2026 Natalia Portillo.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+/**
+ * @file config.c
+ * @brief The CONFIG.SYS parser: lines, menus, and which lines apply to the chosen menu item.
+ *
+ * Lines end with LF or CR LF, and a Ctrl-Z ends the text, as DOS editors left it. A directive's word may be followed by
+ * =, by blanks, or both; MS-DOS 6's DEVICE?= and DR-DOS's ?"prompt"DEVICE= ask before the line.
+ */
+
+#include <base/string.h>
+
+#include <config/config.h>
+
+#define MAX_INCLUDE_DEPTH 8
+
+static const struct
+{
+    const char      *word;
+    config_directive directive;
+} directives[] = {
+    {        "BREAK",       CONFIG_BREAK},
+    {      "BUFFERS",     CONFIG_BUFFERS},
+    {  "BUFFERSHIGH",     CONFIG_BUFFERS},
+    {      "COUNTRY",     CONFIG_COUNTRY},
+    {       "DEVICE",      CONFIG_DEVICE},
+    {   "DEVICEHIGH",      CONFIG_DEVICE},
+    {          "DOS",         CONFIG_DOS},
+    {        "FILES",       CONFIG_FILES},
+    {    "FILESHIGH",       CONFIG_FILES},
+    {      "INCLUDE",     CONFIG_INCLUDE},
+    {      "INSTALL",     CONFIG_INSTALL},
+    {  "INSTALLHIGH",     CONFIG_INSTALL},
+    {    "LASTDRIVE",   CONFIG_LASTDRIVE},
+    {"LASTDRIVEHIGH",   CONFIG_LASTDRIVE},
+    {    "MENUCOLOR",   CONFIG_MENUCOLOR},
+    {  "MENUDEFAULT", CONFIG_MENUDEFAULT},
+    {     "MENUITEM",    CONFIG_MENUITEM},
+    {      "NUMLOCK",     CONFIG_NUMLOCK},
+    {          "SET",         CONFIG_SET},
+    {        "SHELL",       CONFIG_SHELL},
+    {       "STACKS",      CONFIG_STACKS},
+    {   "STACKSHIGH",      CONFIG_STACKS},
+    {      "SUBMENU",     CONFIG_SUBMENU},
+    {     "SWITCHES",    CONFIG_SWITCHES},
+};
+
+static bool is_blank(char c) { return c == ' ' || c == '\t'; }
+
+static bool is_word(char c)
+{ return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_'; }
+
+bool config_name_is(const char *name, size_t length, const char *word)
+{ return base_strlen(word) == length && !base_strncasecmp(name, word, length); }
+
+config_directive config_directive_of(const char *word, size_t length)
+{
+    for(size_t i = 0; i < sizeof(directives) / sizeof(directives[0]); i++)
+        if(config_name_is(word, length, directives[i].word)) return directives[i].directive;
+
+    return CONFIG_UNKNOWN;
+}
+
+void config_parse_line(const char *text, size_t length, unsigned number, config_line *line)
+{
+    size_t at = 0;
+
+    base_memset(line, 0, sizeof(*line));
+    line->number = number;
+
+    while(at < length && is_blank(text[at])) at++;
+
+    // Trailing blanks and a stray CR never count.
+    while(length > at && (is_blank(text[length - 1]) || text[length - 1] == '\r')) length--;
+
+    if(at == length || text[at] == ';') return;
+
+    if(text[at] == '[')
+    {
+        size_t end = at + 1;
+
+        while(end < length && text[end] != ']') end++;
+
+        line->directive   = CONFIG_BLOCK;
+        line->name        = text + at + 1;
+        line->name_length = end - at - 1;
+
+        while(line->name_length && is_blank(line->name[line->name_length - 1])) line->name_length--;
+        while(line->name_length && is_blank(line->name[0]))
+        {
+            line->name++;
+            line->name_length--;
+        }
+
+        return;
+    }
+
+    // DR-DOS: ?"prompt" before the directive.
+    if(text[at] == '?')
+    {
+        line->ask = true;
+        at++;
+
+        if(at < length && text[at] == '"')
+        {
+            size_t end = ++at;
+
+            while(end < length && text[end] != '"') end++;
+
+            line->prompt        = text + at;
+            line->prompt_length = end - at;
+            at                  = end < length ? end + 1 : end;
+        }
+
+        while(at < length && is_blank(text[at])) at++;
+    }
+
+    size_t word = at;
+
+    while(at < length && is_word(text[at])) at++;
+
+    line->name        = text + word;
+    line->name_length = at - word;
+
+    if(config_name_is(line->name, line->name_length, "REM") && (at == length || is_blank(text[at])))
+    {
+        line->directive   = CONFIG_NONE;
+        line->name        = NULL;
+        line->name_length = 0;
+        return;
+    }
+
+    line->directive = line->name_length ? config_directive_of(line->name, line->name_length) : CONFIG_UNKNOWN;
+
+    // MS-DOS 6: DEVICE?=.
+    if(at < length && text[at] == '?')
+    {
+        line->ask = true;
+        at++;
+    }
+
+    while(at < length && is_blank(text[at])) at++;
+
+    if(at < length && text[at] == '=') at++;
+
+    while(at < length && is_blank(text[at])) at++;
+
+    line->value        = text + at;
+    line->value_length = length - at;
+}
+
+/** The next line of the text from @p *at: its start and length without the end; false at the end of the text. */
+static bool next_line(const char *text, size_t length, size_t *at, const char **start, size_t *line_length)
+{
+    if(*at >= length || text[*at] == 0x1A) return false;
+
+    size_t end = *at;
+
+    while(end < length && text[end] != '\n' && text[end] != 0x1A) end++;
+
+    *start       = text + *at;
+    *line_length = end - *at;
+    *at          = end < length && text[end] == '\n' ? end + 1 : end;
+
+    return true;
+}
+
+/** Copies a field of a comma-separated value, trimmed, into @p out of CONFIG_NAME_MAX bytes. */
+static void copy_field(const char *field, size_t length, char *out)
+{
+    while(length && is_blank(*field))
+    {
+        field++;
+        length--;
+    }
+
+    while(length && is_blank(field[length - 1])) length--;
+
+    if(length >= CONFIG_NAME_MAX) length = CONFIG_NAME_MAX - 1;
+
+    base_memcpy(out, field, length);
+    out[length] = '\0';
+}
+
+/** Splits a value at its first comma: the part before, and after it, or an empty one. */
+static void split(const config_line *line, char *first, char *second)
+{
+    size_t comma = 0;
+
+    while(comma < line->value_length && line->value[comma] != ',') comma++;
+
+    copy_field(line->value, comma, first);
+
+    if(comma < line->value_length)
+        copy_field(line->value + comma + 1, line->value_length - comma - 1, second);
+    else
+        second[0] = '\0';
+}
+
+static unsigned parse_unsigned(const char *s, bool *ok)
+{
+    unsigned value = 0;
+
+    *ok = *s != '\0';
+
+    for(; *s; s++)
+    {
+        if(*s < '0' || *s > '9' || value > (UINT32_MAX - 9) / 10)
+        {
+            *ok = false;
+            return 0;
+        }
+
+        value = value * 10 + (unsigned)(*s - '0');
+    }
+
+    return value;
+}
+
+bool config_read_menu(const char *text, size_t length, const char *block, config_menu *menu)
+{
+    const char *start;
+    size_t      at     = 0, line_length;
+    unsigned    number = 0;
+    bool        inside = false, found = false;
+    char        default_name[CONFIG_NAME_MAX] = "";
+
+    base_memset(menu, 0, sizeof(*menu));
+    menu->timeout    = -1;
+    menu->foreground = 7;
+    menu->numlock    = -1;
+
+    while(next_line(text, length, &at, &start, &line_length))
+    {
+        config_line line;
+
+        config_parse_line(start, line_length, ++number, &line);
+
+        if(line.directive == CONFIG_BLOCK)
+        {
+            inside = config_name_is(line.name, line.name_length, block);
+            found  = found || inside;
+            continue;
+        }
+
+        if(!inside) continue;
+
+        char first[CONFIG_NAME_MAX], second[CONFIG_NAME_MAX];
+        bool ok;
+
+        switch(line.directive)
+        {
+            case CONFIG_MENUITEM:
+            case CONFIG_SUBMENU:
+            {
+                if(menu->count == CONFIG_MENU_ITEMS) break;
+
+                config_menu_item *item = &menu->items[menu->count++];
+
+                split(&line, item->name, item->text);
+
+                if(!item->text[0]) base_memcpy(item->text, item->name, CONFIG_NAME_MAX);
+
+                item->submenu = line.directive == CONFIG_SUBMENU;
+                break;
+            }
+            case CONFIG_MENUDEFAULT:
+            {
+                split(&line, default_name, second);
+
+                unsigned seconds = parse_unsigned(second, &ok);
+
+                if(ok) menu->timeout = seconds > 90 ? 90 : (int)seconds;
+
+                break;
+            }
+            case CONFIG_MENUCOLOR:
+            {
+                split(&line, first, second);
+
+                unsigned colour = parse_unsigned(first, &ok);
+
+                if(ok && colour < 16) menu->foreground = (uint8_t)colour;
+
+                colour = parse_unsigned(second, &ok);
+
+                if(ok && colour < 16) menu->background = (uint8_t)colour;
+
+                break;
+            }
+            case CONFIG_NUMLOCK:
+            {
+                bool on;
+
+                if(config_on_off(&line, &on)) menu->numlock = on;
+
+                break;
+            }
+            default:
+                break;
+        }
+    }
+
+    for(unsigned i = 0; i < menu->count; i++)
+        if(default_name[0] && config_name_is(default_name, base_strlen(default_name), menu->items[i].name))
+            menu->default_item = i;
+
+    return found;
+}
+
+typedef struct
+{
+    const char  *text;
+    size_t       length;
+    config_visit visit;
+    void        *context;
+    bool         stopped;
+} walker;
+
+static bool is_menu_line(config_directive directive)
+{
+    return directive == CONFIG_MENUITEM || directive == CONFIG_SUBMENU || directive == CONFIG_MENUDEFAULT ||
+           directive == CONFIG_MENUCOLOR;
+}
+
+static void walk_block(walker *w, const char *name, size_t name_length, int depth);
+
+/** Visits a line that applies, or the block it INCLUDEs. */
+static void apply(walker *w, const config_line *line, int depth)
+{
+    if(w->stopped || line->directive == CONFIG_NONE || is_menu_line(line->directive)) return;
+
+    if(line->directive == CONFIG_INCLUDE)
+    {
+        size_t length = line->value_length;
+
+        while(length && is_blank(line->value[length - 1])) length--;
+
+        if(depth < MAX_INCLUDE_DEPTH) walk_block(w, line->value, length, depth + 1);
+
+        return;
+    }
+
+    if(!w->visit(w->context, line)) w->stopped = true;
+}
+
+static void walk_block(walker *w, const char *name, size_t name_length, int depth)
+{
+    const char *start;
+    size_t      at     = 0, line_length;
+    unsigned    number = 0;
+    bool        inside = false;
+
+    while(!w->stopped && next_line(w->text, w->length, &at, &start, &line_length))
+    {
+        config_line line;
+
+        config_parse_line(start, line_length, ++number, &line);
+
+        if(line.directive == CONFIG_BLOCK)
+        {
+            if(inside) return;
+
+            inside = line.name_length == name_length && !base_strncasecmp(line.name, name, name_length);
+            continue;
+        }
+
+        if(inside) apply(w, &line, depth);
+    }
+}
+
+void config_walk(const char *text, size_t length, const char *chosen, config_visit visit, void *context)
+{
+    walker      w = {text, length, visit, context, false};
+    const char *start;
+    size_t      at      = 0, line_length;
+    unsigned    number  = 0;
+    bool        applies = true;  // Lines before any block apply.
+
+    while(!w.stopped && next_line(text, length, &at, &start, &line_length))
+    {
+        config_line line;
+
+        config_parse_line(start, line_length, ++number, &line);
+
+        if(line.directive == CONFIG_BLOCK)
+        {
+            applies = config_name_is(line.name, line.name_length, "COMMON") ||
+                      (chosen && config_name_is(line.name, line.name_length, chosen));
+            continue;
+        }
+
+        if(applies) apply(&w, &line, 0);
+    }
+}
+
+bool config_number(const config_line *line, unsigned *number)
+{
+    char text[16];
+
+    if(!line->value_length || line->value_length >= sizeof(text)) return false;
+
+    base_memcpy(text, line->value, line->value_length);
+    text[line->value_length] = '\0';
+
+    bool ok;
+
+    *number = parse_unsigned(text, &ok);
+
+    return ok;
+}
+
+bool config_on_off(const config_line *line, bool *on)
+{
+    if(config_name_is(line->value, line->value_length, "ON"))
+        *on = true;
+    else if(config_name_is(line->value, line->value_length, "OFF"))
+        *on = false;
+    else
+        return false;
+
+    return true;
+}
