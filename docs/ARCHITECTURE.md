@@ -871,3 +871,15 @@ finds in a CPI file of `\DOS64`, so `CHCP` works without `DISPLAY.SYS` and `MODE
 country reloads the record and switches the console font and the keyboard layout's characters together, which is what
 `CHCP` did on MS-DOS. As on MS-DOS, programs may only change them once `NLSFUNC` has run; as the kernel holds all of it,
 `NLSFUNC` does not stay resident and only tells the kernel which country file to read.
+
+### D050: MODE CON CP selects code pages as CHCP does, without NLSFUNC
+
+2026-12-16. DOS64 has one code page for the console, the keyboard and the country data together (D048), so `MODE CON
+CP SELECT` makes a code page active through `DOS64_SYS_NLS_SET_CODEPAGE`, as `CHCP` does, rather than changing the
+display alone as MS-DOS's did. Since MS-DOS's MODE needed no NLSFUNC and `AUTOEXEC.BAT` files select code pages with
+it, MODE passes `DOS64_NLS_SELECT_DEVICE`, with which the call does not need NLSFUNC; it still needs the current
+country to have data for the code page, where MS-DOS's would have switched the display anyway. `PREPARE` gives the
+kernel a CPI file's 16 and 8-line fonts (`DOS64_SYS_NLS_PREPARE_FONT`) after checking that the file has every code
+page asked for. The built-in font is the hardware code page, 437, and every other font the kernel holds, prepared or
+loaded from `\DOS64` for `CHCP`, is a prepared one. `REFRESH` has nothing to restore, as the kernel draws the console
+from the font it keeps; it only checks that the active code page has one. Printers have no code pages.

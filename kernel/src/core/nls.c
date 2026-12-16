@@ -352,7 +352,8 @@ static int64_t sys_set_codepage(syscall_frame *frame)
 
     if(codepage == current.codepage) return 0;
 
-    if(!nlsfunc) return SYSCALL_ERROR(DOS64_E_INVALID_FUNCTION);
+    // MODE CON CP SELECT needs no NLSFUNC, as on MS-DOS, where it only spoke to the display (D050).
+    if(!nlsfunc && !(SYSCALL_ARG1(frame) & DOS64_NLS_SELECT_DEVICE)) return SYSCALL_ERROR(DOS64_E_INVALID_FUNCTION);
 
     return select(current.country, codepage);
 }

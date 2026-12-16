@@ -551,8 +551,14 @@ extern "C"
 /** (): the active code page; RDX gets the system code page, the one COUNTRY= started with. INT 21h AX=6601h. */
 #define DOS64_SYS_NLS_GET_CODEPAGE 0x0F02
 
-/** (code page): makes it the active code page of the current country, as CHCP and INT 21h AX=6602h. */
+/**
+ * (code page, flags): makes it the active code page of the current country, as CHCP and INT 21h AX=6602h. With
+ * DOS64_NLS_SELECT_DEVICE in flags it is MODE CON CP SELECT, which does not need NLSFUNC.
+ */
 #define DOS64_SYS_NLS_SET_CODEPAGE 0x0F03
+
+/// DOS64_SYS_NLS_SET_CODEPAGE's flags.
+#define DOS64_NLS_SELECT_DEVICE 0x01
 
 /**
  * (path of the country file, empty for the one COUNTRY= used; or NULL to ask): NLSFUNC, which lets programs change the
