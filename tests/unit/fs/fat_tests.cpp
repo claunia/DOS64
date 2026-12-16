@@ -26,6 +26,8 @@
 
 #include <gtest/gtest.h>
 
+#include <fs/path.h>
+
 #include "image.h"
 
 namespace
@@ -208,6 +210,21 @@ TEST_P(FatRead, EntriesCarryAttributesAndTimes)
     EXPECT_EQ(entry.size, 18u);
     EXPECT_GE(entry.modified.year, 2020);
     EXPECT_GE(entry.modified.month, 1);
+}
+
+TEST_P(FatRead, WalkGivesNamesAsOnDisk)
+{
+    fs_entry entry;
+    char     named[FS_PATH_MAX];
+
+    ASSERT_EQ(fs_walk_named(volume, "\\dir1\\nested directory", &entry, named, sizeof(named)), FS_OK);
+    EXPECT_STREQ(named, "\\DIR1\\Nested Directory");
+    ASSERT_EQ(fs_walk_named(volume, "\\longfi~1.txt", &entry, named, sizeof(named)), FS_OK);
+    EXPECT_STREQ(named, "\\LONGFI~1.TXT") << "a short name given stays short";
+    ASSERT_EQ(fs_walk_named(volume, "\\", &entry, named, sizeof(named)), FS_OK);
+    EXPECT_STREQ(named, "\\");
+    EXPECT_EQ(fs_walk_named(volume, "\\dir1\\nothing", &entry, named, sizeof(named)), FS_NOT_FOUND);
+    EXPECT_EQ(fs_walk_named(volume, "\\DIR1", &entry, named, 4), FS_NAME_INVALID);
 }
 
 INSTANTIATE_TEST_SUITE_P(Images, FatRead, ::testing::Values("fat12.img", "fat16.img", "fat32.img"));

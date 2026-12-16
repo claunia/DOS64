@@ -197,6 +197,12 @@ extern "C"
     /** Follows a path of components separated by backslashes from the root, such as "\DOS\EDIT.COM". */
     fs_status fs_walk(fs_volume *volume, const char *path, fs_entry *entry);
 
+    /**
+     * fs_walk, also writing the path with each name as the disk has it to @p named (@p size bytes): the long name, or
+     * the short one when the path gave the short one. "\dos\edit.com" may give "\DOS\EDIT.COM".
+     */
+    fs_status fs_walk_named(fs_volume *volume, const char *path, fs_entry *entry, char *named, size_t size);
+
     /** The FAT filesystem driver: FAT12, FAT16 and FAT32 with VFAT long names. */
     extern const fs_driver fs_fat_driver;
 

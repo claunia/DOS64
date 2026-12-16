@@ -102,8 +102,20 @@ fs_status fs_lookup(fs_volume *volume, const fs_entry *directory, const char *na
 }
 
 fs_status fs_walk(fs_volume *volume, const char *path, fs_entry *entry)
+{ return fs_walk_named(volume, path, entry, NULL, 0); }
+
+fs_status fs_walk_named(fs_volume *volume, const char *path, fs_entry *entry, char *named, size_t size)
 {
     fs_status status = volume->driver->root(volume, entry);
+    size_t    used   = 0;
+
+    if(named && size)
+    {
+        if(size < 2) return FS_NAME_INVALID;
+
+        named[used++] = '\\';
+        named[used]   = '\0';
+    }
 
     while(status == FS_OK && *path)
     {
@@ -127,7 +139,23 @@ fs_status fs_walk(fs_volume *volume, const char *path, fs_entry *entry)
 
         status = fs_lookup(volume, entry, name, &found);
 
-        if(status == FS_OK) *entry = found;
+        if(status != FS_OK) break;
+
+        *entry = found;
+
+        if(!named || !size) continue;
+
+        // The name as it is on disk: the long one, or the short one when that is what was given.
+        const char *disk = found.short_name[0] && nls_utf8_casecmp(found.name, name) ? found.short_name : found.name;
+        size_t      disk_length = base_strlen(disk);
+
+        if(used + disk_length + (used > 1) + 1 > size) return FS_NAME_INVALID;
+
+        if(used > 1) named[used++] = '\\';
+
+        base_memcpy(named + used, disk, disk_length);
+        used += disk_length;
+        named[used] = '\0';
     }
 
     return status;
