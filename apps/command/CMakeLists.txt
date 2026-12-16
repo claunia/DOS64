@@ -45,6 +45,7 @@ add_executable(command
     run.c
     settings.c
     syscmds.c
+    textcmds.c
     variables.c
     "${shell_library}/src/alias.c"
     "${shell_library}/src/colors.c"

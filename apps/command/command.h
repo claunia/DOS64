@@ -186,6 +186,7 @@ const builtin *builtin_find(const char *name, size_t length);
 size_t builtin_names(const char **names, size_t max);
 
 extern const builtin system_builtins[];
+extern const builtin text_builtins[];
 
 /** Runs the system's HELP about @p topic (empty for its contents): HELP, and /? after a command. */
 int system_help(const char *topic);

@@ -175,7 +175,7 @@ static const builtin builtins[] = {
 static const builtin *const tables[] = {
     builtins,         batch_builtins,       conditional_builtins, directory_builtins,   file_builtins,
     copy_builtins,    dir_builtins,         loop_builtins,        environment_builtins, alias_builtins,
-    history_builtins, description_builtins, system_builtins};
+    history_builtins, description_builtins, system_builtins,      text_builtins};
 
 size_t builtin_names(const char **names, size_t max)
 {
