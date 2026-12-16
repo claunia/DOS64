@@ -310,9 +310,9 @@ procedure in [FreeDOS-based programs](#freedos-based-programs). This applies to 
 - [ ] `MODE`: console lines and columns, serial and parallel ports, code page preparation and selection, typematic rate
 - [ ] `KEYB` and the keyboard layouts (US, UK, DE, FR, ES, IT and the rest of the MS-DOS set)
 - [ ] Country data (`COUNTRY.SYS` equivalent) and `NLSFUNC`
-- [ ] `EDIT`: full-screen editor with the MS-DOS 6 menus, dialogs, mouse, several windows and long names; the
+- [x] `EDIT`: full-screen editor with the MS-DOS 6 menus, dialogs, mouse, several windows and long names; the
       text-mode user interface (menus, dialogs, mouse) is `lib/tui`, which other programs share
-- [ ] `EDIT`: large files, any line length, undo and redo, search and replace, code pages and UTF-8, DOS and Unix line
+- [x] `EDIT`: large files, any line length, undo and redo, search and replace, code pages and UTF-8, DOS and Unix line
       endings
 - [ ] `EDIT`: syntax highlighting driven by definition files (`.SYN`) in `\DOS64\SYNTAX`, so users add languages
       without rebuilding: keywords, comments, strings, numbers and preprocessor lines, chosen by file extension or

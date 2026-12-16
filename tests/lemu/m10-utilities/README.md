@@ -110,3 +110,22 @@ AUX, which is COM1.
 ## Expected result
 
 Each step reports as described.
+
+## EDIT
+
+1. **Documents and windows.** Copy a C file with a block comment over two lines and a `é` in code page 437 (82h),
+   and a batch file with Unix line endings, to C:\. `C:\DOS64\EDIT HELLO.C UNIX.BAT` shows the MS-DOS Editor's
+   screen: the menu bar, the C file in a window with its name on top and scroll bars, and the status bar with
+   `F1=Help`, then `C CP437 CRLF INS Line:1 Col:1`. View lists both files; Split Window (Ctrl+F6) gives two
+   windows, F6 moves between them, Alt+2 shows the batch file, whose status reads `LF`.
+2. **Editing.** Type at the end, Shift and the arrows select, Shift+Del, Ctrl+Ins and Shift+Ins cut, copy and
+   paste, Ctrl+Y deletes a line, Ctrl+Z undoes and Ctrl+Shift+Z redoes; the title gets a `*` while there are
+   changes. Ctrl+Q F finds a word, which is selected, and F3 finds it again; Search, Replace changes each match
+   after asking, or all of them as one change for undo.
+3. **Saving.** File, Save As lists the files, directories and drives, and offers the encoding (code page, UTF-8,
+   UTF-8 with BOM, UTF-16) and the line ending. Saving the batch file keeps its LF line endings (on the host,
+   `mtype` and `od -c` show only `\n`). File, Exit with changes asks whether to save them, and puts the screen back.
+4. **Large files.** A file of 200,000 lines (14.6 MB) opens in a few seconds; Ctrl+End goes to `Line:200000`, and
+   typing and undoing there are immediate.
+5. **Options.** Settings sets the tab stops, whether Tab inserts tab characters, syntax highlighting, and what new
+   files are; Colors changes each colour. Both are kept in `C:\DOS64\EDIT.INI`.
