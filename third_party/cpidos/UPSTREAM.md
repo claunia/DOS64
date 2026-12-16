@@ -16,3 +16,7 @@ files compressed with UPX; `decompressed/` holds the ones DOS64 uses, decompress
 does not need UPX:
 
 - `decompressed/EGA.CPI`: code pages 437, 850, 852, 853, 857 and 858, from `CPI/EGA.CPX`.
+- `decompressed/EGA3.CPI`: code pages 771, 772, 808, 855, 866 and 872, from `CPI/EGA3.CPX`.
+- `decompressed/EGA5.CPI`: code pages 113, 737, 851, 852, 858 and 869, from `CPI/EGA5.CPX`.
+- `decompressed/EGA9.CPI`: code pages 858, 860, 861, 863, 865 and 867, from `CPI/EGA9.CPX`.
+- `decompressed/EGA17.CPI`: code pages 862, 864, 30033, 30034, 30039 and 30040, from `CPI/EGA17.CPX`.
