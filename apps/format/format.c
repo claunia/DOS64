@@ -339,9 +339,23 @@ static void summary(const format_job *job)
     out("Volume Serial Number is %04X-%04X\n", (unsigned)(info.serial >> 16), (unsigned)(info.serial & 0xFFFF));
 }
 
+/** True when @p drive (1 for A:) is a SUBST drive: a directory of another drive, not a volume. */
+static bool substituted(int drive)
+{
+    dos64_drive_info info;
+
+    return dos64_get_drive_info(drive, &info) >= 0 && (info.flags & DOS64_DRIVE_FLAG_SUBST);
+}
+
 static int format_drive(format_job *job)
 {
     char letter = (char)('A' + job->drive - 1);
+
+    if(substituted(job->drive))
+    {
+        out("Cannot format an ASSIGNed or SUBSTed drive.\n");
+        return 4;
+    }
 
     if(dos64_ioctl(job->drive, DOS64_IOCTL_DISK_INFO, (uint64_t)&job->info) < 0)
     {
