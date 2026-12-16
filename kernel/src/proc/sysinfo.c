@@ -19,7 +19,7 @@
 /**
  * @file sysinfo.c
  * @brief The system information syscalls MEM uses: memory statistics, the firmware's memory map, the free runs, what
- * is loaded and the blocks of program memory (D045).
+ * is loaded, the blocks of program memory (D045) and the disk buffers.
  *
  * Nothing here keeps state: each list is walked again for every index asked for, which is cheap for the few dozen
  * items there are, and lets a list change between calls without anything to invalidate.
@@ -28,6 +28,7 @@
 #include <base/format.h>
 #include <base/string.h>
 
+#include "block/bcache.h"
 #include "block/block.h"
 #include "core/drivers.h"
 #include "core/kernel.h"
@@ -318,6 +319,66 @@ static int64_t sys_memory_block(syscall_frame *frame)
     return user_write((void *)SYSCALL_ARG1(frame), &out, sizeof(out));
 }
 
+/** Disk @p index: the registered devices that are no partition, in order. */
+static block_device *disk_at(uint64_t index)
+{
+    block_device *device;
+
+    for(uint32_t i = 0; (device = block_get(i)) != NULL; i++)
+        if(!device->parent && index-- == 0) return device;
+
+    return NULL;
+}
+
+static int64_t sys_buffer_info(syscall_frame *frame)
+{
+    bcache_usage      usage;
+    dos64_buffer_info info = {.size = sizeof(info), .buffers = bcache_size(), .buffer_bytes = BCACHE_SECTOR_MAX};
+
+    bcache_usage_of(NULL, &usage);
+    info.held    = usage.held;
+    info.dirty   = usage.dirty;
+    info.address = usage.address;
+    info.hits    = usage.hits;
+    info.misses  = usage.misses;
+    info.writes  = usage.writes;
+
+    while(disk_at(info.disks)) info.disks++;
+
+    return user_write((void *)SYSCALL_ARG0(frame), &info, sizeof(info));
+}
+
+static int64_t sys_buffer_disk(syscall_frame *frame)
+{
+    block_device *disk = disk_at(SYSCALL_ARG0(frame));
+
+    if(!disk) return SYSCALL_ERROR(DOS64_E_NO_MORE_FILES);
+
+    bcache_usage      usage;
+    dos64_buffer_disk out     = {.sector_size = disk->sector_size, .sectors = disk->sectors};
+    size_t            letters = 0;
+
+    bcache_usage_of(disk, &usage);
+    out.held  = usage.held;
+    out.dirty = usage.dirty;
+    base_strlcpy(out.name, disk->name, sizeof(out.name));
+
+    for(int i = 0; i < DRIVE_COUNT; i++)
+    {
+        const drive *d = drives_get(i);
+
+        if(!d || d->kind == DRIVE_SUBST || !d->device) continue;
+
+        const block_device *root = d->device;
+
+        while(root->parent) root = root->parent;
+
+        if(root == disk && letters + 1 < sizeof(out.drives)) out.drives[letters++] = (char)('A' + i);
+    }
+
+    return user_write((void *)SYSCALL_ARG1(frame), &out, sizeof(out));
+}
+
 void sysinfo_syscalls_init(void)
 {
     syscall_register(DOS64_SYS_MEMORY_INFO, sys_memory_info);
@@ -325,4 +386,6 @@ void sysinfo_syscalls_init(void)
     syscall_register(DOS64_SYS_FREE_MEMORY, sys_free_memory);
     syscall_register(DOS64_SYS_MODULE_INFO, sys_module_info);
     syscall_register(DOS64_SYS_MEMORY_BLOCK, sys_memory_block);
+    syscall_register(DOS64_SYS_BUFFER_INFO, sys_buffer_info);
+    syscall_register(DOS64_SYS_BUFFER_DISK, sys_buffer_disk);
 }

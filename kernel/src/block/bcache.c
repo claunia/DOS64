@@ -85,6 +85,28 @@ static void on_tick(uint64_t ticks)
 
 uint32_t bcache_size(void) { return buffer_count; }
 
+void bcache_usage_of(const block_device *disk, bcache_usage *usage)
+{
+    *usage = (bcache_usage){.address = buffer_data};
+
+    if(!ready) return;
+
+    usage->hits   = sectors.hits;
+    usage->misses = sectors.misses;
+    usage->writes = sectors.writes;
+
+    for(uint32_t i = 0; i < buffer_count; i++)
+    {
+        const cache_entry *e = &buffer_entries[i];
+
+        if(!e->device || (disk && e->device != disk)) continue;
+
+        usage->held++;
+
+        if(e->dirty) usage->dirty++;
+    }
+}
+
 bool bcache_grow(uint32_t buffers)
 {
     if(buffers <= buffer_count) return true;

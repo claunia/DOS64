@@ -189,7 +189,7 @@ Function numbers are grouped as in INT 21h, with a group in the high byte and th
 | `0x08` | System: version, country, NLS and code pages, `CONFIG.SYS` values, UEFI variables, reboot, power off
 | `0x09` | Hooks: register and unregister TSR hooks, multiplex services
 | `0x0A` | Video: mode information, framebuffer mapping, text-mode cell access, font, cursor
-| `0x0B` | System information: memory figures and maps, loaded modules, devices and memory blocks (D045)
+| `0x0B` | System information: memory figures and maps, loaded modules, devices, memory blocks (D045) and disk buffers
 | `0x0C` | Network: sockets, name resolution, interface configuration
 | `0x0D` | Audio: open, configure and write streams
 | `0x0E` | Ports: serial and parallel port settings, for `MODE` (D046)

@@ -237,6 +237,10 @@ extern "C"
     int64_t dos64_get_module_info(uint64_t index, dos64_module_info *info);
     /** Block @p index of program memory; DOS64_E_NO_MORE_FILES past the last. */
     int64_t dos64_get_memory_block(uint64_t index, dos64_memory_block *block);
+    /** The disk buffers: how many there are, their memory and what they hold. */
+    int64_t dos64_get_buffer_info(dos64_buffer_info *info);
+    /** Disk @p index and its sectors in the disk buffers; DOS64_E_NO_MORE_FILES past the last. */
+    int64_t dos64_get_buffer_disk(uint64_t index, dos64_buffer_disk *disk);
     /** Hooks a DOS64_HOOK_* event; returns a hook id. */
     int64_t dos64_hook(int event, void *callback, void *context);
     /** Removes a hook. */

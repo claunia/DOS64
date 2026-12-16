@@ -538,6 +538,13 @@ extern "C"
 /** (index, dos64_memory_block *): block @p index of program memory, in address order, with its owner and its use. */
 #define DOS64_SYS_MEMORY_BLOCK 0x0B04
 
+/** (dos64_buffer_info *): the disk buffers (BUFFERS=): how many there are, their memory and what they hold. */
+#define DOS64_SYS_BUFFER_INFO 0x0B10
+
+/** (index, dos64_buffer_disk *): disk @p index, in the order the kernel found the disks, and its sectors in the
+ * buffers. */
+#define DOS64_SYS_BUFFER_DISK 0x0B11
+
 /// Regions of DOS64_SYS_MEMORY_MAP, as the loader names the firmware's memory types.
 #define DOS64_REGION_USABLE           1   ///< RAM, free or in use.
 #define DOS64_REGION_RECLAIMABLE      2   ///< Firmware and loader memory, given back to DOS64 once it started.
@@ -902,6 +909,32 @@ extern "C"
         uint8_t  writable;
         uint8_t  executable;
     } dos64_memory_block;
+
+    /** What DOS64_SYS_BUFFER_INFO gives about the disk buffers. */
+    typedef struct
+    {
+        uint32_t size;          ///< Of this structure, which may grow.
+        uint32_t buffers;       ///< BUFFERS=, or the default.
+        uint32_t buffer_bytes;  ///< Of each buffer: the largest sector it can hold.
+        uint32_t held;          ///< Buffers that hold a sector.
+        uint32_t dirty;         ///< Of which written, and not on the disk yet.
+        uint32_t disks;         ///< Entries of DOS64_SYS_BUFFER_DISK.
+        uint64_t address;       ///< Physical address of the buffers' memory, which is contiguous.
+        uint64_t hits;          ///< Sectors read from the buffers.
+        uint64_t misses;        ///< Sectors read from the disks into them.
+        uint64_t writes;        ///< Sectors written from them to the disks.
+    } dos64_buffer_info;
+
+    /** What DOS64_SYS_BUFFER_DISK gives about one disk. */
+    typedef struct
+    {
+        char     name[16];     ///< The kernel's name for the disk, as "ahci0".
+        char     drives[28];   ///< The letters of its drives, as "CD"; SUBST drives are left out.
+        uint32_t sector_size;  ///< Sectors larger than a buffer are not kept in the buffers.
+        uint32_t held;         ///< Buffers that hold one of its sectors.
+        uint32_t dirty;        ///< Of which written, and not on the disk yet.
+        uint64_t sectors;      ///< Of the disk.
+    } dos64_buffer_disk;
 
     /// SWITCHES= in CONFIG.SYS.
 #define DOS64_SWITCH_F 0x01  ///< /F: no pause after "Starting DOS64".

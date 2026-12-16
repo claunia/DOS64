@@ -42,6 +42,20 @@ bool bcache_grow(uint32_t buffers);
 /** Sectors the cache holds. */
 uint32_t bcache_size(void);
 
+/** What the cache holds, for MEM /S. */
+typedef struct
+{
+    uint64_t address;  ///< Physical address of the sectors' memory.
+    uint32_t held;     ///< Buffers that hold a sector.
+    uint32_t dirty;    ///< Of which written, and not on the disk yet.
+    uint64_t hits;
+    uint64_t misses;
+    uint64_t writes;  ///< Sectors written to the disks.
+} bcache_usage;
+
+/** What the cache holds: of the disk @p disk, or of every disk when it is NULL. */
+void bcache_usage_of(const block_device *disk, bcache_usage *usage);
+
 block_status bcache_read(block_device *device, uint64_t sector, uint32_t count, void *buffer);
 block_status bcache_write(block_device *device, uint64_t sector, uint32_t count, const void *buffer);
 
