@@ -235,6 +235,8 @@ A 64-bit program cannot simply patch an interrupt vector, so TSRs use a hook API
 - **Double-byte code pages:** 932, 936, 949 and 950 are shown as DOS/V showed them: a lead byte and its trail byte in
   two cells are one character drawn 16x16 across both, with glyphs from GNU Unifont in `\DOS64\DBCSFONT.SYS`, and the
   teletype keeps the two bytes in one row (decision D056).
+- **Input methods:** `FEP`, a TSR, types Japanese, Korean and Chinese in the double-byte code pages as DOS/V's
+  front-end processors did, from dictionaries in `\DOS64`, showing what it composes over the screen (decision D060).
 - **Text encoding:** the screen and the keyboard work in the active code page; native programs speak UTF-8 to CON, and
   the kernel converts between the two (decision D053).
   - What a native program writes to CON is shown in the code page. A UTF-8 sequence cut between two writes waits for
@@ -1195,6 +1197,52 @@ layouts that list 60258 type the font's bytes, so lib/kbd swaps 49h and F2h in w
 (`nls_codepage_moved_ascii`): AZ types the dotted capital I with Shift and the I key and the I with Shift and the
 dotless i's key, as an Azeri keyboard does, and is unchanged in 58210. COUNTRY.SYS gives Lithuania 777 and 778 and has
 Benin (229, code page 30027), so that `MODE CON CP SELECT` and `CHCP` reach them.
+
+### D060: Input methods are a TSR, FEP, with their logic in lib/ime and their dictionaries in \DOS64
+
+2026-12-16. DOS/V typed Japanese through a front-end processor loaded from `CONFIG.SYS` (IBM's `$IAS.SYS`, Microsoft's
+MS-KANJI API drivers, ATOK, VJE), and the Korean and Chinese DOSes had resident input methods of their own. DOS64's is
+`FEP.EXE` in `\DOS64`, a TSR (`INSTALL=` or `AUTOEXEC.BAT`), rather than a driver or part of the kernel: TSRs already
+get every key before programs through `DOS64_HOOK_KEYBOARD`, run in ring 3 where the dictionaries can be read with the
+C library, and leave the kernel, which the floppy must hold (D058), nearly as it was. FreeDOS has no such program.
+
+- **The kernel:** three syscalls of group 0x01. `DOS64_SYS_KEYBOARD_INSERT` (0x01B0) puts key words after the key the
+  hooks are deciding about and before those they have not seen, without passing them to the hooks, so the characters
+  a method makes take the place of the keys it swallowed even when more keys are waiting; `KEYBOARD_STUFF` would put
+  them after those. `DOS64_SYS_KEYBOARD_KEY_SHIFTS` (0x01B1) gives the shift state each key was typed with, which the
+  type-ahead buffer now keeps, as the BIOS's key words do not tell Ctrl+Space or Shift+Space from Space and a hook may
+  run after the keys are released. `DOS64_SYS_CONSOLE_OVERLAY` (0x01B2) shows up to two runs of cells over the screen
+  without changing its cells, which programs keep writing: the composition at the cursor and the status row. Pairs
+  reach programs as two key words, a lead and a trail byte, as from DOS/V's front-end processors, which CON reads as
+  one character (D056).
+- **lib/ime** holds what each key does, tested on the host with the real dictionaries; `FEP` only passes it the keys
+  and the code page, gives the program its characters in the code page's bytes (with `DBCS.SYS`'s pairs) and draws.
+  `FEP` follows the active code page, so `CHCP` changes the method: Japanese in 932, Korean in 949, pinyin in 936,
+  zhuyin in 950 (`FEP /P`: pinyin). A candidate the code page cannot show is left out.
+- **Keys:** as the systems they come from. Japanese, as DOS/V and MS-IME: Alt+半角/全角 (the Kanji key, Alt+` on
+  other keyboards) and 半角/全角 turn it on and off, and ひらがな turns it on, Shift with it in katakana; romaji, or
+  Kana Lock's half-width kana, are typed as hiragana, Space or 変換 converts, the third press opening the candidate
+  list, Left and Right move between segments and Shift with them resize one, F6, F7, F8 and 無変換 give hiragana,
+  katakana and half-width katakana, Enter takes the conversion and Esc goes back to the kana. Korean, as the Hangul
+  DOSes: Shift+Space switches between Hangul and English (PS/2 has no 한/영 key code), the two-set keyboard composes
+  syllables, which go to the program as each is finished, and F9 offers the hanja of the one being composed. Chinese,
+  as Chinese DOS and Windows: Ctrl+Space; pinyin a syllable at a time, chosen with 1 to 9 or Space, - and = (or Page
+  Up and Down) for the other candidates; zhuyin on the Dai-Chien keyboard, Space, 6, 3, 4 and 7 ending a syllable
+  with its tone.
+- **On screen:** what is composed is shown at the cursor in reverse colours, the segment being converted highlighted;
+  while a method is on the bottom row shows it at its right end (`[かな]`, `[한글]`, `[拼音]`, `[注音]`), and the
+  whole row the candidates, nine at a time, while a list is open. DOS/V reserved its bottom row for the front-end
+  processor; DOS64's overlay leaves the screen its rows and covers that corner only while a method is on.
+- **Dictionaries:** `tools/nls/gen_ime.py` makes them at build time (`lib/ime/include/ime/dict.h`): `FEPJA.DIC` from
+  SKK-JISYO.ML (GPL-2.0-or-later, 48,000 readings, `third_party/skk-jisyo`), the words of each in SKK's order,
+  `FEPKO.DIC` with the hanja of code page 949 by kHangul, and `FEPZH.DIC` with the characters of 936 and 950 by
+  toneless pinyin, each with its tone, the most used first by the Xiandai Hanyu Pinlu Cidian's counts (kHanyuPinlu,
+  which traditional characters take from their simplified forms, after them), then Hong Kong's grades and the first
+  levels of GB 2312 and Big5, from Unihan (Unicode License v3, `third_party/unihan`). Japanese is converted in
+  segments: the fewest readings the dictionary has, with okurigana (SKK's okuri-ari readings, the stem and the
+  okurigana's first romaji letter), a single kana first as itself, as it is most often a particle. Chinese has no
+  dictionary of words, so it is typed a character at a time, as with the full-pinyin methods of Chinese DOS. Nothing
+  is learnt from what is chosen.
 
 ### D062: CONFIG.SYS is read in the code page of the COUNTRY line that applies, which is selected first
 

@@ -793,3 +793,27 @@ With `COUNTRY=081` in `C:\CONFIG.SYS`, and `NLSFUNC`, `CHCP 932` and `KEYB JP` i
    Shift+3 `ｧ`, Shift+E `ｨ` and Shift+comma `､`, each one cell wide. Caps Lock, the Eisu key, turns Kana Lock off
    when released: ` > KANA.TXT` and Enter type as ASCII again.
 3. **Read back.** `TYPE KANA.TXT` shows `ﾁﾄｼﾊｧｨ､`, written in UTF-8 by COMMAND.
+
+## Input methods: FEP
+
+Each step sets `COUNTRY=` in `C:\CONFIG.SYS` and has `NLSFUNC`, `CHCP` with the code page and `C:\DOS64\FEP` in
+`C:\AUTOEXEC.BAT`, which says `FEP installed`; `FEP` again says `FEP is already installed`. While a method is on, the
+bottom row shows it at its right end, and what is being composed shows at the cursor in reverse colours.
+
+1. **Japanese.** `COUNTRY=081`, `CHCP 932`. Type `ECHO x > `, Alt+` (`alt-grave_accent`): the bottom row shows
+   `[かな]`. `kanji` shows `かんじ`, Space `漢字`; Enter puts it on the command line; Alt+` turns FEP off, and `.TXT`
+   and Enter make the file: `DIR /B *.TXT` lists `漢字.TXT`. With FEP on, `kanji` and Space three times open the
+   candidate list on the bottom row (`1漢字 2幹事 3感じ ...`, `3/10`), 1 to 9 choosing; `nihongonobunshou` and Space
+   show `日本語の文章` in three segments, the first highlighted, which Right moves to and F7 makes katakana;
+   `kaku` and Space show `書く`.
+2. **Japanese with Kana Lock.** Add `KEYB JP` before `FEP`. Alt+Hiragana turns Kana Lock on and Alt+` FEP: T, Y, D and
+   `[` (`ｶﾝｼﾞ`) show `かんじ`, and Space or Henkan `漢字`. Without FEP, Kana Lock types half-width katakana.
+3. **Korean.** `COUNTRY=082`, `CHCP 949`. Type `MD `, Shift+Space (`[한글]`), `gksrmf`: `한` goes to the command line
+   and `글` shows at the cursor; Shift+Space turns FEP off, giving `글`, and Enter makes `한글`, which `DIR /B /AD`
+   lists. With FEP on, `wnd` (`중`) and F9 list `1中 2重 3衆 4仲` on the bottom row, and 1 types `中`.
+4. **Chinese, pinyin.** `COUNTRY=086`, `CHCP 936`. Type `MD `, Ctrl+Space (`[拼音]`), `zhongguo`: the bottom row lists
+   `1中 2种 3種 4重 ...`; Space takes `中` and lists `国` first, and Space again gives `中国` to the command line.
+   Ctrl+Space and Enter make `中国`.
+5. **Chinese, zhuyin.** `COUNTRY=088`, `CHCP 950`. Type `MD `, Ctrl+Space (`[注音]`), `5j/` shows `ㄓㄨㄥ`, Space (the
+   first tone) lists `1中 2鐘 3鍾 4終 ...`; `jp6` (`ㄨㄣˊ`) takes `中` and lists `1文 2聞 3紋 ...`, and 1 types `文`.
+   Ctrl+Space and Enter make `中文`. With `FEP /P`, code page 950 takes pinyin: `taiwan` lists `1太 2台 3臺 ...`.

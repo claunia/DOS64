@@ -348,8 +348,9 @@ procedure in [FreeDOS-based programs](#freedos-based-programs). This applies to 
       (D056)
 - [x] `CHKDSK`, `SCANDISK`, `FORMAT` and `SYS`: read `DBCS.SYS` and register its pairs, so that short names and labels
       of double-byte code pages read as their characters (D056)
-- [ ] Console: input methods for typing the characters of double-byte code pages (DOS/V's front-end processors), as
-      today only pairs that programs or `KEYSTACK` put in the type-ahead buffer reach CON
+- [x] Console: input methods for typing the characters of double-byte code pages (DOS/V's front-end processors), as
+      today only pairs that programs or `KEYSTACK` put in the type-ahead buffer reach CON: `FEP`, with Japanese kanji
+      conversion from SKK-JISYO, Korean Hangul and hanja, and Chinese pinyin and zhuyin from Unihan (D060)
 - [x] Short names on FAT, exFAT and ISO9660 read and written in the active code page rather than 437, following `CHCP`
       (D052)
 - [x] `COMMAND`: command lines and batch files read as UTF-8, or in the code page where a line is not UTF-8, so that
