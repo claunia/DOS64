@@ -279,10 +279,10 @@ A 64-bit program cannot simply patch an interrupt vector, so TSRs use a hook API
 
 - **Block layer:** an LRU buffer cache sized by `BUFFERS=`, with write-back flushed on idle and on demand.
 - **Disk drivers:** AHCI (SATA disks, plus ATAPI CD/DVD), NVMe, USB mass storage (Bulk-Only Transport, and
-  USB Attached SCSI later) and a RAM disk.
+  USB Attached SCSI later), the floppy disk controller (D069) and a RAM disk.
 - **Partitions:** MBR, including extended and logical partitions, and GPT, including the protective MBR.
 - **Drive letters follow DOS order:**
-  1. Removable floppy-like devices take A: and B:.
+  1. Removable floppy-like devices take A: and B:; a single floppy drive takes both, as in DOS (D069).
   2. The first primary partition of each hard disk.
   3. Logical partitions.
   4. Other primary partitions.
@@ -1358,6 +1358,34 @@ controller from NVMe's range 0x60-0x6F (AHCI has 0x50-0x57, xHCI 0x58-0x5F); wit
 completion queue in a short spin before waiting for the next tick. While a command runs the driver halts with
 `sti; hlt` rather than `kernel_wait()`: deferred work, such as the disk buffers' delayed flush, would otherwise run
 inside the command and reuse the queue and the bounce buffer.
+
+### D069: Floppies are formatted through two IOCTLs that every floppy driver implements
+
+2026-12-16. DOS formatted floppies through INT 13h's format track and IOCTL 440Dh's set device parameters and format
+track. DOS64's FORMAT uses two drive IOCTLs (D037) instead: `DOS64_IOCTL_FLOPPY_INFO` (0x0770) gives the drive's type
+and capacity, the format of its disk and the geometries it can write, and `DOS64_IOCTL_FORMAT_TRACK` (0x0771) formats
+one track of a disk of a given geometry, which the disk takes from then on, and reads it back when asked; a volume is
+formatted only by the program that locked it. Behind them are two block operations, `floppy_info` and `format_track`,
+which any floppy driver implements: the floppy controller's writes each track's ID fields with FORMAT TRACK, with the
+gaps of each format and DMF's interleave, and verifies it with READ DATA; a USB floppy's UFI driver is to list READ
+FORMAT CAPACITIES's descriptors as geometries, and format a track with FORMAT UNIT's single-track bit and a format
+descriptor, and verify it with VERIFY. The formats, the drives that take them and what FORMAT's `/F`, `/T`, `/N`, `/1`,
+`/4` and `/8` mean are kept in `lib/floppy`, which FORMAT and the controller's driver share. FORMAT checks a disk that
+has the format already instead of formatting it, as MS-DOS 6 did, unless `/U` asks; `fs_fat_mark_bad` marks the
+clusters of sectors that do not read.
+
+The controller's driver finds a disk's format by trying the data rates the drive takes on the first sector, then the
+largest sector count that reads on track 0, and the second head; other rates follow, as QEMU records its 1.2M drive's
+double-density disks at 250 kbit/s, and a drive that refuses to step past 40 cylinders reaches a 360K disk's without
+double stepping. Its waits halt between interrupts without running deferred work, which could come back to it in the
+middle of a command.
+
+As in DOS, a single floppy drive is both A: and B:. Going from one letter to the other asks for the other letter's
+diskette, after the cache's writes for the one taken out reach it; a program that locks the volume, as FORMAT does,
+asks for the diskette itself, as with IOCTL 440Fh. Each letter keeps its volume: a diskette is known by its boot
+sector's BPB and serial number, as DOS 4 knew it, so one taken out and put back keeps its volume and its open files,
+and a file is copied from A: to B: on one drive. Files of a diskette look at the drive before each use, and one changed
+for another disk gives the invalid disk change error.
 
 ### D070: An AML interpreter of our own, evaluating as it parses, that answers _OSI as Windows
 

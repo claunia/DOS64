@@ -885,3 +885,37 @@ to land on a given cell, move to the top left corner first and then in steps of 
    scrolls, and OK and Exit end it. With `NumPasses=400` in `C:\DOS64\SCANDISK.INI`, `SCANDISK C: /SURFACE` is slow
    enough to click More Info, OK and Exit while it scans. With `Mouse=Off` there, ScanDisk shows no cursor and ignores
    the mouse.
+
+## Floppy disk controller and FORMAT of floppies
+
+Add an ISA floppy controller and drives to the VM, with images made by `mkfs.fat -C` and files copied by mtools:
+`-device isa-fdc,id=fdc -drive if=none,id=fl0,format=raw,file=a.img` and
+`-device floppy,bus=fdc.0,unit=0,drive=fl0,drive-type=144`, and `unit=1` for B:. QEMU's drive types are `144`, `288`
+and `120`; the change and eject steps use the monitor's `change fl0 <image> raw [read-only]` and `eject -f fl0`.
+
+1. **Detection.** The serial log shows `[fdc] controller at 3F0h, 82077AA, drive types 40 in CMOS`, one
+   `[fdc] fd0: drive 0, 3.5" 1.44M` line for each drive, and `A: fd0, floppy`; when a disk is first used,
+   `[fdc] fd0: 1440K disk`.
+2. **Every format.** `DIR`, `TYPE` and `COPY` to and from A: and B: work with 720K and 1.44M disks in 1.44M drives, a
+   1.68M DMF disk (`mkfs.fat -C -g 2/21 -f 2 -r 16 -s 4 dmf.img 1680`) in a 1.44M drive, 2.88M in a 2.88M drive, and
+   1.2M, 360K and 160K disks in 1.2M drives; the log names each disk's size, and `fsck.fat -n` finds the images
+   clean after the VM is closed.
+3. **Disk change.** With A: listed, `eject -f fl0` and `DIR A:` give `Not ready reading drive A` and
+   `Abort, Retry, Ignore, Fail?`; `change fl0 b.img raw` to a disk of another size and `R` list the new disk.
+4. **Write protection.** `change fl0 a.img raw read-only`: `COPY C:\AUTOEXEC.BAT A:\` gives
+   `Write protect error writing drive A`; changing to a writable disk and `R` copies the file.
+5. **One drive for A: and B:.** With one drive, the log lists `B: fd0, floppy` as well. `DIR A:` then `DIR B:` asks
+   `Insert diskette for drive B: and press any key when ready`; copying a 300 KB file from A: to B:, swapping the
+   images at each prompt, gives a file `cmp` finds identical.
+6. **FORMAT /F.** In a 1.44M drive holding a 720K image, `FORMAT A: /F:720 /U` asks for the diskette, shows
+   `Formatting 720K` and the percentage, `Format complete.`, asks for the label, gives the summary
+   (730,112 bytes total) and asks `Format another (Y/N)?`; `CHKDSK A:` shows the label and 713 free allocation units.
+7. **Safe and quick formats.** `FORMAT A: /AUTOTEST` on a 1.44M disk shows `Checking existing disk format.` and
+   `Verifying 1.44M`; `/Q` shows `QuickFormatting 1.44M`; `/U` shows `Formatting 1.44M`.
+8. **Other sizes.** `FORMAT A: /U /AUTOTEST` formats a 2.88M disk in a 2.88M drive, and `FORMAT B: /4 /U /AUTOTEST`
+   a 360K disk in a 1.2M drive (QEMU's 1.2M drive does not double-step: the log says so once); both pass
+   `fsck.fat`.
+9. **Switches.** `FORMAT A: /T:80 /N:9 /F:720` gives `Parameters not compatible`, `FORMAT A: /F:2.88` in a 1.44M
+   drive and `FORMAT A: /4` give `Parameters not supported by drive`, `FORMAT A: /F:999` gives
+   `Invalid media size - 999`, and `FORMAT C: /F:720` `Parameters not supported by drive`, all before asking for
+   a diskette.
