@@ -224,6 +224,8 @@ static bool delete_file(void *context, const char *path, const dos64_find_data *
 
             return true;
         }
+
+        description_remove(path);
     }
 
     state->count++;
@@ -437,6 +439,8 @@ static bool rename_file(void *context, const char *path, const dos64_find_data *
         state->result = 1;
         return true;
     }
+
+    if(!has_switch(&state->found, 'N')) description_move(path, target);
 
     state->count++;
 

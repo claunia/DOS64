@@ -21,9 +21,9 @@
  * @brief COMMAND.COM's DIR.
  *
  * DIR reads each directory itself, as it shows . and .., and sorts before it shows. The default display is 4DOS's
- * for long file name volumes: date, time, size and name; /Z gives the traditional short name layout. Names sort
- * directories first and with digits compared as numbers, as 4DOS does. Colour coding (COLORDIR), descriptions (/I and
- * DESCRIPT.ION), compression ratios (/C) and ranges are not done yet; /C, /D, /J and /R are accepted.
+ * for long file name volumes: date, time, size and name; /Z gives the traditional short name layout, with the
+ * descriptions. Names sort directories first and with digits compared as numbers, as 4DOS does. Colour coding
+ * (COLORDIR), compression ratios (/C) and ranges are not done yet; /C, /D, /J and /R are accepted.
  */
 
 #include <ctype.h>
@@ -34,6 +34,7 @@
 #include <strings.h>
 
 #include <dos64/dos64.h>
+#include <shell/descript.h>
 #include <shell/select.h>
 
 #include "command.h"
@@ -53,11 +54,14 @@ typedef struct
     char             order[MAX_KEYS];  ///< Sort keys; upper case reverses one.
     bool             reverse_all;
     bool             ordered;  ///< /O was given.
+    bool             by_description;
+    char             description[128];  ///< /I: the wildcards descriptions must match.
 } dir_options;
 
 typedef struct
 {
     dos64_find_data data;
+    char           *description;  ///< From malloc, or NULL.
 } dir_entry;
 
 typedef struct
@@ -155,7 +159,7 @@ static unsigned long long size_of(const dir_state *state, const dos64_find_data 
 static bool is_directory(const dos64_find_data *data) { return data->info.attributes & DOS64_ATTR_DIRECTORY; }
 
 /** One entry in one column. */
-static void show_entry(dir_state *state, const char *directory, const dos64_find_data *data)
+static void show_entry(dir_state *state, const char *directory, const dos64_find_data *data, const char *description)
 {
     const dir_options *o = &state->options;
     const dos64_time  *t = chosen_time(o, data);
@@ -199,8 +203,11 @@ static void show_entry(dir_state *state, const char *directory, const dos64_find
         }
 
         snprintf(date, sizeof(date), "%2u-%02u-%02u", t->month, t->day, t->year % 100);
-        line(state, "%-12s %13s  %s  %s%s%s", name, size, date, time, o->attributes ? "  " : "",
-             o->attributes ? attributes : "");
+        // /T shows the attributes where the description would be.
+        line(state, "%-12s %13s  %s  %s%s%s", name, size, date, time, o->attributes || description ? "  " : "",
+             o->attributes ? attributes
+             : description ? description
+                           : "");
         return;
     }
 
@@ -372,7 +379,8 @@ static int compare_times(const dos64_time *a, const dos64_time *b)
 
 static int compare_entries(const void *left, const void *right)
 {
-    const dos64_find_data *a = &((const dir_entry *)left)->data, *b = &((const dir_entry *)right)->data;
+    const dir_entry       *x = left, *y = right;
+    const dos64_find_data *a = &x->data, *b = &y->data;
     bool                   ascii = strchr(sorting->order, 'a') || strchr(sorting->order, 'A');
 
     for(const char *key = sorting->order; *key; key++)
@@ -386,6 +394,9 @@ static int compare_entries(const void *left, const void *right)
                 break;
             case 'n':
                 order = compare_names(a->name, b->name, ascii);
+                break;
+            case 'i':
+                order = strcasecmp(x->description ? x->description : "", y->description ? y->description : "");
                 break;
             case 'e':
                 order = compare_names(extension(a->name), extension(b->name), ascii);
@@ -429,7 +440,8 @@ static bool add_entry(entry_list *list, const dos64_find_data *data)
         list->capacity = capacity;
     }
 
-    list->items[list->count++].data = *data;
+    list->items[list->count].data          = *data;
+    list->items[list->count++].description = NULL;
 
     return true;
 }
@@ -490,15 +502,30 @@ static void list_directory(dir_state *state, const char *directory, char **patte
 
     snprintf(search, sizeof(search), "%s*", directory);
 
+    // The directory's descriptions, when they are shown, selected by or sorted on.
+    size_t descriptions_length = 0;
+    char  *descriptions = shell.descriptions && (state->options.fat || state->options.by_description ||
+                                                 strchr(state->options.order, 'i') || strchr(state->options.order, 'I'))
+                              ? descriptions_load(directory, &descriptions_length)
+                              : NULL;
+
     int64_t handle = dos64_find_first(search, all, &data);
 
     if(handle >= 0)
     {
         do
         {
-            bool dots = !strcmp(data.name, ".") || !strcmp(data.name, "..");
+            bool dots                        = !strcmp(data.name, ".") || !strcmp(data.name, "..");
+            char description[LINE_MAX_BYTES] = "";
 
-            if(matches_any(patterns, count, &data) && wanted(&state->options, &data)) add_entry(&entries, &data);
+            if(descriptions)
+                shell_description_find(descriptions, descriptions_length, data.name, description, sizeof(description));
+
+            if(state->options.by_description && !shell_wildcard(state->options.description, description)) continue;
+
+            if(matches_any(patterns, count, &data) && wanted(&state->options, &data) && add_entry(&entries, &data) &&
+               description[0])
+                entries.items[entries.count - 1].description = strdup(description);
 
             if(state->options.recurse && !dots && is_directory(&data) &&
                (state->options.selected || !(data.info.attributes & DOS64_ATTR_HIDDEN)))
@@ -551,7 +578,7 @@ static void list_directory(dir_state *state, const char *directory, char **patte
                 show_columns(state, entries.items, entries.count);
             else
                 for(size_t i = 0; i < entries.count && !state->stop; i++)
-                    show_entry(state, directory, &entries.items[i].data);
+                    show_entry(state, directory, &entries.items[i].data, entries.items[i].description);
         }
 
         if(!state->options.bare && !state->options.full && !state->options.no_footer && state->options.summary != 2)
@@ -577,6 +604,9 @@ static void list_directory(dir_state *state, const char *directory, char **patte
         list_directory(state, below, patterns, count, shown, depth + 1);
     }
 
+    for(size_t i = 0; i < entries.count; i++) free(entries.items[i].description);
+
+    free(descriptions);
     free(entries.items);
     free(subdirectories.items);
 }
@@ -839,6 +869,8 @@ static bool read_switches(dir_options *o, const char *text)
                 case 'R':
                     break;
                 case 'I':
+                    o->by_description = !off;
+                    snprintf(o->description, sizeof(o->description), "%s", text + 1);
                     text += strlen(text) - 1;
                     break;
                 default:

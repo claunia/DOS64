@@ -321,6 +321,15 @@ static bool copy_file(void *context, const char *path, const dos64_find_data *da
         bool renamed = state->move && toupper((unsigned char)from[0]) == toupper((unsigned char)to[0]) &&
                        state->kind != TO_FILE && state->kind != TO_DEVICE && !exists && dos64_rename(path, target) >= 0;
 
+        // The description goes with the file, or with its copy.
+        if(state->kind != TO_DEVICE && !append)
+        {
+            if(state->move)
+                description_move(path, target);
+            else
+                description_copy(path, target);
+        }
+
         if(!renamed)
         {
             if(exists && state->move) dos64_delete(target);

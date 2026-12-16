@@ -32,6 +32,7 @@
 #include <string.h>
 
 #include <dos64/dos64.h>
+#include <shell/descript.h>
 #include <shell/select.h>
 
 #include "command.h"
@@ -99,6 +100,8 @@ bool has_switch(const switches *found, char letter) { return strchr(found->lette
 
 bool selection_from_switches(const switches *found, file_selection *selection)
 {
+    if(found->has_description) selection->description = found->description;
+
     if(!found->has_attributes) return true;
 
     if(!shell_attribute_select(found->attributes, &selection->attributes))
@@ -110,6 +113,17 @@ bool selection_from_switches(const switches *found, file_selection *selection)
     selection->selected = true;
 
     return true;
+}
+
+static bool description_matches(const file_selection *selection, const char *descriptions, size_t length,
+                                const char *name)
+{
+    char description[LINE_MAX_BYTES];
+
+    if(!descriptions || !shell_description_find(descriptions, length, name, description, sizeof(description)))
+        description[0] = '\0';
+
+    return shell_wildcard(selection->description, description);
 }
 
 // ----- Prompts
@@ -237,6 +251,10 @@ static long each_in(const char *directory, const char *pattern, const file_selec
 
     snprintf(search, sizeof(search), "%s*", directory);
 
+    // /I matches against the directory's descriptions, read once.
+    size_t descriptions_length = 0;
+    char  *descriptions        = selection->description ? descriptions_load(directory, &descriptions_length) : NULL;
+
     int64_t handle = dos64_find_first(search, all, &data);
 
     if(handle >= 0)
@@ -247,7 +265,9 @@ static long each_in(const char *directory, const char *pattern, const file_selec
 
             if((shell_wildcard(pattern, data.name) ||
                 (data.short_name[0] && shell_wildcard(pattern, data.short_name))) &&
-               selected(selection, &data))
+               selected(selection, &data) &&
+               (!selection->description ||
+                description_matches(selection, descriptions, descriptions_length, data.name)))
                 add_match(&matches, &data);
 
             if(selection->recurse && (data.info.attributes & DOS64_ATTR_DIRECTORY) &&
@@ -257,6 +277,8 @@ static long each_in(const char *directory, const char *pattern, const file_selec
 
         dos64_find_close(handle);
     }
+
+    free(descriptions);
 
     for(size_t i = 0; i < matches.count && !*stop && !shell.interrupted; i++)
     {

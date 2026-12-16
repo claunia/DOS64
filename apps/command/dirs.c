@@ -243,7 +243,11 @@ static int cmd_md(const char *arguments)
 /** Removes one directory, saying so when it cannot. */
 static bool remove_directory(const char *path)
 {
-    if(dos64_rmdir(path) >= 0) return true;
+    if(dos64_rmdir(path) >= 0)
+    {
+        description_remove(path);
+        return true;
+    }
 
     err_print("Unable to remove directory \"%s\"\n", path);
     return false;

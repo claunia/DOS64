@@ -245,6 +245,7 @@ typedef struct
     bool             directories;  ///< Directories too, without /A:.
     bool             recurse;      ///< /S: in the subdirectories too.
     bool             contents;     ///< A directory named alone means the files in it.
+    const char      *description;  ///< /I: only files whose description matches these wildcards.
 } file_selection;
 
 /** Fills in /A:'s selection; false after saying why when it is not valid. */
@@ -291,6 +292,24 @@ extern const builtin environment_builtins[];
 extern const builtin copy_builtins[];
 extern const builtin dir_builtins[];
 extern const builtin file_builtins[];
+
+// ----- Descriptions
+
+/** The text of a directory's description file, from malloc, or NULL when it has none. */
+char *descriptions_load(const char *directory, size_t *length);
+
+/** A file's description; false, with it empty, when it has none. */
+bool description_get(const char *path, char *out, size_t size);
+
+/** Sets a file's description, or takes it out when @p description is NULL or empty. */
+bool description_set(const char *path, const char *description);
+
+/** What COPY, MOVE, REN, DEL and RD do to descriptions, unless Descriptions is off. */
+void description_copy(const char *from, const char *to);
+void description_move(const char *from, const char *to);
+void description_remove(const char *path);
+
+extern const builtin description_builtins[];
 
 // ----- Directories
 

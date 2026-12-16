@@ -29,6 +29,7 @@ add_executable(command
     builtins.c
     conditional.c
     copy.c
+    descriptions.c
     dir.c
     dirs.c
     envcmds.c
@@ -46,6 +47,7 @@ add_executable(command
     variables.c
     "${shell_library}/src/alias.c"
     "${shell_library}/src/condition.c"
+    "${shell_library}/src/descript.c"
     "${shell_library}/src/edit.c"
     "${shell_library}/src/eval.c"
     "${shell_library}/src/expand.c"
