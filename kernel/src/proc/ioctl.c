@@ -259,6 +259,57 @@ static int64_t sectors(block_device *device, int index, void *argument, bool wri
     return block_error(result);
 }
 
+static dos64_floppy_geometry user_geometry(const block_geometry *g)
+{ return (dos64_floppy_geometry){g->cylinders, g->heads, g->sectors, g->sector_size, 0}; }
+
+/** DOS64_IOCTL_FLOPPY_INFO */
+static int64_t floppy_info(block_device *device, void *argument)
+{
+    block_floppy_info info;
+    dos64_floppy_info user;
+    block_status      status;
+
+    // The media first, so that its format is current.
+    block_check_media(device);
+
+    if((status = block_get_floppy_info(device, &info)) != BLOCK_OK) return block_error(status);
+
+    base_memset(&user, 0, sizeof(user));
+    user.drive_kib  = info.drive_kib;
+    user.drive_type = info.drive_type;
+    user.count      = info.count;
+    user.media      = user_geometry(&info.media);
+
+    for(uint32_t i = 0; i < info.count && i < 16; i++) user.formats[i] = user_geometry(&info.formats[i]);
+
+    return user_write(argument, &user, sizeof(user));
+}
+
+/** DOS64_IOCTL_FORMAT_TRACK */
+static int64_t format_track(block_device *device, int index, void *argument)
+{
+    dos64_format_track user;
+    int64_t            status = user_read(&user, argument, sizeof(user));
+
+    if(status < 0) return status;
+
+    // As with sector writes, a volume is formatted only by the program that locked it.
+    if(index >= 0 && !vfs_locked_by(index, process_current()->id)) return SYSCALL_ERROR(DOS64_E_ACCESS_DENIED);
+
+    block_format_request request = {
+        .geometry = {user.geometry.cylinders, user.geometry.heads, user.geometry.sectors, user.geometry.sector_size},
+        .cylinder = user.cylinder,
+        .head     = user.head,
+        .verify   = user.flags & DOS64_FORMAT_VERIFY
+    };
+
+    // The cache must not keep sectors of the format the disk had.
+    bcache_flush(device);
+    bcache_invalidate(device);
+
+    return block_error(block_format_track(device, &request));
+}
+
 /** The functions that take a drive, not a handle; -1 when @p function is not one. */
 static int64_t drive_ioctl(uint64_t function, uint64_t drive, void *argument, bool *handled)
 {
@@ -270,7 +321,8 @@ static int64_t drive_ioctl(uint64_t function, uint64_t drive, void *argument, bo
                                                           : vfs_current_drive(),
                                 argument);
 
-    if(function < DOS64_IOCTL_DISK_INFO || function > DOS64_IOCTL_UNLOCK_VOLUME)
+    if((function < DOS64_IOCTL_DISK_INFO || function > DOS64_IOCTL_UNLOCK_VOLUME) &&
+       function != DOS64_IOCTL_FLOPPY_INFO && function != DOS64_IOCTL_FORMAT_TRACK)
     {
         *handled = false;
         return 0;
@@ -289,6 +341,10 @@ static int64_t drive_ioctl(uint64_t function, uint64_t drive, void *argument, bo
             return sectors(device, index, argument, false);
         case DOS64_IOCTL_WRITE_SECTORS:
             return sectors(device, index, argument, true);
+        case DOS64_IOCTL_FLOPPY_INFO:
+            return floppy_info(device, argument);
+        case DOS64_IOCTL_FORMAT_TRACK:
+            return format_track(device, index, argument);
         case DOS64_IOCTL_LOCK_VOLUME:
         case DOS64_IOCTL_UNLOCK_VOLUME:
             if(index < 0) return SYSCALL_ERROR(DOS64_E_INVALID_FUNCTION);

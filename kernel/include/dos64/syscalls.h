@@ -280,6 +280,49 @@ extern "C"
         void    *buffer;  ///< count sectors.
     } dos64_sector_request;
 
+/**
+ * Floppy drive IOCTLs (D069), for FORMAT. They take a drive as the drive IOCTLs do, and work with floppy drives of any
+ * kind, the floppy controller's and USB ones; DOS64_E_NOT_SUPPORTED on other drives.
+ */
+#define DOS64_IOCTL_FLOPPY_INFO 0x0770  ///< (dos64_floppy_info *): the drive, its media's format, what it can write.
+
+/**
+ * (const dos64_format_track *): formats a track, and reads it back with DOS64_FORMAT_VERIFY. The disk takes the
+ * geometry given, which may differ from the one it had: its sectors are those of the new format from then on. A
+ * volume must be locked by the caller. DOS64_E_WRITE_PROTECT, DOS64_E_NOT_READY, DOS64_E_NOT_SUPPORTED for a
+ * geometry the drive cannot write, and DOS64_E_GENERAL_FAILURE for a track that cannot be formatted or read back.
+ */
+#define DOS64_IOCTL_FORMAT_TRACK 0x0771
+
+#define DOS64_FORMAT_VERIFY 0x01
+
+    /** The shape of a floppy disk. */
+    typedef struct
+    {
+        uint16_t cylinders;
+        uint8_t  heads;
+        uint8_t  sectors;  ///< Per track.
+        uint16_t sector_size;
+        uint16_t reserved;
+    } dos64_floppy_geometry;
+
+    typedef struct
+    {
+        uint16_t              drive_kib;    ///< The drive's own capacity: 360, 1200, 720, 1440 or 2880.
+        uint8_t               drive_type;   ///< As CMOS register 10h numbers them (1 to 5); 0 for other drives.
+        uint8_t               count;        ///< The entries of formats.
+        dos64_floppy_geometry media;        ///< The media's format; zeros when it is unknown or there is no disk.
+        dos64_floppy_geometry formats[16];  ///< What the drive can write, its own format first.
+    } dos64_floppy_info;
+
+    typedef struct
+    {
+        dos64_floppy_geometry geometry;  ///< The format of the whole disk.
+        uint16_t              cylinder;
+        uint8_t               head;
+        uint8_t               flags;  ///< DOS64_FORMAT_*.
+    } dos64_format_track;
+
 #define DOS64_SCSI_NONE 0  ///< The command moves no data.
 #define DOS64_SCSI_IN   1  ///< Data comes from the device.
 #define DOS64_SCSI_OUT  2  ///< Data goes to the device.
