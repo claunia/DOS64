@@ -392,3 +392,15 @@ TEST(CodePage, FreeDosFontsOfIbmCodePages)
     EXPECT_EQ(nls_byte_to_unicode(nls_codepage_find(1125), 0xFA), 0x00F7u);
     EXPECT_EQ(nls_byte_to_unicode(nls_codepage_find(1125), 0xFB), 0x00B1u);
 }
+
+TEST(CodePage, UpperCaseOfFreeDosLetters)
+{
+    // The African, IPA and Vietnamese letters of FreeDOS's code pages fold for long names (D059).
+    EXPECT_EQ(nls_unicode_upper(0x025B), 0x0190u);  // Open e
+    EXPECT_EQ(nls_unicode_upper(0x0254), 0x0186u);  // Open o
+    EXPECT_EQ(nls_unicode_upper(0x1EB9), 0x1EB8u);  // E with dot below
+    EXPECT_EQ(nls_unicode_upper(0x01EB), 0x01EAu);  // O with ogonek
+    EXPECT_EQ(nls_unicode_upper(0x01D4), 0x01D3u);  // U with caron
+    EXPECT_EQ(nls_unicode_upper(0x1E96), 0x1E96u);  // h with line below has no capital
+    EXPECT_EQ(nls_utf8_casecmp("\xC9\x9B\xCC\x86\xC5\xAD.txt", "\xC6\x90\xCC\x86\xC5\xAC.TXT"), 0);
+}

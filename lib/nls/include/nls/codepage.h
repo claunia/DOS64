@@ -100,8 +100,8 @@ extern "C"
     uint8_t nls_byte_upper(const nls_codepage *codepage, uint8_t byte);
 
     /**
-     * Upper case of a Unicode character for comparing long names: Latin, Greek and Cyrillic letters are folded; other
-     * characters are returned unchanged.
+     * Upper case of a Unicode character for comparing long names: Latin (with the African and IPA letters of
+     * FreeDOS's code pages), Greek and Cyrillic letters are folded; other characters are returned unchanged.
      */
     uint32_t nls_unicode_upper(uint32_t character);
 

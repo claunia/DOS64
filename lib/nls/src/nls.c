@@ -123,6 +123,43 @@ uint32_t nls_unicode_upper(uint32_t c)
     if(c >= 0x14A && c <= 0x177) return c & ~1U;
     if(c >= 0x179 && c <= 0x17E) return (c & 1) ? c : c - 1;
 
+    // Latin Extended-B's pairs with the capital first, and Latin Extended Additional's (Vietnamese, Yoruba).
+    if(c >= 0x1CE && c <= 0x1DC) return (c & 1) ? c : c - 1;
+    if((c >= 0x1DE && c <= 0x1EF) || (c >= 0x1F8 && c <= 0x21F) || (c >= 0x222 && c <= 0x233)) return c & ~1U;
+    if((c >= 0x1E00 && c <= 0x1E95) || (c >= 0x1EA0 && c <= 0x1EFF)) return c & ~1U;
+
+    // The African and IPA letters of FreeDOS's code pages, whose capitals are elsewhere.
+    static const uint16_t letters[][2] = {
+        {0x0180, 0x0243},
+        {0x0199, 0x0198},
+        {0x019A, 0x023D},
+        {0x01B4, 0x01B3},
+        {0x01B6, 0x01B5},
+        {0x01DD, 0x018E},
+        {0x0247, 0x0246},
+        {0x0253, 0x0181},
+        {0x0254, 0x0186},
+        {0x0256, 0x0189},
+        {0x0257, 0x018A},
+        {0x0259, 0x018F},
+        {0x025B, 0x0190},
+        {0x0260, 0x0193},
+        {0x0263, 0x0194},
+        {0x0268, 0x0197},
+        {0x0269, 0x0196},
+        {0x0272, 0x019D},
+        {0x0275, 0x019F},
+        {0x0283, 0x01A9},
+        {0x028A, 0x01B1},
+        {0x028B, 0x01B2},
+        {0x028C, 0x0245},
+        {0x0292, 0x01B7},
+        {0xA7B9, 0xA7B8}
+    };
+
+    for(unsigned i = 0; i < sizeof(letters) / sizeof(letters[0]); i++)
+        if(letters[i][0] == c) return letters[i][1];
+
     if(c == 0x3C2) return 0x3A3;  // Final sigma
     if(c >= 0x3B1 && c <= 0x3C9) return c - 0x20;
     if(c >= 0x430 && c <= 0x44F) return c - 0x20;
