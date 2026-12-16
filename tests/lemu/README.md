@@ -73,3 +73,4 @@ Each milestone has a folder with a `README.md` giving its steps and expected res
 | [m5-filesystems](m5-filesystems/) | M5: booting from FAT12, FAT16, FAT32, exFAT and ISO9660, long file names
 | [m6-programs](m6-programs/) | M6: native programs, system calls, EXEC, TSR hooks, critical errors, video
 | [m7-sdk](m7-sdk/)           | M7: programs built with the SDK: C, C++ with exceptions, DLLs, POSIX
+| [m8-config](m8-config/)     | M8: CONFIG.SYS: settings, drivers, menus, F5 and F8, DR-DOS commands
