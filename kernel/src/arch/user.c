@@ -39,6 +39,7 @@
 
 extern void           syscall_entry(void);
 extern uint64_t       user_enter(user_context *context, uint64_t rip, uint64_t rsp, const uint64_t arguments[4]);
+extern uint64_t       user_enter_registers(user_context *context, const user_registers *registers);
 extern _Noreturn void user_leave(user_context *context, uint64_t code);
 
 static user_context *current;
@@ -94,6 +95,50 @@ uint64_t user_call(user_context *context, uint64_t rip, uint64_t rsp, const uint
     return code;
 }
 
+/// The flags a program may set: CF, PF, AF, ZF, SF, TF, DF, OF and RF. IF is always set, IOPL always 0.
+#define USER_FLAGS 0x10DD5
+#define FLAG_IF    0x200
+
+void (*user_debug_trap)(user_context *context, interrupt_frame *frame);
+
+uint64_t user_resume(user_context *context, const user_registers *registers, const void *fpu)
+{
+    void *saved = NULL;
+
+    if(current && !(saved = fpu_alloc_state()))
+    {
+        context->ending = USER_NOT_STARTED;
+        return 0;
+    }
+
+    if(saved) fpu_save(saved);
+
+    if(fpu)
+        fpu_restore(fpu);
+    else
+        fpu_reset();
+
+    user_registers entry = *registers;
+
+    entry.rflags = (registers->rflags & USER_FLAGS) | FLAG_IF | 0x2;
+
+    context->previous = current;
+    context->ending   = USER_EXITED;
+    current           = context;
+
+    uint64_t code = user_enter_registers(context, &entry);
+
+    current = context->previous;
+
+    if(saved)
+    {
+        fpu_restore(saved);
+        fpu_free_state(saved);
+    }
+
+    return code;
+}
+
 _Noreturn void user_exit(uint64_t code) { user_leave(current, code); }
 
 _Noreturn void user_end(user_ending ending, uint64_t code)
@@ -107,6 +152,14 @@ user_context *user_current(void) { return current; }
 void user_fault(interrupt_frame *frame)
 {
     user_context *context = current;
+
+    // A debugged program stops, to run again when the debugger says.
+    if(context->debug && user_debug_trap)
+    {
+        user_debug_trap(context, frame);
+        context->ending = USER_DEBUG_STOP;
+        user_leave(context, 0);
+    }
 
     context->ending        = USER_FAULTED;
     context->fault_vector  = frame->vector;

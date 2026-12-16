@@ -937,3 +937,18 @@ Input is given as UTF-8 a byte at a time, so a program that reads keys one by on
 for ASCII; line input is edited in the code page and handed over as UTF-8. Redirected output is left as the program
 wrote it, UTF-8 for native programs: converting it would lose every character the code page lacks and make a file's
 contents depend on `CHCP`, while DOS64's TYPE, MORE, FIND, SORT, FC and EDIT read UTF-8 and code page text alike.
+
+### D054: DEBUG runs the program it debugs nested below its own syscall
+
+2026-12-16. DEBUG loads a program with `DOS64_SYS_DEBUG_LOAD`, which does what EXEC does up to running it: the
+program and its DLLs are loaded and started, and it waits at its entry. `DOS64_SYS_DEBUG_RUN` runs it from the
+registers DEBUG gives, below DEBUG's syscall, as a child runs below EXEC; every exception it raises (an INT 3, a
+single step with TF, a fault) goes to a trap hook instead of ending it, which keeps its registers and vector
+registers and leaves to DEBUG as a program that ends would, without ending it. The next run enters it again with
+every register as it was, through an entry that loads them all. When it ends, it is finished as EXEC finishes a
+program. INT 3 and INTO have DPL 3 gates, so that programs raise them rather than a general protection fault. Memory
+is shared by every program (D012), so `DOS64_SYS_DEBUG_READ` and `DEBUG_WRITE` reach it through the direct map after
+checking that ring 3 may read the page, which lets breakpoints go into read-only code. Without a file, DEBUG loads a
+program of nothing but a stack and runs the code it has in a 64 KiB work area of its own, allocated executable, which
+plays the part of DEBUG's segment: addresses below 10000h are offsets in it. Ctrl-C ends the debugged program, as it
+would end it outside DEBUG.

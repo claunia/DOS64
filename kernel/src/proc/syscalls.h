@@ -39,6 +39,14 @@ void memory_syscalls_init(void);
 /** Memory statistics and what is loaded, for MEM (sysinfo.c). */
 void sysinfo_syscalls_init(void);
 
+/** Debugging a program, for DEBUG (debug.c). */
+void debug_syscalls_init(void);
+
+struct process;
+
+/** A debugger that ends ends the program it debugs. */
+void debug_process_ended(struct process *p);
+
 /** The settings of the serial and parallel ports (ports.c). */
 void ports_syscalls_init(void);
 

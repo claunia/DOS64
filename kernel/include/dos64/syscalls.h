@@ -45,6 +45,44 @@ extern "C"
 /** (address): the base of the program image or DLL holding the address; RDX its size. For unwinders. */
 #define DOS64_SYS_FIND_MODULE 0x0009
 
+    // Functions 0x40 to 0x4F of the group: debugging, for DEBUG. A program loaded with DEBUG_LOAD waits, stopped at
+    // its entry, until DEBUG_RUN runs it; it runs until it stops (a step, a breakpoint, an exception) or ends, and
+    // DEBUG_RUN says which. Between runs its registers are the caller's to read and change. A program has one
+    // program to debug at a time; it ends when DEBUG_END is called or the debugger ends.
+
+/**
+ * (path, command line, dos64_debug_registers *): loads a program, its DLLs started, and stops it at its entry; its
+ * registers go to the third argument. Returns the program's dos64_pib. A NULL path gives a program of nothing but a
+ * stack, to run code the debugger has in its own memory (allocated with DOS64_MEMORY_EXECUTE) at the RIP it sets.
+ */
+#define DOS64_SYS_DEBUG_LOAD 0x0040
+
+/**
+ * (dos64_debug_registers *, DOS64_DEBUG_* flags, dos64_debug_event *): runs the program from the registers given,
+ * which are updated when it stops; returns the event's kind.
+ */
+#define DOS64_SYS_DEBUG_RUN 0x0041
+
+/** (address, buffer, bytes): reads program memory; returns the bytes read, fewer where memory is not mapped. */
+#define DOS64_SYS_DEBUG_READ 0x0042
+
+/** (address, buffer, bytes): writes program memory, read-only code included; returns the bytes written. */
+#define DOS64_SYS_DEBUG_WRITE 0x0043
+
+/** (): ends the program being debugged, as if it had ended itself. */
+#define DOS64_SYS_DEBUG_END 0x0044
+
+/** (port, bytes: 1, 2 or 4, value, 1 to write or 0 to read): I/O port access, for DEBUG's I and O; the value read. */
+#define DOS64_SYS_DEBUG_PORT 0x0045
+
+#define DOS64_DEBUG_STEP 0x01  ///< Runs one instruction.
+
+/// What stopped the program.
+#define DOS64_DEBUG_EVENT_STEP       1  ///< One instruction ran.
+#define DOS64_DEBUG_EVENT_BREAKPOINT 2  ///< An INT 3: RIP is past it.
+#define DOS64_DEBUG_EVENT_EXCEPTION  3  ///< Another exception: vector, error code and the faulting address.
+#define DOS64_DEBUG_EVENT_ENDED      4  ///< The program ended: exit code and dos64_ending; it is gone.
+
     // Group 0x01: console, through the standard handles.
 
 #define DOS64_SYS_CONSOLE_READ   0x0100  ///< (flags): reads a character; DOS64_CONSOLE_ECHO echoes it.
@@ -687,6 +725,24 @@ extern "C"
         uint8_t    attributes;
         uint8_t    drive;  ///< 0 for A:.
     } dos64_file_info;
+
+    /** A debugged program's registers (DOS64_SYS_DEBUG_*). */
+    typedef struct
+    {
+        uint64_t rax, rbx, rcx, rdx, rsi, rdi, rbp, rsp;
+        uint64_t r8, r9, r10, r11, r12, r13, r14, r15;
+        uint64_t rip, rflags;
+    } dos64_debug_registers;
+
+    /** Why a debugged program stopped. */
+    typedef struct
+    {
+        uint32_t kind;        ///< DOS64_DEBUG_EVENT_*.
+        uint32_t vector;      ///< Exceptions: the vector.
+        uint64_t error_code;  ///< Exceptions: the error code the processor gave, or 0.
+        uint64_t address;     ///< Page faults: the address.
+        uint64_t exit_code;   ///< Ended: the code, and its dos64_ending in bits 8 to 15.
+    } dos64_debug_event;
 
     /** One match of a search. */
     typedef struct

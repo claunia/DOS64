@@ -92,11 +92,14 @@ const char *exception_name(uint64_t vector) { return vector < 32 ? names[vector]
 
 static void set_gate(uint8_t vector, uint64_t handler, uint8_t ist)
 {
+    // INT3 and INTO may be used by programs: their gates are DPL 3, so they raise their own exception, not #GP.
+    bool user = vector == VECTOR_BREAKPOINT || vector == VECTOR_OVERFLOW;
+
     idt[vector] = (idt_gate){
         .offset_low    = (uint16_t)handler,
         .selector      = GDT_KERNEL_CODE,
         .ist           = ist,
-        .type          = 0x8E,  // Present, DPL 0, 64-bit interrupt gate
+        .type          = (uint8_t)(user ? 0xEE : 0x8E),  // Present, DPL 3 or 0, 64-bit interrupt gate
         .offset_middle = (uint16_t)(handler >> 16),
         .offset_high   = (uint32_t)(handler >> 32),
     };

@@ -38,7 +38,16 @@ typedef enum
     USER_RETURNED,     ///< A callback returned.
     USER_BREAK,        ///< Ended by Ctrl-C or Ctrl-Break.
     USER_CRITICAL,     ///< Ended by Abort at a critical error.
+    USER_DEBUG_STOP,   ///< A debugged program stopped: it has not ended, and runs again with user_resume().
 } user_ending;
+
+/** All of a program's registers, in the order user_resume() takes them. */
+typedef struct
+{
+    uint64_t rax, rbx, rcx, rdx, rsi, rdi, rbp, rsp;
+    uint64_t r8, r9, r10, r11, r12, r13, r14, r15;
+    uint64_t rip, rflags;
+} user_registers;
 
 /** One program in ring 3. The first two fields are used by syscall.S. */
 typedef struct user_context
@@ -50,6 +59,7 @@ typedef struct user_context
     uint64_t             fault_vector;
     uint64_t             fault_address;  ///< CR2, for page faults.
     uint64_t             fault_rip;
+    void                *debug;  ///< The debug session of a debugged program, which stops rather than ending.
 } user_context;
 
 /** The user registers on entry to a syscall, in the order syscall.S pushes them. */
@@ -75,6 +85,18 @@ uint64_t user_run(user_context *context, uint64_t rip, uint64_t rsp, uint64_t ar
  * with a return address, until it ends; user_run() is this with one argument.
  */
 uint64_t user_call(user_context *context, uint64_t rip, uint64_t rsp, const uint64_t arguments[4]);
+
+/**
+ * Runs a debugged program again from @p registers, with its vector registers from @p fpu (fpu_save()'s form, NULL
+ * for their initial state), until it stops or ends, as user_call() does. The flags it may not set are kept.
+ */
+uint64_t user_resume(user_context *context, const user_registers *registers, const void *fpu);
+
+/**
+ * Called for exceptions in a debugged program, before it stops: the debugger keeps its registers. Set by the
+ * debugging syscalls.
+ */
+extern void (*user_debug_trap)(user_context *context, interrupt_frame *frame);
 
 /** Ends the running program from a syscall, returning @p code from its user_run(). */
 _Noreturn void user_exit(uint64_t code);

@@ -347,7 +347,7 @@ procedure in [FreeDOS-based programs](#freedos-based-programs). This applies to 
 - [x] `DEBUG`: the x86 disassembler (`lib/x86`): general-purpose, system, x87, MMX, SSE and SSE2 instructions, with a
       few SSE3, SSSE3 and others, in 16-, 32- and 64-bit code, in DEBUG's style
 - [x] `DEBUG`: the assembler for its `A` command, from the same tables
-- [ ] `DEBUG`: kernel support for debugging a program: loading it stopped, running and single-stepping it, breakpoints,
+- [x] `DEBUG`: kernel support for debugging a program: loading it stopped, running and single-stepping it, breakpoints,
       its registers and memory, port I/O
 - [ ] `DEBUG`: the 64-bit native debugger, with MS-DOS DEBUG's commands
 - [ ] `DEBUG`: 16-bit mode through the VDM CPU core (after M12)

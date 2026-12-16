@@ -39,6 +39,7 @@
 #include "proc/hooks.h"
 #include "proc/modules.h"
 #include "proc/process.h"
+#include "proc/syscalls.h"
 #include "proc/umem.h"
 
 #define PIB_VERSION         1
@@ -240,6 +241,7 @@ process *process_create(process *parent, const char *program, const char *comman
 
 void process_destroy(process *p)
 {
+    debug_process_ended(p);
     handles_close_all(p);
     dirs_process_ended(p->id);
     hooks_process_ended(p->id);

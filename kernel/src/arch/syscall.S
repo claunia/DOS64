@@ -86,6 +86,54 @@ user_enter:
     xor %r15d, %r15d
     iretq
 
+// uint64_t user_enter_registers(user_context *context, const user_registers *registers)
+//   RCX = context, RDX = registers: RAX, RBX, RCX, RDX, RSI, RDI, RBP, RSP, R8 to R15, RIP, RFLAGS.
+// As user_enter, but the program resumes with every register as given, for a debugger.
+    .globl user_enter_registers
+    .p2align 4
+user_enter_registers:
+    pushq %rbx
+    pushq %rbp
+    pushq %rdi
+    pushq %rsi
+    pushq %r12
+    pushq %r13
+    pushq %r14
+    pushq %r15
+    mov %rsp, 0(%rcx)               // context->kernel_rsp
+
+    mov syscall_stack(%rip), %rax
+    mov %rax, 8(%rcx)               // context->previous_stack
+    mov %rsp, %rax
+    and $-16, %rax
+    mov %rax, syscall_stack(%rip)
+    mov tss_rsp0(%rip), %r10
+    mov %rax, (%r10)
+
+    cli
+    pushq $(GDT_USER_DATA | 3)
+    pushq 56(%rdx)                  // RSP
+    pushq 136(%rdx)                 // RFLAGS
+    pushq $(GDT_USER_CODE64 | 3)
+    pushq 128(%rdx)                 // RIP
+
+    mov 0(%rdx), %rax
+    mov 8(%rdx), %rbx
+    mov 16(%rdx), %rcx
+    mov 32(%rdx), %rsi
+    mov 40(%rdx), %rdi
+    mov 48(%rdx), %rbp
+    mov 64(%rdx), %r8
+    mov 72(%rdx), %r9
+    mov 80(%rdx), %r10
+    mov 88(%rdx), %r11
+    mov 96(%rdx), %r12
+    mov 104(%rdx), %r13
+    mov 112(%rdx), %r14
+    mov 120(%rdx), %r15
+    mov 24(%rdx), %rdx
+    iretq
+
 // _Noreturn void user_leave(user_context *context, uint64_t code)
 //   RCX = context, RDX = code. Returns code from the user_enter call that made context.
     .globl user_leave
