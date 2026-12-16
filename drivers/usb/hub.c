@@ -49,6 +49,10 @@
 
 #define TYPE_PORT_IN  (USB_TYPE_IN | USB_TYPE_CLASS | USB_TYPE_OTHER)
 #define TYPE_PORT_OUT (USB_TYPE_CLASS | USB_TYPE_OTHER)
+#define TYPE_HUB_IN   (USB_TYPE_IN | USB_TYPE_CLASS)
+#define TYPE_HUB_OUT  USB_TYPE_CLASS
+
+#define HUB_WORK_ROUNDS 8  ///< Rounds of one hub_work call while changes keep coming: the next report brings the rest.
 
 typedef struct
 {
@@ -58,7 +62,8 @@ typedef struct
     bool                super;
     volatile bool       work_queued;
     bool                in_work;  ///< Waits run pending work: the hub's must not run inside itself.
-    volatile bool       again;
+    volatile uint32_t   pending;  ///< Bit 0: the hub changed, bit n: port n changed, from the status change reports.
+    bool                stuck_logged;
     usb_port_retry      retries[USB_MAX_CHILDREN + 1];
 } hub;
 
@@ -91,6 +96,20 @@ static void clear_changes(hub *h, uint8_t port, uint16_t change)
 
         if(feature) usb_control(h->device, TYPE_PORT_OUT, HUB_CLEAR_FEATURE, feature, port, NULL, 0);
     }
+}
+
+/** A change of the hub itself, its local power or an over-current: cleared (C_HUB_LOCAL_POWER 0, C_HUB_OVER_CURRENT 1).
+ */
+static void hub_changed(hub *h)
+{
+    uint16_t words[2];
+
+    if(usb_control(h->device, TYPE_HUB_IN, HUB_GET_STATUS, 0, 0, words, 4) < 4) return;
+
+    if(words[1] & 2) klog("usb", "%s: over-current", h->device->name);
+
+    for(uint16_t bit = 0; bit < 2; bit++)
+        if(words[1] >> bit & 1) usb_control(h->device, TYPE_HUB_OUT, HUB_CLEAR_FEATURE, bit, 0, NULL, 0);
 }
 
 /**
@@ -173,20 +192,34 @@ static void hub_work(void *argument)
 
     h->work_queued = false;
 
-    if(h->in_work)
-    {
-        h->again = true;
-        return;
-    }
+    // Called inside itself, from a wait: the outer call sees the new bits.
+    if(h->in_work) return;
 
     h->in_work = true;
 
-    do
+    // Only what changed, a few rounds at most: a change that does not clear comes back with the next report, and the
+    // rest of the system runs in between.
+    for(int round = 0; round < HUB_WORK_ROUNDS && !h->device->gone; round++)
     {
-        h->again = false;
+        uint64_t flags   = cpu_save_flags_and_disable();
+        uint32_t pending = h->pending;
 
-        for(uint8_t port = 1; port <= h->device->hub_ports && !h->device->gone; port++) port_changed(h, port);
-    } while(h->again && !h->device->gone);
+        h->pending = 0;
+        cpu_restore_flags(flags);
+
+        if(!pending) break;
+
+        if(pending & 1) hub_changed(h);
+
+        for(uint8_t port = 1; port <= h->device->hub_ports && !h->device->gone; port++)
+            if(pending >> port & 1) port_changed(h, port);
+
+        if(round == HUB_WORK_ROUNDS - 1 && h->pending && !h->stuck_logged)
+        {
+            klog("usb", "%s: changes keep coming (%x)", h->device->name, h->pending);
+            h->stuck_logged = true;
+        }
+    }
 
     h->in_work = false;
 }
@@ -194,12 +227,14 @@ static void hub_work(void *argument)
 /** The status change endpoint: a bit for the hub and for each port that changed. */
 static void changed(void *context, const uint8_t *data, uint32_t length)
 {
-    hub *h = context;
+    hub     *h    = context;
+    uint32_t bits = 0;
 
-    (void)data;
-    (void)length;
+    for(uint32_t i = 0; i < length && i < 4; i++) bits |= (uint32_t)data[i] << (8 * i);
 
-    if(!h->work_queued) h->work_queued = work_defer(hub_work, h);
+    h->pending |= bits & ((2U << h->device->hub_ports) - 1);
+
+    if(h->pending && !h->work_queued) h->work_queued = work_defer(hub_work, h);
 }
 
 static void detach(usb_driver_instance *instance) { kfree(instance); }
@@ -255,6 +290,7 @@ bool usb_hub_probe(usb_device *d, const usb_interface *interface)
         }
 
     // What is plugged in already, then the changes as they come.
+    h->pending = (2U << d->hub_ports) - 2;
     hub_work(h);
 
     usb_endpoint endpoint = interface->endpoints[0];
