@@ -239,7 +239,7 @@ may be read as a reference for behaviour, switches and messages (decision D032);
 - [x] `DO` with all its forms; `FOR` (with `/R`, `/L`, `/F`); `LFNFOR`
 - [x] `ECHO`, `ECHOS`, `ECHOERR`, `ECHOSERR`, `TEXT`/`ENDTEXT`
 - [ ] `DRAWBOX`, `DRAWHLINE`, `DRAWVLINE`, `SCREEN`, `SCRPUT`, `VSCRPUT`
-- [ ] `ESET`, `SET`, `UNSET`, `SETLOCAL`, `ENDLOCAL`
+- [x] `ESET`, `SET`, `UNSET`, `SETLOCAL`, `ENDLOCAL`
 - [ ] `EXCEPT`, `GLOBAL`, `SELECT`
 - [x] `EXIT`, `REBOOT`
 - [ ] `FFIND`, `HEAD`, `TAIL`, `TEE`, `Y`, `LIST`, `TYPE`
