@@ -1162,8 +1162,13 @@ static fs_status fat_rename(fs_volume *volume, const fs_entry *entry, const fs_e
     if(status == FS_OK && !(existing.parent == entry->parent && existing.position == entry->position)) return FS_EXISTS;
     if(status != FS_OK && status != FS_NOT_FOUND) return status;
 
-    entry_data data = {entry->attributes, (uint32_t)entry->id, (uint32_t)entry->size,
-                       entry->created,    entry->modified,     entry->accessed};
+    entry_data data = {entry->attributes,
+                       (uint32_t)entry->id,
+                       (uint32_t)entry->size,
+                       entry->created,
+                       entry->modified,
+                       entry->accessed,
+                       0};
 
     // The old entries go first, so a case-only rename can reuse its own short name.
     if((status = delete_entries(v, (uint32_t)entry->parent, entry->position)) != FS_OK) return status;
