@@ -39,8 +39,8 @@ static std::string encode(uint16_t codepage, const std::string &text)
 {
     nls_utf8_stream stream = {};
     std::string     shown  = encode(nls_codepage_find(codepage), &stream, text);
-    uint8_t         rest[4];
-    size_t          n = nls_console_flush(&stream, rest);
+    uint8_t         rest[sizeof(stream.bytes)];
+    size_t          n = nls_console_flush(nls_codepage_find(codepage), nullptr, &stream, rest);
 
     return shown + std::string((const char *)rest, n);
 }
@@ -109,12 +109,42 @@ TEST(Console, SequencesCutBetweenWrites)
     EXPECT_EQ(encode(cp, &stream, "A"), "\xC3"
                                         "A");
 
-    uint8_t rest[4];
+    uint8_t rest[sizeof(stream.bytes)];
 
     EXPECT_EQ(encode(cp, &stream, "x\xF0\x9F"), "x");
-    EXPECT_EQ(nls_console_flush(&stream, rest), 2u);
+    EXPECT_EQ(nls_console_flush(cp, nullptr, &stream, rest), 2u);
     EXPECT_EQ(rest[0], 0xF0);
     EXPECT_EQ(stream.count, 0);
+}
+
+TEST(Console, LettersWithMarks)
+{
+    // 777's a with ogonek and acute is one byte, whether its marks come in the same write or the next (D059).
+    const nls_codepage *cp     = nls_codepage_find(777);
+    nls_utf8_stream     stream = {};
+    uint8_t             rest[sizeof(stream.bytes)];
+
+    EXPECT_EQ(encode(777, "\xC4\x85\xCC\x81!"), "\x89!");
+    EXPECT_EQ(encode(777, "a\xCC\xA8\xCC\x81"), "\x89");  // NFD
+    EXPECT_EQ(encode(777, "\xC4\x85\xCC\x80"), "\xDD");   // A mark it has not: none
+    EXPECT_EQ(encode(437, "\xC4\x85\xCC\x81"), "a");      // Nor any other code page
+    EXPECT_EQ(encode(777, "L\xCC\x83"), "\xA6");          // L with tilde
+    EXPECT_EQ(encode(777, "LM"), "LM");
+    EXPECT_EQ(encode(cp, &stream, "x\xC4\x85"), "x");  // It may go on
+    EXPECT_EQ(encode(cp, &stream, "\xCC"), "");
+    EXPECT_EQ(encode(cp, &stream, "\x81y"), "\x89y");
+    EXPECT_EQ(encode(cp, &stream, "\xC4\x85"), "");
+    EXPECT_EQ(encode(cp, &stream, " "), "\xDD ");  // It did not
+    EXPECT_EQ(encode(cp, &stream, "\xC4\x85"), "");
+    EXPECT_EQ(nls_console_flush(cp, nullptr, &stream, rest), 1u);  // Nor before a key is read
+    EXPECT_EQ(rest[0], 0xDD);
+    EXPECT_EQ(stream.count, 0);
+
+    // Typed, the byte gives the letter and its marks.
+    char out[NLS_CONSOLE_DECODE_MAX];
+
+    ASSERT_EQ(nls_console_decode(cp, 0x89, out), 4u);
+    EXPECT_EQ(std::string(out, 4), "\xC4\x85\xCC\x81");
 }
 
 TEST(Console, DecodeTypedBytes)

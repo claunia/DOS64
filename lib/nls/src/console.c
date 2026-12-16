@@ -387,7 +387,7 @@ static size_t code_page_text(const nls_codepage *codepage, nls_utf8_stream *stre
                              uint8_t *out)
 {
     size_t  kept = stream->count, total = kept + length, n = 0;
-    uint8_t first[4];
+    uint8_t first[sizeof(stream->bytes)];
 
     for(size_t k = 0; k < kept; k++) first[k] = stream->bytes[k];
 
@@ -419,27 +419,43 @@ static size_t code_page_text(const nls_codepage *codepage, nls_utf8_stream *stre
     return n;
 }
 
-size_t nls_console_encode(const nls_codepage *codepage, const nls_dbcs *dbcs, nls_utf8_stream *stream, const char *text,
-                          size_t length, uint8_t *out)
+/** Whether a byte of the code page stands for @p character with combining marks after it (D059). */
+static bool starts_sequence(const nls_codepage *codepage, uint32_t character)
 {
-    const uint8_t *in    = (const uint8_t *)text;
-    size_t         kept  = stream->count;
-    size_t         total = kept + length;
-    size_t         n     = 0;
+    if(!codepage) return false;
 
-    // The pairs of double-byte code pages often read as UTF-8 too, a sequence at a time, so there a write is UTF-8
-    // only when the whole of it is: otherwise it is code page text, as the text filters decide for files (D043).
-    if(nls_codepage_is_dbcs(codepage) && !all_utf8(stream, in, length))
-        return code_page_text(codepage, stream, in, length, out);
+    for(const uint16_t *entry = codepage->sequences; entry && entry[0]; entry += 2 + entry[1])
+        if(entry[2] == character) return true;
+
+    return false;
+}
+
+/** The text kept from the last write and the text written: the byte at @p k of both. */
+#define AT(k) ((k) < kept ? held[(k)] : in[(k) - kept])
+
+/**
+ * Shows the text kept from the last write and @p in. Unless @p final, a sequence cut short at the end, a lead byte
+ * without its trail byte, or a letter that may take combining marks from the next write, is kept for it.
+ */
+static size_t encode(const nls_codepage *codepage, const nls_dbcs *dbcs, nls_utf8_stream *stream, const uint8_t *in,
+                     size_t length, uint8_t *out, bool final)
+{
+    uint8_t held[sizeof(stream->bytes)];
+    size_t  kept  = stream->count;
+    size_t  total = kept + length;
+    size_t  n     = 0;
+
+    for(size_t k = 0; k < kept; k++) held[k] = stream->bytes[k];
 
     stream->count = 0;
 
     for(size_t i = 0; i < total;)
     {
-        uint8_t b    = i < kept ? stream->bytes[i] : in[i - kept];
-        size_t  need = nls_utf8_sequence_length(b);
+        uint8_t  b    = AT(i);
+        size_t   need = nls_utf8_sequence_length(b);
+        uint32_t character;
 
-        if(need == 1 && !nls_is_lead_byte(codepage, b))
+        if(need == 1 && !nls_is_lead_byte(codepage, b) && (b >= 0x80 || !starts_sequence(codepage, b)))
         {
             // ASCII, or a byte that starts no sequence: a code page byte.
             out[n++] = b;
@@ -453,12 +469,12 @@ size_t nls_console_encode(const nls_codepage *codepage, const nls_dbcs *dbcs, nl
 
         for(size_t k = 0; k < have; k++)
         {
-            sequence[k] = (char)(i + k < kept ? stream->bytes[i + k] : in[i + k - kept]);
+            sequence[k] = (char)AT(i + k);
 
             if(k && ((uint8_t)sequence[k] & 0xC0) != 0x80) whole = false;
         }
 
-        if(have < need && whole)
+        if(have < need && whole && !final)
         {
             // Cut short by the end of the write: kept for the next one.
             for(size_t k = 0; k < have; k++) stream->bytes[k] = (uint8_t)sequence[k];
@@ -467,9 +483,12 @@ size_t nls_console_encode(const nls_codepage *codepage, const nls_dbcs *dbcs, nl
             return n;
         }
 
-        uint32_t character;
+        // An ASCII letter that a byte stands for with marks after it.
+        bool letter = need == 1 && b < 0x80 && !nls_is_lead_byte(codepage, b);
 
-        if(have < need || need == 1 || !nls_utf8_decode(sequence, need, &character))
+        if(letter)
+            character = b;
+        else if(have < need || need == 1 || !nls_utf8_decode(sequence, need, &character))
         {
             out[n++] = b;
             i++;
@@ -479,13 +498,15 @@ size_t nls_console_encode(const nls_codepage *codepage, const nls_dbcs *dbcs, nl
             // A lead byte of code page text: its trail byte goes with it, which may come with the next write.
             if(i == total)
             {
+                if(final) continue;
+
                 n--;
                 stream->bytes[0] = b;
                 stream->count    = 1;
                 return n;
             }
 
-            uint8_t trail = i < kept ? stream->bytes[i] : in[i - kept];
+            uint8_t trail = AT(i);
 
             if(trail_byte(trail))
             {
@@ -494,6 +515,55 @@ size_t nls_console_encode(const nls_codepage *codepage, const nls_dbcs *dbcs, nl
             }
 
             continue;
+        }
+
+        if(codepage && codepage->sequences && starts_sequence(codepage, character))
+        {
+            // A letter and the combining marks after it, which one byte may stand for.
+            uint32_t characters[NLS_SEQUENCE_MAX] = {character};
+            size_t   ends[NLS_SEQUENCE_MAX]       = {i + need};
+            size_t   count = 1, at = i + need;
+            bool     more = false;
+
+            while(count < NLS_SEQUENCE_MAX)
+            {
+                size_t next = at < total ? nls_utf8_sequence_length(AT(at)) : 0;
+                char   mark[4];
+
+                if(at == total || at + next > total)
+                {
+                    more = true;
+                    break;
+                }
+
+                for(size_t k = 0; k < next; k++) mark[k] = (char)AT(at + k);
+
+                if(next == 1 || !nls_utf8_decode(mark, next, &characters[count]) ||
+                   !nls_is_combining(characters[count]))
+                    break;
+
+                at += next;
+                ends[count++] = at;
+            }
+
+            if(more && !final && total - i <= sizeof(stream->bytes))
+            {
+                // More marks may come with the next write: the letter waits for them.
+                for(size_t k = i; k < total; k++) stream->bytes[k - i] = AT(k);
+
+                stream->count = (uint8_t)(total - i);
+                return n;
+            }
+
+            uint8_t byte;
+            size_t  taken = count > 1 ? nls_characters_to_byte(codepage, characters, count, &byte) : 0;
+
+            if(taken > 1)
+            {
+                out[n++] = byte;
+                i        = ends[taken - 1];
+                continue;
+            }
         }
 
         uint8_t bytes[2];
@@ -507,15 +577,23 @@ size_t nls_console_encode(const nls_codepage *codepage, const nls_dbcs *dbcs, nl
     return n;
 }
 
-size_t nls_console_flush(nls_utf8_stream *stream, uint8_t *out)
+#undef AT
+
+size_t nls_console_encode(const nls_codepage *codepage, const nls_dbcs *dbcs, nls_utf8_stream *stream, const char *text,
+                          size_t length, uint8_t *out)
 {
-    size_t n = stream->count;
+    const uint8_t *in = (const uint8_t *)text;
 
-    for(size_t i = 0; i < n; i++) out[i] = stream->bytes[i];
+    // The pairs of double-byte code pages often read as UTF-8 too, a sequence at a time, so there a write is UTF-8
+    // only when the whole of it is: otherwise it is code page text, as the text filters decide for files (D043).
+    if(nls_codepage_is_dbcs(codepage) && !all_utf8(stream, in, length))
+        return code_page_text(codepage, stream, in, length, out);
 
-    stream->count = 0;
-    return n;
+    return encode(codepage, dbcs, stream, in, length, out, false);
 }
+
+size_t nls_console_flush(const nls_codepage *codepage, const nls_dbcs *dbcs, nls_utf8_stream *stream, uint8_t *out)
+{ return encode(codepage, dbcs, stream, NULL, 0, out, true); }
 
 size_t nls_console_decode_pair(const nls_codepage *codepage, const nls_dbcs *dbcs, uint8_t lead, uint8_t trail,
                                char *out)
@@ -542,7 +620,10 @@ size_t nls_console_decode(const nls_codepage *codepage, uint8_t byte, char *out)
         return 1;
     }
 
-    size_t n = nls_utf8_encode(nls_byte_to_unicode(codepage, byte), out);
+    uint32_t characters[NLS_SEQUENCE_MAX];
+    size_t   count = nls_byte_to_characters(codepage, byte, characters), n = 0;
+
+    for(size_t i = 0; i < count; i++) n += nls_utf8_encode(characters[i], out + n);
 
     if(n) return n;
 

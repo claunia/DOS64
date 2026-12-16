@@ -43,10 +43,10 @@ static char          template_line[LINE_MAX];
 static size_t        template_length;
 static int           pending_scan = -1;  ///< Scan code to return after a key without a character.
 
-static const nls_codepage *codepage;             ///< The active code page, NULL for 437 before NLS starts.
-static bool                program_utf8 = true;  ///< The running program reads and writes UTF-8.
-static nls_utf8_stream     output;               ///< A UTF-8 sequence that the last write cut short.
-static char                typed[4];             ///< The rest of a typed character's UTF-8, for the next reads.
+static const nls_codepage *codepage;                       ///< The active code page, NULL for 437 before NLS starts.
+static bool                program_utf8 = true;            ///< The running program reads and writes UTF-8.
+static nls_utf8_stream     output;                         ///< A UTF-8 sequence that the last write cut short.
+static char                typed[NLS_CONSOLE_DECODE_MAX];  ///< A typed character's UTF-8, for the next reads.
 static size_t              typed_count, typed_at;
 
 static void on_break(void) { break_pending = true; }
@@ -248,7 +248,7 @@ void con_write_text(const char *data, size_t length)
 void con_flush_text(void)
 {
     uint8_t rest[sizeof(output.bytes)];
-    size_t  n = nls_console_flush(&output, rest);
+    size_t  n = nls_console_flush(active_codepage(), NULL, &output, rest);
 
     if(n) con_write((const char *)rest, n);
 }
@@ -366,7 +366,7 @@ static size_t last_char(const char *line, size_t length)
 /** Bytes a code page character of @p size bytes takes in the line given: its UTF-8 for a program that reads UTF-8. */
 static size_t cost(const char *character, size_t size, bool utf8)
 {
-    char bytes[4];
+    char bytes[NLS_CONSOLE_DECODE_MAX];
 
     if(!utf8) return size;
 

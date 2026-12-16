@@ -231,8 +231,8 @@ std::string shown(uint16_t number, const nls_dbcs *dbcs, std::initializer_list<s
         out.append((const char *)bytes, n);
     }
 
-    uint8_t rest[4];
-    size_t  n = nls_console_flush(&stream, rest);
+    uint8_t rest[sizeof(stream.bytes)];
+    size_t  n = nls_console_flush(codepage, dbcs, &stream, rest);
 
     return out + std::string((const char *)rest, n);
 }
