@@ -26,9 +26,10 @@
  *   mkimage floppy --output <file> --root <dir> [--label <name>]
  *   mkimage iso    --output <file> --root <dir> [--label <name>]
  *
- * disk writes an MBR with one FAT partition starting at 1 MiB, of type EFI System (0xEF) unless --type is given. An
- * exFAT disk, which firmware cannot read, gets two: an 8 MiB EFI System Partition holding the EFI directory, from
- * which the loader starts, then the exFAT partition (type 0x07) holding everything. floppy writes a 1.44 MB FAT12 image
+ * disk writes an MBR with two partitions: the system, starting at 1 MiB and holding everything, of the FAT type its
+ * filesystem has unless --type is given, then at the end of the disk an 8 MiB EFI System Partition holding the EFI
+ * directory, from which the firmware starts the loader (D039). An exFAT disk, which firmware cannot read, has its EFI
+ * System Partition first and the exFAT partition (type 0x07) after it. floppy writes a 1.44 MB FAT12 image
  * without a partition table. iso writes an ISO9660 image with Joliet and Rock Ridge names and an El Torito EFI boot
  * image holding the EFI directory of the root.
  *
@@ -308,7 +309,7 @@ static bool write_mbr(int fd, const partition *partitions, int count)
     {
         uint8_t *entry = mbr + 446 + 16 * i;
 
-        entry[0] = i == 0 ? 0x80 : 0;  // Active, so legacy tools treat it as the system partition.
+        entry[0] = partitions[i].type != 0xEF ? 0x80 : 0;  // Active, so legacy tools treat it as the system partition.
         entry[1] = 0xFE;
         entry[2] = 0xFF;
         entry[3] = 0xFF;
@@ -343,14 +344,38 @@ static bool format(const fs_device *device, const char *fs, const char *label, u
     return check(fs_fat_format(device, &o), "cannot format", NULL);
 }
 
+/** The MBR type of the FAT volume formatted at @p offset, from its boot sector. */
+static uint8_t fat_type(int fd, uint64_t offset, uint64_t size)
+{
+    uint8_t sector[SECTOR_SIZE];
+
+    if(pread(fd, sector, sizeof(sector), (off_t)offset) != (ssize_t)sizeof(sector)) return 0x06;
+
+    if(!memcmp(sector + 82, "FAT32", 5)) return 0x0C;
+    if(!memcmp(sector + 54, "FAT12", 5)) return 0x01;
+
+    return size < 32u << 20 ? 0x04 : 0x06;
+}
+
+/** Writes the EFI System Partition at @p start: the EFI directory alone. */
+static bool make_esp(int fd, const options *opt, uint64_t start)
+{
+    char       efi_dir[4096];
+    image_part esp    = {fd, start};
+    fs_device  device = part_device(&esp, ESP_SIZE);
+
+    snprintf(efi_dir, sizeof(efi_dir), "%s/EFI", opt->root);
+    return format(&device, NULL, "EFI", start / SECTOR_SIZE) && fill(&device, efi_dir, "EFI");
+}
+
 static int make_disk(const options *opt)
 {
     unsigned size  = opt->size_mib ? opt->size_mib : 64;
     bool     exfat = opt->fs && !strcmp(opt->fs, "exfat");
 
-    if(size < (exfat ? 10u : 2u))
+    if(size < 10u)
     {
-        fprintf(stderr, "mkimage: the disk must be at least %u MiB\n", exfat ? 10u : 2u);
+        fprintf(stderr, "mkimage: the disk must be at least 10 MiB\n");
         return 1;
     }
 
@@ -359,30 +384,27 @@ static int make_disk(const options *opt)
 
     if(fd < 0) return 1;
 
-    partition parts[2];
-    int       count = 0;
-    bool      ok    = true;
+    // exFAT: the EFI System Partition first, then the system. FAT: the system first, the EFI System Partition last.
+    uint64_t  esp_start = exfat ? PARTITION_OFFSET : bytes - ESP_SIZE;
+    uint64_t  start     = exfat ? PARTITION_OFFSET + ESP_SIZE : PARTITION_OFFSET;
+    uint64_t  length    = exfat ? bytes - start : bytes - ESP_SIZE - start;
+    partition esp       = {esp_start, ESP_SIZE, 0xEF};
 
-    // The EFI System Partition of an exFAT disk: just the EFI directory, for the firmware to start the loader from.
-    if(exfat)
-    {
-        char       efi_dir[4096];
-        image_part esp    = {fd, PARTITION_OFFSET};
-        fs_device  device = part_device(&esp, ESP_SIZE);
-
-        snprintf(efi_dir, sizeof(efi_dir), "%s/EFI", opt->root);
-        parts[count++] = (partition){PARTITION_OFFSET, ESP_SIZE, 0xEF};
-        ok             = format(&device, NULL, "EFI", PARTITION_OFFSET / SECTOR_SIZE) && fill(&device, efi_dir, "EFI");
-    }
-
-    uint64_t   start  = PARTITION_OFFSET + (exfat ? ESP_SIZE : 0);
     image_part data   = {fd, start};
-    fs_device  device = part_device(&data, bytes - start);
+    fs_device  device = part_device(&data, length);
+    bool       ok     = make_esp(fd, opt, esp_start) && format(&device, opt->fs, opt->label, start / SECTOR_SIZE) &&
+                        fill(&device, opt->root, NULL);
 
-    parts[count++] = (partition){start, bytes - start, (uint8_t)(opt->type >= 0 ? opt->type : exfat ? 0x07 : 0xEF)};
-    ok             = ok && write_mbr(fd, parts, count) && format(&device, opt->fs, opt->label, start / SECTOR_SIZE) &&
-                     fill(&device, opt->root, NULL);
-    ok             = close(fd) == 0 && ok;
+    partition system = {start, length,
+                        (uint8_t)(opt->type >= 0 ? opt->type
+                                  : exfat        ? 0x07
+                                                 : fat_type(fd, start, length))};
+    partition parts[2];
+
+    parts[0] = exfat ? esp : system;
+    parts[1] = exfat ? system : esp;
+    ok       = ok && write_mbr(fd, parts, 2);
+    ok       = close(fd) == 0 && ok;
 
     return ok ? 0 : 1;
 }
