@@ -182,6 +182,9 @@ extern "C"
 /** (dos64_config_info *): what CONFIG.SYS set. */
 #define DOS64_SYS_CONFIG_INFO 0x0818
 
+/** (path, arguments or NULL): loads a driver into the kernel, as DEVICE= does. DEVLOAD uses it. */
+#define DOS64_SYS_LOAD_DRIVER 0x0819
+
 /** (): restarts the computer. */
 #define DOS64_SYS_REBOOT 0x0820
 

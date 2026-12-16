@@ -332,11 +332,37 @@ static const char_device devices[] = {
 };
 // clang-format on
 
+#define ADDED_MAX 32
+
+static const char_device *added[ADDED_MAX];
+static unsigned           added_count;
+
+bool chardev_add(const char_device *device)
+{
+    if(added_count == ADDED_MAX) return false;
+
+    added[added_count++] = device;
+
+    return true;
+}
+
+bool chardev_is_added(const char *name)
+{
+    for(unsigned i = 0; i < added_count; i++)
+        if(!base_strcasecmp(added[i]->name, name)) return true;
+
+    return false;
+}
+
 const char_device *chardev_find(const char *name)
 {
     size_t length = base_strlen(name);
 
     if(length && name[length - 1] == ':') length--;
+
+    // The latest first, as DOS's device chain had them.
+    for(unsigned i = added_count; i-- > 0;)
+        if(base_strlen(added[i]->name) == length && !base_strncasecmp(added[i]->name, name, length)) return added[i];
 
     for(size_t i = 0; i < sizeof(devices) / sizeof(devices[0]); i++)
         if(base_strlen(devices[i].name) == length && !base_strncasecmp(devices[i].name, name, length))

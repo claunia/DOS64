@@ -43,6 +43,7 @@
 #ifdef DOS64_DEBUG_MONITOR
 #include "core/monitor.h"
 #endif
+#include "core/drivers.h"
 #include "core/power.h"
 #include "core/session.h"
 #include "core/startup.h"
@@ -122,6 +123,7 @@ __attribute__((ms_abi)) _Noreturn void kernel_entry(dos64_boot_info *info)
     process_init();
     exec_init();
     modules_init();
+    drivers_init();
     handles_init();
     files_init();
     dirs_init();

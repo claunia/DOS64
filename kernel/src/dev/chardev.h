@@ -42,9 +42,17 @@ typedef struct char_device
     int64_t (*write)(const struct char_device *device, const void *buffer, size_t length);
 
     bool (*input_ready)(const struct char_device *device);
+
+    const void *driver;  ///< A loaded driver's device this one stands for, or NULL.
 } char_device;
 
 /** Finds a device by name, without regard to case; "CON" and "CON:" are the same. NULL when there is none. */
 const char_device *chardev_find(const char *name);
+
+/** Adds a device, found before the built-in ones and those added earlier of the same name. False when full. */
+bool chardev_add(const char_device *device);
+
+/** Whether a name, without a colon, is that of an added device. */
+bool chardev_is_added(const char *name);
 
 #endif  // DOS64_KERNEL_DEV_CHARDEV_H

@@ -1,0 +1,402 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * This file is part of DOS64.
+ * Copyright (c) 2026 Natalia Portillo.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+/**
+ * @file drivers.c
+ * @brief Loadable drivers: the functions DOS64.SYS exports to them, and loading them.
+ *
+ * A driver is laid out in the driver area of the kernel's address space, relocated, bound to DOS64.SYS's exports, given
+ * the protection each section asks for, and started at DriverEntry in ring 0. Its devices are wrapped in the kernel's
+ * own structures, so that drivers see only <dos64/driver.h>, which can stay stable while the kernel changes.
+ */
+
+#include <base/format.h>
+#include <base/string.h>
+#include <dos64/driver.h>
+#include <fs/path.h>
+#include <pe/pe.h>
+
+#include "block/block.h"
+#include "core/drivers.h"
+#include "core/kernel.h"
+#include "core/log.h"
+#include "core/syscall.h"
+#include "dev/chardev.h"
+#include "dev/timer.h"
+#include "fs/drives.h"
+#include "fs/vfs.h"
+#include "mm/kheap.h"
+#include "mm/pmm.h"
+#include "mm/vmm.h"
+#include "proc/syscalls.h"
+
+#define DRIVER_AREA_BASE 0xFFFFFFFFA0000000ULL
+#define DRIVER_AREA_SIZE (512ULL << 20)
+#define DRIVER_MAX_BYTES (64ULL << 20)
+#define PATH_BYTES       260
+#define ARGUMENTS_BYTES  256
+
+#define SECTION_HEADER_SIZE 40
+#define SECTION_EXECUTE     0x20000000U
+#define SECTION_WRITE       0x80000000U
+
+extern const uint8_t __ImageBase[];
+
+static uint64_t area_next = DRIVER_AREA_BASE;
+
+// ----- What DOS64.SYS exports -----
+
+// The compiler calls memcpy, memmove, memset and memcmp by itself, and the C library's versions use the vector
+// registers, which ring 0 code must leave alone: drivers get the kernel's, which lib/base defines.
+__asm__(".section .drectve,\"yn\"\n"
+        ".ascii \" -export:memcpy -export:memmove -export:memset -export:memcmp\"\n"
+        ".text");
+
+DOS64_KERNEL_API void dos64k_log(const char *format, ...)
+{
+    char    text[256];
+    va_list arguments;
+
+    va_start(arguments, format);
+    base_vsnprintf(text, sizeof(text), format, arguments);
+    va_end(arguments);
+
+    klog("driver", "%s", text);
+}
+
+DOS64_KERNEL_API void *dos64k_alloc(size_t bytes) { return kzalloc(bytes); }
+
+DOS64_KERNEL_API void dos64k_free(void *block) { kfree(block); }
+
+DOS64_KERNEL_API uint64_t dos64k_ticks(void) { return timer_ticks(); }
+
+DOS64_KERNEL_API void dos64k_sleep(uint64_t milliseconds) { timer_sleep(milliseconds); }
+
+DOS64_KERNEL_API void *dos64k_map_device(uint64_t physical, uint64_t bytes)
+{ return vmm_map_device(physical, bytes, VMM_WRITE | VMM_UNCACHED); }
+
+static int64_t char_read(const char_device *self, void *buffer, size_t length)
+{
+    const dos64_char_device *d = self->driver;
+
+    return d->read ? d->read(d->context, buffer, length) : 0;
+}
+
+static int64_t char_write(const char_device *self, const void *buffer, size_t length)
+{
+    const dos64_char_device *d = self->driver;
+
+    return d->write ? d->write(d->context, buffer, length) : (int64_t)length;
+}
+
+static bool char_ready(const char_device *self)
+{
+    const dos64_char_device *d = self->driver;
+
+    return !d->input_ready || d->input_ready(d->context);
+}
+
+DOS64_KERNEL_API int dos64k_add_char_device(const dos64_char_device *device)
+{
+    if(!device || !device->name || !device->name[0] || base_strlen(device->name) > 8) return -DOS64_E_INVALID_PARAMETER;
+
+    char_device *wrapper = kzalloc(sizeof(*wrapper));
+
+    if(!wrapper) return -DOS64_E_NO_MEMORY;
+
+    wrapper->name        = device->name;
+    wrapper->info        = DOS64_DEVICE_CHAR;
+    wrapper->read        = char_read;
+    wrapper->write       = char_write;
+    wrapper->input_ready = char_ready;
+    wrapper->driver      = device;
+
+    if(!chardev_add(wrapper))
+    {
+        kfree(wrapper);
+        return -DOS64_E_TOO_MANY_OPEN;
+    }
+
+    klog("driver", "character device %s", device->name);
+
+    return 0;
+}
+
+static block_status from_driver(int result) { return result >= 0 ? BLOCK_OK : BLOCK_ERROR; }
+
+static block_status block_submit_driver(block_device *device, const block_request *request)
+{
+    const dos64_block_device *d = device->driver;
+
+    switch(request->operation)
+    {
+        case BLOCK_READ:
+            return from_driver(d->read(d->context, request->sector, request->count, request->buffer));
+        case BLOCK_WRITE:
+            if(d->read_only || !d->write) return BLOCK_WRITE_PROTECTED;
+
+            return from_driver(d->write(d->context, request->sector, request->count, request->buffer));
+        default:
+            return BLOCK_OK;
+    }
+}
+
+static const block_operations driver_block_operations = {block_submit_driver, NULL};
+
+DOS64_KERNEL_API int dos64k_add_block_device(const dos64_block_device *device)
+{
+    if(!device || !device->read || !device->sector_size || !device->sectors || !device->name)
+        return -DOS64_E_INVALID_PARAMETER;
+
+    block_device *wrapper = kzalloc(sizeof(*wrapper));
+
+    if(!wrapper) return -DOS64_E_NO_MEMORY;
+
+    base_snprintf(wrapper->name, sizeof(wrapper->name), "%s", device->name);
+    wrapper->kind          = device->removable ? BLOCK_FLOPPY : BLOCK_RAM;
+    wrapper->sector_size   = device->sector_size;
+    wrapper->sectors       = device->sectors;
+    wrapper->removable     = device->removable;
+    wrapper->read_only     = device->read_only;
+    wrapper->media_present = true;
+    wrapper->operations    = &driver_block_operations;
+    wrapper->driver        = (void *)device;
+
+    if(!block_register(wrapper))
+    {
+        kfree(wrapper);
+        return -DOS64_E_TOO_MANY_OPEN;
+    }
+
+    int letter = drives_add(device->removable ? DRIVE_FLOPPY : DRIVE_RAM, wrapper);
+
+    if(letter < 0 || letter >= drive_last())
+    {
+        klog("driver", "no drive letter left for %s", device->name);
+        return -DOS64_E_INVALID_DRIVE;
+    }
+
+    klog("driver", "block device %s is %c:", device->name, 'A' + letter);
+
+    return letter;
+}
+
+// ----- Loading -----
+
+/** Fills a pe_image with what is needed to look up the kernel's own exports. */
+static void kernel_image(pe_image *image)
+{
+    const uint8_t *pe          = __ImageBase + *(const uint32_t *)(__ImageBase + 0x3C);
+    const uint8_t *opt         = pe + 24;
+    uint32_t       directories = *(const uint32_t *)(opt + 108);
+
+    base_memset(image, 0, sizeof(*image));
+    image->image_size = *(const uint32_t *)(opt + 56);
+
+    for(uint32_t i = 0; i < directories && i < PE_DIRECTORIES; i++)
+    {
+        image->directory_rva[i]  = *(const uint32_t *)(opt + 112 + i * 8);
+        image->directory_size[i] = *(const uint32_t *)(opt + 112 + i * 8 + 4);
+    }
+}
+
+/** Binds the driver's imports, which may only name DOS64.SYS. */
+static int64_t bind(const pe_image *image, uint8_t *memory, const char *path)
+{
+    pe_image         kernel;
+    pe_import_module module;
+    pe_status        status;
+
+    kernel_image(&kernel);
+
+    for(uint32_t i = 0; (status = pe_import_module_at(image, memory, i, &module)) == PE_OK; i++)
+    {
+        if(base_strcasecmp(module.dll, "DOS64.SYS"))
+        {
+            klog("driver", "%s imports from %s, which drivers cannot", path, module.dll);
+            return -DOS64_E_BAD_FORMAT;
+        }
+
+        pe_import import;
+
+        for(uint32_t j = 0; (status = pe_import_at(image, memory, &module, j, &import)) == PE_OK; j++)
+        {
+            uint32_t    rva;
+            const char *forwarder;
+
+            if(pe_find_export(&kernel, __ImageBase, import.name, import.hint, import.ordinal, &rva, &forwarder) !=
+                   PE_OK ||
+               forwarder)
+            {
+                klog("driver", "%s needs %s, which DOS64.SYS does not export", path, import.name ? import.name : "?");
+                return -DOS64_E_PROC_NOT_FOUND;
+            }
+
+            *(uint64_t *)(memory + import.slot_rva) = (uint64_t)(__ImageBase + rva);
+        }
+
+        if(status != PE_END) break;
+    }
+
+    return status == PE_END ? 0 : -DOS64_E_BAD_FORMAT;
+}
+
+/** Gives each section of a loaded driver its protection: code not writable, data not executable. */
+static void protect(const pe_image *image, uint64_t base, uint64_t pages)
+{
+    vmm_protect(base, pages, 0);
+
+    for(uint16_t i = 0; i < image->section_count; i++)
+    {
+        const uint8_t *s               = image->file + image->section_table + (size_t)i * SECTION_HEADER_SIZE;
+        uint32_t       virtual_size    = *(const uint32_t *)(s + 8);
+        uint32_t       rva             = *(const uint32_t *)(s + 12);
+        uint32_t       characteristics = *(const uint32_t *)(s + 36);
+        uint64_t       first = rva / PAGE_SIZE, last = (rva + (uint64_t)virtual_size + PAGE_SIZE - 1) / PAGE_SIZE;
+        unsigned       flags = characteristics & SECTION_WRITE     ? VMM_WRITE
+                               : characteristics & SECTION_EXECUTE ? VMM_EXECUTE
+                                                                   : 0;
+
+        if(virtual_size && last > first && last <= pages) vmm_protect(base + first * PAGE_SIZE, last - first, flags);
+    }
+}
+
+int64_t driver_load(const char *path, const char *arguments)
+{
+    fs_volume *volume;
+    fs_entry   entry;
+    fs_status  found = vfs_lookup(path, &volume, &entry);
+
+    if(found != FS_OK) return syscall_fs_error(found);
+    if(entry.size < 64 || entry.size > DRIVER_MAX_BYTES) return -DOS64_E_BAD_FORMAT;
+
+    uint8_t *file = kmalloc((size_t)entry.size);
+    size_t   done = 0;
+
+    if(!file) return -DOS64_E_NO_MEMORY;
+
+    if(vfs_read_file(path, file, (size_t)entry.size, &done) != FS_OK || done != entry.size)
+    {
+        kfree(file);
+        return -DOS64_E_READ_FAULT;
+    }
+
+    pe_image image;
+    int64_t  result = -DOS64_E_BAD_FORMAT;
+
+    // Drivers are linked for the native subsystem; programs and DLLs, which would run in ring 0 here, are not.
+    if(pe_parse(&image, file, done) != PE_OK || !image.entry_rva || image.subsystem != PE_SUBSYSTEM_NATIVE)
+    {
+        klog("driver", "%s is not a DOS64 driver", path);
+        kfree(file);
+        return result;
+    }
+
+    uint64_t pages    = (image.image_size + PAGE_SIZE - 1) / PAGE_SIZE;
+    uint64_t physical = pmm_alloc(pages);
+    uint64_t base     = area_next;
+
+    if(!physical || base + pages * PAGE_SIZE > DRIVER_AREA_BASE + DRIVER_AREA_SIZE ||
+       !vmm_map(base, physical, pages, VMM_WRITE))
+    {
+        if(physical) pmm_free(physical, pages);
+
+        kfree(file);
+        return -DOS64_E_NO_MEMORY;
+    }
+
+    uint8_t  *memory = (uint8_t *)base;
+    pe_status laid   = pe_load(&image, memory, pages * PAGE_SIZE);
+
+    if(laid == PE_OK) laid = pe_relocate(&image, memory, base);
+
+    result = laid == PE_OK ? bind(&image, memory, path) : -DOS64_E_BAD_FORMAT;
+
+    if(result == 0)
+    {
+        protect(&image, base, pages);
+
+        static char              saved_path[PATH_BYTES];
+        static char              saved_arguments[ARGUMENTS_BYTES];
+        static dos64_driver_info info;
+
+        // Copies the driver may keep: they stay until the next driver loads.
+        base_snprintf(saved_path, sizeof(saved_path), "%s", path);
+        base_snprintf(saved_arguments, sizeof(saved_arguments), "%s", arguments ? arguments : "");
+        info = (dos64_driver_info){sizeof(info), DOS64_DRIVER_ABI, saved_path, saved_arguments};
+
+        int (*entry_point)(const dos64_driver_info *) = (int (*)(const dos64_driver_info *))(base + image.entry_rva);
+
+        klog("driver", "%s at %p", path, (void *)base);
+        result = entry_point(&info);
+    }
+
+    kfree(file);
+
+    if(result != 0)
+    {
+        klog("driver", "%s did not load (%d)", path, (int)result);
+        vmm_unmap(base, pages);
+        pmm_free(physical, pages);
+        return result;
+    }
+
+    area_next = base + (pages + 1) * PAGE_SIZE;  // A guard page between drivers.
+
+    return 0;
+}
+
+static int64_t sys_load_driver(syscall_frame *frame)
+{
+    char   *path      = kmalloc(PATH_BYTES);
+    char   *arguments = kmalloc(ARGUMENTS_BYTES);
+    int64_t result    = path && arguments ? 0 : SYSCALL_ERROR(DOS64_E_NO_MEMORY);
+
+    if(result == 0) result = user_string(path, (const char *)SYSCALL_ARG0(frame), PATH_BYTES);
+
+    if(result >= 0)
+    {
+        if(SYSCALL_ARG1(frame))
+            result = user_string(arguments, (const char *)SYSCALL_ARG1(frame), ARGUMENTS_BYTES);
+        else
+            arguments[0] = '\0';
+    }
+
+    if(result >= 0)
+    {
+        char canonical[PATH_BYTES];
+        int  drive;
+
+        fs_status resolved = vfs_resolve(path, &drive, canonical, sizeof(canonical));
+
+        result = resolved == FS_OK ? driver_load(canonical, arguments) : syscall_fs_error(resolved);
+    }
+
+    kfree(path);
+    kfree(arguments);
+
+    return result;
+}
+
+void drivers_init(void)
+{
+    syscall_register(DOS64_SYS_LOAD_DRIVER, sys_load_driver);
+
+    // Devices drivers add are names in every directory, as DOS's own are.
+    fs_path_set_device_check(chardev_is_added);
+}

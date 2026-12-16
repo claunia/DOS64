@@ -213,9 +213,11 @@ A 64-bit program cannot simply patch an interrupt vector, so TSRs use a hook API
 - **Block devices:** disks and partitions, exposing a sector read/write interface to the block layer.
 - **Built-in drivers:** the drivers needed to boot are linked into `DOS64.SYS`: framebuffer console, PS/2, AHCI and
   ATAPI, PCI, the timer, and later xHCI and NVMe.
-- **Loadable drivers:** PE32+ images with the `.SYS` extension, loaded by `DEVICE=` in `CONFIG.SYS`.
-  - The entry point is `DriverEntry(const DriverServices *)`.
-  - They import kernel functions from `DOS64.SYS`, through the import library `dos64krnl.lib` in the SDK.
+- **Loadable drivers:** PE32+ images with the `.SYS` extension, loaded by `DEVICE=` in `CONFIG.SYS` or by `DEVLOAD`
+  (decision D031).
+  - The entry point is `int DriverEntry(const dos64_driver_info *)`, which gets the driver's path and arguments.
+  - They import kernel functions from `DOS64.SYS`, through the import library `dos64krnl.lib` in the SDK, and add
+    character and block devices; `<dos64/driver.h>` is their whole interface.
 
 ## 5. Console, video and input
 
@@ -682,3 +684,16 @@ the module holding its address (`DOS64_SYS_FIND_MODULE`) and reading that image'
 libc++abi and libc++ are built for LLVM libc, statically, without threads, the file system, a random device, time zones
 or wide characters, which the C library does not offer yet; libc++abi takes the 64-bit exception layout, as `long` is
 32 bits wide.
+
+### D031: Drivers see a small interface of their own
+
+2026-12-16. Loadable drivers do not use the kernel's internal structures. `<dos64/driver.h>` declares what `DOS64.SYS`
+exports to them (logging, memory, time, device memory, and adding character and block devices, plus `memcpy`,
+`memmove`, `memset` and `memcmp`, which the compiler calls) and the structures they fill in; the kernel wraps their
+devices in its own, so that the kernel may change while drivers keep working. A driver is a PE32+ image for the
+native subsystem, which the SDK makes of a CMake `MODULE` library; the kernel refuses any other image, as a program
+would run in ring 0. It is laid out in the driver area at `0xFFFFFFFFA0000000`, bound to the kernel's exports, given
+each section's protection and started at `DriverEntry`, which can refuse to stay. Drivers are compiled without the
+vector registers and get no C library, as both would disturb the program the kernel serves. Devices a driver adds come
+before the built-in ones of the same name, as DOS's device chain had it, and block devices take the next free drive
+letters.

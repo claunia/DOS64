@@ -46,6 +46,7 @@ dos64_add_kernel_image(kernel
     src/core/power.c
     src/core/session.c
     src/core/startup.c
+    src/core/drivers.c
     src/core/syscall.c
     src/core/work.c
     src/dev/chardev.c
@@ -99,6 +100,11 @@ foreach(height 16 8)
 endforeach()
 
 target_include_directories(kernel PRIVATE src include "${PROJECT_SOURCE_DIR}/boot/include")
+
+# The functions <dos64/driver.h> declares are exported, and dos64krnl.lib lets drivers import them.
+target_compile_definitions(kernel PRIVATE DOS64_KERNEL_BUILD=1)
+set(DOS64_KERNEL_IMPORT_LIBRARY "${CMAKE_CURRENT_BINARY_DIR}/dos64krnl.lib" CACHE INTERNAL "")
+target_link_options(kernel PRIVATE "LINKER:--out-implib,${DOS64_KERNEL_IMPORT_LIBRARY}")
 target_link_libraries(kernel PRIVATE dos64_base dos64_cache dos64_config dos64_kbd dos64_fs dos64_mm dos64_part
                                      dos64_pe)
 
