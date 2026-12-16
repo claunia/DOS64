@@ -184,6 +184,14 @@ int64_t dos64_get_drive_info(int drive, dos64_drive_info *info)
 int64_t dos64_set_label(int drive, const char *label)
 { return dos64_syscall(DOS64_SYS_SET_LABEL, (uint64_t)(drive), (uint64_t)(label), 0, 0, 0, 0); }
 
+int64_t dos64_subst(int drive, const char *path)
+{ return dos64_syscall(DOS64_SYS_SUBST, (uint64_t)(drive), (uint64_t)(path), 0, 0, 0, 0); }
+
+int64_t dos64_unsubst(int drive) { return dos64_syscall(DOS64_SYS_UNSUBST, (uint64_t)(drive), 0, 0, 0, 0, 0); }
+
+int64_t dos64_subst_path(int drive, char *buffer, size_t size)
+{ return dos64_syscall(DOS64_SYS_SUBST_PATH, (uint64_t)(drive), (uint64_t)(buffer), (uint64_t)(size), 0, 0, 0); }
+
 int64_t dos64_uefi_get_variable(const char *name, const dos64_guid *vendor, uint32_t *attributes, void *buffer,
                                 size_t size)
 {

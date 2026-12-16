@@ -244,6 +244,22 @@ extern "C"
 #define DOS64_SYS_DRIVE_INFO 0x0702  ///< (drive, 0 for the current one, 1 for A:; dos64_drive_info *)
 #define DOS64_SYS_SET_LABEL  0x0703  ///< (drive, label)
 
+/**
+ * (drive, 1 for A:; path): makes the drive a SUBST drive for a directory of another drive, as SUBST does; a path on a
+ * SUBST drive means the directory on its host. DOS64_E_INVALID_DRIVE when the letter is past LASTDRIVE or already in
+ * use, DOS64_E_PATH_NOT_FOUND when the directory does not exist.
+ */
+#define DOS64_SYS_SUBST 0x0780
+
+/** (drive, 1 for A:): ends a SUBST drive. DOS64_E_INVALID_DRIVE when it is not one, or is the current drive. */
+#define DOS64_SYS_UNSUBST 0x0781
+
+/**
+ * (drive, 1 for A:; buffer, size): the directory a SUBST drive stands for, as "C:\\DIR". DOS64_E_INVALID_DRIVE when
+ * the drive is not a SUBST drive.
+ */
+#define DOS64_SYS_SUBST_PATH 0x0782
+
     // Group 0x08: system.
 
 /** (): DOS64's version; RDX gets the DOS version programs see, 7.10. */
@@ -602,8 +618,12 @@ extern "C"
         uint32_t cluster_size;
         uint64_t clusters;
         uint64_t free_clusters;
-        uint8_t  kind;  ///< DOS64_DRIVE_*.
+        uint8_t  kind;   ///< DOS64_DRIVE_*.
+        uint8_t  flags;  ///< DOS64_DRIVE_FLAG_*.
     } dos64_drive_info;
+
+/** The drive is a directory of another drive (SUBST): its volume's information is its host's. */
+#define DOS64_DRIVE_FLAG_SUBST 0x01
 
 #define DOS64_DRIVE_FLOPPY 1
 #define DOS64_DRIVE_FIXED  2

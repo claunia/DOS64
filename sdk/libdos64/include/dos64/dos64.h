@@ -194,6 +194,12 @@ extern "C"
     int64_t        dos64_get_drive_info(int drive, dos64_drive_info *info);
     /** Sets a volume label. */
     int64_t        dos64_set_label(int drive, const char *label);
+    /** Makes a drive (1 for A:) a SUBST drive for the directory @p path. */
+    int64_t        dos64_subst(int drive, const char *path);
+    /** Ends a SUBST drive (1 for A:). */
+    int64_t        dos64_unsubst(int drive);
+    /** The directory a SUBST drive (1 for A:) stands for, as "C:\\DIR". */
+    int64_t        dos64_subst_path(int drive, char *buffer, size_t size);
     /** Reads a UEFI variable; returns its size. */
     int64_t dos64_uefi_get_variable(const char *name, const dos64_guid *vendor, uint32_t *attributes, void *buffer,
                                     size_t size);

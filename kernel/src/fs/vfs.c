@@ -105,6 +105,9 @@ fs_status vfs_volume(int index, fs_volume **volume)
 
     if(!d) return FS_NOT_FOUND;
 
+    // A SUBST drive's files are its host's.
+    if(d->kind == DRIVE_SUBST) return vfs_volume(d->host, volume);
+
     mounted_drive *m    = &mounts[index];
     block_device  *disk = d->device;
 
@@ -178,7 +181,11 @@ fs_status vfs_lock(int index, uint64_t owner)
 {
     const drive *d = drives_get(index);
 
-    if(!d) return FS_NOT_FOUND;
+    if(!d || d->kind == DRIVE_SUBST) return FS_NOT_FOUND;
+
+    // SUBST drives on the volume would reach it while it changes.
+    for(int i = 0; i < DRIVE_COUNT; i++)
+        if(drives_get(i) && drives_get(i)->kind == DRIVE_SUBST && drives_get(i)->host == index) return FS_LOCKED;
 
     mounted_drive *m = &mounts[index];
 
@@ -312,7 +319,8 @@ bool vfs_set_current_drive(int drive)
 const char *vfs_current_directory(int drive)
 { return drive >= 0 && drive < DRIVE_COUNT ? mounts[drive].directory : "\\"; }
 
-fs_status vfs_resolve(const char *path, int *drive, char *canonical, size_t size)
+/** Resolves a path as it is written, without following SUBST drives: "X:\\SUB" stays on X:. */
+static fs_status resolve_written(const char *path, int *drive, char *canonical, size_t size)
 {
     fs_path_kind kind;
 
@@ -325,6 +333,64 @@ fs_status vfs_resolve(const char *path, int *drive, char *canonical, size_t size
         default:
             return FS_NAME_INVALID;
     }
+}
+
+/** Turns a canonical path on a SUBST drive into the same path on its host: "X:\\SUB" into "C:\\DIR\\SUB". */
+static fs_status follow_subst(int *index, char *canonical, size_t size)
+{
+    const drive *d = drives_get(*index);
+
+    if(!d || d->kind != DRIVE_SUBST) return FS_OK;
+
+    char        mapped[FS_PATH_MAX];
+    const char *rest = canonical + 2;
+    bool        root = !base_strcmp(d->path, "\\");
+
+    mapped[0] = (char)('A' + d->host);
+    mapped[1] = ':';
+    mapped[2] = '\0';
+
+    if(!root) base_strlcpy(mapped + 2, d->path, sizeof(mapped) - 2);
+
+    if(root || base_strcmp(rest, "\\")) base_strlcat(mapped, rest, sizeof(mapped));
+
+    if(base_strlen(mapped) >= size) return FS_NAME_INVALID;
+
+    base_strlcpy(canonical, mapped, size);
+    *index = d->host;
+    return FS_OK;
+}
+
+fs_status vfs_resolve(const char *path, int *drive, char *canonical, size_t size)
+{
+    fs_status status = resolve_written(path, drive, canonical, size);
+
+    return status == FS_OK ? follow_subst(drive, canonical, size) : status;
+}
+
+bool vfs_subst_in_use(int host, const char *canonical)
+{
+    for(int i = 0; i < DRIVE_COUNT; i++)
+    {
+        const drive *d = drives_get(i);
+
+        if(!d || d->kind != DRIVE_SUBST || d->host != host) continue;
+
+        // The drive's directory, or one its current directory goes through.
+        if(!base_strcasecmp(d->path, canonical)) return true;
+
+        char current[FS_PATH_MAX];
+        int  at = i;
+
+        current[0] = (char)('A' + i);
+        current[1] = ':';
+        base_strlcpy(current + 2, mounts[i].directory, sizeof(current) - 2);
+
+        if(follow_subst(&at, current, sizeof(current)) == FS_OK && !base_strcasecmp(current + 2, canonical))
+            return true;
+    }
+
+    return false;
 }
 
 fs_status vfs_lookup(const char *path, fs_volume **volume, fs_entry *entry)
@@ -341,14 +407,28 @@ fs_status vfs_lookup(const char *path, fs_volume **volume, fs_entry *entry)
     return status;
 }
 
+/** Number of names in a canonical directory: 0 for "\\", 2 for "\\DIR\\SUB". */
+static int depth(const char *directory)
+{
+    int names = 0;
+
+    for(const char *p = directory; *p; p++)
+        if(*p == '\\' && p[1]) names++;
+
+    return names;
+}
+
 fs_status vfs_change_directory(const char *path)
 {
     char       canonical[FS_PATH_MAX];
-    int        drive;
+    int        written, drive;
     fs_volume *volume;
     fs_entry   entry;
-    fs_status  status = vfs_resolve(path, &drive, canonical, sizeof(canonical));
+    fs_status  status = resolve_written(path, &written, canonical, sizeof(canonical));
 
+    drive = written;
+
+    if(status == FS_OK) status = follow_subst(&drive, canonical, sizeof(canonical));
     if(status == FS_OK) status = vfs_volume(drive, &volume);
     // The directory is kept with its names as the disk has them, whatever case they were given in.
     char named[FS_PATH_MAX];
@@ -356,9 +436,32 @@ fs_status vfs_change_directory(const char *path)
     if(status == FS_OK) status = fs_walk_named(volume, canonical + 2, &entry, named, sizeof(named));
     if(status == FS_OK && !(entry.attributes & FS_ATTR_DIRECTORY)) status = FS_NOT_DIRECTORY;
 
-    if(status == FS_OK) base_strlcpy(mounts[drive].directory, named, sizeof(mounts[drive].directory));
+    if(status != FS_OK) return status;
 
-    return status;
+    // A SUBST drive's current directory is below its own root, which is its host's directory.
+    const char *kept = named;
+
+    if(written != drive)
+    {
+        for(int skip = depth(drives_get(written)->path); skip > 0 && *kept; skip--)
+        {
+            kept++;
+
+            while(*kept && *kept != '\\') kept++;
+        }
+
+        if(!*kept) kept = "\\";
+    }
+
+    base_strlcpy(mounts[written].directory, kept, sizeof(mounts[written].directory));
+    return FS_OK;
+}
+
+void vfs_drive_ended(int index)
+{
+    if(index >= 0 && index < DRIVE_COUNT) base_strlcpy(mounts[index].directory, "\\", sizeof(mounts[index].directory));
+
+    if(current_drive == index) current_drive = drives_boot() >= 0 ? drives_boot() : 2;
 }
 
 fs_status vfs_list(const char *path, bool (*visit)(void *context, const fs_entry *entry), void *context)

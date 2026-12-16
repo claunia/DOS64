@@ -164,7 +164,7 @@ static void command_peek(const char *arguments, bool physical)
 
 static void command_drives(void)
 {
-    static const char *const kinds[] = {"none", "floppy", "fixed", "CD-ROM", "RAM disk"};
+    static const char *const kinds[] = {"none", "floppy", "fixed", "CD-ROM", "RAM disk", "SUBST"};
 
     for(int i = 0; i < DRIVE_COUNT; i++)
     {

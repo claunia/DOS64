@@ -59,7 +59,7 @@ static bool usable(const block_device *p)
 static bool assigned(const block_device *device)
 {
     for(int i = 0; i < DRIVE_COUNT; i++)
-        if(drives[i].device == device) return true;
+        if(drives[i].kind != DRIVE_SUBST && drives[i].device == device) return true;
 
     return false;
 }
@@ -69,11 +69,33 @@ int drives_add(drive_kind kind, block_device *device)
     for(int i = 2; i < DRIVE_COUNT; i++)
         if(drives[i].kind == DRIVE_NONE)
         {
-            drives[i] = (drive){kind, device};
+            drives[i] = (drive){.kind = kind, .device = device};
             return i;
         }
 
     return -1;
+}
+
+bool drives_subst(int index, int host, const char *path)
+{
+    const drive *h = drives_get(host);
+
+    if(index < 0 || index >= DRIVE_COUNT || drives[index].kind != DRIVE_NONE || !h || h->kind == DRIVE_SUBST ||
+       path[0] != '\\' || base_strlen(path) >= sizeof(drives[index].path))
+        return false;
+
+    drives[index] = (drive){.kind = DRIVE_SUBST, .device = h->device, .host = host};
+    base_strlcpy(drives[index].path, path, sizeof(drives[index].path));
+    klog("drives", "%c: is %c:%s", 'A' + index, 'A' + host, path);
+    return true;
+}
+
+bool drives_unsubst(int index)
+{
+    if(index < 0 || index >= DRIVE_COUNT || drives[index].kind != DRIVE_SUBST) return false;
+
+    base_memset(&drives[index], 0, sizeof(drives[index]));
+    return true;
 }
 
 /** Usable partitions of @p disk, in table order, of the kind asked for. */
@@ -179,6 +201,8 @@ static const char *kind_name(drive_kind kind)
             return "CD-ROM";
         case DRIVE_RAM:
             return "RAM disk";
+        case DRIVE_SUBST:
+            return "SUBST";
         default:
             return "none";
     }
@@ -266,7 +290,8 @@ block_device *drives_parse(const char *text)
     {
         const drive *d = drives_get(letter - 'A');
 
-        return d ? d->device : NULL;
+        // A SUBST drive is a directory, not a volume of its own.
+        return d && d->kind != DRIVE_SUBST ? d->device : NULL;
     }
 
     return block_find(text);

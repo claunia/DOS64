@@ -29,6 +29,8 @@
 
 #include <stdbool.h>
 
+#include <fs/path.h>
+
 #include "block/block.h"
 
 #define DRIVE_COUNT 26
@@ -39,13 +41,16 @@ typedef enum
     DRIVE_FLOPPY,
     DRIVE_FIXED,
     DRIVE_CDROM,
-    DRIVE_RAM
+    DRIVE_RAM,
+    DRIVE_SUBST  ///< A directory of another drive, made a drive by SUBST (D044).
 } drive_kind;
 
 typedef struct
 {
     drive_kind    kind;
-    block_device *device;  ///< A partition, or a whole disk without a partition table.
+    block_device *device;  ///< A partition, or a whole disk without a partition table; a SUBST drive's host's.
+    int           host;    ///< A SUBST drive's host drive, 0 for A:.
+    char          path[FS_PATH_MAX];  ///< A SUBST drive's directory on its host, "\" or "\DIR\SUB".
 } drive;
 
 /** Gives letters to every volume on the block devices registered so far, and finds the boot drive. */
@@ -59,6 +64,15 @@ int drives_boot(void);
 
 /** Gives the next free letter to a RAM disk created later, as RAMDRIVE.SYS does. Returns the index, or -1. */
 int drives_add(drive_kind kind, block_device *device);
+
+/**
+ * Makes drive @p index a SUBST drive for directory @p path ("\\DIR") of drive @p host. False when the letter is in
+ * use or the host is not a drive of its own.
+ */
+bool drives_subst(int index, int host, const char *path);
+
+/** Ends SUBST drive @p index. False when it is not one. */
+bool drives_unsubst(int index);
 
 /** Parses a drive given as a letter ("C" or "C:") or a block device name. Returns NULL when there is none. */
 block_device *drives_parse(const char *text);

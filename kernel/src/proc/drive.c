@@ -18,7 +18,7 @@
  */
 /**
  * @file drive.c
- * @brief The drive syscalls: the current drive, drive information and volume labels.
+ * @brief The drive syscalls: the current drive, drive information, volume labels and SUBST drives.
  */
 
 #include <base/string.h>
@@ -88,10 +88,14 @@ static int64_t sys_drive_info(syscall_frame *frame)
     out.cluster_size  = info.cluster_size;
     out.clusters      = info.clusters;
     out.free_clusters = info.free_clusters;
-    out.kind          = d->kind == DRIVE_FLOPPY  ? DOS64_DRIVE_FLOPPY
-                        : d->kind == DRIVE_CDROM ? DOS64_DRIVE_CDROM
-                        : d->kind == DRIVE_RAM   ? DOS64_DRIVE_RAM
-                                                 : DOS64_DRIVE_FIXED;
+    // A SUBST drive tells its host's kind, and that it is one.
+    const drive *kind = d->kind == DRIVE_SUBST ? drives_get(d->host) : d;
+
+    out.flags = d->kind == DRIVE_SUBST ? DOS64_DRIVE_FLAG_SUBST : 0;
+    out.kind  = kind->kind == DRIVE_FLOPPY  ? DOS64_DRIVE_FLOPPY
+                : kind->kind == DRIVE_CDROM ? DOS64_DRIVE_CDROM
+                : kind->kind == DRIVE_RAM   ? DOS64_DRIVE_RAM
+                                            : DOS64_DRIVE_FIXED;
 
     return user_write((void *)SYSCALL_ARG1(frame), &out, sizeof(out));
 }
@@ -107,6 +111,9 @@ static int64_t sys_set_label(syscall_frame *frame)
 
     if(drive < 0 || drive >= DRIVE_COUNT || !drives_get(drive)) return SYSCALL_ERROR(DOS64_E_INVALID_DRIVE);
 
+    // A SUBST drive has no label of its own.
+    if(drives_get(drive)->kind == DRIVE_SUBST) return SYSCALL_ERROR(DOS64_E_INVALID_DRIVE);
+
     fs_status result = vfs_volume(drive, &volume);
 
     if(result == FS_OK && !volume->driver->set_label) return SYSCALL_ERROR(DOS64_E_WRITE_PROTECT);
@@ -116,10 +123,71 @@ static int64_t sys_set_label(syscall_frame *frame)
     return syscall_fs_error(result);
 }
 
+static int64_t sys_subst(syscall_frame *frame)
+{
+    char       path[FS_PATH_MAX], canonical[FS_PATH_MAX], named[FS_PATH_MAX];
+    int        index = (int)SYSCALL_ARG0(frame) - 1, host;
+    fs_volume *volume;
+    fs_entry   entry;
+    int64_t    status = user_string(path, (const char *)SYSCALL_ARG1(frame), sizeof(path));
+
+    if(status < 0) return status;
+
+    // A letter DOS has room for (LASTDRIVE), and not in use.
+    if(index < 0 || index >= last_drive || drives_get(index)) return SYSCALL_ERROR(DOS64_E_INVALID_DRIVE);
+
+    // The directory where it really is, with its names as the disk has them.
+    fs_status result = vfs_resolve(path, &host, canonical, sizeof(canonical));
+
+    if(result == FS_OK) result = vfs_volume(host, &volume);
+    if(result == FS_OK) result = fs_walk_named(volume, canonical + 2, &entry, named, sizeof(named));
+    if(result == FS_OK && !(entry.attributes & FS_ATTR_DIRECTORY)) result = FS_NOT_DIRECTORY;
+
+    if(result == FS_NOT_READY || result == FS_LOCKED) return syscall_fs_error(result);
+
+    if(result != FS_OK) return SYSCALL_ERROR(DOS64_E_PATH_NOT_FOUND);
+
+    if(!drives_subst(index, host, named)) return SYSCALL_ERROR(DOS64_E_INVALID_DRIVE);
+
+    vfs_drive_ended(index);
+    return 0;
+}
+
+static int64_t sys_unsubst(syscall_frame *frame)
+{
+    int          index = (int)SYSCALL_ARG0(frame) - 1;
+    const drive *d     = index >= 0 && index < DRIVE_COUNT ? drives_get(index) : NULL;
+
+    // The current drive cannot go away under the program on it.
+    if(!d || d->kind != DRIVE_SUBST || index == vfs_current_drive()) return SYSCALL_ERROR(DOS64_E_INVALID_DRIVE);
+
+    drives_unsubst(index);
+    vfs_drive_ended(index);
+    return 0;
+}
+
+static int64_t sys_subst_path(syscall_frame *frame)
+{
+    int          index = (int)SYSCALL_ARG0(frame) - 1;
+    const drive *d     = index >= 0 && index < DRIVE_COUNT ? drives_get(index) : NULL;
+    char         path[FS_PATH_MAX + 2];
+
+    if(!d || d->kind != DRIVE_SUBST) return SYSCALL_ERROR(DOS64_E_INVALID_DRIVE);
+
+    path[0] = (char)('A' + d->host);
+    path[1] = ':';
+    base_strlcpy(path + 2, d->path, sizeof(path) - 2);
+
+    return user_put_string((char *)SYSCALL_ARG1(frame), SYSCALL_ARG2(frame), path);
+}
+
 void drive_syscalls_init(void)
 {
     syscall_register(DOS64_SYS_GET_DRIVE, sys_get_drive);
     syscall_register(DOS64_SYS_SET_DRIVE, sys_set_drive);
     syscall_register(DOS64_SYS_DRIVE_INFO, sys_drive_info);
     syscall_register(DOS64_SYS_SET_LABEL, sys_set_label);
+    syscall_register(DOS64_SYS_SUBST, sys_subst);
+    syscall_register(DOS64_SYS_UNSUBST, sys_unsubst);
+    syscall_register(DOS64_SYS_SUBST_PATH, sys_subst_path);
 }

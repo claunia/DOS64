@@ -785,6 +785,19 @@ them back to the same volume, locked, after checking it is where it was, and del
 information. The clusters the surface scan cannot read are given to a second check, which moves what files had in
 them and marks them bad.
 
+### D044: SUBST drives are kept by the kernel and resolved to their host's paths
+
+2026-12-16. A SUBST drive is an entry of the kernel's drive table that names a directory of another drive, its host,
+not a volume. Every path is resolved through it before it reaches a volume: `X:\SUB\FILE` becomes `C:\DIR\SUB\FILE`,
+so every program and the shell see the drive, and TRUENAME shows where a file really is, as on MS-DOS. Only the
+drive's current directory is its own, kept below its root; `..` cannot climb above it. Its drive information is its
+host volume's, with `DOS64_DRIVE_FLAG_SUBST` set, so that `DIR` shows the free space, while the drive IOCTLs (D037) and
+the volume label refuse it: FORMAT, CHKDSK, SCANDISK, SYS and LABEL refuse SUBST drives, as MS-DOS's did. A SUBST
+drive always points at a real drive, a path on another SUBST drive being followed when it is made, and its letter must
+be free and within `LASTDRIVE`. Its host volume cannot be locked, and its directory cannot be removed, while it
+exists. The current drive cannot stop being a SUBST drive. JOIN and ASSIGN, which the drive table also allows for, are
+left for later.
+
 ### D045: MEM shows flat memory, through system information syscalls
 
 2026-12-16. DOS64's memory is flat, so MEM keeps MS-DOS 6's look and switches but not its memory types. Instead of the

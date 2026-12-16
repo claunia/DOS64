@@ -43,7 +43,8 @@ static int64_t scsi_passthrough(int index, void *argument)
     dos64_scsi_request user;
     int64_t            status;
 
-    if(!d) return SYSCALL_ERROR(DOS64_E_INVALID_DRIVE);
+    // A SUBST drive is a directory, with no device of its own.
+    if(!d || d->kind == DRIVE_SUBST) return SYSCALL_ERROR(DOS64_E_INVALID_DRIVE);
 
     if((status = user_read(&user, argument, sizeof(user))) < 0) return status;
 
@@ -119,6 +120,9 @@ static block_device *drive_device(uint64_t argument, int *index)
 
     int          letter = argument ? (int)argument - 1 : vfs_current_drive();
     const drive *d      = letter >= 0 && letter < DRIVE_COUNT ? drives_get(letter) : NULL;
+
+    // A SUBST drive is a directory: disk utilities must not reach its host's sectors through it.
+    if(d && d->kind == DRIVE_SUBST) d = NULL;
 
     *index = d ? letter : -1;
     return d ? d->device : NULL;

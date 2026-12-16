@@ -229,7 +229,9 @@ static bool is_current_directory(const char *canonical)
 {
     int drive = canonical[0] - 'A';
 
-    return drive >= 0 && drive < DRIVE_COUNT && !base_strcasecmp(vfs_current_directory(drive), canonical + 2);
+    // A SUBST drive's directory, or its current one, is in use as well.
+    return drive >= 0 && drive < DRIVE_COUNT &&
+           (!base_strcasecmp(vfs_current_directory(drive), canonical + 2) || vfs_subst_in_use(drive, canonical + 2));
 }
 
 static int64_t sys_rmdir(syscall_frame *frame)

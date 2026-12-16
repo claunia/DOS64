@@ -47,8 +47,17 @@ const char *vfs_current_directory(int drive);
 /** Changes the current directory of the drive @p path names, like CHDIR. */
 fs_status vfs_change_directory(const char *path);
 
-/** Resolves a path to its drive and canonical form, such as "C:\DOS\EDIT.COM". Devices are FS_NOT_FOUND here. */
+/**
+ * Resolves a path to its drive and canonical form, such as "C:\DOS\EDIT.COM". Devices are FS_NOT_FOUND here. A path
+ * on a SUBST drive is given on its host drive, as TRUENAME shows it.
+ */
 fs_status vfs_resolve(const char *path, int *drive, char *canonical, size_t size);
+
+/** True when @p canonical ("\\DIR") on drive @p host is a SUBST drive's directory or its current directory. */
+bool vfs_subst_in_use(int host, const char *canonical);
+
+/** Forgets the current directory of a drive that went away, such as a SUBST drive. */
+void vfs_drive_ended(int index);
 
 /** Counts an open file on a volume, so that a media change keeps the volume for it. */
 /**
