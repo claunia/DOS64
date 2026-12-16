@@ -274,10 +274,9 @@ static block_status execute(port *p, const command *cmd, uint8_t *error)
 
     for(;;)
     {
-        uint32_t status = port_read(p, PORT_TFD);
-
+        // An error sets the task file error status, and the slot stays busy until a restart. The task file's own
+        // error bit is no sign of one until the command ends: it still holds the last command's status before that.
         if((port_read(p, PORT_IS) | p->pending) & IS_ERRORS) break;
-        if((status & TFD_ERR) && !(status & TFD_BSY)) break;  // After an error the slot stays busy until a restart.
         if(!(port_read(p, PORT_CI) & 1)) break;
 
         if(timer_ticks() >= until)
