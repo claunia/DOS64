@@ -157,8 +157,8 @@ Start the `disk` variant as in the setup above.
    there`; `MEM /M:tsr.exe` the blocks of `TSR.EXE` and their total; `MEM /M SAMPLE$` says it is a device of
    `SAMPLE.SYS` and uses no memory of its own; `MEM /M nothing` says `NOTHING is not currently in memory.`
 7. **/PAGE.** `MEM /D /P` stops after each screen with `Press any key to continue . . .`, and a key shows the next.
-8. **Errors.** `MEM /X` says `Invalid switch - /X`, `MEM /M` `Required parameter missing`, `MEM extra`
-   `Too many parameters - extra`; `MEM /C/F` runs both; `MEM /?` shows the help.
+8. **Errors.** `MEM /X` says `Invalid switch - /X`, `MEM extra` `Too many parameters - extra`; `MEM /C/F` runs
+   both; `MEM /?` shows the help. (`MEM /M` without a name is DR DOS's map, see "MEM: DR DOS's switches".)
 
 ## MODE
 
@@ -552,3 +552,23 @@ a second AHCI disk, where it is drive `D:`. A copy of 128 MiB takes about a minu
    bytes with the source's date, and no `BIG.BIN.$XZ`; on the host `cmp` finds the copy and the source the same.
 5. **Whole copies are not resumed.** Once more the same XCOPY asks `Overwrite D:\DST\BIG.BIN (Yes/No/All)?`, as there
    is no restart record.
+
+## MEM: DR DOS's switches
+
+Start the VM with a second disk, as for the XCOPY /Z steps, so that there are two disks.
+
+1. **/H.** `MEM /H` shows the same help as `MEM /?`, with the second syntax line `MEM [/A] [/B] [/S] [/M] [/P]` and
+   the lines of /B, /S, /M, /A and /H.
+2. **/B.** `MEM /B /P` lists `Memory Blocks`: `DOS64.SYS` as Kernel, the blocks of `COMMAND.COM` and `MEM.EXE`
+   (Environment, System, Program, Stack, Data), `System`, then the areas the firmware keeps (`Firmware` with
+   `ACPI storage`, `UEFI runtime data`, `UEFI runtime code`, `ACPI tables`), pausing with
+   `Press any key to continue . . .`; the summary follows.
+3. **/S.** `MEM /S` shows `256 buffers of 4,096 bytes (1,024K) at physical address ...`, how many are in use and
+   waiting to be written, a line for each disk (`hd0` with drive `C`, `hd1` with `D`, sector 512) and the read and
+   write counts. With `BUFFERS=1000` in `C:\CONFIG.SYS` and a restart it says 1,000 buffers. Right after
+   `COPY C:\COMMAND.COM D:\`, `MEM /S` shows buffers of `hd1`, some of them waiting; two seconds later none are.
+4. **/M.** `MEM /M` draws 16 lines of 48 characters from address 0 to the end of RAM, with `.` for free memory,
+   `#` for used, `KKK` for the kernel image, `F` near the end for the firmware's runtime memory and `R` for a hole of
+   reserved memory, then `Each character is 684K of physical memory:` (with 512 MiB) and the legend. `MEM /M MEM`
+   still shows MEM.EXE's blocks, as MS-DOS's /MODULE does.
+5. **/A.** `MEM /A /P` shows /DEBUG's report, then the disk buffers, the map and the summary, a screen at a time.

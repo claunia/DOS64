@@ -25,6 +25,11 @@
  * modules and their sizes, /DEBUG adds the firmware's memory map, the kernel's use and every block of program memory,
  * /FREE lists the free runs, /MODULE shows one module's blocks and /PAGE pauses after each screen. Everything comes
  * from the system information syscalls, group 0x0B.
+ *
+ * DR DOS 6's switches are taken too, where they do not clash with MS-DOS's: /B lists the memory blocks of the kernel,
+ * drivers, firmware and programs, /S the disk buffers, /M without a module name draws a map of memory, /A shows all
+ * of it, /P pauses as /PAGE does and /H is /?. DR DOS's /D, which listed the device drivers, is MS-DOS's /DEBUG, which
+ * lists them too.
  */
 
 #include <ctype.h>
@@ -410,12 +415,186 @@ static bool module_report(const char *name)
     return found;
 }
 
+/** DR DOS's /B: the memory blocks of the kernel, the drivers, the firmware and the programs, in place of MS-DOS's
+ * chain of memory control blocks. */
+static void blocks_report(void)
+{
+    dos64_memory_range range;
+
+    out("\nMemory Blocks (the firmware's at physical addresses):\n\n");
+    block_header();
+
+    for(unsigned i = 0; i < module_count; i++)
+    {
+        const dos64_module_info *m = &modules[i];
+
+        if(m->kind == DOS64_MODULE_KERNEL || m->kind == DOS64_MODULE_DRIVER)
+            block_line(m->address, m->bytes, m->name, kind_name(m));
+        else if(m->kind == DOS64_MODULE_RESIDENT || m->kind == DOS64_MODULE_PROGRAM)
+            owned_blocks(m->id, m->name);
+    }
+
+    owned_blocks(0, "System");
+
+    // What the firmware keeps stands for the BIOS's areas.
+    for(uint64_t i = 0; dos64_get_memory_map(i, &range) >= 0; i++)
+        if(range.type >= DOS64_REGION_RUNTIME_CODE && range.type <= DOS64_REGION_ACPI_NVS)
+            block_line(range.address, range.bytes, "Firmware", region_name(range.type));
+}
+
+/** DR DOS's /S: the disk buffers, BUFFERS= in CONFIG.SYS, and what each disk has in them. */
+static void buffers_report(void)
+{
+    dos64_buffer_info info = {0};
+    dos64_buffer_disk disk;
+
+    out("\nDisk Buffers:\n\n");
+
+    if(dos64_get_buffer_info(&info) < 0)
+    {
+        out("  Disk buffer information is not available\n");
+        return;
+    }
+
+    out("  %s buffers of %s bytes (%sK) at physical address %016llX\n", grouped(info.buffers),
+        grouped(info.buffer_bytes), grouped(kilobytes((uint64_t)info.buffers * info.buffer_bytes)),
+        (unsigned long long)info.address);
+    out("  %s in use, %s of them waiting to be written\n\n", grouped(info.held), grouped(info.dirty));
+    out("  Disk              Drives      Sector     Buffers     Waiting\n");
+    out("  ----------------  ----------  ------  ----------  ----------\n");
+
+    for(uint64_t i = 0; dos64_get_buffer_disk(i, &disk) >= 0; i++)
+        out("  %-16.16s  %-10.10s  %6u  %10s  %10s\n", disk.name, disk.drives[0] ? disk.drives : "-",
+            (unsigned)disk.sector_size, disk.sector_size > info.buffer_bytes ? "unbuffered" : grouped(disk.held),
+            grouped(disk.dirty));
+
+    out("\n  Sectors read from the buffers %s, from the disks %s, written %s\n", grouped(info.hits),
+        grouped(info.misses), grouped(info.writes));
+}
+
+#define MAP_COLUMNS 48
+#define MAP_ROWS    16
+#define MAP_FREES   1024
+
+/** What a cell of the map shows, from the most to the least telling. */
+enum
+{
+    CELL_FREE,
+    CELL_USED,
+    CELL_KERNEL,
+    CELL_FIRMWARE,
+    CELL_ACPI,
+    CELL_DEVICE,
+    CELL_NONE,
+    CELL_KINDS
+};
+
+static const char cell_marks[CELL_KINDS] = {'.', '#', 'K', 'F', 'A', 'R', ' '};
+
+static int cell_kind(uint32_t type)
+{
+    switch(type)
+    {
+        case DOS64_REGION_USABLE:
+        case DOS64_REGION_RECLAIMABLE:
+        case DOS64_REGION_KERNEL_STACK:
+        case DOS64_REGION_BOOT_INFO:
+        case DOS64_REGION_PAGE_TABLES:
+            return CELL_USED;
+        case DOS64_REGION_KERNEL:
+            return CELL_KERNEL;
+        case DOS64_REGION_RUNTIME_CODE:
+        case DOS64_REGION_RUNTIME_DATA:
+        case DOS64_REGION_ACPI_NVS:
+            return CELL_FIRMWARE;
+        case DOS64_REGION_ACPI_RECLAIMABLE:
+            return CELL_ACPI;
+        default:
+            return CELL_DEVICE;
+    }
+}
+
+/** Bytes of [@p a, @p a + @p a_bytes) inside [@p b, @p b + @p b_bytes). */
+static uint64_t overlap(uint64_t a, uint64_t a_bytes, uint64_t b, uint64_t b_bytes)
+{
+    uint64_t start = a > b ? a : b, end = a + a_bytes < b + b_bytes ? a + a_bytes : b + b_bytes;
+
+    return end > start ? end - start : 0;
+}
+
+/**
+ * DR DOS's /M drew where RAM, ROM and expanded memory were in the first megabyte; DOS64's draws the physical memory up
+ * to the end of RAM, each character a cell of it marked with what holds most of it.
+ */
+static void map_report(void)
+{
+    static dos64_memory_range frees[MAP_FREES];
+    dos64_memory_range        range;
+    uint64_t                  top = 0, free_count = 0;
+
+    for(uint64_t i = 0; dos64_get_memory_map(i, &range) >= 0; i++)
+        if(cell_kind(range.type) != CELL_DEVICE && range.address + range.bytes > top) top = range.address + range.bytes;
+
+    while(free_count < MAP_FREES && dos64_get_free_memory(free_count, &frees[free_count]) >= 0) free_count++;
+
+    uint64_t cell = (top + MAP_COLUMNS * MAP_ROWS - 1) / (MAP_COLUMNS * MAP_ROWS);
+
+    cell = (cell + 4095) / 4096 * 4096;
+
+    if(!cell) return;
+
+    out("\nMemory Map:\n\n");
+
+    for(unsigned row = 0; row < MAP_ROWS && (uint64_t)row * MAP_COLUMNS * cell < top; row++)
+    {
+        char line[MAP_COLUMNS + 1];
+
+        for(unsigned column = 0; column < MAP_COLUMNS; column++)
+        {
+            uint64_t start = ((uint64_t)row * MAP_COLUMNS + column) * cell, bytes[CELL_KINDS] = {0};
+
+            for(uint64_t i = 0; dos64_get_memory_map(i, &range) >= 0; i++)
+                bytes[cell_kind(range.type)] += overlap(start, cell, range.address, range.bytes);
+
+            for(uint64_t i = 0; i < free_count; i++)
+            {
+                uint64_t free = overlap(start, cell, frees[i].address, frees[i].bytes);
+
+                bytes[CELL_FREE] += free;
+                bytes[CELL_USED] -= free < bytes[CELL_USED] ? free : bytes[CELL_USED];
+            }
+
+            uint64_t known = 0;
+            int      most  = CELL_NONE;
+
+            for(int kind = 0; kind < CELL_NONE; kind++)
+            {
+                known += bytes[kind];
+
+                if(bytes[kind] && (most == CELL_NONE || bytes[kind] > bytes[most])) most = kind;
+            }
+
+            // A cell mostly outside the map is a hole.
+            if(known * 2 < cell && most != CELL_KERNEL) most = CELL_NONE;
+
+            line[column] = cell_marks[most];
+        }
+
+        line[MAP_COLUMNS] = '\0';
+        out("  %016llX  %s\n", (unsigned long long)((uint64_t)row * MAP_COLUMNS * cell), line);
+    }
+
+    out("\n  Each character is %sK of physical memory:\n", grouped(cell / 1024));
+    out("  . Free  # Used  K Kernel  F Firmware  A ACPI tables  R Reserved or devices\n");
+}
+
 // ----- Switches
 
 static void help(void)
 {
     printf("Displays the amount of used and free memory in your system.\n\n"
-           "MEM [/CLASSIFY | /DEBUG | /FREE | /MODULE modulename] [/PAGE]\n\n"
+           "MEM [/CLASSIFY | /DEBUG | /FREE | /MODULE modulename] [/PAGE]\n"
+           "MEM [/A] [/B] [/S] [/M] [/P]\n\n"
            "  /CLASSIFY or /C  Classifies programs by memory usage. Lists the size of\n"
            "                   the kernel, drivers, resident and running programs.\n"
            "  /DEBUG or /D     Displays the status of all modules in memory, the\n"
@@ -424,7 +603,13 @@ static void help(void)
            "  /MODULE or /M    Displays a detailed listing of a module's memory use.\n"
            "                   This option must be followed by the name of a module,\n"
            "                   optionally separated from /M by a colon.\n"
-           "  /PAGE or /P      Pauses after each screenful of information.\n\n"
+           "  /PAGE or /P      Pauses after each screenful of information.\n"
+           "  /B               Displays the memory blocks of the kernel, drivers, firmware\n"
+           "                   and programs.\n"
+           "  /S               Displays the disk buffers.\n"
+           "  /M               Without a module name, displays a map of memory.\n"
+           "  /A               Displays all of the information above.\n"
+           "  /H               Displays this help, as /? does.\n\n"
            "DOS64's memory is not divided into conventional, upper and extended memory.\n");
 }
 
@@ -446,7 +631,8 @@ static bool is_switch(const char *switch_, const char *short_, const char *long_
 
 int main(int argc, char **argv)
 {
-    bool        want_classify = false, want_debug = false, want_free = false;
+    bool        want_classify = false, want_debug = false, want_free = false, want_blocks = false, want_buffers = false;
+    bool        want_map    = false;
     const char *module_name = NULL;
     bool        want_module = false;
     char        words[64][128];
@@ -492,7 +678,7 @@ int main(int argc, char **argv)
             return 1;
         }
 
-        if(!strcmp(w, "/?"))
+        if(!strcmp(w, "/?") || !strcasecmp(w, "/H"))
         {
             help();
             return 0;
@@ -518,6 +704,12 @@ int main(int argc, char **argv)
             want_free = true;
         else if(is_switch(w + 1, "P", "PAGE", &value))
             paging = true;
+        else if(is_switch(w + 1, "B", NULL, &value))
+            want_blocks = true;
+        else if(is_switch(w + 1, "S", NULL, &value))
+            want_buffers = true;
+        else if(is_switch(w + 1, "A", NULL, &value))
+            want_debug = want_buffers = want_map = true;
         else
             known = false;
 
@@ -528,10 +720,11 @@ int main(int argc, char **argv)
         }
     }
 
+    // DR DOS's /M, with no module name, is the map.
     if(want_module && !module_name)
     {
-        printf("Required parameter missing\n");
-        return 1;
+        want_module = false;
+        want_map    = true;
     }
 
     if(paging)
@@ -568,11 +761,18 @@ int main(int argc, char **argv)
 
     if(want_debug) debug(&info);
 
+    // /DEBUG lists the blocks already.
+    if(want_blocks && !want_debug) blocks_report();
+
+    if(want_buffers) buffers_report();
+
+    if(want_map) map_report();
+
     if(want_free)
     {
         free_list(&info);
 
-        if(!want_classify && !want_debug) return 0;
+        if(!want_classify && !want_debug && !want_blocks && !want_buffers && !want_map) return 0;
     }
 
     summary(&info);
