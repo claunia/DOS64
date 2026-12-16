@@ -40,6 +40,30 @@ typedef enum
 /** Tells what a file holds from its first bytes, which must include its headers when it is a PE file. */
 exec_type exec_detect(const uint8_t *file, size_t size, const char *path);
 
+#define PATH_MAX_BYTES 512    ///< Of a program's path.
+#define LINE_MAX_BYTES 32768  ///< Of its command line.
+
+/** A program loaded and ready to start, as exec_load() leaves it. */
+typedef struct
+{
+    struct process *parent, *child;
+    uint64_t        entry;
+    uint64_t        stack_top;  ///< Where its stack pointer starts.
+    uint64_t        stack_end;  ///< The end of its stack, where its DLLs' callbacks run.
+} exec_program;
+
+/**
+ * Loads a program for the current one, its DLLs started, without running it: what EXEC does before it runs it. 0,
+ * or a negated DOS64_E_* code; the child is then the current process.
+ */
+int64_t exec_load(const char *path, const char *command_line, const char *environment, exec_program *program);
+
+/**
+ * Ends a program that ran, its run having returned @p code: what EXEC does after. The code with its dos64_ending,
+ * or a negated DOS64_E_* code.
+ */
+int64_t exec_finish(exec_program *program, uint64_t code);
+
 /**
  * Loads the program at @p path and runs it until it ends, as a child of the running process (or as the first program).
  * @param environment NAME=value strings ending with an empty one, or NULL for a copy of the parent's.

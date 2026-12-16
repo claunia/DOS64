@@ -40,8 +40,6 @@
 #include "proc/process.h"
 #include "proc/umem.h"
 
-#define PATH_MAX_BYTES    512
-#define LINE_MAX_BYTES    32768
 #define ENVIRONMENT_MAX   65536
 #define PROGRAM_MAX_BYTES (256ULL << 20)
 
@@ -144,7 +142,7 @@ int64_t exec_read_file(const char *path, uint64_t owner, uint64_t *region, size_
     return 0;
 }
 
-int64_t exec_run(const char *path, const char *command_line, const char *environment)
+int64_t exec_load(const char *path, const char *command_line, const char *environment, exec_program *out)
 {
     char     canonical[PATH_MAX_BYTES];
     int      drive;
@@ -219,10 +217,19 @@ int64_t exec_run(const char *path, const char *command_line, const char *environ
         return status;
     }
 
-    // As after a call: 32 bytes of home space for the callee and a return address slot, RSP + 8 aligned to 16.
-    uint64_t top = stack + stack_bytes - 40;
+    *out = (exec_program){.parent    = parent,
+                          .child     = child,
+                          .entry     = entry,
+                          .stack_end = stack + stack_bytes,
+                          // As after a call: 32 bytes of home space and a return address slot, RSP + 8 aligned to 16.
+                          .stack_top = stack + stack_bytes - 40};
+    return 0;
+}
 
-    uint64_t code   = user_run(&child->context, entry, top, (uint64_t)child->pib);
+int64_t exec_finish(exec_program *program, uint64_t code)
+{
+    process *parent = program->parent, *child = program->child;
+    int64_t  status = 0;
     int      ending = DOS64_ENDED_NORMALLY;
 
     if(child->context.ending == USER_FAULTED)
@@ -236,7 +243,7 @@ int64_t exec_run(const char *path, const char *command_line, const char *environ
 
     // Its DLLs hear of the end, unless it stays resident with them or did not end by itself.
     if(ending == DOS64_ENDED_NORMALLY && !child->resident && child->context.ending != USER_NOT_STARTED)
-        modules_stop(child, stack + stack_bytes);
+        modules_stop(child, program->stack_end);
 
     process_set_current(parent);
 
@@ -257,6 +264,8 @@ int64_t exec_run(const char *path, const char *command_line, const char *environ
     else
         process_destroy(child);
 
+    program->child = NULL;
+
     if(status != 0) return status;
 
     uint16_t result = (uint16_t)((code & 0xFF) | (uint16_t)ending << 8);
@@ -264,6 +273,18 @@ int64_t exec_run(const char *path, const char *command_line, const char *environ
     if(parent) parent->child_code = result;
 
     return result;
+}
+
+int64_t exec_run(const char *path, const char *command_line, const char *environment)
+{
+    exec_program program;
+    int64_t      status = exec_load(path, command_line, environment, &program);
+
+    if(status != 0) return status;
+
+    uint64_t code = user_run(&program.child->context, program.entry, program.stack_top, (uint64_t)program.child->pib);
+
+    return exec_finish(&program, code);
 }
 
 static int64_t sys_exec(syscall_frame *frame)
