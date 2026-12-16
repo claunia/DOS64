@@ -35,6 +35,7 @@
 #include <dos64/dos64.h>
 #include <shell/alias.h>
 #include <shell/expand.h>
+#include <shell/functions.h>
 #include <shell/redirect.h>
 
 #include "command.h"
@@ -775,14 +776,43 @@ int run_expanded(const char *line)
 
 // ----- The prompt
 
+/** The directory of drive @p drive (0 for A:), with its letter, in @p out. */
+static void drive_directory(int drive, char *out, size_t size)
+{
+    if(dos64_getcwd(drive + 1, out, size) < 0) snprintf(out, size, "%c:\\", 'A' + drive);
+}
+
+static void put_lower(const char *text)
+{
+    for(; *text; text++)
+    {
+        char c = (char)tolower((unsigned char)*text);
+
+        out_write(&c, 1);
+    }
+}
+
 void show_prompt(void)
 {
-    const char *prompt = env_get("PROMPT", 6);
-    char        cwd[PATH_BYTES];
+    static const char *const days[]   = {"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"};
+    static const char *const months[] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun",
+                                         "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
+    const char              *prompt   = env_get("PROMPT", 6);
+    char                     expanded[LINE_MAX_BYTES], cwd[PATH_BYTES];
+    int                      drive = (int)dos64_get_drive();
+    dos64_time               t     = {0};
 
-    if(!prompt) prompt = "$P$G";
+    // The default is $n$g on A: and B:, $p$g elsewhere.
+    if(!prompt) prompt = drive < 2 ? "$n$g" : "$p$g";
 
-    for(const char *p = prompt; *p; p++)
+    // Variables and functions in it are worked out each time.
+    if(!expand_text(prompt, expanded, sizeof(expanded))) snprintf(expanded, sizeof(expanded), "%s", prompt);
+
+    dos64_get_time(&t);
+
+    int weekday = (int)((shell_days(t.year ? t.year : 1980, t.month ? t.month : 1, t.day ? t.day : 1) % 7 + 11) % 7);
+
+    for(const char *p = expanded; *p; p++)
     {
         if(*p != '$' || !p[1])
         {
@@ -790,25 +820,49 @@ void show_prompt(void)
             continue;
         }
 
-        switch(toupper((unsigned char)*++p))
+        char code = *++p;
+
+        switch(code)
         {
             case 'P':
-                if(getcwd(cwd, sizeof(cwd))) out_print("%s", cwd);
+                drive_directory(drive, cwd, sizeof(cwd));
+                out_print("%s", cwd);
                 break;
+            case 'p':
+                drive_directory(drive, cwd, sizeof(cwd));
+                put_lower(cwd);
+                break;
+            case 'n':
             case 'N':
-                out_print("%c", 'A' + (int)dos64_get_drive());
+                out_print("%c", 'A' + drive);
                 break;
+            case 'g':
             case 'G':
                 out_write(">", 1);
                 break;
+            case 'l':
             case 'L':
                 out_write("<", 1);
                 break;
+            case 'b':
             case 'B':
                 out_write("|", 1);
                 break;
+            case 'q':
             case 'Q':
                 out_write("=", 1);
+                break;
+            case 'c':
+            case 'C':
+                out_write("(", 1);
+                break;
+            case 'f':
+            case 'F':
+                out_write(")", 1);
+                break;
+            case 's':
+            case 'S':
+                out_write(" ", 1);
                 break;
             case '$':
                 out_write("$", 1);
@@ -816,17 +870,99 @@ void show_prompt(void)
             case '_':
                 out_write("\n", 1);
                 break;
+            case 'e':
             case 'E':
                 out_write("\x1B", 1);
                 break;
+            case 'h':
             case 'H':
                 out_write("\b \b", 3);
                 break;
+            case 'd':
+                out_print("%s %2u-%02u-%02u", days[weekday], t.month, t.day, t.year % 100);
+                break;
+            case 'D':
+                out_print("%s  %s %u, %u", days[weekday], months[(t.month + 11) % 12], t.day, t.year);
+                break;
+            case 'J':
+            case 'j':
+                out_print("%04u-%02u-%02u", t.year, t.month, t.day);
+                break;
+            case 't':
+                out_print("%02u:%02u:%02u", t.hour, t.minute, t.second);
+                break;
+            case 'T':
+                out_print("%2u:%02u:%02u%c", t.hour % 12 ? t.hour % 12 : 12, t.minute, t.second,
+                          t.hour < 12 ? 'a' : 'p');
+                break;
+            case 'm':
+                out_print("%02u:%02u", t.hour, t.minute);
+                break;
+            case 'M':
+                out_print("%u:%02u%c", t.hour % 12 ? t.hour % 12 : 12, t.minute, t.hour < 12 ? 'a' : 'p');
+                break;
+            case 'r':
+            case 'R':
+                out_print("%d", shell.exit_code);
+                break;
+            case 'u':
+            case 'U':
+            {
+                const char *user = env_get("LOGINNAME", 9);
+
+                out_print("%s", user ? user : "");
+                break;
+            }
+            case 'v':
             case 'V':
-                out_print("DOS64 %u.%02u", (unsigned)(dos64_version(NULL) >> 8),
-                          (unsigned)(dos64_version(NULL) & 0xFF));
+            {
+                unsigned dos = 0;
+
+                dos64_version(&dos);
+                out_print("%u.%02u", dos >> 8, dos & 0xFF);
+                break;
+            }
+            case 'W':
+            case 'w':
+            {
+                // The root and the first level as they are; deeper, the first level and the last.
+                drive_directory(drive, cwd, sizeof(cwd));
+
+                char *first = strchr(cwd + 3, '\\'), *last = strrchr(cwd, '\\');
+
+                if(first && last != first)
+                    out_print("%.*s\\...%s", (int)(first - cwd), cwd, last);
+                else
+                    out_print("%s", cwd);
+                break;
+            }
+            case 'x':
+            case 'X':
+                // $xd: and $Xd: a drive's directory, lower case or as it is.
+                if(isalpha((unsigned char)p[1]) && p[2] == ':')
+                {
+                    drive_directory(toupper((unsigned char)p[1]) - 'A', cwd, sizeof(cwd));
+
+                    if(code == 'x')
+                        put_lower(cwd);
+                    else
+                        out_print("%s", cwd);
+
+                    p += 2;
+                }
+                break;
+            case 'z':
+            case 'Z':
+                out_print("%d", shell.permanent ? 0 : 1);
+                break;
+            case '+':
+                for(int i = directory_stack_depth(); i > 0; i--) out_write("+", 1);
+                break;
+            case 'i':
+            case 'I':
                 break;
             default:
+                out_write(p - 1, 2);
                 break;
         }
     }

@@ -42,6 +42,8 @@ static char  previous[PATH_BYTES];
 static char *stack[STACK_SIZE];
 static int   stack_count;
 
+int directory_stack_depth(void) { return stack_count; }
+
 /** Copies @p path into @p out with each name made only of three or more dots turned into ..\.. and so on. */
 static void expand_parents(const char *path, char *out, size_t size)
 {

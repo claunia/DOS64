@@ -339,6 +339,9 @@ extern const builtin description_builtins[];
 
 extern const builtin directory_builtins[];
 
+/** How many directories PUSHD has saved, for $+ in the prompt. */
+int directory_stack_depth(void);
+
 // ----- Aliases
 
 /** The value of the alias @p name answers to, or NULL. */

@@ -24,6 +24,7 @@
  */
 
 #include <ctype.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
@@ -136,26 +137,46 @@ static int cmd_rem(const char *arguments)
     return 0;
 }
 
-static int set_named(const char *name, const char *arguments)
+static int cmd_path(const char *arguments)
 {
-    size_t length = strlen(name);
+    while(*arguments == ' ' || *arguments == '\t') arguments++;
 
     if(!*arguments)
     {
-        const char *value = env_get(name, length);
+        const char *value = env_get("PATH", 4);
 
-        out_print("%s=%s\n", name, value ? value : "");
+        if(value)
+            out_print("PATH=%s\n", value);
+        else
+            out_print("No PATH\n");
+
         return 0;
     }
 
+    // PATH ; empties it.
     if(*arguments == '=') arguments++;
 
-    return env_set(name, length, arguments) ? 0 : 1;
+    return env_set("PATH", 4, strcmp(arguments, ";") ? arguments : NULL) ? 0 : 1;
 }
 
-static int cmd_path(const char *arguments) { return set_named("PATH", arguments); }
+static int cmd_prompt(const char *arguments)
+{
+    while(*arguments == ' ' || *arguments == '\t') arguments++;
 
-static int cmd_prompt(const char *arguments) { return set_named("PROMPT", arguments); }
+    if(*arguments == '=') arguments++;
+
+    // Back quotes kept the prompt from being expanded now; it is expanded each time it is shown.
+    char   text[LINE_MAX_BYTES];
+    size_t n = strlen(arguments);
+
+    if(n >= 2 && arguments[0] == '`' && arguments[n - 1] == '`')
+        snprintf(text, sizeof(text), "%.*s", (int)(n - 2), arguments + 1);
+    else
+        snprintf(text, sizeof(text), "%s", arguments);
+
+    // PROMPT alone puts the default back.
+    return env_set("PROMPT", 6, text[0] ? text : NULL) ? 0 : 1;
+}
 
 // ----- The table
 
