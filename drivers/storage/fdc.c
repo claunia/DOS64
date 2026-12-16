@@ -38,6 +38,7 @@
 
 #include <floppy/floppy.h>
 
+#include "acpi/acpi.h"
 #include "arch/cpu.h"
 #include "arch/irq.h"
 #include "block/block.h"
@@ -47,6 +48,7 @@
 #include "fdc.h"
 #include "mm/pmm.h"
 
+#define FDC_BASE 0x3F0  ///< The only controller the driver looks for.
 #define FDC_DOR  0x3F2  ///< Digital output: drive select, reset, DMA and interrupt enable, motors.
 #define FDC_MSR  0x3F4  ///< Main status (read).
 #define FDC_FIFO 0x3F5
@@ -826,8 +828,22 @@ void fdc_init(void)
 
     floppy_drive type[2] = {(floppy_drive)(types >> 4), (floppy_drive)(types & 0x0F)};
 
-    // A controller that CMOS knows nothing of: a 1.44M drive is the likeliest.
-    if(!types)
+    // A controller that CMOS knows nothing of: the drives ACPI describes (_FDE, _FDI), else those that answer, as
+    // 1.44M drives, the likeliest.
+    acpi_floppy acpi;
+
+    if(!types && acpi_floppy_info(&acpi) && acpi.base == FDC_BASE)
+        for(uint8_t unit = 0; unit < 2; unit++)
+        {
+            const aml_floppy_drive *a = &acpi.drives[unit];
+
+            type[unit] = !a->present                       ? FLOPPY_DRIVE_NONE
+                         : a->has_geometry && a->type <= 5 ? (floppy_drive)a->type
+                                                           : FLOPPY_DRIVE_1440K;
+
+            if(type[unit]) klog("fdc", "drive %u from ACPI: %s", unit, floppy_drive_name(type[unit]));
+        }
+    else if(!types)
         for(uint8_t unit = 0; unit < 2; unit++)
             type[unit] = drive_answers(unit) ? FLOPPY_DRIVE_1440K : FLOPPY_DRIVE_NONE;
 
