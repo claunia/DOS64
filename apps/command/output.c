@@ -45,6 +45,8 @@ static void write_converted(int handle, const char *text, size_t length)
 
 void out_write(const char *text, size_t length) { write_converted(1, text, length); }
 
+void write_text(int handle, const char *text, size_t length) { write_converted(handle, text, length); }
+
 static void print(int handle, const char *format, va_list arguments)
 {
     char text[LINE_MAX_BYTES];

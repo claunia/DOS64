@@ -598,6 +598,48 @@ static int cmd_pause(const char *arguments)
     return 0;
 }
 
+// ----- TEXT
+
+static int cmd_text(const char *arguments)
+{
+    (void)arguments;
+
+    batch *b = depth ? stack[depth - 1] : NULL;
+    char   line[LINE_MAX_BYTES];
+
+    if(!b)
+    {
+        err_print("Command only valid in batch file\n");
+        return 1;
+    }
+
+    // The lines up to ENDTEXT, shown as they are.
+    while(next_line(b, line, sizeof(line)))
+    {
+        const char *word = line;
+
+        while(*word == ' ' || *word == '\t' || *word == '@') word++;
+
+        size_t length = strlen(word);
+
+        while(length && (word[length - 1] == ' ' || word[length - 1] == '\t')) length--;
+
+        if(length == 7 && !strncasecmp(word, "ENDTEXT", 7)) return 0;
+
+        out_print("%s\n", line);
+    }
+
+    err_print("Missing ENDTEXT\n");
+    return 1;
+}
+
+static int cmd_endtext(const char *arguments)
+{
+    (void)arguments;
+
+    return 0;
+}
+
 // ----- DO
 
 /** Whether the line at @p at starts with the word @p word, after blanks and an @. */
@@ -990,6 +1032,7 @@ const builtin batch_builtins[] = {
     { "CANCEL",  cmd_cancel},
     {     "DO",      cmd_do},
     {  "ENDDO",   cmd_enddo},
+    {"ENDTEXT", cmd_endtext},
     {  "GOSUB",   cmd_gosub},
     {   "GOTO",    cmd_goto},
     {"ITERATE", cmd_iterate},
@@ -998,5 +1041,6 @@ const builtin batch_builtins[] = {
     {   "QUIT",    cmd_quit},
     { "RETURN",  cmd_return},
     {  "SHIFT",   cmd_shift},
+    {   "TEXT",    cmd_text},
     {     NULL,        NULL},
 };

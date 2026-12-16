@@ -55,6 +55,7 @@ extern shell_state shell;
 // ----- Output: to standard output or error, with LF made CR LF, as DOS files have it.
 
 void out_write(const char *text, size_t length);
+void write_text(int handle, const char *text, size_t length);
 void out_print(const char *format, ...) __attribute__((format(printf, 1, 2)));
 void err_print(const char *format, ...) __attribute__((format(printf, 1, 2)));
 

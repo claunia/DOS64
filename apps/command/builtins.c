@@ -76,6 +76,22 @@ static bool is_help(const char *arguments) { return !strncmp(arguments, "/?", 2)
 
 // ----- ECHO
 
+/** ECHOS, ECHOERR and ECHOSERR: the text as it is, with or without a line end, to output or errors. */
+static int echo_to(int handle, const char *arguments, bool line_end)
+{
+    write_text(handle, arguments, strlen(arguments));
+
+    if(line_end) write_text(handle, "\n", 1);
+
+    return 0;
+}
+
+static int cmd_echos(const char *arguments) { return echo_to(1, arguments, false); }
+
+static int cmd_echoerr(const char *arguments) { return echo_to(2, arguments, true); }
+
+static int cmd_echoserr(const char *arguments) { return echo_to(2, arguments, false); }
+
 static int cmd_echo(const char *arguments)
 {
     // ECHO. and ECHO followed by its separator show an empty line, or the text after the dot.
@@ -224,15 +240,18 @@ static int cmd_prompt(const char *arguments) { return set_named("PROMPT", argume
 // ----- The table
 
 static const builtin builtins[] = {
-    {   "CLS",    cmd_cls},
-    {  "ECHO",   cmd_echo},
-    {  "EXIT",   cmd_exit},
-    {  "PATH",   cmd_path},
-    {"PROMPT", cmd_prompt},
-    {   "REM",    cmd_rem},
-    {   "SET",    cmd_set},
-    {   "VER",    cmd_ver},
-    {    NULL,       NULL},
+    {     "CLS",      cmd_cls},
+    {    "ECHO",     cmd_echo},
+    { "ECHOERR",  cmd_echoerr},
+    {   "ECHOS",    cmd_echos},
+    {"ECHOSERR", cmd_echoserr},
+    {    "EXIT",     cmd_exit},
+    {    "PATH",     cmd_path},
+    {  "PROMPT",   cmd_prompt},
+    {     "REM",      cmd_rem},
+    {     "SET",      cmd_set},
+    {     "VER",      cmd_ver},
+    {      NULL,         NULL},
 };
 
 /** Every table of internal commands, each ended by an entry without a name. */
