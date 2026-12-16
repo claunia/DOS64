@@ -33,10 +33,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
-#include <unistd.h>
 
 #include <dos64/dos64.h>
-#include <shell/colors.h>
 #include <shell/descript.h>
 #include <shell/select.h>
 
@@ -75,24 +73,15 @@ typedef struct
     unsigned long long files, directories, bytes, allocated;
 } dir_totals;
 
-/** COLORDIR: the colour of the files one entry names, by extension or kind. */
 typedef struct
 {
-    char    names[256];  ///< Extensions and kinds, separated by blanks.
-    uint8_t attribute;
-} colour_entry;
-
-typedef struct
-{
-    dir_options  options;
-    colour_entry colours[32];
-    int          colour_count;
-    int          normal;  ///< The console's colours, put back after each coloured entry; -1 without colours.
-    pager        page;
-    bool         stop;
-    uint32_t     cluster;
-    dir_totals   grand;
-    bool         any;  ///< Something was listed.
+    dir_options options;
+    dir_colours colours;
+    pager       page;
+    bool        stop;
+    uint32_t    cluster;
+    dir_totals  grand;
+    bool        any;  ///< Something was listed.
 } dir_state;
 
 // ----- Output
@@ -154,93 +143,6 @@ static unsigned long long size_of(const dir_state *state, const dos64_find_data 
 }
 
 static bool is_directory(const dos64_find_data *data) { return data->info.attributes & DOS64_ATTR_DIRECTORY; }
-
-/** Reads COLORDIR, or else ColorDir: ext ... :colour; ... */
-static void read_colours(dir_state *state)
-{
-    const char *spec = env_get("COLORDIR", 8);
-    char        text[LINE_MAX_BYTES];
-
-    state->normal       = -1;
-    state->colour_count = 0;
-
-    if(!spec || !*spec) spec = shell.color_dir;
-
-    if(!*spec || state->options.no_colours || !isatty(1)) return;
-
-    int normal = (int)dos64_console_attribute(-1);
-
-    snprintf(text, sizeof(text), "%s", spec);
-
-    for(char *entry = strtok(text, ";"); entry && state->colour_count < 32; entry = strtok(NULL, ";"))
-    {
-        char *colon = strchr(entry, ':');
-
-        if(!colon) continue;
-
-        *colon = '\0';
-
-        // The background may be left out: the screen's is used.
-        shell_colors colours;
-        size_t       used;
-        int          foreground;
-        const char  *name = colon + 1;
-        uint8_t      attribute;
-
-        while(*name == ' ') name++;
-
-        if(shell_parse_colors(name, &colours, &used))
-            attribute = colours.attribute;
-        else if(shell_parse_color(name, &foreground, &used))
-            attribute = (uint8_t)((normal & 0xF0) | foreground);
-        else
-            continue;
-
-        colour_entry *c = &state->colours[state->colour_count++];
-
-        snprintf(c->names, sizeof(c->names), "%s", entry);
-        c->attribute = attribute;
-    }
-
-    if(state->colour_count) state->normal = normal;
-}
-
-/** The colour of @p data, or -1 for the console's. */
-static int colour_of(const dir_state *state, const dos64_find_data *data)
-{
-    const char *dot       = strrchr(data->name, '.');
-    const char *extension = dot && dot != data->name ? dot + 1 : "";
-    uint8_t     a         = data->info.attributes;
-
-    for(int i = 0; i < state->colour_count; i++)
-    {
-        char names[256];
-
-        snprintf(names, sizeof(names), "%s", state->colours[i].names);
-
-        for(char *name = strtok(names, " \t"); name; name = strtok(NULL, " \t"))
-        {
-            bool match;
-
-            if(!strcasecmp(name, "DIRS"))
-                match = a & DOS64_ATTR_DIRECTORY;
-            else if(!strcasecmp(name, "RDONLY"))
-                match = a & DOS64_ATTR_READ_ONLY;
-            else if(!strcasecmp(name, "HIDDEN"))
-                match = a & DOS64_ATTR_HIDDEN;
-            else if(!strcasecmp(name, "SYSTEM"))
-                match = a & DOS64_ATTR_SYSTEM;
-            else if(!strcasecmp(name, "ARCHIVE"))
-                match = a & DOS64_ATTR_ARCHIVE;
-            else
-                match = !(a & DOS64_ATTR_DIRECTORY) && shell_wildcard(name, extension);
-
-            if(match) return state->colours[i].attribute;
-        }
-    }
-
-    return -1;
-}
 
 /** One entry in one column. */
 static void show_entry(dir_state *state, const char *directory, const dos64_find_data *data, const char *description)
@@ -399,7 +301,7 @@ static void show_columns(dir_state *state, dir_entry *entries, size_t count)
             if(cells < 64)
             {
                 starts[cells]    = used;
-                colours[cells++] = colour_of(state, data);
+                colours[cells++] = dir_colour_of(&state->colours, data);
             }
 
             snprintf(row + used, sizeof(row) - used, "%-*s", c + 1 < columns ? (int)cell_width : 0, cell);
@@ -410,7 +312,7 @@ static void show_columns(dir_state *state, dir_entry *entries, size_t count)
 
         while(length && row[length - 1] == ' ') row[--length] = '\0';
 
-        if(state->normal < 0)
+        if(state->colours.normal < 0)
         {
             line(state, "%s", row);
             continue;
@@ -424,9 +326,9 @@ static void show_columns(dir_state *state, dir_entry *entries, size_t count)
             if(from >= length) break;
             if(to > length) to = length;
 
-            dos64_console_attribute(colours[k] >= 0 ? colours[k] : state->normal);
+            dos64_console_attribute(colours[k] >= 0 ? colours[k] : state->colours.normal);
             out_write(row + from, to - from);
-            dos64_console_attribute(state->normal);
+            dos64_console_attribute(state->colours.normal);
         }
 
         line(state, "%s", "");
@@ -436,40 +338,6 @@ static void show_columns(dir_state *state, dir_entry *entries, size_t count)
 // ----- Sorting
 
 static const dir_options *sorting;
-
-/** Compares names with runs of digits as numbers, as 4DOS sorts. */
-static int compare_names(const char *a, const char *b, bool ascii)
-{
-    while(*a && *b)
-    {
-        if(!ascii && isdigit((unsigned char)*a) && isdigit((unsigned char)*b))
-        {
-            while(*a == '0') a++;
-            while(*b == '0') b++;
-
-            size_t x = strspn(a, "0123456789"), y = strspn(b, "0123456789");
-
-            if(x != y) return x < y ? -1 : 1;
-
-            int digits = strncmp(a, b, x);
-
-            if(digits) return digits;
-
-            a += x;
-            b += y;
-            continue;
-        }
-
-        int x = toupper((unsigned char)*a), y = toupper((unsigned char)*b);
-
-        if(x != y) return x - y;
-
-        a++;
-        b++;
-    }
-
-    return *a ? 1 : *b ? -1 : 0;
-}
 
 static const char *extension(const char *name)
 {
@@ -504,13 +372,13 @@ static int compare_entries(const void *left, const void *right)
                 order = (int)is_directory(b) - (int)is_directory(a);
                 break;
             case 'n':
-                order = compare_names(a->name, b->name, ascii);
+                order = compare_file_names(a->name, b->name, ascii);
                 break;
             case 'i':
                 order = strcasecmp(x->description ? x->description : "", y->description ? y->description : "");
                 break;
             case 'e':
-                order = compare_names(extension(a->name), extension(b->name), ascii);
+                order = compare_file_names(extension(a->name), extension(b->name), ascii);
                 break;
             case 's':
                 order = a->info.size < b->info.size ? -1 : a->info.size > b->info.size;
@@ -693,13 +561,13 @@ static void list_directory(dir_state *state, const char *directory, char **patte
             else
                 for(size_t i = 0; i < entries.count && !state->stop; i++)
                 {
-                    int colour = colour_of(state, &entries.items[i].data);
+                    int colour = dir_colour_of(&state->colours, &entries.items[i].data);
 
                     if(colour >= 0) dos64_console_attribute(colour);
 
                     show_entry(state, directory, &entries.items[i].data, entries.items[i].description);
 
-                    if(colour >= 0) dos64_console_attribute(state->normal);
+                    if(colour >= 0) dos64_console_attribute(state->colours.normal);
                 }
         }
 
@@ -1018,7 +886,7 @@ static int cmd_dir(const char *arguments)
 
     if(!ranges_strip(arguments, text, sizeof(text), &state.options.ranges, &state.options.has_ranges)) return 1;
 
-    state.normal = -1;
+    state.colours.normal = -1;
 
     int argc = split_arguments(text, storage, sizeof(storage), argv, MAX_NAMES, true);
 
@@ -1033,7 +901,7 @@ static int cmd_dir(const char *arguments)
         }
 
         state.page = (pager){state.options.pause, 0, 0};
-        read_colours(&state);
+        dir_colours_read(&state.colours, state.options.no_colours);
         list_name(&state, argv[i]);
         names++;
     }
@@ -1041,7 +909,7 @@ static int cmd_dir(const char *arguments)
     if(!names)
     {
         state.page = (pager){state.options.pause, 0, 0};
-        read_colours(&state);
+        dir_colours_read(&state.colours, state.options.no_colours);
         list_name(&state, "*");
     }
 

@@ -30,8 +30,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
+#include <unistd.h>
 
 #include <dos64/dos64.h>
+#include <shell/colors.h>
 #include <shell/descript.h>
 #include <shell/select.h>
 
@@ -453,4 +456,124 @@ const char *grouped_number(unsigned long long value, char *out, size_t size)
     out[o] = '\0';
 
     return out;
+}
+
+// ----- COLORDIR and the order of names
+
+void dir_colours_read(dir_colours *state, bool disabled)
+{
+    const char *spec = env_get("COLORDIR", 8);
+    char        text[LINE_MAX_BYTES];
+
+    state->normal = -1;
+    state->count  = 0;
+
+    if(!spec || !*spec) spec = shell.color_dir;
+
+    if(!*spec || disabled || !isatty(1)) return;
+
+    int normal = (int)dos64_console_attribute(-1);
+
+    snprintf(text, sizeof(text), "%s", spec);
+
+    for(char *entry = strtok(text, ";"); entry && state->count < 32; entry = strtok(NULL, ";"))
+    {
+        char *colon = strchr(entry, ':');
+
+        if(!colon) continue;
+
+        *colon = '\0';
+
+        // The background may be left out: the screen's is used.
+        shell_colors colours;
+        size_t       used;
+        int          foreground;
+        const char  *name = colon + 1;
+        uint8_t      attribute;
+
+        while(*name == ' ') name++;
+
+        if(shell_parse_colors(name, &colours, &used))
+            attribute = colours.attribute;
+        else if(shell_parse_color(name, &foreground, &used))
+            attribute = (uint8_t)((normal & 0xF0) | foreground);
+        else
+            continue;
+
+        colour_entry *c = &state->entries[state->count++];
+
+        snprintf(c->names, sizeof(c->names), "%s", entry);
+        c->attribute = attribute;
+    }
+
+    if(state->count) state->normal = normal;
+}
+
+int dir_colour_of(const dir_colours *state, const dos64_find_data *data)
+{
+    const char *dot       = strrchr(data->name, '.');
+    const char *extension = dot && dot != data->name ? dot + 1 : "";
+    uint8_t     a         = data->info.attributes;
+
+    for(int i = 0; i < state->count; i++)
+    {
+        char names[256];
+
+        snprintf(names, sizeof(names), "%s", state->entries[i].names);
+
+        for(char *name = strtok(names, " \t"); name; name = strtok(NULL, " \t"))
+        {
+            bool match;
+
+            if(!strcasecmp(name, "DIRS"))
+                match = a & DOS64_ATTR_DIRECTORY;
+            else if(!strcasecmp(name, "RDONLY"))
+                match = a & DOS64_ATTR_READ_ONLY;
+            else if(!strcasecmp(name, "HIDDEN"))
+                match = a & DOS64_ATTR_HIDDEN;
+            else if(!strcasecmp(name, "SYSTEM"))
+                match = a & DOS64_ATTR_SYSTEM;
+            else if(!strcasecmp(name, "ARCHIVE"))
+                match = a & DOS64_ATTR_ARCHIVE;
+            else
+                match = !(a & DOS64_ATTR_DIRECTORY) && shell_wildcard(name, extension);
+
+            if(match) return state->entries[i].attribute;
+        }
+    }
+
+    return -1;
+}
+
+int compare_file_names(const char *a, const char *b, bool ascii)
+{
+    while(*a && *b)
+    {
+        if(!ascii && isdigit((unsigned char)*a) && isdigit((unsigned char)*b))
+        {
+            while(*a == '0') a++;
+            while(*b == '0') b++;
+
+            size_t x = strspn(a, "0123456789"), y = strspn(b, "0123456789");
+
+            if(x != y) return x < y ? -1 : 1;
+
+            int digits = strncmp(a, b, x);
+
+            if(digits) return digits;
+
+            a += x;
+            b += y;
+            continue;
+        }
+
+        int x = toupper((unsigned char)*a), y = toupper((unsigned char)*b);
+
+        if(x != y) return x - y;
+
+        a++;
+        b++;
+    }
+
+    return *a ? 1 : *b ? -1 : 0;
 }

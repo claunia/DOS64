@@ -340,6 +340,29 @@ typedef struct
 bool pager_line(pager *p);
 
 /** @p value with thousands separators, in @p out. */
+/** COLORDIR: the colour of the files one entry names, by extension or kind. */
+typedef struct
+{
+    char    names[256];  ///< Extensions and kinds, separated by blanks.
+    uint8_t attribute;
+} colour_entry;
+
+typedef struct
+{
+    colour_entry entries[32];
+    int          count;
+    int          normal;  ///< The console's colours, put back after each coloured entry; -1 without colours.
+} dir_colours;
+
+/** Reads COLORDIR, or else ColorDir: ext ... :colour; ...; none when @p disabled or output is not the console. */
+void dir_colours_read(dir_colours *colours, bool disabled);
+
+/** The colour of @p data, or -1 for the console's. */
+int dir_colour_of(const dir_colours *colours, const dos64_find_data *data);
+
+/** Compares names with runs of digits as numbers, as 4DOS sorts, or as plain text with @p ascii. */
+int compare_file_names(const char *a, const char *b, bool ascii);
+
 const char *grouped_number(unsigned long long value, char *out, size_t size);
 unsigned    screen_rows(void);
 
