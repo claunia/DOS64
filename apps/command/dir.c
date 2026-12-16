@@ -99,25 +99,6 @@ static void line(dir_state *state, const char *format, ...)
     if(!pager_line(&state->page) || shell.interrupted) state->stop = true;
 }
 
-/** @p value with thousands separators. */
-static const char *grouped(unsigned long long value, char *out, size_t size)
-{
-    char   digits[32];
-    int    n = snprintf(digits, sizeof(digits), "%llu", value);
-    size_t o = 0;
-
-    for(int i = 0; i < n && o + 2 < size; i++)
-    {
-        if(i && (n - i) % 3 == 0) out[o++] = ',';
-
-        out[o++] = digits[i];
-    }
-
-    out[o] = '\0';
-
-    return out;
-}
-
 static const dos64_time *chosen_time(const dir_options *options, const dos64_find_data *data)
 {
     return options->time == 'c'   ? &data->info.created
@@ -189,7 +170,7 @@ static void show_entry(dir_state *state, const char *directory, const dos64_find
     attribute_text(data->info.attributes, attributes);
     snprintf(time, sizeof(time), "%2u:%02u", t->hour, t->minute);
 
-    const char *size = is_directory(data) ? "<DIR>" : grouped(size_of(state, data), number, sizeof(number));
+    const char *size = is_directory(data) ? "<DIR>" : grouped_number(size_of(state, data), number, sizeof(number));
 
     if(o->fat)
     {
@@ -282,8 +263,8 @@ static void show_columns(dir_state *state, dir_entry *entries, size_t count)
                 if(strlen(name) > 12) name[12] = '\0';
 
                 snprintf(cell, sizeof(cell), "%-12s %9s %2u-%02u-%02u %2u:%02u", name,
-                         is_directory(data) ? "<DIR>" : grouped(size_of(state, data), number, sizeof(number)), t->month,
-                         t->day, t->year % 100, t->hour, t->minute);
+                         is_directory(data) ? "<DIR>" : grouped_number(size_of(state, data), number, sizeof(number)),
+                         t->month, t->day, t->year % 100, t->hour, t->minute);
             }
             else if((o->fat || o->short_names) && o->columns == 4)
             {
@@ -486,9 +467,10 @@ static void show_totals(dir_state *state, const dir_totals *totals)
 {
     char bytes[32], allocated[32];
 
-    line(state, "%15s bytes in %llu %s and %llu %s    %s bytes allocated", grouped(totals->bytes, bytes, sizeof(bytes)),
-         totals->files, totals->files == 1 ? "file" : "files", totals->directories,
-         totals->directories == 1 ? "dir" : "dirs", grouped(totals->allocated, allocated, sizeof(allocated)));
+    line(state, "%15s bytes in %llu %s and %llu %s    %s bytes allocated",
+         grouped_number(totals->bytes, bytes, sizeof(bytes)), totals->files, totals->files == 1 ? "file" : "files",
+         totals->directories, totals->directories == 1 ? "dir" : "dirs",
+         grouped_number(totals->allocated, allocated, sizeof(allocated)));
 }
 
 /** Lists what @p patterns match in @p directory (ending with \ or :, or empty), then its subdirectories with /S. */
@@ -704,7 +686,8 @@ static void list_name(dir_state *state, const char *name)
         {
             char bytes[32];
 
-            line(state, "%15s bytes free", grouped(info.free_clusters * info.cluster_size, bytes, sizeof(bytes)));
+            line(state, "%15s bytes free",
+                 grouped_number(info.free_clusters * info.cluster_size, bytes, sizeof(bytes)));
         }
     }
 

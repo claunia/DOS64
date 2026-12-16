@@ -274,8 +274,11 @@ typedef struct
     unsigned lines;
 } pager;
 
-bool     pager_line(pager *p);
-unsigned screen_rows(void);
+bool pager_line(pager *p);
+
+/** @p value with thousands separators, in @p out. */
+const char *grouped_number(unsigned long long value, char *out, size_t size);
+unsigned    screen_rows(void);
 
 /** SET's list, by pages. */
 void env_list_paged(pager *page);

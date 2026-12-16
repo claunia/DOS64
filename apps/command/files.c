@@ -367,3 +367,22 @@ bool only_wildcards(const char *spec)
 }
 
 bool names_directory(const char *spec) { return !shell_has_wildcards(spec) && is_directory(spec); }
+
+/** @p value with thousands separators. */
+const char *grouped_number(unsigned long long value, char *out, size_t size)
+{
+    char   digits[32];
+    int    n = snprintf(digits, sizeof(digits), "%llu", value);
+    size_t o = 0;
+
+    for(int i = 0; i < n && o + 2 < size; i++)
+    {
+        if(i && (n - i) % 3 == 0) out[o++] = ',';
+
+        out[o++] = digits[i];
+    }
+
+    out[o] = '\0';
+
+    return out;
+}
