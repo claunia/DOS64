@@ -543,6 +543,9 @@ static bool no_disk(fdc_drive *d)
 {
     if(!(inb(FDC_DIR) & DIR_CHANGE)) return false;
 
+    // From track 0, so that the step to 1 is a real one; QEMU also ignores a seek while it holds a sector number past
+    // the new disk's track, which a recalibration resets.
+    recalibrate(d);
     seek(d, 1, 0);
     recalibrate(d);
 
