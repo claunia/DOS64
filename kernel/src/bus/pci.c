@@ -32,6 +32,7 @@
 #define LEGACY_DATA    0xCFC
 
 #define CAPABILITY_MSI      0x05
+#define CAPABILITY_MSIX     0x11
 #define STATUS_CAPABILITIES 0x0010
 
 static pci_device devices[PCI_MAX_DEVICES];
@@ -305,6 +306,38 @@ bool pci_enable_msi(const pci_device *d, uint8_t vector)
 
     // One message, enabled; and the legacy INTx line off.
     pci_write16(d, cap + 2, (uint16_t)((control & ~0x0070) | 0x0001));
+    pci_write16(d, PCI_COMMAND, pci_read16(d, PCI_COMMAND) | PCI_COMMAND_NO_INTERRUPTS);
+
+    return true;
+}
+
+bool pci_enable_msix(const pci_device *d, uint32_t entry, uint8_t vector)
+{
+    uint8_t cap = find_capability(d, CAPABILITY_MSIX);
+
+    if(!cap) return false;
+
+    uint16_t control = pci_read16(d, cap + 2);
+    uint32_t table   = pci_read32(d, cap + 4);
+    uint32_t entries = (control & 0x7FF) + 1U;
+    pci_bar  bar;
+
+    if(entry >= entries || !pci_read_bar(d, table & 7, &bar) || bar.io) return false;
+
+    volatile uint32_t *slot = vmm_map_device(bar.address + (table & ~7U) + entry * 16ULL, 16, VMM_WRITE | VMM_UNCACHED);
+
+    if(!slot) return false;
+
+    uint32_t apic_id = lapic_read(0x20) >> 24;
+
+    // Enabled with every vector masked while the entry changes, then the entry unmasked: fixed delivery to this CPU's
+    // local APIC, edge triggered.
+    pci_write16(d, cap + 2, (uint16_t)(control | 0xC000));
+    slot[0] = 0xFEE00000U | apic_id << 12;
+    slot[1] = 0;
+    slot[2] = vector;
+    slot[3] = 0;
+    pci_write16(d, cap + 2, (uint16_t)((control | 0x8000) & ~0x4000));
     pci_write16(d, PCI_COMMAND, pci_read16(d, PCI_COMMAND) | PCI_COMMAND_NO_INTERRUPTS);
 
     return true;

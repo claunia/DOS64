@@ -22,7 +22,7 @@
  *
  * Configuration space is reached through the memory-mapped ECAM window ACPI's MCFG table describes, or through the
  * legacy 0xCF8/0xCFC ports without one. Devices are found once at start-up by walking the buses behind bridges.
- * Interrupts use MSI: without an AML interpreter the kernel cannot route the legacy INTx lines.
+ * Interrupts use MSI or MSI-X: without an AML interpreter the kernel cannot route the legacy INTx lines.
  */
 
 #ifndef DOS64_KERNEL_BUS_PCI_H
@@ -103,5 +103,12 @@ void pci_enable(const pci_device *device);
  * @return false when the device has no MSI capability.
  */
 bool pci_enable_msi(const pci_device *device, uint8_t vector);
+
+/**
+ * Makes entry @p entry of the device's MSI-X table signal @p vector on this CPU, enables MSI-X and turns the legacy
+ * interrupt line off. The other entries keep their state.
+ * @return false when the device has no MSI-X capability or no such entry.
+ */
+bool pci_enable_msix(const pci_device *device, uint32_t entry, uint8_t vector);
 
 #endif  // DOS64_KERNEL_BUS_PCI_H
