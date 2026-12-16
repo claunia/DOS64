@@ -593,3 +593,38 @@ Start the VM with a second disk, as for the XCOPY /Z steps, so that there are tw
    dates, for 82 and 949 the full-width won sign `A3 DC`. With `COUNTRY=081` and `NLSFUNC`, `CHCP 932` says
    `Code page 932 not prepared for all devices`, as the console cannot show double-byte code pages yet, and the code
    page stays 437. `\DOS64\DBCS.SYS` holds the double-byte characters.
+
+## COMMAND: batch files and other lines in UTF-8 or a code page
+
+Make the files on the host and copy them to `C:\` with mtools. `U8.BAT` is saved in UTF-8, and `CP.BAT` and `CP.BTM`
+are the same text saved in code page 850 (`é` as 82h, `Ø` as 9Dh: `iconv -t CP850`):
+
+    @ECHO OFF
+    ECHO [%0] codepage %_CODEPAGE%
+    TYPE café.txt
+    TYPE SØ.TXT
+    GOTO étiquette
+    ECHO not jumped
+    :étiquette
+    GOSUB sübr Zoë
+    DIR /B /ON *.TXT
+    GOTO fin
+    :sübr [nom]
+    ECHO in sübr with %nom
+    RETURN
+    :fin
+
+1. **Code page 850.** `NLSFUNC`, `CHCP 850`, then `ECHO café> café.txt` and `ECHO sø> SØ.TXT`. `U8`, `CP` and
+   `CALL CP.BTM` each show `codepage 850`, `café`, `sø`, `in sübr with Zoë`, and `DIR` lists `café.txt` and `SØ.TXT`;
+   none shows `not jumped`.
+2. **Code page 437.** After `CHCP 437`, `U8` shows `café` but not `sø`: the short name's 9Dh is now `¥`, and `DIR`
+   lists `S¥.TXT`. `CP` and `CALL CP.BTM` still show `sø`: the batch file's 9Dh reads as `¥`
+   too and names the same entry (D052).
+3. **Mixed lines.** A batch file whose `GOTO ünïcode` line is UTF-8 and whose `:ünïcode` label line is in code page
+   850 jumps to the label.
+4. **Redirected input.** A file `CMDS.TXT` in code page 850 with `TYPE café.txt`, `ECHO é Ø` and `EXIT`:
+   `COMMAND < CMDS.TXT > OUT.TXT` writes `café` and `é Ø` to `OUT.TXT` in UTF-8. `INPUT %%a < INP.TXT`, with
+   `naïve` in code page 850 in `INP.TXT`, sets `a` to `naïve`.
+5. **Aliases and history.** `ALIAS /R AL.TXT`, with `tcafé=TYPE café.txt` in code page 850, defines `tcafé`, which
+   shows `café`; `HISTORY /R HIST.TXT` with `ECHO histoire é` in code page 850 adds it to the history. `ALIAS > A.TXT`
+   and `HISTORY > H.TXT` write them in UTF-8 (`é` as C3h A9h).
