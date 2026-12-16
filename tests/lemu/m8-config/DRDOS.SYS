@@ -1,0 +1,18 @@
+; The M8 test of DR-DOS's CONFIG.SYS commands: CFGMENU.EXE, the shell, reports the option picked.
+CLS
+ECHO DOS64 with DR-DOS's CONFIG.SYS commands
+TIMEOUT 3
+ECHO Press 1 for one, 2 for two:
+SWITCH one, two
+SET COMMON=yes
+SHELL=C:\TESTS\CFGMENU.EXE
+GOTO end
+:one
+SET ITEM=one
+RETURN
+:two
+SET ITEM=two
+RETURN
+:end
+CPOS 10,5
+ECHO This is row 10, column 5
