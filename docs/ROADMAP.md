@@ -324,7 +324,7 @@ procedure in [FreeDOS-based programs](#freedos-based-programs). This applies to 
 - [ ] `DEBUG`: 64-bit native mode, plus 16-bit mode through the VDM CPU core (the latter after M12)
 - [x] `SUBST`: SUBST drives in the kernel, seen by every program, refused by the disk utilities (D044)
 - [ ] `REPLACE`
-- [ ] `CHOICE`
+- [x] `CHOICE`
 - [ ] `ATTRIB` (external version, for scripts that call it directly)
 
 **Exit criteria:** a fresh LEMU disk is partitioned with `FDISK`, formatted with `FORMAT /S`, boots, and passes
