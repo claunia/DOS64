@@ -53,7 +53,13 @@ printf 'A long name the debug monitor can type.\r\n' > "$files/LongNameWithoutSp
 mkdir "$files/Directory With A Long Name"
 printf 'Inside.\r\n' > "$files/Directory With A Long Name/inside.txt"
 
-"$mkimage" floppy --output "$out/m5-floppy.img" --root "$files" --label M5FLOPPY
+# The floppy holds what fits on it: the loader, the kernel and the files with long names.
+floppy="$(mktemp -d)"
+trap 'rm -rf "$files" "$floppy"' EXIT
+cp -r "$files/EFI" "$files/DOS64.SYS" "$files/Long File Name.txt" "$files/naïve café.txt" \
+    "$files/LongNameWithoutSpaces.txt" "$files/Directory With A Long Name" "$floppy/"
+
+"$mkimage" floppy --output "$out/m5-floppy.img" --root "$floppy" --label M5FLOPPY
 "$mkimage" disk --output "$out/m5-fat16.img" --root "$files" --size 64 --fs fat16 --label M5FAT16
 "$mkimage" disk --output "$out/m5-fat32.img" --root "$files" --size 64 --fs fat32 --label M5FAT32
 "$mkimage" disk --output "$out/m5-exfat.img" --root "$files" --size 64 --fs exfat --label M5EXFAT
