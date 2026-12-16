@@ -31,6 +31,7 @@
 #include "core/power.h"
 #include "dev/font.h"
 #include "dev/framebuffer.h"
+#include "storage/nvme.h"
 
 static void uefi_reset(EFI_RESET_TYPE type)
 {
@@ -43,6 +44,7 @@ _Noreturn void power_reboot(void)
 {
     klog("power", "restarting");
     bcache_flush(NULL);
+    nvme_shutdown();
     cpu_disable_interrupts();
 
     uefi_reset(EfiResetCold);
@@ -70,6 +72,7 @@ _Noreturn void power_off(void)
 {
     klog("power", "switching off");
     bcache_flush(NULL);
+    nvme_shutdown();
     cpu_disable_interrupts();
 
     uefi_reset(EfiResetShutdown);

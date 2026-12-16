@@ -20,5 +20,5 @@
 # Hardware drivers. Built-in drivers are compiled into the kernel image; loadable .SYS drivers come later.
 
 target_include_directories(kernel PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
-target_sources(kernel PRIVATE storage/ahci.c storage/ramdisk.c usb/hid.c usb/hub.c usb/usb.c usb/xhci.c)
+target_sources(kernel PRIVATE storage/ahci.c storage/nvme.c storage/ramdisk.c usb/hid.c usb/hub.c usb/usb.c usb/xhci.c)
 target_link_libraries(kernel PRIVATE dos64_usb)

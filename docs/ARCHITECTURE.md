@@ -1311,6 +1311,23 @@ choose another instruction; a SIB base 101 with mod 00 is no base even with B4; 
 and rounding takes no clear P1 bit 2 (AVX10.2's 256-bit rounding, which its final version leaves out). DEBUG shows no
 memory value for an address made with R16 to R31, which it does not keep.
 
+### D067: NVMe runs one command at a time on one queue pair, through a bounce buffer with a fixed PRP list
+
+2026-12-16. Each NVMe controller gets its admin queue pair and a single I/O queue pair, one page each, and runs one
+command at a time, as the system does one thing at a time. Data moves through a physically contiguous bounce buffer as
+large as the controller takes in one command (MDTS), at most 256 KiB, as AHCI's does (D013): its PRP list is written
+once, so a command only points PRP1 at the buffer and PRP2 at its second page or at the list. Each active namespace
+(from the active namespace list, NVMe 1.1) is a disk named `nvme<controller>n<namespace>`, as `nvme0n1`, with 512-byte
+to 64 KiB sectors; namespaces with metadata are left out. Partitions, drive letters and the boot drive work as for any
+disk: the boot volume is found from the hard drive node of the loader's device path (D039), whatever bus is above it.
+At power off and restart the controllers are told to shut down (CC.SHN) after the buffers are written.
+
+Completions are signalled by MSI-X (`pci_enable_msix`, as QEMU's NVMe has no MSI), else MSI, on one vector per
+controller from NVMe's range 0x60-0x6F (AHCI has 0x50-0x57, xHCI 0x58-0x5F); without either the driver looks at the
+completion queue in a short spin before waiting for the next tick. While a command runs the driver halts with
+`sti; hlt` rather than `kernel_wait()`: deferred work, such as the disk buffers' delayed flush, would otherwise run
+inside the command and reuse the queue and the bounce buffer.
+
 ### D071: The USB core works through each host controller's operations, and waits for its transfers
 
 2026-12-16. USB is in `drivers/usb`, with what can be tested on the host in `lib/usb` (descriptors, HID reports).
