@@ -30,6 +30,8 @@
 #   m5-floppy, m5-fat16, m5-fat32, m5-exfat, m5-cdrom
 #            boot the M5 filesystem images (see tests/lemu/m5-filesystems); m5-floppy also attaches a copy of the
 #            floppy as an AHCI disk, as the kernel has no USB driver yet
+#   shell    boots build/<preset>/lemu/shell.img, which runs the shell test suite and powers off (see
+#            tests/lemu/shell)
 #
 # Environment:
 #   LEMU_QEMU   LEMU's qemu-system-x86_64 (default: qemu-system-x86_64 from PATH; a stock QEMU runs the VM, but the
@@ -106,6 +108,13 @@ case "$variant" in
     floppy)
         args+=(-drive "if=none,id=fd0,format=raw,file=$images/dos64-floppy.img"
             -device qemu-xhci,id=xhci -device usb-storage,drive=fd0,bus=xhci.0)
+        ;;
+    shell)
+        if [ ! -f "$state/shell.img" ]; then
+            echo "run-vm.sh: $state/shell.img is missing; run tests/lemu/shell/make-image.sh first" >&2
+            exit 1
+        fi
+        args+=(-drive "if=none,id=disk0,format=raw,file=$state/shell.img" -device ide-hd,drive=disk0,bus=ahci.0)
         ;;
     m5-*)
         image="$state/$variant.img"

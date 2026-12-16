@@ -1,0 +1,183 @@
+== ECHO ECHOS ECHOERR ECHOSERR
+Hello, world
+no newline; after ECHOS
+to standard error
+no newline on standard error; after ECHOSERR
+
+== REM
+after REM
+== SET UNSET
+one [two words]
+one
+[]
+42
+== SETLOCAL ENDLOCAL
+inner C:\
+outer C:\STEST
+== ESET
+abcdef
+== PATH PROMPT
+PATH=C:\TESTS;C:\DOS64
+No PATH
+$p$g
+== ALIAS UNALIAS
+Hi there, friend!
+echo Hi there, %1!
+Not an alias "hi"
+exit 1
+== FUNCTION UNFUNCTION
+42
+%@eval[%1 * 2]
+[]
+== MD MKDIR CD CHDIR CDD RD RMDIR
+C:\STEST\one
+C:\STEST\two
+one is gone
+== PUSHD POPD DIRS
+C:\STEST\deep
+C:\STEST
+C:\STEST
+== TYPE TEE Y HEAD TAIL
+first
+second
+third
+fourth
+first
+second
+fourth
+through TEE
+through TEE
+from the pipe
+first
+second
+third
+fourth
+== COPY MOVE REN RENAME DEL ERASE
+copy 0
+C:\STEST\moved.txt -> C:\STEST\renamed.txt
+     1 file renamed
+C:\STEST\renamed.txt -> C:\STEST\again.txt
+     1 file renamed
+again.txt
+lines.txt
+Deleting C:\STEST\again.txt
+     1 file deleted              30 bytes freed
+Deleting C:\STEST\gone.txt
+     1 file deleted              30 bytes freed
+lines.txt
+== ATTRIB TOUCH
+R__A_  C:\STEST\touched.txt
+R__A_  C:\STEST\touched.txt
+___A_  C:\STEST\touched.txt
+___A_  C:\STEST\touched.txt
+Deleting C:\STEST\touched.txt
+     1 file deleted               0 bytes freed
+== DESCRIBE
+Four short lines
+== DIR TREE TRUENAME
+C:\STEST\tree\leaf
+C:\STEST\tree\leaf\file.txt
+C:\STEST\tree
+\---leaf
+C:\STEST\tree\leaf
+== FFIND
+---- C:\STEST\lines.txt
+second
+
+  1 line in      1 file
+C:\STEST\tree\leaf\file.txt
+== EXCEPT GLOBAL
+other.txt
+___A_  C:\STEST\lines.txt
+lines.txt
+other.txt
+File not found "*.txt"
+file.txt
+== FOR DO ITERATE LEAVE
+abc
+123
+13
+xx
+== IF IFF ELSEIFF ELSE ENDIFF
+equal
+no file
+big
+== SWITCH CASE DEFAULT ENDSWITCH
+forty-two
+== GOTO GOSUB RETURN
+hello from GOSUB
+after GOTO
+== CALL SHIFT QUIT
+SUB.BTM got one two three, 3 in all
+after SHIFT: two three
+back from SUB 5
+== ON
+ON ERROR caught it
+== TEXT ENDTEXT
+Lines between TEXT and ENDTEXT
+are shown as they are: %SUM
+== CANCEL EXIT
+CANCEL ends both batch files
+after CANCEL
+EXIT gave 7
+== SETERROR WHICH
+3
+dir is an internal command
+nothing is an unknown command
+== INKEY INPUT PAUSE
+Press a key: y
+[y]
+[typed text]
+after PAUSE
+== SELECT LIST
+picked lines.txt
+LIST 0
+== HISTORY DIRHISTORY
+echo remembered
+DIRHISTORY 0
+== SCREEN SCRPUT VSCRPUT DRAWBOX DRAWHLINE DRAWVLINE CLS COLOR
+[SCRPUT]
+[VS]
+SCREEN
+[218 196 179]
+CLS and COLOR 0
+== SETDOS OPTION LOG
+SETDOS 0
+OPTION's dialogs are not available: use OPTION //directive=value, or edit COMMAND.INI
+OPTION 1
+LOG (C:\STEST\log.txt) is ON
+logged
+the log was written
+== BREAK VERIFY LFNFOR LOADBTM SWAPPING IDLE TRANSIENT
+BREAK is ON
+VERIFY is OFF
+LFNFOR is ON
+LOADBTM is ON
+SWAPPING is OFF (DOS64 does not swap the shell)
+IDLE detection is ON
+TRANSIENT is OFF
+exit 0
+== CHCP COUNTRY CTTY KEYBD
+Active code page: 437
+Country code: 1
+KEYBD 0
+== LH LOADHIGH START TITLE LOCK UNLOCK
+loaded high
+loaded high too
+DOS64 runs one program at a time: START runs it here
+started
+exit 0
+== EJECTMEDIA CLOSETRAY
+Can't eject media
+Can't close tray
+== BEEP DELAY TIMER DATE TIME VOL FREE MEMORY VER HELP ?
+TIMER 0
+DATE 0
+TIME 0
+VOL 0
+FREE 0
+MEMORY 0
+VER 0
+HELP is not installed
+? 0
+== END

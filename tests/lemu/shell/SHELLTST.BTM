@@ -1,0 +1,355 @@
+@echo off
+:: SPDX-License-Identifier: GPL-3.0-or-later
+::
+:: This file is part of DOS64.
+:: Copyright (c) 2026 Natalia Portillo.
+::
+:: This program is free software: you can redistribute it and/or modify
+:: it under the terms of the GNU General Public License as published by
+:: the Free Software Foundation, either version 3 of the License, or
+:: (at your option) any later version.
+::
+:: This program is distributed in the hope that it will be useful, but
+:: WITHOUT ANY WARRANTY; without even the implied warranty of
+:: MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+:: General Public License for more details.
+::
+:: You should have received a copy of the GNU General Public License
+:: along with this program. If not, see <https://www.gnu.org/licenses/>.
+::
+rem DOS64 COMMAND.COM test suite: runs every internal command. The output, written to C:\SHELL.OUT by
+rem AUTOEXEC.BAT, must match expected.txt. Commands whose output changes from run to run (dates, times, free space,
+rem the version) write to NUL, and their exit code is shown instead.
+setlocal
+set T=C:\STEST
+md %T
+cdd %T
+copy /q C:\TESTS\SHELL\*.BTM %T > nul
+
+echo == ECHO ECHOS ECHOERR ECHOSERR
+echo Hello, world
+echos no newline
+echo ; after ECHOS
+echoerr to standard error
+echoserr no newline on standard error
+echo ; after ECHOSERR
+echo.
+
+echo == REM
+rem This line does nothing.
+echo after REM
+
+echo == SET UNSET
+set ALPHA=one
+set BETA=two words
+echo %ALPHA [%BETA]
+set ALPHA
+unset ALPHA
+echo [%ALPHA]
+set SUM=%@eval[6*7]
+echo %SUM
+
+echo == SETLOCAL ENDLOCAL
+set KEEP=outer
+setlocal
+set KEEP=inner
+cdd C:\
+echo %KEEP %_cwd
+endlocal
+echo %KEEP %_cwd
+
+echo == ESET
+set EDIT=abc
+keystack "def" 13
+eset EDIT > nul
+echo %EDIT
+
+echo == PATH PROMPT
+path C:\TESTS;C:\DOS64
+path
+path ;
+path
+prompt $p$g
+echo %PROMPT
+
+echo == ALIAS UNALIAS
+alias hi=echo Hi there, %%1!
+hi friend
+alias hi
+unalias hi
+alias hi
+echo exit %_?
+
+echo == FUNCTION UNFUNCTION
+function twice=`%@eval[%1 * 2]`
+echo %@twice[21]
+function twice
+unfunction twice
+echo [%@function[twice]]
+
+echo == MD MKDIR CD CHDIR CDD RD RMDIR
+md one
+mkdir two
+cd one
+echo %_cwd
+chdir ..
+cdd two
+echo %_cwd
+cd ..
+rd one
+rmdir two
+if not isdir one echo one is gone
+
+echo == PUSHD POPD DIRS
+md deep
+pushd deep
+pushd C:\TESTS
+dirs
+popd
+popd
+echo %_cwd
+rd deep
+
+echo == TYPE TEE Y HEAD TAIL
+echo first>lines.txt
+echo second>>lines.txt
+echo third>>lines.txt
+echo fourth>>lines.txt
+type lines.txt
+head /n2 lines.txt
+tail /n1 lines.txt
+echo through TEE | tee tee.txt
+type tee.txt
+echo from the pipe | y lines.txt
+del /q tee.txt
+
+echo == COPY MOVE REN RENAME DEL ERASE
+copy lines.txt copy.txt > nul
+echo copy %_?
+move copy.txt moved.txt > nul
+ren moved.txt renamed.txt
+rename renamed.txt again.txt
+dir /b *.txt
+del again.txt
+copy lines.txt gone.txt > nul
+erase gone.txt
+dir /b *.txt
+
+echo == ATTRIB TOUCH
+touch /c touched.txt > nul
+attrib +r touched.txt
+attrib touched.txt
+attrib -r touched.txt
+attrib touched.txt
+del touched.txt
+
+echo == DESCRIBE
+describe lines.txt /d"Four short lines"
+echo %@descript[lines.txt]
+
+echo == DIR TREE TRUENAME
+md tree
+md tree\leaf
+echo x>tree\leaf\file.txt
+dir /b /s tree
+tree /a tree
+truename tree\leaf
+
+echo == FFIND
+ffind /t"second" lines.txt
+ffind /s /b /m file.txt
+
+echo == EXCEPT GLOBAL
+echo x>other.txt
+except (lines.txt) dir /b *.txt
+attrib lines.txt
+global /q /i dir /b *.txt
+del /q other.txt
+
+echo == FOR DO ITERATE LEAVE
+for %f in (a b c) do echos %f
+echo.
+for /l %i in (1,1,3) echos %i
+echo.
+do i = 1 to 5
+    if %i == 2 iterate
+    if %i == 4 leave
+    echos %i
+enddo
+echo.
+do 2
+    echos x
+enddo
+echo.
+
+echo == IF IFF ELSEIFF ELSE ENDIFF
+if 1 == 1 echo equal
+if not exist nothing.txt echo no file
+iff %SUM gt 40 then
+    echo big
+elseiff %SUM gt 10 then
+    echo medium
+else
+    echo small
+endiff
+
+echo == SWITCH CASE DEFAULT ENDSWITCH
+switch %SUM
+case 41
+    echo forty-one
+case 42
+    echo forty-two
+default
+    echo other
+endswitch
+
+echo == GOTO GOSUB RETURN
+gosub greet
+goto skip
+echo not shown
+:skip
+echo after GOTO
+
+echo == CALL SHIFT QUIT
+call SUB.BTM one two three
+echo back from SUB %_?
+
+echo == ON
+call ONERR.BTM
+
+echo == TEXT ENDTEXT
+text
+Lines between TEXT and ENDTEXT
+are shown as they are: %SUM
+endtext
+
+echo == CANCEL EXIT
+C:\COMMAND.COM /c CANCEL.BTM
+echo after CANCEL
+C:\COMMAND.COM /c exit 7
+echo EXIT gave %?
+
+echo == SETERROR WHICH
+seterror 3
+echo %?
+which dir
+which nothing
+
+echo == INKEY INPUT PAUSE
+keystack "y"
+inkey Press a key: %%KEY
+echo [%KEY]
+keystack "typed text" 13
+input Type something: %%LINE > nul
+echo [%LINE]
+keystack 13
+pause > nul
+echo after PAUSE
+
+echo == SELECT LIST
+keystack 13
+select echo picked (lines.txt)
+keystack 27
+list lines.txt
+echo LIST %_?
+
+echo == HISTORY DIRHISTORY
+history /f
+history /a echo remembered
+history
+dirhistory > nul
+echo DIRHISTORY %_?
+
+echo == SCREEN SCRPUT VSCRPUT DRAWBOX DRAWHLINE DRAWVLINE CLS COLOR
+cls
+scrput 2 10 white on blue SCRPUT
+echo [%@readscr[2,10,6]]
+vscrput 3 20 white on blue VS
+echo [%@readscr[3,20,1]%@readscr[4,20,1]]
+screen 5 10 SCREEN
+echo.
+drawbox 6 30 9 40 1 white on blue
+drawhline 10 30 5 1 white on blue
+drawvline 6 50 3 1 white on blue
+echo [%@ascii[%@readscr[6,30,1]] %@ascii[%@readscr[10,30,1]] %@ascii[%@readscr[7,50,1]]]
+color white on black
+cls
+echo CLS and COLOR %_?
+
+echo == SETDOS OPTION LOG
+setdos /u0
+setdos > nul
+echo SETDOS %_?
+option > nul
+echo OPTION %_?
+log /w %T\log.txt
+log on
+echo logged
+log off
+if exist log.txt echo the log was written
+
+echo == BREAK VERIFY LFNFOR LOADBTM SWAPPING IDLE TRANSIENT
+break on
+break
+verify off
+verify
+lfnfor on
+lfnfor
+loadbtm on
+loadbtm
+swapping
+idle
+transient
+echo exit %_?
+
+echo == CHCP COUNTRY CTTY KEYBD
+chcp
+country
+C:\COMMAND.COM /c ctty con
+keybd > nul
+echo KEYBD %_?
+
+echo == LH LOADHIGH START TITLE LOCK UNLOCK
+lh echo loaded high
+loadhigh echo loaded high too
+start echo started
+title DOS64 tests
+lock c:
+unlock c:
+echo exit %_?
+
+echo == EJECTMEDIA CLOSETRAY
+ejectmedia c:
+closetray c:
+
+echo == BEEP DELAY TIMER DATE TIME VOL FREE MEMORY VER HELP ?
+beep 440 1
+delay /m 10
+timer on > nul
+timer > nul
+echo TIMER %_?
+keystack 13
+date > nul
+echo DATE %_?
+keystack 13
+time > nul
+echo TIME %_?
+vol > nul
+echo VOL %_?
+free > nul
+echo FREE %_?
+memory > nul
+echo MEMORY %_?
+ver > nul
+echo VER %_?
+help > nul
+? > nul
+echo ? %_?
+
+echo == END
+endlocal
+quit
+
+:greet
+echo hello from GOSUB
+return
