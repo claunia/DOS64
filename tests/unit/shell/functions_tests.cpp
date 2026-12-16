@@ -152,3 +152,33 @@ TEST(ShellFunctions, Unknown)
     EXPECT_EQ(call("nothing", "x"), "<" + std::to_string(SHELL_FUNCTION_UNKNOWN) + ">");
     EXPECT_EQ(call("left", "x"), "<" + std::to_string(SHELL_FUNCTION_SYNTAX) + ">");
 }
+
+TEST(ShellFunctions, DatesInTheCountrysOrder)
+{
+    int y, m, d;
+
+    shell_date_order = 1;  // Day, month, year
+    ASSERT_TRUE(shell_parse_date("6.12.26", &y, &m, &d));
+    EXPECT_EQ(y, 2026);
+    EXPECT_EQ(m, 12);
+    EXPECT_EQ(d, 6);
+
+    shell_date_order = 2;  // Year, month, day
+    ASSERT_TRUE(shell_parse_date("26-12-06", &y, &m, &d));
+    EXPECT_EQ(y, 2026);
+    EXPECT_EQ(d, 6);
+
+    ASSERT_TRUE(shell_parse_date("2026-12-06", &y, &m, &d));
+    EXPECT_EQ(m, 12);
+
+    shell_date_separator = '.';
+    shell_date_order     = 1;
+    EXPECT_EQ(call("makedate", "1"), "02.01.80");
+
+    shell_date_separator = 0;
+    shell_date_order     = 0;
+    EXPECT_EQ(call("makedate", "1"), "01-02-80");
+    ASSERT_TRUE(shell_parse_date("12-06-26", &y, &m, &d));
+    EXPECT_EQ(m, 12);
+    EXPECT_EQ(d, 6);
+}

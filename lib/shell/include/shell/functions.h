@@ -60,6 +60,15 @@ extern "C"
     shell_function_status shell_function(const char *name, size_t length, const char *arguments,
                                          const shell_function_options *options, char *out, size_t size);
 
+    /**
+     * The order of dates the country writes, which shell_parse_date() reads them in: 0 for month, day, year, 1 for
+     * day, month, year, and 2 for year, month, day. A four-digit first number is always a year.
+     */
+    extern int shell_date_order;
+
+    /** The country's date separator, which @MAKEDATE writes; 0 for -. */
+    extern char shell_date_separator;
+
     /** Reads a date as the functions take it; false when it is not one. */
     bool shell_parse_date(const char *text, int *year, int *month, int *day);
 

@@ -237,6 +237,9 @@ static void from_days(long long days, int *year, int *month, int *day)
     *year  = (int)(yoe + era * 400 + (*month <= 2));
 }
 
+int  shell_date_order;
+char shell_date_separator;
+
 bool shell_parse_date(const char *text, int *year, int *month, int *day)
 {
     long parts[3];
@@ -275,11 +278,15 @@ bool shell_parse_date(const char *text, int *year, int *month, int *day)
     }
     else
     {
-        m = parts[0];
-        d = parts[1];
-        y = parts[2];
+        // The country's order: month, day, year; day, month, year; or year, month, day.
+        int order = shell_date_order == 1 ? 1 : shell_date_order == 2 ? 2 : 0;
+        int yi    = order == 2 ? 0 : 2;
 
-        if(digits[2] <= 2) y += y >= 80 ? 1900 : 2000;
+        m = parts[order == 0 ? 0 : 1];
+        d = parts[order == 0 ? 1 : order == 1 ? 0 : 2];
+        y = parts[yi];
+
+        if(digits[yi] <= 2) y += y >= 80 ? 1900 : 2000;
     }
 
     if(m < 1 || m > 12 || d < 1 || d > 31) return false;
@@ -890,8 +897,16 @@ shell_function_status shell_function(const char *name, size_t length, const char
                 snprintf(date, sizeof(date), "%02d/%02d/%02d", month, day, year % 100);
                 break;
             default:
-                snprintf(date, sizeof(date), "%02d-%02d-%02d", month, day, year % 100);
+            {
+                // The country's order and separator.
+                char separator = shell_date_separator ? shell_date_separator : '-';
+                int  first     = shell_date_order == 1 ? day : shell_date_order == 2 ? year % 100 : month;
+                int  second    = shell_date_order == 0 ? day : month;
+                int  third     = shell_date_order == 2 ? day : year % 100;
+
+                snprintf(date, sizeof(date), "%02d%c%02d%c%02d", first, separator, second, separator, third);
                 break;
+            }
         }
 
         put_text(&w, date);
