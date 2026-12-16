@@ -76,8 +76,6 @@ static bool is_help(const char *arguments) { return !strncmp(arguments, "/?", 2)
 
 // ----- ECHO
 
-static bool echo_on = true;
-
 static int cmd_echo(const char *arguments)
 {
     // ECHO. and ECHO followed by its separator show an empty line, or the text after the dot.
@@ -95,13 +93,13 @@ static int cmd_echo(const char *arguments)
 
     if(!*arguments)
     {
-        out_print("ECHO is %s\n", echo_on ? "ON" : "OFF");
+        out_print("ECHO is %s\n", batch_echo() ? "ON" : "OFF");
         return 0;
     }
 
     if(!strcasecmp(arguments, "ON") || !strcasecmp(arguments, "OFF"))
     {
-        echo_on = toupper((unsigned char)arguments[1]) == 'N';
+        batch_set_echo(toupper((unsigned char)arguments[1]) == 'N');
         return 0;
     }
 
@@ -285,6 +283,9 @@ const builtin *builtin_find(const char *name, size_t length)
 {
     for(size_t i = 0; i < sizeof(builtins) / sizeof(builtins[0]); i++)
         if(strlen(builtins[i].name) == length && !strncasecmp(builtins[i].name, name, length)) return &builtins[i];
+
+    for(const builtin *b = batch_builtins; b->name; b++)
+        if(strlen(b->name) == length && !strncasecmp(b->name, name, length)) return b;
 
     return NULL;
 }

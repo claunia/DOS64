@@ -23,7 +23,7 @@ project(command LANGUAGES C)
 
 set(shell_library "${CMAKE_CURRENT_SOURCE_DIR}/../../lib/shell")
 
-add_executable(command builtins.c environment.c main.c output.c run.c "${shell_library}/src/expand.c"
+add_executable(command batch.c builtins.c environment.c main.c output.c run.c "${shell_library}/src/expand.c"
                        "${shell_library}/src/parse.c" "${shell_library}/src/redirect.c")
 target_include_directories(command PRIVATE "${shell_library}/include" "${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_options(command PRIVATE -Wall -Wextra)

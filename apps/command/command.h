@@ -86,6 +86,18 @@ typedef struct
 
 const builtin *builtin_find(const char *name, size_t length);
 
+// ----- Batch files
+
+/** Runs a batch file; without @p call, one run from another takes its place, as DOS does. */
+int      batch_run(const char *path, const char *arguments, bool call);
+bool     batch_active(void);
+bool     batch_echo(void);
+void     batch_set_echo(bool on);
+bool     batch_parameter(unsigned n, char *out, size_t size);
+unsigned batch_parameter_count(void);
+
+extern const builtin batch_builtins[];
+
 /** Splits arguments at blanks, quotes grouping, into @p argv (@p max of them), in @p storage. The count. */
 int split_arguments(const char *text, char *storage, size_t size, char **argv, int max, bool strip_quotes);
 

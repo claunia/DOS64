@@ -79,7 +79,21 @@ static bool value_internal(void *context, const char *name, size_t length, char 
     return false;
 }
 
-static const shell_values values = {NULL, value_variable, NULL, NULL, value_internal, NULL};
+static bool value_parameter(void *context, unsigned n, char *out, size_t size)
+{
+    (void)context;
+
+    return batch_parameter(n, out, size);
+}
+
+static unsigned value_parameter_count(void *context)
+{
+    (void)context;
+
+    return batch_parameter_count();
+}
+
+static const shell_values values = {NULL, value_variable, value_parameter, value_parameter_count, value_internal, NULL};
 
 // ----- Programs
 
@@ -152,10 +166,7 @@ static int run_program(const char *path, const char *arguments)
     const char *extension = strrchr(path, '.');
 
     if(extension && (!strcasecmp(extension, ".BAT") || !strcasecmp(extension, ".BTM")))
-    {
-        err_print("Batch files are not supported yet \"%s\"\n", path);
-        return 1;
-    }
+        return batch_run(path, arguments, false);
 
     // DOS programs see their command line with the blank before it.
     char line[LINE_MAX_BYTES];

@@ -211,13 +211,13 @@ may be read as a reference for behaviour, switches and messages (decision D032);
 - [x] `lib/shell` tokenizer and parser: quoting, escape character, command separators, conditional `&&` and `||`,
       grouping with `( )`
 - [ ] Redirection: `<`, `>`, `>>`, `>&`, `>&>`; pipes through temporary files
-- [ ] Variable expansion: `%VAR%`, `%n`, `%&`, `%$`, nested expansion
+- [x] Variable expansion: `%VAR%`, `%n`, `%&`, `%$`, nested expansion
 - [ ] Internal variables (`%_cwd`, `%_date`, `%_dos`, `%_row` and the rest of the 4DOS set)
 - [ ] Variable functions (`%@ext[]`, `%@len[]`, `%@substr[]`, `%@eval[]` and the rest of the 4DOS set)
 - [ ] Expression evaluator for `@EVAL` and `IF`
 - [ ] Program search through `PATH`, executable extensions and `PATHEXT`-like rules
-- [ ] Batch file execution (`.BAT`) with labels and `%0`-`%9`
-- [ ] `.BTM` files (loaded in memory)
+- [x] Batch file execution (`.BAT`) with labels and `%0`-`%9`
+- [x] `.BTM` files (loaded in memory)
 - [ ] Aliases, including multi-command and keystroke aliases
 - [ ] Command line editing, history, history window and filename completion
 - [ ] Directory history
