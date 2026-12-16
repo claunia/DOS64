@@ -404,7 +404,7 @@ procedure in [FreeDOS-based programs](#freedos-based-programs). This applies to 
 - [x] OHCI controller driver (USB 1.1) (D073)
 - [x] USB enumeration, hubs (D071)
 - [x] USB HID keyboard (D071)
-- [ ] USB HID mouse
+- [x] USB HID mouse and tablet (D066)
 - [x] USB mass storage (Bulk-Only Transport) feeding the block layer (D074)
 - [ ] USB floppy drives: the UFI command set over Control/Bulk/Interrupt and Bulk-Only transports, with media change
 - [x] Floppy disk controller driver (82077AA-compatible, ISA DMA): detection through CMOS register 10h and probing the

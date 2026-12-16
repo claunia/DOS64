@@ -18,9 +18,10 @@
  */
 /**
  * @file hid.c
- * @brief USB HID: keyboards, through the boot protocol.
+ * @brief USB HID: keyboards, through the boot protocol, and mice and tablets, through their report descriptors.
  */
 
+#include <base/format.h>
 #include <base/string.h>
 #include <usb/hid.h>
 
@@ -29,6 +30,7 @@
 #include "core.h"
 #include "core/log.h"
 #include "core/work.h"
+#include "dev/mouse.h"
 #include "dev/timer.h"
 #include "mm/kheap.h"
 
@@ -206,6 +208,112 @@ static bool attach_keyboard(usb_device *d, const usb_interface *interface, const
     return true;
 }
 
+// ----- Mice and tablets
+
+typedef struct
+{
+    usb_driver_instance instance;
+    usb_hid_pointer     pointer;
+    bool                boot;    ///< Boot protocol reports: buttons, X, Y and maybe a wheel, a byte each.
+    int                 number;  ///< The kernel mouse's.
+    char                name[24];
+} pointer;
+
+static void pointer_report(void *context, const uint8_t *data, uint32_t length)
+{
+    pointer               *p = context;
+    usb_hid_pointer_report r;
+
+    if(p->boot)
+    {
+        if(length < 3) return;
+
+        r = (usb_hid_pointer_report){
+            .x = (int8_t)data[1], .y = (int8_t)data[2], .wheel = length > 3 ? (int8_t)data[3] : 0, .buttons = data[0]};
+    }
+    else if(!usb_hid_decode_pointer(&p->pointer, data, length, &r)) { return; }
+
+    // HID's wheel turns away from the user; the kernel's steps count towards them.
+    if(r.absolute)
+        mouse_report_absolute(p->number, (uint32_t)r.x, (uint32_t)(p->pointer.x.maximum - p->pointer.x.minimum),
+                              (uint32_t)r.y, (uint32_t)(p->pointer.y.maximum - p->pointer.y.minimum), -r.wheel,
+                              r.buttons & 0x1F);
+    else
+        mouse_report(p->number, r.x, r.y, -r.wheel, r.buttons & 0x1F);
+}
+
+static void pointer_detach(usb_driver_instance *instance)
+{
+    pointer *p = (pointer *)instance;
+
+    mouse_unregister(p->number);
+    kfree(p);
+}
+
+static bool attach_pointer(usb_device *d, const usb_interface *interface, const usb_endpoint *in)
+{
+    pointer *p = kzalloc(sizeof(*p));
+    int      slot;
+
+    for(slot = 0; slot < 8 && d->drivers[slot]; slot++) {}
+
+    if(!p || slot == 8)
+    {
+        kfree(p);
+        return false;
+    }
+
+    // The report descriptor says where X, Y, the wheel and the buttons are.
+    uint8_t *descriptor = interface->report_length ? kmalloc(interface->report_length) : NULL;
+    bool     parsed     = false;
+
+    if(descriptor &&
+       usb_control(d, USB_TYPE_IN | USB_TYPE_INTERFACE, USB_REQUEST_GET_DESCRIPTOR, USB_DESCRIPTOR_REPORT << 8,
+                   interface->number, descriptor, interface->report_length) == interface->report_length)
+        parsed = usb_hid_parse_pointer(descriptor, interface->report_length, &p->pointer);
+
+    kfree(descriptor);
+
+    // Boot mice whose report descriptor makes no sense here still speak the boot protocol.
+    bool boot_mouse = interface->subclass == 1 && interface->protocol == 2;
+
+    if(!parsed && !boot_mouse)
+    {
+        kfree(p);
+        return false;
+    }
+
+    p->boot = !parsed;
+
+    if(boot_mouse)
+        usb_control(d, USB_TYPE_CLASS | USB_TYPE_INTERFACE, USB_HID_SET_PROTOCOL, parsed ? 1 : 0, interface->number,
+                    NULL, 0);
+
+    usb_control(d, USB_TYPE_CLASS | USB_TYPE_INTERFACE, USB_HID_SET_IDLE, 0, interface->number, NULL, 0);
+
+    uint8_t buttons = parsed ? p->pointer.button_count : 3;
+    bool    wheel   = parsed ? p->pointer.wheel.present : false;
+    bool    tablet  = parsed && !p->pointer.x.relative;
+
+    base_snprintf(p->name, sizeof(p->name), "USB %s %s", tablet ? "tablet" : "mouse", d->name);
+    p->number = usb_configure_endpoint(d, in)
+                    ? mouse_register(p->name, DOS64_MOUSE_USB, 0, buttons > 5 ? 5 : buttons, wheel)
+                    : -1;
+
+    if(p->number < 0)
+    {
+        kfree(p);
+        return false;
+    }
+
+    p->instance.detach = pointer_detach;
+    d->drivers[slot]   = &p->instance;
+
+    usb_listen(d, in->address, in->max_packet ? in->max_packet : 8, pointer_report, p);
+    klog("usb", "%s: %s%s", d->name, tablet ? "tablet" : "mouse", p->boot ? ", boot protocol" : "");
+    return true;
+}
+
 bool usb_hid_probe(usb_device *d, const usb_interface *interface)
 {
     if(interface->interface_class != USB_CLASS_HID) return false;
@@ -221,5 +329,6 @@ bool usb_hid_probe(usb_device *d, const usb_interface *interface)
     // Boot keyboards.
     if(interface->subclass == 1 && interface->protocol == 1) return attach_keyboard(d, interface, in);
 
-    return false;
+    // Mice and tablets; other HID devices have no driver.
+    return attach_pointer(d, interface, in);
 }

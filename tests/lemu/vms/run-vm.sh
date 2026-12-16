@@ -28,8 +28,8 @@
 #   storage  boots dos64.img like disk, with the M4 test disks (see tests/lemu/m4-storage) and dos64.iso on the same
 #            AHCI controller
 #   usb      boots dos64.img like disk, without PS/2, with an xHCI controller, a USB keyboard, a hub with another
-#            keyboard and a flash drive, build/<preset>/lemu/usb-stick.img (64 MiB, one FAT partition), made when
-#            missing (see tests/lemu/m11-hardware)
+#            keyboard, a mouse and a tablet, and a flash drive, build/<preset>/lemu/usb-stick.img (64 MiB, one FAT
+#            partition), made when missing (see tests/lemu/m11-hardware)
 #   usb-boot boots dos64.img from a USB flash drive, without PS/2 and with no AHCI disk
 #   ohci     boots dos64.img like disk, without PS/2, with an OHCI controller, a USB keyboard and a hub with another
 #            keyboard (see tests/lemu/m11-hardware)
@@ -107,7 +107,8 @@ case "$variant" in
             -drive "if=none,id=disk0,format=raw,file=$images/dos64.img"
             -device ide-hd,drive=disk0,bus=ahci.0
             -device qemu-xhci,id=xhci -device usb-kbd,bus=xhci.0,port=1
-            -device usb-hub,bus=xhci.0,port=2,id=hub -device usb-kbd,bus=xhci.0,port=2.1)
+            -device usb-hub,bus=xhci.0,port=2,id=hub -device usb-kbd,bus=xhci.0,port=2.1
+            -device usb-mouse,bus=xhci.0,port=2.2,id=mouse -device usb-tablet,bus=xhci.0,port=2.4,id=tablet)
 
         # A flash drive: one FAT partition with HELLO.TXT.
         if [ ! -f "$state/usb-stick.img" ]; then

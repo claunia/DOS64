@@ -32,6 +32,12 @@ Build the uefi-debug preset. The steps say which variant of `tests/lemu/vms/run-
    gets one letter for the whole disk.
 6. **Booting from USB.** The `usb-boot` variant starts DOS64 from a USB flash drive with no AHCI disk: the log shows
    `C: usb0p1, fixed, 55 MiB, boot drive`, and the prompt comes up.
+7. **Mouse and tablet.** The `usb` variant's hub also has a mouse and a tablet: the log shows `USB mouse xhci0:6.2: 5
+   buttons and a wheel` and `USB tablet xhci0:6.4: ...`. In `C:\TESTS\MOUSETST` (`kind 6`, `2 mice`), QMP's
+   `input-send-event` with absolute axes x and y of 16384 (or LEMU's pointer tools, which use the tablet) puts the
+   cursor at the middle of the screen, X 312 Y 96; after `mouse_set` to the mouse, `mouse_move 20 10` moves it right
+   and down, `mouse_button 2` counts a right click, and `mouse_move 0 0 2` turns the wheel the way the PS/2 mouse
+   does for the same command.
 
 ## NVMe
 
