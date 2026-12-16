@@ -21,10 +21,11 @@
  * @brief COMMAND.COM's settings: COMMAND.INI and its directives.
  *
  * COMMAND.INI takes 4DOS.INI's sections and directives. It is looked for where @inifile on the command line says,
- * next to COMMAND.COM, then in the root of the boot drive. Its global section applies to every shell, [Primary] to
- * the first and [Secondary] to the others, which read the file again without reporting its errors, as the first one
- * did. The directives that mean something on DOS64 set the shell up; those for hardware and systems DOS64 is not,
- * such as swapping, UMBs, OS/2 and Windows, are accepted and left. A directive 4DOS never had is an error.
+ * next to COMMAND.COM, then in the root of the boot drive. Its global section, [COMMAND] or 4DOS's [4DOS], applies to
+ * every shell, [Primary] to the first and [Secondary] to the others, which read the file again without reporting its
+ * errors, as the first one did. The directives that mean something on DOS64 set the shell up; those for hardware and
+ * systems DOS64 is not, such as swapping, UMBs, OS/2 and Windows, are accepted and left. A directive 4DOS never had is
+ * an error.
  */
 
 #include <ctype.h>
@@ -332,7 +333,9 @@ static bool directive(void *context, const char *section, const char *name, cons
     // The global section is for every shell, [Primary] for the first, [Secondary] for the others.
     if(!strcasecmp(section, "Primary") && !r->primary) return true;
     if(!strcasecmp(section, "Secondary") && r->primary) return true;
-    if(strcasecmp(section, "4DOS") && strcasecmp(section, "Primary") && strcasecmp(section, "Secondary")) return true;
+    if(strcasecmp(section, "4DOS") && strcasecmp(section, "COMMAND") && strcasecmp(section, "Primary") &&
+       strcasecmp(section, "Secondary"))
+        return true;
 
     if(!strcasecmp(name, "Include"))
     {

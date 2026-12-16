@@ -18,13 +18,13 @@
  */
 /**
  * @file main.c
- * @brief COMMAND.COM's start: its command line, COMMAND.INI, 4START, AUTOEXEC.BAT, and the loop that reads lines.
+ * @brief COMMAND.COM's start: its command line, COMMAND.INI, COMSTART, AUTOEXEC.BAT, and the loop that reads lines.
  *
  * The command line is 4DOS's: [d:\path] [@inifile] [//directive]... [/D] [/E:n] [/F] [/L...] [/Y] [/P[:file]]
- * [[/C | /K] command]. The shell reads COMMAND.INI, runs 4START with the command line as its parameters, then, when
+ * [[/C | /K] command]. The shell reads COMMAND.INI, runs COMSTART with the command line as its parameters, then, when
  * permanent (/P), AUTOEXEC.BAT with %CONFIG% set from the CONFIG.SYS menu, unless F5 or /D skipped it; F8 or /Y
  * steps through it. /C runs its command and ends, /K runs it and goes on; a command without either is run as with
- * /K. 4EXIT runs when the shell ends.
+ * /K. COMEXIT runs when the shell ends.
  */
 
 #include <ctype.h>
@@ -43,7 +43,8 @@
 
 shell_state shell;
 
-/** Runs the automatic batch file @p name (4START or 4EXIT), .BTM or .BAT, from 4StartPath or COMMAND.COM's directory.
+/** Runs the automatic batch file @p name (COMSTART or COMEXIT), .BTM or .BAT, from 4StartPath or COMMAND.COM's
+ * directory.
  */
 static void run_automatic(const char *name, const char *arguments)
 {
@@ -235,7 +236,7 @@ int main(int argc, char **argv, char **envp)
 
     if(shell.critical_fail) dos64_set_handler(DOS64_HANDLER_CRITICAL_ERROR, (void *)critical_fail);
 
-    run_automatic("4START", arguments);
+    run_automatic("COMSTART", arguments);
 
     if(shell.permanent) run_autoexec(skip_autoexec, step);
 
@@ -247,13 +248,13 @@ int main(int argc, char **argv, char **envp)
 
         if(mode == 'C')
         {
-            run_automatic("4EXIT", "");
+            run_automatic("COMEXIT", "");
             return code;
         }
     }
 
     interactive();
-    run_automatic("4EXIT", "");
+    run_automatic("COMEXIT", "");
 
     return shell.exit_code;
 }

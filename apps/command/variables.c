@@ -274,7 +274,7 @@ bool internal_variable(const char *name, size_t length, char *out, size_t size)
     if(IS("_vermajor")) return PUT("8");
     if(IS("_verminor")) return PUT("0");
     if(IS("_build")) return PUT("1");
-    if(IS("_cmdproc")) return PUT("4DOS");
+    if(IS("_cmdproc")) return PUT("COMMAND");
     if(IS("_cmdspec") || IS("_startpath"))
     {
         const char *comspec = env_get("COMSPEC", 7);

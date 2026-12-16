@@ -70,7 +70,7 @@ typedef struct
     char     ini_name[PATH_BYTES];                 ///< The COMMAND.INI read, for %_ininame.
     char     autoexec_path[PATH_BYTES];            ///< AutoExecPath, or /P:file.
     char     autoexec_parameters[LINE_MAX_BYTES];  ///< AutoExecParms.
-    char     start_path[PATH_BYTES];               ///< 4StartPath: where 4START and 4EXIT are.
+    char     start_path[PATH_BYTES];               ///< 4StartPath: where COMSTART and COMEXIT are.
     char     color_dir[LINE_MAX_BYTES];            ///< ColorDir.
     char     description_name[64];                 ///< DescriptionName.
     bool     batch_echo;                           ///< BatchEcho: batch files echo until ECHO OFF.

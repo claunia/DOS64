@@ -718,3 +718,10 @@ is 16-bit assembly besides.
 is `COMMAND.INI`, not `4DOS.INI`. It takes 4DOS.INI's sections and directives, so that a 4DOS.INI copied under the
 new name works, and is looked for as 4DOS looks for its file: where `@inifile` on the command line says, next to
 `COMMAND.COM`, then in the root of the boot drive.
+
+### D034: The shell's own files and name are COMMAND's
+
+2026-12-16. As with COMMAND.INI (D033), what 4DOS names after itself is named after COMMAND in DOS64's shell. The
+automatic batch files are `COMSTART` and `COMEXIT` (`.BTM` or `.BAT`) instead of 4START and 4EXIT, `%_cmdproc` is
+`COMMAND`, and COMMAND.INI's global section may be called `[COMMAND]` as well as `[4DOS]`. 4DOS's directive names,
+4StartPath among them, are kept, so that its settings carry over.
