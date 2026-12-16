@@ -21,10 +21,10 @@
  * @brief The text-mode user interface DOS64's programs share: screens, menus, dialogs and message boxes.
  *
  * Programs draw into a screen of character cells, which a backend shows and feeds with events: DOS64's backend, in
- * backend/dos64.c, writes to the text screen and reads the keyboard; the tests' backend keeps the cells and plays
- * back keys. The look and the keys are MS-DOS 6's EDIT and ScanDisk: a menu bar that Alt or F10 opens, pull-down
- * menus, dialogs with buttons, fields, check boxes, radio buttons and lists, moved through with Tab, Shift-Tab and
- * Alt with each control's letter, marked in labels with an ampersand ("&File").
+ * backend/dos64.c, writes to the text screen and reads the keyboard and the mouse; the tests' backend keeps the cells
+ * and plays back events. The look and the keys are MS-DOS 6's EDIT and ScanDisk: a menu bar that Alt or F10 opens,
+ * pull-down menus, dialogs with buttons, fields, check boxes, radio buttons and lists, moved through with Tab,
+ * Shift-Tab and Alt with each control's letter, marked in labels with an ampersand ("&File").
  */
 
 #ifndef DOS64_TUI_TUI_H
@@ -64,22 +64,33 @@ extern "C"
 #define TUI_MOD_CTRL  0x02
 #define TUI_MOD_ALT   0x04
 
-#define TUI_MOUSE_LEFT  0x01
-#define TUI_MOUSE_RIGHT 0x02
+#define TUI_MOUSE_LEFT   0x01
+#define TUI_MOUSE_RIGHT  0x02
+#define TUI_MOUSE_MIDDLE 0x04
 
     typedef enum
     {
         TUI_EVENT_NONE,
         TUI_EVENT_KEY,
-        TUI_EVENT_MOUSE,  ///< A button pressed, let go, or the pointer moved.
+        TUI_EVENT_MOUSE,  ///< A button pressed, let go or held, the pointer moved, or the wheel turned.
     } tui_event_kind;
 
+    /**
+     * An event. A mouse event is in the cell at row and column, with the buttons down after it; it presses or lets go
+     * of buttons, or moves the pointer to another cell (a drag with buttons down), or turns the wheel, or with repeat,
+     * says that buttons are still held where they were, a few times a second, as scroll bar arrows want.
+     */
     typedef struct
     {
         tui_event_kind kind;
-        uint16_t       key;        ///< TUI_EVENT_KEY: a character or TUI_KEY_*; with Alt, the letter in capitals.
-        uint8_t        modifiers;  ///< TUI_MOD_*.
-        uint8_t        buttons;    ///< TUI_EVENT_MOUSE: the buttons down, TUI_MOUSE_*.
+        uint16_t       key;           ///< TUI_EVENT_KEY: a character or TUI_KEY_*; with Alt, the letter in capitals.
+        uint8_t        modifiers;     ///< TUI_MOD_*; for the mouse, the keys held.
+        uint8_t        buttons;       ///< TUI_EVENT_MOUSE: the buttons down, TUI_MOUSE_*.
+        uint8_t        pressed;       ///< TUI_EVENT_MOUSE: the buttons this event pressed.
+        uint8_t        released;      ///< TUI_EVENT_MOUSE: the buttons this event let go of.
+        int8_t         wheel;         ///< TUI_EVENT_MOUSE: wheel steps, towards the user (down) when positive.
+        bool           double_click;  ///< TUI_EVENT_MOUSE: the left button pressed twice quickly on the same cell.
+        bool           repeat;        ///< TUI_EVENT_MOUSE: buttons still held.
         uint16_t       row, column;
     } tui_event;
 

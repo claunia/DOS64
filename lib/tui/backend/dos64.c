@@ -22,7 +22,12 @@
  *
  * The cells go to the text screen row by row. Keys come from the console as DOS gives them, a zero and a scan code
  * for those without a character; Alt pressed and let go with no key in between, which the console does not report,
- * is found by watching the shift state while waiting. Mouse events will come with the mouse driver (M11).
+ * is found by watching the shift state while waiting.
+ *
+ * The mouse is reset and its cursor shown while the screen is open (D066). Its state is looked at while waiting, and
+ * turned into events: the presses and releases the kernel counted since the last look, with where they were, so that a
+ * click between two looks is not lost; a move when the pointer is on another cell; the wheel's steps; and while a
+ * button is held, a repeat after 400 ms and then every 60 ms.
  *
  * The cells hold the screen's code page, so while the screen is open the console gives typed characters in the code
  * page too, rather than as UTF-8 (decision D053). Code page 437's lines and symbols, which the library and its
@@ -37,15 +42,31 @@
 #include <nls/console.h>
 #include <tui/dos64.h>
 
+#define MOUSE_QUEUE     8
+#define DOUBLE_CLICK    500  ///< Milliseconds between the presses of a double click.
+#define REPEAT_DELAY    400  ///< Milliseconds a button is held before it repeats.
+#define REPEAT_INTERVAL 60
+
 typedef struct
 {
     uint16_t *saved;  ///< What the screen showed.
     unsigned  row, column, shape;
     bool      alt_down, alt_used;
     int64_t   encoding;  ///< The console's, put back when the screen closes.
+
+    bool      mouse;           ///< There is a mouse, and the screen uses it.
+    unsigned  step_x, step_y;  ///< Virtual coordinates of a cell.
+    uint8_t   buttons;         ///< The buttons down, as the events said.
+    uint16_t  mouse_row, mouse_column;
+    int64_t   last_click;  ///< When the left button was last pressed, and where.
+    uint16_t  click_row, click_column;
+    int64_t   next_repeat;
+    tui_event queue[MOUSE_QUEUE];
+    unsigned  queued, taken;
 } dos64_state;
 
 static dos64_state state;
+static bool        use_mouse = true;
 
 /**
  * Code page 437's shades, lines, boxes and blocks (0xB0 to 0xDF) in ASCII, for code pages that have neither them nor
@@ -251,12 +272,104 @@ static uint8_t modifiers_now(int64_t shift)
     return m;
 }
 
+/** Queues a mouse event at virtual coordinates @p x, @p y. */
+static void queue_mouse(int32_t x, int32_t y, uint8_t pressed, uint8_t released, int wheel, uint8_t modifiers)
+{
+    if(state.queued - state.taken >= MOUSE_QUEUE) return;
+
+    tui_event *e = &state.queue[state.queued++ % MOUSE_QUEUE];
+
+    memset(e, 0, sizeof(*e));
+    state.buttons = (uint8_t)((state.buttons | pressed) & ~released);
+    e->kind       = TUI_EVENT_MOUSE;
+    e->row        = (uint16_t)(y > 0 ? (unsigned)y / state.step_y : 0);
+    e->column     = (uint16_t)(x > 0 ? (unsigned)x / state.step_x : 0);
+    e->buttons    = state.buttons;
+    e->pressed    = pressed;
+    e->released   = released;
+    e->wheel      = (int8_t)(wheel > 127 ? 127 : wheel < -127 ? -127 : wheel);
+    e->modifiers  = modifiers;
+
+    state.mouse_row    = e->row;
+    state.mouse_column = e->column;
+
+    if(pressed & TUI_MOUSE_LEFT)
+    {
+        int64_t now = dos64_ticks();
+
+        e->double_click =
+            now - state.last_click < DOUBLE_CLICK && state.click_row == e->row && state.click_column == e->column;
+        state.last_click   = e->double_click ? 0 : now;
+        state.click_row    = e->row;
+        state.click_column = e->column;
+    }
+
+    if(pressed) state.next_repeat = dos64_ticks() + REPEAT_DELAY;
+}
+
+/** Looks at the mouse, queueing what it did since the last look. */
+static void poll_mouse(uint8_t modifiers)
+{
+    dos64_mouse_status status;
+
+    if(!state.mouse || dos64_mouse_get_status(&status) < 0) return;
+
+    unsigned before = state.queued;
+
+    // The left, right and middle buttons' presses and releases in the order they must have come in.
+    for(int button = 0; button < 3; button++)
+    {
+        uint8_t           bit = (uint8_t)(1 << button);
+        dos64_mouse_count presses, releases;
+
+        dos64_mouse_presses(button, &presses);
+        dos64_mouse_releases(button, &releases);
+
+        if((state.buttons & bit) && releases.count > 0)
+        {
+            queue_mouse(releases.x, releases.y, 0, bit, 0, modifiers);
+            releases.count--;
+        }
+
+        if(!(state.buttons & bit) && presses.count > 0) queue_mouse(presses.x, presses.y, bit, 0, 0, modifiers);
+
+        if((state.buttons & bit) && releases.count > 0) queue_mouse(releases.x, releases.y, 0, bit, 0, modifiers);
+
+        // Whatever was missed, as the buttons are now.
+        if((status.buttons & bit) != (state.buttons & bit))
+            queue_mouse(status.x, status.y, status.buttons & bit ? bit : 0, status.buttons & bit ? 0 : bit, 0,
+                        modifiers);
+    }
+
+    unsigned row = (unsigned)status.y / state.step_y, column = (unsigned)status.x / state.step_x;
+
+    if(status.wheel)
+        queue_mouse(status.x, status.y, 0, 0, status.wheel, modifiers);
+    else if(row != state.mouse_row || column != state.mouse_column)
+        queue_mouse(status.x, status.y, 0, 0, 0, modifiers);
+
+    // Buttons held where they are repeat.
+    if(state.queued == before && (state.buttons & (TUI_MOUSE_LEFT | TUI_MOUSE_RIGHT)) &&
+       dos64_ticks() >= state.next_repeat)
+    {
+        queue_mouse(status.x, status.y, 0, 0, 0, modifiers);
+        state.queue[(state.queued - 1) % MOUSE_QUEUE].repeat = true;
+        state.next_repeat                                    = dos64_ticks() + REPEAT_INTERVAL;
+    }
+}
+
 static bool next_event(void *context, tui_event *event, bool wait)
 {
     (void)context;
 
     for(;;)
     {
+        if(state.taken != state.queued)
+        {
+            *event = state.queue[state.taken++ % MOUSE_QUEUE];
+            return true;
+        }
+
         int64_t shift = dos64_keyboard_state(-1);
 
         if(dos64_console_status() > 0)
@@ -297,6 +410,10 @@ static bool next_event(void *context, tui_event *event, bool wait)
                 return true;
             }
         }
+
+        poll_mouse(modifiers_now(shift));
+
+        if(state.taken != state.queued) continue;
 
         if(!wait) return false;
 
@@ -341,11 +458,30 @@ bool tui_dos64_open(tui_screen *screen, const tui_theme *theme)
     // The screen starts as it was, so that a program may draw only part of it.
     memcpy(screen->cells, state.saved, (size_t)columns * rows * sizeof(uint16_t));
     dos64_video_cursor_shape(0, 0, 1);
+
+    dos64_mouse_info info;
+
+    if(use_mouse && dos64_mouse_reset() > 0 && dos64_mouse_get_info(&info) >= 0 && info.width > 0 && info.height > 0)
+    {
+        state.mouse        = true;
+        state.step_x       = (unsigned)info.width / columns ? (unsigned)info.width / columns : 1;
+        state.step_y       = (unsigned)info.height / rows ? (unsigned)info.height / rows : 1;
+        state.mouse_row    = 0xFFFF;
+        state.mouse_column = 0xFFFF;
+        dos64_mouse_show();
+    }
+
     return true;
 }
 
+void tui_dos64_use_mouse(bool enabled) { use_mouse = enabled; }
+
 void tui_dos64_close(tui_screen *screen)
 {
+    if(state.mouse) dos64_mouse_hide();
+
+    state.mouse = false;
+
     if(state.saved)
         for(unsigned r = 0; r < screen->rows; r++)
             dos64_video_write_cells(r, 0, state.saved + (size_t)r * screen->columns, screen->columns);

@@ -21,7 +21,9 @@
  * @brief The text-mode user interface: the menu bar and its pull-down menus.
  *
  * As in MS-DOS 6's EDIT: Alt alone or F10 highlights the bar, with its letters; Alt and a letter, or a letter while the
- * bar is highlighted, opens that menu; the arrows move; Enter or an item's letter chooses; Esc leaves.
+ * bar is highlighted, opens that menu; the arrows move; Enter or an item's letter chooses; Esc leaves. With the mouse,
+ * pressing a title opens its menu, which stays open when the button is let go there; dragging through the menu
+ * highlights its items and letting go on one chooses it, as does clicking one; pressing anywhere else leaves.
  */
 
 #include <base/string.h>
@@ -57,6 +59,16 @@ void tui_menu_bar_draw(tui_screen *screen, const tui_menu_bar *bar, int highligh
     }
 }
 
+/** The menu whose title is at @p column of the bar, or -1. */
+static int title_at(const tui_menu_bar *bar, int column)
+{
+    for(unsigned i = 0; i < bar->count; i++)
+        if(column >= title_column(bar, i) && column < title_column(bar, i) + tui_label_width(bar->menus[i].label) + 2)
+            return (int)i;
+
+    return -1;
+}
+
 static int menu_of_letter(const tui_menu_bar *bar, uint16_t key)
 {
     char letter = (char)(key >= 'a' && key <= 'z' ? key - 32 : key);
@@ -69,7 +81,8 @@ static int menu_of_letter(const tui_menu_bar *bar, uint16_t key)
 
 bool tui_menu_opens(const tui_menu_bar *bar, const tui_event *event)
 {
-    if(event->kind == TUI_EVENT_MOUSE) return event->row == bar->row && event->buttons;
+    if(event->kind == TUI_EVENT_MOUSE)
+        return event->pressed && event->row == bar->row && title_at(bar, event->column) >= 0;
 
     if(event->kind != TUI_EVENT_KEY) return false;
 
@@ -183,13 +196,11 @@ int tui_menu_run(tui_screen *screen, const tui_menu_bar *bar, const tui_event *e
     }
     else if(e.kind == TUI_EVENT_MOUSE)
     {
-        for(unsigned i = 0; i < bar->count; i++)
-            if(e.column >= title_column(bar, i) &&
-               e.column < title_column(bar, i) + tui_label_width(bar->menus[i].label) + 2)
-            {
-                current = (int)i;
-                open    = true;
-            }
+        if(e.row == bar->row && title_at(bar, e.column) >= 0)
+        {
+            current = title_at(bar, e.column);
+            open    = true;
+        }
 
         have = false;
     }
@@ -226,34 +237,43 @@ int tui_menu_run(tui_screen *screen, const tui_menu_bar *bar, const tui_event *e
 
         if(e.kind == TUI_EVENT_MOUSE)
         {
-            if(!e.buttons) continue;
+            tui_rect box   = menu_box(screen, bar, (unsigned)current);
+            int      title = e.row == bar->row ? title_at(bar, e.column) : -1;
+            int      item  = open && e.row > box.row && e.row < box.row + box.rows - 1 && e.column > box.column &&
+                                     e.column < box.column + box.columns - 1
+                                 ? e.row - box.row - 1
+                                 : -1;
 
-            tui_rect box = menu_box(screen, bar, (unsigned)current);
+            if(e.wheel || e.repeat) continue;
 
-            if(e.row == bar->row)
+            // A press, or a drag: the title or the item under the pointer is highlighted.
+            if(e.pressed || (e.buttons && !e.released))
             {
-                for(unsigned i = 0; i < bar->count; i++)
-                    if(e.column >= title_column(bar, i) &&
-                       e.column < title_column(bar, i) + tui_label_width(bar->menus[i].label) + 2)
-                    {
-                        current  = (int)i;
-                        selected = -1;
-                        open     = true;
-                    }
-            }
-            else if(open && e.row > box.row && e.row < box.row + box.rows - 1 && e.column > box.column &&
-                    e.column < box.column + box.columns - 1)
-            {
-                const tui_menu_item *item = &menu->items[e.row - box.row - 1];
-
-                if(!(item->flags & (TUI_ITEM_DISABLED | TUI_ITEM_SEPARATOR)))
+                if(title >= 0 && (title != current || !open))
                 {
-                    result = item->command;
-                    done   = true;
+                    current  = title;
+                    selected = -1;
+                    open     = true;
                 }
+                else if(item >= 0 && !(menu->items[item].flags & TUI_ITEM_SEPARATOR))
+                    selected = item;
+                else if(title < 0 && item < 0 && e.pressed)
+                    done = true;
             }
-            else
-                done = true;
+            else if(e.released)
+            {
+                // Let go on an item chooses it; on a title, the menu stays open; elsewhere, after a drag, it closes.
+                if(item >= 0)
+                {
+                    if(!(menu->items[item].flags & (TUI_ITEM_DISABLED | TUI_ITEM_SEPARATOR)))
+                    {
+                        result = menu->items[item].command;
+                        done   = true;
+                    }
+                }
+                else if(title < 0)
+                    done = true;
+            }
 
             continue;
         }

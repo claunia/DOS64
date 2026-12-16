@@ -95,6 +95,32 @@ struct Screen
         events.push_back(e);
     }
 
+    /** A mouse event at @p row, @p column: @p pressed and @p released change the buttons held. */
+    void mouse(int row, int column, uint8_t pressed, uint8_t released, int wheel = 0, bool double_click = false)
+    {
+        tui_event e{};
+
+        buttons        = (uint8_t)((buttons | pressed) & ~released);
+        e.kind         = TUI_EVENT_MOUSE;
+        e.row          = (uint16_t)row;
+        e.column       = (uint16_t)column;
+        e.buttons      = buttons;
+        e.pressed      = pressed;
+        e.released     = released;
+        e.wheel        = (int8_t)wheel;
+        e.double_click = double_click;
+        events.push_back(e);
+    }
+
+    /** A click: the left button pressed and let go. */
+    void click(int row, int column)
+    {
+        mouse(row, column, TUI_MOUSE_LEFT, 0);
+        mouse(row, column, 0, TUI_MOUSE_LEFT);
+    }
+
+    uint8_t buttons = 0;
+
     void type(const char *text)
     {
         for(; *text; text++) key((uint8_t)*text);
@@ -355,6 +381,144 @@ TEST(Tui, Menus)
     s.key('\r');
     EXPECT_EQ(tui_menu_run(&s.screen, &bar, &alt), 6);
     EXPECT_EQ(s.find("Ctrl+Ins"), -1);
+}
+
+TEST(Tui, MenusWithTheMouse)
+{
+    Screen       s;
+    tui_menu_bar bar = {menus, 2, 0};
+    tui_event    press{};
+
+    press.kind    = TUI_EVENT_MOUSE;
+    press.row     = 0;
+    press.column  = 2;
+    press.buttons = press.pressed = TUI_MOUSE_LEFT;
+    tui_menu_bar_draw(&s.screen, &bar, -1, false);
+    EXPECT_TRUE(tui_menu_opens(&bar, &press));
+
+    // Only a press on a title opens the menus.
+    tui_event elsewhere = press;
+
+    elsewhere.column = 40;
+    EXPECT_FALSE(tui_menu_opens(&bar, &elsewhere));
+
+    // Pressed on File, dragged down to Open... and let go there.
+    s.buttons = TUI_MOUSE_LEFT;
+    s.mouse(3, 4, 0, 0);
+    s.mouse(3, 4, 0, TUI_MOUSE_LEFT);
+    EXPECT_EQ(tui_menu_run(&s.screen, &bar, &press), 2);
+
+    // A click on File leaves it open; a click on Exit chooses it.
+    s.buttons = TUI_MOUSE_LEFT;
+    s.mouse(0, 2, 0, TUI_MOUSE_LEFT);
+    s.click(6, 4);
+    EXPECT_EQ(tui_menu_run(&s.screen, &bar, &press), 4);
+
+    // A click on the disabled Print... does nothing, nor on the separator; a press elsewhere leaves.
+    s.buttons = TUI_MOUSE_LEFT;
+    s.mouse(0, 2, 0, TUI_MOUSE_LEFT);
+    s.click(5, 4);
+    s.click(4, 4);
+    s.mouse(20, 40, TUI_MOUSE_LEFT, 0);
+    EXPECT_EQ(tui_menu_run(&s.screen, &bar, &press), 0);
+    EXPECT_EQ(s.find("Open..."), -1);
+
+    // Dragging along the bar opens Edit, and its first item is chosen.
+    s.events.clear();
+    s.buttons = TUI_MOUSE_LEFT;
+    s.mouse(0, 8, 0, 0);
+    s.mouse(2, 9, 0, 0);
+    s.mouse(2, 9, 0, TUI_MOUSE_LEFT);
+    EXPECT_EQ(tui_menu_run(&s.screen, &bar, &press), 5);
+}
+
+TEST(Tui, DialogWithTheMouse)
+{
+    Screen      s;
+    char        name[16]   = "";
+    tui_control controls[] = {
+        {.kind = TUI_FIELD, .row = 1, .column = 9, .width = 12, .text = name, .size = sizeof(name)},
+        {.kind = TUI_CHECK, .row = 3, .column = 2, .label = "&Match case"},
+        {.kind = TUI_RADIO, .row = 4, .column = 2, .label = "&Up", .checked = true, .group = 1},
+        {.kind = TUI_RADIO, .row = 5, .column = 2, .label = "&Down", .group = 1},
+        {.kind = TUI_BUTTON, .row = 7, .column = 2, .label = "OK", .id = 10, .is_default = true},
+        {.kind = TUI_BUTTON, .row = 7, .column = 12, .label = "Cancel", .id = 11, .is_cancel = true},
+    };
+    tui_dialog d = {.title    = "Find",
+                    .row      = -1,
+                    .column   = -1,
+                    .rows     = 10,
+                    .columns  = 30,
+                    .controls = controls,
+                    .count    = 6,
+                    .focus    = 0};
+
+    // The frame is at row 7, column 25: a control at row r and column c is at 8 + r and 26 + c.
+    s.click(11, 30);  // Match case.
+    s.click(13, 28);  // Down.
+    s.mouse(15, 29, TUI_MOUSE_LEFT, 0);
+    s.mouse(15, 50, 0, TUI_MOUSE_LEFT);  // OK pressed, let go elsewhere: not pressed.
+    s.click(5, 5);                       // Outside the dialog.
+    s.click(15, 40);                     // Cancel.
+    EXPECT_EQ(tui_dialog_run(&s.screen, &d), 11);
+    EXPECT_TRUE(controls[1].checked);
+    EXPECT_TRUE(controls[3].checked);
+    EXPECT_FALSE(controls[2].checked);
+    EXPECT_EQ(d.focus, 5);
+
+    // A click on the field gives it the focus, for typing.
+    s.click(9, 36);
+    s.type("abc");
+    s.click(15, 29);
+    EXPECT_EQ(tui_dialog_run(&s.screen, &d), 10);
+    EXPECT_STREQ(name, "abc");
+}
+
+TEST(Tui, ListWithTheMouse)
+{
+    Screen            s;
+    const char *const items[]    = {"one", "two", "three", "four", "five", "six"};
+    tui_control       controls[] = {
+        {.kind = TUI_LIST, .row = 1, .column = 1, .width = 14, .height = 6, .items = items, .count = 6},
+        {.kind = TUI_BUTTON, .row = 8, .column = 1, .label = "OK", .id = 1, .is_default = true},
+        {.kind = TUI_BUTTON, .row = 8, .column = 10, .label = "Cancel", .id = 2, .is_cancel = true},
+    };
+    tui_dialog d = {
+        .title = "List", .row = 2, .column = 2, .rows = 12, .columns = 30, .controls = controls, .count = 3};
+
+    // The box is at row 4, column 4: items on rows 5 to 8, the scroll bar in column 17.
+    uint16_t *saved = tui_dialog_show(&s.screen, &d);
+
+    EXPECT_EQ((uint8_t)s.ch(5, 17), 0x18);
+    EXPECT_EQ((uint8_t)s.ch(6, 17), 0xDB);
+    EXPECT_EQ((uint8_t)s.ch(7, 17), 0xB0);
+    EXPECT_EQ((uint8_t)s.ch(8, 17), 0x19);
+    tui_dialog_hide(&s.screen, &d, saved);
+
+    // The wheel scrolls, the selection staying; the arrows scroll a line.
+    s.mouse(6, 8, 0, 0, 2);
+    s.click(5, 17);
+    s.click(6, 8);
+    s.key(27);
+    EXPECT_EQ(tui_dialog_run(&s.screen, &d), 2);
+    EXPECT_EQ(controls[0].top, 1);
+    EXPECT_EQ(controls[0].selected, 2);
+
+    // A double click on an item chooses it with the default button.
+    s.click(7, 8);
+    s.mouse(7, 8, TUI_MOUSE_LEFT, 0, 0, true);
+    s.mouse(7, 8, 0, TUI_MOUSE_LEFT);
+    EXPECT_EQ(tui_dialog_run(&s.screen, &d), 1);
+    EXPECT_EQ(controls[0].selected, 3);
+
+    // The thumb dragged to the bottom of the track shows the last items.
+    controls[0].top = 0;
+    s.mouse(6, 17, TUI_MOUSE_LEFT, 0);
+    s.mouse(7, 17, 0, 0);
+    s.mouse(7, 17, 0, TUI_MOUSE_LEFT);
+    s.key(27);
+    EXPECT_EQ(tui_dialog_run(&s.screen, &d), 2);
+    EXPECT_EQ(controls[0].top, 2);
 }
 
 TEST(Tui, DoubleByteTextAndFields)

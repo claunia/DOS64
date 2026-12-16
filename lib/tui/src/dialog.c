@@ -23,6 +23,11 @@
  * Tab and Shift-Tab move between the controls, and Alt with a control's letter, or the letter alone away from text
  * fields, goes to it: a button is pressed, a check box changes, a radio button is chosen, a label passes the focus to
  * the control after it. Enter presses the focused button, or else the default one; Esc the cancel button.
+ *
+ * With the mouse, pressing a control gives it the focus: a check box changes, a radio button is chosen, a list's item
+ * is selected, and a button is pressed when the button is let go on it. A double click on a list's item presses the
+ * default button. A list longer than its box has a scroll bar on its right edge, whose arrows scroll a line, the track
+ * a page, and whose thumb can be dragged; the wheel scrolls the list under the pointer.
  */
 
 #include <base/string.h>
@@ -46,6 +51,17 @@ static tui_rect frame_of(const tui_screen *screen, const tui_dialog *d)
 static bool focusable(const tui_control *c) { return !c->disabled && c->kind != TUI_LABEL && c->kind != TUI_PROGRESS; }
 
 static int button_width(const tui_control *c) { return tui_label_width(c->label) + 4; }
+
+/** Whether a list has more items than its box shows, and room for a scroll bar. */
+static bool has_scroll_bar(const tui_control *c) { return c->height - 2 >= 3 && (int)c->count > c->height - 2; }
+
+/** Where a list's thumb is on its track. */
+static int list_thumb(const tui_control *c)
+{
+    int track = c->height - 4, last = (int)c->count - (c->height - 2);
+
+    return last > 0 ? c->top * (track - 1) / last : 0;
+}
 
 static void draw_control(tui_screen *screen, const tui_dialog *d, tui_rect frame, const tui_control *c, bool focused)
 {
@@ -118,6 +134,18 @@ static void draw_control(tui_screen *screen, const tui_dialog *d, tui_rect frame
 
                 tui_put(screen, row + 1 + i, column + 1, ' ', attribute);
                 tui_text(screen, row + 1 + i, column + 2, c->width - 3, c->items[at], attribute, true);
+            }
+
+            // The scroll bar, on the right edge: arrows, and the thumb on the track.
+            if(has_scroll_bar(c))
+            {
+                int right = column + c->width - 1, track = shown - 2, thumb = list_thumb(c);
+
+                tui_put(screen, row + 1, right, 0x18, t->list);
+                tui_put(screen, row + shown, right, 0x19, t->list);
+
+                for(int r = 0; r < track; r++)
+                    tui_put(screen, row + 2 + r, right, tui_line(screen, r == thumb ? 0xDB : 0xB0), t->list);
             }
 
             if(c->label) tui_label(screen, row - 1, column, c->label, normal, hot);
@@ -358,6 +386,148 @@ static int hotkey(tui_dialog *d, char letter, bool *found)
     return -2;
 }
 
+/** The control at a cell of the screen that the mouse can use, or -1. */
+static int control_at(const tui_dialog *d, tui_rect frame, int row, int column)
+{
+    for(unsigned i = 0; i < d->count; i++)
+    {
+        const tui_control *m   = &d->controls[i];
+        int                top = frame.row + 1 + m->row, left = frame.column + 1 + m->column;
+        int                width  = m->kind == TUI_BUTTON                          ? button_width(m)
+                                    : m->kind == TUI_CHECK || m->kind == TUI_RADIO ? tui_label_width(m->label) + 4
+                                                                                   : m->width;
+        int                height = m->kind == TUI_LIST ? m->height : 1;
+
+        if(focusable(m) && row >= top && row < top + height && column >= left && column < left + width) return (int)i;
+    }
+
+    return -1;
+}
+
+/** Scrolls a list by @p lines without moving its selection. */
+static void scroll_list(tui_control *c, int lines)
+{
+    int last = (int)c->count - (c->height - 2);
+
+    c->top += lines;
+
+    if(c->top > last) c->top = last;
+    if(c->top < 0) c->top = 0;
+}
+
+/** The id of the default button, or -2 when there is none. */
+static int default_id(const tui_dialog *d)
+{
+    for(unsigned i = 0; i < d->count; i++)
+        if(d->controls[i].kind == TUI_BUTTON && d->controls[i].is_default && !d->controls[i].disabled)
+            return d->controls[i].id;
+
+    return -2;
+}
+
+/**
+ * A mouse event on a list, @p row and @p column inside its box: its items are selected, its scroll bar scrolls it.
+ * @p dragging becomes the list's index while its thumb is dragged. Returns the default button's id on a double click.
+ */
+static int list_mouse(tui_dialog *d, tui_rect frame, int index, const tui_event *e, int *dragging)
+{
+    tui_control *c   = &d->controls[index];
+    int          top = frame.row + 1 + c->row, left = frame.column + 1 + c->column, shown = c->height - 2;
+    int          line = e->row - top - 1;
+
+    if(*dragging == index)
+    {
+        int track = shown - 2, last = (int)c->count - shown, at = e->row - top - 2;
+
+        if(track > 1) c->top = (at < 0 ? 0 : at >= track ? track - 1 : at) * last / (track - 1);
+
+        return -2;
+    }
+
+    if(has_scroll_bar(c) && e->column == left + c->width - 1)
+    {
+        if(line < 0 || line >= shown) return -2;
+
+        if(line == 0)
+            scroll_list(c, -1);
+        else if(line == shown - 1)
+            scroll_list(c, 1);
+        else if(line - 1 == list_thumb(c) && e->pressed)
+            *dragging = index;
+        else if(line - 1 != list_thumb(c))
+            scroll_list(c, line - 1 < list_thumb(c) ? -shown : shown);
+
+        return -2;
+    }
+
+    if(e->repeat || line < 0 || line >= shown || c->top + line >= (int)c->count) return -2;
+
+    move_list(c, c->top + line);
+
+    return e->double_click ? default_id(d) : -2;
+}
+
+/**
+ * What a mouse event does to the dialog, over control @p hit or none (-1). @p armed is the button pressed and not yet
+ * let go of, which is pressed when it is let go of over it. Returns a button's id when one was pressed, else -2.
+ */
+static int mouse(tui_dialog *d, tui_rect frame, int hit, const tui_event *e, int *armed, int *dragging)
+{
+    tui_control *m = hit >= 0 ? &d->controls[hit] : NULL;
+
+    // The wheel scrolls the list under the pointer, three lines a step.
+    if(e->wheel)
+    {
+        if(m && m->kind == TUI_LIST) scroll_list(m, 3 * e->wheel);
+
+        return -2;
+    }
+
+    if(e->released & TUI_MOUSE_LEFT)
+    {
+        int pressed = *armed >= 0 && hit == *armed ? d->controls[*armed].id : -2;
+
+        *armed    = -1;
+        *dragging = -1;
+        return pressed;
+    }
+
+    if(!(e->buttons & TUI_MOUSE_LEFT)) return -2;
+
+    // Held: a list's items and scroll bar follow the pointer; nothing else does.
+    if(!(e->pressed & TUI_MOUSE_LEFT))
+    {
+        if(*dragging >= 0) return list_mouse(d, frame, *dragging, e, dragging);
+
+        if(m && hit == d->focus && m->kind == TUI_LIST) return list_mouse(d, frame, hit, e, dragging);
+
+        return -2;
+    }
+
+    if(!m) return -2;
+
+    d->focus = hit;
+
+    switch(m->kind)
+    {
+        case TUI_BUTTON:
+            *armed = hit;
+            break;
+        case TUI_CHECK:
+            m->checked = !m->checked;
+            break;
+        case TUI_RADIO:
+            choose_radio(d, hit);
+            break;
+        case TUI_LIST:
+            return list_mouse(d, frame, hit, e, dragging);
+        default:
+            break;
+    }
+
+    return -2;
+}
+
 static int cancel_id(const tui_dialog *d)
 {
     for(unsigned i = 0; i < d->count; i++)
@@ -371,6 +541,7 @@ int tui_dialog_run(tui_screen *screen, tui_dialog *d)
     tui_rect  frame  = frame_of(screen, d);
     uint16_t *saved  = tui_save(screen, saved_area(screen, d));
     int       result = -2;
+    int       armed = -1, dragging = -1;  ///< The button pressed with the mouse, and the list whose thumb is dragged.
 
     if(d->focus < 0 || d->focus >= (int)d->count || !focusable(&d->controls[d->focus])) d->focus = next_focus(d, -1, 1);
 
@@ -390,31 +561,9 @@ int tui_dialog_run(tui_screen *screen, tui_dialog *d)
 
         if(e.kind == TUI_EVENT_MOUSE)
         {
-            if(!e.buttons) continue;
+            int hit = control_at(d, frame, e.row, e.column);
 
-            // The control under the pointer.
-            for(unsigned i = 0; i < d->count; i++)
-            {
-                tui_control *m   = &d->controls[i];
-                int          row = frame.row + 1 + m->row, column = frame.column + 1 + m->column;
-                int          width  = m->kind == TUI_BUTTON                          ? button_width(m)
-                                      : m->kind == TUI_CHECK || m->kind == TUI_RADIO ? tui_label_width(m->label) + 4
-                                                                                     : m->width;
-                int          height = m->kind == TUI_LIST ? m->height : 1;
-
-                if(!focusable(m) || e.row < row || e.row >= row + height || e.column < column ||
-                   e.column >= column + width)
-                    continue;
-
-                d->focus = (int)i;
-
-                if(m->kind == TUI_BUTTON) result = m->id;
-                if(m->kind == TUI_CHECK) m->checked = !m->checked;
-                if(m->kind == TUI_RADIO) choose_radio(d, (int)i);
-                if(m->kind == TUI_LIST && e.row > row && e.row < row + height - 1)
-                    move_list(m, m->top + e.row - row - 1);
-            }
-
+            result = mouse(d, frame, hit, &e, &armed, &dragging);
             continue;
         }
 
