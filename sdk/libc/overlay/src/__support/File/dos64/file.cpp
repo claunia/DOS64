@@ -47,14 +47,14 @@ FileIOResult dos64_file_write(File *f, const void *data, size_t size) {
   auto *file = reinterpret_cast<Dos64File *>(f);
   const char *text = static_cast<const char *>(data);
 
-  if (!file->is_device()) {
+  if (!file->is_text() && !file->is_device()) {
     long long result = write_all(file->get_handle(), text, size);
     if (result < 0)
       return {0, to_errno(result)};
     return static_cast<size_t>(result);
   }
 
-  // A device: each LF goes out as CR LF.
+  // Text mode, or a device: each LF goes out as CR LF.
   size_t done = 0;
   while (done < size) {
     size_t end = done;
@@ -79,23 +79,52 @@ FileIOResult dos64_file_write(File *f, const void *data, size_t size) {
 FileIOResult dos64_file_read(File *f, void *buffer, size_t size) {
   auto *file = reinterpret_cast<Dos64File *>(f);
   char *text = static_cast<char *>(buffer);
+  unsigned handle = static_cast<unsigned>(file->get_handle());
 
   for (;;) {
     long long result =
-        syscall(DOS64_SYS_READ, static_cast<unsigned>(file->get_handle()),
+        syscall(DOS64_SYS_READ, handle,
                 reinterpret_cast<unsigned long long>(buffer), size);
     if (result < 0)
       return {0, to_errno(result)};
-    if (result == 0 || !file->is_device())
+    if (result == 0)
+      return 0;
+
+    // A device: every CR goes, as lines end in CR LF there.
+    if (file->is_device()) {
+      size_t kept = 0;
+      for (long long i = 0; i < result; ++i)
+        if (text[i] != '\r')
+          text[kept++] = text[i];
+      if (kept > 0)
+        return kept;
+      continue;
+    }
+
+    if (!file->is_text())
       return static_cast<size_t>(result);
 
-    // A device: CR LF comes in as LF.
+    // Text mode: CR LF comes in as LF. A CR that ends what was read is looked
+    // past, one byte on, and the file put back when no LF follows it.
     size_t kept = 0;
-    for (long long i = 0; i < result; ++i)
-      if (text[i] != '\r')
-        text[kept++] = text[i];
-    if (kept > 0)
-      return kept;
+    for (long long i = 0; i < result; ++i) {
+      if (text[i] == '\r' && i + 1 < result && text[i + 1] == '\n')
+        continue;
+      if (text[i] == '\r' && i + 1 == result) {
+        char next;
+        long long got = syscall(DOS64_SYS_READ, handle,
+                                reinterpret_cast<unsigned long long>(&next), 1);
+        if (got == 1 && next == '\n') {
+          text[kept++] = '\n';
+          continue;
+        }
+        if (got == 1)
+          syscall(DOS64_SYS_SEEK, handle, static_cast<unsigned long long>(-1),
+                  static_cast<unsigned>(DOS64_SEEK_CURRENT));
+      }
+      text[kept++] = text[i];
+    }
+    return kept;
   }
 }
 
@@ -123,7 +152,25 @@ int dos64_file_close(File *f) {
   return 0;
 }
 
-static ErrorOr<Dos64File *> make_file(int handle, File::ModeFlags modeflags) {
+/** Whether @p mode asks for a binary stream: "b"; anything else is text. */
+static bool binary_mode(const char *mode) {
+  for (; *mode; ++mode)
+    if (*mode == 'b')
+      return true;
+  return false;
+}
+
+/** The mode without "t", which DOS's C compilers take for text mode. */
+static void strip_text(const char *mode, char *out, size_t size) {
+  size_t n = 0;
+  for (; *mode && n + 1 < size; ++mode)
+    if (*mode != 't')
+      out[n++] = *mode;
+  out[n] = '\0';
+}
+
+static ErrorOr<Dos64File *> make_file(int handle, File::ModeFlags modeflags,
+                                      bool text) {
   uint8_t *buffer;
   {
     AllocChecker ac;
@@ -133,15 +180,17 @@ static ErrorOr<Dos64File *> make_file(int handle, File::ModeFlags modeflags) {
   }
   AllocChecker ac;
   auto *file = new (ac) Dos64File(handle, buffer, File::DEFAULT_BUFFER_SIZE,
-                                  _IOFBF, true, modeflags);
+                                  _IOFBF, true, modeflags, text);
   if (!ac)
     return Error(ENOMEM);
   File::add_file(file);
   return file;
 }
 
-ErrorOr<File *> openfile(const char *path, const char *mode) {
+ErrorOr<File *> openfile(const char *path, const char *text_mode) {
   using ModeFlags = File::ModeFlags;
+  char mode[8];
+  strip_text(text_mode, mode, sizeof(mode));
   ModeFlags modeflags = File::mode_flags(mode);
   if (modeflags == 0)
     return Error(EINVAL);
@@ -165,7 +214,8 @@ ErrorOr<File *> openfile(const char *path, const char *mode) {
   if (handle < 0)
     return Error(to_errno(handle));
 
-  auto file = make_file(static_cast<int>(handle), modeflags);
+  auto file =
+      make_file(static_cast<int>(handle), modeflags, !binary_mode(mode));
   if (!file) {
     syscall(DOS64_SYS_CLOSE, static_cast<unsigned long long>(handle));
     return Error(file.error());
@@ -173,11 +223,14 @@ ErrorOr<File *> openfile(const char *path, const char *mode) {
   return file.value();
 }
 
-ErrorOr<Dos64File *> create_file_from_handle(int handle, const char *mode) {
+ErrorOr<Dos64File *> create_file_from_handle(int handle,
+                                             const char *text_mode) {
+  char mode[8];
+  strip_text(text_mode, mode, sizeof(mode));
   File::ModeFlags modeflags = File::mode_flags(mode);
   if (modeflags == 0)
     return Error(EINVAL);
-  return make_file(handle, modeflags);
+  return make_file(handle, modeflags, !binary_mode(mode));
 }
 
 int get_fileno(File *f) {

@@ -766,3 +766,10 @@ The other volumes take the letters after it in DOS's order. An EFI System partit
 DOS64 started from one: it holds the loader and belongs to the firmware, and SYS reaches it through the drive IOCTLs
 of its disk. So a system volume cannot be the EFI System partition itself, and DOS64's disk images have a FAT
 system partition at 1 MiB and an 8 MiB EFI System partition at the end of the disk; exFAT disks keep theirs first.
+
+### D040: SDK streams are text mode unless opened as binary
+
+2026-12-16. As in DOS's C compilers, a stdio stream of a program built with the SDK is in text mode unless its mode
+has `b`: what it writes has each LF as CR LF, and when it reads, CR LF becomes LF. The standard streams are text mode
+too, so a program's redirected output is a DOS text file. `t` in a mode is accepted, and devices keep the
+translation they always had. The POSIX calls `read` and `write` move bytes as they are.

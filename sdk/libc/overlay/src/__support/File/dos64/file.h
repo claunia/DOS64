@@ -30,17 +30,21 @@ int dos64_file_close(File *);
 class Dos64File : public File {
   int handle;
   signed char device; // -1 until asked, then 1 for a character device.
+  bool text;          // Text mode: LF is CR LF outside, as DOS's C compilers
+                      // have it; files opened with "b" are binary.
 
 public:
   constexpr Dos64File(int file_handle, uint8_t *buffer, size_t buffer_size,
-                      int buffer_mode, bool owned, File::ModeFlags modeflags)
+                      int buffer_mode, bool owned, File::ModeFlags modeflags,
+                      bool text_mode = true)
       : File(&dos64_file_write, &dos64_file_read, &dos64_file_seek,
              &dos64_file_close, buffer, buffer_size, buffer_mode, owned,
              modeflags),
-        handle(file_handle), device(-1) {}
+        handle(file_handle), device(-1), text(text_mode) {}
 
   int get_handle() const { return handle; }
   bool is_device();
+  bool is_text() const { return text; }
 };
 
 ErrorOr<Dos64File *> create_file_from_handle(int handle, const char *mode);
