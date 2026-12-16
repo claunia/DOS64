@@ -63,8 +63,6 @@ static uint16_t get16(const uint8_t *p) { return (uint16_t)(p[0] | p[1] << 8); }
 
 static uint32_t get32(const uint8_t *p) { return get16(p) | (uint32_t)get16(p + 2) << 16; }
 
-static uint64_t get64(const uint8_t *p) { return get32(p) | (uint64_t)get32(p + 4) << 32; }
-
 /** Writes @p text as UTF-16, ended by a zero; the bytes written. */
 static size_t put_utf16(uint8_t *p, const char *text)
 {
