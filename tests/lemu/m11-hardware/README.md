@@ -70,3 +70,79 @@ sectors, each with an unformatted FAT partition (delete `build/uefi-debug/lemu/n
    driver` (until the mouse and mass storage drivers come). The system goes on as before.
 4. **With xHCI.** Started with both a `qemu-xhci` and a `pci-ohci` controller (add them to the `disk` variant), each
    enumerates its own devices, named `xhci0:` and `ohci0:`.
+
+## ACPI floppy controller detection
+
+Boot the `q35` machine three times and read the kernel log on COM1 (`[acpi]` lines).
+
+1. **No controller.** Without floppy devices the log shows `AML namespace: DSDT revision 1, 0 SSDTs, ... objects`,
+   `0 _INI methods run` and `no floppy disk controller (PNP0700)`, with no `AML error` line, and the shell starts.
+2. **One drive.** With `-drive if=none,id=f0,format=raw,file=fd.img -device isa-fdc -device floppy,drive=f0,unit=0`
+   and a 1.44 MB image, the log shows `floppy disk controller \_SB_.PCI0.SF8_.FDC0 at 3f0h, IRQ 6, DMA 2` and
+   `floppy drive A: present, type 4 (1.44 MiB), 83 cylinders, 2 heads, 24 sectors` (QEMU's `_FDI` gives the largest
+   geometry the drive type takes).
+3. **Two drives.** Adding `-device floppy,drive=f1,unit=1,drive-type=120` with a 1.2 MB image adds
+   `floppy drive B: present, type 2 (1.2 MiB), 83 cylinders, 2 heads, 20 sectors`.
+4. **Power off.** `REBOOT /P` logs `switching off` and QEMU exits. With UEFI's `ResetSystem` left out of
+   `power_off()`, it logs `entering S5 through ACPI` and QEMU exits all the same.
+
+## Mouse
+
+The PS/2 mouse is always there on the q35 machine; LEMU's `mouse-move`, `mouse-button` and `mouse-wheel` (or QEMU's
+monitor commands `mouse_move dx dy [dz]` and `mouse_button`) drive it. The kernel log says `[mouse] PS/2 mouse with
+five buttons: 5 buttons and a wheel`. Movement faster than 64 mickeys a second counts twice, as on Microsoft's driver:
+to land on a given cell, move to the top left corner first and then in steps of at most 60 mickeys a second apart
+(8 mickeys a cell across, 16 down).
+
+1. **The cursor at the prompt.** `C:\TESTS\MOUSETST` prints `Mouse: 5 buttons, kind 4, IRQ 12, wheel 1, 1 mice,
+   screen 640x200` and shows the cursor, a cell with its colours inverted, in the middle of the screen. Moving the
+   mouse moves it a cell at a time, the text under it coming back as it leaves; the last row shows `X=`, `Y=` in
+   multiples of 8, the buttons, the wheel's steps (positive towards the user), the left button's presses and releases
+   and the event handler's calls with the conditions it saw (`87` after moving, clicking and turning the wheel). A key
+   ends it and the cursor goes.
+2. **The graphics cursor.** `C:\TESTS\MOUSETST /G` switches to 640x480 in 16 colours with colour bars: the cursor is a
+   white arrow with a black edge, drawn over the bars without changing them, and `X=` and `Y=` count pixels.
+3. **EDIT.** `EDIT` with a file of a hundred lines. A click in the text puts the cursor there (the status line shows
+   its line and column); a drag, or Shift and a click, selects. The wheel scrolls the window three lines a step,
+   the cursor staying where it was. Holding the button on the scroll bar's down arrow scrolls on until it is let go;
+   dragging the thumb to the bottom shows the end. Pressing File and dragging to Exit, letting go there, ends EDIT; a
+   click on File leaves the menu open for a click on an item. In File > Open, a double click on a directory goes into
+   it, and the wheel scrolls the file list, which has a scroll bar when it is longer than its box.
+4. **ScanDisk.** `SCANDISK C:`: a click on Yes starts the surface scan, View Log shows the log, which the wheel
+   scrolls, and OK and Exit end it. With `NumPasses=400` in `C:\DOS64\SCANDISK.INI`, `SCANDISK C: /SURFACE` is slow
+   enough to click More Info, OK and Exit while it scans. With `Mouse=Off` there, ScanDisk shows no cursor and ignores
+   the mouse.
+
+## Floppy disk controller and FORMAT of floppies
+
+Add an ISA floppy controller and drives to the VM, with images made by `mkfs.fat -C` and files copied by mtools:
+`-device isa-fdc,id=fdc -drive if=none,id=fl0,format=raw,file=a.img` and
+`-device floppy,bus=fdc.0,unit=0,drive=fl0,drive-type=144`, and `unit=1` for B:. QEMU's drive types are `144`, `288`
+and `120`; the change and eject steps use the monitor's `change fl0 <image> raw [read-only]` and `eject -f fl0`.
+
+1. **Detection.** The serial log shows `[fdc] controller at 3F0h, 82077AA, drive types 40 in CMOS`, one
+   `[fdc] fd0: drive 0, 3.5" 1.44M` line for each drive, and `A: fd0, floppy`; when a disk is first used,
+   `[fdc] fd0: 1440K disk`.
+2. **Every format.** `DIR`, `TYPE` and `COPY` to and from A: and B: work with 720K and 1.44M disks in 1.44M drives, a
+   1.68M DMF disk (`mkfs.fat -C -g 2/21 -f 2 -r 16 -s 4 dmf.img 1680`) in a 1.44M drive, 2.88M in a 2.88M drive, and
+   1.2M, 360K and 160K disks in 1.2M drives; the log names each disk's size, and `fsck.fat -n` finds the images
+   clean after the VM is closed.
+3. **Disk change.** With A: listed, `eject -f fl0` and `DIR A:` give `Not ready reading drive A` and
+   `Abort, Retry, Ignore, Fail?`; `change fl0 b.img raw` to a disk of another size and `R` list the new disk.
+4. **Write protection.** `change fl0 a.img raw read-only`: `COPY C:\AUTOEXEC.BAT A:\` gives
+   `Write protect error writing drive A`; changing to a writable disk and `R` copies the file.
+5. **One drive for A: and B:.** With one drive, the log lists `B: fd0, floppy` as well. `DIR A:` then `DIR B:` asks
+   `Insert diskette for drive B: and press any key when ready`; copying a 300 KB file from A: to B:, swapping the
+   images at each prompt, gives a file `cmp` finds identical.
+6. **FORMAT /F.** In a 1.44M drive holding a 720K image, `FORMAT A: /F:720 /U` asks for the diskette, shows
+   `Formatting 720K` and the percentage, `Format complete.`, asks for the label, gives the summary
+   (730,112 bytes total) and asks `Format another (Y/N)?`; `CHKDSK A:` shows the label and 713 free allocation units.
+7. **Safe and quick formats.** `FORMAT A: /AUTOTEST` on a 1.44M disk shows `Checking existing disk format.` and
+   `Verifying 1.44M`; `/Q` shows `QuickFormatting 1.44M`; `/U` shows `Formatting 1.44M`.
+8. **Other sizes.** `FORMAT A: /U /AUTOTEST` formats a 2.88M disk in a 2.88M drive, and `FORMAT B: /4 /U /AUTOTEST`
+   a 360K disk in a 1.2M drive (QEMU's 1.2M drive does not double-step: the log says so once); both pass
+   `fsck.fat`.
+9. **Switches.** `FORMAT A: /T:80 /N:9 /F:720` gives `Parameters not compatible`, `FORMAT A: /F:2.88` in a 1.44M
+   drive and `FORMAT A: /4` give `Parameters not supported by drive`, `FORMAT A: /F:999` gives
+   `Invalid media size - 999`, and `FORMAT C: /F:720` `Parameters not supported by drive`, all before asking for
+   a diskette.
