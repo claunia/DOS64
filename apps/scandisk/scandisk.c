@@ -42,6 +42,14 @@
 const char *const area_names[FS_AREA_COUNT] = {"Media descriptor", "File allocation tables", "Directory structure",
                                                "File system", "Free space"};
 
+/** The active code page, which short names and labels are read and written in (D052); NULL leaves them in 437. */
+static const nls_codepage *active_codepage(void)
+{
+    int64_t codepage = dos64_syscall(DOS64_SYS_NLS_GET_CODEPAGE, 0, 0, 0, 0, 0, 0);
+
+    return codepage > 0 ? nls_codepage_find((uint16_t)codepage) : NULL;
+}
+
 static bool read_sectors(void *context, uint64_t sector, uint32_t count, void *buffer)
 {
     const scan_job      *job     = context;
@@ -110,6 +118,7 @@ bool job_open(scan_job *job, int drive, const char **why)
                               .context     = job,
                               .allocate    = malloc,
                               .free        = free,
+                              .codepage    = active_codepage(),
                               .now         = now};
     return true;
 }
