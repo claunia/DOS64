@@ -55,6 +55,10 @@ typedef struct open_file
 
 struct process;
 
+/** FILES=: makes the system file table @p count entries long. It only grows, and only while no file is open. */
+bool     sft_set_size(unsigned count);
+unsigned sft_size(void);
+
 /** Takes a free entry of the system file table, with one reference. NULL when the table is full. */
 open_file *sft_alloc(void);
 

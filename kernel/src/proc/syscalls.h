@@ -45,4 +45,8 @@ void time_syscalls_init(void);
 /** Video modes, the text screen, and later palettes, fonts and graphics (video.c). */
 void video_syscalls_init(void);
 
+/** LASTDRIVE=: how many drive letters there are, never fewer than the drives that exist. */
+void drive_set_last(int letters);
+int  drive_last(void);
+
 #endif  // DOS64_KERNEL_PROC_SYSCALLS_H

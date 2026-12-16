@@ -25,16 +25,41 @@
 
 #include "core/syscall.h"
 #include "fs/vfs.h"
+#include "mm/kheap.h"
 #include "proc/handles.h"
 #include "proc/process.h"
 
 #define HANDLE_NO_INHERIT 0x01
 
-static open_file files[FILES_DEFAULT];
+static open_file  initial_files[FILES_DEFAULT];
+static open_file *files      = initial_files;
+static unsigned   file_count = FILES_DEFAULT;
+
+unsigned sft_size(void) { return file_count; }
+
+bool sft_set_size(unsigned count)
+{
+    if(count <= file_count) return true;
+
+    // Handles point into the table, so it only grows while nothing is open, as at start-up.
+    for(unsigned i = 0; i < file_count; i++)
+        if(files[i].references) return false;
+
+    open_file *table = kzalloc(sizeof(open_file) * count);
+
+    if(!table) return false;
+
+    if(files != initial_files) kfree(files);
+
+    files      = table;
+    file_count = count;
+
+    return true;
+}
 
 open_file *sft_alloc(void)
 {
-    for(int i = 0; i < FILES_DEFAULT; i++)
+    for(unsigned i = 0; i < file_count; i++)
         if(!files[i].references)
         {
             base_memset(&files[i], 0, sizeof(files[i]));

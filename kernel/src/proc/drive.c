@@ -29,7 +29,20 @@
 #include "proc/syscalls.h"
 
 /** Drive letters, A: to Z:, until LASTDRIVE= says otherwise. */
-#define LAST_DRIVE 26
+static int last_drive = 26;
+
+void drive_set_last(int letters)
+{
+    // Never fewer than the drives there are.
+    int needed = 0;
+
+    for(int i = 0; i < DRIVE_COUNT; i++)
+        if(drives_get(i)) needed = i + 1;
+
+    last_drive = letters < needed ? needed : letters > 26 ? 26 : letters;
+}
+
+int drive_last(void) { return last_drive; }
 
 static int64_t sys_get_drive(syscall_frame *frame)
 {
@@ -45,7 +58,7 @@ static int64_t sys_set_drive(syscall_frame *frame)
     // DOS ignores a drive that is not there, and answers the number of letters all the same.
     if(drive >= 0 && drive < DRIVE_COUNT && drives_get(drive)) vfs_set_current_drive(drive);
 
-    return LAST_DRIVE;
+    return last_drive;
 }
 
 /** The drive of an argument that is 0 for the current drive and 1 for A:. */

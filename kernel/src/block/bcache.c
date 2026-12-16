@@ -36,6 +36,9 @@
 
 static cache             sectors;
 static bool              ready;
+static uint32_t          buffer_count;
+static cache_entry      *buffer_entries;
+static uint64_t          buffer_data;  ///< Physical address of the sectors' memory.
 static volatile uint64_t last_write;
 static volatile bool     flush_queued;
 
@@ -80,6 +83,25 @@ static void on_tick(uint64_t ticks)
     flush_queued = work_defer(flush_work, NULL);
 }
 
+bool bcache_grow(uint32_t buffers)
+{
+    if(buffers <= buffer_count) return true;
+
+    // What is cached is written, then dropped with the old buffers.
+    bcache_flush(NULL);
+
+    cache_entry *old_entries = buffer_entries;
+    uint64_t     old_data    = buffer_data;
+    uint64_t     old_pages   = ((uint64_t)buffer_count * BCACHE_SECTOR_MAX + PAGE_SIZE - 1) / PAGE_SIZE;
+
+    if(!bcache_init(buffers)) return false;
+
+    kfree(old_entries);
+    pmm_free(old_data, old_pages);
+
+    return true;
+}
+
 bool bcache_init(uint32_t buffers)
 {
     cache_entry *entries = kzalloc(sizeof(cache_entry) * buffers);
@@ -95,8 +117,13 @@ bool bcache_init(uint32_t buffers)
 
     cache_init(&sectors, (cache_backend){backend_read, backend_write, NULL}, entries, phys_to_virt(data), buffers,
                BCACHE_SECTOR_MAX);
-    timer_on_tick(on_tick);
-    ready = true;
+
+    if(!ready) timer_on_tick(on_tick);
+
+    ready          = true;
+    buffer_count   = buffers;
+    buffer_entries = entries;
+    buffer_data    = data;
     klog("block", "%u disk buffers of %u bytes", buffers, BCACHE_SECTOR_MAX);
 
     return true;

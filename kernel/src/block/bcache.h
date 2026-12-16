@@ -36,6 +36,9 @@
 /** Sets up the cache with @p buffers sectors of up to BCACHE_SECTOR_MAX bytes. */
 bool bcache_init(uint32_t buffers);
 
+/** BUFFERS=: makes the cache @p buffers sectors large, writing and dropping what it holds. It only grows. */
+bool bcache_grow(uint32_t buffers);
+
 block_status bcache_read(block_device *device, uint64_t sector, uint32_t count, void *buffer);
 block_status bcache_write(block_device *device, uint64_t sector, uint32_t count, const void *buffer);
 

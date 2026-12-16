@@ -29,6 +29,9 @@
 /** Registers DOS64_SYS_BREAK and the check after syscalls. */
 void break_init(void);
 
+/** BREAK=ON or OFF: whether every syscall, rather than only the console ones, looks for a break. */
+void break_set(bool on);
+
 /**
  * Handles a break the running program's syscall has seen: shows ^C unless the console input already did, then asks
  * the program's Ctrl-C handler whether to go on. Without a handler, or when it says no, the program ends here.
