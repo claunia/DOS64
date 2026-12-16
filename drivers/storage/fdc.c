@@ -101,8 +101,9 @@ typedef struct
 {
     uint8_t      unit;
     floppy_drive type;
-    floppy_mode  mode;      ///< Its format is NULL while the media's is unknown.
-    int          cylinder;  ///< Where the head is, or -1 when that is not known.
+    floppy_mode  mode;         ///< Its format is NULL while the media's is unknown.
+    int          cylinder;     ///< Where the head is, or -1 when that is not known.
+    bool         single_step;  ///< The drive reaches 40-track media's cylinders without double stepping.
     block_device device;
 } fdc_drive;
 
@@ -353,6 +354,23 @@ static bool seek(fdc_drive *d, uint8_t cylinder, uint8_t head)
     return true;
 }
 
+/**
+ * Seeks to a cylinder of the media, two steps a cylinder for 40-track media in an 80-track drive. A drive that cannot
+ * step that far has no double stepping, as QEMU's: its cylinders are the media's.
+ */
+static bool seek_to(fdc_drive *d, const floppy_mode *m, uint8_t cylinder, uint8_t head)
+{
+    if(!m->double_step || d->single_step) return seek(d, cylinder, head);
+
+    if(seek(d, (uint8_t)(cylinder * 2), head)) return true;
+
+    if(!recalibrate(d) || !seek(d, cylinder, head)) return false;
+
+    klog("fdc", "%s: the drive does not double-step 40-track disks", d->device.name);
+    d->single_step = true;
+    return true;
+}
+
 static uint8_t drive_status(fdc_drive *d)
 {
     uint8_t command[2] = {CMD_SENSE_DRIVE, d->unit}, st3 = 0;
@@ -416,7 +434,7 @@ static block_status transfer(fdc_drive *d, track_end e, bool write, uint8_t cyli
 
     set_rate(m->rate);
 
-    if(!seek(d, (uint8_t)(m->double_step ? cylinder * 2 : cylinder), head)) return BLOCK_ERROR;
+    if(!seek_to(d, m, cylinder, head)) return BLOCK_ERROR;
 
     uint8_t command[9] = {(uint8_t)((write ? CMD_WRITE : CMD_READ) | CMD_MFM | (e.multitrack ? CMD_MT : 0)),
                           (uint8_t)(head << 2 | d->unit),
@@ -703,7 +721,7 @@ static block_status format_track(block_device *device, const block_format_reques
     {
         set_rate(m.rate);
 
-        if(!seek(d, (uint8_t)(m.double_step ? cylinder * 2 : cylinder), head))
+        if(!seek_to(d, &m, cylinder, head))
         {
             status = BLOCK_ERROR;
             recalibrate(d);
