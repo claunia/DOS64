@@ -70,14 +70,20 @@ size_t shell_line_to_utf8(const char *line, size_t length, const nls_codepage *c
     for(size_t i = 0; i < length; i++)
     {
         unsigned char byte = (unsigned char)line[i];
-        char          encoded[4];
+        char          encoded[3 * NLS_SEQUENCE_MAX];
         size_t        bytes = 1;
 
         encoded[0] = (char)byte;
 
         if(byte >= 0x80)
         {
-            bytes = codepage ? nls_utf8_encode(nls_byte_to_unicode(codepage, byte), encoded) : 0;
+            // A byte may stand for a letter and its combining marks (D059).
+            uint32_t characters[NLS_SEQUENCE_MAX];
+            size_t   count = codepage ? nls_byte_to_characters(codepage, byte, characters) : 0;
+
+            bytes = 0;
+
+            for(size_t k = 0; k < count; k++) bytes += nls_utf8_encode(characters[k], encoded + bytes);
 
             if(!bytes) bytes = nls_utf8_encode(NLS_REPLACEMENT_CHARACTER, encoded);
         }
@@ -94,8 +100,8 @@ size_t shell_line_to_utf8(const char *line, size_t length, const nls_codepage *c
 
 char *shell_text_to_utf8(const char *text, size_t length, const nls_codepage *codepage, size_t *converted)
 {
-    // A character of a code page takes at most 3 bytes in UTF-8.
-    size_t capacity = length * 3 + 1;
+    // A byte of a code page takes at most 3 bytes in UTF-8 for each character it stands for.
+    size_t capacity = length * 3 * NLS_SEQUENCE_MAX + 1;
     char  *out      = malloc(capacity);
     size_t n        = 0;
 

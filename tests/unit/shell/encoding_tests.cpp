@@ -76,6 +76,13 @@ TEST(ShellEncoding, CodePageBytesAreDecoded)
     EXPECT_EQ(convert("TYPE S\x9D.TXT", 437), "TYPE S\xC2\xA5.TXT");
 }
 
+TEST(ShellEncoding, LettersWithMarks)
+{
+    // Code page 777's 89h is a with ogonek and acute: a letter and its mark (D059), in lines and whole texts.
+    EXPECT_EQ(convert("TYPE \x89.TXT", 777), "TYPE \xC4\x85\xCC\x81.TXT");
+    EXPECT_EQ(text("\x89\x89\n\x89", 777), "\xC4\x85\xCC\x81\xC4\x85\xCC\x81\n\xC4\x85\xCC\x81");
+}
+
 TEST(ShellEncoding, NoCodePageIs437)
 {
     std::string out(32, '\0');
