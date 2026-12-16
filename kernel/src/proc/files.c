@@ -62,6 +62,20 @@ static int64_t open_device(const char *name, uint32_t mode, open_file **out)
     return 0;
 }
 
+/** True when drive @p index is a floppy drive. */
+static bool on_floppy(int index)
+{
+    const drive *d = index >= 0 ? drives_get(index) : NULL;
+
+    if(!d || !d->device) return false;
+
+    const block_device *disk = d->device;
+
+    while(disk->parent) disk = disk->parent;
+
+    return disk->kind == BLOCK_FLOPPY;
+}
+
 /** Opens or creates the file of a path for an entry of the system file table. */
 static int64_t open_path(const char *path, uint32_t mode, uint8_t attributes, open_file **out)
 {
@@ -106,6 +120,9 @@ static int64_t open_path(const char *path, uint32_t mode, uint8_t attributes, op
     else if(status == FS_NOT_DIRECTORY)
         return SYSCALL_ERROR(DOS64_E_PATH_NOT_FOUND);
 
+    // A write-protected diskette is DOS's critical "Write protect error writing drive A".
+    if(status == FS_READ_ONLY && on_floppy(drive)) critical_note(drive, NULL, true, 0);
+
     if(status != FS_OK) return syscall_fs_error(status);
 
     if(writing && !volume->driver->file_write) return SYSCALL_ERROR(DOS64_E_ACCESS_DENIED);
@@ -134,6 +151,9 @@ static int64_t open_path(const char *path, uint32_t mode, uint8_t attributes, op
         if(!writing || (status = volume->driver->file_truncate(f->file, 0)) != FS_OK)
         {
             sft_release(f);
+
+            if(writing && status == FS_READ_ONLY && on_floppy(drive)) critical_note(drive, NULL, true, 0);
+
             return writing ? syscall_fs_error(status) : SYSCALL_ERROR(DOS64_E_ACCESS_DENIED);
         }
 
