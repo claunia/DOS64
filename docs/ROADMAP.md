@@ -376,7 +376,6 @@ procedure in [FreeDOS-based programs](#freedos-based-programs). This applies to 
 - [x] `DEBUG`: kernel support for debugging a program: loading it stopped, running and single-stepping it, breakpoints,
       its registers and memory, port I/O
 - [x] `DEBUG`: the 64-bit native debugger, with MS-DOS DEBUG's commands
-- [ ] `DEBUG`: 16-bit mode through the VDM CPU core (after M12)
 - [x] `DEBUG`: the rest of SSE3 to SSE4.2, and AVX and AVX2 (VEX), in the disassembler and the assembler, with AES,
       PCLMULQDQ, SHA, FMA, F16C, BMI1 and BMI2
 - [x] `DEBUG`: the AVX2 gathers (VSIB addressing), in the disassembler and the assembler
@@ -430,6 +429,8 @@ fully usable.
 - [ ] Hide the DOSBox shell, messages and its own commands
 - [ ] National language support for DOS programs: INT 21h AH=38h, AH=65h and AX=66xxh, and KEYB's INT 2Fh AD80h
       functions, from the kernel's country, code page and keyboard layout (`DOS64_SYS_NLS_*`, `DOS64_SYS_KEYB_*`)
+- [ ] `DEBUG`: 16-bit mode, loading and running 16-bit programs through the VDM CPU core (moved from M10, which it
+      depends on this milestone for; DEBUG already disassembles and assembles 16-bit code)
 
 **Exit criteria:** from the shell, typing the name of a 16-bit program (for example a FreeDOS utility or a test
 `.COM`) runs it full screen and returns to the prompt with its return code in `%?`.
