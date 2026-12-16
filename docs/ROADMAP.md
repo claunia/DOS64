@@ -342,8 +342,8 @@ procedure in [FreeDOS-based programs](#freedos-based-programs). This applies to 
 - [x] Console: double-byte code pages shown, with a 16x16 font whose license allows it and characters two cells
       wide, so that `CHCP 932`, `936`, `949` and `950` work; DBCS in short names and in the conversion of native
       programs' UTF-8 (D051, D056)
-- [ ] `KEYB JP`: the kana of the JP layout's Kana Lock planes in code page 932, once Kana Lock can be turned on (the
-      Hiragana key and the layout's commands, in the task of keys beyond F12); the layout itself installs in 932
+- [x] `KEYB JP`: the kana of the JP layout's Kana Lock planes in code page 932, once Kana Lock can be turned on (the
+      Hiragana key and the layout's commands, in the task of keys beyond F12); the layout itself installs in 932 (D055)
 - [x] `EDIT`: files in double-byte code pages, their pairs read, shown across two cells, and edited as one character
       (D056)
 - [x] `CHKDSK`, `SCANDISK`, `FORMAT` and `SYS`: read `DBCS.SYS` and register its pairs, so that short names and labels

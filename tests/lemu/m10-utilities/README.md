@@ -783,3 +783,13 @@ files are copied to `C:\` with mtools: one in UTF-8, written once in NFC and onc
 4. **FreeDOS's fonts of IBM's code pages.** `COUNTRY=048` (852; the kernel log says its font came from
    `C:\DOS64\EGA.CPI`): `TYPE` of `€ ÷ ±` in UTF-8 shows `€ ÷ ?`, and the byte AAh shows `€`. `COUNTRY=380` with
    `MODE CON CP SELECT=1125`: the same file shows `? ÷ ±`, and the bytes FAh and FBh `÷ ±`.
+
+## Kana Lock's half-width katakana in code page 932
+
+With `COUNTRY=081` in `C:\CONFIG.SYS`, and `NLSFUNC`, `CHCP 932` and `KEYB JP` in `C:\AUTOEXEC.BAT`:
+
+1. **The layout.** The kernel log says `layout JP for code page 932`.
+2. **Kana.** Type `ECHO `, then Alt+Hiragana (`alt-katakanahiragana`) turns Kana Lock on: A, S, D and F type `ﾁﾄｼﾊ`,
+   Shift+3 `ｧ`, Shift+E `ｨ` and Shift+comma `､`, each one cell wide. Caps Lock, the Eisu key, turns Kana Lock off
+   when released: ` > KANA.TXT` and Enter type as ASCII again.
+3. **Read back.** `TYPE KANA.TXT` shows `ﾁﾄｼﾊｧｨ､`, written in UTF-8 by COMMAND.

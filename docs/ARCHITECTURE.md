@@ -1061,8 +1061,9 @@ with a scan code gives that scan code alone, where a character 0 without one sti
   layers and no commands keep Alt+Left Shift and Alt+Right Shift.
 
 The Japanese layout's Kana Lock (user flag 8) is turned on with Alt+Hiragana and off with Alt+Hiragana again or the
-Eisu key; its katakana need code page 932, which the console cannot show yet (D051), so in other code pages Kana Lock
-gives the key codes and the ASCII characters of the kana planes only. The other commands (interrupts, power, beeps,
+Eisu key; its kana planes give code page 932's half-width katakana (A1h-DFh), as DOS/V's KEYB JP did, which the
+console shows since D056 and native programs read as their UTF-8 (U+FF61-U+FF9F); in other code pages Kana Lock gives
+the key codes and the ASCII characters of the kana planes only. The other commands (interrupts, power, beeps,
 Alt+keypad digits, enabling other layouts) are still ignored, as is the ambiguity of set 1's 0xFC, which is taken as
 a keyboard error rather than a key's release.
 
