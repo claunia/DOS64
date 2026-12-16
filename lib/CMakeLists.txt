@@ -34,4 +34,5 @@ add_subdirectory(part)
 # the host builds it for the tests.
 if(DOS64_HOST)
     add_subdirectory(shell)
+    add_subdirectory(tui)
 endif()
