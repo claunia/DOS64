@@ -158,49 +158,6 @@ static int cmd_set(const char *arguments)
 
 // ----- CD
 
-static int cmd_cd(const char *arguments)
-{
-    char  argument[PATH_BYTES], cwd[PATH_BYTES];
-    char *argv[2];
-    int   argc = split_arguments(arguments, argument, sizeof(argument), argv, 2, true);
-
-    if(argc && !strcmp(argv[0], "/?"))
-    {
-        out_print("Display or change the current directory.\n\nCD [d:][path]\n");
-        return 0;
-    }
-
-    if(!argc)
-    {
-        if(getcwd(cwd, sizeof(cwd))) out_print("%s\n", cwd);
-
-        return 0;
-    }
-
-    // CD d: shows that drive's directory.
-    if(strlen(argv[0]) == 2 && argv[0][1] == ':')
-    {
-        int drive = toupper((unsigned char)argv[0][0]) - 'A' + 1;
-
-        if(dos64_getcwd(drive, cwd, sizeof(cwd)) < 0)
-        {
-            err_print("Invalid drive specification \"%s\"\n", argv[0]);
-            return 1;
-        }
-
-        out_print("%s\n", cwd);
-        return 0;
-    }
-
-    if(chdir(argv[0]) != 0)
-    {
-        err_print("Invalid directory \"%s\"\n", argv[0]);
-        return 1;
-    }
-
-    return 0;
-}
-
 // ----- Small ones
 
 static int cmd_cls(const char *arguments)
@@ -267,8 +224,6 @@ static int cmd_prompt(const char *arguments) { return set_named("PROMPT", argume
 // ----- The table
 
 static const builtin builtins[] = {
-    {    "CD",     cmd_cd},
-    { "CHDIR",     cmd_cd},
     {   "CLS",    cmd_cls},
     {  "ECHO",   cmd_echo},
     {  "EXIT",   cmd_exit},
@@ -288,6 +243,9 @@ const builtin *builtin_find(const char *name, size_t length)
         if(strlen(b->name) == length && !strncasecmp(b->name, name, length)) return b;
 
     for(const builtin *b = conditional_builtins; b->name; b++)
+        if(strlen(b->name) == length && !strncasecmp(b->name, name, length)) return b;
+
+    for(const builtin *b = directory_builtins; b->name; b++)
         if(strlen(b->name) == length && !strncasecmp(b->name, name, length)) return b;
 
     return NULL;

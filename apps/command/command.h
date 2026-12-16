@@ -119,6 +119,10 @@ void     conditional_unwind(unsigned to);
 
 extern const builtin conditional_builtins[];
 
+// ----- Directories
+
+extern const builtin directory_builtins[];
+
 // ----- Variable functions
 
 bool function_call(const char *name, size_t length, const char *arguments, char *out, size_t size);
