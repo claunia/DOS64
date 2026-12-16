@@ -52,6 +52,55 @@ bool nls_unicode_to_byte(const nls_codepage *codepage, uint32_t character, uint8
     return false;
 }
 
+size_t nls_byte_to_characters(const nls_codepage *codepage, uint8_t byte, uint32_t out[NLS_SEQUENCE_MAX])
+{
+    out[0] = nls_byte_to_unicode(codepage, byte);
+
+    if(out[0] != NLS_REPLACEMENT_CHARACTER || !codepage->sequences) return 1;
+
+    // The first form of a byte is its NFC.
+    for(const uint16_t *entry = codepage->sequences; entry[0]; entry += 2 + entry[1])
+        if(entry[0] == byte)
+        {
+            for(unsigned i = 0; i < entry[1]; i++) out[i] = entry[2 + i];
+
+            return entry[1];
+        }
+
+    return 1;
+}
+
+size_t nls_characters_to_byte(const nls_codepage *codepage, const uint32_t *characters, size_t count, uint8_t *byte)
+{
+    size_t longest = 0;
+
+    if(!count) return 0;
+
+    if(codepage->sequences)
+        for(const uint16_t *entry = codepage->sequences; entry[0]; entry += 2 + entry[1])
+        {
+            size_t length = entry[1];
+            bool   same   = length <= count && length > longest;
+
+            for(size_t i = 0; same && i < length; i++) same = characters[i] == entry[2 + i];
+
+            if(!same) continue;
+
+            longest = length;
+            *byte   = (uint8_t)entry[0];
+        }
+
+    if(longest) return longest;
+
+    return nls_unicode_to_byte(codepage, characters[0], byte) ? 1 : 0;
+}
+
+bool nls_is_combining(uint32_t c)
+{
+    return (c >= 0x0300 && c <= 0x036F) || (c >= 0x1AB0 && c <= 0x1AFF) || (c >= 0x1DC0 && c <= 0x1DFF) ||
+           (c >= 0x20D0 && c <= 0x20FF) || (c >= 0xFE20 && c <= 0xFE2F);
+}
+
 uint8_t nls_byte_upper(const nls_codepage *codepage, uint8_t byte)
 {
     if(byte >= 'a' && byte <= 'z') return (uint8_t)(byte - 'a' + 'A');

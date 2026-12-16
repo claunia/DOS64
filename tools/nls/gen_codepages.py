@@ -19,7 +19,8 @@
 #
 #
 # Generates lib/nls/src/codepages.c: for each DOS code page, the Unicode character of each byte from 0x80 to 0xFF
-# and the upper case of each, from tools/nls/codepages.py. Bytes 0x00-0x7F are ASCII in every one of these code pages.
+# and the upper case of each, from tools/nls/codepages.py, and the bytes that stand for a letter and its combining
+# marks, in NFC and in NFD (D059). Bytes 0x00-0x7F are ASCII in every one of these code pages.
 # Double-byte code pages also get their lead byte ranges; their pairs are in DBCS.SYS (tools/nls/gen_dbcs.py). Run it
 # again after changing the list of code pages:
 #
@@ -45,18 +46,22 @@ for number in codepages.ALL:
     unicode_values = []
     upper_values = []
 
-    for byte in range(0x80, 0x100):
-        # Undefined bytes, and lead bytes, become U+FFFD.
-        char = codepages.decode(byte, number)
+    sequences = codepages.sequences(number)
 
-        if char is None:
-            unicode_values.append(0xFFFD)
+    for byte in range(0x80, 0x100):
+        # Undefined bytes, lead bytes and the bytes of sequences become U+FFFD.
+        char = codepages.decode(byte, number)
+        text = codepages.decode_text(byte, number)
+
+        unicode_values.append(ord(char) if char else 0xFFFD)
+
+        if text is None:
             upper_values.append(byte)
             continue
 
-        unicode_values.append(ord(char))
-        upper = char.upper()
-        encoded = codepages.encode(upper, number) if len(upper) == 1 else None
+        # A sequence's upper case is its letter's, with the same marks.
+        upper = text[0].upper() + text[1:] if len(text[0].upper()) == 1 else text
+        encoded = codepages.encode(upper, number)
         upper_values.append(encoded[0] if encoded and len(encoded) == 1 else byte)
 
     out.append("#if NLS_HAS(%d)" % number)
@@ -71,6 +76,18 @@ for number in codepages.ALL:
     out.append("};")
     out.append("")
 
+    if sequences:
+        # Each byte, the count of its characters and the characters, NFC first; a 0 byte ends them.
+        out.append("static const uint16_t sequences_%d[] = {" % number)
+        for byte, text in sorted(sequences.items()):
+            for form in codepages.sequence_forms(text):
+                assert all(ord(c) <= 0xFFFF for c in form) and len(form) <= codepages.SEQUENCE_MAX
+                assert len(text.encode("utf-8")) <= 6  # NLS_SEQUENCE_UTF8_MAX
+                out.append("    0x%02X, %d, %s," % (byte, len(form), ", ".join("0x%04X" % ord(c) for c in form)))
+        out.append("    0x00,")
+        out.append("};")
+        out.append("")
+
     if number in codepages.DOUBLE_BYTE:
         ranges = codepages.DOUBLE_BYTE[number][1]
         out.append("static const uint8_t lead_%d[] = {%s, 0x00, 0x00};" %
@@ -83,8 +100,9 @@ for number in codepages.ALL:
 out.append("const nls_codepage nls_codepages[] = {")
 for number in codepages.ALL:
     lead = "lead_%d" % number if number in codepages.DOUBLE_BYTE else "NULL"
+    sequences = "sequences_%d" % number if codepages.sequences(number) else "NULL"
     out.append("#if NLS_HAS(%d)" % number)
-    out.append("    {%d, unicode_%d, upper_%d, %s}," % (number, number, number, lead))
+    out.append("    {%d, unicode_%d, upper_%d, %s, %s}," % (number, number, number, lead, sequences))
     out.append("#endif")
 out.append("};")
 out.append("")

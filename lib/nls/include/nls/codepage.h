@@ -40,10 +40,20 @@ extern "C"
 #define NLS_REPLACEMENT_BYTE      '_'
 #define NLS_REPLACEMENT_CHARACTER 0xFFFD
 
+/// The most characters a byte of a code page stands for: a letter and its combining marks (D059).
+#define NLS_SEQUENCE_MAX      4
+/// The most bytes of UTF-8 the characters of a byte take in NFC, as nls_codepage_to_utf8 gives them.
+#define NLS_SEQUENCE_UTF8_MAX 6
+
     /**
      * A DOS code page: bytes 0x00-0x7F are ASCII, the tables give 0x80-0xFF. In a double-byte code page (932, 936, 949
      * and 950) a lead byte and the byte after it make one character; the tables give its single bytes, U+FFFD for the
      * lead bytes, and the pairs are in DOS64's DBCS.SYS (nls_dbcs).
+     *
+     * Some of FreeDOS's code pages have letters with marks that Unicode has no character for, such as 777's a with
+     * ogonek and acute: those bytes stand for a letter and its combining marks (D059). @c to_unicode has U+FFFD for
+     * them, and @c sequences lists them: the byte, the number of characters and the characters, in NFC and then, when
+     * it differs, in NFD, ending with a 0 byte.
      */
     typedef struct
     {
@@ -51,6 +61,7 @@ extern "C"
         const uint16_t *to_unicode;  ///< Unicode of bytes 0x80 to 0xFF.
         const uint8_t  *upper;       ///< Upper case of bytes 0x80 to 0xFF, within the code page.
         const uint8_t  *lead_bytes;  ///< Ranges of lead bytes, first and last, then 0, 0; NULL in single-byte ones.
+        const uint16_t *sequences;   ///< Bytes that stand for a letter and its marks; NULL when there are none.
     } nls_codepage;
 
     extern const nls_codepage nls_codepages[];
@@ -59,11 +70,31 @@ extern "C"
     /** Finds a code page by number, or NULL. */
     const nls_codepage *nls_codepage_find(uint16_t number);
 
-    /** Unicode of a byte in a code page. */
+    /**
+     * Unicode of a byte in a code page: U+FFFD for an undefined byte, and for one that stands for a letter and its
+     * combining marks, which nls_byte_to_characters gives.
+     */
     uint32_t nls_byte_to_unicode(const nls_codepage *codepage, uint8_t byte);
+
+    /**
+     * The characters a byte stands for: its character, or a letter and its combining marks, in NFC.
+     * @return Characters put in @p out, from 1 to NLS_SEQUENCE_MAX; an undefined byte gives U+FFFD.
+     */
+    size_t nls_byte_to_characters(const nls_codepage *codepage, uint8_t byte, uint32_t out[NLS_SEQUENCE_MAX]);
 
     /** Byte for a Unicode character in a code page. Returns false when the code page lacks it. */
     bool nls_unicode_to_byte(const nls_codepage *codepage, uint32_t character, uint8_t *byte);
+
+    /**
+     * The byte for the characters at the start of @p characters: the longest letter with combining marks, in NFC or
+     * NFD, that a byte stands for, or else the first character's byte.
+     * @return Characters the byte stands for, or 0 when the code page has no byte for the first character.
+     */
+    size_t nls_characters_to_byte(const nls_codepage *codepage, const uint32_t *characters, size_t count,
+                                  uint8_t *byte);
+
+    /** Whether a character is a combining mark, which a byte may stand for with the letter before it. */
+    bool nls_is_combining(uint32_t character);
 
     /** Upper case of a byte, within the code page, as DOS folds short names. */
     uint8_t nls_byte_upper(const nls_codepage *codepage, uint8_t byte);
@@ -166,7 +197,8 @@ extern "C"
     /**
      * Decodes one character of text in a code page: a byte, or a lead byte and its trail byte. @p dbcs may be NULL,
      * when the registered pairs are used, or without them the pairs become U+FFFD; a lead byte at the end of the text,
-     * or before a 0 byte, is U+FFFD on its own.
+     * or before a 0 byte, is U+FFFD on its own, as is a byte that stands for a letter and its marks
+     * (nls_byte_to_characters).
      * @return Bytes used: 1 or 2, or 0 when @p length is 0.
      */
     size_t nls_codepage_decode(const nls_codepage *codepage, const nls_dbcs *dbcs, const char *text, size_t length,
@@ -180,8 +212,18 @@ extern "C"
     size_t nls_codepage_encode(const nls_codepage *codepage, const nls_dbcs *dbcs, uint32_t character, char *out);
 
     /**
+     * Encodes the character at the start of UTF-8 text in a code page into @p out (2 bytes): as nls_codepage_encode
+     * does, but a letter and the combining marks after it go into their byte when the code page has one (D059).
+     * @return UTF-8 bytes used, or 0 when the text is malformed or the code page lacks the character; @p count gets
+     *         the bytes written, 1 or 2.
+     */
+    size_t nls_codepage_encode_utf8(const nls_codepage *codepage, const nls_dbcs *dbcs, const char *text, size_t length,
+                                    char *out, size_t *count);
+
+    /**
      * Converts @p count bytes of text in a code page, pairs included, to a terminated UTF-8 string, with the registered
-     * pairs. A 0 byte ends the text. @return The UTF-8 length; it stops before a character that does not fit.
+     * pairs; a byte that stands for a letter and its marks gives all of them. A 0 byte ends the text.
+     * @return The UTF-8 length; it stops before a character that does not fit.
      */
     size_t nls_codepage_to_utf8(const nls_codepage *codepage, const char *text, size_t count, char *out, size_t size);
 

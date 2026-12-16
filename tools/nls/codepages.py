@@ -25,6 +25,7 @@
 import codecs
 import os
 import re
+import unicodedata
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 MAPPINGS = os.path.join(HERE, "..", "..", "third_party", "codepages")
@@ -73,8 +74,9 @@ DOSBOX = os.path.join(MAPPINGS, "dosbox-staging")
 # Where the CPIDOS font shows another character than DOSBox Staging's table gives: the glyph is the same as another
 # code page's for that character, and not a letter of another script drawn alike (Cyrillic and Latin letters, Cherokee
 # letters, which keep DOSBox Staging's). The Baltic code pages 773, 774 and 1118 have code page 775's symbols where
-# the table has box drawing, and 30016's Mansi vowels with a macron are the Latin letters, as Unicode has no Cyrillic
-# ones; 30025's D with hook and tail, which Unicode lacks too, is drawn as the African D.
+# the table has box drawing; 30025's D with hook and tail, which Unicode lacks, is drawn as the African D. A string is
+# a letter and its combining marks (D059): 30030's z with a breve, which the table gives as e with an acute. 30006's
+# A with breve has no dot above, which the table gives it too.
 FONT_FIXES = {
     770: {0xA9: 0x201C},
     772: {0xD8: 0x017E, 0xD9: 0x2518},
@@ -92,50 +94,23 @@ FONT_FIXES = {
     30000: {0xF8: 0x00B0},
     30002: {0xFD: 0x20AC, 0xFE: 0x25A0},
     30004: {0xD3: 0x0118},
-    30016: {0xDC: 0x0112, 0xF3: 0x0101, 0xF4: 0x014C, 0xF5: 0x014D},
+    30006: {0xC5: 0x0102},
     30025: {0xFB: 0x0189},
+    30030: {0xF7: "z\u0306"},
     30032: {0xF9: 0x00B7},
     30039: {0xFA: 0x00AB, 0xFB: 0x00BB},
     58335: {0xA8: 0x00A7},
 }
 
-# Letters with marks Unicode has no character for (vowels with a tone and an underline, Cyrillic letters with a
-# macron...), which DOSBox Staging's table gives the character of the letter without them, ASCII or another byte's.
-# DOS64 leaves them undefined, so that every character has one byte and text converts back to the bytes it came from.
-# Of the bytes that give one character, the one whose glyph is that character's in other code pages keeps it, or else
-# the one with the fewest marks.
-APPROXIMATE = {
-    777: [0x89, 0x8A, 0x8B, 0x8C, 0x91, 0x92, 0x96, 0x9B, 0x9C, 0x9D, 0x9F, 0xA6, 0xA7, 0xA9, 0xAA, 0xAB, 0xAC, 0xAE,
-          0xAF, 0xB5, 0xB8, 0xBD, 0xBE, 0xD6, 0xD8, 0xE3, 0xE6, 0xE7, 0xE9, 0xEA, 0xEB, 0xED, 0xEF],
-    778: [0x89, 0x8A, 0x8B, 0x8C, 0x91, 0x92, 0x96, 0x9B, 0x9C, 0x9D, 0x9F, 0xA6, 0xA7, 0xA9, 0xAA, 0xAB, 0xAC, 0xAE,
-          0xAF, 0xE3, 0xE6, 0xE7, 0xE9, 0xEA, 0xEB, 0xED, 0xEF, 0xF1, 0xF3, 0xF4, 0xF5, 0xFC, 0xFD],
-    30003: [0xA6, 0xA7, 0xA9, 0xB8, 0xD0, 0xD1, 0xE6, 0xFB],
-    30004: [0x80, 0x87, 0x8B, 0xD8],
-    30005: [0x94, 0x99, 0x9B, 0x9D, 0x9E, 0x9F, 0xBD, 0xBE, 0xEF, 0xF1, 0xF2, 0xF7, 0xFA, 0xFB, 0xFC, 0xFD],
-    30007: [0xE4, 0xE5],
-    30009: [0x9D, 0xF9],
-    30011: [0xCF, 0xD1],
-    30016: [0xB5, 0xB8, 0xBE, 0xC6, 0xCF, 0xD1, 0xD4, 0xD5, 0xDD, 0xF2, 0xFA, 0xFB],
-    30017: [0xBE, 0xC6],
-    30019: [0xD1, 0xD2, 0xD5, 0xD6],
-    30020: [0xE4, 0xE5],
-    30021: [0x9E, 0x9F, 0xEC, 0xED, 0xF1, 0xF2],
-    30022: [0x86, 0x8F, 0x9B, 0x9D, 0xAD, 0xB8, 0xBD, 0xBE, 0xDD, 0xE1, 0xEE, 0xEF, 0xF1, 0xF2, 0xF7, 0xF9, 0xFA, 0xFB,
-            0xFC, 0xFD],
-    30023: [0xA9, 0xB8],
-    30024: [0x9C, 0x9E, 0x9F, 0xCF, 0xE1, 0xEE, 0xF1, 0xF2, 0xF4, 0xF6, 0xFA, 0xFB, 0xFC, 0xFD],
-    30026: [0xD0, 0xD1, 0xE7, 0xE8, 0xEC, 0xED, 0xF1, 0xF2, 0xFA, 0xFB, 0xFC, 0xFD],
-    30027: [0x84, 0x8E, 0x94, 0x99, 0xD0, 0xD1, 0xE1, 0xE7, 0xE8, 0xEC, 0xED, 0xEE, 0xEF, 0xF1, 0xF2, 0xF7, 0xFA, 0xFB,
-            0xFC, 0xFD],
-    30028: [0xA7],
-    30029: [0x83, 0x86, 0x88, 0x8C, 0x8F, 0x91, 0x92, 0x93, 0x96, 0x98, 0x9E, 0x9F, 0xA6, 0xA7, 0xA9, 0xAB, 0xAC, 0xB6,
-            0xB8, 0xBD, 0xBE, 0xC6, 0xC7, 0xD0, 0xD1, 0xD2, 0xD7, 0xDD, 0xE1, 0xE2, 0xE4, 0xE5, 0xE6, 0xEA, 0xEE, 0xEF,
-            0xF1, 0xF2, 0xF3, 0xF7, 0xF9, 0xFB],
-    30030: [0x80, 0x86, 0x87, 0x8F, 0x91, 0x92, 0x9B, 0x9D, 0xA6, 0xA7, 0xAB, 0xAC, 0xB6, 0xC6, 0xC7, 0xD1, 0xD2, 0xD3,
-            0xD7, 0xE2, 0xE4, 0xE5, 0xE6, 0xEA, 0xED, 0xF3, 0xF7, 0xF9],
+# Bytes left undefined: 58335's 97h, whose glyph is the u with grave of 81h again, so that every character has one byte
+# and text converts back to the bytes it came from.
+UNDEFINED = {
     58335: [0x97],
-    59829: [0xA6],
 }
+
+# The longest letter with combining marks a byte stands for, in characters (D059): 777's i with ogonek, dot above and
+# tilde, decomposed.
+SEQUENCE_MAX = 4
 
 # Code page 60853's capitals are Mtavruli, the Mkhedruli letters' capitals, which DOSBox Staging gives the old
 # Asomtavruli letters' code points; Unicode has them in the same order.
@@ -165,6 +140,10 @@ def _read_libiconv(path):
     assert len(values) == 128, path
     return {0x80 + i: chr(value) for i, value in enumerate(values) if value != 0xFFFD}
 
+def _characters(fields):
+    """The characters of a line of DOSBox Staging's mapping: one, or a letter and its combining marks, in NFC."""
+    return unicodedata.normalize("NFC", "".join(chr(int(field, 16)) for field in fields)) if fields else None
+
 def _read_dosbox_file(directory, name):
     table = {}
 
@@ -173,7 +152,7 @@ def _read_dosbox_file(directory, name):
             fields = line.split("#")[0].split()
 
             if fields and fields[0].startswith("0x"):
-                table[int(fields[0], 16)] = chr(int(fields[1], 16)) if len(fields) > 1 else None
+                table[int(fields[0], 16)] = _characters(fields[1:])
 
     return table
 
@@ -208,7 +187,7 @@ def _dosbox(codepage):
         fields = item.split()
 
         if fields[0].startswith("0x"):
-            own[int(fields[0], 16)] = chr(int(fields[1], 16)) if len(fields) > 1 else None
+            own[int(fields[0], 16)] = _characters(fields[1:])
         elif fields[:2] == ["EXTENDS", "CODEPAGE"]:
             extended = int(fields[2])
             # The code pages Python has are taken from Python, as DOS64's own tables of them are.
@@ -223,13 +202,14 @@ def _freedos(codepage):
     result = dict(_dosbox(codepage))
 
     if codepage in MTAVRULI:
-        result = {byte: chr(ord(char) - 0x10A0 + 0x1C90) if char and 0x10A0 <= ord(char) <= 0x10C5 else char
+        result = {byte: chr(ord(char) - 0x10A0 + 0x1C90) if char and len(char) == 1 and 0x10A0 <= ord(char) <= 0x10C5
+                  else char
                   for byte, char in result.items()}
 
     for byte, code in FONT_FIXES.get(codepage, {}).items():
-        result[byte] = chr(code)
+        result[byte] = chr(code) if isinstance(code, int) else code
 
-    for byte in APPROXIMATE.get(codepage, []):
+    for byte in UNDEFINED.get(codepage, []):
         result[byte] = None
 
     return {byte: char for byte, char in result.items() if char}
@@ -240,8 +220,17 @@ def _python_codec(codepage):
     return "cp%d" % codepage
 
 def table(codepage):
-    """The character of each byte from 0x80 to 0xFF, a dictionary; bytes the code page leaves undefined, and the lead
-    bytes of double-byte code pages, are missing."""
+    """The character of each byte from 0x80 to 0xFF, a dictionary; bytes the code page leaves undefined, the lead bytes
+    of double-byte code pages and the bytes that stand for a letter and its combining marks (sequences()) are
+    missing."""
+    return {byte: text for byte, text in _texts(codepage).items() if len(text) == 1}
+
+def sequences(codepage):
+    """The bytes that stand for a letter and its combining marks, which Unicode has no character for: the characters
+    of each, in NFC (D059)."""
+    return {byte: text for byte, text in _texts(codepage).items() if len(text) > 1}
+
+def _texts(codepage):
     if codepage in _tables:
         return _tables[codepage]
 
@@ -268,6 +257,14 @@ def table(codepage):
         raise KeyError("code page %d is not known" % codepage)
 
     result.update(OVERRIDES.get(codepage, {}))
+
+    # Every character, and every sequence, has one byte, and a sequence is no character in NFC, so that text converts
+    # back to the bytes it came from.
+    assert len(set(result.values())) == len(result), codepage
+    for text in result.values():
+        assert len(text) == 1 or (unicodedata.normalize("NFC", text) == text and
+                                  len(unicodedata.normalize("NFD", text)) <= SEQUENCE_MAX), (codepage, text)
+
     _tables[codepage] = result
     return result
 
@@ -277,23 +274,49 @@ def is_lead(codepage, byte):
     return any(low <= byte <= high for low, high in DOUBLE_BYTE[codepage][1])
 
 def decode(byte, codepage):
-    """The character of a byte, or None."""
+    """The character of a byte, or None; None too for a byte that stands for a sequence (decode_text)."""
     if byte < 0x80:
         return chr(byte)
     return table(codepage).get(byte)
 
-def encode(text, codepage):
-    """The bytes of a text, or None when the code page lacks a character of it. Double-byte code pages give pairs."""
-    reverse = _reverse(codepage)
-    out = b""
+def decode_text(byte, codepage):
+    """The characters of a byte: one, or a letter and its combining marks; None when it is undefined."""
+    if byte < 0x80:
+        return chr(byte)
+    return _texts(codepage).get(byte)
 
-    for char in text:
+def sequence_forms(text):
+    """The forms of a sequence that convert to its byte: NFC, and NFD when it differs."""
+    forms = [unicodedata.normalize("NFC", text)]
+    decomposed = unicodedata.normalize("NFD", text)
+    return forms + [decomposed] if decomposed != forms[0] else forms
+
+def encode(text, codepage):
+    """The bytes of a text, or None when the code page lacks a character of it. Double-byte code pages give pairs; a
+    letter and its combining marks, in NFC or NFD, give their byte where the code page has one."""
+    reverse = _reverse(codepage)
+    forms = sorted(((form, byte) for byte, sequence in sequences(codepage).items()
+                    for form in sequence_forms(sequence)), key=lambda item: -len(item[0]))
+    out = b""
+    at = 0
+
+    while at < len(text):
+        match = next(((form, byte) for form, byte in forms if text.startswith(form, at)), None)
+        char = text[at]
+
+        if match:
+            out += bytes([match[1]])
+            at += len(match[0])
+            continue
+
         if ord(char) < 0x80:
             out += bytes([ord(char)])
         elif char in reverse:
             out += reverse[char]
         else:
             return None
+
+        at += 1
 
     return out
 

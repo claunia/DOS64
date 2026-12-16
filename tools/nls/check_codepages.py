@@ -25,7 +25,9 @@
 # The code pages with published mappings (Python's codecs, ICU's, libiconv's) give each glyph of their fonts the
 # characters it stands for. Each byte of a FreeDOS code page is then confirmed (its glyph is one of its character's),
 # in conflict (its glyph is another character's, and the table gives it another: a homoglyph from another script, or
-# a mistake), or unverified (no other code page has its glyph: look at it, --art draws it). Bytes 0x00-0x7F are ASCII.
+# a mistake), or unverified (no other code page has its glyph: look at it, --art draws it). Bytes that stand for a
+# letter and its combining marks (D059) are counted apart: their glyphs were compared with their letters' by eye.
+# Bytes 0x00-0x7F are ASCII.
 
 import argparse
 import collections
@@ -83,8 +85,8 @@ def main():
 
     for item in arguments.art:
         codepage, byte = item.split(":")
-        char = codepages.decode(int(byte, 16), int(codepage))
-        print("%s:%s %s" % (codepage, byte, name(char) if char else "undefined"))
+        text = codepages.decode_text(int(byte, 16), int(codepage))
+        print("%s:%s %s" % (codepage, byte, ", ".join(name(char) for char in text) if text else "undefined"))
 
         for row in fonts[int(codepage)][int(byte, 16)]:
             print("".join("#" if row & (0x80 >> bit) else "." for bit in range(8)))
@@ -113,7 +115,9 @@ def main():
             char = codepages.decode(byte, codepage)
             others = known.get(fonts[codepage][byte])
 
-            if not char:
+            if not char and codepages.decode_text(byte, codepage):
+                counts["sequence"] += 1
+            elif not char:
                 counts["undefined"] += 1
             elif not others:
                 counts["unverified"] += 1
@@ -125,7 +129,8 @@ def main():
                                                      ", ".join(name(other) for other in others)))
 
         print("%d: %s" % (codepage, ", ".join("%d %s" % (counts[kind], kind) for kind in
-                                               ("confirmed", "conflict", "unverified", "undefined"))))
+                                               ("confirmed", "conflict", "unverified", "sequence",
+                                                                     "undefined"))))
 
 if __name__ == "__main__":
     main()

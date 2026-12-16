@@ -142,7 +142,7 @@ TEST(CodePage, FreeDosOwnCodePages)
         EXPECT_EQ(nls_byte_to_unicode(cp, sample.byte), sample.unicode) << sample.number;
     }
 
-    // Letters Unicode has no character for are undefined rather than another byte's letter.
+    // Letters Unicode has no character for have no single character: they are a letter and its marks (D059).
     EXPECT_EQ(nls_byte_to_unicode(nls_codepage_find(30003), 0xA6), NLS_REPLACEMENT_CHARACTER);
     EXPECT_EQ(nls_byte_upper(nls_codepage_find(60853), 0xA0), 0x80);  // Mkhedruli an to Mtavruli
 }
@@ -164,6 +164,31 @@ TEST(CodePage, RoundTrips)
             EXPECT_EQ(back, b) << cp->number;
         }
     }
+
+    // A byte that stands for a letter and its marks converts back to itself, from NFC and from NFD (D059).
+    unsigned sequences = 0;
+
+    for(unsigned i = 0; i < nls_codepage_count; i++)
+    {
+        const nls_codepage *cp = &nls_codepages[i];
+
+        for(const uint16_t *entry = cp->sequences; entry && entry[0]; entry += 2 + entry[1])
+        {
+            uint32_t characters[NLS_SEQUENCE_MAX];
+            uint8_t  back = 0;
+
+            for(unsigned k = 0; k < entry[1]; k++) characters[k] = entry[2 + k];
+
+            ASSERT_LE(entry[1], NLS_SEQUENCE_MAX);
+            EXPECT_EQ(nls_byte_to_unicode(cp, (uint8_t)entry[0]), NLS_REPLACEMENT_CHARACTER) << cp->number;
+            ASSERT_EQ(nls_characters_to_byte(cp, characters, entry[1], &back), entry[1]) << cp->number;
+            EXPECT_EQ(back, entry[0]) << cp->number;
+            EXPECT_GE(nls_byte_to_characters(cp, (uint8_t)entry[0], characters), 2u) << cp->number;
+            sequences++;
+        }
+    }
+
+    EXPECT_GT(sequences, 270u);
 
     uint8_t byte;
 
@@ -251,4 +276,78 @@ TEST(Utf8, CaseInsensitiveCompare)
     EXPECT_EQ(nls_utf8_casecmp("\xD0\xB4\xD0\xBE\xD1\x81", "\xD0\x94\xD0\x9E\xD0\xA1"), 0);  // dos in Cyrillic
     EXPECT_LT(nls_utf8_casecmp("a", "b"), 0);
     EXPECT_GT(nls_utf8_casecmp("abc", "ab"), 0);
+}
+
+TEST(CodePage, LettersWithMarksUnicodeLacks)
+{
+    // 777's a with ogonek and acute: its NFC, a with ogonek and the acute, and its NFD.
+    const nls_codepage *cp777 = nls_codepage_find(777);
+    uint32_t            characters[NLS_SEQUENCE_MAX];
+    uint8_t             byte = 0;
+
+    ASSERT_EQ(nls_byte_to_characters(cp777, 0x89, characters), 2u);
+    EXPECT_EQ(characters[0], 0x0105u);
+    EXPECT_EQ(characters[1], 0x0301u);
+    uint8_t ogonek = 0;
+
+    ASSERT_TRUE(nls_unicode_to_byte(cp777, 0x0105, &ogonek));
+    EXPECT_EQ(ogonek, 0xDD);
+    EXPECT_EQ(nls_byte_to_characters(cp777, ogonek, characters), 1u);  // a with ogonek alone
+    EXPECT_EQ(characters[0], 0x0105u);
+    EXPECT_EQ(nls_byte_to_characters(cp777, 'A', characters), 1u);
+
+    const uint32_t nfd[] = {'a', 0x0328, 0x0301, 'x'};
+
+    EXPECT_EQ(nls_characters_to_byte(cp777, nfd, 4, &byte), 3u);
+    EXPECT_EQ(byte, 0x89);
+
+    const uint32_t ogonek_tilde[] = {0x0105, 0x0303};
+
+    EXPECT_EQ(nls_characters_to_byte(cp777, ogonek_tilde, 2, &byte), 2u);
+    EXPECT_EQ(byte, 0xB5);
+    EXPECT_EQ(nls_characters_to_byte(cp777, ogonek_tilde, 1, &byte), 1u);  // The letter alone: its own byte
+    EXPECT_EQ(byte, 0xDD);
+
+    const uint32_t ogonek_grave[] = {0x0105, 0x0300};  // Not in 777: the letter, and the mark left over
+
+    EXPECT_EQ(nls_characters_to_byte(cp777, ogonek_grave, 2, &byte), 1u);
+    EXPECT_EQ(byte, 0xDD);
+
+    const uint32_t cyrillic[] = {0x0410};
+
+    EXPECT_EQ(nls_characters_to_byte(cp777, cyrillic, 1, &byte), 0u);
+    EXPECT_TRUE(nls_is_combining(0x0301));
+    EXPECT_TRUE(nls_is_combining(0x1DC4));
+    EXPECT_FALSE(nls_is_combining('a'));
+
+    // Upper case keeps the marks: 777's a with ogonek and acute to the capital one.
+    EXPECT_EQ(nls_byte_upper(cp777, 0x89), 0xED);
+    EXPECT_EQ(nls_byte_upper(nls_codepage_find(30016), 0xD5), 0xD4);  // Cyrillic ya with macron
+}
+
+TEST(CodePage, LettersWithMarksInUtf8)
+{
+    const nls_codepage *cp777   = nls_codepage_find(777);
+    const nls_codepage *cp30029 = nls_codepage_find(30029);
+    char                out[32];
+    size_t              count = 0;
+
+    // 777's 89h and B5h: a with ogonek and acute, then tilde.
+    EXPECT_EQ(nls_codepage_to_utf8(cp777, "\x89-\xB5", 3, out, sizeof(out)), 9u);
+    EXPECT_STREQ(out, "\xC4\x85\xCC\x81-\xC4\x85\xCC\x83");
+    EXPECT_EQ(nls_codepage_to_utf8(cp777, "\x89", 1, out, 4), 0u) << "a letter and its marks fit whole or not at all";
+
+    EXPECT_EQ(nls_codepage_encode_utf8(cp777, nullptr, "\xC4\x85\xCC\x81x", 5, out, &count), 4u);
+    EXPECT_EQ(count, 1u);
+    EXPECT_EQ((uint8_t)out[0], 0x89);
+    EXPECT_EQ(nls_codepage_encode_utf8(cp777, nullptr, "a\xCC\xA8\xCC\x81", 5, out, &count), 5u);  // NFD
+    EXPECT_EQ((uint8_t)out[0], 0x89);
+    EXPECT_EQ(nls_codepage_encode_utf8(cp777, nullptr, "\xC4\x85", 2, out, &count), 2u);
+    EXPECT_EQ((uint8_t)out[0], 0xDD);
+    EXPECT_EQ(nls_codepage_encode_utf8(cp777, nullptr, "\xD0\x90", 2, out, &count), 0u);
+    EXPECT_EQ(nls_codepage_encode_utf8(cp777, nullptr, "\xFF", 1, out, &count), 0u);
+
+    // 30029's open e with macron below and acute, in NFC, which is its NFD too.
+    EXPECT_EQ(nls_codepage_encode_utf8(cp30029, nullptr, "\xC9\x9B\xCC\xB1\xCC\x81", 6, out, &count), 6u);
+    EXPECT_EQ((uint8_t)out[0], 0xC6);
 }

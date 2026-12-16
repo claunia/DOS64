@@ -232,6 +232,41 @@ size_t nls_codepage_encode(const nls_codepage *codepage, const nls_dbcs *dbcs, u
     return 2;
 }
 
+size_t nls_codepage_encode_utf8(const nls_codepage *codepage, const nls_dbcs *dbcs, const char *text, size_t length,
+                                char *out, size_t *count)
+{
+    uint32_t characters[NLS_SEQUENCE_MAX];
+    size_t   ends[NLS_SEQUENCE_MAX];
+    size_t   n = 0, at = 0;
+
+    // The character, and the combining marks after it that a byte may stand for with it.
+    while(n < NLS_SEQUENCE_MAX && at < length)
+    {
+        size_t used = nls_utf8_decode(text + at, length - at, &characters[n]);
+
+        if(!used || (n && !nls_is_combining(characters[n]))) break;
+
+        at += used;
+        ends[n++] = at;
+    }
+
+    if(!n) return 0;
+
+    uint8_t byte;
+    size_t  taken = nls_characters_to_byte(codepage, characters, n, &byte);
+
+    if(taken)
+    {
+        out[0] = (char)byte;
+        *count = 1;
+        return ends[taken - 1];
+    }
+
+    *count = nls_codepage_encode(codepage, dbcs, characters[0], out);
+
+    return *count ? ends[0] : 0;
+}
+
 size_t nls_codepage_to_utf8(const nls_codepage *codepage, const char *text, size_t count, char *out, size_t size)
 {
     size_t n = 0;
@@ -240,10 +275,13 @@ size_t nls_codepage_to_utf8(const nls_codepage *codepage, const char *text, size
 
     for(size_t at = 0; at < count && text[at];)
     {
-        uint32_t character;
-        char     bytes[4];
-        size_t   used   = nls_codepage_decode(codepage, NULL, text + at, count - at, &character);
-        size_t   length = nls_utf8_encode(character, bytes);
+        uint32_t characters[NLS_SEQUENCE_MAX];
+        char     bytes[4 * NLS_SEQUENCE_MAX];
+        size_t   used   = nls_codepage_decode(codepage, NULL, text + at, count - at, &characters[0]);
+        size_t   many   = used == 1 ? nls_byte_to_characters(codepage, (uint8_t)text[at], characters) : 1;
+        size_t   length = 0;
+
+        for(size_t i = 0; i < many; i++) length += nls_utf8_encode(characters[i], bytes + length);
 
         if(!used || n + length >= size) break;
 
