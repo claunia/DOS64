@@ -32,6 +32,7 @@
 #include "block/bcache.h"
 #include "console/con.h"
 #include "console/keyboard.h"
+#include "console/screen.h"
 #include "core/bootmenu.h"
 #include "core/drivers.h"
 #include "core/log.h"
@@ -134,6 +135,27 @@ static bool parse_switches(const config_line *line)
 /** F8 or a ? asks before lines; Esc answers yes to all the rest, and F5 bypasses the rest. */
 static bool confirm_each;
 
+/** DR-DOS's TIMEOUT: seconds ? prompts and SWITCH wait before taking their default, or 0 to wait for ever. */
+static unsigned timeout_seconds;
+
+/** The next key, or 0 when TIMEOUT runs out first. */
+static uint16_t read_key(void)
+{
+    uint64_t until = timeout_seconds ? timer_ticks() + timeout_seconds * 1000ULL : 0;
+    uint16_t word;
+
+    screen_flush();
+
+    while(!keyboard_read(&word))
+    {
+        if(until && timer_ticks() >= until) return 0;
+
+        kernel_wait();
+    }
+
+    return word;
+}
+
 typedef enum
 {
     ANSWER_YES,
@@ -156,8 +178,9 @@ static answer ask(const config_line *line)
 
     for(;;)
     {
-        uint16_t word      = con_read_key();
-        uint8_t  character = (uint8_t)(word & ~0x20), scan = (uint8_t)(word >> 8);
+        // When TIMEOUT runs out, the line is carried out, as it was written to be.
+        uint16_t word      = read_key();
+        uint8_t  character = word ? (uint8_t)(word & ~0x20) : 'Y', scan = (uint8_t)(word >> 8);
 
         if(character == 'Y' || (uint8_t)word == ESCAPE_CHARACTER)
         {
@@ -394,6 +417,54 @@ static bool apply(void *context, const config_line *line)
                 copy_value(settings.shell, sizeof(settings.shell), line->value, line->value_length);
 
             break;
+        case CONFIG_ECHO:
+        {
+            char text[256];
+
+            copy_value(text, sizeof(text), line->value, line->value_length);
+            con_print(text);
+            con_print("\r\n");
+            break;
+        }
+        case CONFIG_CLS:
+            screen_clear(SCREEN_DEFAULT_ATTRIBUTE);
+            break;
+        case CONFIG_CPOS:
+        {
+            // CPOS row,column, from 1.
+            unsigned row = 0, column = 0;
+            size_t   i = 0;
+
+            while(i < line->value_length && line->value[i] >= '0' && line->value[i] <= '9')
+                row = row * 10 + (unsigned)(line->value[i++] - '0');
+
+            while(i < line->value_length && (line->value[i] == ',' || line->value[i] == ' ')) i++;
+
+            while(i < line->value_length && line->value[i] >= '0' && line->value[i] <= '9')
+                column = column * 10 + (unsigned)(line->value[i++] - '0');
+
+            if(!row || !column || row > screen_rows() || column > screen_columns())
+                error_at(line);
+            else
+                screen_set_cursor(column - 1, row - 1);
+
+            break;
+        }
+        case CONFIG_TIMEOUT:
+            if(!config_number(line, &number) || number > 3600)
+                error_at(line);
+            else
+                timeout_seconds = number;
+
+            break;
+        case CONFIG_LABEL:
+        case CONFIG_GOTO:
+        case CONFIG_GOSUB:
+        case CONFIG_RETURN:
+        case CONFIG_EXIT:
+        case CONFIG_SWITCH:
+            // Only the walk itself follows these; in an INCLUDEd block they are passed over.
+            break;
         case CONFIG_STACKS:
         case CONFIG_DOS:
             // Nothing to do in a 64-bit system: there are no interrupt stacks to give, nor memory below 1 MiB.
@@ -411,6 +482,29 @@ static bool apply(void *context, const config_line *line)
 }
 
 static void run_installs(void);
+
+/** DR-DOS's SWITCH: a key from 1 to the number of labels; Enter, or TIMEOUT running out, picks the first. */
+static unsigned choose(void *context, const config_line *line, unsigned options)
+{
+    (void)context;
+    (void)line;
+
+    for(;;)
+    {
+        uint16_t word      = read_key();
+        uint8_t  character = (uint8_t)word;
+
+        if(!word || character == '\r') return 1;
+
+        if(character >= '1' && character <= '9' && (unsigned)(character - '0') <= options)
+        {
+            char echo[4] = {(char)character, '\r', '\n', '\0'};
+
+            con_print(echo);
+            return (unsigned)(character - '0');
+        }
+    }
+}
 
 static int64_t sys_config_info(syscall_frame *frame)
 {
@@ -489,7 +583,7 @@ void startup_config(void)
 
     confirm_each = start == DOS64_START_CONFIRM;
 
-    if(text) config_walk(text, length, settings.config[0] ? settings.config : NULL, apply, NULL);
+    if(text) config_walk_with(text, length, settings.config[0] ? settings.config : NULL, apply, choose, NULL);
 
     kfree(text);
 

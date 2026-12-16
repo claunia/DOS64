@@ -290,11 +290,15 @@ The kernel parses `\CONFIG.SYS` with the portable parser in `lib/config`. It sup
   - `DOS` and `STACKS` are accepted and ignored.
 - **MS-DOS 6 menus:** `[MENU]`, `[COMMON]`, `MENUITEM`, `MENUDEFAULT`, `MENUCOLOR`, `SUBMENU` and `INCLUDE`. The chosen
   item is passed to `AUTOEXEC.BAT` as `%CONFIG%`.
-- **F5 and F8:** F5 skips `CONFIG.SYS` and `AUTOEXEC.BAT`. F8 asks before each line.
-- **DR-DOS extensions:** `?` prompts, `GOTO`, `GOSUB`, `ECHO`, `CLS` and `CPOS`, added in a later milestone.
+- **F5 and F8:** "Starting DOS64..." waits two seconds for them, unless `SWITCHES=/F` or `/N`. F5 skips `CONFIG.SYS`
+  and `AUTOEXEC.BAT`. F8 asks before each line, as `DEVICE?=` does for one; Esc answers yes to the rest, F5 skips it.
+- **DR-DOS extensions:** `?"prompt"` lines, `:labels`, `GOTO`, `GOSUB`, `RETURN`, `EXIT`, `SWITCH` (a choice of labels
+  by key), `ECHO`, `CLS`, `CPOS` and `TIMEOUT` (how long `?` and `SWITCH` wait before taking their default).
+- **Order:** the lines are carried out as they come, `INSTALL` programs once the file is read, then `SHELL`
+  (decision D030 gives the limits' meaning).
 
-After processing, the kernel runs `SHELL=` (by default `\COMMAND.COM /P`), which runs `AUTOEXEC.BAT`. Settings are
-readable by programs through syscall group `0x08`.
+After processing, the kernel runs `SHELL=` (by default `\COMMAND.COM /P`), which runs `AUTOEXEC.BAT`; while there is
+no shell, the kernel's own console takes over. Settings are readable by programs through `DOS64_SYS_CONFIG_INFO`.
 
 ## 8. Program loading
 
