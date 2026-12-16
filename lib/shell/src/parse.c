@@ -96,6 +96,7 @@ static void command_text(parser *p, const char **text, size_t *length)
     size_t start       = p->at;
     int    parentheses = 0;
     char   quote       = 0;
+    bool   counting    = true;  ///< Parentheses pair up; when one is left open, it was only text.
 
     while(p->at < p->length)
     {
@@ -113,20 +114,27 @@ static void command_text(parser *p, const char **text, size_t *length)
         }
         else if(c == '"' || c == '`')
             quote = c;
-        else if(c == '(')
+        else if(c == '(' && counting)
             parentheses++;
         else if(c == ')' && parentheses)
             parentheses--;
-        else if(!parentheses && (ends_command(p) || (c == ')' && p->depth == 0)))
-        {
-            // A ) that closes nothing is an error, reported by the caller.
+        else if(!parentheses && (ends_command(p) || (c == ')' && p->depth > 0)))
             break;
-        }
-        // A redirection's & (>&, >&>) or a pipe's (|&) is not a condition.
+
+        // A ) outside a group that closes nothing is text, as in "echo a)". A redirection's & (>&, >&>) or a
+        // pipe's (|&) is not a condition.
         p->at++;
+
+        if(p->at == p->length && parentheses && !quote && counting)
+        {
+            // A ( left open is text too, as in "rem (a": the command is read again without pairing them.
+            p->at       = start;
+            parentheses = 0;
+            counting    = false;
+        }
     }
 
-    if(quote || parentheses) p->status = SHELL_UNBALANCED;
+    if(quote) p->status = SHELL_UNBALANCED;
 
     size_t end = p->at;
 

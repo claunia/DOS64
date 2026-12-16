@@ -128,11 +128,18 @@ TEST(ShellParse, Groups)
     EXPECT_EQ(parse("(dir) | sort"), "({[dir]} | [sort])");
 }
 
+TEST(ShellParse, ParenthesesOutsideGroupsAreText)
+{
+    EXPECT_EQ(parse("echo a)"), "[echo a)]");
+    EXPECT_EQ(parse("rem (dates, times ^ more"), "([rem (dates, times] ; [more])");
+    EXPECT_EQ(parse("rem the version) and the rest"), "[rem the version) and the rest]");
+    EXPECT_EQ(parse("(echo a) ^ echo b)"), "({[echo a]} ; [echo b)])");
+}
+
 TEST(ShellParse, Errors)
 {
     EXPECT_EQ(parse("echo \"open"), "unbalanced");
     EXPECT_EQ(parse("(echo a"), "unbalanced");
-    EXPECT_EQ(parse("echo a)"), "unbalanced");
     EXPECT_EQ(parse("()"), "empty");
     EXPECT_EQ(parse("&& b"), "empty");
     EXPECT_EQ(parse("a |"), "empty");
