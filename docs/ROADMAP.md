@@ -251,6 +251,8 @@ file. Use documentation and behaviour only, never 4DOS source code.
 - [ ] `LH`/`LOADHIGH`, `LOADBTM`, `SWAPPING` (accepted; meaningful where possible)
 - [ ] `PATH`, `PROMPT` (all 4DOS prompt metacharacters)
 - [ ] `TOUCH`
+- [ ] `FUNCTION`, `UNFUNCTION`: user-defined functions, which 4DOS 7.50 added (check the details against its
+      documentation, which the command list above has not been checked against yet)
 
 **Exit criteria:** a LEMU scenario runs a batch test suite under `tests/lemu/shell/` that touches every internal
 command, and its output matches the expected transcript.
