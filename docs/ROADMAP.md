@@ -229,7 +229,7 @@ may be read as a reference for behaviour, switches and messages (decision D032);
 
 ### Internal commands
 
-- [ ] `?`, `ALIAS`, `UNALIAS`, `ATTRIB`, `BEEP`, `BREAK`, `CALL`, `CANCEL`, `QUIT`
+- [x] `?`, `ALIAS`, `UNALIAS`, `ATTRIB`, `BEEP`, `BREAK`, `CALL`, `CANCEL`, `QUIT`
 - [x] `CD`/`CHDIR`, `CDD`, `MD`/`MKDIR`, `RD`/`RMDIR`, `PUSHD`, `POPD`, `DIRS`, `DIRHISTORY`
 - [x] `CHCP`, `CLS`, `COLOR`, `CTTY`, `DATE`, `TIME`, `TIMER`, `DELAY`
 - [ ] `COPY` (including concatenation, `/S`, `/U`, `/R` and the rest of the switches)
@@ -243,14 +243,14 @@ may be read as a reference for behaviour, switches and messages (decision D032);
 - [ ] `EXCEPT`, `GLOBAL`, `SELECT`
 - [x] `EXIT`, `REBOOT`
 - [ ] `FFIND`, `HEAD`, `TAIL`, `TEE`, `Y`, `LIST`, `TYPE`
-- [ ] `FREE`, `MEMORY`, `TREE`, `TRUENAME`, `VOL`, `VER`, `VERIFY`
+- [x] `FREE`, `MEMORY`, `TREE`, `TRUENAME`, `VOL`, `VER`, `VERIFY`
 - [x] `GOSUB`, `RETURN`, `GOTO`, `SHIFT`, `REM`, `PAUSE`
 - [x] `IF`, `IFF`/`ELSEIFF`/`ELSE`/`ENDIFF`, `SWITCH`/`CASE`/`DEFAULT`/`ENDSWITCH`
 - [ ] `INKEY`, `INPUT`, `KEYBD`, `KEYSTACK`
 - [ ] `HELP` (runs the system's `HELP`, D035), `HISTORY`, `LOG`, `ON`, `OPTION`, `SETDOS`
 - [ ] `LH`/`LOADHIGH`, `LOADBTM`, `SWAPPING` (accepted; meaningful where possible)
 - [ ] `PATH`, `PROMPT` (all 4DOS prompt metacharacters)
-- [ ] `TOUCH`
+- [x] `TOUCH`
 - [ ] `FUNCTION`, `UNFUNCTION`: user-defined functions
 - [ ] `SETERROR`, `WHICH`, `TRANSIENT`, `COUNTRY`, `IDLE`
 - [ ] `EJECTMEDIA`, `CLOSETRAY`, `LOCK`, `UNLOCK`
