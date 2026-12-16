@@ -94,6 +94,23 @@ struct Volume
         volume->driver->file_close(file);
     }
 
+    /** Adds a file in the root directory, mounting the volume again. */
+    void add_file(const char *name, size_t size)
+    {
+        fs_device  device = image.device();
+        fs_volume *volume;
+        fs_entry   root;
+
+        ASSERT_EQ(fs_mount(&device, (const fs_driver *const[]){&fs_fat_driver, &fs_exfat_driver, nullptr}, &volume),
+                  FS_OK);
+        volume->driver->root(volume, &root);
+        write(volume, root, name, size, 0);
+
+        if(volume->driver->flush) volume->driver->flush(volume);
+
+        fs_unmount(volume);
+    }
+
     fs_status check()
     {
         fs_device          device = image.device(true);
@@ -102,7 +119,7 @@ struct Volume
         problems.clear();
         paths.clear();
         callbacks.context = this;
-        callbacks.problem = [](void *context, const char *path, const char *text)
+        callbacks.problem = [](void *context, fs_check_area, const char *path, const char *text)
         { static_cast<Volume *>(context)->problems.push_back(std::string(path) + " " + text); };
         callbacks.file = [](void *context, const char *path, uint8_t, uint64_t, uint32_t)
         { static_cast<Volume *>(context)->paths.push_back(path); };
@@ -236,6 +253,97 @@ TEST(FsCheck, InvalidCluster)
     EXPECT_TRUE(has_problem(v, "\\A.TXT has a chain that ends in a free cluster"));
 }
 
+TEST(FsCheck, LongNames)
+{
+    Volume v(32 << 20, false, 16);
+
+    v.add_file("A long file name.txt", 10);
+    ASSERT_EQ(v.check(), FS_OK);
+    EXPECT_EQ(v.report.errors, 0u) << (v.problems.empty() ? "" : v.problems[0]);
+
+    // The long name's first piece, then its short entry: a changed checksum no longer matches.
+    size_t piece = 0;
+
+    for(size_t at = v.root(); at < v.root() + v.word(17) * 32 && !piece; at += 32)
+        if(v.image.bytes[at + 11] == 0x0F && (v.image.bytes[at] & 0x40)) piece = at;
+
+    ASSERT_NE(piece, 0u);
+    v.image.bytes[piece + 13] ^= 0x01;
+
+    ASSERT_EQ(v.check(), FS_OK);
+    EXPECT_TRUE(has_problem(v, "long-name entries with different checksums") ||
+                has_problem(v, "belongs to another short name"));
+    EXPECT_EQ(v.report.area_errors[FS_AREA_DIRECTORIES], v.report.errors);
+}
+
+TEST(FsCheck, EntryNamesAndDates)
+{
+    Volume v(32 << 20, false, 16);
+    size_t a = v.entry("A       TXT"), b = v.entry("B       TXT");
+
+    v.image.bytes[a + 1] = '*';
+    std::memcpy(&v.image.bytes[b], "H       SYS", 11);
+    v.put16(b + 24, v.word(b + 24) | 0x1E0);  // Month 15
+
+    ASSERT_EQ(v.check(), FS_OK);
+    EXPECT_TRUE(has_problem(v, "character DOS forbids"));
+    EXPECT_TRUE(has_problem(v, "same name as another entry"));
+    EXPECT_TRUE(has_problem(v, "invalid date"));
+}
+
+TEST(FsCheck, DotEntries)
+{
+    Volume v(32 << 20, false, 16);
+    size_t sub = v.entry("SUB        ");
+
+    ASSERT_NE(sub, 0u);
+
+    // The second entry of SUB, "..", made to point at SUB itself.
+    size_t dotdot = (size_t)(v.word(14) + v.image.bytes[16] * v.word(22)) * 512 + v.word(17) * 32 +
+                    (v.word(sub + 26) - 2) * (size_t)v.image.bytes[13] * 512 + 32;
+
+    ASSERT_EQ(std::memcmp(&v.image.bytes[dotdot], "..         ", 11), 0);
+    v.put16(dotdot + 26, v.word(sub + 26));
+
+    ASSERT_EQ(v.check(), FS_OK);
+    EXPECT_TRUE(has_problem(v, "\\SUB has a \"..\" entry that points elsewhere"));
+}
+
+TEST(FsCheck, FatHeader)
+{
+    Volume v(32 << 20, false, 16);
+
+    // Not unmounted cleanly, and a media byte that disagrees with the boot sector.
+    v.image.bytes[v.fat(0) + 3] &= 0x7F;
+    v.image.bytes[v.fat(1) + 3] &= 0x7F;
+    v.image.bytes[v.fat(0)] = 0xF0;
+    v.image.bytes[v.fat(1)] = 0xF0;
+
+    ASSERT_EQ(v.check(), FS_OK);
+    EXPECT_TRUE(has_problem(v, "not unmounted cleanly"));
+    EXPECT_TRUE(has_problem(v, "does not give the media"));
+    EXPECT_EQ(v.report.area_errors[FS_AREA_FAT], 2u);
+}
+
+TEST(FsCheck, Fat32BootAndFsinfo)
+{
+    Volume v(300 << 20, false, 32);
+
+    ASSERT_EQ(v.check(), FS_OK);
+    ASSERT_EQ(v.report.errors, 0u);
+
+    // FSInfo's free count, and the backup boot sector.
+    size_t fsinfo = v.word(48) * 512, backup = v.word(50) * 512;
+
+    v.put16(fsinfo + 488, 12345);
+    v.image.bytes[backup + 3] ^= 0x20;
+
+    ASSERT_EQ(v.check(), FS_OK);
+    EXPECT_TRUE(has_problem(v, "free cluster count in FSInfo"));
+    EXPECT_TRUE(has_problem(v, "backup boot sector"));
+    EXPECT_EQ(v.report.area_errors[FS_AREA_BOOT], 2u);
+}
+
 namespace
 {
 
@@ -300,6 +408,60 @@ TEST(FsCheck, ExfatChecksumAndBitmap)
     EXPECT_TRUE(has_problem(v, "wrong checksum"));
     EXPECT_EQ(v.report.lost_clusters, 1u);
 }
+
+TEST(FsCheck, ExfatBootUpcaseAndHash)
+{
+    Volume      v(64 << 20, true);
+    ExfatLayout layout{v};
+    size_t      upcase = layout.root_entry(0x82), file = layout.root_entry(0x85);
+
+    ASSERT_NE(upcase, 0u);
+    ASSERT_NE(file, 0u);
+
+    // A byte of boot code changes the boot region's checksum, and no longer matches the backup.
+    v.image.bytes[200] ^= 0xFF;
+    v.image.bytes[layout.cluster(v.dword(upcase + 20)) + 10] ^= 0x01;
+    v.put16(file + 32 + 4, v.word(file + 32 + 4) ^ 0x1234);
+
+    ASSERT_EQ(v.check(), FS_OK);
+    EXPECT_TRUE(has_problem(v, "boot region with a wrong checksum"));
+    EXPECT_TRUE(has_problem(v, "backup boot region that differs"));
+    EXPECT_TRUE(has_problem(v, "up-case table with a wrong checksum"));
+    EXPECT_TRUE(has_problem(v, "name hash"));
+}
+
+/** The test images made by mkfs.fat and Linux's exFAT driver: what other systems make must check clean. */
+class FsCheckImages : public ::testing::TestWithParam<const char *>
+{
+};
+
+TEST_P(FsCheckImages, AreClean)
+{
+    std::string path = image_path(GetParam());
+    Image       image;
+
+    if(path.empty() || !image.load(path)) GTEST_SKIP() << "test images were not built";
+
+    fs_device          device = image.device(true);
+    fs_check_report    report;
+    std::string        first;
+    fs_check_callbacks callbacks{};
+
+    callbacks.context = &first;
+    callbacks.problem = [](void *context, fs_check_area, const char *path, const char *text)
+    {
+        auto *s = static_cast<std::string *>(context);
+
+        if(s->empty()) *s = std::string(path) + " " + text;
+    };
+
+    ASSERT_EQ(fs_check(&device, &report, &callbacks), FS_OK);
+    EXPECT_EQ(report.errors, 0u) << first;
+    EXPECT_GT(report.files, 0u);
+}
+
+INSTANTIATE_TEST_SUITE_P(LinuxImages, FsCheckImages,
+                         ::testing::Values("fat12.img", "fat16.img", "fat32.img", "exfat.img"));
 
 TEST(FsCheck, NotAFilesystem)
 {

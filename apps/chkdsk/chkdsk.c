@@ -90,8 +90,10 @@ static bool wildcard(const char *pattern, const char *name)
     return wildcard(pattern + 1, name + 1);
 }
 
-static void problem(void *context, const char *path, const char *text)
+static void problem(void *context, fs_check_area area, const char *path, const char *text)
 {
+    (void)area;
+
     const chkdsk_job *job = context;
 
     if(*path)

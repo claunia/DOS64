@@ -20,8 +20,11 @@
  * @file check.h
  * @brief Checking FAT and exFAT volumes: their structures, read without mounting them, and what is on them.
  *
- * CHKDSK reports what fs_check() finds; SCANDISK repairs it (D038). The check reads the FATs, the directories, and for
- * exFAT the allocation bitmap and the entry sets' checksums, and follows every cluster chain. It changes nothing.
+ * CHKDSK reports what fs_check() finds; SCANDISK repairs it (D038). The check is meant to be at least as thorough as
+ * fsck.vfat's and fsck.exfat's: the boot sector and its backup, FSInfo and the exFAT boot checksum, the FAT copies,
+ * every directory entry (names, long-name pieces and their checksums, "." and "..", duplicates, dates, attributes,
+ * exFAT entry sets with their checksums and name hashes), every cluster chain, and the allocation bitmap and up-case
+ * table of exFAT. It changes nothing.
  */
 
 #ifndef DOS64_FS_CHECK_H
@@ -33,6 +36,17 @@
 extern "C"
 {
 #endif
+
+    /** Where a problem is, in the order SCANDISK checks them. */
+    typedef enum
+    {
+        FS_AREA_BOOT,         ///< The boot sector, its backup, FSInfo, the exFAT boot region.
+        FS_AREA_FAT,          ///< The FATs: media byte, copies, values outside the volume.
+        FS_AREA_DIRECTORIES,  ///< Directory entries: names, long names, ".", "..", dates, attributes, entry sets.
+        FS_AREA_FILES,        ///< Cluster chains: invalid, cross-linked, sizes.
+        FS_AREA_FREE_SPACE,   ///< Lost clusters, and the exFAT allocation bitmap and up-case table.
+        FS_AREA_COUNT
+    } fs_check_area;
 
     /** What a volume holds, and how many problems it has. Sizes are in clusters. */
     typedef struct
@@ -47,14 +61,15 @@ extern "C"
         uint64_t file_clusters, hidden_clusters, directory_clusters;
 
         uint64_t errors;                      ///< Every problem reported.
+        uint64_t area_errors[FS_AREA_COUNT];  ///< The problems in each area.
         uint64_t lost_clusters, lost_chains;  ///< In use, but in no file or directory.
         uint64_t cross_linked;                ///< Files or directories that share a cluster with another.
     } fs_check_report;
 
     typedef struct
     {
-        /** A problem: in the file or directory at @p path, or the volume's own when @p path is empty. */
-        void (*problem)(void *context, const char *path, const char *text);
+        /** A problem in @p area: in the file or directory at @p path, or the volume's own when @p path is empty. */
+        void (*problem)(void *context, fs_check_area area, const char *path, const char *text);
 
         /** Every file and directory, with how many separate pieces its clusters are in. May be NULL. */
         void (*file)(void *context, const char *path, uint8_t attributes, uint64_t size, uint32_t fragments);
