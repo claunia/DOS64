@@ -21,5 +21,12 @@
 # Only the C standard library is used, as COMMAND.COM is a program built with the SDK; the target build does not build
 # this library itself.
 
-add_library(dos64_shell STATIC src/condition.c src/eval.c src/expand.c src/parse.c src/redirect.c src/select.c)
+add_library(dos64_shell STATIC
+    src/alias.c
+    src/condition.c
+    src/eval.c
+    src/expand.c
+    src/parse.c
+    src/redirect.c
+    src/select.c)
 target_include_directories(dos64_shell PUBLIC include)
