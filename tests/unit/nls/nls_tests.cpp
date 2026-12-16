@@ -110,6 +110,43 @@ TEST(CodePage, KeyboardLayoutSet)
     EXPECT_EQ(nls_byte_upper(nls_codepage_find(775), 0xD0), 0xB5);  // A ogonek
 }
 
+TEST(CodePage, FreeDosOwnCodePages)
+{
+    // FreeDOS's own code pages, from DOSBox Staging's mapping checked against the CPIDOS fonts.
+    static const struct
+    {
+        uint16_t number;
+        uint8_t  byte;
+        uint32_t unicode;
+    } samples[] = {
+        {  899, 0x80, 0x0531}, // Armenian capital ayb
+        {  899, 0xDC, 0x058E}, // Armenian left-facing eternity sign
+        {30002, 0xF2, 0x0492}, // Tajik capital ghe with stroke
+        {30002, 0xFD, 0x20AC}, // Euro sign, where the font has it rather than the table
+        {30006, 0x80, 0x1EA0}, // Vietnamese capital A with dot below
+        {30034, 0x80, 0x13A0}, // Cherokee letter a
+        {58152, 0xF2, 0x04E8}, // Kazakh capital barred o
+        {59829, 0x80, 0x10D0}, // Georgian letter an
+        {60853, 0x80, 0x1C90}, // Georgian Mtavruli capital an
+        {60258, 0xF2, 0x0130}, // Azeri capital I with dot above
+        {62306, 0xF4, 0x049A}, // Uzbek capital ka with descender
+        {  773, 0xB5, 0x00B1}, // Plus-minus sign, where the font has code page 775's symbols
+        { 3021, 0x80, 0x0410}, // Bulgarian MIK: Cyrillic capital a
+    };
+
+    for(const auto &sample : samples)
+    {
+        const nls_codepage *cp = nls_codepage_find(sample.number);
+
+        ASSERT_NE(cp, nullptr) << sample.number;
+        EXPECT_EQ(nls_byte_to_unicode(cp, sample.byte), sample.unicode) << sample.number;
+    }
+
+    // Letters Unicode has no character for are undefined rather than another byte's letter.
+    EXPECT_EQ(nls_byte_to_unicode(nls_codepage_find(30003), 0xA6), NLS_REPLACEMENT_CHARACTER);
+    EXPECT_EQ(nls_byte_upper(nls_codepage_find(60853), 0xA0), 0x80);  // Mkhedruli an to Mtavruli
+}
+
 TEST(CodePage, RoundTrips)
 {
     for(unsigned i = 0; i < nls_codepage_count; i++)

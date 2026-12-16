@@ -201,8 +201,13 @@ TEST(KeyFile, LayoutsOfTheNewerCodePages)
 
     EXPECT_EQ(kbd_translate(&arabic, 0x10, 0) & 0xFF, 0xD6);
 
-    // A layout with only the Latin fallback of code page 853 is left out rather than taken for that layout.
-    EXPECT_EQ(kbd_file_find(keyboard_file().data(), keyboard_file().size(), "HY", 0, &record), KBD_FILE_NO_LAYOUT);
+    // Armenian in code page 899, one of FreeDOS's own: Alt+Right Shift chooses the Armenian layer, with piwr on Q.
+    ASSERT_EQ(kbd_file_find(keyboard_file().data(), keyboard_file().size(), "HY", 0, &record), KBD_FILE_OK);
+    EXPECT_EQ(kbd_file_layers(record, 899), 2u);
+
+    kbd_layout armenian = build("HY", 899, 0, 1);
+
+    EXPECT_EQ(kbd_translate(&armenian, 0x10, 0), 0x10F7);
 }
 
 TEST(KeyFile, CapsLockAndCtrlPlanes)
@@ -343,4 +348,11 @@ TEST(KeyFile, SubmappingSwitches)
 
     ASSERT_EQ(kbd_file_find(keyboard_file().data(), keyboard_file().size(), "LV", 455, &record), KBD_FILE_OK);
     EXPECT_EQ(kbd_file_layers(record, 775), 2u);
+    EXPECT_EQ(kbd_file_layers(record, 3012), 3u);
+
+    kbd_layout first = build("LV", 3012, 455, 0), third = build("LV", 3012, 455, 2);
+
+    EXPECT_EQ(kbd_command_key(&first, KEY_LEFT_CTRL, alt), KBD_COMMAND_LAYER + 2);
+    EXPECT_EQ(kbd_command_key(&first, KEY_RIGHT_SHIFT, alt), KBD_COMMAND_LAYER + 1);
+    EXPECT_EQ(kbd_command_key(&third, KEY_LEFT_SHIFT, alt), KBD_COMMAND_LAYER + 0);
 }

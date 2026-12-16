@@ -923,9 +923,30 @@ from the font it keeps; it only checks that the active code page has one. Printe
 cover: 775, 808, 848, 849, 853, 859, 864, 872, 1125 and 1131 besides MS-DOS's set. `tools/nls/codepages.py` takes each
 from Python's codecs, or from the mappings imported in `third_party/codepages` (ICU's, Unicode License v3, and GNU
 libiconv's code page 853, LGPL-2.1-or-later) when Python lacks it, and all the generators of `tools/nls` share it.
-Bytes 0x00-0x7F stay ASCII in every code page, 864 included. FreeDOS's own code pages (the 30000 series, 58152, 59829,
-60258, 62306, 899 and the like, by Henrique Peron) have no published mapping, only fonts, so their layouts are left
-out of `KEYBOARD.SYS` until someone writes their tables from the fonts and the layouts' documentation.
+Bytes 0x00-0x7F stay ASCII in every code page, 864 included.
+
+- **FreeDOS's own code pages:** the 30000 series, 899, 58152, 58210, 58335, 59234, 59829, 60258, 60853 and 62306, by
+  Henrique Peron, and the other code pages of CPIDOS's fonts that Python lacks (113, 667, 668, 770 to 778, 790, 851,
+  867, 895, 991, 1116 to 1119, 3012, 3021, 3845, 3846 and 3848) have no mapping from IBM, Microsoft or Unicode.
+  DOSBox Staging wrote one from the fonts and published references (GPL-2.0-or-later, imported in
+  `third_party/codepages/dosbox-staging`), which `codepages.py` reads. It was checked against the fonts, since the
+  console shows those: the code pages with published mappings give each glyph of their fonts its characters, and
+  each byte of a FreeDOS code page is confirmed when its glyph is its character's, in conflict when it is another's,
+  or unverified when no other code page has its glyph; those glyphs, 789 different ones, were drawn beside their
+  characters and compared by eye (`tools/nls/check_codepages.py` repeats the check). Where the font shows another
+  character, the font wins (`FONT_FIXES`: the Baltic 773, 774 and 1118 have 775's symbols where the table has box
+  drawing, 30002's and 30039's last bytes are shifted, and so on), except for letters of another script drawn alike
+  (Cyrillic Ө and Greek Θ, Cherokee and Latin letters), which keep the table's. Code page 60853's capitals are
+  Mtavruli (U+1C90 on), the Mkhedruli letters' capitals the font draws, not the old Asomtavruli letters the table
+  names. Letters Unicode has no character for (vowels with a tone and an underline in 30003, 30005, 30029 and 30030,
+  Cyrillic letters with a macron in 30016, the accented Lithuanian of 777 and 778, 267 bytes in all) are given the
+  letter without their marks by DOSBox Staging; DOS64 leaves them undefined, so that every character has one byte
+  and text converts back to its bytes, and the layouts cannot type them. Code page 60258's font has Azeri's dotted
+  capital I on 49h and the I at F2h, which DOS64, keeping 49h ASCII, gives the dotted capital I; the kernel swaps
+  the two glyphs when it loads the font. The private code points DOSBox Staging gives the Polish zloty sign and a
+  few Cyrillic letters Unicode lacks are kept. Code page 856 comes from Python. All the FreeDOS layouts but LT 210,
+  whose file has a mistake, are in `KEYBOARD.SYS` now, with these code pages' fonts in `\DOS64`; FreeDOS's own
+  versions of 852, 853, 856, 857 and 869, whose fonts add the euro sign, are still read with the standard tables.
 
 - **Double-byte code pages:** 932, 936, 949 and 950 are in `nls_codepages[]` like the others, with their lead byte
   ranges (`nls_codepage.lead_bytes`, a field added at the end so that existing code keeps working: their single bytes

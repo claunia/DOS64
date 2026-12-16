@@ -17,9 +17,10 @@
 #
 # The DOS code pages DOS64 knows, shared by the generators of tools/nls: the Unicode character of each byte, taken
 # from Python's codecs where Python has the code page and from the mappings imported in third_party/codepages
-# otherwise. Bytes 0x00-0x7F are ASCII in every one of them, as DOS64 keeps them (Python's code page 864 has the Arabic
-# percent sign for 0x25; DOS64 keeps the ASCII one). The double-byte code pages give their single bytes here; their
-# pairs of bytes come from double_byte().
+# otherwise. FreeDOS's own code pages, and the others only CPIDOS's fonts define, come from DOSBox Staging's mapping,
+# checked glyph by glyph against the fonts (FREEDOS, below). Bytes 0x00-0x7F are ASCII in every one of them, as DOS64
+# keeps them (Python's code page 864 has the Arabic percent sign for 0x25; DOS64 keeps the ASCII one). The double-byte
+# code pages give their single bytes here; their pairs of bytes come from double_byte().
 
 import codecs
 import os
@@ -28,8 +29,16 @@ import re
 HERE = os.path.dirname(os.path.abspath(__file__))
 MAPPINGS = os.path.join(HERE, "..", "..", "third_party", "codepages")
 
-SINGLE_BYTE = [437, 737, 775, 808, 848, 849, 850, 852, 853, 855, 857, 858, 859, 860, 861, 862, 863, 864, 865, 866, 869,
-               872, 1125, 1131]
+# FreeDOS's own code pages (the 30000 series, 899, 58152 and the like, by Henrique Peron) and the other code pages of
+# CPIDOS's fonts that Python lacks, which DOSBox Staging's mapping defines. Its tables were checked against the CPIDOS
+# fonts by comparing each byte's glyph with the glyphs that the code pages with published mappings give characters:
+# FONT_FIXES and APPROXIMATE below are what that changed.
+FREEDOS = ([113, 667, 668, 770, 771, 772, 773, 774, 777, 778, 790, 851, 867, 895, 899, 991, 1116, 1117, 1118, 1119,
+            3012, 3021, 3845, 3846, 3848] + list(range(30000, 30035)) +
+           [30039, 30040, 58152, 58210, 58335, 59234, 59829, 60258, 60853, 62306])
+
+SINGLE_BYTE = sorted([437, 737, 775, 808, 848, 849, 850, 852, 853, 855, 856, 857, 858, 859, 860, 861, 862, 863, 864,
+                      865, 866, 869, 872, 1125, 1131] + FREEDOS)
 
 # Double-byte code pages: Python's codec, and the lead byte ranges, as Windows and DOS give them.
 DOUBLE_BYTE = {
@@ -59,6 +68,79 @@ OVERRIDES = {
     864: {0x9F: "\ufe73"},
 }
 
+DOSBOX = os.path.join(MAPPINGS, "dosbox-staging")
+
+# Where the CPIDOS font shows another character than DOSBox Staging's table gives: the glyph is the same as another
+# code page's for that character, and not a letter of another script drawn alike (Cyrillic and Latin letters, Cherokee
+# letters, which keep DOSBox Staging's). The Baltic code pages 773, 774 and 1118 have code page 775's symbols where
+# the table has box drawing, and 30016's Mansi vowels with a macron are the Latin letters, as Unicode has no Cyrillic
+# ones; 30025's D with hook and tail, which Unicode lacks too, is drawn as the African D.
+FONT_FIXES = {
+    770: {0xA9: 0x201C},
+    772: {0xD8: 0x017E, 0xD9: 0x2518},
+    773: {0xB5: 0x00B1, 0xB7: 0x201C, 0xB8: 0x00BE, 0xBD: 0x00B6, 0xBE: 0x00A7, 0xC6: 0x00F7, 0xD0: 0x00B0,
+          0xD2: 0x2219, 0xD3: 0x00B7, 0xD4: 0x00B9, 0xD5: 0x201E, 0xD6: 0x00B3, 0xD7: 0x00AD, 0xD8: 0x00B2},
+    774: {0xB7: 0x0118, 0xC7: 0x016A, 0xE1: 0x00DF, 0xEF: 0x2229, 0xF4: 0x2320, 0xF5: 0x2321},
+    778: {0xC2: 0x025C, 0xDB: 0x2588},
+    790: {0x9D: 0x201E, 0xA9: 0x201D},
+    851: {0xEF: 0x0384},
+    991: {0xA8: 0x00A7},
+    1116: {0xD0: 0x0161, 0xD1: 0x0160, 0xD2: 0x00CA},
+    1118: {0xB7: 0x0118, 0xC7: 0x016A, 0xE1: 0x00DF, 0xEF: 0x2229, 0xF4: 0x2320, 0xF5: 0x2321},
+    1119: {0xD8: 0x017E, 0xD9: 0x2518},
+    3848: {0xBA: 0x00DD, 0xBD: 0x00B4, 0xDA: 0x00FD},
+    30000: {0xF8: 0x00B0},
+    30002: {0xFD: 0x20AC, 0xFE: 0x25A0},
+    30004: {0xD3: 0x0118},
+    30016: {0xDC: 0x0112, 0xF3: 0x0101, 0xF4: 0x014C, 0xF5: 0x014D},
+    30025: {0xFB: 0x0189},
+    30032: {0xF9: 0x00B7},
+    30039: {0xFA: 0x00AB, 0xFB: 0x00BB},
+    58335: {0xA8: 0x00A7},
+}
+
+# Letters with marks Unicode has no character for (vowels with a tone and an underline, Cyrillic letters with a
+# macron...), which DOSBox Staging's table gives the character of the letter without them, ASCII or another byte's.
+# DOS64 leaves them undefined, so that every character has one byte and text converts back to the bytes it came from.
+# Of the bytes that give one character, the one whose glyph is that character's in other code pages keeps it, or else
+# the one with the fewest marks.
+APPROXIMATE = {
+    777: [0x89, 0x8A, 0x8B, 0x8C, 0x91, 0x92, 0x96, 0x9B, 0x9C, 0x9D, 0x9F, 0xA6, 0xA7, 0xA9, 0xAA, 0xAB, 0xAC, 0xAE,
+          0xAF, 0xB5, 0xB8, 0xBD, 0xBE, 0xD6, 0xD8, 0xE3, 0xE6, 0xE7, 0xE9, 0xEA, 0xEB, 0xED, 0xEF],
+    778: [0x89, 0x8A, 0x8B, 0x8C, 0x91, 0x92, 0x96, 0x9B, 0x9C, 0x9D, 0x9F, 0xA6, 0xA7, 0xA9, 0xAA, 0xAB, 0xAC, 0xAE,
+          0xAF, 0xE3, 0xE6, 0xE7, 0xE9, 0xEA, 0xEB, 0xED, 0xEF, 0xF1, 0xF3, 0xF4, 0xF5, 0xFC, 0xFD],
+    30003: [0xA6, 0xA7, 0xA9, 0xB8, 0xD0, 0xD1, 0xE6, 0xFB],
+    30004: [0x80, 0x87, 0x8B, 0xD8],
+    30005: [0x94, 0x99, 0x9B, 0x9D, 0x9E, 0x9F, 0xBD, 0xBE, 0xEF, 0xF1, 0xF2, 0xF7, 0xFA, 0xFB, 0xFC, 0xFD],
+    30007: [0xE4, 0xE5],
+    30009: [0x9D, 0xF9],
+    30011: [0xCF, 0xD1],
+    30016: [0xB5, 0xB8, 0xBE, 0xC6, 0xCF, 0xD1, 0xD4, 0xD5, 0xDD, 0xF2, 0xFA, 0xFB],
+    30017: [0xBE, 0xC6],
+    30019: [0xD1, 0xD2, 0xD5, 0xD6],
+    30020: [0xE4, 0xE5],
+    30021: [0x9E, 0x9F, 0xEC, 0xED, 0xF1, 0xF2],
+    30022: [0x86, 0x8F, 0x9B, 0x9D, 0xAD, 0xB8, 0xBD, 0xBE, 0xDD, 0xE1, 0xEE, 0xEF, 0xF1, 0xF2, 0xF7, 0xF9, 0xFA, 0xFB,
+            0xFC, 0xFD],
+    30023: [0xA9, 0xB8],
+    30024: [0x9C, 0x9E, 0x9F, 0xCF, 0xE1, 0xEE, 0xF1, 0xF2, 0xF4, 0xF6, 0xFA, 0xFB, 0xFC, 0xFD],
+    30026: [0xD0, 0xD1, 0xE7, 0xE8, 0xEC, 0xED, 0xF1, 0xF2, 0xFA, 0xFB, 0xFC, 0xFD],
+    30027: [0x84, 0x8E, 0x94, 0x99, 0xD0, 0xD1, 0xE1, 0xE7, 0xE8, 0xEC, 0xED, 0xEE, 0xEF, 0xF1, 0xF2, 0xF7, 0xFA, 0xFB,
+            0xFC, 0xFD],
+    30028: [0xA7],
+    30029: [0x83, 0x86, 0x88, 0x8C, 0x8F, 0x91, 0x92, 0x93, 0x96, 0x98, 0x9E, 0x9F, 0xA6, 0xA7, 0xA9, 0xAB, 0xAC, 0xB6,
+            0xB8, 0xBD, 0xBE, 0xC6, 0xC7, 0xD0, 0xD1, 0xD2, 0xD7, 0xDD, 0xE1, 0xE2, 0xE4, 0xE5, 0xE6, 0xEA, 0xEE, 0xEF,
+            0xF1, 0xF2, 0xF3, 0xF7, 0xF9, 0xFB],
+    30030: [0x80, 0x86, 0x87, 0x8F, 0x91, 0x92, 0x9B, 0x9D, 0xA6, 0xA7, 0xAB, 0xAC, 0xB6, 0xC6, 0xC7, 0xD1, 0xD2, 0xD3,
+            0xD7, 0xE2, 0xE4, 0xE5, 0xE6, 0xEA, 0xED, 0xF3, 0xF7, 0xF9],
+    58335: [0x97],
+    59829: [0xA6],
+}
+
+# Code page 60853's capitals are Mtavruli, the Mkhedruli letters' capitals, which DOSBox Staging gives the old
+# Asomtavruli letters' code points; Unicode has them in the same order.
+MTAVRULI = [60853]
+
 _tables = {}
 
 def _read_ucm(path):
@@ -83,6 +165,75 @@ def _read_libiconv(path):
     assert len(values) == 128, path
     return {0x80 + i: chr(value) for i, value in enumerate(values) if value != 0xFFFD}
 
+def _read_dosbox_file(directory, name):
+    table = {}
+
+    with open(os.path.join(DOSBOX, directory, name), encoding="utf-8") as source:
+        for line in source:
+            fields = line.split("#")[0].split()
+
+            if fields and fields[0].startswith("0x"):
+                table[int(fields[0], 16)] = chr(int(fields[1], 16)) if len(fields) > 1 else None
+
+    return table
+
+_dosbox_blocks = {}
+
+def _dosbox(codepage):
+    """A code page of DOSBox Staging's MAIN.TXT: its lines, on top of the code page or file it extends."""
+    if not _dosbox_blocks:
+        current = None
+
+        with open(os.path.join(DOSBOX, "mapping", "MAIN.TXT"), encoding="utf-8") as source:
+            for line in source:
+                text = line.split("#")[0].strip()
+                match = re.match(r"CODEPAGE\s+(\d+)(?:\s+DUPLICATES\s+(\d+))?$", text)
+
+                if match:
+                    current = int(match.group(1))
+                    _dosbox_blocks[current] = [("duplicates", int(match.group(2)))] if match.group(2) else []
+
+                    if match.group(2):
+                        current = None
+                elif current is not None and text:
+                    _dosbox_blocks[current].append(text)
+
+    own = {}
+    base = {}
+
+    for item in _dosbox_blocks[codepage]:
+        if isinstance(item, tuple):
+            return _dosbox(item[1])
+
+        fields = item.split()
+
+        if fields[0].startswith("0x"):
+            own[int(fields[0], 16)] = chr(int(fields[1], 16)) if len(fields) > 1 else None
+        elif fields[:2] == ["EXTENDS", "CODEPAGE"]:
+            extended = int(fields[2])
+            # The code pages Python has are taken from Python, as DOS64's own tables of them are.
+            base = dict(_dosbox(extended)) if extended in FREEDOS else dict(table(extended))
+        elif fields[:2] == ["EXTENDS", "FILE"]:
+            base = _read_dosbox_file(fields[2], fields[3])
+
+    base.update(own)
+    return {byte: char for byte, char in base.items() if byte >= 0x80}
+
+def _freedos(codepage):
+    result = dict(_dosbox(codepage))
+
+    if codepage in MTAVRULI:
+        result = {byte: chr(ord(char) - 0x10A0 + 0x1C90) if char and 0x10A0 <= ord(char) <= 0x10C5 else char
+                  for byte, char in result.items()}
+
+    for byte, code in FONT_FIXES.get(codepage, {}).items():
+        result[byte] = chr(code)
+
+    for byte in APPROXIMATE.get(codepage, []):
+        result[byte] = None
+
+    return {byte: char for byte, char in result.items() if char}
+
 def _python_codec(codepage):
     if codepage in DOUBLE_BYTE:
         return DOUBLE_BYTE[codepage][0]
@@ -94,7 +245,9 @@ def table(codepage):
     if codepage in _tables:
         return _tables[codepage]
 
-    if codepage in FILES:
+    if codepage in FREEDOS:
+        result = _freedos(codepage)
+    elif codepage in FILES:
         path = os.path.join(MAPPINGS, FILES[codepage])
         mapping = _read_ucm(path) if path.endswith(".ucm") else _read_libiconv(path)
         result = {byte: char for byte, char in mapping.items() if byte >= 0x80}
