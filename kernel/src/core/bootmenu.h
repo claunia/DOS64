@@ -28,11 +28,13 @@
 
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdint.h>
 
 /**
  * Shows the [MENU] block of CONFIG.SYS and lets the user choose, following SUBMENUs, until an item that names a block
- * is chosen: its name goes to @p chosen (@p size bytes). False when the text has no [MENU] block.
+ * is chosen: its name goes to @p chosen (@p size bytes). With @p keys, F5 bypasses CONFIG.SYS, leaving @p chosen empty,
+ * and F8 asks for each line, either setting @p *start (DOS64_START_*). False when the text has no [MENU] block.
  */
-bool bootmenu_choose(const char *text, size_t length, char *chosen, size_t size);
+bool bootmenu_choose(const char *text, size_t length, char *chosen, size_t size, bool keys, int *start);
 
 #endif  // DOS64_KERNEL_CORE_BOOTMENU_H

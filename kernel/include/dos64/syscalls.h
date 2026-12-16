@@ -512,7 +512,13 @@ extern "C"
         char     country_file[128];
         char     config[64];  ///< The menu item chosen, as %CONFIG% has it; empty without a menu.
         char     shell[128];
+        uint8_t  start;  ///< DOS64_START_*: how the user asked the system to start, for AUTOEXEC.BAT.
     } dos64_config_info;
+
+/// How the system was started: F5 bypasses CONFIG.SYS and AUTOEXEC.BAT, F8 asks before each of their lines.
+#define DOS64_START_NORMAL  0
+#define DOS64_START_BYPASS  1
+#define DOS64_START_CONFIRM 2
 
     /// The program header of native programs.
 #define DOS64_PROGRAM_MAGIC "DOS64EXE"

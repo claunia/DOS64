@@ -28,6 +28,7 @@
 #include <base/format.h>
 #include <base/string.h>
 #include <config/config.h>
+#include <dos64/syscalls.h>
 
 #include "console/con.h"
 #include "console/keyboard.h"
@@ -39,6 +40,9 @@
 
 #define KEY_UP_SCAN    0x48
 #define KEY_DOWN_SCAN  0x50
+#define KEY_F5_SCAN    0x3F
+#define KEY_F8_SCAN    0x42
+#define CHOSE_BYPASS   (~0U)
 #define FIRST_ITEM_ROW 4
 
 /** Writes @p text at a row and column in the menu's colours. */
@@ -78,8 +82,8 @@ static void draw(const config_menu *menu, unsigned selected, int seconds_left)
     screen_flush();
 }
 
-/** Shows one menu and returns the index chosen. */
-static unsigned choose(const config_menu *menu)
+/** Shows one menu and returns the index chosen, or CHOSE_BYPASS for F5; F8 sets @p *start to confirm each line. */
+static unsigned choose(const config_menu *menu, bool keys, int *start)
 {
     unsigned selected = menu->default_item;
     int      timeout  = menu->timeout;
@@ -114,6 +118,10 @@ static unsigned choose(const config_menu *menu)
 
         if(character == '\r') return selected;
 
+        if(keys && scan == KEY_F5_SCAN) return CHOSE_BYPASS;
+
+        if(keys && scan == KEY_F8_SCAN) *start = DOS64_START_CONFIRM;
+
         if(character >= '1' && character <= '9' && (unsigned)(character - '1') < menu->count)
             selected = (unsigned)(character - '1');
         else if(scan == KEY_UP_SCAN)
@@ -123,7 +131,7 @@ static unsigned choose(const config_menu *menu)
     }
 }
 
-bool bootmenu_choose(const char *text, size_t length, char *chosen, size_t size)
+bool bootmenu_choose(const char *text, size_t length, char *chosen, size_t size, bool keys, int *start)
 {
     config_menu menu;
     char        block[CONFIG_NAME_MAX] = "MENU";
@@ -142,7 +150,17 @@ bool bootmenu_choose(const char *text, size_t length, char *chosen, size_t size)
             break;
         }
 
-        const config_menu_item *item = &menu.items[choose(&menu)];
+        unsigned index = choose(&menu, keys, start);
+
+        if(index == CHOSE_BYPASS)
+        {
+            *start    = DOS64_START_BYPASS;
+            chosen[0] = '\0';
+            screen_clear(SCREEN_DEFAULT_ATTRIBUTE);
+            return true;
+        }
+
+        const config_menu_item *item = &menu.items[index];
 
         if(!item->submenu)
         {

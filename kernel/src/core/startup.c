@@ -37,6 +37,8 @@
 #include "core/log.h"
 #include "core/startup.h"
 #include "core/syscall.h"
+#include "core/work.h"
+#include "dev/timer.h"
 #include "fs/drives.h"
 #include "fs/vfs.h"
 #include "mm/kheap.h"
@@ -90,6 +92,121 @@ static void say(const char *format, ...)
 
 static void error_at(const config_line *line) { say("Error in CONFIG.SYS line %u", line->number); }
 
+/** SWITCHES=: /F, /N, /K, /E and /W, with or without blanks between them. False for anything else. */
+static bool parse_switches(const config_line *line)
+{
+    for(size_t i = 0; i < line->value_length; i++)
+    {
+        char c = line->value[i];
+
+        if(c == ' ' || c == '/') continue;
+
+        switch(c & ~0x20)
+        {
+            case 'F':
+                settings.switches |= DOS64_SWITCH_F;
+                break;
+            case 'N':
+                settings.switches |= DOS64_SWITCH_N;
+                break;
+            case 'K':
+                settings.switches |= DOS64_SWITCH_K;
+                break;
+            case 'E':
+                settings.switches |= DOS64_SWITCH_E;
+                break;
+            case 'W':
+                settings.switches |= DOS64_SWITCH_W;
+                break;
+            default:
+                return false;
+        }
+    }
+
+    return true;
+}
+
+#define KEY_F5_SCAN      0x3F
+#define KEY_F8_SCAN      0x42
+#define ESCAPE_CHARACTER 0x1B
+#define START_WAIT       2000  ///< Milliseconds "Starting DOS64..." waits for F5 or F8, as MS-DOS did.
+
+/** F8 or a ? asks before lines; Esc answers yes to all the rest, and F5 bypasses the rest. */
+static bool confirm_each;
+
+typedef enum
+{
+    ANSWER_YES,
+    ANSWER_NO,
+    ANSWER_BYPASS
+} answer;
+
+/** Asks whether to carry out a line: "DEVICE=X.SYS [Y,N]?", or DR-DOS's own prompt text. */
+static answer ask(const config_line *line)
+{
+    char text[200];
+
+    if(line->prompt)
+        base_snprintf(text, sizeof(text), "%.*s (Y/N)? ", (int)line->prompt_length, line->prompt);
+    else
+        base_snprintf(text, sizeof(text), "%.*s=%.*s [Y,N]? ", (int)line->name_length, line->name,
+                      (int)line->value_length, line->value);
+
+    con_print(text);
+
+    for(;;)
+    {
+        uint16_t word      = con_read_key();
+        uint8_t  character = (uint8_t)(word & ~0x20), scan = (uint8_t)(word >> 8);
+
+        if(character == 'Y' || (uint8_t)word == ESCAPE_CHARACTER)
+        {
+            con_print("Y\r\n");
+
+            if((uint8_t)word == ESCAPE_CHARACTER) confirm_each = false;
+
+            return ANSWER_YES;
+        }
+
+        if(character == 'N')
+        {
+            con_print("N\r\n");
+            return ANSWER_NO;
+        }
+
+        if(scan == KEY_F5_SCAN)
+        {
+            con_print("\r\n");
+            return ANSWER_BYPASS;
+        }
+    }
+}
+
+/** "Starting DOS64...": waits for F5 or F8, unless SWITCHES=/N; with /F it only looks at what was already typed. */
+static int wait_for_start_keys(void)
+{
+    if(settings.switches & DOS64_SWITCH_N) return DOS64_START_NORMAL;
+
+    con_print("Starting DOS64...\r\n\r\n");
+
+    uint64_t until = timer_ticks() + (settings.switches & DOS64_SWITCH_F ? 0 : START_WAIT);
+
+    do
+    {
+        uint16_t word;
+
+        while(keyboard_read(&word))
+        {
+            if((word >> 8) == KEY_F5_SCAN) return DOS64_START_BYPASS;
+            if((word >> 8) == KEY_F8_SCAN) return DOS64_START_CONFIRM;
+        }
+
+        kernel_wait();
+    } while(timer_ticks() < until);
+
+    return DOS64_START_NORMAL;
+}
+
 /** The number before an optional comma, as in BUFFERS=20,8. */
 static bool first_number(const config_line *line, unsigned *number)
 {
@@ -108,6 +225,20 @@ static bool first_number(const config_line *line, unsigned *number)
 static bool apply(void *context, const config_line *line)
 {
     (void)context;
+
+    if(confirm_each || line->ask)
+    {
+        answer reply = ask(line);
+
+        if(reply == ANSWER_BYPASS)
+        {
+            say("DOS64 is bypassing the rest of your CONFIG.SYS and AUTOEXEC.BAT files.");
+            settings.start = DOS64_START_BYPASS;
+            return false;
+        }
+
+        if(reply == ANSWER_NO) return true;
+    }
 
     unsigned number;
     bool     on;
@@ -215,34 +346,7 @@ static bool apply(void *context, const config_line *line)
             keyboard_set_locks((keyboard_shift_flags() & (KBD_SCROLL_LOCK | KBD_CAPS_LOCK)) | (on ? KBD_NUM_LOCK : 0));
             break;
         case CONFIG_SWITCHES:
-            for(size_t i = 0; i < line->value_length; i++)
-            {
-                char c = line->value[i];
-
-                if(c == ' ' || c == '/') continue;
-
-                switch(c & ~0x20)
-                {
-                    case 'F':
-                        settings.switches |= DOS64_SWITCH_F;
-                        break;
-                    case 'N':
-                        settings.switches |= DOS64_SWITCH_N;
-                        break;
-                    case 'K':
-                        settings.switches |= DOS64_SWITCH_K;
-                        break;
-                    case 'E':
-                        settings.switches |= DOS64_SWITCH_E;
-                        break;
-                    case 'W':
-                        settings.switches |= DOS64_SWITCH_W;
-                        break;
-                    default:
-                        error_at(line);
-                        return true;
-                }
-            }
+            if(!parse_switches(line)) error_at(line);
 
             break;
         case CONFIG_DEVICE:
@@ -319,13 +423,12 @@ static int64_t sys_config_info(syscall_frame *frame)
     return user_write((void *)SYSCALL_ARG0(frame), &settings, sizeof(settings));
 }
 
-void startup_config(void)
+/** Reads \\CONFIG.SYS from the boot drive, or gives NULL when there is none. */
+static char *read_config(size_t *length)
 {
-    syscall_register(DOS64_SYS_CONFIG_INFO, sys_config_info);
-
     int boot = drives_boot();
 
-    if(boot < 0) return;
+    if(boot < 0) return NULL;
 
     char       path[] = "?:\\CONFIG.SYS";
     fs_volume *volume;
@@ -336,27 +439,62 @@ void startup_config(void)
     if(vfs_lookup(path, &volume, &entry) != FS_OK || entry.size == 0 || entry.size > CONFIG_MAX_BYTES)
     {
         klog("config", "no %s", path);
-        return;
+        return NULL;
     }
 
-    char  *text = kmalloc((size_t)entry.size);
-    size_t done = 0;
+    char *text = kmalloc((size_t)entry.size);
 
-    if(!text || vfs_read_file(path, text, (size_t)entry.size, &done) != FS_OK)
+    if(!text || vfs_read_file(path, text, (size_t)entry.size, length) != FS_OK)
     {
         say("Cannot read %s", path);
+        kfree(text);
+        return NULL;
+    }
+
+    klog("config", "%s, %u bytes", path, (unsigned)*length);
+
+    return text;
+}
+
+void startup_config(void)
+{
+    syscall_register(DOS64_SYS_CONFIG_INFO, sys_config_info);
+
+    size_t      length = 0;
+    char       *text   = read_config(&length);
+    config_line line;
+
+    // SWITCHES decides whether F5 and F8 work, so it is looked for first, in any block.
+    if(text && config_find(text, length, CONFIG_SWITCHES, &line)) parse_switches(&line);
+
+    int start = wait_for_start_keys();
+
+    if(start == DOS64_START_CONFIRM) say("DOS64 will prompt you to confirm each CONFIG.SYS command.");
+
+    // With a menu, the item chosen picks the blocks that apply, and becomes %CONFIG%; F5 and F8 work there too.
+    if(text && start != DOS64_START_BYPASS &&
+       bootmenu_choose(text, length, settings.config, sizeof(settings.config), !(settings.switches & DOS64_SWITCH_N),
+                       &start) &&
+       settings.config[0])
+        process_set_initial_variable("CONFIG", 6, settings.config, base_strlen(settings.config));
+
+    settings.start = (uint8_t)start;
+
+    if(start == DOS64_START_BYPASS)
+    {
+        say("DOS64 is bypassing your CONFIG.SYS and AUTOEXEC.BAT files.");
         kfree(text);
         return;
     }
 
-    klog("config", "%s, %u bytes", path, (unsigned)done);
-    // With a menu, the item chosen picks the blocks that apply, and becomes %CONFIG%.
-    if(bootmenu_choose(text, done, settings.config, sizeof(settings.config)) && settings.config[0])
-        process_set_initial_variable("CONFIG", 6, settings.config, base_strlen(settings.config));
+    confirm_each = start == DOS64_START_CONFIRM;
 
-    config_walk(text, done, settings.config[0] ? settings.config : NULL, apply, NULL);
+    if(text) config_walk(text, length, settings.config[0] ? settings.config : NULL, apply, NULL);
+
     kfree(text);
-    run_installs();
+
+    // F5 during the confirmation bypasses what is left, INSTALL lines included.
+    if(settings.start != DOS64_START_BYPASS) run_installs();
 }
 
 /** Splits "program arguments" at the first blank: the program into @p program, and where the arguments start. */
