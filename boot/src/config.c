@@ -23,6 +23,8 @@
  * Supported settings:
  *   resolution=<width>x<height>  graphics mode to use, if the firmware offers it
  *   resolution=keep              keep the mode the firmware set
+ *   log=screen                   the kernel shows its log on the screen while it starts, for machines whose start-up
+ *                                stops before its console and that have no serial port
  */
 
 #include <base/string.h>
@@ -69,6 +71,13 @@ static void apply(loader_config *config, const char *key, size_t key_length, con
             config->height = height;
             return;
         }
+    }
+
+    if(key_length == 3 && !base_strncasecmp(key, "log", 3) && value_length == 6 &&
+       !base_strncasecmp(value, "screen", 6))
+    {
+        config->flags |= DOS64_BOOT_LOG_SCREEN;
+        return;
     }
 
     log_info("LOADER.INI: ignoring %.*s=%.*s", (int)key_length, key, (int)value_length, value);

@@ -40,6 +40,9 @@
 /// Maximum size of the copy of the UEFI device path of the boot volume.
 #define DOS64_BOOT_DEVICE_PATH_MAX 512
 
+/// dos64_boot_info flags.
+#define DOS64_BOOT_LOG_SCREEN 0x01  ///< log=screen: the kernel shows its log on the screen until its console starts.
+
 /** Kinds of physical memory in the memory map. */
 typedef enum
 {
@@ -111,7 +114,7 @@ typedef struct
 
     uint64_t memory_map_virtual;  ///< Array of dos64_memory_region, sorted by address, in the direct map.
     uint32_t memory_map_count;
-    uint32_t reserved0;
+    uint32_t flags;  ///< DOS64_BOOT_* settings from LOADER.INI.
 
     dos64_framebuffer framebuffer;
 

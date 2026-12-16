@@ -200,6 +200,7 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *system_table)
 
     log_info("boot services left");
 
+    info->flags                         = config.flags;
     info->memory_map_count              = memory_map_convert(&map, regions, map_capacity);
     info->memory_map_virtual            = DIRECT_MAP_BASE + (uint64_t)regions;
     info->uefi_runtime_services_virtual = set_virtual_address_map(&map);
