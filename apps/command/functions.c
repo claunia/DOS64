@@ -482,6 +482,79 @@ static bool fn_lines(char **argv, int argc, char *out, size_t size)
     return file_lines(unquote(argv[0]), 0, true, out, size);
 }
 
+static int compare_lines(const void *a, const void *b)
+{ return strcasecmp(*(const char *const *)a, *(const char *const *)b); }
+
+/** @SELECT[file,top,left,bottom,right,title[,1]]: the line picked in a window of the file's lines, sorted with 1. */
+static bool fn_select(char **argv, int argc, char *out, size_t size)
+{
+    if(argc < 6) return false;
+
+    const char *path = unquote(argv[0]);
+    FILE       *file = !strcasecmp(path, "CON") ? stdin : fopen(path, "r");
+
+    if(!file) return false;
+
+    char   line[LINE_MAX_BYTES];
+    char **lines = NULL;
+    size_t count = 0, capacity = 0;
+
+    while(fgets(line, sizeof(line), file))
+    {
+        line[strcspn(line, "\r\n")] = '\0';
+
+        if(count == capacity)
+        {
+            capacity      = capacity ? capacity * 2 : 64;
+            char **bigger = realloc(lines, capacity * sizeof(*lines));
+
+            if(!bigger) break;
+
+            lines = bigger;
+        }
+
+        lines[count] = strdup(line);
+
+        if(lines[count]) count++;
+    }
+
+    if(file != stdin) fclose(file);
+
+    if(argc > 6 && atoi(argv[6]) == 1 && count) qsort(lines, count, sizeof(*lines), compare_lines);
+
+    // The edges are the frame's, kept on the screen.
+    unsigned columns, rows;
+    long     top = atol(argv[1]), left = atol(argv[2]), bottom = atol(argv[3]), right = atol(argv[4]);
+
+    screen_size(&columns, &rows);
+
+    if(top < 0) top = 0;
+    if(left < 0) left = 0;
+    if(bottom >= (long)rows) bottom = (long)rows - 1;
+    if(right >= (long)columns) right = (long)columns - 1;
+    if(bottom < top + 2) bottom = top + 2;
+    if(right < left + 3) right = left + 3;
+
+    popup w;
+    long  chosen = -1;
+
+    out[0] = '\0';
+
+    if(count && popup_open(&w, unquote(argv[5]), (unsigned)top + 1, (unsigned)left + 1, (unsigned)(bottom - top - 1),
+                           (unsigned)(right - left - 1), 0x1F))
+    {
+        chosen = popup_choose(&w, (const char *const *)lines, count, 0);
+        popup_close(&w);
+    }
+
+    if(chosen >= 0) put(out, size, "%s", lines[chosen]);
+
+    for(size_t i = 0; i < count; i++) free(lines[i]);
+
+    free(lines);
+    return true;
+}
+
 static bool fn_truename(char **argv, int argc, char *out, size_t size)
 {
     (void)argc;
@@ -1275,6 +1348,7 @@ static const struct
     {    "REMOTE",       fn_zero},
     { "REMOVABLE",  fn_removable},
     {    "SEARCH",     fn_search},
+    {    "SELECT",     fn_select},
     {       "SFN",      fn_short},
     {     "TIMER",      fn_timer},
     {  "TRUENAME",   fn_truename},

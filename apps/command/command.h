@@ -210,6 +210,12 @@ bool popup_open(popup *w, const char *title, unsigned top, unsigned left, unsign
 void popup_close(popup *w);
 void popup_put(unsigned row, unsigned column, char c, uint8_t attribute);
 
+/**
+ * Shows @p lines in @p w, from @p selected, and lets the user move about them and pick one with Enter, as 4DOS's
+ * popup windows do. The line picked, or -1 for Esc.
+ */
+long popup_choose(popup *w, const char *const *lines, size_t count, long selected);
+
 // ----- Internal commands.
 
 /** An internal command: it gets what followed its name, with its blanks before it removed. */
