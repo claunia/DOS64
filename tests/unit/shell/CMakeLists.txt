@@ -18,4 +18,4 @@
 #
 # Unit tests for lib/shell.
 
-dos64_add_unit_test(shell_tests SOURCES parse_tests.cpp LIBRARIES dos64_shell)
+dos64_add_unit_test(shell_tests SOURCES expand_tests.cpp parse_tests.cpp LIBRARIES dos64_shell)
