@@ -31,7 +31,7 @@ find_program(DOS64_PYTHON NAMES python3 REQUIRED)
 set(DOS64_COUNTRY_SYS "${CMAKE_CURRENT_BINARY_DIR}/COUNTRY.SYS" CACHE INTERNAL "")
 set(tools "${PROJECT_SOURCE_DIR}/tools/nls")
 
-file(GLOB mappings CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/third_party/codepages/*/*")
+file(GLOB_RECURSE mappings CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/third_party/codepages/*")
 
 add_custom_command(OUTPUT "${DOS64_COUNTRY_SYS}"
     COMMAND "${DOS64_PYTHON}" "${tools}/gen_country.py" --input "${tools}/countries.txt" --output "${DOS64_COUNTRY_SYS}"
