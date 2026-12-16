@@ -20,10 +20,10 @@
  * @file volume.c
  * @brief Reading files from volumes the firmware cannot read, through Block I/O and lib/fs.
  *
- * UEFI firmware reads FAT only. When DOS64.SYS is not on the volume the loader came from, as on a CD whose El Torito
- * image holds just the EFI directory or on an exFAT disk that starts from a small EFI System Partition, the loader
- * looks for it on the other Block I/O devices with the lib/fs drivers: first on the disk the loader came from, then
- * everywhere else.
+ * When DOS64.SYS is not on the volume the loader came from, as when the firmware starts it from the EFI System
+ * Partition of a disk whose DOS partition holds the system, on a CD whose El Torito image holds just the EFI directory,
+ * or on an exFAT disk that starts from a small EFI System Partition, the loader looks for it on the other Block I/O
+ * devices with the lib/fs drivers (FAT, ISO9660, exFAT): first on the disk the loader came from, then everywhere else.
  */
 
 #include <base/string.h>
@@ -35,7 +35,8 @@
 
 #define BOUNCE_PAGES 16  ///< 64 KiB for reads into buffers the device cannot use directly.
 
-static const fs_driver *const drivers[] = {&fs_iso9660_driver, &fs_exfat_driver, NULL};
+// FAT too: firmware starts the loader from the EFI System Partition, while DOS64.SYS is on the DOS partition beside it.
+static const fs_driver *const drivers[] = {&fs_fat_driver, &fs_iso9660_driver, &fs_exfat_driver, NULL};
 
 static void *pool_allocate(size_t size)
 {
