@@ -371,7 +371,8 @@ reimplemented as configuration front ends for these components.
 - **Commands and syntax:** every 4DOS internal command, with the same switches, syntax and messages wherever
   practical.
 - **Scripting:** batch files and `.BTM` files, aliases, variable functions (`%@...[]`), internal variables (`%_...`),
-  command history, filename completion, `4DOS.INI` and descriptions (`DESCRIPT.ION`).
+  command history, filename completion, `COMMAND.INI` (4DOS.INI's directives, D033) and descriptions
+  (`DESCRIPT.ION`).
 - **Pipes:** run through temporary files, as DOS did, because only one program runs at a time.
 - **Startup:** the switches `/P`, `/C`, `/K`, `/E` and `/F` work as in COMMAND.COM and 4DOS.
 
@@ -710,3 +711,10 @@ MIT-licensed MS-DOS sources, they may be read to learn how 4DOS behaves: its com
 messages and edge cases, so that `COMMAND.COM` matches it. Their code is not copied into DOS64: the license forbids
 use in a commercial product without Rex Conn's written permission, which GPL-3.0-or-later cannot carry, and most of it
 is 16-bit assembly besides.
+
+### D033: The shell's settings file is COMMAND.INI
+
+2026-12-16. DOS64's `COMMAND.COM` is its own shell, compatible with 4DOS rather than 4DOS itself, so its settings file
+is `COMMAND.INI`, not `4DOS.INI`. It takes 4DOS.INI's sections and directives, so that a 4DOS.INI copied under the
+new name works, and is looked for as 4DOS looks for its file: where `@inifile` on the command line says, next to
+`COMMAND.COM`, then in the root of the boot drive.

@@ -332,6 +332,8 @@ bool internal_variable(const char *name, size_t length, char *out, size_t size)
         return PUT("0");
     if(IS("_apmac") || IS("_apmbatt") || IS("_apmlife")) return PUT("unknown");
     if(IS("_hlogfile") || IS("_logfile") || IS("_wintitle")) return PUT("%s", "");
+    if(IS("_ininame")) return PUT("%s", shell.ini_name);
+    if(IS("_editmode")) return PUT("%d", shell.edit_mode == EDIT_INSERT || shell.edit_mode == EDIT_INIT_INSERT);
 
 #undef IS
 #undef PUT

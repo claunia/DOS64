@@ -191,7 +191,7 @@ static batch *load(const char *path, const char *arguments)
     close(handle);
     b->text[size] = '\0';
     b->length     = size;
-    b->echo       = true;
+    b->echo       = shell.batch_echo;
     snprintf(b->path, sizeof(b->path), "%s", path);
 
     // %0 is the name as given, then the parameters, quotes kept as 4DOS keeps them.
@@ -276,6 +276,24 @@ static int run_lines(batch *b)
         {
             show_prompt();
             out_print("%s\n", text);
+        }
+
+        // /Y: each line asks first.
+        if(shell.single_step)
+        {
+            char question[LINE_MAX_BYTES + 8];
+
+            snprintf(question, sizeof(question), "%s", text);
+
+            char answer = prompt_choice(question, "YN");
+
+            if(answer == 'N') continue;
+
+            if(!answer)
+            {
+                b->ended = true;
+                break;
+            }
         }
 
         code = run_line(text);

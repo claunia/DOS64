@@ -42,6 +42,7 @@ add_executable(command
     main.c
     output.c
     run.c
+    settings.c
     variables.c
     "${shell_library}/src/alias.c"
     "${shell_library}/src/condition.c"
@@ -49,6 +50,7 @@ add_executable(command
     "${shell_library}/src/eval.c"
     "${shell_library}/src/expand.c"
     "${shell_library}/src/functions.c"
+    "${shell_library}/src/ini.c"
     "${shell_library}/src/parse.c"
     "${shell_library}/src/redirect.c"
     "${shell_library}/src/select.c")

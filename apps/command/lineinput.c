@@ -86,11 +86,14 @@ static void draw(screen_line *s)
 
 static void cursor_shape(void)
 {
-    // A block in overstrike, a line in insert.
-    if(editor.overstrike)
-        dos64_video_cursor_shape(0, 15, 0);
+    // CursorOver and CursorIns: the share of the cell, from its bottom, that the cursor fills.
+    unsigned percent = editor.overstrike ? shell.cursor_overstrike : shell.cursor_insert;
+    unsigned lines   = percent * 16 / 100;
+
+    if(!lines)
+        dos64_video_cursor_shape(0, 0, 1);
     else
-        dos64_video_cursor_shape(13, 14, 0);
+        dos64_video_cursor_shape(16 - lines, 15, 0);
 }
 
 // ----- Filename completion
@@ -389,6 +392,13 @@ bool read_command_line(char *out, size_t size)
 
     dos64_video_get_cursor(0, &s.row, &s.column, &shape);
     shell_editor_start(&editor, history);
+
+    // Each line starts in the mode EditMode says, unless an Init mode keeps the last line's.
+    if(shell.edit_mode == EDIT_OVERSTRIKE) editor.overstrike = true;
+    if(shell.edit_mode == EDIT_INSERT) editor.overstrike = false;
+
+    history->min_length = shell.history_min;
+    history->wrap       = shell.history_wrap;
     cursor_shape();
 
     int64_t old_mode = dos64_console_mode(DOS64_CONSOLE_RAW);
@@ -485,13 +495,23 @@ bool read_command_line(char *out, size_t size)
 
     if(quiet) return true;
 
-    // A recalled line run unchanged stays where it is in the history, unless Ctrl-Enter moves it to the end.
+    // A recalled line run unchanged stays where it is in the history, unless Ctrl-Enter, HistCopy or HistMove put it
+    // at the end.
     bool recalled =
         editor.recall >= 0 && (size_t)editor.recall < history->count && !strcmp(history->lines[editor.recall], out);
 
-    if(recalled && !keep) return true;
+    if(recalled && !keep && !shell.history_copy && !shell.history_move) return true;
 
-    if(recalled) shell_history_remove(history, (size_t)editor.recall);
+    if(recalled && (keep || shell.history_move)) shell_history_remove(history, (size_t)editor.recall);
+
+    // HistDups: First keeps the older line and drops the new one, Last drops the older one.
+    for(size_t i = 0; shell.history_duplicates != 'O' && i < history->count; i++)
+        if(!strcmp(history->lines[i], out))
+        {
+            if(shell.history_duplicates == 'F') return true;
+
+            shell_history_remove(history, i--);
+        }
 
     shell_history_add(history, out);
 

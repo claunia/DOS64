@@ -47,8 +47,10 @@ static void start(void)
 {
     if(started) return;
 
-    shell_history_init(&commands, HISTORY_LINES);
-    shell_history_init(&directories, DIRECTORY_ENTRIES);
+    // History and DirHistory give bytes; a line takes some 16 of them on average.
+    shell_history_init(&commands, shell.history_bytes ? shell.history_bytes / 16 : HISTORY_LINES);
+    shell_history_init(&directories,
+                       shell.directory_history_bytes ? shell.directory_history_bytes / 16 : DIRECTORY_ENTRIES);
     started = true;
 }
 

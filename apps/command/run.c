@@ -300,9 +300,24 @@ static int dispatch(char *command)
     return run_program(path, arguments);
 }
 
+/** The redirection being opened has !, to overwrite despite NoClobber. */
+static bool redirect_clobber;
+
 /** Opens a redirection's file, giving its handle, or -1 after saying why. */
 static int open_target(const char *name, bool append, bool input)
 {
+    if(!input && shell.no_clobber && !redirect_clobber)
+    {
+        // NoClobber: > does not overwrite a file, and >> needs one.
+        bool exists = dos64_get_attributes(name) >= 0;
+
+        if(exists != append)
+        {
+            err_print("%s \"%s\"\n", exists ? "File exists" : "File not found", name);
+            return -1;
+        }
+    }
+
     int handle = input ? open(name, O_RDONLY) : open(name, O_WRONLY | O_CREAT | (append ? O_APPEND : O_TRUNC), 0666);
 
     if(handle < 0) err_print("%s \"%s\"\n", input ? "File not found" : "Cannot create", name);
@@ -461,6 +476,8 @@ static int run_command(const char *text, size_t length)
 
     int saved[3] = {-1, -1, -1}, opened[3] = {-1, -1, -1};
     int result = 1;
+
+    redirect_clobber = redirection.clobber;
 
     if(redirection.input[0] && (opened[0] = open_target(redirection.input, false, true)) < 0) goto done;
     if(redirection.output[0] && (opened[1] = open_target(redirection.output, redirection.append, false)) < 0) goto done;

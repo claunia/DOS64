@@ -76,6 +76,7 @@ static void interactive(void)
 int main(int argc, char **argv, char **envp)
 {
     shell_syntax_default(&shell.syntax);
+    settings_defaults();
     breaks_install();
     shell.eval_max   = SHELL_EVAL_DECIMALS;
     shell.boot_drive = (char)('A' + (int)dos64_get_drive());
@@ -115,6 +116,8 @@ int main(int argc, char **argv, char **envp)
     }
 
     if(!env_get("COMSPEC", 7)) env_set("COMSPEC", 7, argv[0]);
+
+    settings_read(NULL);
 
     if(shell.permanent) run_autoexec();
 

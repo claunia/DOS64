@@ -39,6 +39,15 @@
 #define LINE_MAX_BYTES 4096
 #define PATH_BYTES     260
 
+/** EditMode: what each line starts in; the Init ones keep what the last line ended in. */
+enum
+{
+    EDIT_OVERSTRIKE,
+    EDIT_INSERT,
+    EDIT_INIT_OVERSTRIKE,
+    EDIT_INIT_INSERT
+};
+
 /** What the shell knows while it runs. */
 typedef struct
 {
@@ -56,9 +65,38 @@ typedef struct
     volatile bool interrupted;                   ///< Ctrl-C or Ctrl-Break was pressed: what runs stops.
     char          start_directory[PATH_BYTES];   ///< %_startpath.
     char          command_line[LINE_MAX_BYTES];  ///< %_cmdline: the line being run.
+
+    // COMMAND.INI's settings.
+    char     ini_name[PATH_BYTES];                 ///< The COMMAND.INI read, for %_ininame.
+    char     autoexec_path[PATH_BYTES];            ///< AutoExecPath, or /P:file.
+    char     autoexec_parameters[LINE_MAX_BYTES];  ///< AutoExecParms.
+    char     start_path[PATH_BYTES];               ///< 4StartPath: where 4START and 4EXIT are.
+    char     color_dir[LINE_MAX_BYTES];            ///< ColorDir.
+    char     description_name[64];                 ///< DescriptionName.
+    bool     batch_echo;                           ///< BatchEcho: batch files echo until ECHO OFF.
+    bool     no_clobber;                           ///< NoClobber: > does not overwrite.
+    bool     critical_fail;                        ///< CritFail or /F: critical errors fail without asking.
+    bool     append_to_directories;                ///< AppendToDir: completion puts \ after directories.
+    bool     complete_hidden;                      ///< CompleteHidden.
+    bool     descriptions;                         ///< Descriptions: commands keep DESCRIPT.ION.
+    bool     history_wrap, history_copy, history_move;
+    bool     pause_on_error;      ///< PauseOnError: errors in COMMAND.INI wait for a key.
+    bool     single_step;         ///< /Y: batch files ask before each line.
+    char     history_duplicates;  ///< HistDups: 'O'ff, 'F'irst or 'L'ast.
+    char     decimal_char, thousands_char;
+    int      edit_mode;  ///< EditMode: EDIT_*.
+    unsigned history_min, history_bytes, directory_history_bytes;
+    unsigned beep_frequency, beep_length;
+    unsigned cursor_insert, cursor_overstrike;  ///< CursorIns and CursorOver, in percent of the cell.
 } shell_state;
 
 extern shell_state shell;
+
+/** COMMAND.INI: the defaults, reading the file (@p path, or where it is looked for), and one directive (//name=value).
+ */
+void settings_defaults(void);
+bool settings_read(const char *path);
+bool setting_apply(const char *name, const char *value, const char *file, unsigned line);
 
 /** Takes Ctrl-C and Ctrl-Break for the shell, which stops what it runs rather than ending. */
 void breaks_install(void);

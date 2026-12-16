@@ -221,7 +221,7 @@ may be read as a reference for behaviour, switches and messages (decision D032);
 - [ ] Aliases, including multi-command and keystroke aliases
 - [x] Command line editing, history, history window and filename completion
 - [x] Directory history
-- [ ] `4DOS.INI` parsing and options
+- [x] `COMMAND.INI` parsing and options, with 4DOS.INI's directives (D033)
 - [ ] `DESCRIPT.ION` file descriptions
 - [ ] Switches `/P`, `/C`, `/K`, `/E`, `/F`, `/L`, `/Y`
 - [ ] `/P` runs `AUTOEXEC.BAT` from the boot drive, with `%CONFIG%` from the `CONFIG.SYS` menu
