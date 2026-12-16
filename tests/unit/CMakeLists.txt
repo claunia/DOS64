@@ -28,6 +28,7 @@ function(dos64_add_unit_test name)
     gtest_discover_tests(${name})
 endfunction()
 
+add_subdirectory(acpi)
 add_subdirectory(base)
 add_subdirectory(cache)
 add_subdirectory(config)
