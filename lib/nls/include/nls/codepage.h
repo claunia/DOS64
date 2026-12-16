@@ -93,6 +93,15 @@ extern "C"
     size_t nls_characters_to_byte(const nls_codepage *codepage, const uint32_t *characters, size_t count,
                                   uint8_t *byte);
 
+    /**
+     * A byte of 00h-7Fh whose glyph FreeDOS's font of a code page has at another byte: the font of 60258 has Azeri's
+     * dotted capital I on 49h and the I at F2h, while DOS64 keeps 49h ASCII and gives F2h the dotted capital I (D051).
+     * The kernel swaps the two glyphs, and FreeDOS's layouts, made for the font's order, have their two bytes swapped
+     * too (D059).
+     * @return False when the code page's font has every ASCII glyph in its place.
+     */
+    bool nls_codepage_moved_ascii(uint16_t number, uint8_t *ascii, uint8_t *moved);
+
     /** Whether a character is a combining mark, which a byte may stand for with the letter before it. */
     bool nls_is_combining(uint32_t character);
 

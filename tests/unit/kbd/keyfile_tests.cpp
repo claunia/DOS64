@@ -223,6 +223,20 @@ TEST(KeyFile, LettersWithMarks)
     EXPECT_EQ(compose(bn, 0x28, KBD_LEFT_SHIFT, 0x16, KBD_LEFT_SHIFT), 0xF6);
 }
 
+TEST(KeyFile, AzeriCapitalI)
+{
+    // FreeDOS's Azeri layout types 60258's bytes in its font's order, whose 49h is the dotted capital I: Shift with
+    // the I key gives the dotted capital I, F2h for DOS64, and Shift with the dotless i's key the I (D059).
+    kbd_layout latin = build("AZ", 60258), cyrillic = build("AZ", 58210);
+
+    EXPECT_EQ(kbd_translate(&latin, 0x17, 0), 0x1769);
+    EXPECT_EQ(kbd_translate(&latin, 0x17, KBD_LEFT_SHIFT), 0x17F2);
+    EXPECT_EQ(kbd_translate(&latin, 0x17, KBD_CAPS_LOCK), 0x17F2);
+    EXPECT_EQ(kbd_translate(&latin, 0x33, 0), 0x33F3);  // Dotless i
+    EXPECT_EQ(kbd_translate(&latin, 0x33, KBD_LEFT_SHIFT), 0x3349);
+    EXPECT_EQ(kbd_translate(&cyrillic, 0x17, KBD_LEFT_SHIFT), 0x1749) << "58210's font has the I in its place";
+}
+
 TEST(KeyFile, CapsLockAndCtrlPlanes)
 {
     // Swiss German has planes for Caps Lock: u umlaut gives U umlaut, and Shift with it e grave.

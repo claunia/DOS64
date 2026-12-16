@@ -389,6 +389,56 @@ static void build_extension(const kbd_file_layout *layout, unsigned layer, const
     }
 }
 
+/** A byte, or the byte it trades places with. */
+static uint8_t swapped(uint8_t byte, uint8_t a, uint8_t b) { return byte == a ? b : byte == b ? a : byte; }
+
+/** A key's value: a byte trades places with the other, while dead keys, strings and commands stay. */
+static uint16_t swapped_value(uint16_t value, uint8_t a, uint8_t b)
+{ return value < 0x100 ? swapped((uint8_t)value, a, b) : value; }
+
+/**
+ * A FreeDOS layout made for a code page whose font has an ASCII glyph at another byte types the bytes of the font's
+ * order: AZ types 49h with Shift and the I key for the dotted capital I that 60258's font draws there. As DOS64 keeps
+ * 49h ASCII and swaps the glyphs (nls_codepage_moved_ascii), the layout's two bytes are swapped as well (D059).
+ */
+static void swap_moved_ascii(const kbd_file_layout *layout, const nls_codepage *codepage, kbd_layout *out)
+{
+    uint8_t a, b;
+
+    if(!nls_codepage_moved_ascii(codepage->number, &a, &b) || !kbd_file_has_codepage(layout, codepage->number)) return;
+
+    for(unsigned k = 0; k < KBD_LAYOUT_KEYS; k++)
+    {
+        kbd_key_chars *key = &out->keys[k];
+
+        key->normal       = swapped_value(key->normal, a, b);
+        key->shifted      = swapped_value(key->shifted, a, b);
+        key->alt_gr       = swapped_value(key->alt_gr, a, b);
+        key->shift_alt_gr = swapped_value(key->shift_alt_gr, a, b);
+
+        for(unsigned p = 0; p < KBD_PLANES_MAX; p++)
+            out->plane_chars[k][p] = swapped_value(out->plane_chars[k][p], a, b);
+    }
+
+    for(unsigned d = 0; d < out->dead_count && d < KBD_DEAD_MAX; d++)
+        out->dead[d].character = swapped(out->dead[d].character, a, b);
+
+    for(unsigned p = 0; p < out->pair_count; p++)
+    {
+        out->pairs[p].base   = swapped(out->pairs[p].base, a, b);
+        out->pairs[p].result = swapped(out->pairs[p].result, a, b);
+    }
+
+    for(unsigned r = 0; r < out->release_count; r++)
+        for(unsigned c = 0; c < 2 + KBD_PLANES_MAX; c++)
+            out->releases[r].values[c] = swapped_value(out->releases[r].values[c], a, b);
+
+    for(unsigned i = 0; i < out->string_first[out->string_count]; i++)
+        out->string_chars[i] = swapped(out->string_chars[i], a, b);
+
+    out->decimal = swapped(out->decimal, a, b);
+}
+
 void kbd_file_build(const kbd_file_layout *layout, unsigned layer, const nls_codepage *codepage, kbd_layout *out)
 {
     const kbd_file_layer *from = &layers_of(layout)[layer < layout->layers ? layer : 0];
@@ -448,4 +498,6 @@ void kbd_file_build(const kbd_file_layout *layout, unsigned layer, const nls_cod
     }
 
     if(layout->flags & KBD_FILE_EXTENDED) build_extension(layout, layer < layout->layers ? layer : 0, codepage, out);
+
+    swap_moved_ascii(layout, codepage, out);
 }

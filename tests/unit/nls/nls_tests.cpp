@@ -393,6 +393,17 @@ TEST(CodePage, FreeDosFontsOfIbmCodePages)
     EXPECT_EQ(nls_byte_to_unicode(nls_codepage_find(1125), 0xFB), 0x00B1u);
 }
 
+TEST(CodePage, MovedAscii)
+{
+    // 60258's font has the dotted capital I at 49h and the I at F2h (D051, D059).
+    uint8_t ascii = 0, moved = 0;
+
+    EXPECT_TRUE(nls_codepage_moved_ascii(60258, &ascii, &moved));
+    EXPECT_EQ(ascii, 'I');
+    EXPECT_EQ(moved, 0xF2);
+    EXPECT_FALSE(nls_codepage_moved_ascii(58210, &ascii, &moved));
+}
+
 TEST(CodePage, UpperCaseOfFreeDosLetters)
 {
     // The African, IPA and Vietnamese letters of FreeDOS's code pages fold for long names (D059).

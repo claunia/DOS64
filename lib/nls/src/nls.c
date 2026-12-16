@@ -95,6 +95,15 @@ size_t nls_characters_to_byte(const nls_codepage *codepage, const uint32_t *char
     return nls_unicode_to_byte(codepage, characters[0], byte) ? 1 : 0;
 }
 
+bool nls_codepage_moved_ascii(uint16_t number, uint8_t *ascii, uint8_t *moved)
+{
+    if(number != 60258) return false;
+
+    *ascii = 'I';
+    *moved = 0xF2;
+    return true;
+}
+
 bool nls_is_combining(uint32_t c)
 {
     return (c >= 0x0300 && c <= 0x036F) || (c >= 0x1AB0 && c <= 0x1AFF) || (c >= 0x1DC0 && c <= 0x1DFF) ||
