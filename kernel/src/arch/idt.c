@@ -132,10 +132,17 @@ void idt_set_handler(uint8_t vector, interrupt_handler handler) { handlers[vecto
 
 void (*interrupt_return_hook)(void);
 
+volatile uint64_t interrupt_counts[256];
+void (*interrupt_status_hook)(const interrupt_frame *frame);
+
 /** Called by the entry stubs with the saved registers. */
 void interrupt_dispatch(interrupt_frame *frame)
 {
     interrupt_handler handler = handlers[frame->vector & 0xFF];
+
+    interrupt_counts[frame->vector & 0xFF]++;
+
+    if(interrupt_status_hook) interrupt_status_hook(frame);
 
     if(handler)
         handler(frame);

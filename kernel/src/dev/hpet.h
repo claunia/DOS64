@@ -36,4 +36,7 @@ bool hpet_available(void);
 /** Busy-waits for @p microseconds. */
 void hpet_delay_us(uint64_t microseconds);
 
+/** Microseconds the HPET has counted, from whenever it started; 0 without an HPET. */
+uint64_t hpet_microseconds(void);
+
 #endif  // DOS64_KERNEL_DEV_HPET_H

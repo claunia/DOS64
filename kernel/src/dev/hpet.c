@@ -64,6 +64,8 @@ bool hpet_init(void)
 
 bool hpet_available(void) { return hpet != NULL; }
 
+uint64_t hpet_microseconds(void) { return hpet_available() ? read64(HPET_COUNTER) / (1000000000ULL / period_fs) : 0; }
+
 void hpet_delay_us(uint64_t microseconds)
 {
     uint64_t start = read64(HPET_COUNTER);

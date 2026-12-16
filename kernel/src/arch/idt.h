@@ -62,6 +62,12 @@ void idt_init(void);
 void idt_set_handler(uint8_t vector, interrupt_handler handler);
 
 /** Called at the end of interrupts that came from ring 3, for the TSR hooks; set once at start-up. */
+/** Interrupts taken on each vector since start-up. */
+extern volatile uint64_t interrupt_counts[256];
+
+/** Called on each interrupt before its handler, for LOADER.INI's log=screen status line (D077); NULL otherwise. */
+extern void (*interrupt_status_hook)(const interrupt_frame *frame);
+
 extern void (*interrupt_return_hook)(void);
 
 /** Returns the English name of an exception vector, or NULL for other vectors. */
