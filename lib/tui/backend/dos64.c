@@ -78,6 +78,13 @@ static uint16_t alt_letter(uint8_t scan)
 /** The key of an extended scan code, with the modifiers it implies. */
 static uint16_t extended_key(uint8_t scan, uint8_t *modifiers)
 {
+    // The Ctrl forms of the arrows and the editing keys have codes of their own: Ctrl is pressed with them, even when
+    // it is let go before the key is read.
+    static const uint8_t ctrl_codes[] = {0x73, 0x74, 0x75, 0x76, 0x77, 0x84, 0x8D, 0x91, 0x92, 0x93};
+
+    for(unsigned i = 0; i < sizeof(ctrl_codes); i++)
+        if(scan == ctrl_codes[i]) *modifiers |= TUI_MOD_CTRL;
+
     switch(scan)
     {
         case 0x48:
