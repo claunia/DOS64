@@ -667,3 +667,17 @@ Big5, and `UTF8ZH.TXT` with Chinese and Korean in UTF-8. The batch files below a
    the file's pairs as `?`.
 6. **Without the font.** With `\DOS64\DBCSFONT.SYS` renamed, `CHCP 932` says
    `Code page 932 not prepared for all devices` and the code page stays as it was.
+
+## Keys beyond F12, key releases and layout layers
+
+A batch file that shows each key's code helps: `:L`, `INKEY Key: %%K`, `ECHO [%K]`, `GOTO L`. QEMU's `sendkey`
+names for the Japanese keys are `henkan`, `muhenkan`, `katakanahiragana`, `ro` and `yen`.
+
+1. **Japanese keys.** `KEYB JP` (in code page 437): Henkan shows `[@167]`, Shift+Henkan `[@168]`, Muhenkan
+   `[@171]`, Hiragana/Katakana `[@182]`, Ro `\` and Shift+Ro `_`, Yen `\`. Caps Lock alone is the Eisu key and shows
+   `[@179]` without turning Caps Lock on; Shift+Caps Lock turns it on, and Q then types `Q`.
+2. **Kana Lock.** Alt+Hiragana turns Kana Lock on: Shift+Ro types `|`, and letters type nothing, as code page 437
+   has no katakana. Caps Lock shows `[@179]` and, when released, turns Kana Lock off: Shift+Ro types `_` again.
+   Alt+Hiragana twice turns it on and off.
+3. **Layers.** With `COUNTRY=007` and `KEYB RU`, Q types `q`; after Alt+Right Shift Q types `й` and W `ц`;
+   Alt+Left Shift goes back to `q`.

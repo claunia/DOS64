@@ -328,8 +328,8 @@ procedure in [FreeDOS-based programs](#freedos-based-programs). This applies to 
 - [ ] `KEYB`: the layouts of FreeDOS's own code pages (Armenian, Azeri, Georgian, Kazakh, Kyrgyz, Mongolian, Tajik,
       Turkmen, Uzbek, Vietnamese, the 30000 series and the rest that only CPIDOS's fonts define), once their Unicode
       tables are written from those fonts and the layouts' documentation, as no published mapping has them (D051)
-- [ ] `KEYB`: keys beyond F12 in layouts (the Japanese keyboard's Hiragana, Henkan and Muhenkan keys, with which Kana
-      Lock is turned on and off), keys' release lines, and switching submappings with the `!120` commands
+- [x] `KEYB`: keys beyond F12 in layouts (the Japanese keyboard's Hiragana, Henkan and Muhenkan keys, with which Kana
+      Lock is turned on and off), keys' release lines, and switching submappings with the `!120` commands (D055)
 - [x] Code page 864 (Arabic) with country 785, and the double-byte code pages 932, 936, 949 and 950 with their DBCS
       tables for Japan, China, Korea and Taiwan (D051)
 - [x] Console: double-byte code pages shown, with a 16x16 font whose license allows it and characters two cells

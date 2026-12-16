@@ -952,7 +952,7 @@ out of `KEYBOARD.SYS` until someone writes their tables from the fonts and the l
   planes give the control characters of keys the US rules do not know. A key a plane leaves alone, and a shift state
   no plane matches, follow the BIOS's rules as before. Of the commands, DOS64 does nothing, the decimal character,
   strings and the user flags; switching submappings (`!120` and up) is left to Alt with a Shift key, as before, and the
-  power, interrupt and beep commands are ignored.
+  power, interrupt and beep commands are ignored. (Submappings, keys beyond F12 and release lines: D055.)
 
 ### D052: Short names are bytes, read and written in the active code page
 
@@ -1007,6 +1007,39 @@ checking that ring 3 may read the page, which lets breakpoints go into read-only
 program of nothing but a stack and runs the code it has in a 64 KiB work area of its own, allocated executable, which
 plays the part of DEBUG's segment: addresses below 10000h are offsets in it. Ctrl-C ends the debugged program, as it
 would end it outside DEBUG.
+
+### D055: Keyboard layouts keep keys beyond F12, each character's scan code, releases and their layers' switches
+
+2026-12-16. `KEYBOARD.SYS` format version 3 (`lib/kbd/keyfile.h`) describes every key code up to 7Fh rather than up
+to F12, for the Japanese keyboard's Hiragana/Katakana (70h), Henkan (79h), Muhenkan (7Bh), Ro (73h) and Yen (7Dh)
+keys and the Brazilian ABNT keyboard's slash (73h) and keypad separator (7Eh), which the PS/2 driver now decodes.
+FreeDOS's `.KEY` files give those keys, and others, a scan code for each character rather than one for the key: the
+Japanese layout's Henkan key gives DOS/V's key codes A7h to AAh, a scan code with character 0, with Shift, Ctrl and
+Alt. So each of a key's four characters and each value of a shift plane keeps its own scan code, and a character 0
+with a scan code gives that scan code alone, where a character 0 without one still gives nothing.
+
+- **Lock keys:** a layout may give a lock key something of its own in some shift states, and then the key gives that
+  rather than toggling its lock: on the Japanese layout, Caps Lock without Shift is the Eisu key (B3h), and Shift
+  with it is Caps Lock. FreeDOS's commands for the BIOS's shifts and locks (80 to 99) are not kept: a layout cannot
+  make another key a lock.
+- **Releases:** the `.KEY` files' release lines (`R58S`) are kept for each layer, with a value for the normal and
+  Shift planes and each shift plane, and the kernel does what they say when the key comes up: a character, or a
+  command. The Japanese layout turns Kana Lock off when the Eisu key is released with Kana Lock on, and Colemak types
+  Backspace when Caps Lock is released.
+- **Submapping switches:** FreeDOS's commands 120 to 139 choose a submapping by its place in the `[SUBMAPPINGS]`
+  section, while DOS64 merges the submappings of a code page into layers (D047). The generator turns each command
+  into the layer its submapping became, its place among the submappings of its code page, so a file's commands mean
+  the same in every code page of the layout, and the kernel carries them out on modifier keys too, with the
+  modifiers held before the key: Alt with a Shift key in nearly every layout, and with the left Ctrl key for Latvian
+  455's third alphabet in code page 3012. A layout may have four layers. A command for a submapping of another code
+  page chooses the layer of the same place, as DOS64 does not change the code page for a key; layouts with two
+  layers and no commands keep Alt+Left Shift and Alt+Right Shift.
+
+The Japanese layout's Kana Lock (user flag 8) is turned on with Alt+Hiragana and off with Alt+Hiragana again or the
+Eisu key; its katakana need code page 932, which the console cannot show yet (D051), so in other code pages Kana Lock
+gives the key codes and the ASCII characters of the kana planes only. The other commands (interrupts, power, beeps,
+Alt+keypad digits, enabling other layouts) are still ignored, as is the ambiguity of set 1's 0xFC, which is taken as
+a keyboard error rather than a key's release.
 
 ### D056: Double-byte code pages are shown two cells a character, with Unifont's glyphs in DBCSFONT.SYS
 
