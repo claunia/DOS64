@@ -231,7 +231,7 @@ may be read as a reference for behaviour, switches and messages (decision D032);
 
 - [ ] `?`, `ALIAS`, `UNALIAS`, `ATTRIB`, `BEEP`, `BREAK`, `CALL`, `CANCEL`, `QUIT`
 - [x] `CD`/`CHDIR`, `CDD`, `MD`/`MKDIR`, `RD`/`RMDIR`, `PUSHD`, `POPD`, `DIRS`, `DIRHISTORY`
-- [ ] `CHCP`, `CLS`, `COLOR`, `CTTY`, `DATE`, `TIME`, `TIMER`, `DELAY`
+- [x] `CHCP`, `CLS`, `COLOR`, `CTTY`, `DATE`, `TIME`, `TIMER`, `DELAY`
 - [ ] `COPY` (including concatenation, `/S`, `/U`, `/R` and the rest of the switches)
 - [x] `DEL`/`ERASE`, `MOVE`, `REN`/`RENAME`
 - [x] `DESCRIBE`
@@ -241,7 +241,7 @@ may be read as a reference for behaviour, switches and messages (decision D032);
 - [ ] `DRAWBOX`, `DRAWHLINE`, `DRAWVLINE`, `SCREEN`, `SCRPUT`, `VSCRPUT`
 - [ ] `ESET`, `SET`, `UNSET`, `SETLOCAL`, `ENDLOCAL`
 - [ ] `EXCEPT`, `GLOBAL`, `SELECT`
-- [ ] `EXIT`, `REBOOT`
+- [x] `EXIT`, `REBOOT`
 - [ ] `FFIND`, `HEAD`, `TAIL`, `TEE`, `Y`, `LIST`, `TYPE`
 - [ ] `FREE`, `MEMORY`, `TREE`, `TRUENAME`, `VOL`, `VER`, `VERIFY`
 - [x] `GOSUB`, `RETURN`, `GOTO`, `SHIFT`, `REM`, `PAUSE`
