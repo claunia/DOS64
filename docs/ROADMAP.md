@@ -325,7 +325,7 @@ procedure in [FreeDOS-based programs](#freedos-based-programs). This applies to 
       NASM, BASIC, REXX, Makefiles and CMake, Markdown and HTML
 - [ ] `DEBUG`: 64-bit native mode, plus 16-bit mode through the VDM CPU core (the latter after M12)
 - [x] `SUBST`: SUBST drives in the kernel, seen by every program, refused by the disk utilities (D044)
-- [ ] `REPLACE`
+- [x] `REPLACE`
 - [x] `CHOICE`
 - [x] `ATTRIB` (external version, for scripts that call it directly)
 

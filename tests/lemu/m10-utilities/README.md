@@ -294,3 +294,23 @@ Uses the tree of the XCOPY section.
    and deletes nothing (exit code 1).
 5. **Errors.** `DELTREE /Q C:\T2` says `Invalid switch - /Q`, `DELTREE` alone `Required parameter missing` and
    `DELTREE /Y C:\` `Invalid path - C:\`, each with exit code 1. A name that matches nothing does nothing.
+
+## REPLACE
+
+Uses the tree of the XCOPY section. Make `C:\R` with `SUB`, copy `RO.TXT` to `C:\R` and make it read-only, copy
+`X.BAK` and `Long File Name.txt` to `C:\R\SUB`, and `ECHO old > C:\R\A.TXT`.
+
+1. **Read-only files.** `REPLACE C:\SRC\*.TXT C:\R` says `Replacing C:\R\A.TXT`, then
+   `Access denied - C:\R\RO.TXT` and `1 file(s) replaced`; exit code 5.
+2. **/R /S.** `REPLACE C:\SRC\*.* C:\R /R /S` replaces `A.TXT`, `RO.TXT` (which stays read-only) and the two files of
+   `SUB`, `4 file(s) replaced`, exit code 0. The copies have the sources' dates, so `REPLACE C:\SRC\*.* C:\R /S /U /R`
+   then says `No files replaced`.
+3. **/A, /N and /H.** `REPLACE C:\SRC\*.* C:\NEW /A /N` lists four `Adding` lines but adds nothing;
+   `REPLACE C:\SRC C:\NEW /A /H` adds six files, hidden and system ones too.
+4. **Questions.** At the prompt, with older files in `R`, `REPLACE R\*.TXT SRC /U /P /W` says
+   `Press any key to continue . . .`, then asks `Replace C:\SRC\A.TXT? (Y/N)` for each newer file; one key answers.
+   `REPLACE SRC\*.* R /A /P` asks `Add C:\R\X.BAK? (Y/N)`.
+5. **Errors.** `REPLACE C:\SRC\*.* C:\NEW /A /S` says `Invalid parameter combination` (11); `REPLACE C:\SRC\*.ZZZ
+   C:\NEW` `No files found - C:\SRC\*.ZZZ` (2); a source or destination directory that is not there
+   `Path not found - ...` (3); `REPLACE` alone `Source path required` (11); `/Q` `Invalid switch - /Q` (11); and
+   `Q:\` as the destination `Invalid drive specification` (15).
