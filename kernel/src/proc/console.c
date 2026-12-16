@@ -94,6 +94,71 @@ static int64_t sys_console_write(syscall_frame *frame)
     return files_write(DOS64_STDOUT, buffer, length);
 }
 
+/** True when standard input is a device other than the console, such as a serial terminal after CTTY COM2. */
+static bool input_is_device(void)
+{
+    open_file *f = handle_get(process_current(), DOS64_STDIN);
+
+    return f && f->device;
+}
+
+/// A device's line ended with a carriage return: a line feed starting the next one belongs to it.
+static bool skip_feed;
+
+/**
+ * Reads a line from a device as DOS's buffered input did from AUX: what is typed is echoed to standard output,
+ * Backspace erases, a carriage return or a line feed ends the line without waiting for more, and Ctrl-C is a break.
+ */
+static int device_line(char *line, size_t room)
+{
+    int     n = 0;
+    uint8_t c = 0;
+
+    while(files_read(DOS64_STDIN, &c, 1) == 1)
+    {
+        if(skip_feed)
+        {
+            skip_feed = false;
+
+            if(c == '\n') continue;
+        }
+
+        if(c == '\r' || c == '\n') break;
+
+        if(c == 3)
+        {
+            files_write(DOS64_STDOUT, "^C\r\n", 4);
+            break_take(true);
+            return 0;
+        }
+
+        if(c == 8 || c == 127)
+        {
+            // A whole character, whatever its UTF-8 bytes.
+            while(n && (line[n - 1] & 0xC0) == 0x80) n--;
+
+            if(n)
+            {
+                n--;
+                files_write(DOS64_STDOUT, "\b \b", 3);
+            }
+
+            continue;
+        }
+
+        if((size_t)n < room)
+        {
+            line[n++] = (char)c;
+            files_write(DOS64_STDOUT, &c, 1);
+        }
+    }
+
+    skip_feed = c == '\r';
+    files_write(DOS64_STDOUT, "\r\n", 2);
+
+    return n;
+}
+
 static int64_t sys_console_line(syscall_frame *frame)
 {
     char  *out  = (char *)SYSCALL_ARG0(frame);
@@ -117,6 +182,8 @@ static int64_t sys_console_line(syscall_frame *frame)
 
         con_write("\r\n", 2);
     }
+    else if(input_is_device())
+        n = device_line(line, room);
     else
     {
         // Up to the end of the line, which is not kept; a line feed after a carriage return goes with it.
@@ -129,7 +196,7 @@ static int64_t sys_console_line(syscall_frame *frame)
         {
             open_file *f = handle_get(process_current(), DOS64_STDIN);
 
-            if(f && !f->device) f->position--;
+            if(f) f->position--;
         }
     }
 
