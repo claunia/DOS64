@@ -76,6 +76,10 @@ static bool type_file(void *context, const char *path, const dos64_find_data *da
     char    buffer[4096];
     ssize_t got;
     bool    line_start = true;
+    char    previous   = 0;
+
+    // On the console a bare LF starts a line too, as in files from other systems; a file gets the bytes as they are.
+    bool console = isatty(1);
 
     state->line = 0;
 
@@ -87,13 +91,23 @@ static bool type_file(void *context, const char *path, const dos64_find_data *da
         if(end) got = end - buffer;
 
         if(!state->numbers && !state->page.enabled)
-            write(1, buffer, (size_t)got);
+        {
+            if(console)
+                write_text(1, buffer, (size_t)got);
+            else
+                write(1, buffer, (size_t)got);
+        }
         else
             for(ssize_t i = 0; i < got && !state->stop; i++)
             {
                 if(line_start && state->numbers) out_print("%5lu: ", ++state->line);
 
-                write(1, &buffer[i], 1);
+                if(console && buffer[i] == '\n' && previous != '\r')
+                    write(1, "\r\n", 2);
+                else
+                    write(1, &buffer[i], 1);
+
+                previous   = buffer[i];
                 line_start = buffer[i] == '\n';
 
                 if(line_start && !pager_line(&state->page)) state->stop = true;
