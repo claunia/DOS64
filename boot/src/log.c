@@ -46,8 +46,22 @@ static inline uint8_t inb(uint16_t port)
     return value;
 }
 
+static bool serial_present;  ///< A UART answers at COM1.
+
 static void serial_init(void)
 {
+    // Only a UART keeps what is written to its scratch register. Without one, each byte would wait for a transmitter
+    // that is not there: where the missing port reads as zeros, a tenth of a second a byte, which looks like a hang.
+    outb(COM1 + 7, 0x5A);
+
+    if(inb(COM1 + 7) != 0x5A) return;
+
+    outb(COM1 + 7, 0xA5);
+
+    if(inb(COM1 + 7) != 0xA5) return;
+
+    serial_present = true;
+
     outb(COM1 + 1, 0x00);  // No interrupts
     outb(COM1 + 3, 0x80);  // Divisor latch access
     outb(COM1 + 0, 0x01);  // 115200 baud
@@ -60,6 +74,8 @@ static void serial_init(void)
 static void serial_putc(void *context, char c)
 {
     (void)context;
+
+    if(!serial_present) return;
 
     if(c == '\n') serial_putc(NULL, '\r');
 
