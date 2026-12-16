@@ -101,7 +101,13 @@ std::string expand(const std::string &text, World *world = nullptr)
     };
     values.parameter_count = [](void *c) { return (unsigned)static_cast<World *>(c)->parameters.size() - 1; };
     values.internal        = [](void *, const char *name, size_t length, char *out, size_t size)
-    { return std::string(name, length) == "cwd" && copy("C:\\TESTS", out, size); };
+    {
+        std::string n(name, length);
+
+        if(n == "?") return copy("3", out, size);
+
+        return n == "cwd" && copy("C:\\TESTS", out, size);
+    };
     values.function = [](void *, const char *name, size_t length, const char *arguments, char *out, size_t size)
     {
         std::string f(name, length), a(arguments);
@@ -199,6 +205,7 @@ TEST(ShellExpand, BatchParameters)
 TEST(ShellExpand, InternalVariablesAndFunctions)
 {
     EXPECT_EQ(expand("in %_cwd"), "in C:\\TESTS");
+    EXPECT_EQ(expand("code %?"), "code 3");
     EXPECT_EQ(expand("%@len[%NAME%]"), "5");
     EXPECT_EQ(expand("%@upper[%NAME% %@len[abc]]"), "WORLD 3");
     EXPECT_EQ(expand("%@nothing[x]!"), "!");

@@ -22,7 +22,8 @@
  * functions.
  *
  * The forms are %%, which is %; %0 to %9; %n& and %&, the parameters from n (1 for %&) on; %$, all of them; %#, how
- * many; %name%, %name, ending at the first character no name has, and %[name]; %_name, an internal variable; and
+ * many; %?, the internal variable "?" (the last exit code); %name%, %name, ending at the first character no name has,
+ * and %[name]; %_name, an internal variable; and
  * %@name[arguments], a function, whose arguments are expanded first. Within back quotes nothing is expanded. What a
  * variable holds is not expanded again.
  */

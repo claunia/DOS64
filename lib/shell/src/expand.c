@@ -120,6 +120,16 @@ static shell_status variable(const char *text, size_t length, size_t *at, const 
         return SHELL_OK;
     }
 
+    // %?: the exit code of the last program, an internal variable to the shell.
+    if(c == '?')
+    {
+        if(values->internal && values->internal(values->context, "?", 1, value, sizeof(value)))
+            put(o, value, strlen(value));
+
+        *at = i + 1;
+        return SHELL_OK;
+    }
+
     if(c == '#')
     {
         unsigned count = values->parameter_count ? values->parameter_count(values->context) : 0;
