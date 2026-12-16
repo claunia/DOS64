@@ -246,3 +246,10 @@ TEST(ShellExpand, SingleLetterVariablesComeFirst)
     EXPECT_EQ(expand("%[PATH]", &world), "C:\\DOS64") << "brackets still name the whole variable";
     EXPECT_EQ(expand("%NAME", &world), "World") << "other letters are not touched";
 }
+
+TEST(ShellExpand, SyntaxCharacters)
+{
+    EXPECT_EQ(expand("a%+b"), "a^b");
+    EXPECT_EQ(expand("a%=b"), std::string("a") + "\x18" + "b");
+    EXPECT_EQ(expand("[%??]"), "[]") << "the world has no %??";
+}

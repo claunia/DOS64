@@ -120,12 +120,24 @@ static shell_status variable(const char *text, size_t length, size_t *at, const 
         return SHELL_OK;
     }
 
-    // %?: the exit code of the last program, an internal variable to the shell.
+    // %?: the exit code of the last program, and %?? why it ended, internal variables to the shell.
     if(c == '?')
     {
-        if(values->internal && values->internal(values->context, "?", 1, value, sizeof(value)))
+        size_t marks = i + 1 < length && text[i + 1] == '?' ? 2 : 1;
+
+        if(values->internal && values->internal(values->context, "??", marks, value, sizeof(value)))
             put(o, value, strlen(value));
 
+        *at = i + marks;
+        return SHELL_OK;
+    }
+
+    // %= and %+: the escape character and the command separator, whatever they are.
+    if(c == '=' || c == '+')
+    {
+        char character = c == '=' ? syntax->escape : syntax->separator;
+
+        put(o, &character, 1);
         *at = i + 1;
         return SHELL_OK;
     }
