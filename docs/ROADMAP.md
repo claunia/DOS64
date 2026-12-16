@@ -355,9 +355,9 @@ procedure in [FreeDOS-based programs](#freedos-based-programs). This applies to 
 - [x] `COMMAND`: command lines and batch files read as UTF-8, or in the code page where a line is not UTF-8, so that
       names with accented letters written in a code page's bytes reach the system as the characters they are (D043,
       D052, D057)
-- [ ] Kernel: `CONFIG.SYS` lines read as UTF-8, or in the code page where a line is not UTF-8, as COMMAND reads its
+- [x] Kernel: `CONFIG.SYS` lines read as UTF-8, or in the code page where a line is not UTF-8, as COMMAND reads its
       lines (D057), so that `DEVICE`, `INSTALL` and `SHELL` paths with accented letters saved in a code page name
-      their files; the code page `COUNTRY=` chooses is only known after the other lines are read
+      their files; the code page `COUNTRY=` chooses is only known after the other lines are read (D062)
 - [x] Console: native programs' UTF-8 output shown in the active code page, and keyboard input given to them as UTF-8
 - [x] `EDIT`: full-screen editor with the MS-DOS 6 menus, dialogs, mouse, several windows and long names; the
       text-mode user interface (menus, dialogs, mouse) is `lib/tui`, which other programs share

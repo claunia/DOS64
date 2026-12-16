@@ -698,3 +698,31 @@ key types.
 4. **Vietnamese.** `COUNTRY=084`: code page 30006, from `EGA14.CPI`. `KEYB VI`: 1 to 4 type `ăâêô`, `[` and `]` type
    `ư` and `ơ`, and 0 types `đ`.
 5. **Kazakh.** `COUNTRY=997`: code page 58152, from `EGA13.CPI`. `KEYB KK`, then Alt+Right Shift: Q types `й`.
+
+## CONFIG.SYS in UTF-8 or a code page
+
+First, with `COUNTRY=034,850` in `C:\CONFIG.SYS` and a UTF-8 batch file, `MD C:\DRIVERS\CAFÉ`,
+`MD C:\DRIVERS\DRVØ` and `MD C:\ÁPPS`, and copy `C:\SAMPLES\SAMPLE.SYS` into both driver directories and
+`C:\SAMPLES\HELLO.EXE` into `C:\ÁPPS`; with mtools, copy `COMMAND.COM` to `C:\SHØ`. The short names hold code page
+850's bytes (`Ø` is 9Dh, `Á` B5h). Then save this `CONFIG.SYS` in code page 850 (`iconv -t CP850`), its COUNTRY line
+last:
+
+    DEVICE=C:\DRIVERS\CAFÉ\SAMPLE.SYS
+    DEVICE=C:\DRIVERS\DRVØ\SAMPLE.SYS
+    INSTALL=C:\ÁPPS\HELLO.EXE
+    SET GRÜSS=Ñandú Ø
+    SHELL=C:\SHØ\COMMAND.COM C:\SHØ /P
+    ECHO Señal ¡ok! Ø
+    COUNTRY=034,850
+
+1. **Code page 850.** Start-up shows `Señal ¡ok! Ø` and HELLO's greeting with `argv[0] = "C:\ÁPPS\HELLO.EXE"`; the
+   kernel log says `country 34, code page 850` before `lines not in UTF-8 read in code page 850`, and loads
+   `SAMPLE.SYS` from both directories. `SET` lists `GRÜSS=Ñandú Ø` and `COMSPEC=C:\SHØ\COMMAND.COM`, and `MEM /I`
+   two `SAMPLE$` devices.
+2. **UTF-8.** The same file saved in UTF-8 does the same.
+3. **A menu.** With `COUNTRY=034,850` before `[MENU]` and, in code page 850, `MENUITEM=UNO, Configuración con Ø` and
+   `MENUITEM=DOS, Español ñ`, the start-up menu shows both texts with their letters, `Ø` included. Item 1's
+   `DEVICE=C:\DRIVERS\DRVØ\SAMPLE.SYS` loads its driver.
+4. **Confirmed.** With `?COUNTRY=034,850` first, the line asks `(Y/N)?`; after `Y` the country is selected after the
+   other lines, which are still read in code page 850: `SET X=Ø` sets `X=Ø`, and `DEVICE=C:\DRIVERS\CAFÉ\SAMPLE.SYS`
+   loads, as `É` is 90h in code page 437 too.
