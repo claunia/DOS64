@@ -192,6 +192,8 @@ Function numbers are grouped as in INT 21h, with a group in the high byte and th
 | `0x0B` | System information: memory figures and maps, loaded modules, devices and memory blocks (D045)
 | `0x0C` | Network: sockets, name resolution, interface configuration
 | `0x0D` | Audio: open, configure and write streams
+| `0x0E` | Ports: serial and parallel port settings, for `MODE` (D046)
+| `0x0F` | National language support: country information, code pages, console fonts, keyboard layouts (D048)
 
 The concrete function table lives in `kernel/include/dos64/syscalls.h`. That header is the single source of truth and
 is also installed in the SDK.
@@ -834,29 +836,15 @@ through new functions of the same group.
 ### D046: The ports' settings are kept by the kernel
 
 2026-12-16. `MODE COMn` and `MODE LPTn` set the ports up through two system calls, `DOS64_SYS_PORT_GET` and
-`DOS64_SYS_PORT_SET`, functions 0x00 and 0x01 of group 0x0C, whose first sixteen functions are kept for the ports,
-instead of a resident part as MS-DOS's MODE had for `RETRY=`. The kernel keeps each port's speed, data bits, parity,
-stop bits and retry action and, for a parallel port, the serial port its output is rerouted to (`MODE LPTn=COMm`),
-until DOS64 restarts. Values that MODE's command line leaves out keep their current settings, as in Windows NT's MODE,
-rather than taking MS-DOS's defaults of even parity and 7 data bits; new ports start at 9600 baud, 8N1. `RETRY=`
-applies when a port does not take a byte in time: P tries until it does or Ctrl-C is pressed, R drops the byte as if
-it had been sent, and E, B and N fail the write as not ready. COM1, the kernel log's and debug monitor's port, starts
-at 115200 baud and may be changed like the others; the log follows. The ports stay polled until the M11 serial
-driver. `MODE CON RATE= DELAY=` goes through `DOS64_SYS_KEYBOARD_TYPEMATIC` (0x0180).
-
-### D048: Country data and code pages live in the kernel, and NLSFUNC only enables switching
-
-2026-12-16. DOS64's `COUNTRY.SYS` is its own format (`lib/nls/country.h`), generated at build time from a table of
-countries (`tools/nls/countries.txt`): one record for each country and code page, with INT 21h AH=38h's 34 bytes and
-the upper-case, file name, collating and terminator tables of AX=65xxh, all in that code page. The kernel reads the
-record `COUNTRY=` names, from `\DOS64\COUNTRY.SYS` unless the line gives a file, after the rest of `CONFIG.SYS` and
-before `INSTALL` lines, and keeps the current country for programs (`DOS64_SYS_NLS_*`, syscall group `0x0D`, functions
-`0x00` to `0x1F`). A code page is only taken when the console can show it: 437 has the built-in font; the others need a
-font a program prepared (`DOS64_SYS_NLS_PREPARE_FONT`, for `MODE CON CP PREPARE`) or, failing that, one the kernel
-finds in a CPI file of `\DOS64`, so `CHCP` works without `DISPLAY.SYS` and `MODE` lines. Changing the code page or the
-country reloads the record and switches the console font and the keyboard layout's characters together, which is what
-`CHCP` did on MS-DOS. As on MS-DOS, programs may only change them once `NLSFUNC` has run; as the kernel holds all of it,
-`NLSFUNC` does not stay resident and only tells the kernel which country file to read.
+`DOS64_SYS_PORT_SET`, functions 0x00 and 0x01 of group 0x0E, the ports', instead of a resident part as MS-DOS's MODE had
+for `RETRY=`. The kernel keeps each port's speed, data bits, parity, stop bits and retry action and, for a parallel
+port, the serial port its output is rerouted to (`MODE LPTn=COMm`), until DOS64 restarts. Values that MODE's command
+line leaves out keep their current settings, as in Windows NT's MODE, rather than taking MS-DOS's defaults of even
+parity and 7 data bits; new ports start at 9600 baud, 8N1. `RETRY=` applies when a port does not take a byte in time: P
+tries until it does or Ctrl-C is pressed, R drops the byte as if it had been sent, and E, B and N fail the write as not
+ready. COM1, the kernel log's and debug monitor's port, starts at 115200 baud and may be changed like the others; the
+log follows. The ports stay polled until the M11 serial driver. `MODE CON RATE= DELAY=` goes through
+`DOS64_SYS_KEYBOARD_TYPEMATIC` (0x0180).
 
 ### D047: Keyboard layouts are Unicode records that the kernel builds for the active code page
 
@@ -869,3 +857,17 @@ which keeps a copy and builds the layout's bytes for the active code page, again
 `KEYB` does not stay resident and `CHCP` needs nothing from it. Characters a code page lacks give nothing. The kernel
 does what MS-DOS's resident KEYB did: dead keys, Ctrl+Alt+F1 for the US layout and Ctrl+Alt+F2 for the installed one,
 and, as FreeDOS's KEYB has it, Alt+Left Shift and Alt+Right Shift for the two alphabets.
+
+### D048: Country data and code pages live in the kernel, and NLSFUNC only enables switching
+
+2026-12-16. DOS64's `COUNTRY.SYS` is its own format (`lib/nls/country.h`), generated at build time from a table of
+countries (`tools/nls/countries.txt`): one record for each country and code page, with INT 21h AH=38h's 34 bytes and
+the upper-case, file name, collating and terminator tables of AX=65xxh, all in that code page. The kernel reads the
+record `COUNTRY=` names, from `\DOS64\COUNTRY.SYS` unless the line gives a file, after the rest of `CONFIG.SYS` and
+before `INSTALL` lines, and keeps the current country for programs (`DOS64_SYS_NLS_*`, syscall group
+`0x0F`). A code page is only taken when the console can show it: 437 has the built-in font; the others need a
+font a program prepared (`DOS64_SYS_NLS_PREPARE_FONT`, for `MODE CON CP PREPARE`) or, failing that, one the kernel
+finds in a CPI file of `\DOS64`, so `CHCP` works without `DISPLAY.SYS` and `MODE` lines. Changing the code page or the
+country reloads the record and switches the console font and the keyboard layout's characters together, which is what
+`CHCP` did on MS-DOS. As on MS-DOS, programs may only change them once `NLSFUNC` has run; as the kernel holds all of it,
+`NLSFUNC` does not stay resident and only tells the kernel which country file to read.

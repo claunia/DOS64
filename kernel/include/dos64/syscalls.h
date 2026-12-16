@@ -410,16 +410,16 @@ extern "C"
 /** (uint8_t registers[17]): the 16 attribute palette registers, then the border. INT 10h AX=1009h. */
 #define DOS64_SYS_VIDEO_GET_PALETTE 0x0A1B
 
-    // Group 0x0C, functions 0x00 to 0x0F: serial and parallel ports, as MODE COMn and MODE LPTn set them up.
+    // Group 0x0E: serial and parallel ports, as MODE COMn and MODE LPTn set them up.
 
 /** (DOS64_PORT_*, dos64_port_settings *): a port's settings and status. */
-#define DOS64_SYS_PORT_GET 0x0C00
+#define DOS64_SYS_PORT_GET 0x0E00
 
 /**
  * (DOS64_PORT_*, const dos64_port_settings *): sets a serial port's line and retry, or a parallel port's retry and
  * redirection; presence, address and status are ignored. A serial port must be present.
  */
-#define DOS64_SYS_PORT_SET 0x0C01
+#define DOS64_SYS_PORT_SET 0x0E01
 
 #define DOS64_PORT_COM1 0x01  ///< COM1 to COM4 are 0x01 to 0x04.
 #define DOS64_PORT_LPT1 0x11  ///< LPT1 to LPT3 are 0x11 to 0x13.
@@ -527,7 +527,7 @@ extern "C"
 #define DOS64_BLOCK_DATA        5  ///< What the program allocated.
 #define DOS64_BLOCK_MAPPED      6  ///< Memory of the kernel shown to the program, such as a video surface.
 
-    // Group 0x0D, functions 0x00 to 0x1F: national language support, what COUNTRY.SYS, NLSFUNC and KEYB gave DOS.
+    // Group 0x0F: national language support, what COUNTRY.SYS, NLSFUNC and KEYB gave DOS.
     //
     // The kernel keeps the current country's information and tables for the active code page, from DOS64's
     // COUNTRY.SYS. Changing the code page also changes the console's font and the keyboard layout's characters; it
@@ -540,51 +540,51 @@ extern "C"
  * information and tables, as INT 21h AH=38h and AX=6501h to 6507h gave them. Other countries come from the country
  * file.
  */
-#define DOS64_SYS_NLS_COUNTRY_INFO 0x0D00
+#define DOS64_SYS_NLS_COUNTRY_INFO 0x0F00
 
 /**
  * (country): makes it the current country, as INT 21h AH=38h with DX=FFFFh, keeping the code page when the country has
  * data for it and taking the country's own otherwise.
  */
-#define DOS64_SYS_NLS_SET_COUNTRY 0x0D01
+#define DOS64_SYS_NLS_SET_COUNTRY 0x0F01
 
 /** (): the active code page; RDX gets the system code page, the one COUNTRY= started with. INT 21h AX=6601h. */
-#define DOS64_SYS_NLS_GET_CODEPAGE 0x0D02
+#define DOS64_SYS_NLS_GET_CODEPAGE 0x0F02
 
 /** (code page): makes it the active code page of the current country, as CHCP and INT 21h AX=6602h. */
-#define DOS64_SYS_NLS_SET_CODEPAGE 0x0D03
+#define DOS64_SYS_NLS_SET_CODEPAGE 0x0F03
 
 /**
  * (path of the country file, empty for the one COUNTRY= used; or NULL to ask): NLSFUNC, which lets programs change the
  * code page and the country. Returns 1 when it was already installed, and 0 when asked and it is not.
  */
-#define DOS64_SYS_NLS_INSTALL 0x0D04
+#define DOS64_SYS_NLS_INSTALL 0x0F04
 
 /** (uint16_t *code pages, how many fit): the code pages the current country has data for; returns their number. */
-#define DOS64_SYS_NLS_CODEPAGES 0x0D05
+#define DOS64_SYS_NLS_CODEPAGES 0x0F05
 
 /**
  * (code page, height, const uint8_t glyphs[256 * height] or NULL): gives the console a font for a code page, 16 rows
  * for 25-line modes and 8 for 43 and 50, as MODE CON CODEPAGE PREPARE; NULL forgets the code page's fonts. Without one,
  * the console looks for the code page in the CPI files of \\DOS64.
  */
-#define DOS64_SYS_NLS_PREPARE_FONT 0x0D06
+#define DOS64_SYS_NLS_PREPARE_FONT 0x0F06
 
 /** (uint16_t *code pages, how many fit): the code pages the console has fonts for so far; returns their number. */
-#define DOS64_SYS_NLS_FONT_CODEPAGES 0x0D07
+#define DOS64_SYS_NLS_FONT_CODEPAGES 0x0F07
 
 /**
  * (const void *layout, bytes): installs a keyboard layout, one record of DOS64's KEYBOARD.SYS (kbd/keyfile.h), as KEYB
  * does; NULL leaves the built-in US layout alone. The kernel turns the layout's Unicode characters into the active code
  * page's, again whenever it changes.
  */
-#define DOS64_SYS_KEYB_INSTALL 0x0D08
+#define DOS64_SYS_KEYB_INSTALL 0x0F08
 
 /** (dos64_keyb_info *): the keyboard layout. */
-#define DOS64_SYS_KEYB_INFO 0x0D09
+#define DOS64_SYS_KEYB_INFO 0x0F09
 
 /** (0 for the US layout, 1 for the installed one): switches layouts, as Ctrl+Alt+F1 and Ctrl+Alt+F2 do. */
-#define DOS64_SYS_KEYB_SELECT 0x0D0A
+#define DOS64_SYS_KEYB_SELECT 0x0F0A
 
 /// dos64_country_info.info.date_format
 #define DOS64_DATE_MDY 0
