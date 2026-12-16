@@ -54,10 +54,10 @@
 054 | Argentina             | 850,437     | DMY | $           | .     | , | / | : | 2 | 2 | 24 | ; | es
 055 | Brazil                | 850,860,437 | DMY | R$          | .     | , | / | : | 2 | 2 | 24 | ; | default
 061 | International English | 437,850     | DMY | $           | ,     | . | - | : | 0 | 2 | 24 | , | default
-081 | Japan                 | 437,850     | YMD | ¥           | ,     | . | - | : | 0 | 0 | 24 | , | default
-082 | Korea                 | 437,850     | YMD | ₩ W         | ,     | . | . | : | 0 | 0 | 24 | , | default
-086 | China                 | 437,850     | YMD | ¥           | ,     | . | - | : | 0 | 2 | 24 | , | default
-088 | Taiwan                | 437,850     | YMD | NT$         | ,     | . | / | : | 0 | 2 | 24 | , | default
+081 | Japan                 | 437,850,932 | YMD | ¥ \         | ,     | . | - | : | 0 | 0 | 24 | , | default
+082 | Korea                 | 437,850,949 | YMD | ₩ ￦ W       | ,     | . | . | : | 0 | 0 | 24 | , | default
+086 | China                 | 437,850,936 | YMD | ¥ ￥         | ,     | . | - | : | 0 | 2 | 24 | , | default
+088 | Taiwan                | 437,850,950 | YMD | NT$         | ,     | . | / | : | 0 | 2 | 24 | , | default
 090 | Turkey                | 857,850     | DMY | ₺ TL        | .     | , | . | : | 3 | 2 | 24 | ; | tr
 351 | Portugal              | 860,850,858 | DMY | € EUR       | .     | , | - | : | 3 | 2 | 24 | ; | default
 353 | Ireland               | 850,858,437 | DMY | € EUR       | ,     | . | / | : | 0 | 2 | 24 | , | default

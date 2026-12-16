@@ -932,6 +932,13 @@ out of `KEYBOARD.SYS` until someone writes their tables from the fonts and the l
   Microsoft published through Unicode: a table to Unicode for each lead byte and a sorted one from Unicode. Programs
   that need them read the file; `nls_codepage_decode` and `nls_codepage_encode` convert text one character at a time,
   in any code page, given the code page and, for double-byte ones, its `nls_dbcs`.
+- **Country data and the console:** Japan, Korea, China and Taiwan have their double-byte code page in `COUNTRY.SYS`,
+  after 437 and 850, and since format version 2 every record carries its code page's DBCS lead byte table, which
+  `DOS64_SYS_NLS_DBCS` (0x0F20) gives as INT 21h AX=6507h did. The console's fonts have 256 glyphs of 8 pixels, and
+  CPIDOS has no double-byte fonts, so the kernel does not make a double-byte code page active: `CHCP 932` fails as
+  for a code page without a font, rather than showing lead bytes as box drawing. Showing them needs a font of
+  characters two cells wide (16x16, from a bitmap font whose license allows it) and a console that keeps the two
+  bytes of a character together, which is a task of its own; the keyboard layout JP waits for it as well.
 
 ### D052: Short names are bytes, read and written in the active code page
 

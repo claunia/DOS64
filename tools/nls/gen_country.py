@@ -19,7 +19,7 @@
 #
 # Generates DOS64's COUNTRY.SYS from tools/nls/countries.txt, in the format lib/nls/include/nls/country.h describes:
 # for each country and code page, the country information, the upper-case, file name and collating tables and the
-# file name terminators. The tables come from the code pages of tools/nls/codepages.py and Python's Unicode data:
+# file name terminators, and the DBCS lead byte table. The tables come from the code pages of tools/nls/codepages.py and Python's Unicode data:
 #
 #   tools/nls/gen_country.py --input tools/nls/countries.txt --output COUNTRY.SYS
 
@@ -30,7 +30,8 @@ import unicodedata
 import codepages
 
 MAGIC = b"DOS64CTY"
-VERSION = 1
+VERSION = 2
+DBCS_TABLE_SIZE = 16
 ILLEGAL = b".\"/\\[]:|<>+=;,"
 
 # Letters that sort on their own, after the letter given, rather than as that letter with an accent. Lists are of
@@ -166,6 +167,14 @@ def terminators():
     body = bytes([1, 0x00, 0xFF, 0, 0x00, 0x20, 2, len(ILLEGAL)]) + ILLEGAL
     return struct.pack("<H", len(body)) + body
 
+def dbcs_table(codepage):
+    """The DBCS lead byte table of INT 21h AX=6507h: a length word, the ranges of lead bytes and 0, 0, which the
+    length counts."""
+    ranges = codepages.DOUBLE_BYTE[codepage][1] if codepage in codepages.DOUBLE_BYTE else []
+    body = b"".join(bytes(pair) for pair in ranges) + bytes(2)
+    table = struct.pack("<H", len(body)) + body
+    return table + bytes(DBCS_TABLE_SIZE - len(table))
+
 def separator(text):
     return " " if text == "space" else text
 
@@ -247,7 +256,7 @@ def main():
         for codepage in country["codepages"]:
             upper = upper_table(codepage, country["rule"])
             record = (country_info(country, codepage) + upper + upper + collating_table(codepage, country["rule"]) +
-                      terminators())
+                      terminators() + dbcs_table(codepage))
 
             if record not in offsets:
                 offsets[record] = len(records)

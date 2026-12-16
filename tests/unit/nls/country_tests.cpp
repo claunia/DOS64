@@ -202,6 +202,38 @@ TEST(Country, Arabic)
     EXPECT_EQ(find(785, 850).codepage, 850);
 }
 
+TEST(Country, DoubleByteCodePages)
+{
+    std::vector<uint8_t> file = country_file();
+    uint8_t              table[NLS_DBCS_TABLE_SIZE];
+
+    // Japan, Korea, China and Taiwan have their double-byte code pages, after those the console can show.
+    for(uint16_t country : {81, 82, 86, 88}) EXPECT_EQ(find(country, 0).codepage, 437) << country;
+
+    nls_country jp = find(81, 932), ko = find(82, 949), cn = find(86, 936), tw = find(88, 950);
+
+    EXPECT_EQ(jp.codepage, 932);
+    EXPECT_STREQ(jp.info.currency, "\\");        // The yen sign of Japanese fonts
+    EXPECT_STREQ(ko.info.currency, "\xA3\xDC");  // Full-width won sign, two bytes
+    EXPECT_STREQ(cn.info.currency, "\xA3\xA4");  // Full-width yuan sign
+    EXPECT_STREQ(tw.info.currency, "NT$");
+    EXPECT_EQ(jp.upper[0xB1 - 0x80], 0xB1);  // Half-width katakana have no case
+
+    ASSERT_TRUE(nls_country_dbcs(file.data(), file.size(), 81, 932, table));
+    EXPECT_EQ(std::memcmp(table, "\x06\x00\x81\x9F\xE0\xFC\x00\x00", 8), 0);
+    ASSERT_TRUE(nls_country_dbcs(file.data(), file.size(), 86, 936, table));
+    EXPECT_EQ(std::memcmp(table, "\x04\x00\x81\xFE\x00\x00", 6), 0);
+
+    // Single-byte code pages have an empty table.
+    ASSERT_TRUE(nls_country_dbcs(file.data(), file.size(), 81, 0, table));
+    EXPECT_EQ(std::memcmp(table, "\x02\x00\x00\x00", 4), 0);
+    ASSERT_TRUE(nls_country_dbcs(file.data(), file.size(), 49, 850, table));
+    EXPECT_EQ(std::memcmp(table, "\x02\x00\x00\x00", 4), 0);
+
+    EXPECT_FALSE(nls_country_dbcs(file.data(), file.size(), 49, 932, table));
+    EXPECT_FALSE(nls_country_dbcs(file.data(), file.size(), 999, 0, table));
+}
+
 TEST(Country, DefaultIsTheUnitedStates)
 {
     nls_country def{}, us = find(1, 437);

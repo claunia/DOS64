@@ -56,7 +56,9 @@ static int entries(const uint8_t *file, size_t size)
 
     unsigned count = read16(file + 10);
 
-    if(read16(file + 8) != NLS_COUNTRY_VERSION || read32(file + 12) > size ||
+    uint16_t version = read16(file + 8);
+
+    if((version != 1 && version != NLS_COUNTRY_VERSION) || read32(file + 12) > size ||
        HEADER_SIZE + (size_t)count * ENTRY_SIZE > size)
         return -1;
 
@@ -100,6 +102,42 @@ nls_country_status nls_country_find(const void *file, size_t size, uint16_t coun
     }
 
     return seen ? NLS_COUNTRY_NO_CODEPAGE : NLS_COUNTRY_NO_COUNTRY;
+}
+
+bool nls_country_dbcs(const void *file, size_t size, uint16_t country, uint16_t codepage, uint8_t *table)
+{
+    const uint8_t *data  = file;
+    int            count = entries(data, size);
+
+    for(int i = 0; i < count; i++)
+    {
+        const uint8_t *entry = data + HEADER_SIZE + i * ENTRY_SIZE;
+
+        if(read16(entry) != country || (codepage && read16(entry + 2) != codepage)) continue;
+
+        // Version 1 files have no DBCS tables: their code pages all have single bytes.
+        if(read16(data + 8) < 2)
+        {
+            static const uint8_t empty[4] = {2, 0, 0, 0};
+
+            copy(table, empty, sizeof(empty));
+            return true;
+        }
+
+        uint32_t offset = read32(entry + 4) + sizeof(nls_country_record);
+
+        if(offset > size || size - offset < NLS_DBCS_TABLE_SIZE) return false;
+
+        // The length word counts the ranges and the 0, 0 after them.
+        unsigned length = read16(data + offset);
+
+        if(length < 2 || length + 2 > NLS_DBCS_TABLE_SIZE || (length & 1)) return false;
+
+        copy(table, data + offset, length + 2);
+        return true;
+    }
+
+    return false;
 }
 
 unsigned nls_country_codepages(const void *file, size_t size, uint16_t country, uint16_t *codepages, unsigned max)

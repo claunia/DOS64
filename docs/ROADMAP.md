@@ -330,8 +330,11 @@ procedure in [FreeDOS-based programs](#freedos-based-programs). This applies to 
       Kazakh, Kyrgyz, Maltese, Mongolian, Tajik, Turkmen, Uzbek, Vietnamese and the 30000 series), and what
       `KEYBOARD.SYS` leaves out of the `.KEY` files: the keypad decimal key, strings, Ctrl and Alt planes, and shift
       planes on Caps Lock, Kana Lock or one Ctrl key
-- [ ] Code page 864 (Arabic) with country 785, and the double-byte code pages 932, 936, 949 and 950 with their DBCS
-      tables for Japan, China, Korea and Taiwan
+- [x] Code page 864 (Arabic) with country 785, and the double-byte code pages 932, 936, 949 and 950 with their DBCS
+      tables for Japan, China, Korea and Taiwan (D051)
+- [ ] Console: double-byte code pages shown, with a 16x16 font whose license allows it and characters two cells
+      wide, so that `CHCP 932`, `936`, `949` and `950` work; then the JP layout's kana, and DBCS in short names and
+      in the conversion of native programs' UTF-8 (D051)
 - [x] Short names on FAT, exFAT and ISO9660 read and written in the active code page rather than 437, following `CHCP`
       (D052)
 - [ ] `COMMAND`: command lines and batch files read as UTF-8, or in the code page where a line is not UTF-8, so that

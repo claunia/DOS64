@@ -46,13 +46,15 @@
 #include "mm/kheap.h"
 
 _Static_assert(sizeof(nls_country) == sizeof(dos64_country_info), "dos64_country_info mirrors nls_country");
+_Static_assert(DOS64_DBCS_TABLE_SIZE == NLS_DBCS_TABLE_SIZE, "DBCS tables have the same size");
 
 #define COUNTRY_FILE_MAX (1U << 20)
 #define CPI_FILE_MAX     (1U << 20)
 #define FONTS_MAX        16
 
 static nls_country current;
-static uint16_t    system_codepage = 437;
+static uint8_t     current_dbcs[NLS_DBCS_TABLE_SIZE] = {2, 0, 0, 0};  ///< The DBCS lead byte table of INT 21h 6507h.
+static uint16_t    system_codepage                   = 437;
 static bool        nlsfunc;
 static char        country_file[FS_PATH_MAX];
 
@@ -122,6 +124,22 @@ static int64_t find_country(uint16_t country, uint16_t codepage, nls_country *ou
         default:
             return SYSCALL_ERROR(DOS64_E_INVALID_DATA);
     }
+}
+
+/** The DBCS lead byte table of a country and code page, from the country file. */
+static int64_t find_dbcs(uint16_t country, uint16_t codepage, uint8_t *table)
+{
+    size_t   size;
+    int64_t  error = 0;
+    uint8_t *file  = read_file(country_file, COUNTRY_FILE_MAX, &size, &error);
+
+    if(!file) return error;
+
+    bool found = nls_country_dbcs(file, size, country, codepage, table);
+
+    kfree(file);
+
+    return found ? 0 : SYSCALL_ERROR(DOS64_E_INVALID_DATA);
 }
 
 static codepage_font *cached_font(uint16_t codepage)
@@ -271,9 +289,18 @@ static int64_t select(uint16_t country, uint16_t codepage)
 
     if(status < 0) return status;
 
+    // The console's fonts have one byte a character: double-byte code pages have country data, but cannot be shown.
+    if(nls_codepage_is_dbcs(nls_codepage_find(found.codepage))) return SYSCALL_ERROR(DOS64_E_NOT_SUPPORTED);
+
     if(found.codepage != 437 && !font_for(found.codepage)) return SYSCALL_ERROR(DOS64_E_NOT_SUPPORTED);
 
+    uint8_t dbcs[NLS_DBCS_TABLE_SIZE];
+
+    if(find_dbcs(country, found.codepage, dbcs) < 0)
+        nls_codepage_dbcs_table(nls_codepage_find(found.codepage), dbcs, sizeof(dbcs));
+
     current = found;
+    base_memcpy(current_dbcs, dbcs, sizeof(current_dbcs));
     show_font(found.codepage);
     keyboard_set_codepage(found.codepage);
     con_set_codepage(found.codepage);
@@ -293,6 +320,7 @@ static int64_t select(uint16_t country, uint16_t codepage)
 bool nls_startup(uint16_t country, uint16_t codepage, const char *file, bool given)
 {
     nls_country_default(&current);
+    nls_codepage_dbcs_table(nls_codepage_find(437), current_dbcs, sizeof(current_dbcs));
 
     if(file && file[0])
         base_strlcpy(country_file, file, sizeof(country_file));
@@ -328,6 +356,31 @@ static int64_t sys_country_info(syscall_frame *frame)
     frame->rdx = found.codepage;
 
     return found.country;
+}
+
+static int64_t sys_dbcs(syscall_frame *frame)
+{
+    uint16_t country  = (uint16_t)SYSCALL_ARG0(frame);
+    uint16_t codepage = (uint16_t)SYSCALL_ARG1(frame);
+    size_t   max      = SYSCALL_ARG3(frame);
+    uint8_t  table[NLS_DBCS_TABLE_SIZE];
+
+    base_memcpy(table, current_dbcs, sizeof(table));
+
+    if((country && country != current.country) || (codepage && codepage != current.codepage))
+    {
+        int64_t status = find_dbcs(country ? country : current.country, codepage, table);
+
+        if(status < 0) return status;
+    }
+
+    size_t length = (size_t)(table[0] | table[1] << 8) + 2;
+
+    if(max < length) return SYSCALL_ERROR(DOS64_E_INVALID_PARAMETER);
+
+    if(user_write((void *)SYSCALL_ARG2(frame), table, length) < 0) return SYSCALL_ERROR(DOS64_E_BAD_POINTER);
+
+    return (int64_t)length;
 }
 
 static int64_t sys_set_country(syscall_frame *frame)
@@ -557,4 +610,5 @@ void nls_syscalls_init(void)
     syscall_register(DOS64_SYS_KEYB_INSTALL, sys_keyb_install);
     syscall_register(DOS64_SYS_KEYB_INFO, sys_keyb_info);
     syscall_register(DOS64_SYS_KEYB_SELECT, sys_keyb_select);
+    syscall_register(DOS64_SYS_NLS_DBCS, sys_dbcs);
 }

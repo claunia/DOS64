@@ -28,7 +28,8 @@
  *   size of the file (uint32_t).
  * - A directory of 8-byte entries: country (uint16_t), code page (uint16_t) and the record's offset (uint32_t). The
  *   entries of one country are together, its preferred code page first.
- * - The records, nls_country_record each; records with the same contents are shared.
+ * - The records, nls_country_record each, and from version 2 the code page's DBCS lead byte table after each, in
+ *   NLS_DBCS_TABLE_SIZE bytes (see nls_codepage_dbcs_table); records with the same contents are shared.
  *
  * Every number is little-endian.
  */
@@ -40,13 +41,15 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include <nls/codepage.h>
+
 #ifdef __cplusplus
 extern "C"
 {
 #endif
 
 #define NLS_COUNTRY_MAGIC   "DOS64CTY"
-#define NLS_COUNTRY_VERSION 1
+#define NLS_COUNTRY_VERSION 2  ///< Version 1 files, without DBCS tables, are read as well.
 
 /// nls_country_info.date_format
 #define NLS_DATE_MDY 0  ///< USA: month, day, year.
@@ -123,6 +126,13 @@ extern "C"
      * @return How many there are, or 0 when the country is not there or the file is damaged.
      */
     unsigned nls_country_codepages(const void *file, size_t size, uint16_t country, uint16_t *codepages, unsigned max);
+
+    /**
+     * The DBCS lead byte table of a country and code page, as INT 21h AX=6507h gives it: a length word, the ranges of
+     * lead bytes and 0, 0. A @p codepage of 0 takes the country's preferred one. @p table takes NLS_DBCS_TABLE_SIZE
+     * bytes. Returns false when the file lacks the country or code page, or is damaged.
+     */
+    bool nls_country_dbcs(const void *file, size_t size, uint16_t country, uint16_t codepage, uint8_t *table);
 
     /** The United States with code page 437, for when there is no COUNTRY.SYS. */
     void nls_country_default(nls_country *out);

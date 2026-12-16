@@ -646,6 +646,17 @@ extern "C"
 /** (0 for the US layout, 1 for the installed one): switches layouts, as Ctrl+Alt+F1 and Ctrl+Alt+F2 do. */
 #define DOS64_SYS_KEYB_SELECT 0x0F0A
 
+/**
+ * (country or 0 for the current one, code page or 0 for the country's own, uint8_t *table, bytes it holds): the DBCS
+ * lead byte table, as INT 21h AX=6507h gave it: a length word, the ranges of lead bytes, first and last, and 0, 0,
+ * which the length counts; single-byte code pages have only the 0, 0. At most DOS64_DBCS_TABLE_SIZE bytes; returns
+ * how many were written. The double-byte code pages 932, 936, 949 and 950 have country data, but the console cannot
+ * show them yet, so they cannot be made active (D051).
+ */
+#define DOS64_SYS_NLS_DBCS 0x0F20
+
+#define DOS64_DBCS_TABLE_SIZE 16
+
 /// dos64_country_info.info.date_format
 #define DOS64_DATE_MDY 0
 #define DOS64_DATE_DMY 1
