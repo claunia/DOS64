@@ -40,3 +40,4 @@ add_library(dos64_shell STATIC
     src/search.c
     src/select.c)
 target_include_directories(dos64_shell PUBLIC include)
+target_link_libraries(dos64_shell PUBLIC dos64_nls)

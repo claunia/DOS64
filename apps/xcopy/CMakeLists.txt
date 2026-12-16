@@ -24,7 +24,8 @@ project(xcopy LANGUAGES C)
 
 set(lib "${CMAKE_CURRENT_SOURCE_DIR}/../../lib")
 
-add_executable(xcopy xcopy.c "${lib}/copy/src/copy.c" "${lib}/shell/src/select.c")
-target_include_directories(xcopy PRIVATE "${lib}/copy/include" "${lib}/shell/include")
+add_executable(xcopy xcopy.c "${lib}/copy/src/copy.c" "${lib}/nls/src/codepages.c" "${lib}/nls/src/nls.c"
+    "${lib}/shell/src/select.c")
+target_include_directories(xcopy PRIVATE "${lib}/copy/include" "${lib}/nls/include" "${lib}/shell/include")
 target_compile_options(xcopy PRIVATE -Wall -Wextra)
 set_target_properties(xcopy PROPERTIES OUTPUT_NAME XCOPY SUFFIX ".EXE" C_STANDARD 17)

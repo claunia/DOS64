@@ -44,6 +44,18 @@ TEST(ShellSelect, Wildcards)
     EXPECT_TRUE(shell_wildcard("a.b.*", "a.b.c"));
 }
 
+TEST(ShellSelect, AccentedNames)
+{
+    // UTF-8 names match without regard to case, and ? takes a whole character (D052).
+    EXPECT_TRUE(shell_wildcard("\xC3\x80rbol.txt", "\xC3\xA0RBOL.TXT"));
+    EXPECT_TRUE(shell_wildcard("caf\xC3\x89~1.txt", "CAF\xC3\x89~1.TXT"));
+    EXPECT_TRUE(shell_wildcard("caf?.txt", "caf\xC3\xA9.txt"));
+    EXPECT_FALSE(shell_wildcard("caf?x.txt", "caf\xC3\xA9.txt"));
+    EXPECT_TRUE(shell_wildcard("*\xC3\xB8*", "S\xC3\x98N.TXT"));
+    EXPECT_TRUE(shell_wildcard("[\xC3\xA0-\xC3\xA5]rbol", "\xC3\x81RBOL"));
+    EXPECT_FALSE(shell_wildcard("\xC2\xA5.txt", "\xC3\x98.TXT"));
+}
+
 TEST(ShellSelect, QuestionMarks)
 {
     EXPECT_TRUE(shell_wildcard("l?tter.d??", "LETTER.DOC"));

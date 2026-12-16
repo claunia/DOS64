@@ -24,31 +24,58 @@
 #include <ctype.h>
 #include <string.h>
 
+#include <nls/codepage.h>
 #include <shell/select.h>
 
-static int fold(char c) { return c >= 'a' && c <= 'z' ? c - 'a' + 'A' : (unsigned char)c; }
+/** Decodes the character at @p *text and moves past it; a byte that starts no UTF-8 character is one by itself. */
+static uint32_t next(const char **text)
+{
+    uint32_t c;
+    size_t   used = nls_utf8_decode(*text, 4, &c);
+
+    if(!used)
+    {
+        c    = (unsigned char)**text;
+        used = 1;
+    }
+
+    *text += used;
+
+    return c;
+}
+
+/** A character's upper case, so that names match without regard to case in any script DOS64 knows (D052). */
+static uint32_t fold(uint32_t c) { return nls_unicode_upper(c); }
 
 /** Matches the bracket set at @p pattern (after its [) against @p c; @p end receives what follows the ]. */
-static bool in_set(const char *pattern, char c, const char **end)
+static bool in_set(const char *pattern, uint32_t c, const char **end)
 {
-    bool negate = *pattern == '!';
-    bool found  = false;
+    bool     negate = *pattern == '!';
+    bool     found  = false;
+    uint32_t x      = fold(c);
 
     if(negate) pattern++;
 
-    for(; *pattern && *pattern != ']'; pattern++)
+    while(*pattern && *pattern != ']')
     {
         if(*pattern == '?')
-            found = true;
-        else if(pattern[1] == '-' && pattern[2] && pattern[2] != ']')
         {
-            int low = fold(pattern[0]), high = fold(pattern[2]), x = fold(c);
+            found = true;
+            pattern++;
+            continue;
+        }
+
+        uint32_t low = fold(next(&pattern));
+
+        if(pattern[0] == '-' && pattern[1] && pattern[1] != ']')
+        {
+            pattern++;
+
+            uint32_t high = fold(next(&pattern));
 
             if(x >= low && x <= high) found = true;
-
-            pattern += 2;
         }
-        else if(fold(*pattern) == fold(c))
+        else if(low == x)
             found = true;
     }
 
@@ -72,14 +99,16 @@ static bool match(const char *pattern, const char *name, int depth)
 
                 if(!*pattern) return true;
 
-                for(const char *at = name;; at++)
+                for(const char *at = name;;)
                 {
                     if(match(pattern, at, depth + 1)) return true;
                     if(!*at) return false;
+
+                    next(&at);
                 }
             case '?':
                 // An extra ? matches nothing at the end of a name part.
-                if(*name && *name != '.') name++;
+                if(*name && *name != '.') next(&name);
 
                 pattern++;
                 break;
@@ -96,17 +125,14 @@ static bool match(const char *pattern, const char *name, int depth)
                     break;
                 }
 
-                if(!*name || !in_set(pattern + 1, *name, &end)) return false;
+                if(!*name || !in_set(pattern + 1, next(&name), &end)) return false;
 
                 pattern = end;
-                name++;
                 break;
             }
             default:
-                if(fold(*pattern) != fold(*name)) return false;
+                if(!*name || fold(next(&pattern)) != fold(next(&name))) return false;
 
-                pattern++;
-                name++;
                 break;
         }
     }
