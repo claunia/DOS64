@@ -245,7 +245,7 @@ may be read as a reference for behaviour, switches and messages (decision D032);
 - [ ] `FFIND`, `HEAD`, `TAIL`, `TEE`, `Y`, `LIST`, `TYPE`
 - [ ] `FREE`, `MEMORY`, `TREE`, `TRUENAME`, `VOL`, `VER`, `VERIFY`
 - [x] `GOSUB`, `RETURN`, `GOTO`, `SHIFT`, `REM`, `PAUSE`
-- [ ] `IF`, `IFF`/`ELSEIFF`/`ELSE`/`ENDIFF`, `SWITCH`/`CASE`/`DEFAULT`/`ENDSWITCH`
+- [x] `IF`, `IFF`/`ELSEIFF`/`ELSE`/`ENDIFF`, `SWITCH`/`CASE`/`DEFAULT`/`ENDSWITCH`
 - [ ] `INKEY`, `INPUT`, `KEYBD`, `KEYSTACK`
 - [ ] `HELP`, `HISTORY`, `LOG`, `ON`, `OPTION`, `SETDOS`
 - [ ] `LH`/`LOADHIGH`, `LOADBTM`, `SWAPPING` (accepted; meaningful where possible)

@@ -18,18 +18,20 @@
  */
 /**
  * @file conditional.c
- * @brief COMMAND.COM's conditional commands: IF, IFF, ELSEIFF, ELSE and ENDIFF.
+ * @brief COMMAND.COM's conditional commands: IF, IFF, ELSEIFF, ELSE, ENDIFF, SWITCH, CASE, DEFAULT and ENDSWITCH.
  *
- * IFF blocks nest and may span lines and batch files' lines. While a block's commands are skipped, only IFF,
- * ELSEIFF, ELSE and ENDIFF are looked at, and nothing in the skipped commands is expanded.
+ * IFF and SWITCH blocks nest within each other and may span lines. While a block's commands are skipped, only the
+ * commands of the blocks are looked at, and nothing in the skipped commands is expanded.
  */
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <strings.h>
 
 #include <dos64/dos64.h>
 #include <shell/condition.h>
+#include <shell/eval.h>
 
 #include "command.h"
 
@@ -37,9 +39,11 @@
 
 typedef struct
 {
-    bool outer;   ///< The commands around the block run.
-    bool taken;   ///< A branch of the block ran, or none may.
-    bool active;  ///< The current branch runs.
+    bool  outer;      ///< The commands around the block run.
+    bool  taken;      ///< A branch of the block ran, or none may.
+    bool  active;     ///< The current branch runs.
+    bool  by_switch;  ///< A SWITCH block rather than an IFF block.
+    char *value;      ///< SWITCH's expression.
 } iff_block;
 
 static iff_block blocks[MAX_IFF];
@@ -213,14 +217,31 @@ bool conditional_command(const char *text)
 
     if(*text == '@') text++;
 
-    return is_word(text, "IFF") || is_word(text, "ELSEIFF") || is_word(text, "ELSE") || is_word(text, "ENDIFF");
+    static const char *const words[] = {"IFF", "ELSEIFF", "ELSE", "ENDIFF", "SWITCH", "CASE", "DEFAULT", "ENDSWITCH"};
+
+    for(size_t i = 0; i < sizeof(words) / sizeof(words[0]); i++)
+        if(is_word(text, words[i])) return true;
+
+    return false;
 }
 
 unsigned conditional_depth(void) { return depth; }
 
 void conditional_unwind(unsigned to)
 {
-    if(to < depth) depth = to;
+    while(depth > to) free(blocks[--depth].value);
+}
+
+/** The innermost block, when it is of the kind asked for; otherwise NULL, after saying which command was wrong. */
+static iff_block *innermost(bool by_switch, const char *command)
+{
+    if(!depth || blocks[depth - 1].by_switch != by_switch)
+    {
+        err_print("%s without %s\n", command, by_switch ? "SWITCH" : "IFF");
+        return NULL;
+    }
+
+    return &blocks[depth - 1];
 }
 
 /** Evaluates IFF's or ELSEIFF's condition and THEN, running what follows THEN when the branch is taken. */
@@ -266,20 +287,16 @@ static int cmd_iff(const char *arguments)
 
     bool outer = !conditional_skipping();
 
-    blocks[depth++] = (iff_block){outer, !outer, false};
+    blocks[depth++] = (iff_block){outer, !outer, false, false, NULL};
 
     return branch(arguments, outer);
 }
 
 static int cmd_elseiff(const char *arguments)
 {
-    if(!depth)
-    {
-        err_print("ELSEIFF without IFF\n");
-        return 1;
-    }
+    iff_block *block = innermost(false, "ELSEIFF");
 
-    iff_block *block = &blocks[depth - 1];
+    if(!block) return 1;
 
     if(block->taken)
     {
@@ -292,13 +309,9 @@ static int cmd_elseiff(const char *arguments)
 
 static int cmd_else(const char *arguments)
 {
-    if(!depth)
-    {
-        err_print("ELSE without IFF\n");
-        return 1;
-    }
+    iff_block *block = innermost(false, "ELSE");
 
-    iff_block *block = &blocks[depth - 1];
+    if(!block) return 1;
 
     block->active = block->outer && !block->taken;
     block->taken  = true;
@@ -312,22 +325,110 @@ static int cmd_endiff(const char *arguments)
 {
     (void)arguments;
 
-    if(!depth)
-    {
-        err_print("ENDIFF without IFF\n");
-        return 1;
-    }
+    if(!innermost(false, "ENDIFF")) return 1;
 
     depth--;
 
     return 0;
 }
 
+// ----- SWITCH
+
+static int cmd_switch(const char *arguments)
+{
+    if(depth == MAX_IFF)
+    {
+        err_print("SWITCH nested too deeply\n");
+        return 1;
+    }
+
+    bool outer = !conditional_skipping();
+
+    arguments = skip_blanks(arguments);
+
+    blocks[depth++] = (iff_block){outer, !outer, false, true, strdup(arguments)};
+
+    return 0;
+}
+
+/** Whether @p value matches @p candidate (@p length bytes) as IF's == would. */
+static bool matches(const char *value, const char *candidate, size_t length)
+{
+    size_t value_length = strlen(value);
+
+    if(shell_is_number(value, value_length) && shell_is_number(candidate, length))
+        return shell_number_compare(value, value_length, candidate, length) == 0;
+
+    return value_length == length && !strncasecmp(value, candidate, length);
+}
+
+static int cmd_case(const char *arguments)
+{
+    iff_block *block = innermost(true, "CASE");
+
+    if(!block) return 1;
+
+    block->active = false;
+
+    if(block->taken) return 0;
+
+    // The values, joined by .OR..
+    for(const char *at = skip_blanks(arguments); *at;)
+    {
+        const char *end = at;
+
+        while(*end && strncasecmp(end, ".OR.", 4)) end++;
+
+        const char *last = end;
+
+        while(last > at && (last[-1] == ' ' || last[-1] == '\t')) last--;
+
+        if(block->value && matches(block->value, at, (size_t)(last - at)))
+        {
+            block->active = block->taken = true;
+            break;
+        }
+
+        at = *end ? skip_blanks(end + 4) : end;
+    }
+
+    return 0;
+}
+
+static int cmd_default(const char *arguments)
+{
+    (void)arguments;
+
+    iff_block *block = innermost(true, "DEFAULT");
+
+    if(!block) return 1;
+
+    block->active = block->outer && !block->taken;
+    block->taken  = true;
+
+    return 0;
+}
+
+static int cmd_endswitch(const char *arguments)
+{
+    (void)arguments;
+
+    if(!innermost(true, "ENDSWITCH")) return 1;
+
+    free(blocks[--depth].value);
+
+    return 0;
+}
+
 const builtin conditional_builtins[] = {
-    {   "ELSE",    cmd_else},
-    {"ELSEIFF", cmd_elseiff},
-    { "ENDIFF",  cmd_endiff},
-    {     "IF",      cmd_if},
-    {    "IFF",     cmd_iff},
-    {     NULL,        NULL},
+    {     "CASE",      cmd_case},
+    {  "DEFAULT",   cmd_default},
+    {     "ELSE",      cmd_else},
+    {  "ELSEIFF",   cmd_elseiff},
+    {   "ENDIFF",    cmd_endiff},
+    {"ENDSWITCH", cmd_endswitch},
+    {       "IF",        cmd_if},
+    {      "IFF",       cmd_iff},
+    {   "SWITCH",    cmd_switch},
+    {       NULL,          NULL},
 };
