@@ -31,7 +31,9 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include <dos64/dos64.h>
 #include <shell/parse.h>
+#include <shell/select.h>
 
 #define LINE_MAX_BYTES 4096
 #define PATH_BYTES     260
@@ -118,6 +120,66 @@ unsigned conditional_depth(void);
 void     conditional_unwind(unsigned to);
 
 extern const builtin conditional_builtins[];
+
+// ----- File selection, switches and prompts
+
+/** The switches of a command: their letters, upper case, and the values of /A: and /I. */
+typedef struct
+{
+    char letters[32];
+    char attributes[16];
+    bool has_attributes;
+    char description[128];
+    bool has_description;
+} switches;
+
+/** Splits a command's arguments, taking out its switches. The arguments that are left. */
+int  command_line(const char *arguments, char *storage, size_t size, char **argv, int max, switches *found);
+bool has_switch(const switches *found, char letter);
+
+/** Which files a name selects. */
+typedef struct
+{
+    shell_attributes attributes;  ///< /A:'s selection, when selected.
+    bool             selected;
+    bool             hidden;       ///< Hidden and system files too, without /A:.
+    bool             directories;  ///< Directories too, without /A:.
+    bool             recurse;      ///< /S: in the subdirectories too.
+    bool             contents;     ///< A directory named alone means the files in it.
+} file_selection;
+
+/** Fills in /A:'s selection; false after saying why when it is not valid. */
+bool selection_from_switches(const switches *found, file_selection *selection);
+
+/** Called for each match with its path; false stops. */
+typedef bool (*file_visit)(void *context, const char *path, const dos64_find_data *data);
+
+/** Visits what @p spec selects. How many matched. */
+long files_each(const char *spec, const file_selection *selection, file_visit visit, void *context);
+
+/** Whether the name part of @p spec is wildcards only, such as *.*. */
+bool only_wildcards(const char *spec);
+
+/** Whether @p spec, without wildcards, names a directory. */
+bool names_directory(const char *spec);
+
+/** Asks @p question and waits for one of @p choices (upper case); 0 for Esc or Ctrl-C. */
+char prompt_choice(const char *question, const char *choices);
+
+/** Pauses output by pages: pager_line after each line; false when the user quits. */
+typedef struct
+{
+    bool     enabled;
+    unsigned rows;
+    unsigned lines;
+} pager;
+
+bool     pager_line(pager *p);
+unsigned screen_rows(void);
+
+// ----- File commands
+
+extern const builtin file_builtins[];
 
 // ----- Directories
 

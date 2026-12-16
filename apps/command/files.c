@@ -1,0 +1,347 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * This file is part of DOS64.
+ * Copyright (c) 2026 Natalia Portillo.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+/**
+ * @file files.c
+ * @brief COMMAND.COM's file selection, switches and prompts, shared by the file commands.
+ *
+ * A file name may hold 4DOS wildcards, and may be an include list: names joined by semicolons, where those without a
+ * directory take the first one's. Directories are read whole and their names matched by lib/shell, so long and short
+ * names both match, as in 4DOS. The matches are gathered before they are visited, as the visit may rename or delete
+ * them.
+ */
+
+#include <ctype.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include <dos64/dos64.h>
+#include <shell/select.h>
+
+#include "command.h"
+
+#define MAX_ARGUMENTS 128
+
+// ----- Switches
+
+int command_line(const char *arguments, char *storage, size_t size, char **argv, int max, switches *found)
+{
+    char *all[MAX_ARGUMENTS];
+    int   count = split_arguments(arguments, storage, size, all, MAX_ARGUMENTS, true);
+    int   kept  = 0;
+
+    memset(found, 0, sizeof(*found));
+
+    for(int i = 0; i < count; i++)
+    {
+        const char *s = all[i];
+
+        if(s[0] != '/' || !s[1])
+        {
+            if(kept < max) argv[kept++] = all[i];
+
+            continue;
+        }
+
+        while(*s == '/')
+        {
+            s++;
+
+            // /A: takes the attributes after it; /I takes the text after it.
+            if(toupper((unsigned char)s[0]) == 'A' && s[1] == ':')
+            {
+                const char *end = strchr(s + 2, '/');
+                size_t      n   = end ? (size_t)(end - s - 2) : strlen(s + 2);
+
+                found->has_attributes = true;
+                snprintf(found->attributes, sizeof(found->attributes), "%.*s", (int)n, s + 2);
+                s += 2 + n;
+                continue;
+            }
+
+            if(toupper((unsigned char)s[0]) == 'I')
+            {
+                found->has_description = true;
+                snprintf(found->description, sizeof(found->description), "%s", s + 1);
+                s += strlen(s);
+                continue;
+            }
+
+            for(; *s && *s != '/'; s++)
+            {
+                size_t n = strlen(found->letters);
+
+                if(n + 1 < sizeof(found->letters)) found->letters[n] = (char)toupper((unsigned char)*s);
+            }
+        }
+    }
+
+    return kept;
+}
+
+bool has_switch(const switches *found, char letter) { return strchr(found->letters, letter) != NULL; }
+
+bool selection_from_switches(const switches *found, file_selection *selection)
+{
+    if(!found->has_attributes) return true;
+
+    if(!shell_attribute_select(found->attributes, &selection->attributes))
+    {
+        err_print("Invalid attribute \"%s\"\n", found->attributes);
+        return false;
+    }
+
+    selection->selected = true;
+
+    return true;
+}
+
+// ----- Prompts
+
+char prompt_choice(const char *question, const char *choices)
+{
+    out_print("%s (", question);
+
+    for(const char *c = choices; *c; c++) out_print("%s%c", c == choices ? "" : "/", *c);
+
+    out_print(")? ");
+
+    for(;;)
+    {
+        int key = toupper((int)(dos64_console_read(0) & 0xFF));
+
+        if(key == 0x1B || key == 0x03)
+        {
+            out_print("\n");
+            return 0;
+        }
+
+        if(key && strchr(choices, key))
+        {
+            out_print("%c\n", key);
+            return (char)key;
+        }
+    }
+}
+
+unsigned screen_rows(void)
+{
+    dos64_video_mode mode;
+
+    if(dos64_video_get_mode(&mode) >= 0 && mode.rows) return mode.rows;
+
+    return 25;
+}
+
+bool pager_line(pager *p)
+{
+    if(!p->enabled) return true;
+
+    if(!p->rows) p->rows = screen_rows();
+
+    if(++p->lines < p->rows - 1) return true;
+
+    p->lines = 0;
+    out_print("Press Esc to quit or any other key to continue...");
+
+    int key = (int)(dos64_console_read(0) & 0xFF);
+
+    out_print("\r                                                 \r");
+
+    return key != 0x1B && key != 0x03;
+}
+
+// ----- File selection
+
+typedef struct
+{
+    char           **names;
+    dos64_find_data *data;
+    size_t           count;
+    size_t           capacity;
+} match_list;
+
+static bool add_match(match_list *list, const dos64_find_data *data)
+{
+    if(list->count == list->capacity)
+    {
+        size_t           capacity = list->capacity ? list->capacity * 2 : 64;
+        dos64_find_data *grown    = realloc(list->data, capacity * sizeof(*grown));
+
+        if(!grown) return false;
+
+        list->data     = grown;
+        list->capacity = capacity;
+    }
+
+    list->data[list->count++] = *data;
+
+    return true;
+}
+
+static bool selected(const file_selection *selection, const dos64_find_data *data)
+{
+    uint8_t attributes = data->info.attributes;
+
+    if(selection->selected) return shell_attributes_match(&selection->attributes, attributes);
+
+    if(!selection->hidden && (attributes & (DOS64_ATTR_HIDDEN | DOS64_ATTR_SYSTEM))) return false;
+    if(!selection->directories && (attributes & DOS64_ATTR_DIRECTORY)) return false;
+
+    return true;
+}
+
+static bool is_dots(const char *name) { return !strcmp(name, ".") || !strcmp(name, ".."); }
+
+/** Splits @p spec into its directory, with its last separator, and its name. */
+static void split_path(const char *spec, char *directory, size_t size, const char **name)
+{
+    const char *slash = strrchr(spec, '\\');
+    const char *other = strrchr(spec, '/');
+
+    if(other && (!slash || other > slash)) slash = other;
+
+    if(!slash && isalpha((unsigned char)spec[0]) && spec[1] == ':') slash = spec + 1;
+
+    size_t length = slash ? (size_t)(slash - spec + 1) : 0;
+
+    snprintf(directory, size, "%.*s", (int)length, spec);
+    *name = spec + length;
+}
+
+/** Visits what @p pattern matches in @p directory, and then, with /S, in its subdirectories. */
+static long each_in(const char *directory, const char *pattern, const file_selection *selection, file_visit visit,
+                    void *context, bool *stop, int depth)
+{
+    char            search[PATH_BYTES + 4];
+    dos64_find_data data;
+    match_list      matches = {0}, subdirectories = {0};
+    long            count = 0;
+    unsigned        all   = DOS64_ATTR_HIDDEN | DOS64_ATTR_SYSTEM | DOS64_ATTR_DIRECTORY | DOS64_ATTR_READ_ONLY;
+
+    snprintf(search, sizeof(search), "%s*", directory);
+
+    int64_t handle = dos64_find_first(search, all, &data);
+
+    if(handle >= 0)
+    {
+        do
+        {
+            if(is_dots(data.name)) continue;
+
+            if((shell_wildcard(pattern, data.name) ||
+                (data.short_name[0] && shell_wildcard(pattern, data.short_name))) &&
+               selected(selection, &data))
+                add_match(&matches, &data);
+
+            if(selection->recurse && (data.info.attributes & DOS64_ATTR_DIRECTORY) &&
+               (selection->hidden || selection->selected || !(data.info.attributes & DOS64_ATTR_HIDDEN)))
+                add_match(&subdirectories, &data);
+        } while(dos64_find_next(handle, &data) >= 0);
+
+        dos64_find_close(handle);
+    }
+
+    for(size_t i = 0; i < matches.count && !*stop; i++)
+    {
+        char path[PATH_BYTES];
+
+        snprintf(path, sizeof(path), "%s%s", directory, matches.data[i].name);
+        count++;
+
+        if(!visit(context, path, &matches.data[i])) *stop = true;
+    }
+
+    for(size_t i = 0; i < subdirectories.count && !*stop && depth < 64; i++)
+    {
+        char path[PATH_BYTES];
+
+        snprintf(path, sizeof(path), "%s%s\\", directory, subdirectories.data[i].name);
+        count += each_in(path, pattern, selection, visit, context, stop, depth + 1);
+    }
+
+    free(matches.data);
+    free(subdirectories.data);
+
+    return count;
+}
+
+static bool is_directory(const char *path)
+{
+    int64_t attributes = dos64_get_attributes(path);
+
+    if(attributes >= 0) return attributes & DOS64_ATTR_DIRECTORY;
+
+    size_t length = strlen(path);
+
+    return (length == 2 && path[1] == ':') || (length == 3 && path[1] == ':' && path[2] == '\\') ||
+           !strcmp(path, "\\") || !strcmp(path, ".") || !strcmp(path, "..");
+}
+
+long files_each(const char *spec, const file_selection *selection, file_visit visit, void *context)
+{
+    char first_directory[PATH_BYTES] = "";
+    char list[LINE_MAX_BYTES];
+    long count = 0;
+    bool stop  = false;
+
+    snprintf(list, sizeof(list), "%s", spec);
+
+    // An include list: a;b;c, where names without a directory take the first one's.
+    for(char *part = strtok(list, ";"); part && !stop; part = strtok(NULL, ";"))
+    {
+        char        directory[PATH_BYTES], whole[PATH_BYTES];
+        const char *name;
+
+        split_path(part, directory, sizeof(directory), &name);
+
+        if(!directory[0] && first_directory[0])
+            snprintf(directory, sizeof(directory), "%s", first_directory);
+        else if(!first_directory[0])
+            snprintf(first_directory, sizeof(first_directory), "%s", directory);
+
+        snprintf(whole, sizeof(whole), "%s%s", directory, name);
+
+        // A directory named alone means what is in it.
+        if(selection->contents && !shell_has_wildcards(whole) && is_directory(whole))
+        {
+            size_t length = strlen(whole);
+
+            snprintf(directory, sizeof(directory), "%s%s", whole,
+                     length && whole[length - 1] != '\\' && whole[length - 1] != ':' ? "\\" : "");
+            name = "*";
+        }
+
+        count += each_in(directory, *name ? name : "*", selection, visit, context, &stop, 0);
+    }
+
+    return count;
+}
+
+bool only_wildcards(const char *spec)
+{
+    const char *name = spec, *slash = strrchr(spec, '\\');
+
+    if(slash) name = slash + 1;
+    if(!slash && isalpha((unsigned char)spec[0]) && spec[1] == ':') name = spec + 2;
+
+    return *name && strspn(name, "*?.") == strlen(name) && strpbrk(name, "*?");
+}
+
+bool names_directory(const char *spec) { return !shell_has_wildcards(spec) && is_directory(spec); }

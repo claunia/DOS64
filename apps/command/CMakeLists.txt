@@ -23,9 +23,23 @@ project(command LANGUAGES C)
 
 set(shell_library "${CMAKE_CURRENT_SOURCE_DIR}/../../lib/shell")
 
-add_executable(command batch.c builtins.c conditional.c dirs.c environment.c functions.c main.c output.c run.c
-                       "${shell_library}/src/condition.c" "${shell_library}/src/eval.c" "${shell_library}/src/expand.c"
-                       "${shell_library}/src/parse.c" "${shell_library}/src/redirect.c")
+add_executable(command
+    batch.c
+    builtins.c
+    conditional.c
+    dirs.c
+    environment.c
+    files.c
+    functions.c
+    main.c
+    output.c
+    run.c
+    "${shell_library}/src/condition.c"
+    "${shell_library}/src/eval.c"
+    "${shell_library}/src/expand.c"
+    "${shell_library}/src/parse.c"
+    "${shell_library}/src/redirect.c"
+    "${shell_library}/src/select.c")
 target_include_directories(command PRIVATE "${shell_library}/include" "${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_options(command PRIVATE -Wall -Wextra)
 set_target_properties(command PROPERTIES OUTPUT_NAME COMMAND SUFFIX ".COM" C_STANDARD 17)
