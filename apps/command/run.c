@@ -1,0 +1,521 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * This file is part of DOS64.
+ * Copyright (c) 2026 Natalia Portillo.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+/**
+ * @file run.c
+ * @brief Running lines in COMMAND.COM: the tree, each command, redirection, pipes and finding programs.
+ *
+ * Each command is expanded just before it runs, as 4DOS does, then its redirections are applied around it. Pipes go
+ * through temporary files, as only one program runs at a time: the left side writes one, which the right side reads.
+ */
+
+#include <ctype.h>
+#include <fcntl.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <strings.h>
+#include <unistd.h>
+
+#include <dos64/dos64.h>
+#include <shell/expand.h>
+#include <shell/redirect.h>
+
+#include "command.h"
+
+#define MAX_NODES 256
+
+// ----- Values for variable expansion
+
+static bool copy_value(const char *value, char *out, size_t size)
+{
+    snprintf(out, size, "%s", value);
+    return true;
+}
+
+static bool value_variable(void *context, const char *name, size_t length, char *out, size_t size)
+{
+    (void)context;
+
+    const char *value = env_get(name, length);
+
+    return value && copy_value(value, out, size);
+}
+
+static bool value_internal(void *context, const char *name, size_t length, char *out, size_t size)
+{
+    (void)context;
+
+    char number[16];
+
+    if(length == 1 && name[0] == '?')
+    {
+        snprintf(number, sizeof(number), "%d", shell.exit_code);
+        return copy_value(number, out, size);
+    }
+
+    if(length == 3 && !strncasecmp(name, "cwd", 3))
+    {
+        char cwd[PATH_BYTES];
+
+        return getcwd(cwd, sizeof(cwd)) && copy_value(cwd, out, size);
+    }
+
+    return false;
+}
+
+static const shell_values values = {NULL, value_variable, NULL, NULL, value_internal, NULL};
+
+// ----- Programs
+
+static bool exists(const char *path)
+{
+    long long attributes = dos64_get_attributes(path);
+
+    return attributes >= 0 && !(attributes & DOS64_ATTR_DIRECTORY);
+}
+
+/** Tries @p name, with each executable extension when it has none, in @p directory or as it is. */
+static bool try_in(const char *directory, const char *name, bool has_extension, char *path, size_t size)
+{
+    static const char *const extensions[] = {".COM", ".EXE", ".BTM", ".BAT"};
+
+    for(int i = has_extension ? -1 : 0; i < (has_extension ? 0 : 4); i++)
+    {
+        const char *extension = i < 0 ? "" : extensions[i];
+
+        if(directory)
+        {
+            size_t n = strlen(directory);
+
+            snprintf(path, size, "%s%s%s%s", directory, n && directory[n - 1] != '\\' ? "\\" : "", name, extension);
+        }
+        else
+            snprintf(path, size, "%s%s", name, extension);
+
+        if(exists(path)) return true;
+    }
+
+    return false;
+}
+
+bool find_program(const char *name, char *path, size_t size)
+{
+    const char *last          = strrchr(name, '\\');
+    const char *base          = last ? last + 1 : name;
+    bool        has_extension = strchr(base, '.') != NULL;
+
+    // A name with a path, or found in the current directory.
+    if(try_in(NULL, name, has_extension, path, size)) return true;
+
+    if(last || strchr(name, ':')) return false;
+
+    const char *list = env_get("PATH", 4);
+
+    while(list && *list)
+    {
+        const char *end = strchr(list, ';');
+        size_t      n   = end ? (size_t)(end - list) : strlen(list);
+        char        directory[PATH_BYTES];
+
+        if(n && n < sizeof(directory))
+        {
+            memcpy(directory, list, n);
+            directory[n] = '\0';
+
+            if(try_in(directory, name, has_extension, path, size)) return true;
+        }
+
+        list = end ? end + 1 : NULL;
+    }
+
+    return false;
+}
+
+static int run_program(const char *path, const char *arguments)
+{
+    const char *extension = strrchr(path, '.');
+
+    if(extension && (!strcasecmp(extension, ".BAT") || !strcasecmp(extension, ".BTM")))
+    {
+        err_print("Batch files are not supported yet \"%s\"\n", path);
+        return 1;
+    }
+
+    // DOS programs see their command line with the blank before it.
+    char line[LINE_MAX_BYTES];
+
+    snprintf(line, sizeof(line), "%s%s", *arguments ? " " : "", arguments);
+
+    long long result = dos64_exec(path, line + (*line == ' ' ? 1 : 0), env_block(), 0);
+
+    if(result < 0)
+    {
+        err_print("Cannot run \"%s\" (error %lld)\n", path, -result);
+        return 1;
+    }
+
+    shell.exit_code = (int)(result & 0xFF);
+
+    return shell.exit_code;
+}
+
+// ----- One command
+
+/** Runs a command whose variables are expanded and whose redirections are applied. */
+static int dispatch(char *command)
+{
+    while(*command == ' ' || *command == '\t') command++;
+
+    // A leading @ hides the command in batch files; here it is only passed over.
+    if(*command == '@') command++;
+
+    if(!*command) return 0;
+
+    // The name: up to a blank, or a switch or separator some commands allow straight after it (ECHO., CD\).
+    size_t length = 0;
+
+    while(command[length] && command[length] != ' ' && command[length] != '\t' && command[length] != '/' &&
+          command[length] != '=' && command[length] != ';' && command[length] != ',')
+        length++;
+
+    // D: changes drives.
+    if(length == 2 && command[1] == ':' && isalpha((unsigned char)command[0]))
+    {
+        if(dos64_set_drive(toupper((unsigned char)command[0]) - 'A') < 0 ||
+           dos64_get_drive() != toupper((unsigned char)command[0]) - 'A')
+        {
+            err_print("Invalid drive specification \"%c:\"\n", command[0]);
+            return 1;
+        }
+
+        return 0;
+    }
+
+    // Internal commands, which may be followed by . or \ (ECHO., CD\).
+    size_t name_length = length;
+
+    while(name_length && (command[name_length - 1] == '.' || command[name_length - 1] == '\\')) name_length--;
+
+    const builtin *b = builtin_find(command, name_length);
+
+    if(b)
+    {
+        const char *arguments = command + name_length;
+
+        // The separator after the name goes; what ECHO. means is kept for ECHO.
+        if(*arguments == ' ' || *arguments == '\t') arguments++;
+
+        shell.internal_code = b->run(arguments);
+        return shell.internal_code;
+    }
+
+    char name[PATH_BYTES], path[PATH_BYTES];
+
+    if(length >= sizeof(name))
+    {
+        err_print("Unknown command \"%.*s\"\n", (int)length, command);
+        return 1;
+    }
+
+    memcpy(name, command, length);
+    name[length] = '\0';
+
+    if(!find_program(name, path, sizeof(path)))
+    {
+        err_print("Unknown command \"%s\"\n", name);
+        return 1;
+    }
+
+    const char *arguments = command + length;
+
+    while(*arguments == ' ' || *arguments == '\t') arguments++;
+
+    return run_program(path, arguments);
+}
+
+/** Opens a redirection's file, giving its handle, or -1 after saying why. */
+static int open_target(const char *name, bool append, bool input)
+{
+    int handle = input ? open(name, O_RDONLY) : open(name, O_WRONLY | O_CREAT | (append ? O_APPEND : O_TRUNC), 0666);
+
+    if(handle < 0) err_print("%s \"%s\"\n", input ? "File not found" : "Cannot create", name);
+
+    return handle;
+}
+
+/** Points @p target at @p handle, keeping a copy of what it was in @p *saved. */
+static void redirect_handle(int handle, int target, int *saved)
+{
+    if(*saved < 0) *saved = dup(target);
+
+    dup2(handle, target);
+}
+
+static int run_command(const char *text, size_t length)
+{
+    char expanded[LINE_MAX_BYTES], rest[LINE_MAX_BYTES];
+
+    shell_status status = shell_expand(text, length, &shell.syntax, &values, expanded, sizeof(expanded));
+
+    if(status != SHELL_OK)
+    {
+        err_print(status == SHELL_TOO_COMPLEX ? "Command line too long\n" : "Syntax error\n");
+        return 1;
+    }
+
+    shell_redirection redirection;
+
+    status = shell_redirections(expanded, strlen(expanded), &shell.syntax, rest, sizeof(rest), &redirection);
+
+    if(status != SHELL_OK)
+    {
+        err_print("Syntax error\n");
+        return 1;
+    }
+
+    int saved[3] = {-1, -1, -1}, opened[3] = {-1, -1, -1};
+    int result = 1;
+
+    if(redirection.input[0] && (opened[0] = open_target(redirection.input, false, true)) < 0) goto done;
+    if(redirection.output[0] && (opened[1] = open_target(redirection.output, redirection.append, false)) < 0) goto done;
+    if(redirection.errors[0] && (opened[2] = open_target(redirection.errors, redirection.errors_append, false)) < 0)
+        goto done;
+
+    if(opened[0] >= 0) redirect_handle(opened[0], 0, &saved[0]);
+    if(opened[1] >= 0) redirect_handle(opened[1], 1, &saved[1]);
+    if(opened[1] >= 0 && redirection.errors_too) redirect_handle(opened[1], 2, &saved[2]);
+    if(opened[2] >= 0) redirect_handle(opened[2], 2, &saved[2]);
+
+    result = dispatch(rest);
+
+done:
+    for(int i = 0; i < 3; i++)
+    {
+        if(saved[i] >= 0)
+        {
+            dup2(saved[i], i);
+            close(saved[i]);
+        }
+
+        if(opened[i] >= 0) close(opened[i]);
+    }
+
+    return result;
+}
+
+// ----- The tree
+
+static int run_node(const shell_node *node);
+
+/** A temporary file for a pipe, in TEMP or TMP, or the root of the current drive. */
+static void pipe_file(char *path, size_t size)
+{
+    static unsigned serial;
+    const char     *directory = env_get("TEMP", 4);
+
+    if(!directory) directory = env_get("TMP", 3);
+
+    snprintf(path, size, "%s%sPIPE%04u.TMP", directory ? directory : "\\",
+             directory && directory[strlen(directory) - 1] != '\\' ? "\\" : "", serial++ % 10000);
+}
+
+static int run_pipe(const shell_node *node)
+{
+    char path[PATH_BYTES];
+    int  saved_out = dup(1), saved_err = -1;
+
+    pipe_file(path, sizeof(path));
+
+    int file = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0666);
+
+    if(file < 0)
+    {
+        err_print("Cannot create the pipe \"%s\"\n", path);
+        close(saved_out);
+        return 1;
+    }
+
+    dup2(file, 1);
+
+    if(node->pipe_errors)
+    {
+        saved_err = dup(2);
+        dup2(file, 2);
+    }
+
+    close(file);
+    run_node(node->left);
+
+    dup2(saved_out, 1);
+    close(saved_out);
+
+    if(saved_err >= 0)
+    {
+        dup2(saved_err, 2);
+        close(saved_err);
+    }
+
+    int saved_in = dup(0), input = open(path, O_RDONLY), result = 1;
+
+    if(input >= 0)
+    {
+        dup2(input, 0);
+        close(input);
+        result = run_node(node->right);
+        dup2(saved_in, 0);
+    }
+
+    close(saved_in);
+    unlink(path);
+
+    return result;
+}
+
+static int run_node(const shell_node *node)
+{
+    if(!node || shell.exiting) return 0;
+
+    switch(node->kind)
+    {
+        case SHELL_COMMAND:
+            return run_command(node->text, node->length);
+        case SHELL_SEQUENCE:
+            run_node(node->left);
+            return run_node(node->right);
+        case SHELL_AND:
+        {
+            int code = run_node(node->left);
+
+            return code == 0 ? run_node(node->right) : code;
+        }
+        case SHELL_OR:
+        {
+            int code = run_node(node->left);
+
+            return code != 0 ? run_node(node->right) : code;
+        }
+        case SHELL_PIPE:
+            return run_pipe(node);
+        case SHELL_GROUP:
+        {
+            // What follows the ) redirects the whole group.
+            shell_redirection redirection;
+            char              rest[LINE_MAX_BYTES];
+            int               saved = -1, handle = -1;
+
+            if(node->length &&
+               shell_redirections(node->text, node->length, &shell.syntax, rest, sizeof(rest), &redirection) ==
+                   SHELL_OK &&
+               redirection.output[0] && (handle = open_target(redirection.output, redirection.append, false)) >= 0)
+                redirect_handle(handle, 1, &saved);
+
+            int code = run_node(node->body);
+
+            if(saved >= 0)
+            {
+                dup2(saved, 1);
+                close(saved);
+                close(handle);
+            }
+
+            return code;
+        }
+    }
+
+    return 0;
+}
+
+int run_line(const char *line)
+{
+    shell_node *nodes = malloc(sizeof(shell_node) * MAX_NODES);
+    shell_node *root;
+
+    if(!nodes) return 1;
+
+    shell_status status = shell_parse(line, strlen(line), &shell.syntax, nodes, MAX_NODES, &root);
+    int          code   = 1;
+
+    if(status == SHELL_OK)
+        code = run_node(root);
+    else
+        err_print(status == SHELL_TOO_COMPLEX ? "Command line too complex\n" : "Syntax error\n");
+
+    free(nodes);
+
+    return code;
+}
+
+// ----- The prompt
+
+void show_prompt(void)
+{
+    const char *prompt = env_get("PROMPT", 6);
+    char        cwd[PATH_BYTES];
+
+    if(!prompt) prompt = "$P$G";
+
+    for(const char *p = prompt; *p; p++)
+    {
+        if(*p != '$' || !p[1])
+        {
+            out_write(p, 1);
+            continue;
+        }
+
+        switch(toupper((unsigned char)*++p))
+        {
+            case 'P':
+                if(getcwd(cwd, sizeof(cwd))) out_print("%s", cwd);
+                break;
+            case 'N':
+                out_print("%c", 'A' + (int)dos64_get_drive());
+                break;
+            case 'G':
+                out_write(">", 1);
+                break;
+            case 'L':
+                out_write("<", 1);
+                break;
+            case 'B':
+                out_write("|", 1);
+                break;
+            case 'Q':
+                out_write("=", 1);
+                break;
+            case '$':
+                out_write("$", 1);
+                break;
+            case '_':
+                out_write("\n", 1);
+                break;
+            case 'E':
+                out_write("\x1B", 1);
+                break;
+            case 'H':
+                out_write("\b \b", 3);
+                break;
+            case 'V':
+                out_print("DOS64 %u.%02u", (unsigned)(dos64_version(NULL) >> 8),
+                          (unsigned)(dos64_version(NULL) & 0xFF));
+                break;
+            default:
+                break;
+        }
+    }
+}
