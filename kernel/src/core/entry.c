@@ -128,6 +128,52 @@ static void progress(const dos64_boot_info *info, unsigned step)
     }
 }
 
+/**
+ * Diagnostics on AMD processors: logs the FCH's SMI control and SMI status 4 registers after start-up step @p step
+ * when they changed. The loader leaves EOS set and no SMI pending; by the time the processors are parked, a real
+ * machine had an SMI pending that its firmware never finished. Read through the direct map, which the MTRRs make
+ * uncached there.
+ */
+static void smi_step(const char *step)
+{
+    static bool     amd, checked, zen;
+    static uint32_t last_control, last_status;
+    static uint64_t last_smis;
+    uint32_t        a, b, c, d;
+
+    if(!checked)
+    {
+        cpuid(0, 0, &a, &b, &c, &d);
+        amd     = b == 0x68747541 && d == 0x69746E65 && c == 0x444D4163;  // "AuthenticAMD"
+        checked = true;
+        cpuid(1, 0, &a, &b, &c, &d);
+
+        // Zen (family 17h on): performance counter 0 counts the SMIs received, event 2Bh.
+        if(amd && ((a >> 8) & 0xF) + ((a >> 20) & 0xFF) >= 0x17)
+        {
+            zen = true;
+            wrmsr(0xC0010200, 0);
+            wrmsr(0xC0010201, 0);
+            wrmsr(0xC0010200, 0x2B | 1ULL << 16 | 1ULL << 17 | 1ULL << 22);
+        }
+    }
+
+    if(!amd) return;
+
+    uint32_t control = *(volatile uint32_t *)(DIRECT_MAP_BASE + 0xFED80298);
+    uint32_t status  = *(volatile uint32_t *)(DIRECT_MAP_BASE + 0xFED80290);
+
+    uint64_t smis = zen ? rdmsr(0xC0010201) & 0xFFFFFFFFFFFFULL : 0;
+
+    if(control == last_control && status == last_status && smis == last_smis) return;
+
+    klog("smi", "after %s: SMI control %x, status 4 %x, %llu SMIs received", step, control, status,
+         (unsigned long long)smis);
+    last_control = control;
+    last_status  = status;
+    last_smis    = smis;
+}
+
 __attribute__((ms_abi)) _Noreturn void kernel_entry(dos64_boot_info *info)
 {
     progress(info, 4);
@@ -144,6 +190,8 @@ __attribute__((ms_abi)) _Noreturn void kernel_entry(dos64_boot_info *info)
     klog("kernel", "kernel at %p, %llu KiB, physical %llx", (void *)info->kernel_virtual,
          (unsigned long long)(info->kernel_size / 1024), (unsigned long long)info->kernel_physical);
 
+    smi_step("the kernel's start");
+
     if(framebuffer_init())
     {
         // LOADER.INI's log=screen: the log on the screen, to see how far start-up goes without a serial port.
@@ -155,10 +203,15 @@ __attribute__((ms_abi)) _Noreturn void kernel_entry(dos64_boot_info *info)
         klog("video", "no framebuffer");
 
     gdt_init();
+    smi_step("gdt_init");
     idt_init();
+    smi_step("idt_init");
     fpu_init();
+    smi_step("fpu_init");
     user_init();
+    smi_step("user_init");
     syscall_init();
+    smi_step("syscall_init");
     process_init();
     exec_init();
     modules_init();
@@ -181,16 +234,27 @@ __attribute__((ms_abi)) _Noreturn void kernel_entry(dos64_boot_info *info)
     video_syscalls_init();
     nls_syscalls_init();
     mouse_syscalls_init();
+    smi_step("mouse_syscalls_init");
     pmm_init();
+    smi_step("pmm_init");
     vmm_init();
+    smi_step("vmm_init");
     framebuffer_map_write_combining();
+    smi_step("framebuffer_map_write_combining");
     kheap_init();
+    smi_step("kheap_init");
     callback_init();
+    smi_step("callback_init");
     acpi_init();
+    smi_step("acpi_init");
     irq_init();
+    smi_step("irq_init");
     timer_init();
+    smi_step("timer_init");
     cpu_enable_interrupts();
+    smi_step("cpu_enable_interrupts");
     rtc_init();
+    smi_step("rtc_init");
 
     // Nothing from the firmware's boot services memory is needed any more: the kernel has its own descriptor tables
     // and stacks, and has read the ACPI tables, which live in their own memory.
