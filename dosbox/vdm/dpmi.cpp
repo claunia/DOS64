@@ -142,32 +142,35 @@ struct DosBlock
 
 struct Client
 {
-    bool                                     active = false, big = false, ending = false, vif = true;
-    uint8_t                                  exit_code = 0;
-    bool                                     resident  = false;  ///< INT 31h AX=0C01h: ends as INT 21h AH=31h.
-    uint16_t                                 resident_paragraphs = 0;
-    std::vector<uint32_t>                    shared_handles{};  ///< Indexes of shared blocks, + 1; 0 when freed.
-    std::array<uint8_t, 40>                  service{};         ///< INT 31h AX=0C00h's resident service provider.
-    std::array<unsigned, 2>                  serializations{};  ///< Held exclusive and shared, all blocks together.
-    dos64_dpmi_context                       context{};
-    uint16_t                                 private_segment = 0, real_ss = 0, real_sp = 0;
-    uint16_t                                 host_cs = 0, host_ss = 0;
-    uint16_t                                 real_stack    = 0;  ///< A selector for the real-mode stack in callbacks.
-    bool                                     callback_done = false;
+    bool                    active = false, big = false, ending = false, vif = true;
+    bool                    nested    = false;  ///< Run by another client, whose host area and selectors it shares.
+    uint8_t                 exit_code = 0;
+    bool                    resident  = false;  ///< INT 31h AX=0C01h: ends as INT 21h AH=31h.
+    uint16_t                resident_paragraphs = 0;
+    std::vector<uint32_t>   shared_handles{};  ///< Indexes of shared blocks, + 1; 0 when freed.
+    std::array<uint8_t, 40> service{};         ///< INT 31h AX=0C00h's resident service provider.
+    std::array<unsigned, 2> serializations{};  ///< Held exclusive and shared, all blocks together.
+    dos64_dpmi_context      context{};
+    uint16_t                private_segment = 0, real_ss = 0, real_sp = 0;
+    uint16_t                host_cs = 0, host_ss = 0;
+    uint16_t                real_stack    = 0;  ///< A selector for the real-mode stack in callbacks.
+    bool                    callback_done = false;
     std::array<RealCallback, real_callbacks> callbacks{};
     std::array<uint32_t, 256>                original_vectors{};  ///< Real-mode vectors the host hooked, else 0.
-    unsigned                                 interrupt_depth = 0;
-    void                                    *host_page       = nullptr;
-    void                                    *tables          = nullptr;
-    std::array<uint64_t, DPMI_LDT_ENTRIES>   ldt{};
-    std::bitset<DPMI_LDT_ENTRIES>            used{};
-    std::array<FarPointer, 256>              vectors{};            ///< Protected-mode interrupt handlers.
-    std::array<FarPointer, 32>               exceptions{};         ///< Exception handlers.
-    std::array<FarPointer, 32>               real_exceptions{};    ///< DPMI 1.0's real-mode ones, never raised.
-    std::map<uint16_t, uint16_t>             segment_selectors{};  ///< INT 31h AX=0002h's, which stay.
-    std::map<uint16_t, DosBlock>             dos_blocks{};         ///< By first selector.
-    std::vector<Block>                       blocks{};             ///< Handles are indexes + 1.
-    uint32_t                                 next_linear = memory_linear;
+    std::array<uint32_t, 256>     inherited_vectors{};  ///< Real-mode vectors the clients it runs below hooked.
+    std::bitset<DPMI_LDT_ENTRIES> inherited{};          ///< Selectors of the clients it runs below.
+    unsigned                      interrupt_depth = 0;
+    void                         *host_page       = nullptr;
+    void                         *tables          = nullptr;
+    std::array<uint64_t, DPMI_LDT_ENTRIES> ldt{};
+    std::bitset<DPMI_LDT_ENTRIES>          used{};
+    std::array<FarPointer, 256>            vectors{};            ///< Protected-mode interrupt handlers.
+    std::array<FarPointer, 32>             exceptions{};         ///< Exception handlers.
+    std::array<FarPointer, 32>             real_exceptions{};    ///< DPMI 1.0's real-mode ones, never raised.
+    std::map<uint16_t, uint16_t>           segment_selectors{};  ///< INT 31h AX=0002h's, which stay.
+    std::map<uint16_t, DosBlock>           dos_blocks{};         ///< By first selector.
+    std::vector<Block>                     blocks{};             ///< Handles are indexes + 1.
+    uint32_t                               next_linear = memory_linear;
 };
 
 /**
@@ -182,10 +185,11 @@ struct SharedBlock
     unsigned    uses = 0;
 };
 
-Client                                        client;
-std::vector<SharedBlock>                      shared_blocks{};
-uint32_t                                      next_shared    = shared_linear;
-callback_number_t                             entry_callback = 0, retf_callback = 0, raw_callback = 0;
+Client                   client;
+std::vector<Client>      parents{};  ///< The clients that run the current one, each waiting in its EXEC.
+std::vector<SharedBlock> shared_blocks{};
+uint32_t                 next_shared    = shared_linear;
+callback_number_t        entry_callback = 0, retf_callback = 0, raw_callback = 0;
 std::array<callback_number_t, real_callbacks> callback_numbers{};
 std::array<callback_number_t, 256>            interrupt_callbacks{};  ///< For the vectors reflected up.
 
@@ -1072,6 +1076,9 @@ void memory_functions(uint16_t function)
 void hook_real_mode(uint8_t vector, bool hook)
 {
     uint32_t &original = client.original_vectors[vector];
+
+    // A vector a client this one runs below hooked stays as it is.
+    if(!hook && client.inherited_vectors[vector]) return;
 
     if(hook && !original)
     {
@@ -1996,10 +2003,18 @@ void finish()
     for(unsigned i = 0; i < 256; i++) hook_real_mode(static_cast<uint8_t>(i), false);
 
     for(unsigned i = 1; i < DPMI_LDT_ENTRIES; i++)
-        if(client.used[i]) free_selector(static_cast<uint16_t>(i << 3 | 7));
+        if(client.used[i] && !client.inherited[i]) free_selector(static_cast<uint16_t>(i << 3 | 7));
 
     for(Block &block : client.blocks)
         if(block.memory) free_block(block);
+
+    // The client that ran this one goes on, back from its EXEC; the host's area is its.
+    if(client.nested)
+    {
+        client = parents.back();
+        parents.pop_back();
+        return;
+    }
 
     if(client.host_page) dos64_free(client.host_page);
 
@@ -2139,6 +2154,14 @@ template <unsigned... N>
 constexpr std::array<Bitu (*)(), sizeof...(N)> callback_entries(std::integer_sequence<unsigned, N...>)
 { return {&real_callback_entry<N>...}; }
 
+/** Points every interrupt and exception handler to the host's defaults. */
+void set_default_handlers()
+{
+    for(unsigned i = 0; i < 256; i++) client.vectors[i] = FarPointer{client.host_cs, i};
+    for(unsigned i = 0; i < 32; i++)
+        client.exceptions[i] = client.real_exceptions[i] = FarPointer{client.host_cs, stub_exception};
+}
+
 /** The host's page of HLTs and its selectors, the client's default handlers pointing into it. */
 bool make_host_page()
 {
@@ -2182,24 +2205,42 @@ bool make_host_page()
     set_descriptor(client.host_cs >> 3, dpmi_descriptor_make(host_linear, 0xFFF, true, false));
     set_descriptor(client.host_ss >> 3, dpmi_descriptor_make(host_linear, host_size - 1, false, client.big));
 
-    for(unsigned i = 0; i < 256; i++) client.vectors[i] = FarPointer{client.host_cs, i};
-    for(unsigned i = 0; i < 32; i++)
-        client.exceptions[i] = client.real_exceptions[i] = FarPointer{client.host_cs, stub_exception};
-
+    set_default_handlers();
     return true;
 }
 
 /** INT 2Fh AX=1687h's entry point, called far from real mode: switches the caller to protected mode. */
 Bitu entry()
 {
-    if(client.active)
-    {
-        reg_ax = error_unsupported;
-        SETFLAGBIT(CF, true);
-        return CBRET_NONE;
-    }
+    // A client running another program that is a client too waits in its EXEC: the new one runs on top of it, with
+    // the host's area, the LDT's selectors in use and the real-mode vectors hooked as they are.
+    const bool nested = client.active;
 
-    client                 = Client{};
+    if(nested)
+    {
+        parents.push_back(client);
+
+        const Client &parent = parents.back();
+
+        client                   = Client{};
+        client.nested            = true;
+        client.ldt               = parent.ldt;
+        client.used              = parent.used;
+        client.inherited         = parent.used;
+        client.host_page         = parent.host_page;
+        client.tables            = parent.tables;
+        client.host_cs           = parent.host_cs;
+        client.host_ss           = parent.host_ss;
+        client.real_stack        = parent.real_stack;
+        client.original_vectors  = parent.original_vectors;
+        client.inherited_vectors = parent.original_vectors;
+        client.callbacks         = parent.callbacks;
+        client.next_linear       = parent.next_linear;
+        set_default_handlers();
+    }
+    else
+        client = Client{};
+
     client.active          = true;
     client.big             = reg_ax & 1;
     client.private_segment = SegValue(es);
@@ -2211,7 +2252,7 @@ Bitu entry()
     client.real_ss = SegValue(ss);
     client.real_sp = reg_sp;
 
-    const bool     host    = make_host_page();
+    const bool     host    = nested || make_host_page();
     const uint16_t psp     = dos.psp();
     const uint16_t code    = segment_selector(return_cs, true);
     const uint16_t data    = segment_selector(SegValue(ds), false);
@@ -2223,11 +2264,20 @@ Bitu entry()
     if(!host || !code || !data || !stack || !psp_sel)
     {
         for(unsigned i = 1; i < DPMI_LDT_ENTRIES; i++)
-            if(client.used[i]) free_selector(static_cast<uint16_t>(i << 3 | 7));
+            if(client.used[i] && !client.inherited[i]) free_selector(static_cast<uint16_t>(i << 3 | 7));
 
-        if(client.host_page) dos64_free(client.host_page);
+        if(!nested && client.host_page) dos64_free(client.host_page);
 
-        client = Client{};
+        if(!nested && client.tables) dos64_free(client.tables);
+
+        if(nested)
+        {
+            client = parents.back();
+            parents.pop_back();
+        }
+        else
+            client = Client{};
+
         reg_ax = error_unavailable;
         SETFLAGBIT(CF, true);
         return CBRET_NONE;

@@ -492,8 +492,8 @@ runs full screen.
 - [x] DPMI 1.0 functions the host can give fully: multiple descriptors, extended exception handlers and frame,
       capabilities, linear memory blocks and page attributes, coprocessor status (D100)
 - [x] DPMI 1.0 shared memory (0D00h to 0D03h) and resident service providers (0C00h, 0C01h)
-- [ ] Nested DPMI clients: a DPMI program that runs another, as DJGPP's make runs gcc, each with its own state while
-      the other waits
+- [x] Nested DPMI clients: a DPMI program that runs another, as DJGPP's make runs gcc, each with its own state while
+      the other waits (D102)
 - [x] Video memory for native DPMI clients: the VGA's A0000h to BFFFFh and the linear framebuffer, through the
       emulated CPU, which carries out each instruction that touches them (D101)
 - [x] INT 31h AX=0800h above the first megabyte: the VESA linear framebuffer, at its physical address, through the

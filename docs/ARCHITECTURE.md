@@ -1860,3 +1860,13 @@ the client's own memory to the screen reaches both. Its state is saved and put b
 client that draws a pixel at a time pays a fault for each; one that copies its frame from memory, as most games do,
 pays one a copy. INT 31h AX=0800h gives the linear framebuffer's physical address as its linear one, so that a client
 draws on it as on real hardware.
+
+### D102: A DPMI client that runs another waits below it, sharing the host's area and LDT
+
+2026-12-17. DOS programs that are DPMI clients run others that are too, as DJGPP's make runs gcc, all in one VDM.
+When a program calls the host's entry point while a client runs, the client is waiting in its EXEC: the host keeps
+its state and runs the new client on top of it, with its own interrupt and exception handlers, memory blocks and
+callbacks, but the same host area, the same LDT, whose entries in use stay the waiting client's, and the same
+real-mode vectors hooked. When the new client ends, it frees only its own selectors and blocks and puts back only the
+vectors it hooked, and the waiting client goes on from its EXEC. The kernel keeps one copy of the running client's
+vector registers, so the waiting client's x87 and SSE registers are the new client's when it goes on.
