@@ -136,7 +136,61 @@ Each milestone has a directory in `tests/lemu/`, such as `tests/lemu/m1-boot/`, 
   running.
 - **Performance:** use `debug-profile` to find hot spots and busy-wait loops.
 
-## 3. Before every commit
+## 3. Real hardware
+
+The image for a USB flash drive is the `uefi-debug` image with `log=screen` in `\EFI\DOS64\LOADER.INI` on both
+partitions, an `AUTOEXEC.BAT` that saves the start-up log to `C:\KLOG.TXT` (`COPY KLOG$ C:\KLOG.TXT`), and a test
+plan in `C:\TESTPLAN.TXT`. Start-up problems are found from the log on the screen and in `KLOG.TXT`; addresses it
+reports are looked up in the unstripped `DOS64.SYS` with `llvm-addr2line`.
+
+### Results
+
+**2026-12-17: desktop with an AMD Ryzen (Cezanne, 16 threads) on an ASUS board with AMI firmware.**
+
+- **The machine:**
+  - Hardware:
+    - 64 GiB of RAM;
+    - a 3840x2160 screen;
+    - an AMD 500-series chipset;
+    - two NVMe drives;
+    - three xHCI controllers;
+    - an AMD firmware TPM.
+  - Input: USB only, no PS/2 controller.
+  - Boot: from a USB flash drive.
+- **What works:**
+  - Start-up: to the prompt.
+  - Keyboard: USB, behind a chain of USB 2 hubs (Genesys, AOC).
+  - Mouse: a full speed gaming mouse (258a:1007) whose report descriptor declares 16-bit X and Y.
+  - NVMe: both drives are found and their partition tables read.
+  - `REBOOT` restarts through the ACPI reset register.
+  - `REBOOT /P` switches off through ACPI S5, after `\_PTS(5)`.
+- **Fixed along the way:**
+  - xHCI:
+    - the command abort that wrote the whole 64-bit CRCR;
+    - transfers that timed out and were never cancelled;
+    - report endpoints never restarted after an error;
+    - a mouse that answers only once its device descriptor is read before SET_ADDRESS.
+  - USB hubs: SuperSpeed hub change bits cleared with the USB 2 features.
+  - Console: the log drawn only on the timer tick.
+  - Boot processor and SMIs:
+    - the other processors left in firmware memory (D081);
+    - the APIC base MSR write that cleared the BSP flag, after which the firmware handled no SMI (D083), so ACPI
+      mode, S5 and ResetSystem failed.
+- **Known problems:**
+  - USB devices with problems:
+    - the device on the first xHCI controller's SuperSpeedPlus port does not answer its device descriptor request;
+    - a high-speed HID device (2109:8888) times out its first report transfer.
+  - Drive letters D: and E: are given to GPT partitions of other systems, which DOS64 cannot read.
+  - CMOS lists floppy drives on a machine with no floppy controller.
+- **Not tried yet:**
+  - booting from NVMe;
+  - a second flash drive;
+  - EDIT with the mouse;
+  - low speed devices;
+  - unplugging and plugging devices back in;
+  - a laptop with a PS/2 keyboard inside.
+
+## 4. Before every commit
 
 - The code is formatted with `.clang-format` (`tools/check-format.sh`).
 - The unit tests pass (`ctest --preset host-tests`).

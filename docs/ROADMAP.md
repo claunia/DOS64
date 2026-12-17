@@ -418,7 +418,7 @@ procedure in [FreeDOS-based programs](#freedos-based-programs). This applies to 
       FORMAT CAPACITIES, FORMAT UNIT and VERIFY
 - [x] NVMe driver (D067)
 - [x] Serial port driver with interrupts and buffering for `COMn` (D068)
-- [ ] Test on real hardware with no PS/2 emulation, and record the results in TESTING.md
+- [x] Test on real hardware with no PS/2 emulation, and record the results in TESTING.md
 
 **Exit criteria:** with LEMU set up for USB keyboard, USB mouse and NVMe and no PS/2, the system boots from NVMe and is
 fully usable.
