@@ -18,14 +18,14 @@
  */
 /**
  * @file threads.cpp
- * @brief Checks the SDK's cooperative threads (D084) through the C++ library and the pthread functions.
+ * @brief Checks the SDK's cooperative threads (D084) through the C++ library and C11's thread functions (D111).
  *
  * Built with the SDK, as a user would build it. It reports on AUX: "THREADS.EXE: all passed" or the mask of failed
  * checks, which is also its exit code.
  */
 
-#include <pthread.h>
-#include <unistd.h>
+#include <dos64/dos64.h>
+#include <threads.h>
 #include <atomic>
 #include <cerrno>
 #include <chrono>
@@ -51,7 +51,7 @@ void report(int failed)
     int  n = failed ? std::snprintf(line, sizeof(line), "THREADS.EXE: failed 0x%08x\r\n", failed)
                     : std::snprintf(line, sizeof(line), "THREADS.EXE: all passed\r\n");
 
-    write(AUX, line, static_cast<size_t>(n));
+    dos64_write(AUX, line, static_cast<size_t>(n));
 }
 
 /** A thread runs, and joining it waits for it to end. */
@@ -181,7 +181,7 @@ bool own_errno()
 {
     int other = 0;
 
-    errno = EINVAL;
+    errno = EDOM;
 
     std::thread t(
         [&]
@@ -195,7 +195,7 @@ bool own_errno()
     int mine = errno;
 
     t.join();
-    return mine == EINVAL && other == ERANGE && errno == EINVAL;
+    return mine == EDOM && other == ERANGE && errno == EDOM;
 }
 
 /** An exception thrown and caught in a thread stays in it. */
@@ -220,8 +220,8 @@ bool exception_in_thread()
     return caught;
 }
 
-pthread_key_t key;
-int           destructed;
+tss_t key;
+int   destructed;
 
 /** A thread-specific value is the thread's own, and its destructor runs when the thread ends. */
 bool specific()
@@ -229,23 +229,23 @@ bool specific()
     static int value_of_thread;
     void      *seen_in_thread = nullptr;
 
-    if(pthread_key_create(&key, [](void *) { destructed++; }) != 0) return false;
+    if(tss_create(&key, [](void *) { destructed++; }) != thrd_success) return false;
 
-    pthread_setspecific(key, &destructed);
+    tss_set(key, &destructed);
 
     std::thread t(
         [&]
         {
-            seen_in_thread = pthread_getspecific(key);
-            pthread_setspecific(key, &value_of_thread);
+            seen_in_thread = tss_get(key);
+            tss_set(key, &value_of_thread);
         });
 
     t.join();
 
-    bool ok = !seen_in_thread && pthread_getspecific(key) == &destructed && destructed == 1;
+    bool ok = !seen_in_thread && tss_get(key) == &destructed && destructed == 1;
 
-    pthread_setspecific(key, nullptr);
-    pthread_key_delete(key);
+    tss_set(key, nullptr);
+    tss_delete(key);
     return ok;
 }
 
