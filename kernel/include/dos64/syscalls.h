@@ -251,6 +251,11 @@ extern "C"
  */
 #define DOS64_SYS_MAP_LOW   0x0404
 #define DOS64_SYS_UNMAP_LOW 0x0405  ///< (linear): removes the alias DOS64_SYS_MAP_LOW made there.
+/**
+ * (linear, pages): takes pages out of an alias DOS64_SYS_MAP_LOW made, so that accesses there fault: the VDM leaves
+ * the emulated devices' memory out of what DPMI clients reach directly (D101). They stay out until the alias goes.
+ */
+#define DOS64_SYS_UNMAP_LOW_PAGES 0x0406
 
 #define DOS64_MEMORY_EXECUTE 0x01  ///< Code may run from the block.
 #define DOS64_MEMORY_ZERO    0x02  ///< The block is zeroed.

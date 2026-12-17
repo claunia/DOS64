@@ -106,6 +106,30 @@ static int64_t sys_unmap_low(syscall_frame *frame)
     return SYSCALL_ERROR(DOS64_E_INVALID_BLOCK);
 }
 
+static int64_t sys_unmap_low_pages(syscall_frame *frame)
+{
+    process *p      = process_current();
+    uint64_t linear = SYSCALL_ARG0(frame);
+    uint64_t pages  = SYSCALL_ARG1(frame);
+
+    if(linear % PAGE_SIZE) return SYSCALL_ERROR(DOS64_E_INVALID_PARAMETER);
+
+    // Only within one of the caller's own aliases.
+    for(int i = 0; i < MAX_ALIASES; i++)
+    {
+        const alias *a = &aliases[i];
+
+        if(a->block && p && umem_owner(a->block) == p->id && linear >= a->linear &&
+           pages <= a->pages - (linear - a->linear) / PAGE_SIZE)
+        {
+            vmm_unmap(linear, pages);
+            return 0;
+        }
+    }
+
+    return SYSCALL_ERROR(DOS64_E_INVALID_BLOCK);
+}
+
 void lowmem_release(uint64_t start, uint64_t pages)
 {
     uint64_t end = start + pages * PAGE_SIZE;
@@ -122,4 +146,5 @@ void lowmem_syscalls_init(void)
 {
     syscall_register(DOS64_SYS_MAP_LOW, sys_map_low);
     syscall_register(DOS64_SYS_UNMAP_LOW, sys_unmap_low);
+    syscall_register(DOS64_SYS_UNMAP_LOW_PAGES, sys_unmap_low_pages);
 }

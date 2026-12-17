@@ -31,7 +31,7 @@
 
 #include <stdint.h>
 
-/** Registers DOS64_SYS_MAP_LOW and DOS64_SYS_UNMAP_LOW. */
+/** Registers DOS64_SYS_MAP_LOW, DOS64_SYS_UNMAP_LOW and DOS64_SYS_UNMAP_LOW_PAGES. */
 void lowmem_syscalls_init(void);
 
 /** Removes the aliases of any of the pages from @p start, before they are freed. */
