@@ -32,6 +32,11 @@
 
 #define MSR_APIC_BASE     0x1B
 #define APIC_BASE_ENABLE  (1ULL << 11)
+#define APIC_BASE_X2APIC  (1ULL << 10)
+#define X2APIC_MSR_BASE   0x800  ///< x2APIC MSRs: 800h plus the xAPIC offset divided by 16.
+#define LAPIC_ICR_LOW     0x300
+#define LAPIC_ICR_HIGH    0x310
+#define LAPIC_ICR_PENDING (1U << 12)
 #define LAPIC_ID          0x020
 #define LAPIC_VERSION     0x030
 #define LAPIC_TPR         0x080
@@ -60,9 +65,40 @@ static volatile uint8_t *lapic;
 static ioapic            ioapics[ACPI_MAX_IOAPICS];
 static uint32_t          ioapic_count;
 
-uint32_t lapic_read(uint32_t reg) { return *(volatile uint32_t *)(lapic + reg); }
+/// The firmware left the local APIC in x2APIC mode, where its registers are MSRs; it stays in it (D083).
+static bool x2apic;
 
-void lapic_write(uint32_t reg, uint32_t value) { *(volatile uint32_t *)(lapic + reg) = value; }
+uint32_t lapic_read(uint32_t reg)
+{
+    if(x2apic) return (uint32_t)rdmsr(X2APIC_MSR_BASE + (reg >> 4));
+
+    return *(volatile uint32_t *)(lapic + reg);
+}
+
+void lapic_write(uint32_t reg, uint32_t value)
+{
+    if(x2apic)
+        wrmsr(X2APIC_MSR_BASE + (reg >> 4), value);
+    else
+        *(volatile uint32_t *)(lapic + reg) = value;
+}
+
+uint32_t lapic_id(void) { return x2apic ? lapic_read(LAPIC_ID) : lapic_read(LAPIC_ID) >> 24; }
+
+void lapic_send_ipi(uint32_t command)
+{
+    // In x2APIC mode the command register is one 64-bit MSR, and has no delivery status to wait for.
+    if(x2apic)
+    {
+        wrmsr(X2APIC_MSR_BASE + (LAPIC_ICR_LOW >> 4), command);
+        return;
+    }
+
+    lapic_write(LAPIC_ICR_HIGH, 0);
+    lapic_write(LAPIC_ICR_LOW, command);
+
+    for(int i = 0; i < 100000 && (lapic_read(LAPIC_ICR_LOW) & LAPIC_ICR_PENDING); i++) cpu_pause();
+}
 
 void lapic_end_of_interrupt(void) { lapic_write(LAPIC_EOI, 0); }
 
@@ -107,12 +143,22 @@ bool apic_init(uint8_t spurious_vector)
         return false;
     }
 
-    lapic = vmm_map_device(acpi_info.lapic_address, 4096, VMM_WRITE | VMM_UNCACHED);
+    uint64_t base = rdmsr(MSR_APIC_BASE);
 
-    if(!lapic) return false;
+    // Leaving x2APIC mode for xAPIC mode broke a real AMD machine's firmware: its SMIs stopped being handled, and with
+    // them ACPI mode, S5 and ResetSystem. Linux too stays in x2APIC mode when the firmware enabled it.
+    x2apic = (base & (APIC_BASE_X2APIC | APIC_BASE_ENABLE)) == (APIC_BASE_X2APIC | APIC_BASE_ENABLE);
+    klog("apic", "APIC base MSR %llx", (unsigned long long)base);
 
-    wrmsr(MSR_APIC_BASE, (rdmsr(MSR_APIC_BASE) & ~0xFFFULL) | APIC_BASE_ENABLE |
-                             (acpi_info.lapic_address & ~0xFFFULL & 0xFFFFFFFFFFULL));
+    if(!x2apic)
+    {
+        lapic = vmm_map_device(acpi_info.lapic_address, 4096, VMM_WRITE | VMM_UNCACHED);
+
+        if(!lapic) return false;
+
+        wrmsr(MSR_APIC_BASE, (base & ~0xFFFULL) | (base & 0x100) | APIC_BASE_ENABLE |
+                                 (acpi_info.lapic_address & ~0xFFFULL & 0xFFFFFFFFFFULL));
+    }
     smi_step("the APIC base MSR");
 
     lapic_write(LAPIC_TPR, 0);
@@ -157,7 +203,8 @@ bool apic_init(uint8_t spurious_vector)
         smi_step("masking an I/O APIC");
     }
 
-    klog("apic", "local APIC %u, version %x, enabled", lapic_read(LAPIC_ID) >> 24, lapic_read(LAPIC_VERSION) & 0xFF);
+    klog("apic", "local APIC %u, version %x, enabled in %s mode", lapic_id(), lapic_read(LAPIC_VERSION) & 0xFF,
+         x2apic ? "x2APIC" : "xAPIC");
 
     return ioapic_count > 0;
 }
@@ -173,7 +220,7 @@ bool ioapic_route(uint32_t gsi, uint8_t vector, bool active_low, bool level_trig
     if(delivers_smi(io, input)) return false;
 
     uint32_t low = vector | (active_low ? 1U << 13 : 0) | (level_triggered ? 1U << 15 : 0);
-    uint32_t id  = lapic_read(LAPIC_ID) >> 24;
+    uint32_t id  = lapic_id();
 
     ioapic_write(io, IOAPIC_REDIRECTION + input * 2 + 1, id << 24);
     ioapic_write(io, IOAPIC_REDIRECTION + input * 2, low);

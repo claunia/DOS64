@@ -37,8 +37,15 @@
 /** Enables the local APIC and masks every I/O APIC input. Returns false when there is no usable APIC. */
 bool apic_init(uint8_t spurious_vector);
 
+/** Reads or writes a local APIC register, given by its xAPIC offset: through memory, or its MSR in x2APIC mode. */
 uint32_t lapic_read(uint32_t reg);
 void     lapic_write(uint32_t reg, uint32_t value);
+
+/** This processor's local APIC ID. */
+uint32_t lapic_id(void);
+
+/** Sends an interprocessor interrupt: @p command is the low half of the interrupt command register. */
+void lapic_send_ipi(uint32_t command);
 
 /** Acknowledges the interrupt being handled. */
 void lapic_end_of_interrupt(void);

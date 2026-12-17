@@ -39,13 +39,9 @@
 #include "dev/hpet.h"
 #include "mm/pmm.h"
 
-#define LAPIC_ICR_LOW  0x300
-#define LAPIC_ICR_HIGH 0x310
-
 #define ICR_INIT         (5U << 8)
 #define ICR_STARTUP      (6U << 8)
 #define ICR_ASSERT       (1U << 14)
-#define ICR_PENDING      (1U << 12)
 #define ICR_ALL_BUT_SELF (3U << 18)
 #define COUNTER_OFFSET   0x20
 
@@ -81,13 +77,7 @@ static uint64_t low_page(void)
     return 0;
 }
 
-static void send_ipi(uint32_t command)
-{
-    lapic_write(LAPIC_ICR_HIGH, 0);
-    lapic_write(LAPIC_ICR_LOW, ICR_ALL_BUT_SELF | command);
-
-    for(int i = 0; i < 1000 && (lapic_read(LAPIC_ICR_LOW) & ICR_PENDING); i++) hpet_delay_us(10);
-}
+static void send_ipi(uint32_t command) { lapic_send_ipi(ICR_ALL_BUT_SELF | command); }
 
 void smp_park_others(void)
 {
