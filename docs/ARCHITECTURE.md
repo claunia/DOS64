@@ -1600,9 +1600,17 @@ to the halt. They are started for nothing else: DOS64 stays single processor.
 
 ### D082: The I/O APIC inputs that deliver SMIs are left to the firmware
 
-2026-12-17. The kernel masked and cleared every I/O APIC input at start-up. On a real AMD machine with AMI firmware,
-the firmware then stopped handling System Management Interrupts: the next one, raised during `timer_init`, never
-finished (the FCH's EOS stayed clear with an SMI pending), and every later one returned at once without being handled.
-Switching into ACPI mode, entering S5 and `ResetSystem` all go through SMIs, so the machine could not switch off. As
-Linux does in `clear_IO_APIC_pin`, an input whose delivery mode is SMI is now left as the firmware set it, and is
-never routed to or masked for a device. Parking the other processors (D081) is still needed, but was not enough.
+2026-12-17. The kernel masked and cleared every I/O APIC input at start-up. Firmware may set an input to deliver a
+System Management Interrupt for its own use, and overwriting it can stop the firmware from handling that SMI source.
+As Linux does in `clear_IO_APIC_pin`, an input whose delivery mode is SMI is now left as the firmware set it, and is
+never routed to or masked for a device. It was found while looking for why a real AMD machine stopped handling SMIs,
+which turned out to have another cause (D083); that machine has no such input.
+
+### D083: The local APIC stays in x2APIC mode when the firmware enabled it
+
+2026-12-17. The kernel always switched the local APIC to xAPIC mode, clearing the x2APIC bit of the APIC base MSR. On a
+real AMD machine with AMI firmware, the first System Management Interrupt after that write never finished and none was
+handled again, which broke switching into ACPI mode, S5 and `ResetSystem`: the firmware's SMM code expects the mode it
+set. As Linux does, the kernel now keeps x2APIC mode when it finds it enabled, and reaches the local APIC through its
+MSRs (800h plus the xAPIC offset divided by 16): the ID is the whole 32-bit register and the interrupt command register
+one 64-bit MSR. xAPIC mode, through memory, is used only when the firmware left it so.
