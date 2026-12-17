@@ -45,6 +45,7 @@ typedef struct
 static mouse_state       state;
 static device            devices[MOUSE_DEVICES];
 static bool              enabled = true;
+static bool              ready;       ///< mouse_init has given the state its screen: reports before it are dropped.
 static volatile uint32_t conditions;  ///< Raised since mouse_take_conditions().
 static volatile int32_t  wheel;       ///< Steps since mouse_take_conditions().
 static uint64_t          last_report;
@@ -167,7 +168,8 @@ static void report(int device, bool absolute, int32_t dx, int32_t dy, uint32_t x
     for(int i = 0; i < MOUSE_DEVICES; i++)
         if(devices[i].present) down |= devices[i].down;
 
-    if(enabled)
+    // A USB mouse can report while the kernel starts, before the state knows the screen it divides by.
+    if(enabled && ready)
     {
         follow_mode();
 
@@ -284,6 +286,7 @@ bool mouse_init(void)
     follow_mode();
     virtual_screen(&w, &h, &sx, &sy);
     mouse_state_init(&state, w, h, sx, sy);
+    ready = true;
 
     return ps2mouse_init();
 }
