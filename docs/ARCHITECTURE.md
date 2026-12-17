@@ -404,7 +404,7 @@ program built from DOSBox Staging.
    the results are copied back. Long mode has no V86 mode, so emulation is the only way to run real-mode code.
 5. Hardware interrupts and exceptions are delivered to the client's handlers as the DPMI specification requires.
 
-The target is DPMI 0.9 first, then 1.0, plus XMS and VCPI where extenders need them. Programs that misbehave under the
+The host gives DPMI 1.0 (D107), plus XMS and VCPI where extenders need them. Programs that misbehave under the
 native host run fully inside the emulator instead: `[dpmi] host = off` in their own settings
 (`\DOS64\VDM\PROGRAMS\NAME.INI` or `NAME.VDM`), or in `\DOS64\VDM\VDM.INI` for every program, hides the host, and
 the program enters protected mode its own way, in the emulated CPU. While the host is on, real mode looks like V86
@@ -1833,14 +1833,14 @@ TSR hooks do not run on top of a client.
 
 ### D100: The DPMI host reports version 0.90 and gives the DPMI 1.0 functions it can
 
-2026-12-17. DPMI 1.0 also asks for shared memory, resident service providers, and device and conventional memory
-mapping, which the host does not have yet. A client that sees 1.0 may count on any of them, so the host reports 0.90,
-as CWSDPMI and Windows' host do, and gives the DPMI 1.0 functions it can carry out fully, for the clients that try
-them regardless: multiple descriptors (000Eh, 000Fh), the extended exception handlers (0210h to 0213h) with DPMI
-1.0's expanded frame, capabilities (0401h: demand zero-fill, as blocks are zeroed DOS64 memory), linear memory blocks
-at a chosen address, resized with the client's descriptors following (0504h, 0505h, 050Ah), page attributes (0506h,
-0507h: every page committed and writable), and the coprocessor's status (0E00h, 0E01h). Every exception handler gets
-both frames, DPMI 0.9's and 1.0's 20h above it, and may return from either. Real-mode exceptions never reach the
+2026-12-17. Superseded by D107. DPMI 1.0 also asks for shared memory, resident service providers, and device and
+conventional memory mapping, which the host does not have yet. A client that sees 1.0 may count on any of them, so the
+host reports 0.90, as CWSDPMI and Windows' host do, and gives the DPMI 1.0 functions it can carry out fully, for the
+clients that try them regardless: multiple descriptors (000Eh, 000Fh), the extended exception handlers (0210h to 0213h)
+with DPMI 1.0's expanded frame, capabilities (0401h: demand zero-fill, as blocks are zeroed DOS64 memory), linear memory
+blocks at a chosen address, resized with the client's descriptors following (0504h, 0505h, 050Ah), page attributes
+(0506h, 0507h: every page committed and writable), and the coprocessor's status (0E00h, 0E01h). Every exception handler
+gets both frames, DPMI 0.9's and 1.0's 20h above it, and may return from either. Real-mode exceptions never reach the
 client: real mode is emulated, and the emulated CPU handles its own.
 
 Shared memory is the VDM's: named blocks shown at the same linear address, from E0000000h up, for every client that
@@ -1912,3 +1912,13 @@ failed with a general protection fault as soon as WCL386 ran the compiler. DOS64
 client's DS, ES, FS and GS may hold it, and the VDM's host gives the emulated CPU the same descriptor when it carries
 out a client's instructions. Linear 400h is the VDM's guest RAM while a client runs (D098), as in real mode; to a
 native program the selector reaches nothing.
+
+### D107: The DPMI host reports version 1.0
+
+2026-12-17. With shared memory, resident service providers and memory information (050Bh) in place, the host gives
+every function of DPMI 1.0 and reports version 1.00 in INT 2Fh AX=1687h and INT 31h AX=0400h. Where the
+specification lets a host decline, it does, and says so: device and conventional memory mapping (0508h, 0509h) are
+absent, as 0401h's capabilities show; no debug watchpoint can be set (0B00h fails with 8016h, and 0B01h to 0B03h
+find no handle); and there is no vendor API for 0A00h. 0400h's flags describe a 32-bit host without virtual memory
+that reflects interrupts in V86 mode, as real mode looks to its clients (D105). Every test matrix program and the
+DPMI test programs run as before.

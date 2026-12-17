@@ -65,7 +65,7 @@
 
 namespace
 {
-constexpr uint16_t version          = 0x005A;  // DPMI 0.90.
+constexpr uint16_t version          = 0x0100;  // DPMI 1.00 (D107).
 constexpr uint16_t private_paras    = 0x100;   // 4 KiB in real mode: the exit stub, then the reflection stack.
 constexpr uint16_t reflection_stack = 0x1000;  // Its top, in the private area.
 constexpr uint32_t slice_ms         = 20;
@@ -1403,7 +1403,7 @@ void int31()
             break;
         case 0x0400:  // Get version.
             set16(c.eax, version);
-            set16(c.ebx, 0x0005);                 // A 32-bit host; reflection in real mode, not V86; no virtual memory.
+            set16(c.ebx, 0x0001);                 // 32-bit; reflection in V86 mode, as it looks (D105); no paging.
             c.ecx = (c.ecx & 0xFFFFFF00) | 0x04;  // A 486 at least.
             set16(c.edx, 0x0870);                 // The PICs' bases: 08h and 70h.
             break;

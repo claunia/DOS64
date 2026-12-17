@@ -18,7 +18,7 @@
  */
 /**
  * @file dpmi10.S
- * @brief A 32-bit DPMI client that uses the DPMI 1.0 services the host offers: capabilities, multiple
+ * @brief A 32-bit DPMI client that uses the DPMI 1.0 services the host offers: the version, capabilities, multiple
  * descriptors, linear memory blocks at an address of its choosing, their size and memory information, resized with
  * its descriptors following, page attributes, an exception handler returning from DPMI 1.0's expanded frame, the
  * coprocessor's status, shared memory and its serialization, a resident service provider, the VESA linear framebuffer
@@ -26,8 +26,8 @@
  *
  * Exit codes: 42 passed; 1 no host; 2 no switch; 4 descriptors; 5 capabilities; 6 multiple descriptors; 7 linear
  * blocks; 8 block size and base; 9 page attributes; 10 resize; 11 expanded exception frame; 12 coprocessor; 13 shared
- * memory; 14 serialization; 15 resident service provider; 16 the linear framebuffer; 17 XMS memory; 19 memory
- * information.
+ * memory; 14 serialization; 15 resident service provider; 16 the linear framebuffer; 17 XMS memory; 18 a version other
+ * than 1.0; 19 memory information.
  */
 
     .code16
@@ -43,6 +43,8 @@ _start:
     int $0x2F
     test %ax, %ax
     jnz no_host
+    cmp $0x0100, %dx
+    jne bad_version
     mov %di, entry
     mov %es, entry + 2
     mov %si, %bx
@@ -110,6 +112,9 @@ no_switch:
 bad_descriptors:
     mov $0x4C04, %ax
     int $0x21
+bad_version:
+    mov $0x4C12, %ax
+    int $0x21
 
     .code32
 protected32:
@@ -118,6 +123,14 @@ protected32:
     mov %ax, %es
     mov %ax, %ss
     movzwl %sp, %esp
+
+    // Version 1.0 in INT 31h too, and a 32-bit host.
+    mov $0x0400, %ax
+    int $0x31
+    cmp $0x0100, %ax
+    jne bad_version32
+    test $1, %bl
+    jz bad_version32
 
     // Capabilities: version 1.0, named DOS64.
     mov $0x0401, %ax
@@ -509,6 +522,9 @@ handler_divide:
     pop %ds
     lretl
 
+bad_version32:
+    mov $0x4C12, %ax
+    int $0x21
 bad_information:
     mov $0x4C13, %ax
     int $0x21

@@ -70,7 +70,7 @@ _start:
 
     mov $0x0400, %ax
     int $0x31
-    cmp $0x005A, %ax
+    cmp $0x0100, %ax
     jne not_client
 
     mov $passed, %dx
