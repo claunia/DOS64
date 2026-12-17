@@ -190,6 +190,10 @@ extern "C"
     int64_t        dos64_resize(void *block, size_t bytes);
     /** The size of a block, or with NULL the largest free block. */
     int64_t        dos64_query(void *block);
+    /** Shows a whole block of the program's own also at @p linear, below 4 GiB, for DOS programs. */
+    int64_t        dos64_map_low(void *block, uint64_t linear);
+    /** Removes the alias dos64_map_low made at @p linear. */
+    int64_t        dos64_unmap_low(uint64_t linear);
     /** Local date and time. */
     int64_t        dos64_get_time(dos64_time *time);
     /** Sets the date and time. */

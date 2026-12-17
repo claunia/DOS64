@@ -185,6 +185,11 @@ int64_t dos64_resize(void *block, size_t bytes)
 
 int64_t dos64_query(void *block) { return dos64_syscall(DOS64_SYS_QUERY, (uint64_t)(block), 0, 0, 0, 0, 0); }
 
+int64_t dos64_map_low(void *block, uint64_t linear)
+{ return dos64_syscall(DOS64_SYS_MAP_LOW, (uint64_t)(block), linear, 0, 0, 0, 0); }
+
+int64_t dos64_unmap_low(uint64_t linear) { return dos64_syscall(DOS64_SYS_UNMAP_LOW, linear, 0, 0, 0, 0, 0); }
+
 int64_t dos64_get_time(dos64_time *time) { return dos64_syscall(DOS64_SYS_GET_TIME, (uint64_t)(time), 0, 0, 0, 0, 0); }
 
 int64_t dos64_set_time(const dos64_time *time)
