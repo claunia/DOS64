@@ -430,7 +430,7 @@ fully usable.
 ## M12. VDM: DOSBox Staging integration
 
 - [x] Add DOSBox Staging as `third_party/dosbox-staging`; document the pinned revision
-- [ ] SDK: `<sys/types.h>` installs every type header it includes (LLVM libc leaves out three pthread types)
+- [x] SDK: `<sys/types.h>` installs every type header it includes (LLVM libc leaves out three pthread types)
 - [ ] SDK: cooperative threads inside a program, a pthread subset (threads, mutexes, condition variables, once, keys,
       sleeping and yielding), and libc++ built with threads on it
 - [ ] SDK: libc++ `<filesystem>` and `<fstream>`, with the POSIX functions they need
