@@ -30,22 +30,25 @@ typedef void (*dos64_tls_callback)(void *module, unsigned reason,
                                    void *reserved);
 typedef void (*dos64_constructor)(void);
 
+// None of these is inline: an inline variable's section is a COMDAT, which the
+// linker's --gc-sections drops when nothing refers to it, as nothing refers to
+// the program header or to the end of the TLS callbacks.
 [[gnu::section(".dos64"),
-  gnu::used]] inline const dos64_program_header __dos64_program_header = {
+  gnu::used]] static const dos64_program_header __dos64_program_header = {
     {'D', 'O', 'S', '6', '4', 'E', 'X', 'E'},
     DOS64_ABI_MAJOR,
     DOS64_ABI_MINOR,
     0,
     {0, 0}};
 
-[[gnu::section(".tls"), gnu::used]] inline char _tls_start = 0;
-[[gnu::section(".tls$ZZZ"), gnu::used]] inline char _tls_end = 0;
-[[gnu::section(".CRT$XLA"), gnu::used]] inline const dos64_tls_callback __xl_a =
+[[gnu::section(".tls"), gnu::used]] static char _tls_start = 0;
+[[gnu::section(".tls$ZZZ"), gnu::used]] static char _tls_end = 0;
+[[gnu::section(".CRT$XLA"), gnu::used]] static const dos64_tls_callback __xl_a =
     nullptr;
-[[gnu::section(".CRT$XLZ"), gnu::used]] inline const dos64_tls_callback __xl_z =
+[[gnu::section(".CRT$XLZ"), gnu::used]] static const dos64_tls_callback __xl_z =
     nullptr;
 
-inline unsigned _tls_index = 0;
+unsigned _tls_index = 0;
 
 struct dos64_tls_directory {
   unsigned long long start, end, index, callbacks;
@@ -54,7 +57,7 @@ struct dos64_tls_directory {
 
 // The linker makes this the image's TLS directory because of its name.
 [[gnu::section(".rdata$T"),
-  gnu::used]] inline const dos64_tls_directory _tls_used = {
+  gnu::used]] extern const dos64_tls_directory _tls_used = {
     reinterpret_cast<unsigned long long>(&_tls_start),
     reinterpret_cast<unsigned long long>(&_tls_end),
     reinterpret_cast<unsigned long long>(&_tls_index),
