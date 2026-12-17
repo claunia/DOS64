@@ -470,13 +470,6 @@ int64_t VDM_NativeHandle(const DOS_File &file)
 bool VDM_IsDos64Drive(uint8_t drive)
 { return drive < Drives.size() && dynamic_cast<const Dos64Drive *>(Drives.at(drive).get()) != nullptr; }
 
-std::string VDM_CurrentDriveCommand()
-{
-    const int64_t drive = dos64_syscall(DOS64_SYS_GET_DRIVE, 0, 0, 0, 0, 0, 0);
-
-    return {static_cast<char>('A' + (drive >= 0 && drive < 25 ? drive : 2)), ':'};
-}
-
 /** A drive's current directory as DOSBox keeps it: 8.3 names, without the drive and the first backslash. */
 static void follow_directory(DOS_Drive &drive, char letter)
 {

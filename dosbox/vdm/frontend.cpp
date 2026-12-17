@@ -32,6 +32,7 @@
 #include "gui/render/render.h"
 #include "gui/titlebar.h"
 #include "input.h"
+#include "launch.h"
 #include "libs/loguru/loguru.hpp"
 #include "text.h"
 
@@ -64,10 +65,12 @@ void GFX_InitAndStartGui()
     VDM_InputStart();
 }
 
+// Called once DOSBox has shut down, when the program ended normally.
 void GFX_Destroy()
 {
     VDM_TextStop();
     VDM_InputStop();
+    VDM_End();
 }
 
 void GFX_Quit() {}

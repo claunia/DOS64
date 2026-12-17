@@ -1,0 +1,79 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * This file is part of DOS64.
+ * Copyright (c) 2026 Natalia Portillo.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+/**
+ * @file launch.cpp
+ * @brief The program the VDM runs, started as DOS64 started the VDM.
+ *
+ * DOS64 starts the VDM with the DOS program's path and its command line after it. DOSBox's autoexec (patch 0010)
+ * asks for the commands that start it: DOS64's environment, its current drive, whose directory the drives already
+ * follow (drive.cpp), and the program with its command line exactly as it was given. When DOSBox ends, the VDM ends
+ * with the program's return code, which DOS64 gives the program that started it.
+ */
+
+#include "launch.h"
+
+#include "dos/dos.h"
+#include "misc/unicode.h"
+
+#include <dos64/dos64.h>
+
+#include <cstdlib>
+#include <cstring>
+
+std::vector<std::string> VDM_StartCommands(const std::string &program, bool batch_file)
+{
+    const dos64_pib         *pib = dos64_get_pib();
+    std::vector<std::string> lines;
+
+    // The environment, but COMSPEC: the shell inside the VDM is DOSBox's.
+    for(const char *entry = pib->environment; entry && *entry; entry += std::strlen(entry) + 1)
+    {
+        if(strncasecmp(entry, "COMSPEC=", 8) == 0) continue;
+
+        // The autoexec is a batch file: a % stays itself only doubled.
+        std::string line = "SET ";
+
+        for(const char *c = entry; *c; c++) line += *c == '%' ? std::string("%%") : std::string(1, *c);
+
+        lines.push_back(utf8_to_dos(line, DosStringConvertMode::NoSpecialCharacters, UnicodeFallback::Simple));
+    }
+
+    const int64_t drive = dos64_syscall(DOS64_SYS_GET_DRIVE, 0, 0, 0, 0, 0, 0);
+
+    lines.push_back({static_cast<char>('A' + (drive >= 0 && drive < 25 ? drive : 2)), ':'});
+
+    // The command line after the program's path, as it was given: the VDM's own after its first word.
+    const char *tail = pib->command_line ? pib->command_line : "";
+
+    while(*tail == ' ' || *tail == '\t') tail++;
+
+    if(*tail == '"')
+    {
+        tail = std::strchr(tail + 1, '"');
+        tail = tail ? tail + 1 : "";
+    }
+    else
+        while(*tail && *tail != ' ' && *tail != '\t') tail++;
+
+    lines.push_back((batch_file ? "CALL " : "") + program +
+                    utf8_to_dos(tail, DosStringConvertMode::NoSpecialCharacters, UnicodeFallback::Simple));
+    return lines;
+}
+
+void VDM_End() { std::exit(dos.return_code); }
