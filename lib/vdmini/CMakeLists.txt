@@ -19,5 +19,5 @@
 # lib/vdmini: VDM.INI's memory settings and the command lines of HIMEM, EMM386 and DPMS. The programs compile its
 # source; the host builds it for the tests.
 
-add_library(dos64_vdmini STATIC src/vdmini.c)
+add_library(dos64_vdmini STATIC src/file.c src/vdmini.c)
 target_include_directories(dos64_vdmini PUBLIC include)

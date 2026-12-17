@@ -109,6 +109,26 @@ extern "C"
     size_t vdmini_apply(const char *text, size_t length, const vdmini_changes *changes, char *out, char *scratch,
                         size_t size);
 
+    /**
+     * VDM.INI's path, in @p path (@p size bytes): in the VDM directory beside the program, whose path is @p program, or
+     * else in \DOS64\VDM on the drive of @p comspec, or C:.
+     */
+    void vdmini_path(const char *program, const char *comspec, char *path, size_t size);
+
+    /** How vdmini_update went. */
+    typedef enum vdmini_file
+    {
+        VDMINI_FILE_OK,
+        VDMINI_FILE_UNREADABLE,  ///< VDM.INI could not be read, or is too big.
+        VDMINI_FILE_UNWRITABLE,  ///< VDM.INI could not be written: it is as it was, or was not there.
+    } vdmini_file;
+
+    /**
+     * Reads VDM.INI at @p path, makes @p changes, and writes it back when they change it. @p state gets the settings as
+     * they are after. A missing file is an empty one.
+     */
+    vdmini_file vdmini_update(const char *path, const vdmini_changes *changes, vdmini_state *state);
+
 #ifdef __cplusplus
 }
 #endif

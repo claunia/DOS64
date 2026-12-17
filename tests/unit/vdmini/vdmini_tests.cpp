@@ -21,6 +21,7 @@
  * @brief Unit tests for VDM.INI's memory settings and HIMEM's, EMM386's and DPMS's command lines.
  */
 
+#include <cstdio>
 #include <string>
 
 #include <gtest/gtest.h>
@@ -249,4 +250,52 @@ TEST(VdmIni, ApplyWritesEveryChange)
 
     ASSERT_EQ(vdmini_himem("/OFF", &c, bad, sizeof(bad)), VDMINI_RUN);
     EXPECT_EQ(apply_changes("[dos]\nxms = on\n", c), "[dos]\nxms = off\n");
+}
+
+TEST(VdmIni, PathIsBesideTheProgram)
+{
+    char path[128];
+
+    vdmini_path("C:\\DOS64\\EMM386.EXE", "D:\\COMMAND.COM", path, sizeof(path));
+    EXPECT_STREQ(path, "C:\\DOS64\\VDM\\VDM.INI");
+    vdmini_path("EMM386", "d:\\COMMAND.COM", path, sizeof(path));
+    EXPECT_STREQ(path, "D:\\DOS64\\VDM\\VDM.INI");
+    vdmini_path("EMM386", nullptr, path, sizeof(path));
+    EXPECT_STREQ(path, "C:\\DOS64\\VDM\\VDM.INI");
+}
+
+TEST(VdmIni, UpdateChangesTheFile)
+{
+    const std::string path = ::testing::TempDir() + "vdmini_update.ini";
+    vdmini_changes    c;
+    vdmini_state      s;
+    char              bad[32];
+
+    std::remove(path.c_str());
+
+    // No file: the defaults, and nothing written when nothing changes.
+    ASSERT_EQ(vdmini_emm386("", &c, bad, sizeof(bad)), VDMINI_RUN);
+    ASSERT_EQ(vdmini_update(path.c_str(), &c, &s), VDMINI_FILE_OK);
+    EXPECT_TRUE(s.ems);
+    EXPECT_EQ(std::fopen(path.c_str(), "rb"), nullptr);
+
+    ASSERT_EQ(vdmini_dpms("OFF", &c, bad, sizeof(bad)), VDMINI_RUN);
+    ASSERT_EQ(vdmini_update(path.c_str(), &c, &s), VDMINI_FILE_OK);
+    EXPECT_FALSE(s.dpmi_host);
+
+    ASSERT_EQ(vdmini_emm386("NOEMS", &c, bad, sizeof(bad)), VDMINI_RUN);
+    ASSERT_EQ(vdmini_update(path.c_str(), &c, &s), VDMINI_FILE_OK);
+    EXPECT_FALSE(s.ems);
+    EXPECT_FALSE(s.dpmi_host);
+
+    FILE *file = std::fopen(path.c_str(), "rb");
+
+    ASSERT_NE(file, nullptr);
+
+    char   text[256];
+    size_t length = std::fread(text, 1, sizeof(text), file);
+
+    std::fclose(file);
+    std::remove(path.c_str());
+    EXPECT_EQ(std::string(text, length), "[dpmi]\nhost = off\n\n[dos]\numb = on\nems = off");
 }
