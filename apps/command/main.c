@@ -116,11 +116,19 @@ static void run_autoexec(bool skip, bool step)
 static void interactive(void)
 {
     char line[LINE_MAX_BYTES];
+    bool announced = false;
 
     while(!shell.exiting)
     {
         show_prompt();
         shell.interrupted = false;
+
+        // Test scenarios wait for this line on the kernel log's serial port (docs/TESTING.md).
+        if(!announced)
+        {
+            dos64_log("shell", "DOS64: shell ready");
+            announced = true;
+        }
 
         if(!read_command_line(line, sizeof(line))) continue;
 
