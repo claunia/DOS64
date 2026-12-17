@@ -25,3 +25,17 @@ foreach(function stat lstat fstat mkdir chmod fchmod)
       libc.src.errno.errno
   )
 endforeach()
+
+add_entrypoint_object(
+  futimens
+  SRCS
+    futimens.cpp
+  HDRS
+    ../futimens.h
+  DEPENDS
+    libc.hdr.types.struct_timespec
+    libc.include.sys_stat
+    libc.src.__support.common
+    libc.src.__support.OSUtil.osutil
+    libc.src.errno.errno
+)

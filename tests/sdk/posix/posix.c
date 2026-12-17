@@ -19,7 +19,8 @@
 /**
  * @file posix.c
  * @brief Checks the SDK's POSIX functions: files through descriptors, stat, directories and their streams, the
- * working directory, the environment, and the POSIX shim's glob(), fnmatch(), mmap() and dlopen().
+ * working directory, file times, the environment, random bytes, and the POSIX shim's glob(), fnmatch(), mmap() and
+ * dlopen().
  *
  * Built with the SDK, as a user would build it. It works in C:\\TESTS\\POSIXDIR and reports on AUX: "POSIX.EXE: all
  * passed" or the mask of failed checks, which is also its exit code.
@@ -142,6 +143,30 @@ int main(void)
 
         if(((int (*)(void))memory)() != 42 || munmap(memory, 4096) != 0) failed |= 1 << 18;
     }
+
+    // futimens() sets an open file's modification time, which closing it after a write keeps: 1995-06-15 12:00.
+    struct timespec when[2] = {
+        {803217600, 0},
+        {803217600, 0}
+    };
+
+    fd = open("C:\\TESTS\\TIMES.TXT", O_RDWR | O_CREAT | O_TRUNC, 0644);
+
+    if(fd < 0 || write(fd, "x", 1) != 1 || futimens(fd, when) != 0 || write(fd, "y", 1) != 1 || close(fd) != 0 ||
+       stat("C:\\TESTS\\TIMES.TXT", &st) != 0 || st.st_mtim.tv_sec != 803217600 || unlink("C:\\TESTS\\TIMES.TXT") != 0)
+        failed |= 1 << 21;
+
+    // Random bytes: getentropy() and the RANDOM$ device give different ones each time, and take writes.
+    unsigned char first[32] = {0}, second[32] = {0};
+    FILE         *random = fopen("RANDOM$", "rb+");
+
+    if(getentropy(first, sizeof(first)) != 0 || getentropy(second, sizeof(second)) != 0 ||
+       !memcmp(first, second, sizeof(first)) || getentropy(first, 257) == 0 || !random ||
+       fread(first, 1, sizeof(first), random) != sizeof(first) || !memcmp(first, second, sizeof(first)) ||
+       fwrite(second, 1, sizeof(second), random) != sizeof(second))
+        failed |= 1 << 20;
+
+    if(random) fclose(random);
 
     // Libraries cannot be loaded at run time, and dlerror() says so.
     if(dlopen("ANY.DLL", RTLD_NOW) || !dlerror() || dlerror()) failed |= 1 << 19;
