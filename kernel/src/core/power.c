@@ -31,6 +31,7 @@
 #include "core/power.h"
 #include "dev/font.h"
 #include "dev/framebuffer.h"
+#include "dev/hpet.h"
 #include "storage/nvme.h"
 #include "usb/xhci.h"
 
@@ -41,6 +42,15 @@ static void uefi_reset(EFI_RESET_TYPE type)
     if(runtime) runtime->ResetSystem(type, EFI_SUCCESS, 0, NULL);
 }
 
+/** Waits with interrupts off: on the HPET when there is one, else about a microsecond for each port write. */
+static void delay_ms(uint32_t milliseconds)
+{
+    if(hpet_available())
+        hpet_delay_us((uint64_t)milliseconds * 1000);
+    else
+        for(uint32_t i = 0; i < milliseconds * 1000; i++) io_wait();
+}
+
 _Noreturn void power_reboot(void)
 {
     klog("power", "restarting");
@@ -49,15 +59,31 @@ _Noreturn void power_reboot(void)
     xhci_shutdown();
     cpu_disable_interrupts();
 
-    uefi_reset(EfiResetCold);
-
+    // As Linux does: the ACPI reset register first, then the chipset's reset control register (CF9h, a full reset),
+    // then the keyboard controller, and the firmware's ResetSystem last: on a real machine it took a page fault.
     if(acpi_info.has_reset_register && acpi_info.reset_register.space == ACPI_SPACE_IO)
+    {
+        klog("power", "restarting through the ACPI reset register");
         outb((uint16_t)acpi_info.reset_register.address, acpi_info.reset_value);
+        delay_ms(500);
+    }
+
+    klog("power", "restarting through the reset control register (CF9h)");
+    outb(0xCF9, 0x02);
+    io_wait();
+    outb(0xCF9, 0x06);
+    delay_ms(500);
 
     // Pulse the reset line through the keyboard controller, once its input buffer is empty.
+    klog("power", "restarting through the keyboard controller");
+
     for(int i = 0; i < 100000 && (inb(0x64) & 0x02); i++) cpu_pause();
 
     outb(0x64, 0xFE);
+    delay_ms(500);
+
+    klog("power", "restarting through the firmware (ResetSystem)");
+    uefi_reset(EfiResetCold);
 
     // As a last resort, a triple fault: an empty IDT makes any exception unrecoverable.
     struct __attribute__((packed))
