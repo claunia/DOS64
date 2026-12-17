@@ -38,7 +38,12 @@ void *VDM_GuestMemoryAllocate(size_t bytes)
     if(DOS64_FAILED(block)) return nullptr;
 
     // Without the alias the VDM still runs every program emulated; only the native DPMI host needs it.
-    if(dos64_map_low(block, 0) < 0) dos64_log("vdm", "the guest RAM cannot be shown at linear address 0");
+    if(dos64_map_low(block, 0) < 0)
+        dos64_log("vdm", "the guest RAM cannot be shown at linear address 0");
+    else if(bytes > 0xC0000)
+        // The VGA's memory is the emulated card's, not these RAM pages: a DPMI client reaches it through the emulated
+        // CPU, which the faults there make the DPMI host use (D101).
+        dos64_unmap_low_pages(0xA0000, 0x20);
 
     return block;
 }

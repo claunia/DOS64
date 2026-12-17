@@ -1,0 +1,86 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+
+This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
+Licensed under the GNU General Public License, version 3 or later; see <https://www.gnu.org/licenses/>.
+
+Above the guest RAM, the pages the VDM shows for DPMI clients (VDM_NativePage, the VDM's dpmi.cpp: their memory
+blocks, shared memory and the host's area) are DOS64 memory at those very addresses, so the emulated CPU reaches them
+directly when it carries out a client's instruction (D101). Applies after 0016, which changes the same file.
+
+--- a/src/hardware/memory.cpp
++++ b/src/hardware/memory.cpp
+@@ -177,6 +177,62 @@
+ }
+ 
+ static IllegalPageHandler illegal_page_handler;
++
++#if defined(__DOS64__)
++// Whether a page above the guest RAM is DOS64 memory the VDM shows there for DPMI clients (D101); given by the VDM.
++bool VDM_NativePage(size_t phys_page);
++
++// Such pages, reached by the emulated CPU when it carries out a DPMI client's instruction: the client's linear
++// addresses are DOS64's, so the page's host address is its address.
++class NativePageHandler final : public PageHandler {
++public:
++	NativePageHandler()
++	{
++		flags = PFLAG_READABLE | PFLAG_WRITEABLE;
++	}
++	HostPt GetHostReadPt(const size_t phys_page) override
++	{
++		return reinterpret_cast<HostPt>(static_cast<uintptr_t>(phys_page) * DosPageSize);
++	}
++	HostPt GetHostWritePt(const size_t phys_page) override
++	{
++		return GetHostReadPt(phys_page);
++	}
++	// Beyond the paging's quick tables, accesses come here.
++	uint8_t readb(PhysPt addr) override
++	{
++		return host_readb(at(addr));
++	}
++	uint16_t readw(PhysPt addr) override
++	{
++		return host_readw(at(addr));
++	}
++	uint32_t readd(PhysPt addr) override
++	{
++		return host_readd(at(addr));
++	}
++	void writeb(PhysPt addr, uint8_t val) override
++	{
++		host_writeb(at(addr), val);
++	}
++	void writew(PhysPt addr, uint16_t val) override
++	{
++		host_writew(at(addr), val);
++	}
++	void writed(PhysPt addr, uint32_t val) override
++	{
++		host_writed(at(addr), val);
++	}
++
++private:
++	static HostPt at(PhysPt addr)
++	{
++		return reinterpret_cast<HostPt>(static_cast<uintptr_t>(addr));
++	}
++};
++
++static NativePageHandler native_page_handler;
++#endif
+ static RAMPageHandler ram_page_handler;
+ static ROMPageHandler rom_page_handler;
+ 
+@@ -211,6 +267,11 @@
+ 			return vph;
+ 		}
+ 	}
++#if defined(__DOS64__)
++	if (VDM_NativePage(phys_page)) {
++		return &native_page_handler;
++	}
++#endif
+ 	return &illegal_page_handler;
+ }
+ 

@@ -38,6 +38,7 @@
 #include "dpmi.h"
 
 #include "cpu/callback.h"
+#include "cpu/cpu.h"
 #include "cpu/lazyflags.h"
 #include "cpu/registers.h"
 #include "dos/dos.h"
@@ -83,8 +84,19 @@ constexpr unsigned real_callbacks      = 16;  ///< INT 31h AX=0303h's callbacks,
 constexpr uint32_t exception_stack     = 0x1000;
 
 constexpr uint32_t memory_linear = 0x40000000;  ///< Where the extended memory clients allocate is shown, upwards.
-constexpr uint32_t shared_linear = 0xE0000000;  ///< Where shared memory blocks are shown, upwards, below the host.
-constexpr size_t   shared_name   = 128;         ///< The longest shared memory block name, its NUL included.
+constexpr uint32_t shared_linear = 0xC0000000;  ///< Where shared memory blocks are shown, upwards, below the LFB.
+
+// The emulated CPU's tables, for carrying out a client's instructions: a GDT with the LDT's descriptor, then a copy
+// of the client's LDT.
+constexpr uint32_t tables_linear = 0xFFFC0000;
+constexpr uint32_t tables_size   = 0x11000;
+constexpr uint32_t ldt_copy      = 0x1000;
+
+// The emulated devices' memory, which clients reach through the emulated CPU (D101): the VGA's, and the linear
+// framebuffer with its registers.
+constexpr uint32_t vga_start = 0xA0000, vga_end = 0xC0000;
+constexpr uint32_t lfb_start = 0xE0000000, lfb_end = 0xE2000000;
+constexpr size_t   shared_name = 128;  ///< The longest shared memory block name, its NUL included.
 
 constexpr unsigned vector_breakpoint = 3;
 constexpr unsigned vector_gp         = 13;
@@ -144,6 +156,7 @@ struct Client
     std::array<uint32_t, 256>                original_vectors{};  ///< Real-mode vectors the host hooked, else 0.
     unsigned                                 interrupt_depth = 0;
     void                                    *host_page       = nullptr;
+    void                                    *tables          = nullptr;
     std::array<uint64_t, DPMI_LDT_ENTRIES>   ldt{};
     std::bitset<DPMI_LDT_ENTRIES>            used{};
     std::array<FarPointer, 256>              vectors{};            ///< Protected-mode interrupt handlers.
@@ -217,6 +230,10 @@ bool set_descriptor(unsigned index, uint64_t descriptor)
     if(dos64_dpmi_set_descriptor(index, descriptor) < 0) return false;
 
     client.ldt[index] = descriptor;
+
+    // The emulated CPU's copy, for carrying out the client's instructions.
+    if(client.tables) std::memcpy(linear(tables_linear + ldt_copy + index * 8), &descriptor, sizeof(descriptor));
+
     return true;
 }
 
@@ -1748,6 +1765,90 @@ void host_stub(uint32_t offset)
     }
 }
 
+// ----- The emulated devices' memory
+
+/** True for an address the client reaches only through the emulated CPU. */
+bool device_memory(uint32_t address)
+{ return (address >= vga_start && address < vga_end) || (address >= lfb_start && address < lfb_end); }
+
+/**
+ * Carries out the client's instruction at CS:EIP in the emulated CPU, in protected mode with the client's segments, so
+ * that what it reads or writes in the emulated devices' memory goes through them; a string instruction runs to its
+ * end. The emulated CPU's own state is put back after.
+ */
+bool emulate_instruction()
+{
+    dos64_dpmi_context &c = client.context;
+
+    if(!client.tables) return false;
+
+    const CPU_Regs     saved_regs    = cpu_regs;
+    const Segments     saved_segs    = Segs;
+    const CPUBlock     saved_cpu     = cpu;
+    const LazyFlags    saved_lflags  = lflags;
+    CPU_Decoder *const saved_decoder = cpudecoder;
+
+    CPU_LGDT(15, tables_linear);
+    CPU_SET_CRX(0, cpu.cr0 | CR0_PROTECTION);
+    CPU_LLDT(0x08);
+    cpu.cpl = 0;
+
+    const uint16_t selectors[] = {c.es, c.cs, c.ss, c.ds, c.fs, c.gs};
+
+    for(unsigned i = 0; i < 6; i++)
+    {
+        Segs.val[i]  = selectors[i];
+        Segs.phys[i] = selector_valid(selectors[i]) ? base_of(selectors[i]) : 0;
+    }
+
+    cpu.code.big      = dpmi_descriptor_32bit(descriptor_of(c.cs));
+    cpu.stack.big     = dpmi_descriptor_32bit(descriptor_of(c.ss));
+    cpu.stack.mask    = cpu.stack.big ? 0xFFFFFFFF : 0xFFFF;
+    cpu.stack.notmask = ~cpu.stack.mask;
+
+    reg_eax = c.eax;
+    reg_ebx = c.ebx;
+    reg_ecx = c.ecx;
+    reg_edx = c.edx;
+    reg_esi = c.esi;
+    reg_edi = c.edi;
+    reg_ebp = c.ebp;
+    reg_esp = c.esp;
+    reg_eip = c.eip;
+    CPU_SetFlags(c.eflags & ~(FLAG_IF | FLAG_TF), FMASK_NORMAL);
+    lflags.type = t_UNKNOWN;
+
+    // One instruction at a time, until EIP moves on: a REP stays at its instruction until it is done.
+    const uint32_t start = c.eip;
+
+    for(unsigned steps = 0; reg_eip == start && steps < 0x400000; steps++)
+    {
+        CPU_Cycles    = 1;
+        CPU_CycleLeft = 0;
+        CPU_Core_Normal_Run();
+    }
+
+    FillFlags();
+    c.eax    = reg_eax;
+    c.ebx    = reg_ebx;
+    c.ecx    = reg_ecx;
+    c.edx    = reg_edx;
+    c.esi    = reg_esi;
+    c.edi    = reg_edi;
+    c.ebp    = reg_ebp;
+    c.esp    = reg_esp;
+    c.eip    = reg_eip;
+    c.eflags = (c.eflags & ~arithmetic_flags) | (reg_flags & arithmetic_flags);
+
+    cpu_regs   = saved_regs;
+    Segs       = saved_segs;
+    cpu        = saved_cpu;
+    lflags     = saved_lflags;
+    cpudecoder = saved_decoder;
+    CPU_LGDT(cpu.gdt.GetLimit(), cpu.gdt.GetBase());
+    return true;
+}
+
 void handle_event()
 {
     dos64_dpmi_context &c = client.context;
@@ -1788,6 +1889,9 @@ void handle_event()
             interrupt_to(client.vectors[c.vector]);
         return;
     }
+
+    // Video memory and the linear framebuffer are the emulated devices': the emulated CPU carries the access out.
+    if(c.vector == 14 && device_memory(c.fault_address) && emulate_instruction()) return;
 
     if(c.vector < 32)
     {
@@ -1891,6 +1995,8 @@ void finish()
         if(block.memory) free_block(block);
 
     if(client.host_page) dos64_free(client.host_page);
+
+    if(client.tables) dos64_free(client.tables);
 
     client = Client{};
 }
@@ -2041,7 +2147,25 @@ bool make_host_page()
         return false;
     }
 
-    client.host_page  = page;
+    client.host_page = page;
+
+    // The emulated CPU's GDT, holding the LDT copy's descriptor: present, type 2, 64 KiB.
+    void *tables = dos64_allocate(tables_size, DOS64_MEMORY_ZERO);
+
+    if(DOS64_FAILED(tables)) return false;
+
+    if(dos64_map_low(tables, tables_linear) < 0)
+    {
+        dos64_free(tables);
+        return false;
+    }
+
+    client.tables = tables;
+
+    const uint32_t ldt_base = tables_linear + ldt_copy;
+
+    write32(tables_linear + 8, 0xFFFF | (ldt_base & 0xFFFF) << 16);
+    write32(tables_linear + 12, ((ldt_base >> 16) & 0xFF) | 0x8200 | (ldt_base & 0xFF000000));
     client.host_cs    = allocate_selectors(1);
     client.host_ss    = allocate_selectors(1);
     client.real_stack = allocate_selectors(1);
@@ -2175,4 +2299,22 @@ void VDM_DpmiStart()
         CALLBACK_Setup(callback_numbers[i], entries[i], CB_RETF, "DPMI callback");
     }
     DOS_AddMultiplexHandler(multiplex);
+}
+
+bool VDM_NativePage(size_t phys_page)
+{
+    if(!client.active) return false;
+
+    const uint64_t address = static_cast<uint64_t>(phys_page) * 4096;
+    const auto within = [address](uint64_t start, uint64_t size) { return address >= start && address < start + size; };
+
+    if(within(host_linear, host_size) || within(tables_linear, tables_size)) return true;
+
+    for(const Block &block : client.blocks)
+        if(block.memory && within(block.linear, block.size)) return true;
+
+    for(const SharedBlock &block : shared_blocks)
+        if(block.memory && within(block.linear, page_round(block.size))) return true;
+
+    return false;
 }

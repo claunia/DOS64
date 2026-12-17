@@ -24,7 +24,12 @@
 #ifndef DOS64_VDM_DPMI_H
 #define DOS64_VDM_DPMI_H
 
+#include <cstddef>
+
 /** Offers DPMI to DOS programs through INT 2Fh AX=1687h; once DOSBox's DOS is up. */
 void VDM_DpmiStart();
+
+/** True when DOSBox's physical page @p phys_page is DOS64 memory the host shows for its client (DOSBox patch 0018). */
+bool VDM_NativePage(size_t phys_page);
 
 #endif  // DOS64_VDM_DPMI_H
