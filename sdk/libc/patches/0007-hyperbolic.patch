@@ -1,0 +1,105 @@
+SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+
+This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
+Licensed under the Apache License, Version 2.0 with LLVM Exceptions; see <https://llvm.org/LICENSE.txt>.
+
+The double cosh, sinh and tanh, which LLVM libc does not have yet: <math.h> declares them, and the generic math
+directory builds DOS64's (src/math/generic, in the overlay).
+
+--- a/include/math.yaml
++++ b/include/math.yaml
+@@ -323,6 +323,12 @@
+     arguments:
+       - type: _Float16
+     guard: LIBC_TYPES_HAS_FLOAT16
++  - name: cosh
++    standards:
++      - stdc
++    return_type: double
++    arguments:
++      - type: double
+   - name: coshf
+     standards:
+       - stdc
+@@ -2646,6 +2652,12 @@
+       - type: float
+       - type: float *
+       - type: float *
++  - name: sinh
++    standards:
++      - stdc
++    return_type: double
++    arguments:
++      - type: double
+   - name: sinhf
+     standards:
+       - stdc
+@@ -2723,6 +2735,12 @@
+     arguments:
+       - type: _Float16
+     guard: LIBC_TYPES_HAS_FLOAT16
++  - name: tanh
++    standards:
++      - stdc
++    return_type: double
++    arguments:
++      - type: double
+   - name: tanhf
+     standards:
+       - stdc
+--- a/src/math/generic/CMakeLists.txt
++++ b/src/math/generic/CMakeLists.txt
+@@ -3672,6 +3672,17 @@
+ )
+ 
+ add_entrypoint_object(
++  cosh
++  SRCS
++    cosh.cpp
++  HDRS
++    ../cosh.h
++  DEPENDS
++    libc.src.__support.math.exp
++    libc.src.__support.math.expm1
++)
++
++add_entrypoint_object(
+   coshf
+   SRCS
+     coshf.cpp
+@@ -3692,6 +3703,17 @@
+ )
+ 
+ add_entrypoint_object(
++  sinh
++  SRCS
++    sinh.cpp
++  HDRS
++    ../sinh.h
++  DEPENDS
++    libc.src.__support.math.exp
++    libc.src.__support.math.expm1
++)
++
++add_entrypoint_object(
+   sinhf
+   SRCS
+     sinhf.cpp
+@@ -3712,6 +3734,17 @@
+ )
+ 
+ add_entrypoint_object(
++  tanh
++  SRCS
++    tanh.cpp
++  HDRS
++    ../tanh.h
++  DEPENDS
++    libc.src.__support.math.exp
++    libc.src.__support.math.expm1
++)
++
++add_entrypoint_object(
+   tanhf
+   SRCS
+     tanhf.cpp

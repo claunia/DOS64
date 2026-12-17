@@ -439,7 +439,7 @@ fully usable.
 - [x] The libraries DOSBox needs, built with the SDK: iir1 and speexdsp (D085)
 - [x] VDM build: DOSBox Staging's core compiled with the SDK by a CMake project in `dosbox/`, without the features
       D085 leaves out
-- [ ] SDK: double `sinh`, `cosh` and `tanh`, which LLVM libc does not have yet (DOSBox's core calls them)
+- [x] SDK: double `sinh`, `cosh` and `tanh`, which LLVM libc does not have yet (DOSBox's core calls them)
 - [ ] VDM: the 26 SDL functions DOSBox's core calls outside its GUI (memory, mutexes, the audio device, file reading
       for its decoders, the CPU count, errors, opening URLs), given over DOS64 with SDL2's headers declaring them (D087)
 - [ ] VDM: a frontend of DOS64's own in place of DOSBox's SDL GUI, mapper and renderers (`GFX_*`, `RENDER_*`,

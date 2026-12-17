@@ -19,7 +19,7 @@
 /**
  * @file vdmlibs.cpp
  * @brief Checks the third-party libraries the VDM links, built with the SDK (D085): iir1's filters and speexdsp's
- * resampler.
+ * resampler; and the C library's double hyperbolic functions, which DOSBox's core calls.
  *
  * Built with the SDK, as a user would build it. It reports on AUX: "VDMLIBS.EXE: all passed" or the mask of failed
  * checks, which is also its exit code.
@@ -93,6 +93,24 @@ bool resample()
     return in_length == in.size() && out_length > 4300 && out_length <= 4410 && std::fabs(peak - 1.0f) < 0.05f;
 }
 
+/** sinh, cosh and tanh give what their definitions do, and the hyperbolic identity holds. */
+bool hyperbolic()
+{
+    const double values[] = {-30.0, -2.5, -0.75, -1e-9, 0.0, 1e-9, 0.4, 1.5, 10.0, 300.0};
+
+    for(double x : values)
+    {
+        double s = std::sinh(x), c = std::cosh(x), t = std::tanh(x);
+
+        if(std::fabs(x) < 20 && std::fabs(s - (std::exp(x) - std::exp(-x)) / 2) > 1e-12 * std::fmax(1.0, std::fabs(s)))
+            return false;
+        if(std::fabs(t - s / c) > 1e-15 * std::fmax(1.0, std::fabs(t))) return false;
+        if(std::fabs(x) < 300 && std::fabs(c * c - s * s - 1) > 1e-9 * c * c) return false;
+    }
+
+    return std::isinf(std::sinh(800.0)) && std::tanh(-50.0) == -1.0 && std::isnan(std::cosh(NAN));
+}
+
 }  // namespace
 
 int main()
@@ -101,6 +119,7 @@ int main()
 
     if(!low_pass()) failed |= 1 << 0;
     if(!resample()) failed |= 1 << 1;
+    if(!hyperbolic()) failed |= 1 << 2;
 
     report(failed);
     return failed;
