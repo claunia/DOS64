@@ -591,6 +591,8 @@ hardware or feature does not apply).
 - [ ] `EDLIN`, `EXE2BIN`, `EXPAND`
 - [ ] `FASTOPEN`, `SMARTDRV`, `SHARE`
 - [ ] `GRAFTABL`, `GRAPHICS`, `DISPLAY.SYS`, `ANSI.SYS`, `DRIVER.SYS`, `RAMDRIVE.SYS`
+- [ ] `/?` after any command shows its usage, as MS-DOS's did, without running `HELP`: COMMAND.COM's internal
+      commands, which now run `HELP` for it (D035 to be revised), and every program that does not show it yet
 - [ ] `HELP` (hypertext help for every command, COMMAND.COM's internal ones included: D035)
 - [ ] `INTERLNK`, `INTERSVR`
 - [ ] `LOADFIX`, `SETVER`
