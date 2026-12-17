@@ -31,7 +31,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <strings.h>
 
 #include <copy/copy.h>
 #include <dos64/dos64.h>
@@ -297,7 +296,7 @@ static bool read_excluded(const char *files)
 /** Reads one switch, without its slash; false when it is not one. */
 static bool parse_switch(const char *text)
 {
-    if(!strncasecmp(text, "EXCLUDE:", 8)) return read_excluded(text + 8);
+    if(!dos64_strnicmp(text, "EXCLUDE:", 8)) return read_excluded(text + 8);
 
     if(toupper((unsigned char)text[0]) == 'D')
     {
@@ -404,7 +403,7 @@ static bool parse_switches(const char *argument, char *bad, size_t size)
     // /EXCLUDE: holds names, which may not be split at slashes.
     for(char *start = copy + 1; start;)
     {
-        char *next = strncasecmp(start, "EXCLUDE:", 8) ? strchr(start, '/') : NULL;
+        char *next = dos64_strnicmp(start, "EXCLUDE:", 8) ? strchr(start, '/') : NULL;
 
         if(next) *next++ = '\0';
 
@@ -750,7 +749,7 @@ static void copy_one(const char *directory, const char *target_directory, const 
     char true_source[PATH_BYTES], true_target[PATH_BYTES];
 
     if(exists && dos64_truename(source, true_source, sizeof(true_source)) >= 0 &&
-       dos64_truename(target, true_target, sizeof(true_target)) >= 0 && !strcasecmp(true_source, true_target))
+       dos64_truename(target, true_target, sizeof(true_target)) >= 0 && !dos64_stricmp(true_source, true_target))
     {
         fail(EXIT_INIT, "File cannot be copied onto itself%s", "");
         return;
@@ -1066,9 +1065,9 @@ int main(int argc, char **argv)
         snprintf(copy, sizeof(copy), "%s", preset);
 
         for(char *word = strtok(copy, " \t"); word; word = strtok(NULL, " \t"))
-            if(!strcasecmp(word, "/Y"))
+            if(!dos64_stricmp(word, "/Y"))
                 opt.ask = false;
-            else if(!strcasecmp(word, "/-Y"))
+            else if(!dos64_stricmp(word, "/-Y"))
                 opt.ask = true;
     }
 
