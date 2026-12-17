@@ -3,13 +3,82 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
 Licensed under the Apache License, Version 2.0 with LLVM Exceptions; see <https://llvm.org/LICENSE.txt>.
 
-libc++ on DOS64: std::random_device takes its bytes from getentropy(), which reads the RANDOM$ device, rather than
-from /dev/urandom, which DOS64 does not have.
+libc++ on DOS64: std::random_device reads the RANDOM$ device through DOS64's own calls (D111), rather than
+/dev/urandom, which DOS64 does not have, or POSIX's getentropy().
 
 --- a/include/__config
 +++ b/include/__config
-@@ -98,3 +98,3 @@
+@@ -93,6 +93,11 @@
+ //      Use rand_s(), for use on Windows.
+ //      When this option is used, the token passed to `std::random_device`'s
+ //      constructor *must* be "/dev/urandom" -- anything else is an error.
++//
++// _LIBCPP_USING_DOS64_RANDOM
++//      Read DOS64's RANDOM$ device, through DOS64's own calls.
++//      When this option is used, the token passed to `std::random_device`'s
++//      constructor *must* be "/dev/urandom" or "RANDOM$".
+ #  if defined(__APPLE__) || defined(__FreeBSD__) || defined(__NetBSD__) || defined(__OpenBSD__) ||                     \
+       defined(__DragonFly__)
  #    define _LIBCPP_USING_ARC4_RANDOM
--#  elif defined(__wasi__) || defined(__EMSCRIPTEN__)
-+#  elif defined(__wasi__) || defined(__EMSCRIPTEN__) || defined(__DOS64__)
- #    define _LIBCPP_USING_GETENTROPY
+@@ -102,6 +107,8 @@
+ #    define _LIBCPP_USING_FUCHSIA_CPRNG
+ #  elif defined(_LIBCPP_WIN32API)
+ #    define _LIBCPP_USING_WIN32_RANDOM
++#  elif defined(__DOS64__)
++#    define _LIBCPP_USING_DOS64_RANDOM
+ #  else
+ #    define _LIBCPP_USING_DEV_RANDOM
+ #  endif
+--- a/src/random.cpp
++++ b/src/random.cpp
+@@ -22,7 +22,9 @@
+ #include <stdio.h>
+ #include <stdlib.h>
+ 
+-#if defined(_LIBCPP_USING_GETENTROPY)
++#if defined(_LIBCPP_USING_DOS64_RANDOM)
++#  include <dos64/dos64.h>
++#elif defined(_LIBCPP_USING_GETENTROPY)
+ #  include <sys/random.h>
+ #elif defined(_LIBCPP_USING_DEV_RANDOM)
+ #  include <fcntl.h>
+@@ -38,7 +40,28 @@
+ _LIBCPP_BEGIN_NAMESPACE_STD
+ _LIBCPP_BEGIN_EXPLICIT_ABI_ANNOTATIONS
+ 
+-#if defined(_LIBCPP_USING_GETENTROPY)
++#if defined(_LIBCPP_USING_DOS64_RANDOM)
++
++random_device::random_device(const string& __token) {
++  if (__token != "/dev/urandom" && __token != "RANDOM$")
++    std::__throw_system_error(ENOENT, ("random device not supported " + __token).c_str());
++}
++
++random_device::~random_device() {}
++
++unsigned random_device::operator()() {
++  unsigned r;
++  int64_t handle = dos64_open("RANDOM$", DOS64_OPEN_READ, 0);
++  if (handle < 0)
++    std::__throw_system_error(dos64_to_errno(handle), "random_device failed to open RANDOM$");
++  int64_t got = dos64_read(handle, &r, sizeof(r));
++  dos64_close(handle);
++  if (got != static_cast<int64_t>(sizeof(r)))
++    std::__throw_system_error(got < 0 ? dos64_to_errno(got) : EIO, "random_device failed to read RANDOM$");
++  return r;
++}
++
++#elif defined(_LIBCPP_USING_GETENTROPY)
+ 
+ random_device::random_device(const string& __token) {
+   if (__token != "/dev/urandom")
+@@ -147,7 +170,8 @@
+     return std::numeric_limits<result_type>::digits;
+ 
+   return ent;
+-#elif defined(_LIBCPP_USING_ARC4_RANDOM) || defined(_LIBCPP_USING_FUCHSIA_CPRNG)
++#elif defined(_LIBCPP_USING_ARC4_RANDOM) || defined(_LIBCPP_USING_FUCHSIA_CPRNG) ||                                  \
++    defined(_LIBCPP_USING_DOS64_RANDOM)
+   return std::numeric_limits<result_type>::digits;
+ #else
+   return 0;
