@@ -395,6 +395,12 @@ extern "C"
     /** DOS64's version, major << 8 | minor; the DOS version programs see goes to @p dos_version when not NULL. */
     int64_t dos64_version(unsigned *dos_version);
 
+    /**
+     * The errno value of a DOS64 error code, negated as syscalls return it or not: what the C++ library's std::errc
+     * and ported programs that report errors through errno need (errors.c).
+     */
+    int dos64_to_errno(int64_t result);
+
     /// Names and paths, without a syscall (names.c).
 
     /**
