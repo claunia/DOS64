@@ -229,7 +229,17 @@ void write16(uint32_t address, uint16_t value) { std::memcpy(linear(address), &v
 
 void write32(uint32_t address, uint32_t value) { std::memcpy(linear(address), &value, sizeof(value)); }
 
-uint64_t descriptor_of(uint16_t selector) { return client.ldt[selector >> 3]; }
+constexpr uint16_t bios_selector = 0x40;  ///< The kernel's GDT selector for the BIOS data area (D106).
+
+/** True for selector 0040h, the BIOS data area, with any RPL. */
+bool is_bios_selector(uint16_t selector) { return (selector & ~3) == bios_selector; }
+
+uint64_t descriptor_of(uint16_t selector)
+{
+    if(is_bios_selector(selector)) return dpmi_descriptor_make(0x400, 0xFFFF, false, false);
+
+    return client.ldt[selector >> 3];
+}
 
 uint32_t base_of(uint16_t selector) { return dpmi_descriptor_base(descriptor_of(selector)); }
 
@@ -1805,7 +1815,7 @@ bool emulate_instruction()
     const LazyFlags    saved_lflags  = lflags;
     CPU_Decoder *const saved_decoder = cpudecoder;
 
-    CPU_LGDT(15, tables_linear);
+    CPU_LGDT(bios_selector + 7, tables_linear);
     CPU_SET_CRX(0, cpu.cr0 | CR0_PROTECTION);
     CPU_LLDT(0x08);
     cpu.cpl = 0;
@@ -1815,7 +1825,7 @@ bool emulate_instruction()
     for(unsigned i = 0; i < 6; i++)
     {
         Segs.val[i]  = selectors[i];
-        Segs.phys[i] = selector_valid(selectors[i]) ? base_of(selectors[i]) : 0;
+        Segs.phys[i] = selector_valid(selectors[i]) || is_bios_selector(selectors[i]) ? base_of(selectors[i]) : 0;
     }
 
     cpu.code.big      = dpmi_descriptor_32bit(descriptor_of(c.cs));
@@ -2036,7 +2046,7 @@ void null_stale_segments()
     dos64_dpmi_context &c = client.context;
 
     for(uint16_t *segment : {&c.ds, &c.es, &c.fs, &c.gs})
-        if((*segment & ~3) &&
+        if((*segment & ~3) && !is_bios_selector(*segment) &&
            (!selector_valid(*segment) || !dpmi_descriptor_loadable(descriptor_of(*segment), DPMI_SEGMENT_DATA)))
             *segment = 0;
 }
@@ -2199,6 +2209,11 @@ bool make_host_page()
 
     write32(tables_linear + 8, 0xFFFF | (ldt_base & 0xFFFF) << 16);
     write32(tables_linear + 12, ((ldt_base >> 16) & 0xFF) | 0x8200 | (ldt_base & 0xFF000000));
+
+    // The kernel's BIOS data selector, for the client's instructions the emulated CPU carries out.
+    const uint64_t bios = descriptor_of(bios_selector);
+
+    std::memcpy(linear(tables_linear + bios_selector), &bios, sizeof(bios));
     client.host_cs    = allocate_selectors(1);
     client.host_ss    = allocate_selectors(1);
     client.real_stack = allocate_selectors(1);
