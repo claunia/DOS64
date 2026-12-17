@@ -59,12 +59,12 @@ ErrorOr<int> clock_gettime(clockid_t clockid, timespec *ts) {
   case CLOCK_MONOTONIC:
   case CLOCK_PROCESS_CPUTIME_ID:
   case CLOCK_THREAD_CPUTIME_ID: {
-    long long ms = dos64::syscall(DOS64_SYS_TICKS);
+    long long us = dos64::syscall(DOS64_SYS_MICROSECONDS);
     // The time used by the program runs from its start.
     if (clockid != CLOCK_MONOTONIC && &app)
-      ms -= static_cast<long long>(app.start_ticks);
-    ts->tv_sec = ms / 1000;
-    ts->tv_nsec = (ms % 1000) * 1000000L;
+      us -= static_cast<long long>(app.start_ticks) * 1000;
+    ts->tv_sec = us / 1000000;
+    ts->tv_nsec = (us % 1000000) * 1000L;
     return 0;
   }
   default:
