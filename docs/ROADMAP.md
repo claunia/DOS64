@@ -559,6 +559,9 @@ sample that links into a working program.
 - [ ] PC speaker for `BEEP`
 - [ ] VDM: MIDI through FluidSynth with a SoundFont, and Roland MT-32 emulation (mt32emu)
 - [ ] VDM: CD audio tracks in Opus (Opus, opusfile) (D085)
+- [ ] `INSTALLHW`: finds the machine's hardware (PCI and USB devices, ACPI's) and adds `DEVICE=` lines to
+      `CONFIG.SYS` for the loadable drivers that fit it, such as the sound and network ones, asking before each,
+      and takes out those whose hardware is gone
 
 **Exit criteria:** a 16-bit Sound Blaster test program plays sound in LEMU, and LEMU's sound tool detects it.
 
