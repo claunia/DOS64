@@ -30,7 +30,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <strings.h>
 
 #include <copy/copy.h>
 #include <dos64/dos64.h>
@@ -180,7 +179,7 @@ static void replace_in(const char *directory)
                                             (const copy_time *)&sources[i].info.modified) >= 0)
                 continue;
 
-            if(!strcasecmp(source, target))
+            if(!dos64_stricmp(source, target))
             {
                 printf("File cannot be copied onto itself - %s\n", target);
                 continue;
