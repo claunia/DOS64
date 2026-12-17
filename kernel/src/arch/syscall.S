@@ -157,6 +157,20 @@ user_leave:
     sti
     ret
 
+// A syscall instruction in compatibility mode, which AMD processors take at CSTAR: not a DOS64 syscall. SFMASK has
+// cleared IF, and RSP is still the program's: change to the kernel stack and end the program, which made it at the
+// instruction before RCX.
+    .globl syscall_compat_entry
+    .p2align 4
+syscall_compat_entry:
+    mov syscall_stack(%rip), %rsp
+    and $-16, %rsp
+    sub $32, %rsp
+    lea -2(%rcx), %rcx
+    mov %ecx, %ecx
+    call user_compat_syscall
+    ud2
+
     .globl syscall_entry
     .p2align 4
 syscall_entry:

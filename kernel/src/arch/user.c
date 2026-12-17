@@ -30,6 +30,7 @@
 #define MSR_EFER   0xC0000080
 #define MSR_STAR   0xC0000081
 #define MSR_LSTAR  0xC0000082
+#define MSR_CSTAR  0xC0000083
 #define MSR_SFMASK 0xC0000084
 
 #define EFER_SCE 0x01
@@ -38,6 +39,7 @@
 #define SYSCALL_FLAG_MASK 0x47700
 
 extern void           syscall_entry(void);
+extern void           syscall_compat_entry(void);
 extern uint64_t       user_enter(user_context *context, uint64_t rip, uint64_t rsp, const uint64_t arguments[4]);
 extern uint64_t       user_enter_registers(user_context *context, const user_registers *registers);
 extern _Noreturn void user_leave(user_context *context, uint64_t code);
@@ -51,6 +53,8 @@ void user_init(void)
     wrmsr(MSR_EFER, rdmsr(MSR_EFER) | EFER_SCE);
     wrmsr(MSR_STAR, (uint64_t)(GDT_USER_CODE32 | 3) << 48 | (uint64_t)GDT_KERNEL_CODE << 32);
     wrmsr(MSR_LSTAR, (uint64_t)syscall_entry);
+    // AMD processors take syscall in compatibility mode too, at CSTAR; it is not a DOS64 syscall there.
+    wrmsr(MSR_CSTAR, (uint64_t)syscall_compat_entry);
     wrmsr(MSR_SFMASK, SYSCALL_FLAG_MASK);
 
     klog("cpu", "syscall entry ready");
@@ -148,6 +152,20 @@ _Noreturn void user_end(user_ending ending, uint64_t code)
 }
 
 user_context *user_current(void) { return current; }
+
+/** Called by syscall_compat_entry, on the kernel stack: a syscall in compatibility mode ends the program at @p rip. */
+_Noreturn void user_compat_syscall(uint64_t rip)
+{
+    user_context *context = current;
+
+    context->ending        = USER_FAULTED;
+    context->fault_vector  = VECTOR_INVALID_OPCODE;
+    context->fault_rip     = rip;
+    context->fault_address = 0;
+
+    klog("user", "program ended by a syscall in compatibility mode at %llx", (unsigned long long)rip);
+    user_leave(context, 0);
+}
 
 void user_fault(interrupt_frame *frame)
 {
