@@ -2310,6 +2310,7 @@ Bitu entry()
     c.ds     = data;
     c.es     = psp_sel;
 
+    dos64_log("vdm", client.big ? "DPMI: a 32-bit client starts" : "DPMI: a 16-bit client starts");
     run();
 
     // Back in real mode for good: the stub ends the program, with the environment segment as it was.
