@@ -1597,3 +1597,12 @@ processor to enter SMM. As Linux starts every processor, the kernel now sends th
 a few bytes of real mode code in a page of the first megabyte, which the memory manager never hands out, before it
 takes back the boot memory. Each processor counts itself in and halts with interrupts off for ever; an SMI returns it
 to the halt. They are started for nothing else: DOS64 stays single processor.
+
+### D082: The I/O APIC inputs that deliver SMIs are left to the firmware
+
+2026-12-17. The kernel masked and cleared every I/O APIC input at start-up. On a real AMD machine with AMI firmware,
+the firmware then stopped handling System Management Interrupts: the next one, raised during `timer_init`, never
+finished (the FCH's EOS stayed clear with an SMI pending), and every later one returned at once without being handled.
+Switching into ACPI mode, entering S5 and `ResetSystem` all go through SMIs, so the machine could not switch off. As
+Linux does in `clear_IO_APIC_pin`, an input whose delivery mode is SMI is now left as the firmware set it, and is
+never routed to or masked for a device. Parking the other processors (D081) is still needed, but was not enough.

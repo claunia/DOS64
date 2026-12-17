@@ -42,10 +42,11 @@
 #define LAPIC_MASKED      (1U << 16)
 #define LAPIC_SOFT_ENABLE (1U << 8)
 
-#define IOAPIC_SELECT      0x00
-#define IOAPIC_WINDOW      0x10
-#define IOAPIC_VERSION     0x01
-#define IOAPIC_REDIRECTION 0x10
+#define IOAPIC_SELECT       0x00
+#define IOAPIC_WINDOW       0x10
+#define IOAPIC_VERSION      0x01
+#define IOAPIC_REDIRECTION  0x10
+#define IOAPIC_DELIVERY_SMI 2  ///< Delivery mode, bits 8-10 of a redirection entry.
 
 typedef struct
 {
@@ -76,6 +77,14 @@ static void ioapic_write(const ioapic *io, uint32_t reg, uint32_t value)
     io->registers[IOAPIC_SELECT / 4] = reg;
     io->registers[IOAPIC_WINDOW / 4] = value;
 }
+
+/**
+ * Whether the firmware set I/O APIC input @p input to deliver an SMI: such an input is one of the firmware's own SMI
+ * sources and is left as it is, as Linux does. A real AMD machine with AMI firmware stopped handling SMIs once DOS64
+ * masked all inputs, so ACPI mode, S5 and the firmware's ResetSystem all failed.
+ */
+static bool delivers_smi(const ioapic *io, uint32_t input)
+{ return ((ioapic_read(io, IOAPIC_REDIRECTION + input * 2) >> 8) & 7) == IOAPIC_DELIVERY_SMI; }
 
 static const ioapic *ioapic_for(uint32_t gsi)
 {
@@ -125,6 +134,13 @@ bool apic_init(uint8_t spurious_vector)
 
         for(uint32_t input = 0; input < io->inputs; input++)
         {
+            if(delivers_smi(io, input))
+            {
+                klog("apic", "I/O APIC %u: interrupt %u delivers an SMI, left to the firmware", acpi_info.ioapics[i].id,
+                     io->gsi_base + input);
+                continue;
+            }
+
             ioapic_write(io, IOAPIC_REDIRECTION + input * 2, LAPIC_MASKED);
             ioapic_write(io, IOAPIC_REDIRECTION + input * 2 + 1, 0);
         }
@@ -145,8 +161,11 @@ bool ioapic_route(uint32_t gsi, uint8_t vector, bool active_low, bool level_trig
     if(!io) return false;
 
     uint32_t input = gsi - io->gsi_base;
-    uint32_t low   = vector | (active_low ? 1U << 13 : 0) | (level_triggered ? 1U << 15 : 0);
-    uint32_t id    = lapic_read(LAPIC_ID) >> 24;
+
+    if(delivers_smi(io, input)) return false;
+
+    uint32_t low = vector | (active_low ? 1U << 13 : 0) | (level_triggered ? 1U << 15 : 0);
+    uint32_t id  = lapic_read(LAPIC_ID) >> 24;
 
     ioapic_write(io, IOAPIC_REDIRECTION + input * 2 + 1, id << 24);
     ioapic_write(io, IOAPIC_REDIRECTION + input * 2, low);
@@ -159,6 +178,8 @@ void ioapic_set_masked(uint32_t gsi, bool masked)
     const ioapic *io = ioapic_for(gsi);
 
     if(!io) return;
+
+    if(delivers_smi(io, gsi - io->gsi_base)) return;
 
     uint32_t reg   = IOAPIC_REDIRECTION + (gsi - io->gsi_base) * 2;
     uint32_t value = ioapic_read(io, reg);
