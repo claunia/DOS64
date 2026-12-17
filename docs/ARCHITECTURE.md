@@ -483,6 +483,7 @@ timer and idle hooks, because there are no threads.
 | `sdk/`            | Sysroot sources, libc OS layer, toolchain files, samples
 | `dosbox/`         | DOS64 backends and integration for DOSBox Staging
 | `net/`            | Network stack and redirector drivers
+| `demos/`          | The VDM's demos in `C:\DEMOS`, from programs imported in `third_party/` (D094)
 | `tools/`          | Host tools, such as `mkimage` for disk and ISO images
 | `tests/`          | GoogleTest unit tests (`tests/unit/`) and LEMU scenarios (`tests/lemu/`)
 | `third_party/`    | Git submodules: DOSBox Staging, LLVM components, GoogleTest
@@ -1757,3 +1758,13 @@ implementation, the VDM sets those settings to DOS64's (`DOS64_SYS_NLS_COUNTRY_I
 override them. DOSBox has no KEYB to answer INT 2Fh AH=ADh, so the VDM does, as MS-DOS's KEYB 6.00: installation
 check, code page, the US or the installed layout, and which is in use. The country's data are DOSBox's for that
 country, not DOS64's country file.
+
+### D094: Turbo C 2.01 and Wolfenstein 3D's shareware episode come with DOS64, by permission
+
+2026-12-17. The VDM's demos in `C:\DEMOS` are Turbo C 2.01 (`TC`) and the shareware episode of Wolfenstein 3D 1.4
+(`WOLF3D`), both copyrighted. Neither license allows giving them away with DOS64 by itself: Borland gave Turbo C away
+for personal use only, and Apogee's `VENDOR.DOC` needs written permission for software bundles. Their files are
+imported unmodified in `third_party/turboc`and `third_party/wolf3d`, each with an `UPSTREAM.md` giving its origin
+and checksum, and `VENDOR.DOC` goes with Wolfenstein 3D as its license requires. Turbo C is laid out as its INSTALL
+lays it out on a hard disk (`INCLUDE`, `LIB`, the ARC archives unpacked), with `TURBOC.CFG` and `TCCONFIG.TC`
+naming those directories, so that both TC and TCC work from any directory; TCC, as on DOS, finds TLINK through the PATH.

@@ -148,8 +148,8 @@ images DOS64 builds, and never published with test results.
   unless DOS's environment is much to their liking: free conventional memory, the memory managers, the sound card's
   settings and the timer. They test how close the VDM comes to a real DOS.
 
-The VDM's demos, Turbo C 2.01 and the Wolfenstein 3D shareware episode, are freely distributable: they go on the
-images in `C:\DEMOS` once their licenses are checked (M12), unmodified and with their license texts.
+The VDM's demos, Turbo C 2.01 and the Wolfenstein 3D shareware episode, are not of this kind: DOS64 distributes them
+by their copyright holders' permission (D094), and they are on the images in `C:\DEMOS`.
 
 ## 3. Real hardware
 

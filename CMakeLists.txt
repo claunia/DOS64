@@ -64,6 +64,7 @@ else()
     add_subdirectory(apps)
     add_subdirectory(dosbox)
     add_subdirectory(net)
+    add_subdirectory(demos)
 
     if(CMAKE_BUILD_TYPE STREQUAL "Debug")
         set(DOS64_TEST_PROGRAMS_DEFAULT ON)

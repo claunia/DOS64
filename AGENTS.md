@@ -39,6 +39,7 @@ The repository is organized into multiple modules:
 | sdk/          | The Clang SDK: sysroot sources, libc OS layer, toolchain files, samples
 | dosbox/       | DOS64 backends and integration code for DOSBox Staging (the VDM)
 | net/          | The network stack and the SMB redirector
+| demos/        | The VDM's demos in `C:\DEMOS`: Turbo C 2.01 and Wolfenstein 3D, imported in `third_party/`
 | tools/        | Host tools, such as `mkimage`
 | tests/        | GoogleTest unit tests (`tests/unit/`) and LEMU scenarios (`tests/lemu/`)
 | third_party/  | Git submodules: DOSBox Staging, LLVM components, GoogleTest

@@ -8,7 +8,7 @@ libraries and examples. DOS64 ships it in `C:\DEMOS\TC` as a demo of the VDM (D0
 | Package      | Turbo C 2.01 (1989-05-11), its three disks from Borland's Antique Software museum (`tc201.zip`)
 | Origin       | https://archive.org/download/tc201_202512/tc201.zip (MD5 `840998ad3c2eebec11fb5045089dfb19`)
 | Copyright    | Borland International, now Embarcadero Technologies
-| Distribution | With DOS64 by permission of the copyright holder (D094)
+| Distribution | With DOS64
 | Imported     | 2026-12-17
 
 The `Disk1`, `Disk2` and `Disk3` folders are the package's contents, unmodified. `unpacked/` holds the contents of

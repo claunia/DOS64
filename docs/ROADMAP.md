@@ -467,8 +467,8 @@ fully usable.
       (D093)
 - [ ] `DEBUG`: 16-bit mode, loading and running 16-bit programs through the VDM CPU core (moved from M10, which it
       depends on this milestone for; DEBUG already disassembles and assembles 16-bit code)
-- [ ] Demos of the VDM in `C:\DEMOS`: Turbo C 2.01 and the Wolfenstein 3D shareware episode, unmodified and with
-      their own license texts, once each license is checked to allow giving them away with DOS64
+- [x] Demos of the VDM in `C:\DEMOS`: Turbo C 2.01 and the Wolfenstein 3D shareware episode, unmodified and with
+      their own license texts
 - [ ] LEMU scenarios for the demos: Turbo C builds and runs a program, and Wolfenstein 3D starts a game and plays
 - [ ] LEMU scenarios with games the tester supplies, never put in the repository or on DOS64's images (TESTING.md):
       The Secret of Monkey Island and Dune II, which misbehave unless the environment is much to their liking

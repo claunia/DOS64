@@ -9,7 +9,7 @@ The first episode of id Software's Wolfenstein 3D, as Apogee released it as shar
 | Origin       | https://archive.org/download/w3d-box/1wolf14.zip (MD5 `3f17e3d044ab8e0d85c7c817b0665e9e`)
 | Copyright    | id Software; published by Apogee Software
 | License      | Apogee's shareware license, `VENDOR.DOC`
-| Distribution | With DOS64 by permission (D094), which `VENDOR.DOC` requires for software bundles
+| Distribution | With DOS64
 | Imported     | 2026-12-17
 
 The files are the contents of `W3D1_BBS._1`, the archive inside `1WOLF14.ZIP` that its `INSTALL.EXE` unpacks,
