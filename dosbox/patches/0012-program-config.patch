@@ -3,17 +3,21 @@ SPDX-License-Identifier: GPL-3.0-or-later
 This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
 Licensed under the GNU General Public License, version 3 or later; see <https://www.gnu.org/licenses/>.
 
-On DOS64, the settings of the program the VDM runs are layered over VDM.INI in place of a 'dosbox.conf' in the
-current directory, which on DOS64 is the user's and not DOSBox's: VDM_ProgramConfigs, in the VDM's launch.cpp, names
-the files, from the least to the most specific. Applies after 0009, which changes the same file.
+On DOS64, DOS64's own country, code page and keyboard layout (VDM_NationalSettings, in the VDM's nls.cpp) and then
+the settings of the program the VDM runs are layered over VDM.INI, in place of a 'dosbox.conf' in the current
+directory, which on DOS64 is the user's and not DOSBox's: VDM_ProgramConfigs, in the VDM's launch.cpp, names the
+program's files, from the least to the most specific. Applies after 0009, which changes the same file.
 
 --- a/src/config/config.cpp
 +++ b/src/config/config.cpp
-@@ -213,6 +213,11 @@
+@@ -213,6 +213,14 @@
  	return overwritten_autoexec_section;
  }
  
 +#if defined(__DOS64__)
++// Sets DOS64's country, code page and keyboard layout; given by the VDM.
++void VDM_NationalSettings();
++
 +// The configuration files of the program the VDM runs; given by the VDM.
 +std::vector<std::string> VDM_ProgramConfigs();
 +#endif
@@ -21,14 +25,17 @@ the files, from the least to the most specific. Applies after 0009, which change
  bool Config::ParseConfigFile(const std::string& type,
                               const std::string& config_file_name)
  {
-@@ -423,12 +428,21 @@
+@@ -423,12 +431,24 @@
  		ParseConfigFile("primary", config_path.string());
  	}
  
 +#if defined(__DOS64__)
-+	// Second, on DOS64: the settings of the program the VDM runs, from
-+	// the least to the most specific, rather than a 'dosbox.conf' that
-+	// happens to be in the current directory.
++	// Second, on DOS64: DOS64's own country, code page and keyboard
++	// layout, then the settings of the program the VDM runs, from the
++	// least to the most specific, rather than a 'dosbox.conf' that happens
++	// to be in the current directory.
++	VDM_NationalSettings();
++
 +	for (const auto& program_config : VDM_ProgramConfigs()) {
 +		ParseConfigFile("program", program_config);
 +	}

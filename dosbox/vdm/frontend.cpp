@@ -34,6 +34,7 @@
 #include "input.h"
 #include "launch.h"
 #include "libs/loguru/loguru.hpp"
+#include "nls.h"
 #include "text.h"
 
 #include <dos64/dos64.h>
@@ -61,6 +62,7 @@ void GFX_InitSdl() {}
 void GFX_InitAndStartGui()
 {
     VDM_MountDrives();
+    VDM_KeybStart();
     VDM_TextStart();
     VDM_InputStart();
 }

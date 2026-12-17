@@ -462,8 +462,9 @@ fully usable.
 - [x] Hide DOSBox's banner, messages and log: the log goes to the kernel log, and its configuration stays in
       `C:\DOS64\VDM\VDM.INI`
 - [x] Keep DOSBox's own commands (`MOUNT`, `CONFIG` and the rest of its Z: drive) out of DOS programs' reach
-- [ ] National language support for DOS programs: INT 21h AH=38h, AH=65h and AX=66xxh, and KEYB's INT 2Fh AD80h
+- [x] National language support for DOS programs: INT 21h AH=38h, AH=65h and AX=66xxh, and KEYB's INT 2Fh AD80h
       functions, from the kernel's country, code page and keyboard layout (`DOS64_SYS_NLS_*`, `DOS64_SYS_KEYB_*`)
+      (D093)
 - [ ] `DEBUG`: 16-bit mode, loading and running 16-bit programs through the VDM CPU core (moved from M10, which it
       depends on this milestone for; DEBUG already disassembles and assembles 16-bit code)
 - [ ] Demos of the VDM in `C:\DEMOS`: Turbo C 2.01 and the Wolfenstein 3D shareware episode, unmodified and with

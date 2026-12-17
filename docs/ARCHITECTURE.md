@@ -1747,3 +1747,13 @@ to the VDM, which carries out Windows 95's set (710Dh, 7139h to 713Bh, 7141h, 71
   DOS do the rest, so the handle or directory is DOSBox's, as for the other functions.
 - **Searches:** 714Eh's handles are DOS64's searches, 32 at a time, until 71A1h ends them.
 - **Times:** DOS64's are local, and FILETIMEs carry them as they are.
+
+### D093: DOS programs get DOS64's country, code page and keyboard layout through DOSBox's own
+
+2026-12-17. DOSBox's DOS already answers INT 21h AH=38h, AH=65h and AX=66xxh, and translates keys, from its country,
+code page and keyboard layout settings, with the FreeDOS layouts and code pages the VDM ships. Rather than a second
+implementation, the VDM sets those settings to DOS64's (`DOS64_SYS_NLS_COUNTRY_INFO`, `DOS64_SYS_NLS_GET_CODEPAGE`,
+`DOS64_SYS_KEYB_INFO`) before the program's own settings are read (DOSBox patch 0012), so a program's file can still
+override them. DOSBox has no KEYB to answer INT 2Fh AH=ADh, so the VDM does, as MS-DOS's KEYB 6.00: installation
+check, code page, the US or the installed layout, and which is in use. The country's data are DOSBox's for that
+country, not DOS64's country file.
