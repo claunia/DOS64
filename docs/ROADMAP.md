@@ -485,7 +485,7 @@ runs full screen.
 
 - [x] Map VDM guest memory at linear address 0 (D098)
 - [x] LDT management and compatibility-mode code and data segments (32-bit and 16-bit) (D099)
-- [ ] Mode switch from the VDM into the native host at the INT 2Fh AX=1687h entry point
+- [x] Mode switch from the VDM into the native host at the INT 2Fh AX=1687h entry point (D099)
 - [ ] DPMI 0.9 functions: descriptors, DOS memory, interrupts and exceptions, translation services
 - [ ] Real-mode interrupt and far call reflection into the VDM CPU core; real-mode callbacks
 - [ ] Hardware interrupt and exception delivery to the client

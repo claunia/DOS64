@@ -25,6 +25,7 @@
  */
 
 #include "config/config.h"
+#include "dpmi.h"
 #include "drive.h"
 #include "gui/clipboard.h"
 #include "gui/common.h"
@@ -63,6 +64,7 @@ void GFX_InitAndStartGui()
 {
     VDM_MountDrives();
     VDM_KeybStart();
+    VDM_DpmiStart();
     VDM_TextStart();
     VDM_InputStart();
 }
