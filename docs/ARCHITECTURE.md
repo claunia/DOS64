@@ -1587,3 +1587,13 @@ the right rate (chipsets may gate the PIT); otherwise, and with ARAT, the local 
 real machine the call hung instead. As Linux does, DOS64 now evaluates `\_PTS(5)`, writes the S5 sleep type to the
 PM1 control registers and then sets SLP_EN in a second write, and only calls `ResetSystem` when there is no S5 state
 or the machine is still on.
+
+### D081: DOS64 parks the other processors in a halt loop of its own
+
+2026-12-17. DOS64 runs on one processor and left the others in the loop the firmware parks them in, which can live in
+the boot services memory the kernel takes back and overwrites. On a real machine every System Management Interrupt then
+hung or did nothing: switching into ACPI mode, `\_PTS(5)` and `ResetSystem`, because firmware waits for every
+processor to enter SMM. As Linux starts every processor, the kernel now sends the others INIT and two Startup IPIs into
+a few bytes of real mode code in a page of the first megabyte, which the memory manager never hands out, before it
+takes back the boot memory. Each processor counts itself in and halts with interrupts off for ever; an SMI returns it
+to the halt. They are started for nothing else: DOS64 stays single processor.

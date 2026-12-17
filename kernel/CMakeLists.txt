@@ -31,6 +31,7 @@ dos64_add_kernel_image(kernel
     src/arch/irq.c
     src/arch/isr.S
     src/arch/pic.c
+    src/arch/smp.c
     src/arch/syscall.S
     src/arch/user.c
     src/block/bcache.c
