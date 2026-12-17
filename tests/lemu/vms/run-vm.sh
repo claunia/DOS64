@@ -43,6 +43,8 @@
 #            floppy as an AHCI disk, as the kernel has no USB driver yet
 #   blank    boots dos64.img like disk, with a blank 1 GiB second disk, build/<preset>/lemu/blank.img, made when
 #            missing; delete it for a fresh one (see tests/lemu/m10-utilities)
+#   software boots dos64.img like disk, with the games the tester supplies as a second disk (D:),
+#            build/<preset>/lemu/m12-software.img, made by tests/lemu/m12-vdm/make-software.sh
 #   shell    boots build/<preset>/lemu/shell.img, which runs the shell test suite and powers off (see
 #            tests/lemu/shell)
 #   nvme     boots dos64.img from an NVMe drive, with no AHCI disk, and adds a second NVMe controller with two
@@ -71,7 +73,7 @@ root="$(git -C "$(dirname "$0")" rev-parse --show-toplevel)"
 variant="${1:-}"
 
 if [ -z "$variant" ]; then
-    sed -n '20,63p' "$0"
+    sed -n '20,65p' "$0"
     exit 2
 fi
 
@@ -192,6 +194,17 @@ case "$variant" in
     floppy)
         args+=(-drive "if=none,id=fd0,format=raw,file=$images/dos64-floppy.img"
             -device qemu-xhci,id=xhci -device usb-storage,drive=fd0,bus=xhci.0)
+        ;;
+    software)
+        if [ ! -f "$state/m12-software.img" ]; then
+            echo "No $state/m12-software.img: run tests/lemu/m12-vdm/make-software.sh first" >&2
+            exit 1
+        fi
+
+        args+=(-drive "if=none,id=disk0,format=raw,file=$images/dos64.img"
+            -device ide-hd,drive=disk0,bus=ahci.0
+            -drive "if=none,id=software,format=raw,file=$state/m12-software.img"
+            -device ide-hd,drive=software,bus=ahci.1)
         ;;
     blank)
         [ -f "$state/blank.img" ] || truncate -s 1G "$state/blank.img"

@@ -142,7 +142,7 @@ Some scenarios run commercial DOS programs that DOS64 may not distribute. They a
 images DOS64 builds, and never published with test results.
 - **Supplying them:** the tester puts their own copies in a directory outside the repository and names it in
   `DOS64_TEST_SOFTWARE`. The scenarios copy what they need onto a disk image of their own, which stays in the build
-  directory.
+  directory (`tests/lemu/m12-vdm/make-software.sh`, attached as D: by the `software` VM variant).
 - **Skipping:** a scenario whose program is not there is skipped and says so; it does not fail.
 - **The programs:** The Secret of Monkey Island and Dune II, real mode games that misbehave even on real hardware
   unless DOS's environment is much to their liking: free conventional memory, the memory managers, the sound card's

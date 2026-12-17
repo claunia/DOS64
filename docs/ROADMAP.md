@@ -470,7 +470,7 @@ fully usable.
 - [x] Demos of the VDM in `C:\DEMOS`: Turbo C 2.01 and the Wolfenstein 3D shareware episode, unmodified and with
       their own license texts
 - [ ] LEMU scenarios for the demos: Turbo C builds and runs a program, and Wolfenstein 3D starts a game and plays
-- [ ] LEMU scenarios with games the tester supplies, never put in the repository or on DOS64's images (TESTING.md):
+- [x] LEMU scenarios with games the tester supplies, never put in the repository or on DOS64's images (TESTING.md):
       The Secret of Monkey Island and Dune II, which misbehave unless the environment is much to their liking
 
 **Exit criteria:** from the shell, typing the name of a 16-bit program (for example a FreeDOS utility or a test
