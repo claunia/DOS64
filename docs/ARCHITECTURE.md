@@ -375,8 +375,8 @@ program built from DOSBox Staging.
 - **Drives:** each DOS64 drive appears in the VDM under the same letter, through a DOSBox drive class that calls the
   DOS64 file API. Current directories, the environment, the command line and the return code pass through both ways.
   The user never sees DOSBox's own shell or `MOUNT` commands.
-- **Launch:** the kernel's `EXEC` starts `\DOS\VDM.EXE` with the program, so to the user the program simply runs. When
-  it exits, the screen returns to the native console.
+- **Launch:** the kernel's `EXEC` starts `\DOS\VDM.EXE` with the program, so to the user the program simply runs. A
+  text-mode program shares the console's screen as it is, with no mode change and nothing cleared (D086).
 - **Configuration:** the machine type, memory, CPU cycles and sound cards are set in `\DOS\VDM.INI`, with sensible
   defaults. Per-program overrides are possible.
 - **C++ runtime:** DOSBox Staging requires the SDK's C++ runtime (libc++, libc++abi, libunwind). The dynamic recompiler
@@ -1652,3 +1652,17 @@ them:
 - **CD audio tracks in Opus** (Opus, opusfile), **FluidSynth MIDI** and **MT-32 emulation** (mt32emu): M16.
 - **IPX and Ethernet emulation** (asio, slirp): M15, over DOS64's own network stack.
 - **SHOWPIC** (SDL2_image) and **CLAP audio plugins**, which load libraries at run time: out of the build.
+
+### D086: A text-mode DOS program in the VDM shares the console's screen
+
+2026-12-17. A 16-bit text-mode program, such as a DOS utility, must run in the VDM as seamlessly as a native one does.
+Starting it must not change the video mode or clear the screen, and what it writes must appear where the cursor is,
+scrolling the console's text as a native program's output does.
+- **Starting:** the VDM's emulated adapter starts in the console's current text mode, 80x25, 80x50 or another, with
+  its text memory holding the console's cells and its cursor where the console's is.
+- **Running in text mode:** the emulated text memory is the console's text, through `DOS64_SYS_VIDEO_MAP` or the cell
+  syscalls. Writes through the BIOS, DOS or straight into `B800h` show at once, and the cursor and its shape follow.
+- **Graphics:** only when the program sets another mode does the VDM draw the emulated screen itself, scaled to the
+  framebuffer.
+- **Ending:** the console carries on from the screen the program left, as DOS does. After a graphics mode, it goes
+  back to its own text mode and draws its text again.

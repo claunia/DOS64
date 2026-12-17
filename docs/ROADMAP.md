@@ -443,7 +443,9 @@ fully usable.
       threads, the audio device, the clipboard), backed by DOS64
 - [ ] VDM: a frontend of DOS64's own in place of DOSBox's SDL GUI, mapper and renderers, enough to link `VDM.EXE` and
       start it headless
-- [ ] Video backend: render to the framebuffer, with scaling and aspect correction
+- [ ] Video backend, text modes: the console's screen shared with the program, with no mode change or clearing (D086)
+- [ ] Video backend, graphics modes: rendered to the framebuffer, with scaling and aspect correction, and the console
+      drawn again afterwards
 - [ ] Keyboard and mouse backends
 - [ ] Timer and pacing backend
 - [ ] Null audio backend (a real one comes in M16)
@@ -463,7 +465,9 @@ fully usable.
       The Secret of Monkey Island and Dune II, which misbehave unless the environment is much to their liking
 
 **Exit criteria:** from the shell, typing the name of a 16-bit program (for example a FreeDOS utility or a test
-`.COM`) runs it full screen and returns to the prompt with its return code in `%?`.
+`.COM`) runs it and returns to the prompt with its return code in `%?`. A text-mode program's output appears in the
+console's text where the cursor was, with no mode change or clearing, as a native program's does; a graphics program
+runs full screen.
 
 ## M13. Native DPMI
 
