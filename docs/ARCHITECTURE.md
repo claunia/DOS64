@@ -53,7 +53,7 @@ make it, then record it in the [Decision log](#decision-log) at the end in the s
 | `\COMMAND.COM`              | The 4DOS-compatible shell, a PE32+ image despite the extension
 | `\CONFIG.SYS`               | Kernel configuration
 | `\AUTOEXEC.BAT`             | Startup batch file
-| `\DOS\`                     | External commands, drivers (`*.SYS`), keyboard layouts and country data
+| `\DOS64\`                   | External commands, drivers (`*.SYS`), keyboard layouts and country data
 
 ### 3.2 Boot flow
 
@@ -242,7 +242,7 @@ A 64-bit program cannot simply patch an interrupt vector, so TSRs use a hook API
   - Cell grids of 80x25 (8x16 font, scaled to fit), 80x43 and 80x50, as with `MODE CON LINES=`.
   - The 16 CGA colours, attributes, blinking (or bright backgrounds), cursor shapes and scrolling.
   - Rendering is incremental: only dirty cells are redrawn.
-- **Fonts:** bitmap fonts per code page, in standard CPI files from FreeDOS CPIDOS (`\DOS\EGA*.CPI`). The code page
+- **Fonts:** bitmap fonts per code page, in standard CPI files from FreeDOS CPIDOS (`\DOS64\EGA*.CPI`). The code page
   437 fonts are built into the kernel (decision D011).
 - **Double-byte code pages:** 932, 936, 949 and 950 are shown as DOS/V showed them: a lead byte and its trail byte in
   two cells are one character drawn 16x16 across both, with glyphs from GNU Unifont in `\DOS64\DBCSFONT.SYS`, and the
@@ -377,9 +377,9 @@ program built from DOSBox Staging.
 - **Drives:** each DOS64 drive appears in the VDM under the same letter, through a DOSBox drive class that calls the
   DOS64 file API. Current directories, the environment, the command line and the return code pass through both ways.
   The user never sees DOSBox's own shell or `MOUNT` commands.
-- **Launch:** the kernel's `EXEC` starts `\DOS\VDM.EXE` with the program, so to the user the program simply runs. A
+- **Launch:** the kernel's `EXEC` starts `\DOS64\VDM.EXE` with the program, so to the user the program simply runs. A
   text-mode program shares the console's screen as it is, with no mode change and nothing cleared (D086).
-- **Configuration:** the machine type, memory, CPU cycles and sound cards are set in `\DOS\VDM.INI`, with sensible
+- **Configuration:** the machine type, memory, CPU cycles and sound cards are set in `\DOS64\VDM.INI`, with sensible
   defaults. Per-program overrides are possible.
 - **C++ runtime:** DOSBox Staging requires the SDK's C++ runtime (libc++, libc++abi, libunwind). The dynamic recompiler
   needs executable memory, which syscall group `0x04` provides.
@@ -400,7 +400,7 @@ program built from DOSBox Staging.
 5. Hardware interrupts and exceptions are delivered to the client's handlers as the DPMI specification requires.
 
 The target is DPMI 0.9 first, then 1.0, plus XMS and VCPI where extenders need them. Programs that misbehave under the
-native host are listed in `\DOS\VDM.INI` to run fully inside the emulator instead. `HIMEM`, `EMM386` and `DPMS` are
+native host are listed in `\DOS64\VDM.INI` to run fully inside the emulator instead. `HIMEM`, `EMM386` and `DPMS` are
 reimplemented as configuration front ends for these components.
 
 ## 10. Shell
