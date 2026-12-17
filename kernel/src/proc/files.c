@@ -419,6 +419,38 @@ static int64_t sys_file_info(syscall_frame *frame)
     return user_write((void *)SYSCALL_ARG1(frame), &info, sizeof(info));
 }
 
+static void time_in(const dos64_time *in, fs_time *out)
+{ *out = (fs_time){in->year, in->month, in->day, in->hour, in->minute, in->second, in->hundredths}; }
+
+static int64_t sys_set_file_times(syscall_frame *frame)
+{
+    open_file *f;
+    int64_t    status  = usable((int64_t)SYSCALL_ARG0(frame), &f);
+    uint64_t   from[3] = {SYSCALL_ARG1(frame), SYSCALL_ARG2(frame), SYSCALL_ARG3(frame)};
+    dos64_time times[3];
+
+    if(status < 0) return status;
+    if(!f->file) return SYSCALL_ERROR(DOS64_E_INVALID_HANDLE);
+    if(!f->volume->driver->set_times) return SYSCALL_ERROR(DOS64_E_WRITE_PROTECT);
+
+    for(int i = 0; i < 3; i++)
+        if(from[i] && (status = user_read(&times[i], (const void *)from[i], sizeof(times[i]))) < 0) return status;
+
+    for(int i = 0; i < 3; i++)
+        if(from[i])
+        {
+            time_in(&times[i], &f->times[i]);
+            f->times_given[i] = true;
+
+            if(i == 0) f->entry.created = f->times[i];
+            if(i == 1) f->entry.modified = f->times[i];
+            if(i == 2) f->entry.accessed = f->times[i];
+        }
+
+    return syscall_fs_error(f->volume->driver->set_times(f->volume, &f->entry, from[0] ? &f->times[0] : NULL,
+                                                         from[1] ? &f->times[1] : NULL, from[2] ? &f->times[2] : NULL));
+}
+
 void files_init(void)
 {
     syscall_register(DOS64_SYS_OPEN, sys_open);
@@ -429,4 +461,5 @@ void files_init(void)
     syscall_register(DOS64_SYS_TRUNCATE, sys_truncate);
     syscall_register(DOS64_SYS_FLUSH, sys_flush);
     syscall_register(DOS64_SYS_FILE_INFO, sys_file_info);
+    syscall_register(DOS64_SYS_SET_FILE_TIMES, sys_set_file_times);
 }

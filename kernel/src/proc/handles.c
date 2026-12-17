@@ -77,6 +77,12 @@ void sft_release(open_file *f)
     if(f->file)
     {
         f->volume->driver->file_close(f->file);
+
+        if((f->times_given[0] || f->times_given[1] || f->times_given[2]) && f->volume->driver->set_times)
+            f->volume->driver->set_times(f->volume, &f->entry, f->times_given[0] ? &f->times[0] : NULL,
+                                         f->times_given[1] ? &f->times[1] : NULL,
+                                         f->times_given[2] ? &f->times[2] : NULL);
+
         vfs_release(f->volume);
     }
 

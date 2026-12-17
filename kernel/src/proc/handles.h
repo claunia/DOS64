@@ -51,6 +51,11 @@ typedef struct open_file
     int        drive;
     uint64_t   position;
     uint64_t   size;  ///< As this entry's writes left it.
+
+    // Times DOS64_SYS_SET_FILE_TIMES gave: created, modified, accessed. Closing a file that was written to stamps it,
+    // so they are put back after it closes.
+    bool    times_given[3];
+    fs_time times[3];
 } open_file;
 
 struct process;

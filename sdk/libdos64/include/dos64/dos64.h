@@ -142,6 +142,8 @@ extern "C"
     int64_t        dos64_flush(int64_t handle);
     /** Describes an open file. */
     int64_t        dos64_handle_info(int64_t handle, dos64_file_info *info);
+    int64_t        dos64_set_file_times(int64_t handle, const dos64_time *created, const dos64_time *modified,
+                                        const dos64_time *accessed);
     /** Starts a search; returns a search handle. */
     int64_t        dos64_find_first(const char *pattern, unsigned attributes, dos64_find_data *data);
     /** The next match of a search. */

@@ -112,6 +112,13 @@ int64_t dos64_flush(int64_t handle) { return dos64_syscall(DOS64_SYS_FLUSH, (uin
 int64_t dos64_handle_info(int64_t handle, dos64_file_info *info)
 { return dos64_syscall(DOS64_SYS_FILE_INFO, (uint64_t)(handle), (uint64_t)(info), 0, 0, 0, 0); }
 
+int64_t dos64_set_file_times(int64_t handle, const dos64_time *created, const dos64_time *modified,
+                             const dos64_time *accessed)
+{
+    return dos64_syscall(DOS64_SYS_SET_FILE_TIMES, (uint64_t)(handle), (uint64_t)(created), (uint64_t)(modified),
+                         (uint64_t)(accessed), 0, 0);
+}
+
 int64_t dos64_find_first(const char *pattern, unsigned attributes, dos64_find_data *data)
 { return dos64_syscall(DOS64_SYS_FIND_FIRST, (uint64_t)(pattern), (uint64_t)(attributes), (uint64_t)(data), 0, 0, 0); }
 

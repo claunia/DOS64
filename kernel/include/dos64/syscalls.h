@@ -150,17 +150,22 @@ extern "C"
 
     // Group 0x02: file handles.
 
-#define DOS64_SYS_OPEN      0x0200  ///< (path, DOS64_OPEN_* flags, attributes for a new file): returns a handle.
-#define DOS64_SYS_CREATE    0x0201  ///< (path, attributes): creates or truncates a file, opened to read and write.
-#define DOS64_SYS_CLOSE     0x0202  ///< (handle)
-#define DOS64_SYS_READ      0x0203  ///< (handle, buffer, bytes): returns the bytes read; 0 at the end.
-#define DOS64_SYS_WRITE     0x0204  ///< (handle, buffer, bytes): returns the bytes written.
-#define DOS64_SYS_SEEK      0x0205  ///< (handle, offset, DOS64_SEEK_*): returns the new position.
-#define DOS64_SYS_DUPLICATE 0x0206  ///< (handle): returns a new handle to the same file.
-#define DOS64_SYS_REDIRECT  0x0207  ///< (handle, target): makes target refer to handle's file, closing it first.
-#define DOS64_SYS_TRUNCATE  0x0208  ///< (handle): sets the size of the file to the current position.
-#define DOS64_SYS_FLUSH     0x0209  ///< (handle): writes what is cached for the file.
-#define DOS64_SYS_FILE_INFO 0x020A  ///< (handle, dos64_file_info *)
+#define DOS64_SYS_OPEN           0x0200  ///< (path, DOS64_OPEN_* flags, attributes for a new file): returns a handle.
+#define DOS64_SYS_CREATE         0x0201  ///< (path, attributes): creates or truncates a file, opened to read and write.
+#define DOS64_SYS_CLOSE          0x0202  ///< (handle)
+#define DOS64_SYS_READ           0x0203  ///< (handle, buffer, bytes): returns the bytes read; 0 at the end.
+#define DOS64_SYS_WRITE          0x0204  ///< (handle, buffer, bytes): returns the bytes written.
+#define DOS64_SYS_SEEK           0x0205  ///< (handle, offset, DOS64_SEEK_*): returns the new position.
+#define DOS64_SYS_DUPLICATE      0x0206  ///< (handle): returns a new handle to the same file.
+#define DOS64_SYS_REDIRECT       0x0207  ///< (handle, target): makes target refer to handle's file, closing it first.
+#define DOS64_SYS_TRUNCATE       0x0208  ///< (handle): sets the size of the file to the current position.
+#define DOS64_SYS_FLUSH          0x0209  ///< (handle): writes what is cached for the file.
+#define DOS64_SYS_FILE_INFO      0x020A  ///< (handle, dos64_file_info *)
+/**
+ * (handle, created, modified, accessed: dos64_time * or NULL each): an open file's times, as INT 21h AX=5701h sets
+ * them. Closing the file keeps them, though it was written to.
+ */
+#define DOS64_SYS_SET_FILE_TIMES 0x020B
 
 #define DOS64_OPEN_READ       0x0000
 #define DOS64_OPEN_WRITE      0x0001

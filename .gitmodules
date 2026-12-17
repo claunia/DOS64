@@ -17,3 +17,6 @@
 	path = third_party/speexdsp
 	url = https://github.com/xiph/speexdsp.git
 	shallow = true
+[submodule "third_party/sdl2"]
+	path = third_party/sdl2
+	url = https://github.com/libsdl-org/SDL.git
