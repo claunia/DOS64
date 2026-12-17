@@ -32,4 +32,9 @@ void VDM_DpmiStart();
 /** True when DOSBox's physical page @p phys_page is DOS64 memory the host shows for its client (DOSBox patch 0018). */
 bool VDM_NativePage(size_t phys_page);
 
+#include "config/config.h"
+
+/** Adds the [dpmi] section to DOSBox's configuration, before it is parsed (DOSBox patch 0019). */
+void VDM_AddConfigSection(const ConfigPtr &conf);
+
 #endif  // DOS64_VDM_DPMI_H

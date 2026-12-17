@@ -405,7 +405,9 @@ program built from DOSBox Staging.
 5. Hardware interrupts and exceptions are delivered to the client's handlers as the DPMI specification requires.
 
 The target is DPMI 0.9 first, then 1.0, plus XMS and VCPI where extenders need them. Programs that misbehave under the
-native host are listed in `\DOS64\VDM\VDM.INI` to run fully inside the emulator instead. `HIMEM`, `EMM386` and `DPMS`
+native host run fully inside the emulator instead: `[dpmi] host = off` in their own settings
+(`\DOS64\VDM\PROGRAMS\NAME.INI` or `NAME.VDM`), or in `\DOS64\VDM\VDM.INI` for every program, hides the host, and
+the program enters protected mode its own way, in the emulated CPU. `HIMEM`, `EMM386` and `DPMS`
 are reimplemented as configuration front ends for these components.
 
 ## 10. Shell

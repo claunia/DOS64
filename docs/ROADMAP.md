@@ -500,7 +500,8 @@ runs full screen.
       emulated CPU (D101); 0508h and 0509h, which DPMI 1.0 makes optional, stay unsupported, as 0401h says
 - [ ] Report DPMI 1.0 in INT 2Fh AX=1687h and INT 31h AX=0400h once every DPMI 1.0 function is there
 - [x] XMS and VCPI services for extenders that need them: DOSBox's, XMS memory mapped for native clients (D103)
-- [ ] Compatibility list in `VDM.INI` for programs that must run fully emulated
+- [x] Compatibility list in `VDM.INI` for programs that must run fully emulated: `[dpmi] host = off`, in `VDM.INI`
+      or a program's own `NAME.INI` or `NAME.VDM`
 - [ ] `HIMEM`, `EMM386` and `DPMS` as front ends that configure the VDM and the DPMI host
 - [ ] `MEM`: the VDM's conventional, upper, HMA, XMS and EMS memory, as MS-DOS's rows of the summary and in
       `/CLASSIFY` and `/DEBUG`, through new system information syscalls (D045)

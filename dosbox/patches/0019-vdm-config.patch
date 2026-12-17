@@ -1,0 +1,32 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+
+This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
+Licensed under the GNU General Public License, version 3 or later; see <https://www.gnu.org/licenses/>.
+
+The VDM adds sections of its own to DOSBox's configuration (VDM_AddConfigSection, the VDM's dpmi.cpp), before the
+[autoexec] section, which must stay last: [dpmi] says whether a program gets the native DPMI host. Applies after 0004,
+0005 and 0015, which change the same file.
+
+--- a/src/dosbox.cpp
++++ b/src/dosbox.cpp
+@@ -79,6 +79,9 @@
+ #if defined(__DOS64__)
+ // Called before the modules go, while the emulated memory is still there; given by the VDM.
+ void VDM_ModulesEnding();
++
++// Adds the VDM's own settings, such as [dpmi]; given by the VDM.
++void VDM_AddConfigSection(const ConfigPtr& conf);
+ #endif
+ 
+ MachineType machine   = MachineType::None;
+@@ -1110,6 +1113,10 @@
+ 	WEBSERVER_AddConfigSection(control);
+ #endif
+ 
++#if defined(__DOS64__)
++	VDM_AddConfigSection(control);
++#endif
++
+ 	control->AddAutoexecSection();
+ 
+ 	MSG_Add("AUTOEXEC_CONFIGFILE_HELP",

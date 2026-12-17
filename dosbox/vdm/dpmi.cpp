@@ -37,6 +37,8 @@
 
 #include "dpmi.h"
 
+#include "config/config.h"
+#include "config/setup.h"
 #include "cpu/callback.h"
 #include "cpu/cpu.h"
 #include "cpu/lazyflags.h"
@@ -2316,9 +2318,17 @@ Bitu entry()
     return CBRET_NONE;
 }
 
+/** True when the program's settings leave the native host out ([dpmi] host = off): it then runs fully emulated. */
+bool host_off()
+{
+    const auto section = static_cast<SectionProp *>(control->GetSection("dpmi"));
+
+    return section && section->GetString("host") == "off";
+}
+
 bool multiplex()
 {
-    if(reg_ax != 0x1687) return false;
+    if(reg_ax != 0x1687 || host_off()) return false;
 
     reg_ax = 0;
     reg_bx = 1;  // 32-bit clients are supported.
@@ -2375,4 +2385,17 @@ bool VDM_NativePage(size_t phys_page)
         if(block.memory && within(block.linear, page_round(block.size))) return true;
 
     return false;
+}
+
+void VDM_AddConfigSection(const ConfigPtr &conf)
+{
+    using enum Property::Changeable::Value;
+
+    auto section = conf->AddSection("dpmi");
+    auto host    = section->AddString("host", OnlyAtStart, "native");
+
+    host->SetValues({"native", "off"});
+    host->SetHelp("Whether DPMI programs get DOS64's native DPMI host ('native' by default). With 'off', a program\n"
+                  "finds no DPMI host and enters protected mode its own way, fully emulated: for the programs that\n"
+                  "misbehave natively, in their own NAME.INI or NAME.VDM.");
 }
