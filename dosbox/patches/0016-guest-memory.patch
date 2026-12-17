@@ -1,0 +1,77 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+
+This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
+Licensed under the GNU General Public License, version 3 or later; see <https://www.gnu.org/licenses/>.
+
+The guest RAM's pages are allocated on DOS64 through the VDM (VDM_GuestMemoryAllocate, the VDM's guestmem.cpp) as one
+DOS64 block, which the VDM also shows at linear address 0 (D098), so that a DPMI client running natively finds the
+memory at the addresses it has in the VDM.
+
+--- a/src/hardware/memory.cpp
++++ b/src/hardware/memory.cpp
+@@ -14,6 +14,53 @@
+ #include "hardware/port.h"
+ #include "misc/support.h"
+ 
++#if defined(__DOS64__)
++#include <new>
++
++// The guest RAM is one DOS64 block, which the VDM also shows at linear address
++// 0, so that DPMI clients running natively see it at the addresses it has
++// here (D098); given by the VDM.
++void* VDM_GuestMemoryAllocate(size_t bytes);
++void VDM_GuestMemoryFree(void* memory);
++
++template <typename T>
++struct GuestMemoryAllocator {
++	using value_type = T;
++
++	GuestMemoryAllocator() = default;
++
++	template <typename U>
++	GuestMemoryAllocator(const GuestMemoryAllocator<U>&)
++	{}
++
++	T* allocate(const size_t n)
++	{
++		const auto memory = VDM_GuestMemoryAllocate(n * sizeof(T));
++		if (!memory) {
++			throw std::bad_alloc();
++		}
++		return static_cast<T*>(memory);
++	}
++
++	void deallocate(T* memory, size_t)
++	{
++		VDM_GuestMemoryFree(memory);
++	}
++
++	template <typename U>
++	bool operator==(const GuestMemoryAllocator<U>&) const
++	{
++		return true;
++	}
++
++	template <typename U>
++	bool operator!=(const GuestMemoryAllocator<U>&) const
++	{
++		return false;
++	}
++};
++#endif
++
+ constexpr auto Megabyte = 1024 * 1024;
+ 
+ constexpr auto PagesPerMegabyte = Megabyte / DosPageSize;
+@@ -29,7 +76,11 @@
+ 	struct page_t {
+ 		uint8_t bytes[DosPageSize] = {};
+ 	};
++#if defined(__DOS64__)
++	std::vector<page_t, GuestMemoryAllocator<page_t>> pages = {};
++#else
+ 	std::vector<page_t> pages           = {};
++#endif
+ 	std::vector<PageHandler*> phandlers = {};
+ 	std::vector<MemHandle> mhandles     = {};
+ 	struct {
