@@ -16,11 +16,14 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
-# Unit tests for the SDK's POSIX shim (sdk/libdos64/posix): fnmatch() and glob(), built for the host. Only their own
-# sources see the shim's headers, which would hide the host's from the rest.
+# Unit tests for the SDK's POSIX shim (sdk/libdos64/posix): fnmatch(), glob(), basename() and dirname(), built for
+# the host. Only their own sources see the shim's headers, which would hide the host's from the rest; basename() and
+# dirname() are renamed, as the host's C library declares them too.
 
 add_library(dos64_posix_shim STATIC "${PROJECT_SOURCE_DIR}/sdk/libdos64/posix/fnmatch.c"
-                                    "${PROJECT_SOURCE_DIR}/sdk/libdos64/posix/glob.c")
+                                    "${PROJECT_SOURCE_DIR}/sdk/libdos64/posix/glob.c"
+                                    "${PROJECT_SOURCE_DIR}/sdk/libdos64/posix/libgen.c")
 target_include_directories(dos64_posix_shim BEFORE PRIVATE "${PROJECT_SOURCE_DIR}/sdk/libdos64/include")
+target_compile_definitions(dos64_posix_shim PRIVATE basename=shim_basename dirname=shim_dirname)
 
-dos64_add_unit_test(posix_tests SOURCES fnmatch_tests.cpp glob_tests.cpp LIBRARIES dos64_posix_shim)
+dos64_add_unit_test(posix_tests SOURCES fnmatch_tests.cpp glob_tests.cpp libgen_tests.cpp LIBRARIES dos64_posix_shim)
