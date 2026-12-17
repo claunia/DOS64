@@ -235,7 +235,8 @@ static uint32_t checksum(const uint8_t *in, size_t size)
 
 size_t copy_restart_encode(const copy_restart *record, uint8_t *out, size_t size)
 {
-    size_t length = strnlen(record->source, COPY_RESTART_PATH);
+    const char *end    = memchr(record->source, '\0', COPY_RESTART_PATH);
+    size_t      length = end ? (size_t)(end - record->source) : COPY_RESTART_PATH;
 
     if(length == COPY_RESTART_PATH || size < 44 + length) return 0;
 
