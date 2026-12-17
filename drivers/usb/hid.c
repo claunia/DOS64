@@ -280,19 +280,24 @@ static bool attach_pointer(usb_device *d, const usb_interface *interface, const 
 
     // The report descriptor says where X, Y, the wheel and the buttons are.
     uint8_t *descriptor = interface->report_length ? kmalloc(interface->report_length) : NULL;
-    bool     parsed     = false;
+    bool     read = false, parsed = false;
 
     if(descriptor &&
        usb_control(d, USB_TYPE_IN | USB_TYPE_INTERFACE, USB_REQUEST_GET_DESCRIPTOR, USB_DESCRIPTOR_REPORT << 8,
                    interface->number, descriptor, interface->report_length) == interface->report_length)
+    {
+        read   = true;
         parsed = usb_hid_parse_pointer(descriptor, interface->report_length, &p->pointer);
+    }
 
     kfree(descriptor);
 
-    // Boot mice whose report descriptor makes no sense here still speak the boot protocol.
+    // A boot mouse whose report descriptor cannot be read still speaks the boot protocol. One whose descriptor has no
+    // pointer is not a mouse, as Linux sees it: keyboards label their second interface a boot mouse and put media
+    // keys behind it, which the boot protocol would turn off.
     bool boot_mouse = interface->subclass == 1 && interface->protocol == 2;
 
-    if(!parsed && !boot_mouse)
+    if(!parsed && (!boot_mouse || read))
     {
         kfree(p);
         return false;
