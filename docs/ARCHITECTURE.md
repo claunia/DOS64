@@ -2035,3 +2035,27 @@ POSIX's `fileno`, `fseeko` and `ftello` are not given (D111). DOS64's C library 
 `dos64_ftell64` instead, declared in `<dos64/stdio.h>`, as MSVC's has `_fileno` and `_fseeki64`. Further additions the
 C library needs follow the same rule: DOS64's names, in a DOS64 header. The user chose this over keeping the three
 POSIX functions or living with ISO C's limits.
+
+### D115: How LLVM's DOS64 layer fills what DOS lacks
+
+2026-12-17. LLVM's Support library has a DOS64 implementation (D109), and its other files test `__DOS64__` where they
+test for Unix or Windows. DOS64 lacks some of what LLVM expects, and the port fills it this way:
+
+- **File identity.** DOS has no file numbers. A file's identity is its drive and a hash of its canonical path, from
+  `dos64_truename`; handles opened through LLVM remember their file's path for its status and permissions.
+- **Mapped files.** DOS64 maps no files. A mapped region is a copy of the file; one mapped to be written goes back
+  through a handle of its own when it is unmapped.
+- **Renames and temporary files.** DOS replaces no file in a rename and renames no open file, so LLVM's rename
+  removes the target first, and a kept temporary file is closed before it is renamed.
+- **Child programs.** EXEC runs a child to its end, so a child LLVM starts has ended when it returns, and waiting for
+  it gives its code. Arguments are quoted the way crt1 splits a command line.
+- **The console.** It takes no escape codes: colours are console attributes, set between writes as on Windows. A
+  stream to a device writes each LF as CR LF, as the C library's text streams do.
+- **Signals and crashes.** Ctrl-C reaches the program's handler, which removes LLVM's temporary files. DOS64 tells a
+  program nothing of its exceptions, so crash recovery catches only `HandleExit()`; there are no stack traces yet.
+- **COFF without Windows.** DOS64's programs are COFF but do not define `_WIN32`, so LLVM's tests for COFF quirks
+  (visibility, weak symbols, the ABI-breaking check, BLAKE3's assembly) also test `__DOS64__`.
+- **POSIX's leftovers.** `strnlen` gives way to an LLVM `boundedLength`; the double `erf` and `erfc`, which ISO C has
+  and LLVM libc lacks, join the C library; libc++abi keeps `thread_local` destructors itself.
+
+The host tools that run during LLVM's build (TableGen) are built for the host, as LLVM does when cross-compiling.

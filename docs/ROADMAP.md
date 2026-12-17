@@ -536,9 +536,9 @@ The SDK first loses POSIX (D111): these tasks come before LLVM's port.
 - [x] `libdos64`'s POSIX shim removed (`glob`, `fnmatch`, `libgen`, `mmap`, `dlopen`, `alloca.h`, `arpa/inet.h`)
       with its tests
 - [ ] Build LLVM (clang, lld, llvm-ar, llvm-objcopy and friends) with the cross SDK
-- [ ] Port LLVM's operating system layer (`llvm/lib/Support`: files, processes, programs, memory, signals, time) to
-      DOS64's native API, as a `DOS64` implementation beside its `Unix` and `Windows` ones, with no threads (D109).
-      Add DOS64-style syscalls and `libdos64` functions where one is missing, rather than POSIX ones
+- [x] Port LLVM's operating system layer (`llvm/lib/Support`: files, processes, programs, memory, signals, time) to
+      DOS64's native API, as a `DOS64` implementation beside its `Unix` and `Windows` ones, with no threads (D109,
+      D115). Add DOS64-style syscalls and `libdos64` functions where one is missing, rather than POSIX ones
 - [ ] Port a `make` (GNU make or another GPL-compatible one)
 - [ ] Add NASM as `third_party/nasm` and build it with the SDK as `NASM.EXE` (and `NDISASM.EXE`)
 - [ ] Install the SDK into `\DEV\` on the system image, with a `DEVVARS.BAT`
