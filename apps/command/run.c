@@ -840,6 +840,13 @@ void show_prompt(void)
 
     dos64_get_time(&t);
 
+    // A program whose last line had no line end leaves the cursor after it: the prompt starts a line of its own.
+    int64_t  info = dos64_ioctl(1, DOS64_IOCTL_GET_INFO, 0);
+    unsigned row, column, shape;
+
+    if(info >= 0 && (info & DOS64_DEVICE_STDOUT) && dos64_video_get_cursor(0, &row, &column, &shape) >= 0 && column)
+        out_write("\r\n", 2);
+
     int weekday = (int)((shell_days(t.year ? t.year : 1980, t.month ? t.month : 1, t.day ? t.day : 1) % 7 + 11) % 7);
 
     for(const char *p = expanded; *p; p++)
