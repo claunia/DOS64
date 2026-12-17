@@ -2059,3 +2059,25 @@ test for Unix or Windows. DOS64 lacks some of what LLVM expects, and the port fi
   and LLVM libc lacks, join the C library; libc++abi keeps `thread_local` destructors itself.
 
 The host tools that run during LLVM's build (TableGen) are built for the host, as LLVM does when cross-compiling.
+
+### D116: The self-hosted SDK lives in \DEV, with clang configured for DOS64
+
+2026-12-17. The hard disk images and the CD carry the SDK in `\DEV`, as MS-DOS's compilers lived in their own
+directory: `BIN` holds the tools, `INCLUDE` and `LIB` the sysroot's headers and libraries with clang's own under
+`LIB\clang`, `SAMPLES` the C and C++ samples, and `DEVVARS.BAT` puts `BIN` on the `PATH`, as Visual C++'s `VCVARS`
+did. The hard disk images grow to 512 MiB to hold it; `DOS64_IMAGE_DEV` leaves it out.
+
+- **clang's configuration.** clang reads `clang.cfg`, or `clang++.cfg` in C++ mode, from beside `CLANG.EXE`: the
+  MinGW target with Windows' macros undefined and `__DOS64__` defined, the sysroot as `\DEV`, so the MinGW driver
+  finds the headers for each language (libc++'s for C++), and, for links only, DOS64's start-up code and libraries.
+  The SDK's toolchain file gives programs built on the host the same flags. `CLANG HELLO.C -o HELLO.EXE` builds a
+  program with nothing more.
+- **One copy of each program.** DOS has no links, and LLVM's tools take their role from their name. Each program is
+  there once, under the name it is run by (`CLANG.EXE`; `LD.LLD.EXE`, which clang runs, in MinGW mode), and the other
+  names are batch files: `CLANG++.BAT` runs clang with `--driver-mode=g++`, `LLD-LINK.BAT` runs lld with
+  `-flavor link`.
+- **Names without extensions.** LLVM finds and runs a program named without its extension with `.EXE` or `.COM`, as
+  DOS runs it and Windows' LLVM does with `.exe`.
+
+The tools are built by `sdk-llvm` and the tree is staged by `StageDev.cmake`, which copies only what changed, so that
+the images are only made again when `\DEV` changes.

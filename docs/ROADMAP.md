@@ -541,7 +541,7 @@ The SDK first loses POSIX (D111): these tasks come before LLVM's port.
       D115). Add DOS64-style syscalls and `libdos64` functions where one is missing, rather than POSIX ones
 - [ ] Port a `make` (GNU make or another GPL-compatible one)
 - [ ] Add NASM as `third_party/nasm` and build it with the SDK as `NASM.EXE` (and `NDISASM.EXE`)
-- [ ] Install the SDK into `\DEV\` on the system image, with a `DEVVARS.BAT`
+- [x] Install the SDK into `\DEV\` on the system image, with a `DEVVARS.BAT` (D116)
 - [ ] Port ninja and CMake (later)
 
 **Exit criteria:** inside LEMU, `clang` and `lld-link` build HELLO.EXE from source, and it runs. NASM assembles a

@@ -1,0 +1,92 @@
+# SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+#
+# This file is part of DOS64.
+# Copyright (c) 2026 Natalia Portillo.
+#
+# Licensed under the Apache License, Version 2.0 with LLVM Exceptions; see
+# <https://llvm.org/LICENSE.txt> for the license and its exceptions.
+#
+# Script mode (cmake -P): makes \DEV, the self-hosted SDK (D116), in the images' staging directory.
+#
+#   -DFILES=<dir>       sdk/dev: DEVVARS.BAT, clang's configuration and the batch files
+#   -DLLVM=<dir>        LLVM's tools for DOS64, as sdk-llvm installs them
+#   -DSYSROOT=<dir>     the SDK's sysroot: its headers and libraries
+#   -DSAMPLES=<dir>     sdk/samples, whose C and C++ samples go to \DEV\SAMPLES
+#   -DDESTINATION=<dir> the staged \DEV
+#   -DSTAMP=<file>      touched when anything in DESTINATION changed, for the images to depend on
+#
+# Each program is there once, under the name it is run by: DOS has no links, so clang++ and lld-link are batch files.
+# Files are only copied when they changed, and files no longer wanted are removed.
+
+cmake_minimum_required(VERSION 3.20)
+
+foreach(variable FILES LLVM SYSROOT SAMPLES DESTINATION STAMP)
+    if(NOT ${variable})
+        message(FATAL_ERROR "StageDev.cmake needs -D${variable}=")
+    endif()
+endforeach()
+
+# What \DEV holds: destinations, relative to DESTINATION, each with its source in source/<destination>.
+set(wanted "")
+
+macro(want destination source)
+    list(APPEND wanted "${destination}")
+    set("source/${destination}" "${source}")
+endmacro()
+
+macro(want_tree directory destination)
+    file(GLOB_RECURSE tree_files RELATIVE "${directory}" "${directory}/*")
+
+    foreach(tree_file IN LISTS tree_files)
+        want("${destination}${tree_file}" "${directory}/${tree_file}")
+    endforeach()
+endmacro()
+
+want_tree("${FILES}" "")
+file(REAL_PATH "${LLVM}/bin/clang.exe" clang)
+want(BIN/CLANG.EXE "${clang}")
+want(BIN/LD.LLD.EXE "${LLVM}/bin/lld.exe")
+
+foreach(tool ar nm objcopy objdump readobj rc)
+    string(TOUPPER "${tool}" upper)
+    want(BIN/LLVM-${upper}.EXE "${LLVM}/bin/llvm-${tool}.exe")
+endforeach()
+
+want_tree("${LLVM}/lib/clang" LIB/clang/)
+want_tree("${SYSROOT}/include" INCLUDE/)
+want_tree("${SYSROOT}/lib" LIB/)
+want(SAMPLES/HELLO.C "${SAMPLES}/hello/hello.c")
+want(SAMPLES/HELLOCPP.CPP "${SAMPLES}/hellocpp/hellocpp.cpp")
+
+# Copy what is new or changed.
+set(changed FALSE)
+foreach(destination IN LISTS wanted)
+    set(source "${source/${destination}}")
+    set(target "${DESTINATION}/${destination}")
+    set("kept/${destination}" TRUE)
+
+    # A copy is newer than its source; a source that changed since is newer than the copy.
+    if(NOT EXISTS "${target}" OR "${source}" IS_NEWER_THAN "${target}")
+        get_filename_component(directory "${target}" DIRECTORY)
+        file(MAKE_DIRECTORY "${directory}")
+        file(COPY_FILE "${source}" "${target}")
+        file(TOUCH_NOCREATE "${target}")
+        set(changed TRUE)
+    endif()
+endforeach()
+
+# Remove what is no longer wanted.
+if(EXISTS "${DESTINATION}")
+    file(GLOB_RECURSE present RELATIVE "${DESTINATION}" "${DESTINATION}/*")
+
+    foreach(file IN LISTS present)
+        if(NOT DEFINED "kept/${file}")
+            file(REMOVE "${DESTINATION}/${file}")
+            set(changed TRUE)
+        endif()
+    endforeach()
+endif()
+
+if(changed OR NOT EXISTS "${STAMP}")
+    file(TOUCH "${STAMP}")
+endif()
