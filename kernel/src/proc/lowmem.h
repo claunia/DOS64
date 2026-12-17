@@ -15,6 +15,7 @@
  *
  * You should have received a copy of the GNU General Public License
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
 /**
  * @file lowmem.h
  * @brief DOS memory: aliases of a program's blocks in the first 4 GiB.
