@@ -29,7 +29,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <strings.h>
 
 #include <copy/copy.h>
 #include <dos64/dos64.h>
@@ -229,7 +228,7 @@ int main(int argc, char **argv)
             return 0;
         }
 
-        if(strcasecmp(argv[i], "/Y"))
+        if(dos64_stricmp(argv[i], "/Y"))
         {
             printf("Invalid switch - %s\n", argv[i]);
             return 1;
