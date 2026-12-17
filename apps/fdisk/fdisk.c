@@ -30,7 +30,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <strings.h>
 
 #include "fdisk.h"
 
@@ -494,7 +493,7 @@ static bool confirm(const partition_view *v, unsigned row)
         out("Enter Volume Label..............................? ");
 
         if(!field(label, sizeof(label), "", "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 _-!#$%&'()@^`{}~") ||
-           strcasecmp(label, v->label))
+           dos64_stricmp(label, v->label))
         {
             at(row + 1, 4);
             out("Volume label does not match.\a");
@@ -843,41 +842,41 @@ static int command_line(int argc, char **argv)
 
         snprintf(name, sizeof(name), "%.*s", (int)(colon ? colon - a - 1 : (long)strlen(a) - 1), a + 1);
 
-        if(!strcasecmp(name, "?"))
+        if(!dos64_stricmp(name, "?"))
         {
             usage();
             return 0;
         }
-        else if(!strcasecmp(name, "DELETE"))
+        else if(!dos64_stricmp(name, "DELETE"))
             deleting = true;
-        else if(!strcasecmp(name, "SPEC"))
+        else if(!dos64_stricmp(name, "SPEC"))
             type = colon ? (int)strtol(colon + 1, NULL, 16) : -1;
-        else if(!strcasecmp(name, "REBOOT"))
+        else if(!dos64_stricmp(name, "REBOOT"))
             reboot = true;
-        else if(!strcasecmp(name, "FAT16"))
+        else if(!dos64_stricmp(name, "FAT16"))
             fat32 = false;
-        else if(!strcasecmp(name, "X"))
+        else if(!dos64_stricmp(name, "X"))
             fdisk_no_lba = true;
-        else if(!strcasecmp(name, "Q") || !strcasecmp(name, "FPRMT") || !strcasecmp(name, "ACTOK"))
+        else if(!dos64_stricmp(name, "Q") || !dos64_stricmp(name, "FPRMT") || !dos64_stricmp(name, "ACTOK"))
             continue;
-        else if(!strcasecmp(name, "CMBR"))
+        else if(!dos64_stricmp(name, "CMBR"))
         {
             action = "MBR";
             disk   = colon ? atoi(colon + 1) : 0;
 
             if(!disk && i + 1 < argc) disk = atoi(argv[++i]);
         }
-        else if(!strcasecmp(name, "GPT"))
+        else if(!dos64_stricmp(name, "GPT"))
             gpt = true;
-        else if(deleting && (!strcasecmp(name, "PRI") || !strcasecmp(name, "EXT") || !strcasecmp(name, "LOG") ||
-                             !strcasecmp(name, "NUM")))
+        else if(deleting && (!dos64_stricmp(name, "PRI") || !dos64_stricmp(name, "EXT") || !dos64_stricmp(name, "LOG") ||
+                             !dos64_stricmp(name, "NUM")))
         {
             delete_what  = a + 1;
             delete_value = colon ? colon + 1 : NULL;
         }
-        else if(!strcasecmp(name, "STATUS") || !strcasecmp(name, "INFO") || !strcasecmp(name, "PRI") ||
-                !strcasecmp(name, "EXT") || !strcasecmp(name, "LOG") || !strcasecmp(name, "ESP") ||
-                !strcasecmp(name, "ACTIVATE") || !strcasecmp(name, "CLEAR") || !strcasecmp(name, "MBR"))
+        else if(!dos64_stricmp(name, "STATUS") || !dos64_stricmp(name, "INFO") || !dos64_stricmp(name, "PRI") ||
+                !dos64_stricmp(name, "EXT") || !dos64_stricmp(name, "LOG") || !dos64_stricmp(name, "ESP") ||
+                !dos64_stricmp(name, "ACTIVATE") || !dos64_stricmp(name, "CLEAR") || !dos64_stricmp(name, "MBR"))
         {
             action = strdup(name);
             value  = colon ? colon + 1 : NULL;
@@ -917,12 +916,12 @@ static int command_line(int argc, char **argv)
 
         int count = disk_partitions(d, views, MAX_VIEWS);
 
-        if(!strncasecmp(delete_what, "EXT", 3))
+        if(!dos64_strnicmp(delete_what, "EXT", 3))
         {
             for(int i = 0; i < count; i++)
                 if(views[i].kind == KIND_EXTENDED) number = views[i].number;
         }
-        else if(!strncasecmp(delete_what, "PRI", 3) && !delete_value)
+        else if(!dos64_strnicmp(delete_what, "PRI", 3) && !delete_value)
         {
             // The last primary partition.
             for(int i = 0; i < count; i++)
@@ -934,33 +933,33 @@ static int command_line(int argc, char **argv)
         status = number ? disk_delete(d, number) : FDISK_NOT_FOUND;
         snprintf(done, sizeof(done), "Partition %u deleted", number);
     }
-    else if(!action || !strcasecmp(action, "INFO"))
+    else if(!action || !dos64_stricmp(action, "INFO"))
     {
         list_disk(current);
         return 0;
     }
-    else if(!strcasecmp(action, "STATUS"))
+    else if(!dos64_stricmp(action, "STATUS"))
     {
         for(int i = 0; i < disk_count; i++) list_disk(i);
 
         return 0;
     }
-    else if(!strcasecmp(action, "PRI"))
+    else if(!dos64_stricmp(action, "PRI"))
         status = disk_create_primary(d, size_argument(d, value), type, fat32, &number);
-    else if(!strcasecmp(action, "EXT"))
+    else if(!dos64_stricmp(action, "EXT"))
         status = disk_create_extended(d, size_argument(d, value), &number);
-    else if(!strcasecmp(action, "LOG"))
+    else if(!dos64_stricmp(action, "LOG"))
         status = disk_create_logical(d, size_argument(d, value), type, fat32, &number);
-    else if(!strcasecmp(action, "ESP"))
+    else if(!dos64_stricmp(action, "ESP"))
         status = disk_create_efi(d, size_argument(d, value), &number);
-    else if(!strcasecmp(action, "ACTIVATE"))
+    else if(!dos64_stricmp(action, "ACTIVATE"))
     {
         status = disk_activate(d, value ? (uint32_t)atoi(value) : 0);
         snprintf(done, sizeof(done), "Partition %s made active", value ? value : "0");
     }
-    else if(!strcasecmp(action, "CLEAR"))
+    else if(!dos64_stricmp(action, "CLEAR"))
         status = disk_clear(d, gpt);
-    else if(!strcasecmp(action, "MBR"))
+    else if(!dos64_stricmp(action, "MBR"))
     {
         status = disk_write_boot_code(d);
         snprintf(done, sizeof(done), "Master boot record written on fixed disk %d", current + 1);
@@ -1007,13 +1006,13 @@ int main(int argc, char **argv)
     bool menus = true;
 
     for(int i = 1; i < argc; i++)
-        if(!strcasecmp(argv[i], "/FPRMT"))
+        if(!dos64_stricmp(argv[i], "/FPRMT"))
             ask_fat32 = true;
-        else if(!strcasecmp(argv[i], "/Q"))
+        else if(!dos64_stricmp(argv[i], "/Q"))
             no_restart = true;
-        else if(!strcasecmp(argv[i], "/X"))
+        else if(!dos64_stricmp(argv[i], "/X"))
             fdisk_no_lba = true;
-        else if(strcasecmp(argv[i], "/ACTOK"))
+        else if(dos64_stricmp(argv[i], "/ACTOK"))
             menus = false;
 
     if(!menus) return command_line(argc, argv);
