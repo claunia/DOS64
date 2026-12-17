@@ -2,3 +2,4 @@ third_party/cpidos/** -text
 third_party/keyb_lay/** -text
 third_party/turboc/** -text
 third_party/wolf3d/** -text
+third_party/freedos-debug/** -text
