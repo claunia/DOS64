@@ -109,8 +109,8 @@ static bool skip_method(aml_namespace *ns, aml_object **args, uint32_t count, am
 
 _Noreturn void power_off(void)
 {
-    // Each step is logged: once interrupts are off the status line stops, and the last line on the screen says where
-    // a machine that does not switch off stopped.
+    // Each step is logged and drawn at once: the last line on the screen says where a machine that does not switch
+    // off stopped.
     klog_draw_at_once();
     klog("power", "switching off: writing the disk buffers");
     bcache_flush(NULL);

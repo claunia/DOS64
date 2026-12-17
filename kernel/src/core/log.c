@@ -24,14 +24,11 @@
 #include <base/format.h>
 
 #include "arch/cpu.h"
-#include "arch/idt.h"
 #include "console/screen.h"
 #include "core/log.h"
 #include "dev/font.h"
 #include "dev/framebuffer.h"
-#include "dev/hpet.h"
 #include "dev/serial.h"
-#include "dev/timer.h"
 
 static char     ring[KLOG_RING_SIZE];
 static uint64_t written;
@@ -69,16 +66,11 @@ static void screen_putc(char c)
     screen.column++;
 }
 
-static void status_line(const interrupt_frame *frame);
-
 void klog_screen(bool on)
 {
     uint64_t flags = cpu_save_flags_and_disable();
 
     screen.on = on && framebuffer_available();
-
-    // A status line too, once the HPET tells the seconds.
-    interrupt_status_hook = screen.on ? status_line : NULL;
 
     if(screen.on)
     {
@@ -119,74 +111,6 @@ static void sink(void *context, char c)
         console_putc(c);
     else if(screen.on)
         screen_putc(c);
-}
-
-/**
- * log=screen's status line, drawn at the bottom of the screen straight into the framebuffer once an HPET second has
- * passed, from whichever interrupt comes: the HPET's time against the tick's, where the CPU was with its four callers,
- * and the interrupts of the busiest vectors in that second. It shows how a start-up that stops spends its time, even
- * when the timer's interrupt is starved and the console no longer draws.
- */
-static void status_line(const interrupt_frame *frame)
-{
-    static uint64_t last_us, last_counts[256];
-
-    if(!hpet_available()) return;
-
-    uint64_t now = hpet_microseconds();
-
-    if(now - last_us < 1000000) return;
-
-    last_us = now;
-
-    char   text[320];
-    size_t used =
-        (size_t)base_snprintf(text, sizeof(text), "hpet %llus ticks %llu rip %llx", (unsigned long long)(now / 1000000),
-                              (unsigned long long)timer_ticks(), (unsigned long long)frame->rip);
-
-    // Its callers, by the frame pointers, while they stay on the same kernel stack.
-    const uint64_t *rbp = (const uint64_t *)frame->rbp;
-
-    for(int n = 0; n < 4 && (frame->cs & 3) == 0; n++)
-    {
-        uint64_t at = (uint64_t)rbp;
-
-        if(at < 0xFFFF800000000000ULL || (at & 7) || at < frame->rsp || at - frame->rsp > 0x10000) break;
-
-        used += (size_t)base_snprintf(text + used, sizeof(text) - used, " < %llx", (unsigned long long)rbp[1]);
-        rbp = (const uint64_t *)rbp[0];
-    }
-
-    used += (size_t)base_snprintf(text + used, sizeof(text) - used, " |");
-
-    // The four busiest vectors of the last second.
-    uint64_t delta[256];
-
-    for(int v = 0; v < 256; v++)
-    {
-        delta[v]       = interrupt_counts[v] - last_counts[v];
-        last_counts[v] = interrupt_counts[v];
-    }
-
-    for(int n = 0; n < 4; n++)
-    {
-        int best = -1;
-
-        for(int v = 0; v < 256; v++)
-            if(delta[v] && (best < 0 || delta[v] > delta[best])) best = v;
-
-        if(best < 0) break;
-
-        used += (size_t)base_snprintf(text + used, sizeof(text) - used, " %02x:%llu", best,
-                                      (unsigned long long)delta[best]);
-        delta[best] = 0;
-    }
-
-    uint32_t row = framebuffer_height() / FONT_HEIGHT - 1;
-
-    for(uint32_t i = 0; i < framebuffer_width() / FONT_WIDTH; i++)
-        framebuffer_draw_char(i * FONT_WIDTH, row * FONT_HEIGHT, i < used ? (unsigned char)text[i] : ' ', 0xFFFF55,
-                              0x000080);
 }
 
 void klog_screen_console(void)
