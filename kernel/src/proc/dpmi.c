@@ -100,7 +100,7 @@ static bool selector_ok(uint16_t selector, dpmi_segment_kind kind, uint64_t *des
 {
     *descriptor = 0;
 
-    if(kind == DPMI_SEGMENT_DATA && (selector & ~3) == 0) return true;
+    if(kind == DPMI_SEGMENT_DATA && ((selector & ~3) == 0 || (selector & ~3) == GDT_BIOS_DATA)) return true;
 
     // TI set and RPL 3.
     if((selector & 7) != 7 || !ldt) return false;

@@ -34,7 +34,8 @@
 #define GDT_USER_DATA   0x20
 #define GDT_USER_CODE64 0x28
 #define GDT_TSS         0x30
-#define GDT_LDT         0x40  ///< The DPMI clients' LDT (D099), when there is one.
+#define GDT_BIOS_DATA   0x40  ///< DPMI clients' selector for the BIOS data area at 400h, as Windows gives (D106).
+#define GDT_LDT         0x50  ///< The DPMI clients' LDT (D099), when there is one.
 
 /// Interrupt stack table slots in the TSS.
 #define IST_DOUBLE_FAULT  1

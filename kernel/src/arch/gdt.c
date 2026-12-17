@@ -52,7 +52,7 @@ static tss64 tss;
 
 /** Where the stack for interrupts from ring 3 goes, for the ring 3 entry code in syscall.S. */
 uint64_t       *tss_rsp0 = &tss.rsp[0];
-static uint64_t gdt[10];
+static uint64_t gdt[12];
 
 static uint8_t ist_stacks[3][IST_STACK_SIZE] __attribute__((aligned(16)));
 
@@ -84,6 +84,10 @@ void gdt_init(void)
              ((base >> 24) & 0xFF) << 56;
     gdt[7] = base >> 32;
 
+    // DPMI clients' 16-bit data segment of the BIOS data area, 400h for 64 KiB, which DOS extenders such as DOS/4GW
+    // load as 0040h, as in real mode. Linear 0 is the VDM's guest RAM while a client runs (D098).
+    gdt[8] = 0xFFFFULL | 0x400ULL << 16 | 0xF2ULL << 40;
+
     descriptor_pointer pointer = {.limit = sizeof(gdt) - 1, .base = (uint64_t)gdt};
 
     __asm__ volatile("lgdt %0\n"
@@ -113,7 +117,7 @@ void gdt_set_ldt(const void *base, uint32_t bytes)
     if(!base)
     {
         __asm__ volatile("lldt %w0" : : "r"(0));
-        gdt[8] = gdt[9] = 0;
+        gdt[10] = gdt[11] = 0;
         return;
     }
 
@@ -121,9 +125,9 @@ void gdt_set_ldt(const void *base, uint32_t bytes)
     uint64_t limit   = bytes - 1;
 
     // A system descriptor of two entries, like the TSS's: an LDT (type 2), present.
-    gdt[8] = (limit & 0xFFFF) | (address & 0xFFFFFF) << 16 | 0x82ULL << 40 | ((limit >> 16) & 0xF) << 48 |
-             ((address >> 24) & 0xFF) << 56;
-    gdt[9] = address >> 32;
+    gdt[10] = (limit & 0xFFFF) | (address & 0xFFFFFF) << 16 | 0x82ULL << 40 | ((limit >> 16) & 0xF) << 48 |
+              ((address >> 24) & 0xFF) << 56;
+    gdt[11] = address >> 32;
 
     __asm__ volatile("lldt %w0" : : "r"(GDT_LDT) : "memory");
 }

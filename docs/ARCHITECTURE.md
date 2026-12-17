@@ -1902,3 +1902,13 @@ real mode look like V86 mode: POPF and IRET leave IOPL at 3, and SMSW shows prot
 These extenders find no VCPI, which DOSBox gives only in real V86 mode, and use the native host. A program that
 needs real mode, or VCPI, runs with `[dpmi] host = off`, which turns the V86 look off with the host. The V86 look is
 the user's choice, over real mode and over a setting each program would have to turn on.
+
+### D106: DPMI clients have selector 0040h for the BIOS data area
+
+2026-12-17. Windows and most DPMI hosts give their clients a selector 0040h whose segment is the BIOS data area,
+400h for 64 KiB, so that code written for real mode reads it unchanged; DOS/4GW's own kernel relies on it, and
+failed with a general protection fault as soon as WCL386 ran the compiler. DOS64's GDT has that segment at 0040h, a
+16-bit data segment of DPL 3, where the DPMI clients' LDT descriptor was: the LDT's is now at 0050h. A DPMI
+client's DS, ES, FS and GS may hold it, and the VDM's host gives the emulated CPU the same descriptor when it carries
+out a client's instructions. Linear 400h is the VDM's guest RAM while a client runs (D098), as in real mode; to a
+native program the selector reaches nothing.
