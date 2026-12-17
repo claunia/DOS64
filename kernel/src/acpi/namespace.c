@@ -203,17 +203,75 @@ static bool host_access(uint8_t space, uint64_t address, uint8_t width, uint64_t
     }
 }
 
+// ----- Tracing: which registers a method touches, to see where firmware code waits.
+
+static uint32_t trace_left;
+
+static struct
+{
+    uint8_t  space, width;
+    bool     write, ok;
+    uint64_t address, value;
+    uint32_t repeats;
+} last_access;
+
+static void trace_flush(void)
+{
+    if(last_access.repeats) klog("acpi", "  ...the same %u more times", last_access.repeats);
+
+    last_access.repeats = 0;
+}
+
+void acpi_trace(uint32_t lines)
+{
+    trace_flush();
+    trace_left        = lines;
+    last_access.ok    = false;
+    last_access.space = 0xFF;
+}
+
+/** Logs an access unless it repeats the last one, which is only counted: a polling loop shows as one line. */
+static void trace(uint8_t space, uint64_t address, uint8_t width, uint64_t value, bool write, bool ok)
+{
+    if(!trace_left) return;
+
+    if(space == last_access.space && address == last_access.address && width == last_access.width &&
+       write == last_access.write && value == last_access.value && ok == last_access.ok)
+    {
+        last_access.repeats++;
+        return;
+    }
+
+    trace_flush();
+    last_access.space   = space;
+    last_access.address = address;
+    last_access.width   = width;
+    last_access.write   = write;
+    last_access.value   = value;
+    last_access.ok      = ok;
+    trace_left--;
+
+    static const char *const spaces[] = {"memory", "I/O", "PCI", "EC", "SMBus", "CMOS", "PCI BAR", "IPMI"};
+
+    klog("acpi", "  %s %s %llx, %u bits: %llx%s", write ? "write" : "read", space < 8 ? spaces[space] : "space?",
+         (unsigned long long)address, width, (unsigned long long)value, ok ? "" : " (not supported)");
+}
+
 static bool host_read(void *context, uint8_t space, uint64_t address, uint8_t width, uint64_t *value)
 {
     (void)context;
     *value = 0;
 
-    return host_access(space, address, width, value, false);
+    bool ok = host_access(space, address, width, value, false);
+
+    trace(space, address, width, *value, false, ok);
+    return ok;
 }
 
 static bool host_write(void *context, uint8_t space, uint64_t address, uint8_t width, uint64_t value)
 {
     (void)context;
+    trace(space, address, width, value, true, true);
 
     return host_access(space, address, width, &value, true);
 }
@@ -396,26 +454,36 @@ static bool pm1_access(const acpi_address *r, uint64_t *value, bool write)
     return false;
 }
 
+void acpi_enable_mode(void)
+{
+    uint64_t control = 0;
+
+    if(!pm1_access(&acpi_info.pm1a_control, &control, false) || (control & 1)) return;
+    if(!acpi_info.smi_command || !acpi_info.acpi_enable) return;
+
+    // SCI_EN, bit 0 of PM1 control, says the firmware is in ACPI mode.
+    klog("acpi", "switching the firmware into ACPI mode");
+    outb((uint16_t)acpi_info.smi_command, acpi_info.acpi_enable);
+
+    for(int i = 0; i < 1000000 && !(control & 1); i++)
+    {
+        io_wait();
+        pm1_access(&acpi_info.pm1a_control, &control, false);
+    }
+
+    if(!(control & 1)) klog("acpi", "the firmware stays out of ACPI mode");
+}
+
 void acpi_power_off(void)
 {
     uint64_t control = 0;
 
     if(!have_s5 || !pm1_access(&acpi_info.pm1a_control, &control, false)) return;
 
+    acpi_enable_mode();
+    pm1_access(&acpi_info.pm1a_control, &control, false);
     klog("power", "entering S5 through ACPI: PM1a control %llx, SLP_TYP %u and %u", (unsigned long long)control,
          s5_types[0] & 7, s5_types[1] & 7);
-
-    // Switch the firmware into ACPI mode first, if it is not there: SCI_EN, bit 0, says it is.
-    if(!(control & 1) && acpi_info.smi_command && acpi_info.acpi_enable)
-    {
-        outb((uint16_t)acpi_info.smi_command, acpi_info.acpi_enable);
-
-        for(int i = 0; i < 1000000 && !(control & 1); i++)
-        {
-            io_wait();
-            pm1_access(&acpi_info.pm1a_control, &control, false);
-        }
-    }
 
     // SLP_TYP in bits 10-12 first, then with SLP_EN, bit 13, to enter it, as two writes: some chipsets take the
     // state from the first.

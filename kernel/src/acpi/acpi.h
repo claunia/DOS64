@@ -170,4 +170,10 @@ bool acpi_floppy_info(acpi_floppy *out);
 /** Enters the S5 sleep state (soft off) through the PM1 control registers. Returns only if that fails. */
 void acpi_power_off(void);
 
+/** Switches the firmware into ACPI mode (SCI_EN) through the FADT's SMI command, if it is not there yet. */
+void acpi_enable_mode(void);
+
+/** Logs the next @p lines register accesses AML code makes, a repeated access as a count. 0 stops. */
+void acpi_trace(uint32_t lines);
+
 #endif  // DOS64_KERNEL_ACPI_ACPI_H
