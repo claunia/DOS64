@@ -31,7 +31,8 @@ function(dos64_add_com name)
 
     add_custom_command(OUTPUT "${program}"
         COMMAND "${DOS64_CLANG}" --target=i386-unknown-none-elf -c "${source}" -o "${object}"
-        COMMAND "${DOS64_LD_LLD}" -m elf_i386 --image-base=0 -Ttext=0x100 -e _start --oformat=binary "${object}" -o "${program}"
+        COMMAND "${DOS64_LD_LLD}" -m elf_i386 --image-base=0 -Ttext=0x100 -e _start --oformat=binary "${object}"
+                -o "${program}"
         DEPENDS "${source}"
         COMMENT "Assembling ${upper}.COM"
         VERBATIM)
