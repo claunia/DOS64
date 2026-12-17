@@ -21,12 +21,12 @@
  * @brief A 32-bit DPMI client that uses the DPMI 1.0 services the host offers: capabilities, multiple descriptors,
  * linear memory blocks at an address of its choosing, resized with its descriptors following, page attributes, an
  * exception handler returning from DPMI 1.0's expanded frame, the coprocessor's status, shared memory and its
- * serialization, a resident service provider, the VESA linear framebuffer mapped and filled, and ends as a resident
- * one, through 0C01h.
+ * serialization, a resident service provider, the VESA linear framebuffer mapped and filled, XMS memory locked and
+ * mapped, and ends as a resident one, through 0C01h.
  *
  * Exit codes: 42 passed; 1 no host; 2 no switch; 4 descriptors; 5 capabilities; 6 multiple descriptors; 7 linear
  * blocks; 8 block size and base; 9 page attributes; 10 resize; 11 expanded exception frame; 12 coprocessor; 13 shared
- * memory; 14 serialization; 15 resident service provider; 16 the linear framebuffer.
+ * memory; 14 serialization; 15 resident service provider; 16 the linear framebuffer; 17 XMS memory.
  */
 
     .code16
@@ -390,6 +390,67 @@ protected32:
     mov info_selector, %dx
     int $0x31
 
+    // XMS: its entry from INT 2Fh AX=4310h, 64 KiB allocated and locked through far calls to it, the physical address
+    // mapped with 0800h, written and read through a selector, then unlocked and freed.
+    movl $0x4310, xms_call + 28
+    mov $0x0300, %ax
+    mov $0x2F, %bx
+    xor %cx, %cx
+    mov $xms_call, %edi
+    int $0x31
+    jc bad_xms
+    mov xms_call + 16, %ax          // BX: the entry's offset.
+    mov %ax, xms_call + 42
+    mov xms_call + 34, %ax          // ES: its segment.
+    mov %ax, xms_call + 44
+    movl $0x0900, xms_call + 28     // Allocate DX KiB.
+    movl $64, xms_call + 20
+    call call_xms
+    cmpw $1, xms_call + 28
+    jne bad_xms
+    mov xms_call + 20, %ax
+    mov %ax, xms_handle
+    movl $0x0C00, xms_call + 28     // Lock handle DX: DX:BX the physical address.
+    call call_xms
+    cmpw $1, xms_call + 28
+    jne bad_xms
+    mov xms_call + 20, %bx
+    mov xms_call + 16, %cx
+    mov $1, %si
+    xor %di, %di
+    mov $0x0800, %ax
+    int $0x31
+    jc bad_xms
+    mov %bx, %si
+    mov %cx, %dx
+    mov block_selector, %bx
+    mov %si, %cx
+    mov $0x0007, %ax
+    int $0x31
+    jc bad_xms
+    xor %cx, %cx
+    mov $0xFFFF, %dx
+    mov $0x0008, %ax
+    int $0x31
+    jc bad_xms
+    mov block_selector, %ax
+    mov %ax, %fs
+    movl $0x584D5321, %fs:0xFF00
+    cmpl $0x584D5321, %fs:0xFF00
+    jne bad_xms
+    xor %ax, %ax
+    mov %ax, %fs
+    movl $0x0D00, xms_call + 28     // Unlock.
+    mov xms_handle, %ax
+    mov %ax, xms_call + 20
+    call call_xms
+    movl $0x0A00, xms_call + 28     // Free.
+    mov xms_handle, %ax
+    mov %ax, xms_call + 20
+    call call_xms
+    cmpw $1, xms_call + 28
+    jne bad_xms
+
     // A 32-bit resident service provider with this program's own descriptors (none for 16-bit), then the end as a
     // resident one.
     mov $0x000B, %ax
@@ -414,6 +475,15 @@ protected32:
     mov $42, %bl
     xor %dx, %dx
     int $0x31
+
+// A far call to XMS's entry with the registers in xms_call.
+call_xms:
+    mov $0x0301, %ax
+    xor %bx, %bx
+    xor %cx, %cx
+    mov $xms_call, %edi
+    int $0x31
+    ret
 
 // DPMI 1.0's frame is 20h above the old one: drop the old one, skip the instruction in the new one, return from it.
 handler_divide:
@@ -460,6 +530,9 @@ bad_serialization:
     int $0x21
 bad_service:
     mov $0x4C0F, %ax
+    int $0x21
+bad_xms:
+    mov $0x4C11, %ax
     int $0x21
 bad_framebuffer:
     mov $0x0003, %ax
@@ -508,6 +581,10 @@ framebuffer:
     .long 0
 vbe_call:
     .fill 50, 1, 0
+xms_call:
+    .fill 50, 1, 0
+xms_handle:
+    .word 0
 capabilities:
     .fill 128, 1, 0
 // A selector, then a data descriptor of base 12345678h and limit 0FFFFh, DPL 3, writable.
