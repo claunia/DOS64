@@ -61,6 +61,8 @@ bool work_defer(work_function function, void *argument)
 
 void work_run_pending(void)
 {
+    if(head == tail && !dropped) return;
+
     for(;;)
     {
         uint64_t flags = cpu_save_flags_and_disable();

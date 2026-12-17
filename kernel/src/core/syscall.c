@@ -79,6 +79,10 @@ void syscall_dispatch(syscall_frame *frame)
     if(syscall_after_hooks) syscall_after_hooks(number);
 
     if(syscall_after) syscall_after(frame, number);
+
+    // A program busy with system calls never lets the kernel idle: what interrupts queued, such as redrawing the
+    // screen, runs on the way back.
+    work_run_pending();
 }
 
 int64_t syscall_fs_error(fs_status status)
