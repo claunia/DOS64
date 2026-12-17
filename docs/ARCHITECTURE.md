@@ -1948,3 +1948,16 @@ ones, written against DOS64's syscalls and `libdos64`. Where LLVM needs somethin
 call in its own style (a syscall group's function, a `libdos64` wrapper, DOS's semantics and names), not a POSIX
 one. DOS64 stays a DOS: the small POSIX shim in `libdos64` is for third-party programs that need it, and does not
 grow into a POSIX layer for LLVM to sit on. The user asked for this.
+
+### D110: MEM starts the VDM to measure DOS programs' memory
+
+2026-12-17. DOS programs have conventional, upper, HMA, XMS and EMS memory in the VDM, which exists only while one
+runs, so MEM, a native program, cannot read it. MEM starts the VDM with `Z:\VDMMEM.COM` as its program; the VDM puts
+that program on its Z: drive for this run only (DOSBox patch 0022), and DOSBox's shell runs it as it would any
+program. It measures with DOSBox's own MEM's functions, which walk the memory control block chains and ask the XMS
+driver and the EMM, counts its own blocks as free, and gives the figures and the blocks to the kernel
+(`DOS64_SYS_SET_VDM_MEMORY`), which keeps them for MEM (`DOS64_SYS_VDM_MEMORY_INFO` and `_BLOCK`). MEM shows them as
+MS-DOS's rows of the summary, `/CLASSIFY`'s modules below 1 MB and `/DEBUG`'s memory detail, beside DOS64's own
+figures. The figures are exact and follow `VDM.INI` as it is, `HIMEM`'s and `EMM386`'s changes included, at the
+price of a VDM start, about a second; a program's own settings (`NAME.INI`) are not applied. The user chose this over
+figures the VDM would record at each start, which could be stale, or estimated from `VDM.INI`.

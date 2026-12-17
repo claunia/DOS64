@@ -74,3 +74,15 @@ is enough; DPMI16.COM is in `C:\TESTS`.
 5. `ECHO DEVICE=C:\DOS64\EMM386.EXE NOEMS > C:\CONFIG.SYS\n`, `ECHO DEVICE=C:\DOS64\DPMS.EXE OFF >> C:\CONFIG.SYS\n`,
    then `REBOOT /C\n` and `Y`: after `Starting DOS64...`, EMM386 shows EMS off and UMBs on, and DPMS says the native
    DPMI host is off. Delete `C:\CONFIG.SYS` and run `DPMS ON\n`, `EMM386 ON\n` and `HIMEM\n` to undo the changes.
+
+## MEM and the VDM's memory
+
+MEM starts the VDM to measure what DOS programs get (D110), which takes about a second with KVM.
+
+1. `MEM\n`: after DOS64's own rows, `VDM Memory Type` lists Conventional (640K, about 634K free), Upper (64K), Extended
+   (XMS), the total under 1 MB, Total and Free Expanded (EMS), the largest executable program size, the largest free
+   upper memory block, and whether VCPI is available and how DPMI programs run. The log has `[vdm] atexit` for the run.
+2. `MEM /C\n` adds `Modules using memory below 1 MB in the VDM`: MSDOS, FREE, and MOUSE in upper memory. `MEM /D\n`
+   adds the conventional and upper memory detail: each memory control block's segment, size, name and type.
+3. `EMM386 OFF\n` and `HIMEM /OFF\n`, then `MEM\n`: no Upper or EMS lines, and no XMS free. `EMM386 ON\n`,
+   `EMM386 RAM\n` and `HIMEM\n` put them back.

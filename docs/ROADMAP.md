@@ -503,8 +503,8 @@ runs full screen.
 - [x] Compatibility list in `VDM.INI` for programs that must run fully emulated: `[dpmi] host = off`, in `VDM.INI`
       or a program's own `NAME.INI` or `NAME.VDM`
 - [x] `HIMEM`, `EMM386` and `DPMS` as front ends that configure the VDM and the DPMI host (D108)
-- [ ] `MEM`: the VDM's conventional, upper, HMA, XMS and EMS memory, as MS-DOS's rows of the summary and in
-      `/CLASSIFY` and `/DEBUG`, through new system information syscalls (D045)
+- [x] `MEM`: the VDM's conventional, upper, HMA, XMS and EMS memory, as MS-DOS's rows of the summary and in
+      `/CLASSIFY` and `/DEBUG`, through new system information syscalls (D045, D110)
 - [x] Test matrix: DOS/4GW, PMODE/W, DOS32A, CWSDPMI/DJGPP, CauseWay and FASM programs, natively
       (tests/lemu/m13-dpmi, results in docs/TESTING.md)
 - [ ] A Borland PowerPack (RTM32) program in the test matrix, once a freely distributable one is found

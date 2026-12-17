@@ -20,11 +20,12 @@
  * @file mem.c
  * @brief MEM: shows how memory is used, and the kernel, drivers, devices, resident and running programs in it.
  *
- * DOS64's memory is flat, so the summary has no conventional, upper, extended or expanded rows: it shows the RAM
- * DOS64 manages ("Native") and the RAM the firmware keeps (D045). The switches are MS-DOS 6's: /CLASSIFY lists the
- * modules and their sizes, /DEBUG adds the firmware's memory map, the kernel's use and every block of program memory,
- * /FREE lists the free runs, /MODULE shows one module's blocks and /PAGE pauses after each screen. Everything comes
- * from the system information syscalls, group 0x0B.
+ * DOS64's memory is flat, so its own rows of the summary are the RAM DOS64 manages ("Native") and the RAM the
+ * firmware keeps (D045). DOS programs, in the VDM, have conventional, upper, extended and expanded memory: MEM starts
+ * the VDM to measure it (D110) and shows it as MS-DOS's rows, in the summary, /CLASSIFY and /DEBUG. The switches are
+ * MS-DOS 6's: /CLASSIFY lists the modules and their sizes, /DEBUG adds the firmware's memory map, the kernel's use and
+ * every block of program memory, /FREE lists the free runs, /MODULE shows one module's blocks and /PAGE pauses after
+ * each screen. Everything comes from the system information syscalls, group 0x0B.
  *
  * DR DOS 6's switches are taken too, where they do not clash with MS-DOS's: /B lists the memory blocks of the kernel,
  * drivers, firmware and programs, /S the disk buffers, /M without a module name draws a map of memory, /A shows all
@@ -41,6 +42,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <strings.h>
 #include <unistd.h>
@@ -54,6 +56,10 @@ static unsigned screen_rows = 25, lines_shown;
 
 static dos64_module_info modules[MAX_MODULES];
 static unsigned          module_count;
+
+/** What DOS programs get in the VDM, as it measured it when MEM started it (D110). */
+static dos64_vdm_memory vdm;
+static bool             vdm_known;
 
 // ----- Output
 
@@ -210,6 +216,203 @@ static const dos64_module_info *dll_at(uint64_t id, uint64_t address)
     return NULL;
 }
 
+// ----- The VDM
+
+/**
+ * Starts the VDM to measure what DOS programs get (D110): it runs Z:\\VDMMEM.COM as it would a program, which gives
+ * DOS64 the figures. VDM.EXE is in the VDM directory beside MEM.EXE, or in \\DOS64\\VDM on the start-up drive.
+ */
+static void measure_vdm(const char *program)
+{
+    char        path[260];
+    const char *slash = strrchr(program, '\\');
+
+    if(slash)
+        snprintf(path, sizeof(path), "%.*s\\VDM\\VDM.EXE", (int)(slash - program), program);
+    else
+    {
+        const char *comspec = getenv("COMSPEC");
+        char        drive   = comspec && isalpha((unsigned char)comspec[0]) && comspec[1] == ':' ? comspec[0] : 'C';
+
+        snprintf(path, sizeof(path), "%c:\\DOS64\\VDM\\VDM.EXE", drive);
+    }
+
+    if(access(path, F_OK) != 0) return;
+
+    const int64_t code = dos64_exec(path, "Z:\\VDMMEM.COM", NULL, 0);
+
+    vdm_known = code == 0 && dos64_get_vdm_memory(&vdm) >= 0;
+}
+
+/** The name of a kind of VDM memory block, as MS-DOS's MEM /DEBUG has it. */
+static const char *vdm_kind_name(unsigned kind)
+{
+    static const char *const names[] = {"", "System Data", "Reserved", "Program", "Environment", "Data"};
+
+    return kind < sizeof(names) / sizeof(names[0]) ? names[kind] : "";
+}
+
+/** A VDM block's name: DOS's blocks are MSDOS's, free ones FREE, as MS-DOS's MEM shows them. */
+static const char *vdm_block_name(const dos64_vdm_block *block)
+{
+    switch(block->kind)
+    {
+        case DOS64_VDM_BLOCK_FREE:
+            return "FREE";
+        case DOS64_VDM_BLOCK_SYSTEM:
+            return "MSDOS";
+        case DOS64_VDM_BLOCK_RESERVED:
+            return "SYSTEM";
+        default:
+            return block->name[0] ? block->name : "(unknown)";
+    }
+}
+
+/** The VDM's rows of the summary: DOS programs' conventional, upper, extended and expanded memory. */
+static void vdm_summary(void)
+{
+    if(!vdm_known) return;
+
+    const uint32_t xms_free = vdm.flags & DOS64_VDM_XMS ? vdm.xms_free : 0;
+
+    out("\nVDM Memory Type     Total   =    Used    +    Free\n");
+    out("----------------  ----------  ----------  ----------\n");
+    out("Conventional      %9sK  %9sK  %9sK\n", grouped(kilobytes(vdm.conventional_total)),
+        grouped(kilobytes(vdm.conventional_total - vdm.conventional_free)), grouped(kilobytes(vdm.conventional_free)));
+
+    if(vdm.flags & DOS64_VDM_UMB)
+        out("Upper             %9sK  %9sK  %9sK\n", grouped(kilobytes(vdm.upper_total)),
+            grouped(kilobytes(vdm.upper_total - vdm.upper_free)), grouped(kilobytes(vdm.upper_free)));
+
+    out("Extended (XMS)    %9sK  %9sK  %9sK\n", grouped(kilobytes(vdm.extended)),
+        grouped(kilobytes(vdm.extended - xms_free)), grouped(kilobytes(xms_free)));
+    out("----------------  ----------  ----------  ----------\n");
+
+    const uint32_t low_total = vdm.conventional_total + vdm.upper_total;
+    const uint32_t low_free  = vdm.conventional_free + vdm.upper_free;
+
+    out("Total memory      %9sK  %9sK  %9sK\n", grouped(kilobytes(low_total + vdm.extended)),
+        grouped(kilobytes(low_total + vdm.extended - low_free - xms_free)), grouped(kilobytes(low_free + xms_free)));
+    out("Total under 1 MB  %9sK  %9sK  %9sK\n", grouped(kilobytes(low_total)), grouped(kilobytes(low_total - low_free)),
+        grouped(kilobytes(low_free)));
+    out("\n");
+
+    if(vdm.flags & DOS64_VDM_EMS)
+    {
+        out("Total Expanded (EMS)             %9sK (%s bytes)\n", grouped(kilobytes(vdm.ems_total)),
+            grouped(vdm.ems_total));
+        out("Free Expanded (EMS)              %9sK (%s bytes)\n", grouped(kilobytes(vdm.ems_free)),
+            grouped(vdm.ems_free));
+        out("\n");
+    }
+
+    out("Largest executable program size  %9sK (%s bytes)\n", grouped(kilobytes(vdm.conventional_largest)),
+        grouped(vdm.conventional_largest));
+
+    if(vdm.flags & DOS64_VDM_UMB)
+        out("Largest free upper memory block  %9sK (%s bytes)\n", grouped(kilobytes(vdm.upper_largest)),
+            grouped(vdm.upper_largest));
+
+    if(vdm.flags & DOS64_VDM_HMA)
+        out("The high memory area is available: %sK free.\n", grouped(kilobytes(vdm.hma_free)));
+
+    out("VCPI is %s; DPMI programs run %s.\n", vdm.flags & DOS64_VDM_VCPI ? "available" : "not available",
+        vdm.flags & DOS64_VDM_DPMI_HOST ? "on the native host" : "fully emulated");
+}
+
+/** /CLASSIFY's modules below 1 MB in the VDM: each name's blocks in conventional and upper memory, added up. */
+static void vdm_classify(void)
+{
+    if(!vdm_known) return;
+
+    struct
+    {
+        char     name[9];
+        uint32_t conventional, upper;
+    } rows[64];
+
+    unsigned        row_count = 0;
+    uint32_t        in_blocks = 0;
+    dos64_vdm_block block;
+
+    for(uint64_t i = 0; row_count < 64 && dos64_get_vdm_memory_block(i, &block) >= 0; i++)
+    {
+        const char *name = vdm_block_name(&block);
+        unsigned    r    = 0;
+
+        if(block.kind == DOS64_VDM_BLOCK_RESERVED) continue;
+
+        while(r < row_count && strcasecmp(rows[r].name, name)) r++;
+
+        if(r == row_count)
+        {
+            snprintf(rows[r].name, sizeof(rows[r].name), "%s", name);
+            rows[r].conventional = rows[r].upper = 0;
+            row_count++;
+        }
+
+        // Each block's memory control block is DOS's 16 bytes before it.
+        if(block.upper)
+            rows[r].upper += block.bytes + 16;
+        else
+        {
+            rows[r].conventional += block.bytes + 16;
+            in_blocks += block.bytes + 16;
+        }
+    }
+
+    // DOS itself has what comes before the first block: the interrupt vectors, the BIOS's data and its own.
+    if(in_blocks < vdm.conventional_total)
+        for(unsigned r = 0; r < row_count; r++)
+            if(!strcmp(rows[r].name, "MSDOS")) rows[r].conventional += vdm.conventional_total - in_blocks;
+
+    out("\nModules using memory below 1 MB in the VDM:\n\n");
+    out("  Name           Total       Conventional      Upper Memory\n");
+    out("  --------  ----------------  ----------------  ----------------\n");
+
+    for(unsigned r = 0; r < row_count; r++)
+    {
+        char total[32], conventional[32], upper[32];
+
+        snprintf(total, sizeof(total), "%s", grouped(rows[r].conventional + rows[r].upper));
+        snprintf(conventional, sizeof(conventional), "%s", grouped(rows[r].conventional));
+        snprintf(upper, sizeof(upper), "%s", grouped(rows[r].upper));
+        out("  %-8s  %9s (%3lluK)  %9s (%3lluK)  %9s (%3lluK)\n", rows[r].name, total,
+            (unsigned long long)kilobytes(rows[r].conventional + rows[r].upper), conventional,
+            (unsigned long long)kilobytes(rows[r].conventional), upper, (unsigned long long)kilobytes(rows[r].upper));
+    }
+}
+
+/** /DEBUG's memory control blocks of the VDM's DOS, as MS-DOS's conventional and upper memory detail. */
+static void vdm_debug(void)
+{
+    if(!vdm_known) return;
+
+    dos64_vdm_block block;
+    bool            upper = false;
+
+    out("\nConventional Memory Detail in the VDM:\n\n");
+    out("  Segment         Total            Name         Type\n");
+    out("  -------  ----------------  -----------  ----------------\n");
+
+    for(uint64_t i = 0; dos64_get_vdm_memory_block(i, &block) >= 0; i++)
+    {
+        if(block.upper && !upper)
+        {
+            upper = true;
+            out("\nUpper Memory Detail in the VDM:\n\n");
+            out("  Segment         Total            Name         Type\n");
+            out("  -------  ----------------  -----------  ----------------\n");
+        }
+
+        char total[32];
+
+        snprintf(total, sizeof(total), "%s", grouped(block.bytes));
+        out("   %05X   %9s (%3lluK)  %-11s  %s\n", (unsigned)block.segment + 1, total,
+            (unsigned long long)kilobytes(block.bytes), vdm_block_name(&block), vdm_kind_name(block.kind));
+    }
+}
+
 // ----- The reports
 
 static void summary(const dos64_memory_info *info)
@@ -230,6 +433,7 @@ static void summary(const dos64_memory_info *info)
     out("Largest contiguous free block    %9sK (%s bytes)\n", grouped(kilobytes(info->largest_run)),
         grouped(info->largest_run));
     out("DOS64 is resident in the kernel's half of the address space.\n");
+    vdm_summary();
 }
 
 /** One line of /CLASSIFY. */
@@ -260,6 +464,7 @@ static void classify(const dos64_memory_info *info)
 
     classify_line("Firmware", "Firmware", info->firmware);
     classify_line("Free", "", info->free);
+    vdm_classify();
 }
 
 static void free_list(const dos64_memory_info *info)
@@ -373,6 +578,7 @@ static void debug(const dos64_memory_info *info)
     out("\n  Programs                %s\n", size_column(info->programs));
     out("  Resident programs       %s\n", size_column(info->resident));
     out("  Free                    %s in %s runs\n", size_column(info->free), grouped(info->free_runs));
+    vdm_debug();
 }
 
 /** Novell DOS 7's /I: the devices by their names, which need not be those of their drivers' files. */
@@ -627,7 +833,8 @@ static void help(void)
            "  /M               Without a module name, displays a map of memory.\n"
            "  /A               Displays all of the information above.\n"
            "  /H or /HELP      Displays this help, as /? does.\n\n"
-           "DOS64's memory is not divided into conventional, upper and extended memory.\n");
+           "DOS64's memory is not divided into conventional, upper and extended memory;\n"
+           "DOS programs' memory, in the VDM, is, and MEM shows it too.\n");
 }
 
 /** Whether @p switch_ is @p short_ or @p long_; @p value gets what follows a colon. */
@@ -775,6 +982,12 @@ int main(int argc, char **argv)
 
         return 0;
     }
+
+    // The VDM is measured for the reports that show it: the summary, /CLASSIFY and /DEBUG.
+    const bool summary_shown =
+        !want_free || want_classify || want_debug || want_blocks || want_devices || want_buffers || want_map;
+
+    if(summary_shown || want_classify || want_debug) measure_vdm(argc ? argv[0] : "");
 
     if(want_classify) classify(&info);
 
