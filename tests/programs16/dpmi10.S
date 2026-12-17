@@ -20,10 +20,12 @@
  * @file dpmi10.S
  * @brief A 32-bit DPMI client that uses the DPMI 1.0 services the host offers: capabilities, multiple descriptors,
  * linear memory blocks at an address of its choosing, resized with its descriptors following, page attributes, an
- * exception handler returning from DPMI 1.0's expanded frame, and the coprocessor's status.
+ * exception handler returning from DPMI 1.0's expanded frame, the coprocessor's status, shared memory and its
+ * serialization, a resident service provider, and ends as a resident one, through 0C01h.
  *
  * Exit codes: 42 passed; 1 no host; 2 no switch; 4 descriptors; 5 capabilities; 6 multiple descriptors; 7 linear
- * blocks; 8 block size and base; 9 page attributes; 10 resize; 11 expanded exception frame; 12 coprocessor.
+ * blocks; 8 block size and base; 9 page attributes; 10 resize; 11 expanded exception frame; 12 coprocessor; 13 shared
+ * memory; 14 serialization; 15 resident service provider.
  */
 
     .code16
@@ -254,11 +256,91 @@ protected32:
     cmp $0x40, %al
     jne bad_coprocessor
 
+    // Shared memory: the same named block twice, its first paragraph zeroed; serialized, released, freed.
+    mov data32, %ax
+    mov %ax, data_selector_for_name
+    mov $0x0D00, %ax
+    mov $share_request, %edi
+    int $0x31
+    jc bad_shared
+    mov share_request + 8, %eax
+    mov %eax, first_share
+    mov share_request + 12, %eax
+    mov %eax, share_linear
+    cmpl $0x2000, share_request + 4
+    jne bad_shared
+    mov $0x0D00, %ax
+    mov $share_request, %edi
+    int $0x31
+    jc bad_shared
+    mov share_request + 12, %eax
+    cmp share_linear, %eax
+    jne bad_shared
+    mov $0x0007, %ax
+    mov block_selector, %bx
+    mov share_linear + 2, %cx
+    mov share_linear, %dx
+    int $0x31
+    jc bad_shared
+    mov block_selector, %ax
+    mov %ax, %fs
+    cmpl $0, %fs:0
+    jne bad_shared
+    cmpl $0, %fs:12
+    jne bad_shared
+    xor %ax, %ax
+    mov %ax, %fs
+    mov first_share, %edi
+    mov %edi, %esi
+    shr $16, %esi
+    mov $0x0D02, %ax
+    xor %dx, %dx
+    int $0x31
+    jc bad_serialization
+    mov $0x0D03, %ax
+    xor %dx, %dx
+    int $0x31
+    jc bad_serialization
+    mov $0x0D03, %ax
+    xor %dx, %dx
+    int $0x31
+    jnc bad_serialization
+    cmp $0x8002, %ax
+    jne bad_serialization
+    mov $0x0D01, %ax
+    int $0x31
+    jc bad_shared
+    mov share_request + 8, %edi
+    mov %edi, %esi
+    shr $16, %esi
+    mov $0x0D01, %ax
+    int $0x31
+    jc bad_shared
+
+    // A 32-bit resident service provider with this program's own descriptors (none for 16-bit), then the end as a
+    // resident one.
+    mov $0x000B, %ax
+    mov data32, %bx
+    mov $service + 0x14, %edi
+    int $0x31
+    jc bad_service
+    mov $0x000B, %ax
+    mov code32, %bx
+    mov $service + 0x1C, %edi
+    int $0x31
+    jc bad_service
+    mov $0x0C00, %ax
+    mov $service, %edi
+    int $0x31
+    jc bad_service
+
     mov $passed, %edx
     mov $0x0900, %ax
     int $0x21
-    mov $0x4C2A, %ax
-    int $0x21
+    mov $0x0C01, %ax
+    mov $42, %bl
+    xor %dx, %dx
+    int $0x31
 
 // DPMI 1.0's frame is 20h above the old one: drop the old one, skip the instruction in the new one, return from it.
 handler_divide:
@@ -297,6 +379,15 @@ bad_expanded:
 bad_coprocessor:
     mov $0x4C0C, %ax
     int $0x21
+bad_shared:
+    mov $0x4C0D, %ax
+    int $0x21
+bad_serialization:
+    mov $0x4C0E, %ax
+    int $0x21
+bad_service:
+    mov $0x4C0F, %ax
+    int $0x21
 
     .data
 entry:
@@ -317,6 +408,22 @@ fixed_handle:
     .long 0
 new_base:
     .long 0
+first_share:
+    .long 0
+share_linear:
+    .long 0
+// The shared memory request: 2000h bytes of the block named below.
+share_request:
+    .long 0x2000, 0, 0, 0
+    .long share_name
+data_selector_for_name:
+    .word 0
+    .word 0
+    .long 0
+share_name:
+    .asciz "DOS64 DPMI10 TEST"
+service:
+    .fill 40, 1, 0
 capabilities:
     .fill 128, 1, 0
 // A selector, then a data descriptor of base 12345678h and limit 0FFFFh, DPL 3, writable.
