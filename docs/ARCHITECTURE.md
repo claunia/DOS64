@@ -2007,3 +2007,20 @@ for 32-bit clients:
 Extenders with their own translation hook INT 21h and never reach it, and those that chain to the host's handler get
 the translation of calls whose pointers DOS could not have used before. DPMIDOS.COM tests it, and JWASMD joins the
 test matrix.
+
+### D113: C11's threads on LLVM libc, with libc++ on them
+
+2026-12-17. The cooperative fibers of D084 are given as C11's `<threads.h>` (D111), in
+`sdk/libc/overlay/src/threads/dos64` over the same scheduler as the pthread functions, and libc++ and libc++abi are
+built with libc++'s C11 thread support (`LIBCXX_HAS_C11_THREAD_API`; libc++abi follows libc++'s configuration). LLVM
+libc's own C11 functions need its Linux thread support, and its `<threads.h>` does not fit libc++ as it is, so DOS64's
+libc patch 0008:
+- declares `thrd_sleep`, `thrd_yield` and `mtx_timedlock`, which C11 has and libc++ uses;
+- gives the constants glibc's values (`thrd_success` 0, `thrd_busy` 1, `thrd_error` 2, `thrd_nomem` 3, `thrd_timedout`
+  4; `mtx_plain` 0, `mtx_recursive` 1, `mtx_timed` 2), as libc++ takes a result other than 0 for an error and adds
+  `mtx_recursive` to `mtx_plain`; LLVM's numbered them as one enumeration;
+- makes `thrd_t` a pointer to the fiber, as libc++ compares thread ids with `<` and with 0.
+C11's timed waits use `TIME_UTC`, the real-time clock, which DOS64 reads to the hundredth: `CLOCK_REALTIME` now takes
+its microseconds from the monotonic counter while the two agree to the hundredth. The fibers' deadlines, which count
+milliseconds, are rounded up, so that a sleep or a wait may end late but never early. Loguru keeps its error context
+in C11's thread-specific storage, as the fibers share thread-local storage.

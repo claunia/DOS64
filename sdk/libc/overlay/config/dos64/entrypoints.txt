@@ -1191,6 +1191,33 @@ if(LLVM_LIBC_FULL_BUILD)
     libc.src.pthread.dos64.pthread_self
     libc.src.pthread.dos64.pthread_setspecific
 
+    # threads.h entrypoints: C11's threads, over DOS64's cooperative threads (D084, D111)
+    libc.src.threads.dos64.call_once
+    libc.src.threads.dos64.cnd_broadcast
+    libc.src.threads.dos64.cnd_destroy
+    libc.src.threads.dos64.cnd_init
+    libc.src.threads.dos64.cnd_signal
+    libc.src.threads.dos64.cnd_timedwait
+    libc.src.threads.dos64.cnd_wait
+    libc.src.threads.dos64.mtx_destroy
+    libc.src.threads.dos64.mtx_init
+    libc.src.threads.dos64.mtx_lock
+    libc.src.threads.dos64.mtx_timedlock
+    libc.src.threads.dos64.mtx_trylock
+    libc.src.threads.dos64.mtx_unlock
+    libc.src.threads.dos64.thrd_create
+    libc.src.threads.dos64.thrd_current
+    libc.src.threads.dos64.thrd_detach
+    libc.src.threads.dos64.thrd_equal
+    libc.src.threads.dos64.thrd_exit
+    libc.src.threads.dos64.thrd_join
+    libc.src.threads.dos64.thrd_sleep
+    libc.src.threads.dos64.thrd_yield
+    libc.src.threads.dos64.tss_create
+    libc.src.threads.dos64.tss_delete
+    libc.src.threads.dos64.tss_get
+    libc.src.threads.dos64.tss_set
+
     # sched.h entrypoints
     libc.src.pthread.dos64.sched_yield
 

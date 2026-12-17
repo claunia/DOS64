@@ -63,7 +63,9 @@ LIBC_INLINE int mutex_unlock(pthread_mutex_t *mutex) {
   return 0;
 }
 
-LIBC_INLINE int cond_wait(pthread_cond_t *cond, pthread_mutex_t *mutex,
+// A condition variable is only the address its waiters wait for: a
+// pthread_cond_t or a cnd_t.
+LIBC_INLINE int cond_wait(const void *cond, pthread_mutex_t *mutex,
                           long long until) {
   if (!mutex->__ftxw.__word || mutex->__owner != static_cast<pid_t>(self()->id))
     return EPERM;
