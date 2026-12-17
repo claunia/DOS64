@@ -36,6 +36,13 @@ if(DOS64_BUILD_SDK)
         dos64_stage_file(FILE "${definition}" DESTINATION DOS64/SYNTAX/${name})
     endforeach()
 
+    # DEBUG's 16-bit mode: FreeDOS DEBUG, in its DEBUGX build that also debugs DPMI programs, which DEBUG runs in the
+    # VDM (D096). Its manual and its license go beside it.
+    set(freedos_debug "${PROJECT_SOURCE_DIR}/third_party/freedos-debug")
+    dos64_stage_file(FILE "${freedos_debug}/BIN/DEBUGX.COM" DESTINATION DOS64/VDM/DEBUG16.COM)
+    dos64_stage_file(FILE "${freedos_debug}/DOC/DEBUG/DEBUG.TXT" DESTINATION DOS64/VDM/DEBUG16.TXT)
+    dos64_stage_file(FILE "${freedos_debug}/LICENSE.TXT" DESTINATION DOS64/VDM/DEBUGLIC.TXT)
+
     # ScanDisk's settings, beside it.
     dos64_stage_file(FILE "${CMAKE_CURRENT_SOURCE_DIR}/scandisk/SCANDISK.INI" DESTINATION DOS64/SCANDISK.INI)
 

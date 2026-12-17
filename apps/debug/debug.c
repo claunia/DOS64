@@ -25,6 +25,10 @@
  * and XS, which say that there is no expanded memory. Addresses are 64-bit, numbers hexadecimal. Without a program, a
  * 64 KiB work area plays the part of DEBUG's segment: files load at its offset 100h, and what A assembles there runs,
  * in a program of its own (DOS64_SYS_DEBUG_LOAD without a path) so that a fault ends it and not DEBUG.
+ *
+ * 16-bit and DPMI programs, which run in the VDM, go to FreeDOS DEBUG (D096): DEBUG starts \DOS64\VDM\DEBUG16.COM
+ * with the same command line, so they are debugged with the commands they were written for, on the VDM's CPU. DEBUG
+ * /16 starts it without a program, to work on 16-bit code.
  */
 
 #include <ctype.h>
@@ -1200,6 +1204,67 @@ static void execute(const char *line)
     if(!ok) error_at(line, p);
 }
 
+/** True when @p path is a DOS program the VDM runs: an MZ program that is not a 64-bit one, or any other .COM file. */
+static bool is_dos_program(const char *path)
+{
+    FILE *file = fopen(path, "rb");
+
+    if(!file) return false;
+
+    uint8_t header[4096];
+    size_t  have = fread(header, 1, sizeof(header), file);
+
+    fclose(file);
+
+    if(have >= 2 && header[0] == 'M' && header[1] == 'Z') return !is_program(header, have);
+
+    const char *dot = strrchr(path, '.');
+
+    return dot && !strchr(dot, '\\') && !strcasecmp(dot, ".COM");
+}
+
+/**
+ * Runs FreeDOS DEBUG in the VDM with the command line from argv[@p first] on, the program named in it by its short
+ * name, which DOS programs can open. Returns its exit code.
+ */
+static int debug16(int argc, char **argv, int first)
+{
+    char path[LINE_SIZE], line[LINE_SIZE] = "";
+
+    // It is in \DOS64\VDM, below DEBUG.EXE's own directory.
+    const char *slash = argc ? strrchr(argv[0], '\\') : NULL;
+
+    if(slash)
+        snprintf(path, sizeof(path), "%.*s\\VDM\\DEBUG16.COM", (int)(slash - argv[0]), argv[0]);
+    else
+    {
+        const char *comspec = getenv("COMSPEC");
+        char        drive   = comspec && isalpha((unsigned char)comspec[0]) && comspec[1] == ':' ? comspec[0] : 'C';
+
+        snprintf(path, sizeof(path), "%c:\\DOS64\\VDM\\DEBUG16.COM", drive);
+    }
+
+    for(int i = first; i < argc; i++)
+    {
+        char        short_name[LINE_SIZE];
+        const char *word = argv[i];
+
+        if(i == first && dos64_short_name(argv[i], short_name, sizeof(short_name)) >= 0) word = short_name;
+
+        snprintf(line + strlen(line), sizeof(line) - strlen(line), "%s%s", i > first ? " " : "", word);
+    }
+
+    int64_t result = dos64_exec(path, line, NULL, 0);
+
+    if(result < 0)
+    {
+        printf("Cannot start the 16-bit DEBUG, %s\n", path);
+        return 1;
+    }
+
+    return (int)(result & 0xFF);
+}
+
 int main(int argc, char **argv)
 {
     if(argc > 1 && !strcmp(argv[1], "/?"))
@@ -1209,9 +1274,16 @@ int main(int argc, char **argv)
                "  [drive:][path]filename  Specifies the file you want to test.\n"
                "  testfile-parameters     Specifies command-line information required by\n"
                "                          the file you want to test.\n\n"
+               "16-bit and DPMI programs are tested with the 16-bit Debug, in the VDM.\n"
+               "DEBUG /16 starts it without a program.\n\n"
                "After Debug starts, type ? to display a list of debugging commands.\n");
         return 0;
     }
+
+    // 16-bit and DPMI programs are debugged in the VDM.
+    if(argc > 1 && !strcasecmp(argv[1], "/16")) return debug16(argc, argv, 2);
+
+    if(argc > 1 && is_dos_program(argv[1])) return debug16(argc, argv, 1);
 
     dbg.work = dos64_allocate(WORK_SIZE, DOS64_MEMORY_EXECUTE | DOS64_MEMORY_ZERO);
 

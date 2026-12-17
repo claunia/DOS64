@@ -1779,3 +1779,14 @@ dismounted, the disk's cache is written out, and the disk gets SYNCHRONIZE CACHE
 marked ejected, so that a media check or a rescan does not give them back: plugged in again, the disk is a new device
 and gets its letters as any other. The disk DOS64 started from is refused, as its files are the system's. A volume
 in use refuses the whole disk, with nothing done, rather than leaving it half removed.
+
+### D096: DEBUG hands 16-bit programs to FreeDOS DEBUG in the VDM
+
+2026-12-17. DOS64's DEBUG debugs 64-bit programs natively (D054), but 16-bit and DPMI programs run on the VDM's
+emulated CPU, in another process. Rather than a second engine that drives DOSBox's CPU core from outside, DEBUG
+starts FreeDOS DEBUG 2.51 (MIT, imported in `third_party/freedos-debug`) in the VDM with the same command line,
+which gives those programs a complete DEBUG of their own era: the 8086 to 80386 assembler and disassembler, every
+MS-DOS DEBUG command, and, as its DEBUGX build is the one used, DPMI programs too. It is installed as
+`\DOS64\VDM\DEBUG16.COM`, beside its manual and license, not on the PATH, so that no second program is called
+DEBUG. A program is handed over when it is an MZ program that is not a 64-bit one, or any other `.COM` file; it is
+named by its short name, which DOS programs can open. `DEBUG /16` starts it without a program, for 16-bit code.
