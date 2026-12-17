@@ -30,7 +30,7 @@
 #include "proc/umem.h"
 
 #define LOW_END     0x100000000ULL  ///< 4 GiB.
-#define MAX_ALIASES 16
+#define MAX_ALIASES 1024            ///< DPMI clients allocate memory in many blocks.
 
 typedef struct
 {
