@@ -124,7 +124,7 @@ bool canonical()
     if(ec || full.string().find("DATA.TXT") == std::string::npos && full.string().find("data.txt") == std::string::npos)
         return false;
 
-    fs::canonical("missing.txt", ec);
+    (void)fs::canonical("missing.txt", ec);
     return static_cast<bool>(ec);
 }
 
