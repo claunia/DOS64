@@ -1,13 +1,13 @@
 # M7: the SDK
 
 Checks that programs built with the SDK on the host run on DOS64: the C library, the C++ library with exceptions,
-DLLs with thread-local storage, the POSIX functions, cooperative threads and the C++ file system library.
+DLLs with thread-local storage, cooperative threads and the C++ file system library.
 
 ## Setup
 
 Build the uefi-debug preset, which builds the SDK's sysroot from the llvm-project submodule (a Python with PyYAML is
-needed) and stages `HELLO.EXE` and `HELLOCPP.EXE` in `C:\SAMPLES`, and `POSIX.EXE`, `DLLTEST.EXE`, `THREADS.EXE` and
-`FILESYS.EXE` in `C:\TESTS`.
+needed) and stages `HELLO.EXE` and `HELLOCPP.EXE` in `C:\SAMPLES`, and `DLLTEST.EXE`, `THREADS.EXE` and `FILESYS.EXE`
+in `C:\TESTS`.
 Start the `disk` variant: `tests/lemu/vms/run-vm.sh disk &`, `vm-wait` until `dos64-disk` is up, `serial-expect`
 `DOS64: kernel ready` from cursor 0, then `serial-write` `cd C:\TESTS\r`.
 
@@ -19,14 +19,13 @@ Start the `disk` variant: `tests/lemu/vms/run-vm.sh disk &`, `vm-wait` until `do
 2. `serial-write` `exec C:\SAMPLES\HELLOCPP.EXE\r`, then `screenshot`. The screen shows `Static constructor ran`,
    `Hello from C++ on DOS64!`, `Sorted: 1 3 5 8`, `dos appears 2 times`, `Owned ***` and
    `Caught: thrown five frames down`, and the program ends with code 0.
-3. `serial-write` `exec C:\TESTS\POSIX.EXE\r`: AUX reports `POSIX.EXE: all passed`.
-4. `serial-write` `exec C:\TESTS\DLLTEST.EXE\r`: AUX reports `TESTDLL.DLL: attached`, `DLLTEST.EXE: all passed` and
+3. `serial-write` `exec C:\TESTS\DLLTEST.EXE\r`: AUX reports `TESTDLL.DLL: attached`, `DLLTEST.EXE: all passed` and
    `TESTDLL.DLL: detached`.
-5. `serial-write` `exec C:\TESTS\THREADS.EXE\r`: AUX reports `THREADS.EXE: all passed` (threads, mutexes, condition
+4. `serial-write` `exec C:\TESTS\THREADS.EXE\r`: AUX reports `THREADS.EXE: all passed` (threads, mutexes, condition
    variables with and without timeouts, sleeping, `call_once`, errno and thread-specific data of each thread).
-6. `serial-write` `exec C:\TESTS\FILESYS.EXE\r`: AUX reports `FILESYS.EXE: all passed` (directories, streams, copying,
+5. `serial-write` `exec C:\TESTS\FILESYS.EXE\r`: AUX reports `FILESYS.EXE: all passed` (directories, streams, copying,
    renaming, resizing, iterating, canonical paths, free space, write times, permissions and `remove_all`).
-7. `vm-power quit`.
+6. `vm-power quit`.
 
 ## Expected result
 

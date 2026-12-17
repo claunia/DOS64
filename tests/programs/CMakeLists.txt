@@ -53,9 +53,6 @@ dos64_link_library(nodll gonedll)
 
 # Programs built with the SDK, as its users build theirs.
 if(DOS64_BUILD_SDK)
-    dos64_add_sdk_program(posix "${PROJECT_SOURCE_DIR}/tests/sdk/posix" POSIX.EXE)
-    dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/posix/POSIX.EXE" DESTINATION TESTS/POSIX.EXE
-                     DEPENDS sdk-program-posix)
     dos64_add_sdk_program(filesys "${PROJECT_SOURCE_DIR}/tests/sdk/filesys" FILESYS.EXE)
     dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/filesys/FILESYS.EXE" DESTINATION TESTS/FILESYS.EXE
                      DEPENDS sdk-program-filesys)

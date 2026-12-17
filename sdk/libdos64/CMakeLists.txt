@@ -14,9 +14,7 @@
 cmake_minimum_required(VERSION 3.25)
 project(libdos64 LANGUAGES C ASM)
 
-# The POSIX shim: functions DOS64's C library has no specification for, or cannot give as LLVM libc does.
-add_library(dos64 STATIC dos64.c errors.c names.c chkstk.S posix/dlfcn.c posix/fnmatch.c posix/glob.c posix/libgen.c
-                         posix/mman.c)
+add_library(dos64 STATIC dos64.c errors.c names.c chkstk.S)
 target_include_directories(dos64 PRIVATE include)
 target_compile_options(dos64 PRIVATE -Wall -Wextra)
 

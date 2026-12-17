@@ -25,9 +25,9 @@
  * checks, which is also its exit code.
  */
 
+#include <dos64/dos64.h>
 #include <Iir.h>
 #include <speex/speex_resampler.h>
-#include <unistd.h>
 #include <cmath>
 #include <cstdio>
 #include <vector>
@@ -44,7 +44,7 @@ void report(int failed)
     int  n = failed ? std::snprintf(line, sizeof(line), "VDMLIBS.EXE: failed 0x%08x\r\n", failed)
                     : std::snprintf(line, sizeof(line), "VDMLIBS.EXE: all passed\r\n");
 
-    write(AUX, line, static_cast<size_t>(n));
+    dos64_write(AUX, line, static_cast<size_t>(n));
 }
 
 /** A 4th order Butterworth low pass at 1 kHz lets a constant through and all but stops a 10 kHz tone. */

@@ -25,7 +25,7 @@
  * passed" or the mask of failed checks, which is also its exit code.
  */
 
-#include <unistd.h>
+#include <dos64/dos64.h>
 #include <chrono>
 #include <cstdio>
 #include <filesystem>
@@ -50,7 +50,7 @@ void report(int failed)
     int  n = failed ? std::snprintf(line, sizeof(line), "FILESYS.EXE: failed 0x%08x\r\n", failed)
                     : std::snprintf(line, sizeof(line), "FILESYS.EXE: all passed\r\n");
 
-    write(AUX, line, static_cast<size_t>(n));
+    dos64_write(AUX, line, static_cast<size_t>(n));
 }
 
 /** Directories are made, several levels at once, and the working directory moves into them. */

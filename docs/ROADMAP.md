@@ -533,7 +533,7 @@ The SDK first loses POSIX (D111): these tasks come before LLVM's port.
       the dynamic core's memory, `dynlib`, the network definitions, CD images)
 - [ ] LLVM libc with ISO C's entry points and headers only: `unistd`, `fcntl`, `dirent`, `sys/*`, `pthread`, `sched`,
       `search`, `strings` and POSIX's additions to `stdio`, `stdlib`, `time` and `signal` taken out
-- [ ] `libdos64`'s POSIX shim removed (`glob`, `fnmatch`, `libgen`, `mmap`, `dlopen`, `alloca.h`, `arpa/inet.h`)
+- [x] `libdos64`'s POSIX shim removed (`glob`, `fnmatch`, `libgen`, `mmap`, `dlopen`, `alloca.h`, `arpa/inet.h`)
       with its tests
 - [ ] Build LLVM (clang, lld, llvm-ar, llvm-objcopy and friends) with the cross SDK
 - [ ] Port LLVM's operating system layer (`llvm/lib/Support`: files, processes, programs, memory, signals, time) to
