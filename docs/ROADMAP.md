@@ -505,7 +505,9 @@ runs full screen.
 - [ ] `HIMEM`, `EMM386` and `DPMS` as front ends that configure the VDM and the DPMI host
 - [ ] `MEM`: the VDM's conventional, upper, HMA, XMS and EMS memory, as MS-DOS's rows of the summary and in
       `/CLASSIFY` and `/DEBUG`, through new system information syscalls (D045)
-- [ ] Test matrix: DOS/4GW, PMODE/W, DOS32A, CWSDPMI/DJGPP and Borland PowerPack programs
+- [x] Test matrix: DOS/4GW, PMODE/W, DOS32A, CWSDPMI/DJGPP, CauseWay and FASM programs, natively
+      (tests/lemu/m13-dpmi, results in docs/TESTING.md)
+- [ ] A Borland PowerPack (RTM32) program in the test matrix, once a freely distributable one is found
 - [ ] The "MS-DOS" vendor API (INT 2Fh AX=168Ah) and its DOS call translation for 32-bit clients, as Windows and
       HDPMI give them: INT 21h with buffers above the first megabyte, selectors for the PSP and DOS memory blocks.
       HX programs, such as JWasm's JWASMD.EXE, need them

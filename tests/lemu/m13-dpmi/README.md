@@ -1,0 +1,60 @@
+# M13: the DPMI test matrix
+
+Runs a freely licensed DOS program built with each DOS extender from the DOS64 prompt, and checks that it runs on the
+VDM's native DPMI host rather than fully emulated: the serial log shows `[vdm] DPMI: a 32-bit client starts` after
+each program's `[vdm] arguments:` line. The results are listed in docs/TESTING.md, "DPMI test matrix".
+
+The programs are FreeDOS's packages of them. `make-matrix.sh` downloads them into the build directory, checks their
+SHA-256 sums and puts them on a disk of their own, which the `matrix` VM attaches as D:. They are never committed or
+put on DOS64's images.
+
+## Setup
+
+1. Build the `uefi-debug` images.
+2. `tests/lemu/m13-dpmi/make-matrix.sh` builds `build/uefi-debug/lemu/m13-matrix.img`: the programs in `D:\BIN`, Open
+   Watcom's DOS/4GW compiler, linker, headers and libraries in `D:\WATCOM`, and small input files in `D:\TEST`. A
+   package it cannot download, or whose sum differs, is skipped and named, and so are its steps below. Run it again
+   after the scenario to start from a clean disk.
+3. Use LEMU's QEMU (`LEMU_QEMU`, docs/TESTING.md), which runs without KVM: each program takes several seconds to
+   start, so give each wait a minute. Each program's end logs `[vdm] atexit` on COM1; keys typed while one runs are
+   kept for the next (D097), so several commands can be typed at once.
+
+## Hints
+
+- **Reading the console:** the programs write to DOS64's console, so the debug monitor's `screen` command on COM1
+  reads their output: `serial-write` `screen\r`, then `serial-expect` `\[monitor\] screen end`. Or take screenshots.
+- **Native or emulated:** a program the native host does not run, because its extender switched the CPU itself,
+  logs no `DPMI:` line, which fails the step even if the program works.
+
+## Steps
+
+1. Start the VM: `tests/lemu/vms/run-vm.sh matrix -S &`, `vm-wait` until `dos64-matrix` is up, `vm-power resume`,
+   and `serial-expect` `DOS64: shell ready`. The start-up log shows `[drives] D: hd1p1` for the matrix's disk.
+2. `type-text` `D:\n`, `CD \TEST\n` and `PATH D:\BIN;%PATH%\n`.
+3. **CWSDPMI and DJGPP v2: NASM.** `NASM -f bin -o T.COM T.ASM\n`, then `T\n`: it prints `assembled`.
+4. **FASM's own extender.** `FASM T.ASM F.COM\n` prints `flat assembler version 1.73.35` and `2 passes, 18 bytes.`;
+   `F\n` prints `assembled`.
+5. **PMODE/W: Info-ZIP's ZIP, and DJGPP v2: UNZIP.** `ZIP A.ZIP H.TXT T.ASM\n` prints `adding: h.txt` and
+   `adding: t.asm`; `MD U\n`, `UNZIP -d U A.ZIP\n` extracts both; `FC H.TXT U\H.TXT\n` prints
+   `FC: no differences encountered`.
+6. **DJGPP v1 (go32): GZIP386.** `GZIP386 -9 H.TXT\n` replaces H.TXT with H.TXZ (gzip 1.2's 8.3 name);
+   `GZIP386 -d H.TXZ\n` gives `H.TX`, and `FC H.TX U\H.TXT\n` prints `FC: no differences encountered`.
+7. **CauseWay: 7-Zip, and PMODE/W: 7ZDEC.** `7ZA a S.7Z U\H.TXT\n` ends with `Everything is Ok`; `MD V\n`, `CD V\n`,
+   `7ZDEC e ..\S.7Z\n` prints `- U/h.txt` and `Everything is Ok`; `CD ..\n` and `FC U\H.TXT V\H.TXT\n` print
+   `FC: no differences encountered`.
+8. **CauseWay: Euphoria.** `EX T.EX\n` prints `Euphoria`.
+9. **DJGPP v2: Lua.** `LUA T.LUA\n` prints `Lua` and `42`.
+10. **DOS/4GW: Regina REXX.** `REXX T.REX\n` prints DOS/4GW's banner, `DOS/4GW Protected Mode Run-time  Version 1.97`,
+    and `REXX 5`.
+11. **DOS/32A: its binder.** `SB /H\n` prints `SB/32A -- Bind Utility version 9.1.2` and its commands.
+12. **DOS/4GW: Open Watcom.** `WATCOM\n` sets Open Watcom's environment; `WCL386 -l=dos4g HELLO.C\n` runs the
+    compiler, `HELLO.C: 6 lines, included 771, 0 warnings, 0 errors`, and the linker, `creating a DOS/4G
+    executable`, each under DOS/4GW; `HELLO\n` prints DOS/4GW's banner and `DOS/4GW 42`.
+13. **The log.** Every program above logs `[vdm] DPMI: a 32-bit client starts` after its `[vdm] arguments:` line,
+    T.COM and F.COM excepted (they are real mode programs). The serial log has no `program ended by` line.
+
+## Not in the matrix yet
+
+- **HX** (JWasm's `JWASMD.EXE`, also on the disk): it prints `No DOS Extender`, because the host does not give the
+  "MS-DOS" vendor API and its DOS call translation yet (a task of M13 in docs/ROADMAP.md).
+- **Borland PowerPack** (RTM32, DPMI32VM): no freely licensed program built with it has been found.

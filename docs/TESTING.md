@@ -148,8 +148,32 @@ images DOS64 builds, and never published with test results.
   unless DOS's environment is much to their liking: free conventional memory, the memory managers, the sound card's
   settings and the timer. They test how close the VDM comes to a real DOS.
 
+The DPMI test matrix's programs (tests/lemu/m13-dpmi) are not of this kind either: they are freely licensed, and
+`make-matrix.sh` downloads FreeDOS's packages of them into the build directory, attached as D: by the `matrix` VM
+variant. They are still never committed or put on DOS64's images.
+
 The VDM's demos, Turbo C 2.01 and the Wolfenstein 3D shareware episode, are not of this kind: DOS64 distributes them
 by their copyright holders' permission (D094), and they are on the images in `C:\DEMOS`.
+
+### DPMI test matrix
+
+Programs built with each DOS extender, run from the DOS64 prompt by tests/lemu/m13-dpmi. "Native" means the
+program ran on the VDM's DPMI host, in compatibility mode, rather than fully in the emulated CPU. Last run on
+2026-12-17, in LEMU's QEMU (TCG) and in QEMU with KVM.
+
+| Extender          | Program                      | Test                                  | Result
+|-------------------|------------------------------|---------------------------------------|-------
+| CWSDPMI, DJGPP v2 | NASM 3.02                    | assembles a .COM that runs            | Native
+| DJGPP v2          | UnZip 6.0, Lua               | extracts ZIP's archive; runs a script | Native
+| DJGPP v1 (go32)   | GZIP386 1.2.4                | compresses and expands a file         | Native
+| PMODE/W           | Zip 3.0, 7ZDEC (7-Zip 24.09) | archives; extracts 7-Zip's archive    | Native
+| CauseWay          | 7ZA (7-Zip 24.09), Euphoria  | archives; runs a script               | Native
+| DOS/4GW 1.97      | Regina REXX                  | runs a script                         | Native
+| DOS/4GW 1.97      | Open Watcom 1.9 WCL386       | compiles, links and runs a C program  | Native
+| DOS/32A 9.1.2     | SB/32A                       | shows its help                        | Native
+| FASM's own        | flat assembler 1.73.35       | assembles a .COM that runs            | Native
+| HX                | JWasm 2.20 (JWASMD)          | stops: `No DOS Extender`              | Fails
+| Borland PowerPack | none freely licensed found   |                                       | Untested
 
 ## 3. Real hardware
 

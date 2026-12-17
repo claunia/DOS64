@@ -45,6 +45,8 @@
 #            missing; delete it for a fresh one (see tests/lemu/m10-utilities)
 #   software boots dos64.img like disk, with the games the tester supplies as a second disk (D:),
 #            build/<preset>/lemu/m12-software.img, made by tests/lemu/m12-vdm/make-software.sh
+#   matrix   boots dos64.img like disk, with the DPMI test matrix's programs as a second disk (D:),
+#            build/<preset>/lemu/m13-matrix.img, made by tests/lemu/m13-dpmi/make-matrix.sh
 #   shell    boots build/<preset>/lemu/shell.img, which runs the shell test suite and powers off (see
 #            tests/lemu/shell)
 #   nvme     boots dos64.img from an NVMe drive, with no AHCI disk, and adds a second NVMe controller with two
@@ -205,6 +207,17 @@ case "$variant" in
             -device ide-hd,drive=disk0,bus=ahci.0
             -drive "if=none,id=software,format=raw,file=$state/m12-software.img"
             -device ide-hd,drive=software,bus=ahci.1)
+        ;;
+    matrix)
+        if [ ! -f "$state/m13-matrix.img" ]; then
+            echo "No $state/m13-matrix.img: run tests/lemu/m13-dpmi/make-matrix.sh first" >&2
+            exit 1
+        fi
+
+        args+=(-drive "if=none,id=disk0,format=raw,file=$images/dos64.img"
+            -device ide-hd,drive=disk0,bus=ahci.0
+            -drive "if=none,id=matrix,format=raw,file=$state/m13-matrix.img"
+            -device ide-hd,drive=matrix,bus=ahci.1)
         ;;
     blank)
         [ -f "$state/blank.img" ] || truncate -s 1G "$state/blank.img"
