@@ -274,8 +274,68 @@ static void on_release(kbd_event event)
     if(event.key == KEY_INSERT || event.key == KEY_KEYPAD_0) flags &= ~KBD_INSERT_DOWN;
 }
 
+#define RAW_SIZE 128  ///< Key events the raw queue holds.
+
+static uint16_t          raw_events[RAW_SIZE];  ///< Key | DOS64_KEYBOARD_RELEASED.
+static volatile uint32_t raw_head, raw_tail;
+static volatile bool     raw_mode;
+
+/** Raw mode: the key goes to the event queue, and only the shift and lock state still follow it. */
+static void on_raw_key(kbd_event event)
+{
+    uint32_t bit = 0;
+
+    switch(event.key)
+    {
+        case KEY_LEFT_SHIFT:
+            bit = KBD_LEFT_SHIFT;
+            break;
+        case KEY_RIGHT_SHIFT:
+            bit = KBD_RIGHT_SHIFT;
+            break;
+        case KEY_LEFT_CTRL:
+            bit = KBD_LEFT_CTRL_DOWN;
+            break;
+        case KEY_RIGHT_CTRL:
+            bit = KBD_RIGHT_CTRL_DOWN;
+            break;
+        case KEY_LEFT_ALT:
+            bit = KBD_LEFT_ALT_DOWN;
+            break;
+        case KEY_RIGHT_ALT:
+            bit = KBD_RIGHT_ALT_DOWN;
+            break;
+        default:
+            lock(event);
+            break;
+    }
+
+    if(bit)
+    {
+        flags = event.released ? flags & ~bit : flags | bit;
+        update_combined();
+    }
+
+    // Ctrl+Alt+Del still restarts the computer, which is the way out of a program that hangs.
+    if(!event.released && (event.key == KEY_DELETE || event.key == KEY_KEYPAD_PERIOD) && (flags & KBD_CTRL) &&
+       (flags & KBD_ALT))
+    {
+        work_defer(reboot_work, NULL);
+        return;
+    }
+
+    if(raw_tail - raw_head < RAW_SIZE)
+        raw_events[raw_tail++ % RAW_SIZE] = (uint16_t)(event.key | (event.released ? DOS64_KEYBOARD_RELEASED : 0));
+}
+
 static void on_key(kbd_event event)
 {
+    if(raw_mode)
+    {
+        on_raw_key(event);
+        return;
+    }
+
     if(modifier(event)) return;
 
     if(event.released)
@@ -408,6 +468,34 @@ static void on_key(kbd_event event)
 }
 
 void keyboard_key(kbd_event event) { on_key(event); }
+
+void keyboard_set_raw(bool raw)
+{
+    uint64_t saved = cpu_save_flags_and_disable();
+
+    raw_head = raw_tail;
+    raw_mode = raw;
+
+    // Keys held when the mode changes would otherwise stay down: the next key starts from no modifiers.
+    flags &= ~(uint32_t)(KBD_SHIFT | KBD_LEFT_CTRL_DOWN | KBD_RIGHT_CTRL_DOWN | KBD_LEFT_ALT_DOWN | KBD_RIGHT_ALT_DOWN);
+    update_combined();
+
+    cpu_restore_flags(saved);
+}
+
+bool keyboard_raw(void) { return raw_mode; }
+
+size_t keyboard_raw_read(uint16_t *events, size_t count)
+{
+    uint64_t saved = cpu_save_flags_and_disable();
+    size_t   taken = 0;
+
+    while(taken < count && raw_head != raw_tail) events[taken++] = raw_events[raw_head++ % RAW_SIZE];
+
+    cpu_restore_flags(saved);
+
+    return taken;
+}
 
 bool keyboard_init(void)
 {

@@ -1698,3 +1698,14 @@ DOS64's libc++ takes Windows' path rules wherever they do not depend on Windows'
 - **Generic form:** `generic_string()` gives "/".
 
 `path::value_type` stays `char`, with names in UTF-8.
+
+### D089: A program can take the keyboard's raw key events
+
+2026-12-17. DOSBox emulates a keyboard controller, so it needs each key's press and release, which the type-ahead
+buffer of BIOS key words cannot give. A program puts the keyboard in raw mode (`DOS64_SYS_KEYBOARD_RAW`):
+- **Queue:** keys stop going through the layout to the type-ahead buffer, and their presses and releases are queued as
+  set 1 codes, 0x80 added for E0 keys, which `DOS64_SYS_KEYBOARD_EVENTS` takes without waiting.
+- **State:** the shift and lock state still follow the keys, so the lock LEDs keep working and the shell finds the
+  state right when the program ends. The modifiers are cleared at each change of mode, as their keys may be held.
+- **Ctrl+Alt+Del:** it still restarts the computer, as the way out of a program that hangs.
+- **End:** the mode ends with the program that started it.

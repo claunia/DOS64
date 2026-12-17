@@ -70,6 +70,12 @@ int64_t dos64_keyboard_state(int locks)
 
 int64_t dos64_keyboard_stuff(unsigned key) { return dos64_syscall(DOS64_SYS_KEYBOARD_STUFF, key, 0, 0, 0, 0, 0); }
 
+int64_t dos64_keyboard_raw(int mode)
+{ return dos64_syscall(DOS64_SYS_KEYBOARD_RAW, (uint64_t)(int64_t)mode, 0, 0, 0, 0, 0); }
+
+int64_t dos64_keyboard_events(uint16_t *events, size_t count)
+{ return dos64_syscall(DOS64_SYS_KEYBOARD_EVENTS, (uint64_t)events, count, 0, 0, 0, 0); }
+
 int64_t dos64_keyboard_typematic(unsigned rate, unsigned delay)
 { return dos64_syscall(DOS64_SYS_KEYBOARD_TYPEMATIC, rate, delay, 0, 0, 0, 0); }
 

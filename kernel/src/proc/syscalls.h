@@ -27,6 +27,9 @@
 /** Character and line input and output through the standard handles (console.c). */
 void console_syscalls_init(void);
 
+/** Takes the keyboard out of raw mode when the program that put it there ends. */
+void console_process_ended(uint64_t process_id);
+
 /** Current drive, drive information and labels (drive.c). */
 void drive_syscalls_init(void);
 

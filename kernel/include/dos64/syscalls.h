@@ -104,6 +104,19 @@ extern "C"
  */
 #define DOS64_SYS_KEYBOARD_STUFF     0x0108
 /**
+ * (1 or 0, or -1 to ask): raw keyboard mode, for a program that emulates a keyboard (D089). Keys stop reaching the
+ * type-ahead buffer and their presses and releases are queued for DOS64_SYS_KEYBOARD_EVENTS instead; Ctrl+Alt+Del
+ * still restarts the computer. The mode ends when the program does. Returns the old mode.
+ */
+#define DOS64_SYS_KEYBOARD_RAW       0x0109
+/**
+ * (uint16_t *events, count): takes the key events raw mode queued, without waiting: each the key's scan code set 1
+ * make code, 0x80 added for keys sent with an E0 prefix, and DOS64_KEYBOARD_RELEASED when it was released. A key held
+ * down repeats its press. Returns how many it took.
+ */
+#define DOS64_SYS_KEYBOARD_EVENTS    0x010A
+#define DOS64_KEYBOARD_RELEASED      0x0100  ///< A raw key event's release flag.
+/**
  * (rate, delay; 0 keeps each): the key repeat, as MODE CON RATE= DELAY=: rate from 1 (2 a second) to 32 (30 a
  * second), delay from 1 (a quarter of a second) to 4 (a second). Returns the old rate | delay << 8.
  */

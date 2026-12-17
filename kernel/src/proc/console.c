@@ -301,6 +301,41 @@ static int64_t sys_console_overlay(syscall_frame *frame)
     return 0;
 }
 
+static uint64_t raw_owner;  ///< The process that put the keyboard in raw mode.
+
+static int64_t sys_keyboard_raw(syscall_frame *frame)
+{
+    int64_t mode = (int64_t)SYSCALL_ARG0(frame);
+    int64_t old  = keyboard_raw() ? 1 : 0;
+
+    if(mode == -1) return old;
+    if(mode != 0 && mode != 1) return SYSCALL_ERROR(DOS64_E_INVALID_PARAMETER);
+
+    keyboard_set_raw(mode == 1);
+    raw_owner = mode == 1 ? process_current()->id : 0;
+
+    return old;
+}
+
+static int64_t sys_keyboard_events(syscall_frame *frame)
+{
+    uint16_t *events = (uint16_t *)SYSCALL_ARG0(frame);
+    uint64_t  count  = SYSCALL_ARG1(frame);
+
+    if(count > 0x10000 || !user_access(events, count * sizeof(uint16_t), true))
+        return SYSCALL_ERROR(DOS64_E_BAD_POINTER);
+
+    return (int64_t)keyboard_raw_read(events, count);
+}
+
+void console_process_ended(uint64_t process_id)
+{
+    if(raw_owner != process_id) return;
+
+    raw_owner = 0;
+    keyboard_set_raw(false);
+}
+
 static int64_t sys_keyboard_typematic(syscall_frame *frame)
 {
     uint32_t rate, delay;
@@ -332,6 +367,8 @@ void console_syscalls_init(void)
     syscall_register(DOS64_SYS_CONSOLE_ATTRIBUTE, sys_console_attribute);
     syscall_register(DOS64_SYS_KEYBOARD_STATE, sys_keyboard_state);
     syscall_register(DOS64_SYS_KEYBOARD_STUFF, sys_keyboard_stuff);
+    syscall_register(DOS64_SYS_KEYBOARD_RAW, sys_keyboard_raw);
+    syscall_register(DOS64_SYS_KEYBOARD_EVENTS, sys_keyboard_events);
     syscall_register(DOS64_SYS_KEYBOARD_TYPEMATIC, sys_keyboard_typematic);
     syscall_register(DOS64_SYS_CONSOLE_ENCODING, sys_console_encoding);
     syscall_register(DOS64_SYS_KEYBOARD_INSERT, sys_keyboard_insert);

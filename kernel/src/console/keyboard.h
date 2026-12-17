@@ -42,6 +42,19 @@ bool keyboard_init(void);
  */
 void keyboard_key(kbd_event event);
 
+/**
+ * Raw mode (decision D089): keys stop going through the layout to the type-ahead buffer, and their presses and
+ * releases go to a queue keyboard_raw_read() empties instead, for a program that emulates a keyboard. The shift and
+ * lock state still follow the keys, and Ctrl+Alt+Del still restarts the computer. Changing the mode empties the queue.
+ */
+void keyboard_set_raw(bool raw);
+
+/** Whether the keyboard is in raw mode. */
+bool keyboard_raw(void);
+
+/** Takes up to @p count key events from the raw queue, each a key code | DOS64_KEYBOARD_RELEASED; returns how many. */
+size_t keyboard_raw_read(uint16_t *events, size_t count);
+
 /** Shows the lock keys' LEDs (bit 0 Scroll, 1 Num, 2 Caps); called in interrupt context. */
 typedef void (*keyboard_leds_function)(uint8_t leds);
 

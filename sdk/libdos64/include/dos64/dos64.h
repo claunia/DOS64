@@ -113,6 +113,10 @@ extern "C"
     int64_t        dos64_keyboard_state(int locks);
     /** Puts a key (scan code << 8 | character) in the type-ahead buffer as if it had been typed. */
     int64_t        dos64_keyboard_stuff(unsigned key);
+    /** Puts the keyboard in raw mode (1) or takes it out (0), or asks (-1); returns the old mode. */
+    int64_t        dos64_keyboard_raw(int mode);
+    /** Takes up to @p count key events raw mode queued: set 1 code, 0x80 for E0 keys, DOS64_KEYBOARD_RELEASED. */
+    int64_t        dos64_keyboard_events(uint16_t *events, size_t count);
     /** Sets the key repeat's rate (1 to 32) and delay (1 to 4), 0 keeping each; returns the old rate | delay << 8. */
     int64_t        dos64_keyboard_typematic(unsigned rate, unsigned delay);
     /** A serial or parallel port's settings and status, by DOS64_PORT_* number. */
