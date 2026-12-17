@@ -1685,3 +1685,16 @@ translation in front of input and timing. So the VDM leaves those files out and 
   (`dosbox/patches`, by `dosbox/cmake/PrepareDosboxSource.cmake`), as the SDK does with LLVM. Each patch makes an
   optional feature switchable, or adapts DOSBox to DOS64. A module left out is replaced by stubs at link time when that
   is simpler than a patch.
+
+### D088: C++'s std::filesystem understands DOS paths
+
+2026-12-17. libc++ gives POSIX programs POSIX paths, where "\" is an ordinary character: `C:\DOS64\VDM\VDM.EXE`
+was one name without a parent, so every DOS path that `getcwd`, `realpath` or the PIB gave came apart wrong in C++.
+DOS64's libc++ takes Windows' path rules wherever they do not depend on Windows' wide characters:
+- **Separators:** "\" separates as "/" does, and is the preferred one, so joined paths look like DOS paths.
+- **Root names:** a drive letter is a root name. A path is absolute only with a drive and a root directory, as `\X` is
+  relative to the current drive and `C:X` to drive C's current directory.
+- **Joining:** appending a path with a drive or a root directory follows Windows' rules.
+- **Generic form:** `generic_string()` gives "/".
+
+`path::value_type` stays `char`, with names in UTF-8.

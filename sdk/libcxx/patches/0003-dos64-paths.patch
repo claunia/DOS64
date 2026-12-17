@@ -1,0 +1,85 @@
+SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+
+This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
+Licensed under the Apache License, Version 2.0 with LLVM Exceptions; see <https://llvm.org/LICENSE.txt>.
+
+libc++'s std::filesystem::path on DOS64 understands DOS paths, as it does Windows' (D088): "\" is a separator as well
+as "/", and the preferred one; a drive letter is a root name; a path is absolute only with a drive and a root
+directory; appending a path with a drive or a root directory follows Windows' rules; and generic_string() gives "/".
+The value type stays char.
+
+--- a/include/__filesystem/path.h
++++ b/include/__filesystem/path.h
+@@ -81,5 +81,5 @@
+ template <class _ECharT, __enable_if_t<__can_convert_char<_ECharT>::value, int> = 0>
+ _LIBCPP_HIDE_FROM_ABI bool __is_separator(_ECharT __e) {
+-#  if defined(_LIBCPP_WIN32API)
++#  if defined(_LIBCPP_WIN32API) || defined(__DOS64__)
+   return __e == _ECharT('/') || __e == _ECharT('\\');
+ #  else
+@@ -386,4 +386,7 @@
+   typedef wchar_t value_type;
+   static constexpr value_type preferred_separator = L'\\';
++#  elif defined(__DOS64__)
++  typedef char value_type;
++  static constexpr value_type preferred_separator = '\\';
+ #  else
+   typedef char value_type;
+@@ -469,5 +472,5 @@
+ public:
+   // appends
+-#  if defined(_LIBCPP_WIN32API)
++#  if defined(_LIBCPP_WIN32API) || defined(__DOS64__)
+   _LIBCPP_HIDE_FROM_ABI path& operator/=(const path& __p) {
+     auto __p_root_name      = __p.__root_name();
+@@ -603,5 +606,5 @@
+ 
+   _LIBCPP_HIDE_FROM_ABI path& make_preferred() _LIBCPP_LIFETIMEBOUND {
+-#  if defined(_LIBCPP_WIN32API)
++#  if defined(_LIBCPP_WIN32API) || defined(__DOS64__)
+     std::replace(__pn_.begin(), __pn_.end(), L'/', L'\\');
+ #  endif
+@@ -754,5 +757,13 @@
+ 
+   // generic format observers
++#    if defined(__DOS64__)
++  [[nodiscard]] _LIBCPP_HIDE_FROM_ABI std::string generic_string() const {
++    std::string __s = __pn_;
++    std::replace(__s.begin(), __s.end(), '\\', '/');
++    return __s;
++  }
++#    else
+   [[nodiscard]] _LIBCPP_HIDE_FROM_ABI std::string generic_string() const { return __pn_; }
++#    endif
+ #    if _LIBCPP_HAS_CHAR8_T
+   [[nodiscard]] _LIBCPP_HIDE_FROM_ABI std::u8string generic_u8string() const {
+@@ -800,5 +811,5 @@
+   [[nodiscard]] _LIBCPP_HIDE_FROM_ABI path root_directory() const { return string_type(__root_directory()); }
+   [[nodiscard]] _LIBCPP_HIDE_FROM_ABI path root_path() const {
+-#  if defined(_LIBCPP_WIN32API)
++#  if defined(_LIBCPP_WIN32API) || defined(__DOS64__)
+     return string_type(__root_path_raw());
+ #  else
+@@ -825,5 +836,5 @@
+ 
+   [[nodiscard]] _LIBCPP_HIDE_FROM_ABI bool is_absolute() const {
+-#  if defined(_LIBCPP_WIN32API)
++#  if defined(_LIBCPP_WIN32API) || defined(__DOS64__)
+     __string_view __root_name_str = __root_name();
+     __string_view __root_dir      = __root_directory();
+--- a/src/filesystem/path_parser.h
++++ b/src/filesystem/path_parser.h
+@@ -23,5 +23,5 @@
+   if (C == '/')
+     return true;
+-#if defined(_LIBCPP_WIN32API)
++#if defined(_LIBCPP_WIN32API) || defined(__DOS64__)
+   if (C == '\\')
+     return true;
+@@ -325,5 +325,5 @@
+ 
+   PosPtr consumeRootName(PosPtr P, PosPtr End) const noexcept {
+-#if defined(_LIBCPP_WIN32API)
++#if defined(_LIBCPP_WIN32API) || defined(__DOS64__)
+     if (PosPtr Ret = consumeDriveLetter(P, End))
+       return Ret;

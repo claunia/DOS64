@@ -172,6 +172,19 @@ bool remove_tree()
     return !ec && removed >= 5 && !fs::exists(base);
 }
 
+/** Paths are DOS paths: either separator, a drive letter as the root name, and "\\" to join (D088). */
+bool dos_paths()
+{
+    const fs::path file = "C:\\DOS64\\VDM\\VDM.EXE";
+
+    return file.root_name() == "C:" && file.root_directory() == "\\" && file.parent_path() == "C:\\DOS64\\VDM" &&
+           file.filename() == "VDM.EXE" && file.extension() == ".EXE" && file.is_absolute() &&
+           !fs::path("\\DOS64").is_absolute() && !fs::path("C:DOS64").is_absolute() &&
+           (fs::path("C:\\DOS64") / "VDM").native() == "C:\\DOS64\\VDM" &&
+           (fs::path("C:\\DOS64") / "D:\\X").native() == "D:\\X" &&
+           fs::path("C:/DOS64/VDM").parent_path() == "C:/DOS64" && file.generic_string() == "C:/DOS64/VDM/VDM.EXE";
+}
+
 /** The random device gives numbers, and not the same one every time. */
 bool random_device()
 {
@@ -188,8 +201,8 @@ bool random_device()
 
 int main()
 {
-    bool (*const checks[])() = {directories,     streams,     files,       iterators,    canonical,
-                                space_and_times, permissions, remove_tree, random_device};
+    bool (*const checks[])() = {directories,     streams,     files,       iterators,     canonical,
+                                space_and_times, permissions, remove_tree, random_device, dos_paths};
     int failed               = 0;
 
     for(size_t i = 0; i < sizeof(checks) / sizeof(checks[0]); i++)
