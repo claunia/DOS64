@@ -50,13 +50,13 @@ put on DOS64's images.
 12. **DOS/4GW: Open Watcom.** `WATCOM\n` sets Open Watcom's environment; `WCL386 -l=dos4g HELLO.C\n` runs the
     compiler, `HELLO.C: 6 lines, included 771, 0 warnings, 0 errors`, and the linker, `creating a DOS/4G
     executable`, each under DOS/4GW; `HELLO\n` prints DOS/4GW's banner and `DOS/4GW 42`.
-13. **The log.** Every program above logs `[vdm] DPMI: a 32-bit client starts` after its `[vdm] arguments:` line,
-    T.COM and F.COM excepted (they are real mode programs). The serial log has no `program ended by` line.
+13. **HX: JWasm.** `JWASMD -bin -Fo J.COM J.ASM\n` prints JWasm's banner and `J.ASM: 11 lines, 2 passes`, with no
+    errors; `J\n` prints `JWasm assembled`. JWASMD's DOS calls go through the host's translation (D112).
+14. **The log.** Every program above logs `[vdm] DPMI: a 32-bit client starts` after its `[vdm] arguments:` line,
+    T.COM, F.COM and J.COM excepted (they are real mode programs). The serial log has no `program ended by` line.
 
 ## Not in the matrix yet
 
-- **HX** (JWasm's `JWASMD.EXE`, also on the disk): it prints `No DOS Extender`, because the host does not give the
-  "MS-DOS" vendor API and its DOS call translation yet (a task of M13 in docs/ROADMAP.md).
 - **Borland PowerPack** (RTM32, DPMI32VM): no freely licensed program built with it has been found.
 
 ## HIMEM, EMM386 and DPMS

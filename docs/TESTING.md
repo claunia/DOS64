@@ -172,7 +172,7 @@ program ran on the VDM's DPMI host, in compatibility mode, rather than fully in 
 | DOS/4GW 1.97      | Open Watcom 1.9 WCL386       | compiles, links and runs a C program  | Native
 | DOS/32A 9.1.2     | SB/32A                       | shows its help                        | Native
 | FASM's own        | flat assembler 1.73.35       | assembles a .COM that runs            | Native
-| HX                | JWasm 2.20 (JWASMD)          | stops: `No DOS Extender`              | Fails
+| HX                | JWasm 2.20 (JWASMD)          | assembles a .COM that runs            | Native
 | Borland PowerPack | none freely licensed found   |                                       | Untested
 
 ## 3. Real hardware

@@ -127,6 +127,8 @@ input HELLO.C '#include <stdio.h>' 'int main(void)' '{' '    printf("DOS/4GW %d\
 input T.REX 'say "REXX" 2+3'
 input T.LUA 'print("Lua", 6*7)'
 input T.EX 'puts(1, "Euphoria\n")'
+input J.ASM '.model tiny' '.code' 'org 100h' 'start:' 'mov dx, offset m' 'mov ah, 9' 'int 21h' 'mov ax, 4C00h' \
+    'int 21h' 'm db "JWasm assembled$"' 'end start'
 input H.TXT 'hello matrix'
 input WATCOM.BAT '@ECHO OFF' 'SET WATCOM=D:\WATCOM' 'SET INCLUDE=D:\WATCOM\H' 'SET PATH=D:\WATCOM\BINW;%PATH%'
 
