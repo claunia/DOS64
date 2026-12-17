@@ -24,7 +24,8 @@
  * when every check passed.
  *
  * Exit codes: 42 passed; 1 no host; 2 no switch; 4 descriptors; 5 extended memory; 6 simulated interrupt; 7 hooked
- * interrupt; 8 chained interrupt; 9 exception handler; 10 DOS memory; 11 real-mode callback; 12 hardware interrupts.
+ * interrupt; 8 chained interrupt; 9 exception handler; 10 DOS memory; 11 real-mode callback; 12 hardware interrupts;
+ * 13 video memory.
  */
 
     .code16
@@ -296,6 +297,30 @@ protected32:
     mov $0x1C, %bl
     int $0x31
 
+    // Video memory, the emulated VGA's: a word written to the text screen's last row and read back, then a message
+    // copied there with REP MOVSW.
+    mov $0x0002, %ax
+    mov $0xB800, %bx
+    int $0x31
+    jc bad_video
+    mov %ax, %gs
+    movw $0x1F41, %gs:3840
+    cmpw $0x1F41, %gs:3840
+    jne bad_video
+    mov %ax, %es
+    mov $video_message, %esi
+    mov $3842, %edi
+    mov $video_message_end - video_message, %ecx
+    shr $1, %ecx
+    cld
+    rep movsw
+    mov data32, %ax
+    mov %ax, %es
+    cmpw $0x1F44, %gs:3842
+    jne bad_video
+    xor %ax, %ax
+    mov %ax, %gs
+
     mov $passed, %edx
     mov $0x0900, %ax
     int $0x21
@@ -373,6 +398,9 @@ bad_callback:
 bad_interrupts:
     mov $0x4C0C, %ax
     int $0x21
+bad_video:
+    mov $0x4C0D, %ax
+    int $0x21
 
     .data
 entry:
@@ -428,5 +456,10 @@ simulated:
     .ascii "DPMI32: real-mode interrupt simulated\r\n$"
 chained:
     .ascii "DPMI32: INT 21h chained to the host\r\n$"
+// White on blue: " DPMI32 wrote to the VGA ".
+video_message:
+    .byte 'D', 0x1F, 'P', 0x1F, 'M', 0x1F, 'I', 0x1F, '3', 0x1F, '2', 0x1F, ' ', 0x1F, 'v', 0x1F, 'i', 0x1F, 'd', 0x1F
+    .byte 'e', 0x1F, 'o', 0x1F
+video_message_end:
 passed:
     .ascii "DPMI32: all passed\r\n$"
