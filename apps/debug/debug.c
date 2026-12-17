@@ -35,7 +35,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <strings.h>
 
 #include <dos64/dos64.h>
 #include <x86/x86.h>
@@ -474,7 +473,7 @@ static void target_in_work_area(const char *line, char *out, size_t size)
     // SHORT and NEAR stay; the number after them is the target.
     char prefix[16] = "";
 
-    if(!strncasecmp(operand, "SHORT ", 6) || !strncasecmp(operand, "NEAR ", 5))
+    if(!dos64_strnicmp(operand, "SHORT ", 6) || !dos64_strnicmp(operand, "NEAR ", 5))
     {
         size_t k = (size_t)(strchr(operand, ' ') - operand) + 1;
 
@@ -998,7 +997,7 @@ static bool command_register(const char *args)
             bool found = false;
 
             for(unsigned i = 0; i < sizeof(flags) / sizeof(flags[0]) && !found; i++)
-                if(!strcasecmp(t, flags[i].name))
+                if(!dos64_stricmp(t, flags[i].name))
                 {
                     found = true;
 
@@ -1220,7 +1219,7 @@ static bool is_dos_program(const char *path)
 
     const char *dot = strrchr(path, '.');
 
-    return dot && !strchr(dot, '\\') && !strcasecmp(dot, ".COM");
+    return dot && !strchr(dot, '\\') && !dos64_stricmp(dot, ".COM");
 }
 
 /**
@@ -1281,7 +1280,7 @@ int main(int argc, char **argv)
     }
 
     // 16-bit and DPMI programs are debugged in the VDM.
-    if(argc > 1 && !strcasecmp(argv[1], "/16")) return debug16(argc, argv, 2);
+    if(argc > 1 && !dos64_stricmp(argv[1], "/16")) return debug16(argc, argv, 2);
 
     if(argc > 1 && is_dos_program(argv[1])) return debug16(argc, argv, 1);
 
