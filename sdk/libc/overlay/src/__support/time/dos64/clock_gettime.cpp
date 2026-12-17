@@ -52,8 +52,26 @@ ErrorOr<int> clock_gettime(clockid_t clockid, timespec *ts) {
     if (result < 0)
       return Error(dos64::to_errno(result));
     long long days = days_from_civil(now.year, now.month, now.day);
-    ts->tv_sec = days * 86400 + now.hour * 3600 + now.minute * 60 + now.second;
-    ts->tv_nsec = now.hundredths * 10000000L;
+    long long clock_us =
+        (days * 86400 + now.hour * 3600 + now.minute * 60 + now.second) *
+            1000000 +
+        now.hundredths * 10000LL;
+
+    // The clock counts hundredths: the microseconds come from the monotonic
+    // counter, kept in step with it. While the clock's reading and the
+    // counter's agree to the hundredth, the counter's time is given; when they
+    // do not, as when the time is set, the clock's.
+    static long long offset_us;
+    static bool anchored;
+    long long counter_us = dos64::syscall(DOS64_SYS_MICROSECONDS);
+    long long us = counter_us + offset_us;
+    if (!anchored || us < clock_us || us >= clock_us + 10000) {
+      offset_us = clock_us - counter_us;
+      anchored = true;
+      us = clock_us;
+    }
+    ts->tv_sec = us / 1000000;
+    ts->tv_nsec = static_cast<long>(us % 1000000) * 1000L;
     return 0;
   }
   case CLOCK_MONOTONIC:

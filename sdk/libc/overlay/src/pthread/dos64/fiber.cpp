@@ -241,10 +241,14 @@ long long deadline(const timespec *abstime, clockid_t clock) {
   timespec ts;
   if (!internal::clock_gettime(clock, &ts).has_value())
     return now();
-  long long left =
-      (static_cast<long long>(abstime->tv_sec) - ts.tv_sec) * 1000 +
-      (abstime->tv_nsec - ts.tv_nsec) / 1000000;
-  return now() + (left > 0 ? left : 0);
+  long long left_ns =
+      (static_cast<long long>(abstime->tv_sec) - ts.tv_sec) * 1000000000 +
+      (abstime->tv_nsec - ts.tv_nsec);
+  if (left_ns <= 0)
+    return now();
+  // Rounded up, and a millisecond more for now()'s, which is cut short: a
+  // wait may end late but never early.
+  return now() + (left_ns + 999999) / 1000000 + 1;
 }
 
 bool block(const void *object, long long until) {
@@ -288,7 +292,9 @@ void sleep(long long milliseconds) {
                    static_cast<unsigned long long>(milliseconds));
     return;
   }
-  block(&sleeping, now() + milliseconds);
+  // A millisecond more, as now() is cut short: a sleep may be longer but never
+  // shorter.
+  block(&sleeping, now() + milliseconds + 1);
 }
 
 Fiber *create(void *(*start)(void *), void *arg, size_t stack_size,
