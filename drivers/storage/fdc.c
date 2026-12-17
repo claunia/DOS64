@@ -783,6 +783,12 @@ static bool drive_answers(uint8_t unit)
 
 void fdc_init(void)
 {
+    acpi_floppy acpi;
+
+    // ACPI lists the floppy controller as a PNP0700 device. Some firmware leaves floppy drives in CMOS register 10h on
+    // machines without one: when the DSDT is there and lists none, there is no controller to probe.
+    if(acpi_namespace() && !acpi_floppy_info(&acpi)) return;
+
     uint8_t types = cmos_read(0x10);
 
     if(inb(FDC_MSR) == 0xFF)
@@ -830,8 +836,6 @@ void fdc_init(void)
 
     // A controller that CMOS knows nothing of: the drives ACPI describes (_FDE, _FDI), else those that answer, as
     // 1.44M drives, the likeliest.
-    acpi_floppy acpi;
-
     if(!types && acpi_floppy_info(&acpi) && acpi.base == FDC_BASE)
         for(uint8_t unit = 0; unit < 2; unit++)
         {
