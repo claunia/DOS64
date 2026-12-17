@@ -39,7 +39,15 @@ typedef enum
     USER_BREAK,        ///< Ended by Ctrl-C or Ctrl-Break.
     USER_CRITICAL,     ///< Ended by Abort at a critical error.
     USER_DEBUG_STOP,   ///< A debugged program stopped: it has not ended, and runs again with user_resume().
+    USER_DPMI_STOP,    ///< A DPMI client stopped, for an exception or the end of its time: it runs again from there.
 } user_ending;
+
+/** The registers a DPMI client runs from, in compatibility mode with LDT segments (D099). */
+typedef struct
+{
+    uint64_t rax, rbx, rcx, rdx, rsi, rdi, rbp, rsp, rip, rflags;
+    uint64_t cs, ss, ds, es, fs, gs;
+} user_dpmi_registers;
 
 /** All of a program's registers, in the order user_resume() takes them. */
 typedef struct
@@ -60,6 +68,7 @@ typedef struct user_context
     uint64_t             fault_address;  ///< CR2, for page faults.
     uint64_t             fault_rip;
     void                *debug;  ///< The debug session of a debugged program, which stops rather than ending.
+    void                *dpmi;   ///< The session of a DPMI client, which stops rather than ending.
 } user_context;
 
 /** The user registers on entry to a syscall, in the order syscall.S pushes them. */
@@ -97,6 +106,28 @@ uint64_t user_resume(user_context *context, const user_registers *registers, con
  * debugging syscalls.
  */
 extern void (*user_debug_trap)(user_context *context, interrupt_frame *frame);
+
+/**
+ * Runs a DPMI client from @p registers, segments included, with its vector registers from @p fpu (NULL for their
+ * initial state), until it stops: for an exception, or when its time is over (user_dpmi_slice_over). The caller has
+ * checked its selectors. The syscall instruction is off while it runs. Returns with the segment registers null.
+ */
+uint64_t user_run_dpmi(user_context *context, const user_dpmi_registers *registers, const void *fpu);
+
+/**
+ * Called before a DPMI client stops, with its registers in @p frame and whether its time ran out (@p slice) or it
+ * raised the exception in the frame. Set by the DPMI syscalls.
+ */
+extern void (*user_dpmi_trap)(user_context *context, interrupt_frame *frame, bool slice);
+
+/** True when the running DPMI client's time is over. Set by the DPMI syscalls. */
+extern bool (*user_dpmi_slice_over)(user_context *context);
+
+/**
+ * Called when an interrupt returns to ring 3: stops a DPMI client whose time is over. Returns false while a client
+ * runs, when nothing else, such as a TSR hook, may run on top of it.
+ */
+bool user_interrupt_return(interrupt_frame *frame);
 
 /** Ends the running program from a syscall, returning @p code from its user_run(). */
 _Noreturn void user_exit(uint64_t code);

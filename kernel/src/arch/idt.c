@@ -148,6 +148,6 @@ void interrupt_dispatch(interrupt_frame *frame)
 
     if(frame->vector >= VECTOR_FIRST_IRQ) irq_end_of_interrupt(frame->vector);
 
-    // Back to a program: a safe point for the TSR hooks.
-    if((frame->cs & 3) && interrupt_return_hook) interrupt_return_hook();
+    // Back to a program: a safe point for the TSR hooks, but not on top of a DPMI client, whose time may be over.
+    if((frame->cs & 3) && user_interrupt_return(frame) && interrupt_return_hook) interrupt_return_hook();
 }

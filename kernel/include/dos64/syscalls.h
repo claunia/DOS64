@@ -853,6 +853,44 @@ extern "C"
 #define DOS64_MOUSE_PS2  4
 #define DOS64_MOUSE_USB  6
 
+    // Group 0x0D: running DPMI clients natively, for the VDM's DPMI host (D099).
+    //
+    // A client runs on the CPU in compatibility mode, in ring 3, with code and data segments of its own in an LDT the
+    // VDM fills. The kernel only runs it: everything it raises, an INT instruction or a CLI included as general
+    // protection faults, and the end of its time slice, come back to the VDM, which carries out DPMI's services, its
+    // virtual interrupts and the real-mode code it reflects into the emulated CPU. One program at a time has an LDT;
+    // it goes when that program ends.
+
+/**
+ * (index, descriptor): sets entry @p index (0 to 8191) of the caller's LDT, made at the first call.
+ * DOS64_E_INVALID_DATA for a descriptor a client may not have: only code and data descriptors of privilege level 3, or
+ * ones not present. DOS64_E_ACCESS_DENIED when another program has the LDT.
+ */
+#define DOS64_SYS_DPMI_SET_DESCRIPTOR 0x0D00
+/** (index, uint64_t *descriptor): reads entry @p index of the caller's LDT. */
+#define DOS64_SYS_DPMI_GET_DESCRIPTOR 0x0D01
+/**
+ * (dos64_dpmi_context *): runs a client from the context until it stops, and gives back its registers and why it
+ * stopped. DOS64_E_INVALID_DATA when a selector is not one of the LDT's, of privilege level 3, of the right kind
+ * (data ones may be null), or EIP is past CS's limit.
+ */
+#define DOS64_SYS_DPMI_RUN            0x0D02
+
+/// dos64_dpmi_context's vector when the client's time slice ended, rather than an exception.
+#define DOS64_DPMI_SLICE 0x100
+
+    /** A DPMI client's registers, and what stopped it. */
+    typedef struct
+    {
+        uint32_t eax, ebx, ecx, edx, esi, edi, ebp, esp;
+        uint32_t eip, eflags;  ///< EFLAGS' IF is always set and IOPL 0 while it runs, as for programs.
+        uint16_t cs, ss, ds, es, fs, gs;
+        uint32_t slice;          ///< Milliseconds it may run before stopping with DOS64_DPMI_SLICE; 0 for no limit.
+        uint32_t vector;         ///< Set when it stops: the exception's vector, or DOS64_DPMI_SLICE.
+        uint32_t error_code;     ///< The exception's error code, or 0.
+        uint32_t fault_address;  ///< Page faults: the linear address.
+    } dos64_dpmi_context;
+
     // Group 0x0F: national language support, what COUNTRY.SYS, NLSFUNC and KEYB gave DOS.
     //
     // The kernel keeps the current country's information and tables for the active code page, from DOS64's

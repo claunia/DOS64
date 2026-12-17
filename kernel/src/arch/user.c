@@ -42,6 +42,7 @@ extern void           syscall_entry(void);
 extern void           syscall_compat_entry(void);
 extern uint64_t       user_enter(user_context *context, uint64_t rip, uint64_t rsp, const uint64_t arguments[4]);
 extern uint64_t       user_enter_registers(user_context *context, const user_registers *registers);
+extern uint64_t       user_enter_dpmi(user_context *context, const user_dpmi_registers *registers);
 extern _Noreturn void user_leave(user_context *context, uint64_t code);
 
 static user_context *current;
@@ -143,6 +144,76 @@ uint64_t user_resume(user_context *context, const user_registers *registers, con
     return code;
 }
 
+void (*user_dpmi_trap)(user_context *context, interrupt_frame *frame, bool slice);
+bool (*user_dpmi_slice_over)(user_context *context);
+
+uint64_t user_run_dpmi(user_context *context, const user_dpmi_registers *registers, const void *fpu)
+{
+    void *saved = NULL;
+
+    if(current && !(saved = fpu_alloc_state()))
+    {
+        context->ending = USER_NOT_STARTED;
+        return 0;
+    }
+
+    if(saved) fpu_save(saved);
+
+    if(fpu)
+        fpu_restore(fpu);
+    else
+        fpu_reset();
+
+    user_dpmi_registers entry = *registers;
+
+    entry.rflags = (registers->rflags & USER_FLAGS) | FLAG_IF | 0x2;
+
+    // A syscall in compatibility mode would be taken at CSTAR on AMD processors: off, it raises #UD in the client.
+    uint64_t efer = rdmsr(MSR_EFER);
+
+    wrmsr(MSR_EFER, efer & ~(uint64_t)EFER_SCE);
+
+    context->previous = current;
+    context->ending   = USER_EXITED;
+    current           = context;
+
+    uint64_t code = user_enter_dpmi(context, &entry);
+
+    current = context->previous;
+
+    // The client's segments must not stay loaded: null them. GS's base, the program's thread block, is the caller's
+    // to put back.
+    __asm__ volatile("mov %w0, %%ds\n"
+                     "mov %w0, %%es\n"
+                     "mov %w0, %%fs\n"
+                     "mov %w0, %%gs\n"
+                     :
+                     : "r"(0));
+    wrmsr(MSR_EFER, efer);
+
+    if(saved)
+    {
+        fpu_restore(saved);
+        fpu_free_state(saved);
+    }
+
+    return code;
+}
+
+bool user_interrupt_return(interrupt_frame *frame)
+{
+    if(!current || !current->dpmi) return true;
+
+    if(user_dpmi_slice_over && user_dpmi_trap && user_dpmi_slice_over(current))
+    {
+        user_dpmi_trap(current, frame, true);
+        current->ending = USER_DPMI_STOP;
+        user_leave(current, 0);
+    }
+
+    return false;
+}
+
 _Noreturn void user_exit(uint64_t code) { user_leave(current, code); }
 
 _Noreturn void user_end(user_ending ending, uint64_t code)
@@ -176,6 +247,14 @@ void user_fault(interrupt_frame *frame)
     {
         user_debug_trap(context, frame);
         context->ending = USER_DEBUG_STOP;
+        user_leave(context, 0);
+    }
+
+    // So does a DPMI client, for its host to handle what it raised.
+    if(context->dpmi && user_dpmi_trap)
+    {
+        user_dpmi_trap(context, frame, false);
+        context->ending = USER_DPMI_STOP;
         user_leave(context, 0);
     }
 

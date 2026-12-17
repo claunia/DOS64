@@ -34,6 +34,7 @@
 #define GDT_USER_DATA   0x20
 #define GDT_USER_CODE64 0x28
 #define GDT_TSS         0x30
+#define GDT_LDT         0x40  ///< The DPMI clients' LDT (D099), when there is one.
 
 /// Interrupt stack table slots in the TSS.
 #define IST_DOUBLE_FAULT  1
@@ -45,5 +46,8 @@ void gdt_init(void);
 
 /** Sets the stack the CPU switches to when an interrupt arrives in ring 3. */
 void gdt_set_kernel_stack(uint64_t top);
+
+/** Loads the LDT at @p base, of @p bytes bytes; NULL removes it. */
+void gdt_set_ldt(const void *base, uint32_t bytes);
 
 #endif  // DOS64_KERNEL_ARCH_GDT_H

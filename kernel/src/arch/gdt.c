@@ -52,7 +52,7 @@ static tss64 tss;
 
 /** Where the stack for interrupts from ring 3 goes, for the ring 3 entry code in syscall.S. */
 uint64_t       *tss_rsp0 = &tss.rsp[0];
-static uint64_t gdt[8];
+static uint64_t gdt[10];
 
 static uint8_t ist_stacks[3][IST_STACK_SIZE] __attribute__((aligned(16)));
 
@@ -107,3 +107,23 @@ void gdt_init(void)
 }
 
 void gdt_set_kernel_stack(uint64_t top) { tss.rsp[0] = top; }
+
+void gdt_set_ldt(const void *base, uint32_t bytes)
+{
+    if(!base)
+    {
+        __asm__ volatile("lldt %w0" : : "r"(0));
+        gdt[8] = gdt[9] = 0;
+        return;
+    }
+
+    uint64_t address = (uint64_t)base;
+    uint64_t limit   = bytes - 1;
+
+    // A system descriptor of two entries, like the TSS's: an LDT (type 2), present.
+    gdt[8] = (limit & 0xFFFF) | (address & 0xFFFFFF) << 16 | 0x82ULL << 40 | ((limit >> 16) & 0xF) << 48 |
+             ((address >> 24) & 0xFF) << 56;
+    gdt[9] = address >> 32;
+
+    __asm__ volatile("lldt %w0" : : "r"(GDT_LDT) : "memory");
+}

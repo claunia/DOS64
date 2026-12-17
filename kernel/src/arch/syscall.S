@@ -134,6 +134,67 @@ user_enter_registers:
     mov 24(%rdx), %rdx
     iretq
 
+// uint64_t user_enter_dpmi(user_context *context, const user_dpmi_registers *registers)
+//   RCX = context, RDX = registers: RAX, RBX, RCX, RDX, RSI, RDI, RBP, RSP, RIP, RFLAGS, then CS, SS, DS, ES, FS, GS.
+// As user_enter_registers, for a DPMI client: iretq takes it to compatibility mode with its LDT code and stack
+// segments, and its data segments are loaded first. Its selectors were checked, so none of this faults in ring 0.
+    .globl user_enter_dpmi
+    .p2align 4
+user_enter_dpmi:
+    pushq %rbx
+    pushq %rbp
+    pushq %rdi
+    pushq %rsi
+    pushq %r12
+    pushq %r13
+    pushq %r14
+    pushq %r15
+    mov %rsp, 0(%rcx)               // context->kernel_rsp
+
+    mov syscall_stack(%rip), %rax
+    mov %rax, 8(%rcx)               // context->previous_stack
+    mov %rsp, %rax
+    and $-16, %rax
+    mov %rax, syscall_stack(%rip)
+    mov tss_rsp0(%rip), %r10
+    mov %rax, (%r10)
+
+    cli
+    // DS and ES do not take part in 64-bit addressing, nor does FS or GS here: loading them now changes nothing for
+    // the code below.
+    mov 96(%rdx), %rax
+    mov %ax, %ds
+    mov 104(%rdx), %rax
+    mov %ax, %es
+    mov 112(%rdx), %rax
+    mov %ax, %fs
+    mov 120(%rdx), %rax
+    mov %ax, %gs
+
+    pushq 88(%rdx)                  // SS
+    pushq 56(%rdx)                  // RSP
+    pushq 72(%rdx)                  // RFLAGS
+    pushq 80(%rdx)                  // CS
+    pushq 64(%rdx)                  // RIP
+
+    // The client sees only the low halves; the high ones are cleared so as not to show the kernel's.
+    xor %r8d, %r8d
+    xor %r9d, %r9d
+    xor %r10d, %r10d
+    xor %r11d, %r11d
+    xor %r12d, %r12d
+    xor %r13d, %r13d
+    xor %r14d, %r14d
+    xor %r15d, %r15d
+    mov 0(%rdx), %eax
+    mov 8(%rdx), %ebx
+    mov 16(%rdx), %ecx
+    mov 32(%rdx), %esi
+    mov 40(%rdx), %edi
+    mov 48(%rdx), %ebp
+    mov 24(%rdx), %edx
+    iretq
+
 // _Noreturn void user_leave(user_context *context, uint64_t code)
 //   RCX = context, RDX = code. Returns code from the user_enter call that made context.
     .globl user_leave

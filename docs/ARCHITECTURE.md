@@ -396,10 +396,10 @@ program built from DOSBox Staging.
 1. The program starts in the VDM, because DOS extender stubs begin in real mode. The VDM's guest RAM (conventional and
    extended memory) is mapped at linear address 0 of the DOS64 address space, so real-mode and protected-mode
    addresses agree.
-2. When the program calls the DPMI entry point (INT 2Fh AX=1687h), the VDM hands the CPU state to the kernel's DPMI
-   host.
-3. The DPMI host builds an LDT with the client's 32-bit or 16-bit segments and runs the client in ring 3 compatibility
-   mode.
+2. When the program calls the DPMI entry point (INT 2Fh AX=1687h), the VDM's DPMI host takes the CPU state from the
+   emulated CPU.
+3. The DPMI host builds an LDT with the client's 32-bit or 16-bit segments, and the kernel runs the client in ring 3
+   compatibility mode until it raises an exception or its time slice ends (D099).
 4. Real-mode interrupts, far calls and callbacks requested by the client are reflected into the VDM's emulated CPU, and
    the results are copied back. Long mode has no V86 mode, so emulation is the only way to run real-mode code.
 5. Hardware interrupts and exceptions are delivered to the client's handlers as the DPMI specification requires.
@@ -1812,3 +1812,18 @@ kernel keeps the aliases in `proc/lowmem.c` and removes one when any page of its
 is shrunk or freed or its owner ends, so that it never shows pages given to someone else. While the VDM runs, page 0
 is mapped, as DOS's interrupt vector table is there: the null-pointer trap of section 4.1 does not hold for the
 VDM itself. Without the alias the VDM still runs every program emulated.
+
+### D099: The kernel runs DPMI clients; the VDM is their DPMI host
+
+2026-12-17. Refines 9.2, which put the whole DPMI host in the kernel. A client's DPMI services need the real-mode side
+at every turn (DOS calls, reflected interrupts, callbacks, DOS memory), and that side is DOSBox's emulated CPU in the
+VDM. The kernel therefore only provides the mechanism, in syscall group 0x0D: an LDT of up to 8192 descriptors for one
+program, which `lib/dpmi` checks so that a client stays in ring 3 (code and data descriptors of DPL 3 or not present,
+never system descriptors or 64-bit code), and `DOS64_SYS_DPMI_RUN`, which runs the client in compatibility mode from
+registers the host gives, nested below its syscall as DEBUG runs a program (D054), until it raises an exception or its
+time slice ends at an interrupt's return. Its selectors are checked before they are loaded, so that nothing faults in
+ring 0. INT, CLI, STI, IN, OUT and HLT raise general protection faults at IOPL 0, and come back to the VDM like page
+faults, which carries out DPMI's services, its virtual interrupt flag and the reflection into the emulated CPU. The
+syscall instruction is off (EFER.SCE) while a client runs, so that AMD processors raise #UD for it rather than
+entering CSTAR; the client's GS takes the place of the thread block in GS's base, which is put back after each run.
+TSR hooks do not run on top of a client.
