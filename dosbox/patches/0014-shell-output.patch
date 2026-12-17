@@ -1,0 +1,25 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+
+This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
+Licensed under the GNU General Public License, version 3 or later; see <https://www.gnu.org/licenses/>.
+
+In quiet mode with a program on its command line, DOSBox hides what its shell and programs write until the program
+runs, and with it everything a DOS program then has DOSBox's shell write, as through COMMAND /C. DOS64's VDM starts
+the program with commands that write nothing, so nothing is hidden. Applies after 0013, which changes the same file.
+
+--- a/src/dos/programs.cpp
++++ b/src/dos/programs.cpp
+@@ -173,6 +173,13 @@
+ 
+ bool Program::SuppressWriteOut(const std::string& format) const
+ {
++#if defined(__DOS64__)
++	// DOS64's VDM starts the program with commands that write nothing,
++	// so nothing needs hiding until it runs, and after that DOSBox's shell
++	// and programs write for the DOS program, as when it runs COMMAND /C.
++	(void)format;
++	return false;
++#endif
+ 	// Have we encountered an executable thus far?
+ 	static bool encountered_executable = false;
+ 
