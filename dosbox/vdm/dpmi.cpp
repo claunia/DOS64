@@ -1456,6 +1456,20 @@ void finish()
 }
 
 /** Runs the client and handles what it raises until it ends, or a real-mode callback's procedure returns. */
+/**
+ * Data segment registers whose selector the client freed or made unusable since loading it: the CPU would keep using
+ * the segment until reloaded, but each run reloads it, so they are loaded null, which faults only if used.
+ */
+void null_stale_segments()
+{
+    dos64_dpmi_context &c = client.context;
+
+    for(uint16_t *segment : {&c.ds, &c.es, &c.fs, &c.gs})
+        if((*segment & ~3) &&
+           (!selector_valid(*segment) || !dpmi_descriptor_loadable(descriptor_of(*segment), DPMI_SEGMENT_DATA)))
+            *segment = 0;
+}
+
 void run_client()
 {
     client.callback_done = false;
@@ -1463,6 +1477,7 @@ void run_client()
     while(!client.ending && !client.callback_done)
     {
         client.context.slice = slice_ms;
+        null_stale_segments();
 
         if(dos64_dpmi_run(&client.context) < 0)
         {
