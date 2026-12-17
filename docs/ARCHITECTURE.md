@@ -377,10 +377,12 @@ program built from DOSBox Staging.
 - **Drives:** each DOS64 drive appears in the VDM under the same letter, through a DOSBox drive class that calls the
   DOS64 file API. Current directories, the environment, the command line and the return code pass through both ways.
   The user never sees DOSBox's own shell or `MOUNT` commands.
-- **Launch:** the kernel's `EXEC` starts `\DOS64\VDM.EXE` with the program, so to the user the program simply runs. A
-  text-mode program shares the console's screen as it is, with no mode change and nothing cleared (D086).
-- **Configuration:** the machine type, memory, CPU cycles and sound cards are set in `\DOS64\VDM.INI`, with sensible
-  defaults. Per-program overrides are possible.
+- **Launch:** the kernel's `EXEC` starts `\DOS64\VDM\VDM.EXE` with the program, so to the user the program simply
+  runs. A text-mode program shares the console's screen as it is, with no mode change and nothing cleared (D086).
+- **Configuration:** the machine type, memory, CPU cycles and sound cards are set in `\DOS64\VDM\VDM.INI`, with
+  sensible defaults. Per-program overrides are possible.
+- **Files:** the VDM's directory, `\DOS64\VDM`, holds `VDM.EXE`, DOSBox Staging's license and the resources DOSBox
+  loads from beside its executable, in `RESOURCES`.
 - **C++ runtime:** DOSBox Staging requires the SDK's C++ runtime (libc++, libc++abi, libunwind). The dynamic recompiler
   needs executable memory, which syscall group `0x04` provides.
 
@@ -400,8 +402,8 @@ program built from DOSBox Staging.
 5. Hardware interrupts and exceptions are delivered to the client's handlers as the DPMI specification requires.
 
 The target is DPMI 0.9 first, then 1.0, plus XMS and VCPI where extenders need them. Programs that misbehave under the
-native host are listed in `\DOS64\VDM.INI` to run fully inside the emulator instead. `HIMEM`, `EMM386` and `DPMS` are
-reimplemented as configuration front ends for these components.
+native host are listed in `\DOS64\VDM\VDM.INI` to run fully inside the emulator instead. `HIMEM`, `EMM386` and `DPMS`
+are reimplemented as configuration front ends for these components.
 
 ## 10. Shell
 

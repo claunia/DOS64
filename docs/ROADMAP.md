@@ -445,7 +445,7 @@ fully usable.
 - [x] VDM: a frontend of DOS64's own in place of DOSBox's SDL GUI, mapper and renderers (`GFX_*`, `RENDER_*`,
       `MAPPER_*`, the title bar, the clipboard, `main`), with stubs for the modules left out (capture, networking, the
       IBM Music Feature Card, ManyMouse, SHOWPIC, the Opus decoder), enough to link `VDM.EXE` and start it headless
-- [ ] VDM resources in `C:\DOS64\VDM`: DOSBox's Unicode mappings, code pages and other files it loads at start-up
+- [x] VDM resources in `C:\DOS64\VDM`: DOSBox's Unicode mappings, code pages and other files it loads at start-up
 - [ ] Video backend, text modes: the console's screen shared with the program, with no mode change or clearing (D086)
 - [ ] Video backend, graphics modes: rendered to the framebuffer, with scaling and aspect correction, and the console
       drawn again afterwards
@@ -454,8 +454,8 @@ fully usable.
 - [ ] Null audio backend (a real one comes in M16)
 - [ ] DOS64 drive class: every drive letter mapped to the native file API, with long names through INT 21h AX=71xxh
 - [ ] Pass through the environment, current directory, command line and return code
-- [ ] `EXEC` starts `\DOS64\VDM.EXE` for 16-bit programs, so they run without user interaction
-- [ ] `\DOS64\VDM.INI` configuration and per-program overrides
+- [ ] `EXEC` starts `\DOS64\VDM\VDM.EXE` for 16-bit programs, so they run without user interaction
+- [ ] `\DOS64\VDM\VDM.INI` configuration and per-program overrides
 - [ ] Hide the DOSBox shell, messages and its own commands
 - [ ] National language support for DOS programs: INT 21h AH=38h, AH=65h and AX=66xxh, and KEYB's INT 2Fh AD80h
       functions, from the kernel's country, code page and keyboard layout (`DOS64_SYS_NLS_*`, `DOS64_SYS_KEYB_*`)

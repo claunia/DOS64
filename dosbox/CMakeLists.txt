@@ -19,8 +19,28 @@
 # DOSBox Staging integration (VDM).
 
 # The VDM, built with the SDK as its users build programs (D003, D085, D087): DOSBox Staging's core, from the
-# submodule with DOS64's patches, and DOS64's frontend.
+# submodule with DOS64's patches, and DOS64's frontend. It lives in C:\DOS64\VDM, with the resources DOSBox loads
+# from beside its executable and DOSBox Staging's license.
 if(DOS64_BUILD_SDK)
     dos64_add_sdk_program(vdm "${CMAKE_CURRENT_SOURCE_DIR}/vdm" VDM.EXE)
-    dos64_stage_file(FILE "${DOS64_SDK_DIR}/programs/vdm/VDM.EXE" DESTINATION DOS64/VDM.EXE DEPENDS sdk-program-vdm)
+    dos64_stage_file(FILE "${DOS64_SDK_DIR}/programs/vdm/VDM.EXE" DESTINATION DOS64/VDM/VDM.EXE
+                     DEPENDS sdk-program-vdm)
+
+    set(dosbox "${PROJECT_SOURCE_DIR}/third_party/dosbox-staging")
+
+    dos64_stage_file(FILE "${dosbox}/LICENSE" DESTINATION DOS64/VDM/LICENSE.TXT)
+
+    # The Unicode and code page mappings, the FreeDOS fonts and keyboard layouts, the drives DOSBox mounts itself and
+    # the disk noises; not the shaders, mapper files, translations or the web server's files, which the VDM does
+    # not use.
+    foreach(resource disk-noises drives freedos-cpi freedos-keyboard mapping mapping-freedos.org mapping-unicode.org
+                     mapping-wikipedia.org)
+        file(GLOB_RECURSE files RELATIVE "${dosbox}/resources/${resource}" "${dosbox}/resources/${resource}/*")
+        list(FILTER files EXCLUDE REGEX "(^|/)meson\\.build$")
+
+        foreach(file IN LISTS files)
+            dos64_stage_file(FILE "${dosbox}/resources/${resource}/${file}"
+                             DESTINATION "DOS64/VDM/RESOURCES/${resource}/${file}")
+        endforeach()
+    endforeach()
 endif()

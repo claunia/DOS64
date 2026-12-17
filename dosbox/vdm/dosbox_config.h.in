@@ -65,7 +65,8 @@
 #define HAVE_STRINGS_H
 #define HAVE_SYS_TYPES_H
 
-// Where the VDM's resources are, besides beside VDM.EXE.
+// DOSBox looks for its resources in CUSTOM_DATADIR/dosbox-staging too; the VDM's are beside VDM.EXE, in
+// C:\DOS64\VDM\RESOURCES.
 #define CUSTOM_DATADIR "C:/DOS64/VDM"
 
 #endif  // DOSBOX_DOSBOX_CONFIG_H
