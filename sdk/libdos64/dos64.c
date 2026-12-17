@@ -299,6 +299,15 @@ int64_t dos64_get_buffer_info(dos64_buffer_info *info)
 int64_t dos64_get_buffer_disk(uint64_t index, dos64_buffer_disk *disk)
 { return dos64_syscall(DOS64_SYS_BUFFER_DISK, index, (uint64_t)(disk), 0, 0, 0, 0); }
 
+int64_t dos64_set_vdm_memory(const dos64_vdm_memory *memory, const dos64_vdm_block *blocks, uint64_t count)
+{ return dos64_syscall(DOS64_SYS_SET_VDM_MEMORY, (uint64_t)(memory), (uint64_t)(blocks), count, 0, 0, 0); }
+
+int64_t dos64_get_vdm_memory(dos64_vdm_memory *memory)
+{ return dos64_syscall(DOS64_SYS_VDM_MEMORY_INFO, (uint64_t)(memory), 0, 0, 0, 0, 0); }
+
+int64_t dos64_get_vdm_memory_block(uint64_t index, dos64_vdm_block *block)
+{ return dos64_syscall(DOS64_SYS_VDM_MEMORY_BLOCK, index, (uint64_t)(block), 0, 0, 0, 0); }
+
 int64_t dos64_hook(int event, void *callback, void *context)
 { return dos64_syscall(DOS64_SYS_HOOK, (uint64_t)(event), (uint64_t)(callback), (uint64_t)(context), 0, 0, 0); }
 

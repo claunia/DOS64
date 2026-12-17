@@ -266,6 +266,12 @@ extern "C"
     int64_t dos64_get_buffer_info(dos64_buffer_info *info);
     /** Disk @p index and its sectors in the disk buffers; DOS64_E_NO_MORE_FILES past the last. */
     int64_t dos64_get_buffer_disk(uint64_t index, dos64_buffer_disk *disk);
+    /** Gives DOS64 what DOS programs get in the VDM, with @p count memory control blocks; the VDM calls it. */
+    int64_t dos64_set_vdm_memory(const dos64_vdm_memory *memory, const dos64_vdm_block *blocks, uint64_t count);
+    /** What the VDM last measured for MEM; DOS64_E_NOT_READY when it never did. */
+    int64_t dos64_get_vdm_memory(dos64_vdm_memory *memory);
+    /** Memory control block @p index the VDM last measured; DOS64_E_NO_MORE_FILES past the last. */
+    int64_t dos64_get_vdm_memory_block(uint64_t index, dos64_vdm_block *block);
     /** Hooks a DOS64_HOOK_* event; returns a hook id. */
     int64_t dos64_hook(int event, void *callback, void *context);
     /** Removes a hook. */
