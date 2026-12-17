@@ -21,7 +21,7 @@
  * @brief DOS64's frontend for DOSBox Staging's core, in place of its SDL GUI, mapper and renderers (D087).
  *
  * For now it is headless: no frame is drawn and no key is mapped, which lets VDM.EXE link and start. The video,
- * keyboard, mouse and timing backends of M12 fill it in.
+ * keyboard, mouse and timing backends of M12 fill it in. DOSBox's log goes to DOS64's kernel log.
  */
 
 #include "config/config.h"
@@ -30,6 +30,19 @@
 #include "gui/mapper.h"
 #include "gui/render/render.h"
 #include "gui/titlebar.h"
+#include "libs/loguru/loguru.hpp"
+
+#include <dos64/dos64.h>
+
+// The log: DOS64's kernel log, which KLOG$ reads, never the screen, which is the DOS program's (DOS64's patch 0009).
+
+static void log_line(void *user_data, const loguru::Message &message)
+{
+    (void)user_data;
+    dos64_log("vdm", message.message);
+}
+
+void VDM_InitLog() { loguru::add_callback("dos64", log_line, nullptr, loguru::Verbosity_INFO); }
 
 // The window and the presentation of frames.
 

@@ -456,7 +456,9 @@ fully usable.
 - [ ] Pass through the environment, current directory, command line and return code
 - [ ] `EXEC` starts `\DOS64\VDM\VDM.EXE` for 16-bit programs, so they run without user interaction
 - [ ] `\DOS64\VDM\VDM.INI` configuration and per-program overrides
-- [ ] Hide the DOSBox shell, messages and its own commands
+- [x] Hide DOSBox's banner, messages and log: the log goes to the kernel log, and its configuration stays in
+      `C:\DOS64\VDM\VDM.INI`
+- [ ] Keep DOSBox's own commands (`MOUNT`, `CONFIG` and the rest of its Z: drive) out of DOS programs' reach
 - [ ] National language support for DOS programs: INT 21h AH=38h, AH=65h and AX=66xxh, and KEYB's INT 2Fh AD80h
       functions, from the kernel's country, code page and keyboard layout (`DOS64_SYS_NLS_*`, `DOS64_SYS_KEYB_*`)
 - [ ] `DEBUG`: 16-bit mode, loading and running 16-bit programs through the VDM CPU core (moved from M10, which it

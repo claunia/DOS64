@@ -1,0 +1,69 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+
+This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
+Licensed under the GNU General Public License, version 3 or later; see <https://www.gnu.org/licenses/>.
+
+DOSBox keeps quiet on DOS64: the VDM runs DOS programs as if they were native, so DOSBox's banner and its own output
+are never shown whatever the configuration says, and its log goes to DOS64's kernel log, through VDM_InitLog in the
+VDM's frontend, from loguru's first lines on. Its primary configuration file is VDM.INI, which the VDM keeps beside
+VDM.EXE: DOSBox then takes that directory for its configuration, rather than a home directory DOS64 does not have.
+
+--- a/src/config/config.cpp
++++ b/src/config/config.cpp
+@@ -373,6 +373,11 @@
+ 
+ StartupVerbosity Config::GetStartupVerbosity() const
+ {
++#if defined(__DOS64__)
++	// DOS64's VDM runs DOS programs as if they were native: DOSBox's
++	// banner and its own output are never shown.
++	return StartupVerbosity::Quiet;
++#endif
+ 	const Section* s = GetSection("dosbox");
+ 	assert(s);
+ 	const std::string user_choice = s->GetPropertyValue("startup_verbosity");
+--- a/src/main.cpp
++++ b/src/main.cpp
+@@ -343,6 +343,11 @@
+ 	return 0;
+ }
+ 
++#if defined(__DOS64__)
++// DOS64's VDM frontend: sends the log to DOS64's kernel log.
++void VDM_InitLog();
++#endif
++
+ static void init_logger(const CommandLineArguments& args, int argc, char* argv[])
+ {
+ 	loguru::g_preamble_date    = true;
+@@ -364,6 +369,14 @@
+ 	// to perform a clean shutdown.
+ 	loguru::Options options = {};
+ 	options.signal_options.sigterm = false;
++
++#if defined(__DOS64__)
++	// The screen is the DOS program's: the log goes to DOS64's kernel log,
++	// through the VDM's frontend, from loguru's own first lines on.
++	loguru::g_stderr_verbosity = loguru::Verbosity_OFF;
++	VDM_InitLog();
++#endif
++
+ 	loguru::init(argc, argv, options);
+ }
+ 
+--- a/src/misc/cross.cpp
++++ b/src/misc/cross.cpp
+@@ -41,7 +41,13 @@
+ 
+ std::string get_primary_config_name()
+ {
++#if defined(__DOS64__)
++	// DOS64's VDM keeps it beside VDM.EXE, which makes DOSBox use that
++	// directory for its configuration (the portable layout).
++	return "VDM.INI";
++#else
+ 	return DOSBOX_PROJECT_NAME ".conf";
++#endif
+ }
+ 
+ std_fs::path get_primary_config_path()

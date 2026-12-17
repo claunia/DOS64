@@ -20,7 +20,7 @@
 
 # The VDM, built with the SDK as its users build programs (D003, D085, D087): DOSBox Staging's core, from the
 # submodule with DOS64's patches, and DOS64's frontend. It lives in C:\DOS64\VDM, with the resources DOSBox loads
-# from beside its executable and DOSBox Staging's license.
+# from beside its executable, its settings (VDM.INI) and DOSBox Staging's license.
 if(DOS64_BUILD_SDK)
     dos64_add_sdk_program(vdm "${CMAKE_CURRENT_SOURCE_DIR}/vdm" VDM.EXE)
     dos64_stage_file(FILE "${DOS64_SDK_DIR}/programs/vdm/VDM.EXE" DESTINATION DOS64/VDM/VDM.EXE
@@ -29,6 +29,9 @@ if(DOS64_BUILD_SDK)
     set(dosbox "${PROJECT_SOURCE_DIR}/third_party/dosbox-staging")
 
     dos64_stage_file(FILE "${dosbox}/LICENSE" DESTINATION DOS64/VDM/LICENSE.TXT)
+
+    # The VDM's settings, which beside VDM.EXE also make DOSBox keep its configuration there.
+    dos64_stage_file(FILE "${CMAKE_CURRENT_SOURCE_DIR}/vdm/VDM.INI" DESTINATION DOS64/VDM/VDM.INI)
 
     # The Unicode and code page mappings, the FreeDOS fonts and keyboard layouts, the drives DOSBox mounts itself and
     # the disk noises; not the shaders, mapper files, translations or the web server's files, which the VDM does
