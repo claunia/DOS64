@@ -77,6 +77,7 @@
 #include "proc/files.h"
 #include "proc/handles.h"
 #include "proc/hooks.h"
+#include "proc/lowmem.h"
 #include "proc/modules.h"
 #include "proc/process.h"
 #include "proc/syscalls.h"
@@ -173,6 +174,7 @@ __attribute__((ms_abi)) _Noreturn void kernel_entry(dos64_boot_info *info)
     drive_syscalls_init();
     ioctl_syscalls_init();
     memory_syscalls_init();
+    lowmem_syscalls_init();
     sysinfo_syscalls_init();
     debug_syscalls_init();
     ports_syscalls_init();

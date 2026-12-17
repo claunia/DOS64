@@ -27,6 +27,7 @@
 #include "mm/kheap.h"
 #include "mm/pmm.h"
 #include "mm/vmm.h"
+#include "proc/lowmem.h"
 #include "proc/umem.h"
 
 #define SPACE_START 0x0000000100000000ULL  ///< 4 GiB: below is for 16- and 32-bit DOS programs.
@@ -55,6 +56,9 @@ static uint64_t usable(const region *r) { return r->start + (r->flags & UMEM_GUA
 /** Unmaps and frees mapped pages, skipping those that are not mapped; pages of a UMEM_PHYSICAL region stay. */
 static void release_pages(uint64_t start, uint64_t pages, unsigned flags)
 {
+    // Aliases below 4 GiB must not outlive the pages they show.
+    lowmem_release(start, pages);
+
     if(flags & UMEM_PHYSICAL)
     {
         vmm_unmap(start, pages);

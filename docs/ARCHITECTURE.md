@@ -1800,3 +1800,15 @@ moves them into the BIOS's buffer as soon as DOSBox's BIOS has set it up, the re
 holds 15 keys to DOS64's 64. When the program ends, before DOSBox destroys the emulated memory (DOSBox patch 0015), the
 keys left in the BIOS's buffer go back into DOS64's with `DOS64_SYS_KEYBOARD_STUFF`, ahead of any typed since, for
 the shell.
+
+### D098: The VDM's guest RAM is shown again at linear address 0
+
+2026-12-17. A DPMI client that runs natively (M13) addresses memory by the linear addresses it has in the emulated
+PC, while DOSBox keeps the guest RAM on the VDM's heap, above 4 GiB. Rather than moving DOSBox's memory, whose
+pointers its core and recompiler hold, the same physical pages are mapped a second time: DOSBox allocates its RAM as
+one page-aligned DOS64 block (DOSBox patch 0016, the VDM's `guestmem.cpp`), and `DOS64_SYS_MAP_LOW` shows a whole
+block of the caller's own at a page-aligned address below 4 GiB, readable, writable and executable from ring 3. The
+kernel keeps the aliases in `proc/lowmem.c` and removes one when any page of its block is freed, as when the block
+is shrunk or freed or its owner ends, so that it never shows pages given to someone else. While the VDM runs, page 0
+is mapped, as DOS's interrupt vector table is there: the null-pointer trap of section 4.1 does not hold for the
+VDM itself. Without the alias the VDM still runs every program emulated.

@@ -92,6 +92,7 @@ dos64_add_kernel_image(kernel
     src/proc/system.c
     src/proc/time.c
     src/proc/umem.c
+    src/proc/lowmem.c
     src/proc/video.c)
 # The built-in code page 437 fonts, from the FreeDOS CPIDOS package.
 set(DOS64_EGA_CPI "${PROJECT_SOURCE_DIR}/third_party/cpidos/decompressed/EGA.CPI")
