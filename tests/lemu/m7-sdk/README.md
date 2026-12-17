@@ -1,13 +1,13 @@
 # M7: the SDK
 
 Checks that programs built with the SDK on the host run on DOS64: the C library, the C++ library with exceptions,
-DLLs with thread-local storage, the POSIX functions and cooperative threads.
+DLLs with thread-local storage, the POSIX functions, cooperative threads and the C++ file system library.
 
 ## Setup
 
 Build the uefi-debug preset, which builds the SDK's sysroot from the llvm-project submodule (a Python with PyYAML is
-needed) and stages `HELLO.EXE` and `HELLOCPP.EXE` in `C:\SAMPLES`, and `POSIX.EXE`, `DLLTEST.EXE` and `THREADS.EXE` in
-`C:\TESTS`.
+needed) and stages `HELLO.EXE` and `HELLOCPP.EXE` in `C:\SAMPLES`, and `POSIX.EXE`, `DLLTEST.EXE`, `THREADS.EXE` and
+`FILESYS.EXE` in `C:\TESTS`.
 Start the `disk` variant: `tests/lemu/vms/run-vm.sh disk &`, `vm-wait` until `dos64-disk` is up, `serial-expect`
 `DOS64: kernel ready` from cursor 0, then `serial-write` `cd C:\TESTS\r`.
 
@@ -24,8 +24,10 @@ Start the `disk` variant: `tests/lemu/vms/run-vm.sh disk &`, `vm-wait` until `do
    `TESTDLL.DLL: detached`.
 5. `serial-write` `exec C:\TESTS\THREADS.EXE\r`: AUX reports `THREADS.EXE: all passed` (threads, mutexes, condition
    variables with and without timeouts, sleeping, `call_once`, errno and thread-specific data of each thread).
-6. `vm-power quit`.
+6. `serial-write` `exec C:\TESTS\FILESYS.EXE\r`: AUX reports `FILESYS.EXE: all passed` (directories, streams, copying,
+   renaming, resizing, iterating, canonical paths, free space, write times, permissions and `remove_all`).
+7. `vm-power quit`.
 
 ## Expected result
 
-Both samples print what is described, the exception is caught, and the three tests pass.
+Both samples print what is described, the exception is caught, and the four tests pass.

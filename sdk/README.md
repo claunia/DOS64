@@ -34,8 +34,8 @@ cmake --build build
   `dup`, `stat`, `fstat`, `mkdir`, `rmdir`, `unlink`, `chdir`, `getcwd`, `access`, `isatty`, `opendir` and `readdir`.
   pthread threads are cooperative: one runs until it waits, sleeps or yields (D084). There are no signals or `fork`;
   `abort()` ends the program with code 3.
-- **C++:** libc++ with exceptions, iostreams and threads, without `<filesystem>`, `std::random_device`, time zones or
-  wide characters.
+- **C++:** libc++ with exceptions, iostreams, threads, `<filesystem>` and `<fstream>`, without `std::random_device`,
+  time zones or wide characters. There are no symbolic or hard links.
 - **DOS64:** `<dos64/dos64.h>` has a function for every system call, such as `dos64_video_set_mode()` and
   `dos64_hook()`, and `dos64_syscall()` for making one directly.
 - **Files** opened without `b` are text mode, as in DOS's C compilers: `\n` is written as CR LF, and CR LF reads

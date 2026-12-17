@@ -46,7 +46,7 @@ if(no_yaml)
 endif()
 
 # The LLVM source tree, remade when DOS64's patches or overlays change.
-set(changed_projects libc libunwind libcxxabi)
+set(changed_projects libc libunwind libcxxabi libcxx)
 set(changes "")
 
 foreach(project IN LISTS changed_projects)
@@ -173,8 +173,8 @@ ExternalProject_Add(sdk-libunwind
     INSTALL_BYPRODUCTS "${DOS64_SYSROOT}/lib/libunwind.a"
     DEPENDS sdk-libc sdk-builtins)
 
-# libc++ and libc++abi on LLVM libc: static, with threads on DOS64's cooperative ones (D084), and without the file
-# system, a random device, time zones or wide characters, which DOS64's C library does not offer yet.
+# libc++ and libc++abi on LLVM libc: static, with threads on DOS64's cooperative ones (D084) and the file system, and
+# without a random device, time zones or wide characters, which DOS64's C library does not offer yet.
 ExternalProject_Add(sdk-libcxx
     SOURCE_DIR "${llvm_source}/runtimes"
     BINARY_DIR "${DOS64_SDK_DIR}/libcxx-build"
@@ -193,7 +193,7 @@ ExternalProject_Add(sdk-libcxx
         -DLIBCXX_HAS_PTHREAD_API=ON
         -DLIBCXXABI_HAS_PTHREAD_API=ON
         -DLIBCXX_ENABLE_MONOTONIC_CLOCK=ON
-        -DLIBCXX_ENABLE_FILESYSTEM=OFF
+        -DLIBCXX_ENABLE_FILESYSTEM=ON
         -DLIBCXX_ENABLE_RANDOM_DEVICE=OFF
         -DLIBCXX_ENABLE_LOCALIZATION=ON
         -DLIBCXX_ENABLE_WIDE_CHARACTERS=OFF

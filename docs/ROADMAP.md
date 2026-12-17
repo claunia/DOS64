@@ -433,7 +433,7 @@ fully usable.
 - [x] SDK: `<sys/types.h>` installs every type header it includes (LLVM libc leaves out three pthread types)
 - [x] SDK: cooperative threads inside a program, a pthread subset (threads, mutexes, condition variables, once, keys,
       sleeping and yielding), and libc++ built with threads on it
-- [ ] SDK: libc++ `<filesystem>` and `<fstream>`, with the POSIX functions they need
+- [x] SDK: libc++ `<filesystem>` and `<fstream>`, with the POSIX functions they need
 - [ ] SDK: the other POSIX functions DOSBox uses (`setenv`, `glob`, `dlopen` that fails, `mprotect`, clearing the
       instruction cache)
 - [ ] The libraries DOSBox needs, built with the SDK: iir1, zlib-ng, libpng, speexdsp, Opus and opusfile, FluidSynth

@@ -1,0 +1,19 @@
+SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+
+This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
+Licensed under the Apache License, Version 2.0 with LLVM Exceptions; see <https://llvm.org/LICENSE.txt>.
+
+libc++ on DOS64: filesystem::remove_all walks directories with a directory_iterator, as on Windows, because DOS64
+has no openat() family of functions.
+
+--- a/src/filesystem/operations.cpp
++++ b/src/filesystem/operations.cpp
+@@ -819,7 +819,7 @@
+ //
+ // The second implementation is used on platforms where `openat()` & friends are available,
+ // and it threads file descriptors through recursive calls to avoid such race conditions.
+-#if defined(_LIBCPP_WIN32API) || defined(__MVS__)
++#if defined(_LIBCPP_WIN32API) || defined(__MVS__) || defined(__DOS64__)
+ #  define REMOVE_ALL_USE_DIRECTORY_ITERATOR
+ #endif
+ 
