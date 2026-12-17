@@ -44,6 +44,11 @@ extern "C"
 
 /** (address): the base of the program image or DLL holding the address; RDX its size. For unwinders. */
 #define DOS64_SYS_FIND_MODULE 0x0009
+/**
+ * (tag, text): a line in the kernel log, which KLOG$ reads and COM1 shows, as "[tag] text". The tag is cut to 15
+ * bytes and the text to 255; for diagnostics that would only clutter the screen.
+ */
+#define DOS64_SYS_LOG         0x000A
 
     // Functions 0x40 to 0x4F of the group: debugging, for DEBUG. A program loaded with DEBUG_LOAD waits, stopped at
     // its entry, until DEBUG_RUN runs it; it runs until it stops (a step, a breakpoint, an exception) or ends, and

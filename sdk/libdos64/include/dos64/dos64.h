@@ -87,6 +87,7 @@ extern "C"
     int64_t        dos64_return_code(void);
     /** The program's PIB. */
     dos64_pib     *dos64_get_pib(void);
+    int64_t        dos64_log(const char *tag, const char *text);
     /** Installs a DOS64_HANDLER_* handler; returns the previous one. */
     int64_t        dos64_set_handler(int which, void *handler);
     /** BREAK: 1 on, 0 off, -1 to ask; returns the old setting. */

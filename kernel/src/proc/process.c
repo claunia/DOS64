@@ -30,6 +30,7 @@
 #include "arch/cpu.h"
 #include "console/con.h"
 #include "core/kernel.h"
+#include "core/log.h"
 #include "core/syscall.h"
 #include "fs/drives.h"
 #include "fs/vfs.h"
@@ -260,6 +261,18 @@ static int64_t sys_get_pib(syscall_frame *frame)
     return current ? (int64_t)(uint64_t)current->pib : SYSCALL_ERROR(DOS64_E_INVALID_FUNCTION);
 }
 
+static int64_t sys_log(syscall_frame *frame)
+{
+    char    tag[16], text[256];
+    int64_t status = user_string(tag, (const char *)SYSCALL_ARG0(frame), sizeof(tag));
+
+    if(status < 0) return status;
+    if((status = user_string(text, (const char *)SYSCALL_ARG1(frame), sizeof(text))) < 0) return status;
+
+    klog(tag, "%s", text);
+    return 0;
+}
+
 static int64_t sys_set_handler(syscall_frame *frame)
 {
     process  *p = current;
@@ -305,6 +318,7 @@ static int64_t sys_return_code(syscall_frame *frame)
 void process_init(void)
 {
     syscall_register(DOS64_SYS_GET_PIB, sys_get_pib);
+    syscall_register(DOS64_SYS_LOG, sys_log);
     syscall_register(DOS64_SYS_RETURN_CODE, sys_return_code);
     syscall_register(DOS64_SYS_SET_HANDLER, sys_set_handler);
     syscall_register(DOS64_SYS_KEEP_RESIDENT, sys_keep_resident);
