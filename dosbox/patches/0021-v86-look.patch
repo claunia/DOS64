@@ -1,0 +1,64 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+
+This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
+Licensed under the GNU General Public License, version 3 or later; see <https://www.gnu.org/licenses/>.
+
+DOS extenders with a host of their own, such as DOS/32A, CauseWay and DOS/4GW, look for a DPMI host only when the
+CPU runs DOS in V86 mode, as under an EMM386: in real mode they switch it to protected mode themselves. With
+CPU_V86Look, which the VDM sets while its native DPMI host is on (D105), real mode looks like V86 mode: POPF and
+IRET leave IOPL at 3, and SMSW shows protected mode. Programs that need real mode use [dpmi] host = off.
+
+--- a/src/cpu/cpu.cpp
++++ b/src/cpu/cpu.cpp
+@@ -343,12 +343,22 @@
+ 	return val;
+ }
+ 
++#if defined(__DOS64__)
++bool CPU_V86Look = false;
++#endif
++
+ void CPU_SetFlags(const uint32_t word, uint32_t mask)
+ {
+ 	// ID-flag and AC-flag can be toggled on  CPUID-supporting CPUs
+ 	mask |= cpu_extflags_toggle;
+ 
+ 	reg_flags     = (reg_flags & ~mask) | (word & mask) | 2;
++#if defined(__DOS64__)
++	// As in V86 mode under an EMM386, POPF and IRET leave IOPL at 3.
++	if (CPU_V86Look && !cpu.pmode) {
++		reg_flags |= FLAG_IOPL;
++	}
++#endif
+ 	cpu.direction = 1 - ((reg_flags & FLAG_DF) >> 9);
+ }
+ 
+@@ -2371,6 +2381,12 @@
+ 
+ Bitu CPU_SMSW()
+ {
++#if defined(__DOS64__)
++	// V86 mode shows protected mode in the machine status word.
++	if (CPU_V86Look && !cpu.pmode) {
++		return cpu.cr0 | CR0_PROTECTION;
++	}
++#endif
+ 	return cpu.cr0;
+ }
+ 
+--- a/src/cpu/cpu.h
++++ b/src/cpu/cpu.h
+@@ -95,6 +95,13 @@
+ 
+ extern CPU_Decoder* cpudecoder;
+ 
++#if defined(__DOS64__)
++// When DOS64's native DPMI host is on, real mode looks like DOS under an
++// EMM386, in V86 mode: IOPL stays 3 and SMSW shows protected mode, so that
++// DOS extenders use the host instead of switching the CPU themselves.
++extern bool CPU_V86Look;
++#endif
++
+ constexpr bool CPU_ReuseCodepages = true;
+ #if defined(WIN32)
+ constexpr bool CPU_UseRwxMemProtect = true;

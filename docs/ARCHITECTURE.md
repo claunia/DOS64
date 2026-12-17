@@ -407,8 +407,9 @@ program built from DOSBox Staging.
 The target is DPMI 0.9 first, then 1.0, plus XMS and VCPI where extenders need them. Programs that misbehave under the
 native host run fully inside the emulator instead: `[dpmi] host = off` in their own settings
 (`\DOS64\VDM\PROGRAMS\NAME.INI` or `NAME.VDM`), or in `\DOS64\VDM\VDM.INI` for every program, hides the host, and
-the program enters protected mode its own way, in the emulated CPU. `HIMEM`, `EMM386` and `DPMS`
-are reimplemented as configuration front ends for these components.
+the program enters protected mode its own way, in the emulated CPU. While the host is on, real mode looks like V86
+mode under an EMM386, so that extenders with a host of their own use DPMI instead of switching the CPU themselves
+(D105). `HIMEM`, `EMM386` and `DPMS` are reimplemented as configuration front ends for these components.
 
 ## 10. Shell
 
@@ -1891,3 +1892,13 @@ runs IRET there. The stack is one page, mapped in kernel space at 0xFFFFFE000000
 shifted left by 16, so that RSP's bits 31 to 16 at the IRET are the client's. The page is mapped again for each high
 half the clients use, the first time it is needed. A fault on that IRET runs its handler on the espfix stack, which
 has 3840 bytes: the kernel checks a client's selectors before loading them, so it does not happen.
+
+### D105: While the native DPMI host is on, the VDM's real mode looks like V86 mode
+
+2026-12-17. DOS extenders with a host of their own, such as DOS/32A, CauseWay and DOS/4GW, look for a DPMI host only
+when DOS runs in V86 mode, as under an EMM386. In real mode they switch the CPU to protected mode themselves, which
+only the emulated CPU can do, so they ran fully emulated. While the native host is on, the VDM's emulated CPU makes
+real mode look like V86 mode: POPF and IRET leave IOPL at 3, and SMSW shows protected mode (DOSBox patch 0021).
+These extenders find no VCPI, which DOSBox gives only in real V86 mode, and use the native host. A program that
+needs real mode, or VCPI, runs with `[dpmi] host = off`, which turns the V86 look off with the host. The V86 look is
+the user's choice, over real mode and over a setting each program would have to turn on.

@@ -2344,6 +2344,9 @@ bool multiplex()
 
 void VDM_DpmiStart()
 {
+    // While the native host is on, real mode looks like V86 mode, so that DOS extenders use it (D105).
+    CPU_V86Look = !host_off();
+
     entry_callback = CALLBACK_Allocate();
     CALLBACK_Setup(entry_callback, &entry, CB_RETF, "DPMI entry");
     retf_callback = CALLBACK_Allocate();
