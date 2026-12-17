@@ -33,7 +33,7 @@
 #define MSR_APIC_BASE     0x1B
 #define APIC_BASE_ENABLE  (1ULL << 11)
 #define APIC_BASE_X2APIC  (1ULL << 10)
-#define X2APIC_MSR_BASE   0x800  ///< x2APIC MSRs: 800h plus the xAPIC offset divided by 16.
+#define X2APIC_MSR_BASE   0x800        ///< x2APIC MSRs: 800h plus the xAPIC offset divided by 16.
 #define LAPIC_ICR_LOW     0x300
 #define LAPIC_ICR_HIGH    0x310
 #define LAPIC_ICR_PENDING (1U << 12)
@@ -65,7 +65,7 @@ static volatile uint8_t *lapic;
 static ioapic            ioapics[ACPI_MAX_IOAPICS];
 static uint32_t          ioapic_count;
 
-/// The firmware left the local APIC in x2APIC mode, where its registers are MSRs; it stays in it (D083).
+/// The firmware left the local APIC in x2APIC mode, where its registers are MSRs; it stays in it, as in Linux (D083).
 static bool x2apic;
 
 uint32_t lapic_read(uint32_t reg)
@@ -145,8 +145,9 @@ bool apic_init(uint8_t spurious_vector)
 
     uint64_t base = rdmsr(MSR_APIC_BASE);
 
-    // Leaving x2APIC mode for xAPIC mode broke a real AMD machine's firmware: its SMIs stopped being handled, and with
-    // them ACPI mode, S5 and ResetSystem. Linux too stays in x2APIC mode when the firmware enabled it.
+    // The rest of the MSR is kept, the BSP flag above all: AMD processors let it be cleared, and the firmware's SMM
+    // code then finds no bootstrap processor and stops handling SMIs, and with them ACPI mode, S5 and ResetSystem
+    // (D083). x2APIC mode is kept too, as Linux does.
     x2apic = (base & (APIC_BASE_X2APIC | APIC_BASE_ENABLE)) == (APIC_BASE_X2APIC | APIC_BASE_ENABLE);
     klog("apic", "APIC base MSR %llx", (unsigned long long)base);
 
@@ -156,8 +157,7 @@ bool apic_init(uint8_t spurious_vector)
 
         if(!lapic) return false;
 
-        wrmsr(MSR_APIC_BASE, (base & ~0xFFFULL) | (base & 0x100) | APIC_BASE_ENABLE |
-                                 (acpi_info.lapic_address & ~0xFFFULL & 0xFFFFFFFFFFULL));
+        wrmsr(MSR_APIC_BASE, (base & 0xFFFULL) | APIC_BASE_ENABLE | (acpi_info.lapic_address & 0xFFFFFFF000ULL));
     }
     smi_step("the APIC base MSR");
 

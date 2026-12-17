@@ -1606,11 +1606,13 @@ As Linux does in `clear_IO_APIC_pin`, an input whose delivery mode is SMI is now
 never routed to or masked for a device. It was found while looking for why a real AMD machine stopped handling SMIs,
 which turned out to have another cause (D083); that machine has no such input.
 
-### D083: The local APIC stays in x2APIC mode when the firmware enabled it
+### D083: The APIC base MSR keeps the BSP flag and x2APIC mode the firmware set
 
-2026-12-17. The kernel always switched the local APIC to xAPIC mode, clearing the x2APIC bit of the APIC base MSR. On a
-real AMD machine with AMI firmware, the first System Management Interrupt after that write never finished and none was
-handled again, which broke switching into ACPI mode, S5 and `ResetSystem`: the firmware's SMM code expects the mode it
-set. As Linux does, the kernel now keeps x2APIC mode when it finds it enabled, and reaches the local APIC through its
-MSRs (800h plus the xAPIC offset divided by 16): the ID is the whole 32-bit register and the interrupt command register
-one 64-bit MSR. xAPIC mode, through memory, is used only when the firmware left it so.
+2026-12-17. The kernel enabled the local APIC by writing the APIC base MSR with its low 12 bits cleared but for the
+enable bit. That also cleared bit 8, the BSP flag, which Intel processors ignore but AMD processors let software
+clear. On a real AMD machine with AMI firmware the firmware's SMM code then found no bootstrap processor: the first
+System Management Interrupt after the write never finished, and none was handled again, which broke switching into
+ACPI mode, S5 and `ResetSystem`. The write now keeps every bit it does not set. In the same change the kernel keeps
+x2APIC mode when the firmware enabled it, as Linux does, and then reaches the local APIC through its MSRs (800h plus
+the xAPIC offset divided by 16): the ID is the whole 32-bit register and the interrupt command register one 64-bit
+MSR. xAPIC mode, through memory, is used when the firmware left it so.
