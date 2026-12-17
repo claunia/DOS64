@@ -42,3 +42,4 @@ endfunction()
 
 dos64_add_com(dpmi16)
 dos64_add_com(dpmi32)
+dos64_add_com(dpmi10)
