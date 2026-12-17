@@ -44,8 +44,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <strings.h>
-#include <unistd.h>
 
 #include <dos64/dos64.h>
 
@@ -189,11 +187,11 @@ static bool load_modules(void)
 /** Whether @p typed names module @p m: its file name, with or without the extension, case aside. */
 static bool name_matches(const dos64_module_info *m, const char *typed)
 {
-    if(!strcasecmp(m->name, typed)) return true;
+    if(!dos64_stricmp(m->name, typed)) return true;
 
     const char *dot = strrchr(m->name, '.');
 
-    return dot && strlen(typed) == (size_t)(dot - m->name) && !strncasecmp(m->name, typed, strlen(typed));
+    return dot && strlen(typed) == (size_t)(dot - m->name) && !dos64_strnicmp(m->name, typed, strlen(typed));
 }
 
 /** The module that owns blocks of process @p id: the program itself, not its DLLs. */
@@ -237,7 +235,7 @@ static void measure_vdm(const char *program)
         snprintf(path, sizeof(path), "%c:\\DOS64\\VDM\\VDM.EXE", drive);
     }
 
-    if(access(path, F_OK) != 0) return;
+    if(dos64_get_attributes(path) < 0) return;
 
     const int64_t code = dos64_exec(path, "Z:\\VDMMEM.COM", NULL, 0);
 
@@ -342,7 +340,7 @@ static void vdm_classify(void)
 
         if(block.kind == DOS64_VDM_BLOCK_RESERVED) continue;
 
-        while(r < row_count && strcasecmp(rows[r].name, name)) r++;
+        while(r < row_count && dos64_stricmp(rows[r].name, name)) r++;
 
         if(r == row_count)
         {
@@ -844,7 +842,7 @@ static bool is_switch(const char *switch_, const char *short_, const char *long_
     const char *names[] = {short_, long_};
 
     for(int i = 0; i < 2; i++)
-        if(names[i] && strlen(names[i]) == length && !strncasecmp(switch_, names[i], length))
+        if(names[i] && strlen(names[i]) == length && !dos64_strnicmp(switch_, names[i], length))
         {
             *value = switch_[length] == ':' ? switch_ + length + 1 : NULL;
             return true;
@@ -902,7 +900,7 @@ int main(int argc, char **argv)
             return 1;
         }
 
-        if(!strcmp(w, "/?") || !strcasecmp(w, "/H") || !strcasecmp(w, "/HELP"))
+        if(!strcmp(w, "/?") || !dos64_stricmp(w, "/H") || !dos64_stricmp(w, "/HELP"))
         {
             help();
             return 0;
@@ -957,7 +955,7 @@ int main(int argc, char **argv)
     {
         dos64_video_mode mode;
 
-        if(!isatty(1))
+        if(!dos64_is_console(1))
             paging = false;
         else if(dos64_video_get_mode(&mode) >= 0 && mode.rows > 2)
             screen_rows = mode.rows;
