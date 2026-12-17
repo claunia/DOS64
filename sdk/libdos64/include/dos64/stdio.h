@@ -23,6 +23,9 @@ extern "C"
 {
 #endif
 
+    /** A stream over the DOS64 handle @p handle, opened with fopen()'s @p mode; NULL with errno set. */
+    FILE *dos64_fdopen(int handle, const char *mode);
+
     /** The DOS64 handle @p stream reads and writes, for libdos64's calls. */
     int dos64_fileno(FILE *stream);
 

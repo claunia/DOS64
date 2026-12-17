@@ -7,7 +7,7 @@
 # <https://llvm.org/LICENSE.txt> for the license and its exceptions.
 #
 # The stdio functions that depend on DOS64: the standard streams, remove and rename, and DOS64's own extensions:
-# a stream's handle and 64-bit seeking (D111).
+# a stream's handle and 64-bit seeking (D111, D114).
 
 add_entrypoint_object(
   remove
@@ -45,19 +45,6 @@ foreach(stream stdin stdout stderr)
 endforeach()
 
 add_entrypoint_object(
-  fdopen
-  SRCS
-    fdopen.cpp
-  HDRS
-    ../fdopen.h
-  DEPENDS
-    libc.src.__support.File.file
-    libc.src.__support.File.platform_file
-    libc.src.__support.OSUtil.osutil
-    libc.src.errno.errno
-)
-
-add_entrypoint_object(
   dos64_fileno
   SRCS
     dos64_fileno.cpp
@@ -88,6 +75,19 @@ add_entrypoint_object(
     dos64_ftell64.cpp
   HDRS
     ../dos64_ftell64.h
+  DEPENDS
+    libc.hdr.types.FILE
+    libc.src.__support.File.file
+    libc.src.__support.File.platform_file
+    libc.src.errno.errno
+)
+
+add_entrypoint_object(
+  dos64_fdopen
+  SRCS
+    dos64_fdopen.cpp
+  HDRS
+    ../dos64_fdopen.h
   DEPENDS
     libc.hdr.types.FILE
     libc.src.__support.File.file
