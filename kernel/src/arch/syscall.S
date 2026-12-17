@@ -171,12 +171,30 @@ user_enter_dpmi:
     mov 120(%rdx), %rax
     mov %ax, %gs
 
-    pushq 88(%rdx)                  // SS
+    // A 16-bit stack: the frame goes to the espfix stack, whose address gives ESP its high half (see user.c).
+    mov 128(%rdx), %rax
+    test %rax, %rax
+    jz 1f
+    mov 64(%rdx), %r10              // RIP
+    mov %r10, 0(%rax)
+    mov 80(%rdx), %r10              // CS
+    mov %r10, 8(%rax)
+    mov 72(%rdx), %r10              // RFLAGS
+    mov %r10, 16(%rax)
+    mov 56(%rdx), %r10              // RSP
+    mov %r10, 24(%rax)
+    mov 88(%rdx), %r10              // SS
+    mov %r10, 32(%rax)
+    mov %rax, %rsp
+    jmp 2f
+
+1:  pushq 88(%rdx)                  // SS
     pushq 56(%rdx)                  // RSP
     pushq 72(%rdx)                  // RFLAGS
     pushq 80(%rdx)                  // CS
     pushq 64(%rdx)                  // RIP
 
+2:
     // The client sees only the low halves; the high ones are cleared so as not to show the kernel's.
     xor %r8d, %r8d
     xor %r9d, %r9d

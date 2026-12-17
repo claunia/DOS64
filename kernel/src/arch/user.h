@@ -47,6 +47,7 @@ typedef struct
 {
     uint64_t rax, rbx, rcx, rdx, rsi, rdi, rbp, rsp, rip, rflags;
     uint64_t cs, ss, ds, es, fs, gs;
+    uint64_t espfix;  ///< Set by user_run_dpmi(): where the IRET frame goes for a 16-bit stack, or 0.
 } user_dpmi_registers;
 
 /** All of a program's registers, in the order user_resume() takes them. */
@@ -122,6 +123,16 @@ extern void (*user_dpmi_trap)(user_context *context, interrupt_frame *frame, boo
 
 /** True when the running DPMI client's time is over. Set by the DPMI syscalls. */
 extern bool (*user_dpmi_slice_over)(user_context *context);
+
+/** True when selector @p ss is a 16-bit stack segment of the DPMI client's. Set by the DPMI syscalls. */
+extern bool (*user_dpmi_stack16)(uint16_t ss);
+
+/**
+ * For a return to the running DPMI client with stack segment @p ss and stack pointer @p rsp: when the stack is 16-bit,
+ * the address the IRET frame must be copied to before IRET, else 0. IRET to a 16-bit stack loads only SP, ESP's high
+ * half coming from RSP's at the IRET: the frame goes to a page mapped where RSP's bits 31 to 16 are the client's.
+ */
+uint64_t user_espfix_for(uint64_t ss, uint64_t rsp);
 
 /**
  * Called when an interrupt returns to ring 3: stops a DPMI client whose time is over. Returns false while a client

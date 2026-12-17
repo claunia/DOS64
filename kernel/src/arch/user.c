@@ -26,6 +26,8 @@
 #include "arch/fpu.h"
 #include "arch/gdt.h"
 #include "core/log.h"
+#include "mm/pmm.h"
+#include "mm/vmm.h"
 
 #define MSR_EFER   0xC0000080
 #define MSR_STAR   0xC0000081
@@ -146,6 +148,33 @@ uint64_t user_resume(user_context *context, const user_registers *registers, con
 
 void (*user_dpmi_trap)(user_context *context, interrupt_frame *frame, bool slice);
 bool (*user_dpmi_slice_over)(user_context *context);
+bool (*user_dpmi_stack16)(uint16_t ss);
+
+#define ESPFIX_BASE  0xFFFFFE0000000000ULL  ///< 4 GiB aligned: an address's bits 31 to 16 are those added to it.
+#define ESPFIX_FRAME 0xF00                  ///< Where the frame goes in its page.
+
+static uint64_t espfix_page;
+static uint64_t espfix_mapped[65536 / 64];  ///< The high halves of ESP whose page is mapped.
+
+uint64_t user_espfix_for(uint64_t ss, uint64_t rsp)
+{
+    if(!current || !current->dpmi || !user_dpmi_stack16 || !user_dpmi_stack16((uint16_t)ss)) return 0;
+
+    const uint64_t high = (rsp >> 16) & 0xFFFF;
+    const uint64_t page = ESPFIX_BASE + (high << 16);
+
+    if(!espfix_page && !(espfix_page = pmm_alloc(1))) return 0;
+
+    // One physical page, mapped once for each high half needed.
+    if(!(espfix_mapped[high / 64] & 1ULL << (high % 64)))
+    {
+        if(!vmm_map(page, espfix_page, 1, VMM_WRITE)) return 0;
+
+        espfix_mapped[high / 64] |= 1ULL << (high % 64);
+    }
+
+    return page + ESPFIX_FRAME;
+}
 
 uint64_t user_run_dpmi(user_context *context, const user_dpmi_registers *registers, const void *fpu)
 {
@@ -176,6 +205,7 @@ uint64_t user_run_dpmi(user_context *context, const user_dpmi_registers *registe
     context->previous = current;
     context->ending   = USER_EXITED;
     current           = context;
+    entry.espfix      = user_espfix_for(entry.ss, entry.rsp);
 
     uint64_t code = user_enter_dpmi(context, &entry);
 

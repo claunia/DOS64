@@ -73,6 +73,10 @@ interrupt_common:
     call interrupt_dispatch
     mov %rbx, %rsp
 
+    // A frame address in RAX: back to a DPMI client with a 16-bit stack, through the espfix stack (see user.c).
+    test %rax, %rax
+    jnz 2f
+
     popq %r15
     popq %r14
     popq %r13
@@ -90,6 +94,43 @@ interrupt_common:
     popq %rax
     add $16, %rsp // Vector and error code
     iretq
+
+    // The IRET frame goes to the espfix stack, whose address gives ESP's high half to a 16-bit stack, and the
+    // registers come back from here before RSP moves there.
+2:  mov 136(%rsp), %rcx             // RIP
+    mov %rcx, 0(%rax)
+    mov 144(%rsp), %rcx             // CS
+    mov %rcx, 8(%rax)
+    mov 152(%rsp), %rcx             // RFLAGS
+    mov %rcx, 16(%rax)
+    mov 160(%rsp), %rcx             // RSP
+    mov %rcx, 24(%rax)
+    mov 168(%rsp), %rcx             // SS
+    mov %rcx, 32(%rax)
+    mov %rax, espfix_rsp(%rip)
+    popq %r15
+    popq %r14
+    popq %r13
+    popq %r12
+    popq %r11
+    popq %r10
+    popq %r9
+    popq %r8
+    popq %rbp
+    popq %rdi
+    popq %rsi
+    popq %rdx
+    popq %rcx
+    popq %rbx
+    popq %rax
+    mov espfix_rsp(%rip), %rsp
+    iretq
+
+    .bss
+    .p2align 3
+espfix_rsp:
+    .quad 0
+    .text
 
     .section .rdata, "dr"
     .p2align 3

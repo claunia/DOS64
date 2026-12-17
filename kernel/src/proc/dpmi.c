@@ -147,6 +147,8 @@ static void trap(user_context *context, interrupt_frame *frame, bool slice)
     if(client_fpu) fpu_save(client_fpu);
 }
 
+static bool stack16(uint16_t ss) { return ldt && (ss & 7) == 7 && !dpmi_descriptor_32bit(ldt[ss >> 3]); }
+
 static bool slice_over(user_context *context)
 {
     dpmi_run *run = context->dpmi;
@@ -223,6 +225,7 @@ void dpmi_syscalls_init(void)
 {
     user_dpmi_trap       = trap;
     user_dpmi_slice_over = slice_over;
+    user_dpmi_stack16    = stack16;
     syscall_register(DOS64_SYS_DPMI_SET_DESCRIPTOR, sys_set_descriptor);
     syscall_register(DOS64_SYS_DPMI_GET_DESCRIPTOR, sys_get_descriptor);
     syscall_register(DOS64_SYS_DPMI_RUN, sys_run);

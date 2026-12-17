@@ -1880,3 +1880,14 @@ RAM above the first megabyte, which DPMI clients reach natively at its physical 
 maps any of the guest RAM's physical addresses to the same linear ones, so that a client can use an XMS block it
 locked. A VCPI client switches the CPU to protected mode itself, which only the emulated CPU can do: such a program
 runs fully emulated, as DOSBox runs it, unless it prefers DPMI when a host is there, as most extenders do.
+
+### D104: Returns to a DPMI client's 16-bit stack go through an espfix stack
+
+2026-12-17. IRET to a 16-bit stack segment loads only SP: ESP's high half keeps the bits of the kernel's RSP. DJGPP v2
+and PMODE/W programs, which run 32-bit code on a 16-bit stack segment with a 64 KiB limit whose ESP's high half is
+not 0, then fault on their first stack access. When the kernel returns to a DPMI client whose stack segment is
+16-bit, from the client's entry or from an interrupt or exception, it copies the IRET frame to an espfix stack and
+runs IRET there. The stack is one page, mapped in kernel space at 0xFFFFFE0000000000 plus the client's ESP's high half
+shifted left by 16, so that RSP's bits 31 to 16 at the IRET are the client's. The page is mapped again for each high
+half the clients use, the first time it is needed. A fault on that IRET runs its handler on the espfix stack, which
+has 3840 bytes: the kernel checks a client's selectors before loading them, so it does not happen.

@@ -132,8 +132,11 @@ void idt_set_handler(uint8_t vector, interrupt_handler handler) { handlers[vecto
 
 void (*interrupt_return_hook)(void);
 
-/** Called by the entry stubs with the saved registers. */
-void interrupt_dispatch(interrupt_frame *frame)
+/**
+ * Called by the entry stubs with the saved registers. Returns where the IRET frame must go for a return to a DPMI
+ * client with a 16-bit stack (the espfix stack), or 0 to return as usual.
+ */
+uint64_t interrupt_dispatch(interrupt_frame *frame)
 {
     interrupt_handler handler = handlers[frame->vector & 0xFF];
 
@@ -150,4 +153,6 @@ void interrupt_dispatch(interrupt_frame *frame)
 
     // Back to a program: a safe point for the TSR hooks, but not on top of a DPMI client, whose time may be over.
     if((frame->cs & 3) && user_interrupt_return(frame) && interrupt_return_hook) interrupt_return_hook();
+
+    return (frame->cs & 3) ? user_espfix_for(frame->ss, frame->rsp) : 0;
 }
