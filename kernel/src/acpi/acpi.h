@@ -175,9 +175,6 @@ bool acpi_floppy_info(acpi_floppy *out);
 /** Enters the S5 sleep state (soft off) through the PM1 control registers. Returns only if that fails. */
 void acpi_power_off(void);
 
-/** On an AMD chipset, logs the FCH's SMI registers, to see whether software SMIs are being handled. */
-void acpi_log_smi_state(const char *when);
-
 /** Switches the firmware into ACPI mode (SCI_EN) through the FADT's SMI command, if it is not there yet. */
 void acpi_enable_mode(void);
 

@@ -374,8 +374,6 @@ static void find_floppy(void)
     }
 }
 
-static void log_amd_smi_setup(const char *when);
-
 static void find_s5(void)
 {
     aml_object *s5;
@@ -442,7 +440,6 @@ void acpi_namespace_init(void)
 
     klog("acpi", "%u _INI methods run", aml_initialize(ns));
 
-    log_amd_smi_setup("at boot");
     find_s5();
     find_floppy();
 }
@@ -480,93 +477,6 @@ static bool block_access(const acpi_address *r, uint32_t offset, uint8_t bytes, 
 static bool pm1_access(const acpi_address *r, uint64_t *value, bool write)
 { return block_access(r, 0, 2, value, write); }
 
-// AMD FCH SMI registers (in the ACPI MMIO area at FED80000): SMI status 2, whose bit 11 is the SMI command port's
-// status, and SMI trigger 0, whose bit 28 is EOS, set by the firmware's handler at the end of each SMI. Until EOS
-// is set again the FCH raises no other SMI.
-#define FCH_SMI_STATUS2 0xFED80288ULL
-#define FCH_SMI_TRIGGER 0xFED80298ULL
-#define FCH_SMI_COMMAND (1ULL << 11)
-#define FCH_SMI_EOS     (1ULL << 28)
-
-/** Whether the processor is an AMD one, whose chipset is an FCH. */
-static bool amd_fch(void)
-{
-    uint32_t a, b, c, d;
-
-    cpuid(0, 0, &a, &b, &c, &d);
-
-    return b == 0x68747541 && d == 0x69746E65 && c == 0x444D4163;  // "AuthenticAMD"
-}
-
-/** On an AMD chipset, logs the FCH registers that say how software SMIs and sleep-type writes are handled. */
-static void log_amd_smi_setup(const char *when)
-{
-    if(!amd_fch()) return;
-
-    uint64_t trigger = 0, sleep_smi = 0, command_port = 0, status[5] = {0};
-
-    memory_access(FCH_SMI_TRIGGER, 4, &trigger, false);
-    memory_access(0xFED802B0, 4, &sleep_smi, false);
-    memory_access(0xFED8036A, 2, &command_port, false);
-
-    for(int i = 0; i < 5; i++) memory_access(0xFED80280 + 4 * i, 4, &status[i], false);
-
-    // On Zen processors (family 17h on), performance counter 0 counts the SMIs received (event 2Bh) from the first
-    // call on: whether the processor takes the SMIs the FCH raises.
-    static bool counting;
-    uint32_t    a, b, c, d;
-
-    cpuid(1, 0, &a, &b, &c, &d);
-
-    bool zen = ((a >> 8) & 0xF) + ((a >> 20) & 0xFF) >= 0x17;
-
-    if(zen && !counting)
-    {
-        wrmsr(0xC0010200, 0);
-        wrmsr(0xC0010201, 0);
-        wrmsr(0xC0010200, 0x2B | 1ULL << 16 | 1ULL << 17 | 1ULL << 22);
-        counting = true;
-    }
-
-    unsigned long long smis = zen ? rdmsr(0xC0010201) & 0xFFFFFFFFFFFFULL : 0;
-
-    klog("acpi",
-         "AMD FCH %s: %llu SMIs received, SMI control %llx (EOS %u), B0 %llx, command port %llx, status %llx "
-         "%llx %llx %llx %llx",
-         when, smis, (unsigned long long)trigger, (trigger & FCH_SMI_EOS) ? 1U : 0U, (unsigned long long)sleep_smi,
-         (unsigned long long)command_port, (unsigned long long)status[0], (unsigned long long)status[1],
-         (unsigned long long)status[2], (unsigned long long)status[3], (unsigned long long)status[4]);
-}
-
-void acpi_log_smi_state(const char *when) { log_amd_smi_setup(when); }
-
-/**
- * On an AMD chipset, finishes an SMI that was raised through the SMI command port and never handled: its status bit
- * is still set and EOS is clear, so the FCH raises no further SMI. Clears the status and sets EOS.
- */
-static void finish_stuck_smi(void)
-{
-    if(!amd_fch()) return;
-
-    uint64_t trigger = 0, status = 0;
-
-    memory_access(FCH_SMI_TRIGGER, 4, &trigger, false);
-    memory_access(FCH_SMI_STATUS2, 4, &status, false);
-
-    if(trigger & FCH_SMI_EOS) return;
-
-    klog("acpi", "an earlier SMI never finished (status 88 %llx): clearing it and setting EOS",
-         (unsigned long long)status);
-
-    uint64_t clear = status & FCH_SMI_COMMAND;
-
-    if(clear) memory_access(FCH_SMI_STATUS2, 4, &clear, true);
-
-    trigger |= FCH_SMI_EOS;
-    memory_access(FCH_SMI_TRIGGER, 4, &trigger, true);
-    log_amd_smi_setup("after");
-}
-
 void acpi_enable_mode(void)
 {
     uint64_t control = 0;
@@ -574,23 +484,10 @@ void acpi_enable_mode(void)
     if(!pm1_access(&acpi_info.pm1a_control, &control, false) || (control & 1)) return;
     if(!acpi_info.smi_command || !acpi_info.acpi_enable) return;
 
-    // SCI_EN, bit 0 of PM1 control, says the firmware is in ACPI mode. The SMI runs while the write is made: how long
-    // the write takes says whether the firmware handled it at all.
-    klog("acpi", "switching the firmware into ACPI mode: PM1a control %llx, writing %x to port %x",
-         (unsigned long long)control, acpi_info.acpi_enable, acpi_info.smi_command);
-    log_amd_smi_setup("before");
-    finish_stuck_smi();
-
-    uint64_t start = rdtsc();
-
+    // SCI_EN, bit 0 of PM1 control, says the firmware is in ACPI mode.
+    klog("acpi", "switching the firmware into ACPI mode");
     outb((uint16_t)acpi_info.smi_command, acpi_info.acpi_enable);
-
-    uint64_t cycles = rdtsc() - start;
-
     pm1_access(&acpi_info.pm1a_control, &control, false);
-    klog("acpi", "the write took %llu processor cycles; PM1a control %llx", (unsigned long long)cycles,
-         (unsigned long long)control);
-    log_amd_smi_setup("after the write");
 
     // Linux waits up to three seconds.
     for(int i = 0; i < 3000 && !(control & 1); i++)
@@ -663,9 +560,7 @@ void acpi_power_off(void)
 
     // Linux's sequence (acpi_hw_legacy_sleep): clear the wake and fixed event status, clear and disable the GPEs,
     // write SLP_TYP alone, flush the caches, then write it again with SLP_EN.
-    log_events("before");
     quiet_events();
-    log_events("cleared");
 
     const acpi_address *registers[2] = {&acpi_info.pm1a_control, &acpi_info.pm1b_control};
 
