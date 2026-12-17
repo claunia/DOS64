@@ -446,7 +446,7 @@ fully usable.
       `MAPPER_*`, the title bar, the clipboard, `main`), with stubs for the modules left out (capture, networking, the
       IBM Music Feature Card, ManyMouse, SHOWPIC, the Opus decoder), enough to link `VDM.EXE` and start it headless
 - [x] VDM resources in `C:\DOS64\VDM`: DOSBox's Unicode mappings, code pages and other files it loads at start-up
-- [ ] Video backend, text modes: the console's screen shared with the program, with no mode change or clearing (D086)
+- [x] Video backend, text modes: the console's screen shared with the program, with no mode change or clearing (D086)
 - [ ] Video backend, graphics modes: rendered to the framebuffer, with scaling and aspect correction, and the console
       drawn again afterwards
 - [ ] Keyboard and mouse backends
@@ -455,6 +455,7 @@ fully usable.
 - [ ] DOS64 drive class: every drive letter mapped to the native file API, with long names through INT 21h AX=71xxh
 - [ ] Pass through the environment, current directory, command line and return code
 - [ ] `EXEC` starts `\DOS64\VDM\VDM.EXE` for 16-bit programs, so they run without user interaction
+- [ ] The VDM runs the program without DOSBox's autoexec, whose mounting leaves a blank line before its output
 - [ ] `\DOS64\VDM\VDM.INI` configuration and per-program overrides
 - [x] Hide DOSBox's banner, messages and log: the log goes to the kernel log, and its configuration stays in
       `C:\DOS64\VDM\VDM.INI`

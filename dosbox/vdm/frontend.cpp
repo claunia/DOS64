@@ -20,8 +20,8 @@
  * @file frontend.cpp
  * @brief DOS64's frontend for DOSBox Staging's core, in place of its SDL GUI, mapper and renderers (D087).
  *
- * For now it is headless: no frame is drawn and no key is mapped, which lets VDM.EXE link and start. The video,
- * keyboard, mouse and timing backends of M12 fill it in. DOSBox's log goes to DOS64's kernel log.
+ * A text-mode program shares the console's screen (text.cpp, D086); graphics modes, the keyboard, the mouse and
+ * timing come with M12's other backends. DOSBox's log goes to DOS64's kernel log.
  */
 
 #include "config/config.h"
@@ -31,6 +31,7 @@
 #include "gui/render/render.h"
 #include "gui/titlebar.h"
 #include "libs/loguru/loguru.hpp"
+#include "text.h"
 
 #include <dos64/dos64.h>
 
@@ -54,7 +55,7 @@ void GFX_AddConfigSection()
 
 void GFX_InitSdl() {}
 
-void GFX_InitAndStartGui() {}
+void GFX_InitAndStartGui() { VDM_TextStart(); }
 
 void GFX_Destroy() {}
 
@@ -71,7 +72,11 @@ PresentationMode GFX_GetPresentationMode() { return PresentationMode::DosRate; }
 void GFX_MaybePresentFrame() {}
 
 // Returns false only when the emulation is to end.
-bool GFX_PollAndHandleEvents() { return true; }
+bool GFX_PollAndHandleEvents()
+{
+    VDM_TextSync(false);
+    return true;
+}
 
 // The mouse: the VDM gives it the console's pointer (M12).
 
@@ -175,10 +180,12 @@ void TITLEBAR_NotifyAudioMutedStatus(const bool is_muted) { (void)is_muted; }
 
 void TITLEBAR_NotifyCyclesChanged() {}
 
+// A program started or ended: the console shows what it left at once, as the next sync may not come.
 void TITLEBAR_NotifyProgramName(const std::string &segment_name, const std::string &canonical_name)
 {
     (void)segment_name;
     (void)canonical_name;
+    VDM_TextSync(true);
 }
 
 // The clipboard: DOS64 has none yet.
