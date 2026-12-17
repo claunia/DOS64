@@ -216,6 +216,8 @@ extern "C"
     int64_t        dos64_sleep(uint64_t milliseconds);
     /** A DOS64_IOCTL_* function on a handle. */
     int64_t        dos64_ioctl(int64_t handle, unsigned function, uint64_t argument);
+    /** 1 when @p handle is the console, as IOCTL's device information says, else 0. */
+    int            dos64_is_console(int64_t handle);
     /** The current drive, 0 for A:. */
     int64_t        dos64_get_drive(void);
     /** Makes a drive current; returns the number of drive letters. */

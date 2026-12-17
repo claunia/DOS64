@@ -220,6 +220,14 @@ int64_t dos64_sleep(uint64_t milliseconds)
 int64_t dos64_ioctl(int64_t handle, unsigned function, uint64_t argument)
 { return dos64_syscall(DOS64_SYS_IOCTL, (uint64_t)(handle), (uint64_t)(function), (uint64_t)(argument), 0, 0, 0); }
 
+int dos64_is_console(int64_t handle)
+{
+    const int64_t info = dos64_ioctl(handle, DOS64_IOCTL_GET_INFO, 0);
+
+    // For files the bits hold the drive number instead.
+    return info >= 0 && (info & DOS64_DEVICE_CHAR) && (info & (DOS64_DEVICE_STDIN | DOS64_DEVICE_STDOUT));
+}
+
 int64_t dos64_get_drive(void) { return dos64_syscall(DOS64_SYS_GET_DRIVE, 0, 0, 0, 0, 0, 0); }
 
 int64_t dos64_set_drive(int drive) { return dos64_syscall(DOS64_SYS_SET_DRIVE, (uint64_t)(drive), 0, 0, 0, 0, 0); }
