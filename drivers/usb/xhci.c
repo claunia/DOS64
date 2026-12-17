@@ -519,8 +519,17 @@ static void remove_device(usb_device *d)
 }
 
 /** Endpoint 0's packet size before the device says, by speed. */
+/** Endpoint 0's packet size before the device descriptor says it: full speed guesses 64, as Linux does. */
 static uint16_t default_packet0(uint8_t speed)
-{ return speed == USB_SPEED_SUPER ? 512 : speed == USB_SPEED_HIGH ? 64 : 8; }
+{ return speed == USB_SPEED_SUPER ? 512 : speed == USB_SPEED_LOW ? 8 : 64; }
+
+/** Waits without running deferred work: while a device answers at address 0, no other port may be reset. */
+static void spin(uint32_t milliseconds)
+{
+    uint64_t until = timer_ticks() + milliseconds;
+
+    while(timer_ticks() < until) cpu_pause();
+}
 
 static bool endpoint_init(xhci_controller *hc, endpoint *ep, uint32_t buffer_size)
 {
@@ -533,6 +542,40 @@ static bool endpoint_init(xhci_controller *hc, endpoint *ep, uint32_t buffer_siz
     return ep->used;
 }
 
+static int control(usb_device *d, const usb_setup *setup, void *data);
+
+/** Address Device: the input context for the slot and endpoint 0, whose ring goes on where it is now. */
+static uint32_t address_device(xhci_controller *hc, usb_device *d, bool block_set_address)
+{
+    slot_state *s  = hc->slots[d->address];
+    endpoint   *ep = &s->endpoints[1];
+
+    base_memset(s->input, 0, PAGE_SIZE);
+
+    uint32_t *control = (uint32_t *)context(hc, s->input, 0);
+    uint32_t *slot    = (uint32_t *)context(hc, s->input, 1);
+    uint32_t *ep0     = (uint32_t *)context(hc, s->input, 2);
+    uint64_t  dequeue = ep->ring.physical + ep->ring.enqueue * sizeof(trb);
+
+    control[1] = 3;  // Add the slot and endpoint 0.
+    slot[0]    = (d->route & 0xFFFFF) | (uint32_t)d->speed << 20 | 1U << 27;
+    slot[1]    = (uint32_t)d->root_port << 16;
+    slot[2]    = (d->tt_hub ? d->tt_hub->address : 0) | (uint32_t)d->tt_port << 8;
+    ep0[1]     = 3U << 1 | 4U << 3 | (uint32_t)ep->max_packet << 16;  // CErr 3, control.
+    ep0[2]     = (uint32_t)dequeue | ep->ring.cycle;
+    ep0[3]     = (uint32_t)(dequeue >> 32);
+    ep0[4]     = 8;
+
+    return command(hc, s->input_physical,
+                   TRB_ADDRESS_DEVICE << 10 | (block_set_address ? 1U << 9 : 0) | (uint32_t)d->address << 24);
+}
+
+/**
+ * A slot and an address for a new device, the way Windows and Linux do it: endpoint 0 is first set up without
+ * SET_ADDRESS (Address Device with BSR), the first 64 bytes of the device descriptor are asked for at the default
+ * address, and only then does the device get its address. Some devices answer nothing else first: they time out a
+ * request that comes after a SET_ADDRESS sent straight after their reset.
+ */
 static bool add_device(usb_device *d)
 {
     xhci_controller *hc = of(d);
@@ -552,22 +595,32 @@ static bool add_device(usb_device *d)
     ep->type       = USB_ENDPOINT_CONTROL;
     ep->max_packet = default_packet0(d->speed);
 
-    base_memset(s->input, 0, PAGE_SIZE);
+    uint32_t code = address_device(hc, d, true);
 
-    uint32_t *control = (uint32_t *)context(hc, s->input, 0);
-    uint32_t *slot    = (uint32_t *)context(hc, s->input, 1);
-    uint32_t *ep0     = (uint32_t *)context(hc, s->input, 2);
+    if(code == CC_SUCCESS)
+    {
+        uint8_t   descriptor[64];
+        usb_setup setup = {USB_TYPE_IN, USB_REQUEST_GET_DESCRIPTOR, USB_DESCRIPTOR_DEVICE << 8, 0, sizeof(descriptor)};
+        int       got   = -1;
 
-    control[1] = 3;  // Add the slot and endpoint 0.
-    slot[0]    = (d->route & 0xFFFFF) | (uint32_t)d->speed << 20 | 1U << 27;
-    slot[1]    = (uint32_t)d->root_port << 16;
-    slot[2]    = (d->tt_hub ? d->tt_hub->address : 0) | (uint32_t)d->tt_port << 8;
-    ep0[1]     = 3U << 1 | 4U << 3 | (uint32_t)ep->max_packet << 16;  // CErr 3, control.
-    ep0[2]     = (uint32_t)ep->ring.physical | 1;
-    ep0[3]     = (uint32_t)(ep->ring.physical >> 32);
-    ep0[4]     = 8;
+        for(int attempt = 0; attempt < 3 && got < 8; attempt++)
+        {
+            if(attempt) spin(10);
 
-    uint32_t code = command(hc, s->input_physical, TRB_ADDRESS_DEVICE << 10 | (uint32_t)d->address << 24);
+            got = control(d, &setup, descriptor);
+        }
+
+        // Endpoint 0's packet size, as the device gives it; SuperSpeed's is fixed.
+        uint8_t max_packet = got >= 8 ? descriptor[7] : 0;
+
+        if(d->speed != USB_SPEED_SUPER && (max_packet == 8 || max_packet == 16 || max_packet == 32 || max_packet == 64))
+            ep->max_packet = max_packet;
+    }
+    else
+        klog("xhci", "%s: address device without SET_ADDRESS failed (%u)", d->name, code);
+
+    // The device's address; the slot goes from the default state to the addressed one.
+    code = address_device(hc, d, false);
 
     if(code != CC_SUCCESS) klog("xhci", "%s: address device failed (%u)", d->name, code);
 
