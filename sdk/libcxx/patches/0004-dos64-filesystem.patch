@@ -1,0 +1,703 @@
+SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+
+This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
+Licensed under the Apache License, Version 2.0 with LLVM Exceptions; see <https://llvm.org/LICENSE.txt>.
+
+libc++'s <filesystem> on DOS64's API rather than POSIX's (D111), as it is on Win32's for Windows: posix_compat.h gives
+the POSIX functions its code uses, on DOS64's syscalls, with libc++'s own stat structure (time_utils.h); directories
+are walked with DOS64's find calls, files are copied with its handles, and times are set with dos64_set_times. DOS
+has no file numbers, so a file's is a hash of its canonical path, which a status taken by name gives; it has no
+links, which fail as unsupported, and its only permission is read-only. A drive's root is a directory. Applies after
+0001, which changes operations.cpp.
+
+--- a/src/filesystem/posix_compat.h
++++ b/src/filesystem/posix_compat.h
+@@ -37,6 +37,10 @@
+ #  include <io.h>
+ #  include <windows.h>
+ #  include <winioctl.h>
++#elif defined(__DOS64__)
++#  include <dos64/dos64.h>
++#  include <errno.h>
++#  include <string.h>
+ #else
+ #  include <fcntl.h>
+ #  include <sys/stat.h>
+@@ -453,6 +457,272 @@
+   return name_length / sizeof(wchar_t);
+ }
+ 
++#elif defined(__DOS64__)
++// DOS64 has its own API rather than POSIX's (D111): as for Windows, these are
++// the POSIX functions libc++'s file system code uses, on DOS64's syscalls. They
++// set errno, which get_last_error() reads, and return -1 on errors.
++
++#  define _S_IFMT 0xF000
++#  define _S_IFDIR 0x4000
++#  define _S_IFCHR 0x2000
++#  define _S_IFIFO 0x1000
++#  define _S_IFREG 0x8000
++#  define _S_IFBLK 0x6000
++#  define _S_IFLNK 0xA000
++#  define _S_IFSOCK 0xC000
++
++#  define S_ISDIR(m) (((m) & _S_IFMT) == _S_IFDIR)
++#  define S_ISCHR(m) (((m) & _S_IFMT) == _S_IFCHR)
++#  define S_ISFIFO(m) (((m) & _S_IFMT) == _S_IFIFO)
++#  define S_ISREG(m) (((m) & _S_IFMT) == _S_IFREG)
++#  define S_ISBLK(m) (((m) & _S_IFMT) == _S_IFBLK)
++#  define S_ISLNK(m) (((m) & _S_IFMT) == _S_IFLNK)
++#  define S_ISSOCK(m) (((m) & _S_IFMT) == _S_IFSOCK)
++
++// open()'s flags are DOS64's.
++#  define O_RDONLY DOS64_OPEN_READ
++#  define O_WRONLY DOS64_OPEN_WRITE
++#  define O_RDWR DOS64_OPEN_READ_WRITE
++#  define O_CREAT DOS64_OPEN_CREATE
++#  define O_TRUNC DOS64_OPEN_TRUNCATE
++#  define O_EXCL DOS64_OPEN_EXCLUSIVE
++#  define O_APPEND DOS64_OPEN_APPEND
++#  define O_NONBLOCK 0
++#  define O_BINARY 0
++
++#  define AT_FDCWD -1
++#  define AT_SYMLINK_NOFOLLOW 1
++#  define MAX_SYMLINK_SIZE 1023
++
++// The longest path DOS64 gives, with its terminator.
++#  define _LIBCPP_DOS64_PATH_MAX 1024
++
++using ModeT  = int;
++using SSizeT = ::int64_t;
++
++inline int set_errno(int64_t result) {
++  errno = dos64_to_errno(result);
++  return -1;
++}
++
++inline int set_errno_value(int value) {
++  errno = value;
++  return -1;
++}
++
++// DOS has no file numbers: a file is told by its canonical path, hashed.
++inline uint64_t file_number(const char* path) {
++  char canonical[_LIBCPP_DOS64_PATH_MAX];
++  if (dos64_truename(path, canonical, sizeof(canonical)) < 0)
++    return 0;
++  uint64_t hash = 14695981039346656037ull;
++  for (const char* c = canonical; *c; c++) {
++    char letter = *c >= 'a' && *c <= 'z' ? static_cast<char>(*c - 'a' + 'A') : *c;
++    hash        = (hash ^ static_cast<unsigned char>(letter)) * 1099511628211ull;
++  }
++  return hash;
++}
++
++// A drive's root, "C:\\", which has no directory entry of its own.
++inline bool is_root(const char* canonical) {
++  return canonical[0] && canonical[1] == ':' && (canonical[2] == '\\' || canonical[2] == '/') && !canonical[3];
++}
++
++inline void stat_info(const dos64_file_info& info, StatT* buf) {
++  memset(buf, 0, sizeof(*buf));
++  buf->st_mode = 0555; // Read-only.
++  if (!(info.attributes & DOS64_ATTR_READ_ONLY))
++    buf->st_mode |= 0222;
++  buf->st_mode |= (info.attributes & DOS64_ATTR_DIRECTORY) ? _S_IFDIR : _S_IFREG;
++  buf->st_mtim  = dos64_to_timespec(info.modified);
++  buf->st_atim  = dos64_to_timespec(info.accessed);
++  buf->st_dev   = info.drive;
++  buf->st_nlink = 1;
++  buf->st_size  = info.size;
++}
++
++inline int stat(const char* path, StatT* buf) {
++  dos64_file_info info;
++  int64_t result = dos64_get_info(path, &info);
++  if (result < 0) {
++    // A root is a directory, if its drive is there.
++    char canonical[_LIBCPP_DOS64_PATH_MAX];
++    dos64_drive_info drive;
++    if (dos64_truename(path, canonical, sizeof(canonical)) < 0 || !is_root(canonical) ||
++        dos64_get_drive_info((canonical[0] | 0x20) - 'a' + 1, &drive) < 0)
++      return set_errno(result);
++    memset(&info, 0, sizeof(info));
++    info.attributes = DOS64_ATTR_DIRECTORY;
++    info.drive      = static_cast<uint8_t>((canonical[0] | 0x20) - 'a');
++  }
++  stat_info(info, buf);
++  buf->st_ino = file_number(path);
++  return 0;
++}
++
++// There are no symbolic links.
++inline int lstat(const char* path, StatT* buf) { return stat(path, buf); }
++
++// A handle's status has no file number: libc++ takes a file's by its path.
++inline int fstat(int fd, StatT* buf) {
++  dos64_file_info info;
++  int64_t result = dos64_handle_info(fd, &info);
++  if (result < 0)
++    return set_errno(result);
++  stat_info(info, buf);
++  return 0;
++}
++
++inline int open(const char* path, int flags, int mode = 0666) {
++  int64_t result = dos64_open(path, static_cast<unsigned>(flags), (mode & 0200) ? 0 : DOS64_ATTR_READ_ONLY);
++  return result < 0 ? set_errno(result) : static_cast<int>(result);
++}
++
++inline int mkdir(const char* path, int) {
++  int64_t result = dos64_mkdir(path);
++  return result < 0 ? set_errno(result) : 0;
++}
++
++inline int symlink_file(const char*, const char*) { return set_errno_value(ENOTSUP); }
++inline int symlink_dir(const char*, const char*) { return set_errno_value(ENOTSUP); }
++inline int link(const char*, const char*) { return set_errno_value(ENOTSUP); }
++
++inline SSizeT readlink(const char* path, char*, size_t) {
++  StatT st;
++  return stat(path, &st) == -1 ? -1 : set_errno_value(EINVAL);
++}
++
++// A file or an empty directory; wildcards are names here, not patterns.
++inline int remove(const char* path) {
++  if (strpbrk(path, "*?"))
++    return set_errno_value(ENOENT);
++  int64_t attributes = dos64_get_attributes(path);
++  if (attributes < 0)
++    return set_errno(attributes);
++  int64_t result = (attributes & DOS64_ATTR_DIRECTORY) ? dos64_rmdir(path) : dos64_delete(path);
++  return result < 0 ? set_errno(result) : 0;
++}
++
++inline int ftruncate(int fd, int64_t length) {
++  int64_t result = dos64_seek(fd, length, DOS64_SEEK_SET);
++  if (result >= 0)
++    result = dos64_truncate(fd);
++  return result < 0 ? set_errno(result) : 0;
++}
++
++inline int truncate(const char* path, int64_t length) {
++  int64_t fd = dos64_open(path, DOS64_OPEN_WRITE, 0);
++  if (fd < 0)
++    return set_errno(fd);
++  int result = ftruncate(static_cast<int>(fd), length);
++  dos64_close(fd);
++  return result;
++}
++
++// As POSIX's, a file replaces another of the new name, which DOS's does not.
++inline int rename(const char* from, const char* to) {
++  int64_t source = dos64_get_attributes(from);
++  int64_t target = dos64_get_attributes(to);
++  if (source >= 0 && target >= 0 && !(source & DOS64_ATTR_DIRECTORY) && !(target & DOS64_ATTR_DIRECTORY) &&
++      file_number(from) != file_number(to)) {
++    int64_t removed = dos64_delete(to);
++    if (removed < 0)
++      return set_errno(removed);
++  }
++  int64_t result = dos64_rename(from, to);
++  return result < 0 ? set_errno(result) : 0;
++}
++
++// The current directory, and drive when the path names one.
++inline int chdir(const char* path) {
++  int64_t result = dos64_chdir(path);
++  if (result < 0)
++    return set_errno(result);
++  char letter = path[0];
++  if (path[1] == ':' && ((letter >= 'A' && letter <= 'Z') || (letter >= 'a' && letter <= 'z')))
++    dos64_set_drive((letter | 0x20) - 'a');
++  return 0;
++}
++
++// Without a buffer, one is allocated, as glibc's does.
++inline char* getcwd(char* buf, size_t size) {
++  char* allocated = nullptr;
++  if (!buf) {
++    size      = _LIBCPP_DOS64_PATH_MAX;
++    buf       = allocated = static_cast<char*>(malloc(size));
++    if (!buf) {
++      set_errno_value(ENOMEM);
++      return nullptr;
++    }
++  }
++  int64_t result = dos64_getcwd(0, buf, size);
++  if (result < 0) {
++    free(allocated);
++    set_errno(result);
++    return nullptr;
++  }
++  return buf;
++}
++
++// The canonical path of a file that exists.
++inline char* realpath(const char* path, char* resolved) {
++  char* allocated = nullptr;
++  if (!resolved) {
++    resolved = allocated = static_cast<char*>(malloc(_LIBCPP_DOS64_PATH_MAX));
++    if (!resolved) {
++      set_errno_value(ENOMEM);
++      return nullptr;
++    }
++  }
++  int64_t result = dos64_truename(path, resolved, _LIBCPP_DOS64_PATH_MAX);
++  StatT st;
++  if (result >= 0 && stat(resolved, &st) == -1) {
++    free(allocated);
++    return nullptr;
++  }
++  if (result < 0) {
++    free(allocated);
++    set_errno(result);
++    return nullptr;
++  }
++  return resolved;
++}
++
++struct StatVFS {
++  uint64_t f_frsize;
++  uint64_t f_blocks;
++  uint64_t f_bfree;
++  uint64_t f_bavail;
++};
++
++inline int statvfs(const char* path, StatVFS* buf) {
++  char canonical[_LIBCPP_DOS64_PATH_MAX];
++  int64_t result = dos64_truename(path, canonical, sizeof(canonical));
++  if (result < 0)
++    return set_errno(result);
++  dos64_drive_info info;
++  result = dos64_get_drive_info((canonical[0] | 0x20) - 'a' + 1, &info);
++  if (result < 0)
++    return set_errno(result);
++  buf->f_frsize = info.cluster_size;
++  buf->f_blocks = info.clusters;
++  buf->f_bfree  = info.free_clusters;
++  buf->f_bavail = info.free_clusters;
++  return 0;
++}
++
++// The permissions DOS has: read-only, or not.
++inline int chmod(const char* path, int perms) {
++  int64_t attributes = dos64_get_attributes(path);
++  if (attributes < 0)
++    return set_errno(attributes);
++  // The owner's write permission decides, as on Windows.
++  unsigned changed = (perms & 0200) ? (attributes & ~DOS64_ATTR_READ_ONLY) : (attributes | DOS64_ATTR_READ_ONLY);
++  int64_t result   = dos64_set_attributes(path, changed & ~DOS64_ATTR_DIRECTORY);
++  return result < 0 ? set_errno(result) : 0;
++}
++
++inline int fchmodat(int, const char* path, int perms, int) { return chmod(path, perms); }
+ #else
+ inline int symlink_file(const char* oldname, const char* newname) { return ::symlink(oldname, newname); }
+ inline int symlink_dir(const char* oldname, const char* newname) { return ::symlink(oldname, newname); }
+--- a/src/filesystem/time_utils.h
++++ b/src/filesystem/time_utils.h
+@@ -26,6 +26,9 @@
+ #  define WIN32_LEAN_AND_MEAN
+ #  define NOMINMAX
+ #  include <windows.h>
++#elif defined(__DOS64__)
++#  include <dos64/dos64.h>
++#  include <time.h>
+ #else
+ #  include <fcntl.h>
+ #  include <sys/stat.h>
+@@ -97,6 +100,67 @@
+   return ft;
+ }
+ 
++#elif defined(__DOS64__)
++// DOS64 has its own API rather than POSIX's: the stat structure is libc++'s,
++// filled from DOS64's file information, and times are ISO C's timespec.
++using TimeSpec = struct timespec;
++
++struct StatT {
++  unsigned st_mode;
++  TimeSpec st_atim;
++  TimeSpec st_mtim;
++  uint64_t st_dev; // The drive, 0 for A:.
++  uint64_t st_ino; // A hash of the canonical path: DOS has no file numbers.
++  uint32_t st_nlink;
++  uintmax_t st_size;
++};
++
++// DOS64's times are a date and a time of day, which libc++ counts from the
++// epoch as the C library's clock does, without a time zone.
++inline int64_t dos64_days_from_civil(int64_t year, unsigned month, unsigned day) {
++  year -= month <= 2;
++  const int64_t era         = (year >= 0 ? year : year - 399) / 400;
++  const unsigned year_of_era = static_cast<unsigned>(year - era * 400);
++  const unsigned day_of_year = (153 * (month + (month > 2 ? -3 : 9)) + 2) / 5 + day - 1;
++  const unsigned day_of_era  = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
++  return era * 146097 + static_cast<int64_t>(day_of_era) - 719468;
++}
++
++inline TimeSpec dos64_to_timespec(const dos64_time& time) {
++  TimeSpec ts = {};
++  if (time.year == 0)
++    return ts;
++  ts.tv_sec  = dos64_days_from_civil(time.year, time.month, time.day) * 86400 + time.hour * 3600 + time.minute * 60 +
++              time.second;
++  ts.tv_nsec = time.hundredths * 10000000L;
++  return ts;
++}
++
++inline dos64_time timespec_to_dos64(TimeSpec ts) {
++  int64_t days    = ts.tv_sec / 86400;
++  int64_t seconds = ts.tv_sec % 86400;
++  if (seconds < 0) {
++    seconds += 86400;
++    days--;
++  }
++  days += 719468;
++  const int64_t era         = (days >= 0 ? days : days - 146096) / 146097;
++  const unsigned day_of_era  = static_cast<unsigned>(days - era * 146097);
++  const unsigned year_of_era = (day_of_era - day_of_era / 1460 + day_of_era / 36524 - day_of_era / 146096) / 365;
++  const unsigned day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
++  const unsigned mp          = (5 * day_of_year + 2) / 153;
++  const unsigned day         = day_of_year - (153 * mp + 2) / 5 + 1;
++  const unsigned month       = mp < 10 ? mp + 3 : mp - 9;
++  dos64_time time            = {};
++  time.year                  = static_cast<uint16_t>(static_cast<int64_t>(year_of_era) + era * 400 + (month <= 2));
++  time.month                 = static_cast<uint8_t>(month);
++  time.day                   = static_cast<uint8_t>(day);
++  time.hour                  = static_cast<uint8_t>(seconds / 3600);
++  time.minute                = static_cast<uint8_t>(seconds / 60 % 60);
++  time.second                = static_cast<uint8_t>(seconds % 60);
++  time.hundredths            = static_cast<uint8_t>(ts.tv_nsec / 10000000);
++  return time;
++}
+ #else
+ using TimeSpec = struct timespec;
+ using TimeVal  = struct timeval;
+@@ -301,7 +365,18 @@
+ 
+ #if _LIBCPP_HAS_FILESYSTEM
+ 
+-#  if !defined(_LIBCPP_WIN32API)
++#  if defined(__DOS64__)
++inline bool set_file_times(const path& p, std::array<TimeSpec, 2> const& TS, error_code& ec) {
++  const dos64_time accessed = timespec_to_dos64(TS[0]);
++  const dos64_time modified = timespec_to_dos64(TS[1]);
++  const int64_t result      = dos64_set_times(p.c_str(), nullptr, &modified, &accessed);
++  if (result < 0) {
++    ec = make_error_code(static_cast<errc>(dos64_to_errno(result)));
++    return true;
++  }
++  return false;
++}
++#  elif !defined(_LIBCPP_WIN32API)
+ inline bool posix_utimes(const path& p, std::array<TimeSpec, 2> const& TS, error_code& ec) {
+   TimeVal ConvertedTS[2] = {make_timeval(TS[0]), make_timeval(TS[1])};
+   if (::utimes(p.c_str(), ConvertedTS) == -1) {
+--- a/src/filesystem/file_descriptor.h
++++ b/src/filesystem/file_descriptor.h
+@@ -24,6 +24,8 @@
+ #  define WIN32_LEAN_AND_MEAN
+ #  define NOMINMAX
+ #  include <windows.h>
++#elif defined(__DOS64__)
++#  include <dos64/dos64.h>
+ #else
+ #  include <dirent.h> // for DIR & friends
+ #  include <fcntl.h>  // values for fchmodat
+@@ -36,7 +38,28 @@
+ 
+ namespace detail {
+ 
+-#if !defined(_LIBCPP_WIN32API)
++#if defined(__DOS64__)
++
++// What a directory search gives of each file, as for Windows.
++inline file_type get_file_type(const dos64_find_data& data) {
++  return (data.info.attributes & DOS64_ATTR_DIRECTORY) ? file_type::directory : file_type::regular;
++}
++inline uintmax_t get_file_size(const dos64_find_data& data) { return data.info.size; }
++inline file_time_type get_write_time(const dos64_find_data& data) {
++  using detail::fs_time;
++  auto ts = dos64_to_timespec(data.info.modified);
++  if (!fs_time::is_representable(ts))
++    return file_time_type::min();
++  return fs_time::convert_from_timespec(ts);
++}
++inline perms get_file_perm(const dos64_find_data& data) {
++  unsigned st_mode = 0555; // Read-only
++  if (!(data.info.attributes & DOS64_ATTR_READ_ONLY))
++    st_mode |= 0222; // Write
++  return static_cast<perms>(st_mode) & perms::mask;
++}
++
++#elif !defined(_LIBCPP_WIN32API)
+ 
+ #  if defined(DT_BLK)
+ template <class DirEntT, class = decltype(DirEntT::d_type)>
+@@ -173,6 +196,8 @@
+     if (fd != -1) {
+ #ifdef _LIBCPP_WIN32API
+       ::_close(fd);
++#elif defined(__DOS64__)
++      dos64_close(fd);
+ #else
+       ::close(fd);
+ #endif
+@@ -258,7 +283,11 @@
+ }
+ 
+ // http://pubs.opengroup.org/onlinepubs/9699919799/functions/ftruncate.html
++#if defined(__DOS64__)
++inline bool posix_ftruncate(const FileDescriptor& fd, int64_t to_size, error_code& ec) {
++#else
+ inline bool posix_ftruncate(const FileDescriptor& fd, off_t to_size, error_code& ec) {
++#endif
+   if (detail::ftruncate(fd.fd, to_size) == -1) {
+     ec = get_last_error();
+     return true;
+@@ -268,7 +297,12 @@
+ }
+ 
+ inline bool posix_fchmod(const FileDescriptor& fd, const StatT& st, error_code& ec) {
++#if defined(__DOS64__)
++  // DOS sets attributes by name.
++  if (detail::chmod(fd.name.c_str(), st.st_mode) == -1) {
++#else
+   if (detail::fchmod(fd.fd, st.st_mode) == -1) {
++#endif
+     ec = get_last_error();
+     return true;
+   }
+@@ -285,7 +319,12 @@
+   m_status = file_status{};
+   m_stat   = {};
+   error_code m_ec;
++#if defined(__DOS64__)
++  // By name, which gives the file number a handle has not (posix_compat.h).
++  if (detail::stat(name.c_str(), &m_stat) == -1)
++#else
+   if (detail::fstat(fd, &m_stat) == -1)
++#endif
+     m_ec = get_last_error();
+   m_status = create_file_status(m_ec, name, m_stat, &ec);
+   return m_status;
+--- a/src/filesystem/directory_iterator.cpp
++++ b/src/filesystem/directory_iterator.cpp
+@@ -21,6 +21,9 @@
+ #  define WIN32_LEAN_AND_MEAN
+ #  define NOMINMAX
+ #  include <windows.h>
++#elif defined(__DOS64__)
++#  include <dos64/dos64.h>
++#  include <string.h>
+ #else
+ #  include <dirent.h> // for DIR & friends
+ #endif
+@@ -103,6 +106,98 @@
+ 
+ public:
+   path __root_;
++  directory_entry __entry_;
++};
++#elif defined(__DOS64__)
++// DOS64's directory search, as Windows' (D111): every entry, hidden and system
++// ones and directories included.
++class __dir_stream {
++public:
++  __dir_stream()                               = delete;
++  __dir_stream& operator=(const __dir_stream&) = delete;
++
++  __dir_stream(__dir_stream&& __ds) noexcept
++      : __stream_(__ds.__stream_), __root_(std::move(__ds.__root_)), __entry_(std::move(__ds.__entry_)) {
++    __ds.__stream_ = -1;
++  }
++
++  __dir_stream(const path& root, directory_options opts, error_code& ec) : __stream_(-1), __root_(root) {
++    if (root.native().empty()) {
++      ec = make_error_code(errc::no_such_file_or_directory);
++      return;
++    }
++    // A directory with no entry but "." and ".." has no match either.
++    file_status st = detail::posix_stat(root, &ec);
++    if (ec)
++      return;
++    if (!is_directory(st)) {
++      ec = make_error_code(errc::not_a_directory);
++      return;
++    }
++    int64_t result = dos64_find_first(
++        (root / "*.*").c_str(), DOS64_ATTR_HIDDEN | DOS64_ATTR_SYSTEM | DOS64_ATTR_DIRECTORY, &__data_);
++    if (result < 0) {
++      if (dos64_to_errno(result) != ENOENT) {
++        ec                                  = make_error_code(static_cast<errc>(dos64_to_errno(result)));
++        const bool ignore_permission_denied = bool(opts & directory_options::skip_permission_denied);
++        if (ignore_permission_denied && ec == errc::permission_denied)
++          ec.clear();
++      }
++      return;
++    }
++    __stream_ = result;
++    if (!assign())
++      advance(ec);
++  }
++
++  ~__dir_stream() noexcept {
++    if (__stream_ == -1)
++      return;
++    close();
++  }
++
++  bool good() const noexcept { return __stream_ != -1; }
++
++  bool advance(error_code& ec) {
++    int64_t result;
++    while ((result = dos64_find_next(__stream_, &__data_)) >= 0) {
++      if (assign())
++        return true;
++    }
++    if (dos64_to_errno(result) != ENOENT)
++      ec = make_error_code(static_cast<errc>(dos64_to_errno(result)));
++    close();
++    return false;
++  }
++
++  bool assign() {
++    if (!strcmp(__data_.name, ".") || !strcmp(__data_.name, ".."))
++      return false;
++    __entry_.__assign_iter_entry(
++        __root_ / __data_.name,
++        directory_entry::__create_iter_cached_result(
++            detail::get_file_type(__data_),
++            detail::get_file_size(__data_),
++            detail::get_file_perm(__data_),
++            detail::get_write_time(__data_)));
++    return true;
++  }
++
++private:
++  error_code close() noexcept {
++    error_code ec;
++    int64_t result = dos64_find_close(__stream_);
++    if (result < 0)
++      ec = make_error_code(static_cast<errc>(dos64_to_errno(result)));
++    __stream_ = -1;
++    return ec;
++  }
++
++  int64_t __stream_{-1};
++  dos64_find_data __data_;
++
++public:
++  path __root_;
+   directory_entry __entry_;
+ };
+ #else
+--- a/src/filesystem/operations.cpp
++++ b/src/filesystem/operations.cpp
+@@ -30,6 +30,8 @@
+ #  define WIN32_LEAN_AND_MEAN
+ #  define NOMINMAX
+ #  include <windows.h>
++#elif defined(__DOS64__)
++#  include <dos64/dos64.h>
+ #else
+ #  include <dirent.h>
+ #  include <sys/stat.h>
+@@ -37,7 +39,9 @@
+ #  include <sys/types.h>
+ #  include <unistd.h>
+ #endif
+-#include <fcntl.h> /* values for fchmodat */
++#if !defined(__DOS64__)
++#  include <fcntl.h> /* values for fchmodat */
++#endif
+ #include <time.h>
+ 
+ // since Linux 4.5 and FreeBSD 13, but the Linux libc wrapper is only provided by glibc >= 2.27 and musl
+@@ -45,7 +49,10 @@
+ #  define _LIBCPP_FILESYSTEM_USE_COPY_FILE_RANGE
+ #endif
+ 
+-#if __has_include(<sys/sendfile.h>)
++#if defined(__DOS64__)
++// DOS64 copies with its own handles (D111).
++#  define _LIBCPP_FILESYSTEM_USE_DOS64
++#elif __has_include(<sys/sendfile.h>)
+ #  include <sys/sendfile.h>
+ #  define _LIBCPP_FILESYSTEM_USE_SENDFILE
+ #elif defined(__APPLE__) || __has_include(<copyfile.h>)
+@@ -100,7 +107,7 @@
+   ErrorHandler<path> err("canonical", ec, &orig_p, &cwd);
+ 
+   path p = __do_absolute(orig_p, &cwd, ec);
+-#if (defined(_POSIX_VERSION) && _POSIX_VERSION >= 200112) || defined(_LIBCPP_WIN32API)
++#if (defined(_POSIX_VERSION) && _POSIX_VERSION >= 200112) || defined(_LIBCPP_WIN32API) || defined(__DOS64__)
+   std::unique_ptr<path::value_type, decltype(&::free)> hold(detail::realpath(p.c_str(), nullptr), &::free);
+   if (hold.get() == nullptr)
+     return err.report(detail::get_last_error());
+@@ -364,6 +371,31 @@
+ bool copy_file_impl(FileDescriptor& read_fd, FileDescriptor& write_fd, error_code& ec) {
+   return copy_file_impl_fstream(read_fd, write_fd, ec);
+ }
++#elif defined(_LIBCPP_FILESYSTEM_USE_DOS64)
++bool copy_file_impl(FileDescriptor& read_fd, FileDescriptor& write_fd, error_code& ec) {
++  constexpr size_t size = 65536;
++  unique_ptr<char[]> buffer(new char[size]);
++  for (;;) {
++    int64_t got = dos64_read(read_fd.fd, buffer.get(), size);
++    if (got < 0) {
++      ec = make_error_code(static_cast<errc>(dos64_to_errno(got)));
++      return false;
++    }
++    if (got == 0)
++      break;
++    int64_t put = dos64_write(write_fd.fd, buffer.get(), static_cast<size_t>(got));
++    if (put < 0) {
++      ec = make_error_code(static_cast<errc>(dos64_to_errno(put)));
++      return false;
++    }
++    if (put != got) {
++      ec = make_error_code(errc::no_space_on_device);
++      return false;
++    }
++  }
++  ec.clear();
++  return true;
++}
+ #else
+ #  error "Unknown implementation for copy_file_impl"
+ #endif // copy_file_impl implementation
+@@ -564,7 +596,7 @@
+ path __current_path(error_code* ec) {
+   ErrorHandler<path> err("current_path", ec);
+ 
+-#if defined(_LIBCPP_WIN32API) || defined(__GLIBC__) || defined(__APPLE__)
++#if defined(_LIBCPP_WIN32API) || defined(__GLIBC__) || defined(__APPLE__) || defined(__DOS64__)
+   // Common extension outside of POSIX getcwd() spec, without needing to
+   // preallocate a buffer. Also supported by a number of other POSIX libcs.
+   int size              = 0;
+@@ -967,7 +999,11 @@
+ 
+ void __resize_file(const path& p, uintmax_t size, error_code* ec) {
+   ErrorHandler<void> err("resize_file", ec, &p);
++#if defined(__DOS64__)
++  if (detail::truncate(p.c_str(), static_cast<int64_t>(size)) == -1)
++#else
+   if (detail::truncate(p.c_str(), static_cast< ::off_t>(size)) == -1)
++#endif
+     return err.report(detail::get_last_error());
+ }
+ 
+@@ -1021,6 +1057,9 @@
+   if (ret == nullptr) {
+ #  if defined(__ANDROID__)
+     ret = "/data/local/tmp";
++#  elif defined(__DOS64__)
++    // DOS has no temporary directory of its own: the current drive's root.
++    ret = "\\";
+ #  else
+     ret = "/tmp";
+ #  endif
