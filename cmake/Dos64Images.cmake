@@ -68,10 +68,34 @@ function(dos64_stage_file)
     set_property(GLOBAL APPEND PROPERTY DOS64_STAGE_TARGETS ${stage_target})
 endfunction()
 
+# Adds a tree of files that <target> stages itself, touching <stamp> whenever it changes something, as the SDK's \DEV
+# is staged. Give the hard disk images <size> MiB at least, to hold the tree.
+#
+#   dos64_stage_tree(TARGET <target> STAMP <file> [DISK_SIZE <MiB>])
+function(dos64_stage_tree)
+    cmake_parse_arguments(PARSE_ARGV 0 ARG "" "TARGET;STAMP;DISK_SIZE" "")
+
+    set_property(GLOBAL APPEND PROPERTY DOS64_STAGED_FILES "${ARG_STAMP}")
+    set_property(GLOBAL APPEND PROPERTY DOS64_STAGE_TARGETS ${ARG_TARGET})
+
+    if(ARG_DISK_SIZE)
+        get_property(size GLOBAL PROPERTY DOS64_DISK_SIZE)
+
+        if(NOT size OR size LESS ARG_DISK_SIZE)
+            set_property(GLOBAL PROPERTY DOS64_DISK_SIZE ${ARG_DISK_SIZE})
+        endif()
+    endif()
+endfunction()
+
 # Adds the images target. Call once, after every module has staged its files.
 function(dos64_add_images_target)
     get_property(staged GLOBAL PROPERTY DOS64_STAGED_FILES)
     get_property(stage_targets GLOBAL PROPERTY DOS64_STAGE_TARGETS)
+    get_property(disk_size GLOBAL PROPERTY DOS64_DISK_SIZE)
+
+    if(NOT disk_size)
+        set(disk_size 64)
+    endif()
 
     set(disk "${DOS64_IMAGES_DIR}/dos64.img")
     set(floppy "${DOS64_IMAGES_DIR}/dos64-floppy.img")
@@ -81,7 +105,7 @@ function(dos64_add_images_target)
 
     add_custom_command(OUTPUT "${disk}" "${floppy}" "${iso}" "${exfat}"
         COMMAND "${CMAKE_COMMAND}" -E make_directory "${DOS64_IMAGES_DIR}"
-        COMMAND "${DOS64_MKIMAGE}" disk --output "${disk}" --root "${DOS64_STAGE_DIR}" --size 64 --fs fat16
+        COMMAND "${DOS64_MKIMAGE}" disk --output "${disk}" --root "${DOS64_STAGE_DIR}" --size ${disk_size} --fs fat16
         # A floppy holds only what starts the system: the loader and the kernel, without their debugging information,
         # which the other images keep (D063).
         COMMAND "${CMAKE_COMMAND}" -E rm -rf "${floppy_stage}"
@@ -91,7 +115,7 @@ function(dos64_add_images_target)
         COMMAND "${DOS64_LLVM_OBJCOPY}" --strip-debug "${DOS64_STAGE_DIR}/DOS64.SYS" "${floppy_stage}/DOS64.SYS"
         COMMAND "${DOS64_MKIMAGE}" floppy --output "${floppy}" --root "${floppy_stage}"
         COMMAND "${DOS64_MKIMAGE}" iso --output "${iso}" --root "${DOS64_STAGE_DIR}" --label DOS64
-        COMMAND "${DOS64_MKIMAGE}" disk --output "${exfat}" --root "${DOS64_STAGE_DIR}" --size 64 --fs exfat
+        COMMAND "${DOS64_MKIMAGE}" disk --output "${exfat}" --root "${DOS64_STAGE_DIR}" --size ${disk_size} --fs exfat
         DEPENDS dos64_host_tools ${stage_targets} ${staged}
         COMMENT "Building disk, floppy and CD images"
         VERBATIM)
