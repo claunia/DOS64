@@ -1,0 +1,27 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+
+This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
+Licensed under the GNU General Public License, version 3 or later; see <https://www.gnu.org/licenses/>.
+
+DOS64's EXEC starts VDM.EXE with the DOS program's path and the program's own command tail, which the VDM reads
+from its PIB. DOSBox's main parsed the tail as its own options, so that a program run with -h showed DOSBox's help:
+on DOS64 it keeps only the program's path. Applies after 0006 and 0009, which change the same file.
+
+--- a/src/main.cpp
++++ b/src/main.cpp
+@@ -589,6 +589,15 @@
+ 
+ int main(int argc, char* argv[])
+ {
++#if defined(__DOS64__)
++	// DOS64's EXEC starts the VDM with the program and its own command
++	// tail, which the VDM takes from the PIB: none of the program's
++	// arguments is DOSBox's, so that -h or -c go to the program.
++	if (argc > 2) {
++		argc    = 2;
++		argv[2] = nullptr;
++	}
++#endif
+ 	// Ensure we perform SDL cleanup and restore console settings at exit
+ 	atexit(quit_func);
+ 
