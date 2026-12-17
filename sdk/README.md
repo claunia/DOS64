@@ -31,7 +31,10 @@ cmake --build build
 ## What programs get
 
 - **C:** the C17 library, with the functions DOS64 supports from POSIX: `open`, `read`, `write`, `lseek`, `close`,
-  `dup`, `stat`, `fstat`, `mkdir`, `rmdir`, `unlink`, `chdir`, `getcwd`, `access`, `isatty`, `opendir` and `readdir`.
+  `dup`, `stat`, `fstat`, `mkdir`, `rmdir`, `unlink`, `chdir`, `getcwd`, `access`, `isatty`, `opendir`, `readdir`,
+  `realpath`, `truncate`, `statvfs`, `utimes`, `setenv` and `unsetenv`. libdos64 adds `glob` and `fnmatch`, which
+  ignore case as DOS does, `mmap` for anonymous memory (executable when asked, and always writable, so `mprotect` has
+  nothing to do) and a `dlopen` that always fails.
   pthread threads are cooperative: one runs until it waits, sleeps or yields (D084). There are no signals or `fork`;
   `abort()` ends the program with code 3.
 - **C++:** libc++ with exceptions, iostreams, threads, `<filesystem>` and `<fstream>`, without `std::random_device`,

@@ -434,7 +434,7 @@ fully usable.
 - [x] SDK: cooperative threads inside a program, a pthread subset (threads, mutexes, condition variables, once, keys,
       sleeping and yielding), and libc++ built with threads on it
 - [x] SDK: libc++ `<filesystem>` and `<fstream>`, with the POSIX functions they need
-- [ ] SDK: the other POSIX functions DOSBox uses (`setenv`, `glob`, `dlopen` that fails, `mprotect`, clearing the
+- [x] SDK: the other POSIX functions DOSBox uses (`setenv`, `glob`, `dlopen` that fails, `mprotect`, clearing the
       instruction cache)
 - [ ] The libraries DOSBox needs, built with the SDK: iir1, zlib-ng, libpng, speexdsp, Opus and opusfile, FluidSynth
 - [ ] Headless DOSBox build against the DOS64 SDK, with SDL removed

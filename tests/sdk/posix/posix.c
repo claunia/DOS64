@@ -18,18 +18,23 @@
  */
 /**
  * @file posix.c
- * @brief Checks the SDK's POSIX functions: files through descriptors, stat, directories and their streams, and the
- * working directory.
+ * @brief Checks the SDK's POSIX functions: files through descriptors, stat, directories and their streams, the
+ * working directory, the environment, and the POSIX shim's glob(), fnmatch(), mmap() and dlopen().
  *
  * Built with the SDK, as a user would build it. It works in C:\\TESTS\\POSIXDIR and reports on AUX: "POSIX.EXE: all
  * passed" or the mask of failed checks, which is also its exit code.
  */
 
 #include <dirent.h>
+#include <dlfcn.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <fnmatch.h>
+#include <glob.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
+#include <sys/mman.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -101,12 +106,45 @@ int main(void)
 
     close(fd);
 
+    // glob() finds both files, whatever the case of the pattern, and fnmatch() agrees with it.
+    glob_t found;
+
+    if(glob("C:/TESTS/POSIXDIR/*.TXT", 0, NULL, &found) != 0 || found.gl_pathc != 2 ||
+       !strstr(found.gl_pathv[0], "data.txt") || !strstr(found.gl_pathv[1], "second.txt"))
+        failed |= 1 << 15;
+    else
+        globfree(&found);
+
+    if(fnmatch("*.TXT", "data.txt", FNM_CASEFOLD) != 0 || fnmatch("*.doc", "data.txt", 0) == 0) failed |= 1 << 16;
+
     // Clean up.
     if(unlink("data.txt") != 0 || unlink("second.txt") != 0 || chdir("C:\\TESTS") != 0 || rmdir(DIR_NAME) != 0 ||
        stat(DIR_NAME, &st) == 0)
         failed |= 1 << 13;
 
     if(getpid() <= 0) failed |= 1 << 14;
+
+    // The environment: what setenv() sets getenv() sees, until unsetenv().
+    if(setenv("POSIX_TEST", "one", 1) != 0 || !getenv("POSIX_TEST") || strcmp(getenv("POSIX_TEST"), "one") ||
+       setenv("POSIX_TEST", "two", 0) != 0 || strcmp(getenv("POSIX_TEST"), "one") || unsetenv("POSIX_TEST") != 0 ||
+       getenv("POSIX_TEST"))
+        failed |= 1 << 17;
+
+    // Executable memory from mmap() runs the code written into it: mov eax, 42; ret.
+    static const unsigned char code[] = {0xB8, 42, 0, 0, 0, 0xC3};
+    void *memory = mmap(NULL, 4096, PROT_READ | PROT_WRITE | PROT_EXEC, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+
+    if(memory == MAP_FAILED || mprotect(memory, 4096, PROT_READ | PROT_EXEC) != 0)
+        failed |= 1 << 18;
+    else
+    {
+        memcpy(memory, code, sizeof(code));
+
+        if(((int (*)(void))memory)() != 42 || munmap(memory, 4096) != 0) failed |= 1 << 18;
+    }
+
+    // Libraries cannot be loaded at run time, and dlerror() says so.
+    if(dlopen("ANY.DLL", RTLD_NOW) || !dlerror() || dlerror()) failed |= 1 << 19;
 
     report(failed);
 
