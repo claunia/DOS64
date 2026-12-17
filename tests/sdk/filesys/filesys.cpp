@@ -18,7 +18,8 @@
  */
 /**
  * @file filesys.cpp
- * @brief Checks the SDK's C++ file system library, <filesystem> and <fstream>, over DOS64's POSIX functions.
+ * @brief Checks the SDK's C++ file system library, <filesystem> and <fstream>, over DOS64's POSIX functions, and
+ * std::random_device, over the RANDOM$ device.
  *
  * Built with the SDK, as a user would build it. It works in C:\\TESTS\\FSDIR and reports on AUX: "FILESYS.EXE: all
  * passed" or the mask of failed checks, which is also its exit code.
@@ -29,6 +30,7 @@
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
+#include <random>
 #include <set>
 #include <string>
 #include <system_error>
@@ -170,12 +172,24 @@ bool remove_tree()
     return !ec && removed >= 5 && !fs::exists(base);
 }
 
+/** The random device gives numbers, and not the same one every time. */
+bool random_device()
+{
+    std::random_device device;
+    unsigned           first = device(), same = 0;
+
+    for(int i = 0; i < 8; i++)
+        if(device() == first) same++;
+
+    return same < 8;
+}
+
 }  // namespace
 
 int main()
 {
-    bool (*const checks[])() = {directories, streams,         files,       iterators,
-                                canonical,   space_and_times, permissions, remove_tree};
+    bool (*const checks[])() = {directories,     streams,     files,       iterators,    canonical,
+                                space_and_times, permissions, remove_tree, random_device};
     int failed               = 0;
 
     for(size_t i = 0; i < sizeof(checks) / sizeof(checks[0]); i++)

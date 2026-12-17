@@ -177,8 +177,8 @@ ExternalProject_Add(sdk-libunwind
     INSTALL_BYPRODUCTS "${DOS64_SYSROOT}/lib/libunwind.a"
     DEPENDS sdk-libc sdk-builtins)
 
-# libc++ and libc++abi on LLVM libc: static, with threads on DOS64's cooperative ones (D084) and the file system, and
-# without a random device, time zones or wide characters, which DOS64's C library does not offer yet.
+# libc++ and libc++abi on LLVM libc: static, with threads on DOS64's cooperative ones (D084), the file system and a
+# random device (RANDOM$), and without time zones or wide characters, which DOS64's C library does not offer yet.
 ExternalProject_Add(sdk-libcxx
     SOURCE_DIR "${llvm_source}/runtimes"
     BINARY_DIR "${DOS64_SDK_DIR}/libcxx-build"
@@ -198,7 +198,7 @@ ExternalProject_Add(sdk-libcxx
         -DLIBCXXABI_HAS_PTHREAD_API=ON
         -DLIBCXX_ENABLE_MONOTONIC_CLOCK=ON
         -DLIBCXX_ENABLE_FILESYSTEM=ON
-        -DLIBCXX_ENABLE_RANDOM_DEVICE=OFF
+        -DLIBCXX_ENABLE_RANDOM_DEVICE=ON
         -DLIBCXX_ENABLE_LOCALIZATION=ON
         -DLIBCXX_ENABLE_WIDE_CHARACTERS=OFF
         -DLIBCXX_ENABLE_TIME_ZONE_DATABASE=OFF

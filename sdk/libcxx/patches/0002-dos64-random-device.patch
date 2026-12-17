@@ -1,0 +1,15 @@
+SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+
+This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
+Licensed under the Apache License, Version 2.0 with LLVM Exceptions; see <https://llvm.org/LICENSE.txt>.
+
+libc++ on DOS64: std::random_device takes its bytes from getentropy(), which reads the RANDOM$ device, rather than
+from /dev/urandom, which DOS64 does not have.
+
+--- a/include/__config
++++ b/include/__config
+@@ -98,3 +98,3 @@
+ #    define _LIBCPP_USING_ARC4_RANDOM
+-#  elif defined(__wasi__) || defined(__EMSCRIPTEN__)
++#  elif defined(__wasi__) || defined(__EMSCRIPTEN__) || defined(__DOS64__)
+ #    define _LIBCPP_USING_GETENTROPY
