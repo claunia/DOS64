@@ -1,0 +1,29 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+
+This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
+Licensed under the GNU General Public License, version 3 or later; see <https://www.gnu.org/licenses/>.
+
+SHOWPIC, which needs SDL_image, becomes optional behind C_SHOWPIC: the VDM is built without it (D085).
+
+--- a/src/dos/dos_programs.cpp
++++ b/src/dos/dos_programs.cpp
+@@ -28,7 +28,9 @@
+ #include "programs/rescan.h"
+ #include "programs/serial.h"
+ #include "programs/setver.h"
++#if C_SHOWPIC
+ #include "programs/showpic.h"
++#endif
+ #include "programs/subst.h"
+ #include "programs/tree.h"
+ #include "shell/autoexec.h"
+@@ -88,7 +90,9 @@
+ 	PROGRAMS_MakeFile("RESCAN.COM", ProgramCreate<RESCAN>);
+ 	PROGRAMS_MakeFile("SERIAL.COM", ProgramCreate<SERIAL>);
+ 	PROGRAMS_MakeFile("SETVER.EXE", ProgramCreate<SETVER>);
++#if C_SHOWPIC
+ 	PROGRAMS_MakeFile("SHOWPIC.EXE", ProgramCreate<SHOWPIC>);
++#endif
+ 	PROGRAMS_MakeFile("SUBST.EXE", ProgramCreate<SUBST>);
+ 	PROGRAMS_MakeFile("TREE.COM", ProgramCreate<TREE>);
+ 

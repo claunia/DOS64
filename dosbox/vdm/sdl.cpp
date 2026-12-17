@@ -20,14 +20,16 @@
  * @file sdl.cpp
  * @brief The SDL functions DOSBox Staging's core calls outside its GUI, over DOS64 (D087).
  *
- * SDL2's own headers declare them; SDL itself is not built. Memory and sorting are the C library's; mutexes are
- * recursive, as SDL's are, over the SDK's threads; files for the audio decoders are C streams. The audio device does
- * not open until DOS64 has audio (M16): the mixer then runs without sound.
+ * SDL2's own headers declare them; SDL itself is not built. Memory and sorting are the C library's; threads,
+ * condition variables and mutexes, recursive as SDL's are, are the SDK's cooperative threads (D084); files for the
+ * audio decoders are C streams. The audio device does not open until DOS64 has audio (M16): the mixer then runs without
+ * sound.
  */
 
 #include <SDL.h>
 
 #include <cerrno>
+#include <condition_variable>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -106,6 +108,61 @@ extern "C"
     {
         mutex->mutex.unlock();
         return 0;
+    }
+
+    struct SDL_cond
+    { std::condition_variable_any condition; };
+
+    SDL_cond *SDL_CreateCond(void) { return new SDL_cond; }
+
+    void SDL_DestroyCond(SDL_cond *cond) { delete cond; }
+
+    int SDL_CondSignal(SDL_cond *cond)
+    {
+        cond->condition.notify_one();
+        return 0;
+    }
+
+    int SDL_CondBroadcast(SDL_cond *cond)
+    {
+        cond->condition.notify_all();
+        return 0;
+    }
+
+    int SDL_CondWait(SDL_cond *cond, SDL_mutex *mutex)
+    {
+        cond->condition.wait(mutex->mutex);
+        return 0;
+    }
+
+    struct SDL_Thread
+    {
+        std::thread  thread;
+        int          status = 0;
+        SDL_threadID id     = 0;
+    };
+
+    SDL_Thread *SDL_CreateThread(SDL_ThreadFunction function, const char *name, void *data)
+    {
+        (void)name;
+
+        auto *t   = new SDL_Thread;
+        t->thread = std::thread([t, function, data] { t->status = function(data); });
+        t->id     = static_cast<SDL_threadID>(std::hash<std::thread::id>{}(t->thread.get_id()));
+        return t;
+    }
+
+    SDL_threadID SDL_GetThreadID(SDL_Thread *thread) { return thread ? thread->id : SDL_ThreadID(); }
+
+    void SDL_WaitThread(SDL_Thread *thread, int *status)
+    {
+        if(!thread) return;
+
+        thread->thread.join();
+
+        if(status) *status = thread->status;
+
+        delete thread;
     }
 
     // Files, as C streams.

@@ -1,0 +1,30 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+
+This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
+Licensed under the GNU General Public License, version 3 or later; see <https://www.gnu.org/licenses/>.
+
+DOSBox's main on DOS64: a program cannot replace itself with another, so --editconf opens nothing, and there is no
+earlier instance left to wait for after a restart.
+
+--- a/src/main.cpp
++++ b/src/main.cpp
+@@ -214,6 +214,9 @@
+ 	auto replace_with_process = [&](const std::string& prog) {
+ #ifdef WIN32
+ 		_execlp(prog.c_str(), prog.c_str(), path.string().c_str(), (char*)nullptr);
++#elif defined(__DOS64__)
++		// A DOS64 program cannot replace itself with another.
++		(void)prog;
+ #else
+ 		execlp(prog.c_str(), prog.c_str(), path.string().c_str(), (char*)nullptr);
+ #endif
+@@ -550,6 +553,9 @@
+ 		WaitForSingleObject(process, Timeout);
+ 		CloseHandle(process);
+ 	}
++#elif defined(__DOS64__)
++	// DOS64 runs one program at a time: the one waited for has ended.
++	(void)wait_pid;
+ #else
+ 	for (;;) {
+ 		// Signal of 0 does not actually send a signal.

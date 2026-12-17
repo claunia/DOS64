@@ -18,8 +18,9 @@
 #
 # DOSBox Staging integration (VDM).
 
-# The VDM, built with the SDK as its users build programs (D003, D085): DOSBox Staging's core, from the submodule with
-# DOS64's patches. Until its frontend links VDM.EXE, its output is the core's library.
+# The VDM, built with the SDK as its users build programs (D003, D085, D087): DOSBox Staging's core, from the
+# submodule with DOS64's patches, and DOS64's frontend.
 if(DOS64_BUILD_SDK)
-    dos64_add_sdk_program(vdm "${CMAKE_CURRENT_SOURCE_DIR}/vdm" libvdm_core.a)
+    dos64_add_sdk_program(vdm "${CMAKE_CURRENT_SOURCE_DIR}/vdm" VDM.EXE)
+    dos64_stage_file(FILE "${DOS64_SDK_DIR}/programs/vdm/VDM.EXE" DESTINATION DOS64/VDM.EXE DEPENDS sdk-program-vdm)
 endif()

@@ -45,18 +45,14 @@ configure_file(dosbox_config.h.in "${CMAKE_CURRENT_BINARY_DIR}/include/dosbox_co
 
 # DOSBox's sources, less what D085 leaves out and what DOS64's frontend replaces: the SDL GUI, its mapper and
 # renderers, the debugger, the web server, capture, networking and the modems, the FluidSynth and Sound Canvas
-# synthesizers, CLAP plugins, SHOWPIC, the IBM Music Feature Card (which needs SDL's threads) and the platforms' own
-# code.
+# synthesizers, CLAP plugins, SHOWPIC and the platforms' own code.
 file(GLOB_RECURSE core_sources RELATIVE "${dosbox}/src" "${dosbox}/src/*.cpp")
 list(FILTER core_sources EXCLUDE REGEX
      "^(libs|gui|debugger|webserver|capture|network|platform|audio/clap)/|^hardware/network/")
-list(FILTER core_sources EXCLUDE REGEX "^main\\.cpp$")
 list(REMOVE_ITEM core_sources
      dos/programs/showpic.cpp
      dos/cdrom_ioctl_linux.cpp
      dos/cdrom_win32.cpp
-     hardware/audio/imfc.cpp
-     hardware/input/mouse_manymouse.cpp
      hardware/serialport/misc_util.cpp
      hardware/serialport/nullmodem.cpp
      hardware/serialport/softmodem.cpp
@@ -106,8 +102,11 @@ target_compile_options(vdm_core PUBLIC "$<$<COMPILE_LANGUAGE:CXX>:SHELL:${implie
 set_source_files_properties("${dosbox}/src/libs/decoders/flac.c" PROPERTIES COMPILE_DEFINITIONS "DRFLAC_64BIT=")
 
 # stb_vorbis includes alloca.h only on the systems it knows.
+set_source_files_properties("${dosbox}/src/libs/decoders/SDL_sound.c" PROPERTIES COMPILE_DEFINITIONS SOUND_NO_OPUS)
 set_source_files_properties("${dosbox}/src/libs/decoders/vorbis.c" PROPERTIES COMPILE_OPTIONS "-include;alloca.h")
 
-# The SDL functions the core calls, over DOS64 (D087).
-add_library(vdm_sdl STATIC sdl.cpp)
-target_link_libraries(vdm_sdl PUBLIC vdm_core)
+# VDM.EXE: DOSBox's main, with DOS64's frontend in place of the SDL GUI (D087), the SDL functions the core calls,
+# and stubs for the modules left out.
+add_executable(vdm frontend.cpp sdl.cpp stubs.cpp)
+target_link_libraries(vdm PRIVATE vdm_core)
+set_target_properties(vdm PROPERTIES OUTPUT_NAME VDM SUFFIX ".EXE")

@@ -46,6 +46,7 @@
 #define C_SOUNDCANVAS     0
 #define C_MODEM           0
 #define C_WEBSERVER       0
+#define C_SHOWPIC         0
 #define C_MANYMOUSE       0
 #define SUPPORT_XINPUT2   0
 #define C_COREAUDIO       0

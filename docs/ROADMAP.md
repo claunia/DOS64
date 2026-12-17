@@ -442,9 +442,10 @@ fully usable.
 - [x] SDK: double `sinh`, `cosh` and `tanh`, which LLVM libc does not have yet (DOSBox's core calls them)
 - [x] VDM: the 26 SDL functions DOSBox's core calls outside its GUI (memory, mutexes, the audio device, file reading
       for its decoders, the CPU count, errors, opening URLs), given over DOS64 with SDL2's headers declaring them (D087)
-- [ ] VDM: a frontend of DOS64's own in place of DOSBox's SDL GUI, mapper and renderers (`GFX_*`, `RENDER_*`,
+- [x] VDM: a frontend of DOS64's own in place of DOSBox's SDL GUI, mapper and renderers (`GFX_*`, `RENDER_*`,
       `MAPPER_*`, the title bar, the clipboard, `main`), with stubs for the modules left out (capture, networking, the
       IBM Music Feature Card, ManyMouse, SHOWPIC, the Opus decoder), enough to link `VDM.EXE` and start it headless
+- [ ] VDM resources in `C:\DOS64\VDM`: DOSBox's Unicode mappings, code pages and other files it loads at start-up
 - [ ] Video backend, text modes: the console's screen shared with the program, with no mode change or clearing (D086)
 - [ ] Video backend, graphics modes: rendered to the framebuffer, with scaling and aspect correction, and the console
       drawn again afterwards

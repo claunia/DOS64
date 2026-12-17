@@ -1,0 +1,30 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+
+This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
+Licensed under the GNU General Public License, version 3 or later; see <https://www.gnu.org/licenses/>.
+
+The Opus decoder of the bundled SDL_sound becomes optional, left out when SOUND_NO_OPUS is defined: the VDM is built
+without Opus until M16 (D085).
+
+--- a/src/libs/decoders/SDL_sound.c
++++ b/src/libs/decoders/SDL_sound.c
+@@ -43,7 +43,9 @@
+ /* Supported decoder drivers... */
+ extern const Sound_DecoderFunctions __Sound_DecoderFunctions_FLAC;
+ extern const Sound_DecoderFunctions __Sound_DecoderFunctions_MP3;
++#if !defined(SOUND_NO_OPUS)
+ extern const Sound_DecoderFunctions __Sound_DecoderFunctions_OPUS;
++#endif
+ extern const Sound_DecoderFunctions __Sound_DecoderFunctions_VORBIS;
+ extern const Sound_DecoderFunctions __Sound_DecoderFunctions_WAV;
+ 
+@@ -51,7 +53,9 @@
+ {
+     { 0, &__Sound_DecoderFunctions_FLAC },
+     { 0, &__Sound_DecoderFunctions_MP3 },
++#if !defined(SOUND_NO_OPUS)
+     { 0, &__Sound_DecoderFunctions_OPUS },
++#endif
+     { 0, &__Sound_DecoderFunctions_VORBIS },
+     { 0, &__Sound_DecoderFunctions_WAV },
+     { 0, NULL }

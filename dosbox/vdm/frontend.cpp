@@ -1,0 +1,177 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * This file is part of DOS64.
+ * Copyright (c) 2026 Natalia Portillo.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+/**
+ * @file frontend.cpp
+ * @brief DOS64's frontend for DOSBox Staging's core, in place of its SDL GUI, mapper and renderers (D087).
+ *
+ * For now it is headless: no frame is drawn and no key is mapped, which lets VDM.EXE link and start. The video,
+ * keyboard, mouse and timing backends of M12 fill it in.
+ */
+
+#include "config/config.h"
+#include "gui/clipboard.h"
+#include "gui/common.h"
+#include "gui/mapper.h"
+#include "gui/render/render.h"
+#include "gui/titlebar.h"
+
+// The window and the presentation of frames.
+
+void GFX_AddConfigSection()
+{
+    // DOSBox's main binds the mapper's keys to this section.
+    control->AddSection("sdl");
+}
+
+void GFX_InitSdl() {}
+
+void GFX_InitAndStartGui() {}
+
+void GFX_Destroy() {}
+
+void GFX_Quit() {}
+
+bool GFX_HaveDesktopEnvironment() { return false; }
+
+DosBox::Rect GFX_GetViewportSizeInPixels() { return {0, 0, 640, 400}; }
+
+double GFX_GetHostRefreshRate() { return 60.0; }
+
+PresentationMode GFX_GetPresentationMode() { return PresentationMode::DosRate; }
+
+void GFX_MaybePresentFrame() {}
+
+// Returns false only when the emulation is to end.
+bool GFX_PollAndHandleEvents() { return true; }
+
+// The mouse: the VDM gives it the console's pointer (M12).
+
+void GFX_CenterMouse() {}
+
+void GFX_SetMouseHint(const MouseHint requested_hint_id) { (void)requested_hint_id; }
+
+void GFX_SetMouseCapture(const bool requested_capture) { (void)requested_capture; }
+
+void GFX_SetMouseVisibility(const bool requested_visible) { (void)requested_visible; }
+
+void GFX_SetMouseRawInput(const bool requested_raw_input) { (void)requested_raw_input; }
+
+// The renderer: no frame is drawn yet.
+
+static void discard_line(const void *source) { (void)source; }
+
+ScalerLineHandler RENDER_DrawLine = discard_line;
+
+void RENDER_AddConfigSection(const ConfigPtr &conf) { conf->AddSection("render"); }
+
+void RENDER_AddMessages() {}
+
+AspectRatioCorrectionMode RENDER_GetAspectRatioCorrectionMode() { return AspectRatioCorrectionMode::Auto; }
+
+std::string RENDER_GetCgaColorsSetting() { return "default"; }
+
+void RENDER_SyncMonochromePaletteSetting(const enum MonochromePalette palette) { (void)palette; }
+
+void RENDER_SetSize(const ImageInfo &image_info, const double frames_per_second)
+{
+    (void)image_info;
+    (void)frames_per_second;
+}
+
+// Without a frame to draw into, the adapter skips drawing.
+bool RENDER_StartUpdate() { return false; }
+
+void RENDER_EndUpdate(bool abort) { (void)abort; }
+
+void RENDER_SetPalette(const uint8_t entry, const uint8_t red, const uint8_t green, const uint8_t blue)
+{
+    (void)entry;
+    (void)red;
+    (void)green;
+    (void)blue;
+}
+
+bool RENDER_NotifyVideoModeChanged(const VideoMode &video_mode)
+{
+    (void)video_mode;
+    return false;
+}
+
+void RENDER_NotifyEgaModeWithVgaPalette() {}
+
+// The mapper: keys come straight from DOS64's keyboard (M12), so nothing is bound.
+
+bool autofire = false;
+
+void MAPPER_AddHandler(MAPPER_Handler *handler, SDL_Scancode key, uint32_t mods, const char *event_name,
+                       const char *button_name)
+{
+    (void)handler;
+    (void)key;
+    (void)mods;
+    (void)event_name;
+    (void)button_name;
+}
+
+void MAPPER_BindKeys(Section *sec) { (void)sec; }
+
+void MAPPER_Run(bool pressed) { (void)pressed; }
+
+void MAPPER_DisplayUI() {}
+
+std::vector<std::string> MAPPER_GetEventNames(const std::string &prefix)
+{
+    (void)prefix;
+    return {};
+}
+
+void MAPPER_AutoType(std::vector<std::string> &sequence, const uint32_t wait_ms, const uint32_t pacing_ms)
+{
+    (void)sequence;
+    (void)wait_ms;
+    (void)pacing_ms;
+}
+
+// The title bar: there is none.
+
+void TITLEBAR_RefreshTitle() {}
+
+void TITLEBAR_NotifyBooting() {}
+
+void TITLEBAR_NotifyAudioCaptureStatus(const bool is_capturing) { (void)is_capturing; }
+
+void TITLEBAR_NotifyVideoCaptureStatus(const bool is_capturing) { (void)is_capturing; }
+
+void TITLEBAR_NotifyAudioMutedStatus(const bool is_muted) { (void)is_muted; }
+
+void TITLEBAR_NotifyCyclesChanged() {}
+
+void TITLEBAR_NotifyProgramName(const std::string &segment_name, const std::string &canonical_name)
+{
+    (void)segment_name;
+    (void)canonical_name;
+}
+
+// The clipboard: DOS64 has none yet.
+
+bool CLIPBOARD_HasText() { return false; }
+
+void CLIPBOARD_CopyText(const std::string &content) { (void)content; }
+
+std::string CLIPBOARD_PasteText() { return {}; }
