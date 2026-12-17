@@ -38,7 +38,6 @@
 
 #include <dos64/dos64.h>
 
-#include <strings.h>
 #include <algorithm>
 #include <cstring>
 #include <utility>
@@ -146,10 +145,10 @@ void VdmMemory::Run()
     const auto dos  = static_cast<SectionProp *>(control->GetSection("dos"));
     const auto dpmi = static_cast<SectionProp *>(control->GetSection("dpmi"));
 
-    if(ems.is_available && dos && strcasecmp(dos->GetString("ems").c_str(), "emm386") == 0)
+    if(ems.is_available && dos && dos64_stricmp(dos->GetString("ems").c_str(), "emm386") == 0)
         memory.flags |= DOS64_VDM_VCPI;
 
-    if(!dpmi || strcasecmp(dpmi->GetString("host").c_str(), "off") != 0) memory.flags |= DOS64_VDM_DPMI_HOST;
+    if(!dpmi || dos64_stricmp(dpmi->GetString("host").c_str(), "off") != 0) memory.flags |= DOS64_VDM_DPMI_HOST;
 
     for(const auto &entry : info.mcb_chain_info) blocks.push_back(block_of(info, entry, false));
 
@@ -186,7 +185,7 @@ void VdmMemory::Run()
 
 bool VDM_MemoryProgram(const std::string &program)
 {
-    if(strcasecmp(program.c_str(), VdmMemoryProgram) != 0) return false;
+    if(dos64_stricmp(program.c_str(), VdmMemoryProgram) != 0) return false;
 
     PROGRAMS_MakeFile("VDMMEM.COM", ProgramCreate<VdmMemory>);
     return true;
