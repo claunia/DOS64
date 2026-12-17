@@ -1558,8 +1558,8 @@ void software_interrupt(uint8_t vector)
 {
     client.context.eip += 2;
 
-    // INT 31h is always the host's.
-    if(vector == 0x31 || is_default(client.vectors[vector]))
+    // A client may hook INT 31h too, as CauseWay does to add its own functions; its handler chains to the host's.
+    if(is_default(client.vectors[vector]))
         default_interrupt(vector);
     else
         interrupt_to(client.vectors[vector]);
