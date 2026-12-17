@@ -26,6 +26,7 @@
 #include "arch/apic.h"
 #include "acpi/acpi.h"
 #include "arch/cpu.h"
+#include "core/kernel.h"
 #include "core/log.h"
 #include "mm/vmm.h"
 
@@ -112,13 +113,19 @@ bool apic_init(uint8_t spurious_vector)
 
     wrmsr(MSR_APIC_BASE, (rdmsr(MSR_APIC_BASE) & ~0xFFFULL) | APIC_BASE_ENABLE |
                              (acpi_info.lapic_address & ~0xFFFULL & 0xFFFFFFFFFFULL));
+    smi_step("the APIC base MSR");
 
     lapic_write(LAPIC_TPR, 0);
+    smi_step("the task priority");
     lapic_write(LAPIC_LVT_LINT0, LAPIC_MASKED);
+    smi_step("masking LINT0");
     lapic_write(LAPIC_LVT_LINT1, LAPIC_MASKED);
+    smi_step("masking LINT1");
     lapic_write(LAPIC_LVT_ERROR, LAPIC_MASKED);
     lapic_write(LAPIC_TIMER_LVT, LAPIC_MASKED);
+    smi_step("masking the error and timer LVTs");
     lapic_write(LAPIC_SPURIOUS, LAPIC_SOFT_ENABLE | spurious_vector);
+    smi_step("enabling the local APIC");
 
     for(uint32_t i = 0; i < acpi_info.ioapic_count; i++)
     {
@@ -147,6 +154,7 @@ bool apic_init(uint8_t spurious_vector)
 
         klog("apic", "I/O APIC %u: interrupts %u to %u", acpi_info.ioapics[i].id, io->gsi_base,
              io->gsi_base + io->inputs - 1);
+        smi_step("masking an I/O APIC");
     }
 
     klog("apic", "local APIC %u, version %x, enabled", lapic_read(LAPIC_ID) >> 24, lapic_read(LAPIC_VERSION) & 0xFF);

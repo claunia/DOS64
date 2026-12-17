@@ -25,6 +25,7 @@
 #include "acpi/acpi.h"
 #include "arch/apic.h"
 #include "arch/pic.h"
+#include "core/kernel.h"
 #include "core/log.h"
 
 static bool use_apic;
@@ -36,6 +37,7 @@ void irq_init(void)
 {
     // Even with the APICs, the PICs must be moved off the exception vectors and masked.
     pic_init(IRQ_ISA_BASE);
+    smi_step("pic_init");
 
     use_apic = apic_init(IRQ_VECTOR_SPURIOUS);
     idt_set_handler(IRQ_VECTOR_SPURIOUS, spurious);

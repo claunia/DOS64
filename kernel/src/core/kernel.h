@@ -32,6 +32,9 @@ extern const dos64_boot_info *boot_info;
 /// Virtual address of physical address 0 in the direct map.
 #define DIRECT_MAP_BASE 0xFFFF800000000000ULL
 
+/** Diagnostics: logs the SMIs received and the AMD FCH's SMI state after start-up step @p step. */
+void smi_step(const char *step);
+
 /** Returns the direct map address of a physical address. */
 static inline void *phys_to_virt(uint64_t physical) { return (void *)(physical + DIRECT_MAP_BASE); }
 

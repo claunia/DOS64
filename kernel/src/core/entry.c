@@ -128,18 +128,19 @@ static void progress(const dos64_boot_info *info, unsigned step)
     }
 }
 
+/// The FCH's SMI registers through an uncached device mapping, once the kernel's own memory management runs.
+static volatile uint8_t *fch_smi;
+static bool              fch_mappable;
+
 /**
- * Diagnostics on AMD processors: logs the FCH's SMI control and SMI status 4 registers after start-up step @p step
- * when they changed. The loader leaves EOS set and no SMI pending; by the time the processors are parked, a real
- * machine had an SMI pending that its firmware never finished. Read through the direct map, which the MTRRs make
- * uncached there.
+ * Diagnostics on AMD processors: waits about 10 ms, so that the firmware's periodic SMIs have time to come, then logs
+ * how many SMIs the processor received so far and the FCH's SMI control and SMI status 4 registers. The loader hands
+ * over with SMIs handled; on a real machine they stop being handled during the kernel's start-up.
  */
-static void smi_step(const char *step)
+void smi_step(const char *step)
 {
-    static bool     amd, checked, zen;
-    static uint32_t last_control, last_status;
-    static uint64_t last_smis;
-    uint32_t        a, b, c, d;
+    static bool amd, checked, zen;
+    uint32_t    a, b, c, d;
 
     if(!checked)
     {
@@ -160,18 +161,23 @@ static void smi_step(const char *step)
 
     if(!amd) return;
 
-    uint32_t control = *(volatile uint32_t *)(DIRECT_MAP_BASE + 0xFED80298);
-    uint32_t status  = *(volatile uint32_t *)(DIRECT_MAP_BASE + 0xFED80290);
+    for(uint64_t start = rdtsc(); rdtsc() - start < 40000000;) cpu_pause();
 
     uint64_t smis = zen ? rdmsr(0xC0010201) & 0xFFFFFFFFFFFFULL : 0;
 
-    if(control == last_control && status == last_status && smis == last_smis) return;
+    if(!fch_smi && fch_mappable) fch_smi = vmm_map_device(0xFED80000, 4096, VMM_WRITE | VMM_UNCACHED);
 
-    klog("smi", "after %s: SMI control %x, status 4 %x, %llu SMIs received", step, control, status,
-         (unsigned long long)smis);
-    last_control = control;
-    last_status  = status;
-    last_smis    = smis;
+    if(!fch_smi)
+    {
+        klog("smi", "after %s: %llu SMIs received", step, (unsigned long long)smis);
+        return;
+    }
+
+    uint32_t control = *(volatile uint32_t *)(fch_smi + 0x298);
+    uint32_t status  = *(volatile uint32_t *)(fch_smi + 0x290);
+
+    klog("smi", "after %s: %llu SMIs received, SMI control %x, status 4 %x", step, (unsigned long long)smis, control,
+         status);
 }
 
 __attribute__((ms_abi)) _Noreturn void kernel_entry(dos64_boot_info *info)
@@ -238,6 +244,7 @@ __attribute__((ms_abi)) _Noreturn void kernel_entry(dos64_boot_info *info)
     pmm_init();
     smi_step("pmm_init");
     vmm_init();
+    fch_mappable = true;
     smi_step("vmm_init");
     framebuffer_map_write_combining();
     smi_step("framebuffer_map_write_combining");
