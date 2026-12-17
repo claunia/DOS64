@@ -20,10 +20,10 @@
  * @file dpmi32.S
  * @brief A 32-bit DPMI client that uses INT 31h's DPMI 0.9 services as extenders do: descriptors made 32-bit, a far
  * jump into 32-bit code, extended memory, a real-mode interrupt simulated, an interrupt hooked and one chained to the
- * host's default, an exception handled, DOS memory; exits with code 42 when every check passed.
+ * host's default, an exception handled, DOS memory, a real-mode callback; exits with code 42 when every check passed.
  *
  * Exit codes: 42 passed; 1 no host; 2 no switch; 4 descriptors; 5 extended memory; 6 simulated interrupt; 7 hooked
- * interrupt; 8 chained interrupt; 9 exception handler; 10 DOS memory.
+ * interrupt; 8 chained interrupt; 9 exception handler; 10 DOS memory; 11 real-mode callback.
  */
 
     .code16
@@ -226,11 +226,56 @@ protected32:
     int $0x31
     jc bad_dos
 
+    // A real-mode callback to callback_procedure, called far from real mode through 0301h.
+    push %ds
+    mov %cs, %ax
+    mov %ax, %ds
+    mov $callback_procedure, %esi
+    mov $callback_call, %edi
+    mov $0x0303, %ax
+    int $0x31
+    pop %ds
+    jc bad_callback
+    mov %cx, callback_segment
+    mov %dx, callback_offset
+    mov %dx, real_call + 42
+    mov %cx, real_call + 44
+    movl $0, real_call + 28
+    movw $0, real_call + 46
+    movw $0, real_call + 48
+    mov $0x0301, %ax
+    xor %bx, %bx
+    xor %cx, %cx
+    mov $real_call, %edi
+    int $0x31
+    jc bad_callback
+    cmpb $1, called
+    jne bad_callback
+    cmpl $0x1234, real_call + 28
+    jne bad_callback
+    mov $0x0304, %ax
+    mov callback_segment, %cx
+    mov callback_offset, %dx
+    int $0x31
+    jc bad_callback
+
     mov $passed, %edx
     mov $0x0900, %ax
     int $0x21
     mov $0x4C2A, %ax
     int $0x21
+
+// Called from real mode with DS:ESI at its stack and ES:EDI at the call structure: returns as RETF would, with
+// EAX 1234h.
+callback_procedure:
+    movb $1, %es:called
+    mov (%esi), %ax
+    mov %ax, %es:42(%edi)
+    mov 2(%esi), %ax
+    mov %ax, %es:44(%edi)
+    addw $4, %es:46(%edi)
+    movl $0x1234, %es:28(%edi)
+    iretl
 
 handler60:
     movb $1, hooked
@@ -264,6 +309,9 @@ bad_exception:
 bad_dos:
     mov $0x4C0A, %ax
     int $0x21
+bad_callback:
+    mov $0x4C0B, %ax
+    int $0x21
 
     .data
 entry:
@@ -284,6 +332,14 @@ hooked:
     .byte 0
 divided:
     .byte 0
+called:
+    .byte 0
+callback_segment:
+    .word 0
+callback_offset:
+    .word 0
+callback_call:
+    .fill 50, 1, 0
 count21:
     .long 0
 old21:
