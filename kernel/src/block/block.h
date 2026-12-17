@@ -167,6 +167,7 @@ struct block_device
     bool          partition_logical;     ///< In an extended partition.
     bool          partition_active;      ///< MBR boot flag.
     uint32_t      partition_number;      ///< 1-based, in table order: primaries 1-4, logicals from 5, GPT entries.
+    uint8_t       foreign;               ///< Drive letters: 0 not checked, 1 FAT, exFAT or empty, 2 another system's.
 
     // Disks only, filled by block_scan_partitions().
     uint8_t  scheme;        ///< A part_scheme: none, MBR or GPT.

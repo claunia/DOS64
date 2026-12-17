@@ -28,6 +28,7 @@
 #include "core/log.h"
 #include "fs/drives.h"
 #include "fs/vfs.h"
+#include "mm/kheap.h"
 
 static drive         drives[DRIVE_COUNT];
 static bool          ready;  ///< drives_init() has run: devices that come later get their letters as they come.
@@ -46,16 +47,45 @@ static bool is_efi_system(const block_device *p)
 }
 
 /**
- * True when the partition gets a letter: FAT and exFAT types, or GPT basic data. An EFI System partition never gets
- * one: it holds the loader, and is the firmware's (D039).
+ * True when a GPT basic data or MBR type 0x07 partition holds a filesystem DOS64 cannot read, such as Windows' NTFS:
+ * those types are shared with FAT and exFAT. Each partition is read once, and logged.
  */
-static bool usable(const block_device *p)
+static bool foreign(block_device *p)
+{
+    if(p->foreign) return p->foreign == 2;
+
+    uint32_t size  = p->sector_size > PART_PROBE_SIZE ? p->sector_size : PART_PROBE_SIZE;
+    uint8_t *start = kmalloc(size);
+
+    p->foreign = 1;
+
+    if(start && p->sector_size && block_read(p, 0, size / p->sector_size, start) == BLOCK_OK)
+    {
+        const char *name = part_foreign_filesystem(start, size);
+
+        if(name)
+        {
+            klog("drives", "%s: %s, no drive letter", p->name, name);
+            p->foreign = 2;
+        }
+    }
+
+    kfree(start);
+    return p->foreign == 2;
+}
+
+/**
+ * True when the partition gets a letter: FAT and exFAT types, or GPT basic data, unless it holds a filesystem DOS64
+ * cannot read. An EFI System partition never gets one: it holds the loader, and is the firmware's (D039).
+ */
+static bool usable(block_device *p)
 {
     if(is_efi_system(p)) return false;
 
-    if(p->partition_type == PART_TYPE_GPT) return !base_memcmp(p->partition_guid, part_guid_basic_data, 16);
+    if(p->partition_type == PART_TYPE_GPT)
+        return !base_memcmp(p->partition_guid, part_guid_basic_data, 16) && !foreign(p);
 
-    return part_type_is_dos(p->partition_type);
+    return part_type_is_dos(p->partition_type) && (p->partition_type != 0x07 || !foreign(p));
 }
 
 static bool assigned(const block_device *device)
