@@ -451,7 +451,7 @@ fully usable.
       drawn again afterwards (D090)
 - [x] Keyboard and mouse backends: raw key events (D089) and the console's mouse
 - [x] Timer and pacing backend: DOSBox paces itself on the C++ clocks, which now count microseconds
-- [ ] Null audio backend (a real one comes in M16)
+- [x] Null audio backend (a real one comes in M16): DOSBox's nosound mixer, set in VDM.INI
 - [ ] DOS64 drive class: every drive letter mapped to the native file API, with long names through INT 21h AX=71xxh
 - [ ] Pass through the environment, current directory, command line and return code
 - [ ] `EXEC` starts `\DOS64\VDM\VDM.EXE` for 16-bit programs, so they run without user interaction
