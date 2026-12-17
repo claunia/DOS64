@@ -1,0 +1,49 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+
+This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
+Licensed under the GNU General Public License, version 3 or later; see <https://www.gnu.org/licenses/>.
+
+DOS64 programs use the Microsoft x64 calling convention, as UEFI does, without being Windows. The dynamic core's
+x64 code generator chose the System V convention unless _WIN64 was defined: the code it generated called DOSBox's
+functions with their arguments in the wrong registers and lost RSI and RDI, which they keep, and the VDM crashed as
+soon as a program switched the emulated CPU to protected mode, where the auto core picks the dynamic one. On DOS64
+it uses the Win64 convention.
+
+--- a/src/cpu/core_dyn_x86/risc_x64.h
++++ b/src/cpu/core_dyn_x86/risc_x64.h
+@@ -1,7 +1,7 @@
+ // SPDX-FileCopyrightText:  2002-2021 The DOSBox Team
+ // SPDX-License-Identifier: GPL-2.0-or-later
+ 
+-#if defined(_WIN64)
++#if defined(_WIN64) || defined(__DOS64__)
+ enum {
+ 	X64_REG_RBX,
+ 	X64_REG_RDX,
+@@ -300,7 +300,7 @@
+ 	opcode(12).Emit8Reg(0x50); // push r12
+ 	opcode(3).Emit8Reg(0x50);  // push rbx
+ 	opcode(0).setea(5,-1,0,offsetof(CPU_Regs,flags)).Emit8(0x8B); // mov eax, [reg_flags(rbp)]
+-#if defined(_WIN64)
++#if defined(_WIN64) || defined(__DOS64__)
+ 	opcode(7).Emit8Reg(0x50);  // push rdi
+ 	opcode(6).Emit8Reg(0x50);  // push rsi
+ #endif
+@@ -323,7 +323,7 @@
+ 	opcode(1).setea(5,-1,0,offsetof(CPU_Regs,flags)).Emit8(0x31); // xor reg_flags, ecx
+ 
+ 	opcode(4).set64().setea(4,-1,0,CALLSTACK).Emit8(0x8B); // mov rsp, [rsp+8/40]
+-#if defined(_WIN64)
++#if defined(_WIN64) || defined(__DOS64__)
+ 	opcode(6).Emit8Reg(0x58);  // pop rsi
+ 	opcode(7).Emit8Reg(0x58);  // pop rdi
+ #endif
+@@ -1036,7 +1036,7 @@
+ 	x64gen.regs[X64_REG_RAX]->Clear();
+ 	x64gen.regs[X64_REG_RCX]->Clear();
+ 	x64gen.regs[X64_REG_RDX]->Clear();
+-#if !defined(_WIN64)
++#if !defined(_WIN64) && !defined(__DOS64__)
+ 	x64gen.regs[X64_REG_RSI]->Clear();
+ 	x64gen.regs[X64_REG_RDI]->Clear();
+ #endif
