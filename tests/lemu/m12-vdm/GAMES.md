@@ -41,9 +41,9 @@ published results.
 ## Steps
 
 1. Start the VM with LEMU's QEMU (`LEMU_QEMU`, docs/TESTING.md): `tests/lemu/vms/run-vm.sh software -S &`, `vm-wait`
-   until `dos64-software` is up, `vm-power resume`, and `serial-expect` `\[config\] shell:`, then `wait-screen`
-   `stable` for the prompt. The start-up log shows `[drives] D: hd1p1` for the games' disk. LEMU's QEMU runs without
-   KVM, so the games run slower than on a real machine: allow a minute for each wait.
+   until `dos64-software` is up, `vm-power resume`, and `serial-expect` `DOS64: shell ready`. The start-up log shows
+   `[drives] D: hd1p1` for the games' disk. LEMU's QEMU runs without KVM, so the games run slower than on a real
+   machine: allow a minute for each wait.
 2. **Monkey Island** (skip it if the disk has no `D:\MONKEY`):
    1. `type-text` `D:\n`, `CD \MONKEY\n` and `MONKEY\n`. The screen turns to the Lucasfilm Games logo, then to the
       title screen, "The Secret of Monkey Island".

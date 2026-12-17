@@ -23,8 +23,8 @@ without KVM: the VDM takes several seconds to start a program, so give each wait
 
 ## Steps
 
-1. Start the VM: `tests/lemu/vms/run-vm.sh disk -S &`, `vm-wait` until `dos64-disk` is up, `vm-power resume`,
-   `serial-expect` `\[config\] shell:`, and `wait-screen` `stable` for the prompt.
+1. Start the VM: `tests/lemu/vms/run-vm.sh disk -S &`, `vm-wait` until `dos64-disk` is up, `vm-power resume`, and
+   `serial-expect` `DOS64: shell ready`.
 2. **Turbo C's integrated environment.**
    1. `type-text` `CD \DEMOS\TC\n` and `TC HELLO.C\n`: the blue editor fills the screen with HELLO.C. The screen dump
       shows `File   Edit   Run   Compile   Project   Options   Debug   Break/watch` on its first row and
