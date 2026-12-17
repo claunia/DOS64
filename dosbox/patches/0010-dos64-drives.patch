@@ -1,0 +1,62 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+
+This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
+Licensed under the GNU General Public License, version 3 or later; see <https://www.gnu.org/licenses/>.
+
+DOS64's drives are the VDM's, under the same letters (the VDM's drive.cpp), so a program or batch file given on the
+command line runs from where it is, by the path it was given, on DOS64's current drive, rather than from its
+directory mounted again as drive C:. The VDM's frontend gives the command that selects that drive.
+
+--- a/src/shell/autoexec.cpp
++++ b/src/shell/autoexec.cpp
+@@ -30,6 +30,12 @@
+ // Constants
+ // ***************************************************************************
+ 
++#if defined(__DOS64__)
++// The command that makes DOS64's current drive the VDM's, as "C:"; given by
++// the VDM's frontend.
++std::string VDM_CurrentDriveCommand();
++#endif
++
+ static const std::string AutoexecFileName = "AUTOEXEC.BAT";
+ static const std::string CmdBoot          = "@Z:\\BOOT.COM ";
+ static const std::string CmdConfig        = "@Z:\\CONFIG.COM ";
+@@ -371,10 +377,19 @@
+ 
+ 		// Check if argument is a batch file
+ 		if (extension_ucase == "BAT") {
++#if defined(__DOS64__)
++			// DOS64's drives are the VDM's: the batch file runs
++			// from where it is, in DOS64's current directory.
++			AddLine(Placement::CommandsAfterAutoexecSection,
++			        VDM_CurrentDriveCommand());
++			AddLine(Placement::CommandsAfterAutoexecSection,
++			        CmdCall + argument);
++#else
+ 			ReMountDirAsDriveC(path.parent_path().string());
+ 			// BATch files are called else exit will not work
+ 			AddLine(Placement::CommandsAfterAutoexecSection,
+ 			        CmdCall + path.filename().string());
++#endif
+ 			has_dir_or_command = true;
+ 			break;
+ 		}
+@@ -398,9 +413,17 @@
+ 		}
+ 
+ 		// Consider argument as executable
++#if defined(__DOS64__)
++		// DOS64's drives are the VDM's: the program runs from where it
++		// is, in DOS64's current directory.
++		AddLine(Placement::CommandsAfterAutoexecSection,
++		        VDM_CurrentDriveCommand());
++		AddLine(Placement::CommandsAfterAutoexecSection, argument);
++#else
+ 		ReMountDirAsDriveC(path.parent_path().string());
+ 		AddLine(Placement::CommandsAfterAutoexecSection,
+ 		        path.filename().string());
++#endif
+ 		has_dir_or_command = true;
+ 		break;
+ 	}

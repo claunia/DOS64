@@ -1,0 +1,501 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * This file is part of DOS64.
+ * Copyright (c) 2026 Natalia Portillo.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+/**
+ * @file drive.cpp
+ * @brief DOS64's drives under the same letters in the VDM.
+ *
+ * A DOSBox drive class that does everything through DOS64's file API rather than the C library's view of a host
+ * directory: names are DOS64's own, so a short name a DOS program sees is the one the file system stores, and
+ * attributes, times, labels and free space are the file system's. DOSBox gives the drive paths relative to its root
+ * in 8.3 names, which DOS64 takes as they are.
+ */
+
+#include "drive.h"
+
+#include "dos/dos.h"
+#include "dos/dos_system.h"
+#include "hardware/memory.h"
+#include "misc/cross.h"
+
+#include <dos64/dos64.h>
+
+#include <array>
+#include <cstring>
+#include <memory>
+#include <string>
+
+namespace
+{
+
+/** DOS64's error as DOSBox's DOS error; returns false for the caller to pass on. */
+bool fail(int64_t result)
+{
+    DOS_SetError(static_cast<uint16_t>(-result));
+    return false;
+}
+
+uint16_t packed_date(const dos64_time &t)
+{ return t.year < 1980 ? 0x21 : static_cast<uint16_t>((t.year - 1980) << 9 | t.month << 5 | t.day); }
+
+uint16_t packed_time(const dos64_time &t) { return static_cast<uint16_t>(t.hour << 11 | t.minute << 5 | t.second / 2); }
+
+dos64_time unpacked(uint16_t date, uint16_t time)
+{
+    dos64_time t = {};
+
+    t.year   = static_cast<uint16_t>(1980 + (date >> 9));
+    t.month  = static_cast<uint8_t>(date >> 5 & 15);
+    t.day    = static_cast<uint8_t>(date & 31);
+    t.hour   = static_cast<uint8_t>(time >> 11);
+    t.minute = static_cast<uint8_t>(time >> 5 & 63);
+    t.second = static_cast<uint8_t>((time & 31) * 2);
+    return t;
+}
+
+class Dos64File final : public DOS_File
+{
+public:
+    Dos64File(const char *dos_name, int64_t handle_, uint8_t open_flags, const dos64_file_info &info) : handle(handle_)
+    {
+        SetName(dos_name);
+        flags = open_flags;
+        date  = packed_date(info.modified);
+        time  = packed_time(info.modified);
+        attr  = info.attributes;
+    }
+
+    bool Read(uint8_t *data, uint16_t *size) override
+    {
+        if((flags & 0xF) == OPEN_WRITE)
+        {
+            DOS_SetError(DOSERR_ACCESS_DENIED);
+            return false;
+        }
+
+        int64_t result = dos64_syscall(DOS64_SYS_READ, static_cast<uint64_t>(handle), reinterpret_cast<uint64_t>(data),
+                                       *size, 0, 0, 0);
+
+        if(result < 0) return fail(result);
+
+        *size = static_cast<uint16_t>(result);
+        return true;
+    }
+
+    bool Write(uint8_t *data, uint16_t *size) override
+    {
+        if((flags & 0xF) == OPEN_READ || (flags & 0xF) == OPEN_READ_NO_MOD)
+        {
+            DOS_SetError(DOSERR_ACCESS_DENIED);
+            return false;
+        }
+
+        // Writing nothing sets the file's size to the position, as on DOS.
+        int64_t result = *size ? dos64_syscall(DOS64_SYS_WRITE, static_cast<uint64_t>(handle),
+                                               reinterpret_cast<uint64_t>(data), *size, 0, 0, 0)
+                               : dos64_syscall(DOS64_SYS_TRUNCATE, static_cast<uint64_t>(handle), 0, 0, 0, 0, 0);
+
+        if(result < 0) return fail(result);
+
+        if(*size) *size = static_cast<uint16_t>(result);
+        return true;
+    }
+
+    bool Seek(uint32_t *position, uint32_t type) override
+    {
+        // DOS offsets are 32-bit and wrap, a negative one from the current place or the end included.
+        int64_t offset = type == DOS_SEEK_SET ? static_cast<int64_t>(*position)
+                                              : static_cast<int64_t>(static_cast<int32_t>(*position));
+        int64_t result =
+            dos64_syscall(DOS64_SYS_SEEK, static_cast<uint64_t>(handle), static_cast<uint64_t>(offset), type, 0, 0, 0);
+
+        if(result < 0) return fail(result);
+
+        *position = static_cast<uint32_t>(result);
+        return true;
+    }
+
+    void Close() override
+    {
+        if(flush_time_on_close != FlushTimeOnClose::NoUpdate)
+        {
+            dos64_time modified = flush_time_on_close == FlushTimeOnClose::ManuallySet
+                                      ? unpacked(date, time)
+                                      : unpacked(DOS_GetBiosDatePacked(), DOS_GetBiosTimePacked());
+
+            dos64_syscall(DOS64_SYS_SET_FILE_TIMES, static_cast<uint64_t>(handle), 0,
+                          reinterpret_cast<uint64_t>(&modified), 0, 0, 0);
+            flush_time_on_close = FlushTimeOnClose::NoUpdate;
+        }
+
+        // Only the last reference closes the file.
+        if(refCtr == 1 && handle >= 0)
+        {
+            dos64_syscall(DOS64_SYS_CLOSE, static_cast<uint64_t>(handle), 0, 0, 0, 0, 0);
+            handle = -1;
+        }
+    }
+
+    uint16_t GetInformation() override { return 0; }
+
+    bool IsOnReadOnlyMedium() const override { return false; }
+
+private:
+    int64_t handle;
+};
+
+/// Searches in progress: DOS programs may leave one unfinished, so the oldest is ended when the slots run out.
+constexpr size_t SEARCHES = 64;
+
+struct Search
+{
+    int64_t  handle = -1;
+    uint16_t id     = 0;
+};
+
+std::array<Search, SEARCHES> searches;
+uint16_t                     next_id = 1;
+
+class Dos64Drive final : public DOS_Drive
+{
+public:
+    explicit Dos64Drive(char letter_, const dos64_drive_info &drive_info) : letter(letter_), drive(drive_info)
+    {
+        type = drive.kind == DOS64_DRIVE_CDROM ? DosDriveType::Cdrom : DosDriveType::Local;
+        std::snprintf(info, sizeof(info), "DOS64 %c:", letter);
+    }
+
+    std::unique_ptr<DOS_File> FileOpen(const char *name, uint8_t open_flags) override
+    {
+        uint64_t access = (open_flags & 0xF) == OPEN_WRITE       ? DOS64_OPEN_WRITE
+                          : (open_flags & 0xF) == OPEN_READWRITE ? DOS64_OPEN_READ_WRITE
+                                                                 : DOS64_OPEN_READ;
+
+        return open(name, dos64_syscall(DOS64_SYS_OPEN, path(name), access, 0, 0, 0, 0), open_flags);
+    }
+
+    std::unique_ptr<DOS_File> FileCreate(const char *name, FatAttributeFlags attributes) override
+    {
+        return open(name, dos64_syscall(DOS64_SYS_CREATE, path(name), attributes._data & 0x27, 0, 0, 0, 0),
+                    OPEN_READWRITE);
+    }
+
+    bool FileUnlink(const char *name) override { return call(DOS64_SYS_DELETE, name); }
+
+    bool RemoveDir(const char *dir) override { return call(DOS64_SYS_RMDIR, dir); }
+
+    bool MakeDir(const char *dir) override { return call(DOS64_SYS_MKDIR, dir); }
+
+    bool TestDir(const char *dir) override
+    {
+        if(!*dir) return true;
+
+        int64_t attributes = dos64_syscall(DOS64_SYS_GET_ATTRIBUTES, path(dir), 0, 0, 0, 0, 0);
+
+        return attributes >= 0 && (attributes & DOS64_ATTR_DIRECTORY);
+    }
+
+    bool FindFirst(const char *dir, DOS_DTA &dta, bool fcb_findfirst) override
+    {
+        FatAttributeFlags search_attr = {};
+        char              pattern[DOS_NAMELENGTH_ASCII];
+
+        dta.GetSearchParams(search_attr, pattern);
+
+        // The volume label, alone or with the files of the root directory.
+        if(search_attr == FatAttributeFlags::Volume || (search_attr.volume && !*dir && !fcb_findfirst))
+        {
+            const char *label = GetLabel();
+
+            if(*label && wild_file_cmp(label, pattern))
+            {
+                dta.SetResult(label, 0, 0, 0, FatAttributeFlags::Volume);
+                return true;
+            }
+
+            if(search_attr == FatAttributeFlags::Volume)
+            {
+                DOS_SetError(DOSERR_NO_MORE_FILES);
+                return false;
+            }
+        }
+
+        Search &slot = searches[next_id % SEARCHES];
+
+        if(slot.handle >= 0) dos64_syscall(DOS64_SYS_FIND_CLOSE, static_cast<uint64_t>(slot.handle), 0, 0, 0, 0, 0);
+
+        std::string all = full(dir);
+
+        if(all.back() != '\\') all += '\\';
+        all += "*.*";
+
+        slot.handle = dos64_syscall(DOS64_SYS_FIND_FIRST, reinterpret_cast<uint64_t>(all.c_str()),
+                                    DOS64_ATTR_HIDDEN | DOS64_ATTR_SYSTEM | DOS64_ATTR_DIRECTORY,
+                                    reinterpret_cast<uint64_t>(&found), 0, 0, 0);
+        slot.id     = next_id++;
+
+        if(!next_id) next_id = 1;
+
+        if(slot.handle < 0)
+        {
+            bool none = slot.handle == -DOS64_E_FILE_NOT_FOUND || slot.handle == -DOS64_E_NO_MORE_FILES;
+
+            slot.handle = -1;
+            DOS_SetError(none ? DOSERR_NO_MORE_FILES : DOSERR_PATH_NOT_FOUND);
+            return false;
+        }
+
+        dta.SetDirID(slot.id);
+        return match(dta, slot, true);
+    }
+
+    bool FindNext(DOS_DTA &dta) override
+    {
+        Search &slot = searches[dta.GetDirID() % SEARCHES];
+
+        if(slot.id != dta.GetDirID() || slot.handle < 0)
+        {
+            DOS_SetError(DOSERR_NO_MORE_FILES);
+            return false;
+        }
+
+        return match(dta, slot, false);
+    }
+
+    bool GetFileAttr(const char *name, FatAttributeFlags *attributes) override
+    {
+        int64_t result = dos64_syscall(DOS64_SYS_GET_ATTRIBUTES, path(name), 0, 0, 0, 0, 0);
+
+        if(result < 0) return fail(result);
+
+        *attributes = static_cast<uint8_t>(result);
+        return true;
+    }
+
+    bool SetFileAttr(const char *name, const FatAttributeFlags attributes) override
+    {
+        int64_t result = dos64_syscall(DOS64_SYS_SET_ATTRIBUTES, path(name), attributes._data & 0x27, 0, 0, 0, 0);
+
+        return result < 0 ? fail(result) : true;
+    }
+
+    bool Rename(const char *old_name, const char *new_name) override
+    {
+        std::string old_path = full(old_name), new_path = full(new_name);
+        int64_t     result = dos64_syscall(DOS64_SYS_RENAME, reinterpret_cast<uint64_t>(old_path.c_str()),
+                                           reinterpret_cast<uint64_t>(new_path.c_str()), 0, 0, 0, 0);
+
+        return result < 0 ? fail(result) : true;
+    }
+
+    bool AllocationInfo(uint16_t *bytes_sector, uint8_t *sectors_cluster, uint16_t *total_clusters,
+                        uint16_t *free_clusters) override
+    {
+        dos64_drive_info now = {};
+
+        if(dos64_syscall(DOS64_SYS_DRIVE_INFO, static_cast<uint64_t>(letter - 'A' + 1),
+                         reinterpret_cast<uint64_t>(&now), 0, 0, 0, 0) < 0)
+            now = drive;
+
+        // As MS-DOS 7 does for drives over 2 GB: the sizes are scaled to fit in 16 bits, and capped.
+        uint64_t sector_count = now.cluster_size / 512 ? now.cluster_size / 512 : 1;
+        uint64_t total = now.clusters, free = now.free_clusters;
+
+        while(total > 0xFFFF && sector_count < 128)
+        {
+            sector_count *= 2;
+            total /= 2;
+            free /= 2;
+        }
+
+        *bytes_sector    = 512;
+        *sectors_cluster = static_cast<uint8_t>(sector_count);
+        *total_clusters  = static_cast<uint16_t>(total > 0xFFFF ? 0xFFFF : total);
+        *free_clusters   = static_cast<uint16_t>(free > 0xFFFF ? 0xFFFF : free);
+        return true;
+    }
+
+    bool FileExists(const char *name) override
+    {
+        int64_t attributes = dos64_syscall(DOS64_SYS_GET_ATTRIBUTES, path(name), 0, 0, 0, 0, 0);
+
+        return attributes >= 0 && !(attributes & DOS64_ATTR_DIRECTORY);
+    }
+
+    uint8_t GetMediaByte() override { return drive.kind == DOS64_DRIVE_FLOPPY ? 0xF0 : 0xF8; }
+
+    void EmptyCache() override {}
+
+    bool IsReadOnly() const override { return drive.kind == DOS64_DRIVE_CDROM; }
+
+    bool IsRemote() override { return drive.kind == DOS64_DRIVE_CDROM; }
+
+    bool IsRemovable() override { return drive.kind == DOS64_DRIVE_FLOPPY || drive.kind == DOS64_DRIVE_CDROM; }
+
+    Bits UnMount() override { return 0; }
+
+    const char *GetLabel() override
+    {
+        dos64_drive_info now = {};
+
+        if(dos64_syscall(DOS64_SYS_DRIVE_INFO, static_cast<uint64_t>(letter - 'A' + 1),
+                         reinterpret_cast<uint64_t>(&now), 0, 0, 0, 0) >= 0)
+            std::memcpy(drive.label, now.label, sizeof(drive.label));
+
+        // DOS labels are 11 characters, with a dot after the eighth as DOSBox keeps them.
+        std::string name = drive.label;
+
+        if(name.size() > 8) name = name.substr(0, 8) + "." + name.substr(8, 3);
+
+        std::snprintf(label, sizeof(label), "%s", name.c_str());
+        return label;
+    }
+
+private:
+    /** The DOS64 path of a path relative to the drive's root. */
+    std::string full(const char *relative) const
+    {
+        std::string out = {letter, ':', '\\'};
+
+        out += relative;
+        return out;
+    }
+
+    /** The same, kept until the next call, as a syscall argument. */
+    uint64_t path(const char *relative)
+    {
+        scratch = full(relative);
+        return reinterpret_cast<uint64_t>(scratch.c_str());
+    }
+
+    bool call(uint64_t number, const char *name)
+    {
+        int64_t result = dos64_syscall(number, path(name), 0, 0, 0, 0, 0);
+
+        return result < 0 ? fail(result) : true;
+    }
+
+    std::unique_ptr<DOS_File> open(const char *name, int64_t handle, uint8_t open_flags)
+    {
+        if(handle < 0)
+        {
+            fail(handle);
+            return nullptr;
+        }
+
+        dos64_file_info file_info = {};
+
+        dos64_syscall(DOS64_SYS_FILE_INFO, static_cast<uint64_t>(handle), reinterpret_cast<uint64_t>(&file_info), 0, 0,
+                      0, 0);
+
+        auto file = std::make_unique<Dos64File>(name, handle, open_flags, file_info);
+
+        file->SetDrive(static_cast<uint8_t>(letter - 'A'));
+        return file;
+    }
+
+    /** Gives the DTA the next entry that matches its pattern and attributes. */
+    bool match(DOS_DTA &dta, Search &slot, bool have_entry)
+    {
+        FatAttributeFlags search_attr = {};
+        char              pattern[DOS_NAMELENGTH_ASCII];
+
+        dta.GetSearchParams(search_attr, pattern);
+
+        for(;;)
+        {
+            if(!have_entry && dos64_syscall(DOS64_SYS_FIND_NEXT, static_cast<uint64_t>(slot.handle),
+                                            reinterpret_cast<uint64_t>(&found), 0, 0, 0, 0) < 0)
+            {
+                dos64_syscall(DOS64_SYS_FIND_CLOSE, static_cast<uint64_t>(slot.handle), 0, 0, 0, 0, 0);
+                slot.handle = -1;
+                DOS_SetError(DOSERR_NO_MORE_FILES);
+                return false;
+            }
+
+            have_entry = false;
+
+            // DOS programs see the short name; a long name without one is left out.
+            const char *name = *found.short_name ? found.short_name : found.name;
+
+            if(std::strlen(name) >= DOS_NAMELENGTH_ASCII || !wild_file_cmp(name, pattern)) continue;
+
+            const uint8_t attributes = found.info.attributes;
+
+            if(((attributes & DOS64_ATTR_DIRECTORY) && !search_attr.directory) ||
+               ((attributes & DOS64_ATTR_HIDDEN) && !search_attr.hidden) ||
+               ((attributes & DOS64_ATTR_SYSTEM) && !search_attr.system))
+                continue;
+
+            dta.SetResult(name, static_cast<uint32_t>(found.info.size), packed_date(found.info.modified),
+                          packed_time(found.info.modified), attributes);
+            return true;
+        }
+    }
+
+    char             letter;
+    dos64_drive_info drive;
+    std::string      scratch;
+    dos64_find_data  found     = {};
+    char             label[16] = {};
+};
+
+}  // namespace
+
+std::string VDM_CurrentDriveCommand()
+{
+    const int64_t drive = dos64_syscall(DOS64_SYS_GET_DRIVE, 0, 0, 0, 0, 0, 0);
+
+    return {static_cast<char>('A' + (drive >= 0 && drive < 25 ? drive : 2)), ':'};
+}
+
+/** A drive's current directory as DOSBox keeps it: 8.3 names, without the drive and the first backslash. */
+static void follow_directory(DOS_Drive &drive, char letter)
+{
+    char long_path[DOS_PATHLENGTH * 4], short_path[DOS_PATHLENGTH * 2];
+
+    if(dos64_syscall(DOS64_SYS_GETCWD, static_cast<uint64_t>(letter - 'A' + 1), reinterpret_cast<uint64_t>(long_path),
+                     sizeof(long_path), 0, 0, 0) < 0 ||
+       dos64_syscall(DOS64_SYS_SHORT_NAME, reinterpret_cast<uint64_t>(long_path),
+                     reinterpret_cast<uint64_t>(short_path), sizeof(short_path), 0, 0, 0) < 0 ||
+       std::strlen(short_path) < 3 || std::strlen(short_path) - 3 >= DOS_PATHLENGTH)
+        return;
+
+    drive.SetDir(short_path + 3);
+}
+
+void VDM_MountDrives()
+{
+    for(char letter = 'A'; letter < 'Z'; letter++)
+    {
+        const auto       index = static_cast<uint8_t>(letter - 'A');
+        dos64_drive_info info  = {};
+        int64_t          result =
+            dos64_syscall(DOS64_SYS_DRIVE_INFO, index + 1ULL, reinterpret_cast<uint64_t>(&info), 0, 0, 0, 0);
+
+        // A drive without its medium is still there.
+        if(result < 0 && result != -DOS64_E_NOT_READY) continue;
+
+        if(result < 0) info.kind = letter < 'C' ? DOS64_DRIVE_FLOPPY : DOS64_DRIVE_CDROM;
+
+        Drives.at(index) = std::make_shared<Dos64Drive>(letter, info);
+
+        if(result >= 0) follow_directory(*Drives.at(index), letter);
+        mem_writeb(RealToPhysical(dos.tables.mediaid) + index * 9, Drives.at(index)->GetMediaByte());
+    }
+}

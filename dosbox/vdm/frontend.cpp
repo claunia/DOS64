@@ -25,6 +25,7 @@
  */
 
 #include "config/config.h"
+#include "drive.h"
 #include "gui/clipboard.h"
 #include "gui/common.h"
 #include "gui/mapper.h"
@@ -58,6 +59,7 @@ void GFX_InitSdl() {}
 
 void GFX_InitAndStartGui()
 {
+    VDM_MountDrives();
     VDM_TextStart();
     VDM_InputStart();
 }

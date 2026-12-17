@@ -375,8 +375,8 @@ program built from DOSBox Staging.
   - Audio goes to the DOS64 audio API, or to null until audio exists.
   - Timing uses the DOS64 timer.
 - **Drives:** each DOS64 drive appears in the VDM under the same letter, through a DOSBox drive class that calls the
-  DOS64 file API. Current directories, the environment, the command line and the return code pass through both ways.
-  The user never sees DOSBox's own shell or `MOUNT` commands.
+  DOS64 file API (D091). Current directories, the environment, the command line and the return code pass through
+  both ways. The user never sees DOSBox's own shell or `MOUNT` commands.
 - **Launch:** the kernel's `EXEC` starts `\DOS64\VDM\VDM.EXE` with the program, so to the user the program simply
   runs. A text-mode program shares the console's screen as it is, with no mode change and nothing cleared (D086).
 - **Configuration:** the machine type, memory, CPU cycles and sound cards are set in `\DOS64\VDM\VDM.INI`, with
@@ -1722,3 +1722,13 @@ buffer of BIOS key words cannot give. A program puts the keyboard in raw mode (`
   again, the console takes that mode (40 or 80 columns, 25, 43 or 50 rows) and is drawn whole.
 - **End:** a program that ends in a graphics mode leaves the console the text it showed before, rather than a picture
   the shell cannot write on.
+
+### D091: The VDM's drives call DOS64's file API, not the C library
+
+2026-12-17. DOSBox's local drive could have mounted each DOS64 drive through the C library, but it makes up its own
+short names for long ones and keeps attributes in a cache of its own. The VDM's drive class calls DOS64's file API
+instead, so a DOS program sees the short names the file system stores, the same ones native programs and the shell
+see, and the file system's attributes, times, label and free space. Every DOS64 drive but Z: is mounted under its
+letter with DOS64's current directory, and DOSBox mounts nothing of its own (`automount = off`). A program given on
+VDM.EXE's command line runs by that path on DOS64's current drive, rather than from its directory remounted as C:
+(DOSBox patch 0010). Searches left unfinished by a program are ended when 64 newer ones need their slots.
