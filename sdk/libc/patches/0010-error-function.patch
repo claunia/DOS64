@@ -1,0 +1,75 @@
+SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+
+This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
+Licensed under the Apache License, Version 2.0 with LLVM Exceptions; see <https://llvm.org/LICENSE.txt>.
+
+The double erf and erfc, which LLVM libc does not have yet: <math.h> declares them, and the generic math directory
+builds DOS64's (src/math/generic, in the overlay), from W. J. Cody's rational Chebyshev approximations. Applies after
+0007, which changes the same files.
+
+--- a/include/math.yaml
++++ b/include/math.yaml
+@@ -445,6 +445,18 @@
+     arguments:
+       - type: long double
+       - type: long double
++  - name: erf
++    standards:
++      - stdc
++    return_type: double
++    arguments:
++      - type: double
++  - name: erfc
++    standards:
++      - stdc
++    return_type: double
++    arguments:
++      - type: double
+   - name: erff
+     standards:
+       - stdc
+--- a/src/math/CMakeLists.txt
++++ b/src/math/CMakeLists.txt
+@@ -143,6 +143,7 @@
+ add_math_entrypoint_object(dsubf128)
+ 
+ add_math_entrypoint_object(erf)
++add_math_entrypoint_object(erfc)
+ add_math_entrypoint_object(erff)
+ add_math_entrypoint_object(erff16)
+ 
+--- a/src/math/generic/CMakeLists.txt
++++ b/src/math/generic/CMakeLists.txt
+@@ -1178,6 +1178,32 @@
+ )
+ 
+ add_entrypoint_object(
++  erf
++  SRCS
++    erf.cpp
++  HDRS
++    ../erf.h
++    calerf.h
++  DEPENDS
++    libc.src.__support.FPUtil.basic_operations
++    libc.src.__support.FPUtil.nearest_integer_operations
++    libc.src.__support.math.exp
++)
++
++add_entrypoint_object(
++  erfc
++  SRCS
++    erfc.cpp
++  HDRS
++    ../erfc.h
++    calerf.h
++  DEPENDS
++    libc.src.__support.FPUtil.basic_operations
++    libc.src.__support.FPUtil.nearest_integer_operations
++    libc.src.__support.math.exp
++)
++
++add_entrypoint_object(
+   erff
+   SRCS
+     erff.cpp
