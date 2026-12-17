@@ -436,7 +436,7 @@ fully usable.
 - [x] SDK: libc++ `<filesystem>` and `<fstream>`, with the POSIX functions they need
 - [x] SDK: the other POSIX functions DOSBox uses (`setenv`, `glob`, `dlopen` that fails, `mprotect`, clearing the
       instruction cache)
-- [ ] The libraries DOSBox needs, built with the SDK: iir1 and speexdsp (D085)
+- [x] The libraries DOSBox needs, built with the SDK: iir1 and speexdsp (D085)
 - [ ] Headless DOSBox build against the DOS64 SDK, with SDL removed
 - [ ] Video backend: render to the framebuffer, with scaling and aspect correction
 - [ ] Keyboard and mouse backends
