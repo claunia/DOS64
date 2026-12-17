@@ -32,9 +32,11 @@
 #include "core/kernel.h"
 #include "core/log.h"
 #include "core/syscall.h"
+#include "fs/drives.h"
 #include "fs/vfs.h"
 #include "mm/kheap.h"
 #include "mm/pmm.h"
+#include "proc/dirs.h"
 #include "proc/exec.h"
 #include "proc/modules.h"
 #include "proc/process.h"
@@ -142,6 +144,44 @@ int64_t exec_read_file(const char *path, uint64_t owner, uint64_t *region, size_
     return 0;
 }
 
+/**
+ * Loads the VDM to run a 16-bit DOS program, or until the DPMI host (M13) a DOS-extended one: \DOS64\VDM\VDM.EXE on
+ * the boot drive, with the program's short path and its command line after it, as DOSBox takes them.
+ */
+static int64_t load_in_vdm(const char *canonical, const char *command_line, const char *environment, exec_program *out)
+{
+    char    vdm[32], program[PATH_MAX_BYTES];
+    int     boot   = drives_boot();
+    int64_t status = dirs_true_path(canonical, true, program, sizeof(program));
+
+    if(status < 0) return status;
+
+    base_strlcpy(vdm, "C:\\DOS64\\VDM\\VDM.EXE", sizeof(vdm));
+
+    if(boot >= 0) vdm[0] = (char)('A' + boot);
+
+    size_t size = 1 + base_strlen(program) + 1 + base_strlen(command_line) + 1;
+    char  *line = kmalloc(size);
+
+    if(!line) return SYSCALL_ERROR(DOS64_E_NO_MEMORY);
+
+    // A DOS program's command tail starts with the space that ended its name, as COMMAND.COM gave it.
+    base_strlcpy(line, " ", size);
+    base_strlcat(line, program, size);
+
+    if(*command_line && *command_line != ' ' && *command_line != '\t') base_strlcat(line, " ", size);
+
+    base_strlcat(line, command_line, size);
+
+    status = exec_load(vdm, line, environment, out);
+    kfree(line);
+
+    // Without the VDM the program cannot run, as before there was one.
+    return status == SYSCALL_ERROR(DOS64_E_FILE_NOT_FOUND) || status == SYSCALL_ERROR(DOS64_E_PATH_NOT_FOUND)
+               ? SYSCALL_ERROR(DOS64_E_NOT_A_PROGRAM)
+               : status;
+}
+
 int64_t exec_load(const char *path, const char *command_line, const char *environment, exec_program *out)
 {
     char     canonical[PATH_MAX_BYTES];
@@ -169,14 +209,15 @@ int64_t exec_load(const char *path, const char *command_line, const char *enviro
 
     if(status == 0)
     {
-        switch(exec_detect((const uint8_t *)file, size, canonical))
+        exec_type type = exec_detect((const uint8_t *)file, size, canonical);
+
+        switch(type)
         {
             case EXEC_NATIVE:
                 status = modules_load_program(child, (const uint8_t *)file, size, &entry, &stack_bytes);
                 break;
             case EXEC_DPMI:
             case EXEC_DOS16:
-                status = SYSCALL_ERROR(DOS64_E_NOT_A_PROGRAM);  // Until the VDM and the DPMI host (M12, M13).
                 break;
             default:
                 status = SYSCALL_ERROR(DOS64_E_BAD_FORMAT);
@@ -184,6 +225,13 @@ int64_t exec_load(const char *path, const char *command_line, const char *enviro
         }
 
         umem_free(file);
+
+        // DOS programs run in the VDM, which is started in their place.
+        if(type == EXEC_DOS16 || type == EXEC_DPMI)
+        {
+            process_destroy(child);
+            return load_in_vdm(canonical, command_line ? command_line : "", environment, out);
+        }
     }
 
     uint64_t stack = 0;

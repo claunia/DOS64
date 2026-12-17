@@ -455,7 +455,7 @@ fully usable.
 - [x] DOS64 drive class: every drive letter mapped to the native file API, with DOS64's own short names (D091)
 - [x] Long names in the VDM through INT 21h AX=71xxh (D092)
 - [x] Pass through the environment, current directory, command line and return code
-- [ ] `EXEC` starts `\DOS64\VDM\VDM.EXE` for 16-bit programs, so they run without user interaction
+- [x] `EXEC` starts `\DOS64\VDM\VDM.EXE` for 16-bit programs, so they run without user interaction
 - [x] No blank line before a program's output: DOSBox's autoexec, which starts the program, echoes none of the
       VDM's commands
 - [ ] `\DOS64\VDM\VDM.INI` configuration and per-program overrides

@@ -24,10 +24,18 @@
 #ifndef DOS64_KERNEL_PROC_DIRS_H
 #define DOS64_KERNEL_PROC_DIRS_H
 
+#include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 /** Registers the directory syscalls. */
 void dirs_init(void);
+
+/**
+ * The path as the volume has it, each name the entry's long name or, with @p short_names, its short one; a last name
+ * that does not exist yet stays as given. What DOS64_SYS_TRUENAME and DOS64_SYS_SHORT_NAME give.
+ */
+int64_t dirs_true_path(const char *path, bool short_names, char *out, size_t size);
 
 /** Closes the searches a process left open. */
 void dirs_process_ended(uint64_t process_id);

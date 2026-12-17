@@ -968,7 +968,7 @@ extern "C"
 #define DOS64_E_PROC_NOT_FOUND      127  ///< EXEC: a DLL lacks a function the program imports.
 #define DOS64_E_DIRECTORY_NOT_EMPTY 145
 #define DOS64_E_BAD_POINTER         0x101  ///< An argument points to memory the program cannot use.
-#define DOS64_E_NOT_A_PROGRAM       0x102  ///< EXEC: a 16-bit or DPMI program, not supported yet.
+#define DOS64_E_NOT_A_PROGRAM       0x102  ///< EXEC: a 16-bit or DPMI program, without \DOS64\VDM\VDM.EXE.
 #define DOS64_E_DLL_INIT_FAILED     0x103  ///< EXEC: a DLL's entry point refused to start, or ended the program.
 
     // Structures.

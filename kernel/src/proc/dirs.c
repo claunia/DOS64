@@ -479,7 +479,7 @@ static int64_t sys_set_times(syscall_frame *frame)
  * Builds the path as the volume has it: each name of a canonical path replaced by the entry's long or short name. A
  * last name that does not exist yet stays as given.
  */
-static int64_t true_path(const char *path, bool short_names, char *out, size_t size)
+int64_t dirs_true_path(const char *path, bool short_names, char *out, size_t size)
 {
     char       canonical[PATH_BYTES], device[9];
     int        drive;
@@ -531,7 +531,7 @@ static int64_t name_of(syscall_frame *frame, bool short_names)
     char    path[PATH_BYTES], result[PATH_BYTES];
     int64_t status = user_string(path, (const char *)SYSCALL_ARG0(frame), sizeof(path));
 
-    if(status >= 0) status = true_path(path, short_names, result, sizeof(result));
+    if(status >= 0) status = dirs_true_path(path, short_names, result, sizeof(result));
 
     return status < 0 ? status : user_put_string((char *)SYSCALL_ARG1(frame), SYSCALL_ARG2(frame), result);
 }

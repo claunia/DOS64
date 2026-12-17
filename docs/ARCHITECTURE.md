@@ -377,8 +377,10 @@ program built from DOSBox Staging.
 - **Drives:** each DOS64 drive appears in the VDM under the same letter, through a DOSBox drive class that calls the
   DOS64 file API (D091). Current directories, the environment, the command line and the return code pass through
   both ways. The user never sees DOSBox's own shell or `MOUNT` commands.
-- **Launch:** the kernel's `EXEC` starts `\DOS64\VDM\VDM.EXE` with the program, so to the user the program simply
-  runs. A text-mode program shares the console's screen as it is, with no mode change and nothing cleared (D086).
+- **Launch:** the kernel's `EXEC` starts `\DOS64\VDM\VDM.EXE` on the boot drive in the program's place, with the
+  program's short path and its command tail, so to the user the program simply runs. Until the DPMI host (M13),
+  DOS-extended programs go to the VDM too. A text-mode program shares the console's screen as it is, with no mode
+  change and nothing cleared (D086).
 - **Configuration:** the machine type, memory, CPU cycles and sound cards are set in `\DOS64\VDM\VDM.INI`, with
   sensible defaults. Per-program overrides are possible.
 - **Files:** the VDM's directory, `\DOS64\VDM`, holds `VDM.EXE`, DOSBox Staging's license and the resources DOSBox
