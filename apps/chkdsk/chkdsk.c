@@ -31,7 +31,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <strings.h>
 
 #include <dos64/dos64.h>
 #include <fs/check.h>
@@ -145,7 +144,7 @@ static void file(void *context, const char *path, uint8_t attributes, uint64_t s
     const char *slash     = strrchr(path, '\\');
     size_t      directory = slash > path ? (size_t)(slash - path) : 1;
 
-    if(strlen(job->directory) != directory || strncasecmp(path, job->directory, directory) ||
+    if(strlen(job->directory) != directory || dos64_strnicmp(path, job->directory, directory) ||
        !wildcard(job->pattern, slash + 1))
         return;
 
@@ -214,9 +213,9 @@ int main(int argc, char **argv)
             return 0;
         }
 
-        if(!strcasecmp(a, "/V"))
+        if(!dos64_stricmp(a, "/V"))
             job.verbose = true;
-        else if(!strcasecmp(a, "/F"))
+        else if(!dos64_stricmp(a, "/F"))
             fix = true;
         else if(a[0] == '/')
         {
