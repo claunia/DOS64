@@ -1,0 +1,43 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+
+This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
+Licensed under the GNU General Public License, version 3 or later; see <https://www.gnu.org/licenses/>.
+
+DOSBox's own commands stay out of DOS programs' reach on DOS64: of the programs on its Z: drive only COMMAND.COM, the
+shell COMSPEC names, and MOUSE.COM, the mouse driver its autoexec loads, are made, so MOUNT, CONFIG and the rest are
+not there to change the VDM, and DOS programs find DOS64's own utilities instead of DOSBox's. Its shell no longer takes
+an unknown command as a change of setting either: the VDM's settings are in VDM.INI.
+
+--- a/src/dos/programs.cpp
++++ b/src/dos/programs.cpp
+@@ -51,6 +51,15 @@
+ 
+ void PROGRAMS_MakeFile(const char* name, PROGRAMS_Creator creator)
+ {
++#if defined(__DOS64__)
++	// DOS programs in DOS64's VDM find DOS64's own programs: of DOSBox's,
++	// only its shell, which COMSPEC names, and the mouse driver its
++	// autoexec loads stay on Z:.
++	if (strcasecmp(name, "COMMAND.COM") != 0 &&
++	    strcasecmp(name, "MOUSE.COM") != 0) {
++		return;
++	}
++#endif
+ 	comdata_t comdata(exe_block.begin(), exe_block.end());
+ 	comdata.at(callback_pos) = static_cast<uint8_t>(call_program & 0xff);
+ 
+--- a/src/shell/shell_cmds.cpp
++++ b/src/shell/shell_cmds.cpp
+@@ -162,6 +162,12 @@
+ bool DosShell::ExecuteConfigChange(const char* const property_name,
+                                    const std::string _args)
+ {
++#if defined(__DOS64__)
++	// The VDM's settings are in VDM.INI, out of DOS programs' reach.
++	(void)property_name;
++	(void)_args;
++	return false;
++#endif
+ 	const auto section_dosbox = get_section("dosbox");
+ 	assert(section_dosbox);
+ 
