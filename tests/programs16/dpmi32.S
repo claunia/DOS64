@@ -20,10 +20,11 @@
  * @file dpmi32.S
  * @brief A 32-bit DPMI client that uses INT 31h's DPMI 0.9 services as extenders do: descriptors made 32-bit, a far
  * jump into 32-bit code, extended memory, a real-mode interrupt simulated, an interrupt hooked and one chained to the
- * host's default, an exception handled, DOS memory, a real-mode callback; exits with code 42 when every check passed.
+ * host's default, an exception handled, DOS memory, a real-mode callback, the timer's interrupts; exits with code 42
+ * when every check passed.
  *
  * Exit codes: 42 passed; 1 no host; 2 no switch; 4 descriptors; 5 extended memory; 6 simulated interrupt; 7 hooked
- * interrupt; 8 chained interrupt; 9 exception handler; 10 DOS memory; 11 real-mode callback.
+ * interrupt; 8 chained interrupt; 9 exception handler; 10 DOS memory; 11 real-mode callback; 12 hardware interrupts.
  */
 
     .code16
@@ -259,11 +260,68 @@ protected32:
     int $0x31
     jc bad_callback
 
+    // The timer: IRQ 0 (INT 08h) hooked by a handler that chains to the host's default, and the BIOS's INT 1Ch hooked;
+    // both count until each has seen three ticks, while the client waits with HLT.
+    mov $0x0204, %ax
+    mov $0x08, %bl
+    int $0x31
+    mov %edx, old08
+    mov %cx, old08 + 4
+    mov $0x0205, %ax
+    mov $0x08, %bl
+    mov %cs, %cx
+    mov $handler08, %edx
+    int $0x31
+    jc bad_interrupts
+    mov $0x0205, %ax
+    mov $0x1C, %bl
+    mov %cs, %cx
+    mov $handler1c, %edx
+    int $0x31
+    jc bad_interrupts
+1:  hlt
+    cmpl $3, ticks08
+    jb 1b
+    cmpl $3, ticks1c
+    jb 1b
+    mov $0x0205, %ax
+    mov $0x08, %bl
+    mov old08 + 4, %cx
+    mov old08, %edx
+    int $0x31
+    mov $0x0204, %ax
+    mov $0x1C, %bl
+    int $0x31
+    mov $0x0205, %ax
+    mov $0x1C, %bl
+    int $0x31
+
     mov $passed, %edx
     mov $0x0900, %ax
     int $0x21
     mov $0x4C2A, %ax
     int $0x21
+
+// The interrupt handlers run on the host's stack: DS is reloaded from the data selector.
+handler08:
+    push %ds
+    push %eax
+    mov %cs:data32, %ax
+    mov %ax, %ds
+    incl ticks08
+    pop %eax
+    pop %ds
+    ljmpl *%cs:old08
+
+handler1c:
+    push %ds
+    push %eax
+    mov %cs:data32, %ax
+    mov %ax, %ds
+    incl ticks1c
+    pop %eax
+    pop %ds
+    iretl
 
 // Called from real mode with DS:ESI at its stack and ES:EDI at the call structure: returns as RETF would, with
 // EAX 1234h.
@@ -312,6 +370,9 @@ bad_dos:
 bad_callback:
     mov $0x4C0B, %ax
     int $0x21
+bad_interrupts:
+    mov $0x4C0C, %ax
+    int $0x21
 
     .data
 entry:
@@ -334,6 +395,13 @@ divided:
     .byte 0
 called:
     .byte 0
+ticks08:
+    .long 0
+ticks1c:
+    .long 0
+old08:
+    .long 0
+    .word 0
 callback_segment:
     .word 0
 callback_offset:
