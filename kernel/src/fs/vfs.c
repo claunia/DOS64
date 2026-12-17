@@ -385,6 +385,26 @@ fs_status vfs_unlock(int index, uint64_t owner)
     return FS_OK;
 }
 
+static bool on_disk(const drive *d, const block_device *disk)
+{ return d && d->kind != DRIVE_SUBST && (d->device == disk || d->device->parent == disk); }
+
+fs_status vfs_remove_disk(block_device *disk)
+{
+    // All or nothing: a volume in use keeps the whole disk.
+    for(int i = 0; i < DRIVE_COUNT; i++)
+        if(on_disk(drives_get(i), disk) && (mounts[i].users || mounts[i].locked_by)) return FS_LOCKED;
+
+    for(int i = 0; i < DRIVE_COUNT; i++)
+        if(on_disk(drives_get(i), disk))
+        {
+            unmount(&mounts[i]);
+            bcache_flush(drives_get(i)->device);
+        }
+
+    bcache_flush(disk);
+    return FS_OK;
+}
+
 bool vfs_locked_by(int index, uint64_t owner)
 { return index >= 0 && index < DRIVE_COUNT && owner && mounts[index].locked_by == owner; }
 

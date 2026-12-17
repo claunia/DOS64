@@ -280,6 +280,14 @@ extern "C"
 #define DOS64_IOCTL_LOCK_VOLUME   0x14  ///< (): dismounts a volume and keeps other programs off it until unlocked.
 #define DOS64_IOCTL_UNLOCK_VOLUME 0x15  ///< (): ends the lock; the volume is mounted again when next used.
 
+/**
+ * (): removes the disk a drive is on safely, as before unplugging a USB flash drive: every volume on it is written
+ * out and dismounted, the disk is told to stop and eject its media, and its drive letters go until it is plugged in
+ * again. DOS64_E_ACCESS_DENIED, with nothing done, for the disk DOS64 started from, or when files are open on one of
+ * its volumes or a program has one locked.
+ */
+#define DOS64_IOCTL_REMOVE_DISK 0x16
+
     typedef struct
     {
         char     name[16];       ///< The kernel's name for the device, such as hd0 or hd0p1.

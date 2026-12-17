@@ -343,7 +343,8 @@ static void give(drive_kind kind, block_device *device)
 
 void drives_attach(block_device *disk)
 {
-    if(!ready) return;
+    // A disk removed safely waits to be unplugged; plugged in again, it is a new device.
+    if(!ready || disk->ejected) return;
 
     if(disk->kind == BLOCK_CDROM)
     {

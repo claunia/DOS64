@@ -30,6 +30,7 @@
 
 #include <fs/fs.h>
 #include <fs/path.h>
+#include "block/block.h"
 
 /** Sets the current drive to the boot drive and every current directory to the root. */
 void vfs_init(void);
@@ -81,6 +82,12 @@ fs_status vfs_lock(int index, uint64_t owner);
 
 /** Unlocks a volume @p owner locked; it is mounted again when next used. */
 fs_status vfs_unlock(int index, uint64_t owner);
+
+/**
+ * Prepares @p disk to be removed: every volume on it is written out and dismounted. FS_LOCKED, with nothing done,
+ * when files are open on one of them or a program has one locked. The caller then takes its drive letters away.
+ */
+fs_status vfs_remove_disk(block_device *disk);
 
 /** True when @p owner holds the lock of drive @p index. */
 bool vfs_locked_by(int index, uint64_t owner);

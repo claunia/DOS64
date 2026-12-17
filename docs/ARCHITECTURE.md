@@ -1768,3 +1768,14 @@ imported unmodified in `third_party/turboc`and `third_party/wolf3d`, each with a
 and checksum, and `VENDOR.DOC` goes with Wolfenstein 3D as its license requires. Turbo C is laid out as its INSTALL
 lays it out on a hard disk (`INCLUDE`, `LIB`, the ARC archives unpacked), with `TURBOC.CFG` and `TCCONFIG.TC`
 naming those directories, so that both TC and TCC work from any directory; TCC, as on DOS, finds TLINK through the PATH.
+
+### D095: Disks are removed safely through the kernel, and stay removed until unplugged
+
+2026-12-17. A USB flash drive unplugged while DOS64 still has its sectors cached, or a write half done, loses them.
+`DOS64_IOCTL_REMOVE_DISK`, which `EJECT` calls, takes a whole disk away at once, since unplugging takes all its
+partitions: when no file is open on any of its volumes and no program has one locked, every volume is written out and
+dismounted, the disk's cache is written out, and the disk gets SYNCHRONIZE CACHE and START STOP UNIT with eject
+(ignored by devices without SCSI commands). Its drive letters then go, with any SUBST drive on them, and the device is
+marked ejected, so that a media check or a rescan does not give them back: plugged in again, the disk is a new device
+and gets its letters as any other. The disk DOS64 started from is refused, as its files are the system's. A volume
+in use refuses the whole disk, with nothing done, rather than leaving it half removed.

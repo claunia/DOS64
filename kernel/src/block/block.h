@@ -151,6 +151,7 @@ struct block_device
     uint32_t                sector_size;
     uint64_t                sectors;
     bool                    removable;
+    bool                    ejected;  ///< Removed safely: no drive letters until it is plugged in again.
     bool                    read_only;
     bool                    media_present;
     uint32_t                generation;     ///< Changes whenever the media is changed; caches compare it.

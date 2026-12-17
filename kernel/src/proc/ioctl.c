@@ -26,6 +26,7 @@
 #include "block/bcache.h"
 #include "block/block.h"
 #include "console/con.h"
+#include "core/log.h"
 #include "core/syscall.h"
 #include "fs/drives.h"
 #include "fs/vfs.h"
@@ -310,6 +311,41 @@ static int64_t format_track(block_device *device, int index, void *argument)
     return block_error(block_format_track(device, &request));
 }
 
+/** Removes the disk @p device is on safely: DOS64_IOCTL_REMOVE_DISK. */
+static int64_t remove_disk(block_device *device)
+{
+    block_device *disk = device;
+
+    while(disk->parent) disk = disk->parent;
+
+    // The system's own files are on the disk it started from.
+    int boot = drives_boot();
+
+    if(boot >= 0 && drives_get(boot) && drives_get(boot)->kind != DRIVE_SUBST &&
+       (drives_get(boot)->device == disk || drives_get(boot)->device->parent == disk))
+        return SYSCALL_ERROR(DOS64_E_ACCESS_DENIED);
+
+    fs_status status = vfs_remove_disk(disk);
+
+    if(status != FS_OK) return syscall_fs_error(status);
+
+    // The device writes out its own cache, then stops and lets its media go. Devices without SCSI commands, or that
+    // refuse them, are only flushed: unplugging them is as safe once their letters are gone.
+    block_flush(disk);
+
+    block_scsi_request stop = {
+        .cdb = {0x1B, 0, 0, 0, 0x02},
+          .cdb_length = 6, .direction = BLOCK_SCSI_NONE
+    };
+
+    block_scsi(disk, &stop);
+
+    disk->ejected = true;
+    drives_detach(disk);
+    klog("drives", "%s: safe to remove", disk->name);
+    return 0;
+}
+
 /** The functions that take a drive, not a handle; -1 when @p function is not one. */
 static int64_t drive_ioctl(uint64_t function, uint64_t drive, void *argument, bool *handled)
 {
@@ -321,7 +357,7 @@ static int64_t drive_ioctl(uint64_t function, uint64_t drive, void *argument, bo
                                                           : vfs_current_drive(),
                                 argument);
 
-    if((function < DOS64_IOCTL_DISK_INFO || function > DOS64_IOCTL_UNLOCK_VOLUME) &&
+    if((function < DOS64_IOCTL_DISK_INFO || function > DOS64_IOCTL_REMOVE_DISK) &&
        function != DOS64_IOCTL_FLOPPY_INFO && function != DOS64_IOCTL_FORMAT_TRACK)
     {
         *handled = false;
@@ -351,6 +387,8 @@ static int64_t drive_ioctl(uint64_t function, uint64_t drive, void *argument, bo
 
             return syscall_fs_error(function == DOS64_IOCTL_LOCK_VOLUME ? vfs_lock(index, process_current()->id)
                                                                         : vfs_unlock(index, process_current()->id));
+        case DOS64_IOCTL_REMOVE_DISK:
+            return remove_disk(device);
         default:
             return SYSCALL_ERROR(DOS64_E_INVALID_FUNCTION);
     }
