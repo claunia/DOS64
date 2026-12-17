@@ -1790,3 +1790,13 @@ MS-DOS DEBUG command, and, as its DEBUGX build is the one used, DPMI programs to
 `\DOS64\VDM\DEBUG16.COM`, beside its manual and license, not on the PATH, so that no second program is called
 DEBUG. A program is handed over when it is an MZ program that is not a 64-bit one, or any other `.COM` file; it is
 named by its short name, which DOS programs can open. `DEBUG /16` starts it without a program, for 16-bit code.
+
+### D097: Keys typed ahead go to the DOS program, and the ones it leaves come back
+
+2026-12-17. On a PC, keys typed while a program loads wait in the BIOS's buffer for it, and those it leaves unread
+are there for COMMAND.COM afterwards. The VDM takes the keyboard in raw mode (D089) only once DOSBox has started, so
+keys typed before stay in DOS64's type-ahead buffer. `DOS64_SYS_KEYBOARD_READ` takes them without waiting, and the VDM
+moves them into the BIOS's buffer as soon as DOSBox's BIOS has set it up, the rest following as it empties, since it
+holds 15 keys to DOS64's 64. When the program ends, before DOSBox destroys the emulated memory (DOSBox patch 0015), the
+keys left in the BIOS's buffer go back into DOS64's with `DOS64_SYS_KEYBOARD_STUFF`, ahead of any typed since, for
+the shell.

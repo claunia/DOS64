@@ -33,4 +33,10 @@ void VDM_InputPoll();
 /** Gives the keyboard back to the console. */
 void VDM_InputStop();
 
+/**
+ * Called by DOSBox before it destroys its modules (patch 0015): gives the keys left unread in the BIOS's keyboard
+ * buffer back to DOS64's, for the shell, and ends raw mode.
+ */
+void VDM_ModulesEnding();
+
 #endif  // DOS64_VDM_INPUT_H

@@ -30,6 +30,8 @@
 
 #include "hardware/input/keyboard.h"
 #include "hardware/input/mouse.h"
+#include "hardware/memory.h"
+#include "ints/bios.h"
 
 #include <dos64/dos64.h>
 
@@ -92,9 +94,61 @@ constexpr auto keys = make_keys();
 
 std::array<bool, 256> down;  ///< The keys DOSBox was told are down, so repeats are dropped.
 bool                  started, have_mouse;
-uint32_t              buttons;  ///< The mouse buttons DOSBox was told are down.
+bool                  typeahead;  ///< Keys typed before the VDM took the keyboard may still be waiting.
+uint32_t              buttons;    ///< The mouse buttons DOSBox was told are down.
 
 constexpr MouseButtonId button_ids[] = {MouseButtonId::Left, MouseButtonId::Right, MouseButtonId::Middle};
+
+/** True when DOSBox's BIOS has set up its keyboard buffer and it has room for another key. */
+bool bios_buffer_room()
+{
+    const uint16_t start = mem_readw(BIOS_KEYBOARD_BUFFER_START), end = mem_readw(BIOS_KEYBOARD_BUFFER_END);
+
+    if(!start || end <= start) return false;
+
+    uint16_t next = static_cast<uint16_t>(mem_readw(BIOS_KEYBOARD_BUFFER_TAIL) + 2);
+
+    if(next >= end) next = start;
+
+    return next != mem_readw(BIOS_KEYBOARD_BUFFER_HEAD);
+}
+
+/**
+ * Moves the keys typed while the VDM started, still in DOS64's type-ahead buffer, to the BIOS's, as a DOS program
+ * would find them on a PC; the BIOS holds fewer, so the rest follow as it empties.
+ */
+void move_typeahead()
+{
+    while(bios_buffer_room())
+    {
+        const int64_t word = dos64_keyboard_read();
+
+        if(word < 0)
+        {
+            typeahead = false;
+            return;
+        }
+
+        BIOS_AddKeyToBuffer(static_cast<uint16_t>(word));
+    }
+}
+
+/** Gives the keys left in the BIOS's buffer back to DOS64's, for the shell, as they would stay for COMMAND.COM. */
+void return_typeahead()
+{
+    const uint16_t start = mem_readw(BIOS_KEYBOARD_BUFFER_START), end = mem_readw(BIOS_KEYBOARD_BUFFER_END);
+    uint16_t       head = mem_readw(BIOS_KEYBOARD_BUFFER_HEAD), tail = mem_readw(BIOS_KEYBOARD_BUFFER_TAIL);
+
+    if(!start || end <= start) return;
+
+    while(head != tail && head >= start && head < end)
+    {
+        dos64_keyboard_stuff(mem_readw(0x400 + head));
+        head = static_cast<uint16_t>(head + 2 >= end ? start : head + 2);
+    }
+
+    mem_writew(BIOS_KEYBOARD_BUFFER_HEAD, tail);
+}
 
 void poll_keyboard()
 {
@@ -167,6 +221,7 @@ void VDM_InputStart()
     // Resetting hides the console's pointer, which DOSBox's own mouse driver replaces.
     have_mouse = dos64_mouse_reset() > 0;
     started    = true;
+    typeahead  = true;
 
     MOUSE_NotifyWindowActive(true);
     MOUSE_NotifyReadyGFX();
@@ -176,9 +231,30 @@ void VDM_InputPoll()
 {
     if(!started) return;
 
+    if(typeahead) move_typeahead();
+
     poll_keyboard();
 
     if(have_mouse) poll_mouse();
+}
+
+void VDM_ModulesEnding()
+{
+    if(!started) return;
+
+    started = false;
+    dos64_keyboard_raw(0);
+
+    // The keys the program did not read go first, then any still in DOS64's buffer: typed ahead beyond what the
+    // BIOS's buffer took, or since raw mode ended.
+    uint16_t later[64];
+    size_t   count = 0;
+
+    for(int64_t word; count < 64 && (word = dos64_keyboard_read()) >= 0;) later[count++] = static_cast<uint16_t>(word);
+
+    return_typeahead();
+
+    for(size_t i = 0; i < count; i++) dos64_keyboard_stuff(later[i]);
 }
 
 void VDM_InputStop()
