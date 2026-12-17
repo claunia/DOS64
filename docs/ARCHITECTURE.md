@@ -2024,3 +2024,12 @@ C11's timed waits use `TIME_UTC`, the real-time clock, which DOS64 reads to the 
 its microseconds from the monotonic counter while the two agree to the hundredth. The fibers' deadlines, which count
 milliseconds, are rounded up, so that a sleep or a wait may end late but never early. Loguru keeps its error context
 in C11's thread-specific storage, as the fibers share thread-local storage.
+
+### D114: The C library's DOS64 extensions are named for DOS64
+
+2026-12-17. ISO C has no way to reach a stream's handle, and its `fseek` and `ftell` take a `long`, which has 32 bits
+in DOS64's ABI, so a file stream could not seek past 2 GiB. libc++'s file streams, and many programs, need both;
+POSIX's `fileno`, `fseeko` and `ftello` are not given (D111). DOS64's C library has `dos64_fileno`, `dos64_fseek64` and
+`dos64_ftell64` instead, declared in `<dos64/stdio.h>`, as MSVC's has `_fileno` and `_fseeki64`. Further additions the
+C library needs follow the same rule: DOS64's names, in a DOS64 header. The user chose this over keeping the three
+POSIX functions or living with ISO C's limits.
