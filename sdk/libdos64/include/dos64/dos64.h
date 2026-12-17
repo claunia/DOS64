@@ -182,6 +182,8 @@ extern "C"
     int64_t        dos64_truename(const char *path, char *buffer, size_t size);
     /** The full path in 8.3 names. */
     int64_t        dos64_short_name(const char *path, char *buffer, size_t size);
+    /** 1 when @p name matches @p pattern as a find matches names, with DOS's wildcards, else 0. */
+    int64_t        dos64_match_name(const char *pattern, const char *name);
     /** A new memory block with DOS64_MEMORY_* flags, or a negated error cast to a pointer; use DOS64_FAILED(). */
     void          *dos64_allocate(size_t bytes, unsigned flags);
     /** Frees a memory block. */
@@ -390,6 +392,43 @@ extern "C"
 
     /** DOS64's version, major << 8 | minor; the DOS version programs see goes to @p dos_version when not NULL. */
     int64_t dos64_version(unsigned *dos_version);
+
+    /// Names and paths, without a syscall (names.c).
+
+    /**
+     * Compares two strings without regard to case, as DOS compares names: ASCII letters are compared in upper case,
+     * other bytes as they are. Returns less than, equal to or greater than 0, as strcmp() does.
+     */
+    int dos64_stricmp(const char *a, const char *b);
+    /** dos64_stricmp() on at most @p count bytes. */
+    int dos64_strnicmp(const char *a, const char *b, size_t count);
+
+#define DOS64_DRIVE_MAX     3    ///< "C:", with its terminator.
+#define DOS64_DIRECTORY_MAX 260  ///< The longest directory part, with its final separator and terminator.
+#define DOS64_NAME_MAX      256  ///< The longest name or extension, with its terminator.
+
+    /** A path's parts, as dos64_split_path() gives them and dos64_make_path() joins them; each may be empty. */
+    typedef struct
+    {
+        char drive[DOS64_DRIVE_MAX];          ///< "C:".
+        char directory[DOS64_DIRECTORY_MAX];  ///< "\\DOS64\\", with its final separator, or "" for the current one.
+        char name[DOS64_NAME_MAX];            ///< "COMMAND".
+        char extension[DOS64_NAME_MAX];       ///< ".COM", with its dot.
+    } dos64_path_parts;
+
+    /**
+     * Splits @p path into its drive, directory, name and extension, as DOS compilers' fnsplit() and _splitpath() did.
+     * '\\' and '/' both separate directories. The extension is the last dot of the last part and what follows it;
+     * "." and ".." are names. Parts too long for their fields are cut short. Returns @p parts.
+     */
+    dos64_path_parts *dos64_split_path(const char *path, dos64_path_parts *parts);
+
+    /**
+     * Joins @p parts into @p buffer (@p size bytes), adding the ':', the final '\\' of the directory and the
+     * extension's '.' when they are missing. Returns the path's length, or -DOS64_E_BUFFER_TOO_SMALL with @p buffer
+     * left empty.
+     */
+    int64_t dos64_make_path(const dos64_path_parts *parts, char *buffer, size_t size);
 
 #ifdef __cplusplus
 }

@@ -175,6 +175,9 @@ int64_t dos64_truename(const char *path, char *buffer, size_t size)
 int64_t dos64_short_name(const char *path, char *buffer, size_t size)
 { return dos64_syscall(DOS64_SYS_SHORT_NAME, (uint64_t)(path), (uint64_t)(buffer), (uint64_t)(size), 0, 0, 0); }
 
+int64_t dos64_match_name(const char *pattern, const char *name)
+{ return dos64_syscall(DOS64_SYS_MATCH_NAME, (uint64_t)(pattern), (uint64_t)(name), 0, 0, 0, 0); }
+
 void *dos64_allocate(size_t bytes, unsigned flags)
 { return (void *)dos64_syscall(DOS64_SYS_ALLOCATE, (uint64_t)(bytes), (uint64_t)(flags), 0, 0, 0, 0); }
 
