@@ -517,7 +517,9 @@ runs full screen.
 ## M14. Self-hosted SDK
 
 - [ ] Build LLVM (clang, lld, llvm-ar, llvm-objcopy and friends) with the cross SDK
-- [ ] Fill the POSIX shim gaps clang and lld need, with no threads
+- [ ] Port LLVM's operating system layer (`llvm/lib/Support`: files, processes, programs, memory, signals, time) to
+      DOS64's native API, as a `DOS64` implementation beside its `Unix` and `Windows` ones, with no threads (D109).
+      Add DOS64-style syscalls and `libdos64` functions where one is missing, rather than POSIX ones
 - [ ] Port a `make` (GNU make or another GPL-compatible one)
 - [ ] Add NASM as `third_party/nasm` and build it with the SDK as `NASM.EXE` (and `NDISASM.EXE`)
 - [ ] Install the SDK into `\DEV\` on the system image, with a `DEVVARS.BAT`

@@ -446,7 +446,8 @@ The SDK is installed to a sysroot (`<build>/sdk/sysroot` while building DOS64) t
 | `libdos64`                                   | Syscall wrappers and DOS64 headers (`<dos64/...>`)
 | LLVM libc (full build)                       | C standard library, with a DOS64 OS layer under `sdk/libc`
 | compiler-rt, libunwind, libc++abi, libc++    | Runtime and C++ standard library
-| POSIX shim (in `libdos64`)                   | What LLVM libc cannot give: `glob`, `fnmatch`, `mmap`, `dlopen`
+| POSIX shim (in `libdos64`)                   | What LLVM libc cannot give: `glob`, `fnmatch`, `mmap`, `dlopen`, for
+|                                              | ported programs; LLVM itself uses DOS64's API (D109)
 
 The SDK is used in two ways:
 
@@ -1938,3 +1939,12 @@ line in `CONFIG.SYS` that names a program runs it with the `INSTALL` programs, s
 once their paths are DOS64's. The settings stay in `VDM.INI`, rather than lasting until the next start, so that a
 line taken out of `CONFIG.SYS` does not turn them back: the user chose this over drivers or settings of the kernel.
 The library that reads and changes `VDM.INI` (`lib/vdmini`) keeps the rest of the file, comments included.
+
+### D109: LLVM is ported to DOS64's API, and DOS64 is not made POSIX
+
+2026-12-17. The self-hosted SDK runs clang, lld and the LLVM tools on DOS64. They are ported the way LLVM is ported to
+Windows: `llvm/lib/Support`'s operating system layer gets a DOS64 implementation, beside its `Unix` and `Windows`
+ones, written against DOS64's syscalls and `libdos64`. Where LLVM needs something DOS64 cannot do yet, DOS64 gains a
+call in its own style (a syscall group's function, a `libdos64` wrapper, DOS's semantics and names), not a POSIX
+one. DOS64 stays a DOS: the small POSIX shim in `libdos64` is for third-party programs that need it, and does not
+grow into a POSIX layer for LLVM to sit on. The user asked for this.
