@@ -289,3 +289,56 @@ add_custom_target(sdk-package DEPENDS "${archive}")
 dos64_add_sdk_program(driver "${CMAKE_CURRENT_SOURCE_DIR}/samples/driver" SAMPLE.SYS)
 dos64_stage_file(FILE "${DOS64_SDK_DIR}/programs/driver/SAMPLE.SYS" DESTINATION SAMPLES/SAMPLE.SYS
                  DEPENDS sdk-program-driver)
+
+# clang, lld and LLVM's binary tools for DOS64 (D109, D115), built with the SDK as programs are and installed into
+# <build>/sdk/dev, the self-hosted SDK. TableGen and the other tools LLVM runs while it builds are built for the host,
+# as LLVM does when it cross-compiles. DOS64's threads are cooperative, so LLVM is built without them.
+option(DOS64_BUILD_LLVM "Build clang, lld and the LLVM tools for DOS64" ON)
+
+if(DOS64_BUILD_LLVM)
+    set(llvm_binary "${DOS64_SDK_DIR}/llvm-build")
+    set(llvm_components clang lld llvm-ar llvm-nm llvm-objcopy llvm-objdump llvm-readobj llvm-rc
+                        clang-resource-headers)
+    list(JOIN llvm_components "|" llvm_components)
+
+    ExternalProject_Add(sdk-llvm
+        SOURCE_DIR "${llvm_source}/llvm"
+        BINARY_DIR "${llvm_binary}"
+        DOWNLOAD_COMMAND ""
+        LIST_SEPARATOR |
+        CMAKE_ARGS "-DCMAKE_TOOLCHAIN_FILE=${DOS64_SDK_TOOLCHAIN}" "-DDOS64_SYSROOT=${DOS64_SYSROOT}"
+            -DCMAKE_BUILD_TYPE=Release
+            "-DCMAKE_INSTALL_PREFIX=${DOS64_SDK_DIR}/dev"
+            "-DLLVM_ENABLE_PROJECTS=clang|lld"
+            -DLLVM_TARGETS_TO_BUILD=X86
+            -DLLVM_HOST_TRIPLE=x86_64-w64-windows-gnu
+            -DLLVM_DEFAULT_TARGET_TRIPLE=x86_64-w64-windows-gnu
+            "-DLLVM_DISTRIBUTION_COMPONENTS=${llvm_components}"
+            -DLLVM_ENABLE_THREADS=OFF
+            -DLLVM_ENABLE_PIC=OFF
+            -DLLVM_ENABLE_PLUGINS=OFF
+            -DLLVM_BUILD_LLVM_DYLIB=OFF
+            -DLLVM_ENABLE_ZLIB=OFF
+            -DLLVM_ENABLE_ZSTD=OFF
+            -DLLVM_ENABLE_LIBXML2=OFF
+            -DLLVM_ENABLE_LIBEDIT=OFF
+            -DLLVM_ENABLE_LIBPFM=OFF
+            -DLLVM_INCLUDE_TESTS=OFF
+            -DLLVM_INCLUDE_EXAMPLES=OFF
+            -DLLVM_INCLUDE_BENCHMARKS=OFF
+            -DLLVM_INCLUDE_DOCS=OFF
+            -DCLANG_ENABLE_STATIC_ANALYZER=OFF
+            -DCLANG_ENABLE_OBJC_REWRITER=OFF
+        BUILD_COMMAND "${CMAKE_COMMAND}" --build <BINARY_DIR> --target distribution
+        INSTALL_COMMAND "${CMAKE_COMMAND}" --build <BINARY_DIR> --target install-distribution-stripped
+        BUILD_ALWAYS ON
+        DEPENDS sdk)
+
+    # LLVM's build does not know of the sysroot either: a changed library removes its programs, which are linked
+    # again.
+    ExternalProject_Add_Step(sdk-llvm relink
+        COMMAND "${CMAKE_COMMAND}" -E rm -rf "${llvm_binary}/bin"
+        DEPENDS ${DOS64_SDK_LIBRARIES}
+        DEPENDEES configure
+        DEPENDERS build)
+endif()
