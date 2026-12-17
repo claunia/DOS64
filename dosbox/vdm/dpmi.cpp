@@ -55,6 +55,7 @@
 #include <cstdio>
 #include <cstring>
 #include <map>
+#include <utility>
 #include <vector>
 
 namespace
@@ -71,6 +72,8 @@ constexpr uint32_t stub_exception_done = 0x100;  ///< Where an exception handler
 constexpr uint32_t stub_exception      = 0x101;  ///< The default exception handler.
 constexpr uint32_t stub_state          = 0x102;  ///< INT 31h AX=0305h's save and restore routine: a far return.
 constexpr uint32_t stub_raw_switch     = 0x103;  ///< INT 31h AX=0306h's switch to real mode.
+constexpr uint32_t stub_callback_done  = 0x104;  ///< Where a real-mode callback's procedure returns.
+constexpr unsigned real_callbacks      = 16;     ///< INT 31h AX=0303h's callbacks, DPMI's minimum.
 constexpr uint32_t exception_stack     = 0x1000;
 
 constexpr uint32_t memory_linear = 0x40000000;  ///< Where the extended memory clients allocate is shown, upwards.
@@ -86,6 +89,8 @@ constexpr uint16_t error_selector    = 0x8022;  // Invalid selector.
 constexpr uint16_t error_handle      = 0x8023;  // Invalid handle.
 constexpr uint16_t error_unavailable = 0x8011;  // Descriptor unavailable.
 constexpr uint16_t error_breakpoints = 0x8016;  // Too many breakpoints.
+constexpr uint16_t error_callbacks   = 0x8015;  // Callback unavailable.
+constexpr uint16_t error_callback    = 0x8024;  // Invalid callback address.
 
 struct FarPointer
 {
@@ -100,31 +105,42 @@ struct Block
     uint32_t linear = 0, size = 0;
 };
 
+/** A real-mode callback: the client's procedure it calls, and the real-mode call structure it fills. */
+struct RealCallback
+{
+    bool       used = false;
+    FarPointer procedure{}, structure{};
+};
+
 /** A block of DOS memory: its segment, and the selectors that cover it. */
 struct DosBlock
 { uint16_t segment = 0, selectors = 0; };
 
 struct Client
 {
-    bool                                   active = false, big = false, ending = false, vif = true;
-    uint8_t                                exit_code = 0;
-    dos64_dpmi_context                     context{};
-    uint16_t                               private_segment = 0, real_ss = 0, real_sp = 0;
-    uint16_t                               host_cs = 0, host_ss = 0;
-    void                                  *host_page = nullptr;
-    std::array<uint64_t, DPMI_LDT_ENTRIES> ldt{};
-    std::bitset<DPMI_LDT_ENTRIES>          used{};
-    std::array<FarPointer, 256>            vectors{};            ///< Protected-mode interrupt handlers.
-    std::array<FarPointer, 32>             exceptions{};         ///< Exception handlers.
-    std::map<uint16_t, uint16_t>           segment_selectors{};  ///< INT 31h AX=0002h's, which stay.
-    std::map<uint16_t, DosBlock>           dos_blocks{};         ///< By first selector.
-    std::vector<Block>                     blocks{};             ///< Handles are indexes + 1.
-    uint32_t                               next_linear = memory_linear;
+    bool                                     active = false, big = false, ending = false, vif = true;
+    uint8_t                                  exit_code = 0;
+    dos64_dpmi_context                       context{};
+    uint16_t                                 private_segment = 0, real_ss = 0, real_sp = 0;
+    uint16_t                                 host_cs = 0, host_ss = 0;
+    uint16_t                                 real_stack    = 0;  ///< A selector for the real-mode stack in callbacks.
+    bool                                     callback_done = false;
+    std::array<RealCallback, real_callbacks> callbacks{};
+    void                                    *host_page = nullptr;
+    std::array<uint64_t, DPMI_LDT_ENTRIES>   ldt{};
+    std::bitset<DPMI_LDT_ENTRIES>            used{};
+    std::array<FarPointer, 256>              vectors{};            ///< Protected-mode interrupt handlers.
+    std::array<FarPointer, 32>               exceptions{};         ///< Exception handlers.
+    std::map<uint16_t, uint16_t>             segment_selectors{};  ///< INT 31h AX=0002h's, which stay.
+    std::map<uint16_t, DosBlock>             dos_blocks{};         ///< By first selector.
+    std::vector<Block>                       blocks{};             ///< Handles are indexes + 1.
+    uint32_t                                 next_linear = memory_linear;
 };
 
-Client            client;
-callback_number_t entry_callback = 0, retf_callback = 0, raw_callback = 0;
-bool              raw_arrived = false;
+Client                                        client;
+callback_number_t                             entry_callback = 0, retf_callback = 0, raw_callback = 0;
+std::array<callback_number_t, real_callbacks> callback_numbers{};
+bool                                          raw_arrived = false;
 
 // ----- Memory and descriptors
 
@@ -886,6 +902,40 @@ void int31()
         case 0x0302:  // Or with IRET.
             translate(function);
             break;
+        case 0x0303:  // Allocate a real-mode callback to DS:(E)SI with the structure at ES:(E)DI: CX:DX its address.
+        {
+            unsigned i = 0;
+
+            while(i < real_callbacks && client.callbacks[i].used) i++;
+
+            if(i == real_callbacks)
+            {
+                fail(error_callbacks);
+                break;
+            }
+
+            client.callbacks[i] = RealCallback{
+                true, FarPointer{c.ds, offset_register(c.esi)},
+                 FarPointer{c.es, offset_register(c.edi)}
+            };
+            set16(c.ecx, RealSegment(CALLBACK_RealPointer(callback_numbers[i])));
+            set16(c.edx, RealOffset(CALLBACK_RealPointer(callback_numbers[i])));
+            break;
+        }
+        case 0x0304:  // Free the real-mode callback at CX:DX.
+        {
+            unsigned i = 0;
+
+            while(i < real_callbacks &&
+                  !(client.callbacks[i].used && CALLBACK_RealPointer(callback_numbers[i]) == RealMake(cx(), dx())))
+                i++;
+
+            if(i == real_callbacks)
+                fail(error_callback);
+            else
+                client.callbacks[i] = RealCallback{};
+            break;
+        }
         case 0x0305:  // State save and restore: nothing to keep.
             set16(c.eax, 0);
             set16(c.ebx, RealSegment(CALLBACK_RealPointer(retf_callback)));
@@ -1133,6 +1183,9 @@ void host_stub(uint32_t offset)
         case stub_raw_switch:
             raw_to_real();
             break;
+        case stub_callback_done:  // A real-mode callback's procedure returned, ES:(E)DI at the registers to go on with.
+            client.callback_done = true;
+            break;
         default:
             unhandled("a jump into the host");
             break;
@@ -1278,10 +1331,12 @@ void finish()
     client = Client{};
 }
 
-/** The loop that runs the client natively and handles what it raises, until it ends. */
-void run()
+/** Runs the client and handles what it raises until it ends, or a real-mode callback's procedure returns. */
+void run_client()
 {
-    while(!client.ending)
+    client.callback_done = false;
+
+    while(!client.ending && !client.callback_done)
     {
         client.context.slice = slice_ms;
 
@@ -1294,9 +1349,103 @@ void run()
 
         handle_event();
     }
+}
 
+/** The loop that runs the client natively until it ends. */
+void run()
+{
+    run_client();
     finish();
 }
+
+/**
+ * Real-mode code called callback @p index: the client's procedure runs, nested, with DS:(E)SI at the real-mode stack
+ * and ES:(E)DI at the call structure the host filled; it returns with IRET, and real mode goes on from the structure it
+ * then points to, as DPMI's callbacks do.
+ */
+Bitu real_callback(unsigned index)
+{
+    const RealCallback &callback = client.callbacks[index];
+
+    if(!client.active || !callback.used) return CBRET_NONE;
+
+    const uint32_t structure = base_of(callback.structure.selector) + callback.structure.offset;
+
+    FillFlags();
+    write32(structure + 0, reg_edi);
+    write32(structure + 4, reg_esi);
+    write32(structure + 8, reg_ebp);
+    write32(structure + 12, 0);
+    write32(structure + 16, reg_ebx);
+    write32(structure + 20, reg_edx);
+    write32(structure + 24, reg_ecx);
+    write32(structure + 28, reg_eax);
+    write16(structure + 32, static_cast<uint16_t>(reg_flags));
+    write16(structure + 34, SegValue(es));
+    write16(structure + 36, SegValue(ds));
+    write16(structure + 38, SegValue(fs));
+    write16(structure + 40, SegValue(gs));
+    write16(structure + 42, static_cast<uint16_t>(reg_eip));
+    write16(structure + 44, SegValue(cs));
+    write16(structure + 46, reg_sp);
+    write16(structure + 48, SegValue(ss));
+
+    const dos64_dpmi_context saved     = client.context;
+    const bool               saved_vif = client.vif;
+    dos64_dpmi_context      &c         = client.context;
+
+    set_descriptor(client.real_stack >> 3, dpmi_descriptor_make(SegValue(ss) * 16u, 0xFFFF, false, false));
+
+    // An interrupt's frame, on the client's stack below where it was, that returns to the host.
+    push(c.eflags);
+    push(client.host_cs);
+    push(stub_callback_done);
+    c.cs  = callback.procedure.selector;
+    c.eip = callback.procedure.offset;
+    c.ds  = client.real_stack;
+    c.esi = reg_sp;
+    c.es  = callback.structure.selector;
+    c.edi = callback.structure.offset;
+    c.eflags &= ~FLAG_TF;
+    client.vif = false;
+
+    run_client();
+
+    if(!client.ending)
+    {
+        const uint32_t from = base_of(c.es) + offset_register(c.edi);
+
+        reg_edi   = read32(from + 0);
+        reg_esi   = read32(from + 4);
+        reg_ebp   = read32(from + 8);
+        reg_ebx   = read32(from + 16);
+        reg_edx   = read32(from + 20);
+        reg_ecx   = read32(from + 24);
+        reg_eax   = read32(from + 28);
+        reg_flags = (reg_flags & ~arithmetic_flags) | (read16(from + 32) & arithmetic_flags);
+        SegSet16(es, read16(from + 34));
+        SegSet16(ds, read16(from + 36));
+        SegSet16(fs, read16(from + 38));
+        SegSet16(gs, read16(from + 40));
+        reg_eip = read16(from + 42);
+        SegSet16(cs, read16(from + 44));
+        reg_esp = read16(from + 46);
+        SegSet16(ss, read16(from + 48));
+    }
+
+    client.context       = saved;
+    client.vif           = saved_vif;
+    client.callback_done = false;
+    return CBRET_NONE;
+}
+
+template <unsigned N>
+Bitu real_callback_entry()
+{ return real_callback(N); }
+
+template <unsigned... N>
+constexpr std::array<Bitu (*)(), sizeof...(N)> callback_entries(std::integer_sequence<unsigned, N...>)
+{ return {&real_callback_entry<N>...}; }
 
 /** The host's page of HLTs and its selectors, the client's default handlers pointing into it. */
 bool make_host_page()
@@ -1313,11 +1462,12 @@ bool make_host_page()
         return false;
     }
 
-    client.host_page = page;
-    client.host_cs   = allocate_selectors(1);
-    client.host_ss   = allocate_selectors(1);
+    client.host_page  = page;
+    client.host_cs    = allocate_selectors(1);
+    client.host_ss    = allocate_selectors(1);
+    client.real_stack = allocate_selectors(1);
 
-    if(!client.host_cs || !client.host_ss) return false;
+    if(!client.host_cs || !client.host_ss || !client.real_stack) return false;
 
     set_descriptor(client.host_cs >> 3, dpmi_descriptor_make(host_linear, 0xFFF, true, false));
     set_descriptor(client.host_ss >> 3, dpmi_descriptor_make(host_linear, 0xFFF, false, client.big));
@@ -1427,5 +1577,13 @@ void VDM_DpmiStart()
     CALLBACK_Setup(retf_callback, &far_return, CB_RETF, "DPMI state");
     raw_callback = CALLBACK_Allocate();
     CALLBACK_Setup(raw_callback, &raw_arrive, CB_RETF, "DPMI raw switch");
+
+    constexpr auto entries = callback_entries(std::make_integer_sequence<unsigned, real_callbacks>{});
+
+    for(unsigned i = 0; i < real_callbacks; i++)
+    {
+        callback_numbers[i] = CALLBACK_Allocate();
+        CALLBACK_Setup(callback_numbers[i], entries[i], CB_RETF, "DPMI callback");
+    }
     DOS_AddMultiplexHandler(multiplex);
 }
