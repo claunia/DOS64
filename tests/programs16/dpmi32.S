@@ -1,0 +1,308 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * This file is part of DOS64.
+ * Copyright (c) 2026 Natalia Portillo.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+/**
+ * @file dpmi32.S
+ * @brief A 32-bit DPMI client that uses INT 31h's DPMI 0.9 services as extenders do: descriptors made 32-bit, a far
+ * jump into 32-bit code, extended memory, a real-mode interrupt simulated, an interrupt hooked and one chained to the
+ * host's default, an exception handled, DOS memory; exits with code 42 when every check passed.
+ *
+ * Exit codes: 42 passed; 1 no host; 2 no switch; 4 descriptors; 5 extended memory; 6 simulated interrupt; 7 hooked
+ * interrupt; 8 chained interrupt; 9 exception handler; 10 DOS memory.
+ */
+
+    .code16
+    .text
+    .globl _start
+_start:
+    mov %cs, real_segment
+    mov $0x4A00, %ax
+    mov $0x1000, %bx
+    int $0x21
+
+    mov $0x1687, %ax
+    int $0x2F
+    test %ax, %ax
+    jnz no_host
+    mov %di, entry
+    mov %es, entry + 2
+    mov %si, %bx
+    mov $0x4800, %ax
+    int $0x21
+    jc no_switch
+    mov %ax, %es
+
+    mov $1, %ax                 // A 32-bit client.
+    lcallw *entry
+    jc no_switch
+
+    // Three descriptors: 32-bit code and data over this program, and one for extended memory.
+    xor %ax, %ax
+    mov $3, %cx
+    int $0x31
+    jc bad_descriptors
+    mov %ax, code32
+    mov %ax, jump32 + 2
+    add $8, %ax
+    mov %ax, data32
+    add $8, %ax
+    mov %ax, memory
+
+    // Their base: this program's, real_segment * 16; limit 64 KiB; 32-bit code and data.
+    movzwl real_segment, %edx
+    shll $4, %edx
+    movl %edx, %esi
+    shrl $16, %esi
+    mov code32, %bx
+    call set_base_limit
+    jc bad_descriptors
+    mov data32, %bx
+    call set_base_limit
+    jc bad_descriptors
+    mov code32, %bx
+    mov $0x40FA, %cx
+    mov $0x0009, %ax
+    int $0x31
+    jc bad_descriptors
+    mov data32, %bx
+    mov $0x40F2, %cx
+    mov $0x0009, %ax
+    int $0x31
+    jc bad_descriptors
+
+    ljmpw *jump32
+
+// BX's base to SI:DX, its limit to 0FFFFh.
+set_base_limit:
+    mov %si, %cx
+    mov $0x0007, %ax
+    int $0x31
+    jc 1f
+    push %dx
+    xor %cx, %cx
+    mov $0xFFFF, %dx
+    mov $0x0008, %ax
+    int $0x31
+    pop %dx
+1:  ret
+
+no_host:
+    mov $0x4C01, %ax
+    int $0x21
+no_switch:
+    mov $0x4C02, %ax
+    int $0x21
+bad_descriptors:
+    mov $0x4C04, %ax
+    int $0x21
+
+    .code32
+protected32:
+    mov data32, %ax
+    mov %ax, %ds
+    mov %ax, %es
+    mov %ax, %ss
+    movzwl %sp, %esp
+
+    // Extended memory: 64 KiB, written through a selector over it.
+    mov $0x0501, %ax
+    mov $1, %bx
+    xor %cx, %cx
+    int $0x31
+    jc bad_memory
+    mov %bx, %si
+    mov %cx, %dx
+    mov memory, %bx
+    mov %si, %cx
+    mov $0x0007, %ax
+    int $0x31
+    jc bad_memory
+    xor %cx, %cx
+    mov $0xFFFF, %dx
+    mov $0x0008, %ax
+    int $0x31
+    jc bad_memory
+    mov memory, %ax
+    mov %ax, %fs
+    movl $0x12345678, %fs:0x100
+    cmpl $0x12345678, %fs:0x100
+    jne bad_memory
+
+    // A real-mode INT 21h AH=09h, simulated with the structure's DS.
+    mov real_segment, %ax
+    mov %ax, call_ds
+    movl $simulated, call_edx
+    movl $0x0900, call_eax
+    mov $0x0300, %ax
+    mov $0x0021, %bx
+    xor %cx, %cx
+    mov $real_call, %edi
+    int $0x31
+    jc bad_simulated
+
+    // INT 60h hooked.
+    mov $0x0205, %ax
+    mov $0x60, %bl
+    mov %cs, %cx
+    mov $handler60, %edx
+    int $0x31
+    jc bad_hooked
+    int $0x60
+    cmpb $1, hooked
+    jne bad_hooked
+
+    // INT 21h hooked by a handler that chains to the host's default, which reflects it to real mode.
+    mov $0x0204, %ax
+    mov $0x21, %bl
+    int $0x31
+    jc bad_chained
+    mov %edx, old21
+    mov %cx, old21 + 4
+    mov $0x0205, %ax
+    mov $0x21, %bl
+    mov %cs, %cx
+    mov $handler21, %edx
+    int $0x31
+    jc bad_chained
+    mov $0x0900, %ax
+    mov $chained, %edx
+    int $0x21
+    cmpl $1, count21
+    jne bad_chained
+    mov $0x0205, %ax
+    mov $0x21, %bl
+    mov old21 + 4, %cx
+    mov old21, %edx
+    int $0x31
+
+    // A divide error, handled: the handler skips the instruction.
+    mov $0x0203, %ax
+    mov $0, %bl
+    mov %cs, %cx
+    mov $handler_divide, %edx
+    int $0x31
+    jc bad_exception
+    xor %ecx, %ecx
+    mov $1, %eax
+    xor %edx, %edx
+    div %ecx
+    cmpb $1, divided
+    jne bad_exception
+
+    // DOS memory: a paragraph, written through its selector, read through the segment's.
+    mov $0x0100, %ax
+    mov $1, %bx
+    int $0x31
+    jc bad_dos
+    mov %dx, dos_selector
+    mov %dx, %gs
+    movl $0xCAFEBABE, %gs:0
+    mov %ax, %bx
+    mov $0x0002, %ax
+    int $0x31
+    jc bad_dos
+    mov %ax, %gs
+    cmpl $0xCAFEBABE, %gs:0
+    jne bad_dos
+    xor %ax, %ax
+    mov %ax, %gs
+    mov $0x0101, %ax
+    mov dos_selector, %dx
+    int $0x31
+    jc bad_dos
+
+    mov $passed, %edx
+    mov $0x0900, %ax
+    int $0x21
+    mov $0x4C2A, %ax
+    int $0x21
+
+handler60:
+    movb $1, hooked
+    iretl
+
+handler21:
+    incl count21
+    ljmpl *old21
+
+// DPMI 0.9's exception frame: return EIP and CS, the error code, then the EIP that faulted.
+handler_divide:
+    movb $1, divided
+    addl $2, 12(%esp)
+    lretl
+
+bad_memory:
+    mov $0x4C05, %ax
+    int $0x21
+bad_simulated:
+    mov $0x4C06, %ax
+    int $0x21
+bad_hooked:
+    mov $0x4C07, %ax
+    int $0x21
+bad_chained:
+    mov $0x4C08, %ax
+    int $0x21
+bad_exception:
+    mov $0x4C09, %ax
+    int $0x21
+bad_dos:
+    mov $0x4C0A, %ax
+    int $0x21
+
+    .data
+entry:
+    .word 0, 0
+jump32:
+    .word protected32, 0
+real_segment:
+    .word 0
+code32:
+    .word 0
+data32:
+    .word 0
+memory:
+    .word 0
+dos_selector:
+    .word 0
+hooked:
+    .byte 0
+divided:
+    .byte 0
+count21:
+    .long 0
+old21:
+    .long 0
+    .word 0
+real_call:
+    .long 0, 0, 0, 0, 0
+call_edx:
+    .long 0
+    .long 0
+call_eax:
+    .long 0
+    .word 0, 0
+call_ds:
+    .word 0
+    .word 0, 0, 0, 0, 0, 0
+simulated:
+    .ascii "DPMI32: real-mode interrupt simulated\r\n$"
+chained:
+    .ascii "DPMI32: INT 21h chained to the host\r\n$"
+passed:
+    .ascii "DPMI32: all passed\r\n$"
