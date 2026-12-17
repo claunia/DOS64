@@ -53,6 +53,12 @@ void klog_screen(bool on);
 /** With the log on the screen, goes on with it through the console's text once the console has started. */
 void klog_screen_console(void);
 
+/**
+ * Draws each log line on the screen at once instead of at the next flush, which only comes with the tick: for code
+ * that runs to its end without waiting, such as switching off, where the last lines are the ones that matter.
+ */
+void klog_draw_at_once(void);
+
 /** Total bytes ever logged. The ring keeps the last KLOG_RING_SIZE of them. */
 uint64_t klog_written(void);
 

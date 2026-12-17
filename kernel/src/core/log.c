@@ -198,6 +198,10 @@ void klog_screen_console(void)
     cpu_restore_flags(flags);
 }
 
+static bool draw_at_once;
+
+void klog_draw_at_once(void) { draw_at_once = true; }
+
 void kvlog(const char *tag, const char *format, va_list args)
 {
     // A whole line at a time, so lines logged from interrupt handlers do not interleave.
@@ -206,6 +210,9 @@ void kvlog(const char *tag, const char *format, va_list args)
     base_format(sink, NULL, "[%s] ", tag);
     base_vformat(sink, NULL, format, args);
     sink(NULL, '\n');
+
+    if(draw_at_once && screen.console) screen_flush();
+
     cpu_restore_flags(flags);
 }
 

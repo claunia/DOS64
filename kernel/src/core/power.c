@@ -53,6 +53,7 @@ static void delay_ms(uint32_t milliseconds)
 
 _Noreturn void power_reboot(void)
 {
+    klog_draw_at_once();
     klog("power", "restarting");
     bcache_flush(NULL);
     nvme_shutdown();
@@ -110,6 +111,7 @@ _Noreturn void power_off(void)
 {
     // Each step is logged: once interrupts are off the status line stops, and the last line on the screen says where
     // a machine that does not switch off stopped.
+    klog_draw_at_once();
     klog("power", "switching off: writing the disk buffers");
     bcache_flush(NULL);
     klog("power", "shutting down the NVMe controllers");
