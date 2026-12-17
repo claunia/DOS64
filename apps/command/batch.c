@@ -197,7 +197,8 @@ static batch *load(const char *path, const char *arguments)
     b->text[size] = '\0';
     b->length     = size;
     b->echo       = shell.batch_echo;
-    snprintf(b->path, sizeof(b->path), "%s", path);
+    // The full path, which %_BATCHNAME gives as 4DOS's does.
+    if(dos64_truename(path, b->path, sizeof(b->path)) < 0) snprintf(b->path, sizeof(b->path), "%s", path);
 
     // %0 is the name as given, then the parameters, quotes kept as 4DOS keeps them.
     char  storage[LINE_MAX_BYTES];
