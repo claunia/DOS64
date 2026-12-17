@@ -506,6 +506,9 @@ runs full screen.
 - [ ] `MEM`: the VDM's conventional, upper, HMA, XMS and EMS memory, as MS-DOS's rows of the summary and in
       `/CLASSIFY` and `/DEBUG`, through new system information syscalls (D045)
 - [ ] Test matrix: DOS/4GW, PMODE/W, DOS32A, CWSDPMI/DJGPP and Borland PowerPack programs
+- [ ] The "MS-DOS" vendor API (INT 2Fh AX=168Ah) and its DOS call translation for 32-bit clients, as Windows and
+      HDPMI give them: INT 21h with buffers above the first megabyte, selectors for the PSP and DOS memory blocks.
+      HX programs, such as JWasm's JWASMD.EXE, need them
 
 **Exit criteria:** the test matrix programs run natively in LEMU and their results are listed in TESTING.md.
 
