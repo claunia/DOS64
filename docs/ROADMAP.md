@@ -430,7 +430,13 @@ fully usable.
 ## M12. VDM: DOSBox Staging integration
 
 - [x] Add DOSBox Staging as `third_party/dosbox-staging`; document the pinned revision
-- [ ] Extend the SDK for what DOSBox needs: missing libc and POSIX functions, no-threads build options
+- [ ] SDK: `<sys/types.h>` installs every type header it includes (LLVM libc leaves out three pthread types)
+- [ ] SDK: cooperative threads inside a program, a pthread subset (threads, mutexes, condition variables, once, keys,
+      sleeping and yielding), and libc++ built with threads on it
+- [ ] SDK: libc++ `<filesystem>` and `<fstream>`, with the POSIX functions they need
+- [ ] SDK: the other POSIX functions DOSBox uses (`setenv`, `glob`, `dlopen` that fails, `mprotect`, clearing the
+      instruction cache)
+- [ ] The libraries DOSBox needs, built with the SDK: iir1, zlib-ng, libpng, speexdsp, Opus and opusfile, FluidSynth
 - [ ] Headless DOSBox build against the DOS64 SDK, with SDL removed
 - [ ] Video backend: render to the framebuffer, with scaling and aspect correction
 - [ ] Keyboard and mouse backends
