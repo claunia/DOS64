@@ -244,10 +244,12 @@ extern "C"
 
     // Group 0x05: time.
 
-#define DOS64_SYS_GET_TIME 0x0500  ///< (dos64_time *): local date and time.
-#define DOS64_SYS_SET_TIME 0x0501  ///< (const dos64_time *)
-#define DOS64_SYS_TICKS    0x0502  ///< (): milliseconds since start-up.
-#define DOS64_SYS_SLEEP    0x0503  ///< (milliseconds)
+#define DOS64_SYS_GET_TIME     0x0500  ///< (dos64_time *): local date and time.
+#define DOS64_SYS_SET_TIME     0x0501  ///< (const dos64_time *)
+#define DOS64_SYS_TICKS        0x0502  ///< (): milliseconds since start-up.
+#define DOS64_SYS_SLEEP        0x0503  ///< (milliseconds)
+/** (): microseconds since start-up, the same clock as DOS64_SYS_TICKS with the time within its millisecond. */
+#define DOS64_SYS_MICROSECONDS 0x0504
 
     // Group 0x06: devices.
 

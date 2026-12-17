@@ -62,6 +62,13 @@ static int64_t sys_ticks(syscall_frame *frame)
     return (int64_t)timer_ticks();
 }
 
+static int64_t sys_microseconds(syscall_frame *frame)
+{
+    (void)frame;
+
+    return (int64_t)timer_microseconds();
+}
+
 static int64_t sys_sleep(syscall_frame *frame)
 {
     timer_sleep(SYSCALL_ARG0(frame));
@@ -75,4 +82,5 @@ void time_syscalls_init(void)
     syscall_register(DOS64_SYS_SET_TIME, sys_set_time);
     syscall_register(DOS64_SYS_TICKS, sys_ticks);
     syscall_register(DOS64_SYS_SLEEP, sys_sleep);
+    syscall_register(DOS64_SYS_MICROSECONDS, sys_microseconds);
 }

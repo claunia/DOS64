@@ -194,6 +194,8 @@ extern "C"
     int64_t        dos64_set_time(const dos64_time *time);
     /** Milliseconds since start-up. */
     int64_t        dos64_ticks(void);
+    /** Microseconds since start-up, on the clock of dos64_ticks(). */
+    int64_t        dos64_microseconds(void);
     /** Waits. */
     int64_t        dos64_sleep(uint64_t milliseconds);
     /** A DOS64_IOCTL_* function on a handle. */

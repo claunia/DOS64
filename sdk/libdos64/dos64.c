@@ -190,6 +190,8 @@ int64_t dos64_set_time(const dos64_time *time)
 
 int64_t dos64_ticks(void) { return dos64_syscall(DOS64_SYS_TICKS, 0, 0, 0, 0, 0, 0); }
 
+int64_t dos64_microseconds(void) { return dos64_syscall(DOS64_SYS_MICROSECONDS, 0, 0, 0, 0, 0, 0); }
+
 int64_t dos64_sleep(uint64_t milliseconds)
 { return dos64_syscall(DOS64_SYS_SLEEP, (uint64_t)(milliseconds), 0, 0, 0, 0, 0); }
 

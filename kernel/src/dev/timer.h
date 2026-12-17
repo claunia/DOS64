@@ -38,6 +38,9 @@ void timer_init(void);
 /** Milliseconds since timer_init(). */
 uint64_t timer_ticks(void);
 
+/** Microseconds since timer_init(): the milliseconds of timer_ticks(), and the HPET's microseconds within the tick. */
+uint64_t timer_microseconds(void);
+
 /** The traditional DOS tick count, about 18.2 per second, since timer_init(). */
 uint64_t timer_dos_ticks(void);
 

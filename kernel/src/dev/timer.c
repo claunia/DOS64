@@ -39,10 +39,14 @@
 static volatile uint64_t ticks;
 static timer_callback    callbacks[MAX_CALLBACKS];
 
+static uint64_t tick_hpet;  ///< hpet_microseconds() at the last tick.
+
 static void tick(interrupt_frame *frame)
 {
     (void)frame;
     ticks++;
+
+    if(hpet_available()) tick_hpet = hpet_microseconds();
 
     for(int i = 0; i < MAX_CALLBACKS && callbacks[i]; i++) callbacks[i](ticks);
 }
@@ -149,6 +153,17 @@ void timer_init(void)
 }
 
 uint64_t timer_ticks(void) { return ticks; }
+
+uint64_t timer_microseconds(void)
+{
+    uint64_t saved = cpu_save_flags_and_disable();
+    uint64_t ms = ticks, since = hpet_available() && tick_hpet ? hpet_microseconds() - tick_hpet : 0;
+
+    cpu_restore_flags(saved);
+
+    // Within the tick, so the count never passes the next one however late its interrupt comes.
+    return ms * 1000 + (since < 1000 ? since : 999);
+}
 
 uint64_t timer_dos_ticks(void) { return ticks * PIT_FREQUENCY / 65536 / TIMER_HZ; }
 
