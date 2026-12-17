@@ -1,0 +1,102 @@
+SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+
+This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
+Licensed under the Apache License, Version 2.0 with LLVM Exceptions; see <https://llvm.org/LICENSE.txt>.
+
+clang on DOS64's API (D109): its visibility macros take the COFF path DOS64's programs need, as LLVM's do; the line
+logger writes with DOS64's handles; strnlen(), which is POSIX's, gives way to LLVM's boundedLength(); and the module
+cache's header does without sys/types.h.
+
+--- a/include/clang/Serialization/ModuleCache.h
++++ b/include/clang/Serialization/ModuleCache.h
+@@ -17,7 +17,6 @@
+ 
+ #include <ctime>
+ #include <memory>
+-#include <sys/types.h>
+ #include <system_error>
+ 
+ namespace llvm {
+--- a/include/clang/Support/Compiler.h
++++ b/include/clang/Support/Compiler.h
+@@ -57,7 +57,7 @@
+ #endif
+ #define CLANG_ABI_EXPORT __declspec(dllexport)
+ #elif defined(__ELF__) || defined(__MINGW32__) || defined(_AIX) ||             \
+-    defined(__MVS__) || defined(__CYGWIN__)
++    defined(__MVS__) || defined(__CYGWIN__) || defined(__DOS64__)
+ #define CLANG_ABI LLVM_ATTRIBUTE_VISIBILITY_DEFAULT
+ #define CLANG_ABI_EXPORT LLVM_ATTRIBUTE_VISIBILITY_DEFAULT
+ #define CLANG_TEMPLATE_ABI LLVM_ATTRIBUTE_VISIBILITY_DEFAULT
+--- a/lib/AST/ByteCode/Context.cpp
++++ b/lib/AST/ByteCode/Context.cpp
+@@ -22,6 +22,7 @@
+ #include "clang/AST/ASTLambda.h"
+ #include "clang/AST/Expr.h"
+ #include "clang/Basic/TargetInfo.h"
++#include "llvm/ADT/StringExtras.h"
+ 
+ using namespace clang;
+ using namespace clang::interp;
+@@ -287,7 +288,7 @@
+ 
+     if (Ptr.elemSize() == 1 /* bytes */) {
+       const char *Chars = reinterpret_cast<const char *>(Ptr.getRawAddress());
+-      unsigned Length = strnlen(Chars, N);
++      unsigned Length = llvm::boundedLength(Chars, N);
+       // Wasn't null terminated.
+       if (N == Length)
+         return false;
+@@ -341,7 +342,7 @@
+     if (Ptr.elemSize() == 1) {
+       unsigned Size = N - Ptr.getIndex();
+       Result =
+-          strnlen(reinterpret_cast<const char *>(Ptr.getRawAddress()), Size);
++          llvm::boundedLength(reinterpret_cast<const char *>(Ptr.getRawAddress()), Size);
+       return Result != Size;
+     }
+ 
+--- a/lib/Basic/AtomicLineLogger.cpp
++++ b/lib/Basic/AtomicLineLogger.cpp
+@@ -18,7 +18,9 @@
+ #include "llvm/Support/Format.h"
+ #include "llvm/Support/Process.h"
+ #include "llvm/Support/Threading.h"
+-#ifndef _WIN32
++#if defined(__DOS64__)
++#include <dos64/dos64.h>
++#elif !defined(_WIN32)
+ #include <unistd.h>
+ #endif
+ #ifdef __APPLE__
+@@ -45,7 +47,10 @@
+ // This function only does one write (up to retry due to interrupts), and the
+ // single write is blocking and atomic on POSIX systems.
+ static bool writeLineToFD(int FD, const char *Data, size_t Size) {
+-#ifndef _WIN32
++#if defined(__DOS64__)
++  int64_t Written = dos64_write(FD, Data, Size);
++  return Written >= 0 && (static_cast<size_t>(Written) == Size);
++#elif !defined(_WIN32)
+   ssize_t Written = llvm::sys::RetryAfterSignal(-1, write, FD, Data, Size);
+   return Written >= 0 && (static_cast<size_t>(Written) == Size);
+ #else
+--- a/lib/Lex/HeaderMap.cpp
++++ b/lib/Lex/HeaderMap.cpp
+@@ -18,6 +18,7 @@
+ #include "llvm/Support/Debug.h"
+ #include "llvm/Support/MathExtras.h"
+ #include "llvm/Support/MemoryBuffer.h"
++#include "llvm/ADT/StringExtras.h"
+ #include <cstring>
+ #include <memory>
+ #include <optional>
+@@ -158,7 +159,7 @@
+   if (MaxLen == 0)
+     return std::nullopt;
+ 
+-  unsigned Len = strnlen(Data, MaxLen);
++  unsigned Len = llvm::boundedLength(Data, MaxLen);
+ 
+   // Check whether the buffer is null-terminated.
+   if (Len == MaxLen && Data[Len - 1])

@@ -1,0 +1,265 @@
+SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+
+This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
+Licensed under the Apache License, Version 2.0 with LLVM Exceptions; see <https://llvm.org/LICENSE.txt>.
+
+LLVM's libraries and tools without POSIX (D109, D111). strnlen(), which is POSIX's, gives way to boundedLength() in
+StringExtras.h, as clang's and lld's patches use too; files that include unistd.h without using it do not on DOS64;
+llvm-ar closes its output with sys::fs::closeFile(); and llvm-rc leaves INCLUDE alone, which DOS64's preprocessor,
+clang's GNU driver, does not read.
+
+--- a/include/llvm/ADT/StringExtras.h
++++ b/include/llvm/ADT/StringExtras.h
+@@ -102,6 +102,13 @@
+   return LUT[static_cast<unsigned char>(C)];
+ }
+ 
++/// The length of the string at \p S, counting at most \p MaxLen characters:
++/// what POSIX's strnlen() gives, without needing it.
++inline size_t boundedLength(const char *S, size_t MaxLen) {
++  const void *Null = std::memchr(S, '\0', MaxLen);
++  return Null ? static_cast<const char *>(Null) - S : MaxLen;
++}
++
+ /// Checks if character \p C is one of the 10 decimal digits.
+ inline bool isDigit(char C) { return C >= '0' && C <= '9'; }
+ 
+--- a/lib/BinaryFormat/Magic.cpp
++++ b/lib/BinaryFormat/Magic.cpp
+@@ -14,7 +14,9 @@
+ #include "llvm/Support/Endian.h"
+ #include "llvm/Support/MemoryBuffer.h"
+ 
+-#if !defined(_MSC_VER) && !defined(__MINGW32__)
++#if defined(__DOS64__)
++// DOS64 has no POSIX headers.
++#elif !defined(_MSC_VER) && !defined(__MINGW32__)
+ #include <unistd.h>
+ #else
+ #include <io.h>
+--- a/lib/LTO/ThinLTOCodeGenerator.cpp
++++ b/lib/LTO/ThinLTOCodeGenerator.cpp
+@@ -59,7 +59,9 @@
+ #include "llvm/Transforms/IPO/WholeProgramDevirt.h"
+ #include "llvm/Transforms/Utils/FunctionImportUtils.h"
+ 
+-#if !defined(_MSC_VER) && !defined(__MINGW32__)
++#if defined(__DOS64__)
++// DOS64 has no POSIX headers.
++#elif !defined(_MSC_VER) && !defined(__MINGW32__)
+ #include <unistd.h>
+ #else
+ #include <io.h>
+--- a/lib/Object/ArchiveWriter.cpp
++++ b/lib/Object/ArchiveWriter.cpp
+@@ -39,7 +39,9 @@
+ #include <cerrno>
+ #include <map>
+ 
+-#if !defined(_MSC_VER) && !defined(__MINGW32__)
++#if defined(__DOS64__)
++// DOS64 has no POSIX headers.
++#elif !defined(_MSC_VER) && !defined(__MINGW32__)
+ #include <unistd.h>
+ #else
+ #include <io.h>
+--- a/lib/Support/Caching.cpp
++++ b/lib/Support/Caching.cpp
+@@ -18,7 +18,9 @@
+ #include "llvm/Support/MemoryBuffer.h"
+ #include "llvm/Support/Path.h"
+ 
+-#if !defined(_MSC_VER) && !defined(__MINGW32__)
++#if defined(__DOS64__)
++// DOS64 has no POSIX headers.
++#elif !defined(_MSC_VER) && !defined(__MINGW32__)
+ #include <unistd.h>
+ #else
+ #include <io.h>
+--- a/lib/ObjCopy/MachO/MachOLayoutBuilder.cpp
++++ b/lib/ObjCopy/MachO/MachOLayoutBuilder.cpp
+@@ -7,6 +7,7 @@
+ //===----------------------------------------------------------------------===//
+ 
+ #include "MachOLayoutBuilder.h"
++#include "llvm/ADT/StringExtras.h"
+ #include "llvm/Support/Errc.h"
+ #include "llvm/Support/ErrorHandling.h"
+ #include "llvm/Support/MathExtras.h"
+@@ -125,14 +126,14 @@
+       SegmentVmAddr = MLC.segment_command_data.vmaddr;
+       SegmentVmSize = MLC.segment_command_data.vmsize;
+       Segname = StringRef(MLC.segment_command_data.segname,
+-                          strnlen(MLC.segment_command_data.segname,
++                          llvm::boundedLength(MLC.segment_command_data.segname,
+                                   sizeof(MLC.segment_command_data.segname)));
+       break;
+     case MachO::LC_SEGMENT_64:
+       SegmentVmAddr = MLC.segment_command_64_data.vmaddr;
+       SegmentVmSize = MLC.segment_command_64_data.vmsize;
+       Segname = StringRef(MLC.segment_command_64_data.segname,
+-                          strnlen(MLC.segment_command_64_data.segname,
++                          llvm::boundedLength(MLC.segment_command_64_data.segname,
+                                   sizeof(MLC.segment_command_64_data.segname)));
+       break;
+     default:
+--- a/lib/ObjCopy/MachO/MachOObject.cpp
++++ b/lib/ObjCopy/MachO/MachOObject.cpp
+@@ -7,6 +7,7 @@
+ //===----------------------------------------------------------------------===//
+ 
+ #include "MachOObject.h"
++#include "llvm/ADT/StringExtras.h"
+ #include "llvm/ADT/SmallPtrSet.h"
+ 
+ using namespace llvm;
+@@ -210,7 +211,7 @@
+ /// Extracts a segment name from a string which is possibly non-null-terminated.
+ static StringRef extractSegmentName(const char *SegName) {
+   return StringRef(SegName,
+-                   strnlen(SegName, sizeof(MachO::segment_command::segname)));
++                   llvm::boundedLength(SegName, sizeof(MachO::segment_command::segname)));
+ }
+ 
+ std::optional<StringRef> LoadCommand::getSegmentName() const {
+--- a/lib/ObjCopy/MachO/MachOReader.cpp
++++ b/lib/ObjCopy/MachO/MachOReader.cpp
+@@ -8,6 +8,7 @@
+ 
+ #include "MachOReader.h"
+ #include "MachOObject.h"
++#include "llvm/ADT/StringExtras.h"
+ #include "llvm/BinaryFormat/MachO.h"
+ #include "llvm/Object/MachO.h"
+ #include <memory>
+@@ -28,8 +29,8 @@
+ 
+ template <typename SectionType>
+ static Section constructSectionCommon(const SectionType &Sec, uint32_t Index) {
+-  StringRef SegName(Sec.segname, strnlen(Sec.segname, sizeof(Sec.segname)));
+-  StringRef SectName(Sec.sectname, strnlen(Sec.sectname, sizeof(Sec.sectname)));
++  StringRef SegName(Sec.segname, llvm::boundedLength(Sec.segname, sizeof(Sec.segname)));
++  StringRef SectName(Sec.sectname, llvm::boundedLength(Sec.sectname, sizeof(Sec.sectname)));
+   Section S(SegName, SectName);
+   S.Index = Index;
+   S.Addr = Sec.addr;
+--- a/lib/ObjectYAML/MachOEmitter.cpp
++++ b/lib/ObjectYAML/MachOEmitter.cpp
+@@ -11,6 +11,7 @@
+ ///
+ //===----------------------------------------------------------------------===//
+ 
++#include "llvm/ADT/StringExtras.h"
+ #include "llvm/BinaryFormat/MachO.h"
+ #include "llvm/ObjectYAML/DWARFEmitter.h"
+ #include "llvm/ObjectYAML/ObjectYAML.h"
+@@ -353,7 +354,7 @@
+                   Sec.offset.value));
+ 
+         StringRef SectName(Sec.sectname,
+-                           strnlen(Sec.sectname, sizeof(Sec.sectname)));
++                           llvm::boundedLength(Sec.sectname, sizeof(Sec.sectname)));
+         // If the section's content is specified in the 'DWARF' entry, we will
+         // emit it regardless of the section's segname.
+         if (Obj.DWARF.getNonEmptySectionNames().count(SectName.substr(2))) {
+--- a/lib/ObjectYAML/MachOYAML.cpp
++++ b/lib/ObjectYAML/MachOYAML.cpp
+@@ -10,6 +10,7 @@
+ //
+ //===----------------------------------------------------------------------===//
+ 
++#include "llvm/ADT/StringExtras.h"
+ #include "llvm/ObjectYAML/MachOYAML.h"
+ #include "llvm/ADT/StringRef.h"
+ #include "llvm/BinaryFormat/MachO.h"
+@@ -35,7 +36,7 @@
+ 
+ void ScalarTraits<char_16>::output(const char_16 &Val, void *,
+                                    raw_ostream &Out) {
+-  auto Len = strnlen(&Val[0], 16);
++  auto Len = llvm::boundedLength(&Val[0], 16);
+   Out << StringRef(&Val[0], Len);
+ }
+ 
+--- a/tools/llvm-ar/llvm-ar.cpp
++++ b/tools/llvm-ar/llvm-ar.cpp
+@@ -41,7 +41,9 @@
+ #include "llvm/ToolDrivers/llvm-dlltool/DlltoolDriver.h"
+ #include "llvm/ToolDrivers/llvm-lib/LibDriver.h"
+ 
+-#if !defined(_MSC_VER) && !defined(__MINGW32__)
++#if defined(__DOS64__)
++// DOS64 has no POSIX headers.
++#elif !defined(_MSC_VER) && !defined(__MINGW32__)
+ #include <unistd.h>
+ #else
+ #include <io.h>
+@@ -631,7 +633,7 @@
+         sys::fs::setLastAccessAndModificationTime(FD, ModTimeOrErr.get()));
+   }
+ 
+-  if (close(FD))
++  if (sys::fs::closeFile(FD))
+     fail("Could not close the file");
+ }
+ 
+--- a/tools/llvm-rc/llvm-rc.cpp
++++ b/tools/llvm-rc/llvm-rc.cpp
+@@ -551,6 +551,8 @@
+     // Clear the INLCUDE variable for the external preprocessor
+ #ifdef _WIN32
+     ::_putenv("INCLUDE=");
++#elif defined(__DOS64__)
++    // DOS64's preprocessor, clang's GNU driver, does not read INCLUDE.
+ #else
+     ::unsetenv("INCLUDE");
+ #endif
+--- a/tools/llvm-readobj/ELFDumper.cpp
++++ b/tools/llvm-readobj/ELFDumper.cpp
+@@ -4916,7 +4916,7 @@
+       const char *Data =
+           reinterpret_cast<const char *>(this->Obj.base()) + Phdr.p_offset;
+       size_t MaxSize = this->Obj.getBufSize() - Phdr.p_offset;
+-      size_t Len = strnlen(Data, MaxSize);
++      size_t Len = llvm::boundedLength(Data, MaxSize);
+       if (Len == MaxSize) {
+         ReportBadInterp("it is not null-terminated");
+         continue;
+--- a/tools/llvm-readobj/ObjDumper.cpp
++++ b/tools/llvm-readobj/ObjDumper.cpp
+@@ -13,6 +13,7 @@
+ 
+ #include "ObjDumper.h"
+ #include "llvm-readobj.h"
++#include "llvm/ADT/StringExtras.h"
+ #include "llvm/Object/Archive.h"
+ #include "llvm/Object/Decompressor.h"
+ #include "llvm/Object/ObjectFile.h"
+@@ -76,7 +77,7 @@
+   const uint8_t *StrEnd = StringContent.bytes_end();
+ 
+   while (CurrentWord <= StrEnd) {
+-    size_t WordSize = strnlen(reinterpret_cast<const char *>(CurrentWord),
++    size_t WordSize = llvm::boundedLength(reinterpret_cast<const char *>(CurrentWord),
+                               StrEnd - CurrentWord);
+     if (!WordSize) {
+       CurrentWord++;
+--- a/tools/obj2yaml/macho2yaml.cpp
++++ b/tools/obj2yaml/macho2yaml.cpp
+@@ -7,6 +7,7 @@
+ //===----------------------------------------------------------------------===//
+ 
+ #include "obj2yaml.h"
++#include "llvm/ADT/StringExtras.h"
+ #include "llvm/DebugInfo/DWARF/DWARFContext.h"
+ #include "llvm/Object/MachOUniversal.h"
+ #include "llvm/ObjectYAML/DWARFYAML.h"
+@@ -236,7 +237,7 @@
+            const llvm::object::MachOObjectFile::LoadCommandInfo &LoadCmd) {
+   auto Start = LoadCmd.Ptr + sizeof(StructType);
+   auto MaxSize = LoadCmd.C.cmdsize - sizeof(StructType);
+-  auto Size = strnlen(Start, MaxSize);
++  auto Size = llvm::boundedLength(Start, MaxSize);
+   LC.Content = StringRef(Start, Size).str();
+   return Start + Size;
+ }

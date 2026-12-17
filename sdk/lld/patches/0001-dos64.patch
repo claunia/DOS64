@@ -1,0 +1,144 @@
+SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+
+This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
+Licensed under the Apache License, Version 2.0 with LLVM Exceptions; see <https://llvm.org/LICENSE.txt>.
+
+lld on DOS64's API (D109): an output file in the way is removed at once, as only one program runs; the Mach-O port
+pages its inputs in by reading them, as on Windows, without madvise(); and strnlen(), which is POSIX's, gives way to
+LLVM's boundedLength().
+
+--- a/Common/Filesystem.cpp
++++ b/Common/Filesystem.cpp
+@@ -46,7 +46,10 @@
+     return;
+ 
+ // Removing a file is async on windows.
+-#if defined(_WIN32)
++#if defined(__DOS64__)
++  // One program runs at a time: remove the file now.
++  sys::fs::remove(path);
++#elif defined(_WIN32)
+   // On Windows co-operative programs can be expected to open LLD's
+   // output in FILE_SHARE_DELETE mode. This allows us to delete the
+   // file (by moving it to a temporary filename and then deleting
+--- a/MachO/Driver.cpp
++++ b/MachO/Driver.cpp
+@@ -55,7 +55,7 @@
+ #include "llvm/TextAPI/Architecture.h"
+ #include "llvm/TextAPI/PackedVersion.h"
+ 
+-#if !_WIN32
++#if !_WIN32 && !defined(__DOS64__)
+ #include <sys/mman.h>
+ #endif
+ 
+@@ -368,7 +368,7 @@
+     totalBytes += buff.size();
+     numDeferedFilesAdvised += 1;
+ #endif
+-#if _WIN32
++#if _WIN32 || defined(__DOS64__)
+     // Reference all file's mmap'd pages to load them into memory.
+     for (const char *page = buff.data(), *end = page + buff.size();
+          page < end && !pageInQueue.stopAllWork; page += pageSize) {
+--- a/MachO/EhFrame.cpp
++++ b/MachO/EhFrame.cpp
+@@ -12,6 +12,7 @@
+ #include "lld/Common/ErrorHandler.h"
+ #include "llvm/BinaryFormat/Dwarf.h"
+ #include "llvm/Support/Endian.h"
++#include "llvm/ADT/StringExtras.h"
+ 
+ using namespace llvm;
+ using namespace lld;
+@@ -78,7 +79,7 @@
+     failOn(*off, "corrupted CIE (failed to read string)");
+   const size_t maxlen = data.size() - *off;
+   auto *c = reinterpret_cast<const char *>(data.data() + *off);
+-  size_t len = strnlen(c, maxlen);
++  size_t len = llvm::boundedLength(c, maxlen);
+   if (len == maxlen) // we failed to find the null terminator
+     failOn(*off, "corrupted CIE (failed to read string)");
+   *off += len + 1; // skip the null byte too
+--- a/MachO/ExportTrie.cpp
++++ b/MachO/ExportTrie.cpp
+@@ -41,6 +41,7 @@
+ #include "llvm/ADT/DenseMap.h"
+ #include "llvm/BinaryFormat/MachO.h"
+ #include "llvm/Support/LEB128.h"
++#include "llvm/ADT/StringExtras.h"
+ #include <optional>
+ 
+ using namespace llvm;
+@@ -338,7 +339,7 @@
+   uint8_t numEdges = *buf++;
+   for (uint8_t i = 0; i < numEdges; ++i) {
+     const char *cbuf = reinterpret_cast<const char *>(buf);
+-    StringRef substring = StringRef(cbuf, strnlen(cbuf, end - buf));
++    StringRef substring = StringRef(cbuf, llvm::boundedLength(cbuf, end - buf));
+     buf += substring.size() + 1;
+     offset = decodeULEB128(buf, &ulebSize);
+     buf += ulebSize;
+--- a/MachO/InputFiles.cpp
++++ b/MachO/InputFiles.cpp
+@@ -59,6 +59,7 @@
+ #include "lld/Common/CommonLinkerContext.h"
+ #include "lld/Common/DWARF.h"
+ #include "lld/Common/Reproduce.h"
++#include "llvm/ADT/StringExtras.h"
+ #include "llvm/ADT/iterator.h"
+ #include "llvm/BinaryFormat/MachO.h"
+ #include "llvm/LTO/LTO.h"
+@@ -343,9 +344,9 @@
+ 
+   for (const SectionHeader &sec : sectionHeaders) {
+     StringRef name =
+-        StringRef(sec.sectname, strnlen(sec.sectname, sizeof(sec.sectname)));
++        StringRef(sec.sectname, llvm::boundedLength(sec.sectname, sizeof(sec.sectname)));
+     StringRef segname =
+-        StringRef(sec.segname, strnlen(sec.segname, sizeof(sec.segname)));
++        StringRef(sec.segname, llvm::boundedLength(sec.segname, sizeof(sec.segname)));
+     sections.push_back(make<Section>(this, segname, name, sec.flags, sec.addr));
+     if (sec.align >= 32) {
+       error("alignment " + std::to_string(sec.align) + " of section " + name +
+--- a/MachO/ObjC.cpp
++++ b/MachO/ObjC.cpp
+@@ -16,6 +16,7 @@
+ #include "Target.h"
+ 
+ #include "lld/Common/ErrorHandler.h"
++#include "llvm/ADT/StringExtras.h"
+ #include "llvm/ADT/DenseMap.h"
+ #include "llvm/Bitcode/BitcodeReader.h"
+ #include "llvm/Support/TimeProfiler.h"
+@@ -39,9 +40,9 @@
+         reinterpret_cast<const SectionHeader *>(c + 1), c->nsects};
+     for (const SectionHeader &secHead : sectionHeaders) {
+       StringRef sectname(secHead.sectname,
+-                         strnlen(secHead.sectname, sizeof(secHead.sectname)));
++                         llvm::boundedLength(secHead.sectname, sizeof(secHead.sectname)));
+       StringRef segname(secHead.segname,
+-                        strnlen(secHead.segname, sizeof(secHead.segname)));
++                        llvm::boundedLength(secHead.segname, sizeof(secHead.segname)));
+       if ((segname == segment_names::data &&
+            sectname == section_names::objcCatList) ||
+           (segname == segment_names::text &&
+--- a/MachO/Relocations.cpp
++++ b/MachO/Relocations.cpp
+@@ -13,6 +13,7 @@
+ #include "Target.h"
+ 
+ #include "lld/Common/ErrorHandler.h"
++#include "llvm/ADT/StringExtras.h"
+ 
+ using namespace llvm;
+ using namespace lld;
+@@ -50,7 +51,7 @@
+   if (isa<ConcatInputSection>(symIsec)) {
+     auto strData = symIsec->data.slice(symOffset);
+     const char *pszData = reinterpret_cast<const char *>(strData.data());
+-    return StringRef(pszData, strnlen(pszData, strData.size()));
++    return StringRef(pszData, llvm::boundedLength(pszData, strData.size()));
+   }
+ 
+   llvm_unreachable("unknown reference section in getReferentString");
