@@ -109,6 +109,11 @@ typedef struct
     uint8_t      acpi_enable;   ///< The value that does it.
     acpi_address pm1a_control;  ///< PM1 control registers, where sleep states are entered.
     acpi_address pm1b_control;
+    acpi_address pm1a_event;  ///< PM1 event blocks: status, then enable, each half the block.
+    acpi_address pm1b_event;
+    uint8_t      pm1_event_length;
+    acpi_address gpe_blocks[2];  ///< General-purpose event blocks: status bytes, then as many enable bytes.
+    uint8_t      gpe_lengths[2];
     acpi_address reset_register;
     uint8_t      reset_value;
     bool         has_reset_register;

@@ -457,16 +457,20 @@ bool acpi_floppy_info(acpi_floppy *out)
     return have_floppy;
 }
 
-static bool pm1_access(const acpi_address *r, uint64_t *value, bool write)
+/** Reads or writes @p bytes at @p offset into a fixed hardware register block, in I/O or memory space. */
+static bool block_access(const acpi_address *r, uint32_t offset, uint8_t bytes, uint64_t *value, bool write)
 {
     if(!r->address) return false;
 
-    if(r->space == ACPI_SPACE_IO) return port_access(r->address, 2, value, write);
+    if(r->space == ACPI_SPACE_IO) return port_access(r->address + offset, bytes, value, write);
 
-    if(r->space == ACPI_SPACE_MEMORY) return memory_access(r->address, 2, value, write);
+    if(r->space == ACPI_SPACE_MEMORY) return memory_access(r->address + offset, bytes, value, write);
 
     return false;
 }
+
+static bool pm1_access(const acpi_address *r, uint64_t *value, bool write)
+{ return block_access(r, 0, 2, value, write); }
 
 void acpi_enable_mode(void)
 {
@@ -488,6 +492,53 @@ void acpi_enable_mode(void)
     if(!(control & 1)) klog("acpi", "the firmware stays out of ACPI mode");
 }
 
+/** Logs the PM1 and GPE status and enable registers, which say which events are pending and which can wake. */
+static void log_events(const char *when)
+{
+    uint64_t status = 0, enable = 0, gpe_status = 0, gpe_enable = 0;
+    uint32_t half = acpi_info.gpe_lengths[0] / 2;
+
+    block_access(&acpi_info.pm1a_event, 0, 2, &status, false);
+    block_access(&acpi_info.pm1a_event, acpi_info.pm1_event_length / 2, 2, &enable, false);
+
+    for(uint32_t i = 0; i < half && i < 8; i++)
+    {
+        uint64_t s = 0, e = 0;
+
+        block_access(&acpi_info.gpe_blocks[0], i, 1, &s, false);
+        block_access(&acpi_info.gpe_blocks[0], half + i, 1, &e, false);
+        gpe_status |= s << (8 * i);
+        gpe_enable |= e << (8 * i);
+    }
+
+    klog("power", "%s: PM1 status %llx enable %llx, GPE0 status %llx enable %llx", when, (unsigned long long)status,
+         (unsigned long long)enable, (unsigned long long)gpe_status, (unsigned long long)gpe_enable);
+}
+
+/** Clears the PM1 fixed event status bits and every GPE status bit, and disables every GPE, as Linux does. */
+static void quiet_events(void)
+{
+    // WAK_STS, RTC_STS, SLPBTN_STS, PWRBTN_STS, GBL_STS, BM_STS and TMR_STS: written ones clear them.
+    uint64_t            fixed     = 0x8731;
+    const acpi_address *events[2] = {&acpi_info.pm1a_event, &acpi_info.pm1b_event};
+
+    for(int i = 0; i < 2; i++)
+        if(acpi_info.pm1_event_length) block_access(events[i], 0, 2, &fixed, true);
+
+    for(int b = 0; b < 2; b++)
+    {
+        uint32_t half = acpi_info.gpe_lengths[b] / 2;
+
+        for(uint32_t i = 0; i < half; i++)
+        {
+            uint64_t off = 0, clear = 0xFF;
+
+            block_access(&acpi_info.gpe_blocks[b], half + i, 1, &off, true);
+            block_access(&acpi_info.gpe_blocks[b], i, 1, &clear, true);
+        }
+    }
+}
+
 void acpi_power_off(void)
 {
     uint64_t control = 0;
@@ -499,11 +550,18 @@ void acpi_power_off(void)
     klog("power", "entering S5 through ACPI: PM1a control %llx, SLP_TYP %u and %u", (unsigned long long)control,
          s5_types[0] & 7, s5_types[1] & 7);
 
-    // SLP_TYP in bits 10-12 first, then with SLP_EN, bit 13, to enter it, as two writes: some chipsets take the
-    // state from the first.
+    // Linux's sequence (acpi_hw_legacy_sleep): clear the wake and fixed event status, clear and disable the GPEs,
+    // write SLP_TYP alone, flush the caches, then write it again with SLP_EN.
+    log_events("before");
+    quiet_events();
+    log_events("cleared");
+
     const acpi_address *registers[2] = {&acpi_info.pm1a_control, &acpi_info.pm1b_control};
 
     for(int pass = 0; pass < 2; pass++)
+    {
+        if(pass) __asm__ volatile("wbinvd" : : : "memory");
+
         for(int i = 0; i < 2; i++)
         {
             uint64_t value = 0;
@@ -516,9 +574,11 @@ void acpi_power_off(void)
 
             pm1_access(registers[i], &value, true);
         }
+    }
 
     for(int i = 0; i < 1000000; i++) io_wait();
 
     pm1_access(&acpi_info.pm1a_control, &control, false);
     klog("power", "still on after S5: PM1a control %llx", (unsigned long long)control);
+    log_events("after");
 }

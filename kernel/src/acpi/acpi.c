@@ -181,6 +181,21 @@ static void parse_fadt(const acpi_header *fadt)
         acpi_info.pm1b_control = (acpi_address){.space = ACPI_SPACE_IO, .bit_width = 16, .address = control[1]};
     }
 
+    if(fadt->length >= 94)
+    {
+        uint32_t event[2], gpe[2];
+
+        base_memcpy(event, p + 56, 8);
+        base_memcpy(gpe, p + 80, 8);
+        acpi_info.pm1a_event       = (acpi_address){.space = ACPI_SPACE_IO, .address = event[0]};
+        acpi_info.pm1b_event       = (acpi_address){.space = ACPI_SPACE_IO, .address = event[1]};
+        acpi_info.gpe_blocks[0]    = (acpi_address){.space = ACPI_SPACE_IO, .address = gpe[0]};
+        acpi_info.gpe_blocks[1]    = (acpi_address){.space = ACPI_SPACE_IO, .address = gpe[1]};
+        acpi_info.pm1_event_length = p[88];
+        acpi_info.gpe_lengths[0]   = p[92];
+        acpi_info.gpe_lengths[1]   = p[93];
+    }
+
     // The 64-bit addresses of ACPI 2.0, when present, take precedence.
     if(fadt->length >= 148)
     {
@@ -202,7 +217,25 @@ static void parse_fadt(const acpi_header *fadt)
         base_memcpy(&control, p + 184, sizeof(control));
 
         if(control.address) acpi_info.pm1b_control = control;
+
+        base_memcpy(&control, p + 148, sizeof(control));
+
+        if(control.address) acpi_info.pm1a_event = control;
+
+        base_memcpy(&control, p + 160, sizeof(control));
+
+        if(control.address) acpi_info.pm1b_event = control;
     }
+
+    if(fadt->length >= 244)
+        for(int i = 0; i < 2; i++)
+        {
+            acpi_address block;
+
+            base_memcpy(&block, p + 220 + 12 * i, sizeof(block));
+
+            if(block.address) acpi_info.gpe_blocks[i] = block;
+        }
 
     // Offsets from the ACPI specification's FADT layout; later fields exist only in longer tables.
     if(fadt->length > 108) acpi_info.century_register = p[108];
