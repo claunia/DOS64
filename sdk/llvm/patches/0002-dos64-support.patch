@@ -1,0 +1,799 @@
+SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+
+This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
+Licensed under the Apache License, Version 2.0 with LLVM Exceptions; see <https://llvm.org/LICENSE.txt>.
+
+LLVM's Support library on DOS64's API (D109). Each operating system part takes its DOS64 implementation in
+lib/Support/DOS64 and lib/TargetParser/DOS64 (added by the overlay) where it takes the Unix or Windows one. Paths are
+DOS's, with drive letters and backslashes, as Windows' are, and PATH-like variables separate with ';'. File status
+holds what DOS64's file information gives; a file's identity is its drive and a number made from its canonical path,
+as DOS has no file numbers; a mapped file region keeps the handle it is written back through. The portable files that
+call POSIX directly (raw_ostream, ErrorHandling, Path, the random number generator, crash recovery) call DOS64
+instead. DOS64 has no sockets yet, so raw_socket_stream is empty, and no signals: crash recovery catches only
+HandleExit(). A stream to a device writes each LF as CR LF, as the C library's text streams do. DOS renames no open
+file, so a kept temporary file is closed before it is renamed. The wide string conversions are left out with a C++
+library built without wide characters, as DOS64's is.
+
+--- a/include/llvm/Support/ConvertUTF.h
++++ b/include/llvm/Support/ConvertUTF.h
+@@ -237,6 +237,9 @@
+ LLVM_ABI bool ConvertUTF8toWide(unsigned WideCharWidth, llvm::StringRef Source,
+                                 char *&ResultPtr, const UTF8 *&ErrorPtr);
+ 
++// A C++ library built without wide characters, as DOS64's is, has no wstring.
++#if !defined(_LIBCPP_HAS_WIDE_CHARACTERS) || _LIBCPP_HAS_WIDE_CHARACTERS
++#define LLVM_HAS_WSTRING 1
+ /**
+ * Converts a UTF-8 StringRef to a std::wstring.
+ * \return true on success.
+@@ -254,6 +257,7 @@
+  * \return true on success.
+  */
+ LLVM_ABI bool convertWideToUTF8(std::wstring_view Source, std::string &Result);
++#endif
+ 
+ /**
+  * Convert an Unicode code point to UTF8 sequence.
+--- a/include/llvm/Support/FileSystem.h
++++ b/include/llvm/Support/FileSystem.h
+@@ -140,6 +140,13 @@
+   uid_t fs_st_uid = 0;
+   gid_t fs_st_gid = 0;
+   off_t fs_st_size = 0;
++  #elif defined(__DOS64__)
++  // DOS64: times, and the size, from DOS64's file information.
++  time_t fs_st_atime = 0;
++  time_t fs_st_mtime = 0;
++  uint32_t fs_st_atime_nsec = 0;
++  uint32_t fs_st_mtime_nsec = 0;
++  uint64_t fs_st_size = 0;
+   #elif defined (_WIN32)
+   uint32_t LastAccessedTimeHigh = 0;
+   uint32_t LastAccessedTimeLow = 0;
+@@ -164,6 +171,13 @@
+         fs_st_atime_nsec(ATimeNSec), fs_st_mtime_nsec(MTimeNSec),
+         fs_st_uid(UID), fs_st_gid(GID),
+         fs_st_size(Size), Type(Type), Perms(Perms) {}
++#elif defined(__DOS64__)
++  basic_file_status(file_type Type, perms Perms, time_t ATime,
++                    uint32_t ATimeNSec, time_t MTime, uint32_t MTimeNSec,
++                    uint64_t Size)
++      : fs_st_atime(ATime), fs_st_mtime(MTime), fs_st_atime_nsec(ATimeNSec),
++        fs_st_mtime_nsec(MTimeNSec), fs_st_size(Size), Type(Type),
++        Perms(Perms) {}
+ #elif defined(_WIN32)
+   basic_file_status(file_type Type, perms Perms, uint32_t LastAccessTimeHigh,
+                     uint32_t LastAccessTimeLow, uint32_t LastWriteTimeHigh,
+@@ -199,6 +213,10 @@
+   uint32_t getUser() const { return fs_st_uid; }
+   uint32_t getGroup() const { return fs_st_gid; }
+   uint64_t getSize() const { return fs_st_size; }
++#elif defined(__DOS64__)
++  uint32_t getUser() const { return 9999; } // DOS has no users
++  uint32_t getGroup() const { return 9999; } // nor groups.
++  uint64_t getSize() const { return fs_st_size; }
+ #elif defined(_WIN32)
+   uint32_t getUser() const {
+     return 9999; // Not applicable to Windows, so...
+@@ -226,6 +244,10 @@
+   dev_t fs_st_dev = 0;
+   nlink_t fs_st_nlinks = 0;
+   ino_t fs_st_ino = 0;
++#elif defined(__DOS64__)
++  // The drive, and a hash of the canonical path: DOS has no file numbers.
++  uint32_t fs_st_dev = 0;
++  uint64_t fs_st_ino = 0;
+ #elif defined(_WIN32)
+   uint32_t NumLinks = 0;
+   uint32_t VolumeSerialNumber = 0;
+@@ -245,6 +267,13 @@
+       : basic_file_status(Type, Perms, ATime, ATimeNSec, MTime, MTimeNSec,
+                           UID, GID, Size),
+         fs_st_dev(Dev), fs_st_nlinks(Links), fs_st_ino(Ino) {}
++  #elif defined(__DOS64__)
++  file_status(file_type Type, perms Perms, uint32_t Dev, uint64_t Ino,
++              time_t ATime, uint32_t ATimeNSec, time_t MTime,
++              uint32_t MTimeNSec, uint64_t Size)
++      : basic_file_status(Type, Perms, ATime, ATimeNSec, MTime, MTimeNSec,
++                          Size),
++        fs_st_dev(Dev), fs_st_ino(Ino) {}
+   #elif defined(_WIN32)
+   file_status(file_type Type, perms Perms, uint32_t LinkCount,
+               uint32_t LastAccessTimeHigh, uint32_t LastAccessTimeLow,
+@@ -1341,6 +1370,10 @@
+   void *Mapping = nullptr;
+ #ifdef _WIN32
+   sys::fs::file_t FileHandle = nullptr;
++#elif defined(__DOS64__)
++  // DOS64: a region to be written goes back to the file through this handle.
++  int FD = -1;
++  uint64_t Offset = 0;
+ #endif
+   mapmode Mode = readonly;
+ 
+@@ -1349,6 +1382,9 @@
+     Mapping = Copied.Mapping;
+ #ifdef _WIN32
+     FileHandle = Copied.FileHandle;
++#elif defined(__DOS64__)
++    FD = Copied.FD;
++    Offset = Copied.Offset;
+ #endif
+     Mode = Copied.Mode;
+   }
+--- a/include/llvm/Support/Path.h
++++ b/include/llvm/Support/Path.h
+@@ -39,7 +39,7 @@
+     return true;
+   if (S != Style::native)
+     return false;
+-#if defined(_WIN32)
++#if defined(_WIN32) || defined(__DOS64__)
+   return false;
+ #else
+   return true;
+--- a/include/llvm/Support/Program.h
++++ b/include/llvm/Support/Program.h
+@@ -31,13 +31,16 @@
+ // a colon on Unix or a semicolon on Windows.
+ #if defined(LLVM_ON_UNIX)
+ const char EnvPathSeparator = ':';
+-#elif defined(_WIN32)
++#elif defined(_WIN32) || defined(__DOS64__)
+ const char EnvPathSeparator = ';';
+ #endif
+ 
+ #if defined(_WIN32)
+ typedef unsigned long procid_t; // Must match the type of DWORD on Windows.
+ typedef void *process_t;        // Must match the type of HANDLE on Windows.
++#elif defined(__DOS64__)
++using procid_t = int;
++using process_t = procid_t;
+ #else
+ using procid_t = ::pid_t;
+ using process_t = procid_t;
+--- a/include/llvm/Support/raw_ostream.h
++++ b/include/llvm/Support/raw_ostream.h
+@@ -477,6 +477,12 @@
+   bool IsWindowsConsole = false;
+ #endif
+ 
++#ifdef __DOS64__
++  /// True if this fd refers to a DOS64 device, the console among them: a
++  /// device goes to the next line with CR LF, as DOS's text does.
++  bool IsDOS64Device = false;
++#endif
++
+   std::error_code EC;
+ 
+   uint64_t pos = 0;
+--- a/lib/Support/COM.cpp
++++ b/lib/Support/COM.cpp
+@@ -15,7 +15,9 @@
+ #include "llvm/Config/llvm-config.h"
+ 
+ // Include the platform-specific parts of this class.
+-#ifdef LLVM_ON_UNIX
++#if defined(__DOS64__)
++#include "DOS64/COM.inc"
++#elif defined(LLVM_ON_UNIX)
+ #include "Unix/COM.inc"
+ #elif defined(_WIN32)
+ #include "Windows/COM.inc"
+--- a/lib/Support/ConvertUTFWrapper.cpp
++++ b/lib/Support/ConvertUTFWrapper.cpp
+@@ -256,6 +256,7 @@
+   return true;
+ }
+ 
++#ifdef LLVM_HAS_WSTRING
+ bool ConvertUTF8toWide(llvm::StringRef Source, std::wstring &Result) {
+   return ConvertUTF8toWideInternal(Source, Result);
+ }
+@@ -304,6 +305,8 @@
+   }
+ }
+ 
++#endif // LLVM_HAS_WSTRING
++
+ bool IsSingleCodeUnitUTF8Codepoint(unsigned V) { return V <= 0x7F; }
+ 
+ bool IsSingleCodeUnitUTF16Codepoint(unsigned V) {
+--- a/lib/Support/CrashRecoveryContext.cpp
++++ b/lib/Support/CrashRecoveryContext.cpp
+@@ -335,6 +335,14 @@
+   }
+ }
+ 
++#elif defined(__DOS64__)
++
++// DOS64 tells a program nothing of its exceptions: crash recovery only catches
++// HandleExit(), which is how the clang driver gets its -cc1 job's exit code.
++static void
++installExceptionOrSignalHandlers(bool NeedsPOSIXUtilitySignalHandling) {}
++static void uninstallExceptionOrSignalHandlers() {}
++
+ #else // !_WIN32
+ 
+ // Generic POSIX implementation.
+@@ -483,6 +491,10 @@
+     return false;
+ #if defined(_WIN32)
+   ::RaiseException(RetCode, 0, 0, NULL);
++#elif defined(__DOS64__)
++  // A crash cannot be raised again: end the program with its code.
++  llvm::sys::unregisterHandlers();
++  exit(RetCode);
+ #else
+   llvm::sys::unregisterHandlers();
+   raise(RetCode - 128);
+--- a/lib/Support/DynamicLibrary.cpp
++++ b/lib/Support/DynamicLibrary.cpp
+@@ -136,7 +136,11 @@
+ 
+ } // namespace
+ 
+-#ifdef _WIN32
++#if defined(__DOS64__)
++
++#include "DOS64/DynamicLibrary.inc"
++
++#elif defined(_WIN32)
+ 
+ #include "Windows/DynamicLibrary.inc"
+ 
+--- a/lib/Support/ErrorHandling.cpp
++++ b/lib/Support/ErrorHandling.cpp
+@@ -31,6 +31,9 @@
+ #include <mutex>
+ #include <new>
+ 
++#if defined(__DOS64__)
++#include <dos64/dos64.h>
++#endif
+ #if defined(HAVE_UNISTD_H)
+ # include <unistd.h>
+ #endif
+@@ -65,7 +68,11 @@
+ 
+ static bool write_retry(int fd, const char *buf, size_t count) {
+   while (count > 0) {
++#ifdef __DOS64__
++    ssize_t written = dos64_write(fd, buf, count);
++#else
+     ssize_t written = sys::RetryAfterSignal(-1, ::write, fd, buf, count);
++#endif
+     if (written <= 0)
+       return false;
+     buf += written;
+--- a/lib/Support/FileOutputBuffer.cpp
++++ b/lib/Support/FileOutputBuffer.cpp
+@@ -17,7 +17,9 @@
+ #include "llvm/Support/TimeProfiler.h"
+ #include <system_error>
+ 
+-#if !defined(_MSC_VER) && !defined(__MINGW32__)
++#if defined(__DOS64__)
++#include <dos64/dos64.h>
++#elif !defined(_MSC_VER) && !defined(__MINGW32__)
+ #include <unistd.h>
+ #else
+ #include <io.h>
+--- a/lib/Support/FileUtilities.cpp
++++ b/lib/Support/FileUtilities.cpp
+@@ -309,7 +309,7 @@
+   if (std::error_code EC = sys::fs::status(FD, OStat))
+     return createFileError(OutputFilename, EC);
+   if (OStat.type() == sys::fs::file_type::regular_file) {
+-#ifndef _WIN32
++#if !defined(_WIN32) && !defined(__DOS64__)
+     // Keep ownership if llvm-objcopy is called under root.
+     if (OutputFilename == InputFilename && OStat.getUser() == 0)
+       sys::fs::changeFileOwnership(FD, Status.getUser(), Status.getGroup());
+--- a/lib/Support/Jobserver.cpp
++++ b/lib/Support/Jobserver.cpp
+@@ -166,7 +166,9 @@
+ } // namespace llvm
+ 
+ // Include the platform-specific parts of the class.
+-#if defined(LLVM_ON_UNIX)
++#if defined(__DOS64__)
++#include "DOS64/Jobserver.inc"
++#elif defined(LLVM_ON_UNIX)
+ #include "Unix/Jobserver.inc"
+ #elif defined(_WIN32)
+ #include "Windows/Jobserver.inc"
+--- a/lib/Support/Memory.cpp
++++ b/lib/Support/Memory.cpp
+@@ -19,6 +19,9 @@
+ #endif // ifndef NDEBUG
+ 
+ // Include the platform-specific parts of this class.
++#if defined(__DOS64__)
++#include "DOS64/Memory.inc"
++#endif
+ #ifdef LLVM_ON_UNIX
+ #include "Unix/Memory.inc"
+ #endif
+--- a/lib/Support/MemoryBuffer.cpp
++++ b/lib/Support/MemoryBuffer.cpp
+@@ -28,9 +28,10 @@
+ #include <cassert>
+ #include <cstring>
+ #include <new>
+-#include <sys/types.h>
+ #include <system_error>
+-#if !defined(_MSC_VER) && !defined(__MINGW32__)
++#if defined(__DOS64__)
++#include <dos64/dos64.h>
++#elif !defined(_MSC_VER) && !defined(__MINGW32__)
+ #include <unistd.h>
+ #else
+ #include <io.h>
+--- a/lib/Support/Path.cpp
++++ b/lib/Support/Path.cpp
+@@ -23,8 +23,11 @@
+ #include "llvm/Support/Process.h"
+ #include "llvm/Support/Signals.h"
+ #include <cctype>
++#include <cerrno>
+ 
+-#if !defined(_MSC_VER) && !defined(__MINGW32__)
++#if defined(__DOS64__)
++#include <dos64/dos64.h>
++#elif !defined(_MSC_VER) && !defined(__MINGW32__)
+ #include <unistd.h>
+ #else
+ #include <io.h>
+@@ -33,6 +36,47 @@
+ using namespace llvm;
+ using namespace llvm::support::endian;
+ 
++// Handles are closed, read and written through these, which DOS64 does with
++// its own API rather than POSIX's.
++static int closeHandle(int FD) {
++#ifdef __DOS64__
++  // The Process call also forgets the file the handle had.
++  if (std::error_code EC = sys::Process::SafelyCloseFileDescriptor(FD)) {
++    errno = EC.value();
++    return -1;
++  }
++  return 0;
++#else
++  return ::close(FD);
++#endif
++}
++
++static int readHandle(int FD, void *Buffer, size_t Size) {
++#ifdef __DOS64__
++  int64_t Result = dos64_read(FD, Buffer, Size);
++  if (Result < 0) {
++    errno = dos64_to_errno(Result);
++    return -1;
++  }
++  return static_cast<int>(Result);
++#else
++  return ::read(FD, Buffer, Size);
++#endif
++}
++
++static int writeHandle(int FD, const void *Buffer, size_t Size) {
++#ifdef __DOS64__
++  int64_t Result = dos64_write(FD, Buffer, Size);
++  if (Result < 0) {
++    errno = dos64_to_errno(Result);
++    return -1;
++  }
++  return static_cast<int>(Result);
++#else
++  return ::write(FD, Buffer, Size);
++#endif
++}
++
+ namespace {
+   using llvm::StringRef;
+   using llvm::sys::path::is_separator;
+@@ -903,7 +947,7 @@
+   if (EC)
+     return EC;
+   // FD is only needed to avoid race conditions. Close it right away.
+-  close(FD);
++  closeHandle(FD);
+   return EC;
+ }
+ 
+@@ -949,7 +993,7 @@
+   if (EC)
+     return EC;
+   // FD is only needed to avoid race conditions. Close it right away.
+-  close(FD);
++  closeHandle(FD);
+   return EC;
+ }
+ 
+@@ -1019,11 +1063,11 @@
+   char *Buf = new char[BufSize];
+   int BytesRead = 0, BytesWritten = 0;
+   for (;;) {
+-    BytesRead = read(ReadFD, Buf, BufSize);
++    BytesRead = readHandle(ReadFD, Buf, BufSize);
+     if (BytesRead <= 0)
+       break;
+     while (BytesRead) {
+-      BytesWritten = write(WriteFD, Buf, BytesRead);
++      BytesWritten = writeHandle(WriteFD, Buf, BytesRead);
+       if (BytesWritten < 0)
+         break;
+       BytesRead -= BytesWritten;
+@@ -1045,14 +1089,14 @@
+     return EC;
+   if (std::error_code EC =
+           openFileForWrite(To, WriteFD, CD_CreateAlways, OF_None)) {
+-    close(ReadFD);
++    closeHandle(ReadFD);
+     return EC;
+   }
+ 
+   std::error_code EC = copy_file_internal(ReadFD, WriteFD);
+ 
+-  close(ReadFD);
+-  close(WriteFD);
++  closeHandle(ReadFD);
++  closeHandle(WriteFD);
+ 
+   return EC;
+ }
+@@ -1065,7 +1109,7 @@
+ 
+   std::error_code EC = copy_file_internal(ReadFD, ToFD);
+ 
+-  close(ReadFD);
++  closeHandle(ReadFD);
+ 
+   return EC;
+ }
+@@ -1079,7 +1123,7 @@
+   std::vector<uint8_t> Buf(BufSize);
+   int BytesRead = 0;
+   for (;;) {
+-    BytesRead = read(FD, Buf.data(), BufSize);
++    BytesRead = readHandle(FD, Buf.data(), BufSize);
+     if (BytesRead <= 0)
+       break;
+     Hash.update(ArrayRef(Buf.data(), BytesRead));
+@@ -1100,7 +1144,7 @@
+     return EC;
+ 
+   auto Result = md5_contents(FD);
+-  close(FD);
++  closeHandle(FD);
+   return Result;
+ }
+ 
+@@ -1250,6 +1294,9 @@
+ } // end namespace llvm
+ 
+ // Include the truly platform-specific parts.
++#if defined(__DOS64__)
++#include "DOS64/Path.inc"
++#endif
+ #if defined(LLVM_ON_UNIX)
+ #include "Unix/Path.inc"
+ #endif
+@@ -1280,7 +1327,7 @@
+ 
+ Error TempFile::discard() {
+   Done = true;
+-  if (FD != -1 && close(FD) == -1) {
++  if (FD != -1 && closeHandle(FD) == -1) {
+     std::error_code EC = errnoAsErrorCode();
+     return errorCodeToError(EC);
+   }
+@@ -1335,6 +1382,22 @@
+     else
+       remove(TmpName);
+   }
++#elif defined(__DOS64__)
++  // DOS renames no file that is open: close it first.
++  if (closeHandle(FD) == -1) {
++    std::error_code EC = errnoAsErrorCode();
++    remove(TmpName);
++    sys::DontRemoveFileOnSignal(TmpName);
++    TmpName = "";
++    FD = -1;
++    return errorCodeToError(EC);
++  }
++  FD = -1;
++  std::error_code RenameEC = fs::rename(TmpName, Name);
++  if (RenameEC) {
++    RenameEC = sys::fs::copy_file(TmpName, Name);
++    remove(TmpName);
++  }
+ #else
+   std::error_code RenameEC = fs::rename(TmpName, Name);
+   if (RenameEC) {
+@@ -1350,9 +1413,11 @@
+   if (!RenameEC)
+     TmpName = "";
+ 
+-  if (close(FD) == -1)
++#ifndef __DOS64__
++  if (closeHandle(FD) == -1)
+     return errorCodeToError(errnoAsErrorCode());
+   FD = -1;
++#endif
+ 
+   return errorCodeToError(RenameEC);
+ }
+@@ -1370,7 +1435,7 @@
+ 
+   TmpName = "";
+ 
+-  if (close(FD) == -1)
++  if (closeHandle(FD) == -1)
+     return errorCodeToError(errnoAsErrorCode());
+   FD = -1;
+ 
+--- a/lib/Support/Process.cpp
++++ b/lib/Support/Process.cpp
+@@ -118,6 +118,9 @@
+ }
+ 
+ // Include the platform-specific parts of this class.
++#if defined(__DOS64__)
++#include "DOS64/Process.inc"
++#endif
+ #ifdef LLVM_ON_UNIX
+ #include "Unix/Process.inc"
+ #endif
+--- a/lib/Support/Program.cpp
++++ b/lib/Support/Program.cpp
+@@ -97,6 +97,9 @@
+ }
+ 
+ // Include the platform-specific parts of this class.
++#if defined(__DOS64__)
++#include "DOS64/Program.inc"
++#endif
+ #ifdef LLVM_ON_UNIX
+ #include "Unix/Program.inc"
+ #endif
+--- a/lib/Support/RandomNumberGenerator.cpp
++++ b/lib/Support/RandomNumberGenerator.cpp
+@@ -21,7 +21,9 @@
+ #include "llvm/Support/Error.h"
+ #include "llvm/Support/ManagedStatic.h"
+ #include "llvm/Support/raw_ostream.h"
+-#ifdef _WIN32
++#if defined(__DOS64__)
++#include "DOS64/DOS64.h"
++#elif defined(_WIN32)
+ #include "llvm/Support/Windows/WindowsSupport.h"
+ #else
+ #include "Unix/Unix.h"
+@@ -77,6 +79,28 @@
+       return std::error_code();
+   }
+   return std::error_code(GetLastError(), std::system_category());
++#elif defined(__DOS64__)
++  // The RANDOM$ device gives random bytes, as /dev/urandom does.
++  int64_t Handle = dos64_open("RANDOM$", DOS64_OPEN_READ, 0);
++  if (Handle < 0)
++    return sys::dos64::errorCode(Handle);
++  std::error_code Ret;
++  size_t Total = 0;
++  while (Total < Size) {
++    int64_t BytesRead =
++        dos64_read(Handle, static_cast<char *>(Buffer) + Total, Size - Total);
++    if (BytesRead < 0) {
++      Ret = sys::dos64::errorCode(BytesRead);
++      break;
++    }
++    if (BytesRead == 0) {
++      Ret = std::error_code(EIO, std::system_category());
++      break;
++    }
++    Total += static_cast<size_t>(BytesRead);
++  }
++  dos64_close(Handle);
++  return Ret;
+ #else
+   int Fd = open("/dev/urandom", O_RDONLY);
+   if (Fd != -1) {
+--- a/lib/Support/Signals.cpp
++++ b/lib/Support/Signals.cpp
+@@ -357,6 +357,9 @@
+ }
+ 
+ // Include the platform-specific parts of this class.
++#if defined(__DOS64__)
++#include "DOS64/Signals.inc"
++#endif
+ #ifdef LLVM_ON_UNIX
+ #include "Unix/Signals.inc"
+ #endif
+--- a/lib/Support/Threading.cpp
++++ b/lib/Support/Threading.cpp
+@@ -53,6 +53,9 @@
+ static int computeHostNumHardwareThreads();
+ 
+ // Include the platform-specific parts of this class.
++#if defined(__DOS64__)
++#include "DOS64/Threading.inc"
++#endif
+ #ifdef LLVM_ON_UNIX
+ #include "Unix/Threading.inc"
+ #endif
+--- a/lib/Support/Watchdog.cpp
++++ b/lib/Support/Watchdog.cpp
+@@ -14,6 +14,9 @@
+ #include "llvm/Config/llvm-config.h"
+ 
+ // Include the platform-specific parts of this class.
++#if defined(__DOS64__)
++#include "DOS64/Watchdog.inc"
++#endif
+ #ifdef LLVM_ON_UNIX
+ #include "Unix/Watchdog.inc"
+ #endif
+--- a/lib/Support/raw_ostream.cpp
++++ b/lib/Support/raw_ostream.cpp
+@@ -28,10 +28,15 @@
+ #include <algorithm>
+ #include <cerrno>
+ #include <cstdio>
++#ifdef __DOS64__
++#include <cstring>
++#include <dos64/dos64.h>
++#else
+ #include <sys/stat.h>
+ 
+ // <fcntl.h> may provide O_BINARY.
+ # include <fcntl.h>
++#endif
+ 
+ #if defined(HAVE_UNISTD_H)
+ # include <unistd.h>
+@@ -41,8 +46,10 @@
+ #include <io.h>
+ #endif
+ 
++#if defined(_MSC_VER) || defined(__DOS64__)
+ #if defined(_MSC_VER)
+ #include <io.h>
++#endif
+ #ifndef STDIN_FILENO
+ # define STDIN_FILENO 0
+ #endif
+@@ -622,13 +629,22 @@
+ #endif
+ 
+   // Get the starting position.
++#ifdef __DOS64__
++  int64_t Info = dos64_ioctl(FD, DOS64_IOCTL_GET_INFO, 0);
++  IsDOS64Device = Info >= 0 && (Info & DOS64_DEVICE_CHAR);
++  int64_t loc = dos64_seek(FD, 0, DOS64_SEEK_CURRENT);
++#else
+   off_t loc = ::lseek(FD, 0, SEEK_CUR);
++#endif
+   sys::fs::file_status Status;
+   std::error_code EC = status(FD, Status);
+   IsRegularFile = Status.type() == sys::fs::file_type::regular_file;
+ #ifdef _WIN32
+   // MSVCRT's _lseek(SEEK_CUR) doesn't return -1 for pipes.
+   SupportsSeeking = !EC && IsRegularFile;
++#elif defined(__DOS64__)
++  // Devices, the console among them, keep no position.
++  SupportsSeeking = !EC && IsRegularFile && loc >= 0;
+ #else
+   SupportsSeeking = !EC && loc != (off_t)-1;
+ #endif
+@@ -729,6 +745,26 @@
+       return;
+ #endif
+ 
++#ifdef __DOS64__
++  // A device gets each LF as CR LF, as the C library's text streams give it.
++  if (IsDOS64Device) {
++    while (Size > 0) {
++      const char *End = static_cast<const char *>(memchr(Ptr, '\n', Size));
++      size_t Length = End ? End - Ptr : Size;
++      if (Length && dos64_write(FD, Ptr, Length) < 0)
++        break;
++      if (End && dos64_write(FD, "\r\n", 2) < 0)
++        break;
++      Length += End ? 1 : 0;
++      Ptr += Length;
++      Size -= Length;
++    }
++    if (Size > 0)
++      error_detected(std::make_error_code(std::errc::io_error));
++    return;
++  }
++#endif
++
+   // The maximum write size is limited to INT32_MAX. A write
+   // greater than SSIZE_MAX is implementation-defined in POSIX,
+   // and Windows _write requires 32 bit input.
+@@ -742,7 +778,13 @@
+ 
+   do {
+     size_t ChunkSize = std::min(Size, MaxWriteSize);
++#ifdef __DOS64__
++    ssize_t ret = dos64_write(FD, Ptr, ChunkSize);
++    if (ret < 0)
++      errno = dos64_to_errno(ret);
++#else
+     ssize_t ret = ::write(FD, Ptr, ChunkSize);
++#endif
+ 
+     if (ret < 0) {
+       // If it's a recoverable error, swallow it and retry the write.
+@@ -796,6 +838,11 @@
+   flush();
+ #ifdef _WIN32
+   pos = ::_lseeki64(FD, off, SEEK_SET);
++#elif defined(__DOS64__)
++  int64_t Result = dos64_seek(FD, static_cast<int64_t>(off), DOS64_SEEK_SET);
++  if (Result < 0)
++    errno = dos64_to_errno(Result);
++  pos = Result < 0 ? (uint64_t)-1 : static_cast<uint64_t>(Result);
+ #else
+   pos = ::lseek(FD, off, SEEK_SET);
+ #endif
+@@ -822,6 +869,11 @@
+   if (IsWindowsConsole)
+     return 0;
+   return raw_ostream::preferred_buffer_size();
++#elif defined(__DOS64__)
++  // The console is not buffered, as terminals are not on Unix.
++  if (is_displayed())
++    return 0;
++  return raw_ostream::preferred_buffer_size();
+ #elif defined(__MVS__)
+   // The buffer size on z/OS is defined with macro BUFSIZ, which can be
+   // retrieved by invoking function raw_ostream::preferred_buffer_size().
+@@ -925,7 +977,13 @@
+ 
+ ssize_t raw_fd_stream::read(char *Ptr, size_t Size) {
+   assert(get_fd() >= 0 && "File already closed.");
++#ifdef __DOS64__
++  ssize_t Ret = dos64_read(get_fd(), (void *)Ptr, Size);
++  if (Ret < 0)
++    errno = dos64_to_errno(Ret);
++#else
+   ssize_t Ret = ::read(get_fd(), (void *)Ptr, Size);
++#endif
+   if (Ret >= 0)
+     inc_pos(Ret);
+   else
+--- a/lib/Support/raw_socket_stream.cpp
++++ b/lib/Support/raw_socket_stream.cpp
+@@ -16,6 +16,9 @@
+ #include "llvm/Support/Error.h"
+ #include "llvm/Support/FileSystem.h"
+ 
++// DOS64 has no sockets yet (M15).
++#ifndef __DOS64__
++
+ #include <atomic>
+ #include <fcntl.h>
+ #include <functional>
+@@ -382,3 +385,5 @@
+   }
+   return raw_fd_stream::read(Ptr, Size);
+ }
++
++#endif // __DOS64__
+--- a/lib/TargetParser/Host.cpp
++++ b/lib/TargetParser/Host.cpp
+@@ -27,6 +27,9 @@
+ #include <string.h>
+ 
+ // Include the platform-specific parts of this class.
++#ifdef __DOS64__
++#include "DOS64/Host.inc"
++#endif
+ #ifdef LLVM_ON_UNIX
+ #include "Unix/Host.inc"
+ #include <sched.h>
