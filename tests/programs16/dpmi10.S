@@ -21,11 +21,12 @@
  * @brief A 32-bit DPMI client that uses the DPMI 1.0 services the host offers: capabilities, multiple descriptors,
  * linear memory blocks at an address of its choosing, resized with its descriptors following, page attributes, an
  * exception handler returning from DPMI 1.0's expanded frame, the coprocessor's status, shared memory and its
- * serialization, a resident service provider, and ends as a resident one, through 0C01h.
+ * serialization, a resident service provider, the VESA linear framebuffer mapped and filled, and ends as a resident
+ * one, through 0C01h.
  *
  * Exit codes: 42 passed; 1 no host; 2 no switch; 4 descriptors; 5 capabilities; 6 multiple descriptors; 7 linear
  * blocks; 8 block size and base; 9 page attributes; 10 resize; 11 expanded exception frame; 12 coprocessor; 13 shared
- * memory; 14 serialization; 15 resident service provider.
+ * memory; 14 serialization; 15 resident service provider; 16 the linear framebuffer.
  */
 
     .code16
@@ -317,6 +318,78 @@ protected32:
     int $0x31
     jc bad_shared
 
+    // The linear framebuffer: mode 101h's address from VBE, mapped with 0800h, the mode set with it, the screen
+    // filled with REP STOSB and a byte read back, then text mode again.
+    mov $0x0100, %ax
+    mov $16, %bx
+    int $0x31
+    jc bad_framebuffer
+    mov %dx, info_selector
+    mov %ax, vbe_call + 34
+    movl $0x4F01, vbe_call + 28
+    movl $0x0101, vbe_call + 24
+    movl $0, vbe_call + 0
+    mov $0x0300, %ax
+    mov $0x10, %bx
+    xor %cx, %cx
+    mov $vbe_call, %edi
+    int $0x31
+    jc bad_framebuffer
+    cmpw $0x004F, vbe_call + 28
+    jne bad_framebuffer
+    mov info_selector, %ax
+    mov %ax, %fs
+    mov %fs:0x28, %eax
+    xor %bx, %bx
+    mov %bx, %fs
+    mov %eax, framebuffer
+    mov %eax, %ebx
+    shr $16, %ebx
+    mov %ax, %cx
+    mov $0x0004, %si
+    mov $0xB000, %di
+    mov $0x0800, %ax
+    int $0x31
+    jc bad_framebuffer
+    mov %bx, %si
+    mov %cx, %dx
+    mov block_selector, %bx
+    mov %si, %cx
+    mov $0x0007, %ax
+    int $0x31
+    jc bad_framebuffer
+    mov $0x0004, %cx
+    mov $0xAFFF, %dx
+    mov $0x0008, %ax
+    int $0x31
+    jc bad_framebuffer
+    movl $0x4F02, vbe_call + 28
+    movl $0x4101, vbe_call + 16
+    mov $0x0300, %ax
+    mov $0x10, %bx
+    xor %cx, %cx
+    mov $vbe_call, %edi
+    int $0x31
+    jc bad_framebuffer
+    cmpw $0x004F, vbe_call + 28
+    jne bad_framebuffer
+    mov block_selector, %ax
+    mov %ax, %es
+    xor %edi, %edi
+    mov $0x4B000, %ecx
+    mov $0x2A, %al
+    cld
+    rep stosb
+    cmpb $0x2A, %es:0x1000
+    jne bad_framebuffer
+    mov data32, %ax
+    mov %ax, %es
+    mov $0x0003, %ax
+    int $0x10
+    mov $0x0101, %ax
+    mov info_selector, %dx
+    int $0x31
+
     // A 32-bit resident service provider with this program's own descriptors (none for 16-bit), then the end as a
     // resident one.
     mov $0x000B, %ax
@@ -388,6 +461,11 @@ bad_serialization:
 bad_service:
     mov $0x4C0F, %ax
     int $0x21
+bad_framebuffer:
+    mov $0x0003, %ax
+    int $0x10
+    mov $0x4C10, %ax
+    int $0x21
 
     .data
 entry:
@@ -424,6 +502,12 @@ share_name:
     .asciz "DOS64 DPMI10 TEST"
 service:
     .fill 40, 1, 0
+info_selector:
+    .word 0
+framebuffer:
+    .long 0
+vbe_call:
+    .fill 50, 1, 0
 capabilities:
     .fill 128, 1, 0
 // A selector, then a data descriptor of base 12345678h and limit 0FFFFh, DPL 3, writable.
