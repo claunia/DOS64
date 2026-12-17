@@ -1,0 +1,239 @@
+SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+
+This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
+Licensed under the Apache License, Version 2.0 with LLVM Exceptions; see <https://llvm.org/LICENSE.txt>.
+
+libc++ on DOS64 without POSIX (D111): its locales are the "C" locale over ISO C, with a locale_t of its own
+(__locale_dir/support/dos64.h) instead of POSIX's newlocale() and freelocale(), and snprintf() in place of
+asprintf(); file streams take their handle and seek with the C library's DOS64 extensions, dos64_fileno,
+dos64_fseek64 and dos64_ftell64; system_error's messages come from ISO C's strerror(), which DOS64's cooperative
+threads may share; and print's terminal check is dos64_is_console.
+
+--- /dev/null
++++ b/include/__locale_dir/support/dos64.h
+@@ -0,0 +1,118 @@
++// -*- C++ -*-
++//===-----------------------------------------------------------------------===//
++//
++// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
++//
++// This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
++// Licensed under the Apache License, Version 2.0 with LLVM Exceptions; see
++// https://llvm.org/LICENSE.txt for the license and its exceptions.
++//
++//===----------------------------------------------------------------------===//
++
++#ifndef _LIBCPP___LOCALE_DIR_SUPPORT_DOS64_H
++#define _LIBCPP___LOCALE_DIR_SUPPORT_DOS64_H
++
++// DOS64's C library is ISO C's, which has one locale at a time and no
++// locale_t (D111): libc++'s locales are the "C" locale, as for LLVM libc
++// elsewhere, with a locale_t of libc++'s own.
++
++#include <__config>
++#include <__utility/forward.h>
++#include <clocale>
++#include <cstdio>
++#include <cstdlib>
++#include <ctype.h>
++#include <errno.h>
++
++#if !defined(_LIBCPP_HAS_NO_PRAGMA_SYSTEM_HEADER)
++#  pragma GCC system_header
++#endif
++
++_LIBCPP_BEGIN_NAMESPACE_STD
++namespace __locale {
++
++struct __dos64_locale {
++  int __unused_;
++};
++
++using __locale_t _LIBCPP_NODEBUG = __dos64_locale*;
++
++#define _LIBCPP_COLLATE_MASK 0x01
++#define _LIBCPP_CTYPE_MASK 0x02
++#define _LIBCPP_MONETARY_MASK 0x04
++#define _LIBCPP_NUMERIC_MASK 0x08
++#define _LIBCPP_TIME_MASK 0x10
++#define _LIBCPP_MESSAGES_MASK 0x20
++#define _LIBCPP_ALL_MASK 0x3F
++#define _LIBCPP_LC_ALL LC_ALL
++
++#if defined(_LIBCPP_BUILDING_LIBRARY)
++using __lconv_t _LIBCPP_NODEBUG = std::lconv;
++
++// The "C" locale, which "POSIX" and the environment's, "", also are.
++inline _LIBCPP_HIDE_FROM_ABI __locale_t __newlocale(int, const char* __locale, __locale_t) {
++  static __dos64_locale __c_locale = {0};
++  if (__locale && (__locale[0] == '\0' || (__locale[0] == 'C' && __locale[1] == '\0') ||
++                   (__locale[0] == 'P' && __locale[1] == 'O' && __locale[2] == 'S' && __locale[3] == 'I' &&
++                    __locale[4] == 'X' && __locale[5] == '\0')))
++    return &__c_locale;
++  errno = ENOENT;
++  return nullptr;
++}
++
++inline _LIBCPP_HIDE_FROM_ABI void __freelocale(__locale_t) {}
++
++inline _LIBCPP_HIDE_FROM_ABI char* __setlocale(int __category, char const* __locale) {
++  return ::setlocale(__category, __locale);
++}
++
++inline _LIBCPP_HIDE_FROM_ABI __lconv_t* __localeconv(__locale_t&) { return std::localeconv(); }
++
++inline _LIBCPP_HIDE_FROM_ABI const char* __get_locale_encoding(__locale_t) { return nullptr; }
++#endif // _LIBCPP_BUILDING_LIBRARY
++
++//
++// Formatting, as no_locale/formatting.h has it, with ISO C's snprintf() in
++// place of asprintf().
++//
++_LIBCPP_DIAGNOSTIC_PUSH
++_LIBCPP_CLANG_DIAGNOSTIC_IGNORED("-Wgcc-compat")
++_LIBCPP_GCC_DIAGNOSTIC_IGNORED("-Wformat-nonliteral")
++#ifdef _LIBCPP_COMPILER_CLANG_BASED
++#  define _LIBCPP_VARIADIC_ATTRIBUTE_FORMAT(...) _LIBCPP_ATTRIBUTE_FORMAT(__VA_ARGS__)
++#else
++#  define _LIBCPP_VARIADIC_ATTRIBUTE_FORMAT(...) /* nothing */
++#endif
++
++template <class... _Args>
++_LIBCPP_HIDE_FROM_ABI _LIBCPP_VARIADIC_ATTRIBUTE_FORMAT(__printf__, 4, 5) int __snprintf(
++    char* __s, size_t __n, __locale_t, const char* __format, _Args&&... __args) {
++  return std::snprintf(__s, __n, __format, std::forward<_Args>(__args)...);
++}
++
++template <class... _Args>
++_LIBCPP_HIDE_FROM_ABI _LIBCPP_VARIADIC_ATTRIBUTE_FORMAT(__printf__, 3, 4) int __asprintf(
++    char** __s, __locale_t, const char* __format, _Args&&... __args) {
++  *__s      = nullptr;
++  int __len = std::snprintf(nullptr, 0, __format, __args...);
++  if (__len < 0)
++    return -1;
++  char* __buffer = static_cast<char*>(std::malloc(static_cast<size_t>(__len) + 1));
++  if (!__buffer)
++    return -1;
++  std::snprintf(__buffer, static_cast<size_t>(__len) + 1, __format, std::forward<_Args>(__args)...);
++  *__s = __buffer;
++  return __len;
++}
++
++_LIBCPP_DIAGNOSTIC_POP
++#undef _LIBCPP_VARIADIC_ATTRIBUTE_FORMAT
++
++} // namespace __locale
++_LIBCPP_END_NAMESPACE_STD
++
++#include <__locale_dir/support/no_locale/characters.h>
++#include <__locale_dir/support/no_locale/conversions.h>
++#include <__locale_dir/support/no_locale/strtonum.h>
++
++#endif // _LIBCPP___LOCALE_DIR_SUPPORT_DOS64_H
+--- a/include/__locale_dir/locale_base_api.h
++++ b/include/__locale_dir/locale_base_api.h
+@@ -120,6 +120,8 @@
+ #    include <__locale_dir/support/windows.h>
+ #  elif defined(__Fuchsia__)
+ #    include <__locale_dir/support/fuchsia.h>
++#  elif defined(__DOS64__)
++#    include <__locale_dir/support/dos64.h>
+ #  elif _LIBCPP_LIBC_LLVM_LIBC
+ #    include <__locale_dir/support/llvm_libc.h>
+ #  elif defined(__linux__)
+--- a/include/CMakeLists.txt
++++ b/include/CMakeLists.txt
+@@ -543,6 +543,7 @@
+   __locale_dir/support/aix.h
+   __locale_dir/support/apple.h
+   __locale_dir/support/bsd_like.h
++  __locale_dir/support/dos64.h
+   __locale_dir/support/freebsd.h
+   __locale_dir/support/fuchsia.h
+   __locale_dir/support/linux.h
+--- a/include/fstream
++++ b/include/fstream
+@@ -207,6 +207,9 @@
+ #    include <__utility/swap.h>
+ #    include <__utility/unreachable.h>
+ #    include <cstdio>
++#    if defined(__DOS64__)
++#      include <dos64/stdio.h> // dos64_fileno, dos64_fseek64 and dos64_ftell64
++#    endif
+ #    include <istream>
+ #    include <streambuf>
+ #    include <typeinfo>
+@@ -274,6 +277,8 @@
+     _LIBCPP_ASSERT_UNCATEGORIZED(this->is_open(), "File must be opened");
+ #      if defined(_LIBCPP_WIN32API)
+     return std::__filebuf_windows_native_handle(__file_);
++#      elif defined(__DOS64__)
++    return dos64_fileno(__file_);
+ #      elif __has_include(<unistd.h>)
+     return fileno(__file_);
+ #      else
+@@ -1063,6 +1068,8 @@
+ int basic_filebuf<_CharT, _Traits>::__fseek(FILE* __file, pos_type __offset, int __whence) {
+ #    if defined(_LIBCPP_MSVCRT_LIKE)
+   return _fseeki64(__file, __offset, __whence);
++#    elif defined(__DOS64__)
++  return dos64_fseek64(__file, __offset, __whence);
+ #    elif _LIBCPP_LIBC_NEWLIB
+   return fseek(__file, __offset, __whence);
+ #    else
+@@ -1074,6 +1081,8 @@
+ typename basic_filebuf<_CharT, _Traits>::pos_type basic_filebuf<_CharT, _Traits>::__ftell(FILE* __file) {
+ #    if defined(_LIBCPP_MSVCRT_LIKE)
+   return _ftelli64(__file);
++#    elif defined(__DOS64__)
++  return dos64_ftell64(__file);
+ #    elif _LIBCPP_LIBC_NEWLIB
+   return ftell(__file);
+ #    else
+--- a/src/print.cpp
++++ b/src/print.cpp
+@@ -20,6 +20,9 @@
+ #  define NOMINMAX
+ #  include <io.h>
+ #  include <windows.h>
++#elif defined(__DOS64__)
++#  include <dos64/dos64.h>
++#  include <dos64/stdio.h>
+ #elif __has_include(<unistd.h>)
+ #  include <unistd.h>
+ #  if defined(_NEWLIB_VERSION)
+@@ -65,6 +68,15 @@
+ }
+ #  endif // _LIBCPP_HAS_WIDE_CHARACTERS
+ 
++#elif defined(__DOS64__) && _LIBCPP_AVAILABILITY_MINIMUM_HEADER_VERSION < 23 // !_LIBCPP_WIN32API
++
++_LIBCPP_DIAGNOSTIC_PUSH
++_LIBCPP_CLANG_DIAGNOSTIC_IGNORED("-Wmissing-prototypes")
++_LIBCPP_EXPORTED_FROM_ABI bool __is_posix_terminal(FILE* __stream) {
++  return dos64_is_console(dos64_fileno(__stream));
++}
++_LIBCPP_DIAGNOSTIC_POP
++
+ #elif defined(HAS_FILENO_AND_ISATTY) && _LIBCPP_AVAILABILITY_MINIMUM_HEADER_VERSION < 23 // !_LIBCPP_WIN32API
+ 
+ _LIBCPP_DIAGNOSTIC_PUSH
+--- a/src/system_error.cpp
++++ b/src/system_error.cpp
+@@ -157,6 +157,16 @@
+   std::snprintf(buffer, strerror_buff_size, "unknown error %d", ev);
+   return string(buffer);
+ }
++#  elif defined(__DOS64__)
++// ISO C's strerror(): DOS64's threads are cooperative, so nothing else runs
++// while its message is copied (D111).
++string do_strerror_r(int ev) {
++  const int old_errno = errno;
++  const char* message = ::strerror(ev);
++  string result       = message && message[0] ? string(message) : "Unknown error " + std::to_string(ev);
++  errno               = old_errno;
++  return result;
++}
+ #  else
+ 
+ // Only one of the two following functions will be used, depending on

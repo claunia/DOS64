@@ -527,7 +527,7 @@ The SDK first loses POSIX (D111): these tasks come before LLVM's port.
 - [x] The fibers of D084 as C11's `<threads.h>`; libc++ and libc++abi built on libc++'s C11 threading support
       (D113)
 - [x] libc++'s `<filesystem>`, random device and clocks on DOS64's API, beside its POSIX and Windows implementations
-- [ ] libc++'s other POSIX calls on DOS64's API or ISO C: fstream's `fileno`, `fseeko` and `ftello`, `<print>`'s
+- [x] libc++'s other POSIX calls on DOS64's API or ISO C: fstream's `fileno`, `fseeko` and `ftello` (D114), `<print>`'s
       `isatty`, `system_error`'s `strerror_r`, and the locales' `newlocale`, `freelocale` and `asprintf`
 - [ ] DOSBox Staging on DOS64's API: patches with DOS64 implementations of its POSIX code (`fs_utils`, `cross`,
       the dynamic core's memory, `dynlib`, the network definitions, CD images)
