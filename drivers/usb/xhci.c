@@ -521,7 +521,7 @@ static void remove_device(usb_device *d)
 /** Endpoint 0's packet size before the device says, by speed. */
 /** Endpoint 0's packet size before the device descriptor says it: full speed guesses 64, as Linux does. */
 static uint16_t default_packet0(uint8_t speed)
-{ return speed == USB_SPEED_SUPER ? 512 : speed == USB_SPEED_LOW ? 8 : 64; }
+{ return usb_speed_super(speed) ? 512 : speed == USB_SPEED_LOW ? 8 : 64; }
 
 /** Waits without running deferred work: while a device answers at address 0, no other port may be reset. */
 static void spin(uint32_t milliseconds)
@@ -613,7 +613,7 @@ static bool add_device(usb_device *d)
         // Endpoint 0's packet size, as the device gives it; SuperSpeed's is fixed.
         uint8_t max_packet = got >= 8 ? descriptor[7] : 0;
 
-        if(d->speed != USB_SPEED_SUPER && (max_packet == 8 || max_packet == 16 || max_packet == 32 || max_packet == 64))
+        if(!usb_speed_super(d->speed) && (max_packet == 8 || max_packet == 16 || max_packet == 32 || max_packet == 64))
             ep->max_packet = max_packet;
     }
     else
@@ -674,7 +674,7 @@ static uint32_t endpoint_index(uint8_t address) { return (address & 15) * 2 + (a
 /** xHCI's interval exponent (2^n * 125 us) for an endpoint's bInterval. */
 static uint32_t interval_exponent(const usb_device *d, const usb_endpoint *e)
 {
-    if(d->speed == USB_SPEED_HIGH || d->speed == USB_SPEED_SUPER) return e->interval ? e->interval - 1u : 0;
+    if(d->speed == USB_SPEED_HIGH || usb_speed_super(d->speed)) return e->interval ? e->interval - 1u : 0;
 
     // Full and low speed: milliseconds; the largest power of two of 125 us within it.
     uint32_t frames = e->interval ? e->interval : 1, n = 3;

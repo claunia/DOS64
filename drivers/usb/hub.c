@@ -250,7 +250,7 @@ bool usb_hub_probe(usb_device *d, const usb_interface *interface)
     h->instance.detach = detach;
     h->device          = d;
     h->endpoint        = interface->endpoints[0].address;
-    h->super           = d->speed >= USB_SPEED_SUPER;
+    h->super           = usb_speed_super(d->speed);
 
     uint8_t descriptor[16];
     uint8_t type = h->super ? USB_DESCRIPTOR_SS_HUB : USB_DESCRIPTOR_HUB;

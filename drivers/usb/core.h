@@ -33,7 +33,10 @@
 #define USB_SPEED_FULL  1
 #define USB_SPEED_LOW   2
 #define USB_SPEED_HIGH  3
-#define USB_SPEED_SUPER 4
+#define USB_SPEED_SUPER 4  ///< SuperSpeed; xHCI's higher IDs (5 SuperSpeedPlus Gen 2, 6 and 7 with two lanes) are too.
+
+/** SuperSpeed or faster: endpoint 0 has 512-byte packets and bMaxPacketSize0 is an exponent. */
+static inline bool usb_speed_super(uint8_t speed) { return speed >= USB_SPEED_SUPER; }
 
 #define USB_MAX_CHILDREN 15
 

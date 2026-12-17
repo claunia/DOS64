@@ -142,7 +142,7 @@ usb_device *usb_enumerate(usb_host *host, usb_device *parent, uint8_t port, uint
 
     if(got < 8) goto fail;
 
-    if(speed != USB_SPEED_SUPER && d->descriptor.max_packet0 &&
+    if(!usb_speed_super(speed) && d->descriptor.max_packet0 &&
        !host->ops->set_max_packet0(d, d->descriptor.max_packet0))
     {
         step = "endpoint 0's packet size";
