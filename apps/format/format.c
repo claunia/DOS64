@@ -34,7 +34,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <strings.h>
 
 #include <dos64/dos64.h>
 #include <floppy/floppy.h>
@@ -838,17 +837,17 @@ int main(int argc, char **argv)
             usage();
             return 0;
         }
-        else if(!strcasecmp(name, "Q"))
+        else if(!dos64_stricmp(name, "Q"))
             job.quick = true;
-        else if(!strcasecmp(name, "S"))
+        else if(!dos64_stricmp(name, "S"))
             job.system = true;
-        else if(!strcasecmp(name, "AUTOTEST"))
+        else if(!dos64_stricmp(name, "AUTOTEST"))
             job.autotest = true;
-        else if(!strcasecmp(name, "U"))
+        else if(!dos64_stricmp(name, "U"))
             job.unconditional = true;
-        else if(!strcasecmp(name, "B") || !strcasecmp(name, "C"))
+        else if(!dos64_stricmp(name, "B") || !dos64_stricmp(name, "C"))
             continue;
-        else if(!strcasecmp(name, "V"))
+        else if(!dos64_stricmp(name, "V"))
         {
             job.label_given = value != NULL;
 
@@ -858,14 +857,14 @@ int main(int argc, char **argv)
                 cut_label(job.label);
             }
         }
-        else if(!strcasecmp(name, "FS") && value)
+        else if(!dos64_stricmp(name, "FS") && value)
         {
             static const char *const names[] = {"", "FAT", "FAT12", "FAT16", "FAT32", "EXFAT"};
 
             job.filesystem = FS_CHOICE_DEFAULT;
 
             for(int n = 1; n <= FS_CHOICE_EXFAT; n++)
-                if(!strcasecmp(value, names[n])) job.filesystem = (fs_choice)n;
+                if(!dos64_stricmp(value, names[n])) job.filesystem = (fs_choice)n;
 
             if(job.filesystem == FS_CHOICE_DEFAULT)
             {
@@ -873,7 +872,7 @@ int main(int argc, char **argv)
                 return 4;
             }
         }
-        else if(!strcasecmp(name, "A") && value)
+        else if(!dos64_stricmp(name, "A") && value)
         {
             if(!(job.cluster_size = cluster_size(value)))
             {
@@ -881,7 +880,7 @@ int main(int argc, char **argv)
                 return 4;
             }
         }
-        else if(!strcasecmp(name, "F") && value)
+        else if(!dos64_stricmp(name, "F") && value)
         {
             if(!(job.request.kib = floppy_parse_size(value)))
             {
@@ -889,7 +888,7 @@ int main(int argc, char **argv)
                 return 4;
             }
         }
-        else if((!strcasecmp(name, "T") || !strcasecmp(name, "N")) && value)
+        else if((!dos64_stricmp(name, "T") || !dos64_stricmp(name, "N")) && value)
         {
             char         *end;
             unsigned long number = strtoul(value, &end, 10);
