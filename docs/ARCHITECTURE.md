@@ -1638,3 +1638,15 @@ built on:
   preemptive threads must allow for.
 
 This supersedes D028's and D029's "no threads".
+
+### D085: The VDM is built with the libraries its core needs, and without the optional features
+
+2026-12-17. DOSBox Staging 0.83 links SDL2, SDL2_image, iir1, speexdsp, libpng, zlib-ng, Opus and opusfile,
+FluidSynth, mt32emu, asio and slirp. Its core needs only two of them: iir1 for the mixer's and the noise gate's
+filters, and speexdsp for the mixer's resampler. Those two are built with the SDK, from their sources, as part of the
+VDM. SDL is replaced by DOS64's backends. The other features are left out of the VDM's build until a milestone brings
+them:
+- **Screenshots and video capture** (libpng, zlib-ng): the backlog.
+- **CD audio tracks in Opus** (Opus, opusfile), **FluidSynth MIDI** and **MT-32 emulation** (mt32emu): M16.
+- **IPX and Ethernet emulation** (asio, slirp): M15, over DOS64's own network stack.
+- **SHOWPIC** (SDL2_image) and **CLAP audio plugins**, which load libraries at run time: out of the build.
