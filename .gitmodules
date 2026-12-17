@@ -9,3 +9,10 @@
 	path = third_party/dosbox-staging
 	url = https://github.com/dosbox-staging/dosbox-staging.git
 	shallow = true
+[submodule "third_party/iir1"]
+	path = third_party/iir1
+	url = https://github.com/berndporr/iir1.git
+	shallow = true
+[submodule "third_party/speexdsp"]
+	path = third_party/speexdsp
+	url = https://github.com/xiph/speexdsp.git

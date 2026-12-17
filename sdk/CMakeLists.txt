@@ -109,6 +109,10 @@ ExternalProject_Add(sdk-libc
         -DLLVM_ENABLE_RUNTIMES=libc
         -DLLVM_LIBC_FULL_BUILD=ON
         -DLIBC_TARGET_OS_DOS64=ON
+        # Programs run on other machines than the one that built the SDK: the baseline x86-64, not what
+        # -march=native finds on it, which put FMA and AVX2 into the math functions.
+        -DLIBC_CPU_FEATURES=SSE2
+        "-DLIBC_COMPILE_OPTIONS_NATIVE="
         -DLIBC_WNO_ERROR=ON
         -DLIBC_INCLUDE_DOCS=OFF
         -DLLVM_INCLUDE_TESTS=OFF
