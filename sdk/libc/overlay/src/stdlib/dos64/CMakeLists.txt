@@ -33,3 +33,18 @@ foreach(function malloc free realloc calloc aligned_alloc)
       libc.src.string.memory_utils.inline_memcpy
   )
 endforeach()
+
+add_entrypoint_object(
+  realpath
+  SRCS
+    realpath.cpp
+  HDRS
+    ../realpath.h
+  DEPENDS
+    libc.hdr.limits_macros
+    libc.src.__support.OSUtil.osutil
+    libc.src.errno.errno
+    libc.src.stdlib.malloc
+    libc.src.string.memcpy
+    libc.src.string.strlen
+)

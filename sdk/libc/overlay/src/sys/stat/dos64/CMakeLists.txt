@@ -8,7 +8,7 @@
 #
 # The sys/stat functions of DOS64.
 
-foreach(function stat lstat fstat mkdir chmod)
+foreach(function stat lstat fstat mkdir chmod fchmod)
   add_entrypoint_object(
     ${function}
     SRCS

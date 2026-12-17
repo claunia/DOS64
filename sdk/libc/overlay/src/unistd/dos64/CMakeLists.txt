@@ -8,7 +8,8 @@
 #
 # The unistd functions of DOS64.
 
-foreach(function read write close lseek dup dup2 isatty access chdir getcwd rmdir unlink getpid getppid ftruncate fsync)
+foreach(function read write close lseek dup dup2 isatty access chdir getcwd rmdir unlink getpid getppid ftruncate fsync
+                 link readlink symlink pathconf)
   add_entrypoint_object(
     ${function}
     SRCS
@@ -27,3 +28,17 @@ foreach(function read write close lseek dup dup2 isatty access chdir getcwd rmdi
       libc.src.errno.errno
   )
 endforeach()
+
+add_entrypoint_object(
+  truncate
+  SRCS
+    truncate.cpp
+  HDRS
+    ../truncate.h
+  DEPENDS
+    .ftruncate
+    libc.hdr.types.off_t
+    libc.include.unistd
+    libc.src.__support.OSUtil.osutil
+    libc.src.errno.errno
+)

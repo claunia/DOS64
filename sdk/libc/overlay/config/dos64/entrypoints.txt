@@ -51,10 +51,14 @@ set(TARGET_LIBC_ENTRYPOINTS
     libc.src.fcntl.fcntl
     libc.src.fcntl.open
     libc.src.sys.stat.chmod
+    libc.src.sys.stat.fchmod
     libc.src.sys.stat.fstat
     libc.src.sys.stat.lstat
     libc.src.sys.stat.mkdir
     libc.src.sys.stat.stat
+    libc.src.sys.statvfs.fstatvfs
+    libc.src.sys.statvfs.statvfs
+    libc.src.sys.time.utimes
     libc.src.unistd.access
     libc.src.unistd.chdir
     libc.src.unistd.close
@@ -68,9 +72,14 @@ set(TARGET_LIBC_ENTRYPOINTS
     libc.src.unistd.getpid
     libc.src.unistd.getppid
     libc.src.unistd.isatty
+    libc.src.unistd.link
     libc.src.unistd.lseek
+    libc.src.unistd.pathconf
     libc.src.unistd.read
+    libc.src.unistd.readlink
     libc.src.unistd.rmdir
+    libc.src.unistd.symlink
+    libc.src.unistd.truncate
     libc.src.unistd.unlink
     libc.src.unistd.write
 
@@ -80,6 +89,7 @@ set(TARGET_LIBC_ENTRYPOINTS
     libc.src.stdlib.free
     libc.src.stdlib.malloc
     libc.src.stdlib.realloc
+    libc.src.stdlib.realpath
 
     # errno.h entrypoints
     libc.src.errno.errno
@@ -1186,6 +1196,7 @@ if(LLVM_LIBC_FULL_BUILD)
     libc.src.stdio.clearerr
     libc.src.stdio.clearerr_unlocked
     libc.src.stdio.fclose
+    libc.src.stdio.fdopen
     libc.src.stdio.feof
     libc.src.stdio.feof_unlocked
     libc.src.stdio.ferror

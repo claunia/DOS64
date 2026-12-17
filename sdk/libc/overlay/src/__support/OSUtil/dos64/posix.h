@@ -45,6 +45,35 @@ LIBC_INLINE long long to_epoch(const dos64_time &t) {
          t.minute * 60 + t.second;
 }
 
+// The DOS date and time of seconds since 1970, taken as UTC; years before
+// 1980 become 1980, the first DOS file systems keep.
+LIBC_INLINE void from_epoch(long long seconds, dos64_time *t) {
+  constexpr long long FIRST = 315532800; // 1980-01-01
+  if (seconds < FIRST)
+    seconds = FIRST;
+  long long days = seconds / 86400, rest = seconds % 86400;
+
+  // The civil date of a day count, the inverse of days_from_civil.
+  days += 719468;
+  long long era = days / 146097;
+  unsigned day_of_era = static_cast<unsigned>(days - era * 146097);
+  unsigned year_of_era = (day_of_era - day_of_era / 1460 + day_of_era / 36524 -
+                          day_of_era / 146096) /
+                         365;
+  unsigned day_of_year =
+      day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
+  unsigned mp = (5 * day_of_year + 2) / 153;
+  unsigned month = mp < 10 ? mp + 3 : mp - 9;
+
+  *t = {};
+  t->year = static_cast<uint16_t>(year_of_era + era * 400 + (month <= 2));
+  t->month = static_cast<uint8_t>(month);
+  t->day = static_cast<uint8_t>(day_of_year - (153 * mp + 2) / 5 + 1);
+  t->hour = static_cast<uint8_t>(rest / 3600);
+  t->minute = static_cast<uint8_t>(rest / 60 % 60);
+  t->second = static_cast<uint8_t>(rest % 60);
+}
+
 // Fills `st` from what DOS64 knows of a file.
 LIBC_INLINE void to_stat(const dos64_file_info &info, bool device,
                          struct stat *st) {

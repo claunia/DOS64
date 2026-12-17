@@ -27,4 +27,14 @@
 #define _SC_PAGE_SIZE _SC_PAGESIZE
 #define _SC_OPEN_MAX 4
 
+// pathconf's names, with Linux's values.
+#define _PC_FILESIZEBITS 0
+#define _PC_LINK_MAX 1
+#define _PC_MAX_CANON 2
+#define _PC_MAX_INPUT 3
+#define _PC_NAME_MAX 4
+#define _PC_PATH_MAX 5
+#define _PC_PIPE_BUF 6
+#define _PC_2_SYMLINKS 7
+
 #endif // LLVM_LIBC_MACROS_DOS64_UNISTD_MACROS_H

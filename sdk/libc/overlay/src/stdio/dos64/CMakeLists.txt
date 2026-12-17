@@ -42,3 +42,16 @@ foreach(stream stdin stdout stderr)
       libc.src.__support.File.platform_file
   )
 endforeach()
+
+add_entrypoint_object(
+  fdopen
+  SRCS
+    fdopen.cpp
+  HDRS
+    ../fdopen.h
+  DEPENDS
+    libc.src.__support.File.file
+    libc.src.__support.File.platform_file
+    libc.src.__support.OSUtil.osutil
+    libc.src.errno.errno
+)
