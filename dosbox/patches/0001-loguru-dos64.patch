@@ -5,11 +5,34 @@ Licensed under the GNU General Public License, version 3 or later; see <https://
 
 Loguru on DOS64: its threads are cooperative fibers with C11's API (D084, D111), so the C++ library's thread ids stand
 in for pthread's, and each fiber keeps its error context with C11's thread-specific storage, as thread-local storage
-is shared; and DOS64 has no signals, so no signal handlers are installed, as on Windows.
+is shared; DOS64 has no signals, so no signal handlers are installed, as on Windows; and the terminal check, the
+current directory and the log file's directories use DOS64's API rather than POSIX's.
 
 --- a/src/libs/loguru/loguru.cpp
 +++ b/src/libs/loguru/loguru.cpp
-@@ -88,6 +88,16 @@
+@@ -55,6 +55,10 @@
+ 	#include <direct.h>
+ 
+ 	#define localtime_r(a, b) localtime_s(b, a) // No localtime_r with MSVC, but arguments are swapped for localtime_s
++#elif defined(__DOS64__)
++	// DOS64's API rather than POSIX's (D111)
++	#include <dos64/dos64.h>
++	#include <signal.h>
+ #else
+ 	#include <signal.h>
+ 	#include <sys/stat.h> // mkdir
+@@ -67,6 +71,10 @@
+ 	#include <limits.h> // PATH_MAX
+ #endif
+ 
++#if defined(__DOS64__) && !defined(PATH_MAX)
++	#define PATH_MAX 1024 // DOS64's longest path, with its terminator
++#endif
++
+ #ifndef PATH_MAX
+ 	#define PATH_MAX 1024
+ #endif
+@@ -88,6 +96,16 @@
  		#define LOGURU_STACKTRACES 0
  	#endif
  
@@ -26,7 +49,43 @@ is shared; and DOS64 has no signals, so no signal handlers are installed, as on 
  #elif defined(__rtems__) || defined(__ANDROID__) || defined(__FreeBSD__) || !defined(__GLIBC__)
  	#define LOGURU_PTHREADS    1
  	#define LOGURU_WINTHREADS  0
-@@ -1541,7 +1551,7 @@
+@@ -242,7 +260,11 @@
+ 			}
+ 			return false;
+ 		#else
++#if defined(__DOS64__)
++			if (!dos64_is_console(DOS64_STDERR)) {
++#else
+ 			if (!isatty(STDERR_FILENO)) {
++#endif
+ 				return false;
+ 			}
+ 			if (const char* term = getenv("TERM")) {
+@@ -637,7 +659,11 @@
+ 			#define getcwd _getcwd
+ 		#endif
+ 
++#if defined(__DOS64__)
++		if (dos64_getcwd(0, s_current_dir, sizeof(s_current_dir)) < 0) {
++#else
+ 		if (!getcwd(s_current_dir, sizeof(s_current_dir))) {
++#endif
+ 			const auto error_text = errno_as_text();
+ 			LOG_F(WARNING, "Failed to get current working directory: " LOGURU_FMT(s) "", error_text.c_str());
+ 		}
+@@ -799,6 +825,11 @@
+ 
+ 	#ifdef _WIN32
+ 			if (_mkdir(file_path) == -1) {
++	#elif defined(__DOS64__)
++			// An existing directory is no error, as with EEXIST below; errno
++			// is set for the other errors.
++			const int64_t made = dos64_mkdir(file_path);
++			if (made < 0 && dos64_get_attributes(file_path) < 0 && (errno = dos64_to_errno(made), true)) {
+ 	#else
+ 			if (mkdir(file_path, 0755) == -1) {
+ 	#endif
+@@ -1541,7 +1572,7 @@
  			}
  
  			if (abort_if_fatal) {
@@ -35,7 +94,7 @@ is shared; and DOS64 has no signals, so no signal handlers are installed, as on 
  				if (s_signal_options.sigabrt) {
  					// Make sure we don't catch our own abort:
  					signal(SIGABRT, SIG_DFL);
-@@ -1792,6 +1802,31 @@
+@@ -1792,6 +1823,31 @@
  	{
  		return thread_ec_ptr;
  	}
@@ -67,7 +126,7 @@ is shared; and DOS64 has no signals, so no signal handlers are installed, as on 
  #else // !thread_local
  	static pthread_once_t s_ec_pthread_once = PTHREAD_ONCE_INIT;
  	static pthread_key_t  s_ec_pthread_key;
-@@ -1970,7 +2005,7 @@
+@@ -1970,7 +2026,7 @@
  // 8bodP' 88  YboodP 88  Y8 dP""""Yb 88ood8 8bodP'
  // ----------------------------------------------------------------------------
  
