@@ -10,8 +10,8 @@ make it, then record it in the [Decision log](#decision-log) at the end in the s
   DOS semantics. The only programs resident alongside the running one are TSRs and loaded drivers.
 - **UEFI is the new BIOS, until boot.** UEFI loads the system and describes the machine. After `ExitBootServices` only
   UEFI runtime services are used. DOS64 owns everything else with its own drivers.
-- **Simple over clever.** No scheduler, no threads, no fork, no users and no permissions. Polling is fine where
-  interrupts add little.
+- **Simple over clever.** No scheduler, no threads, no fork, no users and no permissions in the kernel. Polling is
+  fine where interrupts add little. A program may have cooperative threads of its own, from the SDK (D084).
 - **Testable portable core.** Anything that does not touch hardware (filesystems, parsers, loaders, network protocols)
   lives in `lib/`, builds for the host as well, and is unit tested with GoogleTest.
 - **Clean room.** Programs are reimplemented from documentation and observed behaviour. Never copy code from MS-DOS,
@@ -1617,3 +1617,24 @@ ACPI mode, S5 and `ResetSystem`. The write now keeps every bit it does not set. 
 x2APIC mode when the firmware enabled it, as Linux does, and then reaches the local APIC through its MSRs (800h plus
 the xAPIC offset divided by 16): the ID is the whole 32-bit register and the interrupt command register one 64-bit
 MSR. xAPIC mode, through memory, is used when the firmware left it so.
+
+### D084: A program's threads are cooperative fibers of the SDK
+
+2026-12-17. DOSBox Staging, and most C++ code written today, uses `std::thread`, `std::mutex` and
+`std::condition_variable`: 186 of its 237 source files need them. The kernel stays without threads. The SDK's C
+library gives each program cooperative threads of its own instead, as a pthread subset that libc++ and libc++abi are
+built on:
+- **Fibers:** each thread is a fiber with its own stack (1 MiB unless the program asks otherwise). One runs until it
+  waits: for a mutex, a condition variable, another thread to end, a `pthread_once` call, a sleep or a yield. Then the
+  next one in a ring that can go on runs.
+- **Switching:** the switch keeps what a Microsoft x64 call keeps (RBX, RBP, RDI, RSI, R12 to R15, XMM6 to XMM15 and
+  the floating-point control settings), and each fiber has its own errno.
+- **Waiting:** when every fiber waits with a deadline, the program sleeps until the nearest. When every fiber waits
+  without one, nothing can go on, and the program is aborted. `nanosleep` lets the other fibers run.
+- **No atomics needed:** nothing interrupts a fiber, so the locks need no atomic operations.
+- **Shared TLS:** thread-local storage is shared by all of a program's fibers. Only per-thread names in DOSBox's
+  logging library use it.
+- **What it costs:** a thread that computes without ever waiting keeps the others from running, which code built for
+  preemptive threads must allow for.
+
+This supersedes D028's and D029's "no threads".

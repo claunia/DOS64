@@ -6,7 +6,8 @@
 # Licensed under the Apache License, Version 2.0 with LLVM Exceptions; see
 # <https://llvm.org/LICENSE.txt> for the license and its exceptions.
 #
-# The time functions of DOS64: the clocks through the internal clock_gettime, and nanosleep.
+# The time functions of DOS64: the clocks through the internal clock_gettime, and nanosleep, which lets the program's
+# other threads run (D084).
 #
 # clock, clock_gettime, gettimeofday and timespec_get are LLVM's Linux ones, which only use the internal clock_gettime.
 
@@ -73,6 +74,6 @@ add_entrypoint_object(
     ../nanosleep.h
   DEPENDS
     libc.hdr.types.struct_timespec
-    libc.src.__support.OSUtil.osutil
     libc.src.errno.errno
+    libc.src.pthread.dos64.fiber
 )

@@ -22,6 +22,8 @@ set(TARGET_PUBLIC_HEADERS
     libc.include.locale
     libc.include.malloc
     libc.include.math
+    libc.include.pthread
+    libc.include.sched
     libc.include.search
     libc.include.setjmp
     libc.include.signal

@@ -9,16 +9,16 @@
 /**
  * @file nanosleep.cpp
  * @brief nanosleep() on DOS64, in whole milliseconds, which is what the kernel
- * sleeps in.
+ * sleeps in; the program's other threads run meanwhile (D084).
  */
 
 #include "src/time/nanosleep.h"
 
 #include "hdr/types/struct_timespec.h"
-#include "src/__support/OSUtil/dos64/syscall.h"
 #include "src/__support/common.h"
 #include "src/__support/libc_errno.h"
 #include "src/__support/macros/config.h"
+#include "src/pthread/dos64/fiber.h"
 
 namespace LIBC_NAMESPACE_DECL {
 
@@ -34,7 +34,7 @@ LLVM_LIBC_FUNCTION(int, nanosleep, (const timespec *req, timespec *rem)) {
       static_cast<unsigned long long>(req->tv_sec) * 1000 +
       static_cast<unsigned long long>(req->tv_nsec + 999999) / 1000000;
 
-  dos64::syscall(DOS64_SYS_SLEEP, ms);
+  fiber::sleep(static_cast<long long>(ms));
 
   if (rem) {
     rem->tv_sec = 0;

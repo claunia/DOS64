@@ -1113,9 +1113,68 @@ if(LLVM_LIBC_FULL_BUILD)
 
     # dirent.h entrypoints
 
-    # pthread.h entrypoints
+    # pthread.h entrypoints: DOS64's cooperative threads (D084)
+    libc.src.pthread.dos64.pthread_attr_destroy
+    libc.src.pthread.dos64.pthread_attr_getdetachstate
+    libc.src.pthread.dos64.pthread_attr_getguardsize
+    libc.src.pthread.dos64.pthread_attr_getstacksize
+    libc.src.pthread.dos64.pthread_attr_init
+    libc.src.pthread.dos64.pthread_attr_setdetachstate
+    libc.src.pthread.dos64.pthread_attr_setstacksize
+    libc.src.pthread.dos64.pthread_cond_broadcast
+    libc.src.pthread.dos64.pthread_cond_destroy
+    libc.src.pthread.dos64.pthread_cond_init
+    libc.src.pthread.dos64.pthread_cond_signal
+    libc.src.pthread.dos64.pthread_cond_timedwait
+    libc.src.pthread.dos64.pthread_cond_wait
+    libc.src.pthread.dos64.pthread_condattr_destroy
+    libc.src.pthread.dos64.pthread_condattr_getclock
+    libc.src.pthread.dos64.pthread_condattr_getpshared
+    libc.src.pthread.dos64.pthread_condattr_init
+    libc.src.pthread.dos64.pthread_condattr_setclock
+    libc.src.pthread.dos64.pthread_condattr_setpshared
+    libc.src.pthread.dos64.pthread_create
+    libc.src.pthread.dos64.pthread_detach
+    libc.src.pthread.dos64.pthread_equal
+    libc.src.pthread.dos64.pthread_exit
+    libc.src.pthread.dos64.pthread_getspecific
+    libc.src.pthread.dos64.pthread_getthreadid_np
+    libc.src.pthread.dos64.pthread_getunique_np
+    libc.src.pthread.dos64.pthread_join
+    libc.src.pthread.dos64.pthread_key_create
+    libc.src.pthread.dos64.pthread_key_delete
+    libc.src.pthread.dos64.pthread_mutex_destroy
+    libc.src.pthread.dos64.pthread_mutex_init
+    libc.src.pthread.dos64.pthread_mutex_lock
+    libc.src.pthread.dos64.pthread_mutex_trylock
+    libc.src.pthread.dos64.pthread_mutex_unlock
+    libc.src.pthread.dos64.pthread_mutexattr_destroy
+    libc.src.pthread.dos64.pthread_mutexattr_getpshared
+    libc.src.pthread.dos64.pthread_mutexattr_getrobust
+    libc.src.pthread.dos64.pthread_mutexattr_gettype
+    libc.src.pthread.dos64.pthread_mutexattr_init
+    libc.src.pthread.dos64.pthread_mutexattr_setpshared
+    libc.src.pthread.dos64.pthread_mutexattr_setrobust
+    libc.src.pthread.dos64.pthread_mutexattr_settype
+    libc.src.pthread.dos64.pthread_once
+    libc.src.pthread.dos64.pthread_rwlock_destroy
+    libc.src.pthread.dos64.pthread_rwlock_init
+    libc.src.pthread.dos64.pthread_rwlock_rdlock
+    libc.src.pthread.dos64.pthread_rwlock_tryrdlock
+    libc.src.pthread.dos64.pthread_rwlock_trywrlock
+    libc.src.pthread.dos64.pthread_rwlock_unlock
+    libc.src.pthread.dos64.pthread_rwlock_wrlock
+    libc.src.pthread.dos64.pthread_rwlockattr_destroy
+    libc.src.pthread.dos64.pthread_rwlockattr_getkind_np
+    libc.src.pthread.dos64.pthread_rwlockattr_getpshared
+    libc.src.pthread.dos64.pthread_rwlockattr_init
+    libc.src.pthread.dos64.pthread_rwlockattr_setkind_np
+    libc.src.pthread.dos64.pthread_rwlockattr_setpshared
+    libc.src.pthread.dos64.pthread_self
+    libc.src.pthread.dos64.pthread_setspecific
 
     # sched.h entrypoints
+    libc.src.pthread.dos64.sched_yield
 
     # setjmp.h entrypoints
     libc.src.setjmp.longjmp
