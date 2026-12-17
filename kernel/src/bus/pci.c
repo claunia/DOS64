@@ -299,7 +299,7 @@ bool pci_enable_msi(const pci_device *d, uint8_t vector)
 
     uint16_t control = pci_read16(d, cap + 2);
     bool     wide    = control & 0x80;
-    uint32_t apic_id = lapic_read(0x20) >> 24;
+    uint32_t apic_id = lapic_id();
 
     // Fixed delivery to this CPU's local APIC, edge triggered.
     pci_write32(d, cap + 4, 0xFEE00000U | apic_id << 12);
@@ -336,7 +336,7 @@ bool pci_enable_msix(const pci_device *d, uint32_t entry, uint8_t vector)
 
     if(!slot) return false;
 
-    uint32_t apic_id = lapic_read(0x20) >> 24;
+    uint32_t apic_id = lapic_id();
 
     // Enabled with every vector masked while the entry changes, then the entry unmasked: fixed delivery to this CPU's
     // local APIC, edge triggered.
