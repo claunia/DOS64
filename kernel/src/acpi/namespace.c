@@ -472,6 +472,27 @@ static bool block_access(const acpi_address *r, uint32_t offset, uint8_t bytes, 
 static bool pm1_access(const acpi_address *r, uint64_t *value, bool write)
 { return block_access(r, 0, 2, value, write); }
 
+/** On an AMD chipset, logs the FCH registers that say how software SMIs and sleep-type writes are handled. */
+static void log_amd_smi_setup(void)
+{
+    uint32_t a, b, c, d;
+
+    cpuid(0, 0, &a, &b, &c, &d);
+
+    // "AuthenticAMD": the FCH's SMI registers are at FED80200 and its power management registers at FED80300.
+    if(b != 0x68747541 || d != 0x69746E65 || c != 0x444D4163) return;
+
+    uint64_t smi_control = 0, sleep_smi = 0, command_port = 0, sw_smi_status = 0;
+
+    memory_access(0xFED80298, 4, &smi_control, false);
+    memory_access(0xFED802B0, 4, &sleep_smi, false);
+    memory_access(0xFED8036A, 2, &command_port, false);
+    memory_access(0xFED80288, 4, &sw_smi_status, false);
+    klog("acpi", "AMD FCH: SMI control %llx, SMI B0 %llx, SMI status 88 %llx, SMI command port %llx",
+         (unsigned long long)smi_control, (unsigned long long)sleep_smi, (unsigned long long)sw_smi_status,
+         (unsigned long long)command_port);
+}
+
 void acpi_enable_mode(void)
 {
     uint64_t control = 0;
@@ -479,17 +500,31 @@ void acpi_enable_mode(void)
     if(!pm1_access(&acpi_info.pm1a_control, &control, false) || (control & 1)) return;
     if(!acpi_info.smi_command || !acpi_info.acpi_enable) return;
 
-    // SCI_EN, bit 0 of PM1 control, says the firmware is in ACPI mode.
-    klog("acpi", "switching the firmware into ACPI mode");
+    // SCI_EN, bit 0 of PM1 control, says the firmware is in ACPI mode. The SMI runs while the write is made: how long
+    // the write takes says whether the firmware handled it at all.
+    klog("acpi", "switching the firmware into ACPI mode: PM1a control %llx, writing %x to port %x",
+         (unsigned long long)control, acpi_info.acpi_enable, acpi_info.smi_command);
+    log_amd_smi_setup();
+
+    uint64_t start = rdtsc();
+
     outb((uint16_t)acpi_info.smi_command, acpi_info.acpi_enable);
 
-    for(int i = 0; i < 1000000 && !(control & 1); i++)
+    uint64_t cycles = rdtsc() - start;
+
+    pm1_access(&acpi_info.pm1a_control, &control, false);
+    klog("acpi", "the write took %llu processor cycles; PM1a control %llx", (unsigned long long)cycles,
+         (unsigned long long)control);
+
+    // Linux waits up to three seconds.
+    for(int i = 0; i < 3000 && !(control & 1); i++)
     {
-        io_wait();
+        host_stall(NULL, 1000);
         pm1_access(&acpi_info.pm1a_control, &control, false);
     }
 
-    if(!(control & 1)) klog("acpi", "the firmware stays out of ACPI mode");
+    if(!(control & 1))
+        klog("acpi", "the firmware stays out of ACPI mode: PM1a control %llx", (unsigned long long)control);
 }
 
 /** Logs the PM1 and GPE status and enable registers, which say which events are pending and which can wake. */
