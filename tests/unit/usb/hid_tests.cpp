@@ -164,3 +164,38 @@ TEST(UsbHid, KeyboardExtrasAreNoPointer)
 
     EXPECT_FALSE(usb_hid_parse_pointer(keyboard_extras, sizeof(keyboard_extras), &p));
 }
+
+// A gaming mouse (SINOWEALTH 258a:1007): 5 buttons, 16-bit X and Y, a wheel and AC Pan, no report IDs.
+static const uint8_t game_mouse[] = {
+    0x05, 0x01, 0x09, 0x02, 0xA1, 0x01, 0x09, 0x01, 0xA1, 0x00, 0x05, 0x09, 0x19, 0x01, 0x29, 0x05, 0x15, 0x00,
+    0x25, 0x01, 0x75, 0x01, 0x95, 0x05, 0x81, 0x02, 0x95, 0x03, 0x81, 0x01, 0x05, 0x01, 0x09, 0x30, 0x09, 0x31,
+    0x16, 0x00, 0x80, 0x26, 0xFF, 0x7F, 0x75, 0x10, 0x95, 0x02, 0x81, 0x06, 0x09, 0x38, 0x15, 0x80, 0x25, 0x7F,
+    0x75, 0x08, 0x95, 0x01, 0x81, 0x06, 0x05, 0x0C, 0x0A, 0x38, 0x02, 0x95, 0x01, 0x81, 0x06, 0xC0, 0xC0,
+};
+
+TEST(UsbHid, GameMouse)
+{
+    usb_hid_pointer p;
+
+    ASSERT_TRUE(usb_hid_parse_pointer(game_mouse, sizeof(game_mouse), &p));
+    EXPECT_FALSE(p.report_ids);
+    EXPECT_TRUE(p.x.relative);
+    EXPECT_EQ(p.button_count, 5u);
+    EXPECT_EQ(p.x.offset, 8u);
+    EXPECT_EQ(p.x.size, 16u);
+    EXPECT_EQ(p.y.offset, 24u);
+    EXPECT_TRUE(p.wheel.present);
+    EXPECT_EQ(p.wheel.offset, 40u);
+
+    // Left button, X -2, Y +300, wheel -1, pan +1.
+    const uint8_t          report[] = {0x01, 0xFE, 0xFF, 0x2C, 0x01, 0xFF, 0x01};
+    usb_hid_pointer_report r;
+
+    ASSERT_TRUE(usb_hid_decode_pointer(&p, report, sizeof(report), &r));
+    EXPECT_FALSE(r.absolute);
+    EXPECT_EQ(r.x, -2);
+    EXPECT_EQ(r.y, 300);
+    EXPECT_EQ(r.wheel, -1);
+    EXPECT_EQ(r.pan, 1);
+    EXPECT_EQ(r.buttons, 1u);
+}
