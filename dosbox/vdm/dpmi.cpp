@@ -45,6 +45,7 @@
 #include "dos/dos_system.h"
 #include "dosbox.h"
 #include "hardware/memory.h"
+#include "hardware/pci_bus.h"
 #include "hardware/port.h"
 
 #include <dos64/dos64.h>
@@ -84,7 +85,7 @@ constexpr unsigned real_callbacks      = 16;  ///< INT 31h AX=0303h's callbacks,
 constexpr uint32_t exception_stack     = 0x1000;
 
 constexpr uint32_t memory_linear = 0x40000000;  ///< Where the extended memory clients allocate is shown, upwards.
-constexpr uint32_t shared_linear = 0xC0000000;  ///< Where shared memory blocks are shown, upwards, below the LFB.
+constexpr uint32_t shared_linear = 0xE0000000;  ///< Where shared memory blocks are shown, upwards, below the host.
 
 // The emulated CPU's tables, for carrying out a client's instructions: a GDT with the LDT's descriptor, then a copy
 // of the client's LDT.
@@ -92,10 +93,11 @@ constexpr uint32_t tables_linear = 0xFFFC0000;
 constexpr uint32_t tables_size   = 0x11000;
 constexpr uint32_t ldt_copy      = 0x1000;
 
-// The emulated devices' memory, which clients reach through the emulated CPU (D101): the VGA's, and the linear
-// framebuffer with its registers.
+// The emulated devices' memory, which clients reach through the emulated CPU (D101): the VGA's, and DOSBox's PCI
+// devices' (the graphics card's linear framebuffer and registers, the Voodoo's), which the extended memory clients
+// allocate stays below.
 constexpr uint32_t vga_start = 0xA0000, vga_end = 0xC0000;
-constexpr uint32_t lfb_start = 0xE0000000, lfb_end = 0xE2000000;
+constexpr uint32_t lfb_start = PciMemoryBase, lfb_end = shared_linear;
 constexpr size_t   shared_name = 128;  ///< The longest shared memory block name, its NUL included.
 
 constexpr unsigned vector_breakpoint = 3;
@@ -817,7 +819,7 @@ uint32_t allocate_block(uint32_t size, uint32_t at = 0)
     if(!at) at = client.next_linear;
 
     // Above the guest RAM's place and below the host's, and clear of the other blocks.
-    if(at < memory_linear || bytes > shared_linear - at) return 0;
+    if(at < memory_linear || bytes > lfb_start - at) return 0;
 
     for(const Block &block : client.blocks)
         if(block.memory && at < block.linear + block.size && at + bytes > block.linear) return 0;
@@ -1380,11 +1382,16 @@ void int31()
         case 0x0604:  // Page size.
             set_pair(c.ebx, c.ecx, 4096);
             break;
-        case 0x0800:  // Physical address mapping: the first megabyte is where it is.
+        case 0x0800:  // Physical address mapping: BX:CX for SI:DI bytes at physical BX:CX.
         {
-            const uint32_t physical = pair(c.ebx, c.ecx), size = pair(c.esi, c.edi);
+            const uint64_t physical = pair(c.ebx, c.ecx), size = pair(c.esi, c.edi);
 
-            if(physical >= 0x100000 || size > 0x100000 - physical) fail(error_value);
+            // The first megabyte is where it is, and so is the linear framebuffer, whose accesses the emulated CPU
+            // carries out (D101): the linear address is the physical one.
+            const bool low = physical + size <= 0x100000;
+            const bool lfb = physical >= lfb_start && physical + size <= lfb_end;
+
+            if(!low && !lfb) fail(error_value);
             break;
         }
         case 0x0C00:  // DPMI 1.0: a resident service provider's descriptors and callbacks, 40 bytes at ES:(E)DI.

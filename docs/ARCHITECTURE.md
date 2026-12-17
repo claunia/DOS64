@@ -1850,11 +1850,13 @@ program, so no later client runs where it stayed resident; 0C01h ends the client
 2026-12-17. The VGA's memory and the linear framebuffer are DOSBox's emulated card's, kept in DOSBox's own buffers and
 reached through its page handlers, which carry out the VGA's planes, latches and write modes: a native client writing
 to A0000h or B8000h would write RAM pages nobody draws. So those addresses are left out of what a client reaches
-directly (`DOS64_SYS_UNMAP_LOW_PAGES` takes A0000h to BFFFFh out of the guest RAM's alias; the framebuffer's
-addresses, E0000000h on, are never mapped), and an access there raises a page fault, for which the host has DOSBox's
+directly (`DOS64_SYS_UNMAP_LOW_PAGES` takes A0000h to BFFFFh out of the guest RAM's alias; DOSBox's PCI devices'
+addresses, from C0000000h to E0000000h, are never mapped, the extended memory clients allocate staying below and
+shared memory above), and an access there raises a page fault, for which the host has DOSBox's
 CPU carry the instruction out: in protected mode, with a copy of the client's LDT, its registers and segments, one
 instruction at a time until EIP moves on, so that a REP string instruction runs to its end in one fault. The emulated
 CPU's memory above the guest RAM is DOS64's at the same addresses (DOSBox patch 0018), so an instruction copying from
 the client's own memory to the screen reaches both. Its state is saved and put back around each instruction. A
 client that draws a pixel at a time pays a fault for each; one that copies its frame from memory, as most games do,
-pays one a copy.
+pays one a copy. INT 31h AX=0800h gives the linear framebuffer's physical address as its linear one, so that a client
+draws on it as on real hardware.
