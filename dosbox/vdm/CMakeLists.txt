@@ -107,6 +107,6 @@ set_source_files_properties("${dosbox}/src/libs/decoders/vorbis.c" PROPERTIES CO
 
 # VDM.EXE: DOSBox's main, with DOS64's frontend in place of the SDL GUI (D087), the SDL functions the core calls,
 # and stubs for the modules left out.
-add_executable(vdm frontend.cpp sdl.cpp stubs.cpp text.cpp)
+add_executable(vdm frontend.cpp input.cpp sdl.cpp stubs.cpp text.cpp)
 target_link_libraries(vdm PRIVATE vdm_core)
 set_target_properties(vdm PROPERTIES OUTPUT_NAME VDM SUFFIX ".EXE")

@@ -30,6 +30,7 @@
 #include "gui/mapper.h"
 #include "gui/render/render.h"
 #include "gui/titlebar.h"
+#include "input.h"
 #include "libs/loguru/loguru.hpp"
 #include "text.h"
 
@@ -55,9 +56,13 @@ void GFX_AddConfigSection()
 
 void GFX_InitSdl() {}
 
-void GFX_InitAndStartGui() { VDM_TextStart(); }
+void GFX_InitAndStartGui()
+{
+    VDM_TextStart();
+    VDM_InputStart();
+}
 
-void GFX_Destroy() {}
+void GFX_Destroy() { VDM_InputStop(); }
 
 void GFX_Quit() {}
 
@@ -74,11 +79,12 @@ void GFX_MaybePresentFrame() {}
 // Returns false only when the emulation is to end.
 bool GFX_PollAndHandleEvents()
 {
+    VDM_InputPoll();
     VDM_TextSync(false);
     return true;
 }
 
-// The mouse: the VDM gives it the console's pointer (M12).
+// The mouse: the console's, read in input.cpp; DOSBox's own driver draws the pointer.
 
 void GFX_CenterMouse() {}
 

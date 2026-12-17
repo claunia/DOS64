@@ -449,7 +449,7 @@ fully usable.
 - [x] Video backend, text modes: the console's screen shared with the program, with no mode change or clearing (D086)
 - [ ] Video backend, graphics modes: rendered to the framebuffer, with scaling and aspect correction, and the console
       drawn again afterwards
-- [ ] Keyboard and mouse backends
+- [x] Keyboard and mouse backends: raw key events (D089) and the console's mouse
 - [ ] Timer and pacing backend
 - [ ] Null audio backend (a real one comes in M16)
 - [ ] DOS64 drive class: every drive letter mapped to the native file API, with long names through INT 21h AX=71xxh

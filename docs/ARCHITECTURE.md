@@ -371,7 +371,7 @@ program built from DOSBox Staging.
   (MIT) and speexdsp 1.2.1 (BSD-3-Clause), of which only the resampler is used.
 - **Backends:** DOSBox's SDL GUI, mapper and renderers are replaced by a frontend of DOS64's own (D087):
   - Video renders to the framebuffer, scaled.
-  - Input comes from the DOS64 keyboard and mouse.
+  - Input comes from the DOS64 keyboard, in raw mode (D089), and mouse.
   - Audio goes to the DOS64 audio API, or to null until audio exists.
   - Timing uses the DOS64 timer.
 - **Drives:** each DOS64 drive appears in the VDM under the same letter, through a DOSBox drive class that calls the
