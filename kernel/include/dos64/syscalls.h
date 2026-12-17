@@ -117,6 +117,12 @@ extern "C"
 #define DOS64_SYS_KEYBOARD_EVENTS    0x010A
 #define DOS64_KEYBOARD_RELEASED      0x0100  ///< A raw key event's release flag.
 /**
+ * (): takes the next key word from the type-ahead buffer without waiting, scan code << 8 | character as INT 16h
+ * AH=10h gives it, or DOS64_E_NOT_READY when none is waiting. A program that turns on raw mode takes the keys typed
+ * before it with it, so that they are not left for the next one.
+ */
+#define DOS64_SYS_KEYBOARD_READ      0x010B
+/**
  * (rate, delay; 0 keeps each): the key repeat, as MODE CON RATE= DELAY=: rate from 1 (2 a second) to 32 (30 a
  * second), delay from 1 (a quarter of a second) to 4 (a second). Returns the old rate | delay << 8.
  */

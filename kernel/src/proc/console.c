@@ -328,6 +328,15 @@ static int64_t sys_keyboard_events(syscall_frame *frame)
     return (int64_t)keyboard_raw_read(events, count);
 }
 
+static int64_t sys_keyboard_read(syscall_frame *frame)
+{
+    (void)frame;
+
+    uint16_t word;
+
+    return keyboard_read(&word) ? word : SYSCALL_ERROR(DOS64_E_NOT_READY);
+}
+
 void console_process_ended(uint64_t process_id)
 {
     if(raw_owner != process_id) return;
@@ -369,6 +378,7 @@ void console_syscalls_init(void)
     syscall_register(DOS64_SYS_KEYBOARD_STUFF, sys_keyboard_stuff);
     syscall_register(DOS64_SYS_KEYBOARD_RAW, sys_keyboard_raw);
     syscall_register(DOS64_SYS_KEYBOARD_EVENTS, sys_keyboard_events);
+    syscall_register(DOS64_SYS_KEYBOARD_READ, sys_keyboard_read);
     syscall_register(DOS64_SYS_KEYBOARD_TYPEMATIC, sys_keyboard_typematic);
     syscall_register(DOS64_SYS_CONSOLE_ENCODING, sys_console_encoding);
     syscall_register(DOS64_SYS_KEYBOARD_INSERT, sys_keyboard_insert);
