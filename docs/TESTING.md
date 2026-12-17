@@ -136,6 +136,21 @@ Each milestone has a directory in `tests/lemu/`, such as `tests/lemu/m1-boot/`, 
   running.
 - **Performance:** use `debug-profile` to find hot spots and busy-wait loops.
 
+### Software that is not DOS64's
+
+Some scenarios run commercial DOS programs that DOS64 may not distribute. They are never committed, never put on the
+images DOS64 builds, and never published with test results.
+- **Supplying them:** the tester puts their own copies in a directory outside the repository and names it in
+  `DOS64_TEST_SOFTWARE`. The scenarios copy what they need onto a disk image of their own, which stays in the build
+  directory.
+- **Skipping:** a scenario whose program is not there is skipped and says so; it does not fail.
+- **The programs:** The Secret of Monkey Island and Dune II, real mode games that misbehave even on real hardware
+  unless DOS's environment is much to their liking: free conventional memory, the memory managers, the sound card's
+  settings and the timer. They test how close the VDM comes to a real DOS.
+
+The VDM's demos, Turbo C 2.01 and the Wolfenstein 3D shareware episode, are freely distributable: they go on the
+images in `C:\DEMOS` once their licenses are checked (M12), unmodified and with their license texts.
+
 ## 3. Real hardware
 
 The image for a USB flash drive is the `uefi-debug` image with `log=screen` in `\EFI\DOS64\LOADER.INI` on both
