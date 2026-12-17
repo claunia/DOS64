@@ -1,0 +1,32 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+
+This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
+Licensed under the GNU General Public License, version 3 or later; see <https://www.gnu.org/licenses/>.
+
+DOSBox restarts itself with fork and exec, which DOS64 does not have: in the VDM, which runs one program and ends
+with it, restarting only logs a warning.
+
+--- a/src/dosbox.cpp
++++ b/src/dosbox.cpp
+@@ -554,6 +558,13 @@
+ 
+ void DOSBOX_Restart(std::vector<std::string>& parameters)
+ {
++#if defined(__DOS64__)
++	// The VDM runs one program and ends with it; DOS64 starts programs only
++	// through EXEC, which waits for them, so it cannot start itself afresh.
++	(void)parameters;
++	LOG_WARNING("Restarting is not possible in DOS64's VDM");
++	return;
++#else
+ 	control->ApplyQueuedValuesToCli(parameters);
+ 
+ 	// Remove any existing --waitpid parameters.
+@@ -668,6 +679,7 @@
+ 	// gfx_request_exit(true); above.
+ 	delete[] newargs;
+ #endif // WIN32
++#endif // __DOS64__
+ }
+ 
+ static void dosbox_realinit(SectionProp& section)

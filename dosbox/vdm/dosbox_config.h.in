@@ -1,0 +1,70 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * This file is part of DOS64.
+ * Copyright (c) 2026 Natalia Portillo.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+/**
+ * @file dosbox_config.h.in
+ * @brief DOSBox Staging's build configuration for the VDM: x86-64 with the dynamic core, the POSIX functions of the
+ * DOS64 SDK, and none of the optional features D085 leaves out.
+ */
+
+#ifndef DOSBOX_DOSBOX_CONFIG_H
+#define DOSBOX_DOSBOX_CONFIG_H
+
+#define DOSBOX_VERSION       "0.83.1"
+#define DOSBOX_VERSION_SHORT "0.83"
+#define BUILD_GIT_HASH       "8888ea1"
+
+#define C_TARGET_CPU_ARM   0
+#define C_TARGET_CPU_X86   1
+#define C_UNALIGNED_MEMORY 1
+#define C_PER_PAGE_W_OR_X  0
+#define C_DYNAMIC_X86      1
+#define C_DYNREC           0
+#define C_FPU_X86          0
+#define C_CORE_INLINE      1
+
+#define C_OPENGL          0
+#define C_DEBUGGER        0
+#define C_HEAVY_DEBUGGER  0
+#define C_MT32EMU         0
+#define C_FLUIDSYNTH      0  // DOS64's patches: FluidSynth, the Sound Canvas and the modems are optional.
+#define C_SOUNDCANVAS     0
+#define C_MODEM           0
+#define C_WEBSERVER       0
+#define C_MANYMOUSE       0
+#define SUPPORT_XINPUT2   0
+#define C_COREAUDIO       0
+#define C_COREMIDI        0
+#define C_COREFOUNDATION  0
+#define C_CORESERVICES    0
+#define C_ALSA            0
+#define C_SYSTEM_ZLIB_NG  0
+
+#define HAVE_CLOCK_GETTIME
+#define HAVE_BUILTIN_CLEAR_CACHE
+#define HAVE_MPROTECT
+#define HAVE_MMAP
+#define HAVE_STRNLEN
+#define HAVE_STDLIB_H
+#define HAVE_STRINGS_H
+#define HAVE_SYS_TYPES_H
+
+// Where the VDM's resources are, besides beside VDM.EXE.
+#define CUSTOM_DATADIR "C:/DOS64/VDM"
+
+#endif  // DOSBOX_DOSBOX_CONFIG_H

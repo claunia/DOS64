@@ -1,0 +1,82 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+
+This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
+Licensed under the GNU General Public License, version 3 or later; see <https://www.gnu.org/licenses/>.
+
+The FluidSynth and Sound Canvas MIDI devices become optional, as MT-32 is, behind C_FLUIDSYNTH and C_SOUNDCANVAS:
+the VDM is built without them until M16 (D085).
+
+--- a/src/midi/midi.cpp
++++ b/src/midi/midi.cpp
+@@ -12,10 +12,14 @@
+ #include <memory>
+ #include <string>
+ 
++#if C_FLUIDSYNTH
+ #include "private/fluidsynth.h"
++#endif
+ #include "private/midi_device.h"
+ #include "private/mt32.h"
++#if C_SOUNDCANVAS
+ #include "private/soundcanvas.h"
++#endif
+ 
+ #if defined(MACOSX)
+ #include "private/coreaudio.h"
+@@ -82,13 +86,17 @@
+ 	using namespace MidiDeviceName;
+ 
+ 	// Internal MIDI synths
++#if C_SOUNDCANVAS
+ 	if (name == MidiDeviceName::SoundCanvas) {
+ 		return std::make_unique<MidiDeviceSoundCanvas>();
+ 	}
++#endif
++#if C_FLUIDSYNTH
+ 	// namespace prefix required to avoid ambiguity with FluidSynth namespace
+ 	if (name == MidiDeviceName::FluidSynth) {
+ 		return std::make_unique<MidiDeviceFluidSynth>();
+ 	}
++#endif
+ #if C_MT32EMU
+ 	if (name == Mt32) {
+ 		return std::make_unique<MidiDeviceMt32>();
+@@ -683,13 +691,16 @@
+ 	                 output);
+ #endif
+ 
++#if C_SOUNDCANVAS
+ 	write_device_name(MidiDeviceName::SoundCanvas);
+ 
+ 	SOUNDCANVAS_ListDevices((device_name == MidiDeviceName::SoundCanvas)
+ 	                                ? dynamic_cast<MidiDeviceSoundCanvas*>(device_ptr)
+ 	                                : nullptr,
+ 	                        output);
++#endif
+ 
++#if C_FLUIDSYNTH
+ 	write_device_name(MidiDeviceName::FluidSynth);
+ 
+ 	FSYNTH_ListDevices((device_name == MidiDeviceName::FluidSynth)
+@@ -697,6 +708,7 @@
+ 	                           : nullptr,
+ 
+ 	                   output);
++#endif
+ #if C_COREMIDI
+ 	write_device_name(MidiDeviceName::CoreMidi);
+ 
+@@ -838,9 +850,13 @@
+ 
+ #if C_MT32EMU
+ 	                     MidiDeviceName::Mt32,
++#endif
++#if C_SOUNDCANVAS
+ 	                     MidiDeviceName::SoundCanvas,
+ #endif
++#if C_FLUIDSYNTH
+ 	                     MidiDeviceName::FluidSynth,
++#endif
+ 	                     "none"});
+ 
+ 	str_prop->SetDeprecatedWithAlternateValue("alsa", DefaultMidiDevicePref);

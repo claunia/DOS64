@@ -1,0 +1,44 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+
+This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
+Licensed under the GNU General Public License, version 3 or later; see <https://www.gnu.org/licenses/>.
+
+Loguru on DOS64: its pthread_t is a structure, not a number (D084), so the C++ library's thread ids stand in; and
+DOS64 has no signals, so no signal handlers are installed, as on Windows.
+
+--- a/src/libs/loguru/loguru.cpp
++++ b/src/libs/loguru/loguru.cpp
+@@ -88,6 +88,15 @@
+ 		#define LOGURU_STACKTRACES 0
+ 	#endif
+ 
++#elif defined(__DOS64__)
++	// DOS64's threads are cooperative fibers, whose pthread_t is not a number (D084): the C++ library's thread ids
++	// stand in.
++	#define LOGURU_PTHREADS    0
++	#define LOGURU_WINTHREADS  0
++	#ifndef LOGURU_STACKTRACES
++		#define LOGURU_STACKTRACES 0
++	#endif
++
+ #elif defined(__rtems__) || defined(__ANDROID__) || defined(__FreeBSD__) || !defined(__GLIBC__)
+ 	#define LOGURU_PTHREADS    1
+ 	#define LOGURU_WINTHREADS  0
+@@ -1541,7 +1550,7 @@
+ 			}
+ 
+ 			if (abort_if_fatal) {
+-#if !defined(_WIN32)
++#if !defined(_WIN32) && !defined(__DOS64__)
+ 				if (s_signal_options.sigabrt) {
+ 					// Make sure we don't catch our own abort:
+ 					signal(SIGABRT, SIG_DFL);
+@@ -1970,7 +1979,7 @@
+ // 8bodP' 88  YboodP 88  Y8 dP""""Yb 88ood8 8bodP'
+ // ----------------------------------------------------------------------------
+ 
+-#ifdef _WIN32
++#if defined(_WIN32) || defined(__DOS64__)
+ namespace loguru {
+ 	void install_signal_handlers(const SignalOptions& signal_options)
+ 	{

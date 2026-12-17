@@ -1,0 +1,61 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+
+This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
+Licensed under the GNU General Public License, version 3 or later; see <https://www.gnu.org/licenses/>.
+
+The web server, which needs sockets, becomes optional behind C_WEBSERVER: the VDM is built without it (D085).
+
+--- a/src/dosbox.cpp
++++ b/src/dosbox.cpp
+@@ -71,8 +71,10 @@
+ #include "shell/autoexec.h"
+ #include "shell/shell.h"
+ #include "utils/math_utils.h"
++#if C_WEBSERVER
+ #include "webserver/webserver.h"
+ #include "webserver/bridge.h"
++#endif
+ 
+ MachineType machine   = MachineType::None;
+ SvgaType    svga_type = SvgaType::None;
+@@ -116,9 +118,11 @@
+ 
+ 	while (true) {
+ 		if (PIC_RunQueue()) {
++#if C_WEBSERVER
+ 			if (WEBSERVER_IsEnabled()) {
+ 				Webserver::Bridge::Instance().ProcessRequests();
+ 			}
++#endif
+ 
+ 			ret = (*cpudecoder)();
+ 			if (ret < 0) {
+@@ -1089,7 +1101,9 @@
+ 	IPX_AddConfigSection(control);
+ 
+ 	ETHERNET_AddConfigSection(control);
++#if C_WEBSERVER
+ 	WEBSERVER_AddConfigSection(control);
++#endif
+ 
+ 	control->AddAutoexecSection();
+ 
+@@ -1155,14 +1169,18 @@
+ 	ETHERNET_Init();
+ 	VIRTUALBOX_Init();
+ 	VMWARE_Init();
++#if C_WEBSERVER
+ 	WEBSERVER_Init();
++#endif
+ 
+ 	AUTOEXEC_Init();
+ }
+ 
+ void DOSBOX_DestroyModules()
+ {
++#if C_WEBSERVER
+ 	WEBSERVER_Destroy();
++#endif
+ 	VMWARE_Destroy();
+ 	VIRTUALBOX_Destroy();
+ 	ETHERNET_Destroy();

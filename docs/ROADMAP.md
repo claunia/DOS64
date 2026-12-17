@@ -437,10 +437,10 @@ fully usable.
 - [x] SDK: the other POSIX functions DOSBox uses (`setenv`, `glob`, `dlopen` that fails, `mprotect`, clearing the
       instruction cache)
 - [x] The libraries DOSBox needs, built with the SDK: iir1 and speexdsp (D085)
-- [ ] VDM build: DOSBox Staging's core compiled with the SDK by a CMake project in `dosbox/`, without the features
+- [x] VDM build: DOSBox Staging's core compiled with the SDK by a CMake project in `dosbox/`, without the features
       D085 leaves out
-- [ ] VDM: SDL compatibility headers for what DOSBox uses outside its GUI (key codes and events, timing, mutexes and
-      threads, the audio device, the clipboard), backed by DOS64
+- [ ] VDM: the SDL functions DOSBox's core calls outside its GUI (timing, mutexes, the audio device, the clipboard),
+      given over DOS64 with SDL2's headers declaring them (D087)
 - [ ] VDM: a frontend of DOS64's own in place of DOSBox's SDL GUI, mapper and renderers, enough to link `VDM.EXE` and
       start it headless
 - [ ] Video backend, text modes: the console's screen shared with the program, with no mode change or clearing (D086)

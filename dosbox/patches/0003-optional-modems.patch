@@ -1,0 +1,96 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+
+This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
+Licensed under the GNU General Public License, version 3 or later; see <https://www.gnu.org/licenses/>.
+
+The modem and null modem serial port types, which need asio's sockets, become optional behind C_MODEM, with the
+modem's phonebook: the VDM is built without them until M15 (D085).
+
+--- a/src/hardware/serialport/serialport.cpp
++++ b/src/hardware/serialport/serialport.cpp
+@@ -9,11 +9,15 @@
+ #include <memory>
+ #include <tuple>
+ 
++#if C_MODEM
+ #include "nullmodem.h"
++#endif
+ #include "serialdummy.h"
+ #include "serialmouse.h"
+ #include "serialport.h"
++#if C_MODEM
+ #include "softmodem.h"
++#endif
+ 
+ #include "capture/capture.h"
+ #include "config/setup.h"
+@@ -1296,8 +1300,10 @@
+ 		uint16_t biosParameter[SERIAL_MAX_PORTS] = {0};
+ 		auto section = static_cast<SectionProp*>(sec);
+ 
++#if C_MODEM
+ 		const PropPath *pbFilename = section->GetPath("phonebookfile");
+ 		MODEM_ReadPhonebook(pbFilename->realpath);
++#endif
+ 
+ 		char s_property[] = "serialx";
+ 		for (uint8_t i = 0; i < SERIAL_MAX_PORTS; ++i) {
+@@ -1313,6 +1319,7 @@
+ 				serialports[i]->serialType = SERIAL_PORT_TYPE::DUMMY;
+ 				cmd.GetStringRemain(serialports[i]->commandLineString);
+ 
++#if C_MODEM
+ 			} else if (type == "modem") {
+ 				serialports[i] = new CSerialModem (i, &cmd);
+ 				serialports[i]->serialType = SERIAL_PORT_TYPE::MODEM;
+@@ -1330,6 +1337,7 @@
+ 					delete serialports[i];
+ 					serialports[i] = nullptr;
+ 				}
++#endif
+ 			} else if (type == "mouse") {
+ 				serialports[i] = new CSerialMouse (i, &cmd);
+ 				serialports[i]->serialType = SERIAL_PORT_TYPE::MOUSE;
+@@ -1360,7 +1368,9 @@
+ 				serialports[i] = nullptr;
+ 			}
+ 		}
++#if C_MODEM
+ 		MODEM_ClearPhonebook();
++#endif
+ 	}
+ };
+ 
+--- a/src/dos/programs/serial.cpp
++++ b/src/dos/programs/serial.cpp
+@@ -5,10 +5,14 @@
+ 
+ #include <map>
+ 
++#if C_MODEM
+ #include "hardware/serialport/nullmodem.h"
++#endif
+ #include "hardware/serialport/serialdummy.h"
+ #include "hardware/serialport/serialmouse.h"
++#if C_MODEM
+ #include "hardware/serialport/softmodem.h"
++#endif
+ 
+ #include "shell/command_line.h"
+ #include "more_output.h"
+@@ -127,6 +131,7 @@
+ 			serialports[port_index] = new CSerialDummy(port_index,
+ 			                                           commandLine);
+ 			break;
++#if C_MODEM
+ 		case SERIAL_PORT_TYPE::MODEM:
+ 			serialports[port_index] = new CSerialModem(port_index,
+ 			                                           commandLine);
+@@ -134,6 +139,7 @@
+ 		case SERIAL_PORT_TYPE::NULL_MODEM:
+ 			serialports[port_index] = new CNullModem(port_index, commandLine);
+ 			break;
++#endif
+ 		case SERIAL_PORT_TYPE::MOUSE:
+ 			serialports[port_index] = new CSerialMouse(port_index,
+ 			                                           commandLine);

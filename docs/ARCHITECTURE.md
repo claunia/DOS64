@@ -369,7 +369,7 @@ program built from DOSBox Staging.
   8888ea1, GPL-2.0-or-later, which allows GPL-3.0-or-later). DOS64-specific code lives in `dosbox/`. The libraries
   its core needs are submodules too, built with the SDK by `dosbox/cmake/VdmLibraries.cmake` (D085): iir1 1.11.1
   (MIT) and speexdsp 1.2.1 (BSD-3-Clause), of which only the resampler is used.
-- **Backends:** SDL is replaced by DOS64 backends:
+- **Backends:** DOSBox's SDL GUI, mapper and renderers are replaced by a frontend of DOS64's own (D087):
   - Video renders to the framebuffer, scaled.
   - Input comes from the DOS64 keyboard and mouse.
   - Audio goes to the DOS64 audio API, or to null until audio exists.
@@ -1668,3 +1668,18 @@ scrolling the console's text as a native program's output does.
   framebuffer.
 - **Ending:** the console carries on from the screen the program left, as DOS does. After a graphics mode, it goes
   back to its own text mode and draws its text again.
+
+### D087: The VDM meets DOSBox at its own frontend interfaces, not by imitating SDL
+
+2026-12-17. DOSBox Staging uses SDL mostly in its GUI, mapper and renderers. SDL's model, a window, a pixel renderer
+and an event queue, cannot express a text-mode program sharing the console's cells (D086), and would put a second
+translation in front of input and timing. So the VDM leaves those files out and gives DOSBox's core what they gave it:
+- **Its own interfaces:** a frontend of DOS64's own implements `GFX_*`, feeds keys through `KEYBOARD_AddKey` and the
+  mouse through the mouse event functions, and takes the mixer's output and the main loop's pacing.
+- **SDL's declarations only:** the core still names some SDL types, key codes and a few calls (timing, mutexes, the
+  audio device, the clipboard). SDL2's own headers, a submodule at 2.32.10 under the zlib license, declare them
+  unchanged, and the VDM gives only the functions the core calls. SDL itself is never built.
+- **Patches, kept small:** the core is compiled from a copy of the submodule's sources with DOS64's patches applied
+  (`dosbox/patches`, by `dosbox/cmake/PrepareDosboxSource.cmake`), as the SDK does with LLVM. Each patch makes an
+  optional feature switchable, or adapts DOSBox to DOS64. A module left out is replaced by stubs at link time when that
+  is simpler than a patch.
