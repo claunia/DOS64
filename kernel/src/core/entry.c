@@ -194,7 +194,9 @@ __attribute__((ms_abi)) _Noreturn void kernel_entry(dos64_boot_info *info)
 
     // Nothing from the firmware's boot services memory is needed any more: the kernel has its own descriptor tables
     // and stacks, and has read the ACPI tables, which live in their own memory.
+    acpi_log_smi_state("before parking");
     smp_park_others();
+    acpi_log_smi_state("after parking");
     pmm_reclaim_boot_memory();
     pci_init();
     acpi_namespace_init();

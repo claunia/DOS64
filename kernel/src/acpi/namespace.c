@@ -503,16 +503,21 @@ static void log_amd_smi_setup(const char *when)
 {
     if(!amd_fch()) return;
 
-    uint64_t trigger = 0, sleep_smi = 0, command_port = 0, status = 0;
+    uint64_t trigger = 0, sleep_smi = 0, command_port = 0, status[5] = {0};
 
     memory_access(FCH_SMI_TRIGGER, 4, &trigger, false);
     memory_access(0xFED802B0, 4, &sleep_smi, false);
     memory_access(0xFED8036A, 2, &command_port, false);
-    memory_access(FCH_SMI_STATUS2, 4, &status, false);
-    klog("acpi", "AMD FCH %s: SMI control %llx (EOS %u), SMI B0 %llx, SMI status 88 %llx, SMI command port %llx", when,
-         (unsigned long long)trigger, (trigger & FCH_SMI_EOS) ? 1U : 0U, (unsigned long long)sleep_smi,
-         (unsigned long long)status, (unsigned long long)command_port);
+
+    for(int i = 0; i < 5; i++) memory_access(0xFED80280 + 4 * i, 4, &status[i], false);
+
+    klog("acpi", "AMD FCH %s: SMI control %llx (EOS %u), B0 %llx, command port %llx, status %llx %llx %llx %llx %llx",
+         when, (unsigned long long)trigger, (trigger & FCH_SMI_EOS) ? 1U : 0U, (unsigned long long)sleep_smi,
+         (unsigned long long)command_port, (unsigned long long)status[0], (unsigned long long)status[1],
+         (unsigned long long)status[2], (unsigned long long)status[3], (unsigned long long)status[4]);
 }
+
+void acpi_log_smi_state(const char *when) { log_amd_smi_setup(when); }
 
 /**
  * On an AMD chipset, finishes an SMI that was raised through the SMI command port and never handled: its status bit
