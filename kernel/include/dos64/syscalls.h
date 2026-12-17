@@ -686,6 +686,37 @@ extern "C"
  * buffers. */
 #define DOS64_SYS_BUFFER_DISK 0x0B11
 
+/**
+ * (const dos64_vdm_memory *, const dos64_vdm_block *, count): what DOS programs get in the VDM, as the VDM found it
+ * when MEM started it to measure (D110); the VDM calls it. Kept until the next call; DOS64_E_INVALID_DATA for a
+ * structure of another size or more blocks than DOS64_VDM_BLOCKS_MAX.
+ */
+#define DOS64_SYS_SET_VDM_MEMORY 0x0B20
+
+/** (dos64_vdm_memory *): what the VDM last measured. DOS64_E_NOT_READY when it never did. */
+#define DOS64_SYS_VDM_MEMORY_INFO 0x0B21
+
+/** (index, dos64_vdm_block *): block @p index the VDM last measured: conventional memory's, then upper memory's. */
+#define DOS64_SYS_VDM_MEMORY_BLOCK 0x0B22
+
+/// Flags of dos64_vdm_memory: what DOS programs have in the VDM.
+#define DOS64_VDM_XMS       0x01  ///< An XMS driver.
+#define DOS64_VDM_HMA       0x02  ///< The High Memory Area, through it.
+#define DOS64_VDM_UMB       0x04  ///< Upper memory blocks.
+#define DOS64_VDM_EMS       0x08  ///< An expanded memory manager.
+#define DOS64_VDM_VCPI      0x10  ///< VCPI, which only programs run with the DPMI host off can use.
+#define DOS64_VDM_DPMI_HOST 0x20  ///< DOS64's native DPMI host.
+
+#define DOS64_VDM_BLOCKS_MAX 256
+
+/// Kinds of dos64_vdm_block.
+#define DOS64_VDM_BLOCK_FREE        0
+#define DOS64_VDM_BLOCK_SYSTEM      1  ///< DOS's own.
+#define DOS64_VDM_BLOCK_RESERVED    2  ///< Not memory: upper memory's holes, such as the video memory.
+#define DOS64_VDM_BLOCK_PROGRAM     3
+#define DOS64_VDM_BLOCK_ENVIRONMENT 4
+#define DOS64_VDM_BLOCK_DATA        5  ///< What a program allocated.
+
 /// Regions of DOS64_SYS_MEMORY_MAP, as the loader names the firmware's memory types.
 #define DOS64_REGION_USABLE           1   ///< RAM, free or in use.
 #define DOS64_REGION_RECLAIMABLE      2   ///< Firmware and loader memory, given back to DOS64 once it started.
@@ -1273,6 +1304,38 @@ extern "C"
         uint32_t dirty;        ///< Of which written, and not on the disk yet.
         uint64_t sectors;      ///< Of the disk.
     } dos64_buffer_disk;
+
+    /** What DOS64_SYS_VDM_MEMORY_INFO gives, in bytes: what DOS programs get in the VDM. */
+    typedef struct
+    {
+        uint32_t size;                  ///< Of this structure, which may grow.
+        uint32_t flags;                 ///< DOS64_VDM_*.
+        uint32_t conventional_total;    ///< Below 640 KB, as the BIOS says.
+        uint32_t conventional_free;     ///< Free for a program the shell starts.
+        uint32_t conventional_largest;  ///< The largest program it can start.
+        uint32_t upper_total;           ///< Upper memory blocks, between 640 KB and 1 MB.
+        uint32_t upper_free;
+        uint32_t upper_largest;
+        uint32_t hma_free;  ///< Of the High Memory Area's 64 KB.
+        uint32_t extended;  ///< RAM above 1 MB.
+        uint32_t xms_total;
+        uint32_t xms_free;
+        uint32_t xms_largest;
+        uint32_t ems_total;
+        uint32_t ems_free;
+        uint32_t blocks;  ///< Entries of DOS64_SYS_VDM_MEMORY_BLOCK.
+    } dos64_vdm_memory;
+
+    /** What DOS64_SYS_VDM_MEMORY_BLOCK gives about one memory control block of the VDM's DOS. */
+    typedef struct
+    {
+        uint16_t segment;  ///< Of the memory control block; the block follows it.
+        uint16_t owner;    ///< The PSP of the program that owns it, 0 when it is free, 8 for DOS.
+        uint32_t bytes;
+        uint8_t  kind;   ///< DOS64_VDM_BLOCK_*.
+        uint8_t  upper;  ///< In upper memory.
+        char     name[9];
+    } dos64_vdm_block;
 
     /// SWITCHES= in CONFIG.SYS.
 #define DOS64_SWITCH_F 0x01  ///< /F: no pause after "Starting DOS64".

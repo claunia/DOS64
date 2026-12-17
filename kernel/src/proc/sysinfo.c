@@ -21,8 +21,9 @@
  * @brief The system information syscalls MEM uses: memory statistics, the firmware's memory map, the free runs, what
  * is loaded, the blocks of program memory (D045) and the disk buffers.
  *
- * Nothing here keeps state: each list is walked again for every index asked for, which is cheap for the few dozen
- * items there are, and lets a list change between calls without anything to invalidate.
+ * Nothing here keeps state but what the VDM measured for MEM (D110): each list is walked again for every index asked
+ * for, which is cheap for the few dozen items there are, and lets a list change between calls without anything to
+ * invalidate.
  */
 
 #include <base/format.h>
@@ -379,6 +380,56 @@ static int64_t sys_buffer_disk(syscall_frame *frame)
     return user_write((void *)SYSCALL_ARG1(frame), &out, sizeof(out));
 }
 
+/** What the VDM last measured (D110). */
+static struct
+{
+    bool             known;
+    dos64_vdm_memory memory;
+    dos64_vdm_block  blocks[DOS64_VDM_BLOCKS_MAX];
+} vdm;
+
+static int64_t sys_set_vdm_memory(syscall_frame *frame)
+{
+    dos64_vdm_memory memory;
+    const uint64_t   count = SYSCALL_ARG2(frame);
+    int64_t          result;
+
+    if(count > DOS64_VDM_BLOCKS_MAX) return SYSCALL_ERROR(DOS64_E_INVALID_DATA);
+
+    if((result = user_read(&memory, (const void *)SYSCALL_ARG0(frame), sizeof(memory))) < 0) return result;
+
+    if(memory.size != sizeof(memory)) return SYSCALL_ERROR(DOS64_E_INVALID_DATA);
+
+    if(count && (result = user_read(vdm.blocks, (const void *)SYSCALL_ARG1(frame), count * sizeof(vdm.blocks[0]))) < 0)
+    {
+        vdm.known = false;
+        return result;
+    }
+
+    for(uint64_t i = 0; i < count; i++) vdm.blocks[i].name[sizeof(vdm.blocks[i].name) - 1] = '\0';
+
+    vdm.memory        = memory;
+    vdm.memory.blocks = (uint32_t)count;
+    vdm.known         = true;
+    return 0;
+}
+
+static int64_t sys_vdm_memory_info(syscall_frame *frame)
+{
+    if(!vdm.known) return SYSCALL_ERROR(DOS64_E_NOT_READY);
+
+    return user_write((void *)SYSCALL_ARG0(frame), &vdm.memory, sizeof(vdm.memory));
+}
+
+static int64_t sys_vdm_memory_block(syscall_frame *frame)
+{
+    const uint64_t index = SYSCALL_ARG0(frame);
+
+    if(!vdm.known || index >= vdm.memory.blocks) return SYSCALL_ERROR(DOS64_E_NO_MORE_FILES);
+
+    return user_write((void *)SYSCALL_ARG1(frame), &vdm.blocks[index], sizeof(vdm.blocks[0]));
+}
+
 void sysinfo_syscalls_init(void)
 {
     syscall_register(DOS64_SYS_MEMORY_INFO, sys_memory_info);
@@ -388,4 +439,7 @@ void sysinfo_syscalls_init(void)
     syscall_register(DOS64_SYS_MEMORY_BLOCK, sys_memory_block);
     syscall_register(DOS64_SYS_BUFFER_INFO, sys_buffer_info);
     syscall_register(DOS64_SYS_BUFFER_DISK, sys_buffer_disk);
+    syscall_register(DOS64_SYS_SET_VDM_MEMORY, sys_set_vdm_memory);
+    syscall_register(DOS64_SYS_VDM_MEMORY_INFO, sys_vdm_memory_info);
+    syscall_register(DOS64_SYS_VDM_MEMORY_BLOCK, sys_vdm_memory_block);
 }
