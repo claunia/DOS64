@@ -36,15 +36,15 @@ static std::map<procid_t, int> &endedChildren() {
   return Children;
 }
 
-/// Whether @p Path names a program, with or without its extension.
+/// The program @p Path names: the file itself, or the one with ".EXE" or
+/// ".COM" added, as DOS finds a program named without its extension. A name
+/// like "ld.lld" has a dot but not a program's extension.
 static std::optional<std::string> findProgram(StringRef Path) {
-  if (sys::fs::can_execute(Path))
+  if (sys::fs::is_regular_file(Path))
     return std::string(Path);
-  if (!sys::path::extension(Path).empty())
-    return std::nullopt;
   for (const char *Extension : {".EXE", ".COM"}) {
     std::string WithExtension = (Path + Extension).str();
-    if (sys::fs::can_execute(WithExtension))
+    if (sys::fs::is_regular_file(WithExtension))
       return WithExtension;
   }
   return std::nullopt;
@@ -177,7 +177,10 @@ static bool Execute(ProcessInfo &PI, StringRef Program,
 
   int64_t Result = 0;
   if (!Failed) {
+    // A program named without its extension is run with it, as DOS runs it.
     std::string Path = Program.str();
+    if (std::optional<std::string> Found = findProgram(Path))
+      Path = *Found;
     Result = dos64_exec(Path.c_str(), CommandLine.c_str(),
                         Env ? Environment.data() : nullptr, 0);
     if (Result < 0)

@@ -278,7 +278,10 @@ std::error_code access(const Twine &Path, AccessMode Mode) {
 bool can_execute(const Twine &Path) {
   sandbox::violationIfEnabled();
 
-  return !access(Path, AccessMode::Execute);
+  // A program may be named without its extension, as DOS runs it.
+  return !access(Path, AccessMode::Execute) ||
+         !access(Path + ".EXE", AccessMode::Execute) ||
+         !access(Path + ".COM", AccessMode::Execute);
 }
 
 bool equivalent(file_status A, file_status B) {
@@ -842,7 +845,11 @@ void system_temp_directory(bool ErasedOnReboot, SmallVectorImpl<char> &Result) {
       return;
     }
   }
+  // C:\TEMP when there is one, as DOS's tools made it, or else the current
+  // directory.
   const char *Default = "C:\\TEMP";
+  if (!fs::is_directory(Default))
+    Default = ".";
   Result.append(Default, Default + strlen(Default));
 }
 
