@@ -230,6 +230,13 @@ extern "C"
 #define DOS64_SYS_TRUENAME       0x030D  ///< (path, buffer, size): the full, canonical long path.
 #define DOS64_SYS_SHORT_NAME     0x030E  ///< (path, buffer, size): the full path in 8.3 names.
 
+/**
+ * (pattern, name): 1 when the name matches the pattern as DOS64_SYS_FIND_FIRST matches names, else 0. '*' matches any
+ * run of characters and '?' any one, without regard to case in the current code page; "*.*" matches every name, and a
+ * pattern ending in "." the names without an extension.
+ */
+#define DOS64_SYS_MATCH_NAME 0x030F
+
 /// Attributes.
 #define DOS64_ATTR_READ_ONLY 0x01
 #define DOS64_ATTR_HIDDEN    0x02

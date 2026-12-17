@@ -540,6 +540,18 @@ static int64_t sys_truename(syscall_frame *frame) { return name_of(frame, false)
 
 static int64_t sys_short_name(syscall_frame *frame) { return name_of(frame, true); }
 
+static int64_t sys_match_name(syscall_frame *frame)
+{
+    char    pattern[FS_PATH_MAX], name[FS_PATH_MAX];
+    int64_t result;
+
+    if((result = user_string(pattern, (const char *)SYSCALL_ARG0(frame), sizeof(pattern))) < 0) return result;
+
+    if((result = user_string(name, (const char *)SYSCALL_ARG1(frame), sizeof(name))) < 0) return result;
+
+    return fs_wildcard_match(pattern, name) ? 1 : 0;
+}
+
 void dirs_init(void)
 {
     syscall_register(DOS64_SYS_FIND_FIRST, sys_find_first);
@@ -557,4 +569,5 @@ void dirs_init(void)
     syscall_register(DOS64_SYS_SET_TIMES, sys_set_times);
     syscall_register(DOS64_SYS_TRUENAME, sys_truename);
     syscall_register(DOS64_SYS_SHORT_NAME, sys_short_name);
+    syscall_register(DOS64_SYS_MATCH_NAME, sys_match_name);
 }

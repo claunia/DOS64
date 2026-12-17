@@ -115,6 +115,14 @@ int main(dos64_pib *pib)
     if(DOS64_CALL3(DOS64_SYS_TRUENAME, "C:\\TESTS\\NUL.TXT", buffer, sizeof(buffer)) < 0 || test_strcmp(buffer, "NUL"))
         failed |= 1 << 21;
 
+    // Names matched as a find matches them, with DOS's wildcards.
+    if(DOS64_CALL2(DOS64_SYS_MATCH_NAME, "*.txt", "Long Name File.TXT") != 1 ||
+       DOS64_CALL2(DOS64_SYS_MATCH_NAME, "r?named.*", "RENAMED.TXT") != 1 ||
+       DOS64_CALL2(DOS64_SYS_MATCH_NAME, "*.*", "NOEXT") != 1 ||
+       DOS64_CALL2(DOS64_SYS_MATCH_NAME, "*.", "NOEXT") != 1 || DOS64_CALL2(DOS64_SYS_MATCH_NAME, "*.", "A.TXT") != 0 ||
+       DOS64_CALL2(DOS64_SYS_MATCH_NAME, "*.dat", "a.txt") != 0)
+        failed |= 1 << 30;
+
     // Deleting: read-only files stay, hidden ones are not touched by wildcards.
     if(DOS64_CALL2(DOS64_SYS_SET_ATTRIBUTES, DIR "\\b.dat", DOS64_ATTR_READ_ONLY) != 0) failed |= 1 << 22;
     if(DOS64_CALL1(DOS64_SYS_DELETE, DIR "\\*.dat") != -DOS64_E_ACCESS_DENIED) failed |= 1 << 23;
