@@ -229,6 +229,12 @@ extern "C"
     int aml_evaluate(aml_namespace *ns, aml_node *scope, const char *path, aml_object **args, uint32_t count,
                      aml_object **result);
 
+    /**
+     * Makes the method at @p path run @p native instead of its AML, for every later call, also from other methods.
+     * Returns false when @p path is not a method.
+     */
+    bool aml_override_method(aml_namespace *ns, aml_node *scope, const char *path, aml_native native);
+
     /** Evaluates @p path and converts the result to an integer. */
     int aml_evaluate_integer(aml_namespace *ns, aml_node *scope, const char *path, uint64_t *value);
 

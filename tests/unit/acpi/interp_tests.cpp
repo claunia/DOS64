@@ -150,6 +150,25 @@ TEST_F(Interp, CallsAndControlFlow)
     EXPECT_EQ(integer("RECU", {10}), 55u);
 }
 
+// A native method that multiplies its two arguments.
+bool multiply(aml_namespace *ns, aml_object **args, uint32_t count, aml_object **result)
+{
+    uint64_t a = 0, b = 0;
+
+    if(count != 2 || !aml_to_integer(ns, args[0], &a) || !aml_to_integer(ns, args[1], &b)) return false;
+
+    *result = aml_integer(ns, a * b);
+    return true;
+}
+
+TEST_F(Interp, OverriddenMethods)
+{
+    ASSERT_TRUE(aml_override_method(h.ns, nullptr, "\\ADD2", multiply));
+    EXPECT_EQ(integer("CALL"), 60u);  // ADD2 (3, ADD2 (4, 5)) now multiplies, also when CALL calls it.
+    EXPECT_FALSE(aml_override_method(h.ns, nullptr, "\\STR1", multiply));
+    EXPECT_FALSE(aml_override_method(h.ns, nullptr, "\\NONE", multiply));
+}
+
 TEST_F(Interp, StringsAndConversions)
 {
     EXPECT_EQ(string("STRS"), "Hello world");

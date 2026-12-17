@@ -442,3 +442,15 @@ aml_node *aml_find_device(aml_namespace *ns, const char *id, aml_node *after)
 
     return NULL;
 }
+
+bool aml_override_method(aml_namespace *ns, aml_node *scope, const char *path, aml_native native)
+{
+    aml_node *node = aml_find(ns, scope, path);
+
+    while(node && node->alias) node = node->alias;
+
+    if(!node || !node->object || node->object->type != AML_METHOD) return false;
+
+    node->object->method.native = native;
+    return true;
+}
