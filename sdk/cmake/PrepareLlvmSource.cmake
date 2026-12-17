@@ -29,7 +29,23 @@ file(MAKE_DIRECTORY "${DESTINATION}")
 file(GLOB entries RELATIVE "${SOURCE}" "${SOURCE}/*")
 
 foreach(entry IN LISTS entries)
-    if(entry IN_LIST PROJECTS OR IS_SYMLINK "${DESTINATION}/${entry}")
+    if(entry IN_LIST PROJECTS)
+        continue()
+    endif()
+
+    # The runtimes build, from which every runtime's sources are reached as runtimes/.., is a copy: through a link,
+    # the system would take .. from the pristine tree, and LLVM libc's header generator would read its unpatched
+    # header templates there.
+    if(entry STREQUAL "runtimes")
+        if(IS_SYMLINK "${DESTINATION}/${entry}")
+            file(REMOVE "${DESTINATION}/${entry}")
+        endif()
+
+        file(COPY "${SOURCE}/${entry}" DESTINATION "${DESTINATION}")
+        continue()
+    endif()
+
+    if(IS_SYMLINK "${DESTINATION}/${entry}")
         continue()
     endif()
 
