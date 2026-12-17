@@ -868,8 +868,8 @@ static int command_line(int argc, char **argv)
         }
         else if(!dos64_stricmp(name, "GPT"))
             gpt = true;
-        else if(deleting && (!dos64_stricmp(name, "PRI") || !dos64_stricmp(name, "EXT") || !dos64_stricmp(name, "LOG") ||
-                             !dos64_stricmp(name, "NUM")))
+        else if(deleting && (!dos64_stricmp(name, "PRI") || !dos64_stricmp(name, "EXT") ||
+                             !dos64_stricmp(name, "LOG") || !dos64_stricmp(name, "NUM")))
         {
             delete_what  = a + 1;
             delete_value = colon ? colon + 1 : NULL;
