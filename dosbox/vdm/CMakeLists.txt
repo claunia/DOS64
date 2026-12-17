@@ -107,3 +107,7 @@ set_source_files_properties("${dosbox}/src/libs/decoders/flac.c" PROPERTIES COMP
 
 # stb_vorbis includes alloca.h only on the systems it knows.
 set_source_files_properties("${dosbox}/src/libs/decoders/vorbis.c" PROPERTIES COMPILE_OPTIONS "-include;alloca.h")
+
+# The SDL functions the core calls, over DOS64 (D087).
+add_library(vdm_sdl STATIC sdl.cpp)
+target_link_libraries(vdm_sdl PUBLIC vdm_core)
