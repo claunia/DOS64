@@ -70,6 +70,16 @@ _Noreturn void power_reboot(void)
     cpu_halt_forever();
 }
 
+/** Does nothing: stands for the firmware's \_SB.TPM.TPTS when switching off (see power_off). */
+static bool skip_method(aml_namespace *ns, aml_object **args, uint32_t count, aml_object **result)
+{
+    (void)ns;
+    (void)args;
+    (void)count;
+    *result = NULL;
+    return true;
+}
+
 _Noreturn void power_off(void)
 {
     // Each step is logged: once interrupts are off the status line stops, and the last line on the screen says where
@@ -89,6 +99,12 @@ _Noreturn void power_off(void)
     {
         // In ACPI mode, as under any ACPI operating system: \_PTS may wait for what only answers there.
         acpi_enable_mode();
+
+        // The TPM's part of \_PTS raises an SMI that asks the firmware TPM to shut down; on a real machine (AMD fTPM)
+        // that SMI never returned. DOS64 does not use the TPM, so its part is left out: the TPM sees a power cut.
+        if(aml_override_method(ns, NULL, "\\_SB.TPM.TPTS", skip_method))
+            klog("power", "leaving out \\_SB.TPM.TPTS, the TPM's part of \\_PTS");
+
         klog("power", "running \\_PTS(5), with the registers it touches");
         acpi_trace(60);
 
