@@ -1732,3 +1732,15 @@ see, and the file system's attributes, times, label and free space. Every DOS64 
 letter with DOS64's current directory, and DOSBox mounts nothing of its own (`automount = off`). A program given on
 VDM.EXE's command line runs by that path on DOS64's current drive, rather than from its directory remounted as C:
 (DOSBox patch 0010). Searches left unfinished by a program are ended when 64 newer ones need their slots.
+
+### D092: The VDM gives DOS programs Windows 95's long name functions
+
+2026-12-17. DOSBox Staging answers INT 21h AH=71h as a DOS without long names. DOSBox patch 0011 passes the function
+to the VDM, which carries out Windows 95's set (710Dh, 7139h to 713Bh, 7141h, 7143h, 7147h, 714Eh, 714Fh, 7156h,
+7160h, 716Ch, 71A0h, 71A1h, 71A6h to 71A9h) on DOS64's drives:
+- **Paths:** made whole from the emulated DOS's current drive and directory, and given to DOS64's file API with their
+  long names. Names are in the DOS code page in the emulated machine and in UTF-8 on DOS64.
+- **Handles and directories:** opening (716Ch) and changing directory (713Bh) find the short name and let DOSBox's
+  DOS do the rest, so the handle or directory is DOSBox's, as for the other functions.
+- **Searches:** 714Eh's handles are DOS64's searches, 32 at a time, until 71A1h ends them.
+- **Times:** DOS64's are local, and FILETIMEs carry them as they are.

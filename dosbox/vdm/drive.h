@@ -30,7 +30,16 @@
  */
 void VDM_MountDrives();
 
+#include <cstdint>
 #include <string>
+
+class DOS_File;
+
+/** The DOS64 handle of a file the VDM's drives opened, or -1 for one of DOSBox's own. */
+int64_t VDM_NativeHandle(const DOS_File &file);
+
+/** Whether a drive of the VDM, 0 for A:, is one of DOS64's. */
+bool VDM_IsDos64Drive(uint8_t drive);
 
 /** The command that selects DOS64's current drive, "C:" and the like, with which the VDM starts the program. */
 std::string VDM_CurrentDriveCommand();

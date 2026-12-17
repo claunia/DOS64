@@ -1,0 +1,34 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+
+This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
+Licensed under the GNU General Public License, version 3 or later; see <https://www.gnu.org/licenses/>.
+
+INT 21h AH=71h, Windows 95's long file name functions, which DOSBox Staging answers as a DOS without them, is passed
+on DOS64 to the VDM's VDM_LongNameFunction (the VDM's lfn.cpp), which carries the functions out on DOS64's drives.
+
+--- a/src/dos/dos.cpp
++++ b/src/dos/dos.cpp
+@@ -33,6 +33,11 @@
+ #include "utils/ascii.h"
+ #include "utils/string_utils.h"
+ 
++#if defined(__DOS64__)
++// INT 21h AH=71h, the long file name functions; given by the VDM.
++void VDM_LongNameFunction();
++#endif
++
+ #if defined(WIN32)
+ #include <winsock2.h> // for gethostname
+ #endif
+@@ -1593,6 +1598,11 @@
+ 		break;
+ 
+ 	case 0x71:					/* Unknown probably 4dos detection */
++#if defined(__DOS64__)
++		// Long file names, on DOS64's drives (the VDM's lfn.cpp).
++		VDM_LongNameFunction();
++		break;
++#endif
+ 		reg_ax=0x7100;
+ 		CALLBACK_SCF(true); //Check this! What needs this ? See default case
+ 		LOG(LOG_DOSMISC,LOG_NORMAL)("DOS:Windows long file name support call %2X",reg_al);

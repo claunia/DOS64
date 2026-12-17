@@ -153,6 +153,9 @@ public:
 
     uint16_t GetInformation() override { return 0; }
 
+    /** The DOS64 handle, for the VDM's long name functions. */
+    int64_t Native() const { return handle; }
+
     bool IsOnReadOnlyMedium() const override { return false; }
 
 private:
@@ -456,6 +459,16 @@ private:
 };
 
 }  // namespace
+
+int64_t VDM_NativeHandle(const DOS_File &file)
+{
+    const auto *ours = dynamic_cast<const Dos64File *>(&file);
+
+    return ours ? ours->Native() : -1;
+}
+
+bool VDM_IsDos64Drive(uint8_t drive)
+{ return drive < Drives.size() && dynamic_cast<const Dos64Drive *>(Drives.at(drive).get()) != nullptr; }
 
 std::string VDM_CurrentDriveCommand()
 {
