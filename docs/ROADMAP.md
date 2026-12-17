@@ -488,7 +488,7 @@ runs full screen.
 - [x] Mode switch from the VDM into the native host at the INT 2Fh AX=1687h entry point (D099)
 - [x] DPMI 0.9 functions: descriptors, DOS memory, interrupts and exceptions, translation services
 - [x] Real-mode interrupt and far call reflection into the VDM CPU core; real-mode callbacks
-- [ ] Hardware interrupt and exception delivery to the client
+- [x] Hardware interrupt and exception delivery to the client
 - [ ] DPMI 1.0 functions
 - [ ] XMS and VCPI services for extenders that need them
 - [ ] Compatibility list in `VDM.INI` for programs that must run fully emulated

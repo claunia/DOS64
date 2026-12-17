@@ -66,14 +66,17 @@ constexpr uint16_t reflection_stack = 0x1000;  // Its top, in the private area.
 constexpr uint32_t slice_ms         = 20;
 constexpr uint32_t arithmetic_flags = FLAG_CF | FLAG_PF | FLAG_AF | FLAG_ZF | FLAG_SF | FLAG_OF | FLAG_DF;
 
-// The host's page: HLTs, then the stack exception handlers run on.
-constexpr uint32_t host_linear         = 0xFFFFF000;
+// The host's area: a page of HLTs and the stack exception handlers run on, then the hardware interrupts' stack.
+constexpr uint32_t host_linear         = 0xFFFFE000;
+constexpr uint32_t host_size           = 0x2000;
 constexpr uint32_t stub_exception_done = 0x100;  ///< Where an exception handler returns.
 constexpr uint32_t stub_exception      = 0x101;  ///< The default exception handler.
 constexpr uint32_t stub_state          = 0x102;  ///< INT 31h AX=0305h's save and restore routine: a far return.
 constexpr uint32_t stub_raw_switch     = 0x103;  ///< INT 31h AX=0306h's switch to real mode.
 constexpr uint32_t stub_callback_done  = 0x104;  ///< Where a real-mode callback's procedure returns.
-constexpr unsigned real_callbacks      = 16;     ///< INT 31h AX=0303h's callbacks, DPMI's minimum.
+constexpr uint32_t stub_interrupt_done = 0x105;  ///< Where a hardware interrupt's handler returns.
+constexpr uint32_t interrupt_stack     = 0x2000;
+constexpr unsigned real_callbacks      = 16;  ///< INT 31h AX=0303h's callbacks, DPMI's minimum.
 constexpr uint32_t exception_stack     = 0x1000;
 
 constexpr uint32_t memory_linear = 0x40000000;  ///< Where the extended memory clients allocate is shown, upwards.
@@ -126,7 +129,9 @@ struct Client
     uint16_t                                 real_stack    = 0;  ///< A selector for the real-mode stack in callbacks.
     bool                                     callback_done = false;
     std::array<RealCallback, real_callbacks> callbacks{};
-    void                                    *host_page = nullptr;
+    std::array<uint32_t, 256>                original_vectors{};  ///< Real-mode vectors the host hooked, else 0.
+    unsigned                                 interrupt_depth = 0;
+    void                                    *host_page       = nullptr;
     std::array<uint64_t, DPMI_LDT_ENTRIES>   ldt{};
     std::bitset<DPMI_LDT_ENTRIES>            used{};
     std::array<FarPointer, 256>              vectors{};            ///< Protected-mode interrupt handlers.
@@ -140,7 +145,17 @@ struct Client
 Client                                        client;
 callback_number_t                             entry_callback = 0, retf_callback = 0, raw_callback = 0;
 std::array<callback_number_t, real_callbacks> callback_numbers{};
-bool                                          raw_arrived = false;
+std::array<callback_number_t, 256>            interrupt_callbacks{};  ///< For the vectors reflected up.
+
+/** The vectors whose real-mode interrupts go to the client's handler, as DPMI reflects them: the IRQs, 1Ch, 23h, 24h.
+ */
+bool reflected_up(unsigned vector)
+{
+    return (vector >= 0x08 && vector <= 0x0F) || (vector >= 0x70 && vector <= 0x77) || vector == 0x1C ||
+           vector == 0x23 || vector == 0x24;
+}
+
+bool raw_arrived = false;
 
 // ----- Memory and descriptors
 
@@ -829,6 +844,74 @@ void memory_functions(uint16_t function)
     }
 }
 
+// ----- Hardware interrupts
+
+/** Points real-mode vector @p vector to the host's callback, which takes the interrupt up, or puts it back. */
+void hook_real_mode(uint8_t vector, bool hook)
+{
+    uint32_t &original = client.original_vectors[vector];
+
+    if(hook && !original)
+    {
+        original = static_cast<uint32_t>(mem_readw(vector * 4u + 2)) << 16 | mem_readw(vector * 4u);
+        mem_writew(vector * 4u, RealOffset(CALLBACK_RealPointer(interrupt_callbacks[vector])));
+        mem_writew(vector * 4u + 2, RealSegment(CALLBACK_RealPointer(interrupt_callbacks[vector])));
+    }
+    else if(!hook && original)
+    {
+        mem_writew(vector * 4u, static_cast<uint16_t>(original));
+        mem_writew(vector * 4u + 2, static_cast<uint16_t>(original >> 16));
+        original = 0;
+    }
+}
+
+void run_client();
+
+/**
+ * Real mode took interrupt @p vector, which the client handles: its handler runs, nested, on the host's interrupt
+ * stack, and returns with IRET to the host, which then lets real mode go on from the interrupt.
+ */
+Bitu interrupt_up(uint8_t vector)
+{
+    if(!client.active || !client.original_vectors[vector]) return CBRET_NONE;
+
+    SavedCpu                 cpu;
+    const dos64_dpmi_context saved     = client.context;
+    const bool               saved_vif = client.vif;
+    dos64_dpmi_context      &c         = client.context;
+    const FarPointer         handler   = client.vectors[vector];
+
+    if(!client.interrupt_depth++)
+    {
+        c.ss  = client.host_ss;
+        c.esp = interrupt_stack;
+    }
+
+    push(c.eflags);
+    push(client.host_cs);
+    push(stub_interrupt_done);
+    c.cs  = handler.selector;
+    c.eip = handler.offset;
+    c.eflags &= ~FLAG_TF;
+    client.vif = false;
+
+    run_client();
+
+    client.interrupt_depth--;
+    client.context       = saved;
+    client.vif           = saved_vif;
+    client.callback_done = false;
+    return CBRET_NONE;
+}
+
+template <unsigned N>
+Bitu interrupt_entry()
+{ return interrupt_up(static_cast<uint8_t>(N)); }
+
+template <unsigned... N>
+constexpr std::array<Bitu (*)(), sizeof...(N)> interrupt_entries(std::integer_sequence<unsigned, N...>)
+{ return {&interrupt_entry<N>...}; }
+
 // ----- INT 31h
 
 void raw_to_real();
@@ -895,6 +978,8 @@ void int31()
             FarPointer &handler = function == 0x0203 ? client.exceptions[bl()] : client.vectors[bl()];
 
             handler = FarPointer{cx(), offset_register(c.edx)};
+
+            if(function == 0x0205 && reflected_up(bl())) hook_real_mode(bl(), !is_default(handler));
             break;
         }
         case 0x0300:  // Simulate a real-mode interrupt.
@@ -1000,6 +1085,40 @@ void terminate(uint8_t code)
     client.exit_code = code;
 }
 
+/** Runs the real-mode handler a hooked vector had, with the client's registers, as an interrupt. */
+void call_original(uint8_t vector)
+{
+    SavedCpu            saved;
+    dos64_dpmi_context &c        = client.context;
+    const uint32_t      original = client.original_vectors[vector];
+
+    reg_eax = c.eax;
+    reg_ebx = c.ebx;
+    reg_ecx = c.ecx;
+    reg_edx = c.edx;
+    reg_esi = c.esi;
+    reg_edi = c.edi;
+    reg_ebp = c.ebp;
+    SegSet16(ds, real_segment_of(c.ds));
+    SegSet16(es, real_segment_of(c.es));
+    SegSet16(ss, client.private_segment);
+    reg_esp   = reflection_stack - 2;
+    reg_flags = (reg_flags & ~arithmetic_flags) | (c.eflags & arithmetic_flags) | FLAG_IF;
+    real_writew(client.private_segment, reg_sp, static_cast<uint16_t>(reg_flags));
+
+    CALLBACK_RunRealFar(static_cast<uint16_t>(original >> 16), static_cast<uint16_t>(original));
+
+    FillFlags();
+    c.eax    = reg_eax;
+    c.ebx    = reg_ebx;
+    c.ecx    = reg_ecx;
+    c.edx    = reg_edx;
+    c.esi    = reg_esi;
+    c.edi    = reg_edi;
+    c.ebp    = reg_ebp;
+    c.eflags = (c.eflags & ~arithmetic_flags) | (reg_flags & arithmetic_flags);
+}
+
 /** What the host does for a software interrupt the client did not handle itself. */
 void default_interrupt(uint8_t vector)
 {
@@ -1007,6 +1126,8 @@ void default_interrupt(uint8_t vector)
 
     if(vector == 0x31)
         int31();
+    else if(client.original_vectors[vector])
+        call_original(vector);
     else if((vector == 0x21 && (function == 0x4C || function == 0x00)) || vector == 0x20)
         terminate(vector == 0x21 && function == 0x4C ? static_cast<uint8_t>(client.context.eax) : 0);
     else
@@ -1184,6 +1305,7 @@ void host_stub(uint32_t offset)
             raw_to_real();
             break;
         case stub_callback_done:  // A real-mode callback's procedure returned, ES:(E)DI at the registers to go on with.
+        case stub_interrupt_done:  // A hardware interrupt's handler returned.
             client.callback_done = true;
             break;
         default:
@@ -1320,6 +1442,8 @@ void finish()
     real_writew(client.real_ss, client.real_sp, 0);
     real_writew(client.real_ss, client.real_sp + 2, client.private_segment);
 
+    for(unsigned i = 0; i < 256; i++) hook_real_mode(static_cast<uint8_t>(i), false);
+
     for(unsigned i = 1; i < DPMI_LDT_ENTRIES; i++)
         if(client.used[i]) free_selector(static_cast<uint16_t>(i << 3 | 7));
 
@@ -1450,7 +1574,7 @@ constexpr std::array<Bitu (*)(), sizeof...(N)> callback_entries(std::integer_seq
 /** The host's page of HLTs and its selectors, the client's default handlers pointing into it. */
 bool make_host_page()
 {
-    void *page = dos64_allocate(4096, DOS64_MEMORY_ZERO);
+    void *page = dos64_allocate(host_size, DOS64_MEMORY_ZERO);
 
     if(DOS64_FAILED(page)) return false;
 
@@ -1470,7 +1594,7 @@ bool make_host_page()
     if(!client.host_cs || !client.host_ss || !client.real_stack) return false;
 
     set_descriptor(client.host_cs >> 3, dpmi_descriptor_make(host_linear, 0xFFF, true, false));
-    set_descriptor(client.host_ss >> 3, dpmi_descriptor_make(host_linear, 0xFFF, false, client.big));
+    set_descriptor(client.host_ss >> 3, dpmi_descriptor_make(host_linear, host_size - 1, false, client.big));
 
     for(unsigned i = 0; i < 256; i++) client.vectors[i] = FarPointer{client.host_cs, i};
     for(unsigned i = 0; i < 32; i++) client.exceptions[i] = FarPointer{client.host_cs, stub_exception};
@@ -1577,6 +1701,15 @@ void VDM_DpmiStart()
     CALLBACK_Setup(retf_callback, &far_return, CB_RETF, "DPMI state");
     raw_callback = CALLBACK_Allocate();
     CALLBACK_Setup(raw_callback, &raw_arrive, CB_RETF, "DPMI raw switch");
+
+    constexpr auto vectors = interrupt_entries(std::make_integer_sequence<unsigned, 256>{});
+
+    for(unsigned i = 0; i < 256; i++)
+        if(reflected_up(i))
+        {
+            interrupt_callbacks[i] = CALLBACK_Allocate();
+            CALLBACK_Setup(interrupt_callbacks[i], vectors[i], CB_IRET, "DPMI interrupt");
+        }
 
     constexpr auto entries = callback_entries(std::make_integer_sequence<unsigned, real_callbacks>{});
 
