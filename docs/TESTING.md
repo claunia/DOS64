@@ -176,12 +176,14 @@ reports are looked up in the unstripped `DOS64.SYS` with `llvm-addr2line`.
     - the other processors left in firmware memory (D081);
     - the APIC base MSR write that cleared the BSP flag, after which the firmware handled no SMI (D083), so ACPI
       mode, S5 and ResetSystem failed.
-- **Known problems:**
-  - USB devices with problems:
-    - the device on the first xHCI controller's SuperSpeedPlus port does not answer its device descriptor request;
-    - a high-speed HID device (2109:8888) times out its first report transfer.
-  - Drive letters D: and E: are given to GPT partitions of other systems, which DOS64 cannot read.
-  - CMOS lists floppy drives on a machine with no floppy controller.
+- **Fixed after the first results:**
+  - xHCI ports at SuperSpeedPlus speeds were taken for full speed: a VIA USB 3 hub (2109:0822) behind one did not
+    answer.
+  - Drive letters went to the NTFS partitions of Windows.
+  - CMOS listed floppy drives on a machine without a floppy controller.
+- **Known behaviour:**
+  - A VIA Labs HID device (2109:8888) ignores one of the HID setup requests (SET_PROTOCOL or SET_IDLE); DOS64 waits
+    250 ms for it and logs the timeout.
 - **Not tried yet:**
   - booting from NVMe;
   - a second flash drive;
