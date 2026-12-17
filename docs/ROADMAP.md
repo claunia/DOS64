@@ -502,7 +502,7 @@ runs full screen.
 - [x] XMS and VCPI services for extenders that need them: DOSBox's, XMS memory mapped for native clients (D103)
 - [x] Compatibility list in `VDM.INI` for programs that must run fully emulated: `[dpmi] host = off`, in `VDM.INI`
       or a program's own `NAME.INI` or `NAME.VDM`
-- [ ] `HIMEM`, `EMM386` and `DPMS` as front ends that configure the VDM and the DPMI host
+- [x] `HIMEM`, `EMM386` and `DPMS` as front ends that configure the VDM and the DPMI host (D108)
 - [ ] `MEM`: the VDM's conventional, upper, HMA, XMS and EMS memory, as MS-DOS's rows of the summary and in
       `/CLASSIFY` and `/DEBUG`, through new system information syscalls (D045)
 - [x] Test matrix: DOS/4GW, PMODE/W, DOS32A, CWSDPMI/DJGPP, CauseWay and FASM programs, natively

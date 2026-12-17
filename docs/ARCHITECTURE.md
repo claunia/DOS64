@@ -410,7 +410,8 @@ native host run fully inside the emulator instead: `[dpmi] host = off` in their 
 (`\DOS64\VDM\PROGRAMS\NAME.INI` or `NAME.VDM`), or in `\DOS64\VDM\VDM.INI` for every program, hides the host, and
 the program enters protected mode its own way, in the emulated CPU. While the host is on, real mode looks like V86
 mode under an EMM386, so that extenders with a host of their own use DPMI instead of switching the CPU themselves
-(D105). `HIMEM`, `EMM386` and `DPMS` are reimplemented as configuration front ends for these components.
+(D105). `HIMEM`, `EMM386` and `DPMS` are programs that turn XMS, EMS, VCPI, UMBs and the native host on or off in
+`VDM.INI` (D108).
 
 ## 10. Shell
 
@@ -1923,3 +1924,17 @@ absent, as 0401h's capabilities show; no debug watchpoint can be set (0B00h fail
 find no handle); and there is no vendor API for 0A00h. 0400h's flags describe a 32-bit host without virtual memory
 that reflects interrupts in V86 mode, as real mode looks to its clients (D105). Every test matrix program and the
 DPMI test programs run as before.
+
+### D108: HIMEM, EMM386 and DPMS are programs that change VDM.INI
+
+2026-12-17. DOS programs get XMS, EMS, VCPI and upper memory from the VDM (D103) and DPMI from the native host
+(D099), each set in `\DOS64\VDM\VDM.INI`. `HIMEM`, `EMM386` and `DPMS` are DOS64 programs that change those
+settings for the DOS programs started after them, and show them as the originals did: `HIMEM` sets `[dos] xms`,
+`EMM386` `[dos] ems` and `umb`, and `DPMS` `[dpmi] host`. They take the originals' switches: MS-DOS's HIMEM.SYS
+ones concern hardware DOS64 handles itself, and are accepted, as are EMM386's options that place the page frame or
+choose memory ranges, which the VDM lays out itself; HIMEM's `/OFF` and DPMS's `ON` and `OFF` are DOS64's own.
+Without a parameter, HIMEM turns XMS on and DPMS the host, as loading them did; EMM386 shows the state. A `DEVICE=`
+line in `CONFIG.SYS` that names a program runs it with the `INSTALL` programs, so the originals' `DEVICE=` lines work
+once their paths are DOS64's. The settings stay in `VDM.INI`, rather than lasting until the next start, so that a
+line taken out of `CONFIG.SYS` does not turn them back: the user chose this over drivers or settings of the kernel.
+The library that reads and changes `VDM.INI` (`lib/vdmini`) keeps the rest of the file, comments included.

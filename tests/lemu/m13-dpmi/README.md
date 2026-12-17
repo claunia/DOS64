@@ -58,3 +58,19 @@ put on DOS64's images.
 - **HX** (JWasm's `JWASMD.EXE`, also on the disk): it prints `No DOS Extender`, because the host does not give the
   "MS-DOS" vendor API and its DOS call translation yet (a task of M13 in docs/ROADMAP.md).
 - **Borland PowerPack** (RTM32, DPMI32VM): no freely licensed program built with it has been found.
+
+## HIMEM, EMM386 and DPMS
+
+These change `\DOS64\VDM\VDM.INI`, so run them on a copy of the image, or put the file back afterwards. The `disk` VM
+is enough; DPMI16.COM is in `C:\TESTS`.
+
+1. `EMM386\n` shows the defaults: `EMM386 is active.`, EMS on with its page frame at E000h, VCPI off, UMBs on.
+2. `EMM386 NOVCPI RAM W=ON\n` says there is no Weitek coprocessor; `HIMEM /OFF /TESTMEM:OFF\n` says XMS is off;
+   `HIMEM /BOGUS\n` says `HIMEM: unrecognized switch: /BOGUS` and changes nothing. `TYPE \DOS64\VDM\VDM.INI\n` shows
+   the file with its comments, and a new `[dos]` section with `umb = on`, `ems = on` and `xms = off`.
+3. `DPMS OFF\n`, then `\TESTS\DPMI16\n` and `ECHO %?\n`: `1`, as no DPMI host is found, and the log has no `DPMI:`
+   line. `DPMS ON\n`, then the same: `DPMI16: all passed` and `42`.
+4. `HIMEM /?\n`, `EMM386 /?\n` and `DPMS /?\n` show their usage.
+5. `ECHO DEVICE=C:\DOS64\EMM386.EXE NOEMS > C:\CONFIG.SYS\n`, `ECHO DEVICE=C:\DOS64\DPMS.EXE OFF >> C:\CONFIG.SYS\n`,
+   then `REBOOT /C\n` and `Y`: after `Starting DOS64...`, EMM386 shows EMS off and UMBs on, and DPMS says the native
+   DPMI host is off. Delete `C:\CONFIG.SYS` and run `DPMS ON\n`, `EMM386 ON\n` and `HIMEM\n` to undo the changes.
