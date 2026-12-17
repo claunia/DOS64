@@ -32,7 +32,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <strings.h>
 
 #include <fs/format.h>
 #include <fs/fs.h>
@@ -403,13 +402,13 @@ int main(int argc, char **argv)
             return 0;
         }
 
-        if(!strcasecmp(a, "/LIST"))
+        if(!dos64_stricmp(a, "/LIST"))
         {
             boot_list();
             return 0;
         }
 
-        if(!strncasecmp(a, "/DEFAULT:", 9))
+        if(!dos64_strnicmp(a, "/DEFAULT:", 9))
         {
             uint16_t number = (uint16_t)strtoul(a + 9, NULL, 16);
 
@@ -423,9 +422,9 @@ int main(int argc, char **argv)
             return 0;
         }
 
-        if(!strcasecmp(a, "/DEFAULT"))
+        if(!dos64_stricmp(a, "/DEFAULT"))
             make_default = true;
-        else if(!strcasecmp(a, "/NOBOOT"))
+        else if(!dos64_stricmp(a, "/NOBOOT"))
             no_boot = true;
         else if(a[0] == '/')
         {
@@ -491,7 +490,7 @@ int main(int argc, char **argv)
     // Where the loader goes: the disk's EFI System partition, or the volume itself when it is FAT and there is none.
     boot_partition loader_place;
     uint32_t       sector_size;
-    bool           exfat = !strcasecmp(drive.filesystem, "exFAT");
+    bool           exfat = !dos64_stricmp(drive.filesystem, "exFAT");
     bool           esp   = find_partition(volume.disk, 0, &loader_place, &sector_size);
 
     if(!esp && exfat)
