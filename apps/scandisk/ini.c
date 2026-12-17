@@ -31,8 +31,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <strings.h>
-#include <unistd.h>
 
 #include "scandisk.h"
 
@@ -60,16 +58,16 @@ void ini_defaults(scan_ini *ini)
 static char choice(const char *value, const char *const *values)
 {
     for(int i = 0; values[i]; i++)
-        if(!strcasecmp(value, values[i])) return (char)toupper((unsigned char)values[i][0]);
+        if(!dos64_stricmp(value, values[i])) return (char)toupper((unsigned char)values[i][0]);
 
     return 0;
 }
 
 static bool on_off(const char *value, bool *out)
 {
-    if(!strcasecmp(value, "On"))
+    if(!dos64_stricmp(value, "On"))
         *out = true;
-    else if(!strcasecmp(value, "Off"))
+    else if(!dos64_stricmp(value, "Off"))
         *out = false;
     else
         return false;
@@ -90,21 +88,21 @@ static char *trim(char *text)
 
 static void environment(scan_ini *ini, const char *key, const char *value)
 {
-    if(!strcasecmp(key, "Display"))
+    if(!dos64_stricmp(key, "Display"))
     {
         char c = choice(value, (const char *const[]){"Auto", "Mono", "Color", "Off", NULL});
 
         if(c) ini->display = c;
     }
-    else if(!strcasecmp(key, "NumPasses"))
+    else if(!dos64_stricmp(key, "NumPasses"))
     {
         long passes = strtol(value, NULL, 10);
 
         if(passes >= 1 && passes <= 65535) ini->passes = (unsigned)passes;
     }
-    else if(!strcasecmp(key, "LabelCheck"))
+    else if(!dos64_stricmp(key, "LabelCheck"))
         on_off(value, &ini->label_check);
-    else if(!strcasecmp(key, "Mouse"))
+    else if(!dos64_stricmp(key, "Mouse"))
         on_off(value, &ini->mouse);
 }
 
@@ -112,40 +110,40 @@ static void custom(scan_ini *ini, const char *key, const char *value)
 {
     static const char *const summary[] = {"Auto", "On", "Off", NULL};
 
-    if(!strcasecmp(key, "DriveSummary") || !strcasecmp(key, "AllSummary"))
+    if(!dos64_stricmp(key, "DriveSummary") || !dos64_stricmp(key, "AllSummary"))
     {
         char c = choice(value, summary);
 
         // Off and On share their letter: Off is 'F'.
-        if(c == 'O' && !strcasecmp(value, "Off")) c = 'F';
-        if(c) *(!strcasecmp(key, "DriveSummary") ? &ini->drive_summary : &ini->all_summary) = c;
+        if(c == 'O' && !dos64_stricmp(value, "Off")) c = 'F';
+        if(c) *(!dos64_stricmp(key, "DriveSummary") ? &ini->drive_summary : &ini->all_summary) = c;
     }
-    else if(!strcasecmp(key, "Surface"))
+    else if(!dos64_stricmp(key, "Surface"))
     {
         char c = choice(value, (const char *const[]){"Never", "Always", "Prompt", NULL});
 
         if(c) ini->surface = c;
     }
-    else if(!strcasecmp(key, "SaveLog"))
+    else if(!dos64_stricmp(key, "SaveLog"))
     {
-        if(!strcasecmp(value, "Off"))
+        if(!dos64_stricmp(value, "Off"))
             ini->save_log = 'F';
-        else if(!strcasecmp(value, "Append"))
+        else if(!dos64_stricmp(value, "Append"))
             ini->save_log = 'A';
-        else if(!strcasecmp(value, "Overwrite"))
+        else if(!dos64_stricmp(value, "Overwrite"))
             ini->save_log = 'O';
     }
-    else if(!strcasecmp(key, "Undo"))
-        ini->undo = !strcasecmp(value, "Prompt");
+    else if(!dos64_stricmp(key, "Undo"))
+        ini->undo = !dos64_stricmp(value, "Prompt");
     else
         for(int k = 0; k < KIND_COUNT; k++)
         {
-            if(strcasecmp(key, kind_keys[k])) continue;
+            if(dos64_stricmp(key, kind_keys[k])) continue;
 
             static const char *const names[] = {"Prompt", "Fix", "Skip", "Quit", "Save", "Delete", NULL};
 
             for(int a = 0; names[a]; a++)
-                if(!strcasecmp(value, names[a])) ini->actions[k] = (scan_action)a;
+                if(!dos64_stricmp(value, names[a])) ini->actions[k] = (scan_action)a;
         }
 }
 
@@ -183,9 +181,9 @@ bool ini_read(scan_ini *ini, const char *path)
         const char *key   = trim(text);
         const char *value = trim(equals + 1);
 
-        if(!strcasecmp(section, "Environment"))
+        if(!dos64_stricmp(section, "Environment"))
             environment(ini, key, value);
-        else if(!strcasecmp(section, "Custom"))
+        else if(!dos64_stricmp(section, "Custom"))
             custom(ini, key, value);
     }
 

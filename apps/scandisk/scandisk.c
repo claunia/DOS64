@@ -34,8 +34,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <strings.h>
-#include <unistd.h>
 
 #include <nls/dbcsfile.h>
 
@@ -769,7 +767,7 @@ static fs_fix_choice report_fix(void *context, fs_check_area area, const char *p
     if(answer < 0 && job->options->autofix) answer = job_autofix(job, area, other);
 
     // Prompt, with /CUSTOM: asked on the console, when there is one to answer.
-    if(answer < 0 && isatty(0))
+    if(answer < 0 && dos64_is_console(0))
     {
         char what[400], line[8] = "";
 
@@ -970,7 +968,7 @@ static void fragment_file(void *context, const char *path, uint8_t attributes, u
     {
         const char *d = f->directory[i];
 
-        if(*d && (length ? strlen(d) == length && !strncasecmp(d, path, length) : !strcmp(d, "\\"))) in = true;
+        if(*d && (length ? strlen(d) == length && !dos64_strnicmp(d, path, length) : !strcmp(d, "\\"))) in = true;
         if(f->pattern[i][0] && wild_match(f->pattern[i], name + 1)) named = true;
     }
 
@@ -1146,23 +1144,23 @@ int main(int argc, char **argv)
         {
             if(count < 26) drives[count++] = toupper((unsigned char)a[0]) - 'A' + 1;
         }
-        else if(!strcasecmp(a, "/ALL"))
+        else if(!dos64_stricmp(a, "/ALL"))
             all = true;
-        else if(!strcasecmp(a, "/NOSUMMARY"))
+        else if(!dos64_stricmp(a, "/NOSUMMARY"))
             options.summary = false;
-        else if(!strcasecmp(a, "/SURFACE"))
+        else if(!dos64_stricmp(a, "/SURFACE"))
             options.surface = true;
-        else if(!strcasecmp(a, "/CHECKONLY"))
+        else if(!dos64_stricmp(a, "/CHECKONLY"))
             options.check_only = true;
-        else if(!strcasecmp(a, "/MONO"))
+        else if(!dos64_stricmp(a, "/MONO"))
             options.mono = true;
-        else if(!strcasecmp(a, "/AUTOFIX"))
+        else if(!dos64_stricmp(a, "/AUTOFIX"))
             options.autofix = true;
-        else if(!strcasecmp(a, "/NOSAVE"))
+        else if(!dos64_stricmp(a, "/NOSAVE"))
             options.nosave = true;
-        else if(!strcasecmp(a, "/UNDO"))
+        else if(!dos64_stricmp(a, "/UNDO"))
             undo = true;
-        else if(!strcasecmp(a, "/FRAGMENT"))
+        else if(!dos64_stricmp(a, "/FRAGMENT"))
         {
             if(i + 1 >= argc)
             {
@@ -1172,7 +1170,7 @@ int main(int argc, char **argv)
 
             fragment_spec = argv[++i];
         }
-        else if(!strcasecmp(a, "/CUSTOM"))
+        else if(!dos64_stricmp(a, "/CUSTOM"))
             options.custom = true;
         else
         {
@@ -1200,7 +1198,7 @@ int main(int argc, char **argv)
 
     if(fragment_spec) return fragment(fragment_spec, &options);
 
-    if(undo) return undo_repairs(count ? (char)('A' + drives[0] - 1) : 0, isatty(1), options.mono);
+    if(undo) return undo_repairs(count ? (char)('A' + drives[0] - 1) : 0, dos64_is_console(1), options.mono);
 
     // /ALL: the hard disks' and RAM drives' volumes, not floppies or CDs.
     if(all)
@@ -1217,7 +1215,7 @@ int main(int argc, char **argv)
 
     // ScanDisk's screens on the console, unless SCANDISK.INI's Display is Off; a report where the output goes
     // elsewhere.
-    bool               screen = isatty(1) && options.ini.display != 'O';
+    bool               screen = dos64_is_console(1) && options.ini.display != 'O';
     int                worst = 0, checked = 0;
     char               letters[26];
     int                results[26];
