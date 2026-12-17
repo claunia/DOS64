@@ -432,7 +432,7 @@ The SDK is installed to a sysroot (`<build>/sdk/sysroot` while building DOS64) t
 | `libdos64`                                   | Syscall wrappers and DOS64 headers (`<dos64/...>`)
 | LLVM libc (full build)                       | C standard library, with a DOS64 OS layer under `sdk/libc`
 | compiler-rt, libunwind, libc++abi, libc++    | Runtime and C++ standard library
-| POSIX shim                                   | POSIX subset for porting clang, lld, make and DOSBox
+| POSIX shim (in `libdos64`)                   | What LLVM libc cannot give: `glob`, `fnmatch`, `mmap`, `dlopen`
 
 The SDK is used in two ways:
 
