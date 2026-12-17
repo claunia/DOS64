@@ -3,28 +3,30 @@ SPDX-License-Identifier: GPL-3.0-or-later
 This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
 Licensed under the GNU General Public License, version 3 or later; see <https://www.gnu.org/licenses/>.
 
-Loguru on DOS64: its pthread_t is a structure, not a number (D084), so the C++ library's thread ids stand in; and
-DOS64 has no signals, so no signal handlers are installed, as on Windows.
+Loguru on DOS64: its threads are cooperative fibers with C11's API (D084, D111), so the C++ library's thread ids stand
+in for pthread's, and each fiber keeps its error context with C11's thread-specific storage, as thread-local storage
+is shared; and DOS64 has no signals, so no signal handlers are installed, as on Windows.
 
 --- a/src/libs/loguru/loguru.cpp
 +++ b/src/libs/loguru/loguru.cpp
-@@ -88,6 +88,15 @@
+@@ -88,6 +88,16 @@
  		#define LOGURU_STACKTRACES 0
  	#endif
  
 +#elif defined(__DOS64__)
-+	// DOS64's threads are cooperative fibers, whose pthread_t is not a number (D084): the C++ library's thread ids
-+	// stand in.
++	// DOS64's threads are cooperative fibers with C11's API (D084, D111): the C++ library's thread ids stand in for
++	// pthread's.
 +	#define LOGURU_PTHREADS    0
 +	#define LOGURU_WINTHREADS  0
 +	#ifndef LOGURU_STACKTRACES
 +		#define LOGURU_STACKTRACES 0
 +	#endif
++	#include <threads.h>
 +
  #elif defined(__rtems__) || defined(__ANDROID__) || defined(__FreeBSD__) || !defined(__GLIBC__)
  	#define LOGURU_PTHREADS    1
  	#define LOGURU_WINTHREADS  0
-@@ -1541,7 +1550,7 @@
+@@ -1541,7 +1551,7 @@
  			}
  
  			if (abort_if_fatal) {
@@ -33,7 +35,39 @@ DOS64 has no signals, so no signal handlers are installed, as on Windows.
  				if (s_signal_options.sigabrt) {
  					// Make sure we don't catch our own abort:
  					signal(SIGABRT, SIG_DFL);
-@@ -1970,7 +1979,7 @@
+@@ -1792,6 +1802,31 @@
+ 	{
+ 		return thread_ec_ptr;
+ 	}
++#elif defined(__DOS64__)
++	// DOS64's fibers share thread-local storage (D084): each keeps its own with C11's thread-specific storage.
++	static once_flag s_ec_once = ONCE_FLAG_INIT;
++	static tss_t     s_ec_key;
++
++	void free_ec_head_ref(void* io_error_context)
++	{
++		delete reinterpret_cast<ECPtr*>(io_error_context);
++	}
++
++	void ec_make_key()
++	{
++		(void)tss_create(&s_ec_key, free_ec_head_ref);
++	}
++
++	ECPtr& get_thread_ec_head_ref()
++	{
++		call_once(&s_ec_once, ec_make_key);
++		auto ec = reinterpret_cast<ECPtr*>(tss_get(s_ec_key));
++		if (ec == nullptr) {
++			ec = new ECPtr(nullptr);
++			(void)tss_set(s_ec_key, ec);
++		}
++		return *ec;
++	}
+ #else // !thread_local
+ 	static pthread_once_t s_ec_pthread_once = PTHREAD_ONCE_INIT;
+ 	static pthread_key_t  s_ec_pthread_key;
+@@ -1970,7 +2005,7 @@
  // 8bodP' 88  YboodP 88  Y8 dP""""Yb 88ood8 8bodP'
  // ----------------------------------------------------------------------------
  
