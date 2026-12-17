@@ -30,15 +30,21 @@ Build the uefi-debug preset. The steps say which variant of `tests/lemu/vms/run-
    (`drive_add 0 if=none,id=s2,format=raw,file=...` then `device_add usb-storage,bus=xhci.0,drive=s2,id=s2`) gets
    the first free letter, its files intact. A disk without a partition table (made by `mkfs.fat` on the whole image)
    gets one letter for the whole disk.
-6. **Booting from USB.** The `usb-boot` variant starts DOS64 from a USB flash drive with no AHCI disk: the log shows
+6. **Removing a drive safely.** With the flash drive as `D:`, `EJECT` lists `usb0` with `D:`, and `EJECT C:` answers
+   that C: is on the disk DOS64 started from. `ECHO safe > D:\SAVED.TXT`, then `EJECT D:` answers `D: has been
+   removed: the disk can now be unplugged.` and the log shows `D: usb0p1 is gone` and `usb0: safe to remove`. `DIR
+   D:` finds no drive, and `mtype -i build/uefi-debug/lemu/usb-stick.img@@1M ::/SAVED.TXT` on the host shows `safe`
+   while the VM still runs. `device_del stick`, then `drive_add` and `device_add` as in step 5, bring it back as
+   `usb1` with `D:`, and `TYPE D:\SAVED.TXT` prints `safe`.
+7. **Booting from USB.** The `usb-boot` variant starts DOS64 from a USB flash drive with no AHCI disk: the log shows
    `C: usb0p1, fixed, 55 MiB, boot drive`, and the prompt comes up.
-7. **Mouse and tablet.** The `usb` variant's hub also has a mouse and a tablet: the log shows `USB mouse xhci0:6.2: 5
+8. **Mouse and tablet.** The `usb` variant's hub also has a mouse and a tablet: the log shows `USB mouse xhci0:6.2: 5
    buttons and a wheel` and `USB tablet xhci0:6.4: ...`. In `C:\TESTS\MOUSETST` (`kind 6`, `2 mice`), QMP's
    `input-send-event` with absolute axes x and y of 16384 (or LEMU's pointer tools, which use the tablet) puts the
    cursor at the middle of the screen, X 312 Y 96; after `mouse_set` to the mouse, `mouse_move 20 10` moves it right
    and down, `mouse_button 2` counts a right click, and `mouse_move 0 0 2` turns the wheel the way the PS/2 mouse
    does for the same command.
-8. **USB floppy drives.** QEMU has no UFI device, so the floppy path runs on its `usb-storage` only with a local
+9. **USB floppy drives.** QEMU has no UFI device, so the floppy path runs on its `usb-storage` only with a local
    change that makes the storage driver take it for one (`s->ufi` set for QEMU's vendor 46f4), on a 1.44 MB image
    (`mkfs.fat -C fd.img 1440`): the log says `usb0: ... floppy drive, removable`, A: and B: are the drive, and `DIR
    A:` reads it. `FORMAT A: /U /V:UFI` says `Formatting 1.44M` and formats it a track at a time (FORMAT UNIT and

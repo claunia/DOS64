@@ -423,6 +423,8 @@ procedure in [FreeDOS-based programs](#freedos-based-programs). This applies to 
 - [x] USB HID: a control request a device never answers (2109:8888 on the first real machine) does not hold up start-up
 - [x] Drive letters only for GPT partitions DOS64 can read, not for other systems' (D: and E: on the first real machine)
 - [x] Floppy: no CMOS probe when ACPI describes the machine and lists no floppy controller (`PNP0700`)
+- [x] `EJECT`: removes a disk safely before it is unplugged, such as a USB flash drive: its volumes are written out
+      and dismounted, it is stopped, and its letters go until it is plugged in again (`DOS64_IOCTL_REMOVE_DISK`, D095)
 
 **Exit criteria:** with LEMU set up for USB keyboard, USB mouse and NVMe and no PS/2, the system boots from NVMe and is
 fully usable.
