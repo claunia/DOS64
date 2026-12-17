@@ -117,6 +117,8 @@ extern "C"
     int64_t        dos64_keyboard_raw(int mode);
     /** Takes up to @p count key events raw mode queued: set 1 code, 0x80 for E0 keys, DOS64_KEYBOARD_RELEASED. */
     int64_t        dos64_keyboard_events(uint16_t *events, size_t count);
+    /** The next key word typed, scan code << 8 | character, without waiting; DOS64_E_NOT_READY negated for none. */
+    int64_t        dos64_keyboard_read(void);
     /** Sets the key repeat's rate (1 to 32) and delay (1 to 4), 0 keeping each; returns the old rate | delay << 8. */
     int64_t        dos64_keyboard_typematic(unsigned rate, unsigned delay);
     /** A serial or parallel port's settings and status, by DOS64_PORT_* number. */
