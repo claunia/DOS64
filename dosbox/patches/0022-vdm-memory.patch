@@ -1,0 +1,41 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+
+This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
+Licensed under the GNU General Public License, version 3 or later; see <https://www.gnu.org/licenses/>.
+
+DOS64's MEM shows what DOS programs get in the VDM by starting the VDM with Z:\VDMMEM.COM, the VDM's own program,
+which measures conventional, upper, HMA, XMS and EMS memory and gives the figures to DOS64 (D110). VDMMEM.COM is let
+onto Z:, which the VDM does only for that run, and it is a friend of DOSBox's MEM, whose functions read the memory
+control blocks and ask the XMS driver and the EMM as MEM itself does.
+
+--- a/src/dos/programs.cpp
++++ b/src/dos/programs.cpp
+@@ -54,9 +54,11 @@
+ #if defined(__DOS64__)
+ 	// DOS programs in DOS64's VDM find DOS64's own programs: of DOSBox's,
+ 	// only its shell, which COMSPEC names, and the mouse driver its
+-	// autoexec loads stay on Z:.
++	// autoexec loads stay on Z:, with VDMMEM.COM, which the VDM makes only
++	// when DOS64's MEM has it measure its memory.
+ 	if (strcasecmp(name, "COMMAND.COM") != 0 &&
+-	    strcasecmp(name, "MOUSE.COM") != 0) {
++	    strcasecmp(name, "MOUSE.COM") != 0 &&
++	    strcasecmp(name, "VDMMEM.COM") != 0) {
+ 		return;
+ 	}
+ #endif
+--- a/src/dos/programs/mem.h
++++ b/src/dos/programs/mem.h
+@@ -26,6 +26,12 @@
+ 	void Run() override;
+ 
+ private:
++#if defined(__DOS64__)
++	// DOS64's VDM measures its memory for DOS64's MEM with MEM's own
++	// functions.
++	friend class VdmMemory;
++#endif
++
+ 	static void AddMessages();
+ 
+ 	static const std::string Indentation;

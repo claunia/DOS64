@@ -31,6 +31,8 @@
 
 #include "launch.h"
 
+#include "memory.h"
+
 #include "dos/dos.h"
 #include "misc/unicode.h"
 
@@ -82,6 +84,9 @@ std::vector<std::string> VDM_StartCommands(const std::string &program, bool batc
 {
     const dos64_pib         *pib = dos64_get_pib();
     std::vector<std::string> lines;
+
+    // MEM's measuring run (D110): its program goes on Z:, and nothing of DOS64's is needed to run it.
+    if(VDM_MemoryProgram(program)) return {"@" + program};
 
     // The environment, but COMSPEC: the shell inside the VDM is DOSBox's.
     for(const char *entry = pib->environment; entry && *entry; entry += std::strlen(entry) + 1)
