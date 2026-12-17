@@ -66,8 +66,13 @@
 namespace
 {
 constexpr uint16_t version          = 0x0100;  // DPMI 1.00 (D107).
-constexpr uint16_t private_paras    = 0x100;   // 4 KiB in real mode: the exit stub, then the reflection stack.
+constexpr uint16_t private_paras    = 0x500;   // 20 KiB in real mode: the exit stub, the reflection stack, the
+                                               // transfer buffer.
 constexpr uint16_t reflection_stack = 0x1000;  // Its top, in the private area.
+constexpr uint16_t transfer_start   = 0x100;   // The transfer buffer's paragraph in the private area.
+constexpr uint32_t transfer_size    = 0x4000;  // Its bytes: DOS calls' data, then the DTA.
+constexpr uint32_t transfer_second  = 0x2000;  // Where a call's second buffer goes.
+constexpr uint32_t transfer_dta     = 0x3F00;  // Where the real-mode DTA goes for find calls.
 constexpr uint32_t slice_ms         = 20;
 constexpr uint32_t arithmetic_flags = FLAG_CF | FLAG_PF | FLAG_AF | FLAG_ZF | FLAG_SF | FLAG_OF | FLAG_DF;
 
@@ -81,6 +86,7 @@ constexpr uint32_t stub_raw_switch     = 0x103;  ///< INT 31h AX=0306h's switch 
 constexpr uint32_t stub_callback_done  = 0x104;  ///< Where a real-mode callback's procedure returns.
 constexpr uint32_t stub_interrupt_done = 0x105;  ///< Where a hardware interrupt's handler returns.
 constexpr uint32_t stub_expanded_done  = 0x106;  ///< Where an exception handler returns from DPMI 1.0's frame.
+constexpr uint32_t stub_vendor         = 0x107;  ///< The "MS-DOS" vendor API's entry point.
 constexpr uint32_t frame_size          = 0x58;   ///< DPMI 0.9's exception frame, then 1.0's expanded one at 20h.
 constexpr uint32_t interrupt_stack     = 0x2000;
 constexpr unsigned real_callbacks      = 16;  ///< INT 31h AX=0303h's callbacks, DPMI's minimum.
@@ -155,7 +161,9 @@ struct Client
     dos64_dpmi_context      context{};
     uint16_t                private_segment = 0, real_ss = 0, real_sp = 0;
     uint16_t                host_cs = 0, host_ss = 0;
-    uint16_t                real_stack    = 0;  ///< A selector for the real-mode stack in callbacks.
+    uint16_t                real_stack   = 0;  ///< A selector for the real-mode stack in callbacks.
+    uint16_t                psp_selector = 0;  ///< The PSP's, given at the switch and by INT 21h AH=51h and 62h.
+    FarPointer              dta{};             ///< INT 21h AH=1Ah's, for the find calls DOS translation copies.
     bool                    callback_done = false;
     std::array<RealCallback, real_callbacks> callbacks{};
     std::array<uint32_t, 256>                original_vectors{};  ///< Real-mode vectors the host hooked, else 0.
@@ -434,8 +442,11 @@ struct SavedCpu
     }
 };
 
-/** Runs real-mode interrupt @p vector in the emulated CPU with the client's registers, as DPMI reflects one. */
-void reflect(uint8_t vector)
+/**
+ * Runs real-mode interrupt @p vector in the emulated CPU with the client's registers and DS and ES set to
+ * @p ds_value and @p es_value.
+ */
+void reflect_with(uint8_t vector, uint16_t ds_value, uint16_t es_value)
 {
     SavedCpu            saved;
     dos64_dpmi_context &c = client.context;
@@ -448,9 +459,8 @@ void reflect(uint8_t vector)
     reg_edi = c.edi;
     reg_ebp = c.ebp;
 
-    // DPMI passes no segments; selectors that stand for real-mode segments go as those, which 16-bit clients count on.
-    SegSet16(ds, real_segment_of(c.ds));
-    SegSet16(es, real_segment_of(c.es));
+    SegSet16(ds, ds_value);
+    SegSet16(es, es_value);
     SegSet16(ss, client.private_segment);
     reg_esp   = reflection_stack;
     reg_flags = (reg_flags & ~arithmetic_flags) | (c.eflags & arithmetic_flags) | FLAG_IF;
@@ -466,6 +476,15 @@ void reflect(uint8_t vector)
     c.edi    = reg_edi;
     c.ebp    = reg_ebp;
     c.eflags = (c.eflags & ~arithmetic_flags) | (reg_flags & arithmetic_flags);
+}
+
+/** Runs real-mode interrupt @p vector with the client's registers, as DPMI reflects one. */
+void reflect(uint8_t vector)
+{
+    const dos64_dpmi_context &c = client.context;
+
+    // DPMI passes no segments; selectors that stand for real-mode segments go as those, which 16-bit clients count on.
+    reflect_with(vector, real_segment_of(c.ds), real_segment_of(c.es));
 }
 
 /** Lets the emulated machine run its timers and interrupts, between the client's time slices. */
@@ -1581,6 +1600,454 @@ void call_original(uint8_t vector)
     c.eflags = (c.eflags & ~arithmetic_flags) | (reg_flags & arithmetic_flags);
 }
 
+// ----- DOS translation: INT 21h for 32-bit clients, as Windows and HDPMI give it
+
+/** The transfer buffer's real-mode segment, in the client's private area. */
+uint16_t transfer_segment() { return static_cast<uint16_t>(client.private_segment + transfer_start); }
+
+uint8_t *transfer(uint32_t offset) { return linear(transfer_segment() * 16u + offset); }
+
+/** A client's address: @p selector's base plus a 32-bit offset. */
+uint32_t client_address(uint16_t selector, uint32_t offset) { return base_of(selector) + offset; }
+
+/** Copies the string at @p from, its NUL included, to the transfer buffer at @p to, cut to @p size bytes. */
+void string_in(uint32_t from, uint32_t to, uint32_t size)
+{
+    uint32_t n = 0;
+
+    while(n + 1 < size && *linear(from + n))
+    {
+        *transfer(to + n) = *linear(from + n);
+        n++;
+    }
+
+    *transfer(to + n) = 0;
+}
+
+void bytes_in(uint32_t from, uint32_t to, uint32_t size) { std::memcpy(transfer(to), linear(from), size); }
+
+void bytes_out(uint32_t from, uint32_t to, uint32_t size) { std::memcpy(linear(to), transfer(from), size); }
+
+bool carry() { return (client.context.eflags & FLAG_CF) != 0; }
+
+/** Runs INT 21h in real mode with DS and ES at the transfer buffer. */
+void dos_call() { reflect_with(0x21, transfer_segment(), transfer_segment()); }
+
+/** INT 21h AH=09h: the string at DS:EDX up to '$', a buffer's worth at a time. */
+void dos_print(uint32_t from)
+{
+    for(;;)
+    {
+        uint32_t n   = 0;
+        bool     end = false;
+
+        while(n + 1 < transfer_size && !end)
+        {
+            *transfer(n) = *linear(from + n);
+            end          = *transfer(n++) == '$';
+        }
+
+        if(!end) *transfer(n) = '$';
+
+        set16(client.context.edx, 0);
+        dos_call();
+
+        if(end) return;
+
+        from += n;
+    }
+}
+
+/** INT 21h AH=3Fh and 40h: ECX bytes read to or written from DS:EDX, a buffer's worth at a time; EAX the bytes. */
+void dos_read_write(bool write, uint32_t at)
+{
+    dos64_dpmi_context &c     = client.context;
+    const uint32_t      eax   = c.eax;
+    uint32_t            left  = c.ecx;
+    uint32_t            total = 0;
+
+    // Writing no bytes truncates the file.
+    do
+    {
+        const uint32_t chunk = left < transfer_dta ? left : transfer_dta;
+
+        if(write) bytes_in(at + total, 0, chunk);
+
+        c.eax = eax;
+        c.ecx = chunk;
+        c.edx = 0;
+        dos_call();
+
+        if(carry())
+        {
+            // An error after some bytes ends the call with them, as a short count.
+            if(total) set_carry(false);
+            break;
+        }
+
+        const uint32_t done = static_cast<uint16_t>(c.eax);
+
+        if(!write) bytes_out(0, at + total, done);
+
+        total += done;
+        left -= done;
+
+        if(done < chunk) break;
+    } while(left);
+
+    if(!carry()) c.eax = total;
+}
+
+/** INT 21h AH=4Eh and 4Fh, and AX=714Eh's start: a find with the client's DTA copied to and from the real one. */
+void dos_find(bool first, uint32_t filespec)
+{
+    const RealPt   old = dos.dta();
+    const uint32_t dta = client_address(client.dta.selector, client.dta.offset);
+
+    if(first)
+    {
+        string_in(filespec, 0, transfer_dta);
+        set16(client.context.edx, 0);
+    }
+    else
+        bytes_in(dta, transfer_dta, 43);
+
+    dos.dta(RealMake(transfer_segment(), static_cast<uint16_t>(transfer_dta)));
+    dos_call();
+    dos.dta(old);
+
+    if(!carry()) bytes_out(transfer_dta, dta, 43);
+}
+
+/**
+ * INT 21h AX=4B00h: runs the program named at DS:EDX with the 32-bit parameter block at ES:EBX: the environment's
+ * selector, then the command tail's and the two FCBs' 48-bit pointers. The block DOS gets is built in the buffer.
+ */
+void dos_exec(uint32_t name, uint32_t block)
+{
+    dos64_dpmi_context &c        = client.context;
+    constexpr uint32_t  real     = 0x1000;  // DOS's parameter block, then the tail and the FCBs it points to.
+    const uint16_t      segment  = transfer_segment();
+    const uint16_t      env      = read16(block);
+    const uint32_t      tail     = client_address(read16(block + 6), read32(block + 2));
+    const uint32_t      fcb1     = client_address(read16(block + 12), read32(block + 8));
+    const uint32_t      fcb2     = client_address(read16(block + 18), read32(block + 14));
+    const uint16_t      env_real = env ? real_segment_of(env) : 0;
+
+    string_in(name, 0, real);
+    bytes_in(tail, real + 0x20, 128);
+    bytes_in(fcb1, real + 0xA0, 37);
+    bytes_in(fcb2, real + 0xD0, 37);
+    write16(segment * 16u + real, env_real);
+    write16(segment * 16u + real + 2, real + 0x20);
+    write16(segment * 16u + real + 4, segment);
+    write16(segment * 16u + real + 6, real + 0xA0);
+    write16(segment * 16u + real + 8, segment);
+    write16(segment * 16u + real + 10, real + 0xD0);
+    write16(segment * 16u + real + 12, segment);
+    set16(c.edx, 0);
+    set16(c.ebx, real);
+    dos_call();
+}
+
+/** INT 21h AH=25h: the protected-mode handler of vector AL, as INT 31h AX=0205h sets it. */
+void dos_set_vector(uint8_t vector, uint16_t selector, uint32_t offset)
+{
+    FarPointer &handler = client.vectors[vector];
+
+    handler = FarPointer{selector, offset};
+
+    if(reflected_up(vector)) hook_real_mode(vector, !is_default(handler));
+}
+
+/**
+ * INT 21h for a 32-bit client that did not handle it: the functions that take or give data at a pointer have it
+ * copied through the transfer buffer, in the first megabyte, as Windows and HDPMI do for their 32-bit clients. A
+ * selector's base can be anywhere, and an offset has 32 bits. Returns false for the functions that have no pointer,
+ * or one DOS64 does not translate, which are reflected as they are.
+ */
+bool dos_translate()
+{
+    dos64_dpmi_context &c   = client.context;
+    const uint8_t       ah  = static_cast<uint8_t>(c.eax >> 8);
+    const uint8_t       al  = static_cast<uint8_t>(c.eax);
+    const uint32_t      edx = c.edx, esi = c.esi, edi = c.edi, ebx = c.ebx, ecx = c.ecx;
+    const uint32_t      ds_dx = client_address(c.ds, edx);
+    const uint32_t      ds_si = client_address(c.ds, esi);
+    const uint32_t      es_di = client_address(c.es, edi);
+
+    // The pointer registers a call changed come back as the client gave them; the others as DOS left them.
+    const auto restore = [&](bool dx, bool si, bool di)
+    {
+        if(dx) c.edx = edx;
+        if(si) c.esi = esi;
+        if(di) c.edi = edi;
+    };
+
+    switch(ah)
+    {
+        case 0x09:  // Print the string at DS:EDX.
+            dos_print(ds_dx);
+            restore(true, false, false);
+            return true;
+        case 0x0A:  // Buffered keyboard input to DS:EDX: its size, then what was typed.
+        {
+            const uint32_t size = *linear(ds_dx) + 2u;
+
+            bytes_in(ds_dx, 0, size);
+            set16(c.edx, 0);
+            dos_call();
+            bytes_out(0, ds_dx, size);
+            restore(true, false, false);
+            return true;
+        }
+        case 0x1A:  // Set the DTA to DS:EDX.
+            client.dta = FarPointer{c.ds, edx};
+            return true;
+        case 0x2F:  // Get the DTA: ES:EBX.
+            c.es  = client.dta.selector;
+            c.ebx = client.dta.offset;
+            return true;
+        case 0x25:  // Set the protected-mode handler of vector AL to DS:EDX.
+            dos_set_vector(al, c.ds, edx);
+            return true;
+        case 0x35:  // Get it: ES:EBX.
+            c.es  = client.vectors[al].selector;
+            c.ebx = client.vectors[al].offset;
+            return true;
+        case 0x51:  // The PSP: a selector.
+        case 0x62:
+            set16(c.ebx, client.psp_selector);
+            return true;
+        case 0x38:  // Country information to DS:EDX, 34 bytes, unless DX is FFFFh, which sets the country.
+            if(static_cast<uint16_t>(edx) == 0xFFFF) return false;
+
+            set16(c.edx, 0);
+            dos_call();
+
+            if(!carry()) bytes_out(0, ds_dx, 34);
+
+            restore(true, false, false);
+            return true;
+        case 0x39:  // Make, remove and change to the directory, create and open the file named at DS:EDX.
+        case 0x3A:
+        case 0x3B:
+        case 0x3C:
+        case 0x3D:
+        case 0x41:  // Delete it, get or set its attributes, create a new one.
+        case 0x43:
+        case 0x5B:
+            string_in(ds_dx, 0, transfer_size);
+            set16(c.edx, 0);
+            dos_call();
+            restore(true, false, false);
+            return true;
+        case 0x3F:  // Read and write ECX bytes at DS:EDX.
+        case 0x40:
+            dos_read_write(ah == 0x40, ds_dx);
+            restore(true, false, false);
+            c.ecx = ecx;
+            return true;
+        case 0x44:  // IOCTL: read and write control data, CX bytes at DS:EDX; the other functions have no pointer.
+            if(al < 2 || al > 5) return false;
+
+            if(al == 3 || al == 5) bytes_in(ds_dx, 0, static_cast<uint16_t>(ecx));
+
+            set16(c.edx, 0);
+            dos_call();
+
+            if((al == 2 || al == 4) && !carry()) bytes_out(0, ds_dx, static_cast<uint16_t>(c.eax));
+
+            restore(true, false, false);
+            return true;
+        case 0x47:  // The current directory to DS:ESI, 64 bytes.
+            set16(c.esi, 0);
+            dos_call();
+
+            if(!carry()) bytes_out(0, ds_si, 64);
+
+            restore(false, true, false);
+            return true;
+        case 0x4B:  // Run a program; loading an overlay, with its segments, is left as it is.
+            if(al != 0x00) return false;
+
+            dos_exec(ds_dx, client_address(c.es, ebx));
+            restore(true, false, false);
+            c.ebx = ebx;
+            return true;
+        case 0x4E:  // Find the first file matching DS:EDX, and the next, in the client's DTA.
+        case 0x4F:
+            dos_find(ah == 0x4E, ds_dx);
+            restore(true, false, false);
+            return true;
+        case 0x56:  // Rename DS:EDX to ES:EDI.
+            string_in(ds_dx, 0, transfer_second);
+            string_in(es_di, transfer_second, transfer_second);
+            set16(c.edx, 0);
+            set16(c.edi, transfer_second);
+            dos_call();
+            restore(true, false, true);
+            return true;
+        case 0x5A:  // Create a temporary file in the directory at DS:EDX, whose name DOS adds to it.
+            string_in(ds_dx, 0, transfer_size - 16);
+            set16(c.edx, 0);
+            dos_call();
+
+            if(!carry())
+                bytes_out(0, ds_dx, static_cast<uint32_t>(std::strlen(reinterpret_cast<char *>(transfer(0)))) + 1);
+
+            restore(true, false, false);
+            return true;
+        case 0x60:  // The full name of DS:ESI to ES:EDI, 128 bytes.
+            string_in(ds_si, 0, 128);
+            set16(c.esi, 0);
+            set16(c.edi, transfer_second);
+            dos_call();
+
+            if(!carry()) bytes_out(transfer_second, es_di, 128);
+
+            restore(false, true, true);
+            return true;
+        case 0x6C:  // Extended open or create of DS:ESI.
+            string_in(ds_si, 0, transfer_size);
+            set16(c.esi, 0);
+            dos_call();
+            restore(false, true, false);
+            return true;
+        case 0x71:  // Long file names.
+            switch(al)
+            {
+                case 0x39:  // Make, remove and change to the directory, delete and get or set the attributes of
+                case 0x3A:  // the file named at DS:EDX.
+                case 0x3B:
+                case 0x41:
+                case 0x43:
+                    string_in(ds_dx, 0, transfer_size);
+                    set16(c.edx, 0);
+                    dos_call();
+                    restore(true, false, false);
+                    return true;
+                case 0x47:  // The current directory to DS:ESI, 260 bytes.
+                    set16(c.esi, 0);
+                    dos_call();
+
+                    if(!carry()) bytes_out(0, ds_si, 260);
+
+                    restore(false, true, false);
+                    return true;
+                case 0x4E:  // Find the first file matching DS:EDX, and the next, its data to ES:EDI, 318 bytes.
+                case 0x4F:
+                    if(al == 0x4E) string_in(ds_dx, 0, transfer_second);
+
+                    set16(c.edx, 0);
+                    set16(c.edi, transfer_second);
+                    dos_call();
+
+                    if(!carry()) bytes_out(transfer_second, es_di, 318);
+
+                    restore(true, false, true);
+                    return true;
+                case 0x56:  // Rename DS:EDX to ES:EDI.
+                    string_in(ds_dx, 0, transfer_second);
+                    string_in(es_di, transfer_second, transfer_second);
+                    set16(c.edx, 0);
+                    set16(c.edi, transfer_second);
+                    dos_call();
+                    restore(true, false, true);
+                    return true;
+                case 0x60:  // The full, short or long name of DS:ESI to ES:EDI, 261 bytes.
+                    string_in(ds_si, 0, transfer_second);
+                    set16(c.esi, 0);
+                    set16(c.edi, transfer_second);
+                    dos_call();
+
+                    if(!carry()) bytes_out(transfer_second, es_di, 261);
+
+                    restore(false, true, true);
+                    return true;
+                case 0x6C:  // Extended open or create of DS:ESI.
+                    string_in(ds_si, 0, transfer_size);
+                    set16(c.esi, 0);
+                    dos_call();
+                    restore(false, true, false);
+                    return true;
+                case 0xA0:  // The volume information of the root at DS:EDX: its file system's name to ES:EDI.
+                    string_in(ds_dx, 0, transfer_second);
+                    set16(c.edx, 0);
+                    set16(c.edi, transfer_second);
+                    dos_call();
+
+                    if(!carry()) bytes_out(transfer_second, es_di, std::min<uint32_t>(static_cast<uint16_t>(ecx), 256));
+
+                    restore(true, false, true);
+                    return true;
+                case 0xA6:  // The information of the file BX to DS:EDX, 52 bytes.
+                    set16(c.edx, 0);
+                    dos_call();
+
+                    if(!carry()) bytes_out(0, ds_dx, 52);
+
+                    restore(true, false, false);
+                    return true;
+                case 0xA7:  // Time conversion: BL 0, the file time at DS:ESI; BL 1, a file time to ES:EDI.
+                    if(static_cast<uint8_t>(ebx) == 0) bytes_in(ds_si, 0, 8);
+
+                    set16(c.esi, 0);
+                    set16(c.edi, 0);
+                    dos_call();
+
+                    if(static_cast<uint8_t>(ebx) == 1 && !carry()) bytes_out(0, es_di, 8);
+
+                    restore(false, true, true);
+                    return true;
+                case 0xA8:  // The short name of DS:ESI to ES:EDI.
+                    string_in(ds_si, 0, transfer_second);
+                    set16(c.esi, 0);
+                    set16(c.edi, transfer_second);
+                    dos_call();
+
+                    if(!carry()) bytes_out(transfer_second, es_di, 14);
+
+                    restore(false, true, true);
+                    return true;
+                default:
+                    return false;
+            }
+        case 0x73:  // FAT32: the free space of the root at DS:EDX to ES:EDI, CX bytes.
+            if(al != 0x03) return false;
+
+            string_in(ds_dx, 0, transfer_second);
+            bytes_in(es_di, transfer_second, std::min<uint32_t>(static_cast<uint16_t>(ecx), transfer_second));
+            set16(c.edx, 0);
+            set16(c.edi, transfer_second);
+            dos_call();
+
+            if(!carry())
+                bytes_out(transfer_second, es_di, std::min<uint32_t>(static_cast<uint16_t>(ecx), transfer_second));
+
+            restore(true, false, true);
+            return true;
+        default:
+            return false;
+    }
+}
+
+/**
+ * INT 2Fh AX=168Ah, the vendor API of the name at DS:(E)SI: the host has the "MS-DOS" one, which says that it
+ * translates DOS calls, as HX's programs check, but none of its functions. AL stays 8Ah for any other vendor.
+ */
+void vendor_api()
+{
+    dos64_dpmi_context &c    = client.context;
+    const char         *name = reinterpret_cast<const char *>(linear(base_of(c.ds) + offset_register(c.esi)));
+
+    if(std::strcmp(name, "MS-DOS") != 0) return;
+
+    c.eax &= 0xFFFFFF00;
+    c.es  = client.host_cs;
+    c.edi = client.big ? stub_vendor : (c.edi & 0xFFFF0000) | stub_vendor;
+}
+
 /** What the host does for a software interrupt the client did not handle itself. */
 void default_interrupt(uint8_t vector)
 {
@@ -1588,10 +2055,16 @@ void default_interrupt(uint8_t vector)
 
     if(vector == 0x31)
         int31();
+    else if(vector == 0x2F && static_cast<uint16_t>(client.context.eax) == 0x1686)
+        client.context.eax &= 0xFFFF0000;  // Protected mode.
+    else if(vector == 0x2F && static_cast<uint16_t>(client.context.eax) == 0x168A)
+        vendor_api();
     else if(client.original_vectors[vector])
         call_original(vector);
     else if((vector == 0x21 && (function == 0x4C || function == 0x00)) || vector == 0x20)
         terminate(vector == 0x21 && function == 0x4C ? static_cast<uint8_t>(client.context.eax) : 0);
+    else if(vector == 0x21 && client.big && dos_translate())
+        return;
     else
         reflect(vector);
 }
@@ -1790,6 +2263,11 @@ void host_stub(uint32_t offset)
             c.ss  = ss;
             break;
         }
+        case stub_vendor:  // A function of the "MS-DOS" vendor API, called far: none is there.
+            set_carry(true);
+            c.eip = pop();
+            c.cs  = static_cast<uint16_t>(pop());
+            break;
         case stub_expanded_done:  // An exception handler returned from DPMI 1.0's frame, which its RETF left.
         {
             const uint32_t ext = stack_top() - (client.big ? 8 : 4);
@@ -2357,6 +2835,9 @@ Bitu entry()
     c.ss     = stack;
     c.ds     = data;
     c.es     = psp_sel;
+
+    client.psp_selector = psp_sel;
+    client.dta          = FarPointer{psp_sel, 0x80};
 
     dos64_log("vdm", client.big ? "DPMI: a 32-bit client starts" : "DPMI: a 16-bit client starts");
     run();

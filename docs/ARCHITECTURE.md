@@ -403,6 +403,8 @@ program built from DOSBox Staging.
    compatibility mode until it raises an exception or its time slice ends (D099).
 4. Real-mode interrupts, far calls and callbacks requested by the client are reflected into the VDM's emulated CPU, and
    the results are copied back. Long mode has no V86 mode, so emulation is the only way to run real-mode code.
+   A 32-bit client's INT 21h calls are translated as Windows and HDPMI translate them: their data, above the first
+   megabyte, goes through a transfer buffer (D112).
 5. Hardware interrupts and exceptions are delivered to the client's handlers as the DPMI specification requires.
 
 The host gives DPMI 1.0 (D107), plus XMS and VCPI where extenders need them. Programs that misbehave under the
@@ -1981,3 +1983,27 @@ POSIX shim, and the POSIX parts of D028's C library:
   comparison, which they need often, is a `libdos64` function.
 The user asked for this, over taking out only `libdos64`'s shim. The work is M14's first tasks, before LLVM's port,
 which they make possible.
+
+### D112: The DPMI host translates 32-bit clients' DOS calls, as Windows and HDPMI do
+
+2026-12-17. A DPMI 0.9 host only reflects INT 21h to real mode, and extenders such as DOS/4GW bring their own
+translation of DOS calls. Windows and HDPMI translate them for their clients themselves, and say so with the "MS-DOS"
+vendor API (INT 2Fh AX=168Ah); HX's programs, such as JWasm's JWASMD, rely on it. DOS64's host now does the same
+for 32-bit clients:
+- **The vendor API:** INT 2Fh AX=168Ah with "MS-DOS" at DS:(E)SI gives AL 0 and an entry point, whose functions all
+  fail with the carry set (none, such as 0100h's LDT selector, can be given). INT 2Fh AX=1686h gives AX 0.
+- **Translation:** an INT 21h function the client did not hook, with a pointer, has its data copied through a 16 KiB
+  transfer buffer in the client's private area, which INT 2Fh AX=1687h's size now includes (20 KiB in all), and runs
+  in real mode with DS and ES at it; the pointer registers come back as the client gave them. ECX is the count of
+  3Fh and 40h, which go in pieces, and EAX what they did. The functions: 09h, 0Ah, 1Ah and 2Fh (the DTA is the
+  client's, copied to and from a real-mode one for 4Eh and 4Fh), 25h and 35h (protected-mode vectors, as INT 31h's
+  0204h and 0205h), 38h, 39h to 3Dh, 3Fh, 40h, 41h, 43h, 44h's 02h to 05h, 47h, 4B00h (with Windows' 32-bit parameter
+  block), 4Eh, 4Fh, 51h and 62h (the PSP's selector), 56h, 5Ah, 5Bh, 60h, 6Ch, the long file name functions 7139h to
+  7143h, 7147h, 714Eh, 714Fh, 7156h, 7160h, 716Ch, 71A0h, 71A6h to 71A8h, and 7303h.
+- **Not translated:** functions without pointers are reflected, as before. DOS memory (48h to 4Ah) is reflected too,
+  with real-mode segments, as the extenders that run on the host expect; so are the functions that give a real-mode
+  pointer back (1Bh, 1Ch, 1Fh, 32h, 34h, 52h), 44h's generic IOCTLs, 4B01h and 4B03h, and 65h. 16-bit clients keep
+  plain reflection, in which a selector of a real-mode segment goes as that segment.
+Extenders with their own translation hook INT 21h and never reach it, and those that chain to the host's handler get
+the translation of calls whose pointers DOS could not have used before. DPMIDOS.COM tests it, and JWASMD joins the
+test matrix.

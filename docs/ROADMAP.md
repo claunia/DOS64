@@ -508,9 +508,9 @@ runs full screen.
 - [x] Test matrix: DOS/4GW, PMODE/W, DOS32A, CWSDPMI/DJGPP, CauseWay and FASM programs, natively
       (tests/lemu/m13-dpmi, results in docs/TESTING.md)
 - [ ] A Borland PowerPack (RTM32) program in the test matrix, once a freely distributable one is found
-- [ ] The "MS-DOS" vendor API (INT 2Fh AX=168Ah) and its DOS call translation for 32-bit clients, as Windows and
+- [x] The "MS-DOS" vendor API (INT 2Fh AX=168Ah) and its DOS call translation for 32-bit clients, as Windows and
       HDPMI give them: INT 21h with buffers above the first megabyte, selectors for the PSP and DOS memory blocks.
-      HX programs, such as JWasm's JWASMD.EXE, need them
+      HX programs, such as JWasm's JWASMD.EXE, need them (D112)
 
 **Exit criteria:** the test matrix programs run natively in LEMU and their results are listed in TESTING.md.
 
