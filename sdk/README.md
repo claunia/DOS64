@@ -38,7 +38,8 @@ cmake --build build
   wide characters.
 - **DOS64:** `<dos64/dos64.h>` has a function for every system call, such as `dos64_video_set_mode()` and
   `dos64_hook()`, and `dos64_syscall()` for making one directly.
-- **Files** keep LF line ends. On the console, `\n` comes out as CR LF.
+- **Files** opened without `b` are text mode, as in DOS's C compilers: `\n` is written as CR LF, and CR LF reads
+  back as `\n` (D040). Binary streams keep the bytes as they are.
 - **Paths** are DOS paths: drive letters, `\` or `/` as separators, and long names.
 - **`long`** is 32 bits wide, as on Windows; `wchar_t` is 32 bits wide, as on Unix.
 
