@@ -273,13 +273,27 @@ static bool host_write(void *context, uint8_t space, uint64_t address, uint8_t w
     (void)context;
     trace(space, address, width, value, true, true);
 
-    return host_access(space, address, width, &value, true);
+    bool ok = host_access(space, address, width, &value, true);
+
+    // A write to the SMI command port raised an SMI: that it returned is worth a line of its own.
+    if(trace_left && space == AML_SPACE_IO && acpi_info.smi_command && address == acpi_info.smi_command)
+        klog("acpi", "  the SMI returned");
+
+    return ok;
 }
 
+/**
+ * Sleep(): on the HPET, without waiting for interrupts. Firmware code raises SMIs, and on a real machine the tick's
+ * interrupt could be gone after one; a Sleep that waited for it would never end. AML sleeps are short and rare.
+ */
 static void host_sleep(void *context, uint64_t milliseconds)
 {
     (void)context;
-    timer_sleep(milliseconds);
+
+    if(hpet_available())
+        hpet_delay_us(milliseconds * 1000);
+    else
+        timer_sleep(milliseconds);
 }
 
 static void host_stall(void *context, uint64_t microseconds)
