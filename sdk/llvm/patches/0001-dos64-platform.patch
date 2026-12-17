@@ -1,0 +1,237 @@
+SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+
+This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
+Licensed under the Apache License, Version 2.0 with LLVM Exceptions; see <https://llvm.org/LICENSE.txt>.
+
+LLVM's build learns DOS64, which is neither Unix nor Windows (D109): LLVM_ON_UNIX is 0, and the sources test
+__DOS64__ where they test for Unix or Windows. DOS64's programs are COFF, as Windows' are, without _WIN32: the
+visibility macros, weak symbols, the ABI-breaking check and BLAKE3's assembly take Windows' COFF path. Its C library
+is ISO C's, so the headers that include sys/types.h for ssize_t and off_t, or for the byte order, get them elsewhere,
+and the regex library's offsets are LLVM's own. There is no sysexits.h.
+
+--- a/cmake/modules/HandleLLVMOptions.cmake
++++ b/cmake/modules/HandleLLVMOptions.cmake
+@@ -245,6 +245,10 @@
+ if(WIN32)
+   set(LLVM_HAVE_LINK_VERSION_SCRIPT 0)
+   set(LLVM_ON_UNIX 0)
++elseif(DOS64)
++  # DOS64 is neither Unix nor Windows: LLVM's code tests __DOS64__.
++  set(LLVM_ON_UNIX 0)
++  set(LLVM_HAVE_LINK_VERSION_SCRIPT 0)
+ elseif(FUCHSIA OR UNIX OR CYGWIN)
+   set(LLVM_ON_UNIX 1)
+   if(APPLE OR CYGWIN OR "${CMAKE_SYSTEM_NAME}" MATCHES "AIX")
+--- a/include/llvm/Config/abi-breaking.h.cmake
++++ b/include/llvm/Config/abi-breaking.h.cmake
+@@ -60,7 +60,7 @@
+ #pragma detect_mismatch("LLVM_ENABLE_ABI_BREAKING_CHECKS", LLVM_XSTR(LLVM_ENABLE_ABI_BREAKING_CHECKS))
+ #undef LLVM_XSTR
+ #undef LLVM_STR
+-#elif defined(_WIN32) || defined(__CYGWIN__) // Win32 w/o #pragma detect_mismatch
++#elif defined(_WIN32) || defined(__CYGWIN__) || defined(__DOS64__) // COFF w/o #pragma detect_mismatch
+ // FIXME: Implement checks without weak.
+ #elif defined(__cplusplus)
+ #if !(defined(_AIX) && defined(__GNUC__) && !defined(__clang__))
+--- a/include/llvm/Support/Compiler.h
++++ b/include/llvm/Support/Compiler.h
+@@ -198,7 +198,7 @@
+ #define LLVM_ABI_EXPORT __declspec(dllexport)
+ #elif __has_attribute(visibility)
+ #if defined(__ELF__) || defined(__MINGW32__) || defined(_AIX) ||               \
+-    defined(__MVS__) || defined(__CYGWIN__)
++    defined(__MVS__) || defined(__CYGWIN__) || defined(__DOS64__)
+ #define LLVM_ABI __attribute__((visibility("default")))
+ #define LLVM_TEMPLATE_ABI LLVM_ABI
+ #define LLVM_EXPORT_TEMPLATE
+@@ -302,7 +302,7 @@
+ 
+ // FIXME: Provide this for PE/COFF targets.
+ #if __has_attribute(weak) && !defined(__MINGW32__) && !defined(__CYGWIN__) &&  \
+-    !defined(_WIN32)
++    !defined(_WIN32) && !defined(__DOS64__)
+ #define LLVM_ATTRIBUTE_WEAK __attribute__((__weak__))
+ #else
+ #define LLVM_ATTRIBUTE_WEAK
+--- a/include/llvm/ADT/bit.h
++++ b/include/llvm/ADT/bit.h
+@@ -48,6 +48,11 @@
+ #define BIG_ENDIAN 4321
+ #define LITTLE_ENDIAN 1234
+ #define BYTE_ORDER BIG_ENDIAN
++#elif defined(__DOS64__)
++// DOS64 has no <machine/endian.h>: the compiler gives the byte order.
++#define BIG_ENDIAN __ORDER_BIG_ENDIAN__
++#define LITTLE_ENDIAN __ORDER_LITTLE_ENDIAN__
++#define BYTE_ORDER __BYTE_ORDER__
+ #else
+ #if !defined(BYTE_ORDER) && !defined(_WIN32)
+ #include <machine/endian.h>
+--- a/include/llvm-c/DataTypes.h
++++ b/include/llvm-c/DataTypes.h
+@@ -40,7 +40,13 @@
+ #endif
+ 
+ /* Note that <inttypes.h> includes <stdint.h>, if this is a C99 system. */
++#if defined(__DOS64__)
++/* DOS64's C library is ISO C's: ssize_t is LLVM's own, as with MSVC. */
++#include <stddef.h>
++typedef int64_t ssize_t;
++#else
+ #include <sys/types.h>
++#endif
+ 
+ #ifdef _AIX
+ // GCC is strict about defining large constants: they must have LL modifier.
+--- a/include/llvm-c/lto.h
++++ b/include/llvm-c/lto.h
+@@ -24,7 +24,13 @@
+ #else
+ #include <stddef.h>
+ #endif
++#if defined(__DOS64__)
++/* DOS64's C library is ISO C's: off_t is LLVM's own. */
++#include <stdint.h>
++typedef int64_t off_t;
++#else
+ #include <sys/types.h>
++#endif
+ 
+ #ifndef __cplusplus
+ #if !defined(_MSC_VER)
+--- a/include/llvm/DebugInfo/GSYM/FileWriter.h
++++ b/include/llvm/DebugInfo/GSYM/FileWriter.h
+@@ -15,7 +15,6 @@
+ 
+ #include <stddef.h>
+ #include <stdint.h>
+-#include <sys/types.h>
+ 
+ namespace llvm {
+ class raw_pwrite_stream;
+--- a/include/llvm/Support/ExitCodes.h
++++ b/include/llvm/Support/ExitCodes.h
+@@ -20,7 +20,7 @@
+ 
+ #if HAVE_SYSEXITS_H
+ #include <sysexits.h>
+-#elif __MVS__ || defined(_WIN32)
++#elif __MVS__ || defined(_WIN32) || defined(__DOS64__)
+ // <sysexits.h> does not exist on z/OS and Windows. The only value used in LLVM
+ // is EX_IOERR, which is used to signal a special error condition (broken pipe).
+ // Define the macro with its usual value from BSD systems, which is chosen to
+--- a/lib/Support/BLAKE3/CMakeLists.txt
++++ b/lib/Support/BLAKE3/CMakeLists.txt
+@@ -42,7 +42,7 @@
+     else()
+       disable_blake3_x86_simd()
+     endif()
+-  elseif(WIN32 OR CYGWIN)
++  elseif(WIN32 OR CYGWIN OR DOS64)
+     check_symbol_exists(__x86_64__ "" IS_X64)
+     if (IS_X64)
+       list(APPEND LLVM_BLAKE3_FILES
+--- a/lib/Support/BLAKE3/blake3_dispatch.c
++++ b/lib/Support/BLAKE3/blake3_dispatch.c
+@@ -236,7 +236,7 @@
+ #if defined(IS_X86)
+   const enum cpu_feature features = get_cpu_features();
+   MAYBE_UNUSED(features);
+-#if !defined(_WIN32) && !defined(__CYGWIN__) && !defined(BLAKE3_NO_AVX512)
++#if !defined(_WIN32) && !defined(__CYGWIN__) && !defined(__DOS64__) && !defined(BLAKE3_NO_AVX512)
+   if (features & AVX512VL) {
+     blake3_xof_many_avx512(cv, block, block_len, counter, flags, out, outblocks);
+     return;
+--- a/lib/Support/BLAKE3/blake3_impl.h
++++ b/lib/Support/BLAKE3/blake3_impl.h
+@@ -324,7 +324,7 @@
+                              uint8_t flags, uint8_t flags_start,
+                              uint8_t flags_end, uint8_t *out);
+ 
+-#if !defined(_WIN32) && !defined(__CYGWIN__)
++#if !defined(_WIN32) && !defined(__CYGWIN__) && !defined(__DOS64__)
+ LLVM_LIBRARY_VISIBILITY
+ void blake3_xof_many_avx512(const uint32_t cv[8],
+                             const uint8_t block[BLAKE3_BLOCK_LEN],
+--- a/lib/Support/regex_impl.h
++++ b/lib/Support/regex_impl.h
+@@ -38,8 +38,14 @@
+ #ifndef LLVM_SUPPORT_REGEX_IMPL_H
+ #define LLVM_SUPPORT_REGEX_IMPL_H
+ 
++#if defined(__DOS64__)
++#include <stddef.h>
++#include <stdint.h>
++typedef int64_t llvm_regoff_t;
++#else
+ #include <sys/types.h>
+ typedef off_t llvm_regoff_t;
++#endif
+ typedef struct {
+   llvm_regoff_t rm_so;		/* start of match */
+   llvm_regoff_t rm_eo;		/* end of match */
+--- a/lib/Support/regcomp.c
++++ b/lib/Support/regcomp.c
+@@ -42,7 +42,10 @@
+ #include <stdio.h>
+ #include <stdlib.h>
+ #include <string.h>
++#if !defined(__DOS64__)
+ #include <sys/types.h>
++#endif
++#include <stddef.h>
+ 
+ #include "regex2.h"
+ #include "regutils.h"
+--- a/lib/Support/regerror.c
++++ b/lib/Support/regerror.c
+@@ -35,7 +35,10 @@
+  *	@(#)regerror.c	8.4 (Berkeley) 3/20/94
+  */
+ 
++#if !defined(__DOS64__)
+ #include <sys/types.h>
++#endif
++#include <stddef.h>
+ #include <stdio.h>
+ #include <string.h>
+ #include <ctype.h>
+--- a/lib/Support/regexec.c
++++ b/lib/Support/regexec.c
+@@ -42,7 +42,10 @@
+  * macros that code uses.  This lets the same code operate on two different
+  * representations for state sets.
+  */
++#if !defined(__DOS64__)
+ #include <sys/types.h>
++#endif
++#include <stddef.h>
+ #include <stdio.h>
+ #include <stdlib.h>
+ #include <string.h>
+--- a/lib/Support/regfree.c
++++ b/lib/Support/regfree.c
+@@ -35,7 +35,10 @@
+  *	@(#)regfree.c	8.3 (Berkeley) 3/20/94
+  */
+ 
++#if !defined(__DOS64__)
+ #include <sys/types.h>
++#endif
++#include <stddef.h>
+ #include <stdio.h>
+ #include <stdlib.h>
+ #include "regex_impl.h"
+--- a/lib/Support/regstrlcpy.c
++++ b/lib/Support/regstrlcpy.c
+@@ -16,7 +16,10 @@
+  * OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+  */
+ 
++#if !defined(__DOS64__)
+ #include <sys/types.h>
++#endif
++#include <stddef.h>
+ #include <string.h>
+ 
+ #include "regex_impl.h"

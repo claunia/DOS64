@@ -46,7 +46,7 @@ if(no_yaml)
 endif()
 
 # The LLVM source tree, remade when DOS64's patches or overlays change.
-set(changed_projects libc libunwind libcxxabi libcxx)
+set(changed_projects libc libunwind libcxxabi libcxx llvm clang lld)
 set(changes "")
 
 foreach(project IN LISTS changed_projects)

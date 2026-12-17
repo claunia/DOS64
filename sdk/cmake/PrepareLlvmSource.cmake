@@ -78,7 +78,20 @@ foreach(project IN LISTS PROJECTS)
 
     if(NOT have STREQUAL commit)
         file(REMOVE_RECURSE "${target}")
-        file(COPY "${pristine}" DESTINATION "${DESTINATION}")
+        file(MAKE_DIRECTORY "${target}")
+
+        # Tests and documentation, which DOS64 neither changes nor builds, are links: LLVM's and clang's are most of
+        # their size.
+        file(GLOB project_entries RELATIVE "${pristine}" "${pristine}/*")
+
+        foreach(entry IN LISTS project_entries)
+            if(entry MATCHES "^(test|unittests|docs|benchmarks)$")
+                file(CREATE_LINK "${pristine}/${entry}" "${target}/${entry}" SYMBOLIC)
+            else()
+                file(COPY "${pristine}/${entry}" DESTINATION "${target}")
+            endif()
+        endforeach()
+
         file(WRITE "${stamp}" "${commit}")
     endif()
 
