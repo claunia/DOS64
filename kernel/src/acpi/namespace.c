@@ -511,8 +511,29 @@ static void log_amd_smi_setup(const char *when)
 
     for(int i = 0; i < 5; i++) memory_access(0xFED80280 + 4 * i, 4, &status[i], false);
 
-    klog("acpi", "AMD FCH %s: SMI control %llx (EOS %u), B0 %llx, command port %llx, status %llx %llx %llx %llx %llx",
-         when, (unsigned long long)trigger, (trigger & FCH_SMI_EOS) ? 1U : 0U, (unsigned long long)sleep_smi,
+    // On Zen processors (family 17h on), performance counter 0 counts the SMIs received (event 2Bh) from the first
+    // call on: whether the processor takes the SMIs the FCH raises.
+    static bool counting;
+    uint32_t    a, b, c, d;
+
+    cpuid(1, 0, &a, &b, &c, &d);
+
+    bool zen = ((a >> 8) & 0xF) + ((a >> 20) & 0xFF) >= 0x17;
+
+    if(zen && !counting)
+    {
+        wrmsr(0xC0010200, 0);
+        wrmsr(0xC0010201, 0);
+        wrmsr(0xC0010200, 0x2B | 1ULL << 16 | 1ULL << 17 | 1ULL << 22);
+        counting = true;
+    }
+
+    unsigned long long smis = zen ? rdmsr(0xC0010201) & 0xFFFFFFFFFFFFULL : 0;
+
+    klog("acpi",
+         "AMD FCH %s: %llu SMIs received, SMI control %llx (EOS %u), B0 %llx, command port %llx, status %llx "
+         "%llx %llx %llx %llx",
+         when, smis, (unsigned long long)trigger, (trigger & FCH_SMI_EOS) ? 1U : 0U, (unsigned long long)sleep_smi,
          (unsigned long long)command_port, (unsigned long long)status[0], (unsigned long long)status[1],
          (unsigned long long)status[2], (unsigned long long)status[3], (unsigned long long)status[4]);
 }
