@@ -1,2 +1,3 @@
 third_party/cpidos/** -text
 third_party/keyb_lay/** -text
+third_party/turboc/** -text
