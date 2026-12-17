@@ -1393,9 +1393,10 @@ void int31()
         {
             const uint64_t physical = pair(c.ebx, c.ecx), size = pair(c.esi, c.edi);
 
-            // The first megabyte is where it is, and so is the linear framebuffer, whose accesses the emulated CPU
-            // carries out (D101): the linear address is the physical one.
-            const bool low = physical + size <= 0x100000;
+            // The guest RAM, conventional and extended memory as XMS gives it out, is where it is (D098), and so is
+            // the linear framebuffer, whose accesses the emulated CPU carries out (D101): the linear address is the
+            // physical one.
+            const bool low = physical + size <= static_cast<uint64_t>(MEM_TotalPages()) * 4096;
             const bool lfb = physical >= lfb_start && physical + size <= lfb_end;
 
             if(!low && !lfb) fail(error_value);

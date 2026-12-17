@@ -1870,3 +1870,11 @@ callbacks, but the same host area, the same LDT, whose entries in use stay the w
 real-mode vectors hooked. When the new client ends, it frees only its own selectors and blocks and puts back only the
 vectors it hooked, and the waiting client goes on from its EXEC. The kernel keeps one copy of the running client's
 vector registers, so the waiting client's x87 and SSE registers are the new client's when it goes on.
+
+### D103: XMS and VCPI are DOSBox's
+
+2026-12-17. DOSBox already gives DOS programs XMS, EMS and, with EMS, VCPI, which the VDM keeps on. XMS memory is guest
+RAM above the first megabyte, which DPMI clients reach natively at its physical addresses (D098): INT 31h AX=0800h
+maps any of the guest RAM's physical addresses to the same linear ones, so that a client can use an XMS block it
+locked. A VCPI client switches the CPU to protected mode itself, which only the emulated CPU can do: such a program
+runs fully emulated, as DOSBox runs it, unless it prefers DPMI when a host is there, as most extenders do.
