@@ -1709,3 +1709,16 @@ buffer of BIOS key words cannot give. A program puts the keyboard in raw mode (`
   state right when the program ends. The modifiers are cleared at each change of mode, as their keys may be held.
 - **Ctrl+Alt+Del:** it still restarts the computer, as the way out of a program that hangs.
 - **End:** the mode ends with the program that started it.
+
+### D090: The VDM draws graphics modes on the display's native mode
+
+2026-12-17. DOSBox's renderer, scalers and shaders are left out. The VDM takes the emulated adapter's lines itself:
+- **Pixels:** each line, in the mode's pixel format (paletted, 15, 16, 24 or 32 bits), becomes the display's 32-bit
+  pixels as it comes. Only the rows that differ from the last frame are drawn again.
+- **Scaling:** with the first graphics frame the console goes to `DOS64_VIDEO_NATIVE`. The picture is scaled to the
+  largest size the display allows with the mode's aspect ratio (4:3 for the classic modes), nearest pixel, centred on
+  black.
+- **Text:** text modes are never rendered; they share the console's cells (D086). When the program sets a text mode
+  again, the console takes that mode (40 or 80 columns, 25, 43 or 50 rows) and is drawn whole.
+- **End:** a program that ends in a graphics mode leaves the console the text it showed before, rather than a picture
+  the shell cannot write on.

@@ -447,8 +447,8 @@ fully usable.
       IBM Music Feature Card, ManyMouse, SHOWPIC, the Opus decoder), enough to link `VDM.EXE` and start it headless
 - [x] VDM resources in `C:\DOS64\VDM`: DOSBox's Unicode mappings, code pages and other files it loads at start-up
 - [x] Video backend, text modes: the console's screen shared with the program, with no mode change or clearing (D086)
-- [ ] Video backend, graphics modes: rendered to the framebuffer, with scaling and aspect correction, and the console
-      drawn again afterwards
+- [x] Video backend, graphics modes: rendered to the framebuffer, with scaling and aspect correction, and the console
+      drawn again afterwards (D090)
 - [x] Keyboard and mouse backends: raw key events (D089) and the console's mouse
 - [ ] Timer and pacing backend
 - [ ] Null audio backend (a real one comes in M16)

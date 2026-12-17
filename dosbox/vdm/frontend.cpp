@@ -62,7 +62,11 @@ void GFX_InitAndStartGui()
     VDM_InputStart();
 }
 
-void GFX_Destroy() { VDM_InputStop(); }
+void GFX_Destroy()
+{
+    VDM_TextStop();
+    VDM_InputStop();
+}
 
 void GFX_Quit() {}
 
@@ -96,11 +100,7 @@ void GFX_SetMouseVisibility(const bool requested_visible) { (void)requested_visi
 
 void GFX_SetMouseRawInput(const bool requested_raw_input) { (void)requested_raw_input; }
 
-// The renderer: no frame is drawn yet.
-
-static void discard_line(const void *source) { (void)source; }
-
-ScalerLineHandler RENDER_DrawLine = discard_line;
+// The renderer: video.cpp draws the frames; DOSBox's scalers, shaders and settings are not used.
 
 void RENDER_AddConfigSection(const ConfigPtr &conf) { conf->AddSection("render"); }
 
@@ -111,25 +111,6 @@ AspectRatioCorrectionMode RENDER_GetAspectRatioCorrectionMode() { return AspectR
 std::string RENDER_GetCgaColorsSetting() { return "default"; }
 
 void RENDER_SyncMonochromePaletteSetting(const enum MonochromePalette palette) { (void)palette; }
-
-void RENDER_SetSize(const ImageInfo &image_info, const double frames_per_second)
-{
-    (void)image_info;
-    (void)frames_per_second;
-}
-
-// Without a frame to draw into, the adapter skips drawing.
-bool RENDER_StartUpdate() { return false; }
-
-void RENDER_EndUpdate(bool abort) { (void)abort; }
-
-void RENDER_SetPalette(const uint8_t entry, const uint8_t red, const uint8_t green, const uint8_t blue)
-{
-    (void)entry;
-    (void)red;
-    (void)green;
-    (void)blue;
-}
 
 bool RENDER_NotifyVideoModeChanged(const VideoMode &video_mode)
 {

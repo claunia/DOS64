@@ -28,6 +28,7 @@
  */
 
 #include "text.h"
+#include "video.h"
 
 #include "cpu/callback.h"
 #include "cpu/registers.h"
@@ -59,6 +60,18 @@ bool emulated_text(uint16_t &mode_columns, uint16_t &mode_rows)
     mode_columns = real_readw(BIOSMEM_SEG, BIOSMEM_NB_COLS);
     mode_rows    = static_cast<uint16_t>(real_readb(BIOSMEM_SEG, BIOSMEM_NB_ROWS) + 1);
     return true;
+}
+
+/** Sets the console to a text mode of that size; false when it has none. */
+bool console_text(uint16_t mode_columns, uint16_t mode_rows)
+{
+    if(mode_columns == 40 && mode_rows == 25)
+        return dos64_syscall(DOS64_SYS_VIDEO_SET_MODE, DOS64_VIDEO_TEXT_40X25, 0, 0, 0, 0, 0) >= 0;
+
+    if(mode_columns != 80 || (mode_rows != 25 && mode_rows != 43 && mode_rows != 50)) return false;
+
+    return dos64_syscall(DOS64_SYS_VIDEO_SET_MODE, DOS64_VIDEO_TEXT_80X25, 0, 0, 0, 0, 0) >= 0 &&
+           (mode_rows == 25 || dos64_syscall(DOS64_SYS_VIDEO_TEXT_ROWS, mode_rows, 0, 0, 0, 0, 0) >= 0);
 }
 
 uint16_t page_start() { return real_readw(BIOSMEM_SEG, BIOSMEM_CURRENT_START); }
@@ -133,7 +146,23 @@ void VDM_TextSync(bool now)
 
     uint16_t mode_columns, mode_rows;
 
-    if(!emulated_text(mode_columns, mode_rows) || mode_columns != columns || mode_rows != rows) return;
+    // Graphics modes are video.cpp's.
+    if(!emulated_text(mode_columns, mode_rows)) return;
+
+    bool full = false;
+
+    // Back from graphics, or another text mode: the console takes it, and is drawn whole.
+    if(VDM_VideoShowing() || mode_columns != columns || mode_rows != rows)
+    {
+        if(!console_text(mode_columns, mode_rows)) return;
+
+        VDM_VideoLeave();
+        columns = mode_columns;
+        rows    = mode_rows;
+        shown.assign(static_cast<size_t>(columns) * rows, 0);
+        shown_cursor = shown_shape = 0xFFFF;
+        full                       = true;
+    }
 
     const uint16_t        start = page_start();
     std::vector<uint16_t> row_cells(columns);
@@ -149,7 +178,7 @@ void VDM_TextSync(bool now)
             changed |= row_cells[column] != shown[first + column];
         }
 
-        if(!changed) continue;
+        if(!changed && !full) continue;
 
         dos64_syscall(DOS64_SYS_VIDEO_WRITE_CELLS, row, 0, reinterpret_cast<uint64_t>(row_cells.data()), columns, 0, 0);
         std::copy(row_cells.begin(), row_cells.end(), shown.begin() + static_cast<ptrdiff_t>(first));
@@ -171,4 +200,20 @@ void VDM_TextSync(bool now)
                       0, 0);
         shown_shape = shape;
     }
+}
+
+void VDM_TextStop()
+{
+    if(!sharing || !VDM_VideoShowing()) return;
+
+    // A program that ended in a graphics mode leaves the console the text it showed last.
+    sharing = false;
+
+    if(!console_text(columns, rows)) return;
+
+    VDM_VideoLeave();
+    dos64_syscall(DOS64_SYS_VIDEO_WRITE_CELLS, 0, 0, reinterpret_cast<uint64_t>(shown.data()), shown.size(), 0, 0);
+
+    if(shown_cursor != 0xFFFF)
+        dos64_syscall(DOS64_SYS_VIDEO_SET_CURSOR, shown_cursor >> 8, shown_cursor & 0xFF, 0, 0, 0, 0);
 }
