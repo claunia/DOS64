@@ -529,7 +529,7 @@ The SDK first loses POSIX (D111): these tasks come before LLVM's port.
 - [x] libc++'s `<filesystem>`, random device and clocks on DOS64's API, beside its POSIX and Windows implementations
 - [x] libc++'s other POSIX calls on DOS64's API or ISO C: fstream's `fileno`, `fseeko` and `ftello` (D114), `<print>`'s
       `isatty`, `system_error`'s `strerror_r`, and the locales' `newlocale`, `freelocale` and `asprintf`
-- [ ] DOSBox Staging on DOS64's API: patches with DOS64 implementations of its POSIX code (`fs_utils`, `cross`,
+- [x] DOSBox Staging on DOS64's API: patches with DOS64 implementations of its POSIX code (`fs_utils`, `cross`,
       the dynamic core's memory, `dynlib`, the network definitions, CD images)
 - [ ] LLVM libc with ISO C's entry points and headers only: `unistd`, `fcntl`, `dirent`, `sys/*`, `pthread`, `sched`,
       `search`, `strings` and POSIX's additions to `stdio`, `stdlib`, `time` and `signal` taken out

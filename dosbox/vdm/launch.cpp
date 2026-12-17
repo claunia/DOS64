@@ -91,7 +91,7 @@ std::vector<std::string> VDM_StartCommands(const std::string &program, bool batc
     // The environment, but COMSPEC: the shell inside the VDM is DOSBox's.
     for(const char *entry = pib->environment; entry && *entry; entry += std::strlen(entry) + 1)
     {
-        if(strncasecmp(entry, "COMSPEC=", 8) == 0) continue;
+        if(dos64_strnicmp(entry, "COMSPEC=", 8) == 0) continue;
 
         // The autoexec is a batch file: a % stays itself only doubled.
         std::string line = "@SET ";

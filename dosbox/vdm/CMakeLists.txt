@@ -45,7 +45,8 @@ configure_file(dosbox_config.h.in "${CMAKE_CURRENT_BINARY_DIR}/include/dosbox_co
 
 # DOSBox's sources, less what D085 leaves out and what DOS64's frontend replaces: the SDL GUI, its mapper and
 # renderers, the debugger, the web server, capture, networking and the modems, the FluidSynth and Sound Canvas
-# synthesizers, CLAP plugins, SHOWPIC and the platforms' own code.
+# synthesizers, CLAP plugins, SHOWPIC and the platforms' own code, POSIX's file functions included: the VDM has its
+# own on DOS64's API (fs_utils_dos64.cpp, D111).
 file(GLOB_RECURSE core_sources RELATIVE "${dosbox}/src" "${dosbox}/src/*.cpp")
 list(FILTER core_sources EXCLUDE REGEX
      "^(libs|gui|debugger|webserver|capture|network|platform|audio/clap)/|^hardware/network/")
@@ -62,6 +63,7 @@ list(REMOVE_ITEM core_sources
      midi/midi_coremidi.cpp
      midi/midi_coreaudio.cpp
      midi/midi_win32.cpp
+     misc/fs_utils_posix.cpp
      misc/fs_utils_win32.cpp
      misc/fs_utils_macos.cpp
      misc/cross_win32.cpp)
@@ -107,8 +109,9 @@ set_source_files_properties("${dosbox}/src/libs/decoders/vorbis.c" PROPERTIES CO
 
 # VDM.EXE: DOSBox's main, with DOS64's frontend in place of the SDL GUI (D087), the SDL functions the core calls,
 # and stubs for the modules left out.
-add_executable(vdm dpmi.cpp drive.cpp frontend.cpp guestmem.cpp input.cpp launch.cpp lfn.cpp memory.cpp nls.cpp sdl.cpp
-               stubs.cpp text.cpp video.cpp "${CMAKE_CURRENT_SOURCE_DIR}/../../lib/dpmi/src/descriptor.c")
+add_executable(vdm dpmi.cpp drive.cpp frontend.cpp fs_utils_dos64.cpp guestmem.cpp input.cpp launch.cpp lfn.cpp
+               memory.cpp nls.cpp sdl.cpp stubs.cpp text.cpp video.cpp
+               "${CMAKE_CURRENT_SOURCE_DIR}/../../lib/dpmi/src/descriptor.c")
 target_include_directories(vdm PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../../lib/dpmi/include")
 target_link_libraries(vdm PRIVATE vdm_core)
 set_target_properties(vdm PROPERTIES OUTPUT_NAME VDM SUFFIX ".EXE")

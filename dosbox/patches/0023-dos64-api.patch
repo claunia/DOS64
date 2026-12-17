@@ -1,0 +1,431 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+
+This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
+Licensed under the GNU General Public License, version 3 or later; see <https://www.gnu.org/licenses/>.
+
+DOSBox Staging on DOS64's API rather than POSIX's (D111), as it runs on Win32's on Windows. cross.h maps the 64-bit file
+functions to the C library's DOS64 extensions (D114), walks directories with DOS64's find calls and declares DOSBox's
+own stat(), with what DOSBox reads of a path, which the VDM's fs_utils_dos64.cpp gives on DOS64's API with the rest of
+DOSBox's host file functions; strcasecmp and strncasecmp are DOS64's comparisons, as MSVC's are mapped; strerror and
+timespec_get, ISO C's, take strerror_r's and clock_gettime's places; the dynamic core's code cache is executable DOS64
+memory; DOSBox sets no environment variables of its own and gives no network machine name; and the POSIX headers are
+left out.
+
+--- a/src/audio/mixer.cpp
++++ b/src/audio/mixer.cpp
+@@ -10,7 +10,9 @@
+ #include <cstdint>
+ #include <cstring>
+ #include <optional>
++#if !defined(__DOS64__)
+ #include <sys/types.h>
++#endif
+ 
+ #include <speex/speex_resampler.h>
+ 
+--- a/src/cpu/dyn_cache.h
++++ b/src/cpu/dyn_cache.h
+@@ -28,6 +28,10 @@
+ #include <processthreadsapi.h>
+ #endif
+ 
++#if defined(__DOS64__)
++#include <dos64/dos64.h>
++#endif
++
+ class CodePageHandler;
+ 
+ // basic cache block representation
+@@ -889,6 +893,8 @@
+ 	[[maybe_unused]] const int mp_res = mprotect(ptr, size, flags);
+ 	assert(mp_res == 0);
+ 
++#elif defined(__DOS64__)
++	// DOS64's code cache is readable, writable and executable throughout (D111)
+ #elif defined(WIN32)
+ 	if (CPU_UseRwxMemProtect)
+ 		return; // the cache block is already marked RWX
+@@ -978,6 +984,14 @@
+ 			}
+ 			assert(lp_vmem);
+ 			cache_code_start_ptr = static_cast<uint8_t *>(lp_vmem);
++#elif defined(__DOS64__)
++			// Executable memory, zeroed, from DOS64 (D111)
++			void* memory = dos64_allocate(cache_code_size,
++			                              DOS64_MEMORY_EXECUTE | DOS64_MEMORY_ZERO);
++			if (DOS64_FAILED(memory)) {
++				E_Exit("DYNCACHE: Failed allocating cache memory");
++			}
++			cache_code_start_ptr = static_cast<uint8_t*>(memory);
+ #elif defined(HAVE_MMAP)
+ 			int map_flags = MAP_PRIVATE | MAP_ANON;
+ 			int prot_flags = PROT_READ | PROT_WRITE | PROT_EXEC;
+--- a/src/dos/cdrom.cpp
++++ b/src/dos/cdrom.cpp
+@@ -3,9 +3,11 @@
+ 
+ #include "cdrom.h"
+ 
++#if !defined(__DOS64__)
+ #include <sys/types.h>
+ #include <sys/stat.h>
+ #include <unistd.h>
++#endif
+ 
+ #include "audio/channel_names.h"
+ #include "cpu/callback.h"
+--- a/src/dos/cdrom_image.cpp
++++ b/src/dos/cdrom_image.cpp
+@@ -19,7 +19,7 @@
+ #include <sstream>
+ #include <vector>
+ 
+-#if !defined(WIN32)
++#if !defined(WIN32) && !defined(__DOS64__)
+ #include <libgen.h>
+ #else
+ #include <cstring>
+@@ -1158,7 +1158,7 @@
+ 	        (pvd[8] == 1 && !strncmp((char*)(&pvd[9]), "CDROM", 5) && pvd[14] == 1));
+ }
+ 
+-#if defined(WIN32)
++#if defined(WIN32) || defined(__DOS64__)
+ static std::string dirname(char* file)
+ {
+ 	char * sep = strrchr(file, '\\');
+--- a/src/dos/dos.cpp
++++ b/src/dos/dos.cpp
+@@ -1416,7 +1416,12 @@
+ 		break;
+ 	case 0x5e:             /* Network and printer functions */
+ 		if (!reg_al) { // Get machine name
++#if defined(__DOS64__)
++			// No machine name until DOS64 has a network (D111).
++			int result = -1;
++#else
+ 			int result = gethostname(name1, DOSNAMEBUF);
++#endif
+ 			if (!result) {
+ 				strcat(name1, "               ");
+ 				name1[15] = 0;
+--- a/src/dos/dos_mscdex.cpp
++++ b/src/dos/dos_mscdex.cpp
+@@ -7,9 +7,11 @@
+ #include <cassert>
+ #include <cctype>
+ #include <cstring>
++#if !defined(__DOS64__)
+ #include <sys/stat.h>
+ #include <sys/types.h>
+ #include <unistd.h>
++#endif
+ 
+ #include "cdrom.h"
+ #include "config/setup.h"
+--- a/src/dos/drive_local.cpp
++++ b/src/dos/drive_local.cpp
+@@ -15,7 +15,9 @@
+ #include <cstring>
+ #include <ctime>
+ #include <limits>
++#if !defined(__DOS64__)
+ #include <sys/types.h>
++#endif
+ 
+ #include "audio/disk_noise.h"
+ #include "dos.h"
+--- a/src/dos/programs/mount.cpp
++++ b/src/dos/programs/mount.cpp
+@@ -25,7 +25,9 @@
+ #include "shell/shell.h"
+ #include "utils/fs_utils.h"
+ #include "utils/string_utils.h"
++#if !defined(__DOS64__)
+ #include <sys/stat.h>
++#endif
+ 
+ #ifndef S_ISREG
+ #define S_ISREG(m) (((m) & S_IFMT) == S_IFREG)
+--- a/src/hardware/audio/gus.cpp
++++ b/src/hardware/audio/gus.cpp
+@@ -8,7 +8,9 @@
+ #include <iomanip>
+ #include <memory>
+ #include <string>
++#if !defined(__DOS64__)
+ #include <unistd.h>
++#endif
+ #include <vector>
+ 
+ #include "audio/channel_names.h"
+--- a/src/hardware/audio/opl.cpp
++++ b/src/hardware/audio/opl.cpp
+@@ -10,7 +10,9 @@
+ #include <cstring>
+ #include <memory>
+ #include <queue>
++#if !defined(__DOS64__)
+ #include <sys/types.h>
++#endif
+ 
+ #include "audio/channel_names.h"
+ #include "audio/opl_capture.h"
+--- a/src/ints/bios.cpp
++++ b/src/ints/bios.cpp
+@@ -30,7 +30,7 @@
+ // Constants
+ constexpr uint32_t BiosMachineSignatureAddress = 0xfffff;
+ 
+-#if defined(HAVE_CLOCK_GETTIME) && !defined(WIN32)
++#if defined(__DOS64__) || (defined(HAVE_CLOCK_GETTIME) && !defined(WIN32))
+ // time.h is already included
+ #else
+ #include <sys/timeb.h>
+@@ -392,7 +392,15 @@
+ 	uint32_t milli = 0;
+ 	// TODO investigate if clock_gettime and ftime can be replaced
+ 	// by using C++11 chrono
+-#if defined(HAVE_CLOCK_GETTIME) && !defined(WIN32)
++#if defined(__DOS64__)
++	// ISO C's real-time clock (D111)
++	struct timespec tp;
++	timespec_get(&tp, TIME_UTC);
++
++	struct tm *loctime;
++	loctime = localtime(&tp.tv_sec);
++	milli = (uint32_t) (tp.tv_nsec / 1000000);
++#elif defined(HAVE_CLOCK_GETTIME) && !defined(WIN32)
+ 	struct timespec tp;
+ 	clock_gettime(CLOCK_REALTIME,&tp);
+ 
+--- a/src/main.cpp
++++ b/src/main.cpp
+@@ -11,7 +11,9 @@
+ #include <signal.h>
+ #include <string>
+ #include <thread>
++#if !defined(__DOS64__)
+ #include <unistd.h>
++#endif
+ #include <vector>
+ 
+ #ifdef WIN32
+--- a/src/misc/cross.cpp
++++ b/src/misc/cross.cpp
+@@ -10,8 +10,10 @@
+ #include <clocale>
+ #include <cstdlib>
+ #include <string>
++#if !defined(__DOS64__)
+ #include <sys/types.h>
+ #include <unistd.h>
++#endif
+ #include <vector>
+ 
+ #if C_COREFOUNDATION
+@@ -277,6 +279,62 @@
+ 	}
+ }
+ 
++#elif defined(__DOS64__)
++
++// DOS64's directory search, as Windows' (D111).
++DirInformation* open_directory(const char* dirname) {
++	if (dirname == nullptr) return nullptr;
++
++	size_t len = strlen(dirname);
++	if (len == 0) return nullptr;
++
++	static DirInformation dir;
++
++	safe_strncpy(dir.base_path, dirname, CROSS_LEN);
++
++	if (dirname[len - 1] == '\\' || dirname[len - 1] == '/')
++		safe_strcat(dir.base_path, "*.*");
++	else
++		safe_strcat(dir.base_path, "\\*.*");
++
++	dir.handle = -1;
++
++	return (local_drive_path_exists(dirname) ? &dir : nullptr);
++}
++
++bool read_directory_first(DirInformation* dirp, char* entry_name, bool& is_directory) {
++	if (!dirp) return false;
++	const int64_t result = dos64_find_first(dirp->base_path,
++	                                        DOS64_ATTR_HIDDEN | DOS64_ATTR_SYSTEM | DOS64_ATTR_DIRECTORY,
++	                                        &dirp->search_data);
++	if (result < 0) {
++		return false;
++	}
++	dirp->handle = result;
++
++	safe_strncpy(entry_name, dirp->search_data.name, CROSS_LEN);
++	is_directory = (dirp->search_data.info.attributes & DOS64_ATTR_DIRECTORY) != 0;
++
++	return true;
++}
++
++bool read_directory_next(DirInformation* dirp, char* entry_name, bool& is_directory) {
++	if (!dirp || dirp->handle < 0) return false;
++	if (dos64_find_next(dirp->handle, &dirp->search_data) < 0) return false;
++
++	safe_strncpy(entry_name, dirp->search_data.name, CROSS_LEN);
++	is_directory = (dirp->search_data.info.attributes & DOS64_ATTR_DIRECTORY) != 0;
++
++	return true;
++}
++
++void close_directory(DirInformation* dirp) {
++	if (dirp && dirp->handle >= 0) {
++		dos64_find_close(dirp->handle);
++		dirp->handle = -1;
++	}
++}
++
+ #else
+ 
+ DirInformation* open_directory(const char* dirname) {
+--- a/src/misc/cross.h
++++ b/src/misc/cross.h
+@@ -10,14 +10,24 @@
+ #include <cstdio>
+ #include <ctime>
+ #include <string>
++#include <vector>
++
++#if defined(__DOS64__)
++// DOS64 gives DOS64's API and ISO C rather than POSIX (D111).
++#include <cstdint>
++#include <dos64/dos64.h>
++#include <dos64/stdio.h>
++#else
+ #include <sys/stat.h>
+ #include <sys/types.h>
+-#include <vector>
++#endif
+ 
+ #if defined (_MSC_VER)						/* MS Visual C++ */
+ #include <direct.h>
+ #include <io.h>
+ #define LONGTYPE(a) a##i64
++#elif defined(__DOS64__)
++#define LONGTYPE(a) a##LL
+ #else										/* LINUX / GCC */
+ #include <dirent.h>
+ #include <unistd.h>
+@@ -29,7 +39,7 @@
+ #define CROSS_LEN 512						/* Maximum filename size */
+ 
+ 
+-#if defined (WIN32)
++#if defined (WIN32) || defined(__DOS64__)
+ #define CROSS_FILENAME(blah) 
+ #define CROSS_FILESPLIT '\\'
+ #else
+@@ -52,6 +62,11 @@
+ 	#define cross_ftello _ftelli64
+ 	#define cross_fseeko _fseeki64
+ 	#define cross_off_t __int64
++#elif defined(__DOS64__)
++	// DOS64's C library has its own 64-bit seeking (D114)
++	#define cross_ftello dos64_ftell64
++	#define cross_fseeko dos64_fseek64
++	#define cross_off_t int64_t
+ #else
+ 	// All other platforms should have POSIX fstream 'o' support
+ 	// Note: Meson automatically sets preprocessor defines for us
+@@ -71,6 +86,8 @@
+ // when compiling with GNU extensions.
+ #if defined (_MSC_VER)
+ #define cross_fileno(s) _fileno(s)
++#elif defined(__DOS64__)
++#define cross_fileno(s) dos64_fileno(s)
+ #else
+ #define cross_fileno(s) fileno(s)
+ #endif
+@@ -112,6 +129,31 @@
+ 	WIN32_FIND_DATA search_data;
+ } DirInformation;
+ 
++#elif defined(__DOS64__)
++
++typedef struct dir_struct {
++	int64_t         handle;
++	char            base_path[CROSS_LEN + 4];
++	dos64_find_data search_data;
++} DirInformation;
++
++// What DOSBox asks of a path through stat(): its kind, size and time, from
++// DOS64's API (D111), as libc++ gives its own file system code. The VDM's
++// fs_utils_dos64.cpp has stat().
++#define S_IFMT  0xF000
++#define S_IFDIR 0x4000
++#define S_IFREG 0x8000
++#define S_ISDIR(mode) (((mode) & S_IFMT) == S_IFDIR)
++#define S_ISREG(mode) (((mode) & S_IFMT) == S_IFREG)
++
++struct stat {
++	unsigned st_mode    = 0;
++	int64_t st_size     = 0;
++	std::time_t st_mtime = 0;
++};
++
++int stat(const char* path, struct stat* status);
++
+ #else
+ 
+ //#include <sys/types.h> //Included above
+--- a/src/misc/support.cpp
++++ b/src/misc/support.cpp
+@@ -178,6 +178,11 @@
+ 	// C11 version; unavailable in C++14 in general.
+ 	strerror_s(buf, ARRAY_LEN(buf), err);
+ 	return buf;
++#elif defined(__DOS64__)
++	// ISO C's: DOS64's threads are cooperative, so nothing else runs while the
++	// message is copied (D111).
++	(void)buf;
++	return strerror(err);
+ #else
+ 	return strerror_result(strerror_r(err, buf, ARRAY_LEN(buf)), buf);
+ #endif
+--- a/src/misc/support.h
++++ b/src/misc/support.h
+@@ -20,7 +20,9 @@
+ #include <stdexcept>
+ #include <string>
+ #include <string_view>
++#if !defined(__DOS64__)
+ #include <sys/types.h>
++#endif
+ #include <thread>
+ #include <type_traits>
+ #include <unordered_set>
+@@ -35,6 +37,11 @@
+ #ifdef _MSC_VER
+ #define strcasecmp(a, b)     _stricmp(a, b)
+ #define strncasecmp(a, b, n) _strnicmp(a, b, n)
++#elif defined(__DOS64__)
++// DOS64's comparisons, as MSVC's (D111).
++#include <dos64/dos64.h>
++#define strcasecmp(a, b)     dos64_stricmp(a, b)
++#define strncasecmp(a, b, n) dos64_strnicmp(a, b, n)
+ #endif
+ 
+ // Typical values - do not rely on this, use for optimizations only. If you need
+--- a/src/utils/env_utils.cpp
++++ b/src/utils/env_utils.cpp
+@@ -48,6 +48,11 @@
+ {
+ #ifdef _WIN32
+     SetEnvironmentVariableA(var_name, value);
++#elif defined(__DOS64__)
++    // The VDM's environment is DOS64's, as it started the VDM: nothing in it
++    // is set from inside (D111).
++    (void)var_name;
++    (void)value;
+ #else
+     setenv(var_name, value, overwrite);
+ #endif

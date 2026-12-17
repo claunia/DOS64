@@ -240,7 +240,7 @@ void write_find_data(const dos64_find_data &found, uint16_t format)
     std::memcpy(data + 0x2C, name.data(), std::min<size_t>(name.size(), MAX_PATH - 1));
 
     // The short name only when it is not the long one.
-    if(*found.short_name && strcasecmp(found.short_name, found.name) != 0)
+    if(*found.short_name && dos64_stricmp(found.short_name, found.name) != 0)
         std::memcpy(data + 0x130, found.short_name, std::min<size_t>(std::strlen(found.short_name), 13));
 
     MEM_BlockWrite(SegPhys(es) + reg_di, data, sizeof(data));
