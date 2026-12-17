@@ -67,7 +67,7 @@ typedef struct
     /** The device is a hub: its port count, TT think time and multi-TT, as far as the controller needs them. */
     bool (*set_hub)(usb_device *device);
 
-    int (*control)(usb_device *device, const usb_setup *setup, void *data);
+    int (*control)(usb_device *device, const usb_setup *setup, void *data, uint32_t timeout);
     bool (*configure_endpoint)(usb_device *device, const usb_endpoint *endpoint);
     int (*transfer)(usb_device *device, uint8_t endpoint, void *data, uint32_t length, uint32_t timeout);
     bool (*clear_halt)(usb_device *device, uint8_t endpoint);
@@ -146,6 +146,13 @@ struct usb_device
  */
 int usb_control(usb_device *device, uint8_t request_type, uint8_t request, uint16_t value, uint16_t index, void *data,
                 uint16_t length);
+
+/// Milliseconds usb_control waits for a control transfer.
+#define USB_CONTROL_TIMEOUT 2000
+
+/** usb_control, waiting at most @p timeout milliseconds: for requests a device may never answer. */
+int usb_control_timeout(usb_device *device, uint8_t request_type, uint8_t request, uint16_t value, uint16_t index,
+                        void *data, uint16_t length, uint32_t timeout);
 
 /** Makes an endpoint of the configuration usable. */
 bool usb_configure_endpoint(usb_device *device, const usb_endpoint *endpoint);

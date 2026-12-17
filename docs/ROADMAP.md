@@ -420,7 +420,7 @@ procedure in [FreeDOS-based programs](#freedos-based-programs). This applies to 
 - [x] Serial port driver with interrupts and buffering for `COMn` (D068)
 - [x] Test on real hardware with no PS/2 emulation, and record the results in TESTING.md
 - [x] xHCI: SuperSpeedPlus devices answer their device descriptor request (the first real machine's xHCI port 1)
-- [ ] USB HID: a control request a device never answers (2109:8888 on the first real machine) does not hold up start-up
+- [x] USB HID: a control request a device never answers (2109:8888 on the first real machine) does not hold up start-up
 - [ ] Drive letters only for GPT partitions DOS64 can read, not for other systems' (D: and E: on the first real machine)
 - [ ] Floppy: no CMOS probe when ACPI describes the machine and lists no floppy controller (`PNP0700`)
 

@@ -539,7 +539,7 @@ static bool open_endpoint(uhci_controller *hc, endpoint *ep, const usb_endpoint 
 
 // ----- Devices
 
-static int control(usb_device *d, const usb_setup *setup, void *data);
+static int control(usb_device *d, const usb_setup *setup, void *data, uint32_t timeout);
 
 static uint8_t address_alloc(uhci_controller *hc)
 {
@@ -595,7 +595,7 @@ static bool add_device(usb_device *d)
 
     usb_setup setup = {0, USB_REQUEST_SET_ADDRESS, a, 0, 0};
 
-    if(control(d, &setup, NULL) < 0)
+    if(control(d, &setup, NULL, USB_CONTROL_TIMEOUT) < 0)
     {
         klog("uhci", "%s: set address failed", d->name);
         address_free(hc, a);
@@ -642,7 +642,7 @@ static bool configure_endpoint(usb_device *d, const usb_endpoint *e)
 
 // ----- Transfers
 
-static int control(usb_device *d, const usb_setup *setup, void *data)
+static int control(usb_device *d, const usb_setup *setup, void *data, uint32_t timeout)
 {
     uhci_controller *hc     = of(d);
     device_state    *s      = d->host_data;
@@ -686,7 +686,7 @@ static int control(usb_device *d, const usb_setup *setup, void *data)
     status_td->token  = td_token(d, 0, length && in ? PID_OUT : PID_IN, 1, 0);
     start_chain(hc, ep);
 
-    uint64_t until  = timer_ticks() + 2000;
+    uint64_t until  = timer_ticks() + timeout;
     int      result = wait_chain(ep, hc, until);
 
     // A short data packet stops the queue: the status stage follows it.
@@ -800,7 +800,7 @@ static bool clear_halt(usb_device *d, uint8_t address)
 
     usb_setup setup = {USB_TYPE_ENDPOINT, USB_REQUEST_CLEAR_FEATURE, 0, address, 0};
 
-    control(d, &setup, NULL);
+    control(d, &setup, NULL, USB_CONTROL_TIMEOUT);
     return true;
 }
 

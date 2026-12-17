@@ -592,7 +592,7 @@ static bool open_endpoint(ohci_controller *hc, usb_device *d, endpoint *ep, cons
 
 // ----- Devices
 
-static int control(usb_device *d, const usb_setup *setup, void *data);
+static int control(usb_device *d, const usb_setup *setup, void *data, uint32_t timeout);
 
 static uint8_t address_alloc(ohci_controller *hc)
 {
@@ -648,7 +648,7 @@ static bool add_device(usb_device *d)
 
     usb_setup setup = {0, USB_REQUEST_SET_ADDRESS, a, 0, 0};
 
-    if(control(d, &setup, NULL) < 0)
+    if(control(d, &setup, NULL, USB_CONTROL_TIMEOUT) < 0)
     {
         klog("ohci", "%s: set address failed", d->name);
         address_free(hc, a);
@@ -697,7 +697,7 @@ static bool configure_endpoint(usb_device *d, const usb_endpoint *e)
 
 // ----- Transfers
 
-static int control(usb_device *d, const usb_setup *setup, void *data)
+static int control(usb_device *d, const usb_setup *setup, void *data, uint32_t timeout)
 {
     ohci_controller *hc     = of(d);
     device_state    *s      = d->host_data;
@@ -728,7 +728,7 @@ static int control(usb_device *d, const usb_setup *setup, void *data)
     if(!queue(hc, ep, specs, count)) return -1;
 
     uint32_t moved;
-    uint32_t code = wait_transfer(hc, ep, 1, &moved, 2000);
+    uint32_t code = wait_transfer(hc, ep, 1, &moved, timeout);
 
     if(code == CC_NOT_ACCESSED) return -2;
     if(code != CC_NO_ERROR || d->gone) return -1;
@@ -792,7 +792,7 @@ static bool clear_halt(usb_device *d, uint8_t address)
 
     usb_setup setup = {USB_TYPE_ENDPOINT, USB_REQUEST_CLEAR_FEATURE, 0, address, 0};
 
-    control(d, &setup, NULL);
+    control(d, &setup, NULL, USB_CONTROL_TIMEOUT);
     return true;
 }
 

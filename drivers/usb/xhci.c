@@ -542,7 +542,7 @@ static bool endpoint_init(xhci_controller *hc, endpoint *ep, uint32_t buffer_siz
     return ep->used;
 }
 
-static int control(usb_device *d, const usb_setup *setup, void *data);
+static int control(usb_device *d, const usb_setup *setup, void *data, uint32_t timeout);
 
 /** Address Device: the input context for the slot and endpoint 0, whose ring goes on where it is now. */
 static uint32_t address_device(xhci_controller *hc, usb_device *d, bool block_set_address)
@@ -607,7 +607,7 @@ static bool add_device(usb_device *d)
         {
             if(attempt) spin(10);
 
-            got = control(d, &setup, descriptor);
+            got = control(d, &setup, descriptor, USB_CONTROL_TIMEOUT);
         }
 
         // Endpoint 0's packet size, as the device gives it; SuperSpeed's is fixed.
@@ -768,7 +768,7 @@ static int finish(usb_device *d, endpoint *ep, uint32_t index, uint32_t length, 
 
 static bool clear_halt(usb_device *d, uint8_t address);
 
-static int control(usb_device *d, const usb_setup *setup, void *data)
+static int control(usb_device *d, const usb_setup *setup, void *data, uint32_t timeout)
 {
     xhci_controller *hc     = of(d);
     slot_state      *s      = d->gone ? NULL : hc->slots[d->address];
@@ -798,7 +798,7 @@ static int control(usb_device *d, const usb_setup *setup, void *data)
     enqueue(&ep->ring, 0, 0, TRB_STATUS << 10 | TRB_IOC | (length && in ? 0 : TRB_IN));
     doorbell(hc, d->address, 1);
 
-    int moved = finish(d, ep, 1, length, 2000);
+    int moved = finish(d, ep, 1, length, timeout);
 
     if(moved == -1 && ep->code == CC_STALL) clear_halt(d, 0);
     if(moved > 0 && in) base_memcpy(data, ep->buffer, (size_t)moved);
@@ -863,7 +863,7 @@ static bool clear_halt(usb_device *d, uint8_t address)
     {
         usb_setup setup = {USB_TYPE_ENDPOINT, USB_REQUEST_CLEAR_FEATURE, 0, address, 0};
 
-        control(d, &setup, NULL);
+        control(d, &setup, NULL, USB_CONTROL_TIMEOUT);
     }
 
     return true;

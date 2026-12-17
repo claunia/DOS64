@@ -32,6 +32,11 @@
 #include "core/work.h"
 #include "dev/mouse.h"
 #include "dev/timer.h"
+
+/// Milliseconds to wait for SET_PROTOCOL, SET_IDLE and the LEDs' SET_REPORT. A device must answer a request without a
+/// data stage within 50 ms; some never answer these class requests (a VIA Labs 2109:8888 on a real machine), and a
+/// longer wait only holds up start-up and typing.
+#define OPTIONAL_TIMEOUT 250
 #include "mm/kheap.h"
 
 #define MAX_KEYBOARDS 4
@@ -127,8 +132,8 @@ static void leds_work(void *argument)
         {
             uint8_t leds = leds_wanted;  // Num 1, Caps 2, Scroll 4, as HID's LED usages go.
 
-            usb_control(keyboards[i]->device, USB_TYPE_CLASS | USB_TYPE_INTERFACE, USB_HID_SET_REPORT, 2 << 8,
-                        keyboards[i]->interface, &leds, 1);
+            usb_control_timeout(keyboards[i]->device, USB_TYPE_CLASS | USB_TYPE_INTERFACE, USB_HID_SET_REPORT, 2 << 8,
+                                keyboards[i]->interface, &leds, 1, OPTIONAL_TIMEOUT);
         }
 }
 
@@ -177,8 +182,10 @@ static bool attach_keyboard(usb_device *d, const usb_interface *interface, const
     k->interface       = interface->number;
 
     // Boot reports, sent only when they change.
-    usb_control(d, USB_TYPE_CLASS | USB_TYPE_INTERFACE, USB_HID_SET_PROTOCOL, 0, interface->number, NULL, 0);
-    usb_control(d, USB_TYPE_CLASS | USB_TYPE_INTERFACE, USB_HID_SET_IDLE, 0, interface->number, NULL, 0);
+    usb_control_timeout(d, USB_TYPE_CLASS | USB_TYPE_INTERFACE, USB_HID_SET_PROTOCOL, 0, interface->number, NULL, 0,
+                        OPTIONAL_TIMEOUT);
+    usb_control_timeout(d, USB_TYPE_CLASS | USB_TYPE_INTERFACE, USB_HID_SET_IDLE, 0, interface->number, NULL, 0,
+                        OPTIONAL_TIMEOUT);
 
     if(!usb_configure_endpoint(d, in))
     {
@@ -306,10 +313,11 @@ static bool attach_pointer(usb_device *d, const usb_interface *interface, const 
     p->boot = !parsed;
 
     if(boot_mouse)
-        usb_control(d, USB_TYPE_CLASS | USB_TYPE_INTERFACE, USB_HID_SET_PROTOCOL, parsed ? 1 : 0, interface->number,
-                    NULL, 0);
+        usb_control_timeout(d, USB_TYPE_CLASS | USB_TYPE_INTERFACE, USB_HID_SET_PROTOCOL, parsed ? 1 : 0,
+                            interface->number, NULL, 0, OPTIONAL_TIMEOUT);
 
-    usb_control(d, USB_TYPE_CLASS | USB_TYPE_INTERFACE, USB_HID_SET_IDLE, 0, interface->number, NULL, 0);
+    usb_control_timeout(d, USB_TYPE_CLASS | USB_TYPE_INTERFACE, USB_HID_SET_IDLE, 0, interface->number, NULL, 0,
+                        OPTIONAL_TIMEOUT);
 
     uint8_t buttons = parsed ? p->pointer.button_count : 3;
     bool    wheel   = parsed ? p->pointer.wheel.present : false;

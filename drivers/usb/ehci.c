@@ -543,7 +543,7 @@ static int wait_done(ehci_endpoint *ep, uint32_t last, uint32_t timeout)
     }
 }
 
-static int control(usb_device *d, const usb_setup *setup, void *data)
+static int control(usb_device *d, const usb_setup *setup, void *data, uint32_t timeout)
 {
     ehci_endpoint *ep     = endpoint_of(d, 0);
     uint16_t       length = setup->length;
@@ -567,7 +567,7 @@ static int control(usb_device *d, const usb_setup *setup, void *data)
     td_fill(ep, status, LINK_END, LINK_END, TOKEN_TOGGLE | TOKEN_IOC | (length && in ? TOKEN_OUT : TOKEN_IN), 0, 0);
     submit(ep, td_physical(ep, TD_SETUP));
 
-    int result = wait_done(ep, status, 2000);
+    int result = wait_done(ep, status, timeout);
 
     if(result < 0)
     {
@@ -633,7 +633,7 @@ static bool clear_halt(usb_device *d, uint8_t address)
     {
         usb_setup setup = {USB_TYPE_ENDPOINT, USB_REQUEST_CLEAR_FEATURE, 0, address, 0};
 
-        control(d, &setup, NULL);
+        control(d, &setup, NULL, USB_CONTROL_TIMEOUT);
     }
 
     return true;
@@ -780,7 +780,7 @@ static bool add_device(usb_device *d)
 
     usb_setup setup = {0, USB_REQUEST_SET_ADDRESS, address, 0, 0};
 
-    if(!ep0 || control(d, &setup, NULL) < 0)
+    if(!ep0 || control(d, &setup, NULL, USB_CONTROL_TIMEOUT) < 0)
     {
         klog("ehci", "%s: set address failed", d->name);
         remove_device(d);

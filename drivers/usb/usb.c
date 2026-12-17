@@ -29,13 +29,17 @@
 #include "dev/timer.h"
 #include "mm/kheap.h"
 
-int usb_control(usb_device *d, uint8_t request_type, uint8_t request, uint16_t value, uint16_t index, void *data,
-                uint16_t length)
+int usb_control_timeout(usb_device *d, uint8_t request_type, uint8_t request, uint16_t value, uint16_t index,
+                        void *data, uint16_t length, uint32_t timeout)
 {
     usb_setup setup = {request_type, request, value, index, length};
 
-    return d->gone ? -1 : d->host->ops->control(d, &setup, data);
+    return d->gone ? -1 : d->host->ops->control(d, &setup, data, timeout);
 }
+
+int usb_control(usb_device *d, uint8_t request_type, uint8_t request, uint16_t value, uint16_t index, void *data,
+                uint16_t length)
+{ return usb_control_timeout(d, request_type, request, value, index, data, length, USB_CONTROL_TIMEOUT); }
 
 bool usb_configure_endpoint(usb_device *d, const usb_endpoint *endpoint)
 { return !d->gone && d->host->ops->configure_endpoint(d, endpoint); }
