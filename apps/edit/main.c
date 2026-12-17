@@ -565,11 +565,13 @@ static void load_settings(editor *e)
         else if(!dos64_stricmp(line, "Highlight"))
             e->highlight = dos64_stricmp(value, "No") != 0;
         else if(!dos64_stricmp(line, "NewLineEnding"))
-            e->new_eol = !dos64_stricmp(value, "LF") ? ED_EOL_LF : !dos64_stricmp(value, "CR") ? ED_EOL_CR : ED_EOL_CRLF;
+            e->new_eol = !dos64_stricmp(value, "LF")   ? ED_EOL_LF
+                         : !dos64_stricmp(value, "CR") ? ED_EOL_CR
+                                                       : ED_EOL_CRLF;
         else if(!dos64_stricmp(line, "NewEncoding"))
             e->new_encoding = !dos64_stricmp(value, "UTF-8")       ? ED_ENCODING_UTF8
                               : !dos64_stricmp(value, "UTF-8-BOM") ? ED_ENCODING_UTF8_BOM
-                                                                : ED_ENCODING_CODEPAGE;
+                                                                   : ED_ENCODING_CODEPAGE;
         else if(!e->mono)
             for(int i = 0; i < COLOUR_COUNT; i++)
                 if(!dos64_stricmp(line, colour_keys[i])) e->colours[i] = (uint8_t)strtoul(value, NULL, 16);
