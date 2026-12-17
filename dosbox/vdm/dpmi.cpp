@@ -22,11 +22,15 @@
  *
  * A DOS extender starts in real mode, in the emulated CPU, finds the host through INT 2Fh AX=1687h and calls its entry
  * point to switch to protected mode. From there the client runs natively: the kernel runs it in compatibility mode with
- * the LDT kept here (DOS64_SYS_DPMI_RUN), and everything it raises comes back to the loop in enter(). Software
- * interrupts go to the client's own handlers, to INT 31h's services, or to real mode, which is DOSBox's emulated CPU:
- * the guest RAM is at linear address 0 (D098), so both see the same memory at the same addresses. The client runs in
- * time slices, between which the emulated machine runs its timers and interrupts. The interrupt flag is virtual, as
- * CLI and STI are trapped.
+ * the LDT kept here (DOS64_SYS_DPMI_RUN), and everything it raises comes back to the loop in run(). Software interrupts
+ * go to the client's own handlers natively, through a frame on its stack, or to the host's defaults: INT 31h's
+ * services, or real mode, which is DOSBox's emulated CPU. The guest RAM is at linear address 0 (D098), so both see the
+ * same memory at the same addresses; the extended memory a client allocates is DOS64 memory shown from 1 GiB up.
+ *
+ * The host's code is a page of HLT instructions at the top of the first 4 GiB: a client that calls or jumps to one,
+ * the default handler of an interrupt or a return address the host gave it, raises a general protection fault there
+ * that tells the host which. The client runs in time slices, between which the emulated machine runs its timers and
+ * interrupts. The interrupt flag is virtual, as CLI and STI are trapped.
  *
  * One client at a time: DOS programs run one at a time in the VDM, and so do DPMI clients.
  */
@@ -38,6 +42,7 @@
 #include "cpu/registers.h"
 #include "dos/dos.h"
 #include "dos/dos_system.h"
+#include "dosbox.h"
 #include "hardware/memory.h"
 #include "hardware/port.h"
 
@@ -47,7 +52,10 @@
 #include <array>
 #include <bitset>
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
+#include <map>
+#include <vector>
 
 namespace
 {
@@ -57,10 +65,27 @@ constexpr uint16_t reflection_stack = 0x1000;  // Its top, in the private area.
 constexpr uint32_t slice_ms         = 20;
 constexpr uint32_t arithmetic_flags = FLAG_CF | FLAG_PF | FLAG_AF | FLAG_ZF | FLAG_SF | FLAG_OF | FLAG_DF;
 
+// The host's page: HLTs, then the stack exception handlers run on.
+constexpr uint32_t host_linear         = 0xFFFFF000;
+constexpr uint32_t stub_exception_done = 0x100;  ///< Where an exception handler returns.
+constexpr uint32_t stub_exception      = 0x101;  ///< The default exception handler.
+constexpr uint32_t stub_state          = 0x102;  ///< INT 31h AX=0305h's save and restore routine: a far return.
+constexpr uint32_t stub_raw_switch     = 0x103;  ///< INT 31h AX=0306h's switch to real mode.
+constexpr uint32_t exception_stack     = 0x1000;
+
+constexpr uint32_t memory_linear = 0x40000000;  ///< Where the extended memory clients allocate is shown, upwards.
+
+constexpr unsigned vector_breakpoint = 3;
 constexpr unsigned vector_gp         = 13;
+
+// INT 31h's errors.
 constexpr uint16_t error_unsupported = 0x8001;
-constexpr uint16_t error_descriptor  = 0x8022;  // Invalid selector.
+constexpr uint16_t error_memory      = 0x8013;  // Physical memory unavailable.
+constexpr uint16_t error_value       = 0x8021;  // Invalid value.
+constexpr uint16_t error_selector    = 0x8022;  // Invalid selector.
+constexpr uint16_t error_handle      = 0x8023;  // Invalid handle.
 constexpr uint16_t error_unavailable = 0x8011;  // Descriptor unavailable.
+constexpr uint16_t error_breakpoints = 0x8016;  // Too many breakpoints.
 
 struct FarPointer
 {
@@ -68,23 +93,62 @@ struct FarPointer
     uint32_t offset   = 0;
 };
 
+/** A block of extended memory: DOS64 memory, shown at its linear address. */
+struct Block
+{
+    void    *memory = nullptr;
+    uint32_t linear = 0, size = 0;
+};
+
+/** A block of DOS memory: its segment, and the selectors that cover it. */
+struct DosBlock
+{ uint16_t segment = 0, selectors = 0; };
+
 struct Client
 {
     bool                                   active = false, big = false, ending = false, vif = true;
     uint8_t                                exit_code = 0;
     dos64_dpmi_context                     context{};
     uint16_t                               private_segment = 0, real_ss = 0, real_sp = 0;
+    uint16_t                               host_cs = 0, host_ss = 0;
+    void                                  *host_page = nullptr;
     std::array<uint64_t, DPMI_LDT_ENTRIES> ldt{};
     std::bitset<DPMI_LDT_ENTRIES>          used{};
-    std::array<FarPointer, 256>            vectors{};  ///< INT 31h AX=0205h's handlers; selector 0 for none.
+    std::array<FarPointer, 256>            vectors{};            ///< Protected-mode interrupt handlers.
+    std::array<FarPointer, 32>             exceptions{};         ///< Exception handlers.
+    std::map<uint16_t, uint16_t>           segment_selectors{};  ///< INT 31h AX=0002h's, which stay.
+    std::map<uint16_t, DosBlock>           dos_blocks{};         ///< By first selector.
+    std::vector<Block>                     blocks{};             ///< Handles are indexes + 1.
+    uint32_t                               next_linear = memory_linear;
 };
 
 Client            client;
-callback_number_t entry_callback = 0;
+callback_number_t entry_callback = 0, retf_callback = 0, raw_callback = 0;
+bool              raw_arrived = false;
 
 // ----- Memory and descriptors
 
 uint8_t *linear(uint32_t address) { return reinterpret_cast<uint8_t *>(static_cast<uintptr_t>(address)); }
+
+uint16_t read16(uint32_t address)
+{
+    uint16_t value;
+
+    std::memcpy(&value, linear(address), sizeof(value));
+    return value;
+}
+
+uint32_t read32(uint32_t address)
+{
+    uint32_t value;
+
+    std::memcpy(&value, linear(address), sizeof(value));
+    return value;
+}
+
+void write16(uint32_t address, uint16_t value) { std::memcpy(linear(address), &value, sizeof(value)); }
+
+void write32(uint32_t address, uint32_t value) { std::memcpy(linear(address), &value, sizeof(value)); }
 
 uint64_t descriptor_of(uint16_t selector) { return client.ldt[selector >> 3]; }
 
@@ -98,10 +162,13 @@ bool set_descriptor(unsigned index, uint64_t descriptor)
     return true;
 }
 
-/** Allocates @p count consecutive LDT entries, set to 16-bit data of base 0 and limit 0. Returns the first selector. */
-uint16_t allocate_selectors(unsigned count)
+bool selector_valid(uint16_t selector)
+{ return (selector & 7) == 7 && (selector >> 3) < DPMI_LDT_ENTRIES && client.used[selector >> 3]; }
+
+/** Allocates @p count consecutive LDT entries from @p first on, as data of base 0 and limit 0. Returns the first. */
+uint16_t allocate_selectors(unsigned count, unsigned first = 16)
 {
-    for(unsigned first = 1; count && first + count <= DPMI_LDT_ENTRIES; first++)
+    for(; count && first + count <= DPMI_LDT_ENTRIES; first++)
     {
         unsigned n = 0;
 
@@ -116,7 +183,7 @@ uint16_t allocate_selectors(unsigned count)
         for(unsigned i = 0; i < count; i++)
         {
             client.used[first + i] = true;
-            set_descriptor(first + i, dpmi_descriptor_make(0, 0, false, false));
+            set_descriptor(first + i, dpmi_descriptor_make(0, 0, false, client.big));
         }
 
         return static_cast<uint16_t>(first << 3 | 7);
@@ -125,16 +192,13 @@ uint16_t allocate_selectors(unsigned count)
     return 0;
 }
 
-bool selector_valid(uint16_t selector)
-{ return (selector & 7) == 7 && (selector >> 3) < DPMI_LDT_ENTRIES && client.used[selector >> 3]; }
-
 void free_selector(uint16_t selector)
 {
     client.used[selector >> 3] = false;
     set_descriptor(selector >> 3, 0);
 }
 
-/** A 64 KiB selector for real-mode segment @p segment, code or data, 16-bit. */
+/** A 64 KiB 16-bit selector for real-mode segment @p segment, code or data. */
 uint16_t segment_selector(uint16_t segment, bool code)
 {
     const uint16_t selector = allocate_selectors(1);
@@ -154,10 +218,35 @@ uint16_t real_segment_of(uint16_t selector)
     return base < 0x100000 && !(base & 0xF) ? static_cast<uint16_t>(base >> 4) : 0;
 }
 
-// ----- The client's stack and registers
+// ----- The client's registers and stack
 
-uint32_t stack_pointer()
-{ return dpmi_descriptor_32bit(descriptor_of(client.context.ss)) ? client.context.esp : client.context.esp & 0xFFFF; }
+/** An offset register as the client's size of addresses uses it. */
+uint32_t offset_register(uint32_t value) { return client.big ? value : value & 0xFFFF; }
+
+uint16_t ax() { return static_cast<uint16_t>(client.context.eax); }
+
+uint16_t bx() { return static_cast<uint16_t>(client.context.ebx); }
+
+uint16_t cx() { return static_cast<uint16_t>(client.context.ecx); }
+
+uint16_t dx() { return static_cast<uint16_t>(client.context.edx); }
+
+uint16_t si() { return static_cast<uint16_t>(client.context.esi); }
+
+uint16_t di() { return static_cast<uint16_t>(client.context.edi); }
+
+uint8_t bl() { return static_cast<uint8_t>(client.context.ebx); }
+
+void set16(uint32_t &reg, uint32_t value) { reg = (reg & 0xFFFF0000) | (value & 0xFFFF); }
+
+/** Puts a 32-bit value in a register pair, as INT 31h gives them: @p high gets the high word, @p low the low one. */
+void set_pair(uint32_t &high, uint32_t &low, uint32_t value)
+{
+    set16(high, value >> 16);
+    set16(low, value);
+}
+
+uint32_t pair(uint32_t high, uint32_t low) { return (high & 0xFFFF) << 16 | (low & 0xFFFF); }
 
 void set_carry(bool carry)
 {
@@ -170,18 +259,93 @@ void set_carry(bool carry)
 /** Fails an INT 31h function with @p error in AX. */
 void fail(uint16_t error)
 {
-    client.context.eax = (client.context.eax & 0xFFFF0000) | error;
+    set16(client.context.eax, error);
     set_carry(true);
 }
 
+bool stack_big() { return dpmi_descriptor_32bit(descriptor_of(client.context.ss)); }
+
+uint32_t stack_top()
+{ return base_of(client.context.ss) + (stack_big() ? client.context.esp : client.context.esp & 0xFFFF); }
+
+/** Pushes a frame word or doubleword, as the client's size has them. */
+void push(uint32_t value)
+{
+    dos64_dpmi_context &c    = client.context;
+    const unsigned      size = client.big ? 4 : 2;
+
+    if(stack_big())
+        c.esp -= size;
+    else
+        c.esp = (c.esp & 0xFFFF0000) | ((c.esp - size) & 0xFFFF);
+
+    if(client.big)
+        write32(stack_top(), value);
+    else
+        write16(stack_top(), static_cast<uint16_t>(value));
+}
+
+uint32_t pop()
+{
+    dos64_dpmi_context &c     = client.context;
+    const unsigned      size  = client.big ? 4 : 2;
+    const uint32_t      value = client.big ? read32(stack_top()) : read16(stack_top());
+
+    if(stack_big())
+        c.esp += size;
+    else
+        c.esp = (c.esp & 0xFFFF0000) | ((c.esp + size) & 0xFFFF);
+
+    return value;
+}
+
+/** Sends the client to @p handler as an interrupt would: its flags, CS and EIP on its stack. */
+void interrupt_to(const FarPointer &handler)
+{
+    dos64_dpmi_context &c = client.context;
+
+    push(c.eflags);
+    push(c.cs);
+    push(c.eip);
+    c.cs  = handler.selector;
+    c.eip = handler.offset;
+    c.eflags &= ~FLAG_TF;
+}
+
+/** Returns as IRET does, keeping the arithmetic flags a default handler set. */
+void interrupt_return()
+{
+    dos64_dpmi_context &c = client.context;
+
+    c.eip                = pop();
+    c.cs                 = static_cast<uint16_t>(pop());
+    const uint32_t flags = pop();
+
+    c.eflags = (flags & ~arithmetic_flags) | (c.eflags & arithmetic_flags);
+}
+
+bool is_default(const FarPointer &handler) { return handler.selector == client.host_cs; }
+
 // ----- Real mode
+
+/** The emulated CPU's state, kept while the host borrows it. */
+struct SavedCpu
+{
+    CPU_Regs regs = cpu_regs;
+    Segments segs = Segs;
+
+    ~SavedCpu()
+    {
+        cpu_regs = regs;
+        Segs     = segs;
+    }
+};
 
 /** Runs real-mode interrupt @p vector in the emulated CPU with the client's registers, as DPMI reflects one. */
 void reflect(uint8_t vector)
 {
-    const CPU_Regs      saved_regs = cpu_regs;
-    const Segments      saved_segs = Segs;
-    dos64_dpmi_context &c          = client.context;
+    SavedCpu            saved;
+    dos64_dpmi_context &c = client.context;
 
     reg_eax = c.eax;
     reg_ebx = c.ebx;
@@ -209,44 +373,569 @@ void reflect(uint8_t vector)
     c.edi    = reg_edi;
     c.ebp    = reg_ebp;
     c.eflags = (c.eflags & ~arithmetic_flags) | (reg_flags & arithmetic_flags);
-
-    cpu_regs = saved_regs;
-    Segs     = saved_segs;
 }
 
 /** Lets the emulated machine run its timers and interrupts, between the client's time slices. */
 void idle()
 {
-    const CPU_Regs saved_regs = cpu_regs;
-    const Segments saved_segs = Segs;
+    SavedCpu saved;
 
     SegSet16(ss, client.private_segment);
     reg_esp = reflection_stack;
 
     // The shutdown request, if any, is seen once the client is gone.
     (void)CALLBACK_Idle();
+}
 
-    cpu_regs = saved_regs;
-    Segs     = saved_segs;
+/** INT 31h AX=0300h, 0301h and 0302h: real-mode code run with the registers of the structure at ES:(E)DI. */
+void translate(uint16_t function)
+{
+    dos64_dpmi_context &c      = client.context;
+    const uint32_t      call   = base_of(c.es) + offset_register(c.edi);
+    const uint16_t      copies = cx();
+    SavedCpu            saved;
+
+    reg_edi = read32(call + 0);
+    reg_esi = read32(call + 4);
+    reg_ebp = read32(call + 8);
+    reg_ebx = read32(call + 16);
+    reg_edx = read32(call + 20);
+    reg_ecx = read32(call + 24);
+    reg_eax = read32(call + 28);
+    SegSet16(es, read16(call + 34));
+    SegSet16(ds, read16(call + 36));
+    SegSet16(fs, read16(call + 38));
+    SegSet16(gs, read16(call + 40));
+
+    const uint16_t ss_value = read16(call + 48), sp_value = read16(call + 46);
+
+    if(ss_value || sp_value)
+    {
+        SegSet16(ss, ss_value);
+        reg_esp = sp_value;
+    }
+    else
+    {
+        SegSet16(ss, client.private_segment);
+        reg_esp = reflection_stack;
+    }
+
+    // The words the client asks for, from its stack to the real-mode one.
+    reg_sp = static_cast<uint16_t>(reg_sp - copies * 2);
+
+    for(unsigned i = 0; i < copies; i++)
+        real_writew(SegValue(ss), static_cast<uint16_t>(reg_sp + i * 2), read16(stack_top() + i * 2));
+
+    reg_flags = (reg_flags & ~arithmetic_flags) | (read16(call + 32) & arithmetic_flags) | FLAG_IF;
+
+    if(function == 0x0300)
+        CALLBACK_RunRealInt(bl());
+    else
+    {
+        if(function == 0x0302)
+        {
+            reg_sp = static_cast<uint16_t>(reg_sp - 2);
+            real_writew(SegValue(ss), reg_sp, static_cast<uint16_t>(reg_flags));
+        }
+
+        CALLBACK_RunRealFar(read16(call + 44), read16(call + 42));
+    }
+
+    FillFlags();
+    write32(call + 0, reg_edi);
+    write32(call + 4, reg_esi);
+    write32(call + 8, reg_ebp);
+    write32(call + 16, reg_ebx);
+    write32(call + 20, reg_edx);
+    write32(call + 24, reg_ecx);
+    write32(call + 28, reg_eax);
+    write16(call + 32, static_cast<uint16_t>(reg_flags));
+    write16(call + 34, SegValue(es));
+    write16(call + 36, SegValue(ds));
+    write16(call + 38, SegValue(fs));
+    write16(call + 40, SegValue(gs));
+}
+
+// ----- INT 31h: descriptors
+
+void descriptor_functions(uint16_t function)
+{
+    dos64_dpmi_context &c        = client.context;
+    const uint16_t      selector = bx();
+
+    // The functions that take a selector need one of the client's.
+    if(function != 0x0000 && function != 0x0002 && function != 0x0003 && function != 0x000D &&
+       !selector_valid(selector))
+    {
+        fail(error_selector);
+        return;
+    }
+
+    uint64_t descriptor = selector_valid(selector) ? descriptor_of(selector) : 0;
+
+    switch(function)
+    {
+        case 0x0000:  // Allocate CX descriptors.
+        {
+            const uint16_t first = cx() ? allocate_selectors(cx()) : 0;
+
+            if(!first)
+                fail(error_unavailable);
+            else
+                set16(c.eax, first);
+            break;
+        }
+        case 0x0001:  // Free descriptor BX.
+            free_selector(selector);
+            break;
+        case 0x0002:  // Segment to descriptor.
+        {
+            auto found = client.segment_selectors.find(selector);
+
+            if(found == client.segment_selectors.end())
+            {
+                const uint16_t made = segment_selector(selector, false);
+
+                if(!made)
+                {
+                    fail(error_unavailable);
+                    break;
+                }
+
+                found = client.segment_selectors.emplace(selector, made).first;
+            }
+
+            set16(c.eax, found->second);
+            break;
+        }
+        case 0x0003:  // Selector increment.
+            set16(c.eax, 8);
+            break;
+        case 0x0006:  // Get base.
+            set_pair(c.ecx, c.edx, dpmi_descriptor_base(descriptor));
+            break;
+        case 0x0007:  // Set base.
+        case 0x0008:  // Set limit.
+        {
+            uint32_t base  = dpmi_descriptor_base(descriptor);
+            uint32_t limit = dpmi_descriptor_limit(descriptor);
+            uint8_t  flags = static_cast<uint8_t>(descriptor >> 52) & 0xF;
+
+            if(function == 0x0007)
+                base = pair(c.ecx, c.edx);
+            else
+            {
+                limit = pair(c.ecx, c.edx);
+
+                // Above 1 MiB a limit counts pages, which must be whole.
+                if(limit > 0xFFFFF && (limit & 0xFFF) != 0xFFF)
+                {
+                    fail(error_value);
+                    break;
+                }
+
+                flags = static_cast<uint8_t>(limit > 0xFFFFF ? flags | 0x8 : flags & ~0x8);
+            }
+
+            const uint32_t stored = flags & 0x8 ? limit >> 12 : limit;
+            const uint64_t made   = (descriptor & 0x0000FF0000000000ULL) | (stored & 0xFFFF) |
+                                    static_cast<uint64_t>(base & 0xFFFFFF) << 16 |
+                                    static_cast<uint64_t>((stored >> 16) & 0xF) << 48 |
+                                    static_cast<uint64_t>(flags) << 52 | static_cast<uint64_t>(base >> 24) << 56;
+
+            if(!set_descriptor(selector >> 3, made)) fail(error_value);
+            break;
+        }
+        case 0x0009:  // Set access rights: CL the access byte, CH's high nibble G, D/B and AVL.
+        {
+            const uint64_t made = (descriptor & ~0x00F0FF0000000000ULL) | static_cast<uint64_t>(c.ecx & 0xFF) << 40 |
+                                  static_cast<uint64_t>((c.ecx >> 12) & 0xF) << 52;
+
+            if(!set_descriptor(selector >> 3, made)) fail(error_value);
+            break;
+        }
+        case 0x000A:  // Create a data alias of a code descriptor.
+        {
+            const uint16_t alias = allocate_selectors(1);
+
+            if(!alias)
+            {
+                fail(error_unavailable);
+                break;
+            }
+
+            // Writable data, accessed: type 3.
+            set_descriptor(alias >> 3, (descriptor & ~0x00000F0000000000ULL) | 0x0000030000000000ULL);
+            set16(c.eax, alias);
+            break;
+        }
+        case 0x000B:  // Get descriptor into ES:(E)DI.
+        {
+            const uint32_t to = base_of(c.es) + offset_register(c.edi);
+
+            std::memcpy(linear(to), &descriptor, sizeof(descriptor));
+            break;
+        }
+        case 0x000C:  // Set descriptor from ES:(E)DI.
+        {
+            uint64_t from;
+
+            std::memcpy(&from, linear(base_of(c.es) + offset_register(c.edi)), sizeof(from));
+
+            if(!set_descriptor(selector >> 3, from)) fail(error_value);
+            break;
+        }
+        case 0x000D:  // Allocate a specific descriptor of the first 16.
+        {
+            const unsigned index = selector >> 3;
+
+            if(index >= 16 || client.used[index] || !allocate_selectors(1, index)) fail(error_unavailable);
+            break;
+        }
+        default:
+            fail(error_unsupported);
+            break;
+    }
+}
+
+// ----- INT 31h: DOS memory
+
+/** Sets the limits of the selectors that cover @p paragraphs paragraphs of a DOS block from @p first on. */
+void cover(uint16_t first, uint16_t segment, uint32_t paragraphs, uint16_t count)
+{
+    const uint32_t bytes = paragraphs * 16;
+
+    for(uint16_t i = 0; i < count; i++)
+    {
+        const uint32_t offset = i * 0x10000u;
+        const uint32_t left   = bytes > offset ? bytes - offset : 1;
+        const uint32_t limit  = (left > 0x10000 ? 0x10000 : left) - 1;
+
+        set_descriptor((first >> 3) + i, dpmi_descriptor_make(segment * 16u + offset, limit, false, false));
+    }
+}
+
+void dos_memory_functions(uint16_t function)
+{
+    dos64_dpmi_context &c = client.context;
+
+    switch(function)
+    {
+        case 0x0100:  // Allocate BX paragraphs: AX the segment, DX the selector.
+        {
+            uint16_t       segment = 0, blocks = bx();
+            const uint16_t count = static_cast<uint16_t>((bx() + 0xFFFu) / 0x1000);
+
+            if(!DOS_AllocateMemory(&segment, &blocks))
+            {
+                set16(c.ebx, blocks);
+                fail(8);  // Insufficient memory, with the largest block in BX.
+                break;
+            }
+
+            const uint16_t first = allocate_selectors(count ? count : 1);
+
+            if(!first)
+            {
+                DOS_FreeMemory(segment);
+                fail(error_unavailable);
+                break;
+            }
+
+            cover(first, segment, bx(), count ? count : 1);
+            client.dos_blocks[first] = DosBlock{segment, static_cast<uint16_t>(count ? count : 1)};
+            set16(c.eax, segment);
+            set16(c.edx, first);
+            break;
+        }
+        case 0x0101:  // Free the block of selector DX.
+        case 0x0102:  // Resize it to BX paragraphs.
+        {
+            const auto found = client.dos_blocks.find(dx());
+
+            if(found == client.dos_blocks.end())
+            {
+                fail(error_selector);
+                break;
+            }
+
+            DosBlock &block = found->second;
+
+            if(function == 0x0101)
+            {
+                DOS_FreeMemory(block.segment);
+
+                for(uint16_t i = 0; i < block.selectors; i++) free_selector(static_cast<uint16_t>(dx() + i * 8));
+
+                client.dos_blocks.erase(found);
+                break;
+            }
+
+            uint16_t blocks = bx();
+
+            // More paragraphs than its selectors cover cannot be given.
+            if((bx() + 0xFFFu) / 0x1000 > block.selectors || !DOS_ResizeMemory(block.segment, &blocks))
+            {
+                set16(c.ebx, blocks);
+                fail(8);
+                break;
+            }
+
+            cover(dx(), block.segment, bx(), block.selectors);
+            break;
+        }
+        default:
+            fail(error_unsupported);
+            break;
+    }
+}
+
+// ----- INT 31h: extended memory
+
+uint32_t page_round(uint32_t bytes) { return (bytes + 0xFFF) & ~0xFFFu; }
+
+/** Allocates @p size bytes shown at a new linear address. Returns the block's handle, or 0. */
+uint32_t allocate_block(uint32_t size)
+{
+    const uint32_t bytes = page_round(size ? size : 1);
+
+    if(bytes > host_linear - client.next_linear) return 0;
+
+    void *memory = dos64_allocate(bytes, DOS64_MEMORY_ZERO);
+
+    if(DOS64_FAILED(memory)) return 0;
+
+    if(dos64_map_low(memory, client.next_linear) < 0)
+    {
+        dos64_free(memory);
+        return 0;
+    }
+
+    client.blocks.push_back(Block{memory, client.next_linear, bytes});
+    client.next_linear += bytes;
+    return static_cast<uint32_t>(client.blocks.size());
+}
+
+Block *block_of(uint32_t handle)
+{
+    if(!handle || handle > client.blocks.size() || !client.blocks[handle - 1].memory) return nullptr;
+
+    return &client.blocks[handle - 1];
+}
+
+void free_block(Block &block)
+{
+    dos64_free(block.memory);
+    block = Block{};
+}
+
+void memory_functions(uint16_t function)
+{
+    dos64_dpmi_context &c = client.context;
+
+    switch(function)
+    {
+        case 0x0500:  // Free memory information at ES:(E)DI.
+        {
+            const uint32_t to    = base_of(c.es) + offset_register(c.edi);
+            const int64_t  free  = dos64_query(nullptr);
+            const uint32_t bytes = free > 0 && free < 0x80000000 ? static_cast<uint32_t>(free) : 0x7FFFF000;
+            const uint32_t pages = bytes / 4096;
+
+            std::memset(linear(to), 0xFF, 48);
+            write32(to + 0x00, bytes);
+            write32(to + 0x04, pages);
+            write32(to + 0x08, pages);
+            write32(to + 0x0C, (host_linear - client.next_linear) / 4096);
+            write32(to + 0x10, pages);
+            write32(to + 0x14, pages);
+            write32(to + 0x18, pages);
+            write32(to + 0x1C, (host_linear - client.next_linear) / 4096);
+            write32(to + 0x20, 0);
+            break;
+        }
+        case 0x0501:  // Allocate BX:CX bytes: BX:CX the linear address, SI:DI the handle.
+        {
+            const uint32_t handle = allocate_block(pair(c.ebx, c.ecx));
+
+            if(!handle)
+            {
+                fail(error_memory);
+                break;
+            }
+
+            set_pair(c.ebx, c.ecx, client.blocks[handle - 1].linear);
+            set_pair(c.esi, c.edi, handle);
+            break;
+        }
+        case 0x0502:  // Free the block of handle SI:DI.
+        {
+            Block *block = block_of(pair(c.esi, c.edi));
+
+            if(!block)
+                fail(error_handle);
+            else
+                free_block(*block);
+            break;
+        }
+        case 0x0503:  // Resize it to BX:CX bytes: it may move; BX:CX and SI:DI as for 0501h.
+        {
+            Block *block = block_of(pair(c.esi, c.edi));
+
+            if(!block)
+            {
+                fail(error_handle);
+                break;
+            }
+
+            const uint32_t old_size = block->size, old_linear = block->linear;
+            void          *old    = block->memory;
+            const uint32_t handle = allocate_block(pair(c.ebx, c.ecx));
+
+            if(!handle)
+            {
+                fail(error_memory);
+                break;
+            }
+
+            Block &moved = client.blocks[handle - 1];
+
+            std::memcpy(linear(moved.linear), linear(old_linear), old_size < moved.size ? old_size : moved.size);
+            dos64_free(old);
+            client.blocks[pair(c.esi, c.edi) - 1] = Block{};
+            set_pair(c.ebx, c.ecx, moved.linear);
+            set_pair(c.esi, c.edi, handle);
+            break;
+        }
+        default:
+            fail(error_unsupported);
+            break;
+    }
 }
 
 // ----- INT 31h
 
+void raw_to_real();
+
 void int31()
 {
-    dos64_dpmi_context &c = client.context;
+    dos64_dpmi_context &c        = client.context;
+    const uint16_t      function = ax();
 
     set_carry(false);
 
-    switch(c.eax & 0xFFFF)
+    if(function <= 0x000D)
     {
-        case 0x0400:  // Get version.
-            c.eax = (c.eax & 0xFFFF0000) | version;
-            c.ebx = (c.ebx & 0xFFFF0000) | 0x0005;  // A 32-bit host; virtual memory and V86 reflection are not.
-            c.ecx = (c.ecx & 0xFFFFFF00) | 0x04;    // A 486 at least.
-            c.edx = (c.edx & 0xFFFF0000) | 0x0870;  // The PICs' bases: 08h and 70h.
-            break;
+        descriptor_functions(function);
+        return;
+    }
 
+    if(function >= 0x0100 && function <= 0x0102)
+    {
+        dos_memory_functions(function);
+        return;
+    }
+
+    if(function >= 0x0500 && function <= 0x0503)
+    {
+        memory_functions(function);
+        return;
+    }
+
+    switch(function)
+    {
+        case 0x0200:  // Get the real-mode vector BL: CX:DX.
+            set16(c.ecx, mem_readw(bl() * 4u + 2));
+            set16(c.edx, mem_readw(bl() * 4u));
+            break;
+        case 0x0201:  // Set it.
+            mem_writew(bl() * 4u, dx());
+            mem_writew(bl() * 4u + 2, cx());
+            break;
+        case 0x0202:  // Get the exception handler BL: CX:(E)DX.
+        case 0x0204:  // Get the protected-mode interrupt handler BL.
+        {
+            if(function == 0x0202 && bl() >= 32)
+            {
+                fail(error_value);
+                break;
+            }
+
+            const FarPointer &handler = function == 0x0202 ? client.exceptions[bl()] : client.vectors[bl()];
+
+            set16(c.ecx, handler.selector);
+            c.edx = client.big ? handler.offset : (c.edx & 0xFFFF0000) | (handler.offset & 0xFFFF);
+            break;
+        }
+        case 0x0203:  // Set the exception handler BL to CX:(E)DX.
+        case 0x0205:  // Set the protected-mode interrupt handler BL.
+        {
+            if((function == 0x0203 && bl() >= 32) || (!selector_valid(cx()) && cx() != client.host_cs))
+            {
+                fail(function == 0x0203 && bl() >= 32 ? error_value : error_selector);
+                break;
+            }
+
+            FarPointer &handler = function == 0x0203 ? client.exceptions[bl()] : client.vectors[bl()];
+
+            handler = FarPointer{cx(), offset_register(c.edx)};
+            break;
+        }
+        case 0x0300:  // Simulate a real-mode interrupt.
+        case 0x0301:  // Call a real-mode procedure that returns with RETF.
+        case 0x0302:  // Or with IRET.
+            translate(function);
+            break;
+        case 0x0305:  // State save and restore: nothing to keep.
+            set16(c.eax, 0);
+            set16(c.ebx, RealSegment(CALLBACK_RealPointer(retf_callback)));
+            set16(c.ecx, RealOffset(CALLBACK_RealPointer(retf_callback)));
+            set16(c.esi, client.host_cs);
+            c.edi = client.big ? stub_state : (c.edi & 0xFFFF0000) | stub_state;
+            break;
+        case 0x0306:  // Raw mode switch addresses.
+            set16(c.ebx, RealSegment(CALLBACK_RealPointer(raw_callback)));
+            set16(c.ecx, RealOffset(CALLBACK_RealPointer(raw_callback)));
+            set16(c.esi, client.host_cs);
+            c.edi = client.big ? stub_raw_switch : (c.edi & 0xFFFF0000) | stub_raw_switch;
+            break;
+        case 0x0400:  // Get version.
+            set16(c.eax, version);
+            set16(c.ebx, 0x0005);                 // A 32-bit host; reflection in real mode, not V86; no virtual memory.
+            c.ecx = (c.ecx & 0xFFFFFF00) | 0x04;  // A 486 at least.
+            set16(c.edx, 0x0870);                 // The PICs' bases: 08h and 70h.
+            break;
+        case 0x0600:  // Lock and unlock: all memory stays in.
+        case 0x0601:
+        case 0x0602:
+        case 0x0603:
+        case 0x0702:  // Paging candidates and discards: nothing is paged.
+        case 0x0703:
+            break;
+        case 0x0604:  // Page size.
+            set_pair(c.ebx, c.ecx, 4096);
+            break;
+        case 0x0800:  // Physical address mapping: the first megabyte is where it is.
+        {
+            const uint32_t physical = pair(c.ebx, c.ecx), size = pair(c.esi, c.edi);
+
+            if(physical >= 0x100000 || size > 0x100000 - physical) fail(error_value);
+            break;
+        }
+        case 0x0900:  // Disable virtual interrupts: AL the old state.
+        case 0x0901:  // Enable them.
+        case 0x0902:  // Get their state.
+        {
+            const bool old = client.vif;
+
+            if(function != 0x0902) client.vif = function == 0x0901;
+
+            c.eax = (c.eax & 0xFFFFFF00) | (old ? 1 : 0);
+            break;
+        }
+        case 0x0B00:  // Debug watchpoints: none.
+            fail(error_breakpoints);
+            break;
         default:
             fail(error_unsupported);
             break;
@@ -261,27 +950,29 @@ void terminate(uint8_t code)
     client.exit_code = code;
 }
 
+/** What the host does for a software interrupt the client did not handle itself. */
+void default_interrupt(uint8_t vector)
+{
+    const uint8_t function = static_cast<uint8_t>(client.context.eax >> 8);
+
+    if(vector == 0x31)
+        int31();
+    else if((vector == 0x21 && (function == 0x4C || function == 0x00)) || vector == 0x20)
+        terminate(vector == 0x21 && function == 0x4C ? static_cast<uint8_t>(client.context.eax) : 0);
+    else
+        reflect(vector);
+}
+
 /** A software interrupt: INT n at CS:EIP raised a general protection fault for its gate. */
 void software_interrupt(uint8_t vector)
 {
-    dos64_dpmi_context &c = client.context;
+    client.context.eip += 2;
 
-    c.eip += 2;
-
-    if(vector == 0x31)
-    {
-        int31();
-        return;
-    }
-
-    if((vector == 0x21 && ((c.eax >> 8) & 0xFF) == 0x4C) || (vector == 0x21 && ((c.eax >> 8) & 0xFF) == 0x00) ||
-       vector == 0x20)
-    {
-        terminate(vector == 0x21 && ((c.eax >> 8) & 0xFF) == 0x4C ? static_cast<uint8_t>(c.eax) : 0);
-        return;
-    }
-
-    reflect(vector);
+    // INT 31h is always the host's.
+    if(vector == 0x31 || is_default(client.vectors[vector]))
+        default_interrupt(vector);
+    else
+        interrupt_to(client.vectors[vector]);
 }
 
 /** A general protection fault without an interrupt: what the instruction at CS:EIP is decides. */
@@ -300,7 +991,7 @@ bool privileged_instruction()
         size++;
     }
 
-    const uint16_t dx = static_cast<uint16_t>(c.edx);
+    const uint16_t port_dx = static_cast<uint16_t>(c.edx);
 
     switch(code[0])
     {
@@ -318,12 +1009,12 @@ bool privileged_instruction()
             size++;
             break;
         case 0xEC:  // IN AL,DX
-            c.eax = (c.eax & ~0xFFu) | IO_ReadB(dx);
+            c.eax = (c.eax & ~0xFFu) | IO_ReadB(port_dx);
             break;
         case 0xE5:  // IN (E)AX,imm8
         case 0xED:  // IN (E)AX,DX
         {
-            const uint16_t port = code[0] == 0xE5 ? code[1] : dx;
+            const uint16_t port = code[0] == 0xE5 ? code[1] : port_dx;
 
             if(operand32)
                 c.eax = IO_ReadD(port);
@@ -338,12 +1029,12 @@ bool privileged_instruction()
             size++;
             break;
         case 0xEE:  // OUT DX,AL
-            IO_WriteB(dx, static_cast<uint8_t>(c.eax));
+            IO_WriteB(port_dx, static_cast<uint8_t>(c.eax));
             break;
         case 0xE7:  // OUT imm8,(E)AX
         case 0xEF:  // OUT DX,(E)AX
         {
-            const uint16_t port = code[0] == 0xE7 ? code[1] : dx;
+            const uint16_t port = code[0] == 0xE7 ? code[1] : port_dx;
 
             if(operand32)
                 IO_WriteD(port, c.eax);
@@ -361,7 +1052,7 @@ bool privileged_instruction()
     return true;
 }
 
-void exception(const char *what)
+void unhandled(const char *what)
 {
     const dos64_dpmi_context &c = client.context;
     char                      text[160];
@@ -372,13 +1063,95 @@ void exception(const char *what)
     terminate(0xFF);
 }
 
+/** An exception the client raised: to its handler, on the host's stack with DPMI 0.9's frame, or the end of it. */
+void exception(unsigned vector, uint32_t error)
+{
+    const FarPointer handler = client.exceptions[vector];
+
+    if(is_default(handler))
+    {
+        unhandled("exception");
+        return;
+    }
+
+    dos64_dpmi_context &c     = client.context;
+    const uint32_t      ss    = c.ss;
+    const uint32_t      esp   = c.esp;
+    const uint32_t      flags = c.eflags;
+
+    c.ss  = client.host_ss;
+    c.esp = exception_stack;
+    push(ss);
+    push(esp);
+    push(flags);
+    push(c.cs);
+    push(c.eip);
+    push(error);
+    push(client.host_cs);
+    push(stub_exception_done);
+    c.cs  = handler.selector;
+    c.eip = handler.offset;
+    c.eflags &= ~FLAG_TF;
+}
+
+/** The client called or jumped to the host's page: which HLT says what it wants. */
+void host_stub(uint32_t offset)
+{
+    dos64_dpmi_context &c = client.context;
+
+    if(offset < 0x100)
+    {
+        // A handler chained to the host's default for an interrupt, with the interrupt's frame on the stack.
+        default_interrupt(static_cast<uint8_t>(offset));
+
+        if(!client.ending) interrupt_return();
+        return;
+    }
+
+    switch(offset)
+    {
+        case stub_exception_done:  // An exception handler returned: go on as its frame now says.
+        {
+            (void)pop();  // The error code.
+            c.eip              = pop();
+            c.cs               = static_cast<uint16_t>(pop());
+            c.eflags           = pop();
+            const uint32_t esp = pop();
+            const uint16_t ss  = static_cast<uint16_t>(pop());
+
+            c.esp = esp;
+            c.ss  = ss;
+            break;
+        }
+        case stub_exception:  // A handler chained to the host's default exception handler.
+            unhandled("exception, through its handler,");
+            break;
+        case stub_state:  // Saving or restoring the state: a far return.
+            c.eip = pop();
+            c.cs  = static_cast<uint16_t>(pop());
+            break;
+        case stub_raw_switch:
+            raw_to_real();
+            break;
+        default:
+            unhandled("a jump into the host");
+            break;
+    }
+}
+
 void handle_event()
 {
-    const dos64_dpmi_context &c = client.context;
+    dos64_dpmi_context &c = client.context;
 
     if(c.vector == DOS64_DPMI_SLICE)
     {
         idle();
+        return;
+    }
+
+    if(c.vector == vector_gp && c.cs == client.host_cs && c.error_code == 0)
+    {
+        host_stub(c.eip);
         return;
     }
 
@@ -396,8 +1169,82 @@ void handle_event()
 
     if(c.vector == vector_gp && c.error_code == 0 && privileged_instruction()) return;
 
-    exception("exception");
+    // INT 3 is a trap, after the instruction: an exception for a handler, else an interrupt.
+    if(c.vector == vector_breakpoint && is_default(client.exceptions[vector_breakpoint]))
+    {
+        if(is_default(client.vectors[vector_breakpoint]))
+            reflect(vector_breakpoint);
+        else
+            interrupt_to(client.vectors[vector_breakpoint]);
+        return;
+    }
+
+    if(c.vector < 32)
+    {
+        exception(c.vector, c.error_code);
+        return;
+    }
+
+    unhandled("event");
 }
+
+// ----- Raw mode switches
+
+/** INT 31h AX=0306h, protected to real: the registers say where real mode goes on; it runs until it comes back. */
+void raw_to_real()
+{
+    dos64_dpmi_context &c = client.context;
+    SavedCpu            saved;
+
+    reg_eax = c.eax;
+    reg_ebx = c.ebx;
+    reg_ecx = c.ecx;
+    reg_edx = c.edx;
+    reg_esi = c.esi;
+    reg_edi = c.edi;
+    reg_ebp = c.ebp;
+    SegSet16(ds, ax());
+    SegSet16(es, cx());
+    SegSet16(ss, dx());
+    reg_esp = bx();
+    SegSet16(fs, 0);
+    SegSet16(gs, 0);
+    SegSet16(cs, si());
+    reg_eip   = di();
+    reg_flags = (reg_flags & ~arithmetic_flags) | (c.eflags & arithmetic_flags) | FLAG_IF;
+
+    // Real mode runs until it jumps to the switch back, which stops the machine.
+    raw_arrived = false;
+
+    while(!raw_arrived && !DOSBOX_IsShutdownRequested()) DOSBOX_RunMachine();
+
+    FillFlags();
+    c.eax    = reg_eax;
+    c.ecx    = reg_ecx;
+    c.edx    = reg_edx;
+    c.ebp    = reg_ebp;
+    c.ds     = static_cast<uint16_t>(reg_eax);
+    c.es     = static_cast<uint16_t>(reg_ecx);
+    c.ss     = static_cast<uint16_t>(reg_edx);
+    c.esp    = reg_ebx;
+    c.cs     = static_cast<uint16_t>(reg_esi);
+    c.eip    = reg_edi;
+    c.ebx    = reg_ebx;
+    c.esi    = reg_esi;
+    c.edi    = reg_edi;
+    c.fs     = 0;
+    c.gs     = 0;
+    c.eflags = (c.eflags & ~arithmetic_flags) | (reg_flags & arithmetic_flags);
+}
+
+/** Real to protected: the real-mode code jumped to INT 31h AX=0306h's real-mode address. */
+Bitu raw_arrive()
+{
+    raw_arrived = true;
+    return CBRET_STOP;
+}
+
+Bitu far_return() { return CBRET_NONE; }
 
 // ----- The mode switch
 
@@ -423,7 +1270,12 @@ void finish()
     for(unsigned i = 1; i < DPMI_LDT_ENTRIES; i++)
         if(client.used[i]) free_selector(static_cast<uint16_t>(i << 3 | 7));
 
-    client.active = false;
+    for(Block &block : client.blocks)
+        if(block.memory) free_block(block);
+
+    if(client.host_page) dos64_free(client.host_page);
+
+    client = Client{};
 }
 
 /** The loop that runs the client natively and handles what it raises, until it ends. */
@@ -435,7 +1287,7 @@ void run()
 
         if(dos64_dpmi_run(&client.context) < 0)
         {
-            dos64_log("vdm", "a DPMI client could not be run");
+            dos64_log("vdm", "a DPMI client's registers could not be loaded");
             terminate(0xFF);
             break;
         }
@@ -444,6 +1296,36 @@ void run()
     }
 
     finish();
+}
+
+/** The host's page of HLTs and its selectors, the client's default handlers pointing into it. */
+bool make_host_page()
+{
+    void *page = dos64_allocate(4096, DOS64_MEMORY_ZERO);
+
+    if(DOS64_FAILED(page)) return false;
+
+    std::memset(page, 0xF4, 0x200);
+
+    if(dos64_map_low(page, host_linear) < 0)
+    {
+        dos64_free(page);
+        return false;
+    }
+
+    client.host_page = page;
+    client.host_cs   = allocate_selectors(1);
+    client.host_ss   = allocate_selectors(1);
+
+    if(!client.host_cs || !client.host_ss) return false;
+
+    set_descriptor(client.host_cs >> 3, dpmi_descriptor_make(host_linear, 0xFFF, true, false));
+    set_descriptor(client.host_ss >> 3, dpmi_descriptor_make(host_linear, 0xFFF, false, client.big));
+
+    for(unsigned i = 0; i < 256; i++) client.vectors[i] = FarPointer{client.host_cs, i};
+    for(unsigned i = 0; i < 32; i++) client.exceptions[i] = FarPointer{client.host_cs, stub_exception};
+
+    return true;
 }
 
 /** INT 2Fh AX=1687h's entry point, called far from real mode: switches the caller to protected mode. */
@@ -468,6 +1350,7 @@ Bitu entry()
     client.real_ss = SegValue(ss);
     client.real_sp = reg_sp;
 
+    const bool     host    = make_host_page();
     const uint16_t psp     = dos.psp();
     const uint16_t code    = segment_selector(return_cs, true);
     const uint16_t data    = segment_selector(SegValue(ds), false);
@@ -476,10 +1359,15 @@ Bitu entry()
     const uint16_t env_seg = real_readw(psp, 0x2C);
     const uint16_t env_sel = env_seg ? segment_selector(env_seg, false) : 0;
 
-    if(!code || !data || !stack || !psp_sel)
+    if(!host || !code || !data || !stack || !psp_sel)
     {
-        client.active = false;
-        reg_ax        = error_unavailable;
+        for(unsigned i = 1; i < DPMI_LDT_ENTRIES; i++)
+            if(client.used[i]) free_selector(static_cast<uint16_t>(i << 3 | 7));
+
+        if(client.host_page) dos64_free(client.host_page);
+
+        client = Client{};
+        reg_ax = error_unavailable;
         SETFLAGBIT(CF, true);
         return CBRET_NONE;
     }
@@ -535,5 +1423,9 @@ void VDM_DpmiStart()
 {
     entry_callback = CALLBACK_Allocate();
     CALLBACK_Setup(entry_callback, &entry, CB_RETF, "DPMI entry");
+    retf_callback = CALLBACK_Allocate();
+    CALLBACK_Setup(retf_callback, &far_return, CB_RETF, "DPMI state");
+    raw_callback = CALLBACK_Allocate();
+    CALLBACK_Setup(raw_callback, &raw_arrive, CB_RETF, "DPMI raw switch");
     DOS_AddMultiplexHandler(multiplex);
 }
