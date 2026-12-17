@@ -29,8 +29,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <strings.h>
-#include <unistd.h>
 
 #include <dos64/dos64.h>
 #include <shell/select.h>
@@ -228,7 +226,7 @@ static void restore(local_frame *frame)
     env_restore(frame->variables, frame->count);
     aliases_restore(frame->aliases);
     dos64_set_drive(frame->drive);
-    chdir(frame->directory);
+    dos64_chdir(frame->directory);
     shell.syntax = frame->syntax;
 }
 
@@ -273,7 +271,7 @@ static int cmd_setlocal(const char *arguments)
     frame->aliases = aliases_save();
     frame->drive   = (int)dos64_get_drive();
 
-    if(!getcwd(frame->directory, sizeof(frame->directory))) frame->directory[0] = '\0';
+    if(dos64_getcwd(0, frame->directory, sizeof(frame->directory)) < 0) frame->directory[0] = '\0';
 
     frame->syntax = shell.syntax;
     frame->level  = level;

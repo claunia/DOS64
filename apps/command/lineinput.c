@@ -30,8 +30,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <strings.h>
-#include <unistd.h>
 
 #include <dos64/dos64.h>
 #include <nls/codepage.h>
@@ -141,14 +139,14 @@ static bool add_match(const char *name)
     return true;
 }
 
-static int by_name(const void *a, const void *b) { return strcasecmp(*(char *const *)a, *(char *const *)b); }
+static int by_name(const void *a, const void *b) { return dos64_stricmp(*(char *const *)a, *(char *const *)b); }
 
 static bool is_program(const char *name)
 {
     const char *dot = strrchr(name, '.');
 
-    return dot && (!strcasecmp(dot, ".COM") || !strcasecmp(dot, ".EXE") || !strcasecmp(dot, ".BTM") ||
-                   !strcasecmp(dot, ".BAT"));
+    return dot && (!dos64_stricmp(dot, ".COM") || !dos64_stricmp(dot, ".EXE") || !dos64_stricmp(dot, ".BTM") ||
+                   !dos64_stricmp(dot, ".BAT"));
 }
 
 /** Gathers what the word before the cursor completes to: file names, or variable names after a %. */
@@ -203,7 +201,7 @@ static bool completion_start(void)
 
             snprintf(name, sizeof(name), "%%%.*s", (int)length, entry);
 
-            if(!strncasecmp(name, unquoted, strlen(unquoted))) add_match(name);
+            if(!dos64_strnicmp(name, unquoted, strlen(unquoted))) add_match(name);
         }
     }
     else
@@ -394,7 +392,7 @@ static bool editing_key(int c, int scan)
 static bool edit_line(const char *initial, bool command, char *out, size_t size)
 {
     // SETDOS /L1 reads lines whole, as COMMAND.COM did.
-    if(!isatty(0) || (command && shell.line_input))
+    if(!dos64_is_console(0) || (command && shell.line_input))
     {
         long long length = dos64_console_line(out, size);
 

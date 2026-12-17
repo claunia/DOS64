@@ -26,12 +26,9 @@
  */
 
 #include <ctype.h>
-#include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <strings.h>
-#include <unistd.h>
 
 #include <dos64/dos64.h>
 #include <shell/descript.h>
@@ -66,22 +63,22 @@ char *descriptions_load(const char *directory, size_t *length)
     snprintf(path, sizeof(path), "%s%s%s", directory,
              n && directory[n - 1] != '\\' && directory[n - 1] != ':' ? "\\" : "", shell.description_name);
 
-    int fd = open(path, O_RDONLY);
+    int fd = dos64_open(path, DOS64_OPEN_READ, 0);
 
     *length = 0;
 
     if(fd < 0) return NULL;
 
-    long  size = lseek(fd, 0, SEEK_END);
+    long  size = dos64_seek(fd, 0, DOS64_SEEK_END);
     char *text = size > 0 ? malloc((size_t)size + 1) : NULL;
 
-    if(text && (lseek(fd, 0, SEEK_SET) != 0 || read(fd, text, (size_t)size) != size))
+    if(text && (dos64_seek(fd, 0, DOS64_SEEK_SET) != 0 || dos64_read(fd, text, (size_t)size) != size))
     {
         free(text);
         text = NULL;
     }
 
-    close(fd);
+    dos64_close(fd);
 
     if(text)
     {
@@ -142,7 +139,7 @@ bool description_set(const char *path, const char *description)
         return true;
     }
 
-    int fd = open(file, O_WRONLY | O_CREAT | O_TRUNC, 0666);
+    int fd = dos64_open(file, DOS64_OPEN_WRITE | DOS64_OPEN_CREATE | DOS64_OPEN_TRUNCATE, 0);
 
     if(fd < 0)
     {
@@ -150,8 +147,8 @@ bool description_set(const char *path, const char *description)
         return false;
     }
 
-    ok = write(fd, result, result_length) == (ssize_t)result_length;
-    close(fd);
+    ok = dos64_write(fd, result, result_length) == (int64_t)result_length;
+    dos64_close(fd);
     free(result);
 
     // A new description file is hidden; one the user showed stays shown.
@@ -242,18 +239,18 @@ static int cmd_describe(const char *arguments)
     {
         char *a = argv[i];
 
-        if(!strncasecmp(a, "/D", 2))
+        if(!dos64_strnicmp(a, "/D", 2))
         {
             // /D: what follows is the description.
             snprintf(description, sizeof(description), "%s", a + 2);
             state.description = description;
         }
-        else if(!strncasecmp(a, "/A:", 3))
+        else if(!dos64_strnicmp(a, "/A:", 3))
         {
             found.has_attributes = true;
             snprintf(found.attributes, sizeof(found.attributes), "%s", a + 3);
         }
-        else if(!strncasecmp(a, "/I", 2))
+        else if(!dos64_strnicmp(a, "/I", 2))
         {
             found.has_description = true;
             snprintf(found.description, sizeof(found.description), "%s", a + 2);

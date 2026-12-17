@@ -26,12 +26,9 @@
  */
 
 #include <ctype.h>
-#include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <strings.h>
-#include <unistd.h>
 
 #include <dos64/dos64.h>
 
@@ -47,7 +44,7 @@ static int   disabled_count;
 bool builtin_disabled(const char *name)
 {
     for(int i = 0; i < disabled_count; i++)
-        if(!strcasecmp(disabled[i], name)) return true;
+        if(!dos64_stricmp(disabled[i], name)) return true;
 
     return false;
 }
@@ -55,7 +52,7 @@ bool builtin_disabled(const char *name)
 static void set_disabled(const char *name, bool off)
 {
     for(int i = 0; i < disabled_count; i++)
-        if(!strcasecmp(disabled[i], name))
+        if(!dos64_stricmp(disabled[i], name))
         {
             if(!off)
             {
@@ -317,7 +314,7 @@ static int cmd_option(const char *arguments)
 void log_write(bool history, const char *text)
 {
     const char *path = history ? shell.history_log_name : shell.log_name;
-    int         fd   = open(path, O_WRONLY | O_CREAT | O_APPEND, 0666);
+    int         fd   = dos64_open(path, DOS64_OPEN_WRITE | DOS64_OPEN_CREATE | DOS64_OPEN_APPEND, 0);
     char        line[LINE_MAX_BYTES + 64];
     dos64_time  t;
 
@@ -330,8 +327,8 @@ void log_write(bool history, const char *text)
     else
         snprintf(line, sizeof(line), "%s\r\n", text);
 
-    write(fd, line, strlen(line));
-    close(fd);
+    dos64_write(fd, line, strlen(line));
+    dos64_close(fd);
 }
 
 static int cmd_log(const char *arguments)
@@ -387,9 +384,9 @@ static int cmd_log(const char *arguments)
     if(!*arguments)
         out_print("LOG %s(%s) is %s\n", history ? "/H " : "", history ? shell.history_log_name : shell.log_name,
                   *on ? "ON" : "OFF");
-    else if(!strcasecmp(arguments, "ON"))
+    else if(!dos64_stricmp(arguments, "ON"))
         *on = true;
-    else if(!strcasecmp(arguments, "OFF"))
+    else if(!dos64_stricmp(arguments, "OFF"))
         *on = false;
     else
     {

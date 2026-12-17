@@ -27,12 +27,9 @@
  */
 
 #include <ctype.h>
-#include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <strings.h>
-#include <unistd.h>
 
 #include <dos64/dos64.h>
 #include <shell/colors.h>
@@ -471,7 +468,7 @@ void dir_colours_read(dir_colours *state, bool disabled)
 
     if(!spec || !*spec) spec = shell.color_dir;
 
-    if(!*spec || disabled || !isatty(1)) return;
+    if(!*spec || disabled || !dos64_is_console(1)) return;
 
     int normal = (int)dos64_console_attribute(-1);
 
@@ -526,15 +523,15 @@ int dir_colour_of(const dir_colours *state, const dos64_find_data *data)
         {
             bool match;
 
-            if(!strcasecmp(name, "DIRS"))
+            if(!dos64_stricmp(name, "DIRS"))
                 match = a & DOS64_ATTR_DIRECTORY;
-            else if(!strcasecmp(name, "RDONLY"))
+            else if(!dos64_stricmp(name, "RDONLY"))
                 match = a & DOS64_ATTR_READ_ONLY;
-            else if(!strcasecmp(name, "HIDDEN"))
+            else if(!dos64_stricmp(name, "HIDDEN"))
                 match = a & DOS64_ATTR_HIDDEN;
-            else if(!strcasecmp(name, "SYSTEM"))
+            else if(!dos64_stricmp(name, "SYSTEM"))
                 match = a & DOS64_ATTR_SYSTEM;
-            else if(!strcasecmp(name, "ARCHIVE"))
+            else if(!dos64_stricmp(name, "ARCHIVE"))
                 match = a & DOS64_ATTR_ARCHIVE;
             else
                 match = !(a & DOS64_ATTR_DIRECTORY) && shell_wildcard(name, extension);
@@ -662,7 +659,7 @@ int file_order_compare(const file_order *order, const dos64_find_data *a, const 
                 result = compare_file_names(name_extension(a->name), name_extension(b->name), order->ascii);
                 break;
             case 'i':
-                result = strcasecmp(a_description ? a_description : "", b_description ? b_description : "");
+                result = dos64_stricmp(a_description ? a_description : "", b_description ? b_description : "");
                 break;
             case 's':
                 result = a->info.size < b->info.size ? -1 : a->info.size > b->info.size;
@@ -688,7 +685,7 @@ int file_order_compare(const file_order *order, const dos64_find_data *a, const 
 
 char *file_read_all(const char *path, size_t *length)
 {
-    int fd = open(path, O_RDONLY);
+    int fd = dos64_open(path, DOS64_OPEN_READ, 0);
 
     if(fd < 0) return NULL;
 
@@ -712,14 +709,14 @@ char *file_read_all(const char *path, size_t *length)
             capacity *= 2;
         }
 
-        ssize_t got = read(fd, data + used, capacity - used);
+        int64_t got = dos64_read(fd, data + used, capacity - used);
 
         if(got <= 0) break;
 
         used += (size_t)got;
     }
 
-    close(fd);
+    dos64_close(fd);
     *length = used;
     return data;
 }

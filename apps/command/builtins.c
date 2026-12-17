@@ -27,8 +27,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <strings.h>
-#include <unistd.h>
 
 #include <dos64/dos64.h>
 
@@ -106,7 +104,7 @@ static int cmd_echo(const char *arguments)
         return 0;
     }
 
-    if(!strcasecmp(arguments, "ON") || !strcasecmp(arguments, "OFF"))
+    if(!dos64_stricmp(arguments, "ON") || !dos64_stricmp(arguments, "OFF"))
     {
         batch_set_echo(toupper((unsigned char)arguments[1]) == 'N');
         return 0;
@@ -220,7 +218,7 @@ const builtin *builtin_find(const char *name, size_t length)
 
     for(size_t t = 0; t < sizeof(tables) / sizeof(tables[0]); t++)
         for(const builtin *b = tables[t]; b->name; b++)
-            if(strlen(b->name) == length && !strncasecmp(b->name, name, length)) return b;
+            if(strlen(b->name) == length && !dos64_strnicmp(b->name, name, length)) return b;
 
     return NULL;
 }

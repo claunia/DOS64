@@ -25,12 +25,9 @@
  */
 
 #include <ctype.h>
-#include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <strings.h>
-#include <unistd.h>
 
 #include <dos64/dos64.h>
 #include <shell/alias.h>
@@ -246,13 +243,13 @@ static int run_program(const char *path, const char *arguments)
 {
     const char *extension = strrchr(path, '.');
 
-    if(extension && (!strcasecmp(extension, ".BAT") || !strcasecmp(extension, ".BTM")))
+    if(extension && (!dos64_stricmp(extension, ".BAT") || !dos64_stricmp(extension, ".BTM")))
         return batch_run(path, arguments, false);
 
     // A file with an executable extension runs through the program it names.
     char handler[LINE_MAX_BYTES];
 
-    if(extension && strcasecmp(extension, ".COM") && strcasecmp(extension, ".EXE") &&
+    if(extension && dos64_stricmp(extension, ".COM") && dos64_stricmp(extension, ".EXE") &&
        executable_extension(path, handler, sizeof(handler)))
     {
         char line[LINE_MAX_BYTES * 2];
@@ -392,7 +389,10 @@ static int open_target(const char *name, bool append, bool input)
         }
     }
 
-    int handle = input ? open(name, O_RDONLY) : open(name, O_WRONLY | O_CREAT | (append ? O_APPEND : O_TRUNC), 0666);
+    int handle =
+        input ? dos64_open(name, DOS64_OPEN_READ, 0)
+              : dos64_open(
+                    name, DOS64_OPEN_WRITE | DOS64_OPEN_CREATE | (append ? DOS64_OPEN_APPEND : DOS64_OPEN_TRUNCATE), 0);
 
     if(handle < 0) err_print("%s \"%s\"\n", input ? "File not found" : "Cannot create", name);
 
@@ -402,9 +402,9 @@ static int open_target(const char *name, bool append, bool input)
 /** Points @p target at @p handle, keeping a copy of what it was in @p *saved. */
 static void redirect_handle(int handle, int target, int *saved)
 {
-    if(*saved < 0) *saved = dup(target);
+    if(*saved < 0) *saved = dos64_duplicate(target);
 
-    dup2(handle, target);
+    dos64_redirect(handle, target);
 }
 
 /** Writes @p r back as redirection text, such as >>&out.txt, into @p out. */
@@ -584,11 +584,11 @@ done:
     {
         if(saved[i] >= 0)
         {
-            dup2(saved[i], i);
-            close(saved[i]);
+            dos64_redirect(saved[i], i);
+            dos64_close(saved[i]);
         }
 
-        if(opened[i] >= 0) close(opened[i]);
+        if(opened[i] >= 0) dos64_close(opened[i]);
     }
 
     return result;
@@ -613,55 +613,55 @@ static void pipe_file(char *path, size_t size)
 static int run_pipe(const shell_node *node)
 {
     char path[PATH_BYTES];
-    int  saved_out = dup(1), saved_err = -1;
+    int  saved_out = dos64_duplicate(1), saved_err = -1;
 
     pipe_file(path, sizeof(path));
 
-    int file = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0666);
+    int file = dos64_open(path, DOS64_OPEN_WRITE | DOS64_OPEN_CREATE | DOS64_OPEN_TRUNCATE, 0);
 
     if(file < 0)
     {
         err_print("Cannot create the pipe \"%s\"\n", path);
-        close(saved_out);
+        dos64_close(saved_out);
         return 1;
     }
 
-    dup2(file, 1);
+    dos64_redirect(file, 1);
 
     if(node->pipe_errors)
     {
-        saved_err = dup(2);
-        dup2(file, 2);
+        saved_err = dos64_duplicate(2);
+        dos64_redirect(file, 2);
     }
 
-    close(file);
+    dos64_close(file);
     run_node(node->left);
 
-    dup2(saved_out, 1);
-    close(saved_out);
+    dos64_redirect(saved_out, 1);
+    dos64_close(saved_out);
 
     if(saved_err >= 0)
     {
-        dup2(saved_err, 2);
-        close(saved_err);
+        dos64_redirect(saved_err, 2);
+        dos64_close(saved_err);
     }
 
-    int saved_in = dup(0), input = open(path, O_RDONLY), result = 1;
+    int saved_in = dos64_duplicate(0), input = dos64_open(path, DOS64_OPEN_READ, 0), result = 1;
 
     if(input >= 0)
     {
         bool was_in_pipe = shell.in_pipe;
 
-        dup2(input, 0);
-        close(input);
+        dos64_redirect(input, 0);
+        dos64_close(input);
         shell.in_pipe = true;
         result        = run_node(node->right);
         shell.in_pipe = was_in_pipe;
-        dup2(saved_in, 0);
+        dos64_redirect(saved_in, 0);
     }
 
-    close(saved_in);
-    unlink(path);
+    dos64_close(saved_in);
+    dos64_delete(path);
 
     return result;
 }
@@ -728,9 +728,9 @@ static int run_node(const shell_node *node)
 
             if(saved >= 0)
             {
-                dup2(saved, 1);
-                close(saved);
-                close(handle);
+                dos64_redirect(saved, 1);
+                dos64_close(saved);
+                dos64_close(handle);
             }
 
             return code;

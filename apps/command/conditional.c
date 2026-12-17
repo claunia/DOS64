@@ -27,7 +27,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <strings.h>
 
 #include <dos64/dos64.h>
 #include <shell/condition.h>
@@ -161,7 +160,7 @@ static bool is_word(const char *text, const char *word)
 {
     size_t length = strlen(word);
 
-    return !strncasecmp(text, word, length) && (!text[length] || text[length] == ' ' || text[length] == '\t');
+    return !dos64_strnicmp(text, word, length) && (!text[length] || text[length] == ' ' || text[length] == '\t');
 }
 
 static const char *skip_blanks(const char *text)
@@ -359,7 +358,7 @@ static bool matches(const char *value, const char *candidate, size_t length)
     if(shell_is_number(value, value_length) && shell_is_number(candidate, length))
         return shell_number_compare(value, value_length, candidate, length) == 0;
 
-    return value_length == length && !strncasecmp(value, candidate, length);
+    return value_length == length && !dos64_strnicmp(value, candidate, length);
 }
 
 static int cmd_case(const char *arguments)
@@ -377,7 +376,7 @@ static int cmd_case(const char *arguments)
     {
         const char *end = at;
 
-        while(*end && strncasecmp(end, ".OR.", 4)) end++;
+        while(*end && dos64_strnicmp(end, ".OR.", 4)) end++;
 
         const char *last = end;
 

@@ -30,7 +30,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <strings.h>
 
 #include <dos64/dos64.h>
 
@@ -51,7 +50,7 @@ static int           function_count;
 static int find_function(const char *name, size_t length)
 {
     for(int i = 0; i < function_count; i++)
-        if(strlen(functions[i].name) == length && !strncasecmp(functions[i].name, name, length)) return i;
+        if(strlen(functions[i].name) == length && !dos64_strnicmp(functions[i].name, name, length)) return i;
 
     return -1;
 }
@@ -404,7 +403,7 @@ static int cmd_which(const char *arguments)
 
             if(dos64_truename(path, full, sizeof(full)) < 0) snprintf(full, sizeof(full), "%s", path);
 
-            if(dot && (!strcasecmp(dot, ".BAT") || !strcasecmp(dot, ".BTM")))
+            if(dot && (!dos64_stricmp(dot, ".BAT") || !dos64_stricmp(dot, ".BTM")))
                 out_print("%s is a batch file : %s\n", name, full);
             else if(executable_extension(path, handler, sizeof(handler)))
                 out_print("%s is an executable extension : %s %s\n", name, handler, full);
@@ -428,9 +427,9 @@ static int switch_command(const char *arguments, const char *name, bool *state)
 {
     while(*arguments == ' ') arguments++;
 
-    if(!strcasecmp(arguments, "ON"))
+    if(!dos64_stricmp(arguments, "ON"))
         *state = true;
-    else if(!strcasecmp(arguments, "OFF"))
+    else if(!dos64_stricmp(arguments, "OFF"))
         *state = false;
     else if(!*arguments)
         out_print("%s is %s\n", name, *state ? "ON" : "OFF");

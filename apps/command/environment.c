@@ -27,7 +27,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <strings.h>
 
 #include "command.h"
 
@@ -40,7 +39,7 @@ static char *block;  ///< The last block made for a program.
 static int find(const char *name, size_t length)
 {
     for(int i = 0; i < count; i++)
-        if(!strncasecmp(variables[i], name, length) && variables[i][length] == '=') return i;
+        if(!dos64_strnicmp(variables[i], name, length) && variables[i][length] == '=') return i;
 
     return -1;
 }

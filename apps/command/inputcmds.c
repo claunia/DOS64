@@ -29,8 +29,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <strings.h>
-#include <unistd.h>
 
 #include <dos64/dos64.h>
 #include <shell/edit.h>
@@ -214,12 +212,12 @@ static int cmd_inkey(const char *arguments)
 
     out_print("%s", o.prompt);
 
-    if(!isatty(0))
+    if(!dos64_is_console(0))
     {
         // A key of standard input.
         char c;
 
-        if(read(0, &c, 1) != 1) return 1;
+        if(dos64_read(0, &c, 1) != 1) return 1;
 
         key = shell_key_typed((unsigned char)c, 0);
     }
@@ -310,13 +308,13 @@ static int cmd_input(const char *arguments)
 
     out_print("%s", o.prompt);
 
-    if(!isatty(0))
+    if(!dos64_is_console(0))
     {
         // The first line of standard input.
         size_t n = 0;
         char   c;
 
-        while(n + 1 < sizeof(line) && read(0, &c, 1) == 1 && c != '\n')
+        while(n + 1 < sizeof(line) && dos64_read(0, &c, 1) == 1 && c != '\n')
             if(c != '\r') line[n++] = c;
 
         line[n] = '\0';

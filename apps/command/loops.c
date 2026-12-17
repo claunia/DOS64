@@ -31,8 +31,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <strings.h>
-#include <unistd.h>
 
 #include <dos64/dos64.h>
 #include <shell/select.h>
@@ -55,7 +53,7 @@ static int        variable_count;
 const char *loop_variable(const char *name, size_t length)
 {
     for(int i = variable_count - 1; i >= 0; i--)
-        if(strlen(variables[i].name) == length && !strncasecmp(variables[i].name, name, length))
+        if(strlen(variables[i].name) == length && !dos64_strnicmp(variables[i].name, name, length))
             return variables[i].value;
 
     return NULL;
@@ -222,7 +220,7 @@ static void each_value(for_state *state, const char *value)
 /** The lines of a file, or of standard input for CON, each a value. */
 static void each_line(for_state *state, const char *path)
 {
-    FILE *file = !strcasecmp(path, "CON") ? stdin : fopen(path, "r");
+    FILE *file = !dos64_stricmp(path, "CON") ? stdin : fopen(path, "r");
 
     if(!file)
     {
@@ -406,19 +404,19 @@ static bool parse_options(for_state *state, const char *options)
     {
         while(*p == ' ') p++;
 
-        if(!strncasecmp(p, "skip=", 5)) { state->skip = (unsigned)strtoul(p + 5, (char **)&p, 10); }
-        else if(!strncasecmp(p, "eol=", 4) && p[4])
+        if(!dos64_strnicmp(p, "skip=", 5)) { state->skip = (unsigned)strtoul(p + 5, (char **)&p, 10); }
+        else if(!dos64_strnicmp(p, "eol=", 4) && p[4])
         {
             state->eol = p[4];
             p += 5;
         }
-        else if(!strncasecmp(p, "delims=", 7))
+        else if(!dos64_strnicmp(p, "delims=", 7))
         {
             // The delimiters go to the end of the options.
             snprintf(state->delims, sizeof(state->delims), "%s", p + 7);
             break;
         }
-        else if(!strncasecmp(p, "tokens=", 7))
+        else if(!dos64_strnicmp(p, "tokens=", 7))
         {
             state->token_count = 0;
             p += 7;
@@ -502,7 +500,7 @@ static void single_percents(const char *variable, const char *command, char *out
 
     while(*command && n + 1 < size)
     {
-        if(command[0] == '%' && command[1] == '%' && !strncasecmp(command + 2, variable, length))
+        if(command[0] == '%' && command[1] == '%' && !dos64_strnicmp(command + 2, variable, length))
         {
             command++;
             continue;
@@ -637,7 +635,7 @@ static int cmd_for(const char *arguments)
 
     while(*at == ' ' || *at == '\t') at++;
 
-    if(strcasecmp(word, "IN") || *at != '(')
+    if(dos64_stricmp(word, "IN") || *at != '(')
     {
         err_print("Syntax error\n");
         goto fail;
@@ -676,7 +674,7 @@ static int cmd_for(const char *arguments)
 
     while(*command == ' ' || *command == '\t') command++;
 
-    if(!strncasecmp(command, "DO", 2) && (command[2] == ' ' || command[2] == '\t'))
+    if(!dos64_strnicmp(command, "DO", 2) && (command[2] == ' ' || command[2] == '\t'))
         for(command += 2; *command == ' ' || *command == '\t';) command++;
 
     if(!*command)

@@ -29,7 +29,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <strings.h>
 
 #include <shell/keys.h>
 #include <shell/select.h>
@@ -53,7 +52,7 @@ static bool answers_to(const char *name, const char *typed, size_t length)
 {
     const char *star = strchr(name, '*');
 
-    if(!star) return strlen(name) == length && !strncasecmp(name, typed, length);
+    if(!star) return strlen(name) == length && !dos64_strnicmp(name, typed, length);
 
     size_t least = (size_t)(star - name), most = strlen(name) - 1;
 
@@ -80,7 +79,7 @@ const char *alias_find(const char *name, size_t length)
 static int find_exact(const char *name, size_t length)
 {
     for(int i = 0; i < count; i++)
-        if(strlen(aliases[i].name) == length && !strncasecmp(aliases[i].name, name, length)) return i;
+        if(strlen(aliases[i].name) == length && !dos64_strnicmp(aliases[i].name, name, length)) return i;
 
     return -1;
 }
@@ -119,7 +118,7 @@ static bool define(const char *name, size_t length, const char *value)
     // Kept in order of name, as ALIAS lists them.
     int at = 0;
 
-    while(at < count && strcasecmp(aliases[at].name, copy) < 0) at++;
+    while(at < count && dos64_stricmp(aliases[at].name, copy) < 0) at++;
 
     memmove(&aliases[at + 1], &aliases[at], sizeof(alias) * (size_t)(count - at));
     aliases[at] = (alias){copy, text};

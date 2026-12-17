@@ -30,7 +30,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <strings.h>
 
 #include <dos64/dos64.h>
 #include <nls/codepage.h>
@@ -208,7 +207,7 @@ static int cmd_drawbox(const char *arguments)
     {
         size_t n = strcspn(p, " \t");
 
-        if(n >= 3 && !strncasecmp(p, "FILL", n < 4 ? n : 4))
+        if(n >= 3 && !dos64_strnicmp(p, "FILL", n < 4 ? n : 4))
         {
             int color;
 
@@ -219,12 +218,12 @@ static int cmd_drawbox(const char *arguments)
             fill = color & 0x0F;
             p += n;
         }
-        else if(n >= 3 && !strncasecmp(p, "ZOOM", n < 4 ? n : 4))
+        else if(n >= 3 && !dos64_strnicmp(p, "ZOOM", n < 4 ? n : 4))
         {
             zoom = true;
             p += n;
         }
-        else if(n >= 3 && !strncasecmp(p, "SHADOW", n < 6 ? n : 6))
+        else if(n >= 3 && !dos64_strnicmp(p, "SHADOW", n < 6 ? n : 6))
         {
             shadow = true;
             p += n;

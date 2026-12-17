@@ -26,13 +26,10 @@
  */
 
 #include <ctype.h>
-#include <fcntl.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <strings.h>
-#include <unistd.h>
 
 #include <dos64/dos64.h>
 #include <shell/functions.h>
@@ -419,30 +416,30 @@ static bool fn_crc32(char **argv, int argc, char *out, size_t size)
 {
     (void)argc;
 
-    int fd = open(unquote(argv[0]), O_RDONLY);
+    int fd = dos64_open(unquote(argv[0]), DOS64_OPEN_READ, 0);
 
     if(fd < 0) return put(out, size, "-1");
 
     uint32_t      crc = 0xFFFFFFFF;
     unsigned char buffer[4096];
-    ssize_t       got;
+    int64_t       got;
 
-    while((got = read(fd, buffer, sizeof(buffer))) > 0)
-        for(ssize_t i = 0; i < got; i++)
+    while((got = dos64_read(fd, buffer, sizeof(buffer))) > 0)
+        for(int64_t i = 0; i < got; i++)
         {
             crc ^= buffer[i];
 
             for(int bit = 0; bit < 8; bit++) crc = crc & 1 ? (crc >> 1) ^ 0xEDB88320 : crc >> 1;
         }
 
-    close(fd);
+    dos64_close(fd);
     return put(out, size, "%08X", crc ^ 0xFFFFFFFF);
 }
 
 /** Line @p n of a file, from 0, or the number of the last line with @p count. */
 static bool file_lines(const char *path, long n, bool count, char *out, size_t size)
 {
-    FILE *file = !strcasecmp(path, "CON") ? stdin : fopen(path, "r");
+    FILE *file = !dos64_stricmp(path, "CON") ? stdin : fopen(path, "r");
     char  line[LINE_MAX_BYTES];
     long  at = 0;
 
@@ -484,7 +481,7 @@ static bool fn_lines(char **argv, int argc, char *out, size_t size)
 }
 
 static int compare_lines(const void *a, const void *b)
-{ return strcasecmp(*(const char *const *)a, *(const char *const *)b); }
+{ return dos64_stricmp(*(const char *const *)a, *(const char *const *)b); }
 
 /** @SELECT[file,top,left,bottom,right,title[,1]]: the line picked in a window of the file's lines, sorted with 1. */
 static bool fn_select(char **argv, int argc, char *out, size_t size)
@@ -492,7 +489,7 @@ static bool fn_select(char **argv, int argc, char *out, size_t size)
     if(argc < 6) return false;
 
     const char *path = unquote(argv[0]);
-    FILE       *file = !strcasecmp(path, "CON") ? stdin : fopen(path, "r");
+    FILE       *file = !dos64_stricmp(path, "CON") ? stdin : fopen(path, "r");
 
     if(!file) return false;
 
@@ -626,11 +623,11 @@ static bool fn_unique(char **argv, int argc, char *out, size_t size)
 
         if(dos64_get_attributes(path) >= 0) continue;
 
-        int fd = open(path, O_WRONLY | O_CREAT | O_EXCL, 0666);
+        int fd = dos64_open(path, DOS64_OPEN_WRITE | DOS64_OPEN_CREATE | DOS64_OPEN_EXCLUSIVE, 0);
 
         if(fd < 0) continue;
 
-        close(fd);
+        dos64_close(fd);
 
         if(dos64_truename(path, out, size) < 0) put(out, size, "%s", path);
 
@@ -702,20 +699,23 @@ static bool known_handle(int handle)
 static bool fn_fileopen(char **argv, int argc, char *out, size_t size)
 {
     const char *mode  = argc > 1 ? argv[1] : "r";
-    int         flags = O_RDONLY;
+    unsigned    flags = DOS64_OPEN_READ;
 
     if(strchr(mode, 'w'))
-        flags = (strchr(mode, '+') ? O_RDWR : O_WRONLY) | O_CREAT | O_TRUNC;
+        flags =
+            (strchr(mode, '+') ? DOS64_OPEN_READ_WRITE : DOS64_OPEN_WRITE) | DOS64_OPEN_CREATE | DOS64_OPEN_TRUNCATE;
     else if(strchr(mode, 'a'))
-        flags = (strchr(mode, '+') ? O_RDWR : O_WRONLY) | O_CREAT | O_APPEND;
+        flags = (strchr(mode, '+') ? DOS64_OPEN_READ_WRITE : DOS64_OPEN_WRITE) | DOS64_OPEN_CREATE | DOS64_OPEN_APPEND;
     else if(strchr(mode, '+'))
-        flags = O_RDWR;
+        flags = DOS64_OPEN_READ_WRITE;
 
-    int fd = handle_count < MAX_FILES ? open(unquote(argv[0]), flags, 0666) : -1;
+    // Any error is -1, as 4DOS gives it.
+    int64_t fd = handle_count < MAX_FILES ? dos64_open(unquote(argv[0]), flags, 0) : -1;
 
-    if(fd >= 0) handles[handle_count++] = fd;
+    if(fd < 0) return put(out, size, "-1");
 
-    return put(out, size, "%d", fd);
+    handles[handle_count++] = (int)fd;
+    return put(out, size, "%d", (int)fd);
 }
 
 static bool fn_fileclose(char **argv, int argc, char *out, size_t size)
@@ -728,7 +728,7 @@ static bool fn_fileclose(char **argv, int argc, char *out, size_t size)
         if(handles[i] == fd)
         {
             handles[i] = handles[--handle_count];
-            return put(out, size, "%d", close(fd) == 0 ? 0 : -1);
+            return put(out, size, "%d", dos64_close(fd) == 0 ? 0 : -1);
         }
 
     return put(out, size, "-1");
@@ -744,7 +744,7 @@ static bool fn_fileread(char **argv, int argc, char *out, size_t size)
     if(argc > 1)
     {
         long    length = atol(argv[1]);
-        ssize_t got    = read(fd, out, (size_t)(length < (long)size ? length : (long)size - 1));
+        int64_t got    = dos64_read(fd, out, (size_t)(length < (long)size ? length : (long)size - 1));
 
         if(got <= 0) return put(out, size, "**EOF**");
 
@@ -756,7 +756,7 @@ static bool fn_fileread(char **argv, int argc, char *out, size_t size)
     char   c;
     bool   any = false;
 
-    while(read(fd, &c, 1) == 1)
+    while(dos64_read(fd, &c, 1) == 1)
     {
         any = true;
 
@@ -776,11 +776,11 @@ static bool fn_filewrite(char **argv, int argc, char *out, size_t size)
 
     if(!known_handle(fd) || argc < 2) return put(out, size, "-1");
 
-    ssize_t written = write(fd, argv[1], strlen(argv[1]));
+    int64_t written = dos64_write(fd, argv[1], strlen(argv[1]));
 
-    if(written >= 0 && write(fd, "\r\n", 2) == 2) written += 2;
+    if(written >= 0 && dos64_write(fd, "\r\n", 2) == 2) written += 2;
 
-    return put(out, size, "%zd", written);
+    return put(out, size, "%lld", written >= 0 ? (long long)written : -1LL);
 }
 
 static bool fn_filewriteb(char **argv, int argc, char *out, size_t size)
@@ -793,7 +793,9 @@ static bool fn_filewriteb(char **argv, int argc, char *out, size_t size)
 
     if(length > strlen(argv[2])) length = strlen(argv[2]);
 
-    return put(out, size, "%zd", write(fd, argv[2], length));
+    const int64_t written = dos64_write(fd, argv[2], length);
+
+    return put(out, size, "%lld", written >= 0 ? (long long)written : -1LL);
 }
 
 static bool fn_fileseek(char **argv, int argc, char *out, size_t size)
@@ -804,11 +806,10 @@ static bool fn_fileseek(char **argv, int argc, char *out, size_t size)
 
     int whence = argc > 2 ? atoi(argv[2]) : 0;
 
-    return put(out, size, "%ld",
-               (long)lseek(fd, atol(argv[1]),
-                           whence == 1   ? SEEK_CUR
-                           : whence == 2 ? SEEK_END
-                                         : SEEK_SET));
+    const int     origin   = whence == 1 ? DOS64_SEEK_CURRENT : whence == 2 ? DOS64_SEEK_END : DOS64_SEEK_SET;
+    const int64_t position = dos64_seek(fd, atol(argv[1]), origin);
+
+    return put(out, size, "%lld", position >= 0 ? (long long)position : -1LL);
 }
 
 static bool fn_fileseekl(char **argv, int argc, char *out, size_t size)
@@ -820,12 +821,12 @@ static bool fn_fileseekl(char **argv, int argc, char *out, size_t size)
     long line = atol(argv[1]), at = 0;
     char c;
 
-    lseek(fd, 0, SEEK_SET);
+    dos64_seek(fd, 0, DOS64_SEEK_SET);
 
-    while(at < line && read(fd, &c, 1) == 1)
+    while(at < line && dos64_read(fd, &c, 1) == 1)
         if(c == '\n') at++;
 
-    return put(out, size, "%ld", at == line ? (long)lseek(fd, 0, SEEK_CUR) : -1L);
+    return put(out, size, "%ld", at == line ? (long)dos64_seek(fd, 0, DOS64_SEEK_CURRENT) : -1L);
 }
 
 // ----- Drives
@@ -900,13 +901,13 @@ static bool fn_device(char **argv, int argc, char *out, size_t size)
 {
     (void)argc;
 
-    int fd = open(unquote(argv[0]), O_RDONLY);
+    int fd = dos64_open(unquote(argv[0]), DOS64_OPEN_READ, 0);
 
     if(fd < 0) return put(out, size, "0");
 
     int64_t bits = dos64_ioctl(fd, DOS64_IOCTL_GET_INFO, 0);
 
-    close(fd);
+    dos64_close(fd);
 
     return put(out, size, "%d", bits >= 0 && (bits & DOS64_DEVICE_CHAR));
 }
@@ -1024,20 +1025,20 @@ static bool fn_execstr(char **argv, int argc, char *out, size_t size)
     snprintf(path, sizeof(path), "%s%sEXEC%04X.TMP", directory ? directory : "\\",
              directory && directory[strlen(directory) - 1] != '\\' ? "\\" : "", (unsigned)dos64_ticks() & 0xFFFF);
 
-    int file = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0666);
+    int file = dos64_open(path, DOS64_OPEN_WRITE | DOS64_OPEN_CREATE | DOS64_OPEN_TRUNCATE, 0);
 
     if(file < 0) return put(out, size, "%s", "");
 
-    int saved = dup(1);
+    int saved = dos64_duplicate(1);
 
-    dup2(file, 1);
-    close(file);
+    dos64_redirect(file, 1);
+    dos64_close(file);
     run_line(argv[0]);
-    dup2(saved, 1);
-    close(saved);
+    dos64_redirect(saved, 1);
+    dos64_close(saved);
 
     file_lines(path, 0, false, out, size);
-    unlink(path);
+    dos64_delete(path);
 
     if(!strcmp(out, "**EOF**")) out[0] = '\0';
 
@@ -1120,7 +1121,7 @@ static bool ini_read(const char *path, const char *section, const char *key, cha
             char *close = strchr(text, ']');
 
             in = close && (size_t)(close - text - 1) == strlen(section) &&
-                 !strncasecmp(text + 1, section, strlen(section));
+                 !dos64_strnicmp(text + 1, section, strlen(section));
             continue;
         }
 
@@ -1132,7 +1133,7 @@ static bool ini_read(const char *path, const char *section, const char *key, cha
 
         while(length && (text[length - 1] == ' ' || text[length - 1] == '\t')) length--;
 
-        if(length == strlen(key) && !strncasecmp(text, key, length))
+        if(length == strlen(key) && !dos64_strnicmp(text, key, length))
         {
             char *value = equals + 1;
 
@@ -1194,7 +1195,7 @@ static bool is_section(const char *line, const char *section)
 
     size_t length = strlen(section);
 
-    return line[0] == '[' && !strncasecmp(line + 1, section, length) && line[1 + length] == ']';
+    return line[0] == '[' && !dos64_strnicmp(line + 1, section, length) && line[1 + length] == ']';
 }
 
 /** Whether @p line sets @p key. */
@@ -1207,7 +1208,7 @@ static bool is_key(const char *line, const char *key)
 
     while(length && (line[length - 1] == ' ' || line[length - 1] == '\t')) length--;
 
-    return equals && length == strlen(key) && !strncasecmp(line, key, length);
+    return equals && length == strlen(key) && !dos64_strnicmp(line, key, length);
 }
 
 static bool fn_iniwrite(char **argv, int argc, char *out, size_t size)
@@ -1365,7 +1366,7 @@ bool function_call(const char *name, size_t length, const char *arguments, char 
     if(user_function_call(name, length, arguments, out, size)) return true;
 
     for(size_t i = 0; i < sizeof(functions) / sizeof(functions[0]); i++)
-        if(strlen(functions[i].name) == length && !strncasecmp(functions[i].name, name, length))
+        if(strlen(functions[i].name) == length && !dos64_strnicmp(functions[i].name, name, length))
         {
             char  text[LINE_MAX_BYTES];
             char *argv[MAX_ARGUMENTS];

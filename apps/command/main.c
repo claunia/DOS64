@@ -31,8 +31,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <strings.h>
-#include <unistd.h>
 
 #include <dos64/dos64.h>
 #include <shell/eval.h>
@@ -154,7 +152,7 @@ int main(int argc, char **argv, char **envp)
     breaks_install();
     shell.eval_max = SHELL_EVAL_DECIMALS;
 
-    if(!getcwd(shell.start_directory, sizeof(shell.start_directory))) shell.start_directory[0] = '\0';
+    if(dos64_getcwd(0, shell.start_directory, sizeof(shell.start_directory)) < 0) shell.start_directory[0] = '\0';
 
     env_init(envp);
 

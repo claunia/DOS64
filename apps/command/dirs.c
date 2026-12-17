@@ -29,7 +29,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <unistd.h>
 
 #include <dos64/dos64.h>
 
@@ -97,7 +96,7 @@ static bool change_to(const char *path, bool change_drive)
         if(!target[2]) return true;
     }
 
-    if(chdir(target) != 0)
+    if(dos64_chdir(target) != 0)
     {
         if(change_drive) dos64_set_drive((int)drive);
 
@@ -111,7 +110,7 @@ static bool change_to(const char *path, bool change_drive)
 /** Remembers where the shell is, for CD - and CDD -. */
 static void remember(char *out, size_t size)
 {
-    if(!getcwd(out, size)) out[0] = '\0';
+    if(dos64_getcwd(0, out, size) < 0) out[0] = '\0';
 }
 
 /** Splits the arguments, taking the switches out of them: the letters of those given go in @p switches. */
@@ -154,7 +153,7 @@ static int cd(const char *arguments, bool change_drive)
 
     if(!argc)
     {
-        if(getcwd(cwd, sizeof(cwd))) out_print("%s\n", cwd);
+        if(dos64_getcwd(0, cwd, sizeof(cwd)) >= 0) out_print("%s\n", cwd);
 
         return 0;
     }

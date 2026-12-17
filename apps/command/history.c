@@ -29,8 +29,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <strings.h>
-#include <unistd.h>
 
 #include <dos64/dos64.h>
 #include <shell/edit.h>
@@ -66,7 +64,7 @@ static void remember_directory(const char *directory)
     start();
 
     for(size_t i = 0; i < directories.count; i++)
-        if(!strcasecmp(directories.lines[i], directory))
+        if(!dos64_stricmp(directories.lines[i], directory))
         {
             shell_history_remove(&directories, i);
             break;
@@ -79,7 +77,7 @@ void directory_leaving(void)
 {
     char cwd[PATH_BYTES];
 
-    if(getcwd(cwd, sizeof(cwd))) remember_directory(cwd);
+    if(dos64_getcwd(0, cwd, sizeof(cwd)) >= 0) remember_directory(cwd);
 }
 
 // ----- HISTORY and DIRHISTORY

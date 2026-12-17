@@ -29,8 +29,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <strings.h>
-#include <unistd.h>
 
 #include <dos64/dos64.h>
 
@@ -325,7 +323,7 @@ static void global_in(global_state *state, const char *directory, int depth)
 {
     if(state->stop || depth > 64) return;
 
-    if(chdir(directory) != 0)
+    if(dos64_chdir(directory) != 0)
     {
         err_print("Invalid directory \"%s\"\n", directory);
         return;
@@ -333,7 +331,7 @@ static void global_in(global_state *state, const char *directory, int depth)
 
     char here[PATH_BYTES];
 
-    if(!getcwd(here, sizeof(here))) snprintf(here, sizeof(here), "%s", directory);
+    if(dos64_getcwd(0, here, sizeof(here)) < 0) snprintf(here, sizeof(here), "%s", directory);
 
     bool run = true;
 
@@ -366,7 +364,7 @@ static void global_in(global_state *state, const char *directory, int depth)
         state->code = run_line(state->command);
 
         // Back where it was, should the command have gone elsewhere.
-        chdir(here);
+        dos64_chdir(here);
 
         if(shell.interrupted || break_check() || shell.exiting || (state->code && !global_on(state, 'I')))
         {
@@ -445,7 +443,7 @@ static int cmd_global(const char *arguments)
         return 1;
     }
 
-    if(!getcwd(start, sizeof(start)))
+    if(dos64_getcwd(0, start, sizeof(start)) < 0)
     {
         err_print("Invalid directory\n");
         return 1;
@@ -454,7 +452,7 @@ static int cmd_global(const char *arguments)
     global_state state = {command, on, 0, false};
 
     global_in(&state, start, 0);
-    chdir(start);
+    dos64_chdir(start);
 
     return state.code;
 }
@@ -810,7 +808,7 @@ static int select_list(select_view *v)
             {
                 size_t at = ((size_t)selected + (typed == 1 ? 1 : 0) + i) % state->count;
 
-                if(!strncasecmp(state->entries[at].data.name, search, typed))
+                if(!dos64_strnicmp(state->entries[at].data.name, search, typed))
                 {
                     selected = (long)at;
                     break;

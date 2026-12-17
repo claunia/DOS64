@@ -25,12 +25,9 @@
  */
 
 #include <ctype.h>
-#include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <strings.h>
-#include <unistd.h>
 
 #include <dos64/dos64.h>
 #include <shell/select.h>
@@ -65,7 +62,7 @@ static bool type_file(void *context, const char *path, const dos64_find_data *da
 
     if(data->info.attributes & DOS64_ATTR_DIRECTORY) return true;
 
-    int handle = open(path, O_RDONLY);
+    int handle = dos64_open(path, DOS64_OPEN_READ, 0);
 
     if(handle < 0)
     {
@@ -74,16 +71,16 @@ static bool type_file(void *context, const char *path, const dos64_find_data *da
     }
 
     char    buffer[4096];
-    ssize_t got;
+    int64_t got;
     bool    line_start = true;
     char    previous   = 0;
 
     // On the console a bare LF starts a line too, as in files from other systems; a file gets the bytes as they are.
-    bool console = isatty(1);
+    bool console = dos64_is_console(1);
 
     state->line = 0;
 
-    while(!state->stop && !shell.interrupted && (got = read(handle, buffer, sizeof(buffer))) > 0)
+    while(!state->stop && !shell.interrupted && (got = dos64_read(handle, buffer, sizeof(buffer))) > 0)
     {
         // Text ends at Ctrl-Z.
         char *end = memchr(buffer, 0x1A, (size_t)got);
@@ -95,17 +92,17 @@ static bool type_file(void *context, const char *path, const dos64_find_data *da
             if(console)
                 write_text(1, buffer, (size_t)got);
             else
-                write(1, buffer, (size_t)got);
+                dos64_write(1, buffer, (size_t)got);
         }
         else
-            for(ssize_t i = 0; i < got && !state->stop; i++)
+            for(int64_t i = 0; i < got && !state->stop; i++)
             {
                 if(line_start && state->numbers) out_print("%5lu: ", ++state->line);
 
                 if(console && buffer[i] == '\n' && previous != '\r')
-                    write(1, "\r\n", 2);
+                    dos64_write(1, "\r\n", 2);
                 else
-                    write(1, &buffer[i], 1);
+                    dos64_write(1, &buffer[i], 1);
 
                 previous   = buffer[i];
                 line_start = buffer[i] == '\n';
@@ -116,7 +113,7 @@ static bool type_file(void *context, const char *path, const dos64_find_data *da
         if(end) break;
     }
 
-    close(handle);
+    dos64_close(handle);
 
     return !state->stop;
 }
@@ -124,13 +121,13 @@ static bool type_file(void *context, const char *path, const dos64_find_data *da
 /** Whether @p name is a character device, such as COM2, which TYPE reads until Ctrl-Z. */
 static bool is_char_device(const char *name)
 {
-    int fd = open(name, O_RDONLY);
+    int fd = dos64_open(name, DOS64_OPEN_READ, 0);
 
     if(fd < 0) return false;
 
     int64_t info = dos64_ioctl(fd, DOS64_IOCTL_GET_INFO, 0);
 
-    close(fd);
+    dos64_close(fd);
 
     return info >= 0 && (info & DOS64_DEVICE_CHAR);
 }
@@ -187,7 +184,7 @@ typedef struct
 /** Overwrites a file with zeros: DEL /W. */
 static void wipe(const char *path, uint64_t size)
 {
-    int handle = open(path, O_WRONLY);
+    int handle = dos64_open(path, DOS64_OPEN_WRITE, 0);
 
     if(handle < 0) return;
 
@@ -197,12 +194,12 @@ static void wipe(const char *path, uint64_t size)
     {
         size_t n = size < sizeof(zeros) ? (size_t)size : sizeof(zeros);
 
-        if(write(handle, zeros, n) != (ssize_t)n) break;
+        if(dos64_write(handle, zeros, n) != (int64_t)n) break;
 
         size -= n;
     }
 
-    close(handle);
+    dos64_close(handle);
 }
 
 static bool delete_file(void *context, const char *path, const dos64_find_data *data)

@@ -29,12 +29,9 @@
  */
 
 #include <ctype.h>
-#include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <strings.h>
-#include <unistd.h>
 
 #include <dos64/dos64.h>
 #include <shell/ini.h>
@@ -173,7 +170,7 @@ static const char *const ignored[] = {
     "WordRight",
 };
 
-static bool is(const char *name, const char *wanted) { return !strcasecmp(name, wanted); }
+static bool is(const char *name, const char *wanted) { return !dos64_stricmp(name, wanted); }
 
 static void ini_error(const char *file, unsigned line, const char *what, const char *text)
 {
@@ -232,12 +229,12 @@ bool setting_apply(const char *name, const char *raw_value, const char *file, un
         return true;                                                          \
     }
 // DecimalChar and ThousandsChar may be Auto, the country's.
-#define SEPARATOR_SETTING(directive, field)               \
-    if(is(name, directive) && !strcasecmp(value, "Auto")) \
-    {                                                     \
-        shell.field = 0;                                  \
-        return true;                                      \
-    }                                                     \
+#define SEPARATOR_SETTING(directive, field)                  \
+    if(is(name, directive) && !dos64_stricmp(value, "Auto")) \
+    {                                                        \
+        shell.field = 0;                                     \
+        return true;                                         \
+    }                                                        \
     CHAR_SETTING(directive, field)
 #define STRING_SETTING(directive, field)                         \
     if(is(name, directive))                                      \
@@ -339,13 +336,13 @@ static bool directive(void *context, const char *section, const char *name, cons
     ini_reading *r = context;
 
     // The global section is for every shell, [Primary] for the first, [Secondary] for the others.
-    if(!strcasecmp(section, "Primary") && !r->primary) return true;
-    if(!strcasecmp(section, "Secondary") && r->primary) return true;
-    if(strcasecmp(section, "4DOS") && strcasecmp(section, "COMMAND") && strcasecmp(section, "Primary") &&
-       strcasecmp(section, "Secondary"))
+    if(!dos64_stricmp(section, "Primary") && !r->primary) return true;
+    if(!dos64_stricmp(section, "Secondary") && r->primary) return true;
+    if(dos64_stricmp(section, "4DOS") && dos64_stricmp(section, "COMMAND") && dos64_stricmp(section, "Primary") &&
+       dos64_stricmp(section, "Secondary"))
         return true;
 
-    if(!strcasecmp(name, "Include"))
+    if(!dos64_stricmp(name, "Include"))
     {
         if(r->depth >= 8) return true;
 
@@ -363,14 +360,14 @@ static bool directive(void *context, const char *section, const char *name, cons
 
 static void read_ini_file(const char *path, ini_reading *r)
 {
-    int fd = open(path, O_RDONLY);
+    int fd = dos64_open(path, DOS64_OPEN_READ, 0);
 
     if(fd < 0) return;
 
-    long  size = lseek(fd, 0, SEEK_END);
+    long  size = dos64_seek(fd, 0, DOS64_SEEK_END);
     char *text = size > 0 ? malloc((size_t)size) : NULL;
 
-    if(text && lseek(fd, 0, SEEK_SET) == 0 && read(fd, text, (size_t)size) == size)
+    if(text && dos64_seek(fd, 0, DOS64_SEEK_SET) == 0 && dos64_read(fd, text, (size_t)size) == size)
     {
         size_t length = (size_t)size;
 
@@ -379,7 +376,7 @@ static void read_ini_file(const char *path, ini_reading *r)
     }
 
     free(text);
-    close(fd);
+    dos64_close(fd);
 }
 
 void settings_defaults(void)

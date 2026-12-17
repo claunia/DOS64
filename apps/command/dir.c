@@ -32,7 +32,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <strings.h>
 
 #include <dos64/dos64.h>
 #include <shell/descript.h>
@@ -408,7 +407,7 @@ static int compare_entries(const void *left, const void *right)
                 order = compare_file_names(a->name, b->name, ascii);
                 break;
             case 'i':
-                order = strcasecmp(x->description ? x->description : "", y->description ? y->description : "");
+                order = dos64_stricmp(x->description ? x->description : "", y->description ? y->description : "");
                 break;
             case 'e':
                 order = compare_file_names(extension(a->name), extension(b->name), ascii);

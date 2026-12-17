@@ -26,12 +26,9 @@
  */
 
 #include <ctype.h>
-#include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <strings.h>
-#include <unistd.h>
 
 #include <dos64/dos64.h>
 
@@ -177,25 +174,26 @@ static void release(batch *b)
 
 static batch *load(const char *path, const char *arguments)
 {
-    int handle = open(path, O_RDONLY);
+    int handle = dos64_open(path, DOS64_OPEN_READ, 0);
 
     if(handle < 0) return NULL;
 
     batch *b    = calloc(1, sizeof(*b));
-    long   size = lseek(handle, 0, SEEK_END);
+    long   size = dos64_seek(handle, 0, DOS64_SEEK_END);
 
     if(b && size >= 0) b->text = malloc((size_t)size + 1);
 
-    if(!b || !b->text || lseek(handle, 0, SEEK_SET) != 0 || read(handle, b->text, (size_t)size) != size)
+    if(!b || !b->text || dos64_seek(handle, 0, DOS64_SEEK_SET) != 0 ||
+       dos64_read(handle, b->text, (size_t)size) != size)
     {
-        close(handle);
+        dos64_close(handle);
 
         if(b) release(b);
 
         return NULL;
     }
 
-    close(handle);
+    dos64_close(handle);
     b->text[size] = '\0';
     b->length     = size;
     b->echo       = shell.batch_echo;
@@ -439,7 +437,7 @@ static long find_label(const batch *b, const char *name, size_t length, long *re
 
             size_t have = strlen(label);
 
-            if(have >= length && !strncasecmp(label, name, length) &&
+            if(have >= length && !dos64_strnicmp(label, name, length) &&
                (have == length || !isalnum((unsigned char)label[length])))
             {
                 // Where the label line goes on, in the file's own bytes: a code page line has a byte a character.
@@ -515,7 +513,7 @@ const char *batch_variable(const char *name, size_t length)
     const gosub_frame *frame = &frames[frame_count - 1];
 
     for(int i = 0; i < frame->count; i++)
-        if(strlen(frame->names[i]) == length && !strncasecmp(frame->names[i], name, length)) return frame->values[i];
+        if(strlen(frame->names[i]) == length && !dos64_strnicmp(frame->names[i], name, length)) return frame->values[i];
 
     return NULL;
 }
@@ -668,7 +666,7 @@ static int cmd_call(const char *arguments)
     const char *extension;
 
     if(find_program(name, path, sizeof(path)) && (extension = strrchr(path, '.')) &&
-       (!strcasecmp(extension, ".BAT") || !strcasecmp(extension, ".BTM")))
+       (!dos64_stricmp(extension, ".BAT") || !dos64_stricmp(extension, ".BTM")))
         return batch_run(path, rest, true);
 
     // CALL of anything else runs it as a command.
@@ -735,11 +733,11 @@ static int cmd_on(const char *arguments)
     size_t n = strcspn(arguments, " \t");
     char **slot;
 
-    if(n == 5 && !strncasecmp(arguments, "BREAK", 5))
+    if(n == 5 && !dos64_strnicmp(arguments, "BREAK", 5))
         slot = &b->on_break;
-    else if(n == 5 && !strncasecmp(arguments, "ERROR", 5))
+    else if(n == 5 && !dos64_strnicmp(arguments, "ERROR", 5))
         slot = &b->on_error;
-    else if(n == 8 && !strncasecmp(arguments, "ERRORMSG", 8))
+    else if(n == 8 && !dos64_strnicmp(arguments, "ERRORMSG", 8))
         slot = &b->on_error_message;
     else
     {
@@ -784,7 +782,7 @@ static int cmd_text(const char *arguments)
 
         while(length && (word[length - 1] == ' ' || word[length - 1] == '\t')) length--;
 
-        if(length == 7 && !strncasecmp(word, "ENDTEXT", 7)) return 0;
+        if(length == 7 && !dos64_strnicmp(word, "ENDTEXT", 7)) return 0;
 
         out_print("%s\n", line);
     }
@@ -809,7 +807,7 @@ static bool line_starts_with(const batch *b, long at, const char *word)
 
     size_t length = strlen(word);
 
-    if(b->length - at < (long)length || strncasecmp(b->text + at, word, length)) return false;
+    if(b->length - at < (long)length || dos64_strnicmp(b->text + at, word, length)) return false;
 
     long next = at + (long)length;
 
@@ -983,7 +981,7 @@ static void gather_set(const char *set, value_list *list)
 
     for(int i = 0; i < argc; i++)
     {
-        if(!strcasecmp(argv[i], "/L"))
+        if(!dos64_stricmp(argv[i], "/L"))
         {
             text = true;
             continue;
@@ -1065,12 +1063,12 @@ static int cmd_do(const char *arguments)
         loop.remaining = word[0] ? atoll(word) : 0;
         enter          = loop.remaining > 0;
     }
-    else if(!strcasecmp(word, "FOREVER"))
+    else if(!dos64_stricmp(word, "FOREVER"))
     {
         loop.kind = 'f';
         enter     = true;
     }
-    else if(!strcasecmp(word, "WHILE") || !strcasecmp(word, "UNTIL"))
+    else if(!dos64_stricmp(word, "WHILE") || !dos64_stricmp(word, "UNTIL"))
     {
         bool   result;
         size_t used;
@@ -1093,7 +1091,7 @@ static int cmd_do(const char *arguments)
 
         while(*end == ' ') end++;
 
-        if(strncasecmp(end, "TO", 2))
+        if(dos64_strnicmp(end, "TO", 2))
         {
             err_print("Syntax error\n");
             return 1;
@@ -1104,7 +1102,7 @@ static int cmd_do(const char *arguments)
 
         while(*end == ' ') end++;
 
-        if(!strncasecmp(end, "BY", 2)) loop.step = strtoll(end + 2, &end, 10);
+        if(!dos64_strnicmp(end, "BY", 2)) loop.step = strtoll(end + 2, &end, 10);
 
         if(!loop.step)
         {
@@ -1115,7 +1113,7 @@ static int cmd_do(const char *arguments)
         set_number(loop.variable, start);
         enter = loop.step > 0 ? start <= loop.end : start >= loop.end;
     }
-    else if(!strncasecmp(rest, "IN", 2) && (rest[2] == ' ' || rest[2] == '\t'))
+    else if(!dos64_strnicmp(rest, "IN", 2) && (rest[2] == ' ' || rest[2] == '\t'))
     {
         value_list list = {0};
 

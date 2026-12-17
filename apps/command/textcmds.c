@@ -22,13 +22,10 @@
  */
 
 #include <ctype.h>
-#include <fcntl.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <strings.h>
-#include <unistd.h>
 
 #include <dos64/dos64.h>
 #include <shell/attrib.h>
@@ -159,7 +156,7 @@ static bool show(part_state *state, const char *text, size_t length)
 {
     for(size_t i = 0; i < length; i++)
     {
-        write(1, text + i, 1);
+        dos64_write(1, text + i, 1);
 
         if(text[i] == '\n' && !pager_line(&state->page)) return false;
     }
@@ -174,7 +171,7 @@ static bool part_file(void *context, const char *path, const dos64_find_data *da
 
     if(data->info.attributes & DOS64_ATTR_DIRECTORY) return true;
 
-    int fd = open(path, O_RDONLY);
+    int fd = dos64_open(path, DOS64_OPEN_READ, 0);
 
     if(fd < 0)
     {
@@ -184,7 +181,7 @@ static bool part_file(void *context, const char *path, const dos64_find_data *da
 
     if(state->headers) out_print("---- %s\n", full_name(path, full, sizeof(full)));
 
-    long long size = lseek(fd, 0, SEEK_END);
+    long long size = dos64_seek(fd, 0, DOS64_SEEK_END);
     long long from = 0, to = size;
 
     if(state->bytes)
@@ -202,9 +199,9 @@ static bool part_file(void *context, const char *path, const dos64_find_data *da
 
         for(long long at = size - 1; at >= 0; at--)
         {
-            lseek(fd, at, SEEK_SET);
+            dos64_seek(fd, at, DOS64_SEEK_SET);
 
-            if(read(fd, &c, 1) != 1) break;
+            if(dos64_read(fd, &c, 1) != 1) break;
 
             if(c == '\n' && at != size - 1 && ++found == state->lines)
             {
@@ -218,12 +215,12 @@ static bool part_file(void *context, const char *path, const dos64_find_data *da
     long long lines = 0;
     bool      go_on = true;
 
-    lseek(fd, from, SEEK_SET);
+    dos64_seek(fd, from, DOS64_SEEK_SET);
 
     for(long long at = from; at < to && go_on && !shell.interrupted;)
     {
-        ssize_t got =
-            read(fd, buffer, (size_t)(to - at < (long long)sizeof(buffer) ? to - at : (long long)sizeof(buffer)));
+        int64_t got =
+            dos64_read(fd, buffer, (size_t)(to - at < (long long)sizeof(buffer) ? to - at : (long long)sizeof(buffer)));
 
         if(got <= 0) break;
 
@@ -243,7 +240,7 @@ static bool part_file(void *context, const char *path, const dos64_find_data *da
         at += got;
     }
 
-    close(fd);
+    dos64_close(fd);
 
     return go_on;
 }
@@ -366,13 +363,14 @@ static int cmd_tee(const char *arguments)
     bool  append = false;
 
     for(int i = 0; i < argc; i++)
-        if(!strcasecmp(argv[i], "/A")) append = true;
+        if(!dos64_stricmp(argv[i], "/A")) append = true;
 
     for(int i = 0; i < argc; i++)
     {
         if(argv[i][0] == '/') continue;
 
-        int fd = open(argv[i], O_WRONLY | O_CREAT | (append ? O_APPEND : O_TRUNC), 0666);
+        int fd = dos64_open(
+            argv[i], DOS64_OPEN_WRITE | DOS64_OPEN_CREATE | (append ? DOS64_OPEN_APPEND : DOS64_OPEN_TRUNCATE), 0);
 
         if(fd < 0)
             err_print("Can't create \"%s\"\n", argv[i]);
@@ -381,23 +379,23 @@ static int cmd_tee(const char *arguments)
     }
 
     char    buffer[4096];
-    ssize_t got;
+    int64_t got;
 
     // Standard input to standard output and each file, up to a Ctrl-Z.
-    while(!shell.interrupted && (got = read(0, buffer, sizeof(buffer))) > 0)
+    while(!shell.interrupted && (got = dos64_read(0, buffer, sizeof(buffer))) > 0)
     {
         char *end = memchr(buffer, 0x1A, (size_t)got);
 
         if(end) got = end - buffer;
 
-        write(1, buffer, (size_t)got);
+        dos64_write(1, buffer, (size_t)got);
 
-        for(int i = 0; i < count; i++) write(files[i], buffer, (size_t)got);
+        for(int i = 0; i < count; i++) dos64_write(files[i], buffer, (size_t)got);
 
         if(end) break;
     }
 
-    for(int i = 0; i < count; i++) close(files[i]);
+    for(int i = 0; i < count; i++) dos64_close(files[i]);
 
     return 0;
 }
@@ -408,9 +406,9 @@ static bool y_file(void *context, const char *path, const dos64_find_data *data)
 
     if(data->info.attributes & DOS64_ATTR_DIRECTORY) return true;
 
-    int     fd = open(path, O_RDONLY);
+    int     fd = dos64_open(path, DOS64_OPEN_READ, 0);
     char    buffer[4096];
-    ssize_t got;
+    int64_t got;
 
     if(fd < 0)
     {
@@ -418,9 +416,9 @@ static bool y_file(void *context, const char *path, const dos64_find_data *data)
         return true;
     }
 
-    while(!shell.interrupted && (got = read(fd, buffer, sizeof(buffer))) > 0) write(1, buffer, (size_t)got);
+    while(!shell.interrupted && (got = dos64_read(fd, buffer, sizeof(buffer))) > 0) dos64_write(1, buffer, (size_t)got);
 
-    close(fd);
+    dos64_close(fd);
     return true;
 }
 
@@ -430,17 +428,17 @@ static int cmd_y(const char *arguments)
     char          *argv[MAX_NAMES];
     int            argc = split_arguments(arguments, storage, sizeof(storage), argv, MAX_NAMES, true), result = 0;
     char           buffer[4096];
-    ssize_t        got;
+    int64_t        got;
     file_selection selection = {0};
 
     // Standard input first, up to a Ctrl-Z, then the files.
-    while(!shell.interrupted && (got = read(0, buffer, sizeof(buffer))) > 0)
+    while(!shell.interrupted && (got = dos64_read(0, buffer, sizeof(buffer))) > 0)
     {
         char *end = memchr(buffer, 0x1A, (size_t)got);
 
         if(end) got = end - buffer;
 
-        write(1, buffer, (size_t)got);
+        dos64_write(1, buffer, (size_t)got);
 
         if(end) break;
     }
@@ -662,9 +660,9 @@ static int cmd_touch(const char *arguments)
         if(has_switch(&state.found, 'C') && !shell_has_wildcards(names[i]) && dos64_get_attributes(names[i]) < 0 &&
            !has_switch(&state.found, 'N'))
         {
-            int fd = open(names[i], O_WRONLY | O_CREAT, 0666);
+            int fd = dos64_open(names[i], DOS64_OPEN_WRITE | DOS64_OPEN_CREATE, 0);
 
-            if(fd >= 0) close(fd);
+            if(fd >= 0) dos64_close(fd);
         }
 
         if(!files_each(names[i], &selection, touch_file, &state))
@@ -713,7 +711,7 @@ typedef struct
 } tree_list;
 
 static int by_name(const void *a, const void *b)
-{ return strcasecmp(((const dos64_find_data *)a)->name, ((const dos64_find_data *)b)->name); }
+{ return dos64_stricmp(((const dos64_find_data *)a)->name, ((const dos64_find_data *)b)->name); }
 
 /** The details /S and /T add before a name. */
 static void details(const tree_state *state, const dos64_find_data *data, char *out, size_t size)

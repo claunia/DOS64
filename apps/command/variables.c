@@ -29,8 +29,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <strings.h>
-#include <unistd.h>
 
 #include <dos64/dos64.h>
 
@@ -129,7 +127,7 @@ static void drive_list(int kind, char *out, size_t size)
 
 static void current_directory(char *out, size_t size)
 {
-    if(!getcwd(out, size)) snprintf(out, size, "%c:\\", 'A' + (int)dos64_get_drive());
+    if(dos64_getcwd(0, out, size) < 0) snprintf(out, size, "%c:\\", 'A' + (int)dos64_get_drive());
 }
 
 bool internal_variable(const char *name, size_t length, char *out, size_t size)
@@ -297,7 +295,7 @@ bool internal_variable(const char *name, size_t length, char *out, size_t size)
     {
         const char *path = batch_name(), *dot = path ? strrchr(path, '.') : NULL;
 
-        return PUT("%s", dot && !strcasecmp(dot, ".BTM") ? "btm" : path ? "bat" : "");
+        return PUT("%s", dot && !dos64_stricmp(dot, ".BTM") ? "btm" : path ? "bat" : "");
     }
     if(IS("_echo")) return PUT("%d", batch_echo() ? 1 : 0);
     if(IS("_dname")) return PUT("DESCRIPT.ION");
@@ -315,10 +313,10 @@ bool internal_variable(const char *name, size_t length, char *out, size_t size)
     if(IS("_ndp")) return PUT("387");
     if(IS("_alias") || IS("_env")) return PUT("65535");
     if(IS("_swapping")) return PUT("None");
-    if(IS("_pipe")) return PUT("%d", !isatty(0) && shell.in_pipe);
-    if(IS("_stdin")) return PUT("%d", isatty(0));
-    if(IS("_stdout")) return PUT("%d", isatty(1));
-    if(IS("_stderr")) return PUT("%d", isatty(2));
+    if(IS("_pipe")) return PUT("%d", !dos64_is_console(0) && shell.in_pipe);
+    if(IS("_stdin")) return PUT("%d", dos64_is_console(0));
+    if(IS("_stdout")) return PUT("%d", dos64_is_console(1));
+    if(IS("_stderr")) return PUT("%d", dos64_is_console(2));
     if(IS("_kbhit")) return PUT("%d", dos64_console_status() ? 1 : 0);
     if(IS("_ansi") || IS("_dv") || IS("_win") || IS("_mouse") || IS("_dpmi") || IS("_transient") || IS("_kstack"))
         return PUT("0");

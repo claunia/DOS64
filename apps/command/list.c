@@ -26,11 +26,9 @@
  */
 
 #include <ctype.h>
-#include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <unistd.h>
 
 #include <dos64/dos64.h>
 #include <shell/search.h>
@@ -924,7 +922,7 @@ static int cmd_list(const char *arguments)
     }
 
     // What is piped in is listed when there are no names.
-    if(!names && !isatty(0)) standard_input = true;
+    if(!names && !dos64_is_console(0)) standard_input = true;
 
     if(!names && !standard_input)
     {
@@ -983,17 +981,17 @@ static int cmd_list(const char *arguments)
     // Keys come from the keyboard, even when the text comes from a pipe.
     int saved_input = -1, console = -1;
 
-    if(!isatty(0))
+    if(!dos64_is_console(0))
     {
-        saved_input = dup(0);
-        console     = open("CON", O_RDWR);
+        saved_input = dos64_duplicate(0);
+        console     = dos64_open("CON", DOS64_OPEN_READ_WRITE, 0);
 
         if(console >= 0 && saved_input >= 0)
         {
-            int piped = dup(saved_input);
+            int piped = dos64_duplicate(saved_input);
 
-            dup2(console, 0);
-            close(console);
+            dos64_redirect(console, 0);
+            dos64_close(console);
             console = piped;
         }
     }
@@ -1036,7 +1034,7 @@ static int cmd_list(const char *arguments)
             v.length = 0;
             v.data   = malloc(capacity);
 
-            while(v.data && (got = (long)read(console >= 0 ? console : 0, chunk, sizeof(chunk))) > 0)
+            while(v.data && (got = (long)dos64_read(console >= 0 ? console : 0, chunk, sizeof(chunk))) > 0)
             {
                 if(v.length + (size_t)got > capacity)
                 {
@@ -1109,11 +1107,11 @@ static int cmd_list(const char *arguments)
 
     if(saved_input >= 0)
     {
-        dup2(saved_input, 0);
-        close(saved_input);
+        dos64_redirect(saved_input, 0);
+        dos64_close(saved_input);
     }
 
-    if(console >= 0) close(console);
+    if(console >= 0) dos64_close(console);
 
     for(size_t i = 0; i < list.count; i++) free(list.paths[i]);
 

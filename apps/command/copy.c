@@ -27,12 +27,9 @@
  */
 
 #include <ctype.h>
-#include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <strings.h>
-#include <unistd.h>
 
 #include <dos64/dos64.h>
 #include <shell/select.h>
@@ -91,13 +88,13 @@ static int compare_times(const dos64_time *a, const dos64_time *b)
 /** Whether @p name is a character device, the kernel's or a driver's, as the kernel says. */
 static bool is_device(const char *name)
 {
-    int fd = open(name, O_RDONLY);
+    int fd = dos64_open(name, DOS64_OPEN_READ, 0);
 
     if(fd < 0) return false;
 
     int64_t info = dos64_ioctl(fd, DOS64_IOCTL_GET_INFO, 0);
 
-    close(fd);
+    dos64_close(fd);
 
     return info >= 0 && (info & DOS64_DEVICE_CHAR);
 }
@@ -163,30 +160,30 @@ static void progress_clear(void)
 /** /V: whether @p target holds what @p source does, from where the copy started. */
 static bool same_data(const char *source, const char *target, long long from)
 {
-    int  a = open(source, O_RDONLY), b = open(target, O_RDONLY);
+    int  a = dos64_open(source, DOS64_OPEN_READ, 0), b = dos64_open(target, DOS64_OPEN_READ, 0);
     bool same = a >= 0 && b >= 0;
     char x[4096], y[4096];
 
-    if(same) lseek(b, from, SEEK_SET);
+    if(same) dos64_seek(b, from, DOS64_SEEK_SET);
 
     while(same)
     {
-        ssize_t n = read(a, x, sizeof(x));
+        int64_t n = dos64_read(a, x, sizeof(x));
 
         if(n <= 0) break;
 
-        same = read(b, y, (size_t)n) == n && !memcmp(x, y, (size_t)n);
+        same = dos64_read(b, y, (size_t)n) == n && !memcmp(x, y, (size_t)n);
     }
 
-    if(a >= 0) close(a);
-    if(b >= 0) close(b);
+    if(a >= 0) dos64_close(a);
+    if(b >= 0) dos64_close(b);
 
     return same;
 }
 
 static bool copy_data(copy_state *state, const char *source, const char *target, bool append, bool to_device)
 {
-    int input = open(source, O_RDONLY);
+    int input = dos64_open(source, DOS64_OPEN_READ, 0);
 
     if(input < 0)
     {
@@ -195,29 +192,32 @@ static bool copy_data(copy_state *state, const char *source, const char *target,
     }
 
     int output =
-        to_device ? open(target, O_WRONLY) : open(target, O_WRONLY | O_CREAT | (append ? O_APPEND : O_TRUNC), 0666);
+        to_device
+            ? dos64_open(target, DOS64_OPEN_WRITE, 0)
+            : dos64_open(target,
+                         DOS64_OPEN_WRITE | DOS64_OPEN_CREATE | (append ? DOS64_OPEN_APPEND : DOS64_OPEN_TRUNCATE), 0);
 
     if(output < 0)
     {
-        close(input);
+        dos64_close(input);
         error(state, "Can't create \"%s\"%s\n", target, "");
         return false;
     }
 
     char   *buffer = malloc(65536);
-    ssize_t got    = 0;
+    int64_t got    = 0;
     bool    ok     = buffer != NULL;
     bool    ended  = false;
 
     // The bar, on the console, for files big enough to wait for or with /G.
-    long long          total    = to_device ? -1 : lseek(input, 0, SEEK_END);
+    long long          total    = to_device ? -1 : dos64_seek(input, 0, DOS64_SEEK_END);
     unsigned long long done     = 0;
     bool               progress = state->progress && total > 0 && (on(state, 'G') || total >= PROGRESS_LEAST);
 
-    if(total > 0) lseek(input, 0, SEEK_SET);
+    if(total > 0) dos64_seek(input, 0, DOS64_SEEK_SET);
     if(progress) progress_draw(0, (unsigned long long)total);
 
-    while(ok && !ended && !shell.interrupted && (got = read(input, buffer, 65536)) > 0)
+    while(ok && !ended && !shell.interrupted && (got = dos64_read(input, buffer, 65536)) > 0)
     {
         // Text ends at Ctrl-Z.
         char *end = state->ascii ? memchr(buffer, 0x1A, (size_t)got) : NULL;
@@ -228,7 +228,7 @@ static bool copy_data(copy_state *state, const char *source, const char *target,
             ended = true;
         }
 
-        if(write(output, buffer, (size_t)got) != got)
+        if(dos64_write(output, buffer, (size_t)got) != got)
         {
             if(progress) progress_clear();
 
@@ -251,11 +251,11 @@ static bool copy_data(copy_state *state, const char *source, const char *target,
     }
 
     // Where the copy started in the target, for /V.
-    long long start = to_device ? 0 : lseek(output, 0, SEEK_CUR) - (long long)done;
+    long long start = to_device ? 0 : dos64_seek(output, 0, DOS64_SEEK_CURRENT) - (long long)done;
 
     free(buffer);
-    close(input);
-    close(output);
+    dos64_close(input);
+    dos64_close(output);
 
     // /V reads the copy back, unless it was cut at a Ctrl-Z or went to a device.
     if(ok && on(state, 'V') && !to_device && !state->ascii && !same_data(source, target, start < 0 ? 0 : start))
@@ -274,7 +274,7 @@ static bool destination_of(copy_state *state, const char *path, const dos64_find
     const char *relative = path;
     size_t      base     = strlen(state->base);
 
-    if(base && !strncasecmp(path, state->base, base)) relative = path + base;
+    if(base && !dos64_strnicmp(path, state->base, base)) relative = path + base;
 
     const char *slash     = strrchr(relative, '\\');
     int         directory = slash ? (int)(slash - relative + 1) : 0;
@@ -330,7 +330,7 @@ static bool copy_file(void *context, const char *path, const dos64_find_data *da
 
     bool append = state->kind == TO_FILE && state->started;
 
-    if(!strcasecmp(from, to) && !append)
+    if(!dos64_stricmp(from, to) && !append)
     {
         error(state, "Can't COPY or MOVE file to itself \"%s\"%s\n", from, "");
         return true;
@@ -622,7 +622,7 @@ static int copy_or_move(const char *arguments, bool move)
     state.ascii = (joined && !on(&state, 'B')) || on(&state, 'A');
 
     // The bar is drawn on the console only, and not when /Q keeps COPY quiet.
-    state.progress = isatty(1) && !on(&state, 'Q');
+    state.progress = dos64_is_console(1) && !on(&state, 'Q');
 
     // A single file to a new name is renamed rather than appended to.
     if(state.kind == TO_FILE && !joined && count == 1 && !shell_has_wildcards(sources[0]) &&

@@ -523,7 +523,7 @@ The SDK first loses POSIX (D111): these tasks come before LLVM's port.
       through `DOS64_SYS_MATCH_NAME`), path splitting and joining (`dos64_split_path`, `dos64_make_path`); memory with
       execute rights was there (`DOS64_MEMORY_EXECUTE`). Loading DLLs at run time is not added: the shim's `dlopen`
       always failed, so ports leave out the code that uses it
-- [ ] DOS64's programs and `lib/` on `libdos64` and ISO C only: no `unistd.h`, `fcntl.h` or `strings.h`
+- [x] DOS64's programs and `lib/` on `libdos64` and ISO C only: no `unistd.h`, `fcntl.h` or `strings.h`
 - [ ] The fibers of D084 as C11's `<threads.h>`; libc++ and libc++abi built on libc++'s C11 threading support
 - [ ] libc++'s `<filesystem>`, random device and clocks on DOS64's API, beside its POSIX and Windows implementations
 - [ ] DOSBox Staging on DOS64's API: patches with DOS64 implementations of its POSIX code (`fs_utils`, `cross`,

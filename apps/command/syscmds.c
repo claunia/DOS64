@@ -26,12 +26,9 @@
  */
 
 #include <ctype.h>
-#include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <strings.h>
-#include <unistd.h>
 
 #include <dos64/dos64.h>
 #include <shell/colors.h>
@@ -64,8 +61,8 @@ static int on_off(const char *text)
 {
     text = skip_blanks(text);
 
-    if(!strncasecmp(text, "ON", 2) && !text[2 + strspn(text + 2, " \t")]) return 1;
-    if(!strncasecmp(text, "OFF", 3) && !text[3 + strspn(text + 3, " \t")]) return 0;
+    if(!dos64_strnicmp(text, "ON", 2) && !text[2 + strspn(text + 2, " \t")]) return 1;
+    if(!dos64_strnicmp(text, "OFF", 3) && !text[3 + strspn(text + 3, " \t")]) return 0;
 
     return -1;
 }
@@ -73,7 +70,7 @@ static int on_off(const char *text)
 // ----- ?
 
 static int by_name(const void *a, const void *b)
-{ return strcasecmp(*(const char *const *)a, *(const char *const *)b); }
+{ return dos64_stricmp(*(const char *const *)a, *(const char *const *)b); }
 
 static int cmd_question(const char *arguments)
 {
@@ -353,21 +350,21 @@ static int cmd_ctty(const char *arguments)
         return 1;
     }
 
-    int fd = open(argv[0], O_RDWR);
+    int fd = dos64_open(argv[0], DOS64_OPEN_READ_WRITE, 0);
 
     if(fd < 0 || !(dos64_ioctl(fd, DOS64_IOCTL_GET_INFO, 0) & DOS64_DEVICE_CHAR))
     {
-        if(fd >= 0) close(fd);
+        if(fd >= 0) dos64_close(fd);
 
         err_print("Invalid device \"%s\"\n", argv[0]);
         return 1;
     }
 
     // The shell's standard input, output and errors all go to the device.
-    dup2(fd, 0);
-    dup2(fd, 1);
-    dup2(fd, 2);
-    close(fd);
+    dos64_redirect(fd, 0);
+    dos64_redirect(fd, 1);
+    dos64_redirect(fd, 2);
+    dos64_close(fd);
 
     return 0;
 }
@@ -450,7 +447,7 @@ static int date_or_time(const char *arguments, bool date)
 
     arguments = skip_blanks(arguments);
 
-    bool show_only = !strncasecmp(arguments, "/T", 2);
+    bool show_only = !dos64_strnicmp(arguments, "/T", 2);
 
     if(show_only) arguments = skip_blanks(arguments + 2);
 
@@ -515,7 +512,7 @@ static int cmd_timer(const char *arguments)
             number = p[1] - '0';
         else if(*p == '/' && toupper((unsigned char)p[1]) == 'S')
             split = true;
-        else if(!strncasecmp(p, "ON", 2))
+        else if(!dos64_strnicmp(p, "ON", 2))
             restart = true;
         else
         {

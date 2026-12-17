@@ -24,7 +24,6 @@
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
-#include <unistd.h>
 
 #include "command.h"
 
@@ -35,13 +34,13 @@ static void write_converted(int handle, const char *text, size_t length)
     for(size_t i = 0; i < length; i++)
         if(text[i] == '\n' && (i == 0 || text[i - 1] != '\r'))
         {
-            if(i > start) write(handle, text + start, i - start);
+            if(i > start) dos64_write(handle, text + start, i - start);
 
-            write(handle, "\r\n", 2);
+            dos64_write(handle, "\r\n", 2);
             start = i + 1;
         }
 
-    if(length > start) write(handle, text + start, length - start);
+    if(length > start) dos64_write(handle, text + start, length - start);
 }
 
 void out_write(const char *text, size_t length) { write_converted(1, text, length); }
