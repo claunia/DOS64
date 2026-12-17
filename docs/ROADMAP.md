@@ -489,7 +489,12 @@ runs full screen.
 - [x] DPMI 0.9 functions: descriptors, DOS memory, interrupts and exceptions, translation services
 - [x] Real-mode interrupt and far call reflection into the VDM CPU core; real-mode callbacks
 - [x] Hardware interrupt and exception delivery to the client
-- [ ] DPMI 1.0 functions
+- [x] DPMI 1.0 functions the host can give fully: multiple descriptors, extended exception handlers and frame,
+      capabilities, linear memory blocks and page attributes, coprocessor status (D100)
+- [ ] DPMI 1.0 shared memory (0D00h to 0D03h) and resident service providers (0C00h, 0C01h)
+- [ ] DPMI 1.0 device and conventional memory mapping (0508h, 0509h), and 0800h above the first megabyte: the VESA
+      linear framebuffer, through the VDM's video memory shown below 4 GiB
+- [ ] Report DPMI 1.0 in INT 2Fh AX=1687h and INT 31h AX=0400h once every DPMI 1.0 function is there
 - [ ] XMS and VCPI services for extenders that need them
 - [ ] Compatibility list in `VDM.INI` for programs that must run fully emulated
 - [ ] `HIMEM`, `EMM386` and `DPMS` as front ends that configure the VDM and the DPMI host

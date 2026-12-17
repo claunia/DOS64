@@ -1827,3 +1827,15 @@ faults, which carries out DPMI's services, its virtual interrupt flag and the re
 syscall instruction is off (EFER.SCE) while a client runs, so that AMD processors raise #UD for it rather than
 entering CSTAR; the client's GS takes the place of the thread block in GS's base, which is put back after each run.
 TSR hooks do not run on top of a client.
+
+### D100: The DPMI host reports version 0.90 and gives the DPMI 1.0 functions it can
+
+2026-12-17. DPMI 1.0 also asks for shared memory, resident service providers, and device and conventional memory
+mapping, which the host does not have yet. A client that sees 1.0 may count on any of them, so the host reports 0.90,
+as CWSDPMI and Windows' host do, and gives the DPMI 1.0 functions it can carry out fully, for the clients that try
+them regardless: multiple descriptors (000Eh, 000Fh), the extended exception handlers (0210h to 0213h) with DPMI
+1.0's expanded frame, capabilities (0401h: demand zero-fill, as blocks are zeroed DOS64 memory), linear memory blocks
+at a chosen address, resized with the client's descriptors following (0504h, 0505h, 050Ah), page attributes (0506h,
+0507h: every page committed and writable), and the coprocessor's status (0E00h, 0E01h). Every exception handler gets
+both frames, DPMI 0.9's and 1.0's 20h above it, and may return from either. Real-mode exceptions never reach the
+client: real mode is emulated, and the emulated CPU handles its own.
