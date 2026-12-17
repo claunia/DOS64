@@ -22,8 +22,9 @@
  *
  * DOS64 starts the VDM with the DOS program's path and its command line after it. DOSBox's autoexec (patch 0010)
  * asks for the commands that start it: DOS64's environment, its current drive, whose directory the drives already
- * follow (drive.cpp), and the program with its command line exactly as it was given. When DOSBox ends, the VDM ends
- * with the program's return code, which DOS64 gives the program that started it.
+ * follow (drive.cpp), and the program with its command line exactly as it was given. Each starts with @, as an echoed
+ * line would make DOSBox's shell put a new line on the screen before it, even with its prompt kept quiet. When DOSBox
+ * ends, the VDM ends with the program's return code, which DOS64 gives the program that started it.
  */
 
 #include "launch.h"
@@ -47,7 +48,7 @@ std::vector<std::string> VDM_StartCommands(const std::string &program, bool batc
         if(strncasecmp(entry, "COMSPEC=", 8) == 0) continue;
 
         // The autoexec is a batch file: a % stays itself only doubled.
-        std::string line = "SET ";
+        std::string line = "@SET ";
 
         for(const char *c = entry; *c; c++) line += *c == '%' ? std::string("%%") : std::string(1, *c);
 
@@ -56,7 +57,7 @@ std::vector<std::string> VDM_StartCommands(const std::string &program, bool batc
 
     const int64_t drive = dos64_syscall(DOS64_SYS_GET_DRIVE, 0, 0, 0, 0, 0, 0);
 
-    lines.push_back({static_cast<char>('A' + (drive >= 0 && drive < 25 ? drive : 2)), ':'});
+    lines.push_back({'@', static_cast<char>('A' + (drive >= 0 && drive < 25 ? drive : 2)), ':'});
 
     // The command line after the program's path, as it was given: the VDM's own after its first word.
     const char *tail = pib->command_line ? pib->command_line : "";
@@ -71,7 +72,7 @@ std::vector<std::string> VDM_StartCommands(const std::string &program, bool batc
     else
         while(*tail && *tail != ' ' && *tail != '\t') tail++;
 
-    lines.push_back((batch_file ? "CALL " : "") + program +
+    lines.push_back((batch_file ? "@CALL " : "@") + program +
                     utf8_to_dos(tail, DosStringConvertMode::NoSpecialCharacters, UnicodeFallback::Simple));
     return lines;
 }
