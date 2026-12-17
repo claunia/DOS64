@@ -29,7 +29,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <strings.h>
 
 #include <dos64/dos64.h>
 #include <tui/dos64.h>
@@ -360,7 +359,7 @@ bool open_file(editor *e, const char *path)
 
     // Already open: shown.
     for(int i = 0; i < e->document_count; i++)
-        if(!strcasecmp(e->documents[i].path, full))
+        if(!dos64_stricmp(e->documents[i].path, full))
         {
             show_document(e, i);
             return true;
@@ -559,21 +558,21 @@ static void load_settings(editor *e)
 
         value[strcspn(value, "\r\n")] = '\0';
 
-        if(!strcasecmp(line, "TabStops") && atoi(value) >= 1 && atoi(value) <= 64)
+        if(!dos64_stricmp(line, "TabStops") && atoi(value) >= 1 && atoi(value) <= 64)
             e->tab = (unsigned)atoi(value);
-        else if(!strcasecmp(line, "InsertTabs"))
-            e->insert_tabs = !strcasecmp(value, "Yes");
-        else if(!strcasecmp(line, "Highlight"))
-            e->highlight = strcasecmp(value, "No") != 0;
-        else if(!strcasecmp(line, "NewLineEnding"))
-            e->new_eol = !strcasecmp(value, "LF") ? ED_EOL_LF : !strcasecmp(value, "CR") ? ED_EOL_CR : ED_EOL_CRLF;
-        else if(!strcasecmp(line, "NewEncoding"))
-            e->new_encoding = !strcasecmp(value, "UTF-8")       ? ED_ENCODING_UTF8
-                              : !strcasecmp(value, "UTF-8-BOM") ? ED_ENCODING_UTF8_BOM
+        else if(!dos64_stricmp(line, "InsertTabs"))
+            e->insert_tabs = !dos64_stricmp(value, "Yes");
+        else if(!dos64_stricmp(line, "Highlight"))
+            e->highlight = dos64_stricmp(value, "No") != 0;
+        else if(!dos64_stricmp(line, "NewLineEnding"))
+            e->new_eol = !dos64_stricmp(value, "LF") ? ED_EOL_LF : !dos64_stricmp(value, "CR") ? ED_EOL_CR : ED_EOL_CRLF;
+        else if(!dos64_stricmp(line, "NewEncoding"))
+            e->new_encoding = !dos64_stricmp(value, "UTF-8")       ? ED_ENCODING_UTF8
+                              : !dos64_stricmp(value, "UTF-8-BOM") ? ED_ENCODING_UTF8_BOM
                                                                 : ED_ENCODING_CODEPAGE;
         else if(!e->mono)
             for(int i = 0; i < COLOUR_COUNT; i++)
-                if(!strcasecmp(line, colour_keys[i])) e->colours[i] = (uint8_t)strtoul(value, NULL, 16);
+                if(!dos64_stricmp(line, colour_keys[i])) e->colours[i] = (uint8_t)strtoul(value, NULL, 16);
     }
 
     fclose(file);
@@ -982,15 +981,15 @@ int main(int argc, char **argv)
             return 0;
         }
 
-        if(!strcasecmp(a, "/B"))
+        if(!dos64_stricmp(a, "/B"))
             e.mono = true;
-        else if(!strcasecmp(a, "/H"))
+        else if(!dos64_stricmp(a, "/H"))
             most_lines = true;
-        else if(!strcasecmp(a, "/R"))
+        else if(!dos64_stricmp(a, "/R"))
             e.read_only = true;
-        else if(!strcasecmp(a, "/S"))
+        else if(!dos64_stricmp(a, "/S"))
             e.short_names = true;
-        else if(!strcasecmp(a, "/G"))
+        else if(!dos64_stricmp(a, "/G"))
             continue;
         else if(isdigit((unsigned char)a[1]) && atoi(a + 1) >= 10 && atoi(a + 1) <= 9999)
             e.wrap = (unsigned)atoi(a + 1);

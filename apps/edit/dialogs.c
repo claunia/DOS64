@@ -25,7 +25,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <strings.h>
 
 #include <dos64/dos64.h>
 
@@ -85,7 +84,7 @@ static void entries_add(entries *list, const char *text)
 }
 
 static int compare_entries(const void *a, const void *b)
-{ return strcasecmp(*(const char *const *)a, *(const char *const *)b); }
+{ return dos64_stricmp(*(const char *const *)a, *(const char *const *)b); }
 
 /** The files of @p directory matching @p pattern, and its subdirectories and the drives. */
 static void list_directory(editor *e, const char *directory, const char *pattern, entries *files, entries *dirs)
