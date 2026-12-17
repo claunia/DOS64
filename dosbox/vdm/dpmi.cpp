@@ -55,6 +55,7 @@
 #include <cstdio>
 #include <cstring>
 #include <map>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -82,6 +83,8 @@ constexpr unsigned real_callbacks      = 16;  ///< INT 31h AX=0303h's callbacks,
 constexpr uint32_t exception_stack     = 0x1000;
 
 constexpr uint32_t memory_linear = 0x40000000;  ///< Where the extended memory clients allocate is shown, upwards.
+constexpr uint32_t shared_linear = 0xE0000000;  ///< Where shared memory blocks are shown, upwards, below the host.
+constexpr size_t   shared_name   = 128;         ///< The longest shared memory block name, its NUL included.
 
 constexpr unsigned vector_breakpoint = 3;
 constexpr unsigned vector_gp         = 13;
@@ -127,6 +130,11 @@ struct Client
 {
     bool                                     active = false, big = false, ending = false, vif = true;
     uint8_t                                  exit_code = 0;
+    bool                                     resident  = false;  ///< INT 31h AX=0C01h: ends as INT 21h AH=31h.
+    uint16_t                                 resident_paragraphs = 0;
+    std::vector<uint32_t>                    shared_handles{};  ///< Indexes of shared blocks, + 1; 0 when freed.
+    std::array<uint8_t, 40>                  service{};         ///< INT 31h AX=0C00h's resident service provider.
+    std::array<unsigned, 2>                  serializations{};  ///< Held exclusive and shared, all blocks together.
     dos64_dpmi_context                       context{};
     uint16_t                                 private_segment = 0, real_ss = 0, real_sp = 0;
     uint16_t                                 host_cs = 0, host_ss = 0;
@@ -147,7 +155,21 @@ struct Client
     uint32_t                                 next_linear = memory_linear;
 };
 
+/**
+ * A shared memory block: DOS64 memory shown at the same linear address for every client that allocates it by name,
+ * until the last one frees it.
+ */
+struct SharedBlock
+{
+    std::string name{};
+    void       *memory = nullptr;
+    uint32_t    linear = 0, size = 0;
+    unsigned    uses = 0;
+};
+
 Client                                        client;
+std::vector<SharedBlock>                      shared_blocks{};
+uint32_t                                      next_shared    = shared_linear;
 callback_number_t                             entry_callback = 0, retf_callback = 0, raw_callback = 0;
 std::array<callback_number_t, real_callbacks> callback_numbers{};
 std::array<callback_number_t, 256>            interrupt_callbacks{};  ///< For the vectors reflected up.
@@ -778,7 +800,7 @@ uint32_t allocate_block(uint32_t size, uint32_t at = 0)
     if(!at) at = client.next_linear;
 
     // Above the guest RAM's place and below the host's, and clear of the other blocks.
-    if(at < memory_linear || bytes > host_linear - at) return 0;
+    if(at < memory_linear || bytes > shared_linear - at) return 0;
 
     for(const Block &block : client.blocks)
         if(block.memory && at < block.linear + block.size && at + bytes > block.linear) return 0;
@@ -1093,9 +1115,99 @@ template <unsigned... N>
 constexpr std::array<Bitu (*)(), sizeof...(N)> interrupt_entries(std::integer_sequence<unsigned, N...>)
 { return {&interrupt_entry<N>...}; }
 
+// ----- INT 31h: shared memory
+
+/** Lets shared block @p index go, when its last user frees it. */
+void unshare(uint32_t index)
+{
+    SharedBlock &block = shared_blocks[index];
+
+    if(--block.uses) return;
+
+    if(block.memory) dos64_free(block.memory);
+
+    block = SharedBlock{};
+}
+
+/** INT 31h AX=0D00h: the block named in the request structure, made by the first client that asks for it. */
+void share(dos64_dpmi_context &c)
+{
+    const uint32_t request       = base_of(c.es) + offset_register(c.edi);
+    const uint16_t name_selector = read16(request + 0x14);
+    const uint32_t name_offset   = read32(request + 0x10);
+
+    if(!selector_valid(name_selector))
+    {
+        fail(error_selector);
+        return;
+    }
+
+    const char  *text   = reinterpret_cast<const char *>(linear(base_of(name_selector) + name_offset));
+    const size_t length = strnlen(text, shared_name);
+
+    if(length == shared_name)
+    {
+        fail(error_value);
+        return;
+    }
+
+    const std::string name(text, length);
+    uint32_t          index = 0;
+
+    while(index < shared_blocks.size() && !(shared_blocks[index].uses && shared_blocks[index].name == name)) index++;
+
+    if(index == shared_blocks.size())
+    {
+        // The first allocation sets the size; its pages are zeroed, the first paragraph with them.
+        const uint32_t size  = read32(request);
+        const uint32_t bytes = page_round(size);
+        SharedBlock    block{name, nullptr, next_shared, size, 0};
+
+        if(bytes)
+        {
+            if(bytes > host_linear - next_shared)
+            {
+                fail(error_linear);
+                return;
+            }
+
+            void *memory = dos64_allocate(bytes, DOS64_MEMORY_ZERO);
+
+            if(DOS64_FAILED(memory) || dos64_map_low(memory, next_shared) < 0)
+            {
+                if(!DOS64_FAILED(memory)) dos64_free(memory);
+
+                fail(error_memory);
+                return;
+            }
+
+            block.memory = memory;
+            next_shared += bytes;
+        }
+
+        index = 0;
+
+        while(index < shared_blocks.size() && shared_blocks[index].uses) index++;
+
+        if(index == shared_blocks.size())
+            shared_blocks.push_back(block);
+        else
+            shared_blocks[index] = block;
+    }
+
+    SharedBlock &block = shared_blocks[index];
+
+    block.uses++;
+    client.shared_handles.push_back(index + 1);
+    write32(request + 0x04, block.size);
+    write32(request + 0x08, static_cast<uint32_t>(client.shared_handles.size()));
+    write32(request + 0x0C, block.linear);
+}
+
 // ----- INT 31h
 
 void raw_to_real();
+void terminate(uint8_t code);
 
 void int31()
 {
@@ -1256,6 +1368,71 @@ void int31()
             const uint32_t physical = pair(c.ebx, c.ecx), size = pair(c.esi, c.edi);
 
             if(physical >= 0x100000 || size > 0x100000 - physical) fail(error_value);
+            break;
+        }
+        case 0x0C00:  // DPMI 1.0: a resident service provider's descriptors and callbacks, 40 bytes at ES:(E)DI.
+        {
+            const uint32_t from  = base_of(c.es) + offset_register(c.edi);
+            bool           valid = true;
+
+            for(uint32_t offset : {0x00u, 0x08u, 0x14u, 0x1Cu})
+            {
+                uint64_t d;
+
+                std::memcpy(&d, linear(from + offset), sizeof(d));
+                valid = valid && (d == 0 || dpmi_descriptor_allowed(d));
+            }
+
+            if(!valid)
+            {
+                fail(error_value);
+                break;
+            }
+
+            // Kept, but never called: the VDM ends with the program, so no later client runs in it.
+            std::memcpy(client.service.data(), linear(from), client.service.size());
+            break;
+        }
+        case 0x0C01:  // DPMI 1.0: terminate and stay resident with code BL, keeping DX paragraphs of DOS memory.
+            client.resident            = true;
+            client.resident_paragraphs = dx();
+            terminate(bl());
+            break;
+        case 0x0D00:  // DPMI 1.0: allocate shared memory, as the request structure at ES:(E)DI asks.
+            share(c);
+            break;
+        case 0x0D01:  // DPMI 1.0: free shared memory handle SI:DI.
+        {
+            const uint32_t handle = pair(c.esi, c.edi);
+
+            if(!handle || handle > client.shared_handles.size() || !client.shared_handles[handle - 1])
+            {
+                fail(error_handle);
+                break;
+            }
+
+            unshare(client.shared_handles[handle - 1] - 1);
+            client.shared_handles[handle - 1] = 0;
+            break;
+        }
+        case 0x0D02:  // DPMI 1.0: serialize on shared memory SI:DI: no other client can hold it.
+        case 0x0D03:  // DPMI 1.0: free the serialization.
+        {
+            const uint32_t handle = pair(c.esi, c.edi);
+            const unsigned kind   = (dx() & (function == 0x0D02 ? 2 : 1)) ? 1 : 0;  // 1 for shared.
+
+            if(!handle || handle > client.shared_handles.size() || !client.shared_handles[handle - 1])
+            {
+                fail(error_handle);
+                break;
+            }
+
+            if(function == 0x0D02)
+                client.serializations[kind]++;
+            else if(!client.serializations[kind])
+                fail(0x8002);  // Invalid state: not held.
+            else
+                client.serializations[kind]--;
             break;
         }
         case 0x0801:  // Free a physical address mapping: nothing was mapped.
@@ -1687,12 +1864,17 @@ void finish()
 {
     const uint32_t stub = client.private_segment * 16u;
 
-    // MOV AX,4Cxxh; INT 21h.
+    // MOV AX,4Cxxh or 31xxh; MOV DX,paragraphs; INT 21h.
     mem_writeb(stub + 0, 0xB8);
     mem_writeb(stub + 1, client.exit_code);
-    mem_writeb(stub + 2, 0x4C);
-    mem_writeb(stub + 3, 0xCD);
-    mem_writeb(stub + 4, 0x21);
+    mem_writeb(stub + 2, client.resident ? 0x31 : 0x4C);
+    mem_writeb(stub + 3, 0xBA);
+    mem_writew(stub + 4, client.resident_paragraphs);
+    mem_writeb(stub + 6, 0xCD);
+    mem_writeb(stub + 7, 0x21);
+
+    for(uint32_t index : client.shared_handles)
+        if(index) unshare(index - 1);
 
     // The entry's RETF goes there, on the stack the program had.
     SegSet16(ss, client.real_ss);

@@ -491,7 +491,9 @@ runs full screen.
 - [x] Hardware interrupt and exception delivery to the client
 - [x] DPMI 1.0 functions the host can give fully: multiple descriptors, extended exception handlers and frame,
       capabilities, linear memory blocks and page attributes, coprocessor status (D100)
-- [ ] DPMI 1.0 shared memory (0D00h to 0D03h) and resident service providers (0C00h, 0C01h)
+- [x] DPMI 1.0 shared memory (0D00h to 0D03h) and resident service providers (0C00h, 0C01h)
+- [ ] Nested DPMI clients: a DPMI program that runs another, as DJGPP's make runs gcc, each with its own state while
+      the other waits
 - [ ] DPMI 1.0 device and conventional memory mapping (0508h, 0509h), and 0800h above the first megabyte: the VESA
       linear framebuffer, through the VDM's video memory shown below 4 GiB
 - [ ] Report DPMI 1.0 in INT 2Fh AX=1687h and INT 31h AX=0400h once every DPMI 1.0 function is there

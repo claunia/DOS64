@@ -1839,3 +1839,8 @@ at a chosen address, resized with the client's descriptors following (0504h, 050
 0507h: every page committed and writable), and the coprocessor's status (0E00h, 0E01h). Every exception handler gets
 both frames, DPMI 0.9's and 1.0's 20h above it, and may return from either. Real-mode exceptions never reach the
 client: real mode is emulated, and the emulated CPU handles its own.
+
+Shared memory is the VDM's: named blocks shown at the same linear address, from E0000000h up, for every client that
+allocates them, freed with their last user; as no other client can hold a serialization, serializing always
+succeeds. A resident service provider's descriptors are kept, but its callback is never called: the VDM ends with its
+program, so no later client runs where it stayed resident; 0C01h ends the client as DOS's INT 21h AH=31h.
