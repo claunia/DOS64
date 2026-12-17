@@ -77,6 +77,7 @@ else()
 
     if(DOS64_TEST_PROGRAMS)
         add_subdirectory(tests/programs)
+        add_subdirectory(tests/programs16)
         add_subdirectory(tests/lemu/shell)
     endif()
 
