@@ -32,6 +32,7 @@
 #include "dev/font.h"
 #include "dev/framebuffer.h"
 #include "storage/nvme.h"
+#include "usb/xhci.h"
 
 static void uefi_reset(EFI_RESET_TYPE type)
 {
@@ -45,6 +46,7 @@ _Noreturn void power_reboot(void)
     klog("power", "restarting");
     bcache_flush(NULL);
     nvme_shutdown();
+    xhci_shutdown();
     cpu_disable_interrupts();
 
     uefi_reset(EfiResetCold);
@@ -76,6 +78,8 @@ _Noreturn void power_off(void)
     bcache_flush(NULL);
     klog("power", "shutting down the NVMe controllers");
     nvme_shutdown();
+    klog("power", "halting the USB controllers");
+    xhci_shutdown();
 
     // ACPI's S5 first, as Linux does: the firmware's ResetSystem hangs on some machines instead of returning. It comes
     // second, for machines without the S5 state. \_PTS(5) tells the firmware first, with interrupts still on.

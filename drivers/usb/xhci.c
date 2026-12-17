@@ -1247,3 +1247,21 @@ void xhci_init(void)
 
     for(uint32_t i = 0; (pci = pci_find_class(0x0C, 0x03, 0x30, i)); i++) init_controller(pci);
 }
+
+void xhci_shutdown(void)
+{
+    // Halted, as Linux leaves them before switching off or restarting: the firmware's own USB code, which can run in
+    // SMM from \_PTS or the reset, may wait for a controller to stop.
+    for(uint32_t i = 0; i < controller_count; i++)
+    {
+        xhci_controller *hc = &controllers[i];
+
+        if(!hc->op) continue;
+
+        hc->ready = false;
+        write32(hc->op, OP_USBCMD, read32(hc->op, OP_USBCMD) & ~(uint32_t)(CMD_RUN | CMD_INTE));
+
+        if(!wait_register(hc->op, OP_USBSTS, STS_HALTED, STS_HALTED, 32))
+            klog("xhci", "%s: does not halt", hc->host.name);
+    }
+}

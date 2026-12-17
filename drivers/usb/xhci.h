@@ -27,4 +27,7 @@
 /** Finds the xHCI controllers, takes them from the firmware, and enumerates what their ports have. */
 void xhci_init(void);
 
+/** Halts every controller, before the system switches off or restarts. */
+void xhci_shutdown(void);
+
 #endif  // DOS64_DRIVERS_USB_XHCI_H
