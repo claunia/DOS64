@@ -136,7 +136,7 @@ int main(int argc, char **argv)
 
             if(toupper((unsigned char)a[1]) == 'E' && !a[2]) continue;
 
-            if(!strncasecmp(a + 1, "ID:", 3) && isdigit((unsigned char)a[4]))
+            if(!dos64_strnicmp(a + 1, "ID:", 3) && isdigit((unsigned char)a[4]))
             {
                 char *end;
 
