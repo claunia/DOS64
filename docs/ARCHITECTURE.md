@@ -332,7 +332,8 @@ The kernel parses `\CONFIG.SYS` with the portable parser in `lib/config`. It sup
 - **DR-DOS extensions:** `?"prompt"` lines, `:labels`, `GOTO`, `GOSUB`, `RETURN`, `EXIT`, `SWITCH` (a choice of labels
   by key), `ECHO`, `CLS`, `CPOS` and `TIMEOUT` (how long `?` and `SWITCH` wait before taking their default).
 - **Order:** the lines are carried out as they come, `INSTALL` programs once the file is read, then `SHELL`
-  (decision D030 gives the limits' meaning).
+  (decision D030 gives the limits' meaning). A `DEVICE` line that names a program (`.EXE` or `.COM`) rather than a
+  driver runs it with the `INSTALL` programs, at its place among them: `HIMEM`, `EMM386` and `DPMS` (D108).
 
 After processing, the kernel runs `SHELL=` (by default `\COMMAND.COM /P`), which runs `AUTOEXEC.BAT`; while there is
 no shell, the kernel's own console takes over. Settings are readable by programs through `DOS64_SYS_CONFIG_INFO`.

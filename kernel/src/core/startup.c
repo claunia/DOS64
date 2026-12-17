@@ -59,7 +59,10 @@ static dos64_config_info settings = {.size = sizeof(dos64_config_info), .country
 
 #define INSTALL_MAX 16
 
-/** INSTALL lines, run in order once CONFIG.SYS is read, as MS-DOS did. */
+/**
+ * INSTALL lines, run in order once CONFIG.SYS is read, as MS-DOS did, with the DEVICE lines that name a program
+ * rather than a driver, such as HIMEM.EXE or EMM386.EXE.
+ */
 static struct
 {
     char     line[260];
@@ -67,6 +70,22 @@ static struct
 } installs[INSTALL_MAX];
 
 static unsigned install_count;
+
+/** True when @p path names a program, a .EXE or .COM file. */
+static bool is_program(const char *path)
+{
+    const char *dot = NULL;
+
+    for(const char *c = path; *c; c++)
+        if(*c == '.')
+            dot = c;
+        else if(*c == '\\' || *c == '/' || *c == ':')
+            dot = NULL;
+
+    if(!dot) return false;
+
+    return !base_strcasecmp(dot, ".EXE") || !base_strcasecmp(dot, ".COM");
+}
 
 /** Copies a value into a field of @p size bytes, cut short if needed. */
 static void copy_value(char *field, size_t size, const char *value, size_t length)
@@ -384,6 +403,21 @@ static bool apply(void *context, const config_line *line)
 
             copy_value(path, sizeof(path), line->value, path_length);
             copy_value(arguments, sizeof(arguments), line->value + from, line->value_length - from);
+
+            // A program, rather than a driver: DOS64's HIMEM, EMM386 and DPMS configure the VDM, and run with the
+            // INSTALL lines.
+            if(is_program(path))
+            {
+                if(install_count == INSTALL_MAX)
+                    error_at(line);
+                else
+                {
+                    copy_value(installs[install_count].line, sizeof(installs[0].line), line->value, line->value_length);
+                    installs[install_count++].number = line->number;
+                }
+
+                break;
+            }
 
             if(!path_length || vfs_resolve(path, &drive, canonical, sizeof(canonical)) != FS_OK ||
                driver_load(canonical, arguments) != 0)
