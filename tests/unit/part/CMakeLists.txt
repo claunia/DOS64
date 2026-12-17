@@ -19,4 +19,5 @@
 #
 # Unit tests for lib/part.
 
-dos64_add_unit_test(part_tests SOURCES gpt_tests.cpp mbr_tests.cpp write_tests.cpp LIBRARIES dos64_part)
+dos64_add_unit_test(part_tests SOURCES foreign_tests.cpp gpt_tests.cpp mbr_tests.cpp write_tests.cpp
+                    LIBRARIES dos64_part)

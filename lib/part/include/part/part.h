@@ -95,6 +95,17 @@ extern "C"
     /** True for MBR types DOS64 can mount: FAT12, FAT16, FAT32, exFAT/NTFS (0x07) and the EFI System partition. */
     bool part_type_is_dos(uint8_t type);
 
+    /// Bytes from the start of a partition that part_foreign_filesystem looks at: the boot sector and the ext
+    /// superblock.
+#define PART_PROBE_SIZE 2048
+
+    /**
+     * The name of a filesystem DOS64 cannot read that the first @p size bytes of a partition hold (NTFS, ReFS,
+     * BitLocker, ext2/3/4), or NULL. GPT basic data and MBR type 0x07 partitions hold such filesystems as well as FAT
+     * and exFAT; they get no drive letter. An unformatted partition is not foreign: FORMAT can reach it.
+     */
+    const char *part_foreign_filesystem(const uint8_t *start, uint32_t size);
+
     /** The GPT type GUIDs of the EFI System partition and Microsoft basic data partitions, as stored on disk. */
     extern const uint8_t part_guid_efi_system[16];
     extern const uint8_t part_guid_basic_data[16];

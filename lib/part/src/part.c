@@ -57,6 +57,31 @@ bool part_type_is_dos(uint8_t type)
     }
 }
 
+const char *part_foreign_filesystem(const uint8_t *start, uint32_t size)
+{
+    // The OEM name of the boot sector, at offset 3.
+    static const struct
+    {
+        const char *oem;
+        const char *name;
+    } boot_names[] = {
+        {"NTFS    ",      "NTFS"},
+        {"-FVE-FS-", "BitLocker"}
+    };
+
+    if(size >= 11)
+        for(uint32_t i = 0; i < sizeof(boot_names) / sizeof(boot_names[0]); i++)
+            if(!base_memcmp(start + 3, boot_names[i].oem, 8)) return boot_names[i].name;
+
+    // ReFS: zeros, then "ReFS" at offset 3.
+    if(size >= 7 && !base_memcmp(start + 3, "ReFS", 4)) return "ReFS";
+
+    // ext2, ext3 and ext4: the superblock at 1024, its magic EF53h at offset 56.
+    if(size >= 1024 + 58 && start[1024 + 56] == 0x53 && start[1024 + 57] == 0xEF) return "ext2/3/4";
+
+    return NULL;
+}
+
 static bool is_extended(uint8_t type)
 { return type == PART_TYPE_EXTENDED_CHS || type == PART_TYPE_EXTENDED_LBA || type == PART_TYPE_EXTENDED_LNX; }
 
