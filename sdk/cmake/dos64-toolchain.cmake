@@ -80,7 +80,13 @@ set(CMAKE_CXX_FLAGS_INIT "${DOS64_COMMON_FLAGS}")
 set(CMAKE_ASM_FLAGS_INIT "${DOS64_COMMON_FLAGS}")
 
 set(CMAKE_C_STANDARD_INCLUDE_DIRECTORIES "${DOS64_SYSROOT}/include")
-set(CMAKE_CXX_STANDARD_INCLUDE_DIRECTORIES "${DOS64_SYSROOT}/include/c++/v1" "${DOS64_SYSROOT}/include")
+# The SDK's own runtimes build without the installed libc++ headers: rebuilding libc++ over them, its wrappers would
+# hand over to the installed ones, whose include guards are the same, and never reach the C library's headers.
+if(DOS64_SDK_BOOTSTRAP)
+    set(CMAKE_CXX_STANDARD_INCLUDE_DIRECTORIES "${DOS64_SYSROOT}/include")
+else()
+    set(CMAKE_CXX_STANDARD_INCLUDE_DIRECTORIES "${DOS64_SYSROOT}/include/c++/v1" "${DOS64_SYSROOT}/include")
+endif()
 set(CMAKE_ASM_STANDARD_INCLUDE_DIRECTORIES "${DOS64_SYSROOT}/include")
 
 set(DOS64_LINK_FLAGS "-nostdlib -fuse-ld=lld -L${DOS64_SYSROOT}/lib -Wl,--subsystem,console -Wl,--dynamicbase")
