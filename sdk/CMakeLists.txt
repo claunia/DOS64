@@ -197,6 +197,11 @@ ExternalProject_Add(sdk-libcxx
         -DLIBCXX_HAS_C11_THREAD_API=ON
         -DLIBCXX_HAS_PTHREAD_API=OFF
         -DLIBCXXABI_HAS_PTHREAD_API=OFF
+        # The runtimes are built for a Generic system: this tells libc++abi's build it is DOS64, which gets
+        # __cxa_thread_atexit() from libc++abi, as its C library has no __cxa_thread_atexit_impl() (the check finds
+        # every function, as nothing is linked while the runtimes are built).
+        -DDOS64=ON
+        -DLIBCXXABI_HAS_CXA_THREAD_ATEXIT_IMPL=OFF
         -DLIBCXX_ENABLE_MONOTONIC_CLOCK=ON
         -DLIBCXX_ENABLE_FILESYSTEM=ON
         -DLIBCXX_ENABLE_RANDOM_DEVICE=ON

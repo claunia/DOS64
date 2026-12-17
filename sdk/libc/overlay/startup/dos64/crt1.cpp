@@ -83,6 +83,10 @@ extern "C" {
 
 int main(int argc, char **argv, char **envp);
 
+// The program's image, which the compiler names to __cxa_thread_atexit() for
+// thread_local objects with destructors.
+void *__dso_handle = &__dso_handle;
+
 // Called by the compiler at the start of main in MinGW mode.
 void __main(void) { dos64_startup::run_constructors(true); }
 

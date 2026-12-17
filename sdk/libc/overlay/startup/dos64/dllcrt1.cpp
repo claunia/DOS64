@@ -23,6 +23,10 @@ extern "C" {
 [[gnu::weak]] int DllMain(void *module, unsigned reason, void *reserved);
 void __cxa_finalize(void *);
 
+// The DLL's image, which the compiler names to __cxa_thread_atexit() for
+// thread_local objects with destructors.
+void *__dso_handle = &__dso_handle;
+
 int dos64_dll_start(void *module, unsigned reason, void *reserved) {
   if (reason == 1)
     dos64_startup::run_constructors(false);
