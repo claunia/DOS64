@@ -171,6 +171,80 @@ left out.
  
  #include "audio/channel_names.h"
  #include "audio/opl_capture.h"
+--- a/src/hardware/network/net_defs.h
++++ b/src/hardware/network/net_defs.h
+@@ -9,10 +9,32 @@
+ 
+ #if defined(WIN32)
+ #include <winsock2.h>
+-#else
++#elif !defined(__DOS64__)
+ #include <arpa/inet.h>
+ #endif
+ 
++#if defined(__DOS64__)
++// DOS64 runs on x86-64, which is little-endian: network order is the bytes
++// swapped (D111).
++static inline uint16_t net_to_host16(const uint16_t net_value)
++{
++	return __builtin_bswap16(net_value);
++}
++
++static inline uint32_t net_to_host32(const uint32_t net_value)
++{
++	return __builtin_bswap32(net_value);
++}
++
++static inline uint16_t host_to_net16(const uint16_t host_value)
++{
++	return __builtin_bswap16(host_value);
++}
++static inline uint32_t host_to_net32(const uint32_t host_value)
++{
++	return __builtin_bswap32(host_value);
++}
++#else
+ static inline uint16_t net_to_host16(const uint16_t net_value)
+ {
+ 	return ntohs(net_value);
+@@ -31,6 +53,7 @@
+ {
+ 	return htonl(host_value);
+ }
++#endif
+ 
+ // A minimal replacement for SDL_net's IPaddress.
+ //
+@@ -57,25 +80,25 @@
+ {
+ 	uint16_t tmp = 0;
+ 	std::memcpy(&tmp, p, sizeof(tmp));
+-	return ntohs(tmp);
++	return net_to_host16(tmp);
+ }
+ 
+ static inline uint32_t net_read32(const void* p)
+ {
+ 	uint32_t tmp = 0;
+ 	std::memcpy(&tmp, p, sizeof(tmp));
+-	return ntohl(tmp);
++	return net_to_host32(tmp);
+ }
+ 
+ static inline void net_write16(const uint16_t value, void* p)
+ {
+-	const uint16_t tmp = htons(value);
++	const uint16_t tmp = host_to_net16(value);
+ 	std::memcpy(p, &tmp, sizeof(tmp));
+ }
+ 
+ static inline void net_write32(const uint32_t value, void* p)
+ {
+-	const uint32_t tmp = htonl(value);
++	const uint32_t tmp = host_to_net32(value);
+ 	std::memcpy(p, &tmp, sizeof(tmp));
+ }
+ 
 --- a/src/ints/bios.cpp
 +++ b/src/ints/bios.cpp
 @@ -30,7 +30,7 @@

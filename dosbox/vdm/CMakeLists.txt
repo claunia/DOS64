@@ -103,9 +103,11 @@ target_compile_options(vdm_core PUBLIC "$<$<COMPILE_LANGUAGE:CXX>:SHELL:${implie
 # dr_flac takes 64-bit code for 32-bit without _WIN64 or __LP64__, which DOS64's LLP64 target has neither of.
 set_source_files_properties("${dosbox}/src/libs/decoders/flac.c" PROPERTIES COMPILE_DEFINITIONS "DRFLAC_64BIT=")
 
-# stb_vorbis includes alloca.h only on the systems it knows.
 set_source_files_properties("${dosbox}/src/libs/decoders/SDL_sound.c" PROPERTIES COMPILE_DEFINITIONS SOUND_NO_OPUS)
-set_source_files_properties("${dosbox}/src/libs/decoders/vorbis.c" PROPERTIES COMPILE_OPTIONS "-include;alloca.h")
+
+# stb_vorbis calls alloca(), which DOS64 has as the compiler's own: there is no alloca.h (D111).
+set_source_files_properties("${dosbox}/src/libs/decoders/vorbis.c"
+                            PROPERTIES COMPILE_DEFINITIONS "alloca=__builtin_alloca")
 
 # VDM.EXE: DOSBox's main, with DOS64's frontend in place of the SDL GUI (D087), the SDL functions the core calls,
 # and stubs for the modules left out.

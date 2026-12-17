@@ -57,7 +57,6 @@
 #define C_SYSTEM_ZLIB_NG  0
 
 #define HAVE_BUILTIN_CLEAR_CACHE
-#define HAVE_STRNLEN
 #define HAVE_STDLIB_H
 
 // DOSBox looks for its resources in CUSTOM_DATADIR/dosbox-staging too; the VDM's are beside VDM.EXE, in

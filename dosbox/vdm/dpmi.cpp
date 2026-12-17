@@ -1228,7 +1228,8 @@ void share(dos64_dpmi_context &c)
     }
 
     const char  *text   = reinterpret_cast<const char *>(linear(base_of(name_selector) + name_offset));
-    const size_t length = strnlen(text, shared_name);
+    const char  *end    = static_cast<const char *>(std::memchr(text, '\0', shared_name));
+    const size_t length = end ? static_cast<size_t>(end - text) : shared_name;
 
     if(length == shared_name)
     {
