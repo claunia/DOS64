@@ -17,7 +17,7 @@
  * go on and the program is aborted.
  */
 
-#include "src/pthread/dos64/fiber.h"
+#include "src/threads/dos64/fiber.h"
 
 #include "hdr/time_macros.h"
 #include "src/__support/OSUtil/dos64/syscall.h"

@@ -30,17 +30,16 @@ cmake --build build
 
 ## What programs get
 
-- **C:** the C17 library, with the functions DOS64 supports from POSIX: `open`, `read`, `write`, `lseek`, `close`,
-  `dup`, `stat`, `fstat`, `mkdir`, `rmdir`, `unlink`, `chdir`, `getcwd`, `access`, `isatty`, `opendir`, `readdir`,
-  `realpath`, `truncate`, `statvfs`, `utimes`, `setenv` and `unsetenv`. libdos64 adds `glob` and `fnmatch`, which
-  ignore case as DOS does, `mmap` for anonymous memory (executable when asked, and always writable, so `mprotect` has
-  nothing to do) and a `dlopen` that always fails.
-  pthread threads are cooperative: one runs until it waits, sleeps or yields (D084). There are no signals or `fork`;
-  `abort()` ends the program with code 3.
-- **C++:** libc++ with exceptions, iostreams, threads, `<filesystem>` and `<fstream>`, without `std::random_device`,
-  time zones or wide characters. There are no symbolic or hard links.
+- **C:** ISO C's library, C23's functions included, and nothing of POSIX (D111): files, directories, the console,
+  memory and time beyond ISO C are DOS64's own calls in `<dos64/dos64.h>`. `<dos64/stdio.h>` adds a stream's handle
+  and 64-bit seeking (`dos64_fileno`, `dos64_fseek64`, `dos64_ftell64`, D114). C11's `<threads.h>` threads are
+  cooperative: one runs until it waits, sleeps or yields (D084, D113). There are no signals or `fork`; `abort()` ends
+  the program with code 3.
+- **C++:** libc++ with exceptions, iostreams, threads, `<filesystem>`, `<fstream>` and `std::random_device` (from
+  `RANDOM$`), without time zones or wide characters, and in the C locale only. There are no symbolic or hard links.
 - **DOS64:** `<dos64/dos64.h>` has a function for every system call, such as `dos64_video_set_mode()` and
-  `dos64_hook()`, and `dos64_syscall()` for making one directly.
+  `dos64_hook()`, and `dos64_syscall()` for making one directly, with DOS-style helpers: `dos64_stricmp`,
+  `dos64_match_name`, `dos64_split_path`, `dos64_is_console` and `dos64_to_errno`.
 - **Files** opened without `b` are text mode, as in DOS's C compilers: `\n` is written as CR LF, and CR LF reads
   back as `\n` (D040). Binary streams keep the bytes as they are.
 - **Paths** are DOS paths: drive letters, `\` or `/` as separators, and long names.

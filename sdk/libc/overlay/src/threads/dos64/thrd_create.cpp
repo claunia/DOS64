@@ -15,7 +15,7 @@
 #include "src/threads/thrd_create.h"
 
 #include "src/__support/common.h"
-#include "src/pthread/dos64/fiber.h"
+#include "src/threads/dos64/fiber.h"
 #include <threads.h>
 
 namespace LIBC_NAMESPACE_DECL {

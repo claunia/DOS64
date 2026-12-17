@@ -531,7 +531,7 @@ The SDK first loses POSIX (D111): these tasks come before LLVM's port.
       `isatty`, `system_error`'s `strerror_r`, and the locales' `newlocale`, `freelocale` and `asprintf`
 - [x] DOSBox Staging on DOS64's API: patches with DOS64 implementations of its POSIX code (`fs_utils`, `cross`,
       the dynamic core's memory, `dynlib`, the network definitions, CD images)
-- [ ] LLVM libc with ISO C's entry points and headers only: `unistd`, `fcntl`, `dirent`, `sys/*`, `pthread`, `sched`,
+- [x] LLVM libc with ISO C's entry points and headers only: `unistd`, `fcntl`, `dirent`, `sys/*`, `pthread`, `sched`,
       `search`, `strings` and POSIX's additions to `stdio`, `stdlib`, `time` and `signal` taken out
 - [x] `libdos64`'s POSIX shim removed (`glob`, `fnmatch`, `libgen`, `mmap`, `dlopen`, `alloca.h`, `arpa/inet.h`)
       with its tests

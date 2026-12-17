@@ -24,7 +24,6 @@
 #include "src/__support/macros/config.h"
 #include "src/stdlib/exit.h"
 #include "src/stdlib/malloc.h"
-#include "src/unistd/environ.h"
 
 namespace LIBC_NAMESPACE_DECL {
 AppProperties app;
@@ -109,8 +108,8 @@ void __main(void) { dos64_startup::run_constructors(true); }
     envp[at++] = e;
   envp[at] = nullptr;
 
+  // getenv() reads it from here: there is no POSIX environ (D111).
   app.env_ptr = reinterpret_cast<uintptr_t *>(envp);
-  environ = envp;
 
   // The arguments: the program, then the command line split.
   const char *line = pib->command_line ? pib->command_line : "";

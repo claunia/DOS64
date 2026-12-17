@@ -454,8 +454,8 @@ The SDK is used in two ways:
 - **Cross-compiling:** with the host's clang and lld, using `sdk/cmake/dos64-toolchain.cmake`.
 - **Self-hosted:** with clang, lld, the LLVM binary tools and NASM built with the cross SDK, running on DOS64.
 
-Programs get ISO C and C++ and DOS64's own API, not POSIX (D111). Until the SDK's tasks in M14 take it out, the C
-library still has POSIX functions and `libdos64` a POSIX shim (`glob`, `fnmatch`, `libgen`, `mmap`, `dlopen`).
+Programs get ISO C and C++ and DOS64's own API, not POSIX (D111): the C library has ISO C's functions, C23's
+included, with C11's threads (D113) and DOS64's extensions in `<dos64/stdio.h>` (D114), and `libdos64` the rest.
 
 ## 12. Networking
 
@@ -824,7 +824,7 @@ system partition at 1 MiB and an 8 MiB EFI System partition at the end of the di
 2026-12-16. As in DOS's C compilers, a stdio stream of a program built with the SDK is in text mode unless its mode
 has `b`: what it writes has each LF as CR LF, and when it reads, CR LF becomes LF. The standard streams are text mode
 too, so a program's redirected output is a DOS text file. `t` in a mode is accepted, and devices keep the
-translation they always had. The POSIX calls `read` and `write` move bytes as they are.
+translation they always had. DOS64's own `dos64_read` and `dos64_write` move bytes as they are.
 
 ### D041: SCANDISK repairs a locked volume, with its undo file on another drive
 
@@ -1641,7 +1641,7 @@ MSR. xAPIC mode, through memory, is used when the firmware left it so.
 2026-12-17. DOSBox Staging, and most C++ code written today, uses `std::thread`, `std::mutex` and
 `std::condition_variable`: 186 of its 237 source files need them. The kernel stays without threads. The SDK's C
 library gives each program cooperative threads of its own instead, as a pthread subset that libc++ and libc++abi are
-built on:
+built on (C11's `<threads.h>` since D113):
 - **Fibers:** each thread is a fiber with its own stack (1 MiB unless the program asks otherwise). One runs until it
   waits: for a mutex, a condition variable, another thread to end, a `pthread_once` call, a sleep or a yield. Then the
   next one in a ring that can go on runs.
@@ -1968,9 +1968,11 @@ figures the VDM would record at each start, which could be stale, or estimated f
 2026-12-17. DOS64 is a DOS, not another POSIX system, so its SDK gives programs ISO C (C17, and C11's `<threads.h>`),
 ISO C++ and DOS64's own API (`libdos64` and its headers), and nothing of POSIX. This supersedes D109's allowance for a
 POSIX shim, and the POSIX parts of D028's C library:
-- **The C library:** LLVM libc is built for DOS64 with ISO C's entry points only. `unistd`, `fcntl`, `dirent`,
-  `sys/stat`, `sys/statvfs`, `sys/time`, `sched`, `search`, `strings` and POSIX's additions to `stdio`, `stdlib`,
-  `time` and `signal` go; its DOS64 layer still carries ISO C's files, time and memory out on DOS64's syscalls.
+- **The C library:** LLVM libc is built for DOS64 with ISO C's entry points only, C23's included (`strdup`,
+  `memccpy`, `localtime_r`), and its floating and fixed point extensions. `unistd`, `fcntl`, `dirent`, `sys/stat`,
+  `sys/statvfs`, `sys/time`, `sched`, `search`, `strings` and POSIX's, BSD's and GNU's additions to `stdio`,
+  `stdlib`, `string`, `time` and `signal` go, `environ` with them; its DOS64 layer still carries ISO C's files, time
+  and memory out on DOS64's syscalls.
 - **Threads:** the cooperative fibers of D084 are given as C11's `<threads.h>` instead of pthread, and libc++ and
   libc++abi use them through libc++'s C11 threading support.
 - **`libdos64`'s POSIX shim goes:** `glob`, `fnmatch`, `libgen`, `mmap`, `dlopen`, `alloca.h` and `arpa/inet.h`.

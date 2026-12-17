@@ -16,7 +16,6 @@ set(TARGET_LIBC_ENTRYPOINTS
     # ctype.h entrypoints
     libc.src.ctype.isalnum
     libc.src.ctype.isalpha
-    libc.src.ctype.isascii
     libc.src.ctype.isblank
     libc.src.ctype.iscntrl
     libc.src.ctype.isdigit
@@ -27,7 +26,6 @@ set(TARGET_LIBC_ENTRYPOINTS
     libc.src.ctype.isspace
     libc.src.ctype.isupper
     libc.src.ctype.isxdigit
-    libc.src.ctype.toascii
     libc.src.ctype.tolower
     libc.src.ctype.toupper
 
@@ -44,47 +42,6 @@ set(TARGET_LIBC_ENTRYPOINTS
     libc.src.locale.uselocale
 
     # POSIX, as far as DOS64 goes
-    libc.src.dirent.closedir
-    libc.src.dirent.opendir
-    libc.src.dirent.readdir
-    libc.src.fcntl.creat
-    libc.src.fcntl.fcntl
-    libc.src.fcntl.open
-    libc.src.sys.stat.chmod
-    libc.src.sys.stat.fchmod
-    libc.src.sys.stat.fstat
-    libc.src.sys.stat.dos64.futimens
-    libc.src.sys.stat.lstat
-    libc.src.sys.stat.mkdir
-    libc.src.sys.stat.stat
-    libc.src.sys.statvfs.fstatvfs
-    libc.src.sys.statvfs.statvfs
-    libc.src.sys.time.utimes
-    libc.src.unistd.access
-    libc.src.unistd.chdir
-    libc.src.unistd.close
-    libc.src.unistd.dup
-    libc.src.unistd.dup2
-    libc.src.unistd.environ
-    libc.src.unistd.fsync
-    libc.src.unistd.ftruncate
-    libc.src.unistd.getcwd
-    libc.src.unistd.getentropy
-    libc.src.unistd.gethostname
-    libc.src.unistd.getopt
-    libc.src.unistd.getpid
-    libc.src.unistd.getppid
-    libc.src.unistd.isatty
-    libc.src.unistd.link
-    libc.src.unistd.lseek
-    libc.src.unistd.pathconf
-    libc.src.unistd.read
-    libc.src.unistd.readlink
-    libc.src.unistd.rmdir
-    libc.src.unistd.symlink
-    libc.src.unistd.truncate
-    libc.src.unistd.unlink
-    libc.src.unistd.write
 
     # stdlib.h: DOS64's heap
     libc.src.stdlib.aligned_alloc
@@ -92,9 +49,6 @@ set(TARGET_LIBC_ENTRYPOINTS
     libc.src.stdlib.free
     libc.src.stdlib.malloc
     libc.src.stdlib.realloc
-    libc.src.stdlib.realpath
-    libc.src.stdlib.setenv
-    libc.src.stdlib.unsetenv
 
     # errno.h entrypoints
     libc.src.errno.errno
@@ -114,55 +68,31 @@ set(TARGET_LIBC_ENTRYPOINTS
     libc.src.string.memchr
     libc.src.string.memcmp
     libc.src.string.memcpy
-    libc.src.string.memmem
     libc.src.string.memmove
-    libc.src.string.mempcpy
-    libc.src.string.memrchr
     libc.src.string.memset
     libc.src.string.memset_explicit
-    libc.src.string.stpcpy
-    libc.src.string.stpncpy
-    libc.src.string.strcasestr
     libc.src.string.strcat
     libc.src.string.strchr
-    libc.src.string.strchrnul
     libc.src.string.strcmp
     libc.src.string.strcoll
     libc.src.string.strcpy
     libc.src.string.strcspn
     libc.src.string.strdup
     libc.src.string.strerror
-    libc.src.string.strerror_r
-    libc.src.string.strlcat
-    libc.src.string.strlcpy
     libc.src.string.strlen
     libc.src.string.strncat
     libc.src.string.strncmp
     libc.src.string.strncpy
     libc.src.string.strndup
-    libc.src.string.strnlen
     libc.src.string.strnlen_s
     libc.src.string.strpbrk
     libc.src.string.strrchr
-    libc.src.string.strsep
-    libc.src.string.strsignal
     libc.src.string.strspn
     libc.src.string.strstr
     libc.src.string.strtok
-    libc.src.string.strtok_r
     libc.src.string.strxfrm
 
     # strings.h entrypoints
-    libc.src.strings.bcmp
-    libc.src.strings.bcopy
-    libc.src.strings.bzero
-    libc.src.strings.ffs
-    libc.src.strings.ffsl
-    libc.src.strings.ffsll
-    libc.src.strings.index
-    libc.src.strings.rindex
-    libc.src.strings.strcasecmp
-    libc.src.strings.strncasecmp
 
     # inttypes.h entrypoints
     libc.src.inttypes.imaxabs
@@ -247,7 +177,6 @@ set(TARGET_LIBC_ENTRYPOINTS
     libc.src.stdbit.stdc_trailing_zeros_us
 
     # stdlib.h entrypoints
-    libc.src.stdlib.a64l
     libc.src.stdlib.abs
     libc.src.stdlib.atof
     libc.src.stdlib.atoi
@@ -255,14 +184,12 @@ set(TARGET_LIBC_ENTRYPOINTS
     libc.src.stdlib.atoll
     libc.src.stdlib.bsearch
     libc.src.stdlib.div
-    libc.src.stdlib.l64a
     libc.src.stdlib.labs
     libc.src.stdlib.ldiv
     libc.src.stdlib.llabs
     libc.src.stdlib.lldiv
     libc.src.stdlib.memalignment
     libc.src.stdlib.qsort
-    libc.src.stdlib.qsort_r
     libc.src.stdlib.rand
     libc.src.stdlib.srand
     libc.src.stdlib.strfromd
@@ -294,7 +221,6 @@ set(TARGET_LIBC_ENTRYPOINTS
     libc.src.stdio.vscanf
     libc.src.stdio.snprintf
     libc.src.stdio.sprintf
-    libc.src.stdio.asprintf
     libc.src.stdio.sscanf
     libc.src.stdio.stderr
     libc.src.stdio.stdin
@@ -304,7 +230,6 @@ set(TARGET_LIBC_ENTRYPOINTS
     libc.src.stdio.vprintf
     libc.src.stdio.vsnprintf
     libc.src.stdio.vsprintf
-    libc.src.stdio.vasprintf
 
     # sys/epoll.h entrypoints
     # TODO: Need to check if pwait2 is available before providing.
@@ -367,7 +292,6 @@ set(TARGET_LIBC_ENTRYPOINTS
     libc.src.wchar.wcscspn
     libc.src.wchar.wcsdup
     libc.src.wchar.wmemcmp
-    libc.src.wchar.wmempcpy
     libc.src.wchar.wmemcpy
     libc.src.wchar.wcsncpy
     libc.src.wchar.wcscat
@@ -414,7 +338,6 @@ set(TARGET_LIBC_ENTRYPOINTS
 if(LLVM_LIBC_INCLUDE_SCUDO)
   list(APPEND TARGET_LIBC_ENTRYPOINTS
     # malloc.h external entrypoints
-    libc.src.stdlib.mallopt
   )
 endif()
 
@@ -439,10 +362,7 @@ set(TARGET_LIBM_ENTRYPOINTS
 
     # fenv.h entrypoints
     libc.src.fenv.feclearexcept
-    libc.src.fenv.fedisableexcept
-    libc.src.fenv.feenableexcept
     libc.src.fenv.fegetenv
-    libc.src.fenv.fegetexcept
     libc.src.fenv.fegetexceptflag
     libc.src.fenv.fegetround
     libc.src.fenv.feholdexcept
@@ -582,9 +502,6 @@ set(TARGET_LIBM_ENTRYPOINTS
     libc.src.math.iscanonical
     libc.src.math.iscanonicalf
     libc.src.math.iscanonicall
-    libc.src.math.isnan
-    libc.src.math.isnanf
-    libc.src.math.isnanl
     libc.src.math.issignaling
     libc.src.math.issignalingf
     libc.src.math.issignalingl
@@ -668,8 +585,6 @@ set(TARGET_LIBM_ENTRYPOINTS
     libc.src.math.setpayloadsigf
     libc.src.math.setpayloadsigl
     libc.src.math.sin
-    libc.src.math.sincos
-    libc.src.math.sincosf
     libc.src.math.sinf
     libc.src.math.sinh
     libc.src.math.sinhf
@@ -777,7 +692,6 @@ if(LIBC_TYPES_HAS_FLOAT16)
     libc.src.math.hypotf16
     libc.src.math.ilogbf16
     libc.src.math.iscanonicalf16
-    libc.src.math.isnanf16
     libc.src.math.issignalingf16
     libc.src.math.ldexpf16
     libc.src.math.llogbf16
@@ -886,7 +800,6 @@ if(LIBC_TYPES_HAS_FLOAT128)
     libc.src.math.getpayloadf128
     libc.src.math.ilogbf128
     libc.src.math.iscanonicalf128
-    libc.src.math.isnanf128
     libc.src.math.issignalingf128
     libc.src.math.ldexpf128
     libc.src.math.llogbf128
@@ -1091,20 +1004,6 @@ endif()
 if(LLVM_LIBC_FULL_BUILD)
   list(APPEND TARGET_LIBC_ENTRYPOINTS
     # ctype.h entrypoints
-    libc.src.ctype.isalnum_l
-    libc.src.ctype.isalpha_l
-    libc.src.ctype.isblank_l
-    libc.src.ctype.iscntrl_l
-    libc.src.ctype.isdigit_l
-    libc.src.ctype.isgraph_l
-    libc.src.ctype.islower_l
-    libc.src.ctype.isprint_l
-    libc.src.ctype.ispunct_l
-    libc.src.ctype.isspace_l
-    libc.src.ctype.isupper_l
-    libc.src.ctype.isxdigit_l
-    libc.src.ctype.tolower_l
-    libc.src.ctype.toupper_l
 
     # stdlib.h entrypoints
     libc.src.stdlib.strtod_l
@@ -1120,8 +1019,6 @@ if(LLVM_LIBC_FULL_BUILD)
     libc.src.string.strxfrm_l
 
     # strings.h entrypoints
-    libc.src.strings.strcasecmp_l
-    libc.src.strings.strncasecmp_l
 
     # assert.h entrypoints
     libc.src.assert.__assert_fail
@@ -1132,64 +1029,6 @@ if(LLVM_LIBC_FULL_BUILD)
     # dirent.h entrypoints
 
     # pthread.h entrypoints: DOS64's cooperative threads (D084)
-    libc.src.pthread.dos64.pthread_attr_destroy
-    libc.src.pthread.dos64.pthread_attr_getdetachstate
-    libc.src.pthread.dos64.pthread_attr_getguardsize
-    libc.src.pthread.dos64.pthread_attr_getstacksize
-    libc.src.pthread.dos64.pthread_attr_init
-    libc.src.pthread.dos64.pthread_attr_setdetachstate
-    libc.src.pthread.dos64.pthread_attr_setstacksize
-    libc.src.pthread.dos64.pthread_cond_broadcast
-    libc.src.pthread.dos64.pthread_cond_destroy
-    libc.src.pthread.dos64.pthread_cond_init
-    libc.src.pthread.dos64.pthread_cond_signal
-    libc.src.pthread.dos64.pthread_cond_timedwait
-    libc.src.pthread.dos64.pthread_cond_wait
-    libc.src.pthread.dos64.pthread_condattr_destroy
-    libc.src.pthread.dos64.pthread_condattr_getclock
-    libc.src.pthread.dos64.pthread_condattr_getpshared
-    libc.src.pthread.dos64.pthread_condattr_init
-    libc.src.pthread.dos64.pthread_condattr_setclock
-    libc.src.pthread.dos64.pthread_condattr_setpshared
-    libc.src.pthread.dos64.pthread_create
-    libc.src.pthread.dos64.pthread_detach
-    libc.src.pthread.dos64.pthread_equal
-    libc.src.pthread.dos64.pthread_exit
-    libc.src.pthread.dos64.pthread_getspecific
-    libc.src.pthread.dos64.pthread_getthreadid_np
-    libc.src.pthread.dos64.pthread_getunique_np
-    libc.src.pthread.dos64.pthread_join
-    libc.src.pthread.dos64.pthread_key_create
-    libc.src.pthread.dos64.pthread_key_delete
-    libc.src.pthread.dos64.pthread_mutex_destroy
-    libc.src.pthread.dos64.pthread_mutex_init
-    libc.src.pthread.dos64.pthread_mutex_lock
-    libc.src.pthread.dos64.pthread_mutex_trylock
-    libc.src.pthread.dos64.pthread_mutex_unlock
-    libc.src.pthread.dos64.pthread_mutexattr_destroy
-    libc.src.pthread.dos64.pthread_mutexattr_getpshared
-    libc.src.pthread.dos64.pthread_mutexattr_getrobust
-    libc.src.pthread.dos64.pthread_mutexattr_gettype
-    libc.src.pthread.dos64.pthread_mutexattr_init
-    libc.src.pthread.dos64.pthread_mutexattr_setpshared
-    libc.src.pthread.dos64.pthread_mutexattr_setrobust
-    libc.src.pthread.dos64.pthread_mutexattr_settype
-    libc.src.pthread.dos64.pthread_once
-    libc.src.pthread.dos64.pthread_rwlock_destroy
-    libc.src.pthread.dos64.pthread_rwlock_init
-    libc.src.pthread.dos64.pthread_rwlock_rdlock
-    libc.src.pthread.dos64.pthread_rwlock_tryrdlock
-    libc.src.pthread.dos64.pthread_rwlock_trywrlock
-    libc.src.pthread.dos64.pthread_rwlock_unlock
-    libc.src.pthread.dos64.pthread_rwlock_wrlock
-    libc.src.pthread.dos64.pthread_rwlockattr_destroy
-    libc.src.pthread.dos64.pthread_rwlockattr_getkind_np
-    libc.src.pthread.dos64.pthread_rwlockattr_getpshared
-    libc.src.pthread.dos64.pthread_rwlockattr_init
-    libc.src.pthread.dos64.pthread_rwlockattr_setkind_np
-    libc.src.pthread.dos64.pthread_rwlockattr_setpshared
-    libc.src.pthread.dos64.pthread_self
-    libc.src.pthread.dos64.pthread_setspecific
 
     # threads.h entrypoints: C11's threads, over DOS64's cooperative threads (D084, D111)
     libc.src.threads.dos64.call_once
@@ -1219,7 +1058,6 @@ if(LLVM_LIBC_FULL_BUILD)
     libc.src.threads.dos64.tss_set
 
     # sched.h entrypoints
-    libc.src.pthread.dos64.sched_yield
 
     # setjmp.h entrypoints
     libc.src.setjmp.longjmp
@@ -1229,39 +1067,25 @@ if(LLVM_LIBC_FULL_BUILD)
 
     # stdio.h entrypoints
     libc.src.stdio.clearerr
-    libc.src.stdio.clearerr_unlocked
     libc.src.stdio.fclose
-    libc.src.stdio.fdopen
     libc.src.stdio.feof
-    libc.src.stdio.feof_unlocked
     libc.src.stdio.ferror
-    libc.src.stdio.ferror_unlocked
     libc.src.stdio.fflush
     libc.src.stdio.fgetc
-    libc.src.stdio.fgetc_unlocked
     libc.src.stdio.fgets
+    libc.src.stdio.dos64.dos64_fdopen
     libc.src.stdio.dos64.dos64_fileno
     libc.src.stdio.dos64.dos64_fseek64
     libc.src.stdio.dos64.dos64_ftell64
-    libc.src.stdio.fileno
-    libc.src.stdio.flockfile
     libc.src.stdio.fopen
-    libc.src.stdio.fopencookie
     libc.src.stdio.fputc
     libc.src.stdio.fputs
     libc.src.stdio.fread
-    libc.src.stdio.fread_unlocked
     libc.src.stdio.fseek
-    libc.src.stdio.fseeko
     libc.src.stdio.ftell
-    libc.src.stdio.ftello
-    libc.src.stdio.funlockfile
     libc.src.stdio.fwrite
-    libc.src.stdio.fwrite_unlocked
     libc.src.stdio.getc
-    libc.src.stdio.getc_unlocked
     libc.src.stdio.getchar
-    libc.src.stdio.getchar_unlocked
     libc.src.stdio.perror
     libc.src.stdio.putc
     libc.src.stdio.putchar
@@ -1293,22 +1117,6 @@ if(LLVM_LIBC_FULL_BUILD)
     # spawn.h entrypoints
 
     # search.h entrypoints
-    libc.src.search.hcreate
-    libc.src.search.hcreate_r
-    libc.src.search.hdestroy
-    libc.src.search.hdestroy_r
-    libc.src.search.hsearch
-    libc.src.search.hsearch_r
-    libc.src.search.insque
-    libc.src.search.lfind
-    libc.src.search.lsearch
-    libc.src.search.remque
-    libc.src.search.tdelete
-    libc.src.search.tdestroy
-    libc.src.search.tfind
-    libc.src.search.tsearch
-    libc.src.search.twalk
-    libc.src.search.twalk_r
 
     # threads.h entrypoints
 
@@ -1318,15 +1126,12 @@ if(LLVM_LIBC_FULL_BUILD)
     libc.src.time.ctime
     libc.src.time.ctime_r
     libc.src.time.clock
-    libc.src.time.clock_gettime
     libc.src.time.difftime
-    libc.src.time.gettimeofday
     libc.src.time.gmtime
     libc.src.time.gmtime_r
     libc.src.time.localtime
     libc.src.time.localtime_r
     libc.src.time.mktime
-    libc.src.time.nanosleep
     libc.src.time.strftime
     libc.src.time.strftime_l
     libc.src.time.time

@@ -33,7 +33,6 @@ add_startup_object(
     libc.src.__support.OSUtil.osutil
     libc.src.stdlib.exit
     libc.src.stdlib.malloc
-    libc.src.unistd.environ
 )
 
 add_startup_object(

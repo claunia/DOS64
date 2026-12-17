@@ -14,7 +14,7 @@
 #include "src/threads/thrd_exit.h"
 
 #include "src/__support/common.h"
-#include "src/pthread/dos64/fiber.h"
+#include "src/threads/dos64/fiber.h"
 #include <stdint.h>
 #include <threads.h>
 

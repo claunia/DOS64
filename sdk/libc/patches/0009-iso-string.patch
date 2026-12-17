@@ -1,0 +1,17 @@
+SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+
+This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
+Licensed under the Apache License, Version 2.0 with LLVM Exceptions; see <https://llvm.org/LICENSE.txt>.
+
+<string.h> is ISO C's alone on DOS64 (D111): it does not include POSIX's <strings.h>, as glibc's does.
+
+--- a/include/string.yaml
++++ b/include/string.yaml
+@@ -1,7 +1,4 @@
+ header: string.h
+-public_includes:
+-  # Needed for compatibility with glibc which provides these symbols by default.
+-  - strings.h
+ standards:
+   - stdc
+ macros:

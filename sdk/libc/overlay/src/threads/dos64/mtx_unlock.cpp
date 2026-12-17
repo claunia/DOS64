@@ -14,7 +14,7 @@
 #include "src/threads/mtx_unlock.h"
 
 #include "src/__support/common.h"
-#include "src/pthread/dos64/sync.h"
+#include "src/threads/dos64/sync.h"
 #include <threads.h>
 
 namespace LIBC_NAMESPACE_DECL {

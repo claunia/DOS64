@@ -6,7 +6,39 @@
 # Licensed under the Apache License, Version 2.0 with LLVM Exceptions; see
 # <https://llvm.org/LICENSE.txt> for the license and its exceptions.
 #
-# DOS64's C11 thread functions, over the cooperative threads of src/pthread/dos64's fiber.cpp (D084, D111).
+# DOS64's C11 thread functions, over the cooperative threads of fiber.cpp (D084, D111, D113).
+
+add_object_library(
+  fiber
+  SRCS
+    fiber.cpp
+  HDRS
+    fiber.h
+  DEPENDS
+    libc.hdr.time_macros
+    libc.hdr.types.clockid_t
+    libc.hdr.types.size_t
+    libc.hdr.types.struct_timespec
+    libc.src.__support.common
+    libc.src.__support.libc_errno
+    libc.src.__support.time.clock_gettime
+    libc.src.stdlib.abort
+    libc.src.stdlib.exit
+    libc.src.stdlib.free
+    libc.src.stdlib.malloc
+    libc.src.string.memset
+)
+
+add_header_library(
+  sync
+  HDRS
+    sync.h
+  DEPENDS
+    .fiber
+    libc.hdr.errno_macros
+    libc.hdr.time_macros
+    libc.include.threads
+)
 
 add_entrypoint_object(
   call_once
@@ -16,7 +48,7 @@ add_entrypoint_object(
     ../call_once.h
   DEPENDS
     libc.include.threads
-    libc.src.pthread.dos64.fiber
+    libc.src.threads.dos64.fiber
 )
 
 add_entrypoint_object(
@@ -48,7 +80,7 @@ add_entrypoint_object(
     ../cnd_signal.h
   DEPENDS
     libc.include.threads
-    libc.src.pthread.dos64.fiber
+    libc.src.threads.dos64.fiber
 )
 
 add_entrypoint_object(
@@ -59,7 +91,7 @@ add_entrypoint_object(
     ../cnd_broadcast.h
   DEPENDS
     libc.include.threads
-    libc.src.pthread.dos64.fiber
+    libc.src.threads.dos64.fiber
 )
 
 add_entrypoint_object(
@@ -70,8 +102,8 @@ add_entrypoint_object(
     ../cnd_wait.h
   DEPENDS
     libc.include.threads
-    libc.src.pthread.dos64.fiber
-    libc.src.pthread.dos64.sync
+    libc.src.threads.dos64.fiber
+    libc.src.threads.dos64.sync
 )
 
 add_entrypoint_object(
@@ -82,8 +114,8 @@ add_entrypoint_object(
     ../cnd_timedwait.h
   DEPENDS
     libc.include.threads
-    libc.src.pthread.dos64.fiber
-    libc.src.pthread.dos64.sync
+    libc.src.threads.dos64.fiber
+    libc.src.threads.dos64.sync
     libc.hdr.errno_macros
     libc.hdr.time_macros
 )
@@ -117,8 +149,8 @@ add_entrypoint_object(
     ../mtx_lock.h
   DEPENDS
     libc.include.threads
-    libc.src.pthread.dos64.fiber
-    libc.src.pthread.dos64.sync
+    libc.src.threads.dos64.fiber
+    libc.src.threads.dos64.sync
 )
 
 add_entrypoint_object(
@@ -129,8 +161,8 @@ add_entrypoint_object(
     ../mtx_timedlock.h
   DEPENDS
     libc.include.threads
-    libc.src.pthread.dos64.fiber
-    libc.src.pthread.dos64.sync
+    libc.src.threads.dos64.fiber
+    libc.src.threads.dos64.sync
     libc.hdr.errno_macros
     libc.hdr.time_macros
 )
@@ -143,8 +175,8 @@ add_entrypoint_object(
     ../mtx_trylock.h
   DEPENDS
     libc.include.threads
-    libc.src.pthread.dos64.fiber
-    libc.src.pthread.dos64.sync
+    libc.src.threads.dos64.fiber
+    libc.src.threads.dos64.sync
 )
 
 add_entrypoint_object(
@@ -155,8 +187,8 @@ add_entrypoint_object(
     ../mtx_unlock.h
   DEPENDS
     libc.include.threads
-    libc.src.pthread.dos64.fiber
-    libc.src.pthread.dos64.sync
+    libc.src.threads.dos64.fiber
+    libc.src.threads.dos64.sync
 )
 
 add_entrypoint_object(
@@ -167,7 +199,7 @@ add_entrypoint_object(
     ../thrd_create.h
   DEPENDS
     libc.include.threads
-    libc.src.pthread.dos64.fiber
+    libc.src.threads.dos64.fiber
 )
 
 add_entrypoint_object(
@@ -178,7 +210,7 @@ add_entrypoint_object(
     ../thrd_current.h
   DEPENDS
     libc.include.threads
-    libc.src.pthread.dos64.fiber
+    libc.src.threads.dos64.fiber
 )
 
 add_entrypoint_object(
@@ -189,7 +221,7 @@ add_entrypoint_object(
     ../thrd_detach.h
   DEPENDS
     libc.include.threads
-    libc.src.pthread.dos64.fiber
+    libc.src.threads.dos64.fiber
 )
 
 add_entrypoint_object(
@@ -210,7 +242,7 @@ add_entrypoint_object(
     ../thrd_exit.h
   DEPENDS
     libc.include.threads
-    libc.src.pthread.dos64.fiber
+    libc.src.threads.dos64.fiber
 )
 
 add_entrypoint_object(
@@ -221,7 +253,7 @@ add_entrypoint_object(
     ../thrd_join.h
   DEPENDS
     libc.include.threads
-    libc.src.pthread.dos64.fiber
+    libc.src.threads.dos64.fiber
 )
 
 add_entrypoint_object(
@@ -232,7 +264,7 @@ add_entrypoint_object(
     ../thrd_sleep.h
   DEPENDS
     libc.include.threads
-    libc.src.pthread.dos64.fiber
+    libc.src.threads.dos64.fiber
 )
 
 add_entrypoint_object(
@@ -243,7 +275,7 @@ add_entrypoint_object(
     ../thrd_yield.h
   DEPENDS
     libc.include.threads
-    libc.src.pthread.dos64.fiber
+    libc.src.threads.dos64.fiber
 )
 
 add_entrypoint_object(
@@ -254,7 +286,7 @@ add_entrypoint_object(
     ../tss_create.h
   DEPENDS
     libc.include.threads
-    libc.src.pthread.dos64.fiber
+    libc.src.threads.dos64.fiber
 )
 
 add_entrypoint_object(
@@ -265,7 +297,7 @@ add_entrypoint_object(
     ../tss_delete.h
   DEPENDS
     libc.include.threads
-    libc.src.pthread.dos64.fiber
+    libc.src.threads.dos64.fiber
 )
 
 add_entrypoint_object(
@@ -276,7 +308,7 @@ add_entrypoint_object(
     ../tss_get.h
   DEPENDS
     libc.include.threads
-    libc.src.pthread.dos64.fiber
+    libc.src.threads.dos64.fiber
 )
 
 add_entrypoint_object(
@@ -287,5 +319,5 @@ add_entrypoint_object(
     ../tss_set.h
   DEPENDS
     libc.include.threads
-    libc.src.pthread.dos64.fiber
+    libc.src.threads.dos64.fiber
 )

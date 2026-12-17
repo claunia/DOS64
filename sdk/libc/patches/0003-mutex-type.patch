@@ -1,0 +1,19 @@
+SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+
+This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
+Licensed under the Apache License, Version 2.0 with LLVM Exceptions; see <https://llvm.org/LICENSE.txt>.
+
+The mutex type C11's mtx_t is, defined only for Linux, gets the same futex word layout on DOS64, whose cooperative
+threads use it as their state (D113).
+
+--- a/include/llvm-libc-types/__mutex_type.h
++++ b/include/llvm-libc-types/__mutex_type.h
+@@ -14,7 +14,7 @@
+ #include "size_t.h"
+ 
+ typedef struct {
+-#ifdef __linux__
++#if defined(__linux__) || defined(__DOS64__)
+   __futex_word __ftxw;
+ #else
+ #error "Mutex type not defined for the target platform."

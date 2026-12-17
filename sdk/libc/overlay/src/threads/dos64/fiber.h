@@ -8,8 +8,8 @@
  */
 /**
  * @file fiber.h
- * @brief The cooperative threads of a DOS64 program, under its pthread
- * functions (D084).
+ * @brief The cooperative threads of a DOS64 program, under its C11 thread
+ * functions (D084, D113).
  *
  * DOS64 runs one program at a time, on one processor, and its kernel has no
  * threads. A program's threads are fibers: each has its own stack, and one
@@ -18,8 +18,8 @@
  * share the program's thread-local storage; errno is kept for each.
  */
 
-#ifndef LLVM_LIBC_SRC_PTHREAD_DOS64_FIBER_H
-#define LLVM_LIBC_SRC_PTHREAD_DOS64_FIBER_H
+#ifndef LLVM_LIBC_SRC_THREADS_DOS64_FIBER_H
+#define LLVM_LIBC_SRC_THREADS_DOS64_FIBER_H
 
 #include "hdr/types/clockid_t.h"
 #include "hdr/types/size_t.h"
@@ -94,4 +94,4 @@ int key_delete(unsigned key);
 } // namespace fiber
 } // namespace LIBC_NAMESPACE_DECL
 
-#endif // LLVM_LIBC_SRC_PTHREAD_DOS64_FIBER_H
+#endif // LLVM_LIBC_SRC_THREADS_DOS64_FIBER_H
