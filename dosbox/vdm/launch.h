@@ -27,6 +27,9 @@
 #include <string>
 #include <vector>
 
+/** The program's own configuration files, from the least to the most specific (DOSBox patch 0012). */
+std::vector<std::string> VDM_ProgramConfigs();
+
 /** The autoexec's commands that start the program or batch file DOS64 gave the VDM (DOSBox patch 0010). */
 std::vector<std::string> VDM_StartCommands(const std::string &program, bool batch_file);
 

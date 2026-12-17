@@ -382,7 +382,8 @@ program built from DOSBox Staging.
   DOS-extended programs go to the VDM too. A text-mode program shares the console's screen as it is, with no mode
   change and nothing cleared (D086).
 - **Configuration:** the machine type, memory, CPU cycles and sound cards are set in `\DOS64\VDM\VDM.INI`, with
-  sensible defaults. Per-program overrides are possible.
+  sensible defaults. A program's own settings override them, as a PIF did: `\DOS64\VDM\PROGRAMS\NAME.INI`, then
+  `NAME.VDM` beside the program (DOSBox patch 0012, in place of a `dosbox.conf` in the current directory).
 - **Files:** the VDM's directory, `\DOS64\VDM`, holds `VDM.EXE`, DOSBox Staging's license and the resources DOSBox
   loads from beside its executable, in `RESOURCES`.
 - **C++ runtime:** DOSBox Staging requires the SDK's C++ runtime (libc++, libc++abi, libunwind). The dynamic recompiler

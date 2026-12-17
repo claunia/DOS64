@@ -458,7 +458,7 @@ fully usable.
 - [x] `EXEC` starts `\DOS64\VDM\VDM.EXE` for 16-bit programs, so they run without user interaction
 - [x] No blank line before a program's output: DOSBox's autoexec, which starts the program, echoes none of the
       VDM's commands
-- [ ] `\DOS64\VDM\VDM.INI` configuration and per-program overrides
+- [x] `\DOS64\VDM\VDM.INI` configuration and per-program overrides
 - [x] Hide DOSBox's banner, messages and log: the log goes to the kernel log, and its configuration stays in
       `C:\DOS64\VDM\VDM.INI`
 - [ ] Keep DOSBox's own commands (`MOUNT`, `CONFIG` and the rest of its Z: drive) out of DOS programs' reach
