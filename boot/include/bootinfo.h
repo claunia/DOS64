@@ -130,6 +130,10 @@ typedef struct
 
     uint32_t boot_device_path_size;                         ///< Bytes used in boot_device_path.
     uint8_t  boot_device_path[DOS64_BOOT_DEVICE_PATH_MAX];  ///< UEFI device path of the boot volume.
+
+    /// Diagnostics, on AMD processors only: the FCH's SMI control (FED80298) and SMI status 4 (FED80290) registers at
+    /// the loader's start, before and after ExitBootServices and after SetVirtualAddressMap. Zero elsewhere.
+    uint32_t smi_probe[8];
 } dos64_boot_info;
 
 /** The kernel entry point, called with the Microsoft x64 ABI, interrupts disabled and the loader's page tables. */

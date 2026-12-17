@@ -194,6 +194,13 @@ __attribute__((ms_abi)) _Noreturn void kernel_entry(dos64_boot_info *info)
 
     // Nothing from the firmware's boot services memory is needed any more: the kernel has its own descriptor tables
     // and stacks, and has read the ACPI tables, which live in their own memory.
+    if(info->smi_probe[0] | info->smi_probe[2] | info->smi_probe[4] | info->smi_probe[6])
+        klog("acpi",
+             "AMD FCH SMI control and status 4 in the loader: at its start %x %x, before leaving the boot services "
+             "%x %x, after %x %x, after SetVirtualAddressMap %x %x",
+             info->smi_probe[0], info->smi_probe[1], info->smi_probe[2], info->smi_probe[3], info->smi_probe[4],
+             info->smi_probe[5], info->smi_probe[6], info->smi_probe[7]);
+
     acpi_log_smi_state("before parking");
     smp_park_others();
     acpi_log_smi_state("after parking");

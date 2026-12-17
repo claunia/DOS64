@@ -76,6 +76,22 @@ static EFI_STATUS fail(EFI_STATUS status)
     return status;
 }
 
+/// The FCH's SMI control and SMI status 4 registers at four points of the loader (see dos64_boot_info).
+static uint32_t smi_probe[8];
+
+/** On an AMD processor, records the FCH's SMI registers as point @p point of smi_probe. */
+static void probe_smi(unsigned point)
+{
+    uint32_t a, b, c, d;
+
+    __asm__ volatile("cpuid" : "=a"(a), "=b"(b), "=c"(c), "=d"(d) : "a"(0), "c"(0));
+
+    if(b != 0x68747541 || d != 0x69746E65 || c != 0x444D4163) return;  // "AuthenticAMD"
+
+    smi_probe[2 * point]     = *(volatile uint32_t *)0xFED80298;
+    smi_probe[2 * point + 1] = *(volatile uint32_t *)0xFED80290;
+}
+
 EFI_STATUS EFIAPI efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *system_table)
 {
     char               vendor[64];
@@ -90,6 +106,7 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *system_table)
     BS    = system_table->BootServices;
     IMAGE = image;
 
+    probe_smi(0);
     log_init(system_table);
 
     // The firmware reboots the machine if a loader runs longer than five minutes, unless the watchdog is disabled.
@@ -199,6 +216,7 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *system_table)
     // Set first, for the squares (D077).
     info->flags = config.flags;
 
+    probe_smi(1);
     status = exit_boot_services(&map, info);
 
     if(EFI_ERROR(status))
@@ -211,6 +229,7 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *system_table)
         return status;
     }
 
+    probe_smi(2);
     log_info("boot services left");
     log_mark(info, 0, 0);
 
@@ -225,6 +244,9 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *system_table)
         info->uefi_runtime_services_virtual = set_virtual_address_map(&map);
 
     log_mark(info, 0, 2);
+    probe_smi(3);
+
+    for(int i = 0; i < 8; i++) info->smi_probe[i] = smi_probe[i];
     log_info("final memory map: %u regions", info->memory_map_count);
 
     info->kernel_physical    = kernel.physical;
