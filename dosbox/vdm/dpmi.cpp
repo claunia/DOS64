@@ -1076,6 +1076,34 @@ void memory_functions(uint16_t function)
             set_pair(c.ebx, c.ecx, block->linear);
             break;
         }
+        case 0x050B:  // DPMI 1.0: memory information, 128 bytes at ES:(E)DI.
+        {
+            const uint32_t to    = base_of(c.es) + offset_register(c.edi);
+            const int64_t  free  = dos64_query(nullptr);
+            const uint32_t bytes = free > 0 && free < 0x80000000 ? static_cast<uint32_t>(free) : 0x7FFFF000;
+            uint32_t       used  = 0;
+
+            for(const Block &block : client.blocks)
+                if(block.memory) used += block.size;
+
+            // Every page is committed and locked, so physical and virtual memory are the same, and the host's,
+            // the VDM's and this client's are counted alike: the client's own blocks, and what DOS64 has left.
+            std::memset(linear(to), 0, 128);
+            write32(to + 0x00, used);
+            write32(to + 0x04, used);
+            write32(to + 0x08, bytes);
+            write32(to + 0x0C, used);
+            write32(to + 0x10, bytes);
+            write32(to + 0x14, used);
+            write32(to + 0x18, bytes);
+            write32(to + 0x1C, used);
+            write32(to + 0x20, used + bytes);
+            write32(to + 0x24, lfb_start - 1);
+            write32(to + 0x28, bytes);
+            write32(to + 0x2C, 4096);
+            write32(to + 0x30, 4096);
+            break;
+        }
         default:
             fail(error_unsupported);
             break;
@@ -1266,7 +1294,7 @@ void int31()
         return;
     }
 
-    if(function >= 0x0500 && function <= 0x050A)
+    if(function >= 0x0500 && function <= 0x050B)
     {
         memory_functions(function);
         return;
@@ -1497,8 +1525,13 @@ void int31()
             c.eax = (c.eax & 0xFFFFFF00) | (old ? 1 : 0);
             break;
         }
-        case 0x0B00:  // Debug watchpoints: none.
+        case 0x0B00:  // Debug watchpoints: none can be set.
             fail(error_breakpoints);
+            break;
+        case 0x0B01:  // Clear watchpoint BX, get its state, reset it: no handle is valid.
+        case 0x0B02:
+        case 0x0B03:
+            fail(error_handle);
             break;
         default:
             fail(error_unsupported);

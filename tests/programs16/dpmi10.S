@@ -18,15 +18,16 @@
  */
 /**
  * @file dpmi10.S
- * @brief A 32-bit DPMI client that uses the DPMI 1.0 services the host offers: capabilities, multiple descriptors,
- * linear memory blocks at an address of its choosing, resized with its descriptors following, page attributes, an
- * exception handler returning from DPMI 1.0's expanded frame, the coprocessor's status, shared memory and its
- * serialization, a resident service provider, the VESA linear framebuffer mapped and filled, XMS memory locked and
- * mapped, and ends as a resident one, through 0C01h.
+ * @brief A 32-bit DPMI client that uses the DPMI 1.0 services the host offers: capabilities, multiple
+ * descriptors, linear memory blocks at an address of its choosing, their size and memory information, resized with
+ * its descriptors following, page attributes, an exception handler returning from DPMI 1.0's expanded frame, the
+ * coprocessor's status, shared memory and its serialization, a resident service provider, the VESA linear framebuffer
+ * mapped and filled, XMS memory locked and mapped, and ends as a resident one, through 0C01h.
  *
  * Exit codes: 42 passed; 1 no host; 2 no switch; 4 descriptors; 5 capabilities; 6 multiple descriptors; 7 linear
  * blocks; 8 block size and base; 9 page attributes; 10 resize; 11 expanded exception frame; 12 coprocessor; 13 shared
- * memory; 14 serialization; 15 resident service provider; 16 the linear framebuffer; 17 XMS memory.
+ * memory; 14 serialization; 15 resident service provider; 16 the linear framebuffer; 17 XMS memory; 19 memory
+ * information.
  */
 
     .code16
@@ -183,6 +184,16 @@ protected32:
     jnz bad_size
     cmp $0x3000, %di
     jne bad_size
+
+    // Memory information: at least the two blocks allocated, in 4 KiB units.
+    mov $0x050B, %ax
+    mov $capabilities, %edi
+    int $0x31
+    jc bad_information
+    cmpl $0x4000, capabilities + 0x14
+    jb bad_information
+    cmpl $4096, capabilities + 0x2C
+    jne bad_information
 
     // Page attributes: three committed, writable pages.
     mov $0x0506, %ax
@@ -498,6 +509,9 @@ handler_divide:
     pop %ds
     lretl
 
+bad_information:
+    mov $0x4C13, %ax
+    int $0x21
 bad_capabilities:
     mov $0x4C05, %ax
     int $0x21
