@@ -32,8 +32,9 @@ cmake --build build
 
 - **C:** the C17 library, with the functions DOS64 supports from POSIX: `open`, `read`, `write`, `lseek`, `close`,
   `dup`, `stat`, `fstat`, `mkdir`, `rmdir`, `unlink`, `chdir`, `getcwd`, `access`, `isatty`, `opendir` and `readdir`.
-  There are no threads, signals or `fork`; `abort()` ends the program with code 3.
-- **C++:** libc++ with exceptions and iostreams, without threads, `<filesystem>`, `std::random_device`, time zones or
+  pthread threads are cooperative: one runs until it waits, sleeps or yields (D084). There are no signals or `fork`;
+  `abort()` ends the program with code 3.
+- **C++:** libc++ with exceptions, iostreams and threads, without `<filesystem>`, `std::random_device`, time zones or
   wide characters.
 - **DOS64:** `<dos64/dos64.h>` has a function for every system call, such as `dos64_video_set_mode()` and
   `dos64_hook()`, and `dos64_syscall()` for making one directly.
