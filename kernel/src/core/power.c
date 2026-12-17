@@ -83,13 +83,18 @@ _Noreturn void power_off(void)
 
     if(ns)
     {
-        klog("power", "running \\_PTS(5)");
+        // In ACPI mode, as under any ACPI operating system: \_PTS may wait for what only answers there.
+        acpi_enable_mode();
+        klog("power", "running \\_PTS(5), with the registers it touches");
+        acpi_trace(60);
 
         aml_object *argument = aml_integer(ns, 5), *result = NULL;
 
         if(acpi_evaluate(NULL, "\\_PTS", &argument, 1, &result) == AML_OK && result) aml_unref(ns, result);
 
         aml_unref(ns, argument);
+        acpi_trace(0);
+        klog("power", "\\_PTS(5) done");
     }
 
     cpu_disable_interrupts();
