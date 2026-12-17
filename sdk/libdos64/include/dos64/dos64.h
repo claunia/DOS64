@@ -194,6 +194,12 @@ extern "C"
     int64_t        dos64_map_low(void *block, uint64_t linear);
     /** Removes the alias dos64_map_low made at @p linear. */
     int64_t        dos64_unmap_low(uint64_t linear);
+    /** Sets entry @p index of the caller's LDT, for DPMI clients. */
+    int64_t        dos64_dpmi_set_descriptor(unsigned index, uint64_t descriptor);
+    /** Reads entry @p index of the caller's LDT. */
+    int64_t        dos64_dpmi_get_descriptor(unsigned index, uint64_t *descriptor);
+    /** Runs a DPMI client natively from @p context until it stops; its registers and why come back in it. */
+    int64_t        dos64_dpmi_run(dos64_dpmi_context *context);
     /** Local date and time. */
     int64_t        dos64_get_time(dos64_time *time);
     /** Sets the date and time. */
