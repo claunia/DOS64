@@ -363,7 +363,8 @@ no shell, the kernel's own console takes over. Settings are readable by programs
 16-bit programs, and the real-mode parts of 32-bit programs, run in the **VDM** (virtual DOS machine), a native DOS64
 program built from DOSBox Staging.
 
-- **Source:** DOSBox Staging is a git submodule in `third_party/dosbox-staging`. DOS64-specific code lives in `dosbox/`.
+- **Source:** DOSBox Staging is a git submodule in `third_party/dosbox-staging`, pinned at release v0.83.1 (commit
+  8888ea1, GPL-2.0-or-later, which allows GPL-3.0-or-later). DOS64-specific code lives in `dosbox/`.
 - **Backends:** SDL is replaced by DOS64 backends:
   - Video renders to the framebuffer, scaled.
   - Input comes from the DOS64 keyboard and mouse.

@@ -429,7 +429,7 @@ fully usable.
 
 ## M12. VDM: DOSBox Staging integration
 
-- [ ] Add DOSBox Staging as `third_party/dosbox-staging`; document the pinned revision
+- [x] Add DOSBox Staging as `third_party/dosbox-staging`; document the pinned revision
 - [ ] Extend the SDK for what DOSBox needs: missing libc and POSIX functions, no-threads build options
 - [ ] Headless DOSBox build against the DOS64 SDK, with SDL removed
 - [ ] Video backend: render to the framebuffer, with scaling and aspect correction

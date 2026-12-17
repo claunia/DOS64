@@ -5,3 +5,7 @@
 	path = third_party/llvm-project
 	url = https://github.com/llvm/llvm-project.git
 	shallow = true
+[submodule "third_party/dosbox-staging"]
+	path = third_party/dosbox-staging
+	url = https://github.com/dosbox-staging/dosbox-staging.git
+	shallow = true
