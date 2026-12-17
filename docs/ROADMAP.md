@@ -516,6 +516,19 @@ runs full screen.
 
 ## M14. Self-hosted SDK
 
+The SDK first loses POSIX (D111): these tasks come before LLVM's port.
+
+- [ ] `libdos64`: DOS-style functions for what programs took from POSIX: case-insensitive comparison, wildcard
+      matching with DOS's rules, path splitting, memory with execute rights, loading DLLs by name
+- [ ] DOS64's programs and `lib/` on `libdos64` and ISO C only: no `unistd.h`, `fcntl.h` or `strings.h`
+- [ ] The fibers of D084 as C11's `<threads.h>`; libc++ and libc++abi built on libc++'s C11 threading support
+- [ ] libc++'s `<filesystem>`, random device and clocks on DOS64's API, beside its POSIX and Windows implementations
+- [ ] DOSBox Staging on DOS64's API: patches with DOS64 implementations of its POSIX code (`fs_utils`, `cross`,
+      the dynamic core's memory, `dynlib`, the network definitions, CD images)
+- [ ] LLVM libc with ISO C's entry points and headers only: `unistd`, `fcntl`, `dirent`, `sys/*`, `pthread`, `sched`,
+      `search`, `strings` and POSIX's additions to `stdio`, `stdlib`, `time` and `signal` taken out
+- [ ] `libdos64`'s POSIX shim removed (`glob`, `fnmatch`, `libgen`, `mmap`, `dlopen`, `alloca.h`, `arpa/inet.h`)
+      with its tests
 - [ ] Build LLVM (clang, lld, llvm-ar, llvm-objcopy and friends) with the cross SDK
 - [ ] Port LLVM's operating system layer (`llvm/lib/Support`: files, processes, programs, memory, signals, time) to
       DOS64's native API, as a `DOS64` implementation beside its `Unix` and `Windows` ones, with no threads (D109).

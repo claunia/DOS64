@@ -444,16 +444,16 @@ The SDK is installed to a sysroot (`<build>/sdk/sysroot` while building DOS64) t
 |----------------------------------------------|------
 | `crt0`                                       | Entry point, PIB parsing, argument splitting, exit
 | `libdos64`                                   | Syscall wrappers and DOS64 headers (`<dos64/...>`)
-| LLVM libc (full build)                       | C standard library, with a DOS64 OS layer under `sdk/libc`
+| LLVM libc (full build)                       | ISO C library, with a DOS64 OS layer under `sdk/libc`; no POSIX (D111)
 | compiler-rt, libunwind, libc++abi, libc++    | Runtime and C++ standard library
-| POSIX shim (in `libdos64`)                   | What LLVM libc cannot give: `glob`, `fnmatch`, `mmap`, `dlopen`, for
-|                                              | ported programs; LLVM itself uses DOS64's API (D109)
 
 The SDK is used in two ways:
 
 - **Cross-compiling:** with the host's clang and lld, using `sdk/cmake/dos64-toolchain.cmake`.
 - **Self-hosted:** with clang, lld, the LLVM binary tools and NASM built with the cross SDK, running on DOS64.
-  Programs with POSIX path expectations work because the native API accepts `/` as a separator.
+
+Programs get ISO C and C++ and DOS64's own API, not POSIX (D111). Until the SDK's tasks in M14 take it out, the C
+library still has POSIX functions and `libdos64` a POSIX shim (`glob`, `fnmatch`, `libgen`, `mmap`, `dlopen`).
 
 ## 12. Networking
 
@@ -1946,8 +1946,7 @@ The library that reads and changes `VDM.INI` (`lib/vdmini`) keeps the rest of th
 Windows: `llvm/lib/Support`'s operating system layer gets a DOS64 implementation, beside its `Unix` and `Windows`
 ones, written against DOS64's syscalls and `libdos64`. Where LLVM needs something DOS64 cannot do yet, DOS64 gains a
 call in its own style (a syscall group's function, a `libdos64` wrapper, DOS's semantics and names), not a POSIX
-one. DOS64 stays a DOS: the small POSIX shim in `libdos64` is for third-party programs that need it, and does not
-grow into a POSIX layer for LLVM to sit on. The user asked for this.
+one. DOS64 stays a DOS, with no POSIX layer for LLVM to sit on (D111). The user asked for this.
 
 ### D110: MEM starts the VDM to measure DOS programs' memory
 
@@ -1961,3 +1960,24 @@ MS-DOS's rows of the summary, `/CLASSIFY`'s modules below 1 MB and `/DEBUG`'s me
 figures. The figures are exact and follow `VDM.INI` as it is, `HIMEM`'s and `EMM386`'s changes included, at the
 price of a VDM start, about a second; a program's own settings (`NAME.INI`) are not applied. The user chose this over
 figures the VDM would record at each start, which could be stale, or estimated from `VDM.INI`.
+
+### D111: The SDK gives ISO C and DOS64's API, and no POSIX
+
+2026-12-17. DOS64 is a DOS, not another POSIX system, so its SDK gives programs ISO C (C17, and C11's `<threads.h>`),
+ISO C++ and DOS64's own API (`libdos64` and its headers), and nothing of POSIX. This supersedes D109's allowance for a
+POSIX shim, and the POSIX parts of D028's C library:
+- **The C library:** LLVM libc is built for DOS64 with ISO C's entry points only. `unistd`, `fcntl`, `dirent`,
+  `sys/stat`, `sys/statvfs`, `sys/time`, `sched`, `search`, `strings` and POSIX's additions to `stdio`, `stdlib`,
+  `time` and `signal` go; its DOS64 layer still carries ISO C's files, time and memory out on DOS64's syscalls.
+- **Threads:** the cooperative fibers of D084 are given as C11's `<threads.h>` instead of pthread, and libc++ and
+  libc++abi use them through libc++'s C11 threading support.
+- **`libdos64`'s POSIX shim goes:** `glob`, `fnmatch`, `libgen`, `mmap`, `dlopen`, `alloca.h` and `arpa/inet.h`.
+  What programs needed from it is DOS64 API in DOS's style: wildcard matching with DOS's rules, path splitting,
+  memory with execute rights, loading DLLs.
+- **Ported programs** use DOS64's API where they used POSIX, as their Windows ports use Win32: DOSBox Staging gets
+  DOS64 implementations of what it has for POSIX (files and directories, the dynamic core's memory, modules), and
+  libc++'s `<filesystem>`, random device and clocks get DOS64 implementations beside its POSIX and Windows ones.
+- **DOS64's own programs** move from `unistd.h`, `fcntl.h` and `strings.h` to `libdos64` and ISO C; case-insensitive
+  comparison, which they need often, is a `libdos64` function.
+The user asked for this, over taking out only `libdos64`'s shim. The work is M14's first tasks, before LLVM's port,
+which they make possible.
