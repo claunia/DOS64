@@ -64,6 +64,7 @@ dos64_add_kernel_image(kernel
     src/dev/ports.c
     src/dev/ps2kbd.c
     src/dev/ps2mouse.c
+    src/dev/random.c
     src/dev/rtc.c
     src/dev/serial.c
     src/dev/timer.c

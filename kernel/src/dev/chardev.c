@@ -39,6 +39,7 @@
 #include "core/log.h"
 #include "dev/chardev.h"
 #include "dev/ports.h"
+#include "dev/random.h"
 #include "dev/rtc.h"
 #include "dev/serial.h"
 #include "dev/timer.h"
@@ -386,6 +387,27 @@ static int64_t klog_dev_write(const char_device *self, const void *buffer, size_
     return -(int64_t)DOS64_E_ACCESS_DENIED;
 }
 
+/** RANDOM$: random bytes without end, as /dev/urandom gives on Unix. What is written to it is mixed in. */
+static int64_t random_read(const char_device *self, void *buffer, size_t length)
+{
+    (void)self;
+    random_bytes(buffer, length);
+    return (int64_t)length;
+}
+
+static int64_t random_write(const char_device *self, const void *buffer, size_t length)
+{
+    (void)self;
+    random_stir(buffer, length);
+    return (int64_t)length;
+}
+
+static bool always(const char_device *self)
+{
+    (void)self;
+    return true;
+}
+
 #define CHAR DOS64_DEVICE_CHAR
 
 // clang-format off
@@ -404,6 +426,7 @@ static const char_device devices[] = {
     {"CLOCK$", CHAR | DOS64_DEVICE_CLOCK,                       0,     clock_read, clock_write,     never},
     {.name = "KLOG$", .info = CHAR, .read = klog_dev_read, .write = klog_dev_write, .input_ready = never,
      .open = klog_dev_open},
+    {.name = "RANDOM$", .info = CHAR, .read = random_read, .write = random_write, .input_ready = always},
 };
 // clang-format on
 
