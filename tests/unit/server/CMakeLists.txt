@@ -16,9 +16,10 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
-# Unit tests for SERVER.EXE's logons (apps/server), built for the host.
+# Unit tests for SERVER.EXE's logons and SERVER.INI (apps/server), built for the host.
 
 set(server "${PROJECT_SOURCE_DIR}/apps/server")
 
-dos64_add_unit_test(server_tests SOURCES auth_tests.cpp "${server}/auth.c" LIBRARIES dos64_smb)
+dos64_add_unit_test(server_tests SOURCES auth_tests.cpp config_tests.cpp "${server}/auth.c" "${server}/config.c"
+                    LIBRARIES dos64_smb)
 target_include_directories(server_tests PRIVATE "${server}")

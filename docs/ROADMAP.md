@@ -676,10 +676,10 @@ sample that links into a working program.
 - [x] TSR hooks that use files: the kernel does not run the idle and timer hooks in waits inside a disk's or a network
       drive's operation, as DOS's InDOS flag told TSRs, so that a hook's file operations never meet a half done one
       (D156)
-- [ ] `SERVER.EXE`, the SMB server, a TSR serving from the timer and idle hooks: TCP port 445; SMB 2.0.2 to 3.1.1
+- [x] `SERVER.EXE`, the SMB server, a TSR serving from the timer and idle hooks: TCP port 445; SMB 2.0.2 to 3.1.1
       with signing; NTLMv2 logon to the accounts of `\DOS64\SERVER.INI` (NT hashes, never passwords); the shares it
       names, and IPC$; opening, reading, writing, listing, renaming and deleting files and directories with their
-      long names, times and attributes. The SMB code SMB.SYS shares with it (hashes, NTLM) moves to `lib/smb`
+      long names, times and attributes. The SMB code SMB.SYS shares with it (hashes, NTLM) moves to `lib/smb` (D157)
 - [ ] `SERVER.EXE`: SMB 3 encryption (AES-128-CCM and -GCM), for clients that ask and shares that require it
 - [ ] `SERVER.EXE`: its shares listed over IPC$ (SRVSVC's NetrShareEnum), for `NET VIEW` and `smbclient -L`
 - [ ] Unloading a TSR: a resident program asks the kernel to end it, which frees it at a safe point with its hooks,

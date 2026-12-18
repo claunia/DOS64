@@ -103,7 +103,17 @@ buffer fills.
     ask. A script of commands, `-s:S.TXT` (user, password, commands), runs them; `/FTPS ... 2990` asks about the
     certificate at the console, not from the script, and works; `N` refuses it with its reasons; `/NOTLS` goes
     without TLS. With `FTP_TLS_PROTOCOL=TLSv1.2`, TLS 1.2 sessions are resumed too.
-18. `vm-power quit`, and stop Samba with `pkill -x smbd`, the TLS server with `pkill -f s_server`, the TELNET server
+18. SMB server: `tests/lemu/m15-network/make-server-ini.py SERVER.INI` writes a SERVER.INI (share `SHARE` of
+    `C:\SHARE`, user `dos64`, password `Dos64Test!`); copy it to `C:\DOS64` and a file or two into `C:\SHARE`
+    (`mcopy -i build/uefi-debug/images/dos64.img@@1M ...`), and start the `net` variant with
+    `NET_HOSTFWD=tcp:127.0.0.1:4450-:445`. `SERVER` says that DOS64 serves 1 share on port 445. From the host,
+    `smbclient //127.0.0.1/SHARE -p 4450 -U 'dos64%Dos64Test!'` lists the share, with each of
+    `--option='client max protocol=SMB2_02'` (and `SMB2_10`, `SMB3_00`, `SMB3_02`, `SMB3_11`, as min too); `put` and
+    `get` of a 2 MB file give back the same MD5; `mkdir`, `cd`, `put` to a long name with spaces, `rename`,
+    `allinfo` (its 8.3 alias), `del` and `rmdir` work. A wrong password, an unknown share and `-N` (a guest) are
+    refused. With `FOR %I IN (1 2 3 4 5 6) DO COPY C:\SHARE\BIG.BIN C:\COPY%I.BIN` running in DOS64, three `get`
+    and `put` from the host meanwhile give back the same MD5s, FC finds the copies equal, and CHKDSK finds no error.
+19. `vm-power quit`, and stop Samba with `pkill -x smbd`, the TLS server with `pkill -f s_server`, the TELNET server
     with `pkill -f telnet-server.py`, and ProFTPD with `kill "$(cat build/uefi-debug/lemu/ftp/proftpd.pid)"`.
 
 ## Expected result

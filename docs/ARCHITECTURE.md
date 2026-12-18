@@ -2864,3 +2864,25 @@ While the count is above zero, `kernel_wait()` calls no hook; the timer hooks ca
 four, at the next wait or safe point, and keystrokes wait in the buffer for the keyboard hooks. Hooks still run in the
 waits of the console, of `SLEEP`, of sockets and of a program's EXEC, and at the end of each syscall and on the way
 back to a program from an interrupt, where no kernel operation is under way.
+
+### D157: SERVER.EXE, an SMB2 and SMB3 server as a TSR
+
+2026-12-18. The SMB server is `SERVER.EXE` in `\DOS64`, a TSR, as LAN Manager's and Windows' file server is the
+"Server" service: `NET START SERVER` will load it, and it can be run from `AUTOEXEC.BAT`. It reads `\DOS64\SERVER.INI`:
+the server's name and workgroup, its port (445), its shares, each a directory, their remarks, and its accounts, each
+with its password's NT hash, never the password; IPC$ is always there. It offers SMB 2.0.2, 2.1, 3.0, 3.0.2 and 3.1.1,
+with 3.1.1's pre-authentication integrity (SHA-512), and answers SMB1's NEGOTIATE only to move a client to SMB2, with
+the "SMB 2.???" wildcard: SMB1 is not served. Logons are NTLMv2 in SPNEGO, checked against the accounts
+(`apps/server/auth.c`, which answers a client's mechListMIC as Windows clients want); anonymous and guest logons and
+NTLMv1 are refused, as modern Windows clients refuse guests anyway. Signing is required, HMAC-SHA256 for 2.x and
+AES-128-CMAC for 3.x with SMB 3's key derivation, and every answer of a session is signed; compound requests are
+answered compounded. Files are DOS64's, through its system calls with their long names: CREATE's dispositions and
+options, READ and WRITE of up to 64 KiB, QUERY_DIRECTORY with "." and ".." and the 8.3 aliases, the information classes
+Windows and Samba ask for, renames, delete-on-close, and FSCTL_VALIDATE_NEGOTIATE_INFO. DOS64's times have no time
+zone and are given as UTC; there are no users, so the security descriptor gives everyone everything, and locks are
+granted without being kept. No oplocks or leases are offered, and shares say that clients should not cache. Being a
+TSR, it runs from the timer and idle hooks, never in a file system operation's waits (D156): each time it takes new
+connections, reads without waiting, handles at most 16 messages and sends what the socket takes, the rest waiting for
+the next time. SMB.SYS and the server share `lib/smb`: its hashes and ciphers, NTLM, and SMB2's numbers (`wire.h`).
+Tested with Samba's smbclient through a host forward (`NET_HOSTFWD` in `run-vm.sh`), each dialect, about 2 MB/s, and
+with DOS64 copying files meanwhile, which found that hooks ran with an uncleared user context.
