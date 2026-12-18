@@ -2498,3 +2498,11 @@ NE2000.SYS drives the NE2000 and its clones on both buses: PCI ones (the RTL8029
 the command line. Its frames go through the card's memory by remote DMA with string I/O, one frame sent at a time.
 The DP8390's receive count includes a checksum only where the card keeps one, so the driver passes the frame with the
 count's bytes, as Linux's does, and IP and ARP go by their own lengths.
+
+### D136: VMXNET3.SYS is OpenBSD's vmx(4)
+
+2026-12-18. VMware publishes no datasheet for its paravirtual vmxnet3, and Linux's vmxnet3 is GPL-2.0-only (D128), so
+`VMXNET3.SYS` is OpenBSD's vmx(4) (if_vmx.c, ISC license, by Tsubai Masanari) ported to the Linux driver interface,
+its source keeping vmx's license and notice, as RTL8125.SYS keeps rge's (D134). It keeps vmx's shared structures,
+commands, descriptors and generation bits, for one queue with copied 2 KiB buffers and one interrupt vector the
+device masks itself, and leaves out vmx's offloads, RSS, LRO and multicast table (every multicast group passes).
