@@ -554,6 +554,16 @@ int64_t dos64_net_unmap(unsigned drive, int force)
 int64_t dos64_net_mapping(unsigned index, dos64_net_use_info *info)
 { return dos64_syscall(DOS64_SYS_NET_USE_INFO, index, (uint64_t)info, 0, 0, 0, 0); }
 
+int64_t dos64_net_logon(const dos64_net_use *logon)
+{ return dos64_syscall(DOS64_SYS_NET_LOGON, (uint64_t)logon, 0, 0, 0, 0, 0); }
+
+int64_t dos64_net_logoff(int force) { return dos64_syscall(DOS64_SYS_NET_LOGOFF, (uint64_t)force, 0, 0, 0, 0, 0); }
+
+int64_t dos64_net_who(dos64_net_use *logon) { return dos64_syscall(DOS64_SYS_NET_WHO, (uint64_t)logon, 0, 0, 0, 0, 0); }
+
+int64_t dos64_net_server_time(const char *server, uint64_t *filetime)
+{ return dos64_syscall(DOS64_SYS_NET_SERVER_TIME, (uint64_t)server, (uint64_t)filetime, 0, 0, 0, 0); }
+
 int64_t dos64_net_dhcp(unsigned index, int action)
 { return dos64_syscall(DOS64_SYS_NET_DHCP, index, (uint64_t)action, 0, 0, 0, 0); }
 

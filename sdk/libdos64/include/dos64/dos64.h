@@ -405,6 +405,11 @@ extern "C"
     int64_t dos64_net_map(const dos64_net_use *use);
     int64_t dos64_net_unmap(unsigned drive, int force);
     int64_t dos64_net_mapping(unsigned index, dos64_net_use_info *info);
+    /** Logs on and off the network, tells who is logged on, and reads a server's clock (D131). */
+    int64_t dos64_net_logon(const dos64_net_use *logon);
+    int64_t dos64_net_logoff(int force);
+    int64_t dos64_net_who(dos64_net_use *logon);
+    int64_t dos64_net_server_time(const char *server, uint64_t *filetime);
     /** Gives an interface's DHCP lease back, or gets a new one (DOS64_DHCP_*). */
     int64_t dos64_net_dhcp(unsigned index, int action);
 

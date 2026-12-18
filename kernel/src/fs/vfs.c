@@ -672,6 +672,8 @@ fs_status vfs_add_network(int index, fs_volume *volume)
     return FS_OK;
 }
 
+bool vfs_network_busy(int index) { return index >= 0 && index < DRIVE_COUNT && mounts[index].users; }
+
 fs_status vfs_remove_network(int index, bool force)
 {
     const drive *d = drives_get(index);

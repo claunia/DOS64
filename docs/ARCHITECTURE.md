@@ -2406,3 +2406,9 @@ the server lists it; a name that is 8.3 but for its case is its own alias in upp
 
 NET USE's failures are MS-DOS's network errors: 53 when the server cannot be reached, 65 when it refuses the logon, 67
 when the share does not exist, 85 when the letter is taken.
+
+Later the same day, for NET LOGON, LOGOFF and TIME: the kernel keeps one logon, a user, domain and password, which
+NET USE takes when it is given no user, as the MS Network Client's workstation logon did; it is kept in memory only,
+never saved. Logging off forgets it and disconnects every network drive, refusing while files are open on one unless
+forced. NET TIME asks a server for its clock with a connection that only negotiates (`smb_negotiate()`): SMB2's
+NEGOTIATE response carries the server's time, so no logon is needed.

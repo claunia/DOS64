@@ -953,6 +953,24 @@ extern "C"
 /** (index from 0, dos64_net_use_info *): describes a network drive; DOS64_E_NO_MORE_FILES past the last. */
 #define DOS64_SYS_NET_USE_INFO 0x0C46
 
+/** (dos64_net_use *, whose user, password and domain are taken): logs on, for the NET USE calls without a user. */
+#define DOS64_SYS_NET_LOGON 0x0C47
+
+/**
+ * (force): logs off: forgets the logon and disconnects every network drive. DOS64_E_SHARING_VIOLATION while files
+ * are open on one, unless @p force.
+ */
+#define DOS64_SYS_NET_LOGOFF 0x0C48
+
+/** (dos64_net_use *): the user and domain logged on, with the password left empty; the user is empty without one. */
+#define DOS64_SYS_NET_WHO 0x0C49
+
+/**
+ * (server name, uint64_t *): the server's clock, as Windows' FILETIME, from SMB2's negotiation, as NET TIME shows it.
+ * DOS64_E_BAD_NETWORK_PATH when it cannot be reached.
+ */
+#define DOS64_SYS_NET_SERVER_TIME 0x0C4A
+
 /**
  * (index from 0, DOS64_DHCP_*): gives the interface's lease back, or gets a new one, waiting up to 10 seconds for it.
  * DOS64_E_INVALID_FUNCTION when the interface's address is not DHCP's, DOS64_E_TIMED_OUT when no server answered.
