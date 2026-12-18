@@ -872,6 +872,10 @@ Wanted someday, not scheduled in any milestone.
       start-up and the static constructors are the suspects; measure each, then fix what dominates
 - [ ] A speed summary at the end of `COPY`, and of `MOVE` when it copies to another drive (not when it renames on the
       same drive): the bytes copied, the time taken and the throughput
+- [ ] `FILE.EXE`: a port of Unix's `file` (Ian Darwin's and Christos Zoulas's, BSD-licensed), which tells what a file
+      holds from its magic numbers, with libmagic and its compiled magic database beside it, built with the SDK on
+      DOS64's API: its POSIX calls (`mmap`, `getopt`, `regcomp` and `regexec` among them) replaced by DOS64's or by
+      code of its own, as the other ports do, and its magic extended for DOS64's own formats where it lacks them
 
 ---
 
