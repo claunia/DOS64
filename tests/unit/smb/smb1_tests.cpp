@@ -561,3 +561,45 @@ TEST_F(Smb1, RenamesIntoAnotherDirectoryByNames)
         });
     EXPECT_EQ(SMB_STATUS_SUCCESS, smb_rename(client, 7, fid, "Sub\\b.txt", false));
 }
+
+TEST_F(Smb1, LogsOnWithTheChallengeWithoutExtendedSecurity)
+{
+    server.answers.push_back(
+        [](const Request &)
+        {
+            Answer a = Negotiate();
+
+            Put32(a.words, 19, 0x0000E0FC);  // No extended security.
+            a.words[33] = 8;
+            a.bytes     = {1, 2, 3, 4, 5, 6, 7, 8};
+            auto domain = Utf16("WORKGROUP");
+
+            a.bytes.insert(a.bytes.end(), domain.begin(), domain.end());
+            a.bytes.insert(a.bytes.end(), {0, 0});
+            return a;
+        });
+    server.answers.push_back(
+        [](const Request &r)
+        {
+            Answer a;
+
+            EXPECT_EQ(0x73, r.command);
+            EXPECT_EQ(26u, r.words.size());  // 13 words.
+            EXPECT_EQ(0, Get16(r.message.data() + 10) & 0x0800);
+            EXPECT_EQ(24u, Get16(r.words.data() + 14));
+            EXPECT_EQ(48u, Get16(r.words.data() + 16));
+            EXPECT_EQ(0x01, r.bytes[24 + 16]);  // The NTLMv2 blob's version, after the LMv2 response and the proof.
+
+            auto   user = Utf16("user");
+            size_t at   = 24 + 48 + ((r.bytes_at + 72) & 1);
+
+            EXPECT_EQ(0, std::memcmp(r.bytes.data() + at, user.data(), user.size()));
+            a.words.resize(6);
+            a.words[0] = 0xFF;
+            a.uid      = 0x0900;
+            return a;
+        });
+    ASSERT_EQ(SMB_STATUS_SUCCESS, smb_connect(client, &transport, "user", "DOM", "pass", "DOS64"));
+    EXPECT_FALSE(client->extended);
+    EXPECT_EQ(0x0900, client->uid);
+}

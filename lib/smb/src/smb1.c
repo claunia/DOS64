@@ -22,8 +22,9 @@
  *
  * Written from Microsoft's MS-CIFS and MS-SMB. smb2.c's functions hand a connection here when the server chose
  * NT LM 0.12 in answer to a NEGOTIATE that offered SMB2's wildcard too, so that the redirector, NET and DCE/RPC work
- * through the same calls. Unicode names and NT status codes are asked for, and NTLMv2 logs on through extended
- * security (SPNEGO), as for SMB2; servers without extended security, or that require signing, are not supported.
+ * through the same calls. Unicode names and NT status codes are asked for. NTLMv2 logs on through extended security
+ * (SPNEGO), as for SMB2, or, with a server without it, by SESSION_SETUP's LMv2 and NTLMv2 responses to the challenge
+ * NEGOTIATE gave; servers that require signing are not supported.
  * Files are opened with NT_CREATE_ANDX, read and written with READ_ANDX and WRITE_ANDX (large ones when the server
  * can), and described and changed through TRANS2's QUERY_FILE_INFORMATION and SET_FILE_INFORMATION; renaming uses
  * the FILE_RENAME_INFORMATION pass-through level within a directory, and RENAME by names into another. SMB1 lists a
@@ -57,9 +58,10 @@
 #define NT_CREATE_ANDX  0xA2
 #define NO_ANDX         0xFF
 
-#define FLAGS_RESPONSE 0x80
-#define FLAGS_CASELESS 0x18    ///< Case-insensitive, canonical names.
-#define FLAGS2_REQUEST 0xC841  ///< Unicode, NT status, extended security, long names.
+#define FLAGS_RESPONSE           0x80
+#define FLAGS_CASELESS           0x18    ///< Case-insensitive, canonical names.
+#define FLAGS2_REQUEST           0xC841  ///< Unicode, NT status, extended security, long names.
+#define FLAGS2_EXTENDED_SECURITY 0x0800
 
 #define CAP_UNICODE            0x00000004u
 #define CAP_LARGE_FILES        0x00000008u
@@ -135,7 +137,7 @@ static uint8_t *begin(smb_client *c, uint8_t command, uint32_t tree, uint8_t wor
     h[3] = 'B';
     h[4] = command;
     h[9] = FLAGS_CASELESS;
-    put16(h + 10, FLAGS2_REQUEST);
+    put16(h + 10, c->smb1 && !c->extended ? FLAGS2_REQUEST & ~FLAGS2_EXTENDED_SECURITY : FLAGS2_REQUEST);
     put16(h + 24, (uint16_t)tree);
     put16(h + 26, PID);
     put16(h + 28, c->uid);
@@ -310,9 +312,18 @@ smb_status smb1_negotiate(smb_client *c, bool *smb2)
 
     if(c->max_buffer < 1024) return SMB_STATUS_NOT_SUPPORTED;
 
-    // What this client does not do: signing, and logons without extended security.
-    if(r[2] & SECURITY_SIGNATURES_REQUIRED || !(c->capabilities & CAP_EXTENDED_SECURITY))
-        return SMB_STATUS_NOT_SUPPORTED;
+    // What this client does not do: signing.
+    if(r[2] & SECURITY_SIGNATURES_REQUIRED) return SMB_STATUS_NOT_SUPPORTED;
+
+    // Without extended security the server's challenge comes here, before the domain's name.
+    c->extended = c->capabilities & CAP_EXTENDED_SECURITY;
+
+    if(!c->extended)
+    {
+        if(r[33] != 8 || byte_count(c) < 8 || !holds(c, bytes_at(17), 8)) return SMB_STATUS_NOT_SUPPORTED;
+
+        base_memcpy(c->challenge, bytes_of(c), 8);
+    }
 
     return SMB_STATUS_SUCCESS;
 }
@@ -365,9 +376,83 @@ static smb_status session_setup(smb_client *c, const uint8_t *token, size_t n, c
     return status;
 }
 
+/** Puts @p text at @p out as Unicode with its terminator: the bytes written. */
+static size_t put_string16(const char *text, uint8_t *out, size_t size)
+{
+    size_t length = *text ? smb_utf16(text, out, size - 2) : 0;
+
+    out[length]     = 0;
+    out[length + 1] = 0;
+    return length + 2;
+}
+
+/**
+ * Logs on without extended security: the LMv2 and NTLMv2 responses to the challenge NEGOTIATE gave, in
+ * SESSION_SETUP_ANDX's passwords (MS-CIFS 2.2.4.53, MS-NLMP 3.3.2); an empty user and password log on anonymously.
+ */
+static smb_status session_setup_challenge(smb_client *c, const char *user, const char *domain, const char *password)
+{
+    const smb_transport *transport = c->transport;
+    uint8_t             *w         = begin(c, SESSION_SETUP, 0, 13);
+    uint8_t             *b         = header_of(c) + bytes_at(13);
+    size_t               lm_length = 0, nt_length = 0;
+
+    w[0] = NO_ANDX;
+    put16(w + 4, CLIENT_BUFFER);
+    put16(w + 6, 1);
+    put32(w + 10, c->session_key);
+    put32(w + 22, CLIENT_CAPABILITIES & ~CAP_EXTENDED_SECURITY);
+
+    if(*user || *password)
+    {
+        uint8_t  key[16], proof[16], session_key[16], client_challenge[8];
+        uint8_t *blob = b + 24 + 16;
+
+        transport->random(transport->context, client_challenge, sizeof(client_challenge));
+
+        // The blob: version 1, the time, the client's challenge, and an empty list of target information.
+        base_memset(blob, 0, 32);
+        blob[0] = blob[1] = 1;
+        put64(blob + 8, transport->filetime(transport->context));
+        base_memcpy(blob + 16, client_challenge, 8);
+
+        smb_ntowfv2(user, domain, password, key);
+        smb_ntlmv2_response(key, c->challenge, blob, 32, proof, session_key);
+        smb_lmv2_response(key, c->challenge, client_challenge, b);
+        base_memcpy(b + 24, proof, 16);
+        lm_length = 24;
+        nt_length = 16 + 32;
+    }
+
+    put16(w + 14, (uint16_t)lm_length);
+    put16(w + 16, (uint16_t)nt_length);
+
+    // The names, Unicode from an even place: the account, its domain, then the native OS and LAN manager.
+    size_t at = lm_length + nt_length;
+
+    at += (bytes_at(13) + at) & 1;
+    at += put_string16(user, b + at, SMB_PATH_MAX);
+    at += put_string16(domain, b + at, SMB_PATH_MAX);
+    at += put_string16("DOS64", b + at, 64);
+    at += put_string16("DOS64", b + at, 64);
+
+    smb_status status = transact(c, 13, at);
+
+    if(status != SMB_STATUS_SUCCESS) return status;
+
+    if(word_count(c) < 3) return failed(c);
+
+    c->uid   = get16(header_of(c) + 28);
+    c->guest = get16(words_of(c) + 4) & 1;
+    return SMB_STATUS_SUCCESS;
+}
+
 smb_status smb1_session_setup(smb_client *c, const char *user, const char *domain, const char *password,
                               const char *workstation)
 {
+    if(!c->extended)
+        return session_setup_challenge(c, user ? user : "", domain ? domain : "", password ? password : "");
+
     const smb_transport *transport = c->transport;
     smb_ntlm             saved;
     uint8_t              token[SMB_NTLM_MESSAGE + 128];

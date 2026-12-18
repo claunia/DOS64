@@ -162,6 +162,8 @@ extern "C"
         uint32_t             capabilities;  ///< SMB1's server capabilities.
         uint32_t             session_key;   ///< SMB1's, echoed in SESSION_SETUP.
         uint32_t             max_buffer;    ///< SMB1's largest message the server takes.
+        bool                 extended;      ///< SMB1's server logs on through SPNEGO; else with its challenge.
+        uint8_t              challenge[8];  ///< SMB1's server challenge, without extended security.
         smb1_path            paths[SMB1_PATHS];
         uint32_t             path_age;
         uint8_t              buffer[SMB_MESSAGE_MAX];  ///< The message being built or read.

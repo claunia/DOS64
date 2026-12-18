@@ -2617,19 +2617,20 @@ device by its ACPI path and memory. Tested on `microvm` (D141) with both version
 
 ### D143: SMB1 behind the same client, chosen by one NEGOTIATE
 
-2026-12-18. lib/smb's client speaks SMB1's NT LM 0.12 (MS-CIFS, MS-SMB) to servers that have nothing newer, behind
-the calls the redirector, NET and DCE/RPC already use. Its first message is SMB1's NEGOTIATE offering NT LM 0.12 and
-SMB2's wildcard, "SMB 2.???", as Windows clients send it: a server that speaks SMB2 answers in SMB2 with the
-wildcard, and SMB2's own NEGOTIATE follows as message 1; one that speaks only SMB1 picks NT LM 0.12, and each call
-goes to `smb1.c`, the dialect then given as 0x0100. NTLMv2 logs on through extended security and SPNEGO, as for
-SMB2; servers without extended security, or that require signing, are refused, as are SMB2 servers that require
-signing. Files are opened with NT_CREATE_ANDX; READ_ANDX and WRITE_ANDX move at most 60 KiB, whose counts fit their
-16-bit fields, which named pipes heed (a 64 KiB read, through the high count field, waits forever on Samba's pipes);
-TRANS2 describes, changes and lists, its answer asked to fit one message. SMB1 names a directory to list it, and a
-file's old and new names to move it to another directory, where SMB2 uses handles: the paths of the 32 files opened
-last are kept. Renaming within a directory passes FILE_RENAME_INFORMATION through, with the new name alone. Tested
-against Samba limited to NT1: NET USE, DIR, TYPE, COPY both ways matching byte for byte, MD, REN, MOVE, DEL, RD and
-NET VIEW.
+2026-12-18. lib/smb's client speaks SMB1's NT LM 0.12 (MS-CIFS, MS-SMB) to servers that have nothing newer, behind the
+calls the redirector, NET and DCE/RPC already use. Its first message is SMB1's NEGOTIATE offering NT LM 0.12 and SMB2's
+wildcard, "SMB 2.???", as Windows clients send it: a server that speaks SMB2 answers in SMB2 with the wildcard, and
+SMB2's own NEGOTIATE follows as message 1; one that speaks only SMB1 picks NT LM 0.12, and each call goes to `smb1.c`,
+the dialect then given as 0x0100. NTLMv2 logs on through extended security and SPNEGO, as for SMB2, or, with a server
+without extended security, by SESSION_SETUP's LMv2 and NTLMv2 responses to the challenge its NEGOTIATE gave, with an
+NTLMv2 blob that has no target information (tested against Samba with `raw NTLMv2 auth`, which uses that logon when the
+client does not ask for extended security). Servers that require signing are refused, SMB1's and SMB2's alike. Files are
+opened with NT_CREATE_ANDX; READ_ANDX and WRITE_ANDX move at most 60 KiB, whose counts fit their 16-bit fields, which
+named pipes heed (a 64 KiB read, through the high count field, waits forever on Samba's pipes); TRANS2 describes,
+changes and lists, its answer asked to fit one message. SMB1 names a directory to list it, and a file's old and new
+names to move it to another directory, where SMB2 uses handles: the paths of the 32 files opened last are kept. Renaming
+within a directory passes FILE_RENAME_INFORMATION through, with the new name alone. Tested against Samba limited to NT1:
+NET USE, DIR, TYPE, COPY both ways matching byte for byte, MD, REN, MOVE, DEL, RD and NET VIEW.
 
 ### D144: XENNET.SYS drives Xen's netfront, polled, from OpenBSD's xnf(4)
 
