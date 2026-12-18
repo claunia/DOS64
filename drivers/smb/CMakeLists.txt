@@ -17,7 +17,8 @@
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
 # SMB.SYS, the SMB client as a loadable network redirector (D147): smb.c, with lib/smb and the parts of lib/fs, lib/nls
-# and lib/base it needs built in, without SIMD, as drivers are.
+# and lib/base it needs built in, without SIMD, as drivers are, and mbedTLS's primitives for signing from the SDK's
+# libmbedcrypto_driver (D148).
 
 cmake_minimum_required(VERSION 3.25)
 project(smb LANGUAGES C)
@@ -45,4 +46,6 @@ add_library(smb MODULE
 target_include_directories(smb PRIVATE "${lib}/base/include" "${lib}/fs/include" "${lib}/nls/include"
                                        "${lib}/smb/include")
 target_compile_options(smb PRIVATE -Wall -Wextra -ffreestanding -mgeneral-regs-only -mno-stack-arg-probe)
+target_compile_definitions(smb PRIVATE "MBEDTLS_CONFIG_FILE=<mbedtls/driver_config.h>")
+target_link_libraries(smb PRIVATE mbedcrypto_driver)
 set_target_properties(smb PROPERTIES OUTPUT_NAME SMB SUFFIX ".SYS" C_STANDARD 17)

@@ -20,8 +20,10 @@
  * @file smb2.c
  * @brief An SMB2 and SMB3 client (MS-SMB2): one connection to a server, its session and its trees, in blocking calls.
  *
- * Written from Microsoft's MS-SMB2. Dialects 2.0.2, 2.1, 3.0 and 3.0.2 are offered; messages are neither signed nor
- * encrypted, which servers that do not require them accept. One request is outstanding at a time, with one credit:
+ * Written from Microsoft's MS-SMB2. Dialects 2.0.2, 2.1, 3.0 and 3.0.2 are offered. Messages are signed when the server
+ * requires it, once the session is set up: with HMAC-SHA256 under NTLM's session key in 2.0.2 and 2.1, and with
+ * AES-128-CMAC under the key SP800-108 derives from it in 3.0 and 3.0.2; signed answers are checked. Nothing is
+ * encrypted. One request is outstanding at a time, with one credit:
  * READ and WRITE move SMB_MAX_IO bytes at most. Interim STATUS_PENDING responses are waited past.
  *
  * The first message is SMB1's NEGOTIATE, offering SMB2's wildcard and SMB1's NT LM 0.12: a server that speaks SMB2
@@ -30,6 +32,7 @@
  */
 
 #include <base/string.h>
+#include <smb/crypto.h>
 #include <smb/ntlm.h>
 #include <smb/smb2.h>
 
@@ -55,6 +58,8 @@
 
 #define FLAG_RESPONSE 0x00000001u
 #define FLAG_ASYNC    0x00000002u
+#define FLAG_SIGNED   0x00000008u
+#define SIGNATURE     48  ///< Where the signature is, in the header.
 
 #define INFO_FILE       1
 #define INFO_FILESYSTEM 2
@@ -120,6 +125,24 @@ static smb_status failed(smb_client *c)
     return SMB_STATUS_CONNECTION_FAILED;
 }
 
+/** The signature of the message of @p length bytes at @p h, whose own signature is taken as zeros. */
+static void signature_of(const smb_client *c, uint8_t *h, size_t length, uint8_t out[16])
+{
+    uint8_t saved[16], digest[32];
+
+    // @p out may be the signature's own place: it is written last.
+    base_memcpy(saved, h + SIGNATURE, 16);
+    base_memset(h + SIGNATURE, 0, 16);
+
+    if(c->dialect >= 0x0300)
+        smb_aes_cmac(c->signing_key, h, length, digest);
+    else
+        smb_hmac_sha256(c->ntlm_key, 16, h, length, digest);
+
+    base_memcpy(h + SIGNATURE, saved, 16);
+    base_memcpy(out, digest, 16);
+}
+
 /**
  * Sends the request of @p body bytes and waits for its response, in c->buffer from its SMB2 header: the status. The
  * response's body is at c->buffer + BODY, c->length - HEADER bytes.
@@ -136,6 +159,15 @@ static smb_status transact(smb_client *c, size_t body)
     c->buffer[1] = (uint8_t)(length >> 16);
     c->buffer[2] = (uint8_t)(length >> 8);
     c->buffer[3] = (uint8_t)length;
+
+    // Signed once the session is set up: every request but those that set it up.
+    uint8_t *request = c->buffer + NETBIOS;
+
+    if(c->signing && get16(request + 12) != NEGOTIATE && get16(request + 12) != SESSION_SETUP)
+    {
+        put32(request + 16, get32(request + 16) | FLAG_SIGNED);
+        signature_of(c, request, length, request + SIGNATURE);
+    }
 
     if(!t->send(t->context, c->buffer, NETBIOS + length)) return failed(c);
 
@@ -163,6 +195,16 @@ static smb_status transact(smb_client *c, size_t body)
 
         // The answer comes later: an interim response says so.
         if(status == SMB_STATUS_PENDING && get32(h + 16) & FLAG_ASYNC) continue;
+
+        // A signed answer whose signature is not this session's is not the server's.
+        if(c->signing && get32(h + 16) & FLAG_SIGNED)
+        {
+            uint8_t expected[16];
+
+            signature_of(c, c->buffer + NETBIOS, size, expected);
+
+            if(base_memcmp(expected, h + SIGNATURE, 16)) return failed(c);
+        }
 
         c->length = size;
         return status;
@@ -238,8 +280,8 @@ smb_status smb_negotiate(smb_client *c, const smb_transport *transport)
 
     if(c->dialect < 0x0202 || c->dialect > 0x0302) return SMB_STATUS_NOT_SUPPORTED;
 
-    // A server that insists on signing wants what this client does not do.
-    return get16(r + 2) & 2 ? SMB_STATUS_NOT_SUPPORTED : SMB_STATUS_SUCCESS;
+    c->signing_required = get16(r + 2) & 2;
+    return SMB_STATUS_SUCCESS;
 }
 
 smb_status smb_connect(smb_client *c, const smb_transport *transport, const char *user, const char *domain,
@@ -310,6 +352,18 @@ smb_status smb_connect(smb_client *c, const smb_transport *transport, const char
     if(get16(r + 2) & 4) return SMB_STATUS_NOT_SUPPORTED;
 
     c->guest = get16(r + 2) & 3;
+
+    // A guest's or an anonymous session has no key to sign with, and servers do not sign it: it goes unsigned, and the
+    // server says whether it takes that.
+    if(c->signing_required && !c->guest)
+    {
+        base_memcpy(c->ntlm_key, saved.session_key, 16);
+
+        if(c->dialect >= 0x0300) smb_kdf(c->ntlm_key, "SMB2AESCMAC", 12, "SmbSign", 8, c->signing_key);
+
+        c->signing = true;
+    }
+
     return SMB_STATUS_SUCCESS;
 }
 

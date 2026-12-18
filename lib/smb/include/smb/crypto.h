@@ -18,8 +18,9 @@
  */
 /**
  * @file crypto.h
- * @brief The hashes SMB's NTLM authentication needs: MD4 (RFC 1320), MD5 (RFC 1321) and HMAC-MD5 (RFC 2104), and
- * the ciphers of SAMR's password change: RC4 and DES (FIPS 46-3).
+ * @brief The hashes SMB's NTLM authentication needs: MD4 (RFC 1320), MD5 (RFC 1321) and HMAC-MD5 (RFC 2104), the
+ * ciphers of SAMR's password change: RC4 and DES (FIPS 46-3), and what signing needs, through mbedTLS: HMAC-SHA256,
+ * AES-128-CMAC (RFC 4493) and SP800-108's key derivation.
  */
 
 #ifndef DOS64_SMB_CRYPTO_H
@@ -68,6 +69,21 @@ extern "C"
 
     /** Encrypts one block with DES under @p key, whose bytes' lowest bits, the parity, are left out. */
     void smb_des_encrypt(const uint8_t key[8], const uint8_t in[8], uint8_t out[8]);
+
+    /// Signing, through mbedTLS (D148).
+
+    /** HMAC-SHA256 (RFC 2104 with FIPS 180-4) of @p length bytes at @p data under @p key. */
+    void smb_hmac_sha256(const void *key, size_t key_length, const void *data, size_t length, uint8_t digest[32]);
+
+    /** AES-128-CMAC (RFC 4493) of @p length bytes at @p data under @p key. */
+    void smb_aes_cmac(const uint8_t key[16], const void *data, size_t length, uint8_t mac[16]);
+
+    /**
+     * SP800-108's key derivation in counter mode, with HMAC-SHA256 and one block, as SMB 3 derives its keys
+     * (MS-SMB2 3.1.4.2): 16 bytes from @p key, @p label and @p context, each counted with its terminator.
+     */
+    void smb_kdf(const uint8_t key[16], const char *label, size_t label_length, const char *context,
+                 size_t context_length, uint8_t out[16]);
 
 #ifdef __cplusplus
 }

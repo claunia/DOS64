@@ -156,6 +156,10 @@ extern "C"
         uint64_t             server_time;  ///< The server's clock at NEGOTIATE, as FILETIME.
         bool                 guest;
         bool                 connected;
+        bool                 signing_required;  ///< The server signs and wants signed messages.
+        bool                 signing;           ///< Requests are signed, and signed answers checked.
+        uint8_t              ntlm_key[16];      ///< NTLM's session key, which SMB2 signs with and SMB 3 derives from.
+        uint8_t              signing_key[16];   ///< SMB 3's AES-CMAC key.
         uint8_t              client_guid[16];
         bool                 smb1;          ///< The server speaks SMB1 only: NT LM 0.12.
         uint16_t             uid, mid;      ///< SMB1's user and next multiplex ids.
@@ -164,6 +168,9 @@ extern "C"
         uint32_t             max_buffer;    ///< SMB1's largest message the server takes.
         bool                 extended;      ///< SMB1's server logs on through SPNEGO; else with its challenge.
         uint8_t              challenge[8];  ///< SMB1's server challenge, without extended security.
+        uint8_t              mac_key[64];   ///< SMB1's signing key: NTLM's session key, with the NTLMv2 response.
+        size_t               mac_length;
+        uint32_t             sequence;  ///< SMB1's next request's sequence number.
         smb1_path            paths[SMB1_PATHS];
         uint32_t             path_age;
         uint8_t              buffer[SMB_MESSAGE_MAX];  ///< The message being built or read.

@@ -29,6 +29,7 @@
 #include <string>
 #include <vector>
 
+#include "smb/crypto.h"
 #include "smb/smb2.h"
 
 namespace
@@ -73,6 +74,7 @@ struct Request
     uint64_t             message_id, session_id;
     uint32_t             tree;
     std::vector<uint8_t> body;
+    std::vector<uint8_t> header;  ///< Its 64 bytes, with its flags and signature.
 };
 
 /** A server that answers each request with what a test queued, the response's body built for it. */
@@ -121,6 +123,7 @@ public:
             Get16(h + 12), Get64(h + 24), Get64(h + 40), Get32(h + 36), {h + 64, d + length}
         };
 
+        r.header.assign(h, h + 64);
         s->requests.push_back(r);
 
         if(s->answers.empty())
@@ -287,10 +290,71 @@ TEST_F(Smb2, NegotiatesAndLogsOn)
     EXPECT_LT(server.requests[0].message_id, server.requests[1].message_id);
 }
 
-TEST_F(Smb2, RefusesServersThatRequireSigning)
+/** Queues a logon to a server of @p dialect that requires signing. */
+void ExpectSigningLogon(Server &server, uint16_t dialect, bool guest)
 {
-    server.answers.push_back([](const Request &, uint32_t &, uint32_t &) { return NegotiateResponse(0x0300, 3); });
-    EXPECT_EQ(SMB_STATUS_NOT_SUPPORTED, Connect());
+    server.answers.push_back([dialect](const Request &, uint32_t &, uint32_t &)
+                             { return NegotiateResponse(dialect, 3); });
+    server.answers.push_back(
+        [](const Request &, uint32_t &status, uint32_t &)
+        {
+            status = SMB_STATUS_MORE_PROCESSING_REQUIRED;
+            return ChallengeResponse();
+        });
+    server.answers.push_back(
+        [guest](const Request &, uint32_t &, uint32_t &)
+        {
+            std::vector<uint8_t> b(8);
+
+            Put16(b, 0, 9);
+            Put16(b, 2, guest ? 1 : 0);
+            return b;
+        });
+}
+
+TEST_F(Smb2, SignsWhenTheServerRequiresIt)
+{
+    ExpectSigningLogon(server, 0x0302, false);
+    ASSERT_EQ(SMB_STATUS_SUCCESS, Connect());
+    EXPECT_TRUE(client.signing);
+
+    // The logon itself is not signed; the tree's connection is, with AES-CMAC under the derived key.
+    EXPECT_EQ(0u, Get32(server.requests[2].header.data() + 16) & 8);
+
+    uint32_t tree = 0;
+
+    server.answers.push_back(
+        [](const Request &, uint32_t &, uint32_t &tree_id)
+        {
+            std::vector<uint8_t> b(16);
+
+            Put16(b, 0, 16);
+            b[2]    = 1;
+            tree_id = 5;
+            return b;
+        });
+    ASSERT_EQ(SMB_STATUS_SUCCESS, smb_tree_connect(&client, "\\\\server\\share", &tree));
+
+    const Request &r = server.requests.back();
+
+    ASSERT_EQ(8u, Get32(r.header.data() + 16) & 8);
+
+    std::vector<uint8_t> message = r.header;
+    uint8_t              key[16], mac[16];
+
+    message.insert(message.end(), r.body.begin(), r.body.end());
+    std::fill(message.begin() + 48, message.begin() + 64, 0);
+    smb_kdf(client.ntlm_key, "SMB2AESCMAC", 12, "SmbSign", 8, key);
+    smb_aes_cmac(key, message.data(), message.size(), mac);
+    EXPECT_EQ(0, std::memcmp(mac, r.header.data() + 48, 16));
+}
+
+TEST_F(Smb2, LeavesAGuestUnsignedWhereSigningIsRequired)
+{
+    ExpectSigningLogon(server, 0x0210, true);
+    EXPECT_EQ(SMB_STATUS_SUCCESS, Connect());
+    EXPECT_TRUE(client.guest);
+    EXPECT_FALSE(client.signing);
 }
 
 TEST_F(Smb2, ReportsLogonFailures)

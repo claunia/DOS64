@@ -19,11 +19,32 @@
 # lib/smb: the SMB1, SMB2 and SMB3 client's protocol, NTLMv2 and the hashes it needs, for the host's tests; SMB.SYS
 # compiles its sources in itself (drivers/smb, D147).
 
+# mbedTLS's primitives, as SMB.SYS links them from the SDK (libmbedcrypto_driver), built for the host's tests with the
+# same configuration (D148).
+set(mbedtls "${PROJECT_SOURCE_DIR}/third_party/mbedtls")
+set(mbedtls_driver "${PROJECT_SOURCE_DIR}/sdk/mbedtls/driver")
+
+add_library(dos64_mbedcrypto STATIC
+    src/mbedtls_host.c
+    "${mbedtls}/library/aes.c"
+    "${mbedtls}/library/ccm.c"
+    "${mbedtls}/library/cipher.c"
+    "${mbedtls}/library/cipher_wrap.c"
+    "${mbedtls}/library/cmac.c"
+    "${mbedtls}/library/constant_time.c"
+    "${mbedtls}/library/gcm.c"
+    "${mbedtls}/library/md.c"
+    "${mbedtls}/library/md5.c"
+    "${mbedtls}/library/platform.c"
+    "${mbedtls}/library/platform_util.c"
+    "${mbedtls}/library/sha1.c"
+    "${mbedtls}/library/sha256.c"
+    "${mbedtls}/library/sha512.c")
+target_include_directories(dos64_mbedcrypto SYSTEM PUBLIC "${mbedtls}/include" "${mbedtls_driver}")
+target_include_directories(dos64_mbedcrypto PRIVATE "${mbedtls}/library")
+target_compile_definitions(dos64_mbedcrypto PUBLIC "MBEDTLS_CONFIG_FILE=\"driver_config.h\"")
+
 add_library(dos64_smb STATIC src/crypto.c src/ntlm.c src/rpc.c src/samr.c src/smb1.c src/smb2.c
             src/smbfs.c)
 target_include_directories(dos64_smb PUBLIC include)
-target_link_libraries(dos64_smb PUBLIC dos64_base dos64_fs)
-
-if(NOT DOS64_HOST)
-    dos64_target_no_simd(dos64_smb)
-endif()
+target_link_libraries(dos64_smb PUBLIC dos64_base dos64_fs dos64_mbedcrypto)

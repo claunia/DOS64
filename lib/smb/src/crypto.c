@@ -23,6 +23,8 @@
  */
 
 #include <base/string.h>
+#include <mbedtls/cmac.h>
+#include <mbedtls/md.h>
 #include <smb/crypto.h>
 
 static uint32_t rotate(uint32_t x, unsigned n) { return x << n | x >> (32 - n); }
@@ -427,4 +429,34 @@ void smb_des_encrypt(const uint8_t key[8], const uint8_t in[8], uint8_t out[8])
         out[i] = (uint8_t)block;
         block >>= 8;
     }
+}
+
+void smb_hmac_sha256(const void *key, size_t key_length, const void *data, size_t length, uint8_t digest[32])
+{ mbedtls_md_hmac(mbedtls_md_info_from_type(MBEDTLS_MD_SHA256), key, key_length, data, length, digest); }
+
+void smb_aes_cmac(const uint8_t key[16], const void *data, size_t length, uint8_t mac[16])
+{ mbedtls_cipher_cmac(mbedtls_cipher_info_from_type(MBEDTLS_CIPHER_AES_128_ECB), key, 128, data, length, mac); }
+
+void smb_kdf(const uint8_t key[16], const char *label, size_t label_length, const char *context, size_t context_length,
+             uint8_t out[16])
+{
+    // The counter, 1; the label; a zero; the context; and the length wanted in bits, 128: all big-endian.
+    uint8_t input[4 + 64 + 1 + 64 + 4] = {0, 0, 0, 1};
+    size_t  at                         = 4;
+    uint8_t digest[32];
+
+    if(label_length > 64 || context_length > 64) label_length = context_length = 0;
+
+    base_memcpy(input + at, label, label_length);
+    at += label_length;
+    input[at++] = 0;
+    base_memcpy(input + at, context, context_length);
+    at += context_length;
+    input[at++] = 0;
+    input[at++] = 0;
+    input[at++] = 0;
+    input[at++] = 128;
+
+    smb_hmac_sha256(key, 16, input, at, digest);
+    base_memcpy(out, digest, 16);
 }

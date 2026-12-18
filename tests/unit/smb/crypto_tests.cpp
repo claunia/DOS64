@@ -164,3 +164,38 @@ TEST(SmbCrypto, DesMatchesKnownBlocks)
     smb_des_encrypt(key3, plain, out);
     EXPECT_EQ("85e813540f0ab405", Hex(out, 8));
 }
+
+TEST(SmbCrypto, HmacSha256MatchesRfc4231)
+{
+    // Test case 2: key "Jefe".
+    const char text[] = "what do ya want for nothing?";
+    uint8_t    digest[32];
+
+    smb_hmac_sha256("Jefe", 4, text, sizeof(text) - 1, digest);
+    EXPECT_EQ("5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843", Hex(digest, 32));
+}
+
+TEST(SmbCrypto, AesCmacMatchesRfc4493)
+{
+    const uint8_t key[16]     = {0x2b, 0x7e, 0x15, 0x16, 0x28, 0xae, 0xd2, 0xa6,
+                                 0xab, 0xf7, 0x15, 0x88, 0x09, 0xcf, 0x4f, 0x3c};
+    const uint8_t message[16] = {0x6b, 0xc1, 0xbe, 0xe2, 0x2e, 0x40, 0x9f, 0x96,
+                                 0xe9, 0x3d, 0x7e, 0x11, 0x73, 0x93, 0x17, 0x2a};
+    uint8_t       mac[16];
+
+    smb_aes_cmac(key, message, 0, mac);
+    EXPECT_EQ("bb1d6929e95937287fa37d129b756746", Hex(mac));
+    smb_aes_cmac(key, message, sizeof(message), mac);
+    EXPECT_EQ("070a16b46b4d4144f79bdd9dd04a287c", Hex(mac));
+}
+
+TEST(SmbCrypto, DerivesSmb30SigningKey)
+{
+    // Microsoft's SMB 3.0 test vectors: the signing key from a session key.
+    const uint8_t session[16] = {0x7c, 0xd4, 0x51, 0x82, 0x5d, 0x04, 0x50, 0xd2,
+                                 0x35, 0x42, 0x4e, 0x44, 0xba, 0x6e, 0x78, 0xcc};
+    uint8_t       key[16];
+
+    smb_kdf(session, "SMB2AESCMAC", 12, "SmbSign", 8, key);
+    EXPECT_EQ("0b7e9c5cac36c0f6ea9ab275298cedce", Hex(key));
+}
