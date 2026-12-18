@@ -2833,3 +2833,20 @@ primitives going to its tests), `lib/net` to the network stack (`net/core`, its 
 `mm`, `block/cache.c`, `core/config.c`, `dev/uart.c`, `dev/mouse_state.c` and `dev/ps2_packet.c`). `lib/` keeps
 `base`, `copy`, `cpi`, `dpmi`, `floppy`, `fs`, `kbd`, `nls`, `part`, `pe`, `shell`, `text`, `tui`, `usb` and `vdmini`,
 each used by several components.
+
+### D155: FTP, Microsoft's FTP's commands with FTPS by default
+
+2026-12-18. `FTP` takes the switches and commands of the FTP that came with Microsoft's TCP/IP (`-v`, `-n`, `-i`, `-d`,
+`-g`, `-A`, `-s:`; `open`, `user`, `get`, `put`, `mget`, `mput`, `dir`, `ls`, `cd`, `lcd`, `hash`, `prompt`, `quote`,
+`!` and the rest, shortened while unique), and asks for missing arguments as it did. It asks for TLS once connected
+(`AUTH TLS`, RFC 4217) and goes without it, after a warning, only when the server lacks it; `/TLS` requires it,
+`/FTPS` speaks it from the start (port 990), `/NOTLS` does without. Data connections are protected (`PBSZ 0`,
+`PROT P`) and resume the control connection's TLS session, as ProFTPD and vsftpd require; for TLS 1.3, `<dos64/tls.h>`
+now keeps the tickets servers send after the handshake, which mbedTLS ignores unless asked. A refused certificate is
+shown and may be accepted once or always (D152); the question is asked at the console even when `-s:` gives the
+commands, since a script cannot know whether to trust a server. Data connections are passive only, EPSV and then
+PASV, and always go to the control connection's address, never to PASV's, which a server behind NAT gets wrong and
+which could aim at another host; active mode (`PORT`) would need a listening socket the user's NAT forwards, and is
+left out. ASCII transfers keep the bytes as they are: DOS text and FTP's network text both end lines with CR LF. The
+replies, the passive answers and the command line are parsed by `apps/ftp/protocol.c`, unit tested on the host; the
+LEMU test runs against ProFTPD, on the host's loopback, with explicit and implicit FTPS, TLS 1.3 and 1.2.

@@ -92,8 +92,19 @@ buffer fills.
     to 127.0.0.1 port 2323 by a small accepting script, as inetd would), the host says `TERM` is `xterm` and
     `stty size` is `25 80`; `ls --color`, htop (meters, colours, its function key bar, F10 to quit) and vim with
     syntax colouring show as on a terminal, and the shell's screen comes back after each.
-17. `vm-power quit`, and stop Samba with `pkill -x smbd`, the TLS server with `pkill -f s_server` and the TELNET
-    server with `pkill -f telnet-server.py`.
+17. FTP: `tests/lemu/m15-network/start-ftp-server.sh` (ProFTPD on 127.0.0.1: port 2121 plain and explicit FTPS,
+    2990 implicit FTPS; user `dos64`, password `Dos64Test!`; a self-signed certificate for `dos64test.local`), and
+    `FTP 10.0.2.2 2121`: AUTH TLS, the certificate shown and refused for its name and signer, `O` or `A` to accept
+    it, then `PBSZ 0`, `PROT P` and `TLS: TLSv1.3`; the user and password log on. `dir` lists over a data connection
+    that resumes the control connection's session (ProFTPD refuses others: "client did not reuse TLS session" in its
+    `tls.log` otherwise). `binary`, `hash`, `get BIG.BIN` and `put BIG.BIN BIG2.BIN` give two files whose MD5s match
+    on the host; `mkdir`, `cd`, `pwd`, `put` to a name in quotes with a space, `rename`, `delete`, `lcd`, `mget *.TXT`
+    asking for each, `!TYPE HELLO.TXT`, `quote SYST`, `status` and `bye` work. With `A`, the next connection does not
+    ask. A script of commands, `-s:S.TXT` (user, password, commands), runs them; `/FTPS ... 2990` asks about the
+    certificate at the console, not from the script, and works; `N` refuses it with its reasons; `/NOTLS` goes
+    without TLS. With `FTP_TLS_PROTOCOL=TLSv1.2`, TLS 1.2 sessions are resumed too.
+18. `vm-power quit`, and stop Samba with `pkill -x smbd`, the TLS server with `pkill -f s_server`, the TELNET server
+    with `pkill -f telnet-server.py`, and ProFTPD with `kill "$(cat build/uefi-debug/lemu/ftp/proftpd.pid)"`.
 
 ## Expected result
 

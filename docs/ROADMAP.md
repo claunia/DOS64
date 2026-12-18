@@ -672,7 +672,7 @@ sample that links into a working program.
       private CA is imported by copying its certificate, as a `.PEM` file, into `\DOS64\CERTS`
 - [x] `TELNET`: a TELNET client whose screen is a terminal emulator, xterm's sequences in the 16 colours, with
       TERMINAL-TYPE and NAWS, the host's characters shown in the code page, and a Ctrl+] prompt (D153)
-- [ ] `FTP`: FTP with FTPS, explicit (`AUTH TLS`) and implicit, through mbedTLS
+- [x] `FTP`: FTP with FTPS, explicit (`AUTH TLS`) and implicit, through mbedTLS (D155)
 - [ ] SMB server and `NET SHARE`
 
 **Exit criteria:** in LEMU with user networking and a host Samba share, `NET USE X: \\HOST\SHARE` maps the share, and
