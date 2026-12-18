@@ -254,7 +254,12 @@ static void describe(const mbedtls_x509_crt *peer, const char *host, uint16_t po
 
     while(length && refused.why[length - 1] == '\n') refused.why[--length] = '\0';
 
-    for(char *at = refused.why; (at = strchr(at, '\n'));) *at = ';';
+    for(char *at = refused.why; (at = strchr(at, '\n')) && length + 1 < sizeof(refused.why); length++)
+    {
+        memmove(at + 2, at + 1, strlen(at + 1) + 1);
+        at[0] = ';';
+        at[1] = ' ';
+    }
 
     has_refused = 1;
 }
@@ -293,8 +298,25 @@ static void free_tls(dos64_tls *tls)
     free(tls);
 }
 
+/** Keeps @p tls's session for dos64_tls_connect_resuming(): after the handshake, and for each TLS 1.3 ticket. */
+static void keep_session(dos64_tls *tls)
+{
+    mbedtls_ssl_session fresh;
+
+    mbedtls_ssl_session_init(&fresh);
+
+    if(mbedtls_ssl_get_session(&tls->ssl, &fresh) == 0)
+    {
+        mbedtls_ssl_session_free(&tls->session);
+        tls->session     = fresh;
+        tls->has_session = 1;
+    }
+    else
+        mbedtls_ssl_session_free(&fresh);
+}
+
 dos64_tls *dos64_tls_connect_resuming(int64_t socket, const char *host, uint16_t port, const char *ca_file,
-                                      unsigned flags, const dos64_tls *earlier, int *error)
+                                      unsigned flags, dos64_tls *earlier, int *error)
 {
     static const char personal[] = "DOS64 TLS";
     dos64_tls        *tls        = calloc(1, sizeof(*tls));
@@ -334,6 +356,13 @@ dos64_tls *dos64_tls_connect_resuming(int64_t socket, const char *host, uint16_t
                                   flags & DOS64_TLS_NO_VERIFY ? MBEDTLS_SSL_VERIFY_NONE : MBEDTLS_SSL_VERIFY_OPTIONAL);
         mbedtls_ssl_conf_ca_chain(&tls->config, &tls->roots, NULL);
 
+#if defined(MBEDTLS_SSL_PROTO_TLS1_3) && defined(MBEDTLS_SSL_SESSION_TICKETS)
+        // TLS 1.3 sessions are resumed with the tickets servers send after the handshake, which mbedTLS ignores
+        // unless asked: keep_session() takes each.
+        mbedtls_ssl_conf_tls13_enable_signal_new_session_tickets(&tls->config,
+                                                                 MBEDTLS_SSL_TLS1_3_SIGNAL_NEW_SESSION_TICKETS_ENABLED);
+#endif
+
         if(!(r = mbedtls_ssl_setup(&tls->ssl, &tls->config)) && !(r = mbedtls_ssl_set_hostname(&tls->ssl, host)) &&
            earlier && earlier->has_session)
             r = mbedtls_ssl_set_session(&tls->ssl, &earlier->session);
@@ -343,7 +372,9 @@ dos64_tls *dos64_tls_connect_resuming(int64_t socket, const char *host, uint16_t
     {
         mbedtls_ssl_set_bio(&tls->ssl, &tls->socket, send_socket, receive_socket, NULL);
 
-        while((r = mbedtls_ssl_handshake(&tls->ssl)) == MBEDTLS_ERR_SSL_WANT_READ || r == MBEDTLS_ERR_SSL_WANT_WRITE);
+        while((r = mbedtls_ssl_handshake(&tls->ssl)) == MBEDTLS_ERR_SSL_WANT_READ || r == MBEDTLS_ERR_SSL_WANT_WRITE ||
+              r == MBEDTLS_ERR_SSL_RECEIVED_NEW_SESSION_TICKET)
+            if(r == MBEDTLS_ERR_SSL_RECEIVED_NEW_SESSION_TICKET) keep_session(tls);
 
         // Nothing is sent before the certificate is taken.
         if(!r && !(flags & DOS64_TLS_NO_VERIFY) && (r = check_peer(tls, host, port)))
@@ -360,8 +391,8 @@ dos64_tls *dos64_tls_connect_resuming(int64_t socket, const char *host, uint16_t
         return NULL;
     }
 
-    tls->has_session = mbedtls_ssl_get_session(&tls->ssl, &tls->session) == 0;
-    *error           = 0;
+    if(!tls->has_session) keep_session(tls);
+    *error = 0;
     return tls;
 }
 
@@ -378,7 +409,11 @@ int64_t dos64_tls_send(dos64_tls *tls, const void *data, size_t length)
     {
         int r = mbedtls_ssl_write(&tls->ssl, at + sent, length - sent);
 
-        if(r == MBEDTLS_ERR_SSL_WANT_READ || r == MBEDTLS_ERR_SSL_WANT_WRITE) continue;
+        if(r == MBEDTLS_ERR_SSL_RECEIVED_NEW_SESSION_TICKET) keep_session(tls);
+
+        if(r == MBEDTLS_ERR_SSL_WANT_READ || r == MBEDTLS_ERR_SSL_WANT_WRITE ||
+           r == MBEDTLS_ERR_SSL_RECEIVED_NEW_SESSION_TICKET)
+            continue;
 
         if(r < 0) return r;
 
@@ -394,7 +429,9 @@ int64_t dos64_tls_receive(dos64_tls *tls, void *data, size_t length)
     {
         int r = mbedtls_ssl_read(&tls->ssl, data, length);
 
-        // TLS 1.3's tickets come between records, and the server's close_notify ends the data.
+        // TLS 1.3's tickets come between records, and are kept for resuming; the server's close_notify ends the data.
+        if(r == MBEDTLS_ERR_SSL_RECEIVED_NEW_SESSION_TICKET) keep_session(tls);
+
         if(r == MBEDTLS_ERR_SSL_WANT_READ || r == MBEDTLS_ERR_SSL_WANT_WRITE ||
            r == MBEDTLS_ERR_SSL_RECEIVED_NEW_SESSION_TICKET)
             continue;
@@ -432,10 +469,12 @@ void dos64_tls_error(int error, char *text, size_t size)
 
         if(n >= 0 && (size_t)n < size) mbedtls_x509_crt_verify_info(text + n, size - (size_t)n, " ", last_refused);
 
-        // verify_info ends each reason with a new line: the last one goes.
+        // verify_info ends each reason with a new line: the last one goes, and the others join the reasons.
         size_t length = strlen(text);
 
         while(length && (text[length - 1] == '\n' || text[length - 1] == ' ')) text[--length] = '\0';
+
+        for(char *at = text; (at = strchr(at, '\n'));) *at = ';';
 
         return;
     }

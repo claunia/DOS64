@@ -47,11 +47,12 @@ extern "C"
                                  int *error);
 
     /**
-     * Like dos64_tls_connect(), resuming the session of @p earlier, as FTPS servers want for data connections. Without
+     * Like dos64_tls_connect(), resuming the session of @p earlier, as FTPS servers want for data connections: its
+     * newest, since TLS 1.3 servers send theirs after the handshake, as tickets that may each be used once. Without
      * an earlier session to resume, a full handshake.
      */
     dos64_tls *dos64_tls_connect_resuming(int64_t socket, const char *host, uint16_t port, const char *ca_file,
-                                          unsigned flags, const dos64_tls *earlier, int *error);
+                                          unsigned flags, dos64_tls *earlier, int *error);
 
     /** Sends all of @p length bytes: @p length, or a negative mbedTLS error. */
     int64_t dos64_tls_send(dos64_tls *tls, const void *data, size_t length);
