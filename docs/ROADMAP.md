@@ -871,6 +871,9 @@ Wanted someday, not scheduled in any milestone.
 - [ ] Find out why clang takes about forty seconds to load on DOS64, as lld and LLVM's other tools do, and make it
       fast: the program loader's reading and relocation of a large image, the file system's reads, the C library's
       start-up and the static constructors are the suspects; measure each, then fix what dominates
+- [ ] File reading speed: a 32 MB file copies to `NUL` in 12.9 s in QEMU (about 2.5 MB/s), which makes every VDM start
+      take about 4.5 s, 14 s more with FluidSynth's sound font. Measure the block layer, AHCI, the cache and the file
+      system's reads, and make large reads go at the disk's speed
 - [ ] A speed summary at the end of `COPY`, and of `MOVE` when it copies to another drive (not when it renames on the
       same drive): the bytes copied, the time taken and the throughput
 - [ ] `FILE.EXE`: a port of Unix's `file` (Ian Darwin's and Christos Zoulas's, BSD-licensed), which tells what a file
