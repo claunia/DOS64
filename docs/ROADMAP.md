@@ -714,9 +714,9 @@ sample that links into a working program.
 - [x] Loadable drivers declare the hardware they drive in a section of their `.SYS` that a program reads without
       loading them: PCI IDs and classes, USB IDs and classes, ACPI IDs; the Linux layer's `MODULE_DEVICE_TABLE` makes
       it from the drivers' own tables, and the native drivers (HDA, AC97) say theirs (D175)
-- [ ] `INSTALLHW`: a text-mode program that finds the machine's hardware, matches it to the drivers in `\DOS64` that
+- [x] `INSTALLHW`: a text-mode program that finds the machine's hardware, matches it to the drivers in `\DOS64` that
       fit it, such as the sound and network ones, and adds their `DEVICE=` lines to `CONFIG.SYS`, asking before each
-      on a list the user checks, and takes out those whose hardware is gone
+      on a list the user checks, and takes out those whose hardware is gone (D176)
 
 **Exit criteria:** a 16-bit Sound Blaster test program plays sound in LEMU, and LEMU's sound tool detects it.
 

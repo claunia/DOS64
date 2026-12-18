@@ -3176,3 +3176,21 @@ tables are 16-character IDs. An entry of zeros, as tables end, matches nothing. 
 03h, AC97 its three vendors' class 04h 01h, USBNET the CDC-ECM, CDC-NCM and RNDIS classes, IPHETH Apple's FF/FD/01
 interface, and XENNET the Xen platform PCI device that HVM guests have, as it finds Xen itself by CPUID. ISA cards,
 which nothing detects, have none. lld keeps the section, as `used` marks the records.
+
+### D176: INSTALLHW matches the drivers' hardware to the machine's and edits CONFIG.SYS's DEVICE lines
+
+2026-12-18. INSTALLHW.EXE, in `\DOS64` with the drivers, reads each `.SYS` beside it for the hardware it declares (D175)
+and the kernel's lists of PCI functions, USB devices and ACPI devices (D174), and matches them: a PCI entry by its IDs,
+DOS64_HWIDS_ANY for any, and its class under the mask; a USB ID entry by vendor and product; a USB class entry by any
+interface's class, subclass and protocol; an ACPI entry by the _HID or a _CID of a device whose _STA says it is present.
+It reads only a driver's headers, its `.hwids` section and the tables the records name, with fseek, not the whole file,
+as some `.SYS` files are megabytes long. It then reads CONFIG.SYS on the drive DOS64 started from (COMSPEC's) and its
+DEVICE= and DEVICEHIGH= lines, with MS-DOS 6's ? and DEVICEHIGH's SIZE= and /L: before the path. A full screen in MS-DOS
+6's colours lists, each with a check box: a driver that fits hardware and has no line, to add, checked; a line whose
+driver fits nothing here, to take out, checked unless the driver is a USB one, since its device may only be unplugged;
+and the lines whose drivers fit, set up already. A line that gives an /IO: port names an ISA card, which nothing
+detects, so it is the user's and stays. Space checks, Enter writes CONFIG.SYS after asking, taking out lines from the
+last up and adding `DEVICE=` with INSTALLHW's directory at the end, in a [COMMON] block of their own when the file has a
+boot menu's blocks and the last is not [COMMON], and keeping the old file as CONFIG.BAK. The drivers load when DOS64
+starts again. Its name is nine characters, which DOS64's long names allow. Tested in QEMU with an HDA card and a virtio
+network card, and with unit tests of reading `.hwids` from a PE image, of the matching and of CONFIG.SYS's lines.

@@ -80,6 +80,13 @@ What the audio drivers play is kept by QEMU's wav backend, and measured on the h
     each with a HID interface (class 03); and thirty of ACPI's devices, such as `\_SB.PCI0` (PNP0A08, with the _CID
     PNP0A03) and the serial ports (PNP0501), then `HWTEST: passed`.
 
+15. INSTALLHW: with `AUDIO=hda` in the net variant, and a `CONFIG.SYS` of `FILES=40`, `DEVICE=C:\DOS64\RTL8139.SYS
+    /Q` and `DEVICE=C:\DOS64\ASIX.SYS /Q` (copied in with mtools), `INSTALLHW` lists `[X] Add HDA.SYS` for PCI 00:04.0
+    8086:2668, `[X] Add VIRTIO.SYS` for PCI 00:03.0 1AF4:1000, `[X] Take out RTL8139.SYS` and `[ ] Take out
+    ASIX.SYS`, as a USB adapter may be unplugged. Enter and Yes write CONFIG.SYS: `FILES=40`, the ASIX line, then the
+    HDA and VIRTIO lines; CONFIG.BAK is the old file. After a restart HDA.SYS and VIRTIO.SYS load. Take both files out
+    of the image afterwards.
+
 ## Expected result
 
 The tones' frequencies and levels in the recording are those asked for, whatever the stream's rate, bits and
