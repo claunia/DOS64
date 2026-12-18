@@ -43,10 +43,10 @@ set(CMAKE_C_STANDARD 11)
 
 configure_file(dosbox_config.h.in "${CMAKE_CURRENT_BINARY_DIR}/include/dosbox_config.h")
 
-# DOSBox's sources, less what D085 leaves out and what DOS64's frontend replaces: the SDL GUI, its mapper and
-# renderers, the debugger, the web server, capture, IPX, slirp and the modems, the FluidSynth and Sound Canvas
-# synthesizers, CLAP plugins, SHOWPIC and the platforms' own code, POSIX's file functions included: the VDM has its
-# own on DOS64's API (fs_utils_dos64.cpp, D111).
+# DOSBox's sources, less what D085 leaves out and what DOS64's frontend replaces: the SDL GUI, its mapper and renderers,
+# the debugger, the web server, capture, IPX, slirp and the modems, the Sound Canvas synthesizer, CLAP plugins, SHOWPIC
+# and the platforms' own code, POSIX's file functions included: the VDM has its own on DOS64's API (fs_utils_dos64.cpp,
+# D111).
 file(GLOB_RECURSE core_sources RELATIVE "${dosbox}/src" "${dosbox}/src/*.cpp")
 list(FILTER core_sources EXCLUDE REGEX
      "^(libs|gui|debugger|webserver|capture|platform|audio/clap)/|^hardware/network/ipx|^network/ethernet_slirp")
@@ -57,7 +57,6 @@ list(REMOVE_ITEM core_sources
      hardware/serialport/misc_util.cpp
      hardware/serialport/nullmodem.cpp
      hardware/serialport/softmodem.cpp
-     midi/fluidsynth.cpp
      midi/soundcanvas.cpp
      midi/midi_alsa.cpp
      midi/midi_coremidi.cpp
@@ -83,6 +82,8 @@ set(bundled_sources
     "${dosbox}/src/libs/decoders/wav.c"
     "${dosbox}/src/libs/loguru/loguru.cpp"
     "${dosbox}/src/libs/nuked/opl3.c"
+    "${dosbox}/src/libs/riffcpp/membuffer.cpp"
+    "${dosbox}/src/libs/riffcpp/riffcpp.cpp"
     "${dosbox}/src/libs/tal-chorus/Lfo.cpp"
     whereami.c
     ${residfp_sources})
@@ -90,9 +91,10 @@ set(bundled_sources
 add_library(vdm_core STATIC ${core_sources} ${bundled_sources})
 target_include_directories(vdm_core PUBLIC
     "${dosbox}/src" "${dosbox}/src/libs" "${dosbox}/src/libs/whereami" "${dosbox}/src/libs/YM7128B_emu"
+    "${dosbox}/src/libs/riffcpp"
     "${CMAKE_CURRENT_BINARY_DIR}/include")
 target_include_directories(vdm_core SYSTEM PUBLIC "${sdl2}/include" "${dosbox}/src/libs/simde")
-target_link_libraries(vdm_core PUBLIC vdm_iir vdm_speexdsp)
+target_link_libraries(vdm_core PUBLIC vdm_iir vdm_speexdsp vdm_fluidsynth vdm_mt32emu)
 
 # DOSBox's headers count on libstdc++ including more than they ask for, which libc++ does not.
 set(implied_headers vector string array algorithm iterator)

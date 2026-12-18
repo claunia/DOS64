@@ -1,0 +1,160 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+
+This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
+Licensed under the GNU General Public License, version 3 or later; see <https://www.gnu.org/licenses/>.
+
+FluidSynth's OS layer on DOS64 (D172): its threads are the SDK's cooperative ones, which have no priorities; the
+shell's standard streams are the C library's stdin and stdout, as DOS64 has no file descriptors and no sockets, so
+the shell cannot read command files; case-insensitive comparisons are DOS64's, not POSIX's; and time_t comes from
+time.h, which POSIX's sys/types.h brings elsewhere.
+
+--- a/src/utils/fluidsynth_priv.h
++++ b/src/utils/fluidsynth_priv.h
+@@ -277,6 +277,12 @@
+ #define FLUID_SNPRINTF           snprintf
+ #endif
+ 
++#if defined(__DOS64__)
++/* DOS64 has its own comparisons in place of POSIX's */
++#include <dos64/dos64.h>
++#define FLUID_STRCASECMP         dos64_stricmp
++#define FLUID_STRNCASECMP        dos64_strnicmp
++#else
+ #if defined(_WIN32) && !defined(MINGW32)
+ #define FLUID_STRCASECMP         _stricmp
+ #else
+@@ -288,6 +294,7 @@
+ #else
+ #define FLUID_STRNCASECMP         strncasecmp
+ #endif
++#endif
+ 
+ 
+ /* Clamp _val to [_min, _max]. NaN is mapped to _min, because all
+--- a/src/utils/fluid_sys.h
++++ b/src/utils/fluid_sys.h
+@@ -109,6 +109,10 @@
+ #endif
+ 
+ /** Integer types  */
++#if defined(__DOS64__)
++#include <time.h> // time_t, which POSIX's sys/types.h brings
++#endif
++
+ #if HAVE_STDINT_H
+ #include <stdint.h>
+ #endif
+--- a/src/utils/fluid_sys.c
++++ b/src/utils/fluid_sys.c
+@@ -450,6 +450,14 @@
+     }
+ }
+ 
++#elif defined(__DOS64__) /* DOS64's threads are cooperative: there are no priorities */
++
++void
++fluid_thread_self_set_prio(int prio_level)
++{
++    (void)prio_level;
++}
++
+ #else /* POSIX stuff..  Nice POSIX..  Good POSIX. */
+ 
+ void
+@@ -1155,7 +1163,11 @@
+ fluid_istream_t
+ fluid_get_stdin(void)
+ {
++#if defined(__DOS64__)
++    return 0; /* DOS64 has no file descriptors: 0 is the C library's stdin */
++#else
+     return STDIN_FILENO;
++#endif
+ }
+ 
+ /**
+@@ -1165,7 +1177,11 @@
+ fluid_ostream_t
+ fluid_get_stdout(void)
+ {
++#if defined(__DOS64__)
++    return 1; /* and 1 its stdout */
++#else
+     return STDOUT_FILENO;
++#endif
+ }
+ 
+ /**
+@@ -1225,7 +1241,20 @@
+ 
+     while(--len > 0)
+     {
+-#ifndef _WIN32
++#if defined(__DOS64__)
++        /* stdin, through the C library; no sockets */
++        if(in != 0)
++        {
++            return -1;
++        }
++
++        {
++            int ch = fgetc(stdin);
++
++            n = ch == EOF ? 0 : 1;
++            c = (char)ch;
++        }
++#elif !defined(_WIN32)
+         n = read(in, &c, 1);
+ 
+         if(n == -1)
+@@ -1265,7 +1294,7 @@
+         {
+             *buf = 0;
+             // return 1 if read from stdin, else 0, to fix early exit of shell
+-            return (in == STDIN_FILENO);
++            return (in == fluid_get_stdin());
+         }
+ 
+         if(c == '\n')
+@@ -1315,7 +1344,15 @@
+ 
+     buf[4095] = 0;
+ 
+-#ifndef _WIN32
++#if defined(__DOS64__)
++    /* stdout, through the C library; no sockets */
++    if(out != 1)
++    {
++        return -1;
++    }
++
++    return (int)fwrite(buf, 1, FLUID_STRLEN(buf), stdout);
++#elif !defined(_WIN32)
+     return write(out, buf, FLUID_STRLEN(buf));
+ #else
+     {
+--- a/src/bindings/fluid_cmd.c
++++ b/src/bindings/fluid_cmd.c
+@@ -573,6 +573,14 @@
+     fluid_shell_t shell;
+     int result;
+ 
++#if defined(__DOS64__)
++    /* The shell reads from file descriptors, which DOS64 does not have */
++    (void)file;
++    (void)shell;
++    (void)result;
++    FLUID_LOG(FLUID_ERR, "Command files cannot be read on DOS64: %s", filename);
++    return FLUID_FAILED;
++#else
+ #ifdef _WIN32
+     file = _open(filename, _O_RDONLY);
+ #else
+@@ -594,6 +602,7 @@
+ #endif
+ 
+     return result;
++#endif
+ }
+ 
+ /**

@@ -17,10 +17,10 @@
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
 # Script mode (cmake -P), or included by the VDM's project: makes the DOSBox Staging sources the VDM is built from,
-# a copy of the submodule's src/ with DOS64's patches (dosbox/patches) applied. The copy is made again only when the
-# submodule's commit or the patches change.
+# a copy of the submodule's src/ with DOS64's patches (dosbox/patches) applied, and FluidSynth's in the same way
+# with dosbox/patches/fluidsynth. The copy is made again only when the submodule's commit or the patches change.
 #
-#   -DSOURCE=<the dosbox-staging submodule> -DPATCHES=<dosbox/patches> -DDESTINATION=<directory for src/>
+#   -DSOURCE=<the submodule> -DPATCHES=<its patches' directory> -DDESTINATION=<directory for src/>
 
 find_program(PATCH_PROGRAM patch REQUIRED)
 
@@ -52,7 +52,7 @@ if(NOT have STREQUAL state)
         execute_process(COMMAND "${PATCH_PROGRAM}" -s -p1 -d "${DESTINATION}" -i "${patch}" RESULT_VARIABLE result)
 
         if(NOT result EQUAL 0)
-            message(FATAL_ERROR "${patch} does not apply to DOSBox Staging ${commit}")
+            message(FATAL_ERROR "${patch} does not apply to ${SOURCE} at ${commit}")
         endif()
     endforeach()
 

@@ -30,6 +30,22 @@ if(DOS64_BUILD_SDK)
 
     dos64_stage_file(FILE "${dosbox}/LICENSE" DESTINATION DOS64/VDM/LICENSE.TXT)
 
+    # The licenses of the libraries the VDM links besides DOSBox's own (D172).
+    dos64_stage_file(FILE "${PROJECT_SOURCE_DIR}/third_party/fluidsynth/LICENSE" DESTINATION DOS64/VDM/FLUIDSYN.TXT)
+    dos64_stage_file(FILE "${PROJECT_SOURCE_DIR}/third_party/munt/mt32emu/COPYING.LESSER.txt"
+                     DESTINATION DOS64/VDM/MT32EMU.TXT)
+    dos64_stage_file(FILE "${PROJECT_SOURCE_DIR}/third_party/gcem/LICENSE" DESTINATION DOS64/VDM/GCEM.TXT)
+    dos64_stage_file(FILE "${dosbox}/src/libs/riffcpp/LICENSE" DESTINATION DOS64/VDM/RIFFCPP.TXT)
+
+    # FluidSynth's General MIDI sound font, GeneralUser GS, and its license, in the soundfonts directory beside VDM.EXE
+    # where DOSBox looks for sound fonts. The MT-32's ROMs are the user's, in mt32-roms beside it (README.md).
+    set(generaluser "${PROJECT_SOURCE_DIR}/third_party/generaluser-gs")
+    dos64_stage_file(FILE "${generaluser}/GeneralUser-GS.sf2" DESTINATION DOS64/VDM/soundfonts/GeneralUser-GS.sf2)
+    dos64_stage_file(FILE "${generaluser}/documentation/LICENSE.txt" DESTINATION DOS64/VDM/soundfonts/LICENSE.TXT)
+
+    # Its 32 MB, with the SDK's \DEV, outgrow 512 MiB on exFAT, whose clusters are 32 KiB at that size.
+    dos64_require_disk_size(640)
+
     # The VDM's settings, which beside VDM.EXE also make DOSBox keep its configuration there.
     dos64_stage_file(FILE "${CMAKE_CURRENT_SOURCE_DIR}/vdm/VDM.INI" DESTINATION DOS64/VDM/VDM.INI)
 

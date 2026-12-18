@@ -375,11 +375,14 @@ program built from DOSBox Staging.
 - **Source:** DOSBox Staging is a git submodule in `third_party/dosbox-staging`, pinned at release v0.83.1 (commit
   8888ea1, GPL-2.0-or-later, which allows GPL-3.0-or-later). DOS64-specific code lives in `dosbox/`. The libraries
   its core needs are submodules too, built with the SDK by `dosbox/cmake/VdmLibraries.cmake` (D085): iir1 1.11.1
-  (MIT) and speexdsp 1.2.1 (BSD-3-Clause), of which only the resampler is used.
+  (MIT) and speexdsp 1.2.1 (BSD-3-Clause), of which only the resampler is used; for MIDI (D172), FluidSynth 2.6.4
+  (LGPL-2.1-or-later) with gcem (commit 012ae73, Apache-2.0) and Munt's mt32emu 2.8.6 (LGPL-2.1-or-later). The
+  GeneralUser GS 2.0.3 sound font (commit 684543d, its own license, which allows distribution) is
+  `third_party/generaluser-gs`.
 - **Backends:** DOSBox's SDL GUI, mapper and renderers are replaced by a frontend of DOS64's own (D087):
   - Video renders to the framebuffer, scaled.
   - Input comes from the DOS64 keyboard, in raw mode (D089), and mouse.
-  - Audio goes to the DOS64 audio API, or to null until audio exists.
+  - Audio goes to the DOS64 audio API, on the default output device (D171).
   - Timing uses the DOS64 timer.
 - **Drives:** each DOS64 drive appears in the VDM under the same letter, through a DOSBox drive class that calls the
   DOS64 file API (D091). Current directories, the environment, the command line and the return code pass through
@@ -3105,3 +3108,25 @@ time, and those sleeps are where the mixer's and the audio's fibers run. Without
 and the mixer runs without sound, as before, so VDM.INI's `[mixer] nosound` is off. Tested in QEMU with an HDA card:
 Wolfenstein 3D's AdLib music and Sound Blaster sound effects reached the card's output; a test program's PC speaker, OPL
 and Sound Blaster DMA tones did too, at the frequencies it played.
+
+### D172: The VDM plays MIDI through FluidSynth and the MT-32 through Munt, built with the SDK
+
+2026-12-18. DOSBox Staging's MIDI synthesizers are FluidSynth and Munt's mt32emu, which D085 left out until M16. Both
+are LGPL-2.1-or-later and are built from submodules as static libraries of the VDM's (VdmLibraries.cmake), as iir1 and
+speexdsp are. FluidSynth 2.6.4 is built without glib: its OS layer is C++'s threads, mutexes and files (osal "cpp11"),
+which the SDK's cooperative threads (D084) and libc++ give, and without its audio and MIDI drivers, LADSPA, libsndfile
+(SF3 sound fonts) and its shell's network server. Its compile-time tables need gcem (Apache-2.0), a submodule of
+FluidSynth's that is one of DOS64's own, so that a non-recursive checkout has it. A patch (dosbox/patches/fluidsynth,
+applied as DOSBox's are) gives its OS layer a DOS64 branch: no thread priorities, the shell's streams as the C library's
+stdin and stdout, DOS64's case-insensitive comparisons in place of POSIX's, and no command files, which need file
+descriptors. mt32emu 2.8.6 is built with its C interface, which DOSBox's MT-32 device uses, and its own resampler.
+VDM.INI makes FluidSynth the MIDI device, playing GeneralUser GS 2.0.3 (S. Christian Collins's sound font, whose license
+lets DOS64 distribute it), which is staged in `\DOS64\VDM\soundfonts` with its license; DOSBox looks there, and for
+MT-32 ROMs in `\DOS64\VDM\mt32-roms`, because the VDM's data and configuration directories are its own (D111), so no
+drive letter is written down. The ROMs are the user's, and a program that wants an MT-32 says `mididevice = mt32` in its
+own settings; without them, MIDI falls back to nothing. Its 32 MB make the hard disk images 640 MiB, as exFAT's 32 KiB
+clusters at 512 MiB no longer hold the tree. The device opens when the VDM starts, not at a program's first MIDI byte:
+opening it then would stop a game in the middle of running for as long as the sound font takes to read. That is now
+about 14 s, as DOS64 reads files at about 2.5 MB/s in QEMU, which the backlog's task on reading speed is to fix. Tested
+in QEMU with an HDA card: a program's MIDI notes, A4 on a piano and A5 on a flute, played at 440 and 880 Hz; and with
+`mididevice = mt32` and no ROMs, the VDM listed where it looked and ran the program without MIDI.

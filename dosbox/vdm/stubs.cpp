@@ -18,8 +18,8 @@
  */
 /**
  * @file stubs.cpp
- * @brief What DOSBox Staging's core calls of the modules the VDM is built without (D085): capture, IPX and the
- * FluidSynth and Sound Canvas synthesizers. Their configuration sections are not registered, and nothing is captured.
+ * @brief What DOSBox Staging's core calls of the modules the VDM is built without (D085): capture, IPX and the Sound
+ * Canvas synthesizer. Their configuration sections are not registered, and nothing is captured.
  */
 
 #include "capture/capture.h"
@@ -78,8 +78,6 @@ void IPX_Init() {}
 
 void IPX_Destroy() {}
 
-// The FluidSynth and Sound Canvas synthesizers (M16).
-
-void FSYNTH_AddConfigSection(const ConfigPtr &conf) { (void)conf; }
+// The Sound Canvas synthesizer, which needs Roland's own SC-55 libraries.
 
 void SOUNDCANVAS_AddConfigSection(const ConfigPtr &conf) { (void)conf; }
