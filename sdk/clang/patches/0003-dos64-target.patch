@@ -1,0 +1,99 @@
+SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+
+This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
+Licensed under the Apache License, Version 2.0 with LLVM Exceptions; see <https://llvm.org/LICENSE.txt>.
+
+clang for x86_64-pc-dos64 (D123): its target is MinGW's for x86-64, with __DOS64__ and none of Windows' or MinGW's
+macros, and a 32-bit wchar_t and wint_t; its code follows Windows x64's ABI; its toolchain, in the overlay's
+ToolChains/DOS64.cpp, gives the include paths, builds programs against the SDK's sysroot and links them with lld.
+
+--- a/lib/Basic/Targets.cpp
++++ b/lib/Basic/Targets.cpp
+@@ -667,6 +667,8 @@
+                                                                    Opts);
+     case llvm::Triple::UEFI:
+       return std::make_unique<UEFIX86_64TargetInfo>(Triple, Opts);
++    case llvm::Triple::DOS64:
++      return std::make_unique<DOS64X86_64TargetInfo>(Triple, Opts);
+ 
+     case llvm::Triple::Win32: {
+       switch (Triple.getEnvironment()) {
+--- a/lib/Basic/Targets/X86.h
++++ b/lib/Basic/Targets/X86.h
+@@ -1006,6 +1006,26 @@
+   }
+ };
+ 
++// x86-64 DOS64 target: Windows x64's ABI and COFF, with MinGW's conventions for
++// them, but none of Windows' macros, a 32-bit wchar_t and wint_t, and LLVM's C
++// library.
++class LLVM_LIBRARY_VISIBILITY DOS64X86_64TargetInfo
++    : public MinGWX86_64TargetInfo {
++public:
++  DOS64X86_64TargetInfo(const llvm::Triple &Triple, const TargetOptions &Opts)
++      : MinGWX86_64TargetInfo(Triple, Opts) {
++    WCharType = SignedInt;
++    WIntType = UnsignedInt;
++  }
++
++  void getTargetDefines(const LangOptions &Opts,
++                        MacroBuilder &Builder) const override {
++    X86_64TargetInfo::getTargetDefines(Opts, Builder);
++    Builder.defineMacro("__DOS64__");
++    addCygMingDefines(Opts, Builder);
++  }
++};
++
+ // x86-64 Cygwin target
+ class LLVM_LIBRARY_VISIBILITY CygwinX86_64TargetInfo : public X86_64TargetInfo {
+ public:
+--- a/lib/CodeGen/CodeGenModule.cpp
++++ b/lib/CodeGen/CodeGenModule.cpp
+@@ -280,6 +280,7 @@
+     switch (Triple.getOS()) {
+     case llvm::Triple::UEFI:
+     case llvm::Triple::Win32:
++    case llvm::Triple::DOS64:
+       return createWinX86_64TargetCodeGenInfo(CGM, AVXLevel);
+     default:
+       return createX86_64TargetCodeGenInfo(CGM, AVXLevel);
+--- a/lib/Driver/CMakeLists.txt
++++ b/lib/Driver/CMakeLists.txt
+@@ -58,6 +58,7 @@
+   ToolChains/Clang.cpp
+   ToolChains/CommonArgs.cpp
+   ToolChains/CrossWindows.cpp
++  ToolChains/DOS64.cpp
+   ToolChains/CSKYToolChain.cpp
+   ToolChains/Cuda.cpp
+   ToolChains/Cygwin.cpp
+--- a/lib/Driver/Driver.cpp
++++ b/lib/Driver/Driver.cpp
+@@ -16,6 +16,7 @@
+ #include "ToolChains/Clang.h"
+ #include "ToolChains/CrossWindows.h"
+ #include "ToolChains/Cuda.h"
++#include "ToolChains/DOS64.h"
+ #include "ToolChains/Cygwin.h"
+ #include "ToolChains/Darwin.h"
+ #include "ToolChains/DragonFly.h"
+@@ -7194,6 +7195,9 @@
+     case llvm::Triple::UEFI:
+       TC = std::make_unique<toolchains::UEFI>(*this, Target, Args);
+       break;
++    case llvm::Triple::DOS64:
++      TC = std::make_unique<toolchains::DOS64>(*this, Target, Args);
++      break;
+     case llvm::Triple::Win32:
+       switch (Target.getEnvironment()) {
+       default:
+--- a/lib/Lex/InitHeaderSearch.cpp
++++ b/lib/Lex/InitHeaderSearch.cpp
+@@ -230,6 +230,7 @@
+   case llvm::Triple::Serenity:
+   case llvm::Triple::Solaris:
+   case llvm::Triple::UEFI:
++  case llvm::Triple::DOS64:
+   case llvm::Triple::WASI:
+   case llvm::Triple::WASIp1:
+   case llvm::Triple::WASIp2:

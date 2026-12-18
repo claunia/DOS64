@@ -1,0 +1,20 @@
+SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+
+This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
+Licensed under the Apache License, Version 2.0 with LLVM Exceptions; see <https://llvm.org/LICENSE.txt>.
+
+compiler-rt's builtins for x86_64-pc-dos64 (D123): DOS64's programs are COFF, which has no aliases of the kind the
+builtins make for ELF and Mach-O, so DOS64 does without them, as Windows and UEFI do.
+
+--- a/lib/builtins/int_lib.h
++++ b/lib/builtins/int_lib.h
+@@ -64,7 +64,8 @@
+   COMPILER_RT_ALIAS_VISIBILITY(aliasname) \
+   __asm__(SYMBOL_NAME(aliasname) " = " SYMBOL_NAME(name)); \
+   COMPILER_RT_ABI __typeof(name) aliasname;
+-#elif defined(_WIN32) || defined(__UEFI__) || defined(__SPIRV__)
++#elif defined(_WIN32) || defined(__UEFI__) || defined(__SPIRV__) ||           \
++    defined(__DOS64__)
+ #define COMPILER_RT_ALIAS(name, aliasname)
+ #else
+ #error Unsupported target

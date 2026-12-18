@@ -1,0 +1,2 @@
+# DOS64's additions to clang follow LLVM's style, as they become part of its source tree.
+BasedOnStyle: LLVM

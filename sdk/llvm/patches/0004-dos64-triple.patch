@@ -1,0 +1,87 @@
+SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+
+This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
+Licensed under the Apache License, Version 2.0 with LLVM Exceptions; see <https://llvm.org/LICENSE.txt>.
+
+DOS64's own triple, x86_64-pc-dos64 (D123): the dos64 operating system, whose programs are COFF. They follow Windows
+x64's ABI and the GNU conventions for COFF that MinGW uses (__main, ___chkstk_ms, DWARF exceptions, the Itanium C++
+ABI), so LLVM treats DOS64 as Windows with the GNU environment, without the environment in the triple; but its C
+library is LLVM's, not MSVCRT, and a triple without an environment is never MSVC's.
+
+--- a/include/llvm/TargetParser/TripleName.def
++++ b/include/llvm/TargetParser/TripleName.def
+@@ -81,6 +81,7 @@
+ TRIPLE_OS(Firmware, "firmware")
+ TRIPLE_OS(QURT, "qurt")
+ TRIPLE_OS(H2, "h2")
++TRIPLE_OS(DOS64, "dos64")
+ 
+ #undef TRIPLE_OS
+ #undef TRIPLE_OS_ALIAS
+--- a/include/llvm/TargetParser/Triple.h
++++ b/include/llvm/TargetParser/Triple.h
+@@ -349,7 +349,8 @@
+     Firmware,
+     QURT,
+     H2,
+-    LastOSType = H2
++    DOS64, // DOS64
++    LastOSType = DOS64
+   };
+   enum EnvironmentType {
+     UnknownEnvironment,
+@@ -773,7 +774,12 @@
+   bool isUEFI() const { return getOS() == Triple::UEFI; }
+ 
+   /// Tests whether the OS is Windows.
+-  bool isOSWindows() const { return getOS() == Triple::Win32; }
++  bool isOSWindows() const { return getOS() == Triple::Win32 || isOSDOS64(); }
++
++  /// Tests whether the OS is DOS64. Its programs follow Windows x64's ABI and
++  /// the GNU conventions for COFF that MinGW uses, so LLVM treats it as Windows
++  /// with the GNU environment, but its C library is LLVM's, not MSVCRT.
++  bool isOSDOS64() const { return getOS() == Triple::DOS64; }
+ 
+   /// Tests whether the OS is Windows or UEFI. These targets generally share
+   /// Windows low-level platform ABI conventions, but this does not imply
+@@ -789,7 +795,8 @@
+   /// Checks if the environment could be MSVC.
+   bool isWindowsMSVCEnvironment() const {
+     return isKnownWindowsMSVCEnvironment() ||
+-           (isOSWindows() && getEnvironment() == Triple::UnknownEnvironment);
++           (getOS() == Triple::Win32 &&
++            getEnvironment() == Triple::UnknownEnvironment);
+   }
+ 
+   // Checks if we're using the Windows Arm64EC ABI.
+@@ -811,7 +818,7 @@
+   }
+ 
+   bool isWindowsGNUEnvironment() const {
+-    return isOSWindows() && getEnvironment() == Triple::GNU;
++    return (isOSWindows() && getEnvironment() == Triple::GNU) || isOSDOS64();
+   }
+ 
+   /// Tests for either Cygwin or MinGW OS
+@@ -821,8 +828,9 @@
+ 
+   /// Is this a "Windows" OS targeting a "MSVCRT.dll" environment.
+   bool isOSMSVCRT() const {
+-    return isWindowsMSVCEnvironment() || isWindowsGNUEnvironment() ||
+-           isWindowsItaniumEnvironment();
++    return (isWindowsMSVCEnvironment() || isWindowsGNUEnvironment() ||
++            isWindowsItaniumEnvironment()) &&
++           !isOSDOS64();
+   }
+ 
+   /// Tests whether the OS is Linux.
+--- a/lib/TargetParser/Triple.cpp
++++ b/lib/TargetParser/Triple.cpp
+@@ -1001,6 +1001,7 @@
+     switch (T.getOS()) {
+     case Triple::Win32:
+     case Triple::UEFI:
++    case Triple::DOS64:
+       return Triple::COFF;
+     default:
+       return T.isOSDarwin() ? Triple::MachO : Triple::ELF;
