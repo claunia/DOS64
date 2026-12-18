@@ -1320,7 +1320,7 @@ shorter fits, as an assembler for the encodings people expect would; zeroing wit
 The EVEX space has about 400 opcodes in five maps, each with its prefix, W, vector lengths, broadcast element, rounding
 and opmask rules. Their forms were surveyed from LLVM's disassembler (libLLVM, called one instruction at a time on
 every map, opcode, prefix and W, and the forms of each), turned into DEBUG's notation, reviewed and corrected by hand,
-and are kept in `lib/x86/src/tables.c` like the rest; the decoder is checked against LLVM on those 44,000 forms and on
+and are kept in `apps/debug/tables.c` like the rest; the decoder is checked against LLVM on those 44,000 forms and on
 random encodings, and every decoded form is assembled back. Where LLVM differs from Intel's manuals DEBUG follows the
 manuals: EVEX.L'L 11 without rounding is no instruction, EVEX.W is honoured outside 64-bit code, the store forms of
 AVX10.2's VMOVD and VMOVW write to ModRM.rm. Xeon Phi's AVX-512ER, PF, 4FMAPS and 4VNNIW are left out, and APX's EVEX
@@ -1333,7 +1333,7 @@ destination (ND), without flags (NF), and CCMPcc, CTESTcc, CFCMOVcc, SETZUcc, IM
 new destination as the first operand, `ADD RBX,RDX,RCX`, NF as `{NF}` before the mnemonic, and CCMPcc's and CTESTcc's
 default flags as `{DFV=OF,SF}` after it, as LLVM does; the assembler takes the same and uses REX2 or EVEX only when a
 register above 15, a new destination, `{NF}` or an instruction of APX's own needs it. Map 4's entries are in the legacy
-notation with flags for what ND, NF and the condition do (`lib/x86/src/apx.c` gives an entry's form for them, for the
+notation with flags for what ND, NF and the condition do (`apps/debug/apx.c` gives an entry's form for them, for the
 decoder and the assembler alike); the EVEX forms of VEX instructions on general and opmask registers are in the EVEX
 table, flagged `apx`.
 

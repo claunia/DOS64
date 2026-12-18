@@ -26,7 +26,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include <x86/x86.h>
+#include "x86.h"
 
 #include "tables.h"
 

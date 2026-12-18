@@ -16,6 +16,10 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
-# Unit tests for lib/x86.
+# Unit tests for DEBUG's x86 decoder and assembler (apps/debug), built for the host.
 
-dos64_add_unit_test(x86_tests SOURCES assemble_tests.cpp decode_tests.cpp LIBRARIES dos64_x86)
+set(debug "${PROJECT_SOURCE_DIR}/apps/debug")
+
+dos64_add_unit_test(x86_tests SOURCES assemble_tests.cpp decode_tests.cpp "${debug}/apx.c" "${debug}/assemble.c"
+                                      "${debug}/decode.c" "${debug}/tables.c" "${debug}/vex.c")
+target_include_directories(x86_tests PRIVATE "${debug}")

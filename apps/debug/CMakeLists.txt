@@ -16,20 +16,11 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
-# Builds DEBUG.EXE with the DOS64 SDK, and with it lib/x86's decoder and assembler.
+# Builds DEBUG.EXE with the DOS64 SDK, with its x86 decoder and assembler.
 
 cmake_minimum_required(VERSION 3.25)
 project(debug LANGUAGES C)
 
-set(lib "${CMAKE_CURRENT_SOURCE_DIR}/../../lib")
-
-add_executable(debug
-    debug.c
-    "${lib}/x86/src/apx.c"
-    "${lib}/x86/src/assemble.c"
-    "${lib}/x86/src/decode.c"
-    "${lib}/x86/src/tables.c"
-    "${lib}/x86/src/vex.c")
-target_include_directories(debug PRIVATE "${lib}/x86/include")
+add_executable(debug debug.c apx.c assemble.c decode.c tables.c vex.c)
 target_compile_options(debug PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
 set_target_properties(debug PROPERTIES OUTPUT_NAME DEBUG SUFFIX ".EXE" C_STANDARD 17)

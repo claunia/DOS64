@@ -37,7 +37,7 @@
 #include <string.h>
 
 #include <dos64/dos64.h>
-#include <x86/x86.h>
+#include "x86.h"
 
 #define WORK_SIZE   (64 * 1024)
 #define LOAD_OFFSET 0x100

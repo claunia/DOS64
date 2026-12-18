@@ -372,7 +372,7 @@ procedure in [FreeDOS-based programs](#freedos-based-programs). This applies to 
       NASM, BASIC, REXX, Makefiles and CMake, Markdown and HTML
 - [x] `EDIT`: the active code page for the screen, the keyboard and new files, instead of code page 437, so it follows
       `CHCP` and `MODE CON CP SELECT`
-- [x] `DEBUG`: the x86 disassembler (`lib/x86`): general-purpose, system, x87, MMX, SSE and SSE2 instructions, with a
+- [x] `DEBUG`: the x86 disassembler (`apps/debug`): general-purpose, system, x87, MMX, SSE and SSE2 instructions, with a
       few SSE3, SSSE3 and others, in 16-, 32- and 64-bit code, in DEBUG's style
 - [x] `DEBUG`: the assembler for its `A` command, from the same tables
 - [x] `DEBUG`: kernel support for debugging a program: loading it stopped, running and single-stepping it, breakpoints,
