@@ -268,16 +268,24 @@ set(DOS64_SDK_LIBRARIES
     CACHE INTERNAL "")
 
 # Programs built with the SDK, as a user of the SDK would build them: external projects with the toolchain file. The
-# project in <directory> makes <output> and any further outputs, paths relative to its build directory.
+# project in <directory> makes <output> and any further outputs, paths relative to its build directory. CMAKE_ARGS
+# configures it further, and TARGETS builds only those of its targets.
 #
-#   dos64_add_sdk_program(<name> <directory> <output>...)
+#   dos64_add_sdk_program(<name> <directory> <output>... [CMAKE_ARGS <argument>...] [TARGETS <target>...])
 function(dos64_add_sdk_program name directory output)
+    cmake_parse_arguments(PARSE_ARGV 3 program "" "" "CMAKE_ARGS;TARGETS")
     set(binary "${DOS64_SDK_DIR}/programs/${name}")
     set(outputs "")
 
-    foreach(file IN ITEMS ${output} ${ARGN})
+    foreach(file IN ITEMS ${output} ${program_UNPARSED_ARGUMENTS})
         list(APPEND outputs "${binary}/${file}")
     endforeach()
+
+    set(build_command "")
+
+    if(program_TARGETS)
+        set(build_command BUILD_COMMAND "${CMAKE_COMMAND}" --build <BINARY_DIR> --target ${program_TARGETS})
+    endif()
 
     ExternalProject_Add(sdk-program-${name}
         SOURCE_DIR "${directory}"
@@ -285,7 +293,8 @@ function(dos64_add_sdk_program name directory output)
         DOWNLOAD_COMMAND ""
         CMAKE_ARGS "-DCMAKE_TOOLCHAIN_FILE=${DOS64_SDK_TOOLCHAIN}" "-DDOS64_SDK_BIN=${DOS64_SDK_HOST}/bin"
                    "-DDOS64_SYSROOT=${DOS64_SYSROOT}" ${sdk_ccache}
-                   -DCMAKE_BUILD_TYPE=Release
+                   -DCMAKE_BUILD_TYPE=Release ${program_CMAKE_ARGS}
+        ${build_command}
         INSTALL_COMMAND ""
         BUILD_ALWAYS ON
         BUILD_BYPRODUCTS ${outputs}
@@ -343,6 +352,7 @@ dos64_add_sdk_program(nasm "${PROJECT_SOURCE_DIR}/apps/nasm" NASM.EXE NDISASM.EX
 
 # ninja for DOS64 (D119), from the release in third_party/ninja.
 dos64_add_sdk_program(ninja "${PROJECT_SOURCE_DIR}/apps/ninja" NINJA.EXE)
+
 
 # clang, lld and LLVM's binary tools for DOS64 (D109, D115), built with the SDK as programs are and installed into
 # <build>/sdk/dev, the self-hosted SDK. TableGen and the other tools LLVM runs while it builds are built for the host,
