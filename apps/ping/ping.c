@@ -245,6 +245,9 @@ int main(int argc, char **argv)
             case DOS64_ECHO_TIME_EXCEEDED:
                 printf("Reply from %s: TTL expired in transit.\n", format_ipv4(echo.from, from));
                 break;
+            case DOS64_ECHO_NO_ROUTE:
+                puts("PING: no network adapter has an address; DHCP may not have answered (see IPCONFIG).");
+                break;
             default:
                 puts("PING: transmit failed. General failure.");
                 break;
