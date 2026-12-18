@@ -874,6 +874,12 @@ Wanted someday, not scheduled in any milestone.
 - [ ] File reading speed: a 32 MB file copies to `NUL` in 12.9 s in QEMU (about 2.5 MB/s), which makes every VDM start
       take about 4.5 s, 14 s more with FluidSynth's sound font. Measure the block layer, AHCI, the cache and the file
       system's reads, and make large reads go at the disk's speed
+- [ ] A resident VDM, after the file reading speed task: `VDM /LOAD` in `AUTOEXEC.BAT` starts DOSBox once, with
+      FluidSynth's sound font read, and keeps it in memory; the kernel's `EXEC` gives each DOS program to it instead of
+      starting `VDM.EXE`. Between programs it takes no CPU (its threads asleep, its audio stream closed) and puts the
+      emulated machine back as it started (memory, devices, video mode); a program whose own settings change the
+      machine (type, memory size, CPU speed) has it built again. It keeps about 60 MB in memory (its code, the guest's
+      RAM and the sound font)
 - [ ] A speed summary at the end of `COPY`, and of `MOVE` when it copies to another drive (not when it renames on the
       same drive): the bytes copied, the time taken and the throughput
 - [ ] `FILE.EXE`: a port of Unix's `file` (Ian Darwin's and Christos Zoulas's, BSD-licensed), which tells what a file
