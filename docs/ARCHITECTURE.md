@@ -3159,3 +3159,20 @@ full name, its _HID, up to four _CIDs, as strings whether the AML gives an EISA 
 wraps them as `dos64_get_pci_function()`, `dos64_get_usb_device()` and `dos64_get_acpi_device()`. The kernel's own
 drivers (AHCI, the USB controllers) do not claim their PCI functions, so only the loadable drivers' show as claimed.
 Tested in QEMU with HWTEST, a test program that lists all three.
+
+### D175: A driver declares the hardware it drives in its .SYS's .hwids section
+
+2026-12-18. INSTALLHW must know which driver fits which hardware without loading every driver to ask it. Each driver
+says so in its own file, where its tables already are, so that a new driver needs no list kept elsewhere.
+`DOS64_DRIVER_HWIDS(kind, table)` (`dos64/hwids.h`, which driver.h includes and programs can include alone) puts a
+24-byte record in the `.hwids` section: a magic number ("HIDS"), the kind of table, the size of its entries, their count
+and the table's address, which in the file is its preferred address, the image's base plus its RVA, so a program finds
+the table through the PE headers' image base and section table. The tables stay as the drivers have them: PCI tables are
+Linux's `pci_device_id`, whose first fields are a `dos64_pci_match` (IDs, DOS64_HWIDS_ANY for any, and a class under a
+mask), which the Linux layer checks at compile time; USB ID tables start with the vendor and product IDs, as usbnet's
+`usbnet_match` does; USB class tables are `dos64_usb_class_match` (an interface's class, subclass and protocol); ACPI
+tables are 16-character IDs. An entry of zeros, as tables end, matches nothing. The Linux layer's
+`MODULE_DEVICE_TABLE(pci, table)` makes the record, so the network drivers say it as Linux's do; HDA declares class 04h
+03h, AC97 its three vendors' class 04h 01h, USBNET the CDC-ECM, CDC-NCM and RNDIS classes, IPHETH Apple's FF/FD/01
+interface, and XENNET the Xen platform PCI device that HVM guests have, as it finds Xen itself by CPUID. ISA cards,
+which nothing detects, have none. lld keeps the section, as `used` marks the records.

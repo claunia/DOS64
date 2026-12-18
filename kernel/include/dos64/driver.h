@@ -23,6 +23,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include <dos64/hwids.h>
+
 #ifdef __cplusplus
 extern "C"
 {
