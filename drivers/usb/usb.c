@@ -93,18 +93,27 @@ static const char *speed_name(uint8_t speed)
 static int get_descriptor(usb_device *d, uint8_t type, uint8_t index, void *out, uint16_t length)
 { return usb_control(d, USB_TYPE_IN, USB_REQUEST_GET_DESCRIPTOR, (uint16_t)(type << 8 | index), 0, out, length); }
 
-/** True when a configuration has an RNDIS interface (02/02/FF, E0/01/03 or EF/04/01). */
-static bool has_rndis(const uint8_t *config, size_t length)
+/**
+ * How a device's configuration ranks (D138): 2 with Apple's USB Ethernet interface (FF/FD/01), which an iPhone shows
+ * in a later configuration only, as usbmuxd chooses it on Linux; 0 with an RNDIS interface (02/02/FF, E0/01/03 or
+ * EF/04/01), which the standard CDC classes do the same as, as Linux chooses; 1 otherwise.
+ */
+static int config_rank(const uint8_t *config, size_t length)
 {
     usb_interface u;
+    int           rank = 1;
 
     for(unsigned i = 0; usb_config_interface(config, length, i, &u); i++)
+    {
+        if(u.interface_class == 0xFF && u.subclass == 0xFD && u.protocol == 0x01) return 2;
+
         if((u.interface_class == 0x02 && u.subclass == 0x02 && u.protocol == 0xFF) ||
            (u.interface_class == 0xE0 && u.subclass == 0x01 && u.protocol == 0x03) ||
            (u.interface_class == 0xEF && u.subclass == 0x04 && u.protocol == 0x01))
-            return true;
+            rank = 0;
+    }
 
-    return false;
+    return rank;
 }
 
 usb_device *usb_enumerate(usb_host *host, usb_device *parent, uint8_t port, uint8_t speed)
@@ -174,8 +183,7 @@ usb_device *usb_enumerate(usb_host *host, usb_device *parent, uint8_t port, uint
        (int)sizeof(d->descriptor))
         goto fail;
 
-    // A device with several configurations: the first without RNDIS, Microsoft's vendor protocol, which the standard
-    // CDC classes do the same as, as Linux chooses (D138); else the first.
+    // A device with several configurations: the first of the best rank (config_rank), else the first.
     usb_config_descriptor config;
     unsigned              count = d->descriptor.configurations ? d->descriptor.configurations : 1;
 
@@ -200,7 +208,7 @@ usb_device *usb_enumerate(usb_host *host, usb_device *parent, uint8_t port, uint
             goto fail;
         }
 
-        if(!d->config || (has_rndis(d->config, d->config_length) && !has_rndis(whole, header.total_length)))
+        if(!d->config || config_rank(whole, header.total_length) > config_rank(d->config, d->config_length))
         {
             kfree(d->config);
             d->config        = whole;
