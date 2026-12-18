@@ -25,7 +25,7 @@ target_link_libraries(kernel PRIVATE dos64_net)
 # The NIC drivers: loadable .SYS files built with the SDK, in \DOS64 for DEVICE= or DEVLOAD. A directory may make
 # more than one.
 if(DOS64_BUILD_SDK)
-    foreach(entry virtio:VIRTIO e1000:E1000,E1000E)
+    foreach(entry virtio:VIRTIO e1000:E1000,E1000E rtl8139:RTL8139)
         string(REPLACE ":" ";" entry "${entry}")
         list(GET entry 0 driver)
         list(GET entry 1 names)

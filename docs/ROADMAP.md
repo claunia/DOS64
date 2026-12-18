@@ -571,7 +571,8 @@ sample that links into a working program.
       GPL-3.0-or-later can be ported: dual BSD/GPL or GPL-2.0-or-later ones, not GPL-2.0-only ones (D128)
 - [x] virtio-net driver
 - [x] Intel e1000 and e1000e drivers
-- [ ] Realtek RTL8139 and RTL8168 drivers
+- [x] Realtek RTL8139 driver
+- [ ] Realtek RTL8168 driver, tested on real hardware, as QEMU does not emulate the card
 - [ ] Realtek RTL8125 (2.5 Gbit/s, PCI `10ec:8125`) driver, for tests on real hardware
 - [x] `lib/net`: Ethernet, ARP and IPv4 with unit tests
 - [x] ICMP and `PING`
