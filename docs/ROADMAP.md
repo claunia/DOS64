@@ -705,6 +705,10 @@ Wanted someday, not scheduled in any milestone.
 - [ ] btrfs, read-only, as `BTRFS.IFS`
 - [ ] A disk I/O speed benchmark in `tests/`: sequential and random reads and writes through the file system and
       the block layer, showing the throughput of each on the console
+- [ ] A text-mode configuration program, a wizard like DR-DOS's setup: it shows the current configuration and asks
+      for the code page, the keyboard layout, the screen mode (80x25, 80x50), the time zone, manual or DHCP
+      networking, and NTP time updates when the network is configured, then writes `CONFIG.SYS` and `AUTOEXEC.BAT`.
+      Its name must not clash with `SETUP`, which installs DOS64
 - [ ] Claunia's Rapid BASIC, `RBASIC.EXE`: a clone of QBASIC with all its features, its IDE, debugger and language,
       that also compiles programs to executables. `QBASIC.COM` only runs `RBASIC.EXE`, as the user asked, so that
       `QBASIC` starts it. This revisits D017 and the exclusion of QBASIC in M17
