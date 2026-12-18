@@ -725,6 +725,8 @@ Wanted someday, not scheduled in any milestone.
 
 - [ ] VDM: screenshots and video capture, with zlib-ng and libpng (D085)
 - [ ] USB Attached SCSI (UAS) driver for USB mass storage, alongside Bulk-Only Transport
+- [ ] USB audio devices (USB Audio Class 1 and 2): playback, and recording where the device has it, through the
+      native audio API and the VDM's sound cards, as HDA and AC97 do (M16)
 - [ ] virtio-blk disk driver: QEMU's virtio disks (`virtio-blk-pci`, legacy, transitional and modern) as block
       devices with drive letters, as AHCI and NVMe disks have
 - [ ] Installable file systems: file system drivers as `.IFS` files, loaded by a new `IFS=` directive in CONFIG.SYS,
