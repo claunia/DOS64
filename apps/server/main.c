@@ -41,6 +41,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <shell/ini.h>
 #include <smb/ntlm.h>
 #include <smb/service.h>
 
@@ -216,7 +217,7 @@ static int64_t save(const char *const sections[3], const char *key, const char *
 
     for(int i = 0; i < 3 && sections[i]; i++)
     {
-        size_t n = server_ini_set(a, length, sections[i], key, values[i], b, INI_MAX);
+        size_t n = shell_ini_set(a, length, sections[i], key, values[i], false, b, INI_MAX);
 
         // Nothing left of the file is a file of nothing; anything else that gives 0 did not fit.
         if(!n && (length || values[i]))

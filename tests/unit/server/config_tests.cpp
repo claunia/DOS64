@@ -23,6 +23,7 @@
 
 extern "C"
 {
+#include <shell/ini.h>
 #include "server.h"
 }
 
@@ -114,48 +115,11 @@ namespace
 std::string set(const std::string &text, const char *section, const char *key, const char *value)
 {
     char   out[4096];
-    size_t n = server_ini_set(text.data(), text.size(), section, key, value, out, sizeof(out));
+    size_t n = shell_ini_set(text.data(), text.size(), section, key, value, false, out, sizeof(out));
 
     return std::string(out, n);
 }
 }  // namespace
-
-TEST(ServerIni, ReplacesAKeyInItsPlace)
-{
-    std::string text = "; mine\r\n[shares]\r\nA = C:\\A\r\nb=C:\\B\r\n\r\n[users]\r\nx=y\r\n";
-
-    EXPECT_EQ(set(text, "SHARES", "B", "D:\\NEW"),
-              "; mine\r\n[shares]\r\nA = C:\\A\r\nB=D:\\NEW\r\n\r\n[users]\r\nx=y\r\n");
-}
-
-TEST(ServerIni, AddsAfterTheSectionsLastKey)
-{
-    std::string text = "[shares]\r\nA=C:\\A\r\n; a comment\r\n\r\n[users]\r\nx=y\r\n";
-
-    EXPECT_EQ(set(text, "shares", "C", "C:\\C"),
-              "[shares]\r\nA=C:\\A\r\n; a comment\r\nC=C:\\C\r\n\r\n[users]\r\nx=y\r\n");
-
-    // A section of nothing but its header.
-    EXPECT_EQ(set("[remarks]\r\n[users]\r\n", "remarks", "A", "text"), "[remarks]\r\nA=text\r\n[users]\r\n");
-}
-
-TEST(ServerIni, AddsAMissingSectionAtTheEnd)
-{
-    EXPECT_EQ(set("[server]\r\nname=X\r\n", "encrypt", "A", "yes"), "[server]\r\nname=X\r\n\r\n[encrypt]\r\nA=yes\r\n");
-    EXPECT_EQ(set("[server]\r\nname=X", "shares", "A", "C:\\A"), "[server]\r\nname=X\r\n\r\n[shares]\r\nA=C:\\A\r\n");
-    EXPECT_EQ(set("", "shares", "A", "C:\\A"), "[shares]\r\nA=C:\\A\r\n");
-}
-
-TEST(ServerIni, RemovesAKeyAndLeavesTheRest)
-{
-    std::string text = "[shares]\r\nA=C:\\A\r\nB=C:\\B\r\n[remarks]\r\nB=b\r\n";
-
-    EXPECT_EQ(set(text, "shares", "b", nullptr), "[shares]\r\nA=C:\\A\r\n[remarks]\r\nB=b\r\n");
-    EXPECT_EQ(set(text, "shares", "Z", nullptr), text);
-
-    // The same key in another section is another key.
-    EXPECT_EQ(set(text, "remarks", "A", nullptr), text);
-}
 
 TEST(ServerIni, ARewrittenFileParses)
 {

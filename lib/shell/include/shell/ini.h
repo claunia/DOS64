@@ -18,7 +18,8 @@
  */
 /**
  * @file ini.h
- * @brief 4DOS.INI: reading its sections and directives, and the values they take.
+ * @brief INI files, 4DOS.INI among them: reading their sections and directives and the values they take, and setting
+ * a key in their text.
  *
  * A directive is name = value; blanks around the = go. A line starting with ; is a comment, and so is the end of a
  * line after a blank and a ; unless the directive takes a string, which the shell says when it asks. Lines before
@@ -54,6 +55,15 @@ extern "C"
 
     /** A single character, or its number (Ctrl-X may be given as 24); false when it is neither. */
     bool shell_ini_char(const char *value, char *result);
+
+    /**
+     * Writes to @p out the INI text @p text with @p key of @p section set to @p value, or removed when @p value is
+     * NULL, as "key=value", or "key = value" when @p spaced. A key found keeps its line's place; a new one goes after
+     * the section's last line, or in a new section at the end. Comments and the other lines stay as they were. The new
+     * length, or 0 when @p size is too small.
+     */
+    size_t shell_ini_set(const char *text, size_t length, const char *section, const char *key, const char *value,
+                         bool spaced, char *out, size_t size);
 
 #ifdef __cplusplus
 }

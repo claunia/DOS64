@@ -16,17 +16,17 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
-# Builds SERVER.EXE, the SMB server, with the DOS64 SDK: its sources, lib/smb's hashes and NTLM, and mbedTLS's
-# primitives.
+# Builds SERVER.EXE, the SMB server, with the DOS64 SDK: its sources, lib/shell's INI writer, lib/smb's hashes and
+# NTLM, and mbedTLS's primitives.
 
 cmake_minimum_required(VERSION 3.25)
 project(server LANGUAGES C)
 
 set(lib "${CMAKE_CURRENT_SOURCE_DIR}/../../lib")
 
-add_executable(server auth.c config.c files.c main.c rpc.c smb2.c "${lib}/base/src/string.c" "${lib}/smb/src/crypto.c"
-                      "${lib}/smb/src/ntlm.c")
-target_include_directories(server PRIVATE "${lib}/base/include" "${lib}/smb/include")
+add_executable(server auth.c config.c files.c main.c rpc.c smb2.c "${lib}/base/src/string.c" "${lib}/shell/src/ini.c"
+                      "${lib}/smb/src/crypto.c" "${lib}/smb/src/ntlm.c")
+target_include_directories(server PRIVATE "${lib}/base/include" "${lib}/shell/include" "${lib}/smb/include")
 target_link_libraries(server PRIVATE mbedcrypto)
 target_compile_options(server PRIVATE -Wall -Wextra)
 set_target_properties(server PROPERTIES OUTPUT_NAME SERVER SUFFIX ".EXE" C_STANDARD 17)

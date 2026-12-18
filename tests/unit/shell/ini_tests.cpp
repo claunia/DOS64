@@ -117,3 +117,67 @@ TEST(ShellIni, Values)
     EXPECT_FALSE(shell_ini_char("ab", &c));
     EXPECT_FALSE(shell_ini_char("", &c));
 }
+
+namespace
+{
+std::string set(const std::string &text, const char *section, const char *key, const char *value)
+{
+    char   out[4096];
+    size_t n = shell_ini_set(text.data(), text.size(), section, key, value, false, out, sizeof(out));
+
+    return std::string(out, n);
+}
+}  // namespace
+
+TEST(ShellIniSet, ReplacesAKeyInItsPlace)
+{
+    std::string text = "; mine\r\n[shares]\r\nA = C:\\A\r\nb=C:\\B\r\n\r\n[users]\r\nx=y\r\n";
+
+    EXPECT_EQ(set(text, "SHARES", "B", "D:\\NEW"),
+              "; mine\r\n[shares]\r\nA = C:\\A\r\nB=D:\\NEW\r\n\r\n[users]\r\nx=y\r\n");
+}
+
+TEST(ShellIniSet, AddsAfterTheSectionsLastKey)
+{
+    std::string text = "[shares]\r\nA=C:\\A\r\n; a comment\r\n\r\n[users]\r\nx=y\r\n";
+
+    EXPECT_EQ(set(text, "shares", "C", "C:\\C"),
+              "[shares]\r\nA=C:\\A\r\n; a comment\r\nC=C:\\C\r\n\r\n[users]\r\nx=y\r\n");
+
+    // A section of nothing but its header.
+    EXPECT_EQ(set("[remarks]\r\n[users]\r\n", "remarks", "A", "text"), "[remarks]\r\nA=text\r\n[users]\r\n");
+}
+
+TEST(ShellIniSet, AddsAMissingSectionAtTheEnd)
+{
+    EXPECT_EQ(set("[server]\r\nname=X\r\n", "encrypt", "A", "yes"), "[server]\r\nname=X\r\n\r\n[encrypt]\r\nA=yes\r\n");
+    EXPECT_EQ(set("[server]\r\nname=X", "shares", "A", "C:\\A"), "[server]\r\nname=X\r\n\r\n[shares]\r\nA=C:\\A\r\n");
+    EXPECT_EQ(set("", "shares", "A", "C:\\A"), "[shares]\r\nA=C:\\A\r\n");
+}
+
+TEST(ShellIniSet, RemovesAKeyAndLeavesTheRest)
+{
+    std::string text = "[shares]\r\nA=C:\\A\r\nB=C:\\B\r\n[remarks]\r\nB=b\r\n";
+
+    EXPECT_EQ(set(text, "shares", "b", nullptr), "[shares]\r\nA=C:\\A\r\n[remarks]\r\nB=b\r\n");
+    EXPECT_EQ(set(text, "shares", "Z", nullptr), text);
+
+    // The same key in another section is another key.
+    EXPECT_EQ(set(text, "remarks", "A", nullptr), text);
+}
+
+TEST(ShellIniSet, WritesSpacedKeysAsTheFileHasThem)
+{
+    char        out[256];
+    std::string text = "[mixer]\r\nnosound = on\r\n";
+    size_t      n    = shell_ini_set(text.data(), text.size(), "mixer", "nosound", "off", true, out, sizeof(out));
+
+    EXPECT_EQ(std::string(out, n), "[mixer]\r\nnosound = off\r\n");
+}
+
+TEST(ShellIniSet, FailsWhenItDoesNotFit)
+{
+    char out[8];
+
+    EXPECT_EQ(shell_ini_set("[a]\r\n", 5, "a", "key", "value", false, out, sizeof(out)), 0u);
+}

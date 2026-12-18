@@ -78,14 +78,6 @@ typedef struct
  */
 bool server_config_parse(const char *text, size_t length, server_config *config, unsigned *bad_line);
 
-/**
- * Writes to @p out SERVER.INI's text @p text with @p key of @p section set to @p value, or removed when @p value is
- * NULL. A key found keeps its line's place; a new one goes after the section's last key, or in a new section at the
- * end. Comments and the other lines stay as they were. The new length, or 0 when @p size is too small.
- */
-size_t server_ini_set(const char *text, size_t length, const char *section, const char *key, const char *value,
-                      char *out, size_t size);
-
 /** The share @p name names, case aside, or NULL. */
 const server_share *server_config_share(const server_config *config, const char *name);
 
