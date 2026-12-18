@@ -19,8 +19,8 @@
 # The network: the kernel's interfaces, which loadable NIC drivers add, and its stack (D128).
 
 target_include_directories(kernel PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
-target_sources(kernel PRIVATE core/ipstack.c core/netif.c core/sockets.c)
-target_link_libraries(kernel PRIVATE dos64_net)
+target_sources(kernel PRIVATE core/ipstack.c core/netif.c core/sockets.c smb/redirector.c)
+target_link_libraries(kernel PRIVATE dos64_net dos64_smb)
 
 # The NIC drivers: loadable .SYS files built with the SDK, in \DOS64 for DEVICE= or DEVLOAD. A directory may make
 # more than one.

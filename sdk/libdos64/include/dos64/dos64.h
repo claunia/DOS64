@@ -401,6 +401,10 @@ extern "C"
     int64_t dos64_net_ping(dos64_net_echo *echo);
     /** The IPv4 addresses of a host name, from DNS, or of a dotted address (D129). */
     int64_t dos64_net_resolve(const char *name, uint32_t *addresses, size_t count);
+    /** Connects a share to a drive letter, disconnects one, and describes them (D131). */
+    int64_t dos64_net_map(const dos64_net_use *use);
+    int64_t dos64_net_unmap(unsigned drive, int force);
+    int64_t dos64_net_mapping(unsigned index, dos64_net_use_info *info);
     /** Gives an interface's DHCP lease back, or gets a new one (DOS64_DHCP_*). */
     int64_t dos64_net_dhcp(unsigned index, int action);
 

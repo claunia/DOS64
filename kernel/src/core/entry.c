@@ -83,6 +83,7 @@
 #include "proc/modules.h"
 #include "proc/process.h"
 #include "proc/syscalls.h"
+#include "smb/redirector.h"
 
 const dos64_boot_info *boot_info;
 
@@ -188,6 +189,7 @@ __attribute__((ms_abi)) _Noreturn void kernel_entry(dos64_boot_info *info)
     dpmi_syscalls_init();
     ipstack_syscalls_init();
     sockets_syscalls_init();
+    redirector_syscalls_init();
     pmm_init();
     vmm_init();
     framebuffer_map_write_combining();

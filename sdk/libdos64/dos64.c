@@ -545,6 +545,15 @@ int64_t dos64_net_ping(dos64_net_echo *echo)
 int64_t dos64_net_resolve(const char *name, uint32_t *addresses, size_t count)
 { return dos64_syscall(DOS64_SYS_NET_RESOLVE, (uint64_t)name, (uint64_t)addresses, count, 0, 0, 0); }
 
+int64_t dos64_net_map(const dos64_net_use *use)
+{ return dos64_syscall(DOS64_SYS_NET_USE, (uint64_t)use, 0, 0, 0, 0, 0); }
+
+int64_t dos64_net_unmap(unsigned drive, int force)
+{ return dos64_syscall(DOS64_SYS_NET_UNUSE, drive, (uint64_t)force, 0, 0, 0, 0); }
+
+int64_t dos64_net_mapping(unsigned index, dos64_net_use_info *info)
+{ return dos64_syscall(DOS64_SYS_NET_USE_INFO, index, (uint64_t)info, 0, 0, 0, 0); }
+
 int64_t dos64_net_dhcp(unsigned index, int action)
 { return dos64_syscall(DOS64_SYS_NET_DHCP, index, (uint64_t)action, 0, 0, 0, 0); }
 

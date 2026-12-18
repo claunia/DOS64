@@ -937,6 +937,23 @@ extern "C"
 #define DOS64_POLL_HANGUP 0x08  ///< The peer sent no more: always reported.
 
 /**
+ * (dos64_net_use *): connects a server's share, named "\\\\server\\share", and gives it a drive letter, as NET USE
+ * does: the drive, 1 for A:. DOS64_E_BAD_NETWORK_PATH when the server cannot be reached,
+ * DOS64_E_NETWORK_ACCESS_DENIED when it refuses the user, DOS64_E_BAD_NETWORK_NAME when it has no such share,
+ * DOS64_E_ALREADY_ASSIGNED when the letter is in use (D131).
+ */
+#define DOS64_SYS_NET_USE 0x0C44
+
+/**
+ * (drive, 1 for A:; force): disconnects a network drive. DOS64_E_SHARING_VIOLATION while files are open on it,
+ * unless @p force.
+ */
+#define DOS64_SYS_NET_UNUSE 0x0C45
+
+/** (index from 0, dos64_net_use_info *): describes a network drive; DOS64_E_NO_MORE_FILES past the last. */
+#define DOS64_SYS_NET_USE_INFO 0x0C46
+
+/**
  * (index from 0, DOS64_DHCP_*): gives the interface's lease back, or gets a new one, waiting up to 10 seconds for it.
  * DOS64_E_INVALID_FUNCTION when the interface's address is not DHCP's, DOS64_E_TIMED_OUT when no server answered.
  */
@@ -1122,53 +1139,57 @@ extern "C"
 
     // Errors, as DOS numbers them; those above 0x100 are DOS64's own.
 
-#define DOS64_E_INVALID_FUNCTION    1
-#define DOS64_E_FILE_NOT_FOUND      2
-#define DOS64_E_PATH_NOT_FOUND      3
-#define DOS64_E_TOO_MANY_OPEN       4
-#define DOS64_E_ACCESS_DENIED       5
-#define DOS64_E_INVALID_HANDLE      6
-#define DOS64_E_ARENA_TRASHED       7
-#define DOS64_E_NO_MEMORY           8
-#define DOS64_E_INVALID_BLOCK       9
-#define DOS64_E_BAD_ENVIRONMENT     10
-#define DOS64_E_BAD_FORMAT          11
-#define DOS64_E_INVALID_ACCESS      12
-#define DOS64_E_INVALID_DATA        13
-#define DOS64_E_INVALID_DRIVE       15
-#define DOS64_E_CURRENT_DIRECTORY   16
-#define DOS64_E_NOT_SAME_DEVICE     17
-#define DOS64_E_NO_MORE_FILES       18
-#define DOS64_E_WRITE_PROTECT       19
-#define DOS64_E_NOT_READY           21
-#define DOS64_E_SEEK                25
-#define DOS64_E_WRITE_FAULT         29
-#define DOS64_E_READ_FAULT          30
-#define DOS64_E_GENERAL_FAILURE     31
-#define DOS64_E_SHARING_VIOLATION   32
-#define DOS64_E_LOCK_VIOLATION      33
-#define DOS64_E_DISK_FULL           39
-#define DOS64_E_NOT_SUPPORTED       50
-#define DOS64_E_FILE_EXISTS         80
-#define DOS64_E_CANNOT_MAKE         82
-#define DOS64_E_FAIL_ON_CRITICAL    83
-#define DOS64_E_INVALID_PARAMETER   87
-#define DOS64_E_BUFFER_TOO_SMALL    122
-#define DOS64_E_INVALID_NAME        123
-#define DOS64_E_MODULE_NOT_FOUND    126  ///< EXEC: a DLL the program imports from is nowhere to be found.
-#define DOS64_E_PROC_NOT_FOUND      127  ///< EXEC: a DLL lacks a function the program imports.
-#define DOS64_E_DIRECTORY_NOT_EMPTY 145
-#define DOS64_E_BAD_POINTER         0x101  ///< An argument points to memory the program cannot use.
-#define DOS64_E_NOT_A_PROGRAM       0x102  ///< EXEC: a 16-bit or DPMI program, without \DOS64\VDM\VDM.EXE.
-#define DOS64_E_DLL_INIT_FAILED     0x103  ///< EXEC: a DLL's entry point refused to start, or ended the program.
-#define DOS64_E_WOULD_BLOCK         0x110  ///< A socket that does not wait has nothing to do now.
-#define DOS64_E_CONNECTION_REFUSED  0x111
-#define DOS64_E_CONNECTION_RESET    0x112
-#define DOS64_E_TIMED_OUT           0x113
-#define DOS64_E_NOT_CONNECTED       0x114
-#define DOS64_E_ADDRESS_IN_USE      0x115
-#define DOS64_E_HOST_UNREACHABLE    0x116  ///< No interface is configured to reach the address.
-#define DOS64_E_INTERRUPTED         0x117  ///< Ctrl-C or Ctrl-Break stopped a wait.
+#define DOS64_E_INVALID_FUNCTION      1
+#define DOS64_E_FILE_NOT_FOUND        2
+#define DOS64_E_PATH_NOT_FOUND        3
+#define DOS64_E_TOO_MANY_OPEN         4
+#define DOS64_E_ACCESS_DENIED         5
+#define DOS64_E_INVALID_HANDLE        6
+#define DOS64_E_ARENA_TRASHED         7
+#define DOS64_E_NO_MEMORY             8
+#define DOS64_E_INVALID_BLOCK         9
+#define DOS64_E_BAD_ENVIRONMENT       10
+#define DOS64_E_BAD_FORMAT            11
+#define DOS64_E_INVALID_ACCESS        12
+#define DOS64_E_INVALID_DATA          13
+#define DOS64_E_INVALID_DRIVE         15
+#define DOS64_E_CURRENT_DIRECTORY     16
+#define DOS64_E_NOT_SAME_DEVICE       17
+#define DOS64_E_NO_MORE_FILES         18
+#define DOS64_E_WRITE_PROTECT         19
+#define DOS64_E_NOT_READY             21
+#define DOS64_E_SEEK                  25
+#define DOS64_E_WRITE_FAULT           29
+#define DOS64_E_READ_FAULT            30
+#define DOS64_E_GENERAL_FAILURE       31
+#define DOS64_E_SHARING_VIOLATION     32
+#define DOS64_E_LOCK_VIOLATION        33
+#define DOS64_E_DISK_FULL             39
+#define DOS64_E_NOT_SUPPORTED         50
+#define DOS64_E_BAD_NETWORK_PATH      53  ///< The server cannot be found or reached.
+#define DOS64_E_NETWORK_ACCESS_DENIED 65  ///< The server refused the user and password.
+#define DOS64_E_BAD_NETWORK_NAME      67  ///< The server has no such share.
+#define DOS64_E_FILE_EXISTS           80
+#define DOS64_E_CANNOT_MAKE           82
+#define DOS64_E_FAIL_ON_CRITICAL      83
+#define DOS64_E_ALREADY_ASSIGNED      85  ///< The drive letter is in use.
+#define DOS64_E_INVALID_PARAMETER     87
+#define DOS64_E_BUFFER_TOO_SMALL      122
+#define DOS64_E_INVALID_NAME          123
+#define DOS64_E_MODULE_NOT_FOUND      126  ///< EXEC: a DLL the program imports from is nowhere to be found.
+#define DOS64_E_PROC_NOT_FOUND        127  ///< EXEC: a DLL lacks a function the program imports.
+#define DOS64_E_DIRECTORY_NOT_EMPTY   145
+#define DOS64_E_BAD_POINTER           0x101  ///< An argument points to memory the program cannot use.
+#define DOS64_E_NOT_A_PROGRAM         0x102  ///< EXEC: a 16-bit or DPMI program, without \DOS64\VDM\VDM.EXE.
+#define DOS64_E_DLL_INIT_FAILED       0x103  ///< EXEC: a DLL's entry point refused to start, or ended the program.
+#define DOS64_E_WOULD_BLOCK           0x110  ///< A socket that does not wait has nothing to do now.
+#define DOS64_E_CONNECTION_REFUSED    0x111
+#define DOS64_E_CONNECTION_RESET      0x112
+#define DOS64_E_TIMED_OUT             0x113
+#define DOS64_E_NOT_CONNECTED         0x114
+#define DOS64_E_ADDRESS_IN_USE        0x115
+#define DOS64_E_HOST_UNREACHABLE      0x116  ///< No interface is configured to reach the address.
+#define DOS64_E_INTERRUPTED           0x117  ///< Ctrl-C or Ctrl-Break stopped a wait.
 
     // Structures.
 
@@ -1235,10 +1256,10 @@ extern "C"
 /** The drive is a directory of another drive (SUBST): its volume's information is its host's. */
 #define DOS64_DRIVE_FLAG_SUBST 0x01
 
-#define DOS64_DRIVE_FLOPPY 1
-#define DOS64_DRIVE_FIXED  2
-#define DOS64_DRIVE_CDROM  3
-#define DOS64_DRIVE_RAM    4
+#define DOS64_DRIVE_FLOPPY  1
+#define DOS64_DRIVE_FIXED   2
+#define DOS64_DRIVE_CDROM   3
+#define DOS64_DRIVE_RAM     4
 #define DOS64_DRIVE_NETWORK 5  ///< A server's share, which NET USE gave a letter (D131).
 
     typedef struct
@@ -1552,6 +1573,31 @@ extern "C"
         uint8_t  enabled;        ///< 0 after DOS64_SYS_MOUSE_DISABLE.
         int32_t  width, height;  ///< The virtual screen: coordinates go from 0 to width - 1 and height - 1.
     } dos64_mouse_info;
+
+    /** What DOS64_SYS_NET_USE connects. */
+    typedef struct
+    {
+        uint32_t size;   ///< Of this structure, set by the caller.
+        uint8_t  drive;  ///< 1 for A:, or 0 for the highest free letter.
+        uint8_t  reserved[3];
+        char     unc[260];  ///< "\\\\server\\share".
+        char     user[64];  ///< Empty for an anonymous logon; the server may make it its guest.
+        char     password[128];
+        char     domain[64];  ///< The user's domain or workgroup, or empty.
+    } dos64_net_use;
+
+    /** A network drive, as DOS64_SYS_NET_USE_INFO describes it. */
+    typedef struct
+    {
+        uint32_t size;       ///< Of this structure, set by the caller.
+        uint8_t  drive;      ///< 1 for A:.
+        uint8_t  guest;      ///< 1 when the server took the logon as its guest's.
+        uint8_t  connected;  ///< 0 once the connection was lost.
+        uint8_t  reserved;
+        char     unc[260];
+        char     user[64];
+        uint16_t dialect;  ///< SMB's, as 0x0302 for 3.0.2.
+    } dos64_net_use_info;
 
     /** A network interface, as DOS64_SYS_NET_INTERFACE describes it. */
     typedef struct

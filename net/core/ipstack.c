@@ -368,9 +368,40 @@ static int64_t sys_echo(syscall_frame *frame)
     return user_write(user, &request, sizeof(request));
 }
 
+int64_t ipstack_resolve(const char *name, uint32_t *addresses, uint32_t count)
+{
+    ipstack_start();
+
+    uint32_t    servers[NET_DNS_SERVERS] = {0};
+    const char *domain;
+    uint8_t     server_count = dns_servers(servers, &domain);
+
+    net_dns_lookup(&stack, &dns, name, servers, server_count, domain);
+
+    // One lookup at a time, as one program runs at a time: the program waits for it.
+    while(dns.state == DNS_PENDING) kernel_wait();
+
+    if(dns.state == DNS_NOT_FOUND) return SYSCALL_ERROR(DOS64_E_FILE_NOT_FOUND);
+
+    if(dns.state != DNS_DONE) return SYSCALL_ERROR(DOS64_E_NOT_READY);
+
+    if(count > dns.address_count) count = dns.address_count;
+
+    base_memcpy(addresses, dns.addresses, count * sizeof(uint32_t));
+    return count;
+}
+
+const char *ipstack_host_name(void)
+{
+    const netcfg *config = netif_config();
+
+    return config->tcpip.host_name[0] ? config->tcpip.host_name : "DOS64";
+}
+
 static int64_t sys_resolve(syscall_frame *frame)
 {
     char     name[NET_DNS_NAME];
+    uint32_t addresses[NET_DNS_ADDRESSES];
     uint64_t count = SYSCALL_ARG2(frame);
     int64_t  r     = user_string(name, (const char *)SYSCALL_ARG0(frame), sizeof(name));
 
@@ -378,27 +409,12 @@ static int64_t sys_resolve(syscall_frame *frame)
 
     if(count == 0) return SYSCALL_ERROR(DOS64_E_INVALID_PARAMETER);
 
-    ipstack_start();
+    if((r = ipstack_resolve(name, addresses, count > NET_DNS_ADDRESSES ? NET_DNS_ADDRESSES : (uint32_t)count)) < 0)
+        return r;
 
-    uint32_t      servers[NET_DNS_SERVERS] = {0};
-    const char   *domain;
-    uint8_t       server_count = dns_servers(servers, &domain);
-    net_dns_state state        = net_dns_lookup(&stack, &dns, name, servers, server_count, domain);
+    int64_t w = user_write((void *)SYSCALL_ARG1(frame), addresses, (size_t)r * sizeof(uint32_t));
 
-    // One lookup at a time, as one program runs at a time: the program waits for it.
-    while(dns.state == DNS_PENDING) kernel_wait();
-
-    state = dns.state;
-
-    if(state == DNS_NOT_FOUND) return SYSCALL_ERROR(DOS64_E_FILE_NOT_FOUND);
-
-    if(state != DNS_DONE) return SYSCALL_ERROR(DOS64_E_NOT_READY);
-
-    if(count > dns.address_count) count = dns.address_count;
-
-    if((r = user_write((void *)SYSCALL_ARG1(frame), dns.addresses, count * sizeof(uint32_t))) < 0) return r;
-
-    return (int64_t)count;
+    return w < 0 ? w : r;
 }
 
 static bool dhcp_settled(int slot) { return dhcp[slot].state == DHCP_BOUND || dhcp[slot].state == DHCP_OFF; }

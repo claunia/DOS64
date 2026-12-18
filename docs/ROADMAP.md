@@ -581,8 +581,8 @@ sample that links into a working program.
 - [x] Socket syscalls (group `0x0C`) and the SDK headers (D130)
 - [x] `IPCONFIG`
 - [ ] Packet driver interface inside the VDM
-- [ ] SMB2 and SMB3 client: negotiate, session setup with NTLMv2, tree connect
-- [ ] SMB redirector: shares as drive letters with long names; reading and writing
+- [x] SMB2 and SMB3 client: negotiate, session setup with NTLMv2, tree connect (D131)
+- [x] SMB redirector: shares as drive letters with long names; reading and writing (D131)
 - [ ] SMB1 client (optional, for old servers)
 - [ ] `NET` command: USE, VIEW, LOGON, LOGOFF, TIME, START, STOP, CONFIG, PASSWORD, HELP
 - [ ] `FTP`, `TELNET`

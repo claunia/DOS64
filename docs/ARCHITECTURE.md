@@ -2377,3 +2377,30 @@ come, and 0 at the end of the stream. A UDP socket keeps 16 KiB of datagrams unt
 takes only its peer's. `DOS64_SYS_NET_POLL` waits for any of several sockets, and a connect that does not wait says
 it is done by making its socket writable. The new error codes (refused, reset, timed out, not connected, address in
 use, host unreachable, interrupted) map to the C library's errno values through `dos64_to_errno()`.
+
+### D131: The SMB redirector gives shares drive letters, through lib/smb's client and volume
+
+2026-12-18. `NET USE X: \\server\share` connects a share and gives it a drive letter. Each drive has its own
+connection, made in the kernel by `net/smb/redirector.c`:
+- the server is resolved by DNS, or given as an address;
+- a TCP connection goes to its port 445;
+- an SMB2 session logs on as the user given, or anonymously, and the share's tree is connected;
+- `lib/smb`'s smbfs makes the tree a volume of `lib/fs`'s driver interface, which a new kind of drive,
+  `DRIVE_NETWORK`, holds instead of a block device.
+
+The VFS serves the volume as any other; locking, sector IOCTLs and the block cache leave it out. The volume, and with
+it the connection, goes when the drive is disconnected; with files open on it the disconnection is refused, or with
+force the volume stays until they are closed.
+
+The client (`lib/smb`) is written from Microsoft's MS-SMB2 and MS-NLMP:
+- dialects 2.0.2 to 3.0.2, one request at a time, at most 64 KiB moved by a READ or a WRITE;
+- NTLMv2 in SPNEGO, with a MIC, without key exchange, so messages are neither signed nor encrypted. A server that
+  requires either is refused (`DOS64_E_NOT_SUPPORTED`), which Samba's and Windows' defaults for shares outside a
+  domain controller do not; signing is a later step.
+
+smbfs gives each path a number, as `lib/fs` names entries by numbers. It lists a directory whole and keeps the listing
+for two seconds, as looking a path up lists each directory on the way, until something is changed through the volume.
+Times are UTC, which DOS64 takes as its local time, having no time zone.
+
+NET USE's failures are MS-DOS's network errors: 53 when the server cannot be reached, 65 when it refuses the logon, 67
+when the share does not exist, 85 when the letter is taken.
