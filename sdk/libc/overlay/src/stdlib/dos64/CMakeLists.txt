@@ -33,3 +33,19 @@ foreach(function malloc free realloc calloc aligned_alloc)
       libc.src.string.memory_utils.inline_memcpy
   )
 endforeach()
+
+add_entrypoint_object(
+  dos64_setenv
+  SRCS
+    dos64_setenv.cpp
+  HDRS
+    ../dos64_setenv.h
+  DEPENDS
+    libc.config.app_h
+    libc.src.__support.CPP.string_view
+    libc.src.__support.common
+    libc.src.__support.libc_errno
+    libc.src.stdlib.environ_internal
+    libc.src.stdlib.free
+    libc.src.stdlib.malloc
+)

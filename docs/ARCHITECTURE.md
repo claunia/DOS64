@@ -2187,3 +2187,13 @@ bootstrap. DOS64's files for libuv are under libuv's MIT license, as D118's are 
 DOS64's programs, as CMake's sources need. The C library adds the two libc++ calls that were missing, `fputwc()` and
 `swprintf()`, which LLVM lists as experimental; `fputwc()` builds with a patch that names the assertion header it
 uses. Wide characters are UTF-32, as `wchar_t` has 32 bits (`-fno-short-wchar`).
+
+### D122: Programs change their environment with dos64_setenv
+
+2026-12-18. ISO C reads the environment (`getenv()`) but does not change it, and POSIX's `setenv()` is not DOS64's
+(D111). The C library gives `dos64_setenv(name, value)`, declared in `<dos64/stdlib.h>` as D114's extensions are:
+it sets a variable, or removes it when the value is NULL. Names compare without regard to case, as DOS's do. The
+change is `getenv()`'s, through LLVM libc's environment manager, and the children's: the PIB's environment block is
+made anew in the C library's memory, which EXEC copies for a program given no environment of its own. The first
+block, the PIB's, is not written over, as the strings `getenv()` gave point into it. kwsys, and so CMake, sets
+variables with it.

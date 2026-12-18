@@ -18,13 +18,15 @@
  */
 /**
  * @file uvtest.c
- * @brief Checks libuv's DOS64 layer (D120), as CMake uses it: the loop, timers, processes, pipes and files.
+ * @brief Checks libuv's DOS64 layer (D120), as CMake uses it: the loop, timers, processes, pipes and files, and the
+ *        environment children inherit from dos64_setenv() (D122).
  *
- * Built with the SDK, with libuv from CMake's tree. Children are COMMAND.COM and FIND, which are on every image. It
+ * Built with the SDK, with libuv from CMake's tree. Children are COMMAND.COM and SORT, which are on every image. It
  * reports on AUX: "UVTEST.EXE: all passed" or the mask of failed checks, which is also its exit code.
  */
 
 #include <dos64/dos64.h>
+#include <dos64/stdlib.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -291,6 +293,22 @@ static int pipeline(void)
     return ok && out.eof && apple && banana && cherry && apple < banana && banana < cherry;
 }
 
+/** A variable dos64_setenv() sets is getenv()'s and a child's, and goes when it is removed (D122). */
+static int environment(void)
+{
+    char   *args[] = {(char *)shell(), "/C", "echo [%UVTEST_VAR%]", NULL};
+    capture out;
+    int     ok;
+
+    if(dos64_setenv("UVTEST_VAR", "inherited") != 0) return 0;
+
+    ok = getenv("UVTEST_VAR") && strcmp(getenv("UVTEST_VAR"), "inherited") == 0 && getenv("uvtest_var") == NULL;
+    ok = ok && run_captured(args, NULL, &out) == 0 && strstr(out.text, "[inherited]") != NULL;
+    ok = ok && dos64_setenv("uvtest_var", NULL) == 0 && getenv("UVTEST_VAR") == NULL;
+
+    return ok;
+}
+
 // ----- Files
 
 /** Files and directories are made, read, found and removed. */
@@ -348,7 +366,7 @@ static int files(void)
 int main(void)
 {
     static int (*const checks[])(void) = {timers_and_handles, spawn_output, spawn_status, spawn_missing,
-                                          spawn_directory,    pipeline,     files};
+                                          spawn_directory,    pipeline,     files,        environment};
     int failed                         = 0;
 
     for(size_t i = 0; i < sizeof(checks) / sizeof(checks[0]); i++)
