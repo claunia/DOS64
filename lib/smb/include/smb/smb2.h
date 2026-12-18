@@ -18,7 +18,8 @@
  */
 /**
  * @file smb2.h
- * @brief An SMB2 and SMB3 client (MS-SMB2): one connection to a server, its session and its trees, in blocking calls.
+ * @brief An SMB client: SMB2 and SMB3 (MS-SMB2), and SMB1's NT LM 0.12 (MS-CIFS, MS-SMB) for servers that have
+ * nothing newer; one connection to a server, its session and its trees, in blocking calls.
  */
 
 #ifndef DOS64_SMB_SMB2_H
@@ -133,6 +134,18 @@ extern "C"
 
 #define SMB_MESSAGE_MAX (SMB_MAX_IO + 4096)
 
+#define SMB_DIALECT_NT1 0x0100  ///< SMB1's NT LM 0.12, as smb_client's dialect gives it.
+#define SMB1_PATHS      32      ///< The SMB1 files whose paths are kept: the latest opened.
+
+    /** An open SMB1 file's path: SMB1 lists a directory, and renames to another, by names, where SMB2 uses handles. */
+    typedef struct
+    {
+        bool     used;
+        uint16_t fid;
+        uint32_t age;  ///< When it was kept: the oldest makes room.
+        char     path[SMB_PATH_MAX];
+    } smb1_path;
+
     typedef struct
     {
         const smb_transport *transport;
@@ -144,11 +157,21 @@ extern "C"
         bool                 guest;
         bool                 connected;
         uint8_t              client_guid[16];
+        bool                 smb1;          ///< The server speaks SMB1 only: NT LM 0.12.
+        uint16_t             uid, mid;      ///< SMB1's user and next multiplex ids.
+        uint32_t             capabilities;  ///< SMB1's server capabilities.
+        uint32_t             session_key;   ///< SMB1's, echoed in SESSION_SETUP.
+        uint32_t             max_buffer;    ///< SMB1's largest message the server takes.
+        smb1_path            paths[SMB1_PATHS];
+        uint32_t             path_age;
         uint8_t              buffer[SMB_MESSAGE_MAX];  ///< The message being built or read.
         size_t               length;                   ///< Of the response in buffer, past its NetBIOS header.
     } smb_client;
 
-    /** Negotiates a dialect, and learns the server's limits and time: all NET TIME needs. */
+    /**
+     * Negotiates a dialect, and learns the server's limits and time: all NET TIME needs. SMB2 and SMB3 are preferred;
+     * a server that speaks only SMB1 gets NT LM 0.12, and the client works the same through either.
+     */
     smb_status smb_negotiate(smb_client *client, const smb_transport *transport);
 
     /**

@@ -84,7 +84,8 @@ public:
     std::deque<Answer>   answers;
     std::vector<Request> requests;
     std::vector<uint8_t> pending;
-    uint64_t             session = 0x1122334455667788ULL;
+    uint64_t             session         = 0x1122334455667788ULL;
+    int                  smb1_negotiates = 0;
 
     static bool Send(void *context, const void *data, size_t length)
     {
@@ -94,7 +95,29 @@ public:
         EXPECT_EQ(length - 4, (size_t)(d[1] << 16 | d[2] << 8 | d[3]));
 
         const uint8_t *h = d + 4;
-        Request        r = {
+
+        // SMB1's NEGOTIATE comes first; a server that speaks SMB2 answers it with SMB2's wildcard dialect.
+        if(h[0] == 0xFF)
+        {
+            EXPECT_EQ(0x72, h[4]);
+
+            std::vector<uint8_t> m(4 + 64 + 65);
+
+            m[4] = 0xFE;
+            m[5] = 'S';
+            m[6] = 'M';
+            m[7] = 'B';
+            Put16(m, 8, 64);
+            Put32(m, 20, 1);
+            Put16(m, 68, 65);
+            Put16(m, 72, 0x02FF);
+            m[3] = (uint8_t)(m.size() - 4);
+            s->smb1_negotiates++;
+            s->pending.insert(s->pending.end(), m.begin(), m.end());
+            return true;
+        }
+
+        Request r = {
             Get16(h + 12), Get64(h + 24), Get64(h + 40), Get32(h + 36), {h + 64, d + length}
         };
 

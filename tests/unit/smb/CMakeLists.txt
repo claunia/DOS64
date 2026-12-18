@@ -19,5 +19,6 @@
 # Unit tests for lib/smb.
 
 dos64_add_unit_test(smb_tests
-    SOURCES crypto_tests.cpp ntlm_tests.cpp rpc_tests.cpp samr_tests.cpp smb2_tests.cpp smbfs_tests.cpp
+    SOURCES crypto_tests.cpp ntlm_tests.cpp rpc_tests.cpp samr_tests.cpp smb1_tests.cpp smb2_tests.cpp
+            smbfs_tests.cpp
     LIBRARIES dos64_smb)

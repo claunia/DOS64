@@ -1675,7 +1675,7 @@ extern "C"
         uint8_t  reserved;
         char     unc[260];
         char     user[64];
-        uint16_t dialect;  ///< SMB's, as 0x0302 for 3.0.2.
+        uint16_t dialect;  ///< SMB's, as 0x0302 for 3.0.2; 0x0100 for SMB1's NT LM 0.12.
     } dos64_net_use_info;
 
     /** A network interface, as DOS64_SYS_NET_INTERFACE describes it. */

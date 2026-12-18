@@ -470,8 +470,8 @@ timer and idle hooks, because there are no threads.
    - It covers Ethernet, ARP, IPv4, ICMP, UDP, TCP, DHCP and DNS. IPv6 is not supported (D137).
    - Programs reach it through the socket syscalls in group `0x0C`, from `0x0C40` (D066).
 3. **Packet driver interface:** a packet driver inside the VDM, so 16-bit DOS network programs work.
-4. **SMB client:** a redirector that mounts SMB2 and SMB3 shares as drive letters, with NTLMv2 authentication. SMB1 is
-   optional, for old servers.
+4. **SMB client:** a redirector that mounts SMB2 and SMB3 shares as drive letters, with NTLMv2 authentication, and
+   SMB1's NT LM 0.12 shares of servers that have nothing newer (D143).
 5. **Commands:** `NET` (USE, VIEW, LOGON, LOGOFF, TIME, START, STOP, CONFIG, PASSWORD), plus `PING`, `IPCONFIG`, `FTP`
    and `TELNET`.
 6. **SMB server:** `NET SHARE`, in a later milestone.
@@ -2614,3 +2614,19 @@ is virtio 1.x with its 12-byte header, and version 1, the legacy one QEMU's `mic
 on a page, given by its page number, and a 10-byte header. The devices are polled each millisecond, as their
 interrupts, GSIs the I/O APIC would need routed for them, are not yet given to drivers. The glue announces such a
 device by its ACPI path and memory. Tested on `microvm` (D141) with both versions: DHCP and PING with 1400 bytes.
+
+### D143: SMB1 behind the same client, chosen by one NEGOTIATE
+
+2026-12-18. lib/smb's client speaks SMB1's NT LM 0.12 (MS-CIFS, MS-SMB) to servers that have nothing newer, behind
+the calls the redirector, NET and DCE/RPC already use. Its first message is SMB1's NEGOTIATE offering NT LM 0.12 and
+SMB2's wildcard, "SMB 2.???", as Windows clients send it: a server that speaks SMB2 answers in SMB2 with the
+wildcard, and SMB2's own NEGOTIATE follows as message 1; one that speaks only SMB1 picks NT LM 0.12, and each call
+goes to `smb1.c`, the dialect then given as 0x0100. NTLMv2 logs on through extended security and SPNEGO, as for
+SMB2; servers without extended security, or that require signing, are refused, as are SMB2 servers that require
+signing. Files are opened with NT_CREATE_ANDX; READ_ANDX and WRITE_ANDX move at most 60 KiB, whose counts fit their
+16-bit fields, which named pipes heed (a 64 KiB read, through the high count field, waits forever on Samba's pipes);
+TRANS2 describes, changes and lists, its answer asked to fit one message. SMB1 names a directory to list it, and a
+file's old and new names to move it to another directory, where SMB2 uses handles: the paths of the 32 files opened
+last are kept. Renaming within a directory passes FILE_RENAME_INFORMATION through, with the new name alone. Tested
+against Samba limited to NT1: NET USE, DIR, TYPE, COPY both ways matching byte for byte, MD, REN, MOVE, DEL, RD and
+NET VIEW.

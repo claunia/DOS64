@@ -640,7 +640,7 @@ sample that links into a working program.
 - [x] SMB redirector: shares as drive letters with long names; reading and writing (D131)
 - [x] 8.3 aliases for network drives' long names when the server gives none, as Samba does not, for programs that
       only know short names
-- [ ] SMB1 client (optional, for old servers)
+- [x] SMB1 client (optional, for old servers)
 - [x] `NET` command: USE, LOGON, LOGOFF, TIME, START, STOP, CONFIG, HELP
 - [x] `NET VIEW` and `NET PASSWORD`, through DCE/RPC over SMB2 named pipes: SRVSVC's share listing, and SAMR's
       password change

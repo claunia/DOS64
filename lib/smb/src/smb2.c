@@ -23,11 +23,17 @@
  * Written from Microsoft's MS-SMB2. Dialects 2.0.2, 2.1, 3.0 and 3.0.2 are offered; messages are neither signed nor
  * encrypted, which servers that do not require them accept. One request is outstanding at a time, with one credit:
  * READ and WRITE move SMB_MAX_IO bytes at most. Interim STATUS_PENDING responses are waited past.
+ *
+ * The first message is SMB1's NEGOTIATE, offering SMB2's wildcard and SMB1's NT LM 0.12: a server that speaks SMB2
+ * answers with the wildcard, and SMB2's NEGOTIATE follows; one that speaks only SMB1 picks NT LM 0.12, and each
+ * function then hands the connection to smb1.c.
  */
 
 #include <base/string.h>
 #include <smb/ntlm.h>
 #include <smb/smb2.h>
+
+#include "smb1.h"
 
 #define HEADER  64
 #define NETBIOS 4
@@ -201,6 +207,11 @@ smb_status smb_negotiate(smb_client *c, const smb_transport *transport)
     c->connected = true;
     transport->random(transport->context, c->client_guid, sizeof(c->client_guid));
 
+    bool       smb2;
+    smb_status first = smb1_negotiate(c, &smb2);
+
+    if(first != SMB_STATUS_SUCCESS || !smb2) return first;
+
     static const uint16_t dialects[] = {0x0202, 0x0210, 0x0300, 0x0302};
     uint8_t              *b          = begin(c, NEGOTIATE, 0, 36 + sizeof(dialects));
 
@@ -237,6 +248,8 @@ smb_status smb_connect(smb_client *c, const smb_transport *transport, const char
     smb_status status = smb_negotiate(c, transport);
 
     if(status != SMB_STATUS_SUCCESS) return status;
+
+    if(c->smb1) return smb1_session_setup(c, user, domain, password, workstation);
 
     const uint8_t *r;
     uint8_t       *b;
@@ -302,6 +315,12 @@ smb_status smb_connect(smb_client *c, const smb_transport *transport, const char
 
 void smb_disconnect(smb_client *c)
 {
+    if(c->smb1)
+    {
+        smb1_disconnect(c);
+        return;
+    }
+
     if(!c->connected) return;
 
     uint8_t *b = begin(c, LOGOFF, 0, 4);
@@ -341,13 +360,19 @@ static smb_status tree_connect(smb_client *c, const char *unc, uint8_t wanted, u
 
 // Only disks for drives: not printers, nor named pipes.
 smb_status smb_tree_connect(smb_client *c, const char *unc, uint32_t *tree)
-{ return tree_connect(c, unc, SHARE_DISK, tree); }
+{ return c->smb1 ? smb1_tree_connect(c, unc, false, tree) : tree_connect(c, unc, SHARE_DISK, tree); }
 
 smb_status smb_tree_connect_ipc(smb_client *c, const char *unc, uint32_t *tree)
-{ return tree_connect(c, unc, SHARE_PIPE, tree); }
+{ return c->smb1 ? smb1_tree_connect(c, unc, true, tree) : tree_connect(c, unc, SHARE_PIPE, tree); }
 
 void smb_tree_disconnect(smb_client *c, uint32_t tree)
 {
+    if(c->smb1)
+    {
+        smb1_tree_disconnect(c, tree);
+        return;
+    }
+
     uint8_t *b = begin(c, TREE_DISCONNECT, tree, 4);
 
     put16(b, 4);
@@ -357,6 +382,8 @@ void smb_tree_disconnect(smb_client *c, uint32_t tree)
 smb_status smb_create(smb_client *c, uint32_t tree, const char *path, uint32_t access, uint32_t attributes,
                       uint32_t disposition, uint32_t options, smb_fid *fid, smb_file_info *info)
 {
+    if(c->smb1) return smb1_create(c, tree, path, access, attributes, disposition, options, fid, info);
+
     uint8_t name[SMB_PATH_MAX * 2];
     bool    ok;
     size_t  n = path16(path, name, sizeof(name), &ok);
@@ -410,6 +437,8 @@ static void put_fid(uint8_t *p, smb_fid fid)
 
 smb_status smb_close(smb_client *c, uint32_t tree, smb_fid fid)
 {
+    if(c->smb1) return smb1_close(c, tree, fid);
+
     uint8_t *b = begin(c, CLOSE, tree, 24);
 
     put16(b, 24);
@@ -420,6 +449,8 @@ smb_status smb_close(smb_client *c, uint32_t tree, smb_fid fid)
 smb_status smb_read(smb_client *c, uint32_t tree, smb_fid fid, uint64_t offset, void *buffer, size_t length,
                     size_t *done)
 {
+    if(c->smb1) return smb1_read(c, tree, fid, offset, buffer, length, done);
+
     *done = 0;
 
     if(length > SMB_MAX_IO) length = SMB_MAX_IO;
@@ -454,6 +485,8 @@ smb_status smb_read(smb_client *c, uint32_t tree, smb_fid fid, uint64_t offset, 
 smb_status smb_write(smb_client *c, uint32_t tree, smb_fid fid, uint64_t offset, const void *buffer, size_t length,
                      size_t *done)
 {
+    if(c->smb1) return smb1_write(c, tree, fid, offset, buffer, length, done);
+
     *done = 0;
 
     if(length > SMB_MAX_IO) length = SMB_MAX_IO;
@@ -479,6 +512,8 @@ smb_status smb_write(smb_client *c, uint32_t tree, smb_fid fid, uint64_t offset,
 
 smb_status smb_flush(smb_client *c, uint32_t tree, smb_fid fid)
 {
+    if(c->smb1) return smb1_flush(c, tree, fid);
+
     uint8_t *b = begin(c, FLUSH, tree, 24);
 
     put16(b, 24);
@@ -489,6 +524,8 @@ smb_status smb_flush(smb_client *c, uint32_t tree, smb_fid fid)
 smb_status smb_list(smb_client *c, uint32_t tree, smb_fid fid, const char *pattern, smb_entry_visitor visit,
                     void *context)
 {
+    if(c->smb1) return smb1_list(c, tree, fid, pattern, visit, context);
+
     uint8_t name[SMB_NAME_MAX * 2];
     size_t  n = smb_utf16(pattern, name, sizeof(name));
 
@@ -579,6 +616,8 @@ static const uint8_t *query_data(const smb_client *c) { return c->buffer + NETBI
 
 smb_status smb_query(smb_client *c, uint32_t tree, smb_fid fid, smb_file_info *info)
 {
+    if(c->smb1) return smb1_query(c, tree, fid, info);
+
     smb_status status = query(c, tree, fid, INFO_FILE, FILE_NETWORK_OPEN, 56);
 
     if(status != SMB_STATUS_SUCCESS) return status;
@@ -613,6 +652,8 @@ static smb_status set_info(smb_client *c, uint32_t tree, smb_fid fid, uint8_t cl
 smb_status smb_set_basic(smb_client *c, uint32_t tree, smb_fid fid, uint64_t created, uint64_t accessed,
                          uint64_t written, uint32_t attributes)
 {
+    if(c->smb1) return smb1_set_basic(c, tree, fid, created, accessed, written, attributes);
+
     uint8_t d[40] = {0};
 
     put64(d, created);
@@ -624,6 +665,8 @@ smb_status smb_set_basic(smb_client *c, uint32_t tree, smb_fid fid, uint64_t cre
 
 smb_status smb_set_size(smb_client *c, uint32_t tree, smb_fid fid, uint64_t size)
 {
+    if(c->smb1) return smb1_set_size(c, tree, fid, size);
+
     uint8_t d[8];
 
     put64(d, size);
@@ -632,6 +675,8 @@ smb_status smb_set_size(smb_client *c, uint32_t tree, smb_fid fid, uint64_t size
 
 smb_status smb_rename(smb_client *c, uint32_t tree, smb_fid fid, const char *path, bool replace)
 {
+    if(c->smb1) return smb1_rename(c, tree, fid, path, replace);
+
     uint8_t d[20 + SMB_PATH_MAX * 2] = {0};
     bool    ok;
     size_t  n = path16(path, d + 20, sizeof(d) - 20, &ok);
@@ -645,6 +690,8 @@ smb_status smb_rename(smb_client *c, uint32_t tree, smb_fid fid, const char *pat
 
 smb_status smb_set_delete(smb_client *c, uint32_t tree, smb_fid fid)
 {
+    if(c->smb1) return smb1_set_delete(c, tree, fid);
+
     const uint8_t d[1] = {1};
 
     return set_info(c, tree, fid, FILE_DISPOSITION, d, sizeof(d));
@@ -652,6 +699,8 @@ smb_status smb_set_delete(smb_client *c, uint32_t tree, smb_fid fid)
 
 smb_status smb_fs_query(smb_client *c, uint32_t tree, smb_fid fid, smb_fs_info *info)
 {
+    if(c->smb1) return smb1_fs_query(c, tree, info);
+
     base_memset(info, 0, sizeof(*info));
 
     smb_status status = query(c, tree, fid, INFO_FILESYSTEM, FS_FULL_SIZE, 32);
