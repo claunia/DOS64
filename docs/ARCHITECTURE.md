@@ -2307,3 +2307,35 @@ DOS64's are cooperative.
 CPack is built with libarchive and installed as `\DEV\BIN\CPACK.EXE`. Its archive generators (ZIP, TGZ, TXZ, TZST,
 7Z and the others libarchive writes) work. The generators that run another program (NSIS, WiX, Inno Setup, NuGet and
 IFW) find nothing to run, and RPM, which needs `rpmbuild`, is left out as on Windows.
+
+### D128: NIC drivers are loadable modules on a Linux-like interface over a small kernel ABI
+
+2026-12-18. Network card drivers are loadable `.SYS` files, loaded with `DEVICE=` or `DEVLOAD`, never part of
+`DOS64.SYS`. As D031 has it, they import only what `<dos64/driver.h>` declares. Its ABI 3 adds:
+- PCI functions: configuration space, BARs, enabling, and claiming a function so two drivers never drive it;
+- DMA memory: physically contiguous and below 4 GiB, and the physical address of any mapped memory;
+- interrupts through MSI-X or MSI on the vectors 0x70-0x7F, or else a handler polled every millisecond, as the
+  legacy INTx lines are not used;
+- deferred work and periodic timers, which run when the kernel waits or a system call returns;
+- network interfaces (`dos64_net_device`): the kernel names each card `ethN`, applies its NET.CFG link section, opens
+  it, copies the frames it receives to the stack, and queues up to 16 frames while the card has no room to send.
+
+The Linux-like interface the roadmap asks for is a library compiled into each driver (`drivers/net/linux`), not
+kernel code. It is DOS64's own implementation of the names Linux's network drivers use, written from their
+documentation: `net_device` and `net_device_ops`, `sk_buff`, NAPI, `pci_driver` with its ID tables and probing,
+`pci_iomap` and `ioread`/`iowrite`, `dma_alloc_coherent` and `dma_map_single`, `request_irq`, timers, work, and
+`module_pci_driver()`, which makes `DriverEntry`. The `<linux/...>` headers include it, so a driver ported from Linux
+changes little. Only drivers whose license fits GPL-3.0-or-later can be ported (GPL-2.0-or-later or dual-licensed);
+the others are written anew on the same interface from the cards' documentation. Keeping the kernel's ABI small and
+plain C lets it stay stable while the library follows Linux.
+
+DOS64 runs one thing at a time, so spin locks only turn interrupts off, and NAPI polls, timers and work run as
+deferred work, one at a time. Socket buffers are one physically contiguous piece each, so a streaming DMA mapping is
+the buffer's physical address. DOS64 is LLP64: `long` is 32 bits, where Linux's is 64, so ported code that keeps
+addresses or 64-bit masks in `long` must change; `BIT()` and `GENMASK()` are 64 bits wide.
+
+NET.CFG, in the root of the boot drive, keeps the network's configuration in Novell's form, parsed by `lib/net` and
+read when the first card is registered: Link Driver sections by the driver's name (`VIRTIO`, `E1000`, or `AUTO` for
+any), with `NODE ADDRESS` and `MTU`, and a Protocol TCPIP section with a fixed address or `DHCP`, the netmask, the
+router, up to three DNS servers, the domain and host names, and the link it binds to. Without the file every card is
+used, by DHCP.
