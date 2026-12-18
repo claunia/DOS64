@@ -18,12 +18,18 @@
  */
 /**
  * @file usbnet.c
- * @brief USBNET.SYS: USB network devices that speak RNDIS, QEMU's usb-net and Android's USB tethering among them.
+ * @brief USBNET.SYS: USB network devices of the CDC-ECM class or that speak RNDIS, QEMU's usb-net and Android's USB
+ * tethering among them.
  *
- * Written from Microsoft's Remote NDIS specification and the USB CDC specification, on DOS64's Linux driver interface
- * (D128) and the kernel's USB interface for drivers (D138): Linux's rndis_host is GPL-2.0-only, so it is not ported.
- * The driver registers with the USB core and stays loaded with no device there, taking each RNDIS device as it is
- * plugged in: its control interface, then its CDC data interface, whose bulk endpoints carry the frames. RNDIS's
+ * Written from the USB CDC ECM specification, Microsoft's Remote NDIS specification and the USB CDC specification, on
+ * DOS64's Linux driver interface (D128) and the kernel's USB interface for drivers (D138): Linux's rndis_host is
+ * GPL-2.0-only, so it is not ported. The driver registers with the USB core and stays loaded with no device there,
+ * taking each RNDIS device as it is plugged in: its control interface, then its CDC data interface, whose bulk
+ * endpoints carry the frames.
+ *
+ * CDC-ECM devices give their address as a string descriptor their Ethernet functional descriptor names; their data
+ * interface's endpoints are in its alternate setting 1, which is selected, and their frames are bare, one a
+ * transfer. The kernel chooses a device's configuration without RNDIS when it has one (D138). RNDIS's
  * messages go through the control interface's encapsulated commands and responses: INITIALIZE, a QUERY of the
  * address, and a SET of the packet filter, after which the device passes frames, each behind a 44-byte header.
  * The bulk IN endpoint is kept listening, and what it gives is copied into a ring in the interrupt and taken apart in
@@ -58,6 +64,12 @@
 #define OID_GEN_CURRENT_PACKET_FILTER 0x0001010E
 #define OID_802_3_PERMANENT_ADDRESS   0x01010101
 
+#define SET_ETHERNET_PACKET_FILTER 0x43
+#define ECM_PROMISCUOUS            0x01
+#define ECM_ALL_MULTICAST          0x02
+#define ECM_DIRECTED               0x04
+#define ECM_BROADCAST              0x08
+
 #define FILTER_DIRECTED      0x01
 #define FILTER_MULTICAST     0x02
 #define FILTER_ALL_MULTICAST 0x04
@@ -76,8 +88,10 @@ struct usbnet
     struct napi_struct napi;
     dos64_usb_device  *usb;
     char               name[24];
+    bool               ecm;  ///< CDC-ECM: bare frames; else RNDIS.
     u8                 control_interface;
-    u8                 in, out;  ///< The data interface's bulk endpoints.
+    u8                 mac_string;  ///< ECM: the string descriptor with the address.
+    u8                 in, out;     ///< The data interface's bulk endpoints.
     u16                out_max_packet;
     u32                request_id;
     bool               up;
@@ -207,6 +221,32 @@ static void received(void *context, const uint8_t *data, uint32_t length)
     napi_schedule(&u->napi);
 }
 
+/** Hands a frame to the stack. */
+static void deliver(struct usbnet *u, struct napi_struct *napi, const u8 *frame, u32 length)
+{
+    (void)napi;  // The interface's napi_gro_receive() hands frames on whatever the poll.
+
+    if(length < ETH_HLEN || length > ETH_FRAME_LEN)
+    {
+        u->netdev->stats.rx_errors++;
+        return;
+    }
+
+    struct sk_buff *skb = netdev_alloc_skb_ip_align(u->netdev, length);
+
+    if(!skb)
+    {
+        u->netdev->stats.rx_dropped++;
+        return;
+    }
+
+    skb_put_data(skb, frame, length);
+    skb->protocol = eth_type_trans(skb, u->netdev);
+    u->netdev->stats.rx_packets++;
+    u->netdev->stats.rx_bytes += length;
+    napi_gro_receive(napi, skb);
+}
+
 static int usbnet_poll(struct napi_struct *napi, int budget)
 {
     struct usbnet *u    = container_of(napi, struct usbnet, napi);
@@ -219,6 +259,14 @@ static int usbnet_poll(struct napi_struct *napi, int budget)
 
         rmb();
 
+        if(u->ecm)
+        {
+            deliver(u, napi, t, length);
+            u->rx_tail = (u->rx_tail + 1) % RX_SLOTS;
+            done++;
+            continue;
+        }
+
         // A transfer may hold several packet messages, one after the other.
         for(u32 at = 0; at + PACKET_HEADER <= length;)
         {
@@ -227,21 +275,8 @@ static int usbnet_poll(struct napi_struct *napi, int budget)
 
             if(size < PACKET_HEADER || at + size > length) break;
 
-            if(type == RNDIS_PACKET_MSG && 8 + offset + frame <= size && frame >= ETH_HLEN && frame <= ETH_FRAME_LEN)
-            {
-                struct sk_buff *skb = netdev_alloc_skb_ip_align(u->netdev, frame);
-
-                if(skb)
-                {
-                    skb_put_data(skb, t + at + 8 + offset, frame);
-                    skb->protocol = eth_type_trans(skb, u->netdev);
-                    u->netdev->stats.rx_packets++;
-                    u->netdev->stats.rx_bytes += frame;
-                    napi_gro_receive(napi, skb);
-                }
-                else
-                    u->netdev->stats.rx_dropped++;
-            }
+            if(type == RNDIS_PACKET_MSG && 8 + offset + frame <= size)
+                deliver(u, napi, t + at + 8 + offset, frame);
             else if(type == RNDIS_PACKET_MSG)
                 u->netdev->stats.rx_errors++;
 
@@ -268,14 +303,19 @@ static netdev_tx_t usbnet_xmit(struct sk_buff *skb, struct net_device *netdev)
         return NETDEV_TX_OK;
     }
 
-    unsigned length = PACKET_HEADER + skb->len;
+    unsigned header = u->ecm ? 0 : PACKET_HEADER;
+    unsigned length = header + skb->len;
 
-    memset(u->tx, 0, PACKET_HEADER);
-    put32(u->tx, RNDIS_PACKET_MSG);
-    put32(u->tx + 4, length);
-    put32(u->tx + 8, PACKET_HEADER - 8);
-    put32(u->tx + 12, skb->len);
-    memcpy(u->tx + PACKET_HEADER, skb->data, skb->len);
+    if(!u->ecm)
+    {
+        memset(u->tx, 0, PACKET_HEADER);
+        put32(u->tx, RNDIS_PACKET_MSG);
+        put32(u->tx + 4, length);
+        put32(u->tx + 8, PACKET_HEADER - 8);
+        put32(u->tx + 12, skb->len);
+    }
+
+    memcpy(u->tx + header, skb->data, skb->len);
     dev_consume_skb_any(skb);
 
     // A transfer of whole packets would need a short one after it: a byte more, beyond the message, ends it.
@@ -288,17 +328,33 @@ static netdev_tx_t usbnet_xmit(struct sk_buff *skb, struct net_device *netdev)
     else
     {
         netdev->stats.tx_packets++;
-        netdev->stats.tx_bytes += length - PACKET_HEADER;
+        netdev->stats.tx_bytes += length - header;
     }
 
     return NETDEV_TX_OK;
+}
+
+static int ecm_set_filter(struct usbnet *u)
+{
+    u16 filter =
+        ECM_DIRECTED | ECM_BROADCAST | ECM_ALL_MULTICAST | (u->netdev->flags & IFF_PROMISC ? ECM_PROMISCUOUS : 0);
+
+    return dos64k_usb_control(u->usb, REQUEST_OUT_INTERFACE, SET_ETHERNET_PACKET_FILTER, filter, u->control_interface,
+                              NULL, 0) < 0
+               ? -EIO
+               : 0;
 }
 
 static void usbnet_set_rx_mode(struct net_device *netdev)
 {
     struct usbnet *u = netdev_priv(netdev);
 
-    if(u->up) rndis_set32(u, OID_GEN_CURRENT_PACKET_FILTER, packet_filter(u));
+    if(!u->up) return;
+
+    if(u->ecm)
+        ecm_set_filter(u);
+    else
+        rndis_set32(u, OID_GEN_CURRENT_PACKET_FILTER, packet_filter(u));
 }
 
 static int usbnet_open(struct net_device *netdev)
@@ -334,6 +390,9 @@ static struct usbnet *find(dos64_usb_device *usb)
     return NULL;
 }
 
+static bool is_ecm(const dos64_usb_interface *i)
+{ return i->interface_class == 0x02 && i->subclass == 0x06 && i->protocol == 0x00; }
+
 static bool is_rndis(const dos64_usb_interface *i)
 {
     return (i->interface_class == 0x02 && i->subclass == 0x02 && i->protocol == 0xFF) ||
@@ -341,19 +400,96 @@ static bool is_rndis(const dos64_usb_interface *i)
            (i->interface_class == 0xEF && i->subclass == 0x04 && i->protocol == 0x01);
 }
 
-/** Brings the device up once its data interface is there: RNDIS, the address, the filter, and the listening. */
+/**
+ * The bulk endpoints of interface @p number's alternate setting @p alternate, from the configuration descriptor; the
+ * Ethernet functional descriptor's address string goes to @p mac_string when it is there.
+ */
+static void parse_config(const dos64_usb_interface *i, u8 number, u8 alternate, dos64_usb_endpoint *in,
+                         dos64_usb_endpoint *out, u8 *mac_string)
+{
+    int interface = -1, setting = -1;
+
+    for(unsigned at = 0; at + 2 <= i->config_length && i->config[at] >= 2;)
+    {
+        const u8 *d = i->config + at;
+
+        if(at + d[0] > i->config_length) break;
+
+        if(d[1] == 4 && d[0] >= 9)
+        {
+            interface = d[2];
+            setting   = d[3];
+        }
+        else if(d[1] == 5 && d[0] >= 7 && interface == number && setting == alternate && (d[3] & 3) == 2)
+        {
+            dos64_usb_endpoint e = {d[2], 2, (u16)(d[4] | d[5] << 8), d[6]};
+
+            if(d[2] & 0x80)
+                *in = e;
+            else
+                *out = e;
+        }
+        else if(d[1] == 0x24 && d[0] >= 13 && d[2] == 0x0F && interface == number && mac_string)
+            *mac_string = d[3];
+
+        at += d[0];
+    }
+}
+
+/** Reads the address a CDC-ECM device gives as a string of twelve hexadecimal digits. */
+static bool ecm_mac(struct usbnet *u, u8 *mac)
+{
+    u8 string[64];
+
+    if(!u->mac_string) return false;
+
+    int got = dos64k_usb_control(u->usb, 0x80, 0x06, (u16)(3 << 8 | u->mac_string), 0x0409, string, sizeof(string));
+
+    if(got < 2 + 24) return false;
+
+    for(int i = 0; i < 12; i++)
+    {
+        u8 c = string[2 + 2 * i], v;
+
+        if(c >= '0' && c <= '9')
+            v = (u8)(c - '0');
+        else if((c | 0x20) >= 'a' && (c | 0x20) <= 'f')
+            v = (u8)((c | 0x20) - 'a' + 10);
+        else
+            return false;
+
+        mac[i / 2] = (u8)(i & 1 ? mac[i / 2] | v : v << 4);
+    }
+
+    return true;
+}
+
+/** Brings the device up once its data interface is there: the address, the filter, and the listening. */
 static bool start(struct usbnet *u, const dos64_usb_interface *data)
 {
+    dos64_usb_endpoint        bulk_in = {0}, bulk_out = {0};
     const dos64_usb_endpoint *in = NULL, *out = NULL;
 
-    for(unsigned e = 0; e < data->endpoint_count; e++)
-        if(data->endpoints[e].type == 2)
+    if(u->ecm)
+    {
+        // The endpoints are in the data interface's alternate setting 1, which is selected.
+        parse_config(data, data->number, 1, &bulk_in, &bulk_out, NULL);
+
+        if(bulk_in.address && bulk_out.address && dos64k_usb_control(u->usb, 0x01, 0x0B, 1, data->number, NULL, 0) >= 0)
         {
-            if(data->endpoints[e].address & 0x80)
-                in = &data->endpoints[e];
-            else
-                out = &data->endpoints[e];
+            in  = &bulk_in;
+            out = &bulk_out;
         }
+    }
+    else
+        for(unsigned e = 0; e < data->endpoint_count; e++)
+            if(data->endpoints[e].type == 2)
+            {
+                if(data->endpoints[e].address & 0x80)
+                    in = &data->endpoints[e];
+                else
+                    out = &data->endpoints[e];
+            }
 
     if(!in || !out || !dos64k_usb_configure_endpoint(u->usb, in) || !dos64k_usb_configure_endpoint(u->usb, out))
     {
@@ -366,23 +502,27 @@ static bool start(struct usbnet *u, const dos64_usb_interface *data)
     u->out_max_packet = out->max_packet;
 
     const u8 *info;
-    u8        mac[ETH_ALEN];
+    u8        mac[ETH_ALEN] = {0};
     int       length;
 
-    if(rndis_initialize(u) || (length = rndis_query(u, OID_802_3_PERMANENT_ADDRESS, &info)) != ETH_ALEN)
+    if(u->ecm)
+    {
+        if(!ecm_mac(u, mac)) dev_warn(&u->dev, "no address string: a random address is used");
+    }
+    else if(rndis_initialize(u) || (length = rndis_query(u, OID_802_3_PERMANENT_ADDRESS, &info)) != ETH_ALEN)
     {
         dev_err(&u->dev, "the device does not answer RNDIS");
         return false;
     }
-
-    memcpy(mac, info, ETH_ALEN);
+    else
+        memcpy(mac, info, ETH_ALEN);
 
     if(is_valid_ether_addr(mac))
         eth_hw_addr_set(u->netdev, mac);
     else
         eth_hw_addr_random(u->netdev);
 
-    if(rndis_set32(u, OID_GEN_CURRENT_PACKET_FILTER, packet_filter(u)))
+    if(u->ecm ? ecm_set_filter(u) : rndis_set32(u, OID_GEN_CURRENT_PACKET_FILTER, packet_filter(u)))
     {
         dev_err(&u->dev, "the device takes no packet filter");
         return false;
@@ -411,7 +551,7 @@ static bool start(struct usbnet *u, const dos64_usb_interface *data)
     // The link, as the device knows it; up when it does not say.
     u32 connected = 0;
 
-    if(rndis_query(u, OID_GEN_MEDIA_CONNECT_STATUS, &info) == 4) connected = get32(info);
+    if(!u->ecm && rndis_query(u, OID_GEN_MEDIA_CONNECT_STATUS, &info) == 4) connected = get32(info);
 
     if(connected == 0)
         netif_carrier_on(u->netdev);
@@ -463,7 +603,7 @@ static bool usbnet_probe(void *context, dos64_usb_device *usb, const dos64_usb_i
         return true;
     }
 
-    if(!is_rndis(interface)) return false;
+    if(!is_rndis(interface) && !is_ecm(interface)) return false;
 
     int slot = -1;
 
@@ -480,12 +620,21 @@ static bool usbnet_probe(void *context, dos64_usb_device *usb, const dos64_usb_i
     u->netdev            = netdev;
     u->usb               = usb;
     u->control_interface = interface->number;
+    u->ecm               = is_ecm(interface);
+
+    if(u->ecm)
+    {
+        dos64_usb_endpoint unused_in = {0}, unused_out = {0};
+
+        parse_config(interface, interface->number, 0, &unused_in, &unused_out, &u->mac_string);
+    }
+
     strscpy(u->name, interface->name, sizeof(u->name));
     u->dev.name = u->name;
     u->dev.usb  = u->name;
     SET_NETDEV_DEV(netdev, &u->dev);
     netdev->netdev_ops = &usbnet_ops;
-    netdev->dos64_card = "USB RNDIS network device";
+    netdev->dos64_card = u->ecm ? "USB CDC-ECM network device" : "USB RNDIS network device";
     netif_napi_add(netdev, &u->napi, usbnet_poll);
     netif_carrier_off(netdev);
     devices[slot] = u;
@@ -532,7 +681,7 @@ int DriverEntry(const dos64_driver_info *info)
 
     if(r < 0) return r;
 
-    if(!dos64_quiet) dos64k_print("USBNET.SYS: waiting for USB RNDIS network devices");
+    if(!dos64_quiet) dos64k_print("USBNET.SYS: waiting for USB CDC-ECM and RNDIS network devices");
 
     return 0;
 }

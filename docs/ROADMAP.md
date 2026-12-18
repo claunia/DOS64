@@ -587,7 +587,8 @@ sample that links into a working program.
       test DHCP and PING once QEMU or LEMU is fixed
 - [x] USB network devices, `USBNET.SYS`: RNDIS, QEMU's `usb-net`, on a new USB interface for loadable drivers
       (D138); it stays loaded with no device and takes devices as they are plugged in
-- [ ] CDC-ECM and CDC-NCM USB network devices in `USBNET.SYS`, which need an interface's alternate setting chosen
+- [x] CDC-ECM USB network devices in `USBNET.SYS`, the data interface's alternate setting chosen by the driver
+- [ ] CDC-NCM USB network devices in `USBNET.SYS`: NCM's transfer blocks (NTH16 and NDP16) around the frames
 - [x] LEMU's e1000 82543GC (`e1000-82543gc`), which E1000.SYS already takes (LEMU, unlike QEMU, has these cards)
 - [x] VIA Rhine driver, `RHINE.SYS`: LEMU's `via-rhine` (the VT6102 Rhine-II), and the Rhine and Rhine-III
 - [x] 3Com EtherLink XL driver, `3C905.SYS`: LEMU's `3c905c` (the 3C905C/3C920)
