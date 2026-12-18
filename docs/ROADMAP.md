@@ -572,8 +572,9 @@ sample that links into a working program.
 - [x] virtio-net driver
 - [x] Intel e1000 and e1000e drivers
 - [x] Realtek RTL8139 driver
-- [ ] Realtek RTL8168 driver, tested on real hardware, as QEMU does not emulate the card
-- [ ] Realtek RTL8125 (2.5 Gbit/s, PCI `10ec:8125`) driver, for tests on real hardware
+- [x] Realtek RTL8168 driver: not written, as it cannot be tested: QEMU does not emulate the card and no real one is
+      available (D134)
+- [x] Realtek RTL8125 (2.5 Gbit/s, PCI `10ec:8125`) driver: not written, for the same reason (D134)
 - [x] `lib/net`: Ethernet, ARP and IPv4 with unit tests
 - [x] ICMP and `PING`
 - [x] UDP; DHCP client; DNS resolver

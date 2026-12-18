@@ -465,7 +465,7 @@ included, with C11's threads (D113) and DOS64's extensions in `<dos64/stdio.h>` 
 Networking is built in layers, all loaded as drivers or TSRs from `CONFIG.SYS` or `AUTOEXEC.BAT`. It polls from the
 timer and idle hooks, because there are no threads.
 
-1. **NIC drivers:** virtio-net, Intel e1000 and e1000e, Realtek RTL8139 and RTL8168.
+1. **NIC drivers:** virtio-net, Intel e1000 and e1000e, and Realtek RTL8139 (D134).
 2. **TCP/IP stack:** DOS64's own stack in `net/`. Its protocol logic lives in `lib/net` and is unit tested on the host.
    - It covers Ethernet, ARP, IPv4, ICMP, UDP, TCP, DHCP and DNS, then IPv6.
    - Programs reach it through the socket syscalls in group `0x0C`, from `0x0C40` (D066).
@@ -2456,3 +2456,11 @@ they need no card's driver, as DOSBox gives IPX:
 DOSBox's NE2000 is built too, off by default as in DOSBox, for programs that bring their own card's driver. Its
 frames go through a packet channel in place of slirp (patch 0024), and it takes the channel's address whatever its
 `macaddr` setting says, since DOS64 gives frames the channel's address.
+
+### D134: No RTL8168 or RTL8125 driver until one can be tested
+
+2026-12-18. No emulator DOS64 is tested on (QEMU, VirtualBox, Bochs) has a Realtek RTL8168, RTL8169 or RTL8125, and
+no real card is available. Their many chip revisions differ in PHY setup, power management and descriptors, and
+several need Realtek's binary microcode, so a driver that was never run would most likely not work. The roadmap's two
+tasks are closed without a driver. A port of Linux's `r8169`, through the Linux glue (D128), is the way to add one
+once a card can be tested, directly or passed to QEMU with VFIO.
