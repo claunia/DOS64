@@ -21,7 +21,8 @@
 # again only when the release, known by its UPSTREAM.md or its submodule's commit, or the patches change.
 #
 #   SOURCE: the release in third_party; DIRECTORIES: its directories and files to copy; PATCHES: DOS64's patches;
-#   DESTINATION: the directory of the copy
+#   DESTINATION: the directory of the copy; SUBDIRECTORY_PATCHES, optional: pairs of a subdirectory of the copy and a
+#   directory of patches applied in it, after PATCHES, for a library the release bundles that has patches of its own
 
 find_program(PATCH_PROGRAM patch REQUIRED)
 
@@ -40,6 +41,24 @@ foreach(patch IN LISTS patches)
     file(SHA256 "${patch}" hash)
     string(APPEND state "\n${hash}")
 endforeach()
+
+set(subdirectory_patches ${SUBDIRECTORY_PATCHES})
+set(subdirectory_lists "")
+
+while(subdirectory_patches)
+    list(POP_FRONT subdirectory_patches subdirectory directory)
+    file(GLOB more "${directory}/*.patch")
+    list(SORT more)
+    string(APPEND state "\n${subdirectory}")
+
+    foreach(patch IN LISTS more)
+        file(SHA256 "${patch}" hash)
+        string(APPEND state "\n${hash}")
+    endforeach()
+
+    list(JOIN more "|" more)
+    list(APPEND subdirectory_lists "${subdirectory}|${more}")
+endwhile()
 
 set(stamp "${DESTINATION}/.dos64-prepared")
 set(have "")
@@ -61,6 +80,20 @@ if(NOT have STREQUAL state)
         if(NOT result EQUAL 0)
             message(FATAL_ERROR "${patch} does not apply to ${SOURCE}")
         endif()
+    endforeach()
+
+    foreach(entry IN LISTS subdirectory_lists)
+        string(REPLACE "|" ";" entry "${entry}")
+        list(POP_FRONT entry subdirectory)
+
+        foreach(patch IN LISTS entry)
+            execute_process(COMMAND "${PATCH_PROGRAM}" -s -p1 -d "${DESTINATION}/${subdirectory}" -i "${patch}"
+                            RESULT_VARIABLE result)
+
+            if(NOT result EQUAL 0)
+                message(FATAL_ERROR "${patch} does not apply to ${SOURCE}/${subdirectory}")
+            endif()
+        endforeach()
     endforeach()
 
     file(WRITE "${stamp}" "${state}")
