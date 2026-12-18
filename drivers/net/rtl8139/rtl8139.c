@@ -376,10 +376,30 @@ static void free_buffers(struct rtl8139 *t)
         if(t->tx[i]) dma_free_coherent(dev, TX_BUF, t->tx[i], t->tx_dma[i]);
 }
 
+/// The cards' names, for the announcement (D135).
+static const char *const card_names[] = {
+    "Realtek RTL8139",
+    "Realtek RTL8139B (CardBus)",
+    "Accton SMC1211TX",
+    "Delta Electronics",
+    "Addtron",
+    "D-Link DFE-538TX",
+    "D-Link DFE-690TXD",
+    "AboCom FE2000VX",
+    "Allied Telesyn 8139",
+    "Planex FNW-3603-TX",
+    "Planex FNW-3800-TX",
+    "Sega Dreamcast broadband adapter",
+    "Edimax EP-4103DL CardBus",
+    "SpeedStream 1012",
+    "LevelOne FPC-0106TX",
+    "Northern Telecom",
+    "Peppercon AG ROL-F",
+    "Compaq HNE-300",
+};
+
 static int rtl8139_probe(struct pci_dev *pdev, const struct pci_device_id *id)
 {
-    (void)id;
-
     struct net_device *netdev = alloc_etherdev(sizeof(struct rtl8139));
 
     if(!netdev) return -ENOMEM;
@@ -435,6 +455,8 @@ static int rtl8139_probe(struct pci_dev *pdev, const struct pci_device_id *id)
     netif_napi_add(netdev, &t->napi, rtl8139_poll);
     netif_carrier_off(netdev);
 
+    netdev->dos64_card = card_names[id->driver_data];
+
     if((r = register_netdev(netdev)) < 0)
     {
         free_irq(pdev->irq, t);
@@ -462,25 +484,25 @@ static void rtl8139_remove(struct pci_dev *pdev)
 }
 
 static const struct pci_device_id rtl8139_ids[] = {
-    {PCI_DEVICE(0x10EC, 0x8139)},  // Realtek RTL8139, and QEMU's rtl8139
-    {PCI_DEVICE(0x10EC, 0x8138)},  // Realtek RTL8139B (CardBus)
-    {PCI_DEVICE(0x1113, 0x1211)},  // Accton SMC1211TX
-    {PCI_DEVICE(0x1500, 0x1360)},  // Delta Electronics
-    {PCI_DEVICE(0x4033, 0x1360)},  // Addtron
-    {PCI_DEVICE(0x1186, 0x1300)},  // D-Link DFE-538TX
-    {PCI_DEVICE(0x1186, 0x1340)},  // D-Link DFE-690TXD
-    {PCI_DEVICE(0x13D1, 0xAB06)},  // AboCom FE2000VX
-    {PCI_DEVICE(0x1259, 0xA117)},  // Allied Telesyn 8139
-    {PCI_DEVICE(0x1259, 0xA11E)},
-    {PCI_DEVICE(0x14EA, 0xAB06)},  // Planex FNW-3603-TX
-    {PCI_DEVICE(0x14EA, 0xAB07)},  // Planex FNW-3800-TX
-    {PCI_DEVICE(0x11DB, 0x1234)},  // Sega Dreamcast broadband adapter
-    {PCI_DEVICE(0x1432, 0x9130)},  // Edimax EP-4103DL CardBus
-    {PCI_DEVICE(0x02AC, 0x1012)},  // SpeedStream 1012
-    {PCI_DEVICE(0x018A, 0x0106)},  // LevelOne FPC-0106TX
-    {PCI_DEVICE(0x126C, 0x1211)},  // Northern Telecom
-    {PCI_DEVICE(0x1743, 0x8139)},  // Peppercon AG ROL-F
-    {PCI_DEVICE(0x021B, 0x8139)},  // Compaq HNE-300
+    {PCI_DEVICE(0x10EC, 0x8139), .driver_data = 0}, // Realtek RTL8139, and QEMU's rtl8139
+    {PCI_DEVICE(0x10EC, 0x8138), .driver_data = 1}, // Realtek RTL8139B (CardBus)
+    {PCI_DEVICE(0x1113, 0x1211), .driver_data = 2}, // Accton SMC1211TX
+    {PCI_DEVICE(0x1500, 0x1360), .driver_data = 3}, // Delta Electronics
+    {PCI_DEVICE(0x4033, 0x1360), .driver_data = 4}, // Addtron
+    {PCI_DEVICE(0x1186, 0x1300), .driver_data = 5}, // D-Link DFE-538TX
+    {PCI_DEVICE(0x1186, 0x1340), .driver_data = 6}, // D-Link DFE-690TXD
+    {PCI_DEVICE(0x13D1, 0xAB06), .driver_data = 7}, // AboCom FE2000VX
+    {PCI_DEVICE(0x1259, 0xA117), .driver_data = 8}, // Allied Telesyn 8139
+    {PCI_DEVICE(0x1259, 0xA11E), .driver_data = 8},
+    {PCI_DEVICE(0x14EA, 0xAB06), .driver_data = 9}, // Planex FNW-3603-TX
+    {PCI_DEVICE(0x14EA, 0xAB07), .driver_data = 10}, // Planex FNW-3800-TX
+    {PCI_DEVICE(0x11DB, 0x1234), .driver_data = 11}, // Sega Dreamcast broadband adapter
+    {PCI_DEVICE(0x1432, 0x9130), .driver_data = 12}, // Edimax EP-4103DL CardBus
+    {PCI_DEVICE(0x02AC, 0x1012), .driver_data = 13}, // SpeedStream 1012
+    {PCI_DEVICE(0x018A, 0x0106), .driver_data = 14}, // LevelOne FPC-0106TX
+    {PCI_DEVICE(0x126C, 0x1211), .driver_data = 15}, // Northern Telecom
+    {PCI_DEVICE(0x1743, 0x8139), .driver_data = 16}, // Peppercon AG ROL-F
+    {PCI_DEVICE(0x021B, 0x8139), .driver_data = 17}, // Compaq HNE-300
     {0},
 };
 

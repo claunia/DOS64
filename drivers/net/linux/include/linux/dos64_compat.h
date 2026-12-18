@@ -370,10 +370,16 @@ typedef struct
 
 /// Devices.
 
+struct pci_dev;
+
 struct device
 {
-    const char *name;
-    void       *driver_data;
+    const char     *name;
+    void           *driver_data;
+    struct pci_dev *pci;       ///< DOS64's: the PCI function it is, or NULL.
+    u16             isa_port;  ///< DOS64's: an ISA card's first port, and how many it has, for the announcement.
+    u16             isa_ports;
+    s8              isa_irq;  ///< DOS64's: its IRQ, or -1 when it is polled.
 };
 
 static inline const char *dev_name(const struct device *device) { return device ? device->name : DRV_NAME; }
@@ -486,6 +492,7 @@ struct pci_dev
     u32                         index;         ///< The kernel's index of the function.
     bool                        msix_enabled;  ///< request_irq() got MSI-X,
     bool                        msi_enabled;   ///< or MSI; neither when it polls.
+    u8                          bars_used;     ///< DOS64's: the BARs the driver mapped, for the announcement.
     char                        name[16];
     const struct pci_device_id *id;
     struct pci_driver          *driver;
@@ -929,7 +936,8 @@ struct net_device
     struct net_device_stats      stats;
     struct device                dev;
     struct device               *parent;
-    dos64_net_device             dos64;  ///< What the kernel knows of it.
+    dos64_net_device             dos64;       ///< What the kernel knows of it.
+    const char                  *dos64_card;  ///< DOS64's: the card's name, for the announcement.
     bool                         registered, running, queue_stopped, carrier;
     void                        *priv;
 };
@@ -1028,6 +1036,12 @@ static inline bool napi_complete(struct napi_struct *napi) { return napi_complet
 
 /// The module: DriverEntry, for one PCI driver.
 
+/// True when the command line has /Q: the driver does not announce its cards on the console (D135).
+extern bool dos64_quiet;
+
+/** Reads the switches every driver takes from its command line: /Q. */
+void dos64_parse_arguments(const char *arguments);
+
 /**
  * Defines DriverEntry for @p driver: it registers the driver, and refuses to stay when no card is found, as Linux's
  * module_pci_driver() registers a driver at load.
@@ -1041,6 +1055,7 @@ static inline bool napi_complete(struct napi_struct *napi) { return napi_complet
     int        DriverEntry(const dos64_driver_info *info)              \
     {                                                                  \
         if(info->abi < DOS64_DRIVER_ABI) return -DOS64_E_BAD_FORMAT;   \
+        dos64_parse_arguments(info->arguments);                        \
         int cards = pci_register_driver(&(driver));                    \
         if(cards <= 0) dos64k_log("%s: no card found", (driver).name); \
         return cards > 0 ? 0 : -DOS64_E_FILE_NOT_FOUND;                \

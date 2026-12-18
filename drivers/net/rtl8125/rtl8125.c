@@ -1527,7 +1527,8 @@ static bool identify(struct rtl8125 *t)
     }
 }
 
-static const char *const type_names[] = {"8125A", "8125B", "8125BP", "8125D", "8125D"};
+static const char *const type_names[] = {"Realtek RTL8125A", "Realtek RTL8125B", "Realtek RTL8125BP",
+                                         "Realtek RTL8125D", "Realtek RTL8125D"};
 
 /// linux-firmware's file for each chip.
 static const char *const firmware_names[] = {"rtl_nic/rtl8125a-3.fw", "rtl_nic/rtl8125b-2.fw", "rtl_nic/rtl8125bp-2.fw",
@@ -1623,13 +1624,15 @@ static int rtl8125_probe(struct pci_dev *pdev, const struct pci_device_id *id)
     timer_setup(&t->timer, rtl8125_tick, 0);
     netif_carrier_off(netdev);
 
+    netdev->dos64_card = type_names[t->type];
+
     if((r = register_netdev(netdev)) < 0)
     {
         free_irq(pdev->irq, t);
         goto fail;
     }
 
-    dev_info(&pdev->dev, "Realtek RTL%s card %s", type_names[t->type], netdev->name);
+    dev_info(&pdev->dev, "%s card %s", type_names[t->type], netdev->name);
     return 0;
 
 fail:

@@ -531,6 +531,8 @@ static int virtnet_probe(struct pci_dev *pdev, const struct pci_device_id *id)
     netif_napi_add(netdev, &vi->napi, virtnet_poll);
     netif_carrier_off(netdev);
 
+    netdev->dos64_card = "virtio network card";
+
     if((r = register_netdev(netdev)) < 0) goto failed_reset;
 
     dev_info(&pdev->dev, "virtio network card %s, queues of %u and %u", netdev->name, vi->rx.size, vi->tx.size);

@@ -220,6 +220,7 @@ int pci_register_driver(struct pci_driver *driver)
         *n   = '\0';
 
         pdev->dev.name = pdev->name;
+        pdev->dev.pci  = pdev;
 
         probing = pdev;
 
@@ -266,7 +267,10 @@ resource_size_t pci_resource_start(struct pci_dev *pdev, int bar)
     uint64_t address, size;
     bool     io;
 
-    return dos64k_pci_bar(pdev->index, (uint32_t)bar, &address, &size, &io) ? address : 0;
+    if(!dos64k_pci_bar(pdev->index, (uint32_t)bar, &address, &size, &io)) return 0;
+
+    pdev->bars_used |= (u8)(1u << bar);
+    return address;
 }
 
 resource_size_t pci_resource_len(struct pci_dev *pdev, int bar)
@@ -293,6 +297,8 @@ void __iomem *pci_iomap_range(struct pci_dev *pdev, int bar, unsigned long offse
     bool     io;
 
     if(!dos64k_pci_bar(pdev->index, (uint32_t)bar, &address, &size, &io) || offset >= size) return NULL;
+
+    pdev->bars_used |= (u8)(1u << bar);
 
     size -= offset;
 
@@ -679,6 +685,71 @@ static int dos64_transmit(void *context, const void *frame, size_t length)
     return 0;
 }
 
+/// The announcement.
+
+bool dos64_quiet;
+
+void dos64_parse_arguments(const char *arguments)
+{
+    for(const char *s = arguments ? arguments : ""; *s; s++)
+        if((*s == '/' || *s == '-') && (s[1] | 0x20) == 'q' && (s[2] == 0 || s[2] == ' ' || s[2] == '/'))
+            dos64_quiet = true;
+}
+
+/** Says on the console which card a new interface is, and what ports, memory and interrupt it uses (D135). */
+static void announce(struct net_device *device)
+{
+    if(dos64_quiet) return;
+
+    const u8 *a = device->dev_addr;
+
+    dos64k_print("%s.SYS: %s, %s, address %02x:%02x:%02x:%02x:%02x:%02x", dos64_link_name, device->name,
+                 device->dos64_card ? device->dos64_card : "network card", a[0], a[1], a[2], a[3], a[4], a[5]);
+
+    char            text[160];
+    size_t          length = 0;
+    struct device  *parent = device->parent;
+    struct pci_dev *pdev   = parent ? parent->pci : NULL;
+
+#define APPEND(...) \
+    length += (size_t)dos64k_format(text + length, length < sizeof(text) ? sizeof(text) - length : 0, __VA_ARGS__)
+
+    if(pdev)
+    {
+        APPEND("    PCI %s", pdev->name + 5);  // Without the segment.
+
+        for(int bar = 0; bar < 6; bar++)
+        {
+            uint64_t address, size;
+            bool     io;
+
+            if(!(pdev->bars_used & (1u << bar)) || !dos64k_pci_bar(pdev->index, (uint32_t)bar, &address, &size, &io))
+                continue;
+
+            if(io)
+                APPEND(", ports %04llXh-%04llXh", (unsigned long long)address,
+                       (unsigned long long)(address + size - 1));
+            else
+                APPEND(", memory %llXh-%llXh", (unsigned long long)address, (unsigned long long)(address + size - 1));
+        }
+
+        APPEND(", %s", pdev->msix_enabled ? "MSI-X" : pdev->msi_enabled ? "MSI" : "polled");
+    }
+    else if(parent && parent->isa_ports)
+    {
+        APPEND("    ISA, ports %03Xh-%03Xh", parent->isa_port, parent->isa_port + parent->isa_ports - 1);
+
+        if(parent->isa_irq >= 0)
+            APPEND(", IRQ %d", parent->isa_irq);
+        else
+            APPEND(", polled");
+    }
+
+#undef APPEND
+
+    if(length) dos64k_print("%s", text);
+}
+
 int register_netdev(struct net_device *device)
 {
     device->dos64.driver          = dos64_link_name;
@@ -696,6 +767,7 @@ int register_netdev(struct net_device *device)
     if(r < 0) return -EIO;
 
     device->registered = true;
+    announce(device);
 
     // The link may have come up while the card opened, before the kernel knew of it.
     if(device->carrier) dos64k_net_carrier(&device->dos64, true);

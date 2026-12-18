@@ -464,10 +464,17 @@ static void reset(struct e1000 *e)
     wr(e, REG_CTRL, (rd(e, REG_CTRL) | CTRL_SLU | CTRL_ASDE));
 }
 
+/// The cards' names, for the announcement (D135).
+static const char *const card_names[] = {
+    "Intel 82571EB", "Intel 82572EI",     "Intel 82573V",  "Intel 82573E",  "Intel 82573L",
+    "Intel 82574L",  "Intel 82574LA",     "Intel 82583V",  "Intel 82542",   "Intel 82543GC",
+    "Intel 82544EI", "Intel 82544GC",     "Intel 82540EM", "Intel 82545EM", "Intel 82546EB",
+    "Intel 82541EI", "Intel 82540EM LOM", "Intel 82540EP", "Intel 82547EI", "Intel 82545GM",
+    "Intel 82547GI", "Intel 82541GI",     "Intel 82541ER", "Intel 82546GB", "Intel 82541PI",
+};
+
 static int e1000_probe(struct pci_dev *pdev, const struct pci_device_id *id)
 {
-    (void)id;
-
     struct net_device *netdev = alloc_etherdev(sizeof(struct e1000));
 
     if(!netdev) return -ENOMEM;
@@ -526,6 +533,8 @@ static int e1000_probe(struct pci_dev *pdev, const struct pci_device_id *id)
     netif_napi_add(netdev, &e->napi, e1000_poll);
     netif_carrier_off(netdev);
 
+    netdev->dos64_card = card_names[id->driver_data];
+
     if((r = register_netdev(netdev)) < 0)
     {
         free_irq(pdev->irq, e);
@@ -556,55 +565,55 @@ static void e1000_remove(struct pci_dev *pdev)
 
 static const struct pci_device_id e1000_ids[] = {
 #ifdef E1000E
-    {PCI_VDEVICE(INTEL, 0x105E)},  // 82571EB
-    {PCI_VDEVICE(INTEL, 0x105F)},
-    {PCI_VDEVICE(INTEL, 0x1060)},
-    {PCI_VDEVICE(INTEL, 0x107D)},  // 82572EI
-    {PCI_VDEVICE(INTEL, 0x107E)},
-    {PCI_VDEVICE(INTEL, 0x107F)},
-    {PCI_VDEVICE(INTEL, 0x108B)},  // 82573V
-    {PCI_VDEVICE(INTEL, 0x108C)},  // 82573E
-    {PCI_VDEVICE(INTEL, 0x109A)},  // 82573L
-    {PCI_VDEVICE(INTEL, 0x10B9)},  // 82572EI
-    {PCI_VDEVICE(INTEL, 0x10D3)},  // 82574L
-    {PCI_VDEVICE(INTEL, 0x10F6)},  // 82574LA
-    {PCI_VDEVICE(INTEL, 0x150C)},  // 82583V
+    {PCI_VDEVICE(INTEL, 0x105E), .driver_data = 0}, // 82571EB
+    {PCI_VDEVICE(INTEL, 0x105F), .driver_data = 0},
+    {PCI_VDEVICE(INTEL, 0x1060), .driver_data = 0},
+    {PCI_VDEVICE(INTEL, 0x107D), .driver_data = 1}, // 82572EI
+    {PCI_VDEVICE(INTEL, 0x107E), .driver_data = 1},
+    {PCI_VDEVICE(INTEL, 0x107F), .driver_data = 1},
+    {PCI_VDEVICE(INTEL, 0x108B), .driver_data = 2}, // 82573V
+    {PCI_VDEVICE(INTEL, 0x108C), .driver_data = 3}, // 82573E
+    {PCI_VDEVICE(INTEL, 0x109A), .driver_data = 4}, // 82573L
+    {PCI_VDEVICE(INTEL, 0x10B9), .driver_data = 1}, // 82572EI
+    {PCI_VDEVICE(INTEL, 0x10D3), .driver_data = 5}, // 82574L
+    {PCI_VDEVICE(INTEL, 0x10F6), .driver_data = 6}, // 82574LA
+    {PCI_VDEVICE(INTEL, 0x150C), .driver_data = 7}, // 82583V
 #else
-    {PCI_VDEVICE(INTEL, 0x1000)},  // 82542
-    {PCI_VDEVICE(INTEL, 0x1001)},  // 82543GC
-    {PCI_VDEVICE(INTEL, 0x1004)},
-    {PCI_VDEVICE(INTEL, 0x1008)},  // 82544EI
-    {PCI_VDEVICE(INTEL, 0x1009)},
-    {PCI_VDEVICE(INTEL, 0x100C)},  // 82544GC
-    {PCI_VDEVICE(INTEL, 0x100D)},
-    {PCI_VDEVICE(INTEL, 0x100E)},  // 82540EM, QEMU's e1000
-    {PCI_VDEVICE(INTEL, 0x100F)},  // 82545EM
-    {PCI_VDEVICE(INTEL, 0x1010)},  // 82546EB
-    {PCI_VDEVICE(INTEL, 0x1011)},
-    {PCI_VDEVICE(INTEL, 0x1012)},
-    {PCI_VDEVICE(INTEL, 0x1013)},  // 82541EI
-    {PCI_VDEVICE(INTEL, 0x1015)},  // 82540EM LOM
-    {PCI_VDEVICE(INTEL, 0x1016)},  // 82540EP
-    {PCI_VDEVICE(INTEL, 0x1017)},
-    {PCI_VDEVICE(INTEL, 0x1018)},  // 82541EI
-    {PCI_VDEVICE(INTEL, 0x1019)},  // 82547EI
-    {PCI_VDEVICE(INTEL, 0x101A)},
-    {PCI_VDEVICE(INTEL, 0x101D)},  // 82546EB
-    {PCI_VDEVICE(INTEL, 0x101E)},  // 82540EP
-    {PCI_VDEVICE(INTEL, 0x1026)},  // 82545GM
-    {PCI_VDEVICE(INTEL, 0x1027)},
-    {PCI_VDEVICE(INTEL, 0x1028)},
-    {PCI_VDEVICE(INTEL, 0x1075)},  // 82547GI
-    {PCI_VDEVICE(INTEL, 0x1076)},  // 82541GI
-    {PCI_VDEVICE(INTEL, 0x1077)},
-    {PCI_VDEVICE(INTEL, 0x1078)},  // 82541ER
-    {PCI_VDEVICE(INTEL, 0x1079)},  // 82546GB
-    {PCI_VDEVICE(INTEL, 0x107A)},
-    {PCI_VDEVICE(INTEL, 0x107B)},
-    {PCI_VDEVICE(INTEL, 0x107C)},  // 82541PI
-    {PCI_VDEVICE(INTEL, 0x108A)},  // 82546GB
-    {PCI_VDEVICE(INTEL, 0x1099)},
-    {PCI_VDEVICE(INTEL, 0x10B5)},
+    {PCI_VDEVICE(INTEL, 0x1000), .driver_data = 8},  // 82542
+    {PCI_VDEVICE(INTEL, 0x1001), .driver_data = 9},  // 82543GC
+    {PCI_VDEVICE(INTEL, 0x1004), .driver_data = 9},
+    {PCI_VDEVICE(INTEL, 0x1008), .driver_data = 10},  // 82544EI
+    {PCI_VDEVICE(INTEL, 0x1009), .driver_data = 10},
+    {PCI_VDEVICE(INTEL, 0x100C), .driver_data = 11},  // 82544GC
+    {PCI_VDEVICE(INTEL, 0x100D), .driver_data = 11},
+    {PCI_VDEVICE(INTEL, 0x100E), .driver_data = 12},  // 82540EM, QEMU's e1000
+    {PCI_VDEVICE(INTEL, 0x100F), .driver_data = 13},  // 82545EM
+    {PCI_VDEVICE(INTEL, 0x1010), .driver_data = 14},  // 82546EB
+    {PCI_VDEVICE(INTEL, 0x1011), .driver_data = 14},
+    {PCI_VDEVICE(INTEL, 0x1012), .driver_data = 14},
+    {PCI_VDEVICE(INTEL, 0x1013), .driver_data = 15},  // 82541EI
+    {PCI_VDEVICE(INTEL, 0x1015), .driver_data = 16},  // 82540EM LOM
+    {PCI_VDEVICE(INTEL, 0x1016), .driver_data = 17},  // 82540EP
+    {PCI_VDEVICE(INTEL, 0x1017), .driver_data = 17},
+    {PCI_VDEVICE(INTEL, 0x1018), .driver_data = 15},  // 82541EI
+    {PCI_VDEVICE(INTEL, 0x1019), .driver_data = 18},  // 82547EI
+    {PCI_VDEVICE(INTEL, 0x101A), .driver_data = 18},
+    {PCI_VDEVICE(INTEL, 0x101D), .driver_data = 14},  // 82546EB
+    {PCI_VDEVICE(INTEL, 0x101E), .driver_data = 17},  // 82540EP
+    {PCI_VDEVICE(INTEL, 0x1026), .driver_data = 19},  // 82545GM
+    {PCI_VDEVICE(INTEL, 0x1027), .driver_data = 19},
+    {PCI_VDEVICE(INTEL, 0x1028), .driver_data = 19},
+    {PCI_VDEVICE(INTEL, 0x1075), .driver_data = 20},  // 82547GI
+    {PCI_VDEVICE(INTEL, 0x1076), .driver_data = 21},  // 82541GI
+    {PCI_VDEVICE(INTEL, 0x1077), .driver_data = 21},
+    {PCI_VDEVICE(INTEL, 0x1078), .driver_data = 22},  // 82541ER
+    {PCI_VDEVICE(INTEL, 0x1079), .driver_data = 23},  // 82546GB
+    {PCI_VDEVICE(INTEL, 0x107A), .driver_data = 23},
+    {PCI_VDEVICE(INTEL, 0x107B), .driver_data = 23},
+    {PCI_VDEVICE(INTEL, 0x107C), .driver_data = 24},  // 82541PI
+    {PCI_VDEVICE(INTEL, 0x108A), .driver_data = 23},  // 82546GB
+    {PCI_VDEVICE(INTEL, 0x1099), .driver_data = 23},
+    {PCI_VDEVICE(INTEL, 0x10B5), .driver_data = 23},
 #endif
     {0},
 };
