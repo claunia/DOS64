@@ -930,7 +930,8 @@ static bool listen(usb_device *d, uint8_t address, uint16_t length, usb_report_c
     slot_state      *s     = hc->slots[d->address];
     uint32_t         index = endpoint_index(address);
 
-    if(!s || !s->endpoints[index].used || length > PAGE_SIZE) return false;
+    // A bulk endpoint's buffer takes a transfer of up to 64 KiB, such as a USB network adapter's batch of frames.
+    if(!s || !s->endpoints[index].used || !length || length > s->endpoints[index].buffer_size) return false;
 
     endpoint *ep    = &s->endpoints[index];
     uint64_t  flags = cpu_save_flags_and_disable();

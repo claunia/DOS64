@@ -331,7 +331,10 @@ extern "C"
     DOS64_KERNEL_API int dos64k_usb_transfer(dos64_usb_device *device, uint8_t endpoint, void *data, uint32_t length,
                                              uint32_t timeout);
 
-    /** Keeps an IN endpoint transferring @p length bytes at a time (at most 4096), each one given to @p callback. */
+    /**
+     * Keeps an IN endpoint transferring @p length bytes at a time, each one given to @p callback: at most 4096 on an
+     * interrupt endpoint, and on a bulk one 65535 behind xHCI, 20480 behind EHCI and 4096 behind OHCI and UHCI.
+     */
     DOS64_KERNEL_API bool dos64k_usb_listen(dos64_usb_device *device, uint8_t endpoint, uint16_t length,
                                             dos64_usb_callback callback, void *context);
 

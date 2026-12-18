@@ -649,7 +649,8 @@ static bool listen(usb_device *d, uint8_t address, uint16_t length, usb_report_c
 {
     ehci_endpoint *ep = endpoint_of(d, address);
 
-    if(!ep || ep->callback || !(address & 0x80) || !(address & 15) || !length || length > PAGE_SIZE) return false;
+    // A bulk endpoint's buffer takes a transfer of up to 20 KiB, what one transfer descriptor moves.
+    if(!ep || ep->callback || !(address & 0x80) || !(address & 15) || !length || length > ep->buffer_size) return false;
 
     ehci_controller *hc    = ep->hc;
     uint64_t         flags = cpu_save_flags_and_disable();
