@@ -19,9 +19,9 @@
 # lib/smb: the SMB2 and SMB3 client's protocol, NTLMv2 and the hashes it needs, for the kernel's redirector and the
 # host's tests.
 
-add_library(dos64_smb STATIC src/crypto.c src/ntlm.c src/smb2.c)
+add_library(dos64_smb STATIC src/crypto.c src/ntlm.c src/smb2.c src/smbfs.c)
 target_include_directories(dos64_smb PUBLIC include)
-target_link_libraries(dos64_smb PUBLIC dos64_base)
+target_link_libraries(dos64_smb PUBLIC dos64_base dos64_fs)
 
 if(NOT DOS64_HOST)
     dos64_target_no_simd(dos64_smb)
