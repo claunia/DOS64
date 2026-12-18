@@ -695,7 +695,8 @@ sample that links into a working program.
 ## M16. Audio
 
 - [x] Audio driver interface and syscalls (group `0x0D`, from `0x0D40`) (D163)
-- [ ] Intel HDA driver
+- [x] Intel HDA driver: playing, from the first codec's DAC to its output pins (D164)
+- [ ] Intel HDA: recording, from the microphone or line input through an ADC
 - [ ] AC97 driver
 - [ ] VDM audio backend: Sound Blaster, OPL, GUS and PC speaker playing through DOS64
 - [ ] PC speaker for `BEEP`

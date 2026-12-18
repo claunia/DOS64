@@ -2986,3 +2986,21 @@ data in the kernel's waits unless the stream is non-blocking, as the VDM's will 
 without progress, when a device stopped; CLOSE may first drain what is queued; STATUS tells what is queued, what
 played and the underruns. A program's streams close when it ends, and a device whose driver goes leaves its streams
 silent. `DOS64_E_NO_AUDIO` (0x119) says that there is no device, or no input.
+
+### D164: HDA.SYS plays through the first codec's way from a DAC to its output pins
+
+2026-12-18. HDA.SYS is written from Intel's High Definition Audio Specification 1.0a, on DOS64's own driver interface
+rather than the network drivers' Linux layer, which has no sound. It claims the first PCI function of class 04h,
+subclass 03h, resets it, and sends verbs through the CORB, reading their answers from the RIRB, which it polls. The
+RIRB's interrupt is enabled though the controller's (CIE) is not: QEMU, like a controller may, stops taking verbs once
+it has answered RINTCNT of them until that interrupt's status is cleared, which the driver does after each answer.
+The first codec with an audio function group and a way to play is used: its pins that can play and that the default
+configuration connects, line out, speaker and headphones in that order, are searched back through mixers and
+selectors, at most six widgets deep, to a DAC; the first found chooses the DAC, and the others are routed to it when
+they can reach it. On the way, each widget is powered up, selects the next (or unmutes that input of a mixer), and its
+output amplifier is set to 0 dB; the pins play, drive headphones when they can, and turn their external amplifier on.
+The device plays 16-bit stereo at 48 kHz, the rate every codec has, through the first output stream descriptor, from
+four periods of 1024 frames in a cyclic buffer; each period's interrupt (MSI, MSI-X or INTx) has the kernel fill every
+period that played since, as the link position tells. The master volume is the DAC's output amplifier, or the pins'
+when it has none, scaled over its steps. Recording, through an ADC, is a task of its own. Tested in QEMU (`intel-hda`
+with `hda-duplex`), whose wav backend recorded tones of the frequencies, formats and volumes asked for.

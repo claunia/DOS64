@@ -70,6 +70,7 @@ else()
     add_subdirectory(apps)
     add_subdirectory(dosbox)
     add_subdirectory(net)
+    add_subdirectory(drivers/audio)
     add_subdirectory(demos)
 
     if(CMAKE_BUILD_TYPE STREQUAL "Debug")
