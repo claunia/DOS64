@@ -3049,3 +3049,16 @@ COMMAND's BEEP sounds each frequency and length pair and waits as long, a freque
 silences the speaker at the end, Ctrl-C included. Channel 2 also calibrates the local APIC timer at boot when there is
 no HPET, before any beep. Machines without a speaker stay silent; sending beeps to a sound card instead is left for
 later. Tested in QEMU with `pcspk-audiodev` (`AUDIO=pcspk`), whose wav backend recorded BEEP's tones and the bell.
+
+### D168: Beeps play on the first sound card as well as the PC speaker
+
+2026-12-18. No machine says whether a speaker is wired to port 61h: ACPI's PNP0800 device is often missing where one is
+(QEMU never lists it), port 61h's channel 2 output only shows the chipset's timer, and many machines have no speaker at
+all, or feed its signal to the HDA codec's beep input. So each beep also plays on the first audio device, when there is
+one: the kernel's mixer adds a square wave of the beep's frequency, about a fifth of full scale, to what the device's
+streams play, at the device's volumes, for the beep's length. The beep holds the device playing as a stream does,
+starting it when nothing played, and lets it go 250 ms after its time is up, so a run of tones and pauses, such as
+BEEP's, keeps it playing between them; a newer beep replaces the tone and extends the hold. Starting and releasing the
+device are deferred work, as a beep may come from an interrupt handler or the console. On a machine with both a speaker
+and a sound card, a beep sounds on both, as the card's tone starts a period or two later. Tested in QEMU with an HDA
+card and no speaker, whose wav backend recorded BEEP's tones and pause and the bell.

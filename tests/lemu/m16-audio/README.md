@@ -48,6 +48,11 @@ What the audio drivers play is kept by QEMU's wav backend, and measured on the h
    backend keeps only what the speaker plays, without the pauses: wavcheck.py finds 440 Hz, then 1000 Hz, then the
    bell near 890 Hz, all at 24576.
 
+10. Beeps on a sound card: start the VM with `AUDIO=hda` alone. `BEEP 300 5` before any driver is silent and does no
+    harm; after `DEVLOAD C:\DOS64\HDA.SYS`, `BEEP 440 9 0 4 1000 9` and the bell of step 9 play on the card:
+    wavcheck.py finds 440 Hz, a pause, 1000 Hz, then the bell near 896 Hz, at peaks near 4800 (a square wave of 6000
+    at the master's 80). `AUDIOTEST TONE 250 1` afterwards plays as usual.
+
 ## Expected result
 
 The tones' frequencies and levels in the recording are those asked for, whatever the stream's rate, bits and

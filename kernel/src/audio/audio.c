@@ -74,6 +74,18 @@ typedef struct
 static device_slot devices[DEVICES];
 static stream      streams[STREAMS];
 
+#define TONE_LEVEL 6000  ///< A beep's square wave, about a fifth of full scale.
+
+/** The beep on the first device (D168): it holds the device playing, as a stream does, until released. */
+static struct
+{
+    int               device;
+    bool              holding;
+    uint32_t          step;  ///< The phase's step a frame: hz / rate of 2^32.
+    uint32_t          phase;
+    volatile uint32_t frames;  ///< Frames of the tone still to play.
+} tone = {-1, false, 0, 0, 0};
+
 /// Drivers' side.
 
 DOS64_KERNEL_API int dos64k_audio_register(dos64_audio_device *device)
@@ -119,6 +131,8 @@ DOS64_KERNEL_API void dos64k_audio_unregister(dos64_audio_device *device)
     for(int i = 0; i < STREAMS; i++)
         if(streams[i].used && streams[i].device == index) streams[i].device = -1;
 
+    if(tone.holding && tone.device == index) tone.holding = false;
+
     if(devices[index].playing) device->stop(device);
 
     if(devices[index].recording && device->stop_input) device->stop_input(device);
@@ -147,6 +161,21 @@ DOS64_KERNEL_API void dos64k_audio_fill(dos64_audio_device *device, int16_t *out
             uint32_t made = audio_mix(&s->resampler, &s->ring, d->sums, part, s->left, s->right);
 
             s->frames += made;
+        }
+
+        if(tone.holding && tone.device == device->index && tone.frames)
+        {
+            uint32_t n = part < tone.frames ? part : tone.frames;
+
+            for(uint32_t f = 0; f < n; f++, tone.phase += tone.step)
+            {
+                int32_t v = tone.phase & 0x80000000u ? -TONE_LEVEL : TONE_LEVEL;
+
+                d->sums[2 * f] += v;
+                d->sums[2 * f + 1] += v;
+            }
+
+            tone.frames -= n;
         }
 
         audio_clip(d->sums, out, part);
@@ -462,6 +491,61 @@ static int64_t sys_set_volume(syscall_frame *frame)
     if(d->device->set_volume) d->device->set_volume(d->device, control, left, right);
 
     return 0;
+}
+
+void audio_beep(uint32_t hz, uint32_t milliseconds)
+{
+    uint64_t flags = cpu_save_flags_and_disable();
+    int      index = 0;
+
+    while(index < DEVICES && !devices[index].device) index++;
+
+    if(tone.holding && tone.device != index) audio_beep_release();
+
+    if(index < DEVICES)
+    {
+        device_slot *d = &devices[index];
+
+        // A silence keeps the device it holds, for the next tone.
+        tone.frames = hz ? (uint32_t)((uint64_t)d->device->rate * milliseconds / 1000) : 0;
+
+        if(hz)
+        {
+            tone.step = (uint32_t)(((uint64_t)hz << 32) / d->device->rate);
+
+            if(!tone.holding)
+            {
+                tone.device  = index;
+                tone.holding = true;
+                tone.phase   = 0;
+
+                if(!d->playing++ && !d->device->start(d->device))
+                {
+                    d->playing--;
+                    tone.holding = false;
+                }
+            }
+        }
+    }
+
+    cpu_restore_flags(flags);
+}
+
+void audio_beep_release(void)
+{
+    uint64_t flags = cpu_save_flags_and_disable();
+
+    if(tone.holding && devices[tone.device].device)
+    {
+        device_slot *d = &devices[tone.device];
+
+        tone.frames = 0;
+
+        if(!--d->playing) d->device->stop(d->device);
+    }
+
+    tone.holding = false;
+    cpu_restore_flags(flags);
 }
 
 void audio_process_ended(uint64_t owner)

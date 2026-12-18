@@ -29,6 +29,15 @@
 /** Registers the audio system calls. */
 void audio_syscalls_init(void);
 
+/**
+ * Plays a square wave of @p hz for @p milliseconds on the first device, replacing the one playing, and holds the device
+ * playing until audio_beep_release(); 0 Hz plays nothing, but keeps holding it (D168). Not from interrupt handlers.
+ */
+void audio_beep(uint32_t hz, uint32_t milliseconds);
+
+/** Lets the device the beep holds stop, when nothing else plays on it. */
+void audio_beep_release(void);
+
 /** Closes the streams of a process that ended. */
 void audio_process_ended(uint64_t owner);
 
