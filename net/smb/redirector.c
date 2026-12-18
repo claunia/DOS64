@@ -24,11 +24,15 @@
  * given, and the share's tree, made a volume by smbfs. The volume goes when the drive is disconnected, or when the
  * last file open on it closes after a forced disconnection; the connection goes with it. A connection that fails
  * leaves the drive, whose operations then fail as a drive that is not ready.
+ *
+ * NET VIEW and NET PASSWORD use a session of their own for the call, through the server's IPC$.
  */
 
 #include <base/format.h>
 #include <base/string.h>
 #include <dos64/syscalls.h>
+#include <smb/rpc.h>
+#include <smb/samr.h>
 #include <smb/smbfs.h>
 
 #include "core/ipstack.h"
@@ -46,6 +50,8 @@
 #define SMB_PORT    445
 #define CONNECT_MS  10000
 #define TRANSFER_MS 30000  ///< Without progress, a connection is taken for lost.
+#define RPC_BUFFER  65536  ///< For an RPC call's request and response.
+#define SHARES_MAX  256
 
 typedef struct
 {
@@ -506,8 +512,157 @@ static int64_t sys_server_time(syscall_frame *frame)
     return user_write((void *)SYSCALL_ARG1(frame), &time, sizeof(time));
 }
 
+/** A session with @p server as @p user, or NET LOGON's user when it is empty: 0, or a negated DOS64_E_* code. */
+static int64_t session(connection *c, const char *server, const char *user, const char *domain, const char *password)
+{
+    // "\\\\SERVER" and "SERVER" alike.
+    while(*server == '\\' || *server == '/') server++;
+
+    int64_t r = connect_server(c, server);
+
+    if(r < 0) return r;
+
+    if(!user[0] && logon.user[0])
+    {
+        user     = logon.user;
+        domain   = logon.domain;
+        password = password[0] ? password : logon.password;
+    }
+
+    smb_status status = smb_connect(c->client, &c->transport, user, domain, password, ipstack_host_name());
+
+    return status == SMB_STATUS_SUCCESS ? 0 : error_of(status);
+}
+
+typedef struct
+{
+    dos64_net_share *shares;
+    uint32_t         count, max;
+} share_list;
+
+static bool add_share(void *context, const char *name, uint32_t type, const char *remark)
+{
+    share_list *list = context;
+
+    if(list->count < list->max)
+    {
+        dos64_net_share *s = &list->shares[list->count];
+
+        base_strlcpy(s->name, name, sizeof(s->name));
+        base_strlcpy(s->remark, remark, sizeof(s->remark));
+        s->type = type;
+    }
+
+    list->count++;
+    return true;
+}
+
+static int64_t sys_view(syscall_frame *frame)
+{
+    dos64_net_use use;
+    int64_t       r = read_use((void *)SYSCALL_ARG0(frame), &use);
+
+    if(r < 0) return r;
+
+    uint64_t   max  = SYSCALL_ARG2(frame) < SHARES_MAX ? SYSCALL_ARG2(frame) : SHARES_MAX;
+    share_list list = {kmalloc(sizeof(dos64_net_share) * (max ? max : 1)), 0, (uint32_t)max};
+    uint8_t   *rpc  = kmalloc(RPC_BUFFER);
+    connection c    = {.tcp = -1};
+
+    if(!list.shares || !rpc)
+        r = SYSCALL_ERROR(DOS64_E_NO_MEMORY);
+    else if((r = session(&c, use.unc, use.user, use.domain, use.password)) == 0)
+    {
+        const char *server = use.unc;
+
+        while(*server == '\\' || *server == '/') server++;
+
+        smb_status status = smb_share_enum(c.client, server, rpc, RPC_BUFFER, add_share, &list);
+
+        if(status != SMB_STATUS_SUCCESS)
+            r = error_of(status);
+        else
+        {
+            size_t written = list.count < max ? list.count : max;
+
+            r = written ? user_write((void *)SYSCALL_ARG1(frame), list.shares, written * sizeof(dos64_net_share)) : 0;
+
+            if(r == 0) r = list.count;
+        }
+    }
+
+    base_memset(use.password, 0, sizeof(use.password));
+    end(&c);
+    kfree(rpc);
+    kfree(list.shares);
+    return r;
+}
+
+static int64_t sys_password(syscall_frame *frame)
+{
+    dos64_net_password change;
+    int64_t            r = user_read(&change, (void *)SYSCALL_ARG0(frame), sizeof(uint32_t));
+
+    if(r < 0) return r;
+
+    if(change.size < sizeof(change)) return SYSCALL_ERROR(DOS64_E_INVALID_PARAMETER);
+
+    if((r = user_read(&change, (void *)SYSCALL_ARG0(frame), sizeof(change))) < 0) return r;
+
+    change.server[sizeof(change.server) - 1]             = '\0';
+    change.user[sizeof(change.user) - 1]                 = '\0';
+    change.domain[sizeof(change.domain) - 1]             = '\0';
+    change.old_password[sizeof(change.old_password) - 1] = '\0';
+    change.new_password[sizeof(change.new_password) - 1] = '\0';
+
+    // The logon's user, whose password the logon then takes.
+    bool own = !change.user[0] || !base_strcasecmp(change.user, logon.user);
+
+    if(!change.user[0])
+    {
+        base_strlcpy(change.user, logon.user, sizeof(change.user));
+        base_strlcpy(change.domain, logon.domain, sizeof(change.domain));
+    }
+
+    uint8_t   *rpc = kmalloc(RPC_BUFFER);
+    connection c   = {.tcp = -1};
+
+    if(!change.user[0])
+        r = SYSCALL_ERROR(DOS64_E_INVALID_PARAMETER);
+    else if(!rpc)
+        r = SYSCALL_ERROR(DOS64_E_NO_MEMORY);
+    else if((r = session(&c, change.server, change.user, change.domain, change.old_password)) == 0)
+    {
+        const char *server = change.server;
+
+        while(*server == '\\' || *server == '/') server++;
+
+        smb_status status =
+            smb_change_password(c.client, server, change.user, change.old_password, change.new_password, rpc, RPC_BUFFER);
+
+        if(status == SMB_STATUS_WRONG_PASSWORD || status == SMB_STATUS_PASSWORD_RESTRICTION)
+            status = SMB_STATUS_ACCESS_DENIED;
+
+        r = status == SMB_STATUS_SUCCESS ? 0 : error_of(status);
+
+        if(r == 0 && own && logon.user[0]) base_strlcpy(logon.password, change.new_password, sizeof(logon.password));
+
+        klog("smb", "password of %s on %s: %s", change.user, server, r == 0 ? "changed" : "not changed");
+    }
+
+    base_memset(&change, 0, sizeof(change));
+
+    if(rpc) base_memset(rpc, 0, RPC_BUFFER);
+
+    end(&c);
+    kfree(rpc);
+    return r;
+}
+
 void redirector_syscalls_init(void)
 {
+    syscall_register(DOS64_SYS_NET_VIEW, sys_view);
+    syscall_register(DOS64_SYS_NET_PASSWORD, sys_password);
     syscall_register(DOS64_SYS_NET_LOGON, sys_logon);
     syscall_register(DOS64_SYS_NET_LOGOFF, sys_logoff);
     syscall_register(DOS64_SYS_NET_WHO, sys_who);

@@ -410,6 +410,10 @@ extern "C"
     int64_t dos64_net_logoff(int force);
     int64_t dos64_net_who(dos64_net_use *logon);
     int64_t dos64_net_server_time(const char *server, uint64_t *filetime);
+    /** A server's shares, as NET VIEW lists them: how many it has. */
+    int64_t dos64_net_view(const dos64_net_use *server, dos64_net_share *shares, size_t count);
+    /** Changes a password on a server, as NET PASSWORD does. */
+    int64_t dos64_net_change_password(const dos64_net_password *change);
     /** Gives an interface's DHCP lease back, or gets a new one (DOS64_DHCP_*). */
     int64_t dos64_net_dhcp(unsigned index, int action);
 

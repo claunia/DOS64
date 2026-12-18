@@ -994,6 +994,20 @@ extern "C"
 #define DOS64_SYS_NET_SERVER_TIME 0x0C4A
 
 /**
+ * (dos64_net_use *, whose unc is "\\\\server" and whose user, password and domain log on, or NET LOGON's when the
+ * user is empty; dos64_net_share *, count): lists the server's shares, as NET VIEW does, through its SRVSVC service:
+ * how many it has, of which the first @p count are written. Errors as DOS64_SYS_NET_USE's.
+ */
+#define DOS64_SYS_NET_VIEW 0x0C4B
+
+/**
+ * (dos64_net_password *): changes a user's password on a server, as NET PASSWORD does, through its SAMR service; the
+ * user is NET LOGON's when empty, and the logon then takes the new password. DOS64_E_NETWORK_ACCESS_DENIED when the
+ * old password is wrong or the new one breaks the server's rules.
+ */
+#define DOS64_SYS_NET_PASSWORD 0x0C4C
+
+/**
  * (index from 0, DOS64_DHCP_*): gives the interface's lease back, or gets a new one, waiting up to 10 seconds for it.
  * DOS64_E_INVALID_FUNCTION when the interface's address is not DHCP's, DOS64_E_TIMED_OUT when no server answered.
  */
@@ -1625,6 +1639,31 @@ extern "C"
         char     password[128];
         char     domain[64];  ///< The user's domain or workgroup, or empty.
     } dos64_net_use;
+
+    /** A share, as DOS64_SYS_NET_VIEW lists it. */
+    typedef struct
+    {
+        char     name[80];
+        uint32_t type;  ///< DOS64_SHARE_*, with DOS64_SHARE_SPECIAL for administrative shares such as C$.
+        char     remark[128];
+    } dos64_net_share;
+
+#define DOS64_SHARE_DISK    0
+#define DOS64_SHARE_PRINTER 1
+#define DOS64_SHARE_DEVICE  2
+#define DOS64_SHARE_IPC     3
+#define DOS64_SHARE_SPECIAL 0x80000000u
+
+    /** What DOS64_SYS_NET_PASSWORD changes. */
+    typedef struct
+    {
+        uint32_t size;         ///< Of this structure, set by the caller.
+        char     server[256];  ///< "\\\\server" or "server".
+        char     user[64];
+        char     domain[64];
+        char     old_password[128];
+        char     new_password[128];
+    } dos64_net_password;
 
     /** A network drive, as DOS64_SYS_NET_USE_INFO describes it. */
     typedef struct

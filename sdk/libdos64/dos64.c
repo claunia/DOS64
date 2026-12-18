@@ -564,6 +564,12 @@ int64_t dos64_net_who(dos64_net_use *logon) { return dos64_syscall(DOS64_SYS_NET
 int64_t dos64_net_server_time(const char *server, uint64_t *filetime)
 { return dos64_syscall(DOS64_SYS_NET_SERVER_TIME, (uint64_t)server, (uint64_t)filetime, 0, 0, 0, 0); }
 
+int64_t dos64_net_view(const dos64_net_use *server, dos64_net_share *shares, size_t count)
+{ return dos64_syscall(DOS64_SYS_NET_VIEW, (uint64_t)server, (uint64_t)shares, count, 0, 0, 0); }
+
+int64_t dos64_net_change_password(const dos64_net_password *change)
+{ return dos64_syscall(DOS64_SYS_NET_PASSWORD, (uint64_t)change, 0, 0, 0, 0, 0); }
+
 int64_t dos64_net_dhcp(unsigned index, int action)
 { return dos64_syscall(DOS64_SYS_NET_DHCP, index, (uint64_t)action, 0, 0, 0, 0); }
 

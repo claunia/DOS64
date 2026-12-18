@@ -2413,6 +2413,13 @@ never saved. Logging off forgets it and disconnects every network drive, refusin
 forced. NET TIME asks a server for its clock with a connection that only negotiates (`smb_negotiate()`): SMB2's
 NEGOTIATE response carries the server's time, so no logon is needed.
 
+NET VIEW and NET PASSWORD (calls `0x0C4B` and `0x0C4C`) open a session of their own, as the given user or NET LOGON's,
+and call the server through DCE/RPC on its IPC$ pipes (`lib/smb`'s rpc.c): SRVSVC's NetrShareEnum lists the shares,
+and SAMR's SamrUnicodeChangePasswordUser2 changes a password, the new one encrypted with RC4 under the old one's NT
+hash, and the old hash with DES under the new one's. NET VIEW without a computer would list the workgroup's, which
+needs the browser service over SMB1 or NetBIOS; DOS64 has neither, and says so. A changed password of the logged-on
+user becomes the logon's.
+
 ### D132: Packet channels give the VDM raw Ethernet frames under an address of its own
 
 2026-12-18. DOS programs that use the network bring their own TCP/IP stack, which speaks to a packet driver or an
