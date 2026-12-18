@@ -52,9 +52,21 @@ static int64_t sample_write(void *context, const void *buffer, size_t length)
 
 static const dos64_char_device device = {"SAMPLE$", NULL, sample_read, sample_write, NULL};
 
+/** True when the command line has /Q. */
+static bool quiet(const char *arguments)
+{
+    for(const char *s = arguments ? arguments : ""; *s; s++)
+        if((*s == '/' || *s == '-') && (s[1] | 0x20) == 'q' && (s[2] == 0 || s[2] == ' ' || s[2] == '/')) return true;
+
+    return false;
+}
+
 int DriverEntry(const dos64_driver_info *info)
 {
-    dos64k_log("SAMPLE.SYS loaded from %s with \"%s\"", info->path, info->arguments);
+    int r = dos64k_add_char_device(&device);
 
-    return dos64k_add_char_device(&device);
+    // Drivers say what they are as they load, unless their command line has /Q.
+    if(r == 0 && !quiet(info->arguments)) dos64k_print("SAMPLE.SYS: the SAMPLE$ device, from %s", info->path);
+
+    return r;
 }
