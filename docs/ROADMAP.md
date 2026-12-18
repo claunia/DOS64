@@ -573,7 +573,7 @@ sample that links into a working program.
 - [ ] Intel e1000 and e1000e drivers
 - [ ] Realtek RTL8139 and RTL8168 drivers
 - [ ] Realtek RTL8125 (2.5 Gbit/s, PCI `10ec:8125`) driver, for tests on real hardware
-- [ ] `lib/net`: Ethernet, ARP and IPv4 with unit tests
+- [x] `lib/net`: Ethernet, ARP and IPv4 with unit tests
 - [ ] ICMP and `PING`
 - [ ] UDP; DHCP client; DNS resolver
 - [ ] TCP

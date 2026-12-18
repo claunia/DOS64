@@ -1,0 +1,352 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * This file is part of DOS64.
+ * Copyright (c) 2026 Natalia Portillo.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+/**
+ * @file stack_tests.cpp
+ * @brief Tests of lib/net's stack: checksums, ARP and IPv4.
+ */
+
+#include <gtest/gtest.h>
+
+#include <cstring>
+#include <vector>
+
+#include "net/stack.h"
+
+namespace
+{
+const uint8_t  kOurMac[6]  = {0x52, 0x54, 0x00, 0x12, 0x34, 0x56};
+const uint8_t  kPeerMac[6] = {0x52, 0x55, 0x0A, 0x00, 0x02, 0x02};
+const uint32_t kOurIp      = 0x0A00020F;  // 10.0.2.15
+const uint32_t kPeerIp     = 0x0A000202;  // 10.0.2.2, also the router
+const uint32_t kFarIp      = 0x08080808;
+
+struct Received
+{
+    uint32_t             source, destination;
+    uint8_t              protocol, ttl;
+    std::vector<uint8_t> payload;
+    bool                 broadcast;
+};
+
+class Stack : public ::testing::Test
+{
+protected:
+    void SetUp() override
+    {
+        net_platform platform = {Transmit, Milliseconds, this};
+
+        net_init(&stack, &platform);
+        slot = net_interface_add(&stack, 7, kOurMac, 1500);
+        ASSERT_EQ(0, slot);
+    }
+
+    static bool Transmit(void *context, int index, const void *frame, size_t length)
+    {
+        auto *self = static_cast<Stack *>(context);
+
+        EXPECT_EQ(7, index);
+        self->sent.emplace_back(static_cast<const uint8_t *>(frame), static_cast<const uint8_t *>(frame) + length);
+        return true;
+    }
+
+    static uint64_t Milliseconds(void *context) { return static_cast<Stack *>(context)->clock; }
+
+    static void Handler(net_stack *, void *context, const net_ipv4_packet *p)
+    {
+        static_cast<Stack *>(context)->received.push_back({
+            p->source, p->destination, p->protocol, p->ttl, {p->payload, p->payload + p->length},
+                p->broadcast
+        });
+    }
+
+    void Configure() { net_interface_set_ipv4(&stack, slot, kOurIp, 0xFFFFFF00, kPeerIp), sent.clear(); }
+
+    std::vector<uint8_t> Arp(uint16_t operation, const uint8_t *sender_mac, uint32_t sender, const uint8_t *to_mac,
+                             uint32_t target)
+    {
+        std::vector<uint8_t> f(NET_ETHER_HEADER + NET_ARP_SIZE);
+
+        std::memcpy(f.data(), operation == NET_ARP_REQUEST ? std::vector<uint8_t>(6, 0xFF).data() : to_mac, 6);
+        std::memcpy(f.data() + 6, sender_mac, 6);
+        net_put16(f.data() + 12, NET_TYPE_ARP);
+        uint8_t *a = f.data() + 14;
+        net_put16(a, 1);
+        net_put16(a + 2, NET_TYPE_IPV4);
+        a[4] = 6;
+        a[5] = 4;
+        net_put16(a + 6, operation);
+        std::memcpy(a + 8, sender_mac, 6);
+        net_put32(a + 14, sender);
+        if(to_mac) std::memcpy(a + 18, to_mac, 6);
+        net_put32(a + 24, target);
+        return f;
+    }
+
+    std::vector<uint8_t> Ipv4(uint32_t source, uint32_t destination, uint8_t protocol, std::vector<uint8_t> payload,
+                              uint16_t fragment = 0)
+    {
+        std::vector<uint8_t> f(NET_ETHER_HEADER + NET_IPV4_HEADER + payload.size());
+
+        std::memcpy(f.data(), kOurMac, 6);
+        std::memcpy(f.data() + 6, kPeerMac, 6);
+        net_put16(f.data() + 12, NET_TYPE_IPV4);
+        uint8_t *h = f.data() + 14;
+        h[0]       = 0x45;
+        net_put16(h + 2, (uint16_t)(NET_IPV4_HEADER + payload.size()));
+        net_put16(h + 6, fragment);
+        h[8] = 64;
+        h[9] = protocol;
+        net_put32(h + 12, source);
+        net_put32(h + 16, destination);
+        net_put16(h + 10, net_checksum(h, NET_IPV4_HEADER));
+        std::memcpy(h + NET_IPV4_HEADER, payload.data(), payload.size());
+        return f;
+    }
+
+    void Input(const std::vector<uint8_t> &f) { net_input(&stack, 7, f.data(), f.size()); }
+
+    net_stack                         stack;
+    int                               slot  = -1;
+    uint64_t                          clock = 1000;
+    std::vector<std::vector<uint8_t>> sent;
+    std::vector<Received>             received;
+};
+}  // namespace
+
+TEST(NetChecksum, MatchesRfc1071)
+{
+    // RFC 1071's example: the sum of 0001 F203 F4F5 F6F7 is DDF2, so the checksum is 220D.
+    const uint8_t data[] = {0x00, 0x01, 0xF2, 0x03, 0xF4, 0xF5, 0xF6, 0xF7};
+
+    EXPECT_EQ(0x220D, net_checksum(data, sizeof(data)));
+
+    const uint8_t odd[] = {0x01, 0x02, 0x03};  // 0102 + 0300 = 0402.
+
+    EXPECT_EQ((uint16_t)~0x0402, net_checksum(odd, sizeof(odd)));
+}
+
+TEST(NetChecksum, AddsInPieces)
+{
+    std::vector<uint8_t> data(1000);
+
+    for(size_t i = 0; i < data.size(); i++) data[i] = (uint8_t)(i * 7);
+
+    uint32_t sum = net_checksum_add(0, data.data(), 400);
+
+    sum = net_checksum_add(sum, data.data() + 400, 600);
+    EXPECT_EQ(net_checksum(data.data(), data.size()), net_checksum_finish(sum));
+}
+
+TEST(NetClass, Netmasks)
+{
+    EXPECT_EQ(0xFF000000u, net_class_netmask(0x0A000001));
+    EXPECT_EQ(0xFFFF0000u, net_class_netmask(0xAC100001));
+    EXPECT_EQ(0xFFFFFF00u, net_class_netmask(0xC0A80001));
+}
+
+TEST_F(Stack, AnswersArpRequestsForItsAddress)
+{
+    Configure();
+    Input(Arp(NET_ARP_REQUEST, kPeerMac, kPeerIp, nullptr, kOurIp));
+
+    ASSERT_EQ(1u, sent.size());
+    const auto &r = sent[0];
+    ASSERT_EQ(60u, r.size());  // Padded to the minimum.
+    EXPECT_EQ(0, std::memcmp(r.data(), kPeerMac, 6));
+    EXPECT_EQ(NET_TYPE_ARP, net_get16(r.data() + 12));
+    EXPECT_EQ(NET_ARP_REPLY, net_get16(r.data() + 20));
+    EXPECT_EQ(0, std::memcmp(r.data() + 22, kOurMac, 6));
+    EXPECT_EQ(kOurIp, net_get32(r.data() + 28));
+    EXPECT_EQ(kPeerIp, net_get32(r.data() + 38));
+
+    // Requests for other hosts are not answered.
+    Input(Arp(NET_ARP_REQUEST, kPeerMac, kPeerIp, nullptr, 0x0A000209));
+    EXPECT_EQ(1u, sent.size());
+}
+
+TEST_F(Stack, AnnouncesItsAddress)
+{
+    net_interface_set_ipv4(&stack, slot, kOurIp, 0, 0);
+    ASSERT_EQ(1u, sent.size());
+    EXPECT_EQ(NET_ARP_REQUEST, net_get16(sent[0].data() + 20));
+    EXPECT_EQ(kOurIp, net_get32(sent[0].data() + 38));
+    EXPECT_EQ(0xFF000000u, stack.interfaces[slot].netmask);  // Class A's.
+}
+
+TEST_F(Stack, ResolvesThenSendsWhatWaited)
+{
+    Configure();
+    const uint8_t payload[] = {1, 2, 3, 4};
+
+    EXPECT_EQ(NET_QUEUED, net_ipv4_send(&stack, -1, 0, kPeerIp, NET_PROTOCOL_UDP, 0, payload, sizeof(payload)));
+    ASSERT_EQ(1u, sent.size());
+    EXPECT_EQ(NET_TYPE_ARP, net_get16(sent[0].data() + 12));
+    EXPECT_EQ(kPeerIp, net_get32(sent[0].data() + 38));
+
+    Input(Arp(NET_ARP_REPLY, kPeerMac, kPeerIp, kOurMac, kOurIp));
+    ASSERT_EQ(2u, sent.size());
+
+    const auto &p = sent[1];
+    EXPECT_EQ(0, std::memcmp(p.data(), kPeerMac, 6));
+    EXPECT_EQ(0, std::memcmp(p.data() + 6, kOurMac, 6));
+    EXPECT_EQ(NET_TYPE_IPV4, net_get16(p.data() + 12));
+
+    const uint8_t *h = p.data() + 14;
+    EXPECT_EQ(0x45, h[0]);
+    EXPECT_EQ(24, net_get16(h + 2));
+    EXPECT_EQ(0x4000, net_get16(h + 6));
+    EXPECT_EQ(64, h[8]);
+    EXPECT_EQ(NET_PROTOCOL_UDP, h[9]);
+    EXPECT_EQ(0, net_checksum(h, NET_IPV4_HEADER));
+    EXPECT_EQ(kOurIp, net_get32(h + 12));
+    EXPECT_EQ(kPeerIp, net_get32(h + 16));
+    EXPECT_EQ(0, std::memcmp(h + 20, payload, 4));
+
+    // Now known: the next goes at once.
+    EXPECT_EQ(NET_OK, net_ipv4_send(&stack, -1, 0, kPeerIp, NET_PROTOCOL_UDP, 0, payload, sizeof(payload)));
+    EXPECT_EQ(3u, sent.size());
+}
+
+TEST_F(Stack, SendsOffLinkThroughTheRouter)
+{
+    Configure();
+    const uint8_t payload[] = {9};
+
+    EXPECT_EQ(NET_QUEUED, net_ipv4_send(&stack, -1, 0, kFarIp, NET_PROTOCOL_UDP, 0, payload, 1));
+    ASSERT_EQ(1u, sent.size());
+    EXPECT_EQ(kPeerIp, net_get32(sent[0].data() + 38));  // ARP for the router,
+
+    Input(Arp(NET_ARP_REPLY, kPeerMac, kPeerIp, kOurMac, kOurIp));
+    ASSERT_EQ(2u, sent.size());
+    EXPECT_EQ(0, std::memcmp(sent[1].data(), kPeerMac, 6));  // to its address,
+    EXPECT_EQ(kFarIp, net_get32(sent[1].data() + 14 + 16));  // for the far host.
+}
+
+TEST_F(Stack, RetriesArpThenGivesUp)
+{
+    Configure();
+    const uint8_t payload[] = {9};
+
+    net_ipv4_send(&stack, -1, 0, 0x0A000209, NET_PROTOCOL_UDP, 0, payload, 1);
+    EXPECT_EQ(1u, sent.size());
+    clock += 500;
+    net_tick(&stack);
+    EXPECT_EQ(1u, sent.size());
+
+    for(int i = 0; i < NET_ARP_TRIES; i++)
+    {
+        clock += NET_ARP_RETRY_MS;
+        net_tick(&stack);
+    }
+
+    EXPECT_EQ((size_t)NET_ARP_TRIES, sent.size());
+
+    for(const auto &entry : stack.arp) EXPECT_EQ(ARP_FREE, entry.state);
+}
+
+TEST_F(Stack, ForgetsOldEntries)
+{
+    Configure();
+    Input(Arp(NET_ARP_REQUEST, kPeerMac, kPeerIp, nullptr, kOurIp));
+    sent.clear();
+    clock += NET_ARP_LIFE_MS;
+    net_tick(&stack);
+
+    const uint8_t payload[] = {9};
+
+    EXPECT_EQ(NET_QUEUED, net_ipv4_send(&stack, -1, 0, kPeerIp, NET_PROTOCOL_UDP, 0, payload, 1));
+}
+
+TEST_F(Stack, RefusesWhatItCannotSend)
+{
+    const uint8_t payload[] = {9};
+
+    EXPECT_EQ(NET_NO_ROUTE, net_ipv4_send(&stack, -1, 0, kPeerIp, NET_PROTOCOL_UDP, 0, payload, 1));
+    Configure();
+
+    std::vector<uint8_t> big(1481);
+
+    EXPECT_EQ(NET_TOO_BIG, net_ipv4_send(&stack, -1, 0, kPeerIp, NET_PROTOCOL_UDP, 0, big.data(), big.size()));
+}
+
+TEST_F(Stack, BroadcastsWithoutAnAddress)
+{
+    const uint8_t payload[] = {1, 2};
+
+    EXPECT_EQ(NET_OK, net_ipv4_send(&stack, -1, 0, NET_IPV4_BROADCAST, NET_PROTOCOL_UDP, 0, payload, 2));
+    ASSERT_EQ(1u, sent.size());
+    EXPECT_EQ(std::vector<uint8_t>(6, 0xFF), std::vector<uint8_t>(sent[0].begin(), sent[0].begin() + 6));
+    EXPECT_EQ(0u, net_get32(sent[0].data() + 14 + 12));
+}
+
+TEST_F(Stack, HandsPacketsToTheirProtocol)
+{
+    Configure();
+    ASSERT_TRUE(net_set_protocol(&stack, NET_PROTOCOL_UDP, Handler, this));
+
+    auto f = Ipv4(kPeerIp, kOurIp, NET_PROTOCOL_UDP, {5, 6, 7});
+
+    f.resize(f.size() + 20);  // Ethernet padding is ignored.
+    Input(f);
+    ASSERT_EQ(1u, received.size());
+    EXPECT_EQ(kPeerIp, received[0].source);
+    EXPECT_EQ(64, received[0].ttl);
+    EXPECT_EQ((std::vector<uint8_t>{5, 6, 7}), received[0].payload);
+    EXPECT_FALSE(received[0].broadcast);
+
+    Input(Ipv4(kPeerIp, 0x0A0002FF, NET_PROTOCOL_UDP, {1}));  // The network's broadcast.
+    ASSERT_EQ(2u, received.size());
+    EXPECT_TRUE(received[1].broadcast);
+
+    Input(Ipv4(kPeerIp, kOurIp, NET_PROTOCOL_TCP, {1}));  // No handler.
+    EXPECT_EQ(2u, received.size());
+}
+
+TEST_F(Stack, DropsBadPackets)
+{
+    Configure();
+    net_set_protocol(&stack, NET_PROTOCOL_UDP, Handler, this);
+
+    auto bad = Ipv4(kPeerIp, kOurIp, NET_PROTOCOL_UDP, {1});
+
+    bad[14 + 10] ^= 1;  // The checksum.
+    Input(bad);
+    Input(Ipv4(kPeerIp, 0x0A000209, NET_PROTOCOL_UDP, {1}));      // Another host's.
+    Input(Ipv4(kPeerIp, kOurIp, NET_PROTOCOL_UDP, {1}, 0x2000));  // A first fragment,
+    Input(Ipv4(kPeerIp, kOurIp, NET_PROTOCOL_UDP, {1}, 0x0010));  // a later one.
+
+    EXPECT_TRUE(received.empty());
+    EXPECT_EQ(1u, stack.interfaces[slot].counters.ipv4_bad);
+    EXPECT_EQ(1u, stack.interfaces[slot].counters.ipv4_not_ours);
+    EXPECT_EQ(2u, stack.interfaces[slot].counters.ipv4_fragments);
+
+    // Frames for another card's address are not looked at.
+    auto other = Ipv4(kPeerIp, kOurIp, NET_PROTOCOL_UDP, {1});
+
+    other[5] ^= 1;
+    Input(other);
+    EXPECT_TRUE(received.empty());
+}
+
+TEST_F(Stack, TakesAnythingBeforeItHasAnAddress)
+{
+    net_set_protocol(&stack, NET_PROTOCOL_UDP, Handler, this);
+    Input(Ipv4(kPeerIp, kOurIp, NET_PROTOCOL_UDP, {1}));
+    EXPECT_EQ(1u, received.size());
+}
