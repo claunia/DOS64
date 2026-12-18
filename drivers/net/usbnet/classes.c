@@ -18,10 +18,10 @@
  */
 /**
  * @file classes.c
- * @brief USBNET.SYS: the USB network classes, CDC-ECM, CDC-NCM and RNDIS, and iPhones' USB tethering.
+ * @brief USBNET.SYS: the USB network classes, CDC-ECM, CDC-NCM and RNDIS.
  *
- * The common part (usbnet.c) drives them; this file says that USBNET.SYS takes them and no vendor's chip, which the
- * vendors' modules take (ASIX.SYS, AX88179.SYS, RTL8152.SYS).
+ * The common part (usbnet.c) drives them; this file says that USBNET.SYS takes them, and neither iPhones, which
+ * IPHETH.SYS takes, nor any vendor's chip, which the vendors' modules take (ASIX.SYS, AX88179.SYS, RTL8152.SYS).
  */
 
 #include "usbnet.h"
@@ -31,5 +31,5 @@ const char dos64_link_name[] = "USBNET";
 const struct usbnet_module usbnet_module = {
     .classes = true,
     .chips   = NULL,
-    .waiting = "USB CDC-ECM, CDC-NCM, RNDIS and iPhone tethering network devices",
+    .waiting = "USB CDC-ECM, CDC-NCM and RNDIS network devices",
 };

@@ -16,16 +16,17 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
-# USB network drivers on DOS64's Linux driver interface (D128): USBNET.SYS for the classes and iPhones, and a module
-# for each vendor's family of chips (D139), all from the common part, usbnet.c.
+# USB network drivers on DOS64's Linux driver interface (D128): USBNET.SYS for the classes, IPHETH.SYS for iPhones,
+# and a module for each vendor's family of chips (D139), all from the common part, usbnet.c.
 
 cmake_minimum_required(VERSION 3.25)
 project(usbnet LANGUAGES C)
 
 set(linux "${CMAKE_CURRENT_SOURCE_DIR}/../linux")
 
-# USBNET.SYS takes the USB network classes; each vendor's module its chips. All link the common part, usbnet.c.
-foreach(module usbnet:classes)
+# USBNET.SYS takes the USB network classes, IPHETH.SYS iPhones, and each vendor's module its chips. All link the
+# common part, usbnet.c.
+foreach(module usbnet:classes ipheth:ipheth)
     string(REPLACE ":" ";" module "${module}")
     list(GET module 0 target)
     list(GET module 1 source)

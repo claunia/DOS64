@@ -18,8 +18,9 @@
  */
 /**
  * @file usbnet.c
- * @brief USBNET.SYS: USB network devices of the CDC-ECM and CDC-NCM classes, that speak RNDIS, or iPhones' USB
- * tethering: QEMU's usb-net, Android's and iOS's Personal Hotspot over USB among them.
+ * @brief The common part of the USB network modules (D139): USBNET.SYS's devices of the CDC-ECM and CDC-NCM classes
+ * and those that speak RNDIS, QEMU's usb-net and Android's Personal Hotspot over USB among them; IPHETH.SYS's iPhones'
+ * USB tethering; and what the vendors' modules (ASIX.SYS, AX88179.SYS, RTL8152.SYS) share.
  *
  * Written from the USB CDC ECM specification, Microsoft's Remote NDIS specification and the USB CDC specification, on
  * DOS64's Linux driver interface (D128) and the kernel's USB interface for drivers (D138): Linux's rndis_host is
@@ -40,8 +41,9 @@
  * brings out (D138): its endpoints are in its alternate setting 1, vendor requests to it give the address and say
  * whether Personal Hotspot is on (asked each second), frames go out bare, and each comes in alone behind 2 bytes of
  * padding, in a transfer of at most 1516 bytes. The facts of the protocol are from Linux's ipheth driver, whose code
- * is not used. RNDIS's
- * messages go through the control interface's encapsulated commands and responses: INITIALIZE, a QUERY of the
+ * is not used.
+ *
+ * RNDIS's messages go through the control interface's encapsulated commands and responses: INITIALIZE, a QUERY of the
  * address, and a SET of the packet filter, after which the device passes frames, each behind a 44-byte header.
  * The bulk IN endpoint is kept listening, and what it gives is copied into a ring in the interrupt and taken apart in
  * the poll. Frames are sent with a waited bulk OUT transfer.
@@ -901,9 +903,9 @@ static bool usbnet_probe(void *context, dos64_usb_device *usb, const dos64_usb_i
 
     const struct usbnet_match *match = find_chip(interface);
 
-    if(!match && (!usbnet_module.classes ||
-                  (!is_rndis(interface) && !is_ecm(interface) && !is_ncm(interface) && !is_apple(interface))))
-        return false;
+    bool class = usbnet_module.classes && (is_rndis(interface) || is_ecm(interface) || is_ncm(interface));
+
+    if(!match && !class && !(usbnet_module.apple && is_apple(interface))) return false;
 
     int slot = -1;
 
@@ -920,9 +922,9 @@ static bool usbnet_probe(void *context, dos64_usb_device *usb, const dos64_usb_i
     u->netdev            = netdev;
     u->usb               = usb;
     u->control_interface = interface->number;
-    u->ecm               = !match && is_ecm(interface);
-    u->ncm               = !match && is_ncm(interface);
-    u->apple             = !match && is_apple(interface);
+    u->ecm               = !match && usbnet_module.classes && is_ecm(interface);
+    u->ncm               = !match && usbnet_module.classes && is_ncm(interface);
+    u->apple             = !match && usbnet_module.apple && is_apple(interface);
     u->chip              = match ? match->chip : NULL;
     u->chip_flags        = match ? match->flags : 0;
     u->rx_size           = match ? match->chip->rx_size : u->apple ? APPLE_TRANSFER : TRANSFER;

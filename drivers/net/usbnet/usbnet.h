@@ -23,8 +23,8 @@
  * The common part (usbnet.c) finds the device, sets up its bulk endpoints, keeps its bulk IN endpoint listening into a
  * ring, polls it through NAPI, sends frames, asks for the link each second, and frees it all on unplugging. A vendor's
  * chip (ASIX, Realtek) gives the rest through a usbnet_chip: its start, its headers around the frames, its receive
- * filter and its link. Each module, USBNET.SYS for the classes and one per vendor's family of chips, links the common
- * part with its own file, which says what it takes in a usbnet_module.
+ * filter and its link. Each module, USBNET.SYS for the classes, IPHETH.SYS for iPhones and one per vendor's family of
+ * chips, links the common part with its own file, which says what it takes in a usbnet_module.
  */
 
 #ifndef DOS64_USBNET_H
@@ -164,12 +164,14 @@ static inline int usbnet_write(struct usbnet *u, u8 request, u16 value, u16 inde
 { return dos64k_usb_control(u->usb, USBNET_VENDOR_OUT, request, value, index, (void *)data, length); }
 
 /**
- * What a module made from the common part takes, which its own file defines: USBNET.SYS the classes, and each
- * vendor's module (ASIX.SYS, AX88179.SYS, RTL8152.SYS) its chips' devices. The file defines dos64_link_name too.
+ * What a module made from the common part takes, which its own file defines: USBNET.SYS the classes, IPHETH.SYS
+ * iPhones, and each vendor's module (ASIX.SYS, AX88179.SYS, RTL8152.SYS) its chips' devices. The file defines
+ * dos64_link_name too.
  */
 struct usbnet_module
 {
-    bool                       classes;  ///< RNDIS, CDC-ECM, CDC-NCM and iPhones.
+    bool                       classes;  ///< RNDIS, CDC-ECM and CDC-NCM.
+    bool                       apple;    ///< iPhones' USB tethering, Apple's own interface (FF/FD/01).
     const struct usbnet_match *chips;    ///< Ended by an entry with no chip; NULL for none.
     const char                *waiting;  ///< What the module waits for, as it says when it loads.
 };

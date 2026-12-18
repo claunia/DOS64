@@ -2553,14 +2553,15 @@ the middle of the shell's line.
 
 2026-12-18. USB Ethernet adapters with vendors' own protocols (ASIX's AX88772 and AX88179, Realtek's RTL8152 and
 RTL8153) get a loadable module each, as OpenBSD and Linux have a driver each, so that `CONFIG.SYS` loads only what a
-machine has: `ASIX.SYS`, `AX88179.SYS`, `RTL8152.SYS`. `USBNET.SYS` keeps the classes (RNDIS, CDC-ECM, CDC-NCM) and
-iPhones. Each module links the same common part, `drivers/net/usbnet/usbnet.c`, with a file of its own that defines
-its `dos64_link_name` and a `usbnet_module`: whether it takes the classes, and a table of the vendor and product IDs
-it takes, each with its chip. The common part finds the device, sets up its bulk endpoints, keeps its bulk IN
-endpoint listening into a ring, polls it with NAPI, sends frames, asks for the link each second, and frees everything
-on unplugging (D138); a chip gives the rest through a `usbnet_chip`: its start (reset, address, PHY, receiver), the
-headers around frames in each direction, its receive filter and its link. A chip is taken only on interface 0 of a
-device in its vendor configuration: a device the core sets to a CDC configuration goes to `USBNET.SYS`.
+machine has: `ASIX.SYS`, `AX88179.SYS`, `RTL8152.SYS`. `USBNET.SYS` keeps the classes (RNDIS, CDC-ECM, CDC-NCM); iPhones
+have `IPHETH.SYS`, which M18's pairing will join. Each module links the same common part, `drivers/net/usbnet/usbnet.c`,
+with a file of its own that defines its `dos64_link_name` and a `usbnet_module`: whether it takes the classes, whether
+it takes iPhones, and a table of the vendor and product IDs it takes, each with its chip. The common part finds the
+device, sets up its bulk endpoints, keeps its bulk IN endpoint listening into a ring, polls it with NAPI, sends frames,
+asks for the link each second, and frees everything on unplugging (D138); a chip gives the rest through a `usbnet_chip`:
+its start (reset, address, PHY, receiver), the headers around frames in each direction, its receive filter and its link.
+A chip is taken only on interface 0 of a device in its vendor configuration: a device the core sets to a CDC
+configuration goes to `USBNET.SYS`.
 
 Chips that batch frames send bulk IN transfers of many kilobytes. The kernel's listening, held to one page a
 transfer, now takes up to a bulk endpoint's buffer: 64 KiB behind xHCI and 20 KiB behind EHCI. A chip says how

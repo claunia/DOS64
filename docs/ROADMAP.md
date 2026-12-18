@@ -590,6 +590,7 @@ sample that links into a working program.
 - [x] CDC-ECM USB network devices in `USBNET.SYS`, the data interface's alternate setting chosen by the driver
 - [x] iPhone USB tethering in `USBNET.SYS`: Apple's USB Ethernet interface, written from what Linux's ipheth driver
       shows of the protocol (D138)
+- [x] iPhone USB tethering in a module of its own, `IPHETH.SYS`, built from USBNET's common part (D139)
 - [ ] Test iPhone USB tethering on real hardware: DHCP from Personal Hotspot, PING and DNS through it, once M18
       pairs DOS64 with the iPhone
 - [x] CDC-NCM USB network devices in `USBNET.SYS`: NCM's transfer blocks (NTH16 and NDP16) around the frames
@@ -803,7 +804,7 @@ Wanted someday, not scheduled in any milestone.
 
 An iPhone sends nothing through USB tethering until the computer it trusts opens a lockdown session with it, on
 every connection: tested on Linux, `ipheth` has no carrier while `usbmuxd` is stopped, even with the phone paired, and
-gets one as soon as `usbmuxd` runs. `USBNET.SYS` sees a link, but its bulk transfers time out. This milestone makes
+gets one as soon as `usbmuxd` runs. `IPHETH.SYS` sees a link, but its bulk transfers time out. This milestone makes
 DOS64 a computer the iPhone trusts, from what libimobiledevice and usbmuxd show of the protocols.
 
 - [ ] usbmux: the protocol on the iPhone's management interface (class `FF`, subclass `FE`, protocol `02`), its
@@ -817,9 +818,9 @@ DOS64 a computer the iPhone trusts, from what libimobiledevice and usbmuxd show 
       escrow bag) stored on the boot drive in `\DOS64\LOCKDOWN`
 - [ ] Session: `StartSession` with the stored record and TLS over the usbmux connection, on each connection of a
       paired iPhone; a phone that has forgotten the pairing (`InvalidHostID`) is paired again
-- [ ] `USBNET.SYS` runs the session before it starts tethering, and chooses the configuration Linux uses for it
+- [ ] `IPHETH.SYS` runs the session before it starts tethering, and chooses the configuration Linux uses for it
       (configuration 4 on a recent iPhone)
 - [ ] A program to pair, list and forget iPhones, like `idevicepair` (`pair`, `validate`, `unpair`)
 
 **Exit criteria:** on real hardware, a recent iPhone with Personal Hotspot shows the Trust prompt once, then gets
-DHCP, PING and DNS through `USBNET.SYS` each time it is plugged in.
+DHCP, PING and DNS through `IPHETH.SYS` each time it is plugged in.
