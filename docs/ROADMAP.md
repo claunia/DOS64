@@ -783,6 +783,10 @@ Wanted someday, not scheduled in any milestone.
 - [ ] Wi-Fi: Intel's AX200/AX210 family first (`8086:2725`, seen on real hardware), with linux-firmware's iwlwifi
       microcode, scanning, WPA2/WPA3-Personal, and NET.CFG settings for the network's name and passphrase
 - [ ] Bluetooth: USB Bluetooth controllers (HCI over USB, such as Intel's `8087:0032`), for keyboards, mice and audio
+- [ ] NFS client: NFS shares as drive letters through the redirector, as SMB's are (NFSv3 over TCP, with MOUNT and
+      the portmapper, then NFSv4), with `NET USE`-like mapping of `server:/export` and AUTH_SYS's user and group
+- [ ] AFP over TCP client: AppleShare and macOS file servers' volumes as drive letters through the redirector (DSI,
+      AFP 2.x and 3.x, DHX2 logon), long names and resource forks kept out of the way of DOS programs
 - [ ] USB HID: find why some devices time out on their first interrupt transfer (seen with keyboard `2109:8888` and
       mouse `258a:1007` behind hubs on real hardware), though they work afterwards
 - [ ] USB audio devices (USB Audio Class 1 and 2): playback, and recording where the device has it, through the
