@@ -2535,8 +2535,11 @@ slot the disconnect empties with interrupts off, and the freeing is deferred wor
 queued. It drives CDC-ECM devices too: their address is a string descriptor their Ethernet functional descriptor
 names, their data interface's endpoints are in its alternate setting 1, which the driver selects, and their frames
 are bare. The USB core chooses a device's configuration without RNDIS when it has several, as Linux does, so that a
-device with both comes up in the standard class. CDC-NCM devices and vendors' own adapters (ASIX, Realtek) are not
-driven yet.
+device with both comes up in the standard class. iPhones tether through Apple's USB Ethernet interface (FF/FD/01):
+the core prefers the configuration that has it, and the driver selects its alternate setting 1, asks the iPhone for
+its address and, each second, whether Personal Hotspot is on, and takes each frame from behind 2 bytes of padding.
+The protocol's facts are from Linux's ipheth driver, GPL-2.0-only, whose code is not used. CDC-NCM devices and
+vendors' own adapters (ASIX, Realtek) are not driven yet.
 
 A driver's announcement (D135) starts on a line of its own, as one that comes when a device is plugged in can come in
 the middle of the shell's line.

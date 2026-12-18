@@ -18,8 +18,8 @@
  */
 /**
  * @file usbnet.c
- * @brief USBNET.SYS: USB network devices of the CDC-ECM class or that speak RNDIS, QEMU's usb-net and Android's USB
- * tethering among them.
+ * @brief USBNET.SYS: USB network devices of the CDC-ECM class, that speak RNDIS, or iPhones' USB tethering: QEMU's
+ * usb-net, Android's and iOS's Personal Hotspot over USB among them.
  *
  * Written from the USB CDC ECM specification, Microsoft's Remote NDIS specification and the USB CDC specification, on
  * DOS64's Linux driver interface (D128) and the kernel's USB interface for drivers (D138): Linux's rndis_host is
@@ -29,7 +29,13 @@
  *
  * CDC-ECM devices give their address as a string descriptor their Ethernet functional descriptor names; their data
  * interface's endpoints are in its alternate setting 1, which is selected, and their frames are bare, one a
- * transfer. The kernel chooses a device's configuration without RNDIS when it has one (D138). RNDIS's
+ * transfer. The kernel chooses a device's configuration without RNDIS when it has one (D138).
+ *
+ * iPhones tether through Apple's own USB Ethernet interface (FF/FD/01), which the kernel's choice of configuration
+ * brings out (D138): its endpoints are in its alternate setting 1, vendor requests to it give the address and say
+ * whether Personal Hotspot is on (asked each second), frames go out bare, and each comes in alone behind 2 bytes of
+ * padding, in a transfer of at most 1516 bytes. The facts of the protocol are from Linux's ipheth driver, whose code
+ * is not used. RNDIS's
  * messages go through the control interface's encapsulated commands and responses: INITIALIZE, a QUERY of the
  * address, and a SET of the packet filter, after which the device passes frames, each behind a 44-byte header.
  * The bulk IN endpoint is kept listening, and what it gives is copied into a ring in the interrupt and taken apart in
@@ -46,6 +52,7 @@
 #include <linux/etherdevice.h>
 #include <linux/module.h>
 #include <linux/netdevice.h>
+#include <linux/timer.h>
 
 /// CDC requests and RNDIS messages.
 #define REQUEST_OUT_INTERFACE     0x21
@@ -63,6 +70,11 @@
 #define OID_GEN_MEDIA_CONNECT_STATUS  0x00010114
 #define OID_GEN_CURRENT_PACKET_FILTER 0x0001010E
 #define OID_802_3_PERMANENT_ADDRESS   0x01010101
+
+#define APPLE_GET_MAC       0x00
+#define APPLE_CARRIER_CHECK 0x45
+#define APPLE_CARRIER_ON    0x04
+#define APPLE_TRANSFER      1516  ///< 2 bytes of padding and the largest frame.
 
 #define SET_ETHERNET_PACKET_FILTER 0x43
 #define ECM_PROMISCUOUS            0x01
@@ -88,7 +100,9 @@ struct usbnet
     struct napi_struct napi;
     dos64_usb_device  *usb;
     char               name[24];
-    bool               ecm;  ///< CDC-ECM: bare frames; else RNDIS.
+    bool               ecm;    ///< CDC-ECM: bare frames; else RNDIS.
+    bool               apple;  ///< An iPhone's USB Ethernet: frames behind 2 bytes of padding.
+    struct timer_list  carrier_timer;
     u8                 control_interface;
     u8                 mac_string;  ///< ECM: the string descriptor with the address.
     u8                 in, out;     ///< The data interface's bulk endpoints.
@@ -259,6 +273,15 @@ static int usbnet_poll(struct napi_struct *napi, int budget)
 
         rmb();
 
+        if(u->apple)
+        {
+            if(length > 2) deliver(u, napi, t + 2, length - 2);
+
+            u->rx_tail = (u->rx_tail + 1) % RX_SLOTS;
+            done++;
+            continue;
+        }
+
         if(u->ecm)
         {
             deliver(u, napi, t, length);
@@ -303,10 +326,10 @@ static netdev_tx_t usbnet_xmit(struct sk_buff *skb, struct net_device *netdev)
         return NETDEV_TX_OK;
     }
 
-    unsigned header = u->ecm ? 0 : PACKET_HEADER;
+    unsigned header = u->ecm || u->apple ? 0 : PACKET_HEADER;
     unsigned length = header + skb->len;
 
-    if(!u->ecm)
+    if(header)
     {
         memset(u->tx, 0, PACKET_HEADER);
         put32(u->tx, RNDIS_PACKET_MSG);
@@ -318,10 +341,11 @@ static netdev_tx_t usbnet_xmit(struct sk_buff *skb, struct net_device *netdev)
     memcpy(u->tx + header, skb->data, skb->len);
     dev_consume_skb_any(skb);
 
-    // A transfer of whole packets would need a short one after it: a byte more, beyond the message, ends it.
+    // A transfer of whole packets would need a short one after it: a byte more, beyond the message, ends it. An iPhone
+    // takes each frame as it is.
     unsigned transfer = length;
 
-    if(u->out_max_packet && transfer % u->out_max_packet == 0) u->tx[transfer++] = 0;
+    if(!u->apple && u->out_max_packet && transfer % u->out_max_packet == 0) u->tx[transfer++] = 0;
 
     if(dos64k_usb_transfer(u->usb, u->out, u->tx, transfer, 1000) < 0)
         netdev->stats.tx_errors++;
@@ -349,7 +373,7 @@ static void usbnet_set_rx_mode(struct net_device *netdev)
 {
     struct usbnet *u = netdev_priv(netdev);
 
-    if(!u->up) return;
+    if(!u->up || u->apple) return;
 
     if(u->ecm)
         ecm_set_filter(u);
@@ -389,6 +413,9 @@ static struct usbnet *find(dos64_usb_device *usb)
 
     return NULL;
 }
+
+static bool is_apple(const dos64_usb_interface *i)
+{ return i->interface_class == 0xFF && i->subclass == 0xFD && i->protocol == 0x01; }
 
 static bool is_ecm(const dos64_usb_interface *i)
 { return i->interface_class == 0x02 && i->subclass == 0x06 && i->protocol == 0x00; }
@@ -464,13 +491,36 @@ static bool ecm_mac(struct usbnet *u, u8 *mac)
     return true;
 }
 
+/** Asks an iPhone whether Personal Hotspot is on: the link is up while it is. */
+static void check_apple_carrier(struct usbnet *u)
+{
+    u8   reply[64];
+    int  got = dos64k_usb_control(u->usb, 0xC0, APPLE_CARRIER_CHECK, 0, u->control_interface, reply, sizeof(reply));
+    bool on  = (got == 1 && reply[0] == APPLE_CARRIER_ON) || (got >= 2 && reply[1] == APPLE_CARRIER_ON);
+
+    if(on && !netif_carrier_ok(u->netdev))
+        netif_carrier_on(u->netdev);
+    else if(!on && netif_carrier_ok(u->netdev))
+        netif_carrier_off(u->netdev);
+}
+
+static void carrier_tick(struct timer_list *timer)
+{
+    struct usbnet *u = from_timer(u, timer, carrier_timer);
+
+    if(!u->up) return;
+
+    check_apple_carrier(u);
+    mod_timer(&u->carrier_timer, jiffies + HZ);
+}
+
 /** Brings the device up once its data interface is there: the address, the filter, and the listening. */
 static bool start(struct usbnet *u, const dos64_usb_interface *data)
 {
     dos64_usb_endpoint        bulk_in = {0}, bulk_out = {0};
     const dos64_usb_endpoint *in = NULL, *out = NULL;
 
-    if(u->ecm)
+    if(u->ecm || u->apple)
     {
         // The endpoints are in the data interface's alternate setting 1, which is selected.
         parse_config(data, data->number, 1, &bulk_in, &bulk_out, NULL);
@@ -505,7 +555,16 @@ static bool start(struct usbnet *u, const dos64_usb_interface *data)
     u8        mac[ETH_ALEN] = {0};
     int       length;
 
-    if(u->ecm)
+    if(u->apple)
+    {
+        u8 reply[64];
+
+        if(dos64k_usb_control(u->usb, 0xC0, APPLE_GET_MAC, 0, u->control_interface, reply, sizeof(reply)) >= ETH_ALEN)
+            memcpy(mac, reply, ETH_ALEN);
+        else
+            dev_warn(&u->dev, "the iPhone gives no address: a random address is used");
+    }
+    else if(u->ecm)
     {
         if(!ecm_mac(u, mac)) dev_warn(&u->dev, "no address string: a random address is used");
     }
@@ -522,7 +581,7 @@ static bool start(struct usbnet *u, const dos64_usb_interface *data)
     else
         eth_hw_addr_random(u->netdev);
 
-    if(u->ecm ? ecm_set_filter(u) : rndis_set32(u, OID_GEN_CURRENT_PACKET_FILTER, packet_filter(u)))
+    if(!u->apple && (u->ecm ? ecm_set_filter(u) : rndis_set32(u, OID_GEN_CURRENT_PACKET_FILTER, packet_filter(u))))
     {
         dev_err(&u->dev, "the device takes no packet filter");
         return false;
@@ -535,7 +594,7 @@ static bool start(struct usbnet *u, const dos64_usb_interface *data)
     for(int i = 0; i < DEVICES_MAX; i++)
         if(devices[i] == u) slot = &devices[i];
 
-    if(!slot || !dos64k_usb_listen(u->usb, u->in, TRANSFER, received, slot))
+    if(!slot || !dos64k_usb_listen(u->usb, u->in, u->apple ? APPLE_TRANSFER : TRANSFER, received, slot))
     {
         dev_err(&u->dev, "its bulk IN endpoint cannot be listened to");
         u->up = false;
@@ -550,6 +609,14 @@ static bool start(struct usbnet *u, const dos64_usb_interface *data)
 
     // The link, as the device knows it; up when it does not say.
     u32 connected = 0;
+
+    if(u->apple)
+    {
+        // Personal Hotspot is asked about now, then each second.
+        check_apple_carrier(u);
+        mod_timer(&u->carrier_timer, jiffies + HZ);
+        return true;
+    }
 
     if(!u->ecm && rndis_query(u, OID_GEN_MEDIA_CONNECT_STATUS, &info) == 4) connected = get32(info);
 
@@ -579,6 +646,8 @@ static void forget(struct usbnet *u)
 
     napi_disable(&u->napi);
 
+    if(u->apple) del_timer(&u->carrier_timer);
+
     if(!dos64k_defer(free_later, u->netdev))
         dos64k_log("usbnet: %s's memory is left, as no work could be queued", u->name);
 }
@@ -603,7 +672,7 @@ static bool usbnet_probe(void *context, dos64_usb_device *usb, const dos64_usb_i
         return true;
     }
 
-    if(!is_rndis(interface) && !is_ecm(interface)) return false;
+    if(!is_rndis(interface) && !is_ecm(interface) && !is_apple(interface)) return false;
 
     int slot = -1;
 
@@ -621,6 +690,7 @@ static bool usbnet_probe(void *context, dos64_usb_device *usb, const dos64_usb_i
     u->usb               = usb;
     u->control_interface = interface->number;
     u->ecm               = is_ecm(interface);
+    u->apple             = is_apple(interface);
 
     if(u->ecm)
     {
@@ -634,10 +704,21 @@ static bool usbnet_probe(void *context, dos64_usb_device *usb, const dos64_usb_i
     u->dev.usb  = u->name;
     SET_NETDEV_DEV(netdev, &u->dev);
     netdev->netdev_ops = &usbnet_ops;
-    netdev->dos64_card = u->ecm ? "USB CDC-ECM network device" : "USB RNDIS network device";
+    netdev->dos64_card = u->apple ? "iPhone USB tethering"
+                         : u->ecm ? "USB CDC-ECM network device"
+                                  : "USB RNDIS network device";
     netif_napi_add(netdev, &u->napi, usbnet_poll);
     netif_carrier_off(netdev);
+    timer_setup(&u->carrier_timer, carrier_tick, 0);
     devices[slot] = u;
+
+    // An iPhone's interface carries both control and data: it starts now.
+    if(u->apple && !start(u, interface))
+    {
+        forget(u);
+        return false;
+    }
+
     return true;
 }
 
@@ -681,7 +762,7 @@ int DriverEntry(const dos64_driver_info *info)
 
     if(r < 0) return r;
 
-    if(!dos64_quiet) dos64k_print("USBNET.SYS: waiting for USB CDC-ECM and RNDIS network devices");
+    if(!dos64_quiet) dos64k_print("USBNET.SYS: waiting for USB CDC-ECM, RNDIS and iPhone tethering network devices");
 
     return 0;
 }

@@ -588,6 +588,9 @@ sample that links into a working program.
 - [x] USB network devices, `USBNET.SYS`: RNDIS, QEMU's `usb-net`, on a new USB interface for loadable drivers
       (D138); it stays loaded with no device and takes devices as they are plugged in
 - [x] CDC-ECM USB network devices in `USBNET.SYS`, the data interface's alternate setting chosen by the driver
+- [x] iPhone USB tethering in `USBNET.SYS`: Apple's USB Ethernet interface, written from what Linux's ipheth driver
+      shows of the protocol (D138)
+- [ ] Test iPhone USB tethering on real hardware: DHCP from Personal Hotspot, PING and DNS through it
 - [ ] CDC-NCM USB network devices in `USBNET.SYS`: NCM's transfer blocks (NTH16 and NDP16) around the frames
 - [x] LEMU's e1000 82543GC (`e1000-82543gc`), which E1000.SYS already takes (LEMU, unlike QEMU, has these cards)
 - [x] VIA Rhine driver, `RHINE.SYS`: LEMU's `via-rhine` (the VT6102 Rhine-II), and the Rhine and Rhine-III
