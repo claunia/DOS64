@@ -460,3 +460,115 @@ TEST_F(Stack, ReportsErrorsAboutEchoRequests)
     EXPECT_EQ(0x42, events[0].id);
     EXPECT_EQ(9, events[0].sequence);
 }
+
+namespace
+{
+/** A UDP datagram with its checksum, from the peer to us. */
+std::vector<uint8_t> Udp(uint32_t source, uint32_t destination, uint16_t from, uint16_t to, std::vector<uint8_t> data,
+                         bool checksum = true)
+{
+    std::vector<uint8_t> d(NET_UDP_HEADER + data.size());
+
+    net_put16(d.data(), from);
+    net_put16(d.data() + 2, to);
+    net_put16(d.data() + 4, (uint16_t)d.size());
+    std::memcpy(d.data() + 8, data.data(), data.size());
+
+    if(checksum)
+    {
+        uint8_t pseudo[12];
+
+        net_put32(pseudo, source);
+        net_put32(pseudo + 4, destination);
+        pseudo[8] = 0;
+        pseudo[9] = NET_PROTOCOL_UDP;
+        net_put16(pseudo + 10, (uint16_t)d.size());
+        net_put16(d.data() + 6,
+                  net_checksum_finish(net_checksum_add(net_checksum_add(0, pseudo, 12), d.data(), d.size())));
+    }
+
+    return d;
+}
+
+struct Datagram
+{
+    uint32_t             source;
+    uint16_t             from, to;
+    std::vector<uint8_t> data;
+};
+
+void Collect(net_stack *, void *context, const net_udp_datagram *d)
+{
+    static_cast<std::vector<Datagram> *>(context)->push_back({
+        d->source, d->source_port, d->destination_port, {d->data, d->data + d->length}
+    });
+}
+}  // namespace
+
+TEST_F(Stack, SendsUdpWithItsChecksum)
+{
+    Configure();
+    net_udp_init(&stack);
+    KnowPeer();
+
+    const uint8_t data[] = {'h', 'i'};
+
+    EXPECT_EQ(NET_OK, net_udp_send(&stack, -1, 0, 1234, kPeerIp, 53, data, sizeof(data)));
+    ASSERT_EQ(1u, sent.size());
+
+    const uint8_t *h = sent[0].data() + 14;
+    const uint8_t *u = h + NET_IPV4_HEADER;
+
+    EXPECT_EQ(NET_PROTOCOL_UDP, h[9]);
+    EXPECT_EQ(1234, net_get16(u));
+    EXPECT_EQ(53, net_get16(u + 2));
+    EXPECT_EQ(10, net_get16(u + 4));
+
+    auto expected = Udp(kOurIp, kPeerIp, 1234, 53, {'h', 'i'});
+
+    EXPECT_EQ(net_get16(expected.data() + 6), net_get16(u + 6));
+}
+
+TEST_F(Stack, DeliversUdpToItsPort)
+{
+    Configure();
+    net_udp_init(&stack);
+
+    std::vector<Datagram> got;
+
+    ASSERT_EQ(68, net_udp_bind(&stack, 68, Collect, &got));
+    EXPECT_EQ(0, net_udp_bind(&stack, 68, Collect, &got));  // Taken.
+
+    Input(Ipv4(kPeerIp, kOurIp, NET_PROTOCOL_UDP, Udp(kPeerIp, kOurIp, 67, 68, {1, 2, 3})));
+    Input(Ipv4(kPeerIp, kOurIp, NET_PROTOCOL_UDP, Udp(kPeerIp, kOurIp, 67, 68, {4}, false)));  // No checksum.
+    Input(Ipv4(kPeerIp, kOurIp, NET_PROTOCOL_UDP, Udp(kPeerIp, kOurIp, 67, 69, {5})));         // Nobody's port.
+
+    auto bad = Udp(kPeerIp, kOurIp, 67, 68, {6});
+
+    bad[8] ^= 1;
+    Input(Ipv4(kPeerIp, kOurIp, NET_PROTOCOL_UDP, bad));
+
+    ASSERT_EQ(2u, got.size());
+    EXPECT_EQ(kPeerIp, got[0].source);
+    EXPECT_EQ(67, got[0].from);
+    EXPECT_EQ((std::vector<uint8_t>{1, 2, 3}), got[0].data);
+    EXPECT_EQ((std::vector<uint8_t>{4}), got[1].data);
+    EXPECT_EQ(1u, stack.udp_no_port);
+
+    net_udp_unbind(&stack, 68);
+    Input(Ipv4(kPeerIp, kOurIp, NET_PROTOCOL_UDP, Udp(kPeerIp, kOurIp, 67, 68, {1})));
+    EXPECT_EQ(2u, got.size());
+}
+
+TEST_F(Stack, ChoosesEphemeralPorts)
+{
+    net_udp_init(&stack);
+
+    std::vector<Datagram> got;
+    uint16_t              a = net_udp_bind(&stack, 0, Collect, &got);
+    uint16_t              b = net_udp_bind(&stack, 0, Collect, &got);
+
+    EXPECT_GE(a, 49152);
+    EXPECT_GE(b, 49152);
+    EXPECT_NE(a, b);
+}

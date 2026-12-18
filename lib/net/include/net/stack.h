@@ -136,6 +136,23 @@ extern "C"
 
     typedef void (*net_icmp_handler)(void *context, const net_icmp_event *event);
 
+    /** A UDP datagram received. */
+    typedef struct
+    {
+        int            slot;
+        uint32_t       source, destination;
+        uint16_t       source_port, destination_port;
+        const uint8_t *data;
+        size_t         length;
+        bool           broadcast;
+    } net_udp_datagram;
+
+    /** Handles the datagrams for a UDP port. */
+    typedef void (*net_udp_handler)(net_stack *stack, void *context, const net_udp_datagram *datagram);
+
+#define NET_UDP_PORTS  16
+#define NET_UDP_HEADER 8
+
     struct net_stack
     {
         net_platform  platform;
@@ -149,6 +166,16 @@ extern "C"
             net_protocol_handler handler;
             void                *context;
         } protocols[8];
+
+        struct
+        {
+            uint16_t        port;
+            net_udp_handler handler;
+            void           *context;
+        } udp_ports[NET_UDP_PORTS];
+
+        uint16_t udp_next_port;  ///< The next ephemeral port to try.
+        uint64_t udp_no_port;    ///< Datagrams for ports nobody listens on.
 
         net_icmp_handler icmp_handler;
         void            *icmp_context;
@@ -197,6 +224,24 @@ extern "C"
     /** Sends an echo request of @p length bytes of data, with @p ttl (0 for 64). */
     net_result net_icmp_echo(net_stack *stack, uint32_t destination, uint16_t id, uint16_t sequence, uint8_t ttl,
                              const void *data, size_t length);
+
+    /// UDP (RFC 768).
+
+    /** Starts handling UDP. */
+    void net_udp_init(net_stack *stack);
+
+    /**
+     * Hands @p port's datagrams to @p handler: with port 0 an ephemeral port is chosen. Returns the port, or 0 when it
+     * is taken or there is no room.
+     */
+    uint16_t net_udp_bind(net_stack *stack, uint16_t port, net_udp_handler handler, void *context);
+
+    /** Stops handling @p port. */
+    void net_udp_unbind(net_stack *stack, uint16_t port);
+
+    /** Sends a datagram, as net_ipv4_send() sends packets. */
+    net_result net_udp_send(net_stack *stack, int slot, uint32_t source, uint16_t source_port, uint32_t destination,
+                            uint16_t destination_port, const void *data, size_t length);
 
     /** The class's netmask of @p address: 255.0.0.0 for class A, and so on. */
     uint32_t net_class_netmask(uint32_t address);
