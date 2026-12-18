@@ -22,12 +22,20 @@ target_include_directories(kernel PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_sources(kernel PRIVATE core/ipstack.c core/netif.c)
 target_link_libraries(kernel PRIVATE dos64_net)
 
-# The NIC drivers: loadable .SYS files built with the SDK, in \DOS64 for DEVICE= or DEVLOAD.
+# The NIC drivers: loadable .SYS files built with the SDK, in \DOS64 for DEVICE= or DEVLOAD. A directory may make
+# more than one.
 if(DOS64_BUILD_SDK)
-    foreach(driver virtio)
-        string(TOUPPER ${driver} name)
-        dos64_add_sdk_program(net-${driver} "${PROJECT_SOURCE_DIR}/drivers/net/${driver}" ${name}.SYS)
-        dos64_stage_file(FILE "${DOS64_SDK_DIR}/programs/net-${driver}/${name}.SYS" DESTINATION DOS64/${name}.SYS
-                         DEPENDS sdk-program-net-${driver})
+    foreach(entry virtio:VIRTIO e1000:E1000,E1000E)
+        string(REPLACE ":" ";" entry "${entry}")
+        list(GET entry 0 driver)
+        list(GET entry 1 names)
+        string(REPLACE "," ";" names "${names}")
+        list(TRANSFORM names APPEND ".SYS" OUTPUT_VARIABLE files)
+        dos64_add_sdk_program(net-${driver} "${PROJECT_SOURCE_DIR}/drivers/net/${driver}" ${files})
+
+        foreach(file IN LISTS files)
+            dos64_stage_file(FILE "${DOS64_SDK_DIR}/programs/net-${driver}/${file}" DESTINATION DOS64/${file}
+                             DEPENDS sdk-program-net-${driver})
+        endforeach()
     endforeach()
 endif()

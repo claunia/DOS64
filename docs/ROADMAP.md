@@ -570,7 +570,7 @@ sample that links into a working program.
       interrupt helpers), so that drivers port from Linux with few changes. Only drivers whose license fits
       GPL-3.0-or-later can be ported: dual BSD/GPL or GPL-2.0-or-later ones, not GPL-2.0-only ones (D128)
 - [x] virtio-net driver
-- [ ] Intel e1000 and e1000e drivers
+- [x] Intel e1000 and e1000e drivers
 - [ ] Realtek RTL8139 and RTL8168 drivers
 - [ ] Realtek RTL8125 (2.5 Gbit/s, PCI `10ec:8125`) driver, for tests on real hardware
 - [x] `lib/net`: Ethernet, ARP and IPv4 with unit tests
