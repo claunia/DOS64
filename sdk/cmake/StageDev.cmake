@@ -17,6 +17,7 @@
 #   -DNASM=<dir>        where NASM.EXE and NDISASM.EXE for DOS64 are built
 #   -DNINJA_EXE=<file>  ninja for DOS64, NINJA.EXE
 #   -DCMAKE_EXE=<file>  CMake for DOS64, CMAKE.EXE
+#   -DCTEST_EXE=<file>  CTest for DOS64, CTEST.EXE
 #   -DCMAKE_SOURCE=<dir> CMake's prepared sources, whose modules and templates go to \DEV\SHARE\CMAKE
 #   -DPLATFORM=<file>   the SDK's CMake platform module, DOS64.cmake, which DOS64's CMake takes among its modules
 #   -DDESTINATION=<dir> the staged \DEV
@@ -27,8 +28,8 @@
 
 cmake_minimum_required(VERSION 3.20)
 
-foreach(variable FILES LLVM SYSROOT SAMPLES MAKE_EXE NASM NINJA_EXE CMAKE_EXE CMAKE_SOURCE PLATFORM DESTINATION
-                 STAMP)
+foreach(variable FILES LLVM SYSROOT SAMPLES MAKE_EXE NASM NINJA_EXE CMAKE_EXE CTEST_EXE CMAKE_SOURCE PLATFORM
+                 DESTINATION STAMP)
     if(NOT ${variable})
         message(FATAL_ERROR "StageDev.cmake needs -D${variable}=")
     endif()
@@ -59,6 +60,7 @@ want(BIN/NASM.EXE "${NASM}/NASM.EXE")
 want(BIN/NDISASM.EXE "${NASM}/NDISASM.EXE")
 want(BIN/NINJA.EXE "${NINJA_EXE}")
 want(BIN/CMAKE.EXE "${CMAKE_EXE}")
+want(BIN/CTEST.EXE "${CTEST_EXE}")
 want_tree("${CMAKE_SOURCE}/Modules" SHARE/CMAKE/Modules/)
 want_tree("${CMAKE_SOURCE}/Templates" SHARE/CMAKE/Templates/)
 want(SHARE/CMAKE/Modules/Platform/DOS64.cmake "${PLATFORM}")

@@ -33,7 +33,11 @@ about forty seconds a run.
    which runs, and a second `NINJA -C B` says `ninja: no work to do.` The configuration takes about four minutes,
    most of them loading clang. `CMAKE -G "Unix Makefiles" -B M` does the same with makefiles; `MAKE -C M` builds
    `hello.exe`, which runs, and a second `MAKE -C M` only says `[100%] Built target hello`.
-8. `vm-power quit`.
+8. In a directory of its own, a `CMakeLists.txt` of `project(none NONE)` and `enable_testing()`, with tests that run
+   `${CMAKE_COMMAND} -E echo hello`, `-E false`, `-E echo "the answer is 42"` with `PASS_REGULAR_EXPRESSION`
+   `answer is [0-9]+`, and `-E false` with `WILL_FAIL`: `CMAKE -G Ninja -B B` then `CTEST --test-dir B` reports the
+   first, third and fourth passed, the second failed, and `75% tests passed, 1 tests failed out of 4`.
+9. `vm-power quit`.
 
 ## Expected result
 
