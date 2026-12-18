@@ -18,4 +18,6 @@
 #
 # Unit tests for lib/net.
 
-dos64_add_unit_test(net_tests SOURCES addr_tests.cpp dhcp_tests.cpp netcfg_tests.cpp stack_tests.cpp LIBRARIES dos64_net)
+dos64_add_unit_test(net_tests
+    SOURCES addr_tests.cpp dhcp_tests.cpp dns_tests.cpp netcfg_tests.cpp stack_tests.cpp
+    LIBRARIES dos64_net)
