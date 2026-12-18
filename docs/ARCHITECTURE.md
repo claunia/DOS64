@@ -2457,7 +2457,7 @@ DOSBox's NE2000 is built too, off by default as in DOSBox, for programs that bri
 frames go through a packet channel in place of slirp (patch 0024), and it takes the channel's address whatever its
 `macaddr` setting says, since DOS64 gives frames the channel's address.
 
-### D134: The Realtek RTL8125 driver is OpenBSD's rge(4), with linux-firmware's microcode
+### D134: The Realtek RTL8125 driver is OpenBSD's rge(4), and both Realtek drivers use linux-firmware's microcode
 
 2026-12-18. No emulator DOS64 is tested on (QEMU, VirtualBox, Bochs) has a Realtek RTL8125 or RTL8168, so their
 drivers are tested on real cards only. Linux's r8169, which drives both, is GPL-2.0-only and cannot be ported (D128).
@@ -2477,6 +2477,11 @@ OpenBSD's rge(4), by Kevin Lo, is ISC-licensed and drives the RTL8125 family:
   it. Without the file the chip is driven as the system's firmware left its microcode;
 - drivers read files with `dos64k_read_file()` (driver ABI 5), whose relative paths are from the boot drive's
   `\DOS64`, and the Linux interface's `request_firmware()` reads from `\DOS64\FIRMWARE`.
+- `RTL8168.SYS` is written from Realtek's RTL8111/RTL8168 datasheets, as the BSD re(4) drivers carry an advertising
+  clause: rings of C+ descriptors, the revision from TxConfig's XID bits, and linux-firmware's file for the 8168D and
+  later run as RTL8125.SYS runs its own, the PHY reached through PHYAR, or through its OCP window from the 8168G on.
+  Realtek's other per-revision PHY tuning is left out. It has never run: no emulator has the chip and none was at
+  hand, so it keeps to what every revision shares.
 
 ### D135: Drivers announce their cards, ISA cards come from the command line, and drivers take ISA IRQs
 

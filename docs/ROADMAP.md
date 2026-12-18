@@ -597,8 +597,8 @@ sample that links into a working program.
 - [ ] virtio-net on virtio-mmio (QEMU's `virtio-net-device`), which only QEMU's `microvm` machine has, and Xen's
       netfront (`xen-net-device`), which only a Xen host has: find out whether DOS64 can boot on either, and drive them
       if it can
-- [ ] Realtek RTL8168 driver, written without a test: QEMU does not emulate the card and no real one is available
-      (D134)
+- [x] Realtek RTL8168 driver, `RTL8168.SYS`, written without a test: QEMU does not emulate the card and no real one is
+      available (D134)
 - [x] Realtek RTL8125 (2.5 Gbit/s, PCI `10ec:8125`) driver, `RTL8125.SYS`, ported from OpenBSD's rge(4) (D134)
 - [ ] Test `RTL8125.SYS` on a real RTL8125: DHCP, PING, a large copy to a network drive, and NETTEST PACKET
 - [x] `lib/net`: Ethernet, ARP and IPv4 with unit tests
