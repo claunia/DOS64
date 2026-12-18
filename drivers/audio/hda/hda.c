@@ -724,7 +724,7 @@ int DriverEntry(const dos64_driver_info *info)
     dos64_pci_info pci;
     bool           found = false;
 
-    for(uint32_t i = 0; dos64k_pci_get(i, &pci) == 0 && !found; i++)
+    for(uint32_t i = 0; !found && dos64k_pci_get(i, &pci) == 0; i++)
         if(pci.class_code == 0x04 && pci.subclass == 0x03 && !pci.claimed && dos64k_pci_claim(i))
         {
             card.pci = i;
