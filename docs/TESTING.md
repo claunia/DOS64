@@ -123,7 +123,8 @@ Each milestone has a directory in `tests/lemu/`, such as `tests/lemu/m1-boot/`, 
 | M13       | The DPMI test matrix runs natively
 | M14       | `\DEV\DEVVARS`, then `CLANG HELLO.C -o HELLO.EXE` and `CLANG++ HELLOCPP.CPP` in `\DEV\SAMPLES`; both run.
 |           | `MAKE` there builds both again with `HELLOASM.EXE`, which NASM assembles and clang links, and it runs;
-|           | a second `MAKE` has nothing to do, and `MAKE CLEAN` removes what it built
+|           | a second `MAKE` has nothing to do, and `MAKE CLEAN` removes what it built. `NINJA` there builds the
+|           | three in `BUILD`, they run, a second `NINJA` has "no work to do", and `NINJA -t clean` removes them
 | M15       | `NET USE` maps a Samba share; `COPY` and `DIR` work on it
 | M16       | A Sound Blaster test program plays audio, as detected by LEMU's sound tool
 | M17       | One scenario per program
