@@ -574,7 +574,7 @@ sample that links into a working program.
 - [ ] Realtek RTL8139 and RTL8168 drivers
 - [ ] Realtek RTL8125 (2.5 Gbit/s, PCI `10ec:8125`) driver, for tests on real hardware
 - [x] `lib/net`: Ethernet, ARP and IPv4 with unit tests
-- [ ] ICMP and `PING`
+- [x] ICMP and `PING`
 - [ ] UDP; DHCP client; DNS resolver
 - [ ] TCP
 - [ ] Socket syscalls (group `0x0C`) and the SDK headers
