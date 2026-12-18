@@ -2261,6 +2261,10 @@ well as `/`, names compared without regard to case and normalized to their case 
 environment from the PIB's block. A file lock always succeeds, as DOS64 runs one program at a time. There are no
 signals, and nothing is loaded at run time. The rest is DOS64's calls in place of POSIX's.
 
+CTest is built too and installed as `\DEV\BIN\CTEST.EXE`. It runs tests through libuv, as CMake runs programs, so a test
+runs to its end before CTest goes on: a time limit cannot stop it, and DOS64 has no job server for CTest to join.
+Submitting and uploading to a dashboard need the network, which this CTest does not have, and say so.
+
 ### D126: The console drops ANSI escape sequences, and ANSI.SYS carries them out
 
 2026-12-18. Programs made for terminals, CMake's coloured messages among them, write ANSI escape sequences. As on

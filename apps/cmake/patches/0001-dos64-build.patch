@@ -54,7 +54,7 @@ tests, which DOS64's copy of the source leaves out, are skipped.
    )
 +# DOS64 builds CMake without curl and libarchive (D125).
 +if(DOS64)
-+  set_source_files_properties(cmCurl.cxx cmArchiveWrite.cxx PROPERTIES HEADER_FILE_ONLY ON)
++  set_source_files_properties(cmCurl.cxx cmArchiveWrite.cxx CTest/cmCTestCurl.cxx PROPERTIES HEADER_FILE_ONLY ON)
 +endif()
 +
  target_include_directories(
