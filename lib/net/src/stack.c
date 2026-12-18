@@ -26,6 +26,8 @@
 
 static const uint8_t broadcast_mac[6] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
 
+static void arp_free(net_stack *s, net_arp_entry *entry);
+
 static uint64_t now(const net_stack *s) { return s->platform.milliseconds(s->platform.context); }
 
 static bool send_frame(net_stack *s, int slot, const void *frame, size_t length)
@@ -56,6 +58,8 @@ void net_init(net_stack *s, const net_platform *platform)
     base_memset(s, 0, sizeof(*s));
     s->platform = *platform;
     s->next_id  = (uint16_t)now(s);
+
+    for(int h = 0; h < NET_ARP_HELD; h++) s->arp_held[h].entry = -1;
 }
 
 int net_interface_slot(const net_stack *s, int index)
@@ -93,7 +97,7 @@ void net_interface_remove(net_stack *s, int index)
     if(slot < 0) return;
 
     for(int e = 0; e < NET_ARP_ENTRIES; e++)
-        if(s->arp[e].slot == slot) s->arp[e].state = ARP_FREE;
+        if(s->arp[e].slot == slot) arp_free(s, &s->arp[e]);
 
     s->interfaces[slot].used = false;
 }
@@ -108,6 +112,17 @@ uint32_t net_class_netmask(uint32_t address)
 }
 
 /// ARP.
+
+/** Frees an entry, and drops the frames that waited for it. */
+static void arp_free(net_stack *s, net_arp_entry *entry)
+{
+    int8_t index = (int8_t)(entry - s->arp);
+
+    for(int h = 0; h < NET_ARP_HELD; h++)
+        if(s->arp_held[h].entry == index) s->arp_held[h].entry = -1;
+
+    entry->state = ARP_FREE;
+}
 
 static void arp_send(net_stack *s, int slot, uint16_t operation, const uint8_t *target_mac, uint32_t target_address)
 {
@@ -156,23 +171,34 @@ static net_arp_entry *arp_new(net_stack *s)
         if(entry->state == ARP_RESOLVED && (!oldest || entry->when < oldest->when)) oldest = entry;
     }
 
+    if(oldest) arp_free(s, oldest);
+
     return oldest;
 }
 
-/** Notes that @p address is at @p mac, and sends the frame that waited for it. */
+/** Notes that @p address is at @p mac, and sends the frames that waited for it, in their order. */
 static void arp_learn(net_stack *s, net_arp_entry *entry, const uint8_t *mac)
 {
+    int8_t index = (int8_t)(entry - s->arp);
+
     base_memcpy(entry->mac, mac, 6);
-    entry->when = now(s);
+    entry->when  = now(s);
+    entry->state = ARP_RESOLVED;
 
-    if(entry->state == ARP_PENDING && entry->held_length)
+    for(;;)
     {
-        base_memcpy(entry->held, mac, 6);
-        send_frame(s, entry->slot, entry->held, entry->held_length);
-    }
+        net_arp_held *first = NULL;
 
-    entry->state       = ARP_RESOLVED;
-    entry->held_length = 0;
+        for(int h = 0; h < NET_ARP_HELD; h++)
+            if(s->arp_held[h].entry == index && (!first || (int32_t)(s->arp_held[h].order - first->order) < 0))
+                first = &s->arp_held[h];
+
+        if(!first) break;
+
+        first->entry = -1;
+        base_memcpy(first->data, mac, 6);
+        send_frame(s, entry->slot, first->data, first->length);
+    }
 }
 
 static void arp_input(net_stack *s, int slot, const uint8_t *arp, size_t length)
@@ -201,10 +227,9 @@ static void arp_input(net_stack *s, int slot, const uint8_t *arp, size_t length)
 
     if(!entry && (entry = arp_new(s)) != NULL)
     {
-        entry->state       = ARP_PENDING;
-        entry->slot        = slot;
-        entry->address     = from;
-        entry->held_length = 0;
+        entry->state   = ARP_PENDING;
+        entry->slot    = slot;
+        entry->address = from;
         arp_learn(s, entry, sender);
     }
 
@@ -225,7 +250,6 @@ static net_result arp_output(net_stack *s, int slot, uint32_t next_hop, uint8_t 
         return send_frame(s, slot, frame, length) ? NET_OK : NET_DROPPED;
     }
 
-    // The newest frame waits; an older one is dropped, as the protocols above will send again.
     if(!entry)
     {
         if((entry = arp_new(s)) == NULL) return NET_DROPPED;
@@ -236,8 +260,26 @@ static net_result arp_output(net_stack *s, int slot, uint32_t next_hop, uint8_t 
         entry->tries   = 0;
     }
 
-    base_memcpy(entry->held, frame, length);
-    entry->held_length = (uint16_t)length;
+    // The frame waits in a free place, or in the oldest of its own address's; the protocols send again what is lost.
+    int8_t        index = (int8_t)(entry - s->arp);
+    net_arp_held *place = NULL;
+
+    for(int h = 0; h < NET_ARP_HELD && !place; h++)
+        if(s->arp_held[h].entry < 0) place = &s->arp_held[h];
+
+    for(int h = 0; h < NET_ARP_HELD && !place; h++)
+        if(s->arp_held[h].entry == index) place = &s->arp_held[h];
+
+    if(!place) return NET_DROPPED;
+
+    for(int h = 0; h < NET_ARP_HELD; h++)
+        if(s->arp_held[h].entry == index && (int32_t)(s->arp_held[h].order - place->order) < 0 && place->entry == index)
+            place = &s->arp_held[h];
+
+    place->entry  = index;
+    place->length = (uint16_t)length;
+    place->order  = s->arp_order++;
+    base_memcpy(place->data, frame, length);
 
     if(entry->tries == 0)
     {
@@ -261,7 +303,7 @@ void net_tick(net_stack *s)
         {
             if(entry->tries >= NET_ARP_TRIES)
             {
-                entry->state = ARP_FREE;
+                arp_free(s, entry);
                 continue;
             }
 
@@ -270,7 +312,7 @@ void net_tick(net_stack *s)
             arp_send(s, entry->slot, NET_ARP_REQUEST, NULL, entry->address);
         }
         else if(entry->state == ARP_RESOLVED && t - entry->when >= NET_ARP_LIFE_MS)
-            entry->state = ARP_FREE;
+            arp_free(s, entry);
     }
 }
 

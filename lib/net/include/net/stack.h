@@ -43,6 +43,7 @@ extern "C"
 #define NET_ARP_TRIES      3     ///< Requests before an address is given up.
 #define NET_ARP_RETRY_MS   1000  ///< Between them.
 #define NET_ARP_LIFE_MS    600000
+#define NET_ARP_HELD       8    ///< Frames that wait for ARP, for any address.
 #define NET_TICK_MS        100  ///< How often net_tick() wants to be called.
 
     typedef struct net_stack net_stack;
@@ -102,9 +103,16 @@ extern "C"
         uint8_t       mac[6];
         uint8_t       tries;
         uint64_t      when;  ///< Learned, or the last request.
-        uint16_t      held_length;
-        uint8_t       held[NET_ETHER_MAX];  ///< The frame that waits for the address, from its Ethernet header.
     } net_arp_entry;
+
+    /** A frame that waits for ARP to find its next hop's address. */
+    typedef struct
+    {
+        int8_t   entry;  ///< Of the ARP table, or -1 when the slot is free.
+        uint16_t length;
+        uint32_t order;  ///< Frames go in the order they were sent.
+        uint8_t  data[NET_ETHER_MAX];
+    } net_arp_held;
 
     /** An IPv4 packet received, for the protocols. */
     typedef struct
@@ -158,6 +166,8 @@ extern "C"
         net_platform  platform;
         net_interface interfaces[NET_MAX_INTERFACES];
         net_arp_entry arp[NET_ARP_ENTRIES];
+        net_arp_held  arp_held[NET_ARP_HELD];
+        uint32_t      arp_order;
         uint16_t      next_id;
 
         struct
