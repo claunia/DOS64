@@ -59,6 +59,9 @@ if(DOS64_BUILD_SDK)
     dos64_add_sdk_program(nettest "${PROJECT_SOURCE_DIR}/tests/sdk/nettest" NETTEST.EXE)
     dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/nettest/NETTEST.EXE" DESTINATION TESTS/NETTEST.EXE
                      DEPENDS sdk-program-nettest)
+    dos64_add_sdk_program(audiotest "${PROJECT_SOURCE_DIR}/tests/sdk/audiotest" AUDIOTEST.EXE)
+    dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/audiotest/AUDIOTEST.EXE" DESTINATION TESTS/AUDIOTEST.EXE
+                     DEPENDS sdk-program-audiotest)
     dos64_add_sdk_program(tlstest "${PROJECT_SOURCE_DIR}/tests/sdk/tlstest" TLSTEST.EXE)
     dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/tlstest/TLSTEST.EXE" DESTINATION TESTS/TLSTEST.EXE
                      DEPENDS sdk-program-tlstest)
