@@ -63,6 +63,8 @@ int64_t dos64_console_mode(unsigned mode)
 int64_t dos64_console_encoding(int encoding)
 { return dos64_syscall(DOS64_SYS_CONSOLE_ENCODING, (uint64_t)(int64_t)encoding, 0, 0, 0, 0, 0); }
 
+int64_t dos64_console_ansi(void) { return dos64_syscall(DOS64_SYS_CONSOLE_ANSI, 0, 0, 0, 0, 0, 0); }
+
 int64_t dos64_console_flush(void) { return dos64_syscall(DOS64_SYS_CONSOLE_FLUSH, 0, 0, 0, 0, 0, 0); }
 
 int64_t dos64_keyboard_state(int locks)

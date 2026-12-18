@@ -133,6 +133,11 @@ extern "C"
  * come as UTF-8. With DOS64_CONSOLE_CODEPAGE, bytes go to the screen and come from the keyboard as they are.
  */
 #define DOS64_SYS_CONSOLE_ENCODING   0x0190
+/**
+ * (): 1 when the console carries out ANSI escape sequences, as it does once ANSI.SYS is loaded, 0 when it drops them
+ * (D126). Native programs ask this where DOS programs ask INT 2Fh AX=1A00h.
+ */
+#define DOS64_SYS_CONSOLE_ANSI       0x0191
 
 // The input methods' keys and overlays (D060).
 /**

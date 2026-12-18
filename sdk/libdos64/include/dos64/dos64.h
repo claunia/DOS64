@@ -105,6 +105,8 @@ extern "C"
     /** How the program's console text is encoded: DOS64_CONSOLE_UTF8 or _CODEPAGE, or -1 to ask; returns the old one.
      */
     int64_t        dos64_console_encoding(int encoding);
+    /** 1 when the console carries out ANSI escape sequences (ANSI.SYS is loaded), 0 when it drops them. */
+    int64_t        dos64_console_ansi(void);
     /** Discards waiting console input. */
     int64_t        dos64_console_flush(void);
     /** The colours of console text: sets them, or with -1 only asks; returns the old ones. */

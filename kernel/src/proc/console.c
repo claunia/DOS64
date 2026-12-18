@@ -215,6 +215,13 @@ static int64_t sys_console_mode(syscall_frame *frame)
     return was ? DOS64_CONSOLE_RAW : 0;
 }
 
+static int64_t sys_console_ansi(syscall_frame *frame)
+{
+    (void)frame;
+
+    return con_has_filter() ? 1 : 0;
+}
+
 static int64_t sys_console_encoding(syscall_frame *frame)
 {
     process *p   = process_current();
@@ -381,6 +388,7 @@ void console_syscalls_init(void)
     syscall_register(DOS64_SYS_KEYBOARD_READ, sys_keyboard_read);
     syscall_register(DOS64_SYS_KEYBOARD_TYPEMATIC, sys_keyboard_typematic);
     syscall_register(DOS64_SYS_CONSOLE_ENCODING, sys_console_encoding);
+    syscall_register(DOS64_SYS_CONSOLE_ANSI, sys_console_ansi);
     syscall_register(DOS64_SYS_KEYBOARD_INSERT, sys_keyboard_insert);
     syscall_register(DOS64_SYS_KEYBOARD_KEY_SHIFTS, sys_keyboard_key_shifts);
     syscall_register(DOS64_SYS_CONSOLE_OVERLAY, sys_console_overlay);
