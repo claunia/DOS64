@@ -79,11 +79,18 @@ function(dos64_stage_tree)
     set_property(GLOBAL APPEND PROPERTY DOS64_STAGE_TARGETS ${ARG_TARGET})
 
     if(ARG_DISK_SIZE)
-        get_property(size GLOBAL PROPERTY DOS64_DISK_SIZE)
+        dos64_require_disk_size(${ARG_DISK_SIZE})
+    endif()
+endfunction()
 
-        if(NOT size OR size LESS ARG_DISK_SIZE)
-            set_property(GLOBAL PROPERTY DOS64_DISK_SIZE ${ARG_DISK_SIZE})
-        endif()
+# Gives the hard disk images <size> MiB at least, for files a module stages, such as the VDM's sound font.
+#
+#   dos64_require_disk_size(<MiB>)
+function(dos64_require_disk_size size)
+    get_property(current GLOBAL PROPERTY DOS64_DISK_SIZE)
+
+    if(NOT current OR current LESS size)
+        set_property(GLOBAL PROPERTY DOS64_DISK_SIZE ${size})
     endif()
 endfunction()
 
