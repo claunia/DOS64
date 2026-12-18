@@ -68,8 +68,10 @@ void callback_init(void)
 static int64_t call_on(process *p, uint64_t stack_top, uint64_t function, const uint64_t arguments[4], bool *returned)
 {
     // As after a call: the return address, then 32 bytes of home space, with RSP + 8 aligned to 16.
-    uint64_t     rsp = (stack_top & ~15ULL) - 40;
-    user_context context;
+    uint64_t rsp = (stack_top & ~15ULL) - 40;
+
+    // Cleared: an interrupt in the callback reads its DPMI and debugging sessions, which it has none of.
+    user_context context = {0};
 
     // The callback acts as its own process: a TSR's hook allocates memory and opens files as the TSR.
     process *running = process_current();

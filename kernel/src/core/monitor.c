@@ -515,7 +515,7 @@ static void command_ring3(void)
 
     for(size_t i = 0; i < sizeof(tests) / sizeof(tests[0]); i++)
     {
-        user_context context;
+        user_context context = {0};
 
         if((fpu_features() & tests[i].needs) != tests[i].needs) continue;
 
