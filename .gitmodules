@@ -21,3 +21,7 @@
 	path = third_party/sdl2
 	url = https://github.com/libsdl-org/SDL.git
 	shallow = true
+[submodule "third_party/cmake"]
+	path = third_party/cmake
+	url = https://github.com/Kitware/CMake.git
+	shallow = true
