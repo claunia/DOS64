@@ -25,7 +25,7 @@
 
 #include <gtest/gtest.h>
 
-#include <mode/parse.h>
+#include "parse.h"
 
 namespace
 {

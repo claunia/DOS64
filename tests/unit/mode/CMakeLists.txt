@@ -16,6 +16,7 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
-# Unit tests for lib/mode.
+# Unit tests for MODE's command line parser (apps/mode/parse.c), built for the host.
 
-dos64_add_unit_test(mode_tests SOURCES mode_tests.cpp LIBRARIES dos64_mode)
+dos64_add_unit_test(mode_tests SOURCES mode_tests.cpp "${PROJECT_SOURCE_DIR}/apps/mode/parse.c")
+target_include_directories(mode_tests PRIVATE "${PROJECT_SOURCE_DIR}/apps/mode")

@@ -25,7 +25,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include <mode/parse.h>
+#include "parse.h"
 
 static bool blank(char c) { return c == ' ' || c == '\t'; }
 

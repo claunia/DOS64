@@ -33,7 +33,7 @@
 #include <dos64/dos64.h>
 
 #include <cpi/cpi.h>
-#include <mode/parse.h>
+#include "parse.h"
 
 /// The largest CPI file MODE reads.
 #define CPI_FILE_MAX (1024U * 1024)
