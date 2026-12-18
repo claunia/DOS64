@@ -18,7 +18,7 @@
  */
 /**
  * @file ac97.c
- * @brief AC97.SYS: Intel ICH AC'97 controllers and their codecs, as a DOS64 audio device (D165).
+ * @brief AC97.SYS: Intel ICH AC'97 controllers and their codecs, as DOS64 audio devices (D165).
  *
  *     DEVICE=C:\DOS64\AC97.SYS [/Q]
  *
@@ -28,8 +28,8 @@
  * resamples (D163). PCM out plays 16-bit stereo from four periods of 1024 frames, which the 32 entries of the buffer
  * descriptor list name in turn; each entry's interrupt has the kernel fill the period that just played, and the last
  * valid index is kept one entry behind the current one, so the engine never runs out of entries. PCM in records from
- * the line input the same way. The volumes are the codec's master, PCM out and record gain (LINE). /Q leaves out the
- * announcement.
+ * the line input the same way. The volumes are the codec's master, PCM out and record gain (LINE). Every controller,
+ * up to four, is a device of its own (D166). /Q leaves out the announcement.
  */
 
 #include <dos64/driver.h>
@@ -84,10 +84,15 @@
 #define ENTRIES       32
 #define BD_IOC        0x80000000u
 
+#define CARDS 4  ///< As many as the kernel has audio devices.
+
+typedef struct ac97 ac97;
+
 /** A bus master box and its cyclic buffer. */
 typedef struct
 {
-    uint16_t  base;    ///< The box's first register, in NABM.
+    ac97     *card;
+    uint16_t  port;    ///< The box's first register.
     uint8_t  *buffer;  ///< PERIODS periods.
     uint32_t *list;    ///< ENTRIES descriptors: an address, then the samples and IOC.
     uint64_t  list_physical;
@@ -95,7 +100,7 @@ typedef struct
     bool      running;
 } box;
 
-typedef struct
+struct ac97
 {
     uint32_t           pci;
     uint16_t           nam, nabm;
@@ -103,9 +108,9 @@ typedef struct
     box                out, in;
     char               name[64];
     dos64_audio_device device;
-} ac97;
+};
 
-static ac97 card;
+static ac97 cards[CARDS];
 
 static uint8_t inb(uint16_t port)
 {
@@ -137,11 +142,11 @@ static void outw(uint16_t port, uint16_t v) { __asm__ volatile("outw %0, %1" : :
 
 static void outl(uint16_t port, uint32_t v) { __asm__ volatile("outl %0, %1" : : "a"(v), "Nd"(port)); }
 
-static uint16_t mixer_read(unsigned reg) { return inw((uint16_t)(card.nam + reg)); }
+static uint16_t mixer_read(const ac97 *c, unsigned reg) { return inw((uint16_t)(c->nam + reg)); }
 
-static void mixer_write(unsigned reg, uint16_t v) { outw((uint16_t)(card.nam + reg), v); }
+static void mixer_write(const ac97 *c, unsigned reg, uint16_t v) { outw((uint16_t)(c->nam + reg), v); }
 
-static uint16_t reg(const box *b, unsigned r) { return (uint16_t)(card.nabm + b->base + r); }
+static uint16_t reg(const box *b, unsigned r) { return (uint16_t)(b->port + r); }
 
 /// The boxes.
 
@@ -150,22 +155,22 @@ static void entry_done(box *b, unsigned entry)
 {
     int16_t *samples = (int16_t *)(b->buffer + entry % PERIODS * PERIOD_BYTES);
 
-    if(b == &card.out)
-        dos64k_audio_fill(&card.device, samples, PERIOD_FRAMES);
+    if(b == &b->card->out)
+        dos64k_audio_fill(&b->card->device, samples, PERIOD_FRAMES);
     else
-        dos64k_audio_captured(&card.device, samples, PERIOD_FRAMES);
+        dos64k_audio_captured(&b->card->device, samples, PERIOD_FRAMES);
 }
 
 /** A box's interrupt: every entry the engine has finished since the last, filled or handed over. */
-static bool serve(box *b)
+static void serve(box *b)
 {
     uint8_t status = inb(reg(b, BOX_SR));
 
-    if(!(status & SR_CLEAR)) return false;
+    if(!(status & SR_CLEAR)) return;
 
     outb(reg(b, BOX_SR), status & SR_CLEAR);
 
-    if(!b->running) return true;
+    if(!b->running) return;
 
     uint8_t current = inb(reg(b, BOX_CIV)) % ENTRIES;
 
@@ -177,14 +182,15 @@ static bool serve(box *b)
 
     // Every other entry stays valid: the engine never reaches the last.
     outb(reg(b, BOX_LVI), (uint8_t)((current + ENTRIES - 1) % ENTRIES));
-    return true;
 }
 
+/** A card's interrupt, which may share its line with another's: each box serves only its own status. */
 static void interrupt(void *context)
 {
-    (void)context;
-    serve(&card.out);
-    serve(&card.in);
+    ac97 *c = context;
+
+    serve(&c->out);
+    serve(&c->in);
 }
 
 /** Resets box @p b: stopped, its registers cleared. */
@@ -219,38 +225,28 @@ static void halt(box *b)
 
 static bool start(dos64_audio_device *device)
 {
-    (void)device;
+    ac97 *c = device->context;
 
     // The whole buffer is filled first: the engine starts on entry 0, period 0.
-    for(unsigned p = 0; p < PERIODS; p++) entry_done(&card.out, p);
+    for(unsigned p = 0; p < PERIODS; p++) entry_done(&c->out, p);
 
-    run(&card.out);
+    run(&c->out);
     return true;
 }
 
-static void stop(dos64_audio_device *device)
-{
-    (void)device;
-    halt(&card.out);
-}
+static void stop(dos64_audio_device *device) { halt(&((ac97 *)device->context)->out); }
 
 static bool start_input(dos64_audio_device *device)
 {
-    (void)device;
-    run(&card.in);
+    run(&((ac97 *)device->context)->in);
     return true;
 }
 
-static void stop_input(dos64_audio_device *device)
-{
-    (void)device;
-    halt(&card.in);
-}
+static void stop_input(dos64_audio_device *device) { halt(&((ac97 *)device->context)->in); }
 
 /// The mixer.
 
-/** A volume register's value: each side from 0 to 100 as attenuation from @p loud to @p quiet, muted when both are 0.
- */
+/** A volume register: each side from 0 to 100 as attenuation from @p loud to @p quiet, muted when both are 0. */
 static uint16_t attenuation(unsigned left, unsigned right, unsigned loud, unsigned quiet)
 {
     unsigned l = quiet - left * (quiet - loud) / 100, r = quiet - right * (quiet - loud) / 100;
@@ -264,55 +260,56 @@ static uint16_t attenuation(unsigned left, unsigned right, unsigned loud, unsign
  */
 static void set_volume(dos64_audio_device *device, unsigned control, unsigned left, unsigned right)
 {
-    (void)device;
+    const ac97 *c = device->context;
 
     if(control == DOS64_AUDIO_VOLUME_MASTER)
-        mixer_write(NAM_MASTER, attenuation(left, right, 0, card.master_steps));
+        mixer_write(c, NAM_MASTER, attenuation(left, right, 0, c->master_steps));
     else if(control == DOS64_AUDIO_VOLUME_PCM)
-        mixer_write(NAM_PCM_OUT, attenuation(left, right, 8, 31));
+        mixer_write(c, NAM_PCM_OUT, attenuation(left, right, 8, 31));
     else if(control == DOS64_AUDIO_VOLUME_LINE)
-        mixer_write(NAM_RECORD_GAIN,
+        mixer_write(c, NAM_RECORD_GAIN,
                     (uint16_t)((left || right ? 0 : VOLUME_MUTE) | (left * 15 / 100) << 8 | right * 15 / 100));
 }
 
 /// The controller.
 
 /** Takes the link out of cold reset and resets the codec: false when the codec is not ready. */
-static bool reset_codec(void)
+static bool reset_codec(ac97 *c)
 {
-    uint32_t control = inl((uint16_t)(card.nabm + GLOB_CNT));
+    uint32_t control = inl((uint16_t)(c->nabm + GLOB_CNT));
 
     // Interrupts on, and the link out of reset if it was in it, which takes the codec a while.
-    outl((uint16_t)(card.nabm + GLOB_CNT), (control & ~(uint32_t)0x30) | GC_COLD | GC_GIE);
+    outl((uint16_t)(c->nabm + GLOB_CNT), (control & ~(uint32_t)0x30) | GC_COLD | GC_GIE);
 
-    for(uint64_t until = dos64k_ticks() + 1000; !(inl((uint16_t)(card.nabm + GLOB_STA)) & GS_READY);)
+    for(uint64_t until = dos64k_ticks() + 1000; !(inl((uint16_t)(c->nabm + GLOB_STA)) & GS_READY);)
         if(dos64k_ticks() > until) return false;
 
-    mixer_write(NAM_RESET, 0);
+    mixer_write(c, NAM_RESET, 0);
 
     for(uint64_t until = dos64k_ticks() + 1000;
-        (mixer_read(NAM_POWERDOWN) & POWERDOWN_READY) != POWERDOWN_READY && dos64k_ticks() <= until;)
+        (mixer_read(c, NAM_POWERDOWN) & POWERDOWN_READY) != POWERDOWN_READY && dos64k_ticks() <= until;)
     {
     }
 
     // A fixed 48 kHz: without variable rate audio, the codec's rates cannot change.
-    mixer_write(NAM_EXT_CTRL, mixer_read(NAM_EXT_CTRL) & ~EXT_VRA);
+    mixer_write(c, NAM_EXT_CTRL, mixer_read(c, NAM_EXT_CTRL) & ~EXT_VRA);
 
     // A master that keeps bit 5 takes six bits of attenuation; one that does not reads 31 back.
-    mixer_write(NAM_MASTER, 0x2020);
-    card.master_steps = (mixer_read(NAM_MASTER) & 0x3F) == 0x20 ? 63 : 31;
+    mixer_write(c, NAM_MASTER, 0x2020);
+    c->master_steps = (mixer_read(c, NAM_MASTER) & 0x3F) == 0x20 ? 63 : 31;
 
-    mixer_write(NAM_PCM_OUT, 0x0808);
-    mixer_write(NAM_RECORD_SELECT, RECORD_LINE_IN);
+    mixer_write(c, NAM_PCM_OUT, 0x0808);
+    mixer_write(c, NAM_RECORD_SELECT, RECORD_LINE_IN);
     return true;
 }
 
-/** Sets box @p b up at @p base: its buffer, and its list naming the periods in turn. False when memory is short. */
-static bool setup_box(box *b, uint16_t base)
+/** Sets box @p b of @p c up at @p base: its buffer, and its list naming the periods in turn. False without memory. */
+static bool setup_box(ac97 *c, box *b, uint16_t base)
 {
     uint64_t buffer_physical;
 
-    b->base   = base;
+    b->card   = c;
+    b->port   = (uint16_t)(c->nabm + base);
     b->buffer = dos64k_dma_alloc(PERIODS * PERIOD_BYTES, &buffer_physical);
     b->list   = dos64k_dma_alloc(ENTRIES * 8, &b->list_physical);
 
@@ -338,6 +335,95 @@ static bool known(const dos64_pci_info *pci)
            (pci->vendor_id == 0x8086 || pci->vendor_id == 0x1022 || pci->vendor_id == 0x10DE);
 }
 
+/**
+ * Starts the controller PCI function @p index describes as @p c and registers its device: 0, or a negated DOS64_E_*
+ * code, said on the screen unless @p silent.
+ */
+static int add_card(ac97 *c, uint32_t index, const dos64_pci_info *pci, bool silent)
+{
+    uint64_t    nam, nabm, size;
+    bool        io_nam, io_nabm;
+    const char *problem = NULL;
+    int         error   = -DOS64_E_GENERAL_FAILURE;
+
+    c->pci = index;
+
+    if(!dos64k_pci_bar(index, 0, &nam, &size, &io_nam) || !io_nam || nam > 0xFF00 ||
+       !dos64k_pci_bar(index, 1, &nabm, &size, &io_nabm) || !io_nabm || nabm > 0xFFC0)
+        problem = "has no I/O ports";
+    else
+    {
+        c->nam  = (uint16_t)nam;
+        c->nabm = (uint16_t)nabm;
+        dos64k_pci_enable(index);
+
+        if(!reset_codec(c))
+            problem = "has no codec ready";
+        else if(!setup_box(c, &c->out, BOX_PCM_OUT) || !setup_box(c, &c->in, BOX_PCM_IN))
+        {
+            problem = "has not enough memory for its buffers";
+            error   = -DOS64_E_NO_MEMORY;
+        }
+    }
+
+    int mode = problem ? 0 : dos64k_pci_interrupt(index, interrupt, c);
+
+    if(!problem && mode < 0)
+    {
+        problem = "cannot have its interrupt";
+        error   = mode;
+    }
+
+    if(problem)
+    {
+        if(!silent)
+            dos64k_print("AC97.SYS: the controller at PCI %02X:%02X.%u %s", pci->bus, pci->device, pci->function,
+                         problem);
+
+        return error;
+    }
+
+    uint16_t vendor1 = mixer_read(c, NAM_VENDOR1), vendor2 = mixer_read(c, NAM_VENDOR2);
+
+    dos64k_format(c->name, sizeof(c->name), "AC'97, codec %04X:%04X", vendor1, vendor2);
+    c->device.name    = c->name;
+    c->device.rate    = RATE;
+    c->device.volumes = 1u << DOS64_AUDIO_VOLUME_MASTER | 1u << DOS64_AUDIO_VOLUME_PCM | 1u << DOS64_AUDIO_VOLUME_LINE;
+    c->device.input   = true;
+    c->device.context = c;
+    c->device.start   = start;
+    c->device.stop    = stop;
+    c->device.start_input = start_input;
+    c->device.stop_input  = stop_input;
+    c->device.set_volume  = set_volume;
+
+    int device = dos64k_audio_register(&c->device);
+
+    if(device < 0)
+    {
+        dos64k_pci_interrupt_free(index);
+
+        if(!silent)
+            dos64k_print("AC97.SYS: no more audio devices for the controller at PCI %02X:%02X.%u", pci->bus,
+                         pci->device, pci->function);
+
+        return device;
+    }
+
+    static const char *const modes[] = {"polled", "MSI", "MSI-X", "INTx"};
+
+    // Each line of the announcement is a call of its own.
+    if(!silent)
+    {
+        dos64k_print("AC97.SYS: audio device %d, %s, line in", device, c->name);
+        dos64k_print("    PCI %02X:%02X.%u, ports %04Xh and %04Xh, %s", pci->bus, pci->device, pci->function, c->nam,
+                     c->nabm, modes[mode]);
+    }
+
+    dos64k_log("ac97: %04X:%04X, master %u steps", pci->vendor_id, pci->device_id, c->master_steps);
+    return 0;
+}
+
 static bool quiet(const char *arguments)
 {
     for(const char *a = arguments; *a; a++)
@@ -346,92 +432,33 @@ static bool quiet(const char *arguments)
     return false;
 }
 
+/** Every controller the driver knows, up to CARDS: loaded when one at least plays. */
 int DriverEntry(const dos64_driver_info *info)
 {
     if(info->abi < DOS64_DRIVER_ABI) return -DOS64_E_BAD_FORMAT;
 
+    bool           silent = quiet(info->arguments);
+    unsigned       count = 0, found = 0;
+    int            error = -DOS64_E_FILE_NOT_FOUND;
     dos64_pci_info pci;
-    bool           found = false;
 
-    for(uint32_t i = 0; !found && dos64k_pci_get(i, &pci) == 0; i++)
+    for(uint32_t i = 0; count < CARDS && dos64k_pci_get(i, &pci) == 0; i++)
         if(known(&pci) && !pci.claimed && dos64k_pci_claim(i))
         {
-            card.pci = i;
-            found    = true;
+            int result = add_card(&cards[count], i, &pci, silent);
+
+            found++;
+
+            if(result == 0)
+                count++;
+            else
+            {
+                error = result;
+                memset(&cards[count], 0, sizeof(cards[count]));
+            }
         }
 
-    if(!found)
-    {
-        dos64k_print("AC97.SYS: no AC'97 controller was found");
-        return -DOS64_E_FILE_NOT_FOUND;
-    }
+    if(!found) dos64k_print("AC97.SYS: no AC'97 controller was found");
 
-    uint64_t nam, nabm, size;
-    bool     io_nam, io_nabm;
-
-    if(!dos64k_pci_bar(card.pci, 0, &nam, &size, &io_nam) || !io_nam || nam > 0xFF00 ||
-       !dos64k_pci_bar(card.pci, 1, &nabm, &size, &io_nabm) || !io_nabm || nabm > 0xFFC0)
-    {
-        dos64k_print("AC97.SYS: the controller has no I/O ports");
-        return -DOS64_E_GENERAL_FAILURE;
-    }
-
-    card.nam  = (uint16_t)nam;
-    card.nabm = (uint16_t)nabm;
-    dos64k_pci_enable(card.pci);
-
-    if(!reset_codec())
-    {
-        dos64k_print("AC97.SYS: the codec is not ready");
-        return -DOS64_E_GENERAL_FAILURE;
-    }
-
-    if(!setup_box(&card.out, BOX_PCM_OUT) || !setup_box(&card.in, BOX_PCM_IN))
-    {
-        dos64k_print("AC97.SYS: not enough memory for the buffers");
-        return -DOS64_E_NO_MEMORY;
-    }
-
-    int mode = dos64k_pci_interrupt(card.pci, interrupt, NULL);
-
-    if(mode < 0)
-    {
-        dos64k_print("AC97.SYS: the controller's interrupt cannot be had");
-        return mode;
-    }
-
-    uint16_t vendor1 = mixer_read(NAM_VENDOR1), vendor2 = mixer_read(NAM_VENDOR2);
-
-    dos64k_format(card.name, sizeof(card.name), "AC'97, codec %04X:%04X", vendor1, vendor2);
-    card.device.name = card.name;
-    card.device.rate = RATE;
-    card.device.volumes =
-        1u << DOS64_AUDIO_VOLUME_MASTER | 1u << DOS64_AUDIO_VOLUME_PCM | 1u << DOS64_AUDIO_VOLUME_LINE;
-    card.device.input       = true;
-    card.device.start       = start;
-    card.device.stop        = stop;
-    card.device.start_input = start_input;
-    card.device.stop_input  = stop_input;
-    card.device.set_volume  = set_volume;
-
-    int index = dos64k_audio_register(&card.device);
-
-    if(index < 0)
-    {
-        dos64k_pci_interrupt_free(card.pci);
-        return index;
-    }
-
-    static const char *const modes[] = {"polled", "MSI", "MSI-X", "INTx"};
-
-    // Each line of the announcement is a call of its own.
-    if(!quiet(info->arguments))
-    {
-        dos64k_print("AC97.SYS: audio device %d, %s, line in", index, card.name);
-        dos64k_print("    PCI %02X:%02X.%u, ports %04Xh and %04Xh, %s", pci.bus, pci.device, pci.function, card.nam,
-                     card.nabm, modes[mode]);
-    }
-
-    dos64k_log("ac97: %04X:%04X, master %u steps", pci.vendor_id, pci.device_id, card.master_steps);
-    return 0;
+    return count ? 0 : error;
 }

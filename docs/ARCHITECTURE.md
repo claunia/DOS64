@@ -3026,3 +3026,14 @@ entry needs to be rewritten. PCM in records from line in the same way. The volum
 attenuation, whichever the codec keeps), PCM out from 0 dB down, leaving out the codec's gain above it, and LINE, the
 record gain from 0 to 22.5 dB. Tested in QEMU (`AC97`, a SigmaTel STAC9700), whose wav backend recorded tones of the
 frequencies, formats and volumes asked for, and whose none backend gave a recording of the length asked for.
+
+### D166: Each audio driver drives every controller it knows, each a device of its own
+
+2026-12-18. A machine can have several sound cards of a kind, such as a motherboard's HDA controller and another on a
+graphics card, or two AC'97 cards. HDA.SYS and AC97.SYS claim every PCI function they know, up to four, the kernel's
+number of audio devices (D163), and register each as a device of its own, in PCI order. Each controller's state is a
+structure of its own, which the device's context, and the interrupt's, point to, so that two controllers on one shared
+INTx line each serve only their own streams' status. A controller that fails (no registers, no codec, no interrupt) is
+announced with its PCI address and left out; the driver loads when one at least plays. AUDIOTEST's `/D:n` plays or
+records with device n. Tested in QEMU with two HDA and two AC'97 cards, each with a wav backend of its own, which each
+recorded only the tone played on its device.

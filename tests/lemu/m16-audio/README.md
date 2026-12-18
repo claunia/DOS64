@@ -36,6 +36,13 @@ What the audio drivers play is kept by QEMU's wav backend, and measured on the h
    `AUDIO_DRIVER=none`, step 5 records the same 352800 bytes; with the virtual microphone of step 6, LINE
    100 records near 16000, 30 near 300 and 80 near 8200, the record gain's 15 steps then cubed by PulseAudio.
 
+8. Several cards: give each card a wav backend of its own, as `run-vm.sh`'s `EXTRA` arguments for a second HDA and two
+   AC97 cards next to `AUDIO=hda`: `-audiodev wav,id=snd1,path=snd1.wav -device intel-hda,id=hda2 -device
+   hda-duplex,bus=hda2.0,audiodev=snd1`, then `-audiodev wav,id=snd2,path=snd2.wav -device AC97,audiodev=snd2` and the
+   same with `snd3`. HDA.SYS announces audio devices 0 and 1, AC97.SYS 2 and 3, each with its own PCI address.
+   `AUDIOTEST TONE 300 1 /D:0`, then 400 on `/D:1`, 500 on `/D:2` and 600 on `/D:3`: wavcheck.py finds each tone
+   alone in its own card's file.
+
 ## Expected result
 
 The tones' frequencies and levels in the recording are those asked for, whatever the stream's rate, bits and
