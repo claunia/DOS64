@@ -2544,7 +2544,24 @@ setting 0 the driver reads their NTB parameters and sets the largest block they 
 so a block holds one large frame or a few small ones. Received blocks are taken apart through the NTH16 header and
 each NDP16 table it chains; each frame goes out alone in a block of its own, placed where the device's divisor and
 remainder say. They are tested with a Linux NCM gadget on dummy_hcd passed through to QEMU, as QEMU emulates none.
-Vendors' own adapters (ASIX, Realtek) are not driven yet.
+Vendors' own adapters (ASIX, Realtek) have modules of their own (D139).
 
 A driver's announcement (D135) starts on a line of its own, as one that comes when a device is plugged in can come in
 the middle of the shell's line.
+
+### D139: USB network modules share a common part, one module per vendor's family of chips
+
+2026-12-18. USB Ethernet adapters with vendors' own protocols (ASIX's AX88772 and AX88179, Realtek's RTL8152 and
+RTL8153) get a loadable module each, as OpenBSD and Linux have a driver each, so that `CONFIG.SYS` loads only what a
+machine has: `ASIX.SYS`, `AX88179.SYS`, `RTL8152.SYS`. `USBNET.SYS` keeps the classes (RNDIS, CDC-ECM, CDC-NCM) and
+iPhones. Each module links the same common part, `drivers/net/usbnet/usbnet.c`, with a file of its own that defines
+its `dos64_link_name` and a `usbnet_module`: whether it takes the classes, and a table of the vendor and product IDs
+it takes, each with its chip. The common part finds the device, sets up its bulk endpoints, keeps its bulk IN
+endpoint listening into a ring, polls it with NAPI, sends frames, asks for the link each second, and frees everything
+on unplugging (D138); a chip gives the rest through a `usbnet_chip`: its start (reset, address, PHY, receiver), the
+headers around frames in each direction, its receive filter and its link. A chip is taken only on interface 0 of a
+device in its vendor configuration: a device the core sets to a CDC configuration goes to `USBNET.SYS`.
+
+Chips that batch frames send bulk IN transfers of many kilobytes. The kernel's listening, held to one page a
+transfer, now takes up to a bulk endpoint's buffer: 64 KiB behind xHCI and 20 KiB behind EHCI. A chip says how
+large its receive slots are, at most 16 KiB, and sets its batching to fit.

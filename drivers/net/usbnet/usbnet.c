@@ -51,13 +51,11 @@
  * memory is freed by deferred work queued after any poll already queued, which then finds NAPI disabled.
  */
 
-#define DRV_NAME        "usbnet"
-#define DOS64_LINK_NAME "USBNET"
+#define DRV_NAME "usbnet"
 
-#include <linux/etherdevice.h>
 #include <linux/module.h>
-#include <linux/netdevice.h>
-#include <linux/timer.h>
+
+#include "usbnet.h"
 
 /// CDC requests and RNDIS messages.
 #define REQUEST_OUT_INTERFACE     0x21
@@ -102,51 +100,16 @@
 #define FILTER_PROMISCUOUS   0x20
 
 #define PACKET_HEADER 44
-#define TRANSFER      2048  ///< The most a bulk IN transfer brings, which INITIALIZE tells the device.
-#define RX_SLOTS      16
+#define TRANSFER      USBNET_TRANSFER  ///< What INITIALIZE tells an RNDIS device.
+#define RX_SLOTS      USBNET_RX_SLOTS
 #define DEVICES_MAX   4
-
-struct usbnet
-{
-    struct net_device *netdev;
-    struct device      dev;
-    struct napi_struct napi;
-    dos64_usb_device  *usb;
-    char               name[24];
-    bool               ecm;    ///< CDC-ECM: bare frames; else RNDIS.
-    bool               ncm;    ///< CDC-NCM: frames in NCM transfer blocks.
-    bool               apple;  ///< An iPhone's USB Ethernet: frames behind 2 bytes of padding.
-    struct timer_list  carrier_timer;
-    u8                 control_interface;
-    bool               logged_rx;         ///< The first frame received is in the log.
-    int                carrier_reply;     ///< The iPhone's last answer, to log when it changes.
-    u8                 mac_string;        ///< ECM and NCM: the string descriptor with the address.
-    u8                 ncm_capabilities;  ///< The NCM functional descriptor's bmNetworkCapabilities.
-    u32                ncm_out_max;       ///< NCM: the largest block the device takes.
-    u16                ncm_out_divisor, ncm_out_remainder, ncm_out_alignment;
-    u16                ncm_sequence;
-    u8                 in, out;  ///< The data interface's bulk endpoints.
-    u16                out_max_packet;
-    u32                request_id;
-    bool               up;
-    u8                 rx[RX_SLOTS][TRANSFER];
-    u32                rx_length[RX_SLOTS];
-    volatile unsigned  rx_head, rx_tail;
-    u8                 tx[TRANSFER];
-    u8                 response[1024];
-};
 
 static struct usbnet *devices[DEVICES_MAX];
 
-static u32 get32(const u8 *p) { return (u32)p[0] | (u32)p[1] << 8 | (u32)p[2] << 16 | (u32)p[3] << 24; }
-
-static void put32(u8 *p, u32 v)
-{
-    p[0] = (u8)v;
-    p[1] = (u8)(v >> 8);
-    p[2] = (u8)(v >> 16);
-    p[3] = (u8)(v >> 24);
-}
+#define get16 usbnet_get16
+#define get32 usbnet_get32
+#define put16 usbnet_put16
+#define put32 usbnet_put32
 
 /**
  * Sends RNDIS message @p message of @p length bytes and waits for its completion, which goes to u->response: its
@@ -242,21 +205,20 @@ static void received(void *context, const uint8_t *data, uint32_t length)
 
     unsigned next = (u->rx_head + 1) % RX_SLOTS;
 
-    if(next == u->rx_tail || length > TRANSFER)
+    if(next == u->rx_tail || length > u->rx_size)
     {
         u->netdev->stats.rx_dropped++;
         return;
     }
 
-    memcpy(u->rx[u->rx_head], data, length);
+    memcpy(u->rx + u->rx_head * u->rx_size, data, length);
     u->rx_length[u->rx_head] = length;
     wmb();
     u->rx_head = next;
     napi_schedule(&u->napi);
 }
 
-/** Hands a frame to the stack. */
-static void deliver(struct usbnet *u, struct napi_struct *napi, const u8 *frame, u32 length)
+void usbnet_deliver(struct usbnet *u, struct napi_struct *napi, const u8 *frame, u32 length)
 {
     (void)napi;  // The interface's napi_gro_receive() hands frames on whatever the poll.
 
@@ -285,14 +247,6 @@ static void deliver(struct usbnet *u, struct napi_struct *napi, const u8 *frame,
     u->netdev->stats.rx_packets++;
     u->netdev->stats.rx_bytes += length;
     napi_gro_receive(napi, skb);
-}
-
-static u16 get16(const u8 *p) { return (u16)(p[0] | p[1] << 8); }
-
-static void put16(u8 *p, u16 v)
-{
-    p[0] = (u8)v;
-    p[1] = (u8)(v >> 8);
 }
 
 /** Takes the frames out of an NCM transfer block: its NTH16 header, then each NDP16 table it chains. */
@@ -335,7 +289,7 @@ static void ncm_receive(struct usbnet *u, struct napi_struct *napi, const u8 *t,
                 break;
             }
 
-            deliver(u, napi, t + index, size);
+            usbnet_deliver(u, napi, t + index, size);
         }
 
         ndp = get16(t + ndp + 6);
@@ -384,14 +338,22 @@ static int usbnet_poll(struct napi_struct *napi, int budget)
 
     while(done < budget && u->rx_tail != u->rx_head)
     {
-        const u8 *t      = u->rx[u->rx_tail];
+        const u8 *t      = u->rx + u->rx_tail * u->rx_size;
         u32       length = u->rx_length[u->rx_tail];
 
         rmb();
 
+        if(u->chip)
+        {
+            u->chip->receive(u, napi, t, length);
+            u->rx_tail = (u->rx_tail + 1) % RX_SLOTS;
+            done++;
+            continue;
+        }
+
         if(u->apple)
         {
-            if(length > 2) deliver(u, napi, t + 2, length - 2);
+            if(length > 2) usbnet_deliver(u, napi, t + 2, length - 2);
 
             u->rx_tail = (u->rx_tail + 1) % RX_SLOTS;
             done++;
@@ -408,7 +370,7 @@ static int usbnet_poll(struct napi_struct *napi, int budget)
 
         if(u->ecm)
         {
-            deliver(u, napi, t, length);
+            usbnet_deliver(u, napi, t, length);
             u->rx_tail = (u->rx_tail + 1) % RX_SLOTS;
             done++;
             continue;
@@ -423,7 +385,7 @@ static int usbnet_poll(struct napi_struct *napi, int budget)
             if(size < PACKET_HEADER || at + size > length) break;
 
             if(type == RNDIS_PACKET_MSG && 8 + offset + frame <= size)
-                deliver(u, napi, t + at + 8 + offset, frame);
+                usbnet_deliver(u, napi, t + at + 8 + offset, frame);
             else if(type == RNDIS_PACKET_MSG)
                 u->netdev->stats.rx_errors++;
 
@@ -454,9 +416,9 @@ static netdev_tx_t usbnet_xmit(struct sk_buff *skb, struct net_device *netdev)
     unsigned length = header + skb->len;
     unsigned transfer;
 
-    if(u->ncm)
+    if(u->ncm || u->chip)
     {
-        transfer = ncm_wrap(u, skb->data, skb->len);
+        transfer = u->chip ? u->chip->wrap(u, skb->data, skb->len) : ncm_wrap(u, skb->data, skb->len);
         dev_consume_skb_any(skb);
 
         if(!transfer)
@@ -523,6 +485,12 @@ static void usbnet_set_rx_mode(struct net_device *netdev)
 
     if(!u->up || u->apple) return;
 
+    if(u->chip)
+    {
+        u->chip->set_rx_mode(u);
+        return;
+    }
+
     if(u->ecm || u->ncm)
         ecm_set_filter(u);
     else
@@ -567,6 +535,18 @@ static bool is_apple(const dos64_usb_interface *i)
 
 static bool is_ecm(const dos64_usb_interface *i)
 { return i->interface_class == 0x02 && i->subclass == 0x06 && i->protocol == 0x00; }
+
+/** The vendor's chip of this module that takes @p i's device, which is one of its interface 0's. */
+static const struct usbnet_match *find_chip(const dos64_usb_interface *i)
+{
+    // Some of them give a CDC configuration as well: there, USBNET.SYS takes the device.
+    if(!usbnet_module.chips || i->number != 0 || i->interface_class == 0x02 || i->interface_class == 0x0A) return NULL;
+
+    for(const struct usbnet_match *m = usbnet_module.chips; m->chip; m++)
+        if(m->vendor == i->vendor && m->product == i->product) return m;
+
+    return NULL;
+}
 
 static bool is_ncm(const dos64_usb_interface *i)
 { return i->interface_class == 0x02 && i->subclass == 0x0D && i->protocol == 0x00; }
@@ -665,13 +645,30 @@ static void check_apple_carrier(struct usbnet *u)
         netif_carrier_off(u->netdev);
 }
 
+/** Asks an iPhone whether Personal Hotspot is on, or a vendor's chip whether its link is up. */
+static void check_link(struct usbnet *u)
+{
+    if(!u->chip)
+    {
+        check_apple_carrier(u);
+        return;
+    }
+
+    bool on = u->chip->link(u);
+
+    if(on && !netif_carrier_ok(u->netdev))
+        netif_carrier_on(u->netdev);
+    else if(!on && netif_carrier_ok(u->netdev))
+        netif_carrier_off(u->netdev);
+}
+
 static void carrier_tick(struct timer_list *timer)
 {
     struct usbnet *u = from_timer(u, timer, carrier_timer);
 
     if(!u->up) return;
 
-    check_apple_carrier(u);
+    check_link(u);
     mod_timer(&u->carrier_timer, jiffies + HZ);
 }
 
@@ -766,13 +763,18 @@ static bool start(struct usbnet *u, const dos64_usb_interface *data)
 
     u->in             = in->address;
     u->out            = out->address;
+    u->in_max_packet  = in->max_packet;
     u->out_max_packet = out->max_packet;
 
     const u8 *info;
     u8        mac[ETH_ALEN] = {0};
     int       length;
 
-    if(u->apple)
+    if(u->chip)
+    {
+        if(u->chip->init(u, mac)) return false;
+    }
+    else if(u->apple)
     {
         u8 reply[64];
 
@@ -798,7 +800,7 @@ static bool start(struct usbnet *u, const dos64_usb_interface *data)
     else
         eth_hw_addr_random(u->netdev);
 
-    if(!u->apple &&
+    if(!u->apple && !u->chip &&
        (u->ecm || u->ncm ? ecm_set_filter(u) : rndis_set32(u, OID_GEN_CURRENT_PACKET_FILTER, packet_filter(u))))
     {
         dev_err(&u->dev, "the device takes no packet filter");
@@ -812,7 +814,7 @@ static bool start(struct usbnet *u, const dos64_usb_interface *data)
     for(int i = 0; i < DEVICES_MAX; i++)
         if(devices[i] == u) slot = &devices[i];
 
-    if(!slot || !dos64k_usb_listen(u->usb, u->in, u->apple ? APPLE_TRANSFER : TRANSFER, received, slot))
+    if(!slot || !dos64k_usb_listen(u->usb, u->in, (u16)u->rx_size, received, slot))
     {
         dev_err(&u->dev, "its bulk IN endpoint cannot be listened to");
         u->up = false;
@@ -828,10 +830,10 @@ static bool start(struct usbnet *u, const dos64_usb_interface *data)
     // The link, as the device knows it; up when it does not say.
     u32 connected = 0;
 
-    if(u->apple)
+    if(u->apple || u->chip)
     {
-        // Personal Hotspot is asked about now, then each second.
-        check_apple_carrier(u);
+        // Personal Hotspot, or the chip's link, is asked about now, then each second.
+        check_link(u);
         mod_timer(&u->carrier_timer, jiffies + HZ);
         return true;
     }
@@ -847,7 +849,14 @@ static bool start(struct usbnet *u, const dos64_usb_interface *data)
 }
 
 /** Frees a device's memory, from deferred work queued after any poll that was queued for it. */
-static void free_later(void *argument) { free_netdev(argument); }
+static void free_later(void *argument)
+{
+    struct net_device *netdev = argument;
+    struct usbnet     *u      = netdev_priv(netdev);
+
+    kfree(u->rx);
+    free_netdev(netdev);
+}
 
 /** Takes a device out of the table, so that its listening endpoint no longer reaches it, and frees it later. */
 static void forget(struct usbnet *u)
@@ -864,7 +873,7 @@ static void forget(struct usbnet *u)
 
     napi_disable(&u->napi);
 
-    if(u->apple) del_timer(&u->carrier_timer);
+    if(u->apple || u->chip) del_timer(&u->carrier_timer);
 
     if(!dos64k_defer(free_later, u->netdev))
         dos64k_log("usbnet: %s's memory is left, as no work could be queued", u->name);
@@ -890,7 +899,11 @@ static bool usbnet_probe(void *context, dos64_usb_device *usb, const dos64_usb_i
         return true;
     }
 
-    if(!is_rndis(interface) && !is_ecm(interface) && !is_ncm(interface) && !is_apple(interface)) return false;
+    const struct usbnet_match *match = find_chip(interface);
+
+    if(!match && (!usbnet_module.classes ||
+                  (!is_rndis(interface) && !is_ecm(interface) && !is_ncm(interface) && !is_apple(interface))))
+        return false;
 
     int slot = -1;
 
@@ -907,9 +920,19 @@ static bool usbnet_probe(void *context, dos64_usb_device *usb, const dos64_usb_i
     u->netdev            = netdev;
     u->usb               = usb;
     u->control_interface = interface->number;
-    u->ecm               = is_ecm(interface);
-    u->ncm               = is_ncm(interface);
-    u->apple             = is_apple(interface);
+    u->ecm               = !match && is_ecm(interface);
+    u->ncm               = !match && is_ncm(interface);
+    u->apple             = !match && is_apple(interface);
+    u->chip              = match ? match->chip : NULL;
+    u->chip_flags        = match ? match->flags : 0;
+    u->rx_size           = match ? match->chip->rx_size : u->apple ? APPLE_TRANSFER : TRANSFER;
+    u->rx                = kzalloc((size_t)RX_SLOTS * u->rx_size, GFP_KERNEL);
+
+    if(!u->rx)
+    {
+        free_netdev(netdev);
+        return false;
+    }
 
     if(u->ecm || u->ncm)
     {
@@ -923,18 +946,19 @@ static bool usbnet_probe(void *context, dos64_usb_device *usb, const dos64_usb_i
     u->dev.usb  = u->name;
     SET_NETDEV_DEV(netdev, &u->dev);
     netdev->netdev_ops = &usbnet_ops;
-    netdev->dos64_card = u->apple ? "iPhone USB tethering"
-                         : u->ecm ? "USB CDC-ECM network device"
-                         : u->ncm ? "USB CDC-NCM network device"
-                                  : "USB RNDIS network device";
+    netdev->dos64_card = match      ? match->card
+                         : u->apple ? "iPhone USB tethering"
+                         : u->ecm   ? "USB CDC-ECM network device"
+                         : u->ncm   ? "USB CDC-NCM network device"
+                                    : "USB RNDIS network device";
     netif_napi_add(netdev, &u->napi, usbnet_poll);
     netif_carrier_off(netdev);
     u->carrier_reply = -2;
     timer_setup(&u->carrier_timer, carrier_tick, 0);
     devices[slot] = u;
 
-    // An iPhone's interface carries both control and data: it starts now.
-    if(u->apple && !start(u, interface))
+    // An iPhone's interface, and a vendor's chip's, carries both control and data: it starts now.
+    if((u->apple || u->chip) && !start(u, interface))
     {
         forget(u);
         return false;
@@ -965,12 +989,10 @@ static void usbnet_disconnect(void *context, dos64_usb_device *usb)
 }
 
 static const dos64_usb_driver usbnet_driver = {
-    .name       = DRV_NAME,
+    .name       = dos64_link_name,
     .probe      = usbnet_probe,
     .disconnect = usbnet_disconnect,
 };
-
-const char dos64_link_name[] = DOS64_LINK_NAME;
 
 /** Registers with the USB core and stays loaded: devices are taken as they are plugged in, now or later. */
 int DriverEntry(const dos64_driver_info *info)
@@ -983,8 +1005,7 @@ int DriverEntry(const dos64_driver_info *info)
 
     if(r < 0) return r;
 
-    if(!dos64_quiet)
-        dos64k_print("USBNET.SYS: waiting for USB CDC-ECM, CDC-NCM, RNDIS and iPhone tethering network devices");
+    if(!dos64_quiet) dos64k_print("%s.SYS: waiting for %s", dos64_link_name, usbnet_module.waiting);
 
     return 0;
 }

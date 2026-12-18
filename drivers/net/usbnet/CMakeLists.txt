@@ -16,14 +16,22 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
-# USBNET.SYS: USB RNDIS network devices, on DOS64's Linux driver interface (D128).
+# USB network drivers on DOS64's Linux driver interface (D128): USBNET.SYS for the classes and iPhones, and a module
+# for each vendor's family of chips (D139), all from the common part, usbnet.c.
 
 cmake_minimum_required(VERSION 3.25)
 project(usbnet LANGUAGES C)
 
 set(linux "${CMAKE_CURRENT_SOURCE_DIR}/../linux")
 
-add_library(usbnet MODULE usbnet.c "${linux}/linux.c")
-target_include_directories(usbnet PRIVATE "${linux}/include")
-target_compile_options(usbnet PRIVATE -Wall -Wextra -mgeneral-regs-only)
-set_target_properties(usbnet PROPERTIES OUTPUT_NAME USBNET SUFFIX ".SYS" C_STANDARD 17)
+# USBNET.SYS takes the USB network classes; each vendor's module its chips. All link the common part, usbnet.c.
+foreach(module usbnet:classes)
+    string(REPLACE ":" ";" module "${module}")
+    list(GET module 0 target)
+    list(GET module 1 source)
+    add_library(${target} MODULE usbnet.c ${source}.c "${linux}/linux.c")
+    target_include_directories(${target} PRIVATE "${linux}/include")
+    target_compile_options(${target} PRIVATE -Wall -Wextra -mgeneral-regs-only)
+    string(TOUPPER ${target} name)
+    set_target_properties(${target} PROPERTIES OUTPUT_NAME ${name} SUFFIX ".SYS" C_STANDARD 17)
+endforeach()
