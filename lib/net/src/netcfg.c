@@ -145,9 +145,25 @@ static void begin_section(parser *p, word rest)
     }
     else if(is(first, "PROTOCOL") && is(second, "TCPIP") && remainder(rest).length == 0)
     {
-        config->has_tcpip = true;
-        p->current        = SECTION_TCPIP;
-        return;
+        // The first section replaces the default, DHCP on every card.
+        if(config->every_card)
+        {
+            config->every_card  = false;
+            config->tcpip_count = 0;
+        }
+
+        if(config->tcpip_count == NETCFG_MAX_TCPIP)
+            report(p, "Too many TCP/IP sections");
+        else
+        {
+            netcfg_tcpip *tcpip = &config->tcpip[config->tcpip_count++];
+
+            base_memset(tcpip, 0, sizeof(*tcpip));
+            tcpip->dhcp        = true;
+            tcpip->bind_number = 1;
+            p->current         = SECTION_TCPIP;
+            return;
+        }
     }
     else
         report(p, "Unknown section");
@@ -205,7 +221,7 @@ static void address_option(parser *p, word value, uint32_t *address, const char 
 
 static void tcpip_option(parser *p, word rest)
 {
-    netcfg_tcpip *tcpip = &p->config->tcpip;
+    netcfg_tcpip *tcpip = &p->config->tcpip[p->config->tcpip_count - 1];
     word          key   = next_word(&rest, true);
     word          value = remainder(rest);
     uint32_t      address;
@@ -250,7 +266,18 @@ static void tcpip_option(parser *p, word rest)
     }
     else if(is(key, "BIND"))
     {
-        if(!copy_word(value, tcpip->bind, NETCFG_NAME, true)) report(p, "Link driver name missing or too long");
+        // BIND driver [#n], as Novell's NET.CFG tells two cards of a driver apart.
+        word     driver = next_word(&rest, false);
+        word     which  = remainder(rest);
+        uint32_t n      = 1;
+
+        if(which.length &&
+           (which.text[0] != '#' || !number((word){which.text + 1, which.length - 1}, &n) || n < 1 || n > 255))
+            report(p, "BIND's card number must be #1 to #255");
+        else if(!copy_word(driver, tcpip->bind, NETCFG_NAME, true))
+            report(p, "Link driver name missing or too long");
+        else
+            tcpip->bind_number = (uint8_t)n;
     }
     else
         report(p, "Unknown option");
@@ -259,8 +286,10 @@ static void tcpip_option(parser *p, word rest)
 void netcfg_default(netcfg *config)
 {
     base_memset(config, 0, sizeof(*config));
-    config->has_tcpip  = true;
-    config->tcpip.dhcp = true;
+    config->every_card           = true;
+    config->tcpip_count          = 1;
+    config->tcpip[0].dhcp        = true;
+    config->tcpip[0].bind_number = 1;
 }
 
 unsigned netcfg_parse(const char *text, size_t length, netcfg *config, netcfg_error error, void *context)
@@ -281,9 +310,16 @@ unsigned netcfg_parse(const char *text, size_t length, netcfg *config, netcfg_er
         p.line++;
         at = end + 1;
 
-        // Comments, the carriage return and trailing blanks go.
+        // Comments, the carriage return and trailing blanks go. '#' starts a comment only as a line's first character
+        // past its blanks: elsewhere it is BIND's card number.
+        size_t first = 0;
+
+        while(first < line.length && blank(line.text[first])) first++;
+
+        if(first < line.length && line.text[first] == '#') line.length = first;
+
         for(size_t i = 0; i < line.length; i++)
-            if(line.text[i] == ';' || line.text[i] == '#')
+            if(line.text[i] == ';')
             {
                 line.length = i;
                 break;
@@ -330,4 +366,53 @@ const netcfg_link *netcfg_find_link(const netcfg *config, const char *driver)
     }
 
     return automatic;
+}
+
+/** Which of its driver's cards @p card is, from 1. */
+static unsigned card_number(const char *const *drivers, unsigned card)
+{
+    unsigned n = 1;
+
+    for(unsigned i = 0; i < card; i++)
+        if(drivers[i] && !base_strcasecmp(drivers[i], drivers[card])) n++;
+
+    return n;
+}
+
+/** Whether some section's BIND names @p card. */
+static bool named(const netcfg *config, const char *const *drivers, unsigned card)
+{
+    for(unsigned t = 0; t < config->tcpip_count; t++)
+        if(config->tcpip[t].bind[0] && !base_strcasecmp(config->tcpip[t].bind, drivers[card]) &&
+           config->tcpip[t].bind_number == card_number(drivers, card))
+            return true;
+
+    return false;
+}
+
+const netcfg_tcpip *netcfg_find_tcpip(const netcfg *config, const char *const *drivers, unsigned count, unsigned card)
+{
+    if(card >= count || !drivers[card]) return NULL;
+
+    if(config->every_card) return &config->tcpip[0];
+
+    unsigned number = card_number(drivers, card);
+
+    for(unsigned t = 0; t < config->tcpip_count; t++)
+        if(config->tcpip[t].bind[0] && !base_strcasecmp(config->tcpip[t].bind, drivers[card]) &&
+           config->tcpip[t].bind_number == number)
+            return &config->tcpip[t];
+
+    if(named(config, drivers, card)) return NULL;
+
+    // Sections without BIND take the cards no BIND names, in order: this card is the how-manyth of those.
+    unsigned place = 0;
+
+    for(unsigned i = 0; i < card; i++)
+        if(drivers[i] && !named(config, drivers, i)) place++;
+
+    for(unsigned t = 0; t < config->tcpip_count; t++)
+        if(!config->tcpip[t].bind[0] && place-- == 0) return &config->tcpip[t];
+
+    return NULL;
 }

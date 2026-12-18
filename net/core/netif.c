@@ -99,8 +99,11 @@ const netcfg *netif_config(void)
     {
         unsigned errors = netcfg_parse(text, length, &config, config_error, NULL);
 
-        klog("net", "%s: %u link sections, %s, %u errors", path, config.link_count,
-             config.tcpip.dhcp ? "DHCP" : "a fixed address", errors);
+        if(config.every_card)
+            klog("net", "%s: %u link sections, every card by DHCP, %u errors", path, config.link_count, errors);
+        else
+            klog("net", "%s: %u link sections, %u TCP/IP sections, %u errors", path, config.link_count,
+                 config.tcpip_count, errors);
     }
     else
         klog("net", "cannot read %s", path);

@@ -2346,9 +2346,8 @@ used, by DHCP.
 The kernel runs one (`net/core/ipstack.c`) over the cards drivers register:
 - frames come in from the drivers' deferred work, and go out through the interface's transmit queue;
 - the stack ticks every 100 ms from deferred work, for ARP's retries and ageing;
-- a card is configured when it registers, from NET.CFG's Protocol TCPIP section: the card it binds to, or the first
-  one. An address of DHCP starts the DHCP client on it, which renews the lease and gives the address back when
-  the card goes away.
+- a card is configured when it registers, from NET.CFG's Protocol TCPIP section that binds to it (D140). An address
+  of DHCP starts the DHCP client on it, which renews the lease and gives the address back when the card goes away.
 
 The stack sends nothing larger than the MTU and sets Don't Fragment; fragments that come in are dropped, as TCP keeps
 to its MSS and what else DOS64 sends is small. ICMP answers echo requests, except to broadcasts, and hands replies and
@@ -2566,3 +2565,16 @@ configuration goes to `USBNET.SYS`.
 Chips that batch frames send bulk IN transfers of many kilobytes. The kernel's listening, held to one page a
 transfer, now takes up to a bulk endpoint's buffer: 64 KiB behind xHCI and 20 KiB behind EHCI. A chip says how
 large its receive slots are, at most 16 KiB, and sets its batching to fit.
+
+### D140: NET.CFG configures each card with a Protocol TCPIP section of its own
+
+2026-12-18. NET.CFG takes up to four Protocol TCPIP sections, each configuring one card, so that every card can have
+an address of its own or DHCP. A section's `BIND` names its card by driver and, as Novell's NET.CFG does, by number
+among that driver's cards: `BIND NE2000 #2` is the second NE2000 card, counted in the order the cards registered, and
+`BIND NE2000` the first. A section without `BIND` takes the first card no `BIND` names and no earlier such section
+took, so the single section older NET.CFG files have still configures the first card. A card no section configures
+has no address, which the log says. Without a Protocol TCPIP section every card asks DHCP for its address, as
+without the file. DNS servers, the domain and the host name come from the first section that gives them, else from
+the first DHCP lease. The matching is `netcfg_find_tcpip()` in `lib/net`, tested on the host. `#` starts a comment
+only as the first character of a line, so that `#2` is BIND's. The stack already routes over several interfaces:
+to the interface whose network has the destination, else through the first router.

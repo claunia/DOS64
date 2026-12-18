@@ -600,7 +600,7 @@ sample that links into a working program.
 - [x] Broadcom Tigon3 driver, `TG3.SYS`: LEMU's `bcm5701` and `bcm5704`
 - [x] Western Digital WD8003E driver, `WD8003.SYS`: LEMU's `wd8003` on ISA, a DP8390 with shared memory; its port,
       IRQ and memory from the command line
-- [ ] TCP/IP on several cards: NET.CFG's TCP/IP section binds one card (BIND names a driver, else the first card), so
+- [x] TCP/IP on several cards: NET.CFG's TCP/IP section binds one card (BIND names a driver, else the first card), so
       a second card is up but has no address; let each card have its own address or DHCP, and BIND tell apart two
       cards of one driver (`BIND NE2000 #2`, as Novell's NET.CFG does)
 - [ ] virtio-net on virtio-mmio (QEMU's `virtio-net-device`), which only QEMU's `microvm` machine has, and Xen's

@@ -159,19 +159,19 @@ void ipstack_start(void)
     started = true;
 }
 
-/** Whether the TCP/IP section of NET.CFG applies to @p device: its BIND, or the first card without one. */
-static bool bound(const netcfg *config, const dos64_net_device *device)
+/** NET.CFG's Protocol TCPIP section that configures @p device, by its BIND or its place among the cards; or NULL. */
+static const netcfg_tcpip *section_of(const dos64_net_device *device)
 {
-    if(config->tcpip.bind[0]) return !base_strcmp(config->tcpip.bind, device->driver);
+    const char *drivers[NETIF_MAX];
 
     for(int i = 0; i < NETIF_MAX; i++)
     {
-        const dos64_net_device *other = netif_get(i);
+        const dos64_net_device *card = netif_get(i);
 
-        if(other && other != device && net_interface_slot(&stack, i) >= 0) return false;
+        drivers[i] = card ? card->driver : NULL;
     }
 
-    return true;
+    return netcfg_find_tcpip(netif_config(), drivers, NETIF_MAX, (unsigned)device->index);
 }
 
 static void dhcp_changed(void *context, const net_dhcp *d)
@@ -190,7 +190,7 @@ static void dhcp_changed(void *context, const net_dhcp *d)
          d->lease);
 }
 
-/** The DHCP client of the interface NET.CFG's TCP/IP binds, when it has a lease; else NULL. */
+/** The first DHCP client with a lease; else NULL. */
 static const net_dhcp *bound_dhcp(void)
 {
     for(int slot = 0; slot < NET_MAX_INTERFACES; slot++)
@@ -199,20 +199,33 @@ static const net_dhcp *bound_dhcp(void)
     return NULL;
 }
 
-/** The DNS servers to ask, and the domain: NET.CFG's, or else DHCP's. Returns how many servers. */
+/**
+ * The DNS servers to ask, and the domain: those of the first NET.CFG section that gives them, or else the first DHCP
+ * lease's. Returns how many servers.
+ */
 static uint8_t dns_servers(uint32_t servers[NET_DNS_SERVERS], const char **domain)
 {
-    const netcfg   *config = netif_config();
-    const net_dhcp *d      = bound_dhcp();
-    uint8_t         count  = 0;
+    const netcfg       *config = netif_config();
+    const net_dhcp     *d      = bound_dhcp();
+    const netcfg_tcpip *named  = NULL;
+    uint8_t             count  = 0;
 
-    if(config->tcpip.dns_count)
-        for(; count < config->tcpip.dns_count && count < NET_DNS_SERVERS; count++)
-            servers[count] = config->tcpip.dns[count];
+    *domain = NULL;
+
+    for(unsigned t = 0; t < config->tcpip_count; t++)
+    {
+        if(!named && config->tcpip[t].dns_count) named = &config->tcpip[t];
+
+        if(!*domain && config->tcpip[t].domain[0]) *domain = config->tcpip[t].domain;
+    }
+
+    if(named)
+        for(; count < named->dns_count && count < NET_DNS_SERVERS; count++) servers[count] = named->dns[count];
     else if(d)
         for(; count < d->dns_count && count < NET_DNS_SERVERS; count++) servers[count] = d->dns[count];
 
-    *domain = config->tcpip.domain[0] ? config->tcpip.domain : d && d->domain[0] ? d->domain : NULL;
+    if(!*domain && d && d->domain[0]) *domain = d->domain;
+
     return count;
 }
 
@@ -228,24 +241,27 @@ void ipstack_interface_added(dos64_net_device *device)
         return;
     }
 
-    const netcfg *config = netif_config();
+    const netcfg_tcpip *tcpip = section_of(device);
 
-    if(!config->has_tcpip || !bound(config, device)) return;
+    if(!tcpip)
+    {
+        klog("net", "%s: no TCP/IP section of NET.CFG configures it: it has no address", device->name);
+        return;
+    }
 
-    if(config->tcpip.dhcp)
+    if(tcpip->dhcp)
     {
         klog("net", "%s: asking DHCP for an address", device->name);
-        net_dhcp_start(&stack, &dhcp[slot], slot, config->tcpip.host_name[0] ? config->tcpip.host_name : NULL,
-                       dhcp_changed, device);
+        net_dhcp_start(&stack, &dhcp[slot], slot, tcpip->host_name[0] ? tcpip->host_name : NULL, dhcp_changed, device);
         return;
     }
 
     char address[NET_IPV4_TEXT], netmask[NET_IPV4_TEXT], router[NET_IPV4_TEXT];
 
-    net_interface_set_ipv4(&stack, slot, config->tcpip.address, config->tcpip.netmask, config->tcpip.router);
+    net_interface_set_ipv4(&stack, slot, tcpip->address, tcpip->netmask, tcpip->router);
     klog("net", "%s: address %s, netmask %s, router %s", device->name,
          net_format_ipv4(stack.interfaces[slot].address, address),
-         net_format_ipv4(stack.interfaces[slot].netmask, netmask), net_format_ipv4(config->tcpip.router, router));
+         net_format_ipv4(stack.interfaces[slot].netmask, netmask), net_format_ipv4(tcpip->router, router));
 }
 
 void ipstack_interface_removed(dos64_net_device *device)
@@ -287,9 +303,9 @@ static int64_t sys_interface(syscall_frame *frame)
 
     if(!device) return SYSCALL_ERROR(DOS64_E_NO_MORE_FILES);
 
-    const netif_stats  *stats  = netif_stats_of(device->index);
-    const netcfg       *config = netif_config();
-    dos64_net_interface info   = {.size = sizeof(info), .mtu = device->mtu, .link = netif_carrier(device->index)};
+    const netif_stats  *stats = netif_stats_of(device->index);
+    const netcfg_tcpip *tcpip = section_of(device);
+    dos64_net_interface info  = {.size = sizeof(info), .mtu = device->mtu, .link = netif_carrier(device->index)};
 
     base_strlcpy(info.name, device->name, sizeof(info.name));
     base_strlcpy(info.driver, device->driver, sizeof(info.driver));
@@ -305,14 +321,14 @@ static int64_t sys_interface(syscall_frame *frame)
         info.netmask = i->netmask;
         info.router  = i->router;
 
-        if(config->has_tcpip && bound(config, device))
+        if(tcpip)
         {
             const char     *domain = NULL;
             const net_dhcp *d      = &dhcp[slot];
 
-            info.dhcp = config->tcpip.dhcp;
+            info.dhcp = tcpip->dhcp;
             dns_servers(info.dns, &domain);
-            base_strlcpy(info.host_name, config->tcpip.host_name, sizeof(info.host_name));
+            base_strlcpy(info.host_name, tcpip->host_name, sizeof(info.host_name));
 
             if(domain) base_strlcpy(info.domain, domain, sizeof(info.domain));
 
@@ -419,7 +435,11 @@ const char *ipstack_host_name(void)
 {
     const netcfg *config = netif_config();
 
-    return config->tcpip.host_name[0] ? config->tcpip.host_name : "DOS64";
+    // The first section's that gives one.
+    for(unsigned t = 0; t < config->tcpip_count; t++)
+        if(config->tcpip[t].host_name[0]) return config->tcpip[t].host_name;
+
+    return "DOS64";
 }
 
 static int64_t sys_resolve(syscall_frame *frame)
@@ -446,16 +466,15 @@ static bool dhcp_settled(int slot) { return dhcp[slot].state == DHCP_BOUND || dh
 static int64_t sys_dhcp(syscall_frame *frame)
 {
     dos64_net_device *device = device_at(SYSCALL_ARG0(frame));
-    const netcfg     *config = netif_config();
 
     if(!device) return SYSCALL_ERROR(DOS64_E_NO_MORE_FILES);
 
     ipstack_start();
 
-    int slot = net_interface_slot(&stack, device->index);
+    int                 slot  = net_interface_slot(&stack, device->index);
+    const netcfg_tcpip *tcpip = section_of(device);
 
-    if(slot < 0 || !config->has_tcpip || !config->tcpip.dhcp || !bound(config, device))
-        return SYSCALL_ERROR(DOS64_E_INVALID_FUNCTION);
+    if(slot < 0 || !tcpip || !tcpip->dhcp) return SYSCALL_ERROR(DOS64_E_INVALID_FUNCTION);
 
     net_dhcp_stop(&stack, &dhcp[slot]);
 
@@ -463,8 +482,7 @@ static int64_t sys_dhcp(syscall_frame *frame)
 
     if(SYSCALL_ARG1(frame) != DOS64_DHCP_RENEW) return SYSCALL_ERROR(DOS64_E_INVALID_PARAMETER);
 
-    net_dhcp_start(&stack, &dhcp[slot], slot, config->tcpip.host_name[0] ? config->tcpip.host_name : NULL, dhcp_changed,
-                   device);
+    net_dhcp_start(&stack, &dhcp[slot], slot, tcpip->host_name[0] ? tcpip->host_name : NULL, dhcp_changed, device);
 
     uint64_t until = timer_ticks() + 10000;
 

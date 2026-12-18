@@ -54,8 +54,9 @@ TEST(NetCfg, DefaultIsDhcpOnEveryCard)
     netcfg config;
 
     netcfg_default(&config);
-    EXPECT_TRUE(config.has_tcpip);
-    EXPECT_TRUE(config.tcpip.dhcp);
+    EXPECT_TRUE(config.every_card);
+    ASSERT_EQ(1, config.tcpip_count);
+    EXPECT_TRUE(config.tcpip[0].dhcp);
     EXPECT_EQ(0, config.link_count);
     EXPECT_EQ(nullptr, netcfg_find_link(&config, "VIRTIO"));
 }
@@ -65,8 +66,10 @@ TEST(NetCfg, EmptyFileIsTheDefault)
     netcfg config;
 
     EXPECT_TRUE(Parse("", config).empty());
-    EXPECT_TRUE(config.tcpip.dhcp);
+    EXPECT_TRUE(config.every_card);
+    EXPECT_TRUE(config.tcpip[0].dhcp);
     EXPECT_TRUE(Parse("; nothing but a comment\r\n\r\n", config).empty());
+    EXPECT_TRUE(Parse("# a comment too\r\n   # and this one\r\n", config).empty());
 }
 
 TEST(NetCfg, ReadsAFullConfiguration)
@@ -94,16 +97,19 @@ TEST(NetCfg, ReadsAFullConfiguration)
     EXPECT_TRUE(config.links[0].node_address_set);
     EXPECT_EQ(0x56, config.links[0].node_address[5]);
     EXPECT_EQ(1400, config.links[0].mtu);
-    EXPECT_FALSE(config.tcpip.dhcp);
-    EXPECT_EQ(0x0A00020Fu, config.tcpip.address);
-    EXPECT_EQ(0xFFFFFF00u, config.tcpip.netmask);
-    EXPECT_EQ(0x0A000202u, config.tcpip.router);
-    ASSERT_EQ(2, config.tcpip.dns_count);
-    EXPECT_EQ(0x0A000203u, config.tcpip.dns[0]);
-    EXPECT_EQ(0x08080808u, config.tcpip.dns[1]);
-    EXPECT_STREQ("Example.org", config.tcpip.domain);
-    EXPECT_STREQ("DOS64", config.tcpip.host_name);
-    EXPECT_STREQ("VIRTIO", config.tcpip.bind);
+    EXPECT_FALSE(config.tcpip[0].dhcp);
+    EXPECT_EQ(0x0A00020Fu, config.tcpip[0].address);
+    EXPECT_EQ(0xFFFFFF00u, config.tcpip[0].netmask);
+    EXPECT_EQ(0x0A000202u, config.tcpip[0].router);
+    ASSERT_EQ(2, config.tcpip[0].dns_count);
+    EXPECT_EQ(0x0A000203u, config.tcpip[0].dns[0]);
+    EXPECT_EQ(0x08080808u, config.tcpip[0].dns[1]);
+    EXPECT_STREQ("Example.org", config.tcpip[0].domain);
+    EXPECT_STREQ("DOS64", config.tcpip[0].host_name);
+    EXPECT_STREQ("VIRTIO", config.tcpip[0].bind);
+    EXPECT_EQ(1, config.tcpip[0].bind_number);
+    EXPECT_FALSE(config.every_card);
+    EXPECT_EQ(1, config.tcpip_count);
 }
 
 TEST(NetCfg, DhcpByName)
@@ -111,7 +117,7 @@ TEST(NetCfg, DhcpByName)
     netcfg config;
 
     EXPECT_TRUE(Parse("Protocol TCPIP\n  IP_Address 10.1.2.3\n  IP_Address dhcp\n", config).empty());
-    EXPECT_TRUE(config.tcpip.dhcp);
+    EXPECT_TRUE(config.tcpip[0].dhcp);
 }
 
 TEST(NetCfg, FindsLinksByNameThenAuto)
@@ -153,9 +159,9 @@ TEST(NetCfg, ReportsBadLinesAndGoesOn)
     EXPECT_EQ((std::vector<unsigned>{1, 3, 4, 5, 6, 7, 10, 11, 15}), lines);
     EXPECT_FALSE(config.links[0].node_address_set);
     EXPECT_EQ(0, config.links[0].mtu);
-    EXPECT_TRUE(config.tcpip.dhcp);
-    EXPECT_EQ(3, config.tcpip.dns_count);
-    EXPECT_STREQ("DOS64", config.tcpip.host_name);
+    EXPECT_TRUE(config.tcpip[0].dhcp);
+    EXPECT_EQ(3, config.tcpip[0].dns_count);
+    EXPECT_STREQ("DOS64", config.tcpip[0].host_name);
 }
 
 TEST(NetCfg, LimitsLinkDrivers)
@@ -169,4 +175,103 @@ TEST(NetCfg, LimitsLinkDrivers)
 
     ASSERT_EQ(1u, errors.size());
     EXPECT_EQ(NETCFG_MAX_LINKS, config.link_count);
+}
+
+TEST(NetCfg, ReadsSeveralTcpipSections)
+{
+    netcfg config;
+    auto   errors = Parse("Protocol TCPIP\n"
+                          "  IP_Address 192.168.1.10\n"
+                          "  Bind NE2000 #2\n"
+                          "Protocol TCPIP\n"
+                          "  Bind ne2000\n"
+                          "Protocol TCPIP\n"
+                          "  IP_Address 10.0.0.5\n"
+                          "  Bind E1000 #0\n"  // 8: no card 0
+                          "  Bind E1000 2\n",  // 9: no '#'
+                          config);
+
+    ASSERT_EQ(2u, errors.size());
+    EXPECT_EQ(8u, errors[0].line);
+    EXPECT_EQ(9u, errors[1].line);
+    EXPECT_FALSE(config.every_card);
+    ASSERT_EQ(3, config.tcpip_count);
+    EXPECT_FALSE(config.tcpip[0].dhcp);
+    EXPECT_STREQ("NE2000", config.tcpip[0].bind);
+    EXPECT_EQ(2, config.tcpip[0].bind_number);
+    EXPECT_TRUE(config.tcpip[1].dhcp);
+    EXPECT_EQ(1, config.tcpip[1].bind_number);
+    EXPECT_STREQ("", config.tcpip[2].bind);
+}
+
+TEST(NetCfg, LimitsTcpipSections)
+{
+    netcfg      config;
+    std::string text;
+
+    for(int i = 0; i < NETCFG_MAX_TCPIP + 1; i++) text += "Protocol TCPIP\n  IP_Address DHCP\n";
+
+    auto errors = Parse(text, config);
+
+    ASSERT_EQ(1u, errors.size());
+    EXPECT_EQ(NETCFG_MAX_TCPIP, config.tcpip_count);
+}
+
+TEST(NetCfg, EveryCardByDefault)
+{
+    netcfg            config;
+    const char *const cards[] = {"VIRTIO", nullptr, "E1000"};
+
+    netcfg_default(&config);
+    EXPECT_EQ(&config.tcpip[0], netcfg_find_tcpip(&config, cards, 3, 0));
+    EXPECT_EQ(nullptr, netcfg_find_tcpip(&config, cards, 3, 1));
+    EXPECT_EQ(&config.tcpip[0], netcfg_find_tcpip(&config, cards, 3, 2));
+    EXPECT_EQ(nullptr, netcfg_find_tcpip(&config, cards, 3, 3));
+}
+
+TEST(NetCfg, OneSectionConfiguresTheFirstCard)
+{
+    netcfg            config;
+    const char *const cards[] = {"VIRTIO", "E1000"};
+
+    EXPECT_TRUE(Parse("Protocol TCPIP\n  IP_Address 10.0.2.15\n", config).empty());
+    EXPECT_EQ(&config.tcpip[0], netcfg_find_tcpip(&config, cards, 2, 0));
+    EXPECT_EQ(nullptr, netcfg_find_tcpip(&config, cards, 2, 1));
+}
+
+TEST(NetCfg, BindTellsTwoCardsOfADriverApart)
+{
+    netcfg            config;
+    const char *const cards[] = {"NE2000", "VIRTIO", "NE2000"};
+
+    EXPECT_TRUE(Parse("Protocol TCPIP\n  Bind NE2000 #2\nProtocol TCPIP\n  Bind NE2000 #1\n", config).empty());
+    EXPECT_EQ(&config.tcpip[1], netcfg_find_tcpip(&config, cards, 3, 0));
+    EXPECT_EQ(nullptr, netcfg_find_tcpip(&config, cards, 3, 1));
+    EXPECT_EQ(&config.tcpip[0], netcfg_find_tcpip(&config, cards, 3, 2));
+}
+
+TEST(NetCfg, UnboundSectionsTakeTheCardsNoBindNames)
+{
+    netcfg            config;
+    const char *const cards[] = {"E1000", "VIRTIO", "RTL8139", "PCNET"};
+
+    // The first section takes the first card BIND leaves, the third the next: VIRTIO is named by the second.
+    EXPECT_TRUE(Parse("Protocol TCPIP\n  IP_Address 10.0.0.1\n"
+                      "Protocol TCPIP\n  Bind virtio\n"
+                      "Protocol TCPIP\n  IP_Address 10.0.1.1\n",
+                      config)
+                    .empty());
+    EXPECT_EQ(&config.tcpip[0], netcfg_find_tcpip(&config, cards, 4, 0));
+    EXPECT_EQ(&config.tcpip[1], netcfg_find_tcpip(&config, cards, 4, 1));
+    EXPECT_EQ(&config.tcpip[2], netcfg_find_tcpip(&config, cards, 4, 2));
+    EXPECT_EQ(nullptr, netcfg_find_tcpip(&config, cards, 4, 3));
+}
+
+TEST(NetCfg, BindOfAMissingCardConfiguresNothing)
+{
+    netcfg            config;
+    const char *const cards[] = {"VIRTIO"};
+
+    EXPECT_TRUE(Parse("Protocol TCPIP\n  Bind E1000\n", config).empty());
+    EXPECT_EQ(nullptr, netcfg_find_tcpip(&config, cards, 1, 0));
 }
