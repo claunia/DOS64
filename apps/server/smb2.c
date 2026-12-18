@@ -167,6 +167,23 @@ void server_share_removed(int index)
             }
 }
 
+void server_user_removed(const char *name)
+{
+    for(int i = 0; i < SERVER_CONNECTIONS; i++)
+        for(int s = 0; s < SERVER_SESSIONS; s++)
+        {
+            server_connection *c       = &server.connections[i];
+            server_session    *session = &c->sessions[s];
+
+            // Its requests answer USER_SESSION_DELETED from now on.
+            if(session->id && session->valid && !dos64_stricmp(session->auth.user, name))
+            {
+                close_opens(c, session->id, 0);
+                memset(session, 0, sizeof(*session));
+            }
+        }
+}
+
 void server_connection_reset(server_connection *c)
 {
     for(int i = 0; i < SERVER_OPENS; i++) close_open(&c->opens[i]);

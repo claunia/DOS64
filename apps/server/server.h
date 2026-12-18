@@ -180,6 +180,9 @@ void server_message(server_connection *c, uint8_t *message, size_t length);
 /** Share @p index is gone: its trees are disconnected, their files closed, and later shares' indices move down. */
 void server_share_removed(int index);
 
+/** Account @p name is gone: the sessions it logged on end, with their files. */
+void server_user_removed(const char *name);
+
 /** Frees a connection's sessions and open files. */
 void server_connection_reset(server_connection *c);
 

@@ -31,8 +31,9 @@
  *
  * Its multiplex service, SERVER (<smb/service.h>), answers whether it runs; stops it, ending the connections and
  * closing the files, and asks the kernel to unload it once the service returns; and lists, adds and removes shares
- * for NET SHARE, saving SERVER.INI with only their lines changed. A share added must be a directory that exists; one
- * removed disconnects the clients' trees of it.
+ * for NET SHARE, and accounts for NET USER, saving SERVER.INI with only their lines changed. A share added must be a
+ * directory that exists; one removed disconnects the clients' trees of it. An account keeps its password's NT hash
+ * only; one removed ends the sessions it logged on.
  */
 
 #include <dos64/dos64.h>
@@ -40,6 +41,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <smb/ntlm.h>
 #include <smb/service.h>
 
 #include "server.h"
@@ -337,6 +339,96 @@ static int64_t share_delete(const char *name)
     return 0;
 }
 
+static int64_t user_list(smb_service_user_list *list)
+{
+    list->count = 0;
+
+    for(unsigned i = 0; i < server.config.account_count && list->count < list->capacity; i++)
+        snprintf(list->names[list->count++], sizeof(list->names[0]), "%s", server.config.accounts[i].name);
+
+    return server.config.account_count;
+}
+
+/** Whether @p name can name an account: up to 63 characters, none that Windows' account names refuse. */
+static bool user_name_valid(const char *name)
+{
+    size_t n     = strlen(name);
+    bool   other = false;
+
+    if(!n || n > 63) return false;
+
+    for(const char *c = name; *c; c++)
+    {
+        if((unsigned char)*c < 0x20 || strchr("\"/\\[]:;|=,+*?<>@", *c)) return false;
+
+        other |= *c != ' ' && *c != '.';
+    }
+
+    return other;
+}
+
+static int64_t user_set(const smb_service_user *in)
+{
+    server_account *a = (server_account *)server_config_account(&server.config, in->name);
+    uint8_t         hash[16];
+    char            hex[33];
+
+    if(!user_name_valid(in->name)) return -DOS64_E_INVALID_NAME;
+
+    if(in->add && a) return -DOS64_E_FILE_EXISTS;
+
+    if(!in->add && !a) return -DOS64_E_FILE_NOT_FOUND;
+
+    if(!a && server.config.account_count == SERVER_ACCOUNTS) return -DOS64_E_NO_MEMORY;
+
+    // Only the password's NT hash is kept, in SERVER.INI and here.
+    smb_nt_hash(in->password, hash);
+
+    for(int i = 0; i < 16; i++) snprintf(hex + 2 * i, 3, "%02X", hash[i]);
+
+    const char *sections[3] = {"users", NULL, NULL};
+    const char *values[3]   = {hex, NULL, NULL};
+    int64_t     r           = save(sections, a ? a->name : in->name, values);
+
+    if(r < 0) return r;
+
+    if(!a)
+    {
+        a = &server.config.accounts[server.config.account_count++];
+        snprintf(a->name, sizeof(a->name), "%s", in->name);
+    }
+
+    memcpy(a->hash, hash, 16);
+    memset(hash, 0, sizeof(hash));
+    dos64_log("server", in->add ? "an account was added" : "a password was changed");
+    return 0;
+}
+
+static int64_t user_delete(const char *name)
+{
+    const server_account *a = server_config_account(&server.config, name);
+
+    if(!a) return -DOS64_E_FILE_NOT_FOUND;
+
+    char key[SERVER_NAME_MAX];
+    int  index = (int)(a - server.config.accounts);
+
+    snprintf(key, sizeof(key), "%s", a->name);
+
+    const char *sections[3] = {"users", NULL, NULL};
+    const char *values[3]   = {NULL, NULL, NULL};
+    int64_t     r           = save(sections, key, values);
+
+    if(r < 0) return r;
+
+    memmove(&server.config.accounts[index], &server.config.accounts[index + 1],
+            (server.config.account_count - (unsigned)index - 1) * sizeof(server_account));
+    server.config.account_count--;
+    server_user_removed(key);
+    dos64_log("server", "an account was deleted");
+    return 0;
+}
+
 /** The SERVER multiplex service, which SERVER /U and NET talk to. */
 static int64_t service(void *context, uint64_t function, uint64_t argument)
 {
@@ -354,6 +446,12 @@ static int64_t service(void *context, uint64_t function, uint64_t argument)
             return share_add((const smb_service_share *)argument);
         case SMB_SERVICE_SHARE_DELETE:
             return share_delete((const char *)argument);
+        case SMB_SERVICE_USER_LIST:
+            return user_list((smb_service_user_list *)argument);
+        case SMB_SERVICE_USER_SET:
+            return user_set((const smb_service_user *)argument);
+        case SMB_SERVICE_USER_DELETE:
+            return user_delete((const char *)argument);
         default:
             return -DOS64_E_INVALID_FUNCTION;
     }
