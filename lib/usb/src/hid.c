@@ -21,7 +21,7 @@
  * @brief USB HID: keyboard usages and boot reports, and pointer report descriptors.
  */
 
-#include <string.h>
+#include <base/string.h>
 
 #include <kbd/scancode.h>
 #include <usb/hid.h>
@@ -140,7 +140,7 @@ bool usb_hid_parse_pointer(const uint8_t *d, size_t length, usb_hid_pointer *out
     bool     has_range    = false;
     uint32_t offsets[256] = {0};  // Bits of each report ID so far.
 
-    memset(out, 0, sizeof(*out));
+    base_memset(out, 0, sizeof(*out));
 
     for(size_t at = 0; at < length;)
     {
@@ -295,7 +295,7 @@ static int32_t field_value(const usb_hid_field *f, const uint8_t *data, size_t l
 
 bool usb_hid_decode_pointer(const usb_hid_pointer *p, const uint8_t *report, size_t length, usb_hid_pointer_report *out)
 {
-    memset(out, 0, sizeof(*out));
+    base_memset(out, 0, sizeof(*out));
 
     if(p->report_ids)
     {

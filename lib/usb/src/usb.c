@@ -21,7 +21,7 @@
  * @brief Walking USB configuration descriptors.
  */
 
-#include <string.h>
+#include <base/string.h>
 
 #include <usb/usb.h>
 
@@ -30,7 +30,7 @@ bool usb_config_interface(const uint8_t *config, size_t length, unsigned index, 
     unsigned seen  = 0;
     bool     found = false;
 
-    memset(out, 0, sizeof(*out));
+    base_memset(out, 0, sizeof(*out));
 
     for(size_t at = 0; at + 2 <= length && config[at] >= 2;)
     {
