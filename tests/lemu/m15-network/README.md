@@ -26,7 +26,8 @@ keyboard buffer fills.
    example.org` its answers; both say `NETTEST: passed`.
 5. `NET USE X: \\10.0.2.100\share Dos64Test! /USER:name`, with the host's user name: `The command completed
    successfully.` `DIR X:` shows `Long file name.txt`, `Sub Dir` and the share's free space; `TYPE "X:\Long file
-   name.txt"` shows `Hello from Samba`.
+   name.txt"` shows `Hello from Samba`. The aliases work too: `DIR X:\SUBDIR~1` lists `Sub Dir` with `inner.txt`, and
+   `TYPE X:\LONGFI~1.TXT` shows `Hello from Samba`.
 6. `COPY C:\COMMAND.COM "X:\A long copied name.com"`, `MD "X:\New dir"`, `COPY "X:\A long copied name.com" "X:\New
    dir\back.com"`, `COPY "X:\New dir\back.com" C:\BACK.COM`, then `FC /B C:\COMMAND.COM C:\BACK.COM` finds no
    differences; on the host, `cmp` finds the share's copy the same. `REN`, `DEL` and `RD` on X: work.
@@ -38,4 +39,4 @@ keyboard buffer fills.
 ## Expected result
 
 Each card answers PING, DHCP and DNS work, NETTEST passes, and the share's files are read, written, renamed and
-removed with their long names. Samba gives no 8.3 names, so `X:\SUBDIR~1` is not found.
+removed with their long names, and found by their 8.3 aliases.

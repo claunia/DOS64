@@ -23,10 +23,12 @@
  * lib/fs names entries by numbers, and SMB2 names files by their paths: the volume gives each path it meets a number,
  * and keeps the path of each number. Looking a path up lists each directory on the way, so a directory's listing is
  * kept for two seconds, until something on the share is changed through the volume. Files are opened for reading and
- * writing, or for reading when the share or the file allows no more.
+ * writing, or for reading when the share or the file allows no more. Long names the server gives no 8.3 name, as
+ * Samba gives none, get an alias the way Windows makes them, unique in their directory in the order it lists them.
  */
 
 #include <base/string.h>
+#include <fs/names.h>
 #include <smb/smbfs.h>
 
 #define ROOT_ID              1
@@ -360,6 +362,63 @@ static bool add_entry(void *context, const smb_file_info *info)
     return true;
 }
 
+/** The short names a directory's entries have so far, for fs_alias_make(). */
+typedef struct
+{
+    uint8_t (*names)[FS_SHORT_NAME];
+    uint32_t count;
+} taken_names;
+
+static bool name_taken(void *context, const uint8_t name[FS_SHORT_NAME])
+{
+    const taken_names *t = context;
+
+    for(uint32_t i = 0; i < t->count; i++)
+        if(!base_memcmp(t->names[i], name, FS_SHORT_NAME)) return true;
+
+    return false;
+}
+
+/** Gives each long name without a short one an alias, as programs that only know 8.3 names need. */
+static void make_aliases(smbfs_volume *v, fs_entry *entries, uint32_t count)
+{
+    const nls_codepage *codepage = v->base.device.codepage;
+    taken_names         taken    = {v->host.allocate((count ? count : 1) * FS_SHORT_NAME), 0};
+
+    if(!taken.names) return;
+
+    // The names that are short already, given or valid as they are, come first: an alias must not take them.
+    for(uint32_t i = 0; i < count; i++)
+    {
+        const char *shortname = entries[i].short_name[0] ? entries[i].short_name : entries[i].name;
+
+        if((entries[i].short_name[0] || !fs_name_needs_long(entries[i].name, codepage)) &&
+           fs_short_name_parse(shortname, codepage, taken.names[taken.count]))
+            taken.count++;
+    }
+
+    for(uint32_t i = 0; i < count; i++)
+    {
+        fs_entry *e = &entries[i];
+
+        if(e->short_name[0] || !base_strcmp(e->name, ".") || !base_strcmp(e->name, "..") ||
+           !fs_name_needs_long(e->name, codepage))
+            continue;
+
+        uint8_t alias[FS_SHORT_NAME];
+
+        // A name that is 8.3 but for its case is its own short name, in upper case, when nothing has it.
+        bool own = fs_short_name_parse(e->name, codepage, alias) && !name_taken(&taken, alias);
+
+        if(!own && !fs_alias_make(e->name, codepage, name_taken, &taken, alias)) continue;
+
+        fs_short_name_format(alias, codepage, e->short_name, sizeof(e->short_name));
+        base_memcpy(taken.names[taken.count++], alias, FS_SHORT_NAME);
+    }
+
+    v->host.free(taken.names);
+}
+
 static fs_status list(smbfs_volume *v, uint64_t directory, fs_entry **entries, uint32_t *count)
 {
     uint64_t now = v->host.milliseconds();
@@ -393,6 +452,8 @@ static fs_status list(smbfs_volume *v, uint64_t directory, fs_entry **entries, u
 
         return l.failed ? FS_NO_MEMORY : smbfs_status(status);
     }
+
+    make_aliases(v, l.entries, l.count);
 
     // The listing is kept for a while, as looking paths up lists the same directories again and again.
     forget_listing(v);

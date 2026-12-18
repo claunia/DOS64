@@ -2400,7 +2400,9 @@ The client (`lib/smb`) is written from Microsoft's MS-SMB2 and MS-NLMP:
 
 smbfs gives each path a number, as `lib/fs` names entries by numbers. It lists a directory whole and keeps the listing
 for two seconds, as looking a path up lists each directory on the way, until something is changed through the volume.
-Times are UTC, which DOS64 takes as its local time, having no time zone.
+Times are UTC, which DOS64 takes as its local time, having no time zone. Long names the server gives no 8.3 name, as
+Samba gives none, get an alias the way Windows makes them (`fs_alias_make()`), unique in their directory in the order
+the server lists it; a name that is 8.3 but for its case is its own alias in upper case.
 
 NET USE's failures are MS-DOS's network errors: 53 when the server cannot be reached, 65 when it refuses the logon, 67
 when the share does not exist, 85 when the letter is taken.
