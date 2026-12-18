@@ -36,7 +36,8 @@ extern "C"
 
 /// The driver ABI version, which grows when this interface does.
 /// 3: PCI, DMA, interrupts, deferred work and network interfaces (D128). 4: promiscuous network cards (D132).
-#define DOS64_DRIVER_ABI 4
+/// 5: reading files, such as a card's firmware (D134).
+#define DOS64_DRIVER_ABI 5
 
     /** What DriverEntry is told. */
     typedef struct
@@ -93,6 +94,13 @@ extern "C"
 
     /** Maps device memory, such as a PCI BAR, uncached; NULL when it cannot. */
     DOS64_KERNEL_API void *dos64k_map_device(uint64_t physical, uint64_t bytes);
+
+    /**
+     * Reads a whole file of at most @p max bytes into memory dos64k_free() releases, its size in @p size (ABI 5). A
+     * relative path is from \\DOS64 on the boot drive, where a card's firmware goes. NULL when it cannot, with a
+     * negated DOS64_E_* code in @p error.
+     */
+    DOS64_KERNEL_API void *dos64k_read_file(const char *path, size_t max, size_t *size, int *error);
 
     /** Adds a character device, found before the built-in ones of the same name. 0 or a negated DOS64_E_* code. */
     DOS64_KERNEL_API int dos64k_add_char_device(const dos64_char_device *device);

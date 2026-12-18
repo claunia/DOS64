@@ -94,6 +94,62 @@ DOS64_KERNEL_API void dos64k_sleep(uint64_t milliseconds) { timer_sleep(millisec
 DOS64_KERNEL_API void *dos64k_map_device(uint64_t physical, uint64_t bytes)
 { return vmm_map_device(physical, bytes, VMM_WRITE | VMM_UNCACHED); }
 
+DOS64_KERNEL_API void *dos64k_read_file(const char *path, size_t max, size_t *size, int *error)
+{
+    char       full[FS_PATH_MAX];
+    fs_volume *volume;
+    fs_entry   entry;
+    int        boot = drives_boot();
+
+    *size = 0;
+
+    // A relative path, without a drive or a leading backslash, is from the boot drive's \\DOS64.
+    if(path[0] && path[1] != ':' && path[0] != '\\' && path[0] != '/')
+    {
+        if(boot < 0)
+        {
+            *error = -DOS64_E_PATH_NOT_FOUND;
+            return NULL;
+        }
+
+        base_snprintf(full, sizeof(full), "%c:\\DOS64\\%s", 'A' + boot, path);
+        path = full;
+    }
+
+    fs_status status = vfs_lookup(path, &volume, &entry);
+
+    if(status != FS_OK || (entry.attributes & FS_ATTR_DIRECTORY))
+    {
+        *error = -DOS64_E_FILE_NOT_FOUND;
+        return NULL;
+    }
+
+    if(entry.size > max)
+    {
+        *error = -DOS64_E_BAD_FORMAT;
+        return NULL;
+    }
+
+    // One byte more, so that an empty file still has a block.
+    uint8_t *data = kmalloc((size_t)entry.size + 1);
+
+    if(!data)
+    {
+        *error = -DOS64_E_NO_MEMORY;
+        return NULL;
+    }
+
+    if(vfs_read_file(path, data, (size_t)entry.size, size) != FS_OK || *size != entry.size)
+    {
+        kfree(data);
+        *error = -DOS64_E_READ_FAULT;
+        return NULL;
+    }
+
+    *error = 0;
+    return data;
+}
+
 DOS64_KERNEL_API void dos64k_set_console_filter(dos64_console_filter filter) { con_set_filter(filter); }
 
 DOS64_KERNEL_API void dos64k_screen_size(uint32_t *columns, uint32_t *rows)
