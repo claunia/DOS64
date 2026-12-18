@@ -55,7 +55,12 @@ buffer fills.
     device`, and DHCP gives it an address from 192.168.77.50 to .60; `PING -l 1400 192.168.77.1` gets every reply.
     After `usb-gadget.sh unplug` the log says `unplugged: eth0 is gone`; after `usb-gadget.sh plug` (and the `chmod`
     again) the device comes back, gets DHCP again and answers PING. `usb-gadget.sh down` removes the gadget.
-12. `vm-power quit`, and stop Samba with `pkill -x smbd`.
+12. SMB1: a second Samba that speaks only NT LM 0.12, `SAMBA_DIR=$PWD/build/uefi-debug/lemu/samba1 SMB_PORT=4446
+    SMB_MIN_PROTOCOL=NT1 SMB_MAX_PROTOCOL=NT1 tests/lemu/m15-network/start-samba.sh`, and the `net` variant started
+    with `SMB_PORT=4446`. `NET USE X: \\10.0.2.100\share Dos64Test! /USER:name` connects, and COM1 says
+    `dialect 0100`. Steps 5 and 6 work there the same: `DIR X:`, `TYPE`, `COPY` both ways with `FC /B` finding no
+    differences, `MD`, `REN`, `DEL` and `RD`. `NET VIEW \\10.0.2.100` lists `share`.
+13. `vm-power quit`, and stop Samba with `pkill -x smbd`.
 
 ## Expected result
 

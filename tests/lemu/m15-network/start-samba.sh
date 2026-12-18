@@ -20,12 +20,16 @@
 # Starts a private Samba for the M15 scenario: a share of a scratch directory on the host's port 4445 (or $SMB_PORT),
 # as the user running it, who logs on with the password Dos64Test!. Samba runs unprivileged, without root; its files
 # go in $SAMBA_DIR, build/<preset>/lemu/samba by default. Stop it with: pkill -f "smbd.*$SAMBA_DIR".
+# SMB_MIN_PROTOCOL and SMB_MAX_PROTOCOL bound its dialects (SMB2_02 and Samba's newest by default): NT1 for both, on
+# another port and directory, gives a server that speaks only SMB1, for the SMB1 client.
 
 set -euo pipefail
 
 root="$(git -C "$(dirname "$0")" rev-parse --show-toplevel)"
 dir="${SAMBA_DIR:-$root/build/${PRESET:-uefi-debug}/lemu/samba}"
 port="${SMB_PORT:-4445}"
+min_protocol="${SMB_MIN_PROTOCOL:-SMB2_02}"
+max_protocol="${SMB_MAX_PROTOCOL:+  server max protocol = $SMB_MAX_PROTOCOL}"
 user="$(id -un)"
 
 mkdir -p "$dir"/{pid,lock,state,cache,private,ncalrpc,share/"Sub Dir"}
@@ -45,7 +49,8 @@ cat > "$dir/smb.conf" <<CONF
   disable netbios = yes
   disable spoolss = yes
   load printers = no
-  server min protocol = SMB2_02
+  server min protocol = $min_protocol
+$max_protocol
 [share]
   path = $dir/share
   read only = no
