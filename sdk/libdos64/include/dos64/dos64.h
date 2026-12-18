@@ -399,6 +399,8 @@ extern "C"
     int64_t dos64_net_interface_info(unsigned index, dos64_net_interface *info);
     /** Sends an ICMP echo request and waits for what answers it (D129). */
     int64_t dos64_net_ping(dos64_net_echo *echo);
+    /** The IPv4 addresses of a host name, from DNS, or of a dotted address (D129). */
+    int64_t dos64_net_resolve(const char *name, uint32_t *addresses, size_t count);
 
     /** DOS64's version, major << 8 | minor; the DOS version programs see goes to @p dos_version when not NULL. */
     int64_t dos64_version(unsigned *dos_version);

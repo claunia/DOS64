@@ -2347,7 +2347,8 @@ The kernel runs one (`net/core/ipstack.c`) over the cards drivers register:
 - frames come in from the drivers' deferred work, and go out through the interface's transmit queue;
 - the stack ticks every 100 ms from deferred work, for ARP's retries and ageing;
 - a card is configured when it registers, from NET.CFG's Protocol TCPIP section: the card it binds to, or the first
-  one. An address of DHCP leaves it without one until the DHCP client gives it.
+  one. An address of DHCP starts the DHCP client on it, which renews the lease and gives the address back when
+  the card goes away.
 
 The stack sends nothing larger than the MTU and sets Don't Fragment; fragments that come in are dropped, as TCP keeps
 to its MSS and what else DOS64 sends is small. ICMP answers echo requests, except to broadcasts, and hands replies and
@@ -2357,5 +2358,7 @@ Programs reach the network through group 0x0C from function 0x40, after the mous
 - `DOS64_SYS_NET_INTERFACE` describes an interface (its card, addresses, link and counters), for IPCONFIG;
 - `DOS64_SYS_NET_ECHO` sends one echo request and waits for its reply, an error or the timeout, for PING, which
   shows them as Microsoft's TCP/IP's PING does.
+- `DOS64_SYS_NET_RESOLVE` gives a host name's IPv4 addresses from DNS: NET.CFG's DNS servers and domain, or else the
+  DHCP lease's. One lookup runs at a time and the program waits for it; answers are cached for their TTL.
 
 Sockets come next in the group. Addresses are 32-bit numbers in host order in the syscalls.

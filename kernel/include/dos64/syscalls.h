@@ -880,6 +880,13 @@ extern "C"
  */
 #define DOS64_SYS_NET_ECHO 0x0C41
 
+/**
+ * (name, uint32_t *addresses, count): the IPv4 addresses of a host name, from DNS, or of a dotted address: how many
+ * were written, at most @p count. DOS64_E_FILE_NOT_FOUND when the name does not exist or has no IPv4 address,
+ * DOS64_E_NOT_READY when no DNS server is known or none answered.
+ */
+#define DOS64_SYS_NET_RESOLVE 0x0C42
+
 /// The results of DOS64_SYS_NET_ECHO.
 #define DOS64_ECHO_REPLY         0
 #define DOS64_ECHO_TIMEOUT       1

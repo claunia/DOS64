@@ -27,6 +27,8 @@
 #include <base/string.h>
 #include <dos64/syscalls.h>
 #include <net/addr.h>
+#include <net/dhcp.h>
+#include <net/dns.h>
 #include <net/stack.h>
 
 #include "core/log.h"
@@ -41,6 +43,8 @@
 #define MAX_TIMEOUT 60000
 
 static net_stack stack;
+static net_dhcp  dhcp[NET_MAX_INTERFACES];  ///< By the stack's slot.
+static net_dns   dns;
 static bool      started;
 static bool      tick_queued;
 static uint64_t  last_tick;
@@ -86,6 +90,10 @@ static void run_tick(void *argument)
     (void)argument;
     tick_queued = false;
     net_tick(&stack);
+
+    for(int slot = 0; slot < NET_MAX_INTERFACES; slot++) net_dhcp_tick(&stack, &dhcp[slot]);
+
+    net_dns_tick(&stack, &dns);
 }
 
 static void on_tick(uint64_t ticks)
@@ -104,6 +112,8 @@ static void start(void)
 
     net_init(&stack, &platform);
     net_icmp_init(&stack, icmp_event, NULL);
+    net_udp_init(&stack);
+    net_dns_init(&dns);
     netif_set_receiver(receive);
     timer_on_tick(on_tick);
     started = true;
@@ -124,6 +134,48 @@ static bool bound(const netcfg *config, const dos64_net_device *device)
     return true;
 }
 
+static void dhcp_changed(void *context, const net_dhcp *d)
+{
+    dos64_net_device *device = context;
+    char              address[NET_IPV4_TEXT], netmask[NET_IPV4_TEXT], router[NET_IPV4_TEXT];
+
+    if(!d->address)
+    {
+        klog("net", "%s: the DHCP lease is over", device->name);
+        return;
+    }
+
+    klog("net", "%s: DHCP gave address %s, netmask %s, router %s, lease %u s", device->name,
+         net_format_ipv4(d->address, address), net_format_ipv4(d->netmask, netmask), net_format_ipv4(d->router, router),
+         d->lease);
+}
+
+/** The DHCP client of the interface NET.CFG's TCP/IP binds, when it has a lease; else NULL. */
+static const net_dhcp *bound_dhcp(void)
+{
+    for(int slot = 0; slot < NET_MAX_INTERFACES; slot++)
+        if(dhcp[slot].state >= DHCP_BOUND && dhcp[slot].address) return &dhcp[slot];
+
+    return NULL;
+}
+
+/** The DNS servers to ask, and the domain: NET.CFG's, or else DHCP's. Returns how many servers. */
+static uint8_t dns_servers(uint32_t servers[NET_DNS_SERVERS], const char **domain)
+{
+    const netcfg   *config = netif_config();
+    const net_dhcp *d      = bound_dhcp();
+    uint8_t         count  = 0;
+
+    if(config->tcpip.dns_count)
+        for(; count < config->tcpip.dns_count && count < NET_DNS_SERVERS; count++)
+            servers[count] = config->tcpip.dns[count];
+    else if(d)
+        for(; count < d->dns_count && count < NET_DNS_SERVERS; count++) servers[count] = d->dns[count];
+
+    *domain = config->tcpip.domain[0] ? config->tcpip.domain : d && d->domain[0] ? d->domain : NULL;
+    return count;
+}
+
 void ipstack_interface_added(dos64_net_device *device)
 {
     start();
@@ -142,7 +194,9 @@ void ipstack_interface_added(dos64_net_device *device)
 
     if(config->tcpip.dhcp)
     {
-        klog("net", "%s: waiting for DHCP", device->name);
+        klog("net", "%s: asking DHCP for an address", device->name);
+        net_dhcp_start(&stack, &dhcp[slot], slot, config->tcpip.host_name[0] ? config->tcpip.host_name : NULL,
+                       dhcp_changed, device);
         return;
     }
 
@@ -156,7 +210,13 @@ void ipstack_interface_added(dos64_net_device *device)
 
 void ipstack_interface_removed(dos64_net_device *device)
 {
-    if(started) net_interface_remove(&stack, device->index);
+    if(!started) return;
+
+    int slot = net_interface_slot(&stack, device->index);
+
+    if(slot >= 0) net_dhcp_stop(&stack, &dhcp[slot]);
+
+    net_interface_remove(&stack, device->index);
 }
 
 /** Copies @p bytes of a structure whose first field is its size to the program, as much as it has room for. */
@@ -207,9 +267,10 @@ static int64_t sys_interface(syscall_frame *frame)
 
         if(config->has_tcpip && bound(config, device))
         {
-            info.dhcp = config->tcpip.dhcp;
+            const char *domain;
 
-            for(int d = 0; d < config->tcpip.dns_count && d < 3; d++) info.dns[d] = config->tcpip.dns[d];
+            info.dhcp = config->tcpip.dhcp;
+            dns_servers(info.dns, &domain);
         }
     }
 
@@ -276,8 +337,42 @@ static int64_t sys_echo(syscall_frame *frame)
     return user_write(user, &request, sizeof(request));
 }
 
+static int64_t sys_resolve(syscall_frame *frame)
+{
+    char     name[NET_DNS_NAME];
+    uint64_t count = SYSCALL_ARG2(frame);
+    int64_t  r     = user_string(name, (const char *)SYSCALL_ARG0(frame), sizeof(name));
+
+    if(r < 0) return r;
+
+    if(count == 0) return SYSCALL_ERROR(DOS64_E_INVALID_PARAMETER);
+
+    start();
+
+    uint32_t      servers[NET_DNS_SERVERS] = {0};
+    const char   *domain;
+    uint8_t       server_count = dns_servers(servers, &domain);
+    net_dns_state state        = net_dns_lookup(&stack, &dns, name, servers, server_count, domain);
+
+    // One lookup at a time, as one program runs at a time: the program waits for it.
+    while(dns.state == DNS_PENDING) kernel_wait();
+
+    state = dns.state;
+
+    if(state == DNS_NOT_FOUND) return SYSCALL_ERROR(DOS64_E_FILE_NOT_FOUND);
+
+    if(state != DNS_DONE) return SYSCALL_ERROR(DOS64_E_NOT_READY);
+
+    if(count > dns.address_count) count = dns.address_count;
+
+    if((r = user_write((void *)SYSCALL_ARG1(frame), dns.addresses, count * sizeof(uint32_t))) < 0) return r;
+
+    return (int64_t)count;
+}
+
 void ipstack_syscalls_init(void)
 {
+    syscall_register(DOS64_SYS_NET_RESOLVE, sys_resolve);
     syscall_register(DOS64_SYS_NET_INTERFACE, sys_interface);
     syscall_register(DOS64_SYS_NET_ECHO, sys_echo);
 }
