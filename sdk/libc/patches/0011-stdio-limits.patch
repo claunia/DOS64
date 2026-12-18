@@ -1,0 +1,24 @@
+SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+
+This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
+Licensed under the Apache License, Version 2.0 with LLVM Exceptions; see <https://llvm.org/LICENSE.txt>.
+
+ISO C's FILENAME_MAX and FOPEN_MAX in <stdio.h>, which LLVM libc leaves out: the longest path DOS64 resolves, and
+the streams a program can have open at once, twenty as DOS's compilers gave.
+
+--- a/include/llvm-libc-macros/stdio-macros.h
++++ b/include/llvm-libc-macros/stdio-macros.h
+@@ -39,6 +39,13 @@
+ 
+ #define BUFSIZ 1024
+ 
++#ifdef __DOS64__
++// The longest path DOS64 resolves, with its terminator, and the streams a
++// program can have open at once, as DOS compilers gave them.
++#define FILENAME_MAX 512
++#define FOPEN_MAX 20
++#endif
++
+ #define _IONBF 2
+ #define _IOLBF 1
+ #define _IOFBF 0
