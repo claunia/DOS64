@@ -290,6 +290,9 @@ static void rtl8139_set_rx_mode(struct net_device *netdev)
     w32(t, REG_MAR0, ~0U);
     w32(t, REG_MAR0 + 4, ~0U);
     w32(t, REG_RCR, rcr);
+
+    // Some cards, QEMU's among them, start the ring over when RCR is written: so does the driver, losing what waits.
+    if(netif_running(netdev)) restart_rx(t);
 }
 
 static int rtl8139_set_mac(struct net_device *netdev, void *pointer)
