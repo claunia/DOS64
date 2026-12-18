@@ -23,7 +23,7 @@
 
 #include <base/string.h>
 
-#include <cache/cache.h>
+#include "block/cache.h"
 
 static uint32_t bucket_of(const void *device, uint64_t sector)
 {

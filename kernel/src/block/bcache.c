@@ -21,7 +21,7 @@
  * @brief The kernel's disk buffer cache.
  */
 
-#include <cache/cache.h>
+#include "block/cache.h"
 
 #include "block/bcache.h"
 #include "core/kernel.h"

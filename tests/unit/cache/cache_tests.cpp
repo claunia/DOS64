@@ -28,7 +28,7 @@
 
 #include <gtest/gtest.h>
 
-#include <cache/cache.h>
+#include "block/cache.h"
 
 namespace
 {

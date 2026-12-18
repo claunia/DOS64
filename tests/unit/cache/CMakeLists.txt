@@ -17,6 +17,9 @@
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
 #
-# Unit tests for lib/cache.
+# Unit tests for the kernel's sector cache (kernel/src/block/cache.c), built for the host.
 
-dos64_add_unit_test(cache_tests SOURCES cache_tests.cpp LIBRARIES dos64_cache)
+set(kernel "${PROJECT_SOURCE_DIR}/kernel/src")
+
+dos64_add_unit_test(cache_tests SOURCES cache_tests.cpp "${kernel}/block/cache.c" LIBRARIES dos64_base)
+target_include_directories(cache_tests PRIVATE "${kernel}")
