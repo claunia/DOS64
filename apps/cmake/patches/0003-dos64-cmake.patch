@@ -1096,13 +1096,21 @@ signals; gzip compression through deflate(); and no downloads, uploads or archiv
    int const nchars = 36;
    char const chars[nchars + 1] = "abcdefghijklmnopqrstuvwxyz0123456789";
  
-@@ -1723,6 +1773,24 @@
+@@ -1723,6 +1773,32 @@
      *err = cmsys::Status::Windows_GetLastError().GetString();
    }
    return RenameResult::Failure;
 +#elif defined(__DOS64__)
 +  // DOS's rename does not replace its target: the target goes first, unless
-+  // it is kept.
++  // it is kept, and only when there is something to put in its place, as a
++  // rename of a missing file fails without touching the target elsewhere.
++  int64_t const source = dos64_get_attributes(oldname.c_str());
++  if (source < 0) {
++    if (err) {
++      *err = cmsys::Status::POSIX(dos64_to_errno(source)).GetString();
++    }
++    return RenameResult::Failure;
++  }
 +  if (dos64_get_attributes(newname.c_str()) >= 0 &&
 +      cmsys::SystemTools::Strucmp(oldname.c_str(), newname.c_str()) != 0) {
 +    if (replace == Replace::No) {
@@ -1121,7 +1129,7 @@ signals; gzip compression through deflate(); and no downloads, uploads or archiv
  #else
    // On UNIX we have OS-provided calls to create 'newname' atomically.
    if (replace == Replace::No) {
-@@ -1857,7 +1925,7 @@
+@@ -1857,7 +1933,7 @@
  
  std::string cmSystemTools::ConvertToOutputPath(std::string const& path)
  {
@@ -1130,7 +1138,7 @@ signals; gzip compression through deflate(); and no downloads, uploads or archiv
    if (s_ForceUnixPaths) {
      return cmSystemTools::ConvertToUnixOutputPath(path);
    }
-@@ -1869,7 +1937,7 @@
+@@ -1869,7 +1945,7 @@
  
  void cmSystemTools::ConvertToOutputSlashes(std::string& path)
  {
@@ -1139,7 +1147,7 @@ signals; gzip compression through deflate(); and no downloads, uploads or archiv
    if (!s_ForceUnixPaths) {
      // Convert to windows slashes.
      std::string::size_type pos = 0;
-@@ -1908,7 +1976,7 @@
+@@ -1908,7 +1984,7 @@
  
  std::string cmSystemTools::ConvertToRunCommandPath(std::string const& path)
  {
@@ -1148,7 +1156,7 @@ signals; gzip compression through deflate(); and no downloads, uploads or archiv
    return cmSystemTools::ConvertToWindowsOutputPath(path);
  #else
    return cmSystemTools::ConvertToUnixOutputPath(path);
-@@ -2123,7 +2191,7 @@
+@@ -2123,7 +2199,7 @@
  
  std::vector<std::string> cmSystemTools::SplitEnvPath(cm::string_view in)
  {
@@ -1157,7 +1165,7 @@ signals; gzip compression through deflate(); and no downloads, uploads or archiv
    static cm::string_view sep = ";"_s;
  #else
    static cm::string_view sep = ":"_s;
-@@ -2158,7 +2226,7 @@
+@@ -2158,7 +2234,7 @@
  {
    p = ResolveTildePath(p);
    using namespace cm::PathResolver;
@@ -1166,7 +1174,7 @@ signals; gzip compression through deflate(); and no downloads, uploads or archiv
    // IWYU pragma: no_forward_declare cm::PathResolver::Policies::CasePath
    static Resolver<Policies::CasePath> const resolver(RealOS);
  #else
-@@ -2202,6 +2270,13 @@
+@@ -2202,6 +2278,13 @@
        env.emplace_back(cmsys::Encoding::ToNarrow(p));
      }
    }
@@ -1180,7 +1188,7 @@ signals; gzip compression through deflate(); and no downloads, uploads or archiv
  #  else
    for (int cc = 0; environ[cc]; ++cc) {
      env.emplace_back(environ[cc]);
-@@ -2317,7 +2392,7 @@
+@@ -2317,7 +2400,7 @@
    std::string const& encoding, bool verbose, std::string const& mtime,
    std::string const& format, int compressionLevel, int numThreads)
  {
@@ -1189,7 +1197,7 @@ signals; gzip compression through deflate(); and no downloads, uploads or archiv
    cmWorkingDirectory workdir(cmSystemTools::GetLogicalWorkingDirectory());
    if (!workingDirectory.empty()) {
      workdir.SetDirectory(workingDirectory);
-@@ -2392,6 +2467,10 @@
+@@ -2392,6 +2475,10 @@
    }
    return tarCreatedSuccessfully;
  #else
@@ -1200,7 +1208,7 @@ signals; gzip compression through deflate(); and no downloads, uploads or archiv
    (void)arFileName;
    (void)files;
    (void)excludeFiles;
-@@ -2401,7 +2480,7 @@
+@@ -2401,7 +2488,7 @@
  #endif
  }
  
@@ -1209,7 +1217,7 @@ signals; gzip compression through deflate(); and no downloads, uploads or archiv
  namespace {
  #  define BSDTAR_FILESIZE_PRINTF "%lu"
  #  define BSDTAR_FILESIZE_TYPE unsigned long
-@@ -2944,10 +3023,14 @@
+@@ -2944,10 +3031,14 @@
                                 cmTarExtractTimestamps extractTimestamps,
                                 std::string const& encoding, bool verbose)
  {
@@ -1225,7 +1233,7 @@ signals; gzip compression through deflate(); and no downloads, uploads or archiv
    (void)arFileName;
    (void)files;
    (void)excludeFiles;
-@@ -2963,10 +3046,14 @@
+@@ -2963,10 +3054,14 @@
                              std::vector<std::string> const& excludeFiles,
                              std::string const& encoding, bool verbose)
  {
@@ -1241,7 +1249,7 @@ signals; gzip compression through deflate(); and no downloads, uploads or archiv
    (void)arFileName;
    (void)files;
    (void)excludeFiles;
-@@ -3132,6 +3219,10 @@
+@@ -3132,6 +3227,10 @@
    unsigned int t2 = static_cast<unsigned int>(ft.dwLowDateTime);
    unsigned int pid = static_cast<unsigned int>(GetCurrentProcessId());
    return t1 ^ t2 ^ pid;
@@ -1252,7 +1260,7 @@ signals; gzip compression through deflate(); and no downloads, uploads or archiv
  #else
    union
    {
-@@ -3222,7 +3313,11 @@
+@@ -3222,7 +3321,11 @@
  
  std::string FindOwnExecutable(char const* argv0)
  {
@@ -1265,7 +1273,7 @@ signals; gzip compression through deflate(); and no downloads, uploads or archiv
    static_cast<void>(argv0);
    wchar_t modulepath[_MAX_PATH];
    ::GetModuleFileNameW(nullptr, modulepath, sizeof(modulepath));
-@@ -4446,7 +4541,7 @@
+@@ -4446,7 +4549,7 @@
    if (!cmSystemTools::FileIsDirectory(dir)) {
      return cm::nullopt;
    }
@@ -1274,7 +1282,7 @@ signals; gzip compression through deflate(); and no downloads, uploads or archiv
    return DirCase::Insensitive;
  #elif defined(__linux__)
    int fd = open(dir.c_str(), O_RDONLY);
-@@ -4543,6 +4638,8 @@
+@@ -4543,6 +4646,8 @@
  {
  #if defined(_WIN32)
    return "Windows";
@@ -1283,7 +1291,7 @@ signals; gzip compression through deflate(); and no downloads, uploads or archiv
  #elif defined(__MSYS__)
    return "MSYS";
  #elif defined(__CYGWIN__)
-@@ -4579,7 +4676,7 @@
+@@ -4579,7 +4684,7 @@
  
  char cmSystemTools::GetSystemPathlistSeparator()
  {
@@ -1292,7 +1300,7 @@ signals; gzip compression through deflate(); and no downloads, uploads or archiv
    return ';';
  #else
    return ':';
-@@ -4589,7 +4686,8 @@
+@@ -4589,7 +4694,8 @@
  cm::string_view cmSystemTools::GetFilenameNameView(cm::string_view filename)
  {
  // implementation mostly taken from cmsys::SystemTools
