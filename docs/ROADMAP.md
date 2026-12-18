@@ -650,8 +650,9 @@ sample that links into a working program.
       uses it too
 - [ ] The SMB client as a loadable driver outside the kernel (`SMB.SYS`), as the NIC drivers are (D128): lib/smb and
       the redirector move out of the kernel, which offers loadable drivers what a network redirector needs (drive
-      letters it serves, the file operations through it, sockets in the kernel); `NET` loads it, or `DEVICE=`, and
-      without it the kernel carries no SMB code
+      letters it serves, the file operations through it, sockets in the kernel); it is loaded by `DEVICE=` or `DEVLOAD`,
+      never by `NET`, which says that SMB.SYS must be loaded and does nothing without it; the kernel carries no SMB
+      code
 - [ ] SMB signing, on mbedTLS's SHA-256 and AES: SMB1's MD5 signatures with their sequence numbers, SMB 2.0.2 and
       2.1's HMAC-SHA256, and SMB 3.0 and 3.0.2's AES-128-CMAC with the SP800-108 signing key, from the NTLM session
       key; requests signed when the server requires it, responses checked, and servers that require signing (Windows
