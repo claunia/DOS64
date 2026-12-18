@@ -13,7 +13,8 @@ make it, then record it in the [Decision log](#decision-log) at the end in the s
 - **Simple over clever.** No scheduler, no threads, no fork, no users and no permissions in the kernel. Polling is
   fine where interrupts add little. A program may have cooperative threads of its own, from the SDK (D084).
 - **Testable portable core.** Anything that does not touch hardware (filesystems, parsers, loaders, network protocols)
-  lives in `lib/`, builds for the host as well, and is unit tested with GoogleTest.
+  builds for the host as well, and is unit tested with GoogleTest. It lives with the component that uses it, and in
+  `lib/` only when several components share it (D154).
 - **Clean room.** Programs are reimplemented from documentation and observed behaviour. Never copy code from MS-DOS,
   PC-DOS, DR-DOS or 4DOS sources. The MIT-licensed MS-DOS 1.25, 2.0 and 4.0 sources, and the 4DOS 7.50.1 and 8.00
   sources released under an MIT-style license, may be read as a reference for how those did things, but their code is
@@ -489,7 +490,7 @@ timer and idle hooks, because there are no threads.
 | `boot/`           | UEFI loader and the `BootInfo` definition
 | `kernel/`         | Kernel core, VFS, syscalls, program loader, DPMI host
 | `drivers/`        | Hardware drivers: built-in and loadable `.SYS`
-| `lib/`            | Portable freestanding libraries (`fs`, `config`, `pe`, `shell`, `net`, `base`), also for the host
+| `lib/`            | Libraries several components share (`base`, `fs`, `nls`, `pe`, `shell`, `usb`), also for the host
 | `apps/`           | Shell and utilities, one subdirectory per program
 | `sdk/`            | Sysroot sources, libc OS layer, toolchain files, samples
 | `dosbox/`         | DOS64 backends and integration for DOSBox Staging
@@ -504,7 +505,8 @@ timer and idle hooks, because there are no threads.
 
 See [TESTING.md](TESTING.md). In short:
 
-- Code in `lib/` and host tools is covered by GoogleTest.
+- Code that does not touch hardware, in `lib/` or in the component that uses it, and host tools are covered by
+  GoogleTest.
 - Everything that runs in DOS64 is verified in a QEMU and OVMF virtual machine driven through LEMU's MCP server, using
   the serial log and screen text.
 
@@ -2816,3 +2818,18 @@ the connection ends, the host's last screen stays, as on a Unix terminal. No Fre
 MS-DOS forebears had no TELNET, and FreeDOS's, mTCP's, is a 16-bit program built on its own stack. Both are unit tested
 on the host; the LEMU test runs against a scripted server (`tests/lemu/m15-network/telnet-server.py`) that offers no
 shell.
+
+### D154: lib/ holds only what several components share
+
+2026-12-18. A library in `lib/` is for code that two or more components use: the kernel, drivers, programs, the VDM,
+the boot loader or host tools. Code that only one of them uses lives in its directory, in files of its own when it is
+to be unit tested, and the test compiles those files from there, with no library target. Libraries of one user only
+added a directory, a CMake target and a level of indirection to that user's code. They were moved: `lib/ansi` to
+ANSI.SYS (`apps/ansi/parser.c`), `lib/term` and `lib/telnet` to TELNET (`apps/telnet/term.c`, `protocol.c`),
+`lib/x86` to DEBUG, `lib/editor` to EDIT, `lib/mode` to MODE, `lib/ime` to FEP (whose dictionaries are made by
+`apps/fep/dictionaries.cmake`, for the image and for the tests), `lib/smb` to SMB.SYS (the host build of mbedTLS's
+primitives going to its tests), `lib/net` to the network stack (`net/core`, its headers in `net/include/net`), and
+`lib/acpi`, `lib/mm`, `lib/cache`, `lib/config`, `lib/uart` and `lib/mouse` to the kernel (`kernel/src/acpi/aml`,
+`mm`, `block/cache.c`, `core/config.c`, `dev/uart.c`, `dev/mouse_state.c` and `dev/ps2_packet.c`). `lib/` keeps
+`base`, `copy`, `cpi`, `dpmi`, `floppy`, `fs`, `kbd`, `nls`, `part`, `pe`, `shell`, `text`, `tui`, `usb` and `vdmini`,
+each used by several components.

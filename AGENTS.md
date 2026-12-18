@@ -34,7 +34,7 @@ The repository is organized into multiple modules:
 | boot/         | The UEFI bootloader and the `BootInfo` definition shared with the kernel
 | kernel/       | The kernel: core, VFS, system calls, program loader, DPMI host
 | drivers/      | Hardware drivers, built into the kernel or loadable `.SYS` files
-| lib/          | Portable freestanding libraries, also built for the host and unit tested
+| lib/          | Libraries that several components share, also built for the host and unit tested
 | apps/         | The shell and the utilities that come with the operating system, one directory per program
 | sdk/          | The Clang SDK: sysroot sources, libc OS layer, toolchain files, samples
 | dosbox/       | DOS64 backends and integration code for DOSBox Staging (the VDM)
@@ -170,7 +170,9 @@ compatible with GPL-3.0-or-later (decision D032).
 
 ## Testing
 
-- Unit tests use GoogleTest and run on the host. Portable code belongs in `lib/` so that it can be tested.
+- Unit tests use GoogleTest and run on the host. Code that does not touch hardware is tested where it lives: the test
+  compiles its source files from the kernel's, the program's or the driver's directory. A library in `lib/` is only for
+  code that several components use, never for one program's or driver's code (D154).
 - Runtime tests run DOS64 in a QEMU and OVMF virtual machine driven through the LEMU MCP server.
 - See [docs/TESTING.md](docs/TESTING.md) for the details.
 

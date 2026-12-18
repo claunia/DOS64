@@ -11,15 +11,19 @@ Every task in [ROADMAP.md](ROADMAP.md) should leave at least one of the two behi
 
 ### What is unit tested
 
-- Everything in `lib/`: filesystems, partition tables, the CONFIG.SYS parser, the PE loader, the shell parser and
-  expression evaluator, network protocols, name and code page conversion, allocators.
+- Everything in `lib/` (filesystems, partition tables, the PE loader, the shell parser and expression evaluator, name
+  and code page conversion), and the code of the kernel, the network stack, drivers and programs that does not touch
+  hardware: the CONFIG.SYS parser, the allocators, the AML interpreter, network protocols, DEBUG's assembler.
 - Host tools in `tools/`.
 - Pure logic extracted from the kernel or the utilities, such as allocator bookkeeping or `DIR` sorting and formatting.
-  Move such logic into `lib/` so it can be tested.
+  Move such logic into a file of its own in the component that uses it, so it can be tested; into `lib/` only when
+  several components use it (D154).
 
 ### Layout and build
 
-- Tests live in `tests/unit/<library>/`, one executable per library: `fs_tests`, `config_tests` and so on.
+- Tests live in `tests/unit/<name>/`, one executable per library or per component's code: `fs_tests`, `config_tests`
+  and so on. A test of a component's code compiles its source files from where they are, with no library target:
+  `SOURCES config_tests.cpp "${PROJECT_SOURCE_DIR}/kernel/src/core/config.c"`.
 - GoogleTest is the `third_party/googletest` submodule. The tests are C++, and the code under test is C.
 - Build and run:
 
