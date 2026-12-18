@@ -29,14 +29,18 @@
  * connections, reads what came without waiting, handles the whole messages, and sends what it can; the rest waits for
  * the next time. /Q leaves out the announcement. /U stops the running server, which then unloads itself.
  *
- * Its multiplex service, SERVER, answers function 0 (is it running: 1) and function 1 (stop): the connections end, the
- * files close, and the server asks the kernel to unload it once the service returns.
+ * Its multiplex service, SERVER (<smb/service.h>), answers whether it runs; stops it, ending the connections and
+ * closing the files, and asks the kernel to unload it once the service returns; and lists, adds and removes shares
+ * for NET SHARE, saving SERVER.INI with only their lines changed. A share added must be a directory that exists; one
+ * removed disconnects the clients' trees of it.
  */
 
 #include <dos64/dos64.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+#include <smb/service.h>
 
 #include "server.h"
 
@@ -169,9 +173,6 @@ static void serve(void)
 }
 
 /** The SERVER multiplex service, which NET will talk to: function 0 says that the server runs. */
-#define SERVICE_RUNNING 0
-#define SERVICE_STOP    1
-
 /** Ends every connection and the listening socket, and has the kernel unload the server. */
 static int64_t stop(void)
 {
@@ -188,18 +189,171 @@ static int64_t stop(void)
     return dos64_release_resident();
 }
 
+/** Rewrites SERVER.INI with up to three keys set or removed: 0, or a negated DOS64 error. */
+static int64_t save(const char *const sections[3], const char *key, const char *const values[3])
+{
+    FILE  *file = fopen(server.ini_path, "rb");
+    char  *a = malloc(INI_MAX), *b = malloc(INI_MAX);
+    size_t length = 0;
+
+    if(!a || !b)
+    {
+        free(a);
+        free(b);
+
+        if(file) fclose(file);
+
+        return -DOS64_E_NO_MEMORY;
+    }
+
+    if(file)
+    {
+        length = fread(a, 1, INI_MAX - 1024, file);
+        fclose(file);
+    }
+
+    for(int i = 0; i < 3 && sections[i]; i++)
+    {
+        size_t n = server_ini_set(a, length, sections[i], key, values[i], b, INI_MAX);
+
+        // Nothing left of the file is a file of nothing; anything else that gives 0 did not fit.
+        if(!n && (length || values[i]))
+        {
+            free(a);
+            free(b);
+            return -DOS64_E_NO_MEMORY;
+        }
+
+        char *swap = a;
+
+        a      = b;
+        b      = swap;
+        length = n;
+    }
+
+    int64_t r = 0;
+
+    if(!(file = fopen(server.ini_path, "wb")))
+        r = -DOS64_E_ACCESS_DENIED;
+    else
+    {
+        if(fwrite(a, 1, length, file) != length) r = -DOS64_E_WRITE_FAULT;
+
+        if(fclose(file) && !r) r = -DOS64_E_WRITE_FAULT;
+    }
+
+    free(a);
+    free(b);
+    return r;
+}
+
+static int64_t share_list(smb_service_share_list *list)
+{
+    list->count = 0;
+
+    for(unsigned i = 0; i < server.config.share_count && list->count < list->capacity; i++)
+    {
+        smb_service_share  *out = &list->shares[list->count++];
+        const server_share *s   = &server.config.shares[i];
+
+        snprintf(out->name, sizeof(out->name), "%s", s->name);
+        snprintf(out->path, sizeof(out->path), "%s", s->path);
+        snprintf(out->remark, sizeof(out->remark), "%s", s->remark);
+        out->encrypt = s->encrypt;
+    }
+
+    return server.config.share_count;
+}
+
+/** Whether @p name can name a share: up to 63 characters, none that Windows' share names refuse. */
+static bool share_name_valid(const char *name)
+{
+    size_t n = strlen(name);
+
+    if(!n || n > 63 || !dos64_stricmp(name, "IPC$")) return false;
+
+    for(const char *c = name; *c; c++)
+        if((unsigned char)*c < 0x20 || strchr("\\/:*?\"<>|,;=[]+", *c)) return false;
+
+    return true;
+}
+
+static int64_t share_add(const smb_service_share *in)
+{
+    char path[SERVER_PATH_MAX];
+
+    if(!share_name_valid(in->name)) return -DOS64_E_INVALID_NAME;
+
+    if(server_config_share(&server.config, in->name)) return -DOS64_E_FILE_EXISTS;
+
+    if(server.config.share_count == SERVER_SHARES) return -DOS64_E_NO_MEMORY;
+
+    // The directory as DOS64 names it in full, which must exist.
+    int64_t attributes;
+
+    if(dos64_truename(in->path, path, sizeof(path)) < 0 || (attributes = dos64_get_attributes(path)) < 0 ||
+       !(attributes & DOS64_ATTR_DIRECTORY))
+        return -DOS64_E_PATH_NOT_FOUND;
+
+    const char *sections[3] = {"shares", "remarks", "encrypt"};
+    const char *values[3]   = {path, in->remark[0] ? in->remark : NULL, in->encrypt ? "yes" : NULL};
+    int64_t     r           = save(sections, in->name, values);
+
+    if(r < 0) return r;
+
+    server_share *s = &server.config.shares[server.config.share_count++];
+
+    memset(s, 0, sizeof(*s));
+    snprintf(s->name, sizeof(s->name), "%s", in->name);
+    snprintf(s->path, sizeof(s->path), "%s", path);
+    snprintf(s->remark, sizeof(s->remark), "%s", in->remark);
+    s->encrypt = in->encrypt != 0;
+    dos64_log("server", "a share was added");
+    return 0;
+}
+
+static int64_t share_delete(const char *name)
+{
+    const server_share *s = server_config_share(&server.config, name);
+
+    if(!s) return -DOS64_E_FILE_NOT_FOUND;
+
+    char key[SERVER_NAME_MAX];
+    int  index = (int)(s - server.config.shares);
+
+    snprintf(key, sizeof(key), "%s", s->name);
+
+    const char *sections[3] = {"shares", "remarks", "encrypt"};
+    const char *values[3]   = {NULL, NULL, NULL};
+    int64_t     r           = save(sections, key, values);
+
+    if(r < 0) return r;
+
+    server_share_removed(index);
+    memmove(&server.config.shares[index], &server.config.shares[index + 1],
+            (server.config.share_count - (unsigned)index - 1) * sizeof(server_share));
+    server.config.share_count--;
+    dos64_log("server", "a share was deleted");
+    return 0;
+}
+
 /** The SERVER multiplex service, which SERVER /U and NET talk to. */
 static int64_t service(void *context, uint64_t function, uint64_t argument)
 {
     (void)context;
-    (void)argument;
 
     switch(function)
     {
-        case SERVICE_RUNNING:
+        case SMB_SERVICE_RUNNING:
             return 1;
-        case SERVICE_STOP:
+        case SMB_SERVICE_STOP:
             return stop();
+        case SMB_SERVICE_SHARE_LIST:
+            return share_list((smb_service_share_list *)argument);
+        case SMB_SERVICE_SHARE_ADD:
+            return share_add((const smb_service_share *)argument);
+        case SMB_SERVICE_SHARE_DELETE:
+            return share_delete((const char *)argument);
         default:
             return -DOS64_E_INVALID_FUNCTION;
     }
@@ -220,6 +374,7 @@ static bool load_config(void)
     char        path[64];
 
     snprintf(path, sizeof(path), "%c:\\DOS64\\SERVER.INI", comspec && comspec[1] == ':' ? comspec[0] : 'C');
+    snprintf(server.ini_path, sizeof(server.ini_path), "%s", path);
 
     FILE *file = fopen(path, "rb");
 
@@ -269,13 +424,13 @@ int main(int argc, char **argv)
 
     if(unload)
     {
-        int64_t r = dos64_service_call("SERVER", SERVICE_STOP, 0);
+        int64_t r = dos64_service_call(SMB_SERVICE, SMB_SERVICE_STOP, 0);
 
         printf(r >= 0 ? "SERVER: the server is stopped and unloaded.\n" : "SERVER: the server is not running.\n");
         return r >= 0 ? 0 : 1;
     }
 
-    if(dos64_service_call("SERVER", SERVICE_RUNNING, 0) >= 0)
+    if(dos64_service_call(SMB_SERVICE, SMB_SERVICE_RUNNING, 0) >= 0)
     {
         printf("SERVER: the server is already running.\n");
         return 1;
@@ -316,7 +471,7 @@ int main(int argc, char **argv)
     }
 
     if(dos64_hook(DOS64_HOOK_TIMER, (void *)hook, NULL) <= 0 || dos64_hook(DOS64_HOOK_IDLE, (void *)hook, NULL) <= 0 ||
-       dos64_service_add("SERVER", (void *)service, NULL) < 0)
+       dos64_service_add(SMB_SERVICE, (void *)service, NULL) < 0)
     {
         printf("SERVER: the hooks cannot be set.\n");
         return 1;

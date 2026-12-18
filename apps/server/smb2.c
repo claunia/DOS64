@@ -145,6 +145,28 @@ static void close_opens(server_connection *c, uint64_t session, uint32_t tree)
             close_open(&c->opens[i]);
 }
 
+void server_share_removed(int index)
+{
+    for(int i = 0; i < SERVER_CONNECTIONS; i++)
+        for(int s = 0; s < SERVER_SESSIONS; s++)
+            for(int t = 0; t < SERVER_TREES; t++)
+            {
+                server_connection *c    = &server.connections[i];
+                server_tree       *tree = &c->sessions[s].trees[t];
+
+                if(!tree->id) continue;
+
+                // A tree of the share answers NETWORK_NAME_DELETED from now on.
+                if(tree->share == index)
+                {
+                    close_opens(c, c->sessions[s].id, tree->id);
+                    memset(tree, 0, sizeof(*tree));
+                }
+                else if(tree->share > index)
+                    tree->share--;
+            }
+}
+
 void server_connection_reset(server_connection *c)
 {
     for(int i = 0; i < SERVER_OPENS; i++) close_open(&c->opens[i]);

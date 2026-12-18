@@ -78,6 +78,14 @@ typedef struct
  */
 bool server_config_parse(const char *text, size_t length, server_config *config, unsigned *bad_line);
 
+/**
+ * Writes to @p out SERVER.INI's text @p text with @p key of @p section set to @p value, or removed when @p value is
+ * NULL. A key found keeps its line's place; a new one goes after the section's last key, or in a new section at the
+ * end. Comments and the other lines stay as they were. The new length, or 0 when @p size is too small.
+ */
+size_t server_ini_set(const char *text, size_t length, const char *section, const char *key, const char *value,
+                      char *out, size_t size);
+
 /** The share @p name names, case aside, or NULL. */
 const server_share *server_config_share(const server_config *config, const char *name);
 
@@ -158,6 +166,7 @@ typedef struct
     int64_t           random;      ///< RANDOM$'s handle.
     uint64_t          next_id;
     server_connection connections[SERVER_CONNECTIONS];
+    char              ini_path[64];  ///< Where SERVER.INI is, to save it.
 } server_state;
 
 extern server_state server;
@@ -167,6 +176,9 @@ void server_random(void *out, size_t length);
 
 /** Handles the whole frame in @p c->in, a message without its four-byte length, queuing the answer in @p c->out. */
 void server_message(server_connection *c, uint8_t *message, size_t length);
+
+/** Share @p index is gone: its trees are disconnected, their files closed, and later shares' indices move down. */
+void server_share_removed(int index);
 
 /** Frees a connection's sessions and open files. */
 void server_connection_reset(server_connection *c);
