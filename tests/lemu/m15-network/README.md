@@ -66,7 +66,10 @@ buffer fills.
     SMB_SIGNING=mandatory tests/lemu/m15-network/start-samba.sh`, with `SMB_MAX_PROTOCOL=SMB2_10` for SMB 2.1's
     HMAC-SHA256, or with step 12's SMB1 settings, and the `net` variant started with that `SMB_PORT`. NET USE, DIR,
     COPY both ways with FC finding no differences, DEL and NET VIEW work with each.
-14. `vm-power quit`, and stop Samba with `pkill -x smbd`.
+14. Encryption: a Samba with `SMB_ENCRYPT=required` (another `SAMBA_DIR` and `SMB_PORT`), and the `net` variant
+    with that `SMB_PORT`: NET USE, DIR, COPY both ways with FC finding no differences and DEL work; NET VIEW is
+    refused anonymously (error 65) and works after `NET LOGON name Dos64Test!`.
+15. `vm-power quit`, and stop Samba with `pkill -x smbd`.
 
 ## Expected result
 
