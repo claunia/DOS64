@@ -100,7 +100,8 @@ static bool substituted(int drive)
 {
     dos64_drive_info info;
 
-    return dos64_get_drive_info(drive, &info) >= 0 && (info.flags & DOS64_DRIVE_FLAG_SUBST);
+    return dos64_get_drive_info(drive, &info) >= 0 &&
+           (info.flags & (DOS64_DRIVE_FLAG_SUBST | DOS64_DRIVE_FLAG_ASSIGNED));
 }
 
 bool job_open(scan_job *job, int drive, const char **why)

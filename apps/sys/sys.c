@@ -462,7 +462,8 @@ int main(int argc, char **argv)
     dos64_disk_info  volume;
     dos64_drive_info drive;
 
-    if(dos64_get_drive_info(target - 'A' + 1, &drive) >= 0 && (drive.flags & DOS64_DRIVE_FLAG_SUBST))
+    if(dos64_get_drive_info(target - 'A' + 1, &drive) >= 0 &&
+       (drive.flags & (DOS64_DRIVE_FLAG_SUBST | DOS64_DRIVE_FLAG_ASSIGNED)))
     {
         out("Cannot SYS to a SUBSTed or ASSIGNed drive\n");
         return 1;
