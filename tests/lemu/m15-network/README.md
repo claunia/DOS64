@@ -48,7 +48,14 @@ keyboard buffer fills.
 10. `C:\TESTS\PKTTEST` runs in the VDM: it finds the packet driver on INT 60h, shows its card address, and the
     answers of `52:55:0A:00:02:02` and of DOS64's card, then `PKTTEST: passed`.
     `C:\TESTS\NE2KTEST` does the same on the VDM's NE2000 card, which `NE2KTEST.VDM` turns on: `NE2KTEST: passed`.
-11. `vm-power quit`, and stop Samba with `pkill -x smbd`.
+11. USB network devices, through a Linux USB gadget passed to the VM: `sudo tests/lemu/m15-network/usb-gadget.sh up`
+    (CDC-NCM; `FUNCTION=ecm` or `rndis` for the others), `sudo chmod 666` on the `/dev/bus/usb` node it names, then
+    the `net` variant with `-device qemu-xhci,id=xhci -device usb-host,bus=xhci.0,vendorid=0x1d6b,productid=0x0104`
+    added to QEMU's arguments. `DEVLOAD C:\DOS64\USBNET.SYS` takes the device as `eth0`, a `USB CDC-NCM network
+    device`, and DHCP gives it an address from 192.168.77.50 to .60; `PING -l 1400 192.168.77.1` gets every reply.
+    After `usb-gadget.sh unplug` the log says `unplugged: eth0 is gone`; after `usb-gadget.sh plug` (and the `chmod`
+    again) the device comes back, gets DHCP again and answers PING. `usb-gadget.sh down` removes the gadget.
+12. `vm-power quit`, and stop Samba with `pkill -x smbd`.
 
 ## Expected result
 
