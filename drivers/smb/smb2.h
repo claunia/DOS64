@@ -29,62 +29,12 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include <smb/wire.h>
+
 #ifdef __cplusplus
 extern "C"
 {
 #endif
-
-    typedef uint32_t smb_status;  ///< An NTSTATUS.
-
-#define SMB_STATUS_SUCCESS                  0x00000000u
-#define SMB_STATUS_PENDING                  0x00000103u
-#define SMB_STATUS_NO_MORE_FILES            0x80000006u
-#define SMB_STATUS_INVALID_PARAMETER        0xC000000Du
-#define SMB_STATUS_NO_SUCH_FILE             0xC000000Fu
-#define SMB_STATUS_END_OF_FILE              0xC0000011u
-#define SMB_STATUS_MORE_PROCESSING_REQUIRED 0xC0000016u
-#define SMB_STATUS_ACCESS_DENIED            0xC0000022u
-#define SMB_STATUS_OBJECT_NAME_INVALID      0xC0000033u
-#define SMB_STATUS_OBJECT_NAME_NOT_FOUND    0xC0000034u
-#define SMB_STATUS_OBJECT_NAME_COLLISION    0xC0000035u
-#define SMB_STATUS_OBJECT_PATH_NOT_FOUND    0xC000003Au
-#define SMB_STATUS_SHARING_VIOLATION        0xC0000043u
-#define SMB_STATUS_DELETE_PENDING           0xC0000056u
-#define SMB_STATUS_LOGON_FAILURE            0xC000006Du
-#define SMB_STATUS_DISK_FULL                0xC000007Fu
-#define SMB_STATUS_FILE_IS_A_DIRECTORY      0xC00000BAu
-#define SMB_STATUS_NOT_SUPPORTED            0xC00000BBu
-#define SMB_STATUS_BAD_NETWORK_NAME         0xC00000CCu
-#define SMB_STATUS_DIRECTORY_NOT_EMPTY      0xC0000101u
-#define SMB_STATUS_NOT_A_DIRECTORY          0xC0000103u
-#define SMB_STATUS_NETWORK_NAME_DELETED     0xC00000C9u
-#define SMB_STATUS_USER_SESSION_DELETED     0xC0000203u
-#define SMB_STATUS_CONNECTION_FAILED        0xC000023Cu  ///< Also what the transport failing gives.
-
-/// Windows' file attributes.
-#define SMB_ATTR_READONLY  0x00000001u
-#define SMB_ATTR_HIDDEN    0x00000002u
-#define SMB_ATTR_SYSTEM    0x00000004u
-#define SMB_ATTR_DIRECTORY 0x00000010u
-#define SMB_ATTR_ARCHIVE   0x00000020u
-#define SMB_ATTR_NORMAL    0x00000080u
-
-/// CREATE's dispositions.
-#define SMB_FILE_OPEN         1
-#define SMB_FILE_CREATE       2
-#define SMB_FILE_OPEN_IF      3
-#define SMB_FILE_OVERWRITE_IF 5
-
-/// CREATE's options.
-#define SMB_FILE_DIRECTORY_FILE     0x00000001u
-#define SMB_FILE_NON_DIRECTORY_FILE 0x00000040u
-#define SMB_FILE_DELETE_ON_CLOSE    0x00001000u
-
-/// Access masks.
-#define SMB_ACCESS_READ       0x00120089u  ///< FILE_GENERIC_READ.
-#define SMB_ACCESS_WRITE      0x00120116u  ///< FILE_GENERIC_WRITE.
-#define SMB_ACCESS_DELETE     0x00010000u
-#define SMB_ACCESS_ATTRIBUTES 0x00000180u  ///< FILE_READ_ATTRIBUTES and FILE_WRITE_ATTRIBUTES.
 
 #define SMB_MAX_IO   65536  ///< What one READ or WRITE moves, at most: one credit.
 #define SMB_NAME_MAX 768    ///< A UTF-8 name, with its terminator.
