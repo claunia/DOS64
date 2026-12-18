@@ -711,7 +711,7 @@ sample that links into a working program.
 - [ ] VDM: CD audio tracks in Opus (Opus, opusfile) (D085)
 - [ ] `INSTALLHW`: finds the machine's hardware (PCI and USB devices, ACPI's) and adds `DEVICE=` lines to
       `CONFIG.SYS` for the loadable drivers that fit it, such as the sound and network ones, asking before each,
-      and takes out those whose hardware is gone; with a sound driver, `MIXER /LOAD` in `AUTOEXEC.BAT`
+      and takes out those whose hardware is gone
 
 **Exit criteria:** a 16-bit Sound Blaster test program plays sound in LEMU, and LEMU's sound tool detects it.
 
@@ -853,8 +853,8 @@ Wanted someday, not scheduled in any milestone.
       the block layer, showing the throughput of each on the console
 - [ ] A text-mode configuration program, a wizard like DR-DOS's setup: it shows the current configuration and asks
       for the code page, the keyboard layout, the screen mode (80x25, 80x50), the time zone, manual or DHCP
-      networking, and NTP time updates when the network is configured, then writes `CONFIG.SYS` and `AUTOEXEC.BAT`.
-      Its name must not clash with `SETUP`, which installs DOS64
+      networking, and NTP time updates when the network is configured, then writes `CONFIG.SYS` and `AUTOEXEC.BAT`,
+      with `MIXER /LOAD` when a sound driver is loaded. Its name must not clash with `SETUP`, which installs DOS64
 - [ ] Claunia's Rapid BASIC, `RBASIC.EXE`: a clone of QBASIC with all its features, its IDE, debugger and language,
       that also compiles programs to executables. `QBASIC.COM` only runs `RBASIC.EXE`, as the user asked, so that
       `QBASIC` starts it. This revisits D017 and the exclusion of QBASIC in M17
