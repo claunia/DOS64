@@ -429,6 +429,12 @@ extern "C"
     int64_t dos64_poll(dos64_net_poll *sockets, size_t count, uint32_t milliseconds);
     int64_t dos64_socket_info(int64_t socket, dos64_net_socket_info *info);
 
+    /** Packet channels (D132): raw Ethernet frames under an address of the channel's own. */
+    int64_t dos64_packet_open(unsigned index, dos64_net_packet_info *info);
+    int64_t dos64_packet_close(int64_t channel);
+    int64_t dos64_packet_send(int64_t channel, const void *frame, size_t length);
+    int64_t dos64_packet_receive(int64_t channel, void *buffer, size_t size);
+
     /** DOS64's version, major << 8 | minor; the DOS version programs see goes to @p dos_version when not NULL. */
     int64_t dos64_version(unsigned *dos_version);
 

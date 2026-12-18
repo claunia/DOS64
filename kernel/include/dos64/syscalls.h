@@ -937,6 +937,28 @@ extern "C"
 #define DOS64_POLL_HANGUP 0x08  ///< The peer sent no more: always reported.
 
 /**
+ * Packet channels (D132): raw Ethernet frames on a card, under an address of their own, for the VDM's packet driver
+ * and emulated cards. A channel receives the frames for its address, and every broadcast and multicast; a program's,
+ * closed when it ends.
+ */
+
+/** (interface index, dos64_net_packet_info *): opens a channel: its number. */
+#define DOS64_SYS_NET_PACKET_OPEN    0x0C60
+/** (channel): closes it. */
+#define DOS64_SYS_NET_PACKET_CLOSE   0x0C61
+/**
+ * (channel, frame, length): sends a frame, from its destination address to the end of the payload, whose source
+ * address is the channel's. DOS64_E_NOT_READY when the card has no room, DOS64_E_INVALID_PARAMETER when the length is
+ * out of 14 to the MTU and the header.
+ */
+#define DOS64_SYS_NET_PACKET_SEND    0x0C62
+/**
+ * (channel, buffer, size): takes the oldest frame received, without waiting: its length, or 0 when none waits. A frame
+ * longer than @p size is cut.
+ */
+#define DOS64_SYS_NET_PACKET_RECEIVE 0x0C63
+
+/**
  * (dos64_net_use *): connects a server's share, named "\\\\server\\share", and gives it a drive letter, as NET USE
  * does: the drive, 1 for A:. DOS64_E_BAD_NETWORK_PATH when the server cannot be reached,
  * DOS64_E_NETWORK_ACCESS_DENIED when it refuses the user, DOS64_E_BAD_NETWORK_NAME when it has no such share,
@@ -1667,6 +1689,14 @@ extern "C"
         dos64_net_peer local, remote;
         uint32_t       readable, writable;  ///< Bytes that wait to be read, and room to send.
     } dos64_net_socket_info;
+
+    /** A packet channel, as DOS64_SYS_NET_PACKET_OPEN describes it. */
+    typedef struct
+    {
+        uint32_t size;  ///< Of this structure, set by the caller.
+        uint8_t  mac[6];
+        uint16_t mtu;  ///< Of the payload, without the Ethernet header.
+    } dos64_net_packet_info;
 
     /** What DOS64_SYS_NET_ECHO sends, and what it found. */
     typedef struct

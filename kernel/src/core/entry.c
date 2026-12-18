@@ -55,6 +55,7 @@
 #include "core/drivers.h"
 #include "core/ipstack.h"
 #include "core/nls.h"
+#include "core/packet.h"
 #include "core/power.h"
 #include "core/session.h"
 #include "core/sockets.h"
@@ -189,6 +190,7 @@ __attribute__((ms_abi)) _Noreturn void kernel_entry(dos64_boot_info *info)
     dpmi_syscalls_init();
     ipstack_syscalls_init();
     sockets_syscalls_init();
+    packet_syscalls_init();
     redirector_syscalls_init();
     pmm_init();
     vmm_init();

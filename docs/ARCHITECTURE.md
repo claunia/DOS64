@@ -2412,3 +2412,22 @@ NET USE takes when it is given no user, as the MS Network Client's workstation l
 never saved. Logging off forgets it and disconnects every network drive, refusing while files are open on one unless
 forced. NET TIME asks a server for its clock with a connection that only negotiates (`smb_negotiate()`): SMB2's
 NEGOTIATE response carries the server's time, so no logon is needed.
+
+### D132: Packet channels give the VDM raw Ethernet frames under an address of its own
+
+2026-12-18. DOS programs that use the network bring their own TCP/IP stack, which speaks to a packet driver or an
+NE2000 card in raw Ethernet frames. The VDM gets those frames from the kernel through packet channels (calls
+`0x0C60` to `0x0C63`):
+- a channel is opened on a card, and has its own MAC address: the card's, locally administered, with its fourth
+  byte changed by the channel's number. A DOS stack then gets its own address from DHCP, and never shares DOS64's;
+- it receives the frames sent to its address, and every broadcast and multicast, in a queue of 32 frames that loses
+  the oldest when full. It is polled: the VDM takes frames when its emulation runs;
+- frames between a channel and DOS64's stack, or between two channels, are handed over in the kernel, since a card
+  does not give back what it sends. A DOS program can reach DOS64's own address;
+- a card is promiscuous while a channel is open on it, through a new device callback, `set_promiscuous` (driver ABI
+  4), which the Linux interface maps to `IFF_PROMISC` and `ndo_set_rx_mode`. A card without it, as virtio-net, already
+  receives every frame. DOS64's stack still takes only its own frames;
+- a channel belongs to its program, closed when it ends, and stops when its card goes.
+
+Sharing the card's own address was rejected: the DOS stack's DHCP would get DOS64's lease and its address, and every
+frame would need sorting by IP address and port between the two stacks.

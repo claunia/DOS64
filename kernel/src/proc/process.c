@@ -31,6 +31,7 @@
 #include "console/con.h"
 #include "core/kernel.h"
 #include "core/log.h"
+#include "core/packet.h"
 #include "core/sockets.h"
 #include "core/syscall.h"
 #include "fs/drives.h"
@@ -251,6 +252,7 @@ void process_destroy(process *p)
     mouse_process_ended(p->id);
     dpmi_process_ended(p->id);
     sockets_process_ended(p->id);
+    packet_process_ended(p->id);
     console_process_ended(p->id);
     vfs_process_ended(p->id);
     umem_free_owner(p->id);

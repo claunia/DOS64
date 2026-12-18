@@ -607,3 +607,15 @@ int64_t dos64_poll(dos64_net_poll *sockets, size_t count, uint32_t milliseconds)
 
 int64_t dos64_socket_info(int64_t socket, dos64_net_socket_info *info)
 { return dos64_syscall(DOS64_SYS_NET_SOCKET_INFO, (uint64_t)socket, (uint64_t)info, 0, 0, 0, 0); }
+
+int64_t dos64_packet_open(unsigned index, dos64_net_packet_info *info)
+{ return dos64_syscall(DOS64_SYS_NET_PACKET_OPEN, index, (uint64_t)info, 0, 0, 0, 0); }
+
+int64_t dos64_packet_close(int64_t channel)
+{ return dos64_syscall(DOS64_SYS_NET_PACKET_CLOSE, (uint64_t)channel, 0, 0, 0, 0, 0); }
+
+int64_t dos64_packet_send(int64_t channel, const void *frame, size_t length)
+{ return dos64_syscall(DOS64_SYS_NET_PACKET_SEND, (uint64_t)channel, (uint64_t)frame, length, 0, 0, 0); }
+
+int64_t dos64_packet_receive(int64_t channel, void *buffer, size_t size)
+{ return dos64_syscall(DOS64_SYS_NET_PACKET_RECEIVE, (uint64_t)channel, (uint64_t)buffer, size, 0, 0, 0); }

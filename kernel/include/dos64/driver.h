@@ -35,7 +35,8 @@ extern "C"
 #endif
 
 /// The driver ABI version, which grows when this interface does.
-#define DOS64_DRIVER_ABI 3  ///< 3: PCI, DMA, interrupts, deferred work and network interfaces (D128).
+/// 3: PCI, DMA, interrupts, deferred work and network interfaces (D128). 4: promiscuous network cards (D132).
+#define DOS64_DRIVER_ABI 4
 
     /** What DriverEntry is told. */
     typedef struct
@@ -222,6 +223,12 @@ extern "C"
          * -DOS64_E_NOT_READY while the card has no room, to be tried again after dos64k_net_transmit_ready().
          */
         int (*transmit)(void *context, const void *frame, size_t length);
+
+        /**
+         * Receives every frame, whatever its destination, or only those for mac, broadcasts and multicasts, as when
+         * opened; NULL when the card always receives everything (ABI 4).
+         */
+        void (*set_promiscuous)(void *context, bool on);
 
         // The kernel's.
         char    name[8];

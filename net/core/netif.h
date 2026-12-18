@@ -30,7 +30,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define NETIF_MAX 8
+#define NETIF_MAX       8
+#define NETIF_FRAME_MAX 1536  ///< An Ethernet frame of 1500 bytes of payload, with its header and a VLAN tag.
 
 /** What an interface has done since it was added. */
 typedef struct
@@ -65,5 +66,14 @@ const netif_stats *netif_stats_of(int index);
  * is full. False when it is dropped or there is no such interface.
  */
 bool netif_transmit(int index, const void *frame, size_t length);
+
+/** As netif_transmit(), for a packet channel's frame, which goes on the wire. */
+bool netif_transmit_raw(int index, const void *frame, size_t length);
+
+/** Gives a packet channel's frame to the kernel's stack, as if interface @p index had received it. */
+void netif_deliver(int index, const void *frame, size_t length);
+
+/** Asks for interface @p index to receive every frame, or stops asking: it is promiscuous while one asks. */
+void netif_set_promiscuous(int index, bool on);
 
 #endif  // DOS64_NET_CORE_NETIF_H

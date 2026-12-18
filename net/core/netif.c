@@ -37,15 +37,15 @@
 #include "ipstack.h"
 #include "mm/kheap.h"
 #include "netif.h"
+#include "packet.h"
 
 #define QUEUE_FRAMES     16
-#define FRAME_MAX        1536  ///< An Ethernet frame of 1500 bytes of payload, with its header and a VLAN tag.
 #define NETCFG_MAX_BYTES 65536
 
 typedef struct
 {
     uint16_t length;
-    uint8_t  data[FRAME_MAX];
+    uint8_t  data[NETIF_FRAME_MAX];
 } queued_frame;
 
 typedef struct
@@ -55,6 +55,7 @@ typedef struct
     bool              carrier;
     queued_frame     *queue;  ///< QUEUE_FRAMES frames, in a ring.
     uint32_t          head, count;
+    uint32_t          promiscuous;  ///< How many want the card promiscuous.
 } netif;
 
 static netif          interfaces[NETIF_MAX];
@@ -141,13 +142,22 @@ static void flush(netif *i)
 
 bool netif_transmit(int index, const void *frame, size_t length)
 {
+    // The packet channels' frames stay in the computer.
+    if(length >= 14 && length <= NETIF_FRAME_MAX && netif_get(index) && !packet_deliver(index, frame, length, -1))
+        return true;
+
+    return netif_transmit_raw(index, frame, length);
+}
+
+bool netif_transmit_raw(int index, const void *frame, size_t length)
+{
     dos64_net_device *device = netif_get(index);
 
     if(!device) return false;
 
     netif *i = &interfaces[index];
 
-    if(length > FRAME_MAX || length < 14)
+    if(length > NETIF_FRAME_MAX || length < 14)
     {
         i->stats.tx_dropped++;
         return false;
@@ -184,6 +194,32 @@ bool netif_transmit(int index, const void *frame, size_t length)
     base_memcpy(f->data, frame, length);
     i->count++;
     return true;
+}
+
+void netif_deliver(int index, const void *frame, size_t length)
+{
+    if(receiver && netif_get(index)) receiver(index, frame, length);
+}
+
+void netif_set_promiscuous(int index, bool on)
+{
+    dos64_net_device *device = netif_get(index);
+
+    if(!device) return;
+
+    netif   *i   = &interfaces[index];
+    uint32_t was = i->promiscuous;
+
+    if(on)
+        i->promiscuous++;
+    else if(i->promiscuous)
+        i->promiscuous--;
+
+    if((was == 0) == (i->promiscuous == 0)) return;
+
+    klog("net", "%s: promiscuous %s", device->name, i->promiscuous ? "on" : "off");
+
+    if(device->set_promiscuous) device->set_promiscuous(device->context, i->promiscuous != 0);
 }
 
 DOS64_KERNEL_API int dos64k_net_register(dos64_net_device *device)
@@ -240,6 +276,7 @@ DOS64_KERNEL_API void dos64k_net_unregister(dos64_net_device *device)
     netif *i = &interfaces[device->index];
 
     ipstack_interface_removed(device);
+    packet_interface_removed(device->index);
 
     if(device->stop) device->stop(device->context);
 
@@ -254,7 +291,7 @@ DOS64_KERNEL_API void dos64k_net_receive(dos64_net_device *device, const void *f
 
     netif *i = &interfaces[device->index];
 
-    if(length < 14 || length > FRAME_MAX)
+    if(length < 14 || length > NETIF_FRAME_MAX)
     {
         i->stats.rx_dropped++;
         return;
@@ -262,6 +299,8 @@ DOS64_KERNEL_API void dos64k_net_receive(dos64_net_device *device, const void *f
 
     i->stats.rx_packets++;
     i->stats.rx_bytes += length;
+
+    if(!packet_deliver(device->index, frame, length, -1)) return;
 
     if(receiver)
         receiver(device->index, frame, length);

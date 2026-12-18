@@ -597,6 +597,18 @@ static void dos64_stop(void *context)
     device->flags &= ~IFF_UP;
 }
 
+static void dos64_set_promiscuous(void *context, bool on)
+{
+    struct net_device *device = context;
+
+    if(on)
+        device->flags |= IFF_PROMISC;
+    else
+        device->flags &= ~IFF_PROMISC;
+
+    if(device->running && device->netdev_ops->ndo_set_rx_mode) device->netdev_ops->ndo_set_rx_mode(device);
+}
+
 static int dos64_transmit(void *context, const void *frame, size_t length)
 {
     struct net_device *device = context;
@@ -626,12 +638,14 @@ static int dos64_transmit(void *context, const void *frame, size_t length)
 
 int register_netdev(struct net_device *device)
 {
-    device->dos64.driver   = dos64_link_name;
-    device->dos64.context  = device;
-    device->dos64.mtu      = device->mtu;
-    device->dos64.open     = dos64_open;
-    device->dos64.stop     = dos64_stop;
-    device->dos64.transmit = dos64_transmit;
+    device->dos64.driver          = dos64_link_name;
+    device->dos64.context         = device;
+    device->dos64.mtu             = device->mtu;
+    device->dos64.open            = dos64_open;
+    device->dos64.stop            = dos64_stop;
+    device->dos64.transmit        = dos64_transmit;
+    // A card whose driver has no receive filter to set receives everything already.
+    device->dos64.set_promiscuous = device->netdev_ops->ndo_set_rx_mode ? dos64_set_promiscuous : NULL;
     ether_addr_copy(device->dos64.mac, device->dev_addr);
 
     int r = dos64k_net_register(&device->dos64);
