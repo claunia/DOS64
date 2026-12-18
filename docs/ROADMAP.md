@@ -721,3 +721,6 @@ Wanted someday, not scheduled in any milestone.
       conditions, watchpoints, the call stack with arguments and locals, variables and expressions shown in their C and
       C++ types (structures, arrays, pointers, classes), the loaded DLLs, and a full-screen text view of source,
       disassembly, registers and memory beside DEBUG's own commands
+- [ ] gzip, bzip2, lzip and zstd as `GZIP.EXE`, `BZIP2.EXE`, `LZIP.EXE` and `ZSTD.EXE`, built with the SDK on DOS64's
+      API, with their decompressors and the usual companion names where DOS has no links (`GUNZIP`, `BUNZIP2`, `UNZSTD`)
+      as batch files or switches
