@@ -36,7 +36,7 @@ extern "C"
 
 /// The driver ABI version, which grows when this interface does.
 /// 3: PCI, DMA, interrupts, deferred work and network interfaces (D128). 4: promiscuous network cards (D132).
-/// 5: reading files, such as a card's firmware, and ISA interrupts (D134, D135).
+/// 5: reading files, such as a card's firmware, ISA interrupts, and lines on the console (D134, D135).
 #define DOS64_DRIVER_ABI 5
 
     /** What DriverEntry is told. */
@@ -83,6 +83,15 @@ extern "C"
 
     /** Writes to the kernel log, as printf does. */
     DOS64_KERNEL_API void dos64k_log(const char *format, ...);
+
+    /**
+     * Writes a line to the console, as printf does, and to the kernel log (ABI 5): what a driver says as it loads,
+     * which drivers leave out when their command line has /Q (D135).
+     */
+    DOS64_KERNEL_API void dos64k_print(const char *format, ...);
+
+    /** Formats text into @p buffer, as snprintf does: the length the whole text needs (ABI 5). */
+    DOS64_KERNEL_API int dos64k_format(char *buffer, size_t size, const char *format, ...);
 
     /** Zeroed kernel memory, or NULL. */
     DOS64_KERNEL_API void *dos64k_alloc(size_t bytes);

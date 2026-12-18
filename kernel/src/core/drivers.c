@@ -83,6 +83,32 @@ DOS64_KERNEL_API void dos64k_log(const char *format, ...)
     klog("driver", "%s", text);
 }
 
+DOS64_KERNEL_API int dos64k_format(char *buffer, size_t size, const char *format, ...)
+{
+    va_list arguments;
+
+    va_start(arguments, format);
+
+    int length = base_vsnprintf(buffer, size, format, arguments);
+
+    va_end(arguments);
+    return length;
+}
+
+DOS64_KERNEL_API void dos64k_print(const char *format, ...)
+{
+    char    text[256];
+    va_list arguments;
+
+    va_start(arguments, format);
+    base_vsnprintf(text, sizeof(text), format, arguments);
+    va_end(arguments);
+
+    con_print(text);
+    con_print("\r\n");
+    klog("driver", "%s", text);
+}
+
 DOS64_KERNEL_API void *dos64k_alloc(size_t bytes) { return kzalloc(bytes); }
 
 DOS64_KERNEL_API void dos64k_free(void *block) { kfree(block); }
