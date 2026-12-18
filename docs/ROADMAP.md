@@ -588,7 +588,7 @@ sample that links into a working program.
 - [x] LEMU's e1000 82543GC (`e1000-82543gc`), which E1000.SYS already takes (LEMU, unlike QEMU, has these cards)
 - [x] VIA Rhine driver, `RHINE.SYS`: LEMU's `via-rhine` (the VT6102 Rhine-II), and the Rhine and Rhine-III
 - [x] 3Com EtherLink XL driver, `3C905.SYS`: LEMU's `3c905c` (the 3C905C/3C920)
-- [ ] Broadcom Tigon3 driver, `TG3.SYS`: LEMU's `bcm5701` and `bcm5704`
+- [x] Broadcom Tigon3 driver, `TG3.SYS`: LEMU's `bcm5701` and `bcm5704`
 - [x] Western Digital WD8003E driver, `WD8003.SYS`: LEMU's `wd8003` on ISA, a DP8390 with shared memory; its port,
       IRQ and memory from the command line
 - [ ] TCP/IP on several cards: NET.CFG's TCP/IP section binds one card (BIND names a driver, else the first card), so
