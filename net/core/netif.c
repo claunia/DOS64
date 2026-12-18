@@ -80,7 +80,7 @@ const netcfg *netif_config(void)
 
     if(boot < 0) return &config;
 
-    char       path[] = "?:\\NET.CFG";
+    char       path[] = "?:\\DOS64\\NET.CFG";
     fs_volume *volume;
     fs_entry   entry;
     size_t     length;

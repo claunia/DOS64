@@ -2334,11 +2334,11 @@ deferred work, one at a time. Socket buffers are one physically contiguous piece
 the buffer's physical address. DOS64 is LLP64: `long` is 32 bits, where Linux's is 64, so ported code that keeps
 addresses or 64-bit masks in `long` must change; `BIT()` and `GENMASK()` are 64 bits wide.
 
-NET.CFG, in the root of the boot drive, keeps the network's configuration in Novell's form, parsed by `lib/net` and
-read when the first card is registered: Link Driver sections by the driver's name (`VIRTIO`, `E1000`, or `AUTO` for
-any), with `NODE ADDRESS` and `MTU`, and a Protocol TCPIP section with a fixed address or `DHCP`, the netmask, the
-router, up to three DNS servers, the domain and host names, and the link it binds to. Without the file every card is
-used, by DHCP.
+NET.CFG, in the root of the boot drive (in `\DOS64` since D140), keeps the network's configuration in Novell's form,
+parsed by `lib/net` and read when the first card is registered: Link Driver sections by the driver's name (`VIRTIO`,
+`E1000`, or `AUTO` for any), with `NODE ADDRESS` and `MTU`, and a Protocol TCPIP section with a fixed address or `DHCP`,
+the netmask, the router, up to three DNS servers, the domain and host names, and the link it binds to. Without the file
+every card is used, by DHCP.
 
 ### D129: The kernel runs lib/net's stack, and the network's syscalls are group 0x0C from 0x40
 
@@ -2578,3 +2578,6 @@ without the file. DNS servers, the domain and the host name come from the first 
 the first DHCP lease. The matching is `netcfg_find_tcpip()` in `lib/net`, tested on the host. `#` starts a comment
 only as the first character of a line, so that `#2` is BIND's. The stack already routes over several interfaces:
 to the interface whose network has the destination, else through the first router.
+
+NET.CFG moves from the root of the boot drive to `\DOS64`, with the system's other files, as `C:\DOS64\NET.CFG`;
+the root is no longer read.

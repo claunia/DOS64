@@ -6,11 +6,11 @@ DNS, sockets with NETTEST, IPCONFIG, and NET USE with a share of the host's Samb
 ## Setup
 
 Build the uefi-debug preset. Start the host's private Samba with `tests/lemu/m15-network/start-samba.sh`: it shares
-`build/uefi-debug/lemu/samba/share` on port 4445 as the user running it, with the password `Dos64Test!`. Start the
-`net` variant with KVM: `tests/lemu/vms/run-vm.sh net -accel kvm -cpu host &` (`NIC_MODEL=e1000`, `e1000e` or
-`rtl8139` for another card), and wait for `DOS64: shell ready` on COM1. Without a `C:\NET.CFG` the card asks DHCP for
-its address. Type each command after the last has finished: keys typed while a program runs are lost when the
-keyboard buffer fills.
+`build/uefi-debug/lemu/samba/share` on port 4445 as the user running it, with the password `Dos64Test!`. Start the `net`
+variant with KVM: `tests/lemu/vms/run-vm.sh net -accel kvm -cpu host &` (`NIC_MODEL=e1000`, `e1000e` or `rtl8139` for
+another card), and wait for `DOS64: shell ready` on COM1. Without a `C:\DOS64\NET.CFG` the card asks DHCP for its
+address. Type each command after the last has finished: keys typed while a program runs are lost when the keyboard
+buffer fills.
 
 ## Steps
 

@@ -48,7 +48,7 @@ typedef struct
 /** Called with each frame an interface receives, which is only valid during the call. */
 typedef void (*netif_receiver)(int index, const uint8_t *frame, size_t length);
 
-/** NET.CFG from the root of the boot drive, read when the first card is added, or the defaults. */
+/** NET.CFG from the boot drive's \DOS64, read when the first card is added, or the defaults. */
 const netcfg *netif_config(void);
 
 /** Sets what receives the frames: the stack. */
