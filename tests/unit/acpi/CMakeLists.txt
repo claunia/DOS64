@@ -17,8 +17,9 @@
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
 #
-# Unit tests for lib/acpi. The test tables are compiled from ASL with iasl, from the ACPI Component Architecture, at
-# build time; tests that need a table iasl could not build are skipped.
+# Unit tests for the kernel's AML interpreter (kernel/src/acpi/aml), built for the host. The test tables are compiled
+# from ASL with iasl, from the ACPI Component Architecture, at build time; tests that need a table iasl could not build
+# are skipped.
 
 find_program(DOS64_IASL iasl)
 
@@ -44,6 +45,9 @@ endif()
 
 add_custom_target(acpi_test_tables DEPENDS ${acpi_tables})
 
+set(kernel "${PROJECT_SOURCE_DIR}/kernel/src")
+set(aml "${kernel}/acpi/aml")
+
 dos64_add_unit_test(acpi_tests
     SOURCES
         floppy_tests.cpp
@@ -51,7 +55,15 @@ dos64_add_unit_test(acpi_tests
         qemu_tests.cpp
         resource_tests.cpp
         serial_tests.cpp
-    LIBRARIES dos64_acpi)
+        "${aml}/field.c"
+        "${aml}/floppy.c"
+        "${aml}/interp.c"
+        "${aml}/namespace.c"
+        "${aml}/object.c"
+        "${aml}/resource.c"
+        "${aml}/serial.c"
+    LIBRARIES dos64_base)
+target_include_directories(acpi_tests PRIVATE "${kernel}")
 target_compile_definitions(acpi_tests PRIVATE DOS64_ACPI_TABLES="${DOS64_ACPI_TABLES}"
                                              DOS64_ACPI_DATA="${CMAKE_CURRENT_SOURCE_DIR}/data")
 add_dependencies(acpi_tests acpi_test_tables)

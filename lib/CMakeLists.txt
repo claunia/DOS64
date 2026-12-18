@@ -19,7 +19,6 @@
 #
 # Portable freestanding libraries, built for the target and for the host.
 
-add_subdirectory(acpi)
 add_subdirectory(base)
 add_subdirectory(cache)
 add_subdirectory(config)

@@ -123,9 +123,9 @@ Page 0 is never mapped for native programs, to catch null pointers.
 - **Time:** the LAPIC timer, calibrated against the HPET or the PIT, ticks at 1 kHz. The DOS 18.2 Hz tick count is
   derived from it. Date and time come from UEFI runtime `GetTime`/`SetTime`, with CMOS as a fallback.
 - **ACPI:** the static tables (RSDP, XSDT, MADT, FADT, HPET, MCFG) are read at start-up. Once PCI is up the DSDT and
-  SSDTs are loaded into an AML interpreter, `lib/acpi` (D070), which runs `\_PIC` and the devices' `_STA` and `_INI`,
-  and gives the kernel devices by `_HID` and `_CID` and the methods they have: the floppy controller (`PNP0700`, with
-  `_CRS`, `_FDE` and `_FDI`), the serial ports (`PNP0501`, D068) and `\_S5` come from it. Shutdown uses UEFI
+  SSDTs are loaded into an AML interpreter, `kernel/src/acpi/aml` (D070), which runs `\_PIC` and the devices' `_STA` and
+  `_INI`, and gives the kernel devices by `_HID` and `_CID` and the methods they have: the floppy controller (`PNP0700`,
+  with `_CRS`, `_FDE` and `_FDI`), the serial ports (`PNP0501`, D068) and `\_S5` come from it. Shutdown uses UEFI
   `ResetSystem`, and ACPI's S5 when that fails.
 - **Logging:** a kernel log ring buffer, mirrored to COM1 at 115200 8N1, written to the UART directly so that it works
   before interrupts are up and in a panic (D068). Tests rely on it.
@@ -1454,14 +1454,14 @@ with VERIFY. They are floppies to the drive table, taking A: or B: when one is f
 
 ### D070: An AML interpreter of our own, evaluating as it parses, that answers _OSI as Windows
 
-2026-12-16. `lib/acpi` is written from the ACPI specification rather than taken from ACPICA, to keep DOS64's code its
-own and small. It evaluates AML by recursive descent over the bytes, with no parse tree: a method call parses as many
-arguments as the method declares, so code at a table's top level can only call methods defined before it, which is
-how firmware is written. Integers are shared and never changed; strings, buffers and packages are copied when stored
-into a local variable, and shared otherwise, so that `Index()` and buffer fields change the object they name. An
-unknown opcode or a failed operation ends the method with an error and nothing else; while a table loads, it skips the
-rest of the enclosing `Scope()` or `Device()`. A `While` loop gives up after 30 seconds, as one waiting for hardware
-that never answers would hang the boot.
+2026-12-16. `kernel/src/acpi/aml` is written from the ACPI specification rather than taken from ACPICA, to keep DOS64's
+code its own and small. It evaluates AML by recursive descent over the bytes, with no parse tree: a method call parses
+as many arguments as the method declares, so code at a table's top level can only call methods defined before it, which
+is how firmware is written. Integers are shared and never changed; strings, buffers and packages are copied when stored
+into a local variable, and shared otherwise, so that `Index()` and buffer fields change the object they name. An unknown
+opcode or a failed operation ends the method with an error and nothing else; while a table loads, it skips the rest of
+the enclosing `Scope()` or `Device()`. A `While` loop gives up after 30 seconds, as one waiting for hardware that never
+answers would hang the boot.
 
 `_OSI` answers true for every `Windows 20xx` string and for the feature strings Windows reports, and false for
 anything else, `Linux` included, as firmware is tested against Windows; `\_OS` is `Microsoft Windows NT` and `\_REV`

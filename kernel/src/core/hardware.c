@@ -24,10 +24,10 @@
  * polled every tick, its handler called from deferred work. Timers run from deferred work too.
  */
 
-#include <acpi/aml.h>
 #include <base/string.h>
 #include <dos64/driver.h>
 #include <dos64/syscalls.h>
+#include "acpi/aml.h"
 
 #include "acpi/acpi.h"
 #include "arch/apic.h"

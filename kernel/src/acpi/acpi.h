@@ -21,7 +21,7 @@
  * @brief ACPI table discovery, and the AML namespace.
  *
  * acpi_init() reads the static tables and collects what the rest of the kernel needs from them in acpi_info. Later,
- * once memory, the timer and PCI are up, acpi_namespace_init() loads the DSDT and the SSDTs into lib/acpi's AML
+ * once memory, the timer and PCI are up, acpi_namespace_init() loads the DSDT and the SSDTs into the AML
  * interpreter, initializes the devices, and looks up the objects the kernel uses: the floppy controller and \_S5.
  */
 
@@ -31,7 +31,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#include <acpi/aml.h>
+#include "acpi/aml.h"
 
 #define ACPI_MAX_IOAPICS   8
 #define ACPI_MAX_OVERRIDES 24

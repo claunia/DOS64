@@ -18,8 +18,8 @@
  */
 /**
  * @file namespace.c
- * @brief The AML namespace: loading the DSDT and SSDTs into lib/acpi, the interpreter's access to the machine,
- * device initialization, the floppy controller and S5 power off.
+ * @brief The AML namespace: loading the DSDT and SSDTs into the AML interpreter (aml/), the interpreter's access to the
+ * machine, device initialization, the floppy controller and S5 power off.
  *
  * Methods run from copies of the tables on the kernel heap, as the firmware's ACPI memory is reclaimed. Operation
  * regions reach memory through a few device mappings that are reused, I/O ports directly, and PCI configuration

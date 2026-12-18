@@ -22,8 +22,8 @@
  */
 
 #include "bus/pci.h"
-#include <acpi/aml.h>
 #include <base/string.h>
+#include "acpi/aml.h"
 
 #include "acpi/acpi.h"
 #include "arch/apic.h"

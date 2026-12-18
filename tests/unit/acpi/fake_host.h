@@ -34,7 +34,7 @@
 #include <string>
 #include <vector>
 
-#include <acpi/aml.h>
+#include "acpi/aml.h"
 
 struct FakeHost
 {

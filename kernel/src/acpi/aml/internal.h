@@ -24,7 +24,7 @@
 #ifndef DOS64_ACPI_INTERNAL_H
 #define DOS64_ACPI_INTERNAL_H
 
-#include <acpi/aml.h>
+#include "acpi/aml.h"
 
 /// Deepest nesting of method calls, and of expressions within one method; both use the C stack.
 #define AML_MAX_CALLS 32

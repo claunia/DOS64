@@ -25,7 +25,7 @@
 
 #include <gtest/gtest.h>
 
-#include <acpi/aml.h>
+#include "acpi/aml.h"
 
 namespace
 {
