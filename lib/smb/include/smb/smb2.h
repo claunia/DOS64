@@ -161,8 +161,10 @@ extern "C"
     /** Logs off. The transport is the caller's to close. */
     void smb_disconnect(smb_client *client);
 
-    /** Connects to a share named "\\\\server\\share": its tree id. */
+    /** Connects to a disk share named "\\\\server\\share": its tree id. SMB_STATUS_BAD_NETWORK_NAME for another. */
     smb_status smb_tree_connect(smb_client *client, const char *unc, uint32_t *tree);
+    /** Connects to a server's IPC$, "\\\\server\\IPC$", for its named pipes. */
+    smb_status smb_tree_connect_ipc(smb_client *client, const char *unc, uint32_t *tree);
     void       smb_tree_disconnect(smb_client *client, uint32_t tree);
 
     /** Opens or creates @p path (relative to the share's root, "\\" between names; "" for the root). */

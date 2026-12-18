@@ -385,6 +385,33 @@ TEST_F(Smb2, ConnectsToAShareAndReadsAFile)
     EXPECT_EQ(SMB_STATUS_SUCCESS, smb_close(&client, tree, fid));
 }
 
+TEST_F(Smb2, KeepsDiskAndPipeTreesApart)
+{
+    ExpectLogon();
+    ASSERT_EQ(SMB_STATUS_SUCCESS, Connect());
+
+    // IPC$ is a pipe tree: not a drive's, but RPC's.
+    auto pipe_tree = [](const Request &, uint32_t &, uint32_t &tree)
+    {
+        tree = 3;
+
+        std::vector<uint8_t> b(16);
+
+        Put16(b, 0, 16);
+        b[2] = 2;  // Named pipes.
+        return b;
+    };
+
+    uint32_t tree = 0;
+
+    server.answers.push_back(pipe_tree);
+    EXPECT_EQ(SMB_STATUS_BAD_NETWORK_NAME, smb_tree_connect(&client, "\\\\HOST\\IPC$", &tree));
+
+    server.answers.push_back(pipe_tree);
+    ASSERT_EQ(SMB_STATUS_SUCCESS, smb_tree_connect_ipc(&client, "\\\\HOST\\IPC$", &tree));
+    EXPECT_EQ(3u, tree);
+}
+
 TEST_F(Smb2, WritesAndWaitsPastInterimResponses)
 {
     ExpectLogon();
