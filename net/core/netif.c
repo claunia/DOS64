@@ -117,6 +117,16 @@ bool netif_carrier(int index) { return netif_get(index) && interfaces[index].car
 
 const netif_stats *netif_stats_of(int index) { return netif_get(index) ? &interfaces[index].stats : NULL; }
 
+/** Notes a frame the card could not send: the first three in the log, then one in a hundred. */
+static void transmit_failed(netif *i, int error)
+{
+    i->stats.tx_errors++;
+
+    if(i->stats.tx_errors <= 3 || i->stats.tx_errors % 100 == 0)
+        klog("net", "%s: the card could not send a frame (error %d), %llu so far", i->device->name, -error,
+             (unsigned long long)i->stats.tx_errors);
+}
+
 /** Sends what waits in the queue while the card takes it. */
 static void flush(netif *i)
 {
@@ -128,7 +138,7 @@ static void flush(netif *i)
         if(r == -DOS64_E_NOT_READY) return;
 
         if(r < 0)
-            i->stats.tx_errors++;
+            transmit_failed(i, r);
         else
         {
             i->stats.tx_packets++;
@@ -177,7 +187,7 @@ bool netif_transmit_raw(int index, const void *frame, size_t length)
 
         if(r != -DOS64_E_NOT_READY)
         {
-            i->stats.tx_errors++;
+            transmit_failed(i, r);
             return false;
         }
     }

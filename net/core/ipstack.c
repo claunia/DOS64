@@ -99,6 +99,26 @@ static void icmp_event(void *context, const net_icmp_event *event)
     echo.answered = true;
 }
 
+/** Says in the log when DHCP asks again, so that a server that does not answer is seen. */
+static void log_dhcp_progress(int slot)
+{
+    static uint8_t logged[NET_MAX_INTERFACES];
+    net_dhcp      *d = &dhcp[slot];
+
+    if(d->tries == logged[slot]) return;
+
+    logged[slot] = d->tries;
+
+    const dos64_net_device *device = netif_get(stack.interfaces[slot].index);
+
+    if(d->tries < 2 || !device) return;
+
+    if(d->state == DHCP_SELECTING)
+        klog("net", "%s: no DHCP offer yet: DISCOVER sent again (try %u)", device->name, d->tries);
+    else if(d->state == DHCP_REQUESTING)
+        klog("net", "%s: no DHCP answer to REQUEST yet: sent again (try %u)", device->name, d->tries);
+}
+
 static void run_tick(void *argument)
 {
     (void)argument;
@@ -106,7 +126,11 @@ static void run_tick(void *argument)
     net_tick(&stack);
     net_tcp_tick(&stack);
 
-    for(int slot = 0; slot < NET_MAX_INTERFACES; slot++) net_dhcp_tick(&stack, &dhcp[slot]);
+    for(int slot = 0; slot < NET_MAX_INTERFACES; slot++)
+    {
+        net_dhcp_tick(&stack, &dhcp[slot]);
+        log_dhcp_progress(slot);
+    }
 
     net_dns_tick(&stack, &dns);
 }
