@@ -56,6 +56,9 @@ if(DOS64_BUILD_SDK)
     dos64_add_sdk_program(filesys "${PROJECT_SOURCE_DIR}/tests/sdk/filesys" FILESYS.EXE)
     dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/filesys/FILESYS.EXE" DESTINATION TESTS/FILESYS.EXE
                      DEPENDS sdk-program-filesys)
+    dos64_add_sdk_program(nettest "${PROJECT_SOURCE_DIR}/tests/sdk/nettest" NETTEST.EXE)
+    dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/nettest/NETTEST.EXE" DESTINATION TESTS/NETTEST.EXE
+                     DEPENDS sdk-program-nettest)
     dos64_add_sdk_program(threads "${PROJECT_SOURCE_DIR}/tests/sdk/threads" THREADS.EXE)
     dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/threads/THREADS.EXE" DESTINATION TESTS/THREADS.EXE
                      DEPENDS sdk-program-threads)
