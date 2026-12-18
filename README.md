@@ -19,6 +19,36 @@ same interface and utilities as MS-DOS and can still run 32-bit (DPMI) and 16-bi
   networking with SMB. DoubleSpace, DriveSpace, Stacker and a few duplicates are excluded (see the roadmap).
 - **Clang SDK:** cross-compiles from a host and also runs inside DOS64.
 
+## Sound in DOS programs
+
+DOS programs run in the VDM, DOSBox Staging, whose emulated sound cards play on DOS64's sound card:
+
+1. Load the sound card's driver in `CONFIG.SYS`, such as `DEVICE=C:\DOS64\HDA.SYS` (Intel HD Audio) or
+   `DEVICE=C:\DOS64\AC97.SYS` (AC'97).
+2. Run `MIXER` to set the volumes and, with several cards, the one that plays. F2 saves them in `MIXER.INI`, and
+   `MIXER /LOAD` in `AUTOEXEC.BAT` sets them at every start.
+
+The VDM gives programs a Sound Blaster 16 (`BLASTER=A220 I7 D1 H5 T6`), an OPL3 (AdLib) at 388h and a PC speaker.
+`C:\DOS64\VDM\VDM.INI` changes them for every program, and `C:\DOS64\VDM\PROGRAMS\NAME.INI` or `NAME.VDM` beside
+the program for one program.
+
+### Gravis Ultrasound
+
+Add a Gravis Ultrasound with `[gus]` and `gus = on` in `VDM.INI` or in a program's settings. Programs then see
+`ULTRASND=240,3,3,5,5` and `ULTRADIR=C:\ULTRASND`. Programs that play MIDI music through the GUS, and some games,
+need the GUS's instrument patches, which DOS64 does not include:
+
+1. Create `C:\ULTRASND` on DOS64's drive C:, which is the VDM's C: too.
+2. Copy into it the whole `ULTRASND` directory of a Gravis Ultrasound driver installed from its original disks: above
+   all its `MIDI` subdirectory, which holds the patches (`*.PAT`), so that they end up in `C:\ULTRASND\MIDI`.
+3. To keep them elsewhere, set `ultradir = D:\GUS` (for example) in the `[gus]` section.
+
+### Roland MT-32
+
+The MT-32 emulation is not built yet ([roadmap](docs/ROADMAP.md), M16). When it is, it will need the ROMs of a real
+MT-32 or CM-32L, which DOS64 does not include: put them in `C:\DOS64\VDM\MT32`, named as the Munt emulator names
+them, `MT32_CONTROL.ROM` and `MT32_PCM.ROM` for an MT-32, `CM32L_CONTROL.ROM` and `CM32L_PCM.ROM` for a CM-32L.
+
 ## Documentation
 
 - [Architecture](docs/ARCHITECTURE.md): design decisions and how the system fits together.

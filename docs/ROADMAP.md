@@ -707,7 +707,7 @@ sample that links into a working program.
 - [ ] `MIXER`: a tab with the settings of the VDM's emulated sound cards (Sound Blaster, OPL, GUS, MIDI), once the
       VDM plays through DOS64
 - [ ] VDM: MIDI through FluidSynth with the GeneralUser GS SoundFont, whose licence lets DOS64 distribute it, and
-      Roland MT-32 emulation (mt32emu)
+      Roland MT-32 emulation (mt32emu), with the user's ROMs in `\DOS64\VDM\MT32` (`[mt32] romdir`), as README.md says
 - [ ] VDM: CD audio tracks in Opus (Opus, opusfile) (D085)
 - [ ] `INSTALLHW`: finds the machine's hardware (PCI and USB devices, ACPI's) and adds `DEVICE=` lines to
       `CONFIG.SYS` for the loadable drivers that fit it, such as the sound and network ones, asking before each,
