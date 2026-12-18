@@ -685,8 +685,8 @@ sample that links into a working program.
 - [x] Unloading a TSR: a resident program asks the kernel to end it, which frees it at a safe point with its hooks,
       services, sockets, files and memory, as `NET STOP SERVER` needs (D160)
 - [x] `NET START SERVER` and `NET STOP SERVER`: load `SERVER.EXE` resident and unload it
-- [ ] `NET SHARE`: list the shares, add one (`NET SHARE name=path [/REMARK:text]`) and remove one (`/DELETE`), at the
-      running server and in `SERVER.INI`
+- [x] `NET SHARE`: list the shares, add one (`NET SHARE name=path [/REMARK:text]`) and remove one (`/DELETE`), at the
+      running server and in `SERVER.INI` (D161)
 - [ ] `NET USER`: the server's accounts, added, changed and removed in `SERVER.INI`
 
 **Exit criteria:** in LEMU with user networking and a host Samba share, `NET USE X: \\HOST\SHARE` maps the share, and

@@ -2938,3 +2938,18 @@ not resident is refused with `DOS64_E_ACCESS_DENIED`. SERVER.EXE uses it: its se
 /U` and later `NET STOP SERVER`, ends its connections, closes its files and its listening socket, and asks to be
 released. Tested by loading and unloading it three times, MEM listing it only while loaded, a connected client
 disconnected by the unload, and a new SERVER listening on the same port.
+
+### D161: NET SHARE manages the running server's shares, which keeps them in SERVER.INI
+
+2026-12-18. As in LAN Manager and Windows, `NET SHARE` asks the running server: it lists the shares (IPC$ first, as
+"Remote IPC"), shows one, shares a directory (`NET SHARE name=path [/REMARK:"text"] [/ENCRYPT]`, `/UNLIMITED`
+taken and ignored) and stops sharing one (`/DELETE`), and says that the Server service is not started when it is not.
+It calls SERVER.EXE's multiplex service, whose functions and structures are `lib/smb/include/smb/service.h`; DOS64's
+programs and TSRs share one address space, so they take pointers to NET's memory. The server checks the name (up to
+63 characters, none of `\/:*?"<>|,;=[]+`, not IPC$, not taken) and the directory, which must exist and is kept by its
+truename, saves SERVER.INI, and only then changes the running configuration; a share removed disconnects the trees
+of it, whose clients then get `NETWORK_NAME_DELETED`, and the trees of later shares follow their new places.
+SERVER.INI is changed line by line (`server_ini_set()`): a key's line is replaced or removed where it is, a new one
+goes after its section's last line, or in a new section at the end, so the user's comments and order stay. Errors are
+LAN Manager's: 2118 for a name in use, 2116 for a missing directory, 1215 for an invalid name, 2310 for a missing
+share, 2121 when the 32 shares are taken.

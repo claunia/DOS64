@@ -141,7 +141,14 @@ buffer fills.
     SERVER` that it has already been started; `NET STOP SERVER` that it is stopping and was stopped successfully, and
     smbclient's connection is reset; `NET STOP FOO` that FOO is not a service. With SERVER.INI renamed away,
     `NET START SERVER` shows SERVER's reason and that the service could not be started.
-23. `vm-power quit`, and stop Samba with `pkill -x smbd`, the TLS server with `pkill -f s_server`, the TELNET server
+23. NET SHARE: before the server runs, it says that the Server service is not started. After `NET START SERVER`,
+    `NET SHARE DOCS=C:\DOCS /REMARK:"My documents"` shares DOCS, which `NET SHARE` lists, `NET SHARE DOCS` details,
+    and smbclient lists and reads; sharing DOCS again gives error 2118, `C:\NOPE` 2116, `BAD/NAME` 1215, removing
+    NONE 2310. `NET SHARE SECRET=C:\DOCS /ENCRYPT` refuses an SMB 2.1 client. `NET SHARE DOCS /DELETE`, with a client
+    connected to DOCS, gives that client `NT_STATUS_NETWORK_NAME_DELETED`. `TYPE C:\DOS64\SERVER.INI` shows SECRET
+    added, DOCS and its remark gone and the rest as it was; after `NET STOP SERVER` and `NET START SERVER`, `NET SHARE`
+    lists SHARE and SECRET.
+24. `vm-power quit`, and stop Samba with `pkill -x smbd`, the TLS server with `pkill -f s_server`, the TELNET server
     with `pkill -f telnet-server.py`, and ProFTPD with `kill "$(cat build/uefi-debug/lemu/ftp/proftpd.pid)"`.
 
 ## Expected result

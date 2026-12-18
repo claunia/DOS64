@@ -25,11 +25,13 @@
  * user NET USE connects as when it names none, and NET LOGOFF disconnects everything. NET TIME shows a server's clock
  * and sets this one's; NET CONFIG shows the workstation; NET START and NET STOP start and stop the workstation, which
  * is the kernel's and always there, and NET START SERVER and NET STOP SERVER the SMB server, \DOS64\SERVER.EXE, a
- * TSR that NET runs and asks to unload through its multiplex service. Errors are told as the Network Client tells them,
+ * TSR that NET runs and asks to unload through its multiplex service; NET SHARE lists, adds and removes the shares of
+ * that server, which keeps them in SERVER.INI. Errors are told as the Network Client tells them,
  * with their numbers.
  */
 
 #include <dos64/dos64.h>
+#include <smb/service.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -560,11 +562,7 @@ static int config(void)
     return 0;
 }
 
-#define SERVER_SERVICE "SERVER"  ///< SERVER.EXE's multiplex service.
-#define SERVER_RUNNING 0         ///< Its functions: is it running, and stop.
-#define SERVER_STOP    1
-
-static bool server_running(void) { return dos64_service_call(SERVER_SERVICE, SERVER_RUNNING, 0) > 0; }
+static bool server_running(void) { return dos64_service_call(SMB_SERVICE, SMB_SERVICE_RUNNING, 0) > 0; }
 
 /** NET START SERVER: runs \DOS64\SERVER.EXE of the boot drive, which stays resident. */
 static int start_server(void)
@@ -607,12 +605,143 @@ static int stop_server(void)
 
     puts("The Server service is stopping.");
 
-    int64_t r = dos64_service_call(SERVER_SERVICE, SERVER_STOP, 0);
+    int64_t r = dos64_service_call(SMB_SERVICE, SMB_SERVICE_STOP, 0);
 
     if(r < 0) return error(r);
 
     puts("The Server service was stopped successfully.");
     return 0;
+}
+
+#define SHARES_MAX 64
+
+/** A share error, with its number, as LAN Manager's NET SHARE tells them. */
+static int share_error(int64_t code)
+{
+    switch(-code)
+    {
+        case DOS64_E_FILE_EXISTS:
+            puts("Error 2118: The share name entered may already be in use on this server.");
+            return 2;
+        case DOS64_E_PATH_NOT_FOUND:
+            puts("Error 2116: The device or directory does not exist.");
+            return 2;
+        case DOS64_E_FILE_NOT_FOUND:
+            puts("Error 2310: This shared resource does not exist.");
+            return 2;
+        case DOS64_E_INVALID_NAME:
+            puts("Error 1215: The format of the specified network name is not valid.");
+            return 2;
+        case DOS64_E_NO_MEMORY:
+            puts("Error 2121: The server cannot share more resources.");
+            return 2;
+        default:
+            return error(code);
+    }
+}
+
+static void show_share(const smb_service_share *s)
+{
+    printf("Share name        %s\nPath              %s\nRemark            %s\nEncrypted         %s\n", s->name, s->path,
+           s->remark, s->encrypt ? "Yes" : "No");
+}
+
+/**
+ * NET SHARE lists the server's shares; NET SHARE name shows one; NET SHARE name=path [/REMARK:text] [/ENCRYPT] shares
+ * a directory; NET SHARE name /DELETE stops sharing it. The running server does it, and keeps it in SERVER.INI.
+ */
+static int share(int argc, char **argv)
+{
+    static smb_service_share shares[SHARES_MAX];
+    smb_service_share_list   list = {SHARES_MAX, 0, shares};
+
+    if(!server_running())
+    {
+        puts("The Server service is not started: NET START SERVER starts it.");
+        return 2;
+    }
+
+    if(!argc)
+    {
+        int64_t total = dos64_service_call(SMB_SERVICE, SMB_SERVICE_SHARE_LIST, (uint64_t)(uintptr_t)&list);
+
+        if(total < 0) return error(total);
+
+        printf("\nShare name   Resource                        Remark\n\n"
+               "-------------------------------------------------------------------------------\n"
+               "%-12s %-31s %s\n",
+               "IPC$", "", "Remote IPC");
+
+        for(uint32_t i = 0; i < list.count; i++)
+            printf("%-12s %-31s %s\n", shares[i].name, shares[i].path, shares[i].remark);
+
+        puts("The command completed successfully.");
+        return 0;
+    }
+
+    const char *equals = strchr(argv[0], '=');
+    bool        remove = false, encrypt = false;
+    const char *remark = "";
+
+    for(int i = 1; i < argc; i++)
+        if(option(argv[i], "DELETE") || option(argv[i], "D"))
+            remove = true;
+        else if(option(argv[i], "ENCRYPT"))
+            encrypt = true;
+        else if(option(argv[i], "REMARK") && argv[i][7] == ':')
+            remark = argv[i] + 8;
+        else if(option(argv[i], "UNLIMITED"))
+            continue;
+        else
+        {
+            printf("Error: %s is not an option of NET SHARE.\n", argv[i]);
+            return 1;
+        }
+
+    if(equals)
+    {
+        smb_service_share s = {0};
+        size_t            n = (size_t)(equals - argv[0]);
+
+        if(remove || !n || n >= sizeof(s.name) || !equals[1]) return share_error(-DOS64_E_INVALID_NAME);
+
+        memcpy(s.name, argv[0], n);
+        snprintf(s.path, sizeof(s.path), "%s", equals + 1);
+        snprintf(s.remark, sizeof(s.remark), "%s", remark);
+        s.encrypt = encrypt;
+
+        int64_t r = dos64_service_call(SMB_SERVICE, SMB_SERVICE_SHARE_ADD, (uint64_t)(uintptr_t)&s);
+
+        if(r < 0) return share_error(r);
+
+        printf("%s was shared successfully.\n", s.name);
+        return 0;
+    }
+
+    if(remove)
+    {
+        int64_t r = dos64_service_call(SMB_SERVICE, SMB_SERVICE_SHARE_DELETE, (uint64_t)(uintptr_t)argv[0]);
+
+        if(r < 0) return share_error(r);
+
+        printf("%s was deleted successfully.\n", argv[0]);
+        return 0;
+    }
+
+    // One share's details.
+    int64_t total = dos64_service_call(SMB_SERVICE, SMB_SERVICE_SHARE_LIST, (uint64_t)(uintptr_t)&list);
+
+    if(total < 0) return error(total);
+
+    for(uint32_t i = 0; i < list.count; i++)
+        if(!dos64_stricmp(shares[i].name, argv[0]))
+        {
+            show_share(&shares[i]);
+            puts("The command completed successfully.");
+            return 0;
+        }
+
+    return share_error(-DOS64_E_FILE_NOT_FOUND);
 }
 
 static int start(int argc, char **argv)
@@ -682,6 +811,15 @@ static void help(const char *command)
              "SERVER is the SMB server, \\DOS64\\SERVER.EXE, sharing what \\DOS64\\SERVER.INI\n"
              "names: NET START SERVER loads it, NET STOP SERVER ends its connections and\n"
              "unloads it.");
+    else if(command && !dos64_stricmp(command, "SHARE"))
+        puts("NET SHARE\n"
+             "NET SHARE sharename\n"
+             "NET SHARE sharename=drive:path [/REMARK:\"text\"] [/ENCRYPT]\n"
+             "NET SHARE sharename /DELETE\n"
+             "\n"
+             "Lists the server's shares, shows one, shares a directory, or stops sharing\n"
+             "one. /ENCRYPT has clients encrypt what they send and receive. The server must\n"
+             "be running (NET START SERVER); what changes is kept in \\DOS64\\SERVER.INI.");
     else if(command && !dos64_stricmp(command, "VIEW"))
         puts("NET VIEW \\\\computer [/USER:[domain\\]name]\n"
              "\n"
@@ -706,6 +844,7 @@ static void help(const char *command)
              "    NET LOGON     Gives the user NET USE connects as.\n"
              "    NET PASSWORD  Changes a password on a computer.\n"
              "    NET START     Starts the workstation, which DOS64 always runs, or the server.\n"
+             "    NET SHARE     Lists, adds and removes the server's shares.\n"
              "    NET STOP      Disconnects every network drive, or stops the server.\n"
              "    NET TIME      Shows a computer's clock, and sets this one's.\n"
              "    NET USE       Connects shares to drive letters, and lists them.\n"
@@ -743,6 +882,8 @@ int main(int argc, char **argv)
     if(!dos64_stricmp(argv[1], "START")) return start(argc - 2, argv + 2);
 
     if(!dos64_stricmp(argv[1], "STOP")) return stop(argc - 2, argv + 2);
+
+    if(!dos64_stricmp(argv[1], "SHARE")) return share(argc - 2, argv + 2);
 
     printf("Error: %s is not a NET command. Type NET HELP for the commands.\n", argv[1]);
     return 1;

@@ -22,5 +22,6 @@ cmake_minimum_required(VERSION 3.25)
 project(net LANGUAGES C)
 
 add_executable(net net.c)
+target_include_directories(net PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../../lib/smb/include")
 target_compile_options(net PRIVATE -Wall -Wextra)
 set_target_properties(net PROPERTIES OUTPUT_NAME NET SUFFIX ".EXE" C_STANDARD 17)
