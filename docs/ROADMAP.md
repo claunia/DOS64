@@ -701,15 +701,17 @@ sample that links into a working program.
 - [ ] VDM audio backend: Sound Blaster, OPL, GUS and PC speaker playing through DOS64
 - [x] PC speaker for `BEEP` and the console's bell (D167)
 - [x] Default output and input devices, and a system volume over every device (D169)
-- [ ] Audio control program, a text-mode program with tabs and sliders: a mixer with each card's volumes, the output
-      and input device when there is more than one card, the master volume, a test that plays a tone on each output
-      and records from each input, and the settings of the VDM's emulated sound cards (Sound Blaster, OPL, GUS, MIDI)
+- [x] Audio control program, `MIXER`, a text-mode program with tabs and sliders: a mixer with each card's volumes and
+      the system volume, the output and input device, a test that plays a tone on each output and records from each
+      input, and `MIXER.INI`, which `MIXER /LOAD` sets at start-up (D170)
+- [ ] `MIXER`: a tab with the settings of the VDM's emulated sound cards (Sound Blaster, OPL, GUS, MIDI), once the
+      VDM plays through DOS64
 - [ ] VDM: MIDI through FluidSynth with the GeneralUser GS SoundFont, whose licence lets DOS64 distribute it, and
       Roland MT-32 emulation (mt32emu)
 - [ ] VDM: CD audio tracks in Opus (Opus, opusfile) (D085)
 - [ ] `INSTALLHW`: finds the machine's hardware (PCI and USB devices, ACPI's) and adds `DEVICE=` lines to
       `CONFIG.SYS` for the loadable drivers that fit it, such as the sound and network ones, asking before each,
-      and takes out those whose hardware is gone
+      and takes out those whose hardware is gone; with a sound driver, `MIXER /LOAD` in `AUTOEXEC.BAT`
 
 **Exit criteria:** a 16-bit Sound Blaster test program plays sound in LEMU, and LEMU's sound tool detects it.
 

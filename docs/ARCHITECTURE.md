@@ -3074,3 +3074,20 @@ to 100, which the kernel's mixer applies to every device's samples, beeps includ
 squared, as loudness grows faster than the samples' size, so 50 is a quarter. It starts at 100, which changes nothing.
 Tested in QEMU with an HDA and an AC'97 card: a stream opened on -1 played on the AC'97 card once it was the default
 output.
+
+### D170: MIXER.EXE sets the volumes and devices, and MIXER.INI keeps them for MIXER /LOAD
+
+2026-12-18. No MS-DOS, PC-DOS or DR-DOS program controlled sound, so DOS64's is its own, named MIXER, on lib/tui in
+MS-DOS 6's colours. A tab bar (Alt and the tab's letter, or the mouse) shows three tabs. Mixer has a vertical slider for
+the system volume (D169) and one for each control of a card, a pair of bars for the left and right sides that move
+together until Space unlinks them; Up and Down move by 2, Page Up and Page Down by 10, Home and End to 100 and 0, M
+mutes and unmutes, the mouse sets a bar where it is pressed or dragged and the wheel moves it, and Left and Right on the
+card's name show another card. Devices chooses the default output and input. Test plays 440 Hz on an output, a second on
+the left then one on the right, and records three seconds from an input with each side's level, then plays it back on
+the default output; an input that sends nothing for two seconds is said to. Changes apply at once. F2, or Yes when
+leaving with changes, writes MIXER.INI beside MIXER.EXE: [System] with Volume, and Output and Input as card numbers, and
+a [Card n] for each card with its Name, as the kernel gives it, and each control's volume. Cards are matched by name, in
+order among cards of the same name, as indexes change when cards come and go; cards in the file but not in the machine
+stay in it. `MIXER /LOAD` sets what the file says without the screen, for AUTOEXEC.BAT, since the kernel starts every
+card at 80. The settings of the VDM's emulated sound cards will be a fourth tab once the VDM plays through DOS64. Tested
+in QEMU with an HDA and an AC'97 card, and with unit tests of MIXER.INI's reading, writing and matching.

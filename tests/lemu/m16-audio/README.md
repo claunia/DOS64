@@ -53,6 +53,15 @@ What the audio drivers play is kept by QEMU's wav backend, and measured on the h
     wavcheck.py finds 440 Hz, a pause, 1000 Hz, then the bell near 896 Hz, at peaks near 4800 (a square wave of 6000
     at the master's 80). `AUDIOTEST TONE 250 1` afterwards plays as usual.
 
+11. MIXER: with an HDA and an AC97 card (step 8's arguments for one AC97 card), `MIXER` shows the Mixer tab: System,
+    then the HDA card's Master and Line. Up five times gives Master 90; Space unlinks it, Right and Down five times
+    give its right side 80; Right and M mute Line. Tab to the card's name and Right shows the AC97 card's Master, PCM
+    and Line. Alt+D, Down and Enter make the AC97 card the output; on Alt+T, Enter plays its tone into `snd2.wav`, a
+    second on the left, then one on the right. Recording from the HDA card, whose wav backend sends nothing, ends in
+    two seconds with "The device sends nothing to record.". F2 writes `C:\DOS64\MIXER.INI`. After a restart and the
+    two drivers, `MIXER /LOAD` sets Master 90,80 and Line 0,0 again, as `AUDIOTEST VOLUME` shows, and `AUDIOTEST
+    TONE 600 1` plays on the AC97 card.
+
 ## Expected result
 
 The tones' frequencies and levels in the recording are those asked for, whatever the stream's rate, bits and
