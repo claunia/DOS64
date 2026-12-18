@@ -2538,8 +2538,13 @@ are bare. The USB core chooses a device's configuration without RNDIS when it ha
 device with both comes up in the standard class. iPhones tether through Apple's USB Ethernet interface (FF/FD/01):
 the core prefers the configuration that has it, and the driver selects its alternate setting 1, asks the iPhone for
 its address and, each second, whether Personal Hotspot is on, and takes each frame from behind 2 bytes of padding.
-The protocol's facts are from Linux's ipheth driver, GPL-2.0-only, whose code is not used. CDC-NCM devices and
-vendors' own adapters (ASIX, Realtek) are not driven yet.
+The protocol's facts are from Linux's ipheth driver, GPL-2.0-only, whose code is not used. CDC-NCM devices, from
+the CDC NCM specification, are addressed and selected as CDC-ECM ones are; while their data interface is in alternate
+setting 0 the driver reads their NTB parameters and sets the largest block they send to a receive slot's 2048 bytes,
+so a block holds one large frame or a few small ones. Received blocks are taken apart through the NTH16 header and
+each NDP16 table it chains; each frame goes out alone in a block of its own, placed where the device's divisor and
+remainder say. They are tested with a Linux NCM gadget on dummy_hcd passed through to QEMU, as QEMU emulates none.
+Vendors' own adapters (ASIX, Realtek) are not driven yet.
 
 A driver's announcement (D135) starts on a line of its own, as one that comes when a device is plugged in can come in
 the middle of the shell's line.

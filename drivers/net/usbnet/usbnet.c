@@ -18,8 +18,8 @@
  */
 /**
  * @file usbnet.c
- * @brief USBNET.SYS: USB network devices of the CDC-ECM class, that speak RNDIS, or iPhones' USB tethering: QEMU's
- * usb-net, Android's and iOS's Personal Hotspot over USB among them.
+ * @brief USBNET.SYS: USB network devices of the CDC-ECM and CDC-NCM classes, that speak RNDIS, or iPhones' USB
+ * tethering: QEMU's usb-net, Android's and iOS's Personal Hotspot over USB among them.
  *
  * Written from the USB CDC ECM specification, Microsoft's Remote NDIS specification and the USB CDC specification, on
  * DOS64's Linux driver interface (D128) and the kernel's USB interface for drivers (D138): Linux's rndis_host is
@@ -30,6 +30,11 @@
  * CDC-ECM devices give their address as a string descriptor their Ethernet functional descriptor names; their data
  * interface's endpoints are in its alternate setting 1, which is selected, and their frames are bare, one a
  * transfer. The kernel chooses a device's configuration without RNDIS when it has one (D138).
+ *
+ * CDC-NCM devices, written from the USB CDC NCM specification, are found and addressed as CDC-ECM ones are, but their
+ * transfers are NCM transfer blocks: an NTH16 header, then NDP16 tables of where each frame is. The device's NTB
+ * parameters are read and the largest block it may send is set to what a receive slot holds, before the data
+ * interface's alternate setting 1 is selected; each frame goes out alone in a block of its own.
  *
  * iPhones tether through Apple's own USB Ethernet interface (FF/FD/01), which the kernel's choice of configuration
  * brings out (D138): its endpoints are in its alternate setting 1, vendor requests to it give the address and say
@@ -82,6 +87,14 @@
 #define ECM_DIRECTED               0x04
 #define ECM_BROADCAST              0x08
 
+#define GET_NTB_PARAMETERS 0x80
+#define SET_NTB_FORMAT     0x84
+#define SET_NTB_INPUT_SIZE 0x86
+#define NCM_NTH16          0x484D434E  ///< "NCMH"
+#define NCM_NDP16          0x304D434E  ///< "NCM0", without CRCs.
+#define NCM_NTH16_LENGTH   12
+#define NCM_NDP16_LENGTH   16  ///< The table with one frame and the entry that ends it.
+
 #define FILTER_DIRECTED      0x01
 #define FILTER_MULTICAST     0x02
 #define FILTER_ALL_MULTICAST 0x04
@@ -101,20 +114,25 @@ struct usbnet
     dos64_usb_device  *usb;
     char               name[24];
     bool               ecm;    ///< CDC-ECM: bare frames; else RNDIS.
+    bool               ncm;    ///< CDC-NCM: frames in NCM transfer blocks.
     bool               apple;  ///< An iPhone's USB Ethernet: frames behind 2 bytes of padding.
     struct timer_list  carrier_timer;
     u8                 control_interface;
-    bool               logged_rx;      ///< The first frame received is in the log.
-    int                carrier_reply;  ///< The iPhone's last answer, to log when it changes.
-    u8                 mac_string;     ///< ECM: the string descriptor with the address.
-    u8                 in, out;        ///< The data interface's bulk endpoints.
+    bool               logged_rx;         ///< The first frame received is in the log.
+    int                carrier_reply;     ///< The iPhone's last answer, to log when it changes.
+    u8                 mac_string;        ///< ECM and NCM: the string descriptor with the address.
+    u8                 ncm_capabilities;  ///< The NCM functional descriptor's bmNetworkCapabilities.
+    u32                ncm_out_max;       ///< NCM: the largest block the device takes.
+    u16                ncm_out_divisor, ncm_out_remainder, ncm_out_alignment;
+    u16                ncm_sequence;
+    u8                 in, out;  ///< The data interface's bulk endpoints.
     u16                out_max_packet;
     u32                request_id;
     bool               up;
     u8                 rx[RX_SLOTS][TRANSFER];
     u32                rx_length[RX_SLOTS];
     volatile unsigned  rx_head, rx_tail;
-    u8                 tx[PACKET_HEADER + ETH_FRAME_LEN + 1];
+    u8                 tx[TRANSFER];
     u8                 response[1024];
 };
 
@@ -269,6 +287,96 @@ static void deliver(struct usbnet *u, struct napi_struct *napi, const u8 *frame,
     napi_gro_receive(napi, skb);
 }
 
+static u16 get16(const u8 *p) { return (u16)(p[0] | p[1] << 8); }
+
+static void put16(u8 *p, u16 v)
+{
+    p[0] = (u8)v;
+    p[1] = (u8)(v >> 8);
+}
+
+/** Takes the frames out of an NCM transfer block: its NTH16 header, then each NDP16 table it chains. */
+static void ncm_receive(struct usbnet *u, struct napi_struct *napi, const u8 *t, u32 length)
+{
+    if(length < NCM_NTH16_LENGTH || get32(t) != NCM_NTH16 || get16(t + 4) != NCM_NTH16_LENGTH)
+    {
+        u->netdev->stats.rx_errors++;
+        return;
+    }
+
+    u32 block = get16(t + 8);
+
+    if(block && block < length) length = block;
+
+    // Each table is followed at most once: a loop of tables ends when the count runs out.
+    u32 ndp = get16(t + 10);
+
+    for(int tables = 0; ndp && tables < 8; tables++)
+    {
+        if(ndp + 8 > length || get32(t + ndp) != NCM_NDP16)
+        {
+            u->netdev->stats.rx_errors++;
+            return;
+        }
+
+        u32 end = ndp + get16(t + ndp + 4);
+
+        if(end > length) end = length;
+
+        for(u32 at = ndp + 8; at + 4 <= end; at += 4)
+        {
+            u32 index = get16(t + at), size = get16(t + at + 2);
+
+            if(!index || !size) break;
+
+            if(index + size > length)
+            {
+                u->netdev->stats.rx_errors++;
+                break;
+            }
+
+            deliver(u, napi, t + index, size);
+        }
+
+        ndp = get16(t + ndp + 6);
+    }
+}
+
+/** Puts a frame in an NCM transfer block at u->tx: the block's length, or 0 when it does not fit. */
+static unsigned ncm_wrap(struct usbnet *u, const u8 *frame, unsigned length)
+{
+    unsigned alignment = u->ncm_out_alignment ? u->ncm_out_alignment : 4;
+    unsigned ndp       = (NCM_NTH16_LENGTH + alignment - 1) / alignment * alignment;
+    unsigned divisor   = u->ncm_out_divisor ? u->ncm_out_divisor : 4;
+    unsigned at        = ndp + NCM_NDP16_LENGTH;
+
+    // The frame starts where the device wants it: at a multiple of the divisor, plus the remainder.
+    at += (divisor + u->ncm_out_remainder % divisor - at % divisor) % divisor;
+
+    unsigned block = at + length;
+
+    // A block of whole packets would need a short one after it: a byte more, inside the block, ends it.
+    if(u->out_max_packet && block % u->out_max_packet == 0) block++;
+
+    if(block > sizeof(u->tx) || (u->ncm_out_max && block > u->ncm_out_max)) return 0;
+
+    memset(u->tx, 0, at);
+    put32(u->tx, NCM_NTH16);
+    put16(u->tx + 4, NCM_NTH16_LENGTH);
+    put16(u->tx + 6, u->ncm_sequence++);
+    put16(u->tx + 8, (u16)block);
+    put16(u->tx + 10, (u16)ndp);
+    put32(u->tx + ndp, NCM_NDP16);
+    put16(u->tx + ndp + 4, NCM_NDP16_LENGTH);
+    put16(u->tx + ndp + 8, (u16)at);
+    put16(u->tx + ndp + 10, (u16)length);
+    memcpy(u->tx + at, frame, length);
+
+    if(block > at + length) u->tx[at + length] = 0;
+
+    return block;
+}
+
 static int usbnet_poll(struct napi_struct *napi, int budget)
 {
     struct usbnet *u    = container_of(napi, struct usbnet, napi);
@@ -285,6 +393,14 @@ static int usbnet_poll(struct napi_struct *napi, int budget)
         {
             if(length > 2) deliver(u, napi, t + 2, length - 2);
 
+            u->rx_tail = (u->rx_tail + 1) % RX_SLOTS;
+            done++;
+            continue;
+        }
+
+        if(u->ncm)
+        {
+            ncm_receive(u, napi, t, length);
             u->rx_tail = (u->rx_tail + 1) % RX_SLOTS;
             done++;
             continue;
@@ -334,8 +450,23 @@ static netdev_tx_t usbnet_xmit(struct sk_buff *skb, struct net_device *netdev)
         return NETDEV_TX_OK;
     }
 
-    unsigned header = u->ecm || u->apple ? 0 : PACKET_HEADER;
+    unsigned header = u->ecm || u->ncm || u->apple ? 0 : PACKET_HEADER;
     unsigned length = header + skb->len;
+    unsigned transfer;
+
+    if(u->ncm)
+    {
+        transfer = ncm_wrap(u, skb->data, skb->len);
+        dev_consume_skb_any(skb);
+
+        if(!transfer)
+        {
+            netdev->stats.tx_dropped++;
+            return NETDEV_TX_OK;
+        }
+
+        goto send;
+    }
 
     if(header)
     {
@@ -351,10 +482,11 @@ static netdev_tx_t usbnet_xmit(struct sk_buff *skb, struct net_device *netdev)
 
     // A transfer of whole packets would need a short one after it: a byte more, beyond the message, ends it. An iPhone
     // takes each frame as it is.
-    unsigned transfer = length;
+    transfer = length;
 
     if(!u->apple && u->out_max_packet && transfer % u->out_max_packet == 0) u->tx[transfer++] = 0;
 
+send:;
     int sent = dos64k_usb_transfer(u->usb, u->out, u->tx, transfer, 1000);
 
     if(sent < 0)
@@ -391,7 +523,7 @@ static void usbnet_set_rx_mode(struct net_device *netdev)
 
     if(!u->up || u->apple) return;
 
-    if(u->ecm)
+    if(u->ecm || u->ncm)
         ecm_set_filter(u);
     else
         rndis_set32(u, OID_GEN_CURRENT_PACKET_FILTER, packet_filter(u));
@@ -436,6 +568,9 @@ static bool is_apple(const dos64_usb_interface *i)
 static bool is_ecm(const dos64_usb_interface *i)
 { return i->interface_class == 0x02 && i->subclass == 0x06 && i->protocol == 0x00; }
 
+static bool is_ncm(const dos64_usb_interface *i)
+{ return i->interface_class == 0x02 && i->subclass == 0x0D && i->protocol == 0x00; }
+
 static bool is_rndis(const dos64_usb_interface *i)
 {
     return (i->interface_class == 0x02 && i->subclass == 0x02 && i->protocol == 0xFF) ||
@@ -448,7 +583,7 @@ static bool is_rndis(const dos64_usb_interface *i)
  * Ethernet functional descriptor's address string goes to @p mac_string when it is there.
  */
 static void parse_config(const dos64_usb_interface *i, u8 number, u8 alternate, dos64_usb_endpoint *in,
-                         dos64_usb_endpoint *out, u8 *mac_string)
+                         dos64_usb_endpoint *out, u8 *mac_string, u8 *ncm_capabilities)
 {
     int interface = -1, setting = -1;
 
@@ -474,6 +609,8 @@ static void parse_config(const dos64_usb_interface *i, u8 number, u8 alternate, 
         }
         else if(d[1] == 0x24 && d[0] >= 13 && d[2] == 0x0F && interface == number && mac_string)
             *mac_string = d[3];
+        else if(d[1] == 0x24 && d[0] >= 6 && d[2] == 0x1A && interface == number && ncm_capabilities)
+            *ncm_capabilities = d[5];
 
         at += d[0];
     }
@@ -538,16 +675,67 @@ static void carrier_tick(struct timer_list *timer)
     mod_timer(&u->carrier_timer, jiffies + HZ);
 }
 
+/**
+ * Reads an NCM device's NTB parameters and tells it the largest block it may send, while its data interface @p data
+ * is in alternate setting 0: 0, or a negative error.
+ */
+static int ncm_setup(struct usbnet *u, u8 data)
+{
+    u8 p[28];
+
+    dos64k_usb_control(u->usb, 0x01, 0x0B, 0, data, NULL, 0);
+
+    if(dos64k_usb_control(u->usb, REQUEST_IN_INTERFACE, GET_NTB_PARAMETERS, 0, u->control_interface, p, sizeof(p)) <
+       (int)sizeof(p))
+    {
+        dev_err(&u->dev, "the device gives no NTB parameters");
+        return -EIO;
+    }
+
+    u16 formats = get16(p + 2);
+    u32 in_max  = get32(p + 4);
+
+    u->ncm_out_max       = get32(p + 16);
+    u->ncm_out_divisor   = get16(p + 20);
+    u->ncm_out_remainder = get16(p + 22);
+    u->ncm_out_alignment = get16(p + 24);
+
+    if(!(formats & 1))
+    {
+        dev_err(&u->dev, "the device has no 16-bit transfer blocks");
+        return -EIO;
+    }
+
+    // 16-bit blocks are the default; a device that also has 32-bit ones is told.
+    if(formats & 2) dos64k_usb_control(u->usb, REQUEST_OUT_INTERFACE, SET_NTB_FORMAT, 0, u->control_interface, NULL, 0);
+
+    // The blocks it sends must fit a receive slot. Capability bit 5 means the request carries a datagram count too.
+    u8 size[8] = {0};
+
+    put32(size, in_max && in_max < TRANSFER ? in_max : TRANSFER);
+
+    if(dos64k_usb_control(u->usb, REQUEST_OUT_INTERFACE, SET_NTB_INPUT_SIZE, 0, u->control_interface, size,
+                          u->ncm_capabilities & 0x20 ? 8 : 4) < 0)
+        dev_warn(&u->dev, "the device does not take the largest block it may send");
+
+    dev_info(&u->dev, "NTB: blocks in up to %u bytes (asked %u), out up to %u, frames out at %u + %u, tables at %u",
+             (unsigned)in_max, (unsigned)get32(size), (unsigned)u->ncm_out_max, u->ncm_out_divisor,
+             u->ncm_out_remainder, u->ncm_out_alignment);
+    return 0;
+}
+
 /** Brings the device up once its data interface is there: the address, the filter, and the listening. */
 static bool start(struct usbnet *u, const dos64_usb_interface *data)
 {
     dos64_usb_endpoint        bulk_in = {0}, bulk_out = {0};
     const dos64_usb_endpoint *in = NULL, *out = NULL;
 
-    if(u->ecm || u->apple)
+    if(u->ncm && ncm_setup(u, data->number)) return false;
+
+    if(u->ecm || u->ncm || u->apple)
     {
         // The endpoints are in the data interface's alternate setting 1, which is selected.
-        parse_config(data, data->number, 1, &bulk_in, &bulk_out, NULL);
+        parse_config(data, data->number, 1, &bulk_in, &bulk_out, NULL, NULL);
 
         if(bulk_in.address && bulk_out.address && dos64k_usb_control(u->usb, 0x01, 0x0B, 1, data->number, NULL, 0) >= 0)
         {
@@ -567,7 +755,7 @@ static bool start(struct usbnet *u, const dos64_usb_interface *data)
 
     if(in && out)
         dev_info(&u->dev, "interface %u%s: bulk IN %02x (%u bytes), bulk OUT %02x (%u bytes)", data->number,
-                 u->ecm || u->apple ? ", alternate setting 1" : "", in->address, in->max_packet, out->address,
+                 u->ecm || u->ncm || u->apple ? ", alternate setting 1" : "", in->address, in->max_packet, out->address,
                  out->max_packet);
 
     if(!in || !out || !dos64k_usb_configure_endpoint(u->usb, in) || !dos64k_usb_configure_endpoint(u->usb, out))
@@ -593,7 +781,7 @@ static bool start(struct usbnet *u, const dos64_usb_interface *data)
         else
             dev_warn(&u->dev, "the iPhone gives no address: a random address is used");
     }
-    else if(u->ecm)
+    else if(u->ecm || u->ncm)
     {
         if(!ecm_mac(u, mac)) dev_warn(&u->dev, "no address string: a random address is used");
     }
@@ -610,7 +798,8 @@ static bool start(struct usbnet *u, const dos64_usb_interface *data)
     else
         eth_hw_addr_random(u->netdev);
 
-    if(!u->apple && (u->ecm ? ecm_set_filter(u) : rndis_set32(u, OID_GEN_CURRENT_PACKET_FILTER, packet_filter(u))))
+    if(!u->apple &&
+       (u->ecm || u->ncm ? ecm_set_filter(u) : rndis_set32(u, OID_GEN_CURRENT_PACKET_FILTER, packet_filter(u))))
     {
         dev_err(&u->dev, "the device takes no packet filter");
         return false;
@@ -647,7 +836,7 @@ static bool start(struct usbnet *u, const dos64_usb_interface *data)
         return true;
     }
 
-    if(!u->ecm && rndis_query(u, OID_GEN_MEDIA_CONNECT_STATUS, &info) == 4) connected = get32(info);
+    if(!u->ecm && !u->ncm && rndis_query(u, OID_GEN_MEDIA_CONNECT_STATUS, &info) == 4) connected = get32(info);
 
     if(connected == 0)
         netif_carrier_on(u->netdev);
@@ -701,7 +890,7 @@ static bool usbnet_probe(void *context, dos64_usb_device *usb, const dos64_usb_i
         return true;
     }
 
-    if(!is_rndis(interface) && !is_ecm(interface) && !is_apple(interface)) return false;
+    if(!is_rndis(interface) && !is_ecm(interface) && !is_ncm(interface) && !is_apple(interface)) return false;
 
     int slot = -1;
 
@@ -719,13 +908,14 @@ static bool usbnet_probe(void *context, dos64_usb_device *usb, const dos64_usb_i
     u->usb               = usb;
     u->control_interface = interface->number;
     u->ecm               = is_ecm(interface);
+    u->ncm               = is_ncm(interface);
     u->apple             = is_apple(interface);
 
-    if(u->ecm)
+    if(u->ecm || u->ncm)
     {
         dos64_usb_endpoint unused_in = {0}, unused_out = {0};
 
-        parse_config(interface, interface->number, 0, &unused_in, &unused_out, &u->mac_string);
+        parse_config(interface, interface->number, 0, &unused_in, &unused_out, &u->mac_string, &u->ncm_capabilities);
     }
 
     strscpy(u->name, interface->name, sizeof(u->name));
@@ -735,6 +925,7 @@ static bool usbnet_probe(void *context, dos64_usb_device *usb, const dos64_usb_i
     netdev->netdev_ops = &usbnet_ops;
     netdev->dos64_card = u->apple ? "iPhone USB tethering"
                          : u->ecm ? "USB CDC-ECM network device"
+                         : u->ncm ? "USB CDC-NCM network device"
                                   : "USB RNDIS network device";
     netif_napi_add(netdev, &u->napi, usbnet_poll);
     netif_carrier_off(netdev);
@@ -792,7 +983,8 @@ int DriverEntry(const dos64_driver_info *info)
 
     if(r < 0) return r;
 
-    if(!dos64_quiet) dos64k_print("USBNET.SYS: waiting for USB CDC-ECM, RNDIS and iPhone tethering network devices");
+    if(!dos64_quiet)
+        dos64k_print("USBNET.SYS: waiting for USB CDC-ECM, CDC-NCM, RNDIS and iPhone tethering network devices");
 
     return 0;
 }
