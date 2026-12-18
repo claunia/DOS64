@@ -132,7 +132,11 @@ buffer fills.
     gives `srvinfo` (platform 500, version 10.0), `netshareenum 1` (NetrShareEnumSticky), `netsharegetinfo SHARE 1`,
     and `WERR_NERR_NETNAMENOTFOUND` for a missing share. From Windows, with IPC$ mapped by `New-SmbMapping
     -TcpPort 4450`, `net view \\127.0.0.1 /all` lists the three shares and their comments.
-21. `vm-power quit`, and stop Samba with `pkill -x smbd`, the TLS server with `pkill -f s_server`, the TELNET server
+21. Unloading the SMB server: `SERVER /U` says that it is stopped and unloaded, and the kernel log
+    `C:\DOS64\SERVER.EXE is unloaded`; `MEM /C > M.TXT` and `FIND /C "SERVER" M.TXT` count 1 before and 0 after; a
+    client connected meanwhile is disconnected; the host's smbclient gets `NT_STATUS_CONNECTION_RESET`; `SERVER /U`
+    again says that it is not running; `SERVER` starts again on the same port and serves.
+22. `vm-power quit`, and stop Samba with `pkill -x smbd`, the TLS server with `pkill -f s_server`, the TELNET server
     with `pkill -f telnet-server.py`, and ProFTPD with `kill "$(cat build/uefi-debug/lemu/ftp/proftpd.pid)"`.
 
 ## Expected result

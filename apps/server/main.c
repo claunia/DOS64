@@ -21,12 +21,16 @@
  * @brief SERVER.EXE: the SMB server, a TSR that serves the shares of \DOS64\SERVER.INI from the timer and idle hooks.
  *
  *     SERVER [/Q]
+ *     SERVER /U
  *
  * It reads SERVER.INI (config.c) from \DOS64 of the boot drive, listens on its port, 445 unless given, and stays
  * resident. DOS64 runs one program at a time, so the server works when the kernel calls its hooks: at each timer tick
  * and while the system waits, but never in the middle of a file system operation (D156). Each time, it takes new
  * connections, reads what came without waiting, handles the whole messages, and sends what it can; the rest waits for
- * the next time. /Q leaves out the announcement.
+ * the next time. /Q leaves out the announcement. /U stops the running server, which then unloads itself.
+ *
+ * Its multiplex service, SERVER, answers function 0 (is it running: 1) and function 1 (stop): the connections end, the
+ * files close, and the server asks the kernel to unload it once the service returns.
  */
 
 #include <dos64/dos64.h>
@@ -165,11 +169,40 @@ static void serve(void)
 }
 
 /** The SERVER multiplex service, which NET will talk to: function 0 says that the server runs. */
+#define SERVICE_RUNNING 0
+#define SERVICE_STOP    1
+
+/** Ends every connection and the listening socket, and has the kernel unload the server. */
+static int64_t stop(void)
+{
+    for(int i = 0; i < SERVER_CONNECTIONS; i++)
+        if(server.connections[i].socket >= 0) drop(&server.connections[i]);
+
+    dos64_close_socket(listener);
+    listener = -1;
+
+    if(server.random >= 0) dos64_close(server.random);
+
+    server.random = -1;
+    dos64_log("server", "stopped");
+    return dos64_release_resident();
+}
+
+/** The SERVER multiplex service, which SERVER /U and NET talk to. */
 static int64_t service(void *context, uint64_t function, uint64_t argument)
 {
     (void)context;
     (void)argument;
-    return function == 0 ? 1 : -DOS64_E_INVALID_FUNCTION;
+
+    switch(function)
+    {
+        case SERVICE_RUNNING:
+            return 1;
+        case SERVICE_STOP:
+            return stop();
+        default:
+            return -DOS64_E_INVALID_FUNCTION;
+    }
 }
 
 static uint64_t hook(void *context, uint64_t argument)
@@ -220,18 +253,29 @@ static bool load_config(void)
 
 int main(int argc, char **argv)
 {
-    bool quiet = false;
+    bool quiet = false, unload = false;
 
     for(int i = 1; i < argc; i++)
         if(!dos64_stricmp(argv[i], "/Q"))
             quiet = true;
+        else if(!dos64_stricmp(argv[i], "/U"))
+            unload = true;
         else
         {
-            printf("Serves the shares of \\DOS64\\SERVER.INI to SMB clients, resident.\n\nSERVER [/Q]\n");
+            printf("Serves the shares of \\DOS64\\SERVER.INI to SMB clients, resident.\n\nSERVER [/Q]\nSERVER /U\n\n"
+                   "  /Q  Says nothing when it starts.\n  /U  Stops the running server and unloads it.\n");
             return 1;
         }
 
-    if(dos64_service_call("SERVER", 0, 0) >= 0)
+    if(unload)
+    {
+        int64_t r = dos64_service_call("SERVER", SERVICE_STOP, 0);
+
+        printf(r >= 0 ? "SERVER: the server is stopped and unloaded.\n" : "SERVER: the server is not running.\n");
+        return r >= 0 ? 0 : 1;
+    }
+
+    if(dos64_service_call("SERVER", SERVICE_RUNNING, 0) >= 0)
     {
         printf("SERVER: the server is already running.\n");
         return 1;
