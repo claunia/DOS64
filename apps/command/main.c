@@ -144,6 +144,44 @@ static int critical_fail(const dos64_critical_error *error)
     return DOS64_CRITICAL_FAIL;
 }
 
+/**
+ * Where argument @p index (1 for the first after the program's name) starts in the command line as it was given, the
+ * PIB's: the C library splits it into argv as this does, blanks between arguments and double quotes grouping them, but
+ * takes the quotes away. NULL when there is no such argument.
+ */
+static const char *raw_argument(int index)
+{
+    const char *line = dos64_get_pib()->command_line;
+
+    for(int i = 1; line; i++)
+    {
+        while(*line == ' ' || *line == '\t') line++;
+
+        if(!*line) return NULL;
+
+        if(i == index) return line;
+
+        for(bool quoted = false; *line && (quoted || (*line != ' ' && *line != '\t')); line++)
+            if(*line == '"') quoted = !quoted;
+    }
+
+    return NULL;
+}
+
+/**
+ * Makes @p command what follows argument @p index of the command line, from @p skip bytes into it, as it was given:
+ * the command keeps its quotes and blanks, as COMMAND.COM runs it as if it was typed.
+ */
+static void raw_command(char *command, size_t size, int index, size_t skip)
+{
+    const char *raw = raw_argument(index);
+
+    if(!raw) return;
+
+    snprintf(command, size, "%s", raw + skip);
+    line_to_utf8(command, size);
+}
+
 int main(int argc, char **argv, char **envp)
 {
     shell.boot_drive = (char)('A' + (int)dos64_get_drive());
@@ -178,14 +216,7 @@ int main(int argc, char **argv, char **envp)
     {
         const char *a = argv[i];
 
-        // What follows /C or /K, or the first word that is not an option, is the command.
-        if(mode)
-        {
-            strncat(command, *command ? " " : "", sizeof(command) - strlen(command) - 1);
-            strncat(command, a, sizeof(command) - strlen(command) - 1);
-            continue;
-        }
-
+        // What follows /C or /K, or the first word that is not an option, is the command: the rest of the line.
         strncat(arguments, *arguments ? " " : "", sizeof(arguments) - strlen(arguments) - 1);
         strncat(arguments, a, sizeof(arguments) - strlen(arguments) - 1);
 
@@ -203,8 +234,11 @@ int main(int argc, char **argv, char **envp)
                 case 'K':
                     mode = toupper((unsigned char)a[1]);
 
-                    // The command may follow straight on: /Cdir.
+                    // The rest of the line, as it was given, is the command; it may follow straight on: /Cdir.
                     if(a[2]) snprintf(command, sizeof(command), "%s", a + 2);
+
+                    raw_command(command, sizeof(command), i, 2);
+                    i = argc;
                     break;
                 case 'P':
                     shell.permanent = true;
@@ -238,6 +272,8 @@ int main(int argc, char **argv, char **envp)
         {
             mode = 'K';
             snprintf(command, sizeof(command), "%s", a);
+            raw_command(command, sizeof(command), i, 0);
+            i = argc;
         }
     }
 
