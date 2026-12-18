@@ -1,0 +1,28 @@
+SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+
+This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
+Licensed under the Apache License, Version 2.0 with LLVM Exceptions; see <https://llvm.org/LICENSE.txt>.
+
+setlocale() with a null name asks for the current locale, as ISO C says, but LLVM libc took the length of the null
+name and faulted: CMake asks so when it starts. The answer is "C", the only locale.
+
+--- a/src/locale/setlocale.cpp
++++ b/src/locale/setlocale.cpp
+@@ -15,11 +15,16 @@
+ namespace LIBC_NAMESPACE_DECL {
+ 
+ LLVM_LIBC_FUNCTION(char *, setlocale, (int category, const char *locale_name)) {
++  static char locale_str[] = "C";
++
++  // A null name asks for the locale, which is always "C".
++  if (!locale_name)
++    return category > LC_ALL ? nullptr : locale_str;
++
+   cpp::string_view name(locale_name);
+   if (category > LC_ALL || (!name.empty() && name != "C"))
+     return nullptr;
+ 
+-  static char locale_str[] = "C";
+   return locale_str;
+ }
+ 
