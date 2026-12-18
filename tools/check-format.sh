@@ -88,7 +88,21 @@ for file in "${files[@]}"; do
             ;;
     esac
 
-    if [ -s "$file" ] && [ "$(tail -c1 "$file" | od -An -tx1 | tr -d ' ')" = "0a" ]; then
+    # ninja reads a build file's last line only when a newline ends it.
+    case "$file" in
+        *.ninja) needs_newline=1 ;;
+        *) needs_newline=0 ;;
+    esac
+
+    if [ $needs_newline -eq 1 ]; then
+        if [ -s "$file" ] && [ "$(tail -c1 "$file" | od -An -tx1 | tr -d ' ')" != "0a" ]; then
+            if [ $fix -eq 1 ]; then
+                printf '\n' >>"$file"
+            else
+                report "$file" "does not end with a newline, which ninja needs"
+            fi
+        fi
+    elif [ -s "$file" ] && [ "$(tail -c1 "$file" | od -An -tx1 | tr -d ' ')" = "0a" ]; then
         if [ $fix -eq 1 ]; then
             truncate -s -1 "$file"
         else

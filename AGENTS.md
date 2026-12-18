@@ -57,7 +57,8 @@ The project follows strict coding conventions. A `.clang-format` file is include
 - **Indentation:** 4 spaces (soft tabs)
 - **Line length:** 120 characters maximum
 - **Line endings:** UNIX (`\n`)
-- **Final newline:** Do NOT end files with a newline
+- **Final newline:** Do NOT end files with a newline, except ninja build files (`*.ninja`), which ninja reads only
+  when a newline ends their last line
 - **Blank lines:** Do not use more than one consecutive blank line
 
 ### License headers
