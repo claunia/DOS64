@@ -610,9 +610,17 @@ sample that links into a working program.
 - [x] TCP/IP on several cards: NET.CFG's TCP/IP section binds one card (BIND names a driver, else the first card), so
       a second card is up but has no address; let each card have its own address or DHCP, and BIND tell apart two
       cards of one driver (`BIND NE2000 #2`, as Novell's NET.CFG does)
-- [ ] virtio-net on virtio-mmio (QEMU's `virtio-net-device`), which only QEMU's `microvm` machine has, and Xen's
-      netfront (`xen-net-device`), which only a Xen host has: find out whether DOS64 can boot on either, and drive them
-      if it can
+- [x] Find out whether DOS64 boots where virtio-mmio and Xen's netfront are: on QEMU's `microvm` with edk2's
+      `MICROVM.4m.fd` and `pcie=on`, DOS64 boots from an AHCI disk but finds no PCI device, as `microvm` has no MCFG
+      (its ECAM, at 0xE0000000, is the DSDT's PCIe host bridge's `_CBA`), and no PS/2 keyboard; its virtio-mmio devices
+      are the DSDT's `LNRO0005`. Under QEMU's Xen emulation (`-accel kvm,xen-version=0x4000a,kernel-irqchip=split`,
+      q35 and OVMF) DOS64 boots, with the Xen platform device and `xen-net-device`, so no Xen host is needed
+- [ ] PCI without MCFG: the ECAM of each PCIe host bridge in the DSDT (`PNP0A08`'s `_CBA`), so that `microvm`'s
+      AHCI disk and xHCI (a USB keyboard) work
+- [ ] virtio-mmio in `VIRTIO.SYS`: the DSDT's `LNRO0005` devices (their registers and interrupt from `_CRS`), versions
+      1 (legacy) and 2, for `microvm`'s `virtio-net-device`
+- [ ] Xen's netfront, `XENNET.SYS`: the hypercall page, shared info and event channels, grant tables, XenStore and
+      XenBus's handshake, and netfront's rings; tested under QEMU's Xen emulation
 - [x] Realtek RTL8168 driver, `RTL8168.SYS`, written without a test: QEMU does not emulate the card and no real one is
       available (D134)
 - [x] Realtek RTL8125 (2.5 Gbit/s, PCI `10ec:8125`) driver, `RTL8125.SYS`, ported from OpenBSD's rge(4) (D134)
