@@ -27,7 +27,7 @@
 #ifndef DOS64_SMB_SAMR_H
 #define DOS64_SMB_SAMR_H
 
-#include <smb/rpc.h>
+#include "rpc.h"
 
 #ifdef __cplusplus
 extern "C"

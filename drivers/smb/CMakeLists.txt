@@ -16,9 +16,9 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
-# SMB.SYS, the SMB client as a loadable network redirector (D147): smb.c, with lib/smb and the parts of lib/fs, lib/nls
-# and lib/base it needs built in, without SIMD, as drivers are, and mbedTLS's primitives for signing from the SDK's
-# libmbedcrypto_driver (D148).
+# SMB.SYS, the SMB client as a loadable network redirector (D147): smb.c, the protocol's sources beside it, and the
+# parts of lib/fs, lib/nls and lib/base it needs built in, without SIMD, as drivers are, and mbedTLS's primitives for
+# signing from the SDK's libmbedcrypto_driver (D148).
 
 cmake_minimum_required(VERSION 3.25)
 project(smb LANGUAGES C)
@@ -27,6 +27,13 @@ set(lib "${CMAKE_CURRENT_SOURCE_DIR}/../../lib")
 
 add_library(smb MODULE
     smb.c
+    crypto.c
+    ntlm.c
+    rpc.c
+    samr.c
+    smb1.c
+    smb2.c
+    smbfs.c
     "${lib}/base/src/format.c"
     "${lib}/base/src/string.c"
     "${lib}/fs/src/aliases.c"
@@ -35,16 +42,8 @@ add_library(smb MODULE
     "${lib}/fs/src/path.c"
     "${lib}/nls/src/codepages.c"
     "${lib}/nls/src/dbcs.c"
-    "${lib}/nls/src/nls.c"
-    "${lib}/smb/src/crypto.c"
-    "${lib}/smb/src/ntlm.c"
-    "${lib}/smb/src/rpc.c"
-    "${lib}/smb/src/samr.c"
-    "${lib}/smb/src/smb1.c"
-    "${lib}/smb/src/smb2.c"
-    "${lib}/smb/src/smbfs.c")
-target_include_directories(smb PRIVATE "${lib}/base/include" "${lib}/fs/include" "${lib}/nls/include"
-                                       "${lib}/smb/include")
+    "${lib}/nls/src/nls.c")
+target_include_directories(smb PRIVATE "${lib}/base/include" "${lib}/fs/include" "${lib}/nls/include")
 target_compile_options(smb PRIVATE -Wall -Wextra -ffreestanding -mgeneral-regs-only -mno-stack-arg-probe)
 target_compile_definitions(smb PRIVATE "MBEDTLS_CONFIG_FILE=<mbedtls/driver_config.h>")
 target_link_libraries(smb PRIVATE mbedcrypto_driver)

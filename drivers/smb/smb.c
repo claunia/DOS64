@@ -18,11 +18,11 @@
  */
 /**
  * @file smb.c
- * @brief SMB.SYS: servers' shares as drive letters, with lib/smb's client over the kernel's TCP (D131, D147).
+ * @brief SMB.SYS: servers' shares as drive letters, with the SMB client over the kernel's TCP (D131, D147).
  *
  * A loadable driver, the network redirector: the kernel hands it NET's system calls, gives its volumes drive letters
- * and lends it TCP connections (driver ABI 9); without it loaded, NET's calls fail and NET says so. lib/smb, and the
- * parts of lib/fs, lib/nls and lib/base it needs, are built into it.
+ * and lends it TCP connections (driver ABI 9); without it loaded, NET's calls fail and NET says so. The protocol's
+ * sources beside it, and the parts of lib/fs, lib/nls and lib/base it needs, are built into it.
  *
  * Each drive has a connection of its own: a TCP connection to the server's port 445, an SMB2 session as the user
  * given, and the share's tree, made a volume by smbfs. The volume goes when the drive is disconnected, or when the
@@ -36,9 +36,9 @@
 #include <base/string.h>
 #include <dos64/driver.h>
 #include <dos64/syscalls.h>
-#include <smb/rpc.h>
-#include <smb/samr.h>
-#include <smb/smbfs.h>
+#include "rpc.h"
+#include "samr.h"
+#include "smbfs.h"
 
 #define SYSCALL_ERROR(code) (-(int64_t)(code))
 #define DRIVE_COUNT         26

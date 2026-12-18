@@ -2377,21 +2377,21 @@ takes only its peer's. `DOS64_SYS_NET_POLL` waits for any of several sockets, an
 it is done by making its socket writable. The new error codes (refused, reset, timed out, not connected, address in
 use, host unreachable, interrupted) map to the C library's errno values through `dos64_to_errno()`.
 
-### D131: The SMB redirector gives shares drive letters, through lib/smb's client and volume
+### D131: The SMB redirector gives shares drive letters, through drivers/smb's client and volume
 
 2026-12-18. `NET USE X: \\server\share` connects a share and gives it a drive letter. Each drive has its own connection,
 made by the redirector, in the kernel at first and now the loadable `SMB.SYS` (`drivers/smb/smb.c`, D147):
 - the server is resolved by DNS, or given as an address;
 - a TCP connection goes to its port 445;
 - an SMB2 session logs on as the user given, or anonymously, and the share's tree is connected;
-- `lib/smb`'s smbfs makes the tree a volume of `lib/fs`'s driver interface, which a new kind of drive,
+- `drivers/smb`'s smbfs makes the tree a volume of `lib/fs`'s driver interface, which a new kind of drive,
   `DRIVE_NETWORK`, holds instead of a block device.
 
 The VFS serves the volume as any other; locking, sector IOCTLs and the block cache leave it out. The volume, and with
 it the connection, goes when the drive is disconnected; with files open on it the disconnection is refused, or with
 force the volume stays until they are closed.
 
-The client (`lib/smb`) is written from Microsoft's MS-SMB2 and MS-NLMP:
+The client (`drivers/smb`) is written from Microsoft's MS-SMB2 and MS-NLMP:
 - dialects 2.0.2 to 3.0.2, one request at a time, at most 64 KiB moved by a READ or a WRITE;
 - NTLMv2 in SPNEGO, with a MIC, without key exchange, so messages are neither signed nor encrypted. A server that
   requires either is refused (`DOS64_E_NOT_SUPPORTED`), which Samba's and Windows' defaults for shares outside a
@@ -2413,7 +2413,7 @@ forced. NET TIME asks a server for its clock with a connection that only negotia
 NEGOTIATE response carries the server's time, so no logon is needed.
 
 NET VIEW and NET PASSWORD (calls `0x0C4B` and `0x0C4C`) open a session of their own, as the given user or NET LOGON's,
-and call the server through DCE/RPC on its IPC$ pipes (`lib/smb`'s rpc.c): SRVSVC's NetrShareEnum lists the shares,
+and call the server through DCE/RPC on its IPC$ pipes (`drivers/smb`'s rpc.c): SRVSVC's NetrShareEnum lists the shares,
 and SAMR's SamrUnicodeChangePasswordUser2 changes a password, the new one encrypted with RC4 under the old one's NT
 hash, and the old hash with DES under the new one's. NET VIEW without a computer would list the workgroup's, which
 needs the browser service over SMB1 or NetBIOS; DOS64 has neither, and says so. A changed password of the logged-on
@@ -2617,15 +2617,15 @@ path, memory and GSI. Tested on `microvm` (D141) with both versions: DHCP and PI
 
 ### D143: SMB1 behind the same client, chosen by one NEGOTIATE
 
-2026-12-18. lib/smb's client speaks SMB1's NT LM 0.12 (MS-CIFS, MS-SMB) to servers that have nothing newer, behind the
-calls the redirector, NET and DCE/RPC already use. Its first message is SMB1's NEGOTIATE offering NT LM 0.12 and SMB2's
-wildcard, "SMB 2.???", as Windows clients send it: a server that speaks SMB2 answers in SMB2 with the wildcard, and
-SMB2's own NEGOTIATE follows as message 1; one that speaks only SMB1 picks NT LM 0.12, and each call goes to `smb1.c`,
-the dialect then given as 0x0100. NTLMv2 logs on through extended security and SPNEGO, as for SMB2, or, with a server
-without extended security, by SESSION_SETUP's LMv2 and NTLMv2 responses to the challenge its NEGOTIATE gave, with an
-NTLMv2 blob that has no target information (tested against Samba with `raw NTLMv2 auth`, which uses that logon when the
-client does not ask for extended security). Servers that require signing were refused at first; they are signed for now
-(D148). Files are opened with NT_CREATE_ANDX; READ_ANDX and WRITE_ANDX move at most 60 KiB, whose counts fit their
+2026-12-18. drivers/smb's client speaks SMB1's NT LM 0.12 (MS-CIFS, MS-SMB) to servers that have nothing newer, behind
+the calls the redirector, NET and DCE/RPC already use. Its first message is SMB1's NEGOTIATE offering NT LM 0.12 and
+SMB2's wildcard, "SMB 2.???", as Windows clients send it: a server that speaks SMB2 answers in SMB2 with the wildcard,
+and SMB2's own NEGOTIATE follows as message 1; one that speaks only SMB1 picks NT LM 0.12, and each call goes to
+`smb1.c`, the dialect then given as 0x0100. NTLMv2 logs on through extended security and SPNEGO, as for SMB2, or, with a
+server without extended security, by SESSION_SETUP's LMv2 and NTLMv2 responses to the challenge its NEGOTIATE gave, with
+an NTLMv2 blob that has no target information (tested against Samba with `raw NTLMv2 auth`, which uses that logon when
+the client does not ask for extended security). Servers that require signing were refused at first; they are signed for
+now (D148). Files are opened with NT_CREATE_ANDX; READ_ANDX and WRITE_ANDX move at most 60 KiB, whose counts fit their
 16-bit fields, which named pipes heed (a 64 KiB read, through the high count field, waits forever on Samba's pipes);
 TRANS2 describes, changes and lists, its answer asked to fit one message. SMB1 names a directory to list it, and a
 file's old and new names to move it to another directory, where SMB2 uses handles: the paths of the 32 files opened last
@@ -2693,9 +2693,9 @@ is refused, and example.org answers.
 ### D147: The SMB client is SMB.SYS, a loadable network redirector
 
 2026-12-18. The SMB client left the kernel, as the NIC drivers did (D128): `SMB.SYS` (`drivers/smb`) is the network
-redirector, loaded by `DEVICE=` or `DEVLOAD`, never by NET. It compiles lib/smb in itself, with the parts of lib/fs
-(its names and aliases), lib/nls and lib/base that smbfs needs, freestanding, without SIMD and without stack probes,
-as the kernel is. Driver ABI 9 gives a redirector what it needs from the kernel:
+redirector, loaded by `DEVICE=` or `DEVLOAD`, never by NET. It compiles the client's sources in itself, with the parts
+of lib/fs (its names and aliases), lib/nls and lib/base that smbfs needs, freestanding, without SIMD and without stack
+probes, as the kernel is. Driver ABI 9 gives a redirector what it needs from the kernel:
 - NET's system calls (DOS64_SYS_NET_USE to DOS64_SYS_NET_PASSWORD) stay the kernel's, and go to the one redirector a
   driver registered with `dos64k_redirector_register()`, with the program's arguments, which
   `dos64k_user_read()`, `dos64k_user_write()` and `dos64k_user_string()` reach; without one they fail with the new
@@ -2706,8 +2706,8 @@ as the kernel is. Driver ABI 9 gives a redirector what it needs from the kernel:
 - the kernel's TCP: `dos64k_tcp_connect()` by name or address, `dos64k_tcp_send()` and `dos64k_tcp_receive()`,
   which wait as the kernel's own calls do and give up after a time without progress, and `dos64k_tcp_close()`;
 - the host's name, random bytes and the system's date and time.
-The kernel no longer links lib/smb. The interface is not SMB's: an NFS or AFP client would be a redirector too, one at
-a time.
+The kernel no longer links the SMB client. The interface is not SMB's: an NFS or AFP client would be a redirector too,
+one at a time.
 
 ### D148: SMB signing, on mbedTLS's primitives built for drivers
 
@@ -2717,9 +2717,9 @@ AES-NI or any SIMD, freestanding and without stack probes, with its memory from 
 platform layer and its own `strcmp()`, the one C function the kernel does not export to drivers. Its configuration,
 `<mbedtls/driver_config.h>`, is complete in itself, and a driver selects it with
 `-DMBEDTLS_CONFIG_FILE=<mbedtls/driver_config.h>`, so it never mixes with the programs' configuration. The host's
-tests build the same sources with the same configuration for lib/smb.
+tests build the same sources with the same configuration for the client's.
 
-lib/smb signs when the server requires it, once the session is set up; requests that set it up go unsigned:
+drivers/smb signs when the server requires it, once the session is set up; requests that set it up go unsigned:
 - SMB 2.0.2 and 2.1: HMAC-SHA256 under NTLM's session key, its first 16 bytes in the header's signature, the
   SIGNED flag set; SMB 3.0 and 3.0.2: AES-128-CMAC under the key SP800-108 derives from it ("SMB2AESCMAC",
   "SmbSign"). Signed answers are checked, and one that does not check ends the connection.

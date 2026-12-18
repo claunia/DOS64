@@ -18,7 +18,7 @@
  */
 /**
  * @file smb1_tests.cpp
- * @brief Tests of lib/smb's SMB1 (NT LM 0.12) client against a scripted server.
+ * @brief Tests of SMB.SYS's SMB1 (NT LM 0.12) client against a scripted server.
  */
 
 #include <gtest/gtest.h>
@@ -29,8 +29,8 @@
 #include <string>
 #include <vector>
 
-#include "smb/crypto.h"
-#include "smb/smb2.h"
+#include "crypto.h"
+#include "smb2.h"
 
 namespace
 {

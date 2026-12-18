@@ -28,7 +28,7 @@
 #ifndef DOS64_SMB_RPC_H
 #define DOS64_SMB_RPC_H
 
-#include <smb/smb2.h>
+#include "smb2.h"
 
 #ifdef __cplusplus
 extern "C"

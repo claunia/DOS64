@@ -18,7 +18,7 @@
  */
 /**
  * @file smb1.c
- * @brief SMB1's NT LM 0.12 dialect for lib/smb's client, for servers that speak nothing newer.
+ * @brief SMB1's NT LM 0.12 dialect for the SMB client, for servers that speak nothing newer.
  *
  * Written from Microsoft's MS-CIFS and MS-SMB. smb2.c's functions hand a connection here when the server chose
  * NT LM 0.12 in answer to a NEGOTIATE that offered SMB2's wildcard too, so that the redirector, NET and DCE/RPC work
@@ -35,9 +35,9 @@
  */
 
 #include <base/string.h>
-#include <smb/crypto.h>
-#include <smb/ntlm.h>
-#include <smb/smb2.h>
+#include "crypto.h"
+#include "ntlm.h"
+#include "smb2.h"
 
 #include "smb1.h"
 

@@ -18,7 +18,7 @@
  */
 /**
  * @file ntlm_tests.cpp
- * @brief Tests of lib/smb's NTLMv2 against MS-NLMP's worked example (4.2.4), and of its messages and SPNEGO.
+ * @brief Tests of SMB.SYS's NTLMv2 against MS-NLMP's worked example (4.2.4), and of its messages and SPNEGO.
  */
 
 #include <gtest/gtest.h>
@@ -27,8 +27,8 @@
 #include <string>
 #include <vector>
 
-#include "smb/crypto.h"
-#include "smb/ntlm.h"
+#include "crypto.h"
+#include "ntlm.h"
 
 namespace
 {

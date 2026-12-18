@@ -22,13 +22,13 @@
  * specifications.
  */
 
+#include "crypto.h"
 #include <base/string.h>
 #include <mbedtls/ccm.h>
 #include <mbedtls/cmac.h>
 #include <mbedtls/gcm.h>
 #include <mbedtls/md.h>
 #include <mbedtls/sha512.h>
-#include <smb/crypto.h>
 
 static uint32_t rotate(uint32_t x, unsigned n) { return x << n | x >> (32 - n); }
 

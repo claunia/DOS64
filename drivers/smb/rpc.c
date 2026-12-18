@@ -24,9 +24,9 @@
  * request goes in one fragment; a response's fragments are gathered until the last.
  */
 
+#include "rpc.h"
 #include <base/string.h>
-#include <smb/ntlm.h>
-#include <smb/rpc.h>
+#include "ntlm.h"
 
 #define PDU_REQUEST  0
 #define PDU_RESPONSE 2

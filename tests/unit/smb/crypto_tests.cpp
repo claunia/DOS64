@@ -18,7 +18,7 @@
  */
 /**
  * @file crypto_tests.cpp
- * @brief Tests of lib/smb's hashes against the test suites of their RFCs.
+ * @brief Tests of SMB.SYS's hashes against the test suites of their RFCs.
  */
 
 #include <gtest/gtest.h>
@@ -26,7 +26,7 @@
 #include <cstring>
 #include <string>
 
-#include "smb/crypto.h"
+#include "crypto.h"
 
 namespace
 {

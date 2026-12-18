@@ -25,9 +25,9 @@
  * AUTHENTICATE_MESSAGE carries a MIC, and tells the server so in its target information's MsvAvFlags.
  */
 
+#include "ntlm.h"
 #include <base/string.h>
-#include <smb/crypto.h>
-#include <smb/ntlm.h>
+#include "crypto.h"
 
 #define AV_EOL       0
 #define AV_FLAGS     6

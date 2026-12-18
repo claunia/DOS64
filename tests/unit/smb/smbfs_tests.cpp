@@ -18,12 +18,12 @@
  */
 /**
  * @file smbfs_tests.cpp
- * @brief Tests of lib/smb's volume: its times and statuses. Its operations are tried against Samba in LEMU.
+ * @brief Tests of SMB.SYS's volume: its times and statuses. Its operations are tried against Samba in LEMU.
  */
 
 #include <gtest/gtest.h>
 
-#include "smb/smbfs.h"
+#include "smbfs.h"
 
 TEST(SmbFs, ConvertsFiletimesToDosTimes)
 {

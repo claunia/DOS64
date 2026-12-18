@@ -21,10 +21,10 @@
  * @brief SAMR's password change (MS-SAMR 3.1.5.10.3), for NET PASSWORD.
  */
 
+#include "samr.h"
 #include <base/string.h>
-#include <smb/crypto.h>
-#include <smb/ntlm.h>
-#include <smb/samr.h>
+#include "crypto.h"
+#include "ntlm.h"
 
 #define OPNUM_CHANGE_PASSWORD 55
 #define REQUEST_HEADER        24

@@ -27,9 +27,9 @@
  * Samba gives none, get an alias the way Windows makes them, unique in their directory in the order it lists them.
  */
 
+#include "smbfs.h"
 #include <base/string.h>
 #include <fs/names.h>
-#include <smb/smbfs.h>
 
 #define ROOT_ID              1
 #define BUCKETS              1024

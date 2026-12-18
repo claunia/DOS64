@@ -18,13 +18,13 @@
  */
 /**
  * @file smb1.h
- * @brief The SMB1 half of lib/smb's client, which smb2.c's functions hand a connection to when it negotiated SMB1.
+ * @brief The SMB1 half of the SMB client, which smb2.c's functions hand a connection to when it negotiated SMB1.
  */
 
 #ifndef DOS64_SMB_SMB1_H
 #define DOS64_SMB_SMB1_H
 
-#include <smb/smb2.h>
+#include "smb2.h"
 
 /**
  * Sends SMB1's NEGOTIATE with NT LM 0.12 and SMB2's wildcard: a server that speaks SMB2 answers in SMB2, and

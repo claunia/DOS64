@@ -35,10 +35,10 @@
  * function then hands the connection to smb1.c.
  */
 
+#include "smb2.h"
 #include <base/string.h>
-#include <smb/crypto.h>
-#include <smb/ntlm.h>
-#include <smb/smb2.h>
+#include "crypto.h"
+#include "ntlm.h"
 
 #include "smb1.h"
 

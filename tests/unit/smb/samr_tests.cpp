@@ -18,7 +18,7 @@
  */
 /**
  * @file samr_tests.cpp
- * @brief Tests of lib/smb's SAMR password change stub.
+ * @brief Tests of SMB.SYS's SAMR password change stub.
  */
 
 #include <gtest/gtest.h>
@@ -26,8 +26,8 @@
 #include <cstring>
 #include <vector>
 
-#include "smb/crypto.h"
-#include "smb/samr.h"
+#include "crypto.h"
+#include "samr.h"
 
 namespace
 {

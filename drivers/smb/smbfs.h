@@ -25,7 +25,7 @@
 #define DOS64_SMB_SMBFS_H
 
 #include <fs/fs.h>
-#include <smb/smb2.h>
+#include "smb2.h"
 
 #ifdef __cplusplus
 extern "C"

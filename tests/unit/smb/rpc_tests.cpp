@@ -18,7 +18,7 @@
  */
 /**
  * @file rpc_tests.cpp
- * @brief Tests of lib/smb's DCE/RPC PDUs and SRVSVC's NetrShareEnum stubs.
+ * @brief Tests of SMB.SYS's DCE/RPC PDUs and SRVSVC's NetrShareEnum stubs.
  */
 
 #include <gtest/gtest.h>
@@ -27,7 +27,7 @@
 #include <string>
 #include <vector>
 
-#include "smb/rpc.h"
+#include "rpc.h"
 
 namespace
 {
