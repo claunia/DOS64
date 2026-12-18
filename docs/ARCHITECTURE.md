@@ -321,7 +321,7 @@ A 64-bit program cannot simply patch an interrupt vector, so TSRs use a hook API
 
 ## 7. Configuration and startup
 
-The kernel parses `\CONFIG.SYS` with the portable parser in `lib/config`. It supports:
+The kernel parses `\CONFIG.SYS` with the portable parser in `kernel/src/core/config.c`. It supports:
 
 - **Directives:** `FILES`, `BUFFERS`, `LASTDRIVE`, `BREAK`, `SHELL`, `DEVICE`, `DEVICEHIGH`, `INSTALL`, `INSTALLHIGH`,
   `SET`, `COUNTRY`, `NUMLOCK`, `SWITCHES`, `REM` and `;`, `DOS` and `STACKS`.

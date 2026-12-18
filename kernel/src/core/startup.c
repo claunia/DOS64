@@ -20,14 +20,14 @@
  * @file startup.c
  * @brief The start-up sequence after the kernel is ready: CONFIG.SYS, then the shell.
  *
- * CONFIG.SYS is read from the root of the boot drive with lib/config. FILES and BUFFERS only ever raise DOS64's own
+ * CONFIG.SYS is read from the root of the boot drive with config.c. FILES and BUFFERS only ever raise DOS64's own
  * defaults, LASTDRIVE never takes away a drive that exists, and STACKS and DOS are accepted and ignored. Mistakes are
  * reported as MS-DOS reported them, with the line number, and the rest of the file still applies.
  */
 
 #include <base/format.h>
 #include <base/string.h>
-#include <config/config.h>
+#include "core/config.h"
 
 #include "block/bcache.h"
 #include "console/con.h"

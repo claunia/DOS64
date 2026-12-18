@@ -27,8 +27,8 @@
 
 #include <base/format.h>
 #include <base/string.h>
-#include <config/config.h>
 #include <dos64/syscalls.h>
+#include "core/config.h"
 
 #include "console/con.h"
 #include "console/keyboard.h"

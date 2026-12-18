@@ -18,7 +18,7 @@
  */
 /**
  * @file config_tests.cpp
- * @brief Unit tests for lib/config: lines, menus and the walk over the lines that apply.
+ * @brief Unit tests for the CONFIG.SYS parser: lines, menus and the walk over the lines that apply.
  */
 
 #include <cstring>
@@ -27,7 +27,7 @@
 
 #include <gtest/gtest.h>
 
-#include <config/config.h>
+#include "core/config.h"
 
 namespace
 {

@@ -20,7 +20,6 @@
 # Portable freestanding libraries, built for the target and for the host.
 
 add_subdirectory(base)
-add_subdirectory(config)
 add_subdirectory(dpmi)
 add_subdirectory(cpi)
 add_subdirectory(floppy)

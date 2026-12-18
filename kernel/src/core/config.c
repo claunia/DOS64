@@ -26,8 +26,8 @@
 
 #include <base/string.h>
 
-#include <config/config.h>
 #include <nls/codepage.h>
+#include "core/config.h"
 
 #define MAX_INCLUDE_DEPTH 8
 #define MAX_GOSUB_DEPTH   16

@@ -16,6 +16,9 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
-# Unit tests for lib/config.
+# Unit tests for the kernel's CONFIG.SYS parser (kernel/src/core/config.c), built for the host.
 
-dos64_add_unit_test(config_tests SOURCES config_tests.cpp LIBRARIES dos64_config dos64_nls)
+set(kernel "${PROJECT_SOURCE_DIR}/kernel/src")
+
+dos64_add_unit_test(config_tests SOURCES config_tests.cpp "${kernel}/core/config.c" LIBRARIES dos64_base dos64_nls)
+target_include_directories(config_tests PRIVATE "${kernel}")

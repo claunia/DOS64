@@ -186,7 +186,7 @@ throws and catches an exception.
 
 ## M8. CONFIG.SYS and the boot sequence
 
-- [x] `lib/config` parser with unit tests: directives, comments, case-insensitivity
+- [x] `kernel/src/core/config.c` parser with unit tests: directives, comments, case-insensitivity
 - [x] `FILES`, `BUFFERS`, `LASTDRIVE`, `BREAK`, `STACKS`, `DOS` (the last two ignored)
 - [x] `SET`, `COUNTRY`, `NUMLOCK`, `SWITCHES`
 - [x] Kernel import library `dos64krnl.lib`: the functions the kernel exports to drivers, and a sample loadable driver
