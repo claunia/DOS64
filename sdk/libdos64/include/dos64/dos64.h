@@ -402,6 +402,22 @@ extern "C"
     /** The IPv4 addresses of a host name, from DNS, or of a dotted address (D129). */
     int64_t dos64_net_resolve(const char *name, uint32_t *addresses, size_t count);
 
+    /// Sockets (D130): a negated DOS64_E_* code on failure, as every call.
+    int64_t dos64_socket(int type);
+    int64_t dos64_connect(int64_t socket, uint32_t address, uint16_t port);
+    int64_t dos64_bind(int64_t socket, uint16_t port);
+    int64_t dos64_listen(int64_t socket, unsigned backlog);
+    int64_t dos64_accept(int64_t socket, dos64_net_peer *peer);
+    int64_t dos64_send(int64_t socket, const void *buffer, size_t length);
+    int64_t dos64_receive(int64_t socket, void *buffer, size_t length);
+    int64_t dos64_send_to(int64_t socket, const void *buffer, size_t length, uint32_t address, uint16_t port);
+    int64_t dos64_receive_from(int64_t socket, void *buffer, size_t length, dos64_net_peer *from);
+    int64_t dos64_shutdown(int64_t socket);
+    int64_t dos64_close_socket(int64_t socket);
+    int64_t dos64_set_socket_option(int64_t socket, int option, uint32_t value);
+    int64_t dos64_poll(dos64_net_poll *sockets, size_t count, uint32_t milliseconds);
+    int64_t dos64_socket_info(int64_t socket, dos64_net_socket_info *info);
+
     /** DOS64's version, major << 8 | minor; the DOS version programs see goes to @p dos_version when not NULL. */
     int64_t dos64_version(unsigned *dos_version);
 

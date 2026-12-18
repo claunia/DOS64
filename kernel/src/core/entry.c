@@ -57,6 +57,7 @@
 #include "core/nls.h"
 #include "core/power.h"
 #include "core/session.h"
+#include "core/sockets.h"
 #include "core/startup.h"
 #include "core/syscall.h"
 #include "core/work.h"
@@ -186,6 +187,7 @@ __attribute__((ms_abi)) _Noreturn void kernel_entry(dos64_boot_info *info)
     mouse_syscalls_init();
     dpmi_syscalls_init();
     ipstack_syscalls_init();
+    sockets_syscalls_init();
     pmm_init();
     vmm_init();
     framebuffer_map_write_combining();

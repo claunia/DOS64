@@ -25,12 +25,19 @@
 #define DOS64_NET_CORE_IPSTACK_H
 
 #include <dos64/driver.h>
+#include <net/stack.h>
 
 /** Tells the stack of a card the kernel added, which it configures from NET.CFG. */
 void ipstack_interface_added(dos64_net_device *device);
 
 /** Tells the stack a card went away. */
 void ipstack_interface_removed(dos64_net_device *device);
+
+/** Starts the stack, if it has not started. */
+void ipstack_start(void);
+
+/** The kernel's stack, started. */
+net_stack *ipstack_stack(void);
 
 /** Registers the network's system calls. */
 void ipstack_syscalls_init(void);

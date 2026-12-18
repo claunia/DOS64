@@ -71,6 +71,22 @@ int dos64_to_errno(int64_t result)
             return ENOTEMPTY;
         case DOS64_E_BAD_POINTER:
             return EFAULT;
+        case DOS64_E_WOULD_BLOCK:
+            return EAGAIN;
+        case DOS64_E_CONNECTION_REFUSED:
+            return ECONNREFUSED;
+        case DOS64_E_CONNECTION_RESET:
+            return ECONNRESET;
+        case DOS64_E_TIMED_OUT:
+            return ETIMEDOUT;
+        case DOS64_E_NOT_CONNECTED:
+            return ENOTCONN;
+        case DOS64_E_ADDRESS_IN_USE:
+            return EADDRINUSE;
+        case DOS64_E_HOST_UNREACHABLE:
+            return EHOSTUNREACH;
+        case DOS64_E_INTERRUPTED:
+            return EINTR;
         case DOS64_E_INVALID_FUNCTION:
         case DOS64_E_PROC_NOT_FOUND:
             return ENOSYS;

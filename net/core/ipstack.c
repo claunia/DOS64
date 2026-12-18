@@ -36,6 +36,7 @@
 #include "core/work.h"
 #include "dev/timer.h"
 #include "ipstack.h"
+#include "mm/kheap.h"
 #include "netif.h"
 
 #define ECHO_ID     0xD064
@@ -72,6 +73,18 @@ static uint64_t milliseconds(void *context)
     return timer_ticks();
 }
 
+static void *allocate(void *context, size_t bytes)
+{
+    (void)context;
+    return kmalloc(bytes);
+}
+
+static void release_memory(void *context, void *block)
+{
+    (void)context;
+    kfree(block);
+}
+
 static void receive(int index, const uint8_t *frame, size_t length) { net_input(&stack, index, frame, length); }
 
 static void icmp_event(void *context, const net_icmp_event *event)
@@ -90,6 +103,7 @@ static void run_tick(void *argument)
     (void)argument;
     tick_queued = false;
     net_tick(&stack);
+    net_tcp_tick(&stack);
 
     for(int slot = 0; slot < NET_MAX_INTERFACES; slot++) net_dhcp_tick(&stack, &dhcp[slot]);
 
@@ -104,15 +118,16 @@ static void on_tick(uint64_t ticks)
     tick_queued = work_defer(run_tick, NULL);
 }
 
-static void start(void)
+void ipstack_start(void)
 {
     if(started) return;
 
-    net_platform platform = {transmit, milliseconds, NULL};
+    net_platform platform = {transmit, milliseconds, NULL, allocate, release_memory};
 
     net_init(&stack, &platform);
     net_icmp_init(&stack, icmp_event, NULL);
     net_udp_init(&stack);
+    net_tcp_init(&stack);
     net_dns_init(&dns);
     netif_set_receiver(receive);
     timer_on_tick(on_tick);
@@ -178,7 +193,7 @@ static uint8_t dns_servers(uint32_t servers[NET_DNS_SERVERS], const char **domai
 
 void ipstack_interface_added(dos64_net_device *device)
 {
-    start();
+    ipstack_start();
 
     int slot = net_interface_add(&stack, device->index, device->mac, device->mtu);
 
@@ -301,7 +316,7 @@ static int64_t sys_echo(syscall_frame *frame)
     // The data is the alphabet over and over, as other systems' PING sends.
     for(uint16_t i = 0; i < request.length; i++) echo_data[i] = (uint8_t)('a' + i % 23);
 
-    start();
+    ipstack_start();
     echo.waiting  = true;
     echo.answered = false;
     echo.sequence++;
@@ -347,7 +362,7 @@ static int64_t sys_resolve(syscall_frame *frame)
 
     if(count == 0) return SYSCALL_ERROR(DOS64_E_INVALID_PARAMETER);
 
-    start();
+    ipstack_start();
 
     uint32_t      servers[NET_DNS_SERVERS] = {0};
     const char   *domain;
@@ -368,6 +383,12 @@ static int64_t sys_resolve(syscall_frame *frame)
     if((r = user_write((void *)SYSCALL_ARG1(frame), dns.addresses, count * sizeof(uint32_t))) < 0) return r;
 
     return (int64_t)count;
+}
+
+net_stack *ipstack_stack(void)
+{
+    ipstack_start();
+    return &stack;
 }
 
 void ipstack_syscalls_init(void)

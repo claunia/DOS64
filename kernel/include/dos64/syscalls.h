@@ -887,6 +887,55 @@ extern "C"
  */
 #define DOS64_SYS_NET_RESOLVE 0x0C42
 
+/**
+ * Sockets (D130): a program's, closed when it ends. TCP's are streams and UDP's datagrams. Calls wait unless
+ * DOS64_SOCKET_NONBLOCKING is set (DOS64_E_WOULD_BLOCK), at most the socket's DOS64_SOCKET_TIMEOUT (DOS64_E_TIMED_OUT),
+ * and Ctrl-C stops them (DOS64_E_INTERRUPTED). Ports are in host order.
+ */
+
+/** (DOS64_SOCKET_STREAM or DOS64_SOCKET_DATAGRAM): a new socket. */
+#define DOS64_SYS_NET_SOCKET       0x0C50
+/** (socket, address, port): connects a stream to a server; a datagram socket's default destination. */
+#define DOS64_SYS_NET_CONNECT      0x0C51
+/** (socket, port): the local port, 0 for one the system chooses. DOS64_E_ADDRESS_IN_USE when it is taken. */
+#define DOS64_SYS_NET_BIND         0x0C52
+/** (socket, backlog): a bound stream socket waits for connections. */
+#define DOS64_SYS_NET_LISTEN       0x0C53
+/** (socket, dos64_net_peer * or NULL): the next connection to a listening socket, as a new socket. */
+#define DOS64_SYS_NET_ACCEPT       0x0C54
+/** (socket, buffer, length): sends on a connected socket; a stream waits until all is queued. Returns the bytes. */
+#define DOS64_SYS_NET_SEND         0x0C55
+/** (socket, buffer, length): what came; 0 at the end of a stream. A datagram is cut to the buffer. */
+#define DOS64_SYS_NET_RECEIVE      0x0C56
+/** (socket, buffer, length, address, port): sends a datagram. */
+#define DOS64_SYS_NET_SEND_TO      0x0C57
+/** (socket, buffer, length, dos64_net_peer * or NULL): a datagram, and who sent it. */
+#define DOS64_SYS_NET_RECEIVE_FROM 0x0C58
+/** (socket): a stream sends no more: the peer reads its end. */
+#define DOS64_SYS_NET_SHUTDOWN     0x0C59
+/** (socket): closes it; a stream's queued data still goes, then the connection ends. */
+#define DOS64_SYS_NET_CLOSE        0x0C5A
+/** (socket, DOS64_SOCKET_*, value): sets an option. */
+#define DOS64_SYS_NET_SET_OPTION   0x0C5B
+/** (dos64_net_poll *, count, milliseconds or 0xFFFFFFFF): waits until a socket is ready. Returns how many are. */
+#define DOS64_SYS_NET_POLL         0x0C5C
+/** (socket, dos64_net_socket_info *): describes a socket. */
+#define DOS64_SYS_NET_SOCKET_INFO  0x0C5D
+
+#define DOS64_SOCKET_STREAM   1  ///< TCP.
+#define DOS64_SOCKET_DATAGRAM 2  ///< UDP.
+
+/// Options of DOS64_SYS_NET_SET_OPTION.
+#define DOS64_SOCKET_NONBLOCKING 1  ///< 1: calls never wait.
+#define DOS64_SOCKET_TIMEOUT     2  ///< Milliseconds a call waits at most, 0 for as long as it takes (the default).
+#define DOS64_SOCKET_BROADCAST   3  ///< 1: a datagram socket may send to broadcast addresses.
+
+/// Events of dos64_net_poll.
+#define DOS64_POLL_READ   0x01  ///< Data, a connection to accept, or the end of the stream.
+#define DOS64_POLL_WRITE  0x02  ///< Room to send.
+#define DOS64_POLL_ERROR  0x04  ///< The connection failed: always reported.
+#define DOS64_POLL_HANGUP 0x08  ///< The peer sent no more: always reported.
+
 /// The results of DOS64_SYS_NET_ECHO.
 #define DOS64_ECHO_REPLY         0
 #define DOS64_ECHO_TIMEOUT       1
@@ -1103,6 +1152,14 @@ extern "C"
 #define DOS64_E_BAD_POINTER         0x101  ///< An argument points to memory the program cannot use.
 #define DOS64_E_NOT_A_PROGRAM       0x102  ///< EXEC: a 16-bit or DPMI program, without \DOS64\VDM\VDM.EXE.
 #define DOS64_E_DLL_INIT_FAILED     0x103  ///< EXEC: a DLL's entry point refused to start, or ended the program.
+#define DOS64_E_WOULD_BLOCK         0x110  ///< A socket that does not wait has nothing to do now.
+#define DOS64_E_CONNECTION_REFUSED  0x111
+#define DOS64_E_CONNECTION_RESET    0x112
+#define DOS64_E_TIMED_OUT           0x113
+#define DOS64_E_NOT_CONNECTED       0x114
+#define DOS64_E_ADDRESS_IN_USE      0x115
+#define DOS64_E_HOST_UNREACHABLE    0x116  ///< No interface is configured to reach the address.
+#define DOS64_E_INTERRUPTED         0x117  ///< Ctrl-C or Ctrl-Break stopped a wait.
 
     // Structures.
 
@@ -1504,6 +1561,33 @@ extern "C"
         uint64_t rx_packets, rx_bytes, rx_dropped;
         uint64_t tx_packets, tx_bytes, tx_errors;
     } dos64_net_interface;
+
+    /** An address and port, as sockets give them. */
+    typedef struct
+    {
+        uint32_t address;
+        uint16_t port;
+        uint16_t reserved;
+    } dos64_net_peer;
+
+    /** A socket for DOS64_SYS_NET_POLL. */
+    typedef struct
+    {
+        int32_t  socket;
+        uint16_t events;   ///< In: DOS64_POLL_READ and DOS64_POLL_WRITE.
+        uint16_t revents;  ///< Out: those that hold, and DOS64_POLL_ERROR and DOS64_POLL_HANGUP.
+    } dos64_net_poll;
+
+    /** A socket, as DOS64_SYS_NET_SOCKET_INFO describes it. */
+    typedef struct
+    {
+        uint32_t       size;   ///< Of this structure, set by the caller.
+        uint8_t        type;   ///< DOS64_SOCKET_STREAM or DOS64_SOCKET_DATAGRAM.
+        uint8_t        state;  ///< A stream's TCP state, RFC 793's in order from 0 for CLOSED.
+        uint16_t       reserved;
+        dos64_net_peer local, remote;
+        uint32_t       readable, writable;  ///< Bytes that wait to be read, and room to send.
+    } dos64_net_socket_info;
 
     /** What DOS64_SYS_NET_ECHO sends, and what it found. */
     typedef struct

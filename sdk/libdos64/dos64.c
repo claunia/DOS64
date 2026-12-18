@@ -544,3 +544,44 @@ int64_t dos64_net_ping(dos64_net_echo *echo)
 
 int64_t dos64_net_resolve(const char *name, uint32_t *addresses, size_t count)
 { return dos64_syscall(DOS64_SYS_NET_RESOLVE, (uint64_t)name, (uint64_t)addresses, count, 0, 0, 0); }
+
+int64_t dos64_socket(int type) { return dos64_syscall(DOS64_SYS_NET_SOCKET, (uint64_t)type, 0, 0, 0, 0, 0); }
+
+int64_t dos64_connect(int64_t socket, uint32_t address, uint16_t port)
+{ return dos64_syscall(DOS64_SYS_NET_CONNECT, (uint64_t)socket, address, port, 0, 0, 0); }
+
+int64_t dos64_bind(int64_t socket, uint16_t port)
+{ return dos64_syscall(DOS64_SYS_NET_BIND, (uint64_t)socket, port, 0, 0, 0, 0); }
+
+int64_t dos64_listen(int64_t socket, unsigned backlog)
+{ return dos64_syscall(DOS64_SYS_NET_LISTEN, (uint64_t)socket, backlog, 0, 0, 0, 0); }
+
+int64_t dos64_accept(int64_t socket, dos64_net_peer *peer)
+{ return dos64_syscall(DOS64_SYS_NET_ACCEPT, (uint64_t)socket, (uint64_t)peer, 0, 0, 0, 0); }
+
+int64_t dos64_send(int64_t socket, const void *buffer, size_t length)
+{ return dos64_syscall(DOS64_SYS_NET_SEND, (uint64_t)socket, (uint64_t)buffer, length, 0, 0, 0); }
+
+int64_t dos64_receive(int64_t socket, void *buffer, size_t length)
+{ return dos64_syscall(DOS64_SYS_NET_RECEIVE, (uint64_t)socket, (uint64_t)buffer, length, 0, 0, 0); }
+
+int64_t dos64_send_to(int64_t socket, const void *buffer, size_t length, uint32_t address, uint16_t port)
+{ return dos64_syscall(DOS64_SYS_NET_SEND_TO, (uint64_t)socket, (uint64_t)buffer, length, address, port, 0); }
+
+int64_t dos64_receive_from(int64_t socket, void *buffer, size_t length, dos64_net_peer *from)
+{ return dos64_syscall(DOS64_SYS_NET_RECEIVE_FROM, (uint64_t)socket, (uint64_t)buffer, length, (uint64_t)from, 0, 0); }
+
+int64_t dos64_shutdown(int64_t socket)
+{ return dos64_syscall(DOS64_SYS_NET_SHUTDOWN, (uint64_t)socket, 0, 0, 0, 0, 0); }
+
+int64_t dos64_close_socket(int64_t socket)
+{ return dos64_syscall(DOS64_SYS_NET_CLOSE, (uint64_t)socket, 0, 0, 0, 0, 0); }
+
+int64_t dos64_set_socket_option(int64_t socket, int option, uint32_t value)
+{ return dos64_syscall(DOS64_SYS_NET_SET_OPTION, (uint64_t)socket, (uint64_t)option, value, 0, 0, 0); }
+
+int64_t dos64_poll(dos64_net_poll *sockets, size_t count, uint32_t milliseconds)
+{ return dos64_syscall(DOS64_SYS_NET_POLL, (uint64_t)sockets, count, milliseconds, 0, 0, 0); }
+
+int64_t dos64_socket_info(int64_t socket, dos64_net_socket_info *info)
+{ return dos64_syscall(DOS64_SYS_NET_SOCKET_INFO, (uint64_t)socket, (uint64_t)info, 0, 0, 0, 0); }

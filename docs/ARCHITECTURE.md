@@ -2362,3 +2362,18 @@ Programs reach the network through group 0x0C from function 0x40, after the mous
   DHCP lease's. One lookup runs at a time and the program waits for it; answers are cached for their TTL.
 
 Sockets come next in the group. Addresses are 32-bit numbers in host order in the syscalls.
+
+### D130: Sockets are DOS64 system calls of their own, not BSD's
+
+2026-12-18. Programs reach TCP and UDP through sockets that are system calls of group 0x0C, from 0x50, with libdos64's
+`dos64_socket()`, `dos64_connect()`, `dos64_send()`, `dos64_receive()` and the rest. The SDK stays ISO C and DOS64's
+API, so there is no `<sys/socket.h>`; a port that needs BSD sockets writes its few calls on these.
+
+A socket belongs to the program that made it, and the kernel closes it when the program ends. A call waits in the
+kernel, which runs the stack and the drivers meanwhile, until it can be done. A socket can be set not to wait
+(`DOS64_E_WOULD_BLOCK`), or to wait at most a time (`DOS64_E_TIMED_OUT`); Ctrl-C stops any wait
+(`DOS64_E_INTERRUPTED`). A stream's send waits until all the program's bytes are queued; a receive gives what has
+come, and 0 at the end of the stream. A UDP socket keeps 16 KiB of datagrams until they are read, and a connected one
+takes only its peer's. `DOS64_SYS_NET_POLL` waits for any of several sockets, and a connect that does not wait says
+it is done by making its socket writable. The new error codes (refused, reset, timed out, not connected, address in
+use, host unreachable, interrupted) map to the C library's errno values through `dos64_to_errno()`.

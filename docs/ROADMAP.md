@@ -578,7 +578,7 @@ sample that links into a working program.
 - [x] ICMP and `PING`
 - [x] UDP; DHCP client; DNS resolver
 - [x] TCP
-- [ ] Socket syscalls (group `0x0C`) and the SDK headers
+- [x] Socket syscalls (group `0x0C`) and the SDK headers (D130)
 - [ ] `IPCONFIG`
 - [ ] Packet driver interface inside the VDM
 - [ ] SMB2 and SMB3 client: negotiate, session setup with NTLMv2, tree connect
