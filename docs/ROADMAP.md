@@ -701,7 +701,7 @@ Wanted someday, not scheduled in any milestone.
 - [ ] ext4, read-only, as `EXT4.IFS`
 - [ ] btrfs, read-only, as `BTRFS.IFS`
 - [ ] A disk I/O speed benchmark in `tests/`: sequential and random reads and writes through the file system and
-      the block layer, with the throughput of each
+      the block layer, showing the throughput of each on the console
 - [ ] Claunia's Rapid BASIC, `RBASIC.EXE`: a clone of QBASIC with all its features, its IDE, debugger and language,
       that also compiles programs to executables. `QBASIC.COM` only runs `RBASIC.EXE`, as the user asked, so that
       `QBASIC` starts it. This revisits D017 and the exclusion of QBASIC in M17
