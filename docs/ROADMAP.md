@@ -700,6 +700,7 @@ sample that links into a working program.
 - [x] AC97 driver: playing and recording from line in (D165)
 - [ ] VDM audio backend: Sound Blaster, OPL, GUS and PC speaker playing through DOS64
 - [x] PC speaker for `BEEP` and the console's bell (D167)
+- [x] Default output and input devices, and a system volume over every device (D169)
 - [ ] Audio control program, a text-mode program with tabs and sliders: a mixer with each card's volumes, the output
       and input device when there is more than one card, the master volume, a test that plays a tone on each output
       and records from each input, and the settings of the VDM's emulated sound cards (Sound Blaster, OPL, GUS, MIDI)

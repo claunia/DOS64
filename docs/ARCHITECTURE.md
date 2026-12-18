@@ -3062,3 +3062,15 @@ BEEP's, keeps it playing between them; a newer beep replaces the tone and extend
 device are deferred work, as a beep may come from an interrupt handler or the console. On a machine with both a speaker
 and a sound card, a beep sounds on both, as the card's tone starts a period or two later. Tested in QEMU with an HDA
 card and no speaker, whose wav backend recorded BEEP's tones and pause and the bell.
+
+### D169: The kernel keeps a default output and input device, and a system volume over every device
+
+2026-12-18. With several sound cards (D166), a program that opens device -1 and a beep (D168) should go where the user
+chose, not to the first card. DOS64_SYS_AUDIO_GET_DEFAULT and SET_DEFAULT (0x0D4A, 0x0D4B; `dos64_audio_get_default()`
+and `dos64_audio_set_default()`) read and set the device that plays and the one that records; one without input cannot
+record. Until one is chosen, or when the one chosen goes, the first device that can do it is the default, as before. The
+system volume is GET_VOLUME's and SET_VOLUME's control MASTER of device DOS64_AUDIO_SYSTEM (0xFF), left and right from 0
+to 100, which the kernel's mixer applies to every device's samples, beeps included, before the card's own volumes; it is
+squared, as loudness grows faster than the samples' size, so 50 is a quarter. It starts at 100, which changes nothing.
+Tested in QEMU with an HDA and an AC'97 card: a stream opened on -1 played on the AC'97 card once it was the default
+output.

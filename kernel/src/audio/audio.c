@@ -73,10 +73,26 @@ typedef struct
 
 static device_slot devices[DEVICES];
 static stream      streams[STREAMS];
+static int         defaults[2]      = {-1, -1};  ///< The devices chosen to play and to record, or -1.
+static uint8_t     system_volume[2] = {100, 100};
+static uint32_t    system_gain[2]   = {VOLUME_FULL, VOLUME_FULL};  ///< The system volume squared, 0 to 256.
+
+/** The default device to play (or, with @p input, to record) on: the one chosen, else the first that can; -1. */
+static int default_of(bool input)
+{
+    int chosen = defaults[input];
+
+    if(chosen >= 0 && devices[chosen].device && (!input || devices[chosen].device->input)) return chosen;
+
+    for(int i = 0; i < DEVICES; i++)
+        if(devices[i].device && (!input || devices[i].device->input)) return i;
+
+    return -1;
+}
 
 #define TONE_LEVEL 6000  ///< A beep's square wave, about a fifth of full scale.
 
-/** The beep on the first device (D168): it holds the device playing, as a stream does, until released. */
+/** The beep on the default device (D168, D169): it holds the device playing, as a stream does, until released. */
 static struct
 {
     int               device;
@@ -133,6 +149,9 @@ DOS64_KERNEL_API void dos64k_audio_unregister(dos64_audio_device *device)
 
     if(tone.holding && tone.device == index) tone.holding = false;
 
+    for(int i = 0; i < 2; i++)
+        if(defaults[i] == index) defaults[i] = -1;
+
     if(devices[index].playing) device->stop(device);
 
     if(devices[index].recording && device->stop_input) device->stop_input(device);
@@ -177,6 +196,14 @@ DOS64_KERNEL_API void dos64k_audio_fill(dos64_audio_device *device, int16_t *out
 
             tone.frames -= n;
         }
+
+        // The system volume, over every device's.
+        if(system_gain[0] != VOLUME_FULL || system_gain[1] != VOLUME_FULL)
+            for(uint32_t f = 0; f < part; f++)
+            {
+                d->sums[2 * f]     = (int32_t)((int64_t)d->sums[2 * f] * system_gain[0] / VOLUME_FULL);
+                d->sums[2 * f + 1] = (int32_t)((int64_t)d->sums[2 * f + 1] * system_gain[1] / VOLUME_FULL);
+            }
 
         audio_clip(d->sums, out, part);
         out += 2 * part;
@@ -260,15 +287,15 @@ static int64_t sys_open(syscall_frame *frame)
 
     if(!p) return SYSCALL_ERROR(DOS64_E_ACCESS_DENIED);
 
-    // -1 is the first device there is.
-    if(index < 0)
-        for(index = 0; index < DEVICES && !devices[index].device; index++);
+    bool input = (format.flags & DOS64_AUDIO_INPUT) != 0;
 
-    if(index >= DEVICES || !devices[index].device) return SYSCALL_ERROR(DOS64_E_NO_AUDIO);
+    // -1 is the default device.
+    if(index < 0) index = default_of(input);
 
-    device_slot *d     = &devices[index];
-    bool         input = (format.flags & DOS64_AUDIO_INPUT) != 0;
-    audio_format f     = {format.rate, format.channels, format.bits};
+    if(index < 0 || index >= DEVICES || !devices[index].device) return SYSCALL_ERROR(DOS64_E_NO_AUDIO);
+
+    device_slot *d = &devices[index];
+    audio_format f = {format.rate, format.channels, format.bits};
 
     if(!audio_format_valid(&f)) return SYSCALL_ERROR(DOS64_E_INVALID_PARAMETER);
 
@@ -465,8 +492,14 @@ static device_slot *control_of(syscall_frame *frame)
     return &devices[index];
 }
 
+/** Whether the call names the system's volume. */
+static bool system_control(syscall_frame *frame)
+{ return SYSCALL_ARG0(frame) == DOS64_AUDIO_SYSTEM && SYSCALL_ARG1(frame) == DOS64_AUDIO_VOLUME_MASTER; }
+
 static int64_t sys_get_volume(syscall_frame *frame)
 {
+    if(system_control(frame)) return system_volume[0] | system_volume[1] << 8;
+
     device_slot *d = control_of(frame);
 
     if(!d) return SYSCALL_ERROR(DOS64_E_NO_AUDIO);
@@ -478,6 +511,21 @@ static int64_t sys_set_volume(syscall_frame *frame)
 {
     device_slot *d = control_of(frame);
     uint64_t     v = SYSCALL_ARG2(frame);
+
+    // The system's: squared, as loudness goes, over the devices' samples.
+    if(system_control(frame))
+    {
+        for(int side = 0; side < 2; side++)
+        {
+            uint32_t level = (uint32_t)(v >> (8 * side)) & 0xFF;
+
+            level               = level > 100 ? 100 : level;
+            system_volume[side] = (uint8_t)level;
+            system_gain[side]   = level * level * VOLUME_FULL / 10000;
+        }
+
+        return 0;
+    }
 
     if(!d) return SYSCALL_ERROR(DOS64_E_NO_AUDIO);
 
@@ -496,13 +544,11 @@ static int64_t sys_set_volume(syscall_frame *frame)
 void audio_beep(uint32_t hz, uint32_t milliseconds)
 {
     uint64_t flags = cpu_save_flags_and_disable();
-    int      index = 0;
-
-    while(index < DEVICES && !devices[index].device) index++;
+    int      index = default_of(false);
 
     if(tone.holding && tone.device != index) audio_beep_release();
 
-    if(index < DEVICES)
+    if(index >= 0)
     {
         device_slot *d = &devices[index];
 
@@ -548,6 +594,31 @@ void audio_beep_release(void)
     cpu_restore_flags(flags);
 }
 
+static int64_t sys_get_default(syscall_frame *frame)
+{
+    uint64_t which = SYSCALL_ARG0(frame);
+
+    if(which > DOS64_AUDIO_DEFAULT_INPUT) return SYSCALL_ERROR(DOS64_E_INVALID_PARAMETER);
+
+    int index = default_of(which == DOS64_AUDIO_DEFAULT_INPUT);
+
+    return index < 0 ? SYSCALL_ERROR(DOS64_E_NO_AUDIO) : index;
+}
+
+static int64_t sys_set_default(syscall_frame *frame)
+{
+    uint64_t which = SYSCALL_ARG0(frame), index = SYSCALL_ARG1(frame);
+
+    if(which > DOS64_AUDIO_DEFAULT_INPUT) return SYSCALL_ERROR(DOS64_E_INVALID_PARAMETER);
+
+    if(index >= DEVICES || !devices[index].device ||
+       (which == DOS64_AUDIO_DEFAULT_INPUT && !devices[index].device->input))
+        return SYSCALL_ERROR(DOS64_E_NO_AUDIO);
+
+    defaults[which] = (int)index;
+    return 0;
+}
+
 void audio_process_ended(uint64_t owner)
 {
     for(int i = 0; i < STREAMS; i++)
@@ -565,4 +636,6 @@ void audio_syscalls_init(void)
     syscall_register(DOS64_SYS_AUDIO_SET_OPTION, sys_set_option);
     syscall_register(DOS64_SYS_AUDIO_GET_VOLUME, sys_get_volume);
     syscall_register(DOS64_SYS_AUDIO_SET_VOLUME, sys_set_volume);
+    syscall_register(DOS64_SYS_AUDIO_GET_DEFAULT, sys_get_default);
+    syscall_register(DOS64_SYS_AUDIO_SET_DEFAULT, sys_set_default);
 }

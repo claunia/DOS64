@@ -614,8 +614,18 @@ extern "C"
 #define DOS64_SYS_AUDIO_GET_VOLUME  0x0D47
 /** (device, DOS64_AUDIO_VOLUME_*, left | right << 8): sets it. */
 #define DOS64_SYS_AUDIO_SET_VOLUME  0x0D48
-/** (hz, milliseconds): sounds the PC speaker that long, without waiting; 0 Hz or 0 ms silences it. */
+/** (hz, milliseconds): sounds the PC speaker and the default device that long, without waiting; 0 Hz silences. */
 #define DOS64_SYS_AUDIO_BEEP        0x0D49
+/** (DOS64_AUDIO_DEFAULT_*): the device a stream opens on with -1, and beeps play on; DOS64_E_NO_AUDIO without one. */
+#define DOS64_SYS_AUDIO_GET_DEFAULT 0x0D4A
+/** (DOS64_AUDIO_DEFAULT_*, device): makes the device the default; one without input cannot be the input's. */
+#define DOS64_SYS_AUDIO_SET_DEFAULT 0x0D4B
+
+#define DOS64_AUDIO_DEFAULT_OUTPUT 0  ///< The device that plays.
+#define DOS64_AUDIO_DEFAULT_INPUT  1  ///< The device that records.
+
+/** GET_VOLUME's and SET_VOLUME's device for the system's volume, over every device's (DOS64_AUDIO_VOLUME_MASTER). */
+#define DOS64_AUDIO_SYSTEM 0xFF
 
 #define DOS64_AUDIO_INPUT 0x01  ///< dos64_audio_format flags: a stream that records.
 
