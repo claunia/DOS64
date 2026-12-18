@@ -37,7 +37,8 @@ extern "C"
 /// The driver ABI version, which grows when this interface does.
 /// 3: PCI, DMA, interrupts, deferred work and network interfaces (D128). 4: promiscuous network cards (D132).
 /// 5: reading files, such as a card's firmware, ISA interrupts, and lines on the console (D134, D135).
-#define DOS64_DRIVER_ABI 5
+/// 6: USB devices (D138).
+#define DOS64_DRIVER_ABI 6
 
     /** What DriverEntry is told. */
     typedef struct
@@ -273,6 +274,66 @@ extern "C"
 
     /** Tells that the card has room to send again, after transmit gave -DOS64_E_NOT_READY. */
     DOS64_KERNEL_API void dos64k_net_transmit_ready(dos64_net_device *device);
+
+    /// USB devices (ABI 6, D138): a driver registers, and is offered every interface the kernel's own drivers did not
+    /// take, those there already and each one plugged in later; it may take several of one device.
+
+    /** A USB device, the kernel's. */
+    typedef struct dos64_usb_device dos64_usb_device;
+
+    typedef struct
+    {
+        uint8_t  address;  ///< Its number, and 0x80 for IN.
+        uint8_t  type;     ///< 0 control, 1 isochronous, 2 bulk, 3 interrupt.
+        uint16_t max_packet;
+        uint8_t  interval;
+    } dos64_usb_endpoint;
+
+    /** An interface offered to a driver, alternate setting 0. */
+    typedef struct
+    {
+        const char        *name;  ///< The device's, as the log names it: "xhci0:3".
+        uint16_t           vendor, product;
+        uint8_t            number, interface_class, subclass, protocol;
+        uint8_t            endpoint_count;
+        dos64_usb_endpoint endpoints[8];
+        const uint8_t     *config;  ///< The whole configuration descriptor, the one the device is set to.
+        uint16_t           config_length;
+    } dos64_usb_interface;
+
+    typedef struct
+    {
+        const char *name;
+        void       *context;
+
+        /** Offered an interface no driver has: true takes it. Synchronous transfers may be made here. */
+        bool (*probe)(void *context, dos64_usb_device *device, const dos64_usb_interface *interface);
+
+        /** A device of which the driver took an interface went away; it is gone once this returns. */
+        void (*disconnect)(void *context, dos64_usb_device *device);
+    } dos64_usb_driver;
+
+    /** What a listened endpoint gave, in the interrupt: the data is the kernel's until the callback returns. */
+    typedef void (*dos64_usb_callback)(void *context, const uint8_t *data, uint32_t length);
+
+    /** Registers a driver, which the kernel keeps a pointer to; 0, or a negated DOS64_E_* code. */
+    DOS64_KERNEL_API int  dos64k_usb_register(const dos64_usb_driver *driver);
+    DOS64_KERNEL_API void dos64k_usb_unregister(const dos64_usb_driver *driver);
+
+    /** A control transfer on endpoint 0: the bytes moved, or a negative number. */
+    DOS64_KERNEL_API int dos64k_usb_control(dos64_usb_device *device, uint8_t request_type, uint8_t request,
+                                            uint16_t value, uint16_t index, void *data, uint16_t length);
+
+    /** Sets an endpoint of an interface the driver took up for transfers. */
+    DOS64_KERNEL_API bool dos64k_usb_configure_endpoint(dos64_usb_device *device, const dos64_usb_endpoint *endpoint);
+
+    /** A bulk or interrupt transfer, waited for: the bytes moved, or a negative number. */
+    DOS64_KERNEL_API int dos64k_usb_transfer(dos64_usb_device *device, uint8_t endpoint, void *data, uint32_t length,
+                                             uint32_t timeout);
+
+    /** Keeps an IN endpoint transferring @p length bytes at a time (at most 4096), each one given to @p callback. */
+    DOS64_KERNEL_API bool dos64k_usb_listen(dos64_usb_device *device, uint8_t endpoint, uint16_t length,
+                                            dos64_usb_callback callback, void *context);
 
     /**
      * The driver's entry point: 0 to stay loaded, or a negated DOS64_E_* code to be unloaded, which the driver must

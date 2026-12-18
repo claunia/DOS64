@@ -192,4 +192,10 @@ bool usb_hub_probe(usb_device *device, const usb_interface *interface);
 bool usb_hid_probe(usb_device *device, const usb_interface *interface);
 bool usb_storage_probe(usb_device *device, const usb_interface *interface);
 
+/** Offers interface @p index of @p device to the loadable drivers, or keeps it for one that comes later (D138). */
+bool usb_loadable_probe(usb_device *device, unsigned index, const usb_interface *interface);
+
+/** Forgets the interfaces of a device that went away that no driver took. */
+void usb_loadable_forget(usb_device *device);
+
 #endif  // DOS64_DRIVERS_USB_CORE_H
