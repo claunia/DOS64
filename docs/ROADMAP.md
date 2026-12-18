@@ -644,9 +644,14 @@ sample that links into a working program.
 - [x] `NET` command: USE, LOGON, LOGOFF, TIME, START, STOP, CONFIG, HELP
 - [x] `NET VIEW` and `NET PASSWORD`, through DCE/RPC over SMB2 named pipes: SRVSVC's share listing, and SAMR's
       password change
-- [ ] mbedTLS in the SDK and the kernel's reach: the library (Apache-2.0) as a third-party submodule, built for DOS64
-      with its entropy from the CPU's RDRAND and RDSEED and the clock, and a small TLS client interface over DOS64's
-      sockets for programs; M18's iPhone pairing uses it too
+- [ ] mbedTLS in the SDK: the library (Apache-2.0) as a third-party submodule, built for DOS64 programs with its
+      entropy from the CPU's RDSEED and RDRAND, and a small TLS client interface over DOS64's sockets for programs;
+      and a build without SIMD that loadable drivers can link, for the SMB driver's signing; M18's iPhone pairing
+      uses it too
+- [ ] The SMB client as a loadable driver outside the kernel (`SMB.SYS`), as the NIC drivers are (D128): lib/smb and
+      the redirector move out of the kernel, which offers loadable drivers what a network redirector needs (drive
+      letters it serves, the file operations through it, sockets in the kernel); `NET` loads it, or `DEVICE=`, and
+      without it the kernel carries no SMB code
 - [ ] SMB signing, on mbedTLS's SHA-256 and AES: SMB1's MD5 signatures with their sequence numbers, SMB 2.0.2 and
       2.1's HMAC-SHA256, and SMB 3.0 and 3.0.2's AES-128-CMAC with the SP800-108 signing key, from the NTLM session
       key; requests signed when the server requires it, responses checked, and servers that require signing (Windows
