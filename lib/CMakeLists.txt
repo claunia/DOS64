@@ -30,7 +30,6 @@ add_subdirectory(usb)
 add_subdirectory(mouse)
 add_subdirectory(nls)
 add_subdirectory(part)
-add_subdirectory(uart)
 
 # These libraries use the C library, which programs built with the SDK have: the programs compile their sources, and
 # the host builds them for the tests.

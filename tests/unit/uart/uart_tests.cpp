@@ -23,7 +23,7 @@
 
 #include <gtest/gtest.h>
 
-#include "uart/uart.h"
+#include "dev/uart.h"
 
 TEST(UartRing, KeepsOrderAndWrapsAround)
 {

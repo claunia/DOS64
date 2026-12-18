@@ -30,7 +30,7 @@
 
 #include <base/string.h>
 
-#include <uart/uart.h>
+#include "dev/uart.h"
 
 #include "acpi/acpi.h"
 #include "arch/cpu.h"

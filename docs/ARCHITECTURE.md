@@ -1393,14 +1393,14 @@ inside the command and reuse the queue and the bounce buffer.
 
 ### D068: Serial ports are interrupt driven and buffered, and COM1 keeps the kernel log
 
-2026-12-16. The 16550 driver (`kernel/src/dev/serial.c`, with its rings and flow control in `lib/uart`) finds COM1 to
-COM4 at start-up at 3F8h, 2F8h, 3E8h and 2E8h, as the BIOS data area that listed them is not there under UEFI; ACPI's
-`PNP0501` devices give a standard port another IRQ, and ports at other addresses the numbers left (their `_UID` when
-it is free), then PCI UARTs with I/O registers (class 07h, subclass 00h) take what remains. COM1 is 3F8h's alone, where
-the log writes. Ports interrupt on IRQ 4 and IRQ 3, or the IRQ ACPI gives, through the I/O APIC; COM1 and COM3, and
-COM2 and COM4, share an edge-triggered line, so the handler serves every port on its IRQ until none has an interrupt
-pending, and the timer tick looks at them every 16 ms in case an edge was lost all the same. PCI UARTs are polled every
-millisecond, which their 16-byte FIFO bridges at 115200 baud, as their INTx line is not routed.
+2026-12-16. The 16550 driver (`kernel/src/dev/serial.c`, with its rings and flow control in `kernel/src/dev/uart.c`)
+finds COM1 to COM4 at start-up at 3F8h, 2F8h, 3E8h and 2E8h, as the BIOS data area that listed them is not there under
+UEFI; ACPI's `PNP0501` devices give a standard port another IRQ, and ports at other addresses the numbers left (their
+`_UID` when it is free), then PCI UARTs with I/O registers (class 07h, subclass 00h) take what remains. COM1 is 3F8h's
+alone, where the log writes. Ports interrupt on IRQ 4 and IRQ 3, or the IRQ ACPI gives, through the I/O APIC; COM1 and
+COM3, and COM2 and COM4, share an edge-triggered line, so the handler serves every port on its IRQ until none has an
+interrupt pending, and the timer tick looks at them every 16 ms in case an edge was lost all the same. PCI UARTs are
+polled every millisecond, which their 16-byte FIFO bridges at 115200 baud, as their INTx line is not routed.
 
 Each port has a 4 KiB receive ring and a 2 KiB transmit ring. MODE COMn sets, besides speed, framing and `RETRY=`,
 Windows NT's `TO=`, `XON=`, `OCTS=`, `ODSR=`, `IDSR=`, `DTR=` and `RTS=` (`RTS=TG` is not supported), kept in

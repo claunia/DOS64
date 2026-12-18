@@ -21,7 +21,7 @@
  * @brief The serial port driver's portable parts: ring buffers, line settings and flow control.
  */
 
-#include "uart/uart.h"
+#include "dev/uart.h"
 
 void uart_ring_init(uart_ring *ring, uint8_t *storage, uint32_t size)
 {

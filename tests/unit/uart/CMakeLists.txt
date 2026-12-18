@@ -17,6 +17,9 @@
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
 #
-# Unit tests for lib/uart.
+# Unit tests for the serial ports' buffers and line settings (kernel/src/dev/uart.c), built for the host.
 
-dos64_add_unit_test(uart_tests SOURCES uart_tests.cpp LIBRARIES dos64_uart)
+set(kernel "${PROJECT_SOURCE_DIR}/kernel/src")
+
+dos64_add_unit_test(uart_tests SOURCES uart_tests.cpp "${kernel}/dev/uart.c")
+target_include_directories(uart_tests PRIVATE "${kernel}")
