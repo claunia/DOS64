@@ -241,6 +241,12 @@ extern "C"
     int64_t        dos64_assign(int drive, int to);
     /** The drive a drive (1 for A:) is assigned to, 1 for A:, or 0. */
     int64_t        dos64_assigned(int drive);
+    /** Joins a drive (1 for A:) to the empty directory @p path of another drive, as JOIN does. */
+    int64_t        dos64_join(int drive, const char *path);
+    /** Ends a drive's join (1 for A:). */
+    int64_t        dos64_unjoin(int drive);
+    /** The directory a joined drive (1 for A:) is, as "C:\\MNT". */
+    int64_t        dos64_join_path(int drive, char *buffer, size_t size);
     /** Reads a UEFI variable; returns its size. */
     int64_t dos64_uefi_get_variable(const char *name, const dos64_guid *vendor, uint32_t *attributes, void *buffer,
                                     size_t size);
