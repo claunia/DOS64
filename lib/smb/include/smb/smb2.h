@@ -156,10 +156,15 @@ extern "C"
         uint64_t             server_time;  ///< The server's clock at NEGOTIATE, as FILETIME.
         bool                 guest;
         bool                 connected;
-        bool                 signing_required;  ///< The server signs and wants signed messages.
-        bool                 signing;           ///< Requests are signed, and signed answers checked.
-        uint8_t              ntlm_key[16];      ///< NTLM's session key, which SMB2 signs with and SMB 3 derives from.
-        uint8_t              signing_key[16];   ///< SMB 3's AES-CMAC key.
+        bool                 signing_required;    ///< The server signs and wants signed messages.
+        bool                 signing;             ///< Requests are signed, and signed answers checked.
+        uint8_t              ntlm_key[16];        ///< NTLM's session key, which SMB2 signs with and SMB 3 derives from.
+        uint8_t              signing_key[16];     ///< SMB 3's AES-CMAC key.
+        bool                 encrypting;          ///< SMB 3's messages go encrypted, in transform headers.
+        bool                 has_keys;            ///< The session has encryption keys: not a guest's.
+        uint8_t              encryption_key[16];  ///< SMB 3's AES-CCM keys: for what the client sends,
+        uint8_t              decryption_key[16];  ///< and for what it receives.
+        uint64_t             nonce;               ///< The next encrypted message's nonce.
         uint8_t              client_guid[16];
         bool                 smb1;          ///< The server speaks SMB1 only: NT LM 0.12.
         uint16_t             uid, mid;      ///< SMB1's user and next multiplex ids.

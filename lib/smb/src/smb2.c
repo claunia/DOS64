@@ -22,8 +22,10 @@
  *
  * Written from Microsoft's MS-SMB2. Dialects 2.0.2, 2.1, 3.0 and 3.0.2 are offered. Messages are signed when the server
  * requires it, once the session is set up: with HMAC-SHA256 under NTLM's session key in 2.0.2 and 2.1, and with
- * AES-128-CMAC under the key SP800-108 derives from it in 3.0 and 3.0.2; signed answers are checked. Nothing is
- * encrypted. One request is outstanding at a time, with one credit:
+ * AES-128-CMAC under the key SP800-108 derives from it in 3.0 and 3.0.2; signed answers are checked. In 3.0 and 3.0.2,
+ * a session or share the server wants encrypted has every message after it wrapped in a transform header and
+ * encrypted with AES-128-CCM, under keys derived from the session key as the signing key is; encrypted messages are
+ * not also signed. One request is outstanding at a time, with one credit:
  * READ and WRITE move SMB_MAX_IO bytes at most. Interim STATUS_PENDING responses are waited past.
  *
  * The first message is SMB1's NEGOTIATE, offering SMB2's wildcard and SMB1's NT LM 0.12: a server that speaks SMB2
@@ -60,6 +62,12 @@
 #define FLAG_ASYNC    0x00000002u
 #define FLAG_SIGNED   0x00000008u
 #define SIGNATURE     48  ///< Where the signature is, in the header.
+#define TRANSFORM     52  ///< A transform header's size: what an encrypted message adds.
+
+#define CAP_ENCRYPTION       0x00000040u
+#define SESSION_ENCRYPT_DATA 0x0004
+#define SHARE_ENCRYPT_DATA   0x00008000u
+#define TRANSFORM_ENCRYPTED  0x0001  ///< The transform header's flags: encrypted, with AES-128-CCM in 3.0.x.
 
 #define INFO_FILE       1
 #define INFO_FILESYSTEM 2
@@ -147,6 +155,49 @@ static void signature_of(const smb_client *c, uint8_t *h, size_t length, uint8_t
  * Sends the request of @p body bytes and waits for its response, in c->buffer from its SMB2 header: the status. The
  * response's body is at c->buffer + BODY, c->length - HEADER bytes.
  */
+/**
+ * Wraps the message of @p length bytes at c->buffer + NETBIOS in a transform header and encrypts it, under the key for
+ * what the client sends: the wrapped message's length.
+ */
+static size_t encrypt(smb_client *c, size_t length)
+{
+    uint8_t *t = c->buffer + NETBIOS;
+
+    base_memmove(t + TRANSFORM, t, length);
+    base_memset(t, 0, TRANSFORM);
+    t[0] = 0xFD;
+    t[1] = 'S';
+    t[2] = 'M';
+    t[3] = 'B';
+
+    // Each message's nonce is new: a counter, in the 11 bytes AES-CCM uses.
+    put64(t + 20, ++c->nonce);
+    put32(t + 36, (uint32_t)length);
+    put16(t + 42, TRANSFORM_ENCRYPTED);
+    put64(t + 44, c->session_id);
+
+    // The header from the nonce on is authenticated with the message.
+    smb_aes_ccm_encrypt(c->encryption_key, t + 20, t + 20, 32, t + TRANSFORM, length, t + 4);
+    return TRANSFORM + length;
+}
+
+/** Unwraps the transform message of @p size bytes at c->buffer + NETBIOS in place: the message's size, or 0. */
+static size_t decrypt(smb_client *c, size_t size)
+{
+    uint8_t *t = c->buffer + NETBIOS;
+
+    if(!c->has_keys || size < TRANSFORM + HEADER) return 0;
+
+    size_t length = get32(t + 36);
+
+    if(length != size - TRANSFORM || get64(t + 44) != c->session_id ||
+       !smb_aes_ccm_decrypt(c->decryption_key, t + 20, t + 20, 32, t + TRANSFORM, length, t + 4))
+        return 0;
+
+    base_memmove(t, t + TRANSFORM, length);
+    return length;
+}
+
 static smb_status transact(smb_client *c, size_t body)
 {
     const smb_transport *t      = c->transport;
@@ -163,11 +214,19 @@ static smb_status transact(smb_client *c, size_t body)
     // Signed once the session is set up: every request but those that set it up.
     uint8_t *request = c->buffer + NETBIOS;
 
-    if(c->signing && get16(request + 12) != NEGOTIATE && get16(request + 12) != SESSION_SETUP)
+    bool setup = get16(request + 12) == NEGOTIATE || get16(request + 12) == SESSION_SETUP;
+
+    if(c->encrypting && !setup)
+        length = encrypt(c, length);
+    else if(c->signing && !setup)
     {
         put32(request + 16, get32(request + 16) | FLAG_SIGNED);
         signature_of(c, request, length, request + SIGNATURE);
     }
+
+    c->buffer[1] = (uint8_t)(length >> 16);
+    c->buffer[2] = (uint8_t)(length >> 8);
+    c->buffer[3] = (uint8_t)length;
 
     if(!t->send(t->context, c->buffer, NETBIOS + length)) return failed(c);
 
@@ -183,7 +242,11 @@ static smb_status transact(smb_client *c, size_t body)
 
         if(!t->receive(t->context, c->buffer + NETBIOS, size)) return failed(c);
 
-        const uint8_t *h = c->buffer + NETBIOS;
+        const uint8_t *h         = c->buffer + NETBIOS;
+        bool           encrypted = h[0] == 0xFD && h[1] == 'S' && h[2] == 'M' && h[3] == 'B';
+
+        // An encrypted answer, which only this session's keys open.
+        if(encrypted && (size = decrypt(c, size)) < HEADER) return failed(c);
 
         if(h[0] != 0xFE || h[1] != 'S' || h[2] != 'M' || h[3] != 'B' || !(get32(h + 16) & FLAG_RESPONSE))
             return failed(c);
@@ -197,7 +260,7 @@ static smb_status transact(smb_client *c, size_t body)
         if(status == SMB_STATUS_PENDING && get32(h + 16) & FLAG_ASYNC) continue;
 
         // A signed answer whose signature is not this session's is not the server's.
-        if(c->signing && get32(h + 16) & FLAG_SIGNED)
+        if(c->signing && !encrypted && get32(h + 16) & FLAG_SIGNED)
         {
             uint8_t expected[16];
 
@@ -260,6 +323,7 @@ smb_status smb_negotiate(smb_client *c, const smb_transport *transport)
     put16(b, 36);
     put16(b + 2, sizeof(dialects) / 2);
     put16(b + 4, 1);  // Signing enabled, not required.
+    put32(b + 8, CAP_ENCRYPTION);
     base_memcpy(b + 12, c->client_guid, 16);
 
     for(size_t i = 0; i < sizeof(dialects) / 2; i++) put16(b + 36 + 2 * i, dialects[i]);
@@ -348,21 +412,33 @@ smb_status smb_connect(smb_client *c, const smb_transport *transport, const char
 
     r = body_of(c);
 
-    // Data the server wants encrypted cannot be read here.
-    if(get16(r + 2) & 4) return SMB_STATUS_NOT_SUPPORTED;
-
     c->guest = get16(r + 2) & 3;
 
-    // A guest's or an anonymous session has no key to sign with, and servers do not sign it: it goes unsigned, and the
-    // server says whether it takes that.
-    if(c->signing_required && !c->guest)
+    // SMB 3's keys, from NTLM's session key: a guest's or an anonymous session has none.
+    if(!c->guest)
     {
         base_memcpy(c->ntlm_key, saved.session_key, 16);
 
-        if(c->dialect >= 0x0300) smb_kdf(c->ntlm_key, "SMB2AESCMAC", 12, "SmbSign", 8, c->signing_key);
-
-        c->signing = true;
+        if(c->dialect >= 0x0300)
+        {
+            smb_kdf(c->ntlm_key, "SMB2AESCMAC", 12, "SmbSign", 8, c->signing_key);
+            smb_kdf(c->ntlm_key, "SMB2AESCCM", 11, "ServerIn ", 10, c->encryption_key);
+            smb_kdf(c->ntlm_key, "SMB2AESCCM", 11, "ServerOut", 10, c->decryption_key);
+            c->has_keys = true;
+        }
     }
+
+    // A session the server wants encrypted is, from now on; a guest's cannot be.
+    if(get16(r + 2) & SESSION_ENCRYPT_DATA)
+    {
+        if(!c->has_keys) return SMB_STATUS_NOT_SUPPORTED;
+
+        c->encrypting = true;
+    }
+
+    // A guest's or an anonymous session has no key to sign with, and servers do not sign it: it goes unsigned, and the
+    // server says whether it takes that.
+    if(c->signing_required && !c->guest) c->signing = true;
 
     return SMB_STATUS_SUCCESS;
 }
@@ -409,6 +485,19 @@ static smb_status tree_connect(smb_client *c, const char *unc, uint8_t wanted, u
     if(body_of(c)[2] != wanted) return SMB_STATUS_BAD_NETWORK_NAME;
 
     *tree = get32(c->buffer + NETBIOS + 36);
+
+    // A share the server wants encrypted has the session's messages encrypted from now on, which SMB 3 allows.
+    if(get32(body_of(c) + 4) & SHARE_ENCRYPT_DATA)
+    {
+        if(!c->has_keys)
+        {
+            smb_tree_disconnect(c, *tree);
+            return SMB_STATUS_NOT_SUPPORTED;
+        }
+
+        c->encrypting = true;
+    }
+
     return SMB_STATUS_SUCCESS;
 }
 

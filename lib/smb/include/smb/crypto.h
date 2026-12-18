@@ -20,12 +20,13 @@
  * @file crypto.h
  * @brief The hashes SMB's NTLM authentication needs: MD4 (RFC 1320), MD5 (RFC 1321) and HMAC-MD5 (RFC 2104), the
  * ciphers of SAMR's password change: RC4 and DES (FIPS 46-3), and what signing needs, through mbedTLS: HMAC-SHA256,
- * AES-128-CMAC (RFC 4493) and SP800-108's key derivation.
+ * AES-128-CMAC (RFC 4493), AES-128-CCM and SP800-108's key derivation.
  */
 
 #ifndef DOS64_SMB_CRYPTO_H
 #define DOS64_SMB_CRYPTO_H
 
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -77,6 +78,17 @@ extern "C"
 
     /** AES-128-CMAC (RFC 4493) of @p length bytes at @p data under @p key. */
     void smb_aes_cmac(const uint8_t key[16], const void *data, size_t length, uint8_t mac[16]);
+
+    /**
+     * AES-128-CCM (NIST SP800-38C) as SMB 3 encrypts: @p length bytes at @p data encrypted in place under @p key with
+     * the 11-byte @p nonce and @p aad authenticated with them, and the 16-byte tag in @p tag.
+     */
+    void smb_aes_ccm_encrypt(const uint8_t key[16], const uint8_t nonce[11], const void *aad, size_t aad_length,
+                             void *data, size_t length, uint8_t tag[16]);
+
+    /** Decrypts in place what smb_aes_ccm_encrypt() made: false when @p tag does not check, the data then unusable. */
+    bool smb_aes_ccm_decrypt(const uint8_t key[16], const uint8_t nonce[11], const void *aad, size_t aad_length,
+                             void *data, size_t length, const uint8_t tag[16]);
 
     /**
      * SP800-108's key derivation in counter mode, with HMAC-SHA256 and one block, as SMB 3 derives its keys

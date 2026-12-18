@@ -657,6 +657,8 @@ sample that links into a working program.
       2.1's HMAC-SHA256, and SMB 3.0 and 3.0.2's AES-128-CMAC with the SP800-108 signing key, from the NTLM session
       key; requests signed when the server requires it, responses checked, and servers that require signing (Windows
       11 24H2 and Server 2025 by default, domain controllers) no longer refused
+- [x] SMB 3 encryption: AES-128-CCM in transform headers for SMB 3.0 and 3.0.2 sessions and shares that the server
+      wants encrypted, with keys derived from the NTLM session key (D149)
 - [ ] Root certificates: Mozilla's CA list, as curl publishes it (MPL-2.0), in `C:\DOS64\CERTS\CACERT.PEM`, with its
       licence and where it came from, and certificate checking against it by default
 - [ ] Accepted certificates of unknown trust: a store in `\DOS64\CERTS` of the certificates the user accepted

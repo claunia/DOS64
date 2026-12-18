@@ -88,6 +88,8 @@ public:
     std::vector<uint8_t> pending;
     uint64_t             session         = 0x1122334455667788ULL;
     int                  smb1_negotiates = 0;
+    const uint8_t       *key_in = nullptr, *key_out = nullptr;  ///< An encrypted session's keys, the client's.
+    int                  encrypted_requests = 0;
 
     static bool Send(void *context, const void *data, size_t length)
     {
@@ -97,6 +99,24 @@ public:
         EXPECT_EQ(length - 4, (size_t)(d[1] << 16 | d[2] << 8 | d[3]));
 
         const uint8_t *h = d + 4;
+
+        // An encrypted request: the server opens it with the client's key for what it sends, and answers encrypted.
+        std::vector<uint8_t> plain;
+        bool                 encrypted = h[0] == 0xFD;
+
+        if(encrypted)
+        {
+            EXPECT_NE(nullptr, s->key_in);
+
+            size_t inner = Get32(h + 36);
+
+            plain.assign(h + 52, h + 52 + inner);
+            EXPECT_TRUE(smb_aes_ccm_decrypt(s->key_in, h + 20, h + 20, 32, plain.data(), plain.size(), h + 4));
+            s->encrypted_requests++;
+            h      = plain.data();
+            length = 4 + plain.size();
+            d      = plain.data() - 4;  // Only h onwards is read below.
+        }
 
         // SMB1's NEGOTIATE comes first; a server that speaks SMB2 answers it with SMB2's wildcard dialect.
         if(h[0] == 0xFF)
@@ -152,6 +172,24 @@ public:
         Put32(m, 40, tree);
         Put64(m, 44, r.command == 1 ? s->session : r.session_id);
         m.insert(m.end(), body.begin(), body.end());
+
+        if(encrypted)
+        {
+            std::vector<uint8_t> t(4 + 52);
+
+            t[4]  = 0xFD;
+            t[5]  = 'S';
+            t[6]  = 'M';
+            t[7]  = 'B';
+            t[24] = 0x42;  // The nonce.
+            Put32(t, 4 + 36, (uint32_t)(m.size() - 4));
+            Put16(t, 4 + 42, 1);
+            Put64(t, 4 + 44, s->session);
+            t.insert(t.end(), m.begin() + 4, m.end());
+            smb_aes_ccm_encrypt(s->key_out, t.data() + 24, t.data() + 24, 32, t.data() + 56, m.size() - 4,
+                                t.data() + 8);
+            m = t;
+        }
 
         size_t n = m.size() - 4;
 
@@ -615,4 +653,69 @@ TEST(SmbTime, ConvertsFiletimes)
     EXPECT_EQ(0, smb_filetime_to_unix(116444736000000000ULL));
     EXPECT_EQ(116444736000000000ULL, smb_unix_to_filetime(0));
     EXPECT_EQ(1700000000, smb_filetime_to_unix(smb_unix_to_filetime(1700000000)));
+}
+
+TEST_F(Smb2, EncryptsASessionTheServerWantsEncrypted)
+{
+    server.answers.push_back([](const Request &, uint32_t &, uint32_t &) { return NegotiateResponse(0x0302, 1); });
+    server.answers.push_back(
+        [](const Request &, uint32_t &status, uint32_t &)
+        {
+            status = SMB_STATUS_MORE_PROCESSING_REQUIRED;
+            return ChallengeResponse();
+        });
+    server.answers.push_back(
+        [](const Request &, uint32_t &, uint32_t &)
+        {
+            std::vector<uint8_t> b(8);
+
+            Put16(b, 0, 9);
+            Put16(b, 2, 4);  // SMB2_SESSION_FLAG_ENCRYPT_DATA.
+            return b;
+        });
+    ASSERT_EQ(SMB_STATUS_SUCCESS, Connect());
+    EXPECT_TRUE(client.encrypting);
+    EXPECT_EQ(0x40u, Get32(server.requests[0].body.data() + 8) & 0x40);  // NEGOTIATE offers encryption.
+
+    server.key_in  = client.encryption_key;
+    server.key_out = client.decryption_key;
+
+    uint32_t tree = 0;
+
+    server.answers.push_back(
+        [](const Request &r, uint32_t &, uint32_t &tree_id)
+        {
+            std::vector<uint8_t> b(16);
+
+            EXPECT_EQ(3, r.command);
+            EXPECT_EQ(0u, Get32(r.header.data() + 16) & 8);  // Encrypted, not signed.
+            Put16(b, 0, 16);
+            b[2]    = 1;
+            tree_id = 9;
+            return b;
+        });
+    ASSERT_EQ(SMB_STATUS_SUCCESS, smb_tree_connect(&client, "\\\\server\\share", &tree));
+    EXPECT_EQ(9u, tree);
+    EXPECT_EQ(1, server.encrypted_requests);
+}
+
+TEST_F(Smb2, RefusesEncryptionForAGuest)
+{
+    server.answers.push_back([](const Request &, uint32_t &, uint32_t &) { return NegotiateResponse(0x0302, 1); });
+    server.answers.push_back(
+        [](const Request &, uint32_t &status, uint32_t &)
+        {
+            status = SMB_STATUS_MORE_PROCESSING_REQUIRED;
+            return ChallengeResponse();
+        });
+    server.answers.push_back(
+        [](const Request &, uint32_t &, uint32_t &)
+        {
+            std::vector<uint8_t> b(8);
+
+            Put16(b, 0, 9);
+            Put16(b, 2, 4 | 1);  // A guest, encrypted.
+            return b;
+        });
+    EXPECT_EQ(SMB_STATUS_NOT_SUPPORTED, Connect());
 }

@@ -2731,5 +2731,19 @@ lib/smb signs when the server requires it, once the session is set up; requests 
   it takes that; NET VIEW's anonymous sessions are taken.
 
 Tested against Samba with `server signing = mandatory`, which DOS64 refused before: with SMB 3.0.2 (AES-CMAC), SMB
-2.1 (HMAC-SHA256) and SMB1, NET USE, DIR, COPY both ways matching byte for byte, DEL and NET VIEW work. Encryption,
-which SMB 3 shares may require, is not done yet.
+2.1 (HMAC-SHA256) and SMB1, NET USE, DIR, COPY both ways matching byte for byte, DEL and NET VIEW work. Encryption
+followed (D149).
+
+### D149: SMB 3 encryption with AES-128-CCM
+
+2026-12-18. SMB 3.0 and 3.0.2 sessions and shares the server wants encrypted are: NEGOTIATE offers the encryption
+capability, a non-guest logon under 3.0.x derives the AES-128-CCM keys from NTLM's session key as the signing key is
+(SP800-108, "SMB2AESCCM" with "ServerIn " for what the client sends and "ServerOut" for what it receives), and from
+the SESSION_SETUP whose flags ask for it, or the TREE_CONNECT whose share flags do, every message is wrapped in a
+transform header (0xFD 'S' 'M' 'B') and encrypted, the header's last 32 bytes authenticated with it and its nonce a
+counter. Encrypted messages are not also signed. Encrypted answers are opened with the session's keys, and one that
+does not check ends the connection. A guest's or an anonymous session has no keys: one the server wants encrypted is
+refused, as Samba refuses an anonymous NET VIEW when it encrypts everything; after NET LOGON it works. SMB 3.1.1's
+AES-GCM and its pre-authentication integrity are not done, as 3.1.1 is not offered. Tested against Samba with
+`server smb encrypt = required`: NET USE, DIR, COPY both ways matching byte for byte, DEL, and NET VIEW after
+NET LOGON; Samba without encryption still serves as before.

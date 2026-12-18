@@ -199,3 +199,31 @@ TEST(SmbCrypto, DerivesSmb30SigningKey)
     smb_kdf(session, "SMB2AESCMAC", 12, "SmbSign", 8, key);
     EXPECT_EQ("0b7e9c5cac36c0f6ea9ab275298cedce", Hex(key));
 }
+
+TEST(SmbCrypto, AesCcmRoundTripsAndRefusesTampering)
+{
+    const uint8_t key[16]   = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16};
+    const uint8_t nonce[11] = {0x42};
+    uint8_t       aad[32]   = {7};
+    uint8_t       data[100], tag[16];
+
+    for(int i = 0; i < 100; i++) data[i] = (uint8_t)i;
+
+    smb_aes_ccm_encrypt(key, nonce, aad, sizeof(aad), data, sizeof(data), tag);
+    EXPECT_NE(5, data[5]);
+
+    uint8_t copy[100];
+
+    std::memcpy(copy, data, sizeof(copy));
+    ASSERT_TRUE(smb_aes_ccm_decrypt(key, nonce, aad, sizeof(aad), copy, sizeof(copy), tag));
+
+    for(int i = 0; i < 100; i++) EXPECT_EQ(i, copy[i]);
+
+    std::memcpy(copy, data, sizeof(copy));
+    copy[50] ^= 1;
+    EXPECT_FALSE(smb_aes_ccm_decrypt(key, nonce, aad, sizeof(aad), copy, sizeof(copy), tag));
+
+    std::memcpy(copy, data, sizeof(copy));
+    aad[0] ^= 1;
+    EXPECT_FALSE(smb_aes_ccm_decrypt(key, nonce, aad, sizeof(aad), copy, sizeof(copy), tag));
+}

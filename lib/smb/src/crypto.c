@@ -23,6 +23,7 @@
  */
 
 #include <base/string.h>
+#include <mbedtls/ccm.h>
 #include <mbedtls/cmac.h>
 #include <mbedtls/md.h>
 #include <smb/crypto.h>
@@ -436,6 +437,31 @@ void smb_hmac_sha256(const void *key, size_t key_length, const void *data, size_
 
 void smb_aes_cmac(const uint8_t key[16], const void *data, size_t length, uint8_t mac[16])
 { mbedtls_cipher_cmac(mbedtls_cipher_info_from_type(MBEDTLS_CIPHER_AES_128_ECB), key, 128, data, length, mac); }
+
+void smb_aes_ccm_encrypt(const uint8_t key[16], const uint8_t nonce[11], const void *aad, size_t aad_length, void *data,
+                         size_t length, uint8_t tag[16])
+{
+    mbedtls_ccm_context ccm;
+
+    mbedtls_ccm_init(&ccm);
+    mbedtls_ccm_setkey(&ccm, MBEDTLS_CIPHER_ID_AES, key, 128);
+    mbedtls_ccm_encrypt_and_tag(&ccm, length, nonce, 11, aad, aad_length, data, data, tag, 16);
+    mbedtls_ccm_free(&ccm);
+}
+
+bool smb_aes_ccm_decrypt(const uint8_t key[16], const uint8_t nonce[11], const void *aad, size_t aad_length, void *data,
+                         size_t length, const uint8_t tag[16])
+{
+    mbedtls_ccm_context ccm;
+
+    mbedtls_ccm_init(&ccm);
+    mbedtls_ccm_setkey(&ccm, MBEDTLS_CIPHER_ID_AES, key, 128);
+
+    int r = mbedtls_ccm_auth_decrypt(&ccm, length, nonce, 11, aad, aad_length, data, data, tag, 16);
+
+    mbedtls_ccm_free(&ccm);
+    return r == 0;
+}
 
 void smb_kdf(const uint8_t key[16], const char *label, size_t label_length, const char *context, size_t context_length,
              uint8_t out[16])
