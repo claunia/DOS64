@@ -585,10 +585,12 @@ sample that links into a working program.
 - [ ] Rocker switch driver, `ROCKER.SYS`: QEMU's `rocker`, each front port an interface
 - [ ] USB network devices, `USBNET.SYS`: CDC-ECM and RNDIS, QEMU's `usb-net`; needs a USB interface for loadable
       drivers
-- [ ] LEMU's own cards, beyond QEMU's: the 3Com 3C905C (`3c905c`, `3C905.SYS`), the Broadcom BCM5701 and BCM5704
-      (`bcm5701`, `bcm5704`, `TG3.SYS`), the VIA VT6102 Rhine-II (`via-rhine`, `RHINE.SYS`), the Western Digital
-      WD8003E on ISA (`wd8003`, a DP8390 with shared memory, `WD8003.SYS`, its port, IRQ and memory from the command
-      line), and the e1000 82543GC (`e1000-82543gc`), which E1000.SYS should already take
+- [x] LEMU's e1000 82543GC (`e1000-82543gc`), which E1000.SYS already takes (LEMU, unlike QEMU, has these cards)
+- [x] VIA Rhine driver, `RHINE.SYS`: LEMU's `via-rhine` (the VT6102 Rhine-II), and the Rhine and Rhine-III
+- [ ] 3Com EtherLink XL driver, `3C905.SYS`: LEMU's `3c905c` (the 3C905C/3C920)
+- [ ] Broadcom Tigon3 driver, `TG3.SYS`: LEMU's `bcm5701` and `bcm5704`
+- [ ] Western Digital WD8003E driver, `WD8003.SYS`: LEMU's `wd8003` on ISA, a DP8390 with shared memory; its port,
+      IRQ and memory from the command line
 - [ ] TCP/IP on several cards: NET.CFG's TCP/IP section binds one card (BIND names a driver, else the first card), so
       a second card is up but has no address; let each card have its own address or DHCP, and BIND tell apart two
       cards of one driver (`BIND NE2000 #2`, as Novell's NET.CFG does)
