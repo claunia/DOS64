@@ -267,10 +267,11 @@ case "$variant" in
             -device nvme-ns,drive=ns2,bus=nvme1,nsid=2,logical_block_size=4096,physical_block_size=4096)
         ;;
     net)
-        # Each connection the guest opens to 10.0.2.100:445 gets its own netcat to the host's Samba.
+        # Each connection the guest opens to 10.0.2.100:445 gets its own netcat to the host's Samba. The card is a
+        # -device of its own: one -nic makes has no MSI-X (QEMU gives a -nic virtio card no vectors).
         forward="guestfwd=tcp:10.0.2.100:445-cmd:nc 127.0.0.1 ${SMB_PORT:-4445}"
         args+=(-drive "if=none,id=disk0,format=raw,file=$images/dos64.img" -device ide-hd,drive=disk0,bus=ahci.0
-            -nic "user,model=${NIC_MODEL:-virtio-net-pci},$forward")
+            -netdev "user,id=net0,$forward" -device "${NIC_MODEL:-virtio-net-pci},netdev=net0")
         ;;
     nvme-shell)
         if [ ! -f "$state/shell.img" ]; then
