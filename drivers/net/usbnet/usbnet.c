@@ -104,8 +104,10 @@ struct usbnet
     bool               apple;  ///< An iPhone's USB Ethernet: frames behind 2 bytes of padding.
     struct timer_list  carrier_timer;
     u8                 control_interface;
-    u8                 mac_string;  ///< ECM: the string descriptor with the address.
-    u8                 in, out;     ///< The data interface's bulk endpoints.
+    bool               logged_rx;      ///< The first frame received is in the log.
+    int                carrier_reply;  ///< The iPhone's last answer, to log when it changes.
+    u8                 mac_string;     ///< ECM: the string descriptor with the address.
+    u8                 in, out;        ///< The data interface's bulk endpoints.
     u16                out_max_packet;
     u32                request_id;
     bool               up;
@@ -254,6 +256,12 @@ static void deliver(struct usbnet *u, struct napi_struct *napi, const u8 *frame,
         return;
     }
 
+    if(!u->logged_rx)
+    {
+        netdev_info(u->netdev, "first frame received, %u bytes", (unsigned)length);
+        u->logged_rx = true;
+    }
+
     skb_put_data(skb, frame, length);
     skb->protocol = eth_type_trans(skb, u->netdev);
     u->netdev->stats.rx_packets++;
@@ -347,8 +355,16 @@ static netdev_tx_t usbnet_xmit(struct sk_buff *skb, struct net_device *netdev)
 
     if(!u->apple && u->out_max_packet && transfer % u->out_max_packet == 0) u->tx[transfer++] = 0;
 
-    if(dos64k_usb_transfer(u->usb, u->out, u->tx, transfer, 1000) < 0)
+    int sent = dos64k_usb_transfer(u->usb, u->out, u->tx, transfer, 1000);
+
+    if(sent < 0)
+    {
         netdev->stats.tx_errors++;
+
+        if(netdev->stats.tx_errors <= 3 || netdev->stats.tx_errors % 100 == 0)
+            netdev_err(netdev, "the device takes no frame on bulk OUT endpoint %02x (%s), %lu lost so far", u->out,
+                       sent == -2 ? "timeout" : "error", (unsigned long)netdev->stats.tx_errors);
+    }
     else
     {
         netdev->stats.tx_packets++;
@@ -497,6 +513,14 @@ static void check_apple_carrier(struct usbnet *u)
     u8   reply[64];
     int  got = dos64k_usb_control(u->usb, 0xC0, APPLE_CARRIER_CHECK, 0, u->control_interface, reply, sizeof(reply));
     bool on  = (got == 1 && reply[0] == APPLE_CARRIER_ON) || (got >= 2 && reply[1] == APPLE_CARRIER_ON);
+    int  raw = got < 0 ? -1 : got == 1 ? reply[0] : got >= 2 ? reply[0] << 8 | reply[1] : 0;
+
+    if(raw != u->carrier_reply)
+    {
+        dev_info(&u->dev, "Personal Hotspot %s (the iPhone answers %d bytes: %04x)", on ? "on" : "off", got,
+                 (unsigned)(raw < 0 ? 0 : raw));
+        u->carrier_reply = raw;
+    }
 
     if(on && !netif_carrier_ok(u->netdev))
         netif_carrier_on(u->netdev);
@@ -540,6 +564,11 @@ static bool start(struct usbnet *u, const dos64_usb_interface *data)
                 else
                     out = &data->endpoints[e];
             }
+
+    if(in && out)
+        dev_info(&u->dev, "interface %u%s: bulk IN %02x (%u bytes), bulk OUT %02x (%u bytes)", data->number,
+                 u->ecm || u->apple ? ", alternate setting 1" : "", in->address, in->max_packet, out->address,
+                 out->max_packet);
 
     if(!in || !out || !dos64k_usb_configure_endpoint(u->usb, in) || !dos64k_usb_configure_endpoint(u->usb, out))
     {
@@ -709,6 +738,7 @@ static bool usbnet_probe(void *context, dos64_usb_device *usb, const dos64_usb_i
                                   : "USB RNDIS network device";
     netif_napi_add(netdev, &u->napi, usbnet_poll);
     netif_carrier_off(netdev);
+    u->carrier_reply = -2;
     timer_setup(&u->carrier_timer, carrier_tick, 0);
     devices[slot] = u;
 
