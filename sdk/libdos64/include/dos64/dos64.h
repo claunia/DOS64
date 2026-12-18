@@ -453,6 +453,8 @@ extern "C"
     /** A volume control: left | right << 8, each 0 to 100. */
     int64_t dos64_audio_get_volume(unsigned device, unsigned control);
     int64_t dos64_audio_set_volume(unsigned device, unsigned control, unsigned left, unsigned right);
+    /** Sounds the PC speaker at @p hz for @p milliseconds, without waiting; 0 Hz or 0 ms silences it. */
+    int64_t dos64_beep(unsigned hz, unsigned milliseconds);
 
     /** DOS64's version, major << 8 | minor; the DOS version programs see goes to @p dos_version when not NULL. */
     int64_t dos64_version(unsigned *dos_version);
