@@ -148,7 +148,14 @@ buffer fills.
     connected to DOCS, gives that client `NT_STATUS_NETWORK_NAME_DELETED`. `TYPE C:\DOS64\SERVER.INI` shows SECRET
     added, DOCS and its remark gone and the rest as it was; after `NET STOP SERVER` and `NET START SERVER`, `NET SHARE`
     lists SHARE and SECRET.
-24. `vm-power quit`, and stop Samba with `pkill -x smbd`, the TLS server with `pkill -f s_server`, the TELNET server
+24. NET USER: before the server runs, it says that the Server service is not started. After `NET START SERVER`,
+    `NET USER alice Secret1 /ADD` adds alice, whom `NET USER` lists beside dos64 and `NET USER alice` shows, and
+    smbclient logs on as `alice%Secret1` but not with a wrong password. `NET USER alice *`, typing NewPass2 twice
+    (not shown), changes it: Secret1 is refused and NewPass2 taken; typing two different passwords gives error 2245.
+    `NET USER dos64 x /ADD` gives 2224, `NET USER bob y` 2221, `NET USER bad/name x /ADD` 1315. `NET USER alice
+    /DELETE`, with alice connected, refuses her next request and her new logons, and SERVER.INI's `[users]` keeps
+    dos64 alone.
+25. `vm-power quit`, and stop Samba with `pkill -x smbd`, the TLS server with `pkill -f s_server`, the TELNET server
     with `pkill -f telnet-server.py`, and ProFTPD with `kill "$(cat build/uefi-debug/lemu/ftp/proftpd.pid)"`.
 
 ## Expected result

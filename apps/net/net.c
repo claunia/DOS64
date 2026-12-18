@@ -26,8 +26,8 @@
  * and sets this one's; NET CONFIG shows the workstation; NET START and NET STOP start and stop the workstation, which
  * is the kernel's and always there, and NET START SERVER and NET STOP SERVER the SMB server, \DOS64\SERVER.EXE, a
  * TSR that NET runs and asks to unload through its multiplex service; NET SHARE lists, adds and removes the shares of
- * that server, which keeps them in SERVER.INI. Errors are told as the Network Client tells them,
- * with their numbers.
+ * that server, which keeps them in SERVER.INI, and NET USER its accounts. Errors are told as the Network Client tells
+ * them, with their numbers.
  */
 
 #include <dos64/dos64.h>
@@ -744,6 +744,144 @@ static int share(int argc, char **argv)
     return share_error(-DOS64_E_FILE_NOT_FOUND);
 }
 
+#define USERS_MAX 64
+
+/** An account error, with its number, as LAN Manager's NET USER tells them. */
+static int user_error(int64_t code)
+{
+    switch(-code)
+    {
+        case DOS64_E_FILE_EXISTS:
+            puts("Error 2224: The account already exists.");
+            return 2;
+        case DOS64_E_FILE_NOT_FOUND:
+            puts("Error 2221: The user name could not be found.");
+            return 2;
+        case DOS64_E_INVALID_NAME:
+            puts("Error 1315: The name provided is not a properly formed account name.");
+            return 2;
+        default:
+            return error(code);
+    }
+}
+
+/**
+ * NET USER lists the server's accounts; NET USER name shows one; NET USER name [password | *] /ADD adds one; NET USER
+ * name password | * changes its password; NET USER name /DELETE removes it. The running server keeps them in
+ * SERVER.INI, as the NT hashes of their passwords.
+ */
+static int user(int argc, char **argv)
+{
+    static char           names[USERS_MAX][64];
+    smb_service_user_list list = {USERS_MAX, 0, names};
+
+    if(!server_running())
+    {
+        puts("The Server service is not started: NET START SERVER starts it.");
+        return 2;
+    }
+
+    if(!argc)
+    {
+        int64_t total = dos64_service_call(SMB_SERVICE, SMB_SERVICE_USER_LIST, (uint64_t)(uintptr_t)&list);
+
+        if(total < 0) return error(total);
+
+        printf("\nUser accounts of the Server service\n\n"
+               "-------------------------------------------------------------------------------\n");
+
+        for(uint32_t i = 0; i < list.count; i++)
+            printf("%-25s%s", names[i], i % 3 == 2 || i + 1 == list.count ? "\n" : "");
+
+        puts("The command completed successfully.");
+        return 0;
+    }
+
+    bool        add = false, remove = false;
+    const char *password = NULL;
+
+    for(int i = 1; i < argc; i++)
+        if(option(argv[i], "ADD"))
+            add = true;
+        else if(option(argv[i], "DELETE") || option(argv[i], "DEL"))
+            remove = true;
+        else if(argv[i][0] != '/' && !password)
+            password = argv[i];
+        else
+        {
+            printf("Error: %s is not an option of NET USER.\n", argv[i]);
+            return 1;
+        }
+
+    if(remove)
+    {
+        int64_t r = dos64_service_call(SMB_SERVICE, SMB_SERVICE_USER_DELETE, (uint64_t)(uintptr_t)argv[0]);
+
+        if(r < 0) return user_error(r);
+
+        puts("The command completed successfully.");
+        return 0;
+    }
+
+    // NET USER name alone shows the account.
+    if(!add && !password)
+    {
+        int64_t total = dos64_service_call(SMB_SERVICE, SMB_SERVICE_USER_LIST, (uint64_t)(uintptr_t)&list);
+
+        if(total < 0) return error(total);
+
+        for(uint32_t i = 0; i < list.count; i++)
+            if(!dos64_stricmp(names[i], argv[0]))
+            {
+                printf("User name                    %s\nAccount active               Yes\n"
+                       "Password kept as             its NT hash, in SERVER.INI\n",
+                       names[i]);
+                puts("The command completed successfully.");
+                return 0;
+            }
+
+        return user_error(-DOS64_E_FILE_NOT_FOUND);
+    }
+
+    smb_service_user u = {.add = add};
+
+    if(snprintf(u.name, sizeof(u.name), "%s", argv[0]) >= (int)sizeof(u.name)) return user_error(-DOS64_E_INVALID_NAME);
+
+    // * asks for the password, twice, not shown.
+    if(!password || !strcmp(password, "*"))
+    {
+        char again[sizeof(u.password)];
+
+        ask_password("Type a password for the user", u.password, sizeof(u.password));
+        ask_password("Retype the password to confirm", again, sizeof(again));
+
+        bool same = !strcmp(u.password, again);
+
+        memset(again, 0, sizeof(again));
+
+        if(!same)
+        {
+            memset(u.password, 0, sizeof(u.password));
+            puts("Error 2245: The passwords do not match.");
+            return 2;
+        }
+    }
+    else if(snprintf(u.password, sizeof(u.password), "%s", password) >= (int)sizeof(u.password))
+    {
+        puts("Error 2245: The password is too long.");
+        return 2;
+    }
+
+    int64_t r = dos64_service_call(SMB_SERVICE, SMB_SERVICE_USER_SET, (uint64_t)(uintptr_t)&u);
+
+    memset(u.password, 0, sizeof(u.password));
+
+    if(r < 0) return user_error(r);
+
+    puts("The command completed successfully.");
+    return 0;
+}
+
 static int start(int argc, char **argv)
 {
     if(argc > 0 && !dos64_stricmp(argv[0], "SERVER")) return start_server();
@@ -811,6 +949,17 @@ static void help(const char *command)
              "SERVER is the SMB server, \\DOS64\\SERVER.EXE, sharing what \\DOS64\\SERVER.INI\n"
              "names: NET START SERVER loads it, NET STOP SERVER ends its connections and\n"
              "unloads it.");
+    else if(command && !dos64_stricmp(command, "USER"))
+        puts("NET USER\n"
+             "NET USER username\n"
+             "NET USER username [password | *] /ADD\n"
+             "NET USER username password | *\n"
+             "NET USER username /DELETE\n"
+             "\n"
+             "Lists the server's accounts, shows one, adds one, changes its password, or\n"
+             "removes it, ending its sessions. * asks for the password without showing it.\n"
+             "The server must be running (NET START SERVER); it keeps the accounts in\n"
+             "\\DOS64\\SERVER.INI, with their passwords' NT hashes only.");
     else if(command && !dos64_stricmp(command, "SHARE"))
         puts("NET SHARE\n"
              "NET SHARE sharename\n"
@@ -848,6 +997,7 @@ static void help(const char *command)
              "    NET STOP      Disconnects every network drive, or stops the server.\n"
              "    NET TIME      Shows a computer's clock, and sets this one's.\n"
              "    NET USE       Connects shares to drive letters, and lists them.\n"
+             "    NET USER      Lists, adds and removes the server's accounts.\n"
              "    NET VIEW      Lists a computer's shares.");
 }
 
@@ -884,6 +1034,8 @@ int main(int argc, char **argv)
     if(!dos64_stricmp(argv[1], "STOP")) return stop(argc - 2, argv + 2);
 
     if(!dos64_stricmp(argv[1], "SHARE")) return share(argc - 2, argv + 2);
+
+    if(!dos64_stricmp(argv[1], "USER")) return user(argc - 2, argv + 2);
 
     printf("Error: %s is not a NET command. Type NET HELP for the commands.\n", argv[1]);
     return 1;

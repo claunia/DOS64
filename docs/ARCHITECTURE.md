@@ -2953,3 +2953,15 @@ SERVER.INI is changed line by line (`server_ini_set()`): a key's line is replace
 goes after its section's last line, or in a new section at the end, so the user's comments and order stay. Errors are
 LAN Manager's: 2118 for a name in use, 2116 for a missing directory, 1215 for an invalid name, 2310 for a missing
 share, 2121 when the 32 shares are taken.
+
+### D162: NET USER manages the server's accounts, kept as NT hashes in SERVER.INI
+
+2026-12-18. DOS64 has no users of its own; the SMB server's accounts are its, in SERVER.INI's `[users]`. `NET USER`,
+with Windows' syntax, asks the running server through its service, as `NET SHARE` does (D161): it lists the accounts,
+shows one, adds one (`NET USER name password /ADD`), changes a password (`NET USER name password`) and removes one
+(`/DELETE`); `*` for the password asks for it twice without showing it. NET hands the server the password in its own
+memory and wipes it after; the server keeps only its NT hash (`smb_nt_hash()`), in SERVER.INI and in memory, which is
+all NTLMv2 needs. Removing an account ends the sessions it logged on, closing their files, so that its access stops
+then rather than at the client's next logon; a changed password leaves the sessions alone, as Windows does. Errors
+are LAN Manager's: 2224 for an account that exists, 2221 for one that does not, 1315 for an invalid name, 2245 for
+two passwords typed that differ.

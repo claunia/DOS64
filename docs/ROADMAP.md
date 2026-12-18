@@ -687,7 +687,7 @@ sample that links into a working program.
 - [x] `NET START SERVER` and `NET STOP SERVER`: load `SERVER.EXE` resident and unload it
 - [x] `NET SHARE`: list the shares, add one (`NET SHARE name=path [/REMARK:text]`) and remove one (`/DELETE`), at the
       running server and in `SERVER.INI` (D161)
-- [ ] `NET USER`: the server's accounts, added, changed and removed in `SERVER.INI`
+- [x] `NET USER`: the server's accounts, added, changed and removed in `SERVER.INI` (D162)
 
 **Exit criteria:** in LEMU with user networking and a host Samba share, `NET USE X: \\HOST\SHARE` maps the share, and
 `COPY` and `DIR` work on it with long names.
