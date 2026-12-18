@@ -51,6 +51,7 @@ dos64_add_kernel_image(kernel
     src/core/bootmenu.c
     src/core/startup.c
     src/core/drivers.c
+    src/core/hardware.c
     src/core/syscall.c
     src/core/work.c
     src/dev/chardev.c

@@ -16,4 +16,8 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
-# Network stack.
+# The network: the kernel's interfaces, which loadable NIC drivers add, and its stack (D128).
+
+target_include_directories(kernel PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+target_sources(kernel PRIVATE core/netif.c)
+target_link_libraries(kernel PRIVATE dos64_net)

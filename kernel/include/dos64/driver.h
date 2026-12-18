@@ -35,7 +35,7 @@ extern "C"
 #endif
 
 /// The driver ABI version, which grows when this interface does.
-#define DOS64_DRIVER_ABI 2  ///< 2: the console filter and the dos64k_screen_* functions.
+#define DOS64_DRIVER_ABI 3  ///< 3: PCI, DMA, interrupts, deferred work and network interfaces (D128).
 
     /** What DriverEntry is told. */
     typedef struct
@@ -130,6 +130,118 @@ extern "C"
 
     /** Puts a key, its scan code in the high byte and its character in the low, after those typed; false when full. */
     DOS64_KERNEL_API bool dos64k_keyboard_stuff(uint16_t word);
+
+    /// Hardware: PCI devices, DMA memory, interrupts and deferred work (ABI 3, D128).
+
+    /** A PCI function, as dos64k_pci_get() describes it; the kernel's index names it in the other calls. */
+    typedef struct
+    {
+        uint16_t segment;
+        uint8_t  bus;
+        uint8_t  device;
+        uint8_t  function;
+        uint8_t  class_code;
+        uint8_t  subclass;
+        uint8_t  prog_if;
+        uint16_t vendor_id;
+        uint16_t device_id;
+        uint16_t subsystem_vendor_id;
+        uint16_t subsystem_id;
+        uint8_t  revision;
+        uint8_t  claimed;  ///< A driver has it already.
+    } dos64_pci_info;
+
+    /** Called with the context it was given; from an interrupt, or from deferred work. */
+    typedef void (*dos64_callback)(void *context);
+
+    /** Describes PCI function @p index, from 0: 0, or -DOS64_E_NO_MORE_FILES past the last. */
+    DOS64_KERNEL_API int dos64k_pci_get(uint32_t index, dos64_pci_info *info);
+
+    /** Takes PCI function @p index for the calling driver: false when a driver has it already. */
+    DOS64_KERNEL_API bool dos64k_pci_claim(uint32_t index);
+
+    /** Reads or writes @p bytes (1, 2 or 4) of configuration space at @p offset. */
+    DOS64_KERNEL_API uint32_t dos64k_pci_read(uint32_t index, uint16_t offset, unsigned bytes);
+    DOS64_KERNEL_API void     dos64k_pci_write(uint32_t index, uint16_t offset, unsigned bytes, uint32_t value);
+
+    /** Base address register @p bar (0-5): where, how big, and whether it is I/O ports; false when it is unused. */
+    DOS64_KERNEL_API bool dos64k_pci_bar(uint32_t index, uint32_t bar, uint64_t *address, uint64_t *size, bool *io);
+
+    /** Turns on the function's memory and I/O decoding and its bus mastering. */
+    DOS64_KERNEL_API void dos64k_pci_enable(uint32_t index);
+
+    /**
+     * Calls @p handler on the function's interrupts, through MSI-X or MSI; without either, it is called every
+     * millisecond from deferred work, so it must check whether its device asks for anything. Returns 2 for MSI-X, 1
+     * for MSI, 0 for polling, or a negated DOS64_E_* code.
+     */
+    DOS64_KERNEL_API int  dos64k_pci_interrupt(uint32_t index, dos64_callback handler, void *context);
+    DOS64_KERNEL_API void dos64k_pci_interrupt_free(uint32_t index);
+
+    /**
+     * Zeroed, physically contiguous memory for a device to read and write, from a page boundary and below 4 GiB, with
+     * its physical address in @p physical; NULL when there is none.
+     */
+    DOS64_KERNEL_API void *dos64k_dma_alloc(size_t bytes, uint64_t *physical);
+    DOS64_KERNEL_API void  dos64k_dma_free(void *block, size_t bytes);
+
+    /** The physical address of kernel or driver memory, 0 when it is not mapped. */
+    DOS64_KERNEL_API uint64_t dos64k_physical(const void *address);
+
+    /**
+     * Runs @p function soon, outside interrupts: when the kernel next waits or a system call returns. Safe from an
+     * interrupt handler. False when the queue is full.
+     */
+    DOS64_KERNEL_API bool dos64k_defer(dos64_callback function, void *context);
+
+    /** Runs @p function every @p milliseconds, from deferred work: a timer number, or a negated DOS64_E_* code. */
+    DOS64_KERNEL_API int  dos64k_timer_add(uint32_t milliseconds, dos64_callback function, void *context);
+    DOS64_KERNEL_API void dos64k_timer_remove(int timer);
+
+    /// Network interfaces (ABI 3, D128).
+
+    /**
+     * An Ethernet card a driver adds. The kernel keeps the pointer, gives it a name such as "eth0", and may set its
+     * address and MTU from NET.CFG before it opens it.
+     */
+    typedef struct dos64_net_device
+    {
+        const char *driver;  ///< Its NET.CFG name, upper case: "VIRTIO", "E1000".
+        void       *context;
+        uint8_t     mac[6];
+        uint16_t    mtu;  ///< Without the Ethernet header: 1500.
+
+        /** Starts the card with mac and mtu: 0, or a negated DOS64_E_* code. */
+        int (*open)(void *context);
+
+        /** Stops it. */
+        void (*stop)(void *context);
+
+        /**
+         * Sends one frame, from the destination address to the end of the payload, without the checksum: 0, or
+         * -DOS64_E_NOT_READY while the card has no room, to be tried again after dos64k_net_transmit_ready().
+         */
+        int (*transmit)(void *context, const void *frame, size_t length);
+
+        // The kernel's.
+        char    name[8];
+        int32_t index;
+    } dos64_net_device;
+
+    /** Adds a card, and opens it: its index, or a negated DOS64_E_* code. */
+    DOS64_KERNEL_API int dos64k_net_register(dos64_net_device *device);
+
+    /** Closes a card and takes it away. */
+    DOS64_KERNEL_API void dos64k_net_unregister(dos64_net_device *device);
+
+    /** Hands the kernel a frame the card received, which it copies; not from an interrupt handler. */
+    DOS64_KERNEL_API void dos64k_net_receive(dos64_net_device *device, const void *frame, size_t length);
+
+    /** Tells whether the card's link is up. */
+    DOS64_KERNEL_API void dos64k_net_carrier(dos64_net_device *device, bool up);
+
+    /** Tells that the card has room to send again, after transmit gave -DOS64_E_NOT_READY. */
+    DOS64_KERNEL_API void dos64k_net_transmit_ready(dos64_net_device *device);
 
     /**
      * The driver's entry point: 0 to stay loaded, or a negated DOS64_E_* code to be unloaded, which the driver must

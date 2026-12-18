@@ -1,0 +1,69 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * This file is part of DOS64.
+ * Copyright (c) 2026 Natalia Portillo.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+/**
+ * @file netif.h
+ * @brief The kernel's network interfaces: the cards loadable drivers add (D128).
+ */
+
+#ifndef DOS64_NET_CORE_NETIF_H
+#define DOS64_NET_CORE_NETIF_H
+
+#include <dos64/driver.h>
+#include <net/netcfg.h>
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#define NETIF_MAX 8
+
+/** What an interface has done since it was added. */
+typedef struct
+{
+    uint64_t rx_packets;
+    uint64_t rx_bytes;
+    uint64_t rx_dropped;
+    uint64_t tx_packets;
+    uint64_t tx_bytes;
+    uint64_t tx_errors;
+    uint64_t tx_dropped;
+} netif_stats;
+
+/** Called with each frame an interface receives, which is only valid during the call. */
+typedef void (*netif_receiver)(int index, const uint8_t *frame, size_t length);
+
+/** NET.CFG from the root of the boot drive, read when the first card is added, or the defaults. */
+const netcfg *netif_config(void);
+
+/** Sets what receives the frames: the stack. */
+void netif_set_receiver(netif_receiver receiver);
+
+/** The interface @p index, or NULL. */
+dos64_net_device *netif_get(int index);
+
+/** Whether its link is up, and its counters. */
+bool               netif_carrier(int index);
+const netif_stats *netif_stats_of(int index);
+
+/**
+ * Sends a frame on interface @p index; while the card has no room it waits in a short queue, and is dropped when that
+ * is full. False when it is dropped or there is no such interface.
+ */
+bool netif_transmit(int index, const void *frame, size_t length);
+
+#endif  // DOS64_NET_CORE_NETIF_H
