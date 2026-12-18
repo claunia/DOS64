@@ -405,6 +405,9 @@ struct device
     u16             isa_ports;
     s8              isa_irq;  ///< DOS64's: its IRQ, or -1 when it is polled.
     const char     *usb;      ///< DOS64's: a USB device's name, for the announcement.
+    const char     *acpi;     ///< DOS64's: an ACPI device's path, such as a virtio-mmio one's, for the announcement.
+    u64             mmio;     ///< DOS64's: an ACPI device's registers, and their length.
+    u64             mmio_size;
 };
 
 static inline const char *dev_name(const struct device *device) { return device ? device->name : DRV_NAME; }

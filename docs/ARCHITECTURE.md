@@ -2603,3 +2603,14 @@ no ECAM for segment 0, the kernel, once the AML namespace is loaded, takes the f
 then. As Linux does, an ECAM base, MCFG's or `_CBA`'s, is the place bus 0 would have, whatever bus the range starts
 at. On `microvm` with edk2's `MICROVM.4m.fd` and `pcie=on`, DOS64 then boots from an AHCI disk to the shell, with a
 USB keyboard on xHCI, as `microvm` has no PS/2 controller.
+
+### D142: VIRTIO.SYS drives virtio-mmio devices the ACPI namespace describes
+
+2026-12-18. Loadable drivers find devices that are not on PCI through `dos64k_acpi_device()` (driver ABI 7): the
+present devices with an ID, with the memory ranges and interrupts of their `_CRS`. `VIRTIO.SYS` takes, after its PCI
+cards, each `LNRO0005` device whose registers hold virtio-mmio's magic and the network device's ID: version 2, which
+is virtio 1.x with its 12-byte header, and version 1, the legacy one QEMU's `microvm` gives unless told
+`virtio-mmio.force-legacy=false`, with 32 feature bits, no FEATURES_OK, each queue in one block whose used ring starts
+on a page, given by its page number, and a 10-byte header. The devices are polled each millisecond, as their
+interrupts, GSIs the I/O APIC would need routed for them, are not yet given to drivers. The glue announces such a
+device by its ACPI path and memory. Tested on `microvm` (D141) with both versions: DHCP and PING with 1400 bytes.

@@ -617,7 +617,7 @@ sample that links into a working program.
       q35 and OVMF) DOS64 boots, with the Xen platform device and `xen-net-device`, so no Xen host is needed
 - [x] PCI without MCFG: the ECAM of each PCIe host bridge in the DSDT (`PNP0A08`'s `_CBA`), so that `microvm`'s
       AHCI disk and xHCI (a USB keyboard) work
-- [ ] virtio-mmio in `VIRTIO.SYS`: the DSDT's `LNRO0005` devices (their registers and interrupt from `_CRS`), versions
+- [x] virtio-mmio in `VIRTIO.SYS`: the DSDT's `LNRO0005` devices (their registers and interrupt from `_CRS`), versions
       1 (legacy) and 2, for `microvm`'s `virtio-net-device`
 - [ ] Xen's netfront, `XENNET.SYS`: the hypercall page, shared info and event channels, grant tables, XenStore and
       XenBus's handshake, and netfront's rings; tested under QEMU's Xen emulation

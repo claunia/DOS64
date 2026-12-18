@@ -737,6 +737,9 @@ static void announce(struct net_device *device)
     }
     else if(parent && parent->usb)
         APPEND("    USB %s", parent->usb);
+    else if(parent && parent->acpi)
+        APPEND("    ACPI %s, memory %llXh-%llXh, polled", parent->acpi, (unsigned long long)parent->mmio,
+               (unsigned long long)(parent->mmio + parent->mmio_size - 1));
     else if(parent && parent->isa_ports)
     {
         APPEND("    ISA, ports %03Xh-%03Xh", parent->isa_port, parent->isa_port + parent->isa_ports - 1);
