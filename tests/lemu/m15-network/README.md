@@ -34,9 +34,20 @@ keyboard buffer fills.
 7. `NET USE` lists X:, and `NET USE X: /DELETE` disconnects it. `NET USE Y: \\10.0.2.100\share wrong /USER:name`
    gives error 65, `\\10.0.2.100\nothing` error 67, and `NET USE Q: \\10.0.2.99\share` error 53 after ten seconds.
    `NET USE * \\10.0.2.100\share Dos64Test! /USER:name` connects Z:.
-8. `vm-power quit`, and stop Samba with `pkill -x smbd`.
+8. `NET LOGON name Dos64Test!`, then `NET USE X: \\10.0.2.100\share` connects as that user. `NET CONFIG` shows it.
+   `NET TIME \\10.0.2.100` shows the host's clock; `NET TIME \\10.0.2.100 /SET /YES` sets DOS64's to it, as `TIME`
+   shows, even after starting QEMU with `-rtc base=2020-01-01T00:00:00`. `NET STOP` asks before disconnecting X: and
+   keeps the user; `NET LOGOFF` disconnects every drive and forgets it. `NET HELP` and `NET HELP USE` show the syntax.
+9. `C:\TESTS\NETTEST PACKET 10.0.2.2` shows a channel address that differs from the card's in its fourth byte, and
+   QEMU's answer, `52:55:0A:00:02:02`; `C:\TESTS\NETTEST PACKET 10.0.2.15` gets DOS64's own card's address from its
+   stack. On E1000 and RTL8139 the log says `promiscuous on`, then `off`, and PING still works afterwards.
+10. `C:\TESTS\PKTTEST` runs in the VDM: it finds the packet driver on INT 60h, shows its card address, and the
+    answers of `52:55:0A:00:02:02` and of DOS64's card, then `PKTTEST: passed`.
+    `C:\TESTS\NE2KTEST` does the same on the VDM's NE2000 card, which `NE2KTEST.VDM` turns on: `NE2KTEST: passed`.
+11. `vm-power quit`, and stop Samba with `pkill -x smbd`.
 
 ## Expected result
 
 Each card answers PING, DHCP and DNS work, NETTEST passes, and the share's files are read, written, renamed and
-removed with their long names, and found by their 8.3 aliases.
+removed with their long names, and found by their 8.3 aliases. The NET commands log on and off and set the clock, and
+packet channels reach the wire and DOS64's own stack, from DOS64's programs and through the VDM's packet driver.
