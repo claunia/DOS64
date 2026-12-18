@@ -264,10 +264,14 @@ static int64_t sys_use(const uint64_t *args)
     index    = (int)added;
     c->drive = index;
     base_strlcpy(c->unc, unc, sizeof(c->unc));
-    dos64k_log("smb: %c: is %s, dialect %04x, %s", 'A' + index, unc, c->client->dialect,
+    dos64k_log("smb: %c: is %s, dialect %04x, %s%s", 'A' + index, unc, c->client->dialect,
                c->client->guest ? "as a guest"
                : c->user[0]     ? c->user
-                                : "anonymously");
+                                : "anonymously",
+               c->client->encrypting
+                   ? c->client->cipher == 2 ? ", encrypted (AES-128-GCM)" : ", encrypted (AES-128-CCM)"
+               : c->client->signing ? ", signed"
+                                    : "");
     return index + 1;
 }
 
