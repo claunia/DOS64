@@ -16,11 +16,12 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
-# Included by GNU make's project: makes the sources MAKE.EXE is built from, a copy of the imported release's src/
-# with DOS64's patches (apps/make/patches) applied. The copy is made again only when the release or the patches
-# change.
+# Included by the projects of imported programs built with the SDK (GNU make, NASM): makes the sources a program is
+# built from, a copy of directories of the imported release with DOS64's patches applied. The copy is made again only
+# when the release, known by its UPSTREAM.md, or the patches change.
 #
-#   SOURCE: third_party/make; PATCHES: apps/make/patches; DESTINATION: the directory for src/
+#   SOURCE: the release in third_party; DIRECTORIES: those of it to copy; PATCHES: the directory of DOS64's patches;
+#   DESTINATION: the directory of the copy
 
 find_program(PATCH_PROGRAM patch REQUIRED)
 
@@ -29,6 +30,7 @@ list(SORT patches)
 
 # The release is known by its UPSTREAM.md, which changes when it is imported again.
 file(SHA256 "${SOURCE}/UPSTREAM.md" state)
+string(APPEND state "\n${DIRECTORIES}")
 
 foreach(patch IN LISTS patches)
     file(SHA256 "${patch}" hash)
@@ -45,13 +47,15 @@ endif()
 if(NOT have STREQUAL state)
     file(REMOVE_RECURSE "${DESTINATION}")
     file(MAKE_DIRECTORY "${DESTINATION}")
-    file(COPY "${SOURCE}/src" DESTINATION "${DESTINATION}")
+    foreach(directory IN LISTS DIRECTORIES)
+        file(COPY "${SOURCE}/${directory}" DESTINATION "${DESTINATION}")
+    endforeach()
 
     foreach(patch IN LISTS patches)
         execute_process(COMMAND "${PATCH_PROGRAM}" -s -p1 -d "${DESTINATION}" -i "${patch}" RESULT_VARIABLE result)
 
         if(NOT result EQUAL 0)
-            message(FATAL_ERROR "${patch} does not apply to GNU make")
+            message(FATAL_ERROR "${patch} does not apply to ${SOURCE}")
         endif()
     endforeach()
 

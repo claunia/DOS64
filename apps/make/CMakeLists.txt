@@ -25,9 +25,10 @@ project(make LANGUAGES C)
 get_filename_component(DOS64_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../.." ABSOLUTE)
 
 set(SOURCE "${DOS64_ROOT}/third_party/make")
+set(DIRECTORIES src)
 set(PATCHES "${CMAKE_CURRENT_SOURCE_DIR}/patches")
 set(DESTINATION "${CMAKE_CURRENT_BINARY_DIR}/gnu-make")
-include("${CMAKE_CURRENT_SOURCE_DIR}/PrepareSource.cmake")
+include("${DOS64_ROOT}/cmake/PrepareImportedSource.cmake")
 file(GLOB make_patches CONFIGURE_DEPENDS "${PATCHES}/*.patch")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${make_patches} "${SOURCE}/UPSTREAM.md")
 
