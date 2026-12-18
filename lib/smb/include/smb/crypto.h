@@ -18,7 +18,8 @@
  */
 /**
  * @file crypto.h
- * @brief The hashes SMB's NTLM authentication needs: MD4 (RFC 1320), MD5 (RFC 1321) and HMAC-MD5 (RFC 2104).
+ * @brief The hashes SMB's NTLM authentication needs: MD4 (RFC 1320), MD5 (RFC 1321) and HMAC-MD5 (RFC 2104), and
+ * the ciphers of SAMR's password change: RC4 and DES (FIPS 46-3).
  */
 
 #ifndef DOS64_SMB_CRYPTO_H
@@ -61,6 +62,12 @@ extern "C"
     void smb_hmac_md5_final(smb_hmac_md5_state *hmac, uint8_t digest[16]);
 
     void smb_hmac_md5(const void *key, size_t key_length, const void *data, size_t length, uint8_t digest[16]);
+
+    /** Encrypts or decrypts @p data in place with RC4 under @p key. */
+    void smb_rc4(const uint8_t *key, size_t key_length, uint8_t *data, size_t length);
+
+    /** Encrypts one block with DES under @p key, whose bytes' lowest bits, the parity, are left out. */
+    void smb_des_encrypt(const uint8_t key[8], const uint8_t in[8], uint8_t out[8]);
 
 #ifdef __cplusplus
 }

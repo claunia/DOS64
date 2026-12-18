@@ -125,3 +125,42 @@ TEST(SmbCrypto, HmacMd5MatchesRfc2104)
     smb_hmac_md5(long_key, 80, "Test Using Larger Than Block-Size Key - Hash Key First", 54, digest);
     EXPECT_EQ("6b1ab7fe4bd7bf8f0b62e6ce61b9d0cd", Hex(digest));
 }
+
+TEST(SmbCrypto, Rc4MatchesKnownStreams)
+{
+    uint8_t data[16];
+
+    std::memcpy(data, "Plaintext", 9);
+    smb_rc4((const uint8_t *)"Key", 3, data, 9);
+    EXPECT_EQ("bbf316e8d940af0ad3", Hex(data, 9));
+
+    std::memcpy(data, "pedia", 5);
+    smb_rc4((const uint8_t *)"Wiki", 4, data, 5);
+    EXPECT_EQ("1021bf0420", Hex(data, 5));
+
+    // It is its own inverse.
+    smb_rc4((const uint8_t *)"Wiki", 4, data, 5);
+    EXPECT_EQ(0, std::memcmp(data, "pedia", 5));
+}
+
+TEST(SmbCrypto, DesMatchesKnownBlocks)
+{
+    const uint8_t key[8]   = {0x13, 0x34, 0x57, 0x79, 0x9B, 0xBC, 0xDF, 0xF1};
+    const uint8_t plain[8] = {0x01, 0x23, 0x45, 0x67, 0x89, 0xAB, 0xCD, 0xEF};
+    uint8_t       out[8];
+
+    smb_des_encrypt(key, plain, out);
+    EXPECT_EQ("85e813540f0ab405", Hex(out, 8));
+
+    const uint8_t key2[8]   = {0x0E, 0x32, 0x92, 0x32, 0xEA, 0x6D, 0x0D, 0x73};
+    const uint8_t plain2[8] = {0x87, 0x87, 0x87, 0x87, 0x87, 0x87, 0x87, 0x87};
+
+    smb_des_encrypt(key2, plain2, out);
+    EXPECT_EQ("0000000000000000", Hex(out, 8));
+
+    // The parity bits do not count.
+    const uint8_t key3[8] = {0x12, 0x35, 0x56, 0x78, 0x9A, 0xBD, 0xDE, 0xF0};
+
+    smb_des_encrypt(key3, plain, out);
+    EXPECT_EQ("85e813540f0ab405", Hex(out, 8));
+}
