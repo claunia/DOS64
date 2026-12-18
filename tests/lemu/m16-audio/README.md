@@ -74,6 +74,12 @@ What the audio drivers play is kept by QEMU's wav backend, and measured on the h
     says `mididevice = mt32` where it said fluidsynth, and ends with `[sblaster]`, `sbtype = sbpro2` and `irq = 5`;
     `C:\DEMOS\WOLF3D\WOLF3D` logs `SBPRO2: Running on port 220h, IRQ 5, and DMA 1` and looks for the MT-32's ROMs.
 
+14. The hardware's system calls: start the VM with `AUDIO=hda` and `EXTRA="-device qemu-xhci,id=xhci -device
+    usb-tablet,bus=xhci.0 -device usb-kbd,bus=xhci.0"`. `C:\TESTS\HWTEST` lists nine PCI functions, the HDA
+    controller 8086:2668 (class 040300) and the xHCI controller 1B36:000D among them; the two USB devices, 0627:0001,
+    each with a HID interface (class 03); and thirty of ACPI's devices, such as `\_SB.PCI0` (PNP0A08, with the _CID
+    PNP0A03) and the serial ports (PNP0501), then `HWTEST: passed`.
+
 ## Expected result
 
 The tones' frequencies and levels in the recording are those asked for, whatever the stream's rate, bits and

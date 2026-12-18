@@ -62,6 +62,9 @@ if(DOS64_BUILD_SDK)
     dos64_add_sdk_program(audiotest "${PROJECT_SOURCE_DIR}/tests/sdk/audiotest" AUDIOTEST.EXE)
     dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/audiotest/AUDIOTEST.EXE" DESTINATION TESTS/AUDIOTEST.EXE
                      DEPENDS sdk-program-audiotest)
+    dos64_add_sdk_program(hwtest "${PROJECT_SOURCE_DIR}/tests/sdk/hwtest" HWTEST.EXE)
+    dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/hwtest/HWTEST.EXE" DESTINATION TESTS/HWTEST.EXE
+                     DEPENDS sdk-program-hwtest)
     dos64_add_sdk_program(tlstest "${PROJECT_SOURCE_DIR}/tests/sdk/tlstest" TLSTEST.EXE)
     dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/tlstest/TLSTEST.EXE" DESTINATION TESTS/TLSTEST.EXE
                      DEPENDS sdk-program-tlstest)
