@@ -30,6 +30,7 @@
 
 #include "arch/cpu.h"
 #include "arch/idt.h"
+#include "arch/irq.h"
 #include "bus/pci.h"
 #include "core/kernel.h"
 #include "core/log.h"
@@ -261,6 +262,49 @@ DOS64_KERNEL_API void dos64k_pci_interrupt_free(uint32_t index)
             interrupts[n].handler = NULL;
             cpu_restore_flags(flags);
         }
+}
+
+/// ISA interrupts that drivers asked for.
+static struct
+{
+    dos64_callback handler;
+    void          *context;
+} isa[16];
+
+static void isa_dispatch(interrupt_frame *frame)
+{
+    unsigned irq = (unsigned)(frame->vector - IRQ_ISA_BASE) & 15;
+
+    if(isa[irq].handler) isa[irq].handler(isa[irq].context);
+}
+
+DOS64_KERNEL_API int dos64k_isa_interrupt(uint32_t irq, dos64_callback handler, void *context)
+{
+    // IRQ 2 is the cascade; one with a handler is the kernel's or another driver's.
+    if(irq > 15 || irq == 2 || !handler) return -DOS64_E_INVALID_PARAMETER;
+
+    if(isa[irq].handler || idt_handler((uint8_t)(IRQ_ISA_BASE + irq))) return -DOS64_E_ACCESS_DENIED;
+
+    isa[irq].handler = handler;
+    isa[irq].context = context;
+
+    if(irq_install_isa((uint8_t)irq, isa_dispatch)) return 0;
+
+    isa[irq].handler = NULL;
+    idt_set_handler((uint8_t)(IRQ_ISA_BASE + irq), NULL);
+    return -DOS64_E_NOT_READY;
+}
+
+DOS64_KERNEL_API void dos64k_isa_interrupt_free(uint32_t irq)
+{
+    if(irq > 15 || !isa[irq].handler) return;
+
+    irq_remove_isa((uint8_t)irq);
+
+    uint64_t flags = cpu_save_flags_and_disable();
+
+    isa[irq].handler = NULL;
+    cpu_restore_flags(flags);
 }
 
 DOS64_KERNEL_API void *dos64k_dma_alloc(size_t bytes, uint64_t *physical)

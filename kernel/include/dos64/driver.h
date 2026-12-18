@@ -36,7 +36,7 @@ extern "C"
 
 /// The driver ABI version, which grows when this interface does.
 /// 3: PCI, DMA, interrupts, deferred work and network interfaces (D128). 4: promiscuous network cards (D132).
-/// 5: reading files, such as a card's firmware (D134).
+/// 5: reading files, such as a card's firmware, and ISA interrupts (D134, D135).
 #define DOS64_DRIVER_ABI 5
 
     /** What DriverEntry is told. */
@@ -186,6 +186,13 @@ extern "C"
      */
     DOS64_KERNEL_API int  dos64k_pci_interrupt(uint32_t index, dos64_callback handler, void *context);
     DOS64_KERNEL_API void dos64k_pci_interrupt_free(uint32_t index);
+
+    /**
+     * Calls @p handler, in the interrupt, on ISA IRQ @p irq (0-15), routed as ACPI's overrides say (ABI 5). 0, or a
+     * negated DOS64_E_* code: DOS64_E_ACCESS_DENIED when the IRQ is the kernel's or another driver's.
+     */
+    DOS64_KERNEL_API int  dos64k_isa_interrupt(uint32_t irq, dos64_callback handler, void *context);
+    DOS64_KERNEL_API void dos64k_isa_interrupt_free(uint32_t irq);
 
     /**
      * Zeroed, physically contiguous memory for a device to read and write, from a page boundary and below 4 GiB, with

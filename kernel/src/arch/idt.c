@@ -130,6 +130,8 @@ void idt_init(void)
 
 void idt_set_handler(uint8_t vector, interrupt_handler handler) { handlers[vector] = handler; }
 
+interrupt_handler idt_handler(uint8_t vector) { return handlers[vector]; }
+
 void (*interrupt_return_hook)(void);
 
 /**
