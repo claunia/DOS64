@@ -285,6 +285,30 @@ static inline void writel(u32 v, volatile void __iomem *a) { *(volatile u32 *)a 
 
 static inline void writeq(u64 v, volatile void __iomem *a) { *(volatile u64 *)a = v; }
 
+/** Copies from and to device memory a byte at a time, which every bus takes, 8-bit ISA cards' among them. */
+static inline void memcpy_fromio(void *to, const volatile void __iomem *from, size_t bytes)
+{
+    u8                *t = to;
+    const volatile u8 *f = from;
+
+    while(bytes--) *t++ = *f++;
+}
+
+static inline void memcpy_toio(volatile void __iomem *to, const void *from, size_t bytes)
+{
+    volatile u8 *t = to;
+    const u8    *f = from;
+
+    while(bytes--) *t++ = *f++;
+}
+
+static inline void memset_io(volatile void __iomem *to, int value, size_t bytes)
+{
+    volatile u8 *t = to;
+
+    while(bytes--) *t++ = (u8)value;
+}
+
 #define readl_relaxed(a)     readl(a)
 #define writel_relaxed(v, a) writel(v, a)
 
