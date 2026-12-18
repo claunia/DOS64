@@ -257,14 +257,48 @@ ExternalProject_Add(sdk-libcxx
     INSTALL_BYPRODUCTS "${DOS64_SYSROOT}/lib/libc++.a" "${DOS64_SYSROOT}/lib/libc++abi.a"
     DEPENDS sdk-libc sdk-builtins sdk-libunwind)
 
-add_custom_target(sdk ALL DEPENDS sdk-libc sdk-builtins sdk-libdos64 sdk-libunwind sdk-libcxx)
+# mbedTLS (third_party/mbedtls, Apache-2.0), for programs' TLS and cryptography: built by its own CMake with DOS64's
+# configuration, its default with mbedtls/dos64_config.h appended, which is also installed as the sysroot's
+# mbedtls_config.h so that programs see what the library was built with (D146).
+set(mbedtls_source "${PROJECT_SOURCE_DIR}/third_party/mbedtls")
+set(mbedtls_config "${DOS64_SDK_DIR}/mbedtls-config/mbedtls_config.h")
+file(READ "${mbedtls_source}/include/mbedtls/mbedtls_config.h" mbedtls_default)
+file(READ "${CMAKE_CURRENT_SOURCE_DIR}/mbedtls/dos64_config.h" mbedtls_dos64)
+file(CONFIGURE OUTPUT "${mbedtls_config}" CONTENT "${mbedtls_default}\n\n${mbedtls_dos64}\n" @ONLY)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${mbedtls_source}/include/mbedtls/mbedtls_config.h"
+                                                                "${CMAKE_CURRENT_SOURCE_DIR}/mbedtls/dos64_config.h")
+
+ExternalProject_Add(sdk-mbedtls
+    SOURCE_DIR "${mbedtls_source}"
+    BINARY_DIR "${DOS64_SDK_DIR}/mbedtls-build"
+    DOWNLOAD_COMMAND ""
+    CMAKE_ARGS ${sdk_cmake_args}
+        "-DMBEDTLS_CONFIG_FILE=${mbedtls_config}"
+        -DENABLE_PROGRAMS=OFF
+        -DENABLE_TESTING=OFF
+        -DGEN_FILES=OFF
+        -DMBEDTLS_FATAL_WARNINGS=OFF
+        -DUSE_SHARED_MBEDTLS_LIBRARY=OFF
+        -DUSE_STATIC_MBEDTLS_LIBRARY=ON
+        -DINSTALL_MBEDTLS_HEADERS=ON
+    BUILD_ALWAYS ON
+    INSTALL_BYPRODUCTS "${DOS64_SYSROOT}/lib/libmbedtls.a" "${DOS64_SYSROOT}/lib/libmbedx509.a"
+                       "${DOS64_SYSROOT}/lib/libmbedcrypto.a"
+    DEPENDS sdk-libc sdk-builtins sdk-libdos64)
+
+ExternalProject_Add_Step(sdk-mbedtls config
+    COMMAND "${CMAKE_COMMAND}" -E copy "${mbedtls_config}" "${DOS64_SYSROOT}/include/mbedtls/mbedtls_config.h"
+    DEPENDEES install)
+
+add_custom_target(sdk ALL DEPENDS sdk-libc sdk-builtins sdk-libdos64 sdk-libunwind sdk-libcxx sdk-mbedtls)
 
 # What programs link from the sysroot: when it changes, they are linked again.
 set(DOS64_SDK_LIBRARIES
     "${DOS64_SYSROOT}/lib/libc.a" "${DOS64_SYSROOT}/lib/libm.a" "${DOS64_SYSROOT}/lib/crt1.o"
     "${DOS64_SYSROOT}/lib/dllcrt1.o" "${DOS64_SYSROOT}/lib/libclang_rt.builtins-x86_64.a"
     "${DOS64_SYSROOT}/lib/libdos64.a" "${DOS64_SYSROOT}/lib/libunwind.a" "${DOS64_SYSROOT}/lib/libc++.a"
-    "${DOS64_SYSROOT}/lib/libc++abi.a"
+    "${DOS64_SYSROOT}/lib/libc++abi.a" "${DOS64_SYSROOT}/lib/libmbedtls.a" "${DOS64_SYSROOT}/lib/libmbedx509.a"
+    "${DOS64_SYSROOT}/lib/libmbedcrypto.a"
     CACHE INTERNAL "")
 
 # Programs built with the SDK, as a user of the SDK would build them: external projects with the toolchain file. The
