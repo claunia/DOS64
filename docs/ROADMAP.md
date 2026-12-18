@@ -557,7 +557,8 @@ The SDK first loses POSIX (D111): these tasks come before LLVM's port.
 - [x] CMake's makefile generator on DOS64, for GNU make with COMMAND.COM as its shell (D125)
 - [x] CTest on DOS64: tests run through libuv, without signals, and without the network for submitting; a test runs
       to its end, past its time limit (D125)
-- [ ] Port libarchive to DOS64's API, for CMake's `tar` and archive commands and for CPack
+- [x] Port libarchive to DOS64's API, for CMake's `tar` and archive commands and for CPack, installed in `\DEV`
+      (D127)
 
 **Exit criteria:** inside LEMU, `clang` and `lld-link` build HELLO.EXE from source, and it runs. NASM assembles a
 sample that links into a working program.

@@ -24,9 +24,11 @@ about forty seconds a run.
    `uv_pipe()`, and file requests).
 6. `CMAKE --version` shows `cmake version 4.5.1`, with no error about `CMAKE_ROOT`. `CMAKE -E make_directory
    C:\CMTEST\A`, `CMAKE -E copy C:\DEV\SAMPLES\HELLO.C C:\CMTEST\A\X.C` and `CMAKE -E sha256sum C:\CMTEST\A\X.C` give
-   the hash `sha256sum` gives `sdk/samples/hello/hello.c` on the host; `CMAKE -E tar cf X.TAR C:\CMTEST` says that
-   libarchive is not ported yet; `CMAKE -E rm -rf C:\CMTEST` removes the directory. Type each command after the last has
-   finished: keys typed while a program runs are lost when the keyboard buffer fills.
+   the hash `sha256sum` gives `sdk/samples/hello/hello.c` on the host. In `C:\`, `CMAKE -E tar czf X.TGZ CMTEST` and
+   `CMAKE -E tar tvf X.TGZ` list `CMTEST/`, `CMTEST/A/` and `CMTEST/A/X.C`, of 1119 bytes; `CMAKE -E rm -rf CMTEST`
+   removes the directory, and `CMAKE -E tar xvf X.TGZ` brings it back, with the same hash. `CMAKE -E tar cf X.ZIP
+   --format=zip CMTEST`, and the same with `--format=7zip`, make archives the host's `bsdtar` extracts. Type each
+   command after the last has finished: keys typed while a program runs are lost when the keyboard buffer fills.
 7. In a directory of its own on a writable drive, a `CMakeLists.txt` of `cmake_minimum_required(VERSION 3.25)`,
    `project(hello C)` and `add_executable(hello hello.c)`, with `HELLO.C` from `\DEV\SAMPLES`: `CMAKE -G Ninja -B B`
    identifies `Clang 23.1.8`, detects the ABI (`done`), and writes the build files; `NINJA -C B` builds `hello.exe`,
@@ -37,7 +39,11 @@ about forty seconds a run.
    `${CMAKE_COMMAND} -E echo hello`, `-E false`, `-E echo "the answer is 42"` with `PASS_REGULAR_EXPRESSION`
    `answer is [0-9]+`, and `-E false` with `WILL_FAIL`: `CMAKE -G Ninja -B B` then `CTEST --test-dir B` reports the
    first, third and fourth passed, the second failed, and `75% tests passed, 1 tests failed out of 4`.
-9. `vm-power quit`.
+9. In a directory of its own, a `CMakeLists.txt` of `project(hello VERSION 1.2 LANGUAGES NONE)`,
+   `install(FILES hello.c DESTINATION src)`, `set(CPACK_GENERATOR "ZIP;TGZ;TXZ")` and `include(CPack)`, with `HELLO.C`:
+   `CMAKE -G Ninja -B B`, then `CPACK` in `B` makes `hello-1.2-DOS64.zip`, `.tar.gz` and `.tar.xz`, each holding
+   `hello-1.2-DOS64/src/hello.c`, which the host's `bsdtar` extracts.
+10. `vm-power quit`.
 
 ## Expected result
 

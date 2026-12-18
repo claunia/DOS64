@@ -353,7 +353,7 @@ dos64_add_sdk_program(nasm "${PROJECT_SOURCE_DIR}/apps/nasm" NASM.EXE NDISASM.EX
 # ninja for DOS64 (D119), from the release in third_party/ninja.
 dos64_add_sdk_program(ninja "${PROJECT_SOURCE_DIR}/apps/ninja" NINJA.EXE)
 
-# CMake for DOS64 (D125), from the submodule in third_party/cmake: its own build, of cmake and ctest, from a copy
+# CMake for DOS64 (D125), from the submodule in third_party/cmake: its own build, of cmake, ctest and cpack, from a copy
 # of its sources with DOS64's patches (apps/cmake/patches) and libuv's (apps/cmake/libuv), without its tests. Its
 # modules are where it looks for them from \DEV\BIN: \DEV\SHARE\CMAKE.
 function(dos64_prepare_cmake destination)
@@ -370,11 +370,11 @@ endfunction()
 
 set(cmake_source "${DOS64_SDK_DIR}/cmake-src")
 dos64_prepare_cmake("${cmake_source}")
-dos64_add_sdk_program(cmake "${cmake_source}" bin/cmake.exe bin/ctest.exe
+dos64_add_sdk_program(cmake "${cmake_source}" bin/cmake.exe bin/ctest.exe bin/cpack.exe
                       CMAKE_ARGS -DBUILD_TESTING=OFF -DBUILD_CursesDialog=OFF -DBUILD_QtDialog=OFF
                                  -DCMAKE_BIN_DIR=BIN -DCMAKE_DATA_DIR=SHARE/CMAKE -DCMAKE_DOC_DIR=DOC/CMAKE
                                  "-DCMake_DOS64_PORT=${PROJECT_SOURCE_DIR}/apps/cmake"
-                      TARGETS cmake ctest)
+                      TARGETS cmake ctest cpack)
 
 # clang, lld and LLVM's binary tools for DOS64 (D109, D115), built with the SDK as programs are and installed into
 # <build>/sdk/dev, the self-hosted SDK. TableGen and the other tools LLVM runs while it builds are built for the host,
@@ -449,7 +449,8 @@ if(DOS64_BUILD_LLVM)
                     "-DMAKE_EXE=${DOS64_SDK_DIR}/programs/make/MAKE.EXE" "-DNASM=${DOS64_SDK_DIR}/programs/nasm"
                     "-DNINJA_EXE=${DOS64_SDK_DIR}/programs/ninja/NINJA.EXE"
                     "-DCMAKE_EXE=${DOS64_SDK_DIR}/programs/cmake/bin/cmake.exe"
-                    "-DCTEST_EXE=${DOS64_SDK_DIR}/programs/cmake/bin/ctest.exe" "-DCMAKE_SOURCE=${cmake_source}"
+                    "-DCTEST_EXE=${DOS64_SDK_DIR}/programs/cmake/bin/ctest.exe"
+                    "-DCPACK_EXE=${DOS64_SDK_DIR}/programs/cmake/bin/cpack.exe" "-DCMAKE_SOURCE=${cmake_source}"
                     "-DPLATFORM=${CMAKE_CURRENT_SOURCE_DIR}/cmake/Platform/DOS64.cmake"
                     "-DDESTINATION=${DOS64_STAGE_DIR}/DEV" "-DSTAMP=${dev_stamp}"
                     -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/StageDev.cmake"
