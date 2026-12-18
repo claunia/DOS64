@@ -1,0 +1,98 @@
+SPDX-License-Identifier: MIT
+
+This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
+Licensed under the MIT license, as libuv is; see third_party/cmake/Utilities/cmlibuv/LICENSE.
+
+libuv, as CMake bundles it, on DOS64 (D111, D120): uv.h takes DOS64's platform header, uv/dos64.h, and leaves the
+interface addresses, which hold socket addresses, incomplete; uv-common.c leaves out networking, socket options and
+directory reading, which DOS64's layer does not give, and does not yield to other threads, as there are none.
+
+--- a/include/uv.h
++++ b/include/uv.h
+@@ -66,6 +66,8 @@
+ 
+ #if defined(_WIN32)
+ # include "uv/win.h"
++#elif defined(__DOS64__)
++# include "uv/dos64.h"
+ #else
+ # include "uv/unix.h"
+ #endif
+@@ -1249,6 +1251,7 @@
+   struct uv_cpu_times_s cpu_times;
+ };
+ 
++#ifndef __DOS64__  /* DOS64 has no sockets: the structure stays incomplete. */
+ struct uv_interface_address_s {
+   char* name;
+   char phys_addr[6];
+@@ -1262,6 +1265,7 @@
+     struct sockaddr_in6 netmask6;
+   } netmask;
+ };
++#endif
+ 
+ struct uv_passwd_s {
+   char* username;
+--- a/src/uv-common.c
++++ b/src/uv-common.c
+@@ -32,7 +32,7 @@
+ 
+ #if defined(_WIN32)
+ # include <malloc.h> /* malloc */
+-#else
++#elif !defined(__DOS64__)
+ # include <net/if.h> /* if_nametoindex */
+ # include <sched.h>  /* sched_yield() */
+ # include <sys/un.h> /* AF_UNIX, sockaddr_un */
+@@ -251,7 +251,8 @@
+ }
+ #undef UV_STRERROR_GEN
+ 
+-#if !defined(CMAKE_BOOTSTRAP) || defined(_WIN32)
++/* DOS64 has no sockets (D120). */
++#if (!defined(CMAKE_BOOTSTRAP) || defined(_WIN32)) && !defined(__DOS64__)
+ 
+ int uv_ip4_addr(const char* ip, int port, struct sockaddr_in* addr) {
+   memset(addr, 0, sizeof(*addr));
+@@ -685,6 +686,7 @@
+   return bytes;
+ }
+ 
++#ifndef __DOS64__
+ int uv_recv_buffer_size(uv_handle_t* handle, int* value) {
+   return uv__socket_sockopt(handle, SO_RCVBUF, value);
+ }
+@@ -692,6 +694,7 @@
+ int uv_send_buffer_size(uv_handle_t* handle, int *value) {
+   return uv__socket_sockopt(handle, SO_SNDBUF, value);
+ }
++#endif
+ 
+ int uv_fs_event_getpath(uv_fs_event_t* handle, char* buffer, size_t* size) {
+   size_t required_len;
+@@ -721,6 +724,7 @@
+  * the unix implementation (nbufs is not directly inside req but is
+  * contained in a nested union/struct) so this function locates it.
+ */
++#ifndef __DOS64__  /* DOS64 reads no directories through libuv (D120). */
+ static unsigned int* uv__get_nbufs(uv_fs_t* req) {
+ #ifdef _WIN32
+   return &req->fs.info.nbufs;
+@@ -856,6 +860,7 @@
+     dirents[i].name = NULL;
+   }
+ }
++#endif
+ 
+ 
+ int uv_loop_configure(uv_loop_t* loop, uv_loop_option option, ...) {
+@@ -1016,6 +1021,8 @@
+      */
+ #ifdef _WIN32
+     SwitchToThread();
++#elif defined(__DOS64__)
++    /* One thread: nothing else can hold it. */
+ #else
+     sched_yield();
+ #endif

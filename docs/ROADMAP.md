@@ -544,7 +544,7 @@ The SDK first loses POSIX (D111): these tasks come before LLVM's port.
 - [x] Add NASM as `third_party/nasm` and build it with the SDK as `NASM.EXE` (and `NDISASM.EXE`) (D118)
 - [x] Install the SDK into `\DEV\` on the system image, with a `DEVVARS.BAT` (D116)
 - [x] Port ninja: commands run one at a time, as Windows runs them (D119)
-- [ ] libuv on DOS64's API (its loop, processes, files and timers), which CMake needs
+- [x] libuv on DOS64's API (its loop, processes, files and timers), which CMake needs (D120)
 - [ ] Port CMake with its bundled libraries, without its network features, generating makefiles and ninja builds for
       the SDK's toolchain
 

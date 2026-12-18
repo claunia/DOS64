@@ -2152,3 +2152,30 @@ D118's are under NASM's license.
 
 ninja takes the time a command starts from a lock file it makes anew: an existing empty file opened with
 truncation now gets the time it is made again, as DOS's create gives it.
+
+### D120: libuv on DOS64 has no poller: what it waits for is ready
+
+2026-12-18. CMake runs programs, reads their output and times them through libuv, which it bundles
+(`third_party/cmake/Utilities/cmlibuv`). DOS64's libuv (`apps/cmake/libuv`) keeps the parts all platforms share and
+puts a layer of its own in place of the Unix and Windows ones, on DOS64's API without POSIX (D111). It gives what
+CMake uses: the loop, timers, idle, prepare, check and async handles, signals, pipes, TTYs, processes and file
+requests. Networking, directory reading and threads are left out: thread types are placeholders, as in CMake's
+bootstrap. DOS64's files for libuv are under libuv's MIT license, as D118's are under NASM's.
+
+- **Nothing to poll.** DOS64's EXEC runs a program to its end, so when `uv_spawn()` returns the process has ended and
+  its output is written: a loop has only a queue of what is ready to be called back. A pass runs the due timers,
+  the requests done, the idle and prepare handles, the reads, the ended processes' exits, async sends and signals,
+  the check handles and the closed handles; with nothing ready it sleeps until its next timer.
+- **Pipes are files.** A pipe is a temporary file with two handles, duplicates of one open file so that both see its
+  size; the pipe keeps how far it was read and puts the shared position there before a read, and at the end before a
+  write. A read gives what is there and then the end of the file, which is right because the writers have ended.
+  The file goes with the last of its ends. CMake's process chains, a program's output read by the next, work so.
+- **Processes.** A program is found as COMMAND.COM finds it, with `.EXE` or `.COM` added, and a batch file runs with
+  `COMSPEC /C`. Its standard handles are redirected as asked, to `NUL` when ignored, and its working directory is
+  entered; the parent's handles, current drive and directory are put back. A process cannot be killed: it has ended.
+- **Signals.** Ctrl-C is SIGINT, whether it comes while the parent runs or ends a child, as a console's programs all
+  get it elsewhere.
+- **Files.** Requests are done at once: without a callback their result is returned, with one it is called back from
+  the loop. `uv_stat_t` takes POSIX's file kinds in `st_mode`, which its users read; links give `UV_ENOTSUP`.
+
+`UVTEST.EXE` checks the loop, processes, a chain of two programs, working directories and file requests.

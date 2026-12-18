@@ -1,0 +1,29 @@
+# M14: the self-hosted SDK
+
+Checks that DOS64 builds programs with its own SDK in `\DEV`: clang and lld, GNU make, NASM and ninja, and that
+libuv's DOS64 layer, which CMake will use, runs programs, reads their output and handles files.
+
+## Setup
+
+Build the uefi-debug preset with the self-hosted SDK (`DOS64_BUILD_LLVM` and `DOS64_IMAGE_DEV`, both on by default),
+which stages `\DEV` on the hard disk images and `UVTEST.EXE` in `C:\TESTS`. Start the `disk` variant with KVM:
+`tests/lemu/vms/run-vm.sh disk -accel kvm -cpu host &`, and wait for `DOS64: shell ready` on COM1. Loading clang takes
+about forty seconds a run.
+
+## Steps
+
+1. Type `\DEV\DEVVARS`, then `cd \DEV\SAMPLES`.
+2. `CLANG HELLO.C -o HELLO.EXE`, then `HELLO a b`: it shows `Hello from DOS64!` and its two arguments.
+3. `MAKE`: it builds `hello.exe`, `hellocpp.exe` and `helloasm.exe`, NASM assembling the last. `HELLOASM one two` shows
+   `Hello from NASM on DOS64!` and `main was given 3 arguments`. A second `MAKE` says
+   `make: Nothing to be done for 'all'.`, and `MAKE CLEAN` removes the three programs.
+4. `NINJA`: it builds the three in `BUILD`; a second `NINJA` says `ninja: no work to do.`, and `NINJA -t clean`
+   removes them.
+5. `cd \TESTS`, then `UVTEST`: AUX reports `UVTEST.EXE: all passed` (timers, idle and async handles, a child's output
+   through a pipe and its exit code, a missing program, a working directory, a chain of two programs through
+   `uv_pipe()`, and file requests).
+6. `vm-power quit`.
+
+## Expected result
+
+Each program builds and runs as described, make and ninja find nothing to do the second time, and UVTEST passes.

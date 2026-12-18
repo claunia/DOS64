@@ -59,6 +59,9 @@ if(DOS64_BUILD_SDK)
     dos64_add_sdk_program(threads "${PROJECT_SOURCE_DIR}/tests/sdk/threads" THREADS.EXE)
     dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/threads/THREADS.EXE" DESTINATION TESTS/THREADS.EXE
                      DEPENDS sdk-program-threads)
+    dos64_add_sdk_program(uvtest "${PROJECT_SOURCE_DIR}/tests/sdk/libuv" UVTEST.EXE)
+    dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/uvtest/UVTEST.EXE" DESTINATION TESTS/UVTEST.EXE
+                     DEPENDS sdk-program-uvtest)
     dos64_add_sdk_program(vdmlibs "${PROJECT_SOURCE_DIR}/tests/sdk/vdmlibs" VDMLIBS.EXE)
     dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/vdmlibs/VDMLIBS.EXE" DESTINATION TESTS/VDMLIBS.EXE
                      DEPENDS sdk-program-vdmlibs)
