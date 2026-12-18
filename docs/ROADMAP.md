@@ -708,9 +708,15 @@ sample that links into a working program.
       VDM plays through DOS64 (D173)
 - [x] VDM: MIDI through FluidSynth with the GeneralUser GS SoundFont, whose licence lets DOS64 distribute it, and
       Roland MT-32 emulation (mt32emu), with the user's ROMs in `\DOS64\VDM\mt32-roms`, as README.md says (D172)
-- [ ] `INSTALLHW`: finds the machine's hardware (PCI and USB devices, ACPI's) and adds `DEVICE=` lines to
-      `CONFIG.SYS` for the loadable drivers that fit it, such as the sound and network ones, asking before each,
-      and takes out those whose hardware is gone
+- [ ] System calls that list the machine's hardware (group 0x0B, beside MEM's): the PCI functions with their IDs,
+      class and whether a driver has them, the USB devices with their IDs and interfaces' classes, and the ACPI
+      namespace's devices with their _HID and _CIDs; and the SDK's wrappers
+- [ ] Loadable drivers declare the hardware they drive in a section of their `.SYS` that a program reads without
+      loading them: PCI IDs and classes, USB IDs and classes, ACPI IDs; the Linux layer's `MODULE_DEVICE_TABLE` makes
+      it from the drivers' own tables, and the native drivers (HDA, AC97) say theirs
+- [ ] `INSTALLHW`: a text-mode program that finds the machine's hardware, matches it to the drivers in `\DOS64` that
+      fit it, such as the sound and network ones, and adds their `DEVICE=` lines to `CONFIG.SYS`, asking before each
+      on a list the user checks, and takes out those whose hardware is gone
 
 **Exit criteria:** a 16-bit Sound Blaster test program plays sound in LEMU, and LEMU's sound tool detects it.
 
