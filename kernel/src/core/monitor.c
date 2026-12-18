@@ -164,13 +164,19 @@ static void command_peek(const char *arguments, bool physical)
 
 static void command_drives(void)
 {
-    static const char *const kinds[] = {"none", "floppy", "fixed", "CD-ROM", "RAM disk", "SUBST"};
+    static const char *const kinds[] = {"none", "floppy", "fixed", "CD-ROM", "RAM disk", "SUBST", "network"};
 
     for(int i = 0; i < DRIVE_COUNT; i++)
     {
         const drive *d = drives_get(i);
 
         if(!d) continue;
+
+        if(!d->device)
+        {
+            klog("monitor", "%c: %-8s %s", 'A' + i, kinds[d->kind], d->path);
+            continue;
+        }
 
         klog("monitor", "%c: %-8s %-8s %10llu sectors of %4u bytes%s", 'A' + i, d->device->name, kinds[d->kind],
              (unsigned long long)d->device->sectors, d->device->sector_size, i == drives_boot() ? "  boot" : "");

@@ -115,6 +115,12 @@ fs_status vfs_parent(const char *path, int *drive, fs_volume **volume, fs_entry 
 /** Finds what a path names. */
 fs_status vfs_lookup(const char *path, fs_volume **volume, fs_entry *entry);
 
+/** Gives network drive @p index the volume of its share, which is unmounted when the drive goes (D131). */
+fs_status vfs_add_network(int index, fs_volume *volume);
+
+/** Lets network drive @p index's volume go: FS_LOCKED while files are open on it, unless @p force. */
+fs_status vfs_remove_network(int index, bool force);
+
 /** Calls @p visit for every entry of a directory, until it returns false. */
 fs_status vfs_list(const char *path, bool (*visit)(void *context, const fs_entry *entry), void *context);
 

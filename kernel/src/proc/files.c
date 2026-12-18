@@ -387,7 +387,7 @@ static int64_t sys_flush(syscall_frame *frame)
 
     const drive *d = drives_get(f->drive);
 
-    if(d && bcache_flush(d->device) != BLOCK_OK) return SYSCALL_ERROR(DOS64_E_WRITE_FAULT);
+    if(d && d->device && bcache_flush(d->device) != BLOCK_OK) return SYSCALL_ERROR(DOS64_E_WRITE_FAULT);
 
     return 0;
 }

@@ -1239,6 +1239,7 @@ extern "C"
 #define DOS64_DRIVE_FIXED  2
 #define DOS64_DRIVE_CDROM  3
 #define DOS64_DRIVE_RAM    4
+#define DOS64_DRIVE_NETWORK 5  ///< A server's share, which NET USE gave a letter (D131).
 
     typedef struct
     {

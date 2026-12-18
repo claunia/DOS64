@@ -92,10 +92,11 @@ static int64_t sys_drive_info(syscall_frame *frame)
     const drive *kind = d->kind == DRIVE_SUBST ? drives_get(d->host) : d;
 
     out.flags = d->kind == DRIVE_SUBST ? DOS64_DRIVE_FLAG_SUBST : 0;
-    out.kind  = kind->kind == DRIVE_FLOPPY  ? DOS64_DRIVE_FLOPPY
-                : kind->kind == DRIVE_CDROM ? DOS64_DRIVE_CDROM
-                : kind->kind == DRIVE_RAM   ? DOS64_DRIVE_RAM
-                                            : DOS64_DRIVE_FIXED;
+    out.kind  = kind->kind == DRIVE_FLOPPY    ? DOS64_DRIVE_FLOPPY
+                : kind->kind == DRIVE_CDROM   ? DOS64_DRIVE_CDROM
+                : kind->kind == DRIVE_RAM     ? DOS64_DRIVE_RAM
+                : kind->kind == DRIVE_NETWORK ? DOS64_DRIVE_NETWORK
+                                              : DOS64_DRIVE_FIXED;
 
     return user_write((void *)SYSCALL_ARG1(frame), &out, sizeof(out));
 }

@@ -108,6 +108,30 @@ int drives_add(drive_kind kind, block_device *device)
     return -1;
 }
 
+int drives_add_network(int index, const char *unc)
+{
+    if(index < 0)
+        for(index = DRIVE_COUNT - 1; index >= 2 && drives[index].kind != DRIVE_NONE; index--) {}
+
+    if(index < 2 || index >= DRIVE_COUNT || drives[index].kind != DRIVE_NONE ||
+       base_strlen(unc) >= sizeof(drives[index].path))
+        return -1;
+
+    drives[index] = (drive){.kind = DRIVE_NETWORK};
+    base_strlcpy(drives[index].path, unc, sizeof(drives[index].path));
+    klog("drives", "%c: is %s", 'A' + index, unc);
+    return index;
+}
+
+bool drives_remove_network(int index)
+{
+    if(index < 0 || index >= DRIVE_COUNT || drives[index].kind != DRIVE_NETWORK) return false;
+
+    klog("drives", "%c: is %s no more", 'A' + index, drives[index].path);
+    base_memset(&drives[index], 0, sizeof(drives[index]));
+    return true;
+}
+
 bool drives_subst(int index, int host, const char *path)
 {
     const drive *h = drives_get(host);
@@ -243,6 +267,8 @@ static const char *kind_name(drive_kind kind)
             return "CD-ROM";
         case DRIVE_RAM:
             return "RAM disk";
+        case DRIVE_NETWORK:
+            return "network";
         case DRIVE_SUBST:
             return "SUBST";
         default:
@@ -317,7 +343,7 @@ void drives_init(void)
     {
         const drive *d = drives_get(i);
 
-        if(!d) continue;
+        if(!d || !d->device) continue;
 
         klog("drives", "%c: %s, %s, %llu MiB%s", 'A' + i, d->device->name, kind_name(d->kind),
              (unsigned long long)(d->device->sectors * d->device->sector_size >> 20),
@@ -411,7 +437,7 @@ block_device *drives_parse(const char *text)
         const drive *d = drives_get(letter - 'A');
 
         // A SUBST drive is a directory, not a volume of its own.
-        return d && d->kind != DRIVE_SUBST ? d->device : NULL;
+        return d && d->kind != DRIVE_SUBST && d->kind != DRIVE_NETWORK ? d->device : NULL;
     }
 
     return block_find(text);

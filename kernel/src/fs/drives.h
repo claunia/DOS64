@@ -42,15 +42,16 @@ typedef enum
     DRIVE_FIXED,
     DRIVE_CDROM,
     DRIVE_RAM,
-    DRIVE_SUBST  ///< A directory of another drive, made a drive by SUBST (D044).
+    DRIVE_SUBST,   ///< A directory of another drive, made a drive by SUBST (D044).
+    DRIVE_NETWORK  ///< A share of a server, which NET USE gave a letter (D131): no block device.
 } drive_kind;
 
 typedef struct
 {
     drive_kind    kind;
-    block_device *device;  ///< A partition, or a whole disk without a partition table; a SUBST drive's host's.
-    int           host;    ///< A SUBST drive's host drive, 0 for A:; for B: on the A: drive, A:.
-    char          path[FS_PATH_MAX];  ///< A SUBST drive's directory on its host, "\" or "\DIR\SUB".
+    block_device *device;    ///< A partition, or a whole disk without a partition table; a SUBST drive's host's.
+    int           host;      ///< A SUBST drive's host drive, 0 for A:; for B: on the A: drive, A:.
+    char path[FS_PATH_MAX];  ///< A SUBST drive's directory on its host, "\" or "\DIR\SUB"; a network drive's UNC.
 } drive;
 
 /** Gives letters to every volume on the block devices registered so far, and finds the boot drive. */
@@ -83,6 +84,15 @@ bool drives_subst(int index, int host, const char *path);
 
 /** Gives SUBST drive @p index its directory written anew, as when the code page changes its names' characters. */
 bool drives_subst_move(int index, const char *path);
+
+/**
+ * Gives letter @p index to a network share named @p unc, or with -1 the highest free letter, as NET USE * does.
+ * Returns the index, or -1 when the letter is taken or none is free.
+ */
+int drives_add_network(int index, const char *unc);
+
+/** Takes a network drive's letter away. False when it is not one. */
+bool drives_remove_network(int index);
 
 /** Ends SUBST drive @p index. False when it is not one. */
 bool drives_unsubst(int index);

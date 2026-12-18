@@ -198,6 +198,15 @@ fs_status vfs_volume(int index, fs_volume **volume)
     // A SUBST drive's files are its host's.
     if(d->kind == DRIVE_SUBST) return vfs_volume(d->host, volume);
 
+    // A network drive's volume is made when the share is connected, and stays until it is disconnected.
+    if(d->kind == DRIVE_NETWORK)
+    {
+        if(!mounts[index].volume) return FS_NOT_READY;
+
+        *volume = mounts[index].volume;
+        return FS_OK;
+    }
+
     mounted_drive *m    = &mounts[index];
     block_device  *disk = d->device;
 
@@ -350,6 +359,9 @@ fs_status vfs_lock(int index, uint64_t owner)
 
     if(!d || d->kind == DRIVE_SUBST) return FS_NOT_FOUND;
 
+    // A share has no sectors to reach.
+    if(d->kind == DRIVE_NETWORK) return FS_UNSUPPORTED;
+
     // SUBST drives on the volume would reach it while it changes.
     for(int i = 0; i < DRIVE_COUNT; i++)
         if(drives_get(i) && drives_get(i)->kind == DRIVE_SUBST && drives_get(i)->host == index) return FS_LOCKED;
@@ -380,13 +392,13 @@ fs_status vfs_unlock(int index, uint64_t owner)
     if(m->locked_by != owner) return FS_LOCKED;
 
     // What the program wrote is on the disk, and the volume is mounted afresh when next used.
-    bcache_flush(drives_get(index)->device);
+    if(drives_get(index)->device) bcache_flush(drives_get(index)->device);
     m->locked_by = 0;
     return FS_OK;
 }
 
 static bool on_disk(const drive *d, const block_device *disk)
-{ return d && d->kind != DRIVE_SUBST && (d->device == disk || d->device->parent == disk); }
+{ return d && d->kind != DRIVE_SUBST && d->device && (d->device == disk || d->device->parent == disk); }
 
 fs_status vfs_remove_disk(block_device *disk)
 {
@@ -644,6 +656,32 @@ fs_status vfs_change_directory(const char *path)
     }
 
     base_strlcpy(mounts[written].directory, kept, sizeof(mounts[written].directory));
+    return FS_OK;
+}
+
+fs_status vfs_add_network(int index, fs_volume *volume)
+{
+    const drive *d = drives_get(index);
+
+    if(!d || d->kind != DRIVE_NETWORK || mounts[index].volume) return FS_EXISTS;
+
+    mounts[index].volume = volume;
+    mounts[index].users  = 0;
+    base_strlcpy(mounts[index].directory, "\\", sizeof(mounts[index].directory));
+    fs_set_codepage(volume, active_codepage());
+    return FS_OK;
+}
+
+fs_status vfs_remove_network(int index, bool force)
+{
+    const drive *d = drives_get(index);
+
+    if(!d || d->kind != DRIVE_NETWORK) return FS_NOT_FOUND;
+
+    // Files open on the share keep its volume until they are closed, when that is wanted.
+    if(mounts[index].users && !force) return FS_LOCKED;
+
+    vfs_drive_gone(index);
     return FS_OK;
 }
 
