@@ -799,6 +799,9 @@ Wanted someday, not scheduled in any milestone.
 - [ ] Wi-Fi: Intel's AX200/AX210 family first (`8086:2725`, seen on real hardware), with linux-firmware's iwlwifi
       microcode, scanning, WPA2/WPA3-Personal, and NET.CFG settings for the network's name and passphrase
 - [ ] Bluetooth: USB Bluetooth controllers (HCI over USB, such as Intel's `8087:0032`), for keyboards, mice and audio
+- [ ] Virtual CD-ROM drives: ISO images and CUE/BIN images (data tracks and CD audio tracks) mounted as CD-ROM drive
+      letters, with a command to mount and eject them; the VDM sees them as real CD-ROMs, answering MSCDEX's calls
+      (INT 2Fh AX=15xxh) and its device driver requests, CD audio playing from the image's audio tracks
 - [ ] NFS client: NFS shares as drive letters through the redirector, as SMB's are (NFSv3 over TCP, with MOUNT and
       the portmapper, then NFSv4), with `NET USE`-like mapping of `server:/export` and AUTH_SYS's user and group
 - [ ] AFP over TCP client: AppleShare and macOS file servers' volumes as drive letters through the redirector (DSI,
