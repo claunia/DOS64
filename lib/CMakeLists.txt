@@ -36,6 +36,7 @@ add_subdirectory(mouse)
 add_subdirectory(net)
 add_subdirectory(nls)
 add_subdirectory(part)
+add_subdirectory(smb)
 add_subdirectory(uart)
 
 # These libraries use the C library, which programs built with the SDK have: the programs compile their sources, and

@@ -1,0 +1,127 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * This file is part of DOS64.
+ * Copyright (c) 2026 Natalia Portillo.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+/**
+ * @file crypto_tests.cpp
+ * @brief Tests of lib/smb's hashes against the test suites of their RFCs.
+ */
+
+#include <gtest/gtest.h>
+
+#include <cstring>
+#include <string>
+
+#include "smb/crypto.h"
+
+namespace
+{
+std::string Hex(const uint8_t *digest, size_t length = 16)
+{
+    static const char digits[] = "0123456789abcdef";
+    std::string       text;
+
+    for(size_t i = 0; i < length; i++)
+    {
+        text += digits[digest[i] >> 4];
+        text += digits[digest[i] & 15];
+    }
+
+    return text;
+}
+
+std::string Md4(const std::string &text)
+{
+    uint8_t digest[16];
+
+    smb_md4(text.data(), text.size(), digest);
+    return Hex(digest);
+}
+
+std::string Md5(const std::string &text)
+{
+    uint8_t digest[16];
+
+    smb_md5(text.data(), text.size(), digest);
+    return Hex(digest);
+}
+}  // namespace
+
+TEST(SmbCrypto, Md4MatchesRfc1320)
+{
+    EXPECT_EQ("31d6cfe0d16ae931b73c59d7e0c089c0", Md4(""));
+    EXPECT_EQ("bde52cb31de33e46245e05fbdbd6fb24", Md4("a"));
+    EXPECT_EQ("a448017aaf21d8525fc10ae87aa6729d", Md4("abc"));
+    EXPECT_EQ("d9130a8164549fe818874806e1c7014b", Md4("message digest"));
+    EXPECT_EQ("d79e1c308aa5bbcdeea8ed63df412da9", Md4("abcdefghijklmnopqrstuvwxyz"));
+    EXPECT_EQ("043f8582f241db351ce627e153e7f0e4",
+              Md4("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"));
+    EXPECT_EQ("e33b4ddc9c38f2199c3e7b164fcc0536",
+              Md4("12345678901234567890123456789012345678901234567890123456789012345678901234567890"));
+}
+
+TEST(SmbCrypto, Md5MatchesRfc1321)
+{
+    EXPECT_EQ("d41d8cd98f00b204e9800998ecf8427e", Md5(""));
+    EXPECT_EQ("0cc175b9c0f1b6a831c399e269772661", Md5("a"));
+    EXPECT_EQ("900150983cd24fb0d6963f7d28e17f72", Md5("abc"));
+    EXPECT_EQ("f96b697d7cb7938d525a2f31aaf161d0", Md5("message digest"));
+    EXPECT_EQ("57edf4a22be3c955ac49da2e2107b67a",
+              Md5("12345678901234567890123456789012345678901234567890123456789012345678901234567890"));
+}
+
+TEST(SmbCrypto, Md5InPieces)
+{
+    std::string text(1000, 'q');
+    smb_md      md;
+    uint8_t     digest[16];
+
+    smb_md5_init(&md);
+
+    for(size_t at = 0; at < text.size(); at += 37)
+        smb_md_update(&md, text.data() + at, std::min<size_t>(37, text.size() - at));
+
+    smb_md_final(&md, digest);
+    EXPECT_EQ(Md5(text), Hex(digest));
+}
+
+TEST(SmbCrypto, HmacMd5MatchesRfc2104)
+{
+    uint8_t digest[16];
+    uint8_t key[16];
+
+    std::memset(key, 0x0b, 16);
+    smb_hmac_md5(key, 16, "Hi There", 8, digest);
+    EXPECT_EQ("9294727a3638bb1c13f48ef8158bfc9d", Hex(digest));
+
+    smb_hmac_md5("Jefe", 4, "what do ya want for nothing?", 28, digest);
+    EXPECT_EQ("750c783e6ab0b503eaa86e310a5db738", Hex(digest));
+
+    uint8_t data[50];
+
+    std::memset(key, 0xAA, 16);
+    std::memset(data, 0xDD, 50);
+    smb_hmac_md5(key, 16, data, 50, digest);
+    EXPECT_EQ("56be34521d144c88dbb8c733f0e8b3f6", Hex(digest));
+
+    // RFC 2202's key longer than a block.
+    uint8_t long_key[80];
+
+    std::memset(long_key, 0xAA, 80);
+    smb_hmac_md5(long_key, 80, "Test Using Larger Than Block-Size Key - Hash Key First", 54, digest);
+    EXPECT_EQ("6b1ab7fe4bd7bf8f0b62e6ce61b9d0cd", Hex(digest));
+}
