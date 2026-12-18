@@ -38,7 +38,7 @@ extern "C"
 /// 3: PCI, DMA, interrupts, deferred work and network interfaces (D128). 4: promiscuous network cards (D132).
 /// 5: reading files, such as a card's firmware, ISA interrupts, and lines on the console (D134, D135).
 /// 6: USB devices (D138).
-#define DOS64_DRIVER_ABI 8
+#define DOS64_DRIVER_ABI 9
 
     /** What DriverEntry is told. */
     typedef struct
@@ -375,6 +375,77 @@ extern "C"
      */
     DOS64_KERNEL_API bool dos64k_usb_listen(dos64_usb_device *device, uint8_t endpoint, uint16_t length,
                                             dos64_usb_callback callback, void *context);
+
+    /// A loadable network redirector (ABI 9): a driver, such as SMB.SYS, that gives servers' shares drive letters.
+
+    /**
+     * Handles NET's system call @p number (DOS64_SYS_NET_USE to DOS64_SYS_NET_PASSWORD) with the program's @p args,
+     * which point into the program's memory: dos64k_user_read() and its kin reach it. Returns the call's result, or a
+     * negated DOS64_E_* code.
+     */
+    typedef int64_t (*dos64_redirector)(void *context, uint32_t number, const uint64_t args[6]);
+
+    /**
+     * Makes @p handler the network redirector, which NET's system calls go to; without one they fail with
+     * DOS64_E_NO_REDIRECTOR. 0, or DOS64_E_ACCESS_DENIED negated when another driver is the redirector.
+     */
+    DOS64_KERNEL_API int dos64k_redirector_register(const char *name, dos64_redirector handler, void *context);
+
+    /** Copies from and to the calling program's memory: 0, or DOS64_E_BAD_POINTER negated. */
+    DOS64_KERNEL_API int64_t dos64k_user_read(void *to, const void *user, size_t bytes);
+    DOS64_KERNEL_API int64_t dos64k_user_write(void *user, const void *from, size_t bytes);
+
+    /** Copies a NUL-terminated string of the program's: its length, or a negated DOS64_E_* code. */
+    DOS64_KERNEL_API int64_t dos64k_user_string(char *to, const char *user, size_t size);
+
+    /**
+     * Gives @p volume, lib/fs's fs_volume of a share named @p unc, which the kernel's file calls go through, drive @p
+     * index (0 for A:), or the highest free letter when it is negative, as NET USE * does: the drive's index, or a
+     * negated DOS64_E_* code. The volume's unmounting, when the drive goes and its last file is closed, is the
+     * redirector's to clean up after.
+     */
+    DOS64_KERNEL_API int64_t dos64k_network_drive_add(int index, const char *unc, void *volume);
+
+    /**
+     * Takes network drive @p index away: 0, or DOS64_E_SHARING_VIOLATION negated while files are open on it, unless
+     * @p force, which unmounts it when its last file closes; DOS64_E_INVALID_DRIVE when it is not a network drive.
+     */
+    DOS64_KERNEL_API int64_t dos64k_network_drive_remove(int index, bool force);
+
+    /**
+     * Whether drive @p index is a network drive: its share's name in @p unc, and in @p busy whether files are open
+     * on it. Either may be NULL.
+     */
+    DOS64_KERNEL_API bool dos64k_network_drive(int index, char *unc, size_t size, bool *busy);
+
+    /// The kernel's TCP, for drivers: calls wait, the program waiting with them, as the kernel's own do.
+
+    /** Connects to @p host (a name or a dotted address) on @p port: a connection, or a negated DOS64_E_* code. */
+    DOS64_KERNEL_API int64_t dos64k_tcp_connect(const char *host, uint16_t port, uint32_t milliseconds);
+
+    /** Sends all of @p length bytes, failing after @p milliseconds without progress: true when it did. */
+    DOS64_KERNEL_API bool dos64k_tcp_send(int64_t tcp, const void *data, size_t length, uint32_t milliseconds);
+
+    /** Receives exactly @p length bytes, failing after @p milliseconds without progress, or at the end: true. */
+    DOS64_KERNEL_API bool dos64k_tcp_receive(int64_t tcp, void *data, size_t length, uint32_t milliseconds);
+
+    DOS64_KERNEL_API void dos64k_tcp_close(int64_t tcp);
+
+    /** This machine's name: NET.CFG's HOST_NAME, or DOS64. */
+    DOS64_KERNEL_API const char *dos64k_host_name(void);
+
+    /** Random bytes, from the kernel's generator. */
+    DOS64_KERNEL_API void dos64k_random(void *buffer, size_t length);
+
+    /** The date and time of the system's clock, local time. */
+    typedef struct
+    {
+        uint16_t year;  ///< Full year, such as 2026.
+        uint8_t  month, day, hour, minute, second;
+    } dos64_date_time;
+
+    /** The system's clock now: false when it cannot be read. */
+    DOS64_KERNEL_API bool dos64k_date_time(dos64_date_time *now);
 
     /**
      * The driver's entry point: 0 to stay loaded, or a negated DOS64_E_* code to be unloaded, which the driver must

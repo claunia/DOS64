@@ -57,6 +57,7 @@
 #include "core/nls.h"
 #include "core/packet.h"
 #include "core/power.h"
+#include "core/redirect.h"
 #include "core/session.h"
 #include "core/sockets.h"
 #include "core/startup.h"
@@ -84,7 +85,6 @@
 #include "proc/modules.h"
 #include "proc/process.h"
 #include "proc/syscalls.h"
-#include "smb/redirector.h"
 
 const dos64_boot_info *boot_info;
 
@@ -191,7 +191,7 @@ __attribute__((ms_abi)) _Noreturn void kernel_entry(dos64_boot_info *info)
     ipstack_syscalls_init();
     sockets_syscalls_init();
     packet_syscalls_init();
-    redirector_syscalls_init();
+    redirect_syscalls_init();
     pmm_init();
     vmm_init();
     framebuffer_map_write_combining();

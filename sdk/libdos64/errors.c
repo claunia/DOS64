@@ -89,6 +89,7 @@ int dos64_to_errno(int64_t result)
             return EINTR;
         case DOS64_E_INVALID_FUNCTION:
         case DOS64_E_PROC_NOT_FOUND:
+        case DOS64_E_NO_REDIRECTOR:
             return ENOSYS;
         default:
             return EINVAL;

@@ -59,6 +59,9 @@ static int error(int64_t code)
         case DOS64_E_NOT_SUPPORTED:
             text = "The server asks for what this client does not do, such as signing.";
             break;
+        case DOS64_E_NO_REDIRECTOR:
+            text = "The network client is not loaded: load SMB.SYS with DEVICE= in CONFIG.SYS, or DEVLOAD.";
+            break;
         default:
             text = "An error occurred.";
             break;

@@ -1244,6 +1244,7 @@ extern "C"
 #define DOS64_E_ADDRESS_IN_USE        0x115
 #define DOS64_E_HOST_UNREACHABLE      0x116  ///< No interface is configured to reach the address.
 #define DOS64_E_INTERRUPTED           0x117  ///< Ctrl-C or Ctrl-Break stopped a wait.
+#define DOS64_E_NO_REDIRECTOR         0x118  ///< No network redirector, such as SMB.SYS, is loaded.
 
     // Structures.
 
