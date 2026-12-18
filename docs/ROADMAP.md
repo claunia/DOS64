@@ -619,7 +619,7 @@ sample that links into a working program.
       AHCI disk and xHCI (a USB keyboard) work
 - [x] virtio-mmio in `VIRTIO.SYS`: the DSDT's `LNRO0005` devices (their registers and interrupt from `_CRS`), versions
       1 (legacy) and 2, for `microvm`'s `virtio-net-device`
-- [ ] Xen's netfront, `XENNET.SYS`: the hypercall page, shared info and event channels, grant tables, XenStore and
+- [x] Xen's netfront, `XENNET.SYS`: the hypercall page, shared info and event channels, grant tables, XenStore and
       XenBus's handshake, and netfront's rings; tested under QEMU's Xen emulation
 - [x] Realtek RTL8168 driver, `RTL8168.SYS`, written without a test: QEMU does not emulate the card and no real one is
       available (D134)

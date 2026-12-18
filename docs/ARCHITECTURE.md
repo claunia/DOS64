@@ -2630,3 +2630,16 @@ file's old and new names to move it to another directory, where SMB2 uses handle
 last are kept. Renaming within a directory passes FILE_RENAME_INFORMATION through, with the new name alone. Tested
 against Samba limited to NT1: NET USE, DIR, TYPE, COPY both ways matching byte for byte, MD, REN, MOVE, DEL, RD and
 NET VIEW.
+
+### D144: XENNET.SYS drives Xen's netfront, polled, from OpenBSD's xnf(4)
+
+2026-12-18. `XENNET.SYS` drives Xen's paravirtual network device in an HVM guest, ported from OpenBSD's xen(4),
+xenstore and xnf(4), ISC; the definitions of Xen's public interface it needs are written from Xen's MIT headers. It
+finds Xen through CPUID's hypervisor leaves, installs the hypercall page through the MSR they name (a page of the
+driver's own code, which Xen fills), maps the XenStore page and finds its event channel through the HVM parameters,
+and places the grant table's first frame in a page of its own. A polled XenStore client reads each `device/vif`,
+grants the TX and RX ring pages and a page for each buffer, allocates an unbound event channel to the backend, and
+connects through XenBus's states; frames are copied into granted pages, one request each. Everything is polled each
+millisecond: there is no event channel upcall. Pages granted to the backend, or with a Xen frame over them, are never
+given back. Tested under QEMU's Xen emulation on KVM (`-accel kvm,xen-version=0x4000a,kernel-irqchip=split`, q35,
+OVMF and `xen-net-device`): DHCP and PING with 1400 bytes; without Xen it says so and does not load.
