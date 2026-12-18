@@ -451,6 +451,21 @@ extern "C"
 /** (drive, 1 for A:): the drive it is assigned to, 1 for A:, or 0 when it is not assigned. */
 #define DOS64_SYS_ASSIGNED 0x0784
 
+/**
+ * (drive, 1 for A:; path): joins a drive to an empty directory of another drive, as JOIN does (D178): the drive's root
+ * is that directory, and its letter is no drive until DOS64_SYS_UNJOIN. DOS64_E_INVALID_DRIVE when either drive is
+ * not one of its own (SUBST, a share, joined or assigned), the drive is current or has drives joined to it, or the
+ * path is a root; DOS64_E_PATH_NOT_FOUND without the directory; DOS64_E_ACCESS_DENIED when it is not empty.
+ */
+#define DOS64_SYS_JOIN 0x0785
+
+/** (drive, 1 for A:): ends a drive's join. DOS64_E_INVALID_DRIVE when it is not joined. */
+#define DOS64_SYS_UNJOIN 0x0786
+
+/** (drive, 1 for A:; buffer, size): the directory a joined drive is, as "C:\\MNT". DOS64_E_INVALID_DRIVE when it is not
+ * joined. */
+#define DOS64_SYS_JOIN_PATH 0x0787
+
     // Group 0x08: system.
 
 /** (): DOS64's version; RDX gets the DOS version programs see, 7.10. */

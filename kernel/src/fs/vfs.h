@@ -61,6 +61,21 @@ fs_status vfs_change_directory(const char *path);
  */
 fs_status vfs_resolve(const char *path, int *drive, char *canonical, size_t size);
 
+/** Whether drive @p index is joined to a directory of another drive (D178): its letter is then no drive. */
+bool vfs_joined(int index);
+
+/** The directory, on drive @p *host, that joined drive @p index is, or NULL when it is not joined. */
+const char *vfs_join_path(int index, int *host);
+
+/**
+ * Joins drive @p index to directory @p path ("\\MNT", as the disk names it) of drive @p host: its root is that
+ * directory, and its letter no drive. The caller checks the drives and the directory. False for a root or bad numbers.
+ */
+bool vfs_join(int index, int host, const char *path);
+
+/** Ends drive @p index's join. */
+void vfs_unjoin(int index);
+
 /** The drive ASSIGN sends drive @p index's requests to, or @p index itself (D177). */
 int vfs_assigned(int index);
 

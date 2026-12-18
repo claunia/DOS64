@@ -69,7 +69,7 @@ static int64_t sys_drive_info(syscall_frame *frame)
 {
     int          asked = SYSCALL_ARG0(frame) ? (int)SYSCALL_ARG0(frame) - 1 : vfs_current_drive();
     int          index = drive_of(SYSCALL_ARG0(frame));
-    const drive *d     = index >= 0 && index < DRIVE_COUNT ? drives_get(index) : NULL;
+    const drive *d     = index >= 0 && index < DRIVE_COUNT && !vfs_joined(index) ? drives_get(index) : NULL;
 
     if(!d) return SYSCALL_ERROR(DOS64_E_INVALID_DRIVE);
 
@@ -186,6 +186,90 @@ static int64_t sys_subst_path(syscall_frame *frame)
     return user_put_string((char *)SYSCALL_ARG1(frame), SYSCALL_ARG2(frame), path);
 }
 
+/** Counts a directory's entries but . and .., for JOIN, which wants an empty one. */
+static bool count_entry(void *context, const fs_entry *entry)
+{
+    if(base_strcmp(entry->name, ".") && base_strcmp(entry->name, "..")) ++*(int *)context;
+
+    return true;
+}
+
+/** Whether the drive is one of its own, with a volume: not SUBST, a share, joined or assigned elsewhere. */
+static bool joinable(int index)
+{
+    const drive *d = index >= 0 && index < DRIVE_COUNT ? drives_get(index) : NULL;
+
+    return d && d->kind != DRIVE_SUBST && d->kind != DRIVE_NETWORK && !vfs_joined(index) &&
+           vfs_assigned(index) == index;
+}
+
+static int64_t sys_join(syscall_frame *frame)
+{
+    char       path[FS_PATH_MAX], canonical[FS_PATH_MAX], named[FS_PATH_MAX];
+    int        index = (int)SYSCALL_ARG0(frame) - 1, host, entries = 0;
+    fs_volume *volume;
+    fs_entry   entry;
+    int64_t    status = user_string(path, (const char *)SYSCALL_ARG1(frame), sizeof(path));
+
+    if(status < 0) return status;
+
+    // A drive of its own that is not current, and that no other drive is joined to (D178).
+    if(!joinable(index) || index == vfs_current_drive()) return SYSCALL_ERROR(DOS64_E_INVALID_DRIVE);
+
+    for(int i = 0; i < DRIVE_COUNT; i++)
+    {
+        int on;
+
+        if(vfs_join_path(i, &on) && on == index) return SYSCALL_ERROR(DOS64_E_INVALID_DRIVE);
+    }
+
+    // An empty directory, not a root, on another drive of its own, with its names as the disk has them.
+    fs_status result = vfs_resolve(path, &host, canonical, sizeof(canonical));
+
+    if(result == FS_OK && (!joinable(host) || host == index || !base_strcmp(canonical + 2, "\\")))
+        return SYSCALL_ERROR(DOS64_E_INVALID_DRIVE);
+
+    if(result == FS_OK) result = vfs_volume(host, &volume);
+    if(result == FS_OK) result = fs_walk_named(volume, canonical + 2, &entry, named, sizeof(named));
+    if(result == FS_OK && !(entry.attributes & FS_ATTR_DIRECTORY)) result = FS_NOT_DIRECTORY;
+    if(result == FS_OK) result = vfs_list(canonical, count_entry, &entries);
+
+    if(result == FS_NOT_READY || result == FS_LOCKED) return syscall_fs_error(result);
+
+    if(result != FS_OK) return SYSCALL_ERROR(DOS64_E_PATH_NOT_FOUND);
+
+    if(entries) return SYSCALL_ERROR(DOS64_E_ACCESS_DENIED);
+
+    if(!vfs_join(index, host, named)) return SYSCALL_ERROR(DOS64_E_INVALID_DRIVE);
+
+    return 0;
+}
+
+static int64_t sys_unjoin(syscall_frame *frame)
+{
+    int index = (int)SYSCALL_ARG0(frame) - 1;
+
+    if(!vfs_joined(index)) return SYSCALL_ERROR(DOS64_E_INVALID_DRIVE);
+
+    vfs_unjoin(index);
+    return 0;
+}
+
+static int64_t sys_join_path(syscall_frame *frame)
+{
+    int         index = (int)SYSCALL_ARG0(frame) - 1, host;
+    const char *at    = vfs_join_path(index, &host);
+    char        path[FS_PATH_MAX + 2];
+
+    if(!at) return SYSCALL_ERROR(DOS64_E_INVALID_DRIVE);
+
+    path[0] = (char)('A' + host);
+    path[1] = ':';
+    base_strlcpy(path + 2, at, sizeof(path) - 2);
+
+    return user_put_string((char *)SYSCALL_ARG1(frame), SYSCALL_ARG2(frame), path);
+}
+
 static int64_t sys_assign(syscall_frame *frame)
 {
     int from = (int)SYSCALL_ARG0(frame) - 1, to = (int)SYSCALL_ARG1(frame) - 1;
@@ -218,4 +302,7 @@ void drive_syscalls_init(void)
     syscall_register(DOS64_SYS_SUBST_PATH, sys_subst_path);
     syscall_register(DOS64_SYS_ASSIGN, sys_assign);
     syscall_register(DOS64_SYS_ASSIGNED, sys_assigned);
+    syscall_register(DOS64_SYS_JOIN, sys_join);
+    syscall_register(DOS64_SYS_UNJOIN, sys_unjoin);
+    syscall_register(DOS64_SYS_JOIN_PATH, sys_join_path);
 }

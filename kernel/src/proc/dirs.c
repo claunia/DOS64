@@ -275,7 +275,8 @@ static int64_t sys_getcwd(syscall_frame *frame)
     // An assigned drive's directory is the current one of the drive it is assigned to, under its own letter (D177).
     int real = vfs_assigned(drive);
 
-    if(drive < 0 || drive >= DRIVE_COUNT || !drives_get(real)) return SYSCALL_ERROR(DOS64_E_INVALID_DRIVE);
+    if(drive < 0 || drive >= DRIVE_COUNT || !drives_get(real) || vfs_joined(real))
+        return SYSCALL_ERROR(DOS64_E_INVALID_DRIVE);
 
     path[0] = (char)('A' + drive);
     path[1] = ':';
@@ -479,39 +480,31 @@ static int64_t sys_set_times(syscall_frame *frame)
 }
 
 /**
- * Builds the path as the volume has it: each name of a canonical path replaced by the entry's long or short name. A
- * last name that does not exist yet stays as given.
+ * Writes "X:" and @p canonical, a path from the root of @p volume, to @p out with each name as the volume has it,
+ * long or short. A last name that does not exist yet stays as given.
  */
-int64_t dirs_true_path(const char *path, bool short_names, char *out, size_t size)
+static int64_t named_path(fs_volume *volume, char letter, char *canonical, bool short_names, char *out, size_t size)
 {
-    char       canonical[PATH_BYTES], device[9];
-    int        drive;
-    fs_volume *volume;
-
-    if(vfs_device(path, device)) return (int64_t)base_strlcpy(out, device, size);
-
-    if(vfs_resolve(path, &drive, canonical, sizeof(canonical)) != FS_OK) return SYSCALL_ERROR(DOS64_E_PATH_NOT_FOUND);
-
-    fs_status status = vfs_volume(drive, &volume);
-
-    if(status != FS_OK) return SYSCALL_ERROR(DOS64_E_INVALID_DRIVE);
-
     fs_entry directory;
 
     volume->driver->root(volume, &directory);
-    base_strlcpy(out, canonical, 4 < size ? 4 : size);  // "C:\"
 
-    for(char *name = canonical + 3; *name;)
+    if(size < 4) return SYSCALL_ERROR(DOS64_E_BUFFER_TOO_SMALL);
+
+    out[0] = letter;
+    out[1] = ':';
+    out[2] = '\\';
+    out[3] = '\0';
+
+    for(char *name = canonical + 1; *name;)
     {
         char *end = base_strchr(name, '\\');
 
         if(end) *end = '\0';
 
-        fs_entry entry;
-
-        status = fs_lookup(volume, &directory, name, &entry);
-
-        const char *shown = name;
+        fs_entry    entry;
+        fs_status   status = fs_lookup(volume, &directory, name, &entry);
+        const char *shown  = name;
 
         if(status == FS_OK)
             shown = short_names && entry.short_name[0] ? entry.short_name : entry.name;
@@ -525,6 +518,45 @@ int64_t dirs_true_path(const char *path, bool short_names, char *out, size_t siz
         directory = entry;
         name      = end ? end + 1 : name + base_strlen(name);
     }
+
+    return (int64_t)base_strlen(out);
+}
+
+/**
+ * Builds the path as the volume has it: each name of a canonical path replaced by the entry's long or short name. A
+ * last name that does not exist yet stays as given. On a joined drive, whose letter is no drive, the path goes through
+ * its join directory, on the drive it is joined to (D178).
+ */
+int64_t dirs_true_path(const char *path, bool short_names, char *out, size_t size)
+{
+    char       canonical[PATH_BYTES], device[9];
+    int        drive;
+    fs_volume *volume;
+
+    if(vfs_device(path, device)) return (int64_t)base_strlcpy(out, device, size);
+
+    if(vfs_resolve(path, &drive, canonical, sizeof(canonical)) != FS_OK) return SYSCALL_ERROR(DOS64_E_PATH_NOT_FOUND);
+
+    if(vfs_volume(drive, &volume) != FS_OK) return SYSCALL_ERROR(DOS64_E_INVALID_DRIVE);
+
+    int64_t     length = named_path(volume, canonical[0], canonical + 2, short_names, out, size);
+    int         host;
+    const char *at = vfs_join_path(drive, &host);
+
+    if(length < 0 || !at) return length;
+
+    // The join directory on its own drive's volume, then the path below the joined drive's root.
+    char joined[PATH_BYTES], below[PATH_BYTES];
+
+    base_strlcpy(joined, at, sizeof(joined));
+    base_strlcpy(below, out + 2, sizeof(below));
+
+    if(vfs_volume(host, &volume) != FS_OK) return SYSCALL_ERROR(DOS64_E_INVALID_DRIVE);
+
+    if((length = named_path(volume, (char)('A' + host), joined, short_names, out, size)) < 0) return length;
+
+    if(base_strcmp(below, "\\") && base_strlcat(out, below, size) >= size)
+        return SYSCALL_ERROR(DOS64_E_BUFFER_TOO_SMALL);
 
     return (int64_t)base_strlen(out);
 }

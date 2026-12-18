@@ -68,6 +68,13 @@ static int floppy_letter = -1;  ///< Of A: and B: on one floppy drive, the one u
 /** ASSIGN's drives (D177): each letter's requests go to drive assigned[letter] - 1, or to itself when 0. */
 static int8_t assigned[DRIVE_COUNT];
 
+/** JOIN's drives (D178): a drive's root is directory joined[drive].path of drive joined[drive].host - 1. */
+static struct
+{
+    int8_t host;  ///< 0 when the drive is not joined.
+    char   path[FS_PATH_MAX];
+} joined[DRIVE_COUNT];
+
 static const nls_codepage *active_codepage(void) { return codepage ? codepage : nls_codepage_find(437); }
 
 static bool device_read(void *context, uint64_t sector, uint32_t count, void *buffer)
@@ -360,14 +367,16 @@ fs_status vfs_lock(int index, uint64_t owner)
 {
     const drive *d = drives_get(index);
 
-    if(!d || d->kind == DRIVE_SUBST) return FS_NOT_FOUND;
+    if(!d || d->kind == DRIVE_SUBST || vfs_joined(index)) return FS_NOT_FOUND;
 
     // A share has no sectors to reach.
     if(d->kind == DRIVE_NETWORK) return FS_UNSUPPORTED;
 
-    // SUBST drives on the volume would reach it while it changes.
+    // SUBST drives on the volume, and drives joined to it, would reach it while it changes.
     for(int i = 0; i < DRIVE_COUNT; i++)
-        if(drives_get(i) && drives_get(i)->kind == DRIVE_SUBST && drives_get(i)->host == index) return FS_LOCKED;
+        if((drives_get(i) && drives_get(i)->kind == DRIVE_SUBST && drives_get(i)->host == index) ||
+           joined[i].host == index + 1)
+            return FS_LOCKED;
 
     mounted_drive *m = &mounts[index];
 
@@ -523,8 +532,10 @@ int vfs_current_drive(void) { return current_drive; }
 
 bool vfs_set_current_drive(int drive)
 {
-    // An assigned letter is current under its own name, its requests going to the drive assigned (D177).
-    if(drive < 0 || drive >= DRIVE_COUNT || !drives_get(vfs_assigned(drive))) return false;
+    // An assigned letter is current under its own name, its requests going to the drive assigned (D177); a joined
+    // drive is no drive (D178).
+    if(drive < 0 || drive >= DRIVE_COUNT || !drives_get(vfs_assigned(drive)) || vfs_joined(vfs_assigned(drive)))
+        return false;
 
     current_drive = drive;
 
@@ -536,6 +547,73 @@ const char *vfs_current_directory(int drive)
 
 int vfs_assigned(int index)
 { return index >= 0 && index < DRIVE_COUNT && assigned[index] ? assigned[index] - 1 : index; }
+
+bool vfs_joined(int index) { return index >= 0 && index < DRIVE_COUNT && joined[index].host; }
+
+const char *vfs_join_path(int index, int *host)
+{
+    if(!vfs_joined(index)) return NULL;
+
+    *host = joined[index].host - 1;
+    return joined[index].path;
+}
+
+/** Whether @p path, on its drive, is @p directory or below it: the rest of it, or NULL. */
+static const char *under(const char *path, const char *directory)
+{
+    size_t n = base_strlen(directory);
+
+    if(base_strncasecmp(path, directory, n) || (path[n] && path[n] != '\\')) return NULL;
+
+    return path + n;
+}
+
+/**
+ * Turns a canonical path below a drive's join directory into the same path on the joined drive: "C:\\MNT\\SUB"
+ * into "D:\\SUB". @p at gets the join directory, empty when the path goes through none.
+ */
+static fs_status follow_join(int *index, char *canonical, size_t size, char *at, size_t at_size)
+{
+    at[0] = '\0';
+
+    for(int i = 0; i < DRIVE_COUNT; i++)
+    {
+        const char *rest;
+
+        if(!joined[i].host || joined[i].host - 1 != *index || !(rest = under(canonical + 2, joined[i].path))) continue;
+
+        char mapped[FS_PATH_MAX];
+
+        mapped[0] = (char)('A' + i);
+        mapped[1] = ':';
+        base_strlcpy(mapped + 2, *rest ? rest : "\\", sizeof(mapped) - 2);
+
+        if(base_strlen(mapped) >= size) return FS_NAME_INVALID;
+
+        base_strlcpy(at, joined[i].path, at_size);
+        base_strlcpy(canonical, mapped, size);
+        *index = i;
+        return FS_OK;
+    }
+
+    return FS_OK;
+}
+
+bool vfs_join(int index, int host, const char *path)
+{
+    if(index < 0 || index >= DRIVE_COUNT || host < 0 || host >= DRIVE_COUNT || index == host) return false;
+
+    if(!path || !base_strcmp(path, "\\") || base_strlen(path) >= FS_PATH_MAX) return false;
+
+    joined[index].host = (int8_t)(host + 1);
+    base_strlcpy(joined[index].path, path, sizeof(joined[index].path));
+    return true;
+}
+
+void vfs_unjoin(int index)
+{
+    if(index >= 0 && index < DRIVE_COUNT) joined[index].host = 0;
+}
 
 bool vfs_assign(int from, int to)
 {
@@ -621,9 +699,15 @@ static fs_status follow_subst(int *index, char *canonical, size_t size)
 
 fs_status vfs_resolve(const char *path, int *drive, char *canonical, size_t size)
 {
+    char      at[FS_PATH_MAX];
     fs_status status = resolve_written(path, drive, canonical, size);
 
-    return status == FS_OK ? follow_subst(drive, canonical, size) : status;
+    // A joined drive's letter is no drive while it is joined (D178).
+    if(status == FS_OK && vfs_joined(*drive)) return FS_NOT_FOUND;
+
+    if(status == FS_OK) status = follow_subst(drive, canonical, size);
+
+    return status == FS_OK ? follow_join(drive, canonical, size, at, sizeof(at)) : status;
 }
 
 bool vfs_subst_in_use(int host, const char *canonical)
@@ -683,10 +767,18 @@ fs_status vfs_change_directory(const char *path)
     fs_volume *volume;
     fs_entry   entry;
     fs_status  status = resolve_written(path, &written, canonical, sizeof(canonical));
+    char       at[FS_PATH_MAX];
+    int        host;
+
+    if(status == FS_OK && vfs_joined(written)) status = FS_NOT_FOUND;
 
     drive = written;
 
     if(status == FS_OK) status = follow_subst(&drive, canonical, sizeof(canonical));
+
+    host = drive;
+
+    if(status == FS_OK) status = follow_join(&drive, canonical, sizeof(canonical), at, sizeof(at));
     if(status == FS_OK) status = vfs_volume(drive, &volume);
     // The directory is kept with its names as the disk has them, whatever case they were given in.
     char named[FS_PATH_MAX];
@@ -696,10 +788,22 @@ fs_status vfs_change_directory(const char *path)
 
     if(status != FS_OK) return status;
 
+    // Below a join directory, the path on the drive it is on: the join directory, then the joined drive's (D178).
+    if(at[0])
+    {
+        char on_host[FS_PATH_MAX];
+
+        base_strlcpy(on_host, at, sizeof(on_host));
+
+        if(base_strcmp(named, "\\")) base_strlcat(on_host, named, sizeof(on_host));
+
+        base_strlcpy(named, on_host, sizeof(named));
+    }
+
     // A SUBST drive's current directory is below its own root, which is its host's directory.
     const char *kept = named;
 
-    if(written != drive)
+    if(written != host)
     {
         for(int skip = depth(drives_get(written)->path); skip > 0 && *kept; skip--)
         {
@@ -756,6 +860,10 @@ void vfs_drive_gone(int index)
 void vfs_drive_ended(int index)
 {
     if(index >= 0 && index < DRIVE_COUNT) base_strlcpy(mounts[index].directory, "\\", sizeof(mounts[index].directory));
+
+    // A drive that goes, or comes, ends the joins to it and of it (D178).
+    for(int i = 0; i < DRIVE_COUNT; i++)
+        if(i == index || joined[i].host == index + 1) joined[i].host = 0;
 
     // A drive that goes, or comes, ends the assignments to it and of its letter.
     for(int i = 0; i < DRIVE_COUNT; i++)

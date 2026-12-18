@@ -3214,3 +3214,23 @@ the drive it went to current. The VDM shows only the letters that are drives, so
 own, such as Q:, is not one of a DOS program's drives. ASSIGN.EXE is written from scratch, as FreeDOS's hooks DOS's
 interrupts: `ASSIGN x=y [...]`, with or without colons and blanks, `ASSIGN /STATUS` and `ASSIGN` alone, as MS-DOS's.
 Tested in QEMU.
+
+### D178: JOIN's drives are directories of other drives, followed when paths are resolved
+
+2026-12-18. MS-DOS's JOIN made a drive a directory of another, so that programs that knew one drive found another's
+files under it. DOS64's joins are the kernel's, as SUBST's (D044) and ASSIGN's (D177) drives are: vfs.c keeps, for each
+joined drive, the drive it is joined to and the directory, with its names as the disk has them. DOS64_SYS_JOIN (0x0785)
+joins a drive to a directory, DOS64_SYS_UNJOIN (0x0786) ends that, DOS64_SYS_JOIN_PATH (0x0787) says where a drive is
+joined, and `dos64_join()`, `dos64_unjoin()` and `dos64_join_path()` wrap them. Resolving a path follows a join after
+SUBST: `C:\MNT\SUB` becomes `D:\SUB`, so every program, the shell and the VDM's DOS programs see the drive's files under
+the directory, and its free space under its own volume's; a directory's current path is kept on the drive it was changed
+on, `C:\MNT\SUB`. While it is joined, the drive's letter is no drive: paths on it, its information, its current
+directory and making it current are refused, and its volume cannot be locked, so FORMAT and the like cannot reach it,
+nor the volume it is joined to while it is. A true name below a join directory is the path through it, `C:\MNT\SUB`, its
+names as the disk has them, long or short as asked, as EXEC gives programs their paths with them; the join directory
+itself is named on its own drive's volume, as resolving it would lead back into the joined drive. A drive may be joined
+when it is a drive of its own (not SUBST, a share, joined or assigned), not current, and with no drive joined to it; the
+directory must be on another such drive, not a root, and empty, so no file is hidden under the drive's. A drive that
+goes away, or comes, ends the joins to it and of it. JOIN.EXE is written from scratch, as FreeDOS's changes DOS's CDS:
+`JOIN d: path`, which makes the directory when it is not there, `JOIN d: /D` and `JOIN` alone, as MS-DOS's. Tested in
+QEMU with a second disk, and with the host tests.
