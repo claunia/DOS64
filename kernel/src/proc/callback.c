@@ -86,6 +86,9 @@ static int64_t call_on(process *p, uint64_t stack_top, uint64_t function, const 
     p->in_callback = false;
     *returned      = context.ending == USER_RETURNED;
 
+    // A resident program that asked to be unloaded goes now, its callback over.
+    if(p->releasing) process_release(p);
+
     return result;
 }
 

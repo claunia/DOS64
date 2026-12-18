@@ -43,12 +43,18 @@ extern "C"
 #define DOS64_SYS_BREAK           0x0008  ///< (1 on, 0 off, -1 to ask): BREAK; returns the old setting.
 
 /** (address): the base of the program image or DLL holding the address; RDX its size. For unwinders. */
-#define DOS64_SYS_FIND_MODULE 0x0009
+#define DOS64_SYS_FIND_MODULE      0x0009
 /**
  * (tag, text): a line in the kernel log, which KLOG$ reads and COM1 shows, as "[tag] text". The tag is cut to 15
  * bytes and the text to 255; for diagnostics that would only clutter the screen.
  */
-#define DOS64_SYS_LOG         0x000A
+#define DOS64_SYS_LOG              0x000A
+/**
+ * (): a resident program asks to be unloaded, from one of its hooks or services: they are unhooked at once, and once
+ * the callback returns, the kernel frees the program with its files, sockets and memory. Only a resident program's
+ * callback may ask; others get DOS64_E_ACCESS_DENIED.
+ */
+#define DOS64_SYS_RELEASE_RESIDENT 0x000B
 
     // Functions 0x40 to 0x4F of the group: debugging, for DEBUG. A program loaded with DEBUG_LOAD waits, stopped at
     // its entry, until DEBUG_RUN runs it; it runs until it stops (a step, a breakpoint, an exception) or ends, and

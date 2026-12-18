@@ -83,6 +83,8 @@ extern "C"
     int64_t        dos64_exec(const char *path, const char *command_line, const char *environment, uint64_t flags);
     /** Ends the program and stays resident, keeping @p keep_bytes of the image, or all of it with 0. */
     _Noreturn void dos64_keep_resident(int code, uint64_t keep_bytes);
+    /** From a resident program's hook or service: unloads it once that returns, unhooking it at once. */
+    int64_t        dos64_release_resident(void);
     /** The code of the last child, with its dos64_ending in bits 8 to 15. */
     int64_t        dos64_return_code(void);
     /** The program's PIB. */

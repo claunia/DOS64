@@ -54,6 +54,7 @@ typedef struct process
     bool            resident;          ///< Ended with KEEP_RESIDENT: stays, with its memory, handles and hooks.
     uint64_t        keep_bytes;        ///< Of its image, 0 for all of it.
     struct process *next_resident;
+    bool            releasing;  ///< Asked to be unloaded: freed once its callback returns.
 
     struct module *modules;       ///< The program image and its DLLs, most recently loaded first.
     struct module *init_order;    ///< The same, in the order they start.
@@ -91,6 +92,9 @@ process *process_find(uint64_t id);
 
 /** Keeps an ended process resident. */
 void process_keep(process *p);
+
+/** Unloads resident process @p p, which asked for it and is not running: it leaves the residents and is freed. */
+void process_release(process *p);
 
 /**
  * Process @p index of those in memory: the resident ones in the order they stayed, then those running, from the first

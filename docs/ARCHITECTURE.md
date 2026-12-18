@@ -215,6 +215,9 @@ A 64-bit program cannot simply patch an interrupt vector, so TSRs use a hook API
 
 - **Ending resident:** `KeepResident(bytes)` ends the program and keeps its image, minus what the program releases,
   and any memory it allocated.
+- **Unloading:** a resident program unloads itself from one of its hooks or services, usually when another program
+  asks through its multiplex service: `ReleaseResident()` unhooks it at once, and the kernel frees it, with its files,
+  sockets and memory, once that callback returns (D160).
 - **Hooks:** `RegisterHook(event, callback, context)` subscribes to an event: the timer tick, a keystroke before the
   program sees it, idle, Ctrl-C, before or after a given syscall, video output, or a multiplex service.
   - Hooks run in ring 3 on a dedicated hook stack.
@@ -2920,3 +2923,17 @@ the administrators', are `ERROR_ACCESS_DENIED`, other levels `ERROR_INVALID_LEVE
 `NERR_NetNameNotFound`, other calls a fault. Answers are cut into fragments the client's bind allows, up to 4280
 bytes. Unit tested with SMB.SYS's own client PDUs and NetrShareEnum reader; tested with smbclient, rpcclient and
 Windows 11's `net view`.
+
+### D160: A TSR unloads itself through DOS64_SYS_RELEASE_RESIDENT
+
+2026-12-18. DOS TSRs unloaded themselves, after checking that no one had hooked their vectors since; DOS64's hooks are
+kept by the kernel, so that check is not needed, but the TSR still decides when to go, and only it knows what to close
+first. `DOS64_SYS_RELEASE_RESIDENT` (`dos64_release_resident()`), called by a resident program in one of its callbacks
+(a hook or its multiplex service, as another program calls it to stop it), removes its hooks and services at once, so
+that nothing calls it again, and marks it. The kernel cannot free it there, inside its running callback; when the
+callback returns to `call_on()`, the program leaves the residents and is destroyed as an ended program is: its handles,
+directories, sockets, packet channels, DPMI state, memory and modules. A running program or a callback of one that is
+not resident is refused with `DOS64_E_ACCESS_DENIED`. SERVER.EXE uses it: its service's function 1, called by `SERVER
+/U` and later `NET STOP SERVER`, ends its connections, closes its files and its listening socket, and asks to be
+released. Tested by loading and unloading it three times, MEM listing it only while loaded, a connected client
+disconnected by the unload, and a new SERVER listening on the same port.

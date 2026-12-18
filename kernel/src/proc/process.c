@@ -87,6 +87,18 @@ void process_keep(process *p)
     residents        = p;
 }
 
+void process_release(process *p)
+{
+    process **link = &residents;
+
+    while(*link && *link != p) link = &(*link)->next_resident;
+
+    if(*link) *link = p->next_resident;
+
+    klog("exec", "%s is unloaded", p->pib ? p->pib->program : "a resident program");
+    process_destroy(p);
+}
+
 process *process_at(uint64_t index)
 {
     uint64_t count = 0, running = 0;
@@ -314,6 +326,19 @@ static int64_t sys_keep_resident(syscall_frame *frame)
     user_exit(SYSCALL_ARG0(frame));
 }
 
+static int64_t sys_release_resident(syscall_frame *frame)
+{
+    (void)frame;
+
+    // Only a resident program, from its own callback: a running one ends by exiting.
+    if(!current || !current->resident || !current->in_callback) return SYSCALL_ERROR(DOS64_E_ACCESS_DENIED);
+
+    // Nothing calls it any more; it is freed once its callback returns (callback.c).
+    current->releasing = true;
+    hooks_process_ended(current->id);
+    return 0;
+}
+
 static int64_t sys_return_code(syscall_frame *frame)
 {
     (void)frame;
@@ -328,4 +353,5 @@ void process_init(void)
     syscall_register(DOS64_SYS_RETURN_CODE, sys_return_code);
     syscall_register(DOS64_SYS_SET_HANDLER, sys_set_handler);
     syscall_register(DOS64_SYS_KEEP_RESIDENT, sys_keep_resident);
+    syscall_register(DOS64_SYS_RELEASE_RESIDENT, sys_release_resident);
 }

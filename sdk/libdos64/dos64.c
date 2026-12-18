@@ -28,6 +28,8 @@ int64_t dos64_exec(const char *path, const char *command_line, const char *envir
                          (uint64_t)(flags), 0, 0);
 }
 
+int64_t dos64_release_resident(void) { return dos64_syscall(DOS64_SYS_RELEASE_RESIDENT, 0, 0, 0, 0, 0, 0); }
+
 _Noreturn void dos64_keep_resident(int code, uint64_t keep_bytes)
 {
     dos64_syscall(DOS64_SYS_KEEP_RESIDENT, (uint64_t)(code), (uint64_t)(keep_bytes), 0, 0, 0, 0);

@@ -682,8 +682,8 @@ sample that links into a working program.
       long names, times and attributes. The SMB code SMB.SYS shares with it (hashes, NTLM) moves to `lib/smb` (D157)
 - [x] `SERVER.EXE`: SMB 3 encryption (AES-128-CCM and -GCM), for clients that ask and shares that require it (D158)
 - [x] `SERVER.EXE`: its shares listed over IPC$ (SRVSVC's NetrShareEnum), for `NET VIEW` and `smbclient -L` (D159)
-- [ ] Unloading a TSR: a resident program asks the kernel to end it, which frees it at a safe point with its hooks,
-      services, sockets, files and memory, as `NET STOP SERVER` needs
+- [x] Unloading a TSR: a resident program asks the kernel to end it, which frees it at a safe point with its hooks,
+      services, sockets, files and memory, as `NET STOP SERVER` needs (D160)
 - [ ] `NET START SERVER` and `NET STOP SERVER`: load `SERVER.EXE` resident and unload it
 - [ ] `NET SHARE`: list the shares, add one (`NET SHARE name=path [/REMARK:text]`) and remove one (`/DELETE`), at the
       running server and in `SERVER.INI`
