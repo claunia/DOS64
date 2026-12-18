@@ -281,7 +281,18 @@ int64_t exec_finish(exec_program *program, uint64_t code)
     int      ending = DOS64_ENDED_NORMALLY;
 
     if(child->context.ending == USER_FAULTED)
+    {
         ending = DOS64_ENDED_FAULT;
+
+        // Where it faulted, as an offset in the program or the DLL, which a map or a disassembly of the file finds.
+        for(module *m = child->modules; m; m = m->next)
+            if(child->context.fault_rip >= m->base && child->context.fault_rip < m->base + m->pages * PAGE_SIZE)
+            {
+                klog("exec", "the fault is in %s at offset %llx", m->name,
+                     (unsigned long long)(child->context.fault_rip - m->base));
+                break;
+            }
+    }
     else if(child->context.ending == USER_BREAK)
         ending = DOS64_ENDED_CTRL_C;
     else if(child->context.ending == USER_CRITICAL)
