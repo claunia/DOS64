@@ -448,13 +448,14 @@ if(DOS64_BUILD_LLVM)
                     "-DSYSROOT=${DOS64_SYSROOT}" "-DSAMPLES=${CMAKE_CURRENT_SOURCE_DIR}/samples"
                     "-DMAKE_EXE=${DOS64_SDK_DIR}/programs/make/MAKE.EXE" "-DNASM=${DOS64_SDK_DIR}/programs/nasm"
                     "-DNINJA_EXE=${DOS64_SDK_DIR}/programs/ninja/NINJA.EXE"
+                    "-DCMAKE_EXE=${DOS64_SDK_DIR}/programs/cmake/bin/cmake.exe" "-DCMAKE_SOURCE=${cmake_source}"
                     "-DDESTINATION=${DOS64_STAGE_DIR}/DEV" "-DSTAMP=${dev_stamp}"
                     -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/StageDev.cmake"
             BYPRODUCTS "${dev_stamp}"
             COMMENT "Staging DEV"
             VERBATIM)
         add_dependencies(sdk-stage-dev sdk-llvm sdk sdk-program-make sdk-program-nasm
-                         sdk-program-ninja)
+                         sdk-program-ninja sdk-program-cmake)
         dos64_stage_tree(TARGET sdk-stage-dev STAMP "${dev_stamp}" DISK_SIZE 512)
     endif()
 endif()

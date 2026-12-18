@@ -22,8 +22,14 @@ about forty seconds a run.
 5. `cd \TESTS`, then `UVTEST`: AUX reports `UVTEST.EXE: all passed` (timers, idle and async handles, a child's output
    through a pipe and its exit code, a missing program, a working directory, a chain of two programs through
    `uv_pipe()`, and file requests).
-6. `vm-power quit`.
+6. `CMAKE --version` shows `cmake version 4.5.1`, with no error about `CMAKE_ROOT`. `CMAKE -E make_directory
+   C:\CMTEST\A`, `CMAKE -E copy C:\DEV\SAMPLES\HELLO.C C:\CMTEST\A\X.C` and `CMAKE -E sha256sum C:\CMTEST\A\X.C` give
+   the hash `sha256sum` gives `sdk/samples/hello/hello.c` on the host; `CMAKE -E tar cf X.TAR C:\CMTEST` says that
+   libarchive is not ported yet; `CMAKE -E rm -rf C:\CMTEST` removes the directory. Type each command after the last has
+   finished: keys typed while a program runs are lost when the keyboard buffer fills.
+7. `vm-power quit`.
 
 ## Expected result
 
-Each program builds and runs as described, make and ninja find nothing to do the second time, and UVTEST passes.
+Each program builds and runs as described, make and ninja find nothing to do the second time, UVTEST passes, and
+CMake runs its commands.

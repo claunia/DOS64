@@ -16,6 +16,8 @@
 #   -DMAKE_EXE=<file>   GNU make for DOS64, MAKE.EXE
 #   -DNASM=<dir>        where NASM.EXE and NDISASM.EXE for DOS64 are built
 #   -DNINJA_EXE=<file>  ninja for DOS64, NINJA.EXE
+#   -DCMAKE_EXE=<file>  CMake for DOS64, CMAKE.EXE
+#   -DCMAKE_SOURCE=<dir> CMake's prepared sources, whose modules and templates go to \DEV\SHARE\CMAKE
 #   -DDESTINATION=<dir> the staged \DEV
 #   -DSTAMP=<file>      touched when anything in DESTINATION changed, for the images to depend on
 #
@@ -24,7 +26,7 @@
 
 cmake_minimum_required(VERSION 3.20)
 
-foreach(variable FILES LLVM SYSROOT SAMPLES MAKE_EXE NASM NINJA_EXE DESTINATION STAMP)
+foreach(variable FILES LLVM SYSROOT SAMPLES MAKE_EXE NASM NINJA_EXE CMAKE_EXE CMAKE_SOURCE DESTINATION STAMP)
     if(NOT ${variable})
         message(FATAL_ERROR "StageDev.cmake needs -D${variable}=")
     endif()
@@ -54,6 +56,9 @@ want(BIN/MAKE.EXE "${MAKE_EXE}")
 want(BIN/NASM.EXE "${NASM}/NASM.EXE")
 want(BIN/NDISASM.EXE "${NASM}/NDISASM.EXE")
 want(BIN/NINJA.EXE "${NINJA_EXE}")
+want(BIN/CMAKE.EXE "${CMAKE_EXE}")
+want_tree("${CMAKE_SOURCE}/Modules" SHARE/CMAKE/Modules/)
+want_tree("${CMAKE_SOURCE}/Templates" SHARE/CMAKE/Templates/)
 
 foreach(tool ar nm objcopy objdump readobj rc)
     string(TOUPPER "${tool}" upper)
