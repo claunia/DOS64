@@ -7,9 +7,13 @@
 # <https://llvm.org/LICENSE.txt> for the license and its exceptions.
 #
 # The samples' makefile: MAKE in \DEV\SAMPLES, after \DEV\DEVVARS, builds them with the self-hosted SDK, and
-# MAKE CLEAN removes what it built. CC and CXX are GNU make's own defaults on DOS64: clang and clang++.
+# MAKE CLEAN removes what it built. CC and CXX are GNU make's own defaults on DOS64: clang and clang++; NASM
+# assembles the assembly sample into a COFF object, which clang links with the C library.
 
-all: hello.exe hellocpp.exe
+NASM = nasm
+NASMFLAGS = -f win64
+
+all: hello.exe hellocpp.exe helloasm.exe
 
 hello.exe: hello.c
 	$(CC) $(CFLAGS) $< -o $@
@@ -17,7 +21,13 @@ hello.exe: hello.c
 hellocpp.exe: hellocpp.cpp
 	$(CXX) $(CXXFLAGS) $< -o $@
 
+helloasm.obj: helloasm.asm
+	$(NASM) $(NASMFLAGS) $< -o $@
+
+helloasm.exe: helloasm.obj
+	$(CC) $(LDFLAGS) $< -o $@
+
 clean:
-	$(RM) hello.exe hellocpp.exe
+	$(RM) hello.exe hellocpp.exe helloasm.exe helloasm.obj
 
 .PHONY: all clean
