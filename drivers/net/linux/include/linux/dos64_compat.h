@@ -404,6 +404,7 @@ struct device
     u16             isa_port;  ///< DOS64's: an ISA card's first port, and how many it has, for the announcement.
     u16             isa_ports;
     s8              isa_irq;  ///< DOS64's: its IRQ, or -1 when it is polled.
+    const char     *usb;      ///< DOS64's: a USB device's name, for the announcement.
 };
 
 static inline const char *dev_name(const struct device *device) { return device ? device->name : DRV_NAME; }

@@ -735,6 +735,8 @@ static void announce(struct net_device *device)
 
         APPEND(", %s", pdev->msix_enabled ? "MSI-X" : pdev->msi_enabled ? "MSI" : "polled");
     }
+    else if(parent && parent->usb)
+        APPEND("    USB %s", parent->usb);
     else if(parent && parent->isa_ports)
     {
         APPEND("    ISA, ports %03Xh-%03Xh", parent->isa_port, parent->isa_port + parent->isa_ports - 1);
