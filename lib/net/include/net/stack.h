@@ -174,8 +174,9 @@ extern "C"
             void           *context;
         } udp_ports[NET_UDP_PORTS];
 
-        uint16_t udp_next_port;  ///< The next ephemeral port to try.
-        uint64_t udp_no_port;    ///< Datagrams for ports nobody listens on.
+        uint16_t         udp_next_port;             ///< The next ephemeral port to try.
+        struct net_dhcp *dhcp[NET_MAX_INTERFACES];  ///< The interfaces' DHCP clients.
+        uint64_t         udp_no_port;               ///< Datagrams for ports nobody listens on.
 
         net_icmp_handler icmp_handler;
         void            *icmp_context;
