@@ -1,12 +1,13 @@
 # DOS64 SDK
 
-The DOS64 SDK builds native DOS64 programs and DLLs on a host with clang and lld: PE32+ images for the
-`x86_64-w64-windows-gnu` target, linked against DOS64's own C and C++ libraries rather than any Windows library.
+The DOS64 SDK builds native DOS64 programs and DLLs on a host with its own clang and lld: PE32+ images for DOS64's
+target, `x86_64-pc-dos64`, linked against DOS64's own C and C++ libraries.
 
 ## Contents
 
 | Path                          | What it is
 |-------------------------------|------------
+| `bin`, `lib`                  | clang and lld for the host, which know `x86_64-pc-dos64`, and clang's headers
 | `cmake/dos64-toolchain.cmake` | The CMake toolchain file
 | `cmake/Platform/DOS64.cmake`  | The CMake platform module the toolchain file uses
 | `sysroot/include`             | C and C++ headers, and `<dos64/dos64.h>` with `<dos64/syscalls.h>`
@@ -17,7 +18,8 @@ The runtime libraries are licensed Apache-2.0 WITH LLVM-exception: programs buil
 
 ## Requirements
 
-clang and lld 23 or newer, llvm-ar and llvm-ranlib, and CMake 3.25 or newer.
+llvm-ar, llvm-ranlib, llvm-nm and llvm-objcopy, and CMake 3.25 or newer. The SDK's own clang compiles: the
+system's does not know DOS64's target.
 
 ## Building a program
 
@@ -26,7 +28,9 @@ cmake -S samples/hello -B build -G Ninja -DCMAKE_TOOLCHAIN_FILE=$SDK/cmake/dos64
 cmake --build build
 ```
 
-`HELLO.EXE` then runs on DOS64. `DOS64_SYSROOT` names another sysroot when the SDK's own is not wanted.
+`HELLO.EXE` then runs on DOS64. `DOS64_SYSROOT` names another sysroot when the SDK's own is not wanted, and
+`DOS64_SDK_BIN` another directory of clang and lld. Without CMake, `bin/clang --sysroot=$SDK/sysroot hello.c -o
+HELLO.EXE` builds a program, and `bin/clang++` a C++ one.
 
 ## What programs get
 

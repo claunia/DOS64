@@ -168,7 +168,8 @@ gets its return code, and installs a TSR that keeps counting timer ticks after t
 ## M7. SDK (cross-compiling)
 
 - [x] Program loader: imports from DOS64 libraries (DLLs) and TLS callbacks
-- [x] `sdk/cmake/dos64-toolchain.cmake` for `x86_64-w64-windows-gnu` with the DOS64 sysroot
+- [x] `sdk/cmake/dos64-toolchain.cmake` for `x86_64-w64-windows-gnu` with the DOS64 sysroot (`x86_64-pc-dos64`
+      since D123)
 - [x] `crt0`: entry point, argument splitting, exit
 - [x] `libdos64`: syscall wrappers and the `<dos64/...>` headers
 - [x] LLVM libc full build with a DOS64 OS layer: string, ctype, stdlib, math
@@ -545,6 +546,10 @@ The SDK first loses POSIX (D111): these tasks come before LLVM's port.
 - [x] Install the SDK into `\DEV\` on the system image, with a `DEVVARS.BAT` (D116)
 - [x] Port ninja: commands run one at a time, as Windows runs them (D119)
 - [x] libuv on DOS64's API (its loop, processes, files and timers), which CMake needs (D120)
+- [x] DOS64's own triple, `x86_64-pc-dos64`, in LLVM and clang, with clang and lld built for the host to compile
+      the SDK, its runtimes and programs, and the self-hosted clang (D123)
+- [ ] The loader, the kernel and its drivers built by the SDK's clang: the kernel and drivers for `x86_64-pc-dos64`,
+      the loader for UEFI, instead of the system's clang for `x86_64-unknown-windows-gnu`
 - [ ] Port CMake with its bundled libraries, without its network features, generating makefiles and ninja builds for
       the SDK's toolchain
 

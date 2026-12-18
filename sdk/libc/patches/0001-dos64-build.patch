@@ -3,9 +3,9 @@ SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
 Licensed under the Apache License, Version 2.0 with LLVM Exceptions; see <https://llvm.org/LICENSE.txt>.
 
-LLVM libc's build learns the dos64 operating system: LIBC_TARGET_OS_DOS64 selects it while the compiler targets
-x86_64-w64-windows-gnu, LIBC_TARGET_OS_IS_DOS64 reaches the sources, setjmp uses the Microsoft x64 ABI version, and
-malloc comes from DOS64's own heap.
+LLVM libc's build learns the dos64 operating system: LIBC_TARGET_OS_DOS64 selects it, as the build takes the OS from
+the next-to-last part of the triple, which is the vendor in x86_64-pc-dos64; LIBC_TARGET_OS_IS_DOS64 reaches the
+sources, setjmp uses the Microsoft x64 ABI version, and malloc comes from DOS64's own heap.
 
 --- a/cmake/modules/LLVMLibCArchitectures.cmake
 +++ b/cmake/modules/LLVMLibCArchitectures.cmake
@@ -14,7 +14,7 @@ malloc comes from DOS64's own heap.
  endif()
  
 -if(LIBC_TARGET_OS STREQUAL "baremetal")
-+# DOS64: PE images of the MinGW-style triple, on DOS64's own operating system layer rather than Windows'.
++# DOS64: x86_64-pc-dos64, on DOS64's own operating system layer.
 +if(LIBC_TARGET_OS_DOS64)
 +  set(LIBC_TARGET_OS "dos64")
 +endif()

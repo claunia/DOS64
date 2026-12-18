@@ -8,7 +8,7 @@
 #
 # Script mode (cmake -P): makes \DEV, the self-hosted SDK (D116), in the images' staging directory.
 #
-#   -DFILES=<dir>       sdk/dev: DEVVARS.BAT, clang's configuration, the batch files, and the samples' makefile,
+#   -DFILES=<dir>       sdk/dev: DEVVARS.BAT, the batch files, and the samples' makefile,
 #                       build.ninja and assembly sample
 #   -DLLVM=<dir>        LLVM's tools for DOS64, as sdk-llvm installs them
 #   -DSYSROOT=<dir>     the SDK's sysroot: its headers and libraries

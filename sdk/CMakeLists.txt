@@ -93,8 +93,42 @@ add_custom_command(OUTPUT "${kernel_import_library}"
 
 add_custom_target(sdk-headers DEPENDS "${syscalls_header}" "${driver_header}" "${kernel_import_library}")
 
+# clang and lld for the host, from the same sources as the SDK's, which know DOS64's triple, x86_64-pc-dos64 (D123).
+# Everything the SDK builds is compiled with them: the system's clang does not know DOS64. LLVM's build for DOS64 runs
+# their TableGen too.
+set(DOS64_SDK_HOST "${DOS64_SDK_DIR}/host" CACHE INTERNAL "The host's clang and lld for DOS64")
+set(host_llvm_binary "${DOS64_SDK_DIR}/host-llvm-build")
+ExternalProject_Add(sdk-host-llvm
+    SOURCE_DIR "${llvm_source}/llvm"
+    BINARY_DIR "${host_llvm_binary}"
+    DOWNLOAD_COMMAND ""
+    LIST_SEPARATOR |
+    CMAKE_ARGS -G Ninja
+        -DCMAKE_BUILD_TYPE=Release
+        "-DCMAKE_INSTALL_PREFIX=${DOS64_SDK_HOST}"
+        "-DLLVM_ENABLE_PROJECTS=clang|lld"
+        -DLLVM_TARGETS_TO_BUILD=X86
+        -DLLVM_DEFAULT_TARGET_TRIPLE=x86_64-pc-dos64
+        "-DLLVM_DISTRIBUTION_COMPONENTS=clang|lld|clang-resource-headers"
+        -DLLVM_INCLUDE_TESTS=OFF
+        -DLLVM_INCLUDE_EXAMPLES=OFF
+        -DLLVM_INCLUDE_BENCHMARKS=OFF
+        -DLLVM_INCLUDE_DOCS=OFF
+        -DLLVM_ENABLE_ZLIB=OFF
+        -DLLVM_ENABLE_ZSTD=OFF
+        -DLLVM_ENABLE_LIBXML2=OFF
+        -DCLANG_ENABLE_STATIC_ANALYZER=OFF
+        -DCLANG_ENABLE_OBJC_REWRITER=OFF
+    BUILD_COMMAND "${CMAKE_COMMAND}" --build <BINARY_DIR> --target distribution llvm-tblgen clang-tblgen
+                  llvm-min-tblgen
+    INSTALL_COMMAND "${CMAKE_COMMAND}" --build <BINARY_DIR> --target install-distribution-stripped
+    BUILD_ALWAYS ON
+    INSTALL_BYPRODUCTS "${DOS64_SDK_HOST}/bin/clang"
+    DEPENDS sdk-llvm-source)
+
 set(sdk_cmake_args
     "-DCMAKE_TOOLCHAIN_FILE=${DOS64_SDK_TOOLCHAIN}"
+    "-DDOS64_SDK_BIN=${DOS64_SDK_HOST}/bin"
     "-DDOS64_SYSROOT=${DOS64_SYSROOT}"
     "-DCMAKE_INSTALL_PREFIX=${DOS64_SYSROOT}"
     -DCMAKE_BUILD_TYPE=Release
@@ -122,14 +156,13 @@ ExternalProject_Add(sdk-libc
     BUILD_ALWAYS ON
     INSTALL_BYPRODUCTS "${DOS64_SYSROOT}/lib/libc.a" "${DOS64_SYSROOT}/lib/libm.a" "${DOS64_SYSROOT}/lib/crt1.o"
                        "${DOS64_SYSROOT}/lib/dllcrt1.o"
-    DEPENDS sdk-llvm-source sdk-headers)
+    DEPENDS sdk-llvm-source sdk-headers sdk-host-llvm)
 
 ExternalProject_Add(sdk-builtins
     SOURCE_DIR "${llvm_source}/runtimes"
     BINARY_DIR "${DOS64_SDK_DIR}/builtins-build"
     DOWNLOAD_COMMAND ""
     CMAKE_ARGS ${sdk_cmake_args}
-        -DDOS64_KEEP_WINDOWS_MACROS=ON
         -DLLVM_ENABLE_RUNTIMES=compiler-rt
         -DCOMPILER_RT_BUILD_BUILTINS=ON
         -DCOMPILER_RT_BUILD_SANITIZERS=OFF
@@ -159,13 +192,12 @@ ExternalProject_Add(sdk-libdos64
     INSTALL_BYPRODUCTS "${DOS64_SYSROOT}/lib/libdos64.a"
     DEPENDS sdk-libc)
 
-# libunwind is built as for Windows x64, whose ABI and object format DOS64 programs share, with DWARF unwind tables.
+# libunwind takes Windows x64's registers and calling convention, which DOS64 programs share, with DWARF unwind tables.
 ExternalProject_Add(sdk-libunwind
     SOURCE_DIR "${llvm_source}/runtimes"
     BINARY_DIR "${DOS64_SDK_DIR}/libunwind-build"
     DOWNLOAD_COMMAND ""
     CMAKE_ARGS ${sdk_cmake_args}
-        -DDOS64_KEEP_WINDOWS_MACROS=ON
         -DLLVM_ENABLE_RUNTIMES=libunwind
         -DLIBUNWIND_ENABLE_SHARED=OFF
         -DLIBUNWIND_ENABLE_STATIC=ON
@@ -246,7 +278,8 @@ function(dos64_add_sdk_program name directory output)
         SOURCE_DIR "${directory}"
         BINARY_DIR "${binary}"
         DOWNLOAD_COMMAND ""
-        CMAKE_ARGS "-DCMAKE_TOOLCHAIN_FILE=${DOS64_SDK_TOOLCHAIN}" "-DDOS64_SYSROOT=${DOS64_SYSROOT}"
+        CMAKE_ARGS "-DCMAKE_TOOLCHAIN_FILE=${DOS64_SDK_TOOLCHAIN}" "-DDOS64_SDK_BIN=${DOS64_SDK_HOST}/bin"
+                   "-DDOS64_SYSROOT=${DOS64_SYSROOT}"
                    -DCMAKE_BUILD_TYPE=Release
         INSTALL_COMMAND ""
         BUILD_ALWAYS ON
@@ -282,6 +315,8 @@ add_custom_command(OUTPUT "${archive}"
             "${package}/cmake/Platform"
     COMMAND "${CMAKE_COMMAND}" -E copy "${DOS64_SDK_TOOLCHAIN}" "${package}/cmake/dos64-toolchain.cmake"
     COMMAND "${CMAKE_COMMAND}" -E copy_directory "${DOS64_SYSROOT}" "${package}/sysroot"
+    COMMAND "${CMAKE_COMMAND}" -E copy_directory "${DOS64_SDK_HOST}/bin" "${package}/bin"
+    COMMAND "${CMAKE_COMMAND}" -E copy_directory "${DOS64_SDK_HOST}/lib" "${package}/lib"
     COMMAND "${CMAKE_COMMAND}" -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/samples" "${package}/samples"
     COMMAND "${CMAKE_COMMAND}" -E tar czf "${archive}" dos64-sdk
     WORKING_DIRECTORY "${DOS64_SDK_DIR}/package"
@@ -320,13 +355,15 @@ if(DOS64_BUILD_LLVM)
         BINARY_DIR "${llvm_binary}"
         DOWNLOAD_COMMAND ""
         LIST_SEPARATOR |
-        CMAKE_ARGS "-DCMAKE_TOOLCHAIN_FILE=${DOS64_SDK_TOOLCHAIN}" "-DDOS64_SYSROOT=${DOS64_SYSROOT}"
+        CMAKE_ARGS "-DCMAKE_TOOLCHAIN_FILE=${DOS64_SDK_TOOLCHAIN}" "-DDOS64_SDK_BIN=${DOS64_SDK_HOST}/bin"
+                   "-DDOS64_SYSROOT=${DOS64_SYSROOT}"
             -DCMAKE_BUILD_TYPE=Release
             "-DCMAKE_INSTALL_PREFIX=${DOS64_SDK_DIR}/dev"
             "-DLLVM_ENABLE_PROJECTS=clang|lld"
             -DLLVM_TARGETS_TO_BUILD=X86
-            -DLLVM_HOST_TRIPLE=x86_64-w64-windows-gnu
-            -DLLVM_DEFAULT_TARGET_TRIPLE=x86_64-w64-windows-gnu
+            -DLLVM_HOST_TRIPLE=x86_64-pc-dos64
+            -DLLVM_DEFAULT_TARGET_TRIPLE=x86_64-pc-dos64
+            "-DLLVM_NATIVE_TOOL_DIR=${host_llvm_binary}/bin"
             "-DLLVM_DISTRIBUTION_COMPONENTS=${llvm_components}"
             -DLLVM_ENABLE_THREADS=OFF
             -DLLVM_ENABLE_PIC=OFF

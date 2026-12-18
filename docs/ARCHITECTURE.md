@@ -37,9 +37,10 @@ make it, then record it in the [Decision log](#decision-log) at the end in the s
   - The loader uses `x86_64-unknown-windows-gnu` with `-ffreestanding`, linked through the clang driver by lld in
     its MinGW (PE/COFF) mode with `--subsystem efi_application` (`cmake/toolchain-uefi.cmake`).
   - The kernel and drivers use the same target with `--subsystem native`.
-  - SDK programs use `x86_64-w64-windows-gnu` (PE/COFF plus the Itanium C++ ABI, as in llvm-mingw) with the DOS64
-    sysroot. `_WIN32`, `__MINGW32__` and related macros are undefined and `__DOS64__` is defined.
-  - A long-term goal is an upstreamable `x86_64-unknown-dos64` LLVM triple.
+  - SDK programs use DOS64's own triple, `x86_64-pc-dos64` (PE/COFF with MinGW's conventions and the Itanium C++
+    ABI), with the DOS64 sysroot, built by the SDK's clang and lld, which know it (D123). `__DOS64__` is defined and
+    no Windows macro is.
+  - A long-term goal is upstreaming the `x86_64-pc-dos64` triple to LLVM.
 - **Language:** C17 for the system and utilities. C++ only where a dependency requires it (DOSBox Staging, LLVM).
 
 ## 3. Boot
@@ -434,7 +435,8 @@ The command parser and the expression evaluator live in `lib/shell`, so they can
 The SDK is installed to a sysroot (`<build>/sdk/sysroot` while building DOS64) together with a CMake toolchain file
 (`sdk/cmake/dos64-toolchain.cmake`) and a CMake platform module (`sdk/cmake/Platform/DOS64.cmake`).
 
-- **Target:** `x86_64-w64-windows-gnu` with the Windows macros undefined, `__DOS64__` defined and a 32-bit `wchar_t`.
+- **Target:** `x86_64-pc-dos64` (D123): `__DOS64__` defined, no Windows macro, a 32-bit `wchar_t`. The SDK builds
+  the clang and lld that know it, for the host, into `<build>/sdk/host`.
   Programs are `.exe` files starting at `dos64_start` in `crt1.o`; DLLs are `.dll` files starting at
   `dos64_dll_start` in `dllcrt1.o`, with an import library.
 - **Building:** `sdk/CMakeLists.txt` builds each runtime as an external project with the toolchain file, from the
@@ -2197,3 +2199,22 @@ change is `getenv()`'s, through LLVM libc's environment manager, and the childre
 made anew in the C library's memory, which EXEC copies for a program given no environment of its own. The first
 block, the PIB's, is not written over, as the strings `getenv()` gave point into it. kwsys, and so CMake, sets
 variables with it.
+
+### D123: The SDK has its own triple, x86_64-pc-dos64
+
+2026-12-18. Supersedes D006's triple. SDK programs, DOS64's LLVM and the runtimes are built for `x86_64-pc-dos64`, not
+`x86_64-w64-windows-gnu` with Windows' macros taken away. LLVM learns the `dos64` operating system
+(`sdk/llvm/patches/0004-dos64-triple.patch`): its object format is COFF, and as DOS64's programs follow Windows x64's
+ABI and the GNU conventions for COFF that MinGW uses (`__main`, `___chkstk_ms`, the Itanium C++ ABI), LLVM's
+predicates take it for Windows with the GNU environment, never MSVC's, but not for MSVCRT: its C library is LLVM's.
+clang gets a DOS64 target (`__DOS64__`, none of Windows' or MinGW's macros, a 32-bit `wchar_t` and `wint_t`, MinGW's
+80-bit `long double`) and a DOS64 toolchain (`sdk/clang/overlay/lib/Driver/ToolChains/DOS64.cpp`): DWARF exceptions
+(D029), the sysroot's headers, libc++'s first in C++, and links through lld's GNU mode with `crt1.o` or `dllcrt1.o`,
+the C++ libraries, `-lc -lm -ldos64` and the builtins. The sysroot is `--sysroot`'s, or the directory above clang's,
+which is `\DEV` on DOS64, so the self-hosted clang needs no configuration file. libunwind and compiler-rt's builtins
+take DOS64 where they took Windows x64 for its registers, calling convention and COFF.
+
+The system's clang does not know the triple, so the SDK builds clang and lld for the host from the same patched
+sources (`sdk-host-llvm`, installed in `<build>/sdk/host`), and everything the SDK builds uses them; LLVM's build for
+DOS64 runs their TableGen. The toolchain file finds them through `DOS64_SDK_BIN`. The loader, the kernel and its
+drivers are still built by the system's clang for `x86_64-unknown-windows-gnu`.
