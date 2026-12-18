@@ -752,6 +752,11 @@ Wanted someday, not scheduled in any milestone.
 
 - [ ] VDM: screenshots and video capture, with zlib-ng and libpng (D085)
 - [ ] USB Attached SCSI (UAS) driver for USB mass storage, alongside Bulk-Only Transport
+- [ ] Wi-Fi: Intel's AX200/AX210 family first (`8086:2725`, seen on real hardware), with linux-firmware's iwlwifi
+      microcode, scanning, WPA2/WPA3-Personal, and NET.CFG settings for the network's name and passphrase
+- [ ] Bluetooth: USB Bluetooth controllers (HCI over USB, such as Intel's `8087:0032`), for keyboards, mice and audio
+- [ ] USB HID: find why some devices time out on their first interrupt transfer (seen with keyboard `2109:8888` and
+      mouse `258a:1007` behind hubs on real hardware), though they work afterwards
 - [ ] USB audio devices (USB Audio Class 1 and 2): playback, and recording where the device has it, through the
       native audio API and the VDM's sound cards, as HDA and AC97 do (M16)
 - [ ] virtio-blk disk driver: QEMU's virtio disks (`virtio-blk-pci`, legacy, transitional and modern) as block
