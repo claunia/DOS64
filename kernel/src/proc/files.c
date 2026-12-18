@@ -147,8 +147,9 @@ static int64_t open_path(const char *path, uint32_t mode, uint8_t attributes, op
     vfs_hold(volume);
 
     // Truncating a file just made is a no-op; an existing one needs write access, which the read-only check above
-    // already required.
-    if((mode & DOS64_OPEN_TRUNCATE) && !made && entry.size)
+    // already required. An existing empty file opened to be written is truncated too, so that it gets the time it
+    // was made again, as DOS's create gives it: programs such as ninja take the time of a file they make anew.
+    if((mode & DOS64_OPEN_TRUNCATE) && !made && (entry.size || writing))
     {
         if(!writing || (status = volume->driver->file_truncate(f->file, 0)) != FS_OK)
         {
