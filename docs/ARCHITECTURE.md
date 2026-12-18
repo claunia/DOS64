@@ -2268,16 +2268,16 @@ Submitting and uploading to a dashboard need the network, which this CTest does 
 ### D126: The console drops ANSI escape sequences, and ANSI.SYS carries them out
 
 2026-12-18. Programs made for terminals, CMake's coloured messages among them, write ANSI escape sequences. As on
-MS-DOS, the console does not carry them out by itself: it reads ESC [, the parameters and the final byte, and drops
-the sequence, so that it does not show as text; an ESC that starts no sequence shows, with the byte after it, and
-control characters act within a sequence. `DEVICE=ANSI.SYS` (or DEVLOAD) loads the driver that carries them out: it
-installs a filter of the console's output (`dos64k_set_console_filter`, driver ABI 2) that gets each byte written to
-CON, reads the sequences with `lib/ansi`, which is unit tested on the host, and acts on the screen and the keyboard
-through new kernel exports (`dos64k_screen_*`, `dos64k_keyboard_stuff`). It takes what ANSI.SYS took (cursor position
-and moves, saving and restoring it, erasing the screen and lines, colours and attributes, the cursor position report,
-key reassignments read and ignored) and the bright and default colours of later terminals. Native programs ask whether
-it is loaded with `DOS64_SYS_CONSOLE_ANSI` (`dos64_console_ansi()`), as DOS programs ask INT 2Fh AX=1A00h; CMake takes
-the console for a colour terminal then.
+MS-DOS, the console does not carry them out by itself: it reads ESC [, the parameters and the final byte, and drops the
+sequence, so that it does not show as text; an ESC that starts no sequence shows, with the byte after it, and control
+characters act within a sequence. `DEVICE=ANSI.SYS` (or DEVLOAD) loads the driver that carries them out: it installs a
+filter of the console's output (`dos64k_set_console_filter`, driver ABI 2) that gets each byte written to CON, reads the
+sequences with its parser, `apps/ansi/parser.c`, which is unit tested on the host, and acts on the screen and the
+keyboard through new kernel exports (`dos64k_screen_*`, `dos64k_keyboard_stuff`). It takes what ANSI.SYS took (cursor
+position and moves, saving and restoring it, erasing the screen and lines, colours and attributes, the cursor position
+report, key reassignments read and ignored) and the bright and default colours of later terminals. Native programs ask
+whether it is loaded with `DOS64_SYS_CONSOLE_ANSI` (`dos64_console_ansi()`), as DOS programs ask INT 2Fh AX=1A00h; CMake
+takes the console for a colour terminal then.
 
 ### D127: libarchive is ported with a DOS64 layer of its own, as it has for Windows
 

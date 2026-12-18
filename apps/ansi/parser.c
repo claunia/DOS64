@@ -17,11 +17,11 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 /**
- * @file ansi.c
+ * @file parser.c
  * @brief Reading ANSI escape sequences for the console, as ANSI.SYS read them.
  */
 
-#include <ansi/ansi.h>
+#include "parser.h"
 
 enum
 {

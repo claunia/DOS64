@@ -17,14 +17,11 @@
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
 #
-# ANSI.SYS: the console takes ANSI escape sequences (D126). A driver, built with the SDK, with lib/ansi's parser.
+# ANSI.SYS: the console takes ANSI escape sequences (D126). A driver, built with the SDK, with its parser.
 
 cmake_minimum_required(VERSION 3.25)
 project(ansi LANGUAGES C)
 
-set(lib "${CMAKE_CURRENT_SOURCE_DIR}/../../lib")
-
-add_library(ansi MODULE ansi.c "${lib}/ansi/src/ansi.c")
-target_include_directories(ansi PRIVATE "${lib}/ansi/include")
+add_library(ansi MODULE ansi.c parser.c)
 target_compile_options(ansi PRIVATE -Wall -Wextra -mgeneral-regs-only)
 set_target_properties(ansi PROPERTIES OUTPUT_NAME ANSI SUFFIX ".SYS" C_STANDARD 17)

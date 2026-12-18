@@ -29,7 +29,7 @@
 #include <dos64/driver.h>
 #include <dos64/syscalls.h>
 
-#include <ansi/ansi.h>
+#include "parser.h"
 
 static ansi_parser parser;
 static uint32_t    saved_column, saved_row;

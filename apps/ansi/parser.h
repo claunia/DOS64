@@ -17,7 +17,7 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 /**
- * @file ansi.h
+ * @file parser.h
  * @brief The ANSI escape sequences the console takes, as ANSI.SYS took them, read a byte at a time.
  *
  * The CON device interprets ANSI escape sequences itself (D126), so that programs made for terminals, and those that
@@ -31,8 +31,8 @@
  * Any other complete sequence is read and dropped. An ESC that no '[' follows is shown, with the byte after it.
  */
 
-#ifndef DOS64_ANSI_ANSI_H
-#define DOS64_ANSI_ANSI_H
+#ifndef DOS64_ANSI_PARSER_H
+#define DOS64_ANSI_PARSER_H
 
 #include <stdbool.h>
 #include <stdint.h>
@@ -103,4 +103,4 @@ extern "C"
 }
 #endif
 
-#endif  // DOS64_ANSI_ANSI_H
+#endif  // DOS64_ANSI_PARSER_H
