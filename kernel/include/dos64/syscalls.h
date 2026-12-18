@@ -936,6 +936,15 @@ extern "C"
 #define DOS64_POLL_ERROR  0x04  ///< The connection failed: always reported.
 #define DOS64_POLL_HANGUP 0x08  ///< The peer sent no more: always reported.
 
+/**
+ * (index from 0, DOS64_DHCP_*): gives the interface's lease back, or gets a new one, waiting up to 10 seconds for it.
+ * DOS64_E_INVALID_FUNCTION when the interface's address is not DHCP's, DOS64_E_TIMED_OUT when no server answered.
+ */
+#define DOS64_SYS_NET_DHCP 0x0C43
+
+#define DOS64_DHCP_RELEASE 1
+#define DOS64_DHCP_RENEW   2
+
 /// The results of DOS64_SYS_NET_ECHO.
 #define DOS64_ECHO_REPLY         0
 #define DOS64_ECHO_TIMEOUT       1
@@ -1560,6 +1569,11 @@ extern "C"
         uint32_t dns[3];  ///< 0 after the last.
         uint64_t rx_packets, rx_bytes, rx_dropped;
         uint64_t tx_packets, tx_bytes, tx_errors;
+        uint32_t dhcp_server;      ///< The server of the lease, 0 without one.
+        uint32_t lease;            ///< Its length in seconds; 0xFFFFFFFF for ever.
+        uint32_t lease_remaining;  ///< Seconds left.
+        char     host_name[64];    ///< NET.CFG's, or empty.
+        char     domain[64];       ///< The DNS domain: NET.CFG's, or the lease's.
     } dos64_net_interface;
 
     /** An address and port, as sockets give them. */

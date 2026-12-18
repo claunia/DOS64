@@ -545,6 +545,9 @@ int64_t dos64_net_ping(dos64_net_echo *echo)
 int64_t dos64_net_resolve(const char *name, uint32_t *addresses, size_t count)
 { return dos64_syscall(DOS64_SYS_NET_RESOLVE, (uint64_t)name, (uint64_t)addresses, count, 0, 0, 0); }
 
+int64_t dos64_net_dhcp(unsigned index, int action)
+{ return dos64_syscall(DOS64_SYS_NET_DHCP, index, (uint64_t)action, 0, 0, 0, 0); }
+
 int64_t dos64_socket(int type) { return dos64_syscall(DOS64_SYS_NET_SOCKET, (uint64_t)type, 0, 0, 0, 0, 0); }
 
 int64_t dos64_connect(int64_t socket, uint32_t address, uint16_t port)

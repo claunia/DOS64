@@ -401,6 +401,8 @@ extern "C"
     int64_t dos64_net_ping(dos64_net_echo *echo);
     /** The IPv4 addresses of a host name, from DNS, or of a dotted address (D129). */
     int64_t dos64_net_resolve(const char *name, uint32_t *addresses, size_t count);
+    /** Gives an interface's DHCP lease back, or gets a new one (DOS64_DHCP_*). */
+    int64_t dos64_net_dhcp(unsigned index, int action);
 
     /// Sockets (D130): a negated DOS64_E_* code on failure, as every call.
     int64_t dos64_socket(int type);

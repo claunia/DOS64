@@ -31,6 +31,7 @@
 #include <net/dns.h>
 #include <net/stack.h>
 
+#include "console/con.h"
 #include "core/log.h"
 #include "core/syscall.h"
 #include "core/work.h"
@@ -247,18 +248,18 @@ static int64_t write_sized(void *to, const void *from, size_t bytes)
     return user_write(to, from, size < bytes ? size : bytes);
 }
 
+/** The interface of a program's index, which counts the interfaces there are, skipping free places; or NULL. */
+static dos64_net_device *device_at(uint64_t index)
+{
+    for(int i = 0, n = 0; i < NETIF_MAX; i++)
+        if(netif_get(i) && (uint64_t)n++ == index) return netif_get(i);
+
+    return NULL;
+}
+
 static int64_t sys_interface(syscall_frame *frame)
 {
-    uint64_t          index  = SYSCALL_ARG0(frame);
-    dos64_net_device *device = NULL;
-
-    // The index counts the interfaces there are, skipping free places.
-    for(int i = 0, n = 0; i < NETIF_MAX; i++)
-        if(netif_get(i) && (uint64_t)n++ == index)
-        {
-            device = netif_get(i);
-            break;
-        }
+    dos64_net_device *device = device_at(SYSCALL_ARG0(frame));
 
     if(!device) return SYSCALL_ERROR(DOS64_E_NO_MORE_FILES);
 
@@ -282,10 +283,25 @@ static int64_t sys_interface(syscall_frame *frame)
 
         if(config->has_tcpip && bound(config, device))
         {
-            const char *domain;
+            const char     *domain = NULL;
+            const net_dhcp *d      = &dhcp[slot];
 
             info.dhcp = config->tcpip.dhcp;
             dns_servers(info.dns, &domain);
+            base_strlcpy(info.host_name, config->tcpip.host_name, sizeof(info.host_name));
+
+            if(domain) base_strlcpy(info.domain, domain, sizeof(info.domain));
+
+            if(d->state >= DHCP_BOUND && d->address)
+            {
+                uint64_t held = (timer_ticks() - d->bound_at) / 1000;
+
+                info.dhcp_server     = d->server;
+                info.lease           = d->lease;
+                info.lease_remaining = d->lease == 0xFFFFFFFFu ? d->lease
+                                       : held < d->lease       ? (uint32_t)(d->lease - held)
+                                                               : 0;
+            }
         }
     }
 
@@ -385,6 +401,43 @@ static int64_t sys_resolve(syscall_frame *frame)
     return (int64_t)count;
 }
 
+static bool dhcp_settled(int slot) { return dhcp[slot].state == DHCP_BOUND || dhcp[slot].state == DHCP_OFF; }
+
+static int64_t sys_dhcp(syscall_frame *frame)
+{
+    dos64_net_device *device = device_at(SYSCALL_ARG0(frame));
+    const netcfg     *config = netif_config();
+
+    if(!device) return SYSCALL_ERROR(DOS64_E_NO_MORE_FILES);
+
+    ipstack_start();
+
+    int slot = net_interface_slot(&stack, device->index);
+
+    if(slot < 0 || !config->has_tcpip || !config->tcpip.dhcp || !bound(config, device))
+        return SYSCALL_ERROR(DOS64_E_INVALID_FUNCTION);
+
+    net_dhcp_stop(&stack, &dhcp[slot]);
+
+    if(SYSCALL_ARG1(frame) == DOS64_DHCP_RELEASE) return 0;
+
+    if(SYSCALL_ARG1(frame) != DOS64_DHCP_RENEW) return SYSCALL_ERROR(DOS64_E_INVALID_PARAMETER);
+
+    net_dhcp_start(&stack, &dhcp[slot], slot, config->tcpip.host_name[0] ? config->tcpip.host_name : NULL, dhcp_changed,
+                   device);
+
+    uint64_t until = timer_ticks() + 10000;
+
+    while(!dhcp_settled(slot) && timer_ticks() < until)
+    {
+        if(con_break_pending()) return SYSCALL_ERROR(DOS64_E_INTERRUPTED);
+
+        kernel_wait();
+    }
+
+    return dhcp[slot].state == DHCP_BOUND ? 0 : SYSCALL_ERROR(DOS64_E_TIMED_OUT);
+}
+
 net_stack *ipstack_stack(void)
 {
     ipstack_start();
@@ -394,6 +447,7 @@ net_stack *ipstack_stack(void)
 void ipstack_syscalls_init(void)
 {
     syscall_register(DOS64_SYS_NET_RESOLVE, sys_resolve);
+    syscall_register(DOS64_SYS_NET_DHCP, sys_dhcp);
     syscall_register(DOS64_SYS_NET_INTERFACE, sys_interface);
     syscall_register(DOS64_SYS_NET_ECHO, sys_echo);
 }
