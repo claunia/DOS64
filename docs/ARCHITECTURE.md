@@ -465,7 +465,7 @@ included, with C11's threads (D113) and DOS64's extensions in `<dos64/stdio.h>` 
 Networking is built in layers, all loaded as drivers or TSRs from `CONFIG.SYS` or `AUTOEXEC.BAT`. It polls from the
 timer and idle hooks, because there are no threads.
 
-1. **NIC drivers:** virtio-net, Intel e1000 and e1000e, and Realtek RTL8139 (D134).
+1. **NIC drivers:** virtio-net, Intel e1000 and e1000e, Realtek RTL8139, and Realtek RTL8125 (D134).
 2. **TCP/IP stack:** DOS64's own stack in `net/`. Its protocol logic lives in `lib/net` and is unit tested on the host.
    - It covers Ethernet, ARP, IPv4, ICMP, UDP, TCP, DHCP and DNS, then IPv6.
    - Programs reach it through the socket syscalls in group `0x0C`, from `0x0C40` (D066).
@@ -2457,10 +2457,23 @@ DOSBox's NE2000 is built too, off by default as in DOSBox, for programs that bri
 frames go through a packet channel in place of slirp (patch 0024), and it takes the channel's address whatever its
 `macaddr` setting says, since DOS64 gives frames the channel's address.
 
-### D134: No RTL8168 or RTL8125 driver until one can be tested
+### D134: The Realtek RTL8125 driver is OpenBSD's rge(4), with linux-firmware's microcode
 
-2026-12-18. No emulator DOS64 is tested on (QEMU, VirtualBox, Bochs) has a Realtek RTL8168, RTL8169 or RTL8125, and
-no real card is available. Their many chip revisions differ in PHY setup, power management and descriptors, and
-several need Realtek's binary microcode, so a driver that was never run would most likely not work. The roadmap's two
-tasks are closed without a driver. A port of Linux's `r8169`, through the Linux glue (D128), is the way to add one
-once a card can be tested, directly or passed to QEMU with VFIO.
+2026-12-18. No emulator DOS64 is tested on (QEMU, VirtualBox, Bochs) has a Realtek RTL8125 or RTL8168, so their
+drivers are tested on real cards only. Linux's r8169, which drives both, is GPL-2.0-only and cannot be ported (D128).
+OpenBSD's rge(4), by Kevin Lo, is ISC-licensed and drives the RTL8125 family:
+- `RTL8125.SYS` is rge ported to the Linux driver interface (if_rge.c 1.53), and its source keeps rge's ISC license
+  and notice, as the libuv port keeps libuv's. It knows the 8125A, 8125B, 8125BP and 8125D by their revision bits,
+  sets the chip and the PHY's parameters up as rge does, and drives one receive and one transmit ring of copied 2 KiB
+  buffers with one interrupt vector, as RTL8139.SYS does. rge's 8126 and 8127, multiple queues, offloads, SFP and
+  wake-on-LAN are left out;
+- Realtek's microcode for the MAC and the PHY comes from linux-firmware's `rtl_nic` files, which Realtek lets be
+  redistributed with its copyright notice. They are imported unmodified in `third_party/linux-firmware` and installed
+  in `\DOS64\FIRMWARE\rtl_nic` with the notice, under their own names, so that a newer file from linux-firmware can
+  replace one. rge's own files, in another format, are not used;
+- a file is a program of reads, writes, masks, tests, jumps and delays on the PHY's registers, or on the MAC's after a
+  switch, paged by register 0x1F. `drivers/net/realtek/firmware.c` checks the file (its checksum, and that every jump
+  stays in it) and runs it with the driver's register access, before the PHY's parameters are set, where Linux runs
+  it. Without the file the chip is driven as the system's firmware left its microcode;
+- drivers read files with `dos64k_read_file()` (driver ABI 5), whose relative paths are from the boot drive's
+  `\DOS64`, and the Linux interface's `request_firmware()` reads from `\DOS64\FIRMWARE`.
