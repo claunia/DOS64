@@ -1,0 +1,522 @@
+SPDX-License-Identifier: Apache-2.0
+
+This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
+Licensed under the Apache License, Version 2.0, as ninja is; see third_party/ninja/COPYING.
+
+ninja on DOS64's API, without POSIX (D111, D119), beside its POSIX and Windows code. Paths are Windows', with '\' and
+'/' as separators and commands quoted as Windows quotes them. Files' times come from DOS64's GET_INFO, directories
+are made and removed with DOS64's MKDIR and RMDIR, and the working directory is DOS64's, put back at the end after
+-C. The status line is written over on DOS64's console without ANSI escapes. Commands run one at a time, so ninja
+guesses one job, and its subprocesses (src/subprocess-dos64.cc in DOS64's port) run each to its end.
+
+--- a/src/build_log.cc
++++ b/src/build_log.cc
+@@ -28,7 +28,7 @@
+ #include <stdlib.h>
+ #include <string.h>
+ 
+-#ifndef _WIN32
++#if !defined(_WIN32) && !defined(__DOS64__)
+ #include <inttypes.h>
+ #include <unistd.h>
+ #endif
+@@ -140,7 +140,9 @@
+   if (setvbuf(log_file_, NULL, _IOLBF, BUFSIZ) != 0) {
+     return false;
+   }
++#ifndef __DOS64__
+   SetCloseOnExec(fileno(log_file_));
++#endif
+ 
+   // Opening a file in append mode doesn't set the file pointer to the file's
+   // end on Windows. Do that explicitly.
+--- a/src/deps_log.cc
++++ b/src/deps_log.cc
+@@ -19,7 +19,7 @@
+ #include <stdint.h>
+ #include <stdio.h>
+ #include <string.h>
+-#ifndef _WIN32
++#if !defined(_WIN32) && !defined(__DOS64__)
+ #include <unistd.h>
+ #elif defined(_MSC_VER) && (_MSC_VER < 1900)
+ typedef __int32 int32_t;
+@@ -444,7 +444,9 @@
+   if (setvbuf(file_, NULL, _IOFBF, kMaxRecordSize + 1) != 0) {
+     return false;
+   }
++#ifndef __DOS64__
+   SetCloseOnExec(fileno(file_));
++#endif
+ 
+   // Opening a file in append mode doesn't set the file pointer to the file's
+   // end on Windows. Do that explicitly.
+--- a/src/disk_interface.cc
++++ b/src/disk_interface.cc
+@@ -19,15 +19,20 @@
+ #include <errno.h>
+ #include <stdio.h>
+ #include <string.h>
++#ifdef __DOS64__
++#include <dos64/dos64.h>
++#include <time.h>
++#else
+ #include <sys/stat.h>
+ #include <sys/types.h>
++#endif
+ 
+ #ifdef _WIN32
+ #include <direct.h>  // _mkdir
+ #include <windows.h>
+ 
+ #include <sstream>
+-#else
++#elif !defined(__DOS64__)
+ #include <unistd.h>
+ #endif
+ 
+@@ -39,7 +44,7 @@
+ namespace {
+ 
+ string DirName(const string& path) {
+-#ifdef _WIN32
++#if defined(_WIN32) || defined(__DOS64__)
+   static const char kPathSeparators[] = "\\/";
+ #else
+   static const char kPathSeparators[] = "/";
+@@ -58,11 +63,37 @@
+ int MakeDir(const string& path) {
+ #ifdef _WIN32
+   return _mkdir(path.c_str());
++#elif defined(__DOS64__)
++  int64_t result = dos64_mkdir(path.c_str());
++  if (result >= 0)
++    return 0;
++  // DOS answers "access denied" for a name that is taken.
++  int64_t attributes = dos64_get_attributes(path.c_str());
++  errno = attributes >= 0 && (attributes & DOS64_ATTR_DIRECTORY)
++              ? EEXIST
++              : dos64_to_errno(result);
++  return -1;
+ #else
+   return mkdir(path.c_str(), 0777);
+ #endif
+ }
+ 
++#ifdef __DOS64__
++/// DOS64's file times, which its C library takes as UTC, in nanoseconds since
++/// 1970, as time() counts.
++TimeStamp TimeStampFromDosTime(const dos64_time& time) {
++  struct tm tm = {};
++  tm.tm_year = time.year - 1900;
++  tm.tm_mon = time.month - 1;
++  tm.tm_mday = time.day;
++  tm.tm_hour = time.hour;
++  tm.tm_min = time.minute;
++  tm.tm_sec = time.second;
++  return static_cast<TimeStamp>(mktime(&tm)) * 1000000000LL +
++         static_cast<TimeStamp>(time.hundredths) * 10000000LL;
++}
++#endif
++
+ #ifdef _WIN32
+ TimeStamp TimeStampFromFileTime(const FILETIME& filetime) {
+   // FILETIME is in 100-nanosecond increments since the Windows epoch.
+@@ -214,6 +245,19 @@
+   }
+   DirCache::iterator di = ci->second.find(base);
+   return di != ci->second.end() ? di->second : 0;
++#elif defined(__DOS64__)
++  dos64_file_info info;
++  int64_t result = dos64_get_info(path.c_str(), &info);
++  if (result < 0) {
++    int error = dos64_to_errno(result);
++    if (error == ENOENT || error == ENOTDIR)
++      return 0;
++    *err = "stat(" + path + "): " + strerror(error);
++    return -1;
++  }
++  // As elsewhere, 0 means a file that is not there.
++  TimeStamp mtime = TimeStampFromDosTime(info.modified);
++  return mtime > 0 ? mtime : 1;
+ #else
+ #ifdef __USE_LARGEFILE64
+   struct stat64 st;
+@@ -338,6 +382,23 @@
+       return -1;
+     }
+   }
++#elif defined(__DOS64__)
++  // remove() deletes files: directories are removed with RMDIR.
++  int64_t attributes = dos64_get_attributes(path.c_str());
++  if (attributes < 0) {
++    int error = dos64_to_errno(attributes);
++    if (error == ENOENT || error == ENOTDIR)
++      return 1;
++    Error("remove(%s): %s", path.c_str(), strerror(error));
++    return -1;
++  }
++  int64_t result = (attributes & DOS64_ATTR_DIRECTORY)
++                       ? dos64_rmdir(path.c_str())
++                       : dos64_delete(path.c_str());
++  if (result < 0) {
++    Error("remove(%s): %s", path.c_str(), strerror(dos64_to_errno(result)));
++    return -1;
++  }
+ #else
+   if (remove(path.c_str()) < 0) {
+     switch (errno) {
+--- a/src/graph.cc
++++ b/src/graph.cc
+@@ -486,7 +486,7 @@
+       result.push_back(sep);
+     const string& path = (*i)->PathDecanonicalized();
+     if (escape_in_out_ == kShellEscape) {
+-#ifdef _WIN32
++#if defined(_WIN32) || defined(__DOS64__)
+       GetWin32EscapedString(path, &result);
+ #else
+       GetShellEscapedString(path, &result);
+@@ -579,7 +579,7 @@
+ // static
+ string Node::PathDecanonicalized(const string& path, uint64_t slash_bits) {
+   string result = path;
+-#ifdef _WIN32
++#if defined(_WIN32) || defined(__DOS64__)
+   uint64_t mask = 1;
+   for (char* c = &result[0]; (c = strchr(c, '/')) != NULL;) {
+     if (slash_bits & mask)
+@@ -792,7 +792,7 @@
+     std::string unescaped = input->PathDecanonicalized();
+     if (shell_escape) {
+       std::string path;
+-#ifdef _WIN32
++#if defined(_WIN32) || defined(__DOS64__)
+       GetWin32EscapedString(unescaped, &path);
+ #else
+       GetShellEscapedString(unescaped, &path);
+--- a/src/line_printer.cc
++++ b/src/line_printer.cc
+@@ -21,6 +21,8 @@
+ #ifndef ENABLE_VIRTUAL_TERMINAL_PROCESSING
+ #define ENABLE_VIRTUAL_TERMINAL_PROCESSING 0x4
+ #endif
++#elif defined(__DOS64__)
++#include <dos64/dos64.h>
+ #else
+ #include <unistd.h>
+ #include <sys/ioctl.h>
+@@ -35,7 +37,10 @@
+ 
+ LinePrinter::LinePrinter() : have_blank_line_(true), console_locked_(false) {
+   const char* term = getenv("TERM");
+-#ifndef _WIN32
++#ifdef __DOS64__
++  // DOS64's console: the status line is written over, without escapes.
++  smart_terminal_ = dos64_is_console(1) && !(term && string(term) == "dumb");
++#elif !defined(_WIN32)
+   smart_terminal_ = isatty(1) && term && string(term) != "dumb";
+ #else
+   if (term && string(term) == "dumb") {
+@@ -46,7 +51,12 @@
+     smart_terminal_ = GetConsoleScreenBufferInfo(console_, &csbi);
+   }
+ #endif
++#ifdef __DOS64__
++  // The console has colours, but takes no ANSI escapes for them.
++  supports_color_ = false;
++#else
+   supports_color_ = smart_terminal_;
++#endif
+ #ifdef _WIN32
+   // Try enabling ANSI escape sequence support on Windows 10 terminals.
+   if (supports_color_) {
+@@ -104,6 +114,18 @@
+       }
+       WriteConsoleOutput(console_, &char_data[0], buf_size, zero_zero, &target);
+     }
++#elif defined(__DOS64__)
++    // The screen's width, less one so that the cursor does not wrap; what the
++    // line does not fill is blanked, as ESC[K does elsewhere.
++    dos64_video_mode mode;
++    size_t width = 80;
++    if (dos64_video_get_mode(&mode) >= 0 && mode.columns > 1)
++      width = mode.columns;
++    ElideMiddleInPlace(to_print, width - 1);
++    if (to_print.size() < width - 1)
++      to_print.append(width - 1 - to_print.size(), ' ');
++    printf("%s", to_print.c_str());
++    fflush(stdout);
+ #else
+     // Limit output to width of the terminal if provided so we don't cause
+     // line-wrapping.
+--- a/src/ninja.cc
++++ b/src/ninja.cc
+@@ -30,6 +30,9 @@
+ #elif defined(_AIX)
+ #include "getopt.h"
+ #include <unistd.h>
++#elif defined(__DOS64__)
++#include "getopt.h"
++#include <dos64/dos64.h>
+ #else
+ #include <getopt.h>
+ #include <unistd.h>
+@@ -58,6 +61,18 @@
+ 
+ using namespace std;
+ 
++#ifdef __DOS64__
++namespace {
++/// DOS64's current drive and directory are the system's, as DOS's were: the
++/// directory -C left is the one the shell gets back.
++char g_initial_directory[1024];
++
++void RestoreInitialDirectory() {
++  dos64_chdir(g_initial_directory);
++}
++}  // namespace
++#endif
++
+ #ifdef _WIN32
+ // Defined in msvc_helper_main-win32.cc.
+ int MSVCHelperMain(int argc, char** argv);
+@@ -252,6 +267,11 @@
+ 
+ /// Choose a default value for the -j (parallelism) flag.
+ int GuessParallelism() {
++#ifdef __DOS64__
++  // DOS64's EXEC runs one command at a time: a command waiting behind it
++  // would only have its status shown before it runs.
++  return 1;
++#endif
+   switch (int processors = GetProcessorCount()) {
+   case 0:
+   case 1:
+@@ -1808,9 +1828,19 @@
+     // can be piped into a file without this string showing up.
+     if (!options.tool && config.verbosity != BuildConfig::NO_STATUS_UPDATE)
+       status->Info("Entering directory `%s'", options.working_dir);
++#ifdef __DOS64__
++    if (dos64_getcwd(0, g_initial_directory, sizeof(g_initial_directory)) >= 0)
++      atexit(RestoreInitialDirectory);
++    int64_t changed = dos64_chdir(options.working_dir);
++    if (changed < 0) {
++      Fatal("chdir to '%s' - %s", options.working_dir,
++            strerror(dos64_to_errno(changed)));
++    }
++#else
+     if (chdir(options.working_dir) < 0) {
+       Fatal("chdir to '%s' - %s", options.working_dir, strerror(errno));
+     }
++#endif
+   }
+ 
+   if (options.tool && options.tool->when == Tool::RUN_AFTER_FLAGS) {
+--- a/src/subprocess.h
++++ b/src/subprocess.h
+@@ -21,7 +21,7 @@
+ 
+ #ifdef _WIN32
+ #include <windows.h>
+-#else
++#elif !defined(__DOS64__)
+ #include <signal.h>
+ #endif
+ 
+@@ -67,6 +67,14 @@
+   OVERLAPPED overlapped_;
+   char overlapped_buf_[4 << 10];
+   bool is_reading_;
++#elif defined(__DOS64__)
++  /// DOS64's EXEC runs a program to its end: a subprocess is run by
++  /// SubprocessSet::DoWork(), with its output in a temporary file.
++  void Run();
++
++  std::string command_;
++  ExitStatus exit_status_;
++  bool done_;
+ #else
+   /// The file descriptor that will be used in ppoll/pselect() for this process,
+   /// if any. Otherwise -1.
+@@ -113,6 +121,10 @@
+ #ifdef _WIN32
+   static BOOL WINAPI NotifyInterrupted(DWORD dwCtrlType);
+   static HANDLE ioport_;
++#elif defined(__DOS64__)
++  /// Set by Ctrl-C, whether it ended a command or reached ninja.
++  static volatile int interrupted_;
++  static int OnBreak();
+ #else
+   static void SetInterruptedFlag(int signum);
+   static void SigChldHandler(int signo, siginfo_t* info, void* context);
+--- a/src/util.cc
++++ b/src/util.cc
+@@ -26,15 +26,19 @@
+ 
+ #include <assert.h>
+ #include <errno.h>
+-#include <fcntl.h>
+ #include <stdarg.h>
+ #include <stdio.h>
+ #include <stdlib.h>
+ #include <string.h>
++#ifdef __DOS64__
++#include <dos64/dos64.h>
++#else
++#include <fcntl.h>
+ #include <sys/stat.h>
+ #include <sys/types.h>
++#endif
+ 
+-#ifndef _WIN32
++#if !defined(_WIN32) && !defined(__DOS64__)
+ #include <unistd.h>
+ #include <sys/time.h>
+ #endif
+@@ -131,7 +135,7 @@
+ }
+ 
+ static bool IsPathSeparator(char c) {
+-#ifdef _WIN32
++#if defined(_WIN32) || defined(__DOS64__)
+   return c == '/' || c == '\\';
+ #else
+   return c == '/';
+@@ -155,7 +159,7 @@
+   // For absolute paths, skip the leading directory separator
+   // as this one should never be removed from the result.
+   if (IsPathSeparator(*src)) {
+-#ifdef _WIN32
++#if defined(_WIN32) || defined(__DOS64__)
+     // Windows network path starts with //
+     if (src + 2 <= end && IsPathSeparator(src[1])) {
+       src += 2;
+@@ -185,7 +189,7 @@
+   int component_count = 0;
+   char* dst0 = dst;
+   for (; src < end; src = src_next) {
+-#ifndef _WIN32
++#if !defined(_WIN32) && !defined(__DOS64__)
+     // Use memchr() for faster lookups thanks to optimized C library
+     // implementation. `hyperfine canon_perftest` shows a significant
+     // difference (e,g, 484ms vs 437ms).
+@@ -288,7 +292,7 @@
+   }
+ 
+   *len = dst - start;  // dst points after the trailing char here.
+-#ifdef _WIN32
++#if defined(_WIN32) || defined(__DOS64__)
+   uint64_t bits = 0;
+   uint64_t bits_mask = 1;
+ 
+@@ -446,13 +450,16 @@
+     return -errno;
+   }
+ 
+-#ifdef __USE_LARGEFILE64
++#ifdef __DOS64__
++  // DOS64 has no fstat(): the contents grow as they are read.
++#elif defined(__USE_LARGEFILE64)
+   struct stat64 st;
+   if (fstat64(fileno(f), &st) < 0) {
+ #else
+   struct stat st;
+   if (fstat(fileno(f), &st) < 0) {
+ #endif
++#ifndef __DOS64__
+     err->assign(strerror(errno));
+     fclose(f);
+     return -errno;
+@@ -460,6 +467,7 @@
+ 
+   // +1 is for the resize in ManifestParser::Load
+   contents->reserve(st.st_size + 1);
++#endif
+ 
+   char buf[64 << 10];
+   size_t len;
+@@ -478,7 +486,11 @@
+ }
+ 
+ void SetCloseOnExec(int fd) {
+-#ifndef _WIN32
++#ifdef __DOS64__
++  // DOS64's commands run one at a time, while ninja waits: the handles they
++  // inherit are not used by anyone else.
++  (void)fd;
++#elif !defined(_WIN32)
+   int flags = fcntl(fd, F_GETFD);
+   if (flags < 0) {
+     perror("fcntl(F_GETFD)");
+@@ -812,7 +824,10 @@
+ #endif
+ 
+ int GetProcessorCount() {
+-#ifdef _WIN32
++#ifdef __DOS64__
++  // DOS64's EXEC runs one command at a time.
++  return 1;
++#elif defined(_WIN32)
+   DWORD cpuCount = 0;
+ #ifndef _WIN64
+   // Need to use GetLogicalProcessorInformationEx to get real core count on
+@@ -886,7 +901,11 @@
+ #endif
+ }
+ 
+-#if defined(_WIN32) || defined(__CYGWIN__)
++#if defined(__DOS64__)
++double GetLoadAverage() {
++  return -0.0f;
++}
++#elif defined(_WIN32) || defined(__CYGWIN__)
+ static double CalculateProcessorLoad(uint64_t idle_ticks, uint64_t total_ticks)
+ {
+   static uint64_t previous_idle_ticks = 0;
+@@ -995,7 +1014,15 @@
+   do {
+     ret.resize(ret.size() + 1024);
+     errno = 0;
++#ifdef __DOS64__
++    int64_t result = dos64_getcwd(0, &ret[0], ret.size());
++    success = result < 0 ? NULL : &ret[0];
++    if (result < 0)
++      errno = result == -DOS64_E_BUFFER_TOO_SMALL ? ERANGE
++                                                  : dos64_to_errno(result);
++#else
+     success = getcwd(&ret[0], ret.size());
++#endif
+   } while (!success && errno == ERANGE);
+   if (!success) {
+     Fatal("cannot determine working directory: %s", strerror(errno));
+@@ -1010,6 +1037,20 @@
+                   _S_IREAD | _S_IWRITE);
+   int success = _chsize(fh, size);
+   _close(fh);
++#elif defined(__DOS64__)
++  int success = -1;
++  int64_t handle = dos64_open(path.c_str(), DOS64_OPEN_WRITE, 0);
++  int64_t result = handle;
++  if (handle >= 0) {
++    result = dos64_seek(handle, static_cast<int64_t>(size), DOS64_SEEK_SET);
++    if (result >= 0)
++      result = dos64_truncate(handle);
++    dos64_close(handle);
++  }
++  if (result >= 0)
++    success = 0;
++  else
++    errno = dos64_to_errno(result);
+ #else
+   int success = truncate(path.c_str(), size);
+ #endif
+@@ -1025,6 +1066,8 @@
+ int platformAwareUnlink(const char* filename) {
+ 	#ifdef _WIN32
+ 		return _unlink(filename);
++	#elif defined(__DOS64__)
++		return remove(filename);
+ 	#else
+ 		return unlink(filename);
+ 	#endif

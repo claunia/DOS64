@@ -2129,3 +2129,26 @@ clang, as NASM's own makefiles for MSVC list its files.
   license.
 - **COFF objects.** `NASM -f win64` makes the COFF objects clang and lld link into DOS64's programs, with the
   Microsoft x64 convention: `\DEV\SAMPLES\HELLOASM.ASM` is a `main` that calls the C library.
+
+### D119: ninja runs one command at a time, as Windows runs them
+
+2026-12-18. The SDK's ninja is ninja 1.13.2, imported in `third_party/ninja` and installed as `\DEV\BIN\NINJA.EXE`.
+DOS64's patch (`apps/ninja/patches`) adds DOS64 beside ninja's POSIX and Windows code, and DOS64's port gives its
+subprocesses and its jobserver client on DOS64's API. DOS64's files for ninja are under ninja's Apache-2.0, as
+D118's are under NASM's license.
+
+- **Windows' paths.** Paths are Windows': `\` and `/` separate, and paths in commands are quoted as Windows quotes
+  them, which DOS64's C library splits.
+- **One command at a time.** DOS64's EXEC runs a program to its end, so a subprocess runs when ninja waits for one,
+  with its standard output and error in a temporary file that becomes its output. ninja guesses one job, so that
+  the command it shows is the one running, and has no jobserver client.
+- **Commands as on Windows.** A command whose first word is an `.EXE` or `.COM` program runs directly, as ninja runs
+  commands with CreateProcess on Windows; any other, one of COMMAND.COM's commands or a batch file, runs as
+  `COMSPEC /C` command. The current drive and directory, which are the system's, are put back after each command,
+  and after `-C` when ninja ends.
+- **The console.** The status line is written over in place, padded with blanks to the screen's width, as DOS64's
+  console takes no ANSI escapes.
+- **Ctrl-C** stops the build, as an interruption.
+
+ninja takes the time a command starts from a lock file it makes anew: an existing empty file opened with
+truncation now gets the time it is made again, as DOS's create gives it.

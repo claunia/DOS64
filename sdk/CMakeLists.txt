@@ -301,6 +301,9 @@ dos64_add_sdk_program(make "${PROJECT_SOURCE_DIR}/apps/make" MAKE.EXE)
 # NASM and NDISASM for DOS64 (D118), from the release in third_party/nasm.
 dos64_add_sdk_program(nasm "${PROJECT_SOURCE_DIR}/apps/nasm" NASM.EXE NDISASM.EXE)
 
+# ninja for DOS64 (D119), from the release in third_party/ninja.
+dos64_add_sdk_program(ninja "${PROJECT_SOURCE_DIR}/apps/ninja" NINJA.EXE)
+
 # clang, lld and LLVM's binary tools for DOS64 (D109, D115), built with the SDK as programs are and installed into
 # <build>/sdk/dev, the self-hosted SDK. TableGen and the other tools LLVM runs while it builds are built for the host,
 # as LLVM does when it cross-compiles. DOS64's threads are cooperative, so LLVM is built without them.
