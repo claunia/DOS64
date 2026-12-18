@@ -620,7 +620,6 @@ sample that links into a working program.
 - [x] `NET VIEW` and `NET PASSWORD`, through DCE/RPC over SMB2 named pipes: SRVSVC's share listing, and SAMR's
       password change
 - [ ] `FTP`, `TELNET`
-- [ ] IPv6
 - [ ] SMB server and `NET SHARE`
 
 **Exit criteria:** in LEMU with user networking and a host Samba share, `NET USE X: \\HOST\SHARE` maps the share, and

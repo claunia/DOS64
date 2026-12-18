@@ -467,7 +467,7 @@ timer and idle hooks, because there are no threads.
 
 1. **NIC drivers:** virtio-net, Intel e1000 and e1000e, Realtek RTL8139, and Realtek RTL8125 (D134).
 2. **TCP/IP stack:** DOS64's own stack in `net/`. Its protocol logic lives in `lib/net` and is unit tested on the host.
-   - It covers Ethernet, ARP, IPv4, ICMP, UDP, TCP, DHCP and DNS, then IPv6.
+   - It covers Ethernet, ARP, IPv4, ICMP, UDP, TCP, DHCP and DNS. IPv6 is not supported (D137).
    - Programs reach it through the socket syscalls in group `0x0C`, from `0x0C40` (D066).
 3. **Packet driver interface:** a packet driver inside the VDM, so 16-bit DOS network programs work.
 4. **SMB client:** a redirector that mounts SMB2 and SMB3 shares as drive letters, with NTLMv2 authentication. SMB1 is
@@ -2511,3 +2511,8 @@ count's bytes, as Linux's does, and IP and ARP go by their own lengths.
 its source keeping vmx's license and notice, as RTL8125.SYS keeps rge's (D134). It keeps vmx's shared structures,
 commands, descriptors and generation bits, for one queue with copied 2 KiB buffers and one interrupt vector the
 device masks itself, and leaves out vmx's offloads, RSS, LRO and multicast table (every multicast group passes).
+
+### D137: No IPv6
+
+2026-12-18. DOS64's network stack is IPv4 only: the user decided that IPv6 will not be supported, so M15 no longer has
+an IPv6 task, and lib/net, the socket calls and the programs keep to IPv4 addresses.
