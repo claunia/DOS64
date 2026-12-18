@@ -577,7 +577,7 @@ sample that links into a working program.
 - [x] NE2000 driver, `NE2000.SYS`: QEMU's `ne2k_pci` (the RTL8029) and `ne2k_isa`, whose ports and IRQ the driver's
       command line gives (`/IO:300 /IRQ:9`)
 - [x] AMD PCnet driver, `PCNET.SYS`: QEMU's `pcnet` (the Am79C970A PCnet-PCI II) and the PCnet family
-- [ ] Intel 8255x driver, `EEPRO100.SYS`: QEMU's eleven models, `i82550` to `i82801`, and the EtherExpress PRO/100
+- [x] Intel 8255x driver, `EEPRO100.SYS`: QEMU's eleven models, `i82550` to `i82801`, and the EtherExpress PRO/100
       family
 - [ ] DEC 21x4x driver, `TULIP.SYS`: QEMU's `tulip` (the 21143), LEMU's `tulip-21041`, and the Tulip family
 - [ ] VMware vmxnet3 driver, `VMXNET3.SYS`: QEMU's `vmxnet3`
