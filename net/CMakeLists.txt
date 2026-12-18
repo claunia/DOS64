@@ -62,3 +62,8 @@ foreach(file rtl_nic/rtl8125a-3.fw rtl_nic/rtl8125b-2.fw rtl_nic/rtl8125bp-2.fw 
 endforeach()
 
 dos64_stage_file(FILE "${firmware}/LICENSES/LICENSE.r8169" DESTINATION DOS64/FIRMWARE/rtl_nic/LICENSE.r8169)
+
+# Mozilla's root certificates, unmodified from curl's bundle, with their licence, MPL-2.0 (D151): <dos64/tls.h> checks
+# servers' certificates against them.
+dos64_stage_file(FILE "${PROJECT_SOURCE_DIR}/third_party/cacert/cacert.pem" DESTINATION DOS64/CERTS/CACERT.PEM)
+dos64_stage_file(FILE "${PROJECT_SOURCE_DIR}/third_party/cacert/LICENSE" DESTINATION DOS64/CERTS/LICENSE.TXT)

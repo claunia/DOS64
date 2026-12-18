@@ -2763,3 +2763,13 @@ AES-GMAC and AES-256 are not offered. Unit tests check the hash and keys against
 messages; against Samba, which now chooses 3.1.1, NET USE, COPY both ways matching, DEL and NET VIEW work as is, with
 mandatory signing, and with required encryption by AES-128-GCM, or AES-128-CCM when Samba is limited to it; a server
 limited to 3.0.2 still gets 3.0.2.
+
+### D151: Mozilla's root certificates, as curl publishes them, in \DOS64\CERTS
+
+2026-12-18. `<dos64/tls.h>` checks servers' certificates against `\DOS64\CERTS\CACERT.PEM` (D146), which DOS64 ships:
+Mozilla's root certificates, those of the CA programme Firefox trusts, as curl's mk-ca-bundle.pl extracts them from
+NSS's certdata.txt into one PEM file. It is kept unmodified in `third_party/cacert`, with its licence, MPL-2.0, which
+lets DOS64 distribute it and is installed beside it as `LICENSE.TXT`, and `UPSTREAM.md` says where it came from, its
+date, its count and its SHA-256, checked against curl's published one. Updating it is taking a newer one the same way.
+Tested with TLSTEST and no options: example.org and www.google.com verify; badssl.com's self-signed, expired and
+wrong-host certificates are refused with their reasons, as is the local test server, whose CA is not Mozilla's.

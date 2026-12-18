@@ -661,7 +661,7 @@ sample that links into a working program.
       wants encrypted, with keys derived from the NTLM session key (D149)
 - [x] SMB 3.1.1: its negotiate contexts, SHA-512 pre-authentication integrity, the keys derived from it, AES-128-GCM
       encryption, and TREE_CONNECT signed (D150)
-- [ ] Root certificates: Mozilla's CA list, as curl publishes it (MPL-2.0), in `C:\DOS64\CERTS\CACERT.PEM`, with its
+- [x] Root certificates: Mozilla's CA list, as curl publishes it (MPL-2.0), in `C:\DOS64\CERTS\CACERT.PEM`, with its
       licence and where it came from, and certificate checking against it by default
 - [ ] Accepted certificates of unknown trust: a store in `\DOS64\CERTS` of the certificates the user accepted
       although no root certificate vouches for them (self-signed, a private CA's, expired), each by its SHA-256
