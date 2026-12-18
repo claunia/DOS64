@@ -93,16 +93,35 @@ add_custom_command(OUTPUT "${kernel_import_library}"
 
 add_custom_target(sdk-headers DEPENDS "${syscalls_header}" "${driver_header}" "${kernel_import_library}")
 
-# clang and lld for the host, from the same sources as the SDK's, which know DOS64's triple, x86_64-pc-dos64 (D123).
-# Everything the SDK builds is compiled with them: the system's clang does not know DOS64. LLVM's build for DOS64 runs
-# their TableGen too.
+# clang and lld for the host, which know DOS64's triple, x86_64-pc-dos64 (D123): cmake/Dos64Toolchain.cmake makes
+# them once for every build directory, before the target build is configured (D124). Everything the SDK builds is
+# compiled with them, and LLVM's build for DOS64 runs their TableGen.
+#
+# The SDK's projects see it at <build>/sdk/host, a link to it: their compiler's path stays the same wherever the
+# toolchain is, so that moving it does not compile them all again.
 set(DOS64_SDK_HOST "${DOS64_SDK_DIR}/host" CACHE INTERNAL "The host's clang and lld for DOS64")
-set(host_llvm_binary "${DOS64_SDK_DIR}/host-llvm-build")
+set(host_llvm_binary "${DOS64_TOOLCHAIN_DIR}/build")
+
+if(EXISTS "${DOS64_SDK_HOST}" AND NOT IS_SYMLINK "${DOS64_SDK_HOST}")
+    message(FATAL_ERROR "${DOS64_SDK_HOST} is left from an earlier build, which built clang there: remove it, and "
+                        "${DOS64_SDK_DIR}/host-llvm-build with it, so that the SDK links the shared toolchain there")
+endif()
+
+set(host_target "")
+
+if(IS_SYMLINK "${DOS64_SDK_HOST}")
+    file(READ_SYMLINK "${DOS64_SDK_HOST}" host_target)
+endif()
+
+if(NOT host_target STREQUAL DOS64_TOOLCHAIN_DIR)
+    file(REMOVE "${DOS64_SDK_HOST}")
+    file(CREATE_LINK "${DOS64_TOOLCHAIN_DIR}" "${DOS64_SDK_HOST}" SYMBOLIC)
+endif()
 find_program(DOS64_CCACHE ccache)
 
-# ccache, where there is one, speeds up the builds the SDK makes again: its clang's, its runtimes', its programs' and
-# LLVM's for DOS64. LLVM's builds take it through LLVM_CCACHE_BUILD, which lets ccache cache what is compiled with
-# precompiled headers; the others through the compiler launcher.
+# ccache, where there is one, speeds up the builds the SDK makes again: its runtimes', its programs' and LLVM's for
+# DOS64. LLVM's build takes it through LLVM_CCACHE_BUILD, which lets ccache cache what is compiled with precompiled
+# headers; the others through the compiler launcher.
 if(DOS64_CCACHE)
     set(host_llvm_ccache -DLLVM_CCACHE_BUILD=ON)
     set(sdk_ccache "-DCMAKE_C_COMPILER_LAUNCHER=${DOS64_CCACHE}" "-DCMAKE_CXX_COMPILER_LAUNCHER=${DOS64_CCACHE}")
@@ -110,35 +129,6 @@ else()
     set(host_llvm_ccache "")
     set(sdk_ccache "")
 endif()
-
-ExternalProject_Add(sdk-host-llvm
-    SOURCE_DIR "${llvm_source}/llvm"
-    BINARY_DIR "${host_llvm_binary}"
-    DOWNLOAD_COMMAND ""
-    LIST_SEPARATOR |
-    CMAKE_ARGS -G Ninja
-        -DCMAKE_BUILD_TYPE=Release
-        "-DCMAKE_INSTALL_PREFIX=${DOS64_SDK_HOST}"
-        "-DLLVM_ENABLE_PROJECTS=clang|lld"
-        -DLLVM_TARGETS_TO_BUILD=X86
-        -DLLVM_DEFAULT_TARGET_TRIPLE=x86_64-pc-dos64
-        "-DLLVM_DISTRIBUTION_COMPONENTS=clang|lld|clang-resource-headers"
-        -DLLVM_INCLUDE_TESTS=OFF
-        -DLLVM_INCLUDE_EXAMPLES=OFF
-        -DLLVM_INCLUDE_BENCHMARKS=OFF
-        -DLLVM_INCLUDE_DOCS=OFF
-        -DLLVM_ENABLE_ZLIB=OFF
-        -DLLVM_ENABLE_ZSTD=OFF
-        -DLLVM_ENABLE_LIBXML2=OFF
-        -DCLANG_ENABLE_STATIC_ANALYZER=OFF
-        -DCLANG_ENABLE_OBJC_REWRITER=OFF
-        ${host_llvm_ccache}
-    BUILD_COMMAND "${CMAKE_COMMAND}" --build <BINARY_DIR> --target distribution llvm-tblgen clang-tblgen
-                  llvm-min-tblgen
-    INSTALL_COMMAND "${CMAKE_COMMAND}" --build <BINARY_DIR> --target install-distribution-stripped
-    BUILD_ALWAYS ON
-    INSTALL_BYPRODUCTS "${DOS64_SDK_HOST}/bin/clang"
-    DEPENDS sdk-llvm-source)
 
 set(sdk_cmake_args
     "-DCMAKE_TOOLCHAIN_FILE=${DOS64_SDK_TOOLCHAIN}"
@@ -171,7 +161,7 @@ ExternalProject_Add(sdk-libc
     BUILD_ALWAYS ON
     INSTALL_BYPRODUCTS "${DOS64_SYSROOT}/lib/libc.a" "${DOS64_SYSROOT}/lib/libm.a" "${DOS64_SYSROOT}/lib/crt1.o"
                        "${DOS64_SYSROOT}/lib/dllcrt1.o"
-    DEPENDS sdk-llvm-source sdk-headers sdk-host-llvm)
+    DEPENDS sdk-llvm-source sdk-headers)
 
 ExternalProject_Add(sdk-builtins
     SOURCE_DIR "${llvm_source}/runtimes"
@@ -380,6 +370,9 @@ if(DOS64_BUILD_LLVM)
             -DLLVM_HOST_TRIPLE=x86_64-pc-dos64
             -DLLVM_DEFAULT_TARGET_TRIPLE=x86_64-pc-dos64
             "-DLLVM_NATIVE_TOOL_DIR=${host_llvm_binary}/bin"
+            "-DLLVM_TABLEGEN=${host_llvm_binary}/bin/llvm-tblgen"
+            "-DCLANG_TABLEGEN=${host_llvm_binary}/bin/clang-tblgen"
+            "-DCLANG=${host_llvm_binary}/bin/clang"
             "-DLLVM_DISTRIBUTION_COMPONENTS=${llvm_components}"
             -DLLVM_ENABLE_THREADS=OFF
             -DLLVM_ENABLE_PIC=OFF

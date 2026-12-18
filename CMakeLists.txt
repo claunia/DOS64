@@ -19,11 +19,17 @@
 # DOS64 top-level build.
 #
 # The same source tree is configured in one of two modes:
-#  - Target mode (default): cross-compiles the loader, kernel, drivers and programs with cmake/toolchain-uefi.cmake.
+#  - Target mode (default): cross-compiles the loader, kernel, drivers and programs with cmake/toolchain-uefi.cmake and
+#    DOS64's own clang and lld, which cmake/Dos64Toolchain.cmake makes first, in build/toolchain.
 #  - Host mode (DOS64_HOST=ON): builds the portable libraries, the host tools and the unit tests with the host compiler.
 # Use the presets in CMakePresets.json instead of configuring by hand.
 
 cmake_minimum_required(VERSION 3.25)
+
+# The compiler must be there before project() looks for it.
+if(NOT DOS64_HOST)
+    include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/Dos64Toolchain.cmake")
+endif()
 
 project(DOS64 VERSION 0.1.0 DESCRIPTION "64-bit DOS for UEFI machines" LANGUAGES C)
 

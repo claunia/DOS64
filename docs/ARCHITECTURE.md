@@ -34,11 +34,12 @@ make it, then record it in the [Decision log](#decision-log) at the end in the s
   format as UEFI images, so one toolchain covers all of them.
 - **Calling convention:** the Microsoft x64 ABI, the same as UEFI, so the kernel calls runtime services directly.
 - **Targets:**
-  - The loader uses `x86_64-unknown-windows-gnu` with `-ffreestanding`, linked through the clang driver by lld in
-    its MinGW (PE/COFF) mode with `--subsystem efi_application` (`cmake/toolchain-uefi.cmake`).
+  - The loader uses DOS64's own triple, `x86_64-pc-dos64`, with `-ffreestanding`, linked through the clang driver
+    by lld in its GNU (PE/COFF) mode with `--subsystem efi_application` (`cmake/toolchain-uefi.cmake`), by DOS64's
+    clang, which the build makes first in `build/toolchain` (D124).
   - The kernel and drivers use the same target with `--subsystem native`.
   - SDK programs use DOS64's own triple, `x86_64-pc-dos64` (PE/COFF with MinGW's conventions and the Itanium C++
-    ABI), with the DOS64 sysroot, built by the SDK's clang and lld, which know it (D123). `__DOS64__` is defined and
+    ABI), with the DOS64 sysroot, built by the same clang and lld (D123). `__DOS64__` is defined and
     no Windows macro is.
   - A long-term goal is upstreaming the `x86_64-pc-dos64` triple to LLVM.
 - **Language:** C17 for the system and utilities. C++ only where a dependency requires it (DOSBox Staging, LLVM).
@@ -2214,7 +2215,29 @@ the C++ libraries, `-lc -lm -ldos64` and the builtins. The sysroot is `--sysroot
 which is `\DEV` on DOS64, so the self-hosted clang needs no configuration file. libunwind and compiler-rt's builtins
 take DOS64 where they took Windows x64 for its registers, calling convention and COFF.
 
-The system's clang does not know the triple, so the SDK builds clang and lld for the host from the same patched
-sources (`sdk-host-llvm`, installed in `<build>/sdk/host`), and everything the SDK builds uses them; LLVM's build for
-DOS64 runs their TableGen. The toolchain file finds them through `DOS64_SDK_BIN`. The loader, the kernel and its
-drivers are still built by the system's clang for `x86_64-unknown-windows-gnu`.
+The system's clang does not know the triple, so the build makes clang and lld for the host from the same patched
+sources (D124), and everything the SDK builds uses them; LLVM's build for DOS64 runs their TableGen. The toolchain
+file finds them through `DOS64_SDK_BIN`.
+
+### D124: One DOS64 toolchain builds everything, made before the build is configured
+
+2026-12-18. The loader, the kernel and its drivers, and every program and library, are compiled by DOS64's clang for
+`x86_64-pc-dos64` (D123), not by the system's clang for `x86_64-unknown-windows-gnu`. The compiler of a CMake build is
+chosen when it is configured, so the target build makes the toolchain before its `project()`:
+`cmake/Dos64Toolchain.cmake` prepares LLVM's sources with DOS64's patches to llvm, clang and lld, then builds and
+installs clang, lld and clang's headers in `DOS64_TOOLCHAIN_DIR`, `build/toolchain` by default, which every build
+directory shares, compiled by the host's clang and lld; the SDK uses it too, rather than building its own for each,
+through `<build>/sdk/host`, a link to it, so that its projects' compiler path stays the same wherever the toolchain is,
+and passes LLVM's build for DOS64 the toolchain's TableGen by name, as LLVM keeps the paths of its host tools in its
+cache. The toolchain files take the compiler from the directory rather than with `find_program()`, whose cached answer
+would outlive a change of directory. It is made again only when LLVM's commit, a patch or an overlay of those three, or
+the script changes, which also configures the build again; a lock keeps two configurations from making it at once. The
+first configuration takes as long as a build of clang and lld.
+
+The loader is an EFI application, but it is built for `x86_64-pc-dos64` rather than LLVM's `x86_64-unknown-uefi`: UEFI's
+target follows MSVC (`lld-link`'s options, CodeView debugging information), while the loader keeps the same compiler,
+linker mode and DWARF as the kernel, and needs only Windows x64's calling convention, which both give. The freestanding
+builds take `-nostdlibinc`, so that clang's DOS64 toolchain adds only its own headers, and `-nostdlib`, so that it links
+neither the SDK's start-up code nor its libraries; the targets' `--subsystem` and `--entry` come after the toolchain's
+and are the ones lld keeps. The MinGW target had also searched the host's MinGW-w64 headers, which hid that `lib/usb`
+included `<string.h>`; freestanding code takes `<base/string.h>` instead.

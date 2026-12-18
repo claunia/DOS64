@@ -31,6 +31,9 @@ Every task in [ROADMAP.md](ROADMAP.md) should leave at least one of the two behi
 
 - `lib/` code builds on the host with `DOS64_HOST=1`. `lib/base` maps its platform hooks (allocation, logging) to the
   host C library.
+- The target presets (`uefi-debug`, `uefi-release`) compile with DOS64's own clang and lld, which their first
+  configuration builds in `build/toolchain` and every build directory then shares (D124). That first configuration
+  takes as long as a build of clang and lld; it is made again only when DOS64's patches to LLVM change.
 
 ### Filesystem test images
 

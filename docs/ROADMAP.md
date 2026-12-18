@@ -548,8 +548,8 @@ The SDK first loses POSIX (D111): these tasks come before LLVM's port.
 - [x] libuv on DOS64's API (its loop, processes, files and timers), which CMake needs (D120)
 - [x] DOS64's own triple, `x86_64-pc-dos64`, in LLVM and clang, with clang and lld built for the host to compile
       the SDK, its runtimes and programs, and the self-hosted clang (D123)
-- [ ] The loader, the kernel and its drivers built by the SDK's clang: the kernel and drivers for `x86_64-pc-dos64`,
-      the loader for UEFI, instead of the system's clang for `x86_64-unknown-windows-gnu`
+- [x] The loader, the kernel and its drivers built by DOS64's clang for `x86_64-pc-dos64`, instead of the system's
+      clang for `x86_64-unknown-windows-gnu`, with one host toolchain made before the build is configured (D124)
 - [ ] Port CMake with its bundled libraries, without its network features, generating makefiles and ninja builds for
       the SDK's toolchain
 
