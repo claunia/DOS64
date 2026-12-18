@@ -715,3 +715,9 @@ Wanted someday, not scheduled in any milestone.
 - [ ] Claunia's Rapid BASIC, `RBASIC.EXE`: a clone of QBASIC with all its features, its IDE, debugger and language,
       that also compiles programs to executables. `QBASIC.COM` only runs `RBASIC.EXE`, as the user asked, so that
       `QBASIC` starts it. This revisits D017 and the exclusion of QBASIC in M17
+- [ ] `DEBUG` as a source-level debugger, in place of porting LLDB or GDB: it reads the debugging information the
+      SDK puts in programs and DLLs (DWARF in PE32+ sections, and CodeView or PDB files where they are used) and
+      offers symbols, source lines and stepping by line, step over, into and out, breakpoints on functions, lines and
+      conditions, watchpoints, the call stack with arguments and locals, variables and expressions shown in their C and
+      C++ types (structures, arrays, pointers, classes), the loaded DLLs, and a full-screen text view of source,
+      disassembly, registers and memory beside DEBUG's own commands
