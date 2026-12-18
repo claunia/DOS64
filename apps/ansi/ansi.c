@@ -166,9 +166,18 @@ static size_t filter(uint8_t byte, uint8_t shown[3])
     return count;
 }
 
+/** True when the command line has /Q. */
+static bool quiet(const char *arguments)
+{
+    for(const char *s = arguments ? arguments : ""; *s; s++)
+        if((*s == '/' || *s == '-') && (s[1] | 0x20) == 'q' && (s[2] == 0 || s[2] == ' ' || s[2] == '/')) return true;
+
+    return false;
+}
+
 int DriverEntry(const dos64_driver_info *info)
 {
-    if(info->abi < 2)
+    if(info->abi < 5)
     {
         dos64k_log("ANSI.SYS needs a newer DOS64");
         return -DOS64_E_INVALID_FUNCTION;
@@ -176,7 +185,12 @@ int DriverEntry(const dos64_driver_info *info)
 
     ansi_init(&parser);
     dos64k_set_console_filter(filter);
-    dos64k_log("ANSI.SYS: ANSI escape sequences on the console");
+
+    // The announcement, which /Q leaves out (D135).
+    if(!quiet(info->arguments))
+        dos64k_print("ANSI.SYS: ANSI escape sequences on the console");
+    else
+        dos64k_log("ANSI.SYS: ANSI escape sequences on the console");
 
     return 0;
 }
