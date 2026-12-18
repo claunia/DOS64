@@ -733,3 +733,6 @@ Wanted someday, not scheduled in any milestone.
 - [ ] gzip, bzip2, lzip and zstd as `GZIP.EXE`, `BZIP2.EXE`, `LZIP.EXE` and `ZSTD.EXE`, built with the SDK on DOS64's
       API, with their decompressors and the usual companion names where DOS has no links (`GUNZIP`, `BUNZIP2`, `UNZSTD`)
       as batch files or switches
+- [ ] Find out why clang takes about forty seconds to load on DOS64, as lld and LLVM's other tools do, and make it
+      fast: the program loader's reading and relocation of a large image, the file system's reads, the C library's
+      start-up and the static constructors are the suspects; measure each, then fix what dominates
