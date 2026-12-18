@@ -31,7 +31,8 @@ about forty seconds a run.
    `project(hello C)` and `add_executable(hello hello.c)`, with `HELLO.C` from `\DEV\SAMPLES`: `CMAKE -G Ninja -B B`
    identifies `Clang 23.1.8`, detects the ABI (`done`), and writes the build files; `NINJA -C B` builds `hello.exe`,
    which runs, and a second `NINJA -C B` says `ninja: no work to do.` The configuration takes about four minutes,
-   most of them loading clang.
+   most of them loading clang. `CMAKE -G "Unix Makefiles" -B M` does the same with makefiles; `MAKE -C M` builds
+   `hello.exe`, which runs, and a second `MAKE -C M` only says `[100%] Built target hello`.
 8. `vm-power quit`.
 
 ## Expected result

@@ -9,6 +9,8 @@ run through libuv; the environment from the PIB; file locks that always succeed,
 signals; gzip compression through deflate(); and no downloads, uploads or archives. find_program() finds .COM and .EXE
 programs, and the Ninja generator writes the commands DOS64's ninja runs as Windows' does, with COMMAND.COM in place
 of cmd.exe: its CDD to change directory, batch files that QUIT, and more than one command after COMSPEC /C, unquoted.
+The makefile generator writes MinGW's makefiles, for DOS64's GNU make and COMMAND.COM, with CDD; command lines, link
+scripts and response files are split as Windows splits them.
 
 --- a/Source/cmake.cxx
 +++ b/Source/cmake.cxx
@@ -115,6 +117,15 @@ of cmd.exe: its CDD to change directory, batch files that QUIT, and more than on
  
  #include "cmCommandLineArgument.h"
  #include "cmCryptoHash.h"
+@@ -2803,7 +2805,7 @@
+ 
+     // Setup this command line.
+     std::vector<std::string> args2;
+-#ifdef _WIN32
++#if defined(_WIN32) || defined(__DOS64__) // DOS command lines (D125).
+     cmSystemTools::ParseWindowsCommandLine(command.c_str(), args2);
+ #else
+     cmSystemTools::ParseUnixCommandLine(command.c_str(), args2);
 @@ -2873,8 +2875,8 @@
  
    uv_fs_t fs_req;
@@ -538,6 +549,17 @@ of cmd.exe: its CDD to change directory, batch files that QUIT, and more than on
  int cmGeneratedFileStreamBase::CompressFile(std::string const& oldname,
                                              std::string const& newname)
  {
+--- a/Source/cmGeneratorTarget.cxx
++++ b/Source/cmGeneratorTarget.cxx
+@@ -2205,7 +2205,7 @@
+ {
+   std::vector<std::string> options;
+ 
+-#ifdef _WIN32
++#if defined(_WIN32) || defined(__DOS64__) // DOS command lines (D125).
+   cmSystemTools::ParseWindowsCommandLine(flags.c_str(), options);
+ #else
+   cmSystemTools::ParseUnixCommandLine(flags.c_str(), options);
 --- a/Source/cmGetPipes.cxx
 +++ b/Source/cmGetPipes.cxx
 @@ -3,7 +3,9 @@
@@ -669,6 +691,21 @@ of cmd.exe: its CDD to change directory, batch files that QUIT, and more than on
    std::string Comspec;
  #endif
  
+--- a/Source/cmGlobalUnixMakefileGenerator3.cxx
++++ b/Source/cmGlobalUnixMakefileGenerator3.cxx
+@@ -52,6 +52,12 @@
+   this->DefineWindowsNULL = false;
+   this->PassMakeflags = false;
+   this->UnixCD = true;
++#ifdef __DOS64__
++  // DOS64's GNU make runs each command through COMMAND.COM as in a shell of
++  // its own (D117): the makefiles are MinGW's, for cmd.exe (D125).
++  cm->GetState()->SetWindowsShell(true);
++  cm->GetState()->SetMinGWMake(true);
++#endif
+ }
+ 
+ cmGlobalUnixMakefileGenerator3::~cmGlobalUnixMakefileGenerator3() = default;
 --- a/Source/cmInstrumentationInterrupt.cxx
 +++ b/Source/cmInstrumentationInterrupt.cxx
 @@ -47,6 +47,10 @@
@@ -817,6 +854,21 @@ of cmd.exe: its CDD to change directory, batch files that QUIT, and more than on
  #else
      std::string cdStr = "cd ";
  #endif
+--- a/Source/cmLocalUnixMakefileGenerator3.cxx
++++ b/Source/cmLocalUnixMakefileGenerator3.cxx
+@@ -2368,7 +2368,12 @@
+   // used by NMake and Borland make does not support "cd /d" so this
+   // feature simply cannot work with them (Borland make does not even
+   // support changing the drive letter with just "d:").
++#ifdef __DOS64__
++  // COMMAND.COM's CDD changes the drive and its directory.
++  char const* cd_cmd = this->IsMinGWMake() ? "cdd " : "cd ";
++#else
+   char const* cd_cmd = this->IsMinGWMake() ? "cd /d " : "cd ";
++#endif
+ 
+   cmGlobalUnixMakefileGenerator3* gg =
+     static_cast<cmGlobalUnixMakefileGenerator3*>(this->GlobalGenerator);
 --- a/Source/cm_parse_date.c
 +++ b/Source/cm_parse_date.c
 @@ -8,4 +8,9 @@
@@ -1242,6 +1294,15 @@ of cmd.exe: its CDD to change directory, batch files that QUIT, and more than on
  // Get path that was read from the archive.
  static char const* cm_archive_entry_pathname(struct archive_entry* entry)
  {
+@@ -651,7 +685,7 @@
+         std::string line;
+         cmSystemTools::GetLineFromStream(responseFile, line);
+         std::vector<std::string> args2;
+-#ifdef _WIN32
++#if defined(_WIN32) || defined(__DOS64__) // DOS command lines (D125).
+         cmSystemTools::ParseWindowsCommandLine(line.c_str(), args2);
+ #else
+         cmSystemTools::ParseUnixCommandLine(line.c_str(), args2);
 @@ -1255,6 +1289,18 @@
  
  #endif

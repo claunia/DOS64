@@ -554,7 +554,7 @@ The SDK first loses POSIX (D111): these tasks come before LLVM's port.
       and nghttp2): DOS64's calls and DOS paths, installed in `\DEV` with its modules (D125)
 - [x] CMake configures and generates on DOS64 for ninja: the DOS64 platform module among its modules, clang found and
       identified for `x86_64-pc-dos64`, its ABI detected, commands through COMMAND.COM (D125)
-- [ ] CMake's makefile generator on DOS64, for GNU make with COMMAND.COM as its shell
+- [x] CMake's makefile generator on DOS64, for GNU make with COMMAND.COM as its shell (D125)
 - [ ] CTest on DOS64: tests run through libuv, with their time limits, without signals
 - [ ] Port libarchive to DOS64's API, for CMake's `tar` and archive commands and for CPack
 
