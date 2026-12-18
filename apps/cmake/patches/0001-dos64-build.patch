@@ -3,10 +3,10 @@ SPDX-License-Identifier: BSD-3-Clause
 This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
 Licensed under the 3-clause BSD license, as CMake is; see third_party/cmake/LICENSE.rst.
 
-CMake's build on DOS64 (D125): curl and nghttp2, its network features, are left out, and so is libarchive, which is
-not ported yet, with bzip2, zstd and liblzma, which only it uses; zlib is its core without the gzip file functions,
-expat takes its entropy from RANDOM$, libuv is DOS64's (D120), kwsys has no processes, threads need no library, and the
-tests, which DOS64's copy of the source leaves out, are skipped.
+CMake's build on DOS64 (D125): curl and nghttp2, its network features, are left out; libarchive is built with DOS64's
+layer (D127), and zstd and liblzma without threads; zlib is its core without the gzip file functions, expat takes its
+entropy from RANDOM$, libuv is DOS64's (D120), kwsys has no processes, threads need no library, and the tests, which
+DOS64's copy of the source leaves out, are skipped.
 
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
@@ -52,9 +52,9 @@ tests, which DOS64's copy of the source leaves out, are skipped.
  
    bindexplib.cxx
    )
-+# DOS64 builds CMake without curl and libarchive (D125).
++# DOS64 builds CMake without curl (D125).
 +if(DOS64)
-+  set_source_files_properties(cmCurl.cxx cmArchiveWrite.cxx CTest/cmCTestCurl.cxx PROPERTIES HEADER_FILE_ONLY ON)
++  set_source_files_properties(cmCurl.cxx CTest/cmCTestCurl.cxx PROPERTIES HEADER_FILE_ONLY ON)
 +endif()
 +
  target_include_directories(
@@ -75,48 +75,20 @@ tests, which DOS64's copy of the source leaves out, are skipped.
    find_package(CURL)
    if(NOT CURL_FOUND)
      message(FATAL_ERROR
-@@ -201,7 +205,7 @@
+@@ -246,7 +250,11 @@
+     set(LIBLZMA_INCLUDE_DIR
+       "${CMAKE_CURRENT_SOURCE_DIR}/Utilities/cmliblzma/liblzma/api")
+     set(LIBLZMA_LIBRARY cmliblzma)
+-    set(HAVE_LZMA_STREAM_ENCODER_MT 1)
++    if(DOS64)
++      set(HAVE_LZMA_STREAM_ENCODER_MT 0) # DOS64's liblzma has no threads.
++    else()
++      set(HAVE_LZMA_STREAM_ENCODER_MT 1)
++    endif()
+   endif()
+ endif()
  
- #---------------------------------------------------------------------
- # Build or use system libbz2 for libarchive.
--if(NOT CMAKE_USE_SYSTEM_LIBARCHIVE)
-+if(NOT CMAKE_USE_SYSTEM_LIBARCHIVE AND NOT DOS64)
-   if(CMAKE_USE_SYSTEM_BZIP2)
-     find_package(BZip2)
-   else()
-@@ -220,7 +224,7 @@
- 
- #---------------------------------------------------------------------
- # Build or use system zstd for libarchive.
--if(NOT CMAKE_USE_SYSTEM_LIBARCHIVE)
-+if(NOT CMAKE_USE_SYSTEM_LIBARCHIVE AND NOT DOS64)
-   if(NOT CMAKE_USE_SYSTEM_ZSTD)
-     set(ZSTD_INCLUDE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/Utilities/cmzstd")
-     set(ZSTD_LIBRARY cmzstd)
-@@ -231,7 +235,7 @@
- 
- #---------------------------------------------------------------------
- # Build or use system liblzma for libarchive.
--if(NOT CMAKE_USE_SYSTEM_LIBARCHIVE)
-+if(NOT CMAKE_USE_SYSTEM_LIBARCHIVE AND NOT DOS64)
-   if(CMAKE_USE_SYSTEM_LIBLZMA)
-     find_package(LibLZMA)
-     if(NOT LibLZMA_FOUND)
-@@ -252,7 +256,12 @@
- 
- #---------------------------------------------------------------------
- # Build or use system libarchive for CMake and CTest.
--if(CMAKE_USE_SYSTEM_LIBARCHIVE)
-+if(DOS64)
-+  # libarchive is not ported to DOS64 yet: CMake goes without tar and archives, and bzip2, zstd and liblzma, which
-+  # only libarchive uses, are not built.
-+  add_library(LibArchive::LibArchive INTERFACE IMPORTED)
-+  set_property(TARGET LibArchive::LibArchive PROPERTY INTERFACE_COMPILE_DEFINITIONS CMake_NO_LIBARCHIVE)
-+elseif(CMAKE_USE_SYSTEM_LIBARCHIVE)
-   find_package(LibArchive 3.3.3)
-   if(NOT LibArchive_FOUND)
-     message(FATAL_ERROR "CMAKE_USE_SYSTEM_LIBARCHIVE is ON but LibArchive is not found!")
-@@ -301,7 +310,7 @@
+@@ -301,7 +309,7 @@
    set(ENABLE_WIN32_XMLLITE OFF)
    set(ENABLE_XATTR OFF)
    set(ENABLE_ACL OFF)
@@ -136,6 +108,30 @@ tests, which DOS64's copy of the source leaves out, are skipped.
  else()
    target_sources(cmexpat PRIVATE
      lib/random_dev_urandom.c
+--- a/Utilities/cmliblzma/CMakeLists.txt
++++ b/Utilities/cmliblzma/CMakeLists.txt
+@@ -8,6 +8,8 @@
+ 
+ if(WIN32)
+   add_definitions(-DMYTHREAD_VISTA)
++elseif(DOS64)
++  # DOS64: liblzma without threads, which are cooperative there (D127).
+ else()
+   add_definitions(-DMYTHREAD_POSIX)
+ endif()
+@@ -177,6 +179,12 @@
+   add_definitions(-D_XOPEN_SOURCE=600)
+ endif()
+ 
++if(DOS64)
++  # Without threads: no multi-threaded encoder.
++  list(REMOVE_ITEM LZMA_SRCS liblzma/common/hardware_cputhreads.c liblzma/common/outqueue.c
++    liblzma/common/stream_encoder_mt.c)
++endif()
++
+ ADD_LIBRARY(cmliblzma STATIC ${LZMA_SRCS})
+ 
+ # Disable inline assembly in a case where it does not compile.
 --- a/Utilities/cmlibuv/CMakeLists.txt
 +++ b/Utilities/cmlibuv/CMakeLists.txt
 @@ -1,5 +1,13 @@
@@ -165,6 +161,18 @@ tests, which DOS64's copy of the source leaves out, are skipped.
 +endif()
 +
  install(FILES Copyright.txt DESTINATION ${CMake_INSTALL_DOC_DIR}/cmzlib)
+--- a/Utilities/cmzstd/CMakeLists.txt
++++ b/Utilities/cmzstd/CMakeLists.txt
+@@ -53,7 +53,8 @@
+   ZSTD_DISABLE_ASM=1
+   )
+ 
+-if(NOT CMAKE_SYSTEM_NAME STREQUAL "AIX")
++# DOS64: no threaded compression; its threads are cooperative (D127).
++if(NOT CMAKE_SYSTEM_NAME STREQUAL "AIX" AND NOT DOS64)
+   target_compile_definitions(cmzstd PRIVATE
+     # Enable threaded compression.
+     ZSTD_MULTITHREAD
 --- a/Source/kwsys/CMakeLists.txt
 +++ b/Source/kwsys/CMakeLists.txt
 @@ -195,6 +195,11 @@

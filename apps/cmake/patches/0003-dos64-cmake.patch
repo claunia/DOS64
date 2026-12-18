@@ -6,14 +6,14 @@ Licensed under the 3-clause BSD license, as CMake is; see third_party/cmake/LICE
 CMake on DOS64's API (D125): files, times, permissions, pipes and the console through DOS64's calls or libuv; DOS paths
 in the path resolver and in output paths, the working directory of each drive and names as they are on disk; programs
 run through libuv; the environment from the PIB; file locks that always succeed, as one program runs at a time; no
-signals; gzip compression through deflate(); and no downloads, uploads or archives. find_program() finds .COM and .EXE
-programs, and the Ninja generator writes the commands DOS64's ninja runs as Windows' does, with COMMAND.COM in place
-of cmd.exe: its CDD to change directory, batch files that QUIT, and more than one command after COMSPEC /C, unquoted.
-The makefile generator writes MinGW's makefiles, for DOS64's GNU make and COMMAND.COM, with CDD; command lines, link
-scripts and response files are split as Windows splits them. The console counts as a colour terminal when ANSI.SYS
-is loaded. CTest runs tests through libuv, has no job server to join, cannot stop a test that runs past its time, as
-a program runs to its end, and does not submit or upload, which needs the network.
-
+signals; gzip compression through deflate(); archives through libarchive (D127); and no downloads or uploads.
+find_program() finds .COM and .EXE programs, and the Ninja generator writes the commands DOS64's ninja runs as Windows'
+does, with COMMAND.COM in place of cmd.exe: its CDD to change directory, batch files that QUIT, and more than one
+command after COMSPEC /C, unquoted. The makefile generator writes MinGW's makefiles, for DOS64's GNU make and
+COMMAND.COM, with CDD; command lines, link scripts and response files are split as Windows splits them. The console
+counts as a colour terminal when ANSI.SYS is loaded. CTest runs tests through libuv, has no job server to join, cannot
+stop a test that runs past its time, as a program runs to its end, and does not submit or upload, which needs the
+network. CPack has no RPM generator, as rpmbuild cannot run on DOS64.
 --- a/Source/cmake.cxx
 +++ b/Source/cmake.cxx
 @@ -26,7 +26,9 @@
@@ -1190,15 +1190,6 @@ a program runs to its end, and does not submit or upload, which needs the networ
  #  include <unordered_map>
  #endif
  
-@@ -53,7 +53,7 @@
- #include "cmValue.h"
- #include "cmWorkingDirectory.h"
- 
--#if !defined(CMAKE_BOOTSTRAP)
-+#if !defined(CMAKE_BOOTSTRAP) && !defined(CMake_NO_LIBARCHIVE)
- #  include <cm3p/archive.h>
- #  include <cm3p/archive_entry.h>
- 
 @@ -93,7 +93,9 @@
  #  include <mutex>
  #endif
@@ -1309,15 +1300,6 @@ a program runs to its end, and does not submit or upload, which needs the networ
  // For GetEnvironmentVariables
  #  if defined(_WIN32)
  extern __declspec(dllimport) char** environ;
-@@ -383,7 +417,7 @@
- #  endif
- #endif
- 
--#if !defined(CMAKE_BOOTSTRAP)
-+#if !defined(CMAKE_BOOTSTRAP) && !defined(CMake_NO_LIBARCHIVE)
- // Get path that was read from the archive.
- static char const* cm_archive_entry_pathname(struct archive_entry* entry)
- {
 @@ -651,7 +685,7 @@
          std::string line;
          cmSystemTools::GetLineFromStream(responseFile, line);
@@ -1511,68 +1493,7 @@ a program runs to its end, and does not submit or upload, which needs the networ
  #  else
    for (int cc = 0; environ[cc]; ++cc) {
      env.emplace_back(environ[cc]);
-@@ -2317,7 +2412,7 @@
-   std::string const& encoding, bool verbose, std::string const& mtime,
-   std::string const& format, int compressionLevel, int numThreads)
- {
--#if !defined(CMAKE_BOOTSTRAP)
-+#if !defined(CMAKE_BOOTSTRAP) && !defined(CMake_NO_LIBARCHIVE)
-   cmWorkingDirectory workdir(cmSystemTools::GetLogicalWorkingDirectory());
-   if (!workingDirectory.empty()) {
-     workdir.SetDirectory(workingDirectory);
-@@ -2392,6 +2487,10 @@
-   }
-   return tarCreatedSuccessfully;
- #else
-+#  ifdef CMake_NO_LIBARCHIVE
-+  cmSystemTools::Error("This CMake has no archive support: libarchive is "
-+                       "not ported to DOS64 yet.");
-+#  endif
-   (void)arFileName;
-   (void)files;
-   (void)excludeFiles;
-@@ -2401,7 +2500,7 @@
- #endif
- }
- 
--#if !defined(CMAKE_BOOTSTRAP)
-+#if !defined(CMAKE_BOOTSTRAP) && !defined(CMake_NO_LIBARCHIVE)
- namespace {
- #  define BSDTAR_FILESIZE_PRINTF "%lu"
- #  define BSDTAR_FILESIZE_TYPE unsigned long
-@@ -2944,10 +3043,14 @@
-                                cmTarExtractTimestamps extractTimestamps,
-                                std::string const& encoding, bool verbose)
- {
--#if !defined(CMAKE_BOOTSTRAP)
-+#if !defined(CMAKE_BOOTSTRAP) && !defined(CMake_NO_LIBARCHIVE)
-   return extract_tar(arFileName, files, excludeFiles, encoding, verbose,
-                      extractTimestamps, true);
- #else
-+#  ifdef CMake_NO_LIBARCHIVE
-+  cmSystemTools::Error("This CMake has no archive support: libarchive is "
-+                       "not ported to DOS64 yet.");
-+#  endif
-   (void)arFileName;
-   (void)files;
-   (void)excludeFiles;
-@@ -2963,10 +3066,14 @@
-                             std::vector<std::string> const& excludeFiles,
-                             std::string const& encoding, bool verbose)
- {
--#if !defined(CMAKE_BOOTSTRAP)
-+#if !defined(CMAKE_BOOTSTRAP) && !defined(CMake_NO_LIBARCHIVE)
-   return extract_tar(arFileName, files, excludeFiles, encoding, verbose,
-                      cmTarExtractTimestamps::Yes, false);
- #else
-+#  ifdef CMake_NO_LIBARCHIVE
-+  cmSystemTools::Error("This CMake has no archive support: libarchive is "
-+                       "not ported to DOS64 yet.");
-+#  endif
-   (void)arFileName;
-   (void)files;
-   (void)excludeFiles;
-@@ -3132,6 +3239,10 @@
+@@ -3132,6 +3227,10 @@
    unsigned int t2 = static_cast<unsigned int>(ft.dwLowDateTime);
    unsigned int pid = static_cast<unsigned int>(GetCurrentProcessId());
    return t1 ^ t2 ^ pid;
@@ -1583,7 +1504,7 @@ a program runs to its end, and does not submit or upload, which needs the networ
  #else
    union
    {
-@@ -3222,7 +3333,11 @@
+@@ -3222,7 +3321,11 @@
  
  std::string FindOwnExecutable(char const* argv0)
  {
@@ -1596,7 +1517,7 @@ a program runs to its end, and does not submit or upload, which needs the networ
    static_cast<void>(argv0);
    wchar_t modulepath[_MAX_PATH];
    ::GetModuleFileNameW(nullptr, modulepath, sizeof(modulepath));
-@@ -4446,7 +4561,7 @@
+@@ -4446,7 +4549,7 @@
    if (!cmSystemTools::FileIsDirectory(dir)) {
      return cm::nullopt;
    }
@@ -1605,7 +1526,7 @@ a program runs to its end, and does not submit or upload, which needs the networ
    return DirCase::Insensitive;
  #elif defined(__linux__)
    int fd = open(dir.c_str(), O_RDONLY);
-@@ -4543,6 +4658,8 @@
+@@ -4543,6 +4646,8 @@
  {
  #if defined(_WIN32)
    return "Windows";
@@ -1614,7 +1535,7 @@ a program runs to its end, and does not submit or upload, which needs the networ
  #elif defined(__MSYS__)
    return "MSYS";
  #elif defined(__CYGWIN__)
-@@ -4579,7 +4696,7 @@
+@@ -4579,7 +4684,7 @@
  
  char cmSystemTools::GetSystemPathlistSeparator()
  {
@@ -1623,7 +1544,7 @@ a program runs to its end, and does not submit or upload, which needs the networ
    return ';';
  #else
    return ':';
-@@ -4589,7 +4706,8 @@
+@@ -4589,7 +4694,8 @@
  cm::string_view cmSystemTools::GetFilenameNameView(cm::string_view filename)
  {
  // implementation mostly taken from cmsys::SystemTools
@@ -1709,39 +1630,19 @@ a program runs to its end, and does not submit or upload, which needs the networ
  cmUVProcessChain::cmUVProcessChain()
 --- a/Source/cmVersion_Dependencies.cxx
 +++ b/Source/cmVersion_Dependencies.cxx
-@@ -8,8 +8,13 @@
- #  include <utility>
+@@ -9,7 +9,10 @@
  #  include <vector>
  
--#  include <cm3p/archive.h>
+ #  include <cm3p/archive.h>
 -#  include <cm3p/curl/curl.h>
-+// DOS64 builds CMake without libarchive and curl (D125).
-+#  ifndef CMake_NO_LIBARCHIVE
-+#    include <cm3p/archive.h>
-+#  endif
++// DOS64 builds CMake without curl (D125).
 +#  ifndef CMake_NO_CURL
 +#    include <cm3p/curl/curl.h>
 +#  endif
  #  include <cm3p/expat.h>
  #  include <cm3p/json/version.h>
  #  include <cm3p/kwiml/version.h>
-@@ -36,6 +41,7 @@
- 
-   // BZIP2 is not directly used in CMake, so it is not included here
- 
-+#  ifndef CMake_NO_LIBARCHIVE
-   // BZIP2 (libarchive)
-   {
-     char const* bzip2Version = archive_bzlib_version();
-@@ -59,6 +65,7 @@
-       deps.emplace_back(std::move(info));
-     }
-   }
-+#  endif
- 
-   // CPPDAP
-   {
-@@ -75,6 +82,7 @@
+@@ -75,6 +78,7 @@
      deps.emplace_back(std::move(info));
    }
  
@@ -1749,7 +1650,7 @@ a program runs to its end, and does not submit or upload, which needs the networ
    // CURL
    {
      curl_version_info_data* curlVersion = curl_version_info(CURLVERSION_NOW);
-@@ -157,6 +165,7 @@
+@@ -157,6 +161,7 @@
        }
      }
    }
@@ -1757,62 +1658,6 @@ a program runs to its end, and does not submit or upload, which needs the networ
  
    // EXPAT
    {
-@@ -216,6 +225,7 @@
-     deps.emplace_back(std::move(info));
-   }
- 
-+#  ifndef CMake_NO_LIBARCHIVE
-   // LIBARCHIVE
-   {
-     DependencyInfo info;
-@@ -231,9 +241,11 @@
- #  endif
-     deps.emplace_back(std::move(info));
-   }
-+#  endif
- 
-   // LIBLZMA is not directly used in CMake, so it is not included here
- 
-+#  ifndef CMake_NO_LIBARCHIVE
-   // LIBLZMA (libarchive)
-   {
-     char const* liblzmaVersion = archive_liblzma_version();
-@@ -252,6 +264,7 @@
-       deps.emplace_back(std::move(info));
-     }
-   }
-+#  endif
- 
-   // LIBRHASH
-   {
-@@ -317,6 +330,7 @@
-     deps.emplace_back(std::move(info));
-   }
- 
-+#  ifndef CMake_NO_LIBARCHIVE
-   // ZLIB (libarchive)
-   {
-     char const* zlibVersion = archive_zlib_version();
-@@ -335,9 +349,11 @@
-       deps.emplace_back(std::move(info));
-     }
-   }
-+#  endif
- 
-   // ZSTD is not directly used in CMake, so it is not included here
- 
-+#  ifndef CMake_NO_LIBARCHIVE
-   // ZSTD (libarchive)
-   {
-     char const* zstdVersion = archive_libzstd_version();
-@@ -356,6 +372,7 @@
-       deps.emplace_back(std::move(info));
-     }
-   }
-+#  endif
- 
-   return deps;
- }
 --- a/Source/cmWorkerPool.cxx
 +++ b/Source/cmWorkerPool.cxx
 @@ -15,7 +15,9 @@
@@ -1826,6 +1671,39 @@ a program runs to its end, and does not submit or upload, which needs the networ
  
  #include "cmRange.h"
  #include "cmStringAlgorithms.h"
+--- a/Source/CPack/cmCPackGeneratorFactory.cxx
++++ b/Source/CPack/cmCPackGeneratorFactory.cxx
+@@ -32,7 +32,7 @@
+ #endif
+ 
+ #if !defined(_WIN32) && !defined(__QNXNTO__) && !defined(__BEOS__) &&         \
+-  !defined(__HAIKU__)
++  !defined(__HAIKU__) && !defined(__DOS64__) /* DOS64 cannot run rpmbuild. */
+ #  include "cmCPackRPMGenerator.h"
+ #endif
+ 
+@@ -169,7 +169,7 @@
+   }
+ #endif
+ #if !defined(_WIN32) && !defined(__QNXNTO__) && !defined(__BEOS__) &&         \
+-  !defined(__HAIKU__)
++  !defined(__HAIKU__) && !defined(__DOS64__) /* DOS64 cannot run rpmbuild. */
+   if (cmCPackRPMGenerator::CanGenerate()) {
+     this->RegisterGenerator("RPM", "RPM packages",
+                             cmCPackRPMGenerator::CreateGenerator);
+--- a/Source/CPack/cmCPackSTGZGenerator.cxx
++++ b/Source/CPack/cmCPackSTGZGenerator.cxx
+@@ -7,7 +7,9 @@
+ #include <utility>
+ #include <vector>
+ 
+-#include <fcntl.h>
++#ifndef __DOS64__ /* DOS64 has no POSIX: cm_sys_stat.h gives the modes. */
++#  include <fcntl.h>
++#endif
+ 
+ #include "cmsys/FStream.hxx"
+ 
 --- a/Source/CTest/cmCTestSubmitHandler.cxx
 +++ b/Source/CTest/cmCTestSubmitHandler.cxx
 @@ -14,14 +14,20 @@

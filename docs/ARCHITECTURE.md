@@ -2251,8 +2251,8 @@ modules and templates in `\DEV\SHARE\CMAKE`, where it looks for them from its ow
 tried first and set aside: it lacks `--version`, `--build` and `--install`, and finds its modules at a fixed path.
 
 What CMake bundles is built for DOS64 but curl and nghttp2, its network features, which DOS64 has no sockets for yet:
-`file(DOWNLOAD)` and `file(UPLOAD)` say so. libarchive is left out too until it is ported, which is a task of its own,
-and with it bzip2, zstd and liblzma, which only it uses; `tar` and the archive commands say so. zlib is built without
+`file(DOWNLOAD)` and `file(UPLOAD)` say so. libarchive was left out at first; it is ported since, with bzip2, zstd and
+liblzma (D127). zlib is built without
 its gzip file functions, which are POSIX's `open()` and `read()`; the one CMake uses, compressing a file, is made with
 `deflate()` and ISO C's streams. expat takes its hash salt from the `RANDOM$` device. kwsys has no processes: programs
 run through libuv. kwsys and CMake take DOS paths, as on Windows: drive letters with a working directory each, `\` as
@@ -2278,3 +2278,32 @@ and moves, saving and restoring it, erasing the screen and lines, colours and at
 key reassignments read and ignored) and the bright and default colours of later terminals. Native programs ask whether
 it is loaded with `DOS64_SYS_CONSOLE_ANSI` (`dos64_console_ansi()`), as DOS programs ask INT 2Fh AX=1A00h; CMake takes
 the console for a colour terminal then.
+
+### D127: libarchive is ported with a DOS64 layer of its own, as it has for Windows
+
+2026-12-18. libarchive, as CMake bundles it, is built for DOS64 with bzip2, zstd and liblzma, so that CMake's `tar`
+and archive commands and CPack work. Its own POSIX code needs `open()`, `stat()` and the like, which the SDK does not
+have (it is ISO C and DOS64's calls). So libarchive gets a DOS64 layer, as it has one for Windows
+(`archive_windows.h`): `archive_dos64.h` and `archive_dos64.c` give it file descriptors that are DOS64's handles, a
+`struct stat` with what DOS's directory entries record, and POSIX's open, read, write, seek, close, stat and unlink on
+DOS64's calls. DOS64 frees a file's clusters when it is deleted even while it is open, so the layer holds back the
+deletion of an open file, which libarchive does to its temporary files, until it is closed. Temporary files go where
+`%TEMP%` says, as on DOS (`C:\DOS\TEMP` for those who set it), or `%TMP%`, or else in the current directory. Random
+bytes come from `RANDOM$`.
+
+Reading files from disk (`archive_read_disk_dos64.c`) and extracting them (`archive_write_disk_dos64.c`) are written
+for DOS64 in place of the POSIX and Windows ones. Directories are walked with DOS64's find calls, and a root may be a
+wildcard pattern. DOS has no links, owners or devices: every file read is a regular file or a directory owned by user
+and group 0, programs (`.COM`, `.EXE`, `.BAT`, `.BTM`) are marked executable, and the read-only, hidden and system
+attributes are libarchive's file flags. When extracting, a file without write permission becomes read-only, a hard
+link becomes a copy of the file it names, and symbolic links, devices, FIFOs and sockets are skipped with a warning.
+Paths are made DOS's: `\`, and `_` for the characters DOS names cannot hold. A directory's times are set when the
+archive is closed. The archive being read cannot be recognized among the files extracted, as DOS files have no inode
+numbers. Filtering through an external program, such as `gzip` or `lrzip`, is not possible: a program runs to its
+end, so data cannot stream through it. The filters that libarchive has itself (gzip, bzip2, xz, lzma, zstd and
+others) work. Names are UTF-8 in archives, as they are on DOS64. zstd and liblzma are built without threads, as
+DOS64's are cooperative.
+
+CPack is built with libarchive and installed as `\DEV\BIN\CPACK.EXE`. Its archive generators (ZIP, TGZ, TXZ, TZST,
+7Z and the others libarchive writes) work. The generators that run another program (NSIS, WiX, Inno Setup, NuGet and
+IFW) find nothing to run, and RPM, which needs `rpmbuild`, is left out as on Windows.
