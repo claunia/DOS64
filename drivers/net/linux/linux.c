@@ -109,6 +109,49 @@ dma_addr_t dma_map_single(struct device *device, void *block, size_t bytes, enum
     return dos64k_physical(block);
 }
 
+/// Firmware.
+
+#define FIRMWARE_MAX (16u << 20)
+
+int request_firmware(const struct firmware **firmware, const char *name, struct device *device)
+{
+    char path[256] = "FIRMWARE\\";
+    int  error;
+
+    *firmware = NULL;
+
+    size_t length = strlen(path);
+
+    for(const char *c = name; *c && length < sizeof(path) - 1; c++) path[length++] = *c == '/' ? '\\' : *c;
+
+    path[length] = 0;
+
+    struct firmware *loaded = kzalloc(sizeof(*loaded), GFP_KERNEL);
+
+    if(!loaded) return -ENOMEM;
+
+    void *data = dos64k_read_file(path, FIRMWARE_MAX, &loaded->size, &error);
+
+    if(!data)
+    {
+        kfree(loaded);
+        dev_warn(device, "no firmware \\DOS64\\%s (error %d)", path, -error);
+        return -ENOENT;
+    }
+
+    loaded->data = data;
+    *firmware    = loaded;
+    return 0;
+}
+
+void release_firmware(const struct firmware *firmware)
+{
+    if(!firmware) return;
+
+    kfree(firmware->data);
+    kfree(firmware);
+}
+
 /// PCI.
 
 static struct pci_dev *devices;

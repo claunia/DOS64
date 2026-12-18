@@ -685,6 +685,20 @@ bool cancel_delayed_work_sync(struct delayed_work *work);
 #define cancel_delayed_work cancel_delayed_work_sync
 #define to_delayed_work(w)  container_of(w, struct delayed_work, work)
 
+/// Firmware: files in \\DOS64\\FIRMWARE on the boot drive, as linux-firmware lays them out (D134).
+
+struct firmware
+{
+    size_t    size;
+    const u8 *data;
+};
+
+/** Reads firmware file @p name, such as "rtl_nic/rtl8125b-2.fw": 0, or -ENOENT when it is not there. */
+int  request_firmware(const struct firmware **firmware, const char *name, struct device *device);
+void release_firmware(const struct firmware *firmware);
+
+#define firmware_request_nowarn(f, n, d) request_firmware(f, n, d)
+
 /// Socket buffers: one physically contiguous piece each.
 
 #define NET_IP_ALIGN 2
