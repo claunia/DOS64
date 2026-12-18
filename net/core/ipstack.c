@@ -1,0 +1,283 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * This file is part of DOS64.
+ * Copyright (c) 2026 Natalia Portillo.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+/**
+ * @file ipstack.c
+ * @brief The kernel's TCP/IP stack: lib/net's, over the cards drivers add, configured from NET.CFG (D129).
+ *
+ * Frames come in from the drivers' deferred work and go out through netif_transmit(); the stack ticks every
+ * NET_TICK_MS from deferred work. The network's system calls, group 0x0C from 0x40, are here.
+ */
+
+#include <base/string.h>
+#include <dos64/syscalls.h>
+#include <net/addr.h>
+#include <net/stack.h>
+
+#include "core/log.h"
+#include "core/syscall.h"
+#include "core/work.h"
+#include "dev/timer.h"
+#include "ipstack.h"
+#include "netif.h"
+
+#define ECHO_ID     0xD064
+#define ECHO_MAX    1472
+#define MAX_TIMEOUT 60000
+
+static net_stack stack;
+static bool      started;
+static bool      tick_queued;
+static uint64_t  last_tick;
+
+/** The echo request a program waits for, and what came back. */
+static struct
+{
+    bool           waiting, answered;
+    uint16_t       sequence;
+    net_icmp_event event;
+    uint16_t       length;
+} echo;
+
+static uint8_t echo_data[ECHO_MAX];
+
+static bool transmit(void *context, int index, const void *frame, size_t length)
+{
+    (void)context;
+    return netif_transmit(index, frame, length);
+}
+
+static uint64_t milliseconds(void *context)
+{
+    (void)context;
+    return timer_ticks();
+}
+
+static void receive(int index, const uint8_t *frame, size_t length) { net_input(&stack, index, frame, length); }
+
+static void icmp_event(void *context, const net_icmp_event *event)
+{
+    (void)context;
+
+    if(!echo.waiting || echo.answered || event->id != ECHO_ID || event->sequence != echo.sequence) return;
+
+    echo.event    = *event;
+    echo.length   = (uint16_t)event->length;
+    echo.answered = true;
+}
+
+static void run_tick(void *argument)
+{
+    (void)argument;
+    tick_queued = false;
+    net_tick(&stack);
+}
+
+static void on_tick(uint64_t ticks)
+{
+    if(tick_queued || ticks - last_tick < NET_TICK_MS) return;
+
+    last_tick   = ticks;
+    tick_queued = work_defer(run_tick, NULL);
+}
+
+static void start(void)
+{
+    if(started) return;
+
+    net_platform platform = {transmit, milliseconds, NULL};
+
+    net_init(&stack, &platform);
+    net_icmp_init(&stack, icmp_event, NULL);
+    netif_set_receiver(receive);
+    timer_on_tick(on_tick);
+    started = true;
+}
+
+/** Whether the TCP/IP section of NET.CFG applies to @p device: its BIND, or the first card without one. */
+static bool bound(const netcfg *config, const dos64_net_device *device)
+{
+    if(config->tcpip.bind[0]) return !base_strcmp(config->tcpip.bind, device->driver);
+
+    for(int i = 0; i < NETIF_MAX; i++)
+    {
+        const dos64_net_device *other = netif_get(i);
+
+        if(other && other != device && net_interface_slot(&stack, i) >= 0) return false;
+    }
+
+    return true;
+}
+
+void ipstack_interface_added(dos64_net_device *device)
+{
+    start();
+
+    int slot = net_interface_add(&stack, device->index, device->mac, device->mtu);
+
+    if(slot < 0)
+    {
+        klog("net", "%s: the stack has no room for it", device->name);
+        return;
+    }
+
+    const netcfg *config = netif_config();
+
+    if(!config->has_tcpip || !bound(config, device)) return;
+
+    if(config->tcpip.dhcp)
+    {
+        klog("net", "%s: waiting for DHCP", device->name);
+        return;
+    }
+
+    char address[NET_IPV4_TEXT], netmask[NET_IPV4_TEXT], router[NET_IPV4_TEXT];
+
+    net_interface_set_ipv4(&stack, slot, config->tcpip.address, config->tcpip.netmask, config->tcpip.router);
+    klog("net", "%s: address %s, netmask %s, router %s", device->name,
+         net_format_ipv4(stack.interfaces[slot].address, address),
+         net_format_ipv4(stack.interfaces[slot].netmask, netmask), net_format_ipv4(config->tcpip.router, router));
+}
+
+void ipstack_interface_removed(dos64_net_device *device)
+{
+    if(started) net_interface_remove(&stack, device->index);
+}
+
+/** Copies @p bytes of a structure whose first field is its size to the program, as much as it has room for. */
+static int64_t write_sized(void *to, const void *from, size_t bytes)
+{
+    uint32_t size;
+    int64_t  r = user_read(&size, to, sizeof(size));
+
+    if(r < 0) return r;
+
+    if(size < sizeof(size)) return SYSCALL_ERROR(DOS64_E_INVALID_PARAMETER);
+
+    return user_write(to, from, size < bytes ? size : bytes);
+}
+
+static int64_t sys_interface(syscall_frame *frame)
+{
+    uint64_t          index  = SYSCALL_ARG0(frame);
+    dos64_net_device *device = NULL;
+
+    // The index counts the interfaces there are, skipping free places.
+    for(int i = 0, n = 0; i < NETIF_MAX; i++)
+        if(netif_get(i) && (uint64_t)n++ == index)
+        {
+            device = netif_get(i);
+            break;
+        }
+
+    if(!device) return SYSCALL_ERROR(DOS64_E_NO_MORE_FILES);
+
+    const netif_stats  *stats  = netif_stats_of(device->index);
+    const netcfg       *config = netif_config();
+    dos64_net_interface info   = {.size = sizeof(info), .mtu = device->mtu, .link = netif_carrier(device->index)};
+
+    base_strlcpy(info.name, device->name, sizeof(info.name));
+    base_strlcpy(info.driver, device->driver, sizeof(info.driver));
+    base_memcpy(info.mac, device->mac, 6);
+
+    int slot = started ? net_interface_slot(&stack, device->index) : -1;
+
+    if(slot >= 0)
+    {
+        const net_interface *i = &stack.interfaces[slot];
+
+        info.address = i->address;
+        info.netmask = i->netmask;
+        info.router  = i->router;
+
+        if(config->has_tcpip && bound(config, device))
+        {
+            info.dhcp = config->tcpip.dhcp;
+
+            for(int d = 0; d < config->tcpip.dns_count && d < 3; d++) info.dns[d] = config->tcpip.dns[d];
+        }
+    }
+
+    info.rx_packets = stats->rx_packets;
+    info.rx_bytes   = stats->rx_bytes;
+    info.rx_dropped = stats->rx_dropped;
+    info.tx_packets = stats->tx_packets;
+    info.tx_bytes   = stats->tx_bytes;
+    info.tx_errors  = stats->tx_errors + stats->tx_dropped;
+
+    return write_sized((void *)SYSCALL_ARG1(frame), &info, sizeof(info));
+}
+
+static int64_t sys_echo(syscall_frame *frame)
+{
+    dos64_net_echo request = {0};
+    void          *user    = (void *)SYSCALL_ARG0(frame);
+    int64_t        r       = user_read(&request, user, sizeof(uint32_t));
+
+    if(r < 0) return r;
+
+    if(request.size < sizeof(request)) return SYSCALL_ERROR(DOS64_E_INVALID_PARAMETER);
+
+    if((r = user_read(&request, user, sizeof(request))) < 0) return r;
+
+    if(request.length > ECHO_MAX || request.timeout > MAX_TIMEOUT) return SYSCALL_ERROR(DOS64_E_INVALID_PARAMETER);
+
+    // The data is the alphabet over and over, as other systems' PING sends.
+    for(uint16_t i = 0; i < request.length; i++) echo_data[i] = (uint8_t)('a' + i % 23);
+
+    start();
+    echo.waiting  = true;
+    echo.answered = false;
+    echo.sequence++;
+
+    uint64_t   sent = timer_microseconds();
+    net_result result =
+        net_icmp_echo(&stack, request.destination, ECHO_ID, echo.sequence, request.ttl, echo_data, request.length);
+
+    request.result = DOS64_ECHO_TIMEOUT;
+
+    if(result == NET_NO_ROUTE)
+        request.result = DOS64_ECHO_NO_ROUTE;
+    else if(result == NET_OK || result == NET_QUEUED)
+    {
+        uint64_t until = timer_ticks() + request.timeout;
+
+        while(!echo.answered && timer_ticks() < until) kernel_wait();
+    }
+
+    if(echo.answered)
+    {
+        request.microseconds = (uint32_t)(timer_microseconds() - sent);
+        request.from         = echo.event.from;
+        request.code         = echo.event.code;
+        request.reply_ttl    = echo.event.ttl;
+        request.reply_length = echo.length;
+        request.result       = echo.event.type == NET_ICMP_ECHO_REPLY      ? DOS64_ECHO_REPLY
+                               : echo.event.type == NET_ICMP_TIME_EXCEEDED ? DOS64_ECHO_TIME_EXCEEDED
+                                                                           : DOS64_ECHO_UNREACHABLE;
+    }
+
+    echo.waiting = false;
+    return user_write(user, &request, sizeof(request));
+}
+
+void ipstack_syscalls_init(void)
+{
+    syscall_register(DOS64_SYS_NET_INTERFACE, sys_interface);
+    syscall_register(DOS64_SYS_NET_ECHO, sys_echo);
+}

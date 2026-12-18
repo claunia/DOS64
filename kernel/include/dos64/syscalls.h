@@ -868,6 +868,25 @@ extern "C"
  */
 #define DOS64_SYS_MOUSE_INFO 0x0C24
 
+    // Group 0x0C, from 0x40: the network (D129). Addresses are IPv4's, as 32-bit numbers in host order: 10.0.2.15 is
+    // 0x0A00020F.
+
+/** (index from 0, dos64_net_interface *): describes a network interface; DOS64_E_NO_MORE_FILES past the last. */
+#define DOS64_SYS_NET_INTERFACE 0x0C40
+
+/**
+ * (dos64_net_echo *): sends an ICMP echo request and waits for its reply, an error about it, or the timeout, as PING
+ * does. Its result says which; it fails only for bad arguments.
+ */
+#define DOS64_SYS_NET_ECHO 0x0C41
+
+/// The results of DOS64_SYS_NET_ECHO.
+#define DOS64_ECHO_REPLY         0
+#define DOS64_ECHO_TIMEOUT       1
+#define DOS64_ECHO_UNREACHABLE   2  ///< With ICMP's code: 0 network, 1 host, 3 port, and so on.
+#define DOS64_ECHO_TIME_EXCEEDED 3  ///< The TTL ran out on the way.
+#define DOS64_ECHO_NO_ROUTE      4  ///< No interface is configured to reach the address.
+
 /// Buttons, in dos64_mouse_status's buttons and handlers' events.
 #define DOS64_MOUSE_LEFT    0x01
 #define DOS64_MOUSE_RIGHT   0x02
@@ -1459,6 +1478,41 @@ extern "C"
         uint8_t  enabled;        ///< 0 after DOS64_SYS_MOUSE_DISABLE.
         int32_t  width, height;  ///< The virtual screen: coordinates go from 0 to width - 1 and height - 1.
     } dos64_mouse_info;
+
+    /** A network interface, as DOS64_SYS_NET_INTERFACE describes it. */
+    typedef struct
+    {
+        uint32_t size;        ///< Of this structure, set by the caller.
+        char     name[8];     ///< "eth0".
+        char     driver[16];  ///< Its NET.CFG name: "VIRTIO".
+        uint8_t  mac[6];
+        uint16_t mtu;
+        uint8_t  link;  ///< 1 while the card's link is up.
+        uint8_t  dhcp;  ///< 1 when its address is DHCP's to give.
+        uint8_t  reserved[2];
+        uint32_t address;  ///< 0 while it has none.
+        uint32_t netmask;
+        uint32_t router;  ///< 0 for none.
+        uint32_t dns[3];  ///< 0 after the last.
+        uint64_t rx_packets, rx_bytes, rx_dropped;
+        uint64_t tx_packets, tx_bytes, tx_errors;
+    } dos64_net_interface;
+
+    /** What DOS64_SYS_NET_ECHO sends, and what it found. */
+    typedef struct
+    {
+        uint32_t size;         ///< Of this structure, set by the caller.
+        uint32_t destination;  ///< In.
+        uint32_t timeout;      ///< In: milliseconds to wait.
+        uint16_t length;       ///< In: data bytes, at most 1472.
+        uint8_t  ttl;          ///< In: 0 for 64.
+        uint8_t  result;       ///< DOS64_ECHO_*.
+        uint8_t  code;         ///< An error's ICMP code.
+        uint8_t  reply_ttl;
+        uint16_t reply_length;  ///< Data bytes in the reply.
+        uint32_t from;          ///< Who answered.
+        uint32_t microseconds;  ///< From the request to the answer.
+    } dos64_net_echo;
 
     /** The keyboard, as DOS64_SYS_KEYB_INFO gives it. */
     typedef struct

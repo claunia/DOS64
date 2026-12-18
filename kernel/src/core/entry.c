@@ -53,6 +53,7 @@
 #include "core/monitor.h"
 #endif
 #include "core/drivers.h"
+#include "core/ipstack.h"
 #include "core/nls.h"
 #include "core/power.h"
 #include "core/session.h"
@@ -184,6 +185,7 @@ __attribute__((ms_abi)) _Noreturn void kernel_entry(dos64_boot_info *info)
     nls_syscalls_init();
     mouse_syscalls_init();
     dpmi_syscalls_init();
+    ipstack_syscalls_init();
     pmm_init();
     vmm_init();
     framebuffer_map_write_combining();

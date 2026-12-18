@@ -2339,3 +2339,23 @@ read when the first card is registered: Link Driver sections by the driver's nam
 any), with `NODE ADDRESS` and `MTU`, and a Protocol TCPIP section with a fixed address or `DHCP`, the netmask, the
 router, up to three DNS servers, the domain and host names, and the link it binds to. Without the file every card is
 used, by DHCP.
+
+### D129: The kernel runs lib/net's stack, and the network's syscalls are group 0x0C from 0x40
+
+2026-12-18. The TCP/IP stack is `lib/net`'s, an object without a heap or globals that the host's tests drive as well.
+The kernel runs one (`net/core/ipstack.c`) over the cards drivers register:
+- frames come in from the drivers' deferred work, and go out through the interface's transmit queue;
+- the stack ticks every 100 ms from deferred work, for ARP's retries and ageing;
+- a card is configured when it registers, from NET.CFG's Protocol TCPIP section: the card it binds to, or the first
+  one. An address of DHCP leaves it without one until the DHCP client gives it.
+
+The stack sends nothing larger than the MTU and sets Don't Fragment; fragments that come in are dropped, as TCP keeps
+to its MSS and what else DOS64 sends is small. ICMP answers echo requests, except to broadcasts, and hands replies and
+the errors about echo requests to the program that waits for them.
+
+Programs reach the network through group 0x0C from function 0x40, after the mouse's:
+- `DOS64_SYS_NET_INTERFACE` describes an interface (its card, addresses, link and counters), for IPCONFIG;
+- `DOS64_SYS_NET_ECHO` sends one echo request and waits for its reply, an error or the timeout, for PING, which
+  shows them as Microsoft's TCP/IP's PING does.
+
+Sockets come next in the group. Addresses are 32-bit numbers in host order in the syscalls.

@@ -34,6 +34,7 @@
 #include "core/log.h"
 #include "fs/drives.h"
 #include "fs/vfs.h"
+#include "ipstack.h"
 #include "mm/kheap.h"
 #include "netif.h"
 
@@ -228,6 +229,7 @@ DOS64_KERNEL_API int dos64k_net_register(dos64_net_device *device)
     }
 
     klog("net", "%s: %s card %s, MTU %u", device->name, device->driver, net_format_mac(device->mac, mac), device->mtu);
+    ipstack_interface_added(device);
     return index;
 }
 
@@ -236,6 +238,8 @@ DOS64_KERNEL_API void dos64k_net_unregister(dos64_net_device *device)
     if(!device || netif_get(device->index) != device) return;
 
     netif *i = &interfaces[device->index];
+
+    ipstack_interface_removed(device);
 
     if(device->stop) device->stop(device->context);
 

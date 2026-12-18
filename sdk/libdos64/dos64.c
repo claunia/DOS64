@@ -535,3 +535,9 @@ int64_t dos64_mouse_enable(int enabled)
 
 int64_t dos64_mouse_get_info(dos64_mouse_info *info)
 { return dos64_syscall(DOS64_SYS_MOUSE_INFO, (uint64_t)info, 0, 0, 0, 0, 0); }
+
+int64_t dos64_net_interface_info(unsigned index, dos64_net_interface *info)
+{ return dos64_syscall(DOS64_SYS_NET_INTERFACE, index, (uint64_t)info, 0, 0, 0, 0); }
+
+int64_t dos64_net_ping(dos64_net_echo *echo)
+{ return dos64_syscall(DOS64_SYS_NET_ECHO, (uint64_t)echo, 0, 0, 0, 0, 0); }
