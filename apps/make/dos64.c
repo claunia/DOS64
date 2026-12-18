@@ -111,9 +111,21 @@ char *dos64_make_full_path(const char *name)
     return xstrdup(path);
 }
 
-int dos64_make_chdir(const char *path)
+/** Makes @p path the current directory and its drive, when it names one, the current drive: DOS64's CHDIR changes a
+ * drive's directory only, as DOS's did. */
+static int64_t change_directory(const char *path)
 {
     int64_t result = dos64_chdir(path);
+
+    if(result >= 0 && path[0] && path[1] == ':')
+        result = dos64_set_drive((path[0] >= 'a' && path[0] <= 'z' ? path[0] - 'a' : path[0] - 'A'));
+
+    return result;
+}
+
+int dos64_make_chdir(const char *path)
+{
+    int64_t result = change_directory(path);
 
     return result < 0 ? fail(result) : 0;
 }
@@ -513,9 +525,9 @@ static int run(const char *program, const char *line, char *const *environment, 
 
     result = dos64_exec(program, line, block, 0);
 
-    // The current drive and directory are the system's, as on DOS: a command's CD would be make's too. Each
+    // The current drive and directory are the system's, as on DOS: a command's CD or C: would be make's too. Each
     // command runs as in a shell of its own, as elsewhere.
-    if(have_directory) dos64_chdir(directory);
+    if(have_directory) change_directory(directory);
 
     if(saved >= 0)
     {
