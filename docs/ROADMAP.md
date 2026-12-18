@@ -586,7 +586,9 @@ sample that links into a working program.
 - [x] 8.3 aliases for network drives' long names when the server gives none, as Samba does not, for programs that
       only know short names
 - [ ] SMB1 client (optional, for old servers)
-- [ ] `NET` command: USE, VIEW, LOGON, LOGOFF, TIME, START, STOP, CONFIG, PASSWORD, HELP
+- [x] `NET` command: USE, LOGON, LOGOFF, TIME, START, STOP, CONFIG, HELP
+- [ ] `NET VIEW` and `NET PASSWORD`, through DCE/RPC over SMB2 named pipes: SRVSVC's share listing, and SAMR's (or
+      the old RAP) password change
 - [ ] `FTP`, `TELNET`
 - [ ] IPv6
 - [ ] SMB server and `NET SHARE`
