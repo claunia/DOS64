@@ -331,12 +331,13 @@ typedef struct
 
 #define DEFINE_SPINLOCK(name) spinlock_t name = {0}
 
+/** RFLAGS before interrupts are turned off. long is 32 bits in DOS64's ABI, which holds IF (bit 9). */
 static inline unsigned long dos64_irq_save(void)
 {
-    unsigned long flags;
+    u64 flags;
 
     __asm__ volatile("pushfq; popq %0; cli" : "=r"(flags)::"memory");
-    return flags;
+    return (unsigned long)flags;
 }
 
 static inline void dos64_irq_restore(unsigned long flags)
