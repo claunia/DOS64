@@ -104,6 +104,13 @@ DOS64_KERNEL_API void dos64k_print(const char *format, ...)
     base_vsnprintf(text, sizeof(text), format, arguments);
     va_end(arguments);
 
+    // A line of its own, even when it comes in the middle of another, as one from a device plugged in can.
+    uint32_t column, row;
+
+    screen_get_cursor(&column, &row);
+
+    if(column) con_print("\r\n");
+
     con_print(text);
     con_print("\r\n");
     klog("driver", "%s", text);
