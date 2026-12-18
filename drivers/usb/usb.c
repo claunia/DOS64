@@ -93,6 +93,20 @@ static const char *speed_name(uint8_t speed)
 static int get_descriptor(usb_device *d, uint8_t type, uint8_t index, void *out, uint16_t length)
 { return usb_control(d, USB_TYPE_IN, USB_REQUEST_GET_DESCRIPTOR, (uint16_t)(type << 8 | index), 0, out, length); }
 
+/** True when a configuration has an RNDIS interface (02/02/FF, E0/01/03 or EF/04/01). */
+static bool has_rndis(const uint8_t *config, size_t length)
+{
+    usb_interface u;
+
+    for(unsigned i = 0; usb_config_interface(config, length, i, &u); i++)
+        if((u.interface_class == 0x02 && u.subclass == 0x02 && u.protocol == 0xFF) ||
+           (u.interface_class == 0xE0 && u.subclass == 0x01 && u.protocol == 0x03) ||
+           (u.interface_class == 0xEF && u.subclass == 0x04 && u.protocol == 0x01))
+            return true;
+
+    return false;
+}
+
 usb_device *usb_enumerate(usb_host *host, usb_device *parent, uint8_t port, uint8_t speed)
 {
     usb_device *d = kzalloc(sizeof(*d));
@@ -160,21 +174,42 @@ usb_device *usb_enumerate(usb_host *host, usb_device *parent, uint8_t port, uint
        (int)sizeof(d->descriptor))
         goto fail;
 
+    // A device with several configurations: the first without RNDIS, Microsoft's vendor protocol, which the standard
+    // CDC classes do the same as, as Linux chooses (D138); else the first.
     usb_config_descriptor config;
+    unsigned              count = d->descriptor.configurations ? d->descriptor.configurations : 1;
 
-    step = "configuration descriptor";
+    for(unsigned index = 0; index < count && index < 8; index++)
+    {
+        usb_config_descriptor header;
+        uint8_t              *whole;
 
-    if((got = get_descriptor(d, USB_DESCRIPTOR_CONFIGURATION, 0, &config, sizeof(config))) < (int)sizeof(config))
-        goto fail;
+        step = "configuration descriptor";
 
-    d->config_length = config.total_length;
-    d->config        = kmalloc(config.total_length);
+        if((got = get_descriptor(d, USB_DESCRIPTOR_CONFIGURATION, (uint8_t)index, &header, sizeof(header))) <
+           (int)sizeof(header))
+            goto fail;
 
-    step = "whole configuration";
+        step = "whole configuration";
 
-    if(!d->config || (got = get_descriptor(d, USB_DESCRIPTOR_CONFIGURATION, 0, d->config, config.total_length)) <
-                         (int)config.total_length)
-        goto fail;
+        if(!(whole = kmalloc(header.total_length)) ||
+           (got = get_descriptor(d, USB_DESCRIPTOR_CONFIGURATION, (uint8_t)index, whole, header.total_length)) <
+               (int)header.total_length)
+        {
+            kfree(whole);
+            goto fail;
+        }
+
+        if(!d->config || (has_rndis(d->config, d->config_length) && !has_rndis(whole, header.total_length)))
+        {
+            kfree(d->config);
+            d->config        = whole;
+            d->config_length = header.total_length;
+            config           = header;
+        }
+        else
+            kfree(whole);
+    }
 
     step = "SET_CONFIGURATION";
 
