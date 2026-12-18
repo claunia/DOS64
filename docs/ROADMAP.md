@@ -554,6 +554,7 @@ sample that links into a working program.
 - [ ] virtio-net driver
 - [ ] Intel e1000 and e1000e drivers
 - [ ] Realtek RTL8139 and RTL8168 drivers
+- [ ] Realtek RTL8125 (2.5 Gbit/s, PCI `10ec:8125`) driver, for tests on real hardware
 - [ ] `lib/net`: Ethernet, ARP and IPv4 with unit tests
 - [ ] ICMP and `PING`
 - [ ] UDP; DHCP client; DNS resolver
@@ -696,3 +697,6 @@ Wanted someday, not scheduled in any milestone.
 - [ ] NTFS, read-only, as `NTFS.IFS`
 - [ ] ext4, read-only, as `EXT4.IFS`
 - [ ] btrfs, read-only, as `BTRFS.IFS`
+- [ ] Claunia's Rapid BASIC, `RBASIC.EXE`: a clone of QBASIC with all its features, its IDE, debugger and language,
+      that also compiles programs to executables. `QBASIC.COM` only runs `RBASIC.EXE`, as the user asked, so that
+      `QBASIC` starts it. This revisits D017 and the exclusion of QBASIC in M17
