@@ -691,3 +691,8 @@ Wanted someday, not scheduled in any milestone.
 
 - [ ] VDM: screenshots and video capture, with zlib-ng and libpng (D085)
 - [ ] USB Attached SCSI (UAS) driver for USB mass storage, alongside Bulk-Only Transport
+- [ ] Installable file systems: file system drivers as `.IFS` files, loaded by a new `IFS=` directive in CONFIG.SYS,
+      or by the kernel itself, only when it finds a drive with a file system that one of DOS64's `.IFS` drivers reads
+- [ ] NTFS, read-only, as `NTFS.IFS`
+- [ ] ext4, read-only, as `EXT4.IFS`
+- [ ] btrfs, read-only, as `BTRFS.IFS`
