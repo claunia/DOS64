@@ -577,7 +577,7 @@ sample that links into a working program.
 - [x] `lib/net`: Ethernet, ARP and IPv4 with unit tests
 - [x] ICMP and `PING`
 - [x] UDP; DHCP client; DNS resolver
-- [ ] TCP
+- [x] TCP
 - [ ] Socket syscalls (group `0x0C`) and the SDK headers
 - [ ] `IPCONFIG`
 - [ ] Packet driver interface inside the VDM

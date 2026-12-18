@@ -1,0 +1,947 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * This file is part of DOS64.
+ * Copyright (c) 2026 Natalia Portillo.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+/**
+ * @file tcp.c
+ * @brief TCP (RFC 793, RFC 1122, RFC 5681, RFC 6298): connections, listeners, retransmission and congestion control.
+ *
+ * Segments that come in order are taken; those that come early are dropped and answered with a duplicate ACK, so the
+ * sender's fast retransmit fills the gap. Every segment is acknowledged at once. The send buffer holds what is not
+ * acknowledged yet from send_base on; the receive buffer is a ring the program reads from. There are no window
+ * scaling, timestamps or selective acknowledgements: windows stay within 64 KiB, which a LAN and DOS64's buffers fill.
+ */
+
+#include <base/string.h>
+#include <net/stack.h>
+
+#define FIN 0x01
+#define SYN 0x02
+#define RST 0x04
+#define PSH 0x08
+#define ACK 0x10
+
+#define RTO_INITIAL     1000
+#define RTO_MIN         200
+#define RTO_MAX         60000
+#define RETRIES         8
+#define SYN_RETRIES     5
+#define TIME_WAIT_MS    10000  ///< 2 MSL, short: a DOS machine does not reuse ports quickly.
+#define EPHEMERAL_FIRST 49152
+
+static uint64_t now(net_stack *s) { return s->platform.milliseconds(s->platform.context); }
+
+static bool seq_lt(uint32_t a, uint32_t b) { return (int32_t)(a - b) < 0; }
+
+static bool seq_le(uint32_t a, uint32_t b) { return (int32_t)(a - b) <= 0; }
+
+static bool seq_gt(uint32_t a, uint32_t b) { return (int32_t)(a - b) > 0; }
+
+static bool seq_ge(uint32_t a, uint32_t b) { return (int32_t)(a - b) >= 0; }
+
+static uint32_t receive_free(const net_tcp_conn *c) { return NET_TCP_BUFFER - c->receive_length; }
+
+static uint16_t window(const net_tcp_conn *c)
+{
+    uint32_t w = receive_free(c);
+
+    return (uint16_t)(w > 65535 ? 65535 : w);
+}
+
+static uint16_t tcp_checksum(uint32_t source, uint32_t destination, const uint8_t *segment, size_t length)
+{
+    uint8_t pseudo[12];
+
+    net_put32(pseudo, source);
+    net_put32(pseudo + 4, destination);
+    pseudo[8] = 0;
+    pseudo[9] = NET_PROTOCOL_TCP;
+    net_put16(pseudo + 10, (uint16_t)length);
+    return net_checksum_finish(net_checksum_add(net_checksum_add(0, pseudo, sizeof(pseudo)), segment, length));
+}
+
+/** Sends a segment from @p local to @p remote. */
+static void send_raw(net_stack *s, uint32_t local, uint16_t local_port, uint32_t remote, uint16_t remote_port,
+                     uint32_t seq, uint32_t ack, uint8_t flags, uint16_t wnd, uint16_t mss, const uint8_t *data,
+                     size_t length)
+{
+    uint8_t *t      = s->scratch;
+    size_t   header = NET_TCP_HEADER + (mss ? 4 : 0);
+
+    if(header + length > sizeof(s->scratch)) return;
+
+    net_put16(t, local_port);
+    net_put16(t + 2, remote_port);
+    net_put32(t + 4, seq);
+    net_put32(t + 8, flags & ACK ? ack : 0);
+    t[12] = (uint8_t)(header / 4 << 4);
+    t[13] = flags;
+    net_put16(t + 14, wnd);
+    net_put16(t + 16, 0);
+    net_put16(t + 18, 0);
+
+    if(mss)
+    {
+        t[20] = 2;
+        t[21] = 4;
+        net_put16(t + 22, mss);
+    }
+
+    if(length) base_memcpy(t + header, data, length);
+
+    net_put16(t + 16, tcp_checksum(local, remote, t, header + length));
+    net_ipv4_send(s, -1, local, remote, NET_PROTOCOL_TCP, 0, t, header + length);
+}
+
+static void send_segment(net_stack *s, net_tcp_conn *c, uint32_t seq, uint8_t flags, const uint8_t *data, size_t length)
+{
+    uint16_t mss = 0;
+
+    if(flags & SYN)
+    {
+        uint32_t next_hop;
+        int      slot = net_route(s, c->remote, &next_hop);
+
+        mss = (uint16_t)((slot >= 0 ? s->interfaces[slot].mtu : 1500) - NET_IPV4_HEADER - NET_TCP_HEADER);
+    }
+
+    c->window_sent = window(c);
+    send_raw(s, c->local, c->local_port, c->remote, c->remote_port, seq, c->rcv_nxt, flags, c->window_sent, mss, data,
+             length);
+}
+
+static void arm_rto(net_stack *s, net_tcp_conn *c)
+{
+    if(!c->rto_at) c->rto_at = now(s) + c->rto;
+}
+
+static void release(net_stack *s, net_tcp_conn *c)
+{
+    if(s->platform.release)
+    {
+        if(c->send_buffer) s->platform.release(s->platform.context, c->send_buffer);
+
+        if(c->receive_buffer) s->platform.release(s->platform.context, c->receive_buffer);
+    }
+
+    base_memset(c, 0, sizeof(*c));
+}
+
+/** Ends the connection with @p error; it is freed when the program has closed it, or when nobody owns it. */
+static void drop(net_stack *s, net_tcp_conn *c, net_tcp_error error)
+{
+    c->state      = TCP_CLOSED;
+    c->error      = error;
+    c->rto_at     = 0;
+    c->persist_at = 0;
+
+    if(c->user_closed || (c->listener >= 0 && !c->accepted)) release(s, c);
+}
+
+static void send_reset(net_stack *s, net_tcp_conn *c)
+{
+    send_raw(s, c->local, c->local_port, c->remote, c->remote_port, c->snd_nxt, c->rcv_nxt, RST | ACK, 0, 0, NULL, 0);
+    s->tcp_resets_sent++;
+}
+
+/** Sends what the window allows, the FIN after the data, and an ACK when @p ack is set and nothing else went. */
+static void output(net_stack *s, net_tcp_conn *c, bool ack)
+{
+    if(c->state == TCP_SYN_SENT || c->state == TCP_SYN_RECEIVED)
+    {
+        if(c->snd_nxt == c->iss)
+        {
+            send_segment(s, c, c->iss, c->state == TCP_SYN_SENT ? SYN : SYN | ACK, NULL, 0);
+            c->snd_nxt = c->snd_max = c->iss + 1;
+            arm_rto(s, c);
+        }
+        else if(ack && c->state == TCP_SYN_RECEIVED)
+            send_segment(s, c, c->iss, SYN | ACK, NULL, 0);
+
+        return;
+    }
+
+    if(c->state != TCP_ESTABLISHED && c->state != TCP_CLOSE_WAIT && c->state != TCP_FIN_WAIT_1 &&
+       c->state != TCP_CLOSING && c->state != TCP_LAST_ACK)
+    {
+        if(ack && c->state != TCP_CLOSED) send_segment(s, c, c->snd_nxt, ACK, NULL, 0);
+
+        return;
+    }
+
+    bool sent = false;
+
+    for(;;)
+    {
+        uint32_t offset    = seq_gt(c->snd_nxt, c->send_base) ? c->snd_nxt - c->send_base : 0;
+        uint32_t remaining = offset < c->send_length ? c->send_length - offset : 0;
+        uint32_t flight    = c->snd_nxt - c->snd_una;
+        uint32_t limit     = c->snd_wnd < c->cwnd ? c->snd_wnd : c->cwnd;
+        uint32_t room      = limit > flight ? limit - flight : 0;
+
+        if(remaining == 0) break;
+
+        if(room == 0)
+        {
+            // A closed window is probed now and then, as the update that opens it may be lost.
+            if(c->snd_wnd == 0 && flight == 0 && !c->persist_at) c->persist_at = now(s) + c->rto;
+
+            break;
+        }
+
+        uint32_t size = remaining;
+
+        if(size > c->mss) size = c->mss;
+
+        if(size > room) size = room;
+
+        send_segment(s, c, c->snd_nxt, ACK | (size == remaining ? PSH : 0), c->send_buffer + offset, size);
+
+        if(!c->timing)
+        {
+            c->timing    = true;
+            c->timed_seq = c->snd_nxt;
+            c->timed_at  = now(s);
+        }
+
+        c->snd_nxt += size;
+
+        if(seq_gt(c->snd_nxt, c->snd_max)) c->snd_max = c->snd_nxt;
+
+        arm_rto(s, c);
+        sent = true;
+    }
+
+    // The FIN follows the last byte, once all of it has gone.
+    if(c->fin_queued && c->snd_nxt == c->send_base + c->send_length)
+    {
+        send_segment(s, c, c->snd_nxt, FIN | ACK, NULL, 0);
+        c->fin_sent = true;
+        c->snd_nxt++;
+
+        if(seq_gt(c->snd_nxt, c->snd_max)) c->snd_max = c->snd_nxt;
+
+        arm_rto(s, c);
+        sent = true;
+    }
+
+    if(ack && !sent) send_segment(s, c, c->snd_nxt, ACK, NULL, 0);
+}
+
+static net_tcp_conn *new_connection(net_stack *s)
+{
+    for(int i = 0; i < NET_TCP_CONNECTIONS; i++)
+    {
+        net_tcp_conn *c = &s->tcp[i];
+
+        if(c->used) continue;
+
+        base_memset(c, 0, sizeof(*c));
+
+        if(!s->platform.allocate) return NULL;
+
+        c->send_buffer    = s->platform.allocate(s->platform.context, NET_TCP_BUFFER);
+        c->receive_buffer = s->platform.allocate(s->platform.context, NET_TCP_BUFFER);
+
+        if(!c->send_buffer || !c->receive_buffer)
+        {
+            release(s, c);
+            return NULL;
+        }
+
+        c->used     = true;
+        c->listener = -1;
+        c->rto      = RTO_INITIAL;
+        c->mss      = 536;
+        s->tcp_isn += 64000 + (uint32_t)(now(s) * 250);
+        c->iss     = s->tcp_isn;
+        c->snd_una = c->snd_nxt = c->snd_max = c->iss;
+        c->send_base                         = c->iss + 1;
+        return c;
+    }
+
+    return NULL;
+}
+
+static int index_of(const net_stack *s, const net_tcp_conn *c) { return (int)(c - s->tcp); }
+
+static bool port_used(const net_stack *s, uint16_t port)
+{
+    for(int i = 0; i < NET_TCP_CONNECTIONS; i++)
+        if(s->tcp[i].used && s->tcp[i].local_port == port) return true;
+
+    return false;
+}
+
+int net_tcp_connect(net_stack *s, uint32_t address, uint16_t port)
+{
+    uint32_t next_hop;
+    int      slot = net_route(s, address, &next_hop);
+
+    if(slot < 0) return -1;
+
+    net_tcp_conn *c = new_connection(s);
+
+    if(!c) return -1;
+
+    uint16_t local_port = 0;
+
+    for(int tries = 0; tries < 16384 && !local_port; tries++)
+    {
+        uint16_t candidate = (uint16_t)(EPHEMERAL_FIRST + (s->tcp_isn + (uint32_t)tries * 7919) % 16384);
+
+        if(!port_used(s, candidate)) local_port = candidate;
+    }
+
+    c->local       = s->interfaces[slot].address;
+    c->local_port  = local_port;
+    c->remote      = address;
+    c->remote_port = port;
+    c->state       = TCP_SYN_SENT;
+    c->cwnd        = c->mss;
+    c->ssthresh    = 65535;
+    output(s, c, false);
+    return index_of(s, c);
+}
+
+int net_tcp_listen(net_stack *s, uint16_t port, uint16_t backlog)
+{
+    if(port == 0 || port_used(s, port)) return -1;
+
+    for(int i = 0; i < NET_TCP_CONNECTIONS; i++)
+    {
+        net_tcp_conn *c = &s->tcp[i];
+
+        if(c->used) continue;
+
+        // A listener needs no buffers.
+        base_memset(c, 0, sizeof(*c));
+        c->used       = true;
+        c->state      = TCP_LISTEN;
+        c->listener   = -1;
+        c->local_port = port;
+        c->backlog    = backlog ? backlog : 1;
+        return i;
+    }
+
+    return -1;
+}
+
+int net_tcp_accept(net_stack *s, int listener)
+{
+    for(int i = 0; i < NET_TCP_CONNECTIONS; i++)
+    {
+        net_tcp_conn *c = &s->tcp[i];
+
+        if(c->used && c->listener == listener && !c->accepted && c->state != TCP_SYN_RECEIVED)
+        {
+            c->accepted = true;
+            return i;
+        }
+    }
+
+    return -1;
+}
+
+static net_tcp_conn *get(net_stack *s, int index)
+{ return index >= 0 && index < NET_TCP_CONNECTIONS && s->tcp[index].used ? &s->tcp[index] : NULL; }
+
+int net_tcp_send(net_stack *s, int index, const void *data, size_t length)
+{
+    net_tcp_conn *c = get(s, index);
+
+    if(!c || c->fin_queued ||
+       (c->state != TCP_ESTABLISHED && c->state != TCP_CLOSE_WAIT && c->state != TCP_SYN_SENT &&
+        c->state != TCP_SYN_RECEIVED))
+        return -1;
+
+    uint32_t room = NET_TCP_BUFFER - c->send_length;
+
+    if(length > room) length = room;
+
+    base_memcpy(c->send_buffer + c->send_length, data, length);
+    c->send_length += (uint32_t)length;
+    output(s, c, false);
+    return (int)length;
+}
+
+int net_tcp_receive(net_stack *s, int index, void *buffer, size_t length)
+{
+    net_tcp_conn *c = get(s, index);
+
+    if(!c) return -1;
+
+    if(c->receive_length == 0) return c->fin_received || c->state == TCP_CLOSED ? 0 : -1;
+
+    if(length > c->receive_length) length = c->receive_length;
+
+    uint8_t *out = buffer;
+
+    for(size_t i = 0; i < length; i++) out[i] = c->receive_buffer[(c->receive_head + i) % NET_TCP_BUFFER];
+
+    c->receive_head = (c->receive_head + (uint32_t)length) % NET_TCP_BUFFER;
+    c->receive_length -= (uint32_t)length;
+
+    // The window grew from small to worth telling: the peer may be waiting for it.
+    if(c->window_sent < c->mss && window(c) >= c->mss && c->state != TCP_CLOSED) output(s, c, true);
+
+    return (int)length;
+}
+
+uint32_t net_tcp_readable(const net_stack *s, int index)
+{ return index >= 0 && index < NET_TCP_CONNECTIONS && s->tcp[index].used ? s->tcp[index].receive_length : 0; }
+
+uint32_t net_tcp_writable(const net_stack *s, int index)
+{
+    if(index < 0 || index >= NET_TCP_CONNECTIONS || !s->tcp[index].used) return 0;
+
+    return NET_TCP_BUFFER - s->tcp[index].send_length;
+}
+
+void net_tcp_shutdown(net_stack *s, int index)
+{
+    net_tcp_conn *c = get(s, index);
+
+    if(!c || c->fin_queued) return;
+
+    switch(c->state)
+    {
+        case TCP_SYN_SENT:
+            drop(s, c, TCP_ERROR_NONE);
+            return;
+        case TCP_SYN_RECEIVED:
+        case TCP_ESTABLISHED:
+            c->state = TCP_FIN_WAIT_1;
+            break;
+        case TCP_CLOSE_WAIT:
+            c->state = TCP_LAST_ACK;
+            break;
+        default:
+            return;
+    }
+
+    c->fin_queued = true;
+    output(s, c, false);
+}
+
+void net_tcp_close(net_stack *s, int index)
+{
+    net_tcp_conn *c = get(s, index);
+
+    if(!c) return;
+
+    if(c->state == TCP_LISTEN)
+    {
+        // Its waiting connections go with it.
+        for(int i = 0; i < NET_TCP_CONNECTIONS; i++)
+            if(s->tcp[i].used && s->tcp[i].listener == index && !s->tcp[i].accepted) net_tcp_abort(s, i);
+
+        release(s, c);
+        return;
+    }
+
+    c->user_closed = true;
+
+    if(c->state == TCP_CLOSED)
+    {
+        release(s, c);
+        return;
+    }
+
+    net_tcp_shutdown(s, index);
+}
+
+void net_tcp_abort(net_stack *s, int index)
+{
+    net_tcp_conn *c = get(s, index);
+
+    if(!c) return;
+
+    if(c->state != TCP_CLOSED && c->state != TCP_LISTEN && c->state != TCP_SYN_SENT && c->state != TCP_TIME_WAIT)
+        send_reset(s, c);
+
+    release(s, c);
+}
+
+/** Learns the peer's MSS from a SYN's options. */
+static void read_options(net_tcp_conn *c, const uint8_t *options, size_t length)
+{
+    for(size_t at = 0; at < length;)
+    {
+        uint8_t kind = options[at];
+
+        if(kind == 0) break;
+
+        if(kind == 1)
+        {
+            at++;
+            continue;
+        }
+
+        if(at + 1 >= length || options[at + 1] < 2 || at + options[at + 1] > length) break;
+
+        if(kind == 2 && options[at + 1] == 4)
+        {
+            uint16_t mss = net_get16(options + at + 2);
+
+            if(mss >= 64 && mss < c->mss) c->mss = mss;
+        }
+
+        at += options[at + 1];
+    }
+}
+
+static void rtt_sample(net_tcp_conn *c, uint32_t measured)
+{
+    // RFC 6298.
+    if(c->srtt == 0)
+    {
+        c->srtt   = measured ? measured : 1;
+        c->rttvar = measured / 2;
+    }
+    else
+    {
+        uint32_t delta = measured > c->srtt ? measured - c->srtt : c->srtt - measured;
+
+        c->rttvar = (3 * c->rttvar + delta) / 4;
+        c->srtt   = (7 * c->srtt + measured) / 8;
+    }
+
+    c->rto = c->srtt + (4 * c->rttvar > 100 ? 4 * c->rttvar : 100);
+
+    if(c->rto < RTO_MIN) c->rto = RTO_MIN;
+
+    if(c->rto > RTO_MAX) c->rto = RTO_MAX;
+}
+
+/** What an ACK of @p ack means for what was sent. */
+static void process_ack(net_stack *s, net_tcp_conn *c, uint32_t ack, uint32_t seq, uint16_t wnd, size_t length)
+{
+    if(seq_gt(ack, c->snd_max))
+    {
+        output(s, c, true);  // It acknowledges what was never sent.
+        return;
+    }
+
+    uint32_t flight = c->snd_nxt - c->snd_una;
+
+    if(seq_gt(ack, c->snd_una))
+    {
+        uint32_t data = seq_gt(ack, c->send_base) ? ack - c->send_base : 0;
+
+        if(data > c->send_length) data = c->send_length;
+
+        base_memmove(c->send_buffer, c->send_buffer + data, c->send_length - data);
+        c->send_base += data;
+        c->send_length -= data;
+
+        if(c->timing && seq_gt(ack, c->timed_seq))
+        {
+            if(c->retries == 0) rtt_sample(c, (uint32_t)(now(s) - c->timed_at));
+
+            c->timing = false;
+        }
+
+        uint32_t acked = ack - c->snd_una;
+
+        c->snd_una = ack;
+
+        if(seq_lt(c->snd_nxt, c->snd_una)) c->snd_nxt = c->snd_una;
+
+        c->retries = 0;
+        c->dupacks = 0;
+
+        // RFC 5681: slow start below ssthresh, then about one MSS each round trip.
+        if(c->cwnd < c->ssthresh)
+            c->cwnd += acked < c->mss ? acked : c->mss;
+        else
+            c->cwnd += c->mss * c->mss / (c->cwnd ? c->cwnd : 1) + 1;
+
+        if(c->cwnd > 65535) c->cwnd = 65535;
+
+        c->rto_at = c->snd_una == c->snd_max ? 0 : now(s) + c->rto;
+    }
+    else if(ack == c->snd_una && length == 0 && flight && wnd == c->snd_wnd && ++c->dupacks == 3)
+    {
+        // Fast retransmit: the first segment not acknowledged goes again.
+        c->ssthresh = flight / 2 > 2u * c->mss ? flight / 2 : 2u * c->mss;
+        c->cwnd     = c->ssthresh + 3u * c->mss;
+
+        uint32_t saved = c->snd_nxt;
+
+        c->snd_nxt = c->snd_una;
+
+        uint32_t room = c->snd_wnd;
+
+        c->snd_wnd = c->mss;
+        output(s, c, false);
+        c->snd_wnd = room;
+
+        if(seq_gt(saved, c->snd_nxt)) c->snd_nxt = saved;
+    }
+
+    // The window, from the newest segment (RFC 793's SND.WL1 and SND.WL2).
+    if(seq_lt(c->snd_wl1, seq) || (c->snd_wl1 == seq && seq_le(c->snd_wl2, ack)))
+    {
+        c->snd_wnd = wnd;
+        c->snd_wl1 = seq;
+        c->snd_wl2 = ack;
+
+        if(wnd) c->persist_at = 0;
+    }
+}
+
+static bool fin_acknowledged(const net_tcp_conn *c) { return c->fin_sent && c->snd_una == c->snd_max; }
+
+/** A segment for an existing connection, past SYN-SENT. */
+static void segment_input(net_stack *s, net_tcp_conn *c, uint32_t seq, uint32_t ack, uint8_t flags, uint16_t wnd,
+                          const uint8_t *data, size_t length)
+{
+    uint32_t space = receive_free(c);
+
+    // RFC 793's acceptability, with an RST only right at the edge or within the window.
+    if(flags & RST)
+    {
+        if(seq_ge(seq, c->rcv_nxt) && seq_lt(seq, c->rcv_nxt + (space ? space : 1)))
+            drop(s, c, c->state == TCP_SYN_RECEIVED ? TCP_ERROR_REFUSED : TCP_ERROR_RESET);
+
+        return;
+    }
+
+    if(c->state == TCP_TIME_WAIT)
+    {
+        // A FIN sent again: the ACK was lost.
+        if(flags & FIN)
+        {
+            c->time_wait_until = now(s) + TIME_WAIT_MS;
+            output(s, c, true);
+        }
+
+        return;
+    }
+
+    if(flags & SYN && c->state != TCP_SYN_RECEIVED)
+    {
+        send_reset(s, c);
+        drop(s, c, TCP_ERROR_RESET);
+        return;
+    }
+
+    if(!(flags & ACK)) return;
+
+    if(c->state == TCP_SYN_RECEIVED)
+    {
+        if(ack != c->iss + 1)
+        {
+            send_raw(s, c->local, c->local_port, c->remote, c->remote_port, ack, 0, RST, 0, 0, NULL, 0);
+            return;
+        }
+
+        c->state   = TCP_ESTABLISHED;
+        c->snd_una = ack;
+        c->snd_wnd = wnd;
+        c->snd_wl1 = seq;
+        c->snd_wl2 = ack;
+        c->rto_at  = 0;
+    }
+
+    process_ack(s, c, ack, seq, wnd, length);
+
+    if(!c->used || c->state == TCP_CLOSED) return;
+
+    if(fin_acknowledged(c))
+    {
+        if(c->state == TCP_FIN_WAIT_1)
+            c->state = TCP_FIN_WAIT_2;
+        else if(c->state == TCP_CLOSING)
+        {
+            c->state           = TCP_TIME_WAIT;
+            c->time_wait_until = now(s) + TIME_WAIT_MS;
+        }
+        else if(c->state == TCP_LAST_ACK)
+        {
+            drop(s, c, TCP_ERROR_NONE);
+            return;
+        }
+    }
+
+    bool ack_now = false;
+
+    // Data, in order: what came before rcv_nxt is trimmed, what comes after it waits for the gap to be filled.
+    if(length || flags & FIN)
+    {
+        bool receiving = c->state == TCP_ESTABLISHED || c->state == TCP_FIN_WAIT_1 || c->state == TCP_FIN_WAIT_2;
+
+        ack_now = true;
+
+        if(seq_lt(seq, c->rcv_nxt))
+        {
+            uint32_t old = c->rcv_nxt - seq;
+
+            if(old >= length)
+            {
+                data += length;
+                seq += (uint32_t)length;
+                length = 0;
+            }
+            else
+            {
+                data += old;
+                length -= old;
+                seq = c->rcv_nxt;
+            }
+        }
+
+        if(seq != c->rcv_nxt)
+            flags &= (uint8_t)~FIN;  // Early: dropped, and the ACK says what is wanted.
+        else if(receiving && length)
+        {
+            uint32_t take = (uint32_t)length < space ? (uint32_t)length : space;
+
+            // Once the program has closed, what still comes is acknowledged and thrown away.
+            for(uint32_t i = 0; i < take && !c->user_closed; i++)
+                c->receive_buffer[(c->receive_head + c->receive_length + i) % NET_TCP_BUFFER] = data[i];
+
+            if(!c->user_closed) c->receive_length += take;
+
+            c->rcv_nxt += take;
+
+            if(take < length) flags &= (uint8_t)~FIN;
+        }
+
+        if(flags & FIN && seq_ge(c->rcv_nxt, seq + (uint32_t)length) && !c->fin_received)
+        {
+            c->fin_received = true;
+            c->rcv_nxt++;
+
+            switch(c->state)
+            {
+                case TCP_ESTABLISHED:
+                    c->state = TCP_CLOSE_WAIT;
+                    break;
+                case TCP_FIN_WAIT_1:
+                    c->state = TCP_CLOSING;
+
+                    if(fin_acknowledged(c))
+                    {
+                        c->state           = TCP_TIME_WAIT;
+                        c->time_wait_until = now(s) + TIME_WAIT_MS;
+                    }
+
+                    break;
+                case TCP_FIN_WAIT_2:
+                    c->state           = TCP_TIME_WAIT;
+                    c->time_wait_until = now(s) + TIME_WAIT_MS;
+                    break;
+                default:
+                    break;
+            }
+        }
+    }
+
+    output(s, c, ack_now);
+}
+
+static void tcp_input(net_stack *s, void *context, const net_ipv4_packet *packet)
+{
+    (void)context;
+
+    const uint8_t *t = packet->payload;
+
+    if(packet->length < NET_TCP_HEADER || packet->broadcast) return;
+
+    size_t header = (size_t)(t[12] >> 4) * 4;
+
+    if(header < NET_TCP_HEADER || header > packet->length ||
+       tcp_checksum(packet->source, packet->destination, t, packet->length) != 0)
+        return;
+
+    uint16_t       from = net_get16(t), to = net_get16(t + 2);
+    uint32_t       seq = net_get32(t + 4), ack = net_get32(t + 8);
+    uint8_t        flags  = t[13];
+    uint16_t       wnd    = net_get16(t + 14);
+    const uint8_t *data   = t + header;
+    size_t         length = packet->length - header;
+    net_tcp_conn  *c      = NULL;
+    net_tcp_conn  *listen = NULL;
+
+    for(int i = 0; i < NET_TCP_CONNECTIONS; i++)
+    {
+        net_tcp_conn *k = &s->tcp[i];
+
+        if(!k->used || k->local_port != to) continue;
+
+        if(k->state == TCP_LISTEN)
+            listen = k;
+        else if(k->remote == packet->source && k->remote_port == from && k->state != TCP_CLOSED)
+            c = k;
+    }
+
+    if(!c && listen && (flags & (SYN | ACK | RST)) == SYN)
+    {
+        int waiting = 0, index = index_of(s, listen);
+
+        for(int i = 0; i < NET_TCP_CONNECTIONS; i++)
+            waiting += s->tcp[i].used && s->tcp[i].listener == index && !s->tcp[i].accepted;
+
+        // A full backlog drops the SYN: the peer tries again.
+        if(waiting >= listen->backlog || (c = new_connection(s)) == NULL) return;
+
+        c->listener    = (int16_t)index;
+        c->local       = packet->destination;
+        c->local_port  = to;
+        c->remote      = packet->source;
+        c->remote_port = from;
+        c->irs         = seq;
+        c->rcv_nxt     = seq + 1;
+        c->state       = TCP_SYN_RECEIVED;
+        c->cwnd        = c->mss;
+        c->ssthresh    = 65535;
+        c->mss         = 1460;
+        read_options(c, t + NET_TCP_HEADER, header - NET_TCP_HEADER);
+        c->cwnd = c->mss;
+        output(s, c, false);
+        return;
+    }
+
+    if(!c)
+    {
+        // Nobody's: a reset, unless it is one (RFC 793, page 36).
+        if(flags & RST) return;
+
+        uint32_t span = (uint32_t)length + (flags & SYN ? 1 : 0) + (flags & FIN ? 1 : 0);
+
+        if(flags & ACK)
+            send_raw(s, packet->destination, to, packet->source, from, ack, 0, RST, 0, 0, NULL, 0);
+        else
+            send_raw(s, packet->destination, to, packet->source, from, 0, seq + span, RST | ACK, 0, 0, NULL, 0);
+
+        s->tcp_resets_sent++;
+        return;
+    }
+
+    if(c->state == TCP_SYN_SENT)
+    {
+        if(flags & ACK && ack != c->iss + 1)
+        {
+            if(!(flags & RST))
+                send_raw(s, c->local, c->local_port, c->remote, c->remote_port, ack, 0, RST, 0, 0, NULL, 0);
+
+            return;
+        }
+
+        if(flags & RST)
+        {
+            if(flags & ACK) drop(s, c, TCP_ERROR_REFUSED);
+
+            return;
+        }
+
+        if(!(flags & SYN) || !(flags & ACK)) return;
+
+        c->irs     = seq;
+        c->rcv_nxt = seq + 1;
+        c->snd_una = ack;
+        c->snd_wnd = wnd;
+        c->snd_wl1 = seq;
+        c->snd_wl2 = ack;
+        c->state   = TCP_ESTABLISHED;
+        c->rto_at  = 0;
+        c->retries = 0;
+        c->mss     = 1460;
+        read_options(c, t + NET_TCP_HEADER, header - NET_TCP_HEADER);
+        c->cwnd = 2u * c->mss;
+
+        if(c->timing)
+        {
+            rtt_sample(c, (uint32_t)(now(s) - c->timed_at));
+            c->timing = false;
+        }
+
+        // The ACK goes with any data queued meanwhile.
+        output(s, c, true);
+        return;
+    }
+
+    segment_input(s, c, seq, ack, flags, wnd, data, length);
+}
+
+void net_tcp_tick(net_stack *s)
+{
+    uint64_t t = now(s);
+
+    for(int i = 0; i < NET_TCP_CONNECTIONS; i++)
+    {
+        net_tcp_conn *c = &s->tcp[i];
+
+        if(!c->used) continue;
+
+        if(c->state == TCP_TIME_WAIT && t >= c->time_wait_until)
+        {
+            drop(s, c, TCP_ERROR_NONE);
+            continue;
+        }
+
+        if(c->rto_at && t >= c->rto_at)
+        {
+            bool syn = c->state == TCP_SYN_SENT || c->state == TCP_SYN_RECEIVED;
+
+            if(c->retries >= (syn ? SYN_RETRIES : RETRIES))
+            {
+                drop(s, c, TCP_ERROR_TIMEOUT);
+                continue;
+            }
+
+            // RFC 6298 and 5681: back off, start slowly again, and send from the first byte not acknowledged.
+            uint32_t flight = c->snd_nxt - c->snd_una;
+
+            c->retries++;
+            c->rto      = c->rto * 2 > RTO_MAX ? RTO_MAX : c->rto * 2;
+            c->ssthresh = flight / 2 > 2u * c->mss ? flight / 2 : 2u * c->mss;
+            c->cwnd     = c->mss;
+            c->timing   = false;
+            c->rto_at   = 0;
+            c->snd_nxt  = syn ? c->iss : c->snd_una;
+            output(s, c, false);
+            arm_rto(s, c);
+        }
+
+        if(c->persist_at && t >= c->persist_at)
+        {
+            uint32_t offset = c->snd_nxt - c->send_base;
+
+            c->persist_at = 0;
+
+            // One byte past the window: the peer answers with its window.
+            if(c->snd_wnd == 0 && offset < c->send_length)
+            {
+                send_segment(s, c, c->snd_nxt, ACK, c->send_buffer + offset, 1);
+                c->snd_nxt++;
+
+                if(seq_gt(c->snd_nxt, c->snd_max)) c->snd_max = c->snd_nxt;
+
+                arm_rto(s, c);
+            }
+        }
+    }
+}
+
+void net_tcp_init(net_stack *s)
+{
+    s->tcp_isn = (uint32_t)now(s) * 2654435761u;
+    net_set_protocol(s, NET_PROTOCOL_TCP, tcp_input, NULL);
+}

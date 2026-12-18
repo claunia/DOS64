@@ -58,6 +58,10 @@ extern "C"
         uint64_t (*milliseconds)(void *context);
 
         void *context;
+
+        /** Memory for TCP's buffers, which may be NULL: TCP then has none to work with. */
+        void *(*allocate)(void *context, size_t bytes);
+        void (*release)(void *context, void *block);
     } net_platform;
 
     typedef enum
@@ -161,6 +165,77 @@ extern "C"
 #define NET_UDP_PORTS  16
 #define NET_UDP_HEADER 8
 
+#define NET_TCP_CONNECTIONS 16
+#define NET_TCP_BUFFER      16384  ///< Each way, per connection.
+#define NET_TCP_HEADER      20
+
+    typedef enum
+    {
+        TCP_CLOSED,
+        TCP_LISTEN,
+        TCP_SYN_SENT,
+        TCP_SYN_RECEIVED,
+        TCP_ESTABLISHED,
+        TCP_FIN_WAIT_1,
+        TCP_FIN_WAIT_2,
+        TCP_CLOSE_WAIT,
+        TCP_CLOSING,
+        TCP_LAST_ACK,
+        TCP_TIME_WAIT,
+    } net_tcp_state;
+
+    typedef enum
+    {
+        TCP_ERROR_NONE,
+        TCP_ERROR_REFUSED,  ///< The peer answered the SYN with a reset.
+        TCP_ERROR_RESET,    ///< The peer reset the connection.
+        TCP_ERROR_TIMEOUT,  ///< The peer stopped answering.
+        TCP_ERROR_NO_ROUTE,
+    } net_tcp_error;
+
+    /** A TCP connection, or a listener (RFC 793). */
+    typedef struct
+    {
+        bool          used;
+        net_tcp_state state;
+        net_tcp_error error;
+        bool          user_closed;  ///< The program is done with it: it goes once the connection ends.
+        bool          fin_queued;   ///< The program shut sending down.
+        bool          fin_sent;
+        bool          fin_received;
+        bool          accepted;
+        int16_t       listener;  ///< The listener a connection came from, or -1.
+        uint16_t      backlog;   ///< A listener's.
+
+        uint32_t local, remote;
+        uint16_t local_port, remote_port;
+
+        // Sending.
+        uint32_t iss, snd_una, snd_nxt, snd_wnd, snd_wl1, snd_wl2, snd_max;
+        uint32_t send_base;  ///< The sequence number of send_buffer[0].
+        uint16_t mss;
+        uint8_t *send_buffer;
+        uint32_t send_length;
+
+        // Receiving.
+        uint32_t irs, rcv_nxt;
+        uint8_t *receive_buffer;
+        uint32_t receive_head, receive_length;
+        uint32_t window_sent;  ///< The window last advertised.
+
+        // Timers and congestion.
+        uint64_t rto_at;  ///< 0 when off.
+        uint64_t persist_at;
+        uint64_t time_wait_until;
+        uint32_t rto, srtt, rttvar;
+        bool     timing;
+        uint32_t timed_seq;
+        uint64_t timed_at;
+        uint8_t  retries;
+        uint32_t cwnd, ssthresh;
+        uint8_t  dupacks;
+    } net_tcp_conn;
+
     struct net_stack
     {
         net_platform  platform;
@@ -187,6 +262,10 @@ extern "C"
         uint16_t         udp_next_port;             ///< The next ephemeral port to try.
         struct net_dhcp *dhcp[NET_MAX_INTERFACES];  ///< The interfaces' DHCP clients.
         uint64_t         udp_no_port;               ///< Datagrams for ports nobody listens on.
+
+        net_tcp_conn tcp[NET_TCP_CONNECTIONS];
+        uint32_t     tcp_isn;  ///< Moves on with each connection.
+        uint64_t     tcp_resets_sent;
 
         net_icmp_handler icmp_handler;
         void            *icmp_context;
@@ -253,6 +332,42 @@ extern "C"
     /** Sends a datagram, as net_ipv4_send() sends packets. */
     net_result net_udp_send(net_stack *stack, int slot, uint32_t source, uint16_t source_port, uint32_t destination,
                             uint16_t destination_port, const void *data, size_t length);
+
+    /// TCP (RFC 793, RFC 1122, RFC 5681, RFC 6298). Connections are named by their index; errors are negative.
+
+    /** Starts handling TCP. */
+    void net_tcp_init(net_stack *stack);
+
+    /** Opens a connection to @p port at @p address: its index, or -1 when no slot or memory is left. */
+    int net_tcp_connect(net_stack *stack, uint32_t address, uint16_t port);
+
+    /** Listens on @p port for up to @p backlog waiting connections: the listener's index, or -1. */
+    int net_tcp_listen(net_stack *stack, uint16_t port, uint16_t backlog);
+
+    /** A connection the listener has made, which is now the caller's: its index, or -1 when none waits. */
+    int net_tcp_accept(net_stack *stack, int listener);
+
+    /** Queues up to @p length bytes to send: how many it took, or -1 when the connection cannot send. */
+    int net_tcp_send(net_stack *stack, int index, const void *data, size_t length);
+
+    /** Takes up to @p length bytes received: how many, 0 at the end of the stream, or -1 when none yet. */
+    int net_tcp_receive(net_stack *stack, int index, void *buffer, size_t length);
+
+    /** How many bytes wait to be received, and how many more can be queued to send. */
+    uint32_t net_tcp_readable(const net_stack *stack, int index);
+    uint32_t net_tcp_writable(const net_stack *stack, int index);
+
+    /** Sends a FIN after what is queued: the program sends no more. */
+    void net_tcp_shutdown(net_stack *stack, int index);
+
+    /** The program is done: shuts down, and frees the connection once it ends. A listener goes at once. */
+    void net_tcp_close(net_stack *stack, int index);
+
+    /** Resets the connection and frees it. */
+    void net_tcp_abort(net_stack *stack, int index);
+
+    /** Runs the retransmission, persist and TIME-WAIT timers; every NET_TICK_MS or so. */
+    void net_tcp_tick(net_stack *stack);
 
     /** The class's netmask of @p address: 255.0.0.0 for class A, and so on. */
     uint32_t net_class_netmask(uint32_t address);
