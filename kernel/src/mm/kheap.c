@@ -20,11 +20,11 @@
  * @file kheap.c
  * @brief Kernel heap.
  *
- * The heap (lib/mm) takes whole pages from the physical memory manager and uses them through the direct map, so it
+ * The heap (heap.c) takes whole pages from the physical memory manager and uses them through the direct map, so it
  * needs no page table changes.
  */
 
-#include <mm/heap.h>
+#include "mm/heap.h"
 
 #include "arch/cpu.h"
 #include "core/kernel.h"

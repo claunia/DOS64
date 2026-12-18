@@ -27,7 +27,7 @@
 
 #include <base/string.h>
 
-#include <mm/heap.h>
+#include "mm/heap.h"
 
 #define SLAB_MAGIC  0x42414C534F443634ULL  // "64DOSLAB"
 #define LARGE_MAGIC 0x45524C534F443634ULL  // "64DOSLRE"

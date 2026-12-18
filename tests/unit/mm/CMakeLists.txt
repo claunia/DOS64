@@ -17,6 +17,10 @@
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
 #
-# Unit tests for lib/mm.
+# Unit tests for the kernel's heap and page runs (kernel/src/mm/heap.c and page_runs.c), built for the host.
 
-dos64_add_unit_test(mm_tests SOURCES heap_tests.cpp page_runs_tests.cpp LIBRARIES dos64_mm)
+set(mm "${PROJECT_SOURCE_DIR}/kernel/src/mm")
+
+dos64_add_unit_test(mm_tests SOURCES heap_tests.cpp page_runs_tests.cpp "${mm}/heap.c" "${mm}/page_runs.c"
+                    LIBRARIES dos64_base)
+target_include_directories(mm_tests PRIVATE "${PROJECT_SOURCE_DIR}/kernel/src")

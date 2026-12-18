@@ -30,7 +30,7 @@
 
 #include <gtest/gtest.h>
 
-#include <mm/heap.h>
+#include "mm/heap.h"
 
 namespace
 {

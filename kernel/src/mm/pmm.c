@@ -20,11 +20,11 @@
  * @file pmm.c
  * @brief Physical memory manager.
  *
- * Free memory is a page run set (lib/mm) with a fixed table of runs. The first megabyte is never handed out, so page 0
- * stays a null pointer and low memory stays available for things like an SMP start-up trampoline.
+ * Free memory is a page run set (page_runs.c) with a fixed table of runs. The first megabyte is never handed out, so
+ * page 0 stays a null pointer and low memory stays available for things like an SMP start-up trampoline.
  */
 
-#include <mm/page_runs.h>
+#include "mm/page_runs.h"
 
 #include "arch/cpu.h"
 #include "core/kernel.h"
