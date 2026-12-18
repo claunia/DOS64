@@ -6,7 +6,8 @@
 # Licensed under the Apache License, Version 2.0 with LLVM Exceptions; see
 # <https://llvm.org/LICENSE.txt> for the license and its exceptions.
 #
-# CMake platform module for DOS64, found through the SDK's toolchain file.
+# CMake platform module for DOS64, found through the SDK's toolchain file, and among the modules of DOS64's own CMake in
+# \DEV\SHARE\CMAKE (D125).
 #
 # Programs are .exe files starting at dos64_start, DLLs are .dll files starting at dos64_dll_start with an import
 # library next to them, both from libdos64. DOS64 is set, and neither WIN32 nor UNIX is.
@@ -41,5 +42,5 @@ foreach(lang C CXX)
     string(CONCAT CMAKE_${lang}_CREATE_SHARED_MODULE
                   "<CMAKE_${lang}_COMPILER> <LANGUAGE_COMPILE_FLAGS> <LINK_FLAGS> -shared -nostdlib "
                   "-Wl,--entry,DriverEntry -Wl,--subsystem,native -o <TARGET> <OBJECTS> <LINK_LIBRARIES> "
-                  "${CMAKE_SYSROOT}/lib/dos64krnl.lib")
+                  "-ldos64krnl")
 endforeach()

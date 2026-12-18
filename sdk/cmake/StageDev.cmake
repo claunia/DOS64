@@ -18,6 +18,7 @@
 #   -DNINJA_EXE=<file>  ninja for DOS64, NINJA.EXE
 #   -DCMAKE_EXE=<file>  CMake for DOS64, CMAKE.EXE
 #   -DCMAKE_SOURCE=<dir> CMake's prepared sources, whose modules and templates go to \DEV\SHARE\CMAKE
+#   -DPLATFORM=<file>   the SDK's CMake platform module, DOS64.cmake, which DOS64's CMake takes among its modules
 #   -DDESTINATION=<dir> the staged \DEV
 #   -DSTAMP=<file>      touched when anything in DESTINATION changed, for the images to depend on
 #
@@ -26,7 +27,8 @@
 
 cmake_minimum_required(VERSION 3.20)
 
-foreach(variable FILES LLVM SYSROOT SAMPLES MAKE_EXE NASM NINJA_EXE CMAKE_EXE CMAKE_SOURCE DESTINATION STAMP)
+foreach(variable FILES LLVM SYSROOT SAMPLES MAKE_EXE NASM NINJA_EXE CMAKE_EXE CMAKE_SOURCE PLATFORM DESTINATION
+                 STAMP)
     if(NOT ${variable})
         message(FATAL_ERROR "StageDev.cmake needs -D${variable}=")
     endif()
@@ -59,6 +61,7 @@ want(BIN/NINJA.EXE "${NINJA_EXE}")
 want(BIN/CMAKE.EXE "${CMAKE_EXE}")
 want_tree("${CMAKE_SOURCE}/Modules" SHARE/CMAKE/Modules/)
 want_tree("${CMAKE_SOURCE}/Templates" SHARE/CMAKE/Templates/)
+want(SHARE/CMAKE/Modules/Platform/DOS64.cmake "${PLATFORM}")
 
 foreach(tool ar nm objcopy objdump readobj rc)
     string(TOUPPER "${tool}" upper)

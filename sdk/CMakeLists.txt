@@ -449,6 +449,7 @@ if(DOS64_BUILD_LLVM)
                     "-DMAKE_EXE=${DOS64_SDK_DIR}/programs/make/MAKE.EXE" "-DNASM=${DOS64_SDK_DIR}/programs/nasm"
                     "-DNINJA_EXE=${DOS64_SDK_DIR}/programs/ninja/NINJA.EXE"
                     "-DCMAKE_EXE=${DOS64_SDK_DIR}/programs/cmake/bin/cmake.exe" "-DCMAKE_SOURCE=${cmake_source}"
+                    "-DPLATFORM=${CMAKE_CURRENT_SOURCE_DIR}/cmake/Platform/DOS64.cmake"
                     "-DDESTINATION=${DOS64_STAGE_DIR}/DEV" "-DSTAMP=${dev_stamp}"
                     -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/StageDev.cmake"
             BYPRODUCTS "${dev_stamp}"
