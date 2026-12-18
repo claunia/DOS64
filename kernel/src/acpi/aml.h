@@ -254,6 +254,9 @@ extern "C"
     /** The next device after @p after (NULL to start) in namespace order whose _HID or _CID is @p id. */
     aml_node *aml_find_device(aml_namespace *ns, const char *id, aml_node *after);
 
+    /** The object type of a node (AML_DEVICE, AML_METHOD and the others), AML_UNINITIALIZED for plain scopes. */
+    uint8_t aml_node_type(aml_node *node);
+
     /** The node after @p node in a depth-first walk of the namespace, NULL at the end. */
     aml_node *aml_next_node(const aml_node *node);
 

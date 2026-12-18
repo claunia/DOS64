@@ -3145,3 +3145,17 @@ line, or in a new section at the end, with comments and the other lines kept, by
 SERVER's INI writer became when MIXER became its second user. The DOS programs started afterwards take them, unless
 their own settings say otherwise. Tested in QEMU: the Sound Blaster Pro 2 on IRQ 5 and the MT-32 chosen in the tab were
 what the VDM started with, and unit tests cover reading and writing VDM.INI.
+
+### D174: Programs list the machine's PCI functions, USB devices and ACPI devices
+
+2026-12-18. INSTALLHW has to find the drivers that fit the machine, and nothing told a program what hardware there is.
+Three system calls of group 0x0B, beside MEM's, list it, each by index from 0 until DOS64_E_NO_MORE_FILES:
+DOS64_SYS_PCI_FUNCTION (0x0B30) gives a PCI function's address, IDs, subsystem IDs, class, subclass, interface and
+revision, and whether a loadable driver has claimed it, as the driver interface's dos64k_pci_get describes it;
+DOS64_SYS_USB_DEVICE (0x0B31) a USB device's IDs, class, speed, its configuration's interfaces (alternate settings 0,
+eight at most) with their classes, whether a driver has it, and where it is ("xhci0:5"), from a list the USB core now
+keeps of the devices attached; DOS64_SYS_ACPI_DEVICE (0x0B32) a device of ACPI's namespace that has a _HID, with its
+full name, its _HID, up to four _CIDs, as strings whether the AML gives an EISA ID or a string, and its _STA. The SDK
+wraps them as `dos64_get_pci_function()`, `dos64_get_usb_device()` and `dos64_get_acpi_device()`. The kernel's own
+drivers (AHCI, the USB controllers) do not claim their PCI functions, so only the loadable drivers' show as claimed.
+Tested in QEMU with HWTEST, a test program that lists all three.

@@ -24,6 +24,7 @@
 #include <base/format.h>
 #include <base/string.h>
 
+#include "arch/cpu.h"
 #include "core.h"
 #include "core/log.h"
 #include "dev/timer.h"
@@ -114,6 +115,73 @@ static int config_rank(const uint8_t *config, size_t length)
     }
 
     return rank;
+}
+
+/// The devices attached, for DOS64_SYS_USB_DEVICE (D174).
+
+#define REGISTERED 128
+
+static usb_device *registered[REGISTERED];
+
+static void usb_register(usb_device *d)
+{
+    for(int i = 0; i < REGISTERED; i++)
+        if(!registered[i])
+        {
+            registered[i] = d;
+            return;
+        }
+}
+
+static void usb_unregister(usb_device *d)
+{
+    for(int i = 0; i < REGISTERED; i++)
+        if(registered[i] == d) registered[i] = NULL;
+}
+
+bool usb_describe(uint32_t index, dos64_usb_device_info *info)
+{
+    uint64_t    flags = cpu_save_flags_and_disable();
+    usb_device *d     = NULL;
+
+    for(int i = 0; i < REGISTERED && !d; i++)
+        if(registered[i] && !registered[i]->gone && index-- == 0) d = registered[i];
+
+    if(d)
+    {
+        base_memset(info, 0, sizeof(*info));
+        info->vendor_id    = d->descriptor.vendor;
+        info->product_id   = d->descriptor.product;
+        info->release      = d->descriptor.release;
+        info->device_class = d->descriptor.device_class;
+        info->subclass     = d->descriptor.device_subclass;
+        info->protocol     = d->descriptor.device_protocol;
+        info->speed        = d->speed == USB_SPEED_LOW    ? 1
+                             : d->speed == USB_SPEED_FULL ? 2
+                             : d->speed == USB_SPEED_HIGH ? 3
+                                                          : 4;
+
+        for(int i = 0; i < 8; i++)
+            if(d->drivers[i]) info->claimed = 1;
+
+        usb_interface u;
+
+        for(unsigned i = 0;
+            info->interface_count < DOS64_USB_INTERFACES && usb_config_interface(d->config, d->config_length, i, &u);
+            i++)
+        {
+            info->interfaces[info->interface_count].number          = u.number;
+            info->interfaces[info->interface_count].interface_class = u.interface_class;
+            info->interfaces[info->interface_count].subclass        = u.subclass;
+            info->interfaces[info->interface_count].protocol        = u.protocol;
+            info->interface_count++;
+        }
+
+        base_strlcpy(info->location, d->name, sizeof(info->location));
+    }
+
+    cpu_restore_flags(flags);
+    return d != NULL;
 }
 
 usb_device *usb_enumerate(usb_host *host, usb_device *parent, uint8_t port, uint8_t speed)
@@ -226,6 +294,7 @@ usb_device *usb_enumerate(usb_host *host, usb_device *parent, uint8_t port, uint
     klog("usb", "%s: %04x:%04x, %s speed, class %s", d->name, d->descriptor.vendor, d->descriptor.product,
          speed_name(speed), class_name(d->descriptor.device_class ? d->descriptor.device_class : d->config[9 + 5]));
 
+    usb_register(d);
     usb_attach(d);
     return d;
 
@@ -241,6 +310,7 @@ fail:
 void usb_remove(usb_device *d)
 {
     d->gone = true;
+    usb_unregister(d);
 
     for(int i = 0; i <= USB_MAX_CHILDREN; i++)
         if(d->children[i])

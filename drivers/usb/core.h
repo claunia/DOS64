@@ -27,6 +27,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include <dos64/syscalls.h>
 #include <usb/usb.h>
 
 /// Speeds, as xHCI's port speed IDs give them; the other controllers' drivers use the same numbers.
@@ -177,6 +178,9 @@ void usb_attach(usb_device *device);
  * its drivers. NULL when it does not answer.
  */
 usb_device *usb_enumerate(usb_host *host, usb_device *parent, uint8_t port, uint8_t speed);
+
+/** Describes the @p index th device attached, for DOS64_SYS_USB_DEVICE: false past the last (D174). */
+bool usb_describe(uint32_t index, dos64_usb_device_info *info);
 
 /** Detaches a device and those below it, and lets its controller forget it. */
 void usb_remove(usb_device *device);

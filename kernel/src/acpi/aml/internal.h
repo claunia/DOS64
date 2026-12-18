@@ -78,9 +78,6 @@ aml_node *aml_node_add(aml_namespace *ns, aml_node *parent, uint32_t name);
 void      aml_node_delete(aml_namespace *ns, aml_node *node);
 aml_node *aml_node_target(aml_node *node);  ///< Follows aliases.
 
-/** The object type of a node, AML_UNINITIALIZED for plain scopes. */
-uint8_t aml_node_type(aml_node *node);
-
 /** Runs a method with arguments, or returns the object of any other node (reading fields). */
 int aml_invoke(aml_namespace *ns, aml_node *node, aml_object **args, uint32_t count, aml_object **result);
 

@@ -755,6 +755,16 @@ extern "C"
  * buffers. */
 #define DOS64_SYS_BUFFER_DISK 0x0B11
 
+/// The machine's hardware, as INSTALLHW looks for drivers that fit it (D174). Each lists from index 0 and gives
+/// DOS64_E_NO_MORE_FILES past the last.
+
+/** (index, dos64_pci_function *): PCI function @p index, in the order the kernel found them. */
+#define DOS64_SYS_PCI_FUNCTION 0x0B30
+/** (index, dos64_usb_device_info *): USB device @p index of those attached now, hubs included. */
+#define DOS64_SYS_USB_DEVICE   0x0B31
+/** (index, dos64_acpi_device_info *): device @p index of ACPI's namespace that has a _HID, in namespace order. */
+#define DOS64_SYS_ACPI_DEVICE  0x0B32
+
 /**
  * (const dos64_vdm_memory *, const dos64_vdm_block *, count): what DOS programs get in the VDM, as the VDM found it
  * when MEM started it to measure (D110); the VDM calls it. Kept until the next call; DOS64_E_INVALID_DATA for a
@@ -1573,6 +1583,62 @@ extern "C"
         uint32_t dirty;        ///< Of which written, and not on the disk yet.
         uint64_t sectors;      ///< Of the disk.
     } dos64_buffer_disk;
+
+    /** What DOS64_SYS_PCI_FUNCTION gives about one PCI function. */
+    typedef struct
+    {
+        uint16_t segment;
+        uint8_t  bus;
+        uint8_t  device;
+        uint8_t  function;
+        uint8_t  class_code;
+        uint8_t  subclass;
+        uint8_t  prog_if;
+        uint16_t vendor_id;
+        uint16_t device_id;
+        uint16_t subsystem_vendor_id;
+        uint16_t subsystem_id;
+        uint8_t  revision;
+        uint8_t  claimed;  ///< 1 when a loadable driver has it; the kernel's own (AHCI, USB) do not say.
+    } dos64_pci_function;
+
+#define DOS64_USB_INTERFACES 8  ///< Interfaces dos64_usb_device_info describes at most.
+
+    /** What DOS64_SYS_USB_DEVICE gives about one USB device. */
+    typedef struct
+    {
+        uint16_t vendor_id;
+        uint16_t product_id;
+        uint16_t release;  ///< bcdDevice.
+        uint8_t  device_class;
+        uint8_t  subclass;
+        uint8_t  protocol;
+        uint8_t  speed;    ///< 1 low, 2 full, 3 high, 4 super speed.
+        uint8_t  claimed;  ///< 1 when a driver has it, or one of its interfaces.
+        uint8_t  interface_count;
+
+        struct
+        {
+            uint8_t number;
+            uint8_t interface_class;
+            uint8_t subclass;
+            uint8_t protocol;
+        } interfaces[DOS64_USB_INTERFACES];  ///< Of its configuration, alternate settings 0.
+
+        char location[24];  ///< Its controller and ports, as "usb3:1.2".
+    } dos64_usb_device_info;
+
+#define DOS64_ACPI_CIDS 4  ///< _CIDs dos64_acpi_device_info gives at most.
+
+    /** What DOS64_SYS_ACPI_DEVICE gives about one device of ACPI's namespace. */
+    typedef struct
+    {
+        char     path[64];  ///< Its full name, as "\\_SB.PCI0.SBRG.COM1".
+        char     hid[16];   ///< _HID, as "PNP0501" or "ACPI0003".
+        char     cids[DOS64_ACPI_CIDS][16];
+        uint32_t cid_count;
+        uint32_t status;  ///< _STA: bit 0 present, bit 3 working; 0x0F when it has none.
+    } dos64_acpi_device_info;
 
     /** What DOS64_SYS_VDM_MEMORY_INFO gives, in bytes: what DOS programs get in the VDM. */
     typedef struct

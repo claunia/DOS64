@@ -42,6 +42,7 @@
 #include "console/con.h"
 #include "console/keyboard.h"
 #include "console/screen.h"
+#include "core/hwinfo.h"
 #include "core/kernel.h"
 #include "core/log.h"
 #include "storage/ahci.h"
@@ -192,6 +193,7 @@ __attribute__((ms_abi)) _Noreturn void kernel_entry(dos64_boot_info *info)
     dpmi_syscalls_init();
     audio_syscalls_init();
     beep_syscalls_init();
+    hwinfo_syscalls_init();
     ipstack_syscalls_init();
     sockets_syscalls_init();
     packet_syscalls_init();
