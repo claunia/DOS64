@@ -24,7 +24,7 @@ project(server LANGUAGES C)
 
 set(lib "${CMAKE_CURRENT_SOURCE_DIR}/../../lib")
 
-add_executable(server auth.c config.c files.c main.c smb2.c "${lib}/base/src/string.c" "${lib}/smb/src/crypto.c"
+add_executable(server auth.c config.c files.c main.c rpc.c smb2.c "${lib}/base/src/string.c" "${lib}/smb/src/crypto.c"
                       "${lib}/smb/src/ntlm.c")
 target_include_directories(server PRIVATE "${lib}/base/include" "${lib}/smb/include")
 target_link_libraries(server PRIVATE mbedcrypto)

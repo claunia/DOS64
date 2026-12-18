@@ -16,10 +16,15 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
-# Unit tests for SERVER.EXE's logons and SERVER.INI (apps/server), built for the host.
+# Unit tests for SERVER.EXE's logons, SERVER.INI and srvsvc pipe (apps/server), built for the host.
 
 set(server "${PROJECT_SOURCE_DIR}/apps/server")
 
-dos64_add_unit_test(server_tests SOURCES auth_tests.cpp config_tests.cpp "${server}/auth.c" "${server}/config.c"
-                    LIBRARIES dos64_smb)
+set(client "${PROJECT_SOURCE_DIR}/drivers/smb")
+
+# SMB.SYS's client builds the requests the srvsvc pipe's tests send, and reads its answers.
+dos64_add_unit_test(server_tests
+    SOURCES auth_tests.cpp config_tests.cpp rpc_tests.cpp "${server}/auth.c" "${server}/config.c" "${server}/rpc.c"
+            "${client}/rpc.c" "${client}/smb1.c" "${client}/smb2.c"
+    LIBRARIES dos64_fs dos64_smb)
 target_include_directories(server_tests PRIVATE "${server}")

@@ -28,13 +28,14 @@
  * SMB1's NEGOTIATE is answered only to move a client to SMB2, with the "SMB 2.???" wildcard. Files are DOS64's, through
  * its system calls: a share is a directory, its files and directories open as clients ask, read, written, listed,
  * renamed and deleted; DOS attributes and times map to Windows'. Locks are granted without being kept, change
- * notifications and oplocks are not offered, and IPC$'s pipes are not served yet.
+ * notifications and oplocks are not offered. IPC$ has one pipe, srvsvc, which lists the shares (rpc.c).
  */
 
 #include <dos64/dos64.h>
 #include <smb/crypto.h>
 #include <smb/ntlm.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "server.h"
@@ -56,6 +57,7 @@
 #define FSCTL_DFS_GET_REFERRALS       0x00060194u
 #define FSCTL_VALIDATE_NEGOTIATE_INFO 0x00140204u
 #define FSCTL_PIPE_TRANSCEIVE         0x0011C017u
+#define PIPE_OUT_MAX                  32768  ///< What a pipe's answer may hold.
 #define QUERY_RESTART_SCANS           0x01
 #define QUERY_RETURN_SINGLE_ENTRY     0x02
 #define QUERY_REOPEN                  0x10
@@ -130,6 +132,7 @@ static void close_open(server_open *o)
 
     if(o->delete_on_close) o->directory ? dos64_rmdir(o->path) : dos64_delete(o->path);
 
+    free(o->pipe_out);
     memset(o, 0, sizeof(*o));
     o->handle = o->search = -1;
 }
@@ -582,6 +585,84 @@ static bool info_of(const char *path, files_info *info)
     return false;
 }
 
+/** The shares as SRVSVC lists them. */
+static rpc_shares shares_of(void)
+{
+    static const char *names[SERVER_SHARES], *remarks[SERVER_SHARES];
+
+    for(unsigned i = 0; i < server.config.share_count; i++)
+    {
+        names[i]   = server.config.shares[i].name;
+        remarks[i] = server.config.shares[i].remark;
+    }
+
+    return (rpc_shares){server.config.name, "", server.config.share_count, names, remarks};
+}
+
+static uint32_t open_pipe(call *x, const char *name, size_t *length)
+{
+    while(*name == '\\') name++;
+
+    if(dos64_stricmp(name, "srvsvc")) return SMB_STATUS_OBJECT_NAME_NOT_FOUND;
+
+    server_open *o = NULL;
+
+    for(int i = 0; i < SERVER_OPENS && !o; i++)
+        if(!x->c->opens[i].id) o = &x->c->opens[i];
+
+    if(!o) return SMB_STATUS_REQUEST_NOT_ACCEPTED;
+
+    memset(o, 0, sizeof(*o));
+    o->handle = o->search = -1;
+    o->pipe_out           = malloc(PIPE_OUT_MAX);
+
+    if(!o->pipe_out) return SMB_STATUS_REQUEST_NOT_ACCEPTED;
+
+    o->pipe     = true;
+    o->writable = true;
+    o->id       = ++server.next_id;
+    o->session  = x->session->id;
+    o->tree     = x->tree->id;
+    snprintf(o->name, sizeof(o->name), "srvsvc");
+    x->related_file = o->id;
+
+    uint8_t *b = x->body;
+
+    memset(b, 0, 88);
+    put16(b, 89);
+    put32(b + 4, SMB_FILE_OPENED);
+    put32(b + 56, SMB_ATTR_NORMAL);
+    put64(b + 64, o->id);
+    put64(b + 72, o->id);
+    *length = 88;
+    return SMB_STATUS_SUCCESS;
+}
+
+/** Writes PDU @p pdu to pipe @p o: its answer waits to be read. */
+static bool pipe_write(server_open *o, const uint8_t *pdu, size_t length)
+{
+    rpc_shares shares = shares_of();
+
+    o->pipe_at     = 0;
+    o->pipe_length = rpc_handle(&o->rpc, &shares, pdu, length, o->pipe_out, PIPE_OUT_MAX);
+    return o->pipe_length != 0;
+}
+
+/** Takes up to @p wanted bytes of pipe @p o's answer to @p out: BUFFER_OVERFLOW when more is left. */
+static uint32_t pipe_read(server_open *o, uint8_t *out, size_t wanted, size_t *got)
+{
+    size_t left = o->pipe_length - o->pipe_at;
+
+    *got = 0;
+
+    if(!left) return SMB_STATUS_END_OF_FILE;
+
+    *got = left < wanted ? left : wanted;
+    memcpy(out, o->pipe_out + o->pipe_at, *got);
+    o->pipe_at += *got;
+    return *got < left ? SMB_STATUS_BUFFER_OVERFLOW : SMB_STATUS_SUCCESS;
+}
+
 static uint32_t create(call *x, size_t *length)
 {
     const uint8_t *r = x->request + HEADER;
@@ -591,13 +672,13 @@ static uint32_t create(call *x, size_t *length)
 
     if(x->length < HEADER + 56) return SMB_STATUS_INVALID_PARAMETER;
 
-    // IPC$'s pipes are not served yet.
-    if(x->tree->share < 0) return SMB_STATUS_OBJECT_NAME_NOT_FOUND;
-
     uint32_t access = get32(r + 24), attributes = get32(r + 28), disposition = get32(r + 36), options = get32(r + 40);
 
     if(!name_of(x->request, x->length, get16(r + 44), get16(r + 46), name, sizeof(name)))
         return SMB_STATUS_OBJECT_NAME_INVALID;
+
+    // IPC$ has one pipe, srvsvc, the server service.
+    if(x->tree->share < 0) return open_pipe(x, name, length);
 
     const server_share *share = &server.config.shares[x->tree->share];
 
@@ -789,6 +870,21 @@ static uint32_t read_file(call *x, size_t *length)
 
     if(wanted > SERVER_IO_MAX || wanted > x->room - 16) return SMB_STATUS_INVALID_PARAMETER;
 
+    if(o->pipe)
+    {
+        size_t   got    = 0;
+        uint32_t status = pipe_read(o, x->body + 16, wanted, &got);
+
+        if(!got) return status;
+
+        memset(x->body, 0, 16);
+        put16(x->body, 17);
+        x->body[2] = HEADER + 16;
+        put32(x->body + 4, (uint32_t)got);
+        *length = 16 + got;
+        return status;
+    }
+
     if(dos64_seek(o->handle, (int64_t)offset, DOS64_SEEK_SET) < 0) return SMB_STATUS_INVALID_PARAMETER;
 
     int64_t got = dos64_read(o->handle, x->body + 16, wanted);
@@ -826,9 +922,11 @@ static uint32_t write_file(call *x, size_t *length)
 
     if(data_offset > x->length || size > x->length - data_offset) return SMB_STATUS_INVALID_PARAMETER;
 
-    if(dos64_seek(o->handle, (int64_t)offset, DOS64_SEEK_SET) < 0) return SMB_STATUS_INVALID_PARAMETER;
+    if(o->pipe && !pipe_write(o, x->request + data_offset, size)) return SMB_STATUS_INVALID_PARAMETER;
 
-    int64_t written = size ? dos64_write(o->handle, x->request + data_offset, size) : 0;
+    if(!o->pipe && dos64_seek(o->handle, (int64_t)offset, DOS64_SEEK_SET) < 0) return SMB_STATUS_INVALID_PARAMETER;
+
+    int64_t written = o->pipe ? (int64_t)size : size ? dos64_write(o->handle, x->request + data_offset, size) : 0;
 
     if(written < 0) return status_of(written);
 
@@ -1298,7 +1396,14 @@ static uint32_t query_info(call *x, size_t *length)
 
     if(type == SMB2_INFO_FILE)
     {
-        if(!info_of(o->path, &info)) return SMB_STATUS_OBJECT_NAME_NOT_FOUND;
+        // A pipe has no file behind it: no times, no size.
+        if(o->pipe)
+        {
+            memset(&info, 0, sizeof(info));
+            info.attributes = SMB_ATTR_NORMAL;
+        }
+        else if(!info_of(o->path, &info))
+            return SMB_STATUS_OBJECT_NAME_NOT_FOUND;
 
         n = file_information(o, info_class, &info, x->body + 8, room);
     }
@@ -1517,6 +1622,32 @@ static uint32_t ioctl(call *x, size_t *length)
     uint8_t *b    = x->body;
 
     if(code == FSCTL_DFS_GET_REFERRALS) return SMB_STATUS_FS_DRIVER_REQUIRED;
+
+    // A pipe's request in, its answer out, in one go; what does not fit is left for READ.
+    if(code == FSCTL_PIPE_TRANSCEIVE)
+    {
+        server_open *o  = open_of(x, get64(r + 8));
+        size_t       in = get32(r + 24), count = get32(r + 28), most = get32(r + 44), got = 0;
+
+        if(!o || !o->pipe) return SMB_STATUS_INVALID_DEVICE_REQUEST;
+
+        if(in > x->length || count > x->length - in || !pipe_write(o, x->request + in, count))
+            return SMB_STATUS_INVALID_PARAMETER;
+
+        if(most > x->room - 48) most = x->room - 48;
+
+        uint32_t status = pipe_read(o, b + 48, most, &got);
+
+        memset(b, 0, 48);
+        put16(b, 49);
+        put32(b + 4, code);
+        memcpy(b + 8, r + 8, 16);
+        put32(b + 24, HEADER + 48);
+        put32(b + 32, HEADER + 48);
+        put32(b + 36, (uint32_t)got);
+        *length = 48 + got;
+        return status == SMB_STATUS_END_OF_FILE ? SMB_STATUS_SUCCESS : status;
+    }
 
     if(code != FSCTL_VALIDATE_NEGOTIATE_INFO) return SMB_STATUS_NOT_SUPPORTED;
 

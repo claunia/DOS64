@@ -31,6 +31,7 @@
 #include <smb/wire.h>
 
 #include "auth.h"
+#include "rpc.h"
 
 #define SERVER_SHARES      32
 #define SERVER_ACCOUNTS    32
@@ -107,19 +108,23 @@ typedef struct
 
 typedef struct
 {
-    uint64_t id;  ///< 0 when free: both halves of the FileId.
-    uint64_t session;
-    uint32_t tree;
-    int64_t  handle;  ///< DOS64's, for a file; -1 for a directory.
-    bool     directory, writable, delete_on_close;
-    char     path[SERVER_PATH_MAX];  ///< DOS64's path.
-    char     name[SERVER_PATH_MAX];  ///< As the client named it, from the share's root.
-    int64_t  search;                 ///< QUERY_DIRECTORY's DOS64 search, or -1.
-    unsigned search_next;            ///< Entries given: "." and ".." are 0 and 1.
-    bool     search_done;
-    bool     has_pending;    ///< An entry found that did not fit in the last answer.
-    uint8_t  pending[1024];  ///< That entry, a dos64_find_data.
-    char     pattern[SERVER_NAME_MAX * 4];
+    uint64_t  id;  ///< 0 when free: both halves of the FileId.
+    uint64_t  session;
+    uint32_t  tree;
+    int64_t   handle;  ///< DOS64's, for a file; -1 for a directory.
+    bool      directory, writable, delete_on_close;
+    char      path[SERVER_PATH_MAX];  ///< DOS64's path.
+    char      name[SERVER_PATH_MAX];  ///< As the client named it, from the share's root.
+    int64_t   search;                 ///< QUERY_DIRECTORY's DOS64 search, or -1.
+    unsigned  search_next;            ///< Entries given: "." and ".." are 0 and 1.
+    bool      search_done;
+    bool      has_pending;    ///< An entry found that did not fit in the last answer.
+    uint8_t   pending[1024];  ///< That entry, a dos64_find_data.
+    bool      pipe;           ///< IPC$'s srvsvc rather than a file.
+    rpc_state rpc;
+    uint8_t  *pipe_out;  ///< What the pipe answered, for READ to take.
+    size_t    pipe_length, pipe_at;
+    char      pattern[SERVER_NAME_MAX * 4];
 } server_open;
 
 typedef struct

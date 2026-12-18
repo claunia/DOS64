@@ -2904,3 +2904,19 @@ logon or at the share with `ACCESS_DENIED`, and an unencrypted request of a sess
 refused. AES-256 and the GMAC signing of 3.1.1 are not offered. Tested with smbclient, which encrypted in each SMB 3
 dialect and with both ciphers, and with Windows 11 25H2, which encrypted for a share that requires it, for a mapping
 with `-RequirePrivacy`, and for a server that requires it.
+
+### D159: SERVER.EXE lists its shares through SRVSVC on IPC$'s srvsvc pipe
+
+2026-12-18. Clients list a server's shares through DCE/RPC (C706, MS-RPCE) on the named pipe `srvsvc` of IPC$, with the
+server service's calls (MS-SRVS), as `NET VIEW`, `smbclient -L` and Windows' Explorer do. SERVER.EXE serves that pipe
+and no other: CREATE opens it, and each PDU written to it, by WRITE or by IOCTL's FSCTL_PIPE_TRANSCEIVE, is answered
+at once, the answer kept for READ when it does not fit (BUFFER_OVERFLOW, as a message-mode pipe does).
+`apps/server/rpc.c` accepts a BIND or ALTER_CONTEXT of SRVSVC 3.0 with NDR 2.0, refusing other interfaces and
+transfer syntaxes (NDR64, bind time feature negotiation) as provider rejections, and answers NetrShareEnum (15) and
+NetrShareEnumSticky (36) at levels 0 and 1, the configured shares and IPC$ (`STYPE_IPC` with `STYPE_SPECIAL`, "Remote
+IPC"), all in one answer without a resume handle, NetrShareGetInfo (16) at levels 0, 1 and 1005, and
+NetrServerGetInfo (21) at levels 100 and 101 (platform 500, version 10.0, workstation and server); levels 2 and 502,
+the administrators', are `ERROR_ACCESS_DENIED`, other levels `ERROR_INVALID_LEVEL`, a missing share
+`NERR_NetNameNotFound`, other calls a fault. Answers are cut into fragments the client's bind allows, up to 4280
+bytes. Unit tested with SMB.SYS's own client PDUs and NetrShareEnum reader; tested with smbclient, rpcclient and
+Windows 11's `net view`.

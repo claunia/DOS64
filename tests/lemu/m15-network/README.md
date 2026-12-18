@@ -127,7 +127,12 @@ buffer fills.
     with `-RequirePrivacy $true`, show `Encrypted True` in `Get-SmbConnection` and copy both ways with the same
     hashes. With `encrypt=yes` under `[server]`, every session is encrypted, smbclient's and Windows' without asking,
     and an SMB 2.1 client is refused at its logon.
-20. `vm-power quit`, and stop Samba with `pkill -x smbd`, the TLS server with `pkill -f s_server`, the TELNET server
+20. SMB server share listing: `smbclient -L //127.0.0.1 -p 4450 -U 'dos64%Dos64Test!'` lists SHARE with its remark,
+    ENC and IPC$ ("Remote IPC"), with `client max protocol=SMB2_02` too; `rpcclient //127.0.0.1 --port=4450 -U ...`
+    gives `srvinfo` (platform 500, version 10.0), `netshareenum 1` (NetrShareEnumSticky), `netsharegetinfo SHARE 1`,
+    and `WERR_NERR_NETNAMENOTFOUND` for a missing share. From Windows, with IPC$ mapped by `New-SmbMapping
+    -TcpPort 4450`, `net view \\127.0.0.1 /all` lists the three shares and their comments.
+21. `vm-power quit`, and stop Samba with `pkill -x smbd`, the TLS server with `pkill -f s_server`, the TELNET server
     with `pkill -f telnet-server.py`, and ProFTPD with `kill "$(cat build/uefi-debug/lemu/ftp/proftpd.pid)"`.
 
 ## Expected result
