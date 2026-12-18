@@ -67,6 +67,9 @@
 #   DISPLAY_UI  QEMU display, such as sdl or gtk (default: none; LEMU screenshots work without a window)
 #   NIC_MODEL   net variant: QEMU's card, such as e1000, e1000e or rtl8139 (default: virtio-net-pci)
 #   SMB_PORT    net variant: the host's port the guest's 10.0.2.100:445 reaches (default: 4445)
+#   NET_HOSTFWD net variant: a host forward, such as tcp:127.0.0.1:4450-:445, to reach a server in the guest
+#   AUDIO       a sound card for any variant: hda (Intel HDA with a duplex codec) or ac97; what it plays goes to
+#               AUDIO_WAV (default: build/<preset>/lemu/audio.wav), which LEMU's sound tool or a script can check
 #   BAD_SECTORS blank variant: sectors of the second disk that fail to read, separated by blanks, for SCANDISK's
 #               surface scan (default: none)
 #
@@ -309,6 +312,22 @@ case "$variant" in
         ;;
     *)
         echo "run-vm.sh: unknown variant '$variant'" >&2
+        exit 2
+        ;;
+esac
+
+# A sound card, whatever the variant: QEMU's wav backend keeps what it plays.
+case "${AUDIO:-}" in
+    hda)
+        args+=(-audiodev "wav,id=snd0,path=${AUDIO_WAV:-$state/audio.wav}" -device intel-hda
+            -device hda-duplex,audiodev=snd0)
+        ;;
+    ac97)
+        args+=(-audiodev "wav,id=snd0,path=${AUDIO_WAV:-$state/audio.wav}" -device AC97,audiodev=snd0)
+        ;;
+    "") ;;
+    *)
+        echo "run-vm.sh: unknown AUDIO '$AUDIO'" >&2
         exit 2
         ;;
 esac
