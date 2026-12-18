@@ -17,12 +17,12 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 /**
- * @file telnet.c
+ * @file protocol.c
  * @brief The TELNET protocol's client side.
  */
 
+#include "protocol.h"
 #include <string.h>
-#include <telnet/telnet.h>
 
 enum
 {
@@ -61,7 +61,7 @@ static void command(telnet *t, uint8_t verb, uint8_t option)
 }
 
 /** Queues @p byte of a subnegotiation, doubled when it is IAC. */
-static void sb_byte(telnet *t, uint8_t **at, uint8_t byte)
+static void sb_byte(uint8_t **at, uint8_t byte)
 {
     *(*at)++ = byte;
 
@@ -75,10 +75,10 @@ static void send_size(telnet *t)
     *at++ = TELNET_IAC;
     *at++ = TELNET_SB;
     *at++ = TELNET_NAWS;
-    sb_byte(t, &at, (uint8_t)(t->columns >> 8));
-    sb_byte(t, &at, (uint8_t)t->columns);
-    sb_byte(t, &at, (uint8_t)(t->rows >> 8));
-    sb_byte(t, &at, (uint8_t)t->rows);
+    sb_byte(&at, (uint8_t)(t->columns >> 8));
+    sb_byte(&at, (uint8_t)t->columns);
+    sb_byte(&at, (uint8_t)(t->rows >> 8));
+    sb_byte(&at, (uint8_t)t->rows);
     *at++ = TELNET_IAC;
     *at++ = TELNET_SE;
     queue(t, bytes, (size_t)(at - bytes));

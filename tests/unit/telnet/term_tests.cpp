@@ -18,11 +18,14 @@
  */
 /**
  * @file term_tests.cpp
- * @brief Tests of the terminal emulator (lib/term).
+ * @brief Tests of the terminal emulator (apps/telnet/term.c).
  */
 
 #include <gtest/gtest.h>
-#include <term/term.h>
+extern "C"
+{
+#include "term.h"
+}
 #include <string>
 
 namespace

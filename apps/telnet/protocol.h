@@ -17,7 +17,7 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 /**
- * @file telnet.h
+ * @file protocol.h
  * @brief The TELNET protocol's client side (RFC 854 and 855): commands, options and their negotiation.
  *
  * The bytes a server sends are split into its data, for the terminal, and its commands, which are answered: options
@@ -28,8 +28,8 @@
  * alone in binary mode. A CR NUL from the server is a CR.
  */
 
-#ifndef DOS64_TELNET_TELNET_H
-#define DOS64_TELNET_TELNET_H
+#ifndef DOS64_TELNET_PROTOCOL_H
+#define DOS64_TELNET_PROTOCOL_H
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -126,4 +126,4 @@ extern "C"
 }
 #endif
 
-#endif  // DOS64_TELNET_TELNET_H
+#endif  // DOS64_TELNET_PROTOCOL_H

@@ -23,12 +23,7 @@ project(telnet LANGUAGES C)
 
 set(lib "${CMAKE_CURRENT_SOURCE_DIR}/../../lib")
 
-add_executable(telnet
-    telnet.c
-    "${lib}/nls/src/codepages.c"
-    "${lib}/nls/src/nls.c"
-    "${lib}/telnet/src/telnet.c"
-    "${lib}/term/src/term.c")
-target_include_directories(telnet PRIVATE "${lib}/nls/include" "${lib}/telnet/include" "${lib}/term/include")
+add_executable(telnet telnet.c protocol.c term.c "${lib}/nls/src/codepages.c" "${lib}/nls/src/nls.c")
+target_include_directories(telnet PRIVATE "${lib}/nls/include")
 target_compile_options(telnet PRIVATE -Wall -Wextra)
 set_target_properties(telnet PROPERTIES OUTPUT_NAME TELNET SUFFIX ".EXE" C_STANDARD 17)

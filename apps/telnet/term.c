@@ -21,10 +21,10 @@
  * @brief The terminal emulator: control sequences, the screen and the keys.
  */
 
+#include "term.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <term/term.h>
 
 enum
 {

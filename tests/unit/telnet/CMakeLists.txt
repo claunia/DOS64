@@ -16,6 +16,9 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
-# Unit tests for lib/telnet.
+# Unit tests for TELNET's terminal emulator and protocol (apps/telnet/term.c and protocol.c), built for the host.
 
-dos64_add_unit_test(telnet_tests SOURCES telnet_tests.cpp LIBRARIES dos64_telnet)
+set(telnet "${PROJECT_SOURCE_DIR}/apps/telnet")
+
+dos64_add_unit_test(telnet_tests SOURCES protocol_tests.cpp term_tests.cpp "${telnet}/protocol.c" "${telnet}/term.c")
+target_include_directories(telnet_tests PRIVATE "${telnet}")

@@ -17,12 +17,15 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 /**
- * @file telnet_tests.cpp
- * @brief Tests of the TELNET protocol's client side (lib/telnet).
+ * @file protocol_tests.cpp
+ * @brief Tests of the TELNET protocol's client side (apps/telnet/protocol.c).
  */
 
 #include <gtest/gtest.h>
-#include <telnet/telnet.h>
+extern "C"
+{
+#include "protocol.h"
+}
 #include <string>
 
 namespace

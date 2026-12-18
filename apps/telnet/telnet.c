@@ -23,7 +23,7 @@
  *     TELNET host [port] [/TERM:type]
  *
  * Connects to @c host's TELNET server (port 23 unless given) and shows what it sends as an xterm would, on the whole
- * text screen, through lib/term; lib/telnet speaks the protocol. On port 23 the client asks for the server's echo and
+ * text screen, through term.c; protocol.c speaks the protocol. On port 23 the client asks for the server's echo and
  * offers its terminal's type (XTERM, then VT100, then ANSI, or /TERM:'s alone) and size; on other ports it only
  * answers, so that it can talk to other text protocols' servers. Keys go to the host: Enter as CR LF, Backspace as
  * DEL, the arrows, Home, End, Insert, Delete, Page Up and Down, F1 to F12 and Shift+Tab as xterm sends them, Alt+key
@@ -40,8 +40,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <telnet/telnet.h>
-#include <term/term.h>
+#include "protocol.h"
+#include "term.h"
 
 #define ESCAPE_KEY 0x1D  ///< Ctrl+], as Unix's telnet.
 
