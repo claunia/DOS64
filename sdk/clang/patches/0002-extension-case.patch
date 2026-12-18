@@ -1,0 +1,23 @@
+SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+
+This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
+Licensed under the Apache License, Version 2.0 with LLVM Exceptions; see <https://llvm.org/LICENSE.txt>.
+
+DOS's file names have no case, and its tools show them in capitals: clang on DOS64 takes a file's extension in
+small letters, so that FOO.C is C rather than C++ and FOO.H a C header.
+
+--- a/lib/Driver/Types.cpp
++++ b/lib/Driver/Types.cpp
+@@ -330,6 +330,12 @@
+ }
+ 
+ types::ID types::lookupTypeForExtension(llvm::StringRef Ext) {
++#ifdef __DOS64__
++  // DOS's file names have no case, and its tools show them in capitals: on
++  // DOS64 an extension means what it means in small letters, so FOO.C is C.
++  std::string LowerExt = Ext.lower();
++  Ext = LowerExt;
++#endif
+   return llvm::StringSwitch<types::ID>(Ext)
+       .Case("c", TY_C)
+       .Case("C", TY_CXX)
