@@ -655,5 +655,11 @@ int64_t dos64_audio_get_volume(unsigned device, unsigned control)
 int64_t dos64_audio_set_volume(unsigned device, unsigned control, unsigned left, unsigned right)
 { return dos64_syscall(DOS64_SYS_AUDIO_SET_VOLUME, device, control, (left & 0xFF) | (right & 0xFF) << 8, 0, 0, 0); }
 
+int64_t dos64_audio_get_default(unsigned which)
+{ return dos64_syscall(DOS64_SYS_AUDIO_GET_DEFAULT, which, 0, 0, 0, 0, 0); }
+
+int64_t dos64_audio_set_default(unsigned which, unsigned device)
+{ return dos64_syscall(DOS64_SYS_AUDIO_SET_DEFAULT, which, device, 0, 0, 0, 0); }
+
 int64_t dos64_beep(unsigned hz, unsigned milliseconds)
 { return dos64_syscall(DOS64_SYS_AUDIO_BEEP, hz, milliseconds, 0, 0, 0, 0); }
