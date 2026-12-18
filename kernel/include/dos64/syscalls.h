@@ -441,6 +441,16 @@ extern "C"
  */
 #define DOS64_SYS_SUBST_PATH 0x0782
 
+/**
+ * (drive, to; both 1 for A:): sends a drive's requests to another drive, as ASSIGN does (D177); to 0 ends that.
+ * DOS64_E_INVALID_DRIVE when @p to is not a drive, is the drive itself or is assigned itself, or when another drive is
+ * assigned to the drive. The disk IOCTLs are not sent on, as MS-DOS's were not.
+ */
+#define DOS64_SYS_ASSIGN 0x0783
+
+/** (drive, 1 for A:): the drive it is assigned to, 1 for A:, or 0 when it is not assigned. */
+#define DOS64_SYS_ASSIGNED 0x0784
+
     // Group 0x08: system.
 
 /** (): DOS64's version; RDX gets the DOS version programs see, 7.10. */
@@ -1407,7 +1417,9 @@ extern "C"
     } dos64_drive_info;
 
 /** The drive is a directory of another drive (SUBST): its volume's information is its host's. */
-#define DOS64_DRIVE_FLAG_SUBST 0x01
+#define DOS64_DRIVE_FLAG_SUBST    0x01
+/** The letter is ASSIGNed to another drive (D177): its information is that drive's. */
+#define DOS64_DRIVE_FLAG_ASSIGNED 0x02
 
 #define DOS64_DRIVE_FLOPPY  1
 #define DOS64_DRIVE_FIXED   2

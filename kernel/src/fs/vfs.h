@@ -61,6 +61,15 @@ fs_status vfs_change_directory(const char *path);
  */
 fs_status vfs_resolve(const char *path, int *drive, char *canonical, size_t size);
 
+/** The drive ASSIGN sends drive @p index's requests to, or @p index itself (D177). */
+int vfs_assigned(int index);
+
+/**
+ * Sends drive @p from's requests to drive @p to, or with -1 ends that; false when @p to is not a drive, is @p from or
+ * is assigned itself, or when another drive is assigned to @p from.
+ */
+bool vfs_assign(int from, int to);
+
 /** True when @p canonical ("\\DIR") on drive @p host is a SUBST drive's directory or its current directory. */
 bool vfs_subst_in_use(int host, const char *canonical);
 

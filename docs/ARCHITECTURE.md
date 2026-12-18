@@ -3194,3 +3194,23 @@ last up and adding `DEVICE=` with INSTALLHW's directory at the end, in a [COMMON
 boot menu's blocks and the last is not [COMMON], and keeping the old file as CONFIG.BAK. The drivers load when DOS64
 starts again. Its name is nine characters, which DOS64's long names allow. Tested in QEMU with an HDA card and a virtio
 network card, and with unit tests of reading `.hwids` from a PE image, of the matching and of CONFIG.SYS's lines.
+
+### D177: ASSIGN's drives are kept by the kernel and followed where paths and drive numbers are taken
+
+2026-12-18. MS-DOS's ASSIGN sent the requests for one drive to another, so that programs that only knew A: found their
+files on C:. As SUBST's drives (D044), DOS64's assignments are the kernel's, in vfs.c's table: DOS64_SYS_ASSIGN (0x0783)
+assigns a letter to a drive or ends that, DOS64_SYS_ASSIGNED (0x0784) says where a letter goes, and `dos64_assign()` and
+`dos64_assigned()` wrap them. A path's letter, or the current drive's for a relative path, is replaced by the drive's it
+is assigned to before the path is resolved, before SUBST is followed, so every program, the shell and the VDM's DOS
+programs, whose drives go through the same calls, see it. The drive calls that take a number (its information, its
+label, the current directory of a drive) take the drive assigned; an assigned letter becomes the current drive under its
+own name, so the prompt stays `Q:\>` and its directory is the assigned drive's. Its information carries
+DOS64_DRIVE_FLAG_ASSIGNED, so LABEL, FORMAT, CHKDSK, SCANDISK and SYS refuse it as they refuse SUBST drives, and the
+kernel's label call refuses it too; the disk IOCTLs are not sent on, as MS-DOS's were not. A letter may be assigned to a
+drive there is, not to itself, not to a drive that is assigned, and not when another letter is assigned to it, so a
+request goes one step at most. A drive that goes away, or a letter that becomes a drive (SUBST, NET USE, a USB disk),
+ends the assignments to it and of it; ending the assignment of the current letter, when it is no drive of its own, makes
+the drive it went to current. The VDM shows only the letters that are drives, so an assigned letter with no drive of its
+own, such as Q:, is not one of a DOS program's drives. ASSIGN.EXE is written from scratch, as FreeDOS's hooks DOS's
+interrupts: `ASSIGN x=y [...]`, with or without colons and blanks, `ASSIGN /STATUS` and `ASSIGN` alone, as MS-DOS's.
+Tested in QEMU.

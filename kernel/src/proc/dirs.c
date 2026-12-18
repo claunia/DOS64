@@ -272,11 +272,14 @@ static int64_t sys_getcwd(syscall_frame *frame)
     int  drive = (int)SYSCALL_ARG0(frame) ? (int)SYSCALL_ARG0(frame) - 1 : vfs_current_drive();
     char path[PATH_BYTES + 2];
 
-    if(drive < 0 || drive >= DRIVE_COUNT || !drives_get(drive)) return SYSCALL_ERROR(DOS64_E_INVALID_DRIVE);
+    // An assigned drive's directory is the current one of the drive it is assigned to, under its own letter (D177).
+    int real = vfs_assigned(drive);
+
+    if(drive < 0 || drive >= DRIVE_COUNT || !drives_get(real)) return SYSCALL_ERROR(DOS64_E_INVALID_DRIVE);
 
     path[0] = (char)('A' + drive);
     path[1] = ':';
-    base_strlcpy(path + 2, vfs_current_directory(drive), sizeof(path) - 2);
+    base_strlcpy(path + 2, vfs_current_directory(real), sizeof(path) - 2);
 
     return user_put_string((char *)SYSCALL_ARG1(frame), SYSCALL_ARG2(frame), path);
 }

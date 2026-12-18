@@ -55,17 +55,19 @@ static int64_t sys_set_drive(syscall_frame *frame)
 {
     int drive = (int)SYSCALL_ARG0(frame);
 
-    // DOS ignores a drive that is not there, and answers the number of letters all the same.
-    if(drive >= 0 && drive < DRIVE_COUNT && drives_get(drive)) vfs_set_current_drive(drive);
+    // DOS ignores a drive that is not there, and answers the number of letters all the same. An assigned letter becomes
+    // current under its own name (D177).
+    vfs_set_current_drive(drive);
 
     return last_drive;
 }
 
-/** The drive of an argument that is 0 for the current drive and 1 for A:. */
-static int drive_of(uint64_t argument) { return argument ? (int)argument - 1 : vfs_current_drive(); }
+/** The drive of an argument that is 0 for the current drive and 1 for A:, or the one ASSIGN sends it to. */
+static int drive_of(uint64_t argument) { return vfs_assigned(argument ? (int)argument - 1 : vfs_current_drive()); }
 
 static int64_t sys_drive_info(syscall_frame *frame)
 {
+    int          asked = SYSCALL_ARG0(frame) ? (int)SYSCALL_ARG0(frame) - 1 : vfs_current_drive();
     int          index = drive_of(SYSCALL_ARG0(frame));
     const drive *d     = index >= 0 && index < DRIVE_COUNT ? drives_get(index) : NULL;
 
@@ -91,12 +93,13 @@ static int64_t sys_drive_info(syscall_frame *frame)
     // A SUBST drive tells its host's kind, and that it is one.
     const drive *kind = d->kind == DRIVE_SUBST ? drives_get(d->host) : d;
 
-    out.flags = d->kind == DRIVE_SUBST ? DOS64_DRIVE_FLAG_SUBST : 0;
-    out.kind  = kind->kind == DRIVE_FLOPPY    ? DOS64_DRIVE_FLOPPY
-                : kind->kind == DRIVE_CDROM   ? DOS64_DRIVE_CDROM
-                : kind->kind == DRIVE_RAM     ? DOS64_DRIVE_RAM
-                : kind->kind == DRIVE_NETWORK ? DOS64_DRIVE_NETWORK
-                                              : DOS64_DRIVE_FIXED;
+    out.flags =
+        (d->kind == DRIVE_SUBST ? DOS64_DRIVE_FLAG_SUBST : 0) | (asked != index ? DOS64_DRIVE_FLAG_ASSIGNED : 0);
+    out.kind = kind->kind == DRIVE_FLOPPY    ? DOS64_DRIVE_FLOPPY
+               : kind->kind == DRIVE_CDROM   ? DOS64_DRIVE_CDROM
+               : kind->kind == DRIVE_RAM     ? DOS64_DRIVE_RAM
+               : kind->kind == DRIVE_NETWORK ? DOS64_DRIVE_NETWORK
+                                             : DOS64_DRIVE_FIXED;
 
     return user_write((void *)SYSCALL_ARG1(frame), &out, sizeof(out));
 }
@@ -104,6 +107,7 @@ static int64_t sys_drive_info(syscall_frame *frame)
 static int64_t sys_set_label(syscall_frame *frame)
 {
     char       label[64];
+    int        asked = SYSCALL_ARG0(frame) ? (int)SYSCALL_ARG0(frame) - 1 : vfs_current_drive();
     int        drive = drive_of(SYSCALL_ARG0(frame));
     fs_volume *volume;
     int64_t    status = user_string(label, (const char *)SYSCALL_ARG1(frame), sizeof(label));
@@ -112,8 +116,8 @@ static int64_t sys_set_label(syscall_frame *frame)
 
     if(drive < 0 || drive >= DRIVE_COUNT || !drives_get(drive)) return SYSCALL_ERROR(DOS64_E_INVALID_DRIVE);
 
-    // A SUBST drive has no label of its own.
-    if(drives_get(drive)->kind == DRIVE_SUBST) return SYSCALL_ERROR(DOS64_E_INVALID_DRIVE);
+    // A SUBST drive has no label of its own, nor an assigned letter (D177).
+    if(drives_get(drive)->kind == DRIVE_SUBST || asked != drive) return SYSCALL_ERROR(DOS64_E_INVALID_DRIVE);
 
     fs_status result = vfs_volume(drive, &volume);
 
@@ -182,6 +186,27 @@ static int64_t sys_subst_path(syscall_frame *frame)
     return user_put_string((char *)SYSCALL_ARG1(frame), SYSCALL_ARG2(frame), path);
 }
 
+static int64_t sys_assign(syscall_frame *frame)
+{
+    int from = (int)SYSCALL_ARG0(frame) - 1, to = (int)SYSCALL_ARG1(frame) - 1;
+
+    if(from < 0 || from >= last_drive || (to >= 0 && to >= last_drive) || !vfs_assign(from, to < 0 ? -1 : to))
+        return SYSCALL_ERROR(DOS64_E_INVALID_DRIVE);
+
+    return 0;
+}
+
+static int64_t sys_assigned(syscall_frame *frame)
+{
+    int index = (int)SYSCALL_ARG0(frame) - 1;
+
+    if(index < 0 || index >= DRIVE_COUNT) return SYSCALL_ERROR(DOS64_E_INVALID_DRIVE);
+
+    int to = vfs_assigned(index);
+
+    return to == index ? 0 : to + 1;
+}
+
 void drive_syscalls_init(void)
 {
     syscall_register(DOS64_SYS_GET_DRIVE, sys_get_drive);
@@ -191,4 +216,6 @@ void drive_syscalls_init(void)
     syscall_register(DOS64_SYS_SUBST, sys_subst);
     syscall_register(DOS64_SYS_UNSUBST, sys_unsubst);
     syscall_register(DOS64_SYS_SUBST_PATH, sys_subst_path);
+    syscall_register(DOS64_SYS_ASSIGN, sys_assign);
+    syscall_register(DOS64_SYS_ASSIGNED, sys_assigned);
 }

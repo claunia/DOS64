@@ -737,7 +737,7 @@ hardware or feature does not apply).
 
 ### MS-DOS
 
-- [ ] `ASSIGN`: one drive letter's requests go to another drive, kept by the kernel as SUBST drives are (D044)
+- [x] `ASSIGN`: one drive letter's requests go to another drive, kept by the kernel as SUBST drives are (D177)
 - [ ] `JOIN`: a drive appears as a directory of another drive, its own letter out of use
 - [ ] `APPEND`: the directories where programs find data files that are not where they open them
 - [ ] `BACKUP`, `RESTORE`, `MSBACKUP`

@@ -65,6 +65,9 @@ static const nls_codepage *codepage;  ///< The active code page, for short names
 
 static int floppy_letter = -1;  ///< Of A: and B: on one floppy drive, the one used last.
 
+/** ASSIGN's drives (D177): each letter's requests go to drive assigned[letter] - 1, or to itself when 0. */
+static int8_t assigned[DRIVE_COUNT];
+
 static const nls_codepage *active_codepage(void) { return codepage ? codepage : nls_codepage_find(437); }
 
 static bool device_read(void *context, uint64_t sector, uint32_t count, void *buffer)
@@ -484,8 +487,8 @@ bool vfs_device(const char *path, char device[9])
     int          drive;
     fs_path_kind kind;
 
-    return fs_path_resolve(path, current_drive, directory_of, NULL, canonical, sizeof(canonical), &drive, &kind) ==
-               FS_PATH_OK &&
+    return fs_path_resolve(path, vfs_assigned(current_drive), directory_of, NULL, canonical, sizeof(canonical), &drive,
+                           &kind) == FS_PATH_OK &&
            kind == FS_PATH_DEVICE && fs_device_name(canonical, device);
 }
 
@@ -520,7 +523,8 @@ int vfs_current_drive(void) { return current_drive; }
 
 bool vfs_set_current_drive(int drive)
 {
-    if(!drives_get(drive)) return false;
+    // An assigned letter is current under its own name, its requests going to the drive assigned (D177).
+    if(drive < 0 || drive >= DRIVE_COUNT || !drives_get(vfs_assigned(drive))) return false;
 
     current_drive = drive;
 
@@ -530,12 +534,55 @@ bool vfs_set_current_drive(int drive)
 const char *vfs_current_directory(int drive)
 { return drive >= 0 && drive < DRIVE_COUNT ? mounts[drive].directory : "\\"; }
 
-/** Resolves a path as it is written, without following SUBST drives: "X:\\SUB" stays on X:. */
+int vfs_assigned(int index)
+{ return index >= 0 && index < DRIVE_COUNT && assigned[index] ? assigned[index] - 1 : index; }
+
+bool vfs_assign(int from, int to)
+{
+    if(from < 0 || from >= DRIVE_COUNT) return false;
+
+    if(to < 0)
+    {
+        // A current letter that is no drive of its own leaves the drive it was assigned to current.
+        if(current_drive == from && assigned[from] && !drives_get(from)) current_drive = assigned[from] - 1;
+
+        assigned[from] = 0;
+        return true;
+    }
+
+    // To a drive there is, which is not assigned itself; and not to a drive others are assigned to, so that no
+    // request goes further than one step.
+    if(to >= DRIVE_COUNT || to == from || !drives_get(to) || assigned[to]) return false;
+
+    for(int i = 0; i < DRIVE_COUNT; i++)
+        if(assigned[i] == from + 1) return false;
+
+    assigned[from] = (int8_t)(to + 1);
+    return true;
+}
+
+/**
+ * Resolves a path as it is written, without following SUBST drives: "X:\\SUB" stays on X:. ASSIGN's drives are
+ * followed: a letter assigned to another drive, written or the current one, is that drive.
+ */
 static fs_status resolve_written(const char *path, int *drive, char *canonical, size_t size)
 {
     fs_path_kind kind;
+    char         mapped[FS_PATH_MAX];
 
-    switch(fs_path_resolve(path, current_drive, directory_of, NULL, canonical, size, drive, &kind))
+    if(path[0] && path[1] == ':')
+    {
+        int letter = (path[0] | 0x20) - 'a';
+
+        if(letter >= 0 && letter < DRIVE_COUNT && assigned[letter] && base_strlen(path) < sizeof(mapped))
+        {
+            base_strlcpy(mapped, path, sizeof(mapped));
+            mapped[0] = (char)('A' + assigned[letter] - 1);
+            path      = mapped;
+        }
+    }
+
+    switch(fs_path_resolve(path, vfs_assigned(current_drive), directory_of, NULL, canonical, size, drive, &kind))
     {
         case FS_PATH_OK:
             return kind == FS_PATH_FILE ? FS_OK : FS_NOT_FOUND;
@@ -709,6 +756,15 @@ void vfs_drive_gone(int index)
 void vfs_drive_ended(int index)
 {
     if(index >= 0 && index < DRIVE_COUNT) base_strlcpy(mounts[index].directory, "\\", sizeof(mounts[index].directory));
+
+    // A drive that goes, or comes, ends the assignments to it and of its letter.
+    for(int i = 0; i < DRIVE_COUNT; i++)
+        if(i == index || assigned[i] == index + 1)
+        {
+            if(current_drive == i && !drives_get(i)) current_drive = drives_boot() >= 0 ? drives_boot() : 2;
+
+            assigned[i] = 0;
+        }
 
     if(current_drive == index) current_drive = drives_boot() >= 0 ? drives_boot() : 2;
 }
