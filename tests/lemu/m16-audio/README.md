@@ -43,6 +43,11 @@ What the audio drivers play is kept by QEMU's wav backend, and measured on the h
    `AUDIOTEST TONE 300 1 /D:0`, then 400 on `/D:1`, 500 on `/D:2` and 600 on `/D:3`: wavcheck.py finds each tone
    alone in its own card's file.
 
+9. PC speaker: start the VM with `AUDIO=pcspk`. `BEEP 440 9 0 4 1000 9` sounds 440 Hz for half a second, a pause, then
+   1000 Hz for half a second; `TYPE` of a file holding BEL (07h) sounds the bell, 896 Hz for 120 ms. QEMU's wav
+   backend keeps only what the speaker plays, without the pauses: wavcheck.py finds 440 Hz, then 1000 Hz, then the
+   bell near 890 Hz, all at 24576.
+
 ## Expected result
 
 The tones' frequencies and levels in the recording are those asked for, whatever the stream's rate, bits and

@@ -21,8 +21,8 @@
  * @brief COMMAND.COM's system commands: ?, BEEP, BREAK, CHCP, CLS, COLOR, CTTY, DATE, TIME, TIMER, DELAY, VERIFY, VOL,
  * FREE, MEMORY, TRUENAME, REBOOT and VER.
  *
- * BEEP has no speaker to sound yet: it writes a bell and waits as long as the beep would last. CHCP changes the code
- * page through the kernel, once NLSFUNC is installed; DATE and TIME show and read dates the country's way.
+ * BEEP sounds the PC speaker and waits as long as each beep lasts. CHCP changes the code page through the kernel, once
+ * NLSFUNC is installed; DATE and TIME show and read dates the country's way.
  */
 
 #include <ctype.h>
@@ -155,12 +155,14 @@ static int cmd_beep(const char *arguments)
     // Each pair: a frequency, and a length in eighteenths of a second; below 20 Hz, a pause.
     for(int i = 0; i < count && !break_check(); i += 2)
     {
-        long length = i + 1 < count ? values[i + 1] : (long)shell.beep_length;
+        long     length = i + 1 < count ? values[i + 1] : (long)shell.beep_length;
+        uint64_t ms     = (uint64_t)(length > 0 ? length : 0) * 55;
 
-        if(values[i] >= 20) dos64_console_write("\a", 1);
-
-        dos64_sleep((uint64_t)(length > 0 ? length : 0) * 55);
+        dos64_beep(values[i] >= 20 ? (unsigned)values[i] : 0, (unsigned)ms);
+        dos64_sleep(ms);
     }
+
+    dos64_beep(0, 0);
 
     return 0;
 }
