@@ -647,6 +647,10 @@ sample that links into a working program.
 - [ ] mbedTLS in the SDK and the kernel's reach: the library (Apache-2.0) as a third-party submodule, built for DOS64
       with its entropy from the CPU's RDRAND and RDSEED and the clock, and a small TLS client interface over DOS64's
       sockets for programs; M18's iPhone pairing uses it too
+- [ ] SMB signing, on mbedTLS's SHA-256 and AES: SMB1's MD5 signatures with their sequence numbers, SMB 2.0.2 and
+      2.1's HMAC-SHA256, and SMB 3.0 and 3.0.2's AES-128-CMAC with the SP800-108 signing key, from the NTLM session
+      key; requests signed when the server requires it, responses checked, and servers that require signing (Windows
+      11 24H2 and Server 2025 by default, domain controllers) no longer refused
 - [ ] Root certificates: Mozilla's CA list, as curl publishes it (MPL-2.0), in `C:\DOS64\CERTS\CACERT.PEM`, with its
       licence and where it came from, and certificate checking against it by default
 - [ ] `FTP`, `TELNET`: FTP with FTPS, explicit (`AUTH TLS`) and implicit, through mbedTLS
