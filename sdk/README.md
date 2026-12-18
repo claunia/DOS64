@@ -10,11 +10,14 @@ target, `x86_64-pc-dos64`, linked against DOS64's own C and C++ libraries.
 | `bin`, `lib`                  | clang and lld for the host, which know `x86_64-pc-dos64`, and clang's headers
 | `cmake/dos64-toolchain.cmake` | The CMake toolchain file
 | `cmake/Platform/DOS64.cmake`  | The CMake platform module the toolchain file uses
-| `sysroot/include`             | C and C++ headers, and `<dos64/dos64.h>` with `<dos64/syscalls.h>`
-| `sysroot/lib`                 | `crt1.o`, `dllcrt1.o`, LLVM libc, libdos64, compiler-rt, libunwind, libc++abi, libc++
+| `sysroot/include`             | C and C++ headers, `<dos64/dos64.h>` with `<dos64/syscalls.h>`, mbedTLS's headers
+|                               | and `<dos64/tls.h>`
+| `sysroot/lib`                 | `crt1.o`, `dllcrt1.o`, LLVM libc, libdos64, compiler-rt, libunwind, libc++abi, libc++,
+|                               | mbedTLS (`libmbedtls`, `libmbedx509`, `libmbedcrypto`) and `libdos64tls`
 | `samples`                     | `hello` (C) and `hellocpp` (C++)
 
-The runtime libraries are licensed Apache-2.0 WITH LLVM-exception: programs built with the SDK may carry any license.
+The runtime libraries are licensed Apache-2.0 WITH LLVM-exception, and mbedTLS Apache-2.0: programs built with the
+SDK may carry any license.
 
 ## Requirements
 
@@ -47,6 +50,11 @@ HELLO.EXE` builds a program, and `bin/clang++` a C++ one.
 - **Files** opened without `b` are text mode, as in DOS's C compilers: `\n` is written as CR LF, and CR LF reads
   back as `\n` (D040). Binary streams keep the bytes as they are.
 - **Paths** are DOS paths: drive letters, `\` or `/` as separators, and long names.
+- **TLS and cryptography:** mbedTLS 3.6, its default configuration without what needs POSIX (its sockets, timers and
+  file reading), its entropy from the processor's RDSEED or RDRAND (D146). `<dos64/tls.h>` runs a TLS client over a
+  DOS64 socket, checking the server's certificate against `\DOS64\CERTS\CACERT.PEM` on the boot drive, or
+  `%SSL_CERT_FILE%`: link `dos64tls mbedtls mbedx509 mbedcrypto`. A processor with neither RDSEED nor RDRAND gives no
+  entropy, and TLS cannot start on it.
 - **`long`** is 32 bits wide, as on Windows; `wchar_t` is 32 bits wide, as on Unix.
 
 ## DLLs

@@ -2670,3 +2670,22 @@ polarity (QEMU's q35 links are active high). Lines that share a GSI share a vect
 their handlers, which must quiet their own device, as the line is level triggered; the last one to go masks the GSI.
 `dos64k_pci_interrupt()` returns 3 for INTx. On q35, an e1000, an NE2000 and an RTL8139 behind a bridge without
 `_PRT`, all on GSI 22, each get DHCP and answer PING with 1400 bytes.
+
+### D146: mbedTLS 3.6 in the SDK, with entropy from the processor and a TLS client over DOS64's sockets
+
+2026-12-18. Programs get TLS and cryptography from mbedTLS (`third_party/mbedtls`, Apache-2.0 OR GPL-2.0-or-later,
+taken as Apache-2.0 like the SDK's runtime), version 3.6, the long-term branch: mbedTLS 4 moved its cryptography into
+TF-PSA-Crypto and dropped the classic primitives' interfaces that SMB signing wants; moving to it is for later. It is
+built by its own CMake, which needs its `framework` submodule, with the SDK's toolchain; its configuration is the
+default with `sdk/mbedtls/dos64_config.h` appended, which leaves out what needs POSIX (its sockets, its timers, file
+reading, which lists directories, and PSA's key storage in files), and that configuration is installed as the
+sysroot's `mbedtls_config.h`, so that programs see what the library was built with. libdos64 gives it what DOS64
+does differently: entropy from RDSEED, else RDRAND (`mbedtls_hardware_poll`; a processor with neither gives none,
+and mbedTLS then refuses to start rather than use a guessable seed), and milliseconds from `dos64_ticks()`
+(`mbedtls_ms_time`). `libdos64tls`, `<dos64/tls.h>`, is the client programs use: TLS 1.2 and 1.3 over a connected
+DOS64 socket, the server's certificate checked against a PEM file of root certificates, `\DOS64\CERTS\CACERT.PEM`
+on the boot drive (`%COMSPEC%`'s, as there is no call for it) unless `%SSL_CERT_FILE%` names another, and its name
+sent and checked; sessions can be resumed, as FTPS servers want for data connections, and a refused certificate's
+reasons are told. `TLSTEST.EXE` runs mbedTLS's self-tests on DOS64 and connects: against OpenSSL's `s_server` on the
+host (`tests/lemu/m15-network/start-tls-server.sh`), with a test CA, TLS 1.3 and TLS 1.2 verify, a wrong host name
+is refused, and example.org answers.
