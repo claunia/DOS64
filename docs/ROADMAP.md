@@ -583,6 +583,8 @@ sample that links into a working program.
 - [ ] Packet driver interface inside the VDM
 - [x] SMB2 and SMB3 client: negotiate, session setup with NTLMv2, tree connect (D131)
 - [x] SMB redirector: shares as drive letters with long names; reading and writing (D131)
+- [ ] 8.3 aliases for network drives' long names when the server gives none, as Samba does not, for programs that
+      only know short names
 - [ ] SMB1 client (optional, for old servers)
 - [ ] `NET` command: USE, VIEW, LOGON, LOGOFF, TIME, START, STOP, CONFIG, PASSWORD, HELP
 - [ ] `FTP`, `TELNET`

@@ -54,6 +54,9 @@
 #            4096-byte sectors), each with one unformatted FAT partition, made when missing; delete them for fresh ones
 #   nvme-shell
 #            boots shell.img from an NVMe drive, like shell
+#   net      boots dos64.img like disk, with a network card on QEMU's user network (NIC_MODEL, virtio-net-pci by
+#            default) whose 10.0.2.100 port 445 reaches the host's port SMB_PORT, where
+#            tests/lemu/m15-network/start-samba.sh serves a share (see tests/lemu/m15-network)
 #
 # Environment:
 #   LEMU_QEMU   LEMU's qemu-system-x86_64 (default: qemu-system-x86_64 from PATH; a stock QEMU runs the VM, but the
@@ -62,6 +65,8 @@
 #   OVMF_CODE   OVMF firmware code (default: /usr/share/edk2/x64/OVMF_CODE.4m.fd)
 #   OVMF_VARS   OVMF variable store template (default: /usr/share/edk2/x64/OVMF_VARS.4m.fd)
 #   DISPLAY_UI  QEMU display, such as sdl or gtk (default: none; LEMU screenshots work without a window)
+#   NIC_MODEL   net variant: QEMU's card, such as e1000, e1000e or rtl8139 (default: virtio-net-pci)
+#   SMB_PORT    net variant: the host's port the guest's 10.0.2.100:445 reaches (default: 4445)
 #   BAD_SECTORS blank variant: sectors of the second disk that fail to read, separated by blanks, for SCANDISK's
 #               surface scan (default: none)
 #
@@ -260,6 +265,12 @@ case "$variant" in
             -drive "if=none,id=ns1,format=raw,file=$state/nvme-ns1.img" -device nvme-ns,drive=ns1,bus=nvme1,nsid=1
             -drive "if=none,id=ns2,format=raw,file=$state/nvme-ns2.img"
             -device nvme-ns,drive=ns2,bus=nvme1,nsid=2,logical_block_size=4096,physical_block_size=4096)
+        ;;
+    net)
+        # Each connection the guest opens to 10.0.2.100:445 gets its own netcat to the host's Samba.
+        forward="guestfwd=tcp:10.0.2.100:445-cmd:nc 127.0.0.1 ${SMB_PORT:-4445}"
+        args+=(-drive "if=none,id=disk0,format=raw,file=$images/dos64.img" -device ide-hd,drive=disk0,bus=ahci.0
+            -nic "user,model=${NIC_MODEL:-virtio-net-pci},$forward")
         ;;
     nvme-shell)
         if [ ! -f "$state/shell.img" ]; then

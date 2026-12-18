@@ -1,0 +1,59 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# This file is part of DOS64.
+# Copyright (c) 2026 Natalia Portillo.
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful, but
+# WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+# General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program. If not, see <https://www.gnu.org/licenses/>.
+#
+# Starts a private Samba for the M15 scenario: a share of a scratch directory on the host's port 4445 (or $SMB_PORT),
+# as the user running it, who logs on with the password Dos64Test!. Samba runs unprivileged, without root; its files
+# go in $SAMBA_DIR, build/<preset>/lemu/samba by default. Stop it with: pkill -f "smbd.*$SAMBA_DIR".
+
+set -euo pipefail
+
+root="$(git -C "$(dirname "$0")" rev-parse --show-toplevel)"
+dir="${SAMBA_DIR:-$root/build/${PRESET:-uefi-debug}/lemu/samba}"
+port="${SMB_PORT:-4445}"
+user="$(id -un)"
+
+mkdir -p "$dir"/{pid,lock,state,cache,private,ncalrpc,share/"Sub Dir"}
+
+cat > "$dir/smb.conf" <<CONF
+[global]
+  smb ports = $port
+  pid directory = $dir/pid
+  lock directory = $dir/lock
+  state directory = $dir/state
+  cache directory = $dir/cache
+  private dir = $dir/private
+  ncalrpc dir = $dir/ncalrpc
+  log file = $dir/log.%m
+  server role = standalone server
+  map to guest = Bad User
+  disable netbios = yes
+  disable spoolss = yes
+  load printers = no
+  server min protocol = SMB2_02
+[share]
+  path = $dir/share
+  read only = no
+  force user = $user
+CONF
+
+printf 'Hello from Samba\r\n' > "$dir/share/Long file name.txt"
+printf 'deep\r\n' > "$dir/share/Sub Dir/inner.txt"
+printf 'Dos64Test!\nDos64Test!\n' | pdbedit -s "$dir/smb.conf" -a -u "$user" -t > /dev/null
+smbd -D --no-process-group -l "$dir" -s "$dir/smb.conf"
+echo "Samba serves $dir/share on port $port as $user, password Dos64Test!"
