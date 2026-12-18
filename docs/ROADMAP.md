@@ -582,7 +582,9 @@ sample that links into a working program.
 - [x] DEC 21x4x driver, `TULIP.SYS`: QEMU's `tulip` (the 21143), LEMU's `tulip-21041`, and the Tulip family
 - [x] VMware vmxnet3 driver, `VMXNET3.SYS`: QEMU's `vmxnet3`
 - [x] Intel 82576 driver, `IGB.SYS`: QEMU's `igb`, and the 82575, 82576, 82580, I350 and I210/I211
-- [ ] Rocker switch driver, `ROCKER.SYS`: QEMU's `rocker`, each front port an interface
+- [ ] Rocker switch driver, `ROCKER.SYS`: QEMU's `rocker`, each front port an interface. Written, its ports, flows
+      and rings working, but QEMU 11.1's rocker corrupts each frame it gives the CPU (a byte early, the last one lost):
+      test DHCP and PING once QEMU or LEMU is fixed
 - [ ] USB network devices, `USBNET.SYS`: CDC-ECM and RNDIS, QEMU's `usb-net`; needs a USB interface for loadable
       drivers
 - [x] LEMU's e1000 82543GC (`e1000-82543gc`), which E1000.SYS already takes (LEMU, unlike QEMU, has these cards)
