@@ -131,6 +131,7 @@ Each milestone has a directory in `tests/lemu/`, such as `tests/lemu/m1-boot/`, 
 | M15       | `NET USE` maps a Samba share; `COPY` and `DIR` work on it (`tests/lemu/m15-network`)
 | M16       | A Sound Blaster test program plays audio, as detected by LEMU's sound tool
 | M17       | One scenario per program
+| M18       | On real hardware, an iPhone pairs once, then tethers (DHCP, PING, DNS) each time it is plugged in
 
 ### Debugging with LEMU
 

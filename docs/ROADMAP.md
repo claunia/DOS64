@@ -13,7 +13,7 @@ Within a milestone, take the first unchecked task unless a later one is a prereq
   [TESTING.md](TESTING.md).
 - Design decisions made while working go in the decision log of [ARCHITECTURE.md](ARCHITECTURE.md).
 - The [Backlog](#backlog) at the end holds wanted features with no milestone. They come after M17 unless the user
-  asks for one earlier.
+  asks for one earlier. M18 comes after the backlog.
 
 ---
 
@@ -590,7 +590,8 @@ sample that links into a working program.
 - [x] CDC-ECM USB network devices in `USBNET.SYS`, the data interface's alternate setting chosen by the driver
 - [x] iPhone USB tethering in `USBNET.SYS`: Apple's USB Ethernet interface, written from what Linux's ipheth driver
       shows of the protocol (D138)
-- [ ] Test iPhone USB tethering on real hardware: DHCP from Personal Hotspot, PING and DNS through it
+- [ ] Test iPhone USB tethering on real hardware: DHCP from Personal Hotspot, PING and DNS through it, once M18
+      pairs DOS64 with the iPhone
 - [ ] CDC-NCM USB network devices in `USBNET.SYS`: NCM's transfer blocks (NTH16 and NDP16) around the frames
 - [x] LEMU's e1000 82543GC (`e1000-82543gc`), which E1000.SYS already takes (LEMU, unlike QEMU, has these cards)
 - [x] VIA Rhine driver, `RHINE.SYS`: LEMU's `via-rhine` (the VT6102 Rhine-II), and the Rhine and Rhine-III
@@ -795,3 +796,30 @@ Wanted someday, not scheduled in any milestone.
       start-up and the static constructors are the suspects; measure each, then fix what dominates
 - [ ] A speed summary at the end of `COPY`, and of `MOVE` when it copies to another drive (not when it renames on the
       same drive): the bytes copied, the time taken and the throughput
+
+---
+
+## M18. iPhone pairing
+
+An iPhone sends nothing through USB tethering until the computer it trusts opens a lockdown session with it, on
+every connection: tested on Linux, `ipheth` has no carrier while `usbmuxd` is stopped, even with the phone paired, and
+gets one as soon as `usbmuxd` runs. `USBNET.SYS` sees a link, but its bulk transfers time out. This milestone makes
+DOS64 a computer the iPhone trusts, from what libimobiledevice and usbmuxd show of the protocols.
+
+- [ ] usbmux: the protocol on the iPhone's management interface (class `FF`, subclass `FE`, protocol `02`), its
+      version handshake and TCP-like connections to the phone's services
+- [ ] Property lists: XML plist reading and writing in `lib/`, for lockdown's messages, with unit tests
+- [ ] Lockdown: `QueryType`, `GetValue`, and the length-prefixed plist messages to `lockdownd` on port 62078
+- [ ] Pairing keys: an RSA key for the host, and X.509 certificates for the host, its root and the device, made from
+      the phone's `DevicePublicKey`, with mbedTLS
+- [ ] Pairing: the `Pair` request, the Trust prompt on the iPhone (waiting while it is shown, and the messages when it
+      is denied or the phone is locked), and the pairing record (`HostID`, `SystemBUID`, keys, certificates, the
+      escrow bag) stored on the boot drive in `\DOS64\LOCKDOWN`
+- [ ] Session: `StartSession` with the stored record and TLS over the usbmux connection, on each connection of a
+      paired iPhone; a phone that has forgotten the pairing (`InvalidHostID`) is paired again
+- [ ] `USBNET.SYS` runs the session before it starts tethering, and chooses the configuration Linux uses for it
+      (configuration 4 on a recent iPhone)
+- [ ] A program to pair, list and forget iPhones, like `idevicepair` (`pair`, `validate`, `unpair`)
+
+**Exit criteria:** on real hardware, a recent iPhone with Personal Hotspot shows the Trust prompt once, then gets
+DHCP, PING and DNS through `USBNET.SYS` each time it is plugged in.
