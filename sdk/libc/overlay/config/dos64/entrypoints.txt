@@ -1156,6 +1156,7 @@ if(LLVM_LIBC_FULL_BUILD)
     libc.src.wchar.wcsnrtombs
     libc.src.wchar.fgetwc
     libc.src.wchar.fgetws
+    libc.src.wchar.fputwc
     libc.src.wchar.fputws
     libc.src.wchar.fwide
     libc.src.wchar.getwc
@@ -1163,6 +1164,8 @@ if(LLVM_LIBC_FULL_BUILD)
     libc.src.wchar.putwc
     libc.src.wchar.putwchar
     libc.src.wchar.ungetwc
+    # libc++'s wide strings and streams need it (D121).
+    libc.src.wchar.swprintf
 
     # nl_types.h entrypoints
 
@@ -1179,9 +1182,6 @@ if(LLVM_LIBC_ENABLE_EXPERIMENTAL_ENTRYPOINTS)
       # regex.h entrypoints
 
       # sys/ptrace.h entrypoints
-
-      # wchar.h entrypoints
-      libc.src.wchar.swprintf
     )
   endif()
 endif()

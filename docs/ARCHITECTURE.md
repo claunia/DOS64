@@ -2179,3 +2179,11 @@ bootstrap. DOS64's files for libuv are under libuv's MIT license, as D118's are 
   the loop. `uv_stat_t` takes POSIX's file kinds in `st_mode`, which its users read; links give `UV_ENOTSUP`.
 
 `UVTEST.EXE` checks the loop, processes, a chain of two programs, working directories and file requests.
+
+### D121: The C++ library has wide characters
+
+2026-12-18. LLVM libc now gives `<wchar.h>`'s functions, so libc++ is built with wide characters
+(`LIBCXX_ENABLE_WIDE_CHARACTERS`), where D030 left them out: `std::wstring`, wide streams and conversions work in
+DOS64's programs, as CMake's sources need. The C library adds the two libc++ calls that were missing, `fputwc()` and
+`swprintf()`, which LLVM lists as experimental; `fputwc()` builds with a patch that names the assertion header it
+uses. Wide characters are UTF-32, as `wchar_t` has 32 bits (`-fno-short-wchar`).

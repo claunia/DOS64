@@ -1,0 +1,27 @@
+SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+
+This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
+Licensed under the Apache License, Version 2.0 with LLVM Exceptions; see <https://llvm.org/LICENSE.txt>.
+
+fputwc() asserts with LIBC_ASSERT, whose header and target it did not name: it builds now that DOS64 has it (D121).
+
+--- a/src/wchar/fputwc.cpp
++++ b/src/wchar/fputwc.cpp
+@@ -19,6 +19,7 @@
+ #include "hdr/wchar_macros.h" // For WEOF
+ #include "src/__support/File/file.h"
+ #include "src/__support/common.h"
++#include "src/__support/libc_assert.h"
+ #include "src/__support/libc_errno.h"
+ #include "src/__support/macros/config.h"
+ #include "src/__support/macros/null_check.h"
+--- a/src/wchar/CMakeLists.txt
++++ b/src/wchar/CMakeLists.txt
+@@ -580,6 +580,7 @@
+     libc.hdr.wchar_macros
+     libc.src.__support.File.file
+     libc.src.__support.common
++    libc.src.__support.libc_assert
+     libc.src.__support.libc_errno
+     libc.src.__support.macros.config
+     libc.src.__support.macros.null_check
