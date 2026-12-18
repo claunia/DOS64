@@ -21,3 +21,13 @@
 target_include_directories(kernel PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_sources(kernel PRIVATE core/netif.c)
 target_link_libraries(kernel PRIVATE dos64_net)
+
+# The NIC drivers: loadable .SYS files built with the SDK, in \DOS64 for DEVICE= or DEVLOAD.
+if(DOS64_BUILD_SDK)
+    foreach(driver virtio)
+        string(TOUPPER ${driver} name)
+        dos64_add_sdk_program(net-${driver} "${PROJECT_SOURCE_DIR}/drivers/net/${driver}" ${name}.SYS)
+        dos64_stage_file(FILE "${DOS64_SDK_DIR}/programs/net-${driver}/${name}.SYS" DESTINATION DOS64/${name}.SYS
+                         DEPENDS sdk-program-net-${driver})
+    endforeach()
+endif()

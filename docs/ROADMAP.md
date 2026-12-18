@@ -569,7 +569,7 @@ sample that links into a working program.
       allows (`net_device`, `net_device_ops`, `sk_buff`, NAPI-style polling, `pci_driver` probing, DMA mapping and
       interrupt helpers), so that drivers port from Linux with few changes. Only drivers whose license fits
       GPL-3.0-or-later can be ported: dual BSD/GPL or GPL-2.0-or-later ones, not GPL-2.0-only ones (D128)
-- [ ] virtio-net driver
+- [x] virtio-net driver
 - [ ] Intel e1000 and e1000e drivers
 - [ ] Realtek RTL8139 and RTL8168 drivers
 - [ ] Realtek RTL8125 (2.5 Gbit/s, PCI `10ec:8125`) driver, for tests on real hardware
