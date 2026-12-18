@@ -92,3 +92,19 @@ TEST(ServerConfig, BadLinesAreNamed)
     EXPECT_FALSE(parse("[other]\nx=y\n", &config, &line));
     EXPECT_FALSE(parse("no equals sign\n", &config, &line));
 }
+
+TEST(ServerConfig, Encryption)
+{
+    server_config config;
+    unsigned      line;
+
+    ASSERT_TRUE(parse("[server]\nencrypt=yes\n[shares]\nA=C:\\A\nB=C:\\B\n[encrypt]\nb=on\na=no\n", &config, &line));
+    EXPECT_TRUE(config.encrypt);
+    EXPECT_FALSE(server_config_share(&config, "A")->encrypt);
+    EXPECT_TRUE(server_config_share(&config, "B")->encrypt);
+
+    ASSERT_TRUE(parse("[shares]\nA=C:\\A\n", &config, &line));
+    EXPECT_FALSE(config.encrypt);
+    EXPECT_FALSE(parse("[server]\nencrypt=maybe\n", &config, &line));
+    EXPECT_FALSE(parse("[encrypt]\nNONE=yes\n", &config, &line));
+}

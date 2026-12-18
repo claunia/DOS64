@@ -23,6 +23,8 @@
  * A frame holds one message or several chained (compounded), each answered in a frame of their own with the answers
  * chained the same way. Dialects 2.0.2 to 3.1.1 are offered, with 3.1.1's pre-authentication integrity; signing is
  * required once logged on, with HMAC-SHA256 (2.x) or AES-128-CMAC (3.x), and every answer of a session is signed.
+ * SMB 3 encrypts with AES-128-CCM (3.0, 3.0.2) or AES-128-GCM (3.1.1, when offered): an encrypted request is answered
+ * encrypted, and the sessions and shares SERVER.INI says must be encrypted refuse what comes unencrypted.
  * SMB1's NEGOTIATE is answered only to move a client to SMB2, with the "SMB 2.???" wildcard. Files are DOS64's, through
  * its system calls: a share is a directory, its files and directories open as clients ask, read, written, listed,
  * renamed and deleted; DOS attributes and times map to Windows'. Locks are granted without being kept, change
@@ -145,7 +147,10 @@ void server_connection_reset(server_connection *c)
     for(int i = 0; i < SERVER_OPENS; i++) close_open(&c->opens[i]);
 
     memset(c->sessions, 0, sizeof(c->sessions));
-    c->dialect   = 0;
+    c->dialect      = 0;
+    c->broken       = false;
+    c->cipher       = 0;
+    c->capabilities = 0;
     c->in_length = c->out_length = c->out_sent = 0;
 }
 
@@ -231,7 +236,7 @@ static size_t negotiate_answer(call *x, uint16_t dialect, bool with_contexts)
     put16(b + 2, SMB2_SIGNING_ENABLED | SMB2_SIGNING_REQUIRED);
     put16(b + 4, dialect);
     memcpy(b + 8, server.guid, 16);
-    put32(b + 24, 0);
+    put32(b + 24, x->c->capabilities);
     put32(b + 28, SERVER_IO_MAX);
     put32(b + 32, SERVER_IO_MAX);
     put32(b + 36, SERVER_IO_MAX);
@@ -259,7 +264,21 @@ static size_t negotiate_answer(call *x, uint16_t dialect, bool with_contexts)
     put16(context + 10, 32);
     put16(context + 12, SMB2_PREAUTH_SHA512);
     server_random(context + 14, 32);
-    return n + 8 + 38;
+    n += 8 + 38;
+
+    // And the cipher chosen, when the client offered one the server has.
+    if(!x->c->cipher) return n;
+
+    while((HEADER + n) % 8) b[n++] = 0;
+
+    context = b + n;
+    put16(b + 6, 2);
+    put16(context, SMB2_ENCRYPTION_CAPABILITIES);
+    put16(context + 2, 4);
+    put32(context + 4, 0);
+    put16(context + 8, 1);
+    put16(context + 10, x->c->cipher);
+    return n + 8 + 4;
 }
 
 static uint32_t negotiate(call *x, size_t *length)
@@ -293,7 +312,7 @@ static uint32_t negotiate(call *x, size_t *length)
     {
         uint32_t offset   = get32(r + 28);
         unsigned contexts = get16(r + 32);
-        bool     sha512   = false;
+        bool     sha512 = false, gcm = false, ccm = false;
 
         for(size_t at = offset; contexts-- && at + 8 <= x->length;)
         {
@@ -306,13 +325,30 @@ static uint32_t negotiate(call *x, size_t *length)
                 for(unsigned i = 0; i < get16(p + 8) && 12 + 2 * (size_t)i + 2 <= 8 + (size_t)size; i++)
                     if(get16(p + 12 + 2 * i) == SMB2_PREAUTH_SHA512) sha512 = true;
 
+            if(type == SMB2_ENCRYPTION_CAPABILITIES && size >= 2)
+                for(unsigned i = 0; i < get16(p + 8) && 10 + 2 * (size_t)i + 2 <= 8 + (size_t)size; i++)
+                {
+                    gcm |= get16(p + 10 + 2 * i) == SMB2_CIPHER_AES128_GCM;
+                    ccm |= get16(p + 10 + 2 * i) == SMB2_CIPHER_AES128_CCM;
+                }
+
             at = (at + 8 + size + 7) & ~(size_t)7;
         }
 
         if(!sha512) return SMB_STATUS_INVALID_PARAMETER;
 
+        // GCM is faster and was made for 3.1.1; CCM is what 3.0 had.
+        c->cipher = gcm ? SMB2_CIPHER_AES128_GCM : ccm ? SMB2_CIPHER_AES128_CCM : 0;
+
         memset(c->preauth, 0, sizeof(c->preauth));
         smb_preauth_update(c->preauth, x->request, x->length);
+    }
+
+    // 3.0 and 3.0.2 encrypt with AES-128-CCM when both ends can.
+    if((chosen == SMB2_DIALECT_300 || chosen == SMB2_DIALECT_302) && (c->client_capabilities & SMB2_CAP_ENCRYPTION))
+    {
+        c->cipher       = SMB2_CIPHER_AES128_CCM;
+        c->capabilities = SMB2_CAP_ENCRYPTION;
     }
 
     c->dialect = chosen;
@@ -337,6 +373,21 @@ static bool find_account(void *context, const char *user, uint8_t hash[16])
 static void session_keys(server_connection *c, server_session *s)
 {
     static const char label30[] = "SMB2AESCMAC", context30[] = "SmbSign", label311[] = "SMBSigningKey";
+    static const char cipher30[] = "SMB2AESCCM", in30[] = "ServerIn ", out30[] = "ServerOut";
+    static const char in311[] = "SMBC2SCipherKey", out311[] = "SMBS2CCipherKey";
+    const char       *preauth = (const char *)s->preauth;
+
+    // The client encrypts with what the server decrypts with: ServerIn, and the other way round.
+    if(c->cipher && c->dialect == SMB2_DIALECT_311)
+    {
+        smb_kdf(s->auth.session_key, in311, sizeof(in311), preauth, sizeof(s->preauth), s->decryption_key);
+        smb_kdf(s->auth.session_key, out311, sizeof(out311), preauth, sizeof(s->preauth), s->encryption_key);
+    }
+    else if(c->cipher)
+    {
+        smb_kdf(s->auth.session_key, cipher30, sizeof(cipher30), in30, sizeof(in30), s->decryption_key);
+        smb_kdf(s->auth.session_key, cipher30, sizeof(cipher30), out30, sizeof(out30), s->encryption_key);
+    }
 
     if(c->dialect == SMB2_DIALECT_311)
         smb_kdf(s->auth.session_key, label311, sizeof(label311), (const char *)s->preauth, sizeof(s->preauth),
@@ -410,7 +461,16 @@ static uint32_t session_setup(call *x, size_t *length, server_session **signer)
             return SMB_STATUS_LOGON_FAILURE;
         }
 
-        s->valid = true;
+        // A server that encrypts everything refuses clients that cannot.
+        if(server.config.encrypt && !c->cipher)
+        {
+            dos64_log("server", "a client that cannot encrypt was refused");
+            memset(s, 0, sizeof(*s));
+            return SMB_STATUS_ACCESS_DENIED;
+        }
+
+        s->valid   = true;
+        s->encrypt = server.config.encrypt;
         session_keys(c, s);
         *signer = s;
         n       = written;
@@ -418,7 +478,7 @@ static uint32_t session_setup(call *x, size_t *length, server_session **signer)
     }
 
     put16(b, 9);
-    put16(b + 2, 0);
+    put16(b + 2, s->encrypt ? SMB2_SESSION_FLAG_ENCRYPT_DATA : 0);
     put16(b + 4, (uint16_t)(HEADER + 8));
     put16(b + 6, (uint16_t)n);
     x->session = s;
@@ -453,6 +513,9 @@ static uint32_t tree_connect(call *x, size_t *length)
 
         if(!s) return SMB_STATUS_BAD_NETWORK_NAME;
 
+        // A share that must be encrypted refuses clients that cannot.
+        if(s->encrypt && !x->c->cipher) return SMB_STATUS_ACCESS_DENIED;
+
         share = (int)(s - server.config.shares);
     }
 
@@ -463,9 +526,10 @@ static uint32_t tree_connect(call *x, size_t *length)
 
     if(!t) return SMB_STATUS_REQUEST_NOT_ACCEPTED;
 
-    t->id    = ++x->c->next_tree;
-    t->share = share;
-    x->tree  = t;
+    t->id      = ++x->c->next_tree;
+    t->share   = share;
+    t->encrypt = share >= 0 && server.config.shares[share].encrypt;
+    x->tree    = t;
 
     uint8_t *b = x->body;
 
@@ -474,7 +538,7 @@ static uint32_t tree_connect(call *x, size_t *length)
     b[2] = share < 0 ? SMB2_SHARE_TYPE_PIPE : SMB2_SHARE_TYPE_DISK;
 
     // No caching of what clients read: the server offers no oplocks or leases.
-    put32(b + 4, share < 0 ? 0 : 0x00000030u);
+    put32(b + 4, (share < 0 ? 0 : 0x00000030u) | (t->encrypt ? SMB2_SHAREFLAG_ENCRYPT_DATA : 0));
     put32(b + 12, 0x001F01FFu);
     *length = 16;
     return SMB_STATUS_SUCCESS;
@@ -1463,7 +1527,7 @@ static uint32_t ioctl(call *x, size_t *length)
     memcpy(b + 8, r + 8, 16);
     put32(b + 32, HEADER + 48);
     put32(b + 36, 24);
-    put32(b + 48, 0);
+    put32(b + 48, x->c->capabilities);
     memcpy(b + 52, server.guid, 16);
     put16(b + 68, SMB2_SIGNING_ENABLED | SMB2_SIGNING_REQUIRED);
     put16(b + 70, x->c->dialect);
@@ -1593,12 +1657,82 @@ static void smb1_negotiate(server_connection *c, const uint8_t *message, size_t 
     queue(c, reply, HEADER + n);
 }
 
+/// Encryption: SMB 3's transform header (MS-SMB2 2.2.41), whose AES-CCM or AES-GCM tag is its signature.
+
+#define T_SIGNATURE 4
+#define T_NONCE     20  ///< Also where what is authenticated starts: the 32 bytes to the header's end.
+#define T_SIZE      36
+#define T_FLAGS     42
+#define T_SESSION   44
+
+/** Decrypts the message of transform header @p m in place: the session whose key did it, or NULL. */
+static server_session *unseal(server_connection *c, uint8_t *m, size_t length)
+{
+    if(!c->cipher || length < SMB2_TRANSFORM_SIZE || get16(m + T_FLAGS) != 1 ||
+       get32(m + T_SIZE) != length - SMB2_TRANSFORM_SIZE)
+        return NULL;
+
+    server_session *s = session_of(c, get64(m + T_SESSION));
+    size_t          n = length - SMB2_TRANSFORM_SIZE;
+
+    if(!s || !s->valid) return NULL;
+
+    bool ok = c->cipher == SMB2_CIPHER_AES128_GCM ? smb_aes_gcm_decrypt(s->decryption_key, m + T_NONCE, m + T_NONCE, 32,
+                                                                        m + SMB2_TRANSFORM_SIZE, n, m + T_SIGNATURE)
+                                                  : smb_aes_ccm_decrypt(s->decryption_key, m + T_NONCE, m + T_NONCE, 32,
+                                                                        m + SMB2_TRANSFORM_SIZE, n, m + T_SIGNATURE);
+
+    return ok ? s : NULL;
+}
+
+/** Queues @p length bytes at @p plain encrypted with session @p s's key, behind a transform header. */
+static void seal(server_connection *c, const server_session *s, const uint8_t *plain, size_t length)
+{
+    static uint8_t sealed[SMB2_TRANSFORM_SIZE + SERVER_FRAME_MAX + 4096];
+    uint8_t       *data = sealed + SMB2_TRANSFORM_SIZE;
+
+    if(length > sizeof(sealed) - SMB2_TRANSFORM_SIZE) return;
+
+    memset(sealed, 0, SMB2_TRANSFORM_SIZE);
+    memcpy(sealed, "\xFDSMB", 4);
+    server_random(sealed + T_NONCE, c->cipher == SMB2_CIPHER_AES128_GCM ? 12 : 11);
+    put32(sealed + T_SIZE, (uint32_t)length);
+    put16(sealed + T_FLAGS, 1);
+    put64(sealed + T_SESSION, s->id);
+    memcpy(data, plain, length);
+
+    if(c->cipher == SMB2_CIPHER_AES128_GCM)
+        smb_aes_gcm_encrypt(s->encryption_key, sealed + T_NONCE, sealed + T_NONCE, 32, data, length,
+                            sealed + T_SIGNATURE);
+    else
+        smb_aes_ccm_encrypt(s->encryption_key, sealed + T_NONCE, sealed + T_NONCE, 32, data, length,
+                            sealed + T_SIGNATURE);
+
+    queue(c, sealed, SMB2_TRANSFORM_SIZE + length);
+}
+
 void server_message(server_connection *c, uint8_t *message, size_t length)
 {
     if(length >= 4 && !memcmp(message, "\xFFSMB", 4))
     {
         smb1_negotiate(c, message, length);
         return;
+    }
+
+    // An encrypted message is answered encrypted; one that does not decrypt ends the connection.
+    server_session *sealer = NULL;
+
+    if(length >= 4 && !memcmp(message, "\xFDSMB", 4))
+    {
+        if(!(sealer = unseal(c, message, length)))
+        {
+            dos64_log("server", "a message that does not decrypt ended its connection");
+            c->broken = true;
+            return;
+        }
+
+        message += SMB2_TRANSFORM_SIZE;
+        length -= SMB2_TRANSFORM_SIZE;
     }
 
     if(length < HEADER || memcmp(message, "\xFESMB", 4)) return;
@@ -1658,7 +1792,10 @@ void server_message(server_connection *c, uint8_t *message, size_t length)
 
         if(needs_session && (!x.session || !x.session->valid))
             status = SMB_STATUS_USER_SESSION_DELETED;
-        else if(needs_session && (!(flags & SMB2_FLAGS_SIGNED) || !signature_checks(c, x.session, request, size)))
+        else if(needs_session && !sealer &&
+                (!(flags & SMB2_FLAGS_SIGNED) || !signature_checks(c, x.session, request, size)))
+            status = SMB_STATUS_ACCESS_DENIED;
+        else if(needs_session && !sealer && (x.session->encrypt || (x.tree && x.tree->encrypt)))
             status = SMB_STATUS_ACCESS_DENIED;
         else if(related && last_status != SMB_STATUS_SUCCESS && command != SMB2_CLOSE)
             status = last_status;
@@ -1739,7 +1876,10 @@ void server_message(server_connection *c, uint8_t *message, size_t length)
            c->dialect == SMB2_DIALECT_311)
             smb_preauth_update(x.session->preauth, answer, HEADER + body);
 
-        signers[part_count] = signer ? signer : (needs_session && x.session && x.session->valid ? x.session : NULL);
+        // Encrypted answers are not signed: the cipher's tag authenticates them.
+        signers[part_count] = sealer   ? NULL
+                              : signer ? signer
+                                       : (needs_session && x.session && x.session->valid ? x.session : NULL);
         parts[part_count++] = out;
         out += HEADER + body;
         last_status = status;
@@ -1758,5 +1898,8 @@ void server_message(server_connection *c, uint8_t *message, size_t length)
         if(signers[i]) sign(c, signers[i], reply + parts[i], end - parts[i]);
     }
 
-    queue(c, reply, out);
+    if(sealer)
+        seal(c, sealer, reply, out);
+    else
+        queue(c, reply, out);
 }

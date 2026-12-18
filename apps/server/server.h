@@ -49,6 +49,7 @@ typedef struct
     char name[SERVER_NAME_MAX];  ///< As clients ask for it; IPC$ is the pipe share.
     char path[SERVER_PATH_MAX];  ///< The directory, "C:\\DOCS", without a final separator.
     char remark[128];
+    bool encrypt;  ///< Its traffic must be encrypted.
 } server_share;
 
 typedef struct
@@ -63,6 +64,7 @@ typedef struct
     char           name[16];  ///< The server's NetBIOS name.
     char           workgroup[16];
     uint16_t       port;
+    bool           encrypt;  ///< Every session's traffic must be encrypted.
     server_share   shares[SERVER_SHARES];
     unsigned       share_count;
     server_account accounts[SERVER_ACCOUNTS];
@@ -85,8 +87,9 @@ const server_account *server_config_account(const server_config *config, const c
 
 typedef struct
 {
-    uint32_t id;     ///< 0 when free.
-    int      share;  ///< Its index in the configuration, or -1 for IPC$.
+    uint32_t id;       ///< 0 when free.
+    int      share;    ///< Its index in the configuration, or -1 for IPC$.
+    bool     encrypt;  ///< Its requests must come encrypted.
 } server_tree;
 
 typedef struct
@@ -95,7 +98,10 @@ typedef struct
     bool        valid;  ///< Logged on; before, in the middle of the logon.
     auth_state  auth;
     uint8_t     signing_key[16];
-    uint8_t     preauth[64];  ///< SMB 3.1.1's hash of the logon's messages.
+    bool        encrypt;             ///< Its requests must come encrypted.
+    uint8_t     encryption_key[16];  ///< For what the server sends.
+    uint8_t     decryption_key[16];  ///< For what the client sends.
+    uint8_t     preauth[64];         ///< SMB 3.1.1's hash of the logon's messages.
     server_tree trees[SERVER_TREES];
 } server_session;
 
@@ -123,7 +129,9 @@ typedef struct
     size_t         in_length;
     uint8_t       *out;  ///< What waits to go.
     size_t         out_length, out_sent;
-    uint16_t       dialect;  ///< 0 before NEGOTIATE.
+    uint16_t       dialect;       ///< 0 before NEGOTIATE.
+    uint16_t       cipher;        ///< SMB2_CIPHER_*, or 0 without encryption.
+    uint32_t       capabilities;  ///< The server's, as NEGOTIATE gave them.
     uint32_t       client_capabilities;
     uint16_t       client_security;
     uint8_t        client_guid[16];
@@ -133,6 +141,7 @@ typedef struct
     server_session sessions[SERVER_SESSIONS];
     server_open    opens[SERVER_OPENS];
     uint32_t       next_tree;
+    bool           broken;  ///< A message that should not have come: the connection ends.
 } server_connection;
 
 /** The server's state, for the protocol's handlers. */

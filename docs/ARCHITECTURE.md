@@ -2888,3 +2888,19 @@ Tested with Samba's smbclient through a host forward (`NET_HOSTFWD` in `run-vm.s
 with DOS64 copying files meanwhile, which found that hooks ran with an uncleared user context; and with Windows 11 25H2,
 through an SSH tunnel to the forward and `New-SmbMapping -TcpPort`: SMB 3.1.1, signed, its mechListMIC taken, copies
 both ways with matching hashes, directories, renames, attributes, robocopy and deletes.
+
+### D158: SERVER.EXE encrypts with SMB 3's ciphers, as clients ask and SERVER.INI wants
+
+2026-12-18. SERVER.EXE offers SMB 3's encryption: AES-128-CCM with 3.0 and 3.0.2, through `SMB2_GLOBAL_CAP_ENCRYPTION`
+when the client has it, and with 3.1.1 the cipher of the client's encryption context, AES-128-GCM before AES-128-CCM,
+answered with a context of its own. The keys come with the signing key from the session key: "SMB2AESCCM" with
+"ServerIn " and "ServerOut" for 3.0.x, "SMBC2SCipherKey" and "SMBS2CCipherKey" with the pre-authentication hash for
+3.1.1, the client's encryption key being the server's decryption key. A message in a transform header is decrypted
+with its session's key, in place, and answered in one, with a random nonce and the cipher's tag as its signature, and
+neither signed; a message that does not decrypt ends the connection, as MS-SMB2 asks. `SERVER.INI` may require it:
+`encrypt=yes` under `[server]` encrypts every session (`SMB2_SESSION_FLAG_ENCRYPT_DATA`), and a share named under
+`[encrypt]` requires it of its tree (`SMB2_SHAREFLAG_ENCRYPT_DATA`); a client that cannot encrypt is refused at its
+logon or at the share with `ACCESS_DENIED`, and an unencrypted request of a session or tree that requires encryption is
+refused. AES-256 and the GMAC signing of 3.1.1 are not offered. Tested with smbclient, which encrypted in each SMB 3
+dialect and with both ciphers, and with Windows 11 25H2, which encrypted for a share that requires it, for a mapping
+with `-RequirePrivacy`, and for a server that requires it.

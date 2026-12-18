@@ -119,7 +119,15 @@ buffer fills.
     maps the share: `Get-SmbConnection` says dialect 3.1.1 and signed; `Copy-Item` both ways keeps `Get-FileHash`'s
     hashes; `New-Item -ItemType Directory`, `Set-Content`, `Rename-Item`, `IsReadOnly`, `robocopy` and
     `Remove-Item -Recurse` work.
-19. `vm-power quit`, and stop Samba with `pkill -x smbd`, the TLS server with `pkill -f s_server`, the TELNET server
+19. SMB server encryption: SERVER.INI with a second share, `ENC=C:\ENC`, and `[encrypt]` `ENC=yes`. smbclient with
+    `--option='client smb encrypt=required'` copies a 2 MB file to SHARE and back with the same MD5 in `SMB3_00`,
+    `SMB3_02` and `SMB3_11`, and in `SMB3_11` with `client smb3 encryption algorithms=AES-128-CCM` too; `-d 10`
+    shows "Encrypted SMB2 message" for each. ENC is encrypted for a client that does not ask, and refused with
+    `ACCESS_DENIED` to `client max protocol=SMB2_10`, which can still use SHARE. From Windows, ENC, and SHARE mapped
+    with `-RequirePrivacy $true`, show `Encrypted True` in `Get-SmbConnection` and copy both ways with the same
+    hashes. With `encrypt=yes` under `[server]`, every session is encrypted, smbclient's and Windows' without asking,
+    and an SMB 2.1 client is refused at its logon.
+20. `vm-power quit`, and stop Samba with `pkill -x smbd`, the TLS server with `pkill -f s_server`, the TELNET server
     with `pkill -f telnet-server.py`, and ProFTPD with `kill "$(cat build/uefi-debug/lemu/ftp/proftpd.pid)"`.
 
 ## Expected result

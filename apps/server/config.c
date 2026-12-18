@@ -24,10 +24,13 @@
  *     name=DOS64                  NetBIOS name, DOS64 unless given
  *     workgroup=WORKGROUP
  *     port=445
+ *     encrypt=yes                 every session encrypted, and clients that cannot refused; no unless given
  *     [shares]
  *     DOCS=C:\DOCS                a share and its directory
  *     [remarks]
  *     DOCS=My documents           what NET VIEW shows beside it
+ *     [encrypt]
+ *     DOCS=yes                    this share's traffic encrypted, and clients that cannot refused
  *     [users]
  *     alice=A4F49C406510BDCAB6824EE7C30FD852    an account and its password's NT hash, never the password
  *
@@ -59,6 +62,21 @@ static void trimmed(const char *text, size_t length, char *out, size_t size)
 
     memcpy(out, text, length);
     out[length] = '\0';
+}
+
+/** Reads yes or no, as on, off, true, false, 1 or 0 too. */
+static bool yes_no(const char *text, bool *value)
+{
+    static const char *const yes[] = {"yes", "on", "true", "1"}, *const no[] = {"no", "off", "false", "0"};
+
+    for(int i = 0; i < 4; i++)
+    {
+        if(same(text, yes[i])) return (*value = true);
+
+        if(same(text, no[i])) return !(*value = false);
+    }
+
+    return false;
 }
 
 static bool hex_hash(const char *text, uint8_t hash[16])
@@ -136,6 +154,10 @@ bool server_config_parse(const char *text, size_t length, server_config *config,
                 snprintf(config->name, sizeof(config->name), "%s", value);
             else if(same(key, "workgroup"))
                 snprintf(config->workgroup, sizeof(config->workgroup), "%s", value);
+            else if(same(key, "encrypt"))
+            {
+                if(!yes_no(value, &config->encrypt)) return false;
+            }
             else if(same(key, "port"))
             {
                 unsigned port = 0;
@@ -168,6 +190,12 @@ bool server_config_parse(const char *text, size_t length, server_config *config,
             if(!s) return false;
 
             snprintf(s->remark, sizeof(s->remark), "%s", value);
+        }
+        else if(same(section, "encrypt"))
+        {
+            server_share *s = (server_share *)server_config_share(config, key);
+
+            if(!s || !yes_no(value, &s->encrypt)) return false;
         }
         else if(same(section, "users"))
         {

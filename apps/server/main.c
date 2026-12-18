@@ -97,6 +97,9 @@ static bool receive(server_connection *c, unsigned *budget)
                 if(c->out_length || !*budget) return true;
 
                 server_message(c, c->in + 4, frame);
+
+                if(c->broken) return false;
+
                 memmove(c->in, c->in + 4 + frame, c->in_length - 4 - frame);
                 c->in_length -= 4 + frame;
                 --*budget;
