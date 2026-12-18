@@ -230,6 +230,119 @@ int64_t xen_evtchn_alloc_unbound(domid_t remote)
     return op.port;
 }
 
+/// Events by interrupt: the shared info page's bits, and a handler for each bound port.
+
+#define BOUND_PORTS 8
+
+static volatile uint8_t *shared;
+static int               upcall_vector = -1;
+
+static struct
+{
+    evtchn_port_t port;
+    void (*handler)(void *context);
+    void *context;
+} bound[BOUND_PORTS];
+
+/** Xen's upcall, in the interrupt: each pending, unmasked port's handler, its pending bit cleared first. */
+static void upcall(void *unused)
+{
+    (void)unused;
+
+    shared[SHARED_VCPU_UPCALL_PENDING] = 0;
+
+    uint64_t selector =
+        __atomic_exchange_n((volatile uint64_t *)(shared + SHARED_VCPU_PENDING_SEL), 0, __ATOMIC_SEQ_CST);
+
+    while(selector)
+    {
+        unsigned           word    = (unsigned)__builtin_ctzll(selector);
+        volatile uint64_t *pending = (volatile uint64_t *)(shared + SHARED_EVTCHN_PENDING) + word;
+        volatile uint64_t *mask    = (volatile uint64_t *)(shared + SHARED_EVTCHN_MASK) + word;
+        uint64_t           ports   = __atomic_load_n(pending, __ATOMIC_SEQ_CST) & ~*mask;
+
+        selector &= selector - 1;
+
+        while(ports)
+        {
+            unsigned bit = (unsigned)__builtin_ctzll(ports);
+
+            ports &= ports - 1;
+            __atomic_fetch_and(pending, ~(1ULL << bit), __ATOMIC_SEQ_CST);
+
+            evtchn_port_t port = word * 64 + bit;
+
+            for(int i = 0; i < BOUND_PORTS; i++)
+                if(bound[i].handler && bound[i].port == port) bound[i].handler(bound[i].context);
+        }
+    }
+}
+
+bool xen_events_init(void)
+{
+    if(shared) return true;
+
+    uint64_t physical;
+    void    *page = dos64k_dma_alloc(4096, &physical);
+
+    if(!page) return false;
+
+    struct xen_add_to_physmap map = {
+        .domid = DOMID_SELF,
+        .space = XENMAPSPACE_shared_info,
+        .idx   = 0,
+        .gpfn  = physical >> 12,
+    };
+
+    if(hypercall(__HYPERVISOR_memory_op, XENMEM_add_to_physmap, (uint64_t)&map, 0) != 0)
+    {
+        dos64k_log(DRV_NAME ": the shared info page cannot be mapped");
+        dos64k_dma_free(page, 4096);
+        return false;
+    }
+
+    // The page is Xen's from now on: it is never given back.
+    shared = page;
+
+    if((upcall_vector = dos64k_vector_interrupt(upcall, NULL)) < 0)
+    {
+        dos64k_log(DRV_NAME ": no interrupt vector for Xen's events");
+        return false;
+    }
+
+    struct xen_hvm_param param = {
+        .domid = DOMID_SELF, .index = HVM_PARAM_CALLBACK_IRQ, .value = HVM_PARAM_CALLBACK_TYPE_VECTOR(upcall_vector)};
+
+    if(hypercall(__HYPERVISOR_hvm_op, HVMOP_set_param, (uint64_t)&param, 0) != 0)
+    {
+        dos64k_log(DRV_NAME ": Xen does not take vector %d for its events", upcall_vector);
+        dos64k_vector_interrupt_free(upcall_vector);
+        upcall_vector = -1;
+        return false;
+    }
+
+    dos64k_log(DRV_NAME ": events on vector %d, shared info at %llx", upcall_vector, (unsigned long long)physical);
+    return true;
+}
+
+bool xen_evtchn_bind(evtchn_port_t port, void (*handler)(void *context), void *context)
+{
+    for(int i = 0; i < BOUND_PORTS; i++)
+        if(!bound[i].handler)
+        {
+            bound[i].port    = port;
+            bound[i].context = context;
+            __atomic_store_n(&bound[i].handler, handler, __ATOMIC_SEQ_CST);
+
+            struct evtchn_unmask op = {.port = port};
+
+            hypercall(__HYPERVISOR_event_channel_op, EVTCHNOP_unmask, (uint64_t)&op, 0);
+            return true;
+        }
+
+    return false;
+}
+
 void xen_evtchn_send(evtchn_port_t port)
 {
     struct evtchn_send op = {.port = port};

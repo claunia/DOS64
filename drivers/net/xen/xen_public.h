@@ -68,9 +68,14 @@ typedef uint32_t grant_ref_t;
 
 /// HVM parameters.
 
+#define HVMOP_set_param        0
 #define HVMOP_get_param        1
+#define HVM_PARAM_CALLBACK_IRQ 0
 #define HVM_PARAM_STORE_PFN    1
 #define HVM_PARAM_STORE_EVTCHN 2
+
+/// HVM_PARAM_CALLBACK_IRQ's value for a vector: its type in the top byte, the vector in the low one.
+#define HVM_PARAM_CALLBACK_TYPE_VECTOR(vector) (2ULL << 56 | (uint64_t)(vector))
 
 struct xen_hvm_param
 {
@@ -84,6 +89,7 @@ struct xen_hvm_param
 #define EVTCHNOP_close         3
 #define EVTCHNOP_send          4
 #define EVTCHNOP_alloc_unbound 6
+#define EVTCHNOP_unmask        9
 
 struct evtchn_alloc_unbound
 {
@@ -97,9 +103,20 @@ struct evtchn_send
 struct evtchn_close
 { evtchn_port_t port; };
 
+struct evtchn_unmask
+{ evtchn_port_t port; };
+
+/// The shared info page: 32 vCPUs' vcpu_info of 64 bytes, then the pending and masked event channels' bits.
+
+#define SHARED_VCPU_UPCALL_PENDING 0  ///< A byte of vCPU 0's vcpu_info.
+#define SHARED_VCPU_PENDING_SEL    8  ///< Which words of the pending bits have ports pending: 64 bits.
+#define SHARED_EVTCHN_PENDING      2048
+#define SHARED_EVTCHN_MASK         2560
+
 /// Memory: pages of Xen's put into the guest's physical address space.
 
 #define XENMEM_add_to_physmap   7
+#define XENMAPSPACE_shared_info 0
 #define XENMAPSPACE_grant_table 1
 
 struct xen_add_to_physmap

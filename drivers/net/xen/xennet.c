@@ -29,8 +29,8 @@
  * channel is made for the backend to bind. Once the backend waits (InitWait), the rings, the channel and the features
  * go in the vif's node, which is then Connected, and the link is up once the backend is Connected too. The backend
  * copies each received frame into a buffer (request-rx-copy); each frame sent is copied into a buffer, one request
- * apiece. Without an event channel upcall, the rings are polled every millisecond and the backend is signalled when
- * the rings' event indexes ask for it.
+ * apiece. Xen's events come by interrupt, on a vector of the driver's own (xen.c): the backend's schedules the poll,
+ * and the rings' event indexes say when each side wants to be told.
  *
  * Left out: scatter-gather and frames split over several buffers (they are dropped), checksum offloads (the backend is
  * told feature-no-csum-offload), multicast control, split event channels, several queues, suspend and resume, and
@@ -63,7 +63,6 @@ struct xennet
     char                   backend[128];
     domid_t                domid;
     evtchn_port_t          port;
-    int                    poll_timer;
     struct netif_tx_sring *tx;
     struct netif_rx_sring *rx;
     uint32_t               tx_cons, rx_cons;  ///< The next response to read.
@@ -183,17 +182,24 @@ static int xennet_poll(struct napi_struct *napi, int budget)
     x->rx->rsp_event = x->rx_cons + 1;
     push_requests(x, &x->rx->req_prod, &x->rx->req_event, x->rx_prod);
 
-    if(done < budget) napi_complete_done(napi, done);
+    // A response that came after the rings were read, before their event indexes moved, has no event of its own.
+    if(done < budget)
+    {
+        napi_complete_done(napi, done);
+        mb();
+
+        if(READ_ONCE(x->rx->rsp_prod) != x->rx_cons || READ_ONCE(x->tx->rsp_prod) != x->tx_cons) napi_schedule(napi);
+    }
 
     return done;
 }
 
-/** Every millisecond: polls when the backend has answered on either ring. */
-static void xennet_timer(void *context)
+/** The backend's event, in the interrupt: it answered on a ring. */
+static void xennet_event(void *context)
 {
     struct xennet *x = context;
 
-    if(READ_ONCE(x->rx->rsp_prod) != x->rx_cons || READ_ONCE(x->tx->rsp_prod) != x->tx_cons) napi_schedule(&x->napi);
+    napi_schedule(&x->napi);
 }
 
 static netdev_tx_t xennet_xmit(struct sk_buff *skb, struct net_device *netdev)
@@ -424,9 +430,8 @@ static bool attach(const char *node)
 
     struct xennet *x = netdev_priv(netdev);
 
-    x->netdev     = netdev;
-    x->domid      = (domid_t)domid;
-    x->poll_timer = -1;
+    x->netdev = netdev;
+    x->domid  = (domid_t)domid;
     strscpy(x->node, node, sizeof(x->node));
     strscpy(x->backend, text, sizeof(x->backend));
     x->dev.name = x->node;
@@ -455,15 +460,15 @@ static bool attach(const char *node)
     netif_napi_add(netdev, &x->napi, xennet_poll);
     netif_carrier_off(netdev);
 
-    if((x->poll_timer = dos64k_timer_add(1, xennet_timer, x)) < 0) return false;
-
-    if(register_netdev(netdev) < 0)
+    if(!xen_evtchn_bind(x->port, xennet_event, x))
     {
-        dos64k_timer_remove(x->poll_timer);
+        dev_err(&x->dev, "no room for its event channel");
         return false;
     }
 
-    dev_info(&x->dev, "card %s, event channel %u, polled", netdev->name, x->port);
+    if(register_netdev(netdev) < 0) return false;
+
+    dev_info(&x->dev, "card %s, event channel %u", netdev->name, x->port);
     return true;
 }
 
@@ -507,7 +512,7 @@ int DriverEntry(const dos64_driver_info *info)
             free++;
     }
 
-    if(free == 0 || !xen_grant_table_init())
+    if(free == 0 || !xen_grant_table_init() || !xen_events_init())
     {
         dos64k_log(DRV_NAME ": no card found");
         return -DOS64_E_FILE_NOT_FOUND;

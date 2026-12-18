@@ -42,6 +42,15 @@ bool xen_init(void);
 /** Sets the grant table up, after xen_init(): false when it cannot. */
 bool xen_grant_table_init(void);
 
+/**
+ * Takes Xen's events by interrupt: maps the shared info page and has Xen call a vector of the driver's own for each
+ * event, after xen_init(). False, with a log line, when it cannot.
+ */
+bool xen_events_init(void);
+
+/** Calls @p handler, in the interrupt, for each event on @p port, which it unmasks: false when there is no room. */
+bool xen_evtchn_bind(evtchn_port_t port, void (*handler)(void *context), void *context);
+
 /** Lets domain @p domid read, and unless @p readonly write, the page at @p physical: its reference, or -1. */
 int64_t xen_grant(uint64_t physical, domid_t domid, bool readonly);
 
