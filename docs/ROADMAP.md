@@ -632,7 +632,9 @@ hardware or feature does not apply).
       (Aaru's `DriDiskCopy` plugin documents it)
 - [ ] `EDLIN`, `EXE2BIN`, `EXPAND`
 - [ ] `FASTOPEN`, `SMARTDRV`, `SHARE`
-- [ ] `GRAFTABL`, `GRAPHICS`, `DISPLAY.SYS`, `ANSI.SYS`, `DRIVER.SYS`, `RAMDRIVE.SYS`
+- [ ] `GRAFTABL`, `GRAPHICS`, `DISPLAY.SYS`, `DRIVER.SYS`, `RAMDRIVE.SYS`
+- [x] `ANSI.SYS`: a driver that makes the console carry out ANSI escape sequences, which it drops without it, and
+      that programs find with `DOS64_SYS_CONSOLE_ANSI` (D126)
 - [ ] `/?` after any command shows its usage, as MS-DOS's did, without running `HELP`: COMMAND.COM's internal
       commands, which now run `HELP` for it (D035 to be revised), and every program that does not show it yet
 - [ ] `HELP` (hypertext help for every command, COMMAND.COM's internal ones included: D035)
