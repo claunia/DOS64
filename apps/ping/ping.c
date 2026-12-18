@@ -21,7 +21,7 @@
  * @brief PING: sends ICMP echo requests to a host and shows the replies, as Microsoft's TCP/IP's PING does.
  *
  * PING [-t] [-n count] [-l size] [-i TTL] [-w timeout] host. Switches may start with '-' or '/'. Ctrl-C stops and
- * shows the statistics. Hosts are IPv4 addresses until DNS comes.
+ * shows the statistics. Hosts are IPv4 addresses or names, which DNS resolves.
  */
 
 #include <dos64/dos64.h>
@@ -182,7 +182,9 @@ int main(int argc, char **argv)
         return 1;
     }
 
-    if(!parse_ipv4(host, &address))
+    bool named = !parse_ipv4(host, &address);
+
+    if(named && dos64_net_resolve(host, &address, 1) != 1)
     {
         printf("Ping request could not find host %s. Please check the name and try again.\n", host);
         return 1;
@@ -192,7 +194,11 @@ int main(int argc, char **argv)
 
     format_ipv4(address, text);
     dos64_set_handler(DOS64_HANDLER_CTRL_C, (void *)on_ctrl_c);
-    printf("\nPinging %s with %lu bytes of data:\n", text, size);
+
+    if(named)
+        printf("\nPinging %s [%s] with %lu bytes of data:\n", host, text, size);
+    else
+        printf("\nPinging %s with %lu bytes of data:\n", text, size);
 
     unsigned long sent = 0, received = 0, minimum = 0, maximum = 0, total = 0;
 
