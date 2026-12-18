@@ -652,7 +652,7 @@ sample that links into a working program.
       letters it serves, the file operations through it, sockets in the kernel); it is loaded by `DEVICE=` or `DEVLOAD`,
       never by `NET`, which says that SMB.SYS must be loaded and does nothing without it; the kernel carries no SMB
       code
-- [ ] mbedTLS's cryptography built without SIMD, for loadable drivers to link: the SMB driver's signing
+- [x] mbedTLS's cryptography built without SIMD, for loadable drivers to link: the SMB driver's signing
 - [ ] SMB signing, on mbedTLS's SHA-256 and AES: SMB1's MD5 signatures with their sequence numbers, SMB 2.0.2 and
       2.1's HMAC-SHA256, and SMB 3.0 and 3.0.2's AES-128-CMAC with the SP800-108 signing key, from the NTLM session
       key; requests signed when the server requires it, responses checked, and servers that require signing (Windows

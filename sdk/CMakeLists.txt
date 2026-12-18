@@ -290,6 +290,17 @@ ExternalProject_Add_Step(sdk-mbedtls config
     COMMAND "${CMAKE_COMMAND}" -E copy "${mbedtls_config}" "${DOS64_SYSROOT}/include/mbedtls/mbedtls_config.h"
     DEPENDEES install)
 
+# mbedTLS's primitives for loadable drivers, without SIMD: libmbedcrypto_driver, configured by
+# <mbedtls/driver_config.h> (D148).
+ExternalProject_Add(sdk-mbedtls-driver
+    SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/mbedtls/driver"
+    BINARY_DIR "${DOS64_SDK_DIR}/mbedtls-driver-build"
+    DOWNLOAD_COMMAND ""
+    CMAKE_ARGS ${sdk_cmake_args} "-DMBEDTLS_SOURCE=${mbedtls_source}"
+    BUILD_ALWAYS ON
+    INSTALL_BYPRODUCTS "${DOS64_SYSROOT}/lib/libmbedcrypto_driver.a"
+    DEPENDS sdk-mbedtls)
+
 # <dos64/tls.h>: a TLS client over DOS64's sockets, on mbedTLS.
 ExternalProject_Add(sdk-tls
     SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/tls"
@@ -300,7 +311,8 @@ ExternalProject_Add(sdk-tls
     INSTALL_BYPRODUCTS "${DOS64_SYSROOT}/lib/libdos64tls.a"
     DEPENDS sdk-mbedtls)
 
-add_custom_target(sdk ALL DEPENDS sdk-libc sdk-builtins sdk-libdos64 sdk-libunwind sdk-libcxx sdk-mbedtls sdk-tls)
+add_custom_target(sdk ALL DEPENDS sdk-libc sdk-builtins sdk-libdos64 sdk-libunwind sdk-libcxx sdk-mbedtls
+                                  sdk-mbedtls-driver sdk-tls)
 
 # What programs link from the sysroot: when it changes, they are linked again.
 set(DOS64_SDK_LIBRARIES
@@ -309,6 +321,7 @@ set(DOS64_SDK_LIBRARIES
     "${DOS64_SYSROOT}/lib/libdos64.a" "${DOS64_SYSROOT}/lib/libunwind.a" "${DOS64_SYSROOT}/lib/libc++.a"
     "${DOS64_SYSROOT}/lib/libc++abi.a" "${DOS64_SYSROOT}/lib/libmbedtls.a" "${DOS64_SYSROOT}/lib/libmbedx509.a"
     "${DOS64_SYSROOT}/lib/libmbedcrypto.a" "${DOS64_SYSROOT}/lib/libdos64tls.a"
+    "${DOS64_SYSROOT}/lib/libmbedcrypto_driver.a"
     CACHE INTERNAL "")
 
 # Programs built with the SDK, as a user of the SDK would build them: external projects with the toolchain file. The
