@@ -126,6 +126,37 @@ protected:
     uint64_t                          clock = 1000;
     std::vector<std::vector<uint8_t>> sent;
     std::vector<Received>             received;
+    std::vector<net_icmp_event>       events;
+    std::vector<std::vector<uint8_t>> event_data;
+
+    static void Icmp(void *context, const net_icmp_event *e)
+    {
+        auto *self = static_cast<Stack *>(context);
+
+        self->events.push_back(*e);
+        self->event_data.emplace_back(e->data, e->data + e->length);
+    }
+
+    /** Learns the peer's address, so that what is sent to it goes at once. */
+    void KnowPeer()
+    {
+        Input(Arp(NET_ARP_REQUEST, kPeerMac, kPeerIp, nullptr, kOurIp));
+        sent.clear();
+    }
+
+    static std::vector<uint8_t> Icmp(uint8_t type, uint8_t code, uint16_t id, uint16_t sequence,
+                                     std::vector<uint8_t> data)
+    {
+        std::vector<uint8_t> m(NET_ICMP_HEADER + data.size());
+
+        m[0] = type;
+        m[1] = code;
+        net_put16(m.data() + 4, id);
+        net_put16(m.data() + 6, sequence);
+        std::memcpy(m.data() + 8, data.data(), data.size());
+        net_put16(m.data() + 2, net_checksum(m.data(), m.size()));
+        return m;
+    }
 };
 }  // namespace
 
@@ -349,4 +380,83 @@ TEST_F(Stack, TakesAnythingBeforeItHasAnAddress)
     net_set_protocol(&stack, NET_PROTOCOL_UDP, Handler, this);
     Input(Ipv4(kPeerIp, kOurIp, NET_PROTOCOL_UDP, {1}));
     EXPECT_EQ(1u, received.size());
+}
+
+TEST_F(Stack, AnswersEchoRequests)
+{
+    Configure();
+    net_icmp_init(&stack, nullptr, nullptr);
+    KnowPeer();
+    Input(Ipv4(kPeerIp, kOurIp, NET_PROTOCOL_ICMP, Icmp(NET_ICMP_ECHO_REQUEST, 0, 0x1234, 7, {'a', 'b', 'c'})));
+
+    ASSERT_EQ(1u, sent.size());
+
+    const uint8_t *h = sent[0].data() + 14;
+    const uint8_t *m = h + NET_IPV4_HEADER;
+
+    EXPECT_EQ(NET_PROTOCOL_ICMP, h[9]);
+    EXPECT_EQ(kPeerIp, net_get32(h + 16));
+    EXPECT_EQ(NET_ICMP_ECHO_REPLY, m[0]);
+    EXPECT_EQ(0x1234, net_get16(m + 4));
+    EXPECT_EQ(7, net_get16(m + 6));
+    EXPECT_EQ(0, std::memcmp(m + 8, "abc", 3));
+    EXPECT_EQ(0, net_checksum(m, NET_ICMP_HEADER + 3));
+
+    // Not to broadcasts, nor with a bad checksum.
+    Input(Ipv4(kPeerIp, 0x0A0002FF, NET_PROTOCOL_ICMP, Icmp(NET_ICMP_ECHO_REQUEST, 0, 1, 1, {})));
+    auto bad = Icmp(NET_ICMP_ECHO_REQUEST, 0, 1, 1, {1});
+
+    bad[8] ^= 1;
+    Input(Ipv4(kPeerIp, kOurIp, NET_PROTOCOL_ICMP, bad));
+    EXPECT_EQ(1u, sent.size());
+}
+
+TEST_F(Stack, SendsEchoRequestsAndHandsOverReplies)
+{
+    Configure();
+    net_icmp_init(&stack, Icmp, this);
+    KnowPeer();
+
+    const uint8_t data[] = {1, 2, 3, 4, 5};
+
+    EXPECT_EQ(NET_OK, net_icmp_echo(&stack, kPeerIp, 0x99, 3, 10, data, sizeof(data)));
+    ASSERT_EQ(1u, sent.size());
+
+    const uint8_t *h = sent[0].data() + 14;
+    const uint8_t *m = h + NET_IPV4_HEADER;
+
+    EXPECT_EQ(10, h[8]);
+    EXPECT_EQ(NET_ICMP_ECHO_REQUEST, m[0]);
+    EXPECT_EQ(0, net_checksum(m, NET_ICMP_HEADER + sizeof(data)));
+
+    Input(Ipv4(kPeerIp, kOurIp, NET_PROTOCOL_ICMP, Icmp(NET_ICMP_ECHO_REPLY, 0, 0x99, 3, {1, 2, 3, 4, 5})));
+    ASSERT_EQ(1u, events.size());
+    EXPECT_EQ(NET_ICMP_ECHO_REPLY, events[0].type);
+    EXPECT_EQ(kPeerIp, events[0].from);
+    EXPECT_EQ(0x99, events[0].id);
+    EXPECT_EQ(3, events[0].sequence);
+    EXPECT_EQ(64, events[0].ttl);
+    EXPECT_EQ((std::vector<uint8_t>{1, 2, 3, 4, 5}), event_data[0]);
+}
+
+TEST_F(Stack, ReportsErrorsAboutEchoRequests)
+{
+    Configure();
+    net_icmp_init(&stack, Icmp, this);
+
+    // A router's time exceeded, quoting our echo request to the far host.
+    auto request = Ipv4(kOurIp, kFarIp, NET_PROTOCOL_ICMP, Icmp(NET_ICMP_ECHO_REQUEST, 0, 0x42, 9, {1, 2}));
+    std::vector<uint8_t> quoted(request.begin() + 14, request.begin() + 14 + NET_IPV4_HEADER + 8);
+    std::vector<uint8_t> error(NET_ICMP_HEADER + quoted.size());
+
+    error[0] = NET_ICMP_TIME_EXCEEDED;
+    std::memcpy(error.data() + 8, quoted.data(), quoted.size());
+    net_put16(error.data() + 2, net_checksum(error.data(), error.size()));
+    Input(Ipv4(kPeerIp, kOurIp, NET_PROTOCOL_ICMP, error));
+
+    ASSERT_EQ(1u, events.size());
+    EXPECT_EQ(NET_ICMP_TIME_EXCEEDED, events[0].type);
+    EXPECT_EQ(kPeerIp, events[0].from);
+    EXPECT_EQ(0x42, events[0].id);
+    EXPECT_EQ(9, events[0].sequence);
 }

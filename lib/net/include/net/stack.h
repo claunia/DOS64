@@ -122,6 +122,20 @@ extern "C"
     /** Handles one protocol's packets. */
     typedef void (*net_protocol_handler)(net_stack *stack, void *context, const net_ipv4_packet *packet);
 
+    /** An ICMP message for the program that sent echo requests: a reply, or an error about one of its requests. */
+    typedef struct
+    {
+        uint8_t        type;  ///< NET_ICMP_ECHO_REPLY, NET_ICMP_UNREACHABLE or NET_ICMP_TIME_EXCEEDED.
+        uint8_t        code;
+        uint32_t       from;
+        uint16_t       id, sequence;
+        uint8_t        ttl;
+        const uint8_t *data;  ///< A reply's data.
+        size_t         length;
+    } net_icmp_event;
+
+    typedef void (*net_icmp_handler)(void *context, const net_icmp_event *event);
+
     struct net_stack
     {
         net_platform  platform;
@@ -136,7 +150,12 @@ extern "C"
             void                *context;
         } protocols[8];
 
+        net_icmp_handler icmp_handler;
+        void            *icmp_context;
+        uint64_t         icmp_echoes_answered;
+
         uint8_t frame[NET_ETHER_MAX];  ///< Where frames are built.
+        uint8_t scratch[1500];         ///< Where ICMP builds its messages, off the kernel's stack.
     };
 
     void net_init(net_stack *stack, const net_platform *platform);
@@ -169,6 +188,15 @@ extern "C"
 
     /** The interface that reaches @p destination, and the next hop to it: the slot, or -1. */
     int net_route(const net_stack *stack, uint32_t destination, uint32_t *next_hop);
+
+    /// ICMP (RFC 792).
+
+    /** Answers echo requests from now on, and hands echo replies and errors to @p handler, which may be NULL. */
+    void net_icmp_init(net_stack *stack, net_icmp_handler handler, void *context);
+
+    /** Sends an echo request of @p length bytes of data, with @p ttl (0 for 64). */
+    net_result net_icmp_echo(net_stack *stack, uint32_t destination, uint16_t id, uint16_t sequence, uint8_t ttl,
+                             const void *data, size_t length);
 
     /** The class's netmask of @p address: 255.0.0.0 for class A, and so on. */
     uint32_t net_class_netmask(uint32_t address);

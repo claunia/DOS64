@@ -18,7 +18,7 @@
 #
 # lib/net: the network's protocol logic, built into the kernel and tested on the host.
 
-add_library(dos64_net STATIC src/addr.c src/checksum.c src/netcfg.c src/stack.c)
+add_library(dos64_net STATIC src/addr.c src/checksum.c src/icmp.c src/netcfg.c src/stack.c)
 target_include_directories(dos64_net PUBLIC include)
 target_link_libraries(dos64_net PUBLIC dos64_base)
 
