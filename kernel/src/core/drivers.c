@@ -32,6 +32,9 @@
 #include <pe/pe.h>
 
 #include "block/block.h"
+#include "console/con.h"
+#include "console/keyboard.h"
+#include "console/screen.h"
 #include "core/drivers.h"
 #include "core/kernel.h"
 #include "core/log.h"
@@ -90,6 +93,28 @@ DOS64_KERNEL_API void dos64k_sleep(uint64_t milliseconds) { timer_sleep(millisec
 
 DOS64_KERNEL_API void *dos64k_map_device(uint64_t physical, uint64_t bytes)
 { return vmm_map_device(physical, bytes, VMM_WRITE | VMM_UNCACHED); }
+
+DOS64_KERNEL_API void dos64k_set_console_filter(dos64_console_filter filter) { con_set_filter(filter); }
+
+DOS64_KERNEL_API void dos64k_screen_size(uint32_t *columns, uint32_t *rows)
+{
+    *columns = screen_columns();
+    *rows    = screen_rows();
+}
+
+DOS64_KERNEL_API void dos64k_screen_cursor(uint32_t *column, uint32_t *row) { screen_get_cursor(column, row); }
+
+DOS64_KERNEL_API void dos64k_screen_set_cursor(uint32_t column, uint32_t row) { screen_set_cursor(column, row); }
+
+DOS64_KERNEL_API uint8_t dos64k_screen_attribute(void) { return screen_attribute(); }
+
+DOS64_KERNEL_API void dos64k_screen_set_attribute(uint8_t attribute) { screen_set_attribute(attribute); }
+
+DOS64_KERNEL_API void dos64k_screen_scroll(uint32_t left, uint32_t top, uint32_t right, uint32_t bottom, int lines,
+                                           uint8_t attribute)
+{ screen_scroll(left, top, right, bottom, lines, attribute); }
+
+DOS64_KERNEL_API bool dos64k_keyboard_stuff(uint16_t word) { return keyboard_stuff(word); }
 
 static int64_t char_read(const char_device *self, void *buffer, size_t length)
 {

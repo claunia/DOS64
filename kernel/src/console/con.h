@@ -35,6 +35,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include <dos64/driver.h>
+
 /** Starts CON on the text screen and the keyboard. */
 void con_init(void);
 
@@ -57,6 +59,15 @@ void con_write_text(const char *data, size_t length);
 
 /** Shows a sequence the last con_write_text() cut short, as code page bytes. */
 void con_flush_text(void);
+
+/**
+ * Installs the filter of the console's output that ANSI.SYS gives (D126), or with NULL takes it away: without one, ANSI
+ * escape sequences are dropped.
+ */
+void con_set_filter(dos64_console_filter filter);
+
+/** Whether a filter is installed: the console carries out ANSI escape sequences. */
+bool con_has_filter(void);
 
 /** Writes code page characters to the screen. In cooked mode tabs are expanded and Ctrl+S, Pause and Ctrl+C are obeyed.
  */

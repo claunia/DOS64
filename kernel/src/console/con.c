@@ -36,6 +36,7 @@
 #define CTRL_C 0x03
 #define CTRL_S 0x13
 #define CTRL_P 0x10
+#define ESC    0x1B
 
 static bool          raw;
 static volatile bool break_pending;
@@ -168,9 +169,102 @@ static bool output_paused(void)
 
 static void put(char c) { screen_write(&c, 1); }
 
+/** Shows a character: in cooked mode, a tab moves to the next tab stop. */
+static void show(char c)
+{
+    if(!raw && c == '\t')
+    {
+        uint32_t column, row;
+
+        screen_get_cursor(&column, &row);
+
+        do put(' ');
+        while(++column % TAB_SIZE);
+    }
+    else
+        put(c);
+}
+
+static dos64_console_filter filter;  ///< ANSI.SYS's, when it is loaded.
+
+/// Where the console is in an ANSI escape sequence it drops.
+static enum
+{
+    SKIP_TEXT,
+    SKIP_ESCAPE,
+    SKIP_SEQUENCE,
+    SKIP_STRING,
+} skipping;
+
+void con_set_filter(dos64_console_filter value)
+{
+    filter   = value;
+    skipping = SKIP_TEXT;
+}
+
+bool con_has_filter(void) { return filter != NULL; }
+
+/**
+ * Without ANSI.SYS the console reads ANSI escape sequences, ESC [ then parameters to a final byte, and drops them, so
+ * that they do not show as text (D126). An ESC that starts no sequence shows, with the byte after it. Control
+ * characters act even within a sequence, as on terminals; a key reassignment's quoted strings are passed over.
+ */
+static size_t skip_escapes(uint8_t byte, uint8_t shown[3])
+{
+    switch(skipping)
+    {
+        case SKIP_TEXT:
+            if(byte == ESC)
+            {
+                skipping = SKIP_ESCAPE;
+                return 0;
+            }
+
+            shown[0] = byte;
+            return 1;
+        case SKIP_ESCAPE:
+            if(byte == '[')
+            {
+                skipping = SKIP_SEQUENCE;
+                return 0;
+            }
+
+            shown[0] = ESC;
+
+            if(byte == ESC) return 1;
+
+            skipping = SKIP_TEXT;
+            shown[1] = byte;
+            return 2;
+        case SKIP_STRING:
+            if(byte == '"') skipping = SKIP_SEQUENCE;
+
+            return 0;
+        default:
+            break;
+    }
+
+    if(byte == '"')
+        skipping = SKIP_STRING;
+    else if(byte >= 0x40 && byte <= 0x7E)
+        skipping = SKIP_TEXT;
+    else if(byte == ESC)
+        skipping = SKIP_ESCAPE;
+    else if(byte < 0x20)
+    {
+        shown[0] = byte;
+        return 1;
+    }
+    else if(byte >= 0x7F)
+        skipping = SKIP_TEXT;
+
+    return 0;
+}
+
 void con_write(const char *data, size_t length)
 {
-    if(raw)
+    // Raw output with nothing to filter goes to the screen at once.
+    if(raw && !filter && skipping == SKIP_TEXT && !base_memchr(data, ESC, length))
     {
         screen_write(data, length);
         return;
@@ -178,19 +272,12 @@ void con_write(const char *data, size_t length)
 
     for(size_t i = 0; i < length; i++)
     {
-        if(output_paused()) break_pending = true;
+        if(!raw && output_paused()) break_pending = true;
 
-        if(data[i] == '\t')
-        {
-            uint32_t column, row;
+        uint8_t shown[3];
+        size_t  count = filter ? filter((uint8_t)data[i], shown) : skip_escapes((uint8_t)data[i], shown);
 
-            screen_get_cursor(&column, &row);
-
-            do put(' ');
-            while(++column % TAB_SIZE);
-        }
-        else
-            put(data[i]);
+        for(size_t k = 0; k < count && k < 3; k++) show((char)shown[k]);
     }
 }
 
