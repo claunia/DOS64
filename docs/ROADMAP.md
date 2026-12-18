@@ -593,6 +593,7 @@ sample that links into a working program.
 - [x] iPhone USB tethering in a module of its own, `IPHETH.SYS`, built from USBNET's common part (D139)
 - [x] ASIX USB Ethernet driver, `ASIX.SYS`, written without a test: the AX88172, AX88172A, AX88178 and
       AX88772/A/B/C, from Linux's asix driver (GPL-2.0-or-later; OpenBSD's axe(4) has an advertising clause) (D139)
+- [x] ASIX AX88179 and AX88178A driver, `AX88179.SYS`, ported from OpenBSD's axen(4) (ISC) without a test (D139)
 - [ ] Test iPhone USB tethering on real hardware: DHCP from Personal Hotspot, PING and DNS through it, once M18
       pairs DOS64 with the iPhone
 - [x] CDC-NCM USB network devices in `USBNET.SYS`: NCM's transfer blocks (NTH16 and NDP16) around the frames

@@ -26,7 +26,7 @@ set(linux "${CMAKE_CURRENT_SOURCE_DIR}/../linux")
 
 # USBNET.SYS takes the USB network classes, IPHETH.SYS iPhones, and each vendor's module its chips. All link the
 # common part, usbnet.c.
-foreach(module usbnet:classes ipheth:ipheth asix:asix)
+foreach(module usbnet:classes ipheth:ipheth asix:asix ax88179:ax88179)
     string(REPLACE ":" ";" module "${module}")
     list(GET module 0 target)
     list(GET module 1 source)
