@@ -640,7 +640,8 @@ sample that links into a working program.
 - [ ] Audio control program, a text-mode program with tabs and sliders: a mixer with each card's volumes, the output
       and input device when there is more than one card, the master volume, a test that plays a tone on each output
       and records from each input, and the settings of the VDM's emulated sound cards (Sound Blaster, OPL, GUS, MIDI)
-- [ ] VDM: MIDI through FluidSynth with a SoundFont, and Roland MT-32 emulation (mt32emu)
+- [ ] VDM: MIDI through FluidSynth with the GeneralUser GS SoundFont, whose licence lets DOS64 distribute it, and
+      Roland MT-32 emulation (mt32emu)
 - [ ] VDM: CD audio tracks in Opus (Opus, opusfile) (D085)
 - [ ] `INSTALLHW`: finds the machine's hardware (PCI and USB devices, ACPI's) and adds `DEVICE=` lines to
       `CONFIG.SYS` for the loadable drivers that fit it, such as the sound and network ones, asking before each,
