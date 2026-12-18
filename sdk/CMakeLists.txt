@@ -231,11 +231,16 @@ set(DOS64_SDK_LIBRARIES
     CACHE INTERNAL "")
 
 # Programs built with the SDK, as a user of the SDK would build them: external projects with the toolchain file. The
-# program in <directory> makes <output>, a path relative to its build directory.
+# project in <directory> makes <output> and any further outputs, paths relative to its build directory.
 #
-#   dos64_add_sdk_program(<name> <directory> <output>)
+#   dos64_add_sdk_program(<name> <directory> <output>...)
 function(dos64_add_sdk_program name directory output)
     set(binary "${DOS64_SDK_DIR}/programs/${name}")
+    set(outputs "")
+
+    foreach(file IN ITEMS ${output} ${ARGN})
+        list(APPEND outputs "${binary}/${file}")
+    endforeach()
 
     ExternalProject_Add(sdk-program-${name}
         SOURCE_DIR "${directory}"
@@ -245,13 +250,13 @@ function(dos64_add_sdk_program name directory output)
                    -DCMAKE_BUILD_TYPE=Release
         INSTALL_COMMAND ""
         BUILD_ALWAYS ON
-        BUILD_BYPRODUCTS "${binary}/${output}"
+        BUILD_BYPRODUCTS ${outputs}
         DEPENDS sdk)
 
-    # The build of an external project does not know of the sysroot: a changed library removes the program, which
+    # The build of an external project does not know of the sysroot: a changed library removes the programs, which
     # its build then links again.
     ExternalProject_Add_Step(sdk-program-${name} relink
-        COMMAND "${CMAKE_COMMAND}" -E rm -f "${binary}/${output}"
+        COMMAND "${CMAKE_COMMAND}" -E rm -f ${outputs}
         DEPENDS ${DOS64_SDK_LIBRARIES}
         DEPENDEES configure
         DEPENDERS build)
