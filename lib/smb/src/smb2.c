@@ -194,8 +194,7 @@ static size_t path16(const char *path, uint8_t *out, size_t size, bool *ok)
     return length;
 }
 
-smb_status smb_connect(smb_client *c, const smb_transport *transport, const char *user, const char *domain,
-                       const char *password, const char *workstation)
+smb_status smb_negotiate(smb_client *c, const smb_transport *transport)
 {
     base_memset(c, 0, sizeof(*c));
     c->transport = transport;
@@ -224,11 +223,23 @@ smb_status smb_connect(smb_client *c, const smb_transport *transport, const char
     c->max_transact = get32(r + 28);
     c->max_read     = get32(r + 32);
     c->max_write    = get32(r + 36);
+    c->server_time  = get64(r + 40);
 
     if(c->dialect < 0x0202 || c->dialect > 0x0302) return SMB_STATUS_NOT_SUPPORTED;
 
     // A server that insists on signing wants what this client does not do.
-    if(get16(r + 2) & 2) return SMB_STATUS_NOT_SUPPORTED;
+    return get16(r + 2) & 2 ? SMB_STATUS_NOT_SUPPORTED : SMB_STATUS_SUCCESS;
+}
+
+smb_status smb_connect(smb_client *c, const smb_transport *transport, const char *user, const char *domain,
+                       const char *password, const char *workstation)
+{
+    smb_status status = smb_negotiate(c, transport);
+
+    if(status != SMB_STATUS_SUCCESS) return status;
+
+    const uint8_t *r;
+    uint8_t       *b;
 
     // NTLMv2 through SPNEGO, in two rounds.
     smb_ntlm saved;

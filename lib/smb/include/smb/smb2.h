@@ -140,12 +140,16 @@ extern "C"
         uint64_t             session_id;
         uint16_t             dialect;
         uint32_t             max_read, max_write, max_transact;
+        uint64_t             server_time;  ///< The server's clock at NEGOTIATE, as FILETIME.
         bool                 guest;
         bool                 connected;
         uint8_t              client_guid[16];
         uint8_t              buffer[SMB_MESSAGE_MAX];  ///< The message being built or read.
         size_t               length;                   ///< Of the response in buffer, past its NetBIOS header.
     } smb_client;
+
+    /** Negotiates a dialect, and learns the server's limits and time: all NET TIME needs. */
+    smb_status smb_negotiate(smb_client *client, const smb_transport *transport);
 
     /**
      * Negotiates a dialect and logs on with NTLMv2 as @p user of @p domain; an empty user and password log on
