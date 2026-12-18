@@ -22,7 +22,7 @@
  *
  * Configuration space is reached through the memory-mapped ECAM window ACPI's MCFG table describes, or through the
  * legacy 0xCF8/0xCFC ports without one. Devices are found once at start-up by walking the buses behind bridges.
- * Interrupts use MSI or MSI-X; the legacy INTx lines, which ACPI's _PRT routes, are not used.
+ * Interrupts use MSI or MSI-X, else the legacy INTx line, which ACPI's _PRT routes to a GSI.
  */
 
 #ifndef DOS64_KERNEL_BUS_PCI_H
@@ -42,6 +42,7 @@
 #define PCI_HEADER_TYPE    0x0E
 #define PCI_BAR0           0x10
 #define PCI_SECONDARY_BUS  0x19
+#define PCI_INTERRUPT_PIN  0x3D
 #define PCI_CAPABILITIES   0x34
 
 #define PCI_COMMAND_IO            0x0001
@@ -66,6 +67,12 @@ typedef struct
 
 /** Finds the configuration mechanism and lists every device. */
 void pci_init(void);
+
+/**
+ * The GSI of @p device's INTx line, as ACPI's _PRT routes it, through the bridges above it, and its trigger and
+ * polarity: false when it has no line, or no _PRT says where it goes.
+ */
+bool pci_intx_route(const pci_device *device, uint32_t *gsi, bool *level, bool *active_low);
 
 /** After the AML namespace is loaded: finds ECAM from a PCIe host bridge's _CBA when MCFG gave none, and scans again.
  */

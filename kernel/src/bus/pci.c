@@ -223,6 +223,172 @@ static bool bus_range(void *context, const aml_resource *resource)
     return false;
 }
 
+/** The namespace node of host bridge of root bus @p bus: a PNP0A08 or PNP0A03 of segment 0 whose _BBN is it. */
+static aml_node *root_bridge(aml_namespace *ns, uint8_t bus)
+{
+    static const char *const ids[] = {"PNP0A08", "PNP0A03"};
+
+    for(int i = 0; i < 2; i++)
+        for(aml_node *bridge = NULL; (bridge = acpi_find_device(ids[i], bridge));)
+        {
+            uint64_t first = 0, segment = 0;
+
+            aml_evaluate_integer(ns, bridge, "_BBN", &first);
+            aml_evaluate_integer(ns, bridge, "_SEG", &segment);
+
+            if(segment == 0 && first == bus) return bridge;
+        }
+
+    return NULL;
+}
+
+/** The child of @p parent whose _ADR is device @p device, function @p function, or NULL. */
+static aml_node *child_at(aml_namespace *ns, aml_node *parent, uint8_t device, uint8_t function)
+{
+    if(!parent) return NULL;
+
+    for(aml_node *child = parent->children; child; child = child->next)
+    {
+        uint64_t address;
+
+        if(aml_evaluate_integer(ns, child, "_ADR", &address) == AML_OK &&
+           address == ((uint64_t)device << 16 | function))
+            return child;
+    }
+
+    return NULL;
+}
+
+/** The bridge whose secondary bus is @p bus, or NULL. */
+static const pci_device *bridge_to(uint8_t bus)
+{
+    for(uint32_t i = 0; i < device_count; i++)
+    {
+        const pci_device *d = &devices[i];
+
+        if((d->header_type & 0x7F) == 1 && pci_read8(d, PCI_SECONDARY_BUS) == bus) return d;
+    }
+
+    return NULL;
+}
+
+/** The namespace node of the PCI function @p d, through its bridges, or NULL when ACPI does not describe it. */
+static aml_node *node_of(aml_namespace *ns, const pci_device *d)
+{
+    const pci_device *bridge = bridge_to(d->bus);
+    aml_node         *parent = bridge ? node_of(ns, bridge) : root_bridge(ns, d->bus);
+
+    return child_at(ns, parent, d->device, d->function);
+}
+
+/** Takes a link device's first interrupt, with its trigger and polarity. */
+static bool link_interrupt(void *context, const aml_resource *resource)
+{
+    uint32_t *out = context;
+
+    if((resource->type != AML_RESOURCE_IRQ && resource->type != AML_RESOURCE_INTERRUPT) || resource->count == 0)
+        return true;
+
+    out[0] = resource->numbers[0];
+    out[1] = resource->flags;
+    out[2] = 1;
+    return false;
+}
+
+/**
+ * Looks @p device's @p pin (0 for INTA) up in @p scope's _PRT: true, with the GSI, when an entry routes it, either
+ * straight to a GSI (level triggered, active low) or through a link device, whose _CRS says.
+ */
+static bool prt_route(aml_namespace *ns, aml_node *scope, uint8_t device, uint8_t pin, uint32_t *gsi, bool *level,
+                      bool *active_low)
+{
+    aml_object *prt   = NULL;
+    bool        found = false;
+
+    if(!scope || aml_evaluate(ns, scope, "_PRT", NULL, 0, &prt) != AML_OK || !prt) return false;
+
+    for(uint32_t i = 0; prt->type == AML_PACKAGE && i < prt->package.count && !found; i++)
+    {
+        aml_object *entry = prt->package.items[i];
+        uint64_t    address, entry_pin, index;
+
+        if(!entry || entry->type != AML_PACKAGE || entry->package.count < 4 ||
+           !aml_to_integer(ns, entry->package.items[0], &address) ||
+           !aml_to_integer(ns, entry->package.items[1], &entry_pin) ||
+           !aml_to_integer(ns, entry->package.items[3], &index) || (address >> 16) != device || entry_pin != pin)
+            continue;
+
+        aml_object *source = entry->package.items[2];
+        aml_node   *link   = NULL;
+
+        if(source && source->type == AML_REFERENCE)
+            link = source->reference.node;
+        else if(source && source->type == AML_STRING)
+        {
+            // A name, looked up as ACPI does: from the bridge's scope, then each one above it.
+            for(aml_node *at = scope; at && !link; at = at->parent) link = aml_find(ns, at, source->string.data);
+
+            if(!link) link = aml_find(ns, NULL, source->string.data);
+
+            if(!link) continue;
+        }
+
+        if(!link)
+        {
+            // No link device: the index is the GSI, level triggered and active low, as PCI's lines are.
+            *gsi        = (uint32_t)index;
+            *level      = true;
+            *active_low = true;
+            found       = true;
+            continue;
+        }
+
+        aml_object *crs          = NULL;
+        uint32_t    interrupt[3] = {0};
+
+        if(aml_evaluate(ns, link, "_CRS", NULL, 0, &crs) == AML_OK && crs && crs->type == AML_BUFFER)
+            aml_decode_resources(crs->buffer.data, crs->buffer.length, link_interrupt, interrupt);
+
+        aml_unref(ns, crs);
+
+        if(interrupt[2])
+        {
+            *gsi        = interrupt[0];
+            *level      = !(interrupt[1] & AML_IRQ_EDGE);
+            *active_low = interrupt[1] & AML_IRQ_ACTIVE_LOW;
+            found       = true;
+        }
+    }
+
+    aml_unref(ns, prt);
+    return found;
+}
+
+bool pci_intx_route(const pci_device *device, uint32_t *gsi, bool *level, bool *active_low)
+{
+    aml_namespace *ns  = acpi_namespace();
+    uint8_t        pin = pci_read8(device, PCI_INTERRUPT_PIN);
+
+    if(!ns || pin < 1 || pin > 4) return false;
+
+    pin--;
+
+    // Up through the bridges: one that ACPI gives a _PRT routes its bus's lines; one without it swizzles them, the
+    // device number turning the pin, onto its own line on the bus above.
+    for(const pci_device *d = device;;)
+    {
+        const pci_device *bridge = bridge_to(d->bus);
+        aml_node         *scope  = bridge ? node_of(ns, bridge) : root_bridge(ns, d->bus);
+
+        if(prt_route(ns, scope, d->device, pin, gsi, level, active_low)) return true;
+
+        if(!bridge) return false;
+
+        pin = (uint8_t)((pin + d->device) % 4);
+        d   = bridge;
+    }
+}
+
 void pci_acpi_init(void)
 {
     aml_namespace *ns = acpi_namespace();

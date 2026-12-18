@@ -395,7 +395,9 @@ int request_irq(unsigned int irq, irq_handler_t handler, unsigned long flags, co
         pdev->msi_enabled  = r == 1;
     }
 
-    dos64k_log("%s: interrupts by %s", name, r == 2 ? "MSI-X" : r == 1 ? "MSI" : "polling");
+    if(pdev) pdev->intx_enabled = r == 3;
+
+    dos64k_log("%s: interrupts by %s", name, r == 3 ? "INTx" : r == 2 ? "MSI-X" : r == 1 ? "MSI" : "polling");
     return 0;
 }
 
@@ -733,7 +735,10 @@ static void announce(struct net_device *device)
                 APPEND(", memory %llXh-%llXh", (unsigned long long)address, (unsigned long long)(address + size - 1));
         }
 
-        APPEND(", %s", pdev->msix_enabled ? "MSI-X" : pdev->msi_enabled ? "MSI" : "polled");
+        APPEND(", %s", pdev->msix_enabled   ? "MSI-X"
+                       : pdev->msi_enabled  ? "MSI"
+                       : pdev->intx_enabled ? "INTx"
+                                            : "polled");
     }
     else if(parent && parent->usb)
         APPEND("    USB %s", parent->usb);

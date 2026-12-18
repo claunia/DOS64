@@ -2314,8 +2314,8 @@ IFW) find nothing to run, and RPM, which needs `rpmbuild`, is left out as on Win
 `DOS64.SYS`. As D031 has it, they import only what `<dos64/driver.h>` declares. Its ABI 3 adds:
 - PCI functions: configuration space, BARs, enabling, and claiming a function so two drivers never drive it;
 - DMA memory: physically contiguous and below 4 GiB, and the physical address of any mapped memory;
-- interrupts through MSI-X or MSI on the vectors 0x70-0x7F, a vector of the driver's own, or a GSI routed through
-  the I/O APIC (D145); a PCI card without MSI is polled every millisecond, as the legacy INTx lines are not used;
+- interrupts through MSI-X or MSI on the vectors 0x70-0x7F, else a PCI card's INTx line where ACPI's `_PRT` routes
+  it, a vector of the driver's own, or a GSI routed through the I/O APIC (D145); polling only where none is had;
 - deferred work and periodic timers, which run when the kernel waits or a system call returns;
 - network interfaces (`dos64_net_device`): the kernel names each card `ethN`, applies its NET.CFG link section, opens
   it, copies the frames it receives to the stack, and queues up to 16 frames while the card has no room to send.
@@ -2660,4 +2660,13 @@ the handler of each pending, unmasked port it bound, clearing its bit first; its
 poll, which looks at the rings once more after completing, for a response that came before their event indexes
 moved. `VIRTIO.SYS`'s virtio-mmio devices use the GSI of their `_CRS` (47 on `microvm`). Polling is left only where
 no interrupt can be had, and the log and the announcement say so: a virtio-mmio device whose GSI cannot be routed,
-an ISA card given no IRQ, and PCI cards without MSI or MSI-X, as INTx is not routed yet.
+an ISA card given no IRQ, and a PCI card with neither MSI nor an INTx line `_PRT` routes.
+
+PCI cards without MSI or MSI-X use their INTx line: its pin is looked up in the `_PRT` of the host bridge of its bus,
+or of a bridge above it that ACPI describes with one; a bridge without one swizzles the pin by the device number onto
+its own line on the bus above. A `_PRT` entry either gives the GSI, level triggered and active low as PCI lines are,
+or names a link device, looked up from the bridge's scope upwards, whose `_CRS` gives the GSI with its trigger and
+polarity (QEMU's q35 links are active high). Lines that share a GSI share a vector, and its dispatch runs each of
+their handlers, which must quiet their own device, as the line is level triggered; the last one to go masks the GSI.
+`dos64k_pci_interrupt()` returns 3 for INTx. On q35, an e1000, an NE2000 and an RTL8139 behind a bridge without
+`_PRT`, all on GSI 22, each get DHCP and answer PING with 1400 bytes.

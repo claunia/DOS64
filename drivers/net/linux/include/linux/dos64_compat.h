@@ -522,6 +522,7 @@ struct pci_dev
     u32                         index;         ///< The kernel's index of the function.
     bool                        msix_enabled;  ///< request_irq() got MSI-X,
     bool                        msi_enabled;   ///< or MSI; neither when it polls.
+    bool                        intx_enabled;  ///< Or its INTx line, routed by ACPI's _PRT.
     u8                          bars_used;     ///< DOS64's: the BARs the driver mapped, for the announcement.
     char                        name[16];
     const struct pci_device_id *id;

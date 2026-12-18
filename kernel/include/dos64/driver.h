@@ -190,9 +190,10 @@ extern "C"
     DOS64_KERNEL_API void dos64k_pci_enable(uint32_t index);
 
     /**
-     * Calls @p handler on the function's interrupts, through MSI-X or MSI; without either, it is called every
-     * millisecond from deferred work, so it must check whether its device asks for anything. Returns 2 for MSI-X, 1
-     * for MSI, 0 for polling, or a negated DOS64_E_* code.
+     * Calls @p handler on the function's interrupts, through MSI-X or MSI, else its INTx line where ACPI's _PRT routes
+     * it (ABI 8), which other functions may share, so the handler must check whether its device asks for anything
+     * and quiet it before returning, as the line is level triggered. Without any, it is called every millisecond from
+     * deferred work. Returns 3 for INTx, 2 for MSI-X, 1 for MSI, 0 for polling, or a negated DOS64_E_* code.
      */
     DOS64_KERNEL_API int  dos64k_pci_interrupt(uint32_t index, dos64_callback handler, void *context);
     DOS64_KERNEL_API void dos64k_pci_interrupt_free(uint32_t index);

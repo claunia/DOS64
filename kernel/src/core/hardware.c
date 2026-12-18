@@ -54,8 +54,10 @@ typedef struct
 {
     dos64_callback handler;
     void          *context;
-    uint32_t       pci;  ///< The PCI function's index, or NO_PCI.
-    int64_t        gsi;  ///< A routed GSI, or -1.
+    uint32_t       pci;     ///< The PCI function's index, or NO_PCI.
+    int64_t        gsi;     ///< A routed GSI, or -1.
+    uint8_t        vector;  ///< Its own, or, for a PCI INTx line sharing a GSI, the first's on it.
+    bool           intx;    ///< A PCI function's INTx line.
     bool           used;
     bool           polled;
     volatile bool  queued;  ///< Its poll waits in the deferred work queue.
@@ -168,11 +170,15 @@ DOS64_KERNEL_API void dos64k_pci_enable(uint32_t index)
     if(d) pci_enable(d);
 }
 
+/** Each handler on the vector: one, or every PCI function whose INTx line shares a GSI. */
 static void dispatch(interrupt_frame *frame)
 {
-    interrupt *i = &interrupts[(frame->vector - VECTOR_BASE) % VECTOR_COUNT];
+    for(uint32_t n = 0; n < VECTOR_COUNT; n++)
+    {
+        interrupt *i = &interrupts[n];
 
-    if(i->used && i->handler) i->handler(i->context);
+        if(i->used && i->handler && i->vector == frame->vector) i->handler(i->context);
+    }
 }
 
 /** Runs a polled interrupt's handler, outside the tick. */
@@ -227,29 +233,74 @@ static void start_ticking(void)
     if(!ticking) ticking = timer_on_tick(tick);
 }
 
+/** A free place in the pool of drivers' vectors, or -1. */
+static int free_vector(void)
+{
+    for(int n = 0; n < VECTOR_COUNT; n++)
+    {
+        bool taken = interrupts[n].used;
+
+        // A place whose vector INTx lines still share is not free, though its first holder went.
+        for(int m = 0; m < VECTOR_COUNT && !taken; m++)
+            taken = interrupts[m].used && interrupts[m].vector == VECTOR_BASE + n;
+
+        if(!taken) return n;
+    }
+
+    return -1;
+}
+
 DOS64_KERNEL_API int dos64k_pci_interrupt(uint32_t index, dos64_callback handler, void *context)
 {
     const pci_device *d = pci_get(index);
 
     if(!d || !handler) return -DOS64_E_INVALID_PARAMETER;
 
-    uint32_t n = 0;
+    int free = free_vector();
 
-    while(n < VECTOR_COUNT && interrupts[n].used) n++;
+    if(free < 0) return -DOS64_E_NOT_READY;
 
-    if(n == VECTOR_COUNT) return -DOS64_E_NOT_READY;
+    interrupt *i      = &interrupts[free];
+    uint8_t    vector = (uint8_t)(VECTOR_BASE + free);
 
-    interrupt *i      = &interrupts[n];
-    uint8_t    vector = (uint8_t)(VECTOR_BASE + n);
-
-    *i = (interrupt){handler, context, index, -1, true, false, false};
+    *i = (interrupt){handler, context, index, -1, vector, false, true, false, false};
     idt_set_handler(vector, dispatch);
 
     if(pci_enable_msix(d, 0, vector)) return 2;
 
     if(pci_enable_msi(d, vector)) return 1;
 
-    // Polled: the legacy INTx line is not used (pci.h), so it is kept quiet.
+    // The INTx line, where ACPI's _PRT routes it: level triggered, and shared with other functions' on its GSI.
+    uint32_t gsi;
+    bool     level, active_low;
+
+    if(irq_uses_apic() && pci_intx_route(d, &gsi, &level, &active_low))
+    {
+        const interrupt *sharer = NULL;
+
+        for(uint32_t n = 0; n < VECTOR_COUNT && !sharer; n++)
+            if(interrupts[n].used && interrupts[n].intx && interrupts[n].gsi == (int64_t)gsi) sharer = &interrupts[n];
+
+        bool routed = sharer != NULL;
+
+        if(sharer)
+            i->vector = sharer->vector;
+        else
+            routed = ioapic_route(gsi, vector, active_low, level);
+
+        if(routed)
+        {
+            klog("pci", "%02x:%02x.%x: INTx on GSI %u, %s triggered, active %s, vector %02x%s", d->bus, d->device,
+                 d->function, gsi, level ? "level" : "edge", active_low ? "low" : "high", i->vector,
+                 sharer ? ", shared" : "");
+            i->gsi  = gsi;
+            i->intx = true;
+            pci_write16(d, PCI_COMMAND, pci_read16(d, PCI_COMMAND) & ~PCI_COMMAND_NO_INTERRUPTS);
+            return 3;
+        }
+    }
+
+    // Polled, with no interrupt to be had: the INTx line is kept quiet.
     pci_write16(d, PCI_COMMAND, pci_read16(d, PCI_COMMAND) | PCI_COMMAND_NO_INTERRUPTS);
     i->polled = true;
     start_ticking();
@@ -262,20 +313,19 @@ DOS64_KERNEL_API void dos64k_pci_interrupt_free(uint32_t index)
         if(interrupts[n].used && interrupts[n].pci == index)
         {
             uint64_t flags = cpu_save_flags_and_disable();
+            int64_t  gsi   = interrupts[n].intx ? interrupts[n].gsi : -1;
 
             interrupts[n].used    = false;
             interrupts[n].handler = NULL;
+
+            // The last INTx line on a GSI masks it.
+            for(uint32_t m = 0; m < VECTOR_COUNT && gsi >= 0; m++)
+                if(interrupts[m].used && interrupts[m].intx && interrupts[m].gsi == gsi) gsi = -1;
+
+            if(gsi >= 0) ioapic_set_masked((uint32_t)gsi, true);
+
             cpu_restore_flags(flags);
         }
-}
-
-/** A free place in the pool of drivers' vectors, or -1. */
-static int free_vector(void)
-{
-    for(int n = 0; n < VECTOR_COUNT; n++)
-        if(!interrupts[n].used) return n;
-
-    return -1;
 }
 
 DOS64_KERNEL_API int dos64k_vector_interrupt(dos64_callback handler, void *context)
@@ -286,7 +336,7 @@ DOS64_KERNEL_API int dos64k_vector_interrupt(dos64_callback handler, void *conte
 
     if(n < 0) return -DOS64_E_NOT_READY;
 
-    interrupts[n] = (interrupt){handler, context, NO_PCI, -1, true, false, false};
+    interrupts[n] = (interrupt){handler, context, NO_PCI, -1, (uint8_t)(VECTOR_BASE + n), false, true, false, false};
     idt_set_handler((uint8_t)(VECTOR_BASE + n), dispatch);
     return VECTOR_BASE + n;
 }
@@ -313,7 +363,7 @@ DOS64_KERNEL_API int dos64k_gsi_interrupt(uint32_t gsi, bool level, bool active_
     if(!irq_uses_apic()) return -DOS64_E_NOT_READY;
 
     for(int n = 0; n < VECTOR_COUNT; n++)
-        if(interrupts[n].used && interrupts[n].gsi == (int64_t)gsi) return -DOS64_E_ACCESS_DENIED;
+        if(interrupts[n].used && interrupts[n].gsi == (int64_t)gsi) return -DOS64_E_ACCESS_DENIED;  // INTx's too.
 
     // An ISA IRQ's GSI that the kernel or a driver took is theirs.
     if(gsi < 16 && idt_handler((uint8_t)(IRQ_ISA_BASE + gsi))) return -DOS64_E_ACCESS_DENIED;
@@ -322,7 +372,7 @@ DOS64_KERNEL_API int dos64k_gsi_interrupt(uint32_t gsi, bool level, bool active_
 
     if(n < 0) return -DOS64_E_NOT_READY;
 
-    interrupts[n] = (interrupt){handler, context, NO_PCI, gsi, true, false, false};
+    interrupts[n] = (interrupt){handler, context, NO_PCI, gsi, (uint8_t)(VECTOR_BASE + n), false, true, false, false};
     idt_set_handler((uint8_t)(VECTOR_BASE + n), dispatch);
 
     if(ioapic_route(gsi, (uint8_t)(VECTOR_BASE + n), active_low, level)) return 0;
@@ -335,7 +385,7 @@ DOS64_KERNEL_API int dos64k_gsi_interrupt(uint32_t gsi, bool level, bool active_
 DOS64_KERNEL_API void dos64k_gsi_interrupt_free(uint32_t gsi)
 {
     for(int n = 0; n < VECTOR_COUNT; n++)
-        if(interrupts[n].used && interrupts[n].gsi == (int64_t)gsi)
+        if(interrupts[n].used && !interrupts[n].intx && interrupts[n].gsi == (int64_t)gsi)
         {
             ioapic_set_masked(gsi, true);
 
