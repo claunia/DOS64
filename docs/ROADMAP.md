@@ -585,8 +585,9 @@ sample that links into a working program.
 - [ ] Rocker switch driver, `ROCKER.SYS`: QEMU's `rocker`, each front port an interface. Written, its ports, flows
       and rings working, but QEMU 11.1's rocker corrupts each frame it gives the CPU (a byte early, the last one lost):
       test DHCP and PING once QEMU or LEMU is fixed
-- [ ] USB network devices, `USBNET.SYS`: CDC-ECM and RNDIS, QEMU's `usb-net`; needs a USB interface for loadable
-      drivers
+- [x] USB network devices, `USBNET.SYS`: RNDIS, QEMU's `usb-net`, on a new USB interface for loadable drivers
+      (D138); it stays loaded with no device and takes devices as they are plugged in
+- [ ] CDC-ECM and CDC-NCM USB network devices in `USBNET.SYS`, which need an interface's alternate setting chosen
 - [x] LEMU's e1000 82543GC (`e1000-82543gc`), which E1000.SYS already takes (LEMU, unlike QEMU, has these cards)
 - [x] VIA Rhine driver, `RHINE.SYS`: LEMU's `via-rhine` (the VT6102 Rhine-II), and the Rhine and Rhine-III
 - [x] 3Com EtherLink XL driver, `3C905.SYS`: LEMU's `3c905c` (the 3C905C/3C920)

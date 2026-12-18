@@ -2516,3 +2516,23 @@ device masks itself, and leaves out vmx's offloads, RSS, LRO and multicast table
 
 2026-12-18. DOS64's network stack is IPv4 only: the user decided that IPv6 will not be supported, so M15 no longer has
 an IPv6 task, and lib/net, the socket calls and the programs keep to IPv4 addresses.
+
+### D138: Loadable drivers for USB devices, and USBNET.SYS
+
+2026-12-18. The kernel's USB core takes hubs, HID and mass storage itself; any other interface can now go to a
+loadable driver (driver ABI 6). A driver registers a `dos64_usb_driver` with `dos64k_usb_register()`, and is offered
+each interface no driver took: those the core set aside before it registered, and each one of a device plugged in
+later, so that a driver can stay loaded with no device there. Taking an interface puts an instance in the device's
+list, and the driver's disconnect is called when the device goes away, before the controller forgets it. Drivers use
+the core's own transfers: control, bulk or interrupt transfers waited for, and listening, which keeps an IN endpoint
+transferring and calls back, in the interrupt, with each transfer's data.
+
+`USBNET.SYS` is the first: RNDIS devices (QEMU's usb-net, Android's USB tethering), written from Microsoft's Remote
+NDIS specification. It stays loaded with no device, and takes each RNDIS control interface, then the CDC data
+interface after it, whose bulk endpoints carry the frames behind RNDIS's 44-byte header. A device that goes away
+takes its interface down and has its memory freed without a crash: its listening endpoint reaches it only through a
+slot the disconnect empties with interrupts off, and the freeing is deferred work queued after any poll already
+queued. CDC-ECM and CDC-NCM devices, and vendors' own adapters (ASIX, Realtek), are not driven yet.
+
+A driver's announcement (D135) starts on a line of its own, as one that comes when a device is plugged in can come in
+the middle of the shell's line.

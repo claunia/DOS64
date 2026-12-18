@@ -1,0 +1,538 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * This file is part of DOS64.
+ * Copyright (c) 2026 Natalia Portillo.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+/**
+ * @file usbnet.c
+ * @brief USBNET.SYS: USB network devices that speak RNDIS, QEMU's usb-net and Android's USB tethering among them.
+ *
+ * Written from Microsoft's Remote NDIS specification and the USB CDC specification, on DOS64's Linux driver interface
+ * (D128) and the kernel's USB interface for drivers (D138): Linux's rndis_host is GPL-2.0-only, so it is not ported.
+ * The driver registers with the USB core and stays loaded with no device there, taking each RNDIS device as it is
+ * plugged in: its control interface, then its CDC data interface, whose bulk endpoints carry the frames. RNDIS's
+ * messages go through the control interface's encapsulated commands and responses: INITIALIZE, a QUERY of the
+ * address, and a SET of the packet filter, after which the device passes frames, each behind a 44-byte header.
+ * The bulk IN endpoint is kept listening, and what it gives is copied into a ring in the interrupt and taken apart in
+ * the poll. Frames are sent with a waited bulk OUT transfer.
+ *
+ * Unplugging a device brings its interface down and frees what it held without a crash: the listening endpoint's
+ * callback reaches the device through its slot in a table, which the disconnect empties with interrupts off, and the
+ * memory is freed by deferred work queued after any poll already queued, which then finds NAPI disabled.
+ */
+
+#define DRV_NAME        "usbnet"
+#define DOS64_LINK_NAME "USBNET"
+
+#include <linux/etherdevice.h>
+#include <linux/module.h>
+#include <linux/netdevice.h>
+
+/// CDC requests and RNDIS messages.
+#define REQUEST_OUT_INTERFACE     0x21
+#define REQUEST_IN_INTERFACE      0xA1
+#define SEND_ENCAPSULATED_COMMAND 0x00
+#define GET_ENCAPSULATED_RESPONSE 0x01
+
+#define RNDIS_PACKET_MSG     0x00000001
+#define RNDIS_INITIALIZE_MSG 0x00000002
+#define RNDIS_QUERY_MSG      0x00000004
+#define RNDIS_SET_MSG        0x00000005
+#define RNDIS_COMPLETION     0x80000000
+#define RNDIS_STATUS_SUCCESS 0
+
+#define OID_GEN_MEDIA_CONNECT_STATUS  0x00010114
+#define OID_GEN_CURRENT_PACKET_FILTER 0x0001010E
+#define OID_802_3_PERMANENT_ADDRESS   0x01010101
+
+#define FILTER_DIRECTED      0x01
+#define FILTER_MULTICAST     0x02
+#define FILTER_ALL_MULTICAST 0x04
+#define FILTER_BROADCAST     0x08
+#define FILTER_PROMISCUOUS   0x20
+
+#define PACKET_HEADER 44
+#define TRANSFER      2048  ///< The most a bulk IN transfer brings, which INITIALIZE tells the device.
+#define RX_SLOTS      16
+#define DEVICES_MAX   4
+
+struct usbnet
+{
+    struct net_device *netdev;
+    struct device      dev;
+    struct napi_struct napi;
+    dos64_usb_device  *usb;
+    char               name[24];
+    u8                 control_interface;
+    u8                 in, out;  ///< The data interface's bulk endpoints.
+    u16                out_max_packet;
+    u32                request_id;
+    bool               up;
+    u8                 rx[RX_SLOTS][TRANSFER];
+    u32                rx_length[RX_SLOTS];
+    volatile unsigned  rx_head, rx_tail;
+    u8                 tx[PACKET_HEADER + ETH_FRAME_LEN + 1];
+    u8                 response[1024];
+};
+
+static struct usbnet *devices[DEVICES_MAX];
+
+static u32 get32(const u8 *p) { return (u32)p[0] | (u32)p[1] << 8 | (u32)p[2] << 16 | (u32)p[3] << 24; }
+
+static void put32(u8 *p, u32 v)
+{
+    p[0] = (u8)v;
+    p[1] = (u8)(v >> 8);
+    p[2] = (u8)(v >> 16);
+    p[3] = (u8)(v >> 24);
+}
+
+/**
+ * Sends RNDIS message @p message of @p length bytes and waits for its completion, which goes to u->response: its
+ * length, or a negative error.
+ */
+static int rndis_command(struct usbnet *u, u8 *message, unsigned length)
+{
+    u32 id = ++u->request_id;
+
+    put32(message + 8, id);
+
+    if(dos64k_usb_control(u->usb, REQUEST_OUT_INTERFACE, SEND_ENCAPSULATED_COMMAND, 0, u->control_interface, message,
+                          (u16)length) < 0)
+        return -EIO;
+
+    // The device has the answer when it says so on its interrupt endpoint; asking until it is there does as well.
+    for(int i = 0; i < 200; i++)
+    {
+        int got = dos64k_usb_control(u->usb, REQUEST_IN_INTERFACE, GET_ENCAPSULATED_RESPONSE, 0, u->control_interface,
+                                     u->response, sizeof(u->response));
+
+        if(got >= 16 && (get32(u->response) & RNDIS_COMPLETION) && get32(u->response + 8) == id)
+            return get32(u->response + 12) == RNDIS_STATUS_SUCCESS ? got : -EIO;
+
+        mdelay(5);
+    }
+
+    return -ETIMEDOUT;
+}
+
+static int rndis_initialize(struct usbnet *u)
+{
+    u8 m[24] = {0};
+
+    put32(m, RNDIS_INITIALIZE_MSG);
+    put32(m + 4, sizeof(m));
+    put32(m + 12, 1);  // Version 1.0.
+    put32(m + 16, 0);
+    put32(m + 20, TRANSFER);
+    return rndis_command(u, m, sizeof(m)) < 0 ? -EIO : 0;
+}
+
+/** Queries @p oid: the information's length and where it is in u->response, or a negative error. */
+static int rndis_query(struct usbnet *u, u32 oid, const u8 **information)
+{
+    // With an empty buffer of 48 bytes after the request, as hosts send it: devices refuse a query without one.
+    u8 m[28 + 48] = {0};
+
+    put32(m, RNDIS_QUERY_MSG);
+    put32(m + 4, sizeof(m));
+    put32(m + 12, oid);
+    put32(m + 16, 48);
+    put32(m + 20, 20);  // The buffer's offset, counted from the request's ID.
+
+    int got = rndis_command(u, m, sizeof(m));
+
+    if(got < 24) return -EIO;
+
+    u32 length = get32(u->response + 16), offset = get32(u->response + 20);
+
+    if(8 + offset + length > (u32)got) return -EIO;
+
+    *information = u->response + 8 + offset;
+    return (int)length;
+}
+
+static int rndis_set32(struct usbnet *u, u32 oid, u32 value)
+{
+    u8 m[32] = {0};
+
+    put32(m, RNDIS_SET_MSG);
+    put32(m + 4, sizeof(m));
+    put32(m + 12, oid);
+    put32(m + 16, 4);
+    put32(m + 20, 20);
+    put32(m + 28, value);
+    return rndis_command(u, m, sizeof(m)) < 0 ? -EIO : 0;
+}
+
+static u32 packet_filter(struct usbnet *u)
+{
+    // Every multicast group passes: the stack sorts them out.
+    return FILTER_DIRECTED | FILTER_BROADCAST | FILTER_MULTICAST | FILTER_ALL_MULTICAST |
+           (u->netdev->flags & IFF_PROMISC ? FILTER_PROMISCUOUS : 0);
+}
+
+/** Each bulk IN transfer, in the interrupt: copied into the ring for the poll. The context is the device's slot. */
+static void received(void *context, const uint8_t *data, uint32_t length)
+{
+    struct usbnet *u = *(struct usbnet *volatile *)context;
+
+    if(!u || !u->up || length == 0) return;
+
+    unsigned next = (u->rx_head + 1) % RX_SLOTS;
+
+    if(next == u->rx_tail || length > TRANSFER)
+    {
+        u->netdev->stats.rx_dropped++;
+        return;
+    }
+
+    memcpy(u->rx[u->rx_head], data, length);
+    u->rx_length[u->rx_head] = length;
+    wmb();
+    u->rx_head = next;
+    napi_schedule(&u->napi);
+}
+
+static int usbnet_poll(struct napi_struct *napi, int budget)
+{
+    struct usbnet *u    = container_of(napi, struct usbnet, napi);
+    int            done = 0;
+
+    while(done < budget && u->rx_tail != u->rx_head)
+    {
+        const u8 *t      = u->rx[u->rx_tail];
+        u32       length = u->rx_length[u->rx_tail];
+
+        rmb();
+
+        // A transfer may hold several packet messages, one after the other.
+        for(u32 at = 0; at + PACKET_HEADER <= length;)
+        {
+            u32 type = get32(t + at), size = get32(t + at + 4);
+            u32 offset = get32(t + at + 8), frame = get32(t + at + 12);
+
+            if(size < PACKET_HEADER || at + size > length) break;
+
+            if(type == RNDIS_PACKET_MSG && 8 + offset + frame <= size && frame >= ETH_HLEN && frame <= ETH_FRAME_LEN)
+            {
+                struct sk_buff *skb = netdev_alloc_skb_ip_align(u->netdev, frame);
+
+                if(skb)
+                {
+                    skb_put_data(skb, t + at + 8 + offset, frame);
+                    skb->protocol = eth_type_trans(skb, u->netdev);
+                    u->netdev->stats.rx_packets++;
+                    u->netdev->stats.rx_bytes += frame;
+                    napi_gro_receive(napi, skb);
+                }
+                else
+                    u->netdev->stats.rx_dropped++;
+            }
+            else if(type == RNDIS_PACKET_MSG)
+                u->netdev->stats.rx_errors++;
+
+            at += size;
+        }
+
+        u->rx_tail = (u->rx_tail + 1) % RX_SLOTS;
+        done++;
+    }
+
+    if(done < budget) napi_complete_done(napi, done);
+
+    return done;
+}
+
+static netdev_tx_t usbnet_xmit(struct sk_buff *skb, struct net_device *netdev)
+{
+    struct usbnet *u = netdev_priv(netdev);
+
+    if(skb->len > ETH_FRAME_LEN || !u->up)
+    {
+        netdev->stats.tx_dropped++;
+        dev_kfree_skb_any(skb);
+        return NETDEV_TX_OK;
+    }
+
+    unsigned length = PACKET_HEADER + skb->len;
+
+    memset(u->tx, 0, PACKET_HEADER);
+    put32(u->tx, RNDIS_PACKET_MSG);
+    put32(u->tx + 4, length);
+    put32(u->tx + 8, PACKET_HEADER - 8);
+    put32(u->tx + 12, skb->len);
+    memcpy(u->tx + PACKET_HEADER, skb->data, skb->len);
+    dev_consume_skb_any(skb);
+
+    // A transfer of whole packets would need a short one after it: a byte more, beyond the message, ends it.
+    unsigned transfer = length;
+
+    if(u->out_max_packet && transfer % u->out_max_packet == 0) u->tx[transfer++] = 0;
+
+    if(dos64k_usb_transfer(u->usb, u->out, u->tx, transfer, 1000) < 0)
+        netdev->stats.tx_errors++;
+    else
+    {
+        netdev->stats.tx_packets++;
+        netdev->stats.tx_bytes += length - PACKET_HEADER;
+    }
+
+    return NETDEV_TX_OK;
+}
+
+static void usbnet_set_rx_mode(struct net_device *netdev)
+{
+    struct usbnet *u = netdev_priv(netdev);
+
+    if(u->up) rndis_set32(u, OID_GEN_CURRENT_PACKET_FILTER, packet_filter(u));
+}
+
+static int usbnet_open(struct net_device *netdev)
+{
+    struct usbnet *u = netdev_priv(netdev);
+
+    napi_enable(&u->napi);
+    netif_start_queue(netdev);
+    return 0;
+}
+
+static int usbnet_stop(struct net_device *netdev)
+{
+    struct usbnet *u = netdev_priv(netdev);
+
+    netif_stop_queue(netdev);
+    napi_disable(&u->napi);
+    return 0;
+}
+
+static const struct net_device_ops usbnet_ops = {
+    .ndo_open        = usbnet_open,
+    .ndo_stop        = usbnet_stop,
+    .ndo_start_xmit  = usbnet_xmit,
+    .ndo_set_rx_mode = usbnet_set_rx_mode,
+};
+
+static struct usbnet *find(dos64_usb_device *usb)
+{
+    for(int i = 0; i < DEVICES_MAX; i++)
+        if(devices[i] && devices[i]->usb == usb) return devices[i];
+
+    return NULL;
+}
+
+static bool is_rndis(const dos64_usb_interface *i)
+{
+    return (i->interface_class == 0x02 && i->subclass == 0x02 && i->protocol == 0xFF) ||
+           (i->interface_class == 0xE0 && i->subclass == 0x01 && i->protocol == 0x03) ||
+           (i->interface_class == 0xEF && i->subclass == 0x04 && i->protocol == 0x01);
+}
+
+/** Brings the device up once its data interface is there: RNDIS, the address, the filter, and the listening. */
+static bool start(struct usbnet *u, const dos64_usb_interface *data)
+{
+    const dos64_usb_endpoint *in = NULL, *out = NULL;
+
+    for(unsigned e = 0; e < data->endpoint_count; e++)
+        if(data->endpoints[e].type == 2)
+        {
+            if(data->endpoints[e].address & 0x80)
+                in = &data->endpoints[e];
+            else
+                out = &data->endpoints[e];
+        }
+
+    if(!in || !out || !dos64k_usb_configure_endpoint(u->usb, in) || !dos64k_usb_configure_endpoint(u->usb, out))
+    {
+        dev_err(&u->dev, "no bulk endpoints to use");
+        return false;
+    }
+
+    u->in             = in->address;
+    u->out            = out->address;
+    u->out_max_packet = out->max_packet;
+
+    const u8 *info;
+    u8        mac[ETH_ALEN];
+    int       length;
+
+    if(rndis_initialize(u) || (length = rndis_query(u, OID_802_3_PERMANENT_ADDRESS, &info)) != ETH_ALEN)
+    {
+        dev_err(&u->dev, "the device does not answer RNDIS");
+        return false;
+    }
+
+    memcpy(mac, info, ETH_ALEN);
+
+    if(is_valid_ether_addr(mac))
+        eth_hw_addr_set(u->netdev, mac);
+    else
+        eth_hw_addr_random(u->netdev);
+
+    if(rndis_set32(u, OID_GEN_CURRENT_PACKET_FILTER, packet_filter(u)))
+    {
+        dev_err(&u->dev, "the device takes no packet filter");
+        return false;
+    }
+
+    u->up = true;
+
+    struct usbnet **slot = NULL;
+
+    for(int i = 0; i < DEVICES_MAX; i++)
+        if(devices[i] == u) slot = &devices[i];
+
+    if(!slot || !dos64k_usb_listen(u->usb, u->in, TRANSFER, received, slot))
+    {
+        dev_err(&u->dev, "its bulk IN endpoint cannot be listened to");
+        u->up = false;
+        return false;
+    }
+
+    if(register_netdev(u->netdev) < 0)
+    {
+        u->up = false;
+        return false;
+    }
+
+    // The link, as the device knows it; up when it does not say.
+    u32 connected = 0;
+
+    if(rndis_query(u, OID_GEN_MEDIA_CONNECT_STATUS, &info) == 4) connected = get32(info);
+
+    if(connected == 0)
+        netif_carrier_on(u->netdev);
+    else
+        netif_carrier_off(u->netdev);
+
+    return true;
+}
+
+/** Frees a device's memory, from deferred work queued after any poll that was queued for it. */
+static void free_later(void *argument) { free_netdev(argument); }
+
+/** Takes a device out of the table, so that its listening endpoint no longer reaches it, and frees it later. */
+static void forget(struct usbnet *u)
+{
+    unsigned long flags;
+
+    local_irq_save(flags);
+
+    for(int i = 0; i < DEVICES_MAX; i++)
+        if(devices[i] == u) devices[i] = NULL;
+
+    u->up = false;
+    local_irq_restore(flags);
+
+    napi_disable(&u->napi);
+
+    if(!dos64k_defer(free_later, u->netdev))
+        dos64k_log("usbnet: %s's memory is left, as no work could be queued", u->name);
+}
+
+static bool usbnet_probe(void *context, dos64_usb_device *usb, const dos64_usb_interface *interface)
+{
+    (void)context;
+
+    struct usbnet *u = find(usb);
+
+    // The data interface of a device whose control interface was taken: it starts the device.
+    if(u)
+    {
+        if(interface->interface_class != 0x0A || u->up) return false;
+
+        if(!start(u, interface))
+        {
+            forget(u);
+            return false;
+        }
+
+        return true;
+    }
+
+    if(!is_rndis(interface)) return false;
+
+    int slot = -1;
+
+    for(int i = 0; i < DEVICES_MAX && slot < 0; i++)
+        if(!devices[i]) slot = i;
+
+    if(slot < 0) return false;
+
+    struct net_device *netdev = alloc_etherdev(sizeof(struct usbnet));
+
+    if(!netdev) return false;
+
+    u                    = netdev_priv(netdev);
+    u->netdev            = netdev;
+    u->usb               = usb;
+    u->control_interface = interface->number;
+    strscpy(u->name, interface->name, sizeof(u->name));
+    u->dev.name = u->name;
+    u->dev.usb  = u->name;
+    SET_NETDEV_DEV(netdev, &u->dev);
+    netdev->netdev_ops = &usbnet_ops;
+    netdev->dos64_card = "USB RNDIS network device";
+    netif_napi_add(netdev, &u->napi, usbnet_poll);
+    netif_carrier_off(netdev);
+    devices[slot] = u;
+    return true;
+}
+
+static void usbnet_disconnect(void *context, dos64_usb_device *usb)
+{
+    (void)context;
+
+    struct usbnet *u = find(usb);
+
+    if(!u) return;
+
+    bool registered = u->up;
+
+    forget(u);
+
+    if(registered)
+    {
+        netif_carrier_off(u->netdev);
+        unregister_netdev(u->netdev);
+    }
+
+    dev_info(&u->dev, "unplugged: %s is gone", u->netdev->name);
+}
+
+static const dos64_usb_driver usbnet_driver = {
+    .name       = DRV_NAME,
+    .probe      = usbnet_probe,
+    .disconnect = usbnet_disconnect,
+};
+
+const char dos64_link_name[] = DOS64_LINK_NAME;
+
+/** Registers with the USB core and stays loaded: devices are taken as they are plugged in, now or later. */
+int DriverEntry(const dos64_driver_info *info)
+{
+    if(info->abi < DOS64_DRIVER_ABI) return -DOS64_E_BAD_FORMAT;
+
+    dos64_parse_arguments(info->arguments);
+
+    int r = dos64k_usb_register(&usbnet_driver);
+
+    if(r < 0) return r;
+
+    if(!dos64_quiet) dos64k_print("USBNET.SYS: waiting for USB RNDIS network devices");
+
+    return 0;
+}
