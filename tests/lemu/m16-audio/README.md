@@ -21,6 +21,14 @@ What the audio drivers play is kept by QEMU's wav backend, and measured on the h
    C:\REC.WAV 2` records 352800 bytes, and the file copied out with mtools is a WAV of 2.0 s at 44100 Hz, 16-bit
    stereo, silent.
 
+6. Recording a real signal, through a virtual microphone on a host with PipeWire or PulseAudio, the real one left
+   alone: `pactl load-module module-null-sink sink_name=dos64_test` (its number is what to unload), and the VM with
+   `AUDIO=hda AUDIO_DRIVER=pa,in.name=dos64_test.monitor,out.name=dos64_test`, whose input is the sink's monitor and
+   whose output goes into the sink rather than the speakers. With a 660 Hz tone, 16000 high, playing into it
+   (`paplay --device=dos64_test tone.wav`), `AUDIOTEST VOLUME 0 LINE 100` and `AUDIOTEST RECORD C:\R100.WAV 1` record
+   660 Hz near 16000; at LINE 30 near 430, as QEMU gives the input gain to PulseAudio, whose volumes are cubic
+   (0.3 cubed), and at the first 80 near 8000. `pactl unload-module` the sink afterwards.
+
 ## Expected result
 
 The tones' frequencies and levels in the recording are those asked for, whatever the stream's rate, bits and
