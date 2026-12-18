@@ -219,8 +219,12 @@ void Subprocess::Run()
         dos64_close(saved_err);
     }
 
-    // The current directory is the system's: a command's CD would be ninja's too.
-    if(have_directory) dos64_chdir(directory);
+    // The current drive and directory are the system's: a command's CD or C: would be ninja's too.
+    if(have_directory)
+    {
+        dos64_chdir(directory);
+        dos64_set_drive(directory[0] - 'A');
+    }
 
     if(output >= 0)
     {

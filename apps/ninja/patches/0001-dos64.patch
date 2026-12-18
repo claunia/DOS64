@@ -262,7 +262,7 @@ guesses one job, and its subprocesses (src/subprocess-dos64.cc in DOS64's port) 
  #else
  #include <getopt.h>
  #include <unistd.h>
-@@ -58,6 +61,18 @@
+@@ -58,6 +61,28 @@
  
  using namespace std;
  
@@ -272,8 +272,18 @@ guesses one job, and its subprocesses (src/subprocess-dos64.cc in DOS64's port) 
 +/// directory -C left is the one the shell gets back.
 +char g_initial_directory[1024];
 +
++/// Makes |path| the current directory, and its drive the current drive:
++/// DOS64's CHDIR changes a drive's directory only, as DOS's did.
++int64_t ChangeDirectory(const char* path) {
++  int64_t result = dos64_chdir(path);
++  if (result >= 0 && path[0] && path[1] == ':')
++    result = dos64_set_drive(path[0] >= 'a' && path[0] <= 'z' ? path[0] - 'a'
++                                                              : path[0] - 'A');
++  return result;
++}
++
 +void RestoreInitialDirectory() {
-+  dos64_chdir(g_initial_directory);
++  ChangeDirectory(g_initial_directory);
 +}
 +}  // namespace
 +#endif
@@ -281,7 +291,7 @@ guesses one job, and its subprocesses (src/subprocess-dos64.cc in DOS64's port) 
  #ifdef _WIN32
  // Defined in msvc_helper_main-win32.cc.
  int MSVCHelperMain(int argc, char** argv);
-@@ -252,6 +267,11 @@
+@@ -252,6 +277,11 @@
  
  /// Choose a default value for the -j (parallelism) flag.
  int GuessParallelism() {
@@ -293,14 +303,14 @@ guesses one job, and its subprocesses (src/subprocess-dos64.cc in DOS64's port) 
    switch (int processors = GetProcessorCount()) {
    case 0:
    case 1:
-@@ -1808,9 +1828,19 @@
+@@ -1808,9 +1838,19 @@
      // can be piped into a file without this string showing up.
      if (!options.tool && config.verbosity != BuildConfig::NO_STATUS_UPDATE)
        status->Info("Entering directory `%s'", options.working_dir);
 +#ifdef __DOS64__
 +    if (dos64_getcwd(0, g_initial_directory, sizeof(g_initial_directory)) >= 0)
 +      atexit(RestoreInitialDirectory);
-+    int64_t changed = dos64_chdir(options.working_dir);
++    int64_t changed = ChangeDirectory(options.working_dir);
 +    if (changed < 0) {
 +      Fatal("chdir to '%s' - %s", options.working_dir,
 +            strerror(dos64_to_errno(changed)));
