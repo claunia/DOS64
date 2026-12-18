@@ -17,7 +17,7 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 /**
- * @file ps2.h
+ * @file ps2_packet.h
  * @brief Decoding the packets of PS/2 mice: the standard three bytes, and the IntelliMouse wheel and five buttons.
  *
  * A standard mouse (device ID 0) sends three bytes for each report: the buttons, signs and overflow bits, then the

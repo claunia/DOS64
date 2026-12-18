@@ -23,8 +23,8 @@
 
 #include <gtest/gtest.h>
 
-#include <mouse/mouse.h>
-#include <mouse/ps2.h>
+#include "dev/mouse_state.h"
+#include "dev/ps2_packet.h"
 
 namespace
 {

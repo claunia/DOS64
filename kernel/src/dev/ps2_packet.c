@@ -17,12 +17,12 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 /**
- * @file ps2.c
+ * @file ps2_packet.c
  * @brief Decoding the packets of PS/2 mice.
  */
 
-#include <mouse/mouse.h>
-#include <mouse/ps2.h>
+#include "dev/ps2_packet.h"
+#include "dev/mouse_state.h"
 
 #define FIRST_ALWAYS_SET 0x08
 #define X_SIGN           0x10

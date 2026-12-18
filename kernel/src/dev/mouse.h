@@ -27,7 +27,7 @@
  * not, from an interrupt or from polling. The buttons of all the mice are put together, so a button held on one is down
  * until that mouse lets go of it, and their movements add up.
  *
- * The kernel keeps the state INT 33h programs see (lib/mouse), draws the cursor through the console (screen.c and
+ * The kernel keeps the state INT 33h programs see (mouse_state.c), draws the cursor through the console (screen.c and
  * graphics.c) and queues the conditions that programs' event handlers wait for. The syscalls of group 0x0C (D066),
  * in proc/mouse.c, reach the state through mouse_begin() and mouse_end().
  */
@@ -39,7 +39,7 @@
 #include <stdint.h>
 
 #include <dos64/syscalls.h>
-#include <mouse/mouse.h>
+#include "dev/mouse_state.h"
 
 #define MOUSE_DEVICES 4  ///< Mice at once.
 

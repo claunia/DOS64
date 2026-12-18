@@ -1347,7 +1347,7 @@ memory value for an address made with R16 to R31, which it does not keep.
 ### D066: One kernel mouse that every mouse driver feeds, with INT 33h's functions as syscalls
 
 2026-12-16. The kernel has one pointer, kept in `kernel/src/dev/mouse.c` with the state INT 33h programs see
-(`lib/mouse`, unit tested), and mouse drivers only know their hardware: each registers its mouse with
+(`kernel/src/dev/mouse_state.c`, unit tested), and mouse drivers only know their hardware: each registers its mouse with
 `mouse_register(name, kind, irq, buttons, wheel)` and hands every report to `mouse_report(device, dx, dy, dz, buttons)`,
 the movement in mickeys right and down, the wheel's steps towards the user and the buttons down after it, from an
 interrupt or from polling. The buttons of several mice are put together and their movements add up, so the PS/2 mouse

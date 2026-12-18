@@ -17,7 +17,7 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 /**
- * @file mouse.h
+ * @file mouse_state.h
  * @brief A mouse driver's state as INT 33h programs see it: position, buttons, counts, ranges, speed and cursor.
  *
  * The position is in virtual screen coordinates, as on Microsoft's mouse driver: the pixels of a graphics mode, 640

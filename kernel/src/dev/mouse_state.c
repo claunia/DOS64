@@ -17,11 +17,11 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 /**
- * @file mouse.c
+ * @file mouse_state.c
  * @brief A mouse driver's state as INT 33h programs see it.
  */
 
-#include <mouse/mouse.h>
+#include "dev/mouse_state.h"
 
 #define FINE              256  ///< Steps of fine_x and fine_y in a pixel.
 #define NORMAL            50   ///< The sensitivity at which mickeys count as they are.

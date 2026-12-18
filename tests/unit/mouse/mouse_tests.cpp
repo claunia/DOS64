@@ -23,7 +23,7 @@
 
 #include <gtest/gtest.h>
 
-#include <mouse/mouse.h>
+#include "dev/mouse_state.h"
 
 namespace
 {

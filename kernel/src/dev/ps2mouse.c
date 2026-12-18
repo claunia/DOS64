@@ -22,11 +22,11 @@
  *
  * The mouse is reset, then asked for the IntelliMouse wheel by setting the sample rate to 200, 100 and 80, after which
  * a mouse with a wheel answers device ID 3; one that then takes 200, 200 and 80 and answers 4 has buttons 4 and 5 too.
- * It then reports at 100 samples a second, 4 counts a millimetre. Its packets are decoded by lib/mouse, which finds
+ * It then reports at 100 samples a second, 4 counts a millimetre. Its packets are decoded by ps2_packet.c, which finds
  * the start of a packet again after a lost byte, and handed to the kernel's mouse.
  */
 
-#include <mouse/ps2.h>
+#include "dev/ps2_packet.h"
 
 #include "arch/cpu.h"
 #include "arch/irq.h"
