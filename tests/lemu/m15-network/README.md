@@ -88,6 +88,10 @@ buffer fills.
     the scrolling region below row 11. Ctrl+] and `STATUS` describe the connection, `QUIT` ends it, and Q makes the
     host end it, leaving its screen. `TELNET example.org 80`, then `HEAD / HTTP/1.0`, `Host: example.org` and an
     empty line, shows what is typed (no remote echo) and the server's headers.
+    With a real TELNET server on the host for the test's length (inetutils' `telnetd`, started for each connection
+    to 127.0.0.1 port 2323 by a small accepting script, as inetd would), the host says `TERM` is `xterm` and
+    `stty size` is `25 80`; `ls --color`, htop (meters, colours, its function key bar, F10 to quit) and vim with
+    syntax colouring show as on a terminal, and the shell's screen comes back after each.
 17. `vm-power quit`, and stop Samba with `pkill -x smbd`, the TLS server with `pkill -f s_server` and the TELNET
     server with `pkill -f telnet-server.py`.
 
