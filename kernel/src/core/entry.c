@@ -35,6 +35,7 @@
 #include "arch/smp.h"
 #include "arch/user.h"
 #include "audio/audio.h"
+#include "audio/beep.h"
 #include "block/bcache.h"
 #include "block/block.h"
 #include "bus/pci.h"
@@ -190,6 +191,7 @@ __attribute__((ms_abi)) _Noreturn void kernel_entry(dos64_boot_info *info)
     mouse_syscalls_init();
     dpmi_syscalls_init();
     audio_syscalls_init();
+    beep_syscalls_init();
     ipstack_syscalls_init();
     sockets_syscalls_init();
     packet_syscalls_init();

@@ -3037,3 +3037,15 @@ INTx line each serve only their own streams' status. A controller that fails (no
 announced with its PCI address and left out; the driver loads when one at least plays. AUDIOTEST's `/D:n` plays or
 records with device n. Tested in QEMU with two HDA and two AC'97 cards, each with a wav backend of its own, which each
 recorded only the tone played on its device.
+
+### D167: Beeps sound the PC speaker for a time, without the caller waiting
+
+2026-12-18. DOS64_SYS_AUDIO_BEEP (0x0D49, `dos64_beep()`) takes a frequency and a length in milliseconds: PIT channel 2
+makes a square wave of that frequency (mode 3), gated to the speaker through port 61h, and the timer's tick silences it
+when its time is up, so the call returns at once and a program that ends mid-beep leaves no tone behind. A new beep
+replaces the one sounding; a frequency outside 20 to 20000 Hz, or no time, silences the speaker, and a beep lasts 10 s
+at most. The console sounds BEL (07h), in text and graphics modes, as 896 Hz (the 8254's divisor 1331) for 120 ms.
+COMMAND's BEEP sounds each frequency and length pair and waits as long, a frequency below 20 Hz being a pause, and
+silences the speaker at the end, Ctrl-C included. Channel 2 also calibrates the local APIC timer at boot when there is
+no HPET, before any beep. Machines without a speaker stay silent; sending beeps to a sound card instead is left for
+later. Tested in QEMU with `pcspk-audiodev` (`AUDIO=pcspk`), whose wav backend recorded BEEP's tones and the bell.

@@ -34,4 +34,10 @@ void pit_wait_10ms(void);
 /** Makes channel 0 interrupt @p hz times a second on IRQ 0. */
 void pit_start_periodic(uint32_t hz);
 
+/** Sounds the PC speaker: channel 2 makes a square wave of @p hz, which the speaker plays. */
+void pit_speaker_on(uint32_t hz);
+
+/** Silences the PC speaker. */
+void pit_speaker_off(void);
+
 #endif  // DOS64_KERNEL_DEV_PIT_H

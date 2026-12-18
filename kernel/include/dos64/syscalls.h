@@ -614,6 +614,8 @@ extern "C"
 #define DOS64_SYS_AUDIO_GET_VOLUME  0x0D47
 /** (device, DOS64_AUDIO_VOLUME_*, left | right << 8): sets it. */
 #define DOS64_SYS_AUDIO_SET_VOLUME  0x0D48
+/** (hz, milliseconds): sounds the PC speaker that long, without waiting; 0 Hz or 0 ms silences it. */
+#define DOS64_SYS_AUDIO_BEEP        0x0D49
 
 #define DOS64_AUDIO_INPUT 0x01  ///< dos64_audio_format flags: a stream that records.
 

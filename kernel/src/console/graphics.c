@@ -29,6 +29,7 @@
 
 #include <base/string.h>
 
+#include "audio/beep.h"
 #include "console/graphics.h"
 #include "console/screen.h"
 #include "core/kernel.h"
@@ -365,6 +366,7 @@ void graphics_teletype(uint8_t character, uint8_t colour)
             if(g.cursor_column) g.cursor_column--;
             break;
         case '\a':
+            beep(BEEP_BELL_HZ, BEEP_BELL_MS);
             break;
         default:
             graphics_draw_char(g.cursor_column, g.cursor_row, character, colour, false);

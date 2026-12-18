@@ -52,3 +52,19 @@ void pit_start_periodic(uint32_t hz)
     outb(PIT_CHANNEL0, divisor & 0xFF);
     outb(PIT_CHANNEL0, (divisor >> 8) & 0xFF);
 }
+
+void pit_speaker_on(uint32_t hz)
+{
+    uint32_t divisor = PIT_FREQUENCY / (hz ? hz : 1);
+
+    if(divisor < 1) divisor = 1;
+
+    if(divisor > 0xFFFF) divisor = 0xFFFF;
+
+    outb(PIT_COMMAND, 0xB6);  // Channel 2, low then high byte, mode 3 (square wave)
+    outb(PIT_CHANNEL2, divisor & 0xFF);
+    outb(PIT_CHANNEL2, (divisor >> 8) & 0xFF);
+    outb(PORT_B, inb(PORT_B) | 0x03);
+}
+
+void pit_speaker_off(void) { outb(PORT_B, inb(PORT_B) & ~0x03); }

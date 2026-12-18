@@ -32,6 +32,7 @@
 #include <base/string.h>
 
 #include "arch/cpu.h"
+#include "audio/beep.h"
 #include "console/graphics.h"
 #include "console/screen.h"
 #include "core/kernel.h"
@@ -754,6 +755,7 @@ void screen_write(const char *text, size_t length)
                 if(c->column) c->column--;
                 break;
             case '\a':
+                beep(BEEP_BELL_HZ, BEEP_BELL_MS);
                 break;
             default:
                 if(dbcs.active) write_dbcs(ch);
