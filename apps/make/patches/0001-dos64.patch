@@ -1,0 +1,1824 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+
+This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
+Licensed under the GNU General Public License, version 3 or later; see <https://www.gnu.org/licenses/>.
+
+GNU make on DOS64's API, without POSIX (D111, D117), beside its POSIX, MS-Windows and MSDOS code. DOS64's layer
+(apps/make/dos64.c) gives what POSIX gives elsewhere: a file's status, directories, wildcards, temporary files and the
+running of commands. As on MSDOS, DOS64's EXEC runs a command to its end, so make runs one at a time: a line with
+the shell's characters, or whose first word is no .EXE or .COM program, goes to COMMAND.COM /C, and others run
+directly. The directory cache knows directories by their canonical paths, as on MS-Windows; $(shell) reads its
+command's output from a temporary file; Ctrl-C stops make as SIGINT does elsewhere; a remade makefile makes make run
+make again and end with it.
+
+--- a/src/arscan.c
++++ b/src/arscan.c
+@@ -23,7 +23,7 @@
+ 
+ #ifdef HAVE_FCNTL_H
+ #include <fcntl.h>
+-#else
++#elif !defined (__DOS64__)
+ #include <sys/file.h>
+ #endif
+ 
+--- a/src/commands.c
++++ b/src/commands.c
+@@ -494,6 +494,23 @@
+     }
+   remove_intermediates (1);
+   exit (EXIT_FAILURE);
++#elif defined(__DOS64__)
++  /* DOS64 has no signals.  Ctrl-C ends the program that has the keyboard:
++     make's command, or make itself at its next command
++     (dos64_make_break_pressed).  Either way, as for SIGINT elsewhere, the
++     targets being made are deleted and make ends.  */
++  struct child *c;
++
++  handling_fatal_signal = 1;
++  temp_stdin_unlink ();
++
++  for (c = children; c != 0; c = c->next)
++    delete_child_targets (c);
++
++  remove_intermediates (1);
++
++  /* The status of Bash, as on MS-Windows.  */
++  exit (sig == SIGINT ? 130 : MAKE_TROUBLE);
+ #else /* not __MSDOS__ */
+ #ifdef _AMIGA
+   remove_intermediates (1);
+@@ -610,7 +627,11 @@
+ static void
+ delete_target (struct file *file, const char *on_behalf_of)
+ {
++#ifdef __DOS64__
++  dos64_make_status st;
++#else
+   struct stat st;
++#endif
+   int e;
+ 
+   if (file->precious || file->phony)
+@@ -637,9 +658,15 @@
+     }
+ #endif
+ 
++#ifdef __DOS64__
++  e = dos64_make_get_status (file->name, &st);
++  if (e == 0
++      && !st.directory
++#else
+   EINTRLOOP (e, stat (file->name, &st));
+   if (e == 0
+       && S_ISREG (st.st_mode)
++#endif
+       && FILE_TIMESTAMP_STAT_MODTIME (file->name, st) != file->last_mtime)
+     {
+       if (on_behalf_of)
+@@ -647,7 +674,7 @@
+              _("*** [%s] Deleting file '%s'"), on_behalf_of, file->name);
+       else
+         OS (error, NILF, _("*** Deleting file '%s'"), file->name);
+-      if (unlink (file->name) < 0
++      if (remove (file->name) < 0
+           && errno != ENOENT)   /* It disappeared; so what.  */
+         perror_with_name ("unlink: ", file->name);
+     }
+--- a/src/default.c
++++ b/src/default.c
+@@ -517,15 +517,27 @@
+ 
+ #else /* !VMS */
+ 
++#ifdef __DOS64__
++    /* The self-hosted SDK's tools (D116).  */
++    "AR", "llvm-ar",
++#else
+     "AR", "ar",
++#endif
+ #ifdef _AIX
+     /* AIX requires object file format specification: choose -Xany.  */
+     "ARFLAGS", "-Xany -rv",
+ #else
+     "ARFLAGS", "-rv",
+ #endif
++#ifdef __DOS64__
++    "AS", "clang -c",
++    "CC", "clang",
++    "OBJC", "clang",
++#else
+     "AS", "as",
+-#ifdef GCC_IS_NATIVE
++#endif
++#ifdef __DOS64__
++#elif defined GCC_IS_NATIVE
+     "CC", "gcc",
+     "OBJC", "gcc",
+ #else
+@@ -534,6 +546,8 @@
+ #endif
+ #ifdef MAKE_CXX
+     "CXX", MAKE_CXX,
++#elif defined __DOS64__
++    "CXX", "clang++",
+ #else
+ # ifdef GCC_IS_NATIVE
+ #  ifdef __MSDOS__
+@@ -574,7 +588,11 @@
+     "F77FLAGS", "$(FFLAGS)",
+ #endif  /* Cray.  */
+     "GET", SCCS_GET,
++#ifdef __DOS64__
++    "LD", "ld.lld",
++#else
+     "LD", "ld",
++#endif
+ #ifdef GCC_IS_NATIVE
+     "LEX", "flex",
+ #else
+@@ -605,7 +623,12 @@
+     "TANGLE", "tangle",
+     "CTANGLE", "ctangle",
+ 
++#ifdef __DOS64__
++    /* COMMAND.COM's DEL, quiet and without "File not found".  */
++    "RM", "del /e /q",
++#else
+     "RM", "rm -f",
++#endif
+ 
+     "LINK.o", "$(CC) $(LDFLAGS) $(TARGET_ARCH)",
+     "COMPILE.c", "$(CC) $(CFLAGS) $(CPPFLAGS) $(TARGET_ARCH) -c",
+@@ -664,6 +687,8 @@
+     ".LIBPATTERNS", "%.lib",
+ #elif defined(__MSDOS__)
+     ".LIBPATTERNS", "lib%.a $(DJDIR)/lib/lib%.a",
++#elif defined(__DOS64__)
++    ".LIBPATTERNS", "lib%.a %.lib",
+ #elif defined(__APPLE__)
+     ".LIBPATTERNS", "lib%.dylib lib%.a",
+ #elif defined(__CYGWIN__) || defined(WINDOWS32)
+--- a/src/dir.c
++++ b/src/dir.c
+@@ -247,8 +247,15 @@
+ 
+ struct directory_contents
+   {
++#ifdef __DOS64__
++    /* DOS has no inode numbers: a directory is known by its full, canonical
++       path (dos64_truename).  */
++    char *path_key;
++#else
+     dev_t dev;                  /* Device and inode numbers of this dir.  */
+-#ifdef WINDOWS32
++#endif
++#ifdef __DOS64__
++#elif defined(WINDOWS32)
+     /* Inode means nothing on WINDOWS32. Even file key information is
+      * unreliable because it is random per file open and undefined for remote
+      * filesystems. The most unique attribute I can come up with is the fully
+@@ -270,7 +277,11 @@
+ #endif /* WINDOWS32 */
+     struct hash_table dirfiles; /* Files in this directory.  */
+     unsigned long counter;      /* command_count value when last read. */
++#ifdef __DOS64__
++    dos64_make_directory *dirstream; /* Stream reading this directory.  */
++#else
+     DIR *dirstream;             /* Stream reading this directory.  */
++#endif
+   };
+ 
+ static struct directory_contents *
+@@ -280,7 +291,11 @@
+   if (dc->dirstream)
+     {
+       --open_directories;
++#ifdef __DOS64__
++      dos64_make_close_directory (dc->dirstream);
++#else
+       closedir (dc->dirstream);
++#endif
+       dc->dirstream = NULL;
+     }
+   if (dc->dirfiles.ht_vec != NULL)
+@@ -295,7 +310,10 @@
+   const struct directory_contents *key = key_0;
+   unsigned long hash;
+ 
+-#ifdef WINDOWS32
++#ifdef __DOS64__
++  hash = 0;
++  ISTRING_HASH_1 (key->path_key, hash);
++#elif defined(WINDOWS32)
+   hash = 0;
+   ISTRING_HASH_1 (key->path_key, hash);
+   hash ^= ((unsigned int) key->dev << 4) ^ (unsigned int) key->ctime;
+@@ -318,7 +336,10 @@
+   const struct directory_contents *key = key_0;
+   unsigned long hash;
+ 
+-#ifdef WINDOWS32
++#ifdef __DOS64__
++  hash = 0;
++  ISTRING_HASH_2 (key->path_key, hash);
++#elif defined(WINDOWS32)
+   hash = 0;
+   ISTRING_HASH_2 (key->path_key, hash);
+   hash ^= ((unsigned int) key->dev << 4) ^ (unsigned int) ~key->ctime;
+@@ -354,7 +375,10 @@
+   const struct directory_contents *y = yv;
+   int result;
+ 
+-#ifdef WINDOWS32
++#ifdef __DOS64__
++  ISTRING_COMPARE (x->path_key, y->path_key, result);
++  return result;
++#elif defined(WINDOWS32)
+   ISTRING_COMPARE (x->path_key, y->path_key, result);
+   if (result)
+     return result;
+@@ -379,7 +403,9 @@
+ # endif
+ #endif /* WINDOWS32 */
+ 
++#ifndef __DOS64__
+   return MAKECMP(x->dev, y->dev);
++#endif
+ }
+ 
+ /* Table of directory contents hashed by device and inode number.  */
+@@ -473,7 +499,12 @@
+   struct directory_contents **dc_slot;
+   struct directory_contents dc_key;
+ 
++#ifdef __DOS64__
++  dos64_make_status st;
++  char *dos64_path;
++#else
+   struct stat st;
++#endif
+   int r;
+ #ifdef WINDOWS32
+   char *w32_path;
+@@ -536,6 +567,10 @@
+ 
+     r = stat (tem, &st);
+   }
++#elif defined(__DOS64__)
++  r = dos64_make_get_status (name, &st);
++  if (r == 0 && !st.directory)
++    r = -1;
+ #else
+   EINTRLOOP (r, stat (name, &st));
+ #endif
+@@ -547,8 +582,13 @@
+   /* Search the contents hash table; device and inode are the key.  */
+ 
+   memset (&dc_key, '\0', sizeof (dc_key));
++#ifdef __DOS64__
++  dc_key.path_key = dos64_path = dos64_make_full_path (name);
++#else
+   dc_key.dev = st.st_dev;
+-#ifdef WINDOWS32
++#endif
++#ifdef __DOS64__
++#elif defined(WINDOWS32)
+   dc_key.path_key = w32_path = w32ify (name, 1);
+   dc_key.ctime = st.st_ctime;
+ #else
+@@ -576,6 +616,9 @@
+       /* Enter it in the contents hash table.  */
+       dc = xcalloc (sizeof (struct directory_contents));
+       *dc = dc_key;
++#ifdef __DOS64__
++      dos64_path = NULL;
++#endif
+ 
+ #ifdef WINDOWS32
+       dc->path_key = xstrdup (w32_path);
+@@ -598,6 +641,9 @@
+ 
+       hash_insert_at (&directory_contents, dc, dc_slot);
+     }
++#ifdef __DOS64__
++  free (dos64_path);
++#endif
+ 
+   /* Point the name-hashed entry for DIR at its contents data.  */
+   dir->contents = dc;
+@@ -610,7 +656,11 @@
+ 
+       dc->counter = command_count;
+ 
++#ifdef __DOS64__
++      dc->dirstream = dos64_make_open_directory (name);
++#else
+       ENULLLOOP (dc->dirstream, opendir (name));
++#endif
+       if (dc->dirstream == NULL)
+         /* Couldn't open the directory: mark this by setting files to NULL.  */
+         dc->dirfiles.ht_vec = NULL;
+@@ -638,7 +688,11 @@
+                             const char *filename)
+ {
+   struct dirfile *df;
++#ifdef __DOS64__
++  const char *d;
++#else
+   struct dirent *d;
++#endif
+   struct directory_contents *dc = dir->contents;
+ #ifdef WINDOWS32
+   struct stat st;
+@@ -730,6 +784,14 @@
+       struct dirfile dirfile_key;
+       struct dirfile **dirfile_slot;
+ 
++#ifdef __DOS64__
++      /* DOS64 gives names, without "." and "..".  */
++      d = dos64_make_read_directory (dc->dirstream);
++      if (d == NULL)
++        break;
++      len = strlen (d);
++      dirfile_key.name = d;
++#else
+       ENULLLOOP (d, readdir (dc->dirstream));
+       if (d == NULL)
+         {
+@@ -753,6 +815,7 @@
+ 
+       len = NAMLEN (d);
+       dirfile_key.name = d->d_name;
++#endif
+       dirfile_key.length = len;
+       dirfile_slot = (struct dirfile **) hash_find_slot (&dc->dirfiles, &dirfile_key);
+ #ifdef WINDOWS32
+@@ -767,6 +830,8 @@
+ #if defined(HAVE_CASE_INSENSITIVE_FS) && defined(VMS)
+           /* TODO: Why is this only needed on VMS? */
+           df->name = strcache_add_len (downcase_inplace (d->d_name), len);
++#elif defined(__DOS64__)
++          df->name = strcache_add_len (d, len);
+ #else
+           df->name = strcache_add_len (d->d_name, len);
+ #endif
+@@ -778,8 +843,13 @@
+           hash_insert_at (&dc->dirfiles, df, dirfile_slot);
+         }
+       /* Check if the name matches the one we're searching for.  */
++#ifdef __DOS64__
++      if (filename != NULL && patheq (d, filename))
++        return 1;
++#else
+       if (filename != NULL && patheq (d->d_name, filename))
+         return 1;
++#endif
+     }
+ 
+   /* If the directory has been completely read in,
+@@ -787,7 +857,11 @@
+   if (d == NULL)
+     {
+       --open_directories;
++#ifdef __DOS64__
++      dos64_make_close_directory (dc->dirstream);
++#else
+       closedir (dc->dirstream);
++#endif
+       dc->dirstream = NULL;
+     }
+ 
+@@ -1119,7 +1193,10 @@
+           if (dir->contents == NULL)
+             printf (_("# %s: could not be stat'd.\n"), dir->name);
+           else if (dir->contents->dirfiles.ht_vec == NULL)
+-#ifdef WINDOWS32
++#ifdef __DOS64__
++            printf (_("# %s (key %s): could not be opened.\n"),
++                    dir->name, dir->contents->path_key);
++#elif defined(WINDOWS32)
+             printf (_("# %s (key %s, mtime %s): could not be opened.\n"),
+                     dir->name, dir->contents->path_key,
+                     make_ulltoa ((unsigned long long)dir->contents->mtime, buf));
+@@ -1152,7 +1229,10 @@
+                         ++f;
+                     }
+                 }
+-#ifdef WINDOWS32
++#ifdef __DOS64__
++              printf (_("# %s (key %s): "),
++                      dir->name, dir->contents->path_key);
++#elif defined(WINDOWS32)
+               printf (_("# %s (key %s, mtime %s): "),
+                       dir->name, dir->contents->path_key,
+                       make_ulltoa ((unsigned long long)dir->contents->mtime, buf));
+@@ -1198,7 +1278,8 @@
+   printf (_(" impossibilities in %lu directories.\n"), directories.ht_fill);
+ }
+ 
+-/* Hooks for globbing.  */
++#ifndef __DOS64__
++/* Hooks for globbing.  DOS64 globs with dos64_make_glob.  */
+ 
+ /* Structure describing state of iterating through a directory hash table.  */
+ 
+@@ -1365,6 +1446,7 @@
+   gl->gl_lstat = local_lstat;
+   gl->gl_stat = local_stat;
+ }
++#endif /* !__DOS64__ */
+ 
+ void
+ hash_init_directories (void)
+--- a/src/expand.c
++++ b/src/expand.c
+@@ -107,17 +107,28 @@
+      the value of the environment variable we were started with.  */
+   if (v->expanding && env_recursion)
+     {
++#ifndef __DOS64__
+       size_t nl = strlen (v->name);
+       char **ep;
++#endif
+       DB (DB_VERBOSE,
+           (_("%s:%lu: not recursively expanding %s to export to shell function\n"),
+            v->fileinfo.filenm, v->fileinfo.lineno, v->name));
+ 
+       /* We could create a hash for the original environment for speed, but a
+          reasonably written makefile shouldn't hit this situation...  */
++#ifdef __DOS64__
++      /* DOS64 has no environ: getenv reads the environment make was given.  */
++      {
++        const char *value = getenv (v->name);
++        if (value != 0)
++          return xstrdup (value);
++      }
++#else
+       for (ep = environ; *ep != 0; ++ep)
+         if ((*ep)[nl] == '=' && strncmp (*ep, v->name, nl) == 0)
+           return xstrdup ((*ep) + nl + 1);
++#endif
+ 
+       /* If there's nothing in the parent environment, use the empty string.
+          This isn't quite correct since the variable should not exist at all,
+--- a/src/file.c
++++ b/src/file.c
+@@ -393,7 +393,7 @@
+               status = 0;
+             else
+               {
+-                status = unlink (f->name);
++                status = remove (f->name);
+                 if (status < 0 && errno == ENOENT)
+                   continue;
+               }
+--- a/src/filedef.h
++++ b/src/filedef.h
+@@ -139,7 +139,10 @@
+ int try_implicit_rule (struct file *file, unsigned int depth);
+ int stemlen_compare (const void *v1, const void *v2);
+ 
+-#if FILE_TIMESTAMP_HI_RES
++#if defined(__DOS64__)
++# define FILE_TIMESTAMP_STAT_MODTIME(fname, st) \
++    file_timestamp_cons (fname, (st).modified, 0)
++#elif FILE_TIMESTAMP_HI_RES
+ # define FILE_TIMESTAMP_STAT_MODTIME(fname, st) \
+     file_timestamp_cons (fname, (st).st_mtime, (st).ST_MTIM_NSEC)
+ #else
+--- a/src/function.c
++++ b/src/function.c
+@@ -1844,6 +1844,9 @@
+ #ifdef __MSDOS__
+   FILE *fpipe;
+ #endif
++#ifdef __DOS64__
++  char *output_name = NULL;
++#endif
+   char **command_argv = NULL;
+   int pipedes[2];
+   pid_t pid;
+@@ -1886,6 +1889,37 @@
+       goto done;
+     }
+ 
++#elif defined(__DOS64__)
++  /* DOS has no pipes: the command's output goes to a temporary file, read
++     when the command has ended.  */
++  pipedes[0] = get_tmpfd (&output_name);
++  if (pipedes[0] < 0)
++    {
++      shell_completed (127, 0);
++      pid = -1;
++      goto done;
++    }
++  pipedes[1] = -1;
++
++  {
++    int status = dos64_run_command (command_argv, child.environment,
++                                    pipedes[0]);
++
++    if (status >= 0 && (status & 0x7f) == SIGINT)
++      {
++        dos64_close (pipedes[0]);
++        remove (output_name);
++        fatal_error_signal (SIGINT);
++      }
++
++    dos64_seek (pipedes[0], 0, DOS64_SEEK_SET);
++    if (status < 0)
++      shell_completed (127, 0);
++    else
++      shell_completed ((status >> 8) & 0xff, status & 0x7f);
++    pid = 1;
++  }
++
+ #elif defined(WINDOWS32)
+   windows32_openpipe (pipedes, errfd, &pid, command_argv, child.environment);
+   /* Restore the value of just_print_flag.  */
+@@ -1932,7 +1966,7 @@
+ 
+     /* Record the PID for reap_children.  */
+     shell_function_pid = pid;
+-#ifndef  __MSDOS__
++#if !defined (__MSDOS__) && !defined (__DOS64__)
+     shell_function_completed = 0;
+ 
+     /* Close the write side of the pipe.  We test for -1, since
+@@ -1956,7 +1990,11 @@
+             buffer = xrealloc (buffer, maxlen + 1);
+           }
+ 
++#ifdef __DOS64__
++        cc = (int) dos64_read (pipedes[0], &buffer[i], maxlen - i);
++#else
+         EINTRLOOP (cc, read (pipedes[0], &buffer[i], maxlen - i));
++#endif
+         if (cc <= 0)
+           break;
+       }
+@@ -1969,6 +2007,10 @@
+         int st = pclose (fpipe);
+         shell_completed (st, 0);
+       }
++#elif defined (__DOS64__)
++    dos64_close (pipedes[0]);
++    remove (output_name);
++    free (output_name);
+ #else
+     (void) close (pipedes[0]);
+ #endif
+@@ -2277,14 +2319,21 @@
+       if (len < GET_PATH_MAX)
+         {
+           char *rp;
++#ifdef __DOS64__
++          dos64_make_status st;
++#else
+           struct stat st;
++#endif
+           PATH_VAR (in);
+           PATH_VAR (out);
+ 
+           strncpy (in, path, len);
+           in[len] = '\0';
+ 
+-#ifdef HAVE_REALPATH
++#if defined(__DOS64__)
++          /* DOS64's TRUENAME: the full, canonical path.  */
++          rp = dos64_truename (in, out, GET_PATH_MAX) < 0 ? NULL : out;
++#elif defined(HAVE_REALPATH)
+           ENULLLOOP (rp, realpath (in, out));
+ # if defined _AIX
+           /* AIX realpath() doesn't remove trailing slashes correctly.  */
+@@ -2302,7 +2351,11 @@
+           if (rp)
+             {
+               int r;
++#ifdef __DOS64__
++              r = dos64_make_get_status (out, &st);
++#else
+               EINTRLOOP (r, stat (out, &st));
++#endif
+               if (r == 0)
+                 {
+                   o = variable_buffer_output (o, out, strlen (out));
+--- a/src/job.c
++++ b/src/job.c
+@@ -43,7 +43,7 @@
+ extern int MyExecute (char **);
+ int batch_mode_shell = 0;
+ 
+-#elif defined (__MSDOS__)
++#elif defined (__MSDOS__) || defined (__DOS64__)
+ 
+ /* The default shell is a pointer so we can change it if Makefile
+    says so.  It is without an explicit path so we get a chance
+@@ -83,6 +83,8 @@
+ 
+ #ifdef __MSDOS__
+ # include <process.h>
++#endif
++#if defined (__MSDOS__) || defined (__DOS64__)
+ static int execute_by_shell;
+ static int dos_pid = 123;
+ int dos_status;
+@@ -189,7 +191,7 @@
+ 
+ #endif  /* Don't have 'union wait'.  */
+ 
+-#if !defined(HAVE_UNISTD_H) && !defined(WINDOWS32)
++#if !defined(HAVE_UNISTD_H) && !defined(WINDOWS32) && !defined(__DOS64__)
+ int dup2 ();
+ int execve ();
+ void _exit ();
+@@ -249,7 +251,12 @@
+ 
+ /* Non-zero if we use a *real* shell (always so on Unix).  */
+ 
++#ifdef __DOS64__
++/* DOS64's shell is COMMAND.COM.  */
++int unixy_shell = 0;
++#else
+ int unixy_shell = 1;
++#endif
+ 
+ /* Number of jobs started in the current second.  */
+ 
+@@ -454,7 +461,7 @@
+   /* this should be able to deal with extensions on Windows-like systems */
+   for (s = unix_shells; *s != NULL; ++s)
+     {
+-#if defined(WINDOWS32) || defined(__MSDOS__)
++#if defined(WINDOWS32) || defined(__MSDOS__) || defined(__DOS64__)
+       size_t len = strlen (*s);
+       if ((strlen (cp) >= len && STOP_SET (cp[len], MAP_DOT|MAP_NUL))
+           && strncasecmp (cp, *s, len) == 0)
+@@ -738,7 +745,8 @@
+       else
+         {
+           /* No remote children.  Check for local children.  */
+-#if !defined(__MSDOS__) && !defined(_AMIGA) && !defined(WINDOWS32)
++#if !defined(__MSDOS__) && !defined(_AMIGA) && !defined(WINDOWS32) \
++    && !defined(__DOS64__)
+           if (any_local)
+             {
+ #ifdef VMS
+@@ -799,7 +807,7 @@
+             }
+ #endif /* !__MSDOS__, !Amiga, !WINDOWS32.  */
+ 
+-#ifdef __MSDOS__
++#if defined (__MSDOS__) || defined (__DOS64__)
+           /* Life is very different on MSDOS.  */
+           pid = dos_pid - 1;
+           status = dos_status;
+@@ -1321,7 +1329,7 @@
+   if (argv == 0)
+     {
+     next_command:
+-#ifdef __MSDOS__
++#if defined (__MSDOS__) || defined (__DOS64__)
+       execute_by_shell = 0;   /* in case construct_command_argv sets it */
+ #endif
+       /* This line has no commands.  Go to the next.  */
+@@ -1375,7 +1383,7 @@
+ 
+ #if !defined(VMS) && !defined(_AMIGA)
+   if (
+-#if defined __MSDOS__ || defined (__EMX__)
++#if defined __MSDOS__ || defined (__EMX__) || defined (__DOS64__)
+       unixy_shell       /* the test is complicated and we already did it */
+ #else
+       (argv[0] && is_bourne_compatible_shell (argv[0]))
+@@ -1432,7 +1440,8 @@
+                                              child->file->cmds->any_recurse);
+ #endif
+ 
+-#if !defined(__MSDOS__) && !defined(_AMIGA) && !defined(WINDOWS32)
++#if !defined(__MSDOS__) && !defined(_AMIGA) && !defined(WINDOWS32) \
++    && !defined(__DOS64__)
+ 
+ #ifndef VMS
+   /* start_waiting_job has set CHILD->remote if we can start a remote job.  */
+@@ -1538,6 +1547,28 @@
+     child->pid = dos_pid++;
+   }
+ #endif /* __MSDOS__ */
++#ifdef __DOS64__
++  /* DOS64's EXEC runs the command to its end: reap_children takes its status
++     at once, as on MSDOS.  Ctrl-C pressed while make ran, or that ended the
++     command, stops make as SIGINT does elsewhere.  */
++  {
++    if (dos64_make_break_pressed ())
++      fatal_error_signal (SIGINT);
++
++    dos_status = dos64_run_command (argv, child->environment, -1);
++    if (dos_status < 0)
++      dos_status = 127 << 8;
++
++    ++dead_children;
++    child->pid = dos_pid++;
++
++    if ((dos_status & 0x7f) == SIGINT || dos64_make_break_pressed ())
++      {
++        delete_child_targets (child);
++        fatal_error_signal (SIGINT);
++      }
++  }
++#endif /* __DOS64__ */
+ #ifdef _AMIGA
+   amiga_status = MyExecute (argv);
+ 
+@@ -1593,7 +1624,7 @@
+         }
+   }
+ #endif /* WINDOWS32 */
+-#endif  /* __MSDOS__ or Amiga or WINDOWS32 */
++#endif  /* __MSDOS__ or Amiga or WINDOWS32 or __DOS64__ */
+ 
+   /* Bump the number of jobs started in this second.  */
+   if (child->pid >= 0)
+@@ -2052,7 +2083,8 @@
+ static int
+ load_too_high (void)
+ {
+-#if defined(__MSDOS__) || defined(VMS) || defined(_AMIGA) || defined(__riscos__)
++#if defined(__MSDOS__) || defined(VMS) || defined(_AMIGA) || defined(__riscos__) \
++    || defined(__DOS64__)
+   return 1;
+ #else
+   static double last_sec;
+@@ -2303,7 +2335,8 @@
+   return pid;
+ }
+ 
+-#elif !defined (_AMIGA) && !defined (__MSDOS__) && !defined (VMS)
++#elif !defined (_AMIGA) && !defined (__MSDOS__) && !defined (VMS) \
++      && !defined (__DOS64__)
+ 
+ /* POSIX:
+    Create a child process executing the command in ARGV.
+@@ -2505,7 +2538,9 @@
+ #endif /* !AMIGA && !__MSDOS__ && !VMS */
+ #endif /* !WINDOWS32 */
+ 
+-#ifndef _AMIGA
++#ifdef __DOS64__
++/* DOS64 has no exec(): make runs make again with dos64_make_run.  */
++#elif !defined (_AMIGA)
+ /* Replace the current process with one running the command in ARGV,
+    with environment ENVP.  This function does not return.  */
+ 
+@@ -2733,7 +2768,7 @@
+                                  const char *shellflags, const char *ifs,
+                                  int flags, char **batch_filename UNUSED)
+ {
+-#ifdef __MSDOS__
++#if defined (__MSDOS__) || defined (__DOS64__)
+   /* MSDOS supports both the stock DOS shell and ports of Unixy shells.
+      We call 'system' for anything that requires ''slow'' processing,
+      because DOS shells are too dumb.  When $SHELL points to a real
+@@ -2912,10 +2947,14 @@
+   if (slow_flag)
+     goto slow;
+ #else  /* not WINDOWS32 */
+-#if defined (__MSDOS__) || defined (__EMX__)
++#if defined (__MSDOS__) || defined (__EMX__) || defined (__DOS64__)
+   else if (strcasecmp (shell, default_shell))
+     {
++#ifdef __DOS64__
++# define _is_unixy_shell is_bourne_compatible_shell
++#else
+       extern int _is_unixy_shell (const char *_path);
++#endif
+ 
+       DB (DB_BASIC, (_("$SHELL changed (was '%s', now '%s')\n"),
+                      default_shell, shell));
+@@ -2994,7 +3033,8 @@
+                  DOS/Windows/OS2, if we don't have a POSIX shell, we keep the
+                  pre-POSIX behavior of removing the backslash-newline.  */
+               if (instring == '"'
+-#if defined (__MSDOS__) || defined (__EMX__) || defined (WINDOWS32)
++#if defined (__MSDOS__) || defined (__EMX__) || defined (WINDOWS32) \
++    || defined (__DOS64__)
+                   || !unixy_shell
+ #endif
+                   )
+@@ -3152,7 +3192,7 @@
+                   {
+                     if (streq (sh_cmds[j], new_argv[0]))
+                       goto slow;
+-#if defined(__EMX__) || defined(WINDOWS32)
++#if defined(__EMX__) || defined(WINDOWS32) || defined(__DOS64__)
+                     /* Non-Unix shells are case insensitive.  */
+                     if (!unixy_shell
+                         && strcasecmp (sh_cmds[j], new_argv[0]) == 0)
+@@ -3200,6 +3240,20 @@
+       return 0;
+     }
+ 
++#ifdef __DOS64__
++  /* What is not an .EXE or .COM program is the shell's: one of its own
++     commands, or a batch file.  */
++  if (!unixy_shell)
++    {
++      char *program = dos64_make_find_program (new_argv[0]);
++
++      if (program == NULL)
++        goto slow;
++
++      free (program);
++    }
++#endif
++
+   return new_argv;
+ 
+  slow:;
+@@ -3212,7 +3266,7 @@
+       free (new_argv);
+     }
+ 
+-#ifdef __MSDOS__
++#if defined (__MSDOS__) || defined (__DOS64__)
+   execute_by_shell = 1; /* actually, call 'system' if shell isn't unixy */
+ #endif
+ 
+@@ -3302,7 +3356,7 @@
+ 
+         /* Remove and ignore interior prefix chars [@+-] because they're
+              meaningless given a single shell. */
+-#if defined __MSDOS__ || defined (__EMX__)
++#if defined __MSDOS__ || defined (__EMX__) || defined (__DOS64__)
+         if (unixy_shell)     /* the test is complicated and we already did it */
+ #else
+         if (is_bourne_compatible_shell (shell)
+@@ -3498,7 +3552,8 @@
+             /* POSIX says we keep the backslash-newline.  If we don't have a
+                POSIX shell on DOS/Windows/OS2, mimic the pre-POSIX behavior
+                and remove the backslash/newline.  */
+-#if defined (__MSDOS__) || defined (__EMX__) || defined (WINDOWS32)
++#if defined (__MSDOS__) || defined (__EMX__) || defined (WINDOWS32) \
++    || defined (__DOS64__)
+ # define PRESERVE_BSNL  unixy_shell
+ #else
+ # define PRESERVE_BSNL  1
+@@ -3668,6 +3723,17 @@
+           new_argv[3] = NULL;
+         }
+       }
++#elif defined(__DOS64__)
++    else
++      {
++        /* COMMAND.COM gets the line as it is, after "/C" (dos64_make_run_shell):
++           it has no escapes for make to add.  */
++        line_len = strlen (new_line) - shell_len - sflags_len - 2;
++        new_argv = xmalloc (2 * sizeof (char *));
++        new_argv[0] = xstrndup (new_line + shell_len + sflags_len + 2,
++                                line_len);
++        new_argv[1] = 0;
++      }
+ #elif defined(__MSDOS__)
+     else
+       {
+@@ -3802,7 +3868,33 @@
+   return argv;
+ }
+ 
+-#if !defined(HAVE_DUP2) && !defined(_AMIGA)
++#ifdef __DOS64__
++/* Runs ARGV, as construct_command_argv made it, with the environment ENVP;
++   with OUT not -1, the command's standard output goes to that handle.
++   Returns the status as dos64_make_run does, -1 when it could not run, which
++   is reported.  */
++int
++dos64_run_command (char **argv, char **envp, int out)
++{
++  int by_shell = execute_by_shell && !unixy_shell;
++  int status;
++
++  execute_by_shell = 0;
++
++  if (by_shell)
++    status = dos64_make_run_shell (default_shell, argv[0], envp, out);
++  else
++    status = dos64_make_run (argv, envp, out);
++
++  if (status < 0)
++    OSS (error, NILF, "%s: %s", by_shell ? default_shell : argv[0],
++         strerror (errno));
++
++  return status;
++}
++#endif /* __DOS64__ */
++
++#if !defined(HAVE_DUP2) && !defined(_AMIGA) && !defined(__DOS64__)
+ int
+ dup2 (int old, int new)
+ {
+--- a/src/job.h
++++ b/src/job.h
+@@ -70,6 +70,9 @@
+ /* A signal handler for SIGCHLD, if needed.  */
+ void child_handler (int sig);
+ int is_bourne_compatible_shell(const char *path);
++#ifdef __DOS64__
++int dos64_run_command (char **argv, char **envp, int out);
++#endif
+ void new_job (struct file *file);
+ void reap_children (int block, int err);
+ void start_waiting_jobs (void);
+--- a/src/main.c
++++ b/src/main.c
+@@ -89,7 +89,16 @@
+ # define HAVE_WAIT_NOHANG
+ #endif
+ 
+-#ifndef HAVE_UNISTD_H
++#ifdef __DOS64__
++/* DOS64's current drive and directory, as "C:\DIR".  */
++# define CHDIR(_d)      dos64_make_chdir (_d)
++# define GETCWD(_b, _s) dos64_make_getcwd ((_b), (_s))
++#else
++# define CHDIR(_d)      chdir (_d)
++# define GETCWD(_b, _s) getcwd ((_b), (_s))
++#endif
++
++#if !defined (HAVE_UNISTD_H) && !defined (__DOS64__)
+ int chdir ();
+ #endif
+ #ifndef STDC_HEADERS
+@@ -1126,12 +1135,12 @@
+ }
+ #endif  /* WINDOWS32 */
+ 
+-#ifdef __MSDOS__
++#if defined (__MSDOS__) || defined (__DOS64__)
+ static void
+ msdos_return_to_initial_directory (void)
+ {
+   if (directory_before_chdir)
+-    chdir (directory_before_chdir);
++    CHDIR (directory_before_chdir);
+ }
+ #endif  /* __MSDOS__ */
+ 
+@@ -1154,7 +1163,7 @@
+       int r = 0;
+ 
+       stdin_offset = -1;
+-      EINTRLOOP(r, unlink (nm));
++      EINTRLOOP(r, remove (nm));
+       if (r < 0 && errno != ENOENT && !handling_fatal_signal)
+         perror_with_name (_("unlink (temporary file): "), nm);
+     }
+@@ -1173,6 +1182,10 @@
+ #endif
+ {
+   int makefile_status = MAKE_SUCCESS;
++#ifdef __DOS64__
++  /* DOS64 has no environ: make's environment is the one it was given.  */
++  char **environ = envp;
++#endif
+   struct goaldep *read_files;
+   PATH_VAR (current_directory);
+   unsigned int restarts = 0;
+@@ -1260,6 +1273,10 @@
+ #endif
+ #endif
+ 
++#ifdef __DOS64__
++  /* DOS64 has no signals: Ctrl-C is what stops make.  */
++  dos64_make_catch_break ();
++#else
+ #define FATAL_SIG(sig)                                                        \
+   if (bsd_signal (sig, fatal_error_signal) == SIG_IGN)                        \
+     bsd_signal (sig, SIG_IGN);                                                \
+@@ -1296,6 +1313,7 @@
+ #endif
+ 
+ #undef  FATAL_SIG
++#endif /* !__DOS64__ */
+ 
+   /* Do not ignore the child-death signal.  This must be done before
+      any children could possibly be created; otherwise, the wait
+@@ -1339,7 +1357,12 @@
+           /* Remove the .exe extension if present.  */
+           {
+             size_t len = strlen (program);
++#ifdef __DOS64__
++            /* DOS64 names programs in either case: MAKE.EXE, make.EXE.  */
++            if (len > 4 && strcasecmp (&program[len - 4], ".exe") == 0)
++#else
+             if (len > 4 && streq (&program[len - 4], ".exe"))
++#endif
+               program = xstrndup (program, len - 4);
+           }
+         }
+@@ -1409,10 +1432,10 @@
+ #ifdef WINDOWS32
+   if (getcwd_fs (current_directory, GET_PATH_MAX) == 0)
+ #else
+-  if (getcwd (current_directory, GET_PATH_MAX) == 0)
++  if (GETCWD (current_directory, GET_PATH_MAX) == 0)
+ #endif
+     {
+-#ifdef  HAVE_GETCWD
++#if defined (HAVE_GETCWD) || defined (__DOS64__)
+       perror_with_name ("getcwd", "");
+ #else
+       OS (error, NILF, "getwd: %s", current_directory);
+@@ -1423,7 +1446,7 @@
+   else
+     directory_before_chdir = xstrdup (current_directory);
+ 
+-#ifdef  __MSDOS__
++#if defined (__MSDOS__) || defined (__DOS64__)
+   /* Make sure we will return to the initial directory, come what may.  */
+   atexit (msdos_return_to_initial_directory);
+ #endif
+@@ -1662,7 +1685,16 @@
+     }
+ 
+   /* Set a variable specifying whether stdout/stdin is hooked to a TTY.  */
+-#ifdef HAVE_ISATTY
++#ifdef __DOS64__
++  if (dos64_is_console (FD_STDOUT))
++    if (! lookup_variable (STRING_SIZE_TUPLE ("MAKE_TERMOUT")))
++      define_variable_cname ("MAKE_TERMOUT", DEFAULT_TTYNAME,
++                             o_default, 0)->export = v_export;
++  if (dos64_is_console (FD_STDERR))
++    if (! lookup_variable (STRING_SIZE_TUPLE ("MAKE_TERMERR")))
++      define_variable_cname ("MAKE_TERMERR", DEFAULT_TTYNAME,
++                             o_default, 0)->export = v_export;
++#elif defined HAVE_ISATTY
+   if (isatty (fileno (stdout)))
+     if (! lookup_variable (STRING_SIZE_TUPLE ("MAKE_TERMOUT")))
+       {
+@@ -1786,7 +1818,7 @@
+             p[1] = '\0';
+           }
+ #endif
+-          if (chdir (dir) < 0)
++          if (CHDIR (dir) < 0)
+             pfatal_with_name (dir);
+         }
+     }
+@@ -1810,10 +1842,10 @@
+ #ifdef WINDOWS32
+       if (getcwd_fs (current_directory, GET_PATH_MAX) == 0)
+ #else
+-      if (getcwd (current_directory, GET_PATH_MAX) == 0)
++      if (GETCWD (current_directory, GET_PATH_MAX) == 0)
+ #endif
+         {
+-#ifdef  HAVE_GETCWD
++#if defined (HAVE_GETCWD) || defined (__DOS64__)
+           perror_with_name ("getcwd", "");
+ #else
+           OS (error, NILF, "getwd: %s", current_directory);
+@@ -2147,10 +2179,15 @@
+     no_default_sh_exe = !find_and_set_default_shell (NULL);
+ #endif /* WINDOWS32 */
+ 
+-#if defined (__MSDOS__) || defined (__EMX__) || defined (VMS)
++#if defined (__MSDOS__) || defined (__EMX__) || defined (VMS) \
++    || defined (__DOS64__)
+   /* We need to know what kind of shell we will be using.  */
+   {
++#ifdef __DOS64__
++# define _is_unixy_shell is_bourne_compatible_shell
++#else
+     extern int _is_unixy_shell (const char *_path);
++#endif
+     struct variable *shv = lookup_variable (STRING_SIZE_TUPLE ("SHELL"));
+     extern int unixy_shell;
+     extern const char *default_shell;
+@@ -2192,7 +2229,8 @@
+   else
+     job_slots = arg_job_slots;
+ 
+-#if defined (__MSDOS__) || defined (__EMX__) || defined (VMS)
++#if defined (__MSDOS__) || defined (__EMX__) || defined (VMS) \
++    || defined (__DOS64__)
+   if (job_slots != 1
+ # ifdef __EMX__
+       && _osmode != OS2_MODE /* turn off -j if we are in DOS mode */
+@@ -2707,7 +2745,7 @@
+               int bad = 1;
+               if (directory_before_chdir != 0)
+                 {
+-                  if (chdir (directory_before_chdir) < 0)
++                  if (CHDIR (directory_before_chdir) < 0)
+                       perror_with_name ("chdir", "");
+                   else
+                     bad = 0;
+@@ -2770,7 +2808,24 @@
+               char *b = alloca (40);
+               sprintf (b, "MAKE_RESTARTS=%s%u",
+                        OUTPUT_IS_TRACED () ? "-" : "", restarts);
++#ifdef __DOS64__
++              /* DOS64 has no putenv: the variable is added to the
++                 environment the new make gets.  */
++              {
++                size_t n = 0;
++                char **e;
++
++                while (environ[n] != 0)
++                  ++n;
++                e = alloca ((n + 2) * sizeof (char *));
++                memcpy (e, environ, n * sizeof (char *));
++                e[n] = b;
++                e[n + 1] = 0;
++                environ = e;
++              }
++#else
+               putenv (b);
++#endif
+             }
+ 
+           fflush (stdout);
+@@ -2808,6 +2863,13 @@
+             /* use the exit code of the child process */
+             exit (WIFEXITED(r) ? WEXITSTATUS(r) : EXIT_FAILURE);
+           }
++#elif defined (__DOS64__)
++          /* DOS64's EXEC runs the new make to its end: this one then ends
++             with its status.  */
++          int dos64_status = dos64_make_run ((char **)nargv, environ, -1);
++
++          if (dos64_status < 0)
++            perror_with_name ("", nargv[0]);
+ #else
+ #ifdef SET_STACK_SIZE
+           /* Reset limits, if necessary.  */
+@@ -2820,7 +2882,12 @@
+ 
+           temp_stdin_unlink ();
+ 
++#ifdef __DOS64__
++          exit (dos64_status < 0 ? MAKE_TROUBLE
++                : (dos64_status & 0x7f) ? 130 : (dos64_status >> 8) & 0xff);
++#else
+           _exit (127);
++#endif
+         }
+ 
+       if (any_failed)
+@@ -3861,7 +3928,7 @@
+         {
+           /* If it fails we don't care: shut up GCC.  */
+           int _x UNUSED;
+-          _x = chdir (directory_before_chdir);
++          _x = CHDIR (directory_before_chdir);
+         }
+     }
+ 
+--- a/src/makeint.h
++++ b/src/makeint.h
+@@ -60,8 +60,10 @@
+ # define __NO_STRING_INLINES
+ #endif
+ 
+-#include <sys/types.h>
+-#include <sys/stat.h>
++#ifndef __DOS64__
++# include <sys/types.h>
++# include <sys/stat.h>
++#endif
+ #include <signal.h>
+ #include <stdio.h>
+ #include <ctype.h>
+@@ -306,7 +308,7 @@
+ char *strsignal (int signum);
+ #endif
+ 
+-#if !defined(HAVE_UMASK)
++#if !defined(HAVE_UMASK) && !defined(__DOS64__)
+ typedef int mode_t;
+ extern mode_t umask (mode_t);
+ #endif
+@@ -493,7 +495,9 @@
+ extern struct rlimit stack_limit;
+ #endif
+ 
+-#include <glob.h>
++#ifndef __DOS64__
++# include <glob.h>
++#endif
+ 
+ #define NILF ((floc *)0)
+ 
+@@ -518,6 +522,9 @@
+ 
+ #ifdef VMS
+ # define DEFAULT_TMPDIR     "/sys$scratch/"
++#elif defined(__DOS64__)
++/* Without TMP or TEMP, the current directory.  */
++# define DEFAULT_TMPDIR     "."
+ #elif defined(P_tmpdir)
+ # define DEFAULT_TMPDIR     P_tmpdir
+ #else
+@@ -629,7 +636,9 @@
+ void file_impossible (const char *);
+ const char *dir_name (const char *);
+ void print_dir_data_base (void);
++#ifndef __DOS64__
+ void dir_setup_glob (glob_t *);
++#endif
+ void hash_init_directories (void);
+ 
+ void define_default_variables (void);
+@@ -680,7 +689,8 @@
+ /* We omit these declarations on non-POSIX systems which define _POSIX_VERSION,
+    because such systems often declare them in header files anyway.  */
+ 
+-#if !defined (__GNU_LIBRARY__) && !defined (POSIX) && !defined (_POSIX_VERSION) && !defined(WINDOWS32)
++#if !defined (__GNU_LIBRARY__) && !defined (POSIX) && !defined (_POSIX_VERSION) && !defined(WINDOWS32) \
++    && !defined(__DOS64__)
+ 
+ # ifndef VMS
+ long int lseek ();
+@@ -719,7 +729,9 @@
+ #define OUTPUT_SYNC_RECURSE 3
+ 
+ /* Non-GNU systems may not declare this in unistd.h.  */
++#ifndef __DOS64__
+ extern char **environ;
++#endif
+ 
+ extern const floc *reading_file;
+ extern const floc **expanding_var;
+--- a/src/misc.c
++++ b/src/misc.c
+@@ -35,7 +35,7 @@
+ 
+ #ifdef HAVE_FCNTL_H
+ # include <fcntl.h>
+-#else
++#elif !defined (__DOS64__)
+ # include <sys/file.h>
+ #endif
+ 
+@@ -244,13 +244,17 @@
+ }
+ 
+ 
+-#ifndef HAVE_UNISTD_H
++#if !defined (HAVE_UNISTD_H) && !defined (__DOS64__)
+ pid_t getpid ();
+ #endif
+ 
+ pid_t make_pid ()
+ {
++#ifdef __DOS64__
++  return (pid_t) dos64_get_pib ()->id;
++#else
+   return getpid ();
++#endif
+ }
+ 
+ /* Like malloc but get fatal error if memory is exhausted.  */
+@@ -432,9 +436,18 @@
+     {
+       ssize_t r;
+ 
++#ifdef __DOS64__
++      r = (ssize_t) dos64_write (fd, msg, l);
++      if (r < 0)
++        {
++          errno = dos64_to_errno (r);
++          return -1;
++        }
++#else
+       EINTRLOOP (r, write (fd, msg, l));
+       if (r < 0)
+         return r;
++#endif
+ 
+       l -= r;
+       msg += r;
+@@ -454,9 +467,18 @@
+     {
+       ssize_t r;
+ 
++#ifdef __DOS64__
++      r = (ssize_t) dos64_read (fd, msg, len);
++      if (r < 0)
++        {
++          errno = dos64_to_errno (r);
++          return -1;
++        }
++#else
+       EINTRLOOP (r, read (fd, msg, len));
+       if (r < 0)
+         return r;
++#endif
+       if (r == 0)
+         break;
+ 
+@@ -564,7 +586,7 @@
+ # endif
+ #endif
+ 
+-#ifndef HAVE_UMASK
++#if !defined (HAVE_UMASK) && !defined (__DOS64__)
+ mode_t
+ umask (mode_t mask)
+ {
+@@ -585,7 +607,8 @@
+ 
+   if (!tmpdir)
+     {
+-#if defined (__MSDOS__) || defined (WINDOWS32) || defined (__EMX__)
++#if defined (__MSDOS__) || defined (WINDOWS32) || defined (__EMX__) \
++    || defined (__DOS64__)
+ # define TMP_EXTRAS   "TMP", "TEMP",
+ #else
+ # define TMP_EXTRAS
+@@ -597,14 +620,25 @@
+       for (tp = tlist; *tp; ++tp)
+         if ((tmpdir = getenv (*tp)) && *tmpdir != '\0')
+           {
++#ifdef __DOS64__
++            dos64_make_status st;
++            int r;
++            found = 1;
++            r = dos64_make_get_status (tmpdir, &st);
++#else
+             struct stat st;
+             int r;
+             found = 1;
+             EINTRLOOP(r, stat (tmpdir, &st));
++#endif
+             if (r < 0)
+               OSSS (error, NILF,
+                     _("%s value %s: %s"), *tp, tmpdir, strerror (errno));
++#ifdef __DOS64__
++            else if (! st.directory)
++#else
+             else if (! S_ISDIR (st.st_mode))
++#endif
+               OSS (error, NILF,
+                    _("%s value %s: not a directory"), *tp, tmpdir);
+             else
+@@ -641,7 +675,7 @@
+   return template;
+ }
+ 
+-#if !HAVE_MKSTEMP || !HAVE_FDOPEN
++#if (!HAVE_MKSTEMP || !HAVE_FDOPEN) && !defined (__DOS64__)
+ /* Generate a temporary filename.  This is not safe as another program could
+    snipe our filename after we've generated it: use this only on systems
+    without more secure alternatives.  */
+@@ -682,7 +716,9 @@
+ {
+   int fd = -1;
+   char *tmpnm;
++#ifndef __DOS64__
+   mode_t mask;
++#endif
+ 
+   if (name)
+     *name = NULL;
+@@ -696,9 +732,15 @@
+ 
+   /* Preserve the current umask, and set a restrictive one for temp files.
+      Only really needed for mkstemp() but won't hurt for the open method.  */
++#ifdef __DOS64__
++  tmpnm = get_tmptemplate ();
++  fd = dos64_make_create_temporary (tmpnm);
++#else
+   mask = umask (0077);
++#endif
+ 
+-#if defined(HAVE_MKSTEMP)
++#if defined(__DOS64__)
++#elif defined(HAVE_MKSTEMP)
+   tmpnm = get_tmptemplate ();
+ 
+   /* It's safest to use mkstemp(), if we can.  */
+@@ -724,14 +766,16 @@
+   else
+     {
+       int r;
+-      EINTRLOOP (r, unlink (tmpnm));
++      EINTRLOOP (r, remove (tmpnm));
+       if (r < 0)
+         OSS (error, NILF,
+              _("cannot unlink temporary file %s: %s"), tmpnm, strerror (errno));
+       free (tmpnm);
+     }
+ 
++#ifndef __DOS64__
+   umask (mask);
++#endif
+ 
+   return fd;
+ }
+@@ -746,7 +790,25 @@
+   const char *tmpfile_mode = "wb+";
+   FILE *file;
+ 
+-#if defined(HAVE_FDOPEN)
++#if defined(__DOS64__)
++  /* DOS64 opens the file it made unique again, as a stream.  */
++  int fd;
++  assert (name);
++  fd = get_tmpfd (name);
++  if (fd < 0)
++    return NULL;
++  dos64_close (fd);
++
++  ENULLLOOP (file, fopen (*name, tmpfile_mode));
++  if (file == NULL)
++    {
++      OSS (error, NILF,
++           _("fopen: temporary file %s: %s"), *name, strerror (errno));
++      remove (*name);
++      free (*name);
++      *name = NULL;
++    }
++#elif defined(HAVE_FDOPEN)
+   int fd;
+   assert (name);
+   fd = get_tmpfd (name);
+--- a/src/os.h
++++ b/src/os.h
+@@ -20,7 +20,7 @@
+ #define IO_STDOUT_OK            0x0008
+ #define IO_STDERR_OK            0x0010
+ 
+-#if defined(VMS) || defined(_AMIGA) || defined(__MSDOS__)
++#if defined(VMS) || defined(_AMIGA) || defined(__MSDOS__) || defined(__DOS64__)
+ # define check_io_state()  (IO_STDIN_OK|IO_STDOUT_OK|IO_STDERR_OK)
+ # define fd_inherit(_i)    (0)
+ # define fd_noinherit(_i)  (0)
+@@ -151,7 +151,8 @@
+ #endif  /* NO_OUTPUT_SYNC */
+ 
+ /* Create a "bad" file descriptor for stdin when parallel jobs are run.  */
+-#if defined(VMS) || defined(WINDOWS32) || defined(_AMIGA) || defined(__MSDOS__)
++#if defined(VMS) || defined(WINDOWS32) || defined(_AMIGA) || defined(__MSDOS__) \
++    || defined(__DOS64__)
+ # define get_bad_stdin() (-1)
+ #else
+ int get_bad_stdin (void);
+--- a/src/output.c
++++ b/src/output.c
+@@ -30,7 +30,7 @@
+ 
+ #ifdef HAVE_FCNTL_H
+ # include <fcntl.h>
+-#else
++#elif !defined (__DOS64__)
+ # include <sys/file.h>
+ #endif
+ 
+@@ -60,7 +60,11 @@
+         {
+           size_t len = strlen (msg);
+           int r;
++#ifdef __DOS64__
++          r = (int) dos64_seek (fd, 0, DOS64_SEEK_END);
++#else
+           EINTRLOOP (r, lseek (fd, 0, SEEK_END));
++#endif
+           writebuf (fd, msg, len);
+           return;
+         }
+@@ -348,10 +352,17 @@
+   output_dump (out);
+ #endif
+ 
++#ifdef __DOS64__
++  if (out->out >= 0)
++    dos64_close (out->out);
++  if (out->err >= 0 && out->err != out->out)
++    dos64_close (out->err);
++#else
+   if (out->out >= 0)
+     close (out->out);
+   if (out->err >= 0 && out->err != out->out)
+     close (out->err);
++#endif
+ 
+   output_init (out);
+ }
+--- a/src/output.h
++++ b/src/output.h
+@@ -24,9 +24,15 @@
+ extern struct output *output_context;
+ extern unsigned int stdio_traced;
+ 
+-#define FD_STDIN  (fileno (stdin))
+-#define FD_STDOUT (fileno (stdout))
+-#define FD_STDERR (fileno (stderr))
++#ifdef __DOS64__
++# define FD_STDIN  ((int) dos64_fileno (stdin))
++# define FD_STDOUT ((int) dos64_fileno (stdout))
++# define FD_STDERR ((int) dos64_fileno (stderr))
++#else
++# define FD_STDIN  (fileno (stdin))
++# define FD_STDOUT (fileno (stdout))
++# define FD_STDERR (fileno (stderr))
++#endif
+ 
+ #define OUTPUT_SET(_new)    do{ output_context = (_new)->syncout ? (_new) : NULL; }while(0)
+ #define OUTPUT_UNSET()      do{ output_context = NULL; }while(0)
+--- a/src/read.c
++++ b/src/read.c
+@@ -33,7 +33,7 @@
+ #include <windows.h>
+ #include "sub_proc.h"
+ #else  /* !WINDOWS32 */
+-#ifndef _AMIGA
++#if !defined (_AMIGA) && !defined (__DOS64__)
+ #ifndef VMS
+ #include <pwd.h>
+ #else
+@@ -2964,6 +2964,8 @@
+ {
+ #ifdef VAXC             /* just don't ask ... */
+   stat_t stbuf;
++#elif defined (__DOS64__)
++  dos64_make_status stbuf;
+ #else
+   struct stat stbuf;
+ #endif
+@@ -3014,8 +3016,13 @@
+               dir = expanded;
+           }
+ 
++#ifdef __DOS64__
++        e = dos64_make_get_status (dir, &stbuf);
++        if (e == 0 && stbuf.directory)
++#else
+         EINTRLOOP (e, stat (dir, &stbuf));
+         if (e == 0 && S_ISDIR (stbuf.st_mode))
++#endif
+           {
+             size_t len = strlen (dir);
+             /* If dir name is written with trailing slashes, discard them.  */
+@@ -3053,8 +3060,13 @@
+         {
+           int e;
+ 
++#ifdef __DOS64__
++          e = dos64_make_get_status (*cpp, &stbuf);
++          if (e == 0 && stbuf.directory)
++#else
+           EINTRLOOP (e, stat (*cpp, &stbuf));
+           if (e == 0 && S_ISDIR (stbuf.st_mode))
++#endif
+             {
+               size_t len = strlen (*cpp);
+               /* If dir name is written with trailing slashes, discard them.  */
+@@ -3108,7 +3120,7 @@
+           free (home_dir);
+           home_dir = getenv ("HOME");
+         }
+-# if !defined(_AMIGA) && !defined(WINDOWS32)
++# if !defined(_AMIGA) && !defined(WINDOWS32) && !defined(__DOS64__)
+       if (home_dir == 0 || home_dir[0] == '\0')
+         {
+           char *logname = getlogin ();
+@@ -3129,7 +3141,7 @@
+           return new;
+         }
+     }
+-# if !defined(_AMIGA) && !defined(WINDOWS32)
++# if !defined(_AMIGA) && !defined(WINDOWS32) && !defined(__DOS64__)
+   else
+     {
+       struct passwd *pwent;
+@@ -3205,7 +3217,11 @@
+                     } while(0)
+ 
+   char *p;
++#ifdef __DOS64__
++  char **dos64_names = NULL;
++#else
+   glob_t gl;
++#endif
+   char *tp;
+   int findmap = stopmap|MAP_VMSCOMMA|MAP_NUL;
+   int found_wait = 0;
+@@ -3219,8 +3235,10 @@
+   if (size < sizeof (struct nameseq))
+     size = sizeof (struct nameseq);
+ 
++#ifndef __DOS64__
+   if (NONE_SET (flags, PARSEFS_NOGLOB))
+     dir_setup_glob (&gl);
++#endif
+ 
+   /* Get enough temporary space to construct the largest possible target.  */
+   {
+@@ -3469,6 +3487,20 @@
+           nlist = &name;
+         }
+       else
++#ifdef __DOS64__
++        {
++          /* DOS64's wildcards: '*' and '?', in any part of the name.  */
++          tot = dos64_make_glob (name, &dos64_names);
++          if (tot > 0)
++            nlist = (const char **) dos64_names;
++          else if (! ANY_SET (flags, PARSEFS_EXISTS))
++            {
++              /* By default keep this name.  */
++              tot = 1;
++              nlist = &name;
++            }
++        }
++#else
+         switch (glob (name, GLOB_ALTDIRFUNC, NULL, &gl))
+           {
+           case GLOB_NOSPACE:
+@@ -3495,6 +3527,7 @@
+             nlist = &name;
+             break;
+           }
++#endif /* !__DOS64__ */
+ 
+       /* For each matched element, add it to the list.  */
+       for (i = 0; i < tot; ++i)
+@@ -3534,8 +3567,16 @@
+ #endif /* !NO_ARCHIVES */
+           NEWELT (concat (2, prefix, nlist[i]));
+ 
++#ifdef __DOS64__
++      if (globme)
++        {
++          dos64_make_glob_free (dos64_names);
++          dos64_names = NULL;
++        }
++#else
+       if (globme)
+         globfree (&gl);
++#endif
+ 
+ #ifndef NO_ARCHIVES
+       free (arname);
+--- a/src/remake.c
++++ b/src/remake.c
+@@ -26,7 +26,7 @@
+ 
+ #ifdef HAVE_FCNTL_H
+ #include <fcntl.h>
+-#else
++#elif !defined (__DOS64__)
+ #include <sys/file.h>
+ #endif
+ 
+@@ -1235,6 +1235,13 @@
+     return ar_touch (file->name) ? us_failed : us_success;
+   else
+ #endif
++#ifdef __DOS64__
++    {
++      /* DOS64 sets the file's time itself.  */
++      if (dos64_make_touch (file->name) < 0)
++        TOUCH_ERROR ("touch: ");
++    }
++#else
+     {
+       int fd;
+ 
+@@ -1275,6 +1282,7 @@
+           (void) close (fd);
+         }
+     }
++#endif /* !__DOS64__ */
+ 
+   return us_success;
+ }
+@@ -1469,7 +1477,7 @@
+ 
+       FILE_TIMESTAMP adjusted_mtime = mtime;
+ 
+-#if defined(WINDOWS32) || defined(__MSDOS__)
++#if defined(WINDOWS32) || defined(__MSDOS__) || defined(__DOS64__)
+       /* Experimentation has shown that FAT filesystems can set file times
+          up to 3 seconds into the future!  Play it safe.  */
+ 
+@@ -1549,6 +1557,8 @@
+   FILE_TIMESTAMP mtime;
+ #if defined(WINDOWS32)
+   struct STAT st;
++#elif defined(__DOS64__)
++  dos64_make_status st;
+ #else
+   struct stat st;
+ #endif
+@@ -1594,6 +1604,8 @@
+         e = -1;
+       }
+   }
++#elif defined(__DOS64__)
++  e = dos64_make_get_status (name, &st);
+ #else
+   EINTRLOOP (e, stat (name, &st));
+ #endif
+--- a/src/variable.c
++++ b/src/variable.c
+@@ -871,7 +871,7 @@
+   define_variable_cname ("MAKE_VERSION", buf, o_default, 0);
+   define_variable_cname ("MAKE_HOST", make_host, o_default, 0);
+ 
+-#ifdef  __MSDOS__
++#if defined (__MSDOS__) || defined (__DOS64__)
+   /* Allow to specify a special shell just for Make,
+      and use $COMSPEC as the default $SHELL when appropriate.  */
+   {
+@@ -946,7 +946,7 @@
+   /* This won't override any definition, but it will provide one if there
+      isn't one there.  */
+   v = define_variable_cname ("SHELL", default_shell, o_default, 0);
+-#ifdef __MSDOS__
++#if defined (__MSDOS__) || defined (__DOS64__)
+   v->export = v_export;  /*  Export always SHELL.  */
+ #endif
+ 
+@@ -954,7 +954,7 @@
+      environment variable on MSDOS, so whoever sets it, does that on purpose.
+      On OS/2 we do not use SHELL from environment but we have already handled
+      that problem above. */
+-#if !defined(__MSDOS__) && !defined(__EMX__)
++#if !defined(__MSDOS__) && !defined(__EMX__) && !defined(__DOS64__)
+   /* Don't let SHELL come from the environment.  */
+   if (*v->value == '\0' || v->origin == o_env || v->origin == o_env_override)
+     {
+@@ -971,7 +971,7 @@
+   /* Define the magic D and F variables in terms of
+      the automatic variables they are variations of.  */
+ 
+-#if defined(__MSDOS__) || defined(WINDOWS32)
++#if defined(__MSDOS__) || defined(WINDOWS32) || defined(__DOS64__)
+   /* For consistency, remove the trailing backslash as well as slash.  */
+   define_variable_cname ("@D", "$(patsubst %/,%,$(patsubst %\\,%,$(dir $@)))",
+                          o_automatic, 1);
+@@ -1442,6 +1442,35 @@
+ 
+   assert (newval);
+ 
++#ifdef __DOS64__
++  /* As on MSDOS: Unix makefiles say "SHELL=/bin/sh", and DOS64 has no /bin.
++     A shell a makefile sets is taken when it is there, as given or by its
++     name along PATH; else SHELL keeps the shell it had.  */
++  if ((origin == o_file || origin == o_override)
++      && strcmp (varname, "SHELL") == 0)
++    {
++      char *shellpath = dos64_make_find_program (newval);
++
++      if (shellpath == NULL)
++        {
++          const char *base = newval + strlen (newval);
++
++          while (base > newval && !ISDIRSEP (base[-1]) && base[-1] != ':')
++            --base;
++          shellpath = dos64_make_find_program (base);
++        }
++
++      if (shellpath != NULL)
++        {
++          v = define_variable_loc (varname, strlen (varname), shellpath,
++                                   origin, flavor == f_recursive, flocp);
++          free (shellpath);
++        }
++      else
++        v = lookup_variable (varname, strlen (varname));
++    }
++  else
++#endif /* __DOS64__ */
+ #ifdef __MSDOS__
+   /* Many Unix Makefiles include a line saying "SHELL=/bin/sh", but
+      non-Unix systems don't conform to this default configuration (in
+--- a/src/vpath.c
++++ b/src/vpath.c
+@@ -465,7 +465,11 @@
+              exists, but stat fails for it, confusion results in the
+              higher levels.  */
+ 
++#ifdef __DOS64__
++          dos64_make_status st;
++#else
+           struct stat st;
++#endif
+ 
+ #ifndef VMS
+           /* Put the slash back in NAME.  */
+@@ -480,7 +484,11 @@
+             {
+               int e;
+ 
++#ifdef __DOS64__
++              e = dos64_make_get_status (name, &st);
++#else
+               EINTRLOOP (e, stat (name, &st)); /* Does it really exist?  */
++#endif
+               if (e != 0)
+                 {
+                   exists = 0;

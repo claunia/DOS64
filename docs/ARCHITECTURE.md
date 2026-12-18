@@ -2081,3 +2081,34 @@ did. The hard disk images grow to 512 MiB to hold it; `DOS64_IMAGE_DEV` leaves i
 
 The tools are built by `sdk-llvm` and the tree is staged by `StageDev.cmake`, which copies only what changed, so that
 the images are only made again when `\DEV` changes.
+
+### D117: GNU make on DOS64's API, one command at a time
+
+2026-12-18. The SDK's make is GNU make 4.4.1, imported in `third_party/make` and installed as `\DEV\BIN\MAKE.EXE`:
+it is the make programs' makefiles are written for, and its DJGPP code already runs commands one at a time with
+COMMAND.COM as the shell. DOS64's patch (`apps/make/patches`) adds DOS64 beside its POSIX, MS-Windows and MSDOS code,
+and DOS64's layer (`apps/make/dos64.c`) gives, on DOS64's API, what POSIX gives elsewhere: a file's status and time,
+directories, wildcards, temporary files, the current directory and the running of commands. No POSIX is added
+(D111).
+
+- **One command at a time.** DOS64's EXEC runs a program to its end, so make takes a command's status as soon as it
+  starts it, as on DJGPP, and `-j` falls back to one job. The jobserver, output synchronisation, archive members,
+  loadable objects and Guile are left out.
+- **COMMAND.COM is the shell.** `SHELL` comes from `MAKESHELL`, then `COMSPEC`. A line with the shell's characters,
+  or whose first word is no `.EXE` or `.COM` program (one of COMMAND.COM's commands, a batch file), runs as
+  `COMMAND.COM /C line`, unchanged; other lines run directly. A makefile's `SHELL=/bin/sh` is taken only when that
+  shell is found, by its path or by its name along `PATH`, as on DJGPP; a Bourne shell, if there is one, gets lines
+  as on POSIX.
+- **Each command in a shell of its own.** DOS64's current drive and directory are the system's, as DOS's were: make
+  puts them back after each command, so that a recipe's `CD` does not move make, and at its end, after `-C`.
+- **No pipes, signals or exec.** `$(shell)` sends its command's output to a temporary file and reads it when the
+  command ends. Ctrl-C, whether it ends make's command or reaches make itself, which stops at its next command, does
+  what SIGINT does elsewhere: the targets being made are deleted and make ends with 130. A remade makefile makes make
+  run make again and end with its status.
+- **Names without case.** Make compares file names without regard to case, as DOS's file systems do: `hello.c` in a
+  makefile and `HELLO.C` on the disk are the same file. clang on DOS64 takes an extension in small letters for the
+  same reason, so that `HELLO.C` is C and not C++.
+- **DOS64's tools by default.** `CC` is `clang`, `CXX` `clang++`, `AR` `llvm-ar`, `AS` `clang -c`, `LD` `ld.lld` and
+  `RM` `del /e /q`; `-lNAME` is also looked for in `\DEV\LIB`.
+
+`\DEV\SAMPLES` has a makefile for the C and C++ samples.

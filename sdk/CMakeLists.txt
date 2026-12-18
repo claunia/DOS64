@@ -290,6 +290,9 @@ dos64_add_sdk_program(driver "${CMAKE_CURRENT_SOURCE_DIR}/samples/driver" SAMPLE
 dos64_stage_file(FILE "${DOS64_SDK_DIR}/programs/driver/SAMPLE.SYS" DESTINATION SAMPLES/SAMPLE.SYS
                  DEPENDS sdk-program-driver)
 
+# GNU make for DOS64 (D117), from the release in third_party/make with DOS64's port in apps/make.
+dos64_add_sdk_program(make "${PROJECT_SOURCE_DIR}/apps/make" MAKE.EXE)
+
 # clang, lld and LLVM's binary tools for DOS64 (D109, D115), built with the SDK as programs are and installed into
 # <build>/sdk/dev, the self-hosted SDK. TableGen and the other tools LLVM runs while it builds are built for the host,
 # as LLVM does when it cross-compiles. DOS64's threads are cooperative, so LLVM is built without them.
