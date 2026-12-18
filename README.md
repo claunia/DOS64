@@ -30,8 +30,8 @@ DOS programs run in the VDM, DOSBox Staging, whose emulated sound cards play on 
 
 The VDM gives programs a Sound Blaster 16 (`BLASTER=A220 I7 D1 H5 T6`), an OPL3 (AdLib) at 388h, a PC speaker and an
 MPU-401 at 330h, whose General MIDI music FluidSynth plays with the GeneralUser GS sound font. Other sound fonts go in
-`C:\DOS64\VDM\soundfonts`, chosen with `soundfont =` in the `[fluidsynth]` section.
-`C:\DOS64\VDM\VDM.INI` changes them for every program, and `C:\DOS64\VDM\PROGRAMS\NAME.INI` or `NAME.VDM` beside
+`C:\DOS64\VDM\soundfonts`, chosen with `soundfont =` in the `[fluidsynth]` section. `MIXER`'s VDM tab, or
+`C:\DOS64\VDM\VDM.INI` itself, changes them for every program, and `C:\DOS64\VDM\PROGRAMS\NAME.INI` or `NAME.VDM` beside
 the program for one program.
 
 ### Gravis Ultrasound
