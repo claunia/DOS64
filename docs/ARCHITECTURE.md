@@ -2871,7 +2871,8 @@ back to a program from an interrupt, where no kernel operation is under way.
 ### D157: SERVER.EXE, an SMB2 and SMB3 server as a TSR
 
 2026-12-18. The SMB server is `SERVER.EXE` in `\DOS64`, a TSR, as LAN Manager's and Windows' file server is the
-"Server" service: `NET START SERVER` will load it, and it can be run from `AUTOEXEC.BAT`. It reads `\DOS64\SERVER.INI`:
+"Server" service: `NET START SERVER` loads it and
+`NET STOP SERVER` unloads it (D160), and it can be run from `AUTOEXEC.BAT`. It reads `\DOS64\SERVER.INI`:
 the server's name and workgroup, its port (445), its shares, each a directory, their remarks, and its accounts, each
 with its password's NT hash, never the password; IPC$ is always there. It offers SMB 2.0.2, 2.1, 3.0, 3.0.2 and 3.1.1,
 with 3.1.1's pre-authentication integrity (SHA-512), and answers SMB1's NEGOTIATE only to move a client to SMB2, with

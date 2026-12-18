@@ -24,12 +24,15 @@
  * NET USE * takes the highest free letter, and NET USE drive: /DELETE [/YES] disconnects one. NET LOGON gives the
  * user NET USE connects as when it names none, and NET LOGOFF disconnects everything. NET TIME shows a server's clock
  * and sets this one's; NET CONFIG shows the workstation; NET START and NET STOP start and stop the workstation, which
- * is the kernel's and always there. Errors are told as the Network Client tells them, with their numbers.
+ * is the kernel's and always there, and NET START SERVER and NET STOP SERVER the SMB server, \DOS64\SERVER.EXE, a
+ * TSR that NET runs and asks to unload through its multiplex service. Errors are told as the Network Client tells them,
+ * with their numbers.
  */
 
 #include <dos64/dos64.h>
 #include <stdbool.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 static int error(int64_t code)
@@ -557,8 +560,65 @@ static int config(void)
     return 0;
 }
 
+#define SERVER_SERVICE "SERVER"  ///< SERVER.EXE's multiplex service.
+#define SERVER_RUNNING 0         ///< Its functions: is it running, and stop.
+#define SERVER_STOP    1
+
+static bool server_running(void) { return dos64_service_call(SERVER_SERVICE, SERVER_RUNNING, 0) > 0; }
+
+/** NET START SERVER: runs \DOS64\SERVER.EXE of the boot drive, which stays resident. */
+static int start_server(void)
+{
+    if(server_running())
+    {
+        puts("The Server service has already been started.");
+        return 2;
+    }
+
+    const char *comspec = getenv("COMSPEC");
+    char        path[64];
+
+    snprintf(path, sizeof(path), "%c:\\DOS64\\SERVER.EXE", comspec && comspec[1] == ':' ? comspec[0] : 'C');
+    puts("The Server service is starting.");
+
+    // SERVER.EXE says why when it cannot start: SERVER.INI, the network, memory.
+    int64_t code = dos64_exec(path, "/Q", NULL, 0);
+
+    if(code < 0) return error(code);
+
+    if(!server_running())
+    {
+        puts("The Server service could not be started.");
+        return 2;
+    }
+
+    puts("The Server service was started successfully.");
+    return 0;
+}
+
+/** NET STOP SERVER: asks SERVER.EXE to end its connections and unload. */
+static int stop_server(void)
+{
+    if(!server_running())
+    {
+        puts("The Server service is not started.");
+        return 2;
+    }
+
+    puts("The Server service is stopping.");
+
+    int64_t r = dos64_service_call(SERVER_SERVICE, SERVER_STOP, 0);
+
+    if(r < 0) return error(r);
+
+    puts("The Server service was stopped successfully.");
+    return 0;
+}
+
 static int start(int argc, char **argv)
 {
+    if(argc > 0 && !dos64_stricmp(argv[0], "SERVER")) return start_server();
+
     if(argc > 0 && dos64_stricmp(argv[0], "WORKSTATION") && dos64_stricmp(argv[0], "BASIC") &&
        dos64_stricmp(argv[0], "FULL"))
     {
@@ -572,6 +632,15 @@ static int start(int argc, char **argv)
 
 static int stop(int argc, char **argv)
 {
+    if(argc > 0 && !dos64_stricmp(argv[0], "SERVER")) return stop_server();
+
+    if(argc > 0 && argv[0][0] != '/' && dos64_stricmp(argv[0], "WORKSTATION") && dos64_stricmp(argv[0], "BASIC") &&
+       dos64_stricmp(argv[0], "FULL"))
+    {
+        printf("Error: %s is not a service DOS64 has.\n", argv[0]);
+        return 1;
+    }
+
     bool yes = argc > 0 && (option(argv[argc - 1], "YES") || option(argv[argc - 1], "Y"));
 
     dos64_net_use_info info = {.size = sizeof(info)};
@@ -605,6 +674,14 @@ static void help(const char *command)
         puts("NET LOGON [[domain\\]user [password | ?]] [/DOMAIN:name]\n"
              "\n"
              "Gives the user NET USE connects as.");
+    else if(command && (!dos64_stricmp(command, "START") || !dos64_stricmp(command, "STOP")))
+        puts("NET START [WORKSTATION | SERVER]\n"
+             "NET STOP [WORKSTATION [/YES] | SERVER]\n"
+             "\n"
+             "The workstation is part of DOS64: NET STOP disconnects every network drive.\n"
+             "SERVER is the SMB server, \\DOS64\\SERVER.EXE, sharing what \\DOS64\\SERVER.INI\n"
+             "names: NET START SERVER loads it, NET STOP SERVER ends its connections and\n"
+             "unloads it.");
     else if(command && !dos64_stricmp(command, "VIEW"))
         puts("NET VIEW \\\\computer [/USER:[domain\\]name]\n"
              "\n"
@@ -628,8 +705,8 @@ static void help(const char *command)
              "    NET LOGOFF    Disconnects every network drive, and forgets the user.\n"
              "    NET LOGON     Gives the user NET USE connects as.\n"
              "    NET PASSWORD  Changes a password on a computer.\n"
-             "    NET START     Starts the workstation, which DOS64 always runs.\n"
-             "    NET STOP      Disconnects every network drive.\n"
+             "    NET START     Starts the workstation, which DOS64 always runs, or the server.\n"
+             "    NET STOP      Disconnects every network drive, or stops the server.\n"
              "    NET TIME      Shows a computer's clock, and sets this one's.\n"
              "    NET USE       Connects shares to drive letters, and lists them.\n"
              "    NET VIEW      Lists a computer's shares.");

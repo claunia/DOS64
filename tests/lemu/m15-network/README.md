@@ -136,7 +136,12 @@ buffer fills.
     `C:\DOS64\SERVER.EXE is unloaded`; `MEM /C > M.TXT` and `FIND /C "SERVER" M.TXT` count 1 before and 0 after; a
     client connected meanwhile is disconnected; the host's smbclient gets `NT_STATUS_CONNECTION_RESET`; `SERVER /U`
     again says that it is not running; `SERVER` starts again on the same port and serves.
-22. `vm-power quit`, and stop Samba with `pkill -x smbd`, the TLS server with `pkill -f s_server`, the TELNET server
+22. NET and the SMB server: `NET STOP SERVER` says that the Server service is not started; `NET START SERVER` that
+    it is starting and was started successfully, and the host's smbclient lists the share; a second `NET START
+    SERVER` that it has already been started; `NET STOP SERVER` that it is stopping and was stopped successfully, and
+    smbclient's connection is reset; `NET STOP FOO` that FOO is not a service. With SERVER.INI renamed away,
+    `NET START SERVER` shows SERVER's reason and that the service could not be started.
+23. `vm-power quit`, and stop Samba with `pkill -x smbd`, the TLS server with `pkill -f s_server`, the TELNET server
     with `pkill -f telnet-server.py`, and ProFTPD with `kill "$(cat build/uefi-debug/lemu/ftp/proftpd.pid)"`.
 
 ## Expected result
