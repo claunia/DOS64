@@ -28,8 +28,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#include <editor/buffer.h>
-#include <editor/syntax.h>
+#include "buffer.h"
+#include "syntax.h"
 #include <tui/tui.h>
 
 #define MAX_DOCUMENTS 9

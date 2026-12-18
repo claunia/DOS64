@@ -16,7 +16,7 @@
 ; You should have received a copy of the GNU General Public License
 ; along with this program. If not, see <https://www.gnu.org/licenses/>.
 ;
-; EDIT's syntax highlighting for CMake. The format is described in lib/editor/include/editor/syntax.h.
+; EDIT's syntax highlighting for CMake. The format is described in apps/edit/syntax.h.
 
 [Syntax]
 Name=CMake

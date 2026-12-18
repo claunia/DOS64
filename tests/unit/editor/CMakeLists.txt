@@ -16,9 +16,13 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
-# Unit tests for lib/editor.
+# Unit tests for EDIT's text buffer and syntax highlighting (apps/edit/buffer.c and syntax.c), built for the host.
 
-dos64_add_unit_test(editor_tests SOURCES buffer_tests.cpp syntax_tests.cpp LIBRARIES dos64_editor)
+set(edit "${PROJECT_SOURCE_DIR}/apps/edit")
+
+dos64_add_unit_test(editor_tests SOURCES buffer_tests.cpp syntax_tests.cpp "${edit}/buffer.c" "${edit}/syntax.c"
+                    LIBRARIES dos64_nls)
+target_include_directories(editor_tests PRIVATE "${edit}")
 
 # The double-byte tests read the DBCS.SYS the build makes.
 add_dependencies(editor_tests dos64_dbcs_sys)

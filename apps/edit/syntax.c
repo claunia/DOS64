@@ -25,7 +25,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include <editor/syntax.h>
+#include "syntax.h"
 
 #define MAX_ITEMS 16
 

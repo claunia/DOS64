@@ -24,7 +24,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include <editor/buffer.h>
+#include "buffer.h"
 
 /** A change: text inserted at from (ending at to), or deleted from from (where it ended at to). */
 struct ed_change

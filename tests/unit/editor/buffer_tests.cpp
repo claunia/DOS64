@@ -29,7 +29,7 @@
 
 #include <gtest/gtest.h>
 
-#include <editor/buffer.h>
+#include "buffer.h"
 
 namespace
 {

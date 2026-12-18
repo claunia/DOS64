@@ -27,9 +27,9 @@ add_executable(edit
     dialogs.c
     main.c
     view.c
+    buffer.c
+    syntax.c
     "${lib}/base/src/string.c"
-    "${lib}/editor/src/buffer.c"
-    "${lib}/editor/src/syntax.c"
     "${lib}/nls/src/codepages.c"
     "${lib}/nls/src/console.c"
     "${lib}/nls/src/dbcs.c"
@@ -38,7 +38,7 @@ add_executable(edit
     "${lib}/tui/src/dialog.c"
     "${lib}/tui/src/menu.c"
     "${lib}/tui/src/screen.c")
-target_include_directories(edit PRIVATE "${lib}/base/include" "${lib}/editor/include" "${lib}/nls/include"
+target_include_directories(edit PRIVATE "${lib}/base/include" "${lib}/nls/include"
                                         "${lib}/tui/include" "${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_options(edit PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
 set_target_properties(edit PROPERTIES OUTPUT_NAME EDIT SUFFIX ".EXE" C_STANDARD 17)

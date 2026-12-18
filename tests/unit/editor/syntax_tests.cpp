@@ -26,7 +26,7 @@
 
 #include <gtest/gtest.h>
 
-#include <editor/syntax.h>
+#include "syntax.h"
 
 namespace
 {
