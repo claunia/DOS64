@@ -30,6 +30,7 @@
 #include <dos64/syscalls.h>
 
 #include "acpi/acpi.h"
+#include "arch/apic.h"
 #include "arch/cpu.h"
 #include "arch/idt.h"
 #include "arch/irq.h"
@@ -43,6 +44,7 @@
 
 #define VECTOR_BASE   0x70  ///< MSI-X or MSI vectors for drivers' cards, 0x70-0x7F.
 #define VECTOR_COUNT  16
+#define NO_PCI        0xFFFFFFFFu
 #define TIMER_COUNT   16
 #define SUBSYSTEM_IDS 0x2C
 #define DMA_LIMIT     0xFFFFFFFFULL
@@ -52,7 +54,8 @@ typedef struct
 {
     dos64_callback handler;
     void          *context;
-    uint32_t       pci;
+    uint32_t       pci;  ///< The PCI function's index, or NO_PCI.
+    int64_t        gsi;  ///< A routed GSI, or -1.
     bool           used;
     bool           polled;
     volatile bool  queued;  ///< Its poll waits in the deferred work queue.
@@ -239,7 +242,7 @@ DOS64_KERNEL_API int dos64k_pci_interrupt(uint32_t index, dos64_callback handler
     interrupt *i      = &interrupts[n];
     uint8_t    vector = (uint8_t)(VECTOR_BASE + n);
 
-    *i = (interrupt){handler, context, index, true, false, false};
+    *i = (interrupt){handler, context, index, -1, true, false, false};
     idt_set_handler(vector, dispatch);
 
     if(pci_enable_msix(d, 0, vector)) return 2;
@@ -258,6 +261,84 @@ DOS64_KERNEL_API void dos64k_pci_interrupt_free(uint32_t index)
     for(uint32_t n = 0; n < VECTOR_COUNT; n++)
         if(interrupts[n].used && interrupts[n].pci == index)
         {
+            uint64_t flags = cpu_save_flags_and_disable();
+
+            interrupts[n].used    = false;
+            interrupts[n].handler = NULL;
+            cpu_restore_flags(flags);
+        }
+}
+
+/** A free place in the pool of drivers' vectors, or -1. */
+static int free_vector(void)
+{
+    for(int n = 0; n < VECTOR_COUNT; n++)
+        if(!interrupts[n].used) return n;
+
+    return -1;
+}
+
+DOS64_KERNEL_API int dos64k_vector_interrupt(dos64_callback handler, void *context)
+{
+    if(!handler) return -DOS64_E_INVALID_PARAMETER;
+
+    int n = free_vector();
+
+    if(n < 0) return -DOS64_E_NOT_READY;
+
+    interrupts[n] = (interrupt){handler, context, NO_PCI, -1, true, false, false};
+    idt_set_handler((uint8_t)(VECTOR_BASE + n), dispatch);
+    return VECTOR_BASE + n;
+}
+
+DOS64_KERNEL_API void dos64k_vector_interrupt_free(int vector)
+{
+    uint32_t n = (uint32_t)(vector - VECTOR_BASE);
+
+    if(n >= VECTOR_COUNT || !interrupts[n].used || interrupts[n].pci != NO_PCI || interrupts[n].gsi >= 0) return;
+
+    uint64_t flags = cpu_save_flags_and_disable();
+
+    interrupts[n].used    = false;
+    interrupts[n].handler = NULL;
+    cpu_restore_flags(flags);
+}
+
+DOS64_KERNEL_API int dos64k_gsi_interrupt(uint32_t gsi, bool level, bool active_low, dos64_callback handler,
+                                          void *context)
+{
+    if(!handler) return -DOS64_E_INVALID_PARAMETER;
+
+    // Through the I/O APIC only: with the 8259s there are no GSIs past the ISA IRQs.
+    if(!irq_uses_apic()) return -DOS64_E_NOT_READY;
+
+    for(int n = 0; n < VECTOR_COUNT; n++)
+        if(interrupts[n].used && interrupts[n].gsi == (int64_t)gsi) return -DOS64_E_ACCESS_DENIED;
+
+    // An ISA IRQ's GSI that the kernel or a driver took is theirs.
+    if(gsi < 16 && idt_handler((uint8_t)(IRQ_ISA_BASE + gsi))) return -DOS64_E_ACCESS_DENIED;
+
+    int n = free_vector();
+
+    if(n < 0) return -DOS64_E_NOT_READY;
+
+    interrupts[n] = (interrupt){handler, context, NO_PCI, gsi, true, false, false};
+    idt_set_handler((uint8_t)(VECTOR_BASE + n), dispatch);
+
+    if(ioapic_route(gsi, (uint8_t)(VECTOR_BASE + n), active_low, level)) return 0;
+
+    interrupts[n].used = false;
+    idt_set_handler((uint8_t)(VECTOR_BASE + n), NULL);
+    return -DOS64_E_NOT_READY;
+}
+
+DOS64_KERNEL_API void dos64k_gsi_interrupt_free(uint32_t gsi)
+{
+    for(int n = 0; n < VECTOR_COUNT; n++)
+        if(interrupts[n].used && interrupts[n].gsi == (int64_t)gsi)
+        {
+            ioapic_set_masked(gsi, true);
+
             uint64_t flags = cpu_save_flags_and_disable();
 
             interrupts[n].used    = false;
@@ -326,7 +407,10 @@ static bool acpi_resource(void *context, const aml_resource *resource)
     }
     else if(resource->type == AML_RESOURCE_IRQ || resource->type == AML_RESOURCE_INTERRUPT)
         for(uint8_t i = 0; i < resource->count && d->interrupt_count < 4; i++)
-            d->interrupts[d->interrupt_count++] = resource->numbers[i];
+        {
+            d->interrupt_flags[d->interrupt_count] = resource->flags & (AML_IRQ_EDGE | AML_IRQ_ACTIVE_LOW);
+            d->interrupts[d->interrupt_count++]    = resource->numbers[i];
+        }
 
     return true;
 }

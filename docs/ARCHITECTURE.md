@@ -2644,3 +2644,18 @@ connects through XenBus's states; frames are copied into granted pages, one requ
 millisecond: there is no event channel upcall. Pages granted to the backend, or with a Xen frame over them, are never
 given back. Tested under QEMU's Xen emulation on KVM (`-accel kvm,xen-version=0x4000a,kernel-irqchip=split`, q35,
 OVMF and `xen-net-device`): DHCP and PING with 1400 bytes; without Xen it says so and does not load.
+
+### D145: Drivers take interrupts by vector or GSI, not by polling
+
+2026-12-18. DOS64 runs one program at a time, so a driver that polls takes time from it whether or not anything
+happens; drivers take interrupts wherever the hardware has them. Driver ABI 8 adds two ways, from the kernel's pool
+of drivers' vectors (0x70-0x7F, which MSI and MSI-X use too): `dos64k_vector_interrupt()` gives a driver a vector of
+its own, for a device that is told the vector itself, as Xen's event channel callback is; `dos64k_gsi_interrupt()`
+routes a GSI through the I/O APIC, level or edge triggered and active low or high, as a device's `_CRS` says, which
+`dos64k_acpi_device()` now gives with each interrupt. `XENNET.SYS` maps Xen's shared info page and sets
+`HVM_PARAM_CALLBACK_IRQ` to its vector: the upcall clears vCPU 0's pending flag, takes the pending selector, and runs
+the handler of each pending, unmasked port it bound, clearing its bit first; its event channel schedules the NAPI
+poll, which looks at the rings once more after completing, for a response that came before their event indexes
+moved. `VIRTIO.SYS`'s virtio-mmio devices use the GSI of their `_CRS` (47 on `microvm`). Polling is left only where
+no interrupt can be had, and the log and the announcement say so: a virtio-mmio device whose GSI cannot be routed,
+an ISA card given no IRQ, and PCI cards without MSI or MSI-X, as INTx is not routed yet.

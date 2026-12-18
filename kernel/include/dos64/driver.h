@@ -38,7 +38,7 @@ extern "C"
 /// 3: PCI, DMA, interrupts, deferred work and network interfaces (D128). 4: promiscuous network cards (D132).
 /// 5: reading files, such as a card's firmware, ISA interrupts, and lines on the console (D134, D135).
 /// 6: USB devices (D138).
-#define DOS64_DRIVER_ABI 7
+#define DOS64_DRIVER_ABI 8
 
     /** What DriverEntry is told. */
     typedef struct
@@ -212,14 +212,34 @@ extern "C"
         uint64_t memory[4];  ///< The memory ranges' first addresses.
         uint64_t memory_length[4];
         uint8_t  interrupt_count;
-        uint32_t interrupts[4];  ///< Global system interrupts.
+        uint32_t interrupts[4];       ///< Global system interrupts.
+        uint8_t  interrupt_flags[4];  ///< DOS64_ACPI_EDGE and DOS64_ACPI_ACTIVE_LOW.
     } dos64_acpi_device;
+
+#define DOS64_ACPI_EDGE       0x01  ///< Edge triggered; else level.
+#define DOS64_ACPI_ACTIVE_LOW 0x02
 
     /**
      * Describes the @p index th present device whose _HID or _CID is @p id, such as "LNRO0005", in namespace order
      * (ABI 7): false when there are no more.
      */
     DOS64_KERNEL_API bool dos64k_acpi_device(const char *id, uint32_t index, dos64_acpi_device *device);
+
+    /**
+     * Calls @p handler, in the interrupt, on a vector of the driver's own, for a device it tells the vector itself,
+     * such as Xen's event channel upcall (ABI 8): the vector, or a negated DOS64_E_* code.
+     */
+    DOS64_KERNEL_API int  dos64k_vector_interrupt(dos64_callback handler, void *context);
+    DOS64_KERNEL_API void dos64k_vector_interrupt_free(int vector);
+
+    /**
+     * Calls @p handler, in the interrupt, on global system interrupt @p gsi, routed through the I/O APIC as level or
+     * edge triggered and active low or high, as a device's _CRS says (ABI 8). 0, or a negated DOS64_E_* code:
+     * DOS64_E_ACCESS_DENIED when the GSI is the kernel's or another driver's.
+     */
+    DOS64_KERNEL_API int  dos64k_gsi_interrupt(uint32_t gsi, bool level, bool active_low, dos64_callback handler,
+                                               void *context);
+    DOS64_KERNEL_API void dos64k_gsi_interrupt_free(uint32_t gsi);
 
     /**
      * Zeroed, physically contiguous memory for a device to read and write, from a page boundary and below 4 GiB, with
