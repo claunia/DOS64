@@ -3130,3 +3130,18 @@ opening it then would stop a game in the middle of running for as long as the so
 about 14 s, as DOS64 reads files at about 2.5 MB/s in QEMU, which the backlog's task on reading speed is to fix. Tested
 in QEMU with an HDA card: a program's MIDI notes, A4 on a piano and A5 on a flute, played at 440 and 880 Hz; and with
 `mididevice = mt32` and no ROMs, the VDM listed where it looked and ran the program without MIDI.
+
+### D173: MIXER's VDM tab sets the emulated sound cards in VDM.INI
+
+2026-12-18. The sound cards the VDM emulates are DOSBox Staging's settings in VDM.INI, which the VDM reads when it
+starts. MIXER's fourth tab, VDM, shows and changes the ones a user is likely to want: the Sound Blaster's type, address,
+IRQ, DMA and high DMA, the FM synthesis (OPL) mode, the Gravis Ultrasound with its address, IRQ and DMA, the PC speaker,
+the MIDI device (FluidSynth, the MT-32 or none), FluidSynth's sound font, from those in `\DOS64\VDM\soundfonts`, and the
+MT-32's model. Each offers only the values DOSBox takes; where VDM.INI says nothing, DOSBox's default is shown, and a
+value VDM.INI has that is not one of the choices is shown as it is and kept until the user picks another. Up and Down
+choose a setting, Left and Right, Space, Enter or a click its value. F2 writes the settings changed, and only those,
+into VDM.INI, which is beside MIXER.EXE in VDM: each as `key = value` in its line's place, or after its section's last
+line, or in a new section at the end, with comments and the other lines kept, by lib/shell's `shell_ini_set`, which
+SERVER's INI writer became when MIXER became its second user. The DOS programs started afterwards take them, unless
+their own settings say otherwise. Tested in QEMU: the Sound Blaster Pro 2 on IRQ 5 and the MT-32 chosen in the tab were
+what the VDM started with, and unit tests cover reading and writing VDM.INI.

@@ -27,6 +27,7 @@ set(lib "${CMAKE_CURRENT_SOURCE_DIR}/../../lib")
 add_executable(mixer
     main.c
     settings.c
+    vdm.c
     "${lib}/base/src/string.c"
     "${lib}/nls/src/codepages.c"
     "${lib}/nls/src/console.c"

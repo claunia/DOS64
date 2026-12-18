@@ -22,11 +22,13 @@
  *
  *     MIXER [/LOAD] [/B]
  *
- * Without /LOAD, a full screen with three tabs: Mixer, a slider for the system volume and one for each of a card's
+ * Without /LOAD, a full screen with four tabs: Mixer, a slider for the system volume and one for each of a card's
  * volume controls; Devices, the device that plays and the one that records, which streams and beeps use unless they
- * name another; and Test, a tone played on an output, left then right, and three seconds recorded from an input, with
- * its levels, then played back. Changes apply at once; F2 keeps them in MIXER.INI, beside MIXER.EXE, which /LOAD sets
- * again, as AUTOEXEC.BAT does at start-up. /B uses the monochrome colours.
+ * name another; Test, a tone played on an output, left then right, and three seconds recorded from an input, with its
+ * levels, then played back; and VDM, the sound cards the VDM emulates for DOS programs, in VDM.INI (D173). The
+ * volumes and devices apply at once; F2 keeps them in MIXER.INI, beside MIXER.EXE, which /LOAD sets again, as
+ * AUTOEXEC.BAT does at start-up, and writes the VDM's settings, which the next DOS program takes. /B uses the
+ * monochrome colours.
  */
 
 #include <ctype.h>
@@ -64,10 +66,13 @@ enum
     TAB_MIXER,
     TAB_DEVICES,
     TAB_TEST,
+    TAB_VDM,
     TABS
 };
 
-static const char *const tab_labels[TABS] = {"&Mixer", "&Devices", "&Test"};
+static const char *const tab_labels[TABS] = {"&Mixer", "&Devices", "&Test", "&VDM"};
+
+#define SOUNDFONTS VDM_CHOICES  ///< Sound fonts the VDM tab offers at most.
 
 static struct
 {
@@ -79,6 +84,11 @@ static struct
     mixer_settings settings;  ///< MIXER.INI as read, so that cards not there now stay in it.
     char           ini_path[260];
     bool           changed;
+    vdm_value      vdm[VDM_SETTINGS];  ///< VDM.INI's settings, as read and as chosen since.
+    char           vdm_path[260];
+    bool           vdm_changed;
+    int            vdm_row;
+    char           soundfonts[SOUNDFONTS][64];
 
     tui_screen screen;
     int        tab;
@@ -179,6 +189,92 @@ static void ini_location(const char *program)
     char        drive   = comspec && isalpha((unsigned char)comspec[0]) && comspec[1] == ':' ? comspec[0] : 'C';
 
     snprintf(m.ini_path, sizeof(m.ini_path), "%c:\\DOS64\\MIXER.INI", drive);
+}
+
+/** VDM.INI's path: in the VDM directory beside MIXER.EXE, as both are in \DOS64. */
+static void vdm_location(void)
+{
+    const char *slash = strrchr(m.ini_path, '\\');
+
+    snprintf(m.vdm_path, sizeof(m.vdm_path), "%.*s\\VDM\\VDM.INI", slash ? (int)(slash - m.ini_path) : 0, m.ini_path);
+}
+
+/** Reads a whole file of at most @p size bytes into @p text: its length, or -1 when it cannot be read. */
+static long read_file(const char *path, char *text, size_t size)
+{
+    FILE *file = fopen(path, "rb");
+
+    if(!file) return -1;
+
+    size_t length = fread(text, 1, size, file);
+
+    fclose(file);
+    return (long)length;
+}
+
+/** The sound fonts in the VDM's soundfonts directory, as the choices of the sound font setting. */
+static void find_soundfonts(void)
+{
+    vdm_setting *s     = &vdm_settings[VDM_SOUNDFONT];
+    const char  *slash = strrchr(m.vdm_path, '\\');
+    unsigned     count = 0;
+
+    for(int pass = 0; pass < 2; pass++)
+    {
+        char            pattern[300];
+        dos64_find_data data;
+
+        snprintf(pattern, sizeof(pattern), "%.*s\\soundfonts\\*.%s", slash ? (int)(slash - m.vdm_path) : 0, m.vdm_path,
+                 pass ? "sf3" : "sf2");
+
+        int64_t search = dos64_find_first(pattern, 0, &data);
+
+        for(bool more = search >= 0; more && count < SOUNDFONTS; more = dos64_find_next(search, &data) >= 0)
+        {
+            snprintf(m.soundfonts[count], sizeof(m.soundfonts[count]), "%s", data.name);
+            vdm_soundfonts[count].value = vdm_soundfonts[count].label = m.soundfonts[count];
+            count++;
+        }
+
+        if(search >= 0) dos64_find_close(search);
+    }
+
+    // Without any, the one VDM.INI names by default stays the choice.
+    if(count) s->count = count;
+}
+
+/** Reads VDM.INI's settings into m.vdm. */
+static void read_vdm(void)
+{
+    static char text[32768];
+    long        length = read_file(m.vdm_path, text, sizeof(text));
+
+    vdm_settings_read(text, length < 0 ? 0 : (size_t)length, m.vdm);
+    m.vdm_changed = false;
+}
+
+/** Writes the VDM's settings changed into VDM.INI: false when it cannot be written. */
+static bool save_vdm(void)
+{
+    static char text[32768], out[40000];
+    long        length = read_file(m.vdm_path, text, sizeof(text));
+    size_t      n      = vdm_settings_write(text, length < 0 ? 0 : (size_t)length, m.vdm, out, sizeof(out));
+    FILE       *file   = n ? fopen(m.vdm_path, "wb") : NULL;
+
+    if(!file) return false;
+
+    bool ok = fwrite(out, 1, n, file) == n;
+
+    ok = fclose(file) == 0 && ok;
+
+    if(ok)
+    {
+        m.vdm_changed = false;
+
+        for(unsigned i = 0; i < VDM_SETTINGS; i++) m.vdm[i].changed = false;
+    }
+
+    return ok;
 }
 
 /** Reads MIXER.INI into m.settings: false when there is none. */
@@ -894,6 +990,96 @@ static void test_input(int d)
     free(samples);
 }
 
+/// The VDM tab.
+
+#define VDM_VALUE_COLUMN 24
+
+static void draw_vdm(void)
+{
+    const tui_theme *t = theme();
+    tui_rect         p = panel();
+    char             text[96];
+
+    for(unsigned i = 0; i < VDM_SETTINGS; i++)
+    {
+        const vdm_setting *s       = &vdm_settings[i];
+        const vdm_value   *v       = &m.vdm[i];
+        bool               focused = (int)i == m.vdm_row;
+        int                row     = p.row + 1 + (int)i;
+
+        snprintf(text, sizeof(text), "%s", v->chosen >= 0 ? s->choices[v->chosen].label : v->other);
+        tui_text(&m.screen, row, p.column + 2, VDM_VALUE_COLUMN - 2, s->label, t->dialog, true);
+        tui_text(&m.screen, row, p.column + VDM_VALUE_COLUMN, 2, focused ? "< " : "  ", t->dialog, true);
+        tui_text(&m.screen, row, p.column + VDM_VALUE_COLUMN + 2, 34, text, focused ? t->list_selected : t->dialog,
+                 true);
+        tui_text(&m.screen, row, p.column + VDM_VALUE_COLUMN + 36, 2, focused ? " >" : "  ", t->dialog, true);
+    }
+
+    tui_text(&m.screen, p.row + p.rows - 3, p.column + 2, p.columns - 4,
+             "DOS programs started after F2 saves take these. A program's own settings,", t->dialog, true);
+    tui_text(&m.screen, p.row + p.rows - 2, p.column + 2, p.columns - 4,
+             "NAME.VDM beside it or PROGRAMS\\NAME.INI in \\DOS64\\VDM, override them.", t->dialog, true);
+}
+
+/** Moves the focused setting to its next or previous choice. */
+static void vdm_change(int way)
+{
+    const vdm_setting *s = &vdm_settings[m.vdm_row];
+    vdm_value         *v = &m.vdm[m.vdm_row];
+
+    // Another value goes to the first choice, or the last.
+    if(v->chosen < 0)
+        v->chosen = way > 0 ? 0 : (int)s->count - 1;
+    else
+        v->chosen = (v->chosen + way + (int)s->count) % (int)s->count;
+
+    v->changed    = true;
+    m.vdm_changed = true;
+}
+
+static void vdm_key(uint16_t key)
+{
+    switch(key)
+    {
+        case TUI_KEY_UP:
+        case TUI_KEY_BACKTAB:
+            m.vdm_row = (m.vdm_row + VDM_SETTINGS - 1) % VDM_SETTINGS;
+            return;
+        case TUI_KEY_DOWN:
+        case '\t':
+            m.vdm_row = (m.vdm_row + 1) % VDM_SETTINGS;
+            return;
+        case TUI_KEY_HOME:
+            m.vdm_row = 0;
+            return;
+        case TUI_KEY_END:
+            m.vdm_row = VDM_SETTINGS - 1;
+            return;
+        case TUI_KEY_LEFT:
+            vdm_change(-1);
+            return;
+        case TUI_KEY_RIGHT:
+        case ' ':
+        case '\r':
+            vdm_change(1);
+            return;
+    }
+}
+
+/** A click on a setting chooses it; on its value, the next choice too, or the previous one on the left arrow. */
+static void vdm_mouse(const tui_event *e)
+{
+    tui_rect p   = panel();
+    int      row = e->row - p.row - 1;
+
+    if(!e->pressed || row < 0 || row >= VDM_SETTINGS) return;
+
+    m.vdm_row = row;
+
+    if(e->column >= p.column + VDM_VALUE_COLUMN && e->column < p.column + VDM_VALUE_COLUMN + 38)
+        vdm_change(e->column < p.column + VDM_VALUE_COLUMN + 2 ? -1 : 1);
+}
+
 /// The screen.
 
 static void draw(void)
@@ -911,13 +1097,16 @@ static void draw(void)
         draw_mixer();
     else if(m.tab == TAB_DEVICES)
         draw_devices();
-    else
+    else if(m.tab == TAB_TEST)
         draw_test();
+    else
+        draw_vdm();
 
     m.screen.backend.cursor(m.screen.backend.context, 0, 0, false);
     tui_status(&m.screen, m.tab == TAB_MIXER     ? "&F1=Help  F2=Save  Esc=Exit  Arrows=Volume  Space=Link  M=Mute"
                           : m.tab == TAB_DEVICES ? "&F1=Help  F2=Save  Esc=Exit  Tab=Other list  Enter=Choose"
-                                                 : "&F1=Help  F2=Save  Esc=Exit  Tab=Other list  Enter=Test");
+                          : m.tab == TAB_TEST    ? "&F1=Help  F2=Save  Esc=Exit  Tab=Other list  Enter=Test"
+                                                 : "&F1=Help  F2=Save  Esc=Exit  Up, Down=Setting  Left, Right=Choice");
     tui_flush(&m.screen);
 }
 
@@ -942,28 +1131,43 @@ static void help(void)
                 "\n"
                 "Devices: Enter or Space makes the device the one programs\n"
                 "and beeps play or record on. Test: Enter tests it.\n"
+                "VDM: Up and Down choose a setting of the sound cards the\n"
+                "VDM emulates, Left and Right its value.\n"
                 "\n"
-                "Changes apply at once. F2 saves them in MIXER.INI, which\n"
-                "MIXER /LOAD sets again, as AUTOEXEC.BAT can at start-up.",
+                "Volumes and devices apply at once. F2 saves them in\n"
+                "MIXER.INI, which MIXER /LOAD sets again, as AUTOEXEC.BAT\n"
+                "can at start-up, and the VDM's settings in VDM.INI.",
                 "OK", false);
 }
 
 /** Asks whether to save before leaving: false to stay. */
-static bool may_leave(void)
+/** Saves MIXER.INI and, when its settings changed, VDM.INI, saying which cannot be written: false then. */
+static bool save_all(void)
 {
-    if(!m.changed) return true;
-
-    int answer = tui_message(&m.screen, "MIXER", "Save the settings in MIXER.INI?", "&Yes|&No|Cancel", false);
-
-    if(answer == 2) return false;
-
-    if(answer == 0 && !save())
+    if(!save())
     {
         tui_message(&m.screen, "MIXER", "MIXER.INI cannot be written.", "OK", true);
         return false;
     }
 
+    if(m.vdm_changed && !save_vdm())
+    {
+        tui_message(&m.screen, "MIXER", "VDM.INI cannot be written.", "OK", true);
+        return false;
+    }
+
     return true;
+}
+
+static bool may_leave(void)
+{
+    if(!m.changed && !m.vdm_changed) return true;
+
+    int answer = tui_message(&m.screen, "MIXER", "Save the settings?", "&Yes|&No|Cancel", false);
+
+    if(answer == 2) return false;
+
+    return answer != 0 || save_all();
 }
 
 static int run(bool mono)
@@ -976,6 +1180,9 @@ static int run(bool mono)
 
     read_ini();
     read_devices();
+    vdm_location();
+    find_soundfonts();
+    read_vdm();
 
     for(int d = 0; d <= DEVICES; d++)
         for(int c = 0; c < MIXER_CONTROLS; c++) m.linked[d][c] = true;
@@ -997,6 +1204,8 @@ static int run(bool mono)
                 switch_tab(tab_at(e.column));
             else if(m.tab == TAB_MIXER)
                 mixer_mouse(&e);
+            else if(m.tab == TAB_VDM)
+                vdm_mouse(&e);
             else if(list_mouse(&e))
             {
                 if(m.tab == TAB_DEVICES)
@@ -1030,11 +1239,11 @@ static int run(bool mono)
         if(e.key == TUI_KEY_F1)
             help();
         else if(e.key == TUI_KEY_F1 + 1)
-        {
-            if(!save()) tui_message(&m.screen, "MIXER", "MIXER.INI cannot be written.", "OK", true);
-        }
+            save_all();
         else if(m.tab == TAB_MIXER)
             mixer_key(e.key);
+        else if(m.tab == TAB_VDM)
+            vdm_key(e.key);
         else
         {
             bool chosen;

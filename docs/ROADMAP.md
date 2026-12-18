@@ -704,8 +704,8 @@ sample that links into a working program.
 - [x] Audio control program, `MIXER`, a text-mode program with tabs and sliders: a mixer with each card's volumes and
       the system volume, the output and input device, a test that plays a tone on each output and records from each
       input, and `MIXER.INI`, which `MIXER /LOAD` sets at start-up (D170)
-- [ ] `MIXER`: a tab with the settings of the VDM's emulated sound cards (Sound Blaster, OPL, GUS, MIDI), once the
-      VDM plays through DOS64
+- [x] `MIXER`: a tab with the settings of the VDM's emulated sound cards (Sound Blaster, OPL, GUS, MIDI), once the
+      VDM plays through DOS64 (D173)
 - [x] VDM: MIDI through FluidSynth with the GeneralUser GS SoundFont, whose licence lets DOS64 distribute it, and
       Roland MT-32 emulation (mt32emu), with the user's ROMs in `\DOS64\VDM\mt32-roms`, as README.md says (D172)
 - [ ] VDM: CD audio tracks in Opus (Opus, opusfile) (D085)

@@ -68,6 +68,12 @@ What the audio drivers play is kept by QEMU's wav backend, and measured on the h
     too, with the pistol's shot (Ctrl) on the Sound Blaster. wavcheck.py finds sound in nearly every window, the shots
     louder than the music. Without HDA.SYS, the VDM runs as before, without sound.
 
+13. MIXER's VDM tab: `MIXER`, Alt+V, shows VDM.INI's settings, DOSBox's defaults where it says nothing (Sound Blaster
+    16 at 220h, IRQ 7, DMA 1 and 5; FluidSynth with GeneralUser-GS.sf2). Right on Sound Blaster gives Sound Blaster
+    Pro 2; Down twice and Left give IRQ 5; Down nine times and Right make MIDI the Roland MT-32. F2, then Esc. VDM.INI
+    says `mididevice = mt32` where it said fluidsynth, and ends with `[sblaster]`, `sbtype = sbpro2` and `irq = 5`;
+    `C:\DEMOS\WOLF3D\WOLF3D` logs `SBPRO2: Running on port 220h, IRQ 5, and DMA 1` and looks for the MT-32's ROMs.
+
 ## Expected result
 
 The tones' frequencies and levels in the recording are those asked for, whatever the stream's rate, bits and

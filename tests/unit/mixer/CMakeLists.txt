@@ -17,9 +17,11 @@
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
 #
-# Tests of MIXER.EXE's settings, built from its own source.
+# Tests of MIXER.EXE's settings and of the VDM's in VDM.INI, built from its own sources.
 
 set(mixer "${PROJECT_SOURCE_DIR}/apps/mixer")
 
-dos64_add_unit_test(mixer_tests SOURCES settings_tests.cpp "${mixer}/settings.c" LIBRARIES dos64_shell)
+dos64_add_unit_test(mixer_tests
+    SOURCES settings_tests.cpp vdm_tests.cpp "${mixer}/settings.c" "${mixer}/vdm.c"
+    LIBRARIES dos64_shell)
 target_include_directories(mixer_tests PRIVATE "${mixer}")

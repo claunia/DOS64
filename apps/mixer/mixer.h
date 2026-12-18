@@ -72,6 +72,55 @@ extern "C"
     void mixer_settings_match(const mixer_settings *settings, const char *const *names, unsigned count,
                               int *card_of_device);
 
+    /// The VDM's emulated sound cards, as VDM.INI sets them (D173).
+
+#define VDM_CHOICES 16  ///< A setting's choices at most.
+
+    /** A choice of a setting: what VDM.INI says, and what MIXER shows. */
+    typedef struct
+    {
+        const char *value;
+        const char *label;
+    } vdm_choice;
+
+    /** A setting of VDM.INI that MIXER's VDM tab changes. */
+    typedef struct
+    {
+        const char       *label;
+        const char       *section;
+        const char       *key;
+        const vdm_choice *choices;
+        unsigned          count;
+        unsigned          fallback;  ///< The choice DOSBox takes when VDM.INI does not say.
+    } vdm_setting;
+
+    /** What VDM.INI says of a setting: one of its choices, or another value, kept as it is. */
+    typedef struct
+    {
+        int  chosen;  ///< The choice, or -1 for another value.
+        char other[64];
+        bool changed;
+    } vdm_value;
+
+#define VDM_SETTINGS  14
+#define VDM_SOUNDFONT 12  ///< The setting whose choices are the sound fonts there are.
+
+    /** The settings, in the order the tab shows them. */
+    extern vdm_setting vdm_settings[VDM_SETTINGS];
+
+    /** The sound font's choices, which MIXER fills with the sound fonts there are, setting its count. */
+    extern vdm_choice vdm_soundfonts[VDM_CHOICES];
+
+    /** Reads VDM.INI's @p text into @p values: each setting's choice, its fallback when the file does not say. */
+    void vdm_settings_read(const char *text, size_t length, vdm_value values[VDM_SETTINGS]);
+
+    /**
+     * Writes VDM.INI's @p text to @p out with the settings changed in @p values set, its comments and other lines kept:
+     * the new length, or 0 when @p size is too small.
+     */
+    size_t vdm_settings_write(const char *text, size_t length, const vdm_value values[VDM_SETTINGS], char *out,
+                              size_t size);
+
 #ifdef __cplusplus
 }
 #endif
