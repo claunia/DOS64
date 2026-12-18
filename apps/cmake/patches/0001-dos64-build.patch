@@ -1,0 +1,181 @@
+SPDX-License-Identifier: BSD-3-Clause
+
+This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
+Licensed under the 3-clause BSD license, as CMake is; see third_party/cmake/LICENSE.rst.
+
+CMake's build on DOS64 (D125): curl and nghttp2, its network features, are left out, and so is libarchive, which is
+not ported yet, with bzip2, zstd and liblzma, which only it uses; zlib is its core without the gzip file functions,
+expat takes its entropy from RANDOM$, libuv is DOS64's (D120), kwsys has no processes, threads need no library, and the
+tests, which DOS64's copy of the source leaves out, are skipped.
+
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -310,7 +310,9 @@
+   endif()
+ 
+   # configure some files for testing
+-  configure_file(Tests/.NoDartCoverage Tests/.NoDartCoverage)
++  if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/Tests") # DOS64's copy of the source has no tests.
++    configure_file(Tests/.NoDartCoverage Tests/.NoDartCoverage)
++  endif()
+   configure_file(CTestCustom.cmake.in CTestCustom.cmake @ONLY)
+ endmacro()
+ 
+@@ -508,7 +510,12 @@
+ endif()
+ 
+ if(NOT CMake_TEST_EXTERNAL_CMAKE)
+-  find_package(Threads)
++  if(DOS64)
++    # DOS64's threads are C11's, in its C library (D113): there is nothing more to link.
++    add_library(Threads::Threads INTERFACE IMPORTED)
++  else()
++    find_package(Threads)
++  endif()
+   # build the utilities
+   include(CMakeBuildUtilities)
+ 
+@@ -575,7 +582,9 @@
+   add_subdirectory(Utilities)
+ endif()
+ 
+-add_subdirectory(Tests)
++if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/Tests") # DOS64's copy of the source has no tests.
++  add_subdirectory(Tests)
++endif()
+ 
+ if(NOT CMake_TEST_EXTERNAL_CMAKE)
+   if(BUILD_TESTING)
+--- a/Source/CMakeLists.txt
++++ b/Source/CMakeLists.txt
+@@ -876,6 +876,11 @@
+ 
+   bindexplib.cxx
+   )
++# DOS64 builds CMake without curl and libarchive (D125).
++if(DOS64)
++  set_source_files_properties(cmCurl.cxx cmArchiveWrite.cxx PROPERTIES HEADER_FILE_ONLY ON)
++endif()
++
+ target_include_directories(
+   CMakeLib
+   PUBLIC
+--- a/Source/Modules/CMakeBuildUtilities.cmake
++++ b/Source/Modules/CMakeBuildUtilities.cmake
+@@ -138,7 +138,11 @@
+ 
+ #---------------------------------------------------------------------
+ # Build Curl library for CTest.
+-if(CMAKE_USE_SYSTEM_CURL)
++if(DOS64)
++  # DOS64 builds CMake without its network features: no curl, no nghttp2.
++  add_library(CURL::libcurl INTERFACE IMPORTED)
++  set_property(TARGET CURL::libcurl PROPERTY INTERFACE_COMPILE_DEFINITIONS CMake_NO_CURL)
++elseif(CMAKE_USE_SYSTEM_CURL)
+   find_package(CURL)
+   if(NOT CURL_FOUND)
+     message(FATAL_ERROR
+@@ -201,7 +205,7 @@
+ 
+ #---------------------------------------------------------------------
+ # Build or use system libbz2 for libarchive.
+-if(NOT CMAKE_USE_SYSTEM_LIBARCHIVE)
++if(NOT CMAKE_USE_SYSTEM_LIBARCHIVE AND NOT DOS64)
+   if(CMAKE_USE_SYSTEM_BZIP2)
+     find_package(BZip2)
+   else()
+@@ -220,7 +224,7 @@
+ 
+ #---------------------------------------------------------------------
+ # Build or use system zstd for libarchive.
+-if(NOT CMAKE_USE_SYSTEM_LIBARCHIVE)
++if(NOT CMAKE_USE_SYSTEM_LIBARCHIVE AND NOT DOS64)
+   if(NOT CMAKE_USE_SYSTEM_ZSTD)
+     set(ZSTD_INCLUDE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/Utilities/cmzstd")
+     set(ZSTD_LIBRARY cmzstd)
+@@ -231,7 +235,7 @@
+ 
+ #---------------------------------------------------------------------
+ # Build or use system liblzma for libarchive.
+-if(NOT CMAKE_USE_SYSTEM_LIBARCHIVE)
++if(NOT CMAKE_USE_SYSTEM_LIBARCHIVE AND NOT DOS64)
+   if(CMAKE_USE_SYSTEM_LIBLZMA)
+     find_package(LibLZMA)
+     if(NOT LibLZMA_FOUND)
+@@ -252,7 +256,12 @@
+ 
+ #---------------------------------------------------------------------
+ # Build or use system libarchive for CMake and CTest.
+-if(CMAKE_USE_SYSTEM_LIBARCHIVE)
++if(DOS64)
++  # libarchive is not ported to DOS64 yet: CMake goes without tar and archives, and bzip2, zstd and liblzma, which
++  # only libarchive uses, are not built.
++  add_library(LibArchive::LibArchive INTERFACE IMPORTED)
++  set_property(TARGET LibArchive::LibArchive PROPERTY INTERFACE_COMPILE_DEFINITIONS CMake_NO_LIBARCHIVE)
++elseif(CMAKE_USE_SYSTEM_LIBARCHIVE)
+   find_package(LibArchive 3.3.3)
+   if(NOT LibArchive_FOUND)
+     message(FATAL_ERROR "CMAKE_USE_SYSTEM_LIBARCHIVE is ON but LibArchive is not found!")
+@@ -301,7 +310,7 @@
+   set(ENABLE_WIN32_XMLLITE OFF)
+   set(ENABLE_XATTR OFF)
+   set(ENABLE_ACL OFF)
+-  if(WIN32)
++  if(WIN32 OR DOS64)
+     set(ENABLE_ICONV OFF)
+   else()
+     set(ENABLE_ICONV ON)
+--- a/Utilities/cmexpat/CMakeLists.txt
++++ b/Utilities/cmexpat/CMakeLists.txt
+@@ -63,6 +63,8 @@
+     lib/random_rand_s.c
+     lib/random_rand_s.h
+   )
++elseif(DOS64)
++  # DOS64's entropy comes from its RANDOM$ device, in xmlparse.c (D125).
+ else()
+   target_sources(cmexpat PRIVATE
+     lib/random_dev_urandom.c
+--- a/Utilities/cmlibuv/CMakeLists.txt
++++ b/Utilities/cmlibuv/CMakeLists.txt
+@@ -1,5 +1,13 @@
+ project(libuv C)
+ 
++# DOS64's port of libuv (D120).
++if(DOS64)
++  set(LIBUV_DOS64_SOURCE "${CMAKE_CURRENT_SOURCE_DIR}")
++  set(LIBUV_DOS64_TARGET cmlibuv)
++  include("${CMake_DOS64_PORT}/libuv/libuv.cmake")
++  return()
++endif()
++
+ # Disable warnings to avoid changing 3rd party code.
+ if(CMAKE_C_COMPILER_ID MATCHES
+     "^(GNU|LCC|Clang|AppleClang|IBMClang|XLClang|XL|VisualAge|SunPro|HP|Intel|IntelLLVM|NVHPC)$")
+--- a/Utilities/cmzlib/CMakeLists.txt
++++ b/Utilities/cmzlib/CMakeLists.txt
+@@ -25,4 +25,10 @@
+   zutil.c
+   )
+ 
++# DOS64 (D125): its gzip file functions are POSIX's open() and read(); zlib's core needs ISO C only.
++if(DOS64)
++  set_property(TARGET cmzlib PROPERTY SOURCES adler32.c compress.c crc32.c deflate.c inffast.c inflate.c inftrees.c
++               trees.c uncompr.c zutil.c)
++endif()
++
+ install(FILES Copyright.txt DESTINATION ${CMake_INSTALL_DOC_DIR}/cmzlib)
+--- a/Source/kwsys/CMakeLists.txt
++++ b/Source/kwsys/CMakeLists.txt
+@@ -195,6 +195,11 @@
+   set(KWSYS_USE_Encoding 1)
+ endif()
+ 
++# DOS64 has no kwsys processes (D125): programs run through libuv there.
++if(DOS64)
++  set(KWSYS_USE_Process 0)
++endif()
++
+ # Specify default 8 bit encoding for Windows
+ if(NOT KWSYS_ENCODING_DEFAULT_CODEPAGE)
+   set(KWSYS_ENCODING_DEFAULT_CODEPAGE CP_ACP)

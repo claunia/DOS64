@@ -1,0 +1,973 @@
+SPDX-License-Identifier: BSD-3-Clause
+
+This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
+Licensed under the 3-clause BSD license, as CMake is; see third_party/cmake/LICENSE.rst.
+
+kwsys on DOS64's API (D111, D125): files, directories, times, permissions and the environment through DOS64's calls,
+DOS paths (drive letters, backslashes, names without regard to case, PATH separated by semicolons, .EXE programs), no
+dynamic loading or processes, and the system information DOS64 gives.
+
+--- a/Source/kwsys/Directory.cxx
++++ b/Source/kwsys/Directory.cxx
+@@ -258,6 +258,84 @@
+ 
+ } // namespace KWSYS_NAMESPACE
+ 
++#elif defined(__DOS64__)
++
++// DOS64's directories are read with its FIND calls.
++
++#  include <cerrno>
++#  include <cstring>
++
++#  include <dos64/dos64.h>
++
++namespace KWSYS_NAMESPACE {
++
++/* Every entry but the volume label. */
++static unsigned const kwsysDirectoryEntries = DOS64_ATTR_READ_ONLY |
++  DOS64_ATTR_HIDDEN | DOS64_ATTR_SYSTEM | DOS64_ATTR_DIRECTORY |
++  DOS64_ATTR_ARCHIVE;
++
++/* Calls @p each with the name of every entry of the directory @p name;
++   returns 0, or a DOS64 error. */
++template <typename Each>
++static int64_t kwsysDirectoryFind(std::string const& name, Each each)
++{
++  std::string pattern = name;
++  if (!pattern.empty() && pattern.back() != '/' && pattern.back() != '\\' &&
++      pattern.back() != ':') {
++    pattern += '/';
++  }
++  pattern += "*.*";
++
++  dos64_find_data found;
++  int64_t search =
++    dos64_find_first(pattern.c_str(), kwsysDirectoryEntries, &found);
++  if (search < 0) {
++    // An empty directory, such as a root without files, has no entries.
++    return dos64_get_attributes(name.c_str()) >= 0 ? 0 : search;
++  }
++  do {
++    each(found.name);
++  } while (dos64_find_next(search, &found) >= 0);
++  dos64_find_close(search);
++  return 0;
++}
++
++Status Directory::Load(std::string const& name, std::string* errorMessage)
++{
++  this->Clear();
++
++  int64_t result = kwsysDirectoryFind(name, [this](char const* entry) {
++    this->Internal->Files.emplace_back(entry);
++  });
++  if (result < 0) {
++    Status status = Status::POSIX(dos64_to_errno(result));
++    if (errorMessage) {
++      *errorMessage = status.GetString();
++    }
++    return status;
++  }
++
++  this->Internal->Path = name;
++  return Status::Success();
++}
++
++unsigned long Directory::GetNumberOfFilesInDirectory(std::string const& name,
++                                                     std::string* errorMessage)
++{
++  unsigned long count = 0;
++  int64_t result =
++    kwsysDirectoryFind(name, [&count](char const*) { count++; });
++  if (result < 0) {
++    if (errorMessage) {
++      *errorMessage = std::string(strerror(dos64_to_errno(result)));
++    }
++    return 0;
++  }
++  return count;
++}
++
++} // namespace KWSYS_NAMESPACE
++
+ #else
+ 
+ // Now the POSIX style directory access
+--- a/Source/kwsys/DynamicLoader.cxx
++++ b/Source/kwsys/DynamicLoader.cxx
+@@ -52,8 +52,9 @@
+ }
+ }
+ 
+-#if !KWSYS_SUPPORTS_SHARED_LIBS
+-// Implementation for environments without dynamic libs
++#if !KWSYS_SUPPORTS_SHARED_LIBS || defined(__DOS64__)
++// Implementation for environments without dynamic libs; DOS64 programs do
++// not load DLLs at run time.
+ #  include <string.h> // for strerror()
+ 
+ namespace KWSYS_NAMESPACE {
+--- a/Source/kwsys/SystemInformation.cxx
++++ b/Source/kwsys/SystemInformation.cxx
+@@ -31,7 +31,9 @@
+ 
+ #include KWSYS_HEADER(String.h)
+ #include KWSYS_HEADER(SystemInformation.hxx)
+-#include KWSYS_HEADER(Process.h)
++#ifndef __DOS64__ /* DOS64 has no kwsys processes. */
++#  include KWSYS_HEADER(Process.h)
++#endif
+ 
+ // Work-around CMake dependency scanning limitation.  This must
+ // duplicate the above list of headers.
+@@ -50,7 +52,7 @@
+ #include <map>
+ #include <set>
+ 
+-#if !defined(_WIN32)
++#if !defined(_WIN32) && !defined(__DOS64__)
+ #  include <sys/resource.h>
+ #endif
+ #include <sstream>
+@@ -71,6 +73,11 @@
+ #  endif
+ #  include <powerbase.h>
+ #  include <winternl.h> // NTSTATUS
++#elif defined(__DOS64__)
++#  include <cerrno>
++#  include <csignal>
++
++#  include <dos64/dos64.h>
+ #else
+ #  include <cerrno> // extern int errno;
+ #  include <csignal>
+@@ -193,7 +200,9 @@
+ #include <cstdlib>
+ #include <cstring>
+ 
+-#include <memory.h>
++#if !defined(__DOS64__)
++#  include <memory.h>
++#endif
+ 
+ #if defined(_MSC_VER) && (_MSC_VER >= 1300) && !defined(_WIN64) &&            \
+   !defined(__clang__)
+@@ -954,6 +963,11 @@
+   static_cast<void>(processHandle);
+   return false;
+ #  endif
++#elif defined(__DOS64__)
++  // DOS64 keeps no resource usage of its programs.
++  static_cast<void>(usage);
++  static_cast<void>(processHandle);
++  return false;
+ #else // !defined(_WIN32)
+   static_cast<void>(processHandle);
+   struct rusage rusage;
+@@ -1150,7 +1164,8 @@
+ #endif
+ 
+ // ****************************************************************************
+-#if !defined(_WIN32) && !defined(__MINGW32__) && !defined(__CYGWIN__)
++#if !defined(_WIN32) && !defined(__MINGW32__) && !defined(__CYGWIN__) &&      \
++  !defined(__DOS64__)
+ void StacktraceSignalHandler(int sigNo, siginfo_t* sigInfo,
+                              void* /*sigContext*/)
+ {
+@@ -1737,6 +1752,8 @@
+       WSACleanup();
+     }
+     this->Hostname = name;
++#elif defined(__DOS64__)
++    // DOS64 has no host name before networking: "localhost" stays.
+ #else
+     struct utsname unameInfo;
+     int errorFlag = uname(&unameInfo);
+@@ -4348,7 +4365,8 @@
+ */
+ void SystemInformationImplementation::SetStackTraceOnError(int enable)
+ {
+-#if !defined(_WIN32) && !defined(__MINGW32__) && !defined(__CYGWIN__)
++#if !defined(_WIN32) && !defined(__MINGW32__) && !defined(__CYGWIN__) &&      \
++  !defined(__DOS64__)
+   static int saOrigValid = 0;
+   static struct sigaction saABRTOrig;
+   static struct sigaction saSEGVOrig;
+@@ -5100,6 +5118,11 @@
+   std::vector<char const*> args)
+ {
+   std::string out;
++#ifdef __DOS64__
++  // DOS64 has no kwsys processes, and no system tools to ask.
++  static_cast<void>(args);
++  return out;
++#else
+ 
+   // Run the application
+   kwsysProcess* gp = kwsysProcess_New();
+@@ -5154,6 +5177,7 @@
+     std::cerr << "Error " << args[0] << " returned :" << result << "\n";
+   }
+   return out;
++#endif
+ }
+ 
+ std::string SystemInformationImplementation::ParseValueFromKStat(
+@@ -5768,6 +5792,18 @@
+     this->OSIs64Bit = (strncmp(arch, "x86", 3) != 0);
+   }
+ 
++#elif defined(__DOS64__)
++
++  // DOS64's version, from its own call; there is no host name before
++  // networking.
++  int64_t version = dos64_version(nullptr);
++  this->OSName = "DOS64";
++  this->OSRelease = std::to_string(version >> 8) + "." +
++    std::to_string(version & 0xFF);
++  this->OSVersion = this->OSRelease;
++  this->OSPlatform = "x86_64";
++  this->OSIs64Bit = true;
++
+ #else
+ 
+   struct utsname unameInfo;
+--- a/Source/kwsys/SystemTools.cxx
++++ b/Source/kwsys/SystemTools.cxx
+@@ -75,7 +75,14 @@
+ #endif
+ 
+ // support for realpath call
+-#ifndef _WIN32
++#if defined(__DOS64__)
++/* DOS64 has no POSIX: files, directories and the environment are DOS64's. */
++#  include <climits>
++
++#  include <dos64/dos64.h>
++#  include <dos64/stdio.h>
++#  include <dos64/stdlib.h>
++#elif !defined(_WIN32)
+ #  include <climits>
+ #  include <pwd.h>
+ #  include <sys/ioctl.h>
+@@ -188,13 +195,13 @@
+ }
+ #endif
+ 
+-#if !KWSYS_CXX_HAS_ENVIRON_IN_STDLIB_H
++#if !KWSYS_CXX_HAS_ENVIRON_IN_STDLIB_H && !defined(__DOS64__)
+ extern char** environ;
+ #endif
+ 
+ // getpwnam doesn't exist on Windows and Cray Xt3/Catamount
+ // same for TIOCGWINSZ
+-#if defined(_WIN32) || defined(__LIBCATAMOUNT__) ||                           \
++#if defined(_WIN32) || defined(__LIBCATAMOUNT__) || defined(__DOS64__) ||    \
+   (defined(HAVE_GETPWNAM) && HAVE_GETPWNAM == 0)
+ #  undef HAVE_GETPWNAM
+ #  undef HAVE_TTY_INFO
+@@ -210,7 +217,7 @@
+ #define VTK_URL_BYTE_REGEX "%[0-9a-fA-F][0-9a-fA-F]"
+ #ifdef _MSC_VER
+ #  include <sys/utime.h>
+-#else
++#elif !defined(__DOS64__)
+ #  include <utime.h>
+ #endif
+ 
+@@ -368,6 +375,105 @@
+     resolved_path = path;
+   }
+ }
++#elif defined(__DOS64__)
++/* DOS64's calls, failing as POSIX's do: -1 with errno set. */
++typedef KWSYS_NAMESPACE::SystemTools::mode_t mode_t;
++
++static inline int Dos64Failed(int64_t result)
++{
++  if (result < 0) {
++    errno = dos64_to_errno(result);
++    return -1;
++  }
++  return 0;
++}
++static inline int Mkdir(std::string const& dir, mode_t const* mode)
++{
++  int ret = Dos64Failed(dos64_mkdir(dir.c_str()));
++  // DOS answers "access denied" for a name that is taken.
++  if (ret != 0 && dos64_get_attributes(dir.c_str()) >= 0) {
++    errno = EEXIST;
++  }
++  if (ret == 0 && mode) {
++    KWSYS_NAMESPACE::SystemTools::SetPermissions(dir, *mode);
++  }
++  return ret;
++}
++static inline int Rmdir(std::string const& dir)
++{
++  return Dos64Failed(dos64_rmdir(dir.c_str()));
++}
++static inline char const* Getcwd(char* buf, unsigned int len)
++{
++  return Dos64Failed(dos64_getcwd(0, buf, len)) == 0 ? buf : nullptr;
++}
++static inline int Chdir(std::string const& dir)
++{
++  // DOS64's CHDIR changes a drive's directory: the drive changes too.
++  int ret = Dos64Failed(dos64_chdir(dir.c_str()));
++  if (ret == 0 && dir.size() > 1 && dir[1] == ':') {
++    char letter = dir[0];
++    ret = Dos64Failed(dos64_set_drive(
++      (letter >= 'a' && letter <= 'z' ? letter - 'a' : letter - 'A')));
++  }
++  return ret;
++}
++static inline void Realpath(std::string const& path,
++                            std::string& resolved_path,
++                            std::string* errorMessage = nullptr)
++{
++  char resolved_name[KWSYS_SYSTEMTOOLS_MAXPATH];
++  int64_t result = dos64_truename(path.c_str(), resolved_name,
++                                  sizeof(resolved_name));
++  if (result >= 0 && dos64_get_attributes(resolved_name) < 0) {
++    result = dos64_get_attributes(resolved_name);
++  }
++  if (result >= 0) {
++    resolved_path = resolved_name;
++    KWSYS_NAMESPACE::SystemTools::ConvertToUnixSlashes(resolved_path);
++  } else if (errorMessage) {
++    *errorMessage = strerror(dos64_to_errno(result));
++    resolved_path = "";
++  } else {
++    resolved_path = path;
++  }
++}
++
++/* A DOS64 file time, which the C library takes as UTC, as time() counts. */
++static inline time_t Dos64Time(dos64_time const& t)
++{
++  if (t.year == 0) {
++    return 0;
++  }
++  struct tm tm = {};
++  tm.tm_year = t.year - 1900;
++  tm.tm_mon = t.month - 1;
++  tm.tm_mday = t.day;
++  tm.tm_hour = t.hour;
++  tm.tm_min = t.minute;
++  tm.tm_sec = t.second;
++  return mktime(&tm);
++}
++
++/* What SystemTools::Stat() gives, from DOS64's GET_INFO: POSIX's file kinds
++   and permissions, the read-only attribute taking away write permission. */
++static inline int Dos64Stat(std::string const& path,
++                            KWSYS_NAMESPACE::SystemTools::Stat_t* buf)
++{
++  dos64_file_info info;
++  if (Dos64Failed(dos64_get_info(path.c_str(), &info)) != 0) {
++    return -1;
++  }
++  bool directory = (info.attributes & DOS64_ATTR_DIRECTORY) != 0;
++  buf->st_mode = static_cast<unsigned short>(
++    (directory ? 0040000 | 0755 : 0100000 | 0644) &
++    ~((info.attributes & DOS64_ATTR_READ_ONLY) ? 0222 : 0));
++  buf->st_size = static_cast<long long>(info.size);
++  buf->st_atime = Dos64Time(info.accessed);
++  buf->st_mtime = Dos64Time(info.modified);
++  buf->st_ctime = Dos64Time(info.modified);
++  return 0;
++}
+ #else
+ #  include <sys/types.h>
+ 
+@@ -424,6 +530,10 @@
+   GetSystemTimeAsFileTime(&ft);
+   return (429.4967296 * ft.dwHighDateTime + 0.0000001 * ft.dwLowDateTime -
+           11644473600.0);
++#elif defined(__DOS64__)
++  struct timespec t;
++  timespec_get(&t, TIME_UTC);
++  return 1.0 * double(t.tv_sec) + 0.000000001 * double(t.tv_nsec);
+ #else
+   struct timeval t;
+   gettimeofday(&t, nullptr);
+@@ -534,7 +644,7 @@
+ void SystemTools::GetPath(std::vector<std::string>& path, char const* env)
+ {
+   size_t const old_size = path.size();
+-#if defined(_WIN32) && !defined(__CYGWIN__)
++#if (defined(_WIN32) && !defined(__CYGWIN__)) || defined(__DOS64__)
+   char const pathSep = ';';
+ #else
+   char const pathSep = ':';
+@@ -635,7 +745,14 @@
+   return SystemTools::HasEnv(key.c_str());
+ }
+ 
+-#if KWSYS_CXX_HAS_UNSETENV
++#if defined(__DOS64__)
++/* DOS64's C library sets and removes variables with dos64_setenv. */
++static int kwsysUnPutEnv(std::string const& env)
++{
++  return dos64_setenv(env.substr(0, env.find('=')).c_str(), nullptr);
++}
++
++#elif KWSYS_CXX_HAS_UNSETENV
+ /* unsetenv("A") removes A from the environment.
+    On older platforms it returns void instead of int.  */
+ static int kwsysUnPutEnv(std::string const& env)
+@@ -703,7 +820,23 @@
+ }
+ #endif
+ 
+-#if KWSYS_CXX_HAS_SETENV
++#if defined(__DOS64__)
++
++bool SystemTools::PutEnv(std::string const& env)
++{
++  size_t pos = env.find('=');
++  if (pos == std::string::npos) {
++    return kwsysUnPutEnv(env) == 0;
++  }
++  return dos64_setenv(env.substr(0, pos).c_str(), env.c_str() + pos + 1) == 0;
++}
++
++bool SystemTools::UnPutEnv(std::string const& env)
++{
++  return kwsysUnPutEnv(env) == 0;
++}
++
++#elif KWSYS_CXX_HAS_SETENV
+ 
+ /* setenv("A", "B", 1) will set A=B in the environment and makes its
+    own copies of the strings.  */
+@@ -809,7 +942,8 @@
+ 
+ char const* SystemTools::GetExecutableExtension()
+ {
+-#if defined(_WIN32) || defined(__CYGWIN__) || defined(__VMS)
++#if defined(_WIN32) || defined(__CYGWIN__) || defined(__VMS) ||            \
++  defined(__DOS64__)
+   return ".exe";
+ #else
+   return "";
+@@ -1199,6 +1333,25 @@
+ {
+   return !(*this == o);
+ }
++#elif defined(__DOS64__)
++SystemTools::Dos64FileId::Dos64FileId(std::string canonicalPath,
++                                      long long fileSize)
++  : m_canonicalPath(std::move(canonicalPath))
++  , m_fileSize(fileSize)
++{
++}
++
++bool SystemTools::Dos64FileId::operator==(Dos64FileId const& o) const
++{
++  return m_fileSize == o.m_fileSize &&
++    SystemTools::Strucmp(m_canonicalPath.c_str(),
++                         o.m_canonicalPath.c_str()) == 0;
++}
++
++bool SystemTools::Dos64FileId::operator!=(Dos64FileId const& o) const
++{
++  return !(*this == o);
++}
+ #else
+ SystemTools::UnixFileId::UnixFileId(dev_t volumeSerialNumber,
+                                     ino_t fileSerialNumber, off_t fileSize)
+@@ -1237,6 +1390,16 @@
+   } else {
+     return false;
+   }
++#elif defined(__DOS64__)
++  // DOS has no file numbers: the canonical path stands for one.
++  Stat_t fileStat;
++  char canonical[KWSYS_SYSTEMTOOLS_MAXPATH];
++  if (Dos64Stat(file, &fileStat) == 0 &&
++      dos64_truename(file.c_str(), canonical, sizeof(canonical)) >= 0) {
++    id = FileId(canonical, fileStat.st_size);
++    return true;
++  }
++  return false;
+ #else
+   struct stat fileStat;
+   if (stat(file.c_str(), &fileStat) == 0) {
+@@ -1277,6 +1440,10 @@
+   return (fiBuf1.dwVolumeSerialNumber == fiBuf2.dwVolumeSerialNumber &&
+           fiBuf1.nFileIndexHigh == fiBuf2.nFileIndexHigh &&
+           fiBuf1.nFileIndexLow == fiBuf2.nFileIndexLow);
++#elif defined(__DOS64__)
++  FileId id1, id2;
++  return SystemTools::GetFileId(file1, id1) &&
++    SystemTools::GetFileId(file2, id2) && id1 == id2;
+ #else
+   struct stat fileStat1, fileStat2;
+   if (stat(file1.c_str(), &fileStat1) == 0 &&
+@@ -1303,6 +1470,8 @@
+ #if defined(_WIN32)
+   return (GetFileAttributesW(Encoding::ToWindowsExtendedPath(path).c_str()) !=
+           INVALID_FILE_ATTRIBUTES);
++#elif defined(__DOS64__)
++  return dos64_get_attributes(path.c_str()) >= 0;
+ #else
+   struct stat st;
+   return lstat(path.c_str(), &st) == 0;
+@@ -1370,6 +1539,8 @@
+   }
+ 
+   return true;
++#elif defined(__DOS64__)
++  return dos64_get_attributes(filename.c_str()) >= 0;
+ #else
+ // SCO OpenServer 5.0.7/3.2's command has 711 permission.
+ #  if defined(_SCO_DS)
+@@ -1423,6 +1594,15 @@
+   }
+   return _waccess(Encoding::ToWindowsExtendedPath(filename).c_str(),
+                   permissions) == 0;
++#elif defined(__DOS64__)
++  // Every file can be read and run; one can be written unless it is
++  // read-only.
++  int64_t attributes = dos64_get_attributes(filename.c_str());
++  if (attributes < 0) {
++    return false;
++  }
++  return !(permissions & TEST_FILE_WRITE) ||
++    !(attributes & DOS64_ATTR_READ_ONLY);
+ #else
+   return access(filename.c_str(), permissions) == 0;
+ #endif
+@@ -1449,6 +1629,8 @@
+   // they are wildcards.
+   std::wstring const& wpath = Encoding::ToWide(path);
+   return _wstat64(wpath.c_str(), buf);
++#elif defined(__DOS64__)
++  return Dos64Stat(path, buf);
+ #else
+   return stat(path.c_str(), buf);
+ #endif
+@@ -1483,6 +1665,13 @@
+     return status;
+   }
+   CloseHandle(h);
++#elif defined(__DOS64__)
++  dos64_time now;
++  if (Dos64Failed(dos64_get_time(&now)) != 0 ||
++      Dos64Failed(dos64_set_times(filename.c_str(), nullptr, &now,
++                                  nullptr)) != 0) {
++    return Status::POSIX_errno();
++  }
+ #elif KWSYS_CXX_HAS_UTIMENSAT
+   // utimensat is only available on newer Unixes and macOS 10.13+
+   if (utimensat(AT_FDCWD, filename.c_str(), nullptr, 0) < 0) {
+@@ -1502,7 +1691,17 @@
+ {
+   // Default to same time.
+   *result = 0;
+-#if !defined(_WIN32) || defined(__CYGWIN__)
++#if defined(__DOS64__)
++  Stat_t s1, s2;
++  if (Dos64Stat(f1, &s1) != 0 || Dos64Stat(f2, &s2) != 0) {
++    return Status::POSIX_errno();
++  }
++  if (s1.st_mtime < s2.st_mtime) {
++    *result = -1;
++  } else if (s1.st_mtime > s2.st_mtime) {
++    *result = 1;
++  }
++#elif !defined(_WIN32) || defined(__CYGWIN__)
+   // POSIX version.  Use stat function to get file modification time.
+   struct stat s1;
+   if (stat(f1.c_str(), &s1) != 0) {
+@@ -2068,7 +2267,7 @@
+ 
+ std::string SystemTools::ConvertToOutputPath(std::string const& path)
+ {
+-#if defined(_WIN32) && !defined(__CYGWIN__)
++#if (defined(_WIN32) && !defined(__CYGWIN__)) || defined(__DOS64__)
+   return SystemTools::ConvertToWindowsOutputPath(path);
+ #else
+   return SystemTools::ConvertToUnixOutputPath(path);
+@@ -2229,6 +2428,17 @@
+ 
+ #else
+ 
++#  if defined(__DOS64__)
++  Stat_t statSource;
++  if (Dos64Stat(source, &statSource) != 0) {
++    return true;
++  }
++
++  Stat_t statDestination;
++  if (Dos64Stat(destination, &statDestination) != 0) {
++    return true;
++  }
++#  else
+   struct stat statSource;
+   if (stat(source.c_str(), &statSource) != 0) {
+     return true;
+@@ -2238,6 +2448,7 @@
+   if (stat(destination.c_str(), &statDestination) != 0) {
+     return true;
+   }
++#  endif
+ 
+   if (statSource.st_size != statDestination.st_size) {
+     return true;
+@@ -2688,8 +2899,13 @@
+       fs.nFileSizeLow;
+   }
+ #else
++#  if defined(__DOS64__)
++  Stat_t fs;
++  if (Dos64Stat(filename, &fs) == 0) {
++#  else
+   struct stat fs;
+   if (stat(filename.c_str(), &fs) == 0) {
++#  endif
+     length = static_cast<unsigned long long>(fs.st_size);
+   }
+ #endif
+@@ -2718,8 +2934,13 @@
+     mt = windows_filetime_to_posix_time(fs.ftLastWriteTime);
+   }
+ #else
++#  if defined(__DOS64__)
++  Stat_t fs;
++  if (Dos64Stat(filename, &fs) == 0) {
++#  else
+   struct stat fs;
+   if (stat(filename.c_str(), &fs) == 0) {
++#  endif
+     mt = static_cast<long int>(fs.st_mtime);
+   }
+ #endif
+@@ -2737,8 +2958,13 @@
+     ct = windows_filetime_to_posix_time(fs.ftCreationTime);
+   }
+ #else
++#  if defined(__DOS64__)
++  Stat_t fs;
++  if (Dos64Stat(filename, &fs) == 0) {
++#  else
+   struct stat fs;
+   if (stat(filename.c_str(), &fs) == 0) {
++#  endif
+     ct = fs.st_ctime >= 0 ? static_cast<long int>(fs.st_ctime) : 0;
+   }
+ #endif
+@@ -2789,6 +3015,18 @@
+   SystemTools::SetPermissions(source, mode);
+   SetLastError(err);
+   return Status::Windows(err);
++#elif defined(__DOS64__)
++  // A read-only file is removed as POSIX removes it, as on Windows.
++  int64_t attributes = dos64_get_attributes(source.c_str());
++  if (attributes >= 0 && (attributes & DOS64_ATTR_READ_ONLY)) {
++    dos64_set_attributes(source.c_str(),
++                         static_cast<unsigned>(attributes) &
++                           ~DOS64_ATTR_READ_ONLY);
++  }
++  if (Dos64Failed(dos64_delete(source.c_str())) != 0 && errno != ENOENT) {
++    return Status::POSIX_errno();
++  }
++  return Status::Success();
+ #else
+   if (unlink(source.c_str()) != 0 && errno != ENOENT) {
+     return Status::POSIX_errno();
+@@ -2805,6 +3043,8 @@
+   if (SystemTools::GetPermissions(source, mode)) {
+ #if defined(_WIN32) && !defined(__CYGWIN__)
+     mode |= S_IREAD | S_IWRITE;
++#elif defined(__DOS64__)
++    mode |= 0400 | 0200;
+ #else
+     mode |= S_IRUSR | S_IWUSR;
+ #endif
+@@ -2931,7 +3171,8 @@
+                                      std::vector<std::string> const& userPaths,
+                                      bool no_system_path)
+ {
+-#if defined(_WIN32) || defined(__CYGWIN__) || defined(__MINGW32__)
++#if defined(_WIN32) || defined(__CYGWIN__) || defined(__MINGW32__) ||       \
++  defined(__DOS64__)
+   std::vector<std::string> extensions;
+   // check to see if the name already has a .xxx at
+   // the end of it
+@@ -2976,7 +3217,8 @@
+     // Remove double quotes from the path on windows
+     SystemTools::ReplaceString(p, "\"", "");
+ #endif
+-#if defined(_WIN32) || defined(__CYGWIN__) || defined(__MINGW32__)
++#if defined(_WIN32) || defined(__CYGWIN__) || defined(__MINGW32__) ||       \
++  defined(__DOS64__)
+     // first try with extensions
+     for (std::string const& ext : extensions) {
+       std::string tryPath = p;
+@@ -3050,6 +3292,9 @@
+     GetFileAttributesW(Encoding::ToWindowsExtendedPath(name).c_str());
+   return (attr != INVALID_FILE_ATTRIBUTES) &&
+     (attr & FILE_ATTRIBUTE_DIRECTORY);
++#elif defined(__DOS64__)
++  int64_t attributes = dos64_get_attributes(name);
++  return attributes >= 0 && (attributes & DOS64_ATTR_DIRECTORY);
+ #else
+   struct stat fs;
+ 
+@@ -3121,6 +3366,10 @@
+ #if defined(_WIN32)
+   std::wstring path = Encoding::ToWindowsExtendedPath(name);
+   return FileIsSymlinkWithAttr(path, GetFileAttributesW(path.c_str()));
++#elif defined(__DOS64__)
++  // DOS has no links.
++  static_cast<void>(name);
++  return false;
+ #else
+   struct stat fs;
+   return (lstat(name.c_str(), &fs) == 0) && S_ISLNK(fs.st_mode);
+@@ -3139,6 +3388,10 @@
+   const DWORD type = GetFileType(hFile);
+   CloseHandle(hFile);
+   return type == FILE_TYPE_PIPE;
++#elif defined(__DOS64__)
++  // DOS has no FIFOs.
++  static_cast<void>(name);
++  return false;
+ #else
+   struct stat fs;
+   return (lstat(name.c_str(), &fs) == 0) && S_ISFIFO(fs.st_mode);
+@@ -3207,6 +3460,11 @@
+   } else if (origName.compare(0, 4, "\\??\\") == 0) {
+     origName.erase(0, 4);
+   }
++#elif defined(__DOS64__)
++  // DOS has no links.
++  static_cast<void>(newName);
++  static_cast<void>(origName);
++  return Status::POSIX(EINVAL);
+ #else
+   char buf[KWSYS_SYSTEMTOOLS_MAXPATH + 1];
+   int count = static_cast<int>(
+@@ -3391,7 +3649,7 @@
+   while (((sameCount <= (localSplit.size() - 1)) &&
+           (sameCount <= (remoteSplit.size() - 1))) &&
+ // for Windows and Apple do a case insensitive string compare
+-#if defined(_WIN32) || defined(__APPLE__)
++#if defined(_WIN32) || defined(__APPLE__) || defined(__DOS64__)
+          SystemTools::Strucmp(localSplit[sameCount].c_str(),
+                               remoteSplit[sameCount].c_str()) == 0
+ #else
+@@ -3601,7 +3859,10 @@
+ 
+ bool SystemTools::ComparePath(std::string const& c1, std::string const& c2)
+ {
+-#if defined(_WIN32) || defined(__APPLE__)
++#if defined(__DOS64__)
++  // DOS64's names compare without regard to case.
++  return SystemTools::Strucmp(c1.c_str(), c2.c_str()) == 0;
++#elif defined(_WIN32) || defined(__APPLE__)
+ #  ifdef _MSC_VER
+   return _stricmp(c1.c_str(), c2.c_str()) == 0;
+ #  elif defined(__APPLE__) || defined(__GNUC__)
+@@ -3714,7 +3975,8 @@
+  */
+ std::string SystemTools::GetFilenameName(std::string const& filename)
+ {
+-#if defined(_WIN32) || defined(KWSYS_SYSTEMTOOLS_SUPPORT_WINDOWS_SLASHES)
++#if defined(_WIN32) || defined(KWSYS_SYSTEMTOOLS_SUPPORT_WINDOWS_SLASHES) ||  \
++  defined(__DOS64__)
+   char const* separators = "/\\";
+ #else
+   char separators = '/';
+@@ -3889,13 +4151,13 @@
+ 
+   std::string real_dir;
+   if (!SystemTools::FileIsDirectory(dir)) {
+-#if defined(_WIN32)
++#if defined(_WIN32) || defined(__DOS64__)
+     size_t dir_len = strlen(dir);
+     if (dir_len < 2 || dir[dir_len - 1] != ':') {
+ #endif
+       real_dir = SystemTools::GetFilenamePath(dir);
+       dir = real_dir.c_str();
+-#if defined(_WIN32)
++#if defined(_WIN32) || defined(__DOS64__)
+     }
+ #endif
+   }
+@@ -3931,7 +4193,7 @@
+       do {
+         filename_dir = SystemTools::GetFilenamePath(filename_dir);
+         filename_dir_base = SystemTools::GetFilenameName(filename_dir);
+-#if defined(_WIN32)
++#if defined(_WIN32) || defined(__DOS64__)
+         if (filename_dir_base.empty() || filename_dir_base.back() == ':')
+ #else
+         if (filename_dir_base.empty())
+@@ -3961,8 +4223,8 @@
+ namespace {
+ bool FileIsFullPathImpl(char const* in_name, size_t len)
+ {
+-#if defined(_WIN32) && !defined(__CYGWIN__)
+-  // On Windows, the name must be at least two characters long.
++#if (defined(_WIN32) && !defined(__CYGWIN__)) || defined(__DOS64__)
++  // On Windows and DOS64, the name must be at least two characters long.
+   if (len < 2) {
+     return false;
+   }
+@@ -3978,7 +4240,7 @@
+     return false;
+   }
+ #endif
+-#if !defined(_WIN32)
++#if !defined(_WIN32) && !defined(__DOS64__)
+   if (in_name[0] == '~') {
+     return true;
+   }
+@@ -4187,6 +4449,21 @@
+        Strucmp(ext, ".cmd") == 0 || Strucmp(ext, ".bat") == 0)) {
+     mode |= (_S_IEXEC | (_S_IEXEC >> 3) | (_S_IEXEC >> 6));
+   }
++#elif defined(__DOS64__)
++  Stat_t st;
++  if (Dos64Stat(file, &st) < 0) {
++    return Status::POSIX_errno();
++  }
++  mode = st.st_mode;
++  // Programs and batch files run, as on Windows.
++  size_t dotPos = file.rfind('.');
++  char const* ext = dotPos == std::string::npos ? 0 : (file.c_str() + dotPos);
++  if ((mode & 0040000) ||
++      (ext &&
++       (Strucmp(ext, ".exe") == 0 || Strucmp(ext, ".com") == 0 ||
++        Strucmp(ext, ".bat") == 0 || Strucmp(ext, ".btm") == 0))) {
++    mode |= 0111;
++  }
+ #else
+   struct stat st;
+   if (stat(file.c_str(), &st) < 0) {
+@@ -4212,15 +4489,28 @@
+   if (!SystemTools::PathExists(file)) {
+     return Status::POSIX(ENOENT);
+   }
++#if defined(__DOS64__)
++  // DOS64 keeps one permission: the owner's write, as the read-only
++  // attribute. There is no umask.
++  static_cast<void>(honor_umask);
++  int64_t attributes = dos64_get_attributes(file.c_str());
++  unsigned changed = static_cast<unsigned>(attributes) &
++    ~(DOS64_ATTR_DIRECTORY | DOS64_ATTR_VOLUME);
++  changed = (mode & 0200) ? changed & ~DOS64_ATTR_READ_ONLY
++                          : changed | DOS64_ATTR_READ_ONLY;
++  if (Dos64Failed(attributes) != 0 ||
++      Dos64Failed(dos64_set_attributes(file.c_str(), changed)) != 0)
++#else
+   if (honor_umask) {
+     mode_t currentMask = umask(0);
+     umask(currentMask);
+     mode &= ~currentMask;
+   }
+-#ifdef _WIN32
++#  ifdef _WIN32
+   if (_wchmod(Encoding::ToWindowsExtendedPath(file).c_str(), mode) < 0)
+-#else
++#  else
+   if (chmod(file.c_str(), mode) < 0)
++#  endif
+ #endif
+   {
+     return Status::POSIX_errno();
+@@ -4260,6 +4550,8 @@
+ {
+ #ifdef _WIN32
+   Sleep(msec);
++#elif defined(__DOS64__)
++  dos64_sleep(msec);
+ #else
+   // The sleep function gives 1 second resolution and the usleep
+   // function gives 1e-6 second resolution but on some platforms has a
+--- a/Source/kwsys/SystemTools.hxx.in
++++ b/Source/kwsys/SystemTools.hxx.in
+@@ -12,11 +12,13 @@
+ #include <string>
+ #include <vector>
+ 
+-#include <sys/types.h>
++#ifndef __DOS64__ /* DOS64 has no POSIX: Stat_t is SystemTools' own. */
++#  include <sys/types.h>
+ // include sys/stat.h after sys/types.h
+-#include <sys/stat.h>
++#  include <sys/stat.h>
++#endif
+ 
+-#if !defined(_WIN32) || defined(__CYGWIN__)
++#if (!defined(_WIN32) || defined(__CYGWIN__)) && !defined(__DOS64__)
+ #  include <unistd.h> // For access permissions for use with access()
+ #endif
+ 
+@@ -78,8 +80,8 @@
+ // system in the future needs a special type.  These are flags that may be
+ // combined using the | operator.
+ typedef int TestFilePermissions;
+-#if defined(_WIN32) && !defined(__CYGWIN__)
+-// On Windows (VC), no system header defines these constants...
++#if (defined(_WIN32) && !defined(__CYGWIN__)) || defined(__DOS64__)
++// On Windows (VC) and DOS64, no system header defines these constants...
+ static TestFilePermissions const TEST_FILE_OK = 0;
+ static TestFilePermissions const TEST_FILE_READ = 4;
+ static TestFilePermissions const TEST_FILE_WRITE = 2;
+@@ -333,6 +335,17 @@
+  */
+ #if defined(_WIN32) && !defined(__CYGWIN__)
+   typedef struct _stat64 Stat_t;
++#elif defined(__DOS64__)
++  /* What Stat() tells of a file on DOS64: its kind and permissions, as
++     POSIX's st_mode gives them, its size and its times. */
++  struct Stat_t
++  {
++    unsigned short st_mode;
++    long long st_size;
++    time_t st_atime;
++    time_t st_mtime;
++    time_t st_ctime;
++  };
+ #else
+   typedef struct stat Stat_t;
+ #endif
+@@ -532,7 +545,7 @@
+ /**
+  * Visual C++ does not define mode_t.
+  */
+-#if defined(_MSC_VER)
++#if defined(_MSC_VER) || defined(__DOS64__)
+   typedef unsigned short mode_t;
+ #endif
+ 
+@@ -627,6 +640,23 @@
+     unsigned long m_fileIndexLow;
+   };
+   using FileId = WindowsFileId;
++#elif defined(__DOS64__)
++  /* DOS has no file numbers: a file is known by its full, canonical path
++     (TRUENAME) and its size. */
++  class Dos64FileId
++  {
++  public:
++    Dos64FileId() = default;
++    Dos64FileId(std::string canonicalPath, long long fileSize);
++
++    bool operator==(Dos64FileId const& o) const;
++    bool operator!=(Dos64FileId const& o) const;
++
++  private:
++    std::string m_canonicalPath;
++    long long m_fileSize = 0;
++  };
++  using FileId = Dos64FileId;
+ #else
+   class UnixFileId
+   {

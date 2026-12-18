@@ -2241,3 +2241,22 @@ builds take `-nostdlibinc`, so that clang's DOS64 toolchain adds only its own he
 neither the SDK's start-up code nor its libraries; the targets' `--subsystem` and `--entry` come after the toolchain's
 and are the ones lld keeps. The MinGW target had also searched the host's MinGW-w64 headers, which hid that `lib/usb`
 included `<string.h>`; freestanding code takes `<base/string.h>` instead.
+
+### D125: CMake is ported with its own build, without the network or archives
+
+2026-12-18. CMake 4.5.1 (BSD-3-Clause, the `third_party/cmake` submodule) is built for DOS64 by its own CMakeLists,
+as an SDK program, from a copy of its sources with DOS64's patches (`apps/cmake/patches`) and libuv's
+(`apps/cmake/libuv`, D120); only the `cmake` program is built, and it is installed as `\DEV\BIN\CMAKE.EXE` with its
+modules and templates in `\DEV\SHARE\CMAKE`, where it looks for them from its own directory. The bootstrap build was
+tried first and set aside: it lacks `--version`, `--build` and `--install`, and finds its modules at a fixed path.
+
+What CMake bundles is built for DOS64 but curl and nghttp2, its network features, which DOS64 has no sockets for yet:
+`file(DOWNLOAD)` and `file(UPLOAD)` say so. libarchive is left out too until it is ported, which is a task of its own,
+and with it bzip2, zstd and liblzma, which only it uses; `tar` and the archive commands say so. zlib is built without
+its gzip file functions, which are POSIX's `open()` and `read()`; the one CMake uses, compressing a file, is made with
+`deflate()` and ISO C's streams. expat takes its hash salt from the `RANDOM$` device. kwsys has no processes: programs
+run through libuv. kwsys and CMake take DOS paths, as on Windows: drive letters with a working directory each, `\` as
+well as `/`, names compared without regard to case and normalized to their case on disk, `;` between the directories of
+`PATH`, `.EXE` programs, and backslashes in output paths. CMake finds itself from the PIB's program path and reads the
+environment from the PIB's block. A file lock always succeeds, as DOS64 runs one program at a time. There are no
+signals, and nothing is loaded at run time. The rest is DOS64's calls in place of POSIX's.

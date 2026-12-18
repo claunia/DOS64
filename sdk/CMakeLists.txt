@@ -353,6 +353,28 @@ dos64_add_sdk_program(nasm "${PROJECT_SOURCE_DIR}/apps/nasm" NASM.EXE NDISASM.EX
 # ninja for DOS64 (D119), from the release in third_party/ninja.
 dos64_add_sdk_program(ninja "${PROJECT_SOURCE_DIR}/apps/ninja" NINJA.EXE)
 
+# CMake for DOS64 (D125), from the submodule in third_party/cmake: its own build, of the cmake program only, from a copy
+# of its sources with DOS64's patches (apps/cmake/patches) and libuv's (apps/cmake/libuv), without its tests. Its
+# modules are where it looks for them from \DEV\BIN: \DEV\SHARE\CMAKE.
+function(dos64_prepare_cmake destination)
+    set(SOURCE "${PROJECT_SOURCE_DIR}/third_party/cmake")
+    file(GLOB DIRECTORIES RELATIVE "${SOURCE}" "${SOURCE}/*")
+    list(FILTER DIRECTORIES EXCLUDE REGEX "^(\\..*|Tests)$")
+    set(PATCHES "${PROJECT_SOURCE_DIR}/apps/cmake/patches")
+    set(SUBDIRECTORY_PATCHES Utilities/cmlibuv "${PROJECT_SOURCE_DIR}/apps/cmake/libuv/patches")
+    set(DESTINATION "${destination}")
+    include("${PROJECT_SOURCE_DIR}/cmake/PrepareImportedSource.cmake")
+    file(GLOB patches CONFIGURE_DEPENDS "${PATCHES}/*.patch" "${PROJECT_SOURCE_DIR}/apps/cmake/libuv/patches/*.patch")
+    set_property(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}" APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${patches})
+endfunction()
+
+set(cmake_source "${DOS64_SDK_DIR}/cmake-src")
+dos64_prepare_cmake("${cmake_source}")
+dos64_add_sdk_program(cmake "${cmake_source}" bin/cmake.exe
+                      CMAKE_ARGS -DBUILD_TESTING=OFF -DBUILD_CursesDialog=OFF -DBUILD_QtDialog=OFF
+                                 -DCMAKE_BIN_DIR=BIN -DCMAKE_DATA_DIR=SHARE/CMAKE -DCMAKE_DOC_DIR=DOC/CMAKE
+                                 "-DCMake_DOS64_PORT=${PROJECT_SOURCE_DIR}/apps/cmake"
+                      TARGETS cmake)
 
 # clang, lld and LLVM's binary tools for DOS64 (D109, D115), built with the SDK as programs are and installed into
 # <build>/sdk/dev, the self-hosted SDK. TableGen and the other tools LLVM runs while it builds are built for the host,

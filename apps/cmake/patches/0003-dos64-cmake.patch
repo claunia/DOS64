@@ -1,0 +1,1484 @@
+SPDX-License-Identifier: BSD-3-Clause
+
+This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
+Licensed under the 3-clause BSD license, as CMake is; see third_party/cmake/LICENSE.rst.
+
+CMake on DOS64's API (D125): files, times, permissions, pipes and the console through DOS64's calls or libuv; DOS paths
+in the path resolver and in output paths, the working directory of each drive and names as they are on disk; programs
+run through libuv; the environment from the PIB; file locks that always succeed, as one program runs at a time; no
+signals; gzip compression through deflate(); and no downloads, uploads or archives.
+
+--- a/Source/cmake.cxx
++++ b/Source/cmake.cxx
+@@ -26,7 +26,9 @@
+ #include <cmext/algorithm>
+ #include <cmext/string_view>
+ 
+-#include <sys/types.h>
++#ifndef __DOS64__
++#  include <sys/types.h>
++#endif
+ 
+ #include "cmsys/FStream.hxx"
+ #include "cmsys/Glob.hxx"
+@@ -79,7 +81,9 @@
+ #if !defined(CMAKE_BOOTSTRAP)
+ #  include <unordered_map>
+ 
+-#  include <cm3p/curl/curl.h>
++#  ifndef CMake_NO_CURL
++#    include <cm3p/curl/curl.h>
++#  endif
+ #  include <cm3p/json/writer.h>
+ 
+ #  include "cmCMakePresetsArgs.h"
+@@ -413,7 +417,9 @@
+   std::vector<cmake::GeneratorInfo> generatorInfoList;
+   this->GetRegisteredGenerators(generatorInfoList);
+ 
++#  ifndef CMake_NO_CURL
+   auto* curlVersion = curl_version_info(CURLVERSION_FIRST);
++#  endif
+ 
+   JsonValueMapType generatorMap;
+   for (cmake::GeneratorInfo const& gi : generatorInfoList) {
+@@ -454,7 +460,12 @@
+   obj["instrumentation"]["dataVersion"]["major"] = dataVersion.Major;
+   obj["instrumentation"]["dataVersion"]["minor"] = dataVersion.Minor;
+   obj["serverMode"] = false;
++#  ifdef CMake_NO_CURL
++  // DOS64 builds CMake without its network features (D125).
++  obj["tls"] = false;
++#  else
+   obj["tls"] = static_cast<bool>(curlVersion->features & CURL_VERSION_SSL);
++#  endif
+ #  ifdef CMake_ENABLE_DEBUGGER
+   obj["debugger"] = true;
+ #  else
+@@ -3789,10 +3800,17 @@
+ void cmake::TruncateOutputLog(char const* fname)
+ {
+   std::string fullPath = cmStrCat(this->GetHomeOutputDirectory(), '/', fname);
++#ifdef __DOS64__
++  cmsys::SystemTools::Stat_t st;
++  if (cmsys::SystemTools::Stat(fullPath, &st)) {
++    return;
++  }
++#else
+   struct stat st;
+   if (::stat(fullPath.c_str(), &st)) {
+     return;
+   }
++#endif
+   if (!this->State->GetInitializedCacheValue("CMAKE_CACHEFILE_DIR")) {
+     cmSystemTools::RemoveFile(fullPath);
+     return;
+--- a/Source/cmCMakeHostSystemInformationCommand.cxx
++++ b/Source/cmCMakeHostSystemInformationCommand.cxx
+@@ -16,7 +16,9 @@
+ #include <cm/type_traits>
+ #include <cmext/string_view>
+ 
+-#if !defined(_WIN32)
++#if defined(__DOS64__)
++#  include <dos64/dos64.h>
++#elif !defined(_WIN32)
+ #  include <langinfo.h>
+ #endif
+ 
+@@ -84,6 +86,13 @@
+ #if defined(_WIN32)
+     // On Windows we always use UTF-8.
+     return ValueToString("UTF-8");
++#elif defined(__DOS64__)
++    // DOS64 programs see their console as UTF-8 or as the active code page.
++    if (dos64_console_encoding(-1) == DOS64_CONSOLE_UTF8) {
++      return ValueToString("UTF-8");
++    }
++    return ValueToString(cmStrCat(
++      "CP", dos64_syscall(DOS64_SYS_NLS_GET_CODEPAGE, 0, 0, 0, 0, 0, 0)));
+ #else
+     // On non-Windows platforms we use the locale's encoding.
+     if (char const* charset = nl_langinfo(CODESET)) {
+--- a/Source/cmcmd.cxx
++++ b/Source/cmcmd.cxx
+@@ -13,7 +13,9 @@
+ #include <cmext/string_view>
+ 
+ #include <cm3p/uv.h>
+-#include <fcntl.h>
++#ifndef __DOS64__
++#  include <fcntl.h>
++#endif
+ 
+ #include "cmCommandLineArgument.h"
+ #include "cmCryptoHash.h"
+@@ -2873,8 +2875,8 @@
+ 
+   uv_fs_t fs_req;
+   int preprocessedFile =
+-    uv_fs_open(nullptr, &fs_req, intermediate_file.c_str(), O_CREAT | O_RDWR,
+-               0644, nullptr);
++    uv_fs_open(nullptr, &fs_req, intermediate_file.c_str(),
++               UV_FS_O_CREAT | UV_FS_O_RDWR, 0644, nullptr);
+   uv_fs_req_cleanup(&fs_req);
+ 
+   builder
+--- a/Source/cmConfigureFileCommand.cxx
++++ b/Source/cmConfigureFileCommand.cxx
+@@ -9,7 +9,9 @@
+ #include <cm/string_view>
+ #include <cmext/string_view>
+ 
+-#include <sys/types.h>
++#ifndef __DOS64__
++#  include <sys/types.h>
++#endif
+ 
+ #include "cmDiagnostics.h"
+ #include "cmExecutionStatus.h"
+--- a/Source/cmExecProgramCommand.cxx
++++ b/Source/cmExecProgramCommand.cxx
+@@ -5,7 +5,9 @@
+ #include <cstdio>
+ #include <utility>
+ 
+-#include "cmsys/Process.h"
++#ifndef __DOS64__ // DOS64 has no kwsys processes (D125).
++#  include "cmsys/Process.h"
++#endif
+ 
+ #include "cmExecutionStatus.h"
+ #include "cmMakefile.h"
+@@ -172,6 +174,20 @@
+   }
+ #endif
+ 
++#ifdef __DOS64__
++  // DOS64 has no kwsys processes: the command runs as other commands' do,
++  // through libuv, with its output and errors merged.
++  if (verbose) {
++    cmSystemTools::Stdout(cmStrCat("running ", command, '\n'));
++  }
++  bool const ran = cmSystemTools::RunSingleCommand(
++    command, &output, &output, &retVal, dir, cmSystemTools::OUTPUT_NONE);
++  if (verbose) {
++    cmSystemTools::Stdout(output);
++  }
++  static_cast<void>(encoding);
++  return ran;
++#else
+   // Allocate a process instance.
+   cmsysProcess* cp = cmsysProcess_New();
+   if (!cp) {
+@@ -281,5 +297,6 @@
+   cmsysProcess_Delete(cp);
+ 
+   return true;
++#endif
+ }
+ }
+--- a/Source/cmExecuteProcessCommand.cxx
++++ b/Source/cmExecuteProcessCommand.cxx
+@@ -17,7 +17,7 @@
+ 
+ #include <cm3p/uv.h>
+ 
+-#ifndef _WIN32
++#if !defined(_WIN32) && !defined(__DOS64__)
+ #  include <fcntl.h>
+ 
+ #  include "cm_fileno.hxx"
+@@ -50,7 +50,7 @@
+ FILE* FopenCLOEXEC(std::string const& path, char const* mode)
+ {
+   FILE* f = cmsys::SystemTools::Fopen(path, mode);
+-#ifndef _WIN32
++#if !defined(_WIN32) && !defined(__DOS64__)
+   if (f) {
+     if (fcntl(cm_fileno(f), F_SETFD, FD_CLOEXEC) < 0) {
+       fclose(f);
+--- a/Source/cmFileCommand.cxx
++++ b/Source/cmFileCommand.cxx
+@@ -64,10 +64,12 @@
+ #include "cmWorkingDirectory.h"
+ #include "cmake.h"
+ 
+-#if !defined(CMAKE_BOOTSTRAP)
++#if !defined(CMAKE_BOOTSTRAP) && !defined(CMake_NO_CURL)
+ #  include <cm3p/curl/curl.h>
+ 
+ #  include "cmCurl.h"
++#endif
++#if !defined(CMAKE_BOOTSTRAP)
+ #  include "cmFileLockResult.h"
+ #endif
+ 
+@@ -111,6 +113,10 @@
+ #if defined(_MSC_VER) || defined(__MINGW32__)
+     writable = (mode & S_IWRITE) != 0;
+     mode_t newMode = mode | S_IWRITE;
++#elif defined(__DOS64__)
++    // POSIX's owner and group write bits, which DOS64's mode_t keeps.
++    writable = (mode & 0200) != 0;
++    mode_t newMode = mode | 0200 | 020;
+ #else
+     writable = mode & S_IWUSR;
+     mode_t newMode = mode | S_IWUSR | S_IWGRP;
+@@ -1687,7 +1693,7 @@
+   return HandlePathCommand(args, ToNativePath, status);
+ }
+ 
+-#if !defined(CMAKE_BOOTSTRAP)
++#if !defined(CMAKE_BOOTSTRAP) && !defined(CMake_NO_CURL)
+ 
+ bool const TLS_VERIFY_DEFAULT = true;
+ std::string const TLS_VERSION_DEFAULT = "1.2";
+@@ -1881,7 +1887,7 @@
+ bool HandleDownloadCommand(std::vector<std::string> const& args,
+                            cmExecutionStatus& status)
+ {
+-#if !defined(CMAKE_BOOTSTRAP)
++#if !defined(CMAKE_BOOTSTRAP) && !defined(CMake_NO_CURL)
+   auto i = args.begin();
+   if (args.size() < 2) {
+     status.SetError("DOWNLOAD must be called with at least two arguments.");
+@@ -2378,6 +2384,9 @@
+   }
+ 
+   return true;
++#elif defined(CMake_NO_CURL)
++  // DOS64 builds CMake without its network features (D125).
++  status.SetError("DOWNLOAD not supported: this CMake has no network features.");
+ #else
+   status.SetError("DOWNLOAD not supported by bootstrap cmake.");
+   return false;
+@@ -2387,7 +2396,7 @@
+ bool HandleUploadCommand(std::vector<std::string> const& args,
+                          cmExecutionStatus& status)
+ {
+-#if !defined(CMAKE_BOOTSTRAP)
++#if !defined(CMAKE_BOOTSTRAP) && !defined(CMake_NO_CURL)
+   if (args.size() < 3) {
+     status.SetError("UPLOAD must be called with at least three arguments.");
+     return false;
+@@ -2751,6 +2760,9 @@
+   }
+ 
+   return true;
++#elif defined(CMake_NO_CURL)
++  // DOS64 builds CMake without its network features (D125).
++  status.SetError("UPLOAD not supported: this CMake has no network features.");
+ #else
+   status.SetError("UPLOAD not supported by bootstrap cmake.");
+   return false;
+--- a/Source/cmFileLock.cxx
++++ b/Source/cmFileLock.cxx
+@@ -80,6 +80,9 @@
+ #if defined(_WIN32)
+ // NOLINTNEXTLINE(bugprone-suspicious-include)
+ #  include "cmFileLockWin32.cxx"
++#elif defined(__DOS64__)
++// NOLINTNEXTLINE(bugprone-suspicious-include)
++#  include "cmFileLockDOS64.cxx"
+ #else
+ // NOLINTNEXTLINE(bugprone-suspicious-include)
+ #  include "cmFileLockUnix.cxx"
+--- /dev/null
++++ b/Source/cmFileLockDOS64.cxx
+@@ -0,0 +1,54 @@
++/* Distributed under the OSI-approved BSD 3-Clause License.  See accompanying
++   file LICENSE.rst or https://cmake.org/licensing for details.  */
++/* DOS64 (D125): DOS64 runs one program at a time, and its children run while
++   it waits for them, so no other program can hold the lock: a lock is the
++   file kept open, which still fails as other systems' do when the file cannot
++   be opened.  */
++#include <cerrno> // errno
++
++#include <dos64/dos64.h>
++
++#include "cmFileLock.h"
++
++cmFileLock::cmFileLock() = default;
++
++cmFileLockResult cmFileLock::Release()
++{
++  if (this->Filename.empty()) {
++    return cmFileLockResult::MakeOk();
++  }
++
++  this->Filename = "";
++
++  dos64_close(this->File);
++  this->File = -1;
++
++  return cmFileLockResult::MakeOk();
++}
++
++cmFileLockResult cmFileLock::OpenFile()
++{
++  int64_t const handle =
++    dos64_open(this->Filename.c_str(), DOS64_OPEN_READ_WRITE, 0);
++  if (handle < 0) {
++    errno = dos64_to_errno(handle);
++    return cmFileLockResult::MakeSystem();
++  }
++  this->File = static_cast<int>(handle);
++  return cmFileLockResult::MakeOk();
++}
++
++cmFileLockResult cmFileLock::LockWithoutTimeout()
++{
++  return cmFileLockResult::MakeOk();
++}
++
++cmFileLockResult cmFileLock::LockWithTimeout(unsigned long /*seconds*/)
++{
++  return cmFileLockResult::MakeOk();
++}
++
++int cmFileLock::LockFile(int /*cmd*/, int /*type*/) const
++{
++  return 0;
++}
+--- a/Source/cm_fileno.cxx
++++ b/Source/cm_fileno.cxx
+@@ -9,7 +9,15 @@
+ 
+ #include "cm_fileno.hxx"
+ 
++#ifdef __DOS64__
++#  include <dos64/stdio.h>
++#endif
++
+ int cm_fileno(FILE* f)
+ {
++#ifdef __DOS64__
++  return dos64_fileno(f);
++#else
+   return fileno(f);
++#endif
+ }
+--- a/Source/cmFileTime.cxx
++++ b/Source/cmFileTime.cxx
+@@ -6,7 +6,9 @@
+ #include <string>
+ 
+ // Use a platform-specific API to get file times efficiently.
+-#if !defined(_WIN32) || defined(__CYGWIN__)
++#if defined(__DOS64__)
++#  include "cmsys/SystemTools.hxx"
++#elif !defined(_WIN32) || defined(__CYGWIN__)
+ #  include "cm_sys_stat.h"
+ #else
+ #  include <windows.h>
+@@ -16,7 +18,14 @@
+ 
+ bool cmFileTime::Load(std::string const& fileName)
+ {
+-#if !defined(_WIN32) || defined(__CYGWIN__)
++#if defined(__DOS64__)
++  // kwsys tells of DOS64's files, to the second.
++  cmsys::SystemTools::Stat_t fst;
++  if (cmsys::SystemTools::Stat(fileName, &fst) != 0) {
++    return false;
++  }
++  this->Time = static_cast<TimeType>(fst.st_mtime) * UtPerS;
++#elif !defined(_WIN32) || defined(__CYGWIN__)
+   // POSIX version.  Use the stat function.
+   struct stat fst;
+   if (::stat(fileName.c_str(), &fst) != 0) {
+--- a/Source/cmFileTimes.cxx
++++ b/Source/cmFileTimes.cxx
+@@ -14,6 +14,10 @@
+ #  include <windows.h>
+ 
+ #  include "cmSystemTools.h"
++#elif defined(__DOS64__)
++#  include <cerrno>
++
++#  include <dos64/dos64.h>
+ #else
+ #  include <cerrno>
+ 
+@@ -58,6 +62,8 @@
+   FILETIME timeCreation;
+   FILETIME timeLastAccess;
+   FILETIME timeLastWrite;
++#elif defined(__DOS64__)
++  dos64_file_info info;
+ #else
+   struct utimbuf timeBuf;
+ #endif
+@@ -92,6 +98,11 @@
+                    &ptr->timeLastWrite)) {
+     return cmsys::Status::Windows_GetLastError();
+   }
++#elif defined(__DOS64__)
++  int64_t result = dos64_get_info(fileName.c_str(), &ptr->info);
++  if (result < 0) {
++    return cmsys::Status::POSIX(dos64_to_errno(result));
++  }
+ #else
+   struct stat st;
+   if (stat(fileName.c_str(), &st) < 0) {
+@@ -123,6 +134,13 @@
+                   &this->times->timeLastWrite) == 0) {
+     return cmsys::Status::Windows_GetLastError();
+   }
++#elif defined(__DOS64__)
++  dos64_file_info const& info = this->times->info;
++  int64_t result = dos64_set_times(fileName.c_str(), &info.created,
++                                   &info.modified, &info.accessed);
++  if (result < 0) {
++    return cmsys::Status::POSIX(dos64_to_errno(result));
++  }
+ #else
+   if (utime(fileName.c_str(), &this->times->timeBuf) < 0) {
+     return cmsys::Status::POSIX_errno();
+--- a/Source/cmFSPermissions.h
++++ b/Source/cmFSPermissions.h
+@@ -11,7 +11,20 @@
+ namespace cmFSPermissions {
+ 
+ // Table of permissions flags.
+-#if defined(_WIN32) && !defined(__CYGWIN__)
++#if defined(__DOS64__)
++/* POSIX's permission bits, which DOS64 keeps as its read-only attribute. */
++static mode_t const mode_owner_read = 0400;
++static mode_t const mode_owner_write = 0200;
++static mode_t const mode_owner_execute = 0100;
++static mode_t const mode_group_read = 040;
++static mode_t const mode_group_write = 020;
++static mode_t const mode_group_execute = 010;
++static mode_t const mode_world_read = 04;
++static mode_t const mode_world_write = 02;
++static mode_t const mode_world_execute = 01;
++static mode_t const mode_setuid = 04000;
++static mode_t const mode_setgid = 02000;
++#elif defined(_WIN32) && !defined(__CYGWIN__)
+ static mode_t const mode_owner_read = S_IREAD;
+ static mode_t const mode_owner_write = S_IWRITE;
+ static mode_t const mode_owner_execute = S_IEXEC;
+--- a/Source/cmGeneratedFileStream.cxx
++++ b/Source/cmGeneratedFileStream.cxx
+@@ -189,7 +189,60 @@
+   return replaced;
+ }
+ 
+-#ifndef CMAKE_BOOTSTRAP
++#if !defined(CMAKE_BOOTSTRAP) && defined(__DOS64__)
++// DOS64's zlib has no gzip file functions, which are POSIX's open() and
++// read() (D125): the gzip stream is made with deflate() and written with
++// ISO C's streams.
++int cmGeneratedFileStreamBase::CompressFile(std::string const& oldname,
++                                            std::string const& newname)
++{
++  FILE* ifs = cmsys::SystemTools::Fopen(oldname, "r");
++  if (!ifs) {
++    return 0;
++  }
++  FILE* ofs = cmsys::SystemTools::Fopen(newname, "wb");
++  if (!ofs) {
++    fclose(ifs);
++    return 0;
++  }
++  z_stream strm = {};
++  // A window of 15 bits, plus 16 for a gzip header and trailer.
++  if (deflateInit2(&strm, Z_DEFAULT_COMPRESSION, Z_DEFLATED, 15 + 16, 8,
++                   Z_DEFAULT_STRATEGY) != Z_OK) {
++    fclose(ofs);
++    fclose(ifs);
++    return 0;
++  }
++  unsigned char in[1024];
++  unsigned char out[1024];
++  int ok = 1;
++  int flush;
++  do {
++    size_t res = fread(in, 1, sizeof(in), ifs);
++    if (ferror(ifs)) {
++      ok = 0;
++    }
++    flush = res < sizeof(in) ? Z_FINISH : Z_NO_FLUSH;
++    strm.next_in = in;
++    strm.avail_in = static_cast<uInt>(res);
++    do {
++      strm.next_out = out;
++      strm.avail_out = sizeof(out);
++      deflate(&strm, flush);
++      size_t have = sizeof(out) - strm.avail_out;
++      if (fwrite(out, 1, have, ofs) != have) {
++        ok = 0;
++      }
++    } while (strm.avail_out == 0);
++  } while (ok && flush != Z_FINISH);
++  deflateEnd(&strm);
++  fclose(ifs);
++  if (fclose(ofs) != 0) {
++    ok = 0;
++  }
++  return ok;
++}
++#elif !defined(CMAKE_BOOTSTRAP)
+ int cmGeneratedFileStreamBase::CompressFile(std::string const& oldname,
+                                             std::string const& newname)
+ {
+--- a/Source/cmGetPipes.cxx
++++ b/Source/cmGetPipes.cxx
+@@ -3,7 +3,9 @@
+ #include "cmGetPipes.h"
+ 
+ #include <cm3p/uv.h>
+-#include <fcntl.h>
++#ifndef __DOS64__
++#  include <fcntl.h>
++#endif
+ 
+ #if defined(_WIN32) && !defined(__CYGWIN__)
+ #  include <io.h>
+@@ -26,6 +28,12 @@
+   }
+   return 0;
+ }
++#elif defined(__DOS64__)
++int cmGetPipes(int* fds)
++{
++  // DOS64 has no pipes: libuv's are temporary files (D120).
++  return uv_pipe(fds, 0, 0);
++}
+ #else
+ #  include <cerrno>
+ 
+--- a/Source/cmInstrumentationInterrupt.cxx
++++ b/Source/cmInstrumentationInterrupt.cxx
+@@ -47,6 +47,10 @@
+   }
+   return FALSE;
+ }
++#elif defined(__DOS64__)
++// DOS64 has no signals: Ctrl-C ends its programs, so there is no interrupt to
++// trap, only the test seam's (D125).
++int interruptSignal = 0;
+ #else
+ sig_atomic_t volatile interruptSignal = 0;
+ struct sigaction savedSigIntAction;
+@@ -81,6 +85,8 @@
+   }
+ #ifdef _WIN32
+   interruptSignal.store(sig);
++#elif defined(__DOS64__)
++  interruptSignal = sig;
+ #else
+   interruptSignal = static_cast<sig_atomic_t>(sig);
+ #endif
+@@ -93,6 +99,8 @@
+ #ifdef _WIN32
+   interruptSignal.store(0);
+   SetConsoleCtrlHandler(cmInstrumentationConsoleHandler, TRUE);
++#elif defined(__DOS64__)
++  interruptSignal = 0;
+ #else
+   interruptSignal = 0;
+   struct sigaction sa;
+@@ -111,6 +119,7 @@
+ {
+ #ifdef _WIN32
+   SetConsoleCtrlHandler(cmInstrumentationConsoleHandler, FALSE);
++#elif defined(__DOS64__)
+ #else
+   sigaction(SIGINT, &savedSigIntAction, nullptr);
+ #endif
+@@ -153,6 +162,8 @@
+   // On Windows the process exits normally after flushing; the caller
+   // propagates the (failed) build result.
+   static_cast<void>(sig);
++#elif defined(__DOS64__)
++  static_cast<void>(sig);
+ #else
+   // Restore the default disposition (SA_RESETHAND already did so for the first
+   // delivery) and re-raise so the exit status reflects the interrupt.
+--- a/Source/cm_parse_date.c
++++ b/Source/cm_parse_date.c
+@@ -8,4 +8,9 @@
+ 
+ #define archive_parse_date cm_parse_date
+ 
++#ifdef __DOS64__
++// The parser needs nothing of archive.h, whose POSIX headers DOS64 lacks.
++#  define ARCHIVE_H_INCLUDED
++#endif
++
+ #include "../Utilities/cmlibarchive/libarchive/archive_parse_date.c"
+--- a/Source/cmPathResolver.cxx
++++ b/Source/cmPathResolver.cxx
+@@ -14,7 +14,8 @@
+ 
+ #ifdef _WIN32
+ #  include <windows.h>
+-
++#endif
++#if defined(_WIN32) || defined(__DOS64__)
+ #  include <cmsys/String.h>
+ #endif
+ 
+@@ -51,7 +52,7 @@
+ {
+   None,
+   POSIX,
+-#ifdef _WIN32
++#if defined(_WIN32) || defined(__DOS64__) // DOS64 has drive letters too.
+   Drive,
+   Network,
+ #endif
+@@ -94,7 +95,7 @@
+ 
+ Root ClassifyRoot(cm::string_view p)
+ {
+-#ifdef _WIN32
++#if defined(_WIN32) || defined(__DOS64__) // DOS64 has drive letters too.
+   if (p.size() >= 2 && cmsysString_isalpha(p[0]) && p[1] == ':') {
+     return Root::Drive;
+   }
+@@ -120,7 +121,7 @@
+   std::string P;
+   std::size_t SymlinkDepth = 0;
+ 
+-#ifdef _WIN32
++#if defined(_WIN32) || defined(__DOS64__) // DOS64 has drive letters too.
+   std::string GetWorkingDirectoryOnDrive(char letter);
+   Control ResolveRootRelative();
+ #endif
+@@ -164,7 +165,7 @@
+   return Control::Restart();
+ }
+ 
+-#ifdef _WIN32
++#if defined(_WIN32) || defined(__DOS64__) // DOS64 has drive letters too.
+ std::string ImplBase::GetWorkingDirectoryOnDrive(char letter)
+ {
+   // Use the drive's working directory, if any.
+@@ -242,7 +243,7 @@
+     return Control::Continue(slash);
+   }
+ 
+-#ifdef _WIN32
++#if defined(_WIN32) || defined(__DOS64__) // DOS64 has drive letters too.
+   if (root == Root::Drive && symlink_target_root == Root::POSIX) {
+     // This is a symlink to a POSIX absolute path,
+     // but the current path is on a drive letter.  Resolve the
+@@ -274,7 +275,7 @@
+   // POSIX absolute paths always start with a '/'.
+   std::string::size_type root_slash = 0;
+ 
+-#ifdef _WIN32
++#if defined(_WIN32) || defined(__DOS64__) // DOS64 has drive letters too.
+   if (root == Root::Drive) {
+     if (P.size() == 2 || P[2] != '/') {
+       return this->ResolveRootRelative();
+@@ -298,7 +299,7 @@
+ #endif
+ 
+   if (Policy::Existence == Options::Existence::Required
+-#ifdef _WIN32
++#if defined(_WIN32) || defined(__DOS64__) // DOS64 has drive letters too.
+       && root != Root::Network
+ #endif
+   ) {
+@@ -398,7 +399,7 @@
+     }
+   }
+ 
+-#if defined(_WIN32) || defined(__APPLE__)
++#if defined(_WIN32) || defined(__APPLE__) || defined(__DOS64__)
+   bool exists = false;
+   if (Policy::ActualCase == Options::ActualCase::Yes) {
+     std::string name;
+@@ -420,7 +421,7 @@
+ #endif
+ 
+   if (Policy::Existence == Options::Existence::Required
+-#if defined(_WIN32) || defined(__APPLE__)
++#if defined(_WIN32) || defined(__APPLE__) || defined(__DOS64__)
+       && !exists
+ #endif
+   ) {
+@@ -488,7 +489,7 @@
+ namespace Policies {
+ struct NaivePath
+ {
+-#if defined(_WIN32) || defined(__APPLE__)
++#if defined(_WIN32) || defined(__APPLE__) || defined(__DOS64__)
+   static constexpr Options::ActualCase ActualCase = Options::ActualCase::No;
+ #endif
+   static constexpr Options::Symlinks Symlinks = Options::Symlinks::None;
+@@ -496,7 +497,7 @@
+ };
+ struct CasePath
+ {
+-#if defined(_WIN32) || defined(__APPLE__)
++#if defined(_WIN32) || defined(__APPLE__) || defined(__DOS64__)
+   static constexpr Options::ActualCase ActualCase = Options::ActualCase::Yes;
+ #endif
+   static constexpr Options::Symlinks Symlinks = Options::Symlinks::None;
+@@ -504,7 +505,7 @@
+ };
+ struct RealPath
+ {
+-#if defined(_WIN32) || defined(__APPLE__)
++#if defined(_WIN32) || defined(__APPLE__) || defined(__DOS64__)
+   static constexpr Options::ActualCase ActualCase = Options::ActualCase::Yes;
+ #endif
+   static constexpr Options::Symlinks Symlinks = Options::Symlinks::Eager;
+@@ -512,7 +513,7 @@
+ };
+ struct LogicalPath
+ {
+-#if defined(_WIN32) || defined(__APPLE__)
++#if defined(_WIN32) || defined(__APPLE__) || defined(__DOS64__)
+   static constexpr Options::ActualCase ActualCase = Options::ActualCase::Yes;
+ #endif
+   static constexpr Options::Symlinks Symlinks = Options::Symlinks::Lazy;
+--- a/Source/cmPathResolver.h
++++ b/Source/cmPathResolver.h
+@@ -60,13 +60,13 @@
+   /** Get the process's working directory.  */
+   virtual std::string GetWorkingDirectory() = 0;
+ 
+-#ifdef _WIN32
++#if defined(_WIN32) || defined(__DOS64__)
+   /** Get the process's working directory on a Windows drive letter.
+       This is a legacy DOS concept supported by 'cmd' shells.  */
+   virtual std::string GetWorkingDirectoryOnDrive(char drive_letter) = 0;
+ #endif
+ 
+-#if defined(_WIN32) || defined(__APPLE__)
++#if defined(_WIN32) || defined(__APPLE__) || defined(__DOS64__)
+   /** Read the on-disk spelling of the last component of a file path.  */
+   virtual cmsys::Status ReadName(std::string const& path,
+                                  std::string& name) = 0;
+--- a/Source/cmStandardLexer.h
++++ b/Source/cmStandardLexer.h
+@@ -71,6 +71,15 @@
+ #  if defined(_MSC_VER)
+ #    define isatty _isatty
+ #  endif
++#elif defined(__DOS64__)
++/* The lexers ask whether their input is the console, as on MSVC with
++   other names: DOS64's. */
++#  include <stdio.h>
++
++#  include <dos64/dos64.h>
++#  include <dos64/stdio.h>
++#  define isatty(fd) dos64_is_console(fd)
++#  define fileno(file) ((int)dos64_fileno(file))
+ #else
+ #  include <unistd.h> // IWYU pragma: export
+ #endif
+--- a/Source/cmStdIoInit.cxx
++++ b/Source/cmStdIoInit.cxx
+@@ -8,7 +8,9 @@
+ #include <cstdlib>
+ #include <iostream>
+ 
+-#include <fcntl.h>
++#ifndef __DOS64__
++#  include <fcntl.h>
++#endif
+ 
+ #ifdef _WIN32
+ #  include <windows.h>
+@@ -20,7 +22,9 @@
+ #  include <cm/string_view>
+ #  include <cmext/string_view>
+ 
+-#  include <unistd.h>
++#  ifndef __DOS64__
++#    include <unistd.h>
++#  endif
+ #endif
+ 
+ #include "cmStdIoStream.h"
+@@ -49,7 +53,7 @@
+   }
+   SetStdHandle(nStdHandle, reinterpret_cast<HANDLE>(_get_osfhandle(fd)));
+ }
+-#else
++#elif !defined(__DOS64__)
+ void InitStdPipe(int fd)
+ {
+   if (fcntl(fd, F_GETFD) != -1 || errno != EBADF) {
+@@ -76,6 +80,9 @@
+     InitStdPipe(0, STD_INPUT_HANDLE, stdin, L"rb");
+     InitStdPipe(1, STD_OUTPUT_HANDLE, stdout, L"wb");
+     InitStdPipe(2, STD_ERROR_HANDLE, stderr, L"wb");
++#elif defined(__DOS64__)
++    // DOS64's standard handles are always there: a program starts with
++    // them, the console's when its parent gives no others.
+ #else
+     InitStdPipe(STDIN_FILENO);
+     InitStdPipe(STDOUT_FILENO);
+--- a/Source/cmStdIoStream.cxx
++++ b/Source/cmStdIoStream.cxx
+@@ -19,7 +19,11 @@
+ #  include <cm/string_view>
+ #  include <cmext/string_view>
+ 
+-#  include <unistd.h>
++#  ifdef __DOS64__
++#    include <dos64/dos64.h>
++#  else
++#    include <unistd.h>
++#  endif
+ #endif
+ 
+ #include "cm_fileno.hxx"
+@@ -139,7 +143,11 @@
+   }
+ #else
+   static_cast<void>(direction);
++#  ifdef __DOS64__
++  if (dos64_is_console(this->FD_) && TermIsVT100()) {
++#  else
+   if (isatty(this->FD_) && TermIsVT100()) {
++#  endif
+     this->Kind_ = TermKind::VT100;
+   }
+ #endif
+--- a/Source/cm_sys_stat.h
++++ b/Source/cm_sys_stat.h
+@@ -2,10 +2,33 @@
+    file LICENSE.rst or https://cmake.org/licensing for details.  */
+ #pragma once
+ 
+-#if defined(_MSC_VER)
++#if defined(_MSC_VER) || defined(__DOS64__)
+ using mode_t = unsigned short;
+ #endif
+ 
+-#include <sys/types.h>
++#ifdef __DOS64__
++/* DOS64 keeps one permission, the owner's write, as the read-only attribute
++   (D125); CMake's modes keep POSIX's numbers, which kwsys's SystemTools maps
++   to it. */
++#  define S_IRUSR 0400
++#  define S_IWUSR 0200
++#  define S_IXUSR 0100
++#  define S_IRWXU 0700
++#  define S_IRGRP 0040
++#  define S_IWGRP 0020
++#  define S_IXGRP 0010
++#  define S_IRWXG 0070
++#  define S_IROTH 0004
++#  define S_IWOTH 0002
++#  define S_IXOTH 0001
++#  define S_IRWXO 0007
++#  define S_IREAD S_IRUSR
++#  define S_IWRITE S_IWUSR
++#  define S_IEXEC S_IXUSR
++#endif
++
++#ifndef __DOS64__ /* DOS64 has no POSIX: kwsys's SystemTools tells of files. */
++#  include <sys/types.h>
+ // include sys/stat.h after sys/types.h
+-#include <sys/stat.h> // IWYU pragma: export
++#  include <sys/stat.h> // IWYU pragma: export
++#endif
+--- a/Source/cmSystemTools.cxx
++++ b/Source/cmSystemTools.cxx
+@@ -30,7 +30,7 @@
+ 
+ #include <iterator>
+ 
+-#if defined(_WIN32) || defined(__APPLE__)
++#if defined(_WIN32) || defined(__APPLE__) || defined(__DOS64__)
+ #  include <unordered_map>
+ #endif
+ 
+@@ -53,7 +53,7 @@
+ #include "cmValue.h"
+ #include "cmWorkingDirectory.h"
+ 
+-#if !defined(CMAKE_BOOTSTRAP)
++#if !defined(CMAKE_BOOTSTRAP) && !defined(CMake_NO_LIBARCHIVE)
+ #  include <cm3p/archive.h>
+ #  include <cm3p/archive_entry.h>
+ 
+@@ -93,7 +93,9 @@
+ #  include <mutex>
+ #endif
+ 
+-#include <fcntl.h>
++#ifndef __DOS64__
++#  include <fcntl.h>
++#endif
+ 
+ #include "cmsys/Directory.hxx"
+ #ifdef _WIN32
+@@ -111,6 +113,9 @@
+ #  include <shlobj.h>
+ // include wincrypt.h after windows.h
+ #  include <wincrypt.h>
++#elif defined(__DOS64__)
++#  include <dos64/dos64.h>
++#  include <dos64/stdlib.h>
+ #else
+ #  include <unistd.h>
+ 
+@@ -136,7 +141,7 @@
+ #  include <sys/ioctl.h>
+ #endif
+ 
+-#if !defined(_WIN32) && !defined(__ANDROID__)
++#if !defined(_WIN32) && !defined(__ANDROID__) && !defined(__DOS64__)
+ #  include <sys/utsname.h>
+ #endif
+ 
+@@ -149,7 +154,7 @@
+ #endif
+ 
+ #ifndef CMAKE_NO_GETPWNAM
+-#  if defined(_WIN32)
++#  if defined(_WIN32) || defined(__DOS64__)
+ #    define CMAKE_NO_GETPWNAM
+ #  endif
+ #endif
+@@ -255,6 +260,35 @@
+   CloseHandle(h);
+   return cmsys::Status::Success();
+ }
++#elif defined(__DOS64__)
++// DOS64 keeps a working directory for each drive, as DOS does (D125).
++std::string GetDosDriveWorkingDirectory(char letter)
++{
++  char buffer[1024];
++  int const drive = cmsysString_toupper(letter) - 'A' + 1;
++  if (drive < 1 || drive > 26 ||
++      dos64_getcwd(drive, buffer, sizeof(buffer)) < 0) {
++    return std::string();
++  }
++  return buffer;
++}
++
++// The name a directory search finds is the one on disk.
++cmsys::Status ReadNameOnDisk(std::string const& path, std::string& name)
++{
++  dos64_find_data data;
++  int64_t const search = dos64_find_first(
++    path.c_str(),
++    DOS64_ATTR_READ_ONLY | DOS64_ATTR_HIDDEN | DOS64_ATTR_SYSTEM |
++      DOS64_ATTR_DIRECTORY | DOS64_ATTR_ARCHIVE,
++    &data);
++  if (search < 0) {
++    return cmsys::Status::POSIX(dos64_to_errno(search));
++  }
++  dos64_find_close(search);
++  name = data.name;
++  return cmsys::Status::Success();
++}
+ #elif defined(__APPLE__)
+ cmsys::Status ReadNameOnDiskIterateDir(std::string const& path,
+                                        std::string& name)
+@@ -329,14 +363,14 @@
+   {
+     return cmSystemTools::GetLogicalWorkingDirectory();
+   }
+-#ifdef _WIN32
++#if defined(_WIN32) || defined(__DOS64__)
+   std::string GetWorkingDirectoryOnDrive(char letter) override
+   {
+     return GetDosDriveWorkingDirectory(letter);
+   }
+ #endif
+ 
+-#if defined(_WIN32) || defined(__APPLE__)
++#if defined(_WIN32) || defined(__APPLE__) || defined(__DOS64__)
+   struct NameOnDisk
+   {
+     cmsys::Status Status;
+@@ -366,7 +400,7 @@
+ 
+ } // namespace
+ 
+-#if defined(_WIN32) || defined(__APPLE__)
++#if defined(_WIN32) || defined(__APPLE__) || defined(__DOS64__)
+ cmsys::Status cmSystemTools::ReadNameOnDisk(std::string const& path,
+                                             std::string& name)
+ {
+@@ -374,7 +408,7 @@
+ }
+ #endif
+ 
+-#if !defined(HAVE_ENVIRON_NOT_REQUIRE_PROTOTYPE)
++#if !defined(HAVE_ENVIRON_NOT_REQUIRE_PROTOTYPE) && !defined(__DOS64__)
+ // For GetEnvironmentVariables
+ #  if defined(_WIN32)
+ extern __declspec(dllimport) char** environ;
+@@ -383,7 +417,7 @@
+ #  endif
+ #endif
+ 
+-#if !defined(CMAKE_BOOTSTRAP)
++#if !defined(CMAKE_BOOTSTRAP) && !defined(CMake_NO_LIBARCHIVE)
+ // Get path that was read from the archive.
+ static char const* cm_archive_entry_pathname(struct archive_entry* entry)
+ {
+@@ -1265,7 +1299,7 @@
+   bool HasErrors() const;
+ 
+ private:
+-#ifndef _WIN32
++#if !defined(_WIN32) && !defined(__DOS64__)
+   mode_t mode_;
+ #endif
+   std::string filepath_;
+@@ -1273,7 +1307,7 @@
+ 
+ FileModeGuard::FileModeGuard(std::string const& file_path, std::string* emsg)
+ {
+-#ifndef _WIN32
++#if !defined(_WIN32) && !defined(__DOS64__)
+   struct stat file_stat;
+   if (stat(file_path.c_str(), &file_stat) != 0) {
+     if (emsg) {
+@@ -1293,7 +1327,7 @@
+ {
+   assert(filepath_.empty() == false);
+ 
+-#ifndef _WIN32
++#if !defined(_WIN32) && !defined(__DOS64__)
+   struct stat file_stat;
+   if (stat(filepath_.c_str(), &file_stat) != 0) {
+     if (emsg) {
+@@ -1428,6 +1462,9 @@
+ #  ifdef _MSC_VER
+ using mode_t = cmSystemTools::SystemTools::mode_t;
+ #  endif
++#elif defined(__DOS64__)
++#  include <random>
++using mode_t = cmSystemTools::SystemTools::mode_t;
+ #else
+ #  include <sys/stat.h>
+ #endif
+@@ -1439,12 +1476,25 @@
+   if (ret == 0 && mode)
+     cmSystemTools::SystemTools::SetPermissions(dir, *mode);
+   return ret;
++#elif defined(__DOS64__)
++  int64_t result = dos64_mkdir(dir);
++  if (result < 0) {
++    // DOS answers "access denied" for a name that is taken.
++    errno = dos64_get_attributes(dir) >= 0 ? EEXIST : dos64_to_errno(result);
++    return -1;
++  }
++  if (mode) {
++    cmSystemTools::SystemTools::SetPermissions(dir, *mode);
++  }
++  return 0;
+ #else
+   return mkdir(dir, mode ? *mode : 0777);
+ #endif
+ }
+ 
+-#ifdef CMAKE_NO_MKDTEMP
++#if defined(__DOS64__)
++// DOS64 makes temporary directories as Windows does (below).
++#elif defined(CMAKE_NO_MKDTEMP)
+ namespace {
+ char* cm_mkdtemp_fallback(char* template_)
+ {
+@@ -1500,7 +1550,7 @@
+     ++sep;
+   }
+ 
+-#ifdef _WIN32
++#if defined(_WIN32) || defined(__DOS64__)
+   int const nchars = 36;
+   char const chars[nchars + 1] = "abcdefghijklmnopqrstuvwxyz0123456789";
+ 
+@@ -1723,6 +1773,24 @@
+     *err = cmsys::Status::Windows_GetLastError().GetString();
+   }
+   return RenameResult::Failure;
++#elif defined(__DOS64__)
++  // DOS's rename does not replace its target: the target goes first, unless
++  // it is kept.
++  if (dos64_get_attributes(newname.c_str()) >= 0 &&
++      cmsys::SystemTools::Strucmp(oldname.c_str(), newname.c_str()) != 0) {
++    if (replace == Replace::No) {
++      return RenameResult::NoReplace;
++    }
++    dos64_delete(newname.c_str());
++  }
++  int64_t result = dos64_rename(oldname.c_str(), newname.c_str());
++  if (result >= 0) {
++    return RenameResult::Success;
++  }
++  if (err) {
++    *err = cmsys::Status::POSIX(dos64_to_errno(result)).GetString();
++  }
++  return RenameResult::Failure;
+ #else
+   // On UNIX we have OS-provided calls to create 'newname' atomically.
+   if (replace == Replace::No) {
+@@ -1857,7 +1925,7 @@
+ 
+ std::string cmSystemTools::ConvertToOutputPath(std::string const& path)
+ {
+-#if defined(_WIN32) && !defined(__CYGWIN__)
++#if (defined(_WIN32) && !defined(__CYGWIN__)) || defined(__DOS64__)
+   if (s_ForceUnixPaths) {
+     return cmSystemTools::ConvertToUnixOutputPath(path);
+   }
+@@ -1869,7 +1937,7 @@
+ 
+ void cmSystemTools::ConvertToOutputSlashes(std::string& path)
+ {
+-#if defined(_WIN32) && !defined(__CYGWIN__)
++#if (defined(_WIN32) && !defined(__CYGWIN__)) || defined(__DOS64__)
+   if (!s_ForceUnixPaths) {
+     // Convert to windows slashes.
+     std::string::size_type pos = 0;
+@@ -1908,7 +1976,7 @@
+ 
+ std::string cmSystemTools::ConvertToRunCommandPath(std::string const& path)
+ {
+-#if defined(_WIN32) && !defined(__CYGWIN__)
++#if (defined(_WIN32) && !defined(__CYGWIN__)) || defined(__DOS64__)
+   return cmSystemTools::ConvertToWindowsOutputPath(path);
+ #else
+   return cmSystemTools::ConvertToUnixOutputPath(path);
+@@ -2123,7 +2191,7 @@
+ 
+ std::vector<std::string> cmSystemTools::SplitEnvPath(cm::string_view in)
+ {
+-#if defined(_WIN32) && !defined(__CYGWIN__)
++#if (defined(_WIN32) && !defined(__CYGWIN__)) || defined(__DOS64__)
+   static cm::string_view sep = ";"_s;
+ #else
+   static cm::string_view sep = ":"_s;
+@@ -2158,7 +2226,7 @@
+ {
+   p = ResolveTildePath(p);
+   using namespace cm::PathResolver;
+-#ifdef _WIN32
++#if defined(_WIN32) || defined(__DOS64__)
+   // IWYU pragma: no_forward_declare cm::PathResolver::Policies::CasePath
+   static Resolver<Policies::CasePath> const resolver(RealOS);
+ #else
+@@ -2202,6 +2270,13 @@
+       env.emplace_back(cmsys::Encoding::ToNarrow(p));
+     }
+   }
++#  elif defined(__DOS64__)
++  // DOS64's environment is the PIB's block, which dos64_setenv() keeps up to
++  // date: NAME=value strings, then an empty one (D125).
++  for (char const* p = dos64_get_pib()->environment; p && *p;
++       p += strlen(p) + 1) {
++    env.emplace_back(p);
++  }
+ #  else
+   for (int cc = 0; environ[cc]; ++cc) {
+     env.emplace_back(environ[cc]);
+@@ -2317,7 +2392,7 @@
+   std::string const& encoding, bool verbose, std::string const& mtime,
+   std::string const& format, int compressionLevel, int numThreads)
+ {
+-#if !defined(CMAKE_BOOTSTRAP)
++#if !defined(CMAKE_BOOTSTRAP) && !defined(CMake_NO_LIBARCHIVE)
+   cmWorkingDirectory workdir(cmSystemTools::GetLogicalWorkingDirectory());
+   if (!workingDirectory.empty()) {
+     workdir.SetDirectory(workingDirectory);
+@@ -2392,6 +2467,10 @@
+   }
+   return tarCreatedSuccessfully;
+ #else
++#  ifdef CMake_NO_LIBARCHIVE
++  cmSystemTools::Error("This CMake has no archive support: libarchive is "
++                       "not ported to DOS64 yet.");
++#  endif
+   (void)arFileName;
+   (void)files;
+   (void)excludeFiles;
+@@ -2401,7 +2480,7 @@
+ #endif
+ }
+ 
+-#if !defined(CMAKE_BOOTSTRAP)
++#if !defined(CMAKE_BOOTSTRAP) && !defined(CMake_NO_LIBARCHIVE)
+ namespace {
+ #  define BSDTAR_FILESIZE_PRINTF "%lu"
+ #  define BSDTAR_FILESIZE_TYPE unsigned long
+@@ -2944,10 +3023,14 @@
+                                cmTarExtractTimestamps extractTimestamps,
+                                std::string const& encoding, bool verbose)
+ {
+-#if !defined(CMAKE_BOOTSTRAP)
++#if !defined(CMAKE_BOOTSTRAP) && !defined(CMake_NO_LIBARCHIVE)
+   return extract_tar(arFileName, files, excludeFiles, encoding, verbose,
+                      extractTimestamps, true);
+ #else
++#  ifdef CMake_NO_LIBARCHIVE
++  cmSystemTools::Error("This CMake has no archive support: libarchive is "
++                       "not ported to DOS64 yet.");
++#  endif
+   (void)arFileName;
+   (void)files;
+   (void)excludeFiles;
+@@ -2963,10 +3046,14 @@
+                             std::vector<std::string> const& excludeFiles,
+                             std::string const& encoding, bool verbose)
+ {
+-#if !defined(CMAKE_BOOTSTRAP)
++#if !defined(CMAKE_BOOTSTRAP) && !defined(CMake_NO_LIBARCHIVE)
+   return extract_tar(arFileName, files, excludeFiles, encoding, verbose,
+                      cmTarExtractTimestamps::Yes, false);
+ #else
++#  ifdef CMake_NO_LIBARCHIVE
++  cmSystemTools::Error("This CMake has no archive support: libarchive is "
++                       "not ported to DOS64 yet.");
++#  endif
+   (void)arFileName;
+   (void)files;
+   (void)excludeFiles;
+@@ -3132,6 +3219,10 @@
+   unsigned int t2 = static_cast<unsigned int>(ft.dwLowDateTime);
+   unsigned int pid = static_cast<unsigned int>(GetCurrentProcessId());
+   return t1 ^ t2 ^ pid;
++#elif defined(__DOS64__)
++  // The microseconds since start-up and the program's number.
++  return static_cast<unsigned int>(dos64_microseconds()) ^
++    (static_cast<unsigned int>(dos64_get_pib()->id) << 21);
+ #else
+   union
+   {
+@@ -3222,7 +3313,11 @@
+ 
+ std::string FindOwnExecutable(char const* argv0)
+ {
+-#if defined(_WIN32) && !defined(__CYGWIN__)
++#if defined(__DOS64__)
++  // The PIB names the program by its full path (D125).
++  static_cast<void>(argv0);
++  std::string exe = dos64_get_pib()->program;
++#elif defined(_WIN32) && !defined(__CYGWIN__)
+   static_cast<void>(argv0);
+   wchar_t modulepath[_MAX_PATH];
+   ::GetModuleFileNameW(nullptr, modulepath, sizeof(modulepath));
+@@ -4446,7 +4541,7 @@
+   if (!cmSystemTools::FileIsDirectory(dir)) {
+     return cm::nullopt;
+   }
+-#if defined(_WIN32) || defined(__APPLE__)
++#if defined(_WIN32) || defined(__APPLE__) || defined(__DOS64__)
+   return DirCase::Insensitive;
+ #elif defined(__linux__)
+   int fd = open(dir.c_str(), O_RDONLY);
+@@ -4543,6 +4638,8 @@
+ {
+ #if defined(_WIN32)
+   return "Windows";
++#elif defined(__DOS64__)
++  return "DOS64";
+ #elif defined(__MSYS__)
+   return "MSYS";
+ #elif defined(__CYGWIN__)
+@@ -4579,7 +4676,7 @@
+ 
+ char cmSystemTools::GetSystemPathlistSeparator()
+ {
+-#if defined(_WIN32)
++#if defined(_WIN32) || defined(__DOS64__)
+   return ';';
+ #else
+   return ':';
+@@ -4589,7 +4686,8 @@
+ cm::string_view cmSystemTools::GetFilenameNameView(cm::string_view filename)
+ {
+ // implementation mostly taken from cmsys::SystemTools
+-#if defined(_WIN32) || defined(KWSYS_SYSTEMTOOLS_SUPPORT_WINDOWS_SLASHES)
++#if defined(_WIN32) || defined(KWSYS_SYSTEMTOOLS_SUPPORT_WINDOWS_SLASHES) ||  \
++  defined(__DOS64__)
+   cm::static_string_view separators = "/\\"_s;
+ #else
+   char separators = '/';
+--- a/Source/cmSystemTools.h
++++ b/Source/cmSystemTools.h
+@@ -4,7 +4,7 @@
+ 
+ #include "cmConfigure.h" // IWYU pragma: keep
+ 
+-#if !defined(_WIN32)
++#if !defined(_WIN32) && !defined(__DOS64__)
+ #  include <sys/types.h>
+ #endif
+ 
+@@ -677,7 +677,7 @@
+   /** Return subview of the full filename (i.e. file name without path) */
+   static cm::string_view GetFilenameNameView(cm::string_view filename);
+ 
+-#if defined(_WIN32) || defined(__APPLE__)
++#if defined(_WIN32) || defined(__APPLE__) || defined(__DOS64__)
+   /** Read the on-disk spelling of the full filename's last component. */
+   static cmsys::Status ReadNameOnDisk(std::string const& path,
+                                       std::string& name);
+--- a/Source/cmTimestamp.cxx
++++ b/Source/cmTimestamp.cxx
+@@ -152,6 +152,9 @@
+ {
+ #if defined(_MSC_VER) && _MSC_VER >= 1400
+   return _mkgmtime(&tm);
++#elif defined(__DOS64__)
++  // DOS64's C library has no time zones: mktime() takes the time as UTC.
++  return mktime(&tm);
+ #else
+   // From Linux timegm() manpage.
+ 
+--- a/Source/cmUVProcessChain.cxx
++++ b/Source/cmUVProcessChain.cxx
+@@ -12,7 +12,9 @@
+ 
+ #include <cm3p/uv.h>
+ 
+-#include "cmsys/Process.h"
++#ifndef __DOS64__ // DOS64 has no kwsys processes (D125).
++#  include "cmsys/Process.h"
++#endif
+ 
+ #include "cm_fileno.hxx"
+ 
+@@ -462,11 +464,15 @@
+ 
+ void cmUVProcessChain::InternalData::Terminate()
+ {
++#ifdef __DOS64__
++  // DOS64's processes have ended when libuv's uv_spawn() returns (D120).
++#else
+   for (std::unique_ptr<ProcessData> const& p : this->Processes) {
+     if (!p->ProcessStatus.Finished) {
+       cmsysProcess_KillPID(static_cast<unsigned long>(p->Process->pid));
+     }
+   }
++#endif
+ }
+ 
+ cmUVProcessChain::cmUVProcessChain()
+--- a/Source/cmVersion_Dependencies.cxx
++++ b/Source/cmVersion_Dependencies.cxx
+@@ -8,8 +8,13 @@
+ #  include <utility>
+ #  include <vector>
+ 
+-#  include <cm3p/archive.h>
+-#  include <cm3p/curl/curl.h>
++// DOS64 builds CMake without libarchive and curl (D125).
++#  ifndef CMake_NO_LIBARCHIVE
++#    include <cm3p/archive.h>
++#  endif
++#  ifndef CMake_NO_CURL
++#    include <cm3p/curl/curl.h>
++#  endif
+ #  include <cm3p/expat.h>
+ #  include <cm3p/json/version.h>
+ #  include <cm3p/kwiml/version.h>
+@@ -36,6 +41,7 @@
+ 
+   // BZIP2 is not directly used in CMake, so it is not included here
+ 
++#  ifndef CMake_NO_LIBARCHIVE
+   // BZIP2 (libarchive)
+   {
+     char const* bzip2Version = archive_bzlib_version();
+@@ -59,6 +65,7 @@
+       deps.emplace_back(std::move(info));
+     }
+   }
++#  endif
+ 
+   // CPPDAP
+   {
+@@ -75,6 +82,7 @@
+     deps.emplace_back(std::move(info));
+   }
+ 
++#  ifndef CMake_NO_CURL
+   // CURL
+   {
+     curl_version_info_data* curlVersion = curl_version_info(CURLVERSION_NOW);
+@@ -157,6 +165,7 @@
+       }
+     }
+   }
++#  endif
+ 
+   // EXPAT
+   {
+@@ -216,6 +225,7 @@
+     deps.emplace_back(std::move(info));
+   }
+ 
++#  ifndef CMake_NO_LIBARCHIVE
+   // LIBARCHIVE
+   {
+     DependencyInfo info;
+@@ -231,9 +241,11 @@
+ #  endif
+     deps.emplace_back(std::move(info));
+   }
++#  endif
+ 
+   // LIBLZMA is not directly used in CMake, so it is not included here
+ 
++#  ifndef CMake_NO_LIBARCHIVE
+   // LIBLZMA (libarchive)
+   {
+     char const* liblzmaVersion = archive_liblzma_version();
+@@ -252,6 +264,7 @@
+       deps.emplace_back(std::move(info));
+     }
+   }
++#  endif
+ 
+   // LIBRHASH
+   {
+@@ -317,6 +330,7 @@
+     deps.emplace_back(std::move(info));
+   }
+ 
++#  ifndef CMake_NO_LIBARCHIVE
+   // ZLIB (libarchive)
+   {
+     char const* zlibVersion = archive_zlib_version();
+@@ -335,9 +349,11 @@
+       deps.emplace_back(std::move(info));
+     }
+   }
++#  endif
+ 
+   // ZSTD is not directly used in CMake, so it is not included here
+ 
++#  ifndef CMake_NO_LIBARCHIVE
+   // ZSTD (libarchive)
+   {
+     char const* zstdVersion = archive_libzstd_version();
+@@ -356,6 +372,7 @@
+       deps.emplace_back(std::move(info));
+     }
+   }
++#  endif
+ 
+   return deps;
+ }
+--- a/Source/cmWorkerPool.cxx
++++ b/Source/cmWorkerPool.cxx
+@@ -15,7 +15,9 @@
+ 
+ #include <cm3p/uv.h>
+ 
+-#include <sys/types.h>
++#ifndef __DOS64__ // ssize_t comes with libuv on DOS64.
++#  include <sys/types.h>
++#endif
+ 
+ #include "cmRange.h"
+ #include "cmStringAlgorithms.h"

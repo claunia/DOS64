@@ -1,0 +1,103 @@
+SPDX-License-Identifier: BSD-3-Clause
+
+This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
+Licensed under the 3-clause BSD license, as CMake is; see third_party/cmake/LICENSE.rst.
+
+zlib and expat as CMake bundles them, on DOS64 (D125): zlib's core needs no POSIX header and offsets are 64 bits wide;
+expat takes its hash salt from DOS64's RANDOM$ device, or else from the time.
+
+--- a/Utilities/cmzlib/zconf.h
++++ b/Utilities/cmzlib/zconf.h
+@@ -435,15 +435,20 @@
+    typedef unsigned long z_crc_t;
+ #endif
+ 
+-#if !defined(_WIN32)
++#if !defined(_WIN32) && !defined(__DOS64__)
+ #  define Z_HAVE_UNISTD_H
+ #endif
+ 
++/* DOS64 has no off_t: offsets are 64 bits wide. */
++#if defined(__DOS64__) && !defined(z_off_t)
++#  define z_off_t long long
++#endif
++
+ #ifdef HAVE_STDARG_H    /* may be set to #if 1 by ./configure */
+ #  define Z_HAVE_STDARG_H
+ #endif
+ 
+-#ifdef STDC
++#if defined(STDC) && !defined(__DOS64__)
+ #  ifndef Z_SOLO
+ #    include <sys/types.h>      /* for off_t */
+ #  endif
+--- a/Utilities/cmzlib/zutil.c
++++ b/Utilities/cmzlib/zutil.c
+@@ -6,7 +6,7 @@
+ /* @(#) $Id$ */
+ 
+ #include "zutil.h"
+-#ifndef Z_SOLO
++#if !defined(Z_SOLO) && !defined(__DOS64__) /* DOS64 has no gzip file functions. */
+ #  include "gzguts.h"
+ #endif
+ 
+--- a/Utilities/cmexpat/lib/xmlparse.c
++++ b/Utilities/cmexpat/lib/xmlparse.c
+@@ -113,6 +113,8 @@
+ 
+ #ifdef _WIN32
+ #  define getpid GetCurrentProcessId
++#elif defined(__DOS64__)
++#  include <time.h> /* timespec_get() */
+ #else
+ #  include <sys/time.h>  /* gettimeofday() */
+ #  include <sys/types.h> /* getpid() */
+@@ -157,7 +159,7 @@
+ #if ! defined(HAVE_GETRANDOM) && ! defined(HAVE_SYSCALL_GETRANDOM)             \
+     && ! defined(HAVE_ARC4RANDOM_BUF) && ! defined(HAVE_ARC4RANDOM)            \
+     && ! defined(HAVE_GETENTROPY) && ! defined(XML_DEV_URANDOM)                \
+-    && ! defined(_WIN32) && ! defined(XML_POOR_ENTROPY)
++    && ! defined(_WIN32) && ! defined(__DOS64__) && ! defined(XML_POOR_ENTROPY)
+ #  error You do not have support for any sources of high quality entropy \
+     enabled.  For end user security, that is probably not what you want. \
+     \
+@@ -1088,6 +1090,10 @@
+   FILETIME ft;
+   GetSystemTimeAsFileTime(&ft); /* never fails */
+   return ft.dwHighDateTime ^ ft.dwLowDateTime;
++#  elif defined(__DOS64__)
++  struct timespec ts;
++  timespec_get(&ts, TIME_UTC);
++  return (unsigned long)ts.tv_nsec;
+ #  else
+   struct timeval tv;
+   int gettimeofday_res;
+@@ -1136,6 +1142,18 @@
+   if (writeRandomBytes_rand_s(&entropy, sizeof(entropy))) {
+     return ENTROPY_DEBUG("rand_s", entropy);
+   }
++#  elif defined(__DOS64__)
++  /* DOS64's RANDOM$ device, read as a file. */
++  {
++    FILE *random = fopen("RANDOM$", "rb");
++    if (random) {
++      size_t got = fread(&entropy, 1, sizeof(entropy), random);
++      fclose(random);
++      if (got == sizeof(entropy)) {
++        return ENTROPY_DEBUG("RANDOM$", entropy);
++      }
++    }
++  }
+ #  elif defined(HAVE_GETENTROPY)
+   if (writeRandomBytes_getentropy(&entropy, sizeof(entropy))) {
+     return ENTROPY_DEBUG("getentropy", entropy);
+@@ -1155,7 +1173,7 @@
+ 
+   entropy.k[0] = 0;
+   entropy.k[1] = gather_time_entropy();
+-#  if ! defined(__wasi__)
++#  if ! defined(__wasi__) && ! defined(__DOS64__)
+   /* Process ID is 0 bits entropy if attacker has local access */
+   entropy.k[1] ^= getpid();
+ #  endif
