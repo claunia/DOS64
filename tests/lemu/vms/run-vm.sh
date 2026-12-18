@@ -68,8 +68,9 @@
 #   NIC_MODEL   net variant: QEMU's card, such as e1000, e1000e or rtl8139 (default: virtio-net-pci)
 #   SMB_PORT    net variant: the host's port the guest's 10.0.2.100:445 reaches (default: 4445)
 #   NET_HOSTFWD net variant: a host forward, such as tcp:127.0.0.1:4450-:445, to reach a server in the guest
-#   AUDIO       a sound card for any variant: hda (Intel HDA with a duplex codec) or ac97; what it plays goes to
-#               AUDIO_WAV (default: build/<preset>/lemu/audio.wav), which LEMU's sound tool or a script can check
+#   AUDIO       sound for any variant, one or more of: hda (Intel HDA with a duplex codec), ac97 and pcspk (the PC
+#               speaker), separated by blanks; what they play goes to AUDIO_WAV (default:
+#               build/<preset>/lemu/audio.wav), which LEMU's sound tool or a script can check
 #   AUDIO_DRIVER QEMU's audio backend for it: wav (default), which keeps what it plays but records nothing, or none,
 #               which records silence, for recording tests
 #   BAD_SECTORS blank variant: sectors of the second disk that fail to read, separated by blanks, for SCANDISK's
@@ -324,19 +325,18 @@ case "${AUDIO_DRIVER:-wav}" in
     *) audiodev="${AUDIO_DRIVER},id=snd0" ;;
 esac
 
-case "${AUDIO:-}" in
-    hda)
-        args+=(-audiodev "$audiodev" -device intel-hda
-            -device hda-duplex,audiodev=snd0)
-        ;;
-    ac97)
-        args+=(-audiodev "$audiodev" -device AC97,audiodev=snd0)
-        ;;
-    "") ;;
-    *)
-        echo "run-vm.sh: unknown AUDIO '$AUDIO'" >&2
-        exit 2
-        ;;
-esac
+[ -n "${AUDIO:-}" ] && args+=(-audiodev "$audiodev")
+
+for card in ${AUDIO:-}; do
+    case "$card" in
+        hda) args+=(-device intel-hda -device hda-duplex,audiodev=snd0) ;;
+        ac97) args+=(-device AC97,audiodev=snd0) ;;
+        pcspk) args+=(-machine pcspk-audiodev=snd0) ;;
+        *)
+            echo "run-vm.sh: unknown AUDIO '$card'" >&2
+            exit 2
+            ;;
+    esac
+done
 
 exec "$qemu" "${args[@]}" "$@"
