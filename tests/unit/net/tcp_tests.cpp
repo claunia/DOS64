@@ -243,6 +243,50 @@ TEST_F(Tcp, MovesMoreThanTheWindowThroughASlowReader)
     EXPECT_TRUE(sent == got);
 }
 
+TEST_F(Tcp, MovesMegabytesAcrossTheSequenceWrap)
+{
+    // The server's first sequence number is 1 MiB short of the wrap, so the 4 MiB it sends cross it.
+    B()->tcp_isn = 0u - 1048576u - 64000u - (uint32_t)(clock * 250);
+
+    int client, server;
+
+    Connect(client, server);
+    ASSERT_GE(B()->tcp[server].iss, 0xFFF00000u);
+
+    std::string sent, got;
+
+    for(int i = 0; i < 4 * 1048576; i++) sent += (char)(i * 31 + i / 4096);
+
+    size_t at = 0;
+
+    // Like a file copy from a share: the server sends, and the reader takes uneven pieces, so the window closes and
+    // opens again many times over.
+    for(int round = 0; round < 200000 && got.size() < sent.size(); round++)
+    {
+        if(at < sent.size())
+        {
+            int n = net_tcp_send(B(), server, sent.data() + at, sent.size() - at);
+
+            ASSERT_GE(n, 0);
+            at += (size_t)n;
+        }
+
+        Pump();
+
+        char buffer[4096];
+        int  n = net_tcp_receive(A(), client, buffer, round % 3 ? sizeof(buffer) : 700);
+
+        if(n > 0) got.append(buffer, (size_t)n);
+
+        Advance(NET_TICK_MS);
+    }
+
+    EXPECT_EQ(sent.size(), got.size());
+    EXPECT_TRUE(sent == got);
+    EXPECT_EQ(0u, B()->tcp[server].retries);
+    EXPECT_EQ(TCP_ESTABLISHED, A()->tcp[client].state);
+}
+
 TEST_F(Tcp, RecoversFromLostSegments)
 {
     int client, server;
