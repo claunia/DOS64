@@ -3002,5 +3002,11 @@ output amplifier is set to 0 dB; the pins play, drive headphones when they can, 
 The device plays 16-bit stereo at 48 kHz, the rate every codec has, through the first output stream descriptor, from
 four periods of 1024 frames in a cyclic buffer; each period's interrupt (MSI, MSI-X or INTx) has the kernel fill every
 period that played since, as the link position tells. The master volume is the DAC's output amplifier, or the pins'
-when it has none, scaled over its steps. Recording, through an ADC, is a task of its own. Tested in QEMU (`intel-hda`
-with `hda-duplex`), whose wav backend recorded tones of the frequencies, formats and volumes asked for.
+when it has none, scaled over its steps. It records too: an ADC with a way back, through mixers and
+selectors, to a pin the default configuration calls a microphone, else a line input, is set up as the output's path
+is, the pin taking input, through the first input stream descriptor and its own cyclic buffer, each period handed to
+the kernel (`dos64k_audio_captured()`); its volume, MIC or LINE by the pin, is the ADC's input amplifier on the
+connection it records from, else the pin's. Tested in QEMU (`intel-hda`
+with `hda-duplex`), whose wav backend recorded tones of the frequencies, formats and volumes asked for, and whose
+none backend, which records silence where the wav backend records nothing, gave a recording of the length asked
+for.

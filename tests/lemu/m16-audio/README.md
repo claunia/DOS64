@@ -15,6 +15,12 @@ What the audio drivers play is kept by QEMU's wav backend, and measured on the h
    both channels with peaks near 13000 (the tone's half amplitude at the master volume's first 80), then 1000 Hz near
    13000, then 250 Hz near 4800 (30).
 
+5. Recording: start the VM with `AUDIO=hda AUDIO_DRIVER=none` too, as QEMU's wav backend records nothing and its none
+   backend records silence. HDA.SYS ends its first line with `line in`; `AUDIOTEST LIST` shows `input` and the
+   volumes MASTER and LINE; `AUDIOTEST VOLUME 0 LINE 60` sets it, as `AUDIOTEST VOLUME` shows; `AUDIOTEST RECORD
+   C:\REC.WAV 2` records 352800 bytes, and the file copied out with mtools is a WAV of 2.0 s at 44100 Hz, 16-bit
+   stereo, silent.
+
 ## Expected result
 
 The tones' frequencies and levels in the recording are those asked for, whatever the stream's rate, bits and
