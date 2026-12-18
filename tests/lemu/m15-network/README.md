@@ -79,7 +79,17 @@ buffer fills.
     `TLS_DIR` (a new certificate), the server is refused as "not the one accepted". With `ACCEPTED.TXT` deleted and
     the server's `testca.pem` copied into `C:\DOS64\CERTS`, it connects as trusted, `www.google.com` still does, and
     `/HOST:wrong.local` is refused for its name.
-16. `vm-power quit`, and stop Samba with `pkill -x smbd` and the TLS server with `pkill -f s_server`.
+16. TELNET: `tests/lemu/m15-network/telnet-server.py` (127.0.0.1 port 2323, no shell), and `TELNET 10.0.2.2 2323`:
+    the test screen says the terminal types `XTERM, VT100, ANSI` and the size, 80x25 (80x50 after
+    `MODE CON LINES=50`); its 16 colours, bold, reverse, 256-colour green and true-colour yellow, box drawing in
+    UTF-8 and DEC's set, `café ñ ½`, `?` for the euro, and the arrow and shades show; the cursor report is
+    `\x1b[9;1R`. Keys come back as xterm sends them (`a`, `\x1b[A`, `\x1bOP`, `\x1b[15~`, `\x1b[24~`, `\x1b[3~`,
+    `\x1b[Z` for Shift+Tab, `\x03` for Ctrl+C, `\x1bx` for Alt+X, `\x7f` for Backspace, `\r\n` for Enter), in
+    the scrolling region below row 11. Ctrl+] and `STATUS` describe the connection, `QUIT` ends it, and Q makes the
+    host end it, leaving its screen. `TELNET example.org 80`, then `HEAD / HTTP/1.0`, `Host: example.org` and an
+    empty line, shows what is typed (no remote echo) and the server's headers.
+17. `vm-power quit`, and stop Samba with `pkill -x smbd`, the TLS server with `pkill -f s_server` and the TELNET
+    server with `pkill -f telnet-server.py`.
 
 ## Expected result
 

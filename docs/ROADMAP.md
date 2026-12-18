@@ -670,7 +670,9 @@ sample that links into a working program.
       certificate changed, and lets programs show a refused certificate (subject, issuer, validity, fingerprint, why)
       and save its acceptance, so that each can ask the user to accept it once, always, or not; a company's or a
       private CA is imported by copying its certificate, as a `.PEM` file, into `\DOS64\CERTS`
-- [ ] `FTP`, `TELNET`: FTP with FTPS, explicit (`AUTH TLS`) and implicit, through mbedTLS
+- [x] `TELNET`: a TELNET client whose screen is a terminal emulator, xterm's sequences in the 16 colours, with
+      TERMINAL-TYPE and NAWS, the host's characters shown in the code page, and a Ctrl+] prompt (D153)
+- [ ] `FTP`: FTP with FTPS, explicit (`AUTH TLS`) and implicit, through mbedTLS
 - [ ] SMB server and `NET SHARE`
 
 **Exit criteria:** in LEMU with user networking and a host Samba share, `NET USE X: \\HOST\SHARE` maps the share, and

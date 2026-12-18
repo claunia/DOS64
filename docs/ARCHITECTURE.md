@@ -2794,3 +2794,25 @@ NTLM, and its messages by signing; certificates come with SMB over QUIC, in the 
 same store, `NET USE` asking the user. Tested with TLSTEST against OpenSSL's s_server: refused, once (asked again on
 the next run), always (not asked again, ACCEPTED.TXT written), a changed certificate refused over TLS 1.2, an imported
 CA trusted while www.google.com still verifies, and a wrong name refused even under the imported CA.
+
+### D153: TELNET, a terminal emulator of its own on the text screen
+
+2026-12-18. TELNET draws the host's screen itself, through `lib/term`, rather than writing to the console, whose ANSI
+interpreter (D126) takes only what ANSI.SYS took: hosts' programs need xterm's sequences. `lib/term` keeps the
+screen as Unicode cells with colours 0 to 15 and attributes, and reads UTF-8 with the subset of xterm's sequences
+that the "xterm", "vt100" and "ansi" descriptions use (positioning, erasing with the current background, inserting
+and deleting, scrolling regions, origin mode, the alternate screen, tab stops, DEC line drawing, the 16 colours with
+256 colours and true colour brought to the nearest of them, cursor reports and device attributes), dropping the
+rest (titles, mouse modes, bracketed paste). TELNET writes the changed rows to the text screen with
+`dos64_video_write_cells()`, in the active code page: a character the code page lacks is shown as a near one
+(heavy, rounded and dashed lines as single ones, typographic quotes and dashes as ASCII), as the font's glyphs at
+bytes 1 to 31 when it is one of them, as ASCII box drawing, or as '?'; bold is the bright foreground, and blinking
+is turned off for bright backgrounds. `lib/telnet` speaks the protocol with RFC 1143's option negotiation: it
+takes the server's ECHO, SGA and BINARY, and offers TERMINAL-TYPE (XTERM, VT100, ANSI in turn, or /TERM:'s), NAWS
+(the text mode's size) and SGA, actively only on port 23, so that other ports' text protocols can be used too.
+Keys are sent as xterm sends them, the arrows and Home and End following the application cursor mode; typed
+characters go as UTF-8, and are shown locally when the server does not echo. Ctrl+C goes to the host; Ctrl+]
+opens a prompt (QUIT, SEND, STATUS). When the connection ends, the host's last screen stays, as on a Unix terminal.
+No FreeDOS program was started from: DOS64's MS-DOS forebears had no TELNET, and FreeDOS's, mTCP's, is a
+16-bit program built on its own stack. Both libraries are unit tested on the host; the LEMU test runs against a
+scripted server (`tests/lemu/m15-network/telnet-server.py`) that offers no shell.
