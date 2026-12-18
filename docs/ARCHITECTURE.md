@@ -2574,6 +2574,10 @@ endpoint.
 `AX88179.SYS` is ported from OpenBSD's axen(4), ISC: its bulk IN batches are held to 14 KiB, below a 16 KiB receive
 slot, and the medium mode is set by the link's speed as axen does.
 
+`RTL8152.SYS` is ported from OpenBSD's ure(4), BSD-2-Clause: the chip is told its receive buffer is 16 KiB, so its
+batches fit a slot, and a frame whose transfer would be a whole number of packets is sent a byte longer, as the common
+part sends no zero-length packet.
+
 ### D140: NET.CFG configures each card with a Protocol TCPIP section of its own
 
 2026-12-18. NET.CFG takes up to four Protocol TCPIP sections, each configuring one card, so that every card can have

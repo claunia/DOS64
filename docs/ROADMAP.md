@@ -594,6 +594,10 @@ sample that links into a working program.
 - [x] ASIX USB Ethernet driver, `ASIX.SYS`, written without a test: the AX88172, AX88172A, AX88178 and
       AX88772/A/B/C, from Linux's asix driver (GPL-2.0-or-later; OpenBSD's axe(4) has an advertising clause) (D139)
 - [x] ASIX AX88179 and AX88178A driver, `AX88179.SYS`, ported from OpenBSD's axen(4) (ISC) without a test (D139)
+- [x] Realtek USB Ethernet driver, `RTL8152.SYS`, ported from OpenBSD's ure(4) (BSD-2-Clause) without a test: the
+      RTL8152, RTL8153, RTL8153B, RTL8153D, RTL8156 and RTL8156B; not the RTL8157 and RTL8159, whose PHY needs firmware
+- [ ] Test `ASIX.SYS`, `AX88179.SYS` and `RTL8152.SYS` on real adapters: DHCP, PING with 1400 bytes, a large SMB
+      copy, and unplugging the cable and the adapter
 - [ ] Test iPhone USB tethering on real hardware: DHCP from Personal Hotspot, PING and DNS through it, once M18
       pairs DOS64 with the iPhone
 - [x] CDC-NCM USB network devices in `USBNET.SYS`: NCM's transfer blocks (NTH16 and NDP16) around the frames
