@@ -29,7 +29,7 @@
 #include <string>
 #include <vector>
 
-#include "crypto.h"
+#include <smb/crypto.h>
 #include "smb2.h"
 
 namespace

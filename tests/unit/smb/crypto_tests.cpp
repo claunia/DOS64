@@ -26,7 +26,7 @@
 #include <cstring>
 #include <string>
 
-#include "crypto.h"
+#include <smb/crypto.h>
 
 namespace
 {

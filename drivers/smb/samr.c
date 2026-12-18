@@ -23,8 +23,8 @@
 
 #include "samr.h"
 #include <base/string.h>
-#include "crypto.h"
-#include "ntlm.h"
+#include <smb/crypto.h>
+#include <smb/ntlm.h>
 
 #define OPNUM_CHANGE_PASSWORD 55
 #define REQUEST_HEADER        24

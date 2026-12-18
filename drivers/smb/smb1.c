@@ -35,8 +35,8 @@
  */
 
 #include <base/string.h>
-#include "crypto.h"
-#include "ntlm.h"
+#include <smb/crypto.h>
+#include <smb/ntlm.h>
 #include "smb2.h"
 
 #include "smb1.h"

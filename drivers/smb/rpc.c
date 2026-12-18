@@ -26,7 +26,7 @@
 
 #include "rpc.h"
 #include <base/string.h>
-#include "ntlm.h"
+#include <smb/ntlm.h>
 
 #define PDU_REQUEST  0
 #define PDU_RESPONSE 2

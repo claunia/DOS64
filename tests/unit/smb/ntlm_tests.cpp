@@ -27,8 +27,8 @@
 #include <string>
 #include <vector>
 
-#include "crypto.h"
-#include "ntlm.h"
+#include <smb/crypto.h>
+#include <smb/ntlm.h>
 
 namespace
 {

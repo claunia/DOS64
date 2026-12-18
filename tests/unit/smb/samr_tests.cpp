@@ -26,7 +26,7 @@
 #include <cstring>
 #include <vector>
 
-#include "crypto.h"
+#include <smb/crypto.h>
 #include "samr.h"
 
 namespace

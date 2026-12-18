@@ -2821,18 +2821,19 @@ shell.
 
 ### D154: lib/ holds only what several components share
 
-2026-12-18. A library in `lib/` is for code that two or more components use: the kernel, drivers, programs, the VDM,
-the boot loader or host tools. Code that only one of them uses lives in its directory, in files of its own when it is
-to be unit tested, and the test compiles those files from there, with no library target. Libraries of one user only
-added a directory, a CMake target and a level of indirection to that user's code. They were moved: `lib/ansi` to
-ANSI.SYS (`apps/ansi/parser.c`), `lib/term` and `lib/telnet` to TELNET (`apps/telnet/term.c`, `protocol.c`),
-`lib/x86` to DEBUG, `lib/editor` to EDIT, `lib/mode` to MODE, `lib/ime` to FEP (whose dictionaries are made by
+2026-12-18. A library in `lib/` is for code that two or more components use: the kernel, drivers, programs, the VDM, the
+boot loader or host tools. Code that only one of them uses lives in its directory, in files of its own when it is to be
+unit tested, and the test compiles those files from there, with no library target. Libraries of one user only added a
+directory, a CMake target and a level of indirection to that user's code. They were moved: `lib/ansi` to ANSI.SYS
+(`apps/ansi/parser.c`), `lib/term` and `lib/telnet` to TELNET (`apps/telnet/term.c`, `protocol.c`), `lib/x86` to DEBUG,
+`lib/editor` to EDIT, `lib/mode` to MODE, `lib/ime` to FEP (whose dictionaries are made by
 `apps/fep/dictionaries.cmake`, for the image and for the tests), `lib/smb` to SMB.SYS (the host build of mbedTLS's
 primitives going to its tests), `lib/net` to the network stack (`net/core`, its headers in `net/include/net`), and
-`lib/acpi`, `lib/mm`, `lib/cache`, `lib/config`, `lib/uart` and `lib/mouse` to the kernel (`kernel/src/acpi/aml`,
-`mm`, `block/cache.c`, `core/config.c`, `dev/uart.c`, `dev/mouse_state.c` and `dev/ps2_packet.c`). `lib/` keeps
-`base`, `copy`, `cpi`, `dpmi`, `floppy`, `fs`, `kbd`, `nls`, `part`, `pe`, `shell`, `text`, `tui`, `usb` and `vdmini`,
-each used by several components.
+`lib/acpi`, `lib/mm`, `lib/cache`, `lib/config`, `lib/uart` and `lib/mouse` to the kernel (`kernel/src/acpi/aml`, `mm`,
+`block/cache.c`, `core/config.c`, `dev/uart.c`, `dev/mouse_state.c` and `dev/ps2_packet.c`). `lib/` keeps `base`,
+`copy`, `cpi`, `dpmi`, `floppy`, `fs`, `kbd`, `nls`, `part`, `pe`, `shell`, `text`, `tui`, `usb` and `vdmini`, each used
+by several components. `lib/smb` came back with the SMB server, SERVER.EXE: the hashes, ciphers and NTLM that it and
+SMB.SYS share (`crypto.c`, `ntlm.c`).
 
 ### D155: FTP, Microsoft's FTP's commands with FTPS by default
 
