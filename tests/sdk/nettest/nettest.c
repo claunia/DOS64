@@ -18,12 +18,14 @@
  */
 /**
  * @file nettest.c
- * @brief Checks the socket system calls: NETTEST HTTP host, NETTEST DNS server name, NETTEST ECHO port.
+ * @brief Checks the network system calls: NETTEST HTTP host, DNS server name, ECHO port, PACKET address.
  *
  * HTTP connects to the host's port 80, sends a GET for / and shows the status line and the bytes that came. DNS
  * sends an A query for the name to the server over a UDP socket and shows the addresses in the answer. ECHO listens
  * on the port and sends back what each connection sends until it ends, for three connections, polling with a
- * timeout between them. Each says "NETTEST: passed" or why it failed.
+ * timeout between them. PACKET opens a packet channel on the first card and asks with ARP, as 10.0.2.16, for the
+ * address's card: the host's through the wire, or DOS64's own, whose stack answers inside the computer. Each says
+ * "NETTEST: passed" or why it failed.
  */
 
 #include <dos64/dos64.h>
@@ -200,6 +202,72 @@ static int echo(uint16_t port)
     return 0;
 }
 
+static int packet(const char *name)
+{
+    uint32_t address;
+
+    if(!address_of(name, &address)) return 1;
+
+    dos64_net_packet_info info    = {.size = sizeof(info)};
+    int64_t               channel = dos64_packet_open(0, &info);
+
+    if(channel < 0) return fail("opening a channel", channel);
+
+    printf("NETTEST: channel %lld, address %02X:%02X:%02X:%02X:%02X:%02X, MTU %u\n", (long long)channel, info.mac[0],
+           info.mac[1], info.mac[2], info.mac[3], info.mac[4], info.mac[5], info.mtu);
+
+    // An ARP request, from 10.0.2.16, for the address.
+    static const uint8_t sender[4] = {10, 0, 2, 16};
+    uint8_t              frame[60] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
+
+    memcpy(frame + 6, info.mac, 6);
+    memcpy(frame + 12, "\x08\x06\x00\x01\x08\x00\x06\x04\x00\x01", 10);
+    memcpy(frame + 22, info.mac, 6);
+    memcpy(frame + 28, sender, 4);
+    memset(frame + 32, 0, 6);
+    uint8_t wanted[4] = {(uint8_t)(address >> 24), (uint8_t)(address >> 16), (uint8_t)(address >> 8), (uint8_t)address};
+
+    memcpy(frame + 38, wanted, 4);
+
+    int64_t r = dos64_packet_send(channel, frame, sizeof(frame));
+
+    if(r < 0) return fail("sending", r);
+
+    int64_t start = dos64_ticks();
+    int     seen  = 0;
+
+    while(dos64_ticks() - start < 3000)
+    {
+        uint8_t reply[1600];
+        int64_t n = dos64_packet_receive(channel, reply, sizeof(reply));
+
+        if(n < 0) return fail("receiving", n);
+
+        if(n == 0)
+        {
+            dos64_sleep(10);
+            continue;
+        }
+
+        seen++;
+
+        // An ARP reply to this channel, from the address asked for.
+        if(n >= 42 && !memcmp(reply, info.mac, 6) && reply[12] == 8 && reply[13] == 6 && reply[21] == 2 &&
+           !memcmp(reply + 28, wanted, 4))
+        {
+            printf("NETTEST: %s is at %02X:%02X:%02X:%02X:%02X:%02X, after %d frames\n", name, reply[22], reply[23],
+                   reply[24], reply[25], reply[26], reply[27], seen);
+            dos64_packet_close(channel);
+            puts("NETTEST: passed");
+            return 0;
+        }
+    }
+
+    dos64_packet_close(channel);
+    printf("NETTEST: no ARP reply in 3 seconds, %d other frames\n", seen);
+    return 1;
+}
+
 int main(int argc, char **argv)
 {
     if(argc == 3 && !strcmp(argv[1], "HTTP")) return http(argv[2]);
@@ -208,6 +276,8 @@ int main(int argc, char **argv)
 
     if(argc == 3 && !strcmp(argv[1], "ECHO")) return echo((uint16_t)atoi(argv[2]));
 
-    puts("Usage: NETTEST HTTP host | NETTEST DNS server name | NETTEST ECHO port");
+    if(argc == 3 && !strcmp(argv[1], "PACKET")) return packet(argv[2]);
+
+    puts("Usage: NETTEST HTTP host | NETTEST DNS server name | NETTEST ECHO port | NETTEST PACKET address");
     return 1;
 }
