@@ -453,6 +453,10 @@ extern "C"
     /** A volume control: left | right << 8, each 0 to 100. */
     int64_t dos64_audio_get_volume(unsigned device, unsigned control);
     int64_t dos64_audio_set_volume(unsigned device, unsigned control, unsigned left, unsigned right);
+    /** The machine's hardware, each from index 0: DOS64_E_NO_MORE_FILES past the last (D174). */
+    int64_t dos64_get_pci_function(unsigned index, dos64_pci_function *info);
+    int64_t dos64_get_usb_device(unsigned index, dos64_usb_device_info *info);
+    int64_t dos64_get_acpi_device(unsigned index, dos64_acpi_device_info *info);
     /** The default device to play or record on (DOS64_AUDIO_DEFAULT_*), and choosing it. */
     int64_t dos64_audio_get_default(unsigned which);
     int64_t dos64_audio_set_default(unsigned which, unsigned device);

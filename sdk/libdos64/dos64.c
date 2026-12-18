@@ -655,6 +655,15 @@ int64_t dos64_audio_get_volume(unsigned device, unsigned control)
 int64_t dos64_audio_set_volume(unsigned device, unsigned control, unsigned left, unsigned right)
 { return dos64_syscall(DOS64_SYS_AUDIO_SET_VOLUME, device, control, (left & 0xFF) | (right & 0xFF) << 8, 0, 0, 0); }
 
+int64_t dos64_get_pci_function(unsigned index, dos64_pci_function *info)
+{ return dos64_syscall(DOS64_SYS_PCI_FUNCTION, index, (uintptr_t)info, 0, 0, 0, 0); }
+
+int64_t dos64_get_usb_device(unsigned index, dos64_usb_device_info *info)
+{ return dos64_syscall(DOS64_SYS_USB_DEVICE, index, (uintptr_t)info, 0, 0, 0, 0); }
+
+int64_t dos64_get_acpi_device(unsigned index, dos64_acpi_device_info *info)
+{ return dos64_syscall(DOS64_SYS_ACPI_DEVICE, index, (uintptr_t)info, 0, 0, 0, 0); }
+
 int64_t dos64_audio_get_default(unsigned which)
 { return dos64_syscall(DOS64_SYS_AUDIO_GET_DEFAULT, which, 0, 0, 0, 0, 0); }
 
