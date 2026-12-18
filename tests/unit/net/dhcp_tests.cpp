@@ -18,7 +18,7 @@
  */
 /**
  * @file dhcp_tests.cpp
- * @brief Tests of lib/net's DHCP client against a scripted server.
+ * @brief Tests of the network's DHCP client against a scripted server.
  */
 
 #include <gtest/gtest.h>

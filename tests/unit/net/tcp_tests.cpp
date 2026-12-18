@@ -18,7 +18,7 @@
  */
 /**
  * @file tcp_tests.cpp
- * @brief Tests of lib/net's TCP: two stacks talking through a wire that can lose frames.
+ * @brief Tests of the network's TCP: two stacks talking through a wire that can lose frames.
  */
 
 #include <gtest/gtest.h>

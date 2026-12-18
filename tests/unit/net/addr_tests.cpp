@@ -18,7 +18,7 @@
  */
 /**
  * @file addr_tests.cpp
- * @brief Tests of lib/net's IPv4 and MAC addresses as text.
+ * @brief Tests of the network's IPv4 and MAC addresses as text.
  */
 
 #include <gtest/gtest.h>

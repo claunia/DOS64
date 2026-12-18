@@ -18,7 +18,8 @@
  */
 /**
  * @file ipstack.c
- * @brief The kernel's TCP/IP stack: lib/net's, over the cards drivers add, configured from NET.CFG (D129).
+ * @brief The kernel's TCP/IP stack: the protocols beside it, over the cards drivers add, configured from NET.CFG
+ * (D129).
  *
  * Frames come in from the drivers' deferred work and go out through netif_transmit(); the stack ticks every
  * NET_TICK_MS from deferred work. The network's system calls, group 0x0C from 0x40, are here.

@@ -18,7 +18,7 @@
  */
 /**
  * @file stack_tests.cpp
- * @brief Tests of lib/net's stack: checksums, ARP and IPv4.
+ * @brief Tests of the network's stack: checksums, ARP and IPv4.
  */
 
 #include <gtest/gtest.h>

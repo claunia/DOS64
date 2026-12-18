@@ -18,7 +18,7 @@
  */
 /**
  * @file netcfg_tests.cpp
- * @brief Tests of lib/net's NET.CFG parser.
+ * @brief Tests of the network's NET.CFG parser.
  */
 
 #include <gtest/gtest.h>

@@ -466,7 +466,7 @@ Networking is built in layers, all loaded as drivers or TSRs from `CONFIG.SYS` o
 timer and idle hooks, because there are no threads.
 
 1. **NIC drivers:** virtio-net, Intel e1000 and e1000e, Realtek RTL8139, and Realtek RTL8125 (D134).
-2. **TCP/IP stack:** DOS64's own stack in `net/`. Its protocol logic lives in `lib/net` and is unit tested on the host.
+2. **TCP/IP stack:** DOS64's own stack in `net/`. Its protocol logic lives in `net/core` and is unit tested on the host.
    - It covers Ethernet, ARP, IPv4, ICMP, UDP, TCP, DHCP and DNS. IPv6 is not supported (D137).
    - Programs reach it through the socket syscalls in group `0x0C`, from `0x0C40` (D066).
 3. **Packet driver interface:** a packet driver inside the VDM, so 16-bit DOS network programs work.
@@ -2335,14 +2335,14 @@ the buffer's physical address. DOS64 is LLP64: `long` is 32 bits, where Linux's 
 addresses or 64-bit masks in `long` must change; `BIT()` and `GENMASK()` are 64 bits wide.
 
 NET.CFG, in the root of the boot drive (in `\DOS64` since D140), keeps the network's configuration in Novell's form,
-parsed by `lib/net` and read when the first card is registered: Link Driver sections by the driver's name (`VIRTIO`,
+parsed by `net/core` and read when the first card is registered: Link Driver sections by the driver's name (`VIRTIO`,
 `E1000`, or `AUTO` for any), with `NODE ADDRESS` and `MTU`, and a Protocol TCPIP section with a fixed address or `DHCP`,
 the netmask, the router, up to three DNS servers, the domain and host names, and the link it binds to. Without the file
 every card is used, by DHCP.
 
-### D129: The kernel runs lib/net's stack, and the network's syscalls are group 0x0C from 0x40
+### D129: The kernel runs net/core's stack, and the network's syscalls are group 0x0C from 0x40
 
-2026-12-18. The TCP/IP stack is `lib/net`'s, an object without a heap or globals that the host's tests drive as well.
+2026-12-18. The TCP/IP stack is `net/core`'s, an object without a heap or globals that the host's tests drive as well.
 The kernel runs one (`net/core/ipstack.c`) over the cards drivers register:
 - frames come in from the drivers' deferred work, and go out through the interface's transmit queue;
 - the stack ticks every 100 ms from deferred work, for ARP's retries and ageing;
@@ -2514,7 +2514,7 @@ device masks itself, and leaves out vmx's offloads, RSS, LRO and multicast table
 ### D137: No IPv6
 
 2026-12-18. DOS64's network stack is IPv4 only: the user decided that IPv6 will not be supported, so M15 no longer has
-an IPv6 task, and lib/net, the socket calls and the programs keep to IPv4 addresses.
+an IPv6 task, and net/core, the socket calls and the programs keep to IPv4 addresses.
 
 ### D138: Loadable drivers for USB devices, and USBNET.SYS
 
@@ -2587,7 +2587,7 @@ among that driver's cards: `BIND NE2000 #2` is the second NE2000 card, counted i
 took, so the single section older NET.CFG files have still configures the first card. A card no section configures
 has no address, which the log says. Without a Protocol TCPIP section every card asks DHCP for its address, as
 without the file. DNS servers, the domain and the host name come from the first section that gives them, else from
-the first DHCP lease. The matching is `netcfg_find_tcpip()` in `lib/net`, tested on the host. `#` starts a comment
+the first DHCP lease. The matching is `netcfg_find_tcpip()` in `net/core`, tested on the host. `#` starts a comment
 only as the first character of a line, so that `#2` is BIND's. The stack already routes over several interfaces:
 to the interface whose network has the destination, else through the first router.
 

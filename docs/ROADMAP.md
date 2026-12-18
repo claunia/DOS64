@@ -626,7 +626,7 @@ sample that links into a working program.
 - [x] Realtek RTL8125 (2.5 Gbit/s, PCI `10ec:8125`) driver, `RTL8125.SYS`, ported from OpenBSD's rge(4) (D134)
 - [x] Test `RTL8125.SYS` on a real RTL8125: an RTL8125B with linux-firmware's rtl8125b-2 (0.0.2), MSI-X, a 1000
       Mbit/s link, DHCP, and a 64 MiB copy to an SMB share that kept its MD5
-- [x] `lib/net`: Ethernet, ARP and IPv4 with unit tests
+- [x] `net/core`: Ethernet, ARP and IPv4 with unit tests
 - [x] ICMP and `PING`
 - [x] UDP; DHCP client; DNS resolver
 - [x] TCP

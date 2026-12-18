@@ -16,8 +16,13 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
-# Unit tests for lib/net.
+# Unit tests for the network's protocols (net/core), built for the host.
+
+set(net "${PROJECT_SOURCE_DIR}/net")
 
 dos64_add_unit_test(net_tests
     SOURCES addr_tests.cpp dhcp_tests.cpp dns_tests.cpp netcfg_tests.cpp stack_tests.cpp tcp_tests.cpp
-    LIBRARIES dos64_net)
+            "${net}/core/addr.c" "${net}/core/checksum.c" "${net}/core/dhcp.c" "${net}/core/dns.c" "${net}/core/icmp.c"
+            "${net}/core/netcfg.c" "${net}/core/stack.c" "${net}/core/tcp.c" "${net}/core/udp.c"
+    LIBRARIES dos64_base)
+target_include_directories(net_tests PRIVATE "${net}/include")

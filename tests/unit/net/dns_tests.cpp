@@ -18,7 +18,7 @@
  */
 /**
  * @file dns_tests.cpp
- * @brief Tests of lib/net's DNS resolver: its messages, and lookups against scripted servers.
+ * @brief Tests of the network's DNS resolver: its messages, and lookups against scripted servers.
  */
 
 #include <gtest/gtest.h>

@@ -18,7 +18,8 @@
  */
 /**
  * @file ipstack.h
- * @brief The kernel's TCP/IP stack: lib/net's, over the cards drivers add, configured from NET.CFG (D129).
+ * @brief The kernel's TCP/IP stack: the protocols beside it, over the cards drivers add, configured from NET.CFG
+ * (D129).
  */
 
 #ifndef DOS64_NET_CORE_IPSTACK_H
