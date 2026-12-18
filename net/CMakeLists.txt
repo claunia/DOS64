@@ -42,11 +42,15 @@ if(DOS64_BUILD_SDK)
     endforeach()
 endif()
 
-# Realtek's firmware for RTL8125.SYS, unmodified from linux-firmware, with Realtek's licence beside it (D134).
+# Realtek's firmware for RTL8125.SYS and RTL8168.SYS, unmodified from linux-firmware, with Realtek's licence beside
+# it (D134).
 set(firmware "${PROJECT_SOURCE_DIR}/third_party/linux-firmware")
 
 foreach(file rtl_nic/rtl8125a-3.fw rtl_nic/rtl8125b-2.fw rtl_nic/rtl8125bp-2.fw rtl_nic/rtl8125d-1.fw
-             rtl_nic/rtl8125d-2.fw)
+             rtl_nic/rtl8125d-2.fw rtl_nic/rtl8168d-1.fw rtl_nic/rtl8168d-2.fw rtl_nic/rtl8168e-1.fw
+             rtl_nic/rtl8168e-2.fw rtl_nic/rtl8168e-3.fw rtl_nic/rtl8168f-1.fw rtl_nic/rtl8168f-2.fw
+             rtl_nic/rtl8168g-2.fw rtl_nic/rtl8168g-3.fw rtl_nic/rtl8168h-1.fw rtl_nic/rtl8168h-2.fw
+             rtl_nic/rtl8411-1.fw rtl_nic/rtl8411-2.fw)
     dos64_stage_file(FILE "${firmware}/${file}" DESTINATION DOS64/FIRMWARE/${file})
 endforeach()
 

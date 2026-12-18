@@ -1,7 +1,7 @@
 # linux-firmware: Realtek's Ethernet firmware
 
 Realtek's microcode for their Ethernet chips, the files of linux-firmware's `rtl_nic` folder that DOS64's Realtek
-drivers load (D134). They are installed unmodified in `\DOS64\FIRMWARE\rtl_nic`, with Realtek's licence beside them.
+drivers, RTL8125.SYS and RTL8168.SYS, load (D134). They are installed unmodified in `\DOS64\FIRMWARE\rtl_nic`, with Realtek's licence beside them.
 
 | Item         | Value
 |--------------|-------
@@ -19,3 +19,16 @@ drivers load (D134). They are installed unmodified in `\DOS64\FIRMWARE\rtl_nic`,
 | `rtl_nic/rtl8125bp-2.fw` | 0.0.4, 2024-12-18           | `70010caccdb0d87461f26d77a15f86615dc970549126cf17db01a7f43baf5287`
 | `rtl_nic/rtl8125d-1.fw`  | 0.0.7, 2024-10-15           | `bc3c82939f02df2f58a17e7354096375001a80a5c1ca3f459c555d5a7d42bf1b`
 | `rtl_nic/rtl8125d-2.fw`  | 0.0.4, 2024-12-10           | `c1cb0d358ca985b0d45584612143fd93613d567064702e265bfb370e99c90e35`
+| `rtl_nic/rtl8168d-1.fw`  | first format, no version    | `ded779f55b3fc5bb8576b2d2b6c724581c72160b3c2f88e33b42dc6c2c4e70b0`
+| `rtl_nic/rtl8168d-2.fw`  | first format, no version    | `35dd68c01a7b24f6e554bd2c0b9cf57cf962a826651f66e75ffcea37cf2c3bb9`
+| `rtl_nic/rtl8168e-1.fw`  | first format, no version    | `c38d6818a99336c8e43883bbc136f9fab3b1b470ec0e86c61bf5dac617fe94bd`
+| `rtl_nic/rtl8168e-2.fw`  | first format, no version    | `0a489929b270df1533645a75d55ff357fd66e42057aa4e198ab738930de39386`
+| `rtl_nic/rtl8168e-3.fw`  | 0.0.4, 2012-03-27           | `1287fdd82ff2f60d75c9970c108b49cfd11456ad3fe29c9666b8539a35777dbf`
+| `rtl_nic/rtl8168f-1.fw`  | 0.0.5, 2012-06-18           | `ed3794c651d38b807168c7c49431bb8036922b16766588c520a20287f277615d`
+| `rtl_nic/rtl8168f-2.fw`  | 0.0.4, 2012-03-27           | `5586b2093502f7dec762f23091fa90d6d8731e7d873509072ce2eae23ab8ee99`
+| `rtl_nic/rtl8168g-2.fw`  | 0.0.1, 2013-02-06           | `f878ec719f78e0b104bc73362a9862611858bec893f58a1b3b289a0a57d71d25`
+| `rtl_nic/rtl8168g-3.fw`  | 0.0.1, 2013-04-23           | `e4d5e62b0a5a097af34c7aa3c55f634fd5be2c232e02c6b983ebd7e699cb27e9`
+| `rtl_nic/rtl8168h-1.fw`  | 0.0.2, 2015-02-26           | `4ef963690f3a7b25a9bc97fb12c58922c02886699933ed6297636cc15aad9d8d`
+| `rtl_nic/rtl8168h-2.fw`  | 0.0.2, 2015-02-26           | `0b4beab008e308f28296c13188ee23edfeff7d865e398a7ade170495c8cec7e6`
+| `rtl_nic/rtl8411-1.fw`   | 0.0.3, 2012-06-18           | `e66a3183787c80987e1e36c9f7d4b2c3cd5d976640b83f462702f914febc4b38`
+| `rtl_nic/rtl8411-2.fw`   | 0.0.1, 2013-07-08           | `80dbdacba4d5dfee46b6c2b4e433f6f2eeb756d29ad46bf2362ba20c8ec594b1`
