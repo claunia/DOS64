@@ -1,0 +1,484 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * This file is part of DOS64.
+ * Copyright (c) 2026 Natalia Portillo.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+/**
+ * @file audio.c
+ * @brief Audio: devices registered by their drivers, programs' streams, mixing in the drivers' interrupts (D163).
+ *
+ * A driver registers a device that plays, and maybe records, 16-bit stereo at one rate. A program opens streams on
+ * it, each with a ring the program writes and the device's interrupt reads: dos64k_audio_fill() mixes every playing
+ * stream into the period the driver asks for (mixer.c), and dos64k_audio_captured() hands what was recorded to the
+ * recording streams. The device plays while it has streams that play, and records while it has streams that record.
+ * Opening and closing change the streams' table with interrupts off, so that an interrupt never sees half of it.
+ * WRITE and READ wait for room or data, in the kernel's waits, unless the stream does not wait; they give up after
+ * two seconds without progress, as a device that stopped would otherwise hold the program forever.
+ */
+
+#include <base/string.h>
+#include <dos64/driver.h>
+#include <dos64/syscalls.h>
+
+#include "arch/cpu.h"
+#include "audio/audio.h"
+#include "audio/mixer.h"
+#include "core/log.h"
+#include "core/syscall.h"
+#include "core/work.h"
+#include "dev/timer.h"
+#include "mm/kheap.h"
+#include "proc/process.h"
+
+#define DEVICES     4
+#define STREAMS     16
+#define RING_MAX    (1u << 20)  ///< The largest ring a stream gets.
+#define PERIOD_MAX  8192        ///< Frames one fill mixes at most; more are filled in parts.
+#define STALL_MS    2000        ///< WRITE and READ give up after this long without progress.
+#define VOLUME_FULL 256
+
+typedef struct
+{
+    bool              used;
+    uint64_t          owner;
+    int               device;
+    bool              input;
+    bool              nonblocking;
+    uint32_t          left, right;  ///< Its volume, 0 to 256.
+    audio_ring        ring;
+    audio_resampler   resampler;
+    volatile uint64_t frames;  ///< The device's frames played or recorded.
+} stream;
+
+typedef struct
+{
+    dos64_audio_device *device;
+    int32_t            *sums;
+    unsigned            playing, recording;  ///< Its streams of each kind.
+    uint8_t             volume[5][2];
+} device_slot;
+
+static device_slot devices[DEVICES];
+static stream      streams[STREAMS];
+
+/// Drivers' side.
+
+DOS64_KERNEL_API int dos64k_audio_register(dos64_audio_device *device)
+{
+    if(!device || !device->start || !device->stop || device->rate < 8000 || device->rate > 192000)
+        return -DOS64_E_INVALID_PARAMETER;
+
+    for(int i = 0; i < DEVICES; i++)
+        if(!devices[i].device)
+        {
+            int32_t *sums = kmalloc(PERIOD_MAX * 2 * sizeof(int32_t));
+
+            if(!sums) return -DOS64_E_NO_MEMORY;
+
+            base_memset(&devices[i], 0, sizeof(devices[i]));
+            devices[i].sums = sums;
+
+            // Every control starts at 80 of 100, as cards come up quiet or loud.
+            for(int c = 0; c < 5; c++) devices[i].volume[c][0] = devices[i].volume[c][1] = 80;
+
+            device->index     = i;
+            devices[i].device = device;
+
+            for(int c = 0; c < 5; c++)
+                if(device->set_volume && (device->volumes & (1u << c))) device->set_volume(device, (unsigned)c, 80, 80);
+
+            klog("audio", "device %d: %s at %u Hz%s", i, device->name, device->rate,
+                 device->input ? ", with input" : "");
+            return i;
+        }
+
+    return -DOS64_E_NO_MEMORY;
+}
+
+DOS64_KERNEL_API void dos64k_audio_unregister(dos64_audio_device *device)
+{
+    if(!device || device->index < 0 || device->index >= DEVICES || devices[device->index].device != device) return;
+
+    int      index = device->index;
+    uint64_t flags = cpu_save_flags_and_disable();
+
+    // Its streams stay open, but nothing plays them: WRITE gives up on them, and closing them is quiet.
+    for(int i = 0; i < STREAMS; i++)
+        if(streams[i].used && streams[i].device == index) streams[i].device = -1;
+
+    if(devices[index].playing) device->stop(device);
+
+    if(devices[index].recording && device->stop_input) device->stop_input(device);
+
+    kfree(devices[index].sums);
+    base_memset(&devices[index], 0, sizeof(devices[index]));
+    cpu_restore_flags(flags);
+}
+
+DOS64_KERNEL_API void dos64k_audio_fill(dos64_audio_device *device, int16_t *out, uint32_t frames)
+{
+    device_slot *d = &devices[device->index];
+
+    while(frames)
+    {
+        uint32_t part = frames < PERIOD_MAX ? frames : PERIOD_MAX;
+
+        base_memset(d->sums, 0, part * 2 * sizeof(int32_t));
+
+        for(int i = 0; i < STREAMS; i++)
+        {
+            stream *s = &streams[i];
+
+            if(!s->used || s->input || s->device != device->index) continue;
+
+            uint32_t made = audio_mix(&s->resampler, &s->ring, d->sums, part, s->left, s->right);
+
+            s->frames += made;
+        }
+
+        audio_clip(d->sums, out, part);
+        out += 2 * part;
+        frames -= part;
+    }
+}
+
+DOS64_KERNEL_API void dos64k_audio_captured(dos64_audio_device *device, const int16_t *in, uint32_t frames)
+{
+    for(int i = 0; i < STREAMS; i++)
+    {
+        stream *s = &streams[i];
+
+        if(!s->used || !s->input || s->device != device->index) continue;
+
+        audio_capture(&s->resampler, in, frames, &s->ring);
+        s->frames += frames;
+    }
+}
+
+/// Programs' side.
+
+static stream *stream_of(int64_t number)
+{
+    process *p = process_current();
+
+    if(number < 0 || number >= STREAMS || !streams[number].used || !p || streams[number].owner != p->id) return NULL;
+
+    return &streams[number];
+}
+
+static int64_t sys_device_info(syscall_frame *frame)
+{
+    uint64_t index = SYSCALL_ARG0(frame);
+
+    if(index >= DEVICES || !devices[index].device) return SYSCALL_ERROR(DOS64_E_NO_AUDIO);
+
+    dos64_audio_device     *device = devices[index].device;
+    dos64_audio_device_info info;
+
+    base_memset(&info, 0, sizeof(info));
+    base_strlcpy(info.name, device->name, sizeof(info.name));
+    info.rate    = device->rate;
+    info.input   = device->input;
+    info.volumes = device->volumes;
+    info.streams = devices[index].playing + devices[index].recording;
+    return user_write((void *)SYSCALL_ARG1(frame), &info, sizeof(info));
+}
+
+/** Closes @p s, stopping its device's playing or recording when it was the last. */
+static void close_stream(stream *s)
+{
+    uint64_t flags = cpu_save_flags_and_disable();
+    uint8_t *data  = s->ring.data;
+    int      index = s->device;
+    bool     input = s->input;
+
+    s->used = false;
+
+    if(index >= 0 && devices[index].device)
+    {
+        device_slot *d = &devices[index];
+
+        if(input && !--d->recording && d->device->stop_input) d->device->stop_input(d->device);
+
+        if(!input && !--d->playing) d->device->stop(d->device);
+    }
+
+    cpu_restore_flags(flags);
+    kfree(data);
+}
+
+static int64_t sys_open(syscall_frame *frame)
+{
+    process           *p     = process_current();
+    int64_t            index = (int64_t)SYSCALL_ARG0(frame);
+    dos64_audio_format format;
+    int64_t            status = user_read(&format, (const void *)SYSCALL_ARG1(frame), sizeof(format));
+
+    if(status < 0) return status;
+
+    if(!p) return SYSCALL_ERROR(DOS64_E_ACCESS_DENIED);
+
+    // -1 is the first device there is.
+    if(index < 0)
+        for(index = 0; index < DEVICES && !devices[index].device; index++);
+
+    if(index >= DEVICES || !devices[index].device) return SYSCALL_ERROR(DOS64_E_NO_AUDIO);
+
+    device_slot *d     = &devices[index];
+    bool         input = (format.flags & DOS64_AUDIO_INPUT) != 0;
+    audio_format f     = {format.rate, format.channels, format.bits};
+
+    if(!audio_format_valid(&f)) return SYSCALL_ERROR(DOS64_E_INVALID_PARAMETER);
+
+    if(input && (!d->device->input || !d->device->start_input)) return SYSCALL_ERROR(DOS64_E_NO_AUDIO);
+
+    // The ring: a power of two, a quarter of a second unless asked otherwise.
+    uint32_t wanted = format.buffer ? format.buffer : f.rate * audio_frame_bytes(&f) / 4, size = 4096;
+
+    while(size < wanted && size < RING_MAX) size <<= 1;
+
+    int number = -1;
+
+    for(int i = 0; i < STREAMS && number < 0; i++)
+        if(!streams[i].used) number = i;
+
+    uint8_t *data = number >= 0 ? kmalloc(size) : NULL;
+
+    if(!data) return SYSCALL_ERROR(number < 0 ? DOS64_E_TOO_MANY_OPEN : DOS64_E_NO_MEMORY);
+
+    stream s;
+
+    base_memset(&s, 0, sizeof(s));
+    s.used   = true;
+    s.owner  = p->id;
+    s.device = (int)index;
+    s.input  = input;
+    s.left = s.right = VOLUME_FULL;
+    s.ring           = (audio_ring){data, size, 0, 0};
+
+    if(input)
+        audio_capture_init(&s.resampler, d->device->rate, &f);
+    else
+        audio_resampler_init(&s.resampler, &f, d->device->rate);
+
+    uint64_t flags = cpu_save_flags_and_disable();
+    bool     ok    = true;
+
+    streams[number] = s;
+
+    // The first stream of its kind starts the device.
+    if(input && !d->recording++)
+        ok = d->device->start_input(d->device);
+    else if(!input && !d->playing++)
+        ok = d->device->start(d->device);
+
+    cpu_restore_flags(flags);
+
+    if(!ok)
+    {
+        close_stream(&streams[number]);
+        return SYSCALL_ERROR(DOS64_E_GENERAL_FAILURE);
+    }
+
+    return number;
+}
+
+/** WRITE and READ: moves bytes between the program and the ring, waiting for room or data unless it does not wait. */
+static int64_t transfer(syscall_frame *frame, bool writing)
+{
+    stream  *s      = stream_of((int64_t)SYSCALL_ARG0(frame));
+    uint8_t *user   = (uint8_t *)SYSCALL_ARG1(frame);
+    size_t   length = SYSCALL_ARG2(frame), done = 0;
+    uint64_t last = timer_ticks();
+    uint8_t  chunk[1024];
+
+    if(!s || s->input == writing) return SYSCALL_ERROR(DOS64_E_INVALID_HANDLE);
+
+    while(done < length)
+    {
+        uint32_t room = writing ? audio_ring_free(&s->ring) : audio_ring_used(&s->ring);
+        uint32_t n    = (uint32_t)(length - done < sizeof(chunk) ? length - done : sizeof(chunk));
+
+        if(n > room) n = room;
+
+        // Whole frames only, so that the mixer never reads half of one.
+        n -= n % audio_frame_bytes(&s->resampler.format);
+
+        if(n)
+        {
+            int64_t status;
+
+            if(writing)
+            {
+                if((status = user_read(chunk, user + done, n)) < 0) return status;
+
+                audio_ring_write(&s->ring, chunk, n);
+            }
+            else
+            {
+                audio_ring_read(&s->ring, chunk, n);
+
+                if((status = user_write(user + done, chunk, n)) < 0) return status;
+            }
+
+            done += n;
+            last = timer_ticks();
+            continue;
+        }
+
+        if(s->nonblocking || (!writing && done) || s->device < 0 || timer_ticks() - last > STALL_MS) break;
+
+        kernel_wait();
+    }
+
+    return (int64_t)done;
+}
+
+static int64_t sys_write(syscall_frame *frame) { return transfer(frame, true); }
+
+static int64_t sys_read(syscall_frame *frame) { return transfer(frame, false); }
+
+static int64_t sys_status(syscall_frame *frame)
+{
+    stream *s = stream_of((int64_t)SYSCALL_ARG0(frame));
+
+    if(!s) return SYSCALL_ERROR(DOS64_E_INVALID_HANDLE);
+
+    dos64_audio_status status;
+
+    base_memset(&status, 0, sizeof(status));
+    status.queued    = audio_ring_used(&s->ring);
+    status.room      = audio_ring_free(&s->ring);
+    status.frames    = s->frames;
+    status.underruns = s->resampler.underruns;
+    return user_write((void *)SYSCALL_ARG1(frame), &status, sizeof(status));
+}
+
+static int64_t sys_close(syscall_frame *frame)
+{
+    stream *s = stream_of((int64_t)SYSCALL_ARG0(frame));
+
+    if(!s) return SYSCALL_ERROR(DOS64_E_INVALID_HANDLE);
+
+    // Draining waits for the ring to empty, while the device takes it.
+    if((SYSCALL_ARG1(frame) & DOS64_AUDIO_CLOSE_DRAIN) && !s->input)
+    {
+        uint32_t last  = audio_ring_used(&s->ring);
+        uint64_t since = timer_ticks();
+
+        while(audio_ring_used(&s->ring) >= audio_frame_bytes(&s->resampler.format) && s->device >= 0 &&
+              timer_ticks() - since < STALL_MS)
+        {
+            if(audio_ring_used(&s->ring) != last)
+            {
+                last  = audio_ring_used(&s->ring);
+                since = timer_ticks();
+            }
+
+            kernel_wait();
+        }
+    }
+
+    close_stream(s);
+    return 0;
+}
+
+/** A volume, left | right << 8 with each 0 to 100, as 0 to 256. */
+static uint32_t scale(uint64_t value, int shift)
+{
+    uint32_t v = (uint32_t)(value >> shift) & 0xFF;
+
+    return (v > 100 ? 100 : v) * VOLUME_FULL / 100;
+}
+
+static int64_t sys_set_option(syscall_frame *frame)
+{
+    stream  *s     = stream_of((int64_t)SYSCALL_ARG0(frame));
+    uint64_t value = SYSCALL_ARG2(frame);
+
+    if(!s) return SYSCALL_ERROR(DOS64_E_INVALID_HANDLE);
+
+    switch(SYSCALL_ARG1(frame))
+    {
+        case DOS64_AUDIO_OPTION_NONBLOCKING:
+            s->nonblocking = value != 0;
+            return 0;
+        case DOS64_AUDIO_OPTION_VOLUME:
+            s->left  = scale(value, 0);
+            s->right = scale(value, 8);
+            return 0;
+        default:
+            return SYSCALL_ERROR(DOS64_E_INVALID_PARAMETER);
+    }
+}
+
+static device_slot *control_of(syscall_frame *frame)
+{
+    uint64_t index = SYSCALL_ARG0(frame), control = SYSCALL_ARG1(frame);
+
+    if(index >= DEVICES || !devices[index].device || control > DOS64_AUDIO_VOLUME_CD ||
+       !(devices[index].device->volumes & (1u << control)))
+        return NULL;
+
+    return &devices[index];
+}
+
+static int64_t sys_get_volume(syscall_frame *frame)
+{
+    device_slot *d = control_of(frame);
+
+    if(!d) return SYSCALL_ERROR(DOS64_E_NO_AUDIO);
+
+    return d->volume[SYSCALL_ARG1(frame)][0] | d->volume[SYSCALL_ARG1(frame)][1] << 8;
+}
+
+static int64_t sys_set_volume(syscall_frame *frame)
+{
+    device_slot *d = control_of(frame);
+    uint64_t     v = SYSCALL_ARG2(frame);
+
+    if(!d) return SYSCALL_ERROR(DOS64_E_NO_AUDIO);
+
+    unsigned control = (unsigned)SYSCALL_ARG1(frame), left = v & 0xFF, right = (v >> 8) & 0xFF;
+
+    left                  = left > 100 ? 100 : left;
+    right                 = right > 100 ? 100 : right;
+    d->volume[control][0] = (uint8_t)left;
+    d->volume[control][1] = (uint8_t)right;
+
+    if(d->device->set_volume) d->device->set_volume(d->device, control, left, right);
+
+    return 0;
+}
+
+void audio_process_ended(uint64_t owner)
+{
+    for(int i = 0; i < STREAMS; i++)
+        if(streams[i].used && streams[i].owner == owner) close_stream(&streams[i]);
+}
+
+void audio_syscalls_init(void)
+{
+    syscall_register(DOS64_SYS_AUDIO_DEVICE_INFO, sys_device_info);
+    syscall_register(DOS64_SYS_AUDIO_OPEN, sys_open);
+    syscall_register(DOS64_SYS_AUDIO_WRITE, sys_write);
+    syscall_register(DOS64_SYS_AUDIO_READ, sys_read);
+    syscall_register(DOS64_SYS_AUDIO_STATUS, sys_status);
+    syscall_register(DOS64_SYS_AUDIO_CLOSE, sys_close);
+    syscall_register(DOS64_SYS_AUDIO_SET_OPTION, sys_set_option);
+    syscall_register(DOS64_SYS_AUDIO_GET_VOLUME, sys_get_volume);
+    syscall_register(DOS64_SYS_AUDIO_SET_VOLUME, sys_set_volume);
+}

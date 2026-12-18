@@ -32,6 +32,8 @@ dos64_add_kernel_image(kernel
     src/acpi/aml/serial.c
     src/acpi/namespace.c
     src/arch/apic.c
+    src/audio/audio.c
+    src/audio/mixer.c
     src/arch/fpu.c
     src/arch/gdt.c
     src/arch/idt.c

@@ -591,6 +591,45 @@ extern "C"
 /** (uint8_t registers[17]): the 16 attribute palette registers, then the border. INT 10h AX=1009h. */
 #define DOS64_SYS_VIDEO_GET_PALETTE 0x0A1B
 
+    // Group 0x0D from 0x40: audio (D163). A device is a sound card's output, and its input when it has one; a stream is
+    // a program's, at any rate from 4000 to 192000 Hz, mono or stereo, 8-bit unsigned or 16-bit signed samples, which
+    // the kernel converts and mixes with the other streams into the device's format. A program's streams close when
+    // it ends.
+
+/** (index from 0, dos64_audio_device_info *): describes a device; DOS64_E_NO_AUDIO past the last. */
+#define DOS64_SYS_AUDIO_DEVICE_INFO 0x0D40
+/** (device or -1 for the first, const dos64_audio_format *): opens a stream, its number. */
+#define DOS64_SYS_AUDIO_OPEN        0x0D41
+/** (stream, data, bytes): queues samples to play, waiting for room unless the stream does not wait; the bytes taken. */
+#define DOS64_SYS_AUDIO_WRITE       0x0D42
+/** (stream, buffer, bytes): takes recorded samples, waiting for some unless the stream does not wait; the bytes. */
+#define DOS64_SYS_AUDIO_READ        0x0D43
+/** (stream, dos64_audio_status *): what waits, what played, and the underruns. */
+#define DOS64_SYS_AUDIO_STATUS      0x0D44
+/** (stream, DOS64_AUDIO_CLOSE_*): closes a stream, letting what waits play first with DOS64_AUDIO_CLOSE_DRAIN. */
+#define DOS64_SYS_AUDIO_CLOSE       0x0D45
+/** (stream, DOS64_AUDIO_OPTION_*, value): sets a stream's option. */
+#define DOS64_SYS_AUDIO_SET_OPTION  0x0D46
+/** (device, DOS64_AUDIO_VOLUME_*): a device's volume, left | right << 8, each 0 to 100. */
+#define DOS64_SYS_AUDIO_GET_VOLUME  0x0D47
+/** (device, DOS64_AUDIO_VOLUME_*, left | right << 8): sets it. */
+#define DOS64_SYS_AUDIO_SET_VOLUME  0x0D48
+
+#define DOS64_AUDIO_INPUT 0x01  ///< dos64_audio_format flags: a stream that records.
+
+#define DOS64_AUDIO_CLOSE_DRAIN 0x01  ///< Waits for what the stream has queued to play.
+
+/// Options of DOS64_SYS_AUDIO_SET_OPTION.
+#define DOS64_AUDIO_OPTION_NONBLOCKING 1  ///< 1: WRITE and READ take what fits and never wait.
+#define DOS64_AUDIO_OPTION_VOLUME      2  ///< The stream's own volume, left | right << 8, each 0 to 100.
+
+/// A device's volume controls, as its hardware has them: DOS64_AUDIO_DEVICE_INFO's volumes tells which.
+#define DOS64_AUDIO_VOLUME_MASTER 0
+#define DOS64_AUDIO_VOLUME_PCM    1
+#define DOS64_AUDIO_VOLUME_LINE   2
+#define DOS64_AUDIO_VOLUME_MIC    3
+#define DOS64_AUDIO_VOLUME_CD     4
+
     // Group 0x0E: serial and parallel ports, as MODE COMn and MODE LPTn set them up.
 
 /** (DOS64_PORT_*, dos64_port_settings *): a port's settings and status. */
@@ -1251,6 +1290,7 @@ extern "C"
 #define DOS64_E_HOST_UNREACHABLE      0x116  ///< No interface is configured to reach the address.
 #define DOS64_E_INTERRUPTED           0x117  ///< Ctrl-C or Ctrl-Break stopped a wait.
 #define DOS64_E_NO_REDIRECTOR         0x118  ///< No network redirector, such as SMB.SYS, is loaded.
+#define DOS64_E_NO_AUDIO              0x119  ///< No sound card's driver is loaded, or the device has no input.
 
     // Structures.
 
@@ -1301,6 +1341,36 @@ extern "C"
         char            short_name[13 * 6];  ///< "NAME.EXT", UTF-8; empty when the file system has none.
         char            name[768];           ///< The long name, UTF-8.
     } dos64_find_data;
+
+    /** A stream's format, for DOS64_SYS_AUDIO_OPEN. */
+    typedef struct
+    {
+        uint32_t rate;      ///< Frames a second, 4000 to 192000.
+        uint8_t  channels;  ///< 1 or 2, left first.
+        uint8_t  bits;      ///< 8 (unsigned) or 16 (signed, little-endian).
+        uint16_t flags;     ///< DOS64_AUDIO_INPUT to record.
+        uint32_t buffer;    ///< Bytes queued at most, 0 for a quarter of a second.
+    } dos64_audio_format;
+
+    /** A device, from DOS64_SYS_AUDIO_DEVICE_INFO. */
+    typedef struct
+    {
+        char     name[64];
+        uint32_t rate;     ///< The rate it plays at, which streams are converted to.
+        uint32_t input;    ///< 1 when it records too.
+        uint32_t volumes;  ///< 1 << DOS64_AUDIO_VOLUME_* for each control it has.
+        uint32_t streams;  ///< Open now.
+    } dos64_audio_device_info;
+
+    /** A stream's state, from DOS64_SYS_AUDIO_STATUS. */
+    typedef struct
+    {
+        uint32_t queued;     ///< Bytes waiting to play, or recorded and waiting to be read.
+        uint32_t room;       ///< Bytes more that fit.
+        uint64_t frames;     ///< Played or recorded since it opened, in the device's frames.
+        uint32_t underruns;  ///< Times it ran dry while playing, or recorded what did not fit.
+        uint32_t reserved;
+    } dos64_audio_status;
 
     typedef struct
     {

@@ -441,6 +441,19 @@ extern "C"
     int64_t dos64_packet_send(int64_t channel, const void *frame, size_t length);
     int64_t dos64_packet_receive(int64_t channel, void *buffer, size_t size);
 
+    /// Audio (D163): devices, and the program's streams on them.
+    int64_t dos64_audio_info(unsigned index, dos64_audio_device_info *info);
+    /** Opens a stream on device @p device, -1 for the first; returns its number. */
+    int64_t dos64_audio_open(int device, const dos64_audio_format *format);
+    int64_t dos64_audio_write(int64_t stream, const void *data, size_t bytes);
+    int64_t dos64_audio_read(int64_t stream, void *buffer, size_t bytes);
+    int64_t dos64_audio_get_status(int64_t stream, dos64_audio_status *status);
+    int64_t dos64_audio_close(int64_t stream, unsigned flags);
+    int64_t dos64_audio_set_option(int64_t stream, int option, uint32_t value);
+    /** A volume control: left | right << 8, each 0 to 100. */
+    int64_t dos64_audio_get_volume(unsigned device, unsigned control);
+    int64_t dos64_audio_set_volume(unsigned device, unsigned control, unsigned left, unsigned right);
+
     /** DOS64's version, major << 8 | minor; the DOS version programs see goes to @p dos_version when not NULL. */
     int64_t dos64_version(unsigned *dos_version);
 

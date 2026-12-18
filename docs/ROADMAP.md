@@ -694,7 +694,7 @@ sample that links into a working program.
 
 ## M16. Audio
 
-- [ ] Audio driver interface and syscalls (group `0x0D`)
+- [x] Audio driver interface and syscalls (group `0x0D`, from `0x0D40`) (D163)
 - [ ] Intel HDA driver
 - [ ] AC97 driver
 - [ ] VDM audio backend: Sound Blaster, OPL, GUS and PC speaker playing through DOS64

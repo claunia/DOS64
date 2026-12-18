@@ -202,7 +202,7 @@ Function numbers are grouped as in INT 21h, with a group in the high byte and th
 | `0x0A` | Video: mode information, framebuffer mapping, text-mode cell access, font, cursor
 | `0x0B` | System information: memory figures and maps, loaded modules, devices, memory blocks (D045) and disk buffers
 | `0x0C` | Mouse to `0x0C3F`, INT 33h's functions (D066); network from `0x0C40`: sockets, name resolution, interfaces
-| `0x0D` | Audio: open, configure and write streams
+| `0x0D` | DPMI's descriptors and runs to `0x0D3F` (D099); audio from `0x0D40`: devices, streams, volumes (D163)
 | `0x0E` | Ports: serial and parallel port settings, for `MODE` (D046), and serial breaks (D068)
 | `0x0F` | National language support: country information, code pages, console fonts, keyboard layouts (D048)
 
@@ -482,8 +482,10 @@ timer and idle hooks, because there are no threads.
 
 ## 13. Audio
 
-- **Drivers:** Intel HDA, with AC97 for older and emulated machines.
-- **API:** native PCM stream syscalls in group `0x0D`.
+- **Drivers:** Intel HDA, with AC97 for older and emulated machines, loadable `.SYS` files that register devices
+  playing, and recording, 16-bit stereo at one rate (driver ABI 10).
+- **API:** native PCM stream syscalls in group `0x0D` from `0x0D40`: any rate, mono or stereo, 8 or 16 bits, which
+  the kernel converts and mixes into the device's format (D163).
 - **DOS programs:** the VDM's Sound Blaster, OPL, GUS and similar emulations play through this API.
 
 ## 14. Repository layout
@@ -2965,3 +2967,22 @@ all NTLMv2 needs. Removing an account ends the sessions it logged on, closing th
 then rather than at the client's next logon; a changed password leaves the sessions alone, as Windows does. Errors
 are LAN Manager's: 2224 for an account that exists, 2221 for one that does not, 1315 for an invalid name, 2245 for
 two passwords typed that differ.
+
+### D163: Audio is the kernel's mixer over devices that drivers register
+
+2026-12-18. A sound card's driver, loadable as the network cards' are, registers a device (`dos64k_audio_register()`,
+driver ABI 10) that plays, and maybe records, 16-bit stereo at one rate of its own, from a cyclic DMA buffer: each
+period's interrupt, it asks the kernel for the next period's samples (`dos64k_audio_fill()`), and hands over what it
+recorded (`dos64k_audio_captured()`); it is started when its first stream opens and stopped when its last closes, and
+gives volume controls (master, PCM, line, microphone, CD) that the kernel sets to 80 of 100 at first. Programs open
+streams on it (group 0x0D from 0x40, beside DPMI's three calls, as the network follows the mouse in 0x0C): any rate
+from 4 to 192 kHz, mono or stereo, 8-bit unsigned or 16-bit signed, each with a ring of a quarter of a second unless
+asked otherwise, written by the program and read in the interrupt without a lock, one writer and one reader each
+moving its own counter. The interrupt resamples each stream with linear interpolation in 32.32 fixed point, scales it
+by the stream's volume, adds them in 32 bits and clips the sum to 16 (`kernel/src/audio/mixer.c`, unit tested), so
+the VDM, a program and a TSR may play together; recording converts the device's frames to each recording stream's
+format. Floating point is not used: the kernel never touches the vector registers. WRITE and READ wait for room or
+data in the kernel's waits unless the stream is non-blocking, as the VDM's will be, giving up after two seconds
+without progress, when a device stopped; CLOSE may first drain what is queued; STATUS tells what is queued, what
+played and the underruns. A program's streams close when it ends, and a device whose driver goes leaves its streams
+silent. `DOS64_E_NO_AUDIO` (0x119) says that there is no device, or no input.

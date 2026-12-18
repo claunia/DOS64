@@ -44,6 +44,7 @@ int dos64_to_errno(int64_t result)
         case DOS64_E_DLL_INIT_FAILED:
             return ENOEXEC;
         case DOS64_E_INVALID_DRIVE:
+        case DOS64_E_NO_AUDIO:
             return ENODEV;
         case DOS64_E_CURRENT_DIRECTORY:
             return EBUSY;

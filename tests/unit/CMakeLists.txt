@@ -30,6 +30,7 @@ endfunction()
 
 add_subdirectory(acpi)
 add_subdirectory(ansi)
+add_subdirectory(audio)
 add_subdirectory(base)
 add_subdirectory(cache)
 add_subdirectory(config)

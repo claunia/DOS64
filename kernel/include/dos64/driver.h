@@ -38,7 +38,8 @@ extern "C"
 /// 3: PCI, DMA, interrupts, deferred work and network interfaces (D128). 4: promiscuous network cards (D132).
 /// 5: reading files, such as a card's firmware, ISA interrupts, and lines on the console (D134, D135).
 /// 6: USB devices (D138).
-#define DOS64_DRIVER_ABI 9
+/// 10: audio devices (D163).
+#define DOS64_DRIVER_ABI 10
 
     /** What DriverEntry is told. */
     typedef struct
@@ -375,6 +376,41 @@ extern "C"
      */
     DOS64_KERNEL_API bool dos64k_usb_listen(dos64_usb_device *device, uint8_t endpoint, uint16_t length,
                                             dos64_usb_callback callback, void *context);
+
+    /// Audio devices (ABI 10, D163): a sound card's output, and its input, in 16-bit stereo at the card's rate.
+
+    typedef struct dos64_audio_device
+    {
+        const char *name;     ///< Its card, as DOS64_SYS_AUDIO_DEVICE_INFO tells it.
+        uint32_t    rate;     ///< The rate it plays at, and records at.
+        uint32_t    volumes;  ///< 1 << DOS64_AUDIO_VOLUME_* for each volume control it has.
+        bool        input;    ///< It records.
+        void       *context;  ///< The driver's.
+        int         index;    ///< Set by the kernel.
+
+        /** Starts playing: from now on, each period, the driver calls dos64k_audio_fill() for the next one. */
+        bool (*start)(struct dos64_audio_device *device);
+        /** Stops playing, when no stream plays any more. */
+        void (*stop)(struct dos64_audio_device *device);
+        /** Starts and stops recording: each period recorded goes to dos64k_audio_captured(). NULL without input. */
+        bool (*start_input)(struct dos64_audio_device *device);
+        void (*stop_input)(struct dos64_audio_device *device);
+        /** Sets a volume control, left and right each 0 to 100. */
+        void (*set_volume)(struct dos64_audio_device *device, unsigned control, unsigned left, unsigned right);
+    } dos64_audio_device;
+
+    /** Registers a device: its index, or a negated DOS64_E_* code. The device stays the driver's. */
+    DOS64_KERNEL_API int  dos64k_audio_register(dos64_audio_device *device);
+    DOS64_KERNEL_API void dos64k_audio_unregister(dos64_audio_device *device);
+
+    /**
+     * Writes the next @p frames 16-bit stereo frames to play to @p out: the streams' samples mixed, silence where
+     * there are none. For the driver's interrupt, or deferred work, each period.
+     */
+    DOS64_KERNEL_API void dos64k_audio_fill(dos64_audio_device *device, int16_t *out, uint32_t frames);
+
+    /** Hands @p frames 16-bit stereo frames recorded to the streams that record. */
+    DOS64_KERNEL_API void dos64k_audio_captured(dos64_audio_device *device, const int16_t *in, uint32_t frames);
 
     /// A loadable network redirector (ABI 9): a driver, such as SMB.SYS, that gives servers' shares drive letters.
 

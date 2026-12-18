@@ -627,3 +627,30 @@ int64_t dos64_packet_send(int64_t channel, const void *frame, size_t length)
 
 int64_t dos64_packet_receive(int64_t channel, void *buffer, size_t size)
 { return dos64_syscall(DOS64_SYS_NET_PACKET_RECEIVE, (uint64_t)channel, (uint64_t)buffer, size, 0, 0, 0); }
+
+int64_t dos64_audio_info(unsigned index, dos64_audio_device_info *info)
+{ return dos64_syscall(DOS64_SYS_AUDIO_DEVICE_INFO, index, (uint64_t)info, 0, 0, 0, 0); }
+
+int64_t dos64_audio_open(int device, const dos64_audio_format *format)
+{ return dos64_syscall(DOS64_SYS_AUDIO_OPEN, (uint64_t)(int64_t)device, (uint64_t)format, 0, 0, 0, 0); }
+
+int64_t dos64_audio_write(int64_t stream, const void *data, size_t bytes)
+{ return dos64_syscall(DOS64_SYS_AUDIO_WRITE, (uint64_t)stream, (uint64_t)data, bytes, 0, 0, 0); }
+
+int64_t dos64_audio_read(int64_t stream, void *buffer, size_t bytes)
+{ return dos64_syscall(DOS64_SYS_AUDIO_READ, (uint64_t)stream, (uint64_t)buffer, bytes, 0, 0, 0); }
+
+int64_t dos64_audio_get_status(int64_t stream, dos64_audio_status *status)
+{ return dos64_syscall(DOS64_SYS_AUDIO_STATUS, (uint64_t)stream, (uint64_t)status, 0, 0, 0, 0); }
+
+int64_t dos64_audio_close(int64_t stream, unsigned flags)
+{ return dos64_syscall(DOS64_SYS_AUDIO_CLOSE, (uint64_t)stream, flags, 0, 0, 0, 0); }
+
+int64_t dos64_audio_set_option(int64_t stream, int option, uint32_t value)
+{ return dos64_syscall(DOS64_SYS_AUDIO_SET_OPTION, (uint64_t)stream, (uint64_t)option, value, 0, 0, 0); }
+
+int64_t dos64_audio_get_volume(unsigned device, unsigned control)
+{ return dos64_syscall(DOS64_SYS_AUDIO_GET_VOLUME, device, control, 0, 0, 0, 0); }
+
+int64_t dos64_audio_set_volume(unsigned device, unsigned control, unsigned left, unsigned right)
+{ return dos64_syscall(DOS64_SYS_AUDIO_SET_VOLUME, device, control, (left & 0xFF) | (right & 0xFF) << 8, 0, 0, 0); }
