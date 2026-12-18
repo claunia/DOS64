@@ -6,7 +6,9 @@ Licensed under the 3-clause BSD license, as CMake is; see third_party/cmake/LICE
 CMake on DOS64's API (D125): files, times, permissions, pipes and the console through DOS64's calls or libuv; DOS paths
 in the path resolver and in output paths, the working directory of each drive and names as they are on disk; programs
 run through libuv; the environment from the PIB; file locks that always succeed, as one program runs at a time; no
-signals; gzip compression through deflate(); and no downloads, uploads or archives.
+signals; gzip compression through deflate(); and no downloads, uploads or archives. find_program() finds .COM and .EXE
+programs, and the Ninja generator writes the commands DOS64's ninja runs as Windows' does, with COMMAND.COM in place
+of cmd.exe: its CDD to change directory, batch files that QUIT, and more than one command after COMSPEC /C, unquoted.
 
 --- a/Source/cmake.cxx
 +++ b/Source/cmake.cxx
@@ -436,6 +438,18 @@ signals; gzip compression through deflate(); and no downloads, uploads or archiv
  #else
    if (utime(fileName.c_str(), &this->times->timeBuf) < 0) {
      return cmsys::Status::POSIX_errno();
+--- a/Source/cmFindProgramCommand.cxx
++++ b/Source/cmFindProgramCommand.cxx
+@@ -34,7 +34,8 @@
+     , FindBase(base)
+     , PolicyCMP0109(makefile->GetPolicyStatus(cmPolicies::CMP0109))
+   {
+-#if defined(_WIN32) || defined(__CYGWIN__) || defined(__MINGW32__)
++#if defined(_WIN32) || defined(__CYGWIN__) || defined(__MINGW32__) ||       \
++  defined(__DOS64__)
+     // Consider platform-specific extensions.
+     this->Extensions.push_back(".com");
+     this->Extensions.push_back(".exe");
 --- a/Source/cmFSPermissions.h
 +++ b/Source/cmFSPermissions.h
 @@ -11,7 +11,20 @@
@@ -550,6 +564,111 @@ signals; gzip compression through deflate(); and no downloads, uploads or archiv
  #else
  #  include <cerrno>
  
+--- a/Source/cmGlobalNinjaGenerator.cxx
++++ b/Source/cmGlobalNinjaGenerator.cxx
+@@ -66,14 +66,14 @@
+ char const* cmGlobalNinjaGenerator::NINJA_RULES_FILE =
+   "CMakeFiles/rules.ninja";
+ char const* cmGlobalNinjaGenerator::INDENT = "  ";
+-#ifdef _WIN32
++#if defined(_WIN32) || defined(__DOS64__) // DOS64: COMMAND.COM, as cmd.exe (D125).
+ std::string const cmGlobalNinjaGenerator::SHELL_NOOP = "cd .";
+ #else
+ std::string const cmGlobalNinjaGenerator::SHELL_NOOP = ":";
+ #endif
+ 
+ namespace {
+-#ifdef _WIN32
++#if defined(_WIN32) || defined(__DOS64__) // DOS64: COMMAND.COM, as cmd.exe (D125).
+ bool DetectGCCOnWindows(cm::string_view compilerId, cm::string_view simulateId,
+                         cm::string_view compilerFrontendVariant)
+ {
+@@ -205,7 +205,7 @@
+ std::string cmGlobalNinjaGenerator::EncodePath(std::string const& path)
+ {
+   std::string result = path;
+-#ifdef _WIN32
++#if defined(_WIN32) || defined(__DOS64__) // DOS64: COMMAND.COM, as cmd.exe (D125).
+   if (this->IsGCCOnWindows())
+     std::replace(result.begin(), result.end(), '\\', '/');
+   else
+@@ -393,6 +393,9 @@
+ #ifdef _WIN32
+       if (cmd.empty())
+         cmd = "cmd.exe /c";
++#elif defined(__DOS64__)
++      if (cmd.empty())
++        cmd = cmStrCat(this->Comspec, " /C");
+ #endif
+       vars["COMMAND"] = std::move(cmd);
+     }
+@@ -576,7 +579,7 @@
+ cmGlobalNinjaGenerator::cmGlobalNinjaGenerator(cmake* cm)
+   : cmGlobalCommonGenerator(cm)
+ {
+-#ifdef _WIN32
++#if defined(_WIN32) || defined(__DOS64__) // DOS64: COMMAND.COM, as cmd.exe (D125).
+   cm->GetState()->SetWindowsShell(true);
+ 
+   // Attempt to use full path to COMSPEC, default "cmd.exe"
+@@ -992,7 +995,7 @@
+       continue;
+     }
+     this->ResolveLanguageCompiler(l, mf, optional);
+-#ifdef _WIN32
++#if defined(_WIN32) || defined(__DOS64__) // DOS64: COMMAND.COM, as cmd.exe (D125).
+     std::string const& compilerId =
+       mf->GetSafeDefinition(cmStrCat("CMAKE_", l, "_COMPILER_ID"));
+     std::string const& simulateId =
+@@ -1186,7 +1189,7 @@
+     return;
+   }
+   std::string::value_type last = path.back();
+-#ifdef _WIN32
++#if defined(_WIN32) || defined(__DOS64__) // DOS64: COMMAND.COM, as cmd.exe (D125).
+   if (last != '\\') {
+     path += '\\';
+   }
+@@ -1208,7 +1211,7 @@
+   std::string convPath =
+     this->LocalGenerators[0]->MaybeRelativeToTopBinDir(path);
+   convPath = this->NinjaOutputPath(convPath);
+-#ifdef _WIN32
++#if defined(_WIN32) || defined(__DOS64__) // DOS64: COMMAND.COM, as cmd.exe (D125).
+   std::replace(convPath.begin(), convPath.end(), '/', '\\');
+ #endif
+   return this->ConvertToNinjaPathCache.emplace(path, std::move(convPath))
+@@ -1218,7 +1221,7 @@
+ std::string cmGlobalNinjaGenerator::ConvertToNinjaAbsPath(
+   std::string path) const
+ {
+-#ifdef _WIN32
++#if defined(_WIN32) || defined(__DOS64__) // DOS64: COMMAND.COM, as cmd.exe (D125).
+   std::replace(path.begin(), path.end(), '/', '\\');
+ #endif
+   return path;
+--- a/Source/cmGlobalNinjaGenerator.h
++++ b/Source/cmGlobalNinjaGenerator.h
+@@ -286,7 +286,7 @@
+   };
+   MapToNinjaPathImpl MapToNinjaPath() { return { this }; }
+ 
+-#ifdef _WIN32
++#if defined(_WIN32) || defined(__DOS64__)
+   std::string const& GetComspec() const { return this->Comspec; }
+ #endif
+ 
+@@ -618,8 +618,8 @@
+ 
+   codecvt_Encoding NinjaExpectedEncoding = codecvt_Encoding::None;
+ 
+-#ifdef _WIN32
+-  // Windows Command shell.
++#if defined(_WIN32) || defined(__DOS64__)
++  // Windows Command shell, or DOS64's COMMAND.COM.
+   std::string Comspec;
+ #endif
+ 
 --- a/Source/cmInstrumentationInterrupt.cxx
 +++ b/Source/cmInstrumentationInterrupt.cxx
 @@ -47,6 +47,10 @@
@@ -598,6 +717,106 @@ signals; gzip compression through deflate(); and no downloads, uploads or archiv
  #else
    // Restore the default disposition (SA_RESETHAND already did so for the first
    // delivery) and re-raise so the exit status reflects the interrupt.
+--- a/Source/cmLocalNinjaGenerator.cxx
++++ b/Source/cmLocalNinjaGenerator.cxx
+@@ -442,7 +442,7 @@
+   if (this->GlobalGenerator->IsMultiConfig()) {
+     scriptPath = cmStrCat(std::move(scriptPath), '-', commandConfig);
+   }
+-#ifdef _WIN32
++#if defined(_WIN32) || defined(__DOS64__)
+   scriptPath += ".bat";
+ #else
+   scriptPath += ".sh";
+@@ -453,6 +453,9 @@
+ #ifdef _WIN32
+   script << "@echo off\n";
+   int line = 1;
++#elif defined(__DOS64__)
++  // COMMAND.COM's batch files: a failed command ends the file with its code.
++  script << "@echo off\n";
+ #else
+   script << "set -e\n\n";
+ #endif
+@@ -466,6 +469,8 @@
+ #ifdef _WIN32
+     script << cmd << " || (set FAIL_LINE=" << ++line << "& goto :ABORT)"
+            << '\n';
++#elif defined(__DOS64__)
++    script << cmd << " || goto ABORT\n";
+ #else
+     script << cmd << '\n';
+ #endif
+@@ -478,6 +483,11 @@
+             "echo Batch file failed at line %FAIL_LINE% "
+             "with errorcode %ERRORLEVEL%\n"
+             "exit /b %ERROR_CODE%";
++#elif defined(__DOS64__)
++  script << "quit 0\n"
++            ":ABORT\n"
++            "echo Batch file failed with errorcode %ERRORLEVEL%\n"
++            "quit %ERRORLEVEL%";
+ #elif !defined(CMAKE_BOOTSTRAP)
+   if (this->GetCMakeInstance()->GetInstrumentation()->HasOption(
+         cmInstrumentationQuery::Option::ProcessMetrics)) {
+@@ -490,7 +500,7 @@
+   return scriptPath;
+ }
+ 
+-#ifdef _WIN32
++#if defined(_WIN32) || defined(__DOS64__)
+ namespace {
+ bool RuleNeedsCMD(std::string const& cmd)
+ {
+@@ -530,7 +540,9 @@
+       std::string const scriptPath = this->WriteCommandScript(
+         cmdLines, outputConfig, commandConfig, customStep, target);
+       std::string cmd
+-#ifndef _WIN32
++#if defined(__DOS64__)
++        = cmStrCat(this->GetGlobalNinjaGenerator()->GetComspec(), " /C ");
++#elif !defined(_WIN32)
+         = "/bin/sh "
+ #endif
+         ;
+@@ -548,7 +560,26 @@
+   }
+ 
+   std::ostringstream cmd;
+-#ifdef _WIN32
++#ifdef __DOS64__
++  // COMMAND.COM runs more than one command, given the rest of its line after
++  // /C as it is: no quotes around them (D125).
++  (void)context;
++  cmGlobalNinjaGenerator const* gg = this->GetGlobalNinjaGenerator();
++  bool const needCMD =
++    cmdLines.size() > 1 || (customStep.empty() && RuleNeedsCMD(cmdLines[0]));
++  for (auto li = cmdLines.begin(); li != cmdLines.end(); ++li) {
++    if (li != cmdLines.begin()) {
++      cmd << " && ";
++    } else if (needCMD) {
++      cmd << gg->GetComspec() << " /C ";
++    }
++    if (li->find("||") != std::string::npos) {
++      cmd << "( " << *li << " )";
++    } else {
++      cmd << *li;
++    }
++  }
++#elif defined(_WIN32)
+   (void)context;
+   cmGlobalNinjaGenerator const* gg = this->GetGlobalNinjaGenerator();
+   bool const needCMD =
+@@ -607,6 +638,9 @@
+     std::ostringstream cdCmd;
+ #ifdef _WIN32
+     std::string cdStr = "cd /D ";
++#elif defined(__DOS64__)
++    // COMMAND.COM's CDD changes the drive and its directory.
++    std::string cdStr = "cdd ";
+ #else
+     std::string cdStr = "cd ";
+ #endif
 --- a/Source/cm_parse_date.c
 +++ b/Source/cm_parse_date.c
 @@ -8,4 +8,9 @@
@@ -1023,7 +1242,26 @@ signals; gzip compression through deflate(); and no downloads, uploads or archiv
  // Get path that was read from the archive.
  static char const* cm_archive_entry_pathname(struct archive_entry* entry)
  {
-@@ -1265,7 +1299,7 @@
+@@ -1255,6 +1289,18 @@
+ 
+ #endif
+ 
++#ifdef __DOS64__
++std::string cmSystemTools::GetComspec()
++{
++  std::string comspec;
++  if (!cmSystemTools::GetEnv("COMSPEC", comspec) ||
++      !cmSystemTools::FileIsFullPath(comspec)) {
++    comspec = "C:\\COMMAND.COM";
++  }
++  return comspec;
++}
++#endif
++
+ // File changes involve removing SETUID/SETGID bits when a file is modified.
+ // This behavior is consistent across most Unix-like operating systems.
+ class FileModeGuard
+@@ -1265,7 +1311,7 @@
    bool HasErrors() const;
  
  private:
@@ -1032,7 +1270,7 @@ signals; gzip compression through deflate(); and no downloads, uploads or archiv
    mode_t mode_;
  #endif
    std::string filepath_;
-@@ -1273,7 +1307,7 @@
+@@ -1273,7 +1319,7 @@
  
  FileModeGuard::FileModeGuard(std::string const& file_path, std::string* emsg)
  {
@@ -1041,7 +1279,7 @@ signals; gzip compression through deflate(); and no downloads, uploads or archiv
    struct stat file_stat;
    if (stat(file_path.c_str(), &file_stat) != 0) {
      if (emsg) {
-@@ -1293,7 +1327,7 @@
+@@ -1293,7 +1339,7 @@
  {
    assert(filepath_.empty() == false);
  
@@ -1050,7 +1288,7 @@ signals; gzip compression through deflate(); and no downloads, uploads or archiv
    struct stat file_stat;
    if (stat(filepath_.c_str(), &file_stat) != 0) {
      if (emsg) {
-@@ -1428,6 +1462,9 @@
+@@ -1428,6 +1474,9 @@
  #  ifdef _MSC_VER
  using mode_t = cmSystemTools::SystemTools::mode_t;
  #  endif
@@ -1060,7 +1298,7 @@ signals; gzip compression through deflate(); and no downloads, uploads or archiv
  #else
  #  include <sys/stat.h>
  #endif
-@@ -1439,12 +1476,25 @@
+@@ -1439,12 +1488,25 @@
    if (ret == 0 && mode)
      cmSystemTools::SystemTools::SetPermissions(dir, *mode);
    return ret;
@@ -1087,7 +1325,7 @@ signals; gzip compression through deflate(); and no downloads, uploads or archiv
  namespace {
  char* cm_mkdtemp_fallback(char* template_)
  {
-@@ -1500,7 +1550,7 @@
+@@ -1500,7 +1562,7 @@
      ++sep;
    }
  
@@ -1096,7 +1334,7 @@ signals; gzip compression through deflate(); and no downloads, uploads or archiv
    int const nchars = 36;
    char const chars[nchars + 1] = "abcdefghijklmnopqrstuvwxyz0123456789";
  
-@@ -1723,6 +1773,32 @@
+@@ -1723,6 +1785,32 @@
      *err = cmsys::Status::Windows_GetLastError().GetString();
    }
    return RenameResult::Failure;
@@ -1129,7 +1367,7 @@ signals; gzip compression through deflate(); and no downloads, uploads or archiv
  #else
    // On UNIX we have OS-provided calls to create 'newname' atomically.
    if (replace == Replace::No) {
-@@ -1857,7 +1933,7 @@
+@@ -1857,7 +1945,7 @@
  
  std::string cmSystemTools::ConvertToOutputPath(std::string const& path)
  {
@@ -1138,7 +1376,7 @@ signals; gzip compression through deflate(); and no downloads, uploads or archiv
    if (s_ForceUnixPaths) {
      return cmSystemTools::ConvertToUnixOutputPath(path);
    }
-@@ -1869,7 +1945,7 @@
+@@ -1869,7 +1957,7 @@
  
  void cmSystemTools::ConvertToOutputSlashes(std::string& path)
  {
@@ -1147,7 +1385,7 @@ signals; gzip compression through deflate(); and no downloads, uploads or archiv
    if (!s_ForceUnixPaths) {
      // Convert to windows slashes.
      std::string::size_type pos = 0;
-@@ -1908,7 +1984,7 @@
+@@ -1908,7 +1996,7 @@
  
  std::string cmSystemTools::ConvertToRunCommandPath(std::string const& path)
  {
@@ -1156,7 +1394,7 @@ signals; gzip compression through deflate(); and no downloads, uploads or archiv
    return cmSystemTools::ConvertToWindowsOutputPath(path);
  #else
    return cmSystemTools::ConvertToUnixOutputPath(path);
-@@ -2123,7 +2199,7 @@
+@@ -2123,7 +2211,7 @@
  
  std::vector<std::string> cmSystemTools::SplitEnvPath(cm::string_view in)
  {
@@ -1165,7 +1403,7 @@ signals; gzip compression through deflate(); and no downloads, uploads or archiv
    static cm::string_view sep = ";"_s;
  #else
    static cm::string_view sep = ":"_s;
-@@ -2158,7 +2234,7 @@
+@@ -2158,7 +2246,7 @@
  {
    p = ResolveTildePath(p);
    using namespace cm::PathResolver;
@@ -1174,7 +1412,7 @@ signals; gzip compression through deflate(); and no downloads, uploads or archiv
    // IWYU pragma: no_forward_declare cm::PathResolver::Policies::CasePath
    static Resolver<Policies::CasePath> const resolver(RealOS);
  #else
-@@ -2202,6 +2278,13 @@
+@@ -2202,6 +2290,13 @@
        env.emplace_back(cmsys::Encoding::ToNarrow(p));
      }
    }
@@ -1188,7 +1426,7 @@ signals; gzip compression through deflate(); and no downloads, uploads or archiv
  #  else
    for (int cc = 0; environ[cc]; ++cc) {
      env.emplace_back(environ[cc]);
-@@ -2317,7 +2400,7 @@
+@@ -2317,7 +2412,7 @@
    std::string const& encoding, bool verbose, std::string const& mtime,
    std::string const& format, int compressionLevel, int numThreads)
  {
@@ -1197,7 +1435,7 @@ signals; gzip compression through deflate(); and no downloads, uploads or archiv
    cmWorkingDirectory workdir(cmSystemTools::GetLogicalWorkingDirectory());
    if (!workingDirectory.empty()) {
      workdir.SetDirectory(workingDirectory);
-@@ -2392,6 +2475,10 @@
+@@ -2392,6 +2487,10 @@
    }
    return tarCreatedSuccessfully;
  #else
@@ -1208,7 +1446,7 @@ signals; gzip compression through deflate(); and no downloads, uploads or archiv
    (void)arFileName;
    (void)files;
    (void)excludeFiles;
-@@ -2401,7 +2488,7 @@
+@@ -2401,7 +2500,7 @@
  #endif
  }
  
@@ -1217,7 +1455,7 @@ signals; gzip compression through deflate(); and no downloads, uploads or archiv
  namespace {
  #  define BSDTAR_FILESIZE_PRINTF "%lu"
  #  define BSDTAR_FILESIZE_TYPE unsigned long
-@@ -2944,10 +3031,14 @@
+@@ -2944,10 +3043,14 @@
                                 cmTarExtractTimestamps extractTimestamps,
                                 std::string const& encoding, bool verbose)
  {
@@ -1233,7 +1471,7 @@ signals; gzip compression through deflate(); and no downloads, uploads or archiv
    (void)arFileName;
    (void)files;
    (void)excludeFiles;
-@@ -2963,10 +3054,14 @@
+@@ -2963,10 +3066,14 @@
                              std::vector<std::string> const& excludeFiles,
                              std::string const& encoding, bool verbose)
  {
@@ -1249,7 +1487,7 @@ signals; gzip compression through deflate(); and no downloads, uploads or archiv
    (void)arFileName;
    (void)files;
    (void)excludeFiles;
-@@ -3132,6 +3227,10 @@
+@@ -3132,6 +3239,10 @@
    unsigned int t2 = static_cast<unsigned int>(ft.dwLowDateTime);
    unsigned int pid = static_cast<unsigned int>(GetCurrentProcessId());
    return t1 ^ t2 ^ pid;
@@ -1260,7 +1498,7 @@ signals; gzip compression through deflate(); and no downloads, uploads or archiv
  #else
    union
    {
-@@ -3222,7 +3321,11 @@
+@@ -3222,7 +3333,11 @@
  
  std::string FindOwnExecutable(char const* argv0)
  {
@@ -1273,7 +1511,7 @@ signals; gzip compression through deflate(); and no downloads, uploads or archiv
    static_cast<void>(argv0);
    wchar_t modulepath[_MAX_PATH];
    ::GetModuleFileNameW(nullptr, modulepath, sizeof(modulepath));
-@@ -4446,7 +4549,7 @@
+@@ -4446,7 +4561,7 @@
    if (!cmSystemTools::FileIsDirectory(dir)) {
      return cm::nullopt;
    }
@@ -1282,7 +1520,7 @@ signals; gzip compression through deflate(); and no downloads, uploads or archiv
    return DirCase::Insensitive;
  #elif defined(__linux__)
    int fd = open(dir.c_str(), O_RDONLY);
-@@ -4543,6 +4646,8 @@
+@@ -4543,6 +4658,8 @@
  {
  #if defined(_WIN32)
    return "Windows";
@@ -1291,7 +1529,7 @@ signals; gzip compression through deflate(); and no downloads, uploads or archiv
  #elif defined(__MSYS__)
    return "MSYS";
  #elif defined(__CYGWIN__)
-@@ -4579,7 +4684,7 @@
+@@ -4579,7 +4696,7 @@
  
  char cmSystemTools::GetSystemPathlistSeparator()
  {
@@ -1300,7 +1538,7 @@ signals; gzip compression through deflate(); and no downloads, uploads or archiv
    return ';';
  #else
    return ':';
-@@ -4589,7 +4694,8 @@
+@@ -4589,7 +4706,8 @@
  cm::string_view cmSystemTools::GetFilenameNameView(cm::string_view filename)
  {
  // implementation mostly taken from cmsys::SystemTools
@@ -1321,7 +1559,20 @@ signals; gzip compression through deflate(); and no downloads, uploads or archiv
  #  include <sys/types.h>
  #endif
  
-@@ -677,7 +677,7 @@
+@@ -641,6 +641,12 @@
+   static std::string GetComspec();
+ #endif
+ 
++#ifdef __DOS64__
++  /** The shell DOS64's programs run commands with: COMSPEC, or else
++      C:\\COMMAND.COM. */
++  static std::string GetComspec();
++#endif
++
+   /** Get the real path for a given path, removing all symlinks.
+       This variant of GetRealPath also works on Windows but will
+       resolve subst drives too.  */
+@@ -677,7 +683,7 @@
    /** Return subview of the full filename (i.e. file name without path) */
    static cm::string_view GetFilenameNameView(cm::string_view filename);
  

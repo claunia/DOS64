@@ -27,7 +27,12 @@ about forty seconds a run.
    the hash `sha256sum` gives `sdk/samples/hello/hello.c` on the host; `CMAKE -E tar cf X.TAR C:\CMTEST` says that
    libarchive is not ported yet; `CMAKE -E rm -rf C:\CMTEST` removes the directory. Type each command after the last has
    finished: keys typed while a program runs are lost when the keyboard buffer fills.
-7. `vm-power quit`.
+7. In a directory of its own on a writable drive, a `CMakeLists.txt` of `cmake_minimum_required(VERSION 3.25)`,
+   `project(hello C)` and `add_executable(hello hello.c)`, with `HELLO.C` from `\DEV\SAMPLES`: `CMAKE -G Ninja -B B`
+   identifies `Clang 23.1.8`, detects the ABI (`done`), and writes the build files; `NINJA -C B` builds `hello.exe`,
+   which runs, and a second `NINJA -C B` says `ninja: no work to do.` The configuration takes about four minutes,
+   most of them loading clang.
+8. `vm-power quit`.
 
 ## Expected result
 
