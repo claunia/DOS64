@@ -10,7 +10,8 @@ signals; gzip compression through deflate(); and no downloads, uploads or archiv
 programs, and the Ninja generator writes the commands DOS64's ninja runs as Windows' does, with COMMAND.COM in place
 of cmd.exe: its CDD to change directory, batch files that QUIT, and more than one command after COMSPEC /C, unquoted.
 The makefile generator writes MinGW's makefiles, for DOS64's GNU make and COMMAND.COM, with CDD; command lines, link
-scripts and response files are split as Windows splits them.
+scripts and response files are split as Windows splits them. The console counts as a colour terminal when ANSI.SYS
+is loaded.
 
 --- a/Source/cmake.cxx
 +++ b/Source/cmake.cxx
@@ -1104,12 +1105,14 @@ scripts and response files are split as Windows splits them.
  #endif
  
  #include "cm_fileno.hxx"
-@@ -139,7 +143,11 @@
+@@ -139,7 +143,13 @@
    }
  #else
    static_cast<void>(direction);
 +#  ifdef __DOS64__
-+  if (dos64_is_console(this->FD_) && TermIsVT100()) {
++  // DOS64's console takes ANSI escape sequences once ANSI.SYS is loaded.
++  if (dos64_is_console(this->FD_) &&
++      (dos64_console_ansi() == 1 || TermIsVT100())) {
 +#  else
    if (isatty(this->FD_) && TermIsVT100()) {
 +#  endif
