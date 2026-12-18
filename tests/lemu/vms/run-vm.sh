@@ -269,7 +269,8 @@ case "$variant" in
     net)
         # Each connection the guest opens to 10.0.2.100:445 gets its own netcat to the host's Samba. The card is a
         # -device of its own: one -nic makes has no MSI-X (QEMU gives a -nic virtio card no vectors).
-        forward="guestfwd=tcp:10.0.2.100:445-cmd:nc 127.0.0.1 ${SMB_PORT:-4445}"
+        # NET_HOSTFWD, such as tcp:127.0.0.1:4450-:445, lets the host reach a server in the guest.
+        forward="guestfwd=tcp:10.0.2.100:445-cmd:nc 127.0.0.1 ${SMB_PORT:-4445}${NET_HOSTFWD:+,hostfwd=$NET_HOSTFWD}"
         args+=(-drive "if=none,id=disk0,format=raw,file=$images/dos64.img" -device ide-hd,drive=disk0,bus=ahci.0
             -netdev "user,id=net0,$forward" -device "${NIC_MODEL:-virtio-net-pci},netdev=net0")
         ;;
