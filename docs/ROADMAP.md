@@ -809,6 +809,13 @@ Wanted someday, not scheduled in any milestone.
       (INT 2Fh AX=15xxh) and its device driver requests, CD audio playing from the image's audio tracks
 - [ ] NFS client: NFS shares as drive letters through the redirector, as SMB's are (NFSv3 over TCP, with MOUNT and
       the portmapper, then NFSv4), with `NET USE`-like mapping of `server:/export` and AUTH_SYS's user and group
+- [ ] SMB over QUIC: SMB 3.1.1 to servers that offer it on UDP port 443 (Windows Server 2022 Azure Edition and
+      later, Windows 11, Samba), for `NET USE` over the Internet without a VPN. It needs a QUIC transport (RFC 9000,
+      9001) in the network stack and TLS 1.3 handshakes driven by QUIC, which mbedTLS does not offer as it is.
+      The server's certificate is checked as `<dos64/tls.h>` checks one, against the root certificates and the
+      imported CAs, and taken when it matches an acceptance in `ACCEPTED.TXT` (SMB.SYS reads it with
+      `sdk/tls/store.c`); SMB.SYS cannot ask the user, so `NET USE` shows the refused certificate and asks whether to
+      accept it once or always, then tries again
 - [ ] AFP over TCP client: AppleShare and macOS file servers' volumes as drive letters through the redirector (DSI,
       AFP 2.x and 3.x, DHX2 logon), long names and resource forks kept out of the way of DOS programs
 - [ ] USB HID: find why some devices time out on their first interrupt transfer (seen with keyboard `2109:8888` and
