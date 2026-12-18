@@ -2314,8 +2314,8 @@ IFW) find nothing to run, and RPM, which needs `rpmbuild`, is left out as on Win
 `DOS64.SYS`. As D031 has it, they import only what `<dos64/driver.h>` declares. Its ABI 3 adds:
 - PCI functions: configuration space, BARs, enabling, and claiming a function so two drivers never drive it;
 - DMA memory: physically contiguous and below 4 GiB, and the physical address of any mapped memory;
-- interrupts through MSI-X or MSI on the vectors 0x70-0x7F, or else a handler polled every millisecond, as the
-  legacy INTx lines are not used;
+- interrupts through MSI-X or MSI on the vectors 0x70-0x7F, a vector of the driver's own, or a GSI routed through
+  the I/O APIC (D145); a PCI card without MSI is polled every millisecond, as the legacy INTx lines are not used;
 - deferred work and periodic timers, which run when the kernel waits or a system call returns;
 - network interfaces (`dos64_net_device`): the kernel names each card `ethN`, applies its NET.CFG link section, opens
   it, copies the frames it receives to the stack, and queues up to 16 frames while the card has no room to send.
@@ -2606,14 +2606,14 @@ USB keyboard on xHCI, as `microvm` has no PS/2 controller.
 
 ### D142: VIRTIO.SYS drives virtio-mmio devices the ACPI namespace describes
 
-2026-12-18. Loadable drivers find devices that are not on PCI through `dos64k_acpi_device()` (driver ABI 7): the
-present devices with an ID, with the memory ranges and interrupts of their `_CRS`. `VIRTIO.SYS` takes, after its PCI
-cards, each `LNRO0005` device whose registers hold virtio-mmio's magic and the network device's ID: version 2, which
-is virtio 1.x with its 12-byte header, and version 1, the legacy one QEMU's `microvm` gives unless told
+2026-12-18. Loadable drivers find devices that are not on PCI through `dos64k_acpi_device()` (driver ABI 7): the present
+devices with an ID, with the memory ranges and interrupts of their `_CRS`. `VIRTIO.SYS` takes, after its PCI cards, each
+`LNRO0005` device whose registers hold virtio-mmio's magic and the network device's ID: version 2, which is virtio 1.x
+with its 12-byte header, and version 1, the legacy one QEMU's `microvm` gives unless told
 `virtio-mmio.force-legacy=false`, with 32 feature bits, no FEATURES_OK, each queue in one block whose used ring starts
-on a page, given by its page number, and a 10-byte header. The devices are polled each millisecond, as their
-interrupts, GSIs the I/O APIC would need routed for them, are not yet given to drivers. The glue announces such a
-device by its ACPI path and memory. Tested on `microvm` (D141) with both versions: DHCP and PING with 1400 bytes.
+on a page, given by its page number, and a 10-byte header. Each takes its interrupt on the GSI of its `_CRS`, routed
+through the I/O APIC (D145; at first they were polled each millisecond). The glue announces such a device by its ACPI
+path, memory and GSI. Tested on `microvm` (D141) with both versions: DHCP and PING with 1400 bytes.
 
 ### D143: SMB1 behind the same client, chosen by one NEGOTIATE
 
@@ -2632,18 +2632,20 @@ names to move it to another directory, where SMB2 uses handles: the paths of the
 within a directory passes FILE_RENAME_INFORMATION through, with the new name alone. Tested against Samba limited to NT1:
 NET USE, DIR, TYPE, COPY both ways matching byte for byte, MD, REN, MOVE, DEL, RD and NET VIEW.
 
-### D144: XENNET.SYS drives Xen's netfront, polled, from OpenBSD's xnf(4)
+### D144: XENNET.SYS drives Xen's netfront, from OpenBSD's xnf(4)
 
-2026-12-18. `XENNET.SYS` drives Xen's paravirtual network device in an HVM guest, ported from OpenBSD's xen(4),
-xenstore and xnf(4), ISC; the definitions of Xen's public interface it needs are written from Xen's MIT headers. It
-finds Xen through CPUID's hypervisor leaves, installs the hypercall page through the MSR they name (a page of the
-driver's own code, which Xen fills), maps the XenStore page and finds its event channel through the HVM parameters,
-and places the grant table's first frame in a page of its own. A polled XenStore client reads each `device/vif`,
-grants the TX and RX ring pages and a page for each buffer, allocates an unbound event channel to the backend, and
-connects through XenBus's states; frames are copied into granted pages, one request each. Everything is polled each
-millisecond: there is no event channel upcall. Pages granted to the backend, or with a Xen frame over them, are never
-given back. Tested under QEMU's Xen emulation on KVM (`-accel kvm,xen-version=0x4000a,kernel-irqchip=split`, q35,
-OVMF and `xen-net-device`): DHCP and PING with 1400 bytes; without Xen it says so and does not load.
+2026-12-18. `XENNET.SYS` drives Xen's paravirtual network device in an HVM guest, ported from OpenBSD's xen(4), xenstore
+and xnf(4), ISC; the definitions of Xen's public interface it needs are written from Xen's MIT headers. It finds Xen
+through CPUID's hypervisor leaves, installs the hypercall page through the MSR they name (a page of the driver's own
+code, which Xen fills), maps the XenStore page and finds its event channel through the HVM parameters, and places the
+grant table's first frame in a page of its own. A XenStore client, which waits for each answer while the driver loads,
+reads each `device/vif`, grants the TX and RX ring pages and a page for each buffer, allocates an unbound event channel
+to the backend, and connects through XenBus's states; frames are copied into granted pages, one request each. The
+netfront's events come by interrupt, through Xen's callback on a vector of the driver's own and the shared info page's
+pending bits (D145); at first the rings were polled each millisecond. Pages granted to the backend, or with a Xen frame
+over them, are never given back. Tested under QEMU's Xen emulation on KVM (`-accel
+kvm,xen-version=0x4000a,kernel-irqchip=split`, q35, OVMF and `xen-net-device`): DHCP and PING with 1400 bytes; without
+Xen it says so and does not load.
 
 ### D145: Drivers take interrupts by vector or GSI, not by polling
 

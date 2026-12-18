@@ -29,7 +29,7 @@
  *
  * Definitions from Xen's public headers (xen/include/public: xen.h, hvm/hvm_op.h, hvm/params.h, event_channel.h,
  * grant_table.h, memory.h, io/xs_wire.h, io/xenbus.h, io/ring.h and io/netif.h), under their MIT license, as OpenBSD's
- * xenreg.h carries them; only what a polled netfront needs, in fixed layouts instead of Xen's ring macros.
+ * xenreg.h carries them; only what this netfront needs, in fixed layouts instead of Xen's ring macros.
  */
 
 #ifndef DOS64_XEN_PUBLIC_H
