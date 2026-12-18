@@ -2885,4 +2885,6 @@ TSR, it runs from the timer and idle hooks, never in a file system operation's w
 connections, reads without waiting, handles at most 16 messages and sends what the socket takes, the rest waiting for
 the next time. SMB.SYS and the server share `lib/smb`: its hashes and ciphers, NTLM, and SMB2's numbers (`wire.h`).
 Tested with Samba's smbclient through a host forward (`NET_HOSTFWD` in `run-vm.sh`), each dialect, about 2 MB/s, and
-with DOS64 copying files meanwhile, which found that hooks ran with an uncleared user context.
+with DOS64 copying files meanwhile, which found that hooks ran with an uncleared user context; and with Windows 11 25H2,
+through an SSH tunnel to the forward and `New-SmbMapping -TcpPort`: SMB 3.1.1, signed, its mechListMIC taken, copies
+both ways with matching hashes, directories, renames, attributes, robocopy and deletes.

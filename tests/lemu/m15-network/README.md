@@ -113,6 +113,12 @@ buffer fills.
     `allinfo` (its 8.3 alias), `del` and `rmdir` work. A wrong password, an unknown share and `-N` (a guest) are
     refused. With `FOR %I IN (1 2 3 4 5 6) DO COPY C:\SHARE\BIG.BIN C:\COPY%I.BIN` running in DOS64, three `get`
     and `put` from the host meanwhile give back the same MD5s, FC finds the copies equal, and CHKDSK finds no error.
+    From Windows 11 24H2 or later, reached by SSH: `ssh -N -R 127.0.0.1:4450:127.0.0.1:4450 user@windows` lets it
+    reach the forward, and in that machine's PowerShell (one session, as mappings belong to their logon)
+    `New-SmbMapping -RemotePath \\127.0.0.1\SHARE -TcpPort 4450 -UserName 'DOS64\dos64' -Password 'Dos64Test!'`
+    maps the share: `Get-SmbConnection` says dialect 3.1.1 and signed; `Copy-Item` both ways keeps `Get-FileHash`'s
+    hashes; `New-Item -ItemType Directory`, `Set-Content`, `Rename-Item`, `IsReadOnly`, `robocopy` and
+    `Remove-Item -Recurse` work.
 19. `vm-power quit`, and stop Samba with `pkill -x smbd`, the TLS server with `pkill -f s_server`, the TELNET server
     with `pkill -f telnet-server.py`, and ProFTPD with `kill "$(cat build/uefi-debug/lemu/ftp/proftpd.pid)"`.
 
