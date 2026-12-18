@@ -2477,3 +2477,24 @@ OpenBSD's rge(4), by Kevin Lo, is ISC-licensed and drives the RTL8125 family:
   it. Without the file the chip is driven as the system's firmware left its microcode;
 - drivers read files with `dos64k_read_file()` (driver ABI 5), whose relative paths are from the boot drive's
   `\DOS64`, and the Linux interface's `request_firmware()` reads from `\DOS64\FIRMWARE`.
+
+### D135: Drivers announce their cards, ISA cards come from the command line, and drivers take ISA IRQs
+
+2026-12-18. A driver says on the console what it took as it loads, as DOS drivers did, unless its command line has
+`/Q`: the interface, the card's name and address, then its bus, the I/O ports and memory it uses, and its interrupt
+(MSI-X, MSI, an IRQ, or polled). The Linux interface prints it when a card's interface is registered, from the BARs the
+driver mapped (`pci_iomap()` and `pci_resource_start()`), the interrupt `request_irq()` got, and the name the driver
+gives in `net_device.dos64_card`, which the drivers take from their ID tables. `dos64k_print()` writes the line to the
+console and the log, and `dos64k_format()` gives drivers the kernel's formatting, as they have no C library (driver
+ABI 5).
+
+ISA cards have no IDs to find them by, and probing ports can upset other ISA hardware, so an ISA card is only looked
+for where the driver's command line says: `/IO:port` (hexadecimal) starts a card and `/IRQ:n` after it gives its
+IRQ, and several pairs give several cards, each its own interface. Without `/IRQ:` the card is polled every
+millisecond. `dos64k_isa_interrupt()` routes an ISA IRQ to a driver's handler, run in the interrupt, as ACPI's
+overrides say, and refuses an IRQ the kernel or another driver has.
+
+NE2000.SYS drives the NE2000 and its clones on both buses: PCI ones (the RTL8029 and others) by their IDs, ISA ones from
+the command line. Its frames go through the card's memory by remote DMA with string I/O, one frame sent at a time.
+The DP8390's receive count includes a checksum only where the card keeps one, so the driver passes the frame with the
+count's bytes, as Linux's does, and IP and ARP go by their own lengths.

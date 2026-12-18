@@ -574,17 +574,24 @@ sample that links into a working program.
 - [x] Realtek RTL8139 driver
 - [x] QEMU's other models of these cards, which the drivers above already take: `e1000-82544gc`, `e1000-82545em`,
       `virtio-net-pci-transitional` and `virtio-net-pci-non-transitional`
-- [ ] NE2000 driver, `NE2000.SYS`: QEMU's `ne2k_pci` (the RTL8029) and `ne2k_isa` (ports 300h, IRQ 9), and the ISA
-      cards' other usual ports
+- [x] NE2000 driver, `NE2000.SYS`: QEMU's `ne2k_pci` (the RTL8029) and `ne2k_isa`, whose ports and IRQ the driver's
+      command line gives (`/IO:300 /IRQ:9`)
 - [ ] AMD PCnet driver, `PCNET.SYS`: QEMU's `pcnet` (the Am79C970A PCnet-PCI II) and the PCnet family
 - [ ] Intel 8255x driver, `EEPRO100.SYS`: QEMU's eleven models, `i82550` to `i82801`, and the EtherExpress PRO/100
       family
-- [ ] DEC 21x4x driver, `TULIP.SYS`: QEMU's `tulip` (the 21143) and the Tulip family
+- [ ] DEC 21x4x driver, `TULIP.SYS`: QEMU's `tulip` (the 21143), LEMU's `tulip-21041`, and the Tulip family
 - [ ] VMware vmxnet3 driver, `VMXNET3.SYS`: QEMU's `vmxnet3`
 - [ ] Intel 82576 driver, `IGB.SYS`: QEMU's `igb`, and the 82575, 82576, 82580, I350 and I210/I211
 - [ ] Rocker switch driver, `ROCKER.SYS`: QEMU's `rocker`, each front port an interface
 - [ ] USB network devices, `USBNET.SYS`: CDC-ECM and RNDIS, QEMU's `usb-net`; needs a USB interface for loadable
       drivers
+- [ ] LEMU's own cards, beyond QEMU's: the 3Com 3C905C (`3c905c`, `3C905.SYS`), the Broadcom BCM5701 and BCM5704
+      (`bcm5701`, `bcm5704`, `TG3.SYS`), the VIA VT6102 Rhine-II (`via-rhine`, `RHINE.SYS`), the Western Digital
+      WD8003E on ISA (`wd8003`, a DP8390 with shared memory, `WD8003.SYS`, its port, IRQ and memory from the command
+      line), and the e1000 82543GC (`e1000-82543gc`), which E1000.SYS should already take
+- [ ] TCP/IP on several cards: NET.CFG's TCP/IP section binds one card (BIND names a driver, else the first card), so
+      a second card is up but has no address; let each card have its own address or DHCP, and BIND tell apart two
+      cards of one driver (`BIND NE2000 #2`, as Novell's NET.CFG does)
 - [ ] virtio-net on virtio-mmio (QEMU's `virtio-net-device`), which only QEMU's `microvm` machine has, and Xen's
       netfront (`xen-net-device`), which only a Xen host has: find out whether DOS64 can boot on either, and drive them
       if it can
