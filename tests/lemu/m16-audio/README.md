@@ -62,6 +62,12 @@ What the audio drivers play is kept by QEMU's wav backend, and measured on the h
     two drivers, `MIXER /LOAD` sets Master 90,80 and Line 0,0 again, as `AUDIOTEST VOLUME` shows, and `AUDIOTEST
     TONE 600 1` plays on the AC97 card.
 
+12. The VDM: start the VM with `AUDIO=hda`, `DEVLOAD C:\DOS64\HDA.SYS`, then `C:\DEMOS\WOLF3D\WOLF3D`. The serial
+    log says `SDL: DOS64 audio initialised` and `MIXER: Initialised stereo 48000 Hz audio`. The title screens are
+    silent; the menu (Space at the title screens) plays AdLib music, and a level (New Game, then Enter twice) plays it
+    too, with the pistol's shot (Ctrl) on the Sound Blaster. wavcheck.py finds sound in nearly every window, the shots
+    louder than the music. Without HDA.SYS, the VDM runs as before, without sound.
+
 ## Expected result
 
 The tones' frequencies and levels in the recording are those asked for, whatever the stream's rate, bits and

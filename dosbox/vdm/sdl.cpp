@@ -22,10 +22,13 @@
  *
  * SDL2's own headers declare them; SDL itself is not built. Memory and sorting are the C library's; threads,
  * condition variables and mutexes, recursive as SDL's are, are the SDK's cooperative threads (D084); files for the
- * audio decoders are C streams. The audio device does not open until DOS64 has audio (M16): the mixer then runs without
- * sound.
+ * audio decoders are C streams. The audio device is a stream on DOS64's default output device (D171): a thread of its
+ * own asks DOSBox's mixer for a block whenever the stream has room for one, converts its floating-point samples to
+ * 16 bits and writes them without waiting, then sleeps, so the emulation and the mixer's thread run in between.
+ * Without a sound card the device does not open, and the mixer runs without sound.
  */
 
+#include <dos64/dos64.h>
 #include <SDL.h>
 
 #include <cerrno>
@@ -36,6 +39,7 @@
 #include <functional>
 #include <mutex>
 #include <thread>
+#include <vector>
 
 namespace
 {
@@ -44,6 +48,58 @@ namespace
 char error[256] = "";
 
 void set_error(const char *message) { std::snprintf(error, sizeof(error), "%s", message); }
+
+constexpr SDL_AudioDeviceID AudioDevice = 1;  ///< The one device.
+
+/// The audio device: a DOS64 stream, and the thread that feeds it from DOSBox's mixer.
+struct
+{
+    int64_t              stream   = -1;
+    SDL_AudioCallback    callback = nullptr;
+    void                *userdata = nullptr;
+    uint32_t             frames   = 0;  ///< A block, which the mixer's callback fills.
+    uint32_t             rate     = 0;
+    bool                 paused   = true;
+    bool                 quit     = false;
+    std::vector<float>   floats;
+    std::vector<int16_t> samples;
+    std::thread          thread;
+} audio;
+
+/**
+ * Feeds the stream: while it has room for a block, the mixer's callback fills one, which goes to 16 bits and is
+ * written; then the thread sleeps a quarter of a block, letting the others run. Paused, it writes nothing, and the
+ * stream plays out what it has.
+ */
+void audio_thread()
+{
+    const auto block_bytes = audio.frames * 4;
+    const auto nap         = std::chrono::microseconds(audio.frames * 250000ull / (audio.rate ? audio.rate : 48000));
+
+    while(!audio.quit)
+    {
+        dos64_audio_status status;
+
+        while(!audio.paused && !audio.quit && dos64_audio_get_status(audio.stream, &status) >= 0 &&
+              status.room >= block_bytes)
+        {
+            audio.callback(audio.userdata, reinterpret_cast<Uint8 *>(audio.floats.data()),
+                           static_cast<int>(audio.frames * 2 * sizeof(float)));
+
+            for(size_t i = 0; i < audio.floats.size(); i++)
+            {
+                // DOSBox's mixer gives samples from -1 to 1, as SDL's floating-point format has them.
+                float v = audio.floats[i] * 32768.0f;
+
+                audio.samples[i] = static_cast<int16_t>(v > 32767.0f ? 32767 : v < -32768.0f ? -32768 : v);
+            }
+
+            dos64_audio_write(audio.stream, audio.samples.data(), block_bytes);
+        }
+
+        std::this_thread::sleep_for(nap);
+    }
+}
 
 }  // namespace
 
@@ -246,27 +302,75 @@ extern "C"
 
     int SDL_RWclose(SDL_RWops *ops) { return ops->close(ops); }
 
-    // Audio: none until DOS64 has it (M16); the mixer then runs without sound.
+    // Audio: one device, on DOS64's default output (D171).
 
     SDL_AudioDeviceID SDL_OpenAudioDevice(const char *device, int capture, const SDL_AudioSpec *desired,
                                           SDL_AudioSpec *obtained, int changes)
     {
         (void)device;
-        (void)capture;
-        (void)desired;
-        (void)obtained;
         (void)changes;
-        set_error("DOS64 has no sound output yet");
-        return 0;
+
+        if(capture || !desired || !desired->callback || desired->format != AUDIO_F32SYS || desired->channels != 2)
+        {
+            set_error("DOS64's VDM plays stereo floating-point samples through a callback only");
+            return 0;
+        }
+
+        if(audio.stream >= 0)
+        {
+            set_error("the audio device is open already");
+            return 0;
+        }
+
+        // Four blocks queued at most: one plays while the next ones wait.
+        uint32_t           frames = desired->samples ? desired->samples : 1024;
+        dos64_audio_format format = {static_cast<uint32_t>(desired->freq), 2, 16, 0, frames * 4 * 4};
+        int64_t            stream = dos64_audio_open(-1, &format);
+
+        if(stream < 0)
+        {
+            set_error(stream == -DOS64_E_NO_AUDIO ? "DOS64 has no sound card" : "the sound card cannot play now");
+            return 0;
+        }
+
+        dos64_audio_set_option(stream, DOS64_AUDIO_OPTION_NONBLOCKING, 1);
+        audio.stream   = stream;
+        audio.callback = desired->callback;
+        audio.userdata = desired->userdata;
+        audio.frames   = frames;
+        audio.rate     = static_cast<uint32_t>(desired->freq);
+        audio.paused   = true;
+        audio.quit     = false;
+        audio.floats.assign(frames * 2, 0.0f);
+        audio.samples.assign(frames * 2, 0);
+        audio.thread = std::thread(audio_thread);
+
+        if(obtained)
+        {
+            *obtained         = *desired;
+            obtained->samples = static_cast<Uint16>(frames);
+            obtained->size    = frames * 2 * sizeof(float);
+        }
+
+        return AudioDevice;
     }
 
     void SDL_PauseAudioDevice(SDL_AudioDeviceID device, int pause)
     {
-        (void)device;
-        (void)pause;
+        if(device == AudioDevice) audio.paused = pause != 0;
     }
 
-    void SDL_CloseAudioDevice(SDL_AudioDeviceID device) { (void)device; }
+    void SDL_CloseAudioDevice(SDL_AudioDeviceID device)
+    {
+        if(device != AudioDevice || audio.stream < 0) return;
 
-    const char *SDL_GetCurrentAudioDriver(void) { return nullptr; }
+        audio.quit = true;
+
+        if(audio.thread.joinable()) audio.thread.join();
+
+        dos64_audio_close(audio.stream, 0);
+        audio.stream = -1;
+    }
+
+    const char *SDL_GetCurrentAudioDriver(void) { return audio.stream >= 0 ? "DOS64" : nullptr; }
 }

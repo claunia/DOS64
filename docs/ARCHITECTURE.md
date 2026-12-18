@@ -3091,3 +3091,17 @@ order among cards of the same name, as indexes change when cards come and go; ca
 stay in it. `MIXER /LOAD` sets what the file says without the screen, for AUTOEXEC.BAT, since the kernel starts every
 card at 80. The settings of the VDM's emulated sound cards will be a fourth tab once the VDM plays through DOS64. Tested
 in QEMU with an HDA and an AC'97 card, and with unit tests of MIXER.INI's reading, writing and matching.
+
+### D171: The VDM's sound plays on a stream of DOS64's default output, fed by a thread of its own
+
+2026-12-18. DOSBox Staging mixes its emulated devices (Sound Blaster, OPL, Gravis Ultrasound, PC speaker, Tandy, CMS and
+the others) in a thread of its own into a queue, which SDL's audio callback empties in floating-point stereo. The VDM's
+SDL_OpenAudioDevice opens a DOS64 audio stream on the default output (device -1, D169) at the mixer's rate, 16-bit
+stereo, holding four of the mixer's blocks, and does not wait on it. A thread of its own, a cooperative fiber (D084),
+loops: while the stream has room for a block, it calls the mixer's callback for one, converts its samples from -1..1 to
+16 bits and writes them; then it sleeps a quarter of a block, which lets the emulation and the mixer's thread run. A
+blocking write would have held up every fiber, the emulation included. The emulation sleeps whenever it is ahead of real
+time, and those sleeps are where the mixer's and the audio's fibers run. Without a sound card the device does not open
+and the mixer runs without sound, as before, so VDM.INI's `[mixer] nosound` is off. Tested in QEMU with an HDA card:
+Wolfenstein 3D's AdLib music and Sound Blaster sound effects reached the card's output; a test program's PC speaker, OPL
+and Sound Blaster DMA tones did too, at the frequencies it played.

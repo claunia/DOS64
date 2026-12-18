@@ -698,7 +698,7 @@ sample that links into a working program.
 - [x] Intel HDA driver: playing, from the first codec's DAC to its output pins (D164)
 - [x] Intel HDA: recording, from the microphone or line input through an ADC (D164)
 - [x] AC97 driver: playing and recording from line in (D165)
-- [ ] VDM audio backend: Sound Blaster, OPL, GUS and PC speaker playing through DOS64
+- [x] VDM audio backend: Sound Blaster, OPL, GUS and PC speaker playing through DOS64 (D171)
 - [x] PC speaker for `BEEP` and the console's bell (D167)
 - [x] Default output and input devices, and a system volume over every device (D169)
 - [x] Audio control program, `MIXER`, a text-mode program with tabs and sliders: a mixer with each card's volumes and
