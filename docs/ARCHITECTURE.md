@@ -3010,3 +3010,19 @@ connection it records from, else the pin's. Tested in QEMU (`intel-hda`
 with `hda-duplex`), whose wav backend recorded tones of the frequencies, formats and volumes asked for, and whose
 none backend, which records silence where the wav backend records nothing, gave a recording of the length asked
 for.
+
+### D165: AC97.SYS keeps the bus master's last valid index one entry behind the current one
+
+2026-12-18. AC97.SYS is written from Intel's Audio Codec '97 Specification 2.3 and its I/O Controller Hub AC'97
+programmer's reference, on DOS64's own driver interface like HDA.SYS (D164). It claims the first PCI function of class
+04h, subclass 01h, from Intel, AMD or NVIDIA, whose bus masters are made like the ICH's; VIA's and SiS's are not, and
+are left out. The mixer (BAR 0) and the bus masters (BAR 1) are I/O ports, reached with the port instructions, since
+drivers run in ring 0. The link is taken out of cold reset, the primary codec reset and its variable rate audio turned
+off, so it plays and records at 48 kHz and the kernel resamples (D163). PCM out plays 16-bit stereo from four periods of
+1024 frames, which the 32 entries of the buffer descriptor list name in turn, each with its interrupt on completion.
+Each interrupt has the kernel fill the periods of the entries the engine finished, then sets the last valid index to the
+entry before the current one, so the engine, which stops when it finishes the last valid entry, never reaches it, and no
+entry needs to be rewritten. PCM in records from line in the same way. The volumes are the master (five or six bits of
+attenuation, whichever the codec keeps), PCM out from 0 dB down, leaving out the codec's gain above it, and LINE, the
+record gain from 0 to 22.5 dB. Tested in QEMU (`AC97`, a SigmaTel STAC9700), whose wav backend recorded tones of the
+frequencies, formats and volumes asked for, and whose none backend gave a recording of the length asked for.

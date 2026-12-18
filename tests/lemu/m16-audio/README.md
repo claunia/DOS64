@@ -29,6 +29,13 @@ What the audio drivers play is kept by QEMU's wav backend, and measured on the h
    660 Hz near 16000; at LINE 30 near 430, as QEMU gives the input gain to PulseAudio, whose volumes are cubic
    (0.3 cubed), and at the first 80 near 8000. `pactl unload-module` the sink afterwards.
 
+7. AC97: start the VM with `AUDIO=ac97` and `DEVLOAD C:\DOS64\AC97.SYS`: it says `audio device 0, AC'97, codec
+   8384:7600, line in`, then the controller's PCI address, its two port ranges and INTx. `AUDIOTEST LIST` shows the
+   volumes MASTER, PCM and LINE. Steps 3 and 4 play the same tones, whose peaks are lower, near 7600 and then 2700:
+   QEMU multiplies the master's and PCM out's attenuations, each linear, and both start at 80. With
+   `AUDIO_DRIVER=none`, step 5 records the same 352800 bytes; with the virtual microphone of step 6, LINE
+   100 records near 16000, 30 near 300 and 80 near 8200, the record gain's 15 steps then cubed by PulseAudio.
+
 ## Expected result
 
 The tones' frequencies and levels in the recording are those asked for, whatever the stream's rate, bits and
