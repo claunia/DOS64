@@ -29,6 +29,7 @@
 #include <string>
 #include <vector>
 
+#include "smb/crypto.h"
 #include "smb/smb2.h"
 
 namespace
@@ -324,10 +325,37 @@ TEST_F(Smb1, NegotiatesNtLm012WhenTheServerHasNoSmb2)
     EXPECT_EQ(16644u, client->max_buffer);
 }
 
-TEST_F(Smb1, RefusesServersThatRequireSigning)
+TEST_F(Smb1, SignsWhenTheServerRequiresIt)
 {
     server.answers.push_back([](const Request &) { return Negotiate(0x0F); });
-    EXPECT_EQ(SMB_STATUS_NOT_SUPPORTED, smb_negotiate(client, &transport));
+    server.answers.push_back([](const Request &) { return Challenge(); });
+    server.answers.push_back([](const Request &) { return Accepted(); });
+    ASSERT_EQ(SMB_STATUS_SUCCESS, smb_connect(client, &transport, "user", "DOM", "pass", "DOS64"));
+    EXPECT_TRUE(client->signing);
+    EXPECT_EQ(0, Get16(server.requests[2].message.data() + 10) & 4);  // The logon is not signed.
+
+    uint32_t tree;
+
+    server.answers.push_back([](const Request &) { return TreeConnected("A:", 7); });
+    ASSERT_EQ(SMB_STATUS_SUCCESS, smb_tree_connect(client, "\\\\server\\share", &tree));
+
+    // Sequence number 2 after the logon's 0 and 1: MD5 of NTLM's session key and the message.
+    std::vector<uint8_t> message = server.requests.back().message;
+    uint8_t              digest[16];
+    smb_md               md;
+
+    ASSERT_EQ(4, Get16(message.data() + 10) & 4);
+
+    std::vector<uint8_t> signature(message.begin() + 14, message.begin() + 22);
+
+    std::fill(message.begin() + 14, message.begin() + 22, 0);
+    message[14] = 2;
+    smb_md5_init(&md);
+    smb_md_update(&md, client->mac_key, client->mac_length);
+    smb_md_update(&md, message.data(), message.size());
+    smb_md_final(&md, digest);
+    EXPECT_EQ(16u, client->mac_length);
+    EXPECT_EQ(0, std::memcmp(digest, signature.data(), 8));
 }
 
 TEST_F(Smb1, LogsOnThroughSpnego)

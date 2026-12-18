@@ -2624,13 +2624,13 @@ SMB2's own NEGOTIATE follows as message 1; one that speaks only SMB1 picks NT LM
 the dialect then given as 0x0100. NTLMv2 logs on through extended security and SPNEGO, as for SMB2, or, with a server
 without extended security, by SESSION_SETUP's LMv2 and NTLMv2 responses to the challenge its NEGOTIATE gave, with an
 NTLMv2 blob that has no target information (tested against Samba with `raw NTLMv2 auth`, which uses that logon when the
-client does not ask for extended security). Servers that require signing are refused, SMB1's and SMB2's alike. Files are
-opened with NT_CREATE_ANDX; READ_ANDX and WRITE_ANDX move at most 60 KiB, whose counts fit their 16-bit fields, which
-named pipes heed (a 64 KiB read, through the high count field, waits forever on Samba's pipes); TRANS2 describes,
-changes and lists, its answer asked to fit one message. SMB1 names a directory to list it, and a file's old and new
-names to move it to another directory, where SMB2 uses handles: the paths of the 32 files opened last are kept. Renaming
-within a directory passes FILE_RENAME_INFORMATION through, with the new name alone. Tested against Samba limited to NT1:
-NET USE, DIR, TYPE, COPY both ways matching byte for byte, MD, REN, MOVE, DEL, RD and NET VIEW.
+client does not ask for extended security). Servers that require signing were refused at first; they are signed for now
+(D148). Files are opened with NT_CREATE_ANDX; READ_ANDX and WRITE_ANDX move at most 60 KiB, whose counts fit their
+16-bit fields, which named pipes heed (a 64 KiB read, through the high count field, waits forever on Samba's pipes);
+TRANS2 describes, changes and lists, its answer asked to fit one message. SMB1 names a directory to list it, and a
+file's old and new names to move it to another directory, where SMB2 uses handles: the paths of the 32 files opened last
+are kept. Renaming within a directory passes FILE_RENAME_INFORMATION through, with the new name alone. Tested against
+Samba limited to NT1: NET USE, DIR, TYPE, COPY both ways matching byte for byte, MD, REN, MOVE, DEL, RD and NET VIEW.
 
 ### D144: XENNET.SYS drives Xen's netfront, from OpenBSD's xnf(4)
 
@@ -2708,3 +2708,28 @@ as the kernel is. Driver ABI 9 gives a redirector what it needs from the kernel:
 - the host's name, random bytes and the system's date and time.
 The kernel no longer links lib/smb. The interface is not SMB's: an NFS or AFP client would be a redirector too, one at
 a time.
+
+### D148: SMB signing, on mbedTLS's primitives built for drivers
+
+2026-12-18. Drivers cannot link the SDK's mbedTLS, which uses vector registers and the C library: the SDK also builds
+`libmbedcrypto_driver`, mbedTLS's hashes, AES and its modes, and CMAC through its md and cipher layers, without PSA,
+AES-NI or any SIMD, freestanding and without stack probes, with its memory from `dos64k_alloc()` through mbedTLS's
+platform layer and its own `strcmp()`, the one C function the kernel does not export to drivers. Its configuration,
+`<mbedtls/driver_config.h>`, is complete in itself, and a driver selects it with
+`-DMBEDTLS_CONFIG_FILE=<mbedtls/driver_config.h>`, so it never mixes with the programs' configuration. The host's
+tests build the same sources with the same configuration for lib/smb.
+
+lib/smb signs when the server requires it, once the session is set up; requests that set it up go unsigned:
+- SMB 2.0.2 and 2.1: HMAC-SHA256 under NTLM's session key, its first 16 bytes in the header's signature, the
+  SIGNED flag set; SMB 3.0 and 3.0.2: AES-128-CMAC under the key SP800-108 derives from it ("SMB2AESCMAC",
+  "SmbSign"). Signed answers are checked, and one that does not check ends the connection.
+- SMB1: the first 8 bytes of MD5 over the MAC key and the message, whose signature field holds a sequence number:
+  the logon takes 0 and 1, each request the next even number and its answer the odd one after. The MAC key is NTLM's
+  session key under extended security, and without it the session key and the NTLMv2 response, as Linux's CIFS
+  client takes it.
+- An anonymous or guest session has no key: it goes unsigned, as servers do not sign it, and the server says whether
+  it takes that; NET VIEW's anonymous sessions are taken.
+
+Tested against Samba with `server signing = mandatory`, which DOS64 refused before: with SMB 3.0.2 (AES-CMAC), SMB
+2.1 (HMAC-SHA256) and SMB1, NET USE, DIR, COPY both ways matching byte for byte, DEL and NET VIEW work. Encryption,
+which SMB 3 shares may require, is not done yet.

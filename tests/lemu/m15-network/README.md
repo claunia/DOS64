@@ -62,7 +62,11 @@ buffer fills.
     with `SMB_PORT=4446`. `NET USE X: \\10.0.2.100\share Dos64Test! /USER:name` connects, and COM1 says
     `dialect 0100`. Steps 5 and 6 work there the same: `DIR X:`, `TYPE`, `COPY` both ways with `FC /B` finding no
     differences, `MD`, `REN`, `DEL` and `RD`. `NET VIEW \\10.0.2.100` lists `share`.
-13. `vm-power quit`, and stop Samba with `pkill -x smbd`.
+13. Signing: a Samba that requires it, `SAMBA_DIR=$PWD/build/uefi-debug/lemu/samba-sign SMB_PORT=4447
+    SMB_SIGNING=mandatory tests/lemu/m15-network/start-samba.sh`, with `SMB_MAX_PROTOCOL=SMB2_10` for SMB 2.1's
+    HMAC-SHA256, or with step 12's SMB1 settings, and the `net` variant started with that `SMB_PORT`. NET USE, DIR,
+    COPY both ways with FC finding no differences, DEL and NET VIEW work with each.
+14. `vm-power quit`, and stop Samba with `pkill -x smbd`.
 
 ## Expected result
 

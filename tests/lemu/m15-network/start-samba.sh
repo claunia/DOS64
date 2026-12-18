@@ -21,7 +21,8 @@
 # as the user running it, who logs on with the password Dos64Test!. Samba runs unprivileged, without root; its files
 # go in $SAMBA_DIR, build/<preset>/lemu/samba by default. Stop it with: pkill -f "smbd.*$SAMBA_DIR".
 # SMB_MIN_PROTOCOL and SMB_MAX_PROTOCOL bound its dialects (SMB2_02 and Samba's newest by default): NT1 for both, on
-# another port and directory, gives a server that speaks only SMB1, for the SMB1 client.
+# another port and directory, gives a server that speaks only SMB1, for the SMB1 client. SMB_SIGNING=mandatory gives
+# one that requires every message signed, as current Windows does.
 
 set -euo pipefail
 
@@ -30,6 +31,7 @@ dir="${SAMBA_DIR:-$root/build/${PRESET:-uefi-debug}/lemu/samba}"
 port="${SMB_PORT:-4445}"
 min_protocol="${SMB_MIN_PROTOCOL:-SMB2_02}"
 max_protocol="${SMB_MAX_PROTOCOL:+  server max protocol = $SMB_MAX_PROTOCOL}"
+signing="${SMB_SIGNING:+  server signing = $SMB_SIGNING}"
 user="$(id -un)"
 
 mkdir -p "$dir"/{pid,lock,state,cache,private,ncalrpc,share/"Sub Dir"}
@@ -51,6 +53,7 @@ cat > "$dir/smb.conf" <<CONF
   load printers = no
   server min protocol = $min_protocol
 $max_protocol
+$signing
 [share]
   path = $dir/share
   read only = no

@@ -24,7 +24,8 @@
  * NT LM 0.12 in answer to a NEGOTIATE that offered SMB2's wildcard too, so that the redirector, NET and DCE/RPC work
  * through the same calls. Unicode names and NT status codes are asked for. NTLMv2 logs on through extended security
  * (SPNEGO), as for SMB2, or, with a server without it, by SESSION_SETUP's LMv2 and NTLMv2 responses to the challenge
- * NEGOTIATE gave; servers that require signing are not supported.
+ * NEGOTIATE gave. A server that requires signing gets each request after the logon signed with MD5 under the session's
+ * MAC key and a sequence number, and its signed answers checked (MS-CIFS 3.1.5.1).
  * Files are opened with NT_CREATE_ANDX, read and written with READ_ANDX and WRITE_ANDX (large ones when the server
  * can), and described and changed through TRANS2's QUERY_FILE_INFORMATION and SET_FILE_INFORMATION; renaming uses
  * the FILE_RENAME_INFORMATION pass-through level within a directory, and RENAME by names into another. SMB1 lists a
@@ -34,6 +35,7 @@
  */
 
 #include <base/string.h>
+#include <smb/crypto.h>
 #include <smb/ntlm.h>
 #include <smb/smb2.h>
 
@@ -76,6 +78,8 @@
      CAP_EXTENDED_SECURITY)
 
 #define SECURITY_SIGNATURES_REQUIRED 0x08
+#define FLAGS2_SIGNATURE             0x0004
+#define SIGNATURE                    14  ///< Where the 8-byte signature is, in the header.
 
 #define FIND_FIRST2            0x0001
 #define FIND_NEXT2             0x0002
@@ -174,6 +178,43 @@ static size_t receive_message(smb_client *c)
     return size;
 }
 
+/**
+ * SMB1's signature of the message of @p length bytes at @p h with sequence number @p sequence: the first 8 bytes of
+ * MD5 over the MAC key and the message, whose signature field holds the sequence number meanwhile.
+ */
+static void sign(smb_client *c, uint8_t *h, size_t length, uint32_t sequence, uint8_t out[8])
+{
+    uint8_t saved[8], digest[16];
+    smb_md  md;
+
+    base_memcpy(saved, h + SIGNATURE, 8);
+    base_memset(h + SIGNATURE, 0, 8);
+    put32(h + SIGNATURE, sequence);
+    smb_md5_init(&md);
+    smb_md_update(&md, c->mac_key, c->mac_length);
+    smb_md_update(&md, h, length);
+    smb_md_final(&md, digest);
+    base_memcpy(h + SIGNATURE, saved, 8);
+    base_memcpy(out, digest, 8);
+}
+
+/**
+ * Starts signing once the logon succeeded, when the server requires it. An anonymous or guest session has no key to
+ * sign with, and servers do not sign it: it goes unsigned, and the server says whether it takes that.
+ */
+static bool start_signing(smb_client *c, const uint8_t *key, size_t length)
+{
+    if(!c->signing_required || c->guest || !length) return true;
+
+    if(length > sizeof(c->mac_key)) return false;
+
+    base_memcpy(c->mac_key, key, length);
+    c->mac_length = length;
+    c->sequence   = 2;  // The logon's request and answer were 0 and 1.
+    c->signing    = true;
+    return true;
+}
+
 /** Sends a request of @p words and @p bytes bytes, and waits for its answer: the status. */
 static smb_status transact(smb_client *c, uint8_t words, size_t bytes)
 {
@@ -191,7 +232,16 @@ static smb_status transact(smb_client *c, uint8_t words, size_t bytes)
     c->buffer[2] = (uint8_t)(length >> 8);
     c->buffer[3] = (uint8_t)length;
 
-    uint8_t command = h[4];
+    uint8_t  command  = h[4];
+    uint32_t sequence = c->sequence;
+
+    // Signed with this request's sequence number; its answer has the next.
+    if(c->signing)
+    {
+        put16(h + 10, get16(h + 10) | FLAGS2_SIGNATURE);
+        sign(c, h, length, sequence, h + SIGNATURE);
+        c->sequence += 2;
+    }
 
     if(!t->send(t->context, c->buffer, NETBIOS + length)) return failed(c);
 
@@ -209,6 +259,16 @@ static smb_status transact(smb_client *c, uint8_t words, size_t bytes)
         c->length = size;
 
         if(size < WORDS + 2u * h[32] + 2) return failed(c);
+
+        // A signed answer whose signature is not this session's is not the server's.
+        if(c->signing && get16(h + 10) & FLAGS2_SIGNATURE)
+        {
+            uint8_t expected[8];
+
+            sign(c, h, size, sequence + 1, expected);
+
+            if(base_memcmp(expected, h + SIGNATURE, 8)) return failed(c);
+        }
 
         return get32(h + 5);
     }
@@ -312,8 +372,7 @@ smb_status smb1_negotiate(smb_client *c, bool *smb2)
 
     if(c->max_buffer < 1024) return SMB_STATUS_NOT_SUPPORTED;
 
-    // What this client does not do: signing.
-    if(r[2] & SECURITY_SIGNATURES_REQUIRED) return SMB_STATUS_NOT_SUPPORTED;
+    c->signing_required = r[2] & SECURITY_SIGNATURES_REQUIRED;
 
     // Without extended security the server's challenge comes here, before the domain's name.
     c->extended = c->capabilities & CAP_EXTENDED_SECURITY;
@@ -418,6 +477,11 @@ static smb_status session_setup_challenge(smb_client *c, const char *user, const
 
         smb_ntowfv2(user, domain, password, key);
         smb_ntlmv2_response(key, c->challenge, blob, 32, proof, session_key);
+
+        // Signing's key: the session key, then the NTLMv2 response (MS-CIFS 3.2.5.3).
+        base_memcpy(c->mac_key, session_key, 16);
+        base_memcpy(c->mac_key + 16, proof, 16);
+        base_memcpy(c->mac_key + 32, blob, 32);
         smb_lmv2_response(key, c->challenge, client_challenge, b);
         base_memcpy(b + 24, proof, 16);
         lm_length = 24;
@@ -444,7 +508,11 @@ static smb_status session_setup_challenge(smb_client *c, const char *user, const
 
     c->uid   = get16(header_of(c) + 28);
     c->guest = get16(words_of(c) + 4) & 1;
-    return SMB_STATUS_SUCCESS;
+
+    uint8_t key[64];
+
+    base_memcpy(key, c->mac_key, sizeof(key));
+    return start_signing(c, key, lm_length ? 64 : 0) ? SMB_STATUS_SUCCESS : SMB_STATUS_NOT_SUPPORTED;
 }
 
 smb_status smb1_session_setup(smb_client *c, const char *user, const char *domain, const char *password,
@@ -484,7 +552,13 @@ smb_status smb1_session_setup(smb_client *c, const char *user, const char *domai
     if(!n) return SMB_STATUS_INVALID_PARAMETER;
 
     n = smb_spnego_response(authenticate, n, token, sizeof(token));
-    return session_setup(c, token, n, &blob, &blob_length);
+
+    if((status = session_setup(c, token, n, &blob, &blob_length)) != SMB_STATUS_SUCCESS) return status;
+
+    // Under extended security, signing's key is NTLM's session key alone; an anonymous logon has none.
+    bool anonymous = (!user || !*user) && (!password || !*password);
+
+    return start_signing(c, saved.session_key, anonymous ? 0 : 16) ? SMB_STATUS_SUCCESS : SMB_STATUS_NOT_SUPPORTED;
 }
 
 void smb1_disconnect(smb_client *c)
