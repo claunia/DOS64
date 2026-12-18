@@ -572,6 +572,22 @@ sample that links into a working program.
 - [x] virtio-net driver
 - [x] Intel e1000 and e1000e drivers
 - [x] Realtek RTL8139 driver
+- [x] QEMU's other models of these cards, which the drivers above already take: `e1000-82544gc`, `e1000-82545em`,
+      `virtio-net-pci-transitional` and `virtio-net-pci-non-transitional`
+- [ ] NE2000 driver, `NE2000.SYS`: QEMU's `ne2k_pci` (the RTL8029) and `ne2k_isa` (ports 300h, IRQ 9), and the ISA
+      cards' other usual ports
+- [ ] AMD PCnet driver, `PCNET.SYS`: QEMU's `pcnet` (the Am79C970A PCnet-PCI II) and the PCnet family
+- [ ] Intel 8255x driver, `EEPRO100.SYS`: QEMU's eleven models, `i82550` to `i82801`, and the EtherExpress PRO/100
+      family
+- [ ] DEC 21x4x driver, `TULIP.SYS`: QEMU's `tulip` (the 21143) and the Tulip family
+- [ ] VMware vmxnet3 driver, `VMXNET3.SYS`: QEMU's `vmxnet3`
+- [ ] Intel 82576 driver, `IGB.SYS`: QEMU's `igb`, and the 82575, 82576, 82580, I350 and I210/I211
+- [ ] Rocker switch driver, `ROCKER.SYS`: QEMU's `rocker`, each front port an interface
+- [ ] USB network devices, `USBNET.SYS`: CDC-ECM and RNDIS, QEMU's `usb-net`; needs a USB interface for loadable
+      drivers
+- [ ] virtio-net on virtio-mmio (QEMU's `virtio-net-device`), which only QEMU's `microvm` machine has, and Xen's
+      netfront (`xen-net-device`), which only a Xen host has: find out whether DOS64 can boot on either, and drive them
+      if it can
 - [ ] Realtek RTL8168 driver, written without a test: QEMU does not emulate the card and no real one is available
       (D134)
 - [x] Realtek RTL8125 (2.5 Gbit/s, PCI `10ec:8125`) driver, `RTL8125.SYS`, ported from OpenBSD's rge(4) (D134)
