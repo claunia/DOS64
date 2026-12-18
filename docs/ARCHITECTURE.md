@@ -2566,6 +2566,11 @@ Chips that batch frames send bulk IN transfers of many kilobytes. The kernel's l
 transfer, now takes up to a bulk endpoint's buffer: 64 KiB behind xHCI and 20 KiB behind EHCI. A chip says how
 large its receive slots are, at most 16 KiB, and sets its batching to fit.
 
+`ASIX.SYS` is written from Linux's asix driver, GPL-2.0-or-later, as OpenBSD's axe(4) carries Bill Paul's licence with
+its advertising clause: its receiver takes frames behind 4-byte headers in transfers of at most 2048 bytes, a frame that
+runs into the next transfer is dropped, and the PHY is asked about the link each second instead of the interrupt
+endpoint.
+
 ### D140: NET.CFG configures each card with a Protocol TCPIP section of its own
 
 2026-12-18. NET.CFG takes up to four Protocol TCPIP sections, each configuring one card, so that every card can have
