@@ -43,8 +43,13 @@ list(APPEND CMAKE_TRY_COMPILE_PLATFORM_VARIABLES DOS64_SDK_BIN DOS64_SYSROOT DOS
 set(DOS64_TARGET_TRIPLE x86_64-pc-dos64)
 
 # The SDK's clang; the binary tools work on any COFF file, so the system's serve as well as LLVM's.
-find_program(DOS64_CLANG NAMES clang PATHS "${DOS64_SDK_BIN}" NO_DEFAULT_PATH REQUIRED)
-find_program(DOS64_CLANGXX NAMES clang++ PATHS "${DOS64_SDK_BIN}" NO_DEFAULT_PATH REQUIRED)
+# Not find_program(), whose answer the cache would keep after DOS64_SDK_BIN changes.
+set(DOS64_CLANG "${DOS64_SDK_BIN}/clang")
+set(DOS64_CLANGXX "${DOS64_SDK_BIN}/clang++")
+
+if(NOT EXISTS "${DOS64_CLANG}" OR NOT EXISTS "${DOS64_CLANGXX}")
+    message(FATAL_ERROR "The DOS64 SDK's clang is not in ${DOS64_SDK_BIN}")
+endif()
 find_program(DOS64_LLVM_AR NAMES llvm-ar REQUIRED)
 find_program(DOS64_LLVM_RANLIB NAMES llvm-ranlib REQUIRED)
 find_program(DOS64_LLVM_NM NAMES llvm-nm REQUIRED)
