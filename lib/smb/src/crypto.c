@@ -25,7 +25,9 @@
 #include <base/string.h>
 #include <mbedtls/ccm.h>
 #include <mbedtls/cmac.h>
+#include <mbedtls/gcm.h>
 #include <mbedtls/md.h>
+#include <mbedtls/sha512.h>
 #include <smb/crypto.h>
 
 static uint32_t rotate(uint32_t x, unsigned n) { return x << n | x >> (32 - n); }
@@ -461,6 +463,43 @@ bool smb_aes_ccm_decrypt(const uint8_t key[16], const uint8_t nonce[11], const v
 
     mbedtls_ccm_free(&ccm);
     return r == 0;
+}
+
+void smb_aes_gcm_encrypt(const uint8_t key[16], const uint8_t nonce[12], const void *aad, size_t aad_length, void *data,
+                         size_t length, uint8_t tag[16])
+{
+    mbedtls_gcm_context gcm;
+
+    mbedtls_gcm_init(&gcm);
+    mbedtls_gcm_setkey(&gcm, MBEDTLS_CIPHER_ID_AES, key, 128);
+    mbedtls_gcm_crypt_and_tag(&gcm, MBEDTLS_GCM_ENCRYPT, length, nonce, 12, aad, aad_length, data, data, 16, tag);
+    mbedtls_gcm_free(&gcm);
+}
+
+bool smb_aes_gcm_decrypt(const uint8_t key[16], const uint8_t nonce[12], const void *aad, size_t aad_length, void *data,
+                         size_t length, const uint8_t tag[16])
+{
+    mbedtls_gcm_context gcm;
+
+    mbedtls_gcm_init(&gcm);
+    mbedtls_gcm_setkey(&gcm, MBEDTLS_CIPHER_ID_AES, key, 128);
+
+    int r = mbedtls_gcm_auth_decrypt(&gcm, length, nonce, 12, aad, aad_length, tag, 16, data, data);
+
+    mbedtls_gcm_free(&gcm);
+    return r == 0;
+}
+
+void smb_preauth_update(uint8_t hash[64], const void *message, size_t length)
+{
+    mbedtls_sha512_context sha;
+
+    mbedtls_sha512_init(&sha);
+    mbedtls_sha512_starts(&sha, 0);
+    mbedtls_sha512_update(&sha, hash, 64);
+    mbedtls_sha512_update(&sha, message, length);
+    mbedtls_sha512_finish(&sha, hash);
+    mbedtls_sha512_free(&sha);
 }
 
 void smb_kdf(const uint8_t key[16], const char *label, size_t label_length, const char *context, size_t context_length,

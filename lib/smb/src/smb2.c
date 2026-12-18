@@ -20,13 +20,15 @@
  * @file smb2.c
  * @brief An SMB2 and SMB3 client (MS-SMB2): one connection to a server, its session and its trees, in blocking calls.
  *
- * Written from Microsoft's MS-SMB2. Dialects 2.0.2, 2.1, 3.0 and 3.0.2 are offered. Messages are signed when the server
- * requires it, once the session is set up: with HMAC-SHA256 under NTLM's session key in 2.0.2 and 2.1, and with
- * AES-128-CMAC under the key SP800-108 derives from it in 3.0 and 3.0.2; signed answers are checked. In 3.0 and 3.0.2,
- * a session or share the server wants encrypted has every message after it wrapped in a transform header and
- * encrypted with AES-128-CCM, under keys derived from the session key as the signing key is; encrypted messages are
- * not also signed. One request is outstanding at a time, with one credit:
- * READ and WRITE move SMB_MAX_IO bytes at most. Interim STATUS_PENDING responses are waited past.
+ * Written from Microsoft's MS-SMB2. Dialects 2.0.2, 2.1, 3.0, 3.0.2 and 3.1.1 are offered. 3.1.1's NEGOTIATE carries
+ * contexts for pre-authentication integrity (SHA-512) and encryption (AES-128-GCM, then AES-128-CCM), and a SHA-512
+ * hash chained over the NEGOTIATE and the logon's messages is the context its keys are derived with. Messages are
+ * signed when the server requires it, once the session is set up: with HMAC-SHA256 under NTLM's session key in 2.0.2
+ * and 2.1, and with AES-128-CMAC under the key SP800-108 derives from it in 3.0 and 3.0.2; signed answers are checked.
+ * In 3.0 and 3.0.2, a session or share the server wants encrypted has every message after it wrapped in a transform
+ * header and encrypted with AES-128-CCM, under keys derived from the session key as the signing key is; encrypted
+ * messages are not also signed. One request is outstanding at a time, with one credit: READ and WRITE move SMB_MAX_IO
+ * bytes at most. Interim STATUS_PENDING responses are waited past.
  *
  * The first message is SMB1's NEGOTIATE, offering SMB2's wildcard and SMB1's NT LM 0.12: a server that speaks SMB2
  * answers with the wildcard, and SMB2's NEGOTIATE follows; one that speaks only SMB1 picks NT LM 0.12, and each
@@ -68,6 +70,12 @@
 #define SESSION_ENCRYPT_DATA 0x0004
 #define SHARE_ENCRYPT_DATA   0x00008000u
 #define TRANSFORM_ENCRYPTED  0x0001  ///< The transform header's flags: encrypted, with AES-128-CCM in 3.0.x.
+
+#define CONTEXT_PREAUTH    0x0001
+#define CONTEXT_ENCRYPTION 0x0002
+#define PREAUTH_SHA512     0x0001
+#define CIPHER_AES128_CCM  0x0001
+#define CIPHER_AES128_GCM  0x0002
 
 #define INFO_FILE       1
 #define INFO_FILESYSTEM 2
@@ -176,8 +184,13 @@ static size_t encrypt(smb_client *c, size_t length)
     put16(t + 42, TRANSFORM_ENCRYPTED);
     put64(t + 44, c->session_id);
 
-    // The header from the nonce on is authenticated with the message.
-    smb_aes_ccm_encrypt(c->encryption_key, t + 20, t + 20, 32, t + TRANSFORM, length, t + 4);
+    // The header from the nonce on is authenticated with the message: by AES-GCM, with 12 bytes of nonce, when 3.1.1
+    // chose it.
+    if(c->cipher == CIPHER_AES128_GCM)
+        smb_aes_gcm_encrypt(c->encryption_key, t + 20, t + 20, 32, t + TRANSFORM, length, t + 4);
+    else
+        smb_aes_ccm_encrypt(c->encryption_key, t + 20, t + 20, 32, t + TRANSFORM, length, t + 4);
+
     return TRANSFORM + length;
 }
 
@@ -190,9 +203,13 @@ static size_t decrypt(smb_client *c, size_t size)
 
     size_t length = get32(t + 36);
 
-    if(length != size - TRANSFORM || get64(t + 44) != c->session_id ||
-       !smb_aes_ccm_decrypt(c->decryption_key, t + 20, t + 20, 32, t + TRANSFORM, length, t + 4))
-        return 0;
+    if(length != size - TRANSFORM || get64(t + 44) != c->session_id) return 0;
+
+    bool opened = c->cipher == CIPHER_AES128_GCM
+                      ? smb_aes_gcm_decrypt(c->decryption_key, t + 20, t + 20, 32, t + TRANSFORM, length, t + 4)
+                      : smb_aes_ccm_decrypt(c->decryption_key, t + 20, t + 20, 32, t + TRANSFORM, length, t + 4);
+
+    if(!opened) return 0;
 
     base_memmove(t, t + TRANSFORM, length);
     return length;
@@ -216,9 +233,12 @@ static smb_status transact(smb_client *c, size_t body)
 
     bool setup = get16(request + 12) == NEGOTIATE || get16(request + 12) == SESSION_SETUP;
 
+    // 3.1.1 signs TREE_CONNECT in any session with a key, whether or not the server requires signing.
+    bool sign = c->signing || (c->dialect == 0x0311 && c->keyed && get16(request + 12) == TREE_CONNECT);
+
     if(c->encrypting && !setup)
         length = encrypt(c, length);
-    else if(c->signing && !setup)
+    else if(sign && !setup)
     {
         put32(request + 16, get32(request + 16) | FLAG_SIGNED);
         signature_of(c, request, length, request + SIGNATURE);
@@ -317,18 +337,43 @@ smb_status smb_negotiate(smb_client *c, const smb_transport *transport)
 
     if(first != SMB_STATUS_SUCCESS || !smb2) return first;
 
-    static const uint16_t dialects[] = {0x0202, 0x0210, 0x0300, 0x0302};
-    uint8_t              *b          = begin(c, NEGOTIATE, 0, 36 + sizeof(dialects));
+    static const uint16_t dialects[] = {0x0202, 0x0210, 0x0300, 0x0302, 0x0311};
+    size_t                contexts   = (36 + sizeof(dialects) + 7) & ~(size_t)7;  // From the body, 8-aligned.
+    size_t                body       = contexts + 8 + 38 + 2 + 8 + 6;
+    uint8_t              *b          = begin(c, NEGOTIATE, 0, body);
 
     put16(b, 36);
     put16(b + 2, sizeof(dialects) / 2);
     put16(b + 4, 1);  // Signing enabled, not required.
     put32(b + 8, CAP_ENCRYPTION);
     base_memcpy(b + 12, c->client_guid, 16);
+    put32(b + 28, (uint32_t)(HEADER + contexts));
+    put16(b + 32, 2);
 
     for(size_t i = 0; i < sizeof(dialects) / 2; i++) put16(b + 36 + 2 * i, dialects[i]);
 
-    smb_status status = transact(c, 36 + sizeof(dialects));
+    // 3.1.1's contexts: pre-authentication integrity, SHA-512 with a random salt, padded to 8 bytes; then the ciphers,
+    // GCM first.
+    uint8_t *x = b + contexts;
+
+    put16(x, CONTEXT_PREAUTH);
+    put16(x + 2, 38);
+    put16(x + 8, 1);
+    put16(x + 10, 32);
+    put16(x + 12, PREAUTH_SHA512);
+    transport->random(transport->context, x + 14, 32);
+    x += 8 + 38 + 2;
+    put16(x, CONTEXT_ENCRYPTION);
+    put16(x + 2, 6);
+    put16(x + 8, 2);
+    put16(x + 10, CIPHER_AES128_GCM);
+    put16(x + 12, CIPHER_AES128_CCM);
+
+    // The hash starts from zeros, with the request as it goes out and the answer as it comes.
+    base_memset(c->preauth, 0, sizeof(c->preauth));
+    smb_preauth_update(c->preauth, c->buffer + NETBIOS, HEADER + body);
+
+    smb_status status = transact(c, body);
 
     if(status != SMB_STATUS_SUCCESS) return status;
 
@@ -341,10 +386,42 @@ smb_status smb_negotiate(smb_client *c, const smb_transport *transport)
     c->max_read     = get32(r + 32);
     c->max_write    = get32(r + 36);
     c->server_time  = get64(r + 40);
+    c->cipher       = CIPHER_AES128_CCM;
 
-    if(c->dialect < 0x0202 || c->dialect > 0x0302) return SMB_STATUS_NOT_SUPPORTED;
+    if(c->dialect < 0x0202 || (c->dialect > 0x0302 && c->dialect != 0x0311)) return SMB_STATUS_NOT_SUPPORTED;
 
     c->signing_required = get16(r + 2) & 2;
+
+    if(c->dialect != 0x0311) return SMB_STATUS_SUCCESS;
+
+    smb_preauth_update(c->preauth, c->buffer + NETBIOS, c->length);
+
+    // The server's contexts: its hash must be SHA-512, and its cipher, if any, one offered.
+    uint32_t at    = get32(r + 60);
+    uint16_t count = get16(r + 6);
+    bool     hash  = false;
+
+    c->cipher = 0;
+
+    for(uint16_t i = 0; i < count; i++)
+    {
+        if(!holds(c, at, 8)) return failed(c);
+
+        const uint8_t *context = c->buffer + NETBIOS + at;
+        uint16_t       type = get16(context), length = get16(context + 2);
+
+        if(!holds(c, at + 8, length)) return failed(c);
+
+        if(type == CONTEXT_PREAUTH && length >= 6 && get16(context + 8) == 1 && get16(context + 12) == PREAUTH_SHA512)
+            hash = true;
+        else if(type == CONTEXT_ENCRYPTION && length >= 4 && get16(context + 8) == 1)
+            c->cipher = get16(context + 10);
+
+        at += (8 + length + 7) & ~7u;
+    }
+
+    if(!hash || (c->cipher && c->cipher != CIPHER_AES128_GCM && c->cipher != CIPHER_AES128_CCM)) return failed(c);
+
     return SMB_STATUS_SUCCESS;
 }
 
@@ -375,9 +452,18 @@ smb_status smb_connect(smb_client *c, const smb_transport *transport, const char
     put16(b + 14, (uint16_t)n);
     base_memcpy(b + 24, token, n);
 
+    // 3.1.1's session hash goes on from the connection's, over the logon's messages but its last answer.
+    bool preauth = c->dialect == 0x0311;
+
+    base_memcpy(c->session_preauth, c->preauth, sizeof(c->session_preauth));
+
+    if(preauth) smb_preauth_update(c->session_preauth, c->buffer + NETBIOS, HEADER + 24 + n);
+
     status = transact(c, 24 + n);
 
     if(status != SMB_STATUS_MORE_PROCESSING_REQUIRED) return status == SMB_STATUS_SUCCESS ? failed(c) : status;
+
+    if(preauth) smb_preauth_update(c->session_preauth, c->buffer + NETBIOS, c->length);
 
     c->session_id = get64(c->buffer + NETBIOS + 40);
     r             = body_of(c);
@@ -408,6 +494,8 @@ smb_status smb_connect(smb_client *c, const smb_transport *transport, const char
     put16(b + 14, (uint16_t)n);
     base_memcpy(b + 24, token, n);
 
+    if(preauth) smb_preauth_update(c->session_preauth, c->buffer + NETBIOS, HEADER + 24 + n);
+
     if((status = transact(c, 24 + n)) != SMB_STATUS_SUCCESS) return status;
 
     r = body_of(c);
@@ -419,7 +507,18 @@ smb_status smb_connect(smb_client *c, const smb_transport *transport, const char
     {
         base_memcpy(c->ntlm_key, saved.session_key, 16);
 
-        if(c->dialect >= 0x0300)
+        if(c->dialect == 0x0311)
+        {
+            // 3.1.1's, with the logon's hash for context; encryption's only when a cipher was agreed.
+            const char *context = (const char *)c->session_preauth;
+
+            smb_kdf(c->ntlm_key, "SMBSigningKey", 14, context, 64, c->signing_key);
+            smb_kdf(c->ntlm_key, "SMBC2SCipherKey", 16, context, 64, c->encryption_key);
+            c->keyed = true;
+            smb_kdf(c->ntlm_key, "SMBS2CCipherKey", 16, context, 64, c->decryption_key);
+            c->has_keys = c->cipher != 0;
+        }
+        else if(c->dialect >= 0x0300)
         {
             smb_kdf(c->ntlm_key, "SMB2AESCMAC", 12, "SmbSign", 8, c->signing_key);
             smb_kdf(c->ntlm_key, "SMB2AESCCM", 11, "ServerIn ", 10, c->encryption_key);

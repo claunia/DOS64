@@ -89,7 +89,9 @@ public:
     uint64_t             session         = 0x1122334455667788ULL;
     int                  smb1_negotiates = 0;
     const uint8_t       *key_in = nullptr, *key_out = nullptr;  ///< An encrypted session's keys, the client's.
-    int                  encrypted_requests = 0;
+    bool                 gcm = false;                           ///< They are AES-128-GCM's, as 3.1.1 agreed.
+    std::vector<std::vector<uint8_t>> wire;  ///< Each SMB2 message, in the clear: requests and answers in turn.
+    int                               encrypted_requests = 0;
 
     static bool Send(void *context, const void *data, size_t length)
     {
@@ -111,7 +113,8 @@ public:
             size_t inner = Get32(h + 36);
 
             plain.assign(h + 52, h + 52 + inner);
-            EXPECT_TRUE(smb_aes_ccm_decrypt(s->key_in, h + 20, h + 20, 32, plain.data(), plain.size(), h + 4));
+            EXPECT_TRUE(s->gcm ? smb_aes_gcm_decrypt(s->key_in, h + 20, h + 20, 32, plain.data(), plain.size(), h + 4)
+                               : smb_aes_ccm_decrypt(s->key_in, h + 20, h + 20, 32, plain.data(), plain.size(), h + 4));
             s->encrypted_requests++;
             h      = plain.data();
             length = 4 + plain.size();
@@ -145,6 +148,7 @@ public:
 
         r.header.assign(h, h + 64);
         s->requests.push_back(r);
+        s->wire.emplace_back(h, d + length);
 
         if(s->answers.empty())
         {
@@ -173,6 +177,8 @@ public:
         Put64(m, 44, r.command == 1 ? s->session : r.session_id);
         m.insert(m.end(), body.begin(), body.end());
 
+        s->wire.emplace_back(m.begin() + 4, m.end());
+
         if(encrypted)
         {
             std::vector<uint8_t> t(4 + 52);
@@ -186,8 +192,12 @@ public:
             Put16(t, 4 + 42, 1);
             Put64(t, 4 + 44, s->session);
             t.insert(t.end(), m.begin() + 4, m.end());
-            smb_aes_ccm_encrypt(s->key_out, t.data() + 24, t.data() + 24, 32, t.data() + 56, m.size() - 4,
-                                t.data() + 8);
+            if(s->gcm)
+                smb_aes_gcm_encrypt(s->key_out, t.data() + 24, t.data() + 24, 32, t.data() + 56, m.size() - 4,
+                                    t.data() + 8);
+            else
+                smb_aes_ccm_encrypt(s->key_out, t.data() + 24, t.data() + 24, 32, t.data() + 56, m.size() - 4,
+                                    t.data() + 8);
             m = t;
         }
 
@@ -226,6 +236,39 @@ std::vector<uint8_t> NegotiateResponse(uint16_t dialect, uint16_t security_mode)
     Put32(b, 28, 65536);
     Put32(b, 32, 65536);
     Put32(b, 36, 65536);
+    return b;
+}
+
+/** 3.1.1's NEGOTIATE answer: its contexts, SHA-512 and @p cipher (0 for none), after the fixed part. */
+std::vector<uint8_t> Negotiate311(uint16_t security_mode, uint16_t cipher)
+{
+    std::vector<uint8_t> b = NegotiateResponse(0x0311, security_mode);
+
+    Put16(b, 6, cipher ? 2 : 1);
+    Put32(b, 60, 128);
+
+    std::vector<uint8_t> preauth(8 + 38);
+
+    Put16(preauth, 0, 1);
+    Put16(preauth, 2, 38);
+    Put16(preauth, 8, 1);
+    Put16(preauth, 10, 32);
+    Put16(preauth, 12, 1);
+    b.insert(b.end(), preauth.begin(), preauth.end());
+
+    if(cipher)
+    {
+        b.resize(64 + 48);
+
+        std::vector<uint8_t> encryption(8 + 4);
+
+        Put16(encryption, 0, 2);
+        Put16(encryption, 2, 4);
+        Put16(encryption, 8, 1);
+        Put16(encryption, 10, cipher);
+        b.insert(b.end(), encryption.begin(), encryption.end());
+    }
+
     return b;
 }
 
@@ -308,15 +351,25 @@ TEST_F(Smb2, NegotiatesAndLogsOn)
 
     ASSERT_EQ(3u, server.requests.size());
 
-    // NEGOTIATE offers four dialects, with signing enabled but not required.
+    // NEGOTIATE offers five dialects, with signing enabled but not required, and 3.1.1's two contexts.
     const auto &n = server.requests[0].body;
 
     EXPECT_EQ(0, server.requests[0].command);
     EXPECT_EQ(36, Get16(&n[0]));
-    EXPECT_EQ(4, Get16(&n[2]));
+    EXPECT_EQ(5, Get16(&n[2]));
     EXPECT_EQ(1, Get16(&n[4]));
     EXPECT_EQ(0x0202, Get16(&n[36]));
     EXPECT_EQ(0x0302, Get16(&n[42]));
+    EXPECT_EQ(0x0311, Get16(&n[44]));
+    EXPECT_EQ(2, Get16(&n[32]));
+
+    size_t context = Get32(&n[28]) - 64;
+
+    EXPECT_EQ(0u, (context + 64) % 8);
+    EXPECT_EQ(1, Get16(&n[context]));       // Pre-authentication integrity,
+    EXPECT_EQ(1, Get16(&n[context + 12]));  // with SHA-512;
+    EXPECT_EQ(2, Get16(&n[context + 48]));  // then encryption,
+    EXPECT_EQ(2, Get16(&n[context + 58]));  // GCM first.
 
     // SESSION_SETUP: a NegTokenInit first, then a NegTokenResp with the AUTHENTICATE_MESSAGE, in the session.
     EXPECT_EQ(1, server.requests[1].command);
@@ -718,4 +771,78 @@ TEST_F(Smb2, RefusesEncryptionForAGuest)
             return b;
         });
     EXPECT_EQ(SMB_STATUS_NOT_SUPPORTED, Connect());
+}
+
+TEST_F(Smb2, Negotiates311WithItsPreauthenticationHashAndGcm)
+{
+    server.answers.push_back([](const Request &, uint32_t &, uint32_t &) { return Negotiate311(1, 2); });
+    server.answers.push_back(
+        [](const Request &, uint32_t &status, uint32_t &)
+        {
+            status = SMB_STATUS_MORE_PROCESSING_REQUIRED;
+            return ChallengeResponse();
+        });
+    server.answers.push_back(
+        [](const Request &, uint32_t &, uint32_t &)
+        {
+            std::vector<uint8_t> b(8);
+
+            Put16(b, 0, 9);
+            Put16(b, 2, 4);  // Encrypted.
+            return b;
+        });
+    ASSERT_EQ(SMB_STATUS_SUCCESS, Connect());
+    EXPECT_EQ(0x0311, client.dialect);
+    EXPECT_EQ(2, client.cipher);
+    EXPECT_TRUE(client.encrypting);
+
+    // The hash: NEGOTIATE's request and answer, then the logon's messages but its last answer.
+    ASSERT_EQ(6u, server.wire.size());
+
+    uint8_t hash[64] = {0};
+
+    for(int i = 0; i < 5; i++) smb_preauth_update(hash, server.wire[i].data(), server.wire[i].size());
+
+    EXPECT_EQ(0, std::memcmp(hash, client.session_preauth, 64));
+
+    uint8_t key[16];
+
+    smb_kdf(client.ntlm_key, "SMBC2SCipherKey", 16, (const char *)hash, 64, key);
+    EXPECT_EQ(0, std::memcmp(key, client.encryption_key, 16));
+    smb_kdf(client.ntlm_key, "SMBSigningKey", 14, (const char *)hash, 64, key);
+    EXPECT_EQ(0, std::memcmp(key, client.signing_key, 16));
+
+    // An encrypted TREE_CONNECT, both ways with AES-GCM.
+    server.key_in  = client.encryption_key;
+    server.key_out = client.decryption_key;
+    server.gcm     = true;
+
+    uint32_t tree = 0;
+
+    server.answers.push_back(
+        [](const Request &, uint32_t &, uint32_t &tree_id)
+        {
+            std::vector<uint8_t> b(16);
+
+            Put16(b, 0, 16);
+            b[2]    = 1;
+            tree_id = 4;
+            return b;
+        });
+    ASSERT_EQ(SMB_STATUS_SUCCESS, smb_tree_connect(&client, "\\\\server\\share", &tree));
+    EXPECT_EQ(4u, tree);
+    EXPECT_EQ(1, server.encrypted_requests);
+}
+
+TEST_F(Smb2, Refuses311WithoutSha512)
+{
+    server.answers.push_back(
+        [](const Request &, uint32_t &, uint32_t &)
+        {
+            std::vector<uint8_t> b = Negotiate311(1, 0);
+
+            Put16(b, 64 + 12, 2);  // A hash other than SHA-512.
+            return b;
+        });
+    EXPECT_NE(SMB_STATUS_SUCCESS, Connect());
 }

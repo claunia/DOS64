@@ -20,7 +20,7 @@
  * @file crypto.h
  * @brief The hashes SMB's NTLM authentication needs: MD4 (RFC 1320), MD5 (RFC 1321) and HMAC-MD5 (RFC 2104), the
  * ciphers of SAMR's password change: RC4 and DES (FIPS 46-3), and what signing needs, through mbedTLS: HMAC-SHA256,
- * AES-128-CMAC (RFC 4493), AES-128-CCM and SP800-108's key derivation.
+ * SHA-512, AES-128-CMAC (RFC 4493), AES-128-CCM and AES-128-GCM, and SP800-108's key derivation.
  */
 
 #ifndef DOS64_SMB_CRYPTO_H
@@ -89,6 +89,18 @@ extern "C"
     /** Decrypts in place what smb_aes_ccm_encrypt() made: false when @p tag does not check, the data then unusable. */
     bool smb_aes_ccm_decrypt(const uint8_t key[16], const uint8_t nonce[11], const void *aad, size_t aad_length,
                              void *data, size_t length, const uint8_t tag[16]);
+
+    /**
+     * AES-128-GCM (NIST SP800-38D) as SMB 3.1.1 encrypts: as smb_aes_ccm_encrypt(), with a 12-byte @p nonce.
+     */
+    void smb_aes_gcm_encrypt(const uint8_t key[16], const uint8_t nonce[12], const void *aad, size_t aad_length,
+                             void *data, size_t length, uint8_t tag[16]);
+    bool smb_aes_gcm_decrypt(const uint8_t key[16], const uint8_t nonce[12], const void *aad, size_t aad_length,
+                             void *data, size_t length, const uint8_t tag[16]);
+
+    /** SMB 3.1.1's pre-authentication integrity: @p hash becomes SHA-512 of @p hash and the message (MS-SMB2 3.2.5.2).
+     */
+    void smb_preauth_update(uint8_t hash[64], const void *message, size_t length);
 
     /**
      * SP800-108's key derivation in counter mode, with HMAC-SHA256 and one block, as SMB 3 derives its keys

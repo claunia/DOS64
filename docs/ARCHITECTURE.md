@@ -2738,12 +2738,28 @@ followed (D149).
 
 2026-12-18. SMB 3.0 and 3.0.2 sessions and shares the server wants encrypted are: NEGOTIATE offers the encryption
 capability, a non-guest logon under 3.0.x derives the AES-128-CCM keys from NTLM's session key as the signing key is
-(SP800-108, "SMB2AESCCM" with "ServerIn " for what the client sends and "ServerOut" for what it receives), and from
-the SESSION_SETUP whose flags ask for it, or the TREE_CONNECT whose share flags do, every message is wrapped in a
-transform header (0xFD 'S' 'M' 'B') and encrypted, the header's last 32 bytes authenticated with it and its nonce a
-counter. Encrypted messages are not also signed. Encrypted answers are opened with the session's keys, and one that
-does not check ends the connection. A guest's or an anonymous session has no keys: one the server wants encrypted is
-refused, as Samba refuses an anonymous NET VIEW when it encrypts everything; after NET LOGON it works. SMB 3.1.1's
-AES-GCM and its pre-authentication integrity are not done, as 3.1.1 is not offered. Tested against Samba with
-`server smb encrypt = required`: NET USE, DIR, COPY both ways matching byte for byte, DEL, and NET VIEW after
-NET LOGON; Samba without encryption still serves as before.
+(SP800-108, "SMB2AESCCM" with "ServerIn " for what the client sends and "ServerOut" for what it receives), and from the
+SESSION_SETUP whose flags ask for it, or the TREE_CONNECT whose share flags do, every message is wrapped in a transform
+header (0xFD 'S' 'M' 'B') and encrypted, the header's last 32 bytes authenticated with it and its nonce a counter.
+Encrypted messages are not also signed. Encrypted answers are opened with the session's keys, and one that does not
+check ends the connection. A guest's or an anonymous session has no keys: one the server wants encrypted is refused, as
+Samba refuses an anonymous NET VIEW when it encrypts everything; after NET LOGON it works. SMB 3.1.1, with AES-GCM and
+pre-authentication integrity, followed (D150). Tested against Samba with `server smb encrypt = required`: NET USE, DIR,
+COPY both ways matching byte for byte, DEL, and NET VIEW after NET LOGON; Samba without encryption still serves as
+before.
+
+### D150: SMB 3.1.1, with pre-authentication integrity and AES-GCM
+
+2026-12-18. NEGOTIATE offers dialect 3.1.1 after 3.0.2, with two contexts, 8-aligned after the dialects:
+pre-authentication integrity, SHA-512 with a random 32-byte salt, and encryption, AES-128-GCM then AES-128-CCM. A
+3.1.1 answer must carry SHA-512, else the connection fails; its cipher, if any, is one offered. The hash starts at
+zeros and takes, each as SHA-512 of the hash and the message, the NEGOTIATE request and its answer, then each
+SESSION_SETUP request and every answer but the last, successful one; the messages are hashed as they go on the wire,
+from the SMB2 header. Under 3.1.1 the keys are derived with that hash as SP800-108's context: "SMBSigningKey", which
+signs with AES-128-CMAC, and "SMBC2SCipherKey" and "SMBS2CCipherKey", which encrypt with the agreed cipher, AES-GCM
+taking a 12-byte nonce in the transform header. A 3.1.1 session with a key signs its TREE_CONNECT even when signing is
+not required, as MS-SMB2 asks and Samba enforces with ACCESS_DENIED. SMB 3.1.1's signing and compression contexts,
+AES-GMAC and AES-256 are not offered. Unit tests check the hash and keys against a computation of their own over the
+messages; against Samba, which now chooses 3.1.1, NET USE, COPY both ways matching, DEL and NET VIEW work as is, with
+mandatory signing, and with required encryption by AES-128-GCM, or AES-128-CCM when Samba is limited to it; a server
+limited to 3.0.2 still gets 3.0.2.

@@ -164,7 +164,11 @@ extern "C"
         bool                 has_keys;            ///< The session has encryption keys: not a guest's.
         uint8_t              encryption_key[16];  ///< SMB 3's AES-CCM keys: for what the client sends,
         uint8_t              decryption_key[16];  ///< and for what it receives.
-        uint64_t             nonce;               ///< The next encrypted message's nonce.
+        bool                 keyed;               ///< SMB 3.1.1's session has a signing key: not a guest's.
+        uint16_t             cipher;              ///< SMB 3.1.1's: 1 AES-128-CCM, 2 AES-128-GCM; 3.0.x's is CCM.
+        uint8_t              preauth[64];         ///< SMB 3.1.1's pre-authentication hash of the connection,
+        uint8_t              session_preauth[64];  ///< and of the session's logon, the keys' context.
+        uint64_t             nonce;                ///< The next encrypted message's nonce.
         uint8_t              client_guid[16];
         bool                 smb1;          ///< The server speaks SMB1 only: NT LM 0.12.
         uint16_t             uid, mid;      ///< SMB1's user and next multiplex ids.

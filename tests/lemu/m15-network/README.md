@@ -68,7 +68,9 @@ buffer fills.
     COPY both ways with FC finding no differences, DEL and NET VIEW work with each.
 14. Encryption: a Samba with `SMB_ENCRYPT=required` (another `SAMBA_DIR` and `SMB_PORT`), and the `net` variant
     with that `SMB_PORT`: NET USE, DIR, COPY both ways with FC finding no differences and DEL work; NET VIEW is
-    refused anonymously (error 65) and works after `NET LOGON name Dos64Test!`.
+    refused anonymously (error 65) and works after `NET LOGON name Dos64Test!`. Samba chooses SMB 3.1.1, and COM1 says
+    `dialect 0311` and `encrypted (AES-128-GCM)`; with `server smb3 encryption algorithms = AES-128-CCM` added to its
+    `smb.conf`, `encrypted (AES-128-CCM)`; with `SMB_MAX_PROTOCOL=SMB3_02`, `dialect 0302`.
 15. `vm-power quit`, and stop Samba with `pkill -x smbd`.
 
 ## Expected result

@@ -659,6 +659,8 @@ sample that links into a working program.
       11 24H2 and Server 2025 by default, domain controllers) no longer refused
 - [x] SMB 3 encryption: AES-128-CCM in transform headers for SMB 3.0 and 3.0.2 sessions and shares that the server
       wants encrypted, with keys derived from the NTLM session key (D149)
+- [x] SMB 3.1.1: its negotiate contexts, SHA-512 pre-authentication integrity, the keys derived from it, AES-128-GCM
+      encryption, and TREE_CONNECT signed (D150)
 - [ ] Root certificates: Mozilla's CA list, as curl publishes it (MPL-2.0), in `C:\DOS64\CERTS\CACERT.PEM`, with its
       licence and where it came from, and certificate checking against it by default
 - [ ] Accepted certificates of unknown trust: a store in `\DOS64\CERTS` of the certificates the user accepted
