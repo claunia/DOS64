@@ -589,7 +589,7 @@ sample that links into a working program.
 - [x] VIA Rhine driver, `RHINE.SYS`: LEMU's `via-rhine` (the VT6102 Rhine-II), and the Rhine and Rhine-III
 - [ ] 3Com EtherLink XL driver, `3C905.SYS`: LEMU's `3c905c` (the 3C905C/3C920)
 - [ ] Broadcom Tigon3 driver, `TG3.SYS`: LEMU's `bcm5701` and `bcm5704`
-- [ ] Western Digital WD8003E driver, `WD8003.SYS`: LEMU's `wd8003` on ISA, a DP8390 with shared memory; its port,
+- [x] Western Digital WD8003E driver, `WD8003.SYS`: LEMU's `wd8003` on ISA, a DP8390 with shared memory; its port,
       IRQ and memory from the command line
 - [ ] TCP/IP on several cards: NET.CFG's TCP/IP section binds one card (BIND names a driver, else the first card), so
       a second card is up but has no address; let each card have its own address or DHCP, and BIND tell apart two
