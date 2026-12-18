@@ -28,7 +28,9 @@ DOS programs run in the VDM, DOSBox Staging, whose emulated sound cards play on 
 2. Run `MIXER` to set the volumes and, with several cards, the one that plays. F2 saves them in `MIXER.INI`, and
    `MIXER /LOAD` in `AUTOEXEC.BAT` sets them at every start.
 
-The VDM gives programs a Sound Blaster 16 (`BLASTER=A220 I7 D1 H5 T6`), an OPL3 (AdLib) at 388h and a PC speaker.
+The VDM gives programs a Sound Blaster 16 (`BLASTER=A220 I7 D1 H5 T6`), an OPL3 (AdLib) at 388h, a PC speaker and an
+MPU-401 at 330h, whose General MIDI music FluidSynth plays with the GeneralUser GS sound font. Other sound fonts go in
+`C:\DOS64\VDM\soundfonts`, chosen with `soundfont =` in the `[fluidsynth]` section.
 `C:\DOS64\VDM\VDM.INI` changes them for every program, and `C:\DOS64\VDM\PROGRAMS\NAME.INI` or `NAME.VDM` beside
 the program for one program.
 
@@ -45,9 +47,15 @@ need the GUS's instrument patches, which DOS64 does not include:
 
 ### Roland MT-32
 
-The MT-32 emulation is not built yet ([roadmap](docs/ROADMAP.md), M16). When it is, it will need the ROMs of a real
-MT-32 or CM-32L, which DOS64 does not include: put them in `C:\DOS64\VDM\MT32`, named as the Munt emulator names
-them, `MT32_CONTROL.ROM` and `MT32_PCM.ROM` for an MT-32, `CM32L_CONTROL.ROM` and `CM32L_PCM.ROM` for a CM-32L.
+Games written for a Roland MT-32 or CM-32L sound best on one. The VDM emulates them with Munt, which needs the ROMs of
+a real MT-32 or CM-32L; DOS64 does not include them:
+
+1. Put them in `C:\DOS64\VDM\mt32-roms`, named as the Munt emulator names them: `MT32_CONTROL.ROM` and
+   `MT32_PCM.ROM` for an MT-32, `CM32L_CONTROL.ROM` and `CM32L_PCM.ROM` for a CM-32L.
+2. Set `mididevice = mt32` in the `[midi]` section of the game's own settings (`NAME.VDM` beside it, or
+   `C:\DOS64\VDM\PROGRAMS\NAME.INI`), or of `VDM.INI` for every program.
+
+Without the ROMs, the game runs without MIDI music.
 
 ## Documentation
 
