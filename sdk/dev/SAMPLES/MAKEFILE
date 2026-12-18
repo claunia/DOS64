@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+#
+# This file is part of DOS64.
+# Copyright (c) 2026 Natalia Portillo.
+#
+# Licensed under the Apache License, Version 2.0 with LLVM Exceptions; see
+# <https://llvm.org/LICENSE.txt> for the license and its exceptions.
+#
+# The samples' makefile: MAKE in \DEV\SAMPLES, after \DEV\DEVVARS, builds them with the self-hosted SDK, and
+# MAKE CLEAN removes what it built. CC and CXX are GNU make's own defaults on DOS64: clang and clang++.
+
+all: hello.exe hellocpp.exe
+
+hello.exe: hello.c
+	$(CC) $(CFLAGS) $< -o $@
+
+hellocpp.exe: hellocpp.cpp
+	$(CXX) $(CXXFLAGS) $< -o $@
+
+clean:
+	$(RM) hello.exe hellocpp.exe
+
+.PHONY: all clean

@@ -12,6 +12,7 @@
 #   -DLLVM=<dir>        LLVM's tools for DOS64, as sdk-llvm installs them
 #   -DSYSROOT=<dir>     the SDK's sysroot: its headers and libraries
 #   -DSAMPLES=<dir>     sdk/samples, whose C and C++ samples go to \DEV\SAMPLES
+#   -DMAKE_EXE=<file>   GNU make for DOS64, MAKE.EXE
 #   -DDESTINATION=<dir> the staged \DEV
 #   -DSTAMP=<file>      touched when anything in DESTINATION changed, for the images to depend on
 #
@@ -20,7 +21,7 @@
 
 cmake_minimum_required(VERSION 3.20)
 
-foreach(variable FILES LLVM SYSROOT SAMPLES DESTINATION STAMP)
+foreach(variable FILES LLVM SYSROOT SAMPLES MAKE_EXE DESTINATION STAMP)
     if(NOT ${variable})
         message(FATAL_ERROR "StageDev.cmake needs -D${variable}=")
     endif()
@@ -46,6 +47,7 @@ want_tree("${FILES}" "")
 file(REAL_PATH "${LLVM}/bin/clang.exe" clang)
 want(BIN/CLANG.EXE "${clang}")
 want(BIN/LD.LLD.EXE "${LLVM}/bin/lld.exe")
+want(BIN/MAKE.EXE "${MAKE_EXE}")
 
 foreach(tool ar nm objcopy objdump readobj rc)
     string(TOUPPER "${tool}" upper)

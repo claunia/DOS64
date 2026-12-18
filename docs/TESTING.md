@@ -121,7 +121,8 @@ Each milestone has a directory in `tests/lemu/`, such as `tests/lemu/m1-boot/`, 
 | M11       | Full use with USB input and NVMe, without PS/2
 | M12       | A 16-bit program runs from the prompt and returns its exit code
 | M13       | The DPMI test matrix runs natively
-| M14       | `\DEV\DEVVARS`, then `CLANG HELLO.C -o HELLO.EXE` and `CLANG++ HELLOCPP.CPP` in `\DEV\SAMPLES`; both run
+| M14       | `\DEV\DEVVARS`, then `CLANG HELLO.C -o HELLO.EXE` and `CLANG++ HELLOCPP.CPP` in `\DEV\SAMPLES`; both run.
+|           | `MAKE` there builds both again, a second `MAKE` has nothing to do, and `MAKE CLEAN` removes them
 | M15       | `NET USE` maps a Samba share; `COPY` and `DIR` work on it
 | M16       | A Sound Blaster test program plays audio, as detected by LEMU's sound tool
 | M17       | One scenario per program
