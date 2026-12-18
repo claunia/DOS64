@@ -1,0 +1,23 @@
+SPDX-License-Identifier: BSD-2-Clause
+
+This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
+Licensed under the 2-clause BSD license, as NASM is; see third_party/nasm/LICENSE.
+
+NASM finds a file's size with fstat() where it has fileno(), and by seeking elsewhere, but called fileno() even where
+it had none, as on DOS64 (D111, D118): there it only seeks.
+
+--- a/nasmlib/file.c
++++ b/nasmlib/file.c
+@@ -323,8 +323,12 @@
+     off_t where, end;
+     os_struct_stat st;
+ 
++#ifdef fileno
+     if (!os_fstat(fileno(f), &st) && S_ISREG(st.st_mode))
+         return st.st_size;
++#else
++    (void)st;
++#endif
+ 
+     /* Do it the hard way... this tests for seekability */
+ 

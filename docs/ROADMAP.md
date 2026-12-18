@@ -541,7 +541,7 @@ The SDK first loses POSIX (D111): these tasks come before LLVM's port.
       D115). Add DOS64-style syscalls and `libdos64` functions where one is missing, rather than POSIX ones
 - [x] Port a `make`: GNU make 4.4.1 on DOS64's API, running commands one at a time with COMMAND.COM as its shell
       (D117)
-- [ ] Add NASM as `third_party/nasm` and build it with the SDK as `NASM.EXE` (and `NDISASM.EXE`)
+- [x] Add NASM as `third_party/nasm` and build it with the SDK as `NASM.EXE` (and `NDISASM.EXE`) (D118)
 - [x] Install the SDK into `\DEV\` on the system image, with a `DEVVARS.BAT` (D116)
 - [ ] Port ninja and CMake (later)
 

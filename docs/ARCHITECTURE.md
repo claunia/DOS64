@@ -2112,3 +2112,20 @@ directories, wildcards, temporary files, the current directory and the running o
   `RM` `del /e /q`; `-lNAME` is also looked for in `\DEV\LIB`.
 
 `\DEV\SAMPLES` has a makefile for the C and C++ samples.
+
+### D118: NASM is built with ISO C only, under its own license
+
+2026-12-18. The SDK's assembler is NASM 3.02, imported in `third_party/nasm` and installed as `\DEV\BIN\NASM.EXE`
+and `NDISASM.EXE`. Its release carries the sources its build makes with Perl, so the SDK builds it with no tools but
+clang, as NASM's own makefiles for MSVC list its files.
+
+- **ISO C only.** DOS64's configuration (`apps/nasm/config/config.h`) declares ISO C's headers and functions and
+  clang's builtins and attributes, and none of POSIX's (D111). NASM then takes its portable ways: a file's size by
+  seeking, files read rather than mapped, paths as given. One patch keeps it from calling `fileno()` where it has
+  none; the C library gains ISO C's `FILENAME_MAX` and `FOPEN_MAX`, which NASM uses.
+- **DOS's paths.** NASM's paths are MS-DOS's: `\`, `/` and a drive's `:` separate directories.
+- **NASM's license.** DOS64's files for NASM, its configuration, build and patch, are under NASM's BSD-2-Clause, as
+  DOS64's patches to DOSBox are under its GPL and those to LLVM under Apache-2.0, so that NASM stays under its own
+  license.
+- **COFF objects.** `NASM -f win64` makes the COFF objects clang and lld link into DOS64's programs, with the
+  Microsoft x64 convention: `\DEV\SAMPLES\HELLOASM.ASM` is a `main` that calls the C library.

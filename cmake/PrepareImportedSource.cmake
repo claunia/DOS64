@@ -20,7 +20,7 @@
 # built from, a copy of directories of the imported release with DOS64's patches applied. The copy is made again only
 # when the release, known by its UPSTREAM.md, or the patches change.
 #
-#   SOURCE: the release in third_party; DIRECTORIES: those of it to copy; PATCHES: the directory of DOS64's patches;
+#   SOURCE: the release in third_party; DIRECTORIES: its directories and files to copy; PATCHES: DOS64's patches;
 #   DESTINATION: the directory of the copy
 
 find_program(PATCH_PROGRAM patch REQUIRED)
