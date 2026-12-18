@@ -95,6 +95,12 @@ bool vfs_locked_by(int index, uint64_t owner);
 /** Unlocks every volume a process locked, when it ends. */
 void vfs_process_ended(uint64_t owner);
 
+/**
+ * Has every mounted volume write what it keeps of its own, before the power goes: exFAT clears VolumeDirty there, so
+ * that a volume switched off cleanly is clean. The disk buffers are written after it, by the caller.
+ */
+void vfs_flush_all(void);
+
 void vfs_hold(fs_volume *volume);
 
 /** Undoes vfs_hold(); a volume whose media went away is freed with its last open file. */

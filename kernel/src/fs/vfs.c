@@ -420,6 +420,15 @@ fs_status vfs_remove_disk(block_device *disk)
 bool vfs_locked_by(int index, uint64_t owner)
 { return index >= 0 && index < DRIVE_COUNT && owner && mounts[index].locked_by == owner; }
 
+void vfs_flush_all(void)
+{
+    for(int i = 0; i < DRIVE_COUNT; i++)
+        if(mounts[i].volume && mounts[i].volume->driver->flush) mounts[i].volume->driver->flush(mounts[i].volume);
+
+    for(retired *r = retired_volumes; r; r = r->next)
+        if(r->volume->driver->flush) r->volume->driver->flush(r->volume);
+}
+
 void vfs_process_ended(uint64_t owner)
 {
     for(int i = 0; i < DRIVE_COUNT; i++)

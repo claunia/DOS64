@@ -32,6 +32,7 @@
 #include "dev/font.h"
 #include "dev/framebuffer.h"
 #include "dev/hpet.h"
+#include "fs/vfs.h"
 #include "storage/nvme.h"
 #include "usb/xhci.h"
 
@@ -55,6 +56,7 @@ _Noreturn void power_reboot(void)
 {
     klog_draw_at_once();
     klog("power", "restarting");
+    vfs_flush_all();
     bcache_flush(NULL);
     nvme_shutdown();
     xhci_shutdown();
@@ -102,7 +104,8 @@ _Noreturn void power_off(void)
     // Each step is logged and drawn at once: the last line on the screen says where a machine that does not switch
     // off stopped.
     klog_draw_at_once();
-    klog("power", "switching off: writing the disk buffers");
+    klog("power", "switching off: closing the volumes and writing the disk buffers");
+    vfs_flush_all();
     bcache_flush(NULL);
     klog("power", "shutting down the NVMe controllers");
     nvme_shutdown();
