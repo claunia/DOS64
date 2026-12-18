@@ -35,12 +35,12 @@ typedef enum
 
 typedef struct
 {
-    netcfg     *config;
+    netcfg      *config;
     netcfg_error error;
-    void       *context;
-    unsigned    line;
-    unsigned    errors;
-    section     current;
+    void        *context;
+    unsigned     line;
+    unsigned     errors;
+    section      current;
 } parser;
 
 /** A piece of a line. */
@@ -265,7 +265,7 @@ void netcfg_default(netcfg *config)
 
 unsigned netcfg_parse(const char *text, size_t length, netcfg *config, netcfg_error error, void *context)
 {
-    parser p = {config, error, context, 0, 0, SECTION_NONE};
+    parser p  = {config, error, context, 0, 0, SECTION_NONE};
     size_t at = 0;
 
     netcfg_default(config);
@@ -289,8 +289,7 @@ unsigned netcfg_parse(const char *text, size_t length, netcfg *config, netcfg_er
                 break;
             }
 
-        while(line.length && (blank(line.text[line.length - 1]) || line.text[line.length - 1] == '\r'))
-            line.length--;
+        while(line.length && (blank(line.text[line.length - 1]) || line.text[line.length - 1] == '\r')) line.length--;
 
         if(line.length == 0) continue;
 
@@ -302,10 +301,17 @@ unsigned netcfg_parse(const char *text, size_t length, netcfg *config, netcfg_er
 
         switch(p.current)
         {
-            case SECTION_NONE: report(&p, "Option outside a section"); break;
-            case SECTION_SKIP: break;
-            case SECTION_LINK: link_option(&p, line); break;
-            case SECTION_TCPIP: tcpip_option(&p, line); break;
+            case SECTION_NONE:
+                report(&p, "Option outside a section");
+                break;
+            case SECTION_SKIP:
+                break;
+            case SECTION_LINK:
+                link_option(&p, line);
+                break;
+            case SECTION_TCPIP:
+                tcpip_option(&p, line);
+                break;
         }
     }
 
