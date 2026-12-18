@@ -659,6 +659,12 @@ sample that links into a working program.
       11 24H2 and Server 2025 by default, domain controllers) no longer refused
 - [ ] Root certificates: Mozilla's CA list, as curl publishes it (MPL-2.0), in `C:\DOS64\CERTS\CACERT.PEM`, with its
       licence and where it came from, and certificate checking against it by default
+- [ ] Accepted certificates of unknown trust: a store in `\DOS64\CERTS` of the certificates the user accepted
+      although no root certificate vouches for them (self-signed, a private CA's, expired), each by its SHA-256
+      fingerprint and the host and port it was accepted for; `<dos64/tls.h>` accepts a certificate that fails its
+      check but matches a saved acceptance for that host, refuses one that does not, saying that the host's
+      certificate changed, and lets programs show a refused certificate (subject, issuer, validity, fingerprint, why)
+      and save its acceptance, so that each can ask the user to accept it once, always, or not
 - [ ] `FTP`, `TELNET`: FTP with FTPS, explicit (`AUTH TLS`) and implicit, through mbedTLS
 - [ ] SMB server and `NET SHARE`
 
