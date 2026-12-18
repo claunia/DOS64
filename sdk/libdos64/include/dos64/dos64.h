@@ -161,7 +161,8 @@ extern "C"
     int64_t        dos64_mkdir(const char *path);
     /** Removes an empty directory. */
     int64_t        dos64_rmdir(const char *path);
-    /** Changes the current directory of a drive, and the current drive. */
+    /** Changes the current directory of the drive @p path names, or of the current one; as DOS's CHDIR, it does not
+     *  change the current drive, which dos64_set_drive() does. */
     int64_t        dos64_chdir(const char *path);
     /** The current directory of a drive (0 for the current one, 1 for A:), as "C:\\DIR". */
     int64_t        dos64_getcwd(int drive, char *buffer, size_t size);
@@ -220,7 +221,7 @@ extern "C"
     int            dos64_is_console(int64_t handle);
     /** The current drive, 0 for A:. */
     int64_t        dos64_get_drive(void);
-    /** Makes a drive current; returns the number of drive letters. */
+    /** Makes a drive current, 0 for A:; returns the number of drive letters. */
     int64_t        dos64_set_drive(int drive);
     /** Describes a drive (0 for the current one, 1 for A:). */
     int64_t        dos64_get_drive_info(int drive, dos64_drive_info *info);
