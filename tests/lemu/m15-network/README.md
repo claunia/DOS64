@@ -38,6 +38,10 @@ keyboard buffer fills.
    `NET TIME \\10.0.2.100` shows the host's clock; `NET TIME \\10.0.2.100 /SET /YES` sets DOS64's to it, as `TIME`
    shows, even after starting QEMU with `-rtc base=2020-01-01T00:00:00`. `NET STOP` asks before disconnecting X: and
    keeps the user; `NET LOGOFF` disconnects every drive and forgets it. `NET HELP` and `NET HELP USE` show the syntax.
+   `NET VIEW \\10.0.2.100` lists `share` as Disk, before and after NET LOGON. Logged on, `NET PASSWORD wrong
+   New64Pass!` gives error 65; `NET PASSWORD`, answering the three questions, changes it, and `NET USE Y:
+   \\10.0.2.100\share` then connects with the new password; `NET PASSWORD \\10.0.2.100 name New64Pass! Dos64Test!`
+   changes it back.
 9. `C:\TESTS\NETTEST PACKET 10.0.2.2` shows a channel address that differs from the card's in its fourth byte, and
    QEMU's answer, `52:55:0A:00:02:02`; `C:\TESTS\NETTEST PACKET 10.0.2.15` gets DOS64's own card's address from its
    stack. On E1000 and RTL8139 the log says `promiscuous on`, then `off`, and PING still works afterwards.

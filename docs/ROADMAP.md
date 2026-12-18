@@ -590,8 +590,8 @@ sample that links into a working program.
       only know short names
 - [ ] SMB1 client (optional, for old servers)
 - [x] `NET` command: USE, LOGON, LOGOFF, TIME, START, STOP, CONFIG, HELP
-- [ ] `NET VIEW` and `NET PASSWORD`, through DCE/RPC over SMB2 named pipes: SRVSVC's share listing, and SAMR's (or
-      the old RAP) password change
+- [x] `NET VIEW` and `NET PASSWORD`, through DCE/RPC over SMB2 named pipes: SRVSVC's share listing, and SAMR's
+      password change
 - [ ] `FTP`, `TELNET`
 - [ ] IPv6
 - [ ] SMB server and `NET SHARE`

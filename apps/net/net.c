@@ -95,12 +95,12 @@ static void user_of(const char *text, dos64_net_use *use)
     strncpy(use->user, text, sizeof(use->user) - 1);
 }
 
-/** Reads a password without showing it. */
-static void ask_password(char *password, size_t size)
+/** Asks for a password, without showing it. */
+static void ask_password(const char *prompt, char *password, size_t size)
 {
     size_t n = 0;
 
-    printf("Type the password for the share: ");
+    printf("%s: ", prompt);
     fflush(stdout);
 
     for(;;)
@@ -211,7 +211,7 @@ static int use(int argc, char **argv)
     if(user) user_of(user, &request);
 
     if(password && !strcmp(password, "?"))
-        ask_password(request.password, sizeof(request.password));
+        ask_password("Type the password for the share", request.password, sizeof(request.password));
     else if(password)
         strncpy(request.password, password, sizeof(request.password) - 1);
 
@@ -277,7 +277,7 @@ static int logon(int argc, char **argv)
         user_of(user, &use);
 
     if(!password || !strcmp(password, "?"))
-        ask_password(use.password, sizeof(use.password));
+        ask_password("Type your password", use.password, sizeof(use.password));
     else
         strncpy(use.password, password, sizeof(use.password) - 1);
 
@@ -334,6 +334,23 @@ static void date_of(uint64_t filetime, dos64_time *t)
     t->hundredths = (uint8_t)(filetime / 100000 % 100);
 }
 
+/** The server of the first network drive, as "\\\\server" in @p out: NULL when there is none. */
+static const char *first_server(char *out, size_t size)
+{
+    dos64_net_use_info info = {.size = sizeof(info)};
+
+    if(dos64_net_mapping(0, &info) < 0) return NULL;
+
+    strncpy(out, info.unc, size - 1);
+    out[size - 1] = '\0';
+
+    char *share = strchr(out + 2, '\\');
+
+    if(share) *share = '\0';
+
+    return out;
+}
+
 static int net_time(int argc, char **argv)
 {
     const char *server = NULL;
@@ -351,24 +368,10 @@ static int net_time(int argc, char **argv)
     }
 
     // Without a server, that of the first network drive.
-    if(!server)
+    if(!server && !(server = first_server(first, sizeof(first))))
     {
-        dos64_net_use_info info = {.size = sizeof(info)};
-
-        if(dos64_net_mapping(0, &info) < 0)
-        {
-            puts("Error: name a computer, as NET TIME \\\\computer, or connect a drive to one first.");
-            return 1;
-        }
-
-        strncpy(first, info.unc, sizeof(first) - 1);
-        first[sizeof(first) - 1] = '\0';
-
-        char *share = strchr(first + 2, '\\');
-
-        if(share) *share = '\0';
-
-        server = first;
+        puts("Error: name a computer, as NET TIME \\\\computer, or connect a drive to one first.");
+        return 1;
     }
 
     uint64_t filetime;
@@ -393,6 +396,140 @@ static int net_time(int argc, char **argv)
 
         if((r = dos64_set_time(&t)) < 0) return error(r);
     }
+
+    puts("The command completed successfully.");
+    return 0;
+}
+
+static int view(int argc, char **argv)
+{
+    dos64_net_use request;
+    const char   *server = NULL;
+
+    memset(&request, 0, sizeof(request));
+    request.size = sizeof(request);
+
+    for(int i = 0; i < argc; i++)
+        if(argv[i][0] == '\\')
+            server = argv[i];
+        else if(option(argv[i], "USER"))
+            user_of(strchr(argv[i], ':') ? strchr(argv[i], ':') + 1 : "", &request);
+        else if(!option(argv[i], "YES") && !option(argv[i], "Y"))
+        {
+            printf("Error: the syntax of this command is NET VIEW \\\\computer [/USER:[domain\\]name]\n");
+            return 1;
+        }
+
+    // DOS64 has no browser to list the workgroup's computers: only a computer's shares.
+    if(!server)
+    {
+        puts("Error: name a computer, as NET VIEW \\\\computer: DOS64 does not browse the workgroup.");
+        return 1;
+    }
+
+    snprintf(request.unc, sizeof(request.unc), "%s", server);
+
+    static dos64_net_share shares[256];
+    int64_t                count = dos64_net_view(&request, shares, 256);
+
+    if(count < 0) return error(count);
+
+    printf("Shared resources at %s\n\n"
+           "Sharename    Type    Comment\n"
+           "-------------------------------------------------------------------------------\n",
+           server);
+
+    for(int64_t i = 0; i < count && i < 256; i++)
+    {
+        static const char *const types[] = {"Disk", "Print", "Comm", "IPC"};
+        const dos64_net_share   *share   = &shares[i];
+
+        // The administrative shares, C$ and IPC$, are left out, as Windows does.
+        if(share->type & DOS64_SHARE_SPECIAL) continue;
+
+        uint32_t type = share->type & 0xFF;
+
+        printf("%-12s %-7s %s\n", share->name, type < 4 ? types[type] : "", share->remark);
+    }
+
+    puts("The command completed successfully.");
+    return 0;
+}
+
+static int password(int argc, char **argv)
+{
+    static dos64_net_password change;
+    const char               *words[3] = {NULL, NULL, NULL};
+    int                       n        = 0;
+    bool                      named    = false;
+
+    memset(&change, 0, sizeof(change));
+    change.size = sizeof(change);
+
+    for(int i = 0; i < argc; i++)
+        if(argv[i][0] == '\\')
+        {
+            strncpy(change.server, argv[i], sizeof(change.server) - 1);
+            named = true;
+        }
+        else if(option(argv[i], "DOMAIN"))
+        {
+            puts("Error: DOS64 does not find domain controllers: name the computer, as NET PASSWORD \\\\computer.");
+            return 1;
+        }
+        else if(n < 3)
+            words[n++] = argv[i];
+
+    // With a computer: user, old and new password; without one, the logon's user's on the first drive's server.
+    const char *user = named ? words[0] : NULL, *old = words[named ? 1 : 0], *new_password = words[named ? 2 : 1];
+
+    if(!named && !first_server(change.server, sizeof(change.server)))
+    {
+        puts("Error: name a computer, as NET PASSWORD \\\\computer, or connect a drive to one first.");
+        return 1;
+    }
+
+    if(user)
+    {
+        dos64_net_use who;
+
+        memset(&who, 0, sizeof(who));
+        user_of(user, &who);
+        strncpy(change.user, who.user, sizeof(change.user) - 1);
+        strncpy(change.domain, who.domain, sizeof(change.domain) - 1);
+    }
+
+    if(old)
+        strncpy(change.old_password, old, sizeof(change.old_password) - 1);
+    else
+        ask_password("Type your old password", change.old_password, sizeof(change.old_password));
+
+    if(new_password)
+        strncpy(change.new_password, new_password, sizeof(change.new_password) - 1);
+    else
+    {
+        char again[sizeof(change.new_password)];
+
+        ask_password("Type your new password", change.new_password, sizeof(change.new_password));
+        ask_password("Type your new password again", again, sizeof(again));
+
+        bool same = !strcmp(again, change.new_password);
+
+        memset(again, 0, sizeof(again));
+
+        if(!same)
+        {
+            memset(&change, 0, sizeof(change));
+            puts("Error: the passwords do not match.");
+            return 1;
+        }
+    }
+
+    int64_t r = dos64_net_change_password(&change);
+
+    memset(&change, 0, sizeof(change));
+
+    if(r < 0) return error(r);
 
     puts("The command completed successfully.");
     return 0;
@@ -465,6 +602,16 @@ static void help(const char *command)
         puts("NET LOGON [[domain\\]user [password | ?]] [/DOMAIN:name]\n"
              "\n"
              "Gives the user NET USE connects as.");
+    else if(command && !dos64_stricmp(command, "VIEW"))
+        puts("NET VIEW \\\\computer [/USER:[domain\\]name]\n"
+             "\n"
+             "Lists a computer's shares. Without /USER:, the user NET LOGON gave is used.");
+    else if(command && !dos64_stricmp(command, "PASSWORD"))
+        puts("NET PASSWORD [oldpassword [newpassword]]\n"
+             "NET PASSWORD \\\\computer [[domain\\]user [oldpassword [newpassword]]]\n"
+             "\n"
+             "Changes a password on a computer: by default, the user NET LOGON gave on the\n"
+             "computer of the first network drive. Passwords not given are asked for.");
     else if(command && !dos64_stricmp(command, "TIME"))
         puts("NET TIME [\\\\computer] [/SET [/YES]]\n"
              "\n"
@@ -477,10 +624,12 @@ static void help(const char *command)
              "    NET HELP      Shows the commands, or one: NET HELP USE.\n"
              "    NET LOGOFF    Disconnects every network drive, and forgets the user.\n"
              "    NET LOGON     Gives the user NET USE connects as.\n"
+             "    NET PASSWORD  Changes a password on a computer.\n"
              "    NET START     Starts the workstation, which DOS64 always runs.\n"
              "    NET STOP      Disconnects every network drive.\n"
              "    NET TIME      Shows a computer's clock, and sets this one's.\n"
-             "    NET USE       Connects shares to drive letters, and lists them.");
+             "    NET USE       Connects shares to drive letters, and lists them.\n"
+             "    NET VIEW      Lists a computer's shares.");
 }
 
 int main(int argc, char **argv)
@@ -504,6 +653,10 @@ int main(int argc, char **argv)
     if(!dos64_stricmp(argv[1], "LOGOFF")) return logoff(argc - 2, argv + 2);
 
     if(!dos64_stricmp(argv[1], "TIME")) return net_time(argc - 2, argv + 2);
+
+    if(!dos64_stricmp(argv[1], "VIEW")) return view(argc - 2, argv + 2);
+
+    if(!dos64_stricmp(argv[1], "PASSWORD")) return password(argc - 2, argv + 2);
 
     if(!dos64_stricmp(argv[1], "CONFIG")) return config();
 
