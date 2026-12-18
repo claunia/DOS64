@@ -741,7 +741,12 @@ static void cancel_transfer(usb_device *d, endpoint *ep, uint32_t index)
 
     if(!ep->timeouts_logged)
     {
-        klog("xhci", "%s: transfer on endpoint %u timed out, cancelled", d->name, index);
+        // The device context's index: endpoint number times two, plus one for IN; 1 is endpoint 0.
+        klog("xhci", "%s: transfer on endpoint %u %s timed out, cancelled; later timeouts on it are not logged",
+             d->name, index / 2,
+             index == 1  ? "(control)"
+             : index & 1 ? "IN"
+                         : "OUT");
         ep->timeouts_logged = true;
     }
 
