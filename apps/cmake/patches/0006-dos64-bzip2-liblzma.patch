@@ -1,0 +1,31 @@
+SPDX-License-Identifier: BSD-3-Clause
+
+This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
+Licensed under the 3-clause BSD license, as CMake is; see third_party/cmake/LICENSE.rst.
+
+bzip2 and liblzma as CMake bundles them, on DOS64 (D127): bzip2 opens no file descriptors, which DOS64 does not have,
+and liblzma, built without threads, has no signal mask to set.
+
+--- a/Utilities/cmbzip2/bzlib.c
++++ b/Utilities/cmbzip2/bzlib.c
+@@ -1429,7 +1429,7 @@
+         fp = fopen(path,mode2);
+       }
+    } else {
+-#ifdef BZ_STRICT_ANSI
++#if defined(BZ_STRICT_ANSI) || defined(__DOS64__) /* DOS64: no file descriptors. */
+       fp = NULL;
+ #else
+       fp = fdopen(fd,mode2);
+--- a/Utilities/cmliblzma/common/mythread.h
++++ b/Utilities/cmliblzma/common/mythread.h
+@@ -78,7 +78,8 @@
+ } while (0)
+ 
+ 
+-#if !(defined(_WIN32) && !defined(__CYGWIN__)) && !defined(__wasm__)
++#if !(defined(_WIN32) && !defined(__CYGWIN__)) && !defined(__wasm__) \
++		&& !defined(__DOS64__)
+ // Use sigprocmask() to set the signal mask in single-threaded programs.
+ #include <signal.h>
+ 
