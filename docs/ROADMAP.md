@@ -615,7 +615,7 @@ sample that links into a working program.
       (its ECAM, at 0xE0000000, is the DSDT's PCIe host bridge's `_CBA`), and no PS/2 keyboard; its virtio-mmio devices
       are the DSDT's `LNRO0005`. Under QEMU's Xen emulation (`-accel kvm,xen-version=0x4000a,kernel-irqchip=split`,
       q35 and OVMF) DOS64 boots, with the Xen platform device and `xen-net-device`, so no Xen host is needed
-- [ ] PCI without MCFG: the ECAM of each PCIe host bridge in the DSDT (`PNP0A08`'s `_CBA`), so that `microvm`'s
+- [x] PCI without MCFG: the ECAM of each PCIe host bridge in the DSDT (`PNP0A08`'s `_CBA`), so that `microvm`'s
       AHCI disk and xHCI (a USB keyboard) work
 - [ ] virtio-mmio in `VIRTIO.SYS`: the DSDT's `LNRO0005` devices (their registers and interrupt from `_CRS`), versions
       1 (legacy) and 2, for `microvm`'s `virtio-net-device`

@@ -67,6 +67,10 @@ typedef struct
 /** Finds the configuration mechanism and lists every device. */
 void pci_init(void);
 
+/** After the AML namespace is loaded: finds ECAM from a PCIe host bridge's _CBA when MCFG gave none, and scans again.
+ */
+void pci_acpi_init(void);
+
 /** Number of devices found, and the @p index th one. */
 uint32_t          pci_device_count(void);
 const pci_device *pci_get(uint32_t index);

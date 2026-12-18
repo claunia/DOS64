@@ -22,6 +22,9 @@
  */
 
 #include "bus/pci.h"
+#include <acpi/aml.h>
+#include <base/string.h>
+
 #include "acpi/acpi.h"
 #include "arch/apic.h"
 #include "arch/cpu.h"
@@ -37,6 +40,7 @@
 
 static pci_device devices[PCI_MAX_DEVICES];
 static uint32_t   device_count;
+static uint8_t    scanned[256 / 8];  ///< The buses scanned.
 
 /// The ECAM window of segment 0, if ACPI describes one: bus_start's configuration space is at ecam.
 static volatile uint8_t *ecam;
@@ -145,8 +149,6 @@ static void add_function(uint8_t bus, uint8_t device, uint8_t function, int dept
 
 static void scan_bus(uint8_t bus, int depth)
 {
-    static uint8_t scanned[256 / 8];
-
     // A bus is scanned once, however many ways lead to it: twice would give each of its devices two drivers.
     if(scanned[bus / 8] & 1u << (bus % 8)) return;
 
@@ -163,29 +165,23 @@ static void scan_bus(uint8_t bus, int depth)
     }
 }
 
-void pci_init(void)
+/** Maps ECAM at @p base, which is bus 0's place in it, for buses @p start to @p end of segment 0. */
+static bool map_ecam(uint64_t base, uint8_t start, uint8_t end)
 {
-    for(uint32_t i = 0; i < acpi_info.ecam_count; i++)
-    {
-        const acpi_ecam *e = &acpi_info.ecam[i];
+    uint64_t size = ((uint64_t)(end - start) + 1) << 20;
 
-        if(e->segment != 0) continue;
+    ecam = vmm_map_device(base + ((uint64_t)start << 20), size, VMM_WRITE | VMM_UNCACHED);
 
-        uint64_t size = ((uint64_t)(e->bus_end - e->bus_start) + 1) << 20;
+    if(!ecam) return false;
 
-        ecam = vmm_map_device(e->base, size, VMM_WRITE | VMM_UNCACHED);
+    ecam_bus_start = start;
+    ecam_bus_end   = end;
+    return true;
+}
 
-        if(ecam)
-        {
-            ecam_bus_start = e->bus_start;
-            ecam_bus_end   = e->bus_end;
-        }
-
-        break;
-    }
-
-    klog("pci", "configuration space through %s", ecam ? "ECAM" : "ports 0xCF8/0xCFC");
-
+/** Scans the root buses: bus 0, and those of other host bridges among bus 0's device 0 functions. */
+static void scan_roots(void)
+{
     // Several host bridges (functions of device 0 on bus 0 that are host bridges) mean several root buses. Other
     // functions there, such as AMD's IOMMU at 00:00.2, are devices of bus 0.
     scan_bus(0, 0);
@@ -195,8 +191,83 @@ void pci_init(void)
             if((raw_read32(0, 0, function, PCI_VENDOR_ID) & 0xFFFF) != 0xFFFF &&
                raw_read32(0, 0, function, PCI_CLASS_REVISION) >> 16 == 0x0600)
                 scan_bus(function, 0);
+}
 
+void pci_init(void)
+{
+    for(uint32_t i = 0; i < acpi_info.ecam_count; i++)
+    {
+        const acpi_ecam *e = &acpi_info.ecam[i];
+
+        if(e->segment != 0) continue;
+
+        // MCFG's base address is the place bus 0 would have, whatever bus the range starts at.
+        map_ecam(e->base, e->bus_start, e->bus_end);
+        break;
+    }
+
+    klog("pci", "configuration space through %s", ecam ? "ECAM" : "ports 0xCF8/0xCFC");
+    scan_roots();
     klog("pci", "%u devices", device_count);
+}
+
+/** Takes the bus number range of a host bridge's _CRS. */
+static bool bus_range(void *context, const aml_resource *resource)
+{
+    uint64_t *range = context;
+
+    if(resource->type != AML_RESOURCE_ADDRESS || resource->flags != 2) return true;
+
+    range[0] = resource->minimum;
+    range[1] = resource->maximum;
+    return false;
+}
+
+void pci_acpi_init(void)
+{
+    aml_namespace *ns = acpi_namespace();
+
+    // Machines without MCFG, such as QEMU's microvm, give a PCIe host bridge's ECAM as its _CBA alone; with MCFG the
+    // buses were found already.
+    if(ecam || !ns) return;
+
+    for(aml_node *bridge = NULL; (bridge = acpi_find_device("PNP0A08", bridge));)
+    {
+        uint64_t base = 0, segment = 0, first = 0;
+
+        if(aml_evaluate_integer(ns, bridge, "_CBA", &base) != AML_OK || !base) continue;
+
+        if(aml_evaluate_integer(ns, bridge, "_SEG", &segment) == AML_OK && segment != 0) continue;
+
+        aml_evaluate_integer(ns, bridge, "_BBN", &first);
+
+        uint64_t    range[2] = {first, 255};
+        aml_object *crs      = NULL;
+
+        if(aml_evaluate(ns, bridge, "_CRS", NULL, 0, &crs) == AML_OK)
+        {
+            if(crs && crs->type == AML_BUFFER)
+                aml_decode_resources(crs->buffer.data, crs->buffer.length, bus_range, range);
+
+            aml_unref(ns, crs);
+        }
+
+        if(range[0] > range[1] || range[1] > 255 || !map_ecam(base, (uint8_t)range[0], (uint8_t)range[1])) continue;
+
+        char path[64];
+
+        aml_path(bridge, path, sizeof(path));
+        klog("pci", "no MCFG: ECAM at %llx for buses %u to %u, from %s's _CBA", (unsigned long long)base,
+             (unsigned)range[0], (unsigned)range[1], path);
+
+        // The ports found nothing worth keeping where configuration space is only through ECAM: the buses are scanned
+        // again, before any driver has started.
+        device_count = 0;
+        base_memset(scanned, 0, sizeof(scanned));
+        scan_roots();
+        klog("pci", "%u devices", device_count);
+        return;
+    }
 }
 
 uint32_t pci_device_count(void) { return device_count; }

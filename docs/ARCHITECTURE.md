@@ -2593,3 +2593,13 @@ to the interface whose network has the destination, else through the first route
 
 NET.CFG moves from the root of the boot drive to `\DOS64`, with the system's other files, as `C:\DOS64\NET.CFG`;
 the root is no longer read.
+
+### D141: PCI finds ECAM through a host bridge's _CBA when there is no MCFG
+
+2026-12-18. QEMU's `microvm` describes its PCIe host bridge only in the DSDT: a `PNP0A08` device whose `_CBA` is its
+ECAM, with no MCFG table, and its configuration space is not reachable through ports 0xCF8 and 0xCFC. When MCFG gives
+no ECAM for segment 0, the kernel, once the AML namespace is loaded, takes the first `PNP0A08` of segment 0 that has a
+`_CBA`, its buses from its `_CRS` (else from `_BBN` to 255), and scans the buses again; no driver has started by
+then. As Linux does, an ECAM base, MCFG's or `_CBA`'s, is the place bus 0 would have, whatever bus the range starts
+at. On `microvm` with edk2's `MICROVM.4m.fd` and `pcie=on`, DOS64 then boots from an AHCI disk to the shell, with a
+USB keyboard on xHCI, as `microvm` has no PS/2 controller.
