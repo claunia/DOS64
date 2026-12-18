@@ -26,6 +26,7 @@
 
 #include "block/block.h"
 #include "core/log.h"
+#include "core/work.h"
 #include "mm/kheap.h"
 
 static block_device *devices[BLOCK_MAX_DEVICES];
@@ -119,7 +120,12 @@ block_status block_submit(block_device *device, const block_request *request)
         return block_submit(device->parent, &on_parent);
     }
 
-    return device->operations->submit(device, request);
+    work_busy_enter();
+
+    block_status status = device->operations->submit(device, request);
+
+    work_busy_leave();
+    return status;
 }
 
 block_status block_read(block_device *device, uint64_t sector, uint32_t count, void *buffer)
@@ -149,7 +155,12 @@ block_status block_check_media(block_device *device)
 
     if(!device->removable || !device->operations->check_media) return BLOCK_OK;
 
-    return device->operations->check_media(device);
+    work_busy_enter();
+
+    block_status status = device->operations->check_media(device);
+
+    work_busy_leave();
+    return status;
 }
 
 block_status block_get_floppy_info(block_device *device, block_floppy_info *info)
@@ -168,7 +179,12 @@ block_status block_format_track(block_device *device, const block_format_request
     // The media's size may change, and its sectors with it.
     device->media_checked = 0;
 
-    return device->operations->format_track(device, request);
+    work_busy_enter();
+
+    block_status status = device->operations->format_track(device, request);
+
+    work_busy_leave();
+    return status;
 }
 
 block_status block_scsi(block_device *device, block_scsi_request *request)
@@ -179,7 +195,11 @@ block_status block_scsi(block_device *device, block_scsi_request *request)
 
     if(request->cdb_length == 0 || request->cdb_length > sizeof(request->cdb)) return BLOCK_ERROR;
 
+    work_busy_enter();
+
     block_status status = device->operations->scsi(device, request);
+
+    work_busy_leave();
 
     // The command may have ejected or changed the media: the next use looks again.
     device->media_checked = 0;

@@ -2850,3 +2850,16 @@ which could aim at another host; active mode (`PORT`) would need a listening soc
 left out. ASCII transfers keep the bytes as they are: DOS text and FTP's network text both end lines with CR LF. The
 replies, the passive answers and the command line are parsed by `apps/ftp/protocol.c`, unit tested on the host; the
 LEMU test runs against ProFTPD, on the host's loopback, with explicit and implicit FTPS, TLS 1.3 and 1.2.
+
+### D156: TSR hooks do not run while a file system operation waits
+
+2026-12-18. The kernel calls the TSR hooks in every wait (`kernel_wait()`), and a disk's or a network drive's operation
+waits too, in the middle of a file system operation whose state may then be half done: a FAT chain extended and its
+directory entry not yet written, a redirector's reply awaited. A hook that opens or writes files there, as the SMB
+server does, would act on that state. As DOS's InDOS flag told its TSRs to wait, the kernel now counts such waits
+(`work_busy_enter()` and `work_busy_leave()`): the block layer around each device operation (reads, writes, flushes,
+media checks, track formats, SCSI commands), and the redirector's TCP calls, which SMB.SYS's network drives wait in.
+While the count is above zero, `kernel_wait()` calls no hook; the timer hooks catch up on the ticks that went by, up to
+four, at the next wait or safe point, and keystrokes wait in the buffer for the keyboard hooks. Hooks still run in the
+waits of the console, of `SLEEP`, of sockets and of a program's EXEC, and at the end of each syscall and on the way
+back to a program from an interrupt, where no kernel operation is under way.

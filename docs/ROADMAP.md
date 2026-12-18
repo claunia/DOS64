@@ -673,7 +673,21 @@ sample that links into a working program.
 - [x] `TELNET`: a TELNET client whose screen is a terminal emulator, xterm's sequences in the 16 colours, with
       TERMINAL-TYPE and NAWS, the host's characters shown in the code page, and a Ctrl+] prompt (D153)
 - [x] `FTP`: FTP with FTPS, explicit (`AUTH TLS`) and implicit, through mbedTLS (D155)
-- [ ] SMB server and `NET SHARE`
+- [x] TSR hooks that use files: the kernel does not run the idle and timer hooks in waits inside a disk's or a network
+      drive's operation, as DOS's InDOS flag told TSRs, so that a hook's file operations never meet a half done one
+      (D156)
+- [ ] `SERVER.EXE`, the SMB server, a TSR serving from the timer and idle hooks: TCP port 445; SMB 2.0.2 to 3.1.1
+      with signing; NTLMv2 logon to the accounts of `\DOS64\SERVER.INI` (NT hashes, never passwords); the shares it
+      names, and IPC$; opening, reading, writing, listing, renaming and deleting files and directories with their
+      long names, times and attributes. The SMB code SMB.SYS shares with it (hashes, NTLM) moves to `lib/smb`
+- [ ] `SERVER.EXE`: SMB 3 encryption (AES-128-CCM and -GCM), for clients that ask and shares that require it
+- [ ] `SERVER.EXE`: its shares listed over IPC$ (SRVSVC's NetrShareEnum), for `NET VIEW` and `smbclient -L`
+- [ ] Unloading a TSR: a resident program asks the kernel to end it, which frees it at a safe point with its hooks,
+      services, sockets, files and memory, as `NET STOP SERVER` needs
+- [ ] `NET START SERVER` and `NET STOP SERVER`: load `SERVER.EXE` resident and unload it
+- [ ] `NET SHARE`: list the shares, add one (`NET SHARE name=path [/REMARK:text]`) and remove one (`/DELETE`), at the
+      running server and in `SERVER.INI`
+- [ ] `NET USER`: the server's accounts, added, changed and removed in `SERVER.INI`
 
 **Exit criteria:** in LEMU with user networking and a host Samba share, `NET USE X: \\HOST\SHARE` maps the share, and
 `COPY` and `DIR` work on it with long names.

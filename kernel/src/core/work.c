@@ -105,11 +105,18 @@ void work_run_safe(void)
 
 void (*work_idle_hook)(void);
 
+static unsigned busy;
+
+void work_busy_enter(void) { busy++; }
+
+void work_busy_leave(void) { busy--; }
+
 void kernel_wait(void)
 {
     work_run_pending();
 
-    if(work_idle_hook) work_idle_hook();
+    // TSR hooks run only when no file system operation waits halfway (D156).
+    if(work_idle_hook && !busy) work_idle_hook();
 
     // Only halt when nothing is queued; "sti; hlt" takes the next interrupt even if it is already pending.
     cpu_disable_interrupts();

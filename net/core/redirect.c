@@ -127,6 +127,14 @@ DOS64_KERNEL_API bool dos64k_network_drive(int index, char *unc, size_t size, bo
 
 /// TCP: a connection is the stack's index of it.
 
+/** Waits for the network in a network drive's operation: TSR hooks do not run meanwhile (D156). */
+static void wait_busy(void)
+{
+    work_busy_enter();
+    kernel_wait();
+    work_busy_leave();
+}
+
 static net_tcp_conn *tcp_of(int64_t tcp)
 {
     net_stack *s = ipstack_stack();
@@ -150,7 +158,7 @@ DOS64_KERNEL_API int64_t dos64k_tcp_connect(const char *host, uint16_t port, uin
     {
         if(timer_ticks() >= until) break;
 
-        kernel_wait();
+        wait_busy();
     }
 
     if(!tcp_of(tcp) || tcp_of(tcp)->state != TCP_ESTABLISHED)
@@ -179,7 +187,7 @@ DOS64_KERNEL_API bool dos64k_tcp_send(int64_t tcp, const void *data, size_t leng
 
         if(n == 0)
         {
-            kernel_wait();
+            wait_busy();
             continue;
         }
 
@@ -210,7 +218,7 @@ DOS64_KERNEL_API bool dos64k_tcp_receive(int64_t tcp, void *data, size_t length,
 
             if(!t || t->state == TCP_CLOSED || timer_ticks() >= until) return false;
 
-            kernel_wait();
+            wait_busy();
             continue;
         }
 

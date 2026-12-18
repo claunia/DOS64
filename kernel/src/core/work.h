@@ -57,6 +57,14 @@ void kernel_wait(void);
 /** Called each time the kernel waits, for the TSR idle and timer hooks; set once at start-up. */
 extern void (*work_idle_hook)(void);
 
+/**
+ * Marks a wait in the middle of a file system operation, on a disk or a network drive, as DOS's InDOS flag did: the
+ * kernel does not call work_idle_hook in the waits until work_busy_leave(), so that no TSR hook runs a file operation
+ * on top of a half done one (D156). Calls nest.
+ */
+void work_busy_enter(void);
+void work_busy_leave(void);
+
 /** Runs queued work and halts the CPU until the next interrupt, forever. */
 _Noreturn void kernel_idle(void);
 
