@@ -1,0 +1,2757 @@
+SPDX-License-Identifier: BSD-2-Clause
+
+This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
+Licensed under the 2-clause BSD license, as libarchive is; see
+third_party/cmake/Utilities/cmlibarchive/COPYING.
+
+libarchive as CMake bundles it, on DOS64 (D127). archive_dos64.h and archive_dos64.c give libarchive the POSIX calls it
+makes, on DOS64's API, as archive_windows.h does on Windows: file descriptors are DOS64's handles, struct stat has what
+DOS's directory entries record, and deleting an open file waits until it is closed. archive_read_disk_dos64.c and
+archive_write_disk_dos64.c read files from disk and extract them, in place of the POSIX and Windows ones: DOS has no
+links, owners or devices, and its attributes are the file flags rdonly, hidden and system. External programs cannot
+filter data, as a program runs to its end (archive_program_dos64.c). Temporary files go where TEMP or TMP says, or else
+in the current directory, as on DOS. Random bytes come from RANDOM$. Names are UTF-8, as DOS64's are. DOS64 keeps local
+time, without a time zone, and has no users or groups to look up.
+--- /dev/null
++++ b/Utilities/cmlibarchive/libarchive/archive_dos64.h
+@@ -0,0 +1,158 @@
++/*-
++ * Copyright (c) 2026 Natalia Portillo
++ * All rights reserved.
++ *
++ * Redistribution and use in source and binary forms, with or without
++ * modification, are permitted provided that the following conditions
++ * are met:
++ * 1. Redistributions of source code must retain the above copyright
++ *    notice, this list of conditions and the following disclaimer.
++ * 2. Redistributions in binary form must reproduce the above copyright
++ *    notice, this list of conditions and the following disclaimer in the
++ *    documentation and/or other materials provided with the distribution.
++ *
++ * THIS SOFTWARE IS PROVIDED BY THE AUTHOR(S) ``AS IS'' AND ANY EXPRESS OR
++ * IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES
++ * OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED.
++ * IN NO EVENT SHALL THE AUTHOR(S) BE LIABLE FOR ANY DIRECT, INDIRECT,
++ * INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT
++ * NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
++ * DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
++ * THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
++ * (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF
++ * THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
++ */
++
++/*
++ * DOS64 (D127): what libarchive needs of a POSIX system, on DOS64's API, as
++ * archive_windows.h does for Windows. File descriptors are DOS64's handles;
++ * struct stat has what DOS's directory entries record.
++ */
++
++#ifndef LIBARCHIVE_ARCHIVE_DOS64_H_INCLUDED
++#define	LIBARCHIVE_ARCHIVE_DOS64_H_INCLUDED
++
++#ifndef __LIBARCHIVE_BUILD
++#error This header is only to be used internally to libarchive.
++#endif
++
++#include <errno.h>
++#include <signal.h>
++#include <stddef.h>
++#include <stdint.h>
++#include <stdio.h>
++#include <time.h>
++
++#include <dos64/dos64.h>
++
++typedef int64_t dev_t;
++typedef int64_t ino_t;
++typedef unsigned int nlink_t;
++
++struct stat {
++	dev_t	st_dev;
++	ino_t	st_ino;
++	mode_t	st_mode;
++	nlink_t	st_nlink;
++	uid_t	st_uid;
++	gid_t	st_gid;
++	dev_t	st_rdev;
++	off_t	st_size;
++	time_t	st_atime;
++	time_t	st_mtime;
++	time_t	st_ctime;
++	time_t	st_birthtime;
++};
++
++#define	S_IFMT		0170000
++#define	S_IFIFO		0010000
++#define	S_IFCHR		0020000
++#define	S_IFDIR		0040000
++#define	S_IFBLK		0060000
++#define	S_IFREG		0100000
++#define	S_IFLNK		0120000
++#define	S_IFSOCK	0140000
++#define	S_ISUID		0004000
++#define	S_ISGID		0002000
++#define	S_ISVTX		0001000
++#define	S_IRWXU		0000700
++#define	S_IRUSR		0000400
++#define	S_IWUSR		0000200
++#define	S_IXUSR		0000100
++#define	S_IRWXG		0000070
++#define	S_IRGRP		0000040
++#define	S_IWGRP		0000020
++#define	S_IXGRP		0000010
++#define	S_IRWXO		0000007
++#define	S_IROTH		0000004
++#define	S_IWOTH		0000002
++#define	S_IXOTH		0000001
++
++#define	S_ISFIFO(m)	(((m) & S_IFMT) == S_IFIFO)
++#define	S_ISCHR(m)	(((m) & S_IFMT) == S_IFCHR)
++#define	S_ISDIR(m)	(((m) & S_IFMT) == S_IFDIR)
++#define	S_ISBLK(m)	(((m) & S_IFMT) == S_IFBLK)
++#define	S_ISREG(m)	(((m) & S_IFMT) == S_IFREG)
++#define	S_ISLNK(m)	(((m) & S_IFMT) == S_IFLNK)
++#define	S_ISSOCK(m)	(((m) & S_IFMT) == S_IFSOCK)
++
++#define	O_RDONLY	DOS64_OPEN_READ
++#define	O_WRONLY	DOS64_OPEN_WRITE
++#define	O_RDWR		DOS64_OPEN_READ_WRITE
++#define	O_ACCMODE	DOS64_OPEN_ACCESS
++#define	O_CREAT		DOS64_OPEN_CREATE
++#define	O_TRUNC		DOS64_OPEN_TRUNCATE
++#define	O_EXCL		DOS64_OPEN_EXCLUSIVE
++#define	O_APPEND	DOS64_OPEN_APPEND
++#define	O_CLOEXEC	DOS64_OPEN_NO_INHERIT
++#define	O_BINARY	0
++
++/* DOS's attributes, which are also Windows' and archive formats': libarchive
++ * gives the first three as file flags (rdonly, hidden, system). */
++#define	FILE_ATTRIBUTE_READONLY		DOS64_ATTR_READ_ONLY
++#define	FILE_ATTRIBUTE_HIDDEN		DOS64_ATTR_HIDDEN
++#define	FILE_ATTRIBUTE_SYSTEM		DOS64_ATTR_SYSTEM
++#define	FILE_ATTRIBUTE_DIRECTORY	DOS64_ATTR_DIRECTORY
++#define	FILE_ATTRIBUTE_ARCHIVE		DOS64_ATTR_ARCHIVE
++
++#ifndef SEEK_SET
++#define	SEEK_SET	0
++#define	SEEK_CUR	1
++#define	SEEK_END	2
++#endif
++
++#define	open		__la_dos64_open
++#define	close		__la_dos64_close
++#define	read		__la_dos64_read
++#define	write		__la_dos64_write
++#define	lseek		__la_dos64_lseek
++#define	unlink		__la_dos64_unlink
++#define	fstat(fd, st)	__la_dos64_fstat(fd, st)
++#define	stat(path, st)	__la_dos64_stat(path, st)
++#define	lstat(path, st)	__la_dos64_stat(path, st)
++#define	la_stat(path, st)	__la_dos64_stat(path, st)
++#define	getpid()	1
++#define	getuid()	0
++#define	getgid()	0
++#define	geteuid()	0
++#define	umask(mask)	0
++#define	tzset()
++
++int	 __la_dos64_open(const char *path, int flags, ...);
++int	 __la_dos64_close(int fd);
++ssize_t	 __la_dos64_read(int fd, void *buffer, size_t bytes);
++ssize_t	 __la_dos64_write(int fd, const void *buffer, size_t bytes);
++off_t	 __la_dos64_lseek(int fd, off_t offset, int whence);
++int	 __la_dos64_unlink(const char *path);
++int	 __la_dos64_fstat(int fd, struct stat *st);
++int	 __la_dos64_stat(const char *path, struct stat *st);
++
++/* Converts between DOS's local times and time_t. */
++time_t	 __la_dos64_time(const dos64_time *time);
++void	 __la_dos64_to_time(time_t t, dos64_time *time);
++/* Fills a struct stat from what DOS64 knows of a file. */
++void	 __la_dos64_stat_of(const dos64_file_info *info, struct stat *st);
++/* Sets errno from a DOS64 error code and gives -1. */
++int	 __la_dos64_error(int64_t result);
++
++#endif /* !LIBARCHIVE_ARCHIVE_DOS64_H_INCLUDED */
+--- /dev/null
++++ b/Utilities/cmlibarchive/libarchive/archive_dos64.c
+@@ -0,0 +1,245 @@
++/*-
++ * Copyright (c) 2026 Natalia Portillo
++ * All rights reserved.
++ *
++ * Redistribution and use in source and binary forms, with or without
++ * modification, are permitted provided that the following conditions
++ * are met:
++ * 1. Redistributions of source code must retain the above copyright
++ *    notice, this list of conditions and the following disclaimer.
++ * 2. Redistributions in binary form must reproduce the above copyright
++ *    notice, this list of conditions and the following disclaimer in the
++ *    documentation and/or other materials provided with the distribution.
++ *
++ * THIS SOFTWARE IS PROVIDED BY THE AUTHOR(S) ``AS IS'' AND ANY EXPRESS OR
++ * IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES
++ * OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED.
++ * IN NO EVENT SHALL THE AUTHOR(S) BE LIABLE FOR ANY DIRECT, INDIRECT,
++ * INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT
++ * NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
++ * DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
++ * THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
++ * (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF
++ * THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
++ */
++
++/*
++ * DOS64 (D127): the POSIX calls libarchive makes, on DOS64's API. File
++ * descriptors are DOS64's handles. DOS64 frees a file's clusters when it is
++ * deleted, even while it is open, so the deletion of an open file (which
++ * libarchive does to its temporary files) waits until it is closed.
++ */
++
++#include "archive_platform.h"
++
++#if defined(__DOS64__)
++
++#include <stdarg.h>
++#include <stdlib.h>
++#include <string.h>
++
++/* The open files that are to be deleted when they are closed. */
++#define	OPEN_FILES	64
++
++static struct {
++	int	 fd;
++	int	 delete_on_close;
++	char	*path;		/* The full path, from dos64_truename(). */
++} open_files[OPEN_FILES];
++
++int
++__la_dos64_error(int64_t result)
++{
++	errno = dos64_to_errno(result);
++	return (-1);
++}
++
++time_t
++__la_dos64_time(const dos64_time *time)
++{
++	struct tm tm;
++
++	if (time->year == 0)
++		return (0);
++	memset(&tm, 0, sizeof(tm));
++	tm.tm_year = time->year - 1900;
++	tm.tm_mon = time->month - 1;
++	tm.tm_mday = time->day;
++	tm.tm_hour = time->hour;
++	tm.tm_min = time->minute;
++	tm.tm_sec = time->second;
++	tm.tm_isdst = -1;
++	return (mktime(&tm));
++}
++
++void
++__la_dos64_to_time(time_t t, dos64_time *time)
++{
++	struct tm tm;
++
++	memset(time, 0, sizeof(*time));
++	if (localtime_r(&t, &tm) == NULL)
++		return;
++	time->year = (uint16_t)(tm.tm_year + 1900);
++	time->month = (uint8_t)(tm.tm_mon + 1);
++	time->day = (uint8_t)tm.tm_mday;
++	time->hour = (uint8_t)tm.tm_hour;
++	time->minute = (uint8_t)tm.tm_min;
++	time->second = (uint8_t)tm.tm_sec;
++}
++
++void
++__la_dos64_stat_of(const dos64_file_info *info, struct stat *st)
++{
++	memset(st, 0, sizeof(*st));
++	st->st_dev = info->drive;
++	st->st_nlink = 1;
++	st->st_size = (off_t)info->size;
++	if (info->attributes & DOS64_ATTR_DIRECTORY)
++		st->st_mode = S_IFDIR | 0755;
++	else
++		st->st_mode = S_IFREG |
++		    ((info->attributes & DOS64_ATTR_READ_ONLY) ? 0444 : 0644);
++	st->st_mtime = __la_dos64_time(&info->modified);
++	st->st_atime = __la_dos64_time(&info->accessed);
++	st->st_birthtime = __la_dos64_time(&info->created);
++	st->st_ctime = st->st_mtime;
++	if (st->st_atime == 0)
++		st->st_atime = st->st_mtime;
++	if (st->st_birthtime == 0)
++		st->st_birthtime = st->st_mtime;
++}
++
++int
++__la_dos64_open(const char *path, int flags, ...)
++{
++	char full[768];
++	int64_t handle;
++	int i;
++
++	handle = dos64_open(path, (unsigned)flags, 0);
++	if (handle < 0)
++		return (__la_dos64_error(handle));
++	if ((flags & O_CREAT) &&
++	    dos64_truename(path, full, sizeof(full)) >= 0) {
++		for (i = 0; i < OPEN_FILES; i++) {
++			if (open_files[i].path == NULL) {
++				open_files[i].fd = (int)handle;
++				open_files[i].delete_on_close = 0;
++				open_files[i].path = strdup(full);
++				break;
++			}
++		}
++	}
++	return ((int)handle);
++}
++
++int
++__la_dos64_close(int fd)
++{
++	int64_t result = dos64_close(fd);
++	int i;
++
++	for (i = 0; i < OPEN_FILES; i++) {
++		if (open_files[i].path != NULL && open_files[i].fd == fd) {
++			if (open_files[i].delete_on_close)
++				dos64_delete(open_files[i].path);
++			free(open_files[i].path);
++			open_files[i].path = NULL;
++		}
++	}
++	return (result < 0 ? __la_dos64_error(result) : 0);
++}
++
++ssize_t
++__la_dos64_read(int fd, void *buffer, size_t bytes)
++{
++	int64_t result = dos64_read(fd, buffer, bytes);
++
++	return (result < 0 ? __la_dos64_error(result) : (ssize_t)result);
++}
++
++ssize_t
++__la_dos64_write(int fd, const void *buffer, size_t bytes)
++{
++	int64_t result = dos64_write(fd, buffer, bytes);
++
++	if (result < 0)
++		return (__la_dos64_error(result));
++	if (result == 0 && bytes > 0) {
++		errno = ENOSPC;
++		return (-1);
++	}
++	return ((ssize_t)result);
++}
++
++off_t
++__la_dos64_lseek(int fd, off_t offset, int whence)
++{
++	int64_t result = dos64_seek(fd, offset, whence);
++
++	return (result < 0 ? __la_dos64_error(result) : (off_t)result);
++}
++
++int
++__la_dos64_unlink(const char *path)
++{
++	char full[768];
++	int64_t result;
++	int i;
++
++	/* DOS deletes every file a wildcard matches; unlink() deletes one. */
++	if (strpbrk(path, "*?") != NULL) {
++		errno = ENOENT;
++		return (-1);
++	}
++	if (dos64_truename(path, full, sizeof(full)) >= 0) {
++		for (i = 0; i < OPEN_FILES; i++) {
++			if (open_files[i].path != NULL &&
++			    dos64_stricmp(open_files[i].path, full) == 0) {
++				open_files[i].delete_on_close = 1;
++				return (0);
++			}
++		}
++	}
++	result = dos64_delete(path);
++	return (result < 0 ? __la_dos64_error(result) : 0);
++}
++
++int
++__la_dos64_fstat(int fd, struct stat *st)
++{
++	dos64_file_info info;
++	int64_t result;
++
++	memset(st, 0, sizeof(*st));
++	if (dos64_is_console(fd) || fd <= 2) {
++		/* The console and the standard handles: a character device. */
++		result = dos64_handle_info(fd, &info);
++		if (result < 0 || dos64_is_console(fd)) {
++			st->st_mode = S_IFCHR | 0666;
++			st->st_nlink = 1;
++			return (0);
++		}
++	} else {
++		result = dos64_handle_info(fd, &info);
++		if (result < 0)
++			return (__la_dos64_error(result));
++	}
++	__la_dos64_stat_of(&info, st);
++	return (0);
++}
++
++int
++__la_dos64_stat(const char *path, struct stat *st)
++{
++	dos64_file_info info;
++	int64_t result = dos64_get_info(path, &info);
++
++	if (result < 0)
++		return (__la_dos64_error(result));
++	__la_dos64_stat_of(&info, st);
++	return (0);
++}
++
++#endif /* __DOS64__ */
+--- /dev/null
++++ b/Utilities/cmlibarchive/libarchive/archive_program_dos64.c
+@@ -0,0 +1,150 @@
++/*-
++ * Copyright (c) 2026 Natalia Portillo
++ * All rights reserved.
++ *
++ * Redistribution and use in source and binary forms, with or without
++ * modification, are permitted provided that the following conditions
++ * are met:
++ * 1. Redistributions of source code must retain the above copyright
++ *    notice, this list of conditions and the following disclaimer.
++ * 2. Redistributions in binary form must reproduce the above copyright
++ *    notice, this list of conditions and the following disclaimer in the
++ *    documentation and/or other materials provided with the distribution.
++ *
++ * THIS SOFTWARE IS PROVIDED BY THE AUTHOR(S) ``AS IS'' AND ANY EXPRESS OR
++ * IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES
++ * OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED.
++ * IN NO EVENT SHALL THE AUTHOR(S) BE LIABLE FOR ANY DIRECT, INDIRECT,
++ * INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT
++ * NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
++ * DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
++ * THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
++ * (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF
++ * THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
++ */
++
++/*
++ * DOS64 (D127): a program runs to its end, so no external program can be a
++ * filter that data streams through. The program filters and the filters that
++ * fall back to a program say so.
++ */
++
++#include "archive_platform.h"
++
++#if defined(__DOS64__)
++
++#include <stdlib.h>
++
++#include "archive.h"
++#include "archive_private.h"
++#include "archive_read_private.h"
++#include "archive_write_private.h"
++
++static const char no_programs[] =
++    "External programs cannot filter data on DOS64";
++
++int
++archive_read_support_filter_program(struct archive *a, const char *cmd)
++{
++	(void)cmd;
++	archive_set_error(a, ARCHIVE_ERRNO_MISC, "%s", no_programs);
++	return (ARCHIVE_FATAL);
++}
++
++int
++archive_read_support_filter_program_signature(struct archive *a,
++    const char *cmd, const void *signature, size_t signature_len)
++{
++	(void)signature;
++	(void)signature_len;
++	return (archive_read_support_filter_program(a, cmd));
++}
++
++#if ARCHIVE_VERSION_NUMBER < 4000000
++int
++archive_read_support_compression_program(struct archive *a, const char *cmd)
++{
++	return (archive_read_support_filter_program(a, cmd));
++}
++
++int
++archive_read_support_compression_program_signature(struct archive *a,
++    const char *cmd, const void *signature, size_t signature_len)
++{
++	return (archive_read_support_filter_program_signature(a, cmd,
++	    signature, signature_len));
++}
++
++int
++archive_write_set_compression_program(struct archive *a, const char *cmd)
++{
++	return (archive_write_add_filter_program(a, cmd));
++}
++#endif
++
++int
++__archive_read_program(struct archive_read_filter *f, const char *cmd)
++{
++	(void)cmd;
++	archive_set_error(&f->archive->archive, ARCHIVE_ERRNO_MISC, "%s",
++	    no_programs);
++	return (ARCHIVE_FATAL);
++}
++
++int
++archive_write_add_filter_program(struct archive *a, const char *cmd)
++{
++	(void)cmd;
++	archive_set_error(a, ARCHIVE_ERRNO_MISC, "%s", no_programs);
++	return (ARCHIVE_FATAL);
++}
++
++struct archive_write_program_data {
++	int unused;
++};
++
++struct archive_write_program_data *
++__archive_write_program_allocate(const char *program)
++{
++	(void)program;
++	return (calloc(1, sizeof(struct archive_write_program_data)));
++}
++
++int
++__archive_write_program_free(struct archive_write_program_data *data)
++{
++	free(data);
++	return (ARCHIVE_OK);
++}
++
++int
++__archive_write_program_open(struct archive_write_filter *f,
++    struct archive_write_program_data *data, const char *cmd)
++{
++	(void)data;
++	(void)cmd;
++	archive_set_error(f->archive, ARCHIVE_ERRNO_MISC, "%s", no_programs);
++	return (ARCHIVE_FATAL);
++}
++
++int
++__archive_write_program_write(struct archive_write_filter *f,
++    struct archive_write_program_data *data, const void *buff, size_t length)
++{
++	(void)data;
++	(void)buff;
++	(void)length;
++	archive_set_error(f->archive, ARCHIVE_ERRNO_MISC, "%s", no_programs);
++	return (ARCHIVE_FATAL);
++}
++
++int
++__archive_write_program_close(struct archive_write_filter *f,
++    struct archive_write_program_data *data)
++{
++	(void)f;
++	(void)data;
++	return (ARCHIVE_OK);
++}
++
++#endif /* __DOS64__ */
+--- /dev/null
++++ b/Utilities/cmlibarchive/libarchive/archive_read_disk_dos64.c
+@@ -0,0 +1,879 @@
++/*-
++ * Copyright (c) 2026 Natalia Portillo
++ * All rights reserved.
++ *
++ * Redistribution and use in source and binary forms, with or without
++ * modification, are permitted provided that the following conditions
++ * are met:
++ * 1. Redistributions of source code must retain the above copyright
++ *    notice, this list of conditions and the following disclaimer.
++ * 2. Redistributions in binary form must reproduce the above copyright
++ *    notice, this list of conditions and the following disclaimer in the
++ *    documentation and/or other materials provided with the distribution.
++ *
++ * THIS SOFTWARE IS PROVIDED BY THE AUTHOR(S) ``AS IS'' AND ANY EXPRESS OR
++ * IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES
++ * OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED.
++ * IN NO EVENT SHALL THE AUTHOR(S) BE LIABLE FOR ANY DIRECT, INDIRECT,
++ * INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT
++ * NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
++ * DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
++ * THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
++ * (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF
++ * THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
++ */
++
++/*
++ * DOS64 (D127): archive_read_disk on DOS64's API. Directories are walked with
++ * DOS64's find calls, and the root may be a wildcard pattern, as DOS programs
++ * take them. DOS has no links, owners or devices: every entry is a regular
++ * file or a directory, owned by user and group 0, and its DOS attributes are
++ * its file flags (rdonly, hidden, system). Programs (.COM, .EXE, .BAT, .BTM)
++ * are marked executable.
++ */
++
++#include "archive_platform.h"
++
++#if defined(__DOS64__)
++
++#include <stdlib.h>
++#include <string.h>
++
++#include "archive.h"
++#include "archive_entry.h"
++#include "archive_private.h"
++#include "archive_read_disk_private.h"
++#include "archive_string.h"
++
++#define	FIND_ATTRIBUTES	(DOS64_ATTR_HIDDEN | DOS64_ATTR_SYSTEM | \
++			 DOS64_ATTR_DIRECTORY)
++#define	BUFFER_SIZE	(64 * 1024)
++
++/* A directory being walked, or the root's pattern. */
++struct tree_level {
++	struct tree_level	*parent;
++	struct archive_string	 prefix;	/* Joined to the names found. */
++	struct archive_string	 pattern;	/* For dos64_find_first(). */
++	int64_t			 search;	/* -1 until it is started. */
++};
++
++struct tree {
++	struct archive_string	 root;
++	char			 separator;	/* The root's, '/' or '\\'. */
++	int			 root_wild;
++	int			 root_done;
++	struct tree_level	*stack;
++	int			 depth;
++
++	/* The entry last given. */
++	struct archive_string	 path;
++	dos64_file_info		 info;
++	int			 descend;	/* A directory not entered. */
++
++	/* Its data. */
++	int64_t			 handle;
++	int64_t			 offset;
++	int64_t			 remaining;
++	char			*buffer;
++};
++
++static int	_archive_read_free(struct archive *);
++static int	_archive_read_close(struct archive *);
++static int	_archive_read_data_block(struct archive *, const void **,
++		    size_t *, int64_t *);
++static int	_archive_read_next_header(struct archive *,
++		    struct archive_entry **);
++static int	_archive_read_next_header2(struct archive *,
++		    struct archive_entry *);
++
++static const struct archive_vtable
++archive_read_disk_vtable = {
++	.archive_free = _archive_read_free,
++	.archive_close = _archive_read_close,
++	.archive_read_data_block = _archive_read_data_block,
++	.archive_read_next_header = _archive_read_next_header,
++	.archive_read_next_header2 = _archive_read_next_header2,
++};
++
++static const char *
++trivial_lookup_name(void *private_data, int64_t id)
++{
++	(void)private_data; /* UNUSED */
++	(void)id; /* UNUSED */
++	return (NULL);
++}
++
++const char *
++archive_read_disk_gname(struct archive *_a, la_int64_t gid)
++{
++	struct archive_read_disk *a = (struct archive_read_disk *)_a;
++	if (ARCHIVE_OK != __archive_check_magic(_a, ARCHIVE_READ_DISK_MAGIC,
++		ARCHIVE_STATE_ANY, "archive_read_disk_gname"))
++		return (NULL);
++	if (a->lookup_gname == NULL)
++		return (NULL);
++	return ((*a->lookup_gname)(a->lookup_gname_data, gid));
++}
++
++const char *
++archive_read_disk_uname(struct archive *_a, la_int64_t uid)
++{
++	struct archive_read_disk *a = (struct archive_read_disk *)_a;
++	if (ARCHIVE_OK != __archive_check_magic(_a, ARCHIVE_READ_DISK_MAGIC,
++		ARCHIVE_STATE_ANY, "archive_read_disk_uname"))
++		return (NULL);
++	if (a->lookup_uname == NULL)
++		return (NULL);
++	return ((*a->lookup_uname)(a->lookup_uname_data, uid));
++}
++
++int
++archive_read_disk_set_gname_lookup(struct archive *_a,
++    void *private_data,
++    const char * (*lookup_gname)(void *private, la_int64_t gid),
++    void (*cleanup_gname)(void *private))
++{
++	struct archive_read_disk *a = (struct archive_read_disk *)_a;
++	archive_check_magic(&a->archive, ARCHIVE_READ_DISK_MAGIC,
++	    ARCHIVE_STATE_ANY, "archive_read_disk_set_gname_lookup");
++
++	if (a->cleanup_gname != NULL && a->lookup_gname_data != NULL)
++		(a->cleanup_gname)(a->lookup_gname_data);
++
++	a->lookup_gname = lookup_gname;
++	a->cleanup_gname = cleanup_gname;
++	a->lookup_gname_data = private_data;
++	return (ARCHIVE_OK);
++}
++
++int
++archive_read_disk_set_uname_lookup(struct archive *_a,
++    void *private_data,
++    const char * (*lookup_uname)(void *private, la_int64_t uid),
++    void (*cleanup_uname)(void *private))
++{
++	struct archive_read_disk *a = (struct archive_read_disk *)_a;
++	archive_check_magic(&a->archive, ARCHIVE_READ_DISK_MAGIC,
++	    ARCHIVE_STATE_ANY, "archive_read_disk_set_uname_lookup");
++
++	if (a->cleanup_uname != NULL && a->lookup_uname_data != NULL)
++		(a->cleanup_uname)(a->lookup_uname_data);
++
++	a->lookup_uname = lookup_uname;
++	a->cleanup_uname = cleanup_uname;
++	a->lookup_uname_data = private_data;
++	return (ARCHIVE_OK);
++}
++
++struct archive *
++archive_read_disk_new(void)
++{
++	struct archive_read_disk *a;
++
++	a = calloc(1, sizeof(*a));
++	if (a == NULL)
++		return (NULL);
++	a->archive.magic = ARCHIVE_READ_DISK_MAGIC;
++	a->archive.state = ARCHIVE_STATE_NEW;
++	a->archive.vtable = &archive_read_disk_vtable;
++	a->entry = archive_entry_new2(&a->archive);
++	if (a->entry == NULL) {
++		free(a);
++		return (NULL);
++	}
++	a->lookup_uname = trivial_lookup_name;
++	a->lookup_gname = trivial_lookup_name;
++	a->symlink_mode = 'P';
++	return (&a->archive);
++}
++
++/*
++ * The walk.
++ */
++
++static void
++tree_close_entry(struct tree *t)
++{
++	if (t->handle >= 0) {
++		dos64_close(t->handle);
++		t->handle = -1;
++	}
++}
++
++static void
++tree_pop(struct tree *t)
++{
++	struct tree_level *level = t->stack;
++
++	if (level->search >= 0)
++		dos64_find_close(level->search);
++	archive_string_free(&level->prefix);
++	archive_string_free(&level->pattern);
++	t->stack = level->parent;
++	t->depth--;
++	free(level);
++}
++
++static void
++tree_close(struct tree *t)
++{
++	if (t == NULL)
++		return;
++	tree_close_entry(t);
++	while (t->stack != NULL)
++		tree_pop(t);
++}
++
++static void
++tree_free(struct tree *t)
++{
++	if (t == NULL)
++		return;
++	tree_close(t);
++	archive_string_free(&t->root);
++	archive_string_free(&t->path);
++	free(t->buffer);
++	free(t);
++}
++
++/* Walks @p pattern, joining the names found to @p prefix. */
++static int
++tree_push(struct tree *t, const char *prefix, size_t prefix_length,
++    const char *pattern)
++{
++	struct tree_level *level = calloc(1, sizeof(*level));
++
++	if (level == NULL)
++		return (-1);
++	archive_string_init(&level->prefix);
++	archive_string_init(&level->pattern);
++	archive_strncpy(&level->prefix, prefix, prefix_length);
++	archive_strcpy(&level->pattern, pattern);
++	level->search = -1;
++	level->parent = t->stack;
++	t->stack = level;
++	t->depth++;
++	return (0);
++}
++
++static struct tree *
++tree_open(const char *path)
++{
++	struct tree *t = calloc(1, sizeof(*t));
++	const char *name;
++	size_t length;
++
++	if (t == NULL)
++		return (NULL);
++	archive_string_init(&t->root);
++	archive_string_init(&t->path);
++	t->handle = -1;
++	t->separator = (strchr(path, '\\') != NULL &&
++	    strchr(path, '/') == NULL) ? '\\' : '/';
++
++	/* "DIR/" is "DIR", but "/" and "C:\" stay. */
++	length = strlen(path);
++	while (length > 1 && (path[length - 1] == '/' ||
++	    path[length - 1] == '\\') &&
++	    !(length == 3 && path[1] == ':'))
++		length--;
++	archive_strncpy(&t->root, path, length);
++
++	if (strpbrk(t->root.s, "*?") != NULL) {
++		/* A pattern: the names it matches, in its directory. */
++		name = t->root.s + strlen(t->root.s);
++		while (name > t->root.s && name[-1] != '/' &&
++		    name[-1] != '\\' && name[-1] != ':')
++			name--;
++		t->root_wild = 1;
++		t->root_done = 1;
++		if (tree_push(t, t->root.s, name - t->root.s,
++		    t->root.s) != 0) {
++			tree_free(t);
++			return (NULL);
++		}
++	}
++	return (t);
++}
++
++/* Gives 1 with the next entry in t->path and t->info, 0 at the end. */
++static int
++tree_next(struct archive_read_disk *a, struct tree *t)
++{
++	dos64_find_data data;
++	struct tree_level *level;
++	int64_t result;
++
++	if (!t->root_done) {
++		t->root_done = 1;
++		archive_strcpy(&t->path, t->root.s);
++		result = dos64_get_info(t->root.s, &t->info);
++		if (result < 0) {
++			__la_dos64_error(result);
++			archive_set_error(&a->archive, errno,
++			    "%s: Cannot stat", t->root.s);
++			return (-1);
++		}
++		return (1);
++	}
++
++	while ((level = t->stack) != NULL) {
++		if (level->search < 0) {
++			result = dos64_find_first(level->pattern.s,
++			    FIND_ATTRIBUTES, &data);
++			if (result >= 0)
++				level->search = result;
++		} else
++			result = dos64_find_next(level->search, &data);
++
++		if (result < 0) {
++			if (result != -DOS64_E_NO_MORE_FILES &&
++			    result != -DOS64_E_FILE_NOT_FOUND) {
++				__la_dos64_error(result);
++				archive_set_error(&a->archive, errno,
++				    "%s: Couldn't visit directory",
++				    level->pattern.s);
++				tree_pop(t);
++				return (-1);
++			}
++			tree_pop(t);
++			continue;
++		}
++		if (strcmp(data.name, ".") == 0 ||
++		    strcmp(data.name, "..") == 0)
++			continue;
++		archive_string_copy(&t->path, &level->prefix);
++		archive_strcat(&t->path, data.name);
++		t->info = data.info;
++		return (1);
++	}
++	return (0);
++}
++
++/* What DOS64 knows of a file, as an entry. */
++static void
++entry_from_info(struct archive_read_disk *a, struct archive_entry *entry,
++    const dos64_file_info *info, const char *path)
++{
++	const char *dot;
++	mode_t mode;
++
++	if (info->attributes & DOS64_ATTR_DIRECTORY) {
++		archive_entry_set_filetype(entry, AE_IFDIR);
++		mode = 0755;
++	} else {
++		archive_entry_set_filetype(entry, AE_IFREG);
++		archive_entry_set_size(entry, (la_int64_t)info->size);
++		mode = 0644;
++		dot = strrchr(path, '.');
++		if (dot != NULL && strpbrk(dot, "/\\") == NULL &&
++		    (dos64_stricmp(dot, ".COM") == 0 ||
++		    dos64_stricmp(dot, ".EXE") == 0 ||
++		    dos64_stricmp(dot, ".BAT") == 0 ||
++		    dos64_stricmp(dot, ".BTM") == 0))
++			mode |= 0111;
++	}
++	if (info->attributes & DOS64_ATTR_READ_ONLY)
++		mode &= ~0222;
++	archive_entry_set_perm(entry, mode);
++	archive_entry_set_nlink(entry, 1);
++	archive_entry_set_dev(entry, info->drive);
++	archive_entry_set_ino64(entry, 0);
++	archive_entry_set_uid(entry, 0);
++	archive_entry_set_gid(entry, 0);
++	archive_entry_set_mtime(entry, __la_dos64_time(&info->modified),
++	    info->modified.hundredths * 10000000L);
++	archive_entry_set_ctime(entry, __la_dos64_time(&info->modified),
++	    info->modified.hundredths * 10000000L);
++	if (info->accessed.year != 0)
++		archive_entry_set_atime(entry,
++		    __la_dos64_time(&info->accessed), 0);
++	if (info->created.year != 0)
++		archive_entry_set_birthtime(entry,
++		    __la_dos64_time(&info->created),
++		    info->created.hundredths * 10000000L);
++	if ((a->flags & ARCHIVE_READDISK_NO_FFLAGS) == 0 &&
++	    (info->attributes & (DOS64_ATTR_READ_ONLY | DOS64_ATTR_HIDDEN |
++	    DOS64_ATTR_SYSTEM)) != 0)
++		archive_entry_set_fflags(entry, info->attributes &
++		    (DOS64_ATTR_READ_ONLY | DOS64_ATTR_HIDDEN |
++		    DOS64_ATTR_SYSTEM), 0);
++}
++
++static int
++excluded(struct archive_read_disk *a, struct archive_entry *entry,
++    int (*test)(struct archive *, struct archive_entry *))
++{
++	int r;
++
++	if (a->matching == NULL)
++		return (0);
++	r = test(a->matching, entry);
++	if (r < 0) {
++		archive_set_error(&(a->archive), archive_errno(a->matching),
++		    "%s", archive_error_string(a->matching));
++		return (r);
++	}
++	if (r && a->excluded_cb_func)
++		a->excluded_cb_func(&(a->archive), a->excluded_cb_data, entry);
++	return (r);
++}
++
++static void
++set_names(struct archive_read_disk *a, struct archive_entry *entry)
++{
++	const char *name;
++
++	name = archive_read_disk_uname(&(a->archive),
++	    archive_entry_uid(entry));
++	if (name != NULL)
++		archive_entry_copy_uname(entry, name);
++	name = archive_read_disk_gname(&(a->archive),
++	    archive_entry_gid(entry));
++	if (name != NULL)
++		archive_entry_copy_gname(entry, name);
++}
++
++static int
++next_entry(struct archive_read_disk *a, struct tree *t,
++    struct archive_entry *entry)
++{
++	int r;
++
++	t->descend = 0;
++	r = tree_next(a, t);
++	if (r < 0)
++		return (ARCHIVE_FAILED);
++	if (r == 0)
++		return (ARCHIVE_EOF);
++
++	archive_entry_copy_pathname(entry, t->path.s);
++	r = excluded(a, entry, archive_match_path_excluded);
++	if (r != 0)
++		return (r < 0 ? r : ARCHIVE_RETRY);
++
++	entry_from_info(a, entry, &t->info, t->path.s);
++	t->descend = (t->info.attributes & DOS64_ATTR_DIRECTORY) != 0;
++
++	r = excluded(a, entry, archive_match_time_excluded);
++	if (r != 0)
++		return (r < 0 ? r : ARCHIVE_RETRY);
++	set_names(a, entry);
++	r = excluded(a, entry, archive_match_owner_excluded);
++	if (r != 0)
++		return (r < 0 ? r : ARCHIVE_RETRY);
++
++	if (a->metadata_filter_func &&
++	    !a->metadata_filter_func(&(a->archive),
++	    a->metadata_filter_data, entry))
++		return (ARCHIVE_RETRY);
++
++	archive_entry_copy_sourcepath(entry, t->path.s);
++	return (ARCHIVE_OK);
++}
++
++static int
++_archive_read_next_header(struct archive *_a, struct archive_entry **entryp)
++{
++	struct archive_read_disk *a = (struct archive_read_disk *)_a;
++	int ret;
++
++	*entryp = NULL;
++	ret = _archive_read_next_header2(_a, a->entry);
++	*entryp = a->entry;
++	return (ret);
++}
++
++static int
++_archive_read_next_header2(struct archive *_a, struct archive_entry *entry)
++{
++	struct archive_read_disk *a = (struct archive_read_disk *)_a;
++	struct tree *t;
++	int64_t handle;
++	int r;
++
++	archive_check_magic(_a, ARCHIVE_READ_DISK_MAGIC,
++	    ARCHIVE_STATE_HEADER | ARCHIVE_STATE_DATA,
++	    "archive_read_next_header2");
++
++	t = a->tree;
++	tree_close_entry(t);
++	archive_entry_clear(entry);
++
++	while ((r = next_entry(a, t, entry)) == ARCHIVE_RETRY)
++		archive_entry_clear(entry);
++
++	switch (r) {
++	case ARCHIVE_EOF:
++		a->archive.state = ARCHIVE_STATE_EOF;
++		break;
++	case ARCHIVE_OK:
++	case ARCHIVE_WARN:
++		t->offset = 0;
++		t->remaining = 0;
++		if (archive_entry_filetype(entry) == AE_IFREG &&
++		    archive_entry_size(entry) > 0) {
++			handle = dos64_open(t->path.s, DOS64_OPEN_READ, 0);
++			if (handle < 0) {
++				__la_dos64_error(handle);
++				archive_set_error(&a->archive, errno,
++				    "Couldn't open %s", t->path.s);
++				return (ARCHIVE_FAILED);
++			}
++			t->handle = handle;
++			t->remaining = archive_entry_size(entry);
++		}
++		a->archive.state = ARCHIVE_STATE_DATA;
++		break;
++	case ARCHIVE_FATAL:
++		a->archive.state = ARCHIVE_STATE_FATAL;
++		break;
++	}
++
++	__archive_reset_read_data(&a->archive);
++	return (r);
++}
++
++static int
++_archive_read_data_block(struct archive *_a, const void **buff,
++    size_t *size, int64_t *offset)
++{
++	struct archive_read_disk *a = (struct archive_read_disk *)_a;
++	struct tree *t = a->tree;
++	int64_t bytes;
++
++	archive_check_magic(_a, ARCHIVE_READ_DISK_MAGIC, ARCHIVE_STATE_DATA,
++	    "archive_read_data_block");
++
++	*buff = NULL;
++	*size = 0;
++	*offset = t->offset;
++	if (t->handle < 0 || t->remaining <= 0) {
++		tree_close_entry(t);
++		return (ARCHIVE_EOF);
++	}
++	if (t->buffer == NULL) {
++		t->buffer = malloc(BUFFER_SIZE);
++		if (t->buffer == NULL) {
++			archive_set_error(&a->archive, ENOMEM,
++			    "Couldn't allocate memory");
++			a->archive.state = ARCHIVE_STATE_FATAL;
++			return (ARCHIVE_FATAL);
++		}
++	}
++	bytes = dos64_read(t->handle, t->buffer,
++	    t->remaining < BUFFER_SIZE ? (size_t)t->remaining : BUFFER_SIZE);
++	if (bytes < 0) {
++		__la_dos64_error(bytes);
++		archive_set_error(&a->archive, errno, "%s: Couldn't read",
++		    t->path.s);
++		tree_close_entry(t);
++		a->archive.state = ARCHIVE_STATE_FATAL;
++		return (ARCHIVE_FATAL);
++	}
++	if (bytes == 0) {
++		/* The file shrank since it was found. */
++		tree_close_entry(t);
++		t->remaining = 0;
++		return (ARCHIVE_EOF);
++	}
++	*buff = t->buffer;
++	*size = (size_t)bytes;
++	t->offset += bytes;
++	t->remaining -= bytes;
++	return (ARCHIVE_OK);
++}
++
++static int
++_archive_read_free(struct archive *_a)
++{
++	struct archive_read_disk *a = (struct archive_read_disk *)_a;
++	int r;
++
++	if (_a == NULL)
++		return (ARCHIVE_OK);
++	archive_check_magic(_a, ARCHIVE_READ_DISK_MAGIC,
++	    ARCHIVE_STATE_ANY | ARCHIVE_STATE_FATAL, "archive_read_free");
++
++	if (a->archive.state != ARCHIVE_STATE_CLOSED)
++		r = _archive_read_close(&a->archive);
++	else
++		r = ARCHIVE_OK;
++
++	tree_free(a->tree);
++	if (a->cleanup_gname != NULL && a->lookup_gname_data != NULL)
++		(a->cleanup_gname)(a->lookup_gname_data);
++	if (a->cleanup_uname != NULL && a->lookup_uname_data != NULL)
++		(a->cleanup_uname)(a->lookup_uname_data);
++	archive_string_free(&a->archive.error_string);
++	archive_entry_free(a->entry);
++	a->archive.magic = 0;
++	free(a);
++	return (r);
++}
++
++static int
++_archive_read_close(struct archive *_a)
++{
++	struct archive_read_disk *a = (struct archive_read_disk *)_a;
++
++	archive_check_magic(_a, ARCHIVE_READ_DISK_MAGIC,
++	    ARCHIVE_STATE_ANY | ARCHIVE_STATE_FATAL, "archive_read_close");
++
++	if (a->archive.state != ARCHIVE_STATE_FATAL)
++		a->archive.state = ARCHIVE_STATE_CLOSED;
++	tree_close(a->tree);
++	return (ARCHIVE_OK);
++}
++
++/* DOS has no links: the three modes are the same. */
++int
++archive_read_disk_set_symlink_logical(struct archive *_a)
++{
++	struct archive_read_disk *a = (struct archive_read_disk *)_a;
++	archive_check_magic(_a, ARCHIVE_READ_DISK_MAGIC,
++	    ARCHIVE_STATE_ANY, "archive_read_disk_set_symlink_logical");
++	a->symlink_mode = 'L';
++	a->follow_symlinks = 1;
++	return (ARCHIVE_OK);
++}
++
++int
++archive_read_disk_set_symlink_physical(struct archive *_a)
++{
++	struct archive_read_disk *a = (struct archive_read_disk *)_a;
++	archive_check_magic(_a, ARCHIVE_READ_DISK_MAGIC,
++	    ARCHIVE_STATE_ANY, "archive_read_disk_set_symlink_physical");
++	a->symlink_mode = 'P';
++	a->follow_symlinks = 0;
++	return (ARCHIVE_OK);
++}
++
++int
++archive_read_disk_set_symlink_hybrid(struct archive *_a)
++{
++	struct archive_read_disk *a = (struct archive_read_disk *)_a;
++	archive_check_magic(_a, ARCHIVE_READ_DISK_MAGIC,
++	    ARCHIVE_STATE_ANY, "archive_read_disk_set_symlink_hybrid");
++	a->symlink_mode = 'H';
++	a->follow_symlinks = 1;
++	return (ARCHIVE_OK);
++}
++
++int
++archive_read_disk_set_atime_restored(struct archive *_a)
++{
++	struct archive_read_disk *a = (struct archive_read_disk *)_a;
++	archive_check_magic(_a, ARCHIVE_READ_DISK_MAGIC,
++	    ARCHIVE_STATE_ANY, "archive_read_disk_restore_atime");
++	/* DOS64 leaves a file's access date alone when it is read. */
++	a->flags |= ARCHIVE_READDISK_RESTORE_ATIME;
++	return (ARCHIVE_OK);
++}
++
++int
++archive_read_disk_set_behavior(struct archive *_a, int flags)
++{
++	struct archive_read_disk *a = (struct archive_read_disk *)_a;
++
++	archive_check_magic(_a, ARCHIVE_READ_DISK_MAGIC,
++	    ARCHIVE_STATE_ANY, "archive_read_disk_honor_nodump");
++	a->flags = flags;
++	return (ARCHIVE_OK);
++}
++
++int
++archive_read_disk_set_matching(struct archive *_a, struct archive *_ma,
++    void (*_excluded_func)(struct archive *, void *, struct archive_entry *),
++    void *_client_data)
++{
++	struct archive_read_disk *a = (struct archive_read_disk *)_a;
++	archive_check_magic(_a, ARCHIVE_READ_DISK_MAGIC,
++	    ARCHIVE_STATE_ANY, "archive_read_disk_set_matching");
++	a->matching = _ma;
++	a->excluded_cb_func = _excluded_func;
++	a->excluded_cb_data = _client_data;
++	return (ARCHIVE_OK);
++}
++
++int
++archive_read_disk_set_metadata_filter_callback(struct archive *_a,
++    int (*_metadata_filter_func)(struct archive *, void *,
++    struct archive_entry *), void *_client_data)
++{
++	struct archive_read_disk *a = (struct archive_read_disk *)_a;
++
++	archive_check_magic(_a, ARCHIVE_READ_DISK_MAGIC, ARCHIVE_STATE_ANY,
++	    "archive_read_disk_set_metadata_filter_callback");
++	a->metadata_filter_func = _metadata_filter_func;
++	a->metadata_filter_data = _client_data;
++	return (ARCHIVE_OK);
++}
++
++int
++archive_read_disk_can_descend(struct archive *_a)
++{
++	struct archive_read_disk *a = (struct archive_read_disk *)_a;
++
++	archive_check_magic(_a, ARCHIVE_READ_DISK_MAGIC,
++	    ARCHIVE_STATE_HEADER | ARCHIVE_STATE_DATA,
++	    "archive_read_disk_can_descend");
++	return (a->tree->descend);
++}
++
++int
++archive_read_disk_descend(struct archive *_a)
++{
++	struct archive_read_disk *a = (struct archive_read_disk *)_a;
++	struct tree *t = a->tree;
++	struct archive_string prefix, pattern;
++	int r;
++
++	archive_check_magic(_a, ARCHIVE_READ_DISK_MAGIC,
++	    ARCHIVE_STATE_HEADER | ARCHIVE_STATE_DATA,
++	    "archive_read_disk_descend");
++
++	if (!t->descend)
++		return (ARCHIVE_OK);
++	t->descend = 0;
++
++	/* The directory's names are joined to its path. */
++	archive_string_init(&prefix);
++	archive_string_init(&pattern);
++	archive_string_copy(&prefix, &t->path);
++	if (prefix.length > 0 && prefix.s[prefix.length - 1] != '/' &&
++	    prefix.s[prefix.length - 1] != '\\' &&
++	    prefix.s[prefix.length - 1] != ':')
++		archive_strappend_char(&prefix, t->separator);
++	archive_string_copy(&pattern, &prefix);
++	archive_strappend_char(&pattern, '*');
++	r = tree_push(t, prefix.s, prefix.length, pattern.s);
++	archive_string_free(&prefix);
++	archive_string_free(&pattern);
++	if (r != 0) {
++		archive_set_error(&a->archive, ENOMEM,
++		    "Can't allocate directory traversal data");
++		a->archive.state = ARCHIVE_STATE_FATAL;
++		return (ARCHIVE_FATAL);
++	}
++	return (ARCHIVE_OK);
++}
++
++int
++archive_read_disk_open(struct archive *_a, const char *pathname)
++{
++	struct archive_read_disk *a = (struct archive_read_disk *)_a;
++
++	archive_check_magic(_a, ARCHIVE_READ_DISK_MAGIC,
++	    ARCHIVE_STATE_NEW | ARCHIVE_STATE_CLOSED,
++	    "archive_read_disk_open");
++	archive_clear_error(&a->archive);
++
++	tree_free(a->tree);
++	a->tree = tree_open(pathname);
++	if (a->tree == NULL) {
++		archive_set_error(&a->archive, ENOMEM,
++		    "Can't allocate directory traversal data");
++		a->archive.state = ARCHIVE_STATE_FATAL;
++		return (ARCHIVE_FATAL);
++	}
++	a->archive.state = ARCHIVE_STATE_HEADER;
++	return (ARCHIVE_OK);
++}
++
++int
++archive_read_disk_open_w(struct archive *_a, const wchar_t *pathname)
++{
++	struct archive_read_disk *a = (struct archive_read_disk *)_a;
++	struct archive_string path;
++	int r;
++
++	archive_check_magic(_a, ARCHIVE_READ_DISK_MAGIC,
++	    ARCHIVE_STATE_NEW | ARCHIVE_STATE_CLOSED,
++	    "archive_read_disk_open_w");
++
++	archive_string_init(&path);
++	if (archive_string_append_from_wcs(&path, pathname,
++	    wcslen(pathname)) != 0) {
++		archive_set_error(&a->archive, ARCHIVE_ERRNO_MISC,
++		    "Can't convert a path to a char string");
++		a->archive.state = ARCHIVE_STATE_FATAL;
++		r = ARCHIVE_FATAL;
++	} else
++		r = archive_read_disk_open(_a, path.s);
++	archive_string_free(&path);
++	return (r);
++}
++
++/* Each drive is a file system. */
++int
++archive_read_disk_current_filesystem(struct archive *_a)
++{
++	struct archive_read_disk *a = (struct archive_read_disk *)_a;
++
++	archive_check_magic(_a, ARCHIVE_READ_DISK_MAGIC, ARCHIVE_STATE_DATA,
++	    "archive_read_disk_current_filesystem");
++	return (a->tree->info.drive);
++}
++
++int
++archive_read_disk_current_filesystem_is_synthetic(struct archive *_a)
++{
++	archive_check_magic(_a, ARCHIVE_READ_DISK_MAGIC, ARCHIVE_STATE_DATA,
++	    "archive_read_disk_current_filesystem");
++	return (0);
++}
++
++int
++archive_read_disk_current_filesystem_is_remote(struct archive *_a)
++{
++	archive_check_magic(_a, ARCHIVE_READ_DISK_MAGIC, ARCHIVE_STATE_DATA,
++	    "archive_read_disk_current_filesystem");
++	return (0);
++}
++
++int
++archive_read_disk_entry_from_file(struct archive *_a,
++    struct archive_entry *entry, int fd, const struct stat *st)
++{
++	struct archive_read_disk *a = (struct archive_read_disk *)_a;
++	dos64_file_info info;
++	const char *path;
++	int64_t result;
++
++	archive_clear_error(_a);
++	path = archive_entry_sourcepath(entry);
++	if (path == NULL)
++		path = archive_entry_pathname(entry);
++
++	if (st != NULL) {
++		memset(&info, 0, sizeof(info));
++		info.size = (uint64_t)st->st_size;
++		info.drive = (uint8_t)st->st_dev;
++		if (S_ISDIR(st->st_mode))
++			info.attributes |= DOS64_ATTR_DIRECTORY;
++		if ((st->st_mode & 0222) == 0)
++			info.attributes |= DOS64_ATTR_READ_ONLY;
++		__la_dos64_to_time(st->st_mtime, &info.modified);
++		__la_dos64_to_time(st->st_atime, &info.accessed);
++		__la_dos64_to_time(st->st_birthtime, &info.created);
++	} else {
++		if (fd >= 0)
++			result = dos64_handle_info(fd, &info);
++		else if (path != NULL)
++			result = dos64_get_info(path, &info);
++		else
++			result = -DOS64_E_INVALID_PARAMETER;
++		if (result < 0) {
++			__la_dos64_error(result);
++			archive_set_error(&a->archive, errno, "Can't stat %s",
++			    path == NULL ? "" : path);
++			return (ARCHIVE_FAILED);
++		}
++	}
++	entry_from_info(a, entry, &info, path == NULL ? "" : path);
++	set_names(a, entry);
++	return (ARCHIVE_OK);
++}
++
++#endif /* __DOS64__ */
+--- /dev/null
++++ b/Utilities/cmlibarchive/libarchive/archive_write_disk_dos64.c
+@@ -0,0 +1,900 @@
++/*-
++ * Copyright (c) 2026 Natalia Portillo
++ * All rights reserved.
++ *
++ * Redistribution and use in source and binary forms, with or without
++ * modification, are permitted provided that the following conditions
++ * are met:
++ * 1. Redistributions of source code must retain the above copyright
++ *    notice, this list of conditions and the following disclaimer.
++ * 2. Redistributions in binary form must reproduce the above copyright
++ *    notice, this list of conditions and the following disclaimer in the
++ *    documentation and/or other materials provided with the distribution.
++ *
++ * THIS SOFTWARE IS PROVIDED BY THE AUTHOR(S) ``AS IS'' AND ANY EXPRESS OR
++ * IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES
++ * OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED.
++ * IN NO EVENT SHALL THE AUTHOR(S) BE LIABLE FOR ANY DIRECT, INDIRECT,
++ * INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT
++ * NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
++ * DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
++ * THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
++ * (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF
++ * THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
++ */
++
++/*
++ * DOS64 (D127): archive_write_disk on DOS64's API. DOS has no links, owners
++ * or devices: a hard link is extracted as a copy of the file it names, and
++ * symbolic links, devices, FIFOs and sockets are skipped with a warning. A
++ * file without write permission gets the read-only attribute, and the file
++ * flags rdonly, hidden and system are DOS's attributes. Directories get their
++ * times when the archive is closed, after what is extracted into them.
++ * ARCHIVE_EXTRACT_OWNER, _ACL, _XATTR and _SPARSE have nothing to do on DOS,
++ * and the archive being read cannot be recognized among the files extracted:
++ * DOS files have no inode numbers.
++ */
++
++#include "archive_platform.h"
++
++#if defined(__DOS64__)
++
++#include <stdlib.h>
++#include <string.h>
++
++#include "archive.h"
++#include "archive_entry.h"
++#include "archive_private.h"
++#include "archive_random_private.h"
++#include "archive_string.h"
++#include "archive_write_disk_private.h"
++
++#define	DOS64_PATH_SIZE	768
++#define	COPY_SIZE	(64 * 1024)
++
++/* A directory's times, set when the archive is closed. */
++struct fixup_entry {
++	struct fixup_entry	*next;
++	char			*name;
++	int			 times_set;
++	dos64_time		 created;
++	dos64_time		 modified;
++	dos64_time		 accessed;
++};
++
++struct archive_write_disk {
++	struct archive		 archive;
++
++	int			 flags;
++	time_t			 start_time;
++	struct fixup_entry	*fixup_list;
++	int64_t			 total_bytes_written;
++
++	int64_t			(*lookup_gid)(void *private, const char *gname,
++				    int64_t gid);
++	void			(*cleanup_gid)(void *private);
++	void			*lookup_gid_data;
++	int64_t			(*lookup_uid)(void *private, const char *uname,
++				    int64_t uid);
++	void			(*cleanup_uid)(void *private);
++	void			*lookup_uid_data;
++
++	/* The entry being extracted. */
++	struct archive_entry	*entry;
++	struct archive_string	 name;		/* Cleaned up, with '\'. */
++	struct archive_string	 temp;		/* ARCHIVE_EXTRACT_SAFE_WRITES */
++	int64_t			 handle;
++	int64_t			 filesize;	/* -1 when it is not known. */
++	int64_t			 offset;	/* Of the next data. */
++	int64_t			 handle_offset;	/* The handle's position. */
++};
++
++static int	_archive_write_disk_close(struct archive *);
++static int	_archive_write_disk_free(struct archive *);
++static int	_archive_write_disk_header(struct archive *,
++		    struct archive_entry *);
++static int64_t	_archive_write_disk_filter_bytes(struct archive *, int);
++static int	_archive_write_disk_finish_entry(struct archive *);
++static ssize_t	_archive_write_disk_data(struct archive *, const void *,
++		    size_t);
++static ssize_t	_archive_write_disk_data_block(struct archive *,
++		    const void *, size_t, int64_t);
++
++static const struct archive_vtable
++archive_write_disk_vtable = {
++	.archive_close = _archive_write_disk_close,
++	.archive_filter_bytes = _archive_write_disk_filter_bytes,
++	.archive_free = _archive_write_disk_free,
++	.archive_write_header = _archive_write_disk_header,
++	.archive_write_finish_entry = _archive_write_disk_finish_entry,
++	.archive_write_data = _archive_write_disk_data,
++	.archive_write_data_block = _archive_write_disk_data_block,
++};
++
++static int
++set_dos64_error(struct archive_write_disk *a, int64_t result,
++    const char *what, const char *path)
++{
++	__la_dos64_error(result);
++	archive_set_error(&a->archive, errno, "%s '%s'", what, path);
++	return (ARCHIVE_FAILED);
++}
++
++static void
++time_of(time_t t, long nanos, dos64_time *time)
++{
++	__la_dos64_to_time(t, time);
++	if (time->year != 0)
++		time->hundredths = (uint8_t)(nanos / 10000000L);
++}
++
++static int64_t
++_archive_write_disk_filter_bytes(struct archive *_a, int n)
++{
++	struct archive_write_disk *a = (struct archive_write_disk *)_a;
++	(void)n; /* UNUSED */
++	if (n == -1 || n == 0)
++		return (a->total_bytes_written);
++	return (-1);
++}
++
++int
++archive_write_disk_set_options(struct archive *_a, int flags)
++{
++	struct archive_write_disk *a = (struct archive_write_disk *)_a;
++
++	a->flags = flags;
++	return (ARCHIVE_OK);
++}
++
++int
++archive_write_disk_set_skip_file(struct archive *_a, la_int64_t d,
++    la_int64_t i)
++{
++	/* DOS files have no inode numbers to recognize the archive by. */
++	archive_check_magic(_a, ARCHIVE_WRITE_DISK_MAGIC,
++	    ARCHIVE_STATE_ANY, "archive_write_disk_set_skip_file");
++	(void)d; /* UNUSED */
++	(void)i; /* UNUSED */
++	return (ARCHIVE_OK);
++}
++
++int
++archive_write_disk_set_group_lookup(struct archive *_a,
++    void *private_data,
++    la_int64_t (*lookup_gid)(void *private, const char *gname, la_int64_t gid),
++    void (*cleanup_gid)(void *private))
++{
++	struct archive_write_disk *a = (struct archive_write_disk *)_a;
++	archive_check_magic(&a->archive, ARCHIVE_WRITE_DISK_MAGIC,
++	    ARCHIVE_STATE_ANY, "archive_write_disk_set_group_lookup");
++
++	if (a->cleanup_gid != NULL && a->lookup_gid_data != NULL)
++		(a->cleanup_gid)(a->lookup_gid_data);
++
++	a->lookup_gid = lookup_gid;
++	a->cleanup_gid = cleanup_gid;
++	a->lookup_gid_data = private_data;
++	return (ARCHIVE_OK);
++}
++
++int
++archive_write_disk_set_user_lookup(struct archive *_a,
++    void *private_data,
++    int64_t (*lookup_uid)(void *private, const char *uname, int64_t uid),
++    void (*cleanup_uid)(void *private))
++{
++	struct archive_write_disk *a = (struct archive_write_disk *)_a;
++	archive_check_magic(&a->archive, ARCHIVE_WRITE_DISK_MAGIC,
++	    ARCHIVE_STATE_ANY, "archive_write_disk_set_user_lookup");
++
++	if (a->cleanup_uid != NULL && a->lookup_uid_data != NULL)
++		(a->cleanup_uid)(a->lookup_uid_data);
++
++	a->lookup_uid = lookup_uid;
++	a->cleanup_uid = cleanup_uid;
++	a->lookup_uid_data = private_data;
++	return (ARCHIVE_OK);
++}
++
++int64_t
++archive_write_disk_gid(struct archive *_a, const char *name, la_int64_t id)
++{
++	struct archive_write_disk *a = (struct archive_write_disk *)_a;
++	archive_check_magic(&a->archive, ARCHIVE_WRITE_DISK_MAGIC,
++		ARCHIVE_STATE_ANY, "archive_write_disk_gid");
++	if (a->lookup_gid)
++		return (a->lookup_gid)(a->lookup_gid_data, name, id);
++	return (id);
++}
++
++int64_t
++archive_write_disk_uid(struct archive *_a, const char *name, la_int64_t id)
++{
++	struct archive_write_disk *a = (struct archive_write_disk *)_a;
++	archive_check_magic(&a->archive, ARCHIVE_WRITE_DISK_MAGIC,
++		ARCHIVE_STATE_ANY, "archive_write_disk_uid");
++	if (a->lookup_uid)
++		return (a->lookup_uid)(a->lookup_uid_data, name, id);
++	return (id);
++}
++
++struct archive *
++archive_write_disk_new(void)
++{
++	struct archive_write_disk *a;
++
++	a = calloc(1, sizeof(*a));
++	if (a == NULL)
++		return (NULL);
++	a->archive.magic = ARCHIVE_WRITE_DISK_MAGIC;
++	a->archive.state = ARCHIVE_STATE_HEADER;
++	a->archive.vtable = &archive_write_disk_vtable;
++	a->start_time = time(NULL);
++	a->handle = -1;
++	archive_string_init(&a->name);
++	archive_string_init(&a->temp);
++	return (&a->archive);
++}
++
++/*
++ * Makes an archive's path one for DOS: '\' separates, '..' and absolute paths
++ * are refused when asked, "." and empty elements go, and the characters DOS
++ * names cannot hold become '_'.
++ */
++static int
++cleanup_pathname(struct archive_write_disk *a)
++{
++	char *name = a->name.s, *dest, *src, *p, *top;
++	int absolute = 0, separator = 0;
++
++	if (*name == '\0') {
++		archive_set_error(&a->archive, ARCHIVE_ERRNO_MISC,
++		    "Invalid empty pathname");
++		return (ARCHIVE_FAILED);
++	}
++	for (p = name; *p != '\0'; p++)
++		if (*p == '/')
++			*p = '\\';
++
++	p = name;
++	if (p[0] == '\\' && p[1] == '\\') {
++		archive_set_error(&a->archive, ARCHIVE_ERRNO_MISC,
++		    "Path is a network path");
++		return (ARCHIVE_FAILED);
++	}
++	if (((p[0] >= 'a' && p[0] <= 'z') || (p[0] >= 'A' && p[0] <= 'Z')) &&
++	    p[1] == ':') {
++		if (p[2] == '\0') {
++			archive_set_error(&a->archive, ARCHIVE_ERRNO_MISC,
++			    "Path is a drive name");
++			return (ARCHIVE_FAILED);
++		}
++		absolute = 1;
++		p += 2;
++	}
++	if (p[0] == '\\')
++		absolute = 1;
++	if (absolute && (a->flags & ARCHIVE_EXTRACT_SECURE_NOABSOLUTEPATHS)) {
++		archive_set_error(&a->archive, ARCHIVE_ERRNO_MISC,
++		    "Path is absolute");
++		return (ARCHIVE_FAILED);
++	}
++
++	top = dest = src = p;
++	for (; *p != '\0'; p++)
++		if (*p == ':' || *p == '*' || *p == '?' || *p == '"' ||
++		    *p == '<' || *p == '>' || *p == '|')
++			*p = '_';
++	if (*src == '\\')
++		separator = *src++;
++
++	for (;;) {
++		if (src[0] == '\0')
++			break;
++		else if (src[0] == '\\') {
++			src++;
++			continue;
++		} else if (src[0] == '.') {
++			if (src[1] == '\0')
++				break;
++			else if (src[1] == '\\') {
++				src += 2;
++				continue;
++			} else if (src[1] == '.' &&
++			    (src[2] == '\\' || src[2] == '\0') &&
++			    (a->flags & ARCHIVE_EXTRACT_SECURE_NODOTDOT)) {
++				archive_set_error(&a->archive,
++				    ARCHIVE_ERRNO_MISC, "Path contains '..'");
++				return (ARCHIVE_FAILED);
++			}
++		}
++		if (separator)
++			*dest++ = '\\';
++		while (*src != '\0' && *src != '\\')
++			*dest++ = *src++;
++		if (*src == '\0')
++			break;
++		separator = *src++;
++	}
++	if (dest == top) {
++		if (separator)
++			*dest++ = '\\';
++		else
++			*dest++ = '.';
++	}
++	*dest = '\0';
++	a->name.length = strlen(a->name.s);
++	return (ARCHIVE_OK);
++}
++
++/* Creates the directories @p path names, without its last element. */
++static int
++create_parent_dirs(struct archive_write_disk *a, const char *path)
++{
++	char partial[DOS64_PATH_SIZE];
++	const char *p;
++	size_t length;
++	int64_t result;
++
++	p = path;
++	if (p[0] != '\0' && p[1] == ':')
++		p += 2;
++	if (*p == '\\')
++		p++;
++	for (; (p = strchr(p, '\\')) != NULL; p++) {
++		length = (size_t)(p - path);
++		if (length >= sizeof(partial)) {
++			archive_set_error(&a->archive, ENAMETOOLONG,
++			    "Path is too long '%s'", path);
++			return (ARCHIVE_FAILED);
++		}
++		memcpy(partial, path, length);
++		partial[length] = '\0';
++		result = dos64_get_attributes(partial);
++		if (result >= 0) {
++			if (result & DOS64_ATTR_DIRECTORY)
++				continue;
++			if (a->flags & ARCHIVE_EXTRACT_NO_OVERWRITE) {
++				archive_set_error(&a->archive, EEXIST,
++				    "Can't create directory '%s'", partial);
++				return (ARCHIVE_FAILED);
++			}
++			dos64_set_attributes(partial, 0);
++			result = dos64_delete(partial);
++			if (result < 0)
++				return (set_dos64_error(a, result,
++				    "Can't create directory: Conflicting file "
++				    "cannot be removed", partial));
++		} else if (a->flags & ARCHIVE_EXTRACT_NO_AUTODIR) {
++			archive_set_error(&a->archive, ENOENT,
++			    "Directory does not exist '%s'", partial);
++			return (ARCHIVE_FAILED);
++		}
++		result = dos64_mkdir(partial);
++		if (result < 0)
++			return (set_dos64_error(a, result,
++			    "Can't create directory", partial));
++	}
++	return (ARCHIVE_OK);
++}
++
++/* Remembers a directory's times, to set them when the archive is closed. */
++static int
++add_fixup(struct archive_write_disk *a)
++{
++	struct archive_entry *entry = a->entry;
++	struct fixup_entry *fe;
++
++	if ((a->flags & ARCHIVE_EXTRACT_TIME) == 0 ||
++	    !archive_entry_mtime_is_set(entry))
++		return (ARCHIVE_OK);
++	fe = calloc(1, sizeof(*fe));
++	if (fe == NULL || (fe->name = strdup(a->name.s)) == NULL) {
++		free(fe);
++		archive_set_error(&a->archive, ENOMEM, "Out of memory");
++		return (ARCHIVE_FATAL);
++	}
++	time_of(archive_entry_mtime(entry), archive_entry_mtime_nsec(entry),
++	    &fe->modified);
++	if (archive_entry_atime_is_set(entry))
++		time_of(archive_entry_atime(entry),
++		    archive_entry_atime_nsec(entry), &fe->accessed);
++	if (archive_entry_birthtime_is_set(entry))
++		time_of(archive_entry_birthtime(entry),
++		    archive_entry_birthtime_nsec(entry), &fe->created);
++	fe->times_set = 1;
++	fe->next = a->fixup_list;
++	a->fixup_list = fe;
++	return (ARCHIVE_OK);
++}
++
++/* The attributes the entry's mode and file flags give. */
++static unsigned
++attributes_of(struct archive_write_disk *a)
++{
++	unsigned long set, clear;
++	unsigned attributes = 0;
++
++	if ((archive_entry_perm(a->entry) & 0222) == 0)
++		attributes |= DOS64_ATTR_READ_ONLY;
++	if (a->flags & ARCHIVE_EXTRACT_FFLAGS) {
++		archive_entry_fflags(a->entry, &set, &clear);
++		attributes |= (unsigned)set & (DOS64_ATTR_READ_ONLY |
++		    DOS64_ATTR_HIDDEN | DOS64_ATTR_SYSTEM);
++		attributes &= ~((unsigned)clear & (DOS64_ATTR_READ_ONLY |
++		    DOS64_ATTR_HIDDEN | DOS64_ATTR_SYSTEM));
++	}
++	return (attributes);
++}
++
++static int
++create_directory(struct archive_write_disk *a)
++{
++	int64_t result;
++	unsigned attributes;
++
++	result = dos64_get_attributes(a->name.s);
++	if (result >= 0 && (result & DOS64_ATTR_DIRECTORY)) {
++		/* Existing directories keep their settings. */
++		if (a->flags & ARCHIVE_EXTRACT_NO_OVERWRITE)
++			return (ARCHIVE_OK);
++	} else {
++		if (result >= 0) {
++			if (a->flags & ARCHIVE_EXTRACT_NO_OVERWRITE) {
++				archive_set_error(&a->archive, EEXIST,
++				    "Can't create directory '%s'", a->name.s);
++				return (ARCHIVE_FAILED);
++			}
++			dos64_set_attributes(a->name.s, 0);
++			result = dos64_delete(a->name.s);
++			if (result < 0)
++				return (set_dos64_error(a, result,
++				    "Can't create directory: Conflicting file "
++				    "cannot be removed", a->name.s));
++		}
++		result = dos64_mkdir(a->name.s);
++		if (result < 0)
++			return (set_dos64_error(a, result,
++			    "Can't create directory", a->name.s));
++	}
++	attributes = attributes_of(a) & ~DOS64_ATTR_READ_ONLY;
++	if (attributes != 0)
++		dos64_set_attributes(a->name.s,
++		    attributes | DOS64_ATTR_DIRECTORY);
++	return (add_fixup(a));
++}
++
++/* Copies the file a hard link names, as DOS has no links. */
++static int
++copy_file(struct archive_write_disk *a, const char *from)
++{
++	int64_t source, got, put;
++	char *buffer;
++	int r = ARCHIVE_OK;
++
++	source = dos64_open(from, DOS64_OPEN_READ, 0);
++	if (source < 0)
++		return (set_dos64_error(a, source, "Can't open", from));
++	buffer = malloc(COPY_SIZE);
++	if (buffer == NULL) {
++		dos64_close(source);
++		archive_set_error(&a->archive, ENOMEM, "Out of memory");
++		return (ARCHIVE_FATAL);
++	}
++	while ((got = dos64_read(source, buffer, COPY_SIZE)) > 0) {
++		put = dos64_write(a->handle, buffer, (size_t)got);
++		if (put != got) {
++			r = set_dos64_error(a, put < 0 ? put :
++			    -DOS64_E_DISK_FULL, "Can't write", a->name.s);
++			break;
++		}
++		a->handle_offset += put;
++	}
++	if (got < 0)
++		r = set_dos64_error(a, got, "Can't read", from);
++	free(buffer);
++	dos64_close(source);
++	return (r);
++}
++
++static int
++create_file(struct archive_write_disk *a)
++{
++	struct archive_string link, name;
++	dos64_file_info info;
++	const char *target, *path;
++	int64_t result;
++	int r;
++
++	result = dos64_get_info(a->name.s, &info);
++	if (result >= 0) {
++		if (a->flags & ARCHIVE_EXTRACT_NO_OVERWRITE) {
++			archive_entry_unset_size(a->entry);
++			a->filesize = 0;
++			return (ARCHIVE_OK);
++		}
++		if ((a->flags & ARCHIVE_EXTRACT_NO_OVERWRITE_NEWER) &&
++		    !(info.attributes & DOS64_ATTR_DIRECTORY) &&
++		    archive_entry_mtime_is_set(a->entry) &&
++		    __la_dos64_time(&info.modified) >=
++		    archive_entry_mtime(a->entry)) {
++			archive_entry_unset_size(a->entry);
++			a->filesize = 0;
++			return (ARCHIVE_OK);
++		}
++		if (info.attributes & DOS64_ATTR_DIRECTORY) {
++			result = dos64_rmdir(a->name.s);
++			if (result < 0)
++				return (set_dos64_error(a, result,
++				    "Can't replace existing directory with "
++				    "non-directory", a->name.s));
++		} else if (!(a->flags & ARCHIVE_EXTRACT_SAFE_WRITES)) {
++			dos64_set_attributes(a->name.s, 0);
++			result = dos64_delete(a->name.s);
++			if (result < 0)
++				return (set_dos64_error(a, result,
++				    "Can't unlink already-existing object",
++				    a->name.s));
++		}
++	}
++
++	/* ARCHIVE_EXTRACT_SAFE_WRITES: a new file, renamed at the end. */
++	path = a->name.s;
++	if ((a->flags & ARCHIVE_EXTRACT_SAFE_WRITES) && result >= 0) {
++		char random[6];
++		static const char digits[] = "0123456789ABCDEF";
++		size_t i;
++
++		archive_string_copy(&a->temp, &a->name);
++		while (a->temp.length > 0 &&
++		    a->temp.s[a->temp.length - 1] != '\\' &&
++		    a->temp.s[a->temp.length - 1] != ':')
++			a->temp.length--;
++		archive_strcat(&a->temp, "LA");
++		archive_random(random, sizeof(random));
++		for (i = 0; i < sizeof(random); i++)
++			archive_strappend_char(&a->temp,
++			    digits[(unsigned char)random[i] & 15]);
++		archive_strcat(&a->temp, ".$$$");
++		path = a->temp.s;
++	}
++
++	a->handle = dos64_open(path, DOS64_OPEN_WRITE | DOS64_OPEN_CREATE |
++	    DOS64_OPEN_TRUNCATE | DOS64_OPEN_NO_INHERIT, 0);
++	if (a->handle < 0) {
++		result = a->handle;
++		a->handle = -1;
++		archive_string_empty(&a->temp);
++		return (set_dos64_error(a, result, "Can't create", path));
++	}
++
++	target = archive_entry_hardlink(a->entry);
++	if (target != NULL && a->filesize <= 0) {
++		/* The link's target, cleaned up as the entry's name is. */
++		archive_string_init(&link);
++		archive_string_init(&name);
++		archive_string_copy(&name, &a->name);
++		archive_strcpy(&a->name, target);
++		r = cleanup_pathname(a);
++		archive_string_copy(&link, &a->name);
++		archive_string_copy(&a->name, &name);
++		if (r == ARCHIVE_OK)
++			r = copy_file(a, link.s);
++		archive_string_free(&link);
++		archive_string_free(&name);
++		a->filesize = 0;
++		return (r);
++	}
++	return (ARCHIVE_OK);
++}
++
++static int
++_archive_write_disk_header(struct archive *_a, struct archive_entry *entry)
++{
++	struct archive_write_disk *a = (struct archive_write_disk *)_a;
++	int r;
++
++	archive_check_magic(&a->archive, ARCHIVE_WRITE_DISK_MAGIC,
++	    ARCHIVE_STATE_HEADER | ARCHIVE_STATE_DATA,
++	    "archive_write_disk_header");
++	archive_clear_error(&a->archive);
++	if (a->archive.state & ARCHIVE_STATE_DATA) {
++		r = _archive_write_disk_finish_entry(&a->archive);
++		if (r == ARCHIVE_FATAL)
++			return (r);
++	}
++
++	archive_entry_free(a->entry);
++	a->entry = archive_entry_clone(entry);
++	if (a->entry == NULL) {
++		archive_set_error(&a->archive, ENOMEM, "Out of memory");
++		return (ARCHIVE_FATAL);
++	}
++	a->handle = -1;
++	a->offset = 0;
++	a->handle_offset = 0;
++	a->filesize = archive_entry_size_is_set(a->entry) ?
++	    archive_entry_size(a->entry) : -1;
++	archive_string_empty(&a->temp);
++	archive_strcpy(&a->name, archive_entry_pathname(a->entry));
++
++	r = cleanup_pathname(a);
++	if (r == ARCHIVE_OK)
++		r = create_parent_dirs(a, a->name.s);
++	if (r == ARCHIVE_OK) {
++		switch (archive_entry_filetype(a->entry)) {
++		case AE_IFDIR:
++			r = create_directory(a);
++			break;
++		case AE_IFREG:
++		case 0:	/* A hard link. */
++			r = create_file(a);
++			break;
++		case AE_IFLNK:
++			archive_set_error(&a->archive, ARCHIVE_ERRNO_MISC,
++			    "Can't create symbolic link '%s': DOS has no "
++			    "links", a->name.s);
++			r = ARCHIVE_WARN;
++			break;
++		default:
++			archive_set_error(&a->archive, ARCHIVE_ERRNO_MISC,
++			    "Can't create '%s': DOS has no devices, FIFOs "
++			    "or sockets", a->name.s);
++			r = ARCHIVE_WARN;
++			break;
++		}
++	}
++
++	if (r >= ARCHIVE_WARN)
++		a->archive.state = ARCHIVE_STATE_DATA;
++	/* Without an open file there is nothing to write data to. */
++	if (a->handle < 0) {
++		archive_entry_set_size(entry, 0);
++		a->filesize = 0;
++	}
++	return (r);
++}
++
++static ssize_t
++write_data_block(struct archive_write_disk *a, const char *buff, size_t size)
++{
++	size_t start_size = size;
++	int64_t result;
++
++	if (size == 0)
++		return (ARCHIVE_OK);
++	if (a->filesize == 0 || a->handle < 0) {
++		archive_set_error(&a->archive, 0,
++		    "Attempt to write to an empty file");
++		return (ARCHIVE_WARN);
++	}
++	if (a->filesize >= 0) {
++		if (a->offset >= a->filesize)
++			return (start_size);
++		if (a->offset + (int64_t)size > a->filesize)
++			size = (size_t)(a->filesize - a->offset);
++	}
++	if (a->offset != a->handle_offset) {
++		result = dos64_seek(a->handle, a->offset, DOS64_SEEK_SET);
++		if (result < 0) {
++			__la_dos64_error(result);
++			archive_set_error(&a->archive, errno, "Seek failed");
++			return (ARCHIVE_FATAL);
++		}
++		a->handle_offset = a->offset;
++	}
++	while (size > 0) {
++		result = dos64_write(a->handle, buff, size);
++		if (result <= 0) {
++			__la_dos64_error(result < 0 ? result :
++			    -DOS64_E_DISK_FULL);
++			archive_set_error(&a->archive, errno, "Write failed");
++			return (ARCHIVE_WARN);
++		}
++		buff += result;
++		size -= (size_t)result;
++		a->offset += result;
++		a->handle_offset += result;
++		a->total_bytes_written += result;
++	}
++	return ((ssize_t)(start_size - size));
++}
++
++static ssize_t
++_archive_write_disk_data_block(struct archive *_a,
++    const void *buff, size_t size, int64_t offset)
++{
++	struct archive_write_disk *a = (struct archive_write_disk *)_a;
++	ssize_t r;
++
++	archive_check_magic(&a->archive, ARCHIVE_WRITE_DISK_MAGIC,
++	    ARCHIVE_STATE_DATA, "archive_write_data_block");
++
++	a->offset = offset;
++	r = write_data_block(a, buff, size);
++	if (r < ARCHIVE_OK)
++		return (r);
++	if ((size_t)r < size) {
++		archive_set_error(&a->archive, 0,
++		    "Write request too large");
++		return (ARCHIVE_WARN);
++	}
++#if ARCHIVE_VERSION_NUMBER < 3999000
++	return (ARCHIVE_OK);
++#else
++	return (size);
++#endif
++}
++
++static ssize_t
++_archive_write_disk_data(struct archive *_a, const void *buff, size_t size)
++{
++	struct archive_write_disk *a = (struct archive_write_disk *)_a;
++
++	archive_check_magic(&a->archive, ARCHIVE_WRITE_DISK_MAGIC,
++	    ARCHIVE_STATE_DATA, "archive_write_data");
++
++	return (write_data_block(a, buff, size));
++}
++
++static int
++_archive_write_disk_finish_entry(struct archive *_a)
++{
++	struct archive_write_disk *a = (struct archive_write_disk *)_a;
++	dos64_time created, modified, accessed;
++	struct archive_entry *entry = a->entry;
++	int64_t result;
++	int ret = ARCHIVE_OK;
++	unsigned attributes;
++
++	archive_check_magic(&a->archive, ARCHIVE_WRITE_DISK_MAGIC,
++	    ARCHIVE_STATE_HEADER | ARCHIVE_STATE_DATA,
++	    "archive_write_finish_entry");
++	if (a->archive.state & ARCHIVE_STATE_HEADER)
++		return (ARCHIVE_OK);
++	archive_clear_error(&a->archive);
++
++	if (a->handle < 0) {
++		a->archive.state = ARCHIVE_STATE_HEADER;
++		return (ARCHIVE_OK);
++	}
++
++	/* A file whose last blocks were holes ends where its size says. */
++	if (a->filesize > 0 && a->handle_offset < a->filesize &&
++	    dos64_seek(a->handle, 0, DOS64_SEEK_END) < a->filesize) {
++		static const char zero = 0;
++
++		if (dos64_seek(a->handle, a->filesize - 1,
++		    DOS64_SEEK_SET) < 0 ||
++		    dos64_write(a->handle, &zero, 1) != 1) {
++			archive_set_error(&a->archive, EIO,
++			    "Can't extend '%s'", a->name.s);
++			ret = ARCHIVE_WARN;
++		}
++	}
++	result = dos64_close(a->handle);
++	a->handle = -1;
++	if (result < 0)
++		ret = set_dos64_error(a, result, "Can't close", a->name.s);
++
++	if (a->temp.length > 0) {
++		/* ARCHIVE_EXTRACT_SAFE_WRITES: the new file replaces it. */
++		dos64_set_attributes(a->name.s, 0);
++		dos64_delete(a->name.s);
++		result = dos64_rename(a->temp.s, a->name.s);
++		if (result < 0) {
++			ret = set_dos64_error(a, result, "Can't rename to",
++			    a->name.s);
++			dos64_delete(a->temp.s);
++		}
++		archive_string_empty(&a->temp);
++	}
++
++	/* Times are set once the file is closed, as closing sets them. */
++	if ((a->flags & ARCHIVE_EXTRACT_TIME) &&
++	    (archive_entry_mtime_is_set(entry) ||
++	    archive_entry_atime_is_set(entry) ||
++	    archive_entry_birthtime_is_set(entry))) {
++		memset(&created, 0, sizeof(created));
++		memset(&accessed, 0, sizeof(accessed));
++		if (archive_entry_mtime_is_set(entry))
++			time_of(archive_entry_mtime(entry),
++			    archive_entry_mtime_nsec(entry), &modified);
++		else
++			time_of(a->start_time, 0, &modified);
++		if (archive_entry_atime_is_set(entry))
++			time_of(archive_entry_atime(entry),
++			    archive_entry_atime_nsec(entry), &accessed);
++		if (archive_entry_birthtime_is_set(entry))
++			time_of(archive_entry_birthtime(entry),
++			    archive_entry_birthtime_nsec(entry), &created);
++		result = dos64_set_times(a->name.s,
++		    created.year ? &created : NULL, &modified,
++		    accessed.year ? &accessed : NULL);
++		if (result < 0 && ret == ARCHIVE_OK) {
++			__la_dos64_error(result);
++			archive_set_error(&a->archive, errno,
++			    "Can't restore time");
++			ret = ARCHIVE_WARN;
++		}
++	}
++
++	attributes = attributes_of(a);
++	if (attributes != 0) {
++		result = dos64_set_attributes(a->name.s,
++		    attributes | DOS64_ATTR_ARCHIVE);
++		if (result < 0 && ret == ARCHIVE_OK) {
++			__la_dos64_error(result);
++			archive_set_error(&a->archive, errno,
++			    "Can't set attributes");
++			ret = ARCHIVE_WARN;
++		}
++	}
++
++	a->archive.state = ARCHIVE_STATE_HEADER;
++	return (ret);
++}
++
++static int
++_archive_write_disk_close(struct archive *_a)
++{
++	struct archive_write_disk *a = (struct archive_write_disk *)_a;
++	struct fixup_entry *fe, *next;
++	int ret;
++
++	archive_check_magic(&a->archive, ARCHIVE_WRITE_DISK_MAGIC,
++	    ARCHIVE_STATE_HEADER | ARCHIVE_STATE_DATA,
++	    "archive_write_disk_close");
++	ret = _archive_write_disk_finish_entry(&a->archive);
++
++	/* The last directory made first, so its parent's times follow. */
++	for (fe = a->fixup_list; fe != NULL; fe = next) {
++		next = fe->next;
++		if (fe->times_set)
++			dos64_set_times(fe->name,
++			    fe->created.year ? &fe->created : NULL,
++			    &fe->modified,
++			    fe->accessed.year ? &fe->accessed : NULL);
++		free(fe->name);
++		free(fe);
++	}
++	a->fixup_list = NULL;
++	a->archive.state = ARCHIVE_STATE_CLOSED;
++	return (ret);
++}
++
++static int
++_archive_write_disk_free(struct archive *_a)
++{
++	struct archive_write_disk *a;
++	int ret;
++
++	if (_a == NULL)
++		return (ARCHIVE_OK);
++	archive_check_magic(_a, ARCHIVE_WRITE_DISK_MAGIC,
++	    ARCHIVE_STATE_ANY | ARCHIVE_STATE_FATAL, "archive_write_disk_free");
++	a = (struct archive_write_disk *)_a;
++	ret = _archive_write_disk_close(&a->archive);
++	archive_write_disk_set_group_lookup(&a->archive, NULL, NULL, NULL);
++	archive_write_disk_set_user_lookup(&a->archive, NULL, NULL, NULL);
++	archive_entry_free(a->entry);
++	archive_string_free(&a->name);
++	archive_string_free(&a->temp);
++	archive_string_free(&a->archive.error_string);
++	a->archive.magic = 0;
++	__archive_clean(&a->archive);
++	free(a);
++	return (ret);
++}
++
++int
++archive_write_disk_set_acls(struct archive *a, int fd, const char *name,
++    struct archive_acl *abstract_acl, __LA_MODE_T mode)
++{
++	/* DOS has no access control lists. */
++	(void)a; (void)fd; (void)name; (void)abstract_acl; (void)mode;
++	return (ARCHIVE_OK);
++}
++
++#endif /* __DOS64__ */
+--- a/Utilities/cmlibarchive/CMakeLists.txt
++++ b/Utilities/cmlibarchive/CMakeLists.txt
+@@ -1710,6 +1710,10 @@
+ CHECK_STRUCT_HAS_MEMBER("struct tm" tm_sec
+     "sys/types.h;sys/time.h;time.h" HAVE_SYS_TIME_H)
+ 
++# DOS64 has no sys/types.h: its C library declares these types in stdio.h and signal.h.
++IF(DOS64)
++  SET(CMAKE_EXTRA_INCLUDE_FILES stdio.h signal.h)
++ENDIF()
+ CHECK_TYPE_SIZE(dev_t       DEV_T)
+ IF(NOT HAVE_DEV_T)
+   IF(MSVC)
+@@ -1746,7 +1750,7 @@
+ #
+ CHECK_TYPE_SIZE(off_t       OFF_T)
+ IF(NOT HAVE_OFF_T)
+-  SET(off_t "__int64")
++  SET(off_t "long long")
+ ENDIF(NOT HAVE_OFF_T)
+ #
+ CHECK_TYPE_SIZE(size_t      SIZE_T)
+@@ -1778,13 +1782,14 @@
+ #
+ CHECK_TYPE_SIZE(pid_t       PID_T)
+ IF(NOT HAVE_PID_T)
+-  IF(WIN32)
++  IF(WIN32 OR DOS64)
+     SET(pid_t "int")
+   ELSE(WIN32)
+     MESSAGE(FATAL_ERROR "pid_t doesn't exist on this platform?")
+   ENDIF(WIN32)
+ ENDIF(NOT HAVE_PID_T)
+ #
++SET(CMAKE_EXTRA_INCLUDE_FILES)
+ CHECK_TYPE_SIZE(wchar_t     SIZEOF_WCHAR_T)
+ IF(HAVE_SIZEOF_WCHAR_T)
+   SET(HAVE_WCHAR_T 1)
+--- a/Utilities/cmlibarchive/libarchive/CMakeLists.txt
++++ b/Utilities/cmlibarchive/libarchive/CMakeLists.txt
+@@ -221,6 +221,14 @@
+   tar.5
+ )
+ 
++IF(DOS64)
++  # DOS64's disk layers, on its own calls (D127).
++  LIST(APPEND libarchive_SOURCES archive_dos64.c archive_dos64.h archive_read_disk_dos64.c)
++  LIST(APPEND libarchive_SOURCES archive_write_disk_dos64.c)
++  LIST(REMOVE_ITEM libarchive_SOURCES archive_entry_copy_stat.c archive_entry_stat.c filter_fork_posix.c
++    archive_read_support_filter_program.c archive_write_add_filter_program.c)
++  LIST(APPEND libarchive_SOURCES archive_program_dos64.c)
++ENDIF(DOS64)
+ IF(WIN32 AND NOT CYGWIN)
+   LIST(APPEND libarchive_SOURCES archive_entry_copy_bhfi.c)
+   LIST(APPEND libarchive_SOURCES archive_read_disk_windows.c)
+--- a/Utilities/cmlibarchive/libarchive/archive.h
++++ b/Utilities/cmlibarchive/libarchive/archive.h
+@@ -36,7 +36,12 @@
+ /* Note: Compiler will complain if this does not match archive_entry.h! */
+ #define	ARCHIVE_VERSION_NUMBER 3008009
+ 
++#if defined(__DOS64__)
++/* DOS64 has no struct stat: the functions that take one are given NULL. */
++struct stat;
++#else
+ #include <sys/stat.h>
++#endif
+ #include <stddef.h>  /* for wchar_t */
+ #include <stdio.h> /* For FILE * */
+ #if ARCHIVE_VERSION_NUMBER < 4000000
+@@ -64,7 +69,10 @@
+ #define __LA_INT64_T la_int64_t
+ # endif
+ #define __LA_INT64_T_DEFINED
+-# if defined(_WIN32) && !defined(__CYGWIN__) && !defined(__WATCOMC__)
++# if defined(__DOS64__) /* DOS64 has no POSIX headers. */
++typedef long long la_int64_t;
++typedef unsigned long long la_uint64_t;
++# elif defined(_WIN32) && !defined(__CYGWIN__) && !defined(__WATCOMC__)
+ typedef __int64 la_int64_t;
+ typedef unsigned __int64 la_uint64_t;
+ # else
+@@ -86,7 +94,9 @@
+ #define __LA_SSIZE_T la_ssize_t
+ # endif
+ #define __LA_SSIZE_T_DEFINED
+-# if defined(_WIN32) && !defined(__CYGWIN__) && !defined(__WATCOMC__)
++# if defined(__DOS64__)
++typedef long long la_ssize_t;
++# elif defined(_WIN32) && !defined(__CYGWIN__) && !defined(__WATCOMC__)
+ #  if defined(_SSIZE_T_DEFINED) || defined(_SSIZE_T_)
+ typedef ssize_t la_ssize_t;
+ #  elif defined(_WIN64)
+@@ -108,7 +118,7 @@
+ #define __LA_TIME_T la_int64_t
+ #endif
+ 
+-#if ARCHIVE_VERSION_NUMBER < 4000000
++#if ARCHIVE_VERSION_NUMBER < 4000000 && !defined(__DOS64__)
+ /* Use the platform types for dev_t */
+ #define __LA_DEV_T dev_t
+ #else
+--- a/Utilities/cmlibarchive/libarchive/archive_entry.h
++++ b/Utilities/cmlibarchive/libarchive/archive_entry.h
+@@ -38,7 +38,12 @@
+  * use predefined compiler and/or platform macros.
+  */
+ 
++#if defined(__DOS64__)
++/* DOS64 has no struct stat. */
++struct stat;
++#else
+ #include <sys/types.h>
++#endif
+ #include <stddef.h>  /* for wchar_t */
+ #include <stdint.h>  /* for C99 int64_t, etc. */
+ #if ARCHIVE_VERSION_NUMBER < 4000000
+@@ -56,7 +61,10 @@
+ #define __LA_INT64_T la_int64_t
+ # endif
+ #define __LA_INT64_T_DEFINED
+-# if defined(_WIN32) && !defined(__CYGWIN__) && !defined(__WATCOMC__)
++# if defined(__DOS64__) /* DOS64 has no POSIX headers. */
++typedef long long la_int64_t;
++typedef unsigned long long la_uint64_t;
++# elif defined(_WIN32) && !defined(__CYGWIN__) && !defined(__WATCOMC__)
+ typedef __int64 la_int64_t;
+ typedef unsigned __int64 la_uint64_t;
+ # else
+@@ -78,7 +86,9 @@
+ #define __LA_SSIZE_T la_ssize_t
+ # endif
+ #define __LA_SSIZE_T_DEFINED
+-# if defined(_WIN32) && !defined(__CYGWIN__) && !defined(__WATCOMC__)
++# if defined(__DOS64__)
++typedef long long la_ssize_t;
++# elif defined(_WIN32) && !defined(__CYGWIN__) && !defined(__WATCOMC__)
+ #  if defined(_SSIZE_T_DEFINED) || defined(_SSIZE_T_)
+ typedef ssize_t la_ssize_t;
+ #  elif defined(_WIN64)
+@@ -96,6 +106,8 @@
+ #if ARCHIVE_VERSION_NUMBER >= 3999000
+ /* Switch to plain 'int' for libarchive 4.0.  It's less broken than 'mode_t' */
+ # define	__LA_MODE_T	int
++#elif defined(__DOS64__)
++# define	__LA_MODE_T	int
+ #elif defined(_WIN32) && !defined(__CYGWIN__) && !defined(__BORLANDC__) && !defined(__WATCOMC__)
+ # define	__LA_MODE_T	unsigned short
+ #else
+@@ -110,7 +122,7 @@
+ #define __LA_TIME_T la_int64_t
+ #endif
+ 
+-#if ARCHIVE_VERSION_NUMBER < 4000000
++#if ARCHIVE_VERSION_NUMBER < 4000000 && !defined(__DOS64__)
+ /* Use the platform types for dev_t */
+ #define __LA_DEV_T dev_t
+ #else
+@@ -420,8 +432,10 @@
+  * that archive_entry_stat is magically defined to
+  * archive_entry_stat32 or archive_entry_stat64 as appropriate.
+  */
++#if !defined(__DOS64__) /* DOS64 has no struct stat. */
+ __LA_DECL const struct stat	*archive_entry_stat(struct archive_entry *);
+ __LA_DECL void	archive_entry_copy_stat(struct archive_entry *, const struct stat *);
++#endif
+ 
+ /*
+  * Storage for Mac OS-specific AppleDouble metadata information.
+--- a/Utilities/cmlibarchive/libarchive/archive_platform.h
++++ b/Utilities/cmlibarchive/libarchive/archive_platform.h
+@@ -79,6 +79,10 @@
+  * This only matters when libarchive is built with /Gr, /Gz or /Gv
+  * (which change the default calling convention.) */
+ #define __LA_LIBC_CC __cdecl
++#elif defined(__DOS64__)
++/* DOS64 (D127): the POSIX calls libarchive makes, on DOS64's API. */
++#include "archive_dos64.h"
++#define __LA_LIBC_CC
+ #else
+ #define la_stat(path,stref)		stat(path,stref)
+ #define __LA_LIBC_CC
+--- a/Utilities/cmlibarchive/libarchive/archive_match.c
++++ b/Utilities/cmlibarchive/libarchive/archive_match.c
+@@ -1235,7 +1235,13 @@
+ 	ae = archive_entry_new();
+ 	if (ae == NULL)
+ 		return (error_nomem(a));
++#if defined(__DOS64__)
++	/* DOS64's struct stat is libarchive's own (archive_dos64.h). */
++	archive_entry_set_ctime(ae, st->st_ctime, 0);
++	archive_entry_set_mtime(ae, st->st_mtime, 0);
++#else
+ 	archive_entry_copy_stat(ae, st);
++#endif
+ 	ctime_sec = archive_entry_ctime(ae);
+ 	ctime_ns = archive_entry_ctime_nsec(ae);
+ 	mtime_sec = archive_entry_mtime(ae);
+--- a/Utilities/cmlibarchive/libarchive/archive_random.c
++++ b/Utilities/cmlibarchive/libarchive/archive_random.c
+@@ -29,7 +29,8 @@
+ #include <stdlib.h>
+ #endif
+ 
+-#if !defined(HAVE_ARC4RANDOM_BUF) && (!defined(_WIN32) || defined(__CYGWIN__))
++#if !defined(HAVE_ARC4RANDOM_BUF) && (!defined(_WIN32) || defined(__CYGWIN__)) \
++    && !defined(__DOS64__)
+ 
+ #ifdef HAVE_FCNTL
+ #include <fcntl.h>
+@@ -91,6 +92,16 @@
+ 		return ARCHIVE_FAILED;
+ 
+ 	return ARCHIVE_OK;
++#elif defined(__DOS64__)
++	/* DOS64: RANDOM$ gives random bytes, as /dev/urandom does (D127). */
++	int64_t handle = dos64_open("RANDOM$", DOS64_OPEN_READ, 0);
++	int64_t got;
++
++	if (handle < 0)
++		return ARCHIVE_FAILED;
++	got = dos64_read(handle, buf, nbytes);
++	dos64_close(handle);
++	return got == (int64_t)nbytes ? ARCHIVE_OK : ARCHIVE_FAILED;
+ #elif !defined(HAVE_ARC4RANDOM_BUF) && (!defined(_WIN32) || defined(__CYGWIN__))
+ 	la_arc4random_buf(buf, nbytes);
+ 	return ARCHIVE_OK;
+@@ -100,7 +111,8 @@
+ #endif
+ }
+ 
+-#if !defined(HAVE_ARC4RANDOM_BUF) && (!defined(_WIN32) || defined(__CYGWIN__))
++#if !defined(HAVE_ARC4RANDOM_BUF) && (!defined(_WIN32) || defined(__CYGWIN__)) \
++    && !defined(__DOS64__)
+ 
+ /*	$OpenBSD: arc4random.c,v 1.24 2013/06/11 16:59:50 deraadt Exp $	*/
+ /*
+--- a/Utilities/cmlibarchive/libarchive/archive_read_disk_entry_from_file.c
++++ b/Utilities/cmlibarchive/libarchive/archive_read_disk_entry_from_file.c
+@@ -28,7 +28,7 @@
+ #include "archive_platform.h"
+ 
+ /* This is the tree-walking code for POSIX systems. */
+-#if !defined(_WIN32) || defined(__CYGWIN__)
++#if (!defined(_WIN32) || defined(__CYGWIN__)) && !defined(__DOS64__) /* DOS64 has its own. */
+ 
+ #ifdef HAVE_SYS_TYPES_H
+ #include <sys/types.h>
+--- a/Utilities/cmlibarchive/libarchive/archive_read_disk_posix.c
++++ b/Utilities/cmlibarchive/libarchive/archive_read_disk_posix.c
+@@ -26,7 +26,7 @@
+  */
+ 
+ /* This is the tree-walking code for POSIX systems. */
+-#if !defined(_WIN32) || defined(__CYGWIN__)
++#if (!defined(_WIN32) || defined(__CYGWIN__)) && !defined(__DOS64__) /* DOS64 has its own. */
+ 
+ #include "archive_platform.h"
+ 
+--- a/Utilities/cmlibarchive/libarchive/archive_read_disk_set_standard_lookup.c
++++ b/Utilities/cmlibarchive/libarchive/archive_read_disk_set_standard_lookup.c
+@@ -54,6 +54,14 @@
+ 	archive_set_error(a, -1, "Standard lookups not available on Windows");
+ 	return (ARCHIVE_FATAL);
+ }
++#elif defined(__DOS64__)
++int
++archive_read_disk_set_standard_lookup(struct archive *a)
++{
++	/* DOS64 has no users or groups, so no names to look up (D127). */
++	(void)a; /* UNUSED */
++	return (ARCHIVE_OK);
++}
+ #else /* ! (_WIN32 && !__CYGWIN__) */
+ #define	name_cache_size 127
+ 
+--- a/Utilities/cmlibarchive/libarchive/archive_read_open_file.c
++++ b/Utilities/cmlibarchive/libarchive/archive_read_open_file.c
+@@ -90,7 +90,13 @@
+ 	 * streams that don't support fileno()).  As a result, fileno()
+ 	 * should be used cautiously.)
+ 	 */
++#if defined(__DOS64__)
++	/* DOS64's C library does not give a FILE's handle: no fstat(). */
++	(void)st; /* UNUSED */
++	if (0) {
++#else
+ 	if (la_seek_fstat(fileno(mine->f), &st) == 0 && S_ISREG(st.st_mode)) {
++#endif
+ 		archive_read_extract_set_skip_file(a, st.st_dev, st.st_ino);
+ 		/* Enable the seek optimization only for regular files. */
+ 		mine->can_skip = 1;
+--- a/Utilities/cmlibarchive/libarchive/archive_string.c
++++ b/Utilities/cmlibarchive/libarchive/archive_string.c
+@@ -450,7 +450,7 @@
+ 	return locale_charset();
+ #elif HAVE_NL_LANGINFO
+ 	return nl_langinfo(CODESET);
+-#elif defined(__BIONIC__)
++#elif defined(__BIONIC__) || defined(__DOS64__) /* DOS64 names are UTF-8. */
+ 	return "UTF-8";
+ #else
+ 	return "";
+--- a/Utilities/cmlibarchive/libarchive/archive_util.c
++++ b/Utilities/cmlibarchive/libarchive/archive_util.c
+@@ -458,8 +458,18 @@
+ {
+ 	const char *tmp = NULL;
+ 
++#if defined(__DOS64__)
++	/* DOS64: DOS's TEMP (C:\DOS\TEMP, when it is set) and TMP, or else
++	 * the current directory, as DOS programs do. */
++	tmp = getenv("TEMP");
++	if (tmp == NULL)
++		tmp = getenv("TMP");
++	if (tmp == NULL)
++		tmp = ".";
++#else
+ 	if (__archive_issetugid() == 0)
+ 		tmp = getenv("TMPDIR");
++#endif
+ 	if (tmp == NULL)
+ #ifdef _PATH_TMP
+ 		tmp = _PATH_TMP;
+@@ -467,6 +477,11 @@
+                 tmp = "/tmp";
+ #endif
+ 	archive_strcpy(temppath, tmp);
++#if defined(__DOS64__)
++	if (temppath->length > 0 && (temppath->s[temppath->length-1] == '\\' ||
++	    temppath->s[temppath->length-1] == ':'))
++		return (ARCHIVE_OK);
++#endif
+ 	if (temppath->length == 0 || temppath->s[temppath->length-1] != '/')
+ 		archive_strappend_char(temppath, '/');
+ 	return (ARCHIVE_OK);
+@@ -628,7 +643,7 @@
+ void
+ __archive_ensure_cloexec_flag(int fd)
+ {
+-#if defined(_WIN32) && !defined(__CYGWIN__)
++#if (defined(_WIN32) && !defined(__CYGWIN__)) || defined(__DOS64__)
+ 	(void)fd; /* UNUSED */
+ #else
+ 	int flags;
+--- a/Utilities/cmlibarchive/libarchive/archive_write_disk_posix.c
++++ b/Utilities/cmlibarchive/libarchive/archive_write_disk_posix.c
+@@ -27,7 +27,7 @@
+ 
+ #include "archive_platform.h"
+ 
+-#if !defined(_WIN32) || defined(__CYGWIN__)
++#if (!defined(_WIN32) || defined(__CYGWIN__)) && !defined(__DOS64__) /* DOS64 has its own. */
+ 
+ #ifdef HAVE_SYS_TYPES_H
+ #include <sys/types.h>
+--- a/Utilities/cmlibarchive/libarchive/archive_write_disk_set_standard_lookup.c
++++ b/Utilities/cmlibarchive/libarchive/archive_write_disk_set_standard_lookup.c
+@@ -156,7 +156,7 @@
+ 			gid = result->gr_gid;
+ 	}
+ #  endif /* HAVE_GETGRNAM_R */
+-#elif defined(_WIN32) && !defined(__CYGWIN__)
++#elif (defined(_WIN32) && !defined(__CYGWIN__)) || defined(__DOS64__)
+ 	/* TODO: do a gname->gid lookup for Windows. */
+ #else
+ 	#error No way to perform gid lookups on this platform
+@@ -226,7 +226,7 @@
+ 			uid = result->pw_uid;
+ 	}
+ #endif	/* HAVE_GETPWNAM_R */
+-#elif defined(_WIN32) && !defined(__CYGWIN__)
++#elif (defined(_WIN32) && !defined(__CYGWIN__)) || defined(__DOS64__)
+ 	/* TODO: do a uname->uid lookup for Windows. */
+ #else
+ 	#error No way to look up uids on this platform
+--- a/Utilities/cmlibarchive/libarchive/archive_write_set_format_iso9660.c
++++ b/Utilities/cmlibarchive/libarchive/archive_write_set_format_iso9660.c
+@@ -62,7 +62,7 @@
+ #include "archive_rb.h"
+ #include "archive_write_private.h"
+ 
+-#if defined(_WIN32) && !defined(__CYGWIN__)
++#if (defined(_WIN32) && !defined(__CYGWIN__)) || defined(__DOS64__)
+ #define getuid()			0
+ #define getgid()			0
+ #endif
+@@ -2511,6 +2511,8 @@
+ 
+ #if defined(HAVE__GET_TIMEZONE)
+ 	_get_timezone(&offset);
++#elif defined(__DOS64__)
++	offset = 0; /* DOS64 keeps local time, without a time zone. */
+ #elif defined(__CYGWIN__) || defined(__MINGW32__) || defined(__BORLANDC__)
+ 	offset = _timezone;
+ #else
