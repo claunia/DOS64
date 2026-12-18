@@ -12,9 +12,12 @@
  *
  * dos64_tls_connect() runs TLS's handshake on a connected stream socket, checking the server's certificate against
  * the root certificates of a PEM file (DOS64's own, \DOS64\CERTS\CACERT.PEM on the boot drive, unless %SSL_CERT_FILE%
- * names another) and the host name it is given, which it also sends (SNI). Data then goes through dos64_tls_send()
- * and dos64_tls_receive(). The socket stays the program's: dos64_tls_close() ends TLS on it, and the program closes it.
- * Link libdos64tls with libmbedtls, libmbedx509 and libmbedcrypto.
+ * names another, plus every other .PEM file there: the root certificates the user imported, such as a company's own
+ * CA's) and the host name it is given, which it also sends (SNI). A certificate that fails the check is still taken
+ * when the user accepted it for that host and port: dos64_tls_refused() describes a refused one, and
+ * dos64_tls_accept() accepts it, for the program's run or always, in \DOS64\CERTS\ACCEPTED.TXT. Data then goes
+ * through dos64_tls_send() and dos64_tls_receive(). The socket stays the program's: dos64_tls_close() ends TLS on it,
+ * and the program closes it. Link libdos64tls with libmbedtls, libmbedx509 and libmbedcrypto.
  */
 
 #ifndef DOS64_TLS_H
@@ -35,17 +38,20 @@ extern "C"
 
     /**
      * Runs TLS's handshake on connected stream socket @p socket with server @p host (its name, for SNI and for the
-     * certificate's check). @p ca_file names the root certificates' PEM file, NULL for DOS64's. Returns the session,
-     * or NULL with a negative mbedTLS error in @p error, which dos64_tls_error() describes.
+     * certificate's check), on port @p port (which the user's acceptances are for). @p ca_file names the root
+     * certificates' PEM file, NULL for DOS64's and the imported ones. Returns the session, or NULL with a negative
+     * mbedTLS error in @p error, which dos64_tls_error() describes: MBEDTLS_ERR_X509_CERT_VERIFY_FAILED when the
+     * certificate was refused, which dos64_tls_refused() then describes.
      */
-    dos64_tls *dos64_tls_connect(int64_t socket, const char *host, const char *ca_file, unsigned flags, int *error);
+    dos64_tls *dos64_tls_connect(int64_t socket, const char *host, uint16_t port, const char *ca_file, unsigned flags,
+                                 int *error);
 
     /**
      * Like dos64_tls_connect(), resuming the session of @p earlier, as FTPS servers want for data connections. Without
      * an earlier session to resume, a full handshake.
      */
-    dos64_tls *dos64_tls_connect_resuming(int64_t socket, const char *host, const char *ca_file, unsigned flags,
-                                          const dos64_tls *earlier, int *error);
+    dos64_tls *dos64_tls_connect_resuming(int64_t socket, const char *host, uint16_t port, const char *ca_file,
+                                          unsigned flags, const dos64_tls *earlier, int *error);
 
     /** Sends all of @p length bytes: @p length, or a negative mbedTLS error. */
     int64_t dos64_tls_send(dos64_tls *tls, const void *data, size_t length);
@@ -62,6 +68,37 @@ extern "C"
 
     /** Describes @p error, a negative mbedTLS error, in @p text: why the certificate was refused, when it was. */
     void dos64_tls_error(int error, char *text, size_t size);
+
+    /** A certificate the check refused, as dos64_tls_refused() describes it, for the user to accept it or not. */
+    typedef struct
+    {
+        char     host[256];  ///< The server it was refused for, and its port.
+        uint16_t port;
+        char     subject[256];    ///< Whom it names, such as "CN=nas.example, O=Example".
+        char     issuer[256];     ///< Who signed it: its subject itself when it is self-signed.
+        char     valid_from[20];  ///< "YYYY-MM-DD hh:mm:ss", UTC.
+        char     valid_to[20];
+        uint8_t  fingerprint[32];  ///< Its SHA-256, which an acceptance names.
+        char     why[256];         ///< Why it was refused, such as "the certificate is not correctly signed".
+        int      changed;          ///< Another certificate was accepted for this host and port: it may be an attack.
+    } dos64_tls_certificate;
+
+    /// dos64_tls_accept()'s lengths.
+#define DOS64_TLS_ACCEPT_ONCE   0  ///< For this program's run.
+#define DOS64_TLS_ACCEPT_ALWAYS 1  ///< Saved in \DOS64\CERTS\ACCEPTED.TXT, for every program.
+
+    /** Describes the certificate the last dos64_tls_connect() refused: 1, or 0 when it refused none. */
+    int dos64_tls_refused(dos64_tls_certificate *certificate);
+
+    /**
+     * Accepts @p certificate, as dos64_tls_refused() described it, for its host and port, in place of any other
+     * accepted for them, DOS64_TLS_ACCEPT_ONCE or _ALWAYS: 0, or a negative DOS64 error when it cannot be saved. The
+     * program then connects again.
+     */
+    int64_t dos64_tls_accept(const dos64_tls_certificate *certificate, int how);
+
+    /** Writes @p fingerprint as browsers show it, "AB:CD:...": 96 bytes with the terminating zero. */
+    void dos64_tls_fingerprint(const uint8_t fingerprint[32], char *text, size_t size);
 
     /** The default root certificates' file: %SSL_CERT_FILE%, else \DOS64\CERTS\CACERT.PEM on the boot drive. */
     const char *dos64_tls_ca_file(void);

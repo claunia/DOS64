@@ -11,7 +11,7 @@
 cmake_minimum_required(VERSION 3.25)
 project(libdos64tls LANGUAGES C)
 
-add_library(dos64tls STATIC tls.c)
+add_library(dos64tls STATIC tls.c store.c)
 target_include_directories(dos64tls PRIVATE include)
 target_compile_options(dos64tls PRIVATE -Wall -Wextra)
 set_target_properties(dos64tls PROPERTIES C_STANDARD 17)

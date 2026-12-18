@@ -71,7 +71,15 @@ buffer fills.
     refused anonymously (error 65) and works after `NET LOGON name Dos64Test!`. Samba chooses SMB 3.1.1, and COM1 says
     `dialect 0311` and `encrypted (AES-128-GCM)`; with `server smb3 encryption algorithms = AES-128-CCM` added to its
     `smb.conf`, `encrypted (AES-128-CCM)`; with `SMB_MAX_PROTOCOL=SMB3_02`, `dialect 0302`.
-15. `vm-power quit`, and stop Samba with `pkill -x smbd`.
+15. TLS: `tests/lemu/m15-network/start-tls-server.sh` (its certificate is for `dos64test.local`, signed by a test CA
+    of its own), and `C:\TESTS\TLSTEST 10.0.2.2:4443 /HOST:dos64test.local`: the certificate is refused, shown
+    (subject, issuer, validity, SHA-256 fingerprint as `openssl x509 -fingerprint -sha256` gives it) and the user
+    asked; `N` fails, `O` connects and the next run asks again, `A` connects and writes
+    `C:\DOS64\CERTS\ACCEPTED.TXT`, after which `/ACCEPT:NO` connects without asking. Restarted with another
+    `TLS_DIR` (a new certificate), the server is refused as "not the one accepted". With `ACCEPTED.TXT` deleted and
+    the server's `testca.pem` copied into `C:\DOS64\CERTS`, it connects as trusted, `www.google.com` still does, and
+    `/HOST:wrong.local` is refused for its name.
+16. `vm-power quit`, and stop Samba with `pkill -x smbd` and the TLS server with `pkill -f s_server`.
 
 ## Expected result
 

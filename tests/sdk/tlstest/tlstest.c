@@ -21,12 +21,14 @@
  * @brief TLSTEST.EXE: checks the SDK's mbedTLS and <dos64/tls.h> on DOS64.
  *
  *     TLSTEST SELF                                      mbedTLS's self-tests, the entropy source's among them
- *     TLSTEST host[:port] [/HOST:name] [/CA:file] [/NOVERIFY]
+ *     TLSTEST host[:port] [/HOST:name] [/CA:file] [/NOVERIFY] [/ACCEPT:ONCE|ALWAYS|NO]
  *                                                       a TLS connection (port 443 by default) and an HTTP request
  *
- * The connection checks the server's certificate against the root certificates of /CA:'s file, else DOS64's, for
- * /HOST:'s name, else the host's; /NOVERIFY checks nothing. It shows the version and cipher agreed and the first line
- * of the server's answer. Each ends with "TLSTEST: passed" or "TLSTEST: FAILED", and exit code 0 or 1.
+ * The connection checks the server's certificate against the root certificates of /CA:'s file, else DOS64's and the
+ * imported ones, for /HOST:'s name, else the host's; /NOVERIFY checks nothing. A refused certificate is shown, and
+ * the user asked whether to accept it once, always or not, unless /ACCEPT: answers; when accepted, it connects again.
+ * It shows the version and cipher agreed and the first line of the server's answer. Each ends with "TLSTEST: passed" or
+ * "TLSTEST: FAILED", and exit code 0 or 1.
  */
 
 #include <ctype.h>
@@ -102,7 +104,34 @@ static int fail(const char *what, int error)
     return 1;
 }
 
-static int connect_to(const char *target, const char *name, const char *ca, unsigned flags)
+/** Shows refused certificate @p certificate and asks whether to accept it: a DOS64_TLS_ACCEPT_*, or -1 for no. */
+static int ask(const dos64_tls_certificate *certificate, const char *answer)
+{
+    char fingerprint[96], line[16];
+
+    dos64_tls_fingerprint(certificate->fingerprint, fingerprint, sizeof(fingerprint));
+    printf("The certificate of %s port %u was refused: %s\n", certificate->host, certificate->port, certificate->why);
+
+    if(certificate->changed) printf("It is NOT the certificate accepted for this server before.\n");
+
+    printf("  Subject:     %s\n  Issuer:      %s\n  Valid:       %s to %s UTC\n  Fingerprint: %s\n",
+           certificate->subject, certificate->issuer, certificate->valid_from, certificate->valid_to, fingerprint);
+
+    if(!answer)
+    {
+        printf("Accept it once, always, or not (O/A/N)? ");
+        fflush(stdout);
+        answer = fgets(line, sizeof(line), stdin) ? line : "N";
+    }
+    else
+        printf("Accepted: %s\n", answer);
+
+    return toupper((unsigned char)*answer) == 'O'   ? DOS64_TLS_ACCEPT_ONCE
+           : toupper((unsigned char)*answer) == 'A' ? DOS64_TLS_ACCEPT_ALWAYS
+                                                    : -1;
+}
+
+static int connect_to(const char *target, const char *name, const char *ca, unsigned flags, const char *accept)
 {
     char     host[256];
     unsigned port  = 443;
@@ -124,22 +153,40 @@ static int connect_to(const char *target, const char *name, const char *ca, unsi
         return 1;
     }
 
-    int64_t s = dos64_socket(DOS64_SOCKET_STREAM);
+    int64_t    s;
+    dos64_tls *tls = NULL;
 
-    if(s < 0 || dos64_set_socket_option(s, DOS64_SOCKET_TIMEOUT, 10000) < 0 ||
-       dos64_connect(s, address, (uint16_t)port) < 0)
+    // A second try follows a refused certificate the user accepted.
+    for(int tries = 0; !tls; tries++)
     {
-        printf("TLSTEST: cannot connect to %s port %u\n", host, port);
-        return 1;
-    }
+        s = dos64_socket(DOS64_SOCKET_STREAM);
 
-    int        error;
-    dos64_tls *tls = dos64_tls_connect(s, name ? name : host, ca, flags, &error);
+        if(s < 0 || dos64_set_socket_option(s, DOS64_SOCKET_TIMEOUT, 10000) < 0 ||
+           dos64_connect(s, address, (uint16_t)port) < 0)
+        {
+            printf("TLSTEST: cannot connect to %s port %u\n", host, port);
+            return 1;
+        }
 
-    if(!tls)
-    {
+        int error;
+
+        if((tls = dos64_tls_connect(s, name ? name : host, (uint16_t)port, ca, flags, &error))) break;
+
         dos64_close_socket(s);
-        return fail("the handshake failed", error);
+
+        dos64_tls_certificate certificate;
+        int                   how;
+
+        if(tries || !dos64_tls_refused(&certificate) || (how = ask(&certificate, accept)) < 0)
+            return fail("the handshake failed", error);
+
+        int64_t r = dos64_tls_accept(&certificate, how);
+
+        if(r < 0)
+        {
+            printf("TLSTEST: the acceptance cannot be saved (error %lld)\n", (long long)-r);
+            return 1;
+        }
     }
 
     printf("%s, %s\n", dos64_tls_version(tls), dos64_tls_cipher(tls));
@@ -147,7 +194,7 @@ static int connect_to(const char *target, const char *name, const char *ca, unsi
     char request[512];
     int  length = snprintf(request, sizeof(request), "GET / HTTP/1.0\r\nHost: %s\r\nConnection: close\r\n\r\n",
                            name ? name : host);
-    char answer[512];
+    char reply[512];
 
     int64_t r = dos64_tls_send(tls, request, (size_t)length);
 
@@ -158,21 +205,21 @@ static int connect_to(const char *target, const char *name, const char *ca, unsi
         return fail("cannot send", (int)r);
     }
 
-    r = dos64_tls_receive(tls, answer, sizeof(answer) - 1);
+    r = dos64_tls_receive(tls, reply, sizeof(reply) - 1);
     dos64_tls_close(tls);
     dos64_close_socket(s);
 
     if(r <= 0) return r < 0 ? fail("cannot receive", (int)r) : (printf("TLSTEST: no answer\n"), 1);
 
-    answer[r]                       = '\0';
-    answer[strcspn(answer, "\r\n")] = '\0';
-    printf("%s\n", answer);
-    return strncmp(answer, "HTTP/", 5) != 0;
+    reply[r]                      = '\0';
+    reply[strcspn(reply, "\r\n")] = '\0';
+    printf("%s\n", reply);
+    return strncmp(reply, "HTTP/", 5) != 0;
 }
 
 int main(int argc, char **argv)
 {
-    const char *target = NULL, *name = NULL, *ca = NULL;
+    const char *target = NULL, *name = NULL, *ca = NULL, *answer = NULL;
     unsigned    flags = 0;
 
     for(int i = 1; i < argc; i++)
@@ -180,6 +227,8 @@ int main(int argc, char **argv)
             name = argv[i] + 6;
         else if(is(argv[i], "/CA:", 0))
             ca = argv[i] + 4;
+        else if(is(argv[i], "/ACCEPT:", 0))
+            answer = argv[i] + 8;
         else if(is(argv[i], "/NOVERIFY", 1))
             flags |= DOS64_TLS_NO_VERIFY;
         else
@@ -187,11 +236,11 @@ int main(int argc, char **argv)
 
     if(!target)
     {
-        printf("TLSTEST SELF\nTLSTEST host[:port] [/HOST:name] [/CA:file] [/NOVERIFY]\n");
+        printf("TLSTEST SELF\nTLSTEST host[:port] [/HOST:name] [/CA:file] [/NOVERIFY] [/ACCEPT:ONCE|ALWAYS|NO]\n");
         return 1;
     }
 
-    int failed = is(target, "SELF", 1) ? self_tests() : connect_to(target, name, ca, flags);
+    int failed = is(target, "SELF", 1) ? self_tests() : connect_to(target, name, ca, flags, answer);
 
     printf("TLSTEST: %s\n", failed ? "FAILED" : "passed");
     return failed;

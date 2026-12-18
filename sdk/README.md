@@ -53,7 +53,9 @@ HELLO.EXE` builds a program, and `bin/clang++` a C++ one.
 - **TLS and cryptography:** mbedTLS 3.6, its default configuration without what needs POSIX (its sockets, timers and
   file reading), its entropy from the processor's RDSEED or RDRAND (D146). `<dos64/tls.h>` runs a TLS client over a
   DOS64 socket, checking the server's certificate against `\DOS64\CERTS\CACERT.PEM` on the boot drive, or
-  `%SSL_CERT_FILE%`: link `dos64tls mbedtls mbedx509 mbedcrypto`. A processor with neither RDSEED nor RDRAND gives no
+  `%SSL_CERT_FILE%`, and the CAs imported as other `.PEM` files there: link `dos64tls mbedtls mbedx509 mbedcrypto`.
+  A certificate that fails the check can be shown to the user and accepted, for the run or always
+  (`dos64_tls_refused()`, `dos64_tls_accept()`, D152). A processor with neither RDSEED nor RDRAND gives no
   entropy, and TLS cannot start on it.
 - **`long`** is 32 bits wide, as on Windows; `wchar_t` is 32 bits wide, as on Unix.
 
