@@ -29,7 +29,8 @@
  * virtio-mmio devices, such as those of QEMU's microvm, are the ACPI namespace's LNRO0005 devices, whose registers are
  * their _CRS's memory. Version 2 is virtio 1.x, with its 12-byte header; version 1, the legacy one microvm gives by
  * default, has 32 feature bits, no FEATURES_OK, each queue in one block whose used ring starts on a page, given by
- * its page number, and a 10-byte header. They are polled each millisecond.
+ * its page number, and a 10-byte header. Their interrupt is the GSI their _CRS gives, with its trigger and polarity;
+ * a device whose GSI cannot be routed is polled each millisecond, which the log and the announcement say.
  */
 
 #define DRV_NAME        "virtio_net"
@@ -166,6 +167,7 @@ struct virtnet
     bool               legacy;  ///< Version 1 virtio-mmio.
     unsigned           header;  ///< The virtio-net header's size.
     int                poll_timer;
+    u8                 gsi_flags;  ///< A virtio-mmio device's interrupt's DOS64_ACPI_EDGE and DOS64_ACPI_ACTIVE_LOW.
     struct net_device *netdev;
     struct napi_struct napi;
     void __iomem      *common;
@@ -708,8 +710,18 @@ static int virtnet_start(struct virtnet *vi)
 
     netdev->dos64_card = vi->mmio ? "virtio-mmio network device" : "virtio network card";
 
-    // virtio-mmio is polled: its interrupt is not routed yet.
-    if(vi->mmio && (vi->poll_timer = dos64k_timer_add(1, poll_mmio, vi)) < 0)
+    // virtio-mmio's interrupt is its GSI; polling is what is left when it cannot be routed.
+    vi->poll_timer = -1;
+
+    if(vi->mmio && vi->platform.gsi >= 0 &&
+       dos64k_gsi_interrupt((uint32_t)vi->platform.gsi, !(vi->gsi_flags & DOS64_ACPI_EDGE),
+                            vi->gsi_flags & DOS64_ACPI_ACTIVE_LOW, poll_mmio, vi) < 0)
+    {
+        dev_warn(vi->dev, "GSI %lld cannot be routed: the device is polled", (long long)vi->platform.gsi);
+        vi->platform.gsi = -1;
+    }
+
+    if(vi->mmio && vi->platform.gsi < 0 && (vi->poll_timer = dos64k_timer_add(1, poll_mmio, vi)) < 0)
     {
         r = -EBUSY;
         goto failed_reset;
@@ -717,7 +729,9 @@ static int virtnet_start(struct virtnet *vi)
 
     if((r = register_netdev(netdev)) < 0)
     {
-        if(vi->mmio) dos64k_timer_remove(vi->poll_timer);
+        if(vi->poll_timer >= 0) dos64k_timer_remove(vi->poll_timer);
+
+        if(vi->mmio && vi->platform.gsi >= 0) dos64k_gsi_interrupt_free((uint32_t)vi->platform.gsi);
 
         goto failed_reset;
     }
@@ -828,6 +842,8 @@ static bool probe_mmio(const dos64_acpi_device *acpi)
     vi->platform.acpi      = path;
     vi->platform.mmio      = acpi->memory[0];
     vi->platform.mmio_size = MMIO_SIZE;
+    vi->platform.gsi       = acpi->interrupt_count ? (s64)acpi->interrupts[0] : -1;
+    vi->gsi_flags          = acpi->interrupt_flags[0];
     SET_NETDEV_DEV(netdev, &vi->platform);
 
     dos64k_log(DRV_NAME ": %s: virtio-mmio version %u network device at %llx", path, version,

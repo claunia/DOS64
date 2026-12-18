@@ -740,8 +740,15 @@ static void announce(struct net_device *device)
     else if(parent && parent->xen)
         APPEND("    Xen %s, event channel", parent->xen);
     else if(parent && parent->acpi)
-        APPEND("    ACPI %s, memory %llXh-%llXh, polled", parent->acpi, (unsigned long long)parent->mmio,
+    {
+        APPEND("    ACPI %s, memory %llXh-%llXh", parent->acpi, (unsigned long long)parent->mmio,
                (unsigned long long)(parent->mmio + parent->mmio_size - 1));
+
+        if(parent->gsi >= 0)
+            APPEND(", GSI %lld", (long long)parent->gsi);
+        else
+            APPEND(", polled");
+    }
     else if(parent && parent->isa_ports)
     {
         APPEND("    ISA, ports %03Xh-%03Xh", parent->isa_port, parent->isa_port + parent->isa_ports - 1);

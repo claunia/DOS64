@@ -408,6 +408,7 @@ struct device
     const char     *acpi;     ///< DOS64's: an ACPI device's path, such as a virtio-mmio one's, for the announcement.
     u64             mmio;     ///< DOS64's: an ACPI device's registers, and their length.
     u64             mmio_size;
+    s64             gsi;  ///< DOS64's: an ACPI device's interrupt, or -1 when it is polled.
     const char     *xen;  ///< DOS64's: a Xen device's XenStore path, such as "device/vif/0", for the announcement.
 };
 
