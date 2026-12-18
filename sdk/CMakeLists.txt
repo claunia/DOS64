@@ -98,6 +98,19 @@ add_custom_target(sdk-headers DEPENDS "${syscalls_header}" "${driver_header}" "$
 # their TableGen too.
 set(DOS64_SDK_HOST "${DOS64_SDK_DIR}/host" CACHE INTERNAL "The host's clang and lld for DOS64")
 set(host_llvm_binary "${DOS64_SDK_DIR}/host-llvm-build")
+find_program(DOS64_CCACHE ccache)
+
+# ccache, where there is one, speeds up the builds the SDK makes again: its clang's, its runtimes', its programs' and
+# LLVM's for DOS64. LLVM's builds take it through LLVM_CCACHE_BUILD, which lets ccache cache what is compiled with
+# precompiled headers; the others through the compiler launcher.
+if(DOS64_CCACHE)
+    set(host_llvm_ccache -DLLVM_CCACHE_BUILD=ON)
+    set(sdk_ccache "-DCMAKE_C_COMPILER_LAUNCHER=${DOS64_CCACHE}" "-DCMAKE_CXX_COMPILER_LAUNCHER=${DOS64_CCACHE}")
+else()
+    set(host_llvm_ccache "")
+    set(sdk_ccache "")
+endif()
+
 ExternalProject_Add(sdk-host-llvm
     SOURCE_DIR "${llvm_source}/llvm"
     BINARY_DIR "${host_llvm_binary}"
@@ -119,6 +132,7 @@ ExternalProject_Add(sdk-host-llvm
         -DLLVM_ENABLE_LIBXML2=OFF
         -DCLANG_ENABLE_STATIC_ANALYZER=OFF
         -DCLANG_ENABLE_OBJC_REWRITER=OFF
+        ${host_llvm_ccache}
     BUILD_COMMAND "${CMAKE_COMMAND}" --build <BINARY_DIR> --target distribution llvm-tblgen clang-tblgen
                   llvm-min-tblgen
     INSTALL_COMMAND "${CMAKE_COMMAND}" --build <BINARY_DIR> --target install-distribution-stripped
@@ -130,6 +144,7 @@ set(sdk_cmake_args
     "-DCMAKE_TOOLCHAIN_FILE=${DOS64_SDK_TOOLCHAIN}"
     "-DDOS64_SDK_BIN=${DOS64_SDK_HOST}/bin"
     "-DDOS64_SYSROOT=${DOS64_SYSROOT}"
+    ${sdk_ccache}
     "-DCMAKE_INSTALL_PREFIX=${DOS64_SYSROOT}"
     -DCMAKE_BUILD_TYPE=Release
     -DDOS64_SDK_BOOTSTRAP=ON)
@@ -279,7 +294,7 @@ function(dos64_add_sdk_program name directory output)
         BINARY_DIR "${binary}"
         DOWNLOAD_COMMAND ""
         CMAKE_ARGS "-DCMAKE_TOOLCHAIN_FILE=${DOS64_SDK_TOOLCHAIN}" "-DDOS64_SDK_BIN=${DOS64_SDK_HOST}/bin"
-                   "-DDOS64_SYSROOT=${DOS64_SYSROOT}"
+                   "-DDOS64_SYSROOT=${DOS64_SYSROOT}" ${sdk_ccache}
                    -DCMAKE_BUILD_TYPE=Release
         INSTALL_COMMAND ""
         BUILD_ALWAYS ON
@@ -356,7 +371,8 @@ if(DOS64_BUILD_LLVM)
         DOWNLOAD_COMMAND ""
         LIST_SEPARATOR |
         CMAKE_ARGS "-DCMAKE_TOOLCHAIN_FILE=${DOS64_SDK_TOOLCHAIN}" "-DDOS64_SDK_BIN=${DOS64_SDK_HOST}/bin"
-                   "-DDOS64_SYSROOT=${DOS64_SYSROOT}"
+                   "-DDOS64_SYSROOT=${DOS64_SYSROOT}" ${host_llvm_ccache} -DCMAKE_C_COMPILER_LAUNCHER=
+                   -DCMAKE_CXX_COMPILER_LAUNCHER=
             -DCMAKE_BUILD_TYPE=Release
             "-DCMAKE_INSTALL_PREFIX=${DOS64_SDK_DIR}/dev"
             "-DLLVM_ENABLE_PROJECTS=clang|lld"
