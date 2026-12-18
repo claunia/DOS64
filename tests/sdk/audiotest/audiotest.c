@@ -26,6 +26,8 @@
  *     AUDIOTEST RECORD file.wav [seconds]                records 3 s unless given, 16-bit stereo at 44100 Hz
  *     AUDIOTEST VOLUME [device control [left [right]]]   shows a device's volumes, or sets one (0 to 100)
  *
+ * TONE and RECORD use the default device, or device n after /D:n anywhere on the command line.
+ *
  * Each ends with "AUDIOTEST: passed" or "AUDIOTEST: FAILED", and exit code 0 or 1.
  */
 
@@ -63,13 +65,16 @@ static int list(void)
     return count ? 0 : 1;
 }
 
+/// The device TONE and RECORD use: -1, the default, unless /D:n names one.
+static int device = -1;
+
 static int tone(int argc, char **argv)
 {
     double             hz      = argc > 0 ? atof(argv[0]) : 440;
     double             seconds = argc > 1 ? atof(argv[1]) : 2;
     dos64_audio_format format  = {argc > 2 ? (uint32_t)atoi(argv[2]) : 44100, argc > 4 ? (uint8_t)atoi(argv[4]) : 2,
                                   argc > 3 ? (uint8_t)atoi(argv[3]) : 16, 0, 0};
-    int64_t            stream  = dos64_audio_open(-1, &format);
+    int64_t            stream  = dos64_audio_open(device, &format);
 
     if(stream < 0) return fail("the stream cannot be opened", stream);
 
@@ -132,7 +137,7 @@ static int record(int argc, char **argv)
 
     double             seconds = argc > 1 ? atof(argv[1]) : 3;
     dos64_audio_format format  = {44100, 2, 16, DOS64_AUDIO_INPUT, 0};
-    int64_t            stream  = dos64_audio_open(-1, &format);
+    int64_t            stream  = dos64_audio_open(device, &format);
 
     if(stream < 0) return fail("the input cannot be opened", stream);
 
@@ -206,10 +211,22 @@ int main(int argc, char **argv)
 {
     int failed;
 
+    // /D:n, anywhere, chooses the device; the other arguments close up.
+    for(int i = 1; i < argc; i++)
+        if(argv[i][0] == '/' && (argv[i][1] == 'D' || argv[i][1] == 'd') && argv[i][2] == ':')
+        {
+            device = atoi(argv[i] + 3);
+
+            for(int j = i--; j + 1 < argc; j++) argv[j] = argv[j + 1];
+
+            argc--;
+        }
+
     if(argc < 2)
     {
         printf("AUDIOTEST LIST\nAUDIOTEST TONE [hz [seconds [rate [bits [channels]]]]]\n"
-               "AUDIOTEST RECORD file.wav [seconds]\nAUDIOTEST VOLUME [device control [left [right]]]\n");
+               "AUDIOTEST RECORD file.wav [seconds]\nAUDIOTEST VOLUME [device control [left [right]]]\n"
+               "/D:n plays or records with device n.\n");
         return 1;
     }
 
