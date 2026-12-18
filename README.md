@@ -24,7 +24,7 @@ same interface and utilities as MS-DOS and can still run 32-bit (DPMI) and 16-bi
 DOS programs run in the VDM, DOSBox Staging, whose emulated sound cards play on DOS64's sound card:
 
 1. Load the sound card's driver in `CONFIG.SYS`, such as `DEVICE=C:\DOS64\HDA.SYS` (Intel HD Audio) or
-   `DEVICE=C:\DOS64\AC97.SYS` (AC'97).
+   `DEVICE=C:\DOS64\AC97.SYS` (AC'97). `INSTALLHW` finds the drivers the machine's hardware needs and adds them.
 2. Run `MIXER` to set the volumes and, with several cards, the one that plays. F2 saves them in `MIXER.INI`, and
    `MIXER /LOAD` in `AUTOEXEC.BAT` sets them at every start.
 
