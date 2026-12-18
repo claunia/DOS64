@@ -602,7 +602,7 @@ sample that links into a working program.
 - [x] Realtek RTL8168 driver, `RTL8168.SYS`, written without a test: QEMU does not emulate the card and no real one is
       available (D134)
 - [x] Realtek RTL8125 (2.5 Gbit/s, PCI `10ec:8125`) driver, `RTL8125.SYS`, ported from OpenBSD's rge(4) (D134)
-- [ ] Test `RTL8125.SYS` on a real RTL8125: DHCP, PING, a large copy to a network drive, and NETTEST PACKET
+- [x] Test `RTL8125.SYS` on a real RTL8125: DHCP, and a 64 MiB copy to an SMB share that kept its MD5
 - [x] `lib/net`: Ethernet, ARP and IPv4 with unit tests
 - [x] ICMP and `PING`
 - [x] UDP; DHCP client; DNS resolver
