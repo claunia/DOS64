@@ -147,20 +147,36 @@ bool smb_utf8(const uint8_t *in, size_t length, char *out, size_t size)
     return true;
 }
 
-void smb_ntowfv2(const char *user, const char *domain, const char *password, uint8_t key[16])
+void smb_nt_hash(const char *password, uint8_t hash[16])
 {
-    uint8_t buffer[512], hash[16];
-    char    upper[256];
+    uint8_t buffer[512];
     size_t  n = smb_utf16(password, buffer, sizeof(buffer));
 
     smb_md4(buffer, n, hash);
+    base_memset(buffer, 0, sizeof(buffer));
+}
+
+void smb_ntowfv2_hash(const uint8_t hash[16], const char *user, const char *domain, uint8_t key[16])
+{
+    uint8_t buffer[512];
+    char    upper[256];
+
     base_strlcpy(upper, user, sizeof(upper));
 
     for(char *c = upper; *c; c++) *c = (char)base_toupper(*c);
 
-    n = smb_utf16(upper, buffer, sizeof(buffer));
+    size_t n = smb_utf16(upper, buffer, sizeof(buffer));
+
     n += smb_utf16(domain, buffer + n, sizeof(buffer) - n);
-    smb_hmac_md5(hash, sizeof(hash), buffer, n, key);
+    smb_hmac_md5(hash, 16, buffer, n, key);
+}
+
+void smb_ntowfv2(const char *user, const char *domain, const char *password, uint8_t key[16])
+{
+    uint8_t hash[16];
+
+    smb_nt_hash(password, hash);
+    smb_ntowfv2_hash(hash, user, domain, key);
 }
 
 void smb_ntlmv2_response(const uint8_t key[16], const uint8_t server_challenge[8], const uint8_t *blob,

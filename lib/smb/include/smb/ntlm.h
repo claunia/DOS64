@@ -73,6 +73,12 @@ extern "C"
     /** NTOWFv2: HMAC-MD5 of the NT hash of @p password over the upper-cased user and the domain. */
     void smb_ntowfv2(const char *user, const char *domain, const char *password, uint8_t key[16]);
 
+    /** The NT hash of @p password, MD4 of its UTF-16LE, which a server keeps in place of the password. */
+    void smb_nt_hash(const char *password, uint8_t hash[16]);
+
+    /** NTOWFv2 (MS-NLMP 3.3.2) from the NT hash @p hash rather than the password, as a server computes it. */
+    void smb_ntowfv2_hash(const uint8_t hash[16], const char *user, const char *domain, uint8_t key[16]);
+
     /** The NTLMv2 response to @p server_challenge with @p blob (the "temp" of MS-NLMP), and the session base key. */
     void smb_ntlmv2_response(const uint8_t key[16], const uint8_t server_challenge[8], const uint8_t *blob,
                              size_t blob_length, uint8_t proof[16], uint8_t session_base_key[16]);

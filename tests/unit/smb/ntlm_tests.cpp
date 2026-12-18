@@ -282,3 +282,18 @@ TEST(SmbSpnego, WrapsAndFindsTokens)
     EXPECT_EQ(0xA1, out[0]);
     EXPECT_FALSE(smb_spnego_token(out, n - 1, &found, &found_length, &state));  // Cut short.
 }
+
+TEST(Ntlm, NtHashAndNtowfv2FromIt)
+{
+    // MS-NLMP 4.2.2.1.2: NTOWFv1 of "Password", the NT hash.
+    static const uint8_t expected[16] = {0xA4, 0xF4, 0x9C, 0x40, 0x65, 0x10, 0xBD, 0xCA,
+                                         0xB6, 0x82, 0x4E, 0xE7, 0xC3, 0x0F, 0xD8, 0x52};
+    uint8_t              hash[16], from_hash[16], from_password[16];
+
+    smb_nt_hash("Password", hash);
+    EXPECT_EQ(memcmp(hash, expected, 16), 0);
+
+    smb_ntowfv2_hash(hash, "User", "Domain", from_hash);
+    smb_ntowfv2("User", "Domain", "Password", from_password);
+    EXPECT_EQ(memcmp(from_hash, from_password, 16), 0);
+}
