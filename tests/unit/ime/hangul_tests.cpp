@@ -18,14 +18,14 @@
  */
 /**
  * @file hangul_tests.cpp
- * @brief Unit tests for lib/ime: Hangul composed on the two-set keyboard.
+ * @brief Unit tests for FEP's input methods: Hangul composed on the two-set keyboard.
  */
 
 #include <string>
 
 #include <gtest/gtest.h>
 
-#include <ime/hangul.h>
+#include "hangul.h"
 
 namespace
 {

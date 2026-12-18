@@ -18,14 +18,14 @@
  */
 /**
  * @file zhuyin_tests.cpp
- * @brief Unit tests for lib/ime: zhuyin and its pinyin.
+ * @brief Unit tests for FEP's input methods: zhuyin and its pinyin.
  */
 
 #include <string>
 
 #include <gtest/gtest.h>
 
-#include <ime/zhuyin.h>
+#include "zhuyin.h"
 
 namespace
 {

@@ -21,8 +21,8 @@
  * @brief The input methods: Japanese, Korean and Chinese.
  */
 
-#include <ime/ime.h>
-#include <ime/kana.h>
+#include "ime.h"
+#include "kana.h"
 
 /// BIOS scan codes of the keys the methods use.
 #define SCAN_ESC       0x01

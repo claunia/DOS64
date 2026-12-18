@@ -21,7 +21,7 @@
  * @brief Romaji, hiragana, katakana and half-width katakana.
  */
 
-#include <ime/kana.h>
+#include "kana.h"
 
 typedef struct
 {

@@ -41,9 +41,9 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#include <ime/dict.h>
-#include <ime/hangul.h>
-#include <ime/zhuyin.h>
+#include "dict.h"
+#include "hangul.h"
+#include "zhuyin.h"
 
 #ifdef __cplusplus
 extern "C"

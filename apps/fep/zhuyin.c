@@ -21,7 +21,7 @@
  * @brief Zhuyin on the Dai-Chien keyboard, and its pinyin.
  */
 
-#include <ime/zhuyin.h>
+#include "zhuyin.h"
 
 typedef struct
 {

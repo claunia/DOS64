@@ -16,11 +16,16 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
-# Unit tests for lib/ime.
+# Unit tests for FEP's input methods (apps/fep), built for the host.
 
-dos64_add_unit_test(ime_tests SOURCES dict_tests.cpp hangul_tests.cpp ime_tests.cpp kana_tests.cpp zhuyin_tests.cpp
-                    LIBRARIES dos64_ime)
+set(fep "${PROJECT_SOURCE_DIR}/apps/fep")
+
+dos64_add_unit_test(ime_tests
+    SOURCES dict_tests.cpp hangul_tests.cpp ime_tests.cpp kana_tests.cpp zhuyin_tests.cpp "${fep}/dict.c"
+            "${fep}/hangul.c" "${fep}/ime.c" "${fep}/kana.c" "${fep}/zhuyin.c")
+target_include_directories(ime_tests PRIVATE "${fep}")
 
 # The input method tests read the dictionaries the build makes.
+include("${fep}/dictionaries.cmake")
 add_dependencies(ime_tests dos64_ime_dictionaries)
 target_compile_definitions(ime_tests PRIVATE "DOS64_IME_DIR=\"${DOS64_IME_DIR}\"")

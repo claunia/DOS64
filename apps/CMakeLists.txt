@@ -43,6 +43,14 @@ if(DOS64_BUILD_SDK)
     dos64_stage_file(FILE "${freedos_debug}/DOC/DEBUG/DEBUG.TXT" DESTINATION DOS64/VDM/DEBUG16.TXT)
     dos64_stage_file(FILE "${freedos_debug}/LICENSE.TXT" DESTINATION DOS64/VDM/DEBUGLIC.TXT)
 
+    # FEP's input method dictionaries, beside it.
+    include("${CMAKE_CURRENT_SOURCE_DIR}/fep/dictionaries.cmake")
+
+    foreach(name FEPJA FEPKO FEPZH)
+        dos64_stage_file(FILE "${DOS64_IME_DIR}/${name}.DIC" DESTINATION DOS64/${name}.DIC
+                         DEPENDS dos64_ime_dictionaries)
+    endforeach()
+
     # ScanDisk's settings, beside it.
     dos64_stage_file(FILE "${CMAKE_CURRENT_SOURCE_DIR}/scandisk/SCANDISK.INI" DESTINATION DOS64/SCANDISK.INI)
 

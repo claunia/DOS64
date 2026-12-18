@@ -21,7 +21,7 @@
  * @brief Hangul syllables composed on the two-set keyboard.
  */
 
-#include <ime/hangul.h>
+#include "hangul.h"
 
 /// The jamo of the keys a to z, and of A to Z where Shift gives another.
 static const uint16_t lower_jamo[] = u"ㅁㅠㅊㅇㄷㄹㅎㅗㅑㅓㅏㅣㅡㅜㅐㅔㅂㄱㄴㅅㅕㅍㅈㅌㅛㅋ";

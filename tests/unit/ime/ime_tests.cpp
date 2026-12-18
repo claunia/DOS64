@@ -18,7 +18,7 @@
  */
 /**
  * @file ime_tests.cpp
- * @brief Unit tests for lib/ime: the input methods, with the dictionaries the build makes.
+ * @brief Unit tests for FEP's input methods: the input methods, with the dictionaries the build makes.
  */
 
 #include <fstream>
@@ -30,7 +30,7 @@
 
 #include <gtest/gtest.h>
 
-#include <ime/ime.h>
+#include "ime.h"
 
 namespace
 {

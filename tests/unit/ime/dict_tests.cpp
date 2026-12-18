@@ -18,7 +18,7 @@
  */
 /**
  * @file dict_tests.cpp
- * @brief Unit tests for lib/ime: the input methods' dictionaries.
+ * @brief Unit tests for FEP's input methods: the input methods' dictionaries.
  */
 
 #include <cstring>
@@ -28,7 +28,7 @@
 
 #include <gtest/gtest.h>
 
-#include <ime/dict.h>
+#include "dict.h"
 
 namespace
 {

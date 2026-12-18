@@ -1234,7 +1234,7 @@ layouts that list 60258 type the font's bytes, so lib/kbd swaps 49h and F2h in w
 dotless i's key, as an Azeri keyboard does, and is unchanged in 58210. COUNTRY.SYS gives Lithuania 777 and 778 and has
 Benin (229, code page 30027), so that `MODE CON CP SELECT` and `CHCP` reach them.
 
-### D060: Input methods are a TSR, FEP, with their logic in lib/ime and their dictionaries in \DOS64
+### D060: Input methods are a TSR, FEP, with their logic in apps/fep and their dictionaries in \DOS64
 
 2026-12-16. DOS/V typed Japanese through a front-end processor loaded from `CONFIG.SYS` (IBM's `$IAS.SYS`, Microsoft's
 MS-KANJI API drivers, ATOK, VJE), and the Korean and Chinese DOSes had resident input methods of their own. DOS64's is
@@ -1251,7 +1251,7 @@ C library, and leave the kernel, which the floppy must hold (D058), nearly as it
   without changing its cells, which programs keep writing: the composition at the cursor and the status row. Pairs
   reach programs as two key words, a lead and a trail byte, as from DOS/V's front-end processors, which CON reads as
   one character (D056).
-- **lib/ime** holds what each key does, tested on the host with the real dictionaries; `FEP` only passes it the keys
+- **apps/fep** holds what each key does, tested on the host with the real dictionaries; `FEP` only passes it the keys
   and the code page, gives the program its characters in the code page's bytes (with `DBCS.SYS`'s pairs) and draws.
   `FEP` follows the active code page, so `CHCP` changes the method: Japanese in 932, Korean in 949, pinyin in 936,
   zhuyin in 950 (`FEP /P`: pinyin). A candidate the code page cannot show is left out.
@@ -1269,7 +1269,7 @@ C library, and leave the kernel, which the floppy must hold (D058), nearly as it
   while a method is on the bottom row shows it at its right end (`[かな]`, `[한글]`, `[拼音]`, `[注音]`), and the
   whole row the candidates, nine at a time, while a list is open. DOS/V reserved its bottom row for the front-end
   processor; DOS64's overlay leaves the screen its rows and covers that corner only while a method is on.
-- **Dictionaries:** `tools/nls/gen_ime.py` makes them at build time (`lib/ime/include/ime/dict.h`): `FEPJA.DIC` from
+- **Dictionaries:** `tools/nls/gen_ime.py` makes them at build time (`apps/fep/dict.h`): `FEPJA.DIC` from
   SKK-JISYO.ML (GPL-2.0-or-later, 48,000 readings, `third_party/skk-jisyo`), the words of each in SKK's order,
   `FEPKO.DIC` with the hanja of code page 949 by kHangul, and `FEPZH.DIC` with the characters of 936 and 950 by
   toneless pinyin, each with its tone, the most used first by the Xiandai Hanyu Pinlu Cidian's counts (kHanyuPinlu,

@@ -18,14 +18,14 @@
  */
 /**
  * @file kana_tests.cpp
- * @brief Unit tests for lib/ime: romaji, hiragana, katakana and half-width katakana.
+ * @brief Unit tests for FEP's input methods: romaji, hiragana, katakana and half-width katakana.
  */
 
 #include <string>
 
 #include <gtest/gtest.h>
 
-#include <ime/kana.h>
+#include "kana.h"
 
 namespace
 {

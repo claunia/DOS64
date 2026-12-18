@@ -27,8 +27,8 @@
  * follows the active code page: Japanese in 932 (romaji or Kana Lock's kana, converted to kanji), Korean in 949
  * (Hangul, and hanja with F9), Chinese in 936 (pinyin) and 950 (zhuyin, or pinyin with /P). Alt+` or the Kanji key
  * turns Japanese on and off, Shift+Space Korean and Ctrl+Space Chinese. What is being composed is shown at the cursor,
- * and the method and its candidates on the bottom row, over the screen and without changing it. lib/ime does the
- * composing; the dictionaries, DBCS.SYS and FEP.EXE are in \DOS64.
+ * and the method and its candidates on the bottom row, over the screen and without changing it. ime.c and the
+ * methods beside it do the composing; the dictionaries, DBCS.SYS and FEP.EXE are in \DOS64.
  */
 
 #include <stdbool.h>
@@ -37,8 +37,9 @@
 #include <string.h>
 
 #include <dos64/dos64.h>
-#include <ime/ime.h>
 #include <nls/codepage.h>
+
+#include "ime.h"
 
 #define SERVICE    "FEP"
 #define FILE_MAX   (8U << 20)
