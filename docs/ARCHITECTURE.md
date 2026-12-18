@@ -2431,3 +2431,21 @@ NE2000 card in raw Ethernet frames. The VDM gets those frames from the kernel th
 
 Sharing the card's own address was rejected: the DOS stack's DHCP would get DOS64's lease and its address, and every
 frame would need sorting by IP address and port between the two stacks.
+
+### D133: The VDM has a packet driver of its own, and its NE2000 uses a packet channel
+
+2026-12-18. DOS network programs reach a card through a packet driver (FTP Software's specification 1.11), usually the
+card's own TSR on an NE2000 or the like. The VDM gives them one built in, on INT 60h (`[ethernet] pktdrvint`), so that
+they need no card's driver, as DOSBox gives IPX:
+- it has the basic functions and the extended ones a channel allows: parameters, receive modes, statistics and an
+  empty multicast list. It cannot be terminated, nor take another address;
+- it opens a packet channel (D132) on DOS64's first card the first time a program asks for a type or sends, so that
+  the card is promiscuous only for programs on the network; the channel goes when the VDM ends;
+- frames are taken from the channel on each emulated millisecond and given to the receivers from IRQ 10, whose
+  handler saves the registers, calls each receiver twice, for a buffer and with the frame, and ends the interrupt, as a
+  card's driver does from its own. DPMI programs get them through the host's reflection of the IRQ;
+- it is on by default (`packetdriver`); a program can turn it off in its settings.
+
+DOSBox's NE2000 is built too, off by default as in DOSBox, for programs that bring their own card's driver. Its
+frames go through a packet channel in place of slirp (patch 0024), and it takes the channel's address whatever its
+`macaddr` setting says, since DOS64 gives frames the channel's address.

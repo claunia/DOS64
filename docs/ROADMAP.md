@@ -582,7 +582,8 @@ sample that links into a working program.
 - [x] `IPCONFIG`
 - [x] Packet channels: raw Ethernet frames under an address of their own, for the VDM, with promiscuous cards
       (D132)
-- [ ] Packet driver interface inside the VDM
+- [x] Packet driver interface inside the VDM: a packet driver of its own on INT 60h, and DOSBox's NE2000 on a
+      packet channel (D133)
 - [x] SMB2 and SMB3 client: negotiate, session setup with NTLMv2, tree connect (D131)
 - [x] SMB redirector: shares as drive letters with long names; reading and writing (D131)
 - [x] 8.3 aliases for network drives' long names when the server gives none, as Samba does not, for programs that

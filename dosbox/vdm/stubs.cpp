@@ -18,7 +18,7 @@
  */
 /**
  * @file stubs.cpp
- * @brief What DOSBox Staging's core calls of the modules the VDM is built without (D085): capture, networking and the
+ * @brief What DOSBox Staging's core calls of the modules the VDM is built without (D085): capture, IPX and the
  * FluidSynth and Sound Canvas synthesizers. Their configuration sections are not registered, and nothing is captured.
  */
 
@@ -26,7 +26,6 @@
 #include "config/config.h"
 #include "hardware/network/ipx.h"
 #include "midi/midi.h"
-#include "network/ethernet.h"
 
 // Capture (the backlog).
 
@@ -71,19 +70,13 @@ bool CAPTURE_IsCapturingMidi() { return false; }
 
 bool CAPTURE_IsCapturingVideo() { return false; }
 
-// IPX and Ethernet (M15).
+// IPX, which needs UDP for its tunnels, a later step.
 
 void IPX_AddConfigSection(const ConfigPtr &conf) { (void)conf; }
 
 void IPX_Init() {}
 
 void IPX_Destroy() {}
-
-void ETHERNET_AddConfigSection(const ConfigPtr &conf) { (void)conf; }
-
-void ETHERNET_Init() {}
-
-void ETHERNET_Destroy() {}
 
 // The FluidSynth and Sound Canvas synthesizers (M16).
 

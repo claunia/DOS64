@@ -1,0 +1,88 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+
+This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
+Licensed under the GNU General Public License, version 3 or later; see <https://www.gnu.org/licenses/>.
+
+The VDM's Ethernet (D132): the NE2000 sends and receives through a DOS64 packet channel instead of slirp, and the
+[ethernet] section gains the VDM's packet driver, packetdriver and pktdrvint, started and stopped with the NE2000.
+
+--- a/src/network/ethernet.cpp	2026-12-18 10:17:47.468990196 +0000
++++ b/src/network/ethernet.cpp	2026-12-18 10:17:47.486235520 +0000
+@@ -6,18 +6,31 @@
+ #include <cstring>
+ #include <memory>
+ 
++#if !defined(__DOS64__)
+ #include "ethernet_slirp.h"
++#endif
+ 
+ #include "config/config.h"
+ #include "hardware/network/ne2000.h"
+ 
++#if defined(__DOS64__)
++// The VDM's: frames through a DOS64 packet channel, and a packet driver on them (D132).
++EthernetConnection* VDM_OpenEthernetConnection();
++void VDM_PacketDriverInit(SectionProp& section);
++void VDM_PacketDriverDestroy();
++#endif
++
+ EthernetConnection* ETHERNET_OpenConnection([[maybe_unused]] const std::string& backend)
+ {
+ 	EthernetConnection* conn = nullptr;
+ 
+ 	// Currently only slirp is supported
+ 	if (backend == "slirp") {
++#if defined(__DOS64__)
++		conn = VDM_OpenEthernetConnection();
++#else
+ 		conn = new SlirpEthernetConnection;
++#endif
+ 		assert(control);
+ 
+ 		const auto settings = control->GetSection("ethernet");
+@@ -108,6 +121,18 @@
+ 
+ 	pstring->SetEnabledOptions({"SLIRP"});
+ 
++#if defined(__DOS64__)
++	pbool = section.AddBool("packetdriver", WhenIdle, true);
++	pbool->SetHelp(
++	        "Give DOS programs a packet driver of the VDM's own, on DOS64's first network\n"
++	        "card under an address of its own, so that their TCP/IP stacks need no card's\n"
++	        "driver ('on' by default). It answers on 'pktdrvint', and calls programs from\n"
++	        "IRQ 10.");
++
++	phex = section.AddHex("pktdrvint", WhenIdle, 0x60);
++	phex->SetHelp("The interrupt of the packet driver, 60 to 80 (60 by default).");
++#endif
++
+ 	pstring = section.AddString("udp_port_forwards", WhenIdle, "");
+ 	pstring->SetOptionHelp("SLIRP",
+ 	                       "Forward one or more UDP ports from the host into the DOS guest (unset by\n"
+@@ -122,16 +147,26 @@
+ 	assert(section);
+ 
+ 	NE2K_Init(*section);
++#if defined(__DOS64__)
++	VDM_PacketDriverInit(*section);
++#endif
+ }
+ 
+ void ETHERNET_Destroy()
+ {
++#if defined(__DOS64__)
++	VDM_PacketDriverDestroy();
++#endif
+ 	NE2K_Destroy();
+ }
+ 
+ static void notify_ethernet_setting_updated(SectionProp& section,
+                                             [[maybe_unused]] const std::string& prop_name)
+ {
++#if defined(__DOS64__)
++	VDM_PacketDriverDestroy();
++	VDM_PacketDriverInit(section);
++#endif
+ 	NE2K_Destroy();
+ 	NE2K_Init(section);
+ }
