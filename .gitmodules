@@ -25,3 +25,7 @@
 	path = third_party/cmake
 	url = https://github.com/Kitware/CMake.git
 	shallow = true
+[submodule "third_party/mbedtls"]
+	path = third_party/mbedtls
+	url = https://github.com/Mbed-TLS/mbedtls.git
+	shallow = true
