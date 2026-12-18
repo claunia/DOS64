@@ -70,6 +70,8 @@
 #   NET_HOSTFWD net variant: a host forward, such as tcp:127.0.0.1:4450-:445, to reach a server in the guest
 #   AUDIO       a sound card for any variant: hda (Intel HDA with a duplex codec) or ac97; what it plays goes to
 #               AUDIO_WAV (default: build/<preset>/lemu/audio.wav), which LEMU's sound tool or a script can check
+#   AUDIO_DRIVER QEMU's audio backend for it: wav (default), which keeps what it plays but records nothing, or none,
+#               which records silence, for recording tests
 #   BAD_SECTORS blank variant: sectors of the second disk that fail to read, separated by blanks, for SCANDISK's
 #               surface scan (default: none)
 #
@@ -317,13 +319,18 @@ case "$variant" in
 esac
 
 # A sound card, whatever the variant: QEMU's wav backend keeps what it plays.
+case "${AUDIO_DRIVER:-wav}" in
+    wav) audiodev="wav,id=snd0,path=${AUDIO_WAV:-$state/audio.wav}" ;;
+    *) audiodev="${AUDIO_DRIVER},id=snd0" ;;
+esac
+
 case "${AUDIO:-}" in
     hda)
-        args+=(-audiodev "wav,id=snd0,path=${AUDIO_WAV:-$state/audio.wav}" -device intel-hda
+        args+=(-audiodev "$audiodev" -device intel-hda
             -device hda-duplex,audiodev=snd0)
         ;;
     ac97)
-        args+=(-audiodev "wav,id=snd0,path=${AUDIO_WAV:-$state/audio.wav}" -device AC97,audiodev=snd0)
+        args+=(-audiodev "$audiodev" -device AC97,audiodev=snd0)
         ;;
     "") ;;
     *)
