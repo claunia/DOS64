@@ -708,7 +708,6 @@ sample that links into a working program.
       VDM plays through DOS64 (D173)
 - [x] VDM: MIDI through FluidSynth with the GeneralUser GS SoundFont, whose licence lets DOS64 distribute it, and
       Roland MT-32 emulation (mt32emu), with the user's ROMs in `\DOS64\VDM\mt32-roms`, as README.md says (D172)
-- [ ] VDM: CD audio tracks in Opus (Opus, opusfile) (D085)
 - [ ] `INSTALLHW`: finds the machine's hardware (PCI and USB devices, ACPI's) and adds `DEVICE=` lines to
       `CONFIG.SYS` for the loadable drivers that fit it, such as the sound and network ones, asking before each,
       and takes out those whose hardware is gone
@@ -827,6 +826,8 @@ Wanted someday, not scheduled in any milestone.
 - [ ] Virtual CD-ROM drives: ISO images and CUE/BIN images (data tracks and CD audio tracks) mounted as CD-ROM drive
       letters, with a command to mount and eject them; the VDM sees them as real CD-ROMs, answering MSCDEX's calls
       (INT 2Fh AX=15xxh) and its device driver requests, CD audio playing from the image's audio tracks
+- [ ] VDM: CD audio tracks in Opus (Opus, opusfile) (D085), after the virtual CD-ROM drives: the VDM decodes FLAC, MP3,
+      Vorbis and WAV tracks already, but no CD image can be mounted for any of them to play
 - [ ] NFS client: NFS shares as drive letters through the redirector, as SMB's are (NFSv3 over TCP, with MOUNT and
       the portmapper, then NFSv4), with `NET USE`-like mapping of `server:/export` and AUTH_SYS's user and group
 - [ ] SMB over QUIC: SMB 3.1.1 to servers that offer it on UDP port 443 (Windows Server 2022 Azure Edition and
