@@ -644,7 +644,12 @@ sample that links into a working program.
 - [x] `NET` command: USE, LOGON, LOGOFF, TIME, START, STOP, CONFIG, HELP
 - [x] `NET VIEW` and `NET PASSWORD`, through DCE/RPC over SMB2 named pipes: SRVSVC's share listing, and SAMR's
       password change
-- [ ] `FTP`, `TELNET`
+- [ ] mbedTLS in the SDK and the kernel's reach: the library (Apache-2.0) as a third-party submodule, built for DOS64
+      with its entropy from the CPU's RDRAND and RDSEED and the clock, and a small TLS client interface over DOS64's
+      sockets for programs; M18's iPhone pairing uses it too
+- [ ] Root certificates: Mozilla's CA list, as curl publishes it (MPL-2.0), in `C:\DOS64\CERTS\CACERT.PEM`, with its
+      licence and where it came from, and certificate checking against it by default
+- [ ] `FTP`, `TELNET`: FTP with FTPS, explicit (`AUTH TLS`) and implicit, through mbedTLS
 - [ ] SMB server and `NET SHARE`
 
 **Exit criteria:** in LEMU with user networking and a host Samba share, `NET USE X: \\HOST\SHARE` maps the share, and
