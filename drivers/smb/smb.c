@@ -17,8 +17,12 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 /**
- * @file redirector.c
- * @brief The SMB redirector: servers' shares as drive letters, with lib/smb's client over the kernel's TCP (D131).
+ * @file smb.c
+ * @brief SMB.SYS: servers' shares as drive letters, with lib/smb's client over the kernel's TCP (D131, D147).
+ *
+ * A loadable driver, the network redirector: the kernel hands it NET's system calls, gives its volumes drive letters
+ * and lends it TCP connections (driver ABI 9); without it loaded, NET's calls fail and NET says so. lib/smb, and the
+ * parts of lib/fs, lib/nls and lib/base it needs, are built into it.
  *
  * Each drive has a connection of its own: a TCP connection to the server's port 445, an SMB2 session as the user
  * given, and the share's tree, made a volume by smbfs. The volume goes when the drive is disconnected, or when the
@@ -30,21 +34,14 @@
 
 #include <base/format.h>
 #include <base/string.h>
+#include <dos64/driver.h>
 #include <dos64/syscalls.h>
 #include <smb/rpc.h>
 #include <smb/samr.h>
 #include <smb/smbfs.h>
 
-#include "core/ipstack.h"
-#include "core/log.h"
-#include "core/syscall.h"
-#include "core/work.h"
-#include "dev/random.h"
-#include "dev/rtc.h"
-#include "dev/timer.h"
-#include "fs/drives.h"
-#include "fs/vfs.h"
-#include "mm/kheap.h"
+#define SYSCALL_ERROR(code) (-(int64_t)(code))
+#define DRIVE_COUNT         26
 
 #define CONNECTIONS 26
 #define SMB_PORT    445
@@ -57,7 +54,7 @@ typedef struct
 {
     bool          used;
     int           drive;
-    int           tcp;
+    int64_t       tcp;
     smb_client   *client;
     uint32_t      tree;
     smb_transport transport;
@@ -75,92 +72,31 @@ static struct
     char domain[64];
 } logon;
 
-static net_tcp_conn *tcp_of(connection *c)
-{
-    net_stack *s = ipstack_stack();
-
-    return c->tcp >= 0 && s->tcp[c->tcp].used ? &s->tcp[c->tcp] : NULL;
-}
-
 static bool transport_send(void *context, const void *data, size_t length)
-{
-    connection    *c     = context;
-    const uint8_t *p     = data;
-    uint64_t       until = timer_ticks() + TRANSFER_MS;
-
-    while(length)
-    {
-        net_tcp_conn *t = tcp_of(c);
-
-        if(!t || t->state == TCP_CLOSED || timer_ticks() >= until) return false;
-
-        int n = net_tcp_send(ipstack_stack(), c->tcp, p, length);
-
-        if(n < 0) return false;
-
-        if(n == 0)
-        {
-            kernel_wait();
-            continue;
-        }
-
-        p += n;
-        length -= (size_t)n;
-        until = timer_ticks() + TRANSFER_MS;
-    }
-
-    return true;
-}
+{ return dos64k_tcp_send(((connection *)context)->tcp, data, length, TRANSFER_MS); }
 
 static bool transport_receive(void *context, void *data, size_t length)
-{
-    connection *c     = context;
-    uint8_t    *p     = data;
-    uint64_t    until = timer_ticks() + TRANSFER_MS;
-
-    while(length)
-    {
-        int n = net_tcp_receive(ipstack_stack(), c->tcp, p, length);
-
-        if(n == 0) return false;  // The server closed the connection.
-
-        if(n < 0)
-        {
-            net_tcp_conn *t = tcp_of(c);
-
-            if(!t || t->state == TCP_CLOSED || timer_ticks() >= until) return false;
-
-            kernel_wait();
-            continue;
-        }
-
-        p += n;
-        length -= (size_t)n;
-        until = timer_ticks() + TRANSFER_MS;
-    }
-
-    return true;
-}
+{ return dos64k_tcp_receive(((connection *)context)->tcp, data, length, TRANSFER_MS); }
 
 static void transport_random(void *context, void *buffer, size_t length)
 {
     (void)context;
-    random_bytes(buffer, length);
+    dos64k_random(buffer, length);
 }
 
 static uint64_t transport_filetime(void *context)
 {
     (void)context;
 
-    rtc_time now;
-    fs_time  time = {0};
+    dos64_date_time now;
+    fs_time         time = {0};
 
-    if(rtc_get(&now)) time = (fs_time){now.year, now.month, now.day, now.hour, now.minute, now.second, 0};
+    if(dos64k_date_time(&now)) time = (fs_time){now.year, now.month, now.day, now.hour, now.minute, now.second, 0};
 
     return smbfs_filetime(NULL, &time);
 }
 
-static uint64_t milliseconds(void) { return timer_ticks(); }
+static uint64_t milliseconds(void) { return dos64k_ticks(); }
 
 /** Ends a connection: the tree, the session and the TCP connection, gracefully when they still work. */
 static void end(connection *c)
@@ -173,10 +109,10 @@ static void end(connection *c)
             smb_disconnect(c->client);
         }
 
-        kfree(c->client);
+        dos64k_free(c->client);
     }
 
-    if(c->tcp >= 0) net_tcp_close(ipstack_stack(), c->tcp);
+    if(c->tcp >= 0) dos64k_tcp_close(c->tcp);
 
     base_memset(c, 0, sizeof(*c));
 }
@@ -227,45 +163,30 @@ static bool parse_unc(const char *unc, char *server, size_t size, const char **s
 /** Opens a TCP connection to the server's port 445 for @p c: 0, or a negated DOS64_E_* code. */
 static int64_t connect_server(connection *c, const char *server)
 {
-    uint32_t   address, next_hop;
-    net_stack *s = ipstack_stack();
-
     *c           = (connection){.used = true, .drive = -1, .tcp = -1};
     c->transport = (smb_transport){transport_send, transport_receive, transport_random, transport_filetime, c};
 
-    if(ipstack_resolve(server, &address, 1) != 1 || net_route(s, address, &next_hop) < 0)
-        return SYSCALL_ERROR(DOS64_E_BAD_NETWORK_PATH);
-
-    if((c->tcp = net_tcp_connect(s, address, SMB_PORT)) < 0) return SYSCALL_ERROR(DOS64_E_NO_MEMORY);
-
-    for(uint64_t until = timer_ticks() + CONNECT_MS; tcp_of(c) && tcp_of(c)->state == TCP_SYN_SENT;)
+    if((c->tcp = dos64k_tcp_connect(server, SMB_PORT, CONNECT_MS)) < 0)
     {
-        if(timer_ticks() >= until) break;
-
-        kernel_wait();
+        dos64k_log("smb: cannot connect to %s, port %u", server, SMB_PORT);
+        return c->tcp;
     }
 
-    if(!tcp_of(c) || tcp_of(c)->state != TCP_ESTABLISHED)
-    {
-        klog("smb", "cannot connect to %s, port %u", server, SMB_PORT);
-        return SYSCALL_ERROR(DOS64_E_BAD_NETWORK_PATH);
-    }
-
-    if((c->client = kmalloc(sizeof(smb_client))) == NULL) return SYSCALL_ERROR(DOS64_E_NO_MEMORY);
+    if((c->client = dos64k_alloc(sizeof(smb_client))) == NULL) return SYSCALL_ERROR(DOS64_E_NO_MEMORY);
 
     return 0;
 }
 
-static int64_t sys_use(syscall_frame *frame)
+static int64_t sys_use(const uint64_t *args)
 {
     dos64_net_use use;
-    int64_t       r = user_read(&use, (void *)SYSCALL_ARG0(frame), sizeof(uint32_t));
+    int64_t       r = dos64k_user_read(&use, (void *)args[0], sizeof(uint32_t));
 
     if(r < 0) return r;
 
     if(use.size < sizeof(use)) return SYSCALL_ERROR(DOS64_E_INVALID_PARAMETER);
 
-    if((r = user_read(&use, (void *)SYSCALL_ARG0(frame), sizeof(use))) < 0) return r;
+    if((r = dos64k_user_read(&use, (void *)args[0], sizeof(use))) < 0) return r;
 
     use.unc[sizeof(use.unc) - 1]           = '\0';
     use.user[sizeof(use.user) - 1]         = '\0';
@@ -279,7 +200,7 @@ static int64_t sys_use(syscall_frame *frame)
 
     int index = use.drive ? use.drive - 1 : -1;
 
-    if(index >= DRIVE_COUNT || (index >= 0 && drives_get(index))) return SYSCALL_ERROR(DOS64_E_ALREADY_ASSIGNED);
+    if(index >= DRIVE_COUNT) return SYSCALL_ERROR(DOS64_E_ALREADY_ASSIGNED);
 
     connection *c = NULL;
 
@@ -306,7 +227,7 @@ static int64_t sys_use(syscall_frame *frame)
 
     base_strlcpy(c->user, use.user, sizeof(c->user));
 
-    smb_status status = smb_connect(c->client, &c->transport, use.user, use.domain, use.password, ipstack_host_name());
+    smb_status status = smb_connect(c->client, &c->transport, use.user, use.domain, use.password, dos64k_host_name());
 
     base_memset(use.password, 0, sizeof(use.password));
 
@@ -317,12 +238,12 @@ static int64_t sys_use(syscall_frame *frame)
 
     if(status != SMB_STATUS_SUCCESS)
     {
-        klog("smb", "%s: refused, status %08x", unc, status);
+        dos64k_log("smb: %s: refused, status %08x", unc, status);
         end(c);
         return error_of(status);
     }
 
-    smbfs_host host = {kmalloc, kfree, milliseconds, NULL, NULL, unmounted, c};
+    smbfs_host host = {dos64k_alloc, dos64k_free, milliseconds, NULL, NULL, unmounted, c};
     fs_volume *volume;
 
     if(smbfs_mount(c->client, c->tree, share, &host, &volume) != FS_OK)
@@ -331,20 +252,22 @@ static int64_t sys_use(syscall_frame *frame)
         return SYSCALL_ERROR(DOS64_E_NO_MEMORY);
     }
 
-    if((index = drives_add_network(index, unc)) < 0)
+    int64_t added = dos64k_network_drive_add(index, unc, volume);
+
+    if(added < 0)
     {
         // The volume's unmounting ends the connection.
         fs_unmount(volume);
-        return SYSCALL_ERROR(DOS64_E_ALREADY_ASSIGNED);
+        return added;
     }
 
-    vfs_add_network(index, volume);
+    index    = (int)added;
     c->drive = index;
     base_strlcpy(c->unc, unc, sizeof(c->unc));
-    klog("smb", "%c: is %s, dialect %04x, %s", 'A' + index, unc, c->client->dialect,
-         c->client->guest ? "as a guest"
-         : c->user[0]     ? c->user
-                          : "anonymously");
+    dos64k_log("smb: %c: is %s, dialect %04x, %s", 'A' + index, unc, c->client->dialect,
+               c->client->guest ? "as a guest"
+               : c->user[0]     ? c->user
+                                : "anonymously");
     return index + 1;
 }
 
@@ -356,44 +279,41 @@ static connection *connection_of(int drive)
     return NULL;
 }
 
-static int64_t sys_unuse(syscall_frame *frame)
+static int64_t sys_unuse(const uint64_t *args)
 {
-    int          index = (int)SYSCALL_ARG0(frame) - 1;
-    const drive *d     = index >= 0 && index < DRIVE_COUNT ? drives_get(index) : NULL;
-
-    if(!d || d->kind != DRIVE_NETWORK) return SYSCALL_ERROR(DOS64_E_INVALID_DRIVE);
-
-    connection *c = connection_of(index);
+    int         index = (int)args[0] - 1;
+    connection *c     = connection_of(index);
 
     // Unmounting the volume, now or when its last file is closed, ends the connection.
-    if(vfs_remove_network(index, SYSCALL_ARG1(frame) != 0) != FS_OK) return SYSCALL_ERROR(DOS64_E_SHARING_VIOLATION);
+    int64_t r = dos64k_network_drive_remove(index, args[1] != 0);
+
+    if(r < 0) return r;
 
     if(c && c->drive == index) c->drive = -1;
 
-    drives_remove_network(index);
     return 0;
 }
 
-static int64_t sys_use_info(syscall_frame *frame)
+static int64_t sys_use_info(const uint64_t *args)
 {
-    uint64_t wanted = SYSCALL_ARG0(frame), n = 0;
+    uint64_t wanted = args[0], n = 0;
 
     for(int i = 0; i < DRIVE_COUNT; i++)
     {
-        const drive *d = drives_get(i);
+        char unc[260];
 
-        if(!d || d->kind != DRIVE_NETWORK || n++ != wanted) continue;
+        if(!dos64k_network_drive(i, unc, sizeof(unc), NULL) || n++ != wanted) continue;
 
         connection        *c    = connection_of(i);
         dos64_net_use_info info = {.size = sizeof(info), .drive = (uint8_t)(i + 1)};
         uint32_t           size;
-        int64_t            r = user_read(&size, (void *)SYSCALL_ARG1(frame), sizeof(size));
+        int64_t            r = dos64k_user_read(&size, (void *)args[1], sizeof(size));
 
         if(r < 0) return r;
 
         if(size < sizeof(size)) return SYSCALL_ERROR(DOS64_E_INVALID_PARAMETER);
 
-        base_strlcpy(info.unc, d->path, sizeof(info.unc));
+        base_strlcpy(info.unc, unc, sizeof(info.unc));
 
         if(c && c->client)
         {
@@ -403,7 +323,7 @@ static int64_t sys_use_info(syscall_frame *frame)
             info.dialect   = c->client->dialect;
         }
 
-        return user_write((void *)SYSCALL_ARG1(frame), &info, size < sizeof(info) ? size : sizeof(info));
+        return dos64k_user_write((void *)args[1], &info, size < sizeof(info) ? size : sizeof(info));
     }
 
     return SYSCALL_ERROR(DOS64_E_NO_MORE_FILES);
@@ -412,13 +332,13 @@ static int64_t sys_use_info(syscall_frame *frame)
 /** Reads the caller's dos64_net_use, its strings ended. */
 static int64_t read_use(void *user, dos64_net_use *use)
 {
-    int64_t r = user_read(use, user, sizeof(uint32_t));
+    int64_t r = dos64k_user_read(use, user, sizeof(uint32_t));
 
     if(r < 0) return r;
 
     if(use->size < sizeof(*use)) return SYSCALL_ERROR(DOS64_E_INVALID_PARAMETER);
 
-    if((r = user_read(use, user, sizeof(*use))) < 0) return r;
+    if((r = dos64k_user_read(use, user, sizeof(*use))) < 0) return r;
 
     use->unc[sizeof(use->unc) - 1]           = '\0';
     use->user[sizeof(use->user) - 1]         = '\0';
@@ -427,10 +347,10 @@ static int64_t read_use(void *user, dos64_net_use *use)
     return 0;
 }
 
-static int64_t sys_logon(syscall_frame *frame)
+static int64_t sys_logon(const uint64_t *args)
 {
     dos64_net_use use;
-    int64_t       r = read_use((void *)SYSCALL_ARG0(frame), &use);
+    int64_t       r = read_use((void *)args[0], &use);
 
     if(r < 0) return r;
 
@@ -441,51 +361,48 @@ static int64_t sys_logon(syscall_frame *frame)
     return 0;
 }
 
-static int64_t sys_logoff(syscall_frame *frame)
+static int64_t sys_logoff(const uint64_t *args)
 {
     // Every drive goes, or none: files open on one keep them all, unless forced.
-    if(!SYSCALL_ARG0(frame))
+    bool busy;
+
+    if(!args[0])
         for(int i = 0; i < DRIVE_COUNT; i++)
-            if(drives_get(i) && drives_get(i)->kind == DRIVE_NETWORK && vfs_network_busy(i))
-                return SYSCALL_ERROR(DOS64_E_SHARING_VIOLATION);
+            if(dos64k_network_drive(i, NULL, 0, &busy) && busy) return SYSCALL_ERROR(DOS64_E_SHARING_VIOLATION);
 
     for(int i = 0; i < DRIVE_COUNT; i++)
     {
-        const drive *d = drives_get(i);
-
-        if(!d || d->kind != DRIVE_NETWORK) continue;
+        if(!dos64k_network_drive(i, NULL, 0, NULL)) continue;
 
         connection *c = connection_of(i);
 
-        vfs_remove_network(i, true);
+        dos64k_network_drive_remove(i, true);
 
         if(c && c->drive == i) c->drive = -1;
-
-        drives_remove_network(i);
     }
 
     base_memset(&logon, 0, sizeof(logon));
     return 0;
 }
 
-static int64_t sys_who(syscall_frame *frame)
+static int64_t sys_who(const uint64_t *args)
 {
     dos64_net_use use;
-    int64_t       r = read_use((void *)SYSCALL_ARG0(frame), &use);
+    int64_t       r = read_use((void *)args[0], &use);
 
     if(r < 0) return r;
 
     base_strlcpy(use.user, logon.user, sizeof(use.user));
     base_strlcpy(use.domain, logon.domain, sizeof(use.domain));
     base_memset(use.password, 0, sizeof(use.password));
-    return user_write((void *)SYSCALL_ARG0(frame), &use, sizeof(use));
+    return dos64k_user_write((void *)args[0], &use, sizeof(use));
 }
 
-static int64_t sys_server_time(syscall_frame *frame)
+static int64_t sys_server_time(const uint64_t *args)
 {
     char       server[256];
     connection c;
-    int64_t    r = user_string(server, (const char *)SYSCALL_ARG0(frame), sizeof(server));
+    int64_t    r = dos64k_user_string(server, (const char *)args[0], sizeof(server));
 
     if(r < 0) return r;
 
@@ -509,7 +426,7 @@ static int64_t sys_server_time(syscall_frame *frame)
     // A server that wants signing still tells its time.
     if(status != SMB_STATUS_SUCCESS && status != SMB_STATUS_NOT_SUPPORTED) return error_of(status);
 
-    return user_write((void *)SYSCALL_ARG1(frame), &time, sizeof(time));
+    return dos64k_user_write((void *)args[1], &time, sizeof(time));
 }
 
 /** A session with @p server as @p user, or NET LOGON's user when it is empty: 0, or a negated DOS64_E_* code. */
@@ -529,7 +446,7 @@ static int64_t session(connection *c, const char *server, const char *user, cons
         password = password[0] ? password : logon.password;
     }
 
-    smb_status status = smb_connect(c->client, &c->transport, user, domain, password, ipstack_host_name());
+    smb_status status = smb_connect(c->client, &c->transport, user, domain, password, dos64k_host_name());
 
     return status == SMB_STATUS_SUCCESS ? 0 : error_of(status);
 }
@@ -557,16 +474,16 @@ static bool add_share(void *context, const char *name, uint32_t type, const char
     return true;
 }
 
-static int64_t sys_view(syscall_frame *frame)
+static int64_t sys_view(const uint64_t *args)
 {
     dos64_net_use use;
-    int64_t       r = read_use((void *)SYSCALL_ARG0(frame), &use);
+    int64_t       r = read_use((void *)args[0], &use);
 
     if(r < 0) return r;
 
-    uint64_t   max  = SYSCALL_ARG2(frame) < SHARES_MAX ? SYSCALL_ARG2(frame) : SHARES_MAX;
-    share_list list = {kmalloc(sizeof(dos64_net_share) * (max ? max : 1)), 0, (uint32_t)max};
-    uint8_t   *rpc  = kmalloc(RPC_BUFFER);
+    uint64_t   max  = args[2] < SHARES_MAX ? args[2] : SHARES_MAX;
+    share_list list = {dos64k_alloc(sizeof(dos64_net_share) * (max ? max : 1)), 0, (uint32_t)max};
+    uint8_t   *rpc  = dos64k_alloc(RPC_BUFFER);
     connection c    = {.tcp = -1};
 
     if(!list.shares || !rpc)
@@ -585,7 +502,7 @@ static int64_t sys_view(syscall_frame *frame)
         {
             size_t written = list.count < max ? list.count : max;
 
-            r = written ? user_write((void *)SYSCALL_ARG1(frame), list.shares, written * sizeof(dos64_net_share)) : 0;
+            r = written ? dos64k_user_write((void *)args[1], list.shares, written * sizeof(dos64_net_share)) : 0;
 
             if(r == 0) r = list.count;
         }
@@ -593,21 +510,21 @@ static int64_t sys_view(syscall_frame *frame)
 
     base_memset(use.password, 0, sizeof(use.password));
     end(&c);
-    kfree(rpc);
-    kfree(list.shares);
+    dos64k_free(rpc);
+    dos64k_free(list.shares);
     return r;
 }
 
-static int64_t sys_password(syscall_frame *frame)
+static int64_t sys_password(const uint64_t *args)
 {
     dos64_net_password change;
-    int64_t            r = user_read(&change, (void *)SYSCALL_ARG0(frame), sizeof(uint32_t));
+    int64_t            r = dos64k_user_read(&change, (void *)args[0], sizeof(uint32_t));
 
     if(r < 0) return r;
 
     if(change.size < sizeof(change)) return SYSCALL_ERROR(DOS64_E_INVALID_PARAMETER);
 
-    if((r = user_read(&change, (void *)SYSCALL_ARG0(frame), sizeof(change))) < 0) return r;
+    if((r = dos64k_user_read(&change, (void *)args[0], sizeof(change))) < 0) return r;
 
     change.server[sizeof(change.server) - 1]             = '\0';
     change.user[sizeof(change.user) - 1]                 = '\0';
@@ -624,7 +541,7 @@ static int64_t sys_password(syscall_frame *frame)
         base_strlcpy(change.domain, logon.domain, sizeof(change.domain));
     }
 
-    uint8_t   *rpc = kmalloc(RPC_BUFFER);
+    uint8_t   *rpc = dos64k_alloc(RPC_BUFFER);
     connection c   = {.tcp = -1};
 
     if(!change.user[0])
@@ -637,8 +554,8 @@ static int64_t sys_password(syscall_frame *frame)
 
         while(*server == '\\' || *server == '/') server++;
 
-        smb_status status =
-            smb_change_password(c.client, server, change.user, change.old_password, change.new_password, rpc, RPC_BUFFER);
+        smb_status status = smb_change_password(c.client, server, change.user, change.old_password, change.new_password,
+                                                rpc, RPC_BUFFER);
 
         if(status == SMB_STATUS_WRONG_PASSWORD || status == SMB_STATUS_PASSWORD_RESTRICTION)
             status = SMB_STATUS_ACCESS_DENIED;
@@ -647,7 +564,7 @@ static int64_t sys_password(syscall_frame *frame)
 
         if(r == 0 && own && logon.user[0]) base_strlcpy(logon.password, change.new_password, sizeof(logon.password));
 
-        klog("smb", "password of %s on %s: %s", change.user, server, r == 0 ? "changed" : "not changed");
+        dos64k_log("smb: password of %s on %s: %s", change.user, server, r == 0 ? "changed" : "not changed");
     }
 
     base_memset(&change, 0, sizeof(change));
@@ -655,19 +572,64 @@ static int64_t sys_password(syscall_frame *frame)
     if(rpc) base_memset(rpc, 0, RPC_BUFFER);
 
     end(&c);
-    kfree(rpc);
+    dos64k_free(rpc);
     return r;
 }
 
-void redirector_syscalls_init(void)
+/** NET's system calls, which the kernel hands the redirector. */
+static int64_t redirect(void *context, uint32_t number, const uint64_t args[6])
 {
-    syscall_register(DOS64_SYS_NET_VIEW, sys_view);
-    syscall_register(DOS64_SYS_NET_PASSWORD, sys_password);
-    syscall_register(DOS64_SYS_NET_LOGON, sys_logon);
-    syscall_register(DOS64_SYS_NET_LOGOFF, sys_logoff);
-    syscall_register(DOS64_SYS_NET_WHO, sys_who);
-    syscall_register(DOS64_SYS_NET_SERVER_TIME, sys_server_time);
-    syscall_register(DOS64_SYS_NET_USE, sys_use);
-    syscall_register(DOS64_SYS_NET_UNUSE, sys_unuse);
-    syscall_register(DOS64_SYS_NET_USE_INFO, sys_use_info);
+    (void)context;
+
+    switch(number)
+    {
+        case DOS64_SYS_NET_USE:
+            return sys_use(args);
+        case DOS64_SYS_NET_UNUSE:
+            return sys_unuse(args);
+        case DOS64_SYS_NET_USE_INFO:
+            return sys_use_info(args);
+        case DOS64_SYS_NET_LOGON:
+            return sys_logon(args);
+        case DOS64_SYS_NET_LOGOFF:
+            return sys_logoff(args);
+        case DOS64_SYS_NET_WHO:
+            return sys_who(args);
+        case DOS64_SYS_NET_SERVER_TIME:
+            return sys_server_time(args);
+        case DOS64_SYS_NET_VIEW:
+            return sys_view(args);
+        case DOS64_SYS_NET_PASSWORD:
+            return sys_password(args);
+        default:
+            return SYSCALL_ERROR(DOS64_E_INVALID_FUNCTION);
+    }
+}
+
+/** True when the command line has /Q. */
+static bool quiet(const char *arguments)
+{
+    for(const char *s = arguments ? arguments : ""; *s; s++)
+        if((*s == '/' || *s == '-') && (s[1] | 0x20) == 'q' && (s[2] == 0 || s[2] == ' ' || s[2] == '/')) return true;
+
+    return false;
+}
+
+/** Becomes the network redirector, and stays loaded. */
+int DriverEntry(const dos64_driver_info *info)
+{
+    if(info->abi < DOS64_DRIVER_ABI) return -DOS64_E_BAD_FORMAT;
+
+    int r = dos64k_redirector_register("SMB", redirect, NULL);
+
+    if(r < 0)
+    {
+        dos64k_print("SMB.SYS: another network redirector is loaded");
+        return r;
+    }
+
+    if(!quiet(info->arguments))
+        dos64k_print("SMB.SYS: network drives on SMB servers, SMB 3.0.2 to SMB1's NT LM 0.12, for NET USE");
+
+    return 0;
 }

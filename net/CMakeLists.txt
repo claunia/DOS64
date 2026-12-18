@@ -43,6 +43,12 @@ if(DOS64_BUILD_SDK)
     endforeach()
 endif()
 
+# The SMB client, a loadable network redirector (D147): SMB.SYS in \DOS64, for DEVICE= or DEVLOAD.
+if(DOS64_BUILD_SDK)
+    dos64_add_sdk_program(smb "${PROJECT_SOURCE_DIR}/drivers/smb" SMB.SYS)
+    dos64_stage_file(FILE "${DOS64_SDK_DIR}/programs/smb/SMB.SYS" DESTINATION DOS64/SMB.SYS DEPENDS sdk-program-smb)
+endif()
+
 # Realtek's firmware for RTL8125.SYS and RTL8168.SYS, unmodified from linux-firmware, with Realtek's licence beside
 # it (D134).
 set(firmware "${PROJECT_SOURCE_DIR}/third_party/linux-firmware")

@@ -16,8 +16,8 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
-# lib/smb: the SMB2 and SMB3 client's protocol, NTLMv2 and the hashes it needs, for the kernel's redirector and the
-# host's tests.
+# lib/smb: the SMB1, SMB2 and SMB3 client's protocol, NTLMv2 and the hashes it needs, for the host's tests; SMB.SYS
+# compiles its sources in itself (drivers/smb, D147).
 
 add_library(dos64_smb STATIC src/crypto.c src/ntlm.c src/rpc.c src/samr.c src/smb1.c src/smb2.c
             src/smbfs.c)

@@ -2379,8 +2379,8 @@ use, host unreachable, interrupted) map to the C library's errno values through 
 
 ### D131: The SMB redirector gives shares drive letters, through lib/smb's client and volume
 
-2026-12-18. `NET USE X: \\server\share` connects a share and gives it a drive letter. Each drive has its own
-connection, made in the kernel by `net/smb/redirector.c`:
+2026-12-18. `NET USE X: \\server\share` connects a share and gives it a drive letter. Each drive has its own connection,
+made by the redirector, in the kernel at first and now the loadable `SMB.SYS` (`drivers/smb/smb.c`, D147):
 - the server is resolved by DNS, or given as an address;
 - a TCP connection goes to its port 445;
 - an SMB2 session logs on as the user given, or anonymously, and the share's tree is connected;
@@ -2689,3 +2689,22 @@ sent and checked; sessions can be resumed, as FTPS servers want for data connect
 reasons are told. `TLSTEST.EXE` runs mbedTLS's self-tests on DOS64 and connects: against OpenSSL's `s_server` on the
 host (`tests/lemu/m15-network/start-tls-server.sh`), with a test CA, TLS 1.3 and TLS 1.2 verify, a wrong host name
 is refused, and example.org answers.
+
+### D147: The SMB client is SMB.SYS, a loadable network redirector
+
+2026-12-18. The SMB client left the kernel, as the NIC drivers did (D128): `SMB.SYS` (`drivers/smb`) is the network
+redirector, loaded by `DEVICE=` or `DEVLOAD`, never by NET. It compiles lib/smb in itself, with the parts of lib/fs
+(its names and aliases), lib/nls and lib/base that smbfs needs, freestanding, without SIMD and without stack probes,
+as the kernel is. Driver ABI 9 gives a redirector what it needs from the kernel:
+- NET's system calls (DOS64_SYS_NET_USE to DOS64_SYS_NET_PASSWORD) stay the kernel's, and go to the one redirector a
+  driver registered with `dos64k_redirector_register()`, with the program's arguments, which
+  `dos64k_user_read()`, `dos64k_user_write()` and `dos64k_user_string()` reach; without one they fail with the new
+  DOS64_E_NO_REDIRECTOR (280), which NET explains: the network client is not loaded;
+- network drives: `dos64k_network_drive_add()` gives the redirector's volume, lib/fs's `fs_volume` built by the
+  driver with its own operations, a letter, `dos64k_network_drive_remove()` takes it away, refused while files are
+  open unless forced, and `dos64k_network_drive()` tells what a letter is;
+- the kernel's TCP: `dos64k_tcp_connect()` by name or address, `dos64k_tcp_send()` and `dos64k_tcp_receive()`,
+  which wait as the kernel's own calls do and give up after a time without progress, and `dos64k_tcp_close()`;
+- the host's name, random bytes and the system's date and time.
+The kernel no longer links lib/smb. The interface is not SMB's: an NFS or AFP client would be a redirector too, one at
+a time.

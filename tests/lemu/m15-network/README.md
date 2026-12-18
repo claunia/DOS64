@@ -24,7 +24,9 @@ buffer fills.
    `PING nothing.invalid` cannot find the host.
 4. With the host online, `C:\TESTS\NETTEST HTTP example.org` shows `HTTP/1.1 200 OK` and `C:\TESTS\NETTEST DNS 10.0.2.3
    example.org` its answers; both say `NETTEST: passed`.
-5. `NET USE X: \\10.0.2.100\share Dos64Test! /USER:name`, with the host's user name: `The command completed
+5. Before SMB.SYS is loaded, `NET USE X: \\10.0.2.100\share` says that the network client is not loaded.
+   `DEVLOAD C:\DOS64\SMB.SYS` announces it; a second `DEVLOAD` of it says another redirector is loaded.
+   `NET USE X: \\10.0.2.100\share Dos64Test! /USER:name`, with the host's user name: `The command completed
    successfully.` `DIR X:` shows `Long file name.txt`, `Sub Dir` and the share's free space; `TYPE "X:\Long file
    name.txt"` shows `Hello from Samba`. The aliases work too: `DIR X:\SUBDIR~1` lists `Sub Dir` with `inner.txt`, and
    `TYPE X:\LONGFI~1.TXT` shows `Hello from Samba`.
