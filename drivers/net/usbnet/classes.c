@@ -28,6 +28,17 @@
 
 const char dos64_link_name[] = "USBNET";
 
+/** The classes it takes, for INSTALLHW (D175): CDC-ECM, CDC-NCM, and RNDIS as Windows', wireless and misc ones. */
+static const dos64_usb_class_match classes[] = {
+    {0x02, 0x06, 0x00, 0},
+    {0x02, 0x0D, 0x00, 0},
+    {0x02, 0x02, 0xFF, 0},
+    {0xE0, 0x01, 0x03, 0},
+    {0xEF, 0x04, 0x01, 0},
+};
+
+DOS64_DRIVER_HWIDS(DOS64_HWIDS_USB_CLASS, classes);
+
 const struct usbnet_module usbnet_module = {
     .classes = true,
     .chips   = NULL,

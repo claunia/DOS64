@@ -569,6 +569,8 @@ static const struct pci_device_id tulip_ids[] = {
     {0},
 };
 
+MODULE_DEVICE_TABLE(pci, tulip_ids);
+
 static struct pci_driver tulip_driver = {
     .name     = DRV_NAME,
     .id_table = tulip_ids,

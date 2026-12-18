@@ -46,6 +46,13 @@
 
 #include "xen.h"
 
+/** Xen finds itself by CPUID; its HVM guests show the Xen platform PCI device, which INSTALLHW looks for (D175). */
+static const dos64_pci_match xen_platform[] = {
+    {0x5853, 0x0001, DOS64_HWIDS_ANY, DOS64_HWIDS_ANY, 0, 0}
+};
+
+DOS64_DRIVER_HWIDS(DOS64_HWIDS_PCI, xen_platform);
+
 #define RX_BUFFERS 128  ///< Fewer than the ring's 256 slots: a reposted request never meets an unread response.
 #define TX_BUFFERS 128
 #define VIF_MAX    4

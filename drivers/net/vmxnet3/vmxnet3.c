@@ -710,6 +710,8 @@ static const struct pci_device_id vmxnet3_ids[] = {
     {0},
 };
 
+MODULE_DEVICE_TABLE(pci, vmxnet3_ids);
+
 static struct pci_driver vmxnet3_driver = {
     .name     = DRV_NAME,
     .id_table = vmxnet3_ids,

@@ -543,6 +543,8 @@ static const struct pci_device_id tc905_ids[] = {
     {0},
 };
 
+MODULE_DEVICE_TABLE(pci, tc905_ids);
+
 static struct pci_driver tc905_driver = {
     .name     = DRV_NAME,
     .id_table = tc905_ids,

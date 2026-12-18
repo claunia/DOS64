@@ -1660,6 +1660,8 @@ static const struct pci_device_id rtl8125_ids[] = {
     {0},
 };
 
+MODULE_DEVICE_TABLE(pci, rtl8125_ids);
+
 static struct pci_driver rtl8125_driver = {
     .name     = DRV_NAME,
     .id_table = rtl8125_ids,

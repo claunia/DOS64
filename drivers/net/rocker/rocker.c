@@ -818,6 +818,8 @@ static const struct pci_device_id rocker_ids[] = {
     {0},
 };
 
+MODULE_DEVICE_TABLE(pci, rocker_ids);
+
 static struct pci_driver rocker_driver = {
     .name     = DRV_NAME,
     .id_table = rocker_ids,

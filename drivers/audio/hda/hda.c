@@ -820,6 +820,13 @@ static int add_card(hda *c, uint32_t index, const dos64_pci_info *pci, bool sile
 }
 
 /** Every High Definition Audio controller, up to CARDS: loaded when one at least plays. */
+/** Every High Definition Audio controller, class 04h, subclass 03h. */
+static const dos64_pci_match hda_ids[] = {
+    {DOS64_HWIDS_ANY, DOS64_HWIDS_ANY, DOS64_HWIDS_ANY, DOS64_HWIDS_ANY, 0x040300, 0xFFFF00}
+};
+
+DOS64_DRIVER_HWIDS(DOS64_HWIDS_PCI, hda_ids);
+
 int DriverEntry(const dos64_driver_info *info)
 {
     if(info->abi < DOS64_DRIVER_ABI) return -DOS64_E_BAD_FORMAT;

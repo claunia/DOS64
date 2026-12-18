@@ -580,6 +580,8 @@ static const struct pci_device_id ne2000_ids[] = {
     {0},
 };
 
+MODULE_DEVICE_TABLE(pci, ne2000_ids);
+
 static struct pci_driver ne2000_driver = {
     .name     = DRV_NAME,
     .id_table = ne2000_ids,

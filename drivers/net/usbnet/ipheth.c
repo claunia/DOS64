@@ -29,6 +29,13 @@
 
 const char dos64_link_name[] = "IPHETH";
 
+/** Apple's own USB Ethernet interface, for INSTALLHW (D175). */
+static const dos64_usb_class_match classes[] = {
+    {0xFF, 0xFD, 0x01, 0}
+};
+
+DOS64_DRIVER_HWIDS(DOS64_HWIDS_USB_CLASS, classes);
+
 const struct usbnet_module usbnet_module = {
     .apple   = true,
     .waiting = "iPhones' USB tethering (Personal Hotspot)",

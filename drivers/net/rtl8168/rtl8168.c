@@ -684,6 +684,8 @@ static const struct pci_device_id rtl8168_ids[] = {
     {0},
 };
 
+MODULE_DEVICE_TABLE(pci, rtl8168_ids);
+
 static struct pci_driver rtl8168_driver = {
     .name     = DRV_NAME,
     .id_table = rtl8168_ids,

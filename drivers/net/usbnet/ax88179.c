@@ -606,6 +606,9 @@ static const struct usbnet_match devices[] = {
     {0},
 };
 
+/// The chips' IDs go in the .SYS for INSTALLHW (D175).
+DOS64_DRIVER_HWIDS(DOS64_HWIDS_USB_ID, devices);
+
 const struct usbnet_module usbnet_module = {
     .chips   = devices,
     .waiting = "ASIX AX88179 and AX88178A USB Ethernet adapters",

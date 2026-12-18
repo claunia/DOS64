@@ -711,9 +711,9 @@ sample that links into a working program.
 - [x] System calls that list the machine's hardware (group 0x0B, beside MEM's): the PCI functions with their IDs,
       class and whether a driver has them, the USB devices with their IDs and interfaces' classes, and the ACPI
       namespace's devices with their _HID and _CIDs; and the SDK's wrappers (D174)
-- [ ] Loadable drivers declare the hardware they drive in a section of their `.SYS` that a program reads without
+- [x] Loadable drivers declare the hardware they drive in a section of their `.SYS` that a program reads without
       loading them: PCI IDs and classes, USB IDs and classes, ACPI IDs; the Linux layer's `MODULE_DEVICE_TABLE` makes
-      it from the drivers' own tables, and the native drivers (HDA, AC97) say theirs
+      it from the drivers' own tables, and the native drivers (HDA, AC97) say theirs (D175)
 - [ ] `INSTALLHW`: a text-mode program that finds the machine's hardware, matches it to the drivers in `\DOS64` that
       fit it, such as the sound and network ones, and adds their `DEVICE=` lines to `CONFIG.SYS`, asking before each
       on a list the user checks, and takes out those whose hardware is gone

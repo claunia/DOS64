@@ -462,6 +462,8 @@ static const struct pci_device_id rhine_ids[] = {
     {0},
 };
 
+MODULE_DEVICE_TABLE(pci, rhine_ids);
+
 static struct pci_driver rhine_driver = {
     .name     = DRV_NAME,
     .id_table = rhine_ids,

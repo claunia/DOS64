@@ -480,12 +480,19 @@ struct pci_device_id
     unsigned long driver_data;
 };
 
+// Its first fields are a dos64_pci_match, as INSTALLHW reads them (D175).
+_Static_assert(offsetof(struct pci_device_id, class_mask) == offsetof(dos64_pci_match, class_mask) &&
+                   sizeof(struct pci_device_id) >= sizeof(dos64_pci_match),
+               "pci_device_id starts as a dos64_pci_match");
+
 #define PCI_DEVICE(v, d)  .vendor = (v), .device = (d), .subvendor = PCI_ANY_ID, .subdevice = PCI_ANY_ID
 #define PCI_VDEVICE(v, d) .vendor = PCI_VENDOR_ID_##v, .device = (d), .subvendor = PCI_ANY_ID, .subdevice = PCI_ANY_ID
 #define PCI_DEVICE_CLASS(c, m)                                                                                  \
     .vendor = PCI_ANY_ID, .device = PCI_ANY_ID, .subvendor = PCI_ANY_ID, .subdevice = PCI_ANY_ID, .class = (c), \
     .class_mask = (m)
-#define MODULE_DEVICE_TABLE(type, name)
+/// The driver's table of IDs goes in its .SYS's .hwids section, for INSTALLHW (D175).
+#define DOS64_HWIDS_KIND_pci            DOS64_HWIDS_PCI
+#define MODULE_DEVICE_TABLE(type, name) DOS64_DRIVER_HWIDS(DOS64_HWIDS_KIND_##type, name)
 #define MODULE_LICENSE(x)
 #define MODULE_AUTHOR(x)
 #define MODULE_DESCRIPTION(x)

@@ -618,6 +618,8 @@ static const struct pci_device_id e1000_ids[] = {
     {0},
 };
 
+MODULE_DEVICE_TABLE(pci, e1000_ids);
+
 static struct pci_driver e1000_driver = {
     .name     = DRV_NAME,
     .id_table = e1000_ids,

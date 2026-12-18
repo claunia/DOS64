@@ -92,6 +92,9 @@ struct usbnet_match
     const char               *card;   ///< The card's name, as the driver announces it.
 };
 
+// It starts with the IDs, as INSTALLHW reads DOS64_HWIDS_USB_ID tables (D175).
+_Static_assert(offsetof(struct usbnet_match, product) == 2, "usbnet_match starts with the USB IDs");
+
 struct usbnet
 {
     struct net_device        *netdev;

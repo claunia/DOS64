@@ -335,6 +335,15 @@ static bool known(const dos64_pci_info *pci)
            (pci->vendor_id == 0x8086 || pci->vendor_id == 0x1022 || pci->vendor_id == 0x10DE);
 }
 
+/** The controllers known() takes, for INSTALLHW (D175): AC'97 audio (class 04h, subclass 01h) of these vendors. */
+static const dos64_pci_match ac97_ids[] = {
+    {0x8086, DOS64_HWIDS_ANY, DOS64_HWIDS_ANY, DOS64_HWIDS_ANY, 0x040100, 0xFFFF00},
+    {0x1022, DOS64_HWIDS_ANY, DOS64_HWIDS_ANY, DOS64_HWIDS_ANY, 0x040100, 0xFFFF00},
+    {0x10DE, DOS64_HWIDS_ANY, DOS64_HWIDS_ANY, DOS64_HWIDS_ANY, 0x040100, 0xFFFF00},
+};
+
+DOS64_DRIVER_HWIDS(DOS64_HWIDS_PCI, ac97_ids);
+
 /**
  * Starts the controller PCI function @p index describes as @p c and registers its device: 0, or a negated DOS64_E_*
  * code, said on the screen unless @p silent.

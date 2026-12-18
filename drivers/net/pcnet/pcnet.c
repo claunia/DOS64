@@ -487,6 +487,8 @@ static const struct pci_device_id pcnet_ids[] = {
     {0},
 };
 
+MODULE_DEVICE_TABLE(pci, pcnet_ids);
+
 static struct pci_driver pcnet_driver = {
     .name     = DRV_NAME,
     .id_table = pcnet_ids,

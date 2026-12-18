@@ -1240,6 +1240,9 @@ static const struct usbnet_match devices[] = {
     {0},
 };
 
+/// The chips' IDs go in the .SYS for INSTALLHW (D175).
+DOS64_DRIVER_HWIDS(DOS64_HWIDS_USB_ID, devices);
+
 const char dos64_link_name[] = "ASIX";
 
 const struct usbnet_module usbnet_module = {
