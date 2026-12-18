@@ -579,7 +579,7 @@ sample that links into a working program.
 - [x] AMD PCnet driver, `PCNET.SYS`: QEMU's `pcnet` (the Am79C970A PCnet-PCI II) and the PCnet family
 - [x] Intel 8255x driver, `EEPRO100.SYS`: QEMU's eleven models, `i82550` to `i82801`, and the EtherExpress PRO/100
       family
-- [ ] DEC 21x4x driver, `TULIP.SYS`: QEMU's `tulip` (the 21143), LEMU's `tulip-21041`, and the Tulip family
+- [x] DEC 21x4x driver, `TULIP.SYS`: QEMU's `tulip` (the 21143), LEMU's `tulip-21041`, and the Tulip family
 - [ ] VMware vmxnet3 driver, `VMXNET3.SYS`: QEMU's `vmxnet3`
 - [ ] Intel 82576 driver, `IGB.SYS`: QEMU's `igb`, and the 82575, 82576, 82580, I350 and I210/I211
 - [ ] Rocker switch driver, `ROCKER.SYS`: QEMU's `rocker`, each front port an interface
