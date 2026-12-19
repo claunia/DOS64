@@ -100,21 +100,20 @@ static void to_hex(const uint8_t *data, size_t size, char *out)
     out[size * 2] = '\0';
 }
 
-bool pkg_sign(const uint8_t *data, size_t size, const uint8_t *key, size_t key_size, pkg_random random, void *context,
-              char **out)
+bool pkg_sign_digest(const uint8_t digest[32], const uint8_t *key, size_t key_size, pkg_random random, void *context,
+                     char **out)
 {
     mbedtls_pk_context pk;
-    uint8_t            digest[32], signature[MBEDTLS_PK_SIGNATURE_MAX_SIZE];
+    uint8_t            signature[MBEDTLS_PK_SIGNATURE_MAX_SIZE];
     size_t             length = 0;
     char               id[33];
 
     *out = NULL;
     mbedtls_pk_init(&pk);
-    pkg_sha256(data, size, digest);
 
     bool ok = read_key(&pk, key, key_size, true, random, context) && id_of(&pk, id) &&
-              mbedtls_pk_sign(&pk, MBEDTLS_MD_SHA256, digest, sizeof(digest), signature, sizeof(signature), &length,
-                              random, context) == 0;
+              mbedtls_pk_sign(&pk, MBEDTLS_MD_SHA256, digest, 32, signature, sizeof(signature), &length, random,
+                              context) == 0;
 
     mbedtls_pk_free(&pk);
 
@@ -130,6 +129,15 @@ bool pkg_sign(const uint8_t *data, size_t size, const uint8_t *key, size_t key_s
     strcat(text, "\r\n");
     *out = text;
     return true;
+}
+
+bool pkg_sign(const uint8_t *data, size_t size, const uint8_t *key, size_t key_size, pkg_random random, void *context,
+              char **out)
+{
+    uint8_t digest[32];
+
+    pkg_sha256(data, size, digest);
+    return pkg_sign_digest(digest, key, key_size, random, context, out);
 }
 
 /** The value of @p key in INDEX.SIG's text, into @p out; false when it is not there or too long. */
@@ -164,10 +172,10 @@ static int hex_value(char c)
                                   : -1;
 }
 
-bool pkg_verify(const uint8_t *data, size_t size, const char *signature, const uint8_t *key, size_t key_size)
+bool pkg_verify_digest(const uint8_t digest[32], const char *signature, const uint8_t *key, size_t key_size)
 {
     char    id[33], wanted[40], hex[DER_MAX * 2 + 2];
-    uint8_t der[DER_MAX], digest[32];
+    uint8_t der[DER_MAX];
     size_t  length = 0;
 
     if(!field(signature, "Key", wanted, sizeof(wanted)) || !field(signature, "Signature", hex, sizeof(hex)))
@@ -191,14 +199,18 @@ bool pkg_verify(const uint8_t *data, size_t size, const char *signature, const u
     // The signature must name this key, and the key must sign this data.
     bool ok = read_key(&pk, key, key_size, false, NULL, NULL) && id_of(&pk, id) && !strcmp(id, wanted);
 
-    if(ok)
-    {
-        pkg_sha256(data, size, digest);
-        ok = mbedtls_pk_verify(&pk, MBEDTLS_MD_SHA256, digest, sizeof(digest), der, length) == 0;
-    }
+    if(ok) ok = mbedtls_pk_verify(&pk, MBEDTLS_MD_SHA256, digest, 32, der, length) == 0;
 
     mbedtls_pk_free(&pk);
     return ok;
+}
+
+bool pkg_verify(const uint8_t *data, size_t size, const char *signature, const uint8_t *key, size_t key_size)
+{
+    uint8_t digest[32];
+
+    pkg_sha256(data, size, digest);
+    return pkg_verify_digest(digest, signature, key, key_size);
 }
 
 bool pkg_make_key(pkg_random random, void *context, char **private_pem, char **public_pem)

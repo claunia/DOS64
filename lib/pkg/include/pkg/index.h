@@ -42,7 +42,8 @@
  *     Conflicts=
  *
  * INDEX.SIG holds the ECDSA P-256 signature of the index's SHA-256, by the key whose ID it gives: the first 16 bytes,
- * in hexadecimal, of the SHA-256 of the public key's DER form.
+ * in hexadecimal, of the SHA-256 of the public key's DER form. Each package file is signed too, on its own, in the same
+ * way: FILE.SIG beside it, as SDK.PKG.SIG, signs the file's SHA-256, so that a package is checked whatever brought it.
  *
  *     Key=<32 hexadecimal digits>
  *     Signature=<the signature's DER form, in hexadecimal>
@@ -64,6 +65,9 @@ extern "C"
 
 #define PKG_INDEX_FILE     "INDEX.INI"
 #define PKG_SIGNATURE_FILE "INDEX.SIG"
+
+/// What a package file's signature is named after: the file's name with this after it.
+#define PKG_SIGNATURE_EXTENSION ".SIG"
 
     typedef enum
     {
@@ -152,6 +156,13 @@ extern "C"
 
     /** Whether INDEX.SIG's @p signature, a string, signs @p data with the public key @p key, in PEM or DER. */
     bool pkg_verify(const uint8_t *data, size_t size, const char *signature, const uint8_t *key, size_t key_size);
+
+    /** As pkg_sign(), for data whose SHA-256 is @p digest, as a package file's, which is not held in memory whole. */
+    bool pkg_sign_digest(const uint8_t digest[32], const uint8_t *key, size_t key_size, pkg_random random,
+                         void *context, char **out);
+
+    /** As pkg_verify(), for data whose SHA-256 is @p digest. */
+    bool pkg_verify_digest(const uint8_t digest[32], const char *signature, const uint8_t *key, size_t key_size);
 
     /**
      * Makes a new key pair, the private key and the public one in PEM, from malloc; false when it cannot. A host

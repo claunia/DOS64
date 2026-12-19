@@ -249,6 +249,19 @@ TEST(PkgIndex, Signatures)
 
     // A private key is not taken for a public one, nor text for a key.
     EXPECT_FALSE(pkg_key_id(bytes("not a key"), 9, id));
+    // A package file's signature, made from its SHA-256, verifies as the data's, and the other way round.
+    uint8_t digest[32];
+    char   *by_digest;
+
+    pkg_sha256(data.data(), data.size(), digest);
+    ASSERT_TRUE(
+        pkg_sign_digest(digest, bytes(secret), std::strlen(secret), mbedtls_ctr_drbg_random, &random.drbg, &by_digest));
+    EXPECT_TRUE(pkg_verify(bytes(data.c_str()), data.size(), by_digest, bytes(public_key), std::strlen(public_key)));
+    EXPECT_TRUE(pkg_verify_digest(digest, signature, bytes(public_key), std::strlen(public_key)));
+    digest[0] ^= 1;
+    EXPECT_FALSE(pkg_verify_digest(digest, by_digest, bytes(public_key), std::strlen(public_key)));
+    std::free(by_digest);
+
     char *none = nullptr;
 
     EXPECT_FALSE(pkg_sign(bytes("x"), 1, bytes(public_key), std::strlen(public_key), mbedtls_ctr_drbg_random,
