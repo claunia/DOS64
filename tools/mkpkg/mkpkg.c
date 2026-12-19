@@ -26,6 +26,7 @@
  *   mkpkg index --directory <dir> [--title <text>] [--key <private key>]
  *   mkpkg key --private <file> --public <file>
  *   mkpkg sign --key <private key> <file>...
+ *   mkpkg install --repository <dir> --root <dir> [package...]
  *
  * build reads every packages/NAME.INI of --definitions, gives each file of the staged tree to the package with the
  * longest path holding it, and fails when a file has none. Each package, NAME.PKG in --output, holds PACKAGE.INI, its
@@ -38,6 +39,10 @@
  * without --key, the signatures there go, as they may no longer sign what is there. sign signs files on their own, as
  * a package put in a repository by hand. key makes a new ECDSA P-256 key pair in PEM, refusing to write over a private
  * key.
+ *
+ * install installs the packages named of the repository --repository, every one when none is, with those they need,
+ * into --root, a directory taken as a drive's root, recording them in DOS64\PACKAGES as PKG does: the images are made
+ * from such directories.
  *
  * Files are compressed with Zstandard at --level, 9 when not given. They are dated by SOURCE_DATE_EPOCH when it is
  * set, so that the same files give the same packages, and by their own times otherwise.
@@ -65,6 +70,7 @@
 
 #include "definition.h"
 #include "index.h"
+#include "install.h"
 
 #define MAX_DEFINITIONS 64
 
@@ -448,7 +454,8 @@ static void usage(void)
                     "                   --output <dir> [--sources <file>] [--url <url>] [--level <1-22>]\n"
                     "       mkpkg index --directory <dir> [--title <text>] [--key <private key>]\n"
                     "       mkpkg key --private <file> --public <file>\n"
-                    "       mkpkg sign --key <private key> <file>...\n");
+                    "       mkpkg sign --key <private key> <file>...\n"
+                    "       mkpkg install --repository <dir> --root <dir> [package...]\n");
     exit(2);
 }
 
@@ -638,6 +645,31 @@ static int make_index(int argc, char **argv)
     return 0;
 }
 
+// ----- Installing, as the images are made
+
+static int install_packages(int argc, char **argv)
+{
+    const char *repository = NULL, *root = NULL;
+    int         first = argc;
+
+    for(int i = 2; i < argc && first == argc; i++)
+        if(!strcmp(argv[i], "--repository") && i + 1 < argc)
+            repository = argv[++i];
+        else if(!strcmp(argv[i], "--root") && i + 1 < argc)
+            root = argv[++i];
+        else
+            first = i;
+
+    if(!repository || !root) usage();
+
+    char error[PKG_PATH_MAX * 2 + 256];
+
+    if(!mkpkg_install(repository, root, (const char *const *)argv + first, argc - first, error, sizeof(error)))
+        die("%s", error);
+
+    return 0;
+}
+
 int main(int argc, char **argv)
 {
     const char *root = NULL, *definitions = NULL, *source_root = NULL, *version = NULL, *output = NULL;
@@ -649,6 +681,8 @@ int main(int argc, char **argv)
     if(argc >= 2 && !strcmp(argv[1], "key")) return make_key(argc, argv);
 
     if(argc >= 2 && !strcmp(argv[1], "sign")) return sign_files(argc, argv);
+
+    if(argc >= 2 && !strcmp(argv[1], "install")) return install_packages(argc, argv);
 
     if(argc < 2 || strcmp(argv[1], "build")) usage();
 

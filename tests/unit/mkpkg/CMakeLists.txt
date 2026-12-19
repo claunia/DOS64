@@ -19,8 +19,9 @@
 # Tests of mkpkg's package definitions, built from the tool's own source.
 
 dos64_add_unit_test(mkpkg_tests
-                    SOURCES definition_tests.cpp index_tests.cpp "${PROJECT_SOURCE_DIR}/tools/mkpkg/definition.c"
-                            "${PROJECT_SOURCE_DIR}/tools/mkpkg/index.c"
+                    SOURCES definition_tests.cpp index_tests.cpp install_tests.cpp
+                            "${PROJECT_SOURCE_DIR}/tools/mkpkg/definition.c" "${PROJECT_SOURCE_DIR}/tools/mkpkg/index.c"
+                            "${PROJECT_SOURCE_DIR}/tools/mkpkg/install.c"
                     LIBRARIES dos64_pkg)
 target_include_directories(mkpkg_tests PRIVATE "${PROJECT_SOURCE_DIR}/tools/mkpkg")
 target_compile_definitions(mkpkg_tests PRIVATE DOS64_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
