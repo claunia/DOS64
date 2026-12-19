@@ -3381,3 +3381,18 @@ says `End of input file`, and `[n]W` takes the first n lines out of memory, whic
 file as name.$$$, renames the old one to name.BAK, then names the new one, without asking, and Q asks `Abort edit
 (Y/N)?`. FreeDOS's `E` and `W` followed by a file name, writing there instead, and its `?` list of commands remain. No
 Ctrl+Z is added at the end of a file written, as DOS64's other editors add none.
+
+### D187: EXE2BIN is Open Watcom's, under its own license, with MS-DOS EXE2BIN's behaviour
+
+2026-12-19. EXE2BIN.EXE is ported from FreeDOS EXE2BIN 1.5a, Open Watcom's EXE2BIN, imported unmodified into
+apps/exe2bin, reformatted, then changed. Its license, the Sybase Open Watcom Public License 1.0, is not compatible with
+the GPL, so it stays a program of its own aggregated with DOS64, as AGENTS.md allows bundled programs, linking nothing
+of DOS64's but the SDK's runtime; UPSTREAM.md lists its changes, as that license asks. It behaves as MS-DOS's EXE2BIN:
+`EXE2BIN input-file [output-file]`, .EXE and .BIN by default, nothing shown when the conversion works, an image with
+CS:IP 0000:0100 written without its first 100h bytes as a .COM file, a binary file with relocations made for the segment
+typed at `Fix-ups needed - base segment (hex):`, and MS-DOS's messages: `File not found`, `File cannot be converted` for
+a file that is not an .EXE or breaks MS-DOS's limits (64 KB, no stack, CS:IP 0000:0000 or 0000:0100, no relocations in a
+.COM file), `File creation error`, `Insufficient disk space`. Open Watcom's switches stay, in either case: /Q, /H and /R
+to show the header and the relocations, /L=seg for the segment without asking, and /X to convert files beyond MS-DOS's
+limits. Its relocations are sorted before they are applied, as an .EXE file need not list them in the order of the
+places they patch.

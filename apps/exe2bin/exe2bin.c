@@ -36,13 +36,13 @@
  * address the image is supposed to be loaded at.
  */
 
+#include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 #include "watcom.h" /* unsigned_16, ..., endian-macros, ...*/
 
-#include "banner.h" /* Watcom banner*/
 #include "exedos.h" /* dos_exe_header, ...*/
 
 #ifdef __TURBOC__
@@ -65,6 +65,7 @@
 #define ERR_ALLOC   0x03
 #define ERR_READ    0x04
 #define ERR_WRITE   0x05
+#define ERR_HELP    0x06
 
 typedef struct reloc_table
 {
@@ -333,67 +334,95 @@ static void with_extension(char *out, const char *name, const char *ext, int rep
         snprintf(out, _MAX_PATH, "%.*s%s", (int)(dot ? (size_t)(dot - name) : strlen(name)), name, ext);
 }
 
-/* parse the command-line and initialize/populate the argument-structure arg.*/
+/*
+ * parse the command-line and initialize/populate the argument-structure arg: the options, in either case and
+ * anywhere on the line, and up to two file names.
+ */
 
 int parse_cmdline(arguments *arg, int argc, char *argv[])
 {
-    int i;
+    int i, names = 0;
 
+    arg->iname[0]     = '\0';
     arg->opt.be_ext   = 0;
     arg->opt.be_quiet = 0;
     arg->opt.disp_h   = 0;
     arg->opt.disp_r   = 0;
     arg->opt.have_l   = 0;
+    arg->opt.lseg     = 0;
 
-    /* process the passed options*/
-    i = 1;
-    while((i < argc) && ((*argv[i] == '-') || (*argv[i] == '/')))
+    for(i = 1; i < argc; i++)
     {
-        switch(argv[i][1])
+        if(*argv[i] == '/' || *argv[i] == '-')
         {
-            case 'q':
-                arg->opt.be_quiet = 1;
-                break;
-            case 'h':
-                arg->opt.disp_h = 1;
-                break;
-            case 'r':
-                arg->opt.disp_r = 1;
-                break;
-            case 'l':
-                if(argv[i][2] != '=') { return (ERR_USAGE); }
-                arg->opt.lseg   = (unsigned_16)strtol(argv[i] + 3, NULL, 0);
-                arg->opt.have_l = 1;
-                break;
-            case 'x':
-                arg->opt.be_ext = 1;
-                break;
-            default:
-                return (ERR_USAGE);
+            switch(tolower((unsigned char)argv[i][1]))
+            {
+                case '?':
+                    return (ERR_HELP);
+                case 'q':
+                    arg->opt.be_quiet = 1;
+                    break;
+                case 'h':
+                    arg->opt.disp_h = 1;
+                    break;
+                case 'r':
+                    arg->opt.disp_r = 1;
+                    break;
+                case 'l':
+                    if(argv[i][2] != '=') { return (ERR_USAGE); }
+                    arg->opt.lseg   = (unsigned_16)strtol(argv[i] + 3, NULL, 0);
+                    arg->opt.have_l = 1;
+                    break;
+                case 'x':
+                    arg->opt.be_ext = 1;
+                    break;
+                default:
+                    return (ERR_USAGE);
+            }
+            continue;
         }
-        i++;
-    }
-
-    /*process file-name(s)*/
-    if(i < argc)
-    {
         /* the input's name with .exe when it has no extension, the output's with .bin in its place */
-        with_extension(arg->iname, argv[i], ".exe", 0);
-        i++;
-        if(i < argc)
+        if(names == 0)
+            with_extension(arg->iname, argv[i], ".exe", 0);
+        else if(names == 1)
         {
             strncpy(arg->oname, argv[i], _MAX_PATH - 1);
             arg->oname[_MAX_PATH - 1] = '\0';
         }
         else
-            with_extension(arg->oname, arg->iname, ".bin", 1);
+            return (ERR_USAGE);
+        names++;
     }
-    else
-    {
-        return (ERR_USAGE);
-    }
+    if(names == 0) { return (ERR_USAGE); }
+    if(names == 1) { with_extension(arg->oname, arg->iname, ".bin", 1); }
 
     return (ERR_NONE);
+}
+
+/* MS-DOS's question for the segment a binary file with relocations is to be loaded at: false when none is typed */
+
+static int ask_segment(unsigned_16 *segment)
+{
+    char          line[32];
+    char         *end;
+    unsigned long value;
+
+    printf("Fix-ups needed - base segment (hex): ");
+    fflush(stdout);
+    if(!fgets(line, sizeof(line), stdin)) { return (0); }
+    value = strtoul(line, &end, 16);
+    if(end == line || value > 0xFFFF) { return (0); }
+    *segment = (unsigned_16)value;
+    return (1);
+}
+
+/* the relocations in the order of the places they patch, which copy_bindata goes through once */
+
+static int by_place(const void *a, const void *b)
+{
+    unsigned_32 x = *(const unsigned_32 *)a, y = *(const unsigned_32 *)b;
+
+    return (x > y) - (x < y);
 }
 
 int main(int argc, char *argv[])
@@ -405,42 +434,43 @@ int main(int argc, char *argv[])
     unsigned_32     tot_skip;
     int             result;
 
+    /* As MS-DOS's EXE2BIN, nothing is said when all goes well: Open Watcom's banner is not shown. */
     result = parse_cmdline(&arg, argc, argv);
-    if(!arg.opt.be_quiet)
-    {
-        puts(banner1w("EXE to Binary Converter", _EXE2BIN_VERSION_));
-        puts(banner3);
-    }
     if(result)
     {
-        puts("EXE2BIN [options] exe_file[.exe] [bin_file]\n"
-             "Options:\n"
-             "\t/Q        suppress informational messages\n"
-             "\t/H        display exe-header\n"
-             "\t/R        display relocations\n"
-             "\t/L=<seg>  relocate exe_file to segment <seg>\n"
-             "\t/X        extended behaviour, e.g. files > 64KB");
-        return (EXIT_FAILURE);
+        if(result != ERR_HELP) { puts(arg.iname[0] ? "Invalid parameter" : "Required parameter missing"); }
+        puts("Converts .EXE (executable) files to binary format.\n\n"
+             "EXE2BIN [drive1:][path1]input-file [[drive2:][path2]output-file]\n"
+             "        [/Q] [/H] [/R] [/L=seg] [/X]\n\n"
+             "  input-file   The .EXE file to convert.\n"
+             "  output-file  The binary file to make, input-file with .BIN by default.\n"
+             "  /Q           Says nothing but errors.\n"
+             "  /H           Shows the .EXE header.\n"
+             "  /R           Shows the relocations.\n"
+             "  /L=seg       Relocates the file to segment seg, without asking for it.\n"
+             "  /X           Converts what MS-DOS's could not, such as files over 64 KB.");
+        return (result == ERR_HELP ? EXIT_SUCCESS : EXIT_FAILURE);
     }
 
     if((arg.ifile = fopen(arg.iname, "rb")) == NULL)
     {
-        printf("Error opening %s for reading.\n", arg.iname);
+        printf("File not found\n");
         return (EXIT_FAILURE);
     }
 
     if((header = get_header(arg.ifile)) == NULL || (header->signature != DOS_SIGNATURE))
     {
-        printf("Error. %s has no valid exe-header.\n", arg.iname);
+        printf("File cannot be converted\n");
         return (EXIT_FAILURE);
     }
 
     if((reltab = get_reltab(arg.ifile, header)) == NULL)
     {
-        printf("Error allocating/reading reloc-table.\n");
+        printf("Insufficient memory\n");
         free(header);
         return (EXIT_FAILURE);
     }
+    qsort(reltab->reloc, reltab->num, sizeof(reltab->reloc[0]), by_place);
     reltab->lseg = arg.opt.lseg;
 
     if(arg.opt.disp_h)
@@ -450,15 +480,6 @@ int main(int argc, char *argv[])
     }
 
     if(arg.opt.disp_r) { disp_reltab(reltab); }
-
-    if(reltab->num && !arg.opt.have_l)
-    {
-        printf("Error. Option \"-l=<seg>\" mandatory (there are "
-               "relocations).\n");
-        free(header);
-        free(reltab);
-        return (EXIT_FAILURE);
-    }
 
     tot_skip = header->hdr_size << 4;
     bin_size = header->mod_size + ((header->file_size - 1) << 9) - tot_skip;
@@ -493,6 +514,7 @@ int main(int argc, char *argv[])
         }
         if(result != ERR_NONE)
         {
+            printf("File cannot be converted\n");
             free(header);
             free(reltab);
             return (EXIT_FAILURE);
@@ -504,9 +526,18 @@ int main(int argc, char *argv[])
         }
     }
 
+    /* a binary file with relocations is made for the segment given with /L, or asked for as MS-DOS's EXE2BIN did */
+    if(reltab->num && !arg.opt.have_l && !ask_segment(&reltab->lseg))
+    {
+        printf("File cannot be converted\n");
+        free(header);
+        free(reltab);
+        return (EXIT_FAILURE);
+    }
+
     if((arg.ofile = fopen(arg.oname, "wb")) == NULL)
     {
-        printf("Error opening %s for writing.\n", arg.oname);
+        printf("File creation error\n");
         free(header);
         free(reltab);
         return (EXIT_FAILURE);
@@ -517,13 +548,13 @@ int main(int argc, char *argv[])
         switch(result)
         {
             case ERR_ALLOC:
-                printf("Error allocating file I/O buffer.\n");
+                printf("Insufficient memory\n");
                 break;
             case ERR_READ:
-                printf("Error reading while copying data.\n");
+                printf("WARNING - Read error in EXE file.\n          Amount read less than size in header.\n");
                 break;
             case ERR_WRITE:
-                printf("Error writing while copying data.\n");
+                printf("Insufficient disk space\n");
                 break;
         }
         free(header);
@@ -535,6 +566,13 @@ int main(int argc, char *argv[])
 
     free(header);
     free(reltab);
+    fclose(arg.ifile);
+    if(fclose(arg.ofile))
+    {
+        printf("Insufficient disk space\n");
+        remove(arg.oname);
+        return (EXIT_FAILURE);
+    }
 
     return (EXIT_SUCCESS);
 }
