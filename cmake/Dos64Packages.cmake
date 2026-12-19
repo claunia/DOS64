@@ -89,19 +89,22 @@ function(dos64_add_packages_target)
         VERBATIM)
 
     add_custom_target(packages ALL DEPENDS "${stamp}")
-    dos64_add_usb_images("${stamp}")
+    dos64_add_package_images("${stamp}")
 endfunction()
 
-# The USB images, to be written to a stick and started on a UEFI computer, made from the packages of <stamp>'s build:
+# The images that hold the packages of <stamp>'s build:
+#   dos64.iso                ISO9660 CD with an El Torito EFI boot image: the staged tree, and the packages in
+#                            \PACKAGES as a repository, which SETUP installs from
 #   dos64-usb-installer.img  DOS64 alone, installed, with every package in \PACKAGES as a repository, starting SETUP
 #   dos64-usb-live.img       every package installed, with its records, to use DOS64 from the stick
-function(dos64_add_usb_images stamp)
+function(dos64_add_package_images stamp)
     get_property(disk_size GLOBAL PROPERTY DOS64_DISK_SIZE)
 
     if(NOT disk_size)
         set(disk_size 64)
     endif()
 
+    set(iso "${DOS64_IMAGES_DIR}/dos64.iso")
     set(installer "${DOS64_IMAGES_DIR}/dos64-usb-installer.img")
     set(live "${DOS64_IMAGES_DIR}/dos64-usb-live.img")
     set(installer_root "${CMAKE_BINARY_DIR}/stage-usb-installer")
@@ -111,7 +114,7 @@ function(dos64_add_usb_images stamp)
     # The installer starts SETUP when it boots, from AUTOEXEC.BAT.
     file(WRITE "${autoexec}" "@ECHO OFF\r\nSETUP\r\n")
 
-    add_custom_command(OUTPUT "${installer}" "${live}"
+    add_custom_command(OUTPUT "${iso}" "${installer}" "${live}"
         COMMAND "${CMAKE_COMMAND}" -E make_directory "${DOS64_IMAGES_DIR}"
         COMMAND "${CMAKE_COMMAND}" -E rm -rf "${live_root}" "${installer_root}"
         COMMAND "${DOS64_MKPKG}" install --repository "${DOS64_PACKAGES_DIR}" --root "${live_root}"
@@ -123,9 +126,11 @@ function(dos64_add_usb_images stamp)
         COMMAND "${CMAKE_COMMAND}" -E copy "${autoexec}" "${installer_root}/AUTOEXEC.BAT"
         COMMAND "${DOS64_MKIMAGE}" disk --output "${installer}" --root "${installer_root}" --size ${disk_size}
                 --fs fat32 --label DOS64
+        COMMAND "${DOS64_MKIMAGE}" iso --output "${iso}" --root "${DOS64_STAGE_DIR}" --label DOS64
+                --add "PACKAGES=${installer_root}/PACKAGES"
         DEPENDS dos64_host_tools "${stamp}" "${autoexec}"
-        COMMENT "Building the USB images, the installer and the live one"
+        COMMENT "Building the CD and the USB images, the installer and the live one"
         VERBATIM)
 
-    add_custom_target(usb-images ALL DEPENDS "${installer}" "${live}")
+    add_custom_target(package-images ALL DEPENDS "${iso}" "${installer}" "${live}")
 endfunction()

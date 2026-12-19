@@ -84,7 +84,7 @@ fields read and write.
 | Variants        | Floppy (FAT12), exFAT with ESP, NVMe, USB input and storage without PS/2, network cards
 
 VM definitions and launch notes are in `tests/lemu/vms/`. Images are built by `tools/mkimage`, run from the
-`images` build target, and the USB images from the `usb-images` target, after the packages.
+`images` build target, and the CD and the USB images, which hold the packages, from the `package-images` target.
 
 ### Conventions
 
