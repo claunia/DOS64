@@ -10,20 +10,22 @@ jumps, as in MS-DOS 6 and DR-DOS. The file is optional.
 Directives:
 
   <BREAK>        Ctrl+C checking, ON or OFF.
-  <BUFFERS>      The size of the disk cache. BUFFERSHIGH is the same.
+  <BUFFERS>      The size of the disk cache. BUFFERSHIGH and HIBUFFERS are
+                 the same.
   <CLS>          Clears the screen.
   <COUNTRY>      The country, code page and country file.
   <CPOS>         Moves the cursor.
-  <DEVICE>       Loads a driver, or runs a program. DEVICEHIGH is the same.
-  <DOS>          Accepted, and ignored.
+  <DEVICE>       Loads a driver, or runs a program. DEVICEHIGH and HIDEVICE
+                 are the same.
+  <DOS>          Accepted, and ignored, as is HIDOS.
   <ECHO>         Shows a line of text.
   <EXIT>         Stops reading CONFIG.SYS.
   <FILES>        How many files can be open at once. FILESHIGH is the same.
   <GOSUB>        Carries out the lines after a label, then comes back.
   <GOTO>         Goes on from a label.
   <INCLUDE>      Carries out the lines of another block.
-  <INSTALL>      Runs a program once CONFIG.SYS is read. INSTALLHIGH is
-                 the same.
+  <INSTALL>      Runs a program once CONFIG.SYS is read. INSTALLHIGH and
+                 HIINSTALL are the same.
   <LASTDRIVE>    The last drive letter. LASTDRIVEHIGH is the same.
   <MENUCOLOR>    The colours of the start-up menu.
   <MENUDEFAULT>  The menu's default item, and how long it waits.

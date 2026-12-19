@@ -1,9 +1,10 @@
-.topic DEVICE DEVICEHIGH
+.topic DEVICE DEVICEHIGH HIDEVICE
 .title DEVICE (CONFIG.SYS)
 Loads a driver while CONFIG.SYS is read, or runs a program after it.
 
   DEVICE=[drive:][path]filename [parameters]
   DEVICEHIGH=[/L:regions] [/S] [drive:][path]filename [parameters]
+  HIDEVICE=[SIZE=size] [drive:][path]filename [parameters]
 
   filename     A driver, a .SYS file, or a program, a .EXE or .COM file.
   parameters   What the driver or program is given, as written.
@@ -29,6 +30,7 @@ be run this way and with INSTALL together.
 DEVICEHIGH is the same as DEVICE: DOS64 has no conventional memory to
 save. The options MS-DOS's MEMMAKER writes before the file's name, /L:,
 /S and SIZE=, are passed over, so its lines load the driver as DEVICE.
+DR-DOS's HIDEVICE is DEVICEHIGH too, its SIZE= passed over.
 
 DEVLOAD loads a driver from the command line, and INSTALLHW adds the
 DEVICE lines for the drivers of the hardware it finds.

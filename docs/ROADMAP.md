@@ -872,8 +872,10 @@ hardware or feature does not apply).
       `\DRDOS` there, and `LOGIN dirpath` moves them; `LOCK` takes the same keys; with security on, a system started
       from a diskette reaches no fixed disk until LOGIN has the Master Key
 - [ ] `MEMMAX`: DR-DOS 6's switch of the lower, upper and video memory DOS programs may use, for the VDM's programs
+- [x] CONFIG.SYS: DR-DOS 6's `HIBUFFERS`, `HIDEVICE`, `HIDOS` and `HIINSTALL`, its names of `BUFFERSHIGH`,
+      `DEVICEHIGH`, `DOS=HIGH` and `INSTALLHIGH`
 - [ ] CONFIG.SYS: DR-DOS 6's directives that DOS64 does not take yet (User Guide, chapter 11): `CHAIN`, `DRIVPARM`,
-      `FCBS`, `HIBUFFERS`, `HIDEVICE`, `HIDOS`, `HIINSTALL` and `HISTORY`
+      `FCBS` and `HISTORY`
 - [ ] `SCRIPT`
 - [ ] `XDEL`, `XDIR`
 - [ ] `SID` debugger

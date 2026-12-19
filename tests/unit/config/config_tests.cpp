@@ -124,6 +124,14 @@ TEST(Config, ParsesDirectivesAndValues)
     EXPECT_EQ(line.directive, CONFIG_INSTALL);
     EXPECT_EQ(value(line), "C:\\TSR.EXE /S");
 
+    // DR-DOS's names: HIDEVICE's SIZE= is passed over too.
+    line = parse("HIDEVICE SIZE=1A0 C:\\DOS64\\ANSI.SYS");
+    EXPECT_EQ(line.directive, CONFIG_DEVICE);
+    EXPECT_EQ(value(line), "C:\\DOS64\\ANSI.SYS");
+    EXPECT_EQ(parse("HIINSTALL=C:\\TSR.EXE").directive, CONFIG_INSTALL);
+    EXPECT_EQ(parse("HIBUFFERS=20").directive, CONFIG_BUFFERS);
+    EXPECT_EQ(parse("HIDOS=ON").directive, CONFIG_DOS);
+
     // DEVICE takes no such options.
     EXPECT_EQ(value(parse("DEVICE=/L:1 C:\\X.SYS")), "/L:1 C:\\X.SYS");
 

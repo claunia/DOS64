@@ -66,6 +66,8 @@ static bool device_line(const char *p, const char *end, config_device *out)
 
     if(starts(p, end, "DEVICEHIGH"))
         p += 10;
+    else if(starts(p, end, "HIDEVICE"))
+        p += 8;
     else if(starts(p, end, "DEVICE"))
         p += 6;
     else
@@ -77,7 +79,7 @@ static bool device_line(const char *p, const char *end, config_device *out)
 
     p++;
 
-    // DEVICEHIGH's own SIZE= and /L: options come before the path.
+    // DEVICEHIGH's and HIDEVICE's own SIZE= and /L: options come before the path.
     for(;;)
     {
         while(p < end && (*p == ' ' || *p == '\t')) p++;

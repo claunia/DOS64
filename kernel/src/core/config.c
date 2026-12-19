@@ -45,6 +45,10 @@ static const struct
     {         "EXIT",        CONFIG_EXIT},
     {        "GOSUB",       CONFIG_GOSUB},
     {         "GOTO",        CONFIG_GOTO},
+    {    "HIBUFFERS",     CONFIG_BUFFERS}, // DR-DOS's names of BUFFERSHIGH, DEVICEHIGH, DOS=HIGH and INSTALLHIGH.
+    {     "HIDEVICE",      CONFIG_DEVICE},
+    {        "HIDOS",         CONFIG_DOS},
+    {    "HIINSTALL",     CONFIG_INSTALL},
     {       "RETURN",      CONFIG_RETURN},
     {       "SWITCH",      CONFIG_SWITCH},
     {      "TIMEOUT",     CONFIG_TIMEOUT},
@@ -198,9 +202,12 @@ void config_parse_line(const char *text, size_t length, unsigned number, config_
 
     while(at < length && is_blank(text[at])) at++;
 
-    // DEVICEHIGH and INSTALLHIGH load where DEVICE and INSTALL do: their upper memory options are passed over.
+    // DEVICEHIGH and INSTALLHIGH, and DR-DOS's HIDEVICE and HIINSTALL, load where DEVICE and INSTALL do: their upper
+    // memory options are passed over.
     if(config_name_is(line->name, line->name_length, "DEVICEHIGH") ||
-       config_name_is(line->name, line->name_length, "INSTALLHIGH"))
+       config_name_is(line->name, line->name_length, "INSTALLHIGH") ||
+       config_name_is(line->name, line->name_length, "HIDEVICE") ||
+       config_name_is(line->name, line->name_length, "HIINSTALL"))
         for(;;)
         {
             size_t end = at;

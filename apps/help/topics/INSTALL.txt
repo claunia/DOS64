@@ -1,9 +1,10 @@
-.topic INSTALL INSTALLHIGH
+.topic INSTALL INSTALLHIGH HIINSTALL
 .title INSTALL (CONFIG.SYS)
 Runs a program once CONFIG.SYS has been read, before the shell starts.
 
   INSTALL=[drive:][path]filename [parameters]
   INSTALLHIGH=[/L:regions] [/S] [drive:][path]filename [parameters]
+  HIINSTALL=[drive:][path]filename [parameters]
 
   filename     The program to run, with its extension.
   parameters   What the program is given, as written.
@@ -16,9 +17,10 @@ missing filename" and "Error in CONFIG.SYS line n". Up to 16 programs can
 be run this way. Give the program's full path: the shell's PATH is not set
 yet.
 
-INSTALLHIGH is the same as INSTALL; the upper memory options /L: and /S
-before the program's name are passed over. When F5 is pressed while F8 asks
-about the lines, the INSTALL programs do not run.
+INSTALLHIGH, and DR-DOS's HIINSTALL, are the same as INSTALL; the upper
+memory options /L: and /S before the program's name are passed over. When
+F5 is pressed while F8 asks about the lines, the INSTALL programs do not
+run.
 
 Related: <CONFIG.SYS>, <DEVICE>, <NLSFUNC>, <KEYB>
 .page Examples

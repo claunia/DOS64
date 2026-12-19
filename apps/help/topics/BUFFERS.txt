@@ -1,10 +1,11 @@
-.topic BUFFERS BUFFERSHIGH
+.topic BUFFERS BUFFERSHIGH HIBUFFERS
 .title BUFFERS (CONFIG.SYS)
 Sets the size of DOS64's disk cache, in buffers. Each buffer holds one
 sector of up to 4 KB.
 
   BUFFERS=n[,m]
   BUFFERSHIGH=n[,m]
+  HIBUFFERS=n[,m]
 
   n   Buffers in the cache, from 1 to 16384 (64 MB).
   m   MS-DOS's secondary cache. Accepted, and ignored.
@@ -15,8 +16,8 @@ BUFFERS only ever makes the cache larger: a number below the size it
 already has changes nothing. So the MS-DOS values of old CONFIG.SYS files,
 such as BUFFERS=20, are harmless.
 
-BUFFERSHIGH is the same as BUFFERS: DOS64 has no conventional memory to
-save.
+BUFFERSHIGH, and DR-DOS's HIBUFFERS, are the same as BUFFERS: DOS64 has no
+conventional memory to save.
 
 A number out of range, or a value that is not a number, gives "Error in
 CONFIG.SYS line n". SMARTDRV can change the cache's settings once DOS64
