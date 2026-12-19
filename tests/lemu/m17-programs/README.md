@@ -247,7 +247,11 @@ With the disks FORMAT's scenario formatted:
    clean, E:'s DOCS tree is back, and the files are the same as in the copies.
 3. **The prior image.** After `MIRROR A:` twice, `UNFORMAT A: /TEST` names the last and the prior image, takes P,
    and shows `Would write sectors 0 to 32.` without writing.
-4. **Partition tables.** After `MIRROR /PARTN`, `UNFORMAT /PARTN /L` lists disk 1's two partitions, types 06 and EF;
+4. **Without MIRORSAV.FIL.** After `FORMAT A: /Q /AUTOTEST` of the diskette with DOCS and TOOLS, then
+   `ATTRIB -R -H -S A:\MIRORSAV.FIL` and `DEL A:\MIRORSAV.FIL`, `UNFORMAT A:` says `Searching drive A: for an
+   image...` and `An image was found.`; answered Y, `DIR /S /B A:\` shows DOCS, DOCS\SUB and TOOLS with their files,
+   and `fsck.fat -n` finds the diskette clean.
+5. **Partition tables.** After `MIRROR /PARTN`, `UNFORMAT /PARTN /L` lists disk 1's two partitions, types 06 and EF;
    `UNFORMAT /PARTN`, answered Y, writes them back.
 
 ## UNFORMAT without an image

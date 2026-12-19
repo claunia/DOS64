@@ -636,3 +636,98 @@ mirror_status mirror_open_image(const mirror_drive *d, const mirror_range *saved
     free(piece);
     return status;
 }
+
+/** A date as one number, to find the newest image. */
+static uint64_t when(const mirror_info *info)
+{
+    return (uint64_t)info->year << 40 | (uint64_t)info->month << 32 | (uint64_t)info->day << 24 |
+           (uint64_t)info->hour << 16 | (uint64_t)info->minute << 8 | info->second;
+}
+
+/**
+ * Opens the image whose header is at @p sector: its tables follow it there, in the image's first run, whose runs
+ * table must start at that sector.
+ */
+static mirror_status open_at(const mirror_drive *d, uint64_t sector, const uint8_t *head, mirror_info *info,
+                             mirror_range **ranges, mirror_range **runs)
+{
+    mirror_info found;
+
+    if(!mirror_header_read(head, &found) || found.sector_size != d->sector_size || !found.run_count ||
+       found.run_count > MIRROR_RUNS_MAX)
+        return MIRROR_E_DAMAGED;
+
+    uint64_t      header = (MIRROR_HEADER + d->sector_size - 1) / d->sector_size;
+    uint64_t      rs     = mirror_table_sectors(found.range_count, d->sector_size);
+    uint64_t      us     = mirror_table_sectors(found.run_count, d->sector_size);
+    uint8_t      *table  = malloc((size_t)(us * d->sector_size));
+    mirror_range *list   = malloc(found.run_count * sizeof(mirror_range));
+    mirror_status status = MIRROR_E_DAMAGED;
+
+    if(table && list && sector + header + rs + us <= d->sectors &&
+       mirror_drive_read(d, sector + header + rs, us, table))
+    {
+        mirror_table_read(table, list, found.run_count);
+
+        if(list[0].sector == sector && list[0].count >= header + rs + us)
+            status = mirror_open_image(d, list, found.run_count, info, ranges, runs);
+    }
+
+    free(table);
+    free(list);
+    return status;
+}
+
+mirror_status mirror_search_image(const mirror_drive *d, mirror_info *info, mirror_range **ranges, mirror_range **runs,
+                                  void (*progress)(void *context, unsigned percent), void *context)
+{
+    uint8_t      *piece  = malloc((size_t)PIECE_SECTORS * d->sector_size);
+    mirror_status status = MIRROR_E_NONE;
+    unsigned      shown  = 101;
+
+    *ranges = *runs = NULL;
+
+    if(!piece) return MIRROR_E_NONE;
+
+    for(uint64_t at = 0; at < d->sectors; at += PIECE_SECTORS)
+    {
+        uint64_t n       = d->sectors - at < PIECE_SECTORS ? d->sectors - at : PIECE_SECTORS;
+        unsigned percent = (unsigned)(at * 100 / d->sectors);
+
+        if(progress && percent != shown) progress(context, shown = percent);
+
+        if(!mirror_drive_read(d, at, n, piece)) continue;
+
+        for(uint64_t i = 0; i < n; i++)
+        {
+            const uint8_t *head = piece + i * d->sector_size;
+
+            if(!mirror_is_header(head)) continue;
+
+            mirror_info   found;
+            mirror_range *found_ranges, *found_runs;
+
+            // The newest of those that check out.
+            if(open_at(d, at + i, head, &found, &found_ranges, &found_runs) != MIRROR_OK) continue;
+
+            if(status == MIRROR_OK && when(&found) <= when(info))
+            {
+                free(found_ranges);
+                free(found_runs);
+                continue;
+            }
+
+            free(*ranges);
+            free(*runs);
+            *info   = found;
+            *ranges = found_ranges;
+            *runs   = found_runs;
+            status  = MIRROR_OK;
+        }
+    }
+
+    if(progress) progress(context, 100);
+
+    free(piece);
+    return status;
+}

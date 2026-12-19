@@ -85,6 +85,15 @@ extern "C"
                                     mirror_info *info, mirror_range **ranges, mirror_range **runs);
 
     /**
+     * Searches the whole drive for an image's header when MIRORSAV.FIL is gone: each sector, as an image starts a
+     * cluster of the volume it was saved in. The newest image that checks out comes back, as mirror_find_image()
+     * gives one; @p progress, when not NULL, hears how far the search is, in percent.
+     */
+    mirror_status mirror_search_image(const mirror_drive *d, mirror_info *info, mirror_range **ranges,
+                                      mirror_range **runs, void (*progress)(void *context, unsigned percent),
+                                      void          *context);
+
+    /**
      * Calls @p each with the image's data, range after range, a piece at a time: @p sector of the drive the piece
      * was saved from, @p count sectors of it in @p data. Stops when it returns false. False when the image cannot be
      * read.

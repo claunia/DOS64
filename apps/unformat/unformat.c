@@ -230,6 +230,13 @@ static void list_tree(const char *directory, unsigned depth)
 
 static int rebuild_drive(int drive, bool list, bool test);
 
+static void show_progress(void *context, unsigned percent)
+{
+    (void)context;
+    printf("\r%3u percent searched.%s", percent, percent == 100 ? "\n" : "");
+    fflush(stdout);
+}
+
 /** UNFORMAT drive: from the image. */
 static int unformat_drive(int drive, bool check, bool list, bool test)
 {
@@ -250,6 +257,17 @@ static int unformat_drive(int drive, bool check, bool list, bool test)
     mirror_status found_bak = mirror_find_file_image(&d, "MIRROR.BAK", &prior, &prior_ranges, &prior_runs);
 
     if(found == MIRROR_E_DAMAGED) out("The image MIRORSAV.FIL names on drive %c: is damaged.\n", letter);
+
+    // Without MIRORSAV.FIL, the image is looked for sector by sector.
+    if(found != MIRROR_OK)
+    {
+        out("Searching drive %c: for an image...\n", letter);
+
+        if((found = mirror_search_image(&d, &last, &last_ranges, &last_runs, show_progress, NULL)) == MIRROR_OK)
+            out("An image was found.\n");
+        else
+            out("No image was found.\n");
+    }
 
     if(found_bak == MIRROR_E_DAMAGED) out("The image in MIRROR.BAK on drive %c: is damaged.\n", letter);
 
