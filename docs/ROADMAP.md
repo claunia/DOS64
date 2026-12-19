@@ -818,7 +818,7 @@ hardware or feature does not apply).
   - [x] The methods: full optimization (as found, directories first, or with the files reordered by directory),
         unfragment files only, unfragment free space, directories only; files to place first and unmovable files by
         pattern, hidden and system files unmovable unless `/H` (D208)
-  - [ ] Sorting the directories' entries by name, extension, date or size (`/S`), and clearing unused space
+  - [x] Sorting the directories' entries by name, extension, date or size (`/S`), and clearing unused space (D209)
   - [ ] `DEFRAG`: the TUI, with the cluster map and its legend, the recommendation, progress, statistics, a file's
         fragmentation report and the map walked by block; the switches of DEFRAG and Speed Disk (`/F`, `/U`, `/Q`,
         `/FD`, `/FF`, `/S`, `/V`, `/B`, `/H`), and read-after-write verification

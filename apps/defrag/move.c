@@ -385,8 +385,12 @@ static bool set_dot_dot(volume *v, const object *child, uint32_t first)
     return ok;
 }
 
-/** Copies the run to the destination, a piece at a time, and reads each piece back when asked. */
-static move_status copy(volume *v, const object *o, uint32_t from, uint32_t count, uint32_t destination, bool verify)
+/**
+ * Copies the run to the destination, a piece at a time, and reads each piece back when asked. With @p replacement,
+ * writes that instead of the run's data.
+ */
+static move_status copy(volume *v, const object *o, uint32_t from, uint32_t count, uint32_t destination, bool verify,
+                        const uint8_t *replacement)
 {
     uint32_t chunk = CHUNK_BYTES / v->cluster_bytes ? CHUNK_BYTES / v->cluster_bytes : 1;
     uint8_t *data  = malloc((size_t)chunk * v->cluster_bytes);
@@ -410,7 +414,9 @@ static move_status copy(volume *v, const object *o, uint32_t from, uint32_t coun
 
         bytes = (size_t)n * v->cluster_bytes;
 
-        if(!read_sectors(v, cluster_sector(v, source), n * v->cluster_sectors, data))
+        if(replacement)
+            memcpy(data, replacement + (size_t)k * v->cluster_bytes, bytes);
+        else if(!read_sectors(v, cluster_sector(v, source), n * v->cluster_sectors, data))
         {
             status = MOVE_READ;
             break;
@@ -442,7 +448,8 @@ bool move_possible(const volume *v, uint32_t index)
     return o->count && o->kind != OBJECT_SYSTEM && (o->kind != OBJECT_ROOT || v->type == 32 || v->type == VOLUME_EXFAT);
 }
 
-move_status move_clusters(volume *v, uint32_t index, uint32_t from, uint32_t count, uint32_t destination, bool verify)
+static move_status move(volume *v, uint32_t index, uint32_t from, uint32_t count, uint32_t destination, bool verify,
+                        const uint8_t *replacement)
 {
     if(index >= v->object_count || !move_possible(v, index)) return MOVE_INVALID;
 
@@ -470,7 +477,7 @@ move_status move_clusters(volume *v, uint32_t index, uint32_t from, uint32_t cou
 
     for(uint32_t k = 0; k < count; k++) fresh[k] = destination + k;
 
-    move_status status = copy(v, o, from, count, destination, verify);
+    move_status status = copy(v, o, from, count, destination, verify, replacement);
 
     // Part of an exFAT file without a FAT chain: chained first, as it will be in pieces.
     if(status == MOVE_OK && exfat && o->no_chain && !whole)
@@ -566,4 +573,14 @@ move_status move_clusters(volume *v, uint32_t index, uint32_t from, uint32_t cou
     free(old);
     free(fresh);
     return status;
+}
+
+move_status move_clusters(volume *v, uint32_t index, uint32_t from, uint32_t count, uint32_t destination, bool verify)
+{ return move(v, index, from, count, destination, verify, NULL); }
+
+move_status move_rewrite(volume *v, uint32_t index, const uint8_t *data, uint32_t destination, bool verify)
+{
+    if(index >= v->object_count || !v->objects[index].count) return MOVE_INVALID;
+
+    return move(v, index, 0, v->objects[index].count, destination, verify, data);
 }

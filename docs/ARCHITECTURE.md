@@ -3671,3 +3671,16 @@ beyond the object's place if there is room there, then the run moves in. A run i
 which moves do not change, so the volume needs one free cluster to be optimized at all. /U moves each file in pieces
 whole to the first free run that holds it and leaves the others; /Q moves the last run of data into the first gap until
 the data is packed, leaving the files in the pieces they had. Stopping between moves leaves the volume whole.
+
+### D209: DEFRAG sorts a directory by writing it sorted to free clusters, directories first and deleted entries kept
+
+2026-12-19. /S sorts each directory's entries by name, extension, date and time, or size, ascending or descending.
+Subdirectories come before files, as DIR /OGN lists them; ties keep their order. "." and "..", the volume label, and
+exFAT's bitmap and up-case table entries stay first; deleted entries, which UNDELETE reads, follow the live ones instead
+of being dropped; the unused entries after them are cleared. A directory is cut into records, a FAT file's long name
+pieces with its short entry or an exFAT entry set, and sorted only when every entry belongs to one: orphaned long name
+pieces or entries DEFRAG does not know leave it as it is. The sorted directory is written to free clusters and relinked
+with the move engine (D207), so a power cut leaves either order whole; FAT12's and FAT16's root, which has a fixed
+place, is written over in one write. exFAT's short name file (D016) is keyed by long name, so it needs no change.
+Clearing unused space writes zeros over every free cluster, so that deleted data cannot be read back; it also ends what
+UNDELETE could recover.

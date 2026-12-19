@@ -56,6 +56,13 @@ extern "C"
     move_status move_clusters(volume *v, uint32_t index, uint32_t from, uint32_t count, uint32_t destination,
                               bool verify);
 
+    /**
+     * Moves the whole of object @p index to the free clusters from @p destination on as move_clusters does, but
+     * writes @p data there, as many bytes as its clusters hold, instead of its old contents: a directory rewritten
+     * without a moment when it is half old and half new.
+     */
+    move_status move_rewrite(volume *v, uint32_t index, const uint8_t *data, uint32_t destination, bool verify);
+
     /** Whether the object can be moved: false for exFAT's bitmap and up-case table and FAT12's and FAT16's root. */
     bool move_possible(const volume *v, uint32_t index);
 
