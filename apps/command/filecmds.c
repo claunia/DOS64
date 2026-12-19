@@ -20,8 +20,8 @@
  * @file filecmds.c
  * @brief COMMAND.COM's file commands: TYPE, DEL and ERASE, and REN and RENAME.
  *
- * Each takes 4DOS's file selection: wildcards, several names, include lists and /A:. Description matching (/I) and
- * the date, size and exclusion ranges are not done yet.
+ * Each takes 4DOS's file selection: wildcards, several names, include lists, /A:, description matching (/I) and the
+ * date, time, size and exclusion ranges.
  */
 
 #include <ctype.h>
