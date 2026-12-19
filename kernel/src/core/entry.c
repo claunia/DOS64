@@ -88,6 +88,7 @@
 #include "proc/lowmem.h"
 #include "proc/modules.h"
 #include "proc/process.h"
+#include "proc/protect.h"
 #include "proc/syscalls.h"
 
 const dos64_boot_info *boot_info;
@@ -176,6 +177,7 @@ __attribute__((ms_abi)) _Noreturn void kernel_entry(dos64_boot_info *info)
     files_init();
     dirs_init();
     append_syscalls_init();
+    protect_syscalls_init();
     break_init();
     critical_init();
     hooks_init();

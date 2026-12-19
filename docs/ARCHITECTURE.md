@@ -3543,3 +3543,20 @@ while the clusters after it start sets too. A contiguous file comes back whole; 
 clusters after its first. The new FAT and allocation bitmap start from the format's, so the files the new root holds,
 such as MIRORSAV.FIL, keep theirs, and the root's top directories get entry sets named SUBDIR.n. apps/unformat/scan.c
 and scan_exfat.c work on an fs_device and are unit tested on volumes filled, formatted again and rebuilt.
+
+### D198: The kernel protects deleted files with the Delete Sentry or the Delete Tracker, which UNDELETE sets
+
+2026-12-19. Delete protection is the kernel's, set for each drive with DOS64_SYS_SET_PROTECTION: none, the Delete
+Tracker or the Delete Sentry, with the Sentry's days, percentage and file patterns and the Tracker's number of files.
+DEL's syscall deletes through it. The Sentry renames a file the patterns name into the hidden \SENTRY directory as
+Dnnnnnnn.DEL and records its path, size, attributes and date in \SENTRY\CONTROL.FIL; then it purges the files older than
+the days set, and the oldest while the rest take more than the percentage of the drive. A file larger than that share is
+deleted. The Tracker records the same and the runs of sectors the file's data is in, from the filesystem's file_extents
+(D195), in \PCTRACKR.DEL, a ring of a number of records by the drive's size as MS-DOS's, then deletes it. Both files'
+formats are lib/undelete, which the kernel and UNDELETE share. UNDELETE keeps the settings in \DOS64\UNDELETE.INI, in
+MS-DOS's sections, and /LOAD gives them to the kernel at startup; MIRROR /T starts the Tracker without saving it, and
+MIRROR /U and UNDELETE /UNLOAD stop it. UNDELETE moves a Sentry file back; from the Tracker or from the directory entry
+alone, which keeps the first cluster and size, and on exFAT the whole name and whether the clusters follow each other,
+it reads the data of every file chosen while its clusters are free, then writes each as a new file through the
+filesystem, so no volume lock is needed and putting one back does not overwrite another. A FAT entry's lost first
+character comes back from its long name's checksum when it has one, else UNDELETE asks for it.

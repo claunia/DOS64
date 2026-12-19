@@ -25,6 +25,7 @@
  * for. Each search stays open in the kernel until FIND_CLOSE or the end of its process.
  */
 
+#include <base/format.h>
 #include <base/string.h>
 #include <fs/names.h>
 
@@ -35,6 +36,7 @@
 #include "proc/append.h"
 #include "proc/dirs.h"
 #include "proc/process.h"
+#include "proc/protect.h"
 
 #define PATH_BYTES FS_PATH_MAX
 #define SEARCHES   64
@@ -403,13 +405,24 @@ static int64_t sys_delete(syscall_frame *frame)
     if(status >= 0 && vfs_parent(path, &drive, &volume, &directory, name, sizeof(name)) != FS_OK)
         status = SYSCALL_ERROR(DOS64_E_PATH_NOT_FOUND);
 
+    // The directory's canonical path, for delete protection's records.
+    char canonical[PATH_BYTES], *slash = NULL;
+    int  resolved_drive;
+
+    if(status >= 0 && vfs_resolve(path, &resolved_drive, canonical, sizeof(canonical)) == FS_OK)
+        slash = base_strrchr(canonical, '\\');
+
+    if(slash) *slash = '\0';
+
     for(size_t i = 0; i < list.count && status >= 0; i++)
     {
         fs_entry victim;
+        char     full[PATH_BYTES + FS_NAME_MAX];
 
+        base_snprintf(full, sizeof(full), "%s\\%s", slash ? canonical : "?:", list.names + i * FS_NAME_MAX);
         result = fs_lookup(volume, &directory, list.names + i * FS_NAME_MAX, &victim);
 
-        if(result == FS_OK) result = volume->driver->remove(volume, &victim);
+        if(result == FS_OK) result = protect_remove(drive, volume, &victim, full);
 
         if(result != FS_OK) status = syscall_fs_error(result);
     }

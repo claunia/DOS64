@@ -257,6 +257,24 @@ extern "C"
 /** (buffer or NULL, size): APPEND's list into the buffer; returns its DOS64_APPEND_* flags. */
 #define DOS64_SYS_GET_APPEND 0x0311
 
+/**
+ * (drive, 1 for A:; const dos64_delete_protection *): how the drive keeps the files deleted on it (D198): the Delete
+ * Tracker records where each was, the Delete Sentry keeps them in a hidden \SENTRY directory.
+ */
+#define DOS64_SYS_SET_PROTECTION 0x0312
+
+/** (drive, dos64_delete_protection *): the drive's delete protection. */
+#define DOS64_SYS_GET_PROTECTION 0x0313
+
+/** (drive): deletes the files the drive's Delete Sentry keeps; returns how many. */
+#define DOS64_SYS_PURGE_SENTRY 0x0314
+
+#define DOS64_PROTECT_NONE    0  ///< Deleted files are gone, but for their directory entries.
+#define DOS64_PROTECT_TRACKER 1  ///< \PCTRACKR.DEL records where each deleted file's data was.
+#define DOS64_PROTECT_SENTRY  2  ///< Deleted files are moved into \SENTRY, and purged by age and space.
+
+#define DOS64_PROTECT_PATTERNS 256  ///< Bytes of the Sentry's file patterns, with their terminator.
+
 #define DOS64_APPEND_SEARCH      0x01  ///< /X: searching for files and running programs use the list too.
 #define DOS64_APPEND_PATH        0x02  ///< /PATH:ON: a name given with a drive or a directory goes through it too.
 #define DOS64_APPEND_ENVIRONMENT 0x04  ///< /E: the list is each program's APPEND variable, not the kernel's.
@@ -358,6 +376,17 @@ extern "C"
         uint32_t      count;  ///< Set: fewer than max when the runs end.
         dos64_extent *extents;
     } dos64_file_extents;
+
+    /** A drive's delete protection: DOS64_SYS_SET_PROTECTION and DOS64_SYS_GET_PROTECTION. */
+    typedef struct
+    {
+        uint8_t  mode;  ///< DOS64_PROTECT_*.
+        uint8_t  reserved[3];
+        uint32_t days;     ///< Sentry: days a file is kept; 0 for no limit.
+        uint32_t percent;  ///< Sentry: of the drive's size, at most, that \SENTRY's files take.
+        uint32_t entries;  ///< Tracker: files \PCTRACKR.DEL remembers; 0 for the number its size gives.
+        char     patterns[DOS64_PROTECT_PATTERNS];  ///< Sentry: the files kept, as "*.* -*.TMP".
+    } dos64_delete_protection;
 
     typedef struct
     {

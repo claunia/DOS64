@@ -108,6 +108,7 @@ dos64_add_kernel_image(kernel
     src/proc/mouse.c
     src/proc/ports.c
     src/proc/process.c
+    src/proc/protect.c
     src/proc/sysinfo.c
     src/proc/system.c
     src/proc/time.c
@@ -145,7 +146,7 @@ target_compile_definitions(kernel PRIVATE DOS64_KERNEL_BUILD=1)
 set(DOS64_KERNEL_IMPORT_LIBRARY "${CMAKE_CURRENT_BINARY_DIR}/dos64krnl.lib" CACHE INTERNAL "")
 target_link_options(kernel PRIVATE "LINKER:--out-implib,${DOS64_KERNEL_IMPORT_LIBRARY}")
 target_link_libraries(kernel PRIVATE dos64_base dos64_cpi dos64_dpmi dos64_floppy dos64_fs dos64_kbd dos64_nls
-                                     dos64_part dos64_pe)
+                                     dos64_part dos64_pe dos64_undelete)
 
 # The debug monitor on COM1 is for developers and runtime tests; release builds leave it out by default.
 if(CMAKE_BUILD_TYPE STREQUAL "Debug")

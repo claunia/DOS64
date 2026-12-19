@@ -262,6 +262,14 @@ int64_t dos64_set_append(const char *directories, unsigned flags)
 int64_t dos64_get_append(char *buffer, size_t size)
 { return dos64_syscall(DOS64_SYS_GET_APPEND, (uint64_t)(buffer), (uint64_t)(size), 0, 0, 0, 0); }
 
+int64_t dos64_set_protection(int drive, const dos64_delete_protection *protection)
+{ return dos64_syscall(DOS64_SYS_SET_PROTECTION, (uint64_t)drive, (uint64_t)protection, 0, 0, 0, 0); }
+
+int64_t dos64_get_protection(int drive, dos64_delete_protection *protection)
+{ return dos64_syscall(DOS64_SYS_GET_PROTECTION, (uint64_t)drive, (uint64_t)protection, 0, 0, 0, 0); }
+
+int64_t dos64_purge_sentry(int drive) { return dos64_syscall(DOS64_SYS_PURGE_SENTRY, (uint64_t)drive, 0, 0, 0, 0, 0); }
+
 int64_t dos64_assign(int drive, int to)
 { return dos64_syscall(DOS64_SYS_ASSIGN, (uint64_t)(drive), (uint64_t)(to), 0, 0, 0, 0); }
 

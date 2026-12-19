@@ -246,6 +246,12 @@ extern "C"
     int64_t        dos64_set_append(const char *directories, unsigned flags);
     /** APPEND's directories into @p buffer (or NULL); returns its flags. */
     int64_t        dos64_get_append(char *buffer, size_t size);
+    /** Sets how a drive (1 for A:) keeps the files deleted on it. */
+    int64_t        dos64_set_protection(int drive, const dos64_delete_protection *protection);
+    /** A drive's delete protection. */
+    int64_t        dos64_get_protection(int drive, dos64_delete_protection *protection);
+    /** Deletes the files a drive's Delete Sentry keeps; returns how many. */
+    int64_t        dos64_purge_sentry(int drive);
     /** Sends a drive's requests (1 for A:) to drive @p to, as ASSIGN does; 0 ends that. */
     int64_t        dos64_assign(int drive, int to);
     /** The drive a drive (1 for A:) is assigned to, 1 for A:, or 0. */
