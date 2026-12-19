@@ -27,6 +27,9 @@
  * and /N, /1, /4 and /8, or is the drive's own. A disk that already has that format is only verified, unless /U asks
  * for an unconditional format; any other is formatted track by track, and each track read back. The clusters of
  * sectors that cannot be read are marked bad, and a bad track 0 makes the disk unusable.
+ *
+ * Unless /U is given, the sectors the format writes are saved first for UNFORMAT (D196), into MIRROR.FIL on the volume
+ * as it is, out of the format's way, and MIRORSAV.FIL on the new volume finds them.
  */
 
 #include <ctype.h>
@@ -38,6 +41,7 @@
 #include <dos64/dos64.h>
 #include <floppy/floppy.h>
 #include <fs/format.h>
+#include <mirror/volume.h>
 #include <nls/dbcsfile.h>
 
 #define CHUNK_SECTORS 2048
@@ -69,6 +73,7 @@ typedef struct
     uint64_t         *bad;  ///< Sectors that cannot be read.
     size_t            bad_count;
     uint32_t          bad_clusters;  ///< Marked bad in the FAT.
+    bool              unusable;      ///< Track 0 is bad.
 } format_job;
 
 // ----- Output
@@ -451,7 +456,8 @@ static bool floppy_tracks(format_job *job, const floppy_format *f, bool low_leve
 }
 
 /** The low-level part of a floppy's format; false when the format must stop. */
-static bool format_floppy(format_job *job)
+/** Formats or verifies the diskette's tracks; @p checked when "Checking existing disk format" is said already. */
+static bool format_floppy(format_job *job, bool checked)
 {
     const floppy_format *f = floppy_target(job);
     char                 name[16];
@@ -482,7 +488,7 @@ static bool format_floppy(format_job *job)
 
     if(job->quick)
     {
-        out("Checking existing disk format.\nQuickFormatting %s\n", name);
+        out("%sQuickFormatting %s\n", checked ? "" : "Checking existing disk format.\n", name);
         return true;
     }
 
@@ -494,7 +500,7 @@ static bool format_floppy(format_job *job)
         if(!yes()) return false;
     }
 
-    if(!low) out("Checking existing disk format.\n");
+    if(!low && !checked) out("Checking existing disk format.\n");
 
     out("%s %s\n", low ? "Formatting" : "Verifying", name);
 
@@ -509,17 +515,9 @@ static bool format_floppy(format_job *job)
     return true;
 }
 
-static bool format_volume(format_job *job, fs_choice choice)
+/** Writes the filesystem on @p device; the bad sectors found are marked when @p mark_bad. */
+static fs_status write_filesystem(format_job *job, fs_choice choice, const fs_device *device, bool mark_bad)
 {
-    fs_device device = {.sector_size = job->info.sector_size,
-                        .sectors     = job->info.sectors,
-                        .read        = read_sectors,
-                        .write       = write_sectors,
-                        .context     = job,
-                        .allocate    = malloc,
-                        .free        = free,
-                        .codepage    = active_codepage(),
-                        .now         = now};
     fs_status status;
 
     if(choice == FS_CHOICE_EXFAT)
@@ -528,7 +526,7 @@ static bool format_volume(format_job *job, fs_choice choice)
                                            .label        = job->label_given ? job->label : NULL,
                                            .hidden       = job->info.first_sector};
 
-        status = fs_exfat_format(&device, &options);
+        status = fs_exfat_format(device, &options);
     }
     else
     {
@@ -546,20 +544,42 @@ static bool format_volume(format_job *job, fs_choice choice)
         // A floppy gets the layout DOS gave its size: tracks, heads, media byte and root directory.
         if(job->floppy) options.sectors_per_track = options.heads = options.media = 0;
 
-        status = fs_fat_format(&device, &options);
+        status = fs_fat_format(device, &options);
 
-        if(status == FS_OK && job->bad_count)
+        if(status == FS_OK && job->bad_count && mark_bad)
         {
             uint32_t marked = 0;
 
-            if((status = fs_fat_mark_bad(&device, job->bad, job->bad_count, &marked)) == FS_IO_ERROR)
+            if((status = fs_fat_mark_bad(device, job->bad, job->bad_count, &marked)) == FS_IO_ERROR)
             {
-                out("Invalid media or Track 0 bad - disk unusable\n");
-                return false;
+                job->unusable = true;
+                return FS_IO_ERROR;
             }
 
             job->bad_clusters = marked;
         }
+    }
+
+    return status;
+}
+
+static bool format_volume(format_job *job, fs_choice choice)
+{
+    fs_device device = {.sector_size = job->info.sector_size,
+                        .sectors     = job->info.sectors,
+                        .read        = read_sectors,
+                        .write       = write_sectors,
+                        .context     = job,
+                        .allocate    = malloc,
+                        .free        = free,
+                        .codepage    = active_codepage(),
+                        .now         = now};
+    fs_status status = write_filesystem(job, choice, &device, true);
+
+    if(job->unusable)
+    {
+        out("Invalid media or Track 0 bad - disk unusable\n");
+        return false;
     }
 
     if(status == FS_UNSUPPORTED)
@@ -568,6 +588,280 @@ static bool format_volume(format_job *job, fs_choice choice)
         out("Error writing the volume. Format terminated.\n");
 
     return status == FS_OK;
+}
+
+// ----- UNFORMAT information (D196)
+
+#define MARGIN_CLUSTERS 16  ///< Clusters past the format's that MIRORSAV.FIL and a grown root directory may take.
+#define WRITTEN_MAX     64  ///< Ranges of sectors a format writes, kept apart.
+#define SAVE_RUNS_MAX   30  ///< Runs of MIRROR.FIL that MIRORSAV.FIL holds.
+
+/**
+ * The sectors a format writes, from a dry run on a device that only records them. The sectors written with anything
+ * but zeros are kept, few as they are, for the formatter reads some back, as it does to write the label.
+ */
+typedef struct
+{
+    mirror_range written[WRITTEN_MAX];
+    uint32_t     count;
+    uint32_t     sector_size;
+    uint64_t    *kept;  ///< The sectors kept, and their contents in @p data, in the same order.
+    uint8_t     *data;
+    size_t       kept_count, kept_max;
+} recording;
+
+static void forget(recording *r)
+{
+    free(r->kept);
+    free(r->data);
+    r->kept       = NULL;
+    r->data       = NULL;
+    r->kept_count = r->kept_max = 0;
+}
+
+/** The sector's contents kept, or NULL. */
+static uint8_t *kept_sector(const recording *r, uint64_t sector)
+{
+    for(size_t i = 0; i < r->kept_count; i++)
+        if(r->kept[i] == sector) return r->data + i * r->sector_size;
+
+    return NULL;
+}
+
+static bool keep_sector(recording *r, uint64_t sector, const uint8_t *data)
+{
+    uint8_t *at   = kept_sector(r, sector);
+    bool     zero = true;
+
+    for(uint32_t i = 0; i < r->sector_size && zero; i++) zero = !data[i];
+
+    if(at || !zero)
+    {
+        if(!at)
+        {
+            if(r->kept_count == r->kept_max)
+            {
+                size_t    max  = r->kept_max ? r->kept_max * 2 : 64;
+                uint64_t *kept = realloc(r->kept, max * sizeof(uint64_t));
+
+                if(kept) r->kept = kept;
+
+                uint8_t *bytes = kept ? realloc(r->data, max * r->sector_size) : NULL;
+
+                if(!bytes) return false;
+
+                r->data     = bytes;
+                r->kept_max = max;
+            }
+
+            r->kept[r->kept_count] = sector;
+            at                     = r->data + r->kept_count++ * r->sector_size;
+        }
+
+        memcpy(at, data, r->sector_size);
+    }
+
+    return true;
+}
+
+static bool record_read(void *context, uint64_t sector, uint32_t count, void *buffer)
+{
+    const recording *r = context;
+    uint8_t         *p = buffer;
+
+    for(uint32_t i = 0; i < count; i++, p += r->sector_size)
+    {
+        const uint8_t *kept = kept_sector(r, sector + i);
+
+        if(kept)
+            memcpy(p, kept, r->sector_size);
+        else
+            memset(p, 0, r->sector_size);
+    }
+
+    return true;
+}
+
+static bool record_write(void *context, uint64_t sector, uint32_t count, const void *buffer)
+{
+    recording *r   = context;
+    uint64_t   end = sector + count;
+
+    for(uint32_t i = 0; i < count; i++)
+        if(!keep_sector(r, sector + i, (const uint8_t *)buffer + (size_t)i * r->sector_size)) return false;
+
+    // Joined to the ranges it touches; when there are too many, the last range takes in the rest.
+    for(uint32_t i = 0; i < r->count; i++)
+    {
+        mirror_range *w = &r->written[i];
+
+        if(sector <= w->sector + w->count && end >= w->sector)
+        {
+            uint64_t first = sector < w->sector ? sector : w->sector;
+            uint64_t last  = end > w->sector + w->count ? end : w->sector + w->count;
+
+            *w = (mirror_range){first, last - first};
+            return true;
+        }
+    }
+
+    if(r->count < WRITTEN_MAX)
+        r->written[r->count++] = (mirror_range){sector, count};
+    else
+    {
+        mirror_range *w     = &r->written[WRITTEN_MAX - 1];
+        uint64_t      first = sector < w->sector ? sector : w->sector;
+        uint64_t      last  = end > w->sector + w->count ? end : w->sector + w->count;
+
+        *w = (mirror_range){first, last - first};
+    }
+
+    return true;
+}
+
+static int compare_ranges(const void *a, const void *b)
+{
+    const mirror_range *x = a, *y = b;
+
+    return x->sector < y->sector ? -1 : x->sector > y->sector;
+}
+
+/** The size of a file, 0 when there is none. */
+static uint64_t file_size(const char *path)
+{
+    int64_t handle = dos64_open(path, DOS64_OPEN_READ, 0);
+
+    if(handle < 0) return 0;
+
+    int64_t size = dos64_seek(handle, 0, DOS64_SEEK_END);
+
+    dos64_close(handle);
+    return size > 0 ? (uint64_t)size : 0;
+}
+
+/** Clusters that /S's system files take on a volume of @p cluster_bytes clusters, with their directories. */
+static uint64_t system_clusters(uint64_t cluster_bytes)
+{
+    static const char *const files[] = {"DOS64.SYS", "COMMAND.COM", "EFI\\BOOT\\BOOTX64.EFI"};
+    const char              *comspec = getenv("COMSPEC");
+    char                     drive   = comspec && isalpha((unsigned char)comspec[0]) ? comspec[0] : 'C';
+    uint64_t                 total   = 8;
+
+    for(size_t i = 0; i < sizeof(files) / sizeof(files[0]); i++)
+    {
+        char     path[64];
+        uint64_t size;
+
+        snprintf(path, sizeof(path), "%c:\\%s", drive, files[i]);
+
+        if(!(size = file_size(path))) size = 1024 * 1024;
+
+        total += (size + cluster_bytes - 1) / cluster_bytes + 1;
+    }
+
+    return total;
+}
+
+typedef enum
+{
+    UNFORMAT_SAVED,    ///< The image is saved; MIRORSAV.FIL goes on the new volume.
+    UNFORMAT_NONE,     ///< No image: the format goes on.
+    UNFORMAT_STOPPED,  ///< No image, and the user stopped the format.
+} unformat_save;
+
+/**
+ * Saves every sector the format is about to write, and the clusters past them that MIRORSAV.FIL and /S take, into
+ * MIRROR.FIL on the volume as it is, out of their way. The format is tried first on a device that only records
+ * where it writes.
+ */
+static unformat_save save_unformat(format_job *job, fs_choice choice, mirror_drive *d, mirror_range *runs,
+                                   uint32_t *run_count)
+{
+    static recording r;
+
+    forget(&r);
+    mirror_layout old, fresh;
+    uint8_t      *boot = malloc(job->info.sector_size);
+    bool          have = false;
+
+    dos64_commit_buffers(0);
+
+    if(boot && mirror_drive_open(job->drive, d) && mirror_drive_read(d, 0, 1, boot))
+        have = mirror_layout_read(boot, d->sector_size, &old);
+
+    free(boot);
+
+    // A volume with no FAT or exFAT filesystem has nothing to put back.
+    if(!have) return UNFORMAT_NONE;
+
+    memset(&r, 0, sizeof(r));
+    r.sector_size = job->info.sector_size;
+
+    fs_device device = {.sector_size = job->info.sector_size,
+                        .sectors     = job->info.sectors,
+                        .read        = record_read,
+                        .write       = record_write,
+                        .context     = &r,
+                        .allocate    = malloc,
+                        .free        = free,
+                        .codepage    = active_codepage(),
+                        .now         = now};
+
+    // A format that cannot be written says so itself.
+    uint8_t *written_boot = NULL;
+
+    if(write_filesystem(job, choice, &device, false) != FS_OK || !r.count || !(written_boot = kept_sector(&r, 0)) ||
+       !mirror_layout_read(written_boot, r.sector_size, &fresh))
+    {
+        forget(&r);
+        return UNFORMAT_NONE;
+    }
+
+    forget(&r);
+
+    uint64_t cluster_bytes = (uint64_t)fresh.cluster_sectors * fresh.sector_size;
+    uint64_t margin = (MARGIN_CLUSTERS + (job->system ? system_clusters(cluster_bytes) : 0)) * fresh.cluster_sectors;
+
+    // The volume's start, up to the last sector the format writes near it, and the margin; then any range further.
+    mirror_range save[WRITTEN_MAX + 1];
+    uint32_t     count = 1;
+
+    qsort(r.written, r.count, sizeof(mirror_range), compare_ranges);
+    save[0] = (mirror_range){0, 0};
+
+    for(uint32_t i = 0; i < r.count; i++)
+    {
+        uint64_t end = r.written[i].sector + r.written[i].count;
+
+        if(r.written[i].sector <= save[0].count + margin)
+        {
+            if(end > save[0].count) save[0].count = end;
+        }
+        else
+            save[count++] = r.written[i];
+    }
+
+    save[0].count = save[0].count + margin < job->info.sectors ? save[0].count + margin : job->info.sectors;
+
+    out("Saving UNFORMAT information.\n");
+
+    mirror_status status =
+        mirror_save_image(d, MIRROR_BY_FORMAT, save, count, save, count, false, runs, MIRROR_RUNS_MAX, run_count);
+
+    if(status == MIRROR_OK && *run_count <= SAVE_RUNS_MAX) return UNFORMAT_SAVED;
+
+    if(status == MIRROR_E_SPACE)
+        out("There is not enough room on the drive for the UNFORMAT information.\n");
+    else
+        out("The UNFORMAT information cannot be written%s.\n",
+            status == MIRROR_OK ? ": MIRROR.FIL is in too many pieces" : "");
+
+    out("This disk cannot be unformatted.\n");
+
+    if(job->autotest) return UNFORMAT_NONE;
+
+    out("Proceed with Format (Y/N)?");
+    return yes() ? UNFORMAT_NONE : UNFORMAT_STOPPED;
 }
 
 /** FORMAT /S: SYS puts the system on the new volume. */
@@ -709,6 +1003,29 @@ static int format_drive(format_job *job)
         }
     }
 
+    // Unless the format is unconditional or rewrites the tracks, what it overwrites is saved for UNFORMAT first.
+    fs_choice            choice = choose(job);
+    static mirror_drive  mirror;
+    static mirror_range  runs[MIRROR_RUNS_MAX];
+    uint32_t             run_count = 0;
+    unformat_save        saved     = UNFORMAT_NONE;
+    const floppy_format *f         = job->floppy ? floppy_target(job) : NULL;
+    bool                 keeps     = !job->unconditional;
+
+    if(job->floppy)
+    {
+        dos64_floppy_geometry wanted = f ? geometry_of(f) : (dos64_floppy_geometry){0};
+
+        keeps = keeps && f && job->drive_info.media.cylinders && same_geometry(&job->drive_info.media, &wanted);
+    }
+
+    if(keeps)
+    {
+        if(job->floppy) out("\nChecking existing disk format.\n");
+
+        if((saved = save_unformat(job, choice, &mirror, runs, &run_count)) == UNFORMAT_STOPPED) return 5;
+    }
+
     if(dos64_ioctl(job->drive, DOS64_IOCTL_LOCK_VOLUME, 0) < 0)
     {
         out("Drive %c: is in use: close the files open on it and try again.\n", letter);
@@ -725,12 +1042,11 @@ static int format_drive(format_job *job)
     if(job->floppy)
     {
         out("\n");
-        done = format_floppy(job) && format_volume(job, choose(job));
+        done = format_floppy(job, keeps) && format_volume(job, choice);
     }
     else
     {
-        fs_choice choice = choose(job);
-        uint64_t  bytes  = job->info.sectors * job->info.sector_size;
+        uint64_t bytes = job->info.sectors * job->info.sector_size;
 
         out("\n%s format of %llu.%02lluM as %s\n", job->quick ? "Quick" : "Full", bytes / (1024 * 1024),
             bytes % (1024 * 1024) * 100 / (1024 * 1024), choice_name(choice));
@@ -739,6 +1055,10 @@ static int format_drive(format_job *job)
     }
 
     dos64_ioctl(job->drive, DOS64_IOCTL_UNLOCK_VOLUME, 0);
+
+    // MIRORSAV.FIL, on the new volume, finds the image; on a volume left as it was, too.
+    if(saved == UNFORMAT_SAVED && !mirror_write_save_file(&mirror, runs, run_count))
+        out("The UNFORMAT information cannot be written: this disk cannot be unformatted.\n");
 
     if(!done) return 4;
 
@@ -779,8 +1099,8 @@ static void usage(void)
         "  /V[:label]      The volume label; without it, FORMAT asks for one.\n"
         "  /Q              Quick format: writes the filesystem without reading every\n"
         "                  sector first.\n"
-        "  /U              Unconditional: formats a floppy track by track even when it\n"
-        "                  already has the format.\n"
+        "  /U              Unconditional: saves no UNFORMAT information, and formats a\n"
+        "                  floppy track by track even when it already has the format.\n"
         "  /F:size         The size of the floppy: 160, 180, 320, 360, 720, 1.2, 1.44,\n"
         "                  1.68 or 2.88.\n"
         "  /T:tracks       The tracks of each side of the floppy, with /N.\n"

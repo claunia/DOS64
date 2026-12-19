@@ -223,6 +223,19 @@ Boot with a 1.44 MB FAT12 diskette in A:, an exFAT disk as D: and a FAT32 one as
    regions, its FAT, its root directory, its allocation bitmap and its up-case table.
 4. **The partition tables.** `MIRROR /PARTN`, then Enter, writes A:\PARTNSAV.FIL with a record for each fixed disk.
 
+## FORMAT's UNFORMAT information
+
+Boot with a FAT12 diskette with files in A:, an exFAT disk as D: and a FAT32 one as E:, copies of their images kept.
+
+1. **A diskette.** `FORMAT A: /V:NEW /AUTOTEST` says `Checking existing disk format.`, `Saving UNFORMAT
+   information.` and `Verifying 1.44M`; `FORMAT A: /U /AUTOTEST` saves nothing and formats the tracks.
+2. **Fixed disks.** `FORMAT E: /Q /V:F32 /AUTOTEST` and `FORMAT D: /Q /FS:EXFAT /V:EX /AUTOTEST` say `Saving UNFORMAT
+   information.`; each new volume has MIRORSAV.FIL, its one cluster in use.
+3. **On the host.** Each image's MIRORSAV.FIL names a MIRROR.FIL of the image's own format (`by 2`), whose saved range
+   starts at sector 0 and holds the copy's sectors, but for the FAT and directory sectors that list MIRROR.FIL
+   itself. Every other sector that differs between the copy and the formatted image is MIRROR.FIL's, or one of the old
+   volume's FAT, bitmap and directory sectors that list it.
+
 ## Expected result
 
 Each program does what its scenario says, with the messages it gives.

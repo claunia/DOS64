@@ -13,8 +13,8 @@ FORMAT drive: [/V[:label]] [/Q] [/U] [/S] [/1] [/4] [/8]
   /V[:label]      The volume label; without it, FORMAT asks for one.
   /Q              Quick format: writes the filesystem without reading every
                   sector first.
-  /U              Unconditional: formats a floppy track by track even when it
-                  already has the format.
+  /U              Unconditional: saves no UNFORMAT information, and formats a
+                  floppy track by track even when it already has the format.
   /F:size         The size of the floppy: 160, 180, 320, 360, 720, 1.2, 1.44,
                   1.68 or 2.88.
   /T:tracks       The tracks of each side of the floppy, with /N.
@@ -36,6 +36,17 @@ and asks to go on; for a diskette, it asks for the diskette to be inserted.
 The volume is locked while it is formatted, so a drive with open files is
 refused. A full format reads every sector first, as MS-DOS's checked the
 surface, and stops at a sector that cannot be read; /Q skips that.
+
+Unless /U is given, FORMAT first saves UNFORMAT information: the sectors
+the format will write, as they are, in MIRROR.FIL, a hidden file of the
+volume's old file system placed where the format leaves the disk alone, and
+then MIRORSAV.FIL in the new one, which finds it. The format writes only the
+system area, the root directory and, on exFAT, its tables, and leaves the
+data area as it was, so UNFORMAT can put the old volume back, as long as
+nothing was written to the new one. A diskette formatted track by track, with
+/U or another format, cannot be unformatted; nor can a volume without a FAT
+or exFAT file system, or one without room for MIRROR.FIL, for which FORMAT
+asks whether to go on. See <MIRROR>.
 
 Without /FS, the file system follows the partition type: FAT12 or FAT16 for
 the FAT types, FAT32 for the FAT32 types, exFAT for type 07. For GPT

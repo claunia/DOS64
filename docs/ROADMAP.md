@@ -778,7 +778,7 @@ hardware or feature does not apply).
 - [x] The unformat image: `MIRROR.FIL`, the old contents of the sectors a format writes, and `MIRORSAV.FIL`, which
       finds it after a format; in a library MIRROR, FORMAT and UNFORMAT share, unit tested (D196)
 - [x] `MIRROR`: saves the image of FAT and exFAT drives (`/1`), and the partition tables (`/PARTN`)
-- [ ] `FORMAT`: a safe format by default on a formatted volume, as MS-DOS 5 and 6's: the image saved and the data
+- [x] `FORMAT`: a safe format by default on a formatted volume, as MS-DOS 5 and 6's: the image saved and the data
       area kept, so that UNFORMAT can undo it; `/U` formats unconditionally
 - [ ] `UNFORMAT`: puts a drive back from its image (`/J`, `/L`, `/TEST`, `/P`), and the partition tables (`/PARTN`)
 - [ ] `UNFORMAT` without an image: finds the directories left in the data area and rebuilds the drive from them
