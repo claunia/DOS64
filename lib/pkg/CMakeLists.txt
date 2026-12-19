@@ -43,6 +43,14 @@ add_library(dos64_zlib STATIC
     "${zlib}/zutil.c")
 target_include_directories(dos64_zlib SYSTEM PUBLIC "${zlib}")
 
-add_library(dos64_pkg STATIC src/manifest.c src/resolve.c src/zip.c)
+# mbedTLS with its default configuration, as the SDK's is but for what needs POSIX, for SHA-256 and the signatures'
+# ECDSA, keys and PEM.
+set(mbedtls "${PROJECT_SOURCE_DIR}/third_party/mbedtls")
+file(GLOB mbedtls_sources "${mbedtls}/library/*.c")
+add_library(dos64_mbedtls_full STATIC ${mbedtls_sources})
+target_include_directories(dos64_mbedtls_full SYSTEM PUBLIC "${mbedtls}/include")
+target_include_directories(dos64_mbedtls_full PRIVATE "${mbedtls}/library")
+
+add_library(dos64_pkg STATIC src/index.c src/manifest.c src/resolve.c src/sign.c src/zip.c)
 target_include_directories(dos64_pkg PUBLIC include)
-target_link_libraries(dos64_pkg PUBLIC dos64_base dos64_mbedcrypto dos64_zstd dos64_zlib)
+target_link_libraries(dos64_pkg PUBLIC dos64_base dos64_mbedtls_full dos64_zstd dos64_zlib)
