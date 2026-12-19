@@ -3324,3 +3324,30 @@ diskette without a backup ends RESTORE. A file's later parts are added to it onl
 the file is listed once. Fixed disks and directories hold one BACKUP.nnn of any size, as before. Tested in QEMU with
 three 1.44 MB diskettes, a 2.9 MB file split over two and another over three, comparing what was put back, and the parts
 on the diskettes, with the originals.
+
+### D184: DISKCOPY and DISKCOMP take diskettes and image files, and write DR-DOS's images
+
+2026-12-19. DISKCOPY.EXE and DISKCOMP.EXE take MS-DOS's syntax and messages, `DISKCOPY [source [target]] [/1] [/V] [/M]
+[/A]` and `DISKCOMP [first [second]] [/1] [/8] [/A]`, where each name is a diskette drive, `A:`, or an image file, so
+that a diskette can be copied to an image, an image to a diskette and an image to an image, and any two compared. Drives
+must be diskette drives, which DOS64_IOCTL_FLOPPY_INFO answers for, not SUBSTed or ASSIGNed letters; a blank diskette
+counts, though it has no volume. A diskette is read whole into memory, track by track through the drive IOCTLs, a track
+that does not read being read sector by sector and its bad sectors left as zeros with MS-DOS's `Unrecoverable read
+error` message; with one drive, the target is asked for once, as on a machine with memory enough. A target diskette of
+another format, or none, is formatted track by track with DOS64_IOCTL_FORMAT_TRACK as it is written (`Formatting while
+copying`), and a track that does not take the data is formatted and written again; /V reads each track back. As MS-DOS's
+DISKCOPY did, a copy whose boot sector has an extended BPB gets a volume serial number of its own, made from the time,
+and DISKCOMP leaves the serial numbers out of the comparison. DR-DOS's /A sounds an alarm before each change of
+diskette, and /M, DR-DOS's more copies of a source read once (MS-DOS's /M, copying in passes with conventional memory,
+does not apply). Images are written in DR-DOS DISKCOPY's format, as Aaru's DriDiskCopy plugin documents it and DR-DOS's
+own images show: the sectors, then the 51-byte signature `DiskImage 2.01 (C) 1990,1991 Digital Research Inc.` and two
+copies of a 184-byte record laid out as DOS's generic IOCTL device parameters, with special functions 5, the drive's
+device type (7 for a 1.44M drive, whatever the disk), attributes 2, the cylinders, the boot sector's BPB from bytes per
+sector to heads, or DOS's standard one for the size when the boot sector has none, the hidden and large sector counts
+zero, and the track layout's sector count. Read back, an image is DR-DOS's when its footer is and its geometry accounts
+for the file's size, else the sectors alone, whose geometry comes from the boot sector's BPB or the standard sizes. Of
+the 188 images in Aaru's DR-DOS test set, the footer written for each one's geometry and boot sector is byte for byte
+DR-DOS's in 175; the others are of formats without a usable BPB, for which DR-DOS filled the record in its own ways. The
+image code is apps/diskcopy/image.c, unit tested, and the two programs share it and apps/diskcopy/disk.c from one
+directory. Tested in QEMU with two 1.44M drives: copies between diskettes and images, a DR-DOS image written to a
+diskette and read back identical to the original, footer included, and comparisons that find a changed file.
