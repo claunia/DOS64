@@ -919,7 +919,7 @@ hardware or feature does not apply).
   - [x] `MAXVIEW.INI`: the preferences, the windows (their size, drive or folder, view, order and wildcards), the
         applications configured and the colour scheme, read at start, written by Save preferences and on exit when
         the preferences say so
-  - [ ] The ViewMAX menu's Information, MAXVIEW's own; the accessories as windows over the desktop's (in front or
+  - [x] The ViewMAX menu's Information, MAXVIEW's own; the accessories as windows over the desktop's (in front or
         behind, Tab, moved by their title bar, Alt+F4), as the guide's chapter 6 describes them; and the Calculator
   - [ ] The Clock: the date and time, set with the keys or the mouse, and its alarm
   - [ ] The Help menu (Menus, Dialogs, Windows, Trees) and each dialog's help, F1 and its ? button

@@ -4057,3 +4057,19 @@ ColorSetN="name" line and its six parts' lines (D230). A # starts a comment, and
 is read at start, a window whose folder cannot be read showing the drives, and written by Save preferences and, when
 Save configuration on exit is set, on exit; a set a file gives only in part takes Color's other parts. MAXVIEW has its
 own reader, as its sections are not all key=value lines and only it reads them.
+
+### D233: MAXVIEW's accessories are windows over the desktop's
+
+2026-12-19. MAXVIEW's accessories, the Calculator and the Clock, are windows of their own over the desktop's, as the
+guide's chapter 6 describes ViewMAX's and as ViewMAX shows them running: one chosen from the ViewMAX menu (A, C),
+clicked or reached with Tab from the last window comes in front, active, the desktop's windows drawn inactive; a click
+in a window sends it behind them, where it shows only in the desktop's gaps between them; its title bar moves it, an
+outline following the pointer, and its close box or Alt+F4 puts it away, the Calculator keeping its values. They are
+drawn through a hook the desktop calls before it shows what it drew, so that whatever the desktop redraws, the
+accessories are repainted over it, the ones behind clipped to the gaps. The Calculator's layout and colours were
+measured from ViewMAX: a blue body, a yellow value window with an m while the memory holds something, white digit keys
+and cyan others. Its arithmetic, in calc.c, works as a pocket calculator's, as it goes (2+3*4= is 20), with twelve
+digits, % of the result so far when adding or subtracting and a hundredth otherwise, and an error, until C, for a
+division by zero or a value too large; keys can be typed by their names (MR as M and R, EC, \ for +\-), Enter is =,
+Backspace EC and Esc C. The ViewMAX menu's Information shows MAXVIEW's own box, with DOS64's version, in place of
+Digital Research's.

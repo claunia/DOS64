@@ -65,6 +65,7 @@
 
 static void present(view *v, gfx_rect r)
 {
+    if(v->overlay) v->overlay(r);
     if(v->u->present) v->u->present(r);
 }
 
@@ -157,7 +158,7 @@ static void frames(view *v, int i, ui_window *left, ui_window *right, char *titl
 {
     view_window *w      = &v->win[i];
     gfx_rect     r      = window_rect(v, i);
-    bool         active = v->active == i;
+    bool         active = v->active == i && !v->dimmed;
     contents    *c      = &w->c;
 
     if(c->drives)
@@ -470,7 +471,7 @@ static void draw_window(view *v, int i)
 
     frames(v, i, &left, &right, title, info, title2, info2);
 
-    bool active = v->active == i;
+    bool active = v->active == i && !v->dimmed;
 
     if(w->split)
     {
@@ -1373,4 +1374,14 @@ void view_load_state(view *v, const view_state in[2])
     }
 
     if(v->full >= 0) v->active = v->full;
+}
+
+int view_window_rects(const view *v, gfx_rect out[2])
+{
+    int n = 0;
+
+    for(int i = 0; i < 2; i++)
+        if(visible(v, i)) out[n++] = window_rect(v, i);
+
+    return n;
 }

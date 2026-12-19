@@ -74,7 +74,10 @@ typedef struct
     bool            tree_side;  ///< In a split active window, its tree has the frame.
     int             full;       ///< The window that fills the desktop, or -1.
     view_prefs      prefs;
-    app_list       *apps;  ///< The programs list, which gives applications and documents their icons; NULL for none.
+    bool            dimmed;  ///< An accessory has the keyboard: the windows are drawn inactive.
+    /// Draws what is over the windows in @p r before it is shown: the accessories. NULL for nothing.
+    void (*overlay)(gfx_rect r);
+    app_list *apps;  ///< The programs list, which gives applications and documents their icons; NULL for none.
     /// Runs @p command in @p folder, COMMAND.COM itself when it is NULL, away from the graphics mode; waits for a key
     /// after it when @p wait.
     void (*run)(const char *folder, const char *command, bool wait);
@@ -127,6 +130,9 @@ void view_save_state(const view *v, view_state out[2]);
 
 /** Shows what the windows' states say; a folder that cannot be read, as a drive with no diskette, gives the drives. */
 void view_load_state(view *v, const view_state in[2]);
+
+/** The windows shown, their places on the screen; how many. */
+int view_window_rects(const view *v, gfx_rect out[2]);
 
 /** The icon set of an application or a document, as the programs list gives it. */
 int view_icon_set(const view *v, const item *it);

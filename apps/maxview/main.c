@@ -30,6 +30,7 @@
 
 #include <dos64/dos64.h>
 
+#include "accessory.h"
 #include "apps.h"
 #include "commands.h"
 #include "configure.h"
@@ -87,17 +88,17 @@ static ui_item view_items[] = {
 };
 
 static ui_item help_items[] = {
-    {  "&Menus",   CMD_HELP_MENUS, true},
-    {"&Dialogs", CMD_HELP_DIALOGS, true},
-    {"&Windows", CMD_HELP_WINDOWS, true},
-    {  "&Trees",   CMD_HELP_TREES, true},
+    {  "&Menus...",   CMD_HELP_MENUS, true},
+    {"&Dialogs...", CMD_HELP_DIALOGS, true},
+    {"&Windows...", CMD_HELP_WINDOWS, true},
+    {  "&Trees...",   CMD_HELP_TREES, true},
 };
 
 static ui_item maxview_items[] = {
     {"&Information...", CMD_INFORMATION,  true},
     {             NULL,               0, false},
-    {    "&Calculator",  CMD_CALCULATOR,  true},
-    {         "C&lock",       CMD_CLOCK,  true},
+    {    "C&alculator",  CMD_CALCULATOR,  true},
+    {         "&Clock",       CMD_CLOCK,  true},
 };
 
 #define ITEMS(a) a, (int)(sizeof(a) / sizeof(a[0]))
@@ -121,6 +122,45 @@ static view desktop;
 static scheme_list colour_sets;
 
 static app_list programs;
+
+static accessories extras;
+
+static void overlay(gfx_rect r) { acc_paint(&extras, r); }
+
+/** The ViewMAX menu's Information: MAXVIEW's, and DOS64's version. */
+static void information(ui *u)
+{
+    unsigned dos;
+    int64_t  version = dos64_version(&dos);
+    char     line[48];
+    char     lines[8][48] = {"MAXVIEW",
+                             "",
+                             "DOS64's graphical shell,",
+                             "after DR DOS 6's ViewMAX",
+                             "",
+                             "",
+                             "Copyright (c) 2026 Natalia Portillo.",
+                             "GPL-3.0-or-later"};
+
+    snprintf(line, sizeof(line), "DOS64 %u.%02u", (unsigned)(version >> 8) & 0xFF, (unsigned)(version & 0xFF));
+    snprintf(lines[5], sizeof(lines[5]), "%s", line);
+
+    enum
+    {
+        WIDTH = 320
+    };
+
+    ui_control c[9];
+
+    for(int i = 0; i < 8; i++)
+        c[i] = (ui_control){UI_TEXT, (WIDTH - (int)strlen(lines[i]) * 8) / 2, 12 + i * UI_LINE, 0, UI_LINE, lines[i]};
+
+    c[8] = (ui_control){UI_BUTTON, 0, 0, 0, 0, "&OK", 0, UI_DEFAULT};
+
+    ui_dialog d = {"MAXVIEW", WIDTH, 12 + 8 * UI_LINE + 12, c, 9, NULL};
+
+    ui_dialog_run(u, &d);
+}
 
 /** The menus' items that depend on the desktop: the View menu's, and Configure application. */
 static void update_menus(void)
@@ -308,6 +348,8 @@ int main(int argc, char **argv)
     apps_defaults(&programs);
     view_init(&desktop, &u, &the_screen.small);
     desktop.apps = &programs;
+    acc_init(&extras, &u, &desktop);
+    desktop.overlay = overlay;
     find_settings(argc > 0 ? argv[0] : NULL);
     load_settings(&u);
     desktop.run = run;
@@ -331,7 +373,7 @@ int main(int argc, char **argv)
                 update_menus();
                 command = ui_menu_run(&u, &bar, menu, false);
             }
-            else
+            else if(!acc_event(&extras, &e))
                 view_event(&desktop, &e);
         }
         else if(e.kind == EVENT_MOVE || e.kind == EVENT_PRESS || e.kind == EVENT_DOUBLE)
@@ -343,7 +385,7 @@ int main(int argc, char **argv)
                 update_menus();
                 command = ui_menu_run(&u, &bar, menu, true);
             }
-            else if(menu < 0 && e.kind != EVENT_MOVE)
+            else if(menu < 0 && e.kind != EVENT_MOVE && !acc_event(&extras, &e))
                 view_event(&desktop, &e);
         }
 
@@ -398,7 +440,10 @@ int main(int argc, char **argv)
                 view_command(&desktop, command);
                 break;
             case CMD_INFORMATION:
-                ui_alert(&u, UI_ICON_READ, "MAXVIEW, DOS64's graphical shell,\nafter DR-DOS 6's ViewMAX.", "&OK", 0);
+                information(&u);
+                break;
+            case CMD_CALCULATOR:
+                acc_open(&extras, ACC_CALCULATOR);
                 break;
             case 0:
                 break;
