@@ -908,9 +908,9 @@ hardware or feature does not apply).
         selection frame, Alt keys and Tab, as the guide's chapters 2, 3 and 7 describe them
   - [ ] Its desktop: the top window split into a tree and the contents, the bottom one with the drives' icons; disk,
         folder, application and document icons, text or icons, the name, type, size and date orders, wildcards, the
-        tree shown or hidden, selecting with the selection frame, rubber rectangles and Shift, and dragging to copy
-  - [ ] The File menu: Open/Run, Show contents, Find, Copy, Delete, Info/Rename, Password, Undelete, Format diskette,
-        and Exit; and Enter DOS commands
+        tree shown or hidden, and selecting with the selection frame, rubber rectangles and Shift
+  - [ ] The File menu: Open/Run, Show contents, Find, Copy, and dragging icons to copy, Delete, Info/Rename,
+        Password, Undelete, Format diskette, and Exit; and Enter DOS commands
   - [ ] Applications and settings: document types, Configure application, search paths, starting an application
         with a document, Preferences, Color schemes, Global password, and the windows and preferences saved
   - [ ] The ViewMAX menu's Information, Calculator and Clock, the Help menu and the dialogs' help (F1); its HELP
@@ -980,6 +980,10 @@ hardware or feature does not apply).
 
 Wanted someday, not scheduled in any milestone.
 
+- [ ] MAXVIEW shows a DOS64 program's own icon, which the program carries in a section of its executable kept for it,
+      in place of the generic application icon: the section's format, the SDK's way to put an icon in it, and MAXVIEW
+      reading it
+- [ ] An icon for each of DOS64's own programs, in that section of its executable
 - [ ] XDF on 3.5" ED (3.68M) disks: XDF.COM maps cylinder 0's last logical sectors from 3Dh on to head 1's sector
       88h, XDFCOPY from 3Fh on, and XDFCOPY formats that head with sectors up to A5h, which XDF.COM's map passes; an
       ED XDF disk is needed to find out which is right
