@@ -39,7 +39,8 @@ ide-hd,drive=d2,bus=ahci.1"`; it is D:.
    the first says `Found NOTE.TXT` and the second runs HWTEST, `Exit code 0`. COMMAND's own commands (DIR, TYPE,
    ATTRIB) list whole directories and match the names themselves, so /X does not reach them.
 4. **/E.** `APPEND ;`, `SET APPEND=C:\DATA`, `APPEND /E`: `APPEND` shows `APPEND=C:\DATA`, from the variable, and
-   `FIND "app" NOTE.TXT` finds the line again. `APPEND C:\X` then says to use `SET APPEND=C:\X`.
+   `FIND "app" NOTE.TXT` finds the line again. `APPEND C:\X` then sets the shell's variable: `SET APPEND` shows
+   `C:\X`, and `APPEND ;` removes it.
 5. **Ending.** `APPEND /E` stays until a restart; without it, `APPEND ;` empties the list, `APPEND` says `No Append`
    and `APPTEST OPEN NOTE.TXT` fails.
 

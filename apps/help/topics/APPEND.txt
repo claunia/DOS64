@@ -15,7 +15,7 @@ APPEND ;
   /PATH:ON      Names given with a drive or a directory are looked for there
                 too (the default).
   /PATH:OFF     Only names without a drive or a directory are.
-  /E            The list is the APPEND environment variable, which SET gives.
+  /E            The list is the APPEND environment variable.
 
 APPEND ; empties the list. APPEND alone shows it.
 .page Notes
@@ -31,9 +31,9 @@ as DIR, TYPE and COPY, read whole directories and match names themselves, so
 through the list.
 
 /E keeps the list in each program's APPEND environment variable instead of
-in the kernel, so each program and its children have their own. A DOS64
-program cannot change its parent's environment, so APPEND /E with a list does
-not set it: it shows the SET APPEND= command to type instead.
+in the kernel, so each program and its children have their own. APPEND /E
+with a list sets the shell's APPEND variable, as SET APPEND= would, and
+APPEND ; with /E removes it.
 
 APPEND alone shows "APPEND=" followed by the list, or "No Append" when the
 list is empty. The switches given are kept with the list; a switch given
@@ -60,3 +60,6 @@ Related: <PATH>, <SET>, <ASSIGN>, <JOIN>, <SUBST>
   SET APPEND=C:\DATA
   APPEND /E
     The list becomes the APPEND variable of each program's environment.
+
+  APPEND /E C:\DATA
+    Does the same, setting the shell's APPEND variable to C:\DATA.

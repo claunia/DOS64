@@ -25,7 +25,7 @@
  *
  * The kernel keeps the list and opens through it. With /X, searching for files and running programs use it too; with
  * /PATH:OFF, a name given with a drive or a directory does not. With /E the list is each program's APPEND variable,
- * which SET gives, as DOS64's programs cannot change the shell's environment. APPEND alone shows the list.
+ * which APPEND sets in the shell's environment, as MS-DOS's set COMMAND.COM's (D224). APPEND alone shows the list.
  */
 
 #include <ctype.h>
@@ -48,7 +48,7 @@ static void usage(void)
            "                too\n"
            "                (the default).\n"
            "  /PATH:OFF     Only names without a drive or a directory are.\n"
-           "  /E            The list is the APPEND environment variable, which SET gives.\n\n"
+           "  /E            The list is the APPEND environment variable.\n\n"
            "APPEND ; empties the list. APPEND alone shows it.\n");
 }
 
@@ -134,9 +134,15 @@ int main(int argc, char **argv)
     // ";" alone empties the list.
     if(list && !strcmp(list, ";")) list = "";
 
-    if(list && *list && (flags & DOS64_APPEND_ENVIRONMENT))
+    // With /E the list goes to the shell's APPEND variable, which it sets when APPEND ends; empty, it removes it.
+    if(list && (flags & DOS64_APPEND_ENVIRONMENT))
     {
-        printf("With /E, the list is the APPEND environment variable: SET APPEND=%s\n", list);
+        if(dos64_parent_setenv("APPEND", list) < 0)
+        {
+            printf("Out of environment space\n");
+            return 1;
+        }
+
         list = NULL;
     }
 
