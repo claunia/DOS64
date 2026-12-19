@@ -843,7 +843,18 @@ hardware or feature does not apply).
 - [x] `REXX`: `VALUE(name, value, 'DOSENVIRONMENT')`, whose changes stay in the shell's environment when the program
       ends, through a kernel call that hands a program's environment back to its parent
 - [x] `REXX`: `REXXDUMP`, which lists the variables of the program that runs it
-- [ ] `XDF`, `XDFCOPY`
+- [ ] `XDF`: lib/floppy's XDF layouts, 5.25" (1.52M) and 3.5" HD (1.86M), as XDF.COM and XDFCOPY have them: each
+      logical sector's physical sector (cylinder 0's IDs 81h on, the second FAT read from the first, the big sectors of
+      1 to 8 KB past it), the 8 standard sectors of the little volume for other systems, each track's format (dummy
+      128-byte slots, the big sectors' places, gaps) and the image files' layout; unit tested
+- [ ] `XDF`: the floppy controller driver reads and writes sectors of any size and ID, and formats a track with any
+      list of IDs, size, gap and fill, through IOCTLs that only real floppy drives take, not USB ones
+- [ ] `XDF`: the driver's XDF view, which `XDF.COM` turns on and `XDF /U` off, as PC-DOS's did: an XDF disk is
+      recognised by its boot sector at ID 81h and read and written as its logical sectors, which the FAT12 driver
+      mounts; its HELP topic
+- [ ] `XDFCOPY`: copies XDF disks and image files, a disk to a disk (swapping on one drive), a disk to an image file
+      and an image file to a disk, formatting the target as XDF, with `/Y` and `/NV`; only on real floppy drives; its
+      HELP topic and a LEMU scenario
 
 ### DR-DOS
 
@@ -902,6 +913,9 @@ hardware or feature does not apply).
 
 Wanted someday, not scheduled in any milestone.
 
+- [ ] XDF on 3.5" ED (3.68M) disks: XDF.COM maps cylinder 0's last logical sectors from 3Dh on to head 1's sector
+      88h, XDFCOPY from 3Fh on, and XDFCOPY formats that head with sectors up to A5h, which XDF.COM's map passes; an
+      ED XDF disk is needed to find out which is right
 - [ ] Investigate a drive that DOS64 stops reading right while it runs, seen on real hardware (an ASUS TUF GAMING
       B550M-PLUS, booted from `dos64-usb-live.img` written as exFAT on a USB stick): SCANDISK C: found no problem,
       DEFRAG ran for 5 minutes and was stopped, `SYSINFO /R` then wrote its report, but after it `SYSINFO` gave
