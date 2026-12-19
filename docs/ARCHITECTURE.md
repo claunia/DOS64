@@ -292,9 +292,10 @@ A 64-bit program cannot simply patch an interrupt vector, so TSRs use a hook API
 
 ## 6. Storage and filesystems
 
-- **Block layer:** an LRU buffer cache sized by `BUFFERS=`, with write-back flushed on idle and on demand.
+- **Block layer:** an LRU buffer cache sized from memory (D188), which `BUFFERS=` grows and `SMARTDRV` sets (D189),
+  with write-back flushed on idle and on demand.
 - **Disk drivers:** AHCI (SATA disks, plus ATAPI CD/DVD), NVMe, USB mass storage (Bulk-Only Transport, and
-  USB Attached SCSI later), the floppy disk controller (D069) and a RAM disk.
+  USB Attached SCSI later) and the floppy disk controller (D069), and RAM disks from the loadable RAMDRIVE.SYS (D191).
 - **Partitions:** MBR, including extended and logical partitions, and GPT, including the protective MBR.
 - **Drive letters follow DOS order:**
   1. Removable floppy-like devices take A: and B:; a single floppy drive takes both, as in DOS (D069).
