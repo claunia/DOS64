@@ -209,6 +209,20 @@ Add a 1.44M floppy drive as in tests/lemu/m11-hardware, with an image made by `m
 4. **Errors.** `SETVER X.EXE 1.5` says `Invalid version number, format must be 2.11 - 9.99`, `SETVER C:\X.EXE 5.0`
    `Invalid filename`, and `SETVER NOPE.EXE /D` `Specified entry was not found in the version table`.
 
+## MIRROR
+
+Boot with a 1.44 MB FAT12 diskette in A:, an exFAT disk as D: and a FAT32 one as E: (`mkfs.fat -C`, `mkfs.exfat`,
+`mkfs.fat -F 32`).
+
+1. **The images.** `MIRROR C: A: D: E:` says `Drive X:'s system area is saved` for each. `DIR /A A:` shows
+   MIRROR.FIL and MIRORSAV.FIL, of 512 bytes; MIRROR.FIL holds the header, the two tables and the 33 sectors of the
+   boot sector, FATs and root directory.
+2. **The backup.** `MIRROR A:` again leaves MIRROR.BAK beside the new MIRROR.FIL; `MIRROR A: /1` leaves none.
+3. **On the host.** With the VM stopped, each image's MIRORSAV.FIL names MIRROR.FIL's runs, whose header, ranges and
+   data checksum are right: FAT12 and FAT16 save the system area, FAT32 the root's cluster with it, and exFAT its boot
+   regions, its FAT, its root directory, its allocation bitmap and its up-case table.
+4. **The partition tables.** `MIRROR /PARTN`, then Enter, writes A:\PARTNSAV.FIL with a record for each fixed disk.
+
 ## Expected result
 
 Each program does what its scenario says, with the messages it gives.

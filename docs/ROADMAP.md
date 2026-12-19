@@ -777,7 +777,7 @@ hardware or feature does not apply).
 - [x] A file's extents: an IOCTL that gives where a file's sectors are on its volume, on FAT and exFAT (D195)
 - [x] The unformat image: `MIRROR.FIL`, the old contents of the sectors a format writes, and `MIRORSAV.FIL`, which
       finds it after a format; in a library MIRROR, FORMAT and UNFORMAT share, unit tested (D196)
-- [ ] `MIRROR`: saves the image of FAT and exFAT drives (`/1`), and the partition tables (`/PARTN`)
+- [x] `MIRROR`: saves the image of FAT and exFAT drives (`/1`), and the partition tables (`/PARTN`)
 - [ ] `FORMAT`: a safe format by default on a formatted volume, as MS-DOS 5 and 6's: the image saved and the data
       area kept, so that UNFORMAT can undo it; `/U` formats unconditionally
 - [ ] `UNFORMAT`: puts a drive back from its image (`/J`, `/L`, `/TEST`, `/P`), and the partition tables (`/PARTN`)

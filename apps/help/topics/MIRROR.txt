@@ -1,0 +1,46 @@
+.topic MIRROR
+.title MIRROR
+Saves a FAT or exFAT drive's system area, so that UNFORMAT can put it back
+after the drive is formatted by mistake or its FAT or root directory is
+damaged; or saves the fixed disks' partition tables.
+
+MIRROR [drive: [...]] [/1]
+MIRROR /PARTN
+
+  drive:   A FAT or exFAT drive to save; the current drive when none is
+           given. Several may be given.
+  /1       Keeps only the newest image, with no MIRROR.BAK.
+  /PARTN   Saves the fixed disks' partition tables in PARTNSAV.FIL.
+.page Notes
+MIRROR saves the drive's boot sector and reserved sectors, its FATs and its
+root directory, and on exFAT the allocation bitmap and the up-case table, as
+they are now. They go in MIRROR.FIL, a hidden, system and read-only file in
+the drive's root directory, and MIRORSAV.FIL, beside it, tells UNFORMAT where
+MIRROR.FIL's sectors are, so that it is found even after a format. The image
+saved before is renamed MIRROR.BAK, unless /1 is given.
+
+Files created, changed or deleted after MIRROR ran are not in the image: run
+MIRROR often, for example in AUTOEXEC.BAT, for the image to be useful.
+<FORMAT> saves an image of its own before formatting, unless given /U, so a
+drive does not need MIRROR to be unformatted.
+
+MIRROR.FIL must be in at most 30 pieces on the drive for MIRORSAV.FIL to name
+them all; when it is not, defragment the drive and run MIRROR again.
+
+MIRROR /PARTN asks for a drive, A: when Enter is pressed, and writes
+PARTNSAV.FIL there: the partition tables of every fixed disk, the MBR, or
+GPT's protective MBR, header and entries and their copy at the end of the
+disk. Keep it on a diskette, away from the disks it describes.
+
+Exit codes: 0 saved, 1 a drive could not be saved or an invalid parameter.
+
+Related: <FORMAT>, <CHKDSK>
+.page Examples
+  MIRROR
+Saves the current drive's system area.
+
+  MIRROR C: D: /1
+Saves drives C: and D:, keeping no MIRROR.BAK.
+
+  MIRROR /PARTN
+Saves the partition tables, on the drive the user names.
