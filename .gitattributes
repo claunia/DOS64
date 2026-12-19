@@ -6,4 +6,5 @@ third_party/freedos-debug/** -text
 third_party/make/** -text
 third_party/nasm/** -text
 third_party/ninja/** -text
+third_party/regina/** -text
 third_party/linux-firmware/** -text
