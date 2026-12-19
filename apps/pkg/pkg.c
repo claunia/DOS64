@@ -31,6 +31,7 @@
 #include <efiboot/efiboot.h>
 #include <pkg/resolve.h>
 
+#include "http.h"
 #include "pkg.h"
 
 static pkg_state s;
@@ -189,10 +190,9 @@ static bool install_offer(const offer *o)
     const pkg_index_entry *e = o->entry;
     char                   path[PKG_PATH_MAX * 2], line[PKG_NAME_MAX + PKG_VERSION_MAX + 32];
 
-    snprintf(path, sizeof(path), "%s\\%s", o->from->location, e->file);
+    if(!pkg_fetch(&s, o->from, e->file, path, sizeof(path))) return false;
 
-    for(char *p = path; *p; p++)
-        if(*p == '/') *p = '\\';
+    bool downloaded = http_is_url(o->from->location);
 
     package_file f = {dos64_open(path, DOS64_OPEN_READ, 0)};
 
@@ -206,6 +206,9 @@ static bool install_offer(const offer *o)
     {
         dos64_close(f.handle);
         out("%s is not the package its repository's index describes: it is not installed\n", path);
+
+        // A download that went wrong is fetched again from its start next time.
+        if(http_is_url(o->from->location)) dos64_delete(path);
         return false;
     }
 
@@ -233,6 +236,9 @@ static bool install_offer(const offer *o)
 
     pkg_zip_close(&zip);
     dos64_close(f.handle);
+
+    // A package downloaded is not kept once installed.
+    if(downloaded && status == PKG_OK) dos64_delete(path);
 
     if(status == PKG_OK)
         out("\r%s: done\n", line);
@@ -773,6 +779,10 @@ static int cmd_repositories(char **words, int count)
         memset(r, 0, sizeof(*r));
         snprintf(r->name, sizeof(r->name), "%s", words[1]);
         snprintf(r->location, sizeof(r->location), "%s", words[2]);
+
+        // Without the separator at its end, as PKG.INI's are read.
+        for(size_t n = strlen(r->location); n > 3 && (r->location[n - 1] == '\\' || r->location[n - 1] == '/'); n--)
+            r->location[n - 1] = '\0';
     }
     else if(!dos64_stricmp(words[0], "REMOVE") && count == 2)
     {
@@ -846,9 +856,11 @@ static void usage(void)
         "  /UNSIGNED   Uses repositories whose index is not signed.\n"
         "  /AVAILABLE  Lists the packages the repositories offer.\n"
         "  /UPGRADES   Lists the installed packages that have upgrades.\n\n"
-        "The repositories are in \\DOS64\\PKG.INI; without any, PKG uses \\PACKAGES on\n"
-        "the drives that have it, as DOS64's CD does. DOS64 itself is upgraded, but\n"
-        "never removed.\n");
+        "The repositories are in \\DOS64\\PKG.INI, directories or http:// and https://\n"
+        "addresses; without any, PKG uses \\PACKAGES on the drives that have it, as\n"
+        "DOS64's CD does, and when the network is set up, DOS64's own repository.\n"
+        "UPDATE fetches the network repositories' indexes again. DOS64 itself is\n"
+        "upgraded, but never removed.\n");
 }
 
 int main(int argc, char **argv)
@@ -905,10 +917,15 @@ int main(int argc, char **argv)
         return PKG_EXIT_ERROR;
     }
 
-    // Only the commands that offer or install read the repositories, quietly for the others.
-    bool needs = dos64_stricmp(command, "FILES") && dos64_stricmp(command, "OWNER") && dos64_stricmp(command, "VERIFY");
+    // Only the commands that offer or install read the repositories' indexes; REPO only changes their list.
+    bool repo    = !dos64_stricmp(command, "REPO");
+    bool indexes = !repo || !count || !dos64_stricmp(words[0], "LIST");
+    bool needs   = dos64_stricmp(command, "FILES") && dos64_stricmp(command, "OWNER") &&
+                   dos64_stricmp(command, "VERIFY") && dos64_stricmp(command, "REMOVE");
 
-    if(needs) pkg_load_repositories(&s, !dos64_stricmp(command, "LIST") && !available);
+    s.refresh = !dos64_stricmp(command, "UPDATE");
+
+    if(needs) pkg_load_repositories(&s, !dos64_stricmp(command, "LIST") && !available, indexes);
 
     if(!dos64_stricmp(command, "INSTALL")) return cmd_install(words, count);
     if(!dos64_stricmp(command, "UPGRADE")) return cmd_upgrade(words, count);

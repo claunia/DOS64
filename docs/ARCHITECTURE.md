@@ -3771,22 +3771,26 @@ the signature of the index's SHA-256 and the signing key's ID, the first 16 byte
 and the public keys committed in `packages/KEYS` are installed in `\DOS64\PKGKEYS`; PKG trusts the public keys in
 `\DOS64\PKGKEYS`, and an unsigned repository only when told. PKG's repositories are listed in `\DOS64\PKG.INI`; without
 any, it uses `\PACKAGES` on the drives that have it, as DOS64's CD does, and when the network is set up, DOS64's own,
-`https://claunia.com/dos64/packages`. One repository may hold DOS64's `.PKG` files and FreeDOS's `.ZIP` packages side by
-side: `mkpkg`, which makes the packages, also makes the index of such a directory, taking a FreeDOS package's entry from
-its `APPINFO\*.LSM`. Installing, upgrading, removing and verifying are `lib/pkg`'s, over any drive through a small
-interface of file calls, which PKG gives with DOS64's system calls, SETUP with lib/fs over a disk's sectors and the
-tests with a directory of the host; a record is written as incomplete before the first file and complete after the last,
-so that a package whose installing stopped half way is still removed whole. PKG also installs FreeDOS's packages, ZIPs
-with deflate and an `APPINFO\*.LSM`, from a file or a FreeDOS repository: they go to `C:\FREEDOS` as FreeDOS lays them
-out under its `%DOSDIR%`, their sources only when asked for, with the LSM kept beside their record, and are recorded
-with their files, so that they are removed whole; their programs, 16-bit, run in the VDM. The packages are defined in
-`packages/NAME.INI`: the manifest's fields, the paths of the staged tree the package owns (a file belongs to the package
-with the longest path holding it, so that a program of its own in `\DOS64` can be one), and its components' licenses
-with their texts in the repository; `mkpkg` makes them on every build that changes them, failing when a staged file
-belongs to no package. The format's code is `lib/pkg`, as PKG, SETUP and the host tools that make the packages and the
-images use it; Zstandard and zlib (for FreeDOS's deflate) are submodules built into the SDK's sysroot, under their BSD
-and zlib licenses. The hard disk images have the packages installed, with their manifests; the CD has DOS64 installed,
-to start from and run SETUP, and every package in `\PACKAGES` as a repository, from which SETUP installs.
+`https://claunia.com/dos64/packages`. A network repository is reached over HTTP or HTTPS by PKG's own HTTP/1.1 client,
+the SDK's TLS client checking the server's certificate; its index is kept in `\DOS64\PKGCACHE\NAME`, fetched again by
+`PKG UPDATE` or when there is none, a fetch that fails leaving the one kept, and its packages are downloaded there,
+resuming what was cut short, checked against the index, and deleted once installed. One repository may hold DOS64's
+`.PKG` files and FreeDOS's `.ZIP` packages side by side: `mkpkg`, which makes the packages, also makes the index of such
+a directory, taking a FreeDOS package's entry from its `APPINFO\*.LSM`. Installing, upgrading, removing and verifying
+are `lib/pkg`'s, over any drive through a small interface of file calls, which PKG gives with DOS64's system calls,
+SETUP with lib/fs over a disk's sectors and the tests with a directory of the host; a record is written as incomplete
+before the first file and complete after the last, so that a package whose installing stopped half way is still removed
+whole. PKG also installs FreeDOS's packages, ZIPs with deflate and an `APPINFO\*.LSM`, from a file or a FreeDOS
+repository: they go to `C:\FREEDOS` as FreeDOS lays them out under its `%DOSDIR%`, their sources only when asked for,
+with the LSM kept beside their record, and are recorded with their files, so that they are removed whole; their
+programs, 16-bit, run in the VDM. The packages are defined in `packages/NAME.INI`: the manifest's fields, the paths of
+the staged tree the package owns (a file belongs to the package with the longest path holding it, so that a program of
+its own in `\DOS64` can be one), and its components' licenses with their texts in the repository; `mkpkg` makes them on
+every build that changes them, failing when a staged file belongs to no package. The format's code is `lib/pkg`, as PKG,
+SETUP and the host tools that make the packages and the images use it; Zstandard and zlib (for FreeDOS's deflate) are
+submodules built into the SDK's sysroot, under their BSD and zlib licenses. The hard disk images have the packages
+installed, with their manifests; the CD has DOS64 installed, to start from and run SETUP, and every package in
+`\PACKAGES` as a repository, from which SETUP installs.
 
 ### D214: DOS64's built-in PATH is its own directory alone, and AUTOEXEC.BAT adds the rest
 

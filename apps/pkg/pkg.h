@@ -38,6 +38,13 @@
 /// The public keys PKG trusts to sign repositories.
 #define PKG_KEYS "DOS64\\PKGKEYS"
 
+/// Where the indexes of network repositories, and the packages downloaded from them, are kept.
+#define PKG_CACHE "DOS64\\PKGCACHE"
+
+/// DOS64's own repository, used when the network is set up and PKG.INI names none.
+#define PKG_DEFAULT_NAME "DOS64"
+#define PKG_DEFAULT_URL  "https://claunia.com/dos64/packages"
+
 /// PKG's exit codes.
 #define PKG_EXIT_DONE    0
 #define PKG_EXIT_ERROR   1
@@ -76,6 +83,7 @@ typedef struct
     bool allow_unsigned;  ///< /UNSIGNED.
     bool force;           ///< /FORCE.
     bool sources;         ///< /SOURCES: FreeDOS's sources too.
+    bool refresh;         ///< UPDATE: the network repositories' indexes are fetched again.
 } pkg_state;
 
 /** The target that installs on @p drive through DOS64's system calls. */
@@ -84,11 +92,20 @@ void pkg_dos64_target(pkg_target *target, char *drive);
 /** A path on the drive, "C:\path". */
 void pkg_full_path(const pkg_state *s, const char *path, char *out, size_t size);
 
-/** Reads the repositories of PKG.INI, or finds \PACKAGES on the drives when it names none, and their indexes. */
-void pkg_load_repositories(pkg_state *s, bool quiet);
+/**
+ * Reads the repositories of PKG.INI, or finds \PACKAGES on the drives and DOS64's own when it names none, and with
+ * @p indexes their indexes.
+ */
+void pkg_load_repositories(pkg_state *s, bool quiet, bool indexes);
 
 /** Writes the repositories to PKG.INI; false when it cannot. */
 bool pkg_save_repositories(const pkg_state *s);
+
+/**
+ * The package @p file of repository @p r, as a local path in @p out: the file in a directory, or for a network
+ * repository the copy downloaded into the cache, resuming one cut short. False, having said why, when it cannot be had.
+ */
+bool pkg_fetch(const pkg_state *s, const repository *r, const char *file, char *out, size_t size);
 
 /** The newest offer of @p name, or NULL. */
 const offer *pkg_find_offer(const pkg_state *s, const char *name);

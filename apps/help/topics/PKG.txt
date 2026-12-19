@@ -44,9 +44,14 @@ in \DOS64\PACKAGES. FreeDOS's packages go in \FREEDOS, as FreeDOS lays them
 out, their sources only with /SOURCES; their programs, 16-bit, run in the
 VDM.
 
-The repositories are directories with the packages and their index,
-INDEX.INI, listed in \DOS64\PKG.INI by REPO ADD; without any, PKG uses
-\PACKAGES on the drives that have it, as DOS64's CD does. A repository's
+The repositories are directories, or http:// and https:// addresses, with
+the packages and their index, INDEX.INI, listed in \DOS64\PKG.INI by REPO
+ADD; without any, PKG uses \PACKAGES on the drives that have it, as DOS64's
+CD does, and when the network is set up DOS64's own repository,
+https://claunia.com/dos64/packages. A network repository's index is kept in
+\DOS64\PKGCACHE, and UPDATE fetches it again; its packages are downloaded
+there, a download cut short going on where it stopped, and deleted once
+installed. A repository's
 index is signed, INDEX.SIG, and PKG uses it only when a key in
 \DOS64\PKGKEYS verifies the signature, or with /UNSIGNED when it has none.
 Each package is checked against the size and SHA-256 its index gives.
@@ -67,3 +72,6 @@ Lists the packages whose name, title or description has "editor".
 
   PKG REPO ADD FREEDOS D:\FREEDOS\PACKAGES
 Adds a repository of FreeDOS's packages on drive D:.
+
+  PKG REPO ADD MINE https://example.org/dos64
+Adds a repository on the network.

@@ -25,6 +25,7 @@ project(pkg LANGUAGES C)
 set(lib "${CMAKE_CURRENT_SOURCE_DIR}/../../lib")
 
 add_executable(pkg
+    http.c
     pkg.c
     repository.c
     target.c
@@ -52,5 +53,5 @@ add_executable(pkg
 target_include_directories(pkg PRIVATE "${lib}/base/include" "${lib}/efiboot/include" "${lib}/fs/include"
                                        "${lib}/nls/include" "${lib}/part/include" "${lib}/pkg/include")
 target_compile_options(pkg PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
-target_link_libraries(pkg PRIVATE zstd z mbedtls mbedx509 mbedcrypto)
+target_link_libraries(pkg PRIVATE dos64tls zstd z mbedtls mbedx509 mbedcrypto)
 set_target_properties(pkg PROPERTIES OUTPUT_NAME PKG SUFFIX ".EXE" C_STANDARD 17)

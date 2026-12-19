@@ -1037,7 +1037,7 @@ installs and removes FreeDOS's packages too. SETUP installs through it.
       drive, each package checked against its index's size and SHA-256, with its `/?` and HELP topic
 - [x] Upgrading DOS64 itself puts the new loader on the EFI System partition and updates the boot entry, as SYS
       does, with that code shared in `lib/efiboot` by SYS, SETUP and PKG
-- [ ] Network repositories: an HTTPS client over DOS64's sockets and mbedTLS, checking the server with
+- [x] Network repositories: an HTTPS client over DOS64's sockets and mbedTLS, checking the server with
       `\DOS64\CERTS`, downloads that resume, and DOS64's repository, `https://claunia.com/dos64/packages`, as the
       default when the network is set up
 - [ ] FreeDOS packages: their ZIPs (deflate, `APPINFO\*.LSM`) from a file or a FreeDOS repository (its `INDEX` files),

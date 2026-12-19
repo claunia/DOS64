@@ -27,6 +27,7 @@
 
 #include <dos64/dos64.h>
 
+#include "http.h"
 #include "pkg.h"
 
 void pkg_full_path(const pkg_state *s, const char *path, char *out, size_t size)
@@ -74,7 +75,8 @@ static void add_repository(pkg_state *s, const char *name, size_t name_length, c
     memcpy(r->location, location, location_length);
 
     // Without the separator at its end.
-    for(size_t n = strlen(r->location); n > 3 && r->location[n - 1] == '\\'; n--) r->location[n - 1] = '\0';
+    for(size_t n = strlen(r->location); n > 3 && (r->location[n - 1] == '\\' || r->location[n - 1] == '/'); n--)
+        r->location[n - 1] = '\0';
 }
 
 static void read_settings(pkg_state *s)
@@ -129,7 +131,8 @@ bool pkg_save_repositories(const pkg_state *s)
 
     if(!out) return false;
 
-    fprintf(out, "; PKG's repositories, as \"name=location\": a directory, as E:\\PACKAGES.\n[Repositories]\n");
+    fprintf(out, "; PKG's repositories, as \"name=location\": a directory, as E:\\PACKAGES, or an http:// or\n"
+                 "; https:// address.\n[Repositories]\n");
 
     for(int i = 0; i < s->repository_count; i++)
         fprintf(out, "%s=%s\n", s->repositories[i].name, s->repositories[i].location);
@@ -155,6 +158,183 @@ static void find_repositories(pkg_state *s)
         snprintf(path, sizeof(path), "%c:\\PACKAGES", name[0]);
         add_repository(s, name, 1, path, strlen(path));
     }
+
+    // And DOS64's own, when the network is set up.
+    if(http_network_up())
+        add_repository(s, PKG_DEFAULT_NAME, strlen(PKG_DEFAULT_NAME), PKG_DEFAULT_URL, strlen(PKG_DEFAULT_URL));
+}
+
+// ----- Network repositories
+
+/** The cache directory of a network repository, made when missing. */
+static void cache_directory(const pkg_state *s, const repository *r, char *out, size_t size)
+{
+    char top[PKG_PATH_MAX];
+
+    pkg_full_path(s, PKG_CACHE, top, sizeof(top));
+    dos64_mkdir(top);
+    snprintf(out, size, "%s\\%s", top, r->name);
+    dos64_mkdir(out);
+}
+
+typedef struct
+{
+    FILE       *file;
+    const char *name;
+    uint64_t    done, total;
+    unsigned    shown;
+    bool        failed;
+} download;
+
+static bool to_file(void *context, const void *data, size_t size)
+{
+    download *d = context;
+
+    if(fwrite(data, 1, size, d->file) != size)
+    {
+        d->failed = true;
+        return false;
+    }
+
+    d->done += size;
+
+    unsigned percent = d->total ? (unsigned)(d->done * 100 / d->total) : 0;
+
+    if(d->name && d->total && percent != d->shown) printf("\rDownloading %s: %u%%", d->name, percent), fflush(stdout);
+
+    d->shown = percent;
+    return true;
+}
+
+/**
+ * Gets @p file of the repository at @p base into @p to, resuming what @p to holds when @p resume, showing its progress
+ * under @p name when not NULL. False with why in @p why.
+ */
+static bool get_file(const char *base, const char *file, const char *to, bool resume, const char *name, char *why,
+                     size_t why_size)
+{
+    char        address[PKG_PATH_MAX * 2];
+    FILE       *out  = NULL;
+    uint64_t    have = 0;
+    http_result result;
+
+    snprintf(address, sizeof(address), "%s/%s", base, file);
+
+    for(char *p = address; *p; p++)
+        if(*p == '\\') *p = '/';
+
+    if(resume && (out = fopen(to, "rb")))
+    {
+        fseek(out, 0, SEEK_END);
+        have = (uint64_t)ftell(out);
+        fclose(out);
+    }
+
+    out = fopen(to, have ? "ab" : "wb");
+
+    if(!out)
+    {
+        snprintf(why, why_size, "%s cannot be written", to);
+        return false;
+    }
+
+    download    d      = {out, name, have, 0, 101, false};
+    http_status status = http_get(address, have, to_file, &d, &result);
+
+    // A server that sent all of it again, rather than the rest: it is written anew.
+    if(status == HTTP_OK && have && !result.resumed)
+    {
+        fclose(out);
+        out    = fopen(to, "wb");
+        d      = (download){out, name, 0, 0, 101, false};
+        status = out ? http_get(address, 0, to_file, &d, &result) : HTTP_NO_MEMORY;
+    }
+
+    if(out && fclose(out) != 0) d.failed = true;
+
+    if(name && d.total) printf("\n");
+
+    if(d.failed)
+    {
+        snprintf(why, why_size, "%s cannot be written: is the disk full?", to);
+        return false;
+    }
+
+    if(status != HTTP_OK)
+    {
+        snprintf(why, why_size, "%s: %s", address, result.message);
+        return false;
+    }
+
+    return true;
+}
+
+/** Fetches a network repository's index and signature into its cache. False when the index could not be had. */
+static bool refresh_index(const pkg_state *s, const repository *r, bool quiet)
+{
+    char directory[PKG_PATH_MAX], path[PKG_PATH_MAX + 32], why[512];
+
+    char fresh[PKG_PATH_MAX + 32];
+
+    cache_directory(s, r, directory, sizeof(directory));
+    snprintf(path, sizeof(path), "%s\\%s", directory, PKG_INDEX_FILE);
+    snprintf(fresh, sizeof(fresh), "%s\\INDEX.NEW", directory);
+
+    // Fetched beside the cached index, which it replaces only once whole: a failed fetch leaves the old one.
+    if(!get_file(r->location, PKG_INDEX_FILE, fresh, false, NULL, why, sizeof(why)))
+    {
+        dos64_delete(fresh);
+
+        if(!quiet) printf("Repository %s: %s\n", r->name, why);
+
+        return false;
+    }
+
+    dos64_delete(path);
+
+    if(dos64_rename(fresh, path) < 0)
+    {
+        if(!quiet) printf("Repository %s: %s cannot be written\n", r->name, path);
+
+        return false;
+    }
+
+    // Without a signature on the server, none in the cache either: the index is then unsigned.
+    snprintf(path, sizeof(path), "%s\\%s", directory, PKG_SIGNATURE_FILE);
+
+    snprintf(fresh, sizeof(fresh), "%s\\SIG.NEW", directory);
+    dos64_delete(path);
+
+    if(get_file(r->location, PKG_SIGNATURE_FILE, fresh, false, NULL, why, sizeof(why)))
+        dos64_rename(fresh, path);
+    else
+        dos64_delete(fresh);
+
+    return true;
+}
+
+bool pkg_fetch(const pkg_state *s, const repository *r, const char *file, char *out, size_t size)
+{
+    if(!http_is_url(r->location))
+    {
+        snprintf(out, size, "%s\\%s", r->location, file);
+
+        for(char *p = out; *p; p++)
+            if(*p == '/') *p = '\\';
+
+        return true;
+    }
+
+    char        directory[PKG_PATH_MAX], why[512];
+    const char *base = strrchr(file, '/') ? strrchr(file, '/') + 1 : file;
+
+    cache_directory(s, r, directory, sizeof(directory));
+    snprintf(out, size, "%s\\%s", directory, base);
+
+    if(get_file(r->location, file, out, true, base, why, sizeof(why))) return true;
+
+    printf("%s\n", why);
+    return false;
 }
 
 /** Whether a key of PKGKEYS verifies the index's signature. */
@@ -190,10 +370,23 @@ static bool trusted(const pkg_state *s, const char *index, size_t size, const ch
 
 static void load_index(pkg_state *s, repository *r, bool quiet)
 {
-    char   path[PKG_PATH_MAX + 32], error[200];
+    char   path[PKG_PATH_MAX + 32], error[200], from[PKG_PATH_MAX];
     size_t size;
 
-    snprintf(path, sizeof(path), "%s\\%s", r->location, PKG_INDEX_FILE);
+    snprintf(from, sizeof(from), "%s", r->location);
+
+    // A network repository's index is read from the cache, fetched again by UPDATE or when the cache has none.
+    if(http_is_url(r->location))
+    {
+        cache_directory(s, r, from, sizeof(from));
+        snprintf(path, sizeof(path), "%s\\%s", from, PKG_INDEX_FILE);
+
+        if((s->refresh || dos64_get_attributes(path) < 0) && !refresh_index(s, r, quiet) &&
+           dos64_get_attributes(path) < 0)
+            return;
+    }
+
+    snprintf(path, sizeof(path), "%s\\%s", from, PKG_INDEX_FILE);
 
     char *index = read_all(path, &size);
 
@@ -204,7 +397,7 @@ static void load_index(pkg_state *s, repository *r, bool quiet)
         return;
     }
 
-    snprintf(path, sizeof(path), "%s\\%s", r->location, PKG_SIGNATURE_FILE);
+    snprintf(path, sizeof(path), "%s\\%s", from, PKG_SIGNATURE_FILE);
 
     char *signature = read_all(path, NULL);
 
@@ -235,13 +428,13 @@ static void load_index(pkg_state *s, repository *r, bool quiet)
     free(signature);
 }
 
-void pkg_load_repositories(pkg_state *s, bool quiet)
+void pkg_load_repositories(pkg_state *s, bool quiet, bool indexes)
 {
     read_settings(s);
 
     if(!s->repository_count) find_repositories(s);
 
-    for(int i = 0; i < s->repository_count; i++)
+    for(int i = 0; indexes && i < s->repository_count; i++)
     {
         repository *r = &s->repositories[i];
 
