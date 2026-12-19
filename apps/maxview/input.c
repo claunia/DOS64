@@ -30,11 +30,11 @@
 
 #include "input.h"
 
-#define DOUBLE_CLICK 400  ///< Milliseconds within which a second press is a double click.
-#define DOUBLE_NEAR  4    ///< Pixels it may be from the first.
+static int64_t double_click = 400;  ///< Milliseconds within which a second press is a double click.
+#define DOUBLE_NEAR 4               ///< Pixels it may be from the first.
 
 static int     last_x = -1, last_y = -1;
-static int64_t last_press = -DOUBLE_CLICK;
+static int64_t last_press = -100000;  ///< When the last press that may start a double click came.
 static int     press_x, press_y;
 
 static unsigned shift_state(void)
@@ -69,11 +69,11 @@ static void queue_button(bool press, int x, int y, unsigned buttons, unsigned sh
     {
         int64_t now = dos64_ticks();
 
-        if(now - last_press < DOUBLE_CLICK && abs(x - press_x) <= DOUBLE_NEAR && abs(y - press_y) <= DOUBLE_NEAR)
+        if(now - last_press < double_click && abs(x - press_x) <= DOUBLE_NEAR && abs(y - press_y) <= DOUBLE_NEAR)
             e->kind = EVENT_DOUBLE;
 
         // A double click ends the pair: a third press starts another.
-        last_press = e->kind == EVENT_DOUBLE ? -DOUBLE_CLICK : now;
+        last_press = e->kind == EVENT_DOUBLE ? -100000 : now;
         press_x    = x;
         press_y    = y;
     }
@@ -165,3 +165,5 @@ void input_next(event *e, unsigned milliseconds)
 
     *e = (event){.kind = EVENT_NONE, .x = last_x, .y = last_y};
 }
+
+void input_double_click(unsigned milliseconds) { double_click = milliseconds; }

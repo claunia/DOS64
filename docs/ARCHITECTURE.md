@@ -4001,3 +4001,14 @@ in ViewMAX's orders and through its wildcards, as icons or text. It shows long n
 of an icon's cell, which the 8x8 font makes 96 pixels wide where ViewMAX's smaller font made 80; it leaves out hidden
 and system files, as DIR does; and its icons are its own drawings. The mouse's presses and releases are counted by DOS64
 between two looks, so that a click quicker than a look is not lost.
+
+The File menu's commands work on the files themselves through DOS64's calls: copying keeps a file's modified time and
+its read-only and archive attributes, merges a folder into a folder of its name and never copies a folder into itself,
+asks for a new name on a conflict, and counts what it will do first, as ViewMAX's dialogs show; deleting stops at a
+read-only file. Dragging icons copies them onto the folder, drive or window they are dropped on, after the pointer has
+moved 4 pixels, with a hand pointer while it drags. Show contents is MAXVIEW's own viewer, text or hexadecimal, Ctrl+T
+switching between them, for files up to 16 MB. Programs, Undelete and Format diskette (diskette drives only) run through
+`COMSPEC /C`, and Enter DOS commands runs `COMSPEC` itself, with the graphics mode closed and the screen cleared, in the
+folder shown, and come back to MAXVIEW, after a key for the programs it waits on; a program's name with blanks in it is
+given in quotes, which COMMAND.COM takes as 4DOS does. Password and Global password stay dimmed until DOS64 has DR-DOS's
+passwords.

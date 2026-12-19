@@ -33,6 +33,7 @@
 
 #include "commands.h"
 #include "fs.h"
+#include "ops.h"
 #include "view.h"
 
 #define TREE_W    226  ///< The left of a split window.
@@ -123,6 +124,7 @@ void view_init(view *v, ui *u, const gfx_font *small)
     v->u     = u;
     v->small = small;
     v->full  = -1;
+    v->prefs = (view_prefs){true, true, true, false, true, 3};
 
     v->win[0].r = (gfx_rect){16, 25, 608, 216};
     v->win[1].r = (gfx_rect){16, 253, 608, 227};
@@ -584,7 +586,7 @@ static void open_item(view *v, int i)
             new_folder(v, w);
             break;
         default:
-            ui_alert(v->u, UI_ICON_NOTE, "Running programs is not there yet.", "&OK", 0);
+            ops_run_item(v, it);
             break;
     }
 }
@@ -885,6 +887,100 @@ static void rubber(view *v, view_window *w, const ui_window *f, int x0, int y0, 
         if(gfx_intersect(grid_cell(&gr, i, w->c.top), r).w > 0) w->c.items.items[i].selected = true;
 }
 
+/// The mouse pointers: a hand while icons are dragged, as ViewMAX's, and the arrow. Screen masks, then cursor masks.
+static const uint16_t hand_pointer[32]  = {0xF3FF, 0xE1FF, 0xE1FF, 0xE1FF, 0xE1FF, 0xE049, 0xE000, 0x8000,
+                                           0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x8001, 0xC003, 0xE007,
+                                           0x0C00, 0x1200, 0x1200, 0x1200, 0x1200, 0x13B6, 0x1249, 0x7249,
+                                           0x9249, 0x9001, 0x9001, 0x8001, 0x4002, 0x2004, 0x1008, 0x0FF0};
+static const uint16_t arrow_pointer[32] = {0x3FFF, 0x1FFF, 0x0FFF, 0x07FF, 0x03FF, 0x01FF, 0x00FF, 0x007F,
+                                           0x003F, 0x001F, 0x01FF, 0x10FF, 0x30FF, 0xF87F, 0xF87F, 0xFC3F,
+                                           0x0000, 0x4000, 0x6000, 0x7000, 0x7800, 0x7C00, 0x7E00, 0x7F00,
+                                           0x7F80, 0x7C00, 0x6C00, 0x4600, 0x0600, 0x0300, 0x0300, 0x0000};
+
+/** Where icons dropped at @p x, @p y are copied: a folder or drive icon there, else the folder of the window there. */
+static bool drop_target(view *v, int x, int y, char *out, size_t size)
+{
+    for(int i = 0; i < 2; i++)
+    {
+        if(!visible(v, i) || !gfx_contains(window_rect(v, i), x, y)) continue;
+
+        view_window *w = &v->win[i];
+        ui_window    left, right;
+        char         t[VIEW_PATH + 32], in[128], t2[64], in2[64];
+
+        frames(v, i, &left, &right, t, in, t2, in2);
+
+        if(w->split && gfx_contains(ui_window_content(&left), x, y))
+        {
+            int node = w->tree_top + (y - ui_window_content(&left).y) / LINE;
+
+            if(node >= w->tree.count) return false;
+
+            tree_path(&w->tree, node, out, size);
+            return true;
+        }
+
+        grid g  = contents_grid(&right, &w->c);
+        int  at = grid_at(&g, w->c.top, w->c.items.count, x, y);
+
+        if(at >= 0 && w->c.items.items[at].kind == ITEM_FOLDER)
+        {
+            join_path(out, size, w->c.path, w->c.items.items[at].name);
+            return true;
+        }
+
+        if(at >= 0 && w->c.items.items[at].kind == ITEM_DRIVE)
+        {
+            fs_current(w->c.items.items[at].drive, out, size);
+            return true;
+        }
+
+        if(w->c.drives) return false;
+
+        snprintf(out, size, "%s", w->c.path);
+        return true;
+    }
+
+    return false;
+}
+
+/**
+ * After a press on an icon: when the pointer moves away with the button down, the icons are dragged, the pointer a
+ * hand, and copied where they are dropped. False when the button came up first: a click.
+ */
+static bool drag(view *v, int x0, int y0)
+{
+    for(;;)
+    {
+        event e;
+
+        input_next(&e, 1000);
+
+        if(e.kind == EVENT_RELEASE) return false;
+
+        if(e.kind != EVENT_MOVE || (abs(e.x - x0) < 4 && abs(e.y - y0) < 4)) continue;
+
+        break;
+    }
+
+    dos64_mouse_graphics_cursor(8, 0, hand_pointer);
+
+    event e;
+
+    do input_next(&e, 1000);
+    while(e.kind != EVENT_RELEASE);
+
+    dos64_mouse_graphics_cursor(0, 0, arrow_pointer);
+
+    char target[VIEW_PATH];
+
+    // Dropped back on the folder they are in, they stay.
+    if(drop_target(v, e.x, e.y, target, sizeof(target)) && view_folder(v) && strcmp(target, view_folder(v)))
+        ops_copy_to(v, target);
+
+    return true;
+}
+
 /** A press in the contents of window @p i: select, Shift adds, a double click opens, empty space a rubber rectangle. */
 static void press_contents(view *v, int i, const ui_window *f, const event *e)
 {
@@ -912,7 +1008,18 @@ static void press_contents(view *v, int i, const ui_window *f, const event *e)
 
     if(e->shift & INPUT_SHIFT)
         w->c.items.items[at].selected = !w->c.items.items[at].selected;
-    else
+    else if(!w->c.items.items[at].selected)
+    {
+        deselect(&w->c);
+        w->c.items.items[at].selected = true;
+    }
+
+    // Held and moved, the selected icons are dragged; let go at once, the click chooses the one icon.
+    view_draw(v);
+
+    if(w->c.items.items[at].kind != ITEM_NEW_FOLDER && drag(v, e->x, e->y)) return;
+
+    if(!(e->shift & INPUT_SHIFT))
     {
         deselect(&w->c);
         w->c.items.items[at].selected = true;
@@ -1174,4 +1281,51 @@ void view_menus(view *v, ui_menu *menu)
                 break;
         }
     }
+}
+
+void view_refresh_all(view *v)
+{
+    for(int i = 0; i < 2; i++) refresh(&v->win[i]);
+}
+
+int view_chosen(view *v, item **out, int max)
+{
+    view_window *w = &v->win[v->active];
+    int          n = 0;
+
+    if(w->split && v->tree_side) return 0;
+
+    for(int i = 0; i < w->c.items.count && n < max; i++)
+        if(w->c.items.items[i].selected && w->c.items.items[i].kind != ITEM_NEW_FOLDER) out[n++] = &w->c.items.items[i];
+
+    if(!n && w->c.focus < w->c.items.count && w->c.items.items[w->c.focus].kind != ITEM_NEW_FOLDER && max)
+        out[n++] = &w->c.items.items[w->c.focus];
+
+    return n;
+}
+
+const char *view_folder(view *v) { return v->win[v->active].c.drives ? NULL : v->win[v->active].c.path; }
+
+const char *view_other_folder(view *v)
+{
+    view_window *w = &v->win[1 - v->active];
+
+    return w->c.drives ? NULL : w->c.path;
+}
+
+void view_go_to(view *v, const char *folder, const char *name)
+{
+    view_window *w = &v->win[v->active];
+
+    show_folder(w, folder);
+    deselect(&w->c);
+
+    for(int i = 0; i < w->c.items.count; i++)
+        if(!strcmp(w->c.items.items[i].name, name))
+        {
+            w->c.items.items[i].selected = true;
+            move_focus(v, v->active, i);
+        }
+
+    v->tree_side = false;
 }

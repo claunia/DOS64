@@ -909,12 +909,14 @@ hardware or feature does not apply).
   - [x] Its desktop: the top window split into a tree and the contents, the bottom one with the drives' icons; disk,
         folder, application and document icons, text or icons, the name, type, size and date orders, wildcards, the
         tree shown or hidden, and selecting with the selection frame, rubber rectangles and Shift
-  - [ ] The File menu: Open/Run, Show contents, Find, Copy, and dragging icons to copy, Delete, Info/Rename,
-        Password, Undelete, Format diskette, and Exit; and Enter DOS commands
+  - [x] The File menu: Open/Run, Show contents, Find, Copy, and dragging icons to copy, Delete, Info/Rename,
+        Undelete, Format diskette, and Exit; and Enter DOS commands
   - [ ] Applications and settings: document types, Configure application, search paths, starting an application
-        with a document, Preferences, Color schemes, Global password, and the windows and preferences saved
+        with a document, Preferences, Color schemes, and the windows and preferences saved
   - [ ] The ViewMAX menu's Information, Calculator and Clock, the Help menu and the dialogs' help (F1); its HELP
         topic and a LEMU scenario
+  - [ ] File's Password and Options' Global password (the guide's chapter 9), once DOS64 has DR-DOS's passwords
+        (`PASSWORD`)
 - [ ] `PASSWORD`, `LOCK`
 - [ ] `LOGIN`: DR-DOS 6's system security (User Guide, 2nd ed., 4.4): a User Key and a Master Key password, which
       DR-DOS's SETUP set and DOS64's `CONFIGURE` (in the backlog) sets, turning security on and off with the Master Key;

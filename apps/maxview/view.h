@@ -55,6 +55,15 @@ typedef struct
     contents c;
 } view_window;
 
+/** What the Set Preferences dialog sets. */
+typedef struct
+{
+    bool confirm_deletes, confirm_copies, confirm_overwrites;
+    bool save_on_exit;
+    bool sound;
+    int  double_click;  ///< 1 slow to 5 fast.
+} view_prefs;
+
 typedef struct
 {
     ui             *u;
@@ -63,6 +72,10 @@ typedef struct
     int             active;     ///< The window that has the selection frame.
     bool            tree_side;  ///< In a split active window, its tree has the frame.
     int             full;       ///< The window that fills the desktop, or -1.
+    view_prefs      prefs;
+    /// Runs @p command in @p folder, COMMAND.COM itself when it is NULL, away from the graphics mode; waits for a key
+    /// after it when @p wait.
+    void (*run)(const char *folder, const char *command, bool wait);
 } view;
 
 /** The desktop as ViewMAX starts: the top window split on the current drive's folder, the drives in the bottom one. */
@@ -78,5 +91,21 @@ void view_command(view *v, int command);
 
 /** Dims the View menu's commands that do not apply now, and names Show or Hide tree. */
 void view_menus(view *v, ui_menu *menu);
+
+/** Reads both windows' folders again, as after something changed them. */
+void view_refresh_all(view *v);
+
+/** The items File's commands act on: those selected in the active window, else the one in its selection frame; none
+ *  in the tree. */
+int view_chosen(view *v, item **out, int max);
+
+/** The folder the active window shows, or NULL when it shows the drives. */
+const char *view_folder(view *v);
+
+/** The other window's folder, where Copy copies to, or NULL. */
+const char *view_other_folder(view *v);
+
+/** Shows @p folder in the active window, its item @p name in the selection frame and selected. */
+void view_go_to(view *v, const char *folder, const char *name);
 
 #endif  // MAXVIEW_VIEW_H

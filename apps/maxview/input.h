@@ -58,6 +58,9 @@ extern "C"
     /** The next event, waiting up to @p milliseconds for one; EVENT_NONE when none came. */
     void input_next(event *e, unsigned milliseconds);
 
+    /** Sets how soon a second press must come to make a double click. */
+    void input_double_click(unsigned milliseconds);
+
 #ifdef __cplusplus
 }
 #endif

@@ -18,20 +18,35 @@
  */
 /**
  * @file ui_tests.cpp
- * @brief Unit tests for MAXVIEW's menus, windows and text fields: labels, layout, hit tests, sliders and editing.
+ * @brief Unit tests for MAXVIEW's menus, windows, text fields and list boxes: labels, layout, hit tests, sliders,
+ *        editing and choosing.
  */
 
+#include <deque>
 #include <string>
+#include <vector>
 
 #include <gtest/gtest.h>
 
 #include "ui.h"
 
-// The dialogs wait for events, which the tests never run.
+namespace
+{
+
+// The events a test gives the dialogs, in turn.
+std::deque<event> events;
+
+}  // namespace
+
 extern "C" void input_next(event *e, unsigned milliseconds)
 {
     (void)milliseconds;
     *e = event{};
+
+    if(events.empty()) return;
+
+    *e = events.front();
+    events.pop_front();
 }
 
 namespace
@@ -192,6 +207,72 @@ TEST(MaxviewUi, TextFields)
     EXPECT_STREQ(f.text, "");
     EXPECT_FALSE(ui_field_key(&f, 0x0F09, 0));  // Tab is the dialog's.
     EXPECT_FALSE(ui_field_key(&f, 0x2100, INPUT_ALT));
+}
+
+struct Dialogs : ::testing::Test
+{
+    std::vector<uint8_t> pixels  = std::vector<uint8_t>(640 * 480);
+    std::vector<uint8_t> glyphs  = std::vector<uint8_t>(256 * 16);
+    gfx_surface          surface = {};
+    gfx_font             font    = {16, glyphs.data()};
+    ui                   u       = {};
+
+    void SetUp() override
+    {
+        gfx_init(&surface, pixels.data(), 640, 640, 480);
+        u = {&surface, &font, ui_default_theme(), false, nullptr};
+        events.clear();
+    }
+
+    static void Key(uint16_t key)
+    {
+        event e{};
+        e.kind = EVENT_KEY;
+        e.key  = key;
+        events.push_back(e);
+    }
+};
+
+TEST_F(Dialogs, ListBoxKeys)
+{
+    const char *names[30];
+    std::string text[30];
+
+    for(int i = 0; i < 30; i++)
+    {
+        text[i]  = "LINE" + std::to_string(i);
+        names[i] = text[i].c_str();
+    }
+
+    ui_control controls[] = {
+        {UI_LIST, 8, 8, 200, 2 + 5 * UI_LINE, nullptr, -1, 0, 0, nullptr, names, 30, 0},
+        {UI_BUTTON, 20, 100, 64, 20, "&OK", 0, UI_DEFAULT, 0},
+    };
+    ui_dialog d = {"Test", 240, 130, controls, 2, nullptr};
+
+    // The list has the focus: End goes to the last line, Up one back, Enter chooses OK.
+    Key(0x4F00);
+    Key(0x4800);
+    Key(0x1C0D);
+    EXPECT_EQ(ui_dialog_run(&u, &d), 1);
+    EXPECT_EQ(controls[0].value, 28);
+    EXPECT_EQ(controls[0].top, 25);  // The last five lines are shown.
+
+    // Home, then Page Down: a page of five lines on.
+    Key(0x4700);
+    Key(0x5100);
+    Key(0x1C0D);
+    EXPECT_EQ(ui_dialog_run(&u, &d), 1);
+    EXPECT_EQ(controls[0].value, 5);
+    EXPECT_EQ(controls[0].top, 1);
+
+    // Up from the first line stays there; Esc gives -1.
+    Key(0x4700);
+    Key(0x4800);
+    Key(0x011B);
+    EXPECT_EQ(ui_dialog_run(&u, &d), -1);
+    EXPECT_EQ(controls[0].value, 0);
+    EXPECT_EQ(controls[0].top, 0);
 }
 
 }  // namespace

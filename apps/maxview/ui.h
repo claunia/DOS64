@@ -216,7 +216,8 @@ extern "C"
         UI_CHECK,   ///< A check box, value 0 or 1.
         UI_RADIO,   ///< A radio button of group @c group, value 1 for the chosen one.
         UI_GROUP,   ///< A frame round other controls, its label on its top line.
-        UI_ICON     ///< An alert's icon, value UI_ICON_*.
+        UI_ICON,    ///< An alert's icon, value UI_ICON_*.
+        UI_LIST     ///< A list box, value the line chosen or -1; a double click chooses the default button.
     } ui_kind;
 
 #define UI_DEFAULT  0x01  ///< The button Enter chooses: a thicker border.
@@ -228,13 +229,16 @@ extern "C"
 
     typedef struct
     {
-        ui_kind     kind;
-        int         x, y, w, h;  ///< In the dialog, from its inside's top left.
-        const char *label;
-        int         value;
-        int         flags;
-        int         group;
-        ui_field   *field;
+        ui_kind            kind;
+        int                x, y, w, h;  ///< In the dialog, from its inside's top left.
+        const char        *label;
+        int                value;
+        int                flags;
+        int                group;
+        ui_field          *field;
+        const char *const *lines;  ///< A list box's lines.
+        int                count;  ///< How many.
+        int                top;    ///< The first shown.
     } ui_control;
 
     typedef struct

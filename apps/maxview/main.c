@@ -23,12 +23,17 @@
  * Its desktop shows the drives and folders in two windows; File's Exit leaves it.
  */
 
+#include <ctype.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
+
+#include <dos64/dos64.h>
 
 #include "commands.h"
 #include "gfx.h"
 #include "input.h"
+#include "ops.h"
 #include "screen.h"
 #include "ui.h"
 #include "view.h"
@@ -41,7 +46,7 @@ static ui_item file_items[] = {
     {           "&Copy...",     CMD_COPY,  true},
     {         "&Delete...",   CMD_DELETE,  true},
     {    "&Info/Rename...",     CMD_INFO,  true},
-    {       "&Password...", CMD_PASSWORD,  true},
+    {       "&Password...", CMD_PASSWORD, false},
     {          "&Undelete", CMD_UNDELETE,  true},
     {                 NULL,            0, false},
     {"&Format diskette...",   CMD_FORMAT,  true},
@@ -51,7 +56,7 @@ static ui_item file_items[] = {
 static ui_item options_items[] = {
     {"&Configure application...",       CMD_CONFIGURE,  true},
     {          "&Preferences...",     CMD_PREFERENCES,  true},
-    {      "&Global password...", CMD_GLOBAL_PASSWORD,  true},
+    {      "&Global password...", CMD_GLOBAL_PASSWORD, false},
     {        "C&olor schemes...",         CMD_SCHEMES,  true},
     {        "&Save preferences",            CMD_SAVE,  true},
     {                       NULL,                   0, false},
@@ -106,25 +111,74 @@ static screen the_screen;
 
 static void present(gfx_rect r) { screen_present(&the_screen, r); }
 
-static void preferences(ui *u)
+static view desktop;
+
+/** Runs @p command, or COMMAND.COM itself, in @p folder away from the graphics mode, and comes back to it. */
+static void run(const char *folder, const char *command, bool wait)
 {
+    screen_close(&the_screen);
+
+    // The program starts on a clear screen, not under what was there before MAXVIEW.
+    dos64_rect all = {0, 0, 0xFFFF, 0xFFFF};
+
+    dos64_video_scroll(&all, 0, (uint8_t)dos64_console_attribute(-1));
+    dos64_video_set_cursor(0, 0, 0);
+
+    if(folder && folder[0] && folder[1] == ':')
+    {
+        dos64_set_drive(toupper((unsigned char)folder[0]) - 'A');
+        dos64_chdir(folder);
+    }
+
+    const char *comspec = getenv("COMSPEC");
+    char        line[1200];
+
+    line[0] = '\0';
+
+    if(command) snprintf(line, sizeof(line), "/C %s", command);
+
+    if(!comspec || dos64_exec(comspec, line, NULL, 0) < 0)
+        printf("MAXVIEW cannot run %s.\n", comspec ? comspec : "COMMAND.COM: COMSPEC is not set");
+
+    if(wait)
+    {
+        printf("\nPress any key to return to MAXVIEW");
+        fflush(stdout);
+
+        if(!(dos64_console_read(0) & 0xFF)) dos64_console_read(0);
+    }
+
+    if(!screen_open(&the_screen))
+    {
+        printf("MAXVIEW needs a VGA 640x480 display.\n");
+        exit(1);
+    }
+
+    ui_menubar_draw(desktop.u, &bar, -1);
+    view_draw(&desktop);
+}
+
+static void preferences(view *v)
+{
+    ui        *u   = v->u;
+    view_prefs p   = v->prefs;
     ui_control c[] = {
-        { UI_GROUP,   8,   6, 440,  66,                      "Safety",              0,          0, 0, NULL},
-        { UI_CHECK,  24,  26, 180,  16,            "Confirm &deletes",              1,          0, 0, NULL},
-        { UI_CHECK, 224,  26, 200,  16,         "Confirm &overwrites",              1,          0, 0, NULL},
-        { UI_CHECK,  24,  48, 180,  16,             "Confirm &copies",              1,          0, 0, NULL},
-        { UI_CHECK, 224,  48, 220,  16, "Save configuration on e&xit",              0,          0, 0, NULL},
-        { UI_GROUP,   8,  80, 440, 104,                      "System",              0,          0, 0, NULL},
-        { UI_CHECK,  24, 100, 180,  16,              "Sound &effects",              1,          0, 0, NULL},
-        { UI_CHECK, 224, 100, 220,  16,   "Click to drop down &menus", u->click_menus,          0, 0, NULL},
-        { UI_GROUP,  24, 124, 408,  48,         "Double Click Speed:",              0,          0, 0, NULL},
-        { UI_RADIO,  40, 146,  64,  16,                       "S&low",              0,          0, 1, NULL},
-        { UI_RADIO, 112, 146,  40,  16,                          "&2",              0,          0, 1, NULL},
-        { UI_RADIO, 184, 146,  40,  16,                          "&3",              1,          0, 1, NULL},
-        { UI_RADIO, 256, 146,  40,  16,                          "&4",              0,          0, 1, NULL},
-        { UI_RADIO, 328, 146,  64,  16,                       "F&ast",              0,          0, 1, NULL},
-        {UI_BUTTON,   0,   0,   0,   0,                     "&Cancel",              0,          0, 0, NULL},
-        {UI_BUTTON,   0,   0,   0,   0,                         "&OK",              0, UI_DEFAULT, 0, NULL},
+        {UI_GROUP, 8, 6, 440, 66, "Safety"},
+        {UI_CHECK, 24, 26, 180, 16, "Confirm &deletes", p.confirm_deletes},
+        {UI_CHECK, 208, 26, 200, 16, "Confirm &overwrites", p.confirm_overwrites},
+        {UI_CHECK, 24, 48, 180, 16, "Confirm &copies", p.confirm_copies},
+        {UI_CHECK, 208, 48, 220, 16, "Save configuration on e&xit", p.save_on_exit},
+        {UI_GROUP, 8, 80, 440, 104, "System"},
+        {UI_CHECK, 24, 100, 180, 16, "Sound &effects", p.sound},
+        {UI_CHECK, 208, 100, 220, 16, "Click to drop down &menus", u->click_menus},
+        {UI_GROUP, 24, 124, 408, 48, "Double Click Speed:"},
+        {UI_RADIO, 40, 146, 64, 16, "S&low", p.double_click == 1, 0, 1},
+        {UI_RADIO, 112, 146, 40, 16, "&2", p.double_click == 2, 0, 1},
+        {UI_RADIO, 184, 146, 40, 16, "&3", p.double_click == 3, 0, 1},
+        {UI_RADIO, 256, 146, 40, 16, "&4", p.double_click == 4, 0, 1},
+        {UI_RADIO, 328, 146, 64, 16, "F&ast", p.double_click == 5, 0, 1},
+        {UI_BUTTON, 0, 0, 0, 0, "&Cancel"},
+        {UI_BUTTON, 0, 0, 0, 0, "&OK", 0, UI_DEFAULT},
     };
     ui_dialog d = {"Set Preferences",
                    456,
@@ -134,7 +188,22 @@ static void preferences(ui *u)
                    "Use this dialog to choose how MAXVIEW\nasks before deleting, copying and\noverwriting, and how "
                    "its menus\nand mouse behave."};
 
-    if(ui_dialog_run(u, &d) == 15) u->click_menus = c[7].value;
+    if(ui_dialog_run(u, &d) != 15) return;
+
+    v->prefs.confirm_deletes    = c[1].value;
+    v->prefs.confirm_overwrites = c[2].value;
+    v->prefs.confirm_copies     = c[3].value;
+    v->prefs.save_on_exit       = c[4].value;
+    v->prefs.sound              = c[6].value;
+    u->click_menus              = c[7].value;
+
+    for(int k = 0; k < 5; k++)
+        if(c[9 + k].value) v->prefs.double_click = k + 1;
+
+    // Slow gives the most time between a double click's two presses.
+    static const unsigned speeds[] = {700, 550, 400, 300, 200};
+
+    input_double_click(speeds[v->prefs.double_click - 1]);
 }
 
 int main(int argc, char **argv)
@@ -154,9 +223,8 @@ int main(int argc, char **argv)
 
     ui u = {&the_screen.surface, &the_screen.font, ui_default_theme(), false, present};
 
-    static view desktop;
-
     view_init(&desktop, &u, &the_screen.small);
+    desktop.run = run;
     ui_menubar_draw(&u, &bar, -1);
     view_draw(&desktop);
 
@@ -199,7 +267,18 @@ int main(int argc, char **argv)
                 running = false;
                 break;
             case CMD_PREFERENCES:
-                preferences(&u);
+                preferences(&desktop);
+                break;
+            case CMD_OPEN:
+            case CMD_SHOW:
+            case CMD_FIND:
+            case CMD_COPY:
+            case CMD_DELETE:
+            case CMD_INFO:
+            case CMD_UNDELETE:
+            case CMD_FORMAT:
+            case CMD_DOS:
+                ops_command(&desktop, command);
                 break;
             case CMD_CLOSE:
             case CMD_RESIZE:

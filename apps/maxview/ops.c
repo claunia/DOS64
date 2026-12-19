@@ -1,0 +1,1059 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * This file is part of DOS64.
+ * Copyright (c) 2026 Natalia Portillo.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+/**
+ * @file ops.c
+ * @brief MAXVIEW's File menu: opening and running, showing a file, finding, copying, deleting, information and
+ *        renaming, Undelete, Format diskette, and DOS's prompt.
+ *
+ * As the ViewMAX User Guide's chapter 8 has them. Programs, Undelete, FORMAT and COMMAND.COM run away from the
+ * graphics mode, through the desktop's run (D229).
+ */
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include <dos64/dos64.h>
+
+#include "commands.h"
+#include "fs.h"
+#include "ops.h"
+
+#define MAX_CHOSEN 512
+#define PATH_BYTES 1024
+
+static void join(char *out, size_t size, const char *path, const char *name)
+{
+    size_t n = strlen(path);
+
+    snprintf(out, size, "%s%s%s", path, n && path[n - 1] == '\\' ? "" : "\\", name);
+}
+
+/** What a folder holds, all the way down: folders, files and their bytes. */
+typedef struct
+{
+    long     folders, files;
+    uint64_t bytes;
+} totals;
+
+static void count(const char *path, totals *t)
+{
+    dos64_find_data data;
+    char            pattern[PATH_BYTES];
+
+    join(pattern, sizeof(pattern), path, "*");
+
+    int64_t search = dos64_find_first(pattern,
+                                      DOS64_ATTR_DIRECTORY | DOS64_ATTR_HIDDEN | DOS64_ATTR_SYSTEM |
+                                          DOS64_ATTR_READ_ONLY | DOS64_ATTR_ARCHIVE,
+                                      &data);
+
+    if(search < 0) return;
+
+    do
+    {
+        if(!strcmp(data.name, ".") || !strcmp(data.name, "..") || (data.info.attributes & DOS64_ATTR_VOLUME)) continue;
+
+        if(data.info.attributes & DOS64_ATTR_DIRECTORY)
+        {
+            char sub[PATH_BYTES];
+
+            t->folders++;
+            join(sub, sizeof(sub), path, data.name);
+            count(sub, t);
+        }
+        else
+        {
+            t->files++;
+            t->bytes += data.info.size;
+        }
+    } while(dos64_find_next(search, &data) >= 0);
+
+    dos64_find_close(search);
+}
+
+/** The totals of the chosen items: folders with all they hold. */
+static totals count_chosen(const char *folder, item **chosen, int n)
+{
+    totals t = {0};
+
+    for(int i = 0; i < n; i++)
+    {
+        if(chosen[i]->kind == ITEM_FOLDER)
+        {
+            char path[PATH_BYTES];
+
+            t.folders++;
+            join(path, sizeof(path), folder, chosen[i]->name);
+            count(path, &t);
+        }
+        else
+        {
+            t.files++;
+            t.bytes += chosen[i]->size;
+        }
+    }
+
+    return t;
+}
+
+/** A dialog that only says how many folders and files an operation takes, with OK and Cancel. */
+static bool confirm_counts(view *v, const char *title, const char *what, totals t, const char *help)
+{
+    char       folders[64], files[64];
+    ui_control c[] = {
+        {UI_TEXT, 16, 12, 0, 16, folders},
+        {UI_TEXT, 16, 30, 0, 16, files},
+        {UI_BUTTON, 0, 0, 0, 0, "&Cancel"},
+        {UI_BUTTON, 0, 0, 0, 0, "&OK", 0, UI_DEFAULT},
+    };
+
+    snprintf(folders, sizeof(folders), "Folders to %s: %6ld", what, t.folders);
+    snprintf(files, sizeof(files), "Files to %s:   %6ld", what, t.files);
+
+    ui_dialog d = {title, 260, 56, c, 4, help};
+
+    return ui_dialog_run(v->u, &d) == 3;
+}
+
+// ----- Copying
+
+typedef enum
+{
+    GO_ON,
+    SKIPPED,
+    STOPPED
+} outcome;
+
+/**
+ * The Name Conflict During Copy dialog: @p name is there already; the new name for the copy goes in @p name. OK
+ * copies under the name given, which may be the same one, over it; Cancel skips this one; Stop stops the copy.
+ */
+static outcome name_conflict(view *v, char *name, size_t size)
+{
+    char       current[96];
+    ui_field   field;
+    ui_control c[] = {
+        {UI_TEXT, 16, 12, 0, 16, current},
+        {UI_FIELD, 16, 34, 0, 20, "New name:", 0, 0, 0, &field},
+        {UI_BUTTON, 0, 0, 0, 0, "&Stop"},
+        {UI_BUTTON, 0, 0, 0, 0, "&Cancel"},
+        {UI_BUTTON, 0, 0, 0, 0, "&OK", 0, UI_DEFAULT},
+    };
+
+    snprintf(current, sizeof(current), "Current name: %.60s", name);
+    ui_field_set(&field, name, 28);
+
+    ui_dialog d = {
+        "Name Conflict During Copy",
+        340,
+        62,
+        c,
+        5,
+        "A folder or file of that name is there\nalready. Type a new name for the copy,\nor keep the name to "
+        "copy over it."};
+    int r = ui_dialog_run(v->u, &d);
+
+    if(r == 4 && field.length)
+    {
+        snprintf(name, size, "%s", field.text);
+        return GO_ON;
+    }
+
+    return r == 2 ? STOPPED : SKIPPED;
+}
+
+static bool copy_file(const char *from, const char *to)
+{
+    FILE *in = fopen(from, "rb");
+
+    if(!in) return false;
+
+    FILE *out = fopen(to, "wb");
+
+    if(!out)
+    {
+        fclose(in);
+        return false;
+    }
+
+    static char buffer[65536];
+    bool        good = true;
+    size_t      n;
+
+    while(good && (n = fread(buffer, 1, sizeof(buffer), in)) > 0) good = fwrite(buffer, 1, n, out) == n;
+
+    good = good && !ferror(in);
+    fclose(in);
+
+    if(fclose(out)) good = false;
+
+    // The copy keeps the time it was last written and its attributes, as COPY does.
+    dos64_file_info info;
+
+    if(good && dos64_get_info(from, &info) >= 0)
+    {
+        dos64_set_times(to, NULL, &info.modified, NULL);
+        dos64_set_attributes(to, info.attributes & (DOS64_ATTR_READ_ONLY | DOS64_ATTR_ARCHIVE));
+    }
+
+    return good;
+}
+
+static bool exists(const char *path)
+{
+    dos64_file_info info;
+
+    return dos64_get_info(path, &info) >= 0;
+}
+
+static bool is_folder(const char *path)
+{
+    dos64_file_info info;
+
+    return dos64_get_info(path, &info) >= 0 && (info.attributes & DOS64_ATTR_DIRECTORY);
+}
+
+static outcome copy_tree(view *v, const char *from, const char *to_folder, const char *name);
+
+/** Copies what folder @p from holds into folder @p to. */
+static outcome copy_contents(view *v, const char *from, const char *to)
+{
+    dos64_find_data data;
+    char            pattern[PATH_BYTES];
+    outcome         result = GO_ON;
+
+    join(pattern, sizeof(pattern), from, "*");
+
+    int64_t search = dos64_find_first(pattern,
+                                      DOS64_ATTR_DIRECTORY | DOS64_ATTR_HIDDEN | DOS64_ATTR_SYSTEM |
+                                          DOS64_ATTR_READ_ONLY | DOS64_ATTR_ARCHIVE,
+                                      &data);
+
+    if(search < 0) return GO_ON;
+
+    do
+    {
+        if(!strcmp(data.name, ".") || !strcmp(data.name, "..") || (data.info.attributes & DOS64_ATTR_VOLUME)) continue;
+
+        char source[PATH_BYTES];
+
+        join(source, sizeof(source), from, data.name);
+        result = copy_tree(v, source, to, data.name);
+    } while(result != STOPPED && dos64_find_next(search, &data) >= 0);
+
+    dos64_find_close(search);
+    return result;
+}
+
+/** Copies @p from, a file or a folder, into folder @p to_folder as @p name. */
+static outcome copy_tree(view *v, const char *from, const char *to_folder, const char *name)
+{
+    char target_name[ITEM_NAME], target[PATH_BYTES];
+    bool folder = is_folder(from);
+
+    snprintf(target_name, sizeof(target_name), "%s", name);
+    join(target, sizeof(target), to_folder, target_name);
+
+    // A folder onto a folder of the same name takes in its contents; anything onto itself needs another name.
+    while(exists(target) && (!folder || !strcmp(target, from) || !is_folder(target)))
+    {
+        if(!v->prefs.confirm_overwrites && folder == is_folder(target) && strcmp(target, from)) break;
+
+        outcome o = name_conflict(v, target_name, sizeof(target_name));
+
+        if(o != GO_ON) return o;
+
+        join(target, sizeof(target), to_folder, target_name);
+
+        // The same name again copies over it.
+        if(!folder && strcmp(target, from)) break;
+    }
+
+    if(!folder)
+    {
+        if(!copy_file(from, target))
+        {
+            char text[160];
+
+            snprintf(text, sizeof(text), "%.60s\ncannot be copied.", from);
+            return ui_alert(v->u, UI_ICON_STOP, text, "&Stop|&Go on", 1) == 0 ? STOPPED : SKIPPED;
+        }
+
+        return GO_ON;
+    }
+
+    // A folder can not go inside itself.
+    size_t n = strlen(from);
+
+    if(!strncmp(target, from, n) && (target[n] == '\\' || !target[n]))
+    {
+        ui_alert(v->u, UI_ICON_STOP, "A folder cannot be copied into itself.", "&OK", 0);
+        return STOPPED;
+    }
+
+    if(!is_folder(target) && dos64_mkdir(target) < 0) return SKIPPED;
+
+    return copy_contents(v, from, target);
+}
+
+void ops_copy_to(view *v, const char *folder)
+{
+    item       *chosen[MAX_CHOSEN];
+    int         n    = view_chosen(v, chosen, MAX_CHOSEN);
+    const char *from = view_folder(v);
+
+    if(!n || !from) return;
+
+    if(!folder)
+    {
+        ui_alert(v->u, UI_ICON_NOTE, "Open the folder to copy to in the\nother window first.", "&OK", 0);
+        return;
+    }
+
+    if(v->prefs.confirm_copies &&
+       !confirm_counts(v, "Copy Folders / Files", "copy", count_chosen(from, chosen, n),
+                       "Use this dialog to confirm copying the\nfolders and files selected."))
+        return;
+
+    for(int i = 0; i < n; i++)
+    {
+        char source[PATH_BYTES];
+
+        if(chosen[i]->kind == ITEM_DRIVE) continue;
+
+        join(source, sizeof(source), from, chosen[i]->name);
+
+        if(copy_tree(v, source, folder, chosen[i]->name) == STOPPED) break;
+    }
+
+    view_refresh_all(v);
+}
+
+// ----- Deleting
+
+static bool delete_tree(view *v, const char *path)
+{
+    if(!is_folder(path))
+    {
+        int64_t attributes = dos64_get_attributes(path);
+
+        if(attributes >= 0 && (attributes & DOS64_ATTR_READ_ONLY))
+        {
+            char text[200];
+
+            snprintf(text, sizeof(text), "%.60s is read-only.\nChange it to Read/Write with Info/Rename\nto delete it.",
+                     path);
+            ui_alert(v->u, UI_ICON_STOP, text, "&OK", 0);
+            return false;
+        }
+
+        return dos64_delete(path) >= 0;
+    }
+
+    dos64_find_data data;
+    char            pattern[PATH_BYTES];
+    bool            all = true;
+
+    join(pattern, sizeof(pattern), path, "*");
+
+    int64_t search = dos64_find_first(pattern,
+                                      DOS64_ATTR_DIRECTORY | DOS64_ATTR_HIDDEN | DOS64_ATTR_SYSTEM |
+                                          DOS64_ATTR_READ_ONLY | DOS64_ATTR_ARCHIVE,
+                                      &data);
+
+    if(search >= 0)
+    {
+        do
+        {
+            if(!strcmp(data.name, ".") || !strcmp(data.name, "..")) continue;
+
+            char sub[PATH_BYTES];
+
+            join(sub, sizeof(sub), path, data.name);
+            all = delete_tree(v, sub) && all;
+        } while(dos64_find_next(search, &data) >= 0);
+
+        dos64_find_close(search);
+    }
+
+    return all && dos64_rmdir(path) >= 0;
+}
+
+static void delete_chosen(view *v)
+{
+    item       *chosen[MAX_CHOSEN];
+    int         n      = view_chosen(v, chosen, MAX_CHOSEN);
+    const char *folder = view_folder(v);
+
+    if(!n || !folder) return;
+
+    if(v->prefs.confirm_deletes &&
+       !confirm_counts(
+           v, "Delete Folders / Files", "delete", count_chosen(folder, chosen, n),
+           "Use this dialog to confirm deleting the\nfolders and files selected, and all\nthe folders hold."))
+        return;
+
+    for(int i = 0; i < n; i++)
+    {
+        char path[PATH_BYTES];
+
+        join(path, sizeof(path), folder, chosen[i]->name);
+        delete_tree(v, path);
+    }
+
+    view_refresh_all(v);
+}
+
+// ----- Information and renaming
+
+static void format_time(const dos64_time *t, char *out, size_t size)
+{
+    static const char *const months[] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun",
+                                         "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
+
+    if(!t->year || t->month < 1 || t->month > 12)
+    {
+        snprintf(out, size, "unknown");
+        return;
+    }
+
+    snprintf(out, size, "%02u-%s-%02u %02u:%02u %s", t->day, months[t->month - 1], t->year % 100,
+             t->hour % 12 ? t->hour % 12 : 12, t->minute, t->hour < 12 ? "am" : "pm");
+}
+
+static void rename_to(view *v, const char *folder, const char *old, const char *name)
+{
+    if(!strcmp(old, name) || !*name) return;
+
+    char from[PATH_BYTES], to[PATH_BYTES];
+
+    join(from, sizeof(from), folder, old);
+    join(to, sizeof(to), folder, name);
+
+    if(dos64_rename(from, to) < 0)
+        ui_alert(v->u, UI_ICON_STOP, "It cannot be renamed: a folder or file\nof that name may be there.", "&OK", 0);
+}
+
+static void file_info(view *v, const char *folder, const item *it)
+{
+    char            path[PATH_BYTES], size[48], when[48], size_line[80], when_line[80];
+    dos64_file_info info;
+    ui_field        name;
+
+    join(path, sizeof(path), folder, it->name);
+
+    if(dos64_get_info(path, &info) < 0) return;
+
+    items_thousands(info.size, size, sizeof(size));
+    format_time(&info.modified, when, sizeof(when));
+    snprintf(size_line, sizeof(size_line), "Size in bytes: %18s", size);
+    snprintf(when_line, sizeof(when_line), "Last modified: %18s", when);
+    ui_field_set(&name, it->name, 32);
+
+    bool       read_only = info.attributes & DOS64_ATTR_READ_ONLY;
+    ui_control c[]       = {
+        {UI_FIELD, 16, 8, 0, 20, "Name:", 0, 0, 0, &name},
+        {UI_TEXT, 16, 36, 0, 16, size_line},
+        {UI_TEXT, 16, 54, 0, 16, when_line},
+        {UI_GROUP, 16, 76, 240, 62, "Attributes:"},
+        {UI_RADIO, 32, 96, 120, 16, "&Read/Write", !read_only, 0, 1},
+        {UI_RADIO, 32, 116, 120, 16, "Read-O&nly", read_only, 0, 1},
+        {UI_BUTTON, 0, 0, 0, 0, "&Cancel"},
+        {UI_BUTTON, 0, 0, 0, 0, "&OK", 0, UI_DEFAULT},
+    };
+    ui_dialog d = {"File Information / Rename",
+                   360,
+                   146,
+                   c,
+                   8,
+                   "Use this dialog to obtain information\nabout a file. You can also set the file\nattributes."};
+
+    if(ui_dialog_run(v->u, &d) != 7) return;
+
+    if(c[5].value != read_only)
+        dos64_set_attributes(path, (info.attributes & ~DOS64_ATTR_READ_ONLY) | (c[5].value ? DOS64_ATTR_READ_ONLY : 0));
+
+    rename_to(v, folder, it->name, name.text);
+    view_refresh_all(v);
+}
+
+static void folder_info(view *v, const char *folder, const item *it)
+{
+    char            path[PATH_BYTES], when[48], lines[4][80], bytes[48];
+    dos64_file_info info;
+    ui_field        name;
+    totals          t = {0};
+
+    join(path, sizeof(path), folder, it->name);
+    dos64_get_info(path, &info);
+    count(path, &t);
+    format_time(&info.created, when, sizeof(when));
+    items_thousands(t.bytes, bytes, sizeof(bytes));
+    snprintf(lines[0], sizeof(lines[0]), "Created:           %s", when);
+    snprintf(lines[1], sizeof(lines[1]), "Number of folders: %ld", t.folders);
+    snprintf(lines[2], sizeof(lines[2]), "Number of files:   %ld", t.files);
+    snprintf(lines[3], sizeof(lines[3]), "Bytes used:        %s", bytes);
+    ui_field_set(&name, it->name, 32);
+
+    ui_control c[] = {
+        {UI_FIELD, 16, 8, 0, 20, "Folder name:", 0, 0, 0, &name},
+        {UI_TEXT, 16, 36, 0, 16, lines[0]},
+        {UI_TEXT, 16, 54, 0, 16, lines[1]},
+        {UI_TEXT, 16, 72, 0, 16, lines[2]},
+        {UI_TEXT, 16, 90, 0, 16, lines[3]},
+        {UI_BUTTON, 0, 0, 0, 0, "&Cancel"},
+        {UI_BUTTON, 0, 0, 0, 0, "&OK", 0, UI_DEFAULT},
+    };
+    ui_dialog d = {"Folder Information / Rename",
+                   400,
+                   114,
+                   c,
+                   7,
+                   "Use this dialog to obtain information\nabout a folder, and to rename it."};
+
+    if(ui_dialog_run(v->u, &d) != 6) return;
+
+    rename_to(v, folder, it->name, name.text);
+    view_refresh_all(v);
+}
+
+static void disk_info(view *v, const item *it)
+{
+    char             root[4] = {(char)('A' + it->drive - 1), ':', '\\', '\0'}, lines[6][96], used[48], free[48];
+    dos64_drive_info info;
+    totals           t = {0};
+
+    memset(&info, 0, sizeof(info));
+    dos64_get_drive_info(it->drive, &info);
+    count(root, &t);
+    items_thousands(t.bytes, used, sizeof(used));
+    items_thousands(info.free_clusters * info.cluster_size, free, sizeof(free));
+    snprintf(lines[0], sizeof(lines[0]), "Drive identifier:  %c:", root[0]);
+    snprintf(lines[1], sizeof(lines[1]), "Disk label:        %.32s", info.label);
+    snprintf(lines[2], sizeof(lines[2]), "Number of folders: %ld", t.folders);
+    snprintf(lines[3], sizeof(lines[3]), "Number of files:   %ld", t.files);
+    snprintf(lines[4], sizeof(lines[4]), "Bytes used:        %s", used);
+    snprintf(lines[5], sizeof(lines[5]), "Bytes available:   %s", free);
+
+    ui_control c[7];
+
+    for(int i = 0; i < 6; i++) c[i] = (ui_control){UI_TEXT, 16, 10 + i * 18, 0, 16, lines[i]};
+
+    c[6] = (ui_control){UI_BUTTON, 0, 0, 0, 0, "&OK", 0, UI_DEFAULT};
+
+    ui_dialog d = {"Disk Information", 400, 124, c, 7, "This dialog tells what a disk holds."};
+
+    ui_dialog_run(v->u, &d);
+}
+
+static void info(view *v)
+{
+    item *chosen[1];
+
+    if(view_chosen(v, chosen, 1) < 1) return;
+
+    if(chosen[0]->kind == ITEM_DRIVE)
+        disk_info(v, chosen[0]);
+    else if(chosen[0]->kind == ITEM_FOLDER)
+        folder_info(v, view_folder(v), chosen[0]);
+    else
+        file_info(v, view_folder(v), chosen[0]);
+}
+
+// ----- Find
+
+typedef struct
+{
+    char **paths;
+    int    count, capacity;
+} found;
+
+static void find_in(const char *folder, const char *pattern, found *f)
+{
+    dos64_find_data data;
+    char            all[PATH_BYTES];
+
+    join(all, sizeof(all), folder, "*");
+
+    int64_t search = dos64_find_first(all, DOS64_ATTR_DIRECTORY | DOS64_ATTR_READ_ONLY | DOS64_ATTR_ARCHIVE, &data);
+
+    if(search < 0) return;
+
+    do
+    {
+        if(!strcmp(data.name, ".") || !strcmp(data.name, "..")) continue;
+
+        char path[PATH_BYTES];
+
+        join(path, sizeof(path), folder, data.name);
+
+        if(items_match(pattern, data.name) && f->count < 2000)
+        {
+            if(f->count == f->capacity)
+            {
+                int    bigger = f->capacity ? f->capacity * 2 : 64;
+                char **grown  = realloc(f->paths, (size_t)bigger * sizeof(char *));
+
+                if(!grown) break;
+
+                f->paths    = grown;
+                f->capacity = bigger;
+            }
+
+            f->paths[f->count++] = strdup(path);
+        }
+
+        if(data.info.attributes & DOS64_ATTR_DIRECTORY) find_in(path, pattern, f);
+    } while(dos64_find_next(search, &data) >= 0);
+
+    dos64_find_close(search);
+}
+
+static void find(view *v)
+{
+    ui_field    what, drive;
+    found       f = {0};
+    char        root[8];
+    const char *folder = view_folder(v);
+
+    ui_field_set(&what, "*.*", 28);
+    snprintf(root, sizeof(root), "%c:\\", folder ? folder[0] : 'C');
+    ui_field_set(&drive, root, 3);
+
+    ui_control c[] = {
+        {UI_FIELD, 16, 8, 0, 20, "&File to find:", 0, 0, 0, &what},
+        {UI_FIELD, 16, 34, 0, 20, "&Drive to search:", 0, 0, 0, &drive},
+        {UI_TEXT, 16, 62, 0, 16, "Files Found:"},
+        {UI_LIST, 16, 80, 400, 116, NULL, -1},
+        {UI_BUTTON, 0, 0, 0, 0, "&Cancel"},
+        {UI_BUTTON, 0, 0, 0, 0, "&Go To"},
+        {UI_BUTTON, 0, 0, 0, 0, "Fi&nd", 0, UI_DEFAULT},
+    };
+    ui_dialog d = {"Find File",
+                   432,
+                   204,
+                   c,
+                   7,
+                   "Type the files to find, with ? and *\nif you wish, and the drive to search,\nthen choose Find. "
+                   "Go To shows the file\nchosen in the window."};
+
+    for(;;)
+    {
+        c[3].lines = (const char *const *)f.paths;
+        c[3].count = f.count;
+
+        int r = ui_dialog_run(v->u, &d);
+
+        if(r == 6)
+        {
+            // Find: the drive searched again.
+            for(int i = 0; i < f.count; i++) free(f.paths[i]);
+
+            f.count = 0;
+            snprintf(root, sizeof(root), "%c:\\", drive.length ? drive.text[0] : 'C');
+            find_in(root, what.length ? what.text : "*.*", &f);
+            c[3].value = f.count ? 0 : -1;
+            c[3].top   = 0;
+
+            if(!f.count) ui_alert(v->u, UI_ICON_NOTE, "No file matches.", "&OK", 0);
+
+            continue;
+        }
+
+        if(r == 5 && c[3].value >= 0 && c[3].value < f.count)
+        {
+            char *path  = f.paths[c[3].value];
+            char *slash = strrchr(path, '\\');
+            char  in[PATH_BYTES];
+
+            snprintf(in, sizeof(in), "%.*s", (int)(slash - path), path);
+
+            if(strlen(in) == 2) strcat(in, "\\");
+
+            view_go_to(v, in, slash + 1);
+        }
+
+        break;
+    }
+
+    for(int i = 0; i < f.count; i++) free(f.paths[i]);
+
+    free(f.paths);
+}
+
+// ----- Show contents
+
+/** Shows a file as text or in hexadecimal, a full screen window, until it is closed. */
+static void show_contents(view *v)
+{
+    item *chosen[1];
+
+    if(view_chosen(v, chosen, 1) < 1 || chosen[0]->kind == ITEM_FOLDER || chosen[0]->kind == ITEM_DRIVE) return;
+
+    char path[PATH_BYTES];
+
+    join(path, sizeof(path), view_folder(v), chosen[0]->name);
+
+    FILE *file = fopen(path, "rb");
+
+    if(!file) return;
+
+    fseek(file, 0, SEEK_END);
+
+    long size = ftell(file);
+
+    if(size > 16 * 1024 * 1024) size = 16 * 1024 * 1024;
+
+    fseek(file, 0, SEEK_SET);
+
+    char *data = malloc((size_t)size + 1);
+
+    if(!data || fread(data, 1, (size_t)size, file) != (size_t)size)
+    {
+        fclose(file);
+        free(data);
+        return;
+    }
+
+    fclose(file);
+
+    // The lines' starts, for text.
+    long  lines = 1;
+    long *starts;
+
+    for(long i = 0; i < size; i++) lines += data[i] == '\n';
+
+    // A last line break ends the last line; it starts none.
+    if(size && data[size - 1] == '\n') lines--;
+
+    starts = malloc((size_t)(lines + 1) * sizeof(long));
+
+    if(!starts)
+    {
+        free(data);
+        return;
+    }
+
+    long n = 0;
+
+    starts[n++] = 0;
+
+    for(long i = 0; i < size; i++)
+        if(data[i] == '\n') starts[n++] = i + 1;
+
+    // A file with bytes no text has is shown in hexadecimal first.
+    bool hex = false;
+
+    for(long i = 0; i < size && i < 4096 && !hex; i++)
+        hex = !data[i] || ((unsigned char)data[i] < 0x20 && !strchr("\r\n\t\f\x1A", data[i]));
+
+    char      info[96], bytes[32];
+    int       top = 0, left = 0;
+    ui_window w = {
+        .r      = {16, 25, 608, 455},
+        .title  = path,
+        .info   = info,
+        .active = true,
+        .close  = true,
+        .vbar   = true,
+        .hbar   = true
+    };
+    gfx_rect area = ui_window_content(&w);
+    int      rows = area.h / 16, columns = area.w / 8;
+
+    items_thousands((uint64_t)size, bytes, sizeof(bytes));
+
+    for(bool open = true; open;)
+    {
+        long total = hex ? (size + 15) / 16 : lines;
+
+        snprintf(info, sizeof(info), "%ld lines.  %s bytes.%s", lines, bytes, hex ? "  Hexadecimal." : "");
+        w.v = (ui_scroll){(int)total, rows, top};
+        w.h = (ui_scroll){hex ? 78 : 256, columns, left};
+        ui_window_draw(v->u, &w);
+        gfx_fill(v->u->g, area, v->u->theme.paper);
+        gfx_clip(v->u->g, area);
+
+        for(int r = 0; r < rows && top + r < total; r++)
+        {
+            char line[300];
+            int  len = 0;
+
+            if(hex)
+            {
+                long at = (long)(top + r) * 16;
+
+                len = snprintf(line, sizeof(line), "%08lX ", at);
+
+                for(int k = 0; k < 16; k++)
+                    len += at + k < size
+                               ? snprintf(line + len, sizeof(line) - (size_t)len, " %02X", (unsigned char)data[at + k])
+                               : snprintf(line + len, sizeof(line) - (size_t)len, "   ");
+
+                len += snprintf(line + len, sizeof(line) - (size_t)len, "  ");
+
+                for(int k = 0; k < 16 && at + k < size; k++)
+                {
+                    unsigned char ch = (unsigned char)data[at + k];
+
+                    line[len++] = ch >= 0x20 && ch != 0x7F ? (char)ch : '.';
+                }
+            }
+            else
+            {
+                long end = top + r + 1 < n ? starts[top + r + 1] : size;
+
+                // Tabs to every eighth column, the line's end left out.
+                for(long i = starts[top + r]; i < end && len < (int)sizeof(line) - 8; i++)
+                {
+                    if(data[i] == '\n' || data[i] == '\r') continue;
+
+                    if(data[i] == '\t') do
+                            line[len++] = ' ';
+                        while(len % 8);
+                    else
+                        line[len++] = data[i];
+                }
+            }
+
+            if(len > left)
+                gfx_text(v->u->g, v->u->font, area.x + 2, area.y + r * 16, line + left, (size_t)(len - left), GFX_BLACK,
+                         -1);
+        }
+
+        gfx_unclip(v->u->g);
+
+        if(v->u->present) v->u->present(w.r);
+
+        event e;
+
+        input_next(&e, 1000);
+
+        int last = (int)total - rows > 0 ? (int)total - rows : 0;
+
+        if(e.kind == EVENT_KEY)
+        {
+            switch(e.key)
+            {
+                case 0x011B:  // Esc
+                case 0x6B00:  // Alt+F4
+                    open = false;
+                    break;
+                case 0x1414:  // Ctrl+T
+                    hex = !hex;
+                    top = 0;
+                    break;
+                case 0x4800:
+                    top--;
+                    break;
+                case 0x5000:
+                    top++;
+                    break;
+                case 0x4900:
+                    top -= rows;
+                    break;
+                case 0x5100:
+                    top += rows;
+                    break;
+                case 0x4700:
+                    top = 0;
+                    break;
+                case 0x4F00:
+                    top = last;
+                    break;
+                case 0x4B00:
+                case 0x7600:  // Ctrl+PgDn
+                    left -= e.key == 0x4B00 ? 1 : columns;
+                    break;
+                case 0x4D00:
+                case 0x8400:  // Ctrl+PgUp
+                    left += e.key == 0x4D00 ? 1 : columns;
+                    break;
+            }
+        }
+        else if(e.kind == EVENT_PRESS || e.kind == EVENT_DOUBLE)
+        {
+            switch(ui_window_part(&w, e.x, e.y))
+            {
+                case UI_CLOSE:
+                    open = false;
+                    break;
+                case UI_UP:
+                    top--;
+                    break;
+                case UI_DOWN:
+                    top++;
+                    break;
+                case UI_PAGE_UP:
+                    top -= rows;
+                    break;
+                case UI_PAGE_DOWN:
+                    top += rows;
+                    break;
+                case UI_LEFT:
+                    left--;
+                    break;
+                case UI_RIGHT:
+                    left++;
+                    break;
+                case UI_PAGE_LEFT:
+                    left -= columns;
+                    break;
+                case UI_PAGE_RIGHT:
+                    left += columns;
+                    break;
+                default:
+                    break;
+            }
+        }
+
+        if(top > last) top = last;
+        if(top < 0) top = 0;
+        if(left < 0) left = 0;
+    }
+
+    free(starts);
+    free(data);
+    view_draw(v);
+}
+
+// ----- Running
+
+/** Runs a program or a document: a program with the parameters asked for, a document with the program asked for. */
+void ops_run_item(view *v, const item *it)
+{
+    const char *folder = view_folder(v);
+    char        title[96], command[PATH_BYTES + 160];
+    ui_field    field;
+
+    if(!folder) return;
+
+    bool program = it->kind == ITEM_APPLICATION;
+
+    snprintf(title, sizeof(title), program ? "Application: %.60s" : "Document: %.60s", it->name);
+    ui_field_set(&field, "", 40);
+
+    ui_control c[] = {
+        {UI_TEXT, 16, 10, 0, 16, title},
+        {UI_FIELD, 16, 34, 0, 20, program ? "&Parameters:" : "&Program:", 0, 0, 0, &field},
+        {UI_BUTTON, 0, 0, 0, 0, "&Cancel"},
+        {UI_BUTTON, 0, 0, 0, 0, "&OK", 0, UI_DEFAULT},
+    };
+    ui_dialog d = {program ? "Open Application" : "Open a File",
+                   470,
+                   62,
+                   c,
+                   4,
+                   program ? "Type what the program is to be given,\nsuch as a document's name, if anything."
+                           : "Type the program to open the document\nwith; it is given the document's name."};
+
+    if(ui_dialog_run(v->u, &d) != 3) return;
+
+    if(program)
+        snprintf(command, sizeof(command), strchr(it->name, ' ') ? "\"%s\"%s%s" : "%s%s%s", it->name,
+                 field.length ? " " : "", field.text);
+    else
+    {
+        if(!field.length) return;
+
+        snprintf(command, sizeof(command), strchr(it->name, ' ') ? "%s \"%s\"" : "%s %s", field.text, it->name);
+    }
+
+    if(v->run) v->run(folder, command, true);
+
+    view_refresh_all(v);
+}
+
+static void open_run(view *v)
+{
+    item *chosen[1];
+
+    if(view_chosen(v, chosen, 1) < 1) return;
+
+    if(chosen[0]->kind == ITEM_APPLICATION || chosen[0]->kind == ITEM_DOCUMENT)
+        ops_run_item(v, chosen[0]);
+    else
+    {
+        // Drives and folders open as Enter opens them.
+        event enter = {.kind = EVENT_KEY, .key = 0x1C0D};
+
+        view_event(v, &enter);
+    }
+}
+
+static void format_diskette(view *v)
+{
+    item *chosen[1];
+
+    if(view_chosen(v, chosen, 1) < 1 || chosen[0]->kind != ITEM_DRIVE || chosen[0]->drive_type != DRIVE_DISKETTE)
+    {
+        ui_alert(v->u, UI_ICON_NOTE,
+                 "Select the icon of the diskette drive\nto format. MAXVIEW formats only\ndiskettes.", "&OK", 0);
+        return;
+    }
+
+    char command[16];
+
+    snprintf(command, sizeof(command), "FORMAT %c:", 'A' + chosen[0]->drive - 1);
+
+    if(v->run) v->run(NULL, command, true);
+
+    view_refresh_all(v);
+}
+
+void ops_command(view *v, int command)
+{
+    const char *folder = view_folder(v);
+
+    switch(command)
+    {
+        case CMD_OPEN:
+            open_run(v);
+            break;
+        case CMD_SHOW:
+            show_contents(v);
+            break;
+        case CMD_FIND:
+            find(v);
+            break;
+        case CMD_COPY:
+            ops_copy_to(v, view_other_folder(v));
+            break;
+        case CMD_DELETE:
+            delete_chosen(v);
+            break;
+        case CMD_INFO:
+            info(v);
+            break;
+        case CMD_UNDELETE:
+            if(v->run) v->run(folder, "UNDELETE", true);
+            view_refresh_all(v);
+            break;
+        case CMD_FORMAT:
+            format_diskette(v);
+            break;
+        case CMD_DOS:
+            if(v->run) v->run(folder, NULL, false);
+            view_refresh_all(v);
+            break;
+    }
+
+    view_draw(v);
+}

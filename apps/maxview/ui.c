@@ -793,8 +793,8 @@ static gfx_rect help_rect(const ui_dialog *d, const layout *l)
 
 static bool focusable(const ui_control *c)
 {
-    return !(c->flags & UI_DISABLED) &&
-           (c->kind == UI_FIELD || c->kind == UI_BUTTON || c->kind == UI_CHECK || c->kind == UI_RADIO);
+    return !(c->flags & UI_DISABLED) && (c->kind == UI_FIELD || c->kind == UI_BUTTON || c->kind == UI_CHECK ||
+                                         c->kind == UI_RADIO || c->kind == UI_LIST);
 }
 
 static void draw_button(ui *u, gfx_rect r, const char *label, bool default_button, bool pressed)
@@ -922,6 +922,40 @@ static void draw_control(ui *u, const ui_dialog *d, const layout *l, int i, bool
             if(c->flags & UI_DISABLED) dim(u, (gfx_rect){r.x, r.y, r.w, UI_LINE}, t->text, t->paper);
             break;
         }
+        case UI_LIST:
+        {
+            // Its lines in a frame, the chosen one inverted, and a scroll bar on its right.
+            int rows = (r.h - 2) / UI_LINE;
+
+            gfx_fill(u->g, r, t->paper);
+            gfx_frame(u->g, r, 1, t->text);
+
+            gfx_rect text = {r.x + 1, r.y + 1, r.w - BOX - 1, r.h - 2};
+
+            gfx_clip(u->g, text);
+
+            for(int k = c->top; k < c->count && k < c->top + rows; k++)
+            {
+                int y = text.y + (k - c->top) * UI_LINE;
+
+                gfx_text(u->g, u->font, text.x + 2, y, c->lines[k], strlen(c->lines[k]), t->text, -1);
+
+                if(k == c->value) gfx_invert(u->g, (gfx_rect){text.x, y, text.w, UI_LINE});
+            }
+
+            gfx_unclip(u->g);
+
+            gfx_rect bar = {r.x + r.w - BOX, r.y, BOX, r.h};
+
+            gfx_vline(u->g, bar.x, r.y, r.h, t->text);
+            glyph_box(u, (gfx_rect){bar.x, bar.y, BOX, BOX}, 'u');
+            glyph_box(u, (gfx_rect){bar.x, bar.y + bar.h - BOX, BOX, BOX}, 'd');
+            scroll_bar(u, (gfx_rect){bar.x, bar.y + BOX, BOX, bar.h - 2 * BOX}, (ui_scroll){c->count, rows, c->top},
+                       true);
+
+            if(focused) selection_frame(u, (gfx_rect){r.x - 2, r.y - 2, r.w + 4, r.h + 4});
+            break;
+        }
         case UI_FIELD:
         {
             // The label, then the text in a frame, with the text cursor when it has the focus.
@@ -1037,6 +1071,80 @@ static bool track_button(ui *u, gfx_rect r, const char *label, bool default_butt
     }
 }
 
+/** The rows a list box shows. */
+static int list_rows(const ui_control *c) { return (c->h - 2) / UI_LINE; }
+
+/** Keeps a list box's chosen line in view. */
+static void list_show(ui_control *c)
+{
+    int rows = list_rows(c);
+
+    if(c->value >= 0 && c->value < c->top) c->top = c->value;
+    if(c->value >= c->top + rows) c->top = c->value - rows + 1;
+    if(c->top > c->count - rows) c->top = c->count - rows;
+    if(c->top < 0) c->top = 0;
+}
+
+/** The arrows, the page keys, Home and End in a list box. */
+static bool list_key(ui_control *c, uint16_t key)
+{
+    int rows = list_rows(c), to = c->value;
+
+    if(key == KEY_UP)
+        to--;
+    else if(key == KEY_DOWN)
+        to++;
+    else if(key == 0x4900)
+        to -= rows;
+    else if(key == 0x5100)
+        to += rows;
+    else if(key == KEY_HOME)
+        to = 0;
+    else if(key == KEY_END)
+        to = c->count - 1;
+    else
+        return false;
+
+    if(to >= c->count) to = c->count - 1;
+    if(to < 0) to = c->count ? 0 : -1;
+
+    c->value = to;
+    list_show(c);
+    return true;
+}
+
+/** A press in a list box: a line chosen, or its scroll bar used. True when a line was chosen. */
+static bool list_press(ui_control *c, gfx_rect r, int x, int y)
+{
+    int rows = list_rows(c);
+
+    if(x >= r.x + r.w - BOX)
+    {
+        if(y < r.y + BOX)
+            c->top--;
+        else if(y >= r.y + r.h - BOX)
+            c->top++;
+        else
+        {
+            int start, length;
+
+            ui_slider(r.h - 2 * BOX, (ui_scroll){c->count, rows, c->top}, &start, &length);
+            c->top += y < r.y + BOX + start ? -rows : rows;
+        }
+
+        if(c->top > c->count - rows) c->top = c->count - rows;
+        if(c->top < 0) c->top = 0;
+        return false;
+    }
+
+    int line = c->top + (y - r.y - 1) / UI_LINE;
+
+    if(line < 0 || line >= c->count) return false;
+
+    c->value = line;
+    return true;
+}
+
 int ui_dialog_run(ui *u, ui_dialog *d)
 {
     layout   l     = dialog_layout(u, d);
@@ -1068,6 +1176,7 @@ int ui_dialog_run(ui *u, ui_dialog *d)
 
             if(e.key == KEY_F1 && d->help)
                 show_help(u, d);
+            else if(c && c->kind == UI_LIST && list_key(c, e.key)) {}
             else if(e.key == KEY_TAB && !(e.shift & INPUT_SHIFT))
                 focus = next_focus(d, focus, 1);
             else if(e.key == KEY_SHIFT_TAB || (e.key == KEY_TAB && (e.shift & INPUT_SHIFT)) || e.key == KEY_UP)
@@ -1138,6 +1247,12 @@ int ui_dialog_run(ui *u, ui_dialog *d)
                 if(c->kind == UI_BUTTON)
                 {
                     if(track_button(u, r, c->label, c->flags & UI_DEFAULT)) result = i;
+                }
+                else if(c->kind == UI_LIST)
+                {
+                    if(list_press(c, r, e.x, e.y) && e.kind == EVENT_DOUBLE)
+                        for(int k = 0; k < d->count; k++)
+                            if(d->controls[k].kind == UI_BUTTON && (d->controls[k].flags & UI_DEFAULT)) result = k;
                 }
                 else if(c->kind == UI_FIELD)
                 {
