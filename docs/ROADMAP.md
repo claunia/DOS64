@@ -802,7 +802,7 @@ hardware or feature does not apply).
         decoded
   - [x] `SYSINFO`: ACPI (tables and namespace devices), PCI (names, classes, resources) and USB (the tree, names,
         classes)
-  - [ ] `SYSINFO`: storage (drives, disks, partitions, ATA, ATAPI and NVMe identify data, SMART), video, sound,
+  - [x] `SYSINFO`: storage (drives, disks, partitions, ATA, ATAPI and NVMe identify data, SMART), video, sound,
         network, serial, parallel, keyboard and mouse
   - [ ] `SYSINFO`: CPU benchmark (integer, floating point, memory bandwidth, cache and memory latency)
   - [ ] `SYSINFO`: disk benchmark (raw sequential and random reads, access time, and writes through a temporary file)

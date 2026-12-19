@@ -2,8 +2,9 @@
 .title SYSINFO
 Tells all about the computer and DOS64, on screens of pages or in a report:
 the processor and its features, memory, the mainboard and firmware, SMBIOS,
-ACPI, PCI and USB devices, drives, drivers and programs, the environment and
-the startup files.
+ACPI, PCI and USB devices, disks and their health, video, sound, network,
+ports, the keyboard and mouse, drives, drivers and programs, the environment
+and the startup files.
 
 SYSINFO [/B]
 SYSINFO /R[:file]
@@ -54,6 +55,22 @@ The pages:
                         capabilities.
   USB                   Every USB device, named, by its port: speed,
                         class, and the class of each interface.
+  Storage               Every disk, CD/DVD drive and USB disk, as it says of
+                        itself: model, serial number, firmware, capacity,
+                        standard, medium, SATA speeds and features; ATA
+                        disks' SMART attributes and health, and NVMe drives'
+                        SMART / health log; the drive letters' partitions,
+                        and the storage controllers.
+  Video                 The current mode and every mode, and the display
+                        controllers.
+  Sound                 Each sound device, its rate, volumes and defaults,
+                        and the multimedia controllers.
+  Network               Each network card: its addresses, link, router, name
+                        servers and counts, and the network controllers.
+  Ports                 COM1 to COM4 and LPT1 to LPT3: their addresses,
+                        settings and status.
+  Keyboard and mouse    The lock keys, the repeat rate, the mouse, and the
+                        PS/2 and USB devices that give input.
 
 The report writes the same pages as text, 79 columns wide, for keeping or for
 sending to someone who helps.

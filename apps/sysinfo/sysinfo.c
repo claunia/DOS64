@@ -51,6 +51,12 @@ const page pages[] = {
     {                  "ACPI",        page_acpi},
     {                   "PCI",         page_pci},
     {                   "USB",         page_usb},
+    {               "Storage",     page_storage},
+    {                 "Video",       page_video},
+    {                 "Sound",       page_sound},
+    {               "Network",     page_network},
+    {                 "Ports",       page_ports},
+    {    "Keyboard and mouse",       page_input},
 };
 
 const unsigned page_count = sizeof(pages) / sizeof(pages[0]);

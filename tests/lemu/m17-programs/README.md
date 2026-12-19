@@ -307,7 +307,13 @@ table, the root first, each adding up to zero but the FACS, with an FACP and a D
    HPET, MCFG, WAET, BGRT, DSDT and FACS and the namespace's devices, as `\_SB.PCI0.SF8.COM1  PNP0501  Serial port`;
    PCI names `8086:2922` the ICH9 SATA controller with `BAR 5 Memory at 81042000, 4 KB` and no unused BAR; USB names
    `0627:0001` the QEMU Tablet on `xhci0:5`, at high speed.
-5. **Keys.** F1 shows the PCI and USB databases' versions, F5 collects the page again, Ctrl+S saves the report, and
+5. **Devices.** With an NVMe disk (`-device nvme,serial=NV1234`), a CD (`ide-cd`), a USB disk (`usb-storage`) and
+   `intel-hda` with `hda-duplex`, Storage gives hd0's model `QEMU HARDDISK`, its SMART attributes and `No attribute
+   is failing`; cd0 as an ATAPI CD/DVD; nvme0n1's model `QEMU NVMe Ctrl`, serial `NV1234` and its health log; and
+   usb0's INQUIRY. After `DEVLOAD C:\DOS64\HDA.SYS`, Sound shows `Intel HD Audio` at 48000 Hz; after `DEVLOAD
+   C:\DOS64\VIRTIO.SYS`, Network shows eth0 at `10.0.2.15, mask 255.255.255.0, from DHCP`. Ports shows COM1, COM2
+   and LPT1; Keyboard and mouse, the lock keys and the PS/2 devices.
+6. **Keys.** F1 shows the PCI and USB databases' versions, F5 collects the page again, Ctrl+S saves the report, and
    Esc ends SYSINFO and gives back the screen as it was.
 
 ## Expected result

@@ -79,6 +79,12 @@ void page_smbios(doc *d);
 void page_acpi(doc *d);
 void page_pci(doc *d);
 void page_usb(doc *d);
+void page_storage(doc *d);
+void page_video(doc *d);
+void page_sound(doc *d);
+void page_network(doc *d);
+void page_ports(doc *d);
+void page_input(doc *d);
 void page_processor(doc *d);
 void page_features(doc *d);
 

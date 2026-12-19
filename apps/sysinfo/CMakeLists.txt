@@ -26,10 +26,12 @@ set(lib "${CMAKE_CURRENT_SOURCE_DIR}/../../lib")
 add_executable(sysinfo
     cpuid.c
     doc.c
+    identity.c
     ids.c
     page_board.c
     page_cpu.c
     page_devices.c
+    page_hardware.c
     page_system.c
     smbios.c
     sysinfo.c
