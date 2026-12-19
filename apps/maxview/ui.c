@@ -68,17 +68,19 @@ char ui_alt_letter(uint16_t key, unsigned shift)
 
 ui_theme ui_default_theme(void)
 {
+    // ViewMAX's Color scheme in GEM's palette, which MAXVIEW loads (schemes.c), as its colour set 1 gives it.
     return (ui_theme){
         .text         = GFX_BLACK,
         .paper        = GFX_WHITE,
-        .mnemonic     = GFX_RED,
+        .mnemonic     = GFX_LIGHT_RED,
         .highlight    = GFX_WHITE,
         .shadow       = GFX_DARK_GRAY,
-        .desktop      = {                                          gfx_half,       GFX_BLUE, GFX_LIGHT_GRAY},
-        .face         = {                                          gfx_half,       GFX_CYAN, GFX_LIGHT_GRAY},
-        .title        = {{{0x55, 0x88, 0x55, 0x22, 0x55, 0x88, 0x55, 0x22}},       GFX_CYAN,       GFX_BLUE},
+        .desktop      = {                                          gfx_half, GFX_LIGHT_BLUE, GFX_LIGHT_GRAY},
+        .face         = {                                          gfx_half, GFX_LIGHT_CYAN, GFX_LIGHT_GRAY},
+        .title        = {{{0xAA, 0x77, 0xAA, 0xDD, 0xAA, 0x77, 0xAA, 0xDD}}, GFX_LIGHT_BLUE, GFX_LIGHT_CYAN},
+        .inactive     = {                                          gfx_half, GFX_LIGHT_CYAN,      GFX_WHITE},
         .info         = {                                          gfx_half, GFX_LIGHT_GRAY,      GFX_WHITE},
-        .track        = {{{0x00, 0x55, 0x00, 0x55, 0x00, 0x55, 0x00, 0x55}},       GFX_CYAN, GFX_LIGHT_GRAY},
+        .track        = {{{0x00, 0x55, 0x00, 0x55, 0x00, 0x55, 0x00, 0x55}}, GFX_LIGHT_CYAN, GFX_LIGHT_GRAY},
         .dialog_title = {{{0x44, 0x00, 0x11, 0x00, 0x44, 0x00, 0x11, 0x00}},      GFX_BLACK,      GFX_WHITE},
     };
 }
@@ -619,11 +621,15 @@ void ui_window_draw(ui *u, const ui_window *w)
 
     gfx_frame(u->g, w->r, 1, t->text);
 
-    // The title bar: the active window's patterned, with its boxes; others plain, the title dimmed.
+    // The title bar: the active window's in its pattern, with its boxes; others' in theirs, dimmed by a white
+    // checker over it, and the title dimmed.
     if(w->active)
         fill(u, title, &t->title);
     else
-        gfx_fill(u->g, title, t->paper);
+    {
+        fill(u, title, &t->inactive);
+        gfx_pattern_fill_over(u->g, title, &gfx_half, t->paper);
+    }
 
     gfx_rect space = title;
 
@@ -642,7 +648,7 @@ void ui_window_draw(ui *u, const ui_window *w)
         space.w -= BOX + 1;
     }
 
-    if(w->title) boxed_title(u, space, w->title, w->active, !w->active);
+    if(w->title) boxed_title(u, space, w->title, true, !w->active);
 
     gfx_hline(u->g, w->r.x, title.y + title.h, w->r.w, t->text);
 
@@ -842,12 +848,13 @@ static void draw_icon(ui *u, int x, int y, int icon)
 
     if(icon == UI_ICON_READ)
     {
-        // A large question mark, the font's doubled each way.
+        // A large red question mark, the font's doubled each way.
         const uint8_t *glyph = u->font->glyphs + '?' * u->font->height;
 
         for(int row = 0; row < u->font->height; row++)
             for(int col = 0; col < 8; col++)
-                if(glyph[row] & (0x80 >> col)) gfx_fill(g, (gfx_rect){x + 8 + col * 2, y + row * 2, 2, 2}, ink);
+                if(glyph[row] & (0x80 >> col))
+                    gfx_fill(g, (gfx_rect){x + 8 + col * 2, y + row * 2, 2, 2}, GFX_LIGHT_RED);
         return;
     }
 
@@ -856,10 +863,30 @@ static void draw_icon(ui *u, int x, int y, int icon)
     {
         int cut = i < 9 ? 9 - i : i > 22 ? i - 22 : 0;
 
-        gfx_hline(g, x + cut, y + i, 32 - 2 * cut, GFX_RED);
+        gfx_hline(g, x + cut, y + i, 32 - 2 * cut, GFX_LIGHT_RED);
     }
 
     gfx_fill(g, (gfx_rect){x + 6, y + 13, 20, 6}, GFX_WHITE);
+}
+
+/** A list box with a label as the window it is drawn as, at @p r. */
+static ui_window list_window(const ui_control *c, gfx_rect r)
+{
+    ui_window w = {.r = r, .title = c->label, .info = "", .active = true, .close = true, .vbar = true};
+
+    w.v = (ui_scroll){c->count, ui_window_content(&w).h / UI_LINE, c->top};
+    return w;
+}
+
+static int list_rows(const ui_control *c)
+{
+    if(c->label)
+    {
+        ui_window w = list_window(c, (gfx_rect){0, 0, c->w, c->h});
+        return ui_window_content(&w).h / UI_LINE;
+    }
+
+    return (c->h - 2) / UI_LINE;
 }
 
 static void draw_control(ui *u, const ui_dialog *d, const layout *l, int i, bool focused)
@@ -885,6 +912,10 @@ static void draw_control(ui *u, const ui_dialog *d, const layout *l, int i, bool
         }
         case UI_ICON:
             draw_icon(u, r.x, r.y, c->value);
+            break;
+        case UI_PANEL:
+            fill(u, r, &t->desktop);
+            gfx_frame(u->g, r, 1, t->text);
             break;
         case UI_BUTTON:
             draw_button(u, r, c->label, c->flags & UI_DEFAULT, false);
@@ -924,13 +955,23 @@ static void draw_control(ui *u, const ui_dialog *d, const layout *l, int i, bool
         }
         case UI_LIST:
         {
-            // Its lines in a frame, the chosen one inverted, and a scroll bar on its right.
-            int rows = (r.h - 2) / UI_LINE;
-
-            gfx_fill(u->g, r, t->paper);
-            gfx_frame(u->g, r, 1, t->text);
-
+            // Its lines in a frame, the chosen one inverted, and a scroll bar on its right; or in a window.
+            int      rows = list_rows(c);
             gfx_rect text = {r.x + 1, r.y + 1, r.w - BOX - 1, r.h - 2};
+
+            if(c->label)
+            {
+                ui_window w = list_window(c, r);
+
+                text = ui_window_content(&w);
+                gfx_fill(u->g, text, t->paper);
+                ui_window_draw(u, &w);
+            }
+            else
+            {
+                gfx_fill(u->g, r, t->paper);
+                gfx_frame(u->g, r, 1, t->text);
+            }
 
             gfx_clip(u->g, text);
 
@@ -945,13 +986,16 @@ static void draw_control(ui *u, const ui_dialog *d, const layout *l, int i, bool
 
             gfx_unclip(u->g);
 
-            gfx_rect bar = {r.x + r.w - BOX, r.y, BOX, r.h};
+            if(!c->label)
+            {
+                gfx_rect bar = {r.x + r.w - BOX, r.y, BOX, r.h};
 
-            gfx_vline(u->g, bar.x, r.y, r.h, t->text);
-            glyph_box(u, (gfx_rect){bar.x, bar.y, BOX, BOX}, 'u');
-            glyph_box(u, (gfx_rect){bar.x, bar.y + bar.h - BOX, BOX, BOX}, 'd');
-            scroll_bar(u, (gfx_rect){bar.x, bar.y + BOX, BOX, bar.h - 2 * BOX}, (ui_scroll){c->count, rows, c->top},
-                       true);
+                gfx_vline(u->g, bar.x, r.y, r.h, t->text);
+                glyph_box(u, (gfx_rect){bar.x, bar.y, BOX, BOX}, 'u');
+                glyph_box(u, (gfx_rect){bar.x, bar.y + bar.h - BOX, BOX, BOX}, 'd');
+                scroll_bar(u, (gfx_rect){bar.x, bar.y + BOX, BOX, bar.h - 2 * BOX}, (ui_scroll){c->count, rows, c->top},
+                           true);
+            }
 
             if(focused) selection_frame(u, (gfx_rect){r.x - 2, r.y - 2, r.w + 4, r.h + 4});
             break;
@@ -1072,8 +1116,6 @@ static bool track_button(ui *u, gfx_rect r, const char *label, bool default_butt
 }
 
 /** The rows a list box shows. */
-static int list_rows(const ui_control *c) { return (c->h - 2) / UI_LINE; }
-
 /** Keeps a list box's chosen line in view. */
 static void list_show(ui_control *c)
 {
@@ -1117,6 +1159,43 @@ static bool list_key(ui_control *c, uint16_t key)
 static bool list_press(ui_control *c, gfx_rect r, int x, int y)
 {
     int rows = list_rows(c);
+
+    if(c->label)
+    {
+        ui_window w = list_window(c, r);
+        gfx_rect  t = ui_window_content(&w);
+
+        switch(ui_window_part(&w, x, y))
+        {
+            case UI_UP:
+                c->top--;
+                break;
+            case UI_DOWN:
+                c->top++;
+                break;
+            case UI_PAGE_UP:
+                c->top -= rows;
+                break;
+            case UI_PAGE_DOWN:
+                c->top += rows;
+                break;
+            case UI_CONTENT:
+            {
+                int line = c->top + (y - t.y) / UI_LINE;
+
+                if(line < 0 || line >= c->count) return false;
+
+                c->value = line;
+                return true;
+            }
+            default:
+                break;
+        }
+
+        if(c->top > c->count - rows) c->top = c->count - rows;
+        if(c->top < 0) c->top = 0;
+        return false;
+    }
 
     if(x >= r.x + r.w - BOX)
     {
@@ -1173,10 +1252,14 @@ int ui_dialog_run(ui *u, ui_dialog *d)
         {
             ui_control *c      = focus >= 0 ? &d->controls[focus] : NULL;
             char        letter = ui_alt_letter(e.key, e.shift);
+            int         before = c ? c->value : 0;
 
             if(e.key == KEY_F1 && d->help)
                 show_help(u, d);
-            else if(c && c->kind == UI_LIST && list_key(c, e.key)) {}
+            else if(c && c->kind == UI_LIST && list_key(c, e.key))
+            {
+                if(d->changed && c->value != before) d->changed(u, d, focus);
+            }
             else if(e.key == KEY_TAB && !(e.shift & INPUT_SHIFT))
                 focus = next_focus(d, focus, 1);
             else if(e.key == KEY_SHIFT_TAB || (e.key == KEY_TAB && (e.shift & INPUT_SHIFT)) || e.key == KEY_UP)
@@ -1250,9 +1333,16 @@ int ui_dialog_run(ui *u, ui_dialog *d)
                 }
                 else if(c->kind == UI_LIST)
                 {
-                    if(list_press(c, r, e.x, e.y) && e.kind == EVENT_DOUBLE)
-                        for(int k = 0; k < d->count; k++)
-                            if(d->controls[k].kind == UI_BUTTON && (d->controls[k].flags & UI_DEFAULT)) result = k;
+                    int before = c->value;
+
+                    if(list_press(c, r, e.x, e.y))
+                    {
+                        if(d->changed && c->value != before) d->changed(u, d, i);
+
+                        if(e.kind == EVENT_DOUBLE)
+                            for(int k = 0; k < d->count; k++)
+                                if(d->controls[k].kind == UI_BUTTON && (d->controls[k].flags & UI_DEFAULT)) result = k;
+                    }
                 }
                 else if(c->kind == UI_FIELD)
                 {

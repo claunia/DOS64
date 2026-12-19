@@ -911,7 +911,7 @@ hardware or feature does not apply).
         tree shown or hidden, and selecting with the selection frame, rubber rectangles and Shift
   - [x] The File menu: Open/Run, Show contents, Find, Copy, and dragging icons to copy, Delete, Info/Rename,
         Undelete, Format diskette, and Exit; and Enter DOS commands
-  - [ ] Color schemes: GEM's VGA palette, the eight colour sets DR DOS 6's `VIEWMAX.INI` defines (Monochrome,
+  - [x] Color schemes: GEM's VGA palette, the eight colour sets DR DOS 6's `VIEWMAX.INI` defines (Monochrome,
         Color, LCD/Plasma, Bright, Pastel, Pasture, Trad, Sunset), and the Color Schemes dialog
   - [ ] Configure application: the sixteen icon sets of the guide's chapter 5 (its own drawings), the Configure
         Application dialog (document types, Takes parameters, Icon type, Remove, Install), the programs list, and

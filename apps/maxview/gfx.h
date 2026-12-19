@@ -115,6 +115,9 @@ extern "C"
     void gfx_pattern_fill(gfx_surface *s, gfx_rect r, const gfx_pattern *pattern, uint8_t foreground,
                           uint8_t background);
 
+    /** Draws @p pattern's set pixels over what is in @p r, in @p foreground, leaving the others. */
+    void gfx_pattern_fill_over(gfx_surface *s, gfx_rect r, const gfx_pattern *pattern, uint8_t foreground);
+
     /** Inverts the colours of @p r, colour ^ 15, as a selection is shown; twice gives them back. */
     void gfx_invert(gfx_surface *s, gfx_rect r);
 

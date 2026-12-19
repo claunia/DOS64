@@ -58,6 +58,7 @@ extern "C"
         ui_fill desktop;            ///< Between the windows.
         ui_fill face;               ///< Raised things: buttons, boxes, sliders, dialogs' frames.
         ui_fill title;              ///< An active window's title bar.
+        ui_fill inactive;           ///< Other windows' title bars, under a white checker that dims them.
         ui_fill info;               ///< Information lines.
         ui_fill track;              ///< Scroll bars, under the slider.
         ui_fill dialog_title;       ///< A dialog's title bar.
@@ -217,7 +218,9 @@ extern "C"
         UI_RADIO,   ///< A radio button of group @c group, value 1 for the chosen one.
         UI_GROUP,   ///< A frame round other controls, its label on its top line.
         UI_ICON,    ///< An alert's icon, value UI_ICON_*.
-        UI_LIST     ///< A list box, value the line chosen or -1; a double click chooses the default button.
+        UI_LIST,    ///< A list box, value the line chosen or -1; a double click chooses the default button. With a
+                    ///< label, it is drawn as a window: the label in its title bar, over an information line.
+        UI_PANEL    ///< A framed panel in the desktop's pattern, which other controls are drawn on.
     } ui_kind;
 
 #define UI_DEFAULT  0x01  ///< The button Enter chooses: a thicker border.
@@ -241,13 +244,17 @@ extern "C"
         int                top;    ///< The first shown.
     } ui_control;
 
-    typedef struct
+    typedef struct ui_dialog
     {
         const char *title;  ///< NULL for an alert, which has none.
         int         w, h;   ///< Of its inside.
         ui_control *controls;
         int         count;
         const char *help;  ///< The help alert's text, lines separated by \n; NULL for no ? button.
+        /** Called when a list box's chosen line changes, with its index; it may change the theme, which the dialog
+         *  is drawn with. NULL for none. */
+        void (*changed)(ui *u, struct ui_dialog *d, int control);
+        void *data;  ///< For changed.
     } ui_dialog;
 
     /** Runs a dialog until an exit button is chosen; returns its index in the controls, or -1 for Esc. */

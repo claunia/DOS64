@@ -28,6 +28,7 @@
 
 #include <gtest/gtest.h>
 
+#include "schemes.h"
 #include "ui.h"
 
 namespace
@@ -273,6 +274,29 @@ TEST_F(Dialogs, ListBoxKeys)
     EXPECT_EQ(ui_dialog_run(&u, &d), -1);
     EXPECT_EQ(controls[0].value, 0);
     EXPECT_EQ(controls[0].top, 0);
+}
+
+TEST_F(Dialogs, ColorSchemesPreviewAndChoose)
+{
+    scheme_list l;
+    ui_theme    color = u.theme;
+
+    schemes_defaults(&l);
+
+    // Down previews LCD/Plasma; Esc gives the theme back and changes nothing.
+    Key(0x5000);
+    Key(0x011B);
+    EXPECT_FALSE(schemes_dialog(&u, &l));
+    EXPECT_EQ(l.current, 1);
+    EXPECT_EQ(u.theme.desktop.foreground, color.desktop.foreground);
+
+    // End, then OK: Sunset, its desktop red on yellow.
+    Key(0x4F00);
+    Key(0x1C0D);
+    EXPECT_TRUE(schemes_dialog(&u, &l));
+    EXPECT_EQ(l.current, 7);
+    EXPECT_EQ(u.theme.desktop.foreground, GFX_LIGHT_RED);
+    EXPECT_EQ(u.theme.desktop.background, GFX_YELLOW);
 }
 
 }  // namespace

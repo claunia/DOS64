@@ -26,6 +26,7 @@
 
 #include <dos64/dos64.h>
 
+#include "schemes.h"
 #include "screen.h"
 
 static dos64_video_state saved;
@@ -45,6 +46,19 @@ bool screen_open(screen *s)
     }
 
     gfx_init(&s->surface, map.address, (int)map.pitch, SCREEN_WIDTH, SCREEN_HEIGHT);
+
+    // GEM's palette, which ViewMAX's colours are: each colour's palette register says which DAC entry it takes.
+    uint8_t   registers[17], rgb[16][3];
+    dos64_rgb dac;
+
+    schemes_palette(rgb);
+    dos64_video_get_palette(registers);
+
+    for(int i = 0; i < 16; i++)
+    {
+        dac = (dos64_rgb){rgb[i][0], rgb[i][1], rgb[i][2]};
+        dos64_video_set_dac(registers[i], 1, &dac);
+    }
 
     dos64_video_get_font(16, font16);
     dos64_video_get_font(8, font8);

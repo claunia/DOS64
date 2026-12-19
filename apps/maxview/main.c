@@ -34,6 +34,7 @@
 #include "gfx.h"
 #include "input.h"
 #include "ops.h"
+#include "schemes.h"
 #include "screen.h"
 #include "ui.h"
 #include "view.h"
@@ -55,6 +56,7 @@ static ui_item file_items[] = {
 
 static ui_item options_items[] = {
     {"&Configure application...",       CMD_CONFIGURE,  true},
+    {                       NULL,                   0, false},
     {          "&Preferences...",     CMD_PREFERENCES,  true},
     {      "&Global password...", CMD_GLOBAL_PASSWORD, false},
     {        "C&olor schemes...",         CMD_SCHEMES,  true},
@@ -112,6 +114,8 @@ static screen the_screen;
 static void present(gfx_rect r) { screen_present(&the_screen, r); }
 
 static view desktop;
+
+static scheme_list colour_sets;
 
 /** Runs @p command, or COMMAND.COM itself, in @p folder away from the graphics mode, and comes back to it. */
 static void run(const char *folder, const char *command, bool wait)
@@ -223,6 +227,9 @@ int main(int argc, char **argv)
 
     ui u = {&the_screen.surface, &the_screen.font, ui_default_theme(), false, present};
 
+    schemes_defaults(&colour_sets);
+    schemes_apply(&colour_sets.sets[colour_sets.current], &u.theme);
+
     view_init(&desktop, &u, &the_screen.small);
     desktop.run = run;
     ui_menubar_draw(&u, &bar, -1);
@@ -268,6 +275,13 @@ int main(int argc, char **argv)
                 break;
             case CMD_PREFERENCES:
                 preferences(&desktop);
+                break;
+            case CMD_SCHEMES:
+                if(schemes_dialog(&u, &colour_sets))
+                {
+                    ui_menubar_draw(&u, &bar, -1);
+                    view_draw(&desktop);
+                }
                 break;
             case CMD_OPEN:
             case CMD_SHOW:

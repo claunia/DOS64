@@ -94,6 +94,20 @@ void gfx_pattern_fill(gfx_surface *s, gfx_rect r, const gfx_pattern *pattern, ui
     }
 }
 
+void gfx_pattern_fill_over(gfx_surface *s, gfx_rect r, const gfx_pattern *pattern, uint8_t foreground)
+{
+    r = gfx_intersect(r, s->clip);
+
+    for(int y = r.y; y < r.y + r.h; y++)
+    {
+        uint8_t  row = pattern->rows[y & 7];
+        uint8_t *at  = s->pixels + (size_t)y * s->pitch;
+
+        for(int x = r.x; x < r.x + r.w; x++)
+            if(row & (0x80 >> (x & 7))) at[x] = foreground;
+    }
+}
+
 void gfx_invert(gfx_surface *s, gfx_rect r)
 {
     r = gfx_intersect(r, s->clip);

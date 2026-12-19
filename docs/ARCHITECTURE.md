@@ -4012,3 +4012,20 @@ switching between them, for files up to 16 MB. Programs, Undelete and Format dis
 folder shown, and come back to MAXVIEW, after a key for the programs it waits on; a program's name with blanks in it is
 given in quotes, which COMMAND.COM takes as 4DOS does. Password and Global password stay dimmed until DOS64 has DR-DOS's
 passwords.
+
+### D230: MAXVIEW's colour schemes are DR DOS 6's, in GEM's palette
+
+2026-12-19. MAXVIEW's colour schemes are the eight colour sets DR DOS 6's VIEWMAX.INI defines (Monochrome, Color,
+LCD/Plasma, Bright, Pastel, Pasture, Trad and Sunset), kept as that file gives them, in GEM's VDI terms: for each of six
+parts a foreground and a background colour, an interior and a style. What each part paints was found by running DR DOS
+6's ViewMAX in a virtual machine with each set and measuring its screens: Name is an active window's title bar, Info the
+information lines, Slctdname the other windows' title bars, under a white checker that dims them, Desktop the space
+between the windows and the Color Schemes dialog's sample, Slider the scroll bars' tracks, and Button raised things
+(buttons, sliders, dialogs' frames). GEM's eight patterns go from an eighth of the pixels in the foreground to all of
+them, as measured; hatches, which no set uses, are taken as patterns. MAXVIEW loads GEM's palette on VGA, as ViewMAX
+did, measured from it: its six full colours at full brightness (pure blue, cyan and so on, where VGA's light ones are
+paler) and its dark colours and greys at VGA's levels, the dark grey a little lighter; so GEM's colours 0 to 15 are
+MAXVIEW's white, black, light red, light green, light blue, light cyan, yellow, light magenta, light grey, dark grey,
+red, green, blue, cyan, brown (GEM's dark yellow) and magenta. It sets the DAC entries its colours' palette registers
+name, and gives the display back as it found it. The Color Schemes dialog previews the set chosen in its own colours, as
+ViewMAX's does, through a hook the dialogs call when a list box's line changes.

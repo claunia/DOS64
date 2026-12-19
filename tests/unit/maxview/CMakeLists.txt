@@ -20,6 +20,7 @@
 
 set(maxview "${PROJECT_SOURCE_DIR}/apps/maxview")
 
-dos64_add_unit_test(maxview_tests SOURCES gfx_tests.cpp ui_tests.cpp desktop_tests.cpp "${maxview}/gfx.c"
-                    "${maxview}/ui.c" "${maxview}/items.c" "${maxview}/tree.c" "${maxview}/grid.c")
+dos64_add_unit_test(maxview_tests SOURCES gfx_tests.cpp ui_tests.cpp desktop_tests.cpp schemes_tests.cpp
+                    "${maxview}/gfx.c" "${maxview}/ui.c" "${maxview}/items.c" "${maxview}/tree.c" "${maxview}/grid.c"
+                    "${maxview}/schemes.c")
 target_include_directories(maxview_tests PRIVATE "${maxview}")
