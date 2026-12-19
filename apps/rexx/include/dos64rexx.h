@@ -54,21 +54,24 @@ typedef unsigned socklen_t;
 #define O_TEXT      0
 #define O_NOINHERIT 0
 
-int      open(const char *path, int flags, ...);
-int      close(int handle);
-ssize_t  read(int handle, void *buffer, size_t bytes);
-ssize_t  write(int handle, const void *buffer, size_t bytes);
-off_t    lseek(int handle, off_t offset, int whence);
-int      dup(int handle);
-int      dup2(int handle, int target);
-int      ftruncate(int handle, off_t size);
-int      unlink(const char *path);
-int      rmdir(const char *path);
-int      mkdir(const char *path, mode_t mode);
-int      access(const char *path, int mode);
-int      isatty(int handle);
-char    *getcwd(char *buffer, size_t size);
-char    *_fullpath(char *buffer, const char *path, size_t size);
+int     open(const char *path, int flags, ...);
+int     close(int handle);
+ssize_t read(int handle, void *buffer, size_t bytes);
+ssize_t write(int handle, const void *buffer, size_t bytes);
+off_t   lseek(int handle, off_t offset, int whence);
+int     dup(int handle);
+int     dup2(int handle, int target);
+int     ftruncate(int handle, off_t size);
+int     unlink(const char *path);
+int     rmdir(const char *path);
+int     mkdir(const char *path, mode_t mode);
+int     access(const char *path, int mode);
+int     isatty(int handle);
+char   *getcwd(char *buffer, size_t size);
+char   *_fullpath(char *buffer, const char *path, size_t size);
+
+/** Sets a variable in the shell's environment too, which VALUE()'s DOSENVIRONMENT does, as on PC-DOS 7 (D224). */
+void     dos64_rexx_parent_setenv(const char *name, const char *value);
 int      chdir(const char *path);
 pid_t    getpid(void);
 unsigned sleep(unsigned seconds);

@@ -27,6 +27,11 @@ are looked for as .BAT, .REXX, .REX and .CMD files, in the current
 directory and then along PATH. PARSE SOURCE gives DOS, then COMMAND,
 FUNCTION or SUBROUTINE, then the program's full name.
 
+VALUE(name, value, 'DOSENVIRONMENT') reads and sets DOS's environment
+variables, as on PC-DOS 7, and the variables it sets stay in the shell's
+environment when the program ends; an empty value removes the variable.
+VALUE with 'ENVIRONMENT' or 'SYSTEM' changes only the program's own.
+
 Without a filename, REXX reads the program from its standard input. A
 program's commands, its ADDRESS COMMAND and the commands it gives as
 expressions, run through COMMAND.COM, as typed at the prompt; ADDRESS

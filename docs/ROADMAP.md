@@ -840,7 +840,7 @@ hardware or feature does not apply).
 - [x] `REXX`: PC-DOS 7's utilities, `RXCHDIR` to `RXWRSCR`, as built-in functions of `REXX.EXE`
 - [x] `REXX`: programs in `.BAT` files, as PC-DOS 7 has them: the shell runs a `.BAT` file that starts with a `/*`
       comment through `REXX`, `REXX` finds external functions in `.BAT` files, and `PARSE SOURCE` says `DOS`
-- [ ] `REXX`: `VALUE(name, value, 'DOSENVIRONMENT')`, whose changes stay in the shell's environment when the program
+- [x] `REXX`: `VALUE(name, value, 'DOSENVIRONMENT')`, whose changes stay in the shell's environment when the program
       ends, through a kernel call that hands a program's environment back to its parent
 - [ ] `REXX`: `REXXDUMP`, which lists the variables of the program that runs it
 - [ ] `XDF`, `XDFCOPY`

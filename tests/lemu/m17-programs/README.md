@@ -392,8 +392,8 @@ a 200 MiB FAT16 partition (type 06h) holding KEEP.TXT and free space after it.
 
 ## REXX
 
-The live USB image (`dos64-usb-live.img`), with TEST.REX, HALT.REX, BAD.REX, RXU.REX, HELLO.BAT, DOUBLE.BAT and
-PLAIN.BAT copied to its root with mtools. TEST.REX:
+The live USB image (`dos64-usb-live.img`), with TEST.REX, HALT.REX, BAD.REX, RXU.REX, HELLO.BAT, DOUBLE.BAT,
+PLAIN.BAT and ENV.BAT copied to its root with mtools. TEST.REX:
 
 ```rexx
 /* DOS64's REXX test */
@@ -445,7 +445,11 @@ halted'`, and a `halt:` label that SAYs `HALT trapped at line` and SIGL. BAD.REX
    says `Source: DOS COMMAND C:\HELLO.BAT`, `In DOUBLE: DOS FUNCTION C:\DOUBLE.BAT` and `Args: a b Twice: 42`, and
    `ECHO %?` gives 3; `PLAIN` says `plain batch`, HELLO's lines with `x y`, then `back, errorlevel 3`; `REXX HELLO`
    finds HELLO.BAT.
-6. **The usage.** `REXX /?` and `REXX -h` show the usage and leave `%?` 0; `REXX -v` says
+6. **DOSENVIRONMENT.** ENV.BAT sets `REXXVAR` to `hello from REXX` and `GONE` to nothing with `VALUE(...,
+   'DOSENVIRONMENT')`, reads REXXVAR back and runs `ECHO In the script: %REXXVAR%`. After `SET GONE=still here`,
+   `ENV` says `Read back: hello from REXX` and `In the script: hello from REXX`; then at the prompt
+   `ECHO After: %REXXVAR% [%GONE%]` says `After: hello from REXX []`.
+7. **The usage.** `REXX /?` and `REXX -h` show the usage and leave `%?` 0; `REXX -v` says
    `REXX-Regina_3.9.6 5.00 29 Apr 2024 (64 bit)`.
 
 ## Expected result

@@ -152,6 +152,8 @@ char *getcwd(char *buffer, size_t size) { return check(dos64_getcwd(0, buffer, s
 char *_fullpath(char *buffer, const char *path, size_t size)
 { return check(dos64_truename(path, buffer, size)) < 0 ? NULL : buffer; }
 
+void dos64_rexx_parent_setenv(const char *name, const char *value) { dos64_parent_setenv(name, value); }
+
 int chdir(const char *path) { return check(dos64_chdir(path)) < 0 ? -1 : 0; }
 
 /** The program's number: the address of its PIB, which differs between the programs that run at once. */
