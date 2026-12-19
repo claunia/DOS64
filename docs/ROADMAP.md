@@ -770,7 +770,7 @@ hardware or feature does not apply).
       commands, which ran `HELP` for it (D035, revised), and every program that did not show it yet (D192)
 - [x] `HELP` (hypertext help for every command, COMMAND.COM's internal ones included, every program, driver and
       CONFIG.SYS directive, the loader's settings and the shell's language; the build fails without a topic: D193)
-- [ ] `INTERLNK`, `INTERSVR`
+- `INTERLNK` and `INTERSVR` are left out: DR-DOS's `FILELINK` links two computers by cable instead
 - [ ] `LOADFIX`, `SETVER`
 - [ ] `MIRROR`, `UNDELETE`, `UNFORMAT`, `RECOVER`
 - [ ] `MSD`
