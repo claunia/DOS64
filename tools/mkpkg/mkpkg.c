@@ -1,0 +1,557 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * This file is part of DOS64.
+ * Copyright (c) 2026 Natalia Portillo.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+/**
+ * @file mkpkg.c
+ * @brief Host tool that makes DOS64's packages from the staged tree (D213).
+ *
+ * Usage:
+ *   mkpkg build --root <stage> --definitions <dir> --source-root <dir> --version <version> --output <dir>
+ *               [--sources <file>] [--url <url>] [--level <1-22>]
+ *
+ * build reads every packages/NAME.INI of --definitions, gives each file of the staged tree to the package with the
+ * longest path holding it, and fails when a file has none. Each package, NAME.PKG in --output, holds PACKAGE.INI, its
+ * files, its components' license texts from --source-root in DOS64\LICENSES\NAME, and SOURCE.TXT there, saying where
+ * the source is: --url, and the commits of the repository and its submodules that --sources lists, a line each, the
+ * repository's first as "<commit> .", with "modified" on a line of its own when the tree had uncommitted changes.
+ *
+ * Files are compressed with Zstandard at --level, 9 when not given. They are dated by SOURCE_DATE_EPOCH when it is
+ * set, so that the same files give the same packages, and by their own times otherwise.
+ */
+
+#define _GNU_SOURCE
+
+#include <dirent.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <stdarg.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <time.h>
+#include <unistd.h>
+
+#include <pkg/manifest.h>
+#include <pkg/zip.h>
+
+#include "definition.h"
+
+#define MAX_DEFINITIONS 64
+
+typedef struct
+{
+    char  relative[PKG_PATH_MAX];  ///< With backslashes, as in the package.
+    char *host;                    ///< Its path on the host.
+    int   owner;
+} staged;
+
+static staged   *files;
+static size_t    file_count, file_capacity;
+static long long epoch = -1;  ///< SOURCE_DATE_EPOCH, or -1.
+
+static void die(const char *format, ...) __attribute__((format(printf, 1, 2), noreturn));
+
+static void die(const char *format, ...)
+{
+    va_list arguments;
+
+    va_start(arguments, format);
+    fprintf(stderr, "mkpkg: ");
+    vfprintf(stderr, format, arguments);
+    fprintf(stderr, "\n");
+    va_end(arguments);
+    exit(1);
+}
+
+static char *read_text(const char *path)
+{
+    FILE *in = fopen(path, "rb");
+
+    if(!in) return NULL;
+
+    fseek(in, 0, SEEK_END);
+
+    long  size = ftell(in);
+    char *text = size >= 0 ? malloc((size_t)size + 1) : NULL;
+
+    fseek(in, 0, SEEK_SET);
+
+    if(text && fread(text, 1, (size_t)size, in) != (size_t)size)
+    {
+        free(text);
+        text = NULL;
+    }
+
+    if(text) text[size] = '\0';
+
+    fclose(in);
+    return text;
+}
+
+static int by_name(const void *a, const void *b) { return strcmp(*(char *const *)a, *(char *const *)b); }
+
+/** Adds the files under @p host, whose path in the tree is @p relative, in name order. */
+static void walk(const char *host, const char *relative)
+{
+    DIR *dir = opendir(host);
+
+    if(!dir) die("cannot read %s: %s", host, strerror(errno));
+
+    char         **names = NULL;
+    size_t         count = 0;
+    struct dirent *e;
+
+    while((e = readdir(dir)))
+    {
+        if(!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue;
+
+        names          = realloc(names, (count + 1) * sizeof(char *));
+        names[count++] = strdup(e->d_name);
+    }
+
+    closedir(dir);
+    qsort(names, count, sizeof(char *), by_name);
+
+    for(size_t i = 0; i < count; i++)
+    {
+        char       *path;
+        char        inner[PKG_PATH_MAX];
+        struct stat st;
+
+        if(asprintf(&path, "%s/%s", host, names[i]) < 0) die("not enough memory");
+
+        if(snprintf(inner, sizeof(inner), "%s%s%s", relative, relative[0] ? "\\" : "", names[i]) >= (int)sizeof(inner))
+            die("a path is too long: %s", path);
+
+        if(stat(path, &st) != 0) die("cannot read %s: %s", path, strerror(errno));
+
+        if(S_ISDIR(st.st_mode))
+        {
+            walk(path, inner);
+            free(path);
+        }
+        else
+        {
+            if(file_count == file_capacity)
+            {
+                file_capacity = file_capacity ? file_capacity * 2 : 4096;
+                files         = realloc(files, file_capacity * sizeof(staged));
+            }
+
+            staged *f = &files[file_count++];
+
+            snprintf(f->relative, sizeof(f->relative), "%s", inner);
+            f->host  = path;
+            f->owner = -1;
+        }
+
+        free(names[i]);
+    }
+
+    free(names);
+}
+
+/** A file's size and SHA-256. */
+static void hash_file(const char *path, uint64_t *size, uint8_t digest[32])
+{
+    FILE *in = fopen(path, "rb");
+
+    if(!in) die("cannot read %s: %s", path, strerror(errno));
+
+    void         *state = pkg_sha256_start();
+    unsigned char buffer[1 << 16];
+    size_t        got;
+
+    *size = 0;
+
+    while((got = fread(buffer, 1, sizeof(buffer), in)) > 0)
+    {
+        pkg_sha256_add(state, buffer, got);
+        *size += got;
+    }
+
+    if(ferror(in)) die("cannot read %s", path);
+
+    fclose(in);
+    pkg_sha256_finish(state, digest);
+}
+
+static pkg_zip_time time_of(time_t when)
+{
+    struct tm t;
+
+    if(epoch >= 0)
+    {
+        time_t e = (time_t)epoch;
+
+        gmtime_r(&e, &t);
+    }
+    else
+        localtime_r(&when, &t);
+
+    return (pkg_zip_time){(uint16_t)(t.tm_year + 1900), (uint8_t)(t.tm_mon + 1), (uint8_t)t.tm_mday,
+                          (uint8_t)t.tm_hour,           (uint8_t)t.tm_min,       (uint8_t)t.tm_sec};
+}
+
+// ----- Writing an archive to a file
+
+static bool write_at(void *context, uint64_t offset, const void *buffer, size_t size)
+{ return pwrite(*(int *)context, buffer, size, (off_t)offset) == (ssize_t)size; }
+
+static bool give_file(void *context, void *buffer, size_t size, size_t *done)
+{
+    *done = fread(buffer, 1, size, context);
+    return !ferror((FILE *)context);
+}
+
+typedef struct
+{
+    const char *text;
+    size_t      at, size;
+} memory_source;
+
+static bool give_text(void *context, void *buffer, size_t size, size_t *done)
+{
+    memory_source *m = context;
+    size_t         n = m->size - m->at < size ? m->size - m->at : size;
+
+    memcpy(buffer, m->text + m->at, n);
+    m->at += n;
+    *done = n;
+    return true;
+}
+
+static void add_text(pkg_zip_writer *w, const char *name, const char *text)
+{
+    memory_source  m    = {text, 0, strlen(text)};
+    pkg_zip_time   when = time_of(time(NULL));
+    pkg_zip_status s    = pkg_zip_add(w, name, 0x20, &when, give_text, &m);
+
+    if(s != PKG_ZIP_OK) die("cannot add %s: %s", name, pkg_zip_message(s));
+}
+
+static void add_file(pkg_zip_writer *w, const char *name, const char *host)
+{
+    FILE       *in = fopen(host, "rb");
+    struct stat st;
+
+    if(!in || fstat(fileno(in), &st) != 0) die("cannot read %s: %s", host, strerror(errno));
+
+    pkg_zip_time   when = time_of(st.st_mtime);
+    pkg_zip_status s    = pkg_zip_add(w, name, 0x20, &when, give_file, in);
+
+    fclose(in);
+
+    if(s != PKG_ZIP_OK) die("cannot add %s: %s", name, pkg_zip_message(s));
+}
+
+// ----- Sources
+
+typedef struct
+{
+    char        commit[48];
+    bool        modified;
+    pkg_source *list;
+    uint32_t    count;
+} sources;
+
+static void read_sources(const char *path, sources *s)
+{
+    memset(s, 0, sizeof(*s));
+
+    if(!path) return;
+
+    char *text = read_text(path);
+
+    if(!text) die("cannot read %s", path);
+
+    for(char *line = strtok(text, "\r\n"); line; line = strtok(NULL, "\r\n"))
+    {
+        char commit[48], where[PKG_PATH_MAX];
+
+        if(!strcmp(line, "modified"))
+            s->modified = true;
+        else if(sscanf(line, "%47s %511s", commit, where) == 2)
+        {
+            if(!strcmp(where, "."))
+                snprintf(s->commit, sizeof(s->commit), "%s", commit);
+            else
+            {
+                s->list = realloc(s->list, (s->count + 1) * sizeof(pkg_source));
+                snprintf(s->list[s->count].path, sizeof(s->list[0].path), "%s", where);
+                snprintf(s->list[s->count].commit, sizeof(s->list[0].commit), "%s", commit);
+                s->count++;
+            }
+        }
+    }
+
+    free(text);
+}
+
+/** SOURCE.TXT: where the package's source is, at which commits. */
+static char *source_text(const pkg_manifest *m, const sources *s, const char *url)
+{
+    size_t size = 4096 + (size_t)s->count * (PKG_PATH_MAX + 64);
+    char  *text = malloc(size);
+    size_t at   = 0;
+
+    if(!text) die("not enough memory");
+
+    at += (size_t)snprintf(text + at, size - at,
+                           "%s %s is made from DOS64's source repository. The license texts beside this file\r\n"
+                           "say what may be done with each part of it. Its source, at the commits that made it, is\r\n"
+                           "at:\r\n\r\n"
+                           "  Repository: %s\r\n"
+                           "  Commit:     %s%s\r\n",
+                           m->title[0] ? m->title : m->name, m->version,
+                           url && url[0] ? url : "(where this package was obtained)",
+                           s->commit[0] ? s->commit : "(not known)", s->modified ? ", with changes not committed" : "");
+
+    if(s->count)
+    {
+        at += (size_t)snprintf(text + at, size - at,
+                               "\r\nwith its submodules, the other projects it builds from, at these commits:\r\n\r\n");
+
+        for(uint32_t i = 0; i < s->count; i++)
+            at += (size_t)snprintf(text + at, size - at, "  %-40s %s\r\n", s->list[i].path, s->list[i].commit);
+    }
+
+    return text;
+}
+
+// ----- Building
+
+static void build_package(const mkpkg_definition *d, int index, const char *source_root, const sources *s,
+                          const char *url, const char *output, int level)
+{
+    pkg_manifest m = d->manifest;
+
+    // The manifest is the definition's, with what the build knows.
+    m.files      = NULL;
+    m.file_count = m.file_capacity = 0;
+    mkpkg_licenses_field(d, m.licenses, sizeof(m.licenses));
+    snprintf(m.repository, sizeof(m.repository), "%s", url ? url : "");
+    snprintf(m.commit, sizeof(m.commit), "%s", s->commit);
+    m.sources      = s->list;
+    m.source_count = s->count;
+
+    uint64_t size;
+    uint8_t  digest[32];
+
+    for(size_t i = 0; i < file_count; i++)
+    {
+        if(files[i].owner != index) continue;
+
+        hash_file(files[i].host, &size, digest);
+
+        if(!pkg_manifest_add_file(&m, files[i].relative, size, digest, false)) die("not enough memory");
+    }
+
+    // The license texts and SOURCE.TXT, which are the package's files too.
+    char  path[PKG_PATH_MAX], host[PKG_PATH_MAX * 2];
+    char *source = source_text(&m, s, url);
+
+    for(uint32_t i = 0; i < d->license_count; i++)
+    {
+        mkpkg_license_path(d, &d->licenses[i], path, sizeof(path));
+        snprintf(host, sizeof(host), "%s/%s", source_root, d->licenses[i].file);
+        hash_file(host, &size, digest);
+
+        if(pkg_manifest_find_file(&m, path)) die("%s: two licenses go to %s", m.name, path);
+
+        if(!pkg_manifest_add_file(&m, path, size, digest, false)) die("not enough memory");
+    }
+
+    snprintf(path, sizeof(path), "DOS64\\LICENSES\\%s\\SOURCE.TXT", m.name);
+    pkg_sha256(source, strlen(source), digest);
+    pkg_manifest_add_file(&m, path, strlen(source), digest, false);
+
+    char *manifest = pkg_manifest_format(&m);
+    char  file[PKG_PATH_MAX * 2], temporary[PKG_PATH_MAX * 2 + 8];
+
+    if(!manifest) die("not enough memory");
+
+    snprintf(file, sizeof(file), "%s/%s.PKG", output, m.name);
+    snprintf(temporary, sizeof(temporary), "%s.new", file);
+
+    int            fd = open(temporary, O_CREAT | O_TRUNC | O_WRONLY, 0644);
+    pkg_zip_writer w;
+
+    if(fd < 0) die("cannot write %s: %s", temporary, strerror(errno));
+
+    if(pkg_zip_create(&w, write_at, &fd, level) != PKG_ZIP_OK) die("not enough memory");
+
+    add_text(&w, PKG_MANIFEST_FILE, manifest);
+
+    for(size_t i = 0; i < file_count; i++)
+        if(files[i].owner == index) add_file(&w, files[i].relative, files[i].host);
+
+    for(uint32_t i = 0; i < d->license_count; i++)
+    {
+        mkpkg_license_path(d, &d->licenses[i], path, sizeof(path));
+        snprintf(host, sizeof(host), "%s/%s", source_root, d->licenses[i].file);
+        add_file(&w, path, host);
+    }
+
+    snprintf(path, sizeof(path), "DOS64\\LICENSES\\%s\\SOURCE.TXT", m.name);
+    add_text(&w, path, source);
+
+    uint64_t       written;
+    pkg_zip_status status = pkg_zip_finish(&w, &written);
+
+    if(status != PKG_ZIP_OK || ftruncate(fd, (off_t)written) != 0 || close(fd) != 0)
+        die("cannot write %s: %s", temporary, pkg_zip_message(status));
+
+    if(rename(temporary, file) != 0) die("cannot write %s: %s", file, strerror(errno));
+
+    printf("mkpkg: %s %s, %u files, %llu KiB\n", m.name, m.version, m.file_count,
+           (unsigned long long)(written + 1023) / 1024);
+
+    free(manifest);
+    free(source);
+    free(m.files);
+}
+
+static void usage(void)
+{
+    fprintf(stderr, "usage: mkpkg build --root <stage> --definitions <dir> --source-root <dir> --version <version>\n"
+                    "                   --output <dir> [--sources <file>] [--url <url>] [--level <1-22>]\n");
+    exit(2);
+}
+
+int main(int argc, char **argv)
+{
+    const char *root = NULL, *definitions = NULL, *source_root = NULL, *version = NULL, *output = NULL;
+    const char *sources_file = NULL, *url = NULL;
+    int         level = 9;
+
+    if(argc < 2 || strcmp(argv[1], "build")) usage();
+
+    for(int i = 2; i + 1 < argc; i += 2)
+    {
+        const char *o = argv[i], *v = argv[i + 1];
+
+        if(!strcmp(o, "--root"))
+            root = v;
+        else if(!strcmp(o, "--definitions"))
+            definitions = v;
+        else if(!strcmp(o, "--source-root"))
+            source_root = v;
+        else if(!strcmp(o, "--version"))
+            version = v;
+        else if(!strcmp(o, "--output"))
+            output = v;
+        else if(!strcmp(o, "--sources"))
+            sources_file = v;
+        else if(!strcmp(o, "--url"))
+            url = v;
+        else if(!strcmp(o, "--level"))
+            level = atoi(v);
+        else
+            usage();
+    }
+
+    if(!root || !definitions || !source_root || !version || !output || level < 1 || level > 22) usage();
+
+    const char *e = getenv("SOURCE_DATE_EPOCH");
+
+    if(e && *e) epoch = atoll(e);
+
+    // The definitions, in name order.
+    static mkpkg_definition defined[MAX_DEFINITIONS];
+    uint32_t                count = 0;
+    DIR                    *dir   = opendir(definitions);
+    struct dirent          *entry;
+    char                   *names[MAX_DEFINITIONS];
+    uint32_t                name_count = 0;
+
+    if(!dir) die("cannot read %s: %s", definitions, strerror(errno));
+
+    while((entry = readdir(dir)))
+    {
+        size_t n = strlen(entry->d_name);
+
+        if(n > 4 && !strcasecmp(entry->d_name + n - 4, ".INI") && name_count < MAX_DEFINITIONS)
+            names[name_count++] = strdup(entry->d_name);
+    }
+
+    closedir(dir);
+    qsort(names, name_count, sizeof(char *), by_name);
+
+    for(uint32_t i = 0; i < name_count; i++)
+    {
+        char path[PKG_PATH_MAX * 2], error[256];
+
+        snprintf(path, sizeof(path), "%s/%s", definitions, names[i]);
+
+        char *text = read_text(path);
+
+        if(!text) die("cannot read %s", path);
+
+        if(!mkpkg_definition_parse(text, version, &defined[count], error, sizeof(error))) die("%s: %s", path, error);
+
+        free(text);
+        free(names[i]);
+        count++;
+    }
+
+    char error[256];
+
+    if(!mkpkg_paths_distinct(defined, count, error, sizeof(error))) die("%s", error);
+
+    // Every staged file has its package.
+    walk(root, "");
+
+    size_t orphans = 0;
+
+    for(size_t i = 0; i < file_count; i++)
+    {
+        files[i].owner = mkpkg_owner(defined, count, files[i].relative);
+
+        if(files[i].owner < 0 && orphans++ < 20) fprintf(stderr, "mkpkg: no package has %s\n", files[i].relative);
+    }
+
+    if(orphans) die("%zu staged files belong to no package: add their paths to a package's [Paths]", orphans);
+
+    sources s;
+
+    read_sources(sources_file, &s);
+
+    for(uint32_t i = 0; i < count; i++)
+    {
+        size_t owned = 0;
+
+        for(size_t j = 0; j < file_count; j++) owned += files[j].owner == (int)i;
+
+        // A package the build staged nothing of, as TESTS in a release build, is not made, and an old one goes.
+        if(!owned)
+        {
+            char old[PKG_PATH_MAX * 2];
+
+            snprintf(old, sizeof(old), "%s/%s.PKG", output, defined[i].manifest.name);
+            unlink(old);
+            printf("mkpkg: %s has no staged files, and is not made\n", defined[i].manifest.name);
+            continue;
+        }
+
+        build_package(&defined[i], (int)i, source_root, &s, url, output, level);
+    }
+
+    return 0;
+}

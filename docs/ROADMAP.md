@@ -1006,9 +1006,10 @@ installs and removes FreeDOS's packages too. SETUP installs through it.
       group, licenses by SPDX identifier, the source's repository and commit with its submodules', dependencies and
       conflicts, and every file with its size and SHA-256, configuration files marked), version comparison and
       dependency resolution; unit tested
-- [ ] `mkpkg` and the build: every staged file belongs to a package (`dos64_stage_file(... PACKAGE name)`), and the
-      build makes `DOS64.PKG`, `DEMOS.PKG`, `SDK.PKG` and `TESTS.PKG`, each with its components' licenses in
-      `\DOS64\LICENSES\` and `SOURCE.TXT` saying where its source is, at which commits
+- [x] `mkpkg` and the build: every staged file belongs to a package, the one of `packages/NAME.INI` whose `[Paths]`
+      has the longest path holding it, and the build makes `DOS64.PKG`, `DEMOS.PKG`, `SDK.PKG` and `TESTS.PKG` in
+      `<build>/packages`, each with its components' licenses (`[Licenses]`) in `\DOS64\LICENSES\NAME\` and
+      `SOURCE.TXT` saying where its source is (`DOS64_SOURCE_URL`), at which commits
 - [ ] Repositories: a directory or a URL with `INDEX.INI`, each package's kind (DOS64's or FreeDOS's), version,
       file, size, SHA-256, title, description, group and dependencies, signed with ECDSA P-256 by the build's key; PKG
       trusts the keys in `\DOS64\PKGKEYS`, and an unsigned repository only with `/UNSIGNED`. `mkpkg INDEX` makes the

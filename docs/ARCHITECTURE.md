@@ -505,7 +505,8 @@ timer and idle hooks, because there are no threads.
 | `dosbox/`         | DOS64 backends and integration for DOSBox Staging
 | `net/`            | Network stack and redirector drivers
 | `demos/`          | The VDM's demos in `C:\DEMOS`, from programs imported in `third_party/` (D094)
-| `tools/`          | Host tools, such as `mkimage` for disk and ISO images
+| `packages/`       | The definitions of DOS64's packages: the paths each owns and its licenses (D213)
+| `tools/`          | Host tools, such as `mkimage` for disk and ISO images and `mkpkg` for packages
 | `tests/`          | GoogleTest unit tests (`tests/unit/`) and LEMU scenarios (`tests/lemu/`)
 | `third_party/`    | Git submodules: DOSBox Staging, LLVM components, GoogleTest
 | `docs/`           | Architecture, roadmap, testing guide
@@ -3767,7 +3768,11 @@ and dependencies and is signed with ECDSA P-256 by the key the build is given; P
 FreeDOS package's entry from its `APPINFO\*.LSM`. PKG also installs FreeDOS's packages, ZIPs with deflate and an
 `APPINFO\*.LSM`, from a file or a FreeDOS repository: they go to `C:\FREEDOS` as FreeDOS lays them out under its
 `%DOSDIR%`, and are recorded with their files, so that they are removed whole; their programs, 16-bit, run in the VDM.
-The format's code is `lib/pkg`, as PKG, SETUP and the host tools that make the packages and the images use it; Zstandard
-and zlib (for FreeDOS's deflate) are submodules built into the SDK's sysroot, under their BSD and zlib licenses. The
-hard disk images have the packages installed, with their manifests; the CD has DOS64 installed, to start from and run
-SETUP, and every package in `\PACKAGES` as a repository, from which SETUP installs.
+The packages are defined in `packages/NAME.INI`: the manifest's fields, the paths of the staged tree the package owns (a
+file belongs to the package with the longest path holding it, so that a program of its own in `\DOS64` can be one), and
+its components' licenses with their texts in the repository; `mkpkg` makes them on every build that changes them,
+failing when a staged file belongs to no package. The format's code is `lib/pkg`, as PKG, SETUP and the host tools that
+make the packages and the images use it; Zstandard and zlib (for FreeDOS's deflate) are submodules built into the SDK's
+sysroot, under their BSD and zlib licenses. The hard disk images have the packages installed, with their manifests; the
+CD has DOS64 installed, to start from and run SETUP, and every package in `\PACKAGES` as a repository, from which SETUP
+installs.

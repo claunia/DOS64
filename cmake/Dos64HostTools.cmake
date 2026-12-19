@@ -16,9 +16,9 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
-# Host tools a target build needs, such as mkimage and cpi2c. They are built from this same source tree as a separate
-# host-mode project in <build>/host-tools, with the host compiler. Depend on the dos64_host_tools target before running
-# one.
+# Host tools a target build needs, such as mkimage, mkpkg and cpi2c. They are built from this same source tree as a
+# separate host-mode project in <build>/host-tools, with the host compiler. Depend on the dos64_host_tools target before
+# running one.
 
 include_guard(GLOBAL)
 
@@ -27,12 +27,13 @@ include(ExternalProject)
 set(DOS64_HOST_TOOLS_DIR "${CMAKE_BINARY_DIR}/host-tools")
 set(DOS64_MKIMAGE "${DOS64_HOST_TOOLS_DIR}/tools/mkimage/mkimage")
 set(DOS64_CPI2C "${DOS64_HOST_TOOLS_DIR}/tools/cpi2c/cpi2c")
+set(DOS64_MKPKG "${DOS64_HOST_TOOLS_DIR}/tools/mkpkg/mkpkg")
 
 ExternalProject_Add(dos64_host_tools
     SOURCE_DIR "${PROJECT_SOURCE_DIR}"
     BINARY_DIR "${DOS64_HOST_TOOLS_DIR}"
     CMAKE_ARGS -G Ninja -DDOS64_HOST=ON -DDOS64_BUILD_TESTS=OFF -DCMAKE_BUILD_TYPE=Release
-    BUILD_COMMAND "${CMAKE_COMMAND}" --build "${DOS64_HOST_TOOLS_DIR}" --target mkimage cpi2c
+    BUILD_COMMAND "${CMAKE_COMMAND}" --build "${DOS64_HOST_TOOLS_DIR}" --target mkimage cpi2c mkpkg
     INSTALL_COMMAND ""
     BUILD_ALWAYS ON
-    BUILD_BYPRODUCTS "${DOS64_MKIMAGE}" "${DOS64_CPI2C}")
+    BUILD_BYPRODUCTS "${DOS64_MKIMAGE}" "${DOS64_CPI2C}" "${DOS64_MKPKG}")

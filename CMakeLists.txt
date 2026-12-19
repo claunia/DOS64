@@ -61,6 +61,7 @@ else()
     include(Dos64)
     include(Dos64HostTools)
     include(Dos64Images)
+    include(Dos64Packages)
     include(Dos64Help)
 
     add_subdirectory(lib)
@@ -91,4 +92,5 @@ else()
 
     dos64_add_help_file()
     dos64_add_images_target()
+    dos64_add_packages_target()
 endif()

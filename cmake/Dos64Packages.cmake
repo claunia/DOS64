@@ -1,0 +1,59 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# This file is part of DOS64.
+# Copyright (c) 2026 Natalia Portillo.
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful, but
+# WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+# General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program. If not, see <https://www.gnu.org/licenses/>.
+#
+# DOS64's packages (D213): mkpkg makes NAME.PKG in <build>/packages for each definition in packages/, from the staged
+# tree, with each package's license texts and SOURCE.TXT naming DOS64_SOURCE_URL and the commits it is made from.
+
+include_guard(GLOBAL)
+
+include(Dos64HostTools)
+
+set(DOS64_PACKAGES_DIR "${CMAKE_BINARY_DIR}/packages")
+set(DOS64_SOURCE_URL "" CACHE STRING "Where DOS64's source is published, which each package's SOURCE.TXT names")
+set(DOS64_PACKAGE_LEVEL 9 CACHE STRING "Zstandard's level for the packages, 1 to 22")
+
+# Adds the packages target. Call once, after every module has staged its files.
+function(dos64_add_packages_target)
+    get_property(staged GLOBAL PROPERTY DOS64_STAGED_FILES)
+    get_property(stage_targets GLOBAL PROPERTY DOS64_STAGE_TARGETS)
+    file(GLOB definitions CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/packages/*.INI")
+
+    set(sources "${DOS64_PACKAGES_DIR}/SOURCES.TXT")
+    set(stamp "${DOS64_PACKAGES_DIR}/packages.stamp")
+
+    # The commits, looked at on every build, and written only when they change.
+    add_custom_target(dos64_source_commits
+        COMMAND "${CMAKE_COMMAND}" -E make_directory "${DOS64_PACKAGES_DIR}"
+        COMMAND "${CMAKE_COMMAND}" "-DROOT=${PROJECT_SOURCE_DIR}" "-DOUTPUT=${sources}"
+                -P "${PROJECT_SOURCE_DIR}/cmake/SourceCommits.cmake"
+        BYPRODUCTS "${sources}"
+        VERBATIM)
+
+    add_custom_command(OUTPUT "${stamp}"
+        COMMAND "${DOS64_MKPKG}" build --root "${DOS64_STAGE_DIR}" --definitions "${PROJECT_SOURCE_DIR}/packages"
+                --source-root "${PROJECT_SOURCE_DIR}" --version "${PROJECT_VERSION}" --output "${DOS64_PACKAGES_DIR}"
+                --sources "${sources}" --url "${DOS64_SOURCE_URL}" --level "${DOS64_PACKAGE_LEVEL}"
+        COMMAND "${CMAKE_COMMAND}" -E touch "${stamp}"
+        # The files, not the targets that always run, which would make the packages again on every build: mkpkg and
+        # the commits are only written when they change.
+        DEPENDS "${DOS64_MKPKG}" "${sources}" ${stage_targets} ${staged} ${definitions}
+        COMMENT "Making DOS64's packages"
+        VERBATIM)
+
+    add_custom_target(packages ALL DEPENDS "${stamp}")
+endfunction()
