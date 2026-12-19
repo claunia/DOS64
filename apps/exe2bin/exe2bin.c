@@ -53,6 +53,10 @@
 #define _MAX_PATH2 MAXPATH + 3
 #endif
 
+#ifndef _MAX_PATH
+#define _MAX_PATH 260 /* a DOS64 path, long names included */
+#endif
+
 #define BUF_SIZE 0x1000 /* buffer size for file-ops (has to be >1)*/
 
 #define ERR_NONE    0x00 /* error-types used by parse_cmdline,*/
@@ -223,7 +227,7 @@ void disp_reltab(reloc_table *reltab)
     for(i = 0; i < reltab->num; i++)
     {
         if(i % 6 == 0) { printf("\n"); }
-        printf("0x%08X  ", reltab->reloc[i]);
+        printf("0x%08X  ", (unsigned)reltab->reloc[i]);
     }
     printf("\n");
 }
@@ -237,7 +241,7 @@ dos_exe_header *get_header(FILE *stream)
 {
     unsigned_16    *hdr_val;
     dos_exe_header *header;
-    int             i;
+    size_t          i;
 
     header = malloc(sizeof(dos_exe_header));
     if(header)
@@ -260,6 +264,7 @@ dos_exe_header *get_header(FILE *stream)
                 CONV_LE_16(*hdr_val);
                 hdr_val++;
             }
+            (void)hdr_val; /* CONV_LE_16 does nothing on a little-endian machine */
         }
     }
 
@@ -310,15 +315,29 @@ reloc_table *get_reltab(FILE *stream, dos_exe_header *header)
     return (reltab);
 }
 
+/*
+ * copy name to out with extension ext: in place of its own with replace, or only when it has none. In place of
+ * _splitpath and _makepath, which only some C libraries have.
+ */
+
+static void with_extension(char *out, const char *name, const char *ext, int replace)
+{
+    const char *base = name, *p, *dot;
+
+    for(p = name; *p; p++)
+        if(*p == '\\' || *p == '/' || *p == ':') base = p + 1;
+    dot = strrchr(base, '.');
+    if(dot && !replace)
+        snprintf(out, _MAX_PATH, "%s", name);
+    else
+        snprintf(out, _MAX_PATH, "%.*s%s", (int)(dot ? (size_t)(dot - name) : strlen(name)), name, ext);
+}
+
 /* parse the command-line and initialize/populate the argument-structure arg.*/
 
 int parse_cmdline(arguments *arg, int argc, char *argv[])
 {
-    char drive[3];
-    char dir[80];
-    char fname[9];
-    char ext[5];
-    int  i;
+    int i;
 
     arg->opt.be_ext   = 0;
     arg->opt.be_quiet = 0;
@@ -358,16 +377,16 @@ int parse_cmdline(arguments *arg, int argc, char *argv[])
     /*process file-name(s)*/
     if(i < argc)
     {
-        _splitpath(argv[i], drive, dir, fname, ext);
-        if(*ext == '\0') { strcpy(ext, ".exe"); }
-        _makepath(arg->iname, drive, dir, fname, ext);
+        /* the input's name with .exe when it has no extension, the output's with .bin in its place */
+        with_extension(arg->iname, argv[i], ".exe", 0);
         i++;
-        if(i < argc) { strncpy(arg->oname, argv[i], _MAX_PATH); }
-        else
+        if(i < argc)
         {
-            strcpy(ext, ".bin");
-            _makepath(arg->oname, drive, dir, fname, ext);
+            strncpy(arg->oname, argv[i], _MAX_PATH - 1);
+            arg->oname[_MAX_PATH - 1] = '\0';
         }
+        else
+            with_extension(arg->oname, arg->iname, ".bin", 1);
     }
     else
     {
