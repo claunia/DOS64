@@ -10,6 +10,11 @@ A name given without an extension is tried with each extension in the
 PATHEXT variable, in the current directory and then along PATH. Without
 PATHEXT the order is .COM, .EXE, .BTM, .BAT.
 
+A .BAT file whose first line starts with a REXX comment, /*, is a REXX
+program, as on PC-DOS 7: <REXX> runs it as a program, and the shell, or
+the batch file that ran it, goes on when it ends, with its exit code as
+ERRORLEVEL.
+
 Parameters
 
 The words after the batch file's name are its parameters. Blanks separate

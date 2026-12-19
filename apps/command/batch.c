@@ -22,7 +22,8 @@
  *
  * A batch file is read into memory whole and run a line at a time. Running a batch file from another without CALL
  * replaces it, as DOS does; CALL runs it and comes back. ECHO is on in batch files unless ECHO OFF, and a line starting
- * with @ is never echoed.
+ * with @ is never echoed. A .BAT file that starts with a REXX comment is a REXX program, as on PC-DOS 7: REXX runs it,
+ * as it would a program, and the shell goes on after it.
  */
 
 #include <ctype.h>
@@ -370,8 +371,46 @@ static int run_top(void)
     return code;
 }
 
+/** Whether the batch file at @p path is a REXX program: a .BAT file that starts, after blanks, with a REXX comment. */
+static bool is_rexx(const char *path)
+{
+    const char *extension = strrchr(path, '.');
+
+    if(!extension || dos64_stricmp(extension, ".BAT")) return false;
+
+    FILE *file = fopen(path, "rb");
+
+    if(!file) return false;
+
+    int c;
+
+    while((c = fgetc(file)) == ' ' || c == '\t' || c == '\r' || c == '\n') {}
+
+    bool rexx = c == '/' && fgetc(file) == '*';
+
+    fclose(file);
+    return rexx;
+}
+
+/** Runs a REXX program in a .BAT file through REXX.EXE, found as programs are; its exit code is the ERRORLEVEL. */
+static int run_rexx(const char *path, const char *arguments)
+{
+    char rexx[PATH_BYTES], line[LINE_MAX_BYTES];
+
+    if(!find_program("REXX.EXE", rexx, sizeof(rexx)))
+    {
+        err_print("REXX.EXE, which runs \"%s\", is not found\n", path);
+        return 1;
+    }
+
+    snprintf(line, sizeof(line), strchr(path, ' ') ? "\"%s\"%s%s" : "%s%s%s", path, *arguments ? " " : "", arguments);
+    return run_program(rexx, line);
+}
+
 int batch_run(const char *path, const char *arguments, bool call)
 {
+    if(is_rexx(path)) return run_rexx(path, arguments);
+
     // Without CALL, a batch file run from another takes its place when the line ends.
     if(depth && !call)
     {
