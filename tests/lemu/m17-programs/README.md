@@ -75,6 +75,25 @@ ide-hd,drive=d2,bus=ahci.1"`; it is D:.
    with `\OLD\ONE.TXT` and `\OLD\CAF\x82.TXT` (code page 437) dated 1993: `RESTORE C:\OLDBK C:\ /S` makes
    C:\OLD\ONE.TXT and C:\OLD\CAFé.TXT with their text and 1993 dates.
 
+## BACKUP and RESTORE on diskettes
+
+Add a floppy drive as in tests/lemu/m11-hardware (`-device isa-fdc,id=fdc -drive if=none,id=fl0,format=raw,file=f1.img
+-device floppy,bus=fdc.0,unit=0,drive=fl0,drive-type=144`), with three 1.44 MB images made by `mkfs.fat -C f1.img
+1440`, changed with the monitor's `change fl0 f2.img raw`. C:\SPAN holds BIG.BIN, 2,900,000 random bytes, A.TXT and
+`Long name.txt`, copied in with mtools.
+
+1. **Backing up.** `BACKUP C:\SPAN A:` asks `Insert backup diskette 01 in drive A:`, says `Diskette Number: 01` and
+   `\SPAN\BIG.BIN`, then asks for diskette 02 when the first is full; with f2.img in, it lists A.TXT and `Long
+   name.txt`. On the host, CONTROL.001 holds BIG.BIN's first part, not marked last, and CONTROL.002, marked as the last
+   diskette, its second part and the other files; BACKUP.001 and BACKUP.002 put together give BIG.BIN.
+2. **Restoring.** `DELTREE /Y C:\SPAN`, then `RESTORE A: C:\SPAN /S` with f2.img in says `Diskette out of sequence`
+   and asks for diskette 01 again; with f1.img it lists `\SPAN\BIG.BIN` and asks for diskette 02, then lists the
+   other two. BIG.BIN, copied out with mtools, is the same as the original.
+3. **Adding.** `COPY C:\SPAN\BIG.BIN C:\SPAN\C.BIN`, then `BACKUP C:\SPAN A: /M /A` asks `Insert last backup
+   diskette in drive A:` (f2.img) and puts C.BIN on it, on diskette 03 (f3.img) and on diskette 04 (f1.img), whose
+   old backup files it erases after `Warning! The backup files in A:\ will be erased`. Only CONTROL.004 is marked as
+   the last diskette, and C.BIN's three parts give the original.
+
 ## Expected result
 
 Each program does what its scenario says, with the messages it gives.

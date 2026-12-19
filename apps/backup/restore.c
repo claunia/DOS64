@@ -25,7 +25,8 @@
  * The source is a drive, whose root holds the backup on a removable disk and its \BACKUP directory on a fixed one, or
  * a directory. The target names the files to restore by where they were: a directory from the root of the drive and
  * a pattern, the files of its subdirectories too with /S. Each goes back to its own directory, on the target's drive,
- * with its attributes, time and date. MS-DOS's backups hold 8.3 names in the code page, which become UTF-8 here.
+ * with its attributes, time and date. MS-DOS's backups hold 8.3 names in the code page, which become UTF-8 here. From
+ * diskettes, each one is asked for in turn, and a file split between them is put together again (D183).
  */
 
 #include <ctype.h>
@@ -46,6 +47,7 @@
 static struct
 {
     char                source[PATH_BYTES];     ///< Where CONTROL.nnn are, with its backslash.
+    bool                removable;              ///< The source is a diskette drive: each diskette is asked for.
     char                drive;                  ///< The target's.
     char                directory[PATH_BYTES];  ///< The target's directory from the root, without slashes at its ends.
     char                pattern[256];
@@ -53,7 +55,8 @@ static struct
     bool                before_date, after_date, earlier, later;
     copy_time           before, after, earliest, latest;
     bk_format           format;
-    int64_t             data;  ///< BACKUP.nnn's handle.
+    int64_t             data;                               ///< BACKUP.nnn's handle.
+    char                current[PATH_BYTES + BK_NAME_MAX];  ///< The file whose first part was restored, for the next.
     unsigned            files, failed;
     uint8_t            *buffer;
     const nls_codepage *codepage;
@@ -173,6 +176,17 @@ static bool in_time(const bk_file *f)
     if(r.later && copy_compare_times(&hour, &r.latest) < 0) return false;
 
     return true;
+}
+
+static void wait_key(void)
+{
+    printf("Press any key to continue . . .");
+    fflush(stdout);
+
+    // An extended key comes as two reads.
+    if(!(dos64_console_read(0) & 0xFF)) dos64_console_read(0);
+
+    printf("\n");
 }
 
 /** Asks @p question about @p path: true for Y. */
@@ -304,11 +318,21 @@ static bool visit(void *context, const bk_file *f)
 
     snprintf(path, sizeof(path), "%c:\\%s%s%s", r.drive, directory, directory[0] ? "\\" : "", name);
 
-    // A later part of a file is restored when its first part was.
-    if(f->part <= 1 && !wanted(path, f)) return true;
+    // A later part of a file is restored when its first part was, without listing the file again.
+    if(f->part > 1)
+    {
+        if(dos64_stricmp(path, r.current)) return true;
+    }
+    else
+    {
+        r.current[0] = '\0';
 
-    printf("%s\n", path + 2);
-    r.files++;
+        if(!wanted(path, f)) return true;
+
+        printf("%s\n", path + 2);
+        r.files++;
+        snprintf(r.current, sizeof(r.current), "%s", path);
+    }
 
     if(r.display) return true;
 
@@ -318,6 +342,7 @@ static bool visit(void *context, const bk_file *f)
     {
         printf("*** Not able to restore file ***\n");
         r.failed++;
+        r.current[0] = '\0';
     }
 
     return true;
@@ -341,7 +366,8 @@ static bool locate_source(const char *source)
             return false;
         }
 
-        snprintf(r.source, sizeof(r.source), "%c:\\%s", letter, info.kind == DOS64_DRIVE_FLOPPY ? "" : "BACKUP\\");
+        r.removable = info.kind == DOS64_DRIVE_FLOPPY;
+        snprintf(r.source, sizeof(r.source), "%c:\\%s", letter, r.removable ? "" : "BACKUP\\");
         return true;
     }
 
@@ -395,8 +421,11 @@ static bool locate_target(const char *target)
     return true;
 }
 
-/** Reads CONTROL.nnn and restores what it lists from BACKUP.nnn: false when the source holds no backup. */
-static bool restore_disk(unsigned disk, bk_header *header)
+/**
+ * Reads CONTROL.nnn and restores what it lists from BACKUP.nnn: 1 when it did, 0 when the source holds no backup files,
+ * -1 when they are another diskette's.
+ */
+static int restore_disk(unsigned disk, bk_header *header)
 {
     char path[PATH_BYTES + 16];
 
@@ -404,7 +433,19 @@ static bool restore_disk(unsigned disk, bk_header *header)
 
     FILE *file = fopen(path, "rb");
 
-    if(!file) return false;
+    // Another diskette's CONTROL.nnn there instead is a diskette out of sequence.
+    if(!file)
+    {
+        dos64_find_data other;
+
+        snprintf(path, sizeof(path), "%sCONTROL.???", r.source);
+
+        int64_t search = dos64_find_first(path, 0, &other);
+
+        if(search >= 0) dos64_find_close(search);
+
+        return search >= 0 ? -1 : 0;
+    }
 
     fseek(file, 0, SEEK_END);
 
@@ -420,7 +461,13 @@ static bool restore_disk(unsigned disk, bk_header *header)
     if(!read || !bk_read_header(text, (size_t)length, header))
     {
         free(text);
-        return false;
+        return 0;
+    }
+
+    if(header->sequence != disk)
+    {
+        free(text);
+        return -1;
     }
 
     r.format = header->format;
@@ -429,7 +476,7 @@ static bool restore_disk(unsigned disk, bk_header *header)
     if((r.data = dos64_open(path, DOS64_OPEN_READ, 0)) < 0)
     {
         free(text);
-        return false;
+        return 0;
     }
 
     // The backup's date is its CONTROL file's.
@@ -457,7 +504,44 @@ static bool restore_disk(unsigned disk, bk_header *header)
 
     if(!ok) printf("*** Not able to restore file ***\n");
 
-    return true;
+    return 1;
+}
+
+/**
+ * Restores every diskette's files, from the first to the one marked last, asking for each one from a diskette drive
+ * until the right one is in: false when the source holds no backup.
+ */
+static bool restore_all(void)
+{
+    bk_header header = {0};
+
+    for(unsigned disk = 1;; disk++)
+    {
+        int done;
+
+        for(;;)
+        {
+            if(r.removable)
+            {
+                printf("Insert backup diskette %02u in drive %c:\n", disk, r.source[0]);
+                wait_key();
+            }
+
+            done = restore_disk(disk, &header);
+
+            // The first diskette without a backup is no backup at all.
+            if(done > 0 || !r.removable || (disk == 1 && !done)) break;
+
+            // Diskettes are changed until the right one is in, as with MS-DOS's RESTORE.
+            printf(done < 0 ? "Diskette out of sequence\n" : "Source does not contain backup files\n");
+        }
+
+        if(done < 0) printf("Diskette out of sequence\n");
+
+        if(done <= 0) return disk > 1;
+
+        if(header.last) return true;
+    }
 }
 
 int main(int argc, char **argv)
@@ -529,12 +613,7 @@ int main(int argc, char **argv)
 
     printf("\n*** Restoring files from %s ***\n", r.source);
 
-    bk_header header = {0};
-    unsigned  disk   = 1;
-
-    for(; restore_disk(disk, &header) && !header.last; disk++) {}
-
-    if(disk == 1 && !header.sequence)
+    if(!restore_all())
     {
         printf("Source does not contain backup files\n");
         return 4;
