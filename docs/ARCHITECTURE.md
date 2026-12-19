@@ -3560,3 +3560,13 @@ alone, which keeps the first cluster and size, and on exFAT the whole name and w
 it reads the data of every file chosen while its clusters are free, then writes each as a new file through the
 filesystem, so no volume lock is needed and putting one back does not overwrite another. A FAT entry's lost first
 character comes back from its long name's checksum when it has one, else UNDELETE asks for it.
+
+### D199: SYSINFO names PCI and USB devices from pciids and usbids, compiled into SYSINFO.IDS
+
+2026-12-19. SYSINFO, DOS64's MSD, names devices from the pci.ids and usb.ids databases, git submodules in third_party
+(pciutils/pciids, GPL-2.0-or-later or BSD-3-Clause; usbids/usbids, GPL-3.0). tools/ids/mkids.py compiles them at build
+time into \DOS64\SYSINFO.IDS: sorted tables of fixed records, one for each kind (PCI vendors, devices, subsystems and
+classes; USB vendors, products and classes), each record its key and the offset of its name in a pool of strings that
+are kept once. The databases' versions and header comments, which carry their notices, go in too. SYSINFO reads the file
+whole, 2 MB, and finds a name by binary search; the text files would be 2.4 MB and need parsing on every start. Updating
+the names is updating the submodules.

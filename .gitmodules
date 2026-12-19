@@ -41,3 +41,9 @@
 [submodule "third_party/gcem"]
 	path = third_party/gcem
 	url = https://github.com/kthohr/gcem.git
+[submodule "third_party/pciids"]
+	path = third_party/pciids
+	url = https://github.com/pciutils/pciids
+[submodule "third_party/usbids"]
+	path = third_party/usbids
+	url = https://github.com/usbids/usbids

@@ -791,7 +791,8 @@ hardware or feature does not apply).
       `MIRROR /T` starts the Tracker and `MIRROR /U` stops it
 - `RECOVER` is left out
 - `SYSINFO`, MS-DOS's `MSD` under a name of DOS64's, telling all that Navratil's NSSI tells and more, in a TUI:
-  - [ ] PCI and USB names: the `pciids` and `usbids` databases as submodules, compiled into `\DOS64\SYSINFO.IDS`
+  - [x] PCI and USB names: the `pciids` and `usbids` databases as submodules, compiled into `\DOS64\SYSINFO.IDS`
+        (D199)
   - [ ] Kernel: the SMBIOS entry point and structure table, and the ACPI tables, given to programs
   - [ ] lib/tui widgets: a sidebar of pages, tabs, scrollable tables of names and values, trees, gauges and graphs
   - [ ] `SYSINFO`: the program, its pages and its report (`/R`): summary, DOS64 (version, memory, drivers, drives,

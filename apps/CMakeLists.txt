@@ -68,6 +68,20 @@ if(DOS64_BUILD_SDK)
                          DEPENDS dos64_ime_dictionaries)
     endforeach()
 
+    # SYSINFO's PCI and USB names, made from the pciids and usbids databases.
+    find_program(DOS64_PYTHON NAMES python3 REQUIRED)
+    set(sysinfo_ids "${CMAKE_CURRENT_BINARY_DIR}/sysinfo/SYSINFO.IDS")
+    add_custom_command(OUTPUT "${sysinfo_ids}"
+        COMMAND "${DOS64_PYTHON}" "${PROJECT_SOURCE_DIR}/tools/ids/mkids.py"
+                --pci "${PROJECT_SOURCE_DIR}/third_party/pciids/pci.ids"
+                --usb "${PROJECT_SOURCE_DIR}/third_party/usbids/usb.ids" --output "${sysinfo_ids}"
+        DEPENDS "${PROJECT_SOURCE_DIR}/tools/ids/mkids.py" "${PROJECT_SOURCE_DIR}/third_party/pciids/pci.ids"
+                "${PROJECT_SOURCE_DIR}/third_party/usbids/usb.ids"
+        COMMENT "Making SYSINFO.IDS"
+        VERBATIM)
+    add_custom_target(dos64_sysinfo_ids DEPENDS "${sysinfo_ids}")
+    dos64_stage_file(FILE "${sysinfo_ids}" DESTINATION DOS64/SYSINFO.IDS DEPENDS dos64_sysinfo_ids)
+
     # ScanDisk's settings, beside it.
     dos64_stage_file(FILE "${CMAKE_CURRENT_SOURCE_DIR}/scandisk/SCANDISK.INI" DESTINATION DOS64/SCANDISK.INI)
 
