@@ -67,6 +67,9 @@ with its packages and their index, index.gz. FreeDOS does not sign it, and
 its packages are checked by the CRC-32 it gives: PKG uses it only with
 /UNSIGNED.
 
+When several repositories have a package, PKG takes its newest version; of
+the same version, the one of the repository listed first.
+
 Exit codes: 0 done, 1 an error, 2 an invalid switch or command, 3 not done
 as you answered N.
 

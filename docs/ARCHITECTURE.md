@@ -3817,7 +3817,7 @@ refuses the package always, even with `/UNSIGNED`, which lets only a package wit
 of its repository thus carries its own proof of origin, and an index signed by one key cannot vouch for a package the
 publisher did not sign.
 
-### D216: FreeDOS's repositories are read as FreeDOS publishes them
+### D216: FreeDOS's repositories are read as FreeDOS publishes them, and the newest version of a package wins
 
 2026-12-19. PKG reads a FreeDOS repository as FreeDOS's servers publish it, rather than asking for a DOS64 index of it:
 a repository without `INDEX.INI` but with `index.gz` is one group of FreeDOS's packages, its index a gzip'd list,
@@ -3826,4 +3826,6 @@ gives no size, no SHA-256, no dependencies and no signature, so the package down
 its size is shown as `?`, and the repository, which nobody signed, is used only with `/UNSIGNED`, as any unsigned
 repository is; DOS64's own repository, which mirrors FreeDOS's packages signed, is the way to have them checked. A
 package may be named by its file, `PKG INSTALL D:\DEBUG.ZIP`: it is the only offer of its name, checked by its `.SIG`
-beside it or installed unsigned with `/UNSIGNED`.
+beside it or installed unsigned with `/UNSIGNED`. When several repositories offer a package, PKG takes the newest
+version, whichever repository has it; of the same version, the repository listed first, and the others' are not offered
+at all, so a list shows it once.

@@ -548,6 +548,22 @@ static void load_index(pkg_state *s, repository *r, bool quiet)
     free(signature);
 }
 
+/** Whether a repository before the @p before-th offers @p e's version of its package. */
+static bool offered_before(const pkg_state *s, int before, const pkg_index_entry *e)
+{
+    for(int k = 0; k < before; k++)
+    {
+        const repository *r = &s->repositories[k];
+
+        for(uint32_t j = 0; r->loaded && j < r->index.count; j++)
+            if(!pkg_name_compare(r->index.entries[j].name, e->name) &&
+               !pkg_version_compare(r->index.entries[j].version, e->version))
+                return true;
+    }
+
+    return false;
+}
+
 void pkg_load_repositories(pkg_state *s, bool quiet, bool indexes)
 {
     read_settings(s);
@@ -562,6 +578,10 @@ void pkg_load_repositories(pkg_state *s, bool quiet, bool indexes)
 
         for(uint32_t j = 0; r->loaded && j < r->index.count; j++)
         {
+            // The newest version is offered, whichever repository has it; the same version, which several have,
+            // only from the first of them.
+            if(offered_before(s, i, &r->index.entries[j])) continue;
+
             offer *bigger = realloc(s->offers, (s->offer_count + 1) * sizeof(offer));
 
             if(!bigger) break;
