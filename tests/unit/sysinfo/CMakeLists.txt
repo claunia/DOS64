@@ -33,7 +33,8 @@ add_custom_command(OUTPUT "${database}"
     VERBATIM)
 add_custom_target(sysinfo_test_ids DEPENDS "${database}")
 
-dos64_add_unit_test(sysinfo_tests SOURCES ids_tests.cpp "${sysinfo}/ids.c")
+dos64_add_unit_test(sysinfo_tests SOURCES cpuid_tests.cpp doc_tests.cpp ids_tests.cpp "${sysinfo}/cpuid.c"
+                    "${sysinfo}/doc.c" "${sysinfo}/ids.c")
 target_include_directories(sysinfo_tests PRIVATE "${sysinfo}")
 target_compile_definitions(sysinfo_tests PRIVATE DOS64_SYSINFO_IDS="${database}")
 add_dependencies(sysinfo_tests sysinfo_test_ids)

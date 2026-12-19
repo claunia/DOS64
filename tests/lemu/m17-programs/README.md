@@ -292,6 +292,17 @@ With the FAT12 diskette with DOCS (TESTING.md, SUB with README.md) and TOOLS (AG
 table, the root first, each adding up to zero but the FACS, with an FACP and a DSDT among them; it writes
 `FWTABLES: all passed` to the serial port.
 
+## SYSINFO
+
+1. **The report.** `SYSINFO /R:C:\SI.TXT` says `The report is written in C:\SI.TXT.`; the file has a page for each
+   of Summary, DOS64, Drives, Drivers and programs, Environment, Startup files, Processor and Processor features. On
+   QEMU with KVM, Summary names the host's processor and `Yes (KVM)`, and Processor its microarchitecture and caches.
+2. **The screens.** `SYSINFO` shows the list of pages on the left, in a double frame, and Summary on the right. Down
+   six times shows Processor; Tab gives its window the double frame, and PgDn scrolls it to the caches, the
+   addresses, the virtual machine and the extensions.
+3. **Keys.** F1 shows the PCI and USB databases' versions, F5 collects the page again, Ctrl+S saves the report, and
+   Esc ends SYSINFO and gives back the screen as it was.
+
 ## Expected result
 
 Each program does what its scenario says, with the messages it gives.

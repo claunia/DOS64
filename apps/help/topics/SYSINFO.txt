@@ -1,0 +1,53 @@
+.topic SYSINFO SYSINFO.IDS
+.title SYSINFO
+Tells all about the computer and DOS64, on screens of pages or in a report:
+the processor and its features, memory, drives, drivers and programs, the
+environment and the startup files.
+
+SYSINFO [/B]
+SYSINFO /R[:file]
+
+  /B         Uses the colours of a monochrome screen.
+  /R[:file]  Writes every page into a report, SYSINFO.TXT when no file is
+             given, without showing the screens.
+.page Notes
+SYSINFO is DOS64's MSD. Its screen has the list of pages on the left and the
+page chosen on the right. Tab moves between the two; the arrows, PgUp, PgDn,
+Home and End move in the one with the double frame, and the mouse chooses a
+page and scrolls. F5 collects the page again, Ctrl+S or File > Save report
+writes the report, F1 tells about SYSINFO, and Esc ends it.
+
+The pages:
+
+  Summary               The processor, memory, DOS64's version and drives.
+  DOS64                 The version, and memory: installed, free, in use.
+  Drives                Each drive's type, file system, label, size and free
+                        space.
+  Drivers and programs  The kernel, the drivers, the devices, and the
+                        resident and running programs.
+  Environment           The variables, and the current directory.
+  Startup files         CONFIG.SYS and AUTOEXEC.BAT, from the drive DOS64
+                        started from.
+  Processor             CPUID decoded: name, vendor, microarchitecture,
+                        family, model and stepping, the speed measured,
+                        cores and threads, caches, address sizes, and the
+                        hypervisor under which it runs, if any.
+  Processor features    Every feature flag SYSINFO knows, present or not.
+
+The report writes the same pages as text, 79 columns wide, for keeping or for
+sending to someone who helps.
+
+SYSINFO.IDS, beside SYSINFO.EXE, holds the names of PCI and USB devices,
+made from the PCI ID Database (pci-ids.ucw.cz) and the Linux USB ID
+Repository (linux-usb.org); F1 shows their versions.
+
+Exit codes: 0 done, 1 an invalid switch, or the report or the screen could
+not be written.
+
+Related: <MEM>, <INSTALLHW>
+.page Examples
+  SYSINFO
+Shows the pages.
+
+  SYSINFO /R:A:\PC.TXT
+Writes the report into A:\PC.TXT.

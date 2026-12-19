@@ -21,8 +21,9 @@
 # The programs that come with DOS64, built with the SDK and put in \DOS64.
 if(DOS64_BUILD_SDK)
     foreach(program append assign attrib chkdsk choice debug deltree devload dpms edit edlin eject emm386 exe2bin fc
-                    fdisk fep find format ftp help himem installhw ipconfig join keyb label mem mirror mixer mode more net
-                    nlsfunc ping replace scandisk server setver smartdrv sort subst sys telnet undelete unformat xcopy)
+                    fdisk fep find format ftp help himem installhw ipconfig join keyb label mem mirror mixer mode more
+                    net nlsfunc ping replace scandisk server setver smartdrv sort subst sys sysinfo telnet undelete
+                    unformat xcopy)
         string(TOUPPER ${program} name)
         dos64_add_sdk_program(${program} "${CMAKE_CURRENT_SOURCE_DIR}/${program}" ${name}.EXE)
         dos64_stage_file(FILE "${DOS64_SDK_DIR}/programs/${program}/${name}.EXE" DESTINATION DOS64/${name}.EXE

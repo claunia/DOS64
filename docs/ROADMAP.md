@@ -796,7 +796,7 @@ hardware or feature does not apply).
   - [x] Kernel: the SMBIOS entry point and structure table, and the ACPI tables, given to programs (D200)
   - [x] lib/tui widgets: a sidebar of pages, tabs, scrollable tables of names and values, trees, gauges and graphs
         (D201)
-  - [ ] `SYSINFO`: the program, its pages and its report (`/R`): summary, DOS64 (version, memory, drivers, drives,
+  - [x] `SYSINFO`: the program, its pages and its report (`/R`): summary, DOS64 (version, memory, drivers, drives,
         environment, CONFIG.SYS and AUTOEXEC.BAT), and the CPU (CPUID decoded: features, caches, topology, speed)
   - [ ] `SYSINFO`: memory (the map, and the SMBIOS memory devices), mainboard, firmware and every SMBIOS structure
         decoded
