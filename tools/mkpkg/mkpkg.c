@@ -492,7 +492,11 @@ static int make_key(int argc, char **argv)
 
     if(!pkg_make_key(mbedtls_ctr_drbg_random, &drbg, &secret, &public_key)) die("cannot make the key");
 
-    // The private key is its owner's alone.
+    // The private key is its owner's alone. The public key goes in packages/KEYS, whose files end without a newline.
+    size_t length = strlen(public_key);
+
+    while(length && (public_key[length - 1] == '\n' || public_key[length - 1] == '\r')) public_key[--length] = '\0';
+
     write_text(private_path, secret, 0600);
     write_text(public_path, public_key, 0644);
 

@@ -213,6 +213,15 @@ TEST(PkgIndex, Signatures)
     EXPECT_EQ(std::strlen(id), 32u);
     EXPECT_STRNE(id, other_id);
 
+    // As packages/KEYS keeps them, without the newline at the end.
+    std::string trimmed = public_key;
+    char        same[33];
+
+    while(trimmed.back() == '\n') trimmed.pop_back();
+
+    ASSERT_TRUE(pkg_key_id(bytes(trimmed.c_str()), trimmed.size(), same));
+    EXPECT_STREQ(same, id);
+
     std::string data = sample;
 
     ASSERT_TRUE(pkg_sign(bytes(data.c_str()), data.size(), bytes(secret), std::strlen(secret), mbedtls_ctr_drbg_random,
@@ -221,6 +230,7 @@ TEST(PkgIndex, Signatures)
 
     // The key that signed verifies it; another key, other data, or a changed signature do not.
     EXPECT_TRUE(pkg_verify(bytes(data.c_str()), data.size(), signature, bytes(public_key), std::strlen(public_key)));
+    EXPECT_TRUE(pkg_verify(bytes(data.c_str()), data.size(), signature, bytes(trimmed.c_str()), trimmed.size()));
     EXPECT_FALSE(
         pkg_verify(bytes(data.c_str()), data.size(), signature, bytes(other_public), std::strlen(other_public)));
 
