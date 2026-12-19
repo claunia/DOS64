@@ -32,6 +32,7 @@
 #include "core/syscall.h"
 #include "fs/drives.h"
 #include "fs/vfs.h"
+#include "proc/append.h"
 #include "proc/critical.h"
 #include "proc/files.h"
 #include "proc/handles.h"
@@ -188,7 +189,16 @@ static int64_t sys_open(syscall_frame *frame)
 
     if((mode & DOS64_OPEN_ACCESS) == DOS64_OPEN_ACCESS) return SYSCALL_ERROR(DOS64_E_INVALID_ACCESS);
 
-    if((status = open_path(path, mode, (uint8_t)SYSCALL_ARG2(frame), &f)) < 0) return status;
+    status = open_path(path, mode, (uint8_t)SYSCALL_ARG2(frame), &f);
+
+    // An existing file that is not where it is opened is looked for in APPEND's directories (D179).
+    char appended[PATH_BYTES];
+
+    if((status == SYSCALL_ERROR(DOS64_E_FILE_NOT_FOUND) || status == SYSCALL_ERROR(DOS64_E_PATH_NOT_FOUND)) &&
+       !(mode & DOS64_OPEN_CREATE) && append_find(path, false, appended, sizeof(appended)))
+        status = open_path(appended, mode, (uint8_t)SYSCALL_ARG2(frame), &f);
+
+    if(status < 0) return status;
 
     return install(f, mode);
 }

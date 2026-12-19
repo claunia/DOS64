@@ -95,6 +95,7 @@ dos64_add_kernel_image(kernel
     src/proc/console.c
     src/proc/critical.c
     src/proc/debug.c
+    src/proc/append.c
     src/proc/dirs.c
     src/proc/drive.c
     src/proc/exec.c

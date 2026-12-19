@@ -32,6 +32,7 @@
 #include "fs/drives.h"
 #include "fs/vfs.h"
 #include "mm/kheap.h"
+#include "proc/append.h"
 #include "proc/dirs.h"
 #include "proc/process.h"
 
@@ -153,6 +154,18 @@ static int64_t sys_find_first(syscall_frame *frame)
 
     // Nothing found is "file not found" for the first match, as on DOS.
     status = search_next(s, (dos64_find_data *)SYSCALL_ARG2(frame));
+
+    // With APPEND /X, what is not found is looked for in its directories too (D179).
+    char appended[PATH_BYTES];
+
+    if(status == SYSCALL_ERROR(DOS64_E_NO_MORE_FILES) && append_find(path, true, appended, sizeof(appended)))
+    {
+        search_close(s);
+
+        if((status = search_open(appended, (uint8_t)SYSCALL_ARG1(frame), &s)) < 0) return status;
+
+        status = search_next(s, (dos64_find_data *)SYSCALL_ARG2(frame));
+    }
 
     if(status < 0)
     {

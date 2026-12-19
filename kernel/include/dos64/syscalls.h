@@ -248,6 +248,19 @@ extern "C"
  */
 #define DOS64_SYS_MATCH_NAME 0x030F
 
+/**
+ * (directories or NULL to keep them, DOS64_APPEND_* flags): APPEND's list, "C:\\DATA;D:\\MORE", and how it is used
+ * (D179). An existing file opened that is not found is looked for in each directory, by its name.
+ */
+#define DOS64_SYS_SET_APPEND 0x0310
+
+/** (buffer or NULL, size): APPEND's list into the buffer; returns its DOS64_APPEND_* flags. */
+#define DOS64_SYS_GET_APPEND 0x0311
+
+#define DOS64_APPEND_SEARCH      0x01  ///< /X: searching for files and running programs use the list too.
+#define DOS64_APPEND_PATH        0x02  ///< /PATH:ON: a name given with a drive or a directory goes through it too.
+#define DOS64_APPEND_ENVIRONMENT 0x04  ///< /E: the list is each program's APPEND variable, not the kernel's.
+
 /// Attributes.
 #define DOS64_ATTR_READ_ONLY 0x01
 #define DOS64_ATTR_HIDDEN    0x02

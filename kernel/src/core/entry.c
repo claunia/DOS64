@@ -76,6 +76,7 @@
 #include "mm/kheap.h"
 #include "mm/pmm.h"
 #include "mm/vmm.h"
+#include "proc/append.h"
 #include "proc/break.h"
 #include "proc/callback.h"
 #include "proc/critical.h"
@@ -174,6 +175,7 @@ __attribute__((ms_abi)) _Noreturn void kernel_entry(dos64_boot_info *info)
     handles_init();
     files_init();
     dirs_init();
+    append_syscalls_init();
     break_init();
     critical_init();
     hooks_init();

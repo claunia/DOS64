@@ -3234,3 +3234,20 @@ directory must be on another such drive, not a root, and empty, so no file is hi
 goes away, or comes, ends the joins to it and of it. JOIN.EXE is written from scratch, as FreeDOS's changes DOS's CDS:
 `JOIN d: path`, which makes the directory when it is not there, `JOIN d: /D` and `JOIN` alone, as MS-DOS's. Tested in
 QEMU with a second disk, and with the host tests.
+
+### D179: APPEND's directories are the kernel's, tried when an open finds nothing
+
+2026-12-19. MS-DOS's APPEND let programs open data files that were not where they looked, by trying each of a list of
+directories. DOS64's kernel keeps the list and its flags (kernel/src/proc/append.c): DOS64_SYS_SET_APPEND (0x0310) sets
+them, DOS64_SYS_GET_APPEND (0x0311) reads them, and `dos64_set_append()` and `dos64_get_append()` wrap them. Opening a
+file that exists, not creating one, that is not found tries its name, after its drive and directories, in each directory
+in turn, and opens the first there is. DOS64_APPEND_PATH (/PATH:ON, MS-DOS's default) lets a name given with a drive or
+a directory go through the list too; DOS64_APPEND_SEARCH (/X, off by default) makes finding files (DOS64_SYS_FIND_FIRST,
+when nothing matches) and running programs (EXEC, when the program is not there) use it as well. With
+DOS64_APPEND_ENVIRONMENT (/E) the list is the APPEND variable of the program that asks, read from its environment
+through its PIB, so each program and its children have their own; MS-DOS's APPEND then changed the shell's variable when
+given a list, which a DOS64 program cannot do to its parent, so APPEND says to use `SET APPEND=` instead. COMMAND's own
+commands, as 4DOS's, list whole directories and match names themselves, for several patterns and ranges, so /X reaches
+the programs that search for a name, not DIR, TYPE or COPY, while every program's opens go through the list. APPEND.EXE
+is written from scratch, as FreeDOS's hooks DOS's interrupts, with MS-DOS's syntax and messages; APPTEST, a test
+program, finds, opens and runs files by name to check it. Tested in QEMU.

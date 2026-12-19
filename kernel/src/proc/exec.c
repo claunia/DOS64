@@ -36,6 +36,7 @@
 #include "fs/vfs.h"
 #include "mm/kheap.h"
 #include "mm/pmm.h"
+#include "proc/append.h"
 #include "proc/dirs.h"
 #include "proc/exec.h"
 #include "proc/modules.h"
@@ -188,7 +189,15 @@ int64_t exec_load(const char *path, const char *command_line, const char *enviro
     int      drive;
     process *parent = process_current();
 
-    fs_status resolved = vfs_resolve(path, &drive, canonical, sizeof(canonical));
+    fs_status  resolved = vfs_resolve(path, &drive, canonical, sizeof(canonical));
+    fs_volume *volume;
+    fs_entry   found;
+    char       appended[PATH_MAX_BYTES];
+
+    // With APPEND /X, a program that is not there is looked for in its directories (D179).
+    if(resolved == FS_OK && vfs_lookup(canonical, &volume, &found) == FS_NOT_FOUND && parent &&
+       append_find(path, true, appended, sizeof(appended)))
+        resolved = vfs_resolve(appended, &drive, canonical, sizeof(canonical));
 
     if(resolved != FS_OK) return syscall_fs_error(resolved);
 
