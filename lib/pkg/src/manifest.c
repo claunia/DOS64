@@ -516,6 +516,9 @@ bool pkg_manifest_parse(const char *text, pkg_manifest *manifest, char *error, s
             continue;
         }
 
+        // A section a later version adds, or that the installed packages' records have, is passed over whole.
+        if(in == SECTION_OTHER) continue;
+
         const char *equals = memchr(p, '=', length);
 
         if(in == SECTION_NONE || !equals) return fail(error, error_size, line, "a line is not a key and its value");

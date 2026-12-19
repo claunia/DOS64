@@ -138,6 +138,11 @@ TEST(PkgManifest, Errors)
 
     EXPECT_FALSE(pkg_manifest_parse("Name=A\n", &m, error, sizeof(error)));
     pkg_manifest_free(&m);
+
+    // Sections it does not know are passed over, whatever their lines are.
+    EXPECT_TRUE(pkg_manifest_parse("[Package]\nName=A\nVersion=1\n[Later]\nnot a key\n", &m, error, sizeof(error)))
+        << error;
+    pkg_manifest_free(&m);
 }
 
 TEST(PkgManifest, Names)
