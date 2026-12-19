@@ -33,6 +33,7 @@
 
 #include "console/graphics.h"
 #include "console/screen.h"
+#include "core/kernel.h"
 #include "core/syscall.h"
 #include "dev/framebuffer.h"
 #include "dev/timer.h"
@@ -592,6 +593,19 @@ static int64_t sys_get_palette(syscall_frame *frame)
     return user_write((void *)SYSCALL_ARG0(frame), registers, sizeof(registers));
 }
 
+static int64_t sys_edid(syscall_frame *frame)
+{
+    uint64_t size = SYSCALL_ARG1(frame), have = boot_info->edid_size;
+
+    if(size > have) size = have;
+
+    int64_t written = size ? user_write((void *)SYSCALL_ARG0(frame), boot_info->edid, size) : 0;
+
+    if(written < 0) return written;
+
+    return (int64_t)have;
+}
+
 static int64_t sys_blink(syscall_frame *frame)
 {
     screen_set_blink(SYSCALL_ARG0(frame) != 0);
@@ -692,6 +706,7 @@ void video_syscalls_init(void)
     syscall_register(DOS64_SYS_VIDEO_GET_DAC, sys_get_dac);
     syscall_register(DOS64_SYS_VIDEO_SET_PALETTE, sys_set_palette);
     syscall_register(DOS64_SYS_VIDEO_GET_PALETTE, sys_get_palette);
+    syscall_register(DOS64_SYS_VIDEO_EDID, sys_edid);
     syscall_register(DOS64_SYS_VIDEO_BLINK, sys_blink);
     syscall_register(DOS64_SYS_VIDEO_LOAD_FONT, sys_load_font);
     syscall_register(DOS64_SYS_VIDEO_GET_FONT, sys_get_font);

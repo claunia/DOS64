@@ -471,6 +471,9 @@ int64_t dos64_video_set_palette(const uint8_t registers[17])
 int64_t dos64_video_get_palette(uint8_t registers[17])
 { return dos64_syscall(DOS64_SYS_VIDEO_GET_PALETTE, (uint64_t)(registers), 0, 0, 0, 0, 0); }
 
+int64_t dos64_video_edid(uint8_t *buffer, size_t size)
+{ return dos64_syscall(DOS64_SYS_VIDEO_EDID, (uint64_t)(buffer), (uint64_t)(size), 0, 0, 0, 0); }
+
 int64_t dos64_video_blink(int blink) { return dos64_syscall(DOS64_SYS_VIDEO_BLINK, (uint64_t)(blink), 0, 0, 0, 0, 0); }
 
 int64_t dos64_video_load_font(unsigned height, unsigned first, unsigned count, const uint8_t *bitmaps)

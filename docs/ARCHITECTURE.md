@@ -3860,3 +3860,13 @@ screen's height takes, and the dots as much across; a screen too narrow for that
 twice their size, gives each cell what it has, 16 pixels there, as a monitor squeezed VGA's 720 dots into its width: the
 dots that get a pixel less are the last two, the glyph's eighth column, which VGA's font leaves blank but in the
 line-drawing characters, and the ninth. Graphics modes are unchanged.
+
+### D219: The display's EDID comes from the firmware's GOP, through BootInfo
+
+2026-12-19. Without a video driver of its own DOS64 cannot read the monitor's EDID over DDC, which VBE's INT 10h
+AX=4F15h did on BIOS machines. UEFI's GOP drivers read it themselves, and may install it on their handle as
+`EFI_EDID_ACTIVE_PROTOCOL`, the EDID in use, and `EFI_EDID_DISCOVERED_PROTOCOL`, the one the monitor gave. The loader
+looks for them on the handle of the GOP it chose, the active one first, and copies up to 1 KiB, the base block and seven
+extensions, into BootInfo, whose version becomes 2; `DOS64_SYS_VIDEO_EDID` gives it to programs, which read it as they
+please: SYSINFO decodes the base block. Firmware that installs neither, as OVMF's video drivers do not, gives none, and
+the system call says so. The native drivers of M20 will read the EDID themselves.

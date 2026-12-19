@@ -770,6 +770,12 @@ extern "C"
 /** (uint8_t registers[17]): the 16 attribute palette registers, then the border. INT 10h AX=1009h. */
 #define DOS64_SYS_VIDEO_GET_PALETTE 0x0A1B
 
+/**
+ * (uint8_t *buffer, size): the EDID of the display, as the firmware's GOP gave it, up to @p size bytes of it; returns
+ * its whole size, 0 when the firmware gave none. As VBE's DDC, INT 10h AX=4F15h.
+ */
+#define DOS64_SYS_VIDEO_EDID 0x0A1C
+
     // Group 0x0D from 0x40: audio (D163). A device is a sound card's output, and its input when it has one; a stream is
     // a program's, at any rate from 4000 to 192000 Hz, mono or stereo, 8-bit unsigned or 16-bit signed samples, which
     // the kernel converts and mixes with the other streams into the device's format. A program's streams close when

@@ -372,6 +372,8 @@ extern "C"
     int64_t dos64_video_set_palette(const uint8_t registers[17]);
     /** Reads the 16 palette registers and the border. */
     int64_t dos64_video_get_palette(uint8_t registers[17]);
+    /** The display's EDID, up to @p size bytes of it, as the firmware gave it; its whole size, 0 when there is none. */
+    int64_t dos64_video_edid(uint8_t *buffer, size_t size);
     /** 1 for blinking text, 0 for bright backgrounds. */
     int64_t dos64_video_blink(int blink);
     /** Replaces characters of the text mode's font. */

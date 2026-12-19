@@ -1078,6 +1078,9 @@ drivers of real hardware start from Haiku's, which are MIT-licensed and do only 
 than from Linux's, whose display code is several times larger and needs Linux's DRM, memory managers and firmware
 loading around it.
 
+- [x] The display's EDID from the firmware's GOP, as VBE's DDC gave it: the loader copies the active one, else the
+      one the monitor gave, into BootInfo; `DOS64_SYS_VIDEO_EDID` gives it to programs, and SYSINFO's Video page
+      shows the display's name, maker, serial, size, preferred mode and EDID version (D219)
 - [ ] The video driver interface: a driver lists its modes and the connected displays' preferred ones, sets a mode,
       gives the framebuffer, its stride and its pixel format, and waits for the vertical blank; GOP's framebuffer is
       the built-in driver, with the loader's mode as its only one; the console and the graphics modes lay themselves
