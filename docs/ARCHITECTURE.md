@@ -3759,10 +3759,12 @@ version beside it as `.NEW`.
 PKG works from the command line, with commands for scripts and batch files, and without parameters opens a TUI that does
 the same: the packages by group with their descriptions, search as you type in names and descriptions, and packages
 checked to install, upgrade or remove together. A repository is a directory, on the CD or any drive, or a URL, reached
-over HTTPS with mbedTLS, holding the packages and `INDEX.INI`, which lists each one's version, file, size, SHA-256 and
-dependencies and is signed with ECDSA P-256 by the key the build is given; PKG trusts the public keys in
-`\DOS64\PKGKEYS`, and an unsigned repository only when told. PKG also installs FreeDOS's packages, ZIPs with deflate and
-an `APPINFO\*.LSM`, from a file or a FreeDOS repository: they go to `C:\FREEDOS` as FreeDOS lays them out under its
+over HTTPS with mbedTLS, holding the packages and `INDEX.INI`, which lists each one's kind, version, file, size, SHA-256
+and dependencies and is signed with ECDSA P-256 by the key the build is given; PKG trusts the public keys in
+`\DOS64\PKGKEYS`, and an unsigned repository only when told. One repository may hold DOS64's `.PKG` files and FreeDOS's
+`.ZIP` packages side by side: `mkpkg`, which makes the packages, also makes the index of such a directory, taking a
+FreeDOS package's entry from its `APPINFO\*.LSM`. PKG also installs FreeDOS's packages, ZIPs with deflate and an
+`APPINFO\*.LSM`, from a file or a FreeDOS repository: they go to `C:\FREEDOS` as FreeDOS lays them out under its
 `%DOSDIR%`, and are recorded with their files, so that they are removed whole; their programs, 16-bit, run in the VDM.
 The format's code is `lib/pkg`, as PKG, SETUP and the host tools that make the packages and the images use it; Zstandard
 and zlib (for FreeDOS's deflate) are submodules built into the SDK's sysroot, under their BSD and zlib licenses. The
