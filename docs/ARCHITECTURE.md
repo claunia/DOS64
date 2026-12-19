@@ -3870,3 +3870,12 @@ looks for them on the handle of the GOP it chose, the active one first, and copi
 extensions, into BootInfo, whose version becomes 2; `DOS64_SYS_VIDEO_EDID` gives it to programs, which read it as they
 please: SYSINFO decodes the base block. Firmware that installs neither, as OVMF's video drivers do not, gives none, and
 the system call says so. The native drivers of M20 will read the EDID themselves.
+
+### D221: The SDK has the DOS C libraries' `<dos.h>`
+
+2026-12-19. Programs written for DOS's C compilers, and the ports that have a DOS build, as Regina's, use `<dos.h>`:
+`_dos_getdrive()`, `_dos_setdrive()`, `_osmajor` and `_osminor`, the date and time, `_dos_getdiskfree()`, files'
+attributes and times, and `_dos_findfirst()`, as Microsoft C, Watcom C and DJGPP have them. They are DOS's API, which
+DOS64 reimplements, so libdos64 gives them, on DOS64's calls, not each port: drives are 1 for A:, attributes and times
+are DOS's, errors are DOS's codes, and a search gives 8.3 names, as on DOS, `_dos_findclose()` ending it. The
+interrupts, `int86()` and the far pointers of 16-bit DOS have no meaning in 64 bits, and are not there.
