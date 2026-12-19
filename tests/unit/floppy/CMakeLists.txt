@@ -19,4 +19,4 @@
 #
 # Unit tests for lib/floppy.
 
-dos64_add_unit_test(floppy_tests SOURCES floppy_tests.cpp LIBRARIES dos64_floppy)
+dos64_add_unit_test(floppy_tests SOURCES floppy_tests.cpp xdf_tests.cpp LIBRARIES dos64_floppy)

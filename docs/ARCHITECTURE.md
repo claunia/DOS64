@@ -3940,3 +3940,19 @@ when a program gives COMMAND.COM, or any environment of the shell's, the command
 nothing after it, REXX runs it itself, as the reference's example shows it: `Source info:` and PARSE SOURCE's string,
 then each variable of the current procedure as `NAME="value"`, compound ones as `STEM.TAIL`, on standard output, RC 0.
 PC-DOS listed them newest first; Regina keeps them hashed, with no order, so DOS64 lists them in alphabetical order.
+
+### D226: XDF's layouts are XDF.COM's and XDFCOPY's, in lib/floppy
+
+2026-12-19. IBM's eXtended Density Format puts 1.52 MB on a 5.25" high density disk and 1.86 MB on a 3.5" one: 19 and 23
+logical sectors a track, recorded past cylinder 0 as a few sectors of 1 to 8 KB numbered 80h plus their size code, some
+of a logical track on the other head, and on cylinder 0 as 512-byte sectors from 81h on beside eight standard ones, 1 to
+8, a little FAT volume that tells other systems what the disk is. Nothing describes it but its programs, so
+`lib/floppy/src/xdf.c` holds the tables PC-DOS 7's XDF.COM and XDFCOPY 1.7d hold, read from them: each logical sector's
+sector, cylinder 0's with the second FAT read from the first and clusters 2 to 6 without any; and each track's format,
+cylinder 0's IDs in XDFCOPY's order and gap 3Ch, the other tracks as 128-byte sectors with gap 29h (5.25") or 7Ah
+(3.5"), of which those where the big sectors start bear their IDs, laid in turn by cylinder and head as XDFCOPY lays
+them; FORMAT TRACK fills them with 69h. They agree with fdutils' xdfcopy, found apart, and with an ImageDisk image of an
+XDF disk. The floppy controller driver and XDFCOPY both use them. An image file holds the logical sectors, but the
+standard sectors in the place of the second FAT's first eight and again from 4 on in that of clusters 2 to 6, as the XDF
+images there are have them, so that an image keeps the whole disk. 3.5" ED XDF, 3.68 MB, is left out: XDF.COM and
+XDFCOPY map its cylinder 0 differently.

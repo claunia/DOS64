@@ -19,7 +19,7 @@
 #
 # lib/floppy: floppy disk formats, the drives that take them, and FORMAT's choice of one.
 
-add_library(dos64_floppy STATIC src/floppy.c)
+add_library(dos64_floppy STATIC src/floppy.c src/xdf.c)
 target_include_directories(dos64_floppy PUBLIC include)
 target_link_libraries(dos64_floppy PUBLIC dos64_base)
 

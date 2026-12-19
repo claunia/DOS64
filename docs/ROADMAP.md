@@ -843,7 +843,7 @@ hardware or feature does not apply).
 - [x] `REXX`: `VALUE(name, value, 'DOSENVIRONMENT')`, whose changes stay in the shell's environment when the program
       ends, through a kernel call that hands a program's environment back to its parent
 - [x] `REXX`: `REXXDUMP`, which lists the variables of the program that runs it
-- [ ] `XDF`: lib/floppy's XDF layouts, 5.25" (1.52M) and 3.5" HD (1.86M), as XDF.COM and XDFCOPY have them: each
+- [x] `XDF`: lib/floppy's XDF layouts, 5.25" (1.52M) and 3.5" HD (1.86M), as XDF.COM and XDFCOPY have them: each
       logical sector's physical sector (cylinder 0's IDs 81h on, the second FAT read from the first, the big sectors of
       1 to 8 KB past it), the 8 standard sectors of the little volume for other systems, each track's format (dummy
       128-byte slots, the big sectors' places, gaps) and the image files' layout; unit tested
