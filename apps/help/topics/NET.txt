@@ -26,7 +26,7 @@ Client commands, which need the network client, SMB.SYS:
   NET TIME [\\computer] [/SET [/YES]]
       Shows a computer's clock, and with /SET sets this one's.
   NET CONFIG
-      Shows the workstation's settings.
+      Shows the workstation's settings and its redirector, SMB.SYS.
   NET START [WORKSTATION]
   NET STOP [WORKSTATION] [/YES]
       The workstation is part of DOS64; NET STOP disconnects every

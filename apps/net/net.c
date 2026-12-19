@@ -548,7 +548,8 @@ static int config(void)
     dos64_net_use       who  = {.size = sizeof(who)};
     dos64_net_interface card = {.size = sizeof(card)};
 
-    dos64_net_who(&who);
+    // Without a redirector, NET's system calls fail with DOS64_E_NO_REDIRECTOR.
+    bool has_redirector = dos64_net_who(&who) != -DOS64_E_NO_REDIRECTOR;
 
     // The computer's name is NET.CFG's HOST_NAME, which IPCONFIG /ALL shows.
     bool has_card = dos64_net_interface_info(0, &card) == 0;
@@ -556,9 +557,10 @@ static int config(void)
     printf("Computer name               \\\\%s\n", has_card && card.host_name[0] ? card.host_name : "DOS64");
     printf("User name                   %s\n", who.user[0] ? who.user : "(none)");
     printf("Workgroup                   %s\n", who.domain[0] ? who.domain : "WORKGROUP");
-    puts("Workstation root directory  C:\\DOS64\n"
-         "Redirector                  SMB2 and SMB3 (2.0.2 to 3.0.2), in the kernel\n"
-         "The command completed successfully.");
+    puts("Workstation root directory  C:\\DOS64");
+    puts(has_redirector ? "Redirector                  SMB.SYS: SMB1, SMB2 and SMB3 (to 3.1.1)"
+                        : "Redirector                  None: SMB.SYS is not loaded");
+    puts("The command completed successfully.");
     return 0;
 }
 
