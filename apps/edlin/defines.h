@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
 /* defines.h -- standard defines
 
   COPYRIGHT NOTICE AND DISCLAIMER:
@@ -24,19 +25,19 @@
 
 #include <stddef.h>
 
-typedef void fvoid_t ();
+typedef void fvoid_t();
 
 typedef enum capacity
 {
-  default_size,
-  reserve
+    default_size,
+    reserve
 } capacity;
 
 #ifndef NPOS
 #define NPOS ((size_t)(-1))
 #endif
 
-void Nomemory ();
+void Nomemory();
 
 #endif
 

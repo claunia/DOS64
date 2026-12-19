@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
 /* defines.c -- implementation of functions from defines.h
 
   AUTHOR: Gregory Pietsch
@@ -22,17 +23,16 @@
 
 */
 
-#include "config.h"
+#include "defines.h"
 #include <stdio.h>
 #include <stdlib.h>
+#include "config.h"
 #include "msgs.h"
-#include "defines.h"
 
-void
-Nomemory (void)
+void Nomemory(void)
 {
-  fprintf (stderr, G00037, G00030);
-  abort ();
+    fprintf(stderr, G00037, G00030);
+    abort();
 }
 
 /* END OF FILE */
