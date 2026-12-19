@@ -34,7 +34,7 @@ static shell_status file_name(const char *text, size_t length, size_t *at, const
 
     while(*at < length && is_blank(text[*at])) (*at)++;
 
-    if(*at < length && text[*at] == '"')
+    if(*at < length && text[*at] == '"' && !syntax->no_quotes)
     {
         (*at)++;
 
@@ -91,7 +91,7 @@ shell_status shell_redirections(const char *text, size_t length, const shell_syn
         {
             if(c == quote) quote = 0;
         }
-        else if(c == '"' || c == '`')
+        else if((c == '"' || c == '`') && !syntax->no_quotes)
             quote = c;
         else if(c == '<')
         {

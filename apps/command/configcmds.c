@@ -252,6 +252,9 @@ static int cmd_setdos(const char *arguments)
                     }
                 else
                     ok = false;
+
+                // Quoting is the parser's: it reads the line's syntax.
+                shell.syntax.no_quotes = !expansion_enabled(7);
                 break;
             case 'Y':
                 shell.single_step = n != 0;

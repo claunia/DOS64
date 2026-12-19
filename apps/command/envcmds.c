@@ -227,7 +227,11 @@ static void restore(local_frame *frame)
     aliases_restore(frame->aliases);
     dos64_set_drive(frame->drive);
     dos64_chdir(frame->directory);
-    shell.syntax = frame->syntax;
+
+    // The special characters come back; quoting is SETDOS /X's, which ENDLOCAL leaves as it is.
+    bool no_quotes         = shell.syntax.no_quotes;
+    shell.syntax           = frame->syntax;
+    shell.syntax.no_quotes = no_quotes;
 }
 
 void locals_end(int level)

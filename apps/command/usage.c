@@ -1109,7 +1109,7 @@ static const usage_entry entries[] = {
                     "  /X      -n turns expansion feature n off, +n on again, 0 all on.\n"
                     "          Features: 1 aliases, 2 aliases within aliases, 3 variables,\n"
                     "          4 nested variables, 5 command separators, 6 redirection,\n"
-                    "          8 the escape character.\n"
+                    "          7 double and back quotes, 8 the escape character.\n"
                     "  /Y      1 runs batch files one line at a time, asking for each.\n"
                     "\n"
                     "/C, /E, /P and /W with no character restore the default one. With no\n"

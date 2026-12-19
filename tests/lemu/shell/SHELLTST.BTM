@@ -290,6 +290,10 @@ setdos /c
 echo three^echo four
 setdos /e /p /w
 echo SETDOS defaults %_?
+setdos /x-7
+echo "quotes^echo off"
+setdos /x0
+echo "quotes^echo on"
 option > nul
 echo OPTION %_?
 log /w %T\log.txt

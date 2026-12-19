@@ -297,7 +297,7 @@ static shell_status expand(const char *text, size_t length, const shell_syntax *
         }
 
         // Back quotes keep what they hold from expansion.
-        if(c == '`')
+        if(c == '`' && !syntax->no_quotes)
         {
             size_t close = at + 1;
 

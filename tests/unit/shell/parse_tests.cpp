@@ -57,7 +57,7 @@ std::string show(const shell_node *n)
 }
 
 /** The tree of a line as text, or the status's name when it fails. */
-std::string parse(const std::string &line, char separator = '^')
+std::string parse(const std::string &line, char separator = '^', bool no_quotes = false)
 {
     shell_syntax syntax;
     shell_node   nodes[64];
@@ -65,6 +65,7 @@ std::string parse(const std::string &line, char separator = '^')
 
     shell_syntax_default(&syntax);
     syntax.separator = separator;
+    syntax.no_quotes = no_quotes;
 
     switch(shell_parse(line.data(), line.size(), &syntax, nodes, 64, &root))
     {
@@ -113,6 +114,12 @@ TEST(ShellParse, QuotesEscapesAndParenthesesProtect)
     EXPECT_EQ(parse("echo `a ^ b` ^ x"), "([echo `a ^ b`] ; [x])");
     EXPECT_EQ(parse("echo a\x18^b"), "[echo a\x18^b]");
     EXPECT_EQ(parse("if exist x (echo a ^ echo b) ^ dir"), "([if exist x (echo a ^ echo b)] ; [dir])");
+}
+
+TEST(ShellParse, QuotesProtectNothingWhenTurnedOff)
+{
+    EXPECT_EQ(parse("echo \"a ^ b\"", '^', true), "([echo \"a] ; [b\"])");
+    EXPECT_EQ(parse("echo `a | b`", '^', true), "([echo `a] | [b`])");
 }
 
 TEST(ShellParse, RedirectionIsCommandText)

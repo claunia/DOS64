@@ -50,11 +50,13 @@ struct Redirected
     shell_redirection r;
 };
 
-Redirected redirect(const std::string &text)
+Redirected redirect(const std::string &text, bool no_quotes = false)
 {
     Redirected   out;
     char         rest[256];
     shell_syntax s = syntax();
+
+    s.no_quotes = no_quotes;
 
     out.status = shell_redirections(text.data(), text.size(), &s, rest, sizeof(rest), &out.r);
     out.rest   = out.status == SHELL_OK ? rest : "";
@@ -72,7 +74,8 @@ struct World
     };
     std::vector<std::string>    parameters{"TEST.BAT", "one", "two", "three"};
     std::map<char, std::string> singles;
-    bool                        flat = false;
+    bool                        flat      = false;
+    bool                        no_quotes = false;
 };
 
 bool copy(const std::string &value, char *out, size_t size)
@@ -139,6 +142,8 @@ std::string expand(const std::string &text, World *world = nullptr)
     char         out[512];
     shell_syntax s = syntax();
 
+    s.no_quotes = w->no_quotes;
+
     if(shell_expand(text.data(), text.size(), &s, &values, out, sizeof(out)) != SHELL_OK) return "error";
 
     return out;
@@ -193,6 +198,11 @@ TEST(ShellRedirect, QuotesAndEscapesProtect)
     EXPECT_EQ(r.rest, "echo a\x18>b");
 
     EXPECT_EQ(redirect("dir >").status, SHELL_EMPTY);
+
+    // SETDOS /X-7: quotes protect nothing, and a quoted file name keeps its quotes.
+    r = redirect("echo \"a > b\"", true);
+    EXPECT_EQ(r.rest, "echo \"a");
+    EXPECT_STREQ(r.r.output, "b\"");
     EXPECT_EQ(redirect("echo \"open").status, SHELL_UNBALANCED);
 }
 
@@ -228,6 +238,11 @@ TEST(ShellExpand, BackQuotesAndEscapesProtect)
 {
     EXPECT_EQ(expand("`%NAME%` %NAME%"), "`%NAME%` World");
     EXPECT_EQ(expand("\x18%NAME%"), "\x18%NAME%");
+
+    World w;
+
+    w.no_quotes = true;
+    EXPECT_EQ(expand("`%NAME%` %NAME%", &w), "`World` World");
 }
 
 TEST(ShellExpand, NestedVariables)

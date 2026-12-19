@@ -37,6 +37,7 @@ void shell_syntax_default(shell_syntax *syntax)
     syntax->separator = '^';
     syntax->escape    = CTRL_X;
     syntax->parameter = '&';
+    syntax->no_quotes = false;
 }
 
 typedef struct
@@ -112,7 +113,7 @@ static void command_text(parser *p, const char **text, size_t *length)
         {
             if(c == quote) quote = 0;
         }
-        else if(c == '"' || c == '`')
+        else if((c == '"' || c == '`') && !p->syntax->no_quotes)
             quote = c;
         else if(c == '(' && counting)
             parentheses++;

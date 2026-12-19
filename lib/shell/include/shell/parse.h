@@ -42,6 +42,7 @@ extern "C"
         char separator;  ///< CommandSep: ^ in 4DOS.
         char escape;     ///< EscapeChar: Ctrl-X in 4DOS.
         char parameter;  ///< ParameterChar: & in 4DOS, as in %&.
+        bool no_quotes;  ///< SETDOS /X-7: double and back quotes are plain characters that protect nothing.
     } shell_syntax;
 
     /** 4DOS's defaults. */
