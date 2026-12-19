@@ -774,7 +774,20 @@ hardware or feature does not apply).
 - [x] `SETVER`: the DOS version the VDM tells particular programs, MS-DOS's table looked up as each program loads
       (D194)
 - `LOADFIX` is left out, as it has nothing to do on DOS64
-- [ ] `MIRROR`, `UNDELETE`, `UNFORMAT`, `RECOVER`
+- [ ] A file's extents: an IOCTL that gives where a file's sectors are on its volume, on FAT and exFAT
+- [ ] The unformat image: `MIRROR.FIL`, the old contents of the sectors a format writes, and `MIRORSAV.FIL`, which
+      finds it after a format; in a library MIRROR, FORMAT and UNFORMAT share, unit tested
+- [ ] `MIRROR`: saves the image of FAT and exFAT drives (`/1`), and the partition tables (`/PARTN`)
+- [ ] `FORMAT`: a safe format by default on a formatted volume, as MS-DOS 5 and 6's: the image saved and the data
+      area kept, so that UNFORMAT can undo it; `/U` formats unconditionally
+- [ ] `UNFORMAT`: puts a drive back from its image (`/J`, `/L`, `/TEST`, `/P`), and the partition tables (`/PARTN`)
+- [ ] `UNFORMAT` without an image: finds the directories left in the data area and rebuilds the drive from them
+- [ ] Delete protection in the kernel, set for each drive: the Delete Tracker (`PCTRACKR.DEL`, each deleted file's
+      clusters) and the Delete Sentry (deleted files kept in a hidden `\SENTRY`, purged by age and space)
+- [ ] `UNDELETE`: from the Sentry, the Tracker or the directory entries alone, on FAT and exFAT (`/LIST`, `/ALL`,
+      `/DOS`, `/DT`, `/DS`), and the protection's settings (`/LOAD`, `/UNLOAD`, `/S`, `/T`, `/STATUS`, `/PURGE`);
+      `MIRROR /T` starts the Tracker
+- `RECOVER` is left out
 - [ ] `MSD`
 - [ ] `POWER`
 - [ ] `PRINT`
