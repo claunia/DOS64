@@ -34,6 +34,8 @@
 
 #include <fs/names.h>
 
+#define FILL_LOOKAHEAD 4096  ///< Objects of the order looked at to fill a gap before one that does not fit.
+
 /** Files that never move: MIRORSAV.FIL names where MIRROR.FIL's clusters are, for UNFORMAT (D196). */
 static const char *const always_unmovable[] = {"MIRROR.FIL", "MIRORSAV.FIL"};
 
@@ -71,7 +73,10 @@ bool optimize_movable(const volume *v, const optimize_options *options, uint32_t
 
     if(o->kind != OBJECT_FILE) return true;
 
-    if(!options->move_hidden && (o->attributes & (FS_ATTR_HIDDEN | FS_ATTR_SYSTEM))) return false;
+    // DOS64's short names on exFAT (D016) are hidden and system, but found by name: they move.
+    bool names = v->type == VOLUME_EXFAT && fs_wildcard_match(".dos64-shortnames", name);
+
+    if(!options->move_hidden && !names && (o->attributes & (FS_ATTR_HIDDEN | FS_ATTR_SYSTEM))) return false;
 
     if(o->parent == 0 && matches(always_unmovable, sizeof(always_unmovable) / sizeof(*always_unmovable), name))
         return false;
@@ -190,6 +195,7 @@ static bool place(context *c, uint32_t index, const uint32_t *targets)
         if(o->clusters[k] == targets[k])
         {
             k++;
+            c->done++;
             continue;
         }
 
@@ -235,6 +241,10 @@ static bool place(context *c, uint32_t index, const uint32_t *targets)
         if(!do_move(c, index, k, m, first)) return false;
 
         k += m;
+        c->done += m;
+
+        // Between runs, as between objects, the volume is whole: a stop asked for now is safe.
+        if(!report(c, index)) return false;
     }
 
     return true;
@@ -258,16 +268,21 @@ static int by_rank(const void *a, const void *b)
     return x->index < y->index ? -1 : x->index > y->index;
 }
 
-/** The objects the method places, in order; how many in @p count. */
-static uint32_t *order_of(context *c, uint32_t *count)
+/** The objects the method places, in order, with their groups; how many in @p count. */
+static rank *order_of(context *c, uint32_t *count)
 {
     volume                 *v       = c->v;
     const optimize_options *options = c->options;
     rank                   *ranks   = malloc(v->object_count * sizeof(rank));
     uint32_t               *parents = calloc(v->object_count, sizeof(uint32_t));
-    uint32_t               *out = NULL, n = 0, directories = 0;
+    uint32_t                n = 0, directories = 0;
 
-    if(!ranks || !parents) goto done;
+    if(!ranks || !parents)
+    {
+        free(ranks);
+        free(parents);
+        return NULL;
+    }
 
     // A directory's rank among the directories, in the order the tree was walked.
     for(uint32_t i = 0; i < v->object_count; i++)
@@ -311,61 +326,168 @@ static uint32_t *order_of(context *c, uint32_t *count)
     }
 
     qsort(ranks, n, sizeof(rank), by_rank);
-
-    if((out = malloc((n ? n : 1) * sizeof(uint32_t))))
-    {
-        for(uint32_t i = 0; i < n; i++) out[i] = ranks[i].index;
-
-        *count = n;
-    }
-
-done:
-    free(ranks);
     free(parents);
-    return out;
+    *count = n;
+    return ranks;
 }
 
-/** The full methods and directories only: each object in order, at the next clusters that move. */
+/** Whether a later object may fill a gap before an earlier one: of the same group, with file reorder the same
+ * directory's. */
+static bool kin(const context *c, const rank *a, const rank *b)
+{ return a->group == b->group && (c->options->method != METHOD_FULL_FILE_REORDER || a->key >> 32 == b->key >> 32); }
+
+/** The clusters that move from @p cursor on, before the next one that stays; where they start in @p start. */
+static uint32_t gap_at(const context *c, uint32_t cursor, uint32_t *start)
+{
+    uint32_t end = c->v->clusters + 2, n = 0;
+
+    while(cursor < end && c->fixed[cursor]) cursor++;
+
+    while(cursor + n < end && !c->fixed[cursor + n]) n++;
+
+    *start = cursor;
+    return n;
+}
+
+/** Places an object at the next clusters that move from @p cursor, which it moves past them. */
+static bool place_next(context *c, uint32_t index, uint32_t *cursor, uint32_t *targets)
+{
+    volume *v = c->v;
+    object *o = &v->objects[index];
+
+    if(!report(c, index)) return false;
+
+    for(uint32_t k = 0; k < o->count; k++)
+    {
+        while(*cursor < v->clusters + 2 && c->fixed[*cursor]) (*cursor)++;
+
+        targets[k] = (*cursor)++;
+    }
+
+    if(*cursor > v->clusters + 2)
+    {
+        c->result->full = true;
+        return false;
+    }
+
+    bool ok = place(c, index, targets);
+
+    c->result->objects_placed++;
+    return ok;
+}
+
+/** The clusters that move from @p from to the end of the volume. */
+static uint64_t room_after(const context *c, uint32_t from)
+{
+    uint64_t n = 0;
+
+    for(uint32_t k = from; k < c->v->clusters + 2; k++) n += !c->fixed[k];
+
+    return n;
+}
+
+typedef struct
+{
+    uint32_t start, length;
+} hole;
+
+/**
+ * The full methods and directories only: each object in order, at the next clusters that move. Files are kept whole
+ * before the free space is kept in one piece, and that before the order: when an object would be cut by a cluster that
+ * stays, the gap before it is filled first with later objects of its kind that fit whole, then with any that does;
+ * when none fits, the object goes to the first gap that holds it whole, if what remains still fits after it, and the
+ * gaps it passes are holes that later objects fill when they fit. Only an object no gap holds is cut.
+ */
 static bool lay_out(context *c)
 {
     volume   *v = c->v;
-    uint32_t  count, cursor = 2;
-    uint32_t *order   = order_of(c, &count);
+    uint32_t  count, cursor = 2, hole_count = 0;
+    rank     *order   = order_of(c, &count);
     uint32_t *targets = malloc((v->clusters ? v->clusters : 1) * sizeof(uint32_t));
-    bool      ok      = order && targets;
+    bool     *placed  = calloc(count ? count : 1, sizeof(bool));
+    hole     *holes   = malloc((count ? count : 1) * sizeof(hole));
+    uint64_t  need    = 0;
+    bool      ok      = order && targets && placed && holes;
 
-    for(uint32_t i = 0; ok && i < count; i++) c->total += v->objects[order[i]].count;
+    for(uint32_t i = 0; ok && i < count; i++) need += v->objects[order[i].index].count;
+
+    c->total = need;
 
     for(uint32_t i = 0; ok && i < count; i++)
     {
-        object *o = &v->objects[order[i]];
+        if(placed[i]) continue;
 
-        if(!(ok = report(c, order[i]))) break;
+        uint32_t size = v->objects[order[i].index].count;
+        bool     done = false;
 
-        for(uint32_t k = 0; k < o->count; k++)
+        // A hole left behind that holds it whole.
+        for(uint32_t h = 0; h < hole_count && !done; h++)
+            if(holes[h].length >= size)
+            {
+                uint32_t at = holes[h].start;
+
+                ok   = place_next(c, order[i].index, &at, targets);
+                done = true;
+                holes[h].start += size;
+                holes[h].length -= size;
+            }
+
+        uint32_t start, gap;
+
+        while(ok && !done && (gap = gap_at(c, cursor, &start)) && size > gap)
         {
-            while(cursor < v->clusters + 2 && c->fixed[cursor]) cursor++;
+            uint32_t j = count;
 
-            targets[k] = cursor++;
-        }
+            // A later object to fill the gap: of its kind first, then any.
+            for(int pass = 0; pass < 2 && j == count; pass++)
+                for(uint32_t k = i + 1, n = 0; k < count && n < FILL_LOOKAHEAD && j == count; k++, n++)
+                    if(!placed[k] && v->objects[order[k].index].count <= gap && (pass || kin(c, &order[i], &order[k])))
+                        j = k;
 
-        if(cursor > v->clusters + 2)
-        {
-            c->result->full = true;
-            ok              = false;
+            if(j < count)
+            {
+                cursor = start;
+                ok     = place_next(c, order[j].index, &cursor, targets);
+                need -= v->objects[order[j].index].count;
+                placed[j] = true;
+                continue;
+            }
+
+            // Nothing fills it: the object goes whole to the first gap that holds it, when what is left fits after.
+            uint32_t next = 0, length = 0;
+
+            for(uint32_t at = start + gap; (length = gap_at(c, at, &next)) && length < size;) at = next + length;
+
+            if(length && room_after(c, next) >= need)
+            {
+                for(uint32_t at = start; at < next && hole_count < count;)
+                {
+                    uint32_t from, n = gap_at(c, at, &from);
+
+                    if(!n || from >= next) break;
+
+                    holes[hole_count++] = (hole){from, n};
+                    at                  = from + n;
+                }
+
+                cursor = next;
+            }
+
             break;
         }
 
-        ok = place(c, order[i], targets);
+        if(ok && !done) ok = place_next(c, order[i].index, &cursor, targets);
 
-        c->done += o->count;
-        c->result->objects_placed++;
+        need -= size;
+        placed[i] = true;
     }
 
     if(ok) report(c, UINT32_MAX);
 
     free(order);
     free(targets);
+    free(placed);
+    free(holes);
     return ok && !c->result->stopped;
 }
 
@@ -407,12 +529,14 @@ static bool unfragment_free(context *c)
     volume  *v  = c->v;
     uint32_t lo = 2, hi = v->clusters + 1;
 
-    // What is to move: the data beyond where the data packed from the start would end.
-    uint32_t used = 0;
+    // What is to move: the data beyond where the data packed from the start, past what stays, ends.
+    uint32_t data = 0, end = 2;
 
-    for(uint32_t k = 2; k < v->clusters + 2; k++) used += v->owner[k] != CLUSTER_FREE;
+    for(uint32_t k = 2; k < v->clusters + 2; k++) data += v->owner[k] != CLUSTER_FREE && !c->fixed[k];
 
-    for(uint32_t k = 2 + used; k < v->clusters + 2; k++) c->total += v->owner[k] != CLUSTER_FREE && !c->fixed[k];
+    for(uint32_t slots = 0; end < v->clusters + 2 && slots < data; end++) slots += !c->fixed[end];
+
+    for(uint32_t k = end; k < v->clusters + 2; k++) c->total += v->owner[k] != CLUSTER_FREE && !c->fixed[k];
 
     for(;;)
     {
@@ -428,7 +552,8 @@ static bool unfragment_free(context *c)
 
         if(p == other->count) return false;
 
-        while(p > 0 && n < gap && other->clusters[p - 1] == other->clusters[p] - 1)
+        // The run that ends there, as far back as it lies beyond the end of the packed data.
+        while(p > 0 && n < gap && other->clusters[p - 1] == other->clusters[p] - 1 && other->clusters[p - 1] >= end)
         {
             p--;
             n++;

@@ -3666,11 +3666,15 @@ Disk's full optimization with the directories first (/FD) and with the files reo
 files whose names match the patterns to place first before the other files, and give each object the next clusters from
 the start of the volume, past those that never move: the bitmap and up-case table of exFAT, bad clusters, hidden and
 system files unless /H, files an unmovable pattern names, and MIRROR.FIL and MIRORSAV.FIL, whose clusters MIRORSAV.FIL
-records for UNFORMAT. An object is put in place a run at a time: whatever is in the run's way moves to free space,
-beyond the object's place if there is room there, then the run moves in. A run is never longer than the free clusters,
-which moves do not change, so the volume needs one free cluster to be optimized at all. /U moves each file in pieces
-whole to the first free run that holds it and leaves the others; /Q moves the last run of data into the first gap until
-the data is packed, leaving the files in the pieces they had. Stopping between moves leaves the volume whole.
+records for UNFORMAT. exFAT's short name files (D016) are hidden and system but found by name, so they move. Around
+clusters that never move, files whole come first, then the free space in one piece, then the order: a gap too small for
+the next object is filled with later objects that fit whole, of its kind first; when none fits, the object goes to the
+first gap that holds it, if what remains still fits after it, and the gaps passed are filled by later objects that fit;
+only an object no gap holds is cut. An object is put in place a run at a time: whatever is in the run's way moves to
+free space, beyond the object's place if there is room there, then the run moves in. A run is never longer than the free
+clusters, which moves do not change, so the volume needs one free cluster to be optimized at all. /U moves each file in
+pieces whole to the first free run that holds it and leaves the others; /Q moves the last run of data into the first gap
+until the data is packed, leaving the files in the pieces they had. Stopping between moves leaves the volume whole.
 
 ### D209: DEFRAG sorts a directory by writing it sorted to free clusters, directories first and deleted entries kept
 

@@ -71,7 +71,7 @@ const char *const first[]     = {"*.DAT"};
  * Adds files that must stay: a hidden one, one an unmovable pattern names, and MIRROR.FIL, each written in turns; and
  * deletes B.DAT, which was written in turns with A.DAT, to leave holes in the data.
  */
-void add_keepers(Fragmented &f, bool exfat)
+void add_keepers(Fragmented &f, bool exfat, bool keepers = true)
 {
     fs_volume *fs = nullptr;
     fs_entry   root, e[3];
@@ -83,8 +83,9 @@ void add_keepers(Fragmented &f, bool exfat)
 
     const char   *names[3]      = {"HIDDEN.BIN", "KEEP.SWP", "MIRROR.FIL"};
     const uint8_t attributes[3] = {FS_ATTR_HIDDEN, 0, FS_ATTR_READ_ONLY};
+    int           made          = keepers ? 3 : 0;
 
-    for(int i = 0; i < 3; i++)
+    for(int i = 0; i < made; i++)
     {
         ASSERT_EQ(fs->driver->create(fs, &root, names[i], 0, &e[i]), FS_OK);
         ASSERT_EQ(fs->driver->file_open(fs, &e[i], &file[i]), FS_OK);
@@ -93,9 +94,9 @@ void add_keepers(Fragmented &f, bool exfat)
     std::string chunk = pattern(4096, 9);
 
     for(int k = 0; k < 4; k++)
-        for(int i = 0; i < 3; i++) fs->driver->file_write(file[i], (uint64_t)k * 4096, chunk.data(), 4096, &done);
+        for(int i = 0; i < made; i++) fs->driver->file_write(file[i], (uint64_t)k * 4096, chunk.data(), 4096, &done);
 
-    for(int i = 0; i < 3; i++)
+    for(int i = 0; i < made; i++)
     {
         fs->driver->file_close(file[i]);
         fs->driver->set_attributes(fs, &e[i], attributes[i]);
@@ -129,13 +130,17 @@ class DefragOptimize : public ::testing::TestWithParam<Case>
 {
 };
 
-TEST_P(DefragOptimize, LaysOutAsPromised)
+/**
+ * Optimizes by @p t's method. Without @p keepers, nothing but exFAT's bitmap and up-case table stays, and the layout
+ * must be as the method promises: every file whole, the free space at the end, and the order. With them, they must
+ * stay where they are, and every other file still end up whole.
+ */
+void expect_layout(const Case &t, bool keepers)
 {
-    const Case &t     = GetParam();
-    bool        exfat = t.type == VOLUME_EXFAT;
-    Fragmented  f(t.bytes, t.type, t.cluster_size, true);
+    bool       exfat = t.type == VOLUME_EXFAT;
+    Fragmented f(t.bytes, t.type, t.cluster_size, true);
 
-    add_keepers(f, exfat);
+    add_keepers(f, exfat, keepers);
 
     auto   before = snapshot(f.device, exfat);
     volume v;
@@ -172,13 +177,24 @@ TEST_P(DefragOptimize, LaysOutAsPromised)
     for(uint32_t c = 2; c < v.clusters + 2; c++)
         if(v.owner[c] == CLUSTER_BAD) fixed[c] = true;
 
-    EXPECT_TRUE(kept.count("\\HIDDEN.BIN"));
-    EXPECT_TRUE(kept.count("\\KEEP.SWP"));
-    EXPECT_TRUE(kept.count("\\MIRROR.FIL"));
+    EXPECT_EQ(kept.count("\\HIDDEN.BIN"), keepers);
+    EXPECT_EQ(kept.count("\\KEEP.SWP"), keepers);
+    EXPECT_EQ(kept.count("\\MIRROR.FIL"), keepers);
+
+    // Progress never passes its total.
+    bool beyond = false;
+
+    options.context  = &beyond;
+    options.progress = [](void *context, const volume *, uint32_t, uint64_t done, uint64_t total)
+    {
+        *static_cast<bool *>(context) |= done > total;
+        return true;
+    };
 
     optimize_result result;
 
     ASSERT_TRUE(optimize(&v, &options, &result)) << "error " << result.error << ", full " << result.full;
+    EXPECT_FALSE(beyond);
     EXPECT_GT(result.clusters_moved, 0u);
 
     for(const auto &[path, clusters] : kept)
@@ -216,7 +232,8 @@ TEST_P(DefragOptimize, LaysOutAsPromised)
     bool full =
         t.method == METHOD_FULL || t.method == METHOD_FULL_DIRECTORIES_FIRST || t.method == METHOD_FULL_FILE_REORDER;
 
-    if(full || t.method == METHOD_UNFRAGMENT_FREE) EXPECT_LT(last_used, first_free) << "the free space is at the end";
+    if(!keepers && (full || t.method == METHOD_UNFRAGMENT_FREE))
+        EXPECT_LT(last_used, first_free) << "the free space is at the end";
 
     for(uint32_t i = 0; i < v.object_count; i++)
     {
@@ -240,7 +257,7 @@ TEST_P(DefragOptimize, LaysOutAsPromised)
     std::set<uint32_t> done_parents;
     uint32_t           parent = UINT32_MAX;
 
-    for(uint32_t i : along)
+    for(uint32_t i : keepers ? std::vector<uint32_t>() : along)
     {
         const object &o         = v.objects[i];
         bool          directory = o.kind != OBJECT_FILE;
@@ -275,6 +292,10 @@ TEST_P(DefragOptimize, LaysOutAsPromised)
     EXPECT_TRUE(exfat ? fsck_exfat_clean(f.image) : fsck_fat_clean(f.image));
     EXPECT_EQ(differences(snapshot(f.device, exfat), before), "");
 }
+
+TEST_P(DefragOptimize, LaysOutAsPromised) { expect_layout(GetParam(), false); }
+
+TEST_P(DefragOptimize, KeepsWhatStays) { expect_layout(GetParam(), true); }
 
 TEST_P(DefragOptimize, StopsWhenAsked)
 {
@@ -365,6 +386,94 @@ TEST(DefragOptimize, TightSpace)
         expect_tight(METHOD_FULL_FILE_REORDER, spare);
         expect_tight(METHOD_UNFRAGMENT_FREE, spare);
     }
+}
+
+TEST(DefragOptimize, FillsGapsBeforeWhatStays)
+{
+    // A hidden file in pieces with gaps of 3 clusters between them, a big file after it, and small files after that.
+    Fragmented f(32u << 20, 16, 2048);
+    fs_volume *fs = nullptr;
+    fs_entry   root, hidden, e;
+    fs_file   *file;
+    size_t     done;
+
+    ASSERT_EQ(fs_fat_driver.mount(&f.device, &fs), FS_OK);
+    f.fs = fs;
+    fs->driver->root(fs, &root);
+    fs->driver->create(fs, &root, "HIDDEN.BIN", 0, &hidden);
+    fs->driver->file_open(fs, &hidden, &file);
+
+    std::string           cluster = pattern(2048, 4);
+    std::vector<fs_entry> gaps;
+
+    for(int i = 0; i < 10; i++)
+    {
+        fs->driver->file_write(file, (uint64_t)i * 2048, cluster.data(), 2048, &done);
+        fs->driver->flush(fs);
+
+        for(int g = 0; g < 3; g++)
+        {
+            char name[16];
+
+            snprintf(name, sizeof(name), "G%d%d.TMP", i, g);
+            fs->driver->create(fs, &root, name, 0, &e);
+            f.write_file(e, cluster);
+            gaps.push_back(e);
+        }
+    }
+
+    fs->driver->file_close(file);
+    fs->driver->set_attributes(fs, &hidden, FS_ATTR_HIDDEN);
+    fs->driver->create(fs, &root, "BIG.DAT", 0, &e);
+    f.write_file(e, pattern(20 * 2048, 6));
+
+    for(int i = 0; i < 30; i++)
+    {
+        char name[16];
+
+        snprintf(name, sizeof(name), "S%02d.DAT", i);
+        fs->driver->create(fs, &root, name, 0, &e);
+        f.write_file(e, pattern(2048, i));
+    }
+
+    // The gaps are found again by name, as removing entries may move others.
+    fs_dir  *dir;
+    fs_entry found;
+
+    fs->driver->dir_open(fs, &root, &dir);
+
+    std::vector<fs_entry> doomed;
+
+    while(fs->driver->dir_read(dir, &found) == FS_OK)
+        if(std::string(found.name).find(".TMP") != std::string::npos) doomed.push_back(found);
+
+    fs->driver->dir_close(dir);
+
+    for(const fs_entry &d : doomed) EXPECT_EQ(fs->driver->remove(fs, &d), FS_OK);
+
+    fs->driver->flush(fs);
+    fs_unmount(fs);
+    f.fs = nullptr;
+
+    auto   before = snapshot(f.device, false);
+    volume v;
+
+    ASSERT_TRUE(volume_open(&f.device, &v));
+    ASSERT_EQ(find(v, "\\HIDDEN.BIN")->fragments, 10u);
+
+    optimize_options options{};
+    optimize_result  result;
+
+    options.method = METHOD_FULL;
+    ASSERT_TRUE(optimize(&v, &options, &result));
+    EXPECT_EQ(find(v, "\\BIG.DAT")->fragments, 1u) << "the small files filled the gaps";
+
+    for(uint32_t i = 0; i < v.object_count; i++)
+        if(optimize_movable(&v, &options, i)) EXPECT_LE(v.objects[i].fragments, 1u) << v.objects[i].path;
+
+    volume_close(&v);
+    EXPECT_TRUE(fsck_fat_clean(f.image));
+    EXPECT_EQ(differences(snapshot(f.device, false), before), "");
 }
 
 TEST(DefragOptimize, HiddenFilesMoveWithH)
