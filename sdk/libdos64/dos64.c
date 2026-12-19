@@ -38,6 +38,9 @@ _Noreturn void dos64_keep_resident(int code, uint64_t keep_bytes)
 
 int64_t dos64_return_code(void) { return dos64_syscall(DOS64_SYS_RETURN_CODE, 0, 0, 0, 0, 0, 0); }
 
+int64_t dos64_last_fault(dos64_fault *fault)
+{ return dos64_syscall(DOS64_SYS_LAST_FAULT, (uint64_t)(fault), 0, 0, 0, 0, 0); }
+
 dos64_pib *dos64_get_pib(void) { return (dos64_pib *)dos64_syscall(DOS64_SYS_GET_PIB, 0, 0, 0, 0, 0, 0); }
 
 int64_t dos64_log(const char *tag, const char *text)

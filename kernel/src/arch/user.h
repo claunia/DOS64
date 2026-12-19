@@ -68,8 +68,9 @@ typedef struct user_context
     uint64_t             fault_vector;
     uint64_t             fault_address;  ///< CR2, for page faults.
     uint64_t             fault_rip;
-    void                *debug;  ///< The debug session of a debugged program, which stops rather than ending.
-    void                *dpmi;   ///< The session of a DPMI client, which stops rather than ending.
+    uint64_t             fault_error;  ///< The exception's error code.
+    void                *debug;        ///< The debug session of a debugged program, which stops rather than ending.
+    void                *dpmi;         ///< The session of a DPMI client, which stops rather than ending.
 } user_context;
 
 /** The user registers on entry to a syscall, in the order syscall.S pushes them. */

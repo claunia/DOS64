@@ -55,6 +55,11 @@ extern "C"
  * callback may ask; others get DOS64_E_ACCESS_DENIED.
  */
 #define DOS64_SYS_RELEASE_RESIDENT 0x000B
+/**
+ * (dos64_fault *): the exception that ended the last child, when DOS64_SYS_RETURN_CODE says it ended by one
+ * (DOS64_ENDED_FAULT): which, where, and in which module; DOS64_E_FILE_NOT_FOUND when the last child did not.
+ */
+#define DOS64_SYS_LAST_FAULT       0x000C
 
     // Functions 0x40 to 0x4F of the group: debugging, for DEBUG. A program loaded with DEBUG_LOAD waits, stopped at
     // its entry, until DEBUG_RUN runs it; it runs until it stops (a step, a breakpoint, an exception) or ends, and
@@ -2222,6 +2227,19 @@ extern "C"
         DOS64_ENDED_RESIDENT = 3,
         DOS64_ENDED_FAULT    = 4,  ///< DOS64's own: the program raised an exception.
     } dos64_ending;
+
+    /** The exception that ended a program, as DOS64_SYS_LAST_FAULT gives it. */
+    typedef struct
+    {
+        uint32_t vector;  ///< The exception's: 0 divide error, 6 invalid opcode, 13 general protection, 14 page fault.
+        uint32_t error_code;  ///< The processor's, for the exceptions that have one: for page faults, bit 1 a write and
+                              ///< bit 4 an instruction fetch.
+        uint64_t address;     ///< Where the instruction is.
+        uint64_t accessed;    ///< Page faults: the address accessed.
+        uint64_t offset;      ///< Of address in the module.
+        char     module[64];  ///< The program or DLL the instruction is in, "" when it is in neither.
+        char     name[32];    ///< The exception's name, as "page fault".
+    } dos64_fault;
 
 #ifdef __cplusplus
 }

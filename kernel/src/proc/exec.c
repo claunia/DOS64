@@ -29,6 +29,7 @@
 #include <base/string.h>
 #include <pe/pe.h>
 
+#include "arch/idt.h"
 #include "block/bcache.h"
 #include "core/kernel.h"
 #include "core/log.h"
@@ -293,9 +294,19 @@ int64_t exec_finish(exec_program *program, uint64_t code)
     int64_t  status = 0;
     int      ending = DOS64_ENDED_NORMALLY;
 
+    dos64_fault fault;
+
+    base_memset(&fault, 0, sizeof(fault));
+
     if(child->context.ending == USER_FAULTED)
     {
         ending = DOS64_ENDED_FAULT;
+
+        fault.vector     = (uint32_t)child->context.fault_vector;
+        fault.error_code = (uint32_t)child->context.fault_error;
+        fault.address    = child->context.fault_rip;
+        fault.accessed   = child->context.fault_address;
+        base_strlcpy(fault.name, exception_name(child->context.fault_vector), sizeof(fault.name));
 
         // Where it faulted, as an offset in the program or the DLL, which a map or a disassembly of the file finds.
         for(module *m = child->modules; m; m = m->next)
@@ -303,6 +314,8 @@ int64_t exec_finish(exec_program *program, uint64_t code)
             {
                 klog("exec", "the fault is in %s at offset %llx", m->name,
                      (unsigned long long)(child->context.fault_rip - m->base));
+                base_strlcpy(fault.module, m->name, sizeof(fault.module));
+                fault.offset = child->context.fault_rip - m->base;
                 break;
             }
     }
@@ -342,7 +355,11 @@ int64_t exec_finish(exec_program *program, uint64_t code)
 
     uint16_t result = (uint16_t)((code & 0xFF) | (uint16_t)ending << 8);
 
-    if(parent) parent->child_code = result;
+    if(parent)
+    {
+        parent->child_code  = result;
+        parent->child_fault = fault;
+    }
 
     return result;
 }

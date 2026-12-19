@@ -263,6 +263,7 @@ _Noreturn void user_compat_syscall(uint64_t rip)
     context->fault_vector  = VECTOR_INVALID_OPCODE;
     context->fault_rip     = rip;
     context->fault_address = 0;
+    context->fault_error   = 0;
 
     klog("user", "program ended by a syscall in compatibility mode at %llx", (unsigned long long)rip);
     user_leave(context, 0);
@@ -292,6 +293,7 @@ void user_fault(interrupt_frame *frame)
     context->fault_vector  = frame->vector;
     context->fault_rip     = frame->rip;
     context->fault_address = frame->vector == VECTOR_PAGE_FAULT ? read_cr2() : 0;
+    context->fault_error   = frame->error_code;
 
     klog("user", "program ended by %s at %llx (error %llx, address %llx)", exception_name(frame->vector),
          (unsigned long long)frame->rip, (unsigned long long)frame->error_code,

@@ -44,7 +44,8 @@ typedef struct process
     uint64_t image;  ///< Where the program image starts, 0 before it is loaded.
     uint64_t stack;  ///< The lowest byte of the stack.
 
-    uint16_t child_code;  ///< Of the last child that ended: its code, and its dos64_ending in the high byte.
+    uint16_t    child_code;   ///< Of the last child that ended: its code, and its dos64_ending in the high byte.
+    dos64_fault child_fault;  ///< The exception that ended the last child, when one did.
 
     uint64_t        ctrl_c_handler;    ///< DOS64_HANDLER_CTRL_C, or 0 for ending the program.
     uint64_t        critical_handler;  ///< DOS64_HANDLER_CRITICAL_ERROR, or 0 for the prompt.

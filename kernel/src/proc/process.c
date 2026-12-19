@@ -348,11 +348,19 @@ static int64_t sys_return_code(syscall_frame *frame)
     return current ? current->child_code : 0;
 }
 
+static int64_t sys_last_fault(syscall_frame *frame)
+{
+    if(!current || (current->child_code >> 8) != DOS64_ENDED_FAULT) return SYSCALL_ERROR(DOS64_E_FILE_NOT_FOUND);
+
+    return user_write((void *)SYSCALL_ARG0(frame), &current->child_fault, sizeof(current->child_fault));
+}
+
 void process_init(void)
 {
     syscall_register(DOS64_SYS_GET_PIB, sys_get_pib);
     syscall_register(DOS64_SYS_LOG, sys_log);
     syscall_register(DOS64_SYS_RETURN_CODE, sys_return_code);
+    syscall_register(DOS64_SYS_LAST_FAULT, sys_last_fault);
     syscall_register(DOS64_SYS_SET_HANDLER, sys_set_handler);
     syscall_register(DOS64_SYS_KEEP_RESIDENT, sys_keep_resident);
     syscall_register(DOS64_SYS_RELEASE_RESIDENT, sys_release_resident);

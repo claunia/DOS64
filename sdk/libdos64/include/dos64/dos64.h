@@ -87,6 +87,8 @@ extern "C"
     int64_t        dos64_release_resident(void);
     /** The code of the last child, with its dos64_ending in bits 8 to 15. */
     int64_t        dos64_return_code(void);
+    /** The exception that ended the last child, when it ended by one; DOS64_E_FILE_NOT_FOUND when it did not. */
+    int64_t        dos64_last_fault(dos64_fault *fault);
     /** The program's PIB. */
     dos64_pib     *dos64_get_pib(void);
     int64_t        dos64_log(const char *tag, const char *text);
