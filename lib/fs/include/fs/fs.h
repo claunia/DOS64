@@ -145,6 +145,13 @@ extern "C"
         fs_device        device;
     } fs_volume;
 
+    /** A run of a file's sectors on its device, consecutive. */
+    typedef struct
+    {
+        uint64_t sector;  ///< The first, on the device.
+        uint64_t count;
+    } fs_extent;
+
     /** A filesystem's operations. Read-only filesystems leave the operations that change things NULL. */
     struct fs_driver
     {
@@ -186,6 +193,13 @@ extern "C"
         fs_status (*set_serial)(fs_volume *volume, uint32_t serial);
         /** Writes what the driver keeps in memory, such as the FAT32 free cluster count. Unmounting does not. */
         fs_status (*flush)(fs_volume *volume);
+
+        /**
+         * Where an open file's data is on the device: its runs of sectors, in the file's order, from its @p first th
+         * run, at most @p max of them in @p out and how many in @p count; fewer than @p max when they end. NULL on
+         * filesystems that cannot tell.
+         */
+        fs_status (*file_extents)(fs_file *file, size_t first, fs_extent *out, size_t max, size_t *count);
     };
 
     /** A short English description of a status. */

@@ -234,6 +234,73 @@ static fs_status chain_cluster(exfat_volume *v, chain *c, uint32_t index, uint32
     return FS_OK;
 }
 
+/** Gives a run of the file's sectors to file_extents' caller, from its first th run on. */
+static void extent_found(uint64_t sector, uint64_t count, size_t *index, size_t first, fs_extent *out, size_t max,
+                         size_t *found)
+{
+    if(*index >= first && *found < max) out[(*found)++] = (fs_extent){sector, count};
+
+    (*index)++;
+}
+
+static fs_status exfat_file_extents(fs_file *file, size_t first, fs_extent *out, size_t max, size_t *count)
+{
+    exfat_volume *v     = file->volume;
+    chain        *c     = &file->data;
+    uint64_t      scale = v->device_per_sector;
+    size_t        index = 0;
+
+    *count = 0;
+
+    if(!c->first) return FS_OK;
+
+    // A file without FAT chain is one run, as long as its clusters.
+    if(c->contiguous)
+    {
+        uint64_t clusters = (c->size + v->cluster_size - 1) / v->cluster_size;
+
+        if(clusters)
+            extent_found(cluster_sector(v, c->first) * scale, clusters * v->sectors_per_cluster * scale, &index, first,
+                         out, max, count);
+
+        return FS_OK;
+    }
+
+    uint32_t cluster = c->first, guard = v->clusters + 1;
+    uint64_t start = cluster_sector(v, cluster), length = v->sectors_per_cluster;
+
+    while(*count < max)
+    {
+        uint32_t  next;
+        fs_status status = fat_get(v, cluster, &next);
+
+        if(status != FS_OK) return status;
+
+        bool end = next >= END_OF_CHAIN;
+
+        if(!end && !valid_cluster(v, next)) return FS_CORRUPT;
+
+        if(!end && next == cluster + 1 && guard--)
+        {
+            length += v->sectors_per_cluster;
+            cluster = next;
+            continue;
+        }
+
+        extent_found(start * scale, length * scale, &index, first, out, max, count);
+
+        if(end) break;
+
+        if(!guard--) return FS_CORRUPT;
+
+        cluster = next;
+        start   = cluster_sector(v, cluster);
+        length  = v->sectors_per_cluster;
+    }
+
+    return FS_OK;
+}
+
 static void chain_start(chain *c, uint64_t id, uint64_t size)
 {
     c->first      = (uint32_t)id;
@@ -2700,4 +2767,5 @@ const fs_driver fs_exfat_driver = {
     .set_label      = exfat_set_label,
     .set_serial     = exfat_set_serial,
     .flush          = exfat_flush,
+    .file_extents   = exfat_file_extents,
 };

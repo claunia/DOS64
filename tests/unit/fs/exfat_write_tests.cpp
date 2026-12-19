@@ -22,6 +22,7 @@
  */
 
 #include <string>
+#include <vector>
 
 #include <gtest/gtest.h>
 
@@ -470,4 +471,47 @@ TEST_F(ExfatWrite, ReadOnlyDevices)
     read_only->driver->root(read_only, &top);
     EXPECT_EQ(read_only->driver->create(read_only, &top, "x.txt", 0, &entry), FS_READ_ONLY);
     fs_unmount(read_only);
+}
+
+TEST_F(ExfatWrite, FileExtentsFindTheData)
+{
+    fs_entry entry;
+    fs_file *file;
+
+    // A file extended after another was written behind it is two runs or more.
+    std::string data = pattern(3000, 1), more = pattern(200000, 3);
+    size_t      done;
+
+    write_file(root, "A.BIN", data);
+    write_file(root, "B.BIN", pattern(3000, 2));
+    ASSERT_EQ(fs_walk(volume, "\\A.BIN", &entry), FS_OK);
+    ASSERT_EQ(d()->file_open(volume, &entry, &file), FS_OK);
+    ASSERT_EQ(d()->file_write(file, data.size(), more.data(), more.size(), &done), FS_OK);
+    d()->file_close(file);
+    data += more;
+    ASSERT_EQ(fs_walk(volume, "\\A.BIN", &entry), FS_OK);
+    ASSERT_EQ(d()->file_open(volume, &entry, &file), FS_OK);
+
+    std::vector<fs_extent> extents;
+    fs_extent              page[2];
+    size_t                 count;
+
+    // Two at a time, as a caller with a small buffer reads them.
+    do
+    {
+        ASSERT_EQ(d()->file_extents(file, extents.size(), page, 2, &count), FS_OK);
+        extents.insert(extents.end(), page, page + count);
+    } while(count == 2);
+
+    d()->file_close(file);
+    EXPECT_GE(extents.size(), 2u);
+
+    std::string raw;
+
+    for(const fs_extent &e : extents)
+        raw.append(reinterpret_cast<const char *>(image.bytes.data()) + e.sector * image.sector_size,
+                   e.count * image.sector_size);
+
+    ASSERT_GE(raw.size(), data.size());
+    EXPECT_EQ(raw.substr(0, data.size()), data);
 }

@@ -365,6 +365,65 @@ static fs_status next_cluster(fat_volume *v, uint32_t cluster, uint32_t *next)
     return valid_cluster(v, *next) ? FS_OK : FS_CORRUPT;
 }
 
+/** Gives a run of the file's sectors to file_extents' caller, from its first th run on. */
+static void extent_found(uint64_t sector, uint64_t count, size_t *index, size_t first, fs_extent *out, size_t max,
+                         size_t *found)
+{
+    if(*index >= first && *found < max) out[(*found)++] = (fs_extent){sector, count};
+
+    (*index)++;
+}
+
+static fs_status fat_file_extents(fs_file *file, size_t first, fs_extent *out, size_t max, size_t *count)
+{
+    fat_volume *v       = file->volume;
+    uint64_t    scale   = v->device_per_sector;
+    size_t      index   = 0;
+    uint32_t    guard   = v->clusters + 1;  // A chain longer than the volume loops.
+    uint32_t    cluster = file->first;
+
+    *count = 0;
+
+    // FAT12 and FAT16's root directory has an area of its own.
+    if(!cluster)
+    {
+        if(file->directory && v->type != 32)
+            extent_found(v->root_start * scale, (v->data_start - v->root_start) * scale, &index, first, out, max,
+                         count);
+
+        return FS_OK;
+    }
+
+    uint64_t start = cluster_sector(v, cluster), length = v->sectors_per_cluster;
+
+    while(*count < max)
+    {
+        uint32_t  next;
+        fs_status status = next_cluster(v, cluster, &next);
+
+        if(status != FS_OK && status != FS_END) return status;
+
+        if(status == FS_OK && next == cluster + 1 && guard--)
+        {
+            length += v->sectors_per_cluster;
+            cluster = next;
+            continue;
+        }
+
+        extent_found(start * scale, length * scale, &index, first, out, max, count);
+
+        if(status == FS_END) break;
+
+        if(!guard--) return FS_CORRUPT;
+
+        cluster = next;
+        start   = cluster_sector(v, cluster);
+        length  = v->sectors_per_cluster;
+    }
+
+    return FS_OK;
+}
+
 /** Finds the @p index th cluster of a chain, continuing from (@p cluster, @p at) when that is not past it. */
 static fs_status seek_cluster(fat_volume *v, uint32_t first, uint32_t index, uint32_t *cluster, uint32_t *at)
 {
@@ -2054,6 +2113,7 @@ const fs_driver fs_fat_driver = {
     .file_truncate  = fat_file_truncate,
     .create         = fat_create,
     .remove         = fat_remove,
+    .file_extents   = fat_file_extents,
     .rename         = fat_rename,
     .set_attributes = fat_set_attributes,
     .set_times      = fat_set_times,
