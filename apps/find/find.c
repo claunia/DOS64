@@ -238,7 +238,8 @@ static void help(void)
            "  /U        Makes the search case-sensitive, which it is by default.\n"
            "  /F        Displays only the names of the files containing the string.\n"
            "  /S        Searches the files in subdirectories too.\n"
-           "  \"string\"  Specifies the text string to find; a quotation mark in it is written twice.\n"
+           "  \"string\"  Specifies the text string to find; a quotation mark in it is\n"
+           "            written twice.\n"
            "  filename  Specifies a file or files to search; wildcards are allowed.\n\n"
            "If a filename is not specified, FIND searches the text typed at the prompt\n"
            "or piped from another command.\n");

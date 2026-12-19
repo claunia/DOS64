@@ -37,7 +37,7 @@ static void usage(void)
          "DEVLOAD [/Q] [/H] [drive:][path]driver [arguments]\n"
          "\n"
          "  /Q          Says nothing when the driver loads.\n"
-         "  /H          Loads it high; accepted, as DOS64 has no upper memory to load into.\n"
+         "  /H          Loads it high; accepted, as DOS64 has no upper memory.\n"
          "  arguments   What the driver is given, as after its name on a DEVICE= line.");
 }
 

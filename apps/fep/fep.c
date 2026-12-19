@@ -337,11 +337,12 @@ static void usage(void)
            "FEP [/P]\n\n"
            "  /P  Types code page 950's Chinese in pinyin rather than zhuyin.\n\n"
            "It follows the active code page:\n"
-           "  932  Japanese  Alt+` or Kanji turns it on and off; romaji or Kana Lock's kana,\n"
-           "                 Space or Henkan converts, Enter takes the conversion.\n"
+           "  932  Japanese  Alt+` or Kanji turns it on and off; romaji or Kana Lock's\n"
+           "                 kana, Space or Henkan converts, Enter takes the conversion.\n"
            "  949  Korean    Shift+Space turns it on and off; F9 gives a syllable's hanja.\n"
            "  936  Chinese   Ctrl+Space turns it on and off; pinyin.\n"
-           "  950  Chinese   Ctrl+Space turns it on and off; zhuyin, its tone ending each syllable.\n"
+           "  950  Chinese   Ctrl+Space turns it on and off; zhuyin, its tone ending each\n"
+           "                 syllable.\n"
            "Candidates are chosen with 1 to 9, and Page Up and Page Down show others.\n");
 }
 

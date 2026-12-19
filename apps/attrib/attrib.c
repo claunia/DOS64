@@ -48,7 +48,8 @@ typedef struct
 static void usage(void)
 {
     printf("Displays or changes file attributes.\n\n"
-           "ATTRIB [+R | -R] [+A | -A] [+S | -S] [+H | -H] [[drive:][path]filename] [/S [/D]]\n\n"
+           "ATTRIB [+R | -R] [+A | -A] [+S | -S] [+H | -H] [[drive:][path]filename]\n"
+           "       [/S [/D]]\n\n"
            "  +   Sets an attribute.\n"
            "  -   Clears an attribute.\n"
            "  R   Read-only file attribute.\n"

@@ -71,14 +71,16 @@ static struct
 static void usage(void)
 {
     printf("Backs up files to a drive or a directory, for RESTORE.\n\n"
-           "BACKUP source destination [/S] [/M] [/A] [/D:date] [/T:time] [/L[:[drive:][path]logfile]]\n\n"
+           "BACKUP source destination [/S] [/M] [/A] [/D:date] [/T:time]\n"
+           "       [/L[:[drive:][path]logfile]]\n\n"
            "  source       The files to back up: a drive, a directory, or a pattern in one.\n"
            "  destination  A drive, or a directory, to back up to.\n"
            "  /S           Backs up the subdirectories' files too.\n"
            "  /M           Backs up only the files changed since the last backup.\n"
            "  /A           Adds to the backup already in the destination.\n"
            "  /D:date      Backs up only the files changed on or after the date.\n"
-           "  /T:time      Backs up only the files changed at or after the time on that date.\n"
+           "  /T:time      Backs up only the files changed at or after the time on that\n"
+           "               date.\n"
            "  /L:logfile   Writes a log of the files backed up, BACKUP.LOG in the source's\n"
            "               root without a name.\n");
 }

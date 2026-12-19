@@ -274,7 +274,8 @@ static void usage(void)
 {
     printf("Replaces files.\n\n"
            "REPLACE [drive1:][path1]filename [drive2:][path2] [/A] [/H] [/N] [/P] [/R] [/W]\n"
-           "REPLACE [drive1:][path1]filename [drive2:][path2] [/H] [/N] [/P] [/R] [/S] [/W] [/U]\n\n"
+           "REPLACE [drive1:][path1]filename [drive2:][path2] [/H] [/N] [/P] [/R] [/S]\n"
+           "        [/W] [/U]\n\n"
            "  [drive1:][path1]filename Specifies the source file or files.\n"
            "  [drive2:][path2]         Specifies the directory where files are to be\n"
            "                           replaced.\n"

@@ -37,7 +37,8 @@ static void usage(void)
          "    /RELEASE  Gives the DHCP lease of an adapter, or of every adapter, back.\n"
          "    /RENEW    Gets a new DHCP lease for an adapter, or for every adapter.\n"
          "\n"
-         "With no option, shows the address, subnet mask and default gateway of each adapter.");
+         "With no option, shows the address, subnet mask and default gateway of each\n"
+         "adapter.");
 }
 
 static void ipv4(uint32_t address)

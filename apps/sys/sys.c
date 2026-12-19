@@ -371,18 +371,22 @@ static uint8_t *find_loader(char source, const char *prefix, size_t *size)
 
 static void usage(void)
 {
-    out("Copies the DOS64 system files to a disk, so that it starts DOS64, and manages UEFI boot entries.\n\n"
+    out("Copies the DOS64 system files to a disk, so that it starts DOS64, and manages\n"
+        "UEFI boot entries.\n\n"
         "SYS [drive1:][path] drive2: [/DEFAULT] [/NOBOOT]\n"
         "SYS /LIST\n"
         "SYS /DEFAULT:nnnn\n\n"
-        "  [drive1:][path]  Where the system files are: the drive DOS64 started from when not given.\n"
+        "  [drive1:][path]  Where the system files are: the drive DOS64 started from\n"
+        "                   when not given.\n"
         "  drive2:          The drive to copy them to.\n"
-        "  /DEFAULT         Makes the drive's boot entry the one the firmware starts first.\n"
+        "  /DEFAULT         Makes the drive's boot entry the one the firmware starts\n"
+        "                   first.\n"
         "  /NOBOOT          Leaves the UEFI boot entries alone.\n"
         "  /LIST            Lists the UEFI boot entries.\n"
-        "  /DEFAULT:nnnn    Makes boot entry Boot nnnn the one the firmware starts first.\n\n"
-        "The loader goes on the EFI System partition of the drive's disk, which SYS formats when it is empty.\n"
-        "An exFAT drive needs one; FDISK /ESP creates it.\n");
+        "  /DEFAULT:nnnn    Makes boot entry Boot nnnn the one the firmware starts\n"
+        "                   first.\n\n"
+        "The loader goes on the EFI System partition of the drive's disk, which SYS\n"
+        "formats when it is empty. An exFAT drive needs one; FDISK /ESP creates it.\n");
 }
 
 int main(int argc, char **argv)

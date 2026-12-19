@@ -506,7 +506,8 @@ static int usage(void)
            "TELNET host [port] [/TERM:type]\n\n"
            "  host        The host's name or address.\n"
            "  port        The server's port: 23 unless given.\n"
-           "  /TERM:type  The terminal type to tell the host: XTERM, VT100 and ANSI unless given.\n\n"
+           "  /TERM:type  The terminal type to tell the host: XTERM, VT100 and ANSI unless\n"
+           "              given.\n\n"
            "Ctrl+] opens the telnet> prompt: QUIT ends the connection.\n");
     return 1;
 }

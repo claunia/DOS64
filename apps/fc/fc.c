@@ -434,14 +434,15 @@ static void help(void)
            "  /B     Performs a binary comparison.\n"
            "  /C     Disregards the case of letters.\n"
            "  /L     Compares files as ASCII text.\n"
-           "  /LBn   Sets the maximum consecutive mismatches to the specified number of lines.\n"
+           "  /LBn   Sets the maximum consecutive mismatches to n lines.\n"
            "  /N     Displays the line numbers on an ASCII comparison.\n"
            "  /T     Does not expand tabs to spaces.\n"
            "  /W     Compresses white space (tabs and spaces) for comparison.\n"
-           "  /nnnn  Specifies the number of consecutive lines that must match after a mismatch.\n"
+           "  /nnnn  Sets how many consecutive lines must match after a mismatch.\n"
            "  /Gn    The same as /nnnn.\n"
            "  /Mn    Stops a binary comparison after n differences; /M0 shows them all.\n\n"
-           "Wildcards compare sets of files; @list in place of filename1 compares the files named in a list.\n");
+           "Wildcards compare sets of files; @list in place of filename1 compares the files\n"
+           "named in a list.\n");
 }
 
 /** Reads a switch; false when it is not one. */

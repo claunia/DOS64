@@ -335,7 +335,7 @@ static void help(void)
            "  /S    Squeezes multiple blank lines into a single line.\n"
            "  /Tn   Expands tabs to n spaces (default 8).\n"
            "  +n    Starts displaying the first file at line n.\n"
-           "  files List of files to be displayed. Files in the list are separated by blanks.\n\n"
+           "  files List of files to be displayed, separated by blanks.\n\n"
            "At the -- More -- prompt:\n"
            "  <space>  Displays the next page        <ret>  Displays the next line\n"
            "  P n      Displays the next n lines     S n    Skips the next n lines\n"

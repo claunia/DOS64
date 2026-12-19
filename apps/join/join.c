@@ -40,8 +40,8 @@ static void usage(void)
            "JOIN [drive1: [drive2:]path]\n"
            "JOIN drive1: /D\n\n"
            "  drive1:        The drive that becomes the directory.\n"
-           "  [drive2:]path  The directory, empty, that it becomes; it is made when it is not\n"
-           "                 there.\n"
+           "  [drive2:]path  The directory, empty, that it becomes; it is made when it is\n"
+           "                 not there.\n"
            "  /D             Ends the drive's join.\n\n"
            "JOIN alone lists the drives joined.\n");
 }

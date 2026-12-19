@@ -513,7 +513,8 @@ int main(int argc, char **argv)
         {
             if(strcmp(argv[i], "/?")) printf("Invalid switch - %s\n\n", argv[i]);
 
-            printf("Adds to CONFIG.SYS the drivers the machine's hardware needs, and takes out those it does not.\n\n"
+            printf("Adds to CONFIG.SYS the drivers the machine's hardware needs, and takes out\n"
+                   "those it does not.\n\n"
                    "INSTALLHW [/B]\n\n"
                    "  /B  Uses the colours of a monochrome screen.\n");
             return strcmp(argv[i], "/?") ? 1 : 0;

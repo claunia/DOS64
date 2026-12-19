@@ -65,12 +65,13 @@ static struct
 static void usage(void)
 {
     printf("Restores the files that BACKUP backed up.\n\n"
-           "RESTORE source target[path[name]] [/S] [/P] [/B:date] [/A:date] [/E:time] [/L:time]\n"
-           "        [/M] [/N] [/D]\n\n"
+           "RESTORE source target[path[name]] [/S] [/P] [/B:date] [/A:date] [/E:time]\n"
+           "        [/L:time] [/M] [/N] [/D]\n\n"
            "  source     The drive, or the directory, that holds the backup.\n"
            "  target     The drive, and the directory and files, to restore.\n"
            "  /S         Restores the subdirectories' files too.\n"
-           "  /P         Asks before replacing a read-only file, or one changed since the backup.\n"
+           "  /P         Asks before replacing a read-only file, or one changed since the\n"
+           "             backup.\n"
            "  /B:date    Restores only the files changed on or before the date.\n"
            "  /A:date    Restores only the files changed on or after the date.\n"
            "  /E:time    Restores only the files changed at or before the time.\n"

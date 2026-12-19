@@ -1149,9 +1149,10 @@ static bool run(char *line)
 
 static int usage(void)
 {
-    printf("Transfers files to and from a computer running an FTP server service. FTP can be used\n"
-           "interactively.\n\n"
-           "FTP [-v] [-n] [-i] [-d] [-g] [-A] [-s:filename] [/TLS | /FTPS | /NOTLS] [/NOVERIFY] [host [port]]\n\n"
+    printf("Transfers files to and from a computer running an FTP server service. FTP can\n"
+           "be used interactively.\n\n"
+           "FTP [-v] [-n] [-i] [-d] [-g] [-A] [-s:filename] [/TLS | /FTPS | /NOTLS]\n"
+           "    [/NOVERIFY] [host [port]]\n\n"
            "  -v           Suppresses display of remote server responses.\n"
            "  -n           Suppresses auto-login upon initial connection.\n"
            "  -i           Turns off interactive prompting during multiple file transfers.\n"
@@ -1164,7 +1165,7 @@ static int usage(void)
            "  /FTPS        Implicit TLS, from the start, on port 990 unless given.\n"
            "  /NOTLS       Does not ask for TLS.\n"
            "  /NOVERIFY    Does not check the server's certificate.\n"
-           "  host         Specifies the host name or IP address of the remote host to connect to.\n"
+           "  host         Specifies the host name or IP address of the remote host.\n"
            "  port         The server's port: 21, or 990 with /FTPS, unless given.\n");
     return 1;
 }

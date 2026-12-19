@@ -1100,26 +1100,29 @@ static void ini_location(const char *program, char *path, size_t size)
 static void usage(void)
 {
     printf("Checks disks for errors.\n\n"
-           "SCANDISK [drive: [drive: ...] | /ALL] [/CHECKONLY | /AUTOFIX [/NOSAVE] | /CUSTOM] [/SURFACE] [/MONO]\n"
-           "         [/NOSUMMARY]\n"
+           "SCANDISK [drive: [drive: ...] | /ALL] [/CHECKONLY | /AUTOFIX [/NOSAVE] |\n"
+           "         /CUSTOM] [/SURFACE] [/MONO] [/NOSUMMARY]\n"
            "SCANDISK /UNDO [drive:] [/MONO]\n"
            "SCANDISK /FRAGMENT [drive:][path]filename\n\n"
            "  drive:      The drives to check; the current one when none is given.\n"
            "  /ALL        Checks every local drive.\n"
            "  /CHECKONLY  Checks, and fixes nothing; no surface scan unless /SURFACE.\n"
-           "  /AUTOFIX    Fixes what it finds without asking, and keeps no undo information.\n"
+           "  /AUTOFIX    Fixes what it finds without asking, and keeps no undo\n"
+           "              information.\n"
            "  /CUSTOM     Does what the [Custom] section of SCANDISK.INI says.\n"
-           "  /NOSAVE     With /AUTOFIX, frees lost clusters rather than saving them as files.\n"
+           "  /NOSAVE     With /AUTOFIX, frees lost clusters rather than saving them as\n"
+           "              files.\n"
            "  /SURFACE    Scans the surface of each drive without asking.\n"
            "  /MONO       Shows ScanDisk's screens for a monochrome display.\n"
            "  /NOSUMMARY  Leaves out the summary of each drive.\n"
-           "  /UNDO       Undoes the repairs, with the undo file " UNDO_NAME " on drive: or the first drive\n"
-           "              that has one.\n"
+           "  /UNDO       Undoes the repairs, with the undo file " UNDO_NAME " on drive: or\n"
+           "              the first drive that has one.\n"
            "  /FRAGMENT   Says how many pieces each file is in; wildcards are allowed.\n\n"
-           "ScanDisk checks the media descriptor, the file allocation tables, the directory structure, the file\n"
-           "system and the free space of FAT and exFAT drives, and their surface. It asks before each repair, and\n"
-           "can keep what the repairs change in an undo file on another drive. With its output redirected it fixes\n"
-           "only with /AUTOFIX.\n");
+           "ScanDisk checks the media descriptor, the file allocation tables, the\n"
+           "directory structure, the file system and the free space of FAT and exFAT\n"
+           "drives, and their surface. It asks before each repair, and can keep what the\n"
+           "repairs change in an undo file on another drive. With its output redirected\n"
+           "it fixes only with /AUTOFIX.\n");
 }
 
 int main(int argc, char **argv)

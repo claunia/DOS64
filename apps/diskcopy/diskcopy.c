@@ -55,7 +55,8 @@ static void usage(void)
            "  /V             Verifies that the information is copied correctly.\n"
            "  /M             Makes more copies of the source without reading it again.\n"
            "  /A             Sounds an alarm when a diskette is to be changed.\n\n"
-           "An image file is written in DR-DOS's format; one of DR-DOS or the sectors alone is read.\n");
+           "An image file is written in DR-DOS's format; one of DR-DOS or the sectors\n"
+           "alone is read.\n");
 }
 
 static unsigned sides(const img_geometry *g) { return c.one_side ? 1 : g->heads; }

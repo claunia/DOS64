@@ -42,7 +42,8 @@ int main(int argc, char **argv)
         {
             printf("Loads country-specific information.\n\n"
                    "NLSFUNC [[drive:][path]filename]\n\n"
-                   "  [drive:][path]filename  Specifies the file containing country-specific information.\n");
+                   "  [drive:][path]filename  Specifies the file containing country-specific\n"
+                   "                          information.\n");
             return 0;
         }
 

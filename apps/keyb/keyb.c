@@ -59,7 +59,8 @@ static void usage(void)
            "  /E                      Specifies that an enhanced keyboard is installed.\n"
            "  /ID:nnn                 Specifies the keyboard in use.\n\n"
            "Without a keyboard code, KEYB shows the keyboard code and code page in use.\n"
-           "Ctrl+Alt+F1 switches to the US layout and Ctrl+Alt+F2 back to the installed one.\n");
+           "Ctrl+Alt+F1 switches to the US layout and Ctrl+Alt+F2 back to the installed\n"
+           "one.\n");
 }
 
 static unsigned active_codepage(void) { return (unsigned)dos64_syscall(DOS64_SYS_NLS_GET_CODEPAGE, 0, 0, 0, 0, 0, 0); }
