@@ -74,6 +74,7 @@ typedef struct
     uint32_t height;
     uint32_t flags;       ///< DOS64_BOOT_* for the kernel: log=screen.
     bool     no_runtime;  ///< runtime=off: no SetVirtualAddressMap, and no runtime services for the kernel.
+    bool     dump_edid;   ///< edid=dump: every EDID the firmware gives is written to \EFI\DOS64.
 } loader_config;
 
 /// Virtual address where the direct map of all physical memory starts.
@@ -106,6 +107,9 @@ EFI_STATUS file_open_boot_volume(EFI_FILE_PROTOCOL **root);
  * @return EFI_NOT_FOUND when the file does not exist.
  */
 EFI_STATUS file_read(EFI_FILE_PROTOCOL *root, const CHAR16 *path, void **data, UINTN *size);
+
+/** Writes @p size bytes of @p data to the file @p path of @p root, made anew when it is there. */
+EFI_STATUS file_write(EFI_FILE_PROTOCOL *root, const CHAR16 *path, const void *data, UINTN size);
 
 /**
  * Looks for a file on the volumes the firmware cannot read, through Block I/O and lib/fs: ISO9660 discs and exFAT
@@ -157,6 +161,12 @@ void info_set_framebuffer(dos64_boot_info *info, EFI_GRAPHICS_OUTPUT_PROTOCOL *g
  * gave, as the firmware's GOP installs them; none when it has neither.
  */
 void info_set_edid(dos64_boot_info *info, EFI_GRAPHICS_OUTPUT_PROTOCOL *gop);
+
+/**
+ * Writes every EDID the firmware gives, on any handle, to \EFI\DOS64 of @p root: EDID<n>A.BIN for the active one of
+ * the n-th handle with one, EDID<n>D.BIN for the one its monitor gave, as LOADER.INI's edid=dump asks.
+ */
+void info_dump_edid(EFI_FILE_PROTOCOL *root);
 
 /**
  * Reads \EFI\DOS64\LOADER.INI from the boot volume, if it exists. Lines are key=value pairs; blank lines, lines

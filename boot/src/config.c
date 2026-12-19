@@ -27,6 +27,8 @@
  *                                for machines whose start-up stops before the console and that have no serial port;
  *                                after the boot services, a row of squares at the top counts the steps (D077)
  *   runtime=off                  no SetVirtualAddressMap: the kernel does without the firmware's runtime services
+ *   edid=dump                    every EDID the firmware gives is written to \\EFI\\DOS64, as EDID<n>A.BIN and
+ *                                EDID<n>D.BIN, to see what a machine's firmware gives
  */
 
 #include <base/string.h>
@@ -86,6 +88,12 @@ static void apply(loader_config *config, const char *key, size_t key_length, con
        !base_strncasecmp(value, "off", 3))
     {
         config->no_runtime = true;
+        return;
+    }
+
+    if(key_length == 4 && !base_strncasecmp(key, "edid", 4) && value_length == 4 && !base_strncasecmp(value, "dump", 4))
+    {
+        config->dump_edid = true;
         return;
     }
 

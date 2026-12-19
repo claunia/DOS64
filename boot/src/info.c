@@ -210,3 +210,51 @@ void info_set_edid(dos64_boot_info *info, EFI_GRAPHICS_OUTPUT_PROTOCOL *gop)
     else
         log_info("EDID: the firmware gives none");
 }
+
+void info_dump_edid(EFI_FILE_PROTOCOL *root)
+{
+    static const EFI_GUID guids[2] = {EFI_EDID_ACTIVE_PROTOCOL_GUID, EFI_EDID_DISCOVERED_PROTOCOL_GUID};
+    static const CHAR16   kinds[2] = {u'A', u'D'};
+    unsigned              written  = 0;
+
+    for(int k = 0; k < 2; k++)
+    {
+        EFI_HANDLE *handles = NULL;
+        UINTN       count   = 0;
+
+        if(EFI_ERROR(BS->LocateHandleBuffer(ByProtocol, &guids[k], NULL, &count, &handles))) continue;
+
+        for(UINTN i = 0; i < count && i < 10; i++)
+        {
+            EFI_EDID_PROTOCOL *edid;
+            CHAR16             path[] = u"\\EFI\\DOS64\\EDID0A.BIN";
+
+            if(EFI_ERROR(BS->HandleProtocol(handles[i], &guids[k], (void **)&edid))) continue;
+
+            path[15] = (CHAR16)(u'0' + i);
+            path[16] = kinds[k];
+
+            if(!edid->SizeOfEdid || !edid->Edid)
+            {
+                log_info("EDID: handle %u has an empty %s one", (unsigned)i, k ? "discovered" : "active");
+                continue;
+            }
+
+            EFI_STATUS status = file_write(root, path, edid->Edid, edid->SizeOfEdid);
+
+            if(EFI_ERROR(status))
+            {
+                log_info("EDID: cannot write EDID%u%c.BIN: %s", (unsigned)i, k ? 'D' : 'A', efi_status_text(status));
+                continue;
+            }
+
+            written++;
+            log_info("EDID: handle %u, %s, %u bytes, in \\EFI\\DOS64\\EDID%u%c.BIN", (unsigned)i,
+                     k ? "discovered" : "active", edid->SizeOfEdid, (unsigned)i, k ? 'D' : 'A');
+        }
+
+        BS->FreePool(handles);
+    }
+
+    if(!written) log_info("EDID: nothing to write, the firmware gives no EDID");
+}

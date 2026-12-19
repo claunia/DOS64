@@ -23,6 +23,8 @@ Settings:
                            log, on the screen while DOS64 starts.
   runtime=off              Leaves the firmware's runtime services alone: the
                            kernel does without them.
+  edid=dump                Writes every EDID the firmware gives, the
+                           display's description, to \EFI\DOS64.
 .page Notes
 resolution: the graphics mode cannot change once DOS64 runs, so the loader
 picks it before it starts the kernel. Firmware lists every mode the graphics
@@ -53,6 +55,13 @@ skipped: the kernel reads the clock from the CMOS and switches the machine
 off through ACPI, and the UEFI variables (such as the boot entries that
 SYS /LIST shows and SYS writes) cannot be read or changed from DOS64.
 
+edid=dump: the firmware's graphics drivers may give the EDID of the display
+they show on: the one in use, and the one the monitor gave. With edid=dump
+the loader writes each one it finds to \EFI\DOS64 on its own volume, as
+EDIDnA.BIN for the one in use and EDIDnD.BIN for the monitor's, n counting
+the handles that have one, and notes in its log what it wrote. SYSINFO's
+Video page shows the display as the EDID DOS64 uses describes it.
+
 LOADER.INI is read before DOS64.SYS is loaded, so it is on the loader's own
 volume. As the EFI System partition gets no drive letter in DOS64, the file
 is best edited from the firmware's shell or another system; on a disk
@@ -68,3 +77,7 @@ Related: <BOOT>, <SYS>, <CONFIG.SYS>
   runtime=off
     Shows how far start-up gets, and avoids the firmware's runtime services
     in case they are the cause.
+
+  edid=dump
+    Writes the display's EDIDs to \EFI\DOS64, to see what the firmware
+    gives.

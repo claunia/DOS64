@@ -91,3 +91,26 @@ EFI_STATUS file_read(EFI_FILE_PROTOCOL *root, const CHAR16 *path, void **data, U
 
     return status;
 }
+
+EFI_STATUS file_write(EFI_FILE_PROTOCOL *root, const CHAR16 *path, const void *data, UINTN size)
+{
+    EFI_FILE_PROTOCOL *file;
+
+    // A file there already goes first, as opening it would keep what is past the new data.
+    if(!EFI_ERROR(root->Open(root, &file, path, EFI_FILE_MODE_READ | EFI_FILE_MODE_WRITE, 0))) file->Delete(file);
+
+    EFI_STATUS status =
+        root->Open(root, &file, path, EFI_FILE_MODE_READ | EFI_FILE_MODE_WRITE | EFI_FILE_MODE_CREATE, 0);
+
+    if(EFI_ERROR(status)) return status;
+
+    UINTN written = size;
+
+    status = file->Write(file, &written, data);
+
+    if(!EFI_ERROR(status) && written != size) status = EFI_VOLUME_FULL;
+
+    EFI_STATUS closed = file->Close(file);
+
+    return EFI_ERROR(status) ? status : closed;
+}

@@ -54,6 +54,7 @@ typedef uint64_t EFI_VIRTUAL_ADDRESS;
 #define EFI_WRITE_PROTECTED    (EFI_ERROR_BIT | 8)
 #define EFI_OUT_OF_RESOURCES   (EFI_ERROR_BIT | 9)
 #define EFI_VOLUME_CORRUPTED   (EFI_ERROR_BIT | 10)
+#define EFI_VOLUME_FULL        (EFI_ERROR_BIT | 11)
 #define EFI_NOT_FOUND          (EFI_ERROR_BIT | 14)
 #define EFI_SECURITY_VIOLATION (EFI_ERROR_BIT | 26)
 
@@ -315,7 +316,9 @@ struct EFI_GRAPHICS_OUTPUT_PROTOCOL
 
 // Files
 
-#define EFI_FILE_MODE_READ 0x0000000000000001ULL
+#define EFI_FILE_MODE_READ   0x0000000000000001ULL
+#define EFI_FILE_MODE_WRITE  0x0000000000000002ULL
+#define EFI_FILE_MODE_CREATE 0x8000000000000000ULL
 
 typedef struct EFI_FILE_PROTOCOL EFI_FILE_PROTOCOL;
 
@@ -325,9 +328,9 @@ struct EFI_FILE_PROTOCOL
     EFI_STATUS(EFIAPI *Open)(EFI_FILE_PROTOCOL *This, EFI_FILE_PROTOCOL **NewHandle, const CHAR16 *FileName,
                              uint64_t OpenMode, uint64_t Attributes);
     EFI_STATUS(EFIAPI *Close)(EFI_FILE_PROTOCOL *This);
-    void *Delete;
+    EFI_STATUS(EFIAPI *Delete)(EFI_FILE_PROTOCOL *This);
     EFI_STATUS(EFIAPI *Read)(EFI_FILE_PROTOCOL *This, UINTN *BufferSize, void *Buffer);
-    void *Write;
+    EFI_STATUS(EFIAPI *Write)(EFI_FILE_PROTOCOL *This, UINTN *BufferSize, const void *Buffer);
     void *GetPosition;
     void *SetPosition;
     EFI_STATUS(EFIAPI *GetInfo)(EFI_FILE_PROTOCOL *This, const EFI_GUID *InformationType, UINTN *BufferSize,
