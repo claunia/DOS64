@@ -1112,7 +1112,8 @@ static const usage_entry entries[] = {
                     "          8 the escape character.\n"
                     "  /Y      1 runs batch files one line at a time, asking for each.\n"
                     "\n"
-                    "With no argument, the current settings are shown.\n"),
+                    "/C, /E, /P and /W with no character restore the default one. With no\n"
+                    "argument, the current settings are shown.\n"),
     USAGE("SETERROR", "Sets the exit code that ERRORLEVEL and %? give.\n"
                       "\n"
                       "SETERROR [n]\n"

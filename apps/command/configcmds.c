@@ -89,10 +89,16 @@ static void show_settings(void)
               shell.switch_char, shell.single_step);
 }
 
-/** A character after a switch: given as itself, or nothing for the default. */
-static bool character_setting(const char *value, char *out)
+/** A character after a switch: given as itself, or nothing for @p standard, the default. */
+static bool character_setting(const char *value, char *out, char standard)
 {
-    if(!*value || *value == ' ' || strchr("|<> \t,=", *value)) return false;
+    if(!*value)
+    {
+        *out = standard;
+        return true;
+    }
+
+    if(strchr("|<> \t,=", *value)) return false;
 
     *out = *value;
     return true;
@@ -103,6 +109,10 @@ static int cmd_setdos(const char *arguments)
     char  storage[LINE_MAX_BYTES];
     char *argv[64];
     int   argc = split_arguments(arguments, storage, sizeof(storage), argv, 64, false);
+
+    shell_syntax standard;
+
+    shell_syntax_default(&standard);
 
     if(!argc)
     {
@@ -136,16 +146,16 @@ static int cmd_setdos(const char *arguments)
                 if(n != 2) dos64_video_blink(n == 1 ? 0 : 1);
                 break;
             case 'C':
-                ok = character_setting(value, &shell.syntax.separator);
+                ok = character_setting(value, &shell.syntax.separator, standard.separator);
                 break;
             case 'E':
-                ok = character_setting(value, &shell.syntax.escape);
+                ok = character_setting(value, &shell.syntax.escape, standard.escape);
                 break;
             case 'P':
-                ok = character_setting(value, &shell.syntax.parameter);
+                ok = character_setting(value, &shell.syntax.parameter, standard.parameter);
                 break;
             case 'W':
-                ok = character_setting(value, &shell.switch_char);
+                ok = character_setting(value, &shell.switch_char, '/');
                 break;
             case 'D':
                 // /D0 and /D1, or /D"name" for the description file.

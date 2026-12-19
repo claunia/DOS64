@@ -147,6 +147,11 @@ SCREEN
 CLS and COLOR 0
 == SETDOS OPTION LOG
 SETDOS 0
+one
+two
+three
+four
+SETDOS defaults 0
 OPTION's dialogs are not available: use OPTION //directive=value, or edit COMMAND.INI
 OPTION 1
 LOG (C:\STEST\log.txt) is ON

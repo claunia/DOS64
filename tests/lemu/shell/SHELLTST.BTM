@@ -284,6 +284,12 @@ echo == SETDOS OPTION LOG
 setdos /u0
 setdos > nul
 echo SETDOS %_?
+setdos /c~
+echo one~echo two
+setdos /c
+echo three^echo four
+setdos /e /p /w
+echo SETDOS defaults %_?
 option > nul
 echo OPTION %_?
 log /w %T\log.txt
