@@ -185,6 +185,8 @@ Can't eject media
 Can't close tray
 == BEEP DELAY TIMER DATE TIME VOL FREE MEMORY VER HELP ?
 TIMER 0
+Invalid parameter "onx"
+TIMER ONX 1
 DATE 0
 TIME 0
 VOL 0

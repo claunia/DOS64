@@ -344,6 +344,8 @@ delay /m 10
 timer on > nul
 timer > nul
 echo TIMER %_?
+timer onx
+echo TIMER ONX %_?
 keystack 13
 date > nul
 echo DATE %_?

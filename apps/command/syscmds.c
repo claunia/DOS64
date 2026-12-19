@@ -510,11 +510,14 @@ static int cmd_timer(const char *arguments)
 
     for(const char *p = skip_blanks(arguments); *p; p = skip_blanks(p))
     {
-        if(*p == '/' && p[1] >= '1' && p[1] <= '3')
+        // Each argument is two characters, then a blank, the end or another switch.
+        bool whole = p[1] && (!p[2] || p[2] == ' ' || p[2] == '\t' || p[2] == '/');
+
+        if(whole && *p == '/' && p[1] >= '1' && p[1] <= '3')
             number = p[1] - '0';
-        else if(*p == '/' && toupper((unsigned char)p[1]) == 'S')
+        else if(whole && *p == '/' && toupper((unsigned char)p[1]) == 'S')
             split = true;
-        else if(!dos64_strnicmp(p, "ON", 2))
+        else if(whole && !dos64_strnicmp(p, "ON", 2))
             restart = true;
         else
         {
@@ -522,7 +525,7 @@ static int cmd_timer(const char *arguments)
             return 1;
         }
 
-        p += *p == '/' ? 2 : 2;
+        p += 2;
     }
 
     dos64_time t;
