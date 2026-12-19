@@ -62,32 +62,6 @@ uint32_t free_run(const volume &v, uint32_t count, uint32_t from = 2)
     return 0;
 }
 
-/** The model in memory and the one read again from the volume hold the same objects at the same clusters. */
-void expect_same_model(volume &memory, const fs_device &device)
-{
-    volume disk;
-
-    ASSERT_TRUE(volume_open(&device, &disk));
-    EXPECT_EQ(disk.object_count, memory.object_count);
-
-    for(uint32_t i = 0; i < memory.object_count; i++)
-    {
-        const object &m = memory.objects[i];
-        const object *d = find(disk, m.path);
-
-        ASSERT_NE(d, nullptr) << m.path;
-        ASSERT_EQ(d->count, m.count) << m.path;
-        EXPECT_EQ(d->no_chain, m.no_chain) << m.path;
-
-        for(uint32_t k = 0; k < m.count; k++) EXPECT_EQ(d->clusters[k], m.clusters[k]) << m.path << " cluster " << k;
-    }
-
-    for(uint32_t c = 2; c < memory.clusters + 2; c++)
-        EXPECT_EQ(disk.owner[c] == CLUSTER_FREE, memory.owner[c] == CLUSTER_FREE) << "cluster " << c;
-
-    volume_close(&disk);
-}
-
 /** The paths whose data differs between two snapshots, or that only one has. */
 std::string differences(const std::map<std::string, std::string> &now, const std::map<std::string, std::string> &was)
 {

@@ -3657,3 +3657,17 @@ written in one write when they share a sector, and the root's cluster in exFAT's
 each region in one write, so that one region is always whole. exFAT files without a FAT chain are chained before part of
 them moves, and lose the chain again when they end up in one piece. The bitmap, the up-case table, and FAT12's and
 FAT16's root never move.
+
+### D208: DEFRAG's full methods place each object in turn, a run no longer than the free space at a time
+
+2026-12-19. DEFRAG offers MS-DOS DEFRAG's full optimization (/F) and unfragmenting files only (/U), and Norton Speed
+Disk's full optimization with the directories first (/FD) and with the files reordered directory by directory after them
+(/FF), unfragmenting free space (/Q) and directories only. The full methods and directories only order the objects, put
+files whose names match the patterns to place first before the other files, and give each object the next clusters from
+the start of the volume, past those that never move: the bitmap and up-case table of exFAT, bad clusters, hidden and
+system files unless /H, files an unmovable pattern names, and MIRROR.FIL and MIRORSAV.FIL, whose clusters MIRORSAV.FIL
+records for UNFORMAT. An object is put in place a run at a time: whatever is in the run's way moves to free space,
+beyond the object's place if there is room there, then the run moves in. A run is never longer than the free clusters,
+which moves do not change, so the volume needs one free cluster to be optimized at all. /U moves each file in pieces
+whole to the first free run that holds it and leaves the others; /Q moves the last run of data into the first gap until
+the data is packed, leaving the files in the pieces they had. Stopping between moves leaves the volume whole.

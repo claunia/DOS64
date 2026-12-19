@@ -221,4 +221,30 @@ inline uint32_t index_of(volume &v, const char *path)
     return o ? (uint32_t)(o - v.objects) : UINT32_MAX;
 }
 
+/** The model in memory and the one read again from the volume hold the same objects at the same clusters. */
+inline void expect_same_model(volume &memory, const fs_device &device)
+{
+    volume disk;
+
+    ASSERT_TRUE(volume_open(&device, &disk));
+    EXPECT_EQ(disk.object_count, memory.object_count);
+
+    for(uint32_t i = 0; i < memory.object_count; i++)
+    {
+        const object &m = memory.objects[i];
+        const object *d = find(disk, m.path);
+
+        ASSERT_NE(d, nullptr) << m.path;
+        ASSERT_EQ(d->count, m.count) << m.path;
+        EXPECT_EQ(d->no_chain, m.no_chain) << m.path;
+
+        for(uint32_t k = 0; k < m.count; k++) EXPECT_EQ(d->clusters[k], m.clusters[k]) << m.path << " cluster " << k;
+    }
+
+    for(uint32_t c = 2; c < memory.clusters + 2; c++)
+        EXPECT_EQ(disk.owner[c] == CLUSTER_FREE, memory.owner[c] == CLUSTER_FREE) << "cluster " << c;
+
+    volume_close(&disk);
+}
+
 #endif  // DOS64_TESTS_UNIT_DEFRAG_FIXTURE_H

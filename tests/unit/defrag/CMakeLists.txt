@@ -20,7 +20,9 @@
 
 set(defrag "${PROJECT_SOURCE_DIR}/apps/defrag")
 
-dos64_add_unit_test(defrag_tests SOURCES volume_tests.cpp move_tests.cpp "${defrag}/volume.c" "${defrag}/move.c"
+dos64_add_unit_test(defrag_tests
+                    SOURCES volume_tests.cpp move_tests.cpp optimize_tests.cpp
+                            "${defrag}/volume.c" "${defrag}/move.c" "${defrag}/optimize.c"
                     LIBRARIES dos64_fs)
 target_include_directories(defrag_tests PRIVATE "${defrag}" "${PROJECT_SOURCE_DIR}/tests/unit/fs")
 

@@ -815,9 +815,9 @@ hardware or feature does not apply).
         fragmentation; unit tested on volumes lib/fs makes
   - [x] Moving clusters safely: the data copied to free space and checked, then the file relinked, then the old
         clusters freed, so that a power cut leaves lost clusters at worst; unit tested with fsck and every file's data
-  - [ ] The methods: full optimization (directories first, or files first, or as found), unfragment files only,
-        unfragment free space, directories only; files to place first and unmovable files by pattern, hidden and
-        system files unmovable unless `/H`
+  - [x] The methods: full optimization (as found, directories first, or with the files reordered by directory),
+        unfragment files only, unfragment free space, directories only; files to place first and unmovable files by
+        pattern, hidden and system files unmovable unless `/H` (D208)
   - [ ] Sorting the directories' entries by name, extension, date or size (`/S`), and clearing unused space
   - [ ] `DEFRAG`: the TUI, with the cluster map and its legend, the recommendation, progress, statistics, a file's
         fragmentation report and the map walked by block; the switches of DEFRAG and Speed Disk (`/F`, `/U`, `/Q`,
