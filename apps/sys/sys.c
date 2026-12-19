@@ -33,12 +33,11 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <efiboot/efiboot.h>
 #include <fs/format.h>
 #include <fs/fs.h>
 #include <nls/dbcsfile.h>
 #include <part/part.h>
-
-#include "sys.h"
 
 #define MAX_PARTITIONS 256
 
@@ -186,7 +185,7 @@ static part_entry entries[MAX_PARTITIONS];
  * Finds the partition of @p disk starting at @p first, or with @p first 0 its EFI System partition. Fills @p where for
  * its boot entry. False when there is none.
  */
-static bool find_partition(uint8_t disk, uint64_t first, boot_partition *where, uint32_t *sector_size)
+static bool find_partition(uint8_t disk, uint64_t first, efiboot_partition *where, uint32_t *sector_size)
 {
     dos64_disk_info info;
     part_table      table;
@@ -349,9 +348,9 @@ static uint8_t *find_loader(char source, const char *prefix, size_t *size)
 
     if(data) return data;
 
-    dos64_disk_info info;
-    boot_partition  efi;
-    uint32_t        sector_size;
+    dos64_disk_info   info;
+    efiboot_partition efi;
+    uint32_t          sector_size;
 
     if(dos64_ioctl(source - 'A' + 1, DOS64_IOCTL_DISK_INFO, (uint64_t)&info) < 0 ||
        !find_partition(info.disk, 0, &efi, &sector_size))
@@ -408,7 +407,7 @@ int main(int argc, char **argv)
 
         if(!dos64_stricmp(a, "/LIST"))
         {
-            boot_list();
+            efiboot_list();
             return 0;
         }
 
@@ -416,7 +415,7 @@ int main(int argc, char **argv)
         {
             uint16_t number = (uint16_t)strtoul(a + 9, NULL, 16);
 
-            if(!boot_set_default(number))
+            if(!efiboot_set_default(number))
             {
                 out("There is no boot entry Boot%04X\n", number);
                 return 1;
@@ -493,10 +492,10 @@ int main(int argc, char **argv)
     }
 
     // Where the loader goes: the disk's EFI System partition, or the volume itself when it is FAT and there is none.
-    boot_partition loader_place;
-    uint32_t       sector_size;
-    bool           exfat = !dos64_stricmp(drive.filesystem, "exFAT");
-    bool           esp   = find_partition(volume.disk, 0, &loader_place, &sector_size);
+    efiboot_partition loader_place;
+    uint32_t          sector_size;
+    bool              exfat = !dos64_stricmp(drive.filesystem, "exFAT");
+    bool              esp   = find_partition(volume.disk, 0, &loader_place, &sector_size);
 
     if(!esp && exfat)
     {
@@ -566,7 +565,7 @@ int main(int argc, char **argv)
 
     snprintf(description, sizeof(description), drive.label[0] ? "DOS64 (%s)" : "DOS64", drive.label);
 
-    if(!boot_install(&loader_place, description, make_default, &number))
+    if(!efiboot_install(&loader_place, description, make_default, &number))
     {
         out("Unable to write the UEFI boot entry\n");
         return 1;

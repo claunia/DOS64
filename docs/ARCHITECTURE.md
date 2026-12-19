@@ -2843,7 +2843,7 @@ primitives going to its tests), `lib/net` to the network stack (`net/core`, its 
 `block/cache.c`, `core/config.c`, `dev/uart.c`, `dev/mouse_state.c` and `dev/ps2_packet.c`). `lib/` keeps `base`,
 `copy`, `cpi`, `dpmi`, `floppy`, `fs`, `kbd`, `nls`, `part`, `pe`, `shell`, `text`, `tui`, `usb` and `vdmini`, each used
 by several components. `lib/smb` came back with the SMB server, SERVER.EXE: the hashes, ciphers and NTLM that it and
-SMB.SYS share (`crypto.c`, `ntlm.c`).
+SMB.SYS share (`crypto.c`, `ntlm.c`). `lib/efiboot` came with SETUP: the UEFI boot entries that it and SYS make.
 
 ### D155: FTP, Microsoft's FTP's commands with FTPS by default
 

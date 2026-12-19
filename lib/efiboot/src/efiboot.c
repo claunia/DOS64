@@ -17,8 +17,8 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 /**
- * @file bootvar.c
- * @brief SYS's UEFI boot entries: the Boot#### load option of a volume, BootOrder, and listing them.
+ * @file efiboot.c
+ * @brief UEFI boot entries for SYS and SETUP: the Boot#### load option of a volume, BootOrder, and listing them.
  *
  * A volume's entry is a short-form device path, as the UEFI specification allows: its partition, by number, place and
  * the disk's MBR signature or the partition's GPT GUID, then the loader's path. The firmware finds the disk by that
@@ -30,7 +30,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "sys.h"
+#include <efiboot/efiboot.h>
 
 #define LOAD_OPTION_ACTIVE 0x00000001
 #define VARIABLE_ACCESS    0x00000007  ///< Non-volatile, boot service and runtime access.
@@ -75,7 +75,7 @@ static size_t put_utf16(uint8_t *p, const char *text)
 }
 
 /** The device path of the loader on @p where: the partition, the file, the end. Its length. */
-static size_t device_path(uint8_t *p, const boot_partition *where)
+static size_t device_path(uint8_t *p, const efiboot_partition *where)
 {
     // Hard drive media node.
     memset(p, 0, 42);
@@ -134,7 +134,7 @@ static const uint8_t *option_parts(const uint8_t *option, long size, char *descr
 }
 
 /** True when the option's path is the loader on @p where: the same partition, the same file. */
-static bool same_place(const uint8_t *option, long size, const boot_partition *where)
+static bool same_place(const uint8_t *option, long size, const efiboot_partition *where)
 {
     char           description[128];
     const uint8_t *path = option_parts(option, size, description, sizeof(description));
@@ -171,7 +171,7 @@ static bool write_order(const uint16_t *order, int count)
     return dos64_uefi_set_variable("BootOrder", &global, VARIABLE_ACCESS, bytes, (size_t)count * 2) >= 0;
 }
 
-bool boot_set_default(uint16_t number)
+bool efiboot_set_default(uint16_t number)
 {
     uint16_t order[MAX_ORDER];
     int      count = read_order(order), at = 0;
@@ -189,7 +189,7 @@ bool boot_set_default(uint16_t number)
     return write_order(order, count);
 }
 
-bool boot_install(const boot_partition *where, const char *description, bool make_default, uint16_t *number)
+bool efiboot_install(const efiboot_partition *where, const char *description, bool make_default, uint16_t *number)
 {
     uint8_t  option[MAX_OPTION];
     uint16_t order[MAX_ORDER];
@@ -244,7 +244,7 @@ bool boot_install(const boot_partition *where, const char *description, bool mak
 
     for(int i = 0; i < count; i++) listed = listed || order[i] == *number;
 
-    if(make_default) return boot_set_default(*number);
+    if(make_default) return efiboot_set_default(*number);
 
     if(!listed && count < MAX_ORDER)
     {
@@ -298,7 +298,7 @@ static void describe_path(const uint8_t *path, long size, char *out, size_t room
         snprintf(out, room, "(BIOS boot device)");
 }
 
-void boot_list(void)
+void efiboot_list(void)
 {
     uint16_t order[MAX_ORDER];
     int      count = read_order(order);

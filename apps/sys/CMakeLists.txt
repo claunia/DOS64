@@ -17,7 +17,7 @@
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
 # Builds SYS.EXE with the DOS64 SDK, and with it lib/part, for finding the EFI System partition, and lib/fs's FAT
-# driver and formatter, for writing the loader on it.
+# driver and formatter, for writing the loader on it, and lib/efiboot for its UEFI boot entry.
 
 cmake_minimum_required(VERSION 3.25)
 project(sys LANGUAGES C)
@@ -25,10 +25,10 @@ project(sys LANGUAGES C)
 set(lib "${CMAKE_CURRENT_SOURCE_DIR}/../../lib")
 
 add_executable(sys
-    bootvar.c
     sys.c
     "${lib}/base/src/crc32.c"
     "${lib}/base/src/string.c"
+    "${lib}/efiboot/src/efiboot.c"
     "${lib}/fs/src/aliases.c"
     "${lib}/fs/src/fat.c"
     "${lib}/fs/src/fat_format.c"
@@ -41,7 +41,7 @@ add_executable(sys
     "${lib}/nls/src/dbcsfile.c"
     "${lib}/nls/src/nls.c"
     "${lib}/part/src/part.c")
-target_include_directories(sys PRIVATE "${lib}/base/include" "${lib}/fs/include" "${lib}/nls/include"
-                                       "${lib}/part/include" "${CMAKE_CURRENT_SOURCE_DIR}")
+target_include_directories(sys PRIVATE "${lib}/base/include" "${lib}/efiboot/include" "${lib}/fs/include"
+                                       "${lib}/nls/include" "${lib}/part/include")
 target_compile_options(sys PRIVATE -Wall -Wextra)
 set_target_properties(sys PROPERTIES OUTPUT_NAME SYS SUFFIX ".EXE" C_STANDARD 17)

@@ -42,3 +42,6 @@ if(DOS64_HOST)
     add_subdirectory(tui)
     add_subdirectory(vdmini)
 endif()
+
+# lib/efiboot, the UEFI boot entries of SYS and SETUP, uses DOS64's system calls only: the programs compile it, and
+# the host has nothing to build.

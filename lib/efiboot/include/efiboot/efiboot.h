@@ -17,12 +17,12 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 /**
- * @file sys.h
- * @brief SYS's UEFI boot entries.
+ * @file efiboot.h
+ * @brief UEFI boot entries, which SYS and SETUP make: a volume's Boot#### load option, BootOrder, and listing them.
  */
 
-#ifndef DOS64_SYS_SYS_H
-#define DOS64_SYS_SYS_H
+#ifndef DOS64_EFIBOOT_EFIBOOT_H
+#define DOS64_EFIBOOT_EFIBOOT_H
 
 #include <stdbool.h>
 #include <stdint.h>
@@ -36,18 +36,18 @@ typedef struct
     uint64_t first, sectors;
     uint8_t  signature[16];  ///< The MBR disk signature, in the first four bytes, or the partition's GPT GUID.
     bool     gpt;
-} boot_partition;
+} efiboot_partition;
 
 /**
  * Creates the Boot#### entry starting DOS64 from the loader on @p where, or updates the one there is, with
  * @p description; it goes first in BootOrder with @p make_default, else last when new. Its number goes to @p number.
  */
-bool boot_install(const boot_partition *where, const char *description, bool make_default, uint16_t *number);
+bool efiboot_install(const efiboot_partition *where, const char *description, bool make_default, uint16_t *number);
 
 /** Moves Boot@p number to the front of BootOrder. False when there is no such entry. */
-bool boot_set_default(uint16_t number);
+bool efiboot_set_default(uint16_t number);
 
 /** Lists the boot entries in BootOrder's order. */
-void boot_list(void);
+void efiboot_list(void);
 
-#endif  // DOS64_SYS_SYS_H
+#endif  // DOS64_EFIBOOT_EFIBOOT_H
