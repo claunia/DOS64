@@ -18,7 +18,8 @@
  */
 /**
  * @file beep.c
- * @brief Beeps: a tone for a while, for DOS64_SYS_AUDIO_BEEP and the console's bell (D167, D168).
+ * @brief Beeps: a tone for a while, for DOS64_SYS_AUDIO_BEEP and the console's bell (D167, D168), and sequences of
+ *        them, for the sounds of the keyboard's access aids (D237).
  *
  * The PC speaker is PIT channel 2's square wave, gated to it through port 61h. A beep sounds until its time is up,
  * which the timer's tick checks, or until another beep replaces it; the caller does not wait. Whether a speaker is
@@ -47,6 +48,11 @@ static volatile uint32_t generation;  ///< Counts the beeps: deferred work for a
 static uint32_t          card_hz, card_ms;
 static bool              hooked;
 
+static beep_note         sequence[BEEP_NOTES_MAX];  ///< The notes of a sequence; the one sounding is before next.
+static volatile unsigned sequence_count, sequence_next;
+
+static void sound_note(uint32_t hz, uint32_t milliseconds);
+
 static void card_start(void *argument)
 {
     if((uint32_t)(uintptr_t)argument == generation) audio_beep(card_hz, card_ms);
@@ -63,6 +69,13 @@ static void beep_tick(uint64_t ticks)
     {
         beep_until = 0;
         pit_speaker_off();
+
+        if(sequence_next < sequence_count)
+        {
+            beep_note note = sequence[sequence_next++];
+
+            sound_note(note.hz, note.milliseconds);
+        }
     }
 
     if(card_until && ticks >= card_until)
@@ -72,10 +85,9 @@ static void beep_tick(uint64_t ticks)
     }
 }
 
-void beep(uint32_t hz, uint32_t milliseconds)
+/** Sounds one note, with interrupts off: a silence of a sequence also lasts its time, so that the next note follows. */
+static void sound_note(uint32_t hz, uint32_t milliseconds)
 {
-    uint64_t flags = cpu_save_flags_and_disable();
-
     if(!hooked) hooked = timer_on_tick(beep_tick);
 
     bool sounds = hz >= BEEP_MIN_HZ && hz <= BEEP_MAX_HZ && milliseconds && hooked;
@@ -84,7 +96,7 @@ void beep(uint32_t hz, uint32_t milliseconds)
 
     if(!sounds)
     {
-        beep_until = 0;
+        beep_until = milliseconds && hooked && sequence_count ? timer_ticks() + milliseconds : 0;
         pit_speaker_off();
     }
     else
@@ -99,6 +111,32 @@ void beep(uint32_t hz, uint32_t milliseconds)
     card_ms    = milliseconds;
     card_until = hooked ? timer_ticks() + card_ms + CARD_HOLD : 0;
     work_defer(card_start, (void *)(uintptr_t)generation);
+}
+
+void beep(uint32_t hz, uint32_t milliseconds)
+{
+    uint64_t flags = cpu_save_flags_and_disable();
+
+    sequence_count = sequence_next = 0;
+    sound_note(hz, milliseconds);
+    cpu_restore_flags(flags);
+}
+
+void beep_notes(const beep_note *notes, unsigned count)
+{
+    uint64_t flags = cpu_save_flags_and_disable();
+
+    if(count > BEEP_NOTES_MAX) count = BEEP_NOTES_MAX;
+
+    for(unsigned i = 0; i < count; i++) sequence[i] = notes[i];
+
+    sequence_count = count;
+    sequence_next  = count ? 1 : 0;
+
+    if(count)
+        sound_note(notes[0].hz, notes[0].milliseconds);
+    else
+        sound_note(0, 0);
 
     cpu_restore_flags(flags);
 }

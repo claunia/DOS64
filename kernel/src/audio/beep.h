@@ -36,6 +36,21 @@
  */
 void beep(uint32_t hz, uint32_t milliseconds);
 
+/** A note of a sequence: a tone, or with 0 Hz a silence, for a time. */
+typedef struct
+{
+    uint16_t hz;
+    uint16_t milliseconds;
+} beep_note;
+
+#define BEEP_NOTES_MAX 32  ///< The longest sequence; the notes after are left out.
+
+/**
+ * Sounds @p count notes one after the other, as beep() sounds one, replacing any beep or sequence that sounds and
+ * without waiting; a beep() replaces the sequence in turn. Callable from interrupt handlers.
+ */
+void beep_notes(const beep_note *notes, unsigned count);
+
 /** Registers DOS64_SYS_AUDIO_BEEP. */
 void beep_syscalls_init(void);
 
