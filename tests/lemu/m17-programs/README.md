@@ -487,6 +487,35 @@ The live USB image with a 1.44M FAT12 image in drive A:, as for the raw floppy I
    `XDFCOPY A: C:\DISK.XDF` makes an image of an XDF disk, `XDFCOPY C:\DISK.XDF A:` writes it to a blank disk,
    which then reads the same with `XDF`, and `XDFCOPY A: A:` copies one with a disk change.
 
+## MAXVIEW
+
+MAXVIEW is driven with the keyboard, and with the mouse where a step says so; each step's screen is compared with
+what it describes.
+
+1. **Starting.** `MAXVIEW /?` shows its usage; `HELP MAXVIEW` its topic. `MAXVIEW` shows the menu bar (File, Options,
+   View, Help, MAXVIEW), the top window split into C:'s tree and C:\ itself, and the bottom window with the drives, in
+   the Color scheme: blue on grey between the windows, cyan and grey scroll bars.
+2. **Running.** `COPY C:\SAMPLES\HELLO.EXE "C:\Hello World.exe"` first. The arrows move the frame to `Hello World.exe`;
+   Enter shows Open Application, `a b` and Enter run it on a cleared screen, `argv[1] = "a"`, and a key comes back.
+   Options' Enter DOS commands gives COMMAND.COM's prompt, and `EXIT` comes back.
+3. **Files.** A NOTE.TXT in C:\: File's Show contents shows its text, Ctrl+T in hexadecimal; Copy to C:\DEMOS asks
+   first and DIR C:\DEMOS then lists it with its time; Delete asks first and it is gone; File's Undelete runs
+   UNDELETE, which puts it back as ?OTE.TXT with its first letter typed. Find with `HELLO*.*` lists
+   C:\SAMPLES\HELLO.EXE, and Go To shows it selected. Format diskette on the hard disk says it formats only
+   diskettes. With the mouse, NOTE.TXT dragged onto DEMOS asks to copy it there.
+4. **Applications.** With HELLO.EXE selected, Options' Configure application, `HLO` in the first Documents field,
+   Takes parameters off, the Games icons (Up in the Icon type window), Install: HELLO.EXE and any *.HLO show the
+   Games icons, and opening an .HLO runs `C:\HELLO.EXE` with its name at once.
+5. **Colours and settings.** Options' Color schemes previews each set as Up and Down choose it; Pastel and OK color
+   the desktop green, yellow and cyan. View's Show as text, then Save preferences, then File's Exit to DOS:
+   \DOS64\MAXVIEW.INI has `CurrentColor=4` and `View=1`, and MAXVIEW starts again in Pastel and as text.
+6. **Accessories.** MAXVIEW's Calculator, `12*3=` and `M+` typed: 36, with an m. A click in a window sends it behind,
+   showing only between the windows; Tab from the bottom window brings it back with 36; Alt+F4 closes it; dragged by
+   its title bar with the mouse, it moves. The Clock shows the time and date; Right twice and Up add a minute to the
+   system's time, which TIME then shows; Enter gives A and 12 : 00 am, and Space shows the alarm's note.
+7. **Help.** F1 drops down the Help menu; each of its topics lists keys; F1 in any dialog shows its help. F10 drops
+   down the MAXVIEW menu, and Information shows MAXVIEW's box with DOS64's version.
+
 ## Expected result
 
 Each program does what its scenario says, with the messages it gives.

@@ -1,0 +1,40 @@
+.topic MAXVIEW
+.title MAXVIEW
+Starts MAXVIEW, DOS64's graphical shell, which shows the drives and their
+folders and files in windows and runs programs from them, after DR DOS 6's
+ViewMAX.
+
+MAXVIEW
+
+MAXVIEW needs a VGA display, on which it uses the 640x480 graphics mode,
+and works with the keyboard and the mouse. File's Exit to DOS ends it.
+.page Notes
+The top window shows the current drive: its tree of folders on the left,
+the folder chosen on the right. The bottom window shows the drives. Opening
+a drive or folder shows it in its window; the close box goes back up. Tab
+goes from window to window; the Help menu lists every key.
+
+  File      Opens or runs, shows a file's contents, finds files, copies,
+            deletes, shows and changes a file's or folder's information,
+            runs <UNDELETE> and <FORMAT> for diskettes. Icons dragged onto
+            a folder, a drive or a window are copied there.
+  Options   Configure application gives a program its document types,
+            whether it asks for parameters, and its icons; opening a
+            document then runs its program, found in the document's folder
+            or on the <PATH>. Preferences, Color schemes (ViewMAX's eight)
+            and Save preferences; Enter DOS commands starts <COMMAND>.
+  View      Text or icons, the order, wildcards, the tree, Refresh.
+  MAXVIEW   Information, and the Calculator and the Clock: windows of
+            their own over the others, which Alt+F4 closes. The Clock sets
+            the date and time, and has an alarm that sounds while MAXVIEW
+            runs.
+
+Programs run on a cleared screen in text mode, and MAXVIEW comes back after
+them; those MAXVIEW starts wait for a key first.
+
+Save preferences, or ending MAXVIEW when the preferences say so, writes
+MAXVIEW.INI beside MAXVIEW.EXE in \DOS64: the preferences, both windows,
+the programs configured and the colour schemes, in the layout of ViewMAX's
+VIEWMAX.INI. MAXVIEW reads it when it starts.
+
+Related: <COMMAND>, <EDIT>, <UNDELETE>, <FORMAT>, <PATH>

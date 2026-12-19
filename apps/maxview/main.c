@@ -431,7 +431,8 @@ int main(int argc, char **argv)
     for(int i = 1; i < argc; i++)
         if(!strcmp(argv[i], "/?"))
         {
-            printf("Starts MAXVIEW, DOS64's graphical shell.\n\nMAXVIEW\n");
+            printf("Starts MAXVIEW, DOS64's graphical shell, after DR DOS 6's ViewMAX.\n\nMAXVIEW\n\n"
+                   "It needs a VGA display. Its settings are in MAXVIEW.INI, beside MAXVIEW.EXE.\n");
             return 0;
         }
 
