@@ -259,10 +259,33 @@ static int cmd_inkey(const char *arguments)
     return 0;
 }
 
-/** INPUT's own line reading, for /D, /L and /P: printable keys, Backspace, Esc and Enter. */
-static bool read_restricted(const input_options *o, char *out, size_t size)
+/**
+ * INPUT's own line reading, for /D, /L and /P: printable keys, Backspace, Esc and Enter. It starts with @p initial,
+ * /E's value, as far as it fits.
+ */
+static bool read_restricted(const input_options *o, const char *initial, char *out, size_t size)
 {
     size_t n = 0, most = o->length > 0 && (size_t)o->length < size ? (size_t)o->length : size - 1;
+    size_t length = initial ? strlen(initial) : 0;
+
+    for(size_t at = 0; at < length;)
+    {
+        size_t next = shell_text_next(initial, length, at), bytes = next - at;
+
+        if(shell_text_cells(out, n) >= most || n + bytes >= size ||
+           (option(o, 'D') && !isdigit((unsigned char)initial[at])))
+            break;
+
+        memcpy(out + n, initial + at, bytes);
+        n += bytes;
+
+        if(option(o, 'P'))
+            out_print("*");
+        else
+            out_print("%.*s", (int)bytes, initial + at);
+
+        at = next;
+    }
 
     for(;;)
     {
@@ -335,7 +358,7 @@ static int cmd_input(const char *arguments)
 
         if(option(&o, 'D') || option(&o, 'L') || option(&o, 'P') || o.length > 0)
         {
-            if(!read_restricted(&o, line, sizeof(line))) return 1;
+            if(!read_restricted(&o, current, line, sizeof(line))) return 1;
 
             if(!option(&o, 'X')) out_print("\n");
         }

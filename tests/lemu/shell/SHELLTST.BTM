@@ -246,6 +246,10 @@ echo [%KEY]
 keystack "typed text" 13
 input Type something: %%LINE > nul
 echo [%LINE]
+set LINE=12
+keystack "3" 13
+input /e /l5 %%LINE > nul
+echo [%LINE]
 keystack 13
 pause > nul
 echo after PAUSE

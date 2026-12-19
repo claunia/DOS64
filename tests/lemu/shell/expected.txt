@@ -132,6 +132,7 @@ nothing is an unknown command
 Press a key: y
 [y]
 [typed text]
+[123]
 after PAUSE
 == SELECT LIST
 picked lines.txt
