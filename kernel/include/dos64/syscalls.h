@@ -874,6 +874,18 @@ extern "C"
 #define DOS64_SYS_USB_DEVICE   0x0B31
 /** (index, dos64_acpi_device_info *): device @p index of ACPI's namespace that has a _HID, in namespace order. */
 #define DOS64_SYS_ACPI_DEVICE  0x0B32
+/**
+ * (dos64_smbios_info *, buffer or NULL, size): the SMBIOS version and entry point, SMBIOS 3's when there is one, and
+ * the structure table into the buffer, as much as fits; returns the table's bytes. DOS64_E_NO_MORE_FILES without
+ * SMBIOS.
+ */
+#define DOS64_SYS_SMBIOS       0x0B33
+/**
+ * (index, dos64_acpi_table_info *, buffer or NULL, size): ACPI table @p index, the root table (XSDT or RSDT) first,
+ * then those it lists, then the DSDT and the FACS: what it is, and its bytes into the buffer, as many as fit; returns
+ * its length. DOS64_E_NO_MORE_FILES past the last.
+ */
+#define DOS64_SYS_ACPI_TABLE   0x0B34
 
 /**
  * (const dos64_vdm_memory *, const dos64_vdm_block *, count): what DOS programs get in the VDM, as the VDM found it
@@ -1749,6 +1761,25 @@ extern "C"
 
         char location[24];  ///< Its controller and ports, as "usb3:1.2".
     } dos64_usb_device_info;
+
+    /** What DOS64_SYS_SMBIOS gives besides the structure table. */
+    typedef struct
+    {
+        uint8_t  major, minor, revision;  ///< Version, as 3.4.0; revision is SMBIOS 3's docrev, or 0.
+        uint8_t  entry_length;            ///< Bytes of the entry point, as the firmware gave it.
+        uint8_t  entry[32];               ///< The entry point: "_SM_" or "_SM3_" and the rest.
+        uint32_t table_length;            ///< Bytes of the structure table; SMBIOS 3's maximum.
+        uint32_t structures;              ///< Structures, as a 2.x entry point counts them; 0 for SMBIOS 3.
+        uint64_t table_address;           ///< Where the table is in physical memory.
+    } dos64_smbios_info;
+
+    /** What DOS64_SYS_ACPI_TABLE gives besides the table's bytes. */
+    typedef struct
+    {
+        char     signature[4];  ///< As "FACP"; the FACS's is "FACS".
+        uint32_t length;
+        uint64_t address;  ///< In physical memory.
+    } dos64_acpi_table_info;
 
 #define DOS64_ACPI_CIDS 4  ///< _CIDs dos64_acpi_device_info gives at most.
 

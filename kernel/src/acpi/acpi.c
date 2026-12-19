@@ -45,6 +45,8 @@ acpi_tables acpi_info;
 
 static const acpi_header *root;
 static bool               root_is_xsdt;
+static uint64_t           root_address;  ///< The root table's physical address.
+static uint64_t           facs_address;  ///< The FACS's, from the FADT, or 0.
 
 /** Returns a readable address for ACPI memory: the direct map when it covers it, a device mapping otherwise. */
 static const void *map(uint64_t physical, uint64_t length)
@@ -73,6 +75,36 @@ const acpi_header *acpi_map_table(uint64_t physical)
     header = map(physical, header->length);
 
     return header && checksum_ok(header, header->length) ? header : NULL;
+}
+
+const void *acpi_map_memory(uint64_t physical, uint64_t length) { return map(physical, length); }
+
+uint64_t acpi_table_address(uint32_t index)
+{
+    if(!root) return 0;
+
+    uint32_t entry_size = root_is_xsdt ? 8 : 4;
+    uint32_t entries    = (root->length - sizeof(acpi_header)) / entry_size;
+
+    if(index == 0) return root_address;
+
+    if(index <= entries)
+    {
+        uint64_t physical = 0;
+
+        base_memcpy(&physical, (const uint8_t *)(root + 1) + (index - 1) * entry_size, entry_size);
+        return physical;
+    }
+
+    // Then the DSDT and the FACS, which the FADT names, those of them there are.
+    uint64_t after[2] = {acpi_info.dsdt_address, facs_address};
+
+    index -= entries + 1;
+
+    for(int i = 0; i < 2; i++)
+        if(after[i] && index-- == 0) return after[i];
+
+    return 0;
 }
 
 const acpi_header *acpi_find_table(const char signature[4], uint32_t index)
@@ -197,6 +229,23 @@ static void parse_fadt(const acpi_header *fadt)
     }
 
     // The 64-bit addresses of ACPI 2.0, when present, take precedence.
+    if(fadt->length >= 40)
+    {
+        uint32_t facs;
+
+        base_memcpy(&facs, p + 36, 4);
+        facs_address = facs;
+    }
+
+    if(fadt->length >= 140)
+    {
+        uint64_t facs;
+
+        base_memcpy(&facs, p + 132, 8);
+
+        if(facs) facs_address = facs;
+    }
+
     if(fadt->length >= 148)
     {
         uint64_t dsdt;
@@ -299,9 +348,14 @@ void acpi_init(void)
     {
         root         = acpi_map_table(r->xsdt_address);
         root_is_xsdt = root != NULL;
+        root_address = r->xsdt_address;
     }
 
-    if(!root) root = acpi_map_table(r->rsdt_address);
+    if(!root)
+    {
+        root         = acpi_map_table(r->rsdt_address);
+        root_address = r->rsdt_address;
+    }
 
     if(!root)
     {

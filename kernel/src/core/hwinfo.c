@@ -18,9 +18,11 @@
  */
 /**
  * @file hwinfo.c
- * @brief The machine's hardware for programs: the PCI functions, the USB devices and ACPI's devices (D174).
+ * @brief The machine's hardware for programs: the PCI functions, the USB devices and ACPI's devices (D174), and the
+ * SMBIOS and ACPI tables (D200).
  *
- * What INSTALLHW needs to find the drivers that fit the machine, as MEM's system calls give what is in memory.
+ * What INSTALLHW needs to find the drivers that fit the machine, and SYSINFO to tell all about it, as MEM's system
+ * calls give what is in memory.
  */
 
 #include <base/string.h>
@@ -30,6 +32,7 @@
 #include "acpi/acpi.h"
 #include "acpi/aml.h"
 #include "core/hwinfo.h"
+#include "core/kernel.h"
 #include "core/syscall.h"
 #include "usb/core.h"
 
@@ -165,9 +168,86 @@ static int64_t sys_acpi_device(syscall_frame *frame)
     return SYSCALL_ERROR(DOS64_E_NO_MORE_FILES);
 }
 
+/** Copies @p length bytes of firmware memory at @p physical to the program, as many as @p size allows. */
+static int64_t copy_out(void *to, uint64_t size, uint64_t physical, uint64_t length)
+{
+    uint64_t n = length < size ? length : size;
+
+    if(!to || !n) return 0;
+
+    const void *from = acpi_map_memory(physical, n);
+
+    return from ? user_write(to, from, n) : SYSCALL_ERROR(DOS64_E_INVALID_DATA);
+}
+
+static uint16_t get16(const uint8_t *p) { return (uint16_t)(p[0] | p[1] << 8); }
+
+static uint32_t get32(const uint8_t *p) { return get16(p) | (uint32_t)get16(p + 2) << 16; }
+
+static int64_t sys_smbios(syscall_frame *frame)
+{
+    dos64_smbios_info info;
+    const uint8_t    *entry = NULL;
+
+    base_memset(&info, 0, sizeof(info));
+
+    // SMBIOS 3's 64-bit entry point, "_SM3_", or the 32-bit one, "_SM_".
+    if(boot_info->smbios3 && (entry = acpi_map_memory(boot_info->smbios3, 24)) && !base_memcmp(entry, "_SM3_", 5))
+    {
+        info.major         = entry[7];
+        info.minor         = entry[8];
+        info.revision      = entry[9];
+        info.entry_length  = entry[6] < 32 ? entry[6] : 32;
+        info.table_length  = get32(entry + 12);
+        info.table_address = get32(entry + 16) | (uint64_t)get32(entry + 20) << 32;
+    }
+    else if(boot_info->smbios && (entry = acpi_map_memory(boot_info->smbios, 31)) && !base_memcmp(entry, "_SM_", 4))
+    {
+        info.major         = entry[6];
+        info.minor         = entry[7];
+        info.entry_length  = entry[5] < 32 ? entry[5] : 32;
+        info.table_length  = get16(entry + 0x16);
+        info.table_address = get32(entry + 0x18);
+        info.structures    = get16(entry + 0x1C);
+    }
+    else
+        return SYSCALL_ERROR(DOS64_E_NO_MORE_FILES);
+
+    base_memcpy(info.entry, entry, info.entry_length);
+
+    int64_t status = user_write((void *)SYSCALL_ARG0(frame), &info, sizeof(info));
+
+    if(status >= 0)
+        status = copy_out((void *)SYSCALL_ARG1(frame), SYSCALL_ARG2(frame), info.table_address, info.table_length);
+
+    return status < 0 ? status : info.table_length;
+}
+
+static int64_t sys_acpi_table(syscall_frame *frame)
+{
+    uint64_t       address = SYSCALL_ARG0(frame) > UINT32_MAX ? 0 : acpi_table_address((uint32_t)SYSCALL_ARG0(frame));
+    const uint8_t *head;
+
+    if(!address || !(head = acpi_map_memory(address, 8))) return SYSCALL_ERROR(DOS64_E_NO_MORE_FILES);
+
+    dos64_acpi_table_info info;
+
+    base_memcpy(info.signature, head, 4);
+    info.length  = get32(head + 4);
+    info.address = address;
+
+    int64_t status = user_write((void *)SYSCALL_ARG1(frame), &info, sizeof(info));
+
+    if(status >= 0) status = copy_out((void *)SYSCALL_ARG2(frame), SYSCALL_ARG3(frame), address, info.length);
+
+    return status < 0 ? status : info.length;
+}
+
 void hwinfo_syscalls_init(void)
 {
     syscall_register(DOS64_SYS_PCI_FUNCTION, sys_pci_function);
     syscall_register(DOS64_SYS_USB_DEVICE, sys_usb_device);
     syscall_register(DOS64_SYS_ACPI_DEVICE, sys_acpi_device);
+    syscall_register(DOS64_SYS_SMBIOS, sys_smbios);
+    syscall_register(DOS64_SYS_ACPI_TABLE, sys_acpi_table);
 }

@@ -493,6 +493,10 @@ extern "C"
     int64_t dos64_get_pci_function(unsigned index, dos64_pci_function *info);
     int64_t dos64_get_usb_device(unsigned index, dos64_usb_device_info *info);
     int64_t dos64_get_acpi_device(unsigned index, dos64_acpi_device_info *info);
+    /** The SMBIOS entry point, and the structure table into @p table, as much as fits; returns the table's bytes. */
+    int64_t dos64_get_smbios(dos64_smbios_info *info, void *table, size_t size);
+    /** ACPI table @p index, and its bytes into @p table, as many as fit; returns its length. */
+    int64_t dos64_get_acpi_table(unsigned index, dos64_acpi_table_info *info, void *table, size_t size);
     /** The default device to play or record on (DOS64_AUDIO_DEFAULT_*), and choosing it. */
     int64_t dos64_audio_get_default(unsigned which);
     int64_t dos64_audio_set_default(unsigned which, unsigned device);

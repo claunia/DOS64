@@ -145,6 +145,15 @@ const acpi_header *acpi_find_table(const char signature[4], uint32_t index);
 /** Maps the table at @p physical and checks its checksum. Returns NULL when it is not valid. */
 const acpi_header *acpi_map_table(uint64_t physical);
 
+/** Maps @p length bytes of firmware memory at @p physical, without checking them; NULL when they cannot be. */
+const void *acpi_map_memory(uint64_t physical, uint64_t length);
+
+/**
+ * The physical address of table @p index of those the firmware gives: 0 the root table (the XSDT, or the RSDT), then
+ * each it lists, then the DSDT and the FACS; 0 past the last.
+ */
+uint64_t acpi_table_address(uint32_t index);
+
 /**
  * Loads the DSDT and the SSDTs into the AML namespace, tells the firmware the interrupt model (\_PIC), runs the
  * devices' _INI methods, and logs the floppy controllers it finds.

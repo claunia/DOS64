@@ -713,6 +713,12 @@ int64_t dos64_get_usb_device(unsigned index, dos64_usb_device_info *info)
 int64_t dos64_get_acpi_device(unsigned index, dos64_acpi_device_info *info)
 { return dos64_syscall(DOS64_SYS_ACPI_DEVICE, index, (uintptr_t)info, 0, 0, 0, 0); }
 
+int64_t dos64_get_smbios(dos64_smbios_info *info, void *table, size_t size)
+{ return dos64_syscall(DOS64_SYS_SMBIOS, (uintptr_t)info, (uintptr_t)table, size, 0, 0, 0); }
+
+int64_t dos64_get_acpi_table(unsigned index, dos64_acpi_table_info *info, void *table, size_t size)
+{ return dos64_syscall(DOS64_SYS_ACPI_TABLE, index, (uintptr_t)info, (uintptr_t)table, size, 0, 0); }
+
 int64_t dos64_audio_get_default(unsigned which)
 { return dos64_syscall(DOS64_SYS_AUDIO_GET_DEFAULT, which, 0, 0, 0, 0, 0); }
 

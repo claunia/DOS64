@@ -286,6 +286,12 @@ With the FAT12 diskette with DOCS (TESTING.md, SUB with README.md) and TOOLS (AG
 6. **MIRROR.** `MIRROR /TA` says `The Delete Tracker protects drive A:.`, `UNDELETE /STATUS` shows it, and `MIRROR /U`
    stops it.
 
+## Firmware tables
+
+`C:\TESTS\FWTABLES` reads the SMBIOS structure table, which walks to its end-of-table structure, and every ACPI
+table, the root first, each adding up to zero but the FACS, with an FACP and a DSDT among them; it writes
+`FWTABLES: all passed` to the serial port.
+
 ## Expected result
 
 Each program does what its scenario says, with the messages it gives.

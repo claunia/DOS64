@@ -3570,3 +3570,12 @@ classes; USB vendors, products and classes), each record its key and the offset 
 are kept once. The databases' versions and header comments, which carry their notices, go in too. SYSINFO reads the file
 whole, 2 MB, and finds a name by binary search; the text files would be 2.4 MB and need parsing on every start. Updating
 the names is updating the submodules.
+
+### D200: Programs read the SMBIOS and ACPI tables through two system calls
+
+2026-12-19. SYSINFO decodes the firmware's tables itself, so the kernel gives them as they are. DOS64_SYS_SMBIOS gives
+the SMBIOS version and entry point, SMBIOS 3's 64-bit one when the loader found it and the 32-bit one otherwise, and
+copies the structure table into the program's buffer, as much as fits, returning its length. DOS64_SYS_ACPI_TABLE gives
+ACPI tables by index, the XSDT, or the RSDT, first, then each table it lists, then the DSDT and the FACS that the FADT
+names, with their signatures, lengths and addresses, and copies each one's bytes the same way. Decoding stays in the
+program: the kernel only reads what it already maps for its own ACPI.
