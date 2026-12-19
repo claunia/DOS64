@@ -45,17 +45,21 @@
 /** ScanDisk's colours, or those of a monochrome screen. */
 typedef struct
 {
-    uint8_t background, title, text, mark;
+    uint8_t background, title, text, mark, item;
     uint8_t button, button_hotkey, button_focused, shadow;
     uint8_t bar_done, bar_rest, percent;
     uint8_t unused, partly, used, bad;  ///< The map's blocks before they are read; read ones swap in a yellow ground.
     uint8_t read_unused, read_partly, read_used;
 } palette;
 
-static const palette colour = {0x1F, 0x1B, 0x1B, 0x1F, 0x70, 0x7F, 0xF0, 0x10, 0x1E,
-                               0x17, 0x1B, 0x30, 0x3B, 0x30, 0x4F, 0xE6, 0xE7, 0xE0};
-static const palette mono   = {0x07, 0x0F, 0x07, 0x0F, 0x70, 0x70, 0x0F, 0x00, 0x0F,
+static const palette colour = {0x1F, 0x1B, 0x1B, 0x1F, 0x17, 0x70, 0x7F, 0x7F, 0x10, 0x1E,
+                               0x1E, 0x1B, 0x30, 0x3B, 0x30, 0x4F, 0xE6, 0xE7, 0xE0};
+static const palette mono   = {0x07, 0x0F, 0x07, 0x0F, 0x07, 0x70, 0x70, 0x0F, 0x00, 0x0F,
                                0x07, 0x0F, 0x07, 0x07, 0x07, 0x70, 0x70, 0x70, 0x70};
+
+/// The columns ScanDisk's screen spans, and the rows of its buttons, as MS-DOS 6.22's ScanDisk lays it out.
+#define MARGIN         5
+#define BUTTONS_ROW(s) ((int)(s)->rows - 5)
 
 typedef struct
 {
@@ -124,20 +128,21 @@ static void draw_buttons(ui *u, int row)
 static void draw_progress(ui *u)
 {
     tui_screen *s   = &u->screen;
-    int         row = (int)s->rows - 2, start = 20, width = (int)s->columns - start - 2;
+    int         row = (int)s->rows - 2, start = 20, width = (int)s->columns - MARGIN - start;
     char        text[32];
 
     tui_fill(s, (tui_rect){row - 1, 0, 2, (int)s->columns}, ' ', u->p->background);
 
-    for(int c = 2; c < (int)s->columns - 2; c++) tui_put(s, row - 1, c, tui_line(s, 0xC4), u->p->text);
+    for(int c = MARGIN; c < (int)s->columns - MARGIN; c++) tui_put(s, row - 1, c, tui_line(s, 0xC4), u->p->text);
 
     snprintf(text, sizeof(text), "%3u%% complete", u->percent);
-    put_text(u, row, 2, text, u->p->percent);
+    put_text(u, row, MARGIN, text, u->p->percent);
 
+    // Full blocks for what is done, and a light shade for the rest, yellow on blue.
     int done = (int)(u->percent * (unsigned)width / 100);
 
     for(int c = 0; c < width; c++)
-        tui_put(s, row, start + c, tui_line(s, c < done ? 0xDB : 0xB1), c < done ? u->p->bar_done : u->p->bar_rest);
+        tui_put(s, row, start + c, tui_line(s, c < done ? 0xDB : 0xB0), c < done ? u->p->bar_done : u->p->bar_rest);
 }
 
 static void draw_main(ui *u)
@@ -146,23 +151,24 @@ static void draw_main(ui *u)
     char        line[80];
 
     tui_fill(s, (tui_rect){0, 0, (int)s->rows, (int)s->columns}, ' ', u->p->background);
-    put_text(u, 1, 2, "DOS64 ScanDisk", u->p->title);
+    put_text(u, 2, MARGIN, "DOS64 ScanDisk", u->p->title);
 
-    for(int c = 2; c < (int)s->columns - 2; c++) tui_put(s, 2, c, tui_line(s, 0xC4), u->p->text);
+    for(int c = MARGIN; c < (int)s->columns - MARGIN; c++) tui_put(s, 3, c, tui_line(s, 0xC4), u->p->text);
 
     snprintf(line, sizeof(line), "ScanDisk is now checking the following areas of drive %c:", u->job->letter);
-    put_text(u, 4, 2, line, u->p->text);
+    put_text(u, 5, MARGIN, line, u->p->text);
 
+    // The areas in grey, each after its mark: done, being checked, or nothing yet.
     for(int i = 0; i < AREAS; i++)
     {
         static const uint8_t marks[] = {' ', 0xAF, 0xFB, ' '};
 
-        tui_put(s, 6 + i, 10, tui_line(s, marks[u->state[i]]), u->p->mark);
-        put_text(u, 6 + i, 14, i < FS_AREA_COUNT ? area_names[i] : "Surface scan",
-                 u->state[i] == 3 ? (uint8_t)((u->p->background & 0xF0) | 0x07) : u->p->text);
+        tui_put(s, 7 + i, MARGIN + 2, tui_line(s, marks[u->state[i]]), u->p->mark);
+        put_text(u, 7 + i, MARGIN + 8, i < FS_AREA_COUNT ? area_names[i] : "Surface scan",
+                 u->state[i] == 3 ? (uint8_t)((u->p->background & 0xF0) | 0x08) : u->p->item);
     }
 
-    draw_buttons(u, (int)s->rows - 7);
+    draw_buttons(u, BUTTONS_ROW(s));
     draw_progress(u);
 }
 
@@ -442,7 +448,7 @@ static bool on_progress(void *context, fs_check_area area, uint64_t done, uint64
     u->percent = base + (unsigned)(total ? area_weight[area] * (done > total ? total : done) / total : 0);
     draw_progress(u);
 
-    return poll(u, (int)u->screen.rows - 7);
+    return poll(u, BUTTONS_ROW(&u->screen));
 }
 
 // ----- The surface scan
@@ -665,9 +671,9 @@ int screen_scan(scan_job *job, const scan_options *options)
     // ScanDisk's colours want bright backgrounds rather than blinking.
     dos64_video_blink(0);
 
-    u.buttons[0] = (button){"&Pause", 10};
-    u.buttons[1] = (button){"&More Info", 26};
-    u.buttons[2] = (button){"E&xit", 46};
+    u.buttons[0] = (button){"&Pause", MARGIN};
+    u.buttons[1] = (button){"&More Info", MARGIN + 12};
+    u.buttons[2] = (button){"E&xit", MARGIN + 28};
     u.count      = 3;
     draw_main(&u);
 
