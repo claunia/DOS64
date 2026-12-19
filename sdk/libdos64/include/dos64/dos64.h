@@ -237,6 +237,10 @@ extern "C"
     int64_t        dos64_unsubst(int drive);
     /** The directory a SUBST drive (1 for A:) stands for, as "C:\\DIR". */
     int64_t        dos64_subst_path(int drive, char *buffer, size_t size);
+    /** APPEND's directories and DOS64_APPEND_* flags; NULL keeps the directories. */
+    int64_t        dos64_set_append(const char *directories, unsigned flags);
+    /** APPEND's directories into @p buffer (or NULL); returns its flags. */
+    int64_t        dos64_get_append(char *buffer, size_t size);
     /** Sends a drive's requests (1 for A:) to drive @p to, as ASSIGN does; 0 ends that. */
     int64_t        dos64_assign(int drive, int to);
     /** The drive a drive (1 for A:) is assigned to, 1 for A:, or 0. */

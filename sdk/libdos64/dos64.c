@@ -250,6 +250,12 @@ int64_t dos64_unsubst(int drive) { return dos64_syscall(DOS64_SYS_UNSUBST, (uint
 int64_t dos64_subst_path(int drive, char *buffer, size_t size)
 { return dos64_syscall(DOS64_SYS_SUBST_PATH, (uint64_t)(drive), (uint64_t)(buffer), (uint64_t)(size), 0, 0, 0); }
 
+int64_t dos64_set_append(const char *directories, unsigned flags)
+{ return dos64_syscall(DOS64_SYS_SET_APPEND, (uint64_t)(directories), flags, 0, 0, 0, 0); }
+
+int64_t dos64_get_append(char *buffer, size_t size)
+{ return dos64_syscall(DOS64_SYS_GET_APPEND, (uint64_t)(buffer), (uint64_t)(size), 0, 0, 0, 0); }
+
 int64_t dos64_assign(int drive, int to)
 { return dos64_syscall(DOS64_SYS_ASSIGN, (uint64_t)(drive), (uint64_t)(to), 0, 0, 0, 0); }
 
