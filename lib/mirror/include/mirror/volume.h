@@ -76,6 +76,14 @@ extern "C"
     mirror_status mirror_find_image(const mirror_drive *d, mirror_info *info, mirror_range **ranges,
                                     mirror_range **runs);
 
+    /** Finds the image in a file of the drive's root, such as MIRROR.BAK, through its runs, as mirror_find_image(). */
+    mirror_status mirror_find_file_image(const mirror_drive *d, const char *name, mirror_info *info,
+                                         mirror_range **ranges, mirror_range **runs);
+
+    /** Reads the image from the runs @p saved, as mirror_find_image() does once it has them. */
+    mirror_status mirror_open_image(const mirror_drive *d, const mirror_range *saved, uint32_t saved_count,
+                                    mirror_info *info, mirror_range **ranges, mirror_range **runs);
+
     /**
      * Calls @p each with the image's data, range after range, a piece at a time: @p sector of the drive the piece
      * was saved from, @p count sectors of it in @p data. Stops when it returns false. False when the image cannot be

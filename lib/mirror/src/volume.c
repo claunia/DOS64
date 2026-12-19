@@ -334,9 +334,15 @@ mirror_status mirror_save_image(const mirror_drive *d, uint8_t by, const mirror_
 
     // The file ends with its last run the image takes: what it grew past that goes, before the volume's sectors are
     // read, so that a saved FAT and directory show the file as it stays.
-    if(dos64_seek(handle, (int64_t)((used[run_total - 1].file + used[run_total - 1].count) * d->sector_size),
-                  DOS64_SEEK_SET) < 0 ||
-       dos64_truncate(handle) < 0 || dos64_flush(handle) < 0 || dos64_commit_buffers(0) < 0)
+    // It is closed, for its directory entry to get its size, and opened again; hidden and system already, as it stays.
+    bool closed = dos64_seek(handle, (int64_t)((used[run_total - 1].file + used[run_total - 1].count) * d->sector_size),
+                             DOS64_SEEK_SET) >= 0 &&
+                  dos64_truncate(handle) >= 0 && dos64_close(handle) >= 0;
+
+    handle = -1;
+
+    if(!closed || dos64_set_attributes(path, DOS64_ATTR_HIDDEN | DOS64_ATTR_SYSTEM) < 0 ||
+       (handle = dos64_open(path, DOS64_OPEN_READ_WRITE, 0)) < 0 || dos64_commit_buffers(0) < 0)
     {
         status = MIRROR_E_FILE;
         goto done;
@@ -411,7 +417,10 @@ done:
     if(handle >= 0) dos64_close(handle);
 
     if(path[0] && status != MIRROR_OK)
+    {
+        dos64_set_attributes(path, 0);
         dos64_delete(path);
+    }
     else if(path[0])
         dos64_set_attributes(path, DOS64_ATTR_READ_ONLY | DOS64_ATTR_HIDDEN | DOS64_ATTR_SYSTEM);
 
@@ -503,6 +512,22 @@ static bool add_to_checksum(void *context, uint64_t sector, uint64_t count, cons
     return true;
 }
 
+/**
+ * Whether the image's runs table is the runs it is read from: the same runs, but that the file's last one may go on
+ * past the image, and the file have runs after it.
+ */
+static bool runs_agree(const mirror_range *table, uint32_t count, const mirror_range *saved, uint32_t saved_count)
+{
+    if(!count || count > saved_count) return false;
+
+    for(uint32_t i = 0; i < count; i++)
+        if(table[i].sector != saved[i].sector || table[i].count > saved[i].count ||
+           (i + 1 < count && table[i].count != saved[i].count))
+            return false;
+
+    return true;
+}
+
 mirror_status mirror_find_image(const mirror_drive *d, mirror_info *info, mirror_range **ranges, mirror_range **runs)
 {
     uint8_t      record[MIRROR_HEADER];
@@ -522,6 +547,39 @@ mirror_status mirror_find_image(const mirror_drive *d, mirror_info *info, mirror
 
     if(!mirror_save_read(record, saved, 64, &saved_count)) return MIRROR_E_DAMAGED;
 
+    return mirror_open_image(d, saved, saved_count, info, ranges, runs);
+}
+
+mirror_status mirror_find_file_image(const mirror_drive *d, const char *name, mirror_info *info, mirror_range **ranges,
+                                     mirror_range **runs)
+{
+    char path[16];
+
+    *ranges = *runs = NULL;
+    path_of(d, name, path, sizeof(path));
+
+    int64_t handle = dos64_open(path, DOS64_OPEN_READ, 0);
+
+    if(handle < 0) return MIRROR_E_NONE;
+
+    dos64_extent extents[64];
+    mirror_range saved[64];
+    int64_t      got = dos64_get_file_extents(handle, 0, extents, 64);
+
+    dos64_close(handle);
+
+    if(got <= 0) return MIRROR_E_DAMAGED;
+
+    for(int64_t i = 0; i < got; i++) saved[i] = (mirror_range){extents[i].sector, extents[i].count};
+
+    return mirror_open_image(d, saved, (uint32_t)got, info, ranges, runs);
+}
+
+mirror_status mirror_open_image(const mirror_drive *d, const mirror_range *saved, uint32_t saved_count,
+                                mirror_info *info, mirror_range **ranges, mirror_range **runs)
+{
+    *ranges = *runs = NULL;
+
     // The header, at the start of the first run, then the tables after it.
     placed  *where = malloc(saved_count * sizeof(placed));
     uint8_t *piece = malloc((size_t)PIECE_SECTORS * d->sector_size);
@@ -538,7 +596,7 @@ mirror_status mirror_find_image(const mirror_drive *d, mirror_info *info, mirror
     mirror_status status = MIRROR_E_DAMAGED;
 
     if(image_io(d, where, saved_count, 0, 1, piece, false) && mirror_header_read(piece, info) &&
-       info->sector_size == d->sector_size && info->run_count == saved_count)
+       info->sector_size == d->sector_size && info->run_count <= saved_count)
     {
         uint64_t header = (MIRROR_HEADER + d->sector_size - 1) / d->sector_size;
         uint64_t rs     = mirror_table_sectors(info->range_count, d->sector_size);
@@ -558,7 +616,7 @@ mirror_status mirror_find_image(const mirror_drive *d, mirror_info *info, mirror
 
                 checksum c = {0, d->sector_size};
 
-                if(!memcmp(*runs, saved, saved_count * sizeof(mirror_range)) &&
+                if(runs_agree(*runs, info->run_count, saved, saved_count) &&
                    mirror_read_data(d, info, *ranges, *runs, add_to_checksum, &c) && c.crc == info->data_crc)
                     status = MIRROR_OK;
             }
