@@ -348,6 +348,36 @@ extern "C"
      */
     bool aml_floppy_find(aml_namespace *ns, uint32_t index, aml_floppy *out);
 
+#define AML_BATTERY_UNKNOWN 0xFFFFFFFF  ///< A battery value its firmware does not know.
+
+    /** A battery, a PNP0C0A device: what its _BIX or _BIF and its _BST say. */
+    typedef struct
+    {
+        aml_node *node;
+        bool      present;    ///< _STA says a battery is in the bay.
+        bool      milliamps;  ///< Capacities in mAh and rates in mA; otherwise mWh and mW.
+        bool      rechargeable;
+        uint32_t  design_capacity, full_capacity;  ///< AML_BATTERY_UNKNOWN when not known.
+        uint32_t  design_voltage;                  ///< mV.
+        uint32_t  warning, low;                    ///< The capacities at which the firmware warns.
+        uint32_t  cycles;                          ///< Charge cycles, from _BIX; AML_BATTERY_UNKNOWN without.
+        char      model[32], serial[32], type[32], oem[32];
+        uint32_t  state;      ///< _BST: AML_BATTERY_DISCHARGING and the others.
+        uint32_t  rate;       ///< Of charge or discharge.
+        uint32_t  remaining;  ///< Capacity left.
+        uint32_t  voltage;    ///< mV now.
+    } aml_battery;
+
+#define AML_BATTERY_DISCHARGING 0x01
+#define AML_BATTERY_CHARGING    0x02
+#define AML_BATTERY_CRITICAL    0x04
+
+    /** Describes the @p index th battery bay (PNP0C0A) in the namespace. Returns false when there is none. */
+    bool aml_battery_find(aml_namespace *ns, uint32_t index, aml_battery *out);
+
+    /** Whether the computer runs on mains power, from the first AC adapter's _PSR: 1 yes, 0 no, -1 no adapter. */
+    int aml_ac_online(aml_namespace *ns);
+
     /** A serial port, a PNP0501 (16550) or PNP0500 (8250 or 16450) device. */
     typedef struct
     {

@@ -28,6 +28,7 @@ dos64_add_kernel_image(kernel
     src/acpi/aml/interp.c
     src/acpi/aml/namespace.c
     src/acpi/aml/object.c
+    src/acpi/aml/power.c
     src/acpi/aml/resource.c
     src/acpi/aml/serial.c
     src/acpi/namespace.c

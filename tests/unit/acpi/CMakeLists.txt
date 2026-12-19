@@ -27,7 +27,7 @@ set(DOS64_ACPI_TABLES "${CMAKE_CURRENT_BINARY_DIR}/tables")
 set(acpi_tables)
 
 if(DOS64_IASL)
-    foreach(table floppy interp serial)
+    foreach(table floppy interp power serial)
         set(source "${CMAKE_CURRENT_SOURCE_DIR}/asl/${table}.asl")
 
         # -of keeps constant expressions, so that the interpreter evaluates them.
@@ -52,6 +52,7 @@ dos64_add_unit_test(acpi_tests
     SOURCES
         floppy_tests.cpp
         interp_tests.cpp
+        power_tests.cpp
         qemu_tests.cpp
         resource_tests.cpp
         serial_tests.cpp
@@ -60,6 +61,7 @@ dos64_add_unit_test(acpi_tests
         "${aml}/interp.c"
         "${aml}/namespace.c"
         "${aml}/object.c"
+        "${aml}/power.c"
         "${aml}/resource.c"
         "${aml}/serial.c"
     LIBRARIES dos64_base)
