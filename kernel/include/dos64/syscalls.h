@@ -356,6 +356,18 @@ extern "C"
 #define DOS64_IOCTL_REMOVE_DISK 0x16
 
 /**
+ * (dos64_disk_identity *): what the drive's or disk's device says of itself (D203): ATA's or ATAPI's IDENTIFY data
+ * and ATA's SMART data and thresholds, NVMe's identify controller data and SMART / health log, or a SCSI device's
+ * INQUIRY data. DOS64_E_NOT_SUPPORTED for a device that says nothing, as a RAM disk.
+ */
+#define DOS64_IOCTL_IDENTIFY 0x17
+
+#define DOS64_IDENTITY_ATA   1  ///< identify: IDENTIFY DEVICE's 512 bytes; smart: SMART READ DATA's, thresholds too.
+#define DOS64_IDENTITY_ATAPI 2  ///< identify: IDENTIFY PACKET DEVICE's 512 bytes.
+#define DOS64_IDENTITY_NVME  3  ///< identify: the controller's 4096 bytes; smart: the SMART / health log's 512.
+#define DOS64_IDENTITY_SCSI  4  ///< identify: INQUIRY's data.
+
+/**
  * (dos64_file_extents *): on a file's handle, where its data is on its drive: runs of the drive's sectors, as the
  * drive IOCTLs number them, in the file's order (D195). DOS64_E_NOT_SUPPORTED on drives whose filesystem cannot tell.
  */
@@ -376,6 +388,18 @@ extern "C"
         uint32_t      count;  ///< Set: fewer than max when the runs end.
         dos64_extent *extents;
     } dos64_file_extents;
+
+    /** What DOS64_IOCTL_IDENTIFY gives. */
+    typedef struct
+    {
+        uint8_t  kind;   ///< DOS64_IDENTITY_*.
+        uint8_t  smart;  ///< 1 when smart holds SMART data.
+        uint16_t reserved;
+        uint32_t length;  ///< Bytes of identify.
+        uint8_t  identify[4096];
+        uint8_t  smart_data[512];
+        uint8_t  thresholds[512];  ///< ATA's SMART thresholds, when smart is 1.
+    } dos64_disk_identity;
 
     /** A drive's delete protection: DOS64_SYS_SET_PROTECTION and DOS64_SYS_GET_PROTECTION. */
     typedef struct

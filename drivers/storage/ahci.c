@@ -102,6 +102,7 @@
 #define ATA_FLUSH          0xE7
 #define ATA_FLUSH_EXT      0xEA
 #define ATA_IDENTIFY       0xEC
+#define ATA_SMART          0xB0
 #define ATA_IDENTIFY_ATAPI 0xA1
 #define ATA_PACKET         0xA0
 
@@ -140,7 +141,8 @@ typedef struct port_state
     uint64_t          bounce_physical;
     bool              atapi;
     bool              lba48;
-    volatile uint32_t pending;  ///< Interrupt status bits the interrupt handler took from PORT_IS.
+    uint8_t           identity[512];  ///< What IDENTIFY said, for DOS64_IOCTL_IDENTIFY.
+    volatile uint32_t pending;        ///< Interrupt status bits the interrupt handler took from PORT_IS.
     block_device      device;
 } port;
 
@@ -379,7 +381,40 @@ static block_status disk_submit(block_device *device, const block_request *reque
     return disk_transfer(p, request);
 }
 
-static const block_operations disk_operations = {.submit = disk_submit};
+/**
+ * DOS64_IOCTL_IDENTIFY (D203): IDENTIFY's data from when the port started, and for a disk whose SMART is on, SMART
+ * READ DATA and its thresholds, read now.
+ */
+static block_status port_identify(block_device *device, dos64_disk_identity *out)
+{
+    port           *p  = device->driver;
+    const uint16_t *id = (const uint16_t *)p->identity;
+
+    base_memcpy(out->identify, p->identity, sizeof(p->identity));
+    out->length = sizeof(p->identity);
+    out->kind   = p->atapi ? DOS64_IDENTITY_ATAPI : DOS64_IDENTITY_ATA;
+
+    if(p->atapi || !(id[82] & 1) || !(id[85] & 1)) return BLOCK_OK;
+
+    // SMART's commands take the signature 0xC24F in LBA bits 8 to 23.
+    uint8_t error;
+    command smart = {
+        .command = ATA_SMART, .features = 0xD0, .lba = 0xC24F00, .count = 1, .bytes = 512, .timeout = TIMEOUT_DISK};
+
+    if(execute(p, &smart, &error) != BLOCK_OK) return BLOCK_OK;
+
+    base_memcpy(out->smart_data, p->bounce, 512);
+    out->smart = 1;
+
+    // The thresholds, an obsolete command that drives still answer, or not.
+    smart.features = 0xD1;
+
+    if(execute(p, &smart, &error) == BLOCK_OK) base_memcpy(out->thresholds, p->bounce, 512);
+
+    return BLOCK_OK;
+}
+
+static const block_operations disk_operations = {.submit = disk_submit, .identify = port_identify};
 
 // ATAPI (SCSI) commands
 #define SCSI_TEST_UNIT_READY 0x00
@@ -596,7 +631,8 @@ static block_status cd_scsi(block_device *device, block_scsi_request *request)
     return BLOCK_OK;
 }
 
-static const block_operations cd_operations = {.submit = cd_submit, .check_media = cd_check_media, .scsi = cd_scsi};
+static const block_operations cd_operations = {
+    .submit = cd_submit, .check_media = cd_check_media, .scsi = cd_scsi, .identify = port_identify};
 
 /** Copies an ATA string (byte-swapped words), trimming trailing spaces. */
 static void ata_string(const uint16_t *words, uint32_t count, char *out)
@@ -709,6 +745,8 @@ static void probe_port(controller *c, uint32_t number)
         kfree(p);
         return;
     }
+
+    base_memcpy(p->identity, p->bounce, sizeof(p->identity));
 
     const uint16_t *id = (const uint16_t *)p->bounce;
     char            model[41];

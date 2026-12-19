@@ -3598,3 +3598,12 @@ and keeps the results. DOS64_SYS_PCI_CONFIG gives a function's configuration spa
 with the extended capabilities, and its BARs as the scan found them; reading configuration space changes nothing.
 SYSINFO decodes from it the interrupt, the resources, the capabilities with the PCI Express link's speed and width, and
 the extended capabilities.
+
+### D203: Disks tell programs what they say of themselves through DOS64_IOCTL_IDENTIFY
+
+2026-12-19. SYSINFO shows a disk's model, serial number, firmware, features and health, which only the device's own
+commands tell. Block devices have an optional identify operation: AHCI gives the IDENTIFY or IDENTIFY PACKET DEVICE data
+it read when the port started, and for a disk with SMART on reads SMART READ DATA and its thresholds then; NVMe
+identifies its controller and reads the SMART / health log page then. A device without one that takes SCSI commands, as
+a USB disk, answers INQUIRY. DOS64_IOCTL_IDENTIFY gives this for a drive or a whole disk, its kind saying which data it
+is; a partition asks its disk. Decoding stays in the program.

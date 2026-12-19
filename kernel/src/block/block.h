@@ -31,6 +31,8 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include <dos64/syscalls.h>
+
 #define BLOCK_MAX_DEVICES 64
 #define BLOCK_NAME_MAX    16
 
@@ -142,6 +144,12 @@ typedef struct
      * geometry: its size changes, and its generation moves on when it does.
      */
     block_status (*format_track)(block_device *device, const block_format_request *request);
+
+    /**
+     * Optional: what the device says of itself, into @p out, whose kind, length and SMART data it fills (D203). A
+     * device with a SCSI operation and none of these answers INQUIRY instead.
+     */
+    block_status (*identify)(block_device *device, dos64_disk_identity *out);
 } block_operations;
 
 struct block_device

@@ -350,6 +350,51 @@ static int64_t remove_disk(block_device *device)
     return 0;
 }
 
+/** DOS64_IOCTL_IDENTIFY: what the device says of itself, or for a SCSI device its INQUIRY data (D203). */
+static int64_t identify(block_device *device, void *argument)
+{
+    // A partition's volume is on the disk's device.
+    block_device *disk = device;
+
+    while(disk->parent) disk = disk->parent;
+
+    dos64_disk_identity *out = kmalloc(sizeof(*out));
+
+    if(!out) return SYSCALL_ERROR(DOS64_E_NO_MEMORY);
+
+    base_memset(out, 0, sizeof(*out));
+
+    block_status status = BLOCK_UNSUPPORTED;
+
+    if(disk->operations->identify)
+        status = disk->operations->identify(disk, out);
+    else if(disk->operations->scsi)
+    {
+        block_scsi_request inquiry = {
+            .cdb        = {0x12, 0, 0, 0, 96},
+            .cdb_length = 6,
+            .direction  = BLOCK_SCSI_IN,
+            .length     = 96,
+            .buffer     = out->identify
+        };
+
+        status = block_scsi(disk, &inquiry);
+
+        if(status == BLOCK_OK)
+        {
+            out->kind   = DOS64_IDENTITY_SCSI;
+            out->length = inquiry.transferred ? inquiry.transferred : 96;
+        }
+    }
+
+    int64_t result = status == BLOCK_OK            ? user_write(argument, out, sizeof(*out))
+                     : status == BLOCK_UNSUPPORTED ? SYSCALL_ERROR(DOS64_E_NOT_SUPPORTED)
+                                                   : block_error(status);
+
+    kfree(out);
+    return result;
+}
+
 /** The functions that take a drive, not a handle; -1 when @p function is not one. */
 static int64_t drive_ioctl(uint64_t function, uint64_t drive, void *argument, bool *handled)
 {
@@ -361,8 +406,8 @@ static int64_t drive_ioctl(uint64_t function, uint64_t drive, void *argument, bo
                                                           : vfs_current_drive(),
                                 argument);
 
-    if((function < DOS64_IOCTL_DISK_INFO || function > DOS64_IOCTL_REMOVE_DISK) &&
-       function != DOS64_IOCTL_FLOPPY_INFO && function != DOS64_IOCTL_FORMAT_TRACK)
+    if((function < DOS64_IOCTL_DISK_INFO || function > DOS64_IOCTL_IDENTIFY) && function != DOS64_IOCTL_FLOPPY_INFO &&
+       function != DOS64_IOCTL_FORMAT_TRACK)
     {
         *handled = false;
         return 0;
@@ -393,6 +438,8 @@ static int64_t drive_ioctl(uint64_t function, uint64_t drive, void *argument, bo
                                                                         : vfs_unlock(index, process_current()->id));
         case DOS64_IOCTL_REMOVE_DISK:
             return remove_disk(device);
+        case DOS64_IOCTL_IDENTIFY:
+            return identify(device, argument);
         default:
             return SYSCALL_ERROR(DOS64_E_INVALID_FUNCTION);
     }

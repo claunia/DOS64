@@ -69,6 +69,7 @@
 #define ADMIN_CREATE_SQ    0x01
 #define ADMIN_CREATE_CQ    0x05
 #define ADMIN_IDENTIFY     0x06
+#define ADMIN_GET_LOG_PAGE 0x02
 #define ADMIN_SET_FEATURES 0x09
 
 #define FEATURE_QUEUES 0x07
@@ -357,7 +358,37 @@ static block_status submit(block_device *device, const block_request *request)
     return transfer(ns, request);
 }
 
-static const block_operations operations = {.submit = submit};
+static bool identify(controller *c, uint32_t cns, uint32_t nsid);
+
+/** DOS64_IOCTL_IDENTIFY (D203): the controller's identify data and its SMART / health log, read now. */
+static block_status identify_device(block_device *device, dos64_disk_identity *out)
+{
+    namespace_ *ns = device->driver;
+    controller *c  = ns->nvme;
+
+    if(!identify(c, IDENTIFY_CONTROLLER, 0)) return BLOCK_ERROR;
+
+    base_memcpy(out->identify, c->identify, sizeof(out->identify));
+    out->length = sizeof(out->identify);
+    out->kind   = DOS64_IDENTITY_NVME;
+
+    // Log page 2, the whole controller's: 512 bytes, 128 double words.
+    submission log = {
+        .opcode = ADMIN_GET_LOG_PAGE, .nsid = 0xFFFFFFFF, .prp1 = c->identify_physical, .cdw10 = 0x02 | 127u << 16};
+    uint16_t status;
+
+    base_memset(c->identify, 0, PAGE_SIZE);
+
+    if(admin(c, &log, &status) == BLOCK_OK)
+    {
+        base_memcpy(out->smart_data, c->identify, sizeof(out->smart_data));
+        out->smart = 1;
+    }
+
+    return BLOCK_OK;
+}
+
+static const block_operations operations = {.submit = submit, .identify = identify_device};
 
 /** Reads identify data of kind @p cns into the controller's identify page. */
 static bool identify(controller *c, uint32_t cns, uint32_t nsid)
