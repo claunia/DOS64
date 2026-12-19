@@ -882,11 +882,17 @@ hardware or feature does not apply).
         HELP topic and a LEMU scenario
 - `ACCESS`, DOS64's keyboard, mouse and sound access aids, after the Trace Center's AccessDOS 1.1 (its User's Guide,
   ADOS.TXT, March 1993), which PC-DOS 7 and MS-DOS came with:
-  - [ ] The kernel's keyboard filters: StickyKeys (Shift, Ctrl and Alt pressed one at a time, locked by pressing one
-        twice; Shift five times turns it on and off), SlowKeys (a key taken only once held for a time), BounceKeys (a
-        key pressed again too soon ignored), RepeatKeys (the repeat's delay and rate, or none), and ToggleKeys (a beep
-        for Caps, Num and Scroll Lock, one for on, another for off; Num Lock held 5 seconds turns it on and off), on
-        PS/2 and USB keyboards alike; unit tested
+  - [ ] The kernel's keyboard filters, between the PS/2 and USB keyboards and the layout, with their settings and
+        AccessDOS's defaults (as its program shows them), their sounds (the sirens, the beeps and the click), and
+        StickyKeys: Shift, Ctrl and Alt pressed one at a time, latched by one press and locked by two, the lock and
+        the sounds as set, turned off by two keys pressed at once if so set; Shift five times turns it on and off;
+        unit tested
+  - [ ] ToggleKeys: a high beep for Caps, Num or Scroll Lock turned on, a low one for off; Num Lock held 5 seconds
+        turns it on and off; unit tested
+  - [ ] The Keyboard Response group: RepeatKeys (the repeat's rate and delay, or no repeat), SlowKeys (a key taken
+        only once held for the acceptance delay, with clicks) and BounceKeys (a key pressed again within the debounce
+        time ignored), turned on and off together by the right Shift held 8 seconds, with the warning at 4, and its
+        emergency settings at 12 and 16; unit tested
   - [ ] MouseKeys: the numeric keypad moves the mouse pointer, at a speed that grows, and presses and holds its
         buttons; left Alt, left Shift and Num Lock together turn it on and off, and Num Lock switches the keypad
   - [ ] ShowSounds: a symbol in the top left corner of the screen for each kind of sound, or the whole screen
