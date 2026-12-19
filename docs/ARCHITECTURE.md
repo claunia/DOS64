@@ -3405,3 +3405,18 @@ as sectors, and FASTOPEN is left out. The cache takes 1/128 of the memory, at le
 most 64 MiB (16384 buffers), where it took 256 buffers on any computer; BUFFERS= still makes it larger, up to the same
 64 MiB. The cache's hash table has 4096 buckets instead of 256, so the largest cache keeps chains of four sectors or so.
 SHARE is left out too: sharing files with other computers is NET SHARE's (D161).
+
+### D189: Programs change the disk cache's size, write-behind and each disk's caching
+
+2026-12-19. Three calls let a program, SMARTDRV, change the kernel's disk cache (D188), which stays the one shared
+cache. DOS64_SYS_BUFFER_SET takes a dos64_buffer_settings and changes what it sets, leaving the fields marked to be
+kept: the size, from 16 to 16384 buffers, larger or smaller, written and emptied first and left as it was when there is
+not the memory; the write-behind delay, 2 seconds by default, after which written sectors go to the disks once nothing
+more is written; and whether what waits to be written goes to the disks when a program ends, which it now does by
+default, as MS-DOS 6.2's SMARTDRV did before the prompt came back, and costs nothing when nothing waits. It gives every
+setting back, so it also reads them. DOS64_SYS_BUFFER_MODE sets how a disk's sectors are kept, by the disk's index in
+DOS64_SYS_BUFFER_DISK's order: not at all, read only (written to the disk at once, and kept), or read and written
+behind. A disk's partitions share its mode, as they share its sectors. Removable disks now default to read only, as
+MS-DOS's SMARTDRV kept diskettes, so a diskette or a flash drive taken out has what was written on it; fixed disks keep
+write-behind. DOS64_SYS_BUFFER_COMMIT writes what waits to be written, and with DOS64_BUFFER_EMPTY forgets every sector
+too.

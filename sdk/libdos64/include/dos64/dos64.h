@@ -294,6 +294,12 @@ extern "C"
     int64_t dos64_get_buffer_info(dos64_buffer_info *info);
     /** Disk @p index and its sectors in the disk buffers; DOS64_E_NO_MORE_FILES past the last. */
     int64_t dos64_get_buffer_disk(uint64_t index, dos64_buffer_disk *disk);
+    /** Changes the disk cache's settings that are set in @p settings, and gives them all back (D189). */
+    int64_t dos64_set_buffers(dos64_buffer_settings *settings);
+    /** How the cache keeps disk @p index's sectors, DOS64_CACHE_*, or -1 to ask; returns the old mode. */
+    int64_t dos64_buffer_mode(uint64_t index, int mode);
+    /** Writes what waits to be written; with DOS64_BUFFER_EMPTY forgets every sector too. */
+    int64_t dos64_commit_buffers(unsigned flags);
     /** Gives DOS64 what DOS programs get in the VDM, with @p count memory control blocks; the VDM calls it. */
     int64_t dos64_set_vdm_memory(const dos64_vdm_memory *memory, const dos64_vdm_block *blocks, uint64_t count);
     /** What the VDM last measured for MEM; DOS64_E_NOT_READY when it never did. */

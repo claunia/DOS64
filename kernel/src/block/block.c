@@ -21,6 +21,8 @@
  * @brief Block devices: disks, CD-ROMs, RAM disks and partitions.
  */
 
+#include <dos64/syscalls.h>
+
 #include <base/format.h>
 #include <base/string.h>
 
@@ -60,6 +62,9 @@ const char *block_status_text(block_status status)
 bool block_register(block_device *device)
 {
     if(device_count == BLOCK_MAX_DEVICES || block_find(device->name)) return false;
+
+    // Written sectors of a removable disk go to it at once, as MS-DOS's SMARTDRV did, as it may be taken out.
+    if(!device->parent) device->cache_mode = device->removable ? DOS64_CACHE_READ : DOS64_CACHE_WRITE;
 
     devices[device_count++] = device;
 

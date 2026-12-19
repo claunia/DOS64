@@ -29,6 +29,7 @@
 #include <base/string.h>
 #include <pe/pe.h>
 
+#include "block/bcache.h"
 #include "core/kernel.h"
 #include "core/log.h"
 #include "core/syscall.h"
@@ -285,6 +286,9 @@ int64_t exec_load(const char *path, const char *command_line, const char *enviro
 
 int64_t exec_finish(exec_program *program, uint64_t code)
 {
+    // What the program wrote goes to the disks before its parent goes on, unless the cache is set otherwise.
+    bcache_program_ended();
+
     process *parent = program->parent, *child = program->child;
     int64_t  status = 0;
     int      ending = DOS64_ENDED_NORMALLY;

@@ -349,6 +349,56 @@ static int64_t sys_buffer_info(syscall_frame *frame)
     return user_write((void *)SYSCALL_ARG0(frame), &info, sizeof(info));
 }
 
+static int64_t sys_buffer_set(syscall_frame *frame)
+{
+    dos64_buffer_settings settings;
+    int64_t               status = user_read(&settings, (const void *)SYSCALL_ARG0(frame), sizeof(settings));
+
+    if(status < 0) return status;
+
+    if(settings.buffers && (settings.buffers < 16 || settings.buffers > BCACHE_MAX_BUFFERS))
+        return SYSCALL_ERROR(DOS64_E_INVALID_PARAMETER);
+
+    if(settings.buffers && !bcache_resize(settings.buffers)) status = SYSCALL_ERROR(DOS64_E_NO_MEMORY);
+
+    if(settings.write_delay != DOS64_BUFFER_KEEP_DELAY) bcache_set_delay(settings.write_delay);
+
+    if(settings.flush_at_exit != DOS64_BUFFER_KEEP_FLAG) bcache_set_flush_at_exit(settings.flush_at_exit != 0);
+
+    settings = (dos64_buffer_settings){.buffers       = bcache_size(),
+                                       .buffer_bytes  = BCACHE_SECTOR_MAX,
+                                       .write_delay   = bcache_delay(),
+                                       .flush_at_exit = bcache_flushes_at_exit()};
+
+    int64_t written = user_write((void *)SYSCALL_ARG0(frame), &settings, sizeof(settings));
+
+    return status < 0 ? status : written;
+}
+
+static int64_t sys_buffer_mode(syscall_frame *frame)
+{
+    block_device *disk = disk_at(SYSCALL_ARG0(frame));
+    int64_t       mode = (int64_t)SYSCALL_ARG1(frame);
+
+    if(!disk) return SYSCALL_ERROR(DOS64_E_NO_MORE_FILES);
+
+    if(mode != -1 && (mode < DOS64_CACHE_NONE || mode > DOS64_CACHE_WRITE))
+        return SYSCALL_ERROR(DOS64_E_INVALID_PARAMETER);
+
+    int64_t old = disk->cache_mode;
+
+    if(mode != -1) bcache_set_mode(disk, (uint8_t)mode);
+
+    return old;
+}
+
+static int64_t sys_buffer_commit(syscall_frame *frame)
+{
+    block_status status = SYSCALL_ARG0(frame) & DOS64_BUFFER_EMPTY ? bcache_empty() : bcache_flush(NULL);
+
+    return status == BLOCK_OK ? 0 : SYSCALL_ERROR(DOS64_E_WRITE_FAULT);
+}
+
 static int64_t sys_buffer_disk(syscall_frame *frame)
 {
     block_device *disk = disk_at(SYSCALL_ARG0(frame));
@@ -439,6 +489,9 @@ void sysinfo_syscalls_init(void)
     syscall_register(DOS64_SYS_MEMORY_BLOCK, sys_memory_block);
     syscall_register(DOS64_SYS_BUFFER_INFO, sys_buffer_info);
     syscall_register(DOS64_SYS_BUFFER_DISK, sys_buffer_disk);
+    syscall_register(DOS64_SYS_BUFFER_SET, sys_buffer_set);
+    syscall_register(DOS64_SYS_BUFFER_MODE, sys_buffer_mode);
+    syscall_register(DOS64_SYS_BUFFER_COMMIT, sys_buffer_commit);
     syscall_register(DOS64_SYS_SET_VDM_MEMORY, sys_set_vdm_memory);
     syscall_register(DOS64_SYS_VDM_MEMORY_INFO, sys_vdm_memory_info);
     syscall_register(DOS64_SYS_VDM_MEMORY_BLOCK, sys_vdm_memory_block);

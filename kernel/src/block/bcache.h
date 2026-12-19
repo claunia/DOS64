@@ -43,6 +43,34 @@ bool bcache_init(uint32_t buffers);
 /** BUFFERS=: makes the cache @p buffers sectors large, writing and dropping what it holds. It only grows. */
 bool bcache_grow(uint32_t buffers);
 
+/**
+ * Makes the cache @p buffers sectors large, larger or smaller, writing and dropping what it holds. False, with the
+ * cache as it was, when there is not the memory for it.
+ */
+bool bcache_resize(uint32_t buffers);
+
+#define BCACHE_DEFAULT_DELAY 2000  ///< Milliseconds without writes before written sectors go to the disks.
+
+/** The write-behind delay: written sectors go to the disks after this many milliseconds without writes. */
+uint32_t bcache_delay(void);
+void     bcache_set_delay(uint32_t milliseconds);
+
+/** Whether what waits to be written goes to the disks when a program ends, as MS-DOS's SMARTDRV /F did. */
+bool bcache_flushes_at_exit(void);
+void bcache_set_flush_at_exit(bool flush);
+
+/** A program ended: what waits to be written goes to the disks, when the cache is set to. */
+void bcache_program_ended(void);
+
+/**
+ * How the cache keeps the sectors of @p disk's disk: DOS64_CACHE_NONE, DOS64_CACHE_READ (written at once) or
+ * DOS64_CACHE_WRITE (written behind). What waits to be written goes first.
+ */
+void bcache_set_mode(block_device *disk, uint8_t mode);
+
+/** Writes what waits to be written, then forgets every sector, as SMARTDRV /R. */
+block_status bcache_empty(void);
+
 /** Sectors the cache holds. */
 uint32_t bcache_size(void);
 

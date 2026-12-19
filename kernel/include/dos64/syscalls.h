@@ -793,6 +793,27 @@ extern "C"
  * buffers. */
 #define DOS64_SYS_BUFFER_DISK 0x0B11
 
+/**
+ * (dos64_buffer_settings *): changes the disk cache's settings, those not marked to be kept, and gives them all back
+ * (D189). DOS64_E_INVALID_PARAMETER for a size out of range, DOS64_E_NO_MEMORY when there is not the memory for it.
+ */
+#define DOS64_SYS_BUFFER_SET 0x0B12
+
+/** (index, DOS64_CACHE_* or -1 to ask): how the cache keeps the sectors of disk @p index; returns the old mode. */
+#define DOS64_SYS_BUFFER_MODE 0x0B13
+
+/** (DOS64_BUFFER_EMPTY or 0): writes what waits to be written, and with DOS64_BUFFER_EMPTY forgets every sector. */
+#define DOS64_SYS_BUFFER_COMMIT 0x0B14
+
+#define DOS64_CACHE_NONE  0  ///< The disk's sectors are not cached.
+#define DOS64_CACHE_READ  1  ///< Cached, and written to the disk at once: removable disks' default.
+#define DOS64_CACHE_WRITE 2  ///< Cached, and written behind: fixed disks' default.
+
+#define DOS64_BUFFER_EMPTY 1  ///< DOS64_SYS_BUFFER_COMMIT: then forget every sector.
+
+#define DOS64_BUFFER_KEEP_DELAY UINT32_MAX  ///< dos64_buffer_settings: the write-behind delay as it is.
+#define DOS64_BUFFER_KEEP_FLAG  0xFF        ///< dos64_buffer_settings: the flag as it is.
+
 /// The machine's hardware, as INSTALLHW looks for drivers that fit it (D174). Each lists from index 0 and gives
 /// DOS64_E_NO_MORE_FILES past the last.
 
@@ -1623,6 +1644,16 @@ extern "C"
         uint32_t dirty;        ///< Of which written, and not on the disk yet.
         uint64_t sectors;      ///< Of the disk.
     } dos64_buffer_disk;
+
+    /** The disk cache's settings, for DOS64_SYS_BUFFER_SET, which changes those set and gives them all back. */
+    typedef struct
+    {
+        uint32_t buffers;        ///< The buffers, from 16 to 16384; 0 keeps them.
+        uint32_t buffer_bytes;   ///< Given back: of each buffer.
+        uint32_t write_delay;    ///< Milliseconds without writes before written sectors go out; KEEP_DELAY keeps it.
+        uint8_t  flush_at_exit;  ///< 1 to write what waits when a program ends, 0 not to; KEEP_FLAG keeps it.
+        uint8_t  reserved[3];
+    } dos64_buffer_settings;
 
     /** What DOS64_SYS_PCI_FUNCTION gives about one PCI function. */
     typedef struct

@@ -155,6 +155,7 @@ struct block_device
     bool                    read_only;
     bool                    media_present;
     uint32_t                generation;     ///< Changes whenever the media is changed; caches compare it.
+    uint8_t                 cache_mode;     ///< Disks only: DOS64_CACHE_*, how the disk cache keeps its sectors.
     uint64_t                media_checked;  ///< Tick of the last media check, for removable devices.
     const block_operations *operations;
     void                   *driver;

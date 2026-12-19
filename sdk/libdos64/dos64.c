@@ -339,6 +339,14 @@ int64_t dos64_get_buffer_info(dos64_buffer_info *info)
 int64_t dos64_get_buffer_disk(uint64_t index, dos64_buffer_disk *disk)
 { return dos64_syscall(DOS64_SYS_BUFFER_DISK, index, (uint64_t)(disk), 0, 0, 0, 0); }
 
+int64_t dos64_set_buffers(dos64_buffer_settings *settings)
+{ return dos64_syscall(DOS64_SYS_BUFFER_SET, (uint64_t)(settings), 0, 0, 0, 0, 0); }
+
+int64_t dos64_buffer_mode(uint64_t index, int mode)
+{ return dos64_syscall(DOS64_SYS_BUFFER_MODE, index, (uint64_t)(int64_t)mode, 0, 0, 0, 0); }
+
+int64_t dos64_commit_buffers(unsigned flags) { return dos64_syscall(DOS64_SYS_BUFFER_COMMIT, flags, 0, 0, 0, 0, 0); }
+
 int64_t dos64_set_vdm_memory(const dos64_vdm_memory *memory, const dos64_vdm_block *blocks, uint64_t count)
 { return dos64_syscall(DOS64_SYS_SET_VDM_MEMORY, (uint64_t)(memory), (uint64_t)(blocks), count, 0, 0, 0); }
 

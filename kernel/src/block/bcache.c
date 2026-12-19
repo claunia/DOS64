@@ -21,6 +21,8 @@
  * @brief The kernel's disk buffer cache.
  */
 
+#include <dos64/syscalls.h>
+
 #include "block/cache.h"
 
 #include "block/bcache.h"
@@ -31,7 +33,6 @@
 #include "mm/kheap.h"
 #include "mm/pmm.h"
 
-#define FLUSH_DELAY       2000  ///< Milliseconds without writes before written sectors go to the disks.
 #define MEDIA_CHECK_DELAY 1000  ///< Removable media are checked again when unused for this long, as DOS does.
 
 static cache             sectors;
@@ -41,6 +42,8 @@ static cache_entry      *buffer_entries;
 static uint64_t          buffer_data;  ///< Physical address of the sectors' memory.
 static volatile uint64_t last_write;
 static volatile bool     flush_queued;
+static volatile uint32_t write_delay   = BCACHE_DEFAULT_DELAY;  ///< Milliseconds without writes before a flush.
+static bool              flush_at_exit = true;
 
 static int backend_read(void *context, void *device, uint64_t sector, void *data)
 {
@@ -77,7 +80,7 @@ static void flush_work(void *argument)
 
 static void on_tick(uint64_t ticks)
 {
-    if(ticks % 100 || flush_queued || !last_write || ticks - last_write < FLUSH_DELAY) return;
+    if(ticks % 100 || flush_queued || !last_write || ticks - last_write < write_delay) return;
 
     last_write   = 0;
     flush_queued = work_defer(flush_work, NULL);
@@ -116,9 +119,11 @@ void bcache_usage_of(const block_device *disk, bcache_usage *usage)
     }
 }
 
-bool bcache_grow(uint32_t buffers)
+bool bcache_grow(uint32_t buffers) { return buffers <= buffer_count || bcache_resize(buffers); }
+
+bool bcache_resize(uint32_t buffers)
 {
-    if(buffers <= buffer_count) return true;
+    if(buffers == buffer_count) return true;
 
     // What is cached is written, then dropped with the old buffers.
     bcache_flush(NULL);
@@ -190,6 +195,47 @@ static block_status check(block_device *device, uint64_t sector, uint32_t count,
     return BLOCK_OK;
 }
 
+uint32_t bcache_delay(void) { return write_delay; }
+
+void bcache_set_delay(uint32_t milliseconds) { write_delay = milliseconds; }
+
+bool bcache_flushes_at_exit(void) { return flush_at_exit; }
+
+void bcache_set_flush_at_exit(bool flush) { flush_at_exit = flush; }
+
+void bcache_program_ended(void)
+{
+    if(ready && flush_at_exit && cache_dirty_count(&sectors)) bcache_flush(NULL);
+}
+
+void bcache_set_mode(block_device *disk, uint8_t mode)
+{
+    uint64_t ignored = 0;
+
+    disk = root_of(disk, &ignored);
+
+    // What it waits to write goes first; with no caching, nothing of it is kept.
+    if(mode != DOS64_CACHE_WRITE && ready) cache_flush(&sectors, disk);
+
+    if(mode == DOS64_CACHE_NONE && ready) cache_invalidate(&sectors, disk);
+
+    disk->cache_mode = mode;
+}
+
+block_status bcache_empty(void)
+{
+    block_status status = bcache_flush(NULL);
+
+    for(uint32_t i = 0; ready && i < block_count(); i++)
+    {
+        block_device *d = block_get(i);
+
+        if(!d->parent) cache_invalidate(&sectors, d);
+    }
+
+    return status;
+}
+
 block_status bcache_read(block_device *device, uint64_t sector, uint32_t count, void *buffer)
 {
     if(!ready) return block_read(device, sector, count, buffer);
@@ -202,7 +248,8 @@ block_status bcache_read(block_device *device, uint64_t sector, uint32_t count, 
 
     if(status != BLOCK_OK || (status = check(device, first, count, false)) != BLOCK_OK) return status;
 
-    if(disk->sector_size > BCACHE_SECTOR_MAX) return block_read(disk, sector, count, buffer);
+    if(disk->sector_size > BCACHE_SECTOR_MAX || disk->cache_mode == DOS64_CACHE_NONE)
+        return block_read(disk, sector, count, buffer);
 
     for(uint32_t i = 0; i < count; i++, out += disk->sector_size)
     {
@@ -225,7 +272,8 @@ block_status bcache_write(block_device *device, uint64_t sector, uint32_t count,
 
     if(status != BLOCK_OK || (status = check(device, first, count, true)) != BLOCK_OK) return status;
 
-    if(disk->sector_size > BCACHE_SECTOR_MAX) return block_write(disk, sector, count, buffer);
+    if(disk->sector_size > BCACHE_SECTOR_MAX || disk->cache_mode == DOS64_CACHE_NONE)
+        return block_write(disk, sector, count, buffer);
 
     for(uint32_t i = 0; i < count; i++, in += disk->sector_size)
     {
@@ -233,6 +281,9 @@ block_status bcache_write(block_device *device, uint64_t sector, uint32_t count,
 
         if(error) return (block_status)error;
     }
+
+    // Read caching only: what is written goes to the disk now, and stays cached.
+    if(disk->cache_mode == DOS64_CACHE_READ) return (block_status)cache_flush(&sectors, disk);
 
     last_write = timer_ticks() ? timer_ticks() : 1;
 
