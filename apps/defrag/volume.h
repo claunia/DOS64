@@ -41,6 +41,7 @@ extern "C"
 
 #define CLUSTER_FREE 0
 #define CLUSTER_BAD  0xFFFFFFFE  ///< volume.owner of a bad cluster; of a file's, its object's index + 1.
+#define CLUSTER_END  0xFFFFFFFF  ///< volume.next of the last cluster of a chain.
 
     /** What an object is. */
     typedef enum

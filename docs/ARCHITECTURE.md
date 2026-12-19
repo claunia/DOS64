@@ -3643,3 +3643,17 @@ ticks; character devices report how much a busy printer took, so a printer off l
 ticks later where it stopped. /D, /B, /U, /M, /S and /Q keep MS-DOS's meaning and defaults. A file canceled while it
 prints ends on the paper with a note and a form feed, as on MS-DOS. The turns come at the safe points where hooks run,
 so a program that computes without system calls pauses the printing.
+
+### D207: DEFRAG moves clusters in an order that a power cut cannot turn into lost data
+
+2026-12-19. DEFRAG reads the volume itself, FAT12, FAT16, FAT32 or exFAT, into a model of every file's and directory's
+clusters and the place of its entry, instead of asking lib/fs, which hides where data lies. Each move of a run of a
+file's clusters copies them to free clusters and reads the copy back; chains the new clusters into what follows the run,
+and marks them in exFAT's bitmap, while nothing points at them; relinks the file, through the cluster before the run or
+its entry; and frees the old clusters last. A cut before the relink leaves the new clusters lost, which CHKDSK reclaims;
+after it, the old ones. Moving a FAT directory's first cluster also rewrites its "." in the copy and its subdirectories'
+"..", which a cut can leave stale but which point at a whole copy. An exFAT entry set's stream entry and checksum are
+written in one write when they share a sector, and the root's cluster in exFAT's backup boot region before the main one,
+each region in one write, so that one region is always whole. exFAT files without a FAT chain are chained before part of
+them moves, and lose the chain again when they end up in one piece. The bitmap, the up-case table, and FAT12's and
+FAT16's root never move.

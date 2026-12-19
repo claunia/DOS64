@@ -813,7 +813,7 @@ hardware or feature does not apply).
 - `DEFRAG`, MS-DOS's, with Norton Speed Disk's methods and tools, on FAT12, FAT16, FAT32 and exFAT:
   - [x] The volume's model: every file's and directory's clusters and where its entry is, the free space, and the
         fragmentation; unit tested on volumes lib/fs makes
-  - [ ] Moving clusters safely: the data copied to free space and checked, then the file relinked, then the old
+  - [x] Moving clusters safely: the data copied to free space and checked, then the file relinked, then the old
         clusters freed, so that a power cut leaves lost clusters at worst; unit tested with fsck and every file's data
   - [ ] The methods: full optimization (directories first, or files first, or as found), unfragment files only,
         unfragment free space, directories only; files to place first and unmovable files by pattern, hidden and

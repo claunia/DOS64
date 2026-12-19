@@ -25,96 +25,10 @@
 
 #include <gtest/gtest.h>
 
-#include <fs/format.h>
-
-#include "image.h"
-#include "volume.h"
+#include "fixture.h"
 
 namespace
 {
-
-std::string pattern(size_t size, int seed)
-{
-    std::string data(size, '\0');
-
-    for(size_t i = 0; i < size; i++) data[i] = (char)((i * 13 + seed) % 251);
-
-    return data;
-}
-
-/** A volume with two files written in turns, so that each is in many pieces, and a directory with a file. */
-struct Fragmented
-{
-    Image      image;
-    fs_device  device{};
-    fs_volume *fs            = nullptr;
-    uint64_t   free_clusters = 0;
-
-    Fragmented(uint64_t bytes, bool exfat)
-    {
-        image.bytes.assign(bytes, 0);
-        device = image.device();
-
-        if(exfat)
-        {
-            fs_exfat_format_options options{};
-
-            options.cluster_size = 4096;
-            EXPECT_EQ(fs_exfat_format(&device, &options), FS_OK);
-            EXPECT_EQ(fs_exfat_driver.mount(&device, &fs), FS_OK);
-        }
-        else
-        {
-            fs_fat_format_options options{};
-
-            options.cluster_size = 2048;
-            EXPECT_EQ(fs_fat_format(&device, &options), FS_OK);
-            EXPECT_EQ(fs_fat_driver.mount(&device, &fs), FS_OK);
-        }
-
-        fs_entry root, a, b, dir, c;
-        fs_file *fa, *fb, *fc;
-        size_t   done;
-
-        fs->driver->root(fs, &root);
-        fs->driver->create(fs, &root, "A.DAT", 0, &a);
-        fs->driver->create(fs, &root, "B.DAT", 0, &b);
-        fs->driver->file_open(fs, &a, &fa);
-        fs->driver->file_open(fs, &b, &fb);
-
-        // Turns of one cluster each.
-        std::string chunk_a = pattern(4096, 1), chunk_b = pattern(4096, 2);
-
-        for(int i = 0; i < 10; i++)
-        {
-            fs->driver->file_write(fa, (uint64_t)i * 4096, chunk_a.data(), 4096, &done);
-            fs->driver->file_write(fb, (uint64_t)i * 4096, chunk_b.data(), 4096, &done);
-        }
-
-        fs->driver->file_close(fa);
-        fs->driver->file_close(fb);
-
-        fs->driver->create(fs, &root, "Sub directory", FS_ATTR_DIRECTORY, &dir);
-        fs->driver->create(fs, &dir, "inner file.txt", 0, &c);
-        fs->driver->file_open(fs, &c, &fc);
-        fs->driver->file_write(fc, 0, "hello", 5, &done);
-        fs->driver->file_close(fc);
-
-        fs_volume_info info;
-
-        fs->driver->info(fs, &info);
-        free_clusters = info.free_clusters;
-        fs_unmount(fs);
-    }
-};
-
-const object *find(volume &v, const char *path)
-{
-    for(uint32_t i = 0; i < v.object_count; i++)
-        if(std::string(v.objects[i].path) == path) return &v.objects[i];
-
-    return nullptr;
-}
 
 void expect_model(Fragmented &f, int type)
 {
@@ -160,13 +74,13 @@ void expect_model(Fragmented &f, int type)
 
 TEST(DefragVolume, Fat16)
 {
-    Fragmented f(32u << 20, false);
+    Fragmented f(32u << 20, 16, 2048);
     expect_model(f, 16);
 }
 
 TEST(DefragVolume, Exfat)
 {
-    Fragmented f(32u << 20, true);
+    Fragmented f(32u << 20, VOLUME_EXFAT, 4096);
 
     expect_model(f, VOLUME_EXFAT);
 

@@ -32,7 +32,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define END       0xFFFFFFFFu  ///< next[] of the last cluster of a chain.
+#define END       CLUSTER_END
 #define DEPTH_MAX 64
 
 static uint16_t get16(const uint8_t *p) { return (uint16_t)(p[0] | p[1] << 8); }

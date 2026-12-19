@@ -20,7 +20,8 @@
 
 set(defrag "${PROJECT_SOURCE_DIR}/apps/defrag")
 
-dos64_add_unit_test(defrag_tests SOURCES volume_tests.cpp "${defrag}/volume.c" LIBRARIES dos64_fs)
+dos64_add_unit_test(defrag_tests SOURCES volume_tests.cpp move_tests.cpp "${defrag}/volume.c" "${defrag}/move.c"
+                    LIBRARIES dos64_fs)
 target_include_directories(defrag_tests PRIVATE "${defrag}" "${PROJECT_SOURCE_DIR}/tests/unit/fs")
 
 # The in-memory image of lib/fs's tests, which names their images' directory; these tests make their own.
