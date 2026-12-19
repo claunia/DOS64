@@ -182,6 +182,37 @@ static int search_extensions(char extensions[][16], int max)
     return count;
 }
 
+/**
+ * Says how the program @p path was ended by an exception: which, where in which module, and for a page fault the
+ * address it read, wrote or ran.
+ */
+static void report_fault(const char *path)
+{
+    dos64_fault f;
+
+    if(dos64_last_fault(&f) < 0)
+    {
+        err_print("%s ended by an exception\n", path);
+        return;
+    }
+
+    char where[128], access[96] = "";
+
+    if(f.module[0])
+        snprintf(where, sizeof(where), "%s+%llXh", f.module, (unsigned long long)f.offset);
+    else
+        snprintf(where, sizeof(where), "%llXh", (unsigned long long)f.address);
+
+    if(f.vector == 14)
+        snprintf(access, sizeof(access), ", %s %llXh",
+                 f.error_code & 0x10 ? "running"
+                 : f.error_code & 2  ? "writing"
+                                     : "reading",
+                 (unsigned long long)f.accessed);
+
+    err_print("%s ended by an exception: %s at %s%s\n", path, f.name, where, access);
+}
+
 /** Tries @p name, with each executable extension when it has none, in @p directory or as it is. */
 static bool try_in(const char *directory, const char *name, bool has_extension, char *path, size_t size)
 {
@@ -278,8 +309,8 @@ int run_program(const char *path, const char *arguments)
     // A program ended by Ctrl-C stops the line, and asks to cancel a batch file.
     if(shell.ending == DOS64_ENDED_CTRL_C) shell.interrupted = true;
 
-    // One that raised an exception says nothing itself, as DOS64 ended it: the shell says so, rather than nothing.
-    if(shell.ending == DOS64_ENDED_FAULT) err_print("%s ended by an exception\n", path);
+    // One that raised an exception says nothing itself, as DOS64 ended it: the shell says which, and where.
+    if(shell.ending == DOS64_ENDED_FAULT) report_fault(path);
 
     return shell.exit_code;
 }
