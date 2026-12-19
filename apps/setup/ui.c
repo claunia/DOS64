@@ -536,40 +536,39 @@ static bool type_size(ui *u, uint64_t min, uint64_t max, uint64_t *mib)
 
 static void choose_components(ui *u)
 {
-    setup_state *s = u->s;
-    char         texts[INSTALL_COMPONENTS + 1][96];
-    const char  *items[INSTALL_COMPONENTS + 1];
-    bool         enabled[INSTALL_COMPONENTS + 1];
+    setup_state *s   = u->s;
+    install_set *set = &s->packages;
+    char         texts[INSTALL_MAX_COMPONENTS + 1][96];
+    const char  *items[INSTALL_MAX_COMPONENTS + 1];
+    bool         enabled[INSTALL_MAX_COMPONENTS + 1];
     int          selected = 0;
 
     for(;;)
     {
-        for(int i = 0; i < INSTALL_COMPONENTS; i++)
+        for(int i = 0; i < set->count; i++)
         {
-            const install_component *c = &s->components[i];
+            const install_component *c = &set->components[i];
 
-            snprintf(texts[i], sizeof(texts[i]), "[%c] %-16s %10s MB  %s", c->chosen && c->present ? 'X' : ' ', c->name,
-                     megabytes(c->bytes),
-                     c->required   ? "(always)"
-                     : !c->present ? "(not on this drive)"
-                                   : "");
+            snprintf(texts[i], sizeof(texts[i]), "[%c] %-28.28s %10s MB  %s", c->chosen ? 'X' : ' ', c->entry->title,
+                     megabytes(c->bytes), c->required ? "(always)" : "");
             items[i]   = texts[i];
-            enabled[i] = c->present && !c->required;
+            enabled[i] = !c->required;
         }
 
-        items[INSTALL_COMPONENTS]   = "The list is correct.";
-        enabled[INSTALL_COMPONENTS] = true;
+        items[set->count]   = "The list is correct.";
+        enabled[set->count] = true;
 
         int chosen = pick(u, "Choose the components",
                           "Press ENTER on a component to install it or leave it out, and on the last line when the "
-                          "list is correct. The SDK is clang with its libraries in \\DEV, for building programs on "
-                          "DOS64 itself.",
-                          items, enabled, INSTALL_COMPONENTS + 1, selected);
+                          "list is correct. A component that one chosen needs is installed with it. The SDK is clang "
+                          "with its libraries in \\DEV, for building programs on DOS64 itself.",
+                          items, enabled, set->count + 1, selected);
 
-        if(chosen < 0 || chosen == INSTALL_COMPONENTS) return;
+        if(chosen < 0 || chosen == set->count) return;
 
-        s->components[chosen].chosen = !s->components[chosen].chosen;
-        selected                     = chosen;
+        set->components[chosen].chosen = !set->components[chosen].chosen;
+        install_close(set);
+        selected = chosen;
     }
 }
 
@@ -649,10 +648,10 @@ static void list_settings(setup_state *s, settings_list *l)
 
     value[0] = '\0';
 
-    for(int i = 0; i < INSTALL_COMPONENTS; i++)
-        if(s->components[i].chosen && s->components[i].present)
+    for(int i = 0; i < s->packages.count; i++)
+        if(s->packages.components[i].chosen)
             snprintf(value + strlen(value), sizeof(value) - strlen(value), "%s%s", value[0] ? ", " : "",
-                     s->components[i].name);
+                     s->packages.components[i].entry->name);
 
     add_setting(l, SET_COMPONENTS, "Components:", value);
     add_setting(l, SET_BOOT, "Boot entry:",
@@ -689,7 +688,7 @@ static void draw_settings(ui *u, void *context)
     uint32_t sector_size = s->disks[s->disk].info.sector_size;
 
     snprintf(room, sizeof(room), "DOS64 and the components chosen take %s MB of the partition's %s MB.",
-             megabytes(install_needed(s->components, install_cluster_size(s->choice.fs, sector_size, sectors))),
+             megabytes(install_needed(&s->packages, install_cluster_size(s->choice.fs, sector_size, sectors))),
              megabytes(sectors * sector_size));
     paragraph(u, 9 + p->list->count + 1, room, u->normal);
 

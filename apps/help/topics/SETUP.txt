@@ -1,10 +1,11 @@
 .topic SETUP
 .title SETUP
-Installs DOS64 on a hard disk, from the drive Setup runs from: DOS64's CD,
-or a disk DOS64 started from. It erases a disk and gives it a new GPT or MBR
-partition table, or uses its free space, or one of its partitions, which is
-formatted or keeps its files, as an installation of DOS64 is updated. The
-demos, the SDK and DOS64's test programs are optional.
+Installs DOS64 on a hard disk, from the packages of the drive Setup runs
+from, in \PACKAGES: DOS64's CD, or its installer's USB stick. It erases a
+disk and gives it a new GPT or MBR partition table, or uses its free space,
+or one of its partitions, which is formatted or keeps its files, as an
+installation of DOS64 is updated. The demos, the SDK and DOS64's test
+programs are optional.
 
 SETUP [/B] [/M]
 SETUP /DISK:n [/FREE[:r] | /PART:p [/KEEP]] [options]
@@ -50,13 +51,20 @@ when it is a primary one and the partition table has room for one more;
 otherwise, and when an exFAT partition keeps its files, exFAT is not
 offered. FAT16 takes 2 GB at most, and FAT32 33 MB at least.
 
-The components:
+The components are DOS64's packages in \PACKAGES, which Setup installs as
+PKG does, and records so that PKG can upgrade and remove them:
 
   DOS64          DOS64.SYS, COMMAND.COM, the loader and \DOS64, always.
-  Demos          The VDM's demos, in \DEMOS.
+  DEMOS          The VDM's demos, in \DEMOS.
   SDK            clang and its libraries, in \DEV, and the samples built,
                  in \SAMPLES, for building programs on DOS64 itself.
-  Test programs  DOS64's test programs, in \TESTS, left out unless asked.
+  TESTS          DOS64's test programs, in \TESTS, left out unless asked.
+
+A component that one chosen needs is installed with it. The packages are
+checked against their index, and against their signatures by the keys in
+\DOS64\PKGKEYS: a signature that does not verify stops Setup. Setup never
+installs from the network; FreeDOS's packages, and the packages of other
+repositories, are PKG's to install once DOS64 is.
 
 Setup writes the disk through its sectors, so the partitions it makes need
 no drive letter: they get one when DOS64 starts again. Drives it writes over

@@ -138,6 +138,7 @@ struct VolumeSource
         source.stat    = stat;
         source.open    = open;
         source.read    = read;
+        source.read_at = read_at;
         source.close   = close;
     }
 
@@ -215,6 +216,14 @@ struct VolumeSource
 
         o->offset += *done;
         return ok;
+    }
+
+    static bool read_at(void *file, uint64_t offset, void *buffer, size_t size)
+    {
+        auto  *o = static_cast<Open *>(file);
+        size_t done;
+
+        return fs_fat_driver.file_read(o->file, offset, buffer, size, &done) == FS_OK && done == size;
     }
 
     static void close(void *file)

@@ -18,11 +18,14 @@
  */
 /**
  * @file install.h
- * @brief SETUP's installation: the components, the room they take, formatting, and copying them to a volume.
+ * @brief SETUP's installation: the packages of the repository it installs from, the room they take, formatting, and
+ * installing them on a volume.
  *
- * The files come from a source, which on DOS64 is the drive SETUP runs from, through the system calls, and in the
- * tests a volume lib/fs reads. They go to a volume that lib/fs writes through the disk's sectors, as the partitions
- * SETUP makes have no drive letter until DOS64 starts again.
+ * SETUP installs the packages of the repository on the medium it runs from, \PACKAGES (D213, D217): its index,
+ * INDEX.INI, lists them, and SETUP offers DOS64's own, DOS64 itself required and the others to choose. It reads them
+ * through a source, which on DOS64 is the drive SETUP runs from, through the system calls, and in the tests a volume
+ * lib/fs reads. They are installed with lib/pkg, and recorded as PKG records them, on a volume that lib/fs writes
+ * through the disk's sectors, as the partitions SETUP makes have no drive letter until DOS64 starts again.
  */
 
 #ifndef DOS64_SETUP_INSTALL_H
@@ -34,6 +37,8 @@
 
 #include <fs/fs.h>
 #include <fs/path.h>
+#include <pkg/index.h>
+#include <pkg/manifest.h>
 
 #include "layout.h"
 
@@ -47,6 +52,15 @@ extern "C"
 
 /// Where the loader is on the source, and goes on the EFI System partition and the system volume.
 #define INSTALL_LOADER "EFI\\BOOT\\BOOTX64.EFI"
+
+/// The repository SETUP installs from, on the source.
+#define INSTALL_REPOSITORY "PACKAGES"
+
+/// The public keys that sign the repository, on the source.
+#define INSTALL_KEYS "DOS64\\PKGKEYS"
+
+/// The most packages SETUP offers.
+#define INSTALL_MAX_COMPONENTS 32
 
     /** A file or directory of the source. */
     typedef struct
@@ -78,49 +92,33 @@ extern "C"
         /** Reads up to @p size bytes into @p buffer, @p done of them; 0 at the end. False on an error. */
         bool (*read)(void *file, void *buffer, size_t size, size_t *done);
 
+        /** Reads exactly @p size bytes at @p offset, as a package's archive is read; false when it cannot. */
+        bool (*read_at)(void *file, uint64_t offset, void *buffer, size_t size);
+
         void (*close)(void *file);
     } install_source;
 
-    typedef enum
-    {
-        INSTALL_SYSTEM,  ///< DOS64: the kernel, the shell, the loader and \DOS64.
-        INSTALL_DEMOS,   ///< The VDM's demos, in \DEMOS.
-        INSTALL_SDK,     ///< The SDK, in \DEV, and its samples built, in \SAMPLES.
-        INSTALL_TESTS,   ///< DOS64's test programs, in \TESTS.
-        INSTALL_COMPONENTS
-    } install_component_id;
-
-    /** A part of DOS64 that SETUP copies, or leaves out when it is optional. */
+    /** A package of the repository that SETUP installs, or leaves out when it is optional. */
     typedef struct
     {
-        const char        *name;   ///< As SETUP shows it.
-        const char *const *paths;  ///< Its files and directories, from the root, ended by NULL.
-        bool               required;
-        bool               chosen;  ///< Installed; at first, as SETUP proposes.
+        const pkg_index_entry *entry;  ///< Its index entry: name, version, title, file, size and SHA-256.
+        pkg_manifest           manifest;
+        bool                   required;  ///< DOS64 itself.
+        bool                   chosen;    ///< Installed; at first, as SETUP proposes.
 
-        // What install_measure finds.
-        bool     present;  ///< Some of its paths are on the source.
+        // What its manifest says it takes.
         uint64_t files, directories, bytes;
         uint64_t needed[INSTALL_CLUSTER_SIZES];  ///< Bytes it takes on a volume with clusters of 512 << i bytes.
     } install_component;
 
-    /** Copies DOS64's components, as SETUP proposes them, to @p components. */
-    void install_components(install_component components[INSTALL_COMPONENTS]);
-
-    /** Counts the files and the room of each component on @p source. False when a directory cannot be read. */
-    bool install_measure(const install_source *source, install_component components[INSTALL_COMPONENTS]);
-
-    /** The bytes the chosen components take on a volume with clusters of @p cluster_size bytes. */
-    uint64_t install_needed(const install_component components[INSTALL_COMPONENTS], uint32_t cluster_size);
-
-    /** The bytes the chosen components hold. */
-    uint64_t install_bytes(const install_component components[INSTALL_COMPONENTS]);
-
-    /** The cluster size lib/fs gives a volume of @p fs of @p sectors sectors of @p sector_size bytes. */
-    uint32_t install_cluster_size(layout_fs fs, uint32_t sector_size, uint64_t sectors);
-
-    /** Writes an empty @p fs file system over @p device, which starts @p hidden sectors into its disk. */
-    fs_status install_format(const fs_device *device, layout_fs fs, const char *label, uint64_t hidden);
+    /** The repository's packages SETUP offers. */
+    typedef struct
+    {
+        pkg_index         index;
+        bool              verified;  ///< Its index's signature verified with a key of the source's.
+        install_component components[INSTALL_MAX_COMPONENTS];
+        int               count;
+    } install_set;
 
     typedef enum
     {
@@ -129,28 +127,65 @@ extern "C"
         INSTALL_WRITE_ERROR,  ///< The volume could not be written.
         INSTALL_FULL,         ///< The volume is full.
         INSTALL_NO_MEMORY,
-        INSTALL_STOPPED  ///< The progress callback said to stop.
+        INSTALL_STOPPED,        ///< The progress callback said to stop.
+        INSTALL_NO_REPOSITORY,  ///< The source has no \PACKAGES with an index, or it offers no DOS64.
+        INSTALL_UNTRUSTED,      ///< A signature does not verify with a key of the source's, or a package is unsigned.
+        INSTALL_DAMAGED         ///< A package is not as its index describes it, or cannot be read as one.
     } install_status;
 
-    /** Called before each file and after each piece of one; false stops the copy. */
+    /**
+     * Reads the repository of @p source into @p set: its index, its signature checked with the source's keys, and for
+     * each of DOS64's packages its manifest and the room it takes, DOS64 required and every other chosen but the
+     * tests. The package that could not be read goes in @p failed.
+     */
+    install_status install_read(const install_source *source, install_set *set, char *failed, size_t failed_size);
+
+    void install_set_free(install_set *set);
+
+    /** The component of the package @p name, or NULL. */
+    install_component *install_find(install_set *set, const char *name);
+
+    /** Chooses the packages that the chosen ones need, as they are installed with them, and DOS64 itself. */
+    void install_close(install_set *set);
+
+    /** The bytes the chosen components take on a volume with clusters of @p cluster_size bytes. */
+    uint64_t install_needed(const install_set *set, uint32_t cluster_size);
+
+    /** The bytes the chosen components hold. */
+    uint64_t install_bytes(const install_set *set);
+
+    /**
+     * The bytes of @p needed that the chosen components' files on @p target take already, as a drive that keeps its
+     * files has them: they are written over, so only the rest needs its free space.
+     */
+    uint64_t install_present(const install_set *set, const install_source *target, uint32_t cluster_size);
+
+    /** The cluster size lib/fs gives a volume of @p fs of @p sectors sectors of @p sector_size bytes. */
+    uint32_t install_cluster_size(layout_fs fs, uint32_t sector_size, uint64_t sectors);
+
+    /** Writes an empty @p fs file system over @p device, which starts @p hidden sectors into its disk. */
+    fs_status install_format(const fs_device *device, layout_fs fs, const char *label, uint64_t hidden);
+
+    /** Called before each file and after each piece of one; false stops the installation. */
     typedef bool (*install_progress)(void *context, const char *path, uint64_t done, uint64_t total);
 
-    /** Copying to a volume. */
+    /** Installing on a volume. */
     typedef struct
     {
         const install_source *source;
         fs_volume            *volume;
         install_progress      progress;
         void                 *context;
-        uint64_t              done, total;          ///< Bytes copied, and to copy, for the progress callback.
-        char                  failed[FS_PATH_MAX];  ///< The path that could not be copied.
+        uint64_t              done, total;          ///< Bytes written, and to write, for the progress callback.
+        char                  failed[FS_PATH_MAX];  ///< The package or path that could not be installed.
     } install_job;
 
     /**
-     * Copies the chosen components to the job's volume, each file as it is on the source, with its long name,
-     * attributes and times. Files the volume has already are written over; other files are left as they are.
+     * Installs the chosen packages on the job's volume, each before those needing it, as PKG does: each checked
+     * against its index entry and its signature, written with lib/pkg over what the volume has, and recorded in
+     * \DOS64\PACKAGES. The user's other files are left as they are.
      */
-    install_status install_copy(install_job *job, const install_component components[INSTALL_COMPONENTS]);
+    install_status install_packages(install_job *job, const install_set *set);
 
     /** Copies the source's file @p from to @p to on the job's volume, making the directories it is in. */
     install_status install_file(install_job *job, const char *from, const char *to);

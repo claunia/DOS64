@@ -176,6 +176,9 @@ static bool source_read(void *file, void *buffer, size_t size, size_t *done)
     return !ferror((FILE *)file);
 }
 
+static bool source_read_at(void *file, uint64_t offset, void *buffer, size_t size)
+{ return fseek(file, (long)offset, SEEK_SET) == 0 && fread(buffer, 1, size, file) == size; }
+
 static void source_close(void *file) { fclose(file); }
 
 // ----- Disks, through the drive IOCTLs
@@ -465,15 +468,11 @@ static bool room_to_keep(setup_state *s, const setup_partition *p)
 
     if(dos64_get_drive_info(letter - 'A' + 1, &info) < 0 || !info.cluster_size) return true;
 
-    install_source    target = {&letter, source_list, source_stat, source_open, source_read, source_close};
-    install_component there[INSTALL_COMPONENTS];
+    install_source target = {&letter, source_list, source_stat, source_open, source_read, source_read_at, source_close};
 
-    memcpy(there, s->components, sizeof(there));
-
-    if(!install_measure(&target, there)) return true;
-
-    uint64_t needed = install_needed(s->components, info.cluster_size), have = install_needed(there, info.cluster_size);
-    uint64_t free = info.free_clusters * info.cluster_size;
+    uint64_t needed = install_needed(&s->packages, info.cluster_size);
+    uint64_t have   = install_present(&s->packages, &target, info.cluster_size);
+    uint64_t free   = info.free_clusters * info.cluster_size;
 
     if(needed <= have + free) return true;
 
@@ -521,7 +520,7 @@ bool setup_plan(setup_state *s)
 
     uint64_t room = room_of(s->choice.fs, d->info.sector_size, s->plan.system.sectors);
     uint64_t needed =
-        install_needed(s->components, install_cluster_size(s->choice.fs, d->info.sector_size, s->plan.system.sectors));
+        install_needed(&s->packages, install_cluster_size(s->choice.fs, d->info.sector_size, s->plan.system.sectors));
 
     if(needed > room)
     {
@@ -617,7 +616,7 @@ static bool copy_failed(setup_state *s, install_status status, const install_job
     return false;
 }
 
-/** Formats the system volume unless its files are kept, and copies DOS64's files to it. */
+/** Formats the system volume unless its files are kept, and installs DOS64's packages on it. */
 static bool install_system(setup_state *s, progress_state *state, const install_source *source)
 {
     const setup_disk  *d    = &s->disks[s->disk];
@@ -662,7 +661,7 @@ static bool install_system(setup_state *s, progress_state *state, const install_
     fs_volume_info info;
 
     if(!s->choice.keep && volume->driver->info(volume, &info) == FS_OK &&
-       install_needed(s->components, info.cluster_size) > info.free_clusters * info.cluster_size)
+       install_needed(&s->packages, info.cluster_size) > info.free_clusters * info.cluster_size)
     {
         close_volume(volume, cache);
         error(s, "There is not enough room on the partition for DOS64 and the components chosen.");
@@ -671,9 +670,9 @@ static bool install_system(setup_state *s, progress_state *state, const install_
 
     install_job job = {.source = source, .volume = volume, .progress = copying, .context = state};
 
-    state->step = "Copying files";
+    state->step = "Installing the packages";
 
-    install_status status = install_copy(&job, s->components);
+    install_status status = install_packages(&job, &s->packages);
 
     // What was copied is written, even when Setup stops.
     if(!close_volume(volume, cache) && status == INSTALL_OK) status = INSTALL_WRITE_ERROR;
@@ -727,7 +726,8 @@ bool setup_install(setup_state *s, setup_progress progress, void *context, bool 
     const layout_plan *plan   = &s->plan;
     progress_state     state  = {progress, context, "", false};
     disk_area          whole  = {d->number, 0, d->info.sector_size};
-    install_source     source = {&s->source, source_list, source_stat, source_open, source_read, source_close};
+    install_source     source = {&s->source,  source_list,    source_stat, source_open,
+                                 source_read, source_read_at, source_close};
 
     *stopped             = false;
     s->error[0]          = '\0';
@@ -943,7 +943,7 @@ static int unattended(setup_state *s, int disk, char drive, int free_region, int
 int main(int argc, char **argv)
 {
     static setup_state s;
-    bool               yes = false, minimal = false, any = false;
+    bool               yes = false, minimal = false, any = false, demos = true, sdk = true, tests = false;
     int                disk = 0, free_region = 0, partition = 0;
     int64_t            size  = 0;
     char               drive = 0;
@@ -951,7 +951,6 @@ int main(int argc, char **argv)
 
     if(argc) program_path = argv[0];
 
-    install_components(s.components);
     s.boot_entry   = true;
     s.make_default = true;
     s.choice       = (layout_choice){LAYOUT_ERASE, PART_SCHEME_GPT, 0, 0, LAYOUT_FAT32, 0};
@@ -979,11 +978,11 @@ int main(int argc, char **argv)
         else if(!dos64_stricmp(a, "/MBR"))
             s.choice.scheme = PART_SCHEME_MBR;
         else if(!dos64_stricmp(a, "/NODEMOS"))
-            s.components[INSTALL_DEMOS].chosen = false;
+            demos = false;
         else if(!dos64_stricmp(a, "/NOSDK"))
-            s.components[INSTALL_SDK].chosen = false;
+            sdk = false;
         else if(!dos64_stricmp(a, "/TESTS"))
-            s.components[INSTALL_TESTS].chosen = true;
+            tests = true;
         else if(!dos64_stricmp(a, "/NOBOOT"))
             s.boot_entry = false;
         else if(!dos64_stricmp(a, "/LAST"))
@@ -1014,9 +1013,6 @@ int main(int argc, char **argv)
         return SETUP_SYNTAX;
     }
 
-    if(minimal)
-        for(int i = 0; i < INSTALL_COMPONENTS; i++) s.components[i].chosen = s.components[i].required;
-
     if(s.choice.keep && partition == 0 && !drive)
     {
         out("/KEEP is for a partition there is: give /PART or a drive\n");
@@ -1031,13 +1027,32 @@ int main(int argc, char **argv)
         return SETUP_ERROR;
     }
 
-    install_source source = {&s.source, source_list, source_stat, source_open, source_read, source_close};
+    install_source source = {&s.source,   source_list,    source_stat, source_open,
+                             source_read, source_read_at, source_close};
+    char           failed[FS_PATH_MAX];
+    install_status read = install_read(&source, &s.packages, failed, sizeof(failed));
 
-    if(!install_measure(&source, s.components))
+    if(read != INSTALL_OK)
     {
-        out("Setup cannot read DOS64's files on drive %c:\n", s.source);
+        out("%s%s%s%s\n", install_message(read), failed[0] ? " (" : "", failed, failed[0] ? ")" : "");
         return SETUP_ERROR;
     }
+
+    // The packages chosen at first, as the switches say: those a chosen one needs go with it.
+    install_set *set = &s.packages;
+
+    for(int i = 0; i < set->count; i++)
+    {
+        install_component *c = &set->components[i];
+
+        if(minimal || (!demos && !pkg_name_compare(c->entry->name, "DEMOS")) ||
+           (!sdk && !pkg_name_compare(c->entry->name, "SDK")))
+            c->chosen = c->required;
+
+        if(tests && !minimal && !pkg_name_compare(c->entry->name, "TESTS")) c->chosen = true;
+    }
+
+    install_close(set);
 
     find_disks(&s);
 

@@ -66,12 +66,12 @@ typedef struct
     int        disk_count;
 
     // What the user chose.
-    int               disk;  ///< Index in disks.
-    layout_choice     choice;
-    bool              boot_entry;    ///< A UEFI boot entry is made.
-    bool              make_default;  ///< It goes first in BootOrder.
-    install_component components[INSTALL_COMPONENTS];
-    bool              mono;
+    int           disk;  ///< Index in disks.
+    layout_choice choice;
+    bool          boot_entry;    ///< A UEFI boot entry is made.
+    bool          make_default;  ///< It goes first in BootOrder.
+    install_set   packages;      ///< The repository's packages, those to install chosen.
+    bool          mono;
 
     // The chosen disk's free space and partitions.
     layout_region   regions[LAYOUT_MAX_REGIONS];

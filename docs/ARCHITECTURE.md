@@ -3834,3 +3834,17 @@ holds 32 repositories. A package may be named by its file, `PKG INSTALL D:\DEBUG
 checked by its `.SIG` beside it or installed unsigned with `/UNSIGNED`. When several repositories offer a package, PKG
 takes the newest version, whichever repository has it; of the same version, the repository listed first, and the others'
 are not offered at all, so a list shows it once.
+
+### D217: SETUP installs DOS64's packages from its own medium, with lib/pkg, as PKG does
+
+2026-12-19. SETUP's components are no longer fixed lists of paths it copies: they are the DOS64 packages of the
+repository in `\PACKAGES` on the drive it runs from, the CD or the installer's USB stick, which is the only repository
+it uses (D213). It reads `INDEX.INI`, checks `INDEX.SIG` with the keys of the drive's `\DOS64\PKGKEYS` when the index is
+signed, reads each package's manifest for the room it takes, and offers DOS64 itself, always installed, and the others,
+all chosen but the tests; a package that one chosen needs is chosen with it. It installs them with lib/pkg's
+`pkg_install()`, each before those needing it, through a `pkg_target` over the lib/fs volume it writes through the
+disk's sectors, writing over what a kept installation has, and records them in `\DOS64\PACKAGES`, so the installed
+system's PKG knows them. Each package is checked against its index entry and its own signature, which must verify when
+there is one, and must be there when the index is signed; a repository with no signature at all is accepted, as it comes
+with the SETUP that reads it. FreeDOS's packages, and the packages of any other repository, are PKG's to install once
+DOS64 is. The CD holds the repository, beside its staged tree, so that SETUP installs from it too.

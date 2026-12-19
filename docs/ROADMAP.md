@@ -1054,7 +1054,7 @@ installs and removes FreeDOS's packages too. SETUP installs them itself, with `l
       `dos64-usb-installer.img`, has DOS64 alone to start from, every package in `\PACKAGES` as a repository, its
       packages not installed, and starts SETUP when it boots. The live image, `dos64-usb-live.img`, has every package
       installed, with its records, to use DOS64 from the stick. The other images stay as the tests use them
-- [ ] SETUP on packages: its components are the repository's packages, the optional ones chosen, installed by SETUP
+- [x] SETUP on packages: its components are the repository's packages, the optional ones chosen, installed by SETUP
       itself through `lib/pkg` with the database, from the local repository only (`\PACKAGES` on the CD or the
       installer's stick, never the network), reading the index, checking the signatures and recording each package
       as PKG does, without running PKG

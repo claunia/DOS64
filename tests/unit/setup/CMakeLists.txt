@@ -23,7 +23,7 @@ set(setup "${PROJECT_SOURCE_DIR}/apps/setup")
 dos64_add_unit_test(setup_tests
                     SOURCES cache_tests.cpp layout_tests.cpp install_tests.cpp "${setup}/cache.c" "${setup}/install.c"
                             "${setup}/layout.c"
-                    LIBRARIES dos64_fs dos64_part)
+                    LIBRARIES dos64_fs dos64_part dos64_pkg)
 target_include_directories(setup_tests PRIVATE "${setup}" "${PROJECT_SOURCE_DIR}/tests/unit/fs")
 
 # The in-memory image of lib/fs's tests, which names their images' directory; these tests make their own.
