@@ -17,8 +17,8 @@
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
 #
-# Builds BACKUP.EXE with the DOS64 SDK, with the backup files' format it shares with RESTORE (D180) and lib/copy's
-# dates.
+# Builds BACKUP.EXE and RESTORE.EXE with the DOS64 SDK, with the backup files' format they share (D180), lib/copy's
+# dates and lib/nls's code pages.
 
 cmake_minimum_required(VERSION 3.25)
 project(backup LANGUAGES C)
@@ -29,3 +29,8 @@ add_executable(backup backup.c format.c "${lib}/copy/src/copy.c" "${lib}/nls/src
 target_include_directories(backup PRIVATE "${lib}/copy/include" "${lib}/nls/include")
 target_compile_options(backup PRIVATE -Wall -Wextra)
 set_target_properties(backup PROPERTIES OUTPUT_NAME BACKUP SUFFIX ".EXE" C_STANDARD 17)
+
+add_executable(restore restore.c format.c "${lib}/copy/src/copy.c" "${lib}/nls/src/codepages.c" "${lib}/nls/src/nls.c")
+target_include_directories(restore PRIVATE "${lib}/copy/include" "${lib}/nls/include")
+target_compile_options(restore PRIVATE -Wall -Wextra)
+set_target_properties(restore PROPERTIES OUTPUT_NAME RESTORE SUFFIX ".EXE" C_STANDARD 17)

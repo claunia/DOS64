@@ -30,9 +30,9 @@ if(DOS64_BUILD_SDK)
     endforeach()
 
     # BACKUP and RESTORE, which share the backup files' format, from one directory (D180).
-    dos64_add_sdk_program(backup "${CMAKE_CURRENT_SOURCE_DIR}/backup" BACKUP.EXE)
+    dos64_add_sdk_program(backup "${CMAKE_CURRENT_SOURCE_DIR}/backup" BACKUP.EXE RESTORE.EXE)
 
-    foreach(name BACKUP)
+    foreach(name BACKUP RESTORE)
         dos64_stage_file(FILE "${DOS64_SDK_DIR}/programs/backup/${name}.EXE" DESTINATION DOS64/${name}.EXE
                          DEPENDS sdk-program-backup)
     endforeach()

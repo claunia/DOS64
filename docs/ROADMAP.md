@@ -744,7 +744,7 @@ hardware or feature does not apply).
       known by its header, written with long names and files over 4 GiB; with unit tests (D180)
 - [x] `BACKUP`: files of a drive or directory, with /S, /M, /A, /D, /T and /L, to a drive (a removable disk's root,
       a fixed disk's \BACKUP) or to a directory (D181)
-- [ ] `RESTORE`: MS-DOS's and DOS64's backups, with /S, /P, /B, /A, /E, /L, /M, /N and /D
+- [x] `RESTORE`: MS-DOS's and DOS64's backups, with /S, /P, /B, /A, /E, /L, /M, /N and /D (D182)
 - [ ] `BACKUP` and `RESTORE` across several diskettes, a file split between them, with MS-DOS's prompts
 - [ ] `DISKCOPY`, `DISKCOMP`, with DR-DOS disk images: copying a disk to an image file, an image to a disk and an
       image to an image, and comparing images with disks or images. The format is the raw sectors followed by a footer

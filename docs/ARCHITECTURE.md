@@ -3288,3 +3288,21 @@ key: a source that is mistyped or matches nothing leaves the last backup as it w
 say the same, and its exit codes too: 1 when no file was found, 4 when a file could not be backed up. Spanning diskettes
 is a task of its own. Tested in QEMU, to a directory and to a fixed drive, and by reading the CONTROL file it wrote with
 the format's code on the host.
+
+### D182: RESTORE reads both backup formats and puts each file back where it was, by its directory or by its name
+
+2026-12-19. RESTORE.EXE takes MS-DOS 3.3 to 5's syntax, `RESTORE source target[path[name]] [/S] [/P] [/B:date] [/A:date]
+[/E:time] [/L:time] [/M] [/N] [/D]`, and reads MS-DOS's backup files and DOS64's (D180), by the signature of each
+CONTROL.nnn, from CONTROL.001 until the one marked last. The source is found as BACKUP writes it (D181): a removable
+disk's root, a fixed disk's \BACKUP, or a directory. The target names a directory from the root of its drive and a
+pattern; a name without wildcards that the backup holds as a directory takes that directory, so a directory that was
+deleted comes back by its name, as `RESTORE C:\SAVES C:\DOCS /S` after `DELTREE C:\DOCS`. Each file goes back to its own
+directory, made when it is not there. MS-DOS's backups hold 8.3 names in the code page, turned into UTF-8 through the
+current code page's table; DOS64's give the long name. Parts are written in order, the first truncating the file and the
+next ones appending to it; the data is read through 64-bit seeks, as the C library's long is 32 bits. The last part
+gives the file its time, date and attributes, but not the archive bit: the file is as it was backed up, so /M, which
+takes files changed since the backup by a later time or the archive bit, leaves it until it changes again. /N takes only
+files that are not there; /P asks before replacing a read-only file or one changed since; /B, /A, /E and /L compare the
+backed-up date and time; /D lists without restoring. The messages are MS-DOS's, with `*** Files were backed up
+mm-dd-yyyy ***` from CONTROL.001. Tested in QEMU with DOS64's backups and with an MS-DOS one written on the host from
+the layout.
