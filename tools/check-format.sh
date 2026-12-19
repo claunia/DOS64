@@ -68,7 +68,7 @@ report() {
 
 for file in "${files[@]}"; do
     case "$file" in
-        third_party/* | LICENSE | */COPYING | .gitmodules) continue ;;
+        third_party/* | LICENSE | */COPYING | */LICENSE.TXT | .gitmodules) continue ;;
     esac
 
     [ -f "$file" ] || continue
