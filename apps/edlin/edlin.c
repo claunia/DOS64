@@ -30,6 +30,7 @@
 /* includes */
 
 #include <ctype.h>
+#include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include "config.h"
@@ -231,7 +232,7 @@ void parse_command(char *s)
             if(*ip == 0 && current_filename == 0) /* No filename */
                 fprintf(stderr, G00037, G00034);
             else
-                write_file(lp[0] ? lp[0] : NPOS, *ip ? ip : current_filename);
+                write_file(lp[0] ? (unsigned long)lp[0] : ULONG_MAX, *ip ? ip : current_filename);
             break;
         case 'i': /* insert */
             if(lp[0] == 0) lp[0] = current_line;

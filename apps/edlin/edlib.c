@@ -64,6 +64,9 @@
 #endif
 #include "dynstr.h"
 #include "msgs.h"
+#ifdef HAVE_DOS64
+#include <dos64/dos64.h>
+#endif
 
 /* typedefs */
 
@@ -220,7 +223,11 @@ int file_exists(char *filename)
    A file is read-only if it is readable but not writable. */
 static int file_is_readonly(const char *filename)
 {
-#ifdef HAVE_ACCESS
+#ifdef HAVE_DOS64
+    int64_t attributes = dos64_get_attributes(filename);
+
+    return attributes >= 0 && !(attributes & DOS64_ATTR_DIRECTORY) && (attributes & DOS64_ATTR_READ_ONLY);
+#elif defined(HAVE_ACCESS)
     return (access(filename, R_OK) == 0) && (access(filename, W_OK) != 0);
 #elif defined(HAVE_STAT)
 #define IS_READONLY(m)	((m) & 0600) == 0400)
