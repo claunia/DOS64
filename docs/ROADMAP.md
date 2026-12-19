@@ -860,6 +860,8 @@ hardware or feature does not apply).
 
 - [ ] `VIEWMAX`
 - [ ] `PASSWORD`, `LOCK`
+- [ ] `LOGIN`: DR-DOS's and Novell DOS 7's, checked against their documentation first: logging on to the machine
+      with the users and passwords their security sets up, and to a network server as Novell DOS's did
 - [ ] `SCRIPT`
 - [ ] `XDEL`, `XDIR`
 - [ ] `SID` debugger
