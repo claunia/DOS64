@@ -278,6 +278,9 @@ int run_program(const char *path, const char *arguments)
     // A program ended by Ctrl-C stops the line, and asks to cancel a batch file.
     if(shell.ending == DOS64_ENDED_CTRL_C) shell.interrupted = true;
 
+    // One that raised an exception says nothing itself, as DOS64 ended it: the shell says so, rather than nothing.
+    if(shell.ending == DOS64_ENDED_FAULT) err_print("%s ended by an exception\n", path);
+
     return shell.exit_code;
 }
 
