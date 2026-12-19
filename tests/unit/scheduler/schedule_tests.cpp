@@ -175,4 +175,41 @@ TEST(Scheduler, File)
     EXPECT_EQ(sched_write(&s, text, 40), 0u);
 }
 
+TEST(Scheduler, TypedDatesAndTimes)
+{
+    sched_date d;
+    int        h, m;
+    char       text[16];
+
+    EXPECT_TRUE(sched_parse_date("12/19/26", &d));
+    EXPECT_EQ(d.year, 2026);
+    EXPECT_TRUE(sched_parse_date(" 2/29/2028 ", &d));
+    EXPECT_EQ(d.day, 29);
+    EXPECT_TRUE(sched_parse_date("1/1/95", &d));
+    EXPECT_EQ(d.year, 1995);
+    EXPECT_FALSE(sched_parse_date("2/29/27", &d));
+    EXPECT_FALSE(sched_parse_date("13/1/27", &d));
+    EXPECT_FALSE(sched_parse_date("1/1/27x", &d));
+
+    EXPECT_TRUE(sched_parse_time("7:00p", &h, &m));
+    EXPECT_EQ(h, 19);
+    EXPECT_TRUE(sched_parse_time("12:05am", &h, &m));
+    EXPECT_EQ(h, 0);
+    EXPECT_EQ(m, 5);
+    EXPECT_TRUE(sched_parse_time("12:30PM", &h, &m));
+    EXPECT_EQ(h, 12);
+    EXPECT_TRUE(sched_parse_time("23:59", &h, &m));
+    EXPECT_EQ(h, 23);
+    EXPECT_FALSE(sched_parse_time("13:00pm", &h, &m));
+    EXPECT_FALSE(sched_parse_time("7:60a", &h, &m));
+    EXPECT_FALSE(sched_parse_time("7:00x", &h, &m));
+
+    sched_format_date({2026, 12, 9}, text);
+    EXPECT_STREQ(text, "12/09/26");
+    sched_format_time(19, 0, text);
+    EXPECT_STREQ(text, "07:00pm");
+    sched_format_time(0, 15, text);
+    EXPECT_STREQ(text, "12:15am");
+}
+
 }  // namespace

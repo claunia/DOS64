@@ -288,3 +288,58 @@ size_t sched_write(const schedule *s, char *out, size_t size)
 
     return w.full ? 0 : w.length;
 }
+
+bool sched_parse_date(const char *text, sched_date *d)
+{
+    int  month, day, year, used = 0;
+    char end;
+
+    if(sscanf(text, " %d/%d/%d%n", &month, &day, &year, &used) != 3) return false;
+
+    // Nothing but blanks after it.
+    if(sscanf(text + used, " %c", &end) == 1) return false;
+
+    if(year < 100) year += year < 80 ? 2000 : 1900;
+
+    sched_date r = {year, month, day};
+
+    if(!sched_valid_date(r)) return false;
+
+    *d = r;
+    return true;
+}
+
+bool sched_parse_time(const char *text, int *hour, int *minute)
+{
+    int  h, m, used = 0;
+    char rest[4] = "";
+
+    if(sscanf(text, " %d:%d%n", &h, &m, &used) != 2 || m < 0 || m > 59) return false;
+
+    sscanf(text + used, " %3s", rest);
+
+    char half = (char)toupper((unsigned char)rest[0]);
+
+    if(half && !((half == 'A' || half == 'P') && (!rest[1] || (toupper((unsigned char)rest[1]) == 'M' && !rest[2]))))
+        return false;
+
+    if(half)
+    {
+        // 12:00am is midnight, 12:00pm noon.
+        if(h < 1 || h > 12) return false;
+
+        h = h % 12 + (half == 'P' ? 12 : 0);
+    }
+    else if(h < 0 || h > 23)
+        return false;
+
+    *hour   = h;
+    *minute = m;
+    return true;
+}
+
+void sched_format_date(sched_date d, char out[9])
+{ snprintf(out, 9, "%02d/%02d/%02d", d.month % 100, d.day % 100, d.year % 100); }
+
+void sched_format_time(int hour, int minute, char out[8])
+{ snprintf(out, 8, "%02d:%02d%s", hour % 12 ? hour % 12 : 12, minute % 60, hour < 12 ? "am" : "pm"); }

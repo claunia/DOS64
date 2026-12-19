@@ -106,6 +106,17 @@ extern "C"
     /** Writes @p s as SCHEDULER.INI; its length, or 0 when @p size is too small. */
     size_t sched_write(const schedule *s, char *out, size_t size);
 
+    /** Reads a date typed as mm/dd/yy (or yyyy); false when it is no real date. */
+    bool sched_parse_date(const char *text, sched_date *d);
+
+    /** Reads a time typed as hh:mma or hh:mmp (an m after it may be there), or hh:mm in 24 hours; false when it is no
+     *  time. */
+    bool sched_parse_time(const char *text, int *hour, int *minute);
+
+    /** A date as mm/dd/yy, and a time as hh:mmam, as the window shows them. */
+    void sched_format_date(sched_date d, char out[9]);
+    void sched_format_time(int hour, int minute, char out[8]);
+
     /** Frequency @p f's name, as the file and the Schedule or Edit an Event window give it. */
     const char *sched_frequency_name(int f);
 
