@@ -3420,3 +3420,16 @@ behind. A disk's partitions share its mode, as they share its sectors. Removable
 MS-DOS's SMARTDRV kept diskettes, so a diskette or a flash drive taken out has what was written on it; fixed disks keep
 write-behind. DOS64_SYS_BUFFER_COMMIT writes what waits to be written, and with DOS64_BUFFER_EMPTY forgets every sector
 too.
+
+### D190: SMARTDRV is MS-DOS 6.22's, on the kernel's cache
+
+2026-12-19. SMARTDRV.EXE takes MS-DOS 6.22's syntax, `SMARTDRV [/X] [[drive[+|-]]...] [/U] [/C | /R] [/F | /N] [/L] [/V
+| /Q | /S] [InitCacheSize [WinCacheSize]] [/E:ElementSize] [/B:BufferSize]`, and sets the kernel's cache with D189's
+calls instead of loading a cache of its own, so it stays nowhere in memory and is run, in AUTOEXEC.BAT or at the prompt,
+to change the settings. A drive alone turns write-behind off on its disk, with `+` on and with `-` turns caching off; /X
+turns write-behind off everywhere, /U caching of CD-ROM drives; /C commits what waits, /R also empties the cache; /F
+writes when each program ends, /N only after the delay; InitCacheSize is the cache's size in KB, from 64 to 65536.
+Alone, or with /S (hits, misses and the room) or /V, it shows MS-DOS's status table, a line a drive letter with its
+disk's read and write caching, and how written data goes out. /L, the size while Windows runs, /E: (checked for MS-DOS's
+values) and /B: are accepted with nothing to set: the cache is not in DOS's memory, DOS64 runs no Windows, its buffers
+hold whole sectors, and the kernel reads no more than asked. The banner is DOS64's, not Microsoft's.

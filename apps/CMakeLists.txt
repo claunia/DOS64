@@ -22,7 +22,7 @@
 if(DOS64_BUILD_SDK)
     foreach(program append assign attrib chkdsk choice debug deltree devload dpms edit edlin eject emm386 exe2bin fc
                     fdisk fep find format ftp himem installhw ipconfig join keyb label mem mixer mode more net nlsfunc
-                    ping replace scandisk server sort subst sys telnet xcopy)
+                    ping replace scandisk server smartdrv sort subst sys telnet xcopy)
         string(TOUPPER ${program} name)
         dos64_add_sdk_program(${program} "${CMAKE_CURRENT_SOURCE_DIR}/${program}" ${name}.EXE)
         dos64_stage_file(FILE "${DOS64_SDK_DIR}/programs/${program}/${name}.EXE" DESTINATION DOS64/${name}.EXE

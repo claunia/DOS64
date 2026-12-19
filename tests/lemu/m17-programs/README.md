@@ -150,6 +150,23 @@ in that order; and N.EXE, which is not an .EXE.
 3. **Errors.** `EXE2BIN N` says `File cannot be converted`, `EXE2BIN NOPE` `File not found`, and `EXE2BIN` alone
    `Required parameter missing` and the usage.
 
+## SMARTDRV
+
+Add a 1.44M floppy drive as in tests/lemu/m11-hardware, with an image made by `mkfs.fat -C fa.img 1440`.
+
+1. **Status.** `SMARTDRV /S` shows the room (`1,011 elements of 4,096 bytes` with 512 MiB, 1/128 of the memory, as
+   the serial log's `[block] 1011 disk buffers`), the hits and misses, the cache size and a table where A: and B:
+   have read caching only and C: read and write caching, and says written data goes out after `2,000 ms` and before
+   each program ends. `MEM /S` shows the same buffers.
+2. **Changes.** `SMARTDRV 8192 /N C` says nothing; `SMARTDRV` then shows `8,388,608 bytes`, C: without write caching,
+   and no writing at each program's end. `SMARTDRV C+ /F` turns both back on.
+3. **Write-through.** `ECHO through > A:\WT.TXT`, then the monitor's `quit` at once: `mdir` of the image on the host
+   lists WT.TXT. After `SMARTDRV A+ /N`, `ECHO behind > A:\WB.TXT` and `quit` at once, WB.TXT is not there.
+4. **No caching and reset.** `SMARTDRV A- /R /V` shows A: and B: with no caching; `TYPE A:\WT.TXT` reads it from the
+   diskette.
+5. **Errors.** `SMARTDRV Q:` says `Invalid drive specification - Q:`, `SMARTDRV 10` `Invalid cache size`, `SMARTDRV
+   /E:3000` `Invalid element size` and `SMARTDRV /Z` `Invalid switch`.
+
 ## Expected result
 
 Each program does what its scenario says, with the messages it gives.

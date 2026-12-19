@@ -756,7 +756,7 @@ hardware or feature does not apply).
 - [x] Disk cache settings for programs: its size, the write-behind delay, the write at the end of each program, each
       disk's caching (none, read, read and write; removable disks read only by default), committing and emptying it
       (D189)
-- [ ] `SMARTDRV`: MS-DOS 6.22's syntax and status table, on the kernel's cache settings
+- [x] `SMARTDRV`: MS-DOS 6.22's syntax and status table, on the kernel's cache settings (D190)
 - `FASTOPEN` is left out, as the kernel caches every drive from the start, its directories included, and `SHARE`, as
   sharing files with other computers is `NET SHARE`'s
 - [ ] `GRAFTABL`, `GRAPHICS`, `DISPLAY.SYS`, `DRIVER.SYS`, `RAMDRIVE.SYS`
