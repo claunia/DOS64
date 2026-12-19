@@ -322,6 +322,15 @@ table, the root first, each adding up to zero but the FACS, with an FACP and a D
 8. **Keys.** F1 shows the PCI and USB databases' versions, F5 collects the page again, Ctrl+S saves the report, and
    Esc ends SYSINFO and gives back the screen as it was.
 
+## POWER
+
+1. **The state.** `POWER` shows `Setting:   ADV:REG`, the processor idle most of the time since start-up, `AC line:
+   no AC adapter tells` and `Batteries: none`, as QEMU has neither.
+2. **Polling.** `C:\TESTS\POLLTEST` writes `POLLTEST: all passed` to the serial port: polling the keyboard for two
+   seconds leaves the processor idle more than half the time with ADV:MAX, and busy with STD.
+3. **The setting.** `POWER ADV:MAX` shows `Setting:   ADV:MAX` and the times a polling program was halted;
+   `POWER NOPE` says `Invalid parameter - NOPE`.
+
 ## Expected result
 
 Each program does what its scenario says, with the messages it gives.

@@ -1,0 +1,53 @@
+.topic POWER
+.title POWER
+Sets how DOS64 saves power while programs wait, and shows the power state:
+how idle the processor has been, the AC adapter and the batteries.
+
+POWER [ADV[:MAX | REG | MIN] | STD | OFF]
+
+  ADV[:REG]  Halts programs that keep asking for a key or the time, soon.
+             The setting DOS64 starts with.
+  ADV:MAX    Halts them at once: saves the most power.
+  ADV:MIN    Halts them late, for programs that run too slowly with REG.
+  STD        Halts only programs that wait; those that keep asking run on.
+  OFF        The same as STD.
+
+POWER alone shows the setting and the state.
+.page Notes
+DOS64 halts the processor whenever a program waits for a key, for time to
+pass or for a device, whatever the setting: it is idle until an interrupt
+says something happened. A program that polls instead, asking again and
+again whether a key was pressed or what time it is, keeps the processor
+busy, as games and some editors do.
+
+With ADV, a run of such calls that found nothing halts the program until the
+next interrupt, which a key, the mouse or the timer soon raises: after 64 of
+them with ADV:MIN, 8 with ADV:REG and every one with ADV:MAX. Any other
+system call ends the run, so a program doing work is never slowed down. If a
+program runs too slowly, POWER ADV:MIN or POWER STD gives it back its speed.
+MS-DOS's POWER did the same; it was a driver that drove APM, which DOS64
+does not need.
+
+The state:
+
+  Setting    The setting in effect.
+  Processor  The share of time it was halted since DOS64 started, and how
+             many times a polling program was halted.
+  AC line    On mains power, on batteries, or no AC adapter tells.
+  Battery n  Charging or discharging; its charge, the time left or until
+             full at the present rate; how much of its design capacity it
+             still holds; its charge cycles, voltage, model and serial
+             number.
+
+The AC adapter and the batteries are ACPI's, as the firmware describes them;
+a desktop computer, or a virtual machine, has none.
+
+Exit codes: 0 done, 1 an invalid parameter.
+
+Related: <SYSINFO>
+.page Examples
+  POWER
+Shows the setting and the power state.
+
+  POWER ADV:MAX
+Saves the most power, for working on batteries.

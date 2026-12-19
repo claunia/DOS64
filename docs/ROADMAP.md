@@ -807,7 +807,8 @@ hardware or feature does not apply).
   - [x] `SYSINFO`: CPU benchmark (integer, floating point, memory bandwidth, cache and memory latency)
   - [x] `SYSINFO`: disk benchmark (raw sequential, random and cached reads, access time, and writes through a
         temporary file)
-- [ ] `POWER`
+- [x] `POWER`: halting programs that poll (`ADV`, `STD`, `OFF`), the processor's idle time, the AC adapter and the
+  batteries from ACPI (D205)
 - [ ] `PRINT`
 - [ ] `DEFRAG`
 - [ ] `SETUP` (installs DOS64 to a disk)
