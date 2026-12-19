@@ -42,12 +42,12 @@ extern "C"
     /** The sounds the filters make. */
     typedef enum
     {
-        ACCESS_SOUND_ON,       ///< An up-siren: an aid turned on.
-        ACCESS_SOUND_OFF,      ///< A down-siren: an aid turned off.
-        ACCESS_SOUND_LATCH,    ///< A low beep, then a high one: a modifier latched.
-        ACCESS_SOUND_LOCK,     ///< A high beep: a modifier locked.
-        ACCESS_SOUND_RELEASE,  ///< A low beep: a modifier unlocked.
-        ACCESS_SOUND_CLICK,    ///< A click: a key pressed.
+        ACCESS_SOUND_ON,        ///< An up-siren: an aid turned on.
+        ACCESS_SOUND_OFF,       ///< A down-siren: an aid turned off.
+        ACCESS_SOUND_LOW_HIGH,  ///< A low beep, then a high one: a modifier latched.
+        ACCESS_SOUND_HIGH,      ///< A high beep: a modifier locked.
+        ACCESS_SOUND_LOW,       ///< A low beep: a modifier let go.
+        ACCESS_SOUND_CLICK,     ///< A click: a key pressed.
     } access_sound;
 
     /** The aids' settings; access_defaults() gives AccessDOS's. */

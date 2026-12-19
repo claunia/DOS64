@@ -158,25 +158,25 @@ static void sticky_modifier(access_filter *f, int m, bool released)
         case ACCESS_MODIFIER_UP:
             f->modifiers[m] = ACCESS_MODIFIER_LATCHED;
             pass(f, key, false);
-            modifier_sound(f, ACCESS_SOUND_LATCH);
+            modifier_sound(f, ACCESS_SOUND_LOW_HIGH);
             break;
         case ACCESS_MODIFIER_LATCHED:
             if(f->settings.sticky_lock)
             {
                 f->modifiers[m] = ACCESS_MODIFIER_LOCKED;
-                modifier_sound(f, ACCESS_SOUND_LOCK);
+                modifier_sound(f, ACCESS_SOUND_HIGH);
                 break;
             }
 
             // Without locking, a second press lets it go.
             f->modifiers[m] = ACCESS_MODIFIER_UP;
             pass(f, key, true);
-            modifier_sound(f, ACCESS_SOUND_RELEASE);
+            modifier_sound(f, ACCESS_SOUND_LOW);
             break;
         case ACCESS_MODIFIER_LOCKED:
             f->modifiers[m] = ACCESS_MODIFIER_UP;
             pass(f, key, true);
-            modifier_sound(f, ACCESS_SOUND_RELEASE);
+            modifier_sound(f, ACCESS_SOUND_LOW);
             break;
     }
 }

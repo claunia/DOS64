@@ -53,7 +53,7 @@ struct Filter
             },
             [](void *context, access_sound s)
             {
-                static const char *const names[] = {"ON", "OFF", "LATCH", "LOCK", "RELEASE", "CLICK"};
+                static const char *const names[] = {"ON", "OFF", "LOW_HIGH", "HIGH", "LOW", "CLICK"};
 
                 static_cast<Filter *>(context)->out.push_back(names[s]);
             },
@@ -125,7 +125,7 @@ TEST(Access, Latch)
 
     f.Sticky();
     f.Tap(KEY_LEFT_SHIFT);
-    EXPECT_EQ(f.Take(), (Out{"+2A", "LATCH"}));
+    EXPECT_EQ(f.Take(), (Out{"+2A", "LOW_HIGH"}));
 
     // The next key has Shift down, and Shift goes up after it.
     f.Tap(A);
@@ -155,14 +155,14 @@ TEST(Access, LockAndUnlock)
     f.Sticky();
     f.Tap(KEY_LEFT_SHIFT);
     f.Tap(KEY_LEFT_SHIFT);
-    EXPECT_EQ(f.Take(), (Out{"+2A", "LATCH", "LOCK"}));
+    EXPECT_EQ(f.Take(), (Out{"+2A", "LOW_HIGH", "HIGH"}));
 
     f.Tap(A);
     f.Tap(A);
     EXPECT_EQ(f.Take(), (Out{"+1E", "-1E", "+1E", "-1E"}));
 
     f.Tap(KEY_LEFT_SHIFT);
-    EXPECT_EQ(f.Take(), (Out{"-2A", "RELEASE"}));
+    EXPECT_EQ(f.Take(), (Out{"-2A", "LOW"}));
 }
 
 TEST(Access, WithoutLockingASecondPressLetsGo)
@@ -173,7 +173,7 @@ TEST(Access, WithoutLockingASecondPressLetsGo)
     f.filter.settings.sticky_lock = false;
     f.Tap(KEY_LEFT_SHIFT);
     f.Tap(KEY_LEFT_SHIFT);
-    EXPECT_EQ(f.Take(), (Out{"+2A", "LATCH", "-2A", "RELEASE"}));
+    EXPECT_EQ(f.Take(), (Out{"+2A", "LOW_HIGH", "-2A", "LOW"}));
 }
 
 TEST(Access, SoundsAsSet)
@@ -197,7 +197,7 @@ TEST(Access, RepeatsOfAHeldModifierAreNotPresses)
     f.Press(KEY_LEFT_SHIFT);
     f.Press(KEY_LEFT_SHIFT);
     f.Release(KEY_LEFT_SHIFT);
-    EXPECT_EQ(f.Take(), (Out{"+2A", "LATCH"}));
+    EXPECT_EQ(f.Take(), (Out{"+2A", "LOW_HIGH"}));
 }
 
 TEST(Access, ChordsWorkAsWithout)
@@ -209,7 +209,7 @@ TEST(Access, ChordsWorkAsWithout)
     f.Tap(A);
     f.Tap(A);
     f.Release(KEY_LEFT_SHIFT);
-    EXPECT_EQ(f.Take(), (Out{"+2A", "LATCH", "+1E", "-1E", "+1E", "-1E", "-2A"}));
+    EXPECT_EQ(f.Take(), (Out{"+2A", "LOW_HIGH", "+1E", "-1E", "+1E", "-1E", "-2A"}));
 
     // A locked modifier held for a chord stays locked.
     f.Tap(KEY_LEFT_SHIFT);
@@ -217,7 +217,7 @@ TEST(Access, ChordsWorkAsWithout)
     f.Tap(A);
     f.Release(KEY_LEFT_SHIFT);
     f.Tap(A);
-    EXPECT_EQ(f.Take(), (Out{"+2A", "LATCH", "LOCK", "+1E", "-1E", "+1E", "-1E"}));
+    EXPECT_EQ(f.Take(), (Out{"+2A", "LOW_HIGH", "HIGH", "+1E", "-1E", "+1E", "-1E"}));
 }
 
 TEST(Access, ShiftFiveTimesTurnsItOnAndOff)
@@ -242,7 +242,7 @@ TEST(Access, ShiftFiveTimesTurnsItOnAndOff)
     f.Take();
     f.Tap(KEY_LEFT_SHIFT);
     EXPECT_FALSE(f.filter.settings.sticky);
-    EXPECT_EQ(f.Take(), (Out{"LOCK", "OFF", "-2A"}));
+    EXPECT_EQ(f.Take(), (Out{"HIGH", "OFF", "-2A"}));
 
     // Without the sound, it turns on silently.
     f.filter.settings.sticky_sound_on_off = false;
@@ -264,7 +264,7 @@ TEST(Access, TwoKeysAtOnceTurnItOff)
 
     // Shift held while A is pressed: StickyKeys goes off and lets the latched Ctrl go.
     f.Press(KEY_LEFT_SHIFT);
-    EXPECT_EQ(f.Take(), (Out{"+2A", "LATCH"}));
+    EXPECT_EQ(f.Take(), (Out{"+2A", "LOW_HIGH"}));
     f.Press(A);
     EXPECT_FALSE(f.filter.settings.sticky);
     EXPECT_EQ(f.Take(), (Out{"-1D", "OFF", "+1E"}));

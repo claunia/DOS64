@@ -505,15 +505,15 @@ static void aid_sound(void *context, access_sound sound)
             }
 
             break;
-        case ACCESS_SOUND_LATCH:
+        case ACCESS_SOUND_LOW_HIGH:
             notes[count++] = (beep_note){500, 60};
             notes[count++] = (beep_note){0, 20};
             notes[count++] = (beep_note){1500, 60};
             break;
-        case ACCESS_SOUND_LOCK:
+        case ACCESS_SOUND_HIGH:
             notes[count++] = (beep_note){1500, 60};
             break;
-        case ACCESS_SOUND_RELEASE:
+        case ACCESS_SOUND_LOW:
             notes[count++] = (beep_note){500, 60};
             break;
         case ACCESS_SOUND_CLICK:
