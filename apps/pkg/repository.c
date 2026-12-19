@@ -280,17 +280,43 @@ static bool refresh_index(const pkg_state *s, const repository *r, bool quiet)
     snprintf(path, sizeof(path), "%s\\%s", directory, PKG_INDEX_FILE);
     snprintf(fresh, sizeof(fresh), "%s\\INDEX.NEW", directory);
 
-    // Fetched beside the cached index, which it replaces only once whole: a failed fetch leaves the old one.
+    // Fetched beside the cached index, which it replaces only once whole: a failed fetch leaves the old one. A
+    // repository without INDEX.INI may be FreeDOS's, with index.gz, kept as INDEX.GZ.
+    char freedos[PKG_PATH_MAX + 32], other[512];
+
+    snprintf(freedos, sizeof(freedos), "%s\\INDEX.GZ", directory);
+
+    bool is_freedos = false;
+
     if(!get_file(r->location, PKG_INDEX_FILE, fresh, false, NULL, why, sizeof(why)))
     {
-        dos64_delete(fresh);
+        if(!(is_freedos = get_file(r->location, PKG_FREEDOS_INDEX_FILE, fresh, false, NULL, other, sizeof(other))))
+        {
+            dos64_delete(fresh);
 
-        if(!quiet) printf("Repository %s: %s\n", r->name, why);
+            if(!quiet) printf("Repository %s: %s\n", r->name, why);
 
-        return false;
+            return false;
+        }
     }
 
     dos64_delete(path);
+    dos64_delete(freedos);
+
+    if(is_freedos)
+    {
+        snprintf(path, sizeof(path), "%s\\%s", directory, PKG_SIGNATURE_FILE);
+        dos64_delete(path);
+
+        if(dos64_rename(fresh, freedos) < 0)
+        {
+            if(!quiet) printf("Repository %s: %s cannot be written\n", r->name, freedos);
+
+            return false;
+        }
+
+        return true;
+    }
 
     if(dos64_rename(fresh, path) < 0)
     {
@@ -396,6 +422,44 @@ bool pkg_trusted(const pkg_state *s, const uint8_t digest[32], const char *signa
     return ok;
 }
 
+/** Reads a FreeDOS repository's index, @p path, gzip's: unsigned, it is used only with /UNSIGNED. */
+static void load_freedos_index(pkg_state *s, repository *r, const char *path, bool quiet)
+{
+    char   error[200];
+    size_t size;
+
+    r->freedos = true;
+
+    if(!s->allow_unsigned)
+    {
+        if(!quiet)
+            printf("Repository %s: FreeDOS's repositories are not signed, and are used only with /UNSIGNED\n", r->name);
+
+        return;
+    }
+
+    char *gz   = read_all(path, &size);
+    char *text = gz ? pkg_gunzip(gz, size, 16u << 20, NULL) : NULL;
+
+    free(gz);
+
+    if(!text)
+    {
+        if(!quiet) printf("Repository %s: %s cannot be read\n", r->name, path);
+
+        return;
+    }
+
+    if(!pkg_freedos_index_parse(text, &r->index, error, sizeof(error)))
+    {
+        if(!quiet) printf("Repository %s: its index is damaged (%s)\n", r->name, error);
+    }
+    else
+        r->loaded = true;
+
+    free(text);
+}
+
 static void load_index(pkg_state *s, repository *r, bool quiet)
 {
     char   path[PKG_PATH_MAX + 32], error[200], from[PKG_PATH_MAX];
@@ -407,14 +471,31 @@ static void load_index(pkg_state *s, repository *r, bool quiet)
     if(http_is_url(r->location))
     {
         cache_directory(s, r, from, sizeof(from));
-        snprintf(path, sizeof(path), "%s\\%s", from, PKG_INDEX_FILE);
+        char gz[PKG_PATH_MAX + 32];
 
-        if((s->refresh || dos64_get_attributes(path) < 0) && !refresh_index(s, r, quiet) &&
-           dos64_get_attributes(path) < 0)
-            return;
+        snprintf(path, sizeof(path), "%s\\%s", from, PKG_INDEX_FILE);
+        snprintf(gz, sizeof(gz), "%s\\INDEX.GZ", from);
+
+        bool cached = dos64_get_attributes(path) >= 0 || dos64_get_attributes(gz) >= 0;
+
+        if((s->refresh || !cached) && !refresh_index(s, r, quiet) && !cached) return;
     }
 
     snprintf(path, sizeof(path), "%s\\%s", from, PKG_INDEX_FILE);
+
+    // Without INDEX.INI, FreeDOS's index.gz: a FreeDOS repository, which is never signed.
+    if(dos64_get_attributes(path) < 0)
+    {
+        snprintf(path, sizeof(path), "%s\\%s", from, PKG_FREEDOS_INDEX_FILE);
+
+        if(dos64_get_attributes(path) >= 0)
+        {
+            load_freedos_index(s, r, path, quiet);
+            return;
+        }
+
+        snprintf(path, sizeof(path), "%s\\%s", from, PKG_INDEX_FILE);
+    }
 
     char *index = read_all(path, &size);
 

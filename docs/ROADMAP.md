@@ -1042,10 +1042,10 @@ installs and removes FreeDOS's packages too. SETUP installs them itself, with `l
 - [x] Network repositories: an HTTPS client over DOS64's sockets and mbedTLS, checking the server with
       `\DOS64\CERTS`, downloads that resume, and DOS64's repository, `https://claunia.com/dos64/packages`, as the
       default when the network is set up
-- [ ] FreeDOS packages: their ZIPs (deflate, `APPINFO\*.LSM`) from a file or a FreeDOS repository (its `INDEX` files),
-      installed in `C:\FREEDOS` (`BIN`, `DOC`, `HELP`, `NLS`, and `PROGS`, `GAMES` and the other groups), with
-      `C:\FREEDOS\BIN` added to the PATH in AUTOEXEC.BAT (D214), recorded with their files so that they are removed
-      whole; their 16-bit programs run in the VDM
+- [ ] FreeDOS packages: their ZIPs (deflate, `APPINFO\*.LSM`) from a file or a FreeDOS repository (its `index.gz`,
+      checked by CRC-32, used with `/UNSIGNED`), installed in `C:\FREEDOS` (`BIN`, `DOC`, `HELP`, `NLS`, and `PROGS`,
+      `GAMES` and the other groups), with `C:\FREEDOS\BIN` added to the PATH in AUTOEXEC.BAT (D214), recorded with
+      their files so that they are removed whole; their 16-bit programs run in the VDM (D216)
 - [ ] The USB images: mkimage makes two, to be written to a USB stick and started on a UEFI computer. The installer,
       `dos64-usb-installer.img`, has DOS64 alone to start from, every package in `\PACKAGES` as a repository, its
       packages not installed, and starts SETUP when it boots. The live image, `dos64-usb-live.img`, has every package

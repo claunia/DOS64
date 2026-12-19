@@ -52,13 +52,18 @@ CD does, and when the network is set up DOS64's own repository,
 https://claunia.com/dos64/packages. A network repository's index is kept in
 \DOS64\PKGCACHE, and UPDATE fetches it again; its packages are downloaded
 there, a download cut short going on where it stopped, and deleted once
-installed. A repository's
-index is signed, INDEX.SIG, and PKG uses it only when a key in
-\DOS64\PKGKEYS verifies the signature, or with /UNSIGNED when it has none.
-Each package is signed on its own too, beside it as FILE.SIG, and is
-checked against the size and SHA-256 its index gives and its signature: a
-package whose signature does not verify is never installed, and one with
-no signature only with /UNSIGNED.
+installed. A repository's index is signed, INDEX.SIG, and PKG uses it only
+when a key in \DOS64\PKGKEYS verifies the signature, or with /UNSIGNED when
+it has none. Each package is signed on its own too, beside it as FILE.SIG,
+and is checked against the size and SHA-256 its index gives and its
+signature: a package whose signature does not verify is never installed, and
+one with no signature only with /UNSIGNED.
+
+A FreeDOS repository is one of FreeDOS's groups, as
+https://www.ibiblio.org/pub/micro/pc-stuff/freedos/files/repositories/1.3/base,
+with its packages and their index, index.gz. FreeDOS does not sign it, and
+its packages are checked by the CRC-32 it gives: PKG uses it only with
+/UNSIGNED.
 
 Exit codes: 0 done, 1 an error, 2 an invalid switch or command, 3 not done
 as you answered N.
@@ -76,6 +81,11 @@ Lists the packages whose name, title or description has "editor".
 
   PKG REPO ADD FREEDOS D:\FREEDOS\PACKAGES
 Adds a repository of FreeDOS's packages on drive D:.
+
+  PKG REPO ADD FDBASE D:\BASE
+  PKG INSTALL CHOICE /UNSIGNED
+Adds a copy of FreeDOS's group base, with its index.gz, and installs a
+package from it.
 
   PKG REPO ADD MINE https://example.org/dos64
 Adds a repository on the network.

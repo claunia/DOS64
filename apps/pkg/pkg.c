@@ -27,6 +27,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <base/crc32.h>
 #include <dos64/dos64.h>
 #include <efiboot/efiboot.h>
 #include <pkg/resolve.h>
@@ -62,6 +63,9 @@ static const char *amount(uint64_t bytes)
 
     return t;
 }
+
+/** A package's size as amount() gives it, or "?" when its index does not say, as FreeDOS's does not. */
+static const char *size_of(const pkg_index_entry *e) { return e->crc_only ? "?" : amount(e->size); }
 
 static bool ask(const char *question)
 {
@@ -127,13 +131,18 @@ static bool read_at(void *context, uint64_t offset, void *buffer, size_t size)
            dos64_read(f->handle, buffer, size) == (int64_t)size;
 }
 
-/** Whether the package's file is the one the index names, its size and SHA-256, which go to @p digest. */
-static bool as_indexed(int64_t handle, const pkg_index_entry *e, uint8_t digest[32])
+/**
+ * Whether the package's file is the one the index names, by its size and SHA-256, which go to @p digest, or by its
+ * CRC-32 when that is all the index gives; its size goes to @p size.
+ */
+static bool as_indexed(int64_t handle, const pkg_index_entry *e, uint8_t digest[32], uint64_t *size)
 {
     uint8_t *buffer = malloc(1 << 16);
     void    *state  = pkg_sha256_start();
-    uint64_t size   = 0;
+    uint32_t crc    = 0;
     int64_t  got    = 0;
+
+    *size = 0;
 
     if(!buffer || !state)
     {
@@ -149,12 +158,16 @@ static bool as_indexed(int64_t handle, const pkg_index_entry *e, uint8_t digest[
     while((got = dos64_read(handle, buffer, 1 << 16)) > 0)
     {
         pkg_sha256_add(state, buffer, (size_t)got);
-        size += (uint64_t)got;
+        crc = base_crc32(crc, buffer, (size_t)got);
+        *size += (uint64_t)got;
     }
 
     pkg_sha256_finish(state, digest);
     free(buffer);
-    return got == 0 && size == e->size && !memcmp(digest, e->sha256, 32);
+
+    if(got != 0) return false;
+
+    return e->crc_only ? crc == e->crc32 : *size == e->size && !memcmp(digest, e->sha256, 32);
 }
 
 typedef struct
@@ -202,9 +215,10 @@ static bool install_offer(const offer *o)
         return false;
     }
 
-    uint8_t digest[32];
+    uint8_t  digest[32];
+    uint64_t size;
 
-    if(!as_indexed(f.handle, e, digest))
+    if(!as_indexed(f.handle, e, digest, &size))
     {
         dos64_close(f.handle);
         out("%s is not the package its repository's index describes: it is not installed\n", path);
@@ -232,7 +246,7 @@ static bool install_offer(const offer *o)
 
     pkg_zip zip;
 
-    if(pkg_zip_open(&zip, read_at, &f, e->size) != PKG_ZIP_OK)
+    if(pkg_zip_open(&zip, read_at, &f, size) != PKG_ZIP_OK)
     {
         dos64_close(f.handle);
         out("%s is damaged\n", path);
@@ -380,7 +394,8 @@ static int install_names(const char *const *wanted, uint32_t count)
         return PKG_EXIT_ERROR;
     }
 
-    uint64_t total = 0;
+    uint64_t total   = 0;
+    bool     unknown = false;
 
     out("Packages to install or upgrade:\n");
 
@@ -392,17 +407,22 @@ static int install_names(const char *const *wanted, uint32_t count)
         // An upgrade from the version installed, or the same version again, as /FORCE does.
         bool newer = was && pkg_version_compare(e->version, was->manifest.version) > 0;
 
-        out("  %-16s %-12s %8s  %s%s%s\n", e->name, e->version, amount(e->size),
+        out("  %-16s %-12s %8s  %s%s%s\n", e->name, e->version, size_of(e),
             newer ? "upgrades "
             : was ? "again"
                   : "",
             newer ? was->manifest.version : "", e->kind == PKG_KIND_FREEDOS ? " (FreeDOS)" : "");
         total += e->size;
+        unknown = unknown || e->crc_only;
     }
 
     char question[80];
 
-    snprintf(question, sizeof(question), "Install them, %s to read", amount(total));
+    // The amount to read is known only when every index gave each package's size.
+    if(unknown)
+        snprintf(question, sizeof(question), "Install them");
+    else
+        snprintf(question, sizeof(question), "Install them, %s to read", amount(total));
 
     if(!ask(question)) return PKG_EXIT_STOPPED;
 
@@ -588,7 +608,7 @@ static int cmd_list(bool available, bool upgrades)
         const pkg_index_entry *e   = s.offers[i].entry;
         const pkg_record      *was = pkg_db_find(&s.db, e->name);
 
-        out("%-16s %-12s %8s  %-30.30s %s\n", e->name, e->version, amount(e->size), e->title,
+        out("%-16s %-12s %8s  %-30.30s %s\n", e->name, e->version, size_of(e), e->title,
             !was                                                         ? ""
             : pkg_version_compare(e->version, was->manifest.version) > 0 ? "(upgrade)"
                                                                          : "(installed)");
@@ -632,7 +652,7 @@ static int cmd_info(char **names, int count)
             out("Installed:   %s, %u files%s\n", r->manifest.version, r->manifest.file_count,
                 r->complete ? "" : ", incomplete");
 
-        if(o) out("Available:   %s, %s, from %s\n", o->entry->version, amount(o->entry->size), o->from->name);
+        if(o) out("Available:   %s, %s, from %s\n", o->entry->version, size_of(o->entry), o->from->name);
 
         dependencies("Depends:", r ? r->manifest.depends : o->entry->depends,
                      r ? r->manifest.depend_count : o->entry->depend_count);
@@ -897,10 +917,10 @@ static void usage(void)
         "  /AVAILABLE  Lists the packages the repositories offer.\n"
         "  /UPGRADES   Lists the installed packages that have upgrades.\n\n"
         "The repositories are in \\DOS64\\PKG.INI, directories or http:// and https://\n"
-        "addresses; without any, PKG uses \\PACKAGES on the drives that have it, as\n"
-        "DOS64's CD does, and when the network is set up, DOS64's own repository.\n"
-        "UPDATE fetches the network repositories' indexes again. DOS64 itself is\n"
-        "upgraded, but never removed.\n");
+        "addresses, DOS64's or FreeDOS's; without any, PKG uses \\PACKAGES on the drives\n"
+        "that have it, as DOS64's CD does, and when the network is set up, DOS64's own\n"
+        "repository. UPDATE fetches the network repositories' indexes again. DOS64\n"
+        "itself is upgraded, but never removed.\n");
 }
 
 int main(int argc, char **argv)

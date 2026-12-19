@@ -57,6 +57,7 @@ typedef struct
     char      location[PKG_PATH_MAX];  ///< A directory, as X:\PACKAGES.
     bool      loaded;                  ///< Its index was read and trusted.
     bool      verified;                ///< Its index's signature was verified; false when unsigned and allowed.
+    bool      freedos;                 ///< A FreeDOS repository, with index.gz rather than INDEX.INI.
     pkg_index index;
 } repository;
 

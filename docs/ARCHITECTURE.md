@@ -3816,3 +3816,12 @@ against the index, and installs it only when a key of `\DOS64\PKGKEYS` verifies 
 refuses the package always, even with `/UNSIGNED`, which lets only a package with no signature in. A package copied out
 of its repository thus carries its own proof of origin, and an index signed by one key cannot vouch for a package the
 publisher did not sign.
+
+### D216: FreeDOS's repositories are read as FreeDOS publishes them
+
+2026-12-19. PKG reads a FreeDOS repository as FreeDOS's servers publish it, rather than asking for a DOS64 index of it:
+a repository without `INDEX.INI` but with `index.gz` is one group of FreeDOS's packages, its index a gzip'd list,
+tab-separated, of each package's name, version, description and its ZIP's CRC-32, under an `FD-REPOv1` line. The index
+gives no size, no SHA-256, no dependencies and no signature, so the package downloaded is checked by its CRC-32 alone,
+its size is shown as `?`, and the repository, which nobody signed, is used only with `/UNSIGNED`, as any unsigned
+repository is; DOS64's own repository, which mirrors FreeDOS's packages signed, is the way to have them checked.

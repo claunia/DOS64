@@ -37,6 +37,10 @@ if=none,id=r,format=raw,file=repo.img -device ide-hd,drive=r,bus=ahci.2"`; it is
 8. **DOS64's repository.** Without PKG.INI and with the network up, `PKG UPDATE` lists DOS64's own repository,
    `https://claunia.com/dos64/packages`, signed, with its packages; `PKG INSTALL TREE /Y` installs FreeDOS's TREE,
    and `C:\FREEDOS\BIN\TREE C:\DEMOS` draws C:\DEMOS's directories in the VDM.
+9. **FreeDOS's repositories.** `PKG REPO ADD FDBASE https://www.ibiblio.org/pub/micro/pc-stuff/freedos/files/
+   repositories/1.3/base` (one word), then `PKG UPDATE` says FreeDOS's repositories are used only with `/UNSIGNED`; `PKG
+   UPDATE /UNSIGNED` lists FDBASE with 57 packages. Without DOS64's repository, `PKG INSTALL CHOICE /UNSIGNED /Y`
+   installs it from FDBASE, its size shown as `?`, and `C:\FREEDOS\BIN\CHOICE /C:YN Works` asks.
 
 ## Expected result
 
