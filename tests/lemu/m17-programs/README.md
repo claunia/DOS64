@@ -331,6 +331,17 @@ table, the root first, each adding up to zero but the FACS, with an FACP and a D
 3. **The setting.** `POWER ADV:MAX` shows `Setting:   ADV:MAX` and the times a polling program was halted;
    `POWER NOPE` says `Invalid parameter - NOPE`.
 
+## PRINT
+
+With `-parallel file:lpt.txt`, LPT1 writes into lpt.txt on the host.
+
+1. **Printing.** `DIR C:\DOS64 > C:\A.TXT` and `MEM > C:\B.TXT`, then `PRINT /D:LPT1 C:\A.TXT C:\B.TXT` says
+   `Resident part of PRINT installed, printing on LPT1.` and lists A.TXT being printed and B.TXT in the queue; a few
+   seconds later `PRINT` says `The PRINT queue is empty.`, and lpt.txt starts with A.TXT then B.TXT, byte for byte.
+2. **Canceling.** `PRINT C:\DOS64\SYSINFO.IDS`, then `PRINT /T` says `All files canceled by operator.`; lpt.txt
+   ends with `C:\DOS64\SYSINFO.IDS canceled by operator`, a line end and a form feed.
+3. **Again.** A second `PRINT /D:LPT2 X.TXT` says that /D is ignored, and prints on LPT1.
+
 ## Expected result
 
 Each program does what its scenario says, with the messages it gives.

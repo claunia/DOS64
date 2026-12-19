@@ -1,0 +1,56 @@
+.topic PRINT
+.title PRINT
+Prints files in the background while you go on working: the first PRINT
+stays resident with a queue of files, which it sends to the printer a piece
+at a time.
+
+PRINT [/D:device] [/B:size] [/U:ticks1] [/M:ticks2] [/S:ticks3] [/Q:qsize]
+      [/T] [[drive:][path]filename ...] [/C] [/P]
+
+  /D:device  The device to print on: PRN, LPT1 to LPT3 or COM1 to COM4.
+             Without it, the first PRINT asks, PRN when Enter is pressed.
+  /B:size    The bytes sent to the printer at a time, 512 to 16384; 512.
+  /U:ticks1  The ticks to wait before trying a busy printer again, 1 to
+             255; 1.
+  /M:ticks2  The ticks a turn at the printer may take at most, 1 to 255; 2.
+  /S:ticks3  The ticks between turns, 1 to 255; 8.
+  /Q:qsize   The files the queue holds, 4 to 32; 10.
+  /T         Cancels every file in the queue.
+  /C         Cancels the file before it and those after it.
+  /P         Adds the file before it and those after it, as files are
+             unless /C was given.
+
+A tick is about 55 ms. PRINT alone lists the queue.
+.page Notes
+The first PRINT stays resident, and takes /D, /B, /U, /M, /S and /Q; a later
+PRINT ignores them and says so. Its turns at the printer come every /S ticks
+of the timer, for at most /M ticks, and whenever the system waits for a key.
+A printer that is busy, off line or out of paper takes nothing or part of
+what is sent: PRINT waits /U ticks and tries again, where it stopped, and
+PRINT alone says the printer is not taking what is printed.
+
+File names may have wildcards; each file found is added, the queue holding
+whole paths. A file is printed as it is, byte for byte. Canceling the file
+being printed ends it on the paper with "canceled by operator" and a form
+feed; canceling the others takes them out of the queue.
+
+The resident part shares the processor with the program in front: it runs
+when that program makes a system call or waits. A printer that MODE told to
+retry for ever holds the system until it takes what is sent.
+
+Exit codes: 0 done, 1 an invalid parameter, a file not found or the queue
+full.
+
+Related: <MODE>, <COPY>
+.page Examples
+  PRINT /D:LPT1 REPORT.TXT
+Installs PRINT on LPT1, the first time, and prints REPORT.TXT.
+
+  PRINT *.TXT
+Adds every .TXT file of the current directory to the queue.
+
+  PRINT REPORT.TXT /C
+Cancels REPORT.TXT.
+
+  PRINT /T
+Cancels every file.

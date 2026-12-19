@@ -809,7 +809,7 @@ hardware or feature does not apply).
         temporary file)
 - [x] `POWER`: halting programs that poll (`ADV`, `STD`, `OFF`), the processor's idle time, the AC adapter and the
   batteries from ACPI (D205)
-- [ ] `PRINT`
+- [x] `PRINT`: a resident spooler printing from the timer and idle hooks, with MS-DOS's switches (D206)
 - [ ] `DEFRAG`
 - [ ] `SETUP` (installs DOS64 to a disk)
 

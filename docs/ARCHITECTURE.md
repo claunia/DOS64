@@ -3631,3 +3631,15 @@ slowed. MICROSECONDS does not count: the monotonic clocks of libc and the VDM us
 never halt a polling program. DOS64_SYS_POWER_SETTING sets it; DOS64_SYS_POWER_STATUS gives it with the time the
 processor spent halted since start-up, which kernel_wait() counts, the polls halted, and the AC adapter and batteries as
 ACPI's _PSR, _BIX or _BIF and _BST describe them. APM is not used: DOS64 runs on UEFI machines, which have ACPI.
+
+### D206: PRINT is a resident program that feeds the printer from its timer and idle hooks
+
+2026-12-19. MS-DOS's PRINT stayed resident and printed from the timer interrupt and INT 28h, the idle call. DOS64's
+PRINT is one program: the first run stays resident with the queue, a timer hook that takes a turn at the printer every
+/S DOS ticks, an idle hook that takes one whenever the system waits for a key, and a PRINT multiplex service; later runs
+add files, cancel them and list the queue through that service, and pass it paths it copies, as resident programs share
+the address space (4.6). A turn reads the first file /B bytes at a time and writes them to the device for at most /M
+ticks; character devices report how much a busy printer took, so a printer off line or out of paper is tried again /U
+ticks later where it stopped. /D, /B, /U, /M, /S and /Q keep MS-DOS's meaning and defaults. A file canceled while it
+prints ends on the paper with a note and a form feed, as on MS-DOS. The turns come at the safe points where hooks run,
+so a program that computes without system calls pauses the printing.
