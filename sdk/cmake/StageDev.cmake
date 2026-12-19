@@ -85,13 +85,25 @@ foreach(destination IN LISTS wanted)
     set(target "${DESTINATION}/${destination}")
     set("kept/${destination}" TRUE)
 
-    # A copy is newer than its source; a source that changed since is newer than the copy.
-    if(NOT EXISTS "${target}" OR "${source}" IS_NEWER_THAN "${target}")
+    # A copy is newer than its source; a source that changed since is newer than the copy. A source made again the
+    # same, as LLVM's install step does on every build, is not a change: the copy is only touched, and the stamp, which
+    # makes the images and packages again, is not.
+    if(NOT EXISTS "${target}")
         get_filename_component(directory "${target}" DIRECTORY)
         file(MAKE_DIRECTORY "${directory}")
         file(COPY_FILE "${source}" "${target}")
         file(TOUCH_NOCREATE "${target}")
         set(changed TRUE)
+    elseif("${source}" IS_NEWER_THAN "${target}")
+        file(SHA256 "${source}" source_hash)
+        file(SHA256 "${target}" target_hash)
+
+        if(NOT source_hash STREQUAL target_hash)
+            file(COPY_FILE "${source}" "${target}")
+            set(changed TRUE)
+        endif()
+
+        file(TOUCH_NOCREATE "${target}")
     endif()
 endforeach()
 
