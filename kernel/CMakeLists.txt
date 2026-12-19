@@ -51,6 +51,7 @@ dos64_add_kernel_image(kernel
     src/block/partitions.c
     src/bus/pci.c
     src/console/con.c
+    src/console/access.c
     src/console/keyboard.c
     src/console/graphics.c
     src/console/screen.c

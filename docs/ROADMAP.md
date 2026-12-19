@@ -882,7 +882,7 @@ hardware or feature does not apply).
         HELP topic and a LEMU scenario
 - `ACCESS`, DOS64's keyboard, mouse and sound access aids, after the Trace Center's AccessDOS 1.1 (its User's Guide,
   ADOS.TXT, March 1993), which PC-DOS 7 and MS-DOS came with:
-  - [ ] The kernel's keyboard filters, between the PS/2 and USB keyboards and the layout, with their settings and
+  - [x] The kernel's keyboard filters, between the PS/2 and USB keyboards and the layout, with their settings and
         AccessDOS's defaults (as its program shows them), their sounds (the sirens, the beeps and the click), and
         StickyKeys: Shift, Ctrl and Alt pressed one at a time, latched by one press and locked by two, the lock and
         the sounds as set, turned off by two keys pressed at once if so set; Shift five times turns it on and off;

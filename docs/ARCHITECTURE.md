@@ -4119,3 +4119,18 @@ the Close window's check box, checked unless cleared, says so; then it asks the 
 read the file again. The command given starts the command of each event added, as `SCHEDULE program` did, and Browse
 chooses among a directory's programs (.EXE, .COM, .BAT and .BTM) by their short names, which the screen's code page
 can always show. Dates are typed as mm/dd/yy, as the guide has them, and times as hh:mm with a or p, or in 24 hours.
+
+### D237: The access aids are kernel filters between the keyboards and the layout
+
+2026-12-19. AccessDOS 1.1, which MS-DOS 6 and PC-DOS 7 came with, was a TSR on INT 9 and INT 16h. DOS64's aids are in
+the kernel instead (`kernel/src/console/access.c`), so that they work the same for every keyboard, PS/2 and USB, for
+DOS64's programs, and for the VDM, whose raw keyboard (D089) takes the events after them: every key event goes through
+them before the layout sees it, with the time, and they pass it on, hold it back, change when it is released, or make
+key events of their own. A press of a key already down is the keyboard's repeat: the PS/2 keyboard's own, or the USB
+keyboard's in software. The filters keep no global state, so the host tests run them on recorded keys. Their settings
+and defaults are AccessDOS's, as its program shows them (StickyKeys off, with its sirens, its modifier beeps, no click,
+turned off by two keys at once, and locking), and the ACCESS program will set them. The sounds are notes on the PC
+speaker, and the first sound card (D168), played one after the other by `beep_notes()`: a siren is twelve notes of
+25 ms from 400 to 1500 Hz, up to turn an aid on and down to turn it off; a modifier latched sounds a low then a high
+beep, locked a high one, let go a low one. StickyKeys latches a modifier pressed once, down for the next key that is not
+a modifier, and locks one pressed twice; a modifier held while another key is pressed is a chord, as without it.

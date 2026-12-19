@@ -28,6 +28,7 @@ function(dos64_add_unit_test name)
     gtest_discover_tests(${name})
 endfunction()
 
+add_subdirectory(access)
 add_subdirectory(acpi)
 add_subdirectory(ansi)
 add_subdirectory(audio)

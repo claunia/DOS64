@@ -20,7 +20,9 @@
  * @file keyboard.c
  * @brief The keyboard as DOS sees it: shift state, layout and BIOS key codes.
  *
- * Key events arrive from the PS/2 driver in its interrupt. Modifiers and lock keys change the shift state, holding
+ * Key events arrive from the PS/2 driver in its interrupt, and from the USB keyboards, and go through the access aids
+ * (console/access.c, D237), which may hold them back, change them or make their own, before they reach the layout.
+ * Modifiers and lock keys change the shift state, holding
  * Alt while typing a number on the keypad enters that character code, Ctrl+Alt+Del restarts the machine as on DOS,
  * Ctrl+Break and Pause are reported, and every other key is translated to a BIOS key word.
  *
@@ -40,11 +42,14 @@
 #include <nls/codepage.h>
 
 #include "arch/cpu.h"
+#include "audio/beep.h"
+#include "console/access.h"
 #include "console/keyboard.h"
 #include "core/log.h"
 #include "core/power.h"
 #include "core/work.h"
 #include "dev/ps2kbd.h"
+#include "dev/timer.h"
 #include "mm/kheap.h"
 
 #define DEFAULT_RATE  20  ///< MODE CON RATE=20: about 10 characters a second.
@@ -467,7 +472,62 @@ static void on_key(kbd_event event)
     deliver(word);
 }
 
-void keyboard_key(kbd_event event) { on_key(event); }
+// ----- The access aids (D237)
+
+static access_filter aids;
+
+/** What the aids pass on goes to the layout. */
+static void aid_key(void *context, kbd_event event)
+{
+    (void)context;
+    on_key(event);
+}
+
+#define SIREN_STEPS 12  ///< The notes of a siren, 25 ms each: 300 ms from one end to the other.
+
+/** The aids' sounds on the PC speaker: sirens that rise or fall, beeps, and a click. */
+static void aid_sound(void *context, access_sound sound)
+{
+    (void)context;
+
+    beep_note notes[SIREN_STEPS];
+    unsigned  count = 0;
+
+    switch(sound)
+    {
+        case ACCESS_SOUND_ON:
+        case ACCESS_SOUND_OFF:
+            for(unsigned i = 0; i < SIREN_STEPS; i++)
+            {
+                unsigned step = sound == ACCESS_SOUND_ON ? i : SIREN_STEPS - 1 - i;
+
+                notes[count++] = (beep_note){(uint16_t)(400 + step * 100), 25};
+            }
+
+            break;
+        case ACCESS_SOUND_LATCH:
+            notes[count++] = (beep_note){500, 60};
+            notes[count++] = (beep_note){0, 20};
+            notes[count++] = (beep_note){1500, 60};
+            break;
+        case ACCESS_SOUND_LOCK:
+            notes[count++] = (beep_note){1500, 60};
+            break;
+        case ACCESS_SOUND_RELEASE:
+            notes[count++] = (beep_note){500, 60};
+            break;
+        case ACCESS_SOUND_CLICK:
+            notes[count++] = (beep_note){1000, 4};
+            break;
+    }
+
+    beep_notes(notes, count);
+}
+
+/** Every keyboard's keys, PS/2 and USB, go through the aids first. */
+static void physical_key(kbd_event event) { access_event(&aids, event, timer_ticks()); }
+
+void keyboard_key(kbd_event event) { physical_key(event); }
 
 void keyboard_set_raw(bool raw)
 {
@@ -500,9 +560,10 @@ size_t keyboard_raw_read(uint16_t *events, size_t count)
 bool keyboard_init(void)
 {
     flags = KBD_NUM_LOCK;
+    access_init(&aids, aid_key, aid_sound, NULL);
 
     // Without a PS/2 keyboard the layer still takes the keys of others (USB).
-    ps2_present = ps2kbd_init(on_key);
+    ps2_present = ps2kbd_init(physical_key);
 
     if(!ps2_present) klog("console", "no PS/2 keyboard");
 

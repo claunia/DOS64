@@ -1,0 +1,294 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * This file is part of DOS64.
+ * Copyright (c) 2026 Natalia Portillo.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+/**
+ * @file access_tests.cpp
+ * @brief Tests of the keyboard's access aids: StickyKeys's latching, locking, chords, sounds, and turning it on and
+ *        off.
+ */
+
+#include <cstdio>
+#include <string>
+#include <vector>
+
+#include <gtest/gtest.h>
+
+#include "console/access.h"
+
+namespace
+{
+
+/** A filter, with what it gives out as text: "+2A" for a press, "-2A" for a release, and the sounds' names. */
+struct Filter
+{
+    access_filter            filter;
+    std::vector<std::string> out;
+    uint64_t                 now = 0;
+
+    Filter()
+    {
+        access_init(
+            &filter,
+            [](void *context, kbd_event e)
+            {
+                char text[8];
+
+                snprintf(text, sizeof(text), "%c%02X", e.released ? '-' : '+', e.key);
+                static_cast<Filter *>(context)->out.push_back(text);
+            },
+            [](void *context, access_sound s)
+            {
+                static const char *const names[] = {"ON", "OFF", "LATCH", "LOCK", "RELEASE", "CLICK"};
+
+                static_cast<Filter *>(context)->out.push_back(names[s]);
+            },
+            this);
+    }
+
+    void Sticky(bool two_keys_off = false)
+    {
+        access_settings s = filter.settings;
+
+        s.sticky              = true;
+        s.sticky_two_keys_off = two_keys_off;
+        access_set(&filter, &s);
+    }
+
+    void Press(uint8_t key) { access_event(&filter, {key, false}, now); }
+
+    void Release(uint8_t key) { access_event(&filter, {key, true}, now); }
+
+    void Tap(uint8_t key)
+    {
+        Press(key);
+        Release(key);
+    }
+
+    /** What it gave out since the last call. */
+    std::vector<std::string> Take()
+    {
+        std::vector<std::string> taken;
+
+        taken.swap(out);
+        return taken;
+    }
+};
+
+using Out = std::vector<std::string>;
+
+constexpr uint8_t A = 0x1E;
+
+TEST(Access, Defaults)
+{
+    access_settings s;
+
+    access_defaults(&s);
+
+    EXPECT_FALSE(s.sticky);
+    EXPECT_TRUE(s.sticky_sound_on_off);
+    EXPECT_TRUE(s.sticky_sound_modifier);
+    EXPECT_FALSE(s.sticky_click);
+    EXPECT_TRUE(s.sticky_two_keys_off);
+    EXPECT_TRUE(s.sticky_lock);
+}
+
+TEST(Access, OffPassesEverything)
+{
+    Filter f;
+
+    f.Press(KEY_LEFT_SHIFT);
+    f.Press(KEY_LEFT_SHIFT);  // The keyboard's repeat.
+    f.Tap(A);
+    f.Release(KEY_LEFT_SHIFT);
+
+    EXPECT_EQ(f.Take(), (Out{"+2A", "+2A", "+1E", "-1E", "-2A"}));
+}
+
+TEST(Access, Latch)
+{
+    Filter f;
+
+    f.Sticky();
+    f.Tap(KEY_LEFT_SHIFT);
+    EXPECT_EQ(f.Take(), (Out{"+2A", "LATCH"}));
+
+    // The next key has Shift down, and Shift goes up after it.
+    f.Tap(A);
+    EXPECT_EQ(f.Take(), (Out{"+1E", "-2A", "-1E"}));
+
+    f.Tap(A);
+    EXPECT_EQ(f.Take(), (Out{"+1E", "-1E"}));
+}
+
+TEST(Access, SeveralModifiersAtOnce)
+{
+    Filter f;
+
+    f.Sticky();
+    f.Tap(KEY_LEFT_CTRL);
+    f.Tap(KEY_LEFT_ALT);
+    f.Take();
+
+    f.Tap(KEY_DELETE);
+    EXPECT_EQ(f.Take(), (Out{"+D3", "-1D", "-38", "-D3"}));
+}
+
+TEST(Access, LockAndUnlock)
+{
+    Filter f;
+
+    f.Sticky();
+    f.Tap(KEY_LEFT_SHIFT);
+    f.Tap(KEY_LEFT_SHIFT);
+    EXPECT_EQ(f.Take(), (Out{"+2A", "LATCH", "LOCK"}));
+
+    f.Tap(A);
+    f.Tap(A);
+    EXPECT_EQ(f.Take(), (Out{"+1E", "-1E", "+1E", "-1E"}));
+
+    f.Tap(KEY_LEFT_SHIFT);
+    EXPECT_EQ(f.Take(), (Out{"-2A", "RELEASE"}));
+}
+
+TEST(Access, WithoutLockingASecondPressLetsGo)
+{
+    Filter f;
+
+    f.Sticky();
+    f.filter.settings.sticky_lock = false;
+    f.Tap(KEY_LEFT_SHIFT);
+    f.Tap(KEY_LEFT_SHIFT);
+    EXPECT_EQ(f.Take(), (Out{"+2A", "LATCH", "-2A", "RELEASE"}));
+}
+
+TEST(Access, SoundsAsSet)
+{
+    Filter f;
+
+    f.Sticky();
+    f.filter.settings.sticky_sound_modifier = false;
+    f.filter.settings.sticky_click          = true;
+    f.Tap(KEY_LEFT_SHIFT);
+    f.Tap(A);
+    EXPECT_EQ(f.Take(), (Out{"CLICK", "+2A", "CLICK", "+1E", "-2A", "-1E"}));
+}
+
+TEST(Access, RepeatsOfAHeldModifierAreNotPresses)
+{
+    Filter f;
+
+    f.Sticky();
+    f.Press(KEY_LEFT_SHIFT);
+    f.Press(KEY_LEFT_SHIFT);
+    f.Press(KEY_LEFT_SHIFT);
+    f.Release(KEY_LEFT_SHIFT);
+    EXPECT_EQ(f.Take(), (Out{"+2A", "LATCH"}));
+}
+
+TEST(Access, ChordsWorkAsWithout)
+{
+    Filter f;
+
+    f.Sticky();
+    f.Press(KEY_LEFT_SHIFT);
+    f.Tap(A);
+    f.Tap(A);
+    f.Release(KEY_LEFT_SHIFT);
+    EXPECT_EQ(f.Take(), (Out{"+2A", "LATCH", "+1E", "-1E", "+1E", "-1E", "-2A"}));
+
+    // A locked modifier held for a chord stays locked.
+    f.Tap(KEY_LEFT_SHIFT);
+    f.Press(KEY_LEFT_SHIFT);
+    f.Tap(A);
+    f.Release(KEY_LEFT_SHIFT);
+    f.Tap(A);
+    EXPECT_EQ(f.Take(), (Out{"+2A", "LATCH", "LOCK", "+1E", "-1E", "+1E", "-1E"}));
+}
+
+TEST(Access, ShiftFiveTimesTurnsItOnAndOff)
+{
+    Filter f;
+
+    for(int i = 0; i < 5; i++) f.Tap(KEY_RIGHT_SHIFT);
+
+    EXPECT_TRUE(f.filter.settings.sticky);
+    EXPECT_EQ(f.Take(), (Out{"+36", "-36", "+36", "-36", "+36", "-36", "+36", "-36", "+36", "ON", "-36"}));
+
+    // Another key between starts the count again.
+    for(int i = 0; i < 4; i++) f.Tap(KEY_LEFT_SHIFT);
+
+    f.Tap(A);
+
+    for(int i = 0; i < 4; i++) f.Tap(KEY_LEFT_SHIFT);
+
+    EXPECT_TRUE(f.filter.settings.sticky);
+
+    // The fifth locks Shift, latched by the fourth, and StickyKeys goes off: Shift, still held, goes up with its key.
+    f.Take();
+    f.Tap(KEY_LEFT_SHIFT);
+    EXPECT_FALSE(f.filter.settings.sticky);
+    EXPECT_EQ(f.Take(), (Out{"LOCK", "OFF", "-2A"}));
+
+    // Without the sound, it turns on silently.
+    f.filter.settings.sticky_sound_on_off = false;
+
+    for(int i = 0; i < 5; i++) f.Tap(KEY_LEFT_SHIFT);
+
+    EXPECT_TRUE(f.filter.settings.sticky);
+
+    for(const std::string &event : f.Take()) EXPECT_NE(event, "ON");
+}
+
+TEST(Access, TwoKeysAtOnceTurnItOff)
+{
+    Filter f;
+
+    f.Sticky(true);
+    f.Tap(KEY_LEFT_CTRL);
+    f.Take();
+
+    // Shift held while A is pressed: StickyKeys goes off and lets the latched Ctrl go.
+    f.Press(KEY_LEFT_SHIFT);
+    EXPECT_EQ(f.Take(), (Out{"+2A", "LATCH"}));
+    f.Press(A);
+    EXPECT_FALSE(f.filter.settings.sticky);
+    EXPECT_EQ(f.Take(), (Out{"-1D", "OFF", "+1E"}));
+
+    f.Release(A);
+    f.Release(KEY_LEFT_SHIFT);
+    EXPECT_EQ(f.Take(), (Out{"-1E", "-2A"}));
+}
+
+TEST(Access, TurnedOffBySettingsLetsGo)
+{
+    Filter f;
+
+    f.Sticky();
+    f.Tap(KEY_LEFT_ALT);
+    f.Tap(KEY_LEFT_CTRL);
+    f.Tap(KEY_LEFT_CTRL);
+    f.Take();
+
+    access_settings s = f.filter.settings;
+
+    s.sticky = false;
+    access_set(&f.filter, &s);
+    EXPECT_EQ(f.Take(), (Out{"-1D", "-38"}));
+}
+
+}  // namespace
