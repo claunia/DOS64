@@ -168,6 +168,16 @@ static int64_t sys_console_line(syscall_frame *frame)
 
     if(!size || !user_access(out, size, true)) return SYSCALL_ERROR(DOS64_E_BAD_POINTER);
 
+    // A template given, the line to edit, takes the previous line's place.
+    if(SYSCALL_ARG2(frame) && input_is_console())
+    {
+        int64_t length = user_string(line, (const char *)SYSCALL_ARG2(frame), sizeof(line));
+
+        if(length == SYSCALL_ERROR(DOS64_E_BAD_POINTER)) return length;
+
+        if(length >= 0) con_set_template(line, (size_t)length, con_is_utf8());
+    }
+
     size_t room = size - 1 < LINE_BYTES ? size - 1 : LINE_BYTES;
 
     if(input_is_console())

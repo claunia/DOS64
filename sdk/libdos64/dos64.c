@@ -59,6 +59,12 @@ int64_t dos64_console_write(const void *buffer, size_t bytes)
 int64_t dos64_console_line(char *buffer, size_t size)
 { return dos64_syscall(DOS64_SYS_CONSOLE_LINE, (uint64_t)(buffer), (uint64_t)(size), 0, 0, 0, 0); }
 
+int64_t dos64_console_line_template(char *buffer, size_t size, const char *template_line)
+{
+    return dos64_syscall(DOS64_SYS_CONSOLE_LINE, (uint64_t)(buffer), (uint64_t)(size), (uint64_t)template_line, 0, 0,
+                         0);
+}
+
 int64_t dos64_console_mode(unsigned mode)
 { return dos64_syscall(DOS64_SYS_CONSOLE_MODE, (uint64_t)(mode), 0, 0, 0, 0, 0); }
 

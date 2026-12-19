@@ -99,9 +99,9 @@ extern "C"
 #define DOS64_SYS_CONSOLE_READ   0x0100  ///< (flags): reads a character; DOS64_CONSOLE_ECHO echoes it.
 #define DOS64_SYS_CONSOLE_STATUS 0x0101  ///< (): 1 when a character is waiting, 0 otherwise.
 #define DOS64_SYS_CONSOLE_WRITE  0x0102  ///< (buffer, bytes): writes to standard output.
-#define DOS64_SYS_CONSOLE_LINE   0x0103  ///< (buffer, size): reads an edited line, without its end; returns its length.
-#define DOS64_SYS_CONSOLE_MODE   0x0104  ///< (DOS64_CONSOLE_RAW or 0): sets raw or cooked mode; returns the old one.
-#define DOS64_SYS_CONSOLE_FLUSH  0x0105  ///< (): discards waiting input.
+#define DOS64_SYS_CONSOLE_LINE  0x0103  ///< (buffer, size, template or NULL): reads an edited line; returns its length.
+#define DOS64_SYS_CONSOLE_MODE  0x0104  ///< (DOS64_CONSOLE_RAW or 0): sets raw or cooked mode; returns the old one.
+#define DOS64_SYS_CONSOLE_FLUSH 0x0105  ///< (): discards waiting input.
 /** (attribute, or -1 to ask): the colours text written to the console gets; returns the old ones. */
 #define DOS64_SYS_CONSOLE_ATTRIBUTE  0x0106
 /** (DOS64_KEY_* locks, or -1 to ask): sets Scroll, Num and Caps Lock; returns the shift state, as INT 16h AH=12h. */

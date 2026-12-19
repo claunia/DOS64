@@ -102,6 +102,11 @@ extern "C"
     int64_t        dos64_console_write(const void *buffer, size_t bytes);
     /** Reads an edited line, without its end; returns its length. */
     int64_t        dos64_console_line(char *buffer, size_t size);
+    /**
+     * Reads an edited line, without its end, whose template for F1, F3 and Delete is @p template_line instead of the
+     * previous line, as a program gives INT 21h function 0Ah a line to edit; returns its length.
+     */
+    int64_t        dos64_console_line_template(char *buffer, size_t size, const char *template_line);
     /** Sets raw (DOS64_CONSOLE_RAW) or cooked mode; returns the old one. */
     int64_t        dos64_console_mode(unsigned mode);
     /** How the program's console text is encoded: DOS64_CONSOLE_UTF8 or _CODEPAGE, or -1 to ask; returns the old one.

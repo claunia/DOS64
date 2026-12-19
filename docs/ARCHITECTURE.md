@@ -3351,3 +3351,13 @@ DR-DOS's in 175; the others are of formats without a usable BPB, for which DR-DO
 image code is apps/diskcopy/image.c, unit tested, and the two programs share it and apps/diskcopy/disk.c from one
 directory. Tested in QEMU with two 1.44M drives: copies between diskettes and images, a DR-DOS image written to a
 diskette and read back identical to the original, footer included, and comparisons that find a changed file.
+
+### D185: Console line input takes the template a program gives it
+
+2026-12-19. MS-DOS programs that edit a line hand INT 21h function 0Ah a buffer that already holds it, which DOS's
+editing keys then take from (F1 a character, F3 the rest, Delete skipping one); EDLIN edits each line that way.
+DOS64_SYS_CONSOLE_LINE takes a third argument for it, a string or NULL, which the SDK's dos64_console_line_template
+passes: when it is a string and the input is the console, it becomes the template of that line in place of the previous
+line read, cut to a line's length and, on a UTF-8 console, put in the code page the line editor works in. NULL, which
+every existing caller passes, keeps the previous line as the template. Redirected input has no template to take from,
+and ignores it.

@@ -462,6 +462,22 @@ static size_t cost(const char *character, size_t size, bool utf8)
                : nls_console_decode(active_codepage(), (uint8_t)character[0], bytes);
 }
 
+void con_set_template(const char *text, size_t length, bool utf8)
+{
+    char coded[LINE_MAX * 4 + 16];
+
+    if(length > LINE_MAX * 4) length = LINE_MAX * 4;
+
+    // A code page takes a character in no more bytes than UTF-8 does.
+    if(utf8)
+        length = con_encode_utf8(text, length, coded);
+    else
+        base_memcpy(coded, text, length);
+
+    template_length = length < LINE_MAX ? length : LINE_MAX;
+    base_memcpy(template_line, coded, template_length);
+}
+
 int con_read_line(char *buffer, size_t size, bool utf8)
 {
     char     line[LINE_MAX];

@@ -113,6 +113,12 @@ int con_read_char(bool echo, bool check_break, bool utf8);
 int con_read_line(char *buffer, size_t size, bool utf8);
 
 /**
+ * Makes @p text the template of the next line read, as a program that hands INT 21h function 0Ah a buffer holding a
+ * line does: given in UTF-8 with @p utf8, it is kept in the code page. A template longer than a line is cut.
+ */
+void con_set_template(const char *text, size_t length, bool utf8);
+
+/**
  * Takes a Ctrl+C or Ctrl+Break waiting in the type-ahead buffer, if any, like the DOS break check.
  * @return true when there was one.
  */
