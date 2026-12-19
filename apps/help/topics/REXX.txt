@@ -34,6 +34,51 @@ A queue name with @host, as QUEUE@server, reaches the queue of a Regina
 rxstack server on another computer, over the network.
 
 Related: <COMMAND>
+.page PC-DOS utilities
+PC-DOS 7's REXX utilities are built in. Those that change something
+return 0, or DOS's error code, as 2 for a file that is not there; those
+that ask return the empty string when there is nothing to give.
+
+  RXCHDIR(path)           Changes the current directory.
+  RXCHDRV(drive)          Changes the current drive, as RXCHDRV('D:').
+  RXCLS([attribute][,top][,left][,bottom][,right])
+                          Clears the screen, or part of it, with the
+                          attribute, 7 by default, and puts the cursor
+                          at its top left.
+  RXCREATE(file[,NEW])    Creates a file, or empties it; with NEW only
+                          when it is not there.
+  RXCRSTAT(ON|OFF)        Shows or hides the cursor.
+  RXDELETE(file)          Deletes a file.
+  RXDINFO(drive)          The drive, its free and total bytes, and its
+                          label.
+  RXDOSVER()              DOS's version, as 7.10.
+  RXFINFO([files])        The first file that matches, then, without a
+                          name, the next: its name, size, date, time
+                          and attributes, as TEST.FIL 15070 09/20/94
+                          09:00 -A--- (directory, archive, hidden,
+                          read-only, system).
+  RXGETDIR([drive])       The drive's current directory, as \DOS.
+  RXGETDRV()              The current drive, as C:.
+  RXGETKEY([ECHO|NOECHO]) Waits for a key and gives its character.
+  RXGETMEM()              The free memory, in bytes.
+  RXGETPOS()              The cursor's row and column, from 0.
+  RXISDIR(name)           1 for a directory, 0 for a file.
+  RXMKDIR(path)           Creates a directory.
+  RXNETDRV(drive)         1 for a network drive, 0 for a local one.
+  RXQSYS(what)            CPU, FPU, VIDEO, MONITOR, KEYBOARD, or how many
+                          FLOPPY or FIXED disks, SERIAL or PARALLEL ports.
+  RXRMDIR(path)           Removes a directory.
+  RXSCRSIZ()              The screen's rows and columns, as 25 80.
+  RXSETPOS(row,column)    Moves the cursor.
+  RXSLEEP(seconds)        Waits.
+  RXWRSCR(text[,attribute][,scroll])
+                          Writes to the screen at the cursor, 7 by
+                          default; with scroll, scrolls the screen with
+                          that attribute when the text does not fit.
+                          Returns how many characters it could not write.
+
+RXCLS and RXWRSCR write to the screen, not to standard output, so their
+text cannot be redirected.
 .page Examples
   REXX HELLO.REX
 Runs HELLO.REX.

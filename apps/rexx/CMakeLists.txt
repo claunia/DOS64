@@ -42,7 +42,7 @@ set(sources funcs builtin error variable interprt debug dbgfuncs memory parsing 
 list(TRANSFORM sources PREPEND "${DESTINATION}/")
 list(TRANSFORM sources APPEND ".c")
 
-add_executable(rexx dos64.c ${sources})
+add_executable(rexx dos64.c rxutil.c ${sources})
 target_include_directories(rexx PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_CURRENT_SOURCE_DIR}/include"
                                         "${DESTINATION}")
 target_compile_definitions(rexx PRIVATE HAVE_CONFIG_H DOS)

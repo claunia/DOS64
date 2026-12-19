@@ -392,7 +392,8 @@ a 200 MiB FAT16 partition (type 06h) holding KEEP.TXT and free space after it.
 
 ## REXX
 
-The live USB image (`dos64-usb-live.img`), with TEST.REX, HALT.REX and BAD.REX copied to its root with mtools. TEST.REX:
+The live USB image (`dos64-usb-live.img`), with TEST.REX, HALT.REX, BAD.REX and RXU.REX copied to its root with
+mtools. TEST.REX:
 
 ```rexx
 /* DOS64's REXX test */
@@ -430,7 +431,15 @@ halted'`, and a `halt:` label that SAYs `HALT trapped at line` and SIGL. BAD.REX
    `HALT trapped at line 4`, never `not halted`.
 3. **Errors.** `REXX BAD` finds BAD.REX and says `Error 64 running "C:\BAD.REX": [Syntax error while parsing]` and
    `Error 64.1`; `ECHO %?` gives 192, Regina's -64.
-4. **The usage.** `REXX /?` and `REXX -h` show the usage and leave `%?` 0; `REXX -v` says
+4. **PC-DOS's utilities.** RXU.REX calls each of them: `RXCLS` clears the screen; `RXDOSVER()` gives `7.10`,
+   `RXGETDRV()` `C:`; `RXMKDIR`, `RXCHDIR`, `RXCREATE`, `RXDELETE` and `RXRMDIR` give 0, `RXCREATE` with `NEW` on a file
+   that is there 80, a second `RXDELETE` 2 and `RXCHDIR('Z:\BAD')` 3; `RXGETDIR()` gives `\RXT` in it; `RXISDIR` 0 for
+   a file, 1 for a directory and nothing for a name that is not there; `RXFINFO('*.TXT')` the file, its size, date,
+   time and `-A---`; `RXDINFO('C:')` the drive, its free and total bytes and its label; `RXCHDRV('Q:')` 15;
+   `RXQSYS('CPU')` `80686`. `RXCLS 30, 12, 10, 14, 69` paints a blue box, `RXWRSCR('Yellow on blue', 30)` writes in
+   it and returns 0, and `RXWRSCR('Hello World', 30)` at row 24, column 75 writes `Hello` and returns 6;
+   `RXGETKEY('NOECHO')` gives the key without showing it.
+5. **The usage.** `REXX /?` and `REXX -h` show the usage and leave `%?` 0; `REXX -v` says
    `REXX-Regina_3.9.6 5.00 29 Apr 2024 (64 bit)`.
 
 ## Expected result

@@ -3895,3 +3895,17 @@ attributes and times, and `_dos_findfirst()`, as Microsoft C, Watcom C and DJGPP
 DOS64 reimplements, so libdos64 gives them, on DOS64's calls, not each port: drives are 1 for A:, attributes and times
 are DOS's, errors are DOS's codes, and a search gives 8.3 names, as on DOS, `_dos_findclose()` ending it. The
 interrupts, `int86()` and the far pointers of 16-bit DOS have no meaning in 64 bits, and are not there.
+
+### D222: PC-DOS 7's REXX utilities are built into REXX.EXE
+
+2026-12-19. PC-DOS 7's REXX came with 24 utilities, RXCHDIR to RXWRSCR, in place of OS/2's REXXUTIL: external functions
+in `.RX` files, 16-bit programs that took their arguments and gave their result through far pointers in their PSP. DOS64
+cannot run such files in REXX's process, so the utilities are Regina's built-in functions instead, which
+`apps/rexx/rxutil.c` implements on DOS64's calls and the patch adds to Regina's table. A program's own labels still come
+first, as with PC-DOS's search order. They behave as the PC-DOS 7 REXX reference describes them: changes return 0 or
+DOS's error code, questions the empty string when there is nothing to give, and RXCLS and RXWRSCR write to the screen
+through the video calls, not to standard output. Where the reference says no more, DOS64 chooses: RXFINFO's attributes
+are five letters, `DAHRS`, as its example's `-A---` has the archive bit second; RXQSYS gives `80686` for the processor,
+the family of every x86-64 one, `1` for the FPU, `VGA`, `COLOR` and `ENHANCED`, and counts the floppy and fixed disks
+and the serial and parallel ports DOS64 found; and RXWRSCR returns how many characters it did not place, where the
+reference's example counts one fewer than fit.

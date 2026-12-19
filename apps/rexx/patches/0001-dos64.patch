@@ -7,8 +7,9 @@ Regina on DOS64's API, without POSIX (D111, D220), built as DOS, as its DJGPP po
 ends are DOS's. DOS64 is 64-bit; USERID() has no user to give, as on MS-Windows' compilers; DOS64 joins the systems
 whose OS layer names itself without uname() and takes DOS's paths; the CPU time is clock()'s; and the external
 queue's sockets are closed with closesocket(), which DOS64's layer (apps/rexx/dos64.c) gives, not close(); a drive's
-root keeps its backslash in full names, so that DIRECTORY() gives C:\ as PC-DOS's REXX does; and /? shows the usage,
-as -h does.
+root keeps its backslash in full names, so that DIRECTORY() gives C:\ as PC-DOS's REXX does; PC-DOS 7's utilities,
+RXCHDIR to RXWRSCR, are built-in functions, which apps/rexx/rxutil.c implements (D222); and /? shows the usage, as -h
+does.
 
 --- a/extstack.c
 +++ b/extstack.c
@@ -38,6 +39,62 @@ as -h does.
        {
           dst[len] = '\0';
        }
+--- a/funcs.c
++++ b/funcs.c
+@@ -19,6 +19,9 @@
+ 
+ #include "rexx.h"
+ #include "rxiface.h"
++#ifdef __DOS64__
++# include "rxutil.h"
++#endif
+ #include <string.h>
+ #include <stdio.h>
+ #include <assert.h>
+@@ -187,6 +190,17 @@
+   { 0,              std_reverse,           "REVERSE" },
+   { 0,              std_right,             "RIGHT" },
+ 
++#ifdef __DOS64__
++  { EXT_REGINA_BIFS,rx_chdir,             "RXCHDIR" },
++  { EXT_REGINA_BIFS,rx_chdrv,             "RXCHDRV" },
++  { EXT_REGINA_BIFS,rx_cls,               "RXCLS" },
++  { EXT_REGINA_BIFS,rx_create,            "RXCREATE" },
++  { EXT_REGINA_BIFS,rx_crstat,            "RXCRSTAT" },
++  { EXT_REGINA_BIFS,rx_delete,            "RXDELETE" },
++  { EXT_REGINA_BIFS,rx_dinfo,             "RXDINFO" },
++  { EXT_REGINA_BIFS,rx_dosver,            "RXDOSVER" },
++  { EXT_REGINA_BIFS,rx_finfo,             "RXFINFO" },
++#endif
+   { 0,              rex_rxfuncadd,         "RXFUNCADD" },
+ #ifdef HAVE_GCI
+   { EXT_REGINA_BIFS,rex_rxfuncdefine,      "RXFUNCDEFINE" },
+@@ -194,7 +208,25 @@
+   { 0,              rex_rxfuncdrop,        "RXFUNCDROP" },
+   { EXT_REGINA_BIFS,rex_rxfuncerrmsg,      "RXFUNCERRMSG" },
+   { 0,              rex_rxfuncquery,       "RXFUNCQUERY" },
++#ifdef __DOS64__
++  { EXT_REGINA_BIFS,rx_getdir,            "RXGETDIR" },
++  { EXT_REGINA_BIFS,rx_getdrv,            "RXGETDRV" },
++  { EXT_REGINA_BIFS,rx_getkey,            "RXGETKEY" },
++  { EXT_REGINA_BIFS,rx_getmem,            "RXGETMEM" },
++  { EXT_REGINA_BIFS,rx_getpos,            "RXGETPOS" },
++  { EXT_REGINA_BIFS,rx_isdir,             "RXISDIR" },
++  { EXT_REGINA_BIFS,rx_mkdir,             "RXMKDIR" },
++  { EXT_REGINA_BIFS,rx_netdrv,            "RXNETDRV" },
++  { EXT_REGINA_BIFS,rx_qsys,              "RXQSYS" },
++#endif
+   { 0,              rex_rxqueue,           "RXQUEUE" },
++#ifdef __DOS64__
++  { EXT_REGINA_BIFS,rx_rmdir,             "RXRMDIR" },
++  { EXT_REGINA_BIFS,rx_scrsiz,            "RXSCRSIZ" },
++  { EXT_REGINA_BIFS,rx_setpos,            "RXSETPOS" },
++  { EXT_REGINA_BIFS,rx_sleep,             "RXSLEEP" },
++  { EXT_REGINA_BIFS,rx_wrscr,             "RXWRSCR" },
++#endif
+ 
+   { EXT_AREXX_BIFS, arexx_seek,            "SEEK" },
+   { EXT_AREXX_BIFS, arexx_show,            "SHOW" },
 --- a/misc.c
 +++ b/misc.c
 @@ -530,7 +530,7 @@
