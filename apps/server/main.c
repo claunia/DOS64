@@ -516,9 +516,12 @@ int main(int argc, char **argv)
             unload = true;
         else
         {
+            // /? asks for the usage; anything else is a mistake, which gets it too.
+            if(strcmp(argv[i], "/?")) printf("Invalid switch - %s\n\n", argv[i]);
+
             printf("Serves the shares of \\DOS64\\SERVER.INI to SMB clients, resident.\n\nSERVER [/Q]\nSERVER /U\n\n"
                    "  /Q  Says nothing when it starts.\n  /U  Stops the running server and unloads it.\n");
-            return 1;
+            return strcmp(argv[i], "/?") ? 1 : 0;
         }
 
     if(unload)
