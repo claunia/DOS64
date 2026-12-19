@@ -1001,7 +1001,7 @@ installs and removes FreeDOS's packages too. SETUP installs through it.
 
 - [x] Zstandard and zlib in the SDK: `third_party/zstd` and `third_party/zlib` as submodules, built into the sysroot
       for programs, with their license notices; zlib's inflate for FreeDOS's packages
-- [ ] `lib/pkg`: the package format, shared by PKG, SETUP and the host tools: ZIP reading and writing with Zstandard
+- [x] `lib/pkg`: the package format, shared by PKG, SETUP and the host tools: ZIP reading and writing with Zstandard
       (method 93) and deflate (method 8, reading only), the manifest `PACKAGE.INI` (name, version, title, description,
       group, licenses by SPDX identifier, the source's repository and commit with its submodules', dependencies and
       conflicts, and every file with its size and SHA-256, configuration files marked), version comparison and
