@@ -534,3 +534,86 @@ bool pkg_lsm_parse(const char *text, pkg_lsm *lsm)
 
     return begun && lsm->version[0];
 }
+
+// ----- Entries from packages
+
+static bool entry_fail(char *error, size_t size, const char *what)
+{
+    if(error && size) snprintf(error, size, "%s", what);
+
+    return false;
+}
+
+static bool dos64_entry(const pkg_zip *zip, pkg_index_entry *e, char *error, size_t size)
+{
+    const pkg_zip_entry *manifest = pkg_zip_find(zip, PKG_MANIFEST_FILE);
+    pkg_zip_status       status;
+    char                *text = manifest ? pkg_zip_extract_text(zip, manifest, 16u << 20, &status) : NULL;
+    pkg_manifest         m;
+
+    if(!text) return entry_fail(error, size, "the package has no PACKAGE.INI");
+
+    bool ok = pkg_manifest_parse(text, &m, error, size);
+
+    free(text);
+
+    if(ok) pkg_index_entry_of(&m, e);
+
+    pkg_manifest_free(&m);
+    return ok;
+}
+
+/** Whether @p name, as the archive has it, is APPINFO\SOMETHING.LSM. */
+static bool lsm_name(const char *name)
+{
+    size_t length = strlen(name);
+
+    if(length < 13 || strchr(name + 8, '\\')) return false;
+
+    for(size_t i = 0; i < 8; i++)
+        if(lower(name[i]) != "appinfo\\"[i]) return false;
+
+    return same(name + length - 4, 4, ".lsm");
+}
+
+static bool freedos_entry(const pkg_zip *zip, const char *name, pkg_index_entry *e, char *error, size_t size)
+{
+    char                 path[PKG_PATH_MAX];
+    const pkg_zip_entry *lsm = NULL;
+
+    snprintf(path, sizeof(path), "APPINFO\\%s.LSM", name);
+    lsm = pkg_zip_find(zip, path);
+
+    for(uint32_t i = 0; i < zip->count && !lsm; i++)
+        if(lsm_name(zip->entries[i].name)) lsm = &zip->entries[i];
+
+    pkg_zip_status status;
+    char          *text = lsm ? pkg_zip_extract_text(zip, lsm, 1u << 20, &status) : NULL;
+    pkg_lsm        d;
+
+    if(!text) return entry_fail(error, size, "a FreeDOS package has APPINFO\\NAME.LSM, and this one has none");
+
+    bool ok = pkg_lsm_parse(text, &d);
+
+    free(text);
+
+    if(!ok) return entry_fail(error, size, "its LSM file has no Begin3 or no Version");
+
+    e->kind = PKG_KIND_FREEDOS;
+    snprintf(e->name, sizeof(e->name), "%s", name);
+    snprintf(e->version, sizeof(e->version), "%s", d.version);
+    snprintf(e->title, sizeof(e->title), "%s", d.title[0] ? d.title : name);
+    snprintf(e->description, sizeof(e->description), "%s", d.description);
+    snprintf(e->group, sizeof(e->group), "FreeDOS");
+    snprintf(e->licenses, sizeof(e->licenses), "%s", d.copying);
+    return true;
+}
+
+bool pkg_index_entry_of_zip(const pkg_zip *zip, pkg_kind kind, const char *name, pkg_index_entry *entry, char *error,
+                            size_t error_size)
+{
+    memset(entry, 0, sizeof(*entry));
+
+    return kind == PKG_KIND_DOS64 ? dos64_entry(zip, entry, error, error_size)
+                                  : freedos_entry(zip, name, entry, error, error_size);
+}

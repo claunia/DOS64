@@ -57,6 +57,7 @@
 #include <stdint.h>
 
 #include <pkg/manifest.h>
+#include <pkg/zip.h>
 
 #ifdef __cplusplus
 extern "C"
@@ -114,6 +115,14 @@ extern "C"
 
     /** The entry made from a DOS64 package's manifest, the archive's file, size and SHA-256 aside. */
     void pkg_index_entry_of(const pkg_manifest *manifest, pkg_index_entry *entry);
+
+    /**
+     * The entry of the package in @p zip, without its file, size and SHA-256: a DOS64 package's from its PACKAGE.INI,
+     * or a FreeDOS package's, named @p name, from its APPINFO\NAME.LSM, or the only LSM file in APPINFO when that has
+     * none. False, with why in @p error, when it cannot be read.
+     */
+    bool pkg_index_entry_of_zip(const pkg_zip *zip, pkg_kind kind, const char *name, pkg_index_entry *entry,
+                                char *error, size_t error_size);
 
     /** Frees what an entry made outside an index holds. */
     void pkg_index_entry_free(pkg_index_entry *entry);

@@ -69,73 +69,6 @@ static bool hash(int fd, uint64_t *size, uint8_t digest[32])
 }
 
 /** The entry of a DOS64 package, from its manifest. */
-static bool dos64_entry(const pkg_zip *zip, pkg_index_entry *e, const char *file, char *error, size_t size)
-{
-    const pkg_zip_entry *manifest = pkg_zip_find(zip, PKG_MANIFEST_FILE);
-    pkg_zip_status       status;
-    char                *text = manifest ? pkg_zip_extract_text(zip, manifest, 16u << 20, &status) : NULL;
-    pkg_manifest         m;
-    char                 why[200];
-
-    if(!text) return fail(error, size, file, "the package has no PACKAGE.INI");
-
-    bool ok = pkg_manifest_parse(text, &m, why, sizeof(why));
-
-    free(text);
-
-    if(!ok)
-    {
-        pkg_manifest_free(&m);
-        return fail(error, size, file, why);
-    }
-
-    pkg_index_entry_of(&m, e);
-    pkg_manifest_free(&m);
-    return true;
-}
-
-/** The entry of a FreeDOS package, from its LSM: APPINFO\NAME.LSM, or the only LSM in APPINFO. */
-static bool freedos_entry(const pkg_zip *zip, const char *name, pkg_index_entry *e, const char *file, char *error,
-                          size_t size)
-{
-    char                 path[PKG_PATH_MAX];
-    const pkg_zip_entry *lsm = NULL;
-
-    snprintf(path, sizeof(path), "APPINFO\\%s.LSM", name);
-    lsm = pkg_zip_find(zip, path);
-
-    for(uint32_t i = 0; i < zip->count && !lsm; i++)
-    {
-        const char *n = zip->entries[i].name;
-        size_t      l = strlen(n);
-
-        if(!strncasecmp(n, "APPINFO\\", 8) && l > 12 && !strcasecmp(n + l - 4, ".LSM") && !strchr(n + 8, '\\'))
-            lsm = &zip->entries[i];
-    }
-
-    pkg_zip_status status;
-    char          *text = lsm ? pkg_zip_extract_text(zip, lsm, 1u << 20, &status) : NULL;
-    pkg_lsm        d;
-
-    if(!text) return fail(error, size, file, "a FreeDOS package has APPINFO\\NAME.LSM, and this one has none");
-
-    bool ok = pkg_lsm_parse(text, &d);
-
-    free(text);
-
-    if(!ok) return fail(error, size, file, "its LSM file has no Begin3 or no Version");
-
-    memset(e, 0, sizeof(*e));
-    e->kind = PKG_KIND_FREEDOS;
-    snprintf(e->name, sizeof(e->name), "%s", name);
-    snprintf(e->version, sizeof(e->version), "%s", d.version);
-    snprintf(e->title, sizeof(e->title), "%s", d.title[0] ? d.title : name);
-    snprintf(e->description, sizeof(e->description), "%s", d.description);
-    snprintf(e->group, sizeof(e->group), "FreeDOS");
-    snprintf(e->licenses, sizeof(e->licenses), "%s", d.copying);
-    return true;
-}
-
 static bool add_file(const char *directory, const char *file, pkg_index *index, char *error, size_t size)
 {
     char path[PKG_PATH_MAX * 2], name[PKG_NAME_MAX];
@@ -167,10 +100,9 @@ static bool add_file(const char *directory, const char *file, pkg_index *index, 
     }
 
     pkg_index_entry e;
-
-    memset(&e, 0, sizeof(e));
-
-    bool ok = dos64 ? dos64_entry(&zip, &e, file, error, size) : freedos_entry(&zip, name, &e, file, error, size);
+    char            why[200];
+    bool ok = pkg_index_entry_of_zip(&zip, dos64 ? PKG_KIND_DOS64 : PKG_KIND_FREEDOS, name, &e, why, sizeof(why)) ||
+              fail(error, size, file, why);
 
     pkg_zip_close(&zip);
 
