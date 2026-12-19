@@ -4086,3 +4086,14 @@ the mode box, gives the alarm's time, from 12.00 am, and Space, or a click on th
 MAXVIEW looks at the time whenever it waits, redrawing the Clock when the minute changes and sounding the alarm, a
 second's tone, once in its minute, whether the Clock shows or not, until MAXVIEW ends, as ViewMAX's did. Its arithmetic,
 in clockface.c, is apart from DOS64's calls and unit tested.
+
+### D235: DOSKEY is COMMAND.COM's, on its aliases and history
+
+2026-12-19. MS-DOS's DOSKEY was a resident program that kept macros and a command history of its own and edited
+COMMAND.COM's lines. DOS64's COMMAND.COM has aliases, a history and a line editor already, as 4DOS did, and a program
+cannot reach the shell's memory, so DOSKEY is one of COMMAND.COM's internal commands, working on them: a macro is an
+alias, its $ codes turned into the shell's own forms when it is made ($1 to $9 into %1 to %9, $* into %$, $T into the
+command separator, $G, $L and $B into >, < and |, $$ into $, any other $ kept) and back when /MACROS lists it, keystroke
+aliases left out; an empty text removes it. /HISTORY lists the shell's history as HISTORY does; /INSERT and /OVERSTRIKE
+set EditMode's mode for each new line; /REINSTALL and /BUFSIZE are accepted and do nothing, the history's size being
+COMMAND.INI's. ALIAS and UNALIAS see DOSKEY's macros, and DOSKEY /MACROS the aliases.

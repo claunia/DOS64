@@ -190,6 +190,8 @@ static int history_command(const char *arguments, shell_history *history, bool d
     return 0;
 }
 
+void history_show(void) { list(&commands, false); }
+
 static int cmd_history(const char *arguments) { return history_command(arguments, &commands, false); }
 
 static int cmd_dirhistory(const char *arguments) { return history_command(arguments, &directories, true); }

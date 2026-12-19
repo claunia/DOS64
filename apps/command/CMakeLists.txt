@@ -36,6 +36,7 @@ add_executable(command
     dir.c
     drawcmds.c
     dirs.c
+    doskey.c
     envcmds.c
     environment.c
     ffind.c
@@ -47,6 +48,7 @@ add_executable(command
     lineinput.c
     list.c
     loops.c
+    macros.c
     main.c
     misccmds.c
     output.c

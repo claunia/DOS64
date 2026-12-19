@@ -516,6 +516,17 @@ what it describes.
 7. **Help.** F1 drops down the Help menu; each of its topics lists keys; F1 in any dialog shows its help. F10 drops
    down the MAXVIEW menu, and Information shows MAXVIEW's box with DOS64's version.
 
+## DOSKEY
+
+1. **Macros.** `DOSKEY LL=DIR /W $*` and `DOSKEY BACK=CD ..$TCD`; `DOSKEY /M` lists `BACK=CD ..$TCD` and
+   `LL=DIR /W $*`, and `ALIAS` the same as `BACK=CD ..^CD` and `LL=DIR /W %$`.
+2. **Running them.** In C:\DOS64, `BACK` goes to C:\ and shows `C:\`; `LL C:\SAMPLES` lists C:\SAMPLES across.
+3. **Removing.** `DOSKEY LL=`: `DOSKEY /M` lists only BACK, and `LL` is an unknown command.
+4. **The history.** `DOSKEY /H` lists the lines typed, oldest first, as `HISTORY` does.
+5. **The rest.** `DOSKEY /OVERSTRIKE`: a new line's typed text replaces what is under the cursor; `DOSKEY /INSERT`
+   inserts again. `DOSKEY /REINSTALL /BUFSIZE=1024` says nothing; `DOSKEY /X` says `Invalid parameter "/X"` and
+   `DOSKEY =X` `Invalid macro definition`. `DOSKEY /?` and `HELP DOSKEY` show its usage and topic.
+
 ## Expected result
 
 Each program does what its scenario says, with the messages it gives.

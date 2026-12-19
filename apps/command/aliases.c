@@ -395,6 +395,14 @@ const char *alias_for_key(unsigned code, bool *run)
 
 bool alias_define(const char *name, const char *value) { return define(name, strlen(name), value); }
 
+int alias_count(void) { return count; }
+
+void alias_at(int i, const char **name, const char **value)
+{
+    *name  = aliases[i].name;
+    *value = aliases[i].value;
+}
+
 const builtin alias_builtins[] = {
     {  "ALIAS",   cmd_alias},
     {"UNALIAS", cmd_unalias},

@@ -195,7 +195,7 @@ static const builtin *const tables[] = {
     builtins,        batch_builtins, conditional_builtins, directory_builtins, file_builtins,    copy_builtins,
     dir_builtins,    loop_builtins,  environment_builtins, alias_builtins,     history_builtins, description_builtins,
     system_builtins, text_builtins,  misc_builtins,        input_builtins,     draw_builtins,    config_builtins,
-    wrap_builtins,   ffind_builtins, list_builtins};
+    wrap_builtins,   ffind_builtins, list_builtins,        doskey_builtins};
 
 size_t builtin_names(const char **names, size_t max)
 {

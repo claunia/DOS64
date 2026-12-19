@@ -1,0 +1,31 @@
+.topic DOSKEY
+.title DOSKEY
+.usage DOSKEY
+.page Notes
+DOSKEY is one of COMMAND.COM's internal commands. Its macros are the
+shell's aliases, which <ALIAS> lists and <UNALIAS> removes as well, and
+its history is the shell's, which <HISTORY> shows, so DOSKEY needs no
+memory of its own and is always there.
+
+A macro's $ codes are turned into the alias's own forms when it is made:
+$1 to $9 into %1 to %9, $* into %$, $T into the command separator (^ by
+default) and $G, $L and $B into >, < and |. /MACROS shows them back as
+DOSKEY's codes. A macro is run by typing its name, its parameters after
+it, as any alias.
+
+The Up and Down arrows, PgUp and PgDn recall the history; the other keys
+of the line editor are in <KEYS>.
+
+Related: <ALIAS>, <UNALIAS>, <HISTORY>, <KEYS>, <COMMAND.INI>
+.page Examples
+  DOSKEY LL=DIR /W $*
+Makes LL a macro: LL C:\DOS64 runs DIR /W C:\DOS64.
+
+  DOSKEY BACK=CD ..$TDIR /W
+Makes BACK go up a directory, then list it.
+
+  DOSKEY /MACROS > MACROS.TXT
+Writes the macros to a file.
+
+  DOSKEY LL=
+Removes the macro LL.

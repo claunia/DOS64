@@ -839,7 +839,7 @@ hardware or feature does not apply).
   - [x] The installation: the components (DOS64, and optionally the demos, the SDK and the test programs) and the room
         they take, formatting, and the copy through lib/fs and a write cache, unit tested with fsck
   - [x] `SETUP`: MS-DOS 6 Setup's screens, the switches for installing without them, and the UEFI boot entry
-- [ ] `DOSKEY`, on COMMAND.COM's aliases and history: `DOSKEY name=text` makes an alias of the macro, its `$1` to
+- [x] `DOSKEY`, on COMMAND.COM's aliases and history: `DOSKEY name=text` makes an alias of the macro, its `$1` to
       `$9`, `$*`, `$T`, `$G`, `$L`, `$B` and `$$` turned into the shell's own forms, and `DOSKEY name=` removes it;
       `/MACROS` (`/M`) and `/HISTORY` (`/H`) list the shell's aliases and history; `/INSERT` and `/OVERSTRIKE` set
       the line editor's mode; `/BUFSIZE` and `/REINSTALL` are accepted; its HELP topic and a LEMU scenario

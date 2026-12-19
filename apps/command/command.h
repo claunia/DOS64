@@ -528,8 +528,16 @@ const char *alias_for_key(unsigned code, bool *run);
 /** Sets an alias, or removes it when @p value is empty. */
 bool alias_define(const char *name, const char *value);
 
+/** How many aliases there are, and alias @p i's name and value, for DOSKEY /MACROS. */
+int  alias_count(void);
+void alias_at(int i, const char **name, const char **value);
+
 extern const builtin alias_builtins[];
+/** Lists the command history, oldest first, as HISTORY does. */
+void                 history_show(void);
+
 extern const builtin history_builtins[];
+extern const builtin doskey_builtins[];
 
 // ----- Loops
 

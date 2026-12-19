@@ -20,6 +20,6 @@
 
 set(command "${PROJECT_SOURCE_DIR}/apps/command")
 
-dos64_add_unit_test(command_tests SOURCES usage_tests.cpp "${command}/usage.c")
+dos64_add_unit_test(command_tests SOURCES usage_tests.cpp macros_tests.cpp "${command}/usage.c" "${command}/macros.c")
 target_include_directories(command_tests PRIVATE "${command}")
 target_compile_definitions(command_tests PRIVATE COMMAND_SOURCES="${command}")
