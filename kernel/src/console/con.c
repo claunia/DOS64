@@ -139,7 +139,7 @@ bool con_check_break(void)
     return false;
 }
 
-/** Cooked output pauses while Ctrl+S or Pause is in effect, until another key; Ctrl+C then breaks. */
+/** Cooked output pauses while Ctrl+S or Pause is in effect, until another key; Ctrl+C, then or at once, breaks. */
 static bool output_paused(void)
 {
     uint16_t word;
@@ -149,6 +149,12 @@ static bool output_paused(void)
     {
         keyboard_read(&word);
         stop = true;
+    }
+    else if(keyboard_peek(&word) && ((word & 0xFF) == CTRL_C || word == 0x0000))
+    {
+        // As on DOS, cooked output notices a Ctrl-C waiting, even with BREAK=OFF.
+        keyboard_read(&word);
+        return true;
     }
 
     if(!stop) return false;
@@ -272,7 +278,12 @@ void con_write(const char *data, size_t length)
 
     for(size_t i = 0; i < length; i++)
     {
-        if(!raw && output_paused()) break_pending = true;
+        // A break drops the rest, as on DOS.
+        if(!raw && output_paused())
+        {
+            break_pending = true;
+            return;
+        }
 
         uint8_t shown[3];
         size_t  count = filter ? filter((uint8_t)data[i], shown) : skip_escapes((uint8_t)data[i], shown);
