@@ -3788,9 +3788,10 @@ the staged tree the package owns (a file belongs to the package with the longest
 its own in `\DOS64` can be one), and its components' licenses with their texts in the repository; `mkpkg` makes them on
 every build that changes them, failing when a staged file belongs to no package. The format's code is `lib/pkg`, as PKG,
 SETUP and the host tools that make the packages and the images use it; Zstandard and zlib (for FreeDOS's deflate) are
-submodules built into the SDK's sysroot, under their BSD and zlib licenses. The hard disk images have the packages
-installed, with their manifests; the CD has DOS64 installed, to start from and run SETUP, and every package in
-`\PACKAGES` as a repository, from which SETUP installs.
+submodules built into the SDK's sysroot, under their BSD and zlib licenses. mkimage makes two USB images of the
+packages, to be written to a stick: the installer, which has DOS64 alone to start from and every package in `\PACKAGES`
+as a repository, and starts SETUP when it boots, SETUP installing from there; and the live image, with every package
+installed, with its records, to use DOS64 from the stick.
 
 ### D214: DOS64's built-in PATH is its own directory alone, and AUTOEXEC.BAT adds the rest
 

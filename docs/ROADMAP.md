@@ -1044,8 +1044,10 @@ installs and removes FreeDOS's packages too. SETUP installs through it.
       installed in `C:\FREEDOS` (`BIN`, `DOC`, `HELP`, `NLS`, and `PROGS`, `GAMES` and the other groups), with
       `C:\FREEDOS\BIN` added to the PATH in AUTOEXEC.BAT (D214), recorded with their files so that they are removed
       whole; their 16-bit programs run in the VDM
-- [ ] The images: mkimage installs the packages, with the database, on the hard disk images; the CD has DOS64
-      installed, to start and run SETUP from, and `\PACKAGES` with every package as a repository
+- [ ] The USB images: mkimage makes two, to be written to a USB stick and started on a UEFI computer. The installer,
+      `dos64-usb-installer.img`, has DOS64 alone to start from, every package in `\PACKAGES` as a repository, its
+      packages not installed, and starts SETUP when it boots. The live image, `dos64-usb-live.img`, has every package
+      installed, with its records, to use DOS64 from the stick. The other images stay as the tests use them
 - [ ] SETUP on packages: its components are the repository's packages, the optional ones chosen, installed through
       `lib/pkg` with the database, from the CD or a network repository
 - [ ] PKG's TUI, `PKG` without parameters, doing all its commands do: the installed and available packages, DOS64's
