@@ -2,7 +2,8 @@
 .title SYSINFO
 Tells all about the computer and DOS64, on screens of pages or in a report:
 the processor and its features, memory, the mainboard and firmware, SMBIOS,
-drives, drivers and programs, the environment and the startup files.
+ACPI, PCI and USB devices, drives, drivers and programs, the environment and
+the startup files.
 
 SYSINFO [/B]
 SYSINFO /R[:file]
@@ -42,6 +43,17 @@ The pages:
                         caches, ports, slots, onboard devices, memory,
                         batteries, probes, power supplies and the others;
                         those SYSINFO does not know, as their bytes.
+  ACPI                  The firmware's tables; the FACP's profile and
+                        flags, the APIC table's processors and interrupt
+                        controllers, the HPET and PCI Express
+                        configuration; and the devices of ACPI's namespace.
+  PCI                   Every PCI function, named: vendor, device,
+                        subsystem and class, interrupt, the memory and I/O
+                        ranges of its BARs, its capabilities, the PCI
+                        Express link's speed and width, and the extended
+                        capabilities.
+  USB                   Every USB device, named, by its port: speed,
+                        class, and the class of each interface.
 
 The report writes the same pages as text, 79 columns wide, for keeping or for
 sending to someone who helps.

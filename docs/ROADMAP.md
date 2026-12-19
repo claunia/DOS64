@@ -800,7 +800,7 @@ hardware or feature does not apply).
         environment, CONFIG.SYS and AUTOEXEC.BAT), and the CPU (CPUID decoded: features, caches, topology, speed)
   - [x] `SYSINFO`: memory (the map, and the SMBIOS memory devices), mainboard, firmware and every SMBIOS structure
         decoded
-  - [ ] `SYSINFO`: ACPI (tables and namespace devices), PCI (names, classes, resources) and USB (the tree, names,
+  - [x] `SYSINFO`: ACPI (tables and namespace devices), PCI (names, classes, resources) and USB (the tree, names,
         classes)
   - [ ] `SYSINFO`: storage (drives, disks, partitions, ATA, ATAPI and NVMe identify data, SMART), video, sound,
         network, serial, parallel, keyboard and mouse

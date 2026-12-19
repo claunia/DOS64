@@ -29,6 +29,7 @@ add_executable(sysinfo
     ids.c
     page_board.c
     page_cpu.c
+    page_devices.c
     page_system.c
     smbios.c
     sysinfo.c

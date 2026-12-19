@@ -303,7 +303,11 @@ table, the root first, each adding up to zero but the FACS, with an FACP and a D
 3. **SMBIOS.** In the report, Summary names `QEMU Standard PC (Q35 + ICH9, 2009)` and the EDK II firmware; Memory
    lists DIMM 0 of the VM's memory and the firmware's memory map; SMBIOS decodes QEMU's eleven structures, from BIOS
    Information to System Boot Information. Before stopping the VM, `SMARTDRV /C` writes the report out.
-4. **Keys.** F1 shows the PCI and USB databases' versions, F5 collects the page again, Ctrl+S saves the report, and
+4. **Buses.** With `-device qemu-xhci,id=xhci -device usb-tablet,bus=xhci.0`, ACPI lists QEMU's XSDT, FACP, APIC,
+   HPET, MCFG, WAET, BGRT, DSDT and FACS and the namespace's devices, as `\_SB.PCI0.SF8.COM1  PNP0501  Serial port`;
+   PCI names `8086:2922` the ICH9 SATA controller with `BAR 5 Memory at 81042000, 4 KB` and no unused BAR; USB names
+   `0627:0001` the QEMU Tablet on `xhci0:5`, at high speed.
+5. **Keys.** F1 shows the PCI and USB databases' versions, F5 collects the page again, Ctrl+S saves the report, and
    Esc ends SYSINFO and gives back the screen as it was.
 
 ## Expected result

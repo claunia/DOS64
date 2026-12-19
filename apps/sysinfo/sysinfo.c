@@ -48,6 +48,9 @@ const page pages[] = {
     {                "Memory",      page_memory},
     {"Mainboard and firmware",       page_board},
     {                "SMBIOS",      page_smbios},
+    {                  "ACPI",        page_acpi},
+    {                   "PCI",         page_pci},
+    {                   "USB",         page_usb},
 };
 
 const unsigned page_count = sizeof(pages) / sizeof(pages[0]);

@@ -76,6 +76,9 @@ void page_startup(doc *d);
 void page_memory(doc *d);
 void page_board(doc *d);
 void page_smbios(doc *d);
+void page_acpi(doc *d);
+void page_pci(doc *d);
+void page_usb(doc *d);
 void page_processor(doc *d);
 void page_features(doc *d);
 
