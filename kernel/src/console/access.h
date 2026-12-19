@@ -42,25 +42,35 @@ extern "C"
     /** The sounds the filters make. */
     typedef enum
     {
-        ACCESS_SOUND_ON,        ///< An up-siren: an aid turned on.
-        ACCESS_SOUND_OFF,       ///< A down-siren: an aid turned off.
-        ACCESS_SOUND_LOW_HIGH,  ///< A low beep, then a high one: a modifier latched.
-        ACCESS_SOUND_HIGH,      ///< A high beep: a modifier locked.
-        ACCESS_SOUND_LOW,       ///< A low beep: a modifier let go.
-        ACCESS_SOUND_CLICK,     ///< A click: a key pressed.
+        ACCESS_SOUND_ON,         ///< An up-siren: an aid turned on.
+        ACCESS_SOUND_OFF,        ///< A down-siren: an aid turned off.
+        ACCESS_SOUND_LOW_HIGH,   ///< A low beep, then a high one: a modifier latched.
+        ACCESS_SOUND_HIGH,       ///< A high beep: a modifier locked.
+        ACCESS_SOUND_LOW,        ///< A low beep: a modifier let go.
+        ACCESS_SOUND_CLICK,      ///< A click: a key pressed.
+        ACCESS_SOUND_WARNING,    ///< Three short beeps: the right Shift has been held for 4 seconds.
+        ACCESS_SOUND_ON_TWICE,   ///< Two up-sirens: the Keyboard Response group's first emergency settings.
+        ACCESS_SOUND_ON_THRICE,  ///< Three up-sirens: its second emergency settings.
     } access_sound;
 
     /** The aids' settings; access_defaults() gives AccessDOS's. */
     typedef struct
     {
-        bool sticky;                 ///< StickyKeys is on.
-        bool sticky_sound_on_off;    ///< The sirens when Shift five times turns it on or off.
-        bool sticky_sound_modifier;  ///< The beeps when a modifier is latched, locked and released.
-        bool sticky_click;           ///< A click for every key pressed while StickyKeys is on.
-        bool sticky_two_keys_off;    ///< Two keys pressed at once turn StickyKeys off.
-        bool sticky_lock;            ///< A modifier pressed twice locks.
-        bool toggle;                 ///< ToggleKeys is on.
-        bool toggle_sound_on_off;    ///< The sirens when Num Lock held turns it on or off.
+        bool     sticky;                 ///< StickyKeys is on.
+        bool     sticky_sound_on_off;    ///< The sirens when Shift five times turns it on or off.
+        bool     sticky_sound_modifier;  ///< The beeps when a modifier is latched, locked and released.
+        bool     sticky_click;           ///< A click for every key pressed while StickyKeys is on.
+        bool     sticky_two_keys_off;    ///< Two keys pressed at once turn StickyKeys off.
+        bool     sticky_lock;            ///< A modifier pressed twice locks.
+        bool     toggle;                 ///< ToggleKeys is on.
+        bool     toggle_sound_on_off;    ///< The sirens when Num Lock held turns it on or off.
+        bool     response;               ///< The Keyboard Response group (RepeatKeys, SlowKeys, BounceKeys) is on.
+        bool     response_sound;         ///< The sirens when the right Shift held turns it on or off.
+        uint32_t repeat_rate;            ///< RepeatKeys: milliseconds between a held key's repeats; 0 for no repeat.
+        uint32_t repeat_delay;           ///< RepeatKeys: milliseconds a key is held before it repeats.
+        uint32_t slow;                   ///< SlowKeys: milliseconds a key is held before it is taken; 0 for off.
+        bool     slow_click;             ///< SlowKeys: a click when a key is pressed, and another when it is taken.
+        uint32_t bounce;  ///< BounceKeys: milliseconds after its release a key is not taken again; 0 for off.
     } access_settings;
 
     /** Passes a key event on, to the layout. */
@@ -90,13 +100,21 @@ extern "C"
         access_lock_function  lock;
         void                 *context;
 
-        uint8_t         down[32];  ///< The keys held on the keyboard, a bit each.
+        uint8_t         down[32];         ///< The keys taken and not let go, a bit each.
+        uint8_t         held[32];         ///< The keys held on the keyboard.
+        uint8_t         ignored[32];      ///< Presses BounceKeys left out, until their release.
+        uint64_t        pressed_at[256];  ///< When each key held was pressed.
         access_modifier modifiers[ACCESS_MODIFIERS];
         bool            used_held[ACCESS_MODIFIERS];  ///< A modifier held while another key was pressed.
         bool            swallow_release[ACCESS_MODIFIERS];
-        unsigned        shift_presses;   ///< Shift pressed in a row, with no other key between.
-        uint64_t        num_lock_since;  ///< When Num Lock was pressed, while it is held.
-        bool            num_lock_held;   ///< Num Lock has been held long enough; until it is let go.
+        unsigned        shift_presses;      ///< Shift pressed in a row, with no other key between.
+        bool            num_lock_held;      ///< Num Lock has been held long enough; until it is let go.
+        unsigned        right_shift_stage;  ///< The steps of the right Shift held done so far, 0 to 4.
+        bool            right_shift_on;     ///< Its 8 seconds turned the group on.
+        uint8_t         repeat_key;         ///< The key RepeatKeys repeats, or 0.
+        uint64_t        repeat_at;          ///< When it repeats next.
+        uint8_t         last_released;      ///< The last key let go, for BounceKeys.
+        uint64_t        released_at;
     } access_filter;
 
     /** AccessDOS's settings: every aid off, with the sounds and choices it starts with. */
@@ -112,7 +130,10 @@ extern "C"
     /** Changes the settings; a modifier StickyKeys held down is let go when StickyKeys goes off. */
     void access_set(access_filter *filter, const access_settings *settings);
 
-    /** A key event from a keyboard, at @p now milliseconds; a press of a key already down is the keyboard's repeat. */
+    /**
+     * A key event from a keyboard, at @p now milliseconds; a press of a key already held is the keyboard's repeat,
+     * which RepeatKeys replaces with its own when the Keyboard Response group is on.
+     */
     void access_event(access_filter *filter, kbd_event event, uint64_t now);
 
     /** The time passing, @p now milliseconds, for what keys held do: called every few milliseconds. */

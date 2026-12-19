@@ -483,25 +483,45 @@ static void aid_key(void *context, kbd_event event)
     on_key(event);
 }
 
-#define SIREN_STEPS 12  ///< The notes of a siren, 25 ms each: 300 ms from one end to the other.
+#define SIREN_STEPS 10  ///< The notes of a siren, 30 ms each: 300 ms from one end to the other.
 
 /** The aids' sounds on the PC speaker: sirens that rise or fall, beeps, and a click. */
 static void aid_sound(void *context, access_sound sound)
 {
     (void)context;
 
-    beep_note notes[SIREN_STEPS];
-    unsigned  count = 0;
+    beep_note notes[BEEP_NOTES_MAX];
+    unsigned  count = 0, sirens = 1;
 
     switch(sound)
     {
+        case ACCESS_SOUND_ON_THRICE:
+            sirens++;
+            // fall through
+        case ACCESS_SOUND_ON_TWICE:
+            sirens++;
+            // fall through
         case ACCESS_SOUND_ON:
         case ACCESS_SOUND_OFF:
-            for(unsigned i = 0; i < SIREN_STEPS; i++)
+            for(unsigned siren = 0; siren < sirens; siren++)
             {
-                unsigned step = sound == ACCESS_SOUND_ON ? i : SIREN_STEPS - 1 - i;
+                if(siren) notes[count++] = (beep_note){0, 100};
 
-                notes[count++] = (beep_note){(uint16_t)(400 + step * 100), 25};
+                for(unsigned i = 0; i < SIREN_STEPS; i++)
+                {
+                    unsigned step = sound == ACCESS_SOUND_OFF ? SIREN_STEPS - 1 - i : i;
+
+                    notes[count++] = (beep_note){(uint16_t)(400 + step * 100), 30};
+                }
+            }
+
+            break;
+        case ACCESS_SOUND_WARNING:
+            for(unsigned i = 0; i < 3; i++)
+            {
+                if(i) notes[count++] = (beep_note){0, 80};
+
+                notes[count++] = (beep_note){1000, 60};
             }
 
             break;

@@ -19,7 +19,8 @@
 /**
  * @file access_tests.cpp
  * @brief Tests of the keyboard's access aids: StickyKeys's latching, locking, chords, sounds, and turning it on and
- *        off; ToggleKeys's beeps, and Num Lock held to turn it on and off.
+ *        off; ToggleKeys's beeps, and Num Lock held to turn it on and off; the Keyboard Response group's SlowKeys,
+ *        BounceKeys and RepeatKeys, and the right Shift held to turn it on and off.
  */
 
 #include <cstdio>
@@ -62,7 +63,8 @@ struct Filter
             },
             [](void *context, access_sound s)
             {
-                static const char *const names[] = {"ON", "OFF", "LOW_HIGH", "HIGH", "LOW", "CLICK"};
+                static const char *const names[] = {"ON",    "OFF",     "LOW_HIGH", "HIGH",     "LOW",
+                                                    "CLICK", "WARNING", "ON_TWICE", "ON_THRICE"};
 
                 static_cast<Filter *>(context)->out.push_back(names[s]);
             },
@@ -79,6 +81,16 @@ struct Filter
     }
 
     void Press(uint8_t key) { access_event(&filter, {key, false}, now); }
+
+    /** The Keyboard Response group on, with these settings. */
+    void Group(uint32_t rate, uint32_t delay, uint32_t slow, uint32_t bounce)
+    {
+        filter.settings.response     = true;
+        filter.settings.repeat_rate  = rate;
+        filter.settings.repeat_delay = delay;
+        filter.settings.slow         = slow;
+        filter.settings.bounce       = bounce;
+    }
 
     /** Lets @p milliseconds pass, a tick each. */
     void Wait(uint64_t milliseconds)
@@ -122,6 +134,13 @@ TEST(Access, Defaults)
     EXPECT_TRUE(s.sticky_lock);
     EXPECT_FALSE(s.toggle);
     EXPECT_TRUE(s.toggle_sound_on_off);
+    EXPECT_FALSE(s.response);
+    EXPECT_TRUE(s.response_sound);
+    EXPECT_EQ(s.repeat_rate, 1000u);
+    EXPECT_EQ(s.repeat_delay, 1000u);
+    EXPECT_EQ(s.slow, 1000u);
+    EXPECT_TRUE(s.slow_click);
+    EXPECT_EQ(s.bounce, 0u);
 }
 
 TEST(Access, OffPassesEverything)
@@ -364,6 +383,134 @@ TEST(Access, NumLockHeldTurnsToggleKeysOnAndOff)
     f.Wait(5000);
     EXPECT_FALSE(f.filter.settings.toggle);
     EXPECT_EQ(f.Take(), (Out{"+45", "HIGH"}));  // Num Lock's own beep, and no siren.
+}
+
+TEST(Access, SlowKeys)
+{
+    Filter f;
+
+    f.Group(0, 1000, 1000, 0);
+
+    // Held long enough, the key is taken, with a click when pressed and another when taken.
+    f.Press(A);
+    f.Wait(999);
+    EXPECT_EQ(f.Take(), (Out{"CLICK"}));
+    f.Wait(1);
+    EXPECT_EQ(f.Take(), (Out{"CLICK", "+1E"}));
+    f.Release(A);
+    EXPECT_EQ(f.Take(), (Out{"-1E"}));
+
+    // Bumped, it is not.
+    f.filter.settings.slow_click = false;
+    f.Press(A);
+    f.Wait(500);
+    f.Release(A);
+    f.Wait(1000);
+    EXPECT_EQ(f.Take(), Out{});
+
+    // The keyboard's repeats while it waits change nothing.
+    f.Press(A);
+    f.Wait(300);
+    f.Press(A);
+    f.Wait(700);
+    EXPECT_EQ(f.Take(), (Out{"+1E"}));
+}
+
+TEST(Access, BounceKeys)
+{
+    Filter f;
+
+    f.Group(0, 1000, 0, 1000);
+    f.Tap(A);
+    f.Wait(500);
+    f.Tap(A);  // Too soon: left out, with its release.
+    f.Wait(1000);
+    f.Tap(A);
+    EXPECT_EQ(f.Take(), (Out{"+1E", "-1E", "+1E", "-1E"}));
+
+    // Other keys are not held back.
+    f.Wait(1000);
+    f.Tap(A);
+    f.Tap(0x30);
+    EXPECT_EQ(f.Take(), (Out{"+1E", "-1E", "+30", "-30"}));
+
+    // SlowKeys on leaves BounceKeys out.
+    f.Group(0, 1000, 300, 1000);
+    f.filter.settings.slow_click = false;
+    f.Press(A);
+    f.Wait(300);
+    f.Release(A);
+    f.Press(A);
+    f.Wait(300);
+    f.Release(A);
+    EXPECT_EQ(f.Take(), (Out{"+1E", "-1E", "+1E", "-1E"}));
+}
+
+TEST(Access, RepeatKeys)
+{
+    Filter f;
+
+    f.Group(500, 1000, 0, 0);
+    f.Press(A);
+    f.Wait(400);
+    f.Press(A);  // The keyboard's own repeat is left out.
+    f.Wait(599);
+    EXPECT_EQ(f.Take(), (Out{"+1E"}));
+    f.Wait(1);
+    EXPECT_EQ(f.Take(), (Out{"+1E"}));
+    f.Wait(500);
+    EXPECT_EQ(f.Take(), (Out{"+1E"}));
+    f.Release(A);
+    f.Wait(2000);
+    EXPECT_EQ(f.Take(), (Out{"-1E"}));
+
+    // Modifiers do not repeat; with the rate off, nothing does.
+    f.Press(KEY_LEFT_CTRL);
+    f.Wait(3000);
+    f.Release(KEY_LEFT_CTRL);
+    f.filter.settings.repeat_rate = 0;
+    f.Press(A);
+    f.Press(A);
+    f.Wait(3000);
+    f.Release(A);
+    EXPECT_EQ(f.Take(), (Out{"+1D", "-1D", "+1E", "-1E"}));
+}
+
+TEST(Access, RightShiftHeld)
+{
+    Filter f;
+
+    f.Press(KEY_RIGHT_SHIFT);
+    f.Wait(3999);
+    EXPECT_EQ(f.Take(), (Out{"+36"}));
+    f.Wait(1);
+    EXPECT_EQ(f.Take(), (Out{"WARNING"}));
+    f.Wait(4000);
+    EXPECT_TRUE(f.filter.settings.response);
+    EXPECT_EQ(f.Take(), (Out{"ON"}));
+    EXPECT_EQ(f.filter.settings.slow, 1000u);
+
+    f.Wait(4000);
+    EXPECT_EQ(f.Take(), (Out{"ON_TWICE"}));
+    EXPECT_EQ(f.filter.settings.repeat_rate, 0u);
+    EXPECT_EQ(f.filter.settings.slow, 0u);
+    EXPECT_EQ(f.filter.settings.bounce, 1000u);
+
+    f.Wait(4000);
+    EXPECT_EQ(f.Take(), (Out{"ON_THRICE"}));
+    EXPECT_EQ(f.filter.settings.slow, 2000u);
+    EXPECT_EQ(f.filter.settings.bounce, 0u);
+
+    f.Wait(10000);
+    f.Release(KEY_RIGHT_SHIFT);
+    EXPECT_EQ(f.Take(), (Out{"-36"}));
+
+    // Held 8 seconds again, the group goes off, and stays off however long it is held. SlowKeys, at 2 seconds now,
+    // takes the right Shift itself after 2 seconds.
+    f.Press(KEY_RIGHT_SHIFT);
+    f.Wait(20000);
+    EXPECT_FALSE(f.filter.settings.response);
+    EXPECT_EQ(f.Take(), (Out{"CLICK", "CLICK", "+36", "WARNING", "OFF"}));
 }
 
 }  // namespace

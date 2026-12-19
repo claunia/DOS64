@@ -4130,11 +4130,22 @@ key events of their own. A press of a key already down is the keyboard's repeat:
 keyboard's in software. The filters keep no global state, so the host tests run them on recorded keys. Their settings
 and defaults are AccessDOS's, as its program shows them (StickyKeys off, with its sirens, its modifier beeps, no click,
 turned off by two keys at once, and locking), and the ACCESS program will set them. The sounds are notes on the PC
-speaker, and the first sound card (D168), played one after the other by `beep_notes()`: a siren is twelve notes of
-25 ms from 400 to 1500 Hz, up to turn an aid on and down to turn it off; a modifier latched sounds a low then a high
+speaker, and the first sound card (D168), played one after the other by `beep_notes()`: a siren is ten notes of
+30 ms from 400 to 1300 Hz, up to turn an aid on and down to turn it off; a modifier latched sounds a low then a high
 beep, locked a high one, let go a low one. StickyKeys latches a modifier pressed once, down for the next key that is not
 a modifier, and locks one pressed twice; a modifier held while another key is pressed is a chord, as without it.
 ToggleKeys asks the layout, through a function the kernel gives the filters, whether a lock key turned its lock on or
 off, and beeps high or low after passing the key on; the keyboard's repeats of a lock key held change no lock, so
 they are silent. What keys held do over time, such as Num Lock held five seconds turning ToggleKeys on and off, the
 timer's tick checks every millisecond through `access_tick()`.
+
+The Keyboard Response group (RepeatKeys, SlowKeys, BounceKeys) works on the keys as the keyboard gives them, before
+StickyKeys and ToggleKeys, which see only the keys it takes: SlowKeys holds a press back until the timer finds it held
+for the acceptance delay, BounceKeys leaves out a press, and its release, that comes too soon after the same key's
+release, and RepeatKeys leaves out the keyboard's repeats and makes its own from the tick, at its delay and rate, for
+the keys the keyboard repeats (not the modifiers, the lock keys, Pause and Break). Its settings are AccessDOS's choices
+in milliseconds (repeat rate 1000, delay 1000, acceptance delay 1000 with clicks, no debounce), and SlowKeys, when on,
+leaves BounceKeys out, as AccessDOS will not have both. The timers of the keys held, Num Lock and the right Shift, run
+on the keys as pressed, so that SlowKeys does not delay them: the right Shift held warns with three short beeps at 4
+seconds, turns the group on or off at 8, and, if it turned it on, sets its emergency settings at 12 (no repeat, no
+SlowKeys, BounceKeys at 1 s; two sirens) and at 16 (no repeat, SlowKeys at 2 s; three sirens).

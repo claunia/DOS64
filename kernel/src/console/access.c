@@ -18,7 +18,7 @@
  */
 /**
  * @file access.c
- * @brief The keyboard's access aids, after AccessDOS: StickyKeys and ToggleKeys.
+ * @brief The keyboard's access aids, after AccessDOS: StickyKeys, ToggleKeys and the Keyboard Response group.
  *
  * StickyKeys lets Shift, Ctrl and Alt be pressed one at a time. A modifier pressed once is latched: it is down for
  * the next key that is not a modifier, and let go after it. Pressed twice it is locked, down until it is pressed a
@@ -29,6 +29,14 @@
  *
  * ToggleKeys sounds a high beep when Caps Lock, Num Lock or Scroll Lock turns its lock on, and a low one when it turns
  * it off, as the layout keeps them; Num Lock held for five seconds turns it on and off.
+ *
+ * The Keyboard Response group, on and off together, works on the keys as they are pressed on the keyboard, before
+ * the others: SlowKeys takes a key only once it has been held for the acceptance delay, BounceKeys leaves out a key
+ * pressed again too soon after its release, and RepeatKeys repeats a key held at its own delay and rate, or not at
+ * all, in place of the keyboard's repeats. The right Shift held turns the group on and off: three short beeps at 4
+ * seconds, as a warning, then at 8 the group goes on or off; if it went on, at 12 seconds its first emergency
+ * settings take over (no repeat, no SlowKeys, BounceKeys at 1 second) and at 16 its second (no repeat, SlowKeys at 2
+ * seconds), for someone who cannot use the keyboard otherwise.
  */
 
 #include "console/access.h"
@@ -39,6 +47,12 @@ static const uint8_t modifier_keys[ACCESS_MODIFIERS] = {KEY_LEFT_SHIFT, KEY_RIGH
 #define SHIFT_TIMES   5     ///< Shift pressed this many times in a row turns StickyKeys on and off.
 #define NUM_LOCK_HOLD 5000  ///< Milliseconds Num Lock is held to turn ToggleKeys on and off.
 
+// The right Shift held: the warning, the group on or off, and its two emergency settings, in milliseconds.
+#define RIGHT_SHIFT_WARNING 4000
+#define RIGHT_SHIFT_SWITCH  8000
+#define RIGHT_SHIFT_FIRST   12000
+#define RIGHT_SHIFT_SECOND  16000
+
 void access_defaults(access_settings *settings)
 {
     *settings = (access_settings){.sticky                = false,
@@ -48,7 +62,14 @@ void access_defaults(access_settings *settings)
                                   .sticky_two_keys_off   = true,
                                   .sticky_lock           = true,
                                   .toggle                = false,
-                                  .toggle_sound_on_off   = true};
+                                  .toggle_sound_on_off   = true,
+                                  .response              = false,
+                                  .response_sound        = true,
+                                  .repeat_rate           = 1000,
+                                  .repeat_delay          = 1000,
+                                  .slow                  = 1000,
+                                  .slow_click            = true,
+                                  .bounce                = 0};
 }
 
 void access_init(access_filter *filter, access_key_function key, access_sound_function sound, access_lock_function lock,
@@ -66,15 +87,19 @@ static int modifier_index(uint8_t key)
     return -1;
 }
 
-static bool is_down(const access_filter *f, uint8_t key) { return f->down[key >> 3] & (1u << (key & 7)); }
+static bool bit(const uint8_t *bits, uint8_t key) { return bits[key >> 3] & (1u << (key & 7)); }
 
-static void set_down(access_filter *f, uint8_t key, bool down)
+static void set_bit(uint8_t *bits, uint8_t key, bool on)
 {
-    if(down)
-        f->down[key >> 3] |= (uint8_t)(1u << (key & 7));
+    if(on)
+        bits[key >> 3] |= (uint8_t)(1u << (key & 7));
     else
-        f->down[key >> 3] &= (uint8_t)~(1u << (key & 7));
+        bits[key >> 3] &= (uint8_t)~(1u << (key & 7));
 }
+
+static bool is_down(const access_filter *f, uint8_t key) { return bit(f->down, key); }
+
+static void set_down(access_filter *f, uint8_t key, bool down) { set_bit(f->down, key, down); }
 
 /** Whether a key other than @p key is held on the keyboard. */
 static bool other_down(const access_filter *f, uint8_t key)
@@ -228,22 +253,15 @@ static void sticky_key(access_filter *f, uint8_t key)
     }
 }
 
-void access_event(access_filter *filter, kbd_event event, uint64_t now)
+/** A key event taken: the Keyboard Response group let it through, or made it; StickyKeys and ToggleKeys see it. */
+static void take_event(access_filter *f, kbd_event event)
 {
-    access_filter *f      = filter;
-    bool           repeat = !event.released && is_down(f, event.key);
-    bool           chord  = !event.released && !repeat && other_down(f, event.key);
-    bool           toggle = false;
-    int            m      = modifier_index(event.key);
+    bool repeat = !event.released && is_down(f, event.key);
+    bool chord  = !event.released && !repeat && other_down(f, event.key);
+    bool toggle = false;
+    int  m      = modifier_index(event.key);
 
     set_down(f, event.key, !event.released);
-
-    // Num Lock held turns ToggleKeys on and off, once it has been held long enough.
-    if(event.key == KEY_NUM_LOCK && !repeat)
-    {
-        f->num_lock_since = now;
-        f->num_lock_held  = false;
-    }
 
     // Shift five times in a row, with no other key between, turns StickyKeys on and off.
     if(!event.released && !repeat)
@@ -288,15 +306,161 @@ void access_event(access_filter *filter, kbd_event event, uint64_t now)
     if(toggle) sticky_switch(f, false);
 }
 
+/** Keys RepeatKeys repeats: not the modifiers, the lock keys, Pause and Break, which the keyboard does not repeat. */
+static bool repeats(uint8_t key)
+{ return modifier_index(key) < 0 && !is_lock_key(key) && key != KEY_PAUSE && key != KEY_BREAK; }
+
+/** The Keyboard Response group takes a key pressed: it goes on, and RepeatKeys starts waiting to repeat it. */
+static void take(access_filter *f, uint8_t key, uint64_t now)
+{
+    take_event(f, (kbd_event){.key = key});
+
+    if(f->settings.repeat_rate && repeats(key))
+    {
+        f->repeat_key = key;
+        f->repeat_at  = now + f->settings.repeat_delay;
+    }
+}
+
+void access_event(access_filter *filter, kbd_event event, uint64_t now)
+{
+    access_filter *f   = filter;
+    uint8_t        key = event.key;
+
+    if(!event.released)
+    {
+        // The keyboard's repeat: RepeatKeys makes its own instead.
+        if(bit(f->held, key))
+        {
+            if(!f->settings.response) take_event(f, event);
+
+            return;
+        }
+
+        set_bit(f->held, key, true);
+        f->pressed_at[key] = now;
+
+        if(key == KEY_NUM_LOCK) f->num_lock_held = false;
+        if(key == KEY_RIGHT_SHIFT) f->right_shift_stage = 0;
+
+        if(!f->settings.response)
+        {
+            take_event(f, event);
+            return;
+        }
+
+        // SlowKeys takes the key from the tick, once it has been held long enough.
+        if(f->settings.slow)
+        {
+            if(f->settings.slow_click) sound(f, ACCESS_SOUND_CLICK);
+
+            return;
+        }
+
+        if(f->settings.bounce && key == f->last_released && now - f->released_at < f->settings.bounce)
+        {
+            set_bit(f->ignored, key, true);
+            return;
+        }
+
+        take(f, key, now);
+        return;
+    }
+
+    set_bit(f->held, key, false);
+
+    // A press left out, or one SlowKeys never took, has no release.
+    if(bit(f->ignored, key))
+    {
+        set_bit(f->ignored, key, false);
+        return;
+    }
+
+    if(f->settings.response && !is_down(f, key)) return;
+
+    if(f->repeat_key == key) f->repeat_key = 0;
+
+    f->last_released = key;
+    f->released_at   = now;
+    take_event(f, event);
+}
+
+/** The right Shift held: the warning, the group on or off, then its emergency settings, each once. */
+static void right_shift_held(access_filter *f, uint64_t held)
+{
+    access_settings *s = &f->settings;
+
+    if(f->right_shift_stage == 0 && held >= RIGHT_SHIFT_WARNING)
+    {
+        f->right_shift_stage = 1;
+        sound(f, ACCESS_SOUND_WARNING);
+    }
+    else if(f->right_shift_stage == 1 && held >= RIGHT_SHIFT_SWITCH)
+    {
+        f->right_shift_stage = 2;
+        s->response          = !s->response;
+        f->right_shift_on    = s->response;
+        f->repeat_key        = 0;
+
+        if(s->response_sound) sound(f, s->response ? ACCESS_SOUND_ON : ACCESS_SOUND_OFF);
+    }
+    else if(f->right_shift_stage == 2 && f->right_shift_on && held >= RIGHT_SHIFT_FIRST)
+    {
+        f->right_shift_stage = 3;
+        s->repeat_rate       = 0;
+        s->slow              = 0;
+        s->bounce            = 1000;
+        sound(f, ACCESS_SOUND_ON_TWICE);
+    }
+    else if(f->right_shift_stage == 3 && held >= RIGHT_SHIFT_SECOND)
+    {
+        f->right_shift_stage = 4;
+        s->repeat_rate       = 0;
+        s->slow              = 2000;
+        s->bounce            = 0;
+        sound(f, ACCESS_SOUND_ON_THRICE);
+    }
+}
+
 void access_tick(access_filter *filter, uint64_t now)
 {
     access_filter *f = filter;
 
-    if(is_down(f, KEY_NUM_LOCK) && !f->num_lock_held && now - f->num_lock_since >= NUM_LOCK_HOLD)
+    if(bit(f->held, KEY_NUM_LOCK) && !f->num_lock_held && now - f->pressed_at[KEY_NUM_LOCK] >= NUM_LOCK_HOLD)
     {
         f->num_lock_held   = true;
         f->settings.toggle = !f->settings.toggle;
 
         if(f->settings.toggle_sound_on_off) sound(f, f->settings.toggle ? ACCESS_SOUND_ON : ACCESS_SOUND_OFF);
+    }
+
+    if(bit(f->held, KEY_RIGHT_SHIFT)) right_shift_held(f, now - f->pressed_at[KEY_RIGHT_SHIFT]);
+
+    if(!f->settings.response) return;
+
+    // SlowKeys: the keys held long enough are taken, with a click.
+    if(f->settings.slow)
+        for(unsigned i = 0; i < sizeof(f->held); i++)
+        {
+            if(!f->held[i]) continue;
+
+            for(unsigned b = 0; b < 8; b++)
+            {
+                uint8_t key = (uint8_t)(i * 8 + b);
+
+                if(!bit(f->held, key) || is_down(f, key) || bit(f->ignored, key)) continue;
+                if(now - f->pressed_at[key] < f->settings.slow) continue;
+
+                if(f->settings.slow_click) sound(f, ACCESS_SOUND_CLICK);
+
+                take(f, key, now);
+            }
+        }
+
+    // RepeatKeys: the key held repeats.
+    if(f->repeat_key && f->settings.repeat_rate && is_down(f, f->repeat_key) && now >= f->repeat_at)
+    {
+        take_event(f, (kbd_event){.key = f->repeat_key});
+        f->repeat_at = now + f->settings.repeat_rate;
     }
 }

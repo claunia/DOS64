@@ -889,7 +889,7 @@ hardware or feature does not apply).
         unit tested
   - [x] ToggleKeys: a high beep for Caps, Num or Scroll Lock turned on, a low one for off; Num Lock held 5 seconds
         turns it on and off; unit tested
-  - [ ] The Keyboard Response group: RepeatKeys (the repeat's rate and delay, or no repeat), SlowKeys (a key taken
+  - [x] The Keyboard Response group: RepeatKeys (the repeat's rate and delay, or no repeat), SlowKeys (a key taken
         only once held for the acceptance delay, with clicks) and BounceKeys (a key pressed again within the debounce
         time ignored), turned on and off together by the right Shift held 8 seconds, with the warning at 4, and its
         emergency settings at 12 and 16; unit tested
