@@ -106,9 +106,9 @@ typedef struct
     uint8_t free, used, unmovable, bad, reading, writing, cursor;
 } map_colours;
 
-// As MS-DOS 6.22's Defrag: a used block is a small blue square on white, an unused one a white checkerboard on the
-// screen's blue, and the letters white.
-static const map_colours colour = {0x9F, 0xF1, 0x9F, 0x9F, 0x9F, 0x9F, 0x70};
+// As MS-DOS 6.22's Defrag: a used block is code page 437's inverse bullet, white with a hole of the screen's blue, an
+// unused one a white checkerboard on the blue, and the letters white.
+static const map_colours colour = {0x9F, 0x9F, 0x9F, 0x9F, 0x9F, 0x9F, 0x70};
 static const map_colours mono   = {0x07, 0x0F, 0x0F, 0x70, 0x70, 0x70, 0x70};
 
 typedef struct
@@ -213,7 +213,7 @@ static void block_look(const ui *u, block_kind kind, uint8_t *character, uint8_t
     switch(kind)
     {
         case BLOCK_USED:
-            *character = 0xFE;
+            *character = 0x08;
             *attribute = u->colours->used;
             break;
         case BLOCK_UNMOVABLE:
