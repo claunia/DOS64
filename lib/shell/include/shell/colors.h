@@ -22,7 +22,8 @@
  *
  * The colours are Black, Blue, Green, Red, Magenta, Cyan, Yellow and White; they and BRIght, BLInk and BORder may be
  * shortened to their first three letters. A number from 0 to 15 may stand for [BRIght] fg or [BRIght] bg, as in
- * 11 on 1. The result is a text attribute: background in the high nibble, foreground in the low one, blink in bit 7.
+ * 11 on 1. BLInk may come before or after the foreground's BRIght. The result is a text attribute: background in the
+ * high nibble, foreground in the low one, blink in bit 7.
  */
 
 #ifndef DOS64_SHELL_COLORS_H

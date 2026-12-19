@@ -98,19 +98,33 @@ bool shell_parse_colors(const char *text, shell_colors *colors, size_t *used)
 {
     const char *at = text, *start;
     size_t      length;
-    int         foreground, background, blink = 0;
+    int         foreground, background, blink = 0, bright = 0;
 
     *colors = (shell_colors){0, false, 0};
     length  = word(at, &start);
 
-    // BLInk may come before or after BRIght.
+    // BLInk may come before or after BRIght: before, colour reads BRIght.
     if(abbreviates(start, length, "BLINK"))
     {
         blink = 0x80;
         at    = start + length;
     }
+    else if(abbreviates(start, length, "BRIGHT"))
+    {
+        const char *next_start;
+        size_t      next = word(start + length, &next_start);
+
+        if(abbreviates(next_start, next, "BLINK"))
+        {
+            blink  = 0x80;
+            bright = 8;
+            at     = next_start + next;
+        }
+    }
 
     if(!colour(&at, &foreground)) return false;
+
+    foreground |= bright;
 
     length = word(at, &start);
 

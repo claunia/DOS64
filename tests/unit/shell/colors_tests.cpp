@@ -41,6 +41,12 @@ TEST(ShellColors, Names)
     ASSERT_TRUE(shell_parse_colors("blink yel on red", &c, &used));
     EXPECT_EQ(c.attribute, 0xC6);
 
+    ASSERT_TRUE(shell_parse_colors("blink bright yel on red", &c, &used));
+    EXPECT_EQ(c.attribute, 0xCE);
+
+    ASSERT_TRUE(shell_parse_colors("bri bli yel on red", &c, &used));
+    EXPECT_EQ(c.attribute, 0xCE) << "BRIght before BLInk too";
+
     ASSERT_TRUE(shell_parse_colors("11 on 1", &c, &used));
     EXPECT_EQ(c.attribute, 0x1B);
 

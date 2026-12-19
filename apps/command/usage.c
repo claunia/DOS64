@@ -179,7 +179,7 @@ static const usage_entry entries[] = {
                    "\n"
                    "COLOR [BLInk] [BRIght] fg ON [BRIght] bg [BORder colour]\n"
                    "\n"
-                   "  BLInk   Makes the text blink.\n"
+                   "  BLInk   Makes the text blink. It may also come after BRIght.\n"
                    "  BRIght  Uses the bright version of the colour that follows.\n"
                    "  fg      The text colour.\n"
                    "  bg      The background colour.\n"
