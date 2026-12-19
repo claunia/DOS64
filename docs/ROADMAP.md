@@ -1022,6 +1022,13 @@ Wanted someday, not scheduled in any milestone.
       Xbox controllers' own protocol (not HID), and the VDM's game port (port 201h and INT 15h AH=84h) fed from the
       first one; a `JOYSTICK` program to see and calibrate them; their HELP topics, and a LEMU scenario with a USB
       gamepad passed through to QEMU, which has none of its own
+- [ ] USB isochronous transfers on xHCI, EHCI, OHCI and UHCI, which every host driver refuses today: a stream of
+      transfers queued ahead, one each (micro)frame, with their lengths and status given back; the USB audio driver
+      and M21's headset microphones need them
+- [ ] USB audio devices: the USB Audio Class 1 and 2 (headsets, speakers, microphones and sound cards), their playback
+      and capture streams as output and input devices of the kernel's mixer (D163) at the rates and formats they
+      take, their volume and mute through their feature units, plugged in and out at any time; chosen with MIXER like
+      any other; its HELP topic and a LEMU scenario with QEMU's `usb-audio`, heard with LEMU's sound tool
 - [ ] Virtual CD-ROM drives: ISO images and CUE/BIN images (data tracks and CD audio tracks) mounted as CD-ROM drive
       letters, with a command to mount and eject them; the VDM sees them as real CD-ROMs, answering MSCDEX's calls
       (INT 2Fh AX=15xxh) and its device driver requests, CD audio playing from the image's audio tracks
@@ -1278,8 +1285,8 @@ controller through to the VM, and the exit criteria are on real hardware.
       as Sony's DualShock 4 and DualSense, and Xbox's wireless controllers, each as a task when it is taken on
 - [ ] Headphones and speakers: A2DP's AVDTP signalling, an SBC encoder, and the stream as an output device of the
       kernel's mixer, chosen with MIXER like any other; the volume through AVRCP's absolute volume
-- [ ] Headsets' microphones: HFP's audio over SCO (the USB transport's isochronous endpoints), with CVSD and mSBC, as
-      an input device of the mixer, and their call buttons as keys
+- [ ] Headsets' microphones: HFP's audio over SCO (the USB transport's isochronous endpoints, after the backlog's
+      isochronous transfers), with CVSD and mSBC, as an input device of the mixer, and their call buttons as keys
 - [ ] Each driver's and `BLUETOOTH`'s HELP topics, and a LEMU scenario with a controller passed through to QEMU
 
 **Exit criteria:** On real hardware with a built-in controller and with a USB dongle, `BLUETOOTH` pairs a keyboard, a
