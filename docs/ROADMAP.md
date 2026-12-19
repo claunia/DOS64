@@ -893,6 +893,15 @@ hardware or feature does not apply).
 
 Wanted someday, not scheduled in any milestone.
 
+- [ ] Investigate a drive that DOS64 stops reading right while it runs, seen on real hardware (an ASUS TUF GAMING
+      B550M-PLUS, booted from `dos64-usb-live.img` written as exFAT on a USB stick): SCANDISK C: found no problem,
+      DEFRAG ran for 5 minutes and was stopped, `SYSINFO /R` then wrote its report, but after it `SYSINFO` gave
+      "Unknown command" and `DIR` "File not found", as if C:\ and C:\DOS64 were empty; after a restart everything was
+      there and SCANDISK found no problem. The disk was right, and what DOS64 held of it was not. To look at first:
+      DEFRAG moves clusters with the sector IOCTLs, beside the VFS, so the block cache's copies of the sectors it moved,
+      and what the exFAT volume keeps of its directories and allocation bitmap, may be left stale when it stops
+      partway; then the read and write paths of the VFS and the block cache under the same steps in a VM, with an exFAT
+      drive and with a FAT one
 - [ ] VDM: screenshots and video capture, with zlib-ng and libpng (D085)
 - [ ] USB Attached SCSI (UAS) driver for USB mass storage, alongside Bulk-Only Transport
 - [ ] Wi-Fi: Intel's AX200/AX210 family first (`8086:2725`, seen on real hardware), with linux-firmware's iwlwifi
