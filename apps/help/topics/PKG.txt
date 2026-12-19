@@ -1,0 +1,67 @@
+.topic PKG
+.title PKG
+Installs, upgrades and removes packages: DOS64 itself, its demos, the SDK
+and the other programs that come as packages, and FreeDOS's packages. Every
+package installed is remembered, with each file it put, so that it can be
+verified and removed whole.
+
+PKG INSTALL package... [/Y] [/FORCE] [/SOURCES] [/UNSIGNED]
+PKG UPGRADE [package...] [/Y] [/UNSIGNED]
+PKG REMOVE package... [/Y]
+PKG LIST [/AVAILABLE | /UPGRADES]
+PKG INFO package...
+PKG SEARCH word...
+PKG VERIFY [package...]
+PKG FILES package...
+PKG OWNER file...
+PKG UPDATE
+PKG REPO [LIST | ADD name location | REMOVE name]
+
+  /Y          Does not ask before installing or removing.
+  /FORCE      Writes over files of no package, and installs again.
+  /SOURCES    Installs a FreeDOS package's sources too.
+  /UNSIGNED   Uses repositories whose index is not signed.
+  /AVAILABLE  Lists the packages the repositories offer.
+  /UPGRADES   Lists the installed packages that have upgrades.
+.page Notes
+INSTALL installs the packages named, and those they need, in the order they
+need them, after listing them and asking. UPGRADE installs the newer
+versions the repositories have, of the packages named or of all of them.
+REMOVE removes a package unless another needs it; DOS64 itself is upgraded,
+but never removed.
+
+A package's files are its own: PKG refuses a package with files of another
+package, or with files that belong to no package and differ from its own,
+unless /FORCE. An upgrade keeps a configuration file you changed, and puts
+the new version beside it with .NEW after its name. Removing keeps the files
+you changed, and says which. VERIFY tells the files changed or missing since
+they were installed.
+
+Packages are installed on the drive DOS64 started from. Their records are
+in \DOS64\PACKAGES. FreeDOS's packages go in \FREEDOS, as FreeDOS lays them
+out, their sources only with /SOURCES; their programs, 16-bit, run in the
+VDM.
+
+The repositories are directories with the packages and their index,
+INDEX.INI, listed in \DOS64\PKG.INI by REPO ADD; without any, PKG uses
+\PACKAGES on the drives that have it, as DOS64's CD does. A repository's
+index is signed, INDEX.SIG, and PKG uses it only when a key in
+\DOS64\PKGKEYS verifies the signature, or with /UNSIGNED when it has none.
+Each package is checked against the size and SHA-256 its index gives.
+
+Exit codes: 0 done, 1 an error, 2 an invalid switch or command, 3 not done
+as you answered N.
+
+Related: <SETUP>
+.page Examples
+  PKG LIST /AVAILABLE
+Lists the packages the repositories offer.
+
+  PKG INSTALL SDK
+Installs the SDK, in \DEV, after asking.
+
+  PKG SEARCH editor
+Lists the packages whose name, title or description has "editor".
+
+  PKG REPO ADD FREEDOS D:\FREEDOS\PACKAGES
+Adds a repository of FreeDOS's packages on drive D:.

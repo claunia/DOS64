@@ -1016,7 +1016,7 @@ installs and removes FreeDOS's packages too. SETUP installs through it.
       go to `\DOS64\PKGKEYS`. `mkpkg index` makes the index of a directory holding DOS64's `.PKG` files and FreeDOS's
       `.ZIP` packages together, reading each FreeDOS package's `APPINFO\NAME.LSM` for its entry, and `mkpkg key`
       makes a key pair
-- [ ] PKG trusts a repository whose `INDEX.SIG` a key of `\DOS64\PKGKEYS` verifies, and an unsigned one only with
+- [x] PKG trusts a repository whose `INDEX.SIG` a key of `\DOS64\PKGKEYS` verifies, and an unsigned one only with
       `/UNSIGNED`
 - [x] The installed packages: every package installed, DOS64's or FreeDOS's, by PKG, SETUP or the build of the images,
       is remembered in `\DOS64\PACKAGES` with every file it put (its size and SHA-256), the directories it made and,
@@ -1024,11 +1024,14 @@ installs and removes FreeDOS's packages too. SETUP installs through it.
       keeping and listing those the user changed; a file belongs to one package, and a package whose files another
       owns is refused; installing, removing, verifying and upgrading are in `lib/pkg`, over any drive, and neither the
       `DOS64` package nor one other packages need is removed; unit tested
-- [ ] `PKG.EXE` on the command line: `INSTALL`, `REMOVE`, `LIST`, `INFO`, `SEARCH` (in names and descriptions),
-      `UPDATE`, `UPGRADE`, `VERIFY`, `FILES`, `OWNER` and `REPO`, with its `/?` and HELP topic; upgrading DOS64 itself
-      puts the loader on the EFI System partition and updates the boot entry, as SYS does
+- [x] `PKG.EXE` on the command line: `INSTALL`, `REMOVE`, `LIST`, `INFO`, `SEARCH` (in names and descriptions),
+      `UPDATE`, `UPGRADE`, `VERIFY`, `FILES`, `OWNER` and `REPO`, over the repositories of `\DOS64\PKG.INI` on any
+      drive, each package checked against its index's size and SHA-256, with its `/?` and HELP topic
+- [ ] Upgrading DOS64 itself puts the new loader on the EFI System partition and updates the boot entry, as SYS
+      does, with that code shared in `lib/efiboot` by SYS, SETUP and PKG
 - [ ] Network repositories: an HTTPS client over DOS64's sockets and mbedTLS, checking the server with
-      `\DOS64\CERTS`, downloads that resume, and DOS64's repository as the default
+      `\DOS64\CERTS`, downloads that resume, and DOS64's repository, `https://claunia.com/dos64/packages`, as the
+      default when the network is set up
 - [ ] FreeDOS packages: their ZIPs (deflate, `APPINFO\*.LSM`) from a file or a FreeDOS repository (its `INDEX`
       files), installed in `C:\FREEDOS` (`BIN`, `DOC`, `HELP`, `NLS`, and `PROGS`, `GAMES` and the other groups), with
       `C:\FREEDOS\BIN` on the PATH, recorded with their files so that they are removed whole; their 16-bit programs

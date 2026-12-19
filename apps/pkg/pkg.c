@@ -1,0 +1,845 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * This file is part of DOS64.
+ * Copyright (c) 2026 Natalia Portillo.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+/**
+ * @file pkg.c
+ * @brief PKG: installs, upgrades, removes and lists DOS64's and FreeDOS's packages, from the command line (D213).
+ */
+
+#include <ctype.h>
+#include <stdarg.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include <dos64/dos64.h>
+#include <pkg/resolve.h>
+
+#include "pkg.h"
+
+static pkg_state s;
+
+static void out(const char *format, ...) __attribute__((format(printf, 1, 2)));
+
+static void out(const char *format, ...)
+{
+    va_list arguments;
+
+    va_start(arguments, format);
+    vprintf(format, arguments);
+    va_end(arguments);
+    fflush(stdout);
+}
+
+/** "12 MB", "340 KB". */
+static const char *amount(uint64_t bytes)
+{
+    static char texts[4][24];
+    static int  next;
+    char       *t = texts[next++ % 4];
+
+    if(bytes >= 10u * 1024 * 1024)
+        snprintf(t, 24, "%llu MB", (unsigned long long)((bytes + 512 * 1024) >> 20));
+    else
+        snprintf(t, 24, "%llu KB", (unsigned long long)((bytes + 1023) >> 10));
+
+    return t;
+}
+
+static bool ask(const char *question)
+{
+    char answer[16];
+
+    if(s.yes) return true;
+
+    out("%s (Y/N)? ", question);
+    return fgets(answer, sizeof(answer), stdin) && toupper((unsigned char)answer[0]) == 'Y';
+}
+
+/** The drive DOS64 started from: COMSPEC's. */
+static char boot_drive(void)
+{
+    const char *comspec = getenv("COMSPEC");
+
+    return comspec && isalpha((unsigned char)comspec[0]) && comspec[1] == ':' ? (char)toupper((unsigned char)comspec[0])
+                                                                              : 'C';
+}
+
+// ----- What is installed and what is offered, as resolving sees it
+
+static pkg_info *installed_infos(void)
+{
+    pkg_info *infos = calloc(s.db.count + 1, sizeof(pkg_info));
+
+    for(uint32_t i = 0; infos && i < s.db.count; i++) infos[i] = pkg_info_of(&s.db.records[i].manifest);
+
+    return infos;
+}
+
+static pkg_info *offered_infos(void)
+{
+    pkg_info *infos = calloc(s.offer_count + 1, sizeof(pkg_info));
+
+    for(uint32_t i = 0; infos && i < s.offer_count; i++)
+    {
+        const pkg_index_entry *e = s.offers[i].entry;
+
+        snprintf(infos[i].name, sizeof(infos[i].name), "%s", e->name);
+        snprintf(infos[i].version, sizeof(infos[i].version), "%s", e->version);
+        infos[i].depends        = e->depends;
+        infos[i].depend_count   = e->depend_count;
+        infos[i].conflicts      = e->conflicts;
+        infos[i].conflict_count = e->conflict_count;
+    }
+
+    return infos;
+}
+
+// ----- Installing one package from its repository
+
+typedef struct
+{
+    int64_t handle;
+} package_file;
+
+static bool read_at(void *context, uint64_t offset, void *buffer, size_t size)
+{
+    package_file *f = context;
+
+    return dos64_seek(f->handle, (int64_t)offset, DOS64_SEEK_SET) >= 0 &&
+           dos64_read(f->handle, buffer, size) == (int64_t)size;
+}
+
+/** Whether the package's file is the one the index names: its size and SHA-256. */
+static bool as_indexed(int64_t handle, const pkg_index_entry *e)
+{
+    uint8_t *buffer = malloc(1 << 16), digest[32];
+    void    *state  = pkg_sha256_start();
+    uint64_t size   = 0;
+    int64_t  got    = 0;
+
+    if(!buffer || !state)
+    {
+        free(buffer);
+
+        if(state) pkg_sha256_finish(state, digest);
+
+        return false;
+    }
+
+    dos64_seek(handle, 0, DOS64_SEEK_SET);
+
+    while((got = dos64_read(handle, buffer, 1 << 16)) > 0)
+    {
+        pkg_sha256_add(state, buffer, (size_t)got);
+        size += (uint64_t)got;
+    }
+
+    pkg_sha256_finish(state, digest);
+    free(buffer);
+    return got == 0 && size == e->size && !memcmp(digest, e->sha256, 32);
+}
+
+typedef struct
+{
+    const char *name;
+    unsigned    shown;
+} progress_line;
+
+static bool show_progress(void *context, const char *path, uint64_t done, uint64_t total)
+{
+    progress_line *p       = context;
+    unsigned       percent = total ? (unsigned)(done * 100 / total) : 100;
+
+    (void)path;
+
+    if(percent != p->shown) out("\r%s: %u%%", p->name, percent);
+
+    p->shown = percent;
+    return true;
+}
+
+static void list_paths(const char *heading, const pkg_paths *paths)
+{
+    if(!paths->count) return;
+
+    out("%s\n", heading);
+
+    for(uint32_t i = 0; i < paths->count; i++) out("  %c:\\%s\n", s.drive, paths->paths[i]);
+}
+
+static bool install_offer(const offer *o)
+{
+    const pkg_index_entry *e = o->entry;
+    char                   path[PKG_PATH_MAX * 2], line[PKG_NAME_MAX + PKG_VERSION_MAX + 32];
+
+    snprintf(path, sizeof(path), "%s\\%s", o->from->location, e->file);
+
+    for(char *p = path; *p; p++)
+        if(*p == '/') *p = '\\';
+
+    package_file f = {dos64_open(path, DOS64_OPEN_READ, 0)};
+
+    if(f.handle < 0)
+    {
+        out("%s cannot be read\n", path);
+        return false;
+    }
+
+    if(!as_indexed(f.handle, e))
+    {
+        dos64_close(f.handle);
+        out("%s is not the package its repository's index describes: it is not installed\n", path);
+        return false;
+    }
+
+    pkg_zip zip;
+
+    if(pkg_zip_open(&zip, read_at, &f, e->size) != PKG_ZIP_OK)
+    {
+        dos64_close(f.handle);
+        out("%s is damaged\n", path);
+        return false;
+    }
+
+    bool          upgrade  = pkg_db_find(&s.db, e->name) != NULL;
+    progress_line progress = {line, 101};
+    pkg_options   options  = {show_progress, &progress, s.force, s.sources};
+    pkg_report    report;
+
+    snprintf(line, sizeof(line), "%s %s %s", upgrade ? "Upgrading" : "Installing", e->name, e->version);
+
+    pkg_status status = pkg_install(&s.target, &s.db, &zip, e->kind, e->name, &options, &report);
+
+    pkg_zip_close(&zip);
+    dos64_close(f.handle);
+
+    if(status == PKG_OK)
+        out("\r%s: done\n", line);
+    else
+        out("\r%s: %s%s%s\n", line, pkg_message(status), report.failed[0] ? ": " : "", report.failed);
+
+    list_paths("These files are in the way, of another package or of none (/FORCE writes over those of none):",
+               &report.conflicts);
+    list_paths("These configuration files you changed are kept; their new versions are beside them, as .NEW:",
+               &report.renewed);
+    list_paths("These files the new version no longer has are kept, as you changed them:", &report.kept);
+    pkg_report_free(&report);
+    return status == PKG_OK;
+}
+
+/** Resolves and installs @p wanted, after asking. */
+static int install_names(const char *const *wanted, uint32_t count)
+{
+    pkg_info   *available = offered_infos(), *installed = installed_infos();
+    uint32_t   *order = calloc(s.offer_count + 1, sizeof(uint32_t)), order_count = 0;
+    pkg_problem problem;
+    char        message[300];
+
+    if(!available || !installed || !order)
+    {
+        out("There is not enough memory\n");
+        return PKG_EXIT_ERROR;
+    }
+
+    pkg_resolve_status status = pkg_resolve_install(available, s.offer_count, installed, s.db.count, wanted, count,
+                                                    order, &order_count, &problem);
+
+    if(status != PKG_RESOLVE_OK)
+    {
+        pkg_resolve_message(status, &problem, message, sizeof(message));
+        out("%s\n", message);
+        return PKG_EXIT_ERROR;
+    }
+
+    uint64_t total = 0;
+
+    out("Packages to install or upgrade:\n");
+
+    for(uint32_t i = 0; i < order_count; i++)
+    {
+        const pkg_index_entry *e   = s.offers[order[i]].entry;
+        const pkg_record      *was = pkg_db_find(&s.db, e->name);
+
+        out("  %-16s %-12s %8s  %s%s%s\n", e->name, e->version, amount(e->size), was ? "upgrades " : "",
+            was ? was->manifest.version : "", e->kind == PKG_KIND_FREEDOS ? " (FreeDOS)" : "");
+        total += e->size;
+    }
+
+    char question[80];
+
+    snprintf(question, sizeof(question), "Install them, %s to read", amount(total));
+
+    if(!ask(question)) return PKG_EXIT_STOPPED;
+
+    bool ok = true, system = false;
+
+    for(uint32_t i = 0; i < order_count && ok; i++)
+    {
+        // DOS64 upgraded, not installed over itself for the first time.
+        system = system || (!pkg_name_compare(s.offers[order[i]].entry->name, PKG_SYSTEM) &&
+                            pkg_db_find(&s.db, PKG_SYSTEM) != NULL);
+        ok     = install_offer(&s.offers[order[i]]);
+    }
+
+    if(ok && system) out("DOS64 was upgraded: restart the computer to start the new version.\n");
+
+    free(available);
+    free(installed);
+    free(order);
+    return ok ? PKG_EXIT_DONE : PKG_EXIT_ERROR;
+}
+
+// ----- The commands
+
+static int cmd_install(char **names, int count)
+{
+    if(!count)
+    {
+        out("Give the packages to install\n");
+        return PKG_EXIT_SYNTAX;
+    }
+
+    const char **wanted = calloc((size_t)count, sizeof(char *));
+    uint32_t     n      = 0;
+
+    for(int i = 0; i < count; i++)
+    {
+        const offer      *o   = pkg_find_offer(&s, names[i]);
+        const pkg_record *was = pkg_db_find(&s.db, names[i]);
+
+        if(!o)
+        {
+            out("No repository has %s\n", names[i]);
+            return PKG_EXIT_ERROR;
+        }
+
+        // What is installed, complete and in the newest version, is left alone.
+        if(was && was->complete && pkg_version_compare(was->manifest.version, o->entry->version) >= 0 && !s.force)
+        {
+            out("%s %s is installed already\n", was->manifest.name, was->manifest.version);
+            continue;
+        }
+
+        wanted[n++] = names[i];
+    }
+
+    int result = n ? install_names(wanted, n) : PKG_EXIT_DONE;
+
+    free(wanted);
+    return result;
+}
+
+static int cmd_upgrade(char **names, int count)
+{
+    const char **wanted = calloc(s.db.count + 1, sizeof(char *));
+    uint32_t     n      = 0;
+
+    for(uint32_t i = 0; i < s.db.count; i++)
+    {
+        const pkg_record *r     = &s.db.records[i];
+        const offer      *o     = pkg_find_offer(&s, r->manifest.name);
+        bool              named = !count;
+
+        for(int j = 0; j < count; j++) named = named || !pkg_name_compare(names[j], r->manifest.name);
+
+        if(named && o && (pkg_version_compare(o->entry->version, r->manifest.version) > 0 || !r->complete))
+            wanted[n++] = r->manifest.name;
+    }
+
+    if(!n)
+    {
+        out("Everything is up to date\n");
+        free(wanted);
+        return PKG_EXIT_DONE;
+    }
+
+    int result = install_names(wanted, n);
+
+    free(wanted);
+    return result;
+}
+
+static int cmd_remove(char **names, int count)
+{
+    pkg_info *installed = installed_infos();
+    int       result    = PKG_EXIT_DONE;
+
+    if(!count)
+    {
+        out("Give the packages to remove\n");
+        return PKG_EXIT_SYNTAX;
+    }
+
+    for(int i = 0; i < count; i++)
+    {
+        pkg_problem problem;
+        char        message[300];
+
+        pkg_resolve_status status = pkg_resolve_remove(installed, s.db.count, names[i], &problem);
+
+        if(status != PKG_RESOLVE_OK)
+        {
+            pkg_resolve_message(status, &problem, message, sizeof(message));
+            out("%s\n", message);
+            free(installed);
+            return PKG_EXIT_ERROR;
+        }
+    }
+
+    out("Packages to remove:");
+
+    for(int i = 0; i < count; i++) out(" %s", names[i]);
+
+    out("\n");
+
+    if(!ask("Remove them"))
+    {
+        free(installed);
+        return PKG_EXIT_STOPPED;
+    }
+
+    free(installed);
+
+    for(int i = 0; i < count && result == PKG_EXIT_DONE; i++)
+    {
+        pkg_report report;
+        pkg_status status = pkg_remove(&s.target, &s.db, names[i], NULL, &report);
+
+        out("Removing %s: %s%s%s\n", names[i], status == PKG_OK ? "done" : pkg_message(status),
+            report.failed[0] ? ": " : "", report.failed);
+        list_paths("These files you changed are kept:", &report.kept);
+        pkg_report_free(&report);
+
+        if(status != PKG_OK) result = PKG_EXIT_ERROR;
+    }
+
+    return result;
+}
+
+static int cmd_list(bool available, bool upgrades)
+{
+    if(!available)
+    {
+        if(!s.db.count) out("No package is installed\n");
+
+        for(uint32_t i = 0; i < s.db.count; i++)
+        {
+            const pkg_record *r     = &s.db.records[i];
+            const offer      *o     = pkg_find_offer(&s, r->manifest.name);
+            bool              newer = o && pkg_version_compare(o->entry->version, r->manifest.version) > 0;
+
+            if(upgrades && !newer) continue;
+
+            out("%-16s %-12s %-40.40s%s%s\n", r->manifest.name, r->manifest.version, r->manifest.title,
+                r->complete ? "" : " (incomplete)", newer ? " (upgrade)" : "");
+        }
+
+        return PKG_EXIT_DONE;
+    }
+
+    if(!s.offer_count) out("No repository offers packages\n");
+
+    for(uint32_t i = 0; i < s.offer_count; i++)
+    {
+        const pkg_index_entry *e   = s.offers[i].entry;
+        const pkg_record      *was = pkg_db_find(&s.db, e->name);
+
+        out("%-16s %-12s %8s  %-30.30s %s\n", e->name, e->version, amount(e->size), e->title,
+            !was                                                         ? ""
+            : pkg_version_compare(e->version, was->manifest.version) > 0 ? "(upgrade)"
+                                                                         : "(installed)");
+    }
+
+    return PKG_EXIT_DONE;
+}
+
+static void dependencies(const char *label, const pkg_dependency *list, uint32_t count)
+{
+    char text[PKG_TEXT_MAX];
+
+    pkg_dependencies_format(list, count, text, sizeof(text));
+
+    if(text[0]) out("%-13s%s\n", label, text);
+}
+
+static int cmd_info(char **names, int count)
+{
+    for(int i = 0; i < count; i++)
+    {
+        const pkg_record *r = pkg_db_find(&s.db, names[i]);
+        const offer      *o = pkg_find_offer(&s, names[i]);
+
+        if(!r && !o)
+        {
+            out("%s is neither installed nor in a repository\n", names[i]);
+            return PKG_EXIT_ERROR;
+        }
+
+        const char *name = r ? r->manifest.name : o->entry->name;
+
+        out("%sPackage:     %s (%s)\n", i ? "\n" : "", name,
+            (r ? r->kind : o->entry->kind) == PKG_KIND_FREEDOS ? "FreeDOS" : "DOS64");
+        out("Title:       %s\n", r ? r->manifest.title : o->entry->title);
+        out("Description: %s\n", r ? r->manifest.description : o->entry->description);
+        out("Group:       %s\n", r ? r->manifest.group : o->entry->group);
+        out("Licenses:    %s\n", r ? r->manifest.licenses : o->entry->licenses);
+
+        if(r)
+            out("Installed:   %s, %u files%s\n", r->manifest.version, r->manifest.file_count,
+                r->complete ? "" : ", incomplete");
+
+        if(o) out("Available:   %s, %s, from %s\n", o->entry->version, amount(o->entry->size), o->from->name);
+
+        dependencies("Depends:", r ? r->manifest.depends : o->entry->depends,
+                     r ? r->manifest.depend_count : o->entry->depend_count);
+        dependencies("Conflicts:", r ? r->manifest.conflicts : o->entry->conflicts,
+                     r ? r->manifest.conflict_count : o->entry->conflict_count);
+
+        if(r && r->manifest.repository[0]) out("Source:      %s, %s\n", r->manifest.repository, r->manifest.commit);
+    }
+
+    return PKG_EXIT_DONE;
+}
+
+static bool contains(const char *text, const char *what)
+{
+    size_t n = strlen(what);
+
+    for(; *text; text++)
+        if(!dos64_strnicmp(text, what, n)) return true;
+
+    return false;
+}
+
+static int cmd_search(char **words, int count)
+{
+    int found = 0;
+
+    if(!count)
+    {
+        out("Give the words to search for\n");
+        return PKG_EXIT_SYNTAX;
+    }
+
+    // Every word, in the name, title or description; each package once, its newest offer, or as installed.
+    for(uint32_t i = 0; i <= s.offer_count + s.db.count; i++)
+    {
+        const char *name, *version, *title, *description;
+
+        if(i < s.offer_count)
+        {
+            const pkg_index_entry *e = s.offers[i].entry;
+
+            if(pkg_find_offer(&s, e->name)->entry != e) continue;
+
+            name = e->name, version = e->version, title = e->title, description = e->description;
+        }
+        else if(i - s.offer_count < s.db.count)
+        {
+            const pkg_manifest *m = &s.db.records[i - s.offer_count].manifest;
+
+            if(pkg_find_offer(&s, m->name)) continue;
+
+            name = m->name, version = m->version, title = m->title, description = m->description;
+        }
+        else
+            break;
+
+        bool all = true;
+
+        for(int w = 0; w < count && all; w++)
+            all = contains(name, words[w]) || contains(title, words[w]) || contains(description, words[w]);
+
+        if(!all) continue;
+
+        out("%-16s %-12s %s%s\n", name, version, title, pkg_db_find(&s.db, name) ? " (installed)" : "");
+        found++;
+    }
+
+    if(!found) out("No package matches\n");
+
+    return found ? PKG_EXIT_DONE : PKG_EXIT_ERROR;
+}
+
+static int cmd_verify(char **names, int count)
+{
+    int damaged = 0;
+
+    for(uint32_t i = 0; i < s.db.count; i++)
+    {
+        const pkg_record *r     = &s.db.records[i];
+        bool              named = !count;
+
+        for(int j = 0; j < count; j++) named = named || !pkg_name_compare(names[j], r->manifest.name);
+
+        if(!named) continue;
+
+        pkg_report report;
+
+        pkg_verify_files(&s.target, r, &report);
+        out("%-16s %s\n", r->manifest.name,
+            !r->complete           ? "incomplete: install it again, or remove it"
+            : report.damaged.count ? "changed or missing files:"
+                                   : "as installed");
+
+        for(uint32_t j = 0; j < report.damaged.count; j++) out("  %c:\\%s\n", s.drive, report.damaged.paths[j]);
+
+        damaged += report.damaged.count || !r->complete;
+        pkg_report_free(&report);
+    }
+
+    return damaged ? PKG_EXIT_ERROR : PKG_EXIT_DONE;
+}
+
+static int cmd_files(char **names, int count)
+{
+    for(int i = 0; i < count; i++)
+    {
+        const pkg_record *r = pkg_db_find(&s.db, names[i]);
+
+        if(!r)
+        {
+            out("%s is not installed\n", names[i]);
+            return PKG_EXIT_ERROR;
+        }
+
+        for(uint32_t j = 0; j < r->manifest.file_count; j++) out("%c:\\%s\n", s.drive, r->manifest.files[j].path);
+    }
+
+    return count ? PKG_EXIT_DONE : PKG_EXIT_SYNTAX;
+}
+
+static int cmd_owner(char **paths, int count)
+{
+    for(int i = 0; i < count; i++)
+    {
+        const char *path = paths[i];
+
+        // A path on the drive, with or without its letter and root.
+        if(isalpha((unsigned char)path[0]) && path[1] == ':') path += 2;
+
+        while(*path == '\\' || *path == '/') path++;
+
+        char normal[PKG_PATH_MAX];
+
+        snprintf(normal, sizeof(normal), "%s", path);
+
+        for(char *p = normal; *p; p++)
+            if(*p == '/') *p = '\\';
+
+        const pkg_record *r = pkg_db_owner(&s.db, normal);
+
+        out("%c:\\%s: %s\n", s.drive, normal, r ? r->manifest.name : "no package");
+    }
+
+    return count ? PKG_EXIT_DONE : PKG_EXIT_SYNTAX;
+}
+
+static int cmd_repositories(char **words, int count)
+{
+    if(!count || !dos64_stricmp(words[0], "LIST"))
+    {
+        if(!s.repository_count) out("No repository: PKG REPO ADD name location adds one\n");
+
+        for(int i = 0; i < s.repository_count; i++)
+        {
+            const repository *r = &s.repositories[i];
+
+            out("%-16s %-40s %s\n", r->name, r->location,
+                !r->loaded    ? "not usable"
+                : r->verified ? "signed"
+                              : "unsigned");
+        }
+
+        return PKG_EXIT_DONE;
+    }
+
+    if(!dos64_stricmp(words[0], "ADD") && count == 3)
+    {
+        if(s.repository_count == MAX_REPOSITORIES || strlen(words[1]) >= PKG_NAME_MAX ||
+           strlen(words[2]) >= PKG_PATH_MAX)
+        {
+            out("The repository cannot be added\n");
+            return PKG_EXIT_ERROR;
+        }
+
+        for(int i = 0; i < s.repository_count; i++)
+            if(!dos64_stricmp(s.repositories[i].name, words[1]))
+            {
+                out("There is a repository named %s already\n", words[1]);
+                return PKG_EXIT_ERROR;
+            }
+
+        repository *r = &s.repositories[s.repository_count++];
+
+        memset(r, 0, sizeof(*r));
+        snprintf(r->name, sizeof(r->name), "%s", words[1]);
+        snprintf(r->location, sizeof(r->location), "%s", words[2]);
+    }
+    else if(!dos64_stricmp(words[0], "REMOVE") && count == 2)
+    {
+        int i = 0;
+
+        while(i < s.repository_count && dos64_stricmp(s.repositories[i].name, words[1])) i++;
+
+        if(i == s.repository_count)
+        {
+            out("There is no repository named %s\n", words[1]);
+            return PKG_EXIT_ERROR;
+        }
+
+        memmove(&s.repositories[i], &s.repositories[i + 1], (size_t)(s.repository_count - i - 1) * sizeof(repository));
+        s.repository_count--;
+    }
+    else
+    {
+        out("PKG REPO [LIST | ADD name location | REMOVE name]\n");
+        return PKG_EXIT_SYNTAX;
+    }
+
+    if(!pkg_save_repositories(&s))
+    {
+        out("%c:\\%s cannot be written\n", s.drive, PKG_SETTINGS);
+        return PKG_EXIT_ERROR;
+    }
+
+    return PKG_EXIT_DONE;
+}
+
+static int cmd_update(void)
+{
+    uint32_t upgrades = 0;
+
+    for(int i = 0; i < s.repository_count; i++)
+    {
+        const repository *r = &s.repositories[i];
+
+        if(r->loaded) out("%-16s %u packages, %s\n", r->name, r->index.count, r->verified ? "signed" : "unsigned");
+    }
+
+    for(uint32_t i = 0; i < s.db.count; i++)
+    {
+        const offer *o = pkg_find_offer(&s, s.db.records[i].manifest.name);
+
+        upgrades += o && pkg_version_compare(o->entry->version, s.db.records[i].manifest.version) > 0;
+    }
+
+    out("%u upgrades: PKG UPGRADE installs them\n", upgrades);
+    return PKG_EXIT_DONE;
+}
+
+static void usage(void)
+{
+    out("Installs, upgrades and removes DOS64's and FreeDOS's packages.\n\n"
+        "PKG INSTALL package... [/Y] [/FORCE] [/SOURCES] [/UNSIGNED]\n"
+        "PKG UPGRADE [package...] [/Y] [/UNSIGNED]\n"
+        "PKG REMOVE package... [/Y]\n"
+        "PKG LIST [/AVAILABLE | /UPGRADES]\n"
+        "PKG INFO package...\n"
+        "PKG SEARCH word...\n"
+        "PKG VERIFY [package...]\n"
+        "PKG FILES package...\n"
+        "PKG OWNER file...\n"
+        "PKG UPDATE\n"
+        "PKG REPO [LIST | ADD name location | REMOVE name]\n\n"
+        "  /Y          Does not ask before installing or removing.\n"
+        "  /FORCE      Writes over files of no package, and installs again.\n"
+        "  /SOURCES    Installs a FreeDOS package's sources too.\n"
+        "  /UNSIGNED   Uses repositories whose index is not signed.\n"
+        "  /AVAILABLE  Lists the packages the repositories offer.\n"
+        "  /UPGRADES   Lists the installed packages that have upgrades.\n\n"
+        "The repositories are in \\DOS64\\PKG.INI; without any, PKG uses \\PACKAGES on\n"
+        "the drives that have it, as DOS64's CD does. DOS64 itself is upgraded, but\n"
+        "never removed.\n");
+}
+
+int main(int argc, char **argv)
+{
+    char *words[64];
+    int   count     = 0;
+    bool  available = false, upgrades = false;
+
+    if(argc < 2 || !strcmp(argv[1], "/?"))
+    {
+        usage();
+        return argc < 2 ? PKG_EXIT_SYNTAX : PKG_EXIT_DONE;
+    }
+
+    for(int i = 2; i < argc; i++)
+    {
+        const char *a = argv[i];
+
+        if(!strcmp(a, "/?"))
+        {
+            usage();
+            return PKG_EXIT_DONE;
+        }
+
+        if(!dos64_stricmp(a, "/Y"))
+            s.yes = true;
+        else if(!dos64_stricmp(a, "/FORCE"))
+            s.force = true;
+        else if(!dos64_stricmp(a, "/SOURCES"))
+            s.sources = true;
+        else if(!dos64_stricmp(a, "/UNSIGNED"))
+            s.allow_unsigned = true;
+        else if(!dos64_stricmp(a, "/AVAILABLE"))
+            available = true;
+        else if(!dos64_stricmp(a, "/UPGRADES"))
+            upgrades = true;
+        else if(a[0] == '/')
+        {
+            out("Invalid switch - %s\n", a);
+            return PKG_EXIT_SYNTAX;
+        }
+        else if(count < 64)
+            words[count++] = argv[i];
+    }
+
+    const char *command = argv[1];
+
+    s.drive = boot_drive();
+    pkg_dos64_target(&s.target, &s.drive);
+
+    if(pkg_db_load(&s.target, &s.db) != PKG_OK)
+    {
+        out("The records of the installed packages, in %c:\\%s, cannot be read\n", s.drive, PKG_RECORDS);
+        return PKG_EXIT_ERROR;
+    }
+
+    // Only the commands that offer or install read the repositories, quietly for the others.
+    bool needs = dos64_stricmp(command, "FILES") && dos64_stricmp(command, "OWNER") && dos64_stricmp(command, "VERIFY");
+
+    if(needs) pkg_load_repositories(&s, !dos64_stricmp(command, "LIST") && !available);
+
+    if(!dos64_stricmp(command, "INSTALL")) return cmd_install(words, count);
+    if(!dos64_stricmp(command, "UPGRADE")) return cmd_upgrade(words, count);
+    if(!dos64_stricmp(command, "REMOVE")) return cmd_remove(words, count);
+    if(!dos64_stricmp(command, "LIST")) return cmd_list(available, upgrades);
+    if(!dos64_stricmp(command, "INFO")) return cmd_info(words, count);
+    if(!dos64_stricmp(command, "SEARCH")) return cmd_search(words, count);
+    if(!dos64_stricmp(command, "VERIFY")) return cmd_verify(words, count);
+    if(!dos64_stricmp(command, "FILES")) return cmd_files(words, count);
+    if(!dos64_stricmp(command, "OWNER")) return cmd_owner(words, count);
+    if(!dos64_stricmp(command, "UPDATE")) return cmd_update();
+    if(!dos64_stricmp(command, "REPO")) return cmd_repositories(words, count);
+
+    out("Unknown command - %s: PKG /? lists them\n", command);
+    return PKG_EXIT_SYNTAX;
+}
