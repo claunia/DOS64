@@ -810,7 +810,18 @@ hardware or feature does not apply).
 - [x] `POWER`: halting programs that poll (`ADV`, `STD`, `OFF`), the processor's idle time, the AC adapter and the
   batteries from ACPI (D205)
 - [x] `PRINT`: a resident spooler printing from the timer and idle hooks, with MS-DOS's switches (D206)
-- [ ] `DEFRAG`
+- `DEFRAG`, MS-DOS's, with Norton Speed Disk's methods and tools, on FAT12, FAT16, FAT32 and exFAT:
+  - [ ] The volume's model: every file's and directory's clusters and where its entry is, the free space, and the
+        fragmentation; unit tested on volumes lib/fs makes
+  - [ ] Moving clusters safely: the data copied to free space and checked, then the file relinked, then the old
+        clusters freed, so that a power cut leaves lost clusters at worst; unit tested with fsck and every file's data
+  - [ ] The methods: full optimization (directories first, or files first, or as found), unfragment files only,
+        unfragment free space, directories only; files to place first and unmovable files by pattern, hidden and
+        system files unmovable unless `/H`
+  - [ ] Sorting the directories' entries by name, extension, date or size (`/S`), and clearing unused space
+  - [ ] `DEFRAG`: the TUI, with the cluster map and its legend, the recommendation, progress, statistics, a file's
+        fragmentation report and the map walked by block; the switches of DEFRAG and Speed Disk (`/F`, `/U`, `/Q`,
+        `/FD`, `/FF`, `/S`, `/V`, `/B`, `/H`), and read-after-write verification
 - [ ] `SETUP` (installs DOS64 to a disk)
 
 ### PC-DOS
