@@ -141,6 +141,12 @@ extern "C"
     /** A sentence telling what @p status means. */
     const char *pkg_zip_message(pkg_zip_status status);
 
+    /**
+     * Decompresses gzip's @p data, as a FreeDOS repository's index.gz, into a string from malloc, its length in
+     * @p out_size when not NULL; NULL when it is not gzip, is damaged or decompresses to more than @p most bytes.
+     */
+    char *pkg_gunzip(const void *data, size_t size, size_t most, size_t *out_size);
+
 #ifdef __cplusplus
 }
 #endif

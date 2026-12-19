@@ -774,3 +774,61 @@ pkg_zip_status pkg_zip_finish(pkg_zip_writer *w, uint64_t *size)
     pkg_zip_abandon(w);
     return status;
 }
+
+// ----- gzip
+
+char *pkg_gunzip(const void *data, size_t size, size_t most, size_t *out_size)
+{
+    z_stream z;
+    size_t   capacity = size * 4 + 256, length = 0;
+    char    *out    = malloc(capacity + 1);
+    int      result = Z_OK;
+
+    if(!out) return NULL;
+
+    memset(&z, 0, sizeof(z));
+
+    // 16 above the window's bits: gzip's header and trailer, its CRC-32 and length checked.
+    if(inflateInit2(&z, 16 + MAX_WBITS) != Z_OK)
+    {
+        free(out);
+        return NULL;
+    }
+
+    z.next_in  = (Bytef *)data;
+    z.avail_in = (uInt)size;
+
+    while(result == Z_OK)
+    {
+        if(length == capacity)
+        {
+            char *bigger = capacity < most ? realloc(out, (capacity *= 2) + 1) : NULL;
+
+            if(!bigger) break;
+
+            out = bigger;
+        }
+
+        z.next_out  = (Bytef *)out + length;
+        z.avail_out = (uInt)(capacity - length);
+        result      = inflate(&z, Z_NO_FLUSH);
+        length      = capacity - z.avail_out;
+
+        // Out of input before its end: it is cut short.
+        if(result == Z_BUF_ERROR || (result == Z_OK && !z.avail_in && z.avail_out)) result = Z_DATA_ERROR;
+    }
+
+    inflateEnd(&z);
+
+    if(result != Z_STREAM_END || length > most)
+    {
+        free(out);
+        return NULL;
+    }
+
+    out[length] = '\0';
+
+    if(out_size) *out_size = length;
+
+    return out;
+}

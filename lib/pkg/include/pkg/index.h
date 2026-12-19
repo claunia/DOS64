@@ -47,6 +47,11 @@
  *
  *     Key=<32 hexadecimal digits>
  *     Signature=<the signature's DER form, in hexadecimal>
+ *
+ * A FreeDOS repository is one group of FreeDOS's packages in a directory, as 1.3/base, with NAME.zip and index.gz, its
+ * index in gzip: a line "FD-REPOv1", the build time, the group and the number of packages, separated by tabs, then a
+ * line for each package with its name, version, description and its file's CRC-32 in hexadecimal. It gives neither
+ * the file's size nor its SHA-256 nor any dependencies, and is not signed.
  */
 
 #ifndef DOS64_PKG_INDEX_H
@@ -67,6 +72,9 @@ extern "C"
 #define PKG_INDEX_FILE     "INDEX.INI"
 #define PKG_SIGNATURE_FILE "INDEX.SIG"
 
+/// A FreeDOS repository's index, as FreeDOS's servers name it.
+#define PKG_FREEDOS_INDEX_FILE "index.gz"
+
 /// What a package file's signature is named after: the file's name with this after it.
 #define PKG_SIGNATURE_EXTENSION ".SIG"
 
@@ -85,6 +93,8 @@ extern "C"
         char            file[PKG_PATH_MAX];  ///< Relative to the repository.
         uint64_t        size;
         uint8_t         sha256[32];
+        uint32_t        crc32;     ///< The file's CRC-32, when only that is known, as FreeDOS's index gives it.
+        bool            crc_only;  ///< Only crc32 checks the file: size is 0 and sha256 zeros, as nothing gives them.
         char            title[128];
         char            description[PKG_TEXT_MAX];
         char            group[64];
@@ -123,6 +133,13 @@ extern "C"
      */
     bool pkg_index_entry_of_zip(const pkg_zip *zip, pkg_kind kind, const char *name, pkg_index_entry *entry,
                                 char *error, size_t error_size);
+
+    /**
+     * Reads a FreeDOS repository's index, index.gz once it is decompressed, into @p index: each package FreeDOS's,
+     * named in capitals, its file NAME.zip as the server names it, checked by its CRC-32. False with what is wrong, and
+     * on which line, in @p error.
+     */
+    bool pkg_freedos_index_parse(const char *text, pkg_index *index, char *error, size_t error_size);
 
     /** Frees what an entry made outside an index holds. */
     void pkg_index_entry_free(pkg_index_entry *entry);

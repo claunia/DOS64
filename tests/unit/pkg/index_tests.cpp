@@ -270,3 +270,41 @@ TEST(PkgIndex, Signatures)
 
     for(char *p : {secret, public_key, other_secret, other_public, signature}) std::free(p);
 }
+
+TEST(PkgIndex, FreeDos)
+{
+    // As FreeDOS 1.3's base/index.gz has it, decompressed.
+    const char text[] = "FD-REPOv1\tBuild time: 1750610532\tbase\t3\r\n"
+                        "debug\t2.50\tProgram testing and editing tool\tCCAC2A34\r\n"
+                        "chkdsk\tbeta 0.9.2 (rev A)\tCheck the disk for errors\t534172e7\r\n"
+                        "bad.name\t1\tA name DOS64 cannot hold\t00000000\r\n";
+    pkg_index  index;
+    char       error[200];
+
+    pkg_index_init(&index);
+    ASSERT_TRUE(pkg_freedos_index_parse(text, &index, error, sizeof(error))) << error;
+    ASSERT_EQ(index.count, 2u);
+
+    const pkg_index_entry &debug = index.entries[0];
+
+    EXPECT_STREQ(debug.name, "DEBUG");
+    EXPECT_EQ(debug.kind, PKG_KIND_FREEDOS);
+    EXPECT_STREQ(debug.version, "2.50");
+    EXPECT_STREQ(debug.file, "debug.zip");
+    EXPECT_STREQ(debug.description, "Program testing and editing tool");
+    EXPECT_STREQ(debug.group, "base");
+    EXPECT_TRUE(debug.crc_only);
+    EXPECT_EQ(debug.crc32, 0xCCAC2A34u);
+    EXPECT_EQ(debug.size, 0u);
+    EXPECT_STREQ(index.entries[1].version, "beta 0.9.2 (rev A)");
+    EXPECT_EQ(index.entries[1].crc32, 0x534172E7u);
+    pkg_index_free(&index);
+
+    pkg_index_init(&index);
+    EXPECT_FALSE(pkg_freedos_index_parse("[Repository]\r\nTitle=DOS64\r\n", &index, error, sizeof(error)));
+    EXPECT_FALSE(pkg_freedos_index_parse("FD-REPOv1\tx\tbase\t1\ndebug\t2.50\n", &index, error, sizeof(error)));
+    EXPECT_STREQ(error, "line 2: a package's line is its name, version, description and CRC-32");
+    EXPECT_FALSE(
+        pkg_freedos_index_parse("FD-REPOv1\tx\tbase\t1\ndebug\t2.50\td\tnothex\n", &index, error, sizeof(error)));
+    pkg_index_free(&index);
+}

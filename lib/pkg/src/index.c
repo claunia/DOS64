@@ -18,7 +18,7 @@
  */
 /**
  * @file index.c
- * @brief Repositories' indexes, INDEX.INI, and FreeDOS's LSM files.
+ * @brief Repositories' indexes, INDEX.INI and FreeDOS's index.gz, and FreeDOS's LSM files.
  */
 
 #include <stdarg.h>
@@ -616,4 +616,91 @@ bool pkg_index_entry_of_zip(const pkg_zip *zip, pkg_kind kind, const char *name,
 
     return kind == PKG_KIND_DOS64 ? dos64_entry(zip, entry, error, error_size)
                                   : freedos_entry(zip, name, entry, error, error_size);
+}
+
+// ----- FreeDOS's repositories
+
+/** The next tab-separated field of @p line, ending at @p end, into @p out; false when there is none. */
+static bool field(const char **line, const char *end, char *out, size_t size)
+{
+    if(*line > end) return false;
+
+    const char *tab    = memchr(*line, '\t', (size_t)(end - *line));
+    size_t      length = (size_t)((tab ? tab : end) - *line);
+
+    // Longer than the field holds: cut, as a description may be.
+    snprintf(out, size, "%.*s", (int)length, *line);
+    *line = tab ? tab + 1 : end + 1;
+    return true;
+}
+
+bool pkg_freedos_index_parse(const char *text, pkg_index *index, char *error, size_t error_size)
+{
+    char     group[64] = "", value[PKG_TEXT_MAX];
+    unsigned line      = 0;
+
+    if(!strncmp(text, "\xEF\xBB\xBF", 3)) text += 3;
+
+    for(const char *at = text; *at;)
+    {
+        const char *end  = strpbrk(at, "\r\n");
+        const char *stop = end ? end : at + strlen(at);
+        const char *p    = at;
+
+        line++;
+        at = stop;
+
+        if(*at == '\r') at++;
+
+        if(*at == '\n') at++;
+
+        if(p == stop) continue;
+
+        // The first line: FD-REPOv1, the build time, the group, the number of packages.
+        if(line == 1)
+        {
+            if(!field(&p, stop, value, sizeof(value)) || strcmp(value, "FD-REPOv1"))
+                return fail(error, error_size, line, "this is not a FreeDOS repository's index (FD-REPOv1)");
+
+            field(&p, stop, value, sizeof(value));
+            field(&p, stop, group, sizeof(group));
+            continue;
+        }
+
+        pkg_index_entry e;
+        char            crc[16];
+
+        memset(&e, 0, sizeof(e));
+
+        if(!field(&p, stop, value, sizeof(value)) || !field(&p, stop, e.version, sizeof(e.version)) ||
+           !field(&p, stop, e.description, sizeof(e.description)) || !field(&p, stop, crc, sizeof(crc)))
+            return fail(error, error_size, line, "a package's line is its name, version, description and CRC-32");
+
+        char *crc_end = NULL;
+
+        e.crc32 = (uint32_t)strtoul(crc, &crc_end, 16);
+
+        if(!crc[0] || *crc_end) return fail(error, error_size, line, "a package's CRC-32 is 8 hexadecimal digits");
+
+        // DOS64 names packages in capitals; the server names the file as the index does.
+        if(strlen(value) >= sizeof(e.name)) continue;
+
+        for(size_t i = 0; value[i]; i++)
+            e.name[i] = value[i] >= 'a' && value[i] <= 'z' ? (char)(value[i] - 32) : value[i];
+
+        // A name DOS64 cannot hold is passed over, not the whole index.
+        if(!pkg_name_valid(e.name)) continue;
+
+        e.kind     = PKG_KIND_FREEDOS;
+        e.crc_only = true;
+        snprintf(e.file, sizeof(e.file), "%s.zip", value);
+        snprintf(e.title, sizeof(e.title), "%s", value);
+        snprintf(e.group, sizeof(e.group), "%s", group[0] ? group : "FreeDOS");
+
+        if(!pkg_index_add(index, &e)) return fail(error, error_size, line, "there is not enough memory");
+    }
+
+    if(line == 0) return fail(error, error_size, 1, "the index is empty");
+
+    return true;
 }

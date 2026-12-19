@@ -364,6 +364,36 @@ TEST(PkgZip, WeReadDeflate)
     std::system(("rm -rf " + dir).c_str());
 }
 
+TEST(PkgZip, Gunzip)
+{
+    // As a FreeDOS repository's index.gz, made by gzip.
+    if(!have("gzip")) GTEST_SKIP() << "gzip is not installed";
+
+    std::string dir = temporary_directory();
+
+    ASSERT_FALSE(dir.empty());
+
+    std::string data = text(100000);
+
+    std::ofstream(dir + "/index", std::ios::binary) << data;
+    ASSERT_EQ(std::system(("gzip -9 " + dir + "/index").c_str()), 0);
+
+    std::ifstream     in(dir + "/index.gz", std::ios::binary);
+    std::vector<char> gz((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    size_t            size = 0;
+    char             *back = pkg_gunzip(gz.data(), gz.size(), 1u << 20, &size);
+
+    ASSERT_NE(back, nullptr);
+    EXPECT_EQ(std::string(back, size), data);
+    std::free(back);
+
+    // Too big for what is allowed, cut short, or not gzip at all.
+    EXPECT_EQ(pkg_gunzip(gz.data(), gz.size(), 1000, nullptr), nullptr);
+    EXPECT_EQ(pkg_gunzip(gz.data(), gz.size() / 2, 1u << 20, nullptr), nullptr);
+    EXPECT_EQ(pkg_gunzip(data.data(), 1000, 1u << 20, nullptr), nullptr);
+    std::system(("rm -rf " + dir).c_str());
+}
+
 TEST(PkgZip, StoredAndItsChecksum)
 {
     // A stored entry, as zip -0 makes it, read; then a byte of it changed, which only the CRC-32 shows.
