@@ -89,6 +89,18 @@ config_directive config_directive_of(const char *word, size_t length)
     return CONFIG_UNKNOWN;
 }
 
+/**
+ * Whether the word of @p length bytes at @p text is an option of DEVICEHIGH or INSTALLHIGH that only places the
+ * program in upper memory: /L:regions, /S, or MS-DOS 5's SIZE=hex.
+ */
+static bool is_high_option(const char *text, size_t length)
+{
+    if(length >= 3 && text[0] == '/' && (text[1] == 'L' || text[1] == 'l') && text[2] == ':') return true;
+    if(length == 2 && text[0] == '/' && (text[1] == 'S' || text[1] == 's')) return true;
+
+    return length >= 5 && !base_strncasecmp(text, "SIZE=", 5);
+}
+
 void config_parse_line(const char *text, size_t length, unsigned number, config_line *line)
 {
     size_t at = 0;
@@ -185,6 +197,22 @@ void config_parse_line(const char *text, size_t length, unsigned number, config_
     if(at < length && text[at] == '=') at++;
 
     while(at < length && is_blank(text[at])) at++;
+
+    // DEVICEHIGH and INSTALLHIGH load where DEVICE and INSTALL do: their upper memory options are passed over.
+    if(config_name_is(line->name, line->name_length, "DEVICEHIGH") ||
+       config_name_is(line->name, line->name_length, "INSTALLHIGH"))
+        for(;;)
+        {
+            size_t end = at;
+
+            while(end < length && !is_blank(text[end])) end++;
+
+            if(!is_high_option(text + at, end - at)) break;
+
+            at = end;
+
+            while(at < length && is_blank(text[at])) at++;
+        }
 
     line->value        = text + at;
     line->value_length = length - at;

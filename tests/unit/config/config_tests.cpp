@@ -110,6 +110,23 @@ TEST(Config, ParsesDirectivesAndValues)
     EXPECT_EQ(line.directive, CONFIG_INSTALL);
     EXPECT_EQ(value(line), "C:\\TSR.EXE");
 
+    // The upper memory options of DEVICEHIGH and INSTALLHIGH are not the file name.
+    line = parse("DEVICEHIGH=/L:1 C:\\DOS64\\ANSI.SYS /X");
+    EXPECT_EQ(value(line), "C:\\DOS64\\ANSI.SYS /X");
+
+    line = parse("DEVICEHIGH /l:1,12048;2 /S C:\\DOS64\\ANSI.SYS");
+    EXPECT_EQ(value(line), "C:\\DOS64\\ANSI.SYS");
+
+    line = parse("DEVICEHIGH SIZE=1A0 C:\\DOS64\\ANSI.SYS");
+    EXPECT_EQ(value(line), "C:\\DOS64\\ANSI.SYS");
+
+    line = parse("INSTALLHIGH=/L:2 /s C:\\TSR.EXE /S");
+    EXPECT_EQ(line.directive, CONFIG_INSTALL);
+    EXPECT_EQ(value(line), "C:\\TSR.EXE /S");
+
+    // DEVICE takes no such options.
+    EXPECT_EQ(value(parse("DEVICE=/L:1 C:\\X.SYS")), "/L:1 C:\\X.SYS");
+
     EXPECT_EQ(parse("FROBNICATE=1").directive, CONFIG_UNKNOWN);
 }
 
