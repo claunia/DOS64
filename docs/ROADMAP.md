@@ -732,7 +732,7 @@ These programs are excluded on purpose:
   `DOSBOOK` (DR-DOS's `HELP`, which is implemented). Programs are not installed under second names.
 - DR-DOS 6's second names of what DOS64 has: `DELWATCH` and `DELPURGE` (`UNDELETE`'s delete protection),
   `DISKMAP` (`MIRROR`), `SUPERPCK` and `PCKWIN.SYS` (`SMARTDRV`), `EDITOR` (`EDIT`), `TASKMAX` (`TASKMGR`), and
-  COMMAND.COM's `DELQ`, `ERAQ`, `RENDIR` and `HILOAD` (`DEL /P`, `ERASE /P`, `REN` and `LH`).
+  COMMAND.COM's `DELQ`, `ERAQ`, `RENDIR` and `HILOAD` (`DEL /P`, `ERASE /P`, `REN` and `LH`), and `SID` (`DEBUG`).
 - DR-DOS 6's `UNINSTAL` (removes DR-DOS from a disk), `DEVSWAP.COM` (SuperStor's drive letters) and `EEMS.SYS`
   (EEMS memory boards).
 - MS-DOS `MSAV` and `VSAFE`: ClamAV is bundled as the virus scanner instead (decision D022).
@@ -878,7 +878,6 @@ hardware or feature does not apply).
       `FCBS` and `HISTORY`
 - [ ] `SCRIPT`
 - [ ] `XDEL`, `XDIR`
-- [ ] `SID` debugger
 - [ ] `CURSOR`
 - [ ] `FILELINK`
 
