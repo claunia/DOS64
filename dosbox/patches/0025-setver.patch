@@ -1,0 +1,41 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+
+This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
+Licensed under the GNU General Public License, version 3 or later; see <https://www.gnu.org/licenses/>.
+
+On DOS64, SETVER's table: when EXEC loads a program, the version the table gives its file name (VDM_SetverVersion,
+in the VDM's setver.cpp) goes in the program's PSP, where INT 21h AH=30h reads it, as MS-DOS 5 and later did; AX=3306h
+still gives the true version (D194).
+
+--- a/src/dos/dos_execute.cpp
++++ b/src/dos/dos_execute.cpp
+@@ -278,6 +278,12 @@
+ 	psp.CopyFileTable(&oldpsp, true);
+ }
+ 
++#if defined(__DOS64__)
++// The DOS version SETVER's table gives the program named, by its file name; false when the table has none for it.
++// Given by the VDM.
++bool VDM_SetverVersion(const char* program, uint8_t* major, uint8_t* minor);
++#endif
++
+ static void setup_command_line(const uint16_t pspseg, const DOS_ParamBlock& block)
+ {
+ 	DOS_PSP psp(pspseg);
+@@ -439,6 +445,16 @@
+ 		setup_psp(pspseg, memsize, envseg);
+ 		copy_file_handles(pspseg);
+ 		setup_command_line(pspseg, block);
++
++#if defined(__DOS64__)
++		// On DOS64, SETVER's table: the version INT 21h AH=30h tells
++		// this program, kept in its PSP as MS-DOS 5 and later kept it.
++		uint8_t major = 0;
++		uint8_t minor = 0;
++		if (VDM_SetverVersion(name, &major, &minor)) {
++			DOS_PSP(pspseg).SetVersion(major, minor);
++		}
++#endif
+ 	};
+ 	CALLBACK_SCF(false);		/* Carry flag cleared for caller if successfull */
+ 	if (flags==OVERLAY) {

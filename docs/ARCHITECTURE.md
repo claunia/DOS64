@@ -3483,3 +3483,15 @@ program, every driver and data file, the loader's settings in LOADER.INI and how
 (BOOT), CONFIG.SYS and each of its directives, AUTOEXEC.BAT, and the shell's language (batch files, variables,
 functions, redirection, wildcards, ranges, keys, COMMAND.INI, colours). They describe what DOS64's code does, read from
 it, in DOS64's own words.
+
+### D194: SETVER sets the version the VDM tells each program as it loads, from a table beside the VDM
+
+2026-12-19. SETVER.EXE keeps MS-DOS SETVER's table in \DOS64\VDM\SETVER.INI, lines NAME.EXT=n.nn, rather than inside
+itself, and DOS64 needs no DEVICE=SETVER.EXE: the table is the VDM's, as only the DOS programs the VDM runs ask DOS for
+its version that way. The VDM reads it when it starts and, through DOSBox patch 0025, looks up the file name of every
+program EXEC loads, the one DOS64 started and those it starts in turn, and puts the version found in the program's PSP,
+where DOSBox's INT 21h AH=30h already reads it, as MS-DOS 5 and later did; AX=3306h still gives the true version,
+VDM.INI's [dos] ver, which every other program gets. A change takes effect the next time the program starts. SETVER
+takes MS-DOS 6's syntax, `SETVER [drive:path] [filename n.nn | filename /DELETE [/QUIET]]`, an 8.3 file name without a
+path, versions from 2.11 to 9.99 (5.0 meaning 5.00), its messages and its exit codes; drive:path, where MS-DOS's table
+was, is accepted. Native DOS64 programs are not affected. LOADFIX is left out, as it has nothing to do on DOS64.
