@@ -271,6 +271,29 @@ bool find_program(const char *name, char *path, size_t size)
     return false;
 }
 
+/** Takes the variables the program set in the shell's environment, as DOS programs set COMMAND.COM's (D224). */
+static void take_environment_changes(void)
+{
+    int64_t size = dos64_environment_changes(NULL, 0);
+
+    if(size <= 0) return;
+
+    char *changes = malloc((size_t)size);
+
+    if(!changes) return;
+
+    if(dos64_environment_changes(changes, (size_t)size) > 0)
+        for(char *change = changes; *change; change += strlen(change) + 1)
+        {
+            char *equals = strchr(change, '=');
+
+            if(equals && !env_set(change, (size_t)(equals - change), equals + 1))
+                err_print("Out of environment space\n");
+        }
+
+    free(changes);
+}
+
 int run_program(const char *path, const char *arguments)
 {
     const char *extension = strrchr(path, '.');
@@ -296,6 +319,8 @@ int run_program(const char *path, const char *arguments)
     snprintf(line, sizeof(line), "%s%s", *arguments ? " " : "", arguments);
 
     long long result = system_result(dos64_exec(path, line + (*line == ' ' ? 1 : 0), env_block(), 0));
+
+    take_environment_changes();
 
     if(result < 0)
     {
