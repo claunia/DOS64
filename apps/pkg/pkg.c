@@ -127,10 +127,10 @@ static bool read_at(void *context, uint64_t offset, void *buffer, size_t size)
            dos64_read(f->handle, buffer, size) == (int64_t)size;
 }
 
-/** Whether the package's file is the one the index names: its size and SHA-256. */
-static bool as_indexed(int64_t handle, const pkg_index_entry *e)
+/** Whether the package's file is the one the index names, its size and SHA-256, which go to @p digest. */
+static bool as_indexed(int64_t handle, const pkg_index_entry *e, uint8_t digest[32])
 {
-    uint8_t *buffer = malloc(1 << 16), digest[32];
+    uint8_t *buffer = malloc(1 << 16);
     void    *state  = pkg_sha256_start();
     uint64_t size   = 0;
     int64_t  got    = 0;
@@ -202,13 +202,31 @@ static bool install_offer(const offer *o)
         return false;
     }
 
-    if(!as_indexed(f.handle, e))
+    uint8_t digest[32];
+
+    if(!as_indexed(f.handle, e, digest))
     {
         dos64_close(f.handle);
         out("%s is not the package its repository's index describes: it is not installed\n", path);
 
         // A download that went wrong is fetched again from its start next time.
         if(http_is_url(o->from->location)) dos64_delete(path);
+        return false;
+    }
+
+    // The package's own signature, FILE.SIG, by a key of PKGKEYS; none only when told, a wrong one never.
+    char *signature  = pkg_fetch_signature(&s, o->from, e->file);
+    bool  was_signed = signature != NULL;
+    bool  trusted    = was_signed ? pkg_trusted(&s, digest, signature) : s.allow_unsigned;
+
+    free(signature);
+
+    if(!trusted)
+    {
+        dos64_close(f.handle);
+        out(was_signed ? "%s: its signature does not verify with a key of \\%s: it is not installed\n"
+                       : "%s is not signed, and is installed only with /UNSIGNED\n",
+            e->file, PKG_KEYS);
         return false;
     }
 
@@ -875,7 +893,7 @@ static void usage(void)
         "  /Y          Does not ask before installing or removing.\n"
         "  /FORCE      Writes over files of no package, and installs again.\n"
         "  /SOURCES    Installs a FreeDOS package's sources too.\n"
-        "  /UNSIGNED   Uses repositories whose index is not signed.\n"
+        "  /UNSIGNED   Uses unsigned repositories and installs unsigned packages.\n"
         "  /AVAILABLE  Lists the packages the repositories offer.\n"
         "  /UPGRADES   Lists the installed packages that have upgrades.\n\n"
         "The repositories are in \\DOS64\\PKG.INI, directories or http:// and https://\n"

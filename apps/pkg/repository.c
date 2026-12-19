@@ -313,6 +313,34 @@ static bool refresh_index(const pkg_state *s, const repository *r, bool quiet)
     return true;
 }
 
+char *pkg_fetch_signature(const pkg_state *s, const repository *r, const char *file)
+{
+    char path[PKG_PATH_MAX * 2 + 8], signed_file[PKG_PATH_MAX + 8];
+
+    snprintf(signed_file, sizeof(signed_file), "%s%s", file, PKG_SIGNATURE_EXTENSION);
+
+    if(!http_is_url(r->location))
+    {
+        snprintf(path, sizeof(path), "%s\\%s", r->location, signed_file);
+
+        for(char *p = path; *p; p++)
+            if(*p == '/') *p = '\\';
+
+        return read_all(path, NULL);
+    }
+
+    char        directory[PKG_PATH_MAX], why[512];
+    const char *base = strrchr(signed_file, '/') ? strrchr(signed_file, '/') + 1 : signed_file;
+
+    cache_directory(s, r, directory, sizeof(directory));
+    snprintf(path, sizeof(path), "%s\\%s", directory, base);
+
+    char *text = get_file(r->location, signed_file, path, false, NULL, why, sizeof(why)) ? read_all(path, NULL) : NULL;
+
+    dos64_delete(path);
+    return text;
+}
+
 bool pkg_fetch(const pkg_state *s, const repository *r, const char *file, char *out, size_t size)
 {
     if(!http_is_url(r->location))
@@ -337,8 +365,8 @@ bool pkg_fetch(const pkg_state *s, const repository *r, const char *file, char *
     return false;
 }
 
-/** Whether a key of PKGKEYS verifies the index's signature. */
-static bool trusted(const pkg_state *s, const char *index, size_t size, const char *signature)
+/** Whether a key of PKGKEYS verifies @p signature of the data whose SHA-256 is @p digest. */
+bool pkg_trusted(const pkg_state *s, const uint8_t digest[32], const char *signature)
 {
     char             pattern[PKG_PATH_MAX], path[PKG_PATH_MAX + 32];
     dos64_find_data *data = malloc(sizeof(*data));
@@ -358,7 +386,7 @@ static bool trusted(const pkg_state *s, const char *index, size_t size, const ch
 
         char *key = read_all(path, &key_size);
 
-        ok = key && pkg_verify((const uint8_t *)index, size, signature, (const uint8_t *)key, key_size);
+        ok = key && pkg_verify_digest(digest, signature, (const uint8_t *)key, key_size);
         free(key);
     }
 
@@ -401,8 +429,12 @@ static void load_index(pkg_state *s, repository *r, bool quiet)
 
     char *signature = read_all(path, NULL);
 
+    uint8_t digest[32];
+
+    pkg_sha256(index, size, digest);
+
     // A signature there must verify; none at all is allowed only when told.
-    if(signature ? !trusted(s, index, size, signature) : !s->allow_unsigned)
+    if(signature ? !pkg_trusted(s, digest, signature) : !s->allow_unsigned)
     {
         if(!quiet)
             printf(signature ? "Repository %s: its signature does not verify with a key of \\%s: it is not used\n"

@@ -31,7 +31,9 @@ if=none,id=r,format=raw,file=repo.img -device ide-hd,drive=r,bus=ahci.2"`; it is
    `C:\DOS64\PKGCACHE\NET`: `PKG REPO ADD NET http://10.0.2.2:8765/`, `PKG UPDATE` (NET: 4 packages, signed),
    `PKG INSTALL DEBUG /Y` resumes the download from byte 40000 (the server's log) and installs it, adding
    `PATH %PATH%;C:\FREEDOS\BIN` to `C:\AUTOEXEC.BAT`; `PATH` shows `C:\DOS64` alone; `PKG REMOVE DEBUG /Y` takes the
-   line out, and the file, left empty, goes.
+   line out, and the file, left empty, goes. With `cpidos.zip`'s signature copied over `debug.zip.SIG` and
+   `cpidos.zip.SIG` deleted: `PKG INSTALL DEBUG /Y` says its signature does not verify and installs nothing, with
+   `/UNSIGNED` too; `PKG INSTALL CPIDOS /Y` says it is not signed; with `debug.zip.SIG` put back, DEBUG installs.
 8. **DOS64's repository.** Without PKG.INI and with the network up, `PKG UPDATE` lists DOS64's own repository,
    `https://claunia.com/dos64/packages`, signed, with its packages; `PKG INSTALL TREE /Y` installs FreeDOS's TREE,
    and `C:\FREEDOS\BIN\TREE C:\DEMOS` draws C:\DEMOS's directories in the VDM.

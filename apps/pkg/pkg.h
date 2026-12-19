@@ -101,6 +101,12 @@ void pkg_load_repositories(pkg_state *s, bool quiet, bool indexes);
 /** Writes the repositories to PKG.INI; false when it cannot. */
 bool pkg_save_repositories(const pkg_state *s);
 
+/** Whether a key of \DOS64\PKGKEYS verifies @p signature, INDEX.SIG's text, of the data whose SHA-256 is @p digest. */
+bool pkg_trusted(const pkg_state *s, const uint8_t digest[32], const char *signature);
+
+/** The signature of the package @p file of repository @p r, FILE.SIG's text, from malloc; NULL when it has none. */
+char *pkg_fetch_signature(const pkg_state *s, const repository *r, const char *file);
+
 /**
  * The package @p file of repository @p r, as a local path in @p out: the file in a directory, or for a network
  * repository the copy downloaded into the cache, resuming one cut short. False, having said why, when it cannot be had.

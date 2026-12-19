@@ -3801,3 +3801,15 @@ in AUTOEXEC.BAT, as `PATH %PATH%;C:\UTILS`, so that the search path is in one fi
 partly built into the system. PKG keeps to this: installing the first FreeDOS package adds `PATH %PATH%;C:\FREEDOS\BIN`
 to AUTOEXEC.BAT, making the file when there is none, and removing the last takes the line out again; the shell running
 keeps its PATH, which the user sets with the same line or by starting DOS64 again.
+
+### D215: Each package is signed on its own, beside the repository's index
+
+2026-12-19. A package is no longer trusted only through the signed index that gives its SHA-256: each file a repository
+holds is signed too, with the same ECDSA P-256 keys and form as `INDEX.SIG` (the signature of the file's SHA-256 and the
+key's ID), in `FILE.SIG` beside it (`debug.zip.SIG`, `DOS64.PKG.SIG`). `mkpkg index --key` writes them with the index,
+from the SHA-256 it computes for the index, and deletes them when it runs without a key, so that no stale signature is
+left; `mkpkg sign --key` signs files one by one. PKG fetches the package's signature after checking its size and SHA-256
+against the index, and installs it only when a key of `\DOS64\PKGKEYS` verifies it; a signature that does not verify
+refuses the package always, even with `/UNSIGNED`, which lets only a package with no signature in. A package copied out
+of its repository thus carries its own proof of origin, and an index signed by one key cannot vouch for a package the
+publisher did not sign.

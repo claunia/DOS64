@@ -20,7 +20,7 @@ PKG REPO [LIST | ADD name location | REMOVE name]
   /Y          Does not ask before installing or removing.
   /FORCE      Writes over files of no package, and installs again.
   /SOURCES    Installs a FreeDOS package's sources too.
-  /UNSIGNED   Uses repositories whose index is not signed.
+  /UNSIGNED   Uses unsigned repositories and installs unsigned packages.
   /AVAILABLE  Lists the packages the repositories offer.
   /UPGRADES   Lists the installed packages that have upgrades.
 .page Notes
@@ -55,7 +55,10 @@ there, a download cut short going on where it stopped, and deleted once
 installed. A repository's
 index is signed, INDEX.SIG, and PKG uses it only when a key in
 \DOS64\PKGKEYS verifies the signature, or with /UNSIGNED when it has none.
-Each package is checked against the size and SHA-256 its index gives.
+Each package is signed on its own too, beside it as FILE.SIG, and is
+checked against the size and SHA-256 its index gives and its signature: a
+package whose signature does not verify is never installed, and one with
+no signature only with /UNSIGNED.
 
 Exit codes: 0 done, 1 an error, 2 an invalid switch or command, 3 not done
 as you answered N.
