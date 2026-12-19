@@ -40,8 +40,9 @@ Settings, with their defaults
   BatchEcho=Yes|No     Echo at the start of batch files. Default: Yes.
   BeepFreq=n           BEEP's tone, 0 to 20000 Hz. Default: 440.
   BeepLength=n         BEEP's length, 0 to 1000. Default: 2.
-  BrightBG=Yes|No      Recorded only; SETDOS /B switches the screen
-                       between bright backgrounds and blinking.
+  BrightBG=Yes|No      Shows bright backgrounds, or blinking text, as
+                       SETDOS /B1 and /B0 do. Without it, the display
+                       is left as it is.
   ColorDir=text        The colours DIR uses when COLORDIR is not set; see
                        <COLORS>. Default: none.
   CommandSep=c         The command separator. Default: ^.

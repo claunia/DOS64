@@ -250,10 +250,20 @@ bool setting_apply(const char *name, const char *raw_value, const char *file, un
     STRING_SETTING("DescriptionName", description_name)
     STRING_SETTING("LogName", log_name)
     STRING_SETTING("HistLogName", history_log_name)
+
+    // BrightBG tells the display, as SETDOS /B does: bright backgrounds, or blinking text.
+    if(is(name, "BrightBG"))
+    {
+        if(!shell_ini_bool(value, &b)) goto invalid;
+
+        shell.bright_background = b;
+        dos64_video_blink(b ? 0 : 1);
+        return true;
+    }
+
     BOOL_SETTING("LogErrors", error_log_on)
     BOOL_SETTING("LineInput", line_input)
     BOOL_SETTING("UpperCase", upper_case)
-    BOOL_SETTING("BrightBG", bright_background)
     NUMBER_SETTING("ScreenRows", rows, 0, 255)
     BOOL_SETTING("BatchEcho", batch_echo)
     BOOL_SETTING("NoClobber", no_clobber)
