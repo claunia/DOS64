@@ -25,6 +25,7 @@
  *               [--sources <file>] [--url <url>] [--level <1-22>]
  *   mkpkg index --directory <dir> [--title <text>] [--key <private key>]
  *   mkpkg key --private <file> --public <file>
+ *   mkpkg sign --key <private key> <file>...
  *
  * build reads every packages/NAME.INI of --definitions, gives each file of the staged tree to the package with the
  * longest path holding it, and fails when a file has none. Each package, NAME.PKG in --output, holds PACKAGE.INI, its
@@ -33,8 +34,10 @@
  * repository's first as "<commit> .", with "modified" on a line of its own when the tree had uncommitted changes.
  *
  * index writes INDEX.INI in --directory, the index of the DOS64 packages (.PKG) and FreeDOS packages (.ZIP) there,
- * and with --key INDEX.SIG, its signature by that private key in PEM; without --key, an INDEX.SIG there goes, as it
- * no longer signs the index. key makes a new ECDSA P-256 key pair in PEM, refusing to write over a private key.
+ * and with --key INDEX.SIG, its signature by that private key in PEM, and FILE.SIG beside each package, its own;
+ * without --key, the signatures there go, as they may no longer sign what is there. sign signs files on their own, as
+ * a package put in a repository by hand. key makes a new ECDSA P-256 key pair in PEM, refusing to write over a private
+ * key.
  *
  * Files are compressed with Zstandard at --level, 9 when not given. They are dated by SOURCE_DATE_EPOCH when it is
  * set, so that the same files give the same packages, and by their own times otherwise.
@@ -444,7 +447,8 @@ static void usage(void)
     fprintf(stderr, "usage: mkpkg build --root <stage> --definitions <dir> --source-root <dir> --version <version>\n"
                     "                   --output <dir> [--sources <file>] [--url <url>] [--level <1-22>]\n"
                     "       mkpkg index --directory <dir> [--title <text>] [--key <private key>]\n"
-                    "       mkpkg key --private <file> --public <file>\n");
+                    "       mkpkg key --private <file> --public <file>\n"
+                    "       mkpkg sign --key <private key> <file>...\n");
     exit(2);
 }
 
@@ -509,6 +513,48 @@ static int make_key(int argc, char **argv)
     return 0;
 }
 
+/** Signs files on their own: FILE.SIG beside each. */
+static int sign_files(int argc, char **argv)
+{
+    const char *key   = NULL;
+    int         first = 0;
+
+    for(int i = 2; i < argc && !first; i++)
+        if(!strcmp(argv[i], "--key") && i + 1 < argc)
+            key = argv[++i];
+        else
+            first = i;
+
+    if(!key || !first) usage();
+
+    char *secret = read_text(key);
+
+    if(!secret) die("cannot read %s", key);
+
+    start_random();
+
+    for(int i = first; i < argc; i++)
+    {
+        uint64_t size;
+        uint8_t  digest[32];
+        char    *signature, path[PKG_PATH_MAX * 2];
+
+        hash_file(argv[i], &size, digest);
+
+        if(!pkg_sign_digest(digest, (const uint8_t *)secret, strlen(secret), mbedtls_ctr_drbg_random, &drbg,
+                            &signature))
+            die("%s is not an ECDSA P-256 private key in PEM", key);
+
+        snprintf(path, sizeof(path), "%s%s", argv[i], PKG_SIGNATURE_EXTENSION);
+        write_text(path, signature, 0644);
+        free(signature);
+        printf("mkpkg: %s signed\n", argv[i]);
+    }
+
+    free(secret);
+    return 0;
+}
+
 static int make_index(int argc, char **argv)
 {
     const char *directory = NULL, *title = NULL, *key = NULL;
@@ -552,12 +598,41 @@ static int make_index(int argc, char **argv)
 
         write_text(path, signature, 0644);
         free(signature);
+
+        // Each package on its own too: FILE.SIG signs the SHA-256 the index has of it.
+        for(uint32_t i = 0; i < index.count; i++)
+        {
+            char signed_path[PKG_PATH_MAX * 2 + 8];
+
+            snprintf(signed_path, sizeof(signed_path), "%s/%s%s", directory, index.entries[i].file,
+                     PKG_SIGNATURE_EXTENSION);
+
+            if(!pkg_sign_digest(index.entries[i].sha256, (const uint8_t *)secret, strlen(secret),
+                                mbedtls_ctr_drbg_random, &drbg, &signature))
+                die("cannot sign %s", index.entries[i].file);
+
+            write_text(signed_path, signature, 0644);
+            free(signature);
+        }
+
         free(secret);
     }
     else
+    {
+        // Unsigned: no signature is left that no longer signs what is there.
         unlink(path);
 
-    printf("mkpkg: %s indexes %u packages%s\n", directory, index.count, key ? ", signed" : "");
+        for(uint32_t i = 0; i < index.count; i++)
+        {
+            char signed_path[PKG_PATH_MAX * 2 + 8];
+
+            snprintf(signed_path, sizeof(signed_path), "%s/%s%s", directory, index.entries[i].file,
+                     PKG_SIGNATURE_EXTENSION);
+            unlink(signed_path);
+        }
+    }
+
+    printf("mkpkg: %s indexes %u packages%s\n", directory, index.count, key ? ", it and each package signed" : "");
     free(text);
     pkg_index_free(&index);
     return 0;
@@ -572,6 +647,8 @@ int main(int argc, char **argv)
     if(argc >= 2 && !strcmp(argv[1], "index")) return make_index(argc, argv);
 
     if(argc >= 2 && !strcmp(argv[1], "key")) return make_key(argc, argv);
+
+    if(argc >= 2 && !strcmp(argv[1], "sign")) return sign_files(argc, argv);
 
     if(argc < 2 || strcmp(argv[1], "build")) usage();
 
