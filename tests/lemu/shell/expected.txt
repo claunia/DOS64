@@ -69,6 +69,9 @@ Deleting C:\STEST\again.txt
 Deleting C:\STEST\gone.txt
      1 file deleted              30 bytes freed
 lines.txt
+join 0
+one
+two
 == ATTRIB TOUCH
 R__A_  C:\STEST\touched.txt
 R__A_  C:\STEST\touched.txt

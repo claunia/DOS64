@@ -57,6 +57,7 @@ typedef struct
     bool          replace_prompt;           ///< /R, until R.
     bool          stop;
     bool          started;   ///< TO_FILE: the first file was written.
+    bool          joined;    ///< The sources were joined with +.
     bool          ascii;     ///< Sources end at Ctrl-Z.
     bool          progress;  ///< Show a bar while big files copy.
     unsigned long count;
@@ -306,6 +307,33 @@ static bool destination_of(copy_state *state, const char *path, const dos64_find
     }
 }
 
+/** Ends a text file at its first Ctrl-Z, as COPY A+B appends to it. */
+static void cut_at_end_of_text(const char *path)
+{
+    int64_t handle = dos64_open(path, DOS64_OPEN_READ_WRITE, 0);
+
+    if(handle < 0) return;
+
+    char    buffer[4096];
+    int64_t at = 0, got;
+
+    while((got = dos64_read(handle, buffer, sizeof(buffer))) > 0)
+    {
+        char *end = memchr(buffer, 0x1A, (size_t)got);
+
+        if(end)
+        {
+            dos64_seek(handle, at + (end - buffer), DOS64_SEEK_SET);
+            dos64_truncate(handle);
+            break;
+        }
+
+        at += got;
+    }
+
+    dos64_close(handle);
+}
+
 static bool copy_file(void *context, const char *path, const dos64_find_data *data)
 {
     copy_state *state = context;
@@ -330,9 +358,25 @@ static bool copy_file(void *context, const char *path, const dos64_find_data *da
 
     bool append = state->kind == TO_FILE && state->started;
 
-    if(!dos64_stricmp(from, to) && !append)
+    if(!dos64_stricmp(from, to))
     {
-        error(state, "Can't COPY or MOVE file to itself \"%s\"%s\n", from, "");
+        // COPY A+B [A]: the first source is the destination, and the others are appended to it.
+        if(state->joined && state->kind == TO_FILE && !state->started)
+        {
+            if(!on(state, 'N') && state->ascii) cut_at_end_of_text(path);
+            if(!on(state, 'Q') && !on(state, 'T')) out_print("%s\n", from);
+
+            state->started = true;
+            state->count++;
+            return true;
+        }
+
+        // A later source that is the destination was overwritten by the first.
+        if(append)
+            error(state, "Content of destination lost before copy \"%s\"%s\n", from, "");
+        else
+            error(state, "Can't COPY or MOVE file to itself \"%s\"%s\n", from, "");
+
         return true;
     }
 
@@ -619,7 +663,8 @@ static int copy_or_move(const char *arguments, bool move)
         snprintf(state.destination, sizeof(state.destination), "%s", destination);
     }
 
-    state.ascii = (joined && !on(&state, 'B')) || on(&state, 'A');
+    state.joined = joined;
+    state.ascii  = (joined && !on(&state, 'B')) || on(&state, 'A');
 
     // The bar is drawn on the console only, and not when /Q keeps COPY quiet.
     state.progress = dos64_is_console(1) && !on(&state, 'Q');

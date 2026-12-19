@@ -17,7 +17,9 @@ Where the files go depends on the destination:
 
 With only one name, the copies go to the current directory. With sources
 joined by + and no destination, the result gets the first source's name,
-in the current directory.
+in the current directory. When the first source is that file, as in
+COPY A.TXT+B.TXT, the other sources are appended to it. A later source that
+is the destination itself cannot be joined: the first one replaced it.
 
 Joined files are copied as text unless /B is given: each source ends at
 its first Ctrl-Z. A device given as a source, as in COPY CON FILE.TXT, is
@@ -57,6 +59,9 @@ with the extension .BAK.
 
   COPY PART1.TXT+PART2.TXT+PART3.TXT BOOK.TXT
 Joins three text files into BOOK.TXT.
+
+  COPY LOG.TXT+NEW.TXT
+Appends NEW.TXT to LOG.TXT, in the current directory.
 
   COPY /S /U C:\WORK D:\SAVE
 Copies the files of C:\WORK and its subdirectories to D:\SAVE, but only

@@ -138,6 +138,12 @@ del again.txt
 copy lines.txt gone.txt > nul
 erase gone.txt
 dir /b *.txt
+echo one>a.txt
+echo two>b.txt
+copy a.txt+b.txt > nul
+echo join %_?
+type a.txt
+del /q a.txt b.txt
 
 echo == ATTRIB TOUCH
 touch /c touched.txt > nul
