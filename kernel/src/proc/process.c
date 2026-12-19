@@ -271,6 +271,7 @@ void process_destroy(process *p)
     vfs_process_ended(p->id);
     umem_free_owner(p->id);
     modules_free(p);
+    kfree(p->environment_changes);
     kfree(p);
 }
 
@@ -355,8 +356,78 @@ static int64_t sys_last_fault(syscall_frame *frame)
     return user_write((void *)SYSCALL_ARG0(frame), &current->child_fault, sizeof(current->child_fault));
 }
 
+#define CHANGES_MAX (32 * 1024)
+
+static int64_t sys_parent_setenv(syscall_frame *frame)
+{
+    char    name[256], value[4096] = "";
+    int64_t status;
+
+    if(!current || !current->parent) return SYSCALL_ERROR(DOS64_E_INVALID_FUNCTION);
+
+    if((status = user_string(name, (const char *)SYSCALL_ARG0(frame), sizeof(name))) < 0) return status;
+
+    if(SYSCALL_ARG1(frame) && (status = user_string(value, (const char *)SYSCALL_ARG1(frame), sizeof(value))) < 0)
+        return status;
+
+    if(!name[0] || base_strchr(name, '=')) return SYSCALL_ERROR(DOS64_E_INVALID_NAME);
+
+    process *parent = current->parent;
+    size_t   names = base_strlen(name), values = base_strlen(value);
+    size_t   length = parent->changes_length + names + 1 + values + 1;
+
+    if(length > CHANGES_MAX) return SYSCALL_ERROR(DOS64_E_BAD_ENVIRONMENT);
+
+    char *changes = kmalloc(length);
+
+    if(!changes) return SYSCALL_ERROR(DOS64_E_NO_MEMORY);
+
+    // NAME=value after those waiting: the parent applies them in order, so the last one of a name wins.
+    char *at = changes;
+
+    if(parent->changes_length) base_memcpy(at, parent->environment_changes, parent->changes_length);
+
+    at += parent->changes_length;
+    base_memcpy(at, name, names);
+    at[names] = '=';
+    base_memcpy(at + names + 1, value, values + 1);
+
+    kfree(parent->environment_changes);
+    parent->environment_changes = changes;
+    parent->changes_length      = (uint32_t)length;
+    return 0;
+}
+
+static int64_t sys_environment_changes(syscall_frame *frame)
+{
+    char    *buffer = (char *)SYSCALL_ARG0(frame);
+    uint64_t size   = SYSCALL_ARG1(frame);
+
+    if(!current || !current->changes_length) return 0;
+
+    uint64_t needed = current->changes_length + 1;
+
+    if(!buffer) return (int64_t)needed;
+
+    if(size < needed) return SYSCALL_ERROR(DOS64_E_BUFFER_TOO_SMALL);
+
+    static const char end = '\0';
+    int64_t           status;
+
+    if((status = user_write(buffer, current->environment_changes, current->changes_length)) < 0) return status;
+
+    if((status = user_write(buffer + current->changes_length, &end, 1)) < 0) return status;
+
+    kfree(current->environment_changes);
+    current->environment_changes = NULL;
+    current->changes_length      = 0;
+    return (int64_t)needed;
+}
+
 void process_init(void)
 {
+    syscall_register(DOS64_SYS_PARENT_SETENV, sys_parent_setenv);
+    syscall_register(DOS64_SYS_ENVIRONMENT_CHANGES, sys_environment_changes);
     syscall_register(DOS64_SYS_GET_PIB, sys_get_pib);
     syscall_register(DOS64_SYS_LOG, sys_log);
     syscall_register(DOS64_SYS_RETURN_CODE, sys_return_code);

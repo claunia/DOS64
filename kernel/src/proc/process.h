@@ -46,6 +46,8 @@ typedef struct process
 
     uint16_t    child_code;   ///< Of the last child that ended: its code, and its dos64_ending in the high byte.
     dos64_fault child_fault;  ///< The exception that ended the last child, when one did.
+    char       *environment_changes;  ///< What children set with DOS64_SYS_PARENT_SETENV, NAME=value strings.
+    uint32_t    changes_length;       ///< Bytes of environment_changes, its strings' zero bytes included.
 
     uint64_t        ctrl_c_handler;    ///< DOS64_HANDLER_CTRL_C, or 0 for ending the program.
     uint64_t        critical_handler;  ///< DOS64_HANDLER_CRITICAL_ERROR, or 0 for the prompt.

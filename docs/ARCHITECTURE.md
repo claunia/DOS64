@@ -3920,3 +3920,14 @@ or the batch file that ran it goes on when it ends, its exit code the ERRORLEVEL
 for a program named without an extension, and for external functions, as `.BAT` files first, then `.REXX`, `.REX` and
 `.CMD`; Regina's `.RX` is left out, as PC-DOS reserved it for its compiled utilities. PARSE SOURCE already gives `DOS`,
 how the program was called and its full name, as PC-DOS's did.
+
+### D224: A program can set its parent's environment, which takes the changes when it ends
+
+2026-12-19. DOS programs changed COMMAND.COM's master environment by finding it through the PSPs, which PC-DOS 7's REXX
+did for `VALUE(..., 'DOSENVIRONMENT')`, and MS-DOS's APPEND /E for its list. DOS64's COMMAND.COM keeps its variables in
+its own memory, and a program's environment is a copy, so no program could change the shell's. `DOS64_SYS_PARENT_SETENV`
+lets a program ask: the kernel keeps the change, `NAME=value`, with the parent, up to 32 KB of them, and the parent
+takes them with `DOS64_SYS_ENVIRONMENT_CHANGES`, oldest first, an empty value removing the variable. COMMAND.COM takes
+them after each program it runs and sets them, as SET would, so they reach the shell only when the program ends, and
+only the program's parent: a program run by a program sets that program's. A parent that never asks frees them when it
+ends.

@@ -89,6 +89,10 @@ extern "C"
     int64_t        dos64_return_code(void);
     /** The exception that ended the last child, when it ended by one; DOS64_E_FILE_NOT_FOUND when it did not. */
     int64_t        dos64_last_fault(dos64_fault *fault);
+    /** Sets a variable of the parent's environment, which it takes when the program ends; NULL removes it. */
+    int64_t        dos64_parent_setenv(const char *name, const char *value);
+    /** The variables children set with dos64_parent_setenv(), as NAME=value strings; a NULL buffer asks the size. */
+    int64_t        dos64_environment_changes(char *buffer, size_t size);
     /** The program's PIB. */
     dos64_pib     *dos64_get_pib(void);
     int64_t        dos64_log(const char *tag, const char *text);

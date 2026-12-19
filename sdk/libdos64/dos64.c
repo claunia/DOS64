@@ -41,6 +41,12 @@ int64_t dos64_return_code(void) { return dos64_syscall(DOS64_SYS_RETURN_CODE, 0,
 int64_t dos64_last_fault(dos64_fault *fault)
 { return dos64_syscall(DOS64_SYS_LAST_FAULT, (uint64_t)(fault), 0, 0, 0, 0, 0); }
 
+int64_t dos64_parent_setenv(const char *name, const char *value)
+{ return dos64_syscall(DOS64_SYS_PARENT_SETENV, (uint64_t)(name), (uint64_t)(value), 0, 0, 0, 0); }
+
+int64_t dos64_environment_changes(char *buffer, size_t size)
+{ return dos64_syscall(DOS64_SYS_ENVIRONMENT_CHANGES, (uint64_t)(buffer), (uint64_t)(size), 0, 0, 0, 0); }
+
 dos64_pib *dos64_get_pib(void) { return (dos64_pib *)dos64_syscall(DOS64_SYS_GET_PIB, 0, 0, 0, 0, 0, 0); }
 
 int64_t dos64_log(const char *tag, const char *text)
