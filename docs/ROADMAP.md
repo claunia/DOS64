@@ -887,7 +887,7 @@ hardware or feature does not apply).
         StickyKeys: Shift, Ctrl and Alt pressed one at a time, latched by one press and locked by two, the lock and
         the sounds as set, turned off by two keys pressed at once if so set; Shift five times turns it on and off;
         unit tested
-  - [ ] ToggleKeys: a high beep for Caps, Num or Scroll Lock turned on, a low one for off; Num Lock held 5 seconds
+  - [x] ToggleKeys: a high beep for Caps, Num or Scroll Lock turned on, a low one for off; Num Lock held 5 seconds
         turns it on and off; unit tested
   - [ ] The Keyboard Response group: RepeatKeys (the repeat's rate and delay, or no repeat), SlowKeys (a key taken
         only once held for the acceptance delay, with clicks) and BounceKeys (a key pressed again within the debounce

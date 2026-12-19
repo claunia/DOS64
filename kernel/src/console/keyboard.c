@@ -524,6 +524,27 @@ static void aid_sound(void *context, access_sound sound)
     beep_notes(notes, count);
 }
 
+/** Whether the layout has a lock key's lock on, for ToggleKeys. */
+static bool aid_lock(void *context, uint8_t key)
+{
+    (void)context;
+
+    switch(key)
+    {
+        case KEY_CAPS_LOCK:
+            return flags & KBD_CAPS_LOCK;
+        case KEY_NUM_LOCK:
+            return flags & KBD_NUM_LOCK;
+        case KEY_SCROLL_LOCK:
+            return flags & KBD_SCROLL_LOCK;
+        default:
+            return false;
+    }
+}
+
+/** The aids' time, for the keys they wait on. */
+static void aid_tick(uint64_t ticks) { access_tick(&aids, ticks); }
+
 /** Every keyboard's keys, PS/2 and USB, go through the aids first. */
 static void physical_key(kbd_event event) { access_event(&aids, event, timer_ticks()); }
 
@@ -560,7 +581,9 @@ size_t keyboard_raw_read(uint16_t *events, size_t count)
 bool keyboard_init(void)
 {
     flags = KBD_NUM_LOCK;
-    access_init(&aids, aid_key, aid_sound, NULL);
+    access_init(&aids, aid_key, aid_sound, aid_lock, NULL);
+
+    if(!timer_on_tick(aid_tick)) klog("console", "the access aids have no timer");
 
     // Without a PS/2 keyboard the layer still takes the keys of others (USB).
     ps2_present = ps2kbd_init(physical_key);

@@ -4134,3 +4134,7 @@ speaker, and the first sound card (D168), played one after the other by `beep_no
 25 ms from 400 to 1500 Hz, up to turn an aid on and down to turn it off; a modifier latched sounds a low then a high
 beep, locked a high one, let go a low one. StickyKeys latches a modifier pressed once, down for the next key that is not
 a modifier, and locks one pressed twice; a modifier held while another key is pressed is a chord, as without it.
+ToggleKeys asks the layout, through a function the kernel gives the filters, whether a lock key turned its lock on or
+off, and beeps high or low after passing the key on; the keyboard's repeats of a lock key held change no lock, so
+they are silent. What keys held do over time, such as Num Lock held five seconds turning ToggleKeys on and off, the
+timer's tick checks every millisecond through `access_tick()`.

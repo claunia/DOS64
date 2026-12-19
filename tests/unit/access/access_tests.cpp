@@ -19,7 +19,7 @@
 /**
  * @file access_tests.cpp
  * @brief Tests of the keyboard's access aids: StickyKeys's latching, locking, chords, sounds, and turning it on and
- *        off.
+ *        off; ToggleKeys's beeps, and Num Lock held to turn it on and off.
  */
 
 #include <cstdio>
@@ -39,6 +39,7 @@ struct Filter
     access_filter            filter;
     std::vector<std::string> out;
     uint64_t                 now = 0;
+    bool                     locks[256]{}, held[256]{};  ///< The layout's locks, and the lock keys it has down.
 
     Filter()
     {
@@ -49,7 +50,15 @@ struct Filter
                 char text[8];
 
                 snprintf(text, sizeof(text), "%c%02X", e.released ? '-' : '+', e.key);
-                static_cast<Filter *>(context)->out.push_back(text);
+
+                Filter *f = static_cast<Filter *>(context);
+
+                f->out.push_back(text);
+
+                // As the layout: a lock key turns its lock on or off when pressed, not when it repeats.
+                if(!e.released && !f->held[e.key]) f->locks[e.key] = !f->locks[e.key];
+
+                f->held[e.key] = !e.released;
             },
             [](void *context, access_sound s)
             {
@@ -57,7 +66,7 @@ struct Filter
 
                 static_cast<Filter *>(context)->out.push_back(names[s]);
             },
-            this);
+            [](void *context, uint8_t key) { return static_cast<Filter *>(context)->locks[key]; }, this);
     }
 
     void Sticky(bool two_keys_off = false)
@@ -70,6 +79,12 @@ struct Filter
     }
 
     void Press(uint8_t key) { access_event(&filter, {key, false}, now); }
+
+    /** Lets @p milliseconds pass, a tick each. */
+    void Wait(uint64_t milliseconds)
+    {
+        for(uint64_t i = 0; i < milliseconds; i++) access_tick(&filter, ++now);
+    }
 
     void Release(uint8_t key) { access_event(&filter, {key, true}, now); }
 
@@ -105,6 +120,8 @@ TEST(Access, Defaults)
     EXPECT_FALSE(s.sticky_click);
     EXPECT_TRUE(s.sticky_two_keys_off);
     EXPECT_TRUE(s.sticky_lock);
+    EXPECT_FALSE(s.toggle);
+    EXPECT_TRUE(s.toggle_sound_on_off);
 }
 
 TEST(Access, OffPassesEverything)
@@ -289,6 +306,64 @@ TEST(Access, TurnedOffBySettingsLetsGo)
     s.sticky = false;
     access_set(&f.filter, &s);
     EXPECT_EQ(f.Take(), (Out{"-1D", "-38"}));
+}
+
+TEST(Access, ToggleKeysBeeps)
+{
+    Filter f;
+
+    // Off, the lock keys are silent.
+    f.Tap(KEY_CAPS_LOCK);
+    EXPECT_EQ(f.Take(), (Out{"+3A", "-3A"}));
+
+    f.filter.settings.toggle = true;
+    f.Tap(KEY_CAPS_LOCK);
+    EXPECT_EQ(f.Take(), (Out{"+3A", "LOW", "-3A"}));
+
+    f.Tap(KEY_SCROLL_LOCK);
+    EXPECT_EQ(f.Take(), (Out{"+46", "HIGH", "-46"}));
+
+    // The keyboard's repeats of a lock key held change nothing, and beep for nothing.
+    f.Press(KEY_NUM_LOCK);
+    f.Press(KEY_NUM_LOCK);
+    f.Release(KEY_NUM_LOCK);
+    EXPECT_EQ(f.Take(), (Out{"+45", "HIGH", "+45", "-45"}));
+
+    // Other keys are silent.
+    f.Tap(A);
+    EXPECT_EQ(f.Take(), (Out{"+1E", "-1E"}));
+}
+
+TEST(Access, NumLockHeldTurnsToggleKeysOnAndOff)
+{
+    Filter f;
+
+    f.Press(KEY_NUM_LOCK);
+    f.Wait(4999);
+    EXPECT_FALSE(f.filter.settings.toggle);
+    f.Wait(1);
+    EXPECT_TRUE(f.filter.settings.toggle);
+    EXPECT_EQ(f.Take(), (Out{"+45", "ON"}));
+
+    // Once, however long it is held after, through the keyboard's repeats.
+    f.Press(KEY_NUM_LOCK);
+    f.Wait(6000);
+    f.Release(KEY_NUM_LOCK);
+    EXPECT_EQ(f.Take(), (Out{"+45", "-45"}));
+
+    // Let go too soon, nothing; held again, it goes off, silently without its sound.
+    f.Press(KEY_NUM_LOCK);
+    f.Wait(3000);
+    f.Release(KEY_NUM_LOCK);
+    f.Wait(3000);
+    EXPECT_TRUE(f.filter.settings.toggle);
+
+    f.filter.settings.toggle_sound_on_off = false;
+    f.Take();
+    f.Press(KEY_NUM_LOCK);
+    f.Wait(5000);
+    EXPECT_FALSE(f.filter.settings.toggle);
+    EXPECT_EQ(f.Take(), (Out{"+45", "HIGH"}));  // Num Lock's own beep, and no siren.
 }
 
 }  // namespace

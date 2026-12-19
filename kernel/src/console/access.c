@@ -18,7 +18,7 @@
  */
 /**
  * @file access.c
- * @brief The keyboard's access aids, after AccessDOS: StickyKeys.
+ * @brief The keyboard's access aids, after AccessDOS: StickyKeys and ToggleKeys.
  *
  * StickyKeys lets Shift, Ctrl and Alt be pressed one at a time. A modifier pressed once is latched: it is down for
  * the next key that is not a modifier, and let go after it. Pressed twice it is locked, down until it is pressed a
@@ -26,6 +26,9 @@
  * own release. Shift pressed five times in a row, with no other key between, turns StickyKeys on and off, and two
  * keys pressed at once turn it off when the settings say so. The keyboard's repeats of a modifier held down are not
  * presses.
+ *
+ * ToggleKeys sounds a high beep when Caps Lock, Num Lock or Scroll Lock turns its lock on, and a low one when it turns
+ * it off, as the layout keeps them; Num Lock held for five seconds turns it on and off.
  */
 
 #include "console/access.h"
@@ -33,7 +36,8 @@
 static const uint8_t modifier_keys[ACCESS_MODIFIERS] = {KEY_LEFT_SHIFT, KEY_RIGHT_SHIFT, KEY_LEFT_CTRL,
                                                         KEY_RIGHT_CTRL, KEY_LEFT_ALT,    KEY_RIGHT_ALT};
 
-#define SHIFT_TIMES 5  ///< Shift pressed this many times in a row turns StickyKeys on and off.
+#define SHIFT_TIMES   5     ///< Shift pressed this many times in a row turns StickyKeys on and off.
+#define NUM_LOCK_HOLD 5000  ///< Milliseconds Num Lock is held to turn ToggleKeys on and off.
 
 void access_defaults(access_settings *settings)
 {
@@ -42,12 +46,15 @@ void access_defaults(access_settings *settings)
                                   .sticky_sound_modifier = true,
                                   .sticky_click          = false,
                                   .sticky_two_keys_off   = true,
-                                  .sticky_lock           = true};
+                                  .sticky_lock           = true,
+                                  .toggle                = false,
+                                  .toggle_sound_on_off   = true};
 }
 
-void access_init(access_filter *filter, access_key_function key, access_sound_function sound, void *context)
+void access_init(access_filter *filter, access_key_function key, access_sound_function sound, access_lock_function lock,
+                 void *context)
 {
-    *filter = (access_filter){.key = key, .sound = sound, .context = context};
+    *filter = (access_filter){.key = key, .sound = sound, .lock = lock, .context = context};
     access_defaults(&filter->settings);
 }
 
@@ -83,8 +90,24 @@ static bool other_down(const access_filter *f, uint8_t key)
     return false;
 }
 
+static bool is_lock_key(uint8_t key) { return key == KEY_CAPS_LOCK || key == KEY_NUM_LOCK || key == KEY_SCROLL_LOCK; }
+
+static void sound(access_filter *f, access_sound s);
+
+/** Passes a key event on; with ToggleKeys, a lock key the layout turned on or off beeps. */
 static void pass(access_filter *f, uint8_t key, bool released)
-{ f->key(f->context, (kbd_event){.key = key, .released = released}); }
+{
+    bool toggle = f->settings.toggle && !released && is_lock_key(key) && f->lock;
+    bool before = toggle && f->lock(f->context, key);
+
+    f->key(f->context, (kbd_event){.key = key, .released = released});
+
+    if(!toggle) return;
+
+    bool after = f->lock(f->context, key);
+
+    if(after != before) sound(f, after ? ACCESS_SOUND_HIGH : ACCESS_SOUND_LOW);
+}
 
 static void sound(access_filter *f, access_sound s)
 {
@@ -207,8 +230,6 @@ static void sticky_key(access_filter *f, uint8_t key)
 
 void access_event(access_filter *filter, kbd_event event, uint64_t now)
 {
-    (void)now;
-
     access_filter *f      = filter;
     bool           repeat = !event.released && is_down(f, event.key);
     bool           chord  = !event.released && !repeat && other_down(f, event.key);
@@ -216,6 +237,13 @@ void access_event(access_filter *filter, kbd_event event, uint64_t now)
     int            m      = modifier_index(event.key);
 
     set_down(f, event.key, !event.released);
+
+    // Num Lock held turns ToggleKeys on and off, once it has been held long enough.
+    if(event.key == KEY_NUM_LOCK && !repeat)
+    {
+        f->num_lock_since = now;
+        f->num_lock_held  = false;
+    }
 
     // Shift five times in a row, with no other key between, turns StickyKeys on and off.
     if(!event.released && !repeat)
@@ -258,4 +286,17 @@ void access_event(access_filter *filter, kbd_event event, uint64_t now)
         pass(f, event.key, event.released);
 
     if(toggle) sticky_switch(f, false);
+}
+
+void access_tick(access_filter *filter, uint64_t now)
+{
+    access_filter *f = filter;
+
+    if(is_down(f, KEY_NUM_LOCK) && !f->num_lock_held && now - f->num_lock_since >= NUM_LOCK_HOLD)
+    {
+        f->num_lock_held   = true;
+        f->settings.toggle = !f->settings.toggle;
+
+        if(f->settings.toggle_sound_on_off) sound(f, f->settings.toggle ? ACCESS_SOUND_ON : ACCESS_SOUND_OFF);
+    }
 }
