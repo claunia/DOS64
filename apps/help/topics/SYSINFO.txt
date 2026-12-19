@@ -4,7 +4,7 @@ Tells all about the computer and DOS64, on screens of pages or in a report:
 the processor and its features, memory, the mainboard and firmware, SMBIOS,
 ACPI, PCI and USB devices, disks and their health, video, sound, network,
 ports, the keyboard and mouse, drives, drivers and programs, the environment
-and the startup files.
+and the startup files; and benchmarks the processor and its memory.
 
 SYSINFO [/B]
 SYSINFO /R[:file]
@@ -71,6 +71,12 @@ The pages:
                         settings and status.
   Keyboard and mouse    The lock keys, the repeat rate, the mouse, and the
                         PS/2 and USB devices that give input.
+  Processor benchmark   Runs on one processor, about four seconds: prime
+                        sieves and CRC-32 for integers, a matrix multiply
+                        for floating point, memory read, write and copy
+                        bandwidth, and a load's latency through buffers of
+                        4 KB to 64 MB, which shows each cache and then the
+                        memory.
 
 The report writes the same pages as text, 79 columns wide, for keeping or for
 sending to someone who helps.

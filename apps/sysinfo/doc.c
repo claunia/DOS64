@@ -395,10 +395,19 @@ void doc_layout(const doc *d, int width, doc_lines *out)
                 break;
             case DOC_BAR:
             {
+                // The run's bars are as long as each other: as the longest text leaves room for.
+                int text = 0;
+
+                for(size_t k = i; k < d->count && d->items[k].kind == DOC_BAR; k++)
+                {
+                    int length = d->items[k].value ? (int)strlen(d->items[k].value) : 0;
+
+                    if(length > text) text = length;
+                }
+
                 for(; i < d->count && d->items[i].kind == DOC_BAR; i++)
                 {
                     const doc_item *b     = &d->items[i];
-                    int             text  = b->value ? (int)strlen(b->value) : 0;
                     int             split = INDENT + names + 2;
                     int             bar   = width - split - text - 1;
                     char            graph[256];

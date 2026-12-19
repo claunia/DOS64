@@ -804,7 +804,7 @@ hardware or feature does not apply).
         classes)
   - [x] `SYSINFO`: storage (drives, disks, partitions, ATA, ATAPI and NVMe identify data, SMART), video, sound,
         network, serial, parallel, keyboard and mouse
-  - [ ] `SYSINFO`: CPU benchmark (integer, floating point, memory bandwidth, cache and memory latency)
+  - [x] `SYSINFO`: CPU benchmark (integer, floating point, memory bandwidth, cache and memory latency)
   - [ ] `SYSINFO`: disk benchmark (raw sequential and random reads, access time, and writes through a temporary file)
 - [ ] `POWER`
 - [ ] `PRINT`

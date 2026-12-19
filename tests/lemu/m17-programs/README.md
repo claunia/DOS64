@@ -313,7 +313,10 @@ table, the root first, each adding up to zero but the FACS, with an FACP and a D
    usb0's INQUIRY. After `DEVLOAD C:\DOS64\HDA.SYS`, Sound shows `Intel HD Audio` at 48000 Hz; after `DEVLOAD
    C:\DOS64\VIRTIO.SYS`, Network shows eth0 at `10.0.2.15, mask 255.255.255.0, from DHCP`. Ports shows COM1, COM2
    and LPT1; Keyboard and mouse, the lock keys and the PS/2 devices.
-6. **Keys.** F1 shows the PCI and USB databases' versions, F5 collects the page again, Ctrl+S saves the report, and
+6. **Processor benchmark.** End in the list shows it after about four seconds: prime sieves and CRC-32 a second,
+   MFLOPS, read, write and copy bandwidth as bars, and the latency from 4 KB to 64 MB, a few nanoseconds in the first
+   cache and many more past the last.
+7. **Keys.** F1 shows the PCI and USB databases' versions, F5 collects the page again, Ctrl+S saves the report, and
    Esc ends SYSINFO and gives back the screen as it was.
 
 ## Expected result

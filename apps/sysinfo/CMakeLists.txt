@@ -24,10 +24,12 @@ project(sysinfo LANGUAGES C)
 set(lib "${CMAKE_CURRENT_SOURCE_DIR}/../../lib")
 
 add_executable(sysinfo
+    bench.c
     cpuid.c
     doc.c
     identity.c
     ids.c
+    page_bench.c
     page_board.c
     page_cpu.c
     page_devices.c

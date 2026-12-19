@@ -85,6 +85,7 @@ void page_sound(doc *d);
 void page_network(doc *d);
 void page_ports(doc *d);
 void page_input(doc *d);
+void page_cpu_bench(doc *d);
 void page_processor(doc *d);
 void page_features(doc *d);
 
