@@ -923,15 +923,13 @@ static int cmd_dir(const char *arguments)
 
     int argc = split_arguments(text, storage, sizeof(storage), argv, MAX_NAMES, true);
 
-    // The switches before a name apply to it and to those after it.
+    // As in 4DOS, the switches apply to every name, wherever they are on the line, in the order written.
+    for(int i = 0; i < argc; i++)
+        if(argv[i][0] == '/' && !read_switches(&state.options, argv[i])) return 1;
+
     for(int i = 0; i < argc && !state.stop; i++)
     {
-        if(argv[i][0] == '/')
-        {
-            if(!read_switches(&state.options, argv[i])) return 1;
-
-            continue;
-        }
+        if(argv[i][0] == '/') continue;
 
         state.page = (pager){state.options.pause, 0, 0};
         dir_colours_read(&state.colours, state.options.no_colours);

@@ -17,10 +17,11 @@ compared with their digits taken as numbers, so FILE2 comes before FILE10;
 /O:A compares them character by character instead. /O:U shows the entries
 in the order the directory holds them.
 
-The switches written before a name apply to that name and to the ones
-after it; /-X turns switch X off again, and /N puts every switch back to
-its default. Several names may be given, each listed in turn, and an
-include list such as *.C;*.H lists both kinds together.
+The switches apply to every name, wherever they are on the line, as in
+4DOS, and are read in the order written: /-X turns switch X off again, and
+/N puts every switch back to its default. Several names may be given, each
+listed in turn, and an include list such as *.C;*.H lists both kinds
+together.
 
 Each directory gets a header with the volume label and serial number and
 a footer with the number of files and directories, their bytes, the bytes

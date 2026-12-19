@@ -336,8 +336,8 @@ static const usage_entry entries[] = {
                  "  /[...]         Only files in a range: /[s...] size, /[d...] date,\n"
                  "                 /[t...] time; /[!names] leaves names out.\n"
                  "\n"
-                 "Switches apply to the names after them; /-X turns switch X off. Without\n"
-                 "a name, DIR lists the current directory.\n"),
+                 "Switches apply to every name, wherever they are; /-X turns switch X off.\n"
+                 "Without a name, DIR lists the current directory.\n"),
     USAGE("DIRHISTORY", "Shows, edits or loads the list of directories the shell has left.\n"
                         "\n"
                         "DIRHISTORY [/F] [/N] [/P] [/A directory | /R file]\n"
