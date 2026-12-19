@@ -916,7 +916,7 @@ hardware or feature does not apply).
   - [x] Configure application: the sixteen icon sets of the guide's chapter 5 (its own drawings), the Configure
         Application dialog (document types, Takes parameters, Icon type, Remove, Install), the programs list, and
         documents opened with their application, found in their folder or on the search path
-  - [ ] `MAXVIEW.INI`: the preferences, the windows (their size, drive or folder, view, order and wildcards), the
+  - [x] `MAXVIEW.INI`: the preferences, the windows (their size, drive or folder, view, order and wildcards), the
         applications configured and the colour scheme, read at start, written by Save preferences and on exit when
         the preferences say so
   - [ ] The ViewMAX menu's Information, Calculator and Clock, the Help menu and the dialogs' help (F1); its HELP

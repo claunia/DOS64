@@ -80,6 +80,18 @@ typedef struct
     void (*run)(const char *folder, const char *command, bool wait);
 } view;
 
+/** What Save preferences keeps of a window. */
+typedef struct
+{
+    bool       drives;  ///< It shows the drives.
+    bool       split;   ///< Its tree is shown.
+    bool       text;    ///< As text.
+    bool       full;    ///< It fills the desktop.
+    item_order order;
+    char       path[VIEW_PATH];
+    char       wildcard[16];
+} view_state;
+
 /** The desktop as ViewMAX starts: the top window split on the current drive's folder, the drives in the bottom one. */
 void view_init(view *v, ui *u, const gfx_font *small);
 
@@ -109,6 +121,12 @@ const char *view_other_folder(view *v);
 
 /** Shows @p folder in the active window, its item @p name in the selection frame and selected. */
 void view_go_to(view *v, const char *folder, const char *name);
+
+/** The windows' states, for Save preferences. */
+void view_save_state(const view *v, view_state out[2]);
+
+/** Shows what the windows' states say; a folder that cannot be read, as a drive with no diskette, gives the drives. */
+void view_load_state(view *v, const view_state in[2]);
 
 /** The icon set of an application or a document, as the programs list gives it. */
 int view_icon_set(const view *v, const item *it);

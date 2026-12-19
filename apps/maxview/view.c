@@ -1329,3 +1329,48 @@ int view_icon_set(const view *v, const item *it)
 
     return set == APPS_GENERIC ? ICONS_GENERIC : set;
 }
+
+void view_save_state(const view *v, view_state out[2])
+{
+    for(int i = 0; i < 2; i++)
+    {
+        const view_window *w = &v->win[i];
+
+        out[i] = (view_state){
+            .drives = w->c.drives, .split = w->split, .text = w->c.text, .full = v->full == i, .order = w->c.order};
+        snprintf(out[i].path, sizeof(out[i].path), "%s", w->c.path);
+        snprintf(out[i].wildcard, sizeof(out[i].wildcard), "%s", w->c.wildcard);
+    }
+}
+
+void view_load_state(view *v, const view_state in[2])
+{
+    v->full = -1;
+
+    for(int i = 0; i < 2; i++)
+    {
+        view_window *w = &v->win[i];
+
+        w->c.text  = in[i].text;
+        w->c.order = in[i].order;
+
+        if(in[i].wildcard[0]) snprintf(w->c.wildcard, sizeof(w->c.wildcard), "%s", in[i].wildcard);
+
+        if(in[i].full) v->full = i;
+
+        item_list probe = {0};
+        bool      there = !in[i].drives && in[i].path[0] && fs_folder(in[i].path, "*.*", &probe);
+
+        items_free(&probe);
+
+        if(there)
+        {
+            w->split = in[i].split;
+            show_folder(w, in[i].path);
+        }
+        else
+            show_drives(w);
+    }
+
+    if(v->full >= 0) v->active = v->full;
+}

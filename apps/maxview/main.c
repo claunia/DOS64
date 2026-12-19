@@ -38,6 +38,7 @@
 #include "ops.h"
 #include "schemes.h"
 #include "screen.h"
+#include "settings.h"
 #include "ui.h"
 #include "view.h"
 
@@ -173,6 +174,72 @@ static void run(const char *folder, const char *command, bool wait)
     view_draw(&desktop);
 }
 
+/** Gives the input the double click speed @p speed, 1 slow to 5 fast. */
+static void set_double_click(int speed)
+{
+    // Slow gives the most time between a double click's two presses.
+    static const unsigned speeds[] = {700, 550, 400, 300, 200};
+
+    input_double_click(speeds[(speed < 1 ? 1 : speed > 5 ? 5 : speed) - 1]);
+}
+
+static char ini_path[300];
+
+/** MAXVIEW.INI's path: beside MAXVIEW.EXE, as @p program, its argv[0], says. */
+static void find_settings(const char *program)
+{
+    const char *slash = program ? strrchr(program, '\\') : NULL;
+    int         n     = slash ? (int)(slash - program + 1) : 0;
+
+    snprintf(ini_path, sizeof(ini_path), "%.*sMAXVIEW.INI", n, program ? program : "");
+}
+
+/** Reads MAXVIEW.INI, if there is one, and gives MAXVIEW what it says. */
+static void load_settings(ui *u)
+{
+    FILE *f = fopen(ini_path, "rb");
+
+    if(!f) return;
+
+    static char text[65536];
+    size_t      length = fread(text, 1, sizeof(text), f);
+
+    fclose(f);
+
+    settings s = {.prefs = desktop.prefs, .click_menus = u->click_menus, .apps = &programs, .schemes = &colour_sets};
+
+    settings_read(text, length, &s);
+
+    desktop.prefs  = s.prefs;
+    u->click_menus = s.click_menus;
+    set_double_click(s.prefs.double_click);
+    schemes_apply(&colour_sets.sets[colour_sets.current], &u->theme);
+
+    if(s.have_windows) view_load_state(&desktop, s.windows);
+}
+
+/** Writes MAXVIEW.INI; false when it cannot. */
+static bool save_settings(ui *u)
+{
+    settings s = {.prefs        = desktop.prefs,
+                  .click_menus  = u->click_menus,
+                  .have_windows = true,
+                  .apps         = &programs,
+                  .schemes      = &colour_sets};
+
+    view_save_state(&desktop, s.windows);
+
+    static char text[65536];
+    size_t      length = settings_write(&s, text, sizeof(text));
+    FILE       *f      = length ? fopen(ini_path, "wb") : NULL;
+
+    if(!f) return false;
+
+    bool good = fwrite(text, 1, length, f) == length;
+
+    return fclose(f) == 0 && good;
+}
+
 static void preferences(view *v)
 {
     ui        *u   = v->u;
@@ -215,10 +282,7 @@ static void preferences(view *v)
     for(int k = 0; k < 5; k++)
         if(c[9 + k].value) v->prefs.double_click = k + 1;
 
-    // Slow gives the most time between a double click's two presses.
-    static const unsigned speeds[] = {700, 550, 400, 300, 200};
-
-    input_double_click(speeds[v->prefs.double_click - 1]);
+    set_double_click(v->prefs.double_click);
 }
 
 int main(int argc, char **argv)
@@ -244,7 +308,9 @@ int main(int argc, char **argv)
     apps_defaults(&programs);
     view_init(&desktop, &u, &the_screen.small);
     desktop.apps = &programs;
-    desktop.run  = run;
+    find_settings(argc > 0 ? argv[0] : NULL);
+    load_settings(&u);
+    desktop.run = run;
     ui_menubar_draw(&u, &bar, -1);
     view_draw(&desktop);
 
@@ -285,6 +351,14 @@ int main(int argc, char **argv)
         {
             case CMD_EXIT:
                 running = false;
+
+                if(desktop.prefs.save_on_exit && !save_settings(&u))
+                    running = ui_alert(&u, UI_ICON_STOP, "MAXVIEW cannot save its preferences\nin MAXVIEW.INI.",
+                                       "&Cancel|E&xit", 1) == 0;
+                break;
+            case CMD_SAVE:
+                if(!save_settings(&u))
+                    ui_alert(&u, UI_ICON_STOP, "MAXVIEW cannot save its preferences\nin MAXVIEW.INI.", "&OK", 0);
                 break;
             case CMD_PREFERENCES:
                 preferences(&desktop);

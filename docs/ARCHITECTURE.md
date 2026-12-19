@@ -4044,3 +4044,16 @@ entry of its own takes its pattern's. MAXVIEW's sixteen icon sets are the kinds 
 generic ones, each with the set's sign; a set's number in the list is MAXVIEW's, so ViewMAX's numbers past them are
 taken as the generic set. A list box can show one page a line, drawn by its dialog, as the Icon type window shows one
 set at a time; Configure application is dimmed unless an application or a document is selected, as in ViewMAX.
+
+### D232: MAXVIEW.INI takes VIEWMAX.INI's layout
+
+2026-12-19. MAXVIEW keeps its settings in MAXVIEW.INI beside MAXVIEW.EXE, as MIXER keeps MIXER.INI, in the layout of DR
+DOS 6's VIEWMAX.INI so that one reads like the other: [Prefs] with ViewMAX's keys (ConfirmDeletes, ConfirmCopies,
+ClicksSpeed 0 to 4, ConfirmOverwrites, MenuKind, AutoSave, Sound), [Window1] and [Window2] with Tree, View (1 text, 2
+icons), Sort (ViewMAX's numbers: name, date, size, type), Path (a folder and its wildcard, or ~ for the drives) and
+Wildcards, and MAXVIEW's own Full for the window that fills the desktop in place of ViewMAX's Size and Sliders,
+[Programs] with the programs list's lines (D231), and [Colors] with CurrentColor and each colour set as a
+ColorSetN="name" line and its six parts' lines (D230). A # starts a comment, and keys MAXVIEW does not know are left. It
+is read at start, a window whose folder cannot be read showing the drives, and written by Save preferences and, when
+Save configuration on exit is set, on exit; a set a file gives only in part takes Color's other parts. MAXVIEW has its
+own reader, as its sections are not all key=value lines and only it reads them.
