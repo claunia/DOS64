@@ -127,8 +127,40 @@ extern "C"
     /** The start of a volume up to @p clusters clusters past its system area, in sectors, within the volume. */
     uint64_t mirror_head_sectors(const mirror_layout *layout, uint32_t clusters);
 
+    /**
+     * The parts of a file's @p runs, in the file's order, outside every @p avoid range: at most @p max in @p out, the
+     * file's sector each starts at in @p file_at, and their sectors in all in @p total. Returns how many.
+     */
+    uint32_t mirror_runs_outside(const mirror_range *runs, size_t count, const mirror_range *avoid,
+                                 uint32_t avoid_count, mirror_range *out, uint64_t *file_at, uint32_t max,
+                                 uint64_t *total);
+
     /** Whether @p sector is the first of an image's header: its magic and checksum. */
     bool mirror_is_header(const uint8_t in[MIRROR_HEADER]);
+
+#define MIRROR_PARTN_RECORD 64  ///< Bytes of a PARTNSAV.FIL record's header.
+
+    /**
+     * One disk's record in PARTNSAV.FIL, which MIRROR /PARTN writes and UNFORMAT /PARTN reads: the disk, then its
+     * partition tables' sectors, which follow the record, range after range. A record with disk 0 ends the file.
+     */
+    typedef struct
+    {
+        uint8_t      disk;  ///< DOS64_DISK_FIRST and on; 0 for the end.
+        uint32_t     sector_size;
+        uint64_t     sectors;  ///< Of the disk, to know it again.
+        uint32_t     range_count;
+        mirror_range ranges[2];  ///< The MBR, or the MBR and GPT's start, and GPT's backup at the end.
+        uint32_t     data_crc;   ///< CRC-32 of the sectors that follow.
+    } mirror_partn;
+
+    void mirror_partn_write(uint8_t out[MIRROR_PARTN_RECORD], const mirror_partn *record);
+
+    /** Reads a record: false when the bytes are not one. */
+    bool mirror_partn_read(const uint8_t in[MIRROR_PARTN_RECORD], mirror_partn *record);
+
+    /** The sectors a disk's partition tables take, from its sector 1: GPT when it starts with "EFI PART". */
+    void mirror_partn_ranges(const uint8_t *sector1, uint32_t sector_size, uint64_t sectors, mirror_partn *record);
 
 #ifdef __cplusplus
 }

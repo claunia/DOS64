@@ -239,3 +239,111 @@ uint64_t mirror_head_sectors(const mirror_layout *layout, uint32_t clusters)
 
     return end < layout->sectors ? end : layout->sectors;
 }
+
+uint32_t mirror_runs_outside(const mirror_range *runs, size_t count, const mirror_range *avoid, uint32_t avoid_count,
+                             mirror_range *out, uint64_t *file_at, uint32_t max, uint64_t *total)
+{
+    uint64_t file_sector = 0;
+    uint32_t found       = 0;
+
+    *total = 0;
+
+    for(size_t i = 0; i < count; file_sector += runs[i].count, i++)
+    {
+        uint64_t at = runs[i].sector, end = runs[i].sector + runs[i].count;
+
+        while(at < end)
+        {
+            uint64_t stop   = end;
+            bool     inside = false;
+
+            // Within an avoided range: on past it. Otherwise up to the next one that starts before the run's end.
+            for(uint32_t a = 0; a < avoid_count; a++)
+            {
+                uint64_t lo = avoid[a].sector, hi = avoid[a].sector + avoid[a].count;
+
+                if(lo <= at && at < hi)
+                {
+                    at     = hi < end ? hi : end;
+                    inside = true;
+                    break;
+                }
+
+                if(lo > at && lo < stop) stop = lo;
+            }
+
+            if(inside) continue;
+
+            if(found < max)
+            {
+                out[found]       = (mirror_range){at, stop - at};
+                file_at[found++] = file_sector + (at - runs[i].sector);
+                *total += stop - at;
+            }
+
+            at = stop;
+        }
+    }
+
+    return found;
+}
+
+static const char partn_magic[8] = "PARTNSAV";
+
+void mirror_partn_write(uint8_t out[MIRROR_PARTN_RECORD], const mirror_partn *record)
+{
+    base_memset(out, 0, MIRROR_PARTN_RECORD);
+    base_memcpy(out, partn_magic, 8);
+    out[8] = record->disk;
+    put32(out + 12, record->sector_size);
+    put64(out + 16, record->sectors);
+    put32(out + 24, record->range_count);
+
+    for(uint32_t i = 0; i < record->range_count && i < 2; i++)
+    {
+        put64(out + 28 + i * 16, record->ranges[i].sector);
+        put64(out + 36 + i * 16, record->ranges[i].count);
+    }
+
+    put32(out + 56, record->data_crc);
+    put32(out + 60, base_crc32(0, out, 60));
+}
+
+bool mirror_partn_read(const uint8_t in[MIRROR_PARTN_RECORD], mirror_partn *record)
+{
+    if(base_memcmp(in, partn_magic, 8) || get32(in + 60) != base_crc32(0, in, 60)) return false;
+
+    base_memset(record, 0, sizeof(*record));
+    record->disk        = in[8];
+    record->sector_size = get32(in + 12);
+    record->sectors     = get64(in + 16);
+    record->range_count = get32(in + 24);
+
+    if(record->range_count > 2) return false;
+
+    for(uint32_t i = 0; i < record->range_count; i++)
+        record->ranges[i] = (mirror_range){get64(in + 28 + i * 16), get64(in + 36 + i * 16)};
+
+    record->data_crc = get32(in + 56);
+    return true;
+}
+
+void mirror_partn_ranges(const uint8_t *sector1, uint32_t sector_size, uint64_t sectors, mirror_partn *record)
+{
+    record->sector_size = sector_size;
+    record->sectors     = sectors;
+
+    // GPT: the protective MBR, the header and 16 KiB of entries, and their backup at the disk's end.
+    if(!base_memcmp(sector1, "EFI PART", 8))
+    {
+        uint64_t gpt = 1 + 1 + (16384 + sector_size - 1) / sector_size;
+
+        record->range_count = 2;
+        record->ranges[0]   = (mirror_range){0, gpt};
+        record->ranges[1]   = (mirror_range){sectors - (gpt - 1), gpt - 1};
+        return;
+    }
+
+    record->range_count = 1;
+    record->ranges[0]   = (mirror_range){0, 1};
+}

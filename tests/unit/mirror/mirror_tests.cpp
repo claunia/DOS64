@@ -182,3 +182,67 @@ TEST(Mirror, LayoutOfFat32AndExfat)
     disk.bytes[510] = 0;
     EXPECT_FALSE(mirror_layout_read(disk.bytes.data(), 512, &layout));
 }
+
+TEST(Mirror, RunsOutsideTheFormatsArea)
+{
+    // A file of three runs; a format writes sectors 0 to 99 and 150 to 159.
+    mirror_range runs[] = {
+        { 50, 100},
+        {200,  10},
+        {155,  20}
+    };
+    mirror_range avoid[] = {
+        {  0, 100},
+        {150,  10}
+    };
+    mirror_range out[8];
+    uint64_t     at[8], total;
+    uint32_t     n = mirror_runs_outside(runs, 3, avoid, 2, out, at, 8, &total);
+
+    ASSERT_EQ(n, 3u);
+    EXPECT_EQ(out[0].sector, 100u) << "sectors 50 to 99 are the format's";
+    EXPECT_EQ(out[0].count, 50u);
+    EXPECT_EQ(at[0], 50u) << "the file's 51st sector";
+    EXPECT_EQ(out[1].sector, 200u);
+    EXPECT_EQ(at[1], 100u);
+    EXPECT_EQ(out[2].sector, 160u) << "155 to 159 are the format's";
+    EXPECT_EQ(out[2].count, 15u);
+    EXPECT_EQ(at[2], 115u);
+    EXPECT_EQ(total, 50u + 10u + 15u);
+
+    // Nothing to avoid: the runs as they are.
+    EXPECT_EQ(mirror_runs_outside(runs, 3, nullptr, 0, out, at, 8, &total), 3u);
+    EXPECT_EQ(total, 130u);
+}
+
+TEST(Mirror, PartitionRecords)
+{
+    std::vector<uint8_t> sector(512, 0);
+    mirror_partn         record{}, back{};
+    uint8_t              bytes[MIRROR_PARTN_RECORD];
+
+    // An MBR disk: sector 0 alone.
+    mirror_partn_ranges(sector.data(), 512, 1000000, &record);
+    ASSERT_EQ(record.range_count, 1u);
+    EXPECT_EQ(record.ranges[0].count, 1u);
+
+    // A GPT disk: the MBR, the header and 32 sectors of entries, and the backup at the end.
+    std::memcpy(sector.data(), "EFI PART", 8);
+    mirror_partn_ranges(sector.data(), 512, 1000000, &record);
+    ASSERT_EQ(record.range_count, 2u);
+    EXPECT_EQ(record.ranges[0].count, 34u);
+    EXPECT_EQ(record.ranges[1].sector, 1000000u - 33u);
+    EXPECT_EQ(record.ranges[1].count, 33u);
+
+    record.disk     = 0x80;
+    record.data_crc = 77;
+    mirror_partn_write(bytes, &record);
+    ASSERT_TRUE(mirror_partn_read(bytes, &back));
+    EXPECT_EQ(back.disk, 0x80);
+    EXPECT_EQ(back.sectors, 1000000u);
+    EXPECT_EQ(back.ranges[1].sector, record.ranges[1].sector);
+    EXPECT_EQ(back.data_crc, 77u);
+
+    bytes[20] ^= 1;
+    EXPECT_FALSE(mirror_partn_read(bytes, &back));
+}
