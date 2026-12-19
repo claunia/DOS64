@@ -266,10 +266,14 @@ static bool reopen(void)
     b.disk = header.sequence;
     snprintf(path, sizeof(path), "%sBACKUP.%03d", b.target, b.disk);
 
-    if(!(b.data = fopen(path, "ab"))) return false;
+    // Its size from its directory entry, as ftell's long cannot hold one of 2 GiB.
+    dos64_find_data found;
+    int64_t         one = dos64_find_first(path, 0, &found);
 
-    fseek(b.data, 0, SEEK_END);
-    b.data_size = (uint64_t)ftell(b.data);
+    if(one < 0 || !(b.data = fopen(path, "ab"))) return false;
+
+    dos64_find_close(one);
+    b.data_size = found.info.size;
     return true;
 }
 
