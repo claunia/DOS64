@@ -143,6 +143,8 @@ static bool in_exclusion(const mouse_state *m)
 
 static int32_t magnitude(int32_t value) { return value < 0 ? -value : value; }
 
+static uint32_t buttons_change(mouse_state *m, uint8_t buttons);
+
 uint32_t mouse_motion(mouse_state *m, int32_t dx, int32_t dy, int32_t dz, uint8_t buttons, uint32_t elapsed)
 {
     uint32_t conditions = 0;
@@ -174,6 +176,22 @@ uint32_t mouse_motion(mouse_state *m, int32_t dx, int32_t dy, int32_t dz, uint8_
         }
     }
 
+    conditions |= buttons_change(m, buttons);
+
+    if(dz)
+    {
+        m->wheel += dz;
+        conditions |= MOUSE_WHEEL;
+    }
+
+    return conditions;
+}
+
+/** The buttons down now: their presses and releases counted, and the conditions they raise. */
+static uint32_t buttons_change(mouse_state *m, uint8_t buttons)
+{
+    uint32_t conditions = 0;
+
     for(int i = 0; i < MOUSE_BUTTONS; i++)
     {
         uint8_t bit = (uint8_t)(1 << i);
@@ -193,14 +211,31 @@ uint32_t mouse_motion(mouse_state *m, int32_t dx, int32_t dy, int32_t dz, uint8_
     }
 
     m->buttons = buttons;
+    return conditions;
+}
 
-    if(dz)
+uint32_t mouse_motion_pixels(mouse_state *m, int32_t dx, int32_t dy, uint8_t buttons)
+{
+    uint32_t conditions = 0;
+
+    if(dx || dy)
     {
-        m->wheel += dz;
-        conditions |= MOUSE_WHEEL;
+        // The mickeys a mouse would have counted for it, at the program's ratio.
+        m->mickeys_x += dx * m->ratio_x / 8;
+        m->mickeys_y += dy * m->ratio_y / 8;
+        m->fine_x += (int64_t)dx * FINE;
+        m->fine_y += (int64_t)dy * FINE;
+        keep_inside(m);
+        conditions |= MOUSE_MOVED;
+
+        if(m->excluded && in_exclusion(m))
+        {
+            m->excluded = false;
+            m->shown--;
+        }
     }
 
-    return conditions;
+    return conditions | buttons_change(m, buttons);
 }
 
 void mouse_set_position(mouse_state *m, int32_t x, int32_t y)

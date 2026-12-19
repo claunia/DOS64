@@ -115,6 +115,13 @@ extern "C"
      */
     uint32_t mouse_motion(mouse_state *mouse, int32_t dx, int32_t dy, int32_t dz, uint8_t buttons, uint32_t elapsed);
 
+    /**
+     * The pointer moved @p dx pixels right and @p dy down, as the access aids' MouseKeys moves it, with @p buttons down
+     * after it: the sensitivity, the mickey ratio and the double speed threshold leave it as it is, and the mickeys
+     * count what a mouse would have counted for it. Returns the MOUSE_* conditions it raised.
+     */
+    uint32_t mouse_motion_pixels(mouse_state *mouse, int32_t dx, int32_t dy, uint8_t buttons);
+
     /** The position, rounded down to the screen's steps. */
     int32_t mouse_x(const mouse_state *mouse);
     int32_t mouse_y(const mouse_state *mouse);

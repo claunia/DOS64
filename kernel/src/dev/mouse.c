@@ -153,8 +153,16 @@ void mouse_unregister(int device)
     devices[device].present = false;
 }
 
-/** Moves the pointer by @p dx and @p dy mickeys or, when @p absolute, to (@p x / @p x_range, @p y / @p y_range). */
-static void report(int device, bool absolute, int32_t dx, int32_t dy, uint32_t x, uint32_t x_range, uint32_t y,
+/** How a report moves the pointer. */
+typedef enum
+{
+    MOVE_MICKEYS,   ///< By dx and dy mickeys.
+    MOVE_ABSOLUTE,  ///< To (x / x_range, y / y_range).
+    MOVE_PIXELS,    ///< By dx and dy pixels.
+} move_kind;
+
+/** Moves the pointer as @p kind says, with the wheel's @p dz steps and the mouse's @p buttons down. */
+static void report(int device, move_kind kind, int32_t dx, int32_t dy, uint32_t x, uint32_t x_range, uint32_t y,
                    uint32_t y_range, int32_t dz, uint32_t buttons)
 {
     if(device < 0 || device >= MOUSE_DEVICES || !devices[device].present) return;
@@ -173,7 +181,7 @@ static void report(int device, bool absolute, int32_t dx, int32_t dy, uint32_t x
     {
         follow_mode();
 
-        if(absolute)
+        if(kind == MOVE_ABSOLUTE)
         {
             int32_t before_x = mouse_x(&state), before_y = mouse_y(&state);
 
@@ -186,7 +194,11 @@ static void report(int device, bool absolute, int32_t dx, int32_t dy, uint32_t x
             if(mouse_x(&state) != before_x || mouse_y(&state) != before_y) conditions |= MOUSE_MOVED;
         }
 
-        conditions |= mouse_motion(&state, dx, dy, dz, (uint8_t)down, (uint32_t)(now - last_report));
+        if(kind == MOVE_PIXELS)
+            conditions |= mouse_motion_pixels(&state, dx, dy, (uint8_t)down);
+        else
+            conditions |= mouse_motion(&state, dx, dy, dz, (uint8_t)down, (uint32_t)(now - last_report));
+
         wheel += dz;
         show_cursor();
     }
@@ -196,11 +208,14 @@ static void report(int device, bool absolute, int32_t dx, int32_t dy, uint32_t x
 }
 
 void mouse_report(int device, int32_t dx, int32_t dy, int32_t dz, uint32_t buttons)
-{ report(device, false, dx, dy, 0, 0, 0, 0, dz, buttons); }
+{ report(device, MOVE_MICKEYS, dx, dy, 0, 0, 0, 0, dz, buttons); }
 
 void mouse_report_absolute(int device, uint32_t x, uint32_t x_range, uint32_t y, uint32_t y_range, int32_t dz,
                            uint32_t buttons)
-{ report(device, true, 0, 0, x, x_range, y, y_range, dz, buttons); }
+{ report(device, MOVE_ABSOLUTE, 0, 0, x, x_range, y, y_range, dz, buttons); }
+
+void mouse_report_pixels(int device, int32_t dx, int32_t dy, uint32_t buttons)
+{ report(device, MOVE_PIXELS, dx, dy, 0, 0, 0, 0, 0, buttons); }
 
 mouse_state *mouse_begin(void)
 {

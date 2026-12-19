@@ -208,3 +208,32 @@ TEST(Mouse, DefaultArrowHasAnOutline)
     EXPECT_EQ(masks[0] & 0x8000, 0);
     EXPECT_EQ(masks[15] & 0x0001, 0x0001);
 }
+
+TEST(Mouse, PixelsMoveAsTheyAre)
+{
+    mouse_state m = text_mouse();
+    int32_t     x, y;
+
+    mouse_set_position(&m, 0, 0);
+    mouse_set_ratio(&m, 16, 32);
+    mouse_set_sensitivity(&m, 100, 100, 1);
+
+    // Fast or slow, at any ratio and sensitivity, 24 pixels are 24 pixels: three cells.
+    EXPECT_EQ(mouse_motion_pixels(&m, 24, 16, 0), (uint32_t)MOUSE_MOVED);
+    EXPECT_EQ(mouse_x(&m), 24);
+    EXPECT_EQ(mouse_y(&m), 16);
+
+    // The mickeys count what a mouse would have counted at the ratio: 16 for 8 pixels across, 32 down.
+    mouse_take_mickeys(&m, &x, &y);
+    EXPECT_EQ(x, 48);
+    EXPECT_EQ(y, 64);
+
+    // Buttons are counted as a mouse's are.
+    EXPECT_EQ(mouse_motion_pixels(&m, 0, 0, MOUSE_LEFT), (uint32_t)MOUSE_LEFT_DOWN);
+    EXPECT_EQ(mouse_motion_pixels(&m, 0, 0, 0), (uint32_t)MOUSE_LEFT_UP);
+
+    // The range holds it.
+    mouse_motion_pixels(&m, -1000, 5000, 0);
+    EXPECT_EQ(mouse_x(&m), 0);
+    EXPECT_EQ(mouse_y(&m), 192);
+}
