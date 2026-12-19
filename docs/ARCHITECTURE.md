@@ -3688,3 +3688,18 @@ with the move engine (D207), so a power cut leaves either order whole; FAT12's a
 place, is written over in one write. exFAT's short name file (D016) is keyed by long name, so it needs no change.
 Clearing unused space writes zeros over every free cluster, so that deleted data cannot be read back; it also ends what
 UNDELETE could recover.
+
+### D210: DEFRAG locks the drive while it works, and shows its map from the model and the drive's reads and writes
+
+2026-12-19. DEFRAG reads a drive with DOS64_IOCTL_READ_SECTORS while it shows it, and locks it with
+DOS64_IOCTL_LOCK_VOLUME while it sorts, optimizes and clears: the lock dismounts the volume, so no file is open on it
+and no cache holds its old FAT or directories, and the model is read again under it; unlocking flushes the disk cache
+and the volume is mounted afresh when next used. That works on the drive DOS64 started from while COMMAND.COM runs from
+it, as the shell keeps no file open. The screen is MS-DOS DEFRAG's: a map of blocks of clusters (used, unused, bad,
+unmovable, and r and W where the drive is read and written, as the I/O passes through DEFRAG's device), a status box and
+a legend, with the recommendation after the drive is read: Full Optimization when there are gaps among the data that can
+move, Unfragment Files Only when files are in pieces but the data is packed, or none. Speed Disk's tools are its
+Information menu: the statistics, a fragmentation report as a tree of directories and a table of files, and a walk
+through the map's blocks listing the files in each. Esc is noticed between moves, which leave the volume whole. With a
+drive and a method on the command line, DEFRAG works without asking and prints how it ended; its exit codes are MS-DOS
+DEFRAG's.

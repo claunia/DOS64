@@ -342,6 +342,28 @@ With `-parallel file:lpt.txt`, LPT1 writes into lpt.txt on the host.
    ends with `C:\DOS64\SYSINFO.IDS canceled by operator`, a line end and a form feed.
 3. **Again.** A second `PRINT /D:LPT2 X.TXT` says that /D is ignored, and prints on LPT1.
 
+## DEFRAG
+
+With a blank 1.44 MB diskette in A: (`mkfs.fat -C fl.img 1440`) holding MK.BAT, which appends `DIR C:\DOS64`'s
+output in turns to A.TXT, B.TXT, C.TXT and H.TXT, then to SUB\D.TXT and A.TXT, hides H.TXT and deletes B.TXT; and a
+second disk with an exFAT partition as D: (`-device ide-hd,bus=ide.2`), MK.BAT run there too.
+
+1. **The recommendation.** `DEFRAG A:` shows the map with H.TXT's pieces as X, unmovable, and the gaps B.TXT left, and
+   recommends Full Optimization with the share of the data in files not in pieces.
+2. **Optimizing.** Optimize shows r and W in the blocks being read and written, the cluster, the gauge and the elapsed
+   time, and ends with `Drive A: is optimized.`; the data is packed, A.TXT and C.TXT whole after H.TXT's pieces.
+3. **At once.** `DEFRAG A: /FF /SN- /V` optimizes without asking and prints `Drive A: is optimized.`; `ECHO %?` gives
+   0. On the host, `fsck.fat -n` finds nothing, every file is X.TXT repeated as many times as MK.BAT appended it,
+   and `mdir` lists SUB first, then X.TXT, MK.BAT, H.TXT, C.TXT and A.TXT.
+4. **Stopping.** `DEFRAG A: /H`, Optimize, then Esc asks whether to stop; Stop says it was stopped before it finished,
+   and on the host the diskette is clean, every file whole.
+5. **exFAT and the tools.** `DEFRAG` asks for a drive; on D: Information gives the Disk Statistics, the Fragmentation
+   Report (the directories as a tree, each file's share in one piece, its pieces and clusters) and the Walk Map, whose
+   Enter lists the files in a block. Options set Full, File Reorder, sorting by extension, read after write and
+   clearing unused space; Alt+B optimizes. On the host `fsck.exfat -n` finds D: clean and the files intact.
+6. **The boot drive.** `DEFRAG C: /U` locks C: while COMMAND.COM runs from it, optimizes and gives 0; `fsck.fat -n`
+   finds C: clean.
+
 ## Expected result
 
 Each program does what its scenario says, with the messages it gives.

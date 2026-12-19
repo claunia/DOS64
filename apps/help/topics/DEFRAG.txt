@@ -1,0 +1,88 @@
+.topic DEFRAG
+.title DEFRAG
+Reorganizes the files on a FAT12, FAT16, FAT32 or exFAT drive so that each
+file is in one piece and the free space is in one piece after them, which
+makes the drive faster to read. It has MS-DOS DEFRAG's methods and Norton
+Speed Disk's: directories first, file reorder, unfragmenting the free space,
+files to place first and files never moved, and the statistics, a
+fragmentation report and a walk through the drive's map.
+
+DEFRAG [drive:] [/F | /FD | /FF | /U | /Q] [/S[:]order] [/H] [/V] [/B]
+       [/SKIPHIGH] [/LCD | /BW | /G0]
+
+  drive:     The drive to optimize.
+  /F         Full optimization: every file in one piece, and no gaps.
+  /FD        Full optimization with the directories first.
+  /FF        Full optimization with the directories first and the files
+             after them, directory by directory.
+  /U         Unfragments files only, leaving gaps between them.
+  /Q         Unfragments the free space only, leaving files in pieces.
+  /S         Sorts the entries of every directory:
+  order        N by name, E by extension, D by date and time, S by size;
+               a - after the letter sorts the other way, as /SN-.
+  /H         Moves hidden and system files too.
+  /V         Reads back everything it writes, to check it.
+  /B         Restarts the computer when done.
+  /SKIPHIGH  Accepted, and has no effect on DOS64.
+  /LCD, /BW  Uses the colours of a monochrome screen.
+  /G0        Does not use the mouse.
+
+With a drive and a method, DEFRAG optimizes at once, without asking, and ends
+saying how it went.
+.page Notes
+Without a drive, DEFRAG asks for one. It reads the drive, shows its map and
+recommends a method: Full Optimization when there are gaps among the data,
+Unfragment Files Only when files are in pieces but the data is packed, or
+none. Optimize starts; Configure leaves the menus to choose first.
+
+Each block of the map stands for one or more clusters, as the legend says:
+used, unused, bad, or unmovable. While DEFRAG works, the blocks being read
+show r and the blocks being written W. Esc asks whether to stop; what was
+done stays done, and the drive is whole.
+
+The menus:
+
+  Optimize     Begin Optimization (Alt+B), Drive, Map Legend, About, Exit.
+  Information  Disk Statistics: sizes, files, directories, files in
+               pieces and the free space's runs. Fragmentation Report:
+               the directories as a tree and, for the one chosen, each
+               file's share in one piece, its pieces and its clusters.
+               Walk Map: the arrows move through the map's blocks, and
+               Enter lists the files with clusters in a block.
+  Options      Optimization Method, File Sort, Files to Place First,
+               Unmovable Files, and Other Options: read after write,
+               clearing unused space when done (zeros over every free
+               cluster, which also ends what UNDELETE could recover), and
+               moving hidden and system files.
+
+The methods besides those of the switches: Directories Only puts the
+directories first, each in one piece, and moves files only out of their
+way. Files to Place First and Unmovable Files take patterns such as *.EXE,
+separated by blanks.
+
+Some files never move: hidden and system files without /H, the unmovable
+ones, MIRROR.FIL and MIRORSAV.FIL, which UNFORMAT finds by their clusters,
+and exFAT's allocation bitmap and up-case table. Around them, DEFRAG keeps
+files whole first: a gap between them that no file fits stays free.
+
+DEFRAG locks the drive while it works, so no file may be open on it; on the
+drive DOS64 started from, run it from the prompt with no other program
+running. Every move copies the data to free space first and frees the old
+clusters last: should the power fail, the files are whole, and CHKDSK
+reclaims the clusters lost. DEFRAG needs one free cluster.
+
+Exit codes: 0 done, 1 an invalid switch or no screen, 2 too little free
+space, 3 stopped, 4 the drive cannot be optimized or locked, 5 a sector
+could not be read, 6 a sector could not be written, 8 not enough memory.
+
+Related: <CHKDSK>, <SCANDISK>, <MIRROR>, <UNDELETE>
+.page Examples
+  DEFRAG
+Asks for a drive, and recommends a method.
+
+  DEFRAG C: /F /SN
+Optimizes drive C: fully, sorting every directory by name, and ends.
+
+  DEFRAG D: /FD /H /V
+Puts D:'s directories first, moves hidden and system files too, and reads
+back what it writes.
