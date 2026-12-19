@@ -27,7 +27,8 @@
  * backup on a removable disk and its \BACKUP directory on a fixed one, or a directory. The files are written in DOS64's
  * variant of MS-DOS's format, with their long names; each one's directory is kept from the root of its drive, as
  * RESTORE puts it back. Without /A, the backup files already in the destination are erased first. Each file backed up
- * loses its archive bit, as with MS-DOS's BACKUP.
+ * loses its archive bit, as with MS-DOS's BACKUP. On diskettes, a file that does not fit goes on in the next one,
+ * asked for as MS-DOS asks for it (D183).
  */
 
 #include <ctype.h>
@@ -60,6 +61,8 @@ static struct
     bk_control control;
     FILE      *data, *log_file;
     uint64_t   data_size;
+    uint64_t   free_at_start, data_at_start;  ///< The diskette's free bytes and BACKUP.nnn's size when it was started.
+    uint32_t   cluster;
     uint8_t    disk;
     unsigned   files, failed;
     uint8_t   *buffer;
@@ -277,29 +280,68 @@ static bool reopen(void)
     return true;
 }
 
-static bool start_disk(void)
+/** Notes the diskette's free space, from which room() counts what still fits on it. */
+static void measure(void)
+{
+    dos64_drive_info info;
+
+    if(!b.removable || dos64_get_drive_info(b.target_drive - 'A' + 1, &info) < 0 || !info.cluster_size) return;
+
+    b.cluster       = info.cluster_size;
+    b.free_at_start = info.free_clusters * info.cluster_size;
+    b.data_at_start = b.data_size;
+}
+
+static uint64_t round_up(uint64_t n) { return (n + b.cluster - 1) / b.cluster * b.cluster; }
+
+/**
+ * The bytes of data that still fit in BACKUP.nnn: the diskette's free clusters when it was started, less those that
+ * CONTROL.nnn will take with a block or two more, and those written since. Unbounded but on a diskette.
+ */
+static uint64_t room(void)
+{
+    if(!b.removable || !b.cluster) return UINT64_MAX;
+
+    uint64_t control = round_up(b.control.length + 2 * (BK_PATH_MAX + BK_NAME_MAX + 64));
+
+    if(b.free_at_start <= control) return 0;
+
+    uint64_t most = round_up(b.data_at_start) + (b.free_at_start - control) / b.cluster * b.cluster;
+
+    return most > b.data_size ? most - b.data_size : 0;
+}
+
+/** Starts the diskette, or the directory, of number @p disk: an empty BACKUP.nnn and a CONTROL.nnn in memory. */
+static bool start_disk(uint8_t disk)
 {
     char path[PATH_BYTES + 16];
 
-    b.disk++;
+    b.disk = disk;
     snprintf(path, sizeof(path), "%sBACKUP.%03d", b.target, b.disk);
     b.data_size = 0;
 
     if(!(b.data = fopen(path, "wb")) || !bk_control_start(&b.control, BK_DOS64, b.disk))
     {
+        if(b.data) fclose(b.data);
+
+        b.data = NULL;
         printf("Target can not be used for backup\n");
         return false;
     }
 
+    measure();
+
+    if(b.removable) printf("Diskette Number: %02u\n\n", b.disk);
+
     return true;
 }
 
-/** Writes CONTROL.nnn for the disk, the last one. */
-static bool finish_disk(void)
+/** Writes CONTROL.nnn for the disk, saying whether it is the backup's last. */
+static bool finish_disk(bool last)
 {
     char path[PATH_BYTES + 16];
 
-    bk_control_finish(&b.control, true);
+    bk_control_finish(&b.control, last);
     snprintf(path, sizeof(path), "%sCONTROL.%03d", b.target, b.disk);
 
     FILE *file = fopen(path, "wb");
@@ -316,7 +358,38 @@ static bool finish_disk(void)
 
 /// The files.
 
-static bool start_disk(void);
+/** Asks for the next diskette, erases the backup files on it, and starts it: false when it cannot be used. */
+static bool next_disk(void)
+{
+    if(!finish_disk(false))
+    {
+        printf("Target can not be used for backup\n");
+        return false;
+    }
+
+    if(b.disk == 255)
+    {
+        printf("Too many backup diskettes\n");
+        return false;
+    }
+
+    for(;;)
+    {
+        printf("Insert backup diskette %02u in drive %c:\n", b.disk + 1, b.target_drive);
+        wait_key();
+        erase_old();
+
+        if(!start_disk((uint8_t)(b.disk + 1))) return false;
+
+        if(room()) return true;
+
+        // Full of other files: the same number, on another diskette.
+        printf("Insufficient space on diskette\n");
+        fclose(b.data);
+        b.data = NULL;
+        bk_control_free(&b.control);
+    }
+}
 
 /**
  * Makes the destination ready for the first file, not before, so that a backup that finds nothing to back up leaves
@@ -324,23 +397,38 @@ static bool start_disk(void);
  */
 static bool ready(void)
 {
-    if(b.started) return true;
+    // A diskette that could not be started ends the backup.
+    if(b.started) return b.data != NULL;
 
-    if(b.removable && !b.add)
+    if(b.removable)
     {
-        printf("Insert backup diskette 01 in drive %c:\n", b.target_drive);
+        if(b.add)
+            printf("Insert last backup diskette in drive %c:\n", b.target_drive);
+        else
+            printf("Insert backup diskette 01 in drive %c:\n", b.target_drive);
+
         wait_key();
     }
 
-    if(b.add ? !reopen() : (erase_old(), !start_disk())) return false;
+    if(b.add)
+    {
+        if(!reopen()) return false;
 
-    if(b.removable) printf("Diskette Number: %02u\n\n", b.disk);
+        measure();
+
+        if(b.removable) printf("Diskette Number: %02u\n\n", b.disk);
+    }
+    else if(erase_old(), !start_disk(1))
+        return false;
 
     b.started = true;
     return true;
 }
 
-/** Backs up one file: its data at the end of BACKUP.nnn, and its block in CONTROL.nnn. */
+/**
+ * Backs up one file: its data at the end of BACKUP.nnn, and its block in CONTROL.nnn. On diskettes, what does not fit
+ * goes on in the next one, as the file's next part.
+ */
 static void back_up(const char *path, const dos64_find_data *found)
 {
     bk_file f;
@@ -363,45 +451,70 @@ static void back_up(const char *path, const dos64_find_data *found)
     snprintf(f.name, sizeof(f.name), "%s", found->name);
     snprintf(f.short_name, sizeof(f.short_name), "%s", found->short_name[0] ? found->short_name : found->name);
     f.size       = found->info.size;
-    f.part       = 1;
-    f.offset     = b.data_size;
     f.attributes = found->info.attributes;
     f.time       = dos_time(&found->info.modified);
     f.date       = dos_date(&found->info.modified);
 
-    uint64_t copied = 0;
-    bool     ok     = in != NULL;
+    printf("%s\n", path + 2);
 
-    while(ok && copied < f.size)
+    uint8_t  first = b.disk;
+    uint64_t left  = f.size;
+    bool     ok    = in != NULL;
+
+    for(f.part = 1; ok; f.part++)
     {
-        size_t got = fread(b.buffer, 1, CHUNK, in);
+        uint64_t fits = room();
 
-        if(!got) break;
+        // Not a byte more on this diskette: the file starts, or goes on, in the next one.
+        if(!fits && left)
+        {
+            ok = next_disk();
 
-        ok = fwrite(b.buffer, 1, got, b.data) == got;
-        copied += got;
+            if(f.part == 1) first = b.disk;
+
+            f.part--;
+            continue;
+        }
+
+        uint64_t part = left < fits ? left : fits, copied = 0;
+
+        f.offset = b.data_size;
+
+        while(ok && copied < part)
+        {
+            size_t want = part - copied < CHUNK ? (size_t)(part - copied) : CHUNK;
+            size_t got  = fread(b.buffer, 1, want, in);
+
+            ok = got == want && fwrite(b.buffer, 1, got, b.data) == got;
+            copied += got;
+        }
+
+        left -= copied;
+        b.data_size += copied;
+        f.part_size = copied;
+        f.flags     = (left ? 0 : BK_LAST_PART) | (ok ? BK_COMPLETE : 0);
+        ok          = bk_control_add(&b.control, &f) && ok;
+
+        if(!left) break;
+
+        ok = ok && next_disk();
     }
 
     if(in) fclose(in);
 
-    f.part_size = copied;
-    f.flags     = BK_LAST_PART | (ok && copied == f.size ? BK_COMPLETE : 0);
-    b.data_size += copied;
-
-    if(!ok || copied != f.size || !bk_control_add(&b.control, &f))
+    if(!ok)
     {
-        printf("%s\n*** Not able to backup file ***\n", path + 2);
+        printf("*** Not able to backup file ***\n");
         b.failed++;
         return;
     }
 
-    printf("%s\n", path + 2);
     b.files++;
 
     // Backed up: its archive bit goes, so that /M leaves it until it changes again.
     if(f.attributes & DOS64_ATTR_ARCHIVE) dos64_set_attributes(path, f.attributes & ~DOS64_ATTR_ARCHIVE);
 
-    if(b.log_file) fprintf(b.log_file, "%03u  %s\n", b.disk, path + 2);
+    if(b.log_file) fprintf(b.log_file, "%03u  %s\n", first, path + 2);
 }
 
 /**
@@ -620,7 +733,7 @@ int main(int argc, char **argv)
 
     walk(b.directory);
 
-    bool written = !b.started || finish_disk();
+    bool written = !b.started || !b.data || finish_disk(true);
 
     if(b.log_file) fclose(b.log_file);
 

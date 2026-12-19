@@ -3306,3 +3306,21 @@ files that are not there; /P asks before replacing a read-only file or one chang
 backed-up date and time; /D lists without restoring. The messages are MS-DOS's, with `*** Files were backed up
 mm-dd-yyyy ***` from CONTROL.001. Tested in QEMU with DOS64's backups and with an MS-DOS one written on the host from
 the layout.
+
+### D183: BACKUP fills each diskette and splits the file that does not fit, and RESTORE asks for each diskette in turn
+
+2026-12-19. On a diskette drive, BACKUP writes as much of BACKUP.nnn as fits and asks for the next diskette as MS-DOS
+asked for it, `Insert backup diskette nn in drive A:`, then a key. What fits is counted from the diskette's free
+clusters when it was started, less the clusters CONTROL.nnn will take with room for two more blocks: the FAT driver is
+not asked again after each write, and a disk-full error never ends a part halfway. A file that does not fit is split,
+each part with its number, its offset and its size in its own diskette's CONTROL.nnn, the last part marked as the last;
+CONTROL.nnn is written as each diskette is finished, marked as the last only on the final one. Each new diskette's own
+backup files are erased after the same warning as the first one's (D181); one too full of other files for a part is
+refused with `Insufficient space on diskette` and asked for again, under the same number. With /A on a diskette, BACKUP
+asks for the last backup diskette and goes on from what is free on it. The log names the diskette each file starts on.
+RESTORE, from a diskette drive, asks for each diskette from the first until the one marked last; one whose CONTROL.nnn
+has another number is refused with `Diskette out of sequence` and the same diskette is asked for again, while a first
+diskette without a backup ends RESTORE. A file's later parts are added to it only when its first part was restored, and
+the file is listed once. Fixed disks and directories hold one BACKUP.nnn of any size, as before. Tested in QEMU with
+three 1.44 MB diskettes, a 2.9 MB file split over two and another over three, comparing what was put back, and the parts
+on the diskettes, with the originals.
