@@ -165,6 +165,12 @@ setdos /d"NAMES.TXT"
 echo %_dname
 setdos /d"DESCRIPT.ION"
 
+echo == _SYSERR
+type nothere.txt >& nul
+echo %_syserr
+cd nodir\deeper >& nul
+echo %_syserr
+
 echo == DIR TREE TRUENAME
 md tree
 md tree\leaf

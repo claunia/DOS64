@@ -184,7 +184,7 @@ static bool same_data(const char *source, const char *target, long long from)
 
 static bool copy_data(copy_state *state, const char *source, const char *target, bool append, bool to_device)
 {
-    int input = dos64_open(source, DOS64_OPEN_READ, 0);
+    int input = (int)system_result(dos64_open(source, DOS64_OPEN_READ, 0));
 
     if(input < 0)
     {
@@ -198,7 +198,7 @@ static bool copy_data(copy_state *state, const char *source, const char *target,
             : dos64_open(target,
                          DOS64_OPEN_WRITE | DOS64_OPEN_CREATE | (append ? DOS64_OPEN_APPEND : DOS64_OPEN_TRUNCATE), 0);
 
-    if(output < 0)
+    if(system_result(output) < 0)
     {
         dos64_close(input);
         error(state, "Can't create \"%s\"%s\n", target, "");
@@ -435,6 +435,7 @@ static bool copy_file(void *context, const char *path, const dos64_find_data *da
     {
         if(!on(state, 'Z'))
         {
+            system_result(-DOS64_E_ACCESS_DENIED);
             error(state, "Access denied \"%s\"%s\n", to, "");
             return true;
         }
@@ -485,7 +486,7 @@ static bool copy_file(void *context, const char *path, const dos64_find_data *da
                 if(data->info.attributes & DOS64_ATTR_READ_ONLY)
                     dos64_set_attributes(path, data->info.attributes & ~DOS64_ATTR_READ_ONLY);
 
-                if(dos64_delete(path) < 0) error(state, "Can't delete \"%s\"%s\n", from, "");
+                if(system_result(dos64_delete(path)) < 0) error(state, "Can't delete \"%s\"%s\n", from, "");
             }
         }
 

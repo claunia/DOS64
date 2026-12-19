@@ -96,7 +96,7 @@ static bool change_to(const char *path, bool change_drive)
         if(!target[2]) return true;
     }
 
-    if(dos64_chdir(target) != 0)
+    if(system_result(dos64_chdir(target)) != 0)
     {
         if(change_drive) dos64_set_drive((int)drive);
 
@@ -231,7 +231,7 @@ static int cmd_md(const char *arguments)
                     *p = separator;
                 }
 
-        if(dos64_mkdir(path) < 0)
+        if(system_result(dos64_mkdir(path)) < 0)
         {
             err_print("Unable to create directory \"%s\"\n", argv[i]);
             result = 1;
@@ -244,7 +244,7 @@ static int cmd_md(const char *arguments)
 /** Removes one directory, saying so when it cannot. */
 static bool remove_directory(const char *path)
 {
-    if(dos64_rmdir(path) >= 0)
+    if(system_result(dos64_rmdir(path)) >= 0)
     {
         description_remove(path);
         return true;

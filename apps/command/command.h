@@ -152,6 +152,9 @@ void   env_restore(char **saved, int count);
 /** An internal variable, with its _ (%_cwd is "_cwd"), or ? and ??; false when there is none of that name. */
 bool internal_variable(const char *name, size_t length, char *out, size_t size);
 
+/** Keeps a failed system call's error for %_SYSERR; @p result, as it was. */
+int64_t system_result(int64_t result);
+
 /** Runs a line: parses it and runs its tree. The exit code of what ran last. */
 int run_line(const char *line);
 

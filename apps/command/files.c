@@ -309,6 +309,9 @@ static void split_path(const char *spec, char *directory, size_t size, const cha
 }
 
 /** Visits what @p pattern matches in @p directory, and then, with /S, in its subdirectories. */
+/** Why the search of the first directory failed, for %_SYSERR when nothing matched. */
+static int64_t search_failure;
+
 static long each_in(const char *directory, const char *pattern, const file_selection *selection, file_visit visit,
                     void *context, bool *stop, int depth)
 {
@@ -325,6 +328,8 @@ static long each_in(const char *directory, const char *pattern, const file_selec
     char  *descriptions        = selection->description ? descriptions_load(directory, &descriptions_length) : NULL;
 
     int64_t handle = dos64_find_first(search, all, &data);
+
+    if(handle < 0 && !depth) search_failure = handle;
 
     if(handle >= 0)
     {
@@ -393,6 +398,7 @@ long files_each(const char *spec, const file_selection *selection, file_visit vi
     bool stop  = false;
 
     snprintf(list, sizeof(list), "%s", spec);
+    search_failure = 0;
 
     // An include list: a;b;c, where names without a directory take the first one's.
     for(char *part = strtok(list, ";"); part && !stop; part = strtok(NULL, ";"))
@@ -421,6 +427,9 @@ long files_each(const char *spec, const file_selection *selection, file_visit vi
 
         count += each_in(directory, *name ? name : "*", selection, visit, context, &stop, 0);
     }
+
+    // A missing directory says so; otherwise nothing matched the name.
+    if(!count) system_result(search_failure == -DOS64_E_PATH_NOT_FOUND ? search_failure : -DOS64_E_FILE_NOT_FOUND);
 
     return count;
 }

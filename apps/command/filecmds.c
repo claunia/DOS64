@@ -62,7 +62,7 @@ static bool type_file(void *context, const char *path, const dos64_find_data *da
 
     if(data->info.attributes & DOS64_ATTR_DIRECTORY) return true;
 
-    int handle = dos64_open(path, DOS64_OPEN_READ, 0);
+    int handle = (int)system_result(dos64_open(path, DOS64_OPEN_READ, 0));
 
     if(handle < 0)
     {
@@ -214,6 +214,8 @@ static bool delete_file(void *context, const char *path, const dos64_find_data *
     if((data->info.attributes & (DOS64_ATTR_READ_ONLY | DOS64_ATTR_HIDDEN | DOS64_ATTR_SYSTEM)) &&
        !has_switch(&state->found, 'Z'))
     {
+        system_result(-DOS64_E_ACCESS_DENIED);
+
         if(!has_switch(&state->found, 'E')) err_print("Can't delete \"%s\"\n", full);
 
         return true;
@@ -249,7 +251,7 @@ static bool delete_file(void *context, const char *path, const dos64_find_data *
 
         if(has_switch(&state->found, 'W')) wipe(path, data->info.size);
 
-        if(dos64_delete(path) < 0)
+        if(system_result(dos64_delete(path)) < 0)
         {
             if(!has_switch(&state->found, 'E')) err_print("Can't delete \"%s\"\n", full);
 
@@ -463,7 +465,7 @@ static bool rename_file(void *context, const char *path, const dos64_find_data *
 
     if(!has_switch(&state->found, 'Q') && !has_switch(&state->found, 'T')) out_print("%s -> %s\n", from, to);
 
-    if(!has_switch(&state->found, 'N') && dos64_rename(path, target) < 0)
+    if(!has_switch(&state->found, 'N') && system_result(dos64_rename(path, target)) < 0)
     {
         if(!has_switch(&state->found, 'E')) err_print("Can't rename \"%s\" to \"%s\"\n", from, to);
 

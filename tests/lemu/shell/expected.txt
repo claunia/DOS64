@@ -89,6 +89,9 @@ Deleting C:\STEST\touched.txt
 Four short lines
 DESCRIPT.ION
 NAMES.TXT
+== _SYSERR
+2
+3
 == DIR TREE TRUENAME
 C:\STEST\tree\leaf
 C:\STEST\tree\leaf\file.txt

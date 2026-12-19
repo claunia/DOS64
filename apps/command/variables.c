@@ -130,6 +130,13 @@ static void current_directory(char *out, size_t size)
     if(dos64_getcwd(0, out, size) < 0) snprintf(out, size, "%c:\\", 'A' + (int)dos64_get_drive());
 }
 
+int64_t system_result(int64_t result)
+{
+    if(result < 0) shell.system_error = (int)-result;
+
+    return result;
+}
+
 bool internal_variable(const char *name, size_t length, char *out, size_t size)
 {
     char       text[PATH_BYTES], lower[32];

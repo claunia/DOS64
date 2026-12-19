@@ -45,7 +45,9 @@ Internal variables: errors and results
   %??          How the last program ended: 0 normally, 1 by Ctrl+C, 2 by
                a critical error, 3 staying resident, 4 by a fault.
   %_?          The result of the last internal command.
-  %_SYSERR     The last system error; DOS64 always gives 0.
+  %_SYSERR     The last error the system gave a command, by DOS's codes:
+               2 for a file not found, 3 for a path, 5 for access denied
+               and so on; 0 until one fails.
 
 Drives and directories
 

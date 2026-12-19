@@ -264,7 +264,7 @@ int run_program(const char *path, const char *arguments)
 
     snprintf(line, sizeof(line), "%s%s", *arguments ? " " : "", arguments);
 
-    long long result = dos64_exec(path, line + (*line == ' ' ? 1 : 0), env_block(), 0);
+    long long result = system_result(dos64_exec(path, line + (*line == ' ' ? 1 : 0), env_block(), 0));
 
     if(result < 0)
     {
@@ -397,7 +397,7 @@ static int open_target(const char *name, bool append, bool input)
               : dos64_open(
                     name, DOS64_OPEN_WRITE | DOS64_OPEN_CREATE | (append ? DOS64_OPEN_APPEND : DOS64_OPEN_TRUNCATE), 0);
 
-    if(handle < 0) err_print("%s \"%s\"\n", input ? "File not found" : "Cannot create", name);
+    if(system_result(handle) < 0) err_print("%s \"%s\"\n", input ? "File not found" : "Cannot create", name);
 
     return handle;
 }
