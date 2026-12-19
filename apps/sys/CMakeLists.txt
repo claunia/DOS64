@@ -16,8 +16,8 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
-# Builds SYS.EXE with the DOS64 SDK, and with it lib/part, for finding the EFI System partition, and lib/fs's FAT
-# driver and formatter, for writing the loader on it, and lib/efiboot for its UEFI boot entry.
+# Builds SYS.EXE with the DOS64 SDK, and with it lib/efiboot, which puts the loader on the EFI System partition with
+# lib/part and lib/fs's FAT driver and formatter, and makes the UEFI boot entry.
 
 cmake_minimum_required(VERSION 3.25)
 project(sys LANGUAGES C)
@@ -29,6 +29,7 @@ add_executable(sys
     "${lib}/base/src/crc32.c"
     "${lib}/base/src/string.c"
     "${lib}/efiboot/src/efiboot.c"
+    "${lib}/efiboot/src/esp.c"
     "${lib}/fs/src/aliases.c"
     "${lib}/fs/src/fat.c"
     "${lib}/fs/src/fat_format.c"

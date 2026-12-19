@@ -50,4 +50,50 @@ bool efiboot_set_default(uint16_t number);
 /** Lists the boot entries in BootOrder's order. */
 void efiboot_list(void);
 
+// ----- The loader on the EFI System partition
+
+/**
+ * Finds the partition of disk @p disk (DOS64_DISK_FIRST and up) starting at @p first, or with @p first 0 its EFI System
+ * partition, for its boot entry; its disk's sector size in @p sector_size. False when there is none.
+ */
+bool efiboot_find_partition(uint8_t disk, uint64_t first, efiboot_partition *where, uint32_t *sector_size);
+
+/** Reads \EFI\BOOT\BOOTX64.EFI from the EFI System partition @p esp of @p disk, from malloc; NULL when it cannot. */
+uint8_t *efiboot_read_loader(uint8_t disk, const efiboot_partition *esp, uint32_t sector_size, size_t *size);
+
+/**
+ * Writes the loader to \EFI\BOOT\BOOTX64.EFI on the EFI System partition @p esp of @p disk, formatting it first when it
+ * holds no file system.
+ */
+bool efiboot_write_loader(uint8_t disk, const efiboot_partition *esp, uint32_t sector_size, const uint8_t *loader,
+                          size_t size);
+
+typedef enum
+{
+    EFIBOOT_OK,
+    EFIBOOT_NOT_A_DRIVE,  ///< The drive is no volume of a disk DOS64 can read.
+    EFIBOOT_NEEDS_ESP,    ///< An exFAT drive, on a disk without an EFI System partition: FDISK /ESP makes one.
+    EFIBOOT_LOADER,       ///< The loader could not be written.
+    EFIBOOT_ENTRY         ///< The UEFI boot entry could not be written.
+} efiboot_status;
+
+/** What efiboot_place did. */
+typedef struct
+{
+    bool     esp;        ///< The loader is on the disk's EFI System partition, else in the drive's \EFI\BOOT.
+    bool     unchanged;  ///< The EFI System partition had this loader already, and was not written.
+    bool     entry;      ///< A boot entry was made or updated.
+    uint16_t number;     ///< Its number, Boot####.
+    char     description[80];
+} efiboot_placed;
+
+/**
+ * Puts @p loader where the firmware starts it for drive @p drive, DOS64's system drive: on its disk's EFI System
+ * partition, or in the drive's own \EFI\BOOT when the disk has none and the drive is FAT. With @p boot_entry, makes or
+ * updates the drive's UEFI boot entry, "DOS64 (label)", first in BootOrder with @p make_default, else where it is, or
+ * last when new. A disk without a partition table gets no entry.
+ */
+efiboot_status efiboot_place(char drive, const uint8_t *loader, size_t size, bool boot_entry, bool make_default,
+                             efiboot_placed *placed);
+
 #endif  // DOS64_EFIBOOT_EFIBOOT_H
