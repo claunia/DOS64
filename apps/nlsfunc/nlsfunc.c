@@ -40,10 +40,10 @@ int main(int argc, char **argv)
     {
         if(!strcmp(argv[i], "/?"))
         {
-            printf("Loads country-specific information.\n\n"
+            printf("Lets programs change the code page and the country while DOS64 runs.\n\n"
                    "NLSFUNC [[drive:][path]filename]\n\n"
-                   "  [drive:][path]filename  Specifies the file containing country-specific\n"
-                   "                          information.\n");
+                   "  [drive:][path]filename  The country file to read them from, in place of\n"
+                   "                          the one CONFIG.SYS names or \\DOS64\\COUNTRY.SYS.\n");
             return 0;
         }
 

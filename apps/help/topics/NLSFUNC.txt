@@ -5,8 +5,8 @@ DOS64 which country file to read for them.
 
 NLSFUNC [[drive:][path]filename]
 
-  [drive:][path]filename  Specifies the file containing country-specific
-                          information.
+  [drive:][path]filename  The country file to read them from, in place of
+                          the one CONFIG.SYS names or \DOS64\COUNTRY.SYS.
 .page Notes
 DOS64's kernel holds the country data and the code pages itself, and reads
 COUNTRY.SYS on its own. NLSFUNC therefore does not stay in memory: it only
