@@ -3794,7 +3794,10 @@ and recording them with `lib/pkg`, as PKG does, so that installing DOS64 depends
 (for FreeDOS's deflate) are submodules built into the SDK's sysroot, under their BSD and zlib licenses. mkimage makes
 two USB images of the packages, to be written to a stick: the installer, which has DOS64 alone to start from and every
 package in `\PACKAGES` as a repository, and starts SETUP when it boots, SETUP installing from there; and the live image,
-with every package installed, with its records, to use DOS64 from the stick.
+with every package installed, with its records, to use DOS64 from the stick. Both are FAT32 disks with an EFI System
+partition, made by mkimage from directories that `mkpkg install` fills from the build's repository with `lib/pkg`, as
+PKG installs on a drive: every package for the live image; DOS64 alone for the installer, beside the repository in
+`\PACKAGES` and an AUTOEXEC.BAT that runs SETUP.
 
 ### D214: DOS64's built-in PATH is its own directory alone, and AUTOEXEC.BAT adds the rest
 

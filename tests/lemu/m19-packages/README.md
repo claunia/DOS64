@@ -48,6 +48,13 @@ if=none,id=r,format=raw,file=repo.img -device ide-hd,drive=r,bus=ahci.2"`; it is
    all 16, `PKG INFO CHOICE DEBUG /UNSIGNED` gives CHOICE 4.4a from FDBASE, the first of the four with that version, and
    DEBUG 2.51 from DOS64, newer than FreeDOS's 2.50; `PKG LIST /AVAILABLE /UNSIGNED` lists CHOICE once.
 
+10. **The USB images.** `dos64-usb-installer.img` on a USB flash drive (`-device qemu-xhci,id=x -drive
+    if=none,id=u0,format=raw,file=usb.img -device usb-storage,bus=x.0,drive=u0,bootindex=0`), with a blank disk on
+    AHCI and fresh firmware variables, boots to SETUP's welcome; after F3, `PKG LIST` lists DOS64 alone, `PKG LIST
+    /AVAILABLE` DEMOS, DOS64 (installed), SDK and TESTS, and `PKG REPO` repository C, `C:\PACKAGES`, signed.
+    `dos64-usb-live.img` boots to the prompt; `PKG LIST` lists DEMOS, DOS64, SDK and TESTS, `PKG VERIFY` finds each
+    as installed, and `C:\DOS64\LICENSES` holds their licenses.
+
 ## Expected result
 
 PKG does what the scenario says, with the messages it gives.

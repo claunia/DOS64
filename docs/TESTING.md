@@ -77,12 +77,14 @@ fields read and write.
 | NVMe shell      | Variant `nvme-shell`: the M9 shell suite booted from NVMe
 | USB             | Variant `usb`: no PS/2; xHCI with a keyboard, a hub with another and a flash drive
 | USB boot        | Variant `usb-boot`: `dos64.img` on a USB flash drive, no AHCI disk, no PS/2
+| USB installer   | `dos64-usb-installer.img` on an xHCI flash drive, `bootindex=0`, a blank AHCI disk: starts SETUP
+| USB live        | `dos64-usb-live.img` on an xHCI flash drive, `bootindex=0`: every package installed
 | Serial          | COM1, read through LEMU's serial tools
 | Display         | Standard VGA with GOP via OVMF, captured with LEMU's screenshot tool
 | Variants        | Floppy (FAT12), exFAT with ESP, NVMe, USB input and storage without PS/2, network cards
 
 VM definitions and launch notes are in `tests/lemu/vms/`. Images are built by `tools/mkimage`, run from the
-`images` build target.
+`images` build target, and the USB images from the `usb-images` target, after the packages.
 
 ### Conventions
 

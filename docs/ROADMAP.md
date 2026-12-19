@@ -1050,7 +1050,7 @@ installs and removes FreeDOS's packages too. SETUP installs them itself, with `l
 - [x] `PKG REPO ADD prefix FDNPKG.CFG`: the FreeDOS repositories its `REPO` lines name, a file or an address, added as
       `prefix-GROUP`
 - [x] Of a package that several repositories have, the newest version; of the same version, the first repository's
-- [ ] The USB images: mkimage makes two, to be written to a USB stick and started on a UEFI computer. The installer,
+- [x] The USB images: mkimage makes two, to be written to a USB stick and started on a UEFI computer. The installer,
       `dos64-usb-installer.img`, has DOS64 alone to start from, every package in `\PACKAGES` as a repository, its
       packages not installed, and starts SETUP when it boots. The live image, `dos64-usb-live.img`, has every package
       installed, with its records, to use DOS64 from the stick. The other images stay as the tests use them
