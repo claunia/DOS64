@@ -23,12 +23,18 @@
  * Usage:
  *   mkpkg build --root <stage> --definitions <dir> --source-root <dir> --version <version> --output <dir>
  *               [--sources <file>] [--url <url>] [--level <1-22>]
+ *   mkpkg index --directory <dir> [--title <text>] [--key <private key>]
+ *   mkpkg key --private <file> --public <file>
  *
  * build reads every packages/NAME.INI of --definitions, gives each file of the staged tree to the package with the
  * longest path holding it, and fails when a file has none. Each package, NAME.PKG in --output, holds PACKAGE.INI, its
  * files, its components' license texts from --source-root in DOS64\LICENSES\NAME, and SOURCE.TXT there, saying where
  * the source is: --url, and the commits of the repository and its submodules that --sources lists, a line each, the
  * repository's first as "<commit> .", with "modified" on a line of its own when the tree had uncommitted changes.
+ *
+ * index writes INDEX.INI in --directory, the index of the DOS64 packages (.PKG) and FreeDOS packages (.ZIP) there,
+ * and with --key INDEX.SIG, its signature by that private key in PEM; without --key, an INDEX.SIG there goes, as it
+ * no longer signs the index. key makes a new ECDSA P-256 key pair in PEM, refusing to write over a private key.
  *
  * Files are compressed with Zstandard at --level, 9 when not given. They are dated by SOURCE_DATE_EPOCH when it is
  * set, so that the same files give the same packages, and by their own times otherwise.
@@ -47,10 +53,15 @@
 #include <time.h>
 #include <unistd.h>
 
+#include <mbedtls/ctr_drbg.h>
+#include <mbedtls/entropy.h>
+
+#include <pkg/index.h>
 #include <pkg/manifest.h>
 #include <pkg/zip.h>
 
 #include "definition.h"
+#include "index.h"
 
 #define MAX_DEFINITIONS 64
 
@@ -431,8 +442,121 @@ static void build_package(const mkpkg_definition *d, int index, const char *sour
 static void usage(void)
 {
     fprintf(stderr, "usage: mkpkg build --root <stage> --definitions <dir> --source-root <dir> --version <version>\n"
-                    "                   --output <dir> [--sources <file>] [--url <url>] [--level <1-22>]\n");
+                    "                   --output <dir> [--sources <file>] [--url <url>] [--level <1-22>]\n"
+                    "       mkpkg index --directory <dir> [--title <text>] [--key <private key>]\n"
+                    "       mkpkg key --private <file> --public <file>\n");
     exit(2);
+}
+
+// ----- Keys and indexes
+
+static mbedtls_entropy_context  entropy;
+static mbedtls_ctr_drbg_context drbg;
+
+static void start_random(void)
+{
+    mbedtls_entropy_init(&entropy);
+    mbedtls_ctr_drbg_init(&drbg);
+
+    if(mbedtls_ctr_drbg_seed(&drbg, mbedtls_entropy_func, &entropy, (const unsigned char *)"mkpkg", 5) != 0)
+        die("cannot gather entropy for the key");
+}
+
+static void write_text(const char *path, const char *text, mode_t mode)
+{
+    int fd = open(path, O_CREAT | O_TRUNC | O_WRONLY, mode);
+
+    if(fd < 0 || write(fd, text, strlen(text)) != (ssize_t)strlen(text) || close(fd) != 0)
+        die("cannot write %s: %s", path, strerror(errno));
+}
+
+static int make_key(int argc, char **argv)
+{
+    const char *private_path = NULL, *public_path = NULL;
+
+    for(int i = 2; i + 1 < argc; i += 2)
+        if(!strcmp(argv[i], "--private"))
+            private_path = argv[i + 1];
+        else if(!strcmp(argv[i], "--public"))
+            public_path = argv[i + 1];
+        else
+            usage();
+
+    if(!private_path || !public_path) usage();
+
+    if(access(private_path, F_OK) == 0) die("%s exists: a private key is not written over", private_path);
+
+    char *secret, *public_key;
+
+    start_random();
+
+    if(!pkg_make_key(mbedtls_ctr_drbg_random, &drbg, &secret, &public_key)) die("cannot make the key");
+
+    // The private key is its owner's alone.
+    write_text(private_path, secret, 0600);
+    write_text(public_path, public_key, 0644);
+
+    char id[33];
+
+    pkg_key_id((const uint8_t *)public_key, strlen(public_key), id);
+    printf("mkpkg: key %s: the private key in %s, the public one in %s\n", id, private_path, public_path);
+    free(secret);
+    free(public_key);
+    return 0;
+}
+
+static int make_index(int argc, char **argv)
+{
+    const char *directory = NULL, *title = NULL, *key = NULL;
+
+    for(int i = 2; i + 1 < argc; i += 2)
+        if(!strcmp(argv[i], "--directory"))
+            directory = argv[i + 1];
+        else if(!strcmp(argv[i], "--title"))
+            title = argv[i + 1];
+        else if(!strcmp(argv[i], "--key"))
+            key = argv[i + 1];
+        else
+            usage();
+
+    if(!directory) usage();
+
+    pkg_index index;
+    char      error[PKG_PATH_MAX + 256], path[PKG_PATH_MAX * 2];
+
+    if(!mkpkg_index_directory(directory, title, &index, error, sizeof(error))) die("%s", error);
+
+    char *text = pkg_index_format(&index);
+
+    if(!text) die("not enough memory");
+
+    snprintf(path, sizeof(path), "%s/%s", directory, PKG_INDEX_FILE);
+    write_text(path, text, 0644);
+    snprintf(path, sizeof(path), "%s/%s", directory, PKG_SIGNATURE_FILE);
+
+    if(key)
+    {
+        char *secret = read_text(key), *signature;
+
+        if(!secret) die("cannot read %s", key);
+
+        start_random();
+
+        if(!pkg_sign((const uint8_t *)text, strlen(text), (const uint8_t *)secret, strlen(secret),
+                     mbedtls_ctr_drbg_random, &drbg, &signature))
+            die("%s is not an ECDSA P-256 private key in PEM", key);
+
+        write_text(path, signature, 0644);
+        free(signature);
+        free(secret);
+    }
+    else
+        unlink(path);
+
+    printf("mkpkg: %s indexes %u packages%s\n", directory, index.count, key ? ", signed" : "");
+    free(text);
+    pkg_index_free(&index);
+    return 0;
 }
 
 int main(int argc, char **argv)
@@ -440,6 +564,10 @@ int main(int argc, char **argv)
     const char *root = NULL, *definitions = NULL, *source_root = NULL, *version = NULL, *output = NULL;
     const char *sources_file = NULL, *url = NULL;
     int         level = 9;
+
+    if(argc >= 2 && !strcmp(argv[1], "index")) return make_index(argc, argv);
+
+    if(argc >= 2 && !strcmp(argv[1], "key")) return make_key(argc, argv);
 
     if(argc < 2 || strcmp(argv[1], "build")) usage();
 

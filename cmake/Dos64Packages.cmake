@@ -17,7 +17,8 @@
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
 # DOS64's packages (D213): mkpkg makes NAME.PKG in <build>/packages for each definition in packages/, from the staged
-# tree, with each package's license texts and SOURCE.TXT naming DOS64_SOURCE_URL and the commits it is made from.
+# tree, with each package's license texts and SOURCE.TXT naming DOS64_SOURCE_URL and the commits it is made from, and
+# the repository's index, INDEX.INI, signed in INDEX.SIG with DOS64_PACKAGE_KEY when it is set.
 
 include_guard(GLOBAL)
 
@@ -27,6 +28,19 @@ set(DOS64_PACKAGES_DIR "${CMAKE_BINARY_DIR}/packages")
 set(DOS64_SOURCE_URL "https://github.com/claunia/DOS64"
     CACHE STRING "Where DOS64's source is published, which each package's SOURCE.TXT names")
 set(DOS64_PACKAGE_LEVEL 9 CACHE STRING "Zstandard's level for the packages, 1 to 22")
+set(DOS64_PACKAGE_KEY ""
+    CACHE FILEPATH "The private key, ECDSA P-256 in PEM, that signs the packages' index; empty for none")
+
+# Puts the public keys of packages/KEYS, which PKG trusts to sign repositories, in \DOS64\PKGKEYS. Call before the
+# images target is added.
+function(dos64_stage_package_keys)
+    file(GLOB keys CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/packages/KEYS/*.PEM")
+
+    foreach(key IN LISTS keys)
+        get_filename_component(name "${key}" NAME)
+        dos64_stage_file(FILE "${key}" DESTINATION DOS64/PKGKEYS/${name})
+    endforeach()
+endfunction()
 
 # Adds the packages target. Call once, after every module has staged its files.
 function(dos64_add_packages_target)
@@ -35,6 +49,14 @@ function(dos64_add_packages_target)
     file(GLOB definitions CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/packages/*.INI")
 
     set(sources "${DOS64_PACKAGES_DIR}/SOURCES.TXT")
+    set(sign "")
+    set(key_file "")
+
+    # The index is signed when the build has the key; otherwise it is made unsigned.
+    if(DOS64_PACKAGE_KEY)
+        set(sign --key "${DOS64_PACKAGE_KEY}")
+        set(key_file "${DOS64_PACKAGE_KEY}")
+    endif()
     set(stamp "${DOS64_PACKAGES_DIR}/packages.stamp")
 
     # The commits, looked at on every build, and written only when they change.
@@ -49,11 +71,12 @@ function(dos64_add_packages_target)
         COMMAND "${DOS64_MKPKG}" build --root "${DOS64_STAGE_DIR}" --definitions "${PROJECT_SOURCE_DIR}/packages"
                 --source-root "${PROJECT_SOURCE_DIR}" --version "${PROJECT_VERSION}" --output "${DOS64_PACKAGES_DIR}"
                 --sources "${sources}" --url "${DOS64_SOURCE_URL}" --level "${DOS64_PACKAGE_LEVEL}"
+        COMMAND "${DOS64_MKPKG}" index --directory "${DOS64_PACKAGES_DIR}" --title "DOS64 ${PROJECT_VERSION}" ${sign}
         COMMAND "${CMAKE_COMMAND}" -E touch "${stamp}"
         # The files, not the targets that always run, which would make the packages again on every build: mkpkg and
         # the commits are only written when they change.
-        DEPENDS "${DOS64_MKPKG}" "${sources}" ${stage_targets} ${staged} ${definitions}
-        COMMENT "Making DOS64's packages"
+        DEPENDS "${DOS64_MKPKG}" "${sources}" ${stage_targets} ${staged} ${definitions} ${key_file}
+        COMMENT "Making DOS64's packages and their index"
         VERBATIM)
 
     add_custom_target(packages ALL DEPENDS "${stamp}")

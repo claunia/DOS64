@@ -91,6 +91,7 @@ else()
     endif()
 
     dos64_add_help_file()
+    dos64_stage_package_keys()
     dos64_add_images_target()
     dos64_add_packages_target()
 endif()

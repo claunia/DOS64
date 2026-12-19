@@ -1010,11 +1010,14 @@ installs and removes FreeDOS's packages too. SETUP installs through it.
       has the longest path holding it, and the build makes `DOS64.PKG`, `DEMOS.PKG`, `SDK.PKG` and `TESTS.PKG` in
       `<build>/packages`, each with its components' licenses (`[Licenses]`) in `\DOS64\LICENSES\NAME\` and
       `SOURCE.TXT` saying where its source is (`DOS64_SOURCE_URL`), at which commits
-- [ ] Repositories: a directory or a URL with `INDEX.INI`, each package's kind (DOS64's or FreeDOS's), version,
-      file, size, SHA-256, title, description, group and dependencies, signed with ECDSA P-256 by the build's key; PKG
-      trusts the keys in `\DOS64\PKGKEYS`, and an unsigned repository only with `/UNSIGNED`. `mkpkg INDEX` makes the
-      index of a directory holding DOS64's `.PKG` files and FreeDOS's `.ZIP` packages together, reading each FreeDOS
-      package's `APPINFO\*.LSM` for its entry, so that one repository offers both
+- [x] Repositories: a directory or a URL with `INDEX.INI`, each package's kind (DOS64's or FreeDOS's), version,
+      file, size, SHA-256, title, description, group, licenses and dependencies, and `INDEX.SIG`, its ECDSA P-256
+      signature by the build's key (`DOS64_PACKAGE_KEY`), named by the key's ID; the public keys of `packages/KEYS`
+      go to `\DOS64\PKGKEYS`. `mkpkg index` makes the index of a directory holding DOS64's `.PKG` files and FreeDOS's
+      `.ZIP` packages together, reading each FreeDOS package's `APPINFO\NAME.LSM` for its entry, and `mkpkg key`
+      makes a key pair
+- [ ] PKG trusts a repository whose `INDEX.SIG` a key of `\DOS64\PKGKEYS` verifies, and an unsigned one only with
+      `/UNSIGNED`
 - [ ] The installed packages: every package installed, DOS64's or FreeDOS's, by PKG, SETUP or the build of the images,
       is remembered in `\DOS64\PACKAGES` with every file it put (its size and SHA-256), the directories it made and,
       for a FreeDOS package, its LSM; uninstalling removes the files unchanged since and the directories left empty,
