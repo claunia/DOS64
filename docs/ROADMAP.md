@@ -822,7 +822,12 @@ hardware or feature does not apply).
   - [x] `DEFRAG`: the TUI, with the cluster map and its legend, the recommendation, progress, statistics, a file's
         fragmentation report and the map walked by block; the switches of DEFRAG and Speed Disk (`/F`, `/U`, `/Q`,
         `/FD`, `/FF`, `/S`, `/V`, `/B`, `/H`), and read-after-write verification (D210)
-- [ ] `SETUP` (installs DOS64 to a disk)
+- `SETUP`, installing DOS64 on a disk from the drive it runs from, with the SDK optional (D212):
+  - [x] Where DOS64 goes: the whole disk erased with a new GPT or MBR, free space, or a partition there is, formatted
+        or keeping its files; the partitions laid out as the disk images' (D039), with the EFI System partition
+  - [x] The installation: the components (DOS64, and optionally the demos, the SDK and the test programs) and the room
+        they take, formatting, and the copy through lib/fs and a write cache, unit tested with fsck
+  - [ ] `SETUP`: MS-DOS 6 Setup's screens, the switches for installing without them, and the UEFI boot entry
 
 ### PC-DOS
 
