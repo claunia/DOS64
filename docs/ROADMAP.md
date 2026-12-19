@@ -837,8 +837,12 @@ hardware or feature does not apply).
       files for `ADDRESS`'s redirections, the external queue's sockets), and the SDK's `<dos.h>`; its HELP topic, in
       DOS64's package; a LEMU scenario running a script with `SAY`, `PARSE`, arithmetic, stream I/O and
       `ADDRESS COMMAND`
-- [ ] `REXX`: PC-DOS compatibility, including the PC-DOS REXX utility functions; the shell runs `.BAT` files that
-      start with a `/*` comment through `REXX`, as PC-DOS 7 does
+- [ ] `REXX`: PC-DOS 7's utilities, `RXCHDIR` to `RXWRSCR`, as built-in functions of `REXX.EXE`
+- [ ] `REXX`: programs in `.BAT` files, as PC-DOS 7 has them: the shell runs a `.BAT` file that starts with a `/*`
+      comment through `REXX`, `REXX` finds external functions in `.BAT` files, and `PARSE SOURCE` says `DOS`
+- [ ] `REXX`: `VALUE(name, value, 'DOSENVIRONMENT')`, whose changes stay in the shell's environment when the program
+      ends, through a kernel call that hands a program's environment back to its parent
+- [ ] `REXX`: `REXXDUMP`, which lists the variables of the program that runs it
 - [ ] `XDF`, `XDFCOPY`
 
 ### DR-DOS
