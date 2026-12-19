@@ -353,6 +353,35 @@ static int dispatch(char *command)
 
     if(!*command) return 0;
 
+    // A program's name in double quotes, as a name with blanks in it must be, up to the closing quote.
+    if(*command == '"' && strchr(command + 1, '"'))
+    {
+        const char *end = strchr(command + 1, '"');
+        size_t      n   = (size_t)(end - command - 1);
+        char        quoted[PATH_BYTES], found[PATH_BYTES];
+
+        if(n >= sizeof(quoted))
+        {
+            err_print("Unknown command %.*s\n", (int)(n + 2), command);
+            return 1;
+        }
+
+        memcpy(quoted, command + 1, n);
+        quoted[n] = '\0';
+
+        if(!find_program(quoted, found, sizeof(found)))
+        {
+            err_print("Unknown command \"%s\"\n", quoted);
+            return 1;
+        }
+
+        const char *rest = end + 1;
+
+        while(*rest == ' ' || *rest == '\t') rest++;
+
+        return run_program(found, rest);
+    }
+
     // The name: up to a blank, or a switch or separator some commands allow straight after it (ECHO., CD\).
     size_t length = 0;
 
