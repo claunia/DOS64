@@ -1075,6 +1075,12 @@ Wanted someday, not scheduled in any milestone.
 - [ ] VirtualBox shared folders as drive letters: a network redirector driver, `VBOXSF.SYS`, calling the shared
       folders service through HGCM on the VMM device (`80EE:CAFE`), with the same mapping of the folders the host
       offers
+- [ ] Many more SDK samples in `sdk/samples`, covering DOS64's API well beyond HELLO: files and folders, long names
+      and the drives, the console and the keyboard, the mouse, changing the video mode and drawing on the screen,
+      emitting audio, opening sockets (TCP and UDP clients and servers, DNS, TLS), the clock and timers, processes and
+      their environment, TSRs, loadable drivers, and C++. Ideas come from Microsoft's SDKs' samples (the Windows SDK,
+      DirectX, the old Win32 and MS-DOS ones) and from everywhere else samples are found; each one small, commented and
+      built with the SDK
 
 ---
 
