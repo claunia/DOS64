@@ -244,6 +244,16 @@ reports are looked up in the unstripped `DOS64.SYS` with `llvm-addr2line`.
   - unplugging and plugging devices back in;
   - a laptop with a PS/2 keyboard inside.
 
+**2026-12-19: SYSINFO's disk benchmark, an SSD over USB 3.**
+
+| Measure               | Result
+|-----------------------|----------
+| Sequential read       | 75.5 MB/s
+| Random 8 KiB reads    | 250 a second
+| Access time           | 4 ms
+| Cached read           | 355 MB/s
+| File write            | 39.6 MB/s
+
 ## 4. Before every commit
 
 - The code is formatted with `.clang-format` (`tools/check-format.sh`).
