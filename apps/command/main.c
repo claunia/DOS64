@@ -168,6 +168,32 @@ static const char *raw_argument(int index)
     return NULL;
 }
 
+/** COMMAND /?: the shell's own switches. */
+static void shell_usage(void)
+{
+    static const char text[] = "Starts a new copy of the command interpreter, COMMAND.COM.\n"
+                               "\n"
+                               "COMMAND [d:\\path] [@inifile] [//directive=value ...] [/D] [/F] [/Y]\n"
+                               "        [/P[:file]] [/E:n] [/L...] [[/C | /K] command]\n"
+                               "\n"
+                               "  d:\\path              The directory COMMAND.COM is in: COMSPEC is set to\n"
+                               "                       COMMAND.COM in it.\n"
+                               "  @inifile             The settings file to read instead of COMMAND.INI.\n"
+                               "  //directive=value    Sets a COMMAND.INI directive, after the file is read.\n"
+                               "  /P[:file]            Makes the shell permanent: it runs AUTOEXEC.BAT, or the\n"
+                               "                       file named, when it starts, and EXIT does not end it.\n"
+                               "  /D                   Does not run AUTOEXEC.BAT.\n"
+                               "  /Y                   Steps through AUTOEXEC.BAT, asking before each line.\n"
+                               "  /F                   Fails a disk or device error by itself, instead of\n"
+                               "                       asking whether to abort, retry or fail.\n"
+                               "  /E:n, /L, /LA, /LD,  Accepted, and ignored: the environment and the lists\n"
+                               "  /LF, /LH             have no fixed size.\n"
+                               "  /C command           Runs the command, then ends.\n"
+                               "  /K command           Runs the command, then goes on reading commands.\n";
+
+    out_write(text, sizeof(text) - 1);
+}
+
 /**
  * Makes @p command what follows argument @p index of the command line, from @p skip bytes into it, as it was given:
  * the command keeps its quotes and blanks, as COMMAND.COM runs it as if it was typed.
@@ -254,6 +280,9 @@ int main(int argc, char **argv, char **envp)
                 case 'Y':
                     step = true;
                     break;
+                case '?':
+                    shell_usage();
+                    return 0;
                 default:
                     break;  // /E:n, /L, /LA, /LD, /LF and /LH: one environment, local lists.
             }
