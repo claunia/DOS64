@@ -301,22 +301,6 @@ bool tui_table_event(tui_table *t, tui_rect r, const tui_event *e, bool focused)
 static bool has_children(const tui_tree *t, unsigned i)
 { return i + 1 < t->count && t->nodes[i + 1].depth > t->nodes[i].depth; }
 
-/** Whether node @p i is shown: every one of its parents is open. */
-static bool shown_node(const tui_tree *t, unsigned i)
-{
-    unsigned depth = t->nodes[i].depth;
-
-    for(unsigned j = i; j-- > 0 && depth;)
-        if(t->nodes[j].depth < depth)
-        {
-            if(!t->nodes[j].open) return false;
-
-            depth = t->nodes[j].depth;
-        }
-
-    return true;
-}
-
 /** The nodes shown, in order, into @p out; returns how many. */
 static unsigned shown_nodes(const tui_tree *t, unsigned *out, unsigned max)
 {
