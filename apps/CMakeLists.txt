@@ -30,6 +30,9 @@ if(DOS64_BUILD_SDK)
                          DEPENDS sdk-program-${program})
     endforeach()
 
+    # MAXVIEW, DOS64's graphical shell (D229), built and not staged until it is usable.
+    dos64_add_sdk_program(maxview "${CMAKE_CURRENT_SOURCE_DIR}/maxview" MAXVIEW.EXE)
+
     # BACKUP and RESTORE, which share the backup files' format, from one directory (D180).
     dos64_add_sdk_program(backup "${CMAKE_CURRENT_SOURCE_DIR}/backup" BACKUP.EXE RESTORE.EXE)
 

@@ -871,7 +871,7 @@ hardware or feature does not apply).
 
 - `MAXVIEW`, DOS64's graphical shell, written from DR-DOS 6's ViewMAX User Guide (2nd ed., August 1991), with its
   screens, menus, dialogs and keys, and no GEM code:
-  - [ ] Its graphics: VGA's 640x480 16-colour mode through the mapped screen, drawing, the system font, the mouse
+  - [x] Its graphics: VGA's 640x480 16-colour mode through the mapped screen, drawing, the system font, the mouse
         pointer, and mouse and keyboard events; the drawing unit tested
   - [ ] Its windows: the menu bar and its menus, windows with title bar, information line, close and resize boxes and
         scroll bars, dialogs with buttons, text fields, check boxes and radio buttons, alerts, and the keyboard's

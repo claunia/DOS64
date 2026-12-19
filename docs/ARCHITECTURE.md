@@ -3980,3 +3980,14 @@ its sectors from 81h on, and writes the sectors that hold what was written, whol
 it reads from the first, nor where there is no sector, which reads as zeros. The view is off until XDF turns it on, as
 on PC-DOS, and turning it on or off makes the drives look at their disks again. USB floppy drives read only standard
 formats, so they have none.
+
+### D229: MAXVIEW is DOS64's ViewMAX, drawn on VGA's 640x480 mode
+
+2026-12-19. DR-DOS 6's graphical shell, ViewMAX, ran on GEM's AES and VDI. DOS64's, MAXVIEW, is written from the ViewMAX
+User Guide (2nd edition, August 1991), its screens, menus, dialogs and keys, with no GEM code, as other programs are
+from their documentation; ViewMAX's own menu bears MAXVIEW's name, and its TaskMAX commands are left out. It draws on
+VGA's 640x480 16-colour mode, ViewMAX's on VGA, which DOS64 maps into the program a byte a pixel and scales onto the
+display, with the kernel drawing the mouse pointer over it; text takes the console's 8x16 font, in its code page, and
+icons' names its 8x8 one. Its drawing, `gfx.c`, calls nothing of DOS64's and is unit tested on the host; `screen.c` and
+`input.c` hold what does, the mode, the fonts and the events, polled. Its code stays in `apps/maxview`, as only it uses
+it. It is built from its first task on, and put in `\DOS64`, with its HELP topic, once it can be used.
