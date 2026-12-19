@@ -599,3 +599,219 @@ TEST(Tui, DoubleByteTextAndFields)
     tui_dialog_run(&s.screen, &d);
     EXPECT_STREQ(name, "abcdef");
 }
+
+// ----- Views
+
+namespace
+{
+
+tui_event key_event(uint16_t key, uint8_t modifiers = 0)
+{
+    tui_event e{};
+
+    e.kind      = TUI_EVENT_KEY;
+    e.key       = key;
+    e.modifiers = modifiers;
+    return e;
+}
+
+tui_event mouse_event(int row, int column, uint8_t pressed, int wheel = 0, bool double_click = false)
+{
+    tui_event e{};
+
+    e.kind         = TUI_EVENT_MOUSE;
+    e.row          = (uint16_t)row;
+    e.column       = (uint16_t)column;
+    e.buttons      = pressed;
+    e.pressed      = pressed;
+    e.wheel        = (int8_t)wheel;
+    e.double_click = double_click;
+    return e;
+}
+
+const char *const tab_labels[] = {"&System", "&CPU", "&Memory"};
+
+/** A table of 30 rows of "Name n" and "n * 100", right-aligned. */
+const tui_column table_columns[] = {
+    { "Name", 0, false},
+    {"Value", 8,  true}
+};
+
+const char *table_cell(void *, unsigned row, unsigned column)
+{
+    static std::string text;
+
+    text = column == 0 ? "Name " + std::to_string(row) : std::to_string(row * 100);
+    return text.c_str();
+}
+
+tui_table make_table(int selected)
+{
+    tui_table t{};
+
+    t.columns      = table_columns;
+    t.column_count = 2;
+    t.rows         = 30;
+    t.cell         = table_cell;
+    t.headings     = true;
+    t.selected     = selected;
+    return t;
+}
+
+}  // namespace
+
+TEST(TuiViews, Tabs)
+{
+    Screen   s;
+    tui_tabs tabs{tab_labels, 3, 0};
+
+    tui_tabs_draw(&s.screen, 1, 0, 80, &tabs, true);
+    EXPECT_EQ(s.text(1, 1, 6), "System");
+    EXPECT_EQ(s.attribute(1, 1), tui_theme_dos.tab_selected);
+    EXPECT_EQ(s.text(1, 9, 3), "CPU");
+
+    tui_event right = key_event(TUI_KEY_RIGHT);
+
+    EXPECT_FALSE(tui_tabs_event(&tabs, 1, 0, 80, &right, false)) << "arrows need the focus";
+    EXPECT_TRUE(tui_tabs_event(&tabs, 1, 0, 80, &right, true));
+    EXPECT_EQ(tabs.selected, 1);
+
+    tui_event ctrl = key_event(TUI_KEY_PAGE_DOWN, TUI_MOD_CTRL);
+
+    EXPECT_TRUE(tui_tabs_event(&tabs, 1, 0, 80, &ctrl, false));
+    EXPECT_EQ(tabs.selected, 2);
+    EXPECT_TRUE(tui_tabs_event(&tabs, 1, 0, 80, &ctrl, false));
+    EXPECT_EQ(tabs.selected, 0) << "it wraps";
+
+    tui_event alt = key_event('M', TUI_MOD_ALT);
+
+    EXPECT_TRUE(tui_tabs_event(&tabs, 1, 0, 80, &alt, false));
+    EXPECT_EQ(tabs.selected, 2);
+
+    tui_event click = mouse_event(1, 10, TUI_MOUSE_LEFT);
+
+    EXPECT_TRUE(tui_tabs_event(&tabs, 1, 0, 80, &click, false));
+    EXPECT_EQ(tabs.selected, 1);
+}
+
+TEST(TuiViews, Table)
+{
+    Screen    s;
+    tui_table t    = make_table(0);
+    tui_rect  rect = {2, 0, 11, 40};
+
+    tui_table_draw(&s.screen, rect, &t, true);
+    EXPECT_EQ(s.text(2, 0, 4), "Name");
+    EXPECT_EQ(s.attribute(2, 0), tui_theme_dos.heading);
+    EXPECT_EQ(s.text(2, 31, 8), "   Value") << "right-aligned in its column, before the scroll bar";
+    EXPECT_EQ(s.text(3, 0, 6), "Name 0");
+    EXPECT_EQ(s.attribute(3, 0), tui_theme_dos.list_selected);
+    EXPECT_EQ(s.text(4, 36, 3), "100");
+    EXPECT_EQ((uint8_t)s.ch(3, 39), 0x18) << "a scroll bar: 30 rows in 10 lines";
+
+    // The selection moves and the table follows it.
+    tui_event end = key_event(TUI_KEY_END);
+
+    ASSERT_TRUE(tui_table_event(&t, rect, &end, true));
+    EXPECT_EQ(t.selected, 29);
+    EXPECT_EQ(t.top, 20);
+
+    tui_event up = key_event(TUI_KEY_PAGE_UP);
+
+    tui_table_event(&t, rect, &up, true);
+    EXPECT_EQ(t.selected, 19);
+
+    // A click selects the row under the pointer; the wheel scrolls.
+    tui_event click = mouse_event(5, 3, TUI_MOUSE_LEFT);
+
+    tui_table_event(&t, rect, &click, false);
+    EXPECT_EQ(t.selected, t.top + 2);
+
+    tui_event wheel = mouse_event(5, 3, 0, -1);
+
+    t.top = 9;
+    tui_table_event(&t, rect, &wheel, false);
+    EXPECT_EQ(t.top, 6);
+}
+
+TEST(TuiViews, TableWithoutSelection)
+{
+    Screen    s;
+    tui_table t    = make_table(-1);
+    tui_rect  rect = {0, 0, 11, 40};
+    tui_event down = key_event(TUI_KEY_DOWN), end = key_event(TUI_KEY_END);
+
+    tui_table_event(&t, rect, &down, true);
+    EXPECT_EQ(t.top, 1) << "the arrows scroll";
+    tui_table_event(&t, rect, &end, true);
+    EXPECT_EQ(t.top, 20) << "to the last page";
+
+    tui_table_draw(&s.screen, rect, &t, true);
+    EXPECT_EQ(s.attribute(1, 0), tui_theme_dos.list) << "no row is selected";
+}
+
+TEST(TuiViews, Tree)
+{
+    Screen        s;
+    tui_tree_node nodes[] = {
+        { "PCI", 0,  true},
+        {"Host", 1, false},
+        {"Disk", 2, false},
+        { "VGA", 1, false},
+        { "USB", 0, false},
+        { "Hub", 1, false},
+    };
+    tui_tree t{nodes, 6, 0, 0};
+    tui_rect rect = {0, 0, 10, 40};
+
+    tui_tree_draw(&s.screen, rect, &t, true);
+    EXPECT_EQ(s.ch(0, 0), '-') << "PCI is open";
+    EXPECT_EQ(s.text(0, 1, 3), "PCI");
+    EXPECT_EQ((uint8_t)s.ch(1, 0), 0xC3) << "Host has a sibling after it";
+    EXPECT_EQ(s.ch(1, 2), '+');
+    EXPECT_EQ(s.text(1, 3, 4), "Host");
+    EXPECT_EQ((uint8_t)s.ch(2, 0), 0xC0) << "Disk is hidden, VGA is PCI's last child";
+    EXPECT_EQ(s.text(2, 3, 3), "VGA");
+    EXPECT_EQ(s.text(3, 1, 3), "USB");
+
+    // Down to Host, Right opens it, Right again goes to Disk, Left goes back to Host.
+    tui_event down = key_event(TUI_KEY_DOWN), right = key_event(TUI_KEY_RIGHT), left = key_event(TUI_KEY_LEFT);
+
+    tui_tree_event(&t, rect, &down, true);
+    EXPECT_EQ(t.selected, 1);
+    tui_tree_event(&t, rect, &right, true);
+    EXPECT_TRUE(nodes[1].open);
+    tui_tree_event(&t, rect, &right, true);
+    EXPECT_EQ(t.selected, 2);
+    tui_tree_event(&t, rect, &left, true);
+    EXPECT_EQ(t.selected, 1);
+
+    // A click on USB's + opens it.
+    tui_event click = mouse_event(4, 0, TUI_MOUSE_LEFT);
+
+    tui_tree_draw(&s.screen, rect, &t, true);
+    EXPECT_EQ(s.text(4, 1, 3), "USB");
+    tui_tree_event(&t, rect, &click, false);
+    EXPECT_EQ(t.selected, 4);
+    EXPECT_TRUE(nodes[4].open);
+}
+
+TEST(TuiViews, GaugeAndGraph)
+{
+    Screen s;
+
+    tui_gauge(&s.screen, 0, 0, 20, 50, 100, "50%", 0x70, 0x17);
+    EXPECT_EQ((uint8_t)s.ch(0, 0), 0xDB);
+    EXPECT_EQ((uint8_t)s.ch(0, 19), 0xB0);
+    EXPECT_EQ(s.text(0, 8, 3), "50%");
+
+    uint32_t values[] = {0, 1, 2, 3, 4};
+
+    tui_graph(&s.screen, tui_rect{5, 0, 2, 5}, values, 5, 4, 0x0E);
+    EXPECT_EQ(s.ch(6, 0), ' ');
+    EXPECT_EQ((uint8_t)s.ch(6, 1), 0xDC) << "a half cell";
+    EXPECT_EQ((uint8_t)s.ch(6, 2), 0xDB);
+    EXPECT_EQ(s.ch(5, 2), ' ');
+    EXPECT_EQ((uint8_t)s.ch(5, 3), 0xDC);
+    EXPECT_EQ((uint8_t)s.ch(5, 4), 0xDB);
+}

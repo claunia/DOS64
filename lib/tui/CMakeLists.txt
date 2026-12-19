@@ -19,6 +19,6 @@
 # lib/tui: the text-mode user interface DOS64's programs share. Programs built with the SDK compile its sources and
 # backend/dos64.c; the host builds it for the tests.
 
-add_library(dos64_tui STATIC src/dialog.c src/menu.c src/screen.c)
+add_library(dos64_tui STATIC src/dialog.c src/menu.c src/screen.c src/views.c)
 target_include_directories(dos64_tui PUBLIC include)
 target_link_libraries(dos64_tui PUBLIC dos64_base)

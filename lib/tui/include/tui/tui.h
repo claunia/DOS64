@@ -18,7 +18,8 @@
  */
 /**
  * @file tui.h
- * @brief The text-mode user interface DOS64's programs share: screens, menus, dialogs and message boxes.
+ * @brief The text-mode user interface DOS64's programs share: screens, menus, dialogs, message boxes, and views
+ * (tabs, tables, trees, gauges and graphs).
  *
  * Programs draw into a screen of character cells, which a backend shows and feeds with events: DOS64's backend, in
  * backend/dos64.c, writes to the text screen and reads the keyboard and the mouse; the tests' backend keeps the cells
@@ -141,6 +142,8 @@ extern "C"
         uint8_t status, status_hotkey;
         uint8_t shadow;  ///< What shadows turn the cells they fall on into, keeping their characters.
         uint8_t error, error_hotkey;
+        uint8_t tab, tab_hotkey, tab_selected;  ///< Tabs, and the one shown.
+        uint8_t heading;                        ///< A table's column headings.
     } tui_theme;
 
     /** MS-DOS 6's colours, and a scheme for monochrome screens (MS-DOS's /B and /MONO). */
@@ -327,6 +330,103 @@ extern "C"
      * The index of the button pressed; Esc gives the last button's, as it is the one that cancels, or OK alone.
      */
     int tui_message(tui_screen *screen, const char *title, const char *text, const char *buttons, bool error);
+
+    // ----- Views: tabs, tables, trees, gauges and graphs, which a program places where it wants, drawing them and
+    // giving them the events, for windows of information larger than a dialog's, such as SYSINFO's.
+
+    /**
+     * A vertical scroll bar in column @p column from @p row, @p height cells: arrows at its ends and a thumb on the
+     * track for @p top of @p total lines, @p shown at a time.
+     */
+    void tui_scroll_bar(tui_screen *screen, int row, int column, int height, int top, int total, int shown,
+                        uint8_t attribute);
+
+    /** A row of tabs, their labels with a letter after '&', one of them shown. */
+    typedef struct
+    {
+        const char *const *labels;
+        unsigned           count;
+        int                selected;
+    } tui_tabs;
+
+    /** Draws the tabs from @p column of @p row, at most @p width cells; the selected one marked, more when @p focused.
+     */
+    void tui_tabs_draw(tui_screen *screen, int row, int column, int width, const tui_tabs *tabs, bool focused);
+
+    /**
+     * Gives the tabs an event: a click on one, Ctrl-PgUp and Ctrl-PgDn, Alt with a tab's letter, and with @p focused
+     * Left and Right. True when another tab is selected.
+     */
+    bool tui_tabs_event(tui_tabs *tabs, int row, int column, int width, const tui_event *event, bool focused);
+
+    /** A column of a table. */
+    typedef struct
+    {
+        const char *heading;
+        int         width;  ///< Cells; 0 takes the rest of the table's width.
+        bool        right;  ///< Its text is aligned to the right, as numbers are.
+    } tui_column;
+
+    /**
+     * A table of rows of text under column headings, scrolled, with a selected row, or with selected at -1 none, as a
+     * list of names and values has. The program gives the cells' text when they are drawn.
+     */
+    typedef struct
+    {
+        const tui_column *columns;
+        unsigned          column_count;
+        unsigned          rows;
+        const char *(*cell)(void *context, unsigned row, unsigned column);
+        void *context;
+        bool  headings;  ///< The first line shows the columns' headings.
+        int   selected;  ///< The row selected, or -1 for a table whose rows are not chosen.
+        int   top;       ///< The first row shown.
+    } tui_table;
+
+    void tui_table_draw(tui_screen *screen, tui_rect rect, const tui_table *table, bool focused);
+
+    /**
+     * Gives the table an event: with @p focused the arrows, PgUp, PgDn, Home and End, which move the selection or,
+     * without one, scroll; the mouse in @p rect selects and scrolls, and the wheel scrolls. True when it took it.
+     */
+    bool tui_table_event(tui_table *table, tui_rect rect, const tui_event *event, bool focused);
+
+    /** A node of a tree, in a list of them in order, a node's children after it one level deeper. */
+    typedef struct
+    {
+        const char *label;
+        uint8_t     depth;  ///< 0 for the top ones.
+        bool        open;   ///< Its children are shown.
+    } tui_tree_node;
+
+    typedef struct
+    {
+        tui_tree_node *nodes;
+        unsigned       count;
+        int            selected;  ///< The node selected, an index of nodes.
+        int            top;       ///< The first line shown, of the nodes shown.
+    } tui_tree;
+
+    /** Draws the tree with lines joining each node to its parent, and + or - before the nodes with children. */
+    void tui_tree_draw(tui_screen *screen, tui_rect rect, tui_tree *tree, bool focused);
+
+    /**
+     * Gives the tree an event: with @p focused the arrows, Right opening a node or going to its first child, Left
+     * closing it or going to its parent, Enter, + and - opening and closing; the mouse selects, a click on the + or -
+     * or a double click opens and closes, and the wheel scrolls. True when it took it.
+     */
+    bool tui_tree_event(tui_tree *tree, tui_rect rect, const tui_event *event, bool focused);
+
+    /** A bar of @p value out of @p maximum, @p width cells, with @p text, if any, over its middle. */
+    void tui_gauge(tui_screen *screen, int row, int column, int width, uint64_t value, uint64_t maximum,
+                   const char *text, uint8_t attribute, uint8_t done_attribute);
+
+    /**
+     * A graph of bars, one column each, of the last values of @p values that fit, scaled to @p maximum, in half
+     * cells: @p attribute's foreground is the bars'.
+     */
+    void tui_graph(tui_screen *screen, tui_rect rect, const uint32_t *values, unsigned count, uint32_t maximum,
+                   uint8_t attribute);
 
 #ifdef __cplusplus
 }

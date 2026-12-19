@@ -48,7 +48,11 @@ const tui_theme tui_theme_dos = {.desktop              = 0x17,
                                  .status_hotkey        = 0x3F,
                                  .shadow               = 0x08,
                                  .error                = 0x4F,
-                                 .error_hotkey         = 0x4E};
+                                 .error_hotkey         = 0x4E,
+                                 .tab                  = 0x70,
+                                 .tab_hotkey           = 0x7F,
+                                 .tab_selected         = 0x1F,
+                                 .heading              = 0x71};
 
 const tui_theme tui_theme_mono = {.desktop              = 0x07,
                                   .menu_bar             = 0x70,
@@ -72,7 +76,11 @@ const tui_theme tui_theme_mono = {.desktop              = 0x07,
                                   .status_hotkey        = 0x70,
                                   .shadow               = 0x07,
                                   .error                = 0x70,
-                                  .error_hotkey         = 0x70};
+                                  .error_hotkey         = 0x70,
+                                  .tab                  = 0x70,
+                                  .tab_hotkey           = 0x70,
+                                  .tab_selected         = 0x0F,
+                                  .heading              = 0x0F};
 
 bool tui_open(tui_screen *screen, unsigned columns, unsigned rows, const tui_backend *backend, const tui_theme *theme)
 {

@@ -3579,3 +3579,13 @@ copies the structure table into the program's buffer, as much as fits, returning
 ACPI tables by index, the XSDT, or the RSDT, first, then each table it lists, then the DSDT and the FACS that the FADT
 names, with their signatures, lengths and addresses, and copies each one's bytes the same way. Decoding stays in the
 program: the kernel only reads what it already maps for its own ACPI.
+
+### D201: lib/tui's views: tabs, tables, trees, gauges and graphs, in MS-DOS 6's colours
+
+2026-12-19. SYSINFO shows far more than a dialog holds, so lib/tui has views besides its dialogs: tabs, tables of
+columns with headings whose cells the program gives as they are drawn, trees whose nodes are a list in order with their
+depths, gauges and bar graphs in half cells, and the scroll bar they share with the dialogs' lists. A view keeps its
+state in the program's structure (the selection, the first line shown, which nodes are open), is drawn where the program
+says, and takes the events the program gives it, so the program lays out its windows and moves the focus. They keep
+MS-DOS 6's look, with three more colours in the themes: tabs, the selected tab, and headings. The other programs keep
+their dialogs.
