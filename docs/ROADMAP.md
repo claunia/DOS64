@@ -897,7 +897,7 @@ hardware or feature does not apply).
         buttons; left Alt, left Shift and Num Lock together turn it on and off, and Num Lock switches the keypad
   - [x] ShowSounds: a symbol in the top left corner of the screen for each kind of sound, or the whole screen
         flashing, when the computer beeps or makes a sound
-  - [ ] SerialKeys: a device on a serial port that types and moves the mouse, with the commands of the guide's Part 3
+  - [x] SerialKeys: a device on a serial port that types and moves the mouse, with the commands of the guide's Part 3
   - [ ] TimeOut: the aids turned off once the keyboard and mouse have been unused for the time set
   - [ ] `ACCESS`: its menus (File's Install/Run, Save Settings and Quit, the aids' settings, Help), the settings kept,
         `/A` and `/X` to install them at start-up, `/A` with its 20 seconds to press Esc or Enter, and `/C`, `/M` and

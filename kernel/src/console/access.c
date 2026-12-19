@@ -84,7 +84,10 @@ void access_defaults(access_settings *settings)
                                   .mouse_speed           = 80,
                                   .mouse_ramp            = 1000,
                                   .show_note             = true,
-                                  .show_flash            = false};
+                                  .show_flash            = false,
+                                  .serial                = false,
+                                  .serial_port           = 1,
+                                  .serial_baud           = 300};
 }
 
 access_shown access_sound_shown(access_sound sound)
@@ -100,6 +103,8 @@ access_shown access_sound_shown(access_sound sound)
         case ACCESS_SOUND_HIGH:
         case ACCESS_SOUND_LOW_HIGH:  // It ends high.
         case ACCESS_SOUND_WARNING:
+        case ACCESS_SOUND_SHORT:
+        case ACCESS_SOUND_LONG:
             return ACCESS_SHOWN_HIGH;
         case ACCESS_SOUND_LOW:
             return ACCESS_SHOWN_LOW;

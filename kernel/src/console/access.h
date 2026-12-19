@@ -51,6 +51,8 @@ extern "C"
         ACCESS_SOUND_WARNING,    ///< Three short beeps: the right Shift has been held for 4 seconds.
         ACCESS_SOUND_ON_TWICE,   ///< Two up-sirens: the Keyboard Response group's first emergency settings.
         ACCESS_SOUND_ON_THRICE,  ///< Three up-sirens: its second emergency settings.
+        ACCESS_SOUND_SHORT,      ///< A short beep: SerialKeys could not make out what came.
+        ACCESS_SOUND_LONG,       ///< A long beep: SerialKeys went back to 300 baud after errors.
     } access_sound;
 
     /** What ShowSounds shows for a sound: a note, followed by what kind of sound it was. */
@@ -88,6 +90,9 @@ extern "C"
         uint32_t mouse_ramp;   ///< MouseKeys: milliseconds a key is held before the pointer reaches its top speed.
         bool     show_note;    ///< ShowSounds: a symbol in the top left corner for each sound.
         bool     show_flash;   ///< ShowSounds: the screen flashes for each sound instead.
+        bool     serial;       ///< SerialKeys takes its port.
+        uint8_t  serial_port;  ///< SerialKeys: 1 to 4, for COM1 to COM4.
+        uint32_t serial_baud;  ///< SerialKeys: 300, 600, 1200, 2400, 4800 or 9600.
     } access_settings;
 
     /** Passes a key event on, to the layout. */

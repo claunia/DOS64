@@ -16,9 +16,11 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
-# Unit tests for the kernel's keyboard access aids (kernel/src/console/access.c), built for the host.
+# Unit tests for the kernel's keyboard access aids (kernel/src/console/access.c) and SerialKeys
+# (kernel/src/console/serialkeys.c), built for the host.
 
 set(kernel "${PROJECT_SOURCE_DIR}/kernel/src")
 
-dos64_add_unit_test(access_tests SOURCES access_tests.cpp "${kernel}/console/access.c" LIBRARIES dos64_kbd)
+dos64_add_unit_test(access_tests SOURCES access_tests.cpp serialkeys_tests.cpp "${kernel}/console/access.c"
+                    "${kernel}/console/serialkeys.c" LIBRARIES dos64_kbd)
 target_include_directories(access_tests PRIVATE "${kernel}")

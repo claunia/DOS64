@@ -4171,3 +4171,14 @@ which only the kernel sets; the screen changes in deferred work, as the sounds c
 AccessDOS's defaults, the note on and the flash off. Text modes show it, the VDM's included, as they share the
 console's cells; graphics modes, DOS64's and the VDM's, do not yet, nor the VDM's emulated speaker, as AccessDOS could
 not show its note over every program either.
+
+SerialKeys (`console/serialkeys.c`) reads a COM port the kernel takes from programs with `serial_listen()`, byte by
+byte in the port's interrupt, with whether each came with an error, at the settings' port and speed (COM1 and 300 baud
+by default, off, as AccessDOS had them), 8 data bits, no parity, one stop bit, RTS and DTR on. Its keys go through the
+other aids, as a keyboard's do, so that MouseKeys and StickyKeys work on them, as AccessDOS meant SerialKeys's `lock`
+of a keypad key for MouseKeys; its mouse is one of the kernel's own, "SerialKeys", besides MouseKeys's, so that their
+buttons do not mix; `move` is in pixels, as MouseKeys's movement, and `goto`, `moureset` and `mouanchor` set the
+pointer where they say. It takes AccessDOS's commands and key names, in either case, and also the capitals and
+shifted symbols, typed with Shift, and carriage return, tab and backspace, which aids send; a command it cannot make
+out beeps short, three NULs reset it, and three bytes in a row with errors reset it to 300 baud with a long beep.
+The timer's tick follows the settings, taking the port or giving it back, in deferred work.

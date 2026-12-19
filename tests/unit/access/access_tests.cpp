@@ -64,8 +64,8 @@ struct Filter
             },
             [](void *context, access_sound s)
             {
-                static const char *const names[] = {"ON",    "OFF",     "LOW_HIGH", "HIGH",     "LOW",
-                                                    "CLICK", "WARNING", "ON_TWICE", "ON_THRICE"};
+                static const char *const names[] = {"ON",      "OFF",      "LOW_HIGH",  "HIGH",  "LOW", "CLICK",
+                                                    "WARNING", "ON_TWICE", "ON_THRICE", "SHORT", "LONG"};
 
                 static_cast<Filter *>(context)->out.push_back(names[s]);
             },
@@ -156,6 +156,9 @@ TEST(Access, Defaults)
     EXPECT_EQ(s.mouse_ramp, 1000u);
     EXPECT_TRUE(s.show_note);
     EXPECT_FALSE(s.show_flash);
+    EXPECT_FALSE(s.serial);
+    EXPECT_EQ(s.serial_port, 1);
+    EXPECT_EQ(s.serial_baud, 300u);
 }
 
 TEST(Access, OffPassesEverything)

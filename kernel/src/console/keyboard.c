@@ -45,12 +45,14 @@
 #include "audio/beep.h"
 #include "console/access.h"
 #include "console/keyboard.h"
+#include "console/serialkeys.h"
 #include "console/showsounds.h"
 #include "core/log.h"
 #include "core/power.h"
 #include "core/work.h"
 #include "dev/mouse.h"
 #include "dev/ps2kbd.h"
+#include "dev/serial.h"
 #include "dev/timer.h"
 #include "mm/kheap.h"
 
@@ -538,6 +540,12 @@ static void aid_sound(void *context, access_sound sound)
         case ACCESS_SOUND_LOW:
             notes[count++] = (beep_note){500, 60};
             break;
+        case ACCESS_SOUND_SHORT:
+            notes[count++] = (beep_note){800, 120};
+            break;
+        case ACCESS_SOUND_LONG:
+            notes[count++] = (beep_note){800, 700};
+            break;
         case ACCESS_SOUND_CLICK:
             notes[count++] = (beep_note){1000, 4};
             break;
@@ -573,35 +581,175 @@ static bool aid_lock(void *context, uint8_t key)
     }
 }
 
-static volatile int  aid_mouse_device = -1;  ///< MouseKeys's mouse, once registered.
-static volatile bool aid_mouse_asked;
+/** A mouse of the aids' own, so that MouseKeys and SerialKeys work with or without one on the computer. */
+typedef struct
+{
+    const char   *name;
+    volatile int  device;  ///< Once registered.
+    volatile bool asked;
+} aid_mouse_device;
 
-/** MouseKeys's mouse is registered outside interrupts, the first time MouseKeys is turned on. */
+static aid_mouse_device mousekeys_mouse = {"MouseKeys", -1, false}, serialkeys_mouse = {"SerialKeys", -1, false};
+
+/** An aid's mouse is registered outside interrupts, the first time the aid moves it. */
 static void aid_mouse_register(void *argument)
 {
-    (void)argument;
-    aid_mouse_device = mouse_register("MouseKeys", DOS64_MOUSE_PS2, 0, 2, false);
+    aid_mouse_device *m = argument;
+
+    m->device = mouse_register(m->name, DOS64_MOUSE_PS2, 0, 2, false);
 }
 
-/** MouseKeys moves its mouse: a mouse of its own, so that it works with or without one on the computer. */
+/** Whether the aid's mouse is there to move; the first time, it is asked for. */
+static bool aid_mouse_ready(aid_mouse_device *m)
+{
+    if(m->device >= 0) return true;
+
+    if(!m->asked) m->asked = work_defer(aid_mouse_register, m);
+
+    return false;
+}
+
+static uint32_t mouse_bits(uint8_t buttons)
+{ return (buttons & ACCESS_MOUSE_LEFT ? MOUSE_LEFT : 0) | (buttons & ACCESS_MOUSE_RIGHT ? MOUSE_RIGHT : 0); }
+
+/** MouseKeys moves its mouse. */
 static void aid_mouse(void *context, int32_t dx, int32_t dy, uint8_t buttons)
 {
     (void)context;
 
-    if(aid_mouse_device < 0)
-    {
-        if(!aid_mouse_asked) aid_mouse_asked = work_defer(aid_mouse_register, NULL);
-
-        return;
-    }
-
-    mouse_report_pixels(aid_mouse_device, dx, dy,
-                        (buttons & ACCESS_MOUSE_LEFT ? MOUSE_LEFT : 0) |
-                            (buttons & ACCESS_MOUSE_RIGHT ? MOUSE_RIGHT : 0));
+    if(aid_mouse_ready(&mousekeys_mouse)) mouse_report_pixels(mousekeys_mouse.device, dx, dy, mouse_bits(buttons));
 }
 
-/** The aids' time, for the keys they wait on. */
-static void aid_tick(uint64_t ticks) { access_tick(&aids, ticks); }
+// ----- SerialKeys (D237)
+
+static serialkeys        serial_aid;
+static uint8_t           serial_buttons;  ///< The buttons SerialKeys holds down.
+static int32_t           anchor_x, anchor_y;
+static bool              anchored;
+static volatile int      serial_index = -1;  ///< The port SerialKeys listens to, 0 for COM1, or -1.
+static volatile uint32_t serial_speed;
+static volatile bool     serial_queued;
+static volatile uint32_t serial_settings_baud;  ///< The settings' speed the port was last set from.
+
+static void physical_key(kbd_event event);
+
+static void sk_key(void *context, uint8_t key, bool released)
+{
+    (void)context;
+    physical_key((kbd_event){.key = key, .released = released});
+}
+
+static void sk_move(void *context, int32_t dx, int32_t dy)
+{
+    (void)context;
+
+    if(aid_mouse_ready(&serialkeys_mouse))
+        mouse_report_pixels(serialkeys_mouse.device, dx, dy, mouse_bits(serial_buttons));
+}
+
+static void sk_buttons(void *context, uint8_t buttons)
+{
+    serial_buttons = buttons;
+    sk_move(context, 0, 0);
+}
+
+static void sk_goto(void *context, int32_t x, int32_t y)
+{
+    (void)context;
+    mouse_set_position(mouse_begin(), x, y);
+    mouse_end();
+}
+
+/** mouanchor: keeps where the pointer is, or goes back to the place kept. */
+static void sk_anchor(void *context)
+{
+    (void)context;
+
+    mouse_state *m = mouse_begin();
+
+    if(anchored)
+        mouse_set_position(m, anchor_x, anchor_y);
+    else
+    {
+        anchor_x = mouse_x(m);
+        anchor_y = mouse_y(m);
+    }
+
+    anchored = !anchored;
+    mouse_end();
+}
+
+static void aid_sound(void *context, access_sound sound);
+
+static void sk_sound(void *context, bool reset) { aid_sound(context, reset ? ACCESS_SOUND_LONG : ACCESS_SOUND_SHORT); }
+
+static void sk_byte(void *context, uint8_t byte, bool error)
+{
+    (void)context;
+    serialkeys_byte(&serial_aid, byte, error);
+}
+
+/** Takes the port the settings name, or gives it back, and sets its speed: 8 data bits, no parity, 1 stop bit. */
+static void serial_work(void *argument)
+{
+    (void)argument;
+    serial_queued = false;
+
+    const access_settings *s     = &aids.settings;
+    int                    index = s->serial && s->serial_port >= 1 && s->serial_port <= 4 ? s->serial_port - 1 : -1;
+
+    if(index != serial_index && serial_index >= 0)
+    {
+        serial_listen((unsigned)serial_index, NULL, NULL);
+        serialkeys_reset(&serial_aid);
+    }
+
+    if(index >= 0 && !serial_listen((unsigned)index, sk_byte, NULL)) index = -1;
+
+    serial_index         = index;
+    serial_settings_baud = s->serial_baud;
+
+    if(index < 0) return;
+
+    dos64_port_settings port;
+
+    if(serial_get((unsigned)index, &port) < 0) return;
+
+    port.baud        = serial_speed ? serial_speed : s->serial_baud;
+    port.data_bits   = 8;
+    port.parity      = DOS64_PARITY_NONE;
+    port.stop_halves = 2;
+    port.flow        = 0;
+    port.rts         = DOS64_SIGNAL_ON;
+    port.dtr         = DOS64_SIGNAL_ON;
+    serial_set((unsigned)index, &port);
+}
+
+/** baudrate, or a reset: the port's speed changes, the settings' staying as they are. */
+static void sk_baud(void *context, uint32_t baud)
+{
+    (void)context;
+    serial_speed = baud;
+
+    if(!serial_queued) serial_queued = work_defer(serial_work, NULL);
+}
+
+/** The aids' time, for the keys they wait on. */ /** The aids' time, for the keys they wait on. */
+static void aid_tick(uint64_t ticks)
+{
+    access_tick(&aids, ticks);
+
+    // SerialKeys follows its settings: its port taken or given back, at their speed.
+    int wanted = aids.settings.serial && aids.settings.serial_port >= 1 && aids.settings.serial_port <= 4
+                     ? aids.settings.serial_port - 1
+                     : -1;
+
+    if((wanted != serial_index || (wanted >= 0 && aids.settings.serial_baud != serial_settings_baud)) && !serial_queued)
+    {
+        serial_speed  = 0;
+        serial_queued = work_defer(serial_work, NULL);
+    }
+}
 
 /** Every keyboard's keys, PS/2 and USB, go through the aids first. */
 static void physical_key(kbd_event event) { access_event(&aids, event, timer_ticks()); }
@@ -640,6 +788,13 @@ bool keyboard_init(void)
 {
     flags = KBD_NUM_LOCK;
     access_init(&aids, aid_key, aid_sound, aid_lock, aid_mouse, NULL);
+    serialkeys_init(&serial_aid, &(serialkeys_outputs){.key           = sk_key,
+                                                       .mouse_move    = sk_move,
+                                                       .mouse_goto    = sk_goto,
+                                                       .mouse_buttons = sk_buttons,
+                                                       .mouse_anchor  = sk_anchor,
+                                                       .baud          = sk_baud,
+                                                       .sound         = sk_sound});
 
     if(!timer_on_tick(aid_tick)) klog("console", "the access aids have no timer");
 
