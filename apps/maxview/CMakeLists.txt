@@ -22,7 +22,7 @@
 cmake_minimum_required(VERSION 3.25)
 project(maxview LANGUAGES C)
 
-add_executable(maxview main.c accessory.c apps.c calc.c configure.c fs.c gfx.c grid.c icons.c input.c items.c ops.c
-                       schemes.c screen.c settings.c tree.c ui.c view.c)
+add_executable(maxview main.c accessory.c apps.c calc.c clockface.c configure.c fs.c gfx.c grid.c icons.c input.c
+                       items.c ops.c schemes.c screen.c settings.c tree.c ui.c view.c)
 target_compile_options(maxview PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
 set_target_properties(maxview PROPERTIES OUTPUT_NAME MAXVIEW SUFFIX ".EXE" C_STANDARD 17)

@@ -362,6 +362,7 @@ int main(int argc, char **argv)
         int   command = 0;
 
         input_next(&e, 1000);
+        acc_tick(&extras);
 
         if(e.kind == EVENT_KEY)
         {
@@ -444,6 +445,9 @@ int main(int argc, char **argv)
                 break;
             case CMD_CALCULATOR:
                 acc_open(&extras, ACC_CALCULATOR);
+                break;
+            case CMD_CLOCK:
+                acc_open(&extras, ACC_CLOCK);
                 break;
             case 0:
                 break;

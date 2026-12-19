@@ -28,6 +28,8 @@
 
 #include <string.h>
 
+#include <dos64/dos64.h>
+
 #include "accessory.h"
 
 #define KEY_TAB       0x0F09
@@ -37,6 +39,11 @@
 #define KEY_PAD_ENTER 0xE00D
 #define KEY_BACKSPACE 0x0E08
 #define KEY_ESC       0x011B
+#define KEY_LEFT      0x4B00
+#define KEY_RIGHT     0x4D00
+#define KEY_UP        0x4800
+#define KEY_DOWN      0x5000
+#define KEY_SPACE     0x3920
 
 static const char *const titles[ACC_COUNT] = {"Calculator", "Clock"};
 
@@ -122,6 +129,95 @@ static void draw_calculator(accessories *a, gfx_rect w)
     }
 }
 
+// ----- The Clock: C or A, the time and the alarm's note, then the date.
+
+/** The time and date now. */
+static face_time now(void)
+{
+    dos64_time t = {0};
+
+    dos64_get_time(&t);
+    return (face_time){t.year ? t.year : 1980, t.month ? t.month : 1, t.day ? t.day : 1, t.hour, t.minute};
+}
+
+/** What the Clock shows: the time now, or the alarm's with today's date. */
+static face_time shown_time(const accessories *a)
+{
+    face_time t = now();
+
+    if(a->alarm_mode)
+    {
+        t.hour   = a->alarm.hour;
+        t.minute = a->alarm.minute;
+    }
+
+    return t;
+}
+
+/** The Clock's parts: the mode box, the time, the note box, the date. */
+static void clock_parts(const accessories *a, gfx_rect *mode, gfx_rect *time, gfx_rect *note, gfx_rect *date)
+{
+    ui_window f = frame(a, ACC_CLOCK);
+    gfx_rect  c = ui_window_content(&f);
+
+    *mode = (gfx_rect){c.x, c.y, 16, 18};
+    *note = (gfx_rect){c.x + c.w - 16, c.y, 16, 18};
+    *time = (gfx_rect){mode->x + 16, c.y, c.w - 32, 18};
+    *date = (gfx_rect){c.x, c.y + 18, c.w, c.h - 18};
+}
+
+/** Where field @p i's characters are, in the time or the date. */
+static gfx_rect field_rect(const accessories *a, int i)
+{
+    gfx_rect  mode, time, note, date;
+    char      t[16], d[16];
+    int       at[FACE_FIELDS][2];
+    face_time ft = shown_time(a);
+
+    clock_parts(a, &mode, &time, &note, &date);
+    face_text(&ft, t, d, at);
+
+    gfx_rect line = i <= FACE_AMPM ? time : date;
+    int      n = (int)strlen(i <= FACE_AMPM ? t : d), x = line.x + (line.w - n * 8) / 2;
+
+    return (gfx_rect){x + at[i][0] * 8, line.y + (line.h - UI_LINE) / 2, at[i][1] * 8, UI_LINE};
+}
+
+static void draw_clock(accessories *a)
+{
+    gfx_surface *g = a->u->g;
+    gfx_rect     mode, time, note, date;
+    char         t[16], d[16];
+    int          at[FACE_FIELDS][2];
+    face_time    ft = shown_time(a);
+
+    clock_parts(a, &mode, &time, &note, &date);
+    face_text(&ft, t, d, at);
+
+    gfx_fill(g, mode, GFX_WHITE);
+    gfx_text(g, a->u->font, mode.x + 4, mode.y + 1, a->alarm_mode ? "A" : "C", 1, GFX_BLACK, -1);
+    gfx_fill(g, time, GFX_LIGHT_GREEN);
+    gfx_text(g, a->u->font, time.x + (time.w - (int)strlen(t) * 8) / 2, time.y + 1, t, strlen(t), GFX_BLACK, -1);
+    gfx_fill(g, date, GFX_LIGHT_CYAN);
+    gfx_text(g, a->u->font, date.x + (date.w - (int)strlen(d) * 8) / 2, date.y + (date.h - UI_LINE) / 2, d, strlen(d),
+             GFX_BLACK, -1);
+
+    // The alarm's note: an eighth note, dimmed while the alarm is off.
+    gfx_fill(g, note, GFX_WHITE);
+    gfx_vline(g, note.x + 10, note.y + 3, 10, GFX_BLACK);
+    gfx_pixel(g, note.x + 11, note.y + 4, GFX_BLACK);
+    gfx_pixel(g, note.x + 12, note.y + 5, GFX_BLACK);
+    gfx_pixel(g, note.x + 12, note.y + 6, GFX_BLACK);
+    gfx_disc(g, note.x + 8, note.y + 13, 2, GFX_BLACK);
+
+    if(!a->alarm_on)
+        for(int y = note.y; y < note.y + note.h; y++)
+            for(int x = note.x; x < note.x + note.w; x++)
+                if((x + y) & 1) gfx_pixel(g, x, y, GFX_WHITE);
+
+    if(a->field != FACE_NONE && a->front == ACC_CLOCK && a->active) gfx_invert(g, field_rect(a, a->field));
+}
+
 /** Draws accessory @p k whole, within the clip. */
 static void draw(accessories *a, int k)
 {
@@ -129,7 +225,10 @@ static void draw(accessories *a, int k)
 
     ui_window_draw(a->u, &f);
 
-    if(k == ACC_CALCULATOR) draw_calculator(a, a->r[k]);
+    if(k == ACC_CALCULATOR)
+        draw_calculator(a, a->r[k]);
+    else
+        draw_clock(a);
 }
 
 // ----- Behind the windows: only where the desktop shows.
@@ -215,7 +314,12 @@ void acc_init(accessories *a, ui *u, view *v)
     a->v                 = v;
     a->front             = -1;
     a->r[ACC_CALCULATOR] = (gfx_rect){240, 109, 155, 224};
-    a->r[ACC_CLOCK]      = (gfx_rect){16, 24, 130, 57};
+    a->r[ACC_CLOCK]      = (gfx_rect){16, 22, 132, 59};
+    a->field             = FACE_NONE;
+    a->typed             = -1;
+    a->alarm             = (face_time){1980, 1, 1, 0, 0};
+    a->shown             = -1;
+    a->rang              = -1;
     calc_init(&a->calc);
 }
 
@@ -312,6 +416,113 @@ static void drag(accessories *a, int k, int x, int y)
     present_all(a);
 }
 
+/** The Clock's settings changed by @p changed: the time and date are set, or the alarm's time; a beep when it is
+ *  refused. */
+static void clock_change(accessories *a, bool (*change)(face_time *, int, int *, int), int value)
+{
+    face_time t     = shown_time(a);
+    bool      taken = change(&t, a->field, &a->typed, value);
+
+    if(!taken)
+    {
+        if(a->v->prefs.sound) dos64_beep(880, 100);
+        return;
+    }
+
+    if(a->alarm_mode)
+        a->alarm = t;
+    else
+    {
+        dos64_time set = {0};
+
+        dos64_get_time(&set);
+        set.year   = (uint16_t)t.year;
+        set.month  = (uint8_t)t.month;
+        set.day    = (uint8_t)t.day;
+        set.hour   = (uint8_t)t.hour;
+        set.minute = (uint8_t)t.minute;
+        dos64_set_time(&set);
+    }
+}
+
+static bool step_up(face_time *t, int field, int *typed, int value)
+{
+    *typed = -1;
+    return face_step(t, field, value);
+}
+
+static void clock_key(accessories *a, uint16_t key)
+{
+    char ch = (char)(key & 0xFF);
+
+    if(key == KEY_LEFT || key == KEY_RIGHT)
+    {
+        a->field = (a->field + (key == KEY_RIGHT ? 1 : FACE_FIELDS)) % (FACE_FIELDS + 1);
+        a->typed = -1;
+    }
+    else if((key == KEY_UP || key == KEY_DOWN) && a->field != FACE_NONE)
+        clock_change(a, step_up, key == KEY_UP ? 1 : -1);
+    else if(ch >= '0' && ch <= '9' && a->field != FACE_NONE)
+        clock_change(a, face_type, ch - '0');
+    else if(key == KEY_ENTER || key == KEY_PAD_ENTER)
+    {
+        // The alarm's time, from 12.00 am, or the clock's again.
+        a->alarm_mode = !a->alarm_mode;
+        a->typed      = -1;
+
+        if(a->alarm_mode) a->alarm.hour = a->alarm.minute = 0;
+    }
+    else if(key == KEY_SPACE)
+        a->alarm_on = !a->alarm_on;
+}
+
+static void clock_press(accessories *a, int x, int y)
+{
+    gfx_rect mode, time, note, date;
+
+    clock_parts(a, &mode, &time, &note, &date);
+    a->typed = -1;
+
+    if(gfx_contains(mode, x, y))
+    {
+        a->alarm_mode = !a->alarm_mode;
+
+        if(a->alarm_mode) a->alarm.hour = a->alarm.minute = 0;
+    }
+    else if(gfx_contains(note, x, y))
+        a->alarm_on = !a->alarm_on;
+    else
+    {
+        a->field = FACE_NONE;
+
+        for(int i = 0; i < FACE_FIELDS; i++)
+            if(gfx_contains(field_rect(a, i), x, y)) a->field = i;
+    }
+
+    present_all(a);
+}
+
+void acc_tick(accessories *a)
+{
+    face_time t      = now();
+    int       minute = t.hour * 60 + t.minute;
+
+    // The alarm, once in its minute, whether the Clock shows or not.
+    if(a->alarm_on && t.hour == a->alarm.hour && t.minute == a->alarm.minute && a->rang != minute)
+    {
+        a->rang = minute;
+        dos64_beep(880, 1000);
+    }
+
+    if(a->open[ACC_CLOCK] && minute != a->shown)
+    {
+        a->shown = minute;
+        acc_paint(a, a->r[ACC_CLOCK]);
+
+        if(a->u->present) a->u->present(a->r[ACC_CLOCK]);
+    }
+}
+
 static void calculator_press(accessories *a, int x, int y)
 {
     for(int i = 0; i < BUTTONS; i++)
@@ -374,6 +585,13 @@ bool acc_event(accessories *a, const event *e)
             return true;
         }
 
+        if(k == ACC_CLOCK)
+        {
+            clock_key(a, e->key);
+            present_all(a);
+            return true;
+        }
+
         if(k == ACC_CALCULATOR)
         {
             char ch = (char)(e->key & 0xFF);
@@ -428,7 +646,10 @@ bool acc_event(accessories *a, const event *e)
             drag(a, k, e->x, e->y);
             break;
         default:
-            if(k == ACC_CALCULATOR) calculator_press(a, e->x, e->y);
+            if(k == ACC_CALCULATOR)
+                calculator_press(a, e->x, e->y);
+            else
+                clock_press(a, e->x, e->y);
             break;
     }
 
