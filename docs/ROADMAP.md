@@ -740,7 +740,12 @@ hardware or feature does not apply).
 - [x] `ASSIGN`: one drive letter's requests go to another drive, kept by the kernel as SUBST drives are (D177)
 - [x] `JOIN`: a drive appears as a directory of another drive, its own letter out of use (D178)
 - [x] `APPEND`: the directories where programs find data files that are not where they open them (D179)
-- [ ] `BACKUP`, `RESTORE`
+- [ ] `BACKUP` and `RESTORE`'s files: MS-DOS 3.3 to 5's CONTROL.nnn and BACKUP.nnn read, and a DOS64 variant of them,
+      known by its header, written with long names and files over 4 GiB; with unit tests
+- [ ] `BACKUP`: files of a drive or directory, with /S, /M, /A, /D, /T and /L, to a drive (a removable disk's root,
+      a fixed disk's \BACKUP) or to a directory
+- [ ] `RESTORE`: MS-DOS's and DOS64's backups, with /S, /P, /B, /A, /E, /L, /M, /N and /D
+- [ ] `BACKUP` and `RESTORE` across several diskettes, a file split between them, with MS-DOS's prompts
 - [ ] `DISKCOPY`, `DISKCOMP`, with DR-DOS disk images: copying a disk to an image file, an image to a disk and an
       image to an image, and comparing images with disks or images. The format is the raw sectors followed by a footer
       with the `DiskImage 2.01 (C) 1990,1991 Digital Research Inc` signature and two copies of a BPB-like record
