@@ -49,15 +49,16 @@ typedef struct
 
 static void usage(void)
 {
-    printf("Waits for the user to choose one of a set of choices.\n\n"
+    printf("Asks the user to press one of a set of keys, and sets ERRORLEVEL to its place\n"
+           "in the set.\n\n"
            "CHOICE [/C[:]choices] [/N] [/S] [/T[:]c,nn] [text]\n\n"
-           "/C[:]choices Specifies allowable keys. Default is YN\n"
-           "/N           Do not display choices and ? at end of prompt string.\n"
-           "/S           Treat choice keys as case sensitive.\n"
-           "/T[:]c,nn    Default choice to c after nn seconds\n"
-           "text         Prompt string to display\n\n"
+           "/C[:]choices The keys that may be pressed: YN without /C.\n"
+           "/N           Shows the text without the keys and the question mark.\n"
+           "/S           Tells capital and small letters apart.\n"
+           "/T[:]c,nn    Chooses c by itself when no key is pressed within nn seconds.\n"
+           "text         The text to show before the keys.\n\n"
            "Windows' forms are accepted too: /C choices, /CS, /T nn /D c and /M text.\n\n"
-           "ERRORLEVEL is set to offset of key user presses in choices.\n");
+           "The first key of the set gives ERRORLEVEL 1, the second 2, and so on.\n");
 }
 
 static bool same(char a, char b, bool exact)
