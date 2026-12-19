@@ -730,6 +730,11 @@ These programs are excluded on purpose:
 - PC-DOS `E`, and `RAMBOOST`, `QCONFIG` and the PCMCIA programs (not applicable to DOS64).
 - DR-DOS `TASKMGR`, `DISKOPT` (a clone of `DEFRAG`), `NWCACHE` (clashes with `SMARTDRV`, which is implemented) and
   `DOSBOOK` (DR-DOS's `HELP`, which is implemented). Programs are not installed under second names.
+- DR-DOS 6's second names of what DOS64 has: `DELWATCH` and `DELPURGE` (`UNDELETE`'s delete protection),
+  `DISKMAP` (`MIRROR`), `SUPERPCK` and `PCKWIN.SYS` (`SMARTDRV`), `EDITOR` (`EDIT`), `TASKMAX` (`TASKMGR`), and
+  COMMAND.COM's `DELQ`, `ERAQ`, `RENDIR` and `HILOAD` (`DEL /P`, `ERASE /P`, `REN` and `LH`).
+- DR-DOS 6's `UNINSTAL` (removes DR-DOS from a disk), `DEVSWAP.COM` (SuperStor's drive letters) and `EEMS.SYS`
+  (EEMS memory boards).
 - MS-DOS `MSAV` and `VSAFE`: ClamAV is bundled as the virus scanner instead (decision D022).
 
 Mark each entry as **full** (does the real job on DOS64) or **stub** (accepts the command line and explains why the
@@ -860,8 +865,14 @@ hardware or feature does not apply).
 
 - [ ] `VIEWMAX`
 - [ ] `PASSWORD`, `LOCK`
-- [ ] `LOGIN`: DR-DOS's and Novell DOS 7's, checked against their documentation first: logging on to the machine
-      with the users and passwords their security sets up, and to a network server as Novell DOS's did
+- [ ] `LOGIN`: DR-DOS 6's system security (User Guide, 2nd ed., 4.4): a User Key and a Master Key password that
+      SETUP sets, enables and disables with the Master Key; CONFIG.SYS runs LOGIN at start-up, which shows `LOGIN.TXT`
+      and asks for a key, and `LOGIN.ERR` after a wrong one; `LOGIN` alone shows the directory of the security files,
+      `\DRDOS` there, and `LOGIN dirpath` moves them; `LOCK` takes the same keys; with security on, a system started
+      from a diskette reaches no fixed disk until LOGIN has the Master Key
+- [ ] `MEMMAX`: DR-DOS 6's switch of the lower, upper and video memory DOS programs may use, for the VDM's programs
+- [ ] CONFIG.SYS: DR-DOS 6's directives that DOS64 does not take yet (User Guide, chapter 11): `CHAIN`, `DRIVPARM`,
+      `FCBS`, `HIBUFFERS`, `HIDEVICE`, `HIDOS`, `HIINSTALL` and `HISTORY`
 - [ ] `SCRIPT`
 - [ ] `XDEL`, `XDIR`
 - [ ] `SID` debugger
