@@ -740,8 +740,8 @@ hardware or feature does not apply).
 - [x] `ASSIGN`: one drive letter's requests go to another drive, kept by the kernel as SUBST drives are (D177)
 - [x] `JOIN`: a drive appears as a directory of another drive, its own letter out of use (D178)
 - [x] `APPEND`: the directories where programs find data files that are not where they open them (D179)
-- [ ] `BACKUP` and `RESTORE`'s files: MS-DOS 3.3 to 5's CONTROL.nnn and BACKUP.nnn read, and a DOS64 variant of them,
-      known by its header, written with long names and files over 4 GiB; with unit tests
+- [x] `BACKUP` and `RESTORE`'s files: MS-DOS 3.3 to 5's CONTROL.nnn and BACKUP.nnn read, and a DOS64 variant of them,
+      known by its header, written with long names and files over 4 GiB; with unit tests (D180)
 - [ ] `BACKUP`: files of a drive or directory, with /S, /M, /A, /D, /T and /L, to a drive (a removable disk's root,
       a fixed disk's \BACKUP) or to a directory
 - [ ] `RESTORE`: MS-DOS's and DOS64's backups, with /S, /P, /B, /A, /E, /L, /M, /N and /D

@@ -3251,3 +3251,20 @@ commands, as 4DOS's, list whole directories and match names themselves, for seve
 the programs that search for a name, not DIR, TYPE or COPY, while every program's opens go through the list. APPEND.EXE
 is written from scratch, as FreeDOS's hooks DOS's interrupts, with MS-DOS's syntax and messages; APPTEST, a test
 program, finds, opens and runs files by name to check it. Tested in QEMU.
+
+### D180: BACKUP writes a DOS64 variant of MS-DOS's backup files, and RESTORE reads both
+
+2026-12-19. MS-DOS 3.3 to 5's BACKUP wrote BACKUP.nnn, the files' data one after another, and CONTROL.nnn, which
+describes it: a 139-byte header (its length, the signature "BACKUP  ", the diskette's number, 0xFF in its last byte on
+the last diskette), then for each directory a 70-byte block (its length, a 63-byte path without the drive, the number of
+files, the next directory block's offset, 0xFFFFFFFF after the last) followed by a 34-byte block per file (its length, a
+12-byte 8.3 name, the flags, bit 0 for its last part and bit 1 for a part backed up whole, the whole file's size, the
+part's number, its offset in BACKUP.nnn and size, the attributes, time and date), all little-endian, as the MS-DOS 4.0
+sources released under the MIT license show. That format holds neither long names nor files of 4 GiB or more, which
+DOS64 has. RESTORE reads it, so old backups can be restored, but BACKUP writes a variant that is recognisably DOS64's:
+the same files, header and order of blocks, with the signature "DOS64BK " and a format version (1) in the first reserved
+byte, so MS-DOS's RESTORE says it holds no backup rather than misreading it; and blocks that start with a 16-bit length
+and a kind ('D' or 'F'), with 64-bit sizes, offsets and links, a 32-bit part number, and UTF-8 names: a directory's
+path, a file's 8.3 name and its long name. The code is apps/backup/format.c, which BACKUP and RESTORE, built from the
+same directory, share, as a pair of programs of one format; unit tests write and read both formats, and read an MS-DOS
+CONTROL file put together from the layout itself.
