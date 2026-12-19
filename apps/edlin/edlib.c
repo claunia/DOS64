@@ -167,39 +167,6 @@ static char *strchr(const char *s, int c)
 #endif /* HAVE_STRCHR */
 #endif /* __STDC__ */
 
-#ifdef SHIFT_JIS
-/* This Borland-specific code is to counter a perceived bug in FreeDOS's
-   kbhit() routine.  This was from the Japanese port.  */
-#include <conio.h> /* for getch() */
-#include <dos.h>   /* for int86() */
-#ifdef HAVE_JCTYPE_H
-#include <jctype.h> /* for iskanji() */
-#else
-/* No iskanji(), so roll our own.
-
-   The "Shift-JIS" multibyte encoding for Kanji is a two-character code. The
-   first character must be in the intervals [0x81..0x9F] or [0xE0..0xFC].
-   Any other character is a single character. The second character must be
-   in the interval [0x40..0x7E, 0x80..0xFC].
-
-   The iskanji() function detects whether the first character is in the above
-   range.  */
-int iskanji(int x) { return (x >= 0x81 && x <= 0x9F) || (x >= 0xE0 && x <= 0xFC); }
-#endif
-
-static int kbhit_f(void)
-{
-    union REGS reg;
-
-    reg.x.ax = reg.x.bx = reg.x.cx = reg.x.dx = reg.x.si = reg.x.di = reg.x.flags = 0;
-    reg.h.ah                                                                      = 0x11;
-    int86(0x16, &reg, &reg);              /* Check keyboard */
-    return (reg.x.flags & 0x40) ? 0 : -1; /* 0x40 is the zero flag; it is set if
-                         a character is waiting to be read. */
-}
-
-#endif /* SHIFT_JIS */
-
 /* file_exists - returns whether a file exists or not.  */
 int file_exists(char *filename)
 {
@@ -245,7 +212,7 @@ static int file_is_readonly(const char *filename)
 #endif
 }
 
-/* make_bakfile - make a backup file */
+/* make_bakfile - make a backup file: filename renamed to the same name with .BAK, replacing the one there */
 static void make_bakfile(char *filename)
 {
     STRING_T   *s = 0;
@@ -257,79 +224,128 @@ static void make_bakfile(char *filename)
     s = DScreate();
     DSassigncstr(s, filename, NPOS);
     pos    = DSfind_last_of(s, FILENAME_DELIMITERS, NPOS, NPOS);
-    dotpos = DSfind(s, dot, pos + 1, NPOS);
+    dotpos = DSfind(s, dot, pos == NPOS ? 0 : pos + 1, NPOS);
     if(dotpos != NPOS) DSresize(s, dotpos, 0);
     DSappendcstr(s, bak, NPOS);
     if(file_exists(DScstr(s)) && file_is_readonly(DScstr(s)))
         puts(G00040);
     else
+    {
+        remove(DScstr(s));
         rename(filename, DScstr(s));
+    }
     DSdestroy(s);
 }
 
 /* commands */
 
-/* read_from_file - read a line from a file */
-static STRING_T *read_from_file(FILE *f, STRING_T *s)
-{
-    char buffer[BUFSIZ];
+/* the lines W wrote out of memory, which E writes before those still in it, as MS-DOS's EDLIN did */
+static DAS_ARRAY_T *written = 0;
 
-    if(s == 0) s = DScreate();
-    DSresize(s, 0, 0);
-    while(fgets(buffer, BUFSIZ, f) != 0)
+/* transfer_file - merges the contents of a file on disk with a file in memory, before line; its text up to the first
+   Ctrl+Z unless binary, lines ending at CR LF or LF. Returns the lines read, or NPOS when the file cannot be read. */
+size_t transfer_file(unsigned long line, char *filename, int binary)
+{
+    FILE     *f;
+    STRING_T *s     = DScreate();
+    size_t    lines = 0;
+    int       c;
+
+    if(line > DAS_length(buffer)) line = DAS_length(buffer);
+    if(!(f = fopen(filename, "rb")))
     {
-        DSappendcstr(s, buffer, NPOS);
-        if(DSget_at(s, DSlength(s) - 1) == '\n') break;
+        DSdestroy(s);
+        return NPOS;
     }
-    return s;
+    while((c = getc(f)) != EOF && (binary || c != '\032'))
+    {
+        if(c != '\n')
+        {
+            DSappendchar(s, c, 1);
+            continue;
+        }
+        if(DSlength(s) && DSget_at(s, DSlength(s) - 1) == '\r') DSresize(s, DSlength(s) - 1, 0);
+        DAS_insert(buffer, line++, s, 1, 1);
+        DSresize(s, 0, 0);
+        lines++;
+    }
+    /* a last line without its end */
+    if(DSlength(s))
+    {
+        DAS_insert(buffer, line, s, 1, 1);
+        lines++;
+    }
+    fclose(f);
+    DSdestroy(s);
+    return lines;
 }
 
-/* transfer_file - merges the contents of a file on disk with a file in memory
- */
-void transfer_file(unsigned long line, char *filename)
+static int write_lines(FILE *f, DAS_ARRAY_T *lines, size_t count)
 {
-    STRING_T     *s = 0;
-    FILE         *f;
-    unsigned long init_line = line;
+    for(size_t i = 0; i < count && i < DAS_length(lines); i++)
+    {
+        STRING_T *s = DAS_get_at(lines, i);
 
-    if(line > DAS_length(buffer))
-    {
-        puts(G00003);
-        return;
+        if(fwrite(DScstr(s), 1, DSlength(s), f) != DSlength(s) || fputs("\r\n", f) == EOF) return 0;
     }
-    if((f = fopen(filename, "r")))
-    {
-        while(DSlength(s = read_from_file(f, s)) != 0)
-        {
-            /* remove newline and add s to buffer */
-            DSresize(s, DSlength(s) - 1, 0);
-            DAS_insert(buffer, line++, s, 1, 1);
-        }
-        fclose(f);
-    }
-    printf((line - init_line == 1) ? G00004 : G00005, filename, line - init_line);
-    if(s) DSdestroy(s);
+    return 1;
 }
 
 /* write X number of lines to a file */
 void write_file(unsigned long lines, char *filename)
 {
-    FILE  *f;
-    size_t i;
+    FILE *f;
 
     make_bakfile(filename);
-    if((f = fopen(filename, "w")))
+    if((f = fopen(filename, "wb")))
     {
-        i = DAS_length(buffer);
-        if(lines >= i) lines = i;
-        for(i = 0; i < lines; i++)
-        {
-            fputs((const char *)DScstr(DAS_get_at(buffer, i)), f);
-            fputc('\n', f);
-        }
+        if(lines > DAS_length(buffer)) lines = DAS_length(buffer);
+        write_lines(f, buffer, lines);
         fclose(f);
-        printf((i == 1) ? G00006 : G00007, filename, (unsigned long)i);
+        printf((lines == 1) ? G00006 : G00007, filename, lines);
     }
+}
+
+/* write_out - MS-DOS's W: the first lines go out of memory, ahead of the rest in the file E writes */
+void write_out(unsigned long lines)
+{
+    if(written == 0) written = DAS_create();
+    if(lines > DAS_length(buffer)) lines = DAS_length(buffer);
+    if(lines == 0) return;
+    DAS_insert(written, DAS_length(written), DAS_base(buffer), lines, 1);
+    DAS_remove(buffer, 0, lines);
+}
+
+/* save_file - MS-DOS's E: the lines go to filename.$$$, then filename becomes filename.BAK and filename.$$$
+   filename. False when the file cannot be written. */
+int save_file(char *filename)
+{
+    STRING_T *temp = DScreate();
+    FILE     *f;
+    size_t    pos, dotpos;
+    int       ok;
+
+    DSassigncstr(temp, filename, NPOS);
+    pos    = DSfind_last_of(temp, FILENAME_DELIMITERS, NPOS, NPOS);
+    dotpos = DSfind(temp, ".", pos == NPOS ? 0 : pos + 1, NPOS);
+    if(dotpos != NPOS) DSresize(temp, dotpos, 0);
+    DSappendcstr(temp, ".$$$", NPOS);
+    ok = (f = fopen(DScstr(temp), "wb")) != 0;
+    if(ok)
+    {
+        ok = (written == 0 || write_lines(f, written, DAS_length(written))) &&
+             write_lines(f, buffer, DAS_length(buffer));
+        ok = fclose(f) == 0 && ok;
+    }
+    if(ok)
+    {
+        make_bakfile(filename);
+        ok = rename(DScstr(temp), filename) == 0;
+    }
+    else
+        remove(DScstr(temp));
+    DSdestroy(temp);
+    return ok;
 }
 
 /* copy a block of lines elsewhere in the buffer */
@@ -388,58 +404,59 @@ void move_block(unsigned long line1, unsigned long line2, unsigned long line3)
     DAS_destroy(s);
 }
 
-/* read a line from stdin */
-char *read_line(char *prompt)
+#ifdef HAVE_DOS64
+/* Ctrl+C and Ctrl+Break cancel the line being typed, as with MS-DOS's EDLIN, instead of ending the program. */
+static volatile int broken = 0;
+
+static int on_break(void)
+{
+    broken = 1;
+    return 1;
+}
+
+void catch_breaks(void) { dos64_set_handler(DOS64_HANDLER_CTRL_C, (void *)on_break); }
+
+int line_cancelled(void) { return broken; }
+#else
+void catch_breaks(void) {}
+
+int line_cancelled(void) { return 0; }
+#endif
+
+/* read a line from stdin, the console's editing keys taking from template_line (the previous line when it is 0) */
+char *read_line_template(char *prompt, const char *template_line)
 {
     static STRING_T *ds = 0;
     int              c;
-#ifdef SHIFT_JIS
-    size_t ds_length = 0;
-#endif
 
     if(ds == 0) ds = DScreate();
     DSresize(ds, 0, 0);
     fputs(prompt, stdout);
     fflush(stdout);
-#ifndef SHIFT_JIS
-    /* Normal terminal input. Assumes that I don't have to handle control
-       characters here.  */
-    while((c = getchar()) != EOF && c != '\n') DSappendchar(ds, c, 1);
-#else  /* SHIFT_JIS */
-    /* Rolling our own getchar loop here. The thing to watch out for is that a
-       backspace has to destroy BOTH characters of a Shift-JIS code and that a
-       carriage return is equivalent to a newline.  */
-    do
+#ifdef HAVE_DOS64
+    broken = 0;
+    if(dos64_is_console(0))
     {
-        while(!kbhit_f()); /* key wait */
-        c = getch();
-        if(c == '\r') c = '\n';
-        if(c == '\b')
-        {
-            /* handle backspace */
-            ds_length = DSlength(ds);
-            if(ds_length >= 2 && iskanji(DSgetat(ds, ds_length - 2)))
-            {
-                DSresize(ds, ds_length - 2, 0);
-                fputs("\b \b\b \b", stdout);
-            }
-            else if(ds_length > 0)
-            {
-                DSresize(ds, ds_length - 1, 0);
-                fputs("\b \b", stdout);
-            }
-        }
-        else
-        {
-            /* normal character */
-            putchar(c);
-            DSappendchar(ds, c, 1);
-        }
-        fflush(stdout);
-    } while(c != EOF && c != '\n');
-#endif /* SHIFT_JIS */
-    return (c == EOF) ? 0 : DScstr(ds);
+        static char line[1024];
+        int64_t     n = dos64_console_line_template(line, sizeof(line), template_line);
+
+        if(n < 0) return 0;
+        DSassigncstr(ds, line, (size_t)n);
+        return DScstr(ds);
+    }
+#else
+    (void)template_line;
+#endif
+    /* Redirected input: a line up to its end, a carriage return before it dropped. */
+    while((c = getchar()) != EOF && c != '\n') DSappendchar(ds, c, 1);
+    if(DSlength(ds) && DSget_at(ds, DSlength(ds) - 1) == '\r') DSresize(ds, DSlength(ds) - 1, 0);
+    return (c == EOF && DSlength(ds) == 0) ? 0 : DScstr(ds);
 }
+
+char *read_line(char *prompt) { return read_line_template(prompt, 0); }
+
+/* display_block_of - a line as MS-DOS's EDLIN shows it, number and asterisk, with text */
+void display_block_of(unsigned long line, const char *text) { printf(G00008, line + 1, '*', text); }
 
 /* display a block of text */
 void display_block(unsigned long first_line, unsigned long last_line, unsigned long current_line, size_t page_size)
@@ -450,218 +467,144 @@ void display_block(unsigned long first_line, unsigned long last_line, unsigned l
     {
         printf(G00008, i + 1, i == current_line ? '*' : ' ', DScstr(DAS_get_at(buffer, i)));
         lines_written++;
-        if(lines_written == page_size && i != last_line)
+        /* a pause after each screen, but not when the lines go to a file or come from one */
+        if(lines_written == page_size && i != last_line && dos64_is_console(0) && dos64_is_console(1))
         {
             read_line(G00009);
+            if(line_cancelled()) break;
             lines_written = 0;
         }
     }
 }
 
-/* translate_string - translate a string with escapes into regular string */
-static STRING_T *translate_string(char *s, int tc)
+/* typed_text - a line as typed, Ctrl+V and a character making that control character, as with MS-DOS's EDLIN
+   (Ctrl+V Z for Ctrl+Z) */
+STRING_T *typed_text(const char *s)
 {
-    static STRING_T *r       = 0;
-    /* The following are arrays of characters to foil cstrings, as
-       they are not to be translated.  */
-    static char      escs[]  = {'a', 'b', 'e', 'f', 't', 'v', '\\', '\'', '\"', '.', '\0'};
-    static char      xlat[]  = {'\a', '\b', '\033', '\f', '\t', '\v', '\\', '\'', '\"', '.', '\0'};
-    static char      xdigs[] = {'0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'a', 'b', 'c', 'd', 'e', 'f', '\0'};
-    char            *p;
-    int              x;
-#ifdef SHIFT_JIS
-    char *org = s; /* The original place in the string. */
-    int   iskj;    /* The iskanji() return value. */
-#endif             /* SHIFT_JIS */
+    static STRING_T *r = 0;
 
     if(r == 0) r = DScreate();
     DSresize(r, 0, 0);
-    while(*s && *s != tc)
-    {
-#ifndef SHIFT_JIS
-        if(*s == '\\')
-#else  /* SHIFT_JIS */
-        iskj = (org < s) && iskanji(s[-1]);
-        if((*s == '\\') && !(iskj))
-#endif /* SHIFT_JIS */
+    for(; *s; s++)
+        if(*s == '\026' && s[1])
         {
-            /* found an escape */
-            s++;
-            if((p = strchr(escs, *s)) != 0)
-                DSappendchar(r, xlat[p - escs], 1);
-            else if(*s == 'x')
-            {
-                /* handle hex digits */
-                s++;
-                x = 0;
-                while(isxdigit((unsigned char)*s))
-                {
-                    p = strchr(xdigs, tolower((unsigned char)*s));
-                    x <<= 4;
-                    x |= (p - xdigs);
-                    s++;
-                }
-                s--;
-                DSappendchar(r, (x & 255), 1);
-            }
-            else if(*s == 'd')
-            {
-                /* handle decimal digits */
-                s++;
-                x = 0;
-                while(isdigit((unsigned char)*s)) x = (x * 10) + (*s++ - '0');
-                s--;
-                DSappendchar(r, (x & 255), 1);
-            }
-            else if(*s >= '0' && *s <= '7')
-            {
-                /* handle octal digits */
-                x = 0;
-                while(isdigit((unsigned char)*s))
-                {
-                    x <<= 3;
-                    x |= (*s - '0');
-                    s++;
-                }
-                s--;
-                DSappendchar(r, (x & 255), 1);
-            }
-            else if(*s == '^')
-            {
-                /* control character */
-                s++;
-                x = toupper((unsigned char)*s) ^ 64;
-                DSappendchar(r, x, 1);
-            }
+            int c = toupper((unsigned char)*++s);
+
+            DSappendchar(r, c >= '@' && c <= '_' ? c - '@' : (c == '?' ? 127 : c), 1);
         }
         else
             DSappendchar(r, *s, 1);
-        s++;
-    }
     return r;
 }
 
-/* modify_line - modify a line in the buffer */
+/* modify_line - modify a line in the buffer: the line is shown, then typed again with it as the template, as with
+   MS-DOS's EDLIN; Enter alone, or Ctrl+C, leaves it as it was */
 void modify_line(unsigned long line)
 {
-    char     *new_line;
-    STRING_T *xline;
-    if(line > DAS_length(buffer))
+    char *new_line;
+    char  prompt[16];
+
+    if(line >= DAS_length(buffer))
     {
         puts(G00003);
         return;
     }
     display_block(line, line, line, 1);
-    printf(G00010, line + 1);
-    new_line = read_line("");
-    xline    = translate_string(new_line, 0);
-    DAS_put_at(buffer, (size_t)(line), xline);
+    sprintf(prompt, G00010, line + 1);
+    new_line = read_line_template(prompt, DScstr(DAS_get_at(buffer, line)));
+    if(new_line && *new_line && !line_cancelled()) DAS_put_at(buffer, (size_t)(line), typed_text(new_line));
 }
 
-/* insert_block - go into insert mode */
+/* insert_block - go into insert mode: each line typed goes in before line, until Ctrl+Z (F6) begins one or Ctrl+C
+   is pressed */
 unsigned long insert_block(unsigned long line)
 {
-    char     *new_line;
-    STRING_T *xline;
+    char *new_line;
+    char  prompt[16];
+
     if(line > DAS_length(buffer)) line = DAS_length(buffer);
-    while((new_line = read_line(G00001)) != 0 && strcmp(new_line, ".") != 0)
+    for(;;)
     {
-        xline = translate_string(new_line, 0);
-        if(DSlength(xline) > 0 && DSget_at(xline, 0) == '\032') break;
-        DAS_insert(buffer, line++, xline, 1, 1);
+        sprintf(prompt, G00010, line + 1);
+        new_line = read_line(prompt);
+        if(new_line == 0 || line_cancelled() || *new_line == '\032') break;
+        DAS_insert(buffer, line++, typed_text(new_line), 1, 1);
     }
     if(new_line == 0) putchar('\n');
-    return line + 1 < DAS_length(buffer) ? line + 1 : DAS_length(buffer);
+    /* the line after those inserted becomes the current one */
+    return line + 1 <= DAS_length(buffer) ? line + 1 : DAS_length(buffer);
 }
 
-/* search_buffer - search a buffer for a string */
-unsigned long search_buffer(unsigned long current_line, unsigned long line1, unsigned long line2, int verify, char *s)
+/* search_buffer - search lines line1 to line2 for s, as MS-DOS's S: the line found becomes the current one; with
+   verify, "O.K.?" answered N goes on to the next one */
+unsigned long search_buffer(unsigned long current_line, unsigned long line1, unsigned long line2, int verify,
+                            STRING_T *s)
 {
     unsigned long line;
-    STRING_T     *ds;
-    int           q = 0;
     char         *yn;
     size_t        numlines = DAS_length(buffer);
 
-    if(line1 > numlines || line2 > numlines)
-    {
-        puts(G00003);
-        return current_line;
-    }
-    while(isspace((unsigned char)*s)) s++;
-    if(*s == '\'' || *s == '\"') q = *s++;
-    ds = translate_string(s, q);
-    if(DSlength(ds) != 0)
+    if(line2 >= numlines) line2 = numlines - 1;
+    if(DSlength(s) != 0 && numlines != 0)
         for(line = line1; line <= line2; ++line)
         {
-            if(DSfind(DAS_get_at(buffer, (size_t)line), DScstr(ds), 0, DSlength(ds)) != NPOS)
+            if(DSfind(DAS_get_at(buffer, (size_t)line), DScstr(s), 0, DSlength(s)) != NPOS)
             {
                 display_block(line, line, line, 1);
-                if(verify)
-                {
-                    yn = read_line(G00002);
-                    if(*yn == 0 || strchr(YES, *yn) != 0) return line + 1;
-                }
-                else
-                    return line + 1;
+                if(!verify) return line + 1;
+                yn = read_line(G00002);
+                if(yn == 0 || line_cancelled()) return current_line;
+                if(*yn == 0 || strchr(YES, *yn) != 0) return line + 1;
             }
         }
     puts(G00011);
     return current_line;
 }
 
-/* replace_buffer - search the buffer for a string, then replace it with
-   another string. */
-unsigned long replace_buffer(unsigned long current_line, unsigned long line1, unsigned long line2, int verify, char *s)
+/* replace_buffer - replace s with r in lines line1 to line2, as MS-DOS's R: each line changed is shown, and with
+   verify kept only when "O.K.?" is answered Y; the last line changed becomes the current one */
+unsigned long replace_buffer(unsigned long current_line, unsigned long line1, unsigned long line2, int verify,
+                             STRING_T *s, STRING_T *r)
 {
     unsigned long line;
-    STRING_T     *ds, *ds1, *dc;
-    int           q = 0;
-    char         *yn;
-    size_t        origpos;
+    STRING_T     *dc;
+    char         *yn = 0;
+    size_t        origpos, numlines = DAS_length(buffer);
+    int           found = 0;
 
-    while(isspace((unsigned char)*s)) s++;
-    if(*s == '\'' || *s == '\"')
-        q = *s++;
-    else
-        q = ',';
-    ds = DScreate();
-    DSassign(ds, translate_string(s, q), 0, NPOS);
-    /* pick off second string */
-    while(*s != q && *s) s += (*s == '\\' ? 2 : 1);
-    while(*s != ',') s++;
-    s++;
-    while(isspace((unsigned char)*s)) s++;
-    if(*s == '\'' || *s == '\"')
-        q = *s++;
-    else
-        q = 0;
-    ds1 = DScreate();
-    DSassign(ds1, translate_string(s, q), 0, NPOS);
-    if(DSlength(ds) != 0 && DScompare(ds, ds1, 0, NPOS) != 0)
+    if(line2 >= numlines) line2 = numlines - 1;
+    if(DSlength(s) != 0 && numlines != 0)
         for(line = line1; line <= line2; line++)
         {
             origpos = 0;
-            while((origpos = DSfind(DAS_get_at(buffer, (size_t)line), DScstr(ds), origpos, DSlength(ds))) != NPOS)
+            while((origpos = DSfind(DAS_get_at(buffer, (size_t)line), DScstr(s), origpos, DSlength(s))) != NPOS)
             {
-                dc = DScreate();
+                found = 1;
+                dc    = DScreate();
                 DSassign(dc, DAS_get_at(buffer, line), 0, NPOS);
-                DSreplace(dc, origpos, DSlength(ds), ds1, 0, NPOS);
-                printf(G00012, line + 1, DScstr(dc));
-                if(verify) yn = read_line(G00002);
+                DSreplace(dc, origpos, DSlength(s), r, 0, NPOS);
+                display_block_of(line, DScstr(dc));
+                if(verify)
+                {
+                    yn = read_line(G00002);
+                    if(yn == 0 || line_cancelled())
+                    {
+                        DSdestroy(dc);
+                        return current_line;
+                    }
+                }
                 if(!verify || (*yn == 0 || strchr(YES, *yn) != 0))
                 {
                     current_line = line + 1;
-                    origpos += DSlength(ds1);
                     DAS_put_at(buffer, line, dc);
+                    origpos += DSlength(r);
                 }
                 else
                     origpos++;
                 DSdestroy(dc);
             }
         }
-    DSdestroy(ds);
-    DSdestroy(ds1);
+    if(!found) puts(G00011);
     return current_line;
 }
 

@@ -16,3 +16,11 @@ authors. Left out are its documentation (README, NEWS, ChangeLog, TODO and the H
 (Autoconf, Borland, Open Watcom and Visual C++), the message catalogue code and catalogues (`catgets.c`, `nl_types.h`,
 `msgscats.h`, `kit2msgs.c`, the `edlin.*` catalogues), `msgs-en.h`, the same as `msgs.h`, and the `malloc.c` and
 `realloc.c` replacements for C libraries without them.
+## Changes
+
+FreeDOS EDLIN changes MS-DOS's syntax so as not to need control characters; DOS64's follows MS-DOS's EDLIN (D186):
+lines are edited with DOS's editing keys and the old line as the template, text is taken as typed (Ctrl+V for a
+control character) instead of with backslash escapes, insert mode ends with Ctrl+Z or Ctrl+C instead of a `.` line, R
+separates its strings with Ctrl+Z, commands share a line separated by semicolons, E saves without asking and keeps the
+old file as .BAK, and the messages are MS-DOS's. FreeDOS's `$` line number, `E` and `W` with a file name, and its
+`?` help remain.

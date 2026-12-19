@@ -3361,3 +3361,23 @@ passes: when it is a string and the input is the console, it becomes the templat
 line read, cut to a line's length and, on a UTF-8 console, put in the code page the line editor works in. NULL, which
 every existing caller passes, keeps the previous line as the template. Redirected input has no template to take from,
 and ignores it.
+
+### D186: EDLIN is FreeDOS EDLIN with MS-DOS EDLIN's syntax
+
+2026-12-19. EDLIN.EXE is ported from FreeDOS EDLIN 2.24 (Gregory Pietsch, GPL-2.0-or-later), imported unmodified into
+apps/edlin, reformatted, then changed; its files keep their license notices, and imported COPYING files are left out of
+the format check. FreeDOS EDLIN changes MS-DOS's syntax so as not to need control characters, which DOS64's console
+types as DOS's did, so DOS64's follows MS-DOS's: `EDLIN [drive:][path]filename [/B]`, a file name required, a .BAK file
+or a read-only one refused, the file read up to its first Ctrl+Z unless /B, lines ending at CR LF or LF and written with
+CR LF, `End of input file` or `New file` at the start. A line is edited with the console's DOS editing keys and itself
+as the template (D185), Enter alone keeping it, and Enter alone at the prompt edits the line after the current one; text
+is taken as typed, Ctrl+V and a letter typing a control character, where FreeDOS took backslash escapes that would break
+paths. Insert mode ends at a line that starts with Ctrl+Z (F6) or at Ctrl+C, which elsewhere cancels the line being
+typed instead of ending EDLIN. Line numbers are digits, `.`, `#`, and `+n` or `-n` from the current line, with FreeDOS's
+`$` for the last line. S and R take their text to a Ctrl+Z or the end of the line, R its two strings separated by
+Ctrl+Z, both without text taking the last again, and both starting after the current line; commands share a line
+separated by semicolons; L, P, C, M, D and I move the current line as MS-DOS's did. As the whole file is in memory, A
+says `End of input file`, and `[n]W` takes the first n lines out of memory, which E writes before the rest; E writes the
+file as name.$$$, renames the old one to name.BAK, then names the new one, without asking, and Q asks `Abort edit
+(Y/N)?`. FreeDOS's `E` and `W` followed by a file name, writing there instead, and its `?` list of commands remain. No
+Ctrl+Z is added at the end of a file written, as DOS64's other editors add none.

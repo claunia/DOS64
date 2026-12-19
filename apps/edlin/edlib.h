@@ -56,10 +56,14 @@ void destroy_buffer(void);
 
 /* transfer_file - merges the contents of a file on disk with a file in memory
  */
-void transfer_file(unsigned long before_line, char *filename);
+size_t transfer_file(unsigned long before_line, char *filename, int binary);
 
 /* write X number of lines to a file */
 void write_file(unsigned long lines, char *filename);
+
+/* MS-DOS's W and E: lines written out of memory, and the file saved with a .BAK of the old one */
+void write_out(unsigned long lines);
+int  save_file(char *filename);
 
 /* copy a block of lines elsewhere in the buffer */
 void copy_block(unsigned long line1, unsigned long line2, unsigned long line3, size_t count);
@@ -72,18 +76,27 @@ void move_block(unsigned long line1, unsigned long line2, unsigned long line3);
 
 /* read a line from stdin */
 char *read_line(char *prompt);
+char *read_line_template(char *prompt, const char *template_line);
+void  catch_breaks(void);
+int   line_cancelled(void);
 
 /* display a block of text */
 void display_block(unsigned long first_line, unsigned long last_line, unsigned long current_line, size_t page_size);
+void display_block_of(unsigned long line, const char *text);
 
 /* modify_line - modify a line in the buffer */
 void modify_line(unsigned long line);
 
 /* search_buffer - search a buffer for a string */
-unsigned long search_buffer(unsigned long current_line, unsigned long line1, unsigned long line2, int verify, char *s);
+unsigned long search_buffer(unsigned long current_line, unsigned long line1, unsigned long line2, int verify,
+                            struct STRING_T *s);
 
 /* replace_buffer - search a buffer for a string, then replace */
-unsigned long replace_buffer(unsigned long current_line, unsigned long line1, unsigned long line2, int verify, char *s);
+unsigned long replace_buffer(unsigned long current_line, unsigned long line1, unsigned long line2, int verify,
+                             struct STRING_T *s, struct STRING_T *r);
+
+/* typed_text - a line as typed, Ctrl+V making the next character a control character */
+struct STRING_T *typed_text(const char *s);
 
 /* insert_block - go into insert mode */
 unsigned long insert_block(unsigned long line);
