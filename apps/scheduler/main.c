@@ -18,11 +18,15 @@
  */
 /**
  * @file main.c
- * @brief SCHEDULER, DOS64's program scheduler, after PC-DOS 7's Central Point Scheduler: its resident part, which
- *        runs the events of SCHEDULER.INI at their times.
+ * @brief SCHEDULER, DOS64's program scheduler, after PC-DOS 7's Central Point Scheduler: the calendar, and the
+ *        resident part, which runs the events of SCHEDULER.INI at their times.
  *
+ *     SCHEDULER [command]
  *     SCHEDULER /LOAD
  *     SCHEDULER /U
+ *
+ * Without switches SCHEDULER shows the calendar (calendar.c), where the events are added, changed and deleted; the
+ * command given starts the events added. Saving them there has the resident part, when it is loaded, read them again.
  *
  * /LOAD stays resident with a timer hook. At an event's time it saves the screen, warns for 15 seconds (Enter runs the
  * event at once, Esc leaves it out this time), runs the event's command through COMMAND.COM, whatever program is
@@ -37,6 +41,7 @@
 
 #include <dos64/dos64.h>
 
+#include "calendar.h"
 #include "schedule.h"
 
 #define SERVICE   "SCHEDULER"
@@ -240,14 +245,17 @@ static bool installed(void) { return dos64_service_call(SERVICE, SCHED_INSTALLED
 
 static void usage(void)
 {
-    printf("Runs the events scheduled in SCHEDULER.INI at their times.\n"
+    printf("Schedules commands, and runs them at their times.\n"
            "\n"
+           "SCHEDULER [command]\n"
            "SCHEDULER /LOAD\n"
            "SCHEDULER /U\n"
            "\n"
-           "  /LOAD  Stays resident, and runs each event when its time comes, after a\n"
-           "         15-second warning, whatever program is running.\n"
-           "  /U     Unloads the resident part.\n");
+           "  command  Shows the calendar, where the events are added, changed and\n"
+           "           deleted; the events added start with this command.\n"
+           "  /LOAD    Stays resident, and runs each event when its time comes, after a\n"
+           "           15-second warning, whatever program is running.\n"
+           "  /U       Unloads the resident part.\n");
 }
 
 int main(int argc, char **argv)
@@ -307,6 +315,28 @@ int main(int argc, char **argv)
         dos64_keep_resident(0, 0);
     }
 
-    usage();
-    return argc > 1;
+    if(argc > 1 && argv[1][0] == '/')
+    {
+        usage();
+        return 1;
+    }
+
+    // The calendar, the command given starting each event added.
+    char command[SCHED_COMMAND] = "";
+
+    for(int i = 1; i < argc; i++)
+        snprintf(command + strlen(command), sizeof(command) - strlen(command), "%s%s", i > 1 ? " " : "", argv[i]);
+
+    int result = calendar_run(ini_path, command[0] ? command : NULL);
+
+    if(result < 0)
+    {
+        printf("SCHEDULER: the screen cannot be used.\n");
+        return 1;
+    }
+
+    // The resident part runs the events as they are now.
+    if(result > 0 && installed()) dos64_service_call(SERVICE, SCHED_RELOAD, 0);
+
+    return 0;
 }

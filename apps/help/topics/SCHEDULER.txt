@@ -1,13 +1,17 @@
 .topic SCHEDULER
 .title SCHEDULER
-Runs commands at the times scheduled for them, whatever program is running.
+Schedules commands on a calendar, and runs them at their times, whatever
+program is running.
 
+SCHEDULER [command]
 SCHEDULER /LOAD
 SCHEDULER /U
 
-  /LOAD  Stays resident and runs each event of SCHEDULER.INI when its time
-         comes.
-  /U     Unloads the resident part.
+  command  Shows the calendar, where the events are added, changed and
+           deleted; the events added start with this command.
+  /LOAD    Stays resident and runs each event of SCHEDULER.INI when its
+           time comes.
+  /U       Unloads the resident part.
 .page Notes
 At an event's time, SCHEDULER stops the program that is running and shows
 the event's command in a box for 15 seconds: Enter runs it at once, Esc
@@ -19,7 +23,41 @@ The events are kept in SCHEDULER.INI, beside SCHEDULER.EXE in \DOS64. An
 event occurs one time only, daily, on workdays, weekly, monthly on the same
 day or the same weekday (the second Tuesday, say), or every other week.
 
+SCHEDULER without /LOAD or /U shows a month, with a diamond on the days
+that have events, the day chosen, and the Scheduled Events list below. Its
+buttons:
+
+  Add      Schedules an event on the day chosen (Ins, or Enter on the
+           calendar).
+  Edit     Changes the event chosen in the list (Enter on the list).
+  Delete   Deletes the event chosen in the list (Del on the list).
+  Options  Sets which days are workdays, and whether the list shows the
+           events of the day chosen, of its month, or all of them.
+  Exit     Leaves; when anything changed, the Close window asks whether
+           to save the changes in SCHEDULER.INI.
+
+Press a button's letter, with or without Alt, or click it. On the calendar,
+Left and Right move a day, Up and Down a week, PgUp and PgDn a month,
+Ctrl+Left and Ctrl+Right a year, and Home goes back to today. Tab goes
+between the calendar and the list. A click chooses a day, and a double
+click adds an event on it.
+
+The Schedule or Edit an Event window takes the date, as mm/dd/yy; the time,
+as hh:mm with a or p after it (7:00p), or in 24 hours (19:00); how often the
+event occurs; and its command, up to 127 characters, typed or chosen among
+the programs of a directory with Browse. Saving the changes has the
+resident part, when it is loaded, read them at once.
+
 Load SCHEDULER in AUTOEXEC.BAT to have the events run whenever DOS64 is
 on. An event missed while the computer was off does not run later.
 
 Related: <AUTOEXEC.BAT>, <PRINT>, <COMMAND>
+.page Examples
+  SCHEDULER
+    Shows the calendar, to add, change and delete events.
+
+  SCHEDULER BACKUP C:\WORK A: /S
+    Shows the calendar; each event added there starts with this command.
+
+  SCHEDULER /LOAD
+    In AUTOEXEC.BAT: runs the events at their times, after a warning.

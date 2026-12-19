@@ -874,7 +874,7 @@ hardware or feature does not apply).
   16), which runs commands at the times set; one program, not CPSCHED and SCHEDULE:
   - [x] `SCHEDULER /LOAD`, resident: at an event's time it warns for 15 seconds, then runs the event's command,
         whatever program is running, and goes back to it; `SCHEDULER /U` unloads it
-  - [ ] `SCHEDULER [command]`: the calendar, with an icon on the days with events, and the Scheduled Events list; Add,
+  - [x] `SCHEDULER [command]`: the calendar, with an icon on the days with events, and the Scheduled Events list; Add,
         Edit and Delete through the Schedule or Edit an Event window (date, time, the frequency: one time only, daily,
         workdays only, weekly, monthly on a fixed day or weekday, biweekly; the event's command, or Browse for it);
         Options for the workdays and for the list showing the day's, the month's or all events; the calendar's keys

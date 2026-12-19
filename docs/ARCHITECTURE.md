@@ -4113,3 +4113,9 @@ event at once, Esc leaves it out this time), runs `COMSPEC /C command`, then giv
 contents back and presents them, so a graphics program such as MAXVIEW goes on with its screen and palette as they were.
 The service's functions are 0, the signature, 1, read SCHEDULER.INI again, which the calendar asks for after saving, and
 2, unload.
+
+The calendar (`SCHEDULER [command]`, lib/tui) keeps its changes in memory and writes SCHEDULER.INI only on Exit, when
+the Close window's check box, checked unless cleared, says so; then it asks the resident part, when it is loaded, to
+read the file again. The command given starts the command of each event added, as `SCHEDULE program` did, and Browse
+chooses among a directory's programs (.EXE, .COM, .BAT and .BTM) by their short names, which the screen's code page
+can always show. Dates are typed as mm/dd/yy, as the guide has them, and times as hh:mm with a or p, or in 24 hours.

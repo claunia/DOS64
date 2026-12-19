@@ -540,6 +540,16 @@ what it describes.
 3. **Leaving one out.** With a One Time Only event a minute ahead and the prompt waiting, Esc in the box: the screen
    comes back and the event's file is not made.
 4. **Unloading.** `SCHEDULER /U` says `SCHEDULER unloaded.`, and again `SCHEDULER is not resident.`
+5. **The calendar.** With `SCHEDULER /LOAD` resident, `SCHEDULER`: the month shows a diamond on each day the events of
+   SCHEDULER.INI occur, and the selected day is today. PgDn, Ctrl+Right and Home move a month, a year and back to today.
+   `A` opens the Schedule or Edit an Event window on the selected day; a time of `25:00` gives an error and keeps it
+   open; a time a few minutes ahead and `ECHO Ran at %_TIME > C:\SCHED.TXT` with OK list the event, and the day gets
+   its diamond. `X` and OK in the Close window write SCHEDULER.INI (`TYPE` shows the new `[Event]`), and at its minute
+   the resident part warns and runs it.
+6. **Changing events.** `SCHEDULER`, `O` and All in Options list every event; Tab, an event and Enter open it in the
+   window, Daily and OK change it (every day from its date gets the diamond), and Del deletes the event selected.
+   `SCHEDULER BACKUP C:\WORK A: /S` and Ins: the window's command is `BACKUP C:\WORK A: /S`; Browse, `[DOS64]` and a
+   program put its full path there. Esc, then `X`, clearing the check box and OK leave SCHEDULER.INI as it was.
 
 ## Expected result
 
