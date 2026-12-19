@@ -763,10 +763,38 @@ pkg_status pkg_remove(const pkg_target *t, pkg_db *db, const char *name, const p
             return PKG_NO_MEMORY;
     }
 
-    // The directories it made, when nothing else is left in them, the deepest first.
-    qsort(r->directories, r->directory_count, PKG_PATH_MAX, deepest_first);
+    // The directories it made, and those its files were in, when nothing else is left in them, the deepest first: a
+    // package that took files there were already leaves no empty directories either.
+    pkg_paths directories = {0};
 
-    for(uint32_t i = 0; i < r->directory_count; i++) t->remove_directory(t->context, r->directories[i]);
+    for(uint32_t i = 0; i < r->directory_count; i++)
+        if(!paths_add(&directories, r->directories[i])) return PKG_NO_MEMORY;
+
+    for(uint32_t i = 0; i < r->manifest.file_count; i++)
+    {
+        char directory[PKG_PATH_MAX];
+
+        snprintf(directory, sizeof(directory), "%s", r->manifest.files[i].path);
+
+        for(char *slash = strrchr(directory, '\\'); slash; slash = strrchr(directory, '\\'))
+        {
+            *slash = '\0';
+
+            if(!paths_has(&directories, directory) && !paths_add(&directories, directory))
+            {
+                paths_free(&directories);
+                return PKG_NO_MEMORY;
+            }
+        }
+    }
+
+    qsort(directories.paths, directories.count, PKG_PATH_MAX, deepest_first);
+
+    for(uint32_t i = 0; i < directories.count; i++)
+        if(pkg_name_compare(directories.paths[i], PKG_RECORDS) && pkg_name_compare(directories.paths[i], "DOS64"))
+            t->remove_directory(t->context, directories.paths[i]);
+
+    paths_free(&directories);
 
     char path[PKG_PATH_MAX];
     bool directory;

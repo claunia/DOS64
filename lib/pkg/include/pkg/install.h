@@ -38,7 +38,8 @@
  * that no package owns and that differs from the package's, unless forced. Upgrading writes over the package's own
  * files, but a configuration file the user changed stays, and the new one goes beside it as NAME.NEW; the old
  * version's files that the new one drops go when unchanged. Removing deletes the files unchanged since they were
- * installed and the directories the package made that are left empty, and keeps the files the user changed.
+ * installed and the directories left empty that the package made or had its files in, and keeps the files the user
+ * changed.
  *
  * FreeDOS's packages go in \FREEDOS, laid out as in their archives (BIN, DOC, HELP, NLS, APPINFO, PROGS...), their
  * sources (SOURCE) only when asked for.

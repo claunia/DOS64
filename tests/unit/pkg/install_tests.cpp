@@ -315,6 +315,33 @@ TEST(PkgInstall, InstallVerifyRemove)
     pkg_report_free(&report);
 }
 
+TEST(PkgInstall, RemovingLeavesNoEmptyDirectories)
+{
+    Installed  i;
+    pkg_report report;
+
+    // The package's files were there already, as on a drive DOS64 was copied to before its packages: it takes them,
+    // and its directories, which it did not make, go with it when they are left empty.
+    i.drive.write("GAMES\\WOLF\\WOLF.EXE", "MZ wolf");
+    i.drive.write("GAMES\\WOLF\\DATA\\MAP.DAT", "map");
+    i.drive.write("GAMES\\MINE.TXT", "mine");
+
+    Package games("GAMES", "1",
+                  {
+                      {     "GAMES\\WOLF\\WOLF.EXE", "MZ wolf"},
+                      {"GAMES\\WOLF\\DATA\\MAP.DAT",     "map"}
+    });
+
+    ASSERT_EQ(i.install(games, &report), PKG_OK);
+    pkg_report_free(&report);
+    EXPECT_EQ(i.db.records[0].directory_count, 0u);
+
+    ASSERT_EQ(pkg_remove(&i.drive.target, &i.db, "GAMES", nullptr, &report), PKG_OK);
+    EXPECT_FALSE(i.drive.has("GAMES\\WOLF"));
+    EXPECT_TRUE(i.drive.has("GAMES\\MINE.TXT"));  // Not empty: it stays.
+    pkg_report_free(&report);
+}
+
 TEST(PkgInstall, Upgrade)
 {
     Installed  i;
