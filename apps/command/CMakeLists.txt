@@ -55,6 +55,7 @@ add_executable(command
     settings.c
     syscmds.c
     textcmds.c
+    usage.c
     variables.c
     wrapcmds.c
     "${shell_library}/src/alias.c"

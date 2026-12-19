@@ -798,7 +798,8 @@ automatic batch files are `COMSTART` and `COMEXIT` (`.BTM` or `.BAT`) instead of
 
 2026-12-16. COMMAND.COM has no help of its own. Its `HELP` command and `/?` after any internal command run the
 operating system's `HELP` program on that command, so that one help system covers the shell, the utilities and the
-rest of DOS64. Until that program exists, they say that HELP is not installed.
+rest of DOS64. Until that program exists, they say that HELP is not installed. Revised by D192: `/?` shows the
+command's usage itself, and only `HELP` runs the program.
 
 ### D036: Removable media is controlled through SCSI passthrough
 
@@ -3448,3 +3449,15 @@ disk needs no large run of free physical memory. It is formatted with lib/fs's F
 or FAT32 by the size, with one FAT, media byte F8h and the label RAMDRIVE, which the formatter writes through lib/fs's
 FAT driver, built into the driver with it. The kernel's own RAM disk, which nothing made, is removed. Like other fixed
 disks, a RAM disk's sectors also go through the disk cache (D189); `SMARTDRV D-` turns that off.
+
+### D192: Every command shows its usage with /?, the internal ones from COMMAND.COM's own texts
+
+2026-12-19. As on MS-DOS, `name /?` shows a command's usage itself, without the HELP program, which stays for the full
+help (revising D035): one sentence on what the command does, its syntax, and its arguments and switches, in at most 79
+columns so that nothing wraps on an 80-column screen. COMMAND.COM keeps the texts of its internal commands in
+apps/command/usage.c, one for each name of its builtin tables, a second name of a command showing its first name's text,
+and writes them through its own output, so `DIR /? | MORE` pages them; a name with no text would still run HELP. Each
+text says what the code does, read from its implementation, in DOS64's own words rather than 4DOS's or MS-DOS's. A unit
+test reads COMMAND.COM's sources for the builtin tables and fails when a command has no text, a text names no command,
+or a line is wider than 79 columns or not plain ASCII. Every program in \DOS64 already took `/?`; the usage screens of
+25 of them are wrapped to 79 columns. Texts longer than a screen, as DIR's and COPY's, scroll as MS-DOS's did.

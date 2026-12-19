@@ -36,6 +36,7 @@
 #include <shell/redirect.h>
 
 #include "command.h"
+#include "usage.h"
 
 #define MAX_NODES 256
 
@@ -329,17 +330,19 @@ static int dispatch(char *command)
         // The separator after the name goes; what ECHO. means is kept for ECHO.
         if(*arguments == ' ' || *arguments == '\t') arguments++;
 
-        // name /? asks the system's HELP about the command.
+        // name /? shows the command's usage, as MS-DOS's commands did; HELP name tells more (D192).
         const char *question = arguments;
 
         while(*question == ' ' || *question == '\t') question++;
 
         if(question[0] == '/' && question[1] == '?' && (!question[2] || question[2] == ' '))
         {
-            char topic[64];
+            char        topic[64];
+            const char *text;
 
             snprintf(topic, sizeof(topic), "%.*s", (int)name_length, command);
-            shell.internal_code = system_help(topic);
+            text                = usage_text(topic);
+            shell.internal_code = text ? (out_write(text, strlen(text)), 0) : system_help(topic);
             return shell.internal_code;
         }
 

@@ -179,6 +179,14 @@ Add a 1.44M floppy drive as in tests/lemu/m11-hardware, with an image made by `m
 4. **Errors.** A size of 8 says `the disk size is from 16 to 4194304 KB`, a sector size of 300 lists the sizes, `/Z`
    is an invalid switch, each followed by DEVLOAD's `the driver did not start`; `128 256 /Q` loads quietly.
 
+## /? after every command
+
+1. **Internal commands.** `IF /?` shows IF's usage, a sentence, its syntax and its conditions, without running HELP;
+   `dir /?` in lower case shows DIR's, and `DIR /? | MORE` pages it. `CD /?` and `CHDIR /?` show the same text.
+2. **Programs.** A batch file runs each program of \DOS64 with `/?`, its output going to a file of its own: each file
+   holds the program's usage, and none has a line wider than 79 columns. FDISK /? lists its switches without starting
+   its menus.
+
 ## Expected result
 
 Each program does what its scenario says, with the messages it gives.
