@@ -31,6 +31,7 @@
 #include "cpuid.h"
 #include "doc.h"
 #include "ids.h"
+#include "smbios.h"
 
 /** A page: its name in the list, and what fills it. */
 typedef struct
@@ -51,6 +52,12 @@ const cpu_info *sysinfo_cpu(void);
 /** The processor's speed in MHz, measured once with its time stamp counter. */
 uint32_t sysinfo_cpu_mhz(void);
 
+/** The SMBIOS table, read once; NULL when the firmware gives none. */
+const smbios_table *sysinfo_smbios(void);
+
+/** A string field at @p offset of the first SMBIOS structure of @p type, or "". */
+const char *sysinfo_smbios_string(uint8_t type, unsigned offset);
+
 /** A hypervisor's name, from its CPUID signature, or the signature when it is not known. */
 const char *sysinfo_hypervisor(const char *signature);
 
@@ -66,6 +73,9 @@ void page_drives(doc *d);
 void page_drivers(doc *d);
 void page_environment(doc *d);
 void page_startup(doc *d);
+void page_memory(doc *d);
+void page_board(doc *d);
+void page_smbios(doc *d);
 void page_processor(doc *d);
 void page_features(doc *d);
 

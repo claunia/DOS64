@@ -1,8 +1,8 @@
 .topic SYSINFO SYSINFO.IDS
 .title SYSINFO
 Tells all about the computer and DOS64, on screens of pages or in a report:
-the processor and its features, memory, drives, drivers and programs, the
-environment and the startup files.
+the processor and its features, memory, the mainboard and firmware, SMBIOS,
+drives, drivers and programs, the environment and the startup files.
 
 SYSINFO [/B]
 SYSINFO /R[:file]
@@ -33,6 +33,15 @@ The pages:
                         cores and threads, caches, address sizes, and the
                         hypervisor under which it runs, if any.
   Processor features    Every feature flag SYSINFO knows, present or not.
+  Memory                Installed, managed and free; the modules SMBIOS
+                        lists, with their size, type, speed, maker and part
+                        number; and the firmware's memory map.
+  Mainboard and         The computer, the mainboard, the chassis and the
+  firmware              firmware, as SMBIOS tells them.
+  SMBIOS                Every SMBIOS structure, decoded: processors,
+                        caches, ports, slots, onboard devices, memory,
+                        batteries, probes, power supplies and the others;
+                        those SYSINFO does not know, as their bytes.
 
 The report writes the same pages as text, 79 columns wide, for keeping or for
 sending to someone who helps.

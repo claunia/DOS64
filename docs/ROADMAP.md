@@ -798,7 +798,7 @@ hardware or feature does not apply).
         (D201)
   - [x] `SYSINFO`: the program, its pages and its report (`/R`): summary, DOS64 (version, memory, drivers, drives,
         environment, CONFIG.SYS and AUTOEXEC.BAT), and the CPU (CPUID decoded: features, caches, topology, speed)
-  - [ ] `SYSINFO`: memory (the map, and the SMBIOS memory devices), mainboard, firmware and every SMBIOS structure
+  - [x] `SYSINFO`: memory (the map, and the SMBIOS memory devices), mainboard, firmware and every SMBIOS structure
         decoded
   - [ ] `SYSINFO`: ACPI (tables and namespace devices), PCI (names, classes, resources) and USB (the tree, names,
         classes)

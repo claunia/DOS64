@@ -300,7 +300,10 @@ table, the root first, each adding up to zero but the FACS, with an FACP and a D
 2. **The screens.** `SYSINFO` shows the list of pages on the left, in a double frame, and Summary on the right. Down
    six times shows Processor; Tab gives its window the double frame, and PgDn scrolls it to the caches, the
    addresses, the virtual machine and the extensions.
-3. **Keys.** F1 shows the PCI and USB databases' versions, F5 collects the page again, Ctrl+S saves the report, and
+3. **SMBIOS.** In the report, Summary names `QEMU Standard PC (Q35 + ICH9, 2009)` and the EDK II firmware; Memory
+   lists DIMM 0 of the VM's memory and the firmware's memory map; SMBIOS decodes QEMU's eleven structures, from BIOS
+   Information to System Boot Information. Before stopping the VM, `SMARTDRV /C` writes the report out.
+4. **Keys.** F1 shows the PCI and USB databases' versions, F5 collects the page again, Ctrl+S saves the report, and
    Esc ends SYSINFO and gives back the screen as it was.
 
 ## Expected result

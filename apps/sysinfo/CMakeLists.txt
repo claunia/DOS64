@@ -27,8 +27,10 @@ add_executable(sysinfo
     cpuid.c
     doc.c
     ids.c
+    page_board.c
     page_cpu.c
     page_system.c
+    smbios.c
     sysinfo.c
     ui.c
     "${lib}/base/src/string.c"

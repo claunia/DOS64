@@ -87,6 +87,19 @@ void page_summary(doc *d)
     dos64_time        now;
 
     doc_heading(d, "Computer");
+
+    // What SMBIOS calls the computer, its board and its firmware.
+    const char *maker = sysinfo_smbios_string(1, 4), *product = sysinfo_smbios_string(1, 5);
+
+    if(maker[0] || product[0]) doc_pair(d, "Computer", "%s %s", maker, product);
+
+    if(sysinfo_smbios_string(2, 5)[0])
+        doc_pair(d, "Mainboard", "%s %s", sysinfo_smbios_string(2, 4), sysinfo_smbios_string(2, 5));
+
+    if(sysinfo_smbios_string(0, 4)[0])
+        doc_pair(d, "Firmware", "%s %s, %s", sysinfo_smbios_string(0, 4), sysinfo_smbios_string(0, 5),
+                 sysinfo_smbios_string(0, 8));
+
     doc_pair(d, "Processor", "%s", c->brand[0] ? c->brand : c->vendor);
 
     if(sysinfo_cpu_mhz()) doc_pair(d, "Speed", "%u MHz", sysinfo_cpu_mhz());

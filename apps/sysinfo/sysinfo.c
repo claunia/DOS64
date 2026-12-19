@@ -37,14 +37,17 @@
 #define REPORT_WIDTH 79
 
 const page pages[] = {
-    {             "Summary",     page_summary},
-    {               "DOS64",       page_dos64},
-    {              "Drives",      page_drives},
-    {"Drivers and programs",     page_drivers},
-    {         "Environment", page_environment},
-    {       "Startup files",     page_startup},
-    {           "Processor",   page_processor},
-    {  "Processor features",    page_features},
+    {               "Summary",     page_summary},
+    {                 "DOS64",       page_dos64},
+    {                "Drives",      page_drives},
+    {  "Drivers and programs",     page_drivers},
+    {           "Environment", page_environment},
+    {         "Startup files",     page_startup},
+    {             "Processor",   page_processor},
+    {    "Processor features",    page_features},
+    {                "Memory",      page_memory},
+    {"Mainboard and firmware",       page_board},
+    {                "SMBIOS",      page_smbios},
 };
 
 const unsigned page_count = sizeof(pages) / sizeof(pages[0]);
