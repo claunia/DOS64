@@ -827,7 +827,7 @@ hardware or feature does not apply).
         or keeping its files; the partitions laid out as the disk images' (D039), with the EFI System partition
   - [x] The installation: the components (DOS64, and optionally the demos, the SDK and the test programs) and the room
         they take, formatting, and the copy through lib/fs and a write cache, unit tested with fsck
-  - [ ] `SETUP`: MS-DOS 6 Setup's screens, the switches for installing without them, and the UEFI boot entry
+  - [x] `SETUP`: MS-DOS 6 Setup's screens, the switches for installing without them, and the UEFI boot entry
 
 ### PC-DOS
 

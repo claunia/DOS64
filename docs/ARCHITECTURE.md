@@ -3729,4 +3729,8 @@ it sorted in runs of 1 MiB when full and at the end, and the copy goes at about 
 programs (`\TESTS`), which are optional, the last left out unless asked; a component not on the source is not offered.
 The room they take is counted for every cluster size, files and directories rounded up to clusters, and checked before
 anything is written; on a drive that keeps its files, what it has of them already counts as free. No CONFIG.SYS or
-AUTOEXEC.BAT is written: DOS64 starts with its defaults without them.
+AUTOEXEC.BAT is written: DOS64 starts with its defaults without them. The program shows MS-DOS 6 Setup's screens, the
+settings to check and change before anything is written, and installs without them with `/DISK:n` or a drive and
+switches; it locks the drives it writes over, cannot erase the disk it runs from, and makes the firmware's Boot####
+entry with lib/efiboot, first in BootOrder unless `/LAST`. After the partition table changed it only restarts, as the
+kernel's drive letters still follow the old one.

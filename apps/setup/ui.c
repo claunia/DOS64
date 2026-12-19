@@ -1,0 +1,1091 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * This file is part of DOS64.
+ * Copyright (c) 2026 Natalia Portillo.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+/**
+ * @file ui.c
+ * @brief SETUP's screens, as MS-DOS 6's Setup had them: a blue screen of text, a list to choose from, the settings
+ * to check and change, and the progress of the installation.
+ */
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include <tui/dos64.h>
+#include <tui/tui.h>
+
+#include "setup.h"
+
+/// Where a screen's text starts, and how wide it is.
+#define LEFT  2
+#define WIDTH 76
+
+/// F3, which leaves Setup, as in MS-DOS's.
+#define KEY_F3 (TUI_KEY_F1 + 2)
+
+/// What choose() returns for F3 and Esc.
+#define CHOSE_EXIT -1
+#define CHOSE_BACK -2
+
+typedef struct
+{
+    setup_state *s;
+    tui_screen   screen;
+    uint8_t      normal, bright, selected, status, warning;
+    bool         restart;  ///< The computer restarts when Setup ends.
+} ui;
+
+static const char help_text[] =
+    "Setup installs DOS64 on a hard disk, from the drive it runs from: DOS64's CD, or a disk DOS64 started from.\n\n"
+    "It goes on the whole disk, which is erased and gets a new partition table, on free space of the disk, or on a "
+    "partition, which is formatted or keeps its files, as an installation of DOS64 there is updated. A FAT drive "
+    "gets an EFI System partition beside it, for the loader the firmware starts, unless its disk has one already; "
+    "an exFAT drive must have one, as the firmware reads only FAT.\n\n"
+    "DOS64 itself always goes; the demos, the SDK in \\DEV and DOS64's test programs are yours to choose. Setup "
+    "then makes the firmware's boot entry for DOS64, first in its boot order unless you say otherwise.\n\n"
+    "Keys: UP and DOWN ARROW choose, ENTER goes on, ESC goes back, F3 leaves Setup.";
+
+// ----- Drawing
+
+static void put_text(ui *u, int row, int column, const char *text, uint8_t attribute)
+{ tui_text(&u->screen, row, column, (int)u->screen.columns - column, text, attribute, false); }
+
+/** The screen's frame: the title over a double line, and the keys on the status line. */
+static void frame(ui *u, const char *keys)
+{
+    int rows = (int)u->screen.rows, columns = (int)u->screen.columns;
+
+    tui_fill(&u->screen, (tui_rect){0, 0, rows, columns}, ' ', u->normal);
+    put_text(u, 0, 1, "DOS64 Setup", u->bright);
+    tui_fill(&u->screen, (tui_rect){1, 0, 1, columns}, 0xCD, u->normal);
+    tui_fill(&u->screen, (tui_rect){rows - 1, 0, 1, columns}, ' ', u->status);
+    put_text(u, rows - 1, 2, keys, u->status);
+}
+
+/** Writes @p text from @p row, wrapped at words; the row after it. A '\n' ends a line, two a paragraph. */
+static int paragraph(ui *u, int row, const char *text, uint8_t attribute)
+{
+    while(*text && row < (int)u->screen.rows - 2)
+    {
+        int length = 0, end = 0;
+
+        // As many words as fit.
+        while(text[length] && text[length] != '\n' && length < WIDTH)
+        {
+            length++;
+
+            if(text[length] == ' ' || text[length] == '\n' || !text[length]) end = length;
+        }
+
+        if(text[length] && text[length] != '\n' && end) length = end;
+
+        char line[WIDTH + 1];
+
+        memcpy(line, text, (size_t)length);
+        line[length] = '\0';
+        put_text(u, row++, LEFT, line, attribute);
+        text += length;
+
+        while(*text == ' ') text++;
+
+        if(*text == '\n') text++;
+    }
+
+    return row;
+}
+
+/** "1,234,567": @p value with its thousands marked, as MS-DOS writes sizes. */
+static const char *thousands(uint64_t value)
+{
+    static char texts[4][32];
+    static int  next;
+    char       *out = texts[next++ % 4], digits[24];
+    int         n = snprintf(digits, sizeof(digits), "%llu", (unsigned long long)value), at = 0;
+
+    for(int i = 0; i < n; i++)
+    {
+        out[at++] = digits[i];
+
+        if(i < n - 1 && (n - 1 - i) % 3 == 0) out[at++] = ',';
+    }
+
+    out[at] = '\0';
+    return out;
+}
+
+static const char *megabytes(uint64_t bytes) { return thousands((bytes + 512 * 1024) >> 20); }
+
+// ----- Keys
+
+static int next_key(ui *u)
+{
+    tui_event e;
+
+    for(;;)
+    {
+        tui_flush(&u->screen);
+
+        if(tui_event_next(&u->screen, &e, true) && e.kind == TUI_EVENT_KEY) return e.key;
+    }
+}
+
+static void help(ui *u)
+{
+    frame(u, "Press any key to go back");
+    put_text(u, 3, LEFT, "Setup Help", u->bright);
+    paragraph(u, 5, help_text, u->normal);
+    next_key(u);
+}
+
+/** Asks whether to leave Setup; true to leave. */
+static bool leave(ui *u)
+{
+    frame(u, "F3=Exit  ENTER=Continue");
+    paragraph(u, 4,
+              "DOS64 is not installed on your computer.\n\n"
+              "  \x07 To install DOS64, press ENTER to go back to Setup.\n\n"
+              "  \x07 To leave Setup without installing DOS64, press F3.",
+              u->normal);
+
+    for(;;)
+    {
+        int key = next_key(u);
+
+        if(key == KEY_F3) return true;
+
+        if(key == '\r' || key == 27) return false;
+    }
+}
+
+/**
+ * A list to choose from, drawn from @p row with @p redraw drawing the rest of the screen first: the index chosen with
+ * ENTER, CHOSE_BACK for ESC when @p back, CHOSE_EXIT for F3. Items with @p enabled false cannot be chosen.
+ */
+static int choose(ui *u, void (*redraw)(ui *, void *), void *context, int row, const char *const *items,
+                  const bool *enabled, int count, int selected, bool back)
+{
+    int bottom = (int)u->screen.rows - 3, shown = bottom - row + 1, top = 0;
+
+    if(shown < 1) shown = 1;
+
+    for(;;)
+    {
+        if(selected < top) top = selected;
+
+        if(selected >= top + shown) top = selected - shown + 1;
+
+        redraw(u, context);
+
+        for(int i = 0; i < shown && top + i < count; i++)
+        {
+            int     at        = top + i;
+            uint8_t attribute = at == selected ? u->selected : enabled && !enabled[at] ? u->normal : u->bright;
+
+            tui_fill(&u->screen, (tui_rect){row + i, LEFT + 2, 1, WIDTH - 2}, ' ',
+                     at == selected ? u->selected : u->normal);
+            put_text(u, row + i, LEFT + 3, items[at], attribute);
+        }
+
+        if(top > 0) put_text(u, row, LEFT, "\x18", u->bright);
+
+        if(top + shown < count) put_text(u, row + shown - 1, LEFT, "\x19", u->bright);
+
+        int key = next_key(u), step = 0;
+
+        switch(key)
+        {
+            case TUI_KEY_UP:
+                step = -1;
+                break;
+            case TUI_KEY_DOWN:
+                step = 1;
+                break;
+            case TUI_KEY_PAGE_UP:
+                step = -shown;
+                break;
+            case TUI_KEY_PAGE_DOWN:
+                step = shown;
+                break;
+            case TUI_KEY_HOME:
+                step = -count;
+                break;
+            case TUI_KEY_END:
+                step = count;
+                break;
+            case '\r':
+                if(!enabled || enabled[selected]) return selected;
+
+                break;
+            case 27:
+                if(back) return CHOSE_BACK;
+
+                break;
+            case TUI_KEY_F1:
+                help(u);
+                break;
+            case KEY_F3:
+                if(leave(u)) return CHOSE_EXIT;
+
+                break;
+        }
+
+        if(step)
+        {
+            int to = selected + step;
+
+            selected = to < 0 ? 0 : to >= count ? count - 1 : to;
+        }
+    }
+}
+
+// ----- The screens
+
+typedef struct
+{
+    const char *title;
+    const char *text;
+} page;
+
+static void draw_page(ui *u, void *context)
+{
+    const page *p = context;
+
+    frame(u, "ENTER=Continue  ESC=Back  F1=Help  F3=Exit");
+
+    int row = 3;
+
+    if(p->title) put_text(u, row, LEFT, p->title, u->bright), row += 2;
+
+    paragraph(u, row, p->text, u->normal);
+}
+
+/** The row below a page's text, which it draws again to count its rows. */
+static int page_end(ui *u, const page *p) { return paragraph(u, 3 + (p->title ? 2 : 0), p->text, u->normal) + 1; }
+
+static int welcome(ui *u)
+{
+    frame(u, "ENTER=Continue  F1=Help  F3=Exit");
+    put_text(u, 3, LEFT, "Welcome to Setup.", u->bright);
+    paragraph(u, 5,
+              "Setup installs DOS64 on a hard disk of your computer, from this drive. It erases a disk, or uses its "
+              "free space or one of its partitions, as you choose.\n\n"
+              "  \x07 To install DOS64 now, press ENTER.\n\n"
+              "  \x07 To learn more about Setup before installing DOS64, press F1.\n\n"
+              "  \x07 To leave Setup without installing DOS64, press F3.",
+              u->normal);
+
+    for(;;)
+    {
+        int key = next_key(u);
+
+        if(key == '\r') return 0;
+
+        if(key == TUI_KEY_F1)
+        {
+            help(u);
+            return welcome(u);
+        }
+
+        if(key == KEY_F3 && leave(u)) return CHOSE_EXIT;
+
+        if(key == KEY_F3) return welcome(u);
+    }
+}
+
+static void describe_disk(const setup_state *s, int index, char *out, size_t size)
+{
+    const setup_disk *d      = &s->disks[index];
+    const char       *scheme = d->table->corrupt                     ? "damaged table"
+                               : d->table->scheme == PART_SCHEME_GPT ? "GPT"
+                               : d->table->scheme == PART_SCHEME_MBR ? "MBR"
+                                                                     : "no partitions";
+
+    if(d->table->scheme == PART_SCHEME_NONE || d->table->corrupt)
+        snprintf(out, size, "Disk %d   %10s MB   %-14s %s", index + 1, megabytes(d->info.sectors * d->info.sector_size),
+                 scheme, d->source ? "  (Setup runs from it)" : "");
+    else
+        snprintf(out, size, "Disk %d   %10s MB   %s, %u partition%s %s", index + 1,
+                 megabytes(d->info.sectors * d->info.sector_size), scheme, d->table->count,
+                 d->table->count == 1 ? "" : "s", d->source ? "  (Setup runs from it)" : "");
+}
+
+static int choose_disk(ui *u)
+{
+    setup_state *s = u->s;
+    char         texts[SETUP_MAX_DISKS][96];
+    const char  *items[SETUP_MAX_DISKS];
+    page         p = {"Choose the disk", "Setup will install DOS64 on the disk you choose. Press UP or DOWN ARROW "
+                                         "to choose it, then press ENTER."};
+
+    for(int i = 0; i < s->disk_count; i++)
+    {
+        describe_disk(s, i, texts[i], sizeof(texts[i]));
+        items[i] = texts[i];
+    }
+
+    draw_page(u, &p);
+    return choose(u, draw_page, &p, page_end(u, &p), items, NULL, s->disk_count, s->disk, true);
+}
+
+/** What a partition is, in a line. */
+static void describe_partition(const setup_partition *p, uint32_t sector_size, char *out, size_t size)
+{
+    char what[96];
+
+    if(p->letter && p->filesystem[0])
+        snprintf(what, sizeof(what), "%c:, %s%s%s%s", p->letter, p->filesystem, p->label[0] ? ", \"" : "", p->label,
+                 p->label[0] ? "\"" : "");
+    else if(layout_is_esp(p->entry))
+        snprintf(what, sizeof(what), "EFI System partition");
+    else if(p->entry->type == PART_TYPE_GPT)
+        snprintf(what, sizeof(what), "no drive letter");
+    else
+        snprintf(what, sizeof(what), "type %02Xh, no drive letter", p->entry->type);
+
+    snprintf(out, size, "Partition %-3u %10s MB   %s%s", p->entry->number, megabytes(p->entry->sectors * sector_size),
+             what, p->source ? "  (Setup runs from it)" : "");
+}
+
+/** Chooses where on the disk: erased, a free region, a partition. */
+static int choose_where(ui *u)
+{
+    setup_state      *s = u->s;
+    const setup_disk *d = &s->disks[s->disk];
+
+    enum
+    {
+        MAX = 1 + LAYOUT_MAX_REGIONS + LAYOUT_MAX_PARTITIONS
+    };
+
+    static char   texts[MAX][100];
+    const char   *items[MAX];
+    bool          enabled[MAX];
+    layout_choice choices[MAX];
+    int           count = 0, selected = 0;
+
+    // The whole disk; not the one Setup runs from.
+    snprintf(texts[count], sizeof(texts[0]), "Erase the whole disk, %s MB%s",
+             megabytes(d->info.sectors * d->info.sector_size),
+             d->source         ? "  (Setup runs from it)"
+             : d->table->count ? ", and every partition on it"
+                               : "");
+    enabled[count] = !d->source;
+    choices[count] = (layout_choice){LAYOUT_ERASE, s->choice.scheme, 0, 0, s->choice.fs, 0};
+    count++;
+
+    for(uint32_t i = 0; i < s->region_count; i++)
+    {
+        snprintf(texts[count], sizeof(texts[0]), "Free space   %10s MB, from %s MB",
+                 megabytes(s->regions[i].sectors * d->info.sector_size),
+                 megabytes(s->regions[i].first * d->info.sector_size));
+        enabled[count] = true;
+        choices[count] = (layout_choice){LAYOUT_FREE, s->choice.scheme, i, 0, s->choice.fs, 0};
+        count++;
+    }
+
+    for(uint32_t i = 0; i < s->partition_count; i++)
+    {
+        const setup_partition *p = &s->partitions[i];
+
+        describe_partition(p, d->info.sector_size, texts[count], sizeof(texts[0]));
+        enabled[count] = !p->source && !layout_is_esp(p->entry);
+        choices[count] = (layout_choice){LAYOUT_PARTITION, s->choice.scheme, 0, p->entry->number, s->choice.fs, 0};
+        count++;
+    }
+
+    for(int i = 0; i < count; i++)
+    {
+        items[i] = texts[i];
+
+        if(choices[i].where == s->choice.where && choices[i].region == s->choice.region &&
+           choices[i].partition == s->choice.partition)
+            selected = i;
+    }
+
+    while(!enabled[selected] && selected + 1 < count) selected++;
+
+    char title[48];
+
+    snprintf(title, sizeof(title), "Choose where DOS64 goes on disk %d", s->disk + 1);
+
+    page p = {title,
+              "Setup can erase the disk and give it a new partition table, or put DOS64 in its free space, or on one "
+              "of its partitions. Press UP or DOWN ARROW to choose, then press ENTER."};
+
+    draw_page(u, &p);
+
+    int chosen = choose(u, draw_page, &p, page_end(u, &p), items, enabled, count, selected, true);
+
+    if(chosen < 0) return chosen;
+
+    layout_choice old = s->choice;
+
+    s->choice         = choices[chosen];
+    s->choice.sectors = 0;
+    s->keep           = false;
+
+    if(s->choice.where != old.where || s->choice.region != old.region || s->choice.partition != old.partition)
+        s->choice.fs = setup_default_fs(s, setup_target_sectors(s));
+
+    return 0;
+}
+
+static const char *fs_name(layout_fs fs)
+{ return fs == LAYOUT_FAT16 ? "FAT16" : fs == LAYOUT_FAT32 ? "FAT32" : "exFAT"; }
+
+/** The file system the partition has, for keeping its files. */
+static bool kept_fs(const setup_partition *p, layout_fs *fs)
+{
+    if(!p || !p->letter) return false;
+
+    if(!dos64_stricmp(p->filesystem, "exFAT"))
+        *fs = LAYOUT_EXFAT;
+    else if(!dos64_stricmp(p->filesystem, "FAT32"))
+        *fs = LAYOUT_FAT32;
+    else if(!dos64_stricmp(p->filesystem, "FAT16") || !dos64_stricmp(p->filesystem, "FAT12"))
+        *fs = LAYOUT_FAT16;
+    else
+        return false;
+
+    return true;
+}
+
+/** Chooses one of @p count values, the current @p selected; the index, or negative to go back. */
+static int pick(ui *u, const char *title, const char *text, const char *const *items, const bool *enabled, int count,
+                int selected)
+{
+    page p = {title, text};
+
+    draw_page(u, &p);
+
+    int chosen = choose(u, draw_page, &p, page_end(u, &p), items, enabled, count, selected, true);
+
+    return chosen == CHOSE_EXIT ? CHOSE_EXIT : chosen;
+}
+
+/** Types a number of megabytes; false when ESC goes back. */
+static bool type_size(ui *u, uint64_t min, uint64_t max, uint64_t *mib)
+{
+    char text[24] = "";
+    int  length   = *mib ? snprintf(text, sizeof(text), "%llu", (unsigned long long)*mib) : 0;
+    char prompt[200];
+
+    snprintf(prompt, sizeof(prompt),
+             "Type the size of DOS64's partition in megabytes, from %s to %s, then press ENTER. Leave it empty for "
+             "all the room there is.",
+             thousands(min), thousands(max));
+
+    for(;;)
+    {
+        page p = {"The size of the partition", prompt};
+
+        draw_page(u, &p);
+
+        int row = page_end(u, &p);
+
+        put_text(u, row, LEFT + 2, "Size:", u->normal);
+        tui_fill(&u->screen, (tui_rect){row, LEFT + 9, 1, 12}, ' ', u->selected);
+        put_text(u, row, LEFT + 10, text, u->selected);
+        u->screen.backend.cursor(u->screen.backend.context, (unsigned)row, (unsigned)(LEFT + 10 + length), true);
+
+        int key = next_key(u);
+
+        u->screen.backend.cursor(u->screen.backend.context, 0, 0, false);
+
+        if(key >= '0' && key <= '9' && length < 9)
+            text[length++] = (char)key, text[length] = '\0';
+        else if(key == 8 && length)
+            text[--length] = '\0';
+        else if(key == 27)
+            return false;
+        else if(key == '\r')
+        {
+            uint64_t value = strtoull(text, NULL, 10);
+
+            if(!value || (value >= min && value <= max))
+            {
+                *mib = value;
+                return true;
+            }
+        }
+    }
+}
+
+static void choose_components(ui *u)
+{
+    setup_state *s = u->s;
+    char         texts[INSTALL_COMPONENTS + 1][96];
+    const char  *items[INSTALL_COMPONENTS + 1];
+    bool         enabled[INSTALL_COMPONENTS + 1];
+    int          selected = 0;
+
+    for(;;)
+    {
+        for(int i = 0; i < INSTALL_COMPONENTS; i++)
+        {
+            const install_component *c = &s->components[i];
+
+            snprintf(texts[i], sizeof(texts[i]), "[%c] %-16s %10s MB  %s", c->chosen && c->present ? 'X' : ' ', c->name,
+                     megabytes(c->bytes),
+                     c->required   ? "(always)"
+                     : !c->present ? "(not on this drive)"
+                                   : "");
+            items[i]   = texts[i];
+            enabled[i] = c->present && !c->required;
+        }
+
+        items[INSTALL_COMPONENTS]   = "The list is correct.";
+        enabled[INSTALL_COMPONENTS] = true;
+
+        int chosen = pick(u, "Choose the components",
+                          "Press ENTER on a component to install it or leave it out, and on the last line when the "
+                          "list is correct. The SDK is clang with its libraries in \\DEV, for building programs on "
+                          "DOS64 itself.",
+                          items, enabled, INSTALL_COMPONENTS + 1, selected);
+
+        if(chosen < 0 || chosen == INSTALL_COMPONENTS) return;
+
+        s->components[chosen].chosen = !s->components[chosen].chosen;
+        selected                     = chosen;
+    }
+}
+
+enum
+{
+    SET_WHERE,
+    SET_SCHEME,
+    SET_FS,
+    SET_SIZE,
+    SET_FORMAT,
+    SET_COMPONENTS,
+    SET_BOOT,
+    SET_CORRECT,
+    SETTINGS
+};
+
+typedef struct
+{
+    char        texts[SETTINGS][100];
+    const char *items[SETTINGS];
+    int         kinds[SETTINGS];
+    int         count;
+} settings_list;
+
+static void add_setting(settings_list *l, int kind, const char *label, const char *value)
+{
+    snprintf(l->texts[l->count], sizeof(l->texts[0]), "%-18s %s", label, value);
+    l->items[l->count] = l->texts[l->count];
+    l->kinds[l->count] = kind;
+    l->count++;
+}
+
+static void list_settings(setup_state *s, settings_list *l)
+{
+    const setup_disk *d = &s->disks[s->disk];
+    char              value[100], disk[100];
+
+    l->count = 0;
+    describe_disk(s, s->disk, disk, sizeof(disk));
+
+    if(s->choice.where == LAYOUT_ERASE)
+        snprintf(value, sizeof(value), "Disk %d, erased", s->disk + 1);
+    else if(s->choice.where == LAYOUT_FREE)
+        snprintf(value, sizeof(value), "Disk %d, free space of %s MB", s->disk + 1,
+                 megabytes(s->regions[s->choice.region].sectors * d->info.sector_size));
+    else
+    {
+        const setup_partition *p = setup_partition_numbered(s, s->choice.partition);
+
+        if(p && p->letter)
+            snprintf(value, sizeof(value), "Disk %d, partition %u (%c:)", s->disk + 1, s->choice.partition, p->letter);
+        else
+            snprintf(value, sizeof(value), "Disk %d, partition %u", s->disk + 1, s->choice.partition);
+    }
+
+    add_setting(l, SET_WHERE, "Install on:", value);
+
+    if(s->choice.where == LAYOUT_ERASE)
+        add_setting(l, SET_SCHEME, "Partition table:", s->choice.scheme == PART_SCHEME_MBR ? "MBR" : "GPT");
+
+    if(s->choice.where == LAYOUT_PARTITION)
+        add_setting(l, SET_FORMAT, "Format it:", s->keep ? "No, its files stay" : "Yes, its files are lost");
+
+    snprintf(value, sizeof(value), "%s%s", fs_name(s->choice.fs), s->keep ? " (as it is)" : "");
+    add_setting(l, SET_FS, "File system:", value);
+
+    if(s->choice.where != LAYOUT_PARTITION)
+    {
+        if(s->choice.sectors)
+            snprintf(value, sizeof(value), "%s MB", megabytes(s->choice.sectors * d->info.sector_size));
+        else
+            snprintf(value, sizeof(value), "All the room, %s MB",
+                     megabytes(setup_target_sectors(s) * d->info.sector_size));
+
+        add_setting(l, SET_SIZE, "Size:", value);
+    }
+
+    value[0] = '\0';
+
+    for(int i = 0; i < INSTALL_COMPONENTS; i++)
+        if(s->components[i].chosen && s->components[i].present)
+            snprintf(value + strlen(value), sizeof(value) - strlen(value), "%s%s", value[0] ? ", " : "",
+                     s->components[i].name);
+
+    add_setting(l, SET_COMPONENTS, "Components:", value);
+    add_setting(l, SET_BOOT, "Boot entry:",
+                !s->boot_entry    ? "None"
+                : s->make_default ? "First in the firmware's boot order"
+                                  : "Last in the firmware's boot order");
+    add_setting(l, SET_CORRECT, "The settings are correct.", "");
+}
+
+typedef struct
+{
+    settings_list *list;
+    const char    *problem;
+} settings_page;
+
+static void draw_settings(ui *u, void *context)
+{
+    settings_page *p = context;
+    setup_state   *s = u->s;
+    char           disk[100], room[160];
+
+    frame(u, "ENTER=Continue  ESC=Back  F1=Help  F3=Exit");
+    paragraph(u, 3,
+              "Setup will install DOS64 with the settings below. To change one, press UP or DOWN ARROW to choose it, "
+              "then press ENTER. When they are all correct, choose the last line and press ENTER.",
+              u->normal);
+
+    describe_disk(s, s->disk, disk, sizeof(disk));
+    put_text(u, 7, LEFT + 3, disk, u->normal);
+
+    uint64_t sectors     = s->choice.where == LAYOUT_PARTITION ? setup_target_sectors(s)
+                           : s->choice.sectors                 ? s->choice.sectors
+                                                               : setup_target_sectors(s);
+    uint32_t sector_size = s->disks[s->disk].info.sector_size;
+
+    snprintf(room, sizeof(room), "DOS64 and the components chosen take %s MB of the partition's %s MB.",
+             megabytes(install_needed(s->components, install_cluster_size(s->choice.fs, sector_size, sectors))),
+             megabytes(sectors * sector_size));
+    paragraph(u, 9 + p->list->count + 1, room, u->normal);
+
+    if(p->problem) paragraph(u, 9 + p->list->count + 3, p->problem, u->warning);
+}
+
+/** Changes a setting; CHOSE_EXIT to leave Setup. */
+static int change(ui *u, int kind)
+{
+    setup_state      *s = u->s;
+    const setup_disk *d = &s->disks[s->disk];
+
+    switch(kind)
+    {
+        case SET_WHERE:
+        {
+            int chosen = choose_where(u);
+
+            return chosen == CHOSE_EXIT ? CHOSE_EXIT : 0;
+        }
+        case SET_SCHEME:
+        {
+            static const char *const items[] = {"GPT, as UEFI computers use", "MBR, as older systems read"};
+            int chosen = pick(u, "The partition table", "Choose the erased disk's partition table.", items, NULL, 2,
+                              s->choice.scheme == PART_SCHEME_MBR);
+
+            if(chosen >= 0) s->choice.scheme = chosen ? PART_SCHEME_MBR : PART_SCHEME_GPT;
+
+            return chosen == CHOSE_EXIT ? CHOSE_EXIT : 0;
+        }
+        case SET_FORMAT:
+        {
+            static const char *const items[] = {"Yes: format the partition, and lose its files",
+                                                "No: keep its files, and write DOS64's over them"};
+            layout_fs                fs;
+            bool                     keepable  = kept_fs(setup_partition_numbered(s, s->choice.partition), &fs);
+            bool                     enabled[] = {true, keepable};
+            int chosen = pick(u, "Format the partition",
+                              "A partition that keeps its files must hold FAT or exFAT, as an installation of DOS64 "
+                              "that is updated does.",
+                              items, enabled, 2, s->keep);
+
+            if(chosen >= 0)
+            {
+                s->keep = chosen == 1;
+
+                if(s->keep) s->choice.fs = fs;
+            }
+
+            return chosen == CHOSE_EXIT ? CHOSE_EXIT : 0;
+        }
+        case SET_FS:
+        {
+            if(s->keep) return 0;
+
+            static const char *const items[] = {"FAT16, which MS-DOS reads, up to 2 GB",
+                                                "FAT32, which Windows 95 OSR2 and later read",
+                                                "exFAT, for large disks; needs an EFI System partition"};
+            uint64_t                 sectors = s->choice.where == LAYOUT_PARTITION ? setup_target_sectors(s)
+                                               : s->choice.sectors                 ? s->choice.sectors
+                                                                                   : setup_target_sectors(s);
+            bool                     enabled[3];
+
+            for(int i = 0; i < 3; i++)
+            {
+                uint64_t min, max;
+
+                layout_fs_limits((layout_fs)i, d->info.sector_size, &min, &max);
+                // A new partition of FAT16 stops at 2 GB; one there is must fit.
+                enabled[i] = sectors >= min && (s->choice.where != LAYOUT_PARTITION || sectors <= max);
+            }
+
+            int chosen = pick(u, "The file system", "Choose the file system of DOS64's drive.", items, enabled, 3,
+                              (int)s->choice.fs);
+
+            if(chosen >= 0) s->choice.fs = (layout_fs)chosen;
+
+            return chosen == CHOSE_EXIT ? CHOSE_EXIT : 0;
+        }
+        case SET_SIZE:
+        {
+            uint64_t min, max, unit = 1024 * 1024 / d->info.sector_size;
+            uint64_t room = setup_target_sectors(s), mib = s->choice.sectors / unit;
+
+            layout_fs_limits(s->choice.fs, d->info.sector_size, &min, &max);
+
+            if(max > room) max = room;
+
+            if(type_size(u, (min + unit - 1) / unit, max / unit, &mib)) s->choice.sectors = mib * unit;
+
+            return 0;
+        }
+        case SET_COMPONENTS:
+            choose_components(u);
+            return 0;
+        case SET_BOOT:
+        {
+            static const char *const items[] = {"First in the firmware's boot order, started by default",
+                                                "Last in the firmware's boot order",
+                                                "None: start DOS64 from the firmware's boot menu yourself"};
+            int chosen = pick(u, "The UEFI boot entry",
+                              "Setup makes an entry in the firmware's boot order for DOS64. Without it, the firmware "
+                              "still starts DOS64 from the disk when no other entry does.",
+                              items, NULL, 3,
+                              !s->boot_entry    ? 2
+                              : s->make_default ? 0
+                                                : 1);
+
+            if(chosen >= 0)
+            {
+                s->boot_entry   = chosen != 2;
+                s->make_default = chosen == 0;
+            }
+
+            return chosen == CHOSE_EXIT ? CHOSE_EXIT : 0;
+        }
+    }
+
+    return 0;
+}
+
+/** The settings, until they are correct: 0, or CHOSE_BACK or CHOSE_EXIT. */
+static int settings(ui *u)
+{
+    setup_state  *s = u->s;
+    settings_list list;
+    settings_page p        = {&list, NULL};
+    int           selected = 0;
+
+    for(;;)
+    {
+        list_settings(s, &list);
+
+        if(selected >= list.count) selected = list.count - 1;
+
+        int chosen = choose(u, draw_settings, &p, 9, list.items, NULL, list.count, selected, true);
+
+        if(chosen < 0) return chosen;
+
+        selected  = chosen;
+        p.problem = NULL;
+
+        if(list.kinds[chosen] != SET_CORRECT)
+        {
+            if(change(u, list.kinds[chosen]) == CHOSE_EXIT) return CHOSE_EXIT;
+
+            continue;
+        }
+
+        if(setup_plan(s)) return 0;
+
+        p.problem = s->error;
+    }
+}
+
+/** Asks before Setup writes: 1 to go on, 0 to go back, CHOSE_EXIT to leave. */
+static int confirm(ui *u)
+{
+    setup_state *s = u->s;
+    char         text[400];
+
+    if(s->plan.erase)
+        snprintf(text, sizeof(text), "All the files on disk %d, and its partitions, will be lost.", s->disk + 1);
+    else if(s->choice.where == LAYOUT_PARTITION && !s->keep)
+        snprintf(text, sizeof(text), "All the files in partition %u of disk %d will be lost.", s->choice.partition,
+                 s->disk + 1);
+    else if(s->choice.where == LAYOUT_PARTITION)
+        snprintf(text, sizeof(text),
+                 "DOS64's files will be written over those in partition %u of disk %d; its "
+                 "other files stay.",
+                 s->choice.partition, s->disk + 1);
+    else
+        snprintf(text, sizeof(text), "Setup will make DOS64's partition in the free space of disk %d.", s->disk + 1);
+
+    frame(u, "Y=Install  N=Go back  F3=Exit");
+    put_text(u, 3, LEFT, s->plan.erase || !s->keep ? "WARNING" : "Ready to install",
+             s->plan.erase || !s->keep ? u->warning : u->bright);
+
+    int row = paragraph(u, 5, text, u->normal);
+
+    paragraph(u, row + 1, "To install DOS64 now, press Y. To go back to the settings, press N.", u->normal);
+
+    for(;;)
+    {
+        int key = next_key(u);
+
+        if(key == 'y' || key == 'Y') return 1;
+
+        if(key == 'n' || key == 'N' || key == 27) return 0;
+
+        if(key == KEY_F3) return leave(u) ? CHOSE_EXIT : 0;
+    }
+}
+
+typedef struct
+{
+    ui         *u;
+    const char *step;
+} progress_view;
+
+static bool show_progress(void *context, const char *step, const char *path, uint64_t done, uint64_t total)
+{
+    progress_view *v   = context;
+    ui            *u   = v->u;
+    int            row = 8, width = 60, column = (int)(u->screen.columns - (unsigned)width) / 2;
+    char           percent[16];
+
+    if(step != v->step)
+    {
+        frame(u, "F3=Stop");
+        put_text(u, 3, LEFT, "Setup is installing DOS64.", u->bright);
+        paragraph(u, 5, "Please wait. Do not switch the computer off until Setup ends.", u->normal);
+        v->step = step;
+    }
+
+    tui_fill(&u->screen, (tui_rect){row, 0, 4, (int)u->screen.columns}, ' ', u->normal);
+    put_text(u, row, column, step, u->bright);
+    snprintf(percent, sizeof(percent), "%u%%", total ? (unsigned)(done * 100 / total) : 0);
+    tui_gauge(&u->screen, row + 2, column, width, total ? done : 0, total ? total : 1, percent,
+              u->screen.theme->progress, u->screen.theme->progress_done);
+    tui_text(&u->screen, row + 3, column, width, path, u->normal, false);
+    tui_flush(&u->screen);
+
+    // F3 asks to stop.
+    tui_event e;
+
+    while(tui_event_next(&u->screen, &e, false))
+        if(e.kind == TUI_EVENT_KEY && e.key == KEY_F3)
+        {
+            frame(u, "F3=Stop  ENTER=Continue");
+            paragraph(u, 4,
+                      "Setup has not finished installing DOS64, and the disk does not start it yet.\n\n"
+                      "  \x07 To go on installing DOS64, press ENTER.\n\n"
+                      "  \x07 To stop Setup, press F3.",
+                      u->normal);
+
+            for(int key; (key = next_key(u)) != '\r';)
+                if(key == KEY_F3) return false;
+
+            v->step = NULL;
+            return show_progress(context, step, path, done, total);
+        }
+
+    return true;
+}
+
+static int finished(ui *u, bool ok, bool stopped)
+{
+    setup_state *s            = u->s;
+    bool         restart_only = s->plan.write_table;
+
+    if(!ok)
+    {
+        frame(u, "ENTER=Exit");
+        put_text(u, 3, LEFT, stopped ? "Setup was stopped." : "Setup could not install DOS64.", u->warning);
+
+        int row =
+            paragraph(u, 5, stopped ? "DOS64 is not installed: the disk does not start it." : s->error, u->normal);
+
+        if(!stopped) paragraph(u, row + 1, "DOS64 is not installed: the disk does not start it.", u->normal);
+
+        while(next_key(u) != '\r') {}
+
+        return stopped ? SETUP_STOPPED : SETUP_ERROR;
+    }
+
+    frame(u, restart_only ? "ENTER=Restart" : "ENTER=Restart  F3=Exit");
+    put_text(u, 3, LEFT, "DOS64 is now installed.", u->bright);
+
+    char text[600];
+
+    snprintf(text, sizeof(text),
+             "Setup has installed DOS64 on disk %d.%s\n\n"
+             "  \x07 Remove any CD or floppy disk from its drive, then press ENTER to restart the computer and start "
+             "DOS64 from the disk.%s",
+             s->disk + 1,
+             s->boot_entry_failed ? " The firmware refused its boot entry: it starts DOS64 from the disk when no "
+                                    "other boot entry does."
+                                  : "",
+             restart_only
+                 ? "\n\n  \x07 The drive letters follow the disk's new partition table when DOS64 starts again."
+                 : "\n\n  \x07 To go back to DOS64 without restarting, press F3.");
+    paragraph(u, 5, text, u->normal);
+
+    for(;;)
+    {
+        int key = next_key(u);
+
+        if(key == '\r')
+        {
+            u->restart = true;
+            return SETUP_DONE;
+        }
+
+        if(key == KEY_F3 && !restart_only) return SETUP_DONE;
+    }
+}
+
+int setup_ui(setup_state *s)
+{
+    static ui u;
+
+    u.s = s;
+
+    // Setup is used with the keyboard, as MS-DOS's was.
+    tui_dos64_use_mouse(false);
+
+    if(!tui_dos64_open(&u.screen, s->mono ? &tui_theme_mono : &tui_theme_dos))
+    {
+        printf("Setup needs a text screen\n");
+        return SETUP_ERROR;
+    }
+
+    u.normal   = s->mono ? 0x07 : 0x17;
+    u.bright   = s->mono ? 0x0F : 0x1F;
+    u.selected = 0x70;
+    u.status   = 0x70;
+    u.warning  = s->mono ? 0x0F : 0x1E;
+
+    int result = SETUP_STOPPED;
+
+    // The first disk Setup can erase, else the first.
+    s->disk = 0;
+
+    for(int i = 0; i < s->disk_count; i++)
+        if(!s->disks[i].source)
+        {
+            s->disk = i;
+            break;
+        }
+
+    enum
+    {
+        WELCOME,
+        DISK,
+        WHERE,
+        SETTINGS_PAGE,
+        CONFIRM,
+        INSTALL
+    } at = WELCOME;
+
+    for(bool going = true; going;)
+    {
+        int chosen = 0;
+
+        switch(at)
+        {
+            case WELCOME:
+                chosen = welcome(&u);
+                at     = DISK;
+                break;
+            case DISK:
+                chosen = s->disk_count > 1 ? choose_disk(&u) : 0;
+
+                if(chosen >= 0)
+                {
+                    s->disk = chosen;
+                    setup_scan_disk(s);
+                    at = WHERE;
+                }
+                else if(chosen == CHOSE_BACK)
+                    at = WELCOME, chosen = 0;
+
+                break;
+            case WHERE:
+                chosen = choose_where(&u);
+
+                if(chosen == CHOSE_BACK)
+                    at = s->disk_count > 1 ? DISK : WELCOME, chosen = 0;
+                else
+                    at = SETTINGS_PAGE;
+
+                break;
+            case SETTINGS_PAGE:
+                chosen = settings(&u);
+
+                if(chosen == CHOSE_BACK)
+                    at = WHERE, chosen = 0;
+                else
+                    at = CONFIRM;
+
+                break;
+            case CONFIRM:
+                chosen = confirm(&u);
+                at     = chosen == 1 ? INSTALL : SETTINGS_PAGE;
+                break;
+            case INSTALL:
+            {
+                progress_view v = {&u, NULL};
+                bool          stopped;
+                bool          ok = setup_install(s, show_progress, &v, &stopped);
+
+                result = finished(&u, ok, stopped);
+                going  = false;
+                break;
+            }
+        }
+
+        if(chosen == CHOSE_EXIT) going = false;
+    }
+
+    tui_dos64_close(&u.screen);
+
+    if(u.restart) dos64_reboot();
+
+    return result;
+}

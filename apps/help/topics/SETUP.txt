@@ -1,0 +1,87 @@
+.topic SETUP
+.title SETUP
+Installs DOS64 on a hard disk, from the drive Setup runs from: DOS64's CD,
+or a disk DOS64 started from. It erases a disk and gives it a new GPT or MBR
+partition table, or uses its free space, or one of its partitions, which is
+formatted or keeps its files, as an installation of DOS64 is updated. The
+demos, the SDK and DOS64's test programs are optional.
+
+SETUP [/B] [/M]
+SETUP /DISK:n [/FREE[:r] | /PART:p [/KEEP]] [options]
+SETUP drive: [/KEEP] [options]
+
+  /B          Uses a monochrome screen.
+  /M          Installs only DOS64, without the demos and the SDK.
+  /DISK:n     Installs on disk n, as FDISK numbers them, without the
+              screens: on the whole disk, which is erased, unless /FREE or
+              /PART says.
+  /FREE[:r]   On the disk's free space r, 1 the first and when not given.
+  /PART:p     On the disk's partition p, as FDISK numbers them, formatted.
+  drive:      On the drive's partition, formatted.
+  /KEEP       Keeps the partition's files, writing DOS64's over them.
+
+Options:
+  /FS:fs      The file system: FAT16, FAT32 or EXFAT.
+  /GPT /MBR   The partition table of an erased disk; GPT when not given.
+  /SIZE:mb    The size of a new partition, in megabytes; all the room when
+              not given.
+  /NODEMOS    Leaves the demos out.
+  /NOSDK      Leaves the SDK out.
+  /TESTS      Installs DOS64's test programs too.
+  /NOBOOT     Makes no UEFI boot entry.
+  /LAST       Puts the boot entry last, rather than first, in the
+              firmware's boot order.
+  /Y          Does not ask before erasing.
+.page Notes
+Without /DISK or a drive, Setup shows its screens, as MS-DOS 6's Setup did:
+the disk to install on, where on it DOS64 goes, and then the settings to
+check: the partition table, the file system, the partition's size, the
+components and the boot entry. Choose one and press Enter to change it, and
+choose "The settings are correct." to go on. Setup asks before it writes
+anything. F1 shows help, Esc goes back and F3 leaves Setup.
+
+DOS64 goes on its disk as its disk images have it: a FAT drive first, then
+an 8 MB EFI System partition for the loader that the firmware starts; an
+exFAT drive after its EFI System partition, as the firmware reads only FAT.
+A disk that has an EFI System partition keeps it. A FAT partition on a disk
+without one takes the loader itself, in \EFI\BOOT; exFAT on such a disk
+needs one, which FDISK /ESP makes. FAT16 takes 2 GB at most, and FAT32 33
+MB at least.
+
+The components:
+
+  DOS64          DOS64.SYS, COMMAND.COM, the loader and \DOS64, always.
+  Demos          The VDM's demos, in \DEMOS.
+  SDK            clang and its libraries, in \DEV, and the samples built,
+                 in \SAMPLES, for building programs on DOS64 itself.
+  Test programs  DOS64's test programs, in \TESTS, left out unless asked.
+
+Setup writes the disk through its sectors, so the partitions it makes need
+no drive letter: they get one when DOS64 starts again. Drives it writes over
+are locked first, so no file may be open on them. Setup cannot erase the
+disk it runs from, nor install on its own drive. It makes no CONFIG.SYS or
+AUTOEXEC.BAT: DOS64 starts with its usual settings without them.
+
+At the end, Setup makes the firmware's boot entry for DOS64, first in its
+boot order unless /LAST, and restarts the computer when you press Enter.
+Without the entry, the firmware still starts DOS64 from the disk's
+\EFI\BOOT, as it starts removable media, when no other entry does.
+
+Exit codes: 0 installed, 1 an error, 2 an invalid switch or parameter, 3
+stopped.
+
+Related: <FDISK>, <FORMAT>, <SYS>
+.page Examples
+  SETUP
+Shows Setup's screens.
+
+  SETUP /DISK:2 /Y
+Erases disk 2 and installs DOS64 on it, with a GPT, a FAT32 drive and every
+component, without asking.
+
+  SETUP /DISK:1 /FREE /FS:EXFAT /NOSDK
+Installs DOS64 on an exFAT partition in the free space of disk 1, without
+the SDK.
+
+  SETUP D: /KEEP
+Updates the installation of DOS64 on drive D:, keeping its other files.

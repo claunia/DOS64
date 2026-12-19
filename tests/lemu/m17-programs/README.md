@@ -364,6 +364,28 @@ second disk with an exFAT partition as D: (`-device ide-hd,bus=ide.2`), MK.BAT r
 6. **The boot drive.** `DEFRAG C: /U` locks C: while COMMAND.COM runs from it, optimizes and gives 0; `fsck.fat -n`
    finds C: clean.
 
+## SETUP
+
+The CD (`dos64.iso`, first in the boot order) with a blank 1 GiB disk as disk 1, and a 512 MiB MBR disk as disk 2 with
+a 200 MiB FAT16 partition (type 06h) holding KEEP.TXT and free space after it.
+
+1. **The screens.** `SETUP` shows the welcome, then the disks, where the one it runs from is marked, then where DOS64
+   goes on the chosen disk: erasing it, its free space, or its partitions with their drive letters, the EFI System
+   partition greyed. The settings list the partition table, the file system, the size, the components with the room
+   they take, and the boot entry; Components toggles the demos, the SDK and the test programs.
+2. **Erasing a disk.** On disk 1, with the test programs, Y installs it in under a minute. On the host, `sfdisk -d`
+   shows a GPT with a FAT32 basic data partition at 1 MiB and an 8 MiB EFI System partition after it; `fsck.fat -n`
+   finds both clean, and every file of `stage` that the components hold is the same on the disk.
+3. **Starting it.** Without the CD, the firmware starts DOS64 from disk 1; `SYS /LIST` shows Boot#### DOS64 first, on
+   GPT #2 BOOTX64.EFI.
+4. **Free space.** `SETUP /DISK:2 /FREE /FS:EXFAT /NOSDK /Y` adds an EFI System partition and an exFAT one after it;
+   `fsck.exfat -n` finds it clean and its files are the source's.
+5. **Keeping files.** `SETUP E: /KEEP /M /Y` on the FAT16 partition writes DOS64's files over it and leaves KEEP.TXT;
+   the partition keeps its type, 06h. With the SDK on a drive too small for it, `SETUP F: /KEEP /Y` says how many MB
+   more it needs and writes nothing.
+6. **Restarting.** Formatting partition 1 through the screens makes it FAT32 (0Ch); the last screen offers only
+   ENTER=Restart, which starts DOS64 again.
+
 ## Expected result
 
 Each program does what its scenario says, with the messages it gives.
