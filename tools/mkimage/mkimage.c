@@ -24,14 +24,15 @@
  *   mkimage disk   --output <file> --root <dir> [--size <MiB>] [--fs fat12|fat16|fat32|exfat] [--type <hex>]
  *                  [--label <name>]
  *   mkimage floppy --output <file> --root <dir> [--label <name>]
- *   mkimage iso    --output <file> --root <dir> [--label <name>]
+ *   mkimage iso    --output <file> --root <dir> [--label <name>] [--add <name>=<dir>]
  *
  * disk writes an MBR with two partitions: the system, starting at 1 MiB and holding everything, of the FAT type its
  * filesystem has unless --type is given, then at the end of the disk an 8 MiB EFI System Partition holding the EFI
  * directory, from which the firmware starts the loader (D039). An exFAT disk, which firmware cannot read, has its EFI
  * System Partition first and the exFAT partition (type 0x07) after it. floppy writes a 1.44 MB FAT12 image
  * without a partition table. iso writes an ISO9660 image with Joliet and Rock Ridge names and an El Torito EFI boot
- * image holding the EFI directory of the root.
+ * image holding the EFI directory of the root; --add puts another directory of the host in its root too, under the
+ * name given, as the CD has the packages' repository in \PACKAGES.
  *
  * Everything is written through lib/fs. Directories are copied in name order and dated by SOURCE_DATE_EPOCH when it
  * is set, so that the same files give the same images.
@@ -68,6 +69,7 @@ typedef struct
     unsigned    size_mib;
     const char *fs;  ///< "fat12", "fat16", "fat32" or "exfat"; NULL chooses by size.
     int         type;
+    const char *add;  ///< "<name>=<dir>": a directory the ISO's root has besides the root's, or NULL.
 } options;
 
 static void usage(void)
@@ -75,7 +77,7 @@ static void usage(void)
     fputs("usage: mkimage disk   --output <file> --root <dir> [--size <MiB>] [--fs fat12|fat16|fat32|exfat] "
           "[--type <hex>] [--label <name>]\n"
           "       mkimage floppy --output <file> --root <dir> [--label <name>]\n"
-          "       mkimage iso    --output <file> --root <dir> [--label <name>]\n",
+          "       mkimage iso    --output <file> --root <dir> [--label <name>] [--add <name>=<dir>]\n",
           stderr);
 }
 
@@ -568,6 +570,26 @@ static bool master_iso(const options *opt, const char *boot_image)
     struct stat  st;
     bool         ok = tree && !stat(boot_image, &st) && add_tree(tree, fs_iso_root(tree), opt->root, &paths);
 
+    // Another directory of the host, in the root under its own name.
+    if(ok && opt->add)
+    {
+        char         name[256];
+        const char  *equals = strchr(opt->add, '=');
+        size_t       length = equals ? (size_t)(equals - opt->add) : 0;
+        fs_iso_node *made   = NULL;
+
+        if(length && length < sizeof(name))
+        {
+            memcpy(name, opt->add, length);
+            name[length] = '\0';
+            made         = fs_iso_add_directory(tree, fs_iso_root(tree), name);
+        }
+
+        if(!made) fprintf(stderr, "mkimage: cannot add %s\n", opt->add);
+
+        ok = made && add_tree(tree, made, equals + 1, &paths);
+    }
+
     fs_iso_options o = {.volume_id = opt->label, .joliet = true, .rock_ridge = true};
 
     part_now(&o.time);
@@ -669,6 +691,8 @@ int main(int argc, char *argv[])
             opt.fs = value;
         else if(!strcmp(arg, "--type"))
             opt.type = (int)strtol(value, NULL, 16);
+        else if(!strcmp(arg, "--add"))
+            opt.add = value;
         else
         {
             usage();
