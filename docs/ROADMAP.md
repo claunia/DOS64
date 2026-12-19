@@ -922,7 +922,7 @@ hardware or feature does not apply).
   - [x] The ViewMAX menu's Information, MAXVIEW's own; the accessories as windows over the desktop's (in front or
         behind, Tab, moved by their title bar, Alt+F4), as the guide's chapter 6 describes them; and the Calculator
   - [x] The Clock: the date and time, set with the keys or the mouse, and its alarm
-  - [ ] The Help menu (Menus, Dialogs, Windows, Trees) and each dialog's help, F1 and its ? button
+  - [x] The Help menu (Menus, Dialogs, Windows, Trees) and each dialog's help, F1 and its ? button
   - [ ] MAXVIEW in `\DOS64` with its HELP topic, and a LEMU scenario
   - [ ] File's Password and Options' Global password (the guide's chapter 9), once DOS64 has DR-DOS's passwords
         (`PASSWORD`)

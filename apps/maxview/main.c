@@ -127,6 +127,107 @@ static accessories extras;
 
 static void overlay(gfx_rect r) { acc_paint(&extras, r); }
 
+/** A Help menu topic: the keys of one part of MAXVIEW, in two columns. */
+static void key_help(ui *u, const char *title, const char *intro, const char *const keys[][2], int count)
+{
+    enum
+    {
+        MAX   = 14,
+        WIDTH = 528
+    };
+
+    ui_control c[1 + 2 * MAX + 1];
+    int        n = 0;
+
+    c[n++] = (ui_control){UI_TEXT, 16, 10, 0, UI_LINE, intro};
+
+    for(int i = 0; i < count && i < MAX; i++)
+    {
+        c[n++] = (ui_control){UI_TEXT, 16, 42 + i * UI_LINE, 0, UI_LINE, keys[i][0]};
+        c[n++] = (ui_control){UI_TEXT, 208, 42 + i * UI_LINE, 0, UI_LINE, keys[i][1]};
+    }
+
+    c[n++] = (ui_control){UI_BUTTON, 0, 0, 0, 0, "&OK", 0, UI_DEFAULT};
+
+    ui_dialog d = {
+        title,
+        WIDTH,
+        42 + count * UI_LINE + 10,
+        c,
+        n,
+        "The Help menu has the keys of the\nmenus, the dialogs, the windows and\nthe trees; each dialog has its own\n"
+        "help too, with F1 or its ? button."};
+
+    ui_dialog_run(u, &d);
+}
+
+static void help_topic(ui *u, int command)
+{
+    static const char *const menus[][2] = {
+        {        "Alt+letter",    "drop down the menu of that letter"},
+        {                  "",  "(the letter underlined in its name)"},
+        {"Alt+letter, letter",      "choose a command from that menu"},
+        {                  "",        "(the letter underlined in it)"},
+        {        "Up or Down", "highlight the command above or below"},
+        {     "Left or Right",         "drop down the menu beside it"},
+        {             "Enter",       "choose the command highlighted"},
+        {               "Esc",                    "put the menu away"},
+        {                "F1",              "drop down the Help menu"},
+        {               "F10",           "drop down the MAXVIEW menu"},
+    };
+    static const char *const dialogs[][2] = {
+        {          "Enter",     "take the settings, with the button"},
+        {               "",            "that has the thicker border"},
+        {            "Esc",                "leave, changing nothing"},
+        {    "Tab or Down",                    "go to the next item"},
+        {"Shift+Tab or Up",                  "go to the item before"},
+        {  "Left or Right",        "the item before or the next one"},
+        {          "Space",        "check a box, or choose a button"},
+        {     "Alt+letter",     "the item of that underlined letter"},
+        {      "Backspace", "delete the character before the cursor"},
+        { "Ctrl+Backspace",                     "empty a text field"},
+        {             "F1",                  "the dialog's own help"},
+    };
+    static const char *const windows[][2] = {
+        {           "Space",      "select a folder or file, or not"},
+        {             "Esc",                       "select nothing"},
+        {           "Enter", "open the folder or file in the frame"},
+        {      "Arrow keys",             "move the selection frame"},
+        {"Tab or Shift+Tab",    "go to the next window, or the one"},
+        {                "",              "before, accessories too"},
+        {              "F5",       "read the window's folder again"},
+        {          "Alt+F4",      "go back to the folder it was in"},
+        {          "Alt+F5",    "make the window fill the desktop,"},
+        {                "",                "or its own size again"},
+        {    "PgUp or PgDn",                 "go up or down a page"},
+        {     "Home or End",          "go to the first or the last"},
+    };
+    static const char *const trees[][2] = {
+        {                "+", "show the folders a level below"},
+        {            "Alt++",         "show every level below"},
+        {       "- or Alt+-",         "hide the folders below"},
+        {       "Up or Down",       "move the selection frame"},
+        {   "Enter or Space",     "show the folder's contents"},
+        {     "PgUp or PgDn",           "go up or down a page"},
+        {   "Left or Right,",           "scroll left or right"},
+        {"Ctrl+PgUp or PgDn",                               ""},
+        {      "Home or End",    "go to the first or the last"},
+    };
+
+#define TOPIC(t, i, a) key_help(u, t, i, a, (int)(sizeof(a) / sizeof(a[0])))
+
+    if(command == CMD_HELP_MENUS)
+        TOPIC("Help on Menus", "These keys work with the menus:", menus);
+    else if(command == CMD_HELP_DIALOGS)
+        TOPIC("Help on Dialogs", "These keys work in the dialogs:", dialogs);
+    else if(command == CMD_HELP_WINDOWS)
+        TOPIC("Help on Windows", "These keys work in a window:", windows);
+    else
+        TOPIC("Help on Trees", "These keys work in a window's tree:", trees);
+
+#undef TOPIC
+}
+
 /** The ViewMAX menu's Information: MAXVIEW's, and DOS64's version. */
 static void information(ui *u)
 {
@@ -369,6 +470,10 @@ int main(int argc, char **argv)
             char letter = ui_alt_letter(e.key, e.shift);
             int  menu   = letter ? ui_menubar_find(&bar, letter) : -1;
 
+            // F1 drops down the Help menu, F10 the MAXVIEW one.
+            if(e.key == 0x3B00) menu = 3;
+            if(e.key == 0x4400) menu = 4;
+
             if(menu >= 0)
             {
                 update_menus();
@@ -448,6 +553,12 @@ int main(int argc, char **argv)
                 break;
             case CMD_CLOCK:
                 acc_open(&extras, ACC_CLOCK);
+                break;
+            case CMD_HELP_MENUS:
+            case CMD_HELP_DIALOGS:
+            case CMD_HELP_WINDOWS:
+            case CMD_HELP_TREES:
+                help_topic(&u, command);
                 break;
             case 0:
                 break;

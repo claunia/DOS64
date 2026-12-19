@@ -46,6 +46,7 @@
 #define KEY_TAB       0x0F09
 #define KEY_SHIFT_TAB 0x0F00
 #define KEY_ENTER     0x1C0D
+#define KEY_ESC       0x011B
 #define KEY_SPACE     0x3920
 #define KEY_UP        0x4800
 #define KEY_DOWN      0x5000
@@ -757,6 +758,10 @@ static bool contents_key(view *v, view_window *w, const event *e)
             return true;
         case KEY_SPACE:
             if(f < w->c.items.count) w->c.items.items[f].selected = !w->c.items.items[f].selected;
+            return true;
+        case KEY_ESC:
+            // Nothing selected any more.
+            for(int i = 0; i < w->c.items.count; i++) w->c.items.items[i].selected = false;
             return true;
         case KEY_ENTER:
             open_item(v, v->active);
