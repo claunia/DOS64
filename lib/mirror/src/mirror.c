@@ -26,8 +26,9 @@
 #include <base/crc32.h>
 #include <base/string.h>
 
-static const char image_magic[16] = "DOS64 MIRROR.FIL";
-static const char save_magic[16]  = "DOS64 MIRORSAV  ";
+// Magic numbers, compared without their terminating NULs.
+static const char image_magic[] = "DOS64 MIRROR.FIL";
+static const char save_magic[]  = "DOS64 MIRORSAV  ";
 
 static uint16_t get16(const uint8_t *p) { return (uint16_t)(p[0] | p[1] << 8); }
 
@@ -288,7 +289,7 @@ uint32_t mirror_runs_outside(const mirror_range *runs, size_t count, const mirro
     return found;
 }
 
-static const char partn_magic[8] = "PARTNSAV";
+static const char partn_magic[] = "PARTNSAV";
 
 void mirror_partn_write(uint8_t out[MIRROR_PARTN_RECORD], const mirror_partn *record)
 {
