@@ -106,7 +106,9 @@ typedef struct
     uint8_t free, used, unmovable, bad, reading, writing, cursor;
 } map_colours;
 
-static const map_colours colour = {0x17, 0x1E, 0x1C, 0x4F, 0x1A, 0x1F, 0x70};
+// As MS-DOS 6.22's Defrag: a used block is a small blue square on white, an unused one a white checkerboard on the
+// screen's blue, and the letters white.
+static const map_colours colour = {0x9F, 0xF1, 0x9F, 0x9F, 0x9F, 0x9F, 0x70};
 static const map_colours mono   = {0x07, 0x0F, 0x0F, 0x70, 0x70, 0x70, 0x70};
 
 typedef struct
@@ -129,12 +131,79 @@ typedef struct
 
 static int64_t now_ms(void) { return dos64_ticks(); }
 
+/**
+ * DEFRAG's colours, as MS-DOS 6.22's Defrag has them: bright blue with bright backgrounds, white boxes with yellow
+ * titles, bright cyan dialogs, and the status line red on white.
+ */
+static const tui_theme *defrag_theme(void)
+{
+    static tui_theme t;
+
+    t                      = tui_theme_dos;
+    t.desktop              = 0x9F;
+    t.menu_bar             = 0xF0;
+    t.menu_hotkey          = 0xF4;
+    t.menu_disabled        = 0xF8;
+    t.menu_selected        = 0x0F;
+    t.menu_selected_hotkey = 0x0F;
+    t.dialog               = 0xB0;
+    t.dialog_hotkey        = 0xB4;
+    t.dialog_title         = 0xB1;
+    t.button               = 0x70;
+    t.button_hotkey        = 0x74;
+    t.button_focused       = 0x71;
+    t.list                 = 0xB0;
+    t.list_selected        = 0x0F;
+    t.progress             = 0x9F;
+    t.progress_done        = 0x9F;
+    t.status               = 0xF4;
+    t.status_hotkey        = 0xF0;
+    t.heading              = 0x9E;
+    return &t;
+}
+
+/** Closes the screen, blinking text back on as DOS64 has it. */
+static void close_screen(tui_screen *screen, bool mono)
+{
+    if(!mono) dos64_video_blink(1);
+
+    tui_dos64_close(screen);
+}
+
+/**
+ * The status line from its first column, a word after '&' in the keys' colour, and after a line at its right,
+ * DEFRAG's name, as MS-DOS's Defrag shows its own.
+ */
+static void status_line(tui_screen *screen, const char *text)
+{
+    int  row = (int)screen->rows - 1, column = (int)screen->columns - 19, at = 0;
+    bool key = false;
+
+    tui_fill(screen, (tui_rect){row, 0, 1, (int)screen->columns}, ' ', screen->theme->status);
+
+    for(const char *p = text; *p && at < column; p++)
+    {
+        if(*p == '&')
+        {
+            key = true;
+            continue;
+        }
+
+        if(*p == ' ') key = false;
+
+        tui_put(screen, row, at++, (uint8_t)*p, key ? screen->theme->status_hotkey : screen->theme->status);
+    }
+
+    tui_put(screen, (int)screen->rows - 1, column, tui_line(screen, 0xB3), (uint8_t)(screen->theme->status & 0xF0));
+    tui_text(screen, (int)screen->rows - 1, column + 2, 17, "DOS64 Defrag", screen->theme->status, true);
+}
+
 // ----- The map
 
 static void layout(ui *u)
 {
-    u->map_columns = u->screen.columns - 2;
-    u->map_rows    = u->screen.rows - 10;
+    u->map_columns = u->screen.columns - 4;
+    u->map_rows    = u->screen.rows - 9;
     u->per_block   = u->job.open ? map_per_block(&u->job.v, u->map_columns * u->map_rows) : 1;
     u->blocks      = u->job.open ? (uint32_t)((u->job.v.clusters + u->per_block - 1) / u->per_block) : 0;
 }
@@ -156,7 +225,7 @@ static void block_look(const ui *u, block_kind kind, uint8_t *character, uint8_t
             *attribute = u->colours->bad;
             break;
         default:
-            *character = 0xB0;
+            *character = 0xB1;
             *attribute = u->colours->free;
             break;
     }
@@ -167,7 +236,7 @@ static void draw_block(ui *u, uint32_t block, char mark)
     if(block >= u->blocks) return;
 
     uint8_t character, attribute;
-    int     row = 2 + (int)(block / u->map_columns), column = 1 + (int)(block % u->map_columns);
+    int     row = 2 + (int)(block / u->map_columns), column = 2 + (int)(block % u->map_columns);
 
     block_look(u, map_block(&u->job.v, u->movable, block, u->per_block), &character, &attribute);
 
@@ -196,7 +265,16 @@ static void draw_map(ui *u)
 // ----- The status and the legend
 
 static void put_text(ui *u, int row, int column, int width, const char *text)
-{ tui_text(&u->screen, row, column, width, text, u->screen.theme->dialog, true); }
+{ tui_text(&u->screen, row, column, width, text, u->screen.theme->desktop, true); }
+
+/** @p text in the middle of @p width columns from @p column. */
+static void put_centred(ui *u, int row, int column, int width, const char *text)
+{
+    int length = (int)strlen(text), at = length < width ? (width - length) / 2 : 0;
+
+    put_text(u, row, column, width, "");
+    put_text(u, row, column + at, width - at, text);
+}
 
 static void elapsed(const ui *u, char *out, size_t size)
 {
@@ -210,28 +288,26 @@ static void elapsed(const ui *u, char *out, size_t size)
 static void draw_status(ui *u)
 {
     const tui_theme *t   = u->screen.theme;
-    int              top = (int)u->screen.rows - 8, half = (int)u->screen.columns / 2;
-    tui_rect         box = {top, 0, 7, half};
+    int              top = (int)u->screen.rows - 7, width = (int)u->screen.columns / 2 - 2;
+    tui_rect         box = {top, 3, 6, width};
     char             line[96];
 
-    tui_fill(&u->screen, box, ' ', t->dialog);
-    tui_frame(&u->screen, box, t->dialog, false, "Status", t->dialog_title);
+    // As MS-DOS's Defrag: a box on the screen's blue, its title yellow, the cluster and how much is done, the bar,
+    // the time and what is done.
+    tui_fill(&u->screen, box, ' ', t->desktop);
+    tui_frame(&u->screen, box, t->desktop, false, "Status", t->heading);
 
     unsigned percent = u->total ? (unsigned)(u->done * 100 / u->total) : (u->finished ? 100 : 0);
 
     snprintf(line, sizeof(line), "Cluster %lu", (unsigned long)u->cluster);
-    put_text(u, top + 1, 2, half - 9, u->cluster ? line : "");
+    put_text(u, top + 1, 5, width - 10, u->cluster ? line : "");
     snprintf(line, sizeof(line), "%3u%%", percent);
-    put_text(u, top + 1, half - 6, 4, line);
-    tui_gauge(&u->screen, top + 2, 2, half - 4, u->total ? u->done : (u->finished ? 1 : 0), u->total ? u->total : 1,
+    put_text(u, top + 1, width - 3, 4, line);
+    tui_gauge(&u->screen, top + 2, 5, width - 4, u->total ? u->done : (u->finished ? 1 : 0), u->total ? u->total : 1,
               NULL, t->progress, t->progress_done);
     elapsed(u, line, sizeof(line));
-    put_text(u, top + 3, 2, half - 4, line);
-    put_text(u, top + 4, 2, half - 4, u->activity ? u->activity : method_names[u->s->optimize.method]);
-
-    const char *path = u->running && u->object < u->job.v.object_count ? u->job.v.objects[u->object].path : "";
-
-    put_text(u, top + 5, 2, half - 4, path);
+    put_centred(u, top + 3, 4, width - 2, line);
+    put_centred(u, top + 4, 4, width - 2, u->activity ? u->activity : method_names[u->s->optimize.method]);
 }
 
 static void legend_item(ui *u, int row, int column, block_kind kind, char mark, const char *text)
@@ -247,49 +323,42 @@ static void legend_item(ui *u, int row, int column, block_kind kind, char mark, 
     }
 
     tui_put(&u->screen, row, column, tui_line(&u->screen, character), attribute);
-    put_text(u, row, column + 1, 15, text);
+    put_text(u, row, column + 1, 13, text);
 }
 
 static void draw_legend(ui *u)
 {
     const tui_theme *t   = u->screen.theme;
-    int              top = (int)u->screen.rows - 8, half = (int)u->screen.columns / 2;
-    int              width = (int)u->screen.columns - half;
-    tui_rect         box   = {top, half, 7, width};
+    int              top = (int)u->screen.rows - 7, half = (int)u->screen.columns / 2 + 2;
+    int              width = (int)u->screen.columns - half - 1;
+    tui_rect         box   = {top, half, 6, width};
     char             line[96];
 
-    tui_fill(&u->screen, box, ' ', t->dialog);
-    tui_frame(&u->screen, box, t->dialog, false, "Legend", t->dialog_title);
+    tui_fill(&u->screen, box, ' ', t->desktop);
+    tui_frame(&u->screen, box, t->desktop, false, "Legend", t->heading);
     legend_item(u, top + 1, half + 2, BLOCK_USED, 0, " - Used");
-    legend_item(u, top + 1, half + 20, BLOCK_FREE, 0, " - Unused");
+    legend_item(u, top + 1, half + 19, BLOCK_FREE, 0, " - Unused");
     legend_item(u, top + 2, half + 2, BLOCK_FREE, 'r', " - Reading");
-    legend_item(u, top + 2, half + 20, BLOCK_FREE, 'W', " - Writing");
+    legend_item(u, top + 2, half + 19, BLOCK_FREE, 'W', " - Writing");
     legend_item(u, top + 3, half + 2, BLOCK_BAD, 0, " - Bad");
-    legend_item(u, top + 3, half + 20, BLOCK_UNMOVABLE, 0, " - Unmovable");
+    legend_item(u, top + 3, half + 19, BLOCK_UNMOVABLE, 0, " - Unmovable");
 
-    if(u->job.open)
-    {
-        const char *fs = u->job.v.type == VOLUME_EXFAT ? "exFAT"
-                         : u->job.v.type == 32         ? "FAT32"
-                         : u->job.v.type == 16         ? "FAT16"
-                                                       : "FAT12";
-
-        snprintf(line, sizeof(line), "Drive %c:, %s", u->job.letter, fs);
-        put_text(u, top + 4, half + 2, width - 4, line);
-        snprintf(line, sizeof(line), "1 block = %lu cluster%s", (unsigned long)u->per_block,
-                 u->per_block == 1 ? "" : "s");
-        put_text(u, top + 5, half + 2, width - 4, line);
-    }
+    snprintf(line, sizeof(line), "Drive %c:  1 block = %lu clusters", u->job.open ? u->job.letter : '?',
+             (unsigned long)(u->job.open ? u->per_block : 0));
+    put_text(u, top + 4, half + 2, width - 3, line);
 }
 
 static void draw(ui *u, const char *status)
 {
     tui_menu_bar_draw(&u->screen, &bar, -1, false);
+    tui_text(&u->screen, 0, (int)u->screen.columns - 11, 7, "F1=Help", u->screen.theme->menu_bar, false);
     tui_text(&u->screen, 1, 0, (int)u->screen.columns, "", u->screen.theme->desktop, true);
     draw_map(u);
+    tui_fill(&u->screen, (tui_rect){(int)u->screen.rows - 7, 0, 6, (int)u->screen.columns}, ' ',
+             u->screen.theme->desktop);
     draw_status(u);
     draw_legend(u);
-    tui_status(&u->screen, status);
+    status_line(&u->screen, status);
 }
 
 static void refresh(ui *u, bool force)
@@ -920,10 +989,10 @@ static void walk_map(ui *u)
 
         int64_t to = u->walk, columns = u->map_columns;
 
-        if(e.kind == TUI_EVENT_MOUSE && e.pressed && e.row >= 2 && e.row < 2 + (int)u->map_rows && e.column >= 1 &&
-           e.column <= (int)columns)
+        if(e.kind == TUI_EVENT_MOUSE && e.pressed && e.row >= 2 && e.row < 2 + (int)u->map_rows && e.column >= 2 &&
+           e.column <= (int)columns + 1)
         {
-            to = (int64_t)(e.row - 2) * columns + e.column - 1;
+            to = (int64_t)(e.row - 2) * columns + e.column - 2;
 
             if(to < u->blocks)
             {
@@ -1089,7 +1158,7 @@ static void fragmentation_report(ui *u)
                   u->screen.theme->dialog_title);
         tui_tree_draw(&u->screen, left, &tree, on_tree);
         tui_table_draw(&u->screen, right, &table, !on_tree);
-        tui_status(&u->screen, "Tab=Directories or files  Arrows=Move  Esc=Done");
+        status_line(&u->screen, "Tab=Directories or files  Arrows=Move  Esc=Done");
 
         tui_event e;
 
@@ -1200,11 +1269,14 @@ int defrag_ui(defrag_settings *settings)
     u.object  = UINT32_MAX;
     tui_dos64_use_mouse(!settings->no_mouse);
 
-    if(!tui_dos64_open(&u.screen, settings->mono ? &tui_theme_mono : &tui_theme_dos))
+    if(!tui_dos64_open(&u.screen, settings->mono ? &tui_theme_mono : defrag_theme()))
     {
         printf("The screen cannot be used.\n");
         return EXIT_INTERNAL;
     }
+
+    // Bright backgrounds rather than blinking text, for DEFRAG's bright blue.
+    if(!settings->mono) dos64_video_blink(0);
 
     layout(&u);
     draw(&u, "Reading drive information...");
@@ -1216,7 +1288,7 @@ int defrag_ui(defrag_settings *settings)
 
         if(!job_open(&u.job, settings->drive, &why))
         {
-            tui_dos64_close(&u.screen);
+            close_screen(&u.screen, settings->mono);
             printf("%s\n", why);
             return EXIT_GENERAL;
         }
@@ -1230,7 +1302,7 @@ int defrag_ui(defrag_settings *settings)
 
         if(!choose_drive(&u))
         {
-            tui_dos64_close(&u.screen);
+            close_screen(&u.screen, settings->mono);
             return EXIT_DONE;
         }
     }
@@ -1241,7 +1313,7 @@ int defrag_ui(defrag_settings *settings)
     {
         code = run(&u);
         job_close(&u.job);
-        tui_dos64_close(&u.screen);
+        close_screen(&u.screen, settings->mono);
         printf("%s\n", u.outcome);
 
         if(code == EXIT_DONE && settings->reboot) dos64_reboot();
@@ -1262,7 +1334,7 @@ int defrag_ui(defrag_settings *settings)
         tui_event e;
         int       command = 0;
 
-        draw(&u, "F1=Help  Alt=Menu  Alt+B=Begin  Esc=Exit");
+        draw(&u, "Press &Alt or &F10 to activate menu");
 
         if(!tui_event_next(&u.screen, &e, true)) continue;
 
@@ -1327,7 +1399,7 @@ int defrag_ui(defrag_settings *settings)
 
     job_close(&u.job);
     free(u.movable);
-    tui_dos64_close(&u.screen);
+    close_screen(&u.screen, settings->mono);
 
     if(code == EXIT_DONE && settings->reboot) dos64_reboot();
 
