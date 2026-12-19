@@ -1012,9 +1012,12 @@ installs and removes FreeDOS's packages too. SETUP installs through it.
 - [ ] Repositories: a directory or a URL with `INDEX.INI`, each package's version, file, size, SHA-256, title, group
       and dependencies, signed with ECDSA P-256 by the build's key; PKG trusts the keys in `\DOS64\PKGKEYS`, and an
       unsigned repository only with `/UNSIGNED`
-- [ ] The installed packages: their manifests in `\DOS64\PACKAGES`, and installing, removing, verifying and upgrading
-      in `lib/pkg`, over any drive; files the user changed are kept on upgrade and removal (configuration files are
-      kept as `.NEW` beside them), and a package other packages need is not removed; unit tested
+- [ ] The installed packages: every package installed, DOS64's or FreeDOS's, by PKG, SETUP or the build of the images,
+      is remembered in `\DOS64\PACKAGES` with every file it put (its size and SHA-256), the directories it made and,
+      for a FreeDOS package, its LSM; uninstalling removes the files unchanged since and the directories left empty,
+      keeping and listing those the user changed; a file belongs to one package, and a package whose files another
+      owns is refused; installing, removing, verifying and upgrading are in `lib/pkg`, over any drive, and a package
+      other packages need is not removed; unit tested
 - [ ] `PKG.EXE`: `INSTALL`, `REMOVE`, `LIST`, `INFO`, `SEARCH`, `UPDATE`, `UPGRADE`, `VERIFY`, `FILES`, `OWNER` and
       `REPO`, with its `/?` and HELP topic; upgrading DOS64 itself puts the loader on the EFI System partition and
       updates the boot entry, as SYS does

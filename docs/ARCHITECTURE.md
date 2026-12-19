@@ -3747,9 +3747,13 @@ faster to unpack than deflate's. DOS64's own format is what is inside: the manif
 description, group, the licenses by SPDX identifier, where the source is, as the repository and the commits of DOS64 and
 its submodules, the dependencies and conflicts, and every file with its size and SHA-256, configuration files marked),
 the files at their paths from the drive's root, and the components' license texts under `\DOS64\LICENSES`. That gives
-every package its licenses and the way to its source, as the GPL asks of what is distributed. The installed packages'
-manifests are kept in `\DOS64\PACKAGES`: removing a package removes its files, verifying one checks them, and an upgrade
-keeps the files the user changed, putting a configuration file's new version beside it as `.NEW`.
+every package its licenses and the way to its source, as the GPL asks of what is distributed. Every package installed is
+remembered, whether DOS64's or FreeDOS's and whether PKG, SETUP or the build of the images installed it: its record in
+`\DOS64\PACKAGES` holds its manifest, or a FreeDOS package's LSM, every file it put with its size and SHA-256, and the
+directories it made, so that it can always be uninstalled. A file belongs to one package, and a package whose files
+another owns is refused. Removing a package removes its files that are unchanged since it was installed and the
+directories left empty, and keeps and lists those the user changed; verifying one checks its files, and an upgrade keeps
+the files the user changed, putting a configuration file's new version beside it as `.NEW`.
 
 A repository is a directory, on the CD or any drive, or a URL, reached over HTTPS with mbedTLS, holding the packages
 and `INDEX.INI`, which lists each one's version, file, size, SHA-256 and dependencies and is signed with ECDSA P-256
