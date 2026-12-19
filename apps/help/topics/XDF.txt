@@ -1,0 +1,29 @@
+.topic XDF
+.title XDF
+Lets programs use the files of eXtended Density Format (XDF) diskettes, IBM's
+format that holds 1.86 MB on a 3.5" high density diskette and 1.52 MB on a
+5.25" one.
+
+XDF [/U]
+
+  /U   Turns XDF support off again.
+.page Notes
+PC-DOS 7's XDF stayed in memory to read XDF diskettes; DOS64's floppy driver
+reads them itself, and XDF turns that on and off. With it on, a diskette is
+looked at for XDF's boot sector first, and an XDF diskette is then a drive
+like any other: DIR, COPY and the other programs read and write its files.
+Diskettes in the drives are looked at again when it is turned on or off.
+
+XDF diskettes are read only in the floppy controller's drives, the 5.25"
+ones in 1.2M drives and the 3.5" ones in 1.44M and 2.88M drives. USB floppy
+drives cannot read them, as they read only standard formats. To copy an XDF
+diskette, or to make one from an image file, use XDFCOPY.
+
+Exit codes: 0 when XDF was turned on or off, 1 when it already was, or
+for a switch it does not know.
+.page Examples
+  XDF
+Turns XDF support on, as AUTOEXEC.BAT may do.
+
+  XDF /U
+Turns it off again.

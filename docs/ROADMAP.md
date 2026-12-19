@@ -849,7 +849,7 @@ hardware or feature does not apply).
       128-byte slots, the big sectors' places, gaps) and the image files' layout; unit tested
 - [x] `XDF`: the floppy controller driver reads and writes sectors of any size and ID, and formats a track with any
       list of IDs, size, gap and fill, through IOCTLs that only real floppy drives take, not USB ones
-- [ ] `XDF`: the driver's XDF view, which `XDF.COM` turns on and `XDF /U` off, as PC-DOS's did: an XDF disk is
+- [x] `XDF`: the driver's XDF view, which `XDF.COM` turns on and `XDF /U` off, as PC-DOS's did: an XDF disk is
       recognised by its boot sector at ID 81h and read and written as its logical sectors, which the FAT12 driver
       mounts; its HELP topic
 - [ ] `XDFCOPY`: copies XDF disks and image files, a disk to a disk (swapping on one drive), a disk to an image file

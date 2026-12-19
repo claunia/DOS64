@@ -465,6 +465,20 @@ sector 0; a sector numbered 81h is an error; formatting needs the lock; with it,
 own IDs and fill (QEMU writes zeros), sector 5 written by its ID reads back; the disk reads again once unlocked; and
 the hard disk answers DOS64_E_NOT_SUPPORTED. AUX says `RAWFD.EXE: all passed`.
 
+## XDF
+
+The live USB image with a 1.44M FAT12 image in drive A:, as for the raw floppy IOCTLs, and an XDF disk image,
+`mf2hd.xdf` of Aaru's test images, as an AHCI disk.
+
+1. **Switching.** `XDF /U` says `Cannot unload; XDF not previously loaded.` and leaves `%?` 1; `XDF` says
+   `XDF support loaded.`, a second `XDF` `XDF already loaded -- to unload, type "XDF /U"` and 1; `XDF /U` says
+   `XDF unloaded.`. The kernel log says `XDF on` and `XDF off`.
+2. **Standard disks.** With XDF on, `DIR A:` lists HI.TXT: a disk that is not XDF is read as before.
+3. **XDF's volume.** The XDF image's drive is FAT12 with 23 sectors a track: `DIR` lists its files, `DISK 4`.
+4. **Real hardware.** QEMU's controller finds sectors by their place in a linear image, not by their ID fields, so an
+   XDF disk is tried on a machine with a floppy controller: with `XDF`, `DIR A:` lists an XDF disk's files, a file
+   copied to it and back is the same, and SCANDISK finds the disk clean; with `XDF /U`, the drive cannot read it.
+
 ## Expected result
 
 Each program does what its scenario says, with the messages it gives.
