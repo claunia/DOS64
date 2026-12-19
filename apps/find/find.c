@@ -229,20 +229,20 @@ static void search_name(const char *name)
 
 static void help(void)
 {
-    printf("Searches for a text string in a file or files.\n\n"
+    printf("Shows the lines of files, or of its input, that have a string, how many there\n"
+           "are, or the names of the files that have it.\n\n"
            "FIND [/V] [/C] [/N] [/I] [/F] [/S] \"string\" [[drive:][path]filename[ ...]]\n\n"
-           "  /V        Displays all lines NOT containing the specified string.\n"
-           "  /C        Displays only the count of lines containing the string.\n"
-           "  /N        Displays line numbers with the displayed lines.\n"
-           "  /I        Ignores the case of characters when searching for the string.\n"
-           "  /U        Makes the search case-sensitive, which it is by default.\n"
-           "  /F        Displays only the names of the files containing the string.\n"
-           "  /S        Searches the files in subdirectories too.\n"
-           "  \"string\"  Specifies the text string to find; a quotation mark in it is\n"
+           "  /V        Shows the lines that do not have the string.\n"
+           "  /C        Shows only how many lines have the string.\n"
+           "  /N        Shows the number of each line before it.\n"
+           "  /I        Ignores the case of letters.\n"
+           "  /U        Tells capital and small letters apart, as FIND does by default.\n"
+           "  /F        Shows only the names of the files that have the string.\n"
+           "  /S        Searches the matching files of the subdirectories too.\n"
+           "  \"string\"  The text to find, in double quotes; a quotation mark in it is\n"
            "            written twice.\n"
-           "  filename  Specifies a file or files to search; wildcards are allowed.\n\n"
-           "If a filename is not specified, FIND searches the text typed at the prompt\n"
-           "or piped from another command.\n");
+           "  filename  A file or files to search; wildcards are allowed.\n\n"
+           "Without a file name, FIND searches what is typed or piped to it.\n");
 }
 
 int main(void)
