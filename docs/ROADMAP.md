@@ -1035,7 +1035,7 @@ installs and removes FreeDOS's packages too. SETUP installs through it.
 - [x] `PKG.EXE` on the command line: `INSTALL`, `REMOVE`, `LIST`, `INFO`, `SEARCH` (in names and descriptions),
       `UPDATE`, `UPGRADE`, `VERIFY`, `FILES`, `OWNER` and `REPO`, over the repositories of `\DOS64\PKG.INI` on any
       drive, each package checked against its index's size and SHA-256, with its `/?` and HELP topic
-- [ ] Upgrading DOS64 itself puts the new loader on the EFI System partition and updates the boot entry, as SYS
+- [x] Upgrading DOS64 itself puts the new loader on the EFI System partition and updates the boot entry, as SYS
       does, with that code shared in `lib/efiboot` by SYS, SETUP and PKG
 - [ ] Network repositories: an HTTPS client over DOS64's sockets and mbedTLS, checking the server with
       `\DOS64\CERTS`, downloads that resume, and DOS64's repository, `https://claunia.com/dos64/packages`, as the

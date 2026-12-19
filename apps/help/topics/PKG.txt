@@ -28,7 +28,9 @@ INSTALL installs the packages named, and those they need, in the order they
 need them, after listing them and asking. UPGRADE installs the newer
 versions the repositories have, of the packages named or of all of them.
 REMOVE removes a package unless another needs it; DOS64 itself is upgraded,
-but never removed.
+but never removed. When DOS64 is installed or upgraded, PKG also puts its
+new loader on the EFI System partition and updates its UEFI boot entry, as
+SYS does.
 
 A package's files are its own: PKG refuses a package with files of another
 package, or with files that belong to no package and differ from its own,

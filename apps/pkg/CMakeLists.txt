@@ -16,7 +16,8 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
-# Builds PKG.EXE with the DOS64 SDK, and with it lib/pkg, which links the SDK's Zstandard, zlib and mbedTLS.
+# Builds PKG.EXE with the DOS64 SDK, and with it lib/pkg, which links the SDK's Zstandard, zlib and mbedTLS, and
+# lib/efiboot, which puts DOS64's loader on the EFI System partition when DOS64 is upgraded.
 
 cmake_minimum_required(VERSION 3.25)
 project(pkg LANGUAGES C)
@@ -28,13 +29,28 @@ add_executable(pkg
     repository.c
     target.c
     "${lib}/base/src/crc32.c"
+    "${lib}/base/src/string.c"
+    "${lib}/efiboot/src/efiboot.c"
+    "${lib}/efiboot/src/esp.c"
+    "${lib}/fs/src/aliases.c"
+    "${lib}/fs/src/fat.c"
+    "${lib}/fs/src/fat_format.c"
+    "${lib}/fs/src/format_common.c"
+    "${lib}/fs/src/fs.c"
+    "${lib}/fs/src/names.c"
+    "${lib}/fs/src/path.c"
+    "${lib}/nls/src/codepages.c"
+    "${lib}/nls/src/dbcs.c"
+    "${lib}/nls/src/nls.c"
+    "${lib}/part/src/part.c"
     "${lib}/pkg/src/index.c"
     "${lib}/pkg/src/install.c"
     "${lib}/pkg/src/manifest.c"
     "${lib}/pkg/src/resolve.c"
     "${lib}/pkg/src/sign.c"
     "${lib}/pkg/src/zip.c")
-target_include_directories(pkg PRIVATE "${lib}/base/include" "${lib}/pkg/include")
+target_include_directories(pkg PRIVATE "${lib}/base/include" "${lib}/efiboot/include" "${lib}/fs/include"
+                                       "${lib}/nls/include" "${lib}/part/include" "${lib}/pkg/include")
 target_compile_options(pkg PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
 target_link_libraries(pkg PRIVATE zstd z mbedtls mbedx509 mbedcrypto)
 set_target_properties(pkg PROPERTIES OUTPUT_NAME PKG SUFFIX ".EXE" C_STANDARD 17)

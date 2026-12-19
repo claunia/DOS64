@@ -3759,16 +3759,18 @@ that are unchanged since it was installed and the directories left empty, and ke
 verifying one checks its files, and an upgrade keeps the files the user changed, putting a configuration file's new
 version beside it as `.NEW`.
 
-PKG works from the command line, with commands for scripts and batch files, and without parameters opens a TUI that does
-the same: the packages by group with their descriptions, search as you type in names and descriptions, and packages
-checked to install, upgrade or remove together. A repository is a directory, on the CD or any drive, or a URL, reached
-over HTTPS with mbedTLS, holding the packages and `INDEX.INI`, which lists each one's kind, version, file, size, SHA-256
-and dependencies and is signed with ECDSA P-256 by the key the build is given (`DOS64_PACKAGE_KEY`, a private key that
-stays with whoever publishes DOS64, which `mkpkg key` makes): `INDEX.SIG` holds the signature of the index's SHA-256 and
-the signing key's ID, the first 16 bytes of the SHA-256 of its public DER form, and the public keys committed in
-`packages/KEYS` are installed in `\DOS64\PKGKEYS`; PKG trusts the public keys in `\DOS64\PKGKEYS`, and an unsigned
-repository only when told. PKG's repositories are listed in `\DOS64\PKG.INI`; without any, it uses `\PACKAGES` on the
-drives that have it, as DOS64's CD does, and when the network is set up, DOS64's own,
+When PKG installs or upgrades the `DOS64` package, it puts the new loader on the EFI System partition of the drive's
+disk and updates the drive's boot entry, as SYS does, through `lib/efiboot`, leaving the partition alone when it has
+that loader already. PKG works from the command line, with commands for scripts and batch files, and without parameters
+opens a TUI that does the same: the packages by group with their descriptions, search as you type in names and
+descriptions, and packages checked to install, upgrade or remove together. A repository is a directory, on the CD or any
+drive, or a URL, reached over HTTPS with mbedTLS, holding the packages and `INDEX.INI`, which lists each one's kind,
+version, file, size, SHA-256 and dependencies and is signed with ECDSA P-256 by the key the build is given
+(`DOS64_PACKAGE_KEY`, a private key that stays with whoever publishes DOS64, which `mkpkg key` makes): `INDEX.SIG` holds
+the signature of the index's SHA-256 and the signing key's ID, the first 16 bytes of the SHA-256 of its public DER form,
+and the public keys committed in `packages/KEYS` are installed in `\DOS64\PKGKEYS`; PKG trusts the public keys in
+`\DOS64\PKGKEYS`, and an unsigned repository only when told. PKG's repositories are listed in `\DOS64\PKG.INI`; without
+any, it uses `\PACKAGES` on the drives that have it, as DOS64's CD does, and when the network is set up, DOS64's own,
 `https://claunia.com/dos64/packages`. One repository may hold DOS64's `.PKG` files and FreeDOS's `.ZIP` packages side by
 side: `mkpkg`, which makes the packages, also makes the index of such a directory, taking a FreeDOS package's entry from
 its `APPINFO\*.LSM`. Installing, upgrading, removing and verifying are `lib/pkg`'s, over any drive through a small

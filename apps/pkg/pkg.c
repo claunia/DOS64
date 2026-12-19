@@ -28,6 +28,7 @@
 #include <string.h>
 
 #include <dos64/dos64.h>
+#include <efiboot/efiboot.h>
 #include <pkg/resolve.h>
 
 #include "pkg.h"
@@ -222,7 +223,11 @@ static bool install_offer(const offer *o)
     pkg_options   options  = {show_progress, &progress, s.force, s.sources};
     pkg_report    report;
 
-    snprintf(line, sizeof(line), "%s %s %s", upgrade ? "Upgrading" : "Installing", e->name, e->version);
+    snprintf(line, sizeof(line), "%s %s %s",
+             upgrade && pkg_version_compare(e->version, pkg_db_find(&s.db, e->name)->manifest.version) > 0
+                 ? "Upgrading"
+                 : "Installing",
+             e->name, e->version);
 
     pkg_status status = pkg_install(&s.target, &s.db, &zip, e->kind, e->name, &options, &report);
 
@@ -241,6 +246,71 @@ static bool install_offer(const offer *o)
     list_paths("These files the new version no longer has are kept, as you changed them:", &report.kept);
     pkg_report_free(&report);
     return status == PKG_OK;
+}
+
+/**
+ * After DOS64 is installed or upgraded: its loader, \EFI\BOOT\BOOTX64.EFI, where the firmware starts it, on the EFI
+ * System partition of the drive's disk, and its boot entry updated, as SYS does.
+ */
+static void place_loader(void)
+{
+    char  path[32];
+    FILE *in;
+
+    snprintf(path, sizeof(path), "%c:\\EFI\\BOOT\\BOOTX64.EFI", s.drive);
+
+    if(!(in = fopen(path, "rb")))
+    {
+        out("%s cannot be read: the loader the firmware starts is not updated\n", path);
+        return;
+    }
+
+    size_t   capacity = 1 << 20, size = 0, got;
+    uint8_t *loader = malloc(capacity);
+
+    while(loader && (got = fread(loader + size, 1, capacity - size, in)) > 0)
+        if((size += got) == capacity)
+        {
+            uint8_t *bigger = realloc(loader, capacity *= 2);
+
+            if(!bigger) free(loader);
+
+            loader = bigger;
+        }
+
+    fclose(in);
+
+    if(!loader)
+    {
+        out("There is not enough memory to update the loader\n");
+        return;
+    }
+
+    efiboot_placed placed;
+    efiboot_status status = efiboot_place(s.drive, loader, size, true, false, &placed);
+
+    free(loader);
+
+    switch(status)
+    {
+        case EFIBOOT_OK:
+            if(placed.esp)
+                out(placed.unchanged ? "The loader on the EFI System partition is up to date.\n"
+                                     : "The loader on the EFI System partition is updated.\n");
+
+            if(placed.entry) out("UEFI boot entry Boot%04X, \"%s\"\n", placed.number, placed.description);
+
+            break;
+        case EFIBOOT_NEEDS_ESP:
+            out("%c: is exFAT and its disk has no EFI System partition: FDISK /ESP, then SYS %c:\n", s.drive, s.drive);
+            break;
+        case EFIBOOT_ENTRY:
+            out("The UEFI boot entry could not be written\n");
+            break;
+        default:
+            out("The loader could not be written on the EFI System partition: SYS %c: writes it\n", s.drive);
+            break;
+    }
 }
 
 /** Resolves and installs @p wanted, after asking. */
@@ -276,8 +346,14 @@ static int install_names(const char *const *wanted, uint32_t count)
         const pkg_index_entry *e   = s.offers[order[i]].entry;
         const pkg_record      *was = pkg_db_find(&s.db, e->name);
 
-        out("  %-16s %-12s %8s  %s%s%s\n", e->name, e->version, amount(e->size), was ? "upgrades " : "",
-            was ? was->manifest.version : "", e->kind == PKG_KIND_FREEDOS ? " (FreeDOS)" : "");
+        // An upgrade from the version installed, or the same version again, as /FORCE does.
+        bool newer = was && pkg_version_compare(e->version, was->manifest.version) > 0;
+
+        out("  %-16s %-12s %8s  %s%s%s\n", e->name, e->version, amount(e->size),
+            newer ? "upgrades "
+            : was ? "again"
+                  : "",
+            newer ? was->manifest.version : "", e->kind == PKG_KIND_FREEDOS ? " (FreeDOS)" : "");
         total += e->size;
     }
 
@@ -287,15 +363,21 @@ static int install_names(const char *const *wanted, uint32_t count)
 
     if(!ask(question)) return PKG_EXIT_STOPPED;
 
-    bool ok = true, system = false;
+    bool ok = true, system = false, placed_dos64 = false;
 
     for(uint32_t i = 0; i < order_count && ok; i++)
     {
-        // DOS64 upgraded, not installed over itself for the first time.
-        system = system || (!pkg_name_compare(s.offers[order[i]].entry->name, PKG_SYSTEM) &&
-                            pkg_db_find(&s.db, PKG_SYSTEM) != NULL);
+        placed_dos64 = placed_dos64 || !pkg_name_compare(s.offers[order[i]].entry->name, PKG_SYSTEM);
+
+        // DOS64 upgraded to a newer version, not installed for the first time or again.
+        const pkg_record *was = pkg_db_find(&s.db, PKG_SYSTEM);
+
+        system = system || (!pkg_name_compare(s.offers[order[i]].entry->name, PKG_SYSTEM) && was &&
+                            pkg_version_compare(s.offers[order[i]].entry->version, was->manifest.version) > 0);
         ok     = install_offer(&s.offers[order[i]]);
     }
+
+    if(ok && placed_dos64) place_loader();
 
     if(ok && system) out("DOS64 was upgraded: restart the computer to start the new version.\n");
 

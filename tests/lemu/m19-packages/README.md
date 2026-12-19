@@ -20,6 +20,12 @@ if=none,id=r,format=raw,file=repo.img -device ide-hd,drive=r,bus=ahci.2"`; it is
    C:\DEMOS\README.TXT`, `PKG REMOVE DEBUG DEMOS /Y` removes both, keeping `C:\DEMOS\README.TXT` and saying so;
    `C:\FREEDOS` is gone, and `C:\DEMOS` holds only README.TXT.
 
+6. **Upgrading DOS64.** With a repository of DOS64 0.1.1 (`mkpkg build --version 0.1.1`) and the floppy build's
+   stripped loader copied over the boot disk's `\EFI\BOOT\BOOTX64.EFI` on its EFI System partition, `PKG INSTALL
+   DOS64 /Y` says the loader on the EFI System partition is updated and names the boot entry; on the host, the
+   partition's loader is the build's. `PKG INSTALL DOS64 /Y /FORCE` installs it again and says the loader is up to
+   date. `SYS E:` onto a disk with a FAT partition and an empty EFI System partition formats it and writes the loader.
+
 ## Expected result
 
 PKG does what the scenario says, with the messages it gives.
