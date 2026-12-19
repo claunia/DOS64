@@ -694,6 +694,9 @@ static int cmd_quit(const char *arguments)
 
     if(depth) stack[depth - 1]->ended = true;
 
+    // The value given is ERRORLEVEL's too, as a program's exit code would be.
+    if(*arguments) shell.exit_code = atoi(arguments) & 0xFF;
+
     return *arguments ? atoi(arguments) : 0;
 }
 
@@ -702,6 +705,9 @@ static int cmd_cancel(const char *arguments)
     jumps++;
 
     for(int i = 0; i < depth; i++) stack[i]->ended = true;
+
+    // The value given is ERRORLEVEL's too, as a program's exit code would be.
+    if(*arguments) shell.exit_code = atoi(arguments) & 0xFF;
 
     return *arguments ? atoi(arguments) : 0;
 }
