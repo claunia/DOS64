@@ -32,9 +32,12 @@
 
 #include "setup.h"
 
-/// Where a screen's text starts, and how wide it is.
-#define LEFT  2
-#define WIDTH 76
+/// Where a screen's text starts, and how wide it is, as MS-DOS's Setup has them.
+#define LEFT  10
+#define WIDTH 58
+
+/// The title, over its double line.
+#define TITLE "DOS64 Setup"
 
 /// F3, which leaves Setup, as in MS-DOS's.
 #define KEY_F3 (TUI_KEY_F1 + 2)
@@ -47,7 +50,7 @@ typedef struct
 {
     setup_state *s;
     tui_screen   screen;
-    uint8_t      normal, bright, selected, status, warning;
+    uint8_t      normal, bright, selected, status, warning, dim;
     bool         restart;  ///< The computer restarts when Setup ends.
 } ui;
 
@@ -66,27 +69,44 @@ static const char help_text[] =
 static void put_text(ui *u, int row, int column, const char *text, uint8_t attribute)
 { tui_text(&u->screen, row, column, (int)u->screen.columns - column, text, attribute, false); }
 
-/** The screen's frame: the title over a double line, and the keys on the status line. */
+/**
+ * The screen's frame, as MS-DOS's Setup draws it: the title over a double line as wide as it, and the keys on the
+ * status line, with a line before its right part, where what Setup does is shown.
+ */
 static void frame(ui *u, const char *keys)
 {
     int rows = (int)u->screen.rows, columns = (int)u->screen.columns;
 
     tui_fill(&u->screen, (tui_rect){0, 0, rows, columns}, ' ', u->normal);
-    put_text(u, 0, 1, "DOS64 Setup", u->bright);
-    tui_fill(&u->screen, (tui_rect){1, 0, 1, columns}, 0xCD, u->normal);
+    put_text(u, 0, 1, TITLE, u->normal);
+    tui_fill(&u->screen, (tui_rect){1, 1, 1, (int)strlen(TITLE)}, 0xCD, u->normal);
     tui_fill(&u->screen, (tui_rect){rows - 1, 0, 1, columns}, ' ', u->status);
-    put_text(u, rows - 1, 2, keys, u->status);
+    put_text(u, rows - 1, 0, keys, u->status);
+    tui_put(&u->screen, rows - 1, columns - 23, tui_line(&u->screen, 0xB3), u->status);
 }
 
 /** Writes @p text from @p row, wrapped at words; the row after it. A '\n' ends a line, two a paragraph. */
 static int paragraph(ui *u, int row, const char *text, uint8_t attribute)
 {
-    while(*text && row < (int)u->screen.rows - 2)
+    int indent = 0;  ///< Of a point's lines after its first: under its text, as MS-DOS's Setup puts them.
+
+    for(bool first = true; *text && row < (int)u->screen.rows - 2; first = false)
     {
-        int length = 0, end = 0;
+        // A line that starts a point, "  \x07 ", sets the indent of its next lines.
+        if(first || text[-1] == '\n')
+        {
+            int spaces = 0;
+
+            while(text[spaces] == ' ') spaces++;
+
+            indent = text[spaces] == '\x07' && text[spaces + 1] == ' ' ? spaces + 2 : 0;
+        }
+
+        bool continued = !first && text[-1] != '\n';
+        int  width = WIDTH - (continued ? indent : 0), length = 0, end = 0;
 
         // As many words as fit.
-        while(text[length] && text[length] != '\n' && length < WIDTH)
+        while(text[length] && text[length] != '\n' && length < width)
         {
             length++;
 
@@ -99,7 +119,7 @@ static int paragraph(ui *u, int row, const char *text, uint8_t attribute)
 
         memcpy(line, text, (size_t)length);
         line[length] = '\0';
-        put_text(u, row++, LEFT, line, attribute);
+        put_text(u, row++, LEFT + (continued ? indent : 0), line, attribute);
         text += length;
 
         while(*text == ' ') text++;
@@ -148,7 +168,7 @@ static int next_key(ui *u)
 static void help(ui *u)
 {
     frame(u, "Press any key to go back");
-    put_text(u, 3, LEFT, "Setup Help", u->bright);
+    put_text(u, 3, LEFT, "Setup Help", u->normal);
     paragraph(u, 5, help_text, u->normal);
     next_key(u);
 }
@@ -180,7 +200,10 @@ static bool leave(ui *u)
 static int choose(ui *u, void (*redraw)(ui *, void *), void *context, int row, const char *const *items,
                   const bool *enabled, int count, int selected, bool back)
 {
-    int bottom = (int)u->screen.rows - 3, shown = bottom - row + 1, top = 0;
+    // In a frame, as MS-DOS's Setup lists its choices, with room for it above and below.
+    int shown = (int)u->screen.rows - 3 - row, top = 0;
+
+    if(shown > count) shown = count;
 
     if(shown < 1) shown = 1;
 
@@ -191,20 +214,22 @@ static int choose(ui *u, void (*redraw)(ui *, void *), void *context, int row, c
         if(selected >= top + shown) top = selected - shown + 1;
 
         redraw(u, context);
+        tui_frame(&u->screen, (tui_rect){row - 1, LEFT - 1, shown + 2, WIDTH + 4}, u->normal, false, NULL, u->normal);
 
         for(int i = 0; i < shown && top + i < count; i++)
         {
             int     at        = top + i;
-            uint8_t attribute = at == selected ? u->selected : enabled && !enabled[at] ? u->normal : u->bright;
+            uint8_t attribute = at == selected ? u->selected : enabled && !enabled[at] ? u->dim : u->normal;
 
-            tui_fill(&u->screen, (tui_rect){row + i, LEFT + 2, 1, WIDTH - 2}, ' ',
+            tui_fill(&u->screen, (tui_rect){row + i, LEFT, 1, WIDTH + 2}, ' ',
                      at == selected ? u->selected : u->normal);
-            put_text(u, row + i, LEFT + 3, items[at], attribute);
+            tui_text(&u->screen, row + i, LEFT + 1, WIDTH, items[at], attribute, false);
         }
 
-        if(top > 0) put_text(u, row, LEFT, "\x18", u->bright);
+        // Arrows on the frame when there is more above or below.
+        if(top > 0) tui_put(&u->screen, row, LEFT + WIDTH + 2, 0x18, u->normal);
 
-        if(top + shown < count) put_text(u, row + shown - 1, LEFT, "\x19", u->bright);
+        if(top + shown < count) tui_put(&u->screen, row + shown - 1, LEFT + WIDTH + 2, 0x19, u->normal);
 
         int key = next_key(u), step = 0;
 
@@ -270,18 +295,18 @@ static void draw_page(ui *u, void *context)
 
     int row = 3;
 
-    if(p->title) put_text(u, row, LEFT, p->title, u->bright), row += 2;
+    if(p->title) put_text(u, row, LEFT, p->title, u->normal), row += 2;
 
     paragraph(u, row, p->text, u->normal);
 }
 
 /** The row below a page's text, which it draws again to count its rows. */
-static int page_end(ui *u, const page *p) { return paragraph(u, 3 + (p->title ? 2 : 0), p->text, u->normal) + 1; }
+static int page_end(ui *u, const page *p) { return paragraph(u, 3 + (p->title ? 2 : 0), p->text, u->normal) + 2; }
 
 static int welcome(ui *u)
 {
     frame(u, "ENTER=Continue  F1=Help  F3=Exit");
-    put_text(u, 3, LEFT, "Welcome to Setup.", u->bright);
+    put_text(u, 3, LEFT, "Welcome to Setup.", u->normal);
     paragraph(u, 5,
               "Setup installs DOS64 on a hard disk of your computer, from this drive. It erases a disk, or uses its "
               "free space or one of its partitions, as you choose.\n\n"
@@ -317,12 +342,16 @@ static void describe_disk(const setup_state *s, int index, char *out, size_t siz
                                                                      : "no partitions";
 
     if(d->table->scheme == PART_SCHEME_NONE || d->table->corrupt)
-        snprintf(out, size, "Disk %d   %10s MB   %-14s %s", index + 1, megabytes(d->info.sectors * d->info.sector_size),
-                 scheme, d->source ? "  (Setup runs from it)" : "");
+        snprintf(out, size, "Disk %d  %7s MB  %-17s %s", index + 1, megabytes(d->info.sectors * d->info.sector_size),
+                 scheme, d->source ? "(Setup's disk)" : "");
     else
-        snprintf(out, size, "Disk %d   %10s MB   %s, %u partition%s %s", index + 1,
-                 megabytes(d->info.sectors * d->info.sector_size), scheme, d->table->count,
-                 d->table->count == 1 ? "" : "s", d->source ? "  (Setup runs from it)" : "");
+    {
+        char table[32];
+
+        snprintf(table, sizeof(table), "%s, %u partition%s", scheme, d->table->count, d->table->count == 1 ? "" : "s");
+        snprintf(out, size, "Disk %d  %7s MB  %-17s %s", index + 1, megabytes(d->info.sectors * d->info.sector_size),
+                 table, d->source ? "(Setup's disk)" : "");
+    }
 }
 
 static int choose_disk(ui *u)
@@ -358,7 +387,7 @@ static void describe_partition(const setup_partition *p, uint32_t sector_size, c
     else
         snprintf(what, sizeof(what), "type %02Xh, no drive letter", p->entry->type);
 
-    snprintf(out, size, "Partition %-3u %10s MB   %s%s", p->entry->number, megabytes(p->entry->sectors * sector_size),
+    snprintf(out, size, "Partition %-3u %7s MB  %s%s", p->entry->number, megabytes(p->entry->sectors * sector_size),
              what, p->source ? "  (Setup runs from it)" : "");
 }
 
@@ -666,6 +695,7 @@ typedef struct
 {
     settings_list *list;
     const char    *problem;
+    int            row;  ///< Where the settings' list starts, below the text, which draw_settings() finds.
 } settings_page;
 
 static void draw_settings(ui *u, void *context)
@@ -675,13 +705,15 @@ static void draw_settings(ui *u, void *context)
     char           disk[100], room[160];
 
     frame(u, "ENTER=Continue  ESC=Back  F1=Help  F3=Exit");
-    paragraph(u, 3,
-              "Setup will install DOS64 with the settings below. To change one, press UP or DOWN ARROW to choose it, "
-              "then press ENTER. When they are all correct, choose the last line and press ENTER.",
-              u->normal);
+
+    int end = paragraph(u, 3,
+                        "Setup will install DOS64 with the settings below. To change one, press UP or DOWN ARROW to "
+                        "choose it, then press ENTER. When they are all correct, choose the last line and press ENTER.",
+                        u->normal);
 
     describe_disk(s, s->disk, disk, sizeof(disk));
-    put_text(u, 7, LEFT + 3, disk, u->normal);
+    put_text(u, end + 1, LEFT, disk, u->normal);
+    p->row = end + 4;
 
     uint64_t sectors     = s->choice.where == LAYOUT_PARTITION ? setup_target_sectors(s)
                            : s->choice.sectors                 ? s->choice.sectors
@@ -691,9 +723,9 @@ static void draw_settings(ui *u, void *context)
     snprintf(room, sizeof(room), "DOS64 and the components chosen take %s MB of the partition's %s MB.",
              megabytes(install_needed(&s->packages, install_cluster_size(s->choice.fs, sector_size, sectors))),
              megabytes(sectors * sector_size));
-    paragraph(u, 9 + p->list->count + 1, room, u->normal);
+    paragraph(u, p->row + p->list->count + 2, room, u->normal);
 
-    if(p->problem) paragraph(u, 9 + p->list->count + 3, p->problem, u->warning);
+    if(p->problem) paragraph(u, p->row + p->list->count + 4, p->problem, u->warning);
 }
 
 /** Changes a setting; CHOSE_EXIT to leave Setup. */
@@ -823,7 +855,7 @@ static int settings(ui *u)
 {
     setup_state  *s = u->s;
     settings_list list;
-    settings_page p        = {&list, NULL};
+    settings_page p        = {&list, NULL, 0};
     int           selected = 0;
 
     for(;;)
@@ -832,7 +864,9 @@ static int settings(ui *u)
 
         if(selected >= list.count) selected = list.count - 1;
 
-        int chosen = choose(u, draw_settings, &p, 9, list.items, NULL, list.count, selected, true);
+        draw_settings(u, &p);
+
+        int chosen = choose(u, draw_settings, &p, p.row, list.items, NULL, list.count, selected, true);
 
         if(chosen < 0) return chosen;
 
@@ -1092,7 +1126,7 @@ static int finished(ui *u, bool ok, bool stopped)
     }
 
     frame(u, restart_only ? "ENTER=Restart" : "ENTER=Restart  F3=Exit");
-    put_text(u, 3, LEFT, "DOS64 is now installed.", u->bright);
+    put_text(u, 3, LEFT, "DOS64 is now installed.", u->normal);
 
     char text[600];
 
@@ -1143,6 +1177,7 @@ int setup_ui(setup_state *s)
     u.selected = 0x70;
     u.status   = 0x70;
     u.warning  = s->mono ? 0x0F : 0x1E;
+    u.dim      = s->mono ? 0x07 : 0x18;
 
     int result = SETUP_STOPPED;
 
