@@ -3787,7 +3787,9 @@ programs, 16-bit, run in the VDM. The packages are defined in `packages/NAME.INI
 the staged tree the package owns (a file belongs to the package with the longest path holding it, so that a program of
 its own in `\DOS64` can be one), and its components' licenses with their texts in the repository; `mkpkg` makes them on
 every build that changes them, failing when a staged file belongs to no package. The format's code is `lib/pkg`, as PKG,
-SETUP and the host tools that make the packages and the images use it; Zstandard and zlib (for FreeDOS's deflate) are
+SETUP and the host tools that make the packages and the images use it. SETUP never runs PKG: it knows packages itself,
+reading the repository's index, checking its signatures, installing the packages and recording them with `lib/pkg`, as
+PKG does, so that installing DOS64 depends on no other program; Zstandard and zlib (for FreeDOS's deflate) are
 submodules built into the SDK's sysroot, under their BSD and zlib licenses. mkimage makes two USB images of the
 packages, to be written to a stick: the installer, which has DOS64 alone to start from and every package in `\PACKAGES`
 as a repository, and starts SETUP when it boots, SETUP installing from there; and the live image, with every package

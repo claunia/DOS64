@@ -1005,7 +1005,7 @@ DOS64 is installed, updated and extended through packages (D213): DOS64 itself i
 SDK, the test programs and each program of the backlog that does not belong to DOS64 are packages of their own. A
 package is a ZIP whose files are compressed with Zstandard, holding DOS64's own manifest, its files from the drive's
 root, and its licenses. `PKG` installs, updates and removes them from repositories on any drive or on the network, and
-installs and removes FreeDOS's packages too. SETUP installs through it.
+installs and removes FreeDOS's packages too. SETUP installs them itself, with `lib/pkg`, and never runs PKG.
 
 - [x] Zstandard and zlib in the SDK: `third_party/zstd` and `third_party/zlib` as submodules, built into the sysroot
       for programs, with their license notices; zlib's inflate for FreeDOS's packages
@@ -1050,8 +1050,9 @@ installs and removes FreeDOS's packages too. SETUP installs through it.
       `dos64-usb-installer.img`, has DOS64 alone to start from, every package in `\PACKAGES` as a repository, its
       packages not installed, and starts SETUP when it boots. The live image, `dos64-usb-live.img`, has every package
       installed, with its records, to use DOS64 from the stick. The other images stay as the tests use them
-- [ ] SETUP on packages: its components are the repository's packages, the optional ones chosen, installed through
-      `lib/pkg` with the database, from the CD or a network repository
+- [ ] SETUP on packages: its components are the repository's packages, the optional ones chosen, installed by SETUP
+      itself through `lib/pkg` with the database, from the CD or a network repository, reading the index, checking
+      the signatures and recording each package as PKG does, without running PKG
 - [ ] PKG's TUI, `PKG` without parameters, doing all its commands do: the installed and available packages, DOS64's
       and FreeDOS's, by group, with each one's description, version, size, license and dependencies; search by name
       and in the descriptions as you type; packages checked to install, upgrade or remove, then done together with
