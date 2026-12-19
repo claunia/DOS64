@@ -24,7 +24,8 @@ include_guard(GLOBAL)
 include(Dos64HostTools)
 
 set(DOS64_PACKAGES_DIR "${CMAKE_BINARY_DIR}/packages")
-set(DOS64_SOURCE_URL "" CACHE STRING "Where DOS64's source is published, which each package's SOURCE.TXT names")
+set(DOS64_SOURCE_URL "https://github.com/claunia/dos64"
+    CACHE STRING "Where DOS64's source is published, which each package's SOURCE.TXT names")
 set(DOS64_PACKAGE_LEVEL 9 CACHE STRING "Zstandard's level for the packages, 1 to 22")
 
 # Adds the packages target. Call once, after every module has staged its files.
