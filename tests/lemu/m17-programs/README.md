@@ -263,7 +263,10 @@ With the disks FORMAT's scenario formatted:
 2. **FAT32.** A volume DOS64's `FORMAT D: /Q /FS:FAT32` made, given X with Y under it, Z, and files copied from
    C:\DOS64, is formatted again the same way. `UNFORMAT D: /U`, answered Y, gives SUBDIR.1 (X, with Y) and SUBDIR.2
    (Z); `fsck.fat -n` finds it clean and the files are the same as C:\DOS64's.
-3. **Another layout.** A volume mkfs.fat made, formatted by DOS64's FORMAT, has its clusters elsewhere:
+3. **exFAT.** The same on a disk made with mkfs.exfat and formatted by `FORMAT D: /Q /FS:EXFAT /AUTOTEST`: after the
+   second format, `UNFORMAT D: /U` finds 3 directories and 19 files (each directory's short names file with them),
+   `FC /B D:\SUBDIR.1\Y\MIRROR.EXE C:\DOS64\MIRROR.EXE` finds no differences, and `fsck.exfat -n` finds it clean.
+4. **Another layout.** A volume mkfs.fat made, formatted by DOS64's FORMAT, has its clusters elsewhere:
    `UNFORMAT D: /U` says `No directories were found`.
 
 ## Expected result

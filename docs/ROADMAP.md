@@ -783,7 +783,7 @@ hardware or feature does not apply).
 - [x] `UNFORMAT`: puts a drive back from its image (`/J`, `/L`, `/TEST`, `/P`), and the partition tables (`/PARTN`)
 - [x] `UNFORMAT` without an image, on FAT: finds the directories left in the data area and rebuilds the drive from
       them (`/U`, D197)
-- [ ] `UNFORMAT` without an image, on exFAT: finds the directory entry sets left in the data area
+- [x] `UNFORMAT` without an image, on exFAT: finds the directory entry sets left in the data area (D197)
 - [ ] Delete protection in the kernel, set for each drive: the Delete Tracker (`PCTRACKR.DEL`, each deleted file's
       clusters) and the Delete Sentry (deleted files kept in a hidden `\SENTRY`, purged by age and space)
 - [ ] `UNDELETE`: from the Sentry, the Tracker or the directory entries alone, on FAT and exFAT (`/LIST`, `/ALL`,

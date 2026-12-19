@@ -3526,7 +3526,7 @@ MIRORSAV.FIL is gone, UNFORMAT looks for an image's header at the start of each 
 rest. A format by another program, or FORMAT /U, overwrites what it overwrites, and the image can only put back what it
 holds.
 
-### D197: UNFORMAT without an image rebuilds a FAT volume from the subdirectories left in its data area
+### D197: UNFORMAT without an image rebuilds a FAT or exFAT volume from the directories left in its data area
 
 2026-12-19. When no image can be found, or with /U, UNFORMAT reads every cluster of the FAT volume as it is now and
 takes those that start with a "." entry naming the cluster and a ".." entry as subdirectories, each going on into the
@@ -3537,5 +3537,9 @@ or a directory not found, go in the root directory as SUBDIR.1, SUBDIR.2 and on,
 ".." pointed at the root; FAT32's root keeps the cluster the format gave it. The files of the old root are lost with it,
 fragmented files come back damaged, and the volume must have been formatted again with the same layout, so that the
 cluster numbers in the directories still name the same sectors, as MS-DOS's UNFORMAT also needed. exFAT directories have
-no "." entries and are scanned in another way, a later task. apps/unformat/scan.c works on an fs_device and is unit
-tested on volumes filled, formatted again and rebuilt.
+no "." entries: a cluster that starts with an entry set whose checksum is right is a directory's, those another
+directory's stream extension entries name are its subdirectories, and the rest start top directories, each going on
+while the clusters after it start sets too. A contiguous file comes back whole; one whose FAT chain was lost gets the
+clusters after its first. The new FAT and allocation bitmap start from the format's, so the files the new root holds,
+such as MIRORSAV.FIL, keep theirs, and the root's top directories get entry sets named SUBDIR.n. apps/unformat/scan.c
+and scan_exfat.c work on an fs_device and are unit tested on volumes filled, formatted again and rebuilt.

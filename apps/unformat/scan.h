@@ -18,7 +18,7 @@
  */
 /**
  * @file scan.h
- * @brief UNFORMAT without an image: rebuilds a FAT volume from the directories left in its data area.
+ * @brief UNFORMAT without an image: rebuilds a FAT or exFAT volume from the directories left in its data area.
  */
 
 #ifndef DOS64_UNFORMAT_SCAN_H
@@ -37,7 +37,7 @@ extern "C"
     typedef enum
     {
         SCAN_OK,
-        SCAN_NOT_FAT,  ///< The volume has no FAT filesystem now to rebuild into.
+        SCAN_NOT_FAT,  ///< The volume has no FAT, or exFAT, filesystem now to rebuild into.
         SCAN_IO,       ///< A sector could not be read or written.
         SCAN_MEMORY,
         SCAN_NONE,  ///< No directory was found.
@@ -61,6 +61,12 @@ extern "C"
      * put in the root as SUBDIR.1, SUBDIR.2 and on; without it nothing is written.
      */
     scan_status scan_fat(const fs_device *device, bool write, scan_each each, void *context, scan_result *result);
+
+    /**
+     * The same on the exFAT volume on @p device: directories are the clusters that start with an entry set whose
+     * checksum is right, and contiguous files come back whole.
+     */
+    scan_status scan_exfat(const fs_device *device, bool write, scan_each each, void *context, scan_result *result);
 
 #ifdef __cplusplus
 }

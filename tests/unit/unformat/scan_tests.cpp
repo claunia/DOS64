@@ -18,7 +18,8 @@
  */
 /**
  * @file scan_tests.cpp
- * @brief Unit tests for UNFORMAT's directory scan: a FAT volume filled, formatted again and rebuilt from its data area.
+ * @brief Unit tests for UNFORMAT's directory scan: FAT and exFAT volumes filled, formatted again and rebuilt from their
+ * data areas.
  */
 
 #include <map>
@@ -35,17 +36,27 @@
 namespace
 {
 
-/** A FAT volume in memory, with helpers to fill it and read it back. */
+/** A FAT or exFAT volume in memory, with helpers to fill it and read it back. */
 struct Volume
 {
-    Image                 image;
-    fs_volume            *volume = nullptr;
-    fs_entry              root{};
-    fs_fat_format_options options{};
+    Image                   image;
+    fs_volume              *volume = nullptr;
+    fs_entry                root{};
+    fs_fat_format_options   options{};
+    fs_exfat_format_options exfat_options{};
+    bool                    exfat = false;
 
     Volume(uint64_t bytes, fs_fat_format_options with = {})
     {
         options = with;
+        image.bytes.assign(bytes, 0);
+        format();
+    }
+
+    Volume(uint64_t bytes, fs_exfat_format_options with)
+    {
+        exfat         = true;
+        exfat_options = with;
         image.bytes.assign(bytes, 0);
         format();
     }
@@ -56,7 +67,7 @@ struct Volume
     {
         unmount();
         fs_device device = image.device();
-        ASSERT_EQ(fs_fat_format(&device, &options), FS_OK);
+        ASSERT_EQ(exfat ? fs_exfat_format(&device, &exfat_options) : fs_fat_format(&device, &options), FS_OK);
         mount();
     }
 
@@ -64,7 +75,7 @@ struct Volume
     {
         unmount();
         fs_device device = image.device();
-        ASSERT_EQ(fs_fat_driver.mount(&device, &volume), FS_OK);
+        ASSERT_EQ((exfat ? fs_exfat_driver : fs_fat_driver).mount(&device, &volume), FS_OK);
         ASSERT_EQ(volume->driver->root(volume, &root), FS_OK);
     }
 
@@ -142,7 +153,7 @@ struct Volume
         unmount();
 
         fs_device   device = image.device();
-        scan_status status = scan_fat(
+        scan_status status = (exfat ? scan_exfat : scan_fat)(
             &device, write,
             [](void *context, const char *path, bool dir, uint64_t size, bool)
             {
@@ -155,9 +166,14 @@ struct Volume
     }
 };
 
-/** Fills a volume: two top directories, one with a subdirectory and a directory of many entries, and a root file. */
+/**
+ * Fills a volume: a root file first, whose clusters what the new root gets later takes, then two top directories, one
+ * with a subdirectory and a directory of many entries.
+ */
 void fill(Volume &v)
 {
+    v.write(v.create(v.root, "ROOT.TXT"), Volume::pattern(16384, 4));
+
     fs_entry docs = v.directory(v.root, "DOCS");
     fs_entry deep = v.directory(docs, "DEEP");
     fs_entry many = v.directory(v.root, "MANY");
@@ -170,7 +186,6 @@ void fill(Volume &v)
     v.write(v.create(docs, "ONE.TXT"), Volume::pattern(3000, 1));
     v.write(v.create(docs, "TWO.TXT"), Volume::pattern(700, 2));
     v.write(v.create(deep, "THREE.BIN"), Volume::pattern(20000, 3));
-    v.write(v.create(v.root, "ROOT.TXT"), Volume::pattern(100, 4));
 
     for(int i = 0; i < 40; i++) v.write(files[i], Volume::pattern(600 + i * 10, 10 + i));
 }
@@ -183,7 +198,7 @@ void check(Volume &v)
     EXPECT_TRUE(v.read("\\SUBDIR.2\\F0.DAT") == Volume::pattern(600, 10)) << "\\SUBDIR.2\\F0.DAT";
     EXPECT_TRUE(v.read("\\SUBDIR.2\\F39.DAT") == Volume::pattern(990, 49)) << "\\SUBDIR.2\\F39.DAT";
     EXPECT_FALSE(v.exists("\\ROOT.TXT")) << "the root's files went with it";
-    EXPECT_TRUE(fsck_fat_clean(v.image));
+    EXPECT_TRUE(v.exfat ? fsck_exfat_clean(v.image) : fsck_fat_clean(v.image));
 }
 
 }  // namespace
@@ -272,4 +287,49 @@ TEST(UnformatScan, CutsFilesThatRunIntoOthers)
     EXPECT_TRUE(v.read("\\SUBDIR.1\\A.TXT").substr(0, 1500) == Volume::pattern(1500, 1)) << "\\SUBDIR.1\\A.TXT";
     EXPECT_EQ(v.read("\\SUBDIR.1\\B.TXT").size(), 0u);
     EXPECT_TRUE(fsck_fat_clean(v.image));
+}
+
+TEST(UnformatScan, Exfat)
+{
+    // Clusters of 4 KiB hold MANY's entries in one; smaller ones put DOS64's short names file between its clusters, and
+    // a directory in pieces comes back as several.
+    fs_exfat_format_options options{};
+
+    options.cluster_size = 4096;
+
+    Volume v(16u << 20, options);
+
+    fill(v);
+    v.format();
+    EXPECT_FALSE(v.exists("\\DOCS"));
+
+    // A file the new root holds, as FORMAT's MIRORSAV.FIL, keeps its clusters.
+    v.write(v.create(v.root, "KEEP.TXT"), Volume::pattern(4000, 7));
+
+    scan_result                     result;
+    std::map<std::string, uint64_t> found;
+
+    ASSERT_EQ(v.rebuild(true, &result, &found), SCAN_OK);
+    EXPECT_EQ(result.directories, 3u);
+    EXPECT_EQ(result.files, 46u) << "with each directory's short names file, which DOS64 keeps on exFAT";
+    EXPECT_EQ(result.truncated, 0u);
+    EXPECT_EQ(found["\\SUBDIR.1\\DEEP\\THREE.BIN"], 20000u);
+    EXPECT_TRUE(v.read("\\KEEP.TXT") == Volume::pattern(4000, 7));
+    check(v);
+}
+
+TEST(UnformatScan, ExfatTestingWritesNothing)
+{
+    Volume v(16u << 20, fs_exfat_format_options{});
+
+    fill(v);
+    v.format();
+
+    std::vector<uint8_t> formatted = v.image.bytes;
+    scan_result          result;
+
+    v.unmount();
+    ASSERT_EQ(v.rebuild(false, &result), SCAN_OK);
+    EXPECT_EQ(result.directories, 3u);
+    EXPECT_EQ(v.image.bytes, formatted);
 }

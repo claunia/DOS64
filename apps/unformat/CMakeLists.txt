@@ -26,6 +26,7 @@ set(lib "${CMAKE_CURRENT_SOURCE_DIR}/../../lib")
 add_executable(unformat
     unformat.c
     scan.c
+    scan_exfat.c
     "${lib}/base/src/crc32.c"
     "${lib}/base/src/string.c"
     "${lib}/mirror/src/mirror.c"

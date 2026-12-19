@@ -27,7 +27,8 @@
  *
  * The image is found through \MIRORSAV.FIL, or the one saved before it in \MIRROR.BAK, whose sectors MIRROR and a safe
  * FORMAT left alone; with the drive locked, its saved sectors are written back where they were read from. Without an
- * image, or with /U, the FAT volume is rebuilt from the subdirectories left in its data area (scan.c).
+ * image, or with /U, the FAT or exFAT volume is rebuilt from the directories left in its data area (scan.c,
+ * scan_exfat.c).
  */
 
 #include <ctype.h>
@@ -412,7 +413,7 @@ static void print_found(void *context, const char *path, bool directory, uint64_
         out("%s  %llu%s\n", path, (unsigned long long)size, truncated ? "  (cut)" : "");
 }
 
-/** UNFORMAT /U, and without an image: the FAT volume rebuilt from the directories left in its data area. */
+/** UNFORMAT /U, and without an image: the volume rebuilt from the directories left in its data area. */
 static int rebuild_drive(int drive, bool list, bool test)
 {
     char         letter = (char)('A' + drive - 1);
@@ -441,16 +442,22 @@ static int rebuild_drive(int drive, bool list, bool test)
 
     dos64_commit_buffers(0);
 
-    scan_status status = scan_fat(&device, false, list || test ? print_found : NULL, NULL, &result);
+    // A FAT volume, or else an exFAT one.
+    scan_status (*rebuild)(const fs_device *, bool, scan_each, void *, scan_result *) = scan_fat;
+    scan_status status = rebuild(&device, false, list || test ? print_found : NULL, NULL, &result);
+
+    if(status == SCAN_NOT_FAT)
+    {
+        rebuild = scan_exfat;
+        status  = rebuild(&device, false, list || test ? print_found : NULL, NULL, &result);
+    }
 
     switch(status)
     {
         case SCAN_OK:
             break;
         case SCAN_NOT_FAT:
-            out("Drive %c: has no FAT filesystem to rebuild into: only an image puts back exFAT\n"
-                "drives, or drives formatted as something else.\n",
-                letter);
+            out("Drive %c: has no FAT or exFAT filesystem to rebuild into.\n", letter);
             return 1;
         case SCAN_NONE:
             out("No directories were found on drive %c:.\n", letter);
@@ -477,7 +484,7 @@ static int rebuild_drive(int drive, bool list, bool test)
         return 1;
     }
 
-    status = scan_fat(&device, true, NULL, NULL, &result);
+    status = rebuild(&device, true, NULL, NULL, &result);
     dos64_ioctl(drive, DOS64_IOCTL_UNLOCK_VOLUME, 0);
 
     if(status != SCAN_OK)

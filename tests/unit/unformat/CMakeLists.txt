@@ -20,7 +20,7 @@
 
 set(unformat "${PROJECT_SOURCE_DIR}/apps/unformat")
 
-dos64_add_unit_test(unformat_tests SOURCES scan_tests.cpp "${unformat}/scan.c" LIBRARIES dos64_fs)
+dos64_add_unit_test(unformat_tests SOURCES scan_tests.cpp "${unformat}/scan.c" "${unformat}/scan_exfat.c" LIBRARIES dos64_fs)
 target_include_directories(unformat_tests PRIVATE "${unformat}" "${PROJECT_SOURCE_DIR}/tests/unit/fs")
 # The in-memory image of lib/fs's tests, which names their images' directory; this test makes its own.
 target_compile_definitions(unformat_tests PRIVATE DOS64_FS_IMAGES="")

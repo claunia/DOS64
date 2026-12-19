@@ -23,6 +23,7 @@ UNFORMAT /PARTN [/L]
 area in MIRROR.FIL, and MIRORSAV.FIL tells UNFORMAT where its sectors are.
 UNFORMAT finds the image, checks it, says when and by what it was saved, and
 writes its sectors back where they were read from, with the drive locked.
+When MIRORSAV.FIL is gone, UNFORMAT searches the drive for the image.
 When MIRROR.BAK holds an older image too, UNFORMAT asks which to use: L for
 the last, P for the prior one.
 
@@ -32,14 +33,14 @@ boot sector, the FATs and the root directory as they were when MIRROR ran:
 files created, changed or deleted since are not as they are on the disk, so
 run <CHKDSK> afterwards. The image must be of a volume of the same size.
 
-Without an image, or with /U, UNFORMAT searches a FAT drive's data area for
-the subdirectories a format left there, and rebuilds the FAT and the root
-directory from them. The files that were in the root directory are lost, and
-the top directories come back as SUBDIR.1, SUBDIR.2 and on, to be renamed.
-Files are taken to be in clusters one after another: a file in pieces comes
-back damaged, and one that runs into another file is cut short. This works
-only when the drive was formatted again with the same layout, as FORMAT does
-on a volume it formatted; on exFAT only an image puts the drive back.
+Without an image, or with /U, UNFORMAT searches a FAT or exFAT drive's data
+area for the subdirectories a format left there, and rebuilds the FAT, the
+allocation bitmap on exFAT, and the root directory from them. The files that
+were in the root directory are lost, and the top directories come back as
+SUBDIR.1, SUBDIR.2 and on, to be renamed. Files are taken to be in clusters
+one after another: a file in pieces comes back damaged, and one that runs
+into another file is cut short. This works only when the drive was formatted
+again with the same layout, as FORMAT does on a volume it formatted.
 
 UNFORMAT /PARTN asks for the drive with PARTNSAV.FIL, A: when Enter is
 pressed, and for each disk in it that is still the same size, asks whether to
