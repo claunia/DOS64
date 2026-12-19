@@ -740,7 +740,7 @@ hardware or feature does not apply).
 - [x] `ASSIGN`: one drive letter's requests go to another drive, kept by the kernel as SUBST drives are (D177)
 - [x] `JOIN`: a drive appears as a directory of another drive, its own letter out of use (D178)
 - [x] `APPEND`: the directories where programs find data files that are not where they open them (D179)
-- [ ] `BACKUP`, `RESTORE`, `MSBACKUP`
+- [ ] `BACKUP`, `RESTORE`
 - [ ] `DISKCOPY`, `DISKCOMP`, with DR-DOS disk images: copying a disk to an image file, an image to a disk and an
       image to an image, and comparing images with disks or images. The format is the raw sectors followed by a footer
       with the `DiskImage 2.01 (C) 1990,1991 Digital Research Inc` signature and two copies of a BPB-like record
