@@ -20,11 +20,12 @@
  * @file exfat.c
  * @brief The exFAT filesystem, read only.
  *
- * Mounting checks the main boot region and its checksum, then finds the allocation bitmap, the up-case table and the
- * label in the root directory. Entry ids are first cluster numbers with bit 32 set when the data is contiguous
- * (NoFatChain); the root directory has its own cluster. An entry's position is the index of its file entry in the
- * parent directory. Data past the valid data length reads as zeros. Entry sets whose checksum does not match are
- * skipped. exFAT keeps no 8.3 names, so listings give aliases as on CDs.
+ * Mounting checks the main boot region and its checksum, or the backup region's when the main one is damaged, which
+ * mounts the volume read only; then it finds the allocation bitmap, the up-case table and the label in the root
+ * directory. Entry ids are first cluster numbers with bit 32 set when the data is contiguous (NoFatChain); the root
+ * directory has its own cluster. An entry's position is the index of its file entry in the parent directory. Data past
+ * the valid data length reads as zeros. Entry sets whose checksum does not match are skipped. exFAT keeps no 8.3 names,
+ * so listings give aliases as on CDs.
  */
 
 #include <base/string.h>
@@ -912,13 +913,14 @@ static void exfat_unmount(fs_volume *volume)
     release(v, v);
 }
 
-static fs_status exfat_mount(const fs_device *device, fs_volume **volume)
+/** Mounts from the boot region at sector @p base: 0 for the main one, 12 for its backup. */
+static fs_status mount_at(const fs_device *device, fs_volume **volume, uint64_t base)
 {
     uint8_t *boot = device->allocate(device->sector_size > 512 ? device->sector_size : 512);
 
     if(!boot) return FS_NO_MEMORY;
 
-    if(!device->read(device->context, 0, 1, boot))
+    if(!device->read(device->context, base, 1, boot))
     {
         device->free(boot);
         return FS_IO_ERROR;
@@ -933,7 +935,8 @@ static fs_status exfat_mount(const fs_device *device, fs_volume **volume)
     bool plausible = !base_memcmp(boot + 3, "EXFAT   ", 8) && zero && boot[510] == 0x55 && boot[511] == 0xAA &&
                      bps_shift >= 9 && bps_shift <= 12 && spc_shift <= 25 - bps_shift &&
                      (boot[110] == 1 || boot[110] == 2) && (1u << bps_shift) >= device->sector_size &&
-                     (1u << bps_shift) % device->sector_size == 0;
+                     (1u << bps_shift) % device->sector_size == 0 &&
+                     (!base || (1u << bps_shift) == device->sector_size);
 
     if(!plausible)
     {
@@ -955,6 +958,9 @@ static fs_status exfat_mount(const fs_device *device, fs_volume **volume)
 
     // Short names are read in code page 437 when the device gives none.
     if(!v->common.device.codepage) v->common.device.codepage = nls_codepage_find(437);
+
+    // From the backup boot region, nothing is written until the main one is repaired.
+    if(base) v->common.device.read_only = true;
 
     v->bytes_per_sector    = 1u << bps_shift;
     v->device_per_sector   = v->bytes_per_sector / device->sector_size;
@@ -992,13 +998,13 @@ static fs_status exfat_mount(const fs_device *device, fs_volume **volume)
         return FS_NOT_FS;
     }
 
-    // The main boot region: twelve sectors, the last holding the checksum of the others.
+    // The boot region: twelve sectors, the last holding the checksum of the others.
     uint8_t  *region = allocate(v, 12 * v->bytes_per_sector);
     fs_status status = FS_OK;
 
     if(!region || !(v->fat_cache = allocate(v, v->bytes_per_sector)))
         status = FS_NO_MEMORY;
-    else if(!read_sectors(v, 0, 12, region))
+    else if(!read_sectors(v, base, 12, region))
         status = FS_IO_ERROR;
     else if(!boot_checksum_valid(region, v->bytes_per_sector))
         status = FS_CORRUPT;
@@ -1023,6 +1029,16 @@ static fs_status exfat_mount(const fs_device *device, fs_volume **volume)
     *volume = &v->common;
 
     return FS_OK;
+}
+
+static fs_status exfat_mount(const fs_device *device, fs_volume **volume)
+{
+    fs_status status = mount_at(device, volume, 0);
+
+    // A main boot region that is damaged, or was cut short as it was written: the backup one, twelve sectors on.
+    if((status == FS_NOT_FS || status == FS_CORRUPT) && mount_at(device, volume, 12) == FS_OK) return FS_OK;
+
+    return status;
 }
 
 // Writing.

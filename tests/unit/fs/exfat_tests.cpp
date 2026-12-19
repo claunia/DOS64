@@ -237,7 +237,13 @@ TEST_F(ExfatRead, DamagedEntrySetsAreSkipped)
 
 TEST_F(ExfatRead, DamagedBootRegion)
 {
-    image.bytes[200] ^= 1;  // Boot code, covered by the boot checksum.
+    // Boot code, covered by the boot checksum: the backup region, twelve sectors on, mounts the volume read only.
+    image.bytes[200] ^= 1;
+    EXPECT_EQ(mount(), FS_OK);
+    EXPECT_TRUE(volume->device.read_only);
+
+    // Both regions damaged.
+    image.bytes[12 * 512 + 200] ^= 1;
     EXPECT_EQ(mount(), FS_CORRUPT);
 }
 

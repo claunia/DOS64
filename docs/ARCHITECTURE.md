@@ -3703,3 +3703,10 @@ Information menu: the statistics, a fragmentation report as a tree of directorie
 through the map's blocks listing the files in each. Esc is noticed between moves, which leave the volume whole. With a
 drive and a method on the command line, DEFRAG works without asking and prints how it ended; its exit codes are MS-DOS
 DEFRAG's.
+
+### D211: exFAT mounts from its backup boot region, read only, when the main one is damaged
+
+2026-12-19. exFAT keeps a backup of its boot region twelve sectors after the main one. When the main region is not an
+exFAT boot region or its checksum does not match, as after a write cut short, lib/fs mounts the volume from the backup
+region instead, read only, so that the files can be read and copied but nothing is written to a volume whose first
+sectors are wrong until they are repaired. A volume whose regions are both damaged is not mounted.

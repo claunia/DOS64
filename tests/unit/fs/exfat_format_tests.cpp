@@ -155,3 +155,58 @@ TEST(ExfatFormat, ImpossibleOptions)
     long_label.label = "twelve chars";
     EXPECT_EQ(Formatted(8u << 20, long_label).status, FS_NAME_INVALID);
 }
+
+TEST(ExfatFormat, BackupBootRegion)
+{
+    Formatted f(32u << 20);
+
+    ASSERT_EQ(f.status, FS_OK);
+
+    const fs_driver *d = f.volume->driver;
+    fs_entry         root, file;
+    fs_file         *handle;
+    size_t           done;
+    std::string      data(10000, 'k');
+
+    ASSERT_EQ(d->root(f.volume, &root), FS_OK);
+    ASSERT_EQ(d->create(f.volume, &root, "kept.txt", 0, &file), FS_OK);
+    ASSERT_EQ(d->file_open(f.volume, &file, &handle), FS_OK);
+    ASSERT_EQ(d->file_write(handle, 0, data.data(), data.size(), &done), FS_OK);
+    d->file_close(handle);
+    ASSERT_EQ(d->flush(f.volume), FS_OK);
+    fs_unmount(f.volume);
+    f.volume = nullptr;
+
+    fs_device  device = f.image.device();
+    fs_volume *v      = nullptr;
+    auto       reads  = [&](fs_volume *volume)
+    {
+        fs_entry    found;
+        fs_file    *h;
+        std::string back(data.size(), '\0');
+
+        EXPECT_EQ(fs_walk(volume, "\\KEPT.TXT", &found), FS_OK);
+        EXPECT_EQ(d->file_open(volume, &found, &h), FS_OK);
+        EXPECT_EQ(d->file_read(h, 0, back.data(), back.size(), &done), FS_OK);
+        d->file_close(h);
+        EXPECT_EQ(back, data);
+    };
+
+    // The main region's checksum broken, as by a write cut short: the backup region mounts it, read only.
+    f.image.bytes[11 * 512] ^= 0xFF;
+    ASSERT_EQ(fs_exfat_driver.mount(&device, &v), FS_OK);
+    reads(v);
+    ASSERT_EQ(d->root(v, &root), FS_OK);
+    EXPECT_NE(d->create(v, &root, "new.txt", 0, &file), FS_OK);
+    fs_unmount(v);
+
+    // The main boot sector gone altogether.
+    memset(f.image.bytes.data(), 0, 512);
+    ASSERT_EQ(fs_exfat_driver.mount(&device, &v), FS_OK);
+    reads(v);
+    fs_unmount(v);
+
+    // Both regions damaged: no volume.
+    f.image.bytes[23 * 512] ^= 0xFF;
+    EXPECT_NE(fs_exfat_driver.mount(&device, &v), FS_OK);
+}
