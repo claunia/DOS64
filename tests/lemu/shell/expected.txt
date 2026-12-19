@@ -72,6 +72,12 @@ lines.txt
 join 0
 one
 two
+Not a directory "c.txt"
+move 1
+Not a directory "c.txt"
+a.txt
+b.txt
+lines.txt
 == ATTRIB TOUCH
 R__A_  C:\STEST\touched.txt
 R__A_  C:\STEST\touched.txt

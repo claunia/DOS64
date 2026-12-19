@@ -537,6 +537,16 @@ static void remove_moved(const char *directory, int depth)
     }
 }
 
+/** Counts the files a source names, for MOVE to a file name. */
+static bool count_file(void *context, const char *path, const dos64_find_data *data)
+{
+    (void)path;
+
+    if(!(data->info.attributes & DOS64_ATTR_DIRECTORY)) ++*(long *)context;
+
+    return true;
+}
+
 /** The directory part of @p spec, with its \, or what a directory named alone holds. */
 static void base_of(const char *spec, char *out, size_t size)
 {
@@ -668,6 +678,24 @@ static int copy_or_move(const char *arguments, bool move)
 
     // The bar is drawn on the console only, and not when /Q keeps COPY quiet.
     state.progress = dos64_is_console(1) && !on(&state, 'Q');
+
+    // MOVE takes one file to a file name; several are not joined, as COPY would, since their sources would be gone.
+    if(move && state.kind == TO_FILE)
+    {
+        long files = 0;
+
+        for(int i = 0; i < count && files < 2; i++)
+            if(is_device(sources[i]))
+                files++;
+            else
+                files_each(sources[i], &selection, count_file, &files);
+
+        if(files > 1)
+        {
+            err_print("Not a directory \"%s\"\n", destination);
+            return 1;
+        }
+    }
 
     // A single file to a new name is renamed rather than appended to.
     if(state.kind == TO_FILE && !joined && count == 1 && !shell_has_wildcards(sources[0]) &&

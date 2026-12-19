@@ -16,9 +16,9 @@ The destination is taken as follows:
   - A name ending in \ that does not exist gives "Not a directory",
     unless /D asks to create it (MOVE asks first) or /S creates it. With
     /D, any name that does not exist is taken as a directory to create.
-  - Any other name is the new name of a single file. Several files moved
-    to one such name are joined into it, one after another, as COPY
-    joins them.
+  - Any other name is the new name of a single file. When the sources
+    name several files, MOVE says "Not a directory" and moves none: they
+    are not joined into one file, as COPY would join them.
 
 With /S, MOVE takes the whole tree below the source, makes the
 directories it needs in the destination, and removes the source

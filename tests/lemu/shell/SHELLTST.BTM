@@ -143,6 +143,10 @@ echo two>b.txt
 copy a.txt+b.txt > nul
 echo join %_?
 type a.txt
+move a.txt+b.txt c.txt
+echo move %_?
+move *.txt c.txt
+dir /b *.txt
 del /q a.txt b.txt
 
 echo == ATTRIB TOUCH
