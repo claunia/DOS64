@@ -790,7 +790,20 @@ hardware or feature does not apply).
       `/DOS`, `/DT`, `/DS`), and the protection's settings (`/LOAD`, `/UNLOAD`, `/S`, `/T`, `/STATUS`, `/PURGE`);
       `MIRROR /T` starts the Tracker and `MIRROR /U` stops it
 - `RECOVER` is left out
-- [ ] `MSD`
+- `SYSINFO`, MS-DOS's `MSD` under a name of DOS64's, telling all that Navratil's NSSI tells and more, in a TUI:
+  - [ ] PCI and USB names: the `pciids` and `usbids` databases as submodules, compiled into `\DOS64\SYSINFO.IDS`
+  - [ ] Kernel: the SMBIOS entry point and structure table, and the ACPI tables, given to programs
+  - [ ] lib/tui widgets: a sidebar of pages, tabs, scrollable tables of names and values, trees, gauges and graphs
+  - [ ] `SYSINFO`: the program, its pages and its report (`/R`): summary, DOS64 (version, memory, drivers, drives,
+        environment, CONFIG.SYS and AUTOEXEC.BAT), and the CPU (CPUID decoded: features, caches, topology, speed)
+  - [ ] `SYSINFO`: memory (the map, and the SMBIOS memory devices), mainboard, firmware and every SMBIOS structure
+        decoded
+  - [ ] `SYSINFO`: ACPI (tables and namespace devices), PCI (names, classes, resources) and USB (the tree, names,
+        classes)
+  - [ ] `SYSINFO`: storage (drives, disks, partitions, ATA, ATAPI and NVMe identify data, SMART), video, sound,
+        network, serial, parallel, keyboard and mouse
+  - [ ] `SYSINFO`: CPU benchmark (integer, floating point, memory bandwidth, cache and memory latency)
+  - [ ] `SYSINFO`: disk benchmark (raw sequential and random reads, access time, and writes through a temporary file)
 - [ ] `POWER`
 - [ ] `PRINT`
 - [ ] `DEFRAG`
