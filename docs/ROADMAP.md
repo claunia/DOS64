@@ -961,6 +961,14 @@ Wanted someday, not scheduled in any milestone.
       holds from its magic numbers, with libmagic and its compiled magic database beside it, built with the SDK on
       DOS64's API: its POSIX calls (`mmap`, `getopt`, `regcomp` and `regexec` among them) replaced by DOS64's or by
       code of its own, as the other ports do, and its magic extended for DOS64's own formats where it lacks them
+- [ ] `WGET.EXE`: a port of GNU Wget, built with the SDK on DOS64's sockets and TLS client (mbedTLS, `\DOS64\CERTS`)
+      in place of POSIX's and OpenSSL's, as the other ports are; a package of its own (D213)
+- [ ] VMware shared folders as drive letters: a network redirector driver, `VMHGFS.SYS`, speaking VMware's HGFS
+      protocol through the guest RPC channel (the backdoor I/O port, or VMCI), loaded as SMB.SYS is (D147), with
+      `NET USE`-style mapping of the shares the host offers
+- [ ] VirtualBox shared folders as drive letters: a network redirector driver, `VBOXSF.SYS`, calling the shared
+      folders service through HGCM on the VMM device (`80EE:CAFE`), with the same mapping of the folders the host
+      offers
 
 ---
 
