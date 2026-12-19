@@ -3768,9 +3768,13 @@ the signing key's ID, the first 16 bytes of the SHA-256 of its public DER form, 
 `packages/KEYS` are installed in `\DOS64\PKGKEYS`; PKG trusts the public keys in `\DOS64\PKGKEYS`, and an unsigned
 repository only when told. One repository may hold DOS64's `.PKG` files and FreeDOS's `.ZIP` packages side by side:
 `mkpkg`, which makes the packages, also makes the index of such a directory, taking a FreeDOS package's entry from its
-`APPINFO\*.LSM`. PKG also installs FreeDOS's packages, ZIPs with deflate and an `APPINFO\*.LSM`, from a file or a
-FreeDOS repository: they go to `C:\FREEDOS` as FreeDOS lays them out under its `%DOSDIR%`, and are recorded with their
-files, so that they are removed whole; their programs, 16-bit, run in the VDM. The packages are defined in
+`APPINFO\*.LSM`. Installing, upgrading, removing and verifying are `lib/pkg`'s, over any drive through a small interface
+of file calls, which PKG gives with DOS64's system calls, SETUP with lib/fs over a disk's sectors and the tests with a
+directory of the host; a record is written as incomplete before the first file and complete after the last, so that a
+package whose installing stopped half way is still removed whole. PKG also installs FreeDOS's packages, ZIPs with
+deflate and an `APPINFO\*.LSM`, from a file or a FreeDOS repository: they go to `C:\FREEDOS` as FreeDOS lays them out
+under its `%DOSDIR%`, their sources only when asked for, with the LSM kept beside their record, and are recorded with
+their files, so that they are removed whole; their programs, 16-bit, run in the VDM. The packages are defined in
 `packages/NAME.INI`: the manifest's fields, the paths of the staged tree the package owns (a file belongs to the package
 with the longest path holding it, so that a program of its own in `\DOS64` can be one), and its components' licenses
 with their texts in the repository; `mkpkg` makes them on every build that changes them, failing when a staged file

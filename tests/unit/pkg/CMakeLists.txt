@@ -19,4 +19,5 @@
 # Unit tests for lib/pkg.
 
 dos64_add_unit_test(pkg_tests SOURCES zip_tests.cpp manifest_tests.cpp resolve_tests.cpp index_tests.cpp
+                            install_tests.cpp
                     LIBRARIES dos64_pkg)

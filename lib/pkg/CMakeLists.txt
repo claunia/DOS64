@@ -51,6 +51,6 @@ add_library(dos64_mbedtls_full STATIC ${mbedtls_sources})
 target_include_directories(dos64_mbedtls_full SYSTEM PUBLIC "${mbedtls}/include")
 target_include_directories(dos64_mbedtls_full PRIVATE "${mbedtls}/library")
 
-add_library(dos64_pkg STATIC src/index.c src/manifest.c src/resolve.c src/sign.c src/zip.c)
+add_library(dos64_pkg STATIC src/index.c src/install.c src/manifest.c src/resolve.c src/sign.c src/zip.c)
 target_include_directories(dos64_pkg PUBLIC include)
 target_link_libraries(dos64_pkg PUBLIC dos64_base dos64_mbedtls_full dos64_zstd dos64_zlib)

@@ -1018,7 +1018,7 @@ installs and removes FreeDOS's packages too. SETUP installs through it.
       makes a key pair
 - [ ] PKG trusts a repository whose `INDEX.SIG` a key of `\DOS64\PKGKEYS` verifies, and an unsigned one only with
       `/UNSIGNED`
-- [ ] The installed packages: every package installed, DOS64's or FreeDOS's, by PKG, SETUP or the build of the images,
+- [x] The installed packages: every package installed, DOS64's or FreeDOS's, by PKG, SETUP or the build of the images,
       is remembered in `\DOS64\PACKAGES` with every file it put (its size and SHA-256), the directories it made and,
       for a FreeDOS package, its LSM; uninstalling removes the files unchanged since and the directories left empty,
       keeping and listing those the user changed; a file belongs to one package, and a package whose files another
