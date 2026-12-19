@@ -563,6 +563,46 @@ int con_read_line(char *buffer, size_t size, bool utf8)
                 from += char_size(template_line, template_length, from);
             else if(scan == 0x52)  // Insert
                 inserting = !inserting;
+            else if(scan == 0x3C || scan == 0x3E)  // F2, F4: copy or skip the template up to the key typed next
+            {
+                uint8_t to    = (uint8_t)(con_read_key() & 0xFF);
+                size_t  found = from < template_length ? from + char_size(template_line, template_length, from) : from;
+
+                while(found < template_length && (uint8_t)template_line[found] != to)
+                    found += char_size(template_line, template_length, found);
+
+                if(found >= template_length || !to) continue;
+
+                if(scan == 0x3E)
+                    from = found;
+                else
+                    while(from < found && length + (n = char_size(template_line, template_length, from)) < LINE_MAX &&
+                          bytes + (step = cost(template_line + from, n, utf8)) <= max)
+                    {
+                        for(size_t k = 0; k < n; k++)
+                        {
+                            line[length] = template_line[from++];
+                            echo_char(line[length], &widths[length]);
+                            length++;
+                        }
+
+                        bytes += step;
+                    }
+            }
+            else if(scan == 0x3F)  // F5: the line so far becomes the template, and is typed again
+            {
+                con_print("@\r\n");
+                base_memcpy(template_line, line, length);
+                template_length = length;
+                length = bytes = from = 0;
+            }
+            else if(scan == 0x40 && length + 1 < LINE_MAX && bytes + 1 <= max)  // F6: Ctrl+Z, the end of a file
+            {
+                line[length] = 0x1A;
+                echo_char(line[length], &widths[length]);
+                length++;
+                bytes++;
+            }
 
             continue;
         }

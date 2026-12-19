@@ -106,8 +106,8 @@ int con_read_char(bool echo, bool check_break, bool utf8);
 
 /**
  * Reads a line with the DOS editing keys, like INT 21h function 0Ah, at most @p size - 1 bytes, which are stored with
- * a terminating carriage return (and no zero). The previous line is the template for F1, F3 and Delete. The line is
- * edited in the code page, a cell a character, and given in UTF-8 with @p utf8.
+ * a terminating carriage return (and no zero). The previous line is the template for F1 to F5 and Delete; F6 types
+ * Ctrl+Z. The line is edited in the code page, a cell a character, and given in UTF-8 with @p utf8.
  * @return The bytes of the line, without the carriage return, or -1 when Ctrl+C or Ctrl+Break was pressed.
  */
 int con_read_line(char *buffer, size_t size, bool utf8);
