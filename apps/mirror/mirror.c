@@ -20,13 +20,15 @@
  * @file mirror.c
  * @brief MIRROR: saves a FAT or exFAT drive's system area for UNFORMAT, and the disks' partition tables (D196).
  *
- *     MIRROR [drive: [...]] [/1]
+ *     MIRROR [drive: [...]] [/1] [/Tdrive[-entries] [...]]
+ *     MIRROR /U
  *     MIRROR /PARTN
  *
  * The image, \MIRROR.FIL, holds the boot area, the FATs and the root directory, and on exFAT the allocation bitmap
  * and the up-case table, as they are now; \MIRORSAV.FIL finds it. The image saved before is kept as \MIRROR.BAK
  * unless /1 is given. /PARTN writes PARTNSAV.FIL, on a drive the user names, with every fixed disk's partition
- * tables, for UNFORMAT /PARTN.
+ * tables, for UNFORMAT /PARTN. /T starts the Delete Tracker on a drive, as UNDELETE /T does but without saving it in
+ * UNDELETE.INI, and /U stops it on every drive (D198).
  */
 
 #include <ctype.h>
@@ -63,11 +65,16 @@ static uint64_t get64(const uint8_t *p) { return get32(p) | (uint64_t)get32(p + 
 
 static void usage(void)
 {
-    printf("Saves a drive's system area, for UNFORMAT to put back.\n\n"
-           "MIRROR [drive: [...]] [/1]\n"
+    printf("Saves a drive's system area, for UNFORMAT to put back, and starts the\n"
+           "Delete Tracker.\n\n"
+           "MIRROR [drive: [...]] [/1] [/Tdrive[-entries] [...]]\n"
+           "MIRROR /U\n"
            "MIRROR /PARTN\n\n"
            "  drive:   A FAT or exFAT drive to save; the current one when none is given.\n"
            "  /1       Keeps only the newest image, with no MIRROR.BAK.\n"
+           "  /Tdrive  Starts the Delete Tracker on the drive, remembering the number\n"
+           "           of deleted files given, from 1 to 999, or its size's number.\n"
+           "  /U       Stops the Delete Tracker on every drive.\n"
            "  /PARTN   Saves the fixed disks' partition tables in PARTNSAV.FIL.\n\n"
            "The image is MIRROR.FIL, in the drive's root directory, found through\n"
            "MIRORSAV.FIL. FORMAT saves one too, unless given /U.\n");
@@ -412,9 +419,45 @@ static int save_partitions(void)
     return 0;
 }
 
+/** /T: the Delete Tracker on @p drive (1 for A:), remembering @p entries files, or its size's number with 0. */
+static bool start_tracker(int drive, uint32_t entries)
+{
+    dos64_delete_protection p;
+
+    if(dos64_get_protection(drive, &p) < 0) return false;
+
+    p.mode    = DOS64_PROTECT_TRACKER;
+    p.entries = entries;
+
+    if(dos64_set_protection(drive, &p) < 0) return false;
+
+    printf("The Delete Tracker protects drive %c:.\n", 'A' + drive - 1);
+    return true;
+}
+
+/** /U: the Delete Tracker stopped on every drive; the Sentry stays. */
+static int stop_trackers(void)
+{
+    for(int drive = 1; drive <= DRIVES; drive++)
+    {
+        dos64_delete_protection p;
+
+        if(dos64_get_protection(drive, &p) >= 0 && p.mode == DOS64_PROTECT_TRACKER)
+        {
+            p.mode = DOS64_PROTECT_NONE;
+            dos64_set_protection(drive, &p);
+        }
+    }
+
+    printf("The Delete Tracker is stopped.\n");
+    return 0;
+}
+
 int main(int argc, char **argv)
 {
-    bool drives[DRIVES + 1] = {false}, any = false, keep_last = true, partn = false;
+    bool     drives[DRIVES + 1] = {false}, any = false, keep_last = true, partn = false, tracked = false;
+    uint32_t track[DRIVES + 1]   = {0};
+    bool     tracker[DRIVES + 1] = {false};
 
     for(int i = 1; i < argc; i++)
     {
@@ -431,6 +474,22 @@ int main(int argc, char **argv)
                 keep_last = false;
             else if(!dos64_stricmp(a, "/PARTN"))
                 partn = true;
+            else if(!dos64_stricmp(a, "/U"))
+                return stop_trackers();
+            else if(toupper((unsigned char)a[1]) == 'T' && isalpha((unsigned char)a[2]) && (!a[3] || a[3] == '-'))
+            {
+                int      drive   = toupper((unsigned char)a[2]) - 'A' + 1;
+                uint32_t entries = a[3] ? (uint32_t)strtoul(a + 4, NULL, 10) : 0;
+
+                if(a[3] && (entries < 1 || entries > 999))
+                {
+                    printf("Invalid number of entries - %s\n", a);
+                    return 1;
+                }
+
+                tracker[drive] = tracked = true;
+                track[drive]             = entries;
+            }
             else
             {
                 printf("Invalid switch - %s\n", a);
@@ -452,7 +511,7 @@ int main(int argc, char **argv)
 
     if(partn)
     {
-        if(any || !keep_last)
+        if(any || !keep_last || tracked)
         {
             printf("/PARTN is given alone.\n");
             return 1;
@@ -461,9 +520,15 @@ int main(int argc, char **argv)
         return save_partitions();
     }
 
-    if(!any) drives[dos64_get_drive() + 1] = true;
-
     int failed = 0;
+
+    for(int drive = 1; drive <= DRIVES; drive++)
+        if(tracker[drive] && !start_tracker(drive, track[drive])) failed++;
+
+    // /T alone saves no drive.
+    if(!any && tracked) return failed ? 1 : 0;
+
+    if(!any) drives[dos64_get_drive() + 1] = true;
 
     for(int drive = 1; drive <= DRIVES; drive++)
         if(drives[drive] && !mirror_one(drive, keep_last)) failed++;

@@ -2,14 +2,20 @@
 .title MIRROR
 Saves a FAT or exFAT drive's system area, so that UNFORMAT can put it back
 after the drive is formatted by mistake or its FAT or root directory is
-damaged; or saves the fixed disks' partition tables.
+damaged; saves the fixed disks' partition tables; or starts and stops the
+Delete Tracker.
 
-MIRROR [drive: [...]] [/1]
+MIRROR [drive: [...]] [/1] [/Tdrive[-entries] [...]]
+MIRROR /U
 MIRROR /PARTN
 
   drive:   A FAT or exFAT drive to save; the current drive when none is
            given. Several may be given.
   /1       Keeps only the newest image, with no MIRROR.BAK.
+  /Tdrive[-entries]
+           Starts the Delete Tracker on the drive, which remembers that
+           many deleted files, from 1 to 999, or a number by its size.
+  /U       Stops the Delete Tracker on every drive.
   /PARTN   Saves the fixed disks' partition tables in PARTNSAV.FIL.
 .page Notes
 MIRROR saves the drive's boot sector and reserved sectors, its FATs and its
@@ -32,9 +38,15 @@ PARTNSAV.FIL there: the partition tables of every fixed disk, the MBR, or
 GPT's protective MBR, header and entries and their copy at the end of the
 disk. Keep it on a diskette, away from the disks it describes.
 
+MIRROR /T starts the Delete Tracker until DOS64 restarts, as MS-DOS's MIRROR
+did when it stayed resident; MIRROR /T alone saves no drive. UNDELETE /T does
+the same and keeps the setting in UNDELETE.INI for UNDELETE /LOAD. MIRROR /U
+stops the Tracker, and UNDELETE /UNLOAD stops the Sentry too. PCTRACKR.DEL
+stays, for UNDELETE to use.
+
 Exit codes: 0 saved, 1 a drive could not be saved or an invalid parameter.
 
-Related: <FORMAT>, <UNFORMAT>, <CHKDSK>
+Related: <FORMAT>, <UNFORMAT>, <UNDELETE>, <CHKDSK>
 .page Examples
   MIRROR
 Saves the current drive's system area.
@@ -44,3 +56,6 @@ Saves drives C: and D:, keeping no MIRROR.BAK.
 
   MIRROR /PARTN
 Saves the partition tables, on the drive the user names.
+
+  MIRROR C: /TC
+Saves drive C:'s system area and starts the Delete Tracker on it.
