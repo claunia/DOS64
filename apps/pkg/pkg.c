@@ -452,6 +452,148 @@ static int install_names(const char *const *wanted, uint32_t count)
     return ok ? PKG_EXIT_DONE : PKG_EXIT_ERROR;
 }
 
+// ----- Packages named by their files
+
+/** Whether @p word names a package's file rather than a package: a name has no path, drive or extension. */
+static bool is_file(const char *word) { return strpbrk(word, "\\:.") != NULL; }
+
+/** Hashes the open file @p handle into @p entry's size and SHA-256. */
+static bool hash_file(int64_t handle, pkg_index_entry *entry)
+{
+    pkg_index_entry any = {.crc_only = true};
+    uint8_t         digest[32];
+
+    // Read as checking it does; it is checked against nothing, so what that answers is not asked.
+    as_indexed(handle, &any, digest, &entry->size);
+    memcpy(entry->sha256, digest, 32);
+    return dos64_seek(handle, 0, DOS64_SEEK_END) == (int64_t)entry->size;
+}
+
+/** Adds the package in the file @p path to the files' repository @p r; its name goes to @p name. */
+static bool add_file(repository *r, const char *path, char *name, size_t name_size)
+{
+    const char *base = path;
+
+    for(const char *p = path; *p; p++)
+        if(*p == '\\' || *p == ':' || *p == '/') base = p + 1;
+
+    const char *dot    = strrchr(base, '.');
+    bool        dos64  = dot && !dos64_stricmp(dot, ".PKG");
+    size_t      length = dot ? (size_t)(dot - base) : strlen(base);
+    char        stem[PKG_NAME_MAX], error[200];
+
+    if(length >= sizeof(stem))
+    {
+        out("%s: the name is too long for a package's\n", path);
+        return false;
+    }
+
+    // FreeDOS's package is named as its file is, in capitals as DOS64 shows names.
+    for(size_t i = 0; i < length; i++) stem[i] = (char)toupper((unsigned char)base[i]);
+
+    stem[length] = '\0';
+
+    package_file f = {dos64_open(path, DOS64_OPEN_READ, 0)};
+
+    if(f.handle < 0)
+    {
+        out("%s cannot be read\n", path);
+        return false;
+    }
+
+    pkg_index_entry e;
+    pkg_zip         zip;
+    bool            ok = false;
+
+    memset(&e, 0, sizeof(e));
+
+    if(!hash_file(f.handle, &e) || pkg_zip_open(&zip, read_at, &f, e.size) != PKG_ZIP_OK)
+        out("%s is not a package: DOS64's .PKG or FreeDOS's .ZIP\n", path);
+    else
+    {
+        uint64_t size = e.size;
+        uint8_t  sha[32];
+
+        memcpy(sha, e.sha256, 32);
+
+        if(!pkg_index_entry_of_zip(&zip, dos64 ? PKG_KIND_DOS64 : PKG_KIND_FREEDOS, stem, &e, error, sizeof(error)))
+            out("%s: %s\n", path, error);
+        else if(!pkg_name_valid(e.name))
+            out("%s: a package's name is letters, digits, - and _\n", path);
+        else
+        {
+            e.size = size;
+            memcpy(e.sha256, sha, 32);
+            snprintf(e.file, sizeof(e.file), "%s", path);
+            snprintf(name, name_size, "%s", e.name);
+            ok = pkg_index_add(&r->index, &e);
+
+            if(!ok) out("There is not enough memory\n");
+        }
+
+        pkg_zip_close(&zip);
+    }
+
+    pkg_index_entry_free(&e);
+    dos64_close(f.handle);
+    return ok;
+}
+
+/**
+ * Makes the packages named by their files in @p names offers of a repository of their own, the only offers of their
+ * names, and puts their names in place of the files' in @p names. False, having said why, when one cannot be read.
+ */
+static bool offer_files(char **names, int count, char (*held)[PKG_NAME_MAX])
+{
+    bool any = false;
+
+    for(int i = 0; i < count && !any; i++) any = is_file(names[i]);
+
+    if(!any) return true;
+
+    if(s.repository_count >= MAX_REPOSITORIES)
+    {
+        out("There are too many repositories\n");
+        return false;
+    }
+
+    repository *r = &s.repositories[s.repository_count++];
+
+    memset(r, 0, sizeof(*r));
+    snprintf(r->name, sizeof(r->name), "(file)");
+    r->files = r->loaded = true;
+
+    for(int i = 0; i < count; i++)
+    {
+        if(!is_file(names[i])) continue;
+
+        if(!add_file(r, names[i], held[i], PKG_NAME_MAX)) return false;
+
+        names[i] = held[i];
+    }
+
+    // A package named by its file is installed from it, whatever version the repositories have.
+    uint32_t kept = 0;
+
+    for(uint32_t i = 0; i < s.offer_count; i++)
+        if(!pkg_index_find(&r->index, s.offers[i].entry->name)) s.offers[kept++] = s.offers[i];
+
+    offer *bigger = realloc(s.offers, (kept + r->index.count) * sizeof(offer));
+
+    if(!bigger)
+    {
+        out("There is not enough memory\n");
+        return false;
+    }
+
+    s.offers      = bigger;
+    s.offer_count = kept;
+
+    for(uint32_t i = 0; i < r->index.count; i++) s.offers[s.offer_count++] = (offer){&r->index.entries[i], r};
+
+    return true;
+}
+
 // ----- The commands
 
 static int cmd_install(char **names, int count)
@@ -460,6 +602,14 @@ static int cmd_install(char **names, int count)
     {
         out("Give the packages to install\n");
         return PKG_EXIT_SYNTAX;
+    }
+
+    char (*held)[PKG_NAME_MAX] = calloc((size_t)count, PKG_NAME_MAX);
+
+    if(!held || !offer_files(names, count, held))
+    {
+        free(held);
+        return PKG_EXIT_ERROR;
     }
 
     const char **wanted = calloc((size_t)count, sizeof(char *));
@@ -489,6 +639,7 @@ static int cmd_install(char **names, int count)
     int result = n ? install_names(wanted, n) : PKG_EXIT_DONE;
 
     free(wanted);
+    free(held);
     return result;
 }
 
@@ -899,7 +1050,7 @@ static int cmd_update(void)
 static void usage(void)
 {
     out("Installs, upgrades and removes DOS64's and FreeDOS's packages.\n\n"
-        "PKG INSTALL package... [/Y] [/FORCE] [/SOURCES] [/UNSIGNED]\n"
+        "PKG INSTALL package|file... [/Y] [/FORCE] [/SOURCES] [/UNSIGNED]\n"
         "PKG UPGRADE [package...] [/Y] [/UNSIGNED]\n"
         "PKG REMOVE package... [/Y]\n"
         "PKG LIST [/AVAILABLE | /UPGRADES]\n"
@@ -916,6 +1067,7 @@ static void usage(void)
         "  /UNSIGNED   Uses unsigned repositories and installs unsigned packages.\n"
         "  /AVAILABLE  Lists the packages the repositories offer.\n"
         "  /UPGRADES   Lists the installed packages that have upgrades.\n\n"
+        "A package may be named by its file, as D:\\DEBUG.ZIP, to install it from there.\n"
         "The repositories are in \\DOS64\\PKG.INI, directories or http:// and https://\n"
         "addresses, DOS64's or FreeDOS's; without any, PKG uses \\PACKAGES on the drives\n"
         "that have it, as DOS64's CD does, and when the network is set up, DOS64's own\n"

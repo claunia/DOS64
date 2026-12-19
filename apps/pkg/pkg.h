@@ -58,6 +58,7 @@ typedef struct
     bool      loaded;                  ///< Its index was read and trusted.
     bool      verified;                ///< Its index's signature was verified; false when unsigned and allowed.
     bool      freedos;                 ///< A FreeDOS repository, with index.gz rather than INDEX.INI.
+    bool      files;                   ///< The packages named by their files on the command line, not a repository.
     pkg_index index;
 } repository;
 

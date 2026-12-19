@@ -347,7 +347,11 @@ char *pkg_fetch_signature(const pkg_state *s, const repository *r, const char *f
 
     if(!http_is_url(r->location))
     {
-        snprintf(path, sizeof(path), "%s\\%s", r->location, signed_file);
+        // A package named by its file: its signature is beside it.
+        if(r->files)
+            snprintf(path, sizeof(path), "%s", signed_file);
+        else
+            snprintf(path, sizeof(path), "%s\\%s", r->location, signed_file);
 
         for(char *p = path; *p; p++)
             if(*p == '/') *p = '\\';
@@ -371,7 +375,10 @@ bool pkg_fetch(const pkg_state *s, const repository *r, const char *file, char *
 {
     if(!http_is_url(r->location))
     {
-        snprintf(out, size, "%s\\%s", r->location, file);
+        if(r->files)
+            snprintf(out, size, "%s", file);
+        else
+            snprintf(out, size, "%s\\%s", r->location, file);
 
         for(char *p = out; *p; p++)
             if(*p == '/') *p = '\\';

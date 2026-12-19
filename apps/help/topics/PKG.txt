@@ -5,7 +5,7 @@ and the other programs that come as packages, and FreeDOS's packages. Every
 package installed is remembered, with each file it put, so that it can be
 verified and removed whole.
 
-PKG INSTALL package... [/Y] [/FORCE] [/SOURCES] [/UNSIGNED]
+PKG INSTALL package|file... [/Y] [/FORCE] [/SOURCES] [/UNSIGNED]
 PKG UPGRADE [package...] [/Y] [/UNSIGNED]
 PKG REMOVE package... [/Y]
 PKG LIST [/AVAILABLE | /UPGRADES]
@@ -25,12 +25,14 @@ PKG REPO [LIST | ADD name location | REMOVE name]
   /UPGRADES   Lists the installed packages that have upgrades.
 .page Notes
 INSTALL installs the packages named, and those they need, in the order they
-need them, after listing them and asking. UPGRADE installs the newer
-versions the repositories have, of the packages named or of all of them.
-REMOVE removes a package unless another needs it; DOS64 itself is upgraded,
-but never removed. When DOS64 is installed or upgraded, PKG also puts its
-new loader on the EFI System partition and updates its UEFI boot entry, as
-SYS does.
+need them, after listing them and asking. A package may be named by its
+file, as D:\DEBUG.ZIP: it is installed from there, whatever the repositories
+have, and is checked by its signature beside it, as DEBUG.ZIP.SIG, or
+installed unsigned with /UNSIGNED. UPGRADE installs the newer versions the
+repositories have, of the packages named or of all of them. REMOVE removes a
+package unless another needs it; DOS64 itself is upgraded, but never
+removed. When DOS64 is installed or upgraded, PKG also puts its new loader
+on the EFI System partition and updates its UEFI boot entry, as SYS does.
 
 A package's files are its own: PKG refuses a package with files of another
 package, or with files that belong to no package and differ from its own,
@@ -86,6 +88,9 @@ Adds a repository of FreeDOS's packages on drive D:.
   PKG INSTALL CHOICE /UNSIGNED
 Adds a copy of FreeDOS's group base, with its index.gz, and installs a
 package from it.
+
+  PKG INSTALL A:\DEBUG.ZIP /UNSIGNED
+Installs FreeDOS's DEBUG from its file on drive A:.
 
   PKG REPO ADD MINE https://example.org/dos64
 Adds a repository on the network.
