@@ -831,7 +831,11 @@ hardware or feature does not apply).
 
 ### PC-DOS
 
-- [ ] `REXX`: add Regina REXX as `third_party/regina` and build it with the SDK as `REXX.EXE`
+- [x] `REXX`: Regina REXX 3.9.6 imported in `third_party/regina`, its origin and license in `UPSTREAM.md`
+- [ ] `REXX`: Regina built with the SDK as `REXX.EXE`: DOS64's `config.h`, the port's few headers and its layer on
+      DOS64's API (files, directories, the environment, the time, commands run through COMMAND.COM, with temporary
+      files for `ADDRESS`'s redirections), without the external queue's sockets; its HELP topic, in DOS64's package;
+      a LEMU scenario running a script with `SAY`, `PARSE`, arithmetic, stream I/O and `ADDRESS COMMAND`
 - [ ] `REXX`: PC-DOS compatibility, including the PC-DOS REXX utility functions; the shell runs `.BAT` files that
       start with a `/*` comment through `REXX`, as PC-DOS 7 does
 - [ ] `XDF`, `XDFCOPY`
