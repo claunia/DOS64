@@ -43,7 +43,7 @@
 #include "mm/pmm.h"
 
 #define FLUSH_INTERVAL 16  ///< Milliseconds between batched redraws.
-#define CELL_WIDTH     8
+#define CELL_DOTS      9   ///< A character cell's dots across, as VGA's text modes clock them: the glyph's 8 and one.
 #define MAX_SCALE      8
 #define NOT_DRAWN      0xFFFFFFFFU
 #define CURSOR_BLINK   229  ///< Milliseconds between cursor blinks, as on VGA.
@@ -77,8 +77,10 @@ static struct
     uint32_t        page;  ///< The page shown.
     bool            mono;
     uint32_t        cell_height;
-    const uint8_t  *font;  ///< 256 glyphs of cell_height rows.
-    uint32_t        scale;
+    const uint8_t  *font;             ///< 256 glyphs of cell_height rows.
+    uint32_t        scale;            ///< Pixels down for each of a cell's lines.
+    uint32_t        cell_width;       ///< Pixels across a cell.
+    uint8_t         dots[CELL_DOTS];  ///< Pixels across each of a cell's dots, which make cell_width.
     uint32_t        origin_x;
     uint32_t        origin_y;
     uint32_t        colors[16];   ///< The 16 attribute colours in the framebuffer's pixel format.
@@ -158,23 +160,36 @@ uint32_t screen_page(void) { return screen.page; }
 
 bool screen_mono(void) { return screen.mono; }
 
-/** Pixels across a cell: 40-column modes double them. */
-static uint32_t cell_scale_x(void) { return screen.scale * (SCREEN_COLUMNS / screen.columns); }
-
-/** Chooses the scale and position of the text area for the current mode, and blanks the border. */
+/**
+ * Chooses the scale and position of the text area for the current mode, and blanks the border.
+ *
+ * Cells are 9 dots across, as VGA's text modes clock them (720 by 400 in 80 by 25). The lines are scaled by the most
+ * the screen's height takes, and the dots as much across, 40-column modes doubling them; a screen too narrow for that
+ * gives each cell what it has, as a monitor squeezed VGA's 720 dots into its width: the dots that get a pixel less are
+ * the last, the glyph's eighth column, which VGA's font leaves blank but in line-drawing characters, and the ninth.
+ */
 static void layout(void)
 {
-    uint32_t width  = SCREEN_COLUMNS * CELL_WIDTH;
     uint32_t height = screen.rows * screen.cell_height;
-    uint32_t sx     = framebuffer_width() / width;
     uint32_t sy     = framebuffer_height() / height;
 
-    screen.scale = sx < sy ? sx : sy;
+    if(sy < 1) sy = 1;
+    if(sy > MAX_SCALE) sy = MAX_SCALE;
 
-    if(screen.scale < 1) screen.scale = 1;
-    if(screen.scale > MAX_SCALE) screen.scale = MAX_SCALE;
+    uint32_t width = CELL_DOTS * sy * (SCREEN_COLUMNS / screen.columns), most = framebuffer_width() / screen.columns;
 
-    screen.origin_x = framebuffer_width() > width * screen.scale ? (framebuffer_width() - width * screen.scale) / 2 : 0;
+    if(width > most) width = most;
+    if(width < 1) width = 1;
+
+    screen.scale      = sy;
+    screen.cell_width = width;
+
+    for(uint32_t i = 0; i < CELL_DOTS; i++)
+        screen.dots[i] = (uint8_t)(width / CELL_DOTS + (i < width % CELL_DOTS ? 1 : 0));
+
+    uint32_t across = width * screen.columns;
+
+    screen.origin_x = framebuffer_width() > across ? (framebuffer_width() - across) / 2 : 0;
     screen.origin_y =
         framebuffer_height() > height * screen.scale ? (framebuffer_height() - height * screen.scale) / 2 : 0;
 
@@ -190,7 +205,7 @@ static void draw_border(void)
     if(graphics_active()) return;
 
     uint32_t fw = framebuffer_width(), fh = framebuffer_height();
-    uint32_t w = SCREEN_COLUMNS * CELL_WIDTH * screen.scale, h = screen.rows * screen.cell_height * screen.scale;
+    uint32_t w = screen.cell_width * screen.columns, h = screen.rows * screen.cell_height * screen.scale;
     uint32_t rgb = screen_dac_rgb(screen.border);
 
     framebuffer_fill(0, 0, fw, screen.origin_y, rgb);
@@ -865,7 +880,7 @@ static uint8_t wide_line(const uint8_t *wide, bool right, uint32_t line)
 
 static void draw_cell(uint32_t column, uint32_t row, uint32_t look)
 {
-    uint32_t       pixels[CELL_WIDTH * MAX_SCALE * 2];
+    uint32_t       pixels[CELL_DOTS * MAX_SCALE * 2];
     uint8_t        character = look & 0xFF;
     uint8_t        attribute = (look >> 8) & 0xFF;
     uint32_t       fg        = screen.colors[attribute & 0x0F];
@@ -875,10 +890,13 @@ static void draw_cell(uint32_t column, uint32_t row, uint32_t look)
     const uint8_t *wide      = NULL;
     bool           half      = look & (LOOK_LEFT | LOOK_RIGHT);
     bool           right     = look & LOOK_RIGHT;
-    uint32_t       sx        = cell_scale_x();
-    uint32_t       x         = screen.origin_x + column * CELL_WIDTH * sx;
+    uint32_t       x         = screen.origin_x + column * screen.cell_width;
     uint32_t       y         = screen.origin_y + row * screen.cell_height * screen.scale;
-    uint32_t       width     = CELL_WIDTH * sx;
+    uint32_t       width     = screen.cell_width;
+
+    // VGA's ninth dot repeats the eighth in line-drawing characters, C0h to DFh, so that their lines meet, and in the
+    // halves of a character of two bytes; it is the background in the others.
+    bool line_graphics = half || (character >= 0xC0 && character <= 0xDF);
 
     // The cursor shape is given for 16-line cells.
     uint32_t cursor_from = screen.cursor_start * screen.cell_height / 16;
@@ -896,18 +914,20 @@ static void draw_cell(uint32_t column, uint32_t row, uint32_t look)
 
     for(uint32_t line = 0; line < screen.cell_height; line++)
     {
-        uint8_t bits = half ? wide_line(wide, right, line) : glyph[line];
+        uint8_t  glyph_bits = half ? wide_line(wide, right, line) : glyph[line];
+        uint32_t bits       = (uint32_t)glyph_bits << 1 | (line_graphics ? (glyph_bits & 1U) : 0U);
 
+        // The underline, the cursor and the mouse's cursor take the cell's nine dots, as on VGA.
         if(look & LOOK_HIDDEN) bits = 0;
 
-        if(underline && line == screen.cell_height - 1 && !(look & LOOK_HIDDEN)) bits = 0xFF;
+        if(underline && line == screen.cell_height - 1 && !(look & LOOK_HIDDEN)) bits = 0x1FF;
 
-        if((look & LOOK_CURSOR) && line >= cursor_from && line <= cursor_to) bits = 0xFF;
+        if((look & LOOK_CURSOR) && line >= cursor_from && line <= cursor_to) bits = 0x1FF;
 
-        if((look & LOOK_MOUSE) && line >= pointer_from && line <= pointer_to) bits ^= 0xFF;
+        if((look & LOOK_MOUSE) && line >= pointer_from && line <= pointer_to) bits ^= 0x1FF;
 
-        for(uint32_t bit = 0; bit < CELL_WIDTH; bit++)
-            for(uint32_t s = 0; s < sx; s++) pixels[bit * sx + s] = bits & (0x80 >> bit) ? fg : bg;
+        for(uint32_t dot = 0, at = 0; dot < CELL_DOTS; dot++)
+            for(uint32_t s = 0; s < screen.dots[dot]; s++) pixels[at++] = bits & (0x100U >> dot) ? fg : bg;
 
         for(uint32_t s = 0; s < screen.scale; s++)
             framebuffer_write_span(x, y + line * screen.scale + s, pixels, width);

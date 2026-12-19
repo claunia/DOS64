@@ -3848,3 +3848,15 @@ system's PKG knows them. Each package is checked against its index entry and its
 there is one, and must be there when the index is signed; a repository with no signature at all is accepted, as it comes
 with the SETUP that reads it. FreeDOS's packages, and the packages of any other repository, are PKG's to install once
 DOS64 is. The CD holds the repository, beside its staged tree, so that SETUP installs from it too.
+
+### D218: The console draws VGA's 9-dot character cells
+
+2026-12-19. Changes D012's 8-dot cells. VGA's text modes clock 9 dots across each character, 720 by 400 in 80 by 25: the
+font's 8 and a ninth, which repeats the eighth in the line-drawing characters, C0h to DFh, so that their lines meet, and
+is the background in the others, so that characters have a column between them, as the blocks of MS-DOS's Defrag map do.
+The console now draws its text cells the same way, the cursor, the mono underline and the mouse's text cursor taking the
+nine dots, and the halves of a character of two bytes joined by their ninth dot. The lines are scaled by the most the
+screen's height takes, and the dots as much across; a screen too narrow for that, as 1280 by 800 is for 720 dots at
+twice their size, gives each cell what it has, 16 pixels there, as a monitor squeezed VGA's 720 dots into its width: the
+dots that get a pixel less are the last two, the glyph's eighth column, which VGA's font leaves blank but in the
+line-drawing characters, and the ninth. Graphics modes are unchanged.
