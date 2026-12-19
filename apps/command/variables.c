@@ -298,7 +298,7 @@ bool internal_variable(const char *name, size_t length, char *out, size_t size)
         return PUT("%s", dot && !dos64_stricmp(dot, ".BTM") ? "btm" : path ? "bat" : "");
     }
     if(IS("_echo")) return PUT("%d", batch_echo() ? 1 : 0);
-    if(IS("_dname")) return PUT("DESCRIPT.ION");
+    if(IS("_dname")) return PUT("%s", shell.description_name);
     if(IS("_dos")) return PUT("DOS");
     if(IS("_dosver"))
     {

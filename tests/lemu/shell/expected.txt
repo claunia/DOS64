@@ -87,6 +87,8 @@ Deleting C:\STEST\touched.txt
      1 file deleted               0 bytes freed
 == DESCRIBE
 Four short lines
+DESCRIPT.ION
+NAMES.TXT
 == DIR TREE TRUENAME
 C:\STEST\tree\leaf
 C:\STEST\tree\leaf\file.txt

@@ -160,6 +160,10 @@ del touched.txt
 echo == DESCRIBE
 describe lines.txt /d"Four short lines"
 echo %@descript[lines.txt]
+echo %_dname
+setdos /d"NAMES.TXT"
+echo %_dname
+setdos /d"DESCRIPT.ION"
 
 echo == DIR TREE TRUENAME
 md tree

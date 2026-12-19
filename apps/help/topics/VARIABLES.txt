@@ -128,7 +128,7 @@ The shell
   %_STDOUT     1 when standard output is the console.
   %_STDERR     1 when standard error is the console.
   %_KBHIT      1 when a key is waiting to be read.
-  %_DNAME      The description file's usual name: DESCRIPT.ION.
+  %_DNAME      The description file's name: DESCRIPT.ION, or DescriptionName.
 
 The system
 
