@@ -28,6 +28,21 @@ ide-hd,drive=d2,bus=ahci.1"`; it is D:.
 5. **Ending.** `JOIN D: /D`: `JOIN` lists nothing, `DIR D:\` lists the disk again, and `RD C:\MNT` removes the
    directory.
 
+## APPEND
+
+`C:\TESTS\APPTEST` finds, opens or runs a file by its name, as a program would.
+
+1. **Setup.** `MD C:\DATA`, `ECHO appended > C:\DATA\NOTE.TXT`, `COPY C:\TESTS\HWTEST.EXE C:\DATA\HW2.EXE`.
+2. **Opening.** `APPEND C:\DATA`; `APPEND` shows `APPEND=C:\DATA`. `APPTEST OPEN NOTE.TXT` shows `appended`, and
+   `FIND "app" NOTE.TXT` finds its line.
+3. **Searching and running, with /X only.** `APPTEST FIND NOTE.TXT` and `APPTEST RUN HW2.EXE` fail; after `APPEND /X`,
+   the first says `Found NOTE.TXT` and the second runs HWTEST, `Exit code 0`. COMMAND's own commands (DIR, TYPE,
+   ATTRIB) list whole directories and match the names themselves, so /X does not reach them.
+4. **/E.** `APPEND ;`, `SET APPEND=C:\DATA`, `APPEND /E`: `APPEND` shows `APPEND=C:\DATA`, from the variable, and
+   `FIND "app" NOTE.TXT` finds the line again. `APPEND C:\X` then says to use `SET APPEND=C:\X`.
+5. **Ending.** `APPEND /E` stays until a restart; without it, `APPEND ;` empties the list, `APPEND` says `No Append`
+   and `APPTEST OPEN NOTE.TXT` fails.
+
 ## Expected result
 
 Each program does what its scenario says, with the messages it gives.
