@@ -128,6 +128,21 @@ int pkg_freedos_path(const pkg_state *s);
  */
 char *pkg_read_location(const pkg_state *s, const char *location);
 
+/**
+ * Says something to the user, as printf() does: on the console, or to the hook while PKG's screens are open, which
+ * shows it in their way.
+ */
+void pkg_out(const char *format, ...) __attribute__((format(printf, 1, 2)));
+
+/** Where pkg_out() sends its text instead of the console, when set. */
+extern void (*pkg_out_hook)(const char *text);
+
+/** How far a step has got, @p done of @p total, under @p what: to the hook when set, else on the console's line. */
+void pkg_show_progress(const char *what, uint64_t done, uint64_t total);
+
+/** Where pkg_show_progress() goes instead of the console, when set. */
+extern void (*pkg_progress_hook)(const char *what, uint64_t done, uint64_t total);
+
 /** The newest offer of @p name, or NULL. */
 const offer *pkg_find_offer(const pkg_state *s, const char *name);
 

@@ -38,15 +38,40 @@
 
 static pkg_state s;
 
-static void out(const char *format, ...) __attribute__((format(printf, 1, 2)));
+void (*pkg_out_hook)(const char *text);
+void (*pkg_progress_hook)(const char *what, uint64_t done, uint64_t total);
 
-static void out(const char *format, ...)
+void pkg_out(const char *format, ...)
 {
     va_list arguments;
 
     va_start(arguments, format);
-    vprintf(format, arguments);
+
+    if(pkg_out_hook)
+    {
+        char text[1024];
+
+        vsnprintf(text, sizeof(text), format, arguments);
+        pkg_out_hook(text);
+    }
+    else
+    {
+        vprintf(format, arguments);
+        fflush(stdout);
+    }
+
     va_end(arguments);
+}
+
+void pkg_show_progress(const char *what, uint64_t done, uint64_t total)
+{
+    if(pkg_progress_hook)
+    {
+        pkg_progress_hook(what, done, total);
+        return;
+    }
+
+    printf("\r%s: %u%%", what, total ? (unsigned)(done * 100 / total) : 100);
     fflush(stdout);
 }
 
@@ -74,7 +99,7 @@ static bool ask(const char *question)
 
     if(s.yes) return true;
 
-    out("%s (Y/N)? ", question);
+    pkg_out("%s (Y/N)? ", question);
     return fgets(answer, sizeof(answer), stdin) && toupper((unsigned char)answer[0]) == 'Y';
 }
 
@@ -184,7 +209,7 @@ static bool show_progress(void *context, const char *path, uint64_t done, uint64
 
     (void)path;
 
-    if(percent != p->shown) out("\r%s: %u%%", p->name, percent);
+    if(percent != p->shown) pkg_show_progress(p->name, done, total);
 
     p->shown = percent;
     return true;
@@ -194,9 +219,9 @@ static void list_paths(const char *heading, const pkg_paths *paths)
 {
     if(!paths->count) return;
 
-    out("%s\n", heading);
+    pkg_out("%s\n", heading);
 
-    for(uint32_t i = 0; i < paths->count; i++) out("  %c:\\%s\n", s.drive, paths->paths[i]);
+    for(uint32_t i = 0; i < paths->count; i++) pkg_out("  %c:\\%s\n", s.drive, paths->paths[i]);
 }
 
 static bool install_offer(const offer *o)
@@ -212,7 +237,7 @@ static bool install_offer(const offer *o)
 
     if(f.handle < 0)
     {
-        out("%s cannot be read\n", path);
+        pkg_out("%s cannot be read\n", path);
         return false;
     }
 
@@ -222,7 +247,7 @@ static bool install_offer(const offer *o)
     if(!as_indexed(f.handle, e, digest, &size))
     {
         dos64_close(f.handle);
-        out("%s is not the package its repository's index describes: it is not installed\n", path);
+        pkg_out("%s is not the package its repository's index describes: it is not installed\n", path);
 
         // A download that went wrong is fetched again from its start next time.
         if(http_is_url(o->from->location)) dos64_delete(path);
@@ -239,9 +264,9 @@ static bool install_offer(const offer *o)
     if(!trusted)
     {
         dos64_close(f.handle);
-        out(was_signed ? "%s: its signature does not verify with a key of \\%s: it is not installed\n"
-                       : "%s is not signed, and is installed only with /UNSIGNED\n",
-            e->file, PKG_KEYS);
+        pkg_out(was_signed ? "%s: its signature does not verify with a key of \\%s: it is not installed\n"
+                           : "%s is not signed, and is installed only with /UNSIGNED\n",
+                e->file, PKG_KEYS);
         return false;
     }
 
@@ -250,7 +275,7 @@ static bool install_offer(const offer *o)
     if(pkg_zip_open(&zip, read_at, &f, size) != PKG_ZIP_OK)
     {
         dos64_close(f.handle);
-        out("%s is damaged\n", path);
+        pkg_out("%s is damaged\n", path);
         return false;
     }
 
@@ -274,9 +299,9 @@ static bool install_offer(const offer *o)
     if(downloaded && status == PKG_OK) dos64_delete(path);
 
     if(status == PKG_OK)
-        out("\r%s: done\n", line);
+        pkg_out("\r%s: done\n", line);
     else
-        out("\r%s: %s%s%s\n", line, pkg_message(status), report.failed[0] ? ": " : "", report.failed);
+        pkg_out("\r%s: %s%s%s\n", line, pkg_message(status), report.failed[0] ? ": " : "", report.failed);
 
     list_paths("These files are in the way, of another package or of none (/FORCE writes over those of none):",
                &report.conflicts);
@@ -300,7 +325,7 @@ static void place_loader(void)
 
     if(!(in = fopen(path, "rb")))
     {
-        out("%s cannot be read: the loader the firmware starts is not updated\n", path);
+        pkg_out("%s cannot be read: the loader the firmware starts is not updated\n", path);
         return;
     }
 
@@ -321,7 +346,7 @@ static void place_loader(void)
 
     if(!loader)
     {
-        out("There is not enough memory to update the loader\n");
+        pkg_out("There is not enough memory to update the loader\n");
         return;
     }
 
@@ -334,20 +359,21 @@ static void place_loader(void)
     {
         case EFIBOOT_OK:
             if(placed.esp)
-                out(placed.unchanged ? "The loader on the EFI System partition is up to date.\n"
-                                     : "The loader on the EFI System partition is updated.\n");
+                pkg_out(placed.unchanged ? "The loader on the EFI System partition is up to date.\n"
+                                         : "The loader on the EFI System partition is updated.\n");
 
-            if(placed.entry) out("UEFI boot entry Boot%04X, \"%s\"\n", placed.number, placed.description);
+            if(placed.entry) pkg_out("UEFI boot entry Boot%04X, \"%s\"\n", placed.number, placed.description);
 
             break;
         case EFIBOOT_NEEDS_ESP:
-            out("%c: is exFAT and its disk has no EFI System partition: FDISK /ESP, then SYS %c:\n", s.drive, s.drive);
+            pkg_out("%c: is exFAT and its disk has no EFI System partition: FDISK /ESP, then SYS %c:\n", s.drive,
+                    s.drive);
             break;
         case EFIBOOT_ENTRY:
-            out("The UEFI boot entry could not be written\n");
+            pkg_out("The UEFI boot entry could not be written\n");
             break;
         default:
-            out("The loader could not be written on the EFI System partition: SYS %c: writes it\n", s.drive);
+            pkg_out("The loader could not be written on the EFI System partition: SYS %c: writes it\n", s.drive);
             break;
     }
 }
@@ -358,15 +384,16 @@ static void freedos_path(void)
     switch(pkg_freedos_path(&s))
     {
         case 1:
-            out("%c:\\AUTOEXEC.BAT now adds %c:\\FREEDOS\\BIN to the PATH; until DOS64 starts again, type\n"
-                "PATH %%PATH%%;%c:\\FREEDOS\\BIN\n",
-                s.drive, s.drive, s.drive);
+            pkg_out("%c:\\AUTOEXEC.BAT now adds %c:\\FREEDOS\\BIN to the PATH; until DOS64 starts again, type\n"
+                    "PATH %%PATH%%;%c:\\FREEDOS\\BIN\n",
+                    s.drive, s.drive, s.drive);
             break;
         case 2:
-            out("%c:\\AUTOEXEC.BAT no longer adds %c:\\FREEDOS\\BIN to the PATH\n", s.drive, s.drive);
+            pkg_out("%c:\\AUTOEXEC.BAT no longer adds %c:\\FREEDOS\\BIN to the PATH\n", s.drive, s.drive);
             break;
         case -1:
-            out("%c:\\AUTOEXEC.BAT cannot be written: add PATH %%PATH%%;%c:\\FREEDOS\\BIN to it\n", s.drive, s.drive);
+            pkg_out("%c:\\AUTOEXEC.BAT cannot be written: add PATH %%PATH%%;%c:\\FREEDOS\\BIN to it\n", s.drive,
+                    s.drive);
             break;
     }
 }
@@ -381,7 +408,7 @@ static int install_names(const char *const *wanted, uint32_t count)
 
     if(!available || !installed || !order)
     {
-        out("There is not enough memory\n");
+        pkg_out("There is not enough memory\n");
         return PKG_EXIT_ERROR;
     }
 
@@ -391,14 +418,14 @@ static int install_names(const char *const *wanted, uint32_t count)
     if(status != PKG_RESOLVE_OK)
     {
         pkg_resolve_message(status, &problem, message, sizeof(message));
-        out("%s\n", message);
+        pkg_out("%s\n", message);
         return PKG_EXIT_ERROR;
     }
 
     uint64_t total   = 0;
     bool     unknown = false;
 
-    out("Packages to install or upgrade:\n");
+    pkg_out("Packages to install or upgrade:\n");
 
     for(uint32_t i = 0; i < order_count; i++)
     {
@@ -408,11 +435,11 @@ static int install_names(const char *const *wanted, uint32_t count)
         // An upgrade from the version installed, or the same version again, as /FORCE does.
         bool newer = was && pkg_version_compare(e->version, was->manifest.version) > 0;
 
-        out("  %-16s %-12s %8s  %s%s%s\n", e->name, e->version, size_of(e),
-            newer ? "upgrades "
-            : was ? "again"
-                  : "",
-            newer ? was->manifest.version : "", e->kind == PKG_KIND_FREEDOS ? " (FreeDOS)" : "");
+        pkg_out("  %-16s %-12s %8s  %s%s%s\n", e->name, e->version, size_of(e),
+                newer ? "upgrades "
+                : was ? "again"
+                      : "",
+                newer ? was->manifest.version : "", e->kind == PKG_KIND_FREEDOS ? " (FreeDOS)" : "");
         total += e->size;
         unknown = unknown || e->crc_only;
     }
@@ -445,7 +472,7 @@ static int install_names(const char *const *wanted, uint32_t count)
 
     freedos_path();
 
-    if(ok && system) out("DOS64 was upgraded: restart the computer to start the new version.\n");
+    if(ok && system) pkg_out("DOS64 was upgraded: restart the computer to start the new version.\n");
 
     free(available);
     free(installed);
@@ -485,7 +512,7 @@ static bool add_file(repository *r, const char *path, char *name, size_t name_si
 
     if(length >= sizeof(stem))
     {
-        out("%s: the name is too long for a package's\n", path);
+        pkg_out("%s: the name is too long for a package's\n", path);
         return false;
     }
 
@@ -498,7 +525,7 @@ static bool add_file(repository *r, const char *path, char *name, size_t name_si
 
     if(f.handle < 0)
     {
-        out("%s cannot be read\n", path);
+        pkg_out("%s cannot be read\n", path);
         return false;
     }
 
@@ -509,7 +536,7 @@ static bool add_file(repository *r, const char *path, char *name, size_t name_si
     memset(&e, 0, sizeof(e));
 
     if(!hash_file(f.handle, &e) || pkg_zip_open(&zip, read_at, &f, e.size) != PKG_ZIP_OK)
-        out("%s is not a package: DOS64's .PKG or FreeDOS's .ZIP\n", path);
+        pkg_out("%s is not a package: DOS64's .PKG or FreeDOS's .ZIP\n", path);
     else
     {
         uint64_t size = e.size;
@@ -518,9 +545,9 @@ static bool add_file(repository *r, const char *path, char *name, size_t name_si
         memcpy(sha, e.sha256, 32);
 
         if(!pkg_index_entry_of_zip(&zip, dos64 ? PKG_KIND_DOS64 : PKG_KIND_FREEDOS, stem, &e, error, sizeof(error)))
-            out("%s: %s\n", path, error);
+            pkg_out("%s: %s\n", path, error);
         else if(!pkg_name_valid(e.name))
-            out("%s: a package's name is letters, digits, - and _\n", path);
+            pkg_out("%s: a package's name is letters, digits, - and _\n", path);
         else
         {
             e.size = size;
@@ -529,7 +556,7 @@ static bool add_file(repository *r, const char *path, char *name, size_t name_si
             snprintf(name, name_size, "%s", e.name);
             ok = pkg_index_add(&r->index, &e);
 
-            if(!ok) out("There is not enough memory\n");
+            if(!ok) pkg_out("There is not enough memory\n");
         }
 
         pkg_zip_close(&zip);
@@ -554,7 +581,7 @@ static bool offer_files(char **names, int count, char (*held)[PKG_NAME_MAX])
 
     if(s.repository_count >= MAX_REPOSITORIES)
     {
-        out("There are too many repositories\n");
+        pkg_out("There are too many repositories\n");
         return false;
     }
 
@@ -583,7 +610,7 @@ static bool offer_files(char **names, int count, char (*held)[PKG_NAME_MAX])
 
     if(!bigger)
     {
-        out("There is not enough memory\n");
+        pkg_out("There is not enough memory\n");
         return false;
     }
 
@@ -601,7 +628,7 @@ static int cmd_install(char **names, int count)
 {
     if(!count)
     {
-        out("Give the packages to install\n");
+        pkg_out("Give the packages to install\n");
         return PKG_EXIT_SYNTAX;
     }
 
@@ -623,14 +650,14 @@ static int cmd_install(char **names, int count)
 
         if(!o)
         {
-            out("No repository has %s\n", names[i]);
+            pkg_out("No repository has %s\n", names[i]);
             return PKG_EXIT_ERROR;
         }
 
         // What is installed, complete and in the newest version, is left alone.
         if(was && was->complete && pkg_version_compare(was->manifest.version, o->entry->version) >= 0 && !s.force)
         {
-            out("%s %s is installed already\n", was->manifest.name, was->manifest.version);
+            pkg_out("%s %s is installed already\n", was->manifest.name, was->manifest.version);
             continue;
         }
 
@@ -663,7 +690,7 @@ static int cmd_upgrade(char **names, int count)
 
     if(!n)
     {
-        out("Everything is up to date\n");
+        pkg_out("Everything is up to date\n");
         free(wanted);
         return PKG_EXIT_DONE;
     }
@@ -681,7 +708,7 @@ static int cmd_remove(char **names, int count)
 
     if(!count)
     {
-        out("Give the packages to remove\n");
+        pkg_out("Give the packages to remove\n");
         return PKG_EXIT_SYNTAX;
     }
 
@@ -695,17 +722,17 @@ static int cmd_remove(char **names, int count)
         if(status != PKG_RESOLVE_OK)
         {
             pkg_resolve_message(status, &problem, message, sizeof(message));
-            out("%s\n", message);
+            pkg_out("%s\n", message);
             free(installed);
             return PKG_EXIT_ERROR;
         }
     }
 
-    out("Packages to remove:");
+    pkg_out("Packages to remove:");
 
-    for(int i = 0; i < count; i++) out(" %s", names[i]);
+    for(int i = 0; i < count; i++) pkg_out(" %s", names[i]);
 
-    out("\n");
+    pkg_out("\n");
 
     if(!ask("Remove them"))
     {
@@ -720,8 +747,8 @@ static int cmd_remove(char **names, int count)
         pkg_report report;
         pkg_status status = pkg_remove(&s.target, &s.db, names[i], NULL, &report);
 
-        out("Removing %s: %s%s%s\n", names[i], status == PKG_OK ? "done" : pkg_message(status),
-            report.failed[0] ? ": " : "", report.failed);
+        pkg_out("Removing %s: %s%s%s\n", names[i], status == PKG_OK ? "done" : pkg_message(status),
+                report.failed[0] ? ": " : "", report.failed);
         list_paths("These files you changed are kept:", &report.kept);
         pkg_report_free(&report);
 
@@ -736,7 +763,7 @@ static int cmd_list(bool available, bool upgrades)
 {
     if(!available)
     {
-        if(!s.db.count) out("No package is installed\n");
+        if(!s.db.count) pkg_out("No package is installed\n");
 
         for(uint32_t i = 0; i < s.db.count; i++)
         {
@@ -746,24 +773,24 @@ static int cmd_list(bool available, bool upgrades)
 
             if(upgrades && !newer) continue;
 
-            out("%-16s %-12s %-40.40s%s%s\n", r->manifest.name, r->manifest.version, r->manifest.title,
-                r->complete ? "" : " (incomplete)", newer ? " (upgrade)" : "");
+            pkg_out("%-16s %-12s %-40.40s%s%s\n", r->manifest.name, r->manifest.version, r->manifest.title,
+                    r->complete ? "" : " (incomplete)", newer ? " (upgrade)" : "");
         }
 
         return PKG_EXIT_DONE;
     }
 
-    if(!s.offer_count) out("No repository offers packages\n");
+    if(!s.offer_count) pkg_out("No repository offers packages\n");
 
     for(uint32_t i = 0; i < s.offer_count; i++)
     {
         const pkg_index_entry *e   = s.offers[i].entry;
         const pkg_record      *was = pkg_db_find(&s.db, e->name);
 
-        out("%-16s %-12s %8s  %-27.27s %s\n", e->name, e->version, size_of(e), e->title,
-            !was                                                         ? ""
-            : pkg_version_compare(e->version, was->manifest.version) > 0 ? "(upgrade)"
-                                                                         : "(installed)");
+        pkg_out("%-16s %-12s %8s  %-27.27s %s\n", e->name, e->version, size_of(e), e->title,
+                !was                                                         ? ""
+                : pkg_version_compare(e->version, was->manifest.version) > 0 ? "(upgrade)"
+                                                                             : "(installed)");
     }
 
     return PKG_EXIT_DONE;
@@ -775,7 +802,7 @@ static void dependencies(const char *label, const pkg_dependency *list, uint32_t
 
     pkg_dependencies_format(list, count, text, sizeof(text));
 
-    if(text[0]) out("%-13s%s\n", label, text);
+    if(text[0]) pkg_out("%-13s%s\n", label, text);
 }
 
 static int cmd_info(char **names, int count)
@@ -787,31 +814,31 @@ static int cmd_info(char **names, int count)
 
         if(!r && !o)
         {
-            out("%s is neither installed nor in a repository\n", names[i]);
+            pkg_out("%s is neither installed nor in a repository\n", names[i]);
             return PKG_EXIT_ERROR;
         }
 
         const char *name = r ? r->manifest.name : o->entry->name;
 
-        out("%sPackage:     %s (%s)\n", i ? "\n" : "", name,
-            (r ? r->kind : o->entry->kind) == PKG_KIND_FREEDOS ? "FreeDOS" : "DOS64");
-        out("Title:       %s\n", r ? r->manifest.title : o->entry->title);
-        out("Description: %s\n", r ? r->manifest.description : o->entry->description);
-        out("Group:       %s\n", r ? r->manifest.group : o->entry->group);
-        out("Licenses:    %s\n", r ? r->manifest.licenses : o->entry->licenses);
+        pkg_out("%sPackage:     %s (%s)\n", i ? "\n" : "", name,
+                (r ? r->kind : o->entry->kind) == PKG_KIND_FREEDOS ? "FreeDOS" : "DOS64");
+        pkg_out("Title:       %s\n", r ? r->manifest.title : o->entry->title);
+        pkg_out("Description: %s\n", r ? r->manifest.description : o->entry->description);
+        pkg_out("Group:       %s\n", r ? r->manifest.group : o->entry->group);
+        pkg_out("Licenses:    %s\n", r ? r->manifest.licenses : o->entry->licenses);
 
         if(r)
-            out("Installed:   %s, %u files%s\n", r->manifest.version, r->manifest.file_count,
-                r->complete ? "" : ", incomplete");
+            pkg_out("Installed:   %s, %u files%s\n", r->manifest.version, r->manifest.file_count,
+                    r->complete ? "" : ", incomplete");
 
-        if(o) out("Available:   %s, %s, from %s\n", o->entry->version, size_of(o->entry), o->from->name);
+        if(o) pkg_out("Available:   %s, %s, from %s\n", o->entry->version, size_of(o->entry), o->from->name);
 
         dependencies("Depends:", r ? r->manifest.depends : o->entry->depends,
                      r ? r->manifest.depend_count : o->entry->depend_count);
         dependencies("Conflicts:", r ? r->manifest.conflicts : o->entry->conflicts,
                      r ? r->manifest.conflict_count : o->entry->conflict_count);
 
-        if(r && r->manifest.repository[0]) out("Source:      %s, %s\n", r->manifest.repository, r->manifest.commit);
+        if(r && r->manifest.repository[0]) pkg_out("Source:      %s, %s\n", r->manifest.repository, r->manifest.commit);
     }
 
     return PKG_EXIT_DONE;
@@ -833,7 +860,7 @@ static int cmd_search(char **words, int count)
 
     if(!count)
     {
-        out("Give the words to search for\n");
+        pkg_out("Give the words to search for\n");
         return PKG_EXIT_SYNTAX;
     }
 
@@ -868,11 +895,11 @@ static int cmd_search(char **words, int count)
 
         if(!all) continue;
 
-        out("%-16s %-12s %s%s\n", name, version, title, pkg_db_find(&s.db, name) ? " (installed)" : "");
+        pkg_out("%-16s %-12s %s%s\n", name, version, title, pkg_db_find(&s.db, name) ? " (installed)" : "");
         found++;
     }
 
-    if(!found) out("No package matches\n");
+    if(!found) pkg_out("No package matches\n");
 
     return found ? PKG_EXIT_DONE : PKG_EXIT_ERROR;
 }
@@ -893,12 +920,12 @@ static int cmd_verify(char **names, int count)
         pkg_report report;
 
         pkg_verify_files(&s.target, r, &report);
-        out("%-16s %s\n", r->manifest.name,
-            !r->complete           ? "incomplete: install it again, or remove it"
-            : report.damaged.count ? "changed or missing files:"
-                                   : "as installed");
+        pkg_out("%-16s %s\n", r->manifest.name,
+                !r->complete           ? "incomplete: install it again, or remove it"
+                : report.damaged.count ? "changed or missing files:"
+                                       : "as installed");
 
-        for(uint32_t j = 0; j < report.damaged.count; j++) out("  %c:\\%s\n", s.drive, report.damaged.paths[j]);
+        for(uint32_t j = 0; j < report.damaged.count; j++) pkg_out("  %c:\\%s\n", s.drive, report.damaged.paths[j]);
 
         damaged += report.damaged.count || !r->complete;
         pkg_report_free(&report);
@@ -915,11 +942,11 @@ static int cmd_files(char **names, int count)
 
         if(!r)
         {
-            out("%s is not installed\n", names[i]);
+            pkg_out("%s is not installed\n", names[i]);
             return PKG_EXIT_ERROR;
         }
 
-        for(uint32_t j = 0; j < r->manifest.file_count; j++) out("%c:\\%s\n", s.drive, r->manifest.files[j].path);
+        for(uint32_t j = 0; j < r->manifest.file_count; j++) pkg_out("%c:\\%s\n", s.drive, r->manifest.files[j].path);
     }
 
     return count ? PKG_EXIT_DONE : PKG_EXIT_SYNTAX;
@@ -945,7 +972,7 @@ static int cmd_owner(char **paths, int count)
 
         const pkg_record *r = pkg_db_owner(&s.db, normal);
 
-        out("%c:\\%s: %s\n", s.drive, normal, r ? r->manifest.name : "no package");
+        pkg_out("%c:\\%s: %s\n", s.drive, normal, r ? r->manifest.name : "no package");
     }
 
     return count ? PKG_EXIT_DONE : PKG_EXIT_SYNTAX;
@@ -958,7 +985,7 @@ static bool add_fdnpkg(const char *prefix, const char *location)
 
     if(!text)
     {
-        out("%s cannot be read\n", location);
+        pkg_out("%s cannot be read\n", location);
         return false;
     }
 
@@ -981,13 +1008,13 @@ static bool add_fdnpkg(const char *prefix, const char *location)
 
         if(there)
         {
-            out("%-16s %s is there already\n", name, locations[i]);
+            pkg_out("%-16s %s is there already\n", name, locations[i]);
             continue;
         }
 
         if(s.repository_count == MAX_REPOSITORIES)
         {
-            out("%-16s %s cannot be added: there are %d repositories\n", name, locations[i], MAX_REPOSITORIES);
+            pkg_out("%-16s %s cannot be added: there are %d repositories\n", name, locations[i], MAX_REPOSITORIES);
             continue;
         }
 
@@ -996,12 +1023,12 @@ static bool add_fdnpkg(const char *prefix, const char *location)
         memset(r, 0, sizeof(*r));
         snprintf(r->name, sizeof(r->name), "%s", name);
         snprintf(r->location, sizeof(r->location), "%s", locations[i]);
-        out("%-16s %s\n", r->name, r->location);
+        pkg_out("%-16s %s\n", r->name, r->location);
     }
 
     free(locations);
 
-    if(!found) out("%s names no repository (REPO lines)\n", location);
+    if(!found) pkg_out("%s names no repository (REPO lines)\n", location);
 
     return found > 0;
 }
@@ -1010,16 +1037,16 @@ static int cmd_repositories(char **words, int count)
 {
     if(!count || !dos64_stricmp(words[0], "LIST"))
     {
-        if(!s.repository_count) out("No repository: PKG REPO ADD name location adds one\n");
+        if(!s.repository_count) pkg_out("No repository: PKG REPO ADD name location adds one\n");
 
         for(int i = 0; i < s.repository_count; i++)
         {
             const repository *r = &s.repositories[i];
 
-            out("%-16s %-40s %s\n", r->name, r->location,
-                !r->loaded    ? "not usable"
-                : r->verified ? "signed"
-                              : "unsigned");
+            pkg_out("%-16s %-40s %s\n", r->name, r->location,
+                    !r->loaded    ? "not usable"
+                    : r->verified ? "signed"
+                                  : "unsigned");
         }
 
         return PKG_EXIT_DONE;
@@ -1037,14 +1064,14 @@ static int cmd_repositories(char **words, int count)
         if(s.repository_count == MAX_REPOSITORIES || strlen(words[1]) >= PKG_NAME_MAX ||
            strlen(words[2]) >= PKG_PATH_MAX)
         {
-            out("The repository cannot be added\n");
+            pkg_out("The repository cannot be added\n");
             return PKG_EXIT_ERROR;
         }
 
         for(int i = 0; i < s.repository_count; i++)
             if(!dos64_stricmp(s.repositories[i].name, words[1]))
             {
-                out("There is a repository named %s already\n", words[1]);
+                pkg_out("There is a repository named %s already\n", words[1]);
                 return PKG_EXIT_ERROR;
             }
 
@@ -1066,7 +1093,7 @@ static int cmd_repositories(char **words, int count)
 
         if(i == s.repository_count)
         {
-            out("There is no repository named %s\n", words[1]);
+            pkg_out("There is no repository named %s\n", words[1]);
             return PKG_EXIT_ERROR;
         }
 
@@ -1075,13 +1102,13 @@ static int cmd_repositories(char **words, int count)
     }
     else
     {
-        out("PKG REPO [LIST | ADD name location | ADD prefix FDNPKG.CFG | REMOVE name]\n");
+        pkg_out("PKG REPO [LIST | ADD name location | ADD prefix FDNPKG.CFG | REMOVE name]\n");
         return PKG_EXIT_SYNTAX;
     }
 
     if(!pkg_save_repositories(&s))
     {
-        out("%c:\\%s cannot be written\n", s.drive, PKG_SETTINGS);
+        pkg_out("%c:\\%s cannot be written\n", s.drive, PKG_SETTINGS);
         return PKG_EXIT_ERROR;
     }
 
@@ -1096,7 +1123,7 @@ static int cmd_update(void)
     {
         const repository *r = &s.repositories[i];
 
-        if(r->loaded) out("%-16s %u packages, %s\n", r->name, r->index.count, r->verified ? "signed" : "unsigned");
+        if(r->loaded) pkg_out("%-16s %u packages, %s\n", r->name, r->index.count, r->verified ? "signed" : "unsigned");
     }
 
     for(uint32_t i = 0; i < s.db.count; i++)
@@ -1106,36 +1133,36 @@ static int cmd_update(void)
         upgrades += o && pkg_version_compare(o->entry->version, s.db.records[i].manifest.version) > 0;
     }
 
-    out("%u upgrades: PKG UPGRADE installs them\n", upgrades);
+    pkg_out("%u upgrades: PKG UPGRADE installs them\n", upgrades);
     return PKG_EXIT_DONE;
 }
 
 static void usage(void)
 {
-    out("Installs, upgrades and removes DOS64's and FreeDOS's packages.\n\n"
-        "PKG INSTALL package|file... [/Y] [/FORCE] [/SOURCES] [/UNSIGNED]\n"
-        "PKG UPGRADE [package...] [/Y] [/UNSIGNED]\n"
-        "PKG REMOVE package... [/Y]\n"
-        "PKG LIST [/AVAILABLE | /UPGRADES]\n"
-        "PKG INFO package...\n"
-        "PKG SEARCH word...\n"
-        "PKG VERIFY [package...]\n"
-        "PKG FILES package...\n"
-        "PKG OWNER file...\n"
-        "PKG UPDATE\n"
-        "PKG REPO [LIST | ADD name location | ADD prefix FDNPKG.CFG | REMOVE name]\n\n"
-        "  /Y          Does not ask before installing or removing.\n"
-        "  /FORCE      Writes over files of no package, and installs again.\n"
-        "  /SOURCES    Installs a FreeDOS package's sources too.\n"
-        "  /UNSIGNED   Uses unsigned repositories and installs unsigned packages.\n"
-        "  /AVAILABLE  Lists the packages the repositories offer.\n"
-        "  /UPGRADES   Lists the installed packages that have upgrades.\n\n"
-        "A package may be named by its file, as D:\\DEBUG.ZIP, to install it from there.\n"
-        "The repositories are in \\DOS64\\PKG.INI, directories or http:// and https://\n"
-        "addresses, DOS64's or FreeDOS's; without any, PKG uses \\PACKAGES on the drives\n"
-        "that have it, as DOS64's CD does, and when the network is set up, DOS64's own\n"
-        "repository. UPDATE fetches the network repositories' indexes again. DOS64\n"
-        "itself is upgraded, but never removed.\n");
+    pkg_out("Installs, upgrades and removes DOS64's and FreeDOS's packages.\n\n"
+            "PKG INSTALL package|file... [/Y] [/FORCE] [/SOURCES] [/UNSIGNED]\n"
+            "PKG UPGRADE [package...] [/Y] [/UNSIGNED]\n"
+            "PKG REMOVE package... [/Y]\n"
+            "PKG LIST [/AVAILABLE | /UPGRADES]\n"
+            "PKG INFO package...\n"
+            "PKG SEARCH word...\n"
+            "PKG VERIFY [package...]\n"
+            "PKG FILES package...\n"
+            "PKG OWNER file...\n"
+            "PKG UPDATE\n"
+            "PKG REPO [LIST | ADD name location | ADD prefix FDNPKG.CFG | REMOVE name]\n\n"
+            "  /Y          Does not ask before installing or removing.\n"
+            "  /FORCE      Writes over files of no package, and installs again.\n"
+            "  /SOURCES    Installs a FreeDOS package's sources too.\n"
+            "  /UNSIGNED   Uses unsigned repositories and installs unsigned packages.\n"
+            "  /AVAILABLE  Lists the packages the repositories offer.\n"
+            "  /UPGRADES   Lists the installed packages that have upgrades.\n\n"
+            "A package may be named by its file, as D:\\DEBUG.ZIP, to install it from there.\n"
+            "The repositories are in \\DOS64\\PKG.INI, directories or http:// and https://\n"
+            "addresses, DOS64's or FreeDOS's; without any, PKG uses \\PACKAGES on the drives\n"
+            "that have it, as DOS64's CD does, and when the network is set up, DOS64's own\n"
+            "repository. UPDATE fetches the network repositories' indexes again. DOS64\n"
+            "itself is upgraded, but never removed.\n");
 }
 
 int main(int argc, char **argv)
@@ -1174,7 +1201,7 @@ int main(int argc, char **argv)
             upgrades = true;
         else if(a[0] == '/')
         {
-            out("Invalid switch - %s\n", a);
+            pkg_out("Invalid switch - %s\n", a);
             return PKG_EXIT_SYNTAX;
         }
         else if(count < 64)
@@ -1188,7 +1215,7 @@ int main(int argc, char **argv)
 
     if(pkg_db_load(&s.target, &s.db) != PKG_OK)
     {
-        out("The records of the installed packages, in %c:\\%s, cannot be read\n", s.drive, PKG_RECORDS);
+        pkg_out("The records of the installed packages, in %c:\\%s, cannot be read\n", s.drive, PKG_RECORDS);
         return PKG_EXIT_ERROR;
     }
 
@@ -1214,6 +1241,6 @@ int main(int argc, char **argv)
     if(!dos64_stricmp(command, "UPDATE")) return cmd_update();
     if(!dos64_stricmp(command, "REPO")) return cmd_repositories(words, count);
 
-    out("Unknown command - %s: PKG /? lists them\n", command);
+    pkg_out("Unknown command - %s: PKG /? lists them\n", command);
     return PKG_EXIT_SYNTAX;
 }

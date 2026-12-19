@@ -200,7 +200,13 @@ static bool to_file(void *context, const void *data, size_t size)
 
     unsigned percent = d->total ? (unsigned)(d->done * 100 / d->total) : 0;
 
-    if(d->name && d->total && percent != d->shown) printf("\rDownloading %s: %u%%", d->name, percent), fflush(stdout);
+    if(d->name && d->total && percent != d->shown)
+    {
+        char what[PKG_PATH_MAX + 16];
+
+        snprintf(what, sizeof(what), "Downloading %s", d->name);
+        pkg_show_progress(what, d->done, d->total);
+    }
 
     d->shown = percent;
     return true;
@@ -252,7 +258,7 @@ static bool get_file(const char *base, const char *file, const char *to, bool re
 
     if(out && fclose(out) != 0) d.failed = true;
 
-    if(name && d.total) printf("\n");
+    if(name && d.total) pkg_out("\n");
 
     if(d.failed)
     {
@@ -294,7 +300,7 @@ static bool refresh_index(const pkg_state *s, const repository *r, bool quiet)
         {
             dos64_delete(fresh);
 
-            if(!quiet) printf("Repository %s: %s\n", r->name, why);
+            if(!quiet) pkg_out("Repository %s: %s\n", r->name, why);
 
             return false;
         }
@@ -310,7 +316,7 @@ static bool refresh_index(const pkg_state *s, const repository *r, bool quiet)
 
         if(dos64_rename(fresh, freedos) < 0)
         {
-            if(!quiet) printf("Repository %s: %s cannot be written\n", r->name, freedos);
+            if(!quiet) pkg_out("Repository %s: %s cannot be written\n", r->name, freedos);
 
             return false;
         }
@@ -320,7 +326,7 @@ static bool refresh_index(const pkg_state *s, const repository *r, bool quiet)
 
     if(dos64_rename(fresh, path) < 0)
     {
-        if(!quiet) printf("Repository %s: %s cannot be written\n", r->name, path);
+        if(!quiet) pkg_out("Repository %s: %s cannot be written\n", r->name, path);
 
         return false;
     }
@@ -388,7 +394,7 @@ char *pkg_read_location(const pkg_state *s, const char *location)
 
     char *text = get_file(base, slash + 1, path, false, NULL, why, sizeof(why)) ? read_all(path, NULL) : NULL;
 
-    if(!text) printf("%s\n", why);
+    if(!text) pkg_out("%s\n", why);
 
     dos64_delete(path);
     return text;
@@ -417,7 +423,7 @@ bool pkg_fetch(const pkg_state *s, const repository *r, const char *file, char *
 
     if(get_file(r->location, file, out, true, base, why, sizeof(why))) return true;
 
-    printf("%s\n", why);
+    pkg_out("%s\n", why);
     return false;
 }
 
@@ -463,7 +469,8 @@ static void load_freedos_index(pkg_state *s, repository *r, const char *path, bo
     if(!s->allow_unsigned)
     {
         if(!quiet)
-            printf("Repository %s: FreeDOS's repositories are not signed, and are used only with /UNSIGNED\n", r->name);
+            pkg_out("Repository %s: FreeDOS's repositories are not signed, and are used only with /UNSIGNED\n",
+                    r->name);
 
         return;
     }
@@ -475,14 +482,14 @@ static void load_freedos_index(pkg_state *s, repository *r, const char *path, bo
 
     if(!text)
     {
-        if(!quiet) printf("Repository %s: %s cannot be read\n", r->name, path);
+        if(!quiet) pkg_out("Repository %s: %s cannot be read\n", r->name, path);
 
         return;
     }
 
     if(!pkg_freedos_index_parse(text, &r->index, error, sizeof(error)))
     {
-        if(!quiet) printf("Repository %s: its index is damaged (%s)\n", r->name, error);
+        if(!quiet) pkg_out("Repository %s: its index is damaged (%s)\n", r->name, error);
     }
     else
         r->loaded = true;
@@ -531,7 +538,7 @@ static void load_index(pkg_state *s, repository *r, bool quiet)
 
     if(!index)
     {
-        if(!quiet) printf("Repository %s: %s cannot be read\n", r->name, path);
+        if(!quiet) pkg_out("Repository %s: %s cannot be read\n", r->name, path);
 
         return;
     }
@@ -548,9 +555,9 @@ static void load_index(pkg_state *s, repository *r, bool quiet)
     if(signature ? !pkg_trusted(s, digest, signature) : !s->allow_unsigned)
     {
         if(!quiet)
-            printf(signature ? "Repository %s: its signature does not verify with a key of \\%s: it is not used\n"
-                             : "Repository %s: its index is not signed, and is used only with /UNSIGNED\n",
-                   r->name, PKG_KEYS);
+            pkg_out(signature ? "Repository %s: its signature does not verify with a key of \\%s: it is not used\n"
+                              : "Repository %s: its index is not signed, and is used only with /UNSIGNED\n",
+                    r->name, PKG_KEYS);
 
         free(index);
         free(signature);
@@ -559,7 +566,7 @@ static void load_index(pkg_state *s, repository *r, bool quiet)
 
     if(!pkg_index_parse(index, &r->index, error, sizeof(error)))
     {
-        if(!quiet) printf("Repository %s: its index is damaged (%s)\n", r->name, error);
+        if(!quiet) pkg_out("Repository %s: its index is damaged (%s)\n", r->name, error);
     }
     else
     {
