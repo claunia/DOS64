@@ -760,7 +760,7 @@ static int cmd_list(bool available, bool upgrades)
         const pkg_index_entry *e   = s.offers[i].entry;
         const pkg_record      *was = pkg_db_find(&s.db, e->name);
 
-        out("%-16s %-12s %8s  %-30.30s %s\n", e->name, e->version, size_of(e), e->title,
+        out("%-16s %-12s %8s  %-27.27s %s\n", e->name, e->version, size_of(e), e->title,
             !was                                                         ? ""
             : pkg_version_compare(e->version, was->manifest.version) > 0 ? "(upgrade)"
                                                                          : "(installed)");
