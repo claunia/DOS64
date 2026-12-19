@@ -1089,29 +1089,27 @@ static bool command_unassemble(const char *args)
 
 static void help(void)
 {
-    printf("assemble     A [address]\n"
-           "compare      C range address\n"
-           "dump         D [range]\n"
-           "enter        E address [list]\n"
-           "fill         F range list\n"
-           "go           G [=address] [addresses]\n"
-           "hex          H value1 value2\n"
-           "input        I port\n"
-           "load         L [address] [drive] [firstsector] [number]\n"
-           "move         M range address\n"
-           "name         N [pathname] [arglist]\n"
-           "output       O port byte\n"
-           "proceed      P [=address] [number]\n"
-           "quit         Q\n"
-           "register     R [register]\n"
-           "search       S range list\n"
-           "trace        T [=address] [number]\n"
-           "unassemble   U [range]\n"
-           "write        W [address] [drive] [firstsector] [number]\n"
-           "allocate expanded memory        XA [#pages]\n"
-           "deallocate expanded memory      XD [handle]\n"
-           "map expanded memory pages       XM [Lpage] [Ppage] [handle]\n"
-           "display expanded memory status  XS\n");
+    printf("A [address]                  Assembles instructions until an empty line\n"
+           "C range address              Compares two blocks of memory\n"
+           "D [range]                    Shows memory in hexadecimal and as text\n"
+           "E address [list]             Changes bytes of memory\n"
+           "F range list                 Fills memory with a list of bytes\n"
+           "G [=address] [addresses]     Runs, until one of the addresses\n"
+           "H value1 value2              Shows the sum and the difference\n"
+           "I port                       Reads a byte from a port\n"
+           "L [address] [drive first count]  Loads the named file, or sectors\n"
+           "M range address              Copies a block of memory\n"
+           "N [pathname] [arglist]       Names the file for L and W\n"
+           "O port byte                  Writes a byte to a port\n"
+           "P [=address] [number]        Steps over calls, loops and interrupts\n"
+           "Q                            Quits\n"
+           "R [register]                 Shows the registers, or changes one\n"
+           "S range list                 Searches memory for a list of bytes\n"
+           "T [=address] [number]        Steps one instruction at a time\n"
+           "U [range]                    Unassembles instructions\n"
+           "W [address] [drive first count]  Writes the named file, or sectors\n"
+           "XA, XD, XM, XS               Expanded memory, which DOS64 does not have\n"
+           "Numbers are hexadecimal; a range is start end, or start L length.\n");
 }
 
 static void execute(const char *line)
@@ -1268,14 +1266,16 @@ int main(int argc, char **argv)
 {
     if(argc > 1 && !strcmp(argv[1], "/?"))
     {
-        printf("Runs Debug, a program testing and editing tool.\n\n"
-               "DEBUG [[drive:][path]filename [testfile-parameters]]\n\n"
-               "  [drive:][path]filename  Specifies the file you want to test.\n"
-               "  testfile-parameters     Specifies command-line information required by\n"
-               "                          the file you want to test.\n\n"
-               "16-bit and DPMI programs are tested with the 16-bit Debug, in the VDM.\n"
-               "DEBUG /16 starts it without a program.\n\n"
-               "After Debug starts, type ? to display a list of debugging commands.\n");
+        printf("Loads a program, stopped at its first instruction, or a file, to look at and\n"
+               "change it, its memory and the disks.\n\n"
+               "DEBUG [[drive:][path]filename [parameters]]\n"
+               "DEBUG /16 [[drive:][path]filename [parameters]]\n\n"
+               "  [drive:][path]filename  The program, or the file, to load.\n"
+               "  parameters              The command line given to the program.\n"
+               "  /16                     Starts the 16-bit DEBUG in the VDM, with or without\n"
+               "                          a program.\n\n"
+               "16-bit and DPMI programs go to the 16-bit DEBUG by themselves.\n"
+               "Type ? at the - prompt for the list of commands.\n");
         return 0;
     }
 
