@@ -1018,9 +1018,9 @@ installs and removes FreeDOS's packages too. SETUP installs through it.
       keeping and listing those the user changed; a file belongs to one package, and a package whose files another
       owns is refused; installing, removing, verifying and upgrading are in `lib/pkg`, over any drive, and neither the
       `DOS64` package nor one other packages need is removed; unit tested
-- [ ] `PKG.EXE`: `INSTALL`, `REMOVE`, `LIST`, `INFO`, `SEARCH`, `UPDATE`, `UPGRADE`, `VERIFY`, `FILES`, `OWNER` and
-      `REPO`, with its `/?` and HELP topic; upgrading DOS64 itself puts the loader on the EFI System partition and
-      updates the boot entry, as SYS does
+- [ ] `PKG.EXE` on the command line: `INSTALL`, `REMOVE`, `LIST`, `INFO`, `SEARCH` (in names and descriptions),
+      `UPDATE`, `UPGRADE`, `VERIFY`, `FILES`, `OWNER` and `REPO`, with its `/?` and HELP topic; upgrading DOS64 itself
+      puts the loader on the EFI System partition and updates the boot entry, as SYS does
 - [ ] Network repositories: an HTTPS client over DOS64's sockets and mbedTLS, checking the server with
       `\DOS64\CERTS`, downloads that resume, and DOS64's repository as the default
 - [ ] FreeDOS packages: their ZIPs (deflate, `APPINFO\*.LSM`) from a file or a FreeDOS repository (its `INDEX`
@@ -1031,8 +1031,10 @@ installs and removes FreeDOS's packages too. SETUP installs through it.
       installed, to start and run SETUP from, and `\PACKAGES` with every package as a repository
 - [ ] SETUP on packages: its components are the repository's packages, the optional ones chosen, installed through
       `lib/pkg` with the database, from the CD or a network repository
-- [ ] A full-screen front end, `PKG` without parameters: the repositories' packages by group, checked to install or
-      remove, with each one's description, size and license
+- [ ] PKG's TUI, `PKG` without parameters, doing all its commands do: the installed and available packages, DOS64's
+      and FreeDOS's, by group, with each one's description, version, size, license and dependencies; search by name
+      and in the descriptions as you type; packages checked to install, upgrade or remove, then done together with
+      their progress; and the repositories to add and remove
 
 **Exit criteria:** DOS64 installed by SETUP from the CD lists its packages with `PKG LIST`, installs the SDK from the
 CD with `PKG INSTALL SDK`, upgrades from a newer repository on the network, removes the demos leaving nothing behind,
