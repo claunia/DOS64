@@ -37,6 +37,7 @@
 #include <base/string.h>
 
 #include <floppy/floppy.h>
+#include <floppy/xdf.h>
 
 #include "acpi/acpi.h"
 #include "arch/cpu.h"
@@ -44,8 +45,10 @@
 #include "block/block.h"
 #include "core/kernel.h"
 #include "core/log.h"
+#include "core/syscall.h"
 #include "dev/timer.h"
 #include "fdc.h"
+#include "mm/kheap.h"
 #include "mm/pmm.h"
 
 #define FDC_BASE 0x3F0  ///< The only controller the driver looks for.
@@ -101,17 +104,21 @@
 
 typedef struct
 {
-    uint8_t      unit;
-    floppy_drive type;
-    floppy_mode  mode;         ///< Its format is NULL while the media's is unknown.
-    int          cylinder;     ///< Where the head is, or -1 when that is not known.
-    bool         single_step;  ///< The drive reaches 40-track media's cylinders without double stepping.
-    bool         look_again;   ///< A raw write or format changed what the disk holds: find its format again.
-    block_device device;
+    uint8_t           unit;
+    floppy_drive      type;
+    floppy_mode       mode;         ///< Its format is NULL while the media's is unknown.
+    int               cylinder;     ///< Where the head is, or -1 when that is not known.
+    bool              single_step;  ///< The drive reaches 40-track media's cylinders without double stepping.
+    bool              look_again;   ///< A raw write or format changed what the disk holds: find its format again.
+    const xdf_format *xdf;          ///< The disk's XDF format, when it is an XDF disk read through XDF's view (D228).
+    block_device      device;
 } fdc_drive;
 
 static fdc_drive         drives[2];
-static uint8_t           dor = DOR_RUN | DOR_DMA;
+static bool              xdf_on;           ///< XDF.COM is loaded: XDF disks are read through their view.
+static uint8_t          *xdf_cache;        ///< A logical cylinder of an XDF disk.
+static int               xdf_cached = -1;  ///< Whose: unit * 256 + cylinder, or -1.
+static uint8_t           dor        = DOR_RUN | DOR_DMA;
 static uint8_t           version;
 static int               rate = -1;  ///< The data rate set, or -1.
 static uint8_t          *buffer;
@@ -452,6 +459,40 @@ static block_status transfer(fdc_drive *d, track_end e, bool write, uint8_t cyli
     return data_command(command, sizeof(command), write, count * 512);
 }
 
+/**
+ * Reads or writes one sector by its ID field, of 128 << @p size_code bytes, through the DMA buffer, at @p rate; the
+ * caller has begun. @p tries attempts.
+ */
+static block_status raw_command(fdc_drive *d, bool write, uint8_t cylinder, uint8_t head, uint8_t id, uint8_t size_code,
+                                uint8_t rate, int tries)
+{
+    // The data length only counts for 128-byte sectors.
+    uint8_t      command[9] = {(uint8_t)((write ? CMD_WRITE : CMD_READ) | CMD_MFM),
+                               (uint8_t)(head << 2 | d->unit),
+                               cylinder,
+                               head,
+                               id,
+                               size_code,
+                               id,
+                               0x1B,
+                               size_code ? 0xFF : 0x80};
+    block_status status     = BLOCK_ERROR;
+
+    set_rate(rate);
+
+    for(int attempt = 0; attempt < tries; attempt++)
+    {
+        status =
+            seek(d, cylinder, head) ? data_command(command, sizeof(command), write, 128u << size_code) : BLOCK_ERROR;
+
+        if(status == BLOCK_OK || status == BLOCK_WRITE_PROTECTED) break;
+
+        recalibrate(d);
+    }
+
+    return status;
+}
+
 /** Reads one sector of cylinder 0 to try a mode out. */
 static bool probe(fdc_drive *d, const floppy_mode *m, uint8_t head, uint8_t sector)
 {
@@ -514,6 +555,22 @@ static bool detect_at(fdc_drive *d, const floppy_format **list, size_t count, ui
     return false;
 }
 
+/** The XDF format of the disk, when XDF's view is on and its boot sector, 81h on cylinder 0, says it is one. */
+static const xdf_format *detect_xdf(fdc_drive *d)
+{
+    if(!xdf_on || (d->type != FLOPPY_DRIVE_1200K && d->type != FLOPPY_DRIVE_1440K && d->type != FLOPPY_DRIVE_2880K))
+        return NULL;
+
+    if(raw_command(d, false, 0, 0, 0x81, 2, FLOPPY_RATE_500K, 1) != BLOCK_OK) return NULL;
+
+    const xdf_format *f = xdf_format_of(buffer);
+
+    // 5.25" XDF in 5.25" drives, 3.5" XDF in 3.5" ones.
+    if(!f || (f->sectors == 19) != (d->type == FLOPPY_DRIVE_1200K)) return NULL;
+
+    return f;
+}
+
 /** Finds the media's format, or leaves it unknown. */
 static void detect(fdc_drive *d)
 {
@@ -523,6 +580,14 @@ static void detect(fdc_drive *d)
     floppy_mode          m;
 
     d->mode.format = NULL;
+    xdf_cached     = -1;
+
+    // An XDF disk is read through XDF's view, at the high density rate of the drive's own format.
+    if((d->xdf = detect_xdf(d)) != NULL)
+    {
+        floppy_mode_for(d->type, list[0], &d->mode);
+        return;
+    }
 
     for(size_t i = 0; i < count; i++)
     {
@@ -572,6 +637,7 @@ static block_status look(fdc_drive *d)
         device->media_present = false;
         device->sectors       = 0;
         d->mode.format        = NULL;
+        d->xdf                = NULL;
 
         return BLOCK_NO_MEDIA;
     }
@@ -580,9 +646,11 @@ static block_status look(fdc_drive *d)
     device->media_present = true;
     detect(d);
     device->read_only = drive_status(d) & ST3_PROTECTED;
-    device->sectors   = d->mode.format ? floppy_format_sectors(d->mode.format) : 0;
+    device->sectors   = d->xdf ? xdf_total(d->xdf) : d->mode.format ? floppy_format_sectors(d->mode.format) : 0;
 
-    if(d->mode.format)
+    if(d->xdf)
+        klog("fdc", "%s: XDF %s disk%s", device->name, d->xdf->name, device->read_only ? ", write-protected" : "");
+    else if(d->mode.format)
         klog("fdc", "%s: %uK disk%s", device->name, d->mode.format->kib, device->read_only ? ", write-protected" : "");
     else
         klog("fdc", "%s: a disk in a format not known", device->name);
@@ -605,6 +673,134 @@ static block_status check_media(block_device *device)
     return status == BLOCK_MEDIA_CHANGED ? BLOCK_OK : status;
 }
 
+/** Loads logical cylinder @p cylinder of an XDF disk into the cache, from its sectors from 81h on. */
+static block_status xdf_load(fdc_drive *d, uint8_t cylinder)
+{
+    const xdf_format *f   = d->xdf;
+    uint32_t          per = 2u * f->sectors;
+
+    if(xdf_cached == d->unit * 256 + cylinder) return BLOCK_OK;
+
+    xdf_cached = -1;
+    base_memset(xdf_cache, 0, per * 512);
+
+    for(uint8_t head = 0; head < XDF_HEADS; head++)
+    {
+        xdf_sector sectors[24];
+        size_t     count = xdf_track_sectors(f, cylinder, head, sectors, 24);
+
+        for(size_t i = 0; i < count; i++)
+        {
+            // The standard sectors are not in XDF's view.
+            if(sectors[i].id < 0x81) continue;
+
+            block_status status =
+                raw_command(d, false, cylinder, head, sectors[i].id, sectors[i].size_code, FLOPPY_RATE_500K, TRIES);
+
+            if(status != BLOCK_OK) return status;
+
+            // Its logical sectors, and the copies of them.
+            for(uint32_t position = 0; position < per; position++)
+            {
+                xdf_place p;
+
+                if(xdf_locate(f, cylinder * per + position, false, &p) && p.kind != XDF_NONE && p.head == head &&
+                   p.id == sectors[i].id)
+                    base_memcpy(xdf_cache + position * 512, buffer + p.offset, 512);
+            }
+        }
+    }
+
+    xdf_cached = d->unit * 256 + cylinder;
+    return BLOCK_OK;
+}
+
+/** Writes the sector @p head, @p id of the cached cylinder from its logical sectors in the cache. */
+static block_status xdf_store(fdc_drive *d, uint8_t cylinder, uint8_t head, uint8_t id, uint8_t size_code)
+{
+    const xdf_format *f   = d->xdf;
+    uint32_t          per = 2u * f->sectors;
+
+    for(uint32_t position = 0; position < per; position++)
+    {
+        xdf_place p;
+
+        if(xdf_locate(f, cylinder * per + position, false, &p) && p.kind == XDF_SECTOR && p.head == head && p.id == id)
+            base_memcpy(buffer + p.offset, xdf_cache + position * 512, 512);
+    }
+
+    return raw_command(d, true, cylinder, head, id, size_code, FLOPPY_RATE_500K, TRIES);
+}
+
+/**
+ * Reads or writes sectors of an XDF disk through XDF's view (D228), a logical cylinder at a time. Writes change the
+ * sectors that hold the logical ones, whole, and never the second FAT's, read from the first, nor where there is none.
+ */
+static block_status xdf_submit(fdc_drive *d, const block_request *request)
+{
+    const xdf_format *f     = d->xdf;
+    uint32_t          per   = 2u * f->sectors;
+    bool              write = request->operation == BLOCK_WRITE;
+    uint8_t          *data  = request->buffer;
+
+    if(!xdf_cache && !(xdf_cache = kmalloc(2 * 23 * 512))) return BLOCK_ERROR;
+
+    for(uint32_t done = 0; done < request->count;)
+    {
+        uint32_t lba      = (uint32_t)(request->sector + done);
+        uint8_t  cylinder = (uint8_t)(lba / per);
+        uint32_t first    = lba % per;
+        uint32_t count    = request->count - done < per - first ? request->count - done : per - first;
+
+        block_status status = xdf_load(d, cylinder);
+
+        if(status != BLOCK_OK) return status;
+
+        if(!write)
+        {
+            base_memcpy(data + (uint64_t)done * 512, xdf_cache + first * 512, count * 512);
+            done += count;
+            continue;
+        }
+
+        // The logical sectors written, then each sector that holds one of them, once.
+        xdf_place touched[2 * 23];
+        size_t    sectors = 0;
+
+        for(uint32_t i = 0; i < count; i++)
+        {
+            xdf_place p;
+
+            if(!xdf_locate(f, lba + i, false, &p) || p.kind != XDF_SECTOR) continue;
+
+            base_memcpy(xdf_cache + (first + i) * 512, data + (uint64_t)(done + i) * 512, 512);
+
+            bool seen = false;
+
+            for(size_t k = 0; k < sectors && !seen; k++) seen = touched[k].head == p.head && touched[k].id == p.id;
+
+            if(!seen) touched[sectors++] = p;
+        }
+
+        for(size_t k = 0; k < sectors; k++)
+        {
+            status = xdf_store(d, cylinder, touched[k].head, touched[k].id, touched[k].size_code);
+
+            if(status != BLOCK_OK)
+            {
+                xdf_cached = -1;
+                return status;
+            }
+        }
+
+        // The copies of what was written: the second FAT reads the first.
+        xdf_cached = -1;
+        done += count;
+    }
+
+    return BLOCK_OK;
+}
+
 static block_status submit(block_device *device, const block_request *request)
 {
     fdc_drive *d = device->driver;
@@ -615,9 +811,24 @@ static block_status submit(block_device *device, const block_request *request)
     begin(d);
 
     // A disk changed since it was last looked at: nothing of the old one may reach it.
-    block_status status = (inb(FDC_DIR) & DIR_CHANGE) ? look(d) : BLOCK_OK;
+    block_status status = (inb(FDC_DIR) & DIR_CHANGE) || d->look_again ? look(d) : BLOCK_OK;
 
     if(status == BLOCK_OK && !d->mode.format) status = BLOCK_ERROR;
+
+    if(status == BLOCK_OK && d->xdf)
+    {
+        status = xdf_submit(d, request);
+
+        if(status != BLOCK_OK && (inb(FDC_DIR) & DIR_CHANGE) && look(d) == BLOCK_OK) status = BLOCK_MEDIA_CHANGED;
+
+        if(status != BLOCK_OK)
+            klog("fdc", "%s: XDF %s at %u failed: %s", device->name,
+                 request->operation == BLOCK_WRITE ? "write" : "read", (uint32_t)request->sector,
+                 block_status_text(status));
+
+        end(d);
+        return status;
+    }
 
     const floppy_format *f     = d->mode.format;
     bool                 write = request->operation == BLOCK_WRITE;
@@ -686,7 +897,9 @@ static block_status floppy_info(block_device *device, block_floppy_info *info)
     for(size_t i = 0; i < count; i++)
         info->formats[i] = (block_geometry){list[i]->cylinders, list[i]->heads, list[i]->sectors, 512};
 
-    if(device->media_present && d->mode.format)
+    if(device->media_present && d->xdf)
+        info->media = (block_geometry){XDF_CYLINDERS, XDF_HEADS, d->xdf->sectors, 512};
+    else if(device->media_present && d->mode.format)
         info->media = (block_geometry){d->mode.format->cylinders, d->mode.format->heads, d->mode.format->sectors, 512};
 
     return BLOCK_OK;
@@ -714,9 +927,11 @@ static block_status format_track(block_device *device, const block_format_reques
     if(status == BLOCK_OK && (drive_status(d) & ST3_PROTECTED)) status = BLOCK_WRITE_PROTECTED;
 
     // The disk takes the new format from its first track on.
-    if(status == BLOCK_OK && (changed || d->mode.format != f || !device->media_present))
+    if(status == BLOCK_OK && (changed || d->mode.format != f || d->xdf || !device->media_present))
     {
         d->mode               = m;
+        d->xdf                = NULL;
+        xdf_cached            = -1;
         device->media_present = true;
         device->read_only     = false;
         device->sectors       = floppy_format_sectors(f);
@@ -784,36 +999,21 @@ static block_status raw_sector(block_device *device, const block_raw_sector *req
 
     block_status status = raw_begin(d, write, request->rate);
 
-    if(write && status == BLOCK_OK) base_memcpy(buffer, request->buffer, bytes);
-
-    // One sector, by its ID; the data length only counts for 128-byte sectors.
-    uint8_t command[9] = {(uint8_t)((write ? CMD_WRITE : CMD_READ) | CMD_MFM),
-                          (uint8_t)(request->head << 2 | d->unit),
-                          request->cylinder,
-                          request->head,
-                          request->id,
-                          request->size_code,
-                          request->id,
-                          0x1B,
-                          request->size_code ? 0xFF : 0x80};
-
-    for(int attempt = 0; status == BLOCK_OK && attempt < TRIES; attempt++)
+    if(status == BLOCK_OK)
     {
-        if(!seek(d, request->cylinder, request->head))
-            status = BLOCK_ERROR;
-        else
-            status = data_command(command, sizeof(command), write, bytes);
+        if(write) base_memcpy(buffer, request->buffer, bytes);
 
-        if(status == BLOCK_OK || status == BLOCK_WRITE_PROTECTED) break;
-
-        recalibrate(d);
-
-        if(attempt + 1 < TRIES) status = BLOCK_OK;
+        status = raw_command(d, write, request->cylinder, request->head, request->id, request->size_code, request->rate,
+                             TRIES);
     }
 
     if(status == BLOCK_OK && !write) base_memcpy(request->buffer, buffer, bytes);
 
-    if(write) d->look_again = true;
+    if(write)
+    {
+        d->look_again = true;
+        xdf_cached    = -1;
+    }
 
     end(d);
     return status;
@@ -851,6 +1051,7 @@ static block_status raw_format(block_device *device, const block_raw_format *req
 
     // The disk's format may be another now.
     d->look_again = true;
+    xdf_cached    = -1;
 
     end(d);
     return status;
@@ -883,8 +1084,31 @@ static bool drive_answers(uint8_t unit)
     return found;
 }
 
+/** DOS64_SYS_XDF (D228): XDF's view on (1) or off (0), or -1 to ask; returns the old setting. */
+static int64_t sys_xdf(syscall_frame *frame)
+{
+    int64_t wanted = (int64_t)SYSCALL_ARG0(frame);
+    bool    was    = xdf_on;
+
+    if(wanted >= 0 && (wanted != 0) != xdf_on)
+    {
+        xdf_on     = wanted != 0;
+        xdf_cached = -1;
+
+        // The disks in the drives are looked at again, through the view or not.
+        for(int unit = 0; unit < 2; unit++) drives[unit].look_again = true;
+
+        klog("fdc", "XDF %s", xdf_on ? "on" : "off");
+    }
+
+    return was;
+}
+
 void fdc_init(void)
 {
+    // XDF.COM loads and unloads whether there is a controller or not, as on PC-DOS.
+    syscall_register(DOS64_SYS_XDF, sys_xdf);
+
     acpi_floppy acpi;
 
     // ACPI lists the floppy controller as a PNP0700 device. Some firmware leaves floppy drives in CMOS register 10h on

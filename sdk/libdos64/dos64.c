@@ -292,6 +292,8 @@ int64_t dos64_unjoin(int drive) { return dos64_syscall(DOS64_SYS_UNJOIN, (uint64
 int64_t dos64_join_path(int drive, char *buffer, size_t size)
 { return dos64_syscall(DOS64_SYS_JOIN_PATH, (uint64_t)(drive), (uint64_t)(buffer), (uint64_t)(size), 0, 0, 0); }
 
+int64_t dos64_xdf(int setting) { return dos64_syscall(DOS64_SYS_XDF, (uint64_t)(int64_t)(setting), 0, 0, 0, 0, 0); }
+
 int64_t dos64_uefi_get_variable(const char *name, const dos64_guid *vendor, uint32_t *attributes, void *buffer,
                                 size_t size)
 {

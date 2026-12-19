@@ -268,6 +268,8 @@ extern "C"
     int64_t        dos64_unjoin(int drive);
     /** The directory a joined drive (1 for A:) is, as "C:\\MNT". */
     int64_t        dos64_join_path(int drive, char *buffer, size_t size);
+    /** XDF's view of the floppy drives: 1 on, 0 off, -1 to ask; returns the old setting (D228). */
+    int64_t        dos64_xdf(int setting);
     /** Reads a UEFI variable; returns its size. */
     int64_t dos64_uefi_get_variable(const char *name, const dos64_guid *vendor, uint32_t *attributes, void *buffer,
                                     size_t size);

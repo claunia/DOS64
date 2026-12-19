@@ -3967,3 +3967,16 @@ they name, through the block layer's optional raw operations, which only the flo
 drives, and other drives, answer `DOS64_E_NOT_SUPPORTED`. Writing and formatting a volume's disk need its lock, as
 sector writes do; the disk cache is emptied first, and the driver finds the disk's format again before the next read, as
 after a disk change.
+
+### D228: The floppy controller driver reads XDF disks itself, which XDF turns on
+
+2026-12-19. PC-DOS 7's XDF.COM stayed resident and translated INT 13h's reads of an XDF disk's logical sectors into
+those of its big sectors. DOS64's programs reach disks through the kernel, so the floppy controller driver does it:
+`DOS64_SYS_XDF` turns its XDF view on and off, which `XDF` and `XDF /U` call, with XDF.COM's messages. With the view on,
+a 5.25" high density drive or a 3.5" one looks at a disk for an XDF boot sector, 81h on cylinder 0, before its standard
+formats; an XDF disk is then 3040 or 3680 logical sectors through D226's layout, and the FAT12 driver mounts it as any
+other volume, as its BIOS parameter block describes it. The driver reads a logical cylinder at a time into a cache, from
+its sectors from 81h on, and writes the sectors that hold what was written, whole; it never writes the second FAT, which
+it reads from the first, nor where there is no sector, which reads as zeros. The view is off until XDF turns it on, as
+on PC-DOS, and turning it on or off makes the drives look at their disks again. USB floppy drives read only standard
+formats, so they have none.

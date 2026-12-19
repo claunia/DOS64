@@ -666,6 +666,13 @@ extern "C"
  * joined. */
 #define DOS64_SYS_JOIN_PATH 0x0787
 
+/**
+ * (1 on, 0 off, -1 to ask): XDF's view of the floppy controller's drives, which XDF.COM turns on and XDF /U off;
+ * returns the old setting. With it on, an XDF disk is read and written as its logical sectors, which the FAT driver
+ * mounts (D228). The disks in the drives are looked at again when it changes.
+ */
+#define DOS64_SYS_XDF 0x0788
+
     // Group 0x08: system.
 
 /** (): DOS64's version; RDX gets the DOS version programs see, 7.10. */
