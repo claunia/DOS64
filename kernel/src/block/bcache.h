@@ -30,8 +30,12 @@
 
 #include "block/block.h"
 
-#define BCACHE_DEFAULT_BUFFERS 256
-#define BCACHE_SECTOR_MAX      4096
+#define BCACHE_MIN_BUFFERS 256    ///< 1 MiB: the smallest cache made at start.
+#define BCACHE_MAX_BUFFERS 16384  ///< 64 MiB: the largest one made at start, or set.
+#define BCACHE_SECTOR_MAX  4096
+
+/** The cache made at start: 1/128 of the memory, from 1 to 64 MiB, so that every drive is cached as soon as it is. */
+uint32_t bcache_default_buffers(void);
 
 /** Sets up the cache with @p buffers sectors of up to BCACHE_SECTOR_MAX bytes. */
 bool bcache_init(uint32_t buffers);

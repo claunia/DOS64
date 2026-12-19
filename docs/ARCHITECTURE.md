@@ -3396,3 +3396,12 @@ a file that is not an .EXE or breaks MS-DOS's limits (64 KB, no stack, CS:IP 000
 to show the header and the relocations, /L=seg for the segment without asking, and /X to convert files beyond MS-DOS's
 limits. Its relocations are sorted before they are applied, as an .EXE file need not list them in the order of the
 places they patch.
+
+### D188: The disk cache is sized from memory at start, so FASTOPEN has nothing left to do
+
+2026-12-19. The kernel makes its disk cache when it starts, before the disks are found, so every drive is cached from
+its first use, its directories and FATs included: what MS-DOS's FASTOPEN remembered of file locations, the cache keeps
+as sectors, and FASTOPEN is left out. The cache takes 1/128 of the memory, at least 1 MiB (256 buffers of 4 KiB) and at
+most 64 MiB (16384 buffers), where it took 256 buffers on any computer; BUFFERS= still makes it larger, up to the same
+64 MiB. The cache's hash table has 4096 buckets instead of 256, so the largest cache keeps chains of four sectors or so.
+SHARE is left out too: sharing files with other computers is NET SHARE's (D161).

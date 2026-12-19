@@ -38,7 +38,7 @@ extern "C"
 {
 #endif
 
-#define CACHE_HASH_BUCKETS 256
+#define CACHE_HASH_BUCKETS 4096  ///< Short chains for the largest cache the kernel makes, 16384 sectors.
 
     /** Where sectors come from and go to. Both return 0 on success and an error code otherwise. */
     typedef struct

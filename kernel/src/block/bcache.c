@@ -85,6 +85,15 @@ static void on_tick(uint64_t ticks)
 
 uint32_t bcache_size(void) { return buffer_count; }
 
+uint32_t bcache_default_buffers(void)
+{
+    uint64_t buffers = pmm_total_pages() * PAGE_SIZE / 128 / BCACHE_SECTOR_MAX;
+
+    return buffers < BCACHE_MIN_BUFFERS   ? BCACHE_MIN_BUFFERS
+           : buffers > BCACHE_MAX_BUFFERS ? BCACHE_MAX_BUFFERS
+                                          : (uint32_t)buffers;
+}
+
 void bcache_usage_of(const block_device *disk, bcache_usage *usage)
 {
     *usage = (bcache_usage){.address = buffer_data};

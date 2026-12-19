@@ -52,7 +52,7 @@
 
 #define CONFIG_MAX_BYTES (1U << 20)
 #define FILES_MAXIMUM    4096
-#define BUFFERS_MAXIMUM  16384
+#define BUFFERS_MAXIMUM  BCACHE_MAX_BUFFERS
 
 /** What CONFIG.SYS set, for DOS64_SYS_CONFIG_INFO. */
 static dos64_config_info settings = {.size = sizeof(dos64_config_info), .country = 1, .numlock = 0xFF};
