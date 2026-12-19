@@ -46,7 +46,7 @@ data area as it was, so UNFORMAT can put the old volume back, as long as
 nothing was written to the new one. A diskette formatted track by track, with
 /U or another format, cannot be unformatted; nor can a volume without a FAT
 or exFAT file system, or one without room for MIRROR.FIL, for which FORMAT
-asks whether to go on. See <MIRROR>.
+asks whether to go on. See <UNFORMAT> and <MIRROR>.
 
 Without /FS, the file system follows the partition type: FAT12 or FAT16 for
 the FAT types, FAT32 for the FAT32 types, exFAT for type 07. For GPT

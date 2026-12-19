@@ -1,0 +1,47 @@
+.topic UNFORMAT
+.title UNFORMAT
+Puts a FAT or exFAT drive back as it was before FORMAT formatted it, or as
+MIRROR last saved it; or puts back the fixed disks' partition tables that
+MIRROR /PARTN saved.
+
+UNFORMAT drive: [/J] [/L] [/TEST] [/P]
+UNFORMAT /PARTN [/L]
+
+  drive:   The drive to put back.
+  /J       Only checks the image against the drive; writes nothing.
+  /L       Lists the files of the drive once it is put back; with /PARTN,
+           lists the partitions saved and writes nothing.
+  /TEST    Shows which sectors would be written; writes nothing.
+  /P       Sends the messages to the printer too.
+  /PARTN   Puts back the partition tables from PARTNSAV.FIL.
+.page Notes
+<FORMAT>, unless given /U, and <MIRROR> save an image of the drive's system
+area in MIRROR.FIL, and MIRORSAV.FIL tells UNFORMAT where its sectors are.
+UNFORMAT finds the image, checks it, says when and by what it was saved, and
+writes its sectors back where they were read from, with the drive locked.
+When MIRROR.BAK holds an older image too, UNFORMAT asks which to use: L for
+the last, P for the prior one.
+
+After FORMAT, the drive comes back exactly as it was before the format, if
+nothing was written to it since. After damage, MIRROR's image puts back the
+boot sector, the FATs and the root directory as they were when MIRROR ran:
+files created, changed or deleted since are not as they are on the disk, so
+run <CHKDSK> afterwards. The image must be of a volume of the same size.
+
+UNFORMAT /PARTN asks for the drive with PARTNSAV.FIL, A: when Enter is
+pressed, and for each disk in it that is still the same size, asks whether to
+write its partition tables back. Restart DOS64 afterwards for the partitions
+to be used.
+
+Exit codes: 0 done, or nothing to do; 1 no image, an error, or cancelled.
+
+Related: <MIRROR>, <FORMAT>, <CHKDSK>
+.page Examples
+  UNFORMAT A:
+Puts back the diskette in A: as it was before FORMAT.
+
+  UNFORMAT C: /J
+Checks the image of drive C: against the drive, writing nothing.
+
+  UNFORMAT /PARTN /L
+Lists the partitions PARTNSAV.FIL holds.

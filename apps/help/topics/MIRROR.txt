@@ -34,7 +34,7 @@ disk. Keep it on a diskette, away from the disks it describes.
 
 Exit codes: 0 saved, 1 a drive could not be saved or an invalid parameter.
 
-Related: <FORMAT>, <CHKDSK>
+Related: <FORMAT>, <UNFORMAT>, <CHKDSK>
 .page Examples
   MIRROR
 Saves the current drive's system area.

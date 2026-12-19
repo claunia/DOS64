@@ -236,6 +236,20 @@ Boot with a FAT12 diskette with files in A:, an exFAT disk as D: and a FAT32 one
    itself. Every other sector that differs between the copy and the formatted image is MIRROR.FIL's, or one of the old
    volume's FAT, bitmap and directory sectors that list it.
 
+## UNFORMAT
+
+With the disks FORMAT's scenario formatted:
+
+1. **Checking.** `UNFORMAT A: /J` says the last image was saved by FORMAT, of a FAT12 volume, and how many of its
+   sectors differ from the drive; it writes nothing.
+2. **Putting back.** `UNFORMAT A: /L`, `UNFORMAT D:` and `UNFORMAT E:`, answered Y, say `Drive X: is put back`; /L
+   lists README.MD, ROADMAP.MD and MIRROR.FIL. On the host, `fsck.fat -n` and `fsck.exfat -n` find the three volumes
+   clean, E:'s DOCS tree is back, and the files are the same as in the copies.
+3. **The prior image.** After `MIRROR A:` twice, `UNFORMAT A: /TEST` names the last and the prior image, takes P,
+   and shows `Would write sectors 0 to 32.` without writing.
+4. **Partition tables.** After `MIRROR /PARTN`, `UNFORMAT /PARTN /L` lists disk 1's two partitions, types 06 and EF;
+   `UNFORMAT /PARTN`, answered Y, writes them back.
+
 ## Expected result
 
 Each program does what its scenario says, with the messages it gives.
