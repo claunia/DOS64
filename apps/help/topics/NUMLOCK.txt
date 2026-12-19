@@ -1,0 +1,16 @@
+.topic NUMLOCK
+.title NUMLOCK (CONFIG.SYS)
+Turns Num Lock on or off at start-up.
+
+  NUMLOCK=ON|OFF
+.page Notes
+In a menu block, NUMLOCK sets Num Lock before that menu is shown, so that
+the keypad can be used, or not, to choose an item. Anywhere else, it takes
+effect when its line is carried out. Without NUMLOCK, DOS64 leaves Num
+Lock as it is. A value other than ON or OFF gives "Error in CONFIG.SYS
+line n".
+
+Related: <CONFIG.SYS>, <MENUITEM>
+.page Examples
+  NUMLOCK=OFF
+    Leaves the keypad as cursor keys.

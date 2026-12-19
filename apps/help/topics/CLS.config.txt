@@ -1,0 +1,11 @@
+.extend CLS
+.page CONFIG.SYS
+In CONFIG.SYS, CLS clears the screen and puts the cursor at its top left
+corner. It comes from DR-DOS, and helps CONFIG.SYS draw a screen of its
+own with ECHO and CPOS.
+
+  CLS
+
+  CLS
+  ECHO Starting DOS64 with the network
+    Clears the screen, then writes a line at the top.

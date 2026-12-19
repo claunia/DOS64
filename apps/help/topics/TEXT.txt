@@ -1,0 +1,26 @@
+.topic TEXT ENDTEXT
+.title TEXT and ENDTEXT
+.usage TEXT
+.page Notes
+The lines between TEXT and ENDTEXT are shown exactly as they are in the
+file: their blanks are kept, and neither variables nor redirection
+characters in them have any meaning. This makes TEXT handy for menus and
+help screens in batch files.
+
+ENDTEXT must be alone on its line, though blanks and an @ before it are
+allowed. When the file has no ENDTEXT, TEXT shows every line up to the end
+and reports that ENDTEXT is missing. Outside a batch file, TEXT reports an
+error; ENDTEXT run on its own does nothing.
+
+Output redirection on the TEXT line applies to the lines it shows.
+
+Related: <ECHO>, <BATCH>
+.page Examples
+  @ECHO OFF
+  TEXT
+  1. Start the editor
+  2. Back up the files
+  3. Quit
+  ENDTEXT
+  CHOICE /C:123 Your choice
+Shows a three-line menu, then asks for 1, 2 or 3.

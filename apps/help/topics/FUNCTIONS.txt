@@ -1,0 +1,221 @@
+.topic FUNCTIONS
+.title Variable functions
+A variable function is written %@name[arguments]. Before the command runs,
+COMMAND.COM replaces it with the function's result, as it does variables.
+The arguments are expanded first, so functions and variables may be used
+in them, and they are separated by commas. A comma within double or back
+quotes does not separate. Names are not case sensitive.
+
+<FUNCTION> defines functions of one's own, which are called the same way;
+see the Notes page.
+
+Strings
+
+  @LEN[s]              The length of s.
+  @UPPER[s], @LOWER[s] s in upper or lower case.
+  @TRIM[s]             s without blanks at its ends.
+  @LEFT[n,s]           The first n characters; with -n, all but the last n.
+  @RIGHT[n,s]          The last n characters; with -n, all but the first n.
+  @INSTR[start,len,s]  len characters of s from start (from 0); len may be
+                       left empty for the rest, or negative to count from
+                       the right.
+  @SUBSTR[s,start,len] The same, with the string first.
+  @INDEX[s,t[,n]]      Where the nth t is in s (from 0), or -1; a negative
+                       n counts from the end, 0 gives how many there are.
+  @INSERT[n,t,s]       s with t put in after its first n characters.
+  @REPLACE[a,b,s]      s with every a replaced with b.
+  @STRIP[chars,s]      s without the characters in chars (quote chars to
+                       include a comma).
+  @REPEAT[c,n]         The character c n times.
+  @FORMAT[[-][0]w[.m],s] s padded to w characters, on the left (or right
+                       with -), with zeros with 0; at most m characters.
+  @WORD[["sep",]n,s]   Word n of s, from 0 (-n from the end); words are
+                       separated by runs of blanks and commas, or of sep.
+  @FIELD[["sep",]n,s]  The same, but each separator ends a field, so
+                       fields may be empty.
+  @WORDS[["sep",]s]    How many words s has.
+  @CAPS[["sep",]s]     s with the first letter of each word upper case.
+  @ASCII[s]            The codes of s's characters, separated by blanks.
+  @CHAR[n ...]         The characters with these codes.
+  @WILD[s,pattern]     1 when s matches the wildcards in pattern, else 0.
+
+Numbers
+
+  @EVAL[expression]    The value of an arithmetic expression; see Notes.
+  @INC[e], @DEC[e]     The expression's value plus or minus 1.
+  @ABS[n]              n without its sign.
+  @INT[n]              n's whole part.
+  @DECIMAL[n]          n's decimals (the digits after the point).
+  @COMMA[n]            n with commas between groups of three digits.
+  @DIGITS[s]           1 when s is digits alone, else 0.
+  @NUMERIC[s]          1 when s is a number (signs, commas, a point).
+  @MAX[n,...]          The largest of the whole numbers given.
+  @MIN[n,...]          The smallest of them.
+  @CONVERT[from,to,n]  n from base from into base to (bases 2 to 36).
+  @RANDOM[min,max]     A random whole number from min to max.
+
+Dates and times
+
+A date is mm-dd-yy in the country's order (or dd-mm-yy, yy-mm-dd), or
+yyyy-mm-dd; -, / or . separate the parts. Two-digit years are 1980 to 2079.
+
+  @DATE[date]          Days from 1 January 1980 to the date.
+  @MAKEDATE[n[,f]]     The date n days after 1 January 1980. f is 0 the
+                       country's format, 1 mm/dd/yy, 2 dd/mm/yy,
+                       3 yy/mm/dd, 4 yyyy-mm-dd.
+  @DAY[date]           The day of the month.
+  @MONTH[date]         The month.
+  @YEAR[date]          The year.
+  @DOW[date]           The day of the week, as Mon.
+  @DOWF[date]          The day of the week, as Monday.
+  @DOWI[date]          The day of the week, Sunday 1 to Saturday 7.
+  @DOY[date]           The day of the year.
+  @TIME[hh:mm:ss]      Seconds since midnight.
+  @MAKETIME[n]         n seconds as hh:mm:ss.
+  @MAKEAGE[date[,time]] The date and time as one number, packed as FAT
+                       keeps them, to compare with @FILEAGE.
+
+Files
+
+Units: b bytes, k kibibytes, K thousands of bytes, m mebibytes, M millions
+of bytes. Attributes: R H S A D, - before one that must be clear, N none.
+Stamps: w written (the default), a accessed, c created.
+
+  @FILES[spec[,attr]]  How many files match spec.
+  @EXPAND[spec[,attr]] The names that match, separated by blanks.
+  @FINDFIRST[spec[,attr]] The first name that matches.
+  @FINDNEXT[]          The next one; empty when there are no more.
+  @FINDCLOSE[]         Ends the search; gives 0.
+  @FILESIZE[spec[,u[,a]]] The size of the files that match, in unit u;
+                       with a third argument, the space they take on disk;
+                       -1 when none match.
+  @FILEDATE[f[,stamp[,format]]] The file's date; formats as @MAKEDATE.
+  @FILETIME[f[,stamp[,s]]] The file's time as hh:mm, hh:mm:ss with s.
+  @FILEAGE[f[,stamp]]  The file's date and time as one number; -1 when it
+                       does not exist.
+  @ATTRIB[f[,attr[,p]]] Without attr, the attributes as RHSAD letters (_
+                       for those clear); with attr, 1 when the file has
+                       exactly those (some of them with p), else 0.
+  @CRC32[f]            The file's CRC-32, in hexadecimal; -1 on error.
+  @LINE[f,n]           Line n of the file, from 0; **EOF** past its end.
+                       CON reads standard input.
+  @LINES[f]            The number of the file's last line, from 0.
+  @SELECT[f,top,left,bottom,right,title[,1]] Shows the file's lines in a
+                       window and gives the one chosen; 1 sorts them.
+  @DESCRIPT[f]         The file's description.
+  @INIREAD[f,sect,key] A key's value in an .INI file.
+  @INIWRITE[f,sect,key,value] Sets a key in an .INI file; 0, or -1.
+  @UNIQUE[[dir]]       Creates an empty file with a new name; its path.
+
+Names
+
+  @FULL[name]          The full path of a name; @TRUENAME and @LFN too.
+  @SFN[name]           The short (8.3) name; @ALTNAME too.
+  @PATH[name]          The drive and directory part, with its last \.
+  @FILENAME[name]      The name and extension.
+  @NAME[name]          The name without its extension.
+  @EXT[name]           The extension, without its dot.
+  @SEARCH[name[,path]] The full path of the program PATH finds (with the
+                       extensions tried), or of name along path.
+
+Files by handle
+
+  @FILEOPEN[f[,mode]]  Opens a file; its handle, or -1. mode: r (the
+                       default), w, a, with + to read and write.
+  @FILEREAD[h[,n]]     The next line, or n bytes; **EOF** at the end.
+  @FILEWRITE[h,s]      Writes s and a line end; the bytes written, or -1.
+  @FILEWRITEB[h,n,s]   Writes n bytes of s.
+  @FILESEEK[h,n[,o]]   Moves to n from the start (o 0), here (1) or the
+                       end (2); the new position.
+  @FILESEEKL[h,n]      Moves to the start of line n, from 0.
+  @FILECLOSE[h]        Closes the file; 0, or -1.
+
+Drives
+
+  @DISKFREE[d[,u]]     Free space on drive d (the current one if empty).
+  @DISKTOTAL[d[,u]]    The drive's size.
+  @DISKUSED[d[,u]]     The space in use.
+  @LABEL[d]            The volume label.
+  @READY[d]            1 when the drive can be read, else 0.
+  @REMOVABLE[d]        1 for a floppy disk drive.
+  @CDROM[d]            1 for a CD-ROM drive.
+  @REMOTE[d]           0.
+  @DEVICE[name]        1 when name is a character device, as NUL or COM1.
+  @LPT[n]              0.
+
+Memory and the screen
+
+  @DOSMEM[[u]]         The largest block of memory free.
+  @EXTENDED[[u]], @XMS[[u]] The same.
+  @EMS[[u]]            0.
+  @READSCR[row,col,n]  n characters read from the screen at row, col.
+
+The shell
+
+  @IF[condition,a,b]   a when the condition holds, else b; conditions are
+                       those of <IF>.
+  @EXEC[command]       Runs the command; its result. @EXEC[@command]
+                       gives nothing.
+  @EXECSTR[command]    Runs the command; the first line it writes.
+  @ALIAS[name]         An alias's value.
+  @FUNCTION[name]      A user function's value.
+  @MASTER[var]         The variable's value.
+  @ERRTEXT[n]          The text of system error n.
+  @TIMER[n]            How long timer n (1 to 3) has run; see <TIMER>.
+.page Notes
+Arithmetic in @EVAL
+
+@EVAL takes numbers with up to 20 digits before the point and 10 after,
+and hexadecimal numbers such as 0x1F. Its operators, from first to last:
+
+  ( )             Grouping.
+  - +             Sign.
+  **              Power (to a whole number).
+  * / \ %         Times, divided by, whole division, remainder.
+  + -             Plus, minus.
+  <<<< >> & | ^     Shifts, AND, OR, XOR of whole numbers.
+
+AND, OR and XOR may be written as words. On a command line |, ^, &&, <<
+and > mean pipes, separators, conditions and redirection before functions
+are worked out: use the words, or the escape character before them.
+
+=x.y at the end of the expression shows at least x and at most y
+decimals; otherwise EvalMin and EvalMax of <COMMAND.INI> (SETDOS /F)
+decide, 0 and 10 by default.
+
+Errors
+
+A function that fails shows why, such as "Syntax error" or "Unknown
+function", and is replaced with nothing. Division by zero and overflow
+in @EVAL are errors too.
+
+User functions
+
+FUNCTION name=value defines a function. When %@name[...] is called, %1,
+%2 and on in the value are the arguments, separated by commas, %0 is the
+name, %& all the arguments and %n& those from the nth on. The value is
+then expanded. Back quotes around the value in FUNCTION keep it from being
+expanded when it is defined. User functions come before the built-in
+ones, so they may take their place. UNFUNCTION removes them.
+
+Related: <VARIABLES>, <FUNCTION>, <UNFUNCTION>, <IF>, <BATCH>
+.page Examples
+  ECHO %@UPPER[%1]
+Shows the first parameter in upper case.
+
+  SET N=%@EVAL[%N + 1]
+Adds one to the variable N.
+
+  ECHO %@EVAL[10 / 3=2]
+Shows 3.33.
+
+  IF %@FILESIZE[REPORT.TXT,k] GT 100 ECHO Large
+Says "Large" when REPORT.TXT is over 100 KiB.
+
+  ECHO %@NAME[%_BATCHNAME] is running
+Shows the running batch file's name without its extension.
+
+  FUNCTION SQUARE=`%@EVAL[%1 * %1]`
+  ECHO %@SQUARE[12]
+Defines a function SQUARE and shows 144. The back quotes keep the value
+from being expanded when it is defined.

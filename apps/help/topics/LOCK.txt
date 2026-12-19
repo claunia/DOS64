@@ -1,0 +1,18 @@
+.topic LOCK UNLOCK
+.title LOCK and UNLOCK
+.usage LOCK
+.page Notes
+Under Windows 95, LOCK gave a program direct access to a drive, keeping
+other programs away from it, and UNLOCK gave the drive back. DOS64 runs one
+program at a time and has no such locks, so LOCK and UNLOCK accept any
+argument, do nothing and end with exit code 0.
+
+They are kept so that batch files that use them before running disk tools
+run without errors on DOS64.
+
+Related: <CHKDSK>, <SCANDISK>, <FORMAT>
+.page Examples
+  LOCK C:
+  SCANDISK C:
+  UNLOCK C:
+    Checks drive C:; LOCK and UNLOCK do nothing.

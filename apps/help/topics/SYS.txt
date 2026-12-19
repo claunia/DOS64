@@ -1,0 +1,80 @@
+.topic SYS
+.title SYS
+Copies the DOS64 system files to a drive, so that DOS64 starts from it, and
+manages the firmware's UEFI boot entries.
+
+SYS [drive1:][path] drive2: [/DEFAULT] [/NOBOOT]
+SYS /LIST
+SYS /DEFAULT:nnnn
+
+  [drive1:][path]  Where the system files are: the drive DOS64 started from
+                   when not given.
+  drive2:          The drive to copy them to.
+  /DEFAULT         Makes the drive's boot entry the one the firmware starts
+                   first.
+  /NOBOOT          Leaves the UEFI boot entries alone.
+  /LIST            Lists the UEFI boot entries.
+  /DEFAULT:nnnn    Makes boot entry Boot nnnn the one the firmware starts
+                   first.
+
+The loader goes on the EFI System partition of the drive's disk, which SYS
+formats when it is empty. An exFAT drive needs one; FDISK /ESP creates it.
+.page Notes
+DOS64 starts through UEFI, so there is no boot sector to write. The system
+is three files:
+  \DOS64.SYS             The kernel, copied to the drive.
+  \COMMAND.COM           The shell, copied to the drive.
+  \EFI\BOOT\BOOTX64.EFI  The loader, which the firmware runs.
+
+The loader goes on the EFI System partition of the drive's disk, when the
+disk has one; that partition has no drive letter, and SYS formats it as FAT
+when it is not formatted yet. A FAT drive on a disk without an EFI System
+partition gets the loader itself. The firmware cannot read exFAT, so an
+exFAT drive needs an EFI System partition on its disk: create it with
+<FDISK> /ESP.
+
+Without a source, the files come from the drive in COMSPEC, or else the
+first drive that has \DOS64.SYS. The loader is taken from the source, or
+from the EFI System partition of its disk. SYS cannot copy the system to
+the drive it comes from, to a SUBST or ASSIGN drive, or to a read-only
+drive or CD-ROM.
+
+SYS copies only the system. The programs and files of \DOS64 are copied
+with <XCOPY> (XCOPY C:\DOS64 D:\DOS64 /S /E /I).
+
+UEFI boot entries:
+After copying, SYS writes the firmware's boot entry for the drive, named
+"DOS64" or "DOS64 (label)" after the drive's label. An entry already there
+for the same partition is updated rather than doubled; a new one goes last
+in the firmware's boot order, or first with /DEFAULT. The entry names the
+partition by the disk's signature, so the firmware finds it wherever the
+disk is attached. A disk with no partition table gets no entry; /NOBOOT
+writes none.
+
+SYS /LIST shows the entries in the order the firmware tries them, each with
+its number, its name and where it starts from. > marks the default and -
+an entry the firmware passes over. SYS /DEFAULT:nnnn moves entry nnnn, a
+hexadecimal number as /LIST shows it, to the front of the order.
+
+Exit codes:
+  0  Done.
+  1  A parameter was wrong, a file could not be read or written, or the
+     boot entry could not be written.
+
+Related: <FORMAT>, <FDISK>, <XCOPY>, <BOOT>, <LOADER.INI>, <CONFIG.SYS>
+.page Examples
+  SYS D:
+    Makes drive D: start DOS64, and adds a boot entry for it.
+
+  SYS D: /DEFAULT
+    Does the same, and makes the firmware start D: first.
+
+  SYS /LIST
+    Lists the UEFI boot entries.
+
+  SYS /DEFAULT:0003
+    Makes Boot0003 the entry the firmware starts first.
+
+  SYS E:\IMAGE A: /NOBOOT
+    Copies the system files from E:\IMAGE to A:, without writing a boot
+    entry.

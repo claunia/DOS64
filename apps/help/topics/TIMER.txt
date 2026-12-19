@@ -1,0 +1,28 @@
+.topic TIMER
+.title TIMER
+.usage TIMER
+.page Notes
+COMMAND.COM has three stopwatches, numbered 1 to 3, which run on their own.
+Starting one shows "Timer 1 on:" and the time of day. Stopping it shows the
+time of day and the time elapsed, as hours:minutes:seconds.hundredths.
+TIMER /S shows the elapsed time and leaves the stopwatch running; a stopped
+stopwatch shows 0:00:00.00.
+
+The %@TIMER[n] variable function gives the elapsed time of stopwatch n in
+the same form, so a batch file can keep or compare it.
+
+The stopwatches count from the system's tick counter, so changing the time
+of day with TIME does not affect them. They last until the shell ends.
+
+Related: <TIME>, <DELAY>, <FUNCTIONS>, <BATCH>
+.page Examples
+  TIMER
+  XCOPY C:\DATA D:\DATA /S
+  TIMER
+    Measures how long the copy takes.
+
+  TIMER /2 /S
+    Shows how long stopwatch 2 has been running.
+
+  TIMER ON
+    Restarts stopwatch 1 from zero.

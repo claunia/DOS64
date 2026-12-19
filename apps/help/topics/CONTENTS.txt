@@ -1,0 +1,34 @@
+.topic CONTENTS
+.title DOS64 Help: Contents
+Choose a topic with Tab and press Enter, or click it. <HELP> tells how to
+move about; the <INDEX> lists every topic by name.
+
+Starting DOS64
+  <BOOT>           How DOS64 starts, and its UEFI boot entries
+  <LOADER.INI>     The loader's settings: screen mode, log, runtime services
+  <CONFIG.SYS>     The settings DOS64 reads as it starts, and its menus
+  <AUTOEXEC.BAT>   The batch file the shell runs when it starts
+
+The command line
+  <COMMAND>        COMMAND.COM, the command interpreter
+  <KEYS>           Editing the command line, and its history
+  <BATCH>          Batch files
+  <VARIABLES>      Environment and internal variables
+  <FUNCTIONS>      Variable functions
+  <REDIRECTION>    Redirection, pipes and command groups
+  <WILDCARDS>      Wildcards and include lists
+  <RANGES>         Choosing files by date, size, time and name
+  <COLORS>         Colour names
+  <COMMAND.INI>    The shell's settings
+
+Internal commands
+.list commands
+
+Programs
+.list programs
+
+Drivers and data files (and <NETDRIVERS>, every network card's driver)
+.list drivers
+
+CONFIG.SYS directives (more, shared with commands, are in their topics)
+.list directives

@@ -1,0 +1,43 @@
+.topic TOUCH
+.title TOUCH
+.usage TOUCH
+.page Notes
+TOUCH changes one of the three time stamps a file has: the last write
+stamp, which DIR shows, unless A (last access) or C (creation) follows
+/D, /T or /R. Only one stamp is changed in each run.
+
+The stamp gets today's date and the current time, unless /D gives a date
+(in the country's order, or year first as 2026-12-31) or /T a time. /D
+alone keeps each file's own date while /T changes the time, and /T alone
+keeps its time while /D changes the date. /R copies the stamp of another
+file.
+
+Each file is shown with the stamp it gets, as month-day-year and time,
+unless /Q is given. /N shows them without changing anything.
+
+Read-only files are not changed ("Access denied") unless /F is given; the
+read-only attribute is cleared for the change and set again after it.
+Directories are not touched. /C creates, empty, every file named without
+wildcards that does not exist.
+
+Exit codes: 0 when every file was touched, 1 when one could not be or the
+command was wrong, 2 when a name was not found.
+
+Related: <DIR>, <ATTRIB>, <DATE>, <TIME>, <RANGES>
+.page Examples
+  TOUCH *.C
+Sets the date and time of every .C file to now.
+
+  TOUCH /C EMPTY.TXT
+Creates EMPTY.TXT when it does not exist, and gives it the current date
+and time.
+
+  TOUCH /D2026-01-01 /T12:00 RELEASE\*.*
+Sets the files in RELEASE to noon on January 1st, 2026.
+
+  TOUCH /R ORIGINAL.DOC COPY.DOC
+Gives COPY.DOC the last write stamp of ORIGINAL.DOC.
+
+  TOUCH /DC /T0:00 /S *.*
+Sets the creation time of every file in the tree to midnight, keeping
+each file's creation date.

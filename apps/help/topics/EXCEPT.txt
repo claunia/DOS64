@@ -1,0 +1,34 @@
+.topic EXCEPT
+.title EXCEPT
+.usage EXCEPT
+.page Notes
+EXCEPT gives every file in the parentheses the hidden attribute, runs the
+command, and then gives each file back its own attributes, whether the
+command succeeded, failed or was stopped with Ctrl-C. Most commands pass
+hidden files over, so the command acts on every file but those.
+
+The names in the parentheses are separated by blanks and may hold
+wildcards; @listfile reads names from a file, one a line. Directories
+named are hidden too. Files that are already hidden are left alone, and
+are still hidden after the command.
+
+The text in the parentheses has its variables expanded once, by EXCEPT;
+the command is then run as a command line of its own.
+
+The exit code is the command's; 1 when the syntax is wrong.
+
+EXCEPT only works with commands that leave hidden files alone. <DEL>,
+<COPY>, <MOVE> and <DIR> do so unless /Z, /H or /A: asks for hidden
+files; <ATTRIB> does not, as it takes hidden files too.
+
+Related: <DEL>, <COPY>, <SELECT>, <GLOBAL>, <RANGES>, <WILDCARDS>
+.page Examples
+  EXCEPT (*.BAT *.EXE) DEL *.*
+Deletes every file in the current directory except the batch files and
+programs.
+
+  EXCEPT (KEEP.TXT) COPY *.TXT A:\
+Copies the .TXT files to drive A:, except KEEP.TXT.
+
+  EXCEPT (@KEEP.LST) DEL /Y C:\TEMP\*.*
+Deletes the files in C:\TEMP except those listed in KEEP.LST.

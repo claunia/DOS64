@@ -1,0 +1,35 @@
+.topic GLOBAL
+.title GLOBAL
+.usage GLOBAL
+.page Notes
+GLOBAL runs the command first in the current directory, then goes down
+into each subdirectory and runs it there, and so on through the whole
+tree, at most 64 levels deep. Before each run it shows a blank line and
+"GLOBAL: " with the directory's full name, unless /Q is given.
+
+The subdirectories of a directory are read before the first one is
+entered, so directories the command makes or removes do not change the
+order. After each run GLOBAL changes back to the directory it ran in, in
+case the command went elsewhere, and at the end it goes back to the
+directory it started in.
+
+GLOBAL stops at the first run that ends with a non-zero exit code,
+unless /I is given, and when Ctrl-C is pressed. Its exit code is that of
+the last run.
+
+The command gets its text unexpanded and is expanded again in each
+directory, so %_CWD and similar variables give each directory's own
+value. Hidden and system directories are entered only with /H.
+
+Related: <FOR>, <SELECT>, <EXCEPT>, <TREE>, <CD>, <DEL>
+.page Examples
+  GLOBAL /Q DEL *.BAK
+Deletes the .BAK files in the current directory and every directory below
+it, without naming the directories.
+
+  GLOBAL /I /P DIR /B *.TXT
+Asks in each directory whether to list its .TXT files there, going on
+when a directory has none.
+
+  GLOBAL /Q ECHO %_CWD >> C:\DIRS.TXT
+Writes the name of each directory of the tree into C:\DIRS.TXT.

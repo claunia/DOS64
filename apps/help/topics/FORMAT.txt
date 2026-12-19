@@ -1,0 +1,77 @@
+.topic FORMAT
+.title FORMAT
+Formats a disk for use with DOS64: writes an empty FAT12, FAT16, FAT32 or
+exFAT file system on a drive, erasing what it held. Diskettes are formatted
+track by track first.
+
+FORMAT drive: [/V[:label]] [/Q] [/U] [/S] [/FS:filesystem] [/A:size]
+              [/AUTOTEST]
+FORMAT drive: [/V[:label]] [/Q] [/U] [/S] [/F:size]
+FORMAT drive: [/V[:label]] [/Q] [/U] [/S] [/T:tracks /N:sectors]
+FORMAT drive: [/V[:label]] [/Q] [/U] [/S] [/1] [/4] [/8]
+
+  /V[:label]      The volume label; without it, FORMAT asks for one.
+  /Q              Quick format: writes the filesystem without reading every
+                  sector first.
+  /U              Unconditional: formats a floppy track by track even when it
+                  already has the format.
+  /F:size         The size of the floppy: 160, 180, 320, 360, 720, 1.2, 1.44,
+                  1.68 or 2.88.
+  /T:tracks       The tracks of each side of the floppy, with /N.
+  /N:sectors      The sectors of each track, with /T.
+  /1              One side of the floppy.
+  /4              A 5.25" 360K floppy in a 1.2M drive.
+  /8              Eight sectors a track.
+  /S              Copies the system files, as SYS does, to make the volume
+                  start DOS64.
+  /FS:filesystem  FAT (FAT12 or FAT16 by size), FAT12, FAT16, FAT32 or EXFAT;
+                  by the partition type and size when not given.
+  /A:size         The size of each allocation unit: 512, 1024, 2048, 4096,
+                  8192, 16K, 32K, 64K and, for exFAT, up to 32M.
+  /AUTOTEST       Asks nothing.
+  /B /C           Accepted for MS-DOS's batch files; DOS64 needs neither.
+.page Notes
+Before a fixed disk is formatted, FORMAT warns that all its data will be lost
+and asks to go on; for a diskette, it asks for the diskette to be inserted.
+The volume is locked while it is formatted, so a drive with open files is
+refused. A full format reads every sector first, as MS-DOS's checked the
+surface, and stops at a sector that cannot be read; /Q skips that.
+
+Without /FS, the file system follows the partition type: FAT12 or FAT16 for
+the FAT types, FAT32 for the FAT32 types, exFAT for type 07. For GPT
+partitions, the EFI System partition and disks without partitions it goes by
+size: FAT12 below 16 MB, FAT16 below 512 MB, FAT32 up to 32 GB and exFAT
+above.
+
+Diskettes take the format of /F, /T and /N, or /1, /4 and /8, or the drive's
+own. A diskette that already has that format is only verified, unless /U is
+given; any other is formatted track by track, and each track read back. The
+sectors that cannot be read are marked bad; a bad track 0 makes the diskette
+unusable. After each diskette, FORMAT asks whether to format another.
+
+At the end FORMAT asks for a volume label, unless /V gave one, then shows the
+space on the disk, the allocation units and the volume serial number. /S runs
+SYS on the drive to make it start DOS64.
+
+FORMAT refuses SUBST and ASSIGN drives, CD-ROM and read-only drives.
+Partitions are made with FDISK first.
+
+Exit codes: 0 when the format succeeded, 4 for an error, 5 when the user
+answered N to the warning.
+
+Related: <FDISK>, <SYS>, <LABEL>, <CHKDSK>, <SCANDISK>, <DISKCOPY>
+.page Examples
+  FORMAT A:
+    Formats the diskette in drive A: in the drive's own format.
+
+  FORMAT A: /F:720 /V:WORK
+    Formats a 720K diskette in A: with the label WORK.
+
+  FORMAT D: /Q /FS:FAT32
+    Quick formats drive D: with FAT32.
+
+  FORMAT E: /FS:EXFAT /A:128K /V:DATA
+    Formats E: with exFAT, 128 KB allocation units and the label DATA.
+
+  FORMAT D: /S /AUTOTEST
+    Formats D: without asking anything and makes it start DOS64.

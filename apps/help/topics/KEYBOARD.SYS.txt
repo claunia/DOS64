@@ -1,0 +1,37 @@
+.topic KEYBOARD.SYS
+.title KEYBOARD.SYS (keyboard layout file)
+KEYBOARD.SYS, in \DOS64, holds the keyboard layouts KEYB installs: what
+each key types for each country's keyboard. It is data, not a driver: it
+is never loaded with DEVICE=. KEYB reads the file beside KEYB.EXE unless
+its command line names another:
+
+  KEYB xx[,[codepage][,[drive:][path]file]] [/ID:nnn]
+.page Notes
+DOS64's KEYBOARD.SYS has its own format: it cannot be swapped for the
+KEYBOARD.SYS of MS-DOS, PC-DOS or DR-DOS, nor for FreeDOS's .KL files. It
+is generated when DOS64 is built, from the FreeDOS keyboard layout
+sources, and holds their layouts.
+
+Each layout is kept once, in Unicode, rather than once for each code page.
+When KEYB installs a layout, and again whenever the code page changes, the
+kernel turns it into the active code page's characters; a character the
+code page lacks is left out. The same layout therefore works with any code
+page.
+
+A layout has a name, the keyboard code KEYB takes (US, GR, FR, SP, UK...),
+and may have several keyboard IDs, chosen with /ID:; without /ID: KEYB
+takes the layout's default one. Layouts for languages with two alphabets,
+such as Russian or Greek, have several layers that the layout's keys switch
+between. Dead keys, keys that type whole strings, the keys after F12, and
+the keypad's decimal character are kept.
+
+Related: <KEYB>, <CHCP>, <COUNTRY.SYS>, <MODE>, <COUNTRY>
+.page Examples
+  KEYB GR
+    Installs the German layout from the KEYBOARD.SYS beside KEYB.
+
+  KEYB FR,,C:\DOS64\KEYBOARD.SYS
+    Installs the French layout, naming the file.
+
+  INSTALL=C:\DOS64\KEYB.EXE SP
+    In CONFIG.SYS, installs the Spanish layout at startup.

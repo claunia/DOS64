@@ -1,0 +1,19 @@
+.topic ?
+.title ?
+.usage ?
+.page Notes
+Without arguments, ? lists the names of every internal command of
+COMMAND.COM in alphabetical order, in as many columns as fit in 80, with
+second names such as CHDIR and MKDIR among them.
+
+With a question in double quotes, ? shows the question and waits for Y or
+N. After Y, the rest of the line runs as a command, expanded as it runs;
+after N nothing runs. A missing closing quote is reported with exit code 1.
+
+Related: <HELP>, <WHICH>, <SETDOS>, <BATCH>
+.page Examples
+  ?
+    Lists the internal commands.
+
+  ? "Clear the temporary files" DEL C:\TEMP\*.TMP
+    Asks first, and deletes the files only after Y.

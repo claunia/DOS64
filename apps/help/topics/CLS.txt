@@ -1,0 +1,20 @@
+.topic CLS
+.title CLS
+.usage CLS
+.page Notes
+CLS fills the whole screen with blanks in the current colours and puts the
+cursor in the top left corner. With colours, CLS first makes them the
+console's colours, as COLOR does, so the cleared screen and the text written
+after it use them. The colours are written as COLOR takes them; an
+invalid one is refused with exit code 1 and the screen is not cleared.
+
+The border colour is accepted but changes nothing, as DOS64's display has
+no border to colour.
+
+Related: <COLOR>, <COLORS>, <ANSI.SYS>, <MODE>
+.page Examples
+  CLS
+    Clears the screen.
+
+  CLS BRIGHT WHITE ON BLUE
+    Clears the screen to blue, with bright white text from now on.

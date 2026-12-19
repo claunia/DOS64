@@ -1,0 +1,35 @@
+.topic DBCS.SYS DBCSFONT.SYS
+.title DBCS.SYS and DBCSFONT.SYS (double-byte code page files)
+DBCS.SYS and DBCSFONT.SYS, in \DOS64, hold what the double-byte code pages
+need: 932 (Japanese), 936 (Simplified Chinese), 949 (Korean) and 950
+(Traditional Chinese). They are data, not drivers: they are never loaded
+with DEVICE=.
+
+  DBCS.SYS      The characters of the two-byte codes of each of these code
+                pages, as Unicode. Too large to be built into the system.
+  DBCSFONT.SYS  The console's glyphs for them: 16x16 glyphs for the two-byte
+                characters, each shown across two cells, and 8x16 glyphs for
+                the single bytes from 80h to FFh. About 41,000 glyphs, 1.3 MB.
+.page Notes
+The kernel reads both files from \DOS64 on the boot drive the first time a
+double-byte code page is selected (by COUNTRY=, CHCP or MODE), and keeps
+them from then on. Without either file such a code page cannot be shown,
+and is not taken.
+
+Programs that read disks or convert names themselves read DBCS.SYS from
+the directory they are in: FORMAT, LABEL, SYS, CHKDSK and SCANDISK, for
+short file names and volume labels, EDIT, and FEP, the input method of
+these code pages. EDIT also looks in \DOS64 of COMSPEC's drive.
+
+The glyphs come from GNU Unifont, with Unifont's Japanese forms of the
+ideographs for code page 932. Both files have DOS64's own formats and are
+generated when DOS64 is built.
+
+Related: <FEP>, <CHCP>, <COUNTRY.SYS>, <MODE>, <EDIT>, <COUNTRY>
+.page Examples
+  COUNTRY=081,932
+    In CONFIG.SYS: Japanese conventions and code page 932; the kernel reads
+    DBCS.SYS and DBCSFONT.SYS to show it.
+
+  CHCP 949
+    Changes to the Korean code page, reading both files the first time.

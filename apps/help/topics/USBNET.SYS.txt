@@ -1,0 +1,63 @@
+.topic USBNET.SYS IPHETH.SYS ASIX.SYS AX88179.SYS RTL8152.SYS
+.title USB network drivers
+These drivers take USB Ethernet adapters and phones that share their
+connection over USB. Each device becomes a network interface. Unlike the
+PCI drivers, they stay loaded with no device plugged in, and take each
+device as it is plugged in, at startup or later.
+
+  USBNET.SYS   The standard USB network classes: CDC-ECM, CDC-NCM and
+               RNDIS. Android's USB tethering, QEMU's usb-net, and many
+               docks and adapters that follow the standard.
+  IPHETH.SYS   iPhones' USB tethering (Personal Hotspot).
+  ASIX.SYS     ASIX AX88172, AX88172A, AX88178 and AX88772, AX88772A,
+               AX88772B, AX88772C, and adapters built on them.
+  AX88179.SYS  ASIX AX88179 and AX88178A USB 3.0 gigabit adapters (and the
+               AX88179A and AX88772D, which answer as an AX88179).
+  RTL8152.SYS  Realtek RTL8152 (Fast Ethernet), RTL8153 and RTL8153B
+               (gigabit), RTL8156, RTL8156B and RTL8153D (2.5 gigabit), and
+               the adapters and docks built on them.
+
+Syntax (in CONFIG.SYS, or after DEVLOAD):
+
+  DEVICE=[drive:][path]USBNET.SYS [/Q]
+  DEVICE=[drive:][path]IPHETH.SYS [/Q]
+  DEVICE=[drive:][path]ASIX.SYS [/Q]
+  DEVICE=[drive:][path]AX88179.SYS [/Q]
+  DEVICE=[drive:][path]RTL8152.SYS [/Q]
+
+  /Q  Does not announce the driver, nor each device as it comes.
+.page Notes
+As it loads, each driver says which devices it is waiting for. When one is
+plugged in, it announces the device's interface, name and address. When
+one is unplugged, its interface goes down and the driver keeps waiting.
+
+A device with both a vendor's own interface and a standard one: the system
+picks the standard configuration when the device has one, and USBNET.SYS
+takes it. ASIX.SYS, AX88179.SYS and RTL8152.SYS take only devices left in
+their vendor's configuration. Load the drivers for the adapters a computer
+may have; loading all of them does no harm.
+
+* USBNET.SYS: CDC-ECM devices pass bare frames; CDC-NCM devices pack them
+  in transfer blocks; RNDIS devices put a header before each frame.
+* IPHETH.SYS asks the iPhone every second whether Personal Hotspot is on.
+  An iPhone passes frames only to a computer it trusts, and DOS64 cannot
+  pair with one yet, so iPhone tethering does not work for now.
+* ASIX.SYS, AX88179.SYS and RTL8152.SYS check the link every second.
+* ASIX.SYS and AX88179.SYS take every multicast group, and leave out jumbo
+  frames and power saving. They have not yet been tried on real adapters.
+
+NET.CFG's Link Driver sections name these drivers USBNET, IPHETH, ASIX,
+AX88179 and RTL8152 (see <NETDRIVERS>).
+
+Related: <NETDRIVERS>, <IPCONFIG>, <DEVICE>, <DEVLOAD>
+.page Examples
+  DEVICE=C:\DOS64\USBNET.SYS
+    Takes an Android phone's USB tethering, or a standard USB adapter.
+
+  DEVICE=C:\DOS64\RTL8152.SYS
+  DEVICE=C:\DOS64\AX88179.SYS
+    Takes the Realtek and ASIX USB adapters most common today.
+
+  DEVLOAD C:\DOS64\ASIX.SYS
+    Loads the ASIX driver from the command line; an adapter plugged in
+    afterwards is taken at once.

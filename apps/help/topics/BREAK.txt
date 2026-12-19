@@ -1,0 +1,24 @@
+.topic BREAK
+.title BREAK
+.usage BREAK
+.page Notes
+When Ctrl+C or Ctrl+Break is pressed, DOS64 notices it when the running
+program next makes a system call that checks for it. With BREAK OFF, only
+console input and output check, so a program that works with files without
+writing to the screen may run on for a while. With BREAK ON, every system
+call checks.
+
+When the break is noticed, ^C is shown and the program's own Ctrl+C handler,
+if it has one, decides whether it goes on; otherwise the program ends.
+
+The setting is the system's, shared by every program, and lasts until it is
+changed again. Its value when DOS64 starts comes from the BREAK directive of
+<CONFIG.SYS>. An argument other than ON or OFF is refused with exit code 1.
+
+Related: <VERIFY>, <CONFIG.SYS>, <KEYS>
+.page Examples
+  BREAK
+    Shows whether extended Ctrl+C checking is on.
+
+  BREAK ON
+    Lets Ctrl+C stop programs during disk work as well.

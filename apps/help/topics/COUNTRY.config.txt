@@ -1,0 +1,28 @@
+.extend COUNTRY
+.page CONFIG.SYS
+In CONFIG.SYS, COUNTRY sets the country, which decides the date, time and
+number formats, the order of sorting and the upper case of letters, and the
+code page DOS64 starts with.
+
+  COUNTRY=country[,[codepage][,[drive:][path]filename]]
+
+  country    The country's code, from 1 to 999, usually its telephone
+             code (1 the United States, 44 the United Kingdom, 49
+             Germany).
+  codepage   The code page. The country's own when not given.
+  filename   The country file. C:\DOS64\COUNTRY.SYS when not given.
+
+The country is selected before the other lines are carried out, so that
+the names of DEVICE and INSTALL lines are read in its code page, wherever
+the COUNTRY line is in the file. When the line is to be confirmed (with ?
+or F8), or its file is on a drive that a DEVICE line adds, it is selected
+after the other lines instead. Lines of CONFIG.SYS that are not UTF-8 are
+read in the code page of the COUNTRY line that applies. Without a COUNTRY
+line DOS64 uses the United States, in code page 437. A country or code
+page that cannot be used gives "Invalid country code or code page".
+
+Programs, CHCP among them, can change the country and code page later only
+once NLSFUNC has run (INSTALL=C:\DOS64\NLSFUNC.EXE).
+
+  COUNTRY=049,850
+    Uses the German formats, in code page 850.

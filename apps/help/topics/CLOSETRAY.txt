@@ -1,0 +1,20 @@
+.topic CLOSETRAY
+.title CLOSETRAY
+.usage CLOSETRAY
+.page Notes
+CLOSETRAY sends the drive a command to load its medium, which closes the
+tray of a CD or DVD drive that has a motorized one. Drives with a slot or a
+manual tray cannot close by themselves.
+
+Without a drive letter, CLOSETRAY uses the first drive from A: on that
+answers SCSI commands, with or without a disc in it: usually the first CD
+or DVD drive. When no such drive is found, or the drive refuses the
+command, CLOSETRAY shows "Can't close tray" and ends with exit code 1.
+
+Related: <EJECTMEDIA>, <EJECT>
+.page Examples
+  CLOSETRAY
+    Closes the tray of the first CD or DVD drive.
+
+  CLOSETRAY E:
+    Closes the tray of drive E:.

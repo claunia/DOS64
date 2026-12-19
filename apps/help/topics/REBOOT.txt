@@ -1,0 +1,27 @@
+.topic REBOOT
+.title REBOOT
+.usage REBOOT
+.page Notes
+REBOOT restarts the computer at once. DOS64 first writes the data it still
+holds in its caches to the disks, but programs get no warning. DOS64 always
+does a full restart; /C is accepted for batch files written for systems
+that also had a warm one.
+
+/P turns the computer off instead. When the firmware cannot switch it off,
+DOS64 shows that it is safe to do so by hand.
+With /V, REBOOT asks for confirmation, and does nothing unless Y is
+answered.
+
+When the computer cannot be restarted or turned off, REBOOT says so and
+ends with exit code 1.
+
+Related: <EXIT>, <QUIT>, <BOOT>
+.page Examples
+  REBOOT
+    Restarts the computer.
+
+  REBOOT /V
+    Asks before restarting.
+
+  REBOOT /P
+    Turns the computer off.

@@ -1,0 +1,82 @@
+.topic SCANDISK
+.title SCANDISK
+Checks FAT and exFAT drives for errors and repairs them, and scans the
+surface of their disks for sectors that cannot be read.
+
+SCANDISK [drive: [drive: ...] | /ALL] [/CHECKONLY | /AUTOFIX [/NOSAVE] |
+         /CUSTOM] [/SURFACE] [/MONO] [/NOSUMMARY]
+SCANDISK /UNDO [drive:] [/MONO]
+SCANDISK /FRAGMENT [drive:][path]filename
+
+  drive:      The drives to check; the current one when none is given.
+  /ALL        Checks every local drive.
+  /CHECKONLY  Checks, and fixes nothing; no surface scan unless /SURFACE.
+  /AUTOFIX    Fixes what it finds without asking, and keeps no undo
+              information.
+  /CUSTOM     Does what the [Custom] section of SCANDISK.INI says.
+  /NOSAVE     With /AUTOFIX, frees lost clusters rather than saving them
+              as files.
+  /SURFACE    Scans the surface of each drive without asking.
+  /MONO       Shows ScanDisk's screens for a monochrome display.
+  /NOSUMMARY  Leaves out the summary of each drive.
+  /UNDO       Undoes the repairs, with the undo file SCANDISK.UND on drive:
+              or the first drive that has one.
+  /FRAGMENT   Says how many pieces each file is in; wildcards are allowed.
+.page Notes
+ScanDisk checks each drive in this order: the media descriptor (the boot
+sector), the file allocation tables, the directory structure, the file
+system and the free space. It then offers the surface scan, which reads
+every cluster. Its checks aim to be as thorough as those of fsck on other
+systems.
+
+On the screen, ScanDisk shows its areas as it checks them and asks before
+each repair. Before the first repair it can keep the sectors the repairs
+change in an undo file, SCANDISK.UND, on another drive; SCANDISK /UNDO
+writes them back. Clusters the surface scan cannot read are marked bad,
+after what files had in them is moved. Repairs are made with the drive
+locked, so the files open on it must be closed first.
+
+Lost clusters are saved as files in the drive's root (FILE0000.CHK and so
+on), or freed with /AUTOFIX /NOSAVE.
+
+When its output is redirected to a file or a device, ScanDisk writes a
+report instead of its screens, and repairs only with /AUTOFIX.
+
+/ALL checks the volumes of hard disks and RAM drives, not diskettes or
+CD-ROMs.
+
+SCANDISK.INI, beside SCANDISK.EXE in \DOS64, holds its settings. Its
+[Environment] section always applies: Display (Auto, Color, Mono, or Off
+for the report), NumPasses (how many times the surface scan reads each
+cluster), LabelCheck and Mouse. Its [Custom] section applies only with
+/CUSTOM, as in a batch file: which summaries to show, whether to scan the
+surface, keep a log (SCANDISK.LOG) or offer undo, and for each kind of
+problem whether to ask, fix, skip or quit. The file's comments list the
+values.
+
+Exit codes:
+  0  No problems were found, or all were fixed.
+  1  Problems were left unfixed, or the undo was not done.
+  2  A drive could not be checked, a parameter was wrong, or the user
+     stopped ScanDisk.
+
+Related: <CHKDSK>, <FORMAT>, <SMARTDRV>
+.page Examples
+  SCANDISK
+    Checks the current drive on the screen, asking before each repair.
+
+  SCANDISK C: D: /SURFACE
+    Checks drives C: and D:, and scans their surface without asking.
+
+  SCANDISK /ALL /AUTOFIX /NOSAVE
+    Checks every hard disk drive and fixes what it finds, freeing lost
+    clusters.
+
+  SCANDISK D: /CHECKONLY > REPORT.TXT
+    Checks D: without fixing anything, writing a report to REPORT.TXT.
+
+  SCANDISK /UNDO A:
+    Undoes the last repairs, with the undo file on drive A:.
+
+  SCANDISK /FRAGMENT C:\DATA\*.DB
+    Shows how many pieces each .DB file in C:\DATA is in.

@@ -1,0 +1,8 @@
+.topic DEFAULT
+.title DEFAULT
+.usage DEFAULT
+.page Notes
+A SWITCH block has at most one DEFAULT, after its CASE branches. DEFAULT
+outside a SWITCH block reports an error.
+
+Related: <SWITCH>, <CASE>, <ENDSWITCH>

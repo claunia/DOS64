@@ -1,0 +1,67 @@
+.topic RANGES
+.title File ranges and description matches
+Many of COMMAND.COM's file commands take ranges: switches that keep only
+the files of some sizes, dates or times, or leave some names out. Among
+them are <ATTRIB>, <COPY>, <DEL>, <DIR>, <EXCEPT>, <FFIND>, <FOR>, <LIST>,
+<MOVE>, <REN>, <SELECT> and <TYPE>. Several ranges may be given; a file
+must be in all of them.
+
+  /[s low[,high]]      Sizes from low to high bytes. Without high, any
+                       size from low up. high may be +n: n more than low.
+                       k is thousands, K kibibytes, m millions and M
+                       mebibytes: /[s1M,+512K].
+  /[d[a|c|w] from[,to]] Dates. from is a date, or -n or +n days from
+                       today; to is a date, or days from from. Without to,
+                       up to now. @hh:mm after a date gives a time.
+  /[t[a|c|w] from[,to]] Times of the day, hh:mm[:ss] with a or p for
+                       12-hour times, or -n or +n minutes from now (from)
+                       and from from (to). Without to, up to now.
+  /[!names]            Leaves out the files that match the names, which
+                       may have wildcards and are separated by blanks or
+                       semicolons.
+
+After d or t, a, c or w says which stamp to look at: the last access, the
+creation or the last write, which is the default.
+
+Description matches
+
+  /I"text"             Takes only the files whose description (see
+                       <DESCRIBE>) matches text, which may have wildcards.
+                       A file without a description has an empty one.
+.page Notes
+A range that is the wrong way round is turned the right way. A date range
+with a single date, such as /[d2026-12-01], runs from the start of that day
+up to now; /[d] is today. A second date takes its whole day.
+
+Dates are written as the country writes them, or as yyyy-mm-dd; see
+<DATE>. A range that cannot be read is an error ("Invalid range") and the
+command does nothing.
+
+Ranges may hold blanks, as they end at their ]. They are taken out of the
+command line before the other switches are read, so they may go anywhere
+on it.
+
+The /I switch matches descriptions with the same wildcards file names
+use (see <WILDCARDS>), without regard to case: /I"*invoice*" takes every
+file whose description mentions invoice.
+
+Related: <WILDCARDS>, <DIR>, <DEL>, <COPY>, <DESCRIBE>, <EXCEPT>
+.page Examples
+  DIR /[s1M]
+Lists the files of 1 MiB or more.
+
+  DEL *.TMP /[d-7,-30]
+Deletes the .TMP files last written between 37 and 7 days ago.
+
+  COPY *.* A:\ /[d]
+Copies the files written today to drive A:.
+
+  DIR /[da-1]
+Lists the files last accessed since the start of yesterday.
+
+  DIR /[t9:00a,5:00p]
+Lists the files written between 9 in the morning and 5 in the afternoon,
+on any day.
+
+  DIR /I"*letter*"
+Lists the files whose description has the word letter in it.

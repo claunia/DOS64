@@ -1,0 +1,21 @@
+.topic MENUDEFAULT
+.title MENUDEFAULT (CONFIG.SYS)
+Sets the item a start-up menu highlights first and, optionally, how long it
+waits before choosing it. It goes in a menu block.
+
+  MENUDEFAULT=blockname[,seconds]
+
+  blockname   The block of the item to highlight.
+  seconds     Seconds to wait, from 0 to 90. Without it, the menu waits for
+              a key for as long as it takes.
+.page Notes
+Without MENUDEFAULT the first item is highlighted. While the time counts
+down, the menu shows "Time remaining". Any key stops the count down, and
+the menu then waits for Enter. With 0 seconds the default item is chosen at
+once, without waiting. A larger number than 90 counts as 90.
+
+Related: <CONFIG.SYS>, <MENUITEM>, <TIMEOUT>
+.page Examples
+  MENUDEFAULT=NORMAL, 5
+    Highlights the NORMAL item, and chooses it after five seconds if no key
+    is pressed.

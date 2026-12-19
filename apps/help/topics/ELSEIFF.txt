@@ -1,0 +1,17 @@
+.topic ELSEIFF
+.title ELSEIFF
+.usage ELSEIFF
+.page Notes
+An IFF block may have any number of ELSEIFF branches; the first one whose
+condition holds runs, and the conditions after it are not checked. When
+the IFF condition or an earlier ELSEIFF condition held, the ELSEIFF line
+is skipped. ELSEIFF outside an IFF block reports an error.
+
+Related: <IFF>, <ELSE>, <ENDIFF>, <IF>
+.page Examples
+  IFF "%1" == "A" THEN
+    ECHO First
+  ELSEIFF "%1" == "B" THEN
+    ECHO Second
+  ENDIFF
+Shows First or Second, according to the first parameter.

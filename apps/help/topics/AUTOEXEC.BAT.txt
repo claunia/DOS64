@@ -1,0 +1,50 @@
+.topic AUTOEXEC.BAT
+.title AUTOEXEC.BAT (start-up batch file)
+AUTOEXEC.BAT is a batch file that COMMAND.COM runs each time DOS64 starts,
+before it shows its first prompt. It is in the root directory of the drive
+DOS64 starts from, usually C:\AUTOEXEC.BAT, and is optional.
+
+It holds the commands that set up the session: the search path and the
+prompt, environment variables, the keyboard layout, the sound volumes, the
+network, and any program to start straight away. It is an ordinary batch
+file: every command and batch file feature can be used in it (see <BATCH>).
+.page Notes
+When it runs: after CONFIG.SYS has been carried out, the kernel starts the
+shell. COMMAND.COM reads COMMAND.INI, runs COMSTART.BTM or COMSTART.BAT
+when there is one, then runs AUTOEXEC.BAT. It only does so as the permanent
+shell, started with /P, which is how DOS64 starts it unless CONFIG.SYS's
+SHELL line says otherwise. A COMMAND.COM started later, from a program or
+the prompt, does not run it.
+
+Another file: COMMAND.COM's /P:file option, or the AutoExecPath setting
+of COMMAND.INI, names another file to run instead. AutoExecParms gives it
+parameters, %1 and up. /D skips the file.
+
+The CONFIG variable holds the name of the item chosen in CONFIG.SYS's
+start-up menu, so that AUTOEXEC.BAT can do different things for each, with
+IF, GOTO or SWITCH.
+
+Keys at start-up:
+  F5   Skips CONFIG.SYS and AUTOEXEC.BAT.
+  F8   Asks before each line of CONFIG.SYS, then asks "Process
+       C:\AUTOEXEC.BAT (Y/N)?". With Y, each line of AUTOEXEC.BAT is shown
+       and asks Y or N before it runs; Esc or Ctrl+C ends the file.
+F5 pressed while F8 asks about a CONFIG.SYS line also skips AUTOEXEC.BAT.
+COMMAND.COM's /Y option steps through the file in the same way.
+
+Related: <CONFIG.SYS>, <BOOT>, <BATCH>, <COMMAND>, <COMMAND.INI>,
+<VARIABLES>
+.page Examples
+  @ECHO OFF
+  PATH C:\DOS64;C:\UTILS
+  PROMPT $P$G
+  SET TEMP=C:\TEMP
+  KEYB SP
+  MIXER /LOAD
+    A usual AUTOEXEC.BAT: no echo of its lines, the search path and the
+    prompt, a directory for temporary files, the Spanish keyboard layout,
+    and the saved sound volumes.
+
+  IF "%CONFIG%" == "NET" NET START SERVER
+    Starts the SMB server, which shares this computer's drives, only when
+    the NET item of the CONFIG.SYS menu was chosen.

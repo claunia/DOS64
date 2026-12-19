@@ -1,0 +1,42 @@
+.topic DISKCOMP
+.title DISKCOMP
+Compares the whole contents of two diskettes, track by track, or of a
+diskette and an image file, or of two image files.
+
+DISKCOMP [drive1: | file1 [drive2: | file2]] [/1] [/8] [/A]
+
+  drive1: file1  The first diskette, or image file.
+  drive2: file2  The second diskette, or image file.
+  /1             Compares only the first side of the diskettes.
+  /8             Compares only the first 8 sectors of each track.
+  /A             Sounds an alarm when a diskette is to be changed.
+.page Notes
+A drive left out is the current drive, which must then be a diskette drive.
+The drives must be diskette drives, not SUBST or ASSIGN drives. Both may be
+the same drive: DISKCOMP reads the first diskette into memory, then asks for
+the second.
+
+Each track that differs is reported by its side and track; "Compare OK" says
+that none did. The volume serial numbers are left out of the comparison, as
+DISKCOPY gives each copy a serial number of its own. Diskettes of different
+formats are not compared.
+
+Image files may be in DR-DOS DISKCOPY's format, which DISKCOPY writes, or be
+the sectors alone.
+
+After each comparison of diskettes, DISKCOMP asks whether to compare another.
+
+Exit codes: 0 when the contents are the same, 1 when they differ, 3 for a
+read error or when the comparison ended on an error, 4 for an error in the
+command line or a drive that cannot be used.
+
+Related: <DISKCOPY>, <FC>
+.page Examples
+  DISKCOMP A: B:
+    Compares the diskettes in A: and B:.
+
+  DISKCOMP A: A:
+    Compares two diskettes with one drive, asking for each in turn.
+
+  DISKCOMP A: C:\IMAGES\DISK1.IMG
+    Checks that the diskette in A: holds the same as an image file.

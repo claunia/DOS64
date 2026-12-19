@@ -1,0 +1,33 @@
+.topic INCLUDE
+.title INCLUDE (CONFIG.SYS)
+Carries out the lines of another block of CONFIG.SYS at this point.
+
+  INCLUDE=blockname
+
+  blockname   The name of a block, as written between [ and ] in its
+              header line.
+
+INCLUDE lets several menu items share lines without repeating them.
+.page Notes
+The included block's lines are carried out where the INCLUDE line is, as if
+they were written there. Its menu lines (MENUITEM, SUBMENU, MENUDEFAULT and
+MENUCOLOR) are left out. An included block can include others, up to eight
+deep. In an included block, labels, GOTO, GOSUB, RETURN, EXIT and SWITCH are
+passed over. Naming a block that does not exist does nothing.
+
+The block's name is not case-sensitive.
+
+Related: <CONFIG.SYS>, <MENUITEM>, <SUBMENU>
+.page Examples
+  [MENU]
+  MENUITEM=FULL, Network and sound
+  MENUITEM=NET, Network only
+  [NETWORK]
+  DEVICE=C:\DOS64\E1000.SYS
+  [FULL]
+  INCLUDE=NETWORK
+  DEVICE=C:\DOS64\HDA.SYS
+  [NET]
+  INCLUDE=NETWORK
+    Both items load the network driver; the first one also loads the sound
+    driver. The [NETWORK] block is not an item of the menu itself.

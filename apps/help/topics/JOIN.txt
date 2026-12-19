@@ -1,0 +1,47 @@
+.topic JOIN
+.title JOIN
+Makes a drive a directory of another drive, so that its files are found
+under that directory. It can also end a join, or list the drives joined.
+
+JOIN [drive1: [drive2:]path]
+JOIN drive1: /D
+
+  drive1:        The drive that becomes the directory.
+  [drive2:]path  The directory, empty, that it becomes; it is made when it is
+                 not there.
+  /D             Ends the drive's join.
+
+JOIN alone lists the drives joined.
+.page Notes
+DOS64's kernel keeps the joins. While a drive is joined, every program, the
+shell and the DOS programs in the <VDM> see its files under the directory,
+and its free space is its own volume's. The joined drive's own letter is no
+drive: using it, making it current or formatting it is refused until the
+join ends.
+
+The directory must be empty, so that no file is hidden by the drive's; when
+it is not there, JOIN makes it. It cannot be a root directory.
+
+A drive can be joined only when it is a drive of its own: not a SUBST or
+ASSIGN drive, not a network share, not joined already, not the current drive,
+and with no drive joined to it. The directory must be on another such drive.
+
+When a drive goes away, such as a removed USB stick, its joins end.
+
+The listing shows each joined drive as "D: => C:\MNT".
+
+Exit codes:
+  0  Done.
+  1  A parameter was wrong, or the join was refused.
+
+Related: <SUBST>, <ASSIGN>, <APPEND>
+.page Examples
+  JOIN D: C:\DISK2
+    Shows drive D:'s files in C:\DISK2, making the directory when it is not
+    there.
+
+  JOIN
+    Lists the drives joined.
+
+  JOIN D: /D
+    Ends the join, and D: is a drive again.

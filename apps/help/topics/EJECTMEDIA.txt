@@ -1,0 +1,22 @@
+.topic EJECTMEDIA
+.title EJECTMEDIA
+.usage EJECTMEDIA
+.page Notes
+EJECTMEDIA sends the drive a command to eject its medium. A CD or DVD
+drive opens its tray; other removable drives that take SCSI commands, such
+as some USB card readers, release their medium.
+
+Without a drive letter, EJECTMEDIA uses the first drive from A: on that
+answers SCSI commands, with or without a disc in it. When no such drive is
+found, or the drive refuses the command (a program may have locked the
+medium in), it shows "Can't eject media" and ends with exit code 1.
+
+The EJECT program does the same from outside the shell.
+
+Related: <CLOSETRAY>, <EJECT>
+.page Examples
+  EJECTMEDIA
+    Opens the tray of the first CD or DVD drive.
+
+  EJECTMEDIA F:
+    Ejects the medium of drive F:.

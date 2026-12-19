@@ -1,0 +1,100 @@
+.topic REDIRECTION
+.title Redirection, pipes and command lines
+Redirection sends what a command writes to a file or device instead of the
+screen, or makes it read from a file instead of the keyboard. A pipe sends
+what one command writes to the next command as its input.
+
+  command << file      Reads standard input from file.
+  command > file      Writes standard output to file, replacing it.
+  command >> file     Adds standard output to the end of file.
+  command >& file     Writes standard output and standard error to file.
+  command >>& file    Adds both to the end of file.
+  command >&> file    Writes standard error alone to file.
+  command >>&> file   Adds standard error alone to the end of file.
+  a | b               b reads what a writes to standard output.
+  a |& b              b reads what a writes to standard output and error.
+
+A ! straight after the redirection (>!, >>!, >&!, >&>!) writes even when
+NoClobber is on. A file name may be in double quotes. Redirections may be
+anywhere in the command, and several may be given: input, output and
+errors may go to different places.
+
+Several commands on one line
+
+  a ^ b               Runs a, then b. ^ is the command separator.
+  a && b              Runs b only when a succeeded (gave 0).
+  a || b              Runs b only when a failed (did not give 0).
+  ( a ^ b ) > file    Runs a and b as a group, their output together.
+
+The separator is ^ unless CommandSep in <COMMAND.INI> or SETDOS /C changes
+it. An empty command between separators is passed over.
+.page Notes
+Devices
+
+A device name may stand for a file: NUL takes and throws away everything
+written to it and gives nothing to read; CON is the console; PRN and LPT1
+to LPT3 are the printer ports; AUX and COM1 to COM4 the serial ports.
+"command > NUL" hides what the command writes.
+
+How pipes work
+
+DOS64 runs one program at a time, so a pipe goes through a temporary file:
+the command on the left runs to its end, writing to the file, then the
+command on the right runs reading it. The file, PIPEnnnn.TMP, is made in
+the directory TEMP names, or else TMP, or else the root of the current
+drive, and is deleted afterwards. A command on the right of a pipe sees
+%_PIPE as 1.
+
+NoClobber
+
+With NoClobber=Yes in COMMAND.INI (SETDOS /N1), > does not replace a file
+that exists and >> does not create one that does not; the ! form
+overrides it.
+
+Groups
+
+Parentheses group commands. What follows the closing parenthesis applies
+to the whole group; for a group, only > and >> of standard output are
+taken. Parentheses also keep their contents together for commands such as
+<IF>, which get the group to run.
+
+Order of work
+
+COMMAND.COM splits a line at separators, &&, || and pipes first. Then, for
+each command just before it runs, it expands variables and functions,
+takes the redirections out, and runs the command. So a variable whose
+value holds > or << redirects, but one holding | or ^ does not make a pipe
+or separate commands.
+
+Keeping characters as they are
+
+Double quotes and back quotes keep separators, pipes and redirection
+characters in them as text. The escape character (Ctrl+X unless
+EscapeChar or SETDOS /E changes it) keeps the one character after it as
+text; the escape character itself stays in the command's text. SETDOS
+/X-5 turns separators off, /X-6 redirection, /X-7 quotes and /X-8 the
+escape character.
+
+There is no 2> form: >&> sends standard error alone. A single & is plain
+text, not a separator.
+
+Related: <TEE>, <Y>, <MORE>, <SORT>, <FIND>, <BATCH>, <SETDOS>
+.page Examples
+  DIR /S > FILES.TXT
+Writes the listing of the current directory and those within it to
+FILES.TXT.
+
+  TYPE README.TXT | MORE
+Shows README.TXT a screen at a time.
+
+  SORT << NAMES.TXT > SORTED.TXT
+Sorts the lines of NAMES.TXT into SORTED.TXT.
+
+  BUILD >& BUILD.LOG
+Keeps everything BUILD writes, its errors too, in BUILD.LOG.
+
+  CD \WORK ^ DIR *.TXT
+Changes to \WORK, then lists the text files there.
+
+  COPY A.TXT B.TXT > NUL || ECHO The copy failed
+Copies quietly, and says so only when the copy fails.

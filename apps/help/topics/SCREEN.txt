@@ -1,0 +1,25 @@
+.topic SCREEN
+.title SCREEN
+.usage SCREEN
+.page Notes
+Rows and columns count from 0 at the top left corner of the screen. A
+number written with a sign, such as +2 or -1, moves that far from where
+the cursor is. 999 centres the text: as a row it picks the middle row,
+as a column the column where the text, centred, starts.
+
+The text is written to standard output in the current colours, starting
+at the new cursor position, and the cursor is left after it. A place off
+the screen shows the command's syntax and ends with exit code 1.
+
+To write in other colours without moving the cursor, use <SCRPUT>.
+
+Related: <SCRPUT>, <VSCRPUT>, <CLS>, <ECHOS>, <DRAWBOX>
+.page Examples
+  SCREEN 0 0
+Moves the cursor to the top left corner of the screen.
+
+  SCREEN 999 999 Please wait...
+Shows "Please wait..." in the middle of the screen.
+
+  SCREEN +1 0 Next line
+Moves the cursor one row down, to the first column, and shows the text.

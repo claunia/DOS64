@@ -1,0 +1,26 @@
+.topic UNFUNCTION
+.title UNFUNCTION
+.usage UNFUNCTION
+.page Notes
+UNFUNCTION removes each function named; names are compared without regard
+to case. A name that is not a function is reported with "Not a function",
+unless /Q is given, and UNFUNCTION then ends with exit code 1 after
+removing the others.
+
+With /R, UNFUNCTION reads files in the format FUNCTION /R takes and removes
+each function whose name starts a line; the values in the files are
+ignored. A file that cannot be opened gives exit code 2.
+
+Defining a function with an empty value, as in FUNCTION name=, also removes
+it.
+
+Related: <FUNCTION>, <FUNCTIONS>, <UNALIAS>
+.page Examples
+  UNFUNCTION SQUARE
+    Removes the function @SQUARE.
+
+  UNFUNCTION *
+    Removes every user-defined function.
+
+  UNFUNCTION /R C:\DOS64\FUNCS.TXT
+    Removes the functions FUNCS.TXT defines.

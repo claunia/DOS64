@@ -1,0 +1,22 @@
+.topic CTTY
+.title CTTY
+.usage CTTY
+.page Notes
+CTTY opens the device and makes it the shell's standard input, output and
+error output, so commands are read from it and their output goes to it. The
+programs the shell runs inherit the same handles. Programs that write to the
+screen or read the keyboard directly still use the console.
+
+The name must be a character device, such as COM1, AUX or CON; a file or a
+device that does not exist is refused with "Invalid device" and exit code 1.
+
+To get the console back, type CTTY CON on the device that has the shell.
+
+Related: <MODE>, <REDIRECTION>, <COMMAND>
+.page Examples
+  MODE COM1 9600,N,8,1
+  CTTY COM1
+    Runs the shell on a terminal connected to the first serial port.
+
+  CTTY CON
+    Returns the shell to the screen and keyboard.

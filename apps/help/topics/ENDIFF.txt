@@ -1,0 +1,8 @@
+.topic ENDIFF
+.title ENDIFF
+.usage ENDIFF
+.page Notes
+Each IFF needs its own ENDIFF. ENDIFF outside an IFF block, or where a
+SWITCH block is the innermost one, reports an error.
+
+Related: <IFF>, <ELSEIFF>, <ELSE>

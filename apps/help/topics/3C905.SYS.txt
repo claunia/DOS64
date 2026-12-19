@@ -1,0 +1,50 @@
+.topic 3C905.SYS PCNET.SYS RHINE.SYS TG3.SYS TULIP.SYS
+.title 3Com, AMD, VIA, Broadcom and DEC network card drivers
+These drivers take PCI Ethernet cards of the 1990s and 2000s, many of which
+virtual machines and emulators also offer. Each takes every card of its
+family it finds, and makes each one a network interface.
+
+  3C905.SYS  3Com EtherLink XL: 3C900/3C905 (Boomerang), 3C905B (Cyclone)
+             and 3C905C (Tornado).
+  PCNET.SYS  AMD PCnet-PCI: Am79C970, Am79C970A (QEMU's pcnet), Am79C971,
+             Am79C972, Am79C973, Am79C975 and Am79C978.
+  RHINE.SYS  VIA Rhine: VT86C100A, VT6102 Rhine-II, VT6105 and VT6105M
+             Rhine-III.
+  TG3.SYS    Broadcom Tigon3 gigabit: BCM5700, BCM5701, BCM5702, BCM5703
+             and BCM5704.
+  TULIP.SYS  DEC Tulip: 21040, 21041, 21140 and 21142/21143, and cards
+             built on them.
+
+Syntax (in CONFIG.SYS, or after DEVLOAD):
+
+  DEVICE=[drive:][path]3C905.SYS [/Q]
+  DEVICE=[drive:][path]PCNET.SYS [/Q]
+  DEVICE=[drive:][path]RHINE.SYS [/Q]
+  DEVICE=[drive:][path]TG3.SYS [/Q]
+  DEVICE=[drive:][path]TULIP.SYS [/Q]
+
+  /Q  Does not announce the cards on the console.
+.page Notes
+* 3C905.SYS reads the card's address from its EEPROM.
+* PCNET.SYS, TG3.SYS and TULIP.SYS work without the card's interrupt: the
+  system polls the card. RHINE.SYS uses MSI where the chip has it, and is
+  polled otherwise.
+* TG3.SYS takes the address the card's boot code left, and has been tried
+  on emulated BCM5701 and BCM5704 cards only.
+* TULIP.SYS leaves the media selection as the card's firmware set it, and
+  takes the link as up.
+
+A driver that finds none of its cards does not stay loaded. Each card is
+announced as it is taken (see <NETDRIVERS>), and NET.CFG's Link Driver
+sections name these drivers 3C905, PCNET, RHINE, TG3 and TULIP.
+
+Related: <NETDRIVERS>, <IPCONFIG>, <INSTALLHW>, <DEVICE>, <DEVLOAD>
+.page Examples
+  DEVICE=C:\DOS64\PCNET.SYS
+    Takes QEMU's or VirtualBox's PCnet card at startup.
+
+  DEVICE=C:\DOS64\3C905.SYS /Q
+    Takes a 3Com 3C905 card without the announcement.
+
+  DEVLOAD C:\DOS64\TULIP.SYS
+    Takes a DEC Tulip card from the command line.

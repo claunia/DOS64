@@ -1,0 +1,22 @@
+.topic KEYBD
+.title KEYBD
+.usage KEYBD
+.page Notes
+KEYBD changes the state of the lock keys as the keyboard driver keeps it,
+and their lights with it. Switches not given leave their key as it is.
+/C, /N or /S without a digit, or with any digit but 1, turns the key off.
+
+Without switches, KEYBD shows a line such as:
+
+  Caps lock: off  Num lock: on  Scroll lock: off
+
+The NUMLOCK directive of <CONFIG.SYS> sets Num Lock when the system
+starts.
+
+Related: <NUMLOCK>, <KEYB>, <KEYSTACK>, <MODE>
+.page Examples
+  KEYBD /N1
+Turns Num Lock on.
+
+  KEYBD /C0 /S0
+Turns Caps Lock and Scroll Lock off.

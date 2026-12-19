@@ -1,0 +1,21 @@
+.topic DELAY
+.title DELAY
+.usage DELAY
+.page Notes
+DELAY waits the given whole number of seconds, or of milliseconds with /M,
+without using the processor while it waits. Ctrl+C always ends the wait;
+with /B any other key does too, and that key is taken from the keyboard so
+the next command does not see it.
+
+Anything other than a number, /B or /M is refused with exit code 1.
+
+Related: <PAUSE>, <INKEY>, <BEEP>, <TIMER>
+.page Examples
+  DELAY 5
+    Waits five seconds.
+
+  DELAY /M 250
+    Waits a quarter of a second.
+
+  DELAY /B 30
+    Waits up to 30 seconds, or until a key is pressed.

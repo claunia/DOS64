@@ -1,0 +1,16 @@
+.topic QUIT
+.title QUIT
+.usage QUIT
+.page Notes
+QUIT ends the current batch file at once, even from inside a subroutine,
+a DO loop or a FOR command. A batch file that ran it with CALL goes on with
+its next line, and finds the value in ERRORLEVEL. To end every batch file
+running, use CANCEL.
+
+Outside a batch file, QUIT only sets the exit code.
+
+Related: <CANCEL>, <EXIT>, <CALL>, <RETURN>, <BATCH>
+.page Examples
+  IF NOT EXIST %1 QUIT 1
+Ends this batch file with exit code 1 when the file named by its first
+parameter does not exist.

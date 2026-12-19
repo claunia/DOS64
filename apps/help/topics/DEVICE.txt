@@ -1,0 +1,44 @@
+.topic DEVICE DEVICEHIGH
+.title DEVICE (CONFIG.SYS)
+Loads a driver while CONFIG.SYS is read, or runs a program after it.
+
+  DEVICE=[drive:][path]filename [parameters]
+  DEVICEHIGH=[drive:][path]filename [parameters]
+
+  filename     A driver, a .SYS file, or a program, a .EXE or .COM file.
+  parameters   What the driver or program is given, as written.
+
+DOS64's drivers are in C:\DOS64. Each driver's topic, such as <ANSI.SYS> or
+<RAMDRIVE.SYS>, tells its parameters.
+.page Notes
+A driver is loaded as soon as its line is reached, so the drives and devices
+it adds can be used by the lines after it. If the file cannot be found or is
+not a driver DOS64 can load, DOS64 says "Bad or missing filename" and
+"Error in CONFIG.SYS line n", and goes on with the next line.
+
+A line that names a program (.EXE or .COM) rather than a driver does not
+load it there: the program runs with the INSTALL programs, once the whole
+file is read, in the order of its line among them. This is how the MS-DOS
+lines DEVICE=HIMEM.SYS and DEVICE=EMM386.EXE carry over: DOS64's HIMEM,
+EMM386 and DPMS are programs that set up the virtual DOS machine, so their
+lines become DEVICE=C:\DOS64\HIMEM.EXE and the like. Up to 16 programs can
+be run this way and with INSTALL together.
+
+DEVICEHIGH is the same as DEVICE: DOS64 has no conventional memory to
+save. MS-DOS's /L and /S options of DEVICEHIGH are not understood: the
+first word of the value must be the file's name.
+
+DEVLOAD loads a driver from the command line, and INSTALLHW adds the
+DEVICE lines for the drivers of the hardware it finds.
+
+Related: <CONFIG.SYS>, <INSTALL>, <DEVLOAD>, <INSTALLHW>, <HIMEM>,
+<EMM386>, <DPMS>
+.page Examples
+  DEVICE=C:\DOS64\ANSI.SYS
+    Loads ANSI.SYS, so that programs can use ANSI escape sequences.
+
+  DEVICE=C:\DOS64\RAMDRIVE.SYS 8192
+    Makes an 8 MB RAM disk with the next free drive letter.
+
+  DEVICE=C:\DOS64\HIMEM.EXE
+    Turns XMS on for DOS programs, once CONFIG.SYS is read.

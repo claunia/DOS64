@@ -1,0 +1,51 @@
+.topic RTL8139.SYS RTL8168.SYS RTL8125.SYS
+.title Realtek network card drivers
+Three drivers take Realtek's PCI and PCI Express Ethernet cards. Each takes
+every card of its family it finds, and makes each one a network interface.
+(Realtek's USB adapters are RTL8152.SYS's: see <USBNET.SYS>.)
+
+  RTL8139.SYS  Fast Ethernet RTL8139 cards and their many clones (D-Link,
+               SMC, Planex, Compaq and others; QEMU's rtl8139).
+  RTL8168.SYS  Gigabit RTL8168/RTL8111 controllers, from the 8168B to the
+               8168H, and the RTL8411.
+  RTL8125.SYS  2.5 gigabit RTL8125 cards: the 8125A, 8125B, 8125BP and
+               8125D.
+
+Syntax (in CONFIG.SYS, or after DEVLOAD):
+
+  DEVICE=[drive:][path]RTL8139.SYS [/Q]
+  DEVICE=[drive:][path]RTL8168.SYS [/Q]
+  DEVICE=[drive:][path]RTL8125.SYS [/Q]
+
+  /Q  Does not announce the cards on the console.
+.page Notes
+Firmware: RTL8168.SYS (for the 8168D and later) and RTL8125.SYS load
+Realtek's microcode for the chip from \DOS64\FIRMWARE\rtl_nic on the boot
+drive. The files are linux-firmware's, unmodified, so a newer file of the
+same name can replace one. Without the file, the chip runs with the
+microcode the computer's firmware left in it.
+
+RTL8139.SYS works through the card's I/O ports or its memory, whichever it
+has. RTL8125.SYS is OpenBSD's rge driver brought to DOS64. RTL8168.SYS does
+only what every revision of the chip shares, and leaves out Realtek's other
+per-revision PHY tuning; it has not yet run on a real card, since no
+emulator has the chip.
+
+RTL8125.SYS drops a frame the card splits over several buffers, which
+only frames larger than the 1500-byte MTU need.
+
+A driver that finds none of its cards does not stay loaded. Each card is
+announced as it is taken (see <NETDRIVERS>), and NET.CFG's Link Driver
+sections name these drivers RTL8139, RTL8168 and RTL8125.
+
+Related: <NETDRIVERS>, <USBNET.SYS>, <IPCONFIG>, <INSTALLHW>, <DEVICE>,
+<DEVLOAD>
+.page Examples
+  DEVICE=C:\DOS64\RTL8139.SYS
+    Takes an RTL8139 card, or QEMU's rtl8139, at startup.
+
+  DEVICE=C:\DOS64\RTL8168.SYS
+    Takes the gigabit Realtek chip found on many motherboards.
+
+  DEVLOAD C:\DOS64\RTL8125.SYS /Q
+    Takes a 2.5 gigabit card from the command line, without the message.

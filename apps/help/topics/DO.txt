@@ -1,0 +1,67 @@
+.topic DO
+.title DO
+.usage DO
+.page Notes
+DO works only in batch files. The lines it repeats go from the line after
+DO to the matching ENDDO. That ENDDO is found by counting the lines whose
+first word is DO or ENDDO, so each DO and ENDDO must start a line of its
+own (blanks and an @ before them are allowed). Without a matching ENDDO,
+the loop goes to the end of the file. A batch file may nest up to 16 DO
+loops.
+
+A loop whose condition does not hold at the start, such as DO 0, or a DO
+WHILE whose condition is false, does not run at all: the batch file goes on
+after its ENDDO.
+
+DO WHILE and DO UNTIL read their DO line again before each check, so the
+variables in the condition have their current values. The conditions are
+those of <IF>, combined with .AND., .OR. and .XOR. if needed.
+
+In DO variable = start TO end, the numbers are whole numbers; BY may be
+negative to count down, but not 0. The variable is an environment variable,
+and keeps its last value after the loop.
+
+In DO variable IN set, every item is a file name unless /L is given: a
+name with wildcards gives the files it matches, and a name that matches no
+file gives nothing. The names are gathered before the first pass. With /L,
+the items are taken as words, as they are. @file takes each line of the
+file as an item, in either case.
+
+GOTO to a label outside the loop ends the loop, as does the end of the
+batch file. A loop started in a subroutine ends when the subroutine
+returns. IFF and SWITCH blocks opened inside the loop are closed when it
+goes round again or ends.
+
+Related: <ENDDO>, <ITERATE>, <LEAVE>, <FOR>, <IF>, <BATCH>
+.page Examples
+  DO 3
+    ECHO Hello
+  ENDDO
+Shows Hello three times.
+
+  DO I = 10 TO 0 BY -2
+    ECHO %I
+  ENDDO
+Shows 10, 8, 6, 4, 2 and 0.
+
+  DO F IN *.TXT
+    TYPE %F
+  ENDDO
+Shows every .TXT file of the current directory.
+
+  DO WHILE NOT EXIST C:\READY.FLG
+    DELAY 5
+  ENDDO
+Waits, checking every five seconds, until C:\READY.FLG exists.
+
+  DO FOREVER
+    INPUT Name? %%NAME
+    IF NOT DEFINED NAME LEAVE
+    ECHO Hello, %NAME
+  ENDDO
+Asks for names until an empty line is typed.
+
+  DO W IN /L red green blue
+    ECHO %W
+  ENDDO
+Shows the three words, one a line.

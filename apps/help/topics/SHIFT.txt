@@ -1,0 +1,24 @@
+.topic SHIFT
+.title SHIFT
+.usage SHIFT
+.page Notes
+After SHIFT, %1 holds what was %2, and the first parameter can no longer
+be seen, unless SHIFT -1 brings it back. The parameters cannot move back
+past the first one: SHIFT -5 after SHIFT 2 only undoes the two. Variables
+that stand for several parameters, such as %& and %#, change with them.
+
+Outside a batch file, SHIFT does nothing.
+
+Related: <BATCH>, <VARIABLES>, <CALL>
+.page Examples
+  :NEXT
+  IF "%1" == "" GOTO END
+  COPY %1 A:\
+  SHIFT
+  GOTO NEXT
+  :END
+Copies each file named on the batch file's command line to A:, however
+many there are.
+
+  SHIFT 2
+Drops the first two parameters, so %1 is what was %3.

@@ -1,0 +1,31 @@
+.topic SWITCHES
+.title SWITCHES (CONFIG.SYS)
+Sets options for how DOS64 starts.
+
+  SWITCHES=[/F] [/N] [/K] [/E] [/W]
+
+  /F   Does not wait two seconds after "Starting DOS64...". F5 and F8 still
+       work if they were pressed before the message.
+  /N   Does not show "Starting DOS64..." and turns F5 and F8 off, also in
+       the start-up menu.
+  /K   Asks that an enhanced keyboard act as a conventional one. Recorded
+       for programs to read; DOS64 itself does not change the keyboard.
+  /E   Accepted for compatibility, and ignored.
+  /W   Accepted for compatibility, and ignored.
+.page Notes
+The options can be written together or apart: SWITCHES=/F/N and
+SWITCHES=/F /N are the same. Any other letter gives "Error in CONFIG.SYS
+line n".
+
+As /F and /N are needed before the menu is shown and before any line is
+carried out, DOS64 looks for the first SWITCHES line in the whole file,
+whatever block it is in, and takes its options first. Other SWITCHES lines
+add their options when they are carried out, too late to change the start.
+
+With /N, F5 and F8 cannot be used to get past a CONFIG.SYS that stops the
+machine from starting: keep a way to start from another disk.
+
+Related: <CONFIG.SYS>, <BOOT>
+.page Examples
+  SWITCHES=/F
+    Starts without the two second wait.

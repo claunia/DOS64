@@ -1,0 +1,8 @@
+.topic ENDDO
+.title ENDDO
+.usage ENDDO
+.page Notes
+ENDDO must be the first word of its line, so that DO can find it. Outside
+a DO loop, ENDDO reports an error.
+
+Related: <DO>, <ITERATE>, <LEAVE>

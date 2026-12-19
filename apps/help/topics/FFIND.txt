@@ -1,0 +1,52 @@
+.topic FFIND
+.title FFIND
+.usage FFIND
+.page Notes
+Without /T or /X"hex", FFIND lists the full name of every file and
+directory that matches the names given, sorted by name within each
+directory, and ends with the number of files found.
+
+With /T"text", FFIND reads each file and shows a line "---- name" for each
+one that holds the text, followed by the first line holding it (the last
+with /R, all of them with /V). The match ignores case unless /C is given.
+In the text, * and ? are wildcards and [...] a set of characters, as in
+<WILDCARDS>; /I takes them as plain characters. Lines end at a carriage
+return or a line feed, whichever the file uses, or after 511 characters.
+
+/X"hex" looks for bytes instead, written in hexadecimal pairs, and shows
+the offset of each match in decimal and hexadecimal. /X with /T shows the
+offsets of the text instead of its lines.
+
+The total at the end counts the lines or matches and the files; /M leaves
+it out and /U shows nothing else. /B shows only the names of the files
+holding the text, /N those that do not hold it. /K leaves out the
+"---- name" lines.
+
+/S searches the subdirectories too. /D searches every directory of the
+drives listed, from their roots: /DCE searches drives C: and E:, /DC-E
+drives C: to E:; a name with its own drive searches that drive. /F stops at
+the first file found and /Y asks after each one.
+
+Descriptions (/I"text", see <DESCRIBE>), attributes (/A) and ranges
+(/[...], see <RANGES>) narrow the files searched.
+
+Exit codes: 0 when a file was found, 1 when none was or the command was
+wrong.
+
+Related: <FIND>, <DIR>, <LIST>, <SELECT>, <WILDCARDS>, <RANGES>
+.page Examples
+  FFIND /S *.BAK
+Lists every .BAK file in the current directory and below it.
+
+  FFIND /DCD REPORT*.DOC
+Looks for REPORT*.DOC files on the whole of drives C: and D:.
+
+  FFIND /S /T"printf" /V /L *.C
+Shows every line holding "printf" in the .C files of the current
+directory tree, with its line number.
+
+  FFIND /B /T"TODO" *.TXT
+Shows only the names of the .TXT files that hold "TODO".
+
+  FFIND /X"4D 5A" /S *.DAT
+Shows where the bytes 4Dh 5Ah are in each .DAT file.

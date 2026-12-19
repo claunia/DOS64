@@ -1,0 +1,32 @@
+.topic DIRHISTORY
+.title DIRHISTORY
+.usage DIRHISTORY
+.page Notes
+Each time the shell changes directory, with <CD>, <CDD>, <PUSHD>,
+<POPD> or by changing drives, the directory it leaves goes into the
+directory history, as its newest entry. A directory is kept only once:
+leaving it again moves it to the end. The comparison ignores case.
+
+Ctrl-PgUp or Ctrl-PgDn at the prompt opens a window in the upper right
+corner of the screen with the directory history. In the window, Enter
+changes to the directory at once, Ctrl-Enter puts it on the command line
+to be edited, Ctrl-D removes it from the list and Esc closes the window.
+
+The DirHistory directive of <COMMAND.INI> sets the size of the list in
+bytes, from 256 to 65535; without it, 64 directories are kept. When the
+list is full, the oldest entries go.
+
+The list lasts until the shell ends. DIRHISTORY > file saves it, and
+DIRHISTORY /R file reads it back. /A takes the rest of the line as the
+directory to add; it is not checked to exist.
+
+Related: <HISTORY>, <CDD>, <PUSHD>, <DIRS>, <KEYS>, <COMMAND.INI>
+.page Examples
+  DIRHISTORY
+Shows the directories left, the oldest first.
+
+  DIRHISTORY /A C:\PROJECTS\DOS64
+Adds C:\PROJECTS\DOS64 to the list, to be picked from the window.
+
+  DIRHISTORY > C:\DIRS.TXT
+Saves the list in a file; DIRHISTORY /R C:\DIRS.TXT loads it again.

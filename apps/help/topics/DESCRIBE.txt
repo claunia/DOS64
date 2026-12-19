@@ -1,0 +1,36 @@
+.topic DESCRIBE
+.title DESCRIBE
+.usage DESCRIBE
+.page Notes
+Descriptions are kept in a hidden file in each directory, DESCRIPT.ION
+unless DescriptionName in COMMAND.INI names another, one line for each
+described file or directory. DIR shows them after the names in its usual
+listing. When the last description of a directory is removed, its
+description file is deleted. A description file DESCRIBE creates is hidden;
+one that was already there keeps its attributes.
+
+When no description is given, DESCRIBE shows "Describe" and the name of
+each entry in turn, with its current description ready to edit on the line;
+Enter accepts the line as it is, and Ctrl+C ends the command. Directories
+are described like files. Hidden and system entries are only taken when /A
+selects them.
+
+COPY, MOVE, REN, DEL and RD keep the descriptions with the files they work
+on, unless Descriptions=No in COMMAND.INI turns that off.
+
+DESCRIBE ends with exit code 2 when a name matches nothing, and 1 when a
+description file cannot be written.
+
+Related: <DIR>, <COPY>, <MOVE>, <COMMAND.INI>, <SETDOS>
+.page Examples
+  DESCRIBE REPORT.DOC "Sales report, third quarter"
+Gives REPORT.DOC that description.
+
+  DESCRIBE *.BAT
+Asks for a description for each batch file, showing the one it has.
+
+  DESCRIBE /D"Old version" *.BAK
+Gives every .BAK file the description "Old version".
+
+  DESCRIBE REPORT.DOC ""
+Removes the description of REPORT.DOC.

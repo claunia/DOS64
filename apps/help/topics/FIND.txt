@@ -1,0 +1,54 @@
+.topic FIND
+.title FIND
+Searches files, or its input, for a string, and shows the lines that have it,
+or how many there are, or the names of the files that have it.
+
+FIND [/V] [/C] [/N] [/I] [/F] [/S] "string" [[drive:][path]filename[ ...]]
+
+  /V        Shows the lines that do not have the string.
+  /C        Shows only how many lines have the string.
+  /N        Shows the number of each line before it.
+  /I        Ignores the case of letters.
+  /U        Tells capital and small letters apart, as FIND does by default.
+  /F        Shows only the names of the files that have the string.
+  /S        Searches the matching files of the subdirectories too.
+  "string"  The text to find, in double quotes; a quotation mark in it is
+            written twice.
+  filename  A file or files to search; wildcards are allowed.
+
+Without a file name, FIND searches what is typed or piped to it.
+.page Notes
+The lines of each file are shown under a heading, "---------- " followed by
+the file's name in capitals. With /N each line starts with its number in
+brackets, "[12]". With /C, the heading is followed by ": " and the count.
+With /V and /C, the lines without the string are counted.
+
+Files may be UTF-8 or in the active code page (the one CHCP set), and /I
+folds the case of the letters of both. The string must match within one line.
+
+/F and /S come from DR-DOS's FIND; /B, DR-DOS's headings, is accepted and is
+how FIND always shows files. Unlike MS-DOS's FIND, file names may have
+wildcards.
+
+Exit codes: 0 when a line was found, 1 when none was, 2 after an error (a
+file not found, or a parameter that is not valid).
+
+Related: <FFIND>, <SORT>, <MORE>, <FC>, <REDIRECTION>, <WILDCARDS>
+.page Examples
+  FIND "ERROR" C:\LOGS\*.LOG
+    Shows the lines of each log file that have ERROR in them.
+
+  FIND /I /N "device" C:\CONFIG.SYS
+    Shows, with their numbers, the lines of CONFIG.SYS that have "device" in
+    any case.
+
+  DIR /B | FIND /V /C ".TXT"
+    Counts the files of the current directory whose names do not have ".TXT"
+    in them.
+
+  FIND /S /F "main(" C:\SRC\*.C
+    Lists the C files of C:\SRC and its subdirectories that have "main(" in
+    them.
+
+  FIND "He said ""hello""" STORY.TXT
+    Finds the text He said "hello"; the quotation marks are doubled.

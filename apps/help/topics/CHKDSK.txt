@@ -1,0 +1,43 @@
+.topic CHKDSK
+.title CHKDSK
+Reports the state of a disk: its label and serial number, the space taken by
+hidden files, directories and user files, the space free, its allocation
+units, and the errors found on it. It reads FAT and exFAT volumes.
+
+CHKDSK [drive:][[path]filename] [/V]
+
+  [drive:][path]filename  The files to report fragmentation for.
+  /V                      Lists every file and directory.
+
+CHKDSK changes nothing: SCANDISK repairs what it finds.
+.page Notes
+Without a drive, CHKDSK checks the current drive. It reads the volume itself,
+sector by sector, and never writes to it.
+
+Errors such as lost allocation units, cross-linked files or bad directory
+entries are reported as they are found, followed by the report and a line
+saying how many errors there are and to run SCANDISK to correct them.
+
+With a file name or a pattern, CHKDSK also says which of those files are
+fragmented, or that all of them are contiguous.
+
+/F, which repaired the disk on MS-DOS, is accepted but repairs nothing:
+CHKDSK says to run SCANDISK instead and goes on with the report.
+
+CHKDSK refuses SUBST and ASSIGN drives, CD-ROM drives and
+volumes that have no FAT or exFAT file system.
+
+Exit codes: 0 when the disk has no errors, 1 when errors were found or the
+drive could not be checked.
+
+Related: <SCANDISK>, <FORMAT>, <DIR>, <MEM>
+.page Examples
+  CHKDSK
+    Reports the state of the current drive.
+
+  CHKDSK D: /V
+    Reports the state of drive D: and lists every file and directory on it.
+
+  CHKDSK C:\DATA\*.DBF
+    Reports the state of C: and which of the .DBF files in C:\DATA are
+    fragmented.

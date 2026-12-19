@@ -1,0 +1,61 @@
+.topic DISKCOPY
+.title DISKCOPY
+Copies the whole contents of one diskette to another, track by track, or a
+diskette to an image file, an image file to a diskette, or one image file to
+another.
+
+DISKCOPY [drive1: | file1 [drive2: | file2]] [/1] [/V] [/M] [/A]
+
+  drive1: file1  The diskette, or the image file, to copy.
+  drive2: file2  The diskette, or the image file, to copy to.
+  /1             Copies only the first side of the diskette.
+  /V             Verifies that the information is copied correctly.
+  /M             Makes more copies of the source without reading it again.
+  /A             Sounds an alarm when a diskette is to be changed.
+
+An image file is written in DR-DOS's format; one of DR-DOS or the sectors
+alone is read.
+.page Notes
+A drive left out is the current drive, which must then be a diskette drive.
+The drives must be diskette drives, not SUBST or ASSIGN drives. The source
+and the target may be the same drive: DISKCOPY reads the whole source diskette
+into memory, then asks for the target once.
+
+A track that cannot be read is read sector by sector; the sectors that still
+cannot be read are copied as zeros, and DISKCOPY warns that the target may be
+unusable. A target diskette with another format, or none, is formatted as it
+is written ("Formatting while copying"). /V reads each track back after
+writing it.
+
+As on MS-DOS, a copy whose boot sector has a volume serial number gets a new
+one of its own, shown after the copy.
+
+Image files hold the whole diskette, both sides, so /1 does not apply to them.
+DISKCOPY writes them in DR-DOS DISKCOPY's format: the sectors, followed by
+DR-DOS's signature and a record of the diskette's geometry. It reads those
+and also plain images that are only the sectors, whose geometry comes from
+the boot sector or from the size of the file.
+
+After each copy to or from a diskette, DISKCOPY asks whether to copy another.
+With /M, the next copy reuses the source already read, so only a new target
+is asked for.
+
+Exit codes: 0 when the copy succeeded, 1 for a read or write error that did
+not stop the copy, 3 when the copy ended on an error, 4 for an error in the
+command line or a drive that cannot be used.
+
+Related: <DISKCOMP>, <FORMAT>, <XCOPY>, <BACKUP>
+.page Examples
+  DISKCOPY A: A:
+    Copies a diskette with one drive, asking for the source and then the
+    target diskette.
+
+  DISKCOPY A: B: /V
+    Copies the diskette in A: to the one in B: and verifies the copy.
+
+  DISKCOPY A: C:\IMAGES\DISK1.IMG
+    Saves the diskette in A: to an image file.
+
+  DISKCOPY C:\IMAGES\DISK1.IMG A: /M
+    Writes an image file to the diskette in A:, and then to more diskettes
+    without reading the image again.

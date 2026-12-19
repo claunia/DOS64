@@ -1,0 +1,20 @@
+.topic IDLE
+.title IDLE
+.usage IDLE
+.page Notes
+In 4DOS, IDLE controlled how the shell told multitasking systems that it was
+waiting for a key. DOS64 runs no other system around it to tell, so the
+flag changes nothing.
+
+IDLE without arguments shows "IDLE detection is ON" or OFF; it starts ON.
+IDLE ON and IDLE OFF set the flag, and anything else is refused with exit
+code 1. The command is kept so that batch files written for 4DOS run
+without errors.
+
+Related: <SWAPPING>, <LOADBTM>, <SETDOS>
+.page Examples
+  IDLE
+    Shows the state of the flag.
+
+  IDLE OFF
+    Clears the flag; nothing else changes.

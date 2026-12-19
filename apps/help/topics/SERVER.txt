@@ -1,0 +1,67 @@
+.topic SERVER
+.title SERVER
+The SMB file server: shares DOS64's directories with other computers on the
+network, such as Windows, Linux with Samba, or another DOS64. It stays
+resident and serves while other programs run.
+
+SERVER [/Q]
+SERVER /U
+
+  /Q  Says nothing when it starts.
+  /U  Stops the running server and unloads it.
+
+NET START SERVER and NET STOP SERVER do the same.
+.page Notes
+SERVER reads \DOS64\SERVER.INI on the boot drive, listens on its TCP port,
+445 unless the file says otherwise, and stays resident. It works from the
+timer and while the system waits, never in the middle of a file system
+operation of the program that runs. <NET> SHARE and NET USER change its
+shares and accounts while it runs, and save them in SERVER.INI.
+
+SERVER.INI has these sections; lines starting with ; or # are comments:
+  [server]   name (DOS64 by default), workgroup (WORKGROUP), port (445),
+             and encrypt = yes to have every session encrypted.
+  [shares]   name = directory, one line a share: DOCS = C:\DOCS
+  [remarks]  name = text, the remark a share shows.
+  [encrypt]  name = yes, for a share that must be encrypted.
+  [users]    name = the NT hash of the password, which NET USER writes.
+At most 32 shares can be given. IPC$ is always there.
+
+The server offers SMB 2.0.2, 2.1, 3.0, 3.0.2 and 3.1.1; SMB 1 is not
+served. Clients log on with NTLMv2 as one of its accounts: guest and
+anonymous logons are refused, so a server without accounts lets no one in.
+Every session is signed; SMB 3 clients encrypt with AES-128-CCM or GCM
+when they ask, or when SERVER.INI requires it. Clients can list the shares
+(NET VIEW, or Windows' Explorer).
+
+DOS64 has no users of its own, so a logged-on client can do with a share's
+files what DOS64 allows: there are no per-file permissions. The times are
+given as UTC, as DOS64 has no time zone. Clients are asked not to cache.
+
+A computer reaches the server by DOS64's address (see <IPCONFIG>) or by
+its name, when DNS knows it. Windows maps a share with NET USE
+\\address\share; for another port it needs New-SmbMapping -TcpPort.
+
+Exit codes:
+  0  The server is running, or it was stopped by /U.
+  1  It could not start (SERVER.INI unreadable or wrong, the port in use,
+     the network not up), it was running already, or /U found no server.
+
+Related: <NET>, <SMB.SYS>, <IPCONFIG>, <AUTOEXEC.BAT>
+.page Examples
+  SERVER
+    Starts the server, which says its name, how many shares it serves and
+    on which port.
+
+  SERVER /U
+    Ends the clients' connections, closes their files and unloads the
+    server.
+
+  [server]
+  name = OFFICEPC
+  [shares]
+  DOCS = C:\DOCS
+  [remarks]
+  DOCS = Shared documents
+    A SERVER.INI that shares C:\DOCS as \\OFFICEPC\DOCS. Add an account
+    with NET USER name * /ADD while the server runs.

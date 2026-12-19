@@ -1,0 +1,55 @@
+.topic SORT
+.title SORT
+Sorts the lines of a file, or of its input, and writes them to the screen,
+a file or another device.
+
+SORT [/R] [/+n] [/L C] [/REC n] [/M kilobytes] [/T [drive:][path]]
+     [[drive1:][path1]filename1] [/O [drive2:][path2]filename2]
+[command |] SORT [/R] [/+n] [> [drive2:][path2]filename2]
+
+  /R         Reverses the sort order; that is, sorts Z to A, then 9 to 0.
+  /+n        Sorts the file according to characters in column n.
+  /L C       Sorts by the bytes of the lines, with no collating order.
+  /REC n     Sets the longest a line may be, in characters.
+  /M, /T     Accepted for compatibility; SORT works in memory.
+  filename1  Specifies the file to be sorted; without it, SORT reads its
+             input.
+  /O         Specifies the file to write the sorted lines to.
+
+Lines sort by the collating order of the current country and code page.
+.page Notes
+SORT reads its whole input into memory and sorts it there, so there is no
+64 KB limit as in MS-DOS. Its sort is stable: lines that compare equal keep
+their order.
+
+Lines are compared with the collating table of the current country for the
+active code page, as MS-DOS's SORT did; characters the code page lacks sort
+after the rest. Without country data, SORT ignores case and sorts accented
+letters by their base letters. /L C compares the bytes as they are.
+
+SORT reads UTF-8 text as well as text in the code page.
+
+Switches may be written in full or shortened: /REVERSE, /OUTPUT, /LOCALE,
+/RECORD_MAXIMUM, /MEMORY and /TEMPORARY are the long names. A switch's value
+may follow a colon or a blank. /M and /T are checked and then ignored.
+
+With /REC, a line longer than the given number of characters is an error.
+
+Exit codes:
+  0  The lines were sorted and written.
+  1  A parameter was wrong, a file could not be read or written, or memory
+     ran out.
+
+Related: <FIND>, <MORE>, <REDIRECTION>
+.page Examples
+  SORT NAMES.TXT
+    Shows the lines of NAMES.TXT in order.
+
+  SORT << NAMES.TXT > SORTED.TXT
+    Sorts NAMES.TXT into SORTED.TXT, reading it as SORT's input.
+
+  DIR /B | SORT /R
+    Lists the current directory's names in reverse order.
+
+  SORT /+10 LIST.TXT /O LIST2.TXT
+    Sorts LIST.TXT by its lines from the tenth character on, into LIST2.TXT.

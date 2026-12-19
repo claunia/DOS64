@@ -1,0 +1,65 @@
+.topic FC
+.title FC
+Compares two files, or two sets of files, and shows where they differ: text
+files line by line, other files byte by byte.
+
+FC [/A] [/C] [/L] [/LBn] [/N] [/T] [/W] [/nnnn] [drive1:][path1]filename1
+   [drive2:][path2]filename2
+FC /B [/Mn] [drive1:][path1]filename1 [drive2:][path2]filename2
+
+  /A     Shows only the first and last line of each set of differences.
+  /B     Compares the files byte by byte.
+  /C     Ignores the case of letters.
+  /L     Compares the files as text.
+  /LBn   The most lines a set of differences may have (100 by default).
+  /N     Shows line numbers in a text comparison.
+  /T     Does not expand tabs to blanks.
+  /W     Compares runs of blanks and tabs as one blank, and ignores them at
+         the start and end of lines.
+  /nnnn  How many lines must match again after a difference (2 by default).
+  /Gn    The same as /nnnn.
+  /Mn    Stops a binary comparison after n differences; /M0 shows them all.
+
+Wildcards compare sets of files; @list in place of filename1 compares the
+files named in a list.
+.page Notes
+Files ending in .EXE, .COM, .SYS, .OBJ, .LIB or .BIN are compared byte by
+byte unless /L is given; other files as text. /B and /L cannot be given
+together.
+
+In a text comparison, at a difference FC looks for the nearest place where
+/nnnn lines match again in both files, no further than /LBn lines ahead.
+The lines in between are shown for each file, with the last line that matched
+before them and the first that matches after. When no such place is found,
+FC says "Resync failed. Files are too different." and stops. Text that is
+not UTF-8 is read in the active code page.
+
+A binary comparison shows the offset and the two bytes of each difference,
+and which file is longer when their sizes differ. "FC: no differences
+encountered" means the files are the same.
+
+Wildcards in the first name compare each file that matches. In the second
+name, wildcards make the name from the first file's, as COPY does, and a
+directory means the file of the same name in it. With @list, each line of the
+list file names a file to compare with the second name.
+
+/Gn and /Mn, and @list, are DR-DOS's additions.
+
+Exit codes: 0 when the files are the same, 1 when they differ, 2 after an
+error.
+
+Related: <DISKCOMP>, <FIND>, <COPY>
+.page Examples
+  FC OLD.TXT NEW.TXT
+    Shows the lines that differ between two text files.
+
+  FC /N /C /W README.TXT C:\BACKUP
+    Compares README.TXT with C:\BACKUP\README.TXT, with line numbers,
+    ignoring case and blanks.
+
+  FC /B PROG.EXE C:\OLD\PROG.EXE /M10
+    Compares two programs byte by byte, stopping after ten differences.
+
+  FC *.C C:\SRC\*.C
+    Compares each C file of the current directory with the one of the same
+    name in C:\SRC.

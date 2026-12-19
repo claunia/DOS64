@@ -1,0 +1,51 @@
+.topic E1000.SYS E1000E.SYS IGB.SYS EEPRO100.SYS
+.title Intel network card drivers
+Four drivers take Intel's Ethernet cards. Each takes every card of its
+family it finds, and makes each one a network interface.
+
+  E1000.SYS     Gigabit PCI cards, the 8254x: 82540EM/EP, 82541, 82542,
+                82543GC, 82544, 82545, 82546 and 82547 (QEMU's e1000).
+  E1000E.SYS    Gigabit PCI Express cards, the 8257x: 82571EB, 82572EI,
+                82573, 82574L/LA and 82583V (QEMU's e1000e).
+  IGB.SYS       Gigabit PCI Express controllers 82575, 82576, 82580, I350,
+                I210 and I211 (QEMU's igb).
+  EEPRO100.SYS  Fast Ethernet EtherExpress PRO/100 cards and chips: the
+                82557, 82558, 82559, 82550, 82551 and the 82562 of the ICH2
+                to ICH7 chipsets.
+
+Syntax (in CONFIG.SYS, or after DEVLOAD):
+
+  DEVICE=[drive:][path]E1000.SYS [/Q]
+  DEVICE=[drive:][path]E1000E.SYS [/Q]
+  DEVICE=[drive:][path]IGB.SYS [/Q]
+  DEVICE=[drive:][path]EEPRO100.SYS [/Q]
+
+  /Q  Does not announce the cards on the console.
+.page Notes
+* E1000.SYS and E1000E.SYS are the same driver built twice: one for the PCI
+  cards and one for the PCI Express ones. Load the one the card needs, or
+  both when a computer has both kinds.
+* E1000.SYS, E1000E.SYS and IGB.SYS use MSI-X or MSI where the card has it,
+  else the card's interrupt line.
+* EEPRO100.SYS reads the address from the card's EEPROM. These chips have
+  no MSI, so the system polls them for their interrupts.
+* IGB.SYS uses the first queue of the controller only, and tells the PHY to
+  negotiate the link again after its reset.
+
+A driver that finds none of its cards does not stay loaded. Each card is
+announced as it is taken (see <NETDRIVERS>), and NET.CFG's Link Driver
+sections name these drivers E1000, E1000E, IGB and EEPRO100.
+
+Related: <NETDRIVERS>, <IPCONFIG>, <INSTALLHW>, <DEVICE>, <DEVLOAD>
+.page Examples
+  DEVICE=C:\DOS64\E1000.SYS
+    Takes QEMU's e1000 card, or a real 8254x one, at startup.
+
+  DEVICE=C:\DOS64\E1000E.SYS /Q
+    Takes an 82574 or similar PCI Express card, without the announcement.
+
+  DEVLOAD C:\DOS64\IGB.SYS
+    Takes the I210 or I350 controllers of a server board.
+
+  DEVICE=C:\DOS64\EEPRO100.SYS
+    Takes the PRO/100 chip of an older Intel motherboard.

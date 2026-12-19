@@ -1,0 +1,77 @@
+.topic WILDCARDS
+.title Wildcards and include lists
+Wildcards let one file name stand for many. COMMAND.COM's file commands,
+such as <DIR>, <COPY>, <DEL>, <MOVE>, <REN>, <ATTRIB>, <TYPE> and <FOR>,
+take them in the last part of a name, after the last backslash.
+
+  *        Any characters, as many as there are, or none.
+  ?        Any one character; at the end of the name or of the extension,
+           also no character, so DATA?.TXT matches DATA.TXT too.
+  [set]    One character from the set: [abc] any of a, b or c, [a-f] any
+           from a to f, [!0-9] any character but a digit. A ? in a set
+           matches any character.
+  []       The end of the name.
+
+Letters match without regard to case, in every script DOS64 knows. Both a
+file's long name and its short (8.3) name are tried, so a pattern matches
+when either one matches.
+
+  *.*      Every file, those without an extension too.
+  *.       Only the files without an extension.
+
+Include lists
+
+Several names joined with semicolons make an include list: the command
+takes every file that matches any of them. A name in the list without a
+directory of its own is looked for in the directory of the first one.
+
+  DIR C:\DOCS\*.TXT;*.DOC;README
+lists the .TXT and .DOC files and README in C:\DOCS.
+.page Notes
+Wildcards in targets
+
+When <COPY>, <MOVE> or <REN> is given a target with wildcards, each file's
+new name is made from its old one, part by part (name and extension): a ?
+takes the old character in its place, a * the rest of the old part, and
+other characters replace the old ones. A target ending in a dot gets no
+extension. So REN *.TXT *.BAK changes the extension of every .TXT file.
+
+Leaving files out
+
+/[!names] leaves out the files matching the names given, separated by
+blanks or semicolons: DEL *.* /[!*.BAT *.COM] deletes every file but the
+batch files and .COM programs. See <RANGES>. <EXCEPT> hides files from
+any command while it runs.
+
+Hidden files
+
+Without an /A switch, most file commands leave out hidden and system
+files and directories.
+
+Wildcards elsewhere
+
+@WILD[text,pattern] tests a string against these wildcards; see
+<FUNCTIONS>. <FFIND> and <LIST> search text with them too, a pattern then
+matching anywhere in a line. Names in /I"text" match descriptions the
+same way.
+
+Programs that are not part of COMMAND.COM get the name as typed, and
+expand wildcards in their own way.
+
+Related: <RANGES>, <DIR>, <COPY>, <REN>, <EXCEPT>, <FOR>
+.page Examples
+  DIR *.TXT
+Lists the files whose extension is TXT.
+
+  DEL REPORT??.DOC
+Deletes REPORT.DOC to REPORT99.DOC and the like, with up to two more
+characters before the extension.
+
+  DIR [a-c]*
+Lists the files and directories whose names start with A, B or C.
+
+  COPY *.BAT;*.BTM A:\
+Copies every batch file to drive A:.
+
+  REN *.TXT *.OLD
+Gives every .TXT file the extension .OLD.

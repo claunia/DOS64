@@ -1,0 +1,40 @@
+.topic SWITCH
+.title SWITCH
+.usage SWITCH
+.page Notes
+SWITCH keeps its value, after its variables are expanded, and each CASE
+compares its own values with it as IF's == does: as numbers when both are
+numbers, so 7 matches 07, and otherwise as text without regard to case.
+Wildcards have no meaning in CASE values.
+
+The commands between SWITCH and the first CASE never run. After the first
+matching CASE has run its commands, the rest of the block is skipped, so
+there is no need to end a branch. Skipped lines are not expanded or run,
+as in IFF blocks.
+
+SWITCH blocks may nest, with each other and with IFF blocks, up to 64
+deep. Like IFF, a block may span the lines of a batch file or be written
+on one command line with the command separator (^ by default).
+
+Related: <CASE>, <DEFAULT>, <ENDSWITCH>, <IFF>, <IF>, <BATCH>
+.page Examples
+  SWITCH %1
+  CASE A .OR. ADD
+    ECHO Adding
+  CASE D .OR. DELETE
+    ECHO Deleting
+  DEFAULT
+    ECHO Unknown action %1
+  ENDSWITCH
+Chooses what to do from the batch file's first parameter.
+
+  CHOICE /C:YNM Continue
+  SWITCH %?
+  CASE 1
+    ECHO Yes
+  CASE 2
+    ECHO No
+  DEFAULT
+    ECHO Maybe
+  ENDSWITCH
+Acts on the key chosen, from the exit code CHOICE leaves.

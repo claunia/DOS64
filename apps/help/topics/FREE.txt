@@ -1,0 +1,19 @@
+.topic FREE
+.title FREE
+.usage FREE
+.page Notes
+For each drive, FREE shows the volume label and serial number, as VOL does,
+then the total, used and free bytes, with the country's thousands
+separator. A blank line separates the drives.
+
+A drive that does not exist or has no medium is reported with "Invalid
+drive specification"; FREE goes on with the other drives and ends with exit
+code 1. A SUBST drive shows the space of the drive it stands for.
+
+Related: <VOL>, <DIR>, <CHKDSK>, <MEMORY>
+.page Examples
+  FREE
+    Shows the space of the current drive.
+
+  FREE C: D:
+    Shows the space of drives C: and D:.

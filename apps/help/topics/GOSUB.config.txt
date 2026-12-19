@@ -1,0 +1,16 @@
+.extend GOSUB
+.page CONFIG.SYS
+In CONFIG.SYS, GOSUB carries out the lines after a label, until a RETURN
+line, then goes on with the line after the GOSUB. It comes from DR-DOS.
+Subroutines can call others, up to 16 deep. A label that does not exist is
+passed over.
+
+  GOSUB label
+
+  GOSUB NETWORK
+  ECHO Network loaded
+  EXIT
+  :NETWORK
+  DEVICE=C:\DOS64\E1000.SYS
+  RETURN
+    Loads the network driver as a subroutine.

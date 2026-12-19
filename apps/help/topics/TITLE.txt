@@ -1,0 +1,14 @@
+.topic TITLE
+.title TITLE
+.usage TITLE
+.page Notes
+Under OS/2 and Windows, TITLE put text in the title bar of the shell's
+window. DOS64's console fills the whole screen and has no title bar, so
+TITLE accepts any text, does nothing and ends with exit code 0.
+
+It is kept so that batch files that set a title run without errors.
+
+Related: <START>, <PROMPT>
+.page Examples
+  TITLE Nightly build
+    Does nothing on DOS64.

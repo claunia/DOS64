@@ -1,0 +1,15 @@
+.topic CANCEL
+.title CANCEL
+.usage CANCEL
+.page Notes
+CANCEL ends the batch file that runs it and every batch file that called
+it, so COMMAND.COM goes back to the prompt, or to the program that started
+the outermost batch file. Use QUIT to end only the current batch file.
+
+Outside a batch file, CANCEL only sets the exit code.
+
+Related: <QUIT>, <EXIT>, <CALL>, <BATCH>
+.page Examples
+  IF NOT EXIST %1 CANCEL 2
+Ends every batch file running, leaving 2 in ERRORLEVEL, when the file named
+by the first parameter does not exist.

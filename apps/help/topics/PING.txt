@@ -1,0 +1,46 @@
+.topic PING
+.title PING
+Sends ICMP echo requests to a computer on the network and shows its
+replies, to check that it can be reached and how long it takes to answer.
+
+PING [-t] [-n count] [-l size] [-i TTL] [-w timeout] host
+
+    -t          Pings the host until stopped with Ctrl-C.
+    -n count    Number of echo requests to send (4).
+    -l size     Bytes of data in each request (32, at most 1472).
+    -i TTL      Time to live (64).
+    -w timeout  Milliseconds to wait for each reply (1000).
+
+The switches may start with - or /.
+.page Notes
+The host is an IPv4 address or a name, which DNS resolves with the DNS
+servers of \DOS64\NET.CFG or of the DHCP lease. DOS64 has no IPv6.
+
+PING sends one request a second. For each, it shows the reply's address,
+size, round trip time and TTL, or that the request timed out, that the
+destination is unreachable, or that the TTL expired on the way. At the end,
+or when Ctrl+C stops it, it shows how many requests were sent, received and
+lost, and the shortest, longest and average round trip times.
+
+Requests are never fragmented, so a size of 1472 bytes, the most, fills a
+1500-byte Ethernet frame.
+
+When no network card has an address, PING says so: load the card's driver
+in CONFIG.SYS, and see <IPCONFIG> for whether DHCP has answered.
+
+Exit codes:
+  0  At least one reply came back.
+  1  No reply came back, the host could not be found, or a parameter was
+     wrong.
+
+Related: <IPCONFIG>, <NET>, <FTP>, <TELNET>
+.page Examples
+  PING 192.168.1.1
+    Sends four requests to the router at 192.168.1.1.
+
+  PING -t www.example.com
+    Pings the host until Ctrl+C is pressed, then shows the statistics.
+
+  PING -n 10 -l 1400 -w 3000 server
+    Sends ten requests of 1400 bytes, waiting up to three seconds for each
+    reply.

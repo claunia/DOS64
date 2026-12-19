@@ -1,0 +1,29 @@
+.topic DRAWHLINE
+.title DRAWHLINE
+.usage DRAWHLINE
+.page Notes
+DRAWHLINE writes straight into the cells of the text screen; the cursor
+stays where it was and nothing goes to standard output. Rows and columns
+count from 0. With 999 as the row the line goes on the middle row, and
+with 999 as the column it is centred from side to side.
+
+Where the line crosses or touches a line already on the screen, such as
+the border of a box drawn with <DRAWBOX> or a line drawn with
+<DRAWVLINE>, DRAWHLINE puts the matching junction or crossing character
+there, so that the lines join. At its ends the line reaches out only to
+lines that meet it.
+
+The line characters are code page 437's, shown in other code pages as the
+nearest character they have. Cells past the edge of the screen are left
+out. Wrong arguments, or a start off the screen, show the command's syntax
+and end with exit code 1.
+
+Related: <DRAWVLINE>, <DRAWBOX>, <SCRPUT>, <COLORS>
+.page Examples
+  DRAWBOX 2 10 12 69 1 WHITE ON BLUE FILL BLUE
+  DRAWHLINE 4 10 60 1 WHITE ON BLUE
+Draws a box, then a line across it on row 4 joined to its sides, making
+a title area at the top of the box.
+
+  DRAWHLINE 999 999 40 2 BRIGHT CYAN ON BLACK
+Draws a double line 40 cells long across the middle of the screen.

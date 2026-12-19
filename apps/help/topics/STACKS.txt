@@ -1,0 +1,12 @@
+.topic STACKS STACKSHIGH
+.title STACKS (CONFIG.SYS)
+Accepted for compatibility with MS-DOS's CONFIG.SYS files, and ignored.
+
+  STACKS=n,s
+  STACKSHIGH=n,s
+
+In MS-DOS, STACKS set aside stacks for hardware interrupts. DOS64's kernel
+handles interrupts on stacks of its own, so the line has no effect,
+whatever its value, and gives no error.
+.page Notes
+Related: <CONFIG.SYS>

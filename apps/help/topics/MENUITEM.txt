@@ -1,0 +1,32 @@
+.topic MENUITEM
+.title MENUITEM (CONFIG.SYS)
+Adds an item to the start-up menu. It goes in a menu block: [MENU], or a
+block a SUBMENU line opens.
+
+  MENUITEM=blockname[,text]
+
+  blockname   The block whose lines are carried out when the item is
+              chosen.
+  text        What the menu shows for the item. The block's name when it
+              is not given.
+.page Notes
+A menu shows up to nine items, numbered from 1 in the order of their lines;
+the lines past the ninth are left out. The text is shown up to 63
+characters.
+
+When the item is chosen, the lines before the first block, those of the
+[COMMON] blocks and those of the item's block are carried out, and the
+block's name becomes the CONFIG environment variable, for AUTOEXEC.BAT to
+test. A block without lines is allowed: choosing it carries out the common
+lines only.
+
+Related: <CONFIG.SYS>, <MENUDEFAULT>, <MENUCOLOR>, <SUBMENU>, <INCLUDE>,
+<AUTOEXEC.BAT>
+.page Examples
+  [MENU]
+  MENUITEM=NORMAL, Normal start
+  MENUITEM=CLEAN
+  [NORMAL]
+  DEVICE=C:\DOS64\ANSI.SYS
+  [CLEAN]
+    A menu with "1. Normal start" and "2. CLEAN".

@@ -1,0 +1,74 @@
+.topic MEM
+.title MEM
+Shows how much memory is used and free, and what uses it: the kernel, the
+drivers, the devices, and the resident and running programs. It also shows
+the memory the DOS programs in the <VDM> get.
+
+MEM [/CLASSIFY | /DEBUG | /FREE | /MODULE modulename] [/PAGE]
+MEM [/A] [/B] [/I] [/S] [/M] [/P]
+
+  /CLASSIFY or /C  Classifies programs by memory usage. Lists the size of
+                   the kernel, drivers, resident and running programs.
+  /DEBUG or /D     Displays the status of all modules in memory, the
+                   firmware's memory map and the kernel's memory.
+  /FREE or /F      Displays information about the free memory.
+  /MODULE or /M    Displays a detailed listing of a module's memory use.
+                   This option must be followed by the name of a module,
+                   optionally separated from /M by a colon.
+  /PAGE or /P      Pauses after each screenful of information.
+  /B               Displays the memory blocks of the kernel, drivers,
+                   firmware and programs.
+  /I               Displays the installed devices by name.
+  /S               Displays the disk buffers.
+  /M               Without a module name, displays a map of memory.
+  /A               Displays all of the information above.
+  /H or /HELP      Displays this help, as /? does.
+
+DOS64's memory is not divided into conventional, upper and extended memory;
+DOS programs' memory, in the VDM, is, and MEM shows it too.
+.page Notes
+DOS64's own memory is flat. The summary shows it as two rows: the RAM DOS64
+manages (Native) and the RAM the firmware keeps for itself.
+
+DOS programs run in the VDM, which gives them conventional, upper, high
+(HMA), extended (XMS) and expanded (EMS) memory. That memory exists only
+while the VDM runs, so MEM starts it for a moment to measure it, which takes
+about a second. The rows below 1 MB and the XMS and EMS rows are those
+figures, as VDM.INI sets them (<HIMEM> and <EMM386> change it); a program's
+own settings are not applied. The summary, /CLASSIFY and /DEBUG show them.
+
+/CLASSIFY lists the kernel, the drivers and each resident or running
+program with its size, and the modules DOS programs have below 1 MB.
+/DEBUG adds the firmware's memory map, how the kernel uses its memory and
+every block of program memory. /MODULE shows the blocks of one module,
+given by name, with or without its extension.
+
+The switches of DR DOS are taken where they do not clash with MS-DOS's: /B,
+/S, /M without a name (a map of physical memory, from free and used RAM to
+the firmware's, ACPI tables and device memory), /A, and /I (the devices by
+name, with the kernel or driver that added each). /P pauses, as /PAGE does.
+/PROGRAM is the same as /CLASSIFY.
+
+Switches may be written together, as in MEM /C/P. With /PAGE, MEM pauses
+only when its output is the screen.
+
+Exit codes:
+  0  Done.
+  1  A switch was wrong, or the memory information was not available.
+
+Related: <HIMEM>, <EMM386>, <DPMS>, <VDM>, <BUFFERS>, <SMARTDRV>
+.page Examples
+  MEM
+    Shows the summary: DOS64's memory and the DOS programs' memory.
+
+  MEM /C /P
+    Lists the kernel, drivers and programs with their sizes, a screen at
+    a time.
+
+  MEM /M SMB
+    Shows the memory of the SMB.SYS driver; the extension may be left
+    out.
+
+  MEM /S
+    Shows the disk buffers and how many wait to be written, then the
+    summary.

@@ -1,0 +1,37 @@
+.topic LOG
+.title LOG
+.usage LOG
+.page Notes
+COMMAND.COM keeps two logs. The command log records each command line after
+its aliases and variables are expanded, with the date and time in brackets
+before it. The history log records the lines as they were typed at the
+prompt, with nothing added.
+
+The command log is COMLOG and the history log COMHLOG, both in the root
+directory of the boot drive. The LogName and HistLogName directives of
+COMMAND.INI choose other files, and LOG /W changes them for the session.
+LogErrors=Yes in COMMAND.INI does what LOG /E does.
+
+/E records each error message COMMAND.COM shows, as one line of the command
+log. Both logs start off; each line is added at the end of its file, which is
+created if it does not exist.
+
+Text given to LOG is written even when the log is off, so a batch file can
+mark points in it. Double quotes around the text are taken off.
+
+Related: <HISTORY>, <OPTION>, <COMMAND.INI>
+.page Examples
+  LOG ON
+    Starts recording every command line in the command log.
+
+  LOG /W C:\LOGS\SESSION.LOG
+    Records the command log in C:\LOGS\SESSION.LOG from now on.
+
+  LOG /H ON
+    Starts recording the lines typed at the prompt in the history log.
+
+  LOG "Backup started"
+    Writes a dated line saying "Backup started" to the command log.
+
+  LOG
+    Shows the command log's file and whether it is on.

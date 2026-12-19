@@ -1,0 +1,35 @@
+.topic IFF
+.title IFF
+.usage IFF
+.page Notes
+IFF, ELSEIFF, ELSE and ENDIFF are commands of their own, so a block
+usually spans several lines of a batch file. It also works at the prompt
+when written on one line, its parts joined by the command separator (^ by
+default).
+
+While a branch is skipped, COMMAND.COM looks only at the IFF, ELSEIFF,
+ELSE, ENDIFF, SWITCH, CASE, DEFAULT and ENDSWITCH commands in it, to keep
+track of nested blocks; nothing else in the skipped lines is expanded or
+run. The conditions of a skipped nested block are not checked.
+
+THEN is required after each condition; without it, COMMAND.COM reports
+"Missing THEN". A command after THEN, or after ELSE, runs at once when its
+branch is taken, before the lines that follow. Blocks may nest up to 64
+deep, IFF and SWITCH blocks together. An IFF block that a batch file,
+subroutine or DO loop pass leaves open is closed when that ends.
+
+Related: <IF>, <ELSEIFF>, <ELSE>, <ENDIFF>, <SWITCH>, <BATCH>
+.page Examples
+  IFF EXIST %1 THEN
+    COPY %1 A:\
+    ECHO %1 copied.
+  ELSEIFF ISDIR %1 THEN
+    XCOPY %1 A:\ /S
+  ELSE
+    ECHO %1 not found.
+  ENDIFF
+Copies a file, or a directory with its subdirectories, to A:, or reports
+that the name given does not exist.
+
+  IFF %_DOW == Sat .OR. %_DOW == Sun THEN ^ ECHO Weekend ^ ENDIFF
+The same kind of block on one command line.

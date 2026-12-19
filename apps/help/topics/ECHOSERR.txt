@@ -1,0 +1,14 @@
+.topic ECHOSERR
+.title ECHOSERR
+.usage ECHOSERR
+.page Notes
+ECHOSERR is ECHOS for standard error (handle 2): the text goes where error
+messages go, without a line end after it, so that a later ECHOERR or
+ECHOSERR can finish the line.
+
+Related: <ECHOERR>, <ECHOS>, <ECHO>, <REDIRECTION>
+.page Examples
+  ECHOSERR Checking %1...
+  ECHOERR failed.
+Shows "Checking" and the file name, then "failed." on the same line, on
+standard error.

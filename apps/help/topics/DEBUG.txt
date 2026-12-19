@@ -1,0 +1,85 @@
+.topic DEBUG
+.title DEBUG
+Tests and changes programs, memory and disks with MS-DOS DEBUG's one-letter
+commands, for 64-bit DOS64 programs. It loads a program stopped at its first
+instruction, or a file into memory, and then reads commands at its "-"
+prompt. 16-bit and DPMI programs go to the 16-bit DEBUG, in the VDM.
+
+DEBUG [[drive:][path]filename [parameters]]
+DEBUG /16 [[drive:][path]filename [parameters]]
+
+  [drive:][path]filename  The program, or the file, to load.
+  parameters              The command line given to the program.
+  /16                     Starts the 16-bit DEBUG in the VDM, with or without
+                          a program.
+
+Type ? at the "-" prompt for the list of commands.
+.page Notes
+Addresses are 64-bit and every number is hexadecimal. An address below 10000h
+is an offset in the work area, as DEBUG's addresses were offsets in its
+segment; any other value is the address itself. A range is "start end"
+or "start L length". A list is bytes and quoted strings.
+
+  A [address]                 Assembles instructions, one per line, until an
+                              empty line.
+  C range address             Compares two blocks of memory.
+  D [range]                   Dumps memory in hexadecimal and as characters.
+  E address [list]            Enters bytes, or asks for them one by one.
+  F range list                Fills memory with a list.
+  G [=address] [addresses]    Runs, until one of the addresses (at most 16).
+  H value1 value2             Shows the sum and the difference.
+  I port                      Reads a byte from an I/O port.
+  L [address] [drive first count]
+                              Loads the file named with N, or sectors of a
+                              drive (0 is A:).
+  M range address             Copies a block of memory.
+  N [pathname] [arglist]      Names the file for L and W, and its arguments.
+  O port byte                 Writes a byte to an I/O port.
+  P [=address] [number]       Steps, over calls, loops and interrupts.
+  Q                           Quits.
+  R [register]                Shows the registers, or changes one.
+  S range list                Searches memory for a list.
+  T [=address] [number]       Steps one instruction at a time.
+  U [range]                   Unassembles instructions.
+  W [address] [drive first count]
+                              Writes RCX bytes to the file named with N, or
+                              sectors to a drive.
+  XA, XD, XM, XS              Say "EMS not installed": DOS64 has no expanded
+                              memory.
+
+The registers are RAX to R15, RIP and RFL (the flags). Without a program, a
+64 KiB work area takes the place of DEBUG's segment: files load at its offset
+100h, their size in RCX, and the code assembled there runs, when G, P or T is
+used, in a program of its own, so that a fault ends it and not DEBUG. A
+DOS64 program loaded is stopped at its entry point and cannot be written back
+with W.
+
+When the program ends or faults, DEBUG says so (the exit code, or the
+exception and its address) and takes commands again.
+
+DOS programs (an MZ program that is not a 64-bit one, or any other .COM
+file) are passed, by their short name, to \DOS64\VDM\DEBUG16.COM, which is
+FreeDOS DEBUG running in the VDM, so they are debugged with the commands and
+registers they were written for.
+
+Related: <VDM>, <EXE2BIN>, <EDLIN>, <MEM>
+.page Examples
+  DEBUG HELLO.EXE
+    Loads the DOS64 program HELLO.EXE stopped at its entry, to step through
+    it with T and P.
+
+  DEBUG OLDGAME.COM
+    Debugs a 16-bit DOS program with the 16-bit DEBUG in the VDM.
+
+  DEBUG
+  -A
+  -U
+    Assembles a few instructions in the work area and unassembles them.
+
+  DEBUG DATA.BIN
+  -D 100 L 80
+    Loads DATA.BIN into the work area and dumps its first 128 bytes.
+
+  DEBUG
+  -L 100 0 0 1
+    Loads the first sector of drive A: to offset 100h of the work area.

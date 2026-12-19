@@ -1,0 +1,27 @@
+.topic BEEP
+.title BEEP
+.usage BEEP
+.page Notes
+Each frequency and duration pair plays one tone; a frequency below 20 makes
+a silent pause of that length instead. A last frequency given without a
+duration lasts as long as BeepLength says. Each unit of duration is 55
+milliseconds, so 18 units make about one second.
+
+BEEP waits until each tone has ended before playing the next one or going
+on, so a batch file can play tunes. Ctrl+C stops it between tones.
+Anything that is not a number, a blank or a comma is refused with exit
+code 1.
+
+BEEP uses the PC speaker. Machines and virtual machines without one stay
+silent.
+
+Related: <OPTION>, <COMMAND.INI>, <DELAY>
+.page Examples
+  BEEP
+    Sounds the default beep: 440 Hz for 2 units, about a ninth of a second.
+
+  BEEP 523 4 659 4 784 8
+    Plays three rising notes.
+
+  BEEP 880 9, 0 9, 880 9
+    Plays two half-second tones with a half-second pause between them.

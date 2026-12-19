@@ -1,0 +1,58 @@
+.topic CHOICE
+.title CHOICE
+Waits for the user to press one of a set of keys, and sets ERRORLEVEL to the
+position of that key in the set. Batch files use it to ask questions.
+
+CHOICE [/C[:]choices] [/N] [/S] [/T[:]c,nn] [text]
+
+  /C[:]choices  The keys that may be pressed. They are YN without /C.
+  /N            Does not show the keys, in brackets, and the question mark
+                after the text.
+  /S            Tells capital and small letters apart.
+  /T[:]c,nn     Chooses c by itself when no key is pressed within nn seconds
+                (0 to 99).
+  text          The text to show before the keys.
+
+The forms of Windows' CHOICE are accepted too:
+
+  /C choices    The keys, as a separate argument.
+  /CS           The same as /S.
+  /T nn         The time to wait, 0 to 9999 seconds, with /D.
+  /D c          The key chosen when the time runs out.
+  /M text       The text to show.
+.page Notes
+The first key in the set gives ERRORLEVEL 1, the second 2, and so on. Without
+/S, the keys are shown in capitals and both cases are accepted. The key chosen
+is shown after the prompt. A key that is not in the set, or an extended key
+such as F1, sounds a beep and is ignored.
+
+CHOICE reads its keys through the console, so it also reads redirected input:
+"ECHO Y | CHOICE" chooses Y. Line ends in the input are passed over. When the
+input runs out, the default key of /T is chosen; without one, CHOICE ends with
+ERRORLEVEL 255.
+
+With MS-DOS's /T, the default key is part of the switch ("/T:N,10"); with
+Windows' form it is given with /D ("/T 10 /D N"). The default must be one of
+the keys.
+
+Exit codes: the position of the key chosen, from 1; 255 for an error in the
+command line, or when the input ends without a default; 0 for /?.
+
+Related: <IF>, <BATCH>, <PAUSE>, <INPUT>, <INKEY>
+.page Examples
+  CHOICE Continue
+    Shows "Continue[Y,N]?" and sets ERRORLEVEL to 1 for Y or 2 for N.
+
+  CHOICE /C:ARI /N Abort, Retry or Ignore?
+    Shows only the text and waits for A, R or I.
+
+  CHOICE /C:YN /T:N,10 Start the network
+    Chooses N when no key is pressed within 10 seconds.
+
+  CHOICE /C YNC /M "Save the changes" /T 30 /D C
+    The same with Windows' switches: Y, N or C, and C after 30 seconds.
+
+  CHOICE /C:12 Which drive
+  IF ERRORLEVEL 2 GOTO SECOND
+    In a batch file: goes to SECOND when the user pressed 2. IF ERRORLEVEL n
+    is true for n and every higher level, so test the highest first.

@@ -1,0 +1,23 @@
+.topic ESET
+.title ESET
+.usage ESET
+.page Notes
+ESET shows "name=" followed by the current value, and lets you edit the
+value with the keys of the command line (see <KEYS>). Enter keeps the new
+value; an empty value removes the variable, alias or function.
+
+Without /A or /F, ESET looks for an environment variable of that name
+first, then an alias, then a user-defined function, and edits the first
+one it finds. /A and /F apply to every name on the line, wherever they
+are written. A name that is not found gives "Not in environment", "Not
+an alias" or "Not a function", and exit code 1.
+
+Several names may be given; each is edited in turn.
+
+Related: <SET>, <ALIAS>, <FUNCTION>, <INPUT>, <VARIABLES>
+.page Examples
+  ESET PATH
+Lets you edit the PATH variable.
+
+  ESET /A DIR
+Lets you edit the alias DIR, even when a variable DIR exists.

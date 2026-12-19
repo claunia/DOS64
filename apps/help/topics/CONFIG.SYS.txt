@@ -1,0 +1,132 @@
+.topic CONFIG.SYS
+.title CONFIG.SYS (start-up configuration)
+CONFIG.SYS is a text file in the root directory of the drive DOS64 starts
+from, usually C:\CONFIG.SYS. The kernel reads it each time DOS64 starts,
+before the shell runs. It loads drivers, runs programs that set DOS64 up,
+and sets the system's limits, country, environment and shell. It may offer
+a menu of configurations, and choose lines to carry out with labels and
+jumps, as in MS-DOS 6 and DR-DOS. The file is optional.
+
+Directives:
+
+  <BREAK>        Ctrl+C checking, ON or OFF.
+  <BUFFERS>      The size of the disk cache. BUFFERSHIGH is the same.
+  <CLS>          Clears the screen.
+  <COUNTRY>      The country, code page and country file.
+  <CPOS>         Moves the cursor.
+  <DEVICE>       Loads a driver, or runs a program. DEVICEHIGH is the same.
+  <DOS>          Accepted, and ignored.
+  <ECHO>         Shows a line of text.
+  <EXIT>         Stops reading CONFIG.SYS.
+  <FILES>        How many files can be open at once. FILESHIGH is the same.
+  <GOSUB>        Carries out the lines after a label, then comes back.
+  <GOTO>         Goes on from a label.
+  <INCLUDE>      Carries out the lines of another block.
+  <INSTALL>      Runs a program once CONFIG.SYS is read. INSTALLHIGH is
+                 the same.
+  <LASTDRIVE>    The last drive letter. LASTDRIVEHIGH is the same.
+  <MENUCOLOR>    The colours of the start-up menu.
+  <MENUDEFAULT>  The menu's default item, and how long it waits.
+  <MENUITEM>     An item of the start-up menu.
+  <NUMLOCK>      Turns Num Lock on or off.
+  REM            A comment, as is a line that starts with ;.
+  <RETURN>       Goes back after a GOSUB.
+  <SET>          Sets an environment variable.
+  <SHELL>        The command interpreter.
+  <STACKS>       Accepted, and ignored. STACKSHIGH is the same.
+  <SUBMENU>      An item that opens another menu.
+  <SWITCH>       Lets the user choose a label with a key.
+  <SWITCHES>     Start-up options.
+  <TIMEOUT>      How long questions wait for an answer.
+.page Notes
+Lines: each line is a directive, its value, and nothing else. The directive
+and its value are separated by =, by blanks, or both: FILES=40, FILES 40
+and FILES = 40 are the same. Directives are not case-sensitive. Blank lines
+are allowed. A line that starts with ; or with REM is a comment. A Ctrl+Z
+ends the file. A line with an error is reported as "Error in CONFIG.SYS
+line n", and the rest of the file still applies. Lines may be written in
+UTF-8, or in the code page of the COUNTRY line that applies.
+
+Order: the lines are carried out in the order they come. Drivers are
+loaded as their DEVICE lines are reached. The programs of INSTALL lines,
+and of DEVICE lines that name a program, run once the whole file is read,
+in the order of their lines. The country is selected before the first line
+is carried out, so that file names are read in its code page. The shell
+starts last.
+
+Asking before a line: a ? before the directive, or just after it, asks
+before that line is carried out:
+  ?DEVICE=C:\DOS64\ANSI.SYS      asks "DEVICE=C:\DOS64\ANSI.SYS [Y,N]?"
+  DEVICE?=C:\DOS64\ANSI.SYS      asks the same.
+  ?"Load ANSI.SYS"DEVICE=...     asks "Load ANSI.SYS (Y/N)?" instead.
+Y carries the line out, N skips it. Esc carries it out and stops asking,
+and F5 skips the rest of CONFIG.SYS and AUTOEXEC.BAT. When TIMEOUT has set
+a time and it runs out, the line is carried out. F8 at start-up asks about
+every line in the same way.
+
+Menus: a file with a [MENU] block shows a start-up menu. The file is made
+of blocks, each starting with a line [name]:
+  [MENU]       The menu: MENUITEM, SUBMENU, MENUDEFAULT, MENUCOLOR and
+               NUMLOCK lines.
+  [COMMON]     Lines carried out whatever item is chosen. A file may have
+               several [COMMON] blocks.
+  [name]       The lines of the item called name.
+Lines before the first block are always carried out. Of the other blocks,
+only [COMMON] ones and the block of the chosen item are carried out, in the
+order they appear in the file. The name of the chosen item is put in the
+environment as CONFIG, so that AUTOEXEC.BAT can test %CONFIG%. A block can
+take in another's lines with INCLUDE. Without a [MENU] block, blocks other
+than [COMMON] are not carried out.
+
+The menu shows up to nine items, numbered from 1. A digit or the arrow keys
+move the highlight and Enter chooses. With a time in MENUDEFAULT the
+default item is chosen when it runs out, unless a key is pressed first. F5
+and F8 work in the menu as at "Starting DOS64...".
+
+Labels and jumps (DR-DOS): a line :name is a label. GOTO name goes on from
+the line after it, GOSUB name does the same and RETURN then comes back to
+the line after the GOSUB, and EXIT stops reading the file. SWITCH offers a
+choice of labels by key. ECHO, CLS and CPOS write to the screen, so that
+the file can draw its own menus. A label is found anywhere in the file; the
+lines after it are carried out if the block it is in applies. A jump to a
+label that does not exist is passed over. Subroutines nest up to 16 deep.
+A file that keeps looping is stopped after 100000 lines.
+
+Keys at start-up: see <BOOT>.
+
+Related: <BOOT>, <AUTOEXEC.BAT>, <LOADER.INI>, <SET>, <VARIABLES>
+.page Examples
+  FILES=60
+  BUFFERS=1024
+  COUNTRY=034,850
+  DEVICE=C:\DOS64\ANSI.SYS
+  INSTALL=C:\DOS64\NLSFUNC.EXE
+  SHELL=C:\COMMAND.COM /P
+    A simple file: more open files and a larger cache, the Spanish country
+    in code page 850, ANSI.SYS, and NLSFUNC so that CHCP works.
+
+  [MENU]
+  MENUITEM=NET, Start with the network
+  MENUITEM=PLAIN, Start without the network
+  MENUDEFAULT=NET, 10
+  [COMMON]
+  FILES=60
+  [NET]
+  DEVICE=C:\DOS64\E1000.SYS
+  DEVICE=C:\DOS64\SMB.SYS
+  [PLAIN]
+    A menu of two items. NET is chosen after ten seconds without a key.
+    AUTOEXEC.BAT can then test IF "%CONFIG%" == "NET".
+
+  ECHO 1. Normal start
+  ECHO 2. With the RAM disk
+  SWITCH NORMAL, RAMDISK
+  GOTO END
+  :RAMDISK
+  DEVICE=C:\DOS64\RAMDRIVE.SYS 4096
+  RETURN
+  :NORMAL
+  RETURN
+  :END
+    A DR-DOS style choice: pressing 2 loads RAMDRIVE.SYS, pressing 1 or
+    Enter does not.

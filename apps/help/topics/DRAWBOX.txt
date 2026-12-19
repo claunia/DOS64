@@ -1,0 +1,36 @@
+.topic DRAWBOX
+.title DRAWBOX
+.usage DRAWBOX
+.page Notes
+DRAWBOX writes straight into the cells of the text screen, so its output
+cannot be redirected, and the cursor stays where it was. Rows and columns
+count from 0 at the top left corner of the screen; the screen's own size
+is used, whatever mode <MODE> has set.
+
+With 999 as the top row, the box is centred from top to bottom and the
+bottom value is its height; with 999 as the left column, it is centred
+from side to side and the right value is its width.
+
+The words may be cut to their first three letters (BLI, BRI, FIL, ZOO,
+SHA). The colours are written as in <COLORS>; FILL takes only a
+background colour, and the inside of the box gets that background with
+the box's foreground colour.
+
+The lines are drawn with code page 437's line characters. In another code
+page each one is shown as the nearest character it has, so that code page
+850, which lacks the mixed single and double corners, still shows lines.
+
+DRAWBOX does not join its border to lines already on the screen; use
+<DRAWHLINE> and <DRAWVLINE> inside a box for that. A box that does not fit
+on the screen, or wrong arguments, show the command's syntax and end with
+exit code 1.
+
+Related: <DRAWHLINE>, <DRAWVLINE>, <SCRPUT>, <SCREEN>, <CLS>, <COLORS>
+.page Examples
+  DRAWBOX 2 10 12 69 2 BRIGHT WHITE ON BLUE FILL BLUE SHADOW
+Draws a double lined box from row 2, column 10 to row 12, column 69, fills
+it with blue and gives it a shadow.
+
+  DRAWBOX 999 999 7 40 1 YELLOW ON BLACK ZOOM
+Draws a single lined box 7 rows high and 40 columns wide in the centre of
+the screen, growing it from its centre.

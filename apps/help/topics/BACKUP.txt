@@ -1,0 +1,73 @@
+.topic BACKUP
+.title BACKUP
+Backs up files to a drive or a directory, in backup files that RESTORE reads
+to put them back where they were. On diskettes, a backup fills each diskette
+and goes on to the next.
+
+BACKUP source destination [/S] [/M] [/A] [/D:date] [/T:time]
+       [/L[:[drive:][path]logfile]]
+
+  source       The files to back up: a drive, a directory, or a pattern in one.
+  destination  A drive, or a directory, to back up to.
+  /S           Backs up the subdirectories' files too.
+  /M           Backs up only the files changed since the last backup.
+  /A           Adds to the backup already in the destination.
+  /D:date      Backs up only the files changed on or after the date.
+  /T:time      Backs up only the files changed at or after the time on that
+               date.
+  /L:logfile   Writes a log of the files backed up, BACKUP.LOG in the source's
+               root without a name.
+.page Notes
+A backup is a pair of files, BACKUP.nnn with the files' data and CONTROL.nnn
+that describes it, nnn being the diskette's number (001 on a fixed disk or a
+directory). On a removable disk they go in the root; on a fixed disk, in its
+\BACKUP directory; a destination that is a directory holds them itself. The
+\BACKUP directory, or the directory named, is made when it is not there.
+
+DOS64 writes its own variant of MS-DOS's backup format, which keeps long file
+names and files of 4 GiB or more. MS-DOS's RESTORE does not read it; DOS64's
+RESTORE reads both formats.
+
+Each file's directory is kept from the root of its drive, with its long name,
+its 8.3 name, its size, its attributes, and its time and date. Every file
+backed up loses its archive bit, so a later BACKUP /M takes only the files
+changed since. The destination's own backup files and the log are never
+backed up.
+
+Without /A, the destination's last BACKUP.nnn and CONTROL.nnn are erased,
+after a warning and a key, but only when the first file is about to be backed
+up: a mistyped source, or one that matches nothing, leaves the last backup as
+it was. Other files on the destination are kept. With /A, the files are added
+to the last backup, in the format it has.
+
+On a diskette drive, BACKUP writes as much as fits, then asks for the next
+diskette ("Insert backup diskette nn in drive A:"). A file that does not fit
+is split over several diskettes. A diskette too full of other files is
+refused and asked for again.
+
+The date for /D is written mm-dd-yy or mm-dd-yyyy, with "-", "/" or "." as
+separators; the time for /T is hh:mm or hh:mm:ss. /T only applies with /D.
+
+/L appends the date and time, then each file's diskette number and path, to
+the log.
+
+Exit codes: 0 when every file was backed up, 1 when no file was found to back
+up, 4 for an error, or when a file could not be backed up.
+
+Related: <RESTORE>, <XCOPY>, <ATTRIB>, <DISKCOPY>
+.page Examples
+  BACKUP C:\DOCS A: /S
+    Backs up C:\DOCS and its subdirectories to the diskettes in A:, asking for
+    each one in turn.
+
+  BACKUP C:\ D:\SAVES /S /L
+    Backs up the whole of C: to the directory D:\SAVES and logs the files in
+    C:\BACKUP.LOG.
+
+  BACKUP C:\DOCS\*.TXT D:\SAVES /M /A
+    Adds the text files of C:\DOCS changed since the last backup to the backup
+    in D:\SAVES.
+
+  BACKUP C:\WORK E: /S /D:12-01-2026 /T:09:00
+    Backs up to drive E: (in its \BACKUP directory) the files of C:\WORK
+    changed on or after 9:00 on December 1st, 2026.

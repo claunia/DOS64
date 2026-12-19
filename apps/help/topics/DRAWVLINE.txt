@@ -1,0 +1,26 @@
+.topic DRAWVLINE
+.title DRAWVLINE
+.usage DRAWVLINE
+.page Notes
+DRAWVLINE writes straight into the cells of the text screen; the cursor
+stays where it was and nothing goes to standard output. Rows and columns
+count from 0. With 999 as the row the line is centred from top to bottom,
+and with 999 as the column it goes in the middle column.
+
+Where the line crosses or touches a line already on the screen, such as
+the border of a box drawn with <DRAWBOX> or a line drawn with
+<DRAWHLINE>, DRAWVLINE puts the matching junction or crossing character
+there, so that the lines join. At its ends the line reaches out only to
+lines that meet it.
+
+The line characters are code page 437's, shown in other code pages as the
+nearest character they have. Cells past the edge of the screen are left
+out. Wrong arguments, or a start off the screen, show the command's syntax
+and end with exit code 1.
+
+Related: <DRAWHLINE>, <DRAWBOX>, <VSCRPUT>, <COLORS>
+.page Examples
+  DRAWBOX 2 10 12 69 2 WHITE ON BLUE FILL BLUE
+  DRAWVLINE 2 40 11 1 WHITE ON BLUE
+Draws a double lined box and splits it in two halves with a single line,
+joined to the top and bottom borders.

@@ -1,0 +1,27 @@
+.topic CALL
+.title CALL
+.usage CALL
+.page Notes
+A batch file run from another without CALL takes the place of the first
+one when the line ends: the first never goes on. CALL runs the second one
+and then goes on with the line after CALL. The called file starts with
+the caller's ECHO setting.
+
+The name is searched for as any command is: in the current directory, then
+in the directories of PATH, trying the extensions .COM, .EXE, .BTM and
+..BAT in that order when none is given. When it is not a .BAT or .BTM file,
+CALL runs the command line as it is, as if CALL were not there.
+
+Batch files may call each other up to 16 levels deep. DOS64 reads every
+batch file into memory whole before it runs it, whether its extension is
+..BAT or .BTM. The called file's SETLOCALs end with it. ERRORLEVEL holds
+the exit code of the last command the called file ran, or the value given
+to its QUIT.
+
+Related: <BATCH>, <GOSUB>, <QUIT>, <CANCEL>, <PATH>
+.page Examples
+  CALL SETUPENV.BAT
+Runs SETUPENV.BAT, then goes on with the next line of this batch file.
+
+  CALL BACKUPS %1 A:
+Runs BACKUPS.BAT (or .BTM), giving it this file's first parameter and A:.

@@ -1,0 +1,15 @@
+.topic VER
+.title VER
+.usage VER
+.page Notes
+VER shows DOS64's version and the version of DOS it reports to programs,
+the one programs read to see which DOS features they can use. /R adds the
+revisions of COMMAND.COM, which follows 4DOS 8.00, and of the kernel.
+
+Related: <COMMAND>, <MEM>
+.page Examples
+  VER
+    Shows the version of DOS64.
+
+  VER /R
+    Also shows the revisions of the shell and of the kernel.

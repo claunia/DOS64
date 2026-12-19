@@ -1,0 +1,63 @@
+.topic RESTORE
+.title RESTORE
+Restores the files that BACKUP backed up, each to the directory it was backed
+up from. It reads DOS64's backups and those of MS-DOS 3.3 to 5.
+
+RESTORE source target[path[name]] [/S] [/P] [/B:date] [/A:date] [/E:time]
+        [/L:time] [/M] [/N] [/D]
+
+  source     The drive, or the directory, that holds the backup.
+  target     The drive, and the directory and files, to restore.
+  /S         Restores the subdirectories' files too.
+  /P         Asks before replacing a read-only file, or one changed since the
+             backup.
+  /B:date    Restores only the files changed on or before the date.
+  /A:date    Restores only the files changed on or after the date.
+  /E:time    Restores only the files changed at or before the time.
+  /L:time    Restores only the files changed at or after the time.
+  /M         Restores only the files changed or deleted since the backup.
+  /N         Restores only the files that are not on the target.
+  /D         Lists the files that would be restored, restoring none.
+.page Notes
+The backup is found where BACKUP writes it: the root of a removable disk, the
+\BACKUP directory of a fixed disk, or the directory named. RESTORE reads
+CONTROL.001 onwards, until the one marked as the last, and shows the date the
+files were backed up.
+
+The target names a directory, from the root of its drive, and a pattern of
+files in it. A name without wildcards that the backup holds as a directory
+takes that whole directory, so a directory that was deleted can be brought
+back by its name. Each file goes back to its own directory, which is made when
+it is not there.
+
+DOS64's backups give each file its long name. MS-DOS's backups hold 8.3 names
+in a code page, which are read through the current code page.
+
+A file restored gets its time, date and attributes back, but not the archive
+bit, so it is as it was backed up.
+
+From a diskette drive, RESTORE asks for each diskette in turn. A diskette with
+another number is refused with "Diskette out of sequence" and asked for again.
+
+Dates are written mm-dd-yy or mm-dd-yyyy, with "-", "/" or "." as separators;
+times are hh:mm or hh:mm:ss.
+
+Exit codes: 0 when the files were restored, 1 when no file was found to
+restore, 4 for an error (no backup in the source, a parameter that is not
+valid, or a file that could not be restored).
+
+Related: <BACKUP>, <XCOPY>, <ATTRIB>
+.page Examples
+  RESTORE A: C:\DOCS\*.* /S
+    Restores the files of C:\DOCS and its subdirectories from the backup
+    diskettes in A:.
+
+  RESTORE D:\SAVES C:\DOCS /S
+    Brings back the whole directory C:\DOCS from the backup in D:\SAVES, even
+    after it was deleted.
+
+  RESTORE D:\SAVES C:\*.* /S /N
+    Restores only the files that are no longer on C:.
+
+  RESTORE D:\SAVES C:\*.* /S /D
+    Lists what the backup holds, restoring nothing.

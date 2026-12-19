@@ -1,0 +1,27 @@
+.topic OPTION
+.title OPTION
+.usage OPTION
+.page Notes
+OPTION changes COMMAND.COM's settings while it runs, with the same
+directives and values COMMAND.INI holds. Each directive starts with //, and
+its value runs to the next // or the end of the line, so a value may contain
+blanks. Blanks around the name and the value are removed.
+
+The change lasts until the shell ends; COMMAND.INI is not written. A
+directive that is not known, or a value it does not take, is reported, and
+OPTION then ends with exit code 1; the other directives on the line are
+still applied.
+
+The dialogs that OPTION opened in 4DOS when run without arguments are not
+there yet: OPTION without a directive says so and ends with exit code 1.
+
+Related: <SETDOS>, <COMMAND.INI>, <COMMAND>
+.page Examples
+  OPTION //BeepFreq=880 //BeepLength=4
+    Makes BEEP without arguments sound higher and longer.
+
+  OPTION //LogName=D:\COMLOG.TXT
+    Changes the file of the command log for this session.
+
+  OPTION //NoClobber=Yes
+    Stops redirection with > from overwriting existing files.

@@ -1,0 +1,86 @@
+.topic NETDRIVERS
+.title Network card drivers
+Each network card needs its driver, a .SYS file in \DOS64 loaded by a
+DEVICE= line in CONFIG.SYS or by DEVLOAD. A driver takes every card it
+knows, and each card becomes a network interface, eth0, eth1 and so on.
+NET.CFG then configures it, by DHCP or with a fixed address.
+
+Driver        Cards                                           Bus
+3C905.SYS     3Com EtherLink XL, 3C900/3C905/3C905B/3C905C    PCI
+ASIX.SYS      ASIX AX88172, AX88172A, AX88178, AX88772 family USB
+AX88179.SYS   ASIX AX88179, AX88178A (USB 3.0 gigabit)        USB
+E1000.SYS     Intel 8254x gigabit (82540 to 82547)            PCI
+E1000E.SYS    Intel 8257x gigabit (82571 to 82574, 82583)     PCI Express
+EEPRO100.SYS  Intel EtherExpress PRO/100 (8255x, 82562)       PCI
+IGB.SYS       Intel 82575, 82576, 82580, I350, I210/I211      PCI Express
+IPHETH.SYS    iPhone USB tethering                            USB
+NE2000.SYS    NE2000 and clones (Realtek RTL8029 and others)  PCI, ISA
+PCNET.SYS     AMD PCnet-PCI, Am79C970 to Am79C978             PCI
+RHINE.SYS     VIA Rhine, Rhine-II, Rhine-III                  PCI
+ROCKER.SYS    QEMU's rocker switch                            PCI
+RTL8125.SYS   Realtek RTL8125 2.5 gigabit                     PCI Express
+RTL8139.SYS   Realtek RTL8139 and clones                      PCI
+RTL8152.SYS   Realtek RTL8152, RTL8153, RTL8156 (USB)         USB
+RTL8168.SYS   Realtek RTL8168/RTL8111, RTL8411 gigabit        PCI Express
+TG3.SYS       Broadcom Tigon3, BCM5700 to BCM5704             PCI
+TULIP.SYS     DEC Tulip 21040, 21041, 21140, 21142/21143      PCI
+USBNET.SYS    USB CDC-ECM, CDC-NCM and RNDIS devices          USB
+VIRTIO.SYS    virtio network cards of virtual machines        PCI, MMIO
+VMXNET3.SYS   VMware vmxnet3                                  PCI
+WD8003.SYS    Western Digital / SMC WD8003E                   ISA
+XENNET.SYS    Xen paravirtual network (netfront)              Xen
+
+Syntax of every driver (in CONFIG.SYS, or after DEVLOAD):
+
+  DEVICE=[drive:][path]driver.SYS [/Q]
+
+  /Q  Does not announce the cards on the console (-Q works too).
+
+NE2000.SYS and WD8003.SYS also take /IO:, /IRQ: and /MEM: for ISA cards:
+see <NE2000.SYS>.
+.page Notes
+As a driver loads, it announces each card it takes (unless /Q is given):
+the interface, the card's name and its Ethernet address, then its bus,
+its I/O ports and memory, and its interrupt (MSI-X, MSI, INTx, an IRQ, or
+"polled" when it has none and the system checks it every millisecond).
+
+A PCI driver that finds no card of its own does not stay loaded; it logs
+"no card found". The USB drivers stay loaded with no device there, and take
+each device as it is plugged in, now or later. A card is taken by one
+driver only, so loading two drivers for the same card leaves it to the
+first.
+
+NET.CFG, in \DOS64 of the boot drive, may have a Link Driver section for a
+driver, named as its file without .SYS (E1000, VIRTIO...), or AUTO for any;
+it sets the card's NODE ADDRESS and MTU. The Protocol TCPIP section sets the
+address, by DHCP or fixed, the router and DNS servers. IPCONFIG shows the
+result.
+
+INSTALLHW finds the PCI cards a computer has and adds the DEVICE= lines of
+their drivers to CONFIG.SYS. ISA cards cannot be found that way: their
+lines are written by hand.
+
+The drivers use a single queue in each direction, copy frames in and out
+of buffers of their own, and do no checksum or segmentation offloads.
+
+SMB.SYS, FTP, TELNET, PING and other network programs need a card's driver
+loaded first.
+
+Related: <E1000.SYS>, <RTL8139.SYS>, <3C905.SYS>, <NE2000.SYS>,
+<VIRTIO.SYS>, <USBNET.SYS>, <IPCONFIG>, <SMB.SYS>, <INSTALLHW>, <DEVICE>,
+<DEVLOAD>
+.page Examples
+  DEVICE=C:\DOS64\E1000.SYS
+    Loads the driver of Intel's 8254x cards at startup.
+
+  DEVICE=C:\DOS64\VIRTIO.SYS /Q
+    Loads the virtio driver without announcing the cards.
+
+  DEVLOAD C:\DOS64\RTL8139.SYS
+    Loads the RTL8139 driver from the command line.
+
+  DEVICE=C:\DOS64\NE2000.SYS /IO:300 /IRQ:10
+    Takes the PCI NE2000 cards, and an ISA one at port 300h on IRQ 10.
+
+  DEVICE=C:\DOS64\USBNET.SYS
+    Waits for USB network adapters and phones that share their connection.

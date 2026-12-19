@@ -1,0 +1,21 @@
+.topic LFNFOR
+.title LFNFOR
+.usage LFNFOR
+.page Notes
+LFNFOR decides which name <FOR> puts in its variable when a wildcard in its
+set matches a file. It starts ON, so FOR gives long file names. With LFNFOR
+OFF, FOR gives each file's short 8.3 name instead; files that have only a
+short name, and drives that keep no long names, give that name either way.
+
+LFNFOR without arguments shows whether it is ON or OFF. Any argument other
+than ON or OFF is refused with exit code 1. The setting lasts until the
+shell ends.
+
+Related: <FOR>, <WILDCARDS>, <DIR>
+.page Examples
+  LFNFOR OFF
+  FOR %F IN (*.TXT) DO ECHO %F
+    Lists the text files by their short names.
+
+  LFNFOR
+    Shows whether FOR gives long file names.

@@ -1,0 +1,53 @@
+.topic ASSIGN
+.title ASSIGN
+Sends the requests for one drive to another drive, so that programs that only
+know one drive letter find their files on another. The kernel keeps the
+assignments, so every program, the shell and the VDM's DOS programs see them.
+
+ASSIGN [x[:]=y[:] [...]]
+ASSIGN /STATUS
+
+  x        The drive whose requests are sent on.
+  y        The drive they go to.
+  /STATUS  Lists the drives assigned.
+
+ASSIGN alone ends every assignment.
+.page Notes
+The colons and the blanks around the equal sign are optional, so "A=C",
+"A: = C:" and "a=c" are the same. Several pairs may be given on one line. A
+drive that is already assigned is assigned again to the new drive.
+
+The letter of a path, or the current drive's for a relative path, is replaced
+by the drive it is assigned to before SUBST drives are followed. An assigned
+letter becomes the current drive under its own name, so the prompt keeps
+showing it.
+
+A letter may be assigned only to a drive that exists, not to itself, not to a
+drive that is itself assigned, and not when another letter is assigned to
+it, so a request goes one step at most. A drive that goes away, or a letter
+that becomes a drive (SUBST, NET USE, a USB disk), ends the assignments to it
+and of it.
+
+As on MS-DOS, the disk IOCTLs are not sent on, so FORMAT, DISKCOPY and the
+like still work on the drive named. LABEL, FORMAT, CHKDSK, SCANDISK and SYS
+refuse an assigned drive. In the VDM, an assigned letter that is not a drive
+of its own is not one of the DOS program's drives.
+
+/STATUS (or /STA) lists each assignment as "Original A: set to C:".
+
+Exit codes: 0 when it succeeds, 1 for an invalid switch or parameter, or a
+drive that cannot be assigned.
+
+Related: <SUBST>, <JOIN>, <APPEND>, <NET>
+.page Examples
+  ASSIGN A=C
+    Programs that open files on A: find them on C:.
+
+  ASSIGN A: = C: B: = C:
+    Sends the requests for both A: and B: to C:.
+
+  ASSIGN /STATUS
+    Lists the drives assigned.
+
+  ASSIGN
+    Ends every assignment.

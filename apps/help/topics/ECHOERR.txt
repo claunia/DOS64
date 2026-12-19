@@ -1,0 +1,18 @@
+.topic ECHOERR
+.title ECHOERR
+.usage ECHOERR
+.page Notes
+ECHOERR writes to handle 2, standard error, where COMMAND.COM and programs
+write their error messages. A message written this way still reaches the
+screen when standard output is redirected to a file or a pipe. It goes to
+a file with >&> (standard error only) or >& (both outputs). ECHOERR has
+nothing to do with the batch file echo setting.
+
+Related: <ECHO>, <ECHOSERR>, <ECHOS>, <REDIRECTION>
+.page Examples
+  ECHOERR Cannot find %1
+Shows the message on the screen even when the batch file's output goes to
+a file.
+
+  ECHOERR Warning: disk almost full >&> C:\ERRORS.TXT
+Writes the warning into C:\ERRORS.TXT.

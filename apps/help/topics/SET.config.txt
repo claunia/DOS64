@@ -1,0 +1,13 @@
+.extend SET
+.page CONFIG.SYS
+In CONFIG.SYS, SET puts a variable in the environment the shell starts
+with, so that it is there for AUTOEXEC.BAT and every program.
+
+  SET name=value
+
+A line without a name or without = gives "Error in CONFIG.SYS line n".
+Values are passed on as UTF-8. When the environment is full, DOS64 says
+"Out of environment space".
+
+  SET TEMP=C:\TEMP
+    Sets TEMP before the shell starts.

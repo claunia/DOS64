@@ -1,0 +1,14 @@
+.extend GOTO
+.page CONFIG.SYS
+In CONFIG.SYS, GOTO goes on with the lines after a label, a line :label
+anywhere in the file. It comes from DR-DOS. Labels are not case-sensitive.
+A label that does not exist is passed over, and the next line is carried
+out. When the label is in a menu block that does not apply, its lines are
+read but not carried out.
+
+  GOTO label
+
+  GOTO END
+  DEVICE=C:\DOS64\ANSI.SYS
+  :END
+    Skips the DEVICE line.

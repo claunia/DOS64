@@ -1,0 +1,27 @@
+.topic CDD
+.title CDD
+.usage CDD
+.page Notes
+CDD works as <CD> does, but also makes the drive in the path the current
+drive. A drive letter alone, such as CDD D:, only changes the drive.
+
+When the drive does not exist, CDD shows "Invalid drive specification".
+When the directory cannot be found, CDD goes back to the drive it started
+on and shows "Invalid directory". Either way it ends with exit code 1.
+
+CDD - goes back to the directory, and its drive, that the last CD or CDD
+left. CDD /A lists the current directory of every existing drive from C: to
+Z:, one per line.
+
+Names made only of dots go up one level per dot after the first, as in CD.
+
+Related: <CD>, <PUSHD>, <POPD>, <DIRHISTORY>
+.page Examples
+  CDD D:\SRC\KERNEL
+    Makes D: the current drive and \SRC\KERNEL its current directory.
+
+  CDD -
+    Returns to the drive and directory used before the last change.
+
+  CDD /A
+    Lists the current directory of every drive.

@@ -1,0 +1,20 @@
+.topic Y
+.title Y
+.usage Y
+.page Notes
+Y is used in the middle of a pipe: it passes on what it reads, up to the
+end of its input or the first Ctrl-Z, then the contents of each file
+named, in order, whole. Wildcards and include lists take several files.
+It is the reverse of <TEE>, which copies its input to files.
+
+Hidden and system files are not taken.
+
+Exit codes: 0 when every name was found, 2 when one was not.
+
+Related: <TEE>, <TYPE>, <COPY>, <REDIRECTION>
+.page Examples
+  DIR | Y FOOTER.TXT > LISTING.TXT
+Writes the output of DIR followed by FOOTER.TXT into LISTING.TXT.
+
+  TYPE HEADER.TXT | Y PART*.TXT | SORT
+Sorts the lines of HEADER.TXT and of every PART*.TXT file together.

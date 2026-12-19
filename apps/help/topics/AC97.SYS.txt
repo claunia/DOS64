@@ -1,0 +1,37 @@
+.topic AC97.SYS
+.title AC97.SYS (AC'97 audio driver)
+AC97.SYS drives AC'97 audio controllers of the Intel ICH kind, the sound of
+many PCs from 1997 to 2005, and makes each one an audio device of the
+system. The system's mixer then plays the sound of programs and of the VDM
+through it, and records from its line input.
+
+Syntax (in CONFIG.SYS, or after DEVLOAD):
+
+  DEVICE=[drive:][path]AC97.SYS [/Q]
+
+  /Q  Does not announce the audio devices on the console.
+.page Notes
+AC97.SYS takes every PCI function of class 04h, subclass 01h made by
+Intel, AMD or NVIDIA, whose controllers work like Intel's ICH, up to four,
+each a device of its own in PCI order. VIA's and SiS's AC'97 controllers
+work differently and are not taken. A controller that fails is announced
+and left out; the driver stays loaded when at least one plays. With none it
+says "no AC'97 controller was found" and does not load.
+
+On each controller the primary codec is used:
+* It plays and records 16-bit stereo at 48 kHz; the system converts other
+  rates and formats.
+* It records from the line input.
+* Its volumes are the master, PCM out (from 0 dB down) and the recording
+  gain (LINE, from 0 to 22.5 dB). MIXER sets them.
+
+The announcement names the device number and the codec, then the PCI
+address, the I/O ports and the interrupt.
+
+Related: <HDA.SYS>, <MIXER>, <VDM>, <DEVICE>, <DEVLOAD>, <INSTALLHW>
+.page Examples
+  DEVICE=C:\DOS64\AC97.SYS
+    Loads the driver at startup and announces each sound device it takes.
+
+  DEVLOAD C:\DOS64\AC97.SYS /Q
+    Loads the driver from the command line without the announcement.

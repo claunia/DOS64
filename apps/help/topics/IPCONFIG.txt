@@ -1,0 +1,53 @@
+.topic IPCONFIG
+.title IPCONFIG
+Shows the TCP/IP configuration of each network adapter, and gives back or
+renews the addresses DHCP lent them.
+
+IPCONFIG [/ALL | /RELEASE [adapter] | /RENEW [adapter]]
+
+    /ALL      Shows the full configuration.
+    /RELEASE  Gives the DHCP lease of an adapter, or of every adapter, back.
+    /RENEW    Gets a new DHCP lease for an adapter, or for every adapter.
+
+With no option, shows the address, subnet mask and default gateway of each
+adapter.
+.page Notes
+Adapters are named as DOS64 names them: eth0, eth1 and so on, in the order
+their drivers found the cards. The switches may start with - or /.
+
+/ALL adds the host name, each adapter's driver, its physical (MAC) address,
+whether it uses DHCP, the DHCP server, the DNS servers, when the lease
+expires, and how many packets and bytes it has sent and received. An
+adapter whose cable is not connected shows "Media disconnected".
+
+Each card's address comes from \DOS64\NET.CFG, which may give each card a
+fixed address or DHCP in a Protocol TCPIP section of its own. Without that
+file, or without a section for a card, every card asks DHCP for its
+address. /RELEASE and /RENEW concern only the adapters that use DHCP; an
+adapter with a fixed address has no lease.
+
+After /RELEASE or /RENEW, IPCONFIG shows the new configuration.
+
+When there is no adapter, IPCONFIG says to load a network card's driver,
+with <DEVICE> in CONFIG.SYS or <DEVLOAD>. <INSTALLHW> finds the drivers the
+machine's cards need.
+
+Exit codes:
+  0  Done.
+  1  A parameter was wrong, the adapter does not exist or has a fixed
+     address, or the DHCP server did not answer.
+
+Related: <PING>, <NET>, <INSTALLHW>, <E1000.SYS>, <USBNET.SYS>
+.page Examples
+  IPCONFIG
+    Shows each adapter's address, subnet mask and default gateway.
+
+  IPCONFIG /ALL
+    Shows everything, the DNS servers and the lease included.
+
+  IPCONFIG /RENEW eth0
+    Asks the DHCP server for a new lease for the first adapter.
+
+  IPCONFIG /RELEASE
+    Gives every adapter's DHCP lease back; IPCONFIG /RENEW gets new
+    ones.

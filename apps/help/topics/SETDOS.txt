@@ -1,0 +1,43 @@
+.topic SETDOS
+.title SETDOS
+.usage SETDOS
+.page Notes
+SETDOS without arguments lists the current settings, one per line, in the
+form NAME=value. Most of them start from COMMAND.INI, and each switch
+changes one of them for the rest of the session; COMMAND.INI is not written.
+<OPTION> changes the same settings by their COMMAND.INI names.
+
+Several switches may be given at once. The first switch that is not valid
+is reported, and SETDOS ends with exit code 1 without looking at the rest.
+
+/B1 and /B0 also tell the display to show bright backgrounds or blinking
+text. /G takes ., or ,. only; /G0 goes back to the separators of the
+current country. /F keeps at most 10 decimals, and a fewest number larger
+than the most is taken as 0.
+
+/I-name makes an internal command unknown to the shell, so a program of the
+same name on the PATH runs instead. Up to 64 commands may be disabled.
+
+/X turns expansion features off and on by their numbers, as listed on the
+main page; turning off feature 7 makes the line parser treat quotes as
+ordinary characters.
+
+/C, /E, /P and /W refuse the characters | << > blank tab comma and =.
+
+Related: <OPTION>, <COMMAND.INI>, <VARIABLES>, <ALIAS>, <BATCH>
+.page Examples
+  SETDOS
+    Lists the current settings.
+
+  SETDOS /I-DIR
+    Disables the internal DIR, so a DIR.EXE on the PATH runs instead.
+
+  SETDOS /I*
+    Enables every internal command again.
+
+  SETDOS /X-1
+    Stops aliases from being expanded, until SETDOS /X+1 or /X0.
+
+  SETDOS /M1 /S10:100
+    Starts the line editor in insert mode, with a thin cursor in overstrike
+    mode and a full block in insert mode.

@@ -1,0 +1,87 @@
+.topic FDISK
+.title FDISK
+Sets up the partitions of fixed disks: creates and deletes them, makes one
+active, and shows them, on MBR and GPT disks. Without switches it shows its
+menus; with them it does one thing from the command line, as in a script.
+
+FDISK [/FPRMT] [/Q] [/X] [/ACTOK]
+FDISK [disk] [/STATUS | /INFO]
+FDISK [disk] /PRI[:size] | /EXT[:size] | /LOG[:size] | /ESP[:size]
+             [/SPEC:type]
+FDISK [disk] /DELETE /PRI[:n] | /EXT | /LOG:n | /NUM:n
+FDISK [disk] /ACTIVATE:n | /CLEAR | /GPT | /MBR
+
+  disk        The fixed disk, from 1; the first one when not given.
+  size        Mbytes, or a share of the disk with %; all the free space when
+              not given.
+  /STATUS     Shows the partitions of every fixed disk.
+  /INFO       Shows the partitions of the disk.
+  /PRI /EXT /LOG /ESP
+              Create a primary partition, an extended one, a logical drive or
+              an EFI System partition.
+  /SPEC:type  The MBR partition type to give, in hexadecimal.
+  /DELETE     Deletes the primary partition n (the last one without n), the
+              extended partition, or the logical drive or partition numbered
+              n.
+  /ACTIVATE:n Makes primary partition n active.
+  /CLEAR      Deletes every partition and writes an empty MBR; with /GPT, an
+              empty GPT.
+  /MBR        Writes the boot code of the master boot record again, keeping
+              its table.
+  /CMBR:disk  Writes the boot code of that disk's master boot record again.
+  /FAT16      Gives FAT16 types to partitions up to 2 Gbytes, rather than FAT32
+              from 512 Mbytes.
+  /REBOOT     Restarts DOS64 afterwards, so that the changes take effect.
+
+With no switches but these, FDISK shows its menus:
+  /FPRMT      Asks whether to use FAT32 for each partition created.
+  /Q          Does not restart DOS64 when FDISK ends after changes.
+  /X          Gives partition types without LBA, as before MS-DOS 7.0.
+  /ACTOK      Accepted: DOS64's FDISK never checks the disk's surface.
+.page Notes
+The menus follow MS-DOS's FDISK: create a DOS partition or logical drive, set
+the active partition, delete a partition or logical drive, show the
+partitions, change the current fixed disk, and, DOS64's own, change the
+partition table between MBR and GPT. Esc goes back. When FDISK ends after
+changes, it restarts DOS64, unless /Q is given.
+
+Every change is written to the disk at once, and the drives it makes or
+changes are seen after DOS64 restarts. New partitions start on 1 MiB
+boundaries. They must be formatted with FORMAT after the restart.
+
+On a GPT disk there are only partitions: /PRI makes a basic data
+partition, and extended partitions, logical drives and the active partition
+do not apply. /ESP makes an EFI System partition, which UEFI starts systems
+from. /GPT alone is the same as /CLEAR /GPT: it erases the disk's partitions
+and makes it a GPT disk.
+
+The boot code /MBR writes only calls INT 18h: a UEFI computer starts DOS64
+from the EFI System partition, and a BIOS goes on to its next boot device.
+
+The command-line switches are those of FreeDOS FDISK, with DOS64's /ESP and
+/GPT. "-" may be used in place of "/".
+
+Exit codes: 0 when it succeeded, 1 for an error or a switch that is not
+valid, or when there is no fixed disk.
+
+Related: <FORMAT>, <SYS>, <SCANDISK>, <BOOT>
+.page Examples
+  FDISK
+    Shows the menus to change the partitions of the fixed disks.
+
+  FDISK /STATUS
+    Lists the partitions of every fixed disk.
+
+  FDISK 2 /CLEAR /GPT
+    Erases the second fixed disk and gives it an empty GPT.
+
+  FDISK 2 /ESP:200
+  FDISK 2 /PRI
+    Makes a 200 MB EFI System partition on the second disk, then a partition
+    over the rest of it.
+
+  FDISK /PRI:50% /REBOOT
+    Makes a primary partition of half the first disk and restarts DOS64.
+
+  FDISK /DELETE /LOG:5
+    Deletes the logical drive numbered 5 on the first disk.

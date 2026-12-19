@@ -1,0 +1,16 @@
+.topic DOS
+.title DOS (CONFIG.SYS)
+Accepted for compatibility with MS-DOS's CONFIG.SYS files, and ignored.
+
+  DOS=HIGH|LOW[,UMB|,NOUMB]
+
+In MS-DOS, DOS=HIGH loaded part of DOS into the high memory area, and
+DOS=UMB linked the upper memory blocks. DOS64 is a 64-bit system with no
+memory below 1 MB to save, so the line has no effect, whatever its value,
+and gives no error.
+.page Notes
+DOS programs run in DOS64's virtual DOS machine get their high memory area
+and upper memory blocks from its own settings, which HIMEM and EMM386
+change.
+
+Related: <CONFIG.SYS>, <HIMEM>, <EMM386>, <VDM>

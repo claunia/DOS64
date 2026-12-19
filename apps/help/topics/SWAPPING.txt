@@ -1,0 +1,17 @@
+.topic SWAPPING
+.title SWAPPING
+.usage SWAPPING
+.page Notes
+In 4DOS, SWAPPING ON moved most of the shell out of conventional memory
+while a program ran. DOS64 has no conventional memory to save: each program
+has its own address space, and the shell stays where it is.
+
+SWAPPING without arguments shows the flag, which starts OFF, and adds that
+DOS64 does not swap the shell. SWAPPING ON and SWAPPING OFF set the flag,
+and anything else is refused with exit code 1. The command is kept so that
+batch files written for 4DOS run without errors.
+
+Related: <IDLE>, <LOADBTM>, <MEMORY>
+.page Examples
+  SWAPPING
+    Shows the flag.

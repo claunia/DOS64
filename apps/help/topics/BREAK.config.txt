@@ -1,0 +1,13 @@
+.extend BREAK
+.page CONFIG.SYS
+In CONFIG.SYS, BREAK sets whether Ctrl+C and Ctrl+Break are checked for
+only during console input and output (OFF), or also during every other
+system call, such as disk access (ON). It takes effect from start-up, for
+the shell and every program.
+
+  BREAK=ON|OFF
+
+A value other than ON or OFF gives "Error in CONFIG.SYS line n".
+
+  BREAK=ON
+    Lets Ctrl+C stop programs that do not use the console.

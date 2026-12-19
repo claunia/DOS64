@@ -1,0 +1,15 @@
+.extend EXIT
+.page CONFIG.SYS
+In CONFIG.SYS, EXIT stops carrying out the file's lines. It comes from
+DR-DOS. The programs of INSTALL lines already read still run, and the
+shell starts as usual.
+
+  EXIT
+
+  GOSUB NETWORK
+  EXIT
+  :NETWORK
+  DEVICE=C:\DOS64\E1000.SYS
+  RETURN
+    EXIT keeps the subroutine's lines from being carried out a second time
+    after it returns.

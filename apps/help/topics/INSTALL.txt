@@ -1,0 +1,28 @@
+.topic INSTALL INSTALLHIGH
+.title INSTALL (CONFIG.SYS)
+Runs a program once CONFIG.SYS has been read, before the shell starts.
+
+  INSTALL=[drive:][path]filename [parameters]
+  INSTALLHIGH=[drive:][path]filename [parameters]
+
+  filename     The program to run, with its extension.
+  parameters   What the program is given, as written.
+.page Notes
+The programs of INSTALL lines run after every other line of CONFIG.SYS has
+been carried out and the country selected, in the order of their lines.
+DEVICE lines that name a program, rather than a driver, run among them, in
+the order of their lines too. A program that cannot be run gives "Bad or
+missing filename" and "Error in CONFIG.SYS line n". Up to 16 programs can
+be run this way. Give the program's full path: the shell's PATH is not set
+yet.
+
+INSTALLHIGH is the same as INSTALL. When F5 is pressed while F8 asks about
+the lines, the INSTALL programs do not run.
+
+Related: <CONFIG.SYS>, <DEVICE>, <NLSFUNC>, <KEYB>
+.page Examples
+  INSTALL=C:\DOS64\NLSFUNC.EXE
+    Lets CHCP and programs change the code page.
+
+  INSTALL=C:\DOS64\KEYB.EXE SP
+    Uses the Spanish keyboard layout from the start.

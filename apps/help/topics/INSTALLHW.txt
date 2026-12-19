@@ -1,0 +1,46 @@
+.topic INSTALLHW
+.title INSTALLHW
+Finds the drivers the machine's hardware needs, such as those of its
+network and sound cards, adds them to CONFIG.SYS, and takes out the DEVICE
+lines of drivers whose hardware is no longer there.
+
+INSTALLHW [/B]
+
+  /B  Uses the colours of a monochrome screen.
+.page Notes
+INSTALLHW looks at the hardware DOS64 found: the PCI cards, the USB
+devices and the devices the firmware's ACPI tables describe. It matches
+them with the drivers (.SYS files) in its own directory, \DOS64, each of
+which says inside itself which hardware it drives. It then reads the
+DEVICE and DEVICEHIGH lines of CONFIG.SYS on the drive DOS64 started from.
+
+A full screen lists, each with a check box:
+  - the drivers that fit hardware this machine has and have no line yet,
+    checked to be added;
+  - the lines of drivers whose hardware is not here, checked to be taken
+    out, except USB drivers, whose device may only be unplugged;
+  - the lines of drivers that fit, already set up.
+A line that gives an /IO: port names an ISA card, which nothing can
+detect, so INSTALLHW leaves it alone.
+
+Up, Down, Home and End move; Space or a click checks or unchecks. F1
+shows the keys. Enter writes CONFIG.SYS, after asking, keeping the old one
+as CONFIG.BAK. Esc or Alt+X leaves without writing. New lines are
+DEVICE=C:\DOS64\name.SYS, added at the end of the file, in a [COMMON]
+block of their own when CONFIG.SYS has a boot menu.
+
+The drivers load the next time DOS64 starts; <DEVLOAD> loads one at once.
+
+Exit codes:
+  0  Done, written or not.
+  1  A switch was wrong, the screen could not be used, or CONFIG.SYS could
+     not be written.
+
+Related: <CONFIG.SYS>, <DEVICE>, <DEVLOAD>, <MIXER>, <IPCONFIG>
+.page Examples
+  INSTALLHW
+    Shows the drivers to add and the lines to take out; Enter writes
+    CONFIG.SYS.
+
+  INSTALLHW /B
+    Does the same in monochrome colours.

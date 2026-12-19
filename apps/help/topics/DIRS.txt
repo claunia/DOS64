@@ -1,0 +1,16 @@
+.topic DIRS
+.title DIRS
+.usage DIRS
+.page Notes
+DIRS lists the directory stack that <PUSHD> fills and <POPD> empties, one
+full path per line. The first line is the directory POPD goes back to next.
+When the stack is empty, DIRS shows nothing.
+
+The stack keeps the 40 most recent entries; when it is full, PUSHD drops the
+oldest one. The prompt can show the stack's depth with $+ (see <PROMPT>).
+DIRS takes no arguments; any given are ignored.
+
+Related: <PUSHD>, <POPD>, <CD>, <CDD>
+.page Examples
+  DIRS
+    Lists the saved directories, the next one POPD uses first.

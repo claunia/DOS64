@@ -1,0 +1,20 @@
+.topic TRANSIENT
+.title TRANSIENT
+.usage TRANSIENT
+.page Notes
+A transient shell is one that runs a command and ends, as COMMAND /C does.
+TRANSIENT ON turns the running shell into one: it ends once the command line
+that holds TRANSIENT ON is done, and control goes back to the program that
+started it. A permanent shell, started with COMMAND /P, never ends this
+way.
+
+TRANSIENT without arguments shows whether the flag is ON or OFF. Any
+argument other than ON or OFF is refused with exit code 1.
+
+Related: <COMMAND>, <EXIT>, <QUIT>
+.page Examples
+  TRANSIENT ON
+    Ends this secondary shell when the current line is done.
+
+  TRANSIENT
+    Shows the flag.

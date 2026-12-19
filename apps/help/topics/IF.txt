@@ -1,0 +1,48 @@
+.topic IF
+.title IF
+.usage IF
+.page Notes
+The whole IF line has its variables expanded before the condition is
+checked, so a variable that is not set gives an empty string. Put both
+sides of a text comparison in double quotes, as in "%1" == "", so that an
+empty value still leaves something to compare. The quotes take part in the
+comparison. == and != need no blanks around them; the other operators do.
+
+Two numbers compare as numbers, so 10 GT 9 holds; anything else compares
+as text, without regard to case, so abc EQ ABC holds too.
+
+IF ERRORLEVEL checks the exit code of the last command or program. Without
+an operator it holds when the code is the number or higher, as in MS-DOS,
+so the highest numbers must be tested first; with EQ or == it holds only
+for that exact code.
+
+EXIST finds hidden, system and read-only files too, but never directories:
+use ISDIR or DIREXIST for those, which also hold for a root such as C:\.
+ISLABEL looks for a label in the batch file running.
+
+Conditions joined by .AND., .OR. and .XOR. are checked from left to right,
+without precedence; use parentheses to group them. NOT applies to the
+condition right after it.
+
+In the form with ELSE, the first command must be in parentheses; the
+command after ELSE runs when the condition does not hold. For several
+commands on each branch, use IFF. A condition that cannot be read reports
+a syntax error and runs nothing.
+
+Related: <IFF>, <SWITCH>, <GOTO>, <DO>, <VARIABLES>, <BATCH>
+.page Examples
+  IF "%1" == "" GOTO USAGE
+Goes to USAGE when the batch file got no parameters.
+
+  IF EXIST C:\CONFIG.BAK DEL C:\CONFIG.BAK
+Deletes the file when it is there.
+
+  IF ERRORLEVEL 2 GOTO SECOND
+  IF ERRORLEVEL 1 GOTO FIRST
+Goes to SECOND for exit codes of 2 and over, to FIRST for 1.
+
+  IF NOT ISDIR D:\BACKUP MD D:\BACKUP
+Makes the directory D:\BACKUP when it does not exist.
+
+  IF %SIZE GT 100 .AND. DEFINED BIG (ECHO Big) ELSE ECHO Small
+Shows Big when SIZE is over 100 and BIG is set, Small otherwise.

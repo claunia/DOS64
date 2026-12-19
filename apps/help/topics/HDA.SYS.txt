@@ -1,0 +1,50 @@
+.topic HDA.SYS
+.title HDA.SYS (High Definition Audio driver)
+HDA.SYS drives Intel High Definition Audio controllers, the sound of most
+PCs made since 2004, and makes each one an audio device of the system. The
+system's mixer then plays the sound of programs and of the VDM through it,
+and records from it.
+
+Syntax (in CONFIG.SYS, or after DEVLOAD):
+
+  DEVICE=[drive:][path]HDA.SYS [/Q]
+
+  /Q  Does not announce the audio devices on the console.
+.page Notes
+HDA.SYS takes every PCI function of class 04h, subclass 03h (any vendor's
+High Definition Audio controller), up to four, each a device of its own in
+PCI order. A controller that fails is announced with its PCI address and
+left out; the driver stays loaded when at least one plays. With none it
+says "no High Definition Audio controller was found" and does not load.
+
+On each controller, the first codec that has an audio function and a way
+from a DAC to an output pin is used:
+* Playing: the pins the BIOS marks as connected, line out, speakers and
+  headphones in that order, are followed back through mixers and selectors
+  to a DAC. The first one found picks the DAC; the others get the same
+  sound where they can reach it.
+* Recording: an ADC with a way back to a microphone pin, else to a line
+  input, records through the controller's first input stream.
+* The device plays and records 16-bit stereo at 48 kHz, which every codec
+  has. The system converts other rates and formats.
+* The master volume is the DAC's output amplifier (or the pins'), and the
+  recording volume (MIC or LINE) the ADC's input amplifier. MIXER sets
+  them.
+
+The announcement names the device number, the codec, the DAC and the pins
+used, then the PCI address, the memory and the interrupt.
+
+The HDMI and DisplayPort audio of graphics cards are High Definition Audio
+controllers too. Their codecs have none of the pins above, so they do not
+play.
+
+Related: <AC97.SYS>, <MIXER>, <VDM>, <DEVICE>, <DEVLOAD>, <INSTALLHW>
+.page Examples
+  DEVICE=C:\DOS64\HDA.SYS
+    Loads the driver at startup and announces each sound device it takes.
+
+  DEVLOAD C:\DOS64\HDA.SYS /Q
+    Loads the driver from the command line without the announcement.
+
+  MIXER
+    After loading the driver, sets the volumes of its audio devices.

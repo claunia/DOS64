@@ -1,0 +1,25 @@
+.topic PUSHD
+.title PUSHD
+.usage PUSHD
+.page Notes
+PUSHD saves the current drive and directory on the directory stack, then
+changes to the drive and directory given, as <CDD> does. Names made only of
+dots go up one level per dot after the first, as in CD.
+
+When the change fails, PUSHD shows why, saves nothing and ends with exit
+code 1. Without an argument it only saves the current directory.
+
+The stack keeps the 40 most recent entries; when it is full, the oldest is
+dropped. <DIRS> lists it, and the prompt shows its depth with $+ (see
+<PROMPT>). The stack belongs to this shell; it is lost when the shell ends.
+
+Related: <POPD>, <DIRS>, <CDD>, <CD>
+.page Examples
+  PUSHD D:\BUILD
+    Saves the current directory, then changes to D:\BUILD.
+
+  PUSHD
+    Saves the current directory without changing it.
+
+  PUSHD ..
+    Saves the current directory and changes to its parent.

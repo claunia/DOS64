@@ -1,0 +1,20 @@
+.topic START
+.title START
+.usage START
+.page Notes
+Under OS/2 and Windows, START opened the command in another session or
+window. DOS64 runs one program at a time, so START runs the command in this
+shell, and waits for it to end.
+
+START first skips a title in double quotes, if there is one, and every
+switch after it. When a command is left, START shows a message saying it
+runs the command here, then runs it as if it were typed alone; the exit
+code is the command's. START with no command does nothing.
+
+Related: <CALL>, <TITLE>, <COMMAND>
+.page Examples
+  START "Editor" /MAX EDIT README.TXT
+    Runs EDIT README.TXT here; the title and /MAX are ignored.
+
+  START /WAIT FORMAT A:
+    Runs FORMAT A: here; /WAIT is ignored, as START always waits.

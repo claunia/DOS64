@@ -1,0 +1,43 @@
+.topic SET
+.title SET
+.usage SET
+.page Notes
+Variable names are kept in upper case and found without regard to case.
+With name=value, the value is everything after the =, blanks included;
+with name value, the blanks between the name and the value are dropped.
+Blanks before the = are not part of the name. Setting an empty value
+removes the variable, and a name alone shows its value, or reports that it
+is not in the environment (exit code 1).
+
+DOS64 has a single environment for COMMAND.COM, of up to 512 variables,
+with no fixed size to run out of. Programs started from COMMAND.COM get a
+copy of it. /M is accepted for compatibility and works on that one
+environment. SET /R reads files of name=value lines, such as one written
+by SET > file; lines without = are ignored, and a file that cannot be
+opened sets exit code 2.
+
+Some variables have a meaning of their own, such as PATH, PROMPT,
+PATHEXT and COMSPEC. A variable whose name is an extension, such as
+..TXT, names the program that runs files with that extension (see PATH).
+SETLOCAL and ENDLOCAL keep a batch file's changes to itself.
+
+Related: <UNSET>, <SETLOCAL>, <ENDLOCAL>, <ESET>, <PATH>, <VARIABLES>
+.page Examples
+  SET TEMP=C:\TEMP
+Sets TEMP to C:\TEMP.
+
+  SET TEMP=
+Removes TEMP.
+
+  SET
+Lists every variable.
+
+  SET TEMP
+Shows the value of TEMP.
+
+  SET .TXT=EDIT
+Typing the name of a .TXT file then opens it in EDIT.
+
+  SET > C:\ENV.TXT
+  SET /R C:\ENV.TXT
+Saves the environment to a file, then sets its variables again later.

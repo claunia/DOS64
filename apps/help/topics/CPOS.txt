@@ -1,0 +1,21 @@
+.topic CPOS
+.title CPOS (CONFIG.SYS)
+Moves the cursor to a place on the screen, where the next ECHO line writes.
+It comes from DR-DOS.
+
+  CPOS row,column
+
+  row      The line of the screen, from 1 at the top.
+  column   The column, from 1 at the left.
+.page Notes
+A place outside the screen, or a row or column of 0, gives "Error in
+CONFIG.SYS line n". The row and column may be separated by a comma, blanks,
+or both. Together with CLS and ECHO, CPOS lets CONFIG.SYS draw a screen of
+its own, such as a menu for SWITCH.
+
+Related: <CONFIG.SYS>, <ECHO>, <CLS>, <SWITCH>
+.page Examples
+  CLS
+  CPOS 10,30
+  ECHO Starting the network...
+    Writes the message near the middle of a cleared screen.

@@ -1,0 +1,53 @@
+.topic EXE2BIN
+.title EXE2BIN
+Converts a 16-bit DOS .EXE file into a binary image: a .COM program, or a
+binary file to be loaded at a fixed segment, such as a device driver or a
+ROM image. It is Open Watcom's EXE2BIN, changed to behave as MS-DOS's.
+
+EXE2BIN [drive1:][path1]input-file [[drive2:][path2]output-file]
+        [/Q] [/H] [/R] [/L=seg] [/X]
+
+  input-file   The .EXE file to convert.
+  output-file  The binary file to make, input-file with .BIN by default.
+  /Q           Says nothing but errors.
+  /H           Shows the .EXE header.
+  /R           Shows the relocations.
+  /L=seg       Relocates the file to segment seg, without asking for it.
+  /X           Converts what MS-DOS's could not, such as files over 64 KB.
+.page Notes
+The input file is .EXE when its name has no extension, and the output file
+is the input's name with .BIN when it is not given. EXE2BIN says nothing when
+the conversion works. Switches may be given in capitals or small letters, and
+anywhere on the line.
+
+Without /X, a file is converted only within MS-DOS's limits: its program
+must be 64 KB at most, define no stack segment, and start at CS:IP 0000:0000
+or 0000:0100. A file that starts at 0000:0100 is a .COM program: its first
+100h bytes are left out and it must have no relocations. Otherwise the
+message is "File cannot be converted", with the reason.
+
+A file that starts at 0000:0000 and has relocations is made for one segment:
+EXE2BIN asks "Fix-ups needed - base segment (hex):", unless /L gives the
+segment.
+
+The programs it makes are 16-bit DOS programs, which DOS64 runs in the VDM.
+
+EXE2BIN is distributed under its own license, the Sybase Open Watcom Public
+License 1.0, as a separate program.
+
+Exit codes: 0 when the file was converted, 1 otherwise.
+
+Related: <DEBUG>, <VDM>
+.page Examples
+  EXE2BIN HELLO.EXE HELLO.COM
+    Makes the .COM program HELLO.COM from HELLO.EXE, which was linked to
+    start at 0000:0100.
+
+  EXE2BIN BOOT
+    Converts BOOT.EXE into BOOT.BIN.
+
+  EXE2BIN ROM.EXE ROM.BIN /L=F000
+    Makes a binary file whose relocations are fixed for segment F000h.
+
+  EXE2BIN PROG.EXE /H /R
+    Shows the header and the relocations of PROG.EXE as it converts it.

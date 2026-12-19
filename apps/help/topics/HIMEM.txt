@@ -1,0 +1,52 @@
+.topic HIMEM
+.title HIMEM
+Turns XMS memory and the High Memory Area (HMA) on or off for the DOS
+programs DOS64 runs in its Virtual DOS Machine (<VDM>).
+
+HIMEM does not stay in memory. It changes a setting in \DOS64\VDM\VDM.INI,
+which every DOS program started afterwards takes.
+
+HIMEM [/OFF] [/switch...]
+
+  /OFF     Turns them off. Without it, HIMEM turns them on.
+  /switch  MS-DOS's HIMEM.SYS switches, /A20CONTROL, /CPUCLOCK, /EISA,
+           /HMAMIN, /INT15, /MACHINE, /NUMHANDLES, /SHADOWRAM, /TESTMEM and
+           /VERBOSE, are accepted: DOS64 handles what they are about.
+.page Notes
+DOS programs run in the VDM, which gives them XMS 3.0 memory and the 64 KB
+HMA. HIMEM sets the [dos] section's xms setting of VDM.INI: on, or off with
+/OFF. The rest of VDM.INI, comments included, is kept as it is. After the
+change, HIMEM tells whether XMS is now on or off.
+
+The setting stays in VDM.INI until it is changed again. Taking a HIMEM line
+out of CONFIG.SYS does not turn XMS off; run HIMEM /OFF for that.
+
+The switches of MS-DOS's HIMEM.SYS concern hardware (the A20 line, the
+machine type, shadow RAM, memory tests) that DOS64 handles itself. They are
+accepted with their values and change nothing, so that old CONFIG.SYS lines
+keep working. Any other switch is refused.
+
+A line such as DEVICE=C:\DOS64\HIMEM.EXE in CONFIG.SYS runs HIMEM with the
+INSTALL programs, so an MS-DOS CONFIG.SYS works once its paths are DOS64's.
+
+A program's own settings (\DOS64\VDM\PROGRAMS\NAME.INI or NAME.VDM beside
+it) can override xms for that program only.
+
+Native DOS64 programs are not concerned: they get their memory from DOS64.
+
+Exit codes:
+  0  The setting was changed, or /? was given.
+  1  A switch was not recognized, or VDM.INI could not be changed.
+
+Related: <EMM386>, <DPMS>, <MEM>, <VDM>, <DEVICE>
+.page Examples
+  HIMEM
+    Gives the DOS programs started from now on XMS memory and the HMA.
+
+  HIMEM /OFF
+    Takes XMS memory and the HMA away from the DOS programs started from now
+    on, for an old program that misbehaves with them.
+
+  DEVICE=C:\DOS64\HIMEM.EXE /TESTMEM:OFF
+    In CONFIG.SYS: turns XMS on at start; /TESTMEM:OFF is accepted and
+    ignored.

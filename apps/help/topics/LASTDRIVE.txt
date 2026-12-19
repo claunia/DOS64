@@ -1,0 +1,25 @@
+.topic LASTDRIVE LASTDRIVEHIGH
+.title LASTDRIVE (CONFIG.SYS)
+Sets the last drive letter DOS64 makes available.
+
+  LASTDRIVE=x
+  LASTDRIVEHIGH=x
+
+  x   A letter from A to Z, with or without a colon.
+.page Notes
+Without LASTDRIVE every letter, up to Z:, is available. LASTDRIVE limits
+the letters that drivers loaded with DEVICE (such as RAMDRIVE.SYS) and
+commands such as SUBST can give to new drives, and is the number of
+letters DOS64 reports to programs.
+
+LASTDRIVE never takes a letter away from a drive that exists: when the
+machine already has drives past the letter given, the last of them is the
+last drive.
+
+LASTDRIVEHIGH is the same as LASTDRIVE. A value that is not a single
+letter gives "Error in CONFIG.SYS line n".
+
+Related: <CONFIG.SYS>, <SUBST>, <JOIN>
+.page Examples
+  LASTDRIVE=M
+    Makes drive letters A: to M: available.

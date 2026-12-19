@@ -1,0 +1,18 @@
+.topic VERIFY
+.title VERIFY
+.usage VERIFY
+.page Notes
+On MS-DOS, VERIFY ON asked the disk drivers to read back what they wrote to
+check it. DOS64 keeps the flag in the shell for batch files that set or
+test it, but its drivers write the same way whether it is on or off.
+
+VERIFY starts OFF. An argument other than ON or OFF is refused with exit
+code 1.
+
+Related: <BREAK>, <COPY>, <XCOPY>
+.page Examples
+  VERIFY ON
+    Sets the flag.
+
+  VERIFY
+    Shows whether the flag is on.

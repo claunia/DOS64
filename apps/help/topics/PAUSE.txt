@@ -1,0 +1,16 @@
+.topic PAUSE
+.title PAUSE
+.usage PAUSE
+.page Notes
+Without text, PAUSE shows "Press any key when ready...". It then waits for
+one key, which is read and thrown away, and ends the line. PAUSE works at
+the prompt as well as in batch files. Its message is written to standard
+output, so PAUSE > NUL waits without showing anything.
+
+Related: <CHOICE>, <INKEY>, <DELAY>, <BATCH>
+.page Examples
+  PAUSE Put the backup disk in drive A: and press a key
+Shows the text and waits for a key.
+
+  PAUSE > NUL
+Waits for a key without showing a message.

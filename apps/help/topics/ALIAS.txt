@@ -1,0 +1,48 @@
+.topic ALIAS
+.title ALIAS
+.usage ALIAS
+.page Notes
+When the first word of a command line is an alias, COMMAND.COM puts the
+alias's value in its place and runs the result. Aliases work at the prompt
+and in batch files, and an alias's value may itself start with another
+alias, up to 16 levels deep; deeper than that, COMMAND.COM reports an alias
+loop.
+
+The value may use the words that follow the alias's name: %1 to %127 are
+the first to the 127th of them, %n& those from the nth on, %& all of them,
+and %0 the alias's name. When the value uses none of these, the words
+typed after the name are added at its end. Redirections typed after an
+alias apply to the whole of its value.
+
+A * before a command keeps it from being taken as an alias, so *DIR runs
+the internal DIR even when DIR is an alias. SETDOS /X-1 turns aliases off,
+and SETDOS /X-2 turns off aliases inside the values of other aliases.
+
+A name of the form @key or @@key makes a keystroke alias: pressing the key
+at the prompt puts the value on the command line (@key) or runs it at once
+(@@key). See <KEYS> for the key names.
+
+DOS64 keeps up to 512 aliases, listed in alphabetical order. SETLOCAL saves
+them and ENDLOCAL restores them. ALIAS /R reads files of "name=value"
+lines, such as one written earlier with ALIAS > file. A file that cannot be
+opened sets exit code 2; a definition that fails sets exit code 1.
+
+Related: <UNALIAS>, <FUNCTION>, <SETDOS>, <KEYS>, <COMMAND.INI>
+.page Examples
+  ALIAS D=DIR /W /P
+Makes D run DIR /W /P; D C:\DOS runs DIR /W /P C:\DOS.
+
+  ALIAS BK*UP=`XCOPY %1 A:\%2 /S`
+Answers to BK, BKU and BKUP, copying the directory given first to the
+directory of A: given second. The back quotes keep %1 and %2 as they are
+until the alias runs.
+
+  ALIAS @F5=DIR /W
+Pressing F5 at the prompt puts DIR /W on the command line.
+
+  ALIAS > C:\ALIASES.TXT
+  ALIAS /R C:\ALIASES.TXT
+Saves every alias to a file, then reads them back later.
+
+  ALIAS D
+Shows the value of the alias D.

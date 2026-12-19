@@ -1,0 +1,67 @@
+.topic ATTRIB
+.title ATTRIB
+.usage ATTRIB
+
+ATTRIB is both an internal command of COMMAND.COM and a program,
+ATTRIB.EXE. The text above is the internal command's; the Notes page tells
+what the program takes.
+.page Notes
+The attributes are R (read-only), H (hidden), S (system) and A (archive).
+D marks a directory; it cannot be set or cleared.
+
+The internal command:
+
+  - Shows each file as five columns, R H S A and D, with _ for an
+    attribute that is clear, then its full name: ____A  C:\NOTES.TXT.
+    After a change, it shows the new attributes; /Q shows nothing.
+  - Takes hidden and system files too, without /A.
+  - Applies each +X or -X to the names written after it, so one command
+    line can give different files different changes.
+  - Takes directories only with /D or +D: a directory named then means
+    the directory itself, and wildcards match directories too.
+  - Ends with exit code 0, 1 when an attribute could not be changed, or 2
+    when a name was not found.
+
+The internal command runs whenever ATTRIB is typed. SETDOS /I-ATTRIB
+turns it off, so that ATTRIB.EXE runs instead, and SETDOS /I+ATTRIB turns
+it on again. Typing ATTRIB.EXE, or the program's path, always runs the
+program.
+
+The program, ATTRIB.EXE, takes MS-DOS's syntax:
+
+  ATTRIB [+R|-R] [+A|-A] [+S|-S] [+H|-H] [[drive:][path]filename]
+         [/S [/D]]
+
+  /S  Processes the files in every subdirectory too.
+  /D  Lets wildcards, and /S, take directories as well.
+
+The program differs from the internal command in these ways:
+
+  - It shows MS-DOS's layout: A, then S, H and R, in fixed columns, then
+    the full name. It shows nothing when it changes attributes.
+  - Every change applies to every name, wherever it is written.
+  - It does not change a hidden or system file unless the change itself
+    sets or clears H or S; it says "Not resetting hidden file" instead.
+  - It has no /A:, /E, /I, /P, /Q or ranges.
+  - It ends with exit code 1 when a name was not found or a change failed.
+
+A directory named without wildcards is always taken as itself by the
+program; without a name, both take every file in the current directory.
+
+Related: <DIR>, <SETDOS>, <EXCEPT>, <DEL>, <COPY>, <WILDCARDS>, <RANGES>
+.page Examples
+  ATTRIB +R *.DOC
+Makes every .DOC file of the current directory read-only.
+
+  ATTRIB -H -S /S C:\RESCUE\*.*
+Clears the hidden and system attributes of every file under C:\RESCUE.
+
+  ATTRIB /A:A /S /Q -A C:\WORK
+Clears the archive attribute of every file under C:\WORK that has it,
+without listing the files.
+
+  ATTRIB +R REPORT.TXT -R DRAFT.TXT
+Makes REPORT.TXT read-only and DRAFT.TXT writable (internal command only).
+
+  ATTRIB +H /D OLD
+Hides the directory OLD.

@@ -1,0 +1,63 @@
+.topic LIST
+.title LIST
+.usage LIST
+.page Notes
+LIST takes the whole screen and puts back what was on it when it ends.
+The top row shows the file's name, the keys, and the column, line and
+percentage reached (the offset in hexadecimal mode). Lines end at a
+carriage return or a line feed, whichever the file uses, or after 511
+characters; tabs are shown as blanks.
+
+When standard input is a pipe or a file and no names are given, LIST
+shows what comes from it; the keys still come from the keyboard. Several
+names, wildcards and @listfile show the files one after another.
+
+Keys:
+
+  Up, Down          One line up or down.
+  PgUp, PgDn, Space One screen up or down.
+  Home, End         The start or the end of the file.
+  Left, Right       Eight columns left or right (without /W).
+  Ctrl-Left/Right   Forty columns left or right.
+  F                 Finds text, from the top line shown.
+  Ctrl-F            Finds text backward.
+  N, Ctrl-N         Finds the same text again, forward or backward.
+  G                 Goes to a line (a hexadecimal offset with /X).
+  W                 Turns wrapping of long lines on or off.
+  X                 Turns hexadecimal display on or off.
+  H                 Turns stripping of the high bit on or off.
+  Tab               Sets the tab size, 1 to 16.
+  I                 Shows the file's name, description, size and date.
+  P                 Prints the whole file or the page shown on PRN.
+  Ins               Saves the text shown, whole, under a new name.
+  Del               Deletes the file, after asking.
+  F1                Shows this help.
+  Esc, Ctrl-PgDn    Goes on to the next file.
+  B, Ctrl-PgUp      Goes back to the previous file.
+  Ctrl-C            Ends LIST.
+
+Searches ignore case. In the text, * and ? are wildcards and [...] a set
+of characters, unless the whole text is in back quotes, as in `a*b`. In
+hexadecimal mode LIST asks whether to search for hexadecimal bytes. What
+was found is highlighted. The text is kept for the next search and for the
+next time LIST runs, so N finds it again in another file.
+
+/T"text" searches the first file as soon as it is shown, from its end
+with /R.
+
+Exit code 1 when no file was found or one could not be read.
+
+Related: <TYPE>, <MORE>, <HEAD>, <TAIL>, <FFIND>, <SELECT>, <WILDCARDS>
+.page Examples
+  LIST README.TXT
+Shows README.TXT full screen.
+
+  DIR /S | LIST
+Shows the output of DIR /S, to be scrolled back and forth.
+
+  LIST /T"error" /R C:\LOGS\*.LOG
+Shows the .LOG files, starting at the last line holding "error" in the
+first one.
+
+  LIST /X PROGRAM.EXE
+Shows PROGRAM.EXE in hexadecimal.

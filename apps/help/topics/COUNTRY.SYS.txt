@@ -1,0 +1,46 @@
+.topic COUNTRY.SYS
+.title COUNTRY.SYS (country information file)
+COUNTRY.SYS, in \DOS64, holds each country's conventions: how it writes
+dates, times, numbers and money, its list separator, and its upper-case,
+file name and sorting tables, for each code page the country uses. It is
+data, not a driver: it is never loaded with DEVICE=.
+
+The kernel reads it when CONFIG.SYS's COUNTRY= line sets the country, and
+again whenever the country or the code page changes (COUNTRY, CHCP, MODE).
+COUNTRY= may name another file in its third field:
+
+  COUNTRY=country[,[codepage][,[drive:][path]file]]
+.page Notes
+DOS64's COUNTRY.SYS has its own format: it cannot be swapped for MS-DOS's,
+PC-DOS's or DR-DOS's file, nor they for it. It is generated when DOS64 is
+built, and has one record for each country and code page that go together.
+
+It covers 60 countries, with the country codes MS-DOS and PC-DOS used (1
+United States, 33 France, 34 Spain, 44 United Kingdom, 49 Germany, 81
+Japan...) and some later ones. Each country lists its code pages, the
+preferred one first, which COUNTRY= takes when it gives none. The currency
+symbols are today's: the euro countries have the euro, written EUR in code
+pages without the sign.
+
+The records of the double-byte code pages (932, 936, 949 and 950) also
+carry their lead byte tables; showing those code pages needs DBCS.SYS and
+DBCSFONT.SYS too.
+
+Without a COUNTRY= line, the country is 1 (United States) and a missing
+COUNTRY.SYS is not an error. NLSFUNC tells the kernel which file to read
+when programs change the country or the code page.
+
+Related: <COUNTRY>, <CHCP>, <NLSFUNC>, <MODE>, <KEYBOARD.SYS>, <DBCS.SYS>,
+<CONFIG.SYS>
+.page Examples
+  COUNTRY=049
+    In CONFIG.SYS: German conventions, with code page 850, Germany's first.
+
+  COUNTRY=034,858
+    Spanish conventions with code page 858, which has the euro sign.
+
+  COUNTRY=081,932,C:\DOS64\COUNTRY.SYS
+    Japanese conventions and code page 932, naming the file.
+
+  NLSFUNC C:\DOS64\COUNTRY.SYS
+    Lets programs change the country and code page, from this file.

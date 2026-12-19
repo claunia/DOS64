@@ -1,0 +1,25 @@
+.topic SETLOCAL
+.title SETLOCAL
+.usage SETLOCAL
+.page Notes
+What SETLOCAL saves, ENDLOCAL restores: every environment variable, every
+alias, the current drive and the current directory of that drive, and the
+characters SETDOS sets (the command separator, the escape character and
+the parameter character). Each SETLOCAL belongs to the batch file that ran
+it. When that batch file ends, or another batch file takes its place
+because it was run without CALL, all of its SETLOCALs are undone.
+
+A batch file may have up to 8 SETLOCALs open at once, and all batch files
+together up to 32. SETLOCAL at the prompt reports that it is only valid in
+a batch file.
+
+Related: <ENDLOCAL>, <SET>, <ALIAS>, <SETDOS>, <PUSHD>, <BATCH>
+.page Examples
+  @ECHO OFF
+  SETLOCAL
+  SET PATH=C:\TC\BIN;%PATH%
+  CD \PROJECT
+  TCC MAIN.C
+  ENDLOCAL
+Builds a program with its own PATH and directory, then puts both back as
+they were.

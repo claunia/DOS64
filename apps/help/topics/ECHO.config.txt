@@ -1,0 +1,10 @@
+.extend ECHO
+.page CONFIG.SYS
+In CONFIG.SYS, ECHO shows the rest of its line on the screen when the line
+is carried out. It comes from DR-DOS. ECHO alone shows an empty line; ON
+and OFF have no special meaning there and are shown as text.
+
+  ECHO [text]
+
+  ECHO Loading the network drivers...
+    Shows the message before the next lines run.

@@ -1,0 +1,23 @@
+.topic WHICH
+.title WHICH
+.usage WHICH
+.page Notes
+WHICH looks each name up in the order the shell does when the name is
+typed as a command: first the aliases, then the internal commands, then the
+files, in the current directory and then in each directory of the PATH.
+
+For a file it shows its full name and what kind it is: a batch file (.BAT
+or .BTM), an executable extension, with the program that opens it, or an
+external program. An internal command disabled with SETDOS /I is not
+reported as internal.
+
+A name found nowhere is reported as an unknown command, and WHICH then ends
+with exit code 1.
+
+Related: <PATH>, <ALIAS>, <SET>, <SETDOS>, <TRUENAME>, <?>
+.page Examples
+  WHICH DIR
+    Shows that DIR is an internal command, or an alias if one is defined.
+
+  WHICH FORMAT EDIT
+    Shows the full names of FORMAT and EDIT, as found in the PATH.

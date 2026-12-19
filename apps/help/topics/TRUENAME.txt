@@ -1,0 +1,25 @@
+.topic TRUENAME
+.title TRUENAME
+.usage TRUENAME
+.page Notes
+TRUENAME shows the full name of a file or directory, starting with its
+drive and the root directory, with . and .. resolved. A path on a SUBST
+drive is shown on the drive and directory it stands for, and a path into a
+JOIN directory on the drive joined there, so TRUENAME tells where a file
+really is. Long file names are kept.
+
+The file does not need to exist, but its drive must; an invalid path is
+refused with "Invalid path" and exit code 1.
+
+The %@TRUENAME[name] variable function gives the same name.
+
+Related: <SUBST>, <JOIN>, <WHICH>, <CD>
+.page Examples
+  TRUENAME
+    Shows the full name of the current directory.
+
+  TRUENAME ..\README.TXT
+    Shows the full name of README.TXT in the parent directory.
+
+  TRUENAME X:\FILE.TXT
+    On a SUBST drive X:, shows the real drive and directory of FILE.TXT.

@@ -176,6 +176,17 @@ compatible with GPL-3.0-or-later (decision D032).
 - Runtime tests run DOS64 in a QEMU and OVMF virtual machine driven through the LEMU MCP server.
 - See [docs/TESTING.md](docs/TESTING.md) for the details.
 
+## Help
+
+Every program, driver or data file put in `\DOS64`, every internal command of COMMAND.COM and every CONFIG.SYS
+directive has a topic in HELP (D193), and every command shows its usage with `/?` (D192):
+
+- A new program or driver comes with its topic in `apps/help/topics/`, in the same commit, written as
+  [apps/help/topics/FORMAT.md](apps/help/topics/FORMAT.md) says. The build fails when one has none.
+- A new internal command comes with its `/?` text in `apps/command/usage.c` and its topic, which takes that text with
+  `.usage`. A new CONFIG.SYS directive or loader setting comes with its topic, or a page of an existing one.
+- A change to a program's switches or behaviour updates its `/?` text and its topic in the same commit.
+
 ## Commit Guidelines
 
 These rules are mandatory for every commit.

@@ -1,0 +1,77 @@
+.topic REPLACE
+.title REPLACE
+Replaces files in a directory with the source files of the same name, or
+adds to it the source files it does not have.
+
+REPLACE [drive1:][path1]filename [drive2:][path2] [/A] [/H] [/N] [/P] [/R]
+        [/W]
+REPLACE [drive1:][path1]filename [drive2:][path2] [/H] [/N] [/P] [/R] [/S]
+        [/W] [/U]
+
+  [drive1:][path1]filename Specifies the source file or files.
+  [drive2:][path2]         Specifies the directory where files are to be
+                           replaced.
+  /A                       Adds new files to destination directory. Cannot
+                           use with /S or /U switches.
+  /H                       Adds or replaces hidden and system files as well.
+  /N                       Shows the files that would be added or replaced,
+                           without changing any.
+  /P                       Prompts for confirmation before replacing a file
+                           or adding a source file.
+  /R                       Replaces read-only files as well as unprotected
+                           files.
+  /S                       Replaces files in all subdirectories of the
+                           destination directory. Cannot use with the /A
+                           switch.
+  /W                       Waits for you to insert a disk before beginning.
+  /U                       Replaces (updates) only files that are older than
+                           source files. Cannot use with the /A switch.
+.page Notes
+The source may use wildcards; a directory as the source stands for all of
+its files. Without a destination, the current directory is used.
+
+Without /A, only the files the destination already has are replaced; with
+/A, only the files it lacks are added. REPLACE shows each file it replaces or
+adds, then how many it did.
+
+Hidden and system files are skipped unless /H is given. A read-only file in
+the destination stops REPLACE with "Access denied" unless /R is given; with
+/R, it is replaced. /U compares the files' last change times. A file is
+never copied onto itself.
+
+/S walks every subdirectory of the destination, replacing the files found
+there with the source's files of the same name. The source's own
+subdirectories are not used.
+
+/N shows what would be done and changes nothing; it is DR-DOS's switch.
+
+Each copy takes the source's time and its read-only, hidden and system
+attributes, and is marked for backup (archive). Long file names are kept.
+
+Exit codes:
+  0  Done.
+  2  No source file was found.
+  3  A source or destination path was not found.
+  5  A read-only file was found without /R, or a file could not be
+     written.
+  8  Not enough memory.
+ 11  The command line was wrong.
+ 15  A drive is not valid.
+ 29  A file could not be written.
+ 30  A file could not be read.
+ 39  The destination disk is full.
+
+Related: <XCOPY>, <COPY>, <ATTRIB>
+.page Examples
+  REPLACE A:\*.TXT C:\DOCS
+    Replaces the text files in C:\DOCS with those of the same name on A:.
+
+  REPLACE A:\*.* C:\DOCS /A
+    Adds to C:\DOCS the files of A:\ it does not have yet.
+
+  REPLACE D:\NEW\PROGRAM.EXE C:\ /S /U
+    Updates every PROGRAM.EXE on drive C:, in any directory, that is older
+    than D:\NEW\PROGRAM.EXE.
+
+  REPLACE A:\*.* C:\DOCS /N
+    Shows which files would be replaced, without replacing them.

@@ -1,0 +1,16 @@
+.topic ELSE
+.title ELSE
+.usage ELSE
+.page Notes
+An IFF block has at most one ELSE, after its ELSEIFF branches. ELSE outside
+an IFF block reports an error. ELSE is also a word of IF's one-line form,
+IF condition (command) ELSE command.
+
+Related: <IFF>, <ELSEIFF>, <ENDIFF>, <IF>
+.page Examples
+  IFF DEFINED TEMP THEN
+    SET WORK=%TEMP
+  ELSE
+    SET WORK=C:\
+  ENDIFF
+Uses the TEMP directory when it is set, otherwise the root of C:.

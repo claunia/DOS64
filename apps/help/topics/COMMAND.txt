@@ -1,0 +1,65 @@
+.topic COMMAND COMMAND.COM
+.title COMMAND (COMMAND.COM)
+COMMAND.COM is DOS64's shell: it reads the commands typed at the prompt and
+in batch files, runs its internal commands itself and starts programs. It is
+compatible with 4DOS and takes its settings from COMMAND.INI. Running COMMAND
+starts another copy of the shell, which ends with EXIT.
+
+COMMAND [d:\path] [@inifile] [//directive=value ...] [/D] [/F] [/Y]
+        [/P[:file]] [/E:n] [/L...] [[/C | /K] command]
+
+  d:\path              The directory COMMAND.COM is in: COMSPEC is set to
+                       COMMAND.COM in it.
+  @inifile             The settings file to read instead of COMMAND.INI.
+  //directive=value    Sets a COMMAND.INI directive, after the file is read.
+  /P[:file]            Makes the shell permanent: it runs AUTOEXEC.BAT, or the
+                       file named, when it starts, and EXIT does not end it.
+  /D                   Does not run AUTOEXEC.BAT.
+  /Y                   Steps through AUTOEXEC.BAT, asking before each line.
+  /F                   Fails a disk or device error by itself, instead of
+                       asking whether to abort, retry or fail.
+  /E:n, /L, /LA, /LD,  Accepted for 4DOS's command lines, and ignored: the
+  /LF, /LH             environment and the lists have no fixed size.
+  /C command           Runs the command, then ends.
+  /K command           Runs the command, then goes on reading commands.
+.page Notes
+The command after /C or /K is the rest of the line, as it was typed, quotes
+and blanks included; it may follow the switch directly ("/CDIR"). A word that
+is not a switch starts the command too, as with /K.
+
+When it starts, COMMAND.COM:
+* reads COMMAND.INI, from where @inifile says, else next to COMMAND.COM, else
+  in the root of the boot drive. Its global section is [COMMAND] or [4DOS];
+  [Primary] applies only to the first shell and [Secondary] only to the
+  others. A copy of a 4DOS.INI works under the new name.
+* applies the //directives given on the command line.
+* runs COMSTART.BTM or COMSTART.BAT, from 4StartPath or the directory of
+  COMMAND.COM, with the command line as its parameters.
+* when permanent, sets CONFIG to the CONFIG.SYS menu item chosen and runs
+  AUTOEXEC.BAT from the root of the boot drive, unless AutoExecPath or
+  /P:file names another. F5 at "Starting DOS64" skips it, F8 asks before it
+  and steps through it.
+When it ends, it runs COMEXIT.BTM or COMEXIT.BAT from the same place.
+
+The first shell is started by the SHELL line of CONFIG.SYS, which may give
+it these switches; without one, the kernel starts COMMAND.COM /P from the
+root of the boot drive.
+
+The exit code of COMMAND /C is the exit code of the command it ran.
+
+Related: <COMMAND.INI>, <SHELL>, <AUTOEXEC.BAT>, <CONFIG.SYS>, <EXIT>,
+<BATCH>, <VARIABLES>
+.page Examples
+  COMMAND /C DIR C:\ > LIST.TXT
+    Runs DIR in another shell, with its output in LIST.TXT, and ends.
+
+  COMMAND /K CD \WORK
+    Starts another shell in C:\WORK; EXIT returns to the first one.
+
+  COMMAND @C:\TEST.INI //BatchEcho=No
+    Starts another shell with the settings of C:\TEST.INI, and with
+    BatchEcho set to No.
+
+  SHELL=C:\COMMAND.COM C:\ /P /F
+    In CONFIG.SYS: starts the permanent shell, with COMSPEC set to
+    C:\COMMAND.COM, and fails disk and device errors by itself.

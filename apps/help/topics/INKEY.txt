@@ -1,0 +1,39 @@
+.topic INKEY
+.title INKEY
+.usage INKEY
+.page Notes
+The variable must be the last word, written with two percent signs, as in
+%%KEY: the shell turns them into one, and the command gets the name rather
+than the variable's value. The text between the switches and the variable
+is the prompt, shown as written, blanks included.
+
+The variable gets the character typed. A key without a character, such as
+a function key or an arrow, gives @ and its scan code: @59 for F1, @72 for
+Up. Enter gives @28. A character beyond ASCII is stored as typed.
+
+/K"keys" lists the keys taken: characters, matched without regard to
+case, and key names in square brackets, as in /K"YN[Enter]". The names are
+those of <KEYS>. Any other key, or a non-digit with /D, sounds the bell
+and INKEY waits for another key.
+
+/W gives up after the number of seconds given when no key is pressed;
+/W0 only takes a key that is already waiting. The variable is then left as
+it was, and the exit code is 0, so test the variable to know what
+happened. Ctrl-C ends INKEY with exit code 1.
+
+When standard input is not the keyboard, INKEY reads its next character
+instead, without waiting or checking.
+
+Related: <INPUT>, <CHOICE>, <PAUSE>, <KEYSTACK>, <KEYS>, <BATCH>
+.page Examples
+  INKEY /K"YN" Save the changes (Y/N)? %%ANSWER
+Waits for Y or N and puts it in ANSWER.
+
+  SET KEY=
+  INKEY /W10 /K"[Enter]" Press Enter to stop the copy %%KEY
+  IF "%KEY%" == "@28" QUIT
+Waits up to ten seconds for Enter; Enter ends the batch file, and when no
+key comes in time the batch file goes on.
+
+  INKEY /P /C %%K
+Discards the keys typed before, then waits for a key without showing it.

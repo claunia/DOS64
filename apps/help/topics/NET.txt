@@ -1,0 +1,131 @@
+.topic NET
+.title NET
+Connects drive letters to the shares of other computers, and runs DOS64's
+SMB server: its shares, its accounts, starting and stopping it. It also
+logs on, changes passwords and reads a server's clock.
+
+NET command [options]
+NET HELP [command]
+NET command /?
+
+Client commands, which need the network client, SMB.SYS:
+  NET USE [drive: | *] [\\computer\share [password | ?]]
+          [/USER:[domain\]name]
+  NET USE drive: /DELETE
+      Connects a share to a drive letter, disconnects one, or alone lists
+      them. * takes the highest free letter.
+  NET LOGON [[domain\]user [password | ?]] [/DOMAIN:name]
+      Gives the user NET USE connects as.
+  NET LOGOFF [/YES]
+      Disconnects every network drive, and forgets the user.
+  NET VIEW \\computer [/USER:[domain\]name]
+      Lists a computer's shares.
+  NET PASSWORD [oldpassword [newpassword]]
+  NET PASSWORD \\computer [[domain\]user [oldpassword [newpassword]]]
+      Changes a password on a computer.
+  NET TIME [\\computer] [/SET [/YES]]
+      Shows a computer's clock, and with /SET sets this one's.
+  NET CONFIG
+      Shows the workstation's settings.
+  NET START [WORKSTATION]
+  NET STOP [WORKSTATION] [/YES]
+      The workstation is part of DOS64; NET STOP disconnects every
+      network drive.
+
+Server commands, for \DOS64\SERVER.EXE:
+  NET START SERVER
+  NET STOP SERVER
+      Loads the SMB server, or ends its connections and unloads it.
+  NET SHARE
+  NET SHARE sharename
+  NET SHARE sharename=drive:path [/REMARK:"text"] [/ENCRYPT]
+  NET SHARE sharename /DELETE
+      Lists the server's shares, shows one, shares a directory, or stops
+      sharing one. /ENCRYPT has clients encrypt what they send and receive.
+  NET USER
+  NET USER username
+  NET USER username [password | *] /ADD
+  NET USER username password | *
+  NET USER username /DELETE
+      Lists the server's accounts, shows one, adds one, changes its
+      password, or removes it. * asks for the password without showing it.
+.page Notes
+NET follows the commands of Microsoft's Network Client for MS-DOS, and of
+LAN Manager and Windows for the server's commands. Switches may start with
+/ or -, and /DELETE, /USER, /YES and /NO may be shortened to their first
+letter. /SAVEPW is accepted and ignored: no password is ever saved.
+
+The client:
+The network client is <SMB.SYS>, loaded with DEVICE= in CONFIG.SYS or with
+<DEVLOAD>; without it, NET's client commands say it is not loaded. It
+connects to servers by name, which DNS resolves, or by IPv4 address, on
+TCP port 445. It speaks SMB 1 (NT LM 0.12), SMB 2 and SMB 3, with signing
+and encryption when the server asks for them, and logs on with NTLMv2.
+
+A connected share is a drive like any other: DIR, COPY and the other
+commands, every program and the DOS programs in the <VDM> use it. NET USE
+alone lists the network drives. Disconnecting a drive with files open on
+it is refused.
+
+NET LOGON keeps a user, domain and password in memory, never on disk. NET
+USE and NET VIEW use them when no /USER: is given; without a logon they
+log on as nobody (anonymously). A password of ? is asked for without
+showing it. NET LOGOFF forgets the logon and disconnects every network
+drive, asking first, and asking again when files are open on them; /YES
+answers yes. NET STOP disconnects every drive but keeps the logon.
+
+NET VIEW needs a computer's name: DOS64 does not browse the workgroup.
+NET PASSWORD and NET TIME use the computer of the first network drive when
+none is named. NET TIME /SET asks before setting the clock, unless /YES
+is given; DOS64 has no time zone and takes the server's time as it is.
+
+The server:
+NET START SERVER runs \DOS64\SERVER.EXE, which stays resident; see
+<SERVER>. NET SHARE and NET USER ask the running server, which saves their
+changes in \DOS64\SERVER.INI at once; while it is not running they say so.
+Share names may have up to 63 characters, none of \/:*?"<<>|,;=[]+; IPC$
+is always there. A share removed disconnects the clients that use it. The
+server keeps only each password's NT hash. Removing an account ends its
+sessions. /UNLIMITED is accepted for NET SHARE and ignored.
+
+Errors are shown with their numbers, as the Network Client and LAN Manager
+showed them: 53 when the server cannot be found, 65 when it refuses the
+user or password, 67 when the share does not exist, 85 when the drive
+letter is in use; 2118, 2116, 2310, 1215 and 2121 for shares, 2224, 2221,
+1315 and 2245 for accounts.
+
+Exit codes:
+  0  Done.
+  1  An error, a wrong parameter, or NET alone (which lists the commands).
+  2  NET SHARE or NET USER, while the server is not running.
+
+Related: <SERVER>, <SMB.SYS>, <IPCONFIG>, <PING>, <DEVLOAD>
+.page Examples
+  NET USE F: \\FILESRV\PUBLIC
+    Connects the share PUBLIC of the computer FILESRV as drive F:.
+
+  NET USE * \\192.168.1.10\DATA ? /USER:OFFICE\ANNA
+    Connects the share as user ANNA of domain OFFICE, asking for the
+    password, on the highest free drive letter.
+
+  NET LOGON ANNA ?
+    Logs on as ANNA, asking for the password; later NET USE commands use
+    that user.
+
+  NET USE F: /DELETE
+    Disconnects drive F:.
+
+  NET VIEW \\FILESRV
+    Lists the shares of FILESRV.
+
+  NET TIME \\FILESRV /SET /YES
+    Sets the clock to FILESRV's time without asking.
+
+  NET START SERVER
+  NET SHARE DOCS=C:\DOCS /REMARK:"Documents"
+  NET USER ANNA * /ADD
+    Starts the SMB server, shares C:\DOCS as DOCS, and adds the account
+    ANNA, asking for its password.
+
+  NET SHARE DOCS /DELETE
+    Stops sharing DOCS.

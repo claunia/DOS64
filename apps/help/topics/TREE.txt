@@ -1,0 +1,31 @@
+.topic TREE
+.title TREE
+.usage TREE
+.page Notes
+TREE shows the full name of the starting directory, then every directory
+below it, sorted by name, joined to its parent by lines. The lines use
+code page 437's line drawing characters; /A draws them with +, -, | and \
+instead, which every printer and code page shows.
+
+/F adds the files of each directory, below the directory's name and
+sorted with its subdirectories. /S puts each file's size before it, and
+/T the date and time of its last write (/T:C the creation, /T:A the last
+access). /B shows each entry's full path on a line of its own, without
+the tree lines or the starting directory.
+
+Hidden and system directories and files are left out unless /H is given.
+Several starting places may be given; each gets its own tree. A path
+that does not exist ends TREE with "Invalid path" and exit code 1.
+
+Related: <DIR>, <FFIND>, <GLOBAL>, <CD>, <DELTREE>
+.page Examples
+  TREE C:\
+Shows every directory of drive C:.
+
+  TREE /F /P
+Shows the directories and files below the current directory, a screen at
+a time.
+
+  TREE /A /F /S C:\PROJECT > PROJECT.TXT
+Saves a plain ASCII tree of C:\PROJECT, with its files and their sizes,
+in PROJECT.TXT.

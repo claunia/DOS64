@@ -1,0 +1,35 @@
+.topic INPUT
+.title INPUT
+.usage INPUT
+.page Notes
+The variable must be the last word, written with two percent signs, as in
+%%NAME: the shell turns them into one, and the command gets the name rather
+than the variable's value. The text between the switches and the variable
+is the prompt, shown as written, blanks included.
+
+Without /D, /L or /P, the line is read with the full command line editor
+(see <KEYS>), and /E starts it with the variable's current value. With
+/D, /L or /P, INPUT reads the line itself: printable keys, Backspace, Esc
+to clear the line and Enter to end it; any other key sounds the bell.
+
+An empty line removes the variable. /W gives up after the number of
+seconds given when no key is pressed; the variable is then left as it was
+and the exit code is 0. Ctrl-C ends INPUT with exit code 1.
+
+When standard input is not the keyboard, INPUT reads its next line
+instead, without the switches' checks; this lets a batch file take its
+answers from a file or a pipe.
+
+Related: <INKEY>, <ESET>, <SET>, <CHOICE>, <VARIABLES>, <BATCH>
+.page Examples
+  INPUT Your name: %%NAME
+Asks for a name and puts it in NAME.
+
+  INPUT /P /L8 Password: %%PW
+Reads up to 8 characters, showing an asterisk for each.
+
+  INPUT /E Directory: %%TARGET
+Lets you edit the current value of TARGET.
+
+  INPUT /D /L3 Count (0-999): %%COUNT
+Takes up to three digits.

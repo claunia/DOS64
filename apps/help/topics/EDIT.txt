@@ -1,0 +1,58 @@
+.topic EDIT
+.title EDIT
+Starts the DOS64 Editor, a full-screen editor with menus that creates and
+changes text files. It edits up to nine files at once, in one or two windows,
+and colours the syntax of program sources, batch files and settings files.
+
+EDIT [/B] [/H] [/R] [/S] [/nnn] [[drive:][path]filename [...]]
+
+  /B      Uses a monochrome screen.
+  /H      Shows the most lines the screen can.
+  /R      Opens the files read-only.
+  /S      Shows short file names.
+  /nnn    Cuts the lines of the files at nnn characters, for binary files.
+  /G      Accepted, for CGA screens; it changes nothing.
+
+The files may have wildcards, and EDIT opens up to nine; View lists them.
+.page Notes
+The menus are File (New, Open, Close, Save, Save As, Save All, Print, Exit),
+Edit, Search (Find, Repeat Last Find, Replace, Go to Line), View, Options
+(Settings, Colors, Syntax Highlighting) and Help. Alt or F10 opens them; the
+mouse works too.
+
+The keys are those of MS-DOS's EDIT: the arrows and their Ctrl forms, Shift
+with them to select, Shift+Del to cut, Ctrl+Ins to copy, Shift+Ins to paste,
+and the WordStar keys, Ctrl+Q and Ctrl+K prefixes and bookmarks included.
+Ctrl+Z undoes and Ctrl+Shift+Z redoes. F1 lists the keys, F3 repeats the last
+search. Alt+1 to Alt+9 show an open document. Ctrl+F6 splits the screen in two
+windows, F6 moves between them, Ctrl+F8 sizes them and Ctrl+F4 closes one.
+
+Files are read in UTF-8, with or without a byte order mark, in UTF-16, or in
+the console's code page (the one CHCP or MODE set), and are saved the way they
+came, with their own line ends (CR LF, LF or CR). New files take the line end
+and the encoding chosen in Options, Settings. Double-byte code pages are
+shown and typed when DBCS.SYS is beside EDIT.EXE or in \DOS64.
+
+Settings (tab stops, tabs or blanks, highlighting, the line end and encoding
+of new files) and colours are kept in EDIT.INI beside EDIT.EXE. Syntax
+definitions are the .SYN files of the SYNTAX directory there; each says which
+files it applies to by their names, so more languages can be added by adding
+files. DOS64 has no QBASIC: EDIT is its own program.
+
+/nnn takes a number from 10 to 9999. /H switches the screen to 50 lines while
+EDIT runs.
+
+Related: <EDLIN>, <TYPE>, <LIST>, <CHCP>, <MODE>
+.page Examples
+  EDIT C:\AUTOEXEC.BAT
+    Opens AUTOEXEC.BAT for editing.
+
+  EDIT *.C *.H
+    Opens every C source and header file of the current directory, each in
+    its own document; View, or Alt and its number, shows each one.
+
+  EDIT /R /H README.TXT
+    Shows README.TXT read-only, on a 50-line screen.
+
+  EDIT /128 DATA.BIN
+    Opens a binary file, its lines cut at 128 characters.

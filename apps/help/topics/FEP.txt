@@ -1,0 +1,57 @@
+.topic FEP
+.title FEP
+Installs the front-end processor, a resident program that types Japanese,
+Korean and Chinese in the double-byte code pages: while it is on, it takes
+the keys, composes the characters and gives them to the program.
+
+FEP [/P]
+
+  /P  Types code page 950's Chinese in pinyin rather than zhuyin.
+
+It follows the active code page:
+  932  Japanese  Alt+` or Kanji turns it on and off; romaji or Kana Lock's
+                 kana, Space or Henkan converts, Enter takes the conversion.
+  949  Korean    Shift+Space turns it on and off; F9 gives a syllable's hanja.
+  936  Chinese   Ctrl+Space turns it on and off; pinyin.
+  950  Chinese   Ctrl+Space turns it on and off; zhuyin, its tone ending each
+                 syllable.
+Candidates are chosen with 1 to 9, and Page Up and Page Down show others.
+.page Notes
+FEP stays resident once it is installed, so it is loaded once, with INSTALL=
+in CONFIG.SYS or from AUTOEXEC.BAT. It follows the active code page, so CHCP
+changes the input method; in other code pages it does nothing.
+
+Japanese: romaji, or the half-width kana of Kana Lock, are typed as hiragana.
+Space or Henkan converts them to kanji, and the third press opens the list of
+candidates. Left and Right move between segments, and Shift with them resizes
+one. F6, F7 and F8 give hiragana, katakana and half-width katakana. Enter
+takes the conversion and Esc goes back to the kana.
+
+Korean: the two-set keyboard composes Hangul syllables, which go to the
+program as each one is finished. Shift+Space switches between Hangul and
+English.
+
+Chinese: pinyin is typed a syllable at a time, and zhuyin on the Dai-Chien
+keyboard, Space, 6, 3, 4 or 7 ending a syllable with its tone. A candidate is
+chosen with 1 to 9 or Space; - and = (or Page Up and Page Down) show others.
+
+What is being composed is shown at the cursor; while a method is on, the
+bottom row shows it at its right end, and the candidates while a list is
+open, over the screen and without changing it.
+
+FEP reads DBCS.SYS and its dictionaries, FEPJA.DIC, FEPKO.DIC and FEPZH.DIC,
+from its own directory, \DOS64. A dictionary that cannot be read leaves out
+that language's conversions.
+
+Exit codes: 0 when FEP was installed, 1 for a parameter that is not valid, 2
+when it is already installed, 3 when it cannot be installed.
+
+Related: <CHCP>, <KEYB>, <MODE>, <INSTALL>, <NLSFUNC>
+.page Examples
+  CHCP 932
+  FEP
+    Switches to the Japanese code page and installs FEP; Alt+` then turns
+    Japanese input on.
+
+  INSTALL=C:\DOS64\FEP.EXE /P
+    In CONFIG.SYS: installs FEP at start-up, with pinyin for code page 950.

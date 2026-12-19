@@ -1,0 +1,8 @@
+.topic ENDSWITCH
+.title ENDSWITCH
+.usage ENDSWITCH
+.page Notes
+Each SWITCH needs its own ENDSWITCH. ENDSWITCH outside a SWITCH block, or
+where an IFF block is the innermost one, reports an error.
+
+Related: <SWITCH>, <CASE>, <DEFAULT>

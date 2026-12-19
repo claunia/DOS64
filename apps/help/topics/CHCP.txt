@@ -1,0 +1,26 @@
+.topic CHCP
+.title CHCP
+.usage CHCP
+.page Notes
+The code page is the table of 256 characters that the screen, the keyboard
+and the country information use. CHCP without a number shows the active
+code page; 437 is shown when none has been chosen.
+
+Changing it needs <NLSFUNC> to be installed. The new code page must be one
+the current country has in COUNTRY.SYS; CHCP then loads its screen font and
+tells the keyboard to use it, so every device changes together.
+
+When NLSFUNC is not installed, CHCP shows "NLSFUNC not installed". When the
+country information file cannot be read, or the code page cannot be used
+for all devices, it says so. Either way it ends with exit code 1.
+
+To change only the display's code page, use MODE CON CP SELECT, which does
+not need NLSFUNC.
+
+Related: <COUNTRY>, <NLSFUNC>, <MODE>, <KEYB>, <COUNTRY.SYS>
+.page Examples
+  CHCP
+    Shows the active code page.
+
+  CHCP 850
+    Makes code page 850 (Multilingual Latin 1) active.

@@ -1,0 +1,27 @@
+.topic MD MKDIR
+.title MD (MKDIR)
+.usage MD
+.page Notes
+MD creates each directory named, in the order given. When one cannot be
+created, because it exists already, a file has its name or the path above
+it is missing, MD shows "Unable to create directory", goes on with the
+others and ends with exit code 1.
+
+With /S, MD first creates every directory of the path above the last one
+that does not exist yet; those that exist are left as they are. The last
+directory must still be new.
+
+Names made only of dots go up one level per dot after the first, as in CD.
+Long file names may be used on drives that keep them; a name with blanks
+goes in double quotes.
+
+Related: <RD>, <CD>, <TREE>, <DIR>
+.page Examples
+  MD REPORTS
+    Creates REPORTS in the current directory.
+
+  MD /S C:\PROJECTS\2026\DRAFTS
+    Creates C:\PROJECTS, C:\PROJECTS\2026 and DRAFTS, those missing.
+
+  MD "My Letters" OLD
+    Creates two directories, one with a long name.

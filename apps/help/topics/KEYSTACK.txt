@@ -1,0 +1,39 @@
+.topic KEYSTACK
+.title KEYSTACK
+.usage KEYSTACK
+.page Notes
+KEYSTACK puts keys in the keyboard's type-ahead buffer, where the next
+program to read the keyboard finds them as if they had been typed. This
+lets a batch file answer a program's questions, or pick a menu entry,
+before the program starts. On DOS64 no resident helper is needed: the
+keyboard driver itself keeps the keys.
+
+Arguments are read from left to right:
+
+  - Text in double quotes puts each of its characters; letters and digits
+    get their keys' scan codes too.
+  - A key name, such as Enter, Esc, Tab, F10, Alt-F, Ctrl-Home or
+    Shift-F1, puts that key (see <KEYS> for the names).
+  - A number puts the character of that code; @ and a number puts a key
+    without a character, by its scan code.
+  - A count in square brackets after a key repeats it.
+  - ! empties the buffer first.
+
+0 and /W n are accepted for batch files written for other shells and
+have no effect: the buffer cannot hold pauses between keys.
+
+When the buffer is full, KEYSTACK says "KEYSTACK buffer full" and ends
+with exit code 1. A name it does not know gives "Invalid key name".
+
+Related: <INKEY>, <INPUT>, <KEYS>, <KEYBD>, <BATCH>
+.page Examples
+  KEYSTACK "Y" Enter
+  INSTALL
+Answers Y to the first question INSTALL asks.
+
+  KEYSTACK Alt-F Down [3] Enter
+  EDIT REPORT.TXT
+Opens EDIT's File menu, moves three entries down and picks that entry.
+
+  KEYSTACK ! "dir" 13
+Empties the buffer, then puts "dir" followed by Enter (code 13).

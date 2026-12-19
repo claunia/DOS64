@@ -1,0 +1,60 @@
+.topic COLORS
+.title Colours
+<COLOR>, <CLS>, <DRAWBOX>, <DRAWHLINE>, <DRAWVLINE>, <SCRPUT> and
+<VSCRPUT> take colours as words:
+
+  [BLInk] [BRIght] fg ON [BRIght] bg [BORder colour]
+
+fg is the colour of the text and bg the colour behind it. The colours
+are:
+
+  0 Black     1 Blue      2 Green     3 Cyan
+  4 Red       5 Magenta   6 Yellow    7 White
+
+BRIght before a colour gives its bright version; a number from 0 to 15
+may stand for a colour, 8 to 15 being the bright ones. BLInk makes the
+text blink, and may come before or after the first BRIght. Every word may
+be cut to its first three letters, and case does not matter:
+
+  COLOR bri whi on blu
+.page Notes
+Bright backgrounds and blinking
+
+A text cell has one bit that is either blinking or a bright background:
+BLInk and a BRIght background set the same bit. SETDOS /B1 makes it a
+bright background, /B0 blinking text.
+
+Border
+
+BORder is accepted for 4DOS batch files and does nothing: DOS64's display
+has no border to colour.
+
+Colours of DIR's names
+
+The COLORDIR variable, or ColorDir in <COMMAND.INI> when it is not set,
+gives <DIR> colours for kinds of files: entries separated by ;, each a
+list of extensions and words, a colon and the colours.
+
+  SET COLORDIR=EXE COM BTM BAT:bright green;DIRS:bright blue on black
+
+The words are DIRS, RDONLY, HIDDEN, SYSTEM and ARCHIVE, for entries with
+those attributes; anything else is an extension, which may have
+wildcards. The background may be left out, keeping the screen's. DIR /D
+shows no colours.
+
+Colours the shell gives
+
+%_FG and %_BG give the colours at the cursor as words; see <VARIABLES>.
+ANSI.SYS escape sequences give colours with numbers of their own; see
+<ANSI.SYS>.
+
+Related: <COLOR>, <CLS>, <DRAWBOX>, <SCRPUT>, <DIR>, <SETDOS>
+.page Examples
+  COLOR bright white on blue
+Shows white text on a blue background, the whole screen included.
+
+  CLS 14 on 1
+Clears the screen, setting bright yellow text on blue.
+
+  SCRPUT 0 0 bright red on black Warning
+Writes "Warning" in the top left corner in bright red.

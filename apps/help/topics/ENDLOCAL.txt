@@ -1,0 +1,21 @@
+.topic ENDLOCAL
+.title ENDLOCAL
+.usage ENDLOCAL
+.page Notes
+ENDLOCAL undoes the most recent SETLOCAL of the batch file running. Without
+one, it reports "Missing SETLOCAL". The names given keep the values they
+have before ENDLOCAL runs, so that a batch file can hand results back: a
+name that is not set at that time ends up removed. The quoting setting of
+SETDOS /X is left as it is.
+
+A batch file does not need ENDLOCAL: its SETLOCALs are undone when it
+ends.
+
+Related: <SETLOCAL>, <SET>, <SETDOS>, <BATCH>
+.page Examples
+  SETLOCAL
+  SET COUNT=0
+  FOR %F IN (*.TXT) SET COUNT=%@EVAL[%COUNT+1]
+  ENDLOCAL COUNT
+Counts the .TXT files with a work variable, then restores everything but
+COUNT, which keeps the result.

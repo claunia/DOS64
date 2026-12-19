@@ -1,0 +1,37 @@
+.topic HISTORY
+.title HISTORY
+.usage HISTORY
+.page Notes
+Each command line typed at the prompt goes into the history, the newest
+last. The Up and Down arrows recall its lines; PgUp or PgDn opens a window
+in the upper right corner of the screen with the lines that start with
+what has been typed so far. In the window, Enter runs the line,
+Ctrl-Enter puts it on the command line to be edited, Ctrl-D removes it
+from the history and Esc closes the window. See <KEYS>.
+
+The History directive of <COMMAND.INI> sets the size of the history in
+bytes, from 256 to 65535; without it, 256 lines are kept. When the
+history is full, the oldest lines go. HistMin sets the shortest line
+kept, and HistDups, HistCopy and HistMove what happens to repeated and
+recalled lines.
+
+The history lasts until the shell ends. To keep it, write it to a file
+with HISTORY > file and read it back with HISTORY /R file, for example in
+a startup batch file.
+
+/A takes the rest of the line, as it is, as the command to add. /F and
+/N may come before /R or /A, as in HISTORY /F /R file.
+
+Related: <DIRHISTORY>, <KEYS>, <COMMAND.INI>, <LOG>, <ALIAS>
+.page Examples
+  HISTORY /P
+Shows the history, oldest line first, a screen at a time.
+
+  HISTORY > C:\HISTORY.TXT
+Saves the history in a file.
+
+  HISTORY /F /R C:\HISTORY.TXT
+Empties the history, then loads the lines saved in the file.
+
+  HISTORY /N
+Removes the repeated lines, keeping only the newest copy of each.

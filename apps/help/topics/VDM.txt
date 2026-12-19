@@ -1,0 +1,123 @@
+.topic VDM VDM.EXE VDM.INI
+.title VDM (Virtual DOS Machine)
+The Virtual DOS Machine runs the 16-bit and 32-bit DOS programs written for
+MS-DOS and its kind, and lets them use DOS64's drives, screen, keyboard,
+mouse, sound and network. It is \DOS64\VDM\VDM.EXE, built on DOSBox
+Staging, and its settings are in \DOS64\VDM\VDM.INI.
+
+The VDM is never started by hand. Running a DOS program, from the prompt,
+a batch file or another program, starts the VDM in its place, so the
+program simply runs, and the VDM ends with it, giving back its exit code.
+.page Notes
+Which programs run in the VDM:
+  - .COM files, and .EXE files that are plain DOS programs (MZ);
+  - DOS-extended 32-bit programs (LE, LX, PX or 32-bit PE behind a DOS
+    stub, as with DOS/4GW, PMODE/W or HX).
+DOS64's own 64-bit programs run natively, without the VDM; Windows
+programs do not run.
+
+How they run: real-mode code runs on the VDM's emulated PC.
+32-bit programs that use DPMI run natively on the processor, on DOS64's
+own DPMI host (version 1.0), for speed; their calls to DOS and the BIOS
+go to the emulated machine. A program that misbehaves natively can be run
+fully emulated with [dpmi] host = off in its own settings; <DPMS> turns
+the host off for every program.
+
+What programs see:
+  - Drives: DOS64's drives under the same letters (all but Z:), with the
+    same files, short names, long names (through Windows 95's calls),
+    current directories, labels and free space. Network drives, SUBST and
+    JOIN are seen too.
+  - Screen: a text-mode program writes on the console as it is, with no
+    mode change and nothing cleared. A graphics mode is drawn on the whole
+    screen, scaled to fit with its proportions kept; when the program
+    ends, the console's text comes back.
+  - Keyboard and country: DOS64's keyboard layout, code page and country.
+  - Memory: conventional memory, upper memory, the HMA, XMS 3.0 and EMS
+    with VCPI, as <HIMEM> and <EMM386> set them; <MEM> shows them.
+  - Environment: DOS64's environment and the program's command line.
+  - Network: a packet driver on INT 60h, on DOS64's first network card
+    under an address of its own, for programs with their own TCP/IP.
+
+Sound:
+DOS programs get a Sound Blaster 16 (BLASTER=A220 I7 D1 H5 T6), an OPL3
+(AdLib) at 388h, a PC speaker and an MPU-401 MIDI port at 330h, all heard
+on DOS64's sound card: load its driver (<HDA.SYS> or <AC97.SYS>) and set
+the volumes with <MIXER>. MIDI music is played by FluidSynth with the
+GeneralUser GS sound font; other .SF2 sound fonts can be copied into
+\DOS64\VDM\SOUNDFONTS and named with soundfont = in [fluidsynth]. MIXER's
+VDM tab changes the sound cards for every program.
+
+Gravis Ultrasound: [gus] gus = on adds one, and programs then see
+ULTRASND=240,3,3,5,5 and ULTRADIR=C:\ULTRASND. Programs that play MIDI
+through it, and some games, need the Ultrasound's instrument patches,
+which DOS64 does not include: copy the ULTRASND directory of a Gravis
+driver installed from its own disks into C:\ULTRASND, so that the patches
+(*.PAT) are in C:\ULTRASND\MIDI; or keep them elsewhere and set
+ultradir = (such as D:\GUS) in [gus].
+
+Roland MT-32: games written for an MT-32 or CM-32L sound best on one. The
+VDM emulates it, but needs the ROMs of a real one, which DOS64 does not
+include. Copy them into \DOS64\VDM\MT32-ROMS, named MT32_CONTROL.ROM and
+MT32_PCM.ROM (MT-32) or CM32L_CONTROL.ROM and CM32L_PCM.ROM (CM-32L), and
+set mididevice = mt32 in [midi], in the game's own settings or in VDM.INI
+for every program. Without the ROMs the game runs with no MIDI music.
+
+VDM.INI:
+VDM.INI is in DOSBox Staging's format: [section] lines, then name = value
+lines; # and ; start comments. What it does not give takes DOSBox
+Staging's default. The settings most often changed:
+  [dosbox]    machine = svga_s3   The video adapter: hercules, cga,
+                                  tandy, pcjr, ega, vga, svga_s3 and more.
+              memsize = 16        Megabytes of memory.
+  [cpu]       cpu_cycles = 3000   Instructions a millisecond in real mode,
+                                  to run as a slower or faster PC did.
+  [sblaster]  sbtype = sb16       The Sound Blaster, or none.
+  [gus]       gus = on            Adds a Gravis Ultrasound.
+  [midi]      mididevice = mt32   fluidsynth (the default), mt32 or none.
+  [dos]       ver = 5.0           The DOS version programs are told.
+  [dos]       xms, ems, umb       XMS, EMS and upper memory (<HIMEM> and
+                                  <EMM386> set them).
+  [dpmi]      host = off          Runs DPMI programs fully emulated, for
+                                  the few that misbehave natively.
+  [ethernet]  packetdriver = on   The packet driver on INT 60h (on by
+                                  default; pktdrvint changes it).
+              ne2000 = on         An NE2000 card at 300h, IRQ 3, for
+                                  programs that bring their own driver.
+VDM.INI's own comments list them too. DOSBox's own drives are not used
+(automount = off): the drives are DOS64's.
+
+A program's own settings: a program may have settings that override
+VDM.INI, as a PIF file did, in the same format:
+  \DOS64\VDM\PROGRAMS\NAME.INI  For NAME.EXE or NAME.COM wherever it is.
+  NAME.VDM                      In the program's own directory; it
+                                overrides the one above.
+
+DOS64 comes with two demos in C:\DEMOS: Turbo C 2.01 (TC) and the
+shareware episode of Wolfenstein 3D (WOLF3D). <DEBUG> runs 16-bit
+programs in the VDM too.
+
+Related: <HIMEM>, <EMM386>, <DPMS>, <MEM>, <MIXER>, <DEBUG>, <HDA.SYS>
+.page Examples
+  C:\DEMOS\WOLF3D> WOLF3D
+    Runs Wolfenstein 3D in the VDM, with its music and sound effects on
+    DOS64's sound card.
+
+  [dosbox]
+  machine = vga
+  [cpu]
+  cpu_cycles = 8000
+  [midi]
+  mididevice = mt32
+    A GAME.VDM beside GAME.EXE: a VGA PC of moderate speed whose MIDI
+    music plays on an emulated MT-32.
+
+  [dpmi]
+  host = off
+    In \DOS64\VDM\PROGRAMS\OLDTOOL.INI: OLDTOOL.EXE runs fully emulated.
+
+  [gus]
+  gus = on
+  ultradir = D:\GUS
+    In VDM.INI: every DOS program gets a Gravis Ultrasound, its patches in
+    D:\GUS\MIDI.

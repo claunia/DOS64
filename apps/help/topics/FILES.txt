@@ -1,0 +1,23 @@
+.topic FILES FILESHIGH
+.title FILES (CONFIG.SYS)
+Sets how many files can be open at once, in all programs together.
+
+  FILES=n
+  FILESHIGH=n
+
+  n   Entries in the system's file table, from 8 to 4096.
+.page Notes
+DOS64's file table has 128 entries until FILES says otherwise. FILES only
+ever makes it larger: a smaller number, such as the FILES=20 or FILES=40
+of old CONFIG.SYS files, changes nothing.
+
+FILESHIGH is the same as FILES.
+
+A number out of range gives "Error in CONFIG.SYS line n". When there is not
+enough memory for the table, DOS64 says "Not enough memory for FILES=n" and
+keeps the table it has.
+
+Related: <CONFIG.SYS>, <BUFFERS>
+.page Examples
+  FILES=255
+    Lets up to 255 files be open at once.

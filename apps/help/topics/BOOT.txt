@@ -1,0 +1,99 @@
+.topic BOOT
+.title How DOS64 starts
+DOS64 starts on computers with UEFI firmware. The firmware runs the DOS64
+loader, the loader reads the kernel, DOS64.SYS, and the kernel then carries
+out CONFIG.SYS and starts the shell, which runs AUTOEXEC.BAT. In order:
+
+  1. The firmware runs the loader, \EFI\BOOT\BOOTX64.EFI, from the EFI
+     System partition of the disk, or from the volume itself.
+  2. The loader reads its settings, \EFI\DOS64\LOADER.INI, when the file is
+     there (see <LOADER.INI>).
+  3. The loader finds and reads \DOS64.SYS, chooses the graphics mode, leaves
+     the firmware's boot services and starts the kernel.
+  4. The kernel starts its built-in drivers and gives the drives their
+     letters. The volume DOS64.SYS came from is always C:, unless it is a
+     floppy disk, which keeps A: or B:.
+  5. "Starting DOS64..." is shown for two seconds, while F5 and F8 can be
+     pressed (see the Notes page).
+  6. The kernel reads \CONFIG.SYS from the boot drive: its menu, if it has
+     one, then its lines in order, then the programs of its INSTALL lines
+     (see <CONFIG.SYS>).
+  7. The kernel runs the shell: the SHELL line's program, or C:\COMMAND.COM /P
+     without one.
+  8. COMMAND.COM reads COMMAND.INI, runs COMSTART, then AUTOEXEC.BAT (see
+     <AUTOEXEC.BAT>), and shows its prompt.
+
+The loader and the kernel write a log to the first serial port, COM1, as
+they go. LOADER.INI's log=screen shows it on the screen too.
+.page Notes
+Files: the loader is \EFI\BOOT\BOOTX64.EFI. Its settings file is
+\EFI\DOS64\LOADER.INI on the same volume. The system volume holds the kernel,
+\DOS64.SYS, the shell, \COMMAND.COM, the optional \CONFIG.SYS and
+\AUTOEXEC.BAT, and the \DOS64 directory with the external commands, drivers,
+keyboard layouts and country data.
+
+Where the loader finds DOS64.SYS: first on its own volume; then on the other
+volumes the firmware can read (FAT), those of the loader's own disk first;
+then on every other disk and partition, read with DOS64's own exFAT and
+ISO9660 readers. So DOS64 starts from:
+
+  FAT12, FAT16, FAT32  The firmware starts the loader from the disk's EFI
+                       System partition, or, on a disk without one, from the
+                       FAT volume's own \EFI\BOOT.
+  exFAT                The firmware cannot read exFAT: the disk needs a small
+                       FAT EFI System partition that holds the loader, which
+                       then finds the exFAT partition holding DOS64.SYS.
+                       FDISK /ESP creates that partition and SYS fills it.
+  ISO9660 (CD, DVD)    The disc's El Torito EFI boot image is a small FAT
+                       image that holds only the loader. The system files
+                       are on the disc's ISO9660 file system, Joliet and Rock
+                       Ridge names included.
+
+The EFI System partition belongs to the firmware and never gets a drive
+letter in DOS64, even when DOS64 started from it. SYS reaches it through the
+disk itself.
+
+UEFI boot entries: the firmware keeps a list of boot entries (Boot0000,
+Boot0001, ...) and an order in which it tries them. When SYS makes a drive
+start DOS64, it creates the drive's entry, "DOS64" or "DOS64 (label)", or
+updates the one already there, and adds it at the end of the order.
+  SYS C: /DEFAULT    puts the drive's entry first, so it starts by default.
+  SYS C: /NOBOOT     copies the system and leaves the boot entries alone.
+  SYS /LIST          lists the entries in the order the firmware tries them;
+                     > marks the default, - an entry the firmware passes
+                     over.
+  SYS /DEFAULT:nnnn  makes entry Boot nnnn (four hexadecimal digits) the
+                     default.
+A disk without a partition table gets no entry: the firmware finds the
+loader there by itself.
+
+Keys at start: "Starting DOS64..." waits two seconds for a key.
+  F5  Skips CONFIG.SYS and AUTOEXEC.BAT. DOS64 starts with its own defaults:
+      no drivers loaded from CONFIG.SYS, the United States country, and
+      C:\COMMAND.COM /P as the shell.
+  F8  Asks before each CONFIG.SYS line is carried out, then asks whether to
+      run AUTOEXEC.BAT and, if so, before each of its lines.
+While F8 asks about a line, Y carries it out, N skips it, Esc carries out
+this line and all the others without asking, and F5 skips the rest of
+CONFIG.SYS (its INSTALL lines included) and AUTOEXEC.BAT. F5 and F8 also
+work in the CONFIG.SYS menu. SWITCHES=/F in CONFIG.SYS takes away the two
+second wait (only keys pressed earlier count), and SWITCHES=/N takes away
+F5 and F8 altogether.
+
+If the shell cannot be started, the kernel says "Bad or missing Command
+Interpreter". When the shell ends, the kernel says so and its own console
+takes over.
+
+Related: <LOADER.INI>, <CONFIG.SYS>, <AUTOEXEC.BAT>, <SYS>, <FDISK>,
+<COMMAND>
+.page Examples
+  SYS A: E:
+    Copies the system from drive A: to drive E:, puts the loader on the EFI
+    System partition of E:'s disk, and adds a boot entry for it.
+
+  SYS E: /DEFAULT
+    Does the same from the drive DOS64 started from, and makes E: the drive
+    the firmware starts first.
+
+  SYS /LIST
+    Shows the firmware's boot entries, the default one first.

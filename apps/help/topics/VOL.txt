@@ -1,0 +1,19 @@
+.topic VOL
+.title VOL
+.usage VOL
+.page Notes
+For each drive, VOL shows its volume label, or "unlabeled" when it has
+none, and its serial number as two groups of four hexadecimal digits. A
+blank line separates the drives.
+
+A drive that does not exist or has no medium is reported with "Invalid
+drive specification"; VOL goes on with the other drives and ends with exit
+code 1.
+
+Related: <LABEL>, <FREE>, <DIR>, <FORMAT>
+.page Examples
+  VOL
+    Shows the label and serial number of the current drive.
+
+  VOL A: C:
+    Shows those of drives A: and C:.

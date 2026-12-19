@@ -1,0 +1,16 @@
+.topic ITERATE
+.title ITERATE
+.usage ITERATE
+.page Notes
+ITERATE acts on the innermost DO loop. It checks the loop's condition, or
+moves its variable on, as ENDDO does: when the loop is over, the batch file
+goes on after its ENDDO. Outside a DO loop, ITERATE reports an error.
+
+Related: <DO>, <ENDDO>, <LEAVE>
+.page Examples
+  DO F IN *.BAK
+    IF %@FILESIZE[%F] GT 0 ITERATE
+    DEL %F
+  ENDDO
+Deletes the empty .BAK files of the current directory, going on to the
+next file at once for the others.

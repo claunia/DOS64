@@ -1,0 +1,62 @@
+.topic MIXER
+.title MIXER
+Sets the sound cards' volumes, chooses the devices that play and record,
+tests them, and sets the sound cards the <VDM> emulates for DOS programs.
+
+MIXER [/LOAD] [/B]
+
+  /LOAD  Sets the volumes and devices that MIXER.INI keeps, without the
+         screen.
+  /B     Uses the colours of a monochrome screen.
+.page Notes
+MIXER needs a sound card's driver, loaded in CONFIG.SYS, such as
+<HDA.SYS> (Intel HD Audio) or <AC97.SYS>. <INSTALLHW> finds the drivers the
+machine needs and adds them.
+
+Without /LOAD, MIXER shows a full screen with four tabs, reached with Alt
+and the tab's letter or with the mouse. F1 shows its keys.
+  Mixer    A slider for the system volume, and one for each volume control
+           of the card shown (master, PCM, line, microphone, CD). Left
+           and Right go through the sliders; Up and Down move one by 2,
+           Page Up and Page Down by 10, Home and End to 100 and 0. The
+           left and right sides move together until Space unlinks them; M
+           mutes. Tab reaches the card's name, where Left and Right show
+           another card. The mouse sets a slider where it is clicked or
+           dragged, and the wheel moves it.
+  Devices  The device that plays and the one that records, which programs
+           and beeps use unless they name another. Enter or Space chooses
+           one.
+  Test     Enter plays a tone on an output, on the left then on the right,
+           or records three seconds from an input, showing its levels,
+           then plays them back.
+  VDM      The sound cards DOS programs see: the Sound Blaster's type,
+           address, IRQ, DMA and high DMA, the FM synthesis (OPL) mode,
+           the Gravis Ultrasound and its address, IRQ and DMA, the PC
+           speaker, the MIDI device (FluidSynth, the MT-32 or none),
+           FluidSynth's sound font and the MT-32's model. Up and Down
+           choose a setting, Left and Right, Space or Enter its value.
+
+Volumes and devices apply at once. F2 saves them in MIXER.INI, beside
+MIXER.EXE in \DOS64, and the VDM tab's changes in \DOS64\VDM\VDM.INI, which
+the DOS programs started afterwards take. Esc or Alt+X leaves, asking
+whether to save what changed.
+
+DOS64 starts every card at a volume of 80 of 100. MIXER /LOAD in
+AUTOEXEC.BAT sets the saved volumes and devices at every start. Cards are
+matched by their names, so the file still fits when cards are added or
+taken out.
+
+Exit codes:
+  0  Done.
+  1  A switch was wrong, or the screen could not be used.
+
+Related: <HDA.SYS>, <AC97.SYS>, <VDM>, <INSTALLHW>, <AUTOEXEC.BAT>
+.page Examples
+  MIXER
+    Opens MIXER's screen to set the volumes.
+
+  MIXER /LOAD
+    In AUTOEXEC.BAT: sets the volumes and devices saved with F2.
+
+  MIXER /B
+    Opens MIXER's screen in monochrome colours.

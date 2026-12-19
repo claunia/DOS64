@@ -1,0 +1,24 @@
+.topic UNALIAS
+.title UNALIAS
+.usage UNALIAS
+.page Notes
+Names must be written in full, as they were defined: an alias defined as
+WH*ERE is removed with UNALIAS WH*ERE. Defining an alias with an empty
+value removes it too.
+
+UNALIAS reports each name that is not an alias, unless /Q is given, and
+then ends with exit code 1. With /R, each line of each file names an alias
+to remove; a "name=value" line, as ALIAS lists them, removes that name, so
+a file written by ALIAS can be used to undo it. A file that cannot be
+opened sets exit code 2.
+
+Related: <ALIAS>, <UNFUNCTION>, <UNSET>
+.page Examples
+  UNALIAS D
+Removes the alias D.
+
+  UNALIAS /Q D DD DDD
+Removes these aliases, without complaining about those that do not exist.
+
+  UNALIAS *
+Removes every alias.

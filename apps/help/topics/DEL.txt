@@ -1,0 +1,51 @@
+.topic DEL ERASE
+.title DEL (ERASE)
+.usage DEL
+
+ERASE is another name for DEL.
+.page Notes
+DEL deletes files only; use <RD> to remove directories, or <DELTREE> for a
+directory and everything in it.
+
+A directory named alone means the files in it. Before deleting a whole
+directory, or a name made only of wildcards such as *.*, DEL asks whether
+you are sure; /Y leaves the question out.
+
+Read-only, hidden and system files are not deleted: hidden and system
+files are not selected at all, and a read-only file gets "Can't delete".
+/Z deletes them all, clearing the read-only attribute first.
+
+Each file deleted is named, and a total of files and bytes freed follows;
+/T shows the total alone and /Q neither. /N goes through the files and
+shows the totals without deleting anything.
+
+/W writes zeros over each file before it is deleted, so that its old
+contents cannot be read back from the disk. /X then removes the empty
+subdirectories below the directory named (with /S, the whole tree).
+
+The description of each deleted file is taken out of DESCRIPT.ION.
+
+The switches apply to the whole command, wherever they are written. See
+<WILDCARDS> for include lists and <RANGES> for the /[...] ranges.
+
+Exit codes: 0 when files were deleted, 1 when none were or a switch was
+wrong, 2 when a name was not found.
+
+Related: <DELTREE>, <RD>, <EXCEPT>, <ATTRIB>, <WILDCARDS>, <RANGES>
+.page Examples
+  DEL *.BAK
+Deletes the .BAK files of the current directory.
+
+  DEL /S /X C:\TEMP\*.*
+Deletes every file in C:\TEMP and below it, then removes the empty
+subdirectories. DEL asks first, because the name is all wildcards.
+
+  ERASE /P *.TMP;*.OLD
+Asks about each .TMP and .OLD file before deleting it; R deletes the rest
+without asking.
+
+  DEL /[s0,0] /Y LOGS
+Deletes the empty files in LOGS, without asking first.
+
+  DEL /W SECRET.TXT
+Overwrites SECRET.TXT with zeros, then deletes it.

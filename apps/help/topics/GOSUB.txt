@@ -1,0 +1,32 @@
+.topic GOSUB
+.title GOSUB
+.usage GOSUB
+.page Notes
+GOSUB works only in batch files. The label is found from the start of the
+file without regard to case, as GOTO finds it. When it does not exist,
+GOSUB reports it and the batch file ends.
+
+The names on the label line, in square brackets, become variables while
+the subroutine runs. They hide environment variables of the same names,
+which come back unchanged after RETURN. Other variables the subroutine
+sets stay set.
+
+A subroutine runs until RETURN. When it reaches the end of the file
+instead, the whole batch file ends. Subroutines may call others, up to 32
+deep. The IFF and SWITCH blocks and the DO loops a subroutine starts end
+when it returns. ERRORLEVEL holds the value given to RETURN, or the exit
+code of the last command the subroutine ran.
+
+Related: <RETURN>, <GOTO>, <CALL>, <BATCH>
+.page Examples
+  GOSUB SHOW Hello World
+  QUIT
+  :SHOW [first second]
+  ECHO %first, %second
+  RETURN
+Runs the SHOW subroutine, which shows "Hello, World"; QUIT keeps the
+batch file from running into the subroutine afterwards.
+
+  GOSUB CHECK
+  IF ERRORLEVEL 1 GOTO FAILED
+Runs the CHECK subroutine, then goes to FAILED when it returned 1 or more.

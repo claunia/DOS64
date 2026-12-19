@@ -1,0 +1,31 @@
+.topic TAIL
+.title TAIL
+.usage TAIL
+.page Notes
+TAIL writes the end of each file to standard output as it is. It finds the
+last lines by reading back from the end of the file, so a large file is
+not read whole. A line ends at a line feed; a line feed that ends the file
+does not start another line. With /C, TAIL counts bytes instead of lines,
+and /C wins when both are given.
+
+The number may follow the switch, as in /N20, or come as the next
+argument, as in /N 20; 1m means 1048576. With more than one file, or with
+/V, each file starts with a line "---- " and its full name; /Q leaves
+those lines out.
+
+Hidden and system files are taken only when /A: selects them. TAIL shows
+the file as it is when it runs; it does not wait for more lines.
+
+Exit codes: 0 when every name was found, 1 without a name or for a wrong
+switch, 2 when a name was not found.
+
+Related: <HEAD>, <TYPE>, <LIST>, <MORE>
+.page Examples
+  TAIL C:\LOGS\SERVER.LOG
+Shows the last 10 lines of SERVER.LOG.
+
+  TAIL /N 50 /P ERRORS.TXT
+Shows the last 50 lines of ERRORS.TXT, a screen at a time.
+
+  TAIL /C1k DATA.BIN > LAST.BIN
+Copies the last 1024 bytes of DATA.BIN into LAST.BIN.

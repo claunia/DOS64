@@ -1,0 +1,30 @@
+.topic COUNTRY
+.title COUNTRY
+.usage COUNTRY
+.page Notes
+The country decides how dates, times, numbers and money are written, and
+how text is sorted and changed to upper case. COUNTRY without
+a code shows the current country code.
+
+Changing the country needs <NLSFUNC> to be installed, as it reads the
+country information from COUNTRY.SYS. When the new country also has the
+active code page, that code page stays; otherwise the country's default
+code page is made active, with its screen font and keyboard tables.
+
+When NLSFUNC is not installed, COUNTRY shows "NLSFUNC not installed". When
+the country information file cannot be read, or has no such country, it
+says so. Either way it ends with exit code 1.
+
+The country used when DOS64 starts is set with the COUNTRY directive of
+<CONFIG.SYS>.
+
+Related: <CHCP>, <NLSFUNC>, <COUNTRY.SYS>, <KEYB>, <MODE>, <DATE>, <TIME>
+.page Examples
+  COUNTRY
+    Shows the current country code.
+
+  COUNTRY 34
+    Uses the formats of Spain (country code 34).
+
+  COUNTRY 1
+    Goes back to the United States formats.

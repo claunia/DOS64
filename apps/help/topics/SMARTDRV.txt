@@ -1,0 +1,83 @@
+.topic SMARTDRV
+.title SMARTDRV
+Shows and changes the settings of DOS64's disk cache: its size, how each
+drive is cached, and when written data goes to the disks.
+
+SMARTDRV [/X] [[drive[+|-]]...] [/U] [/C | /R] [/F | /N] [/L] [/V | /Q | /S]
+         [InitCacheSize [WinCacheSize]] [/E:ElementSize] [/B:BufferSize]
+
+  /X             Turns write-behind caching off for every drive.
+  drive          A drive to set: it gets read caching alone, unless + or -
+                 follows.
+  +              Turns write-behind caching on for the drive too.
+  -              Turns every kind of caching off for the drive.
+  /U             Turns caching off for CD-ROM drives.
+  /C             Writes everything waiting in the cache to the disks.
+  /R             Writes what waits, then empties the cache.
+  /F             Writes cached data when each program ends (default).
+  /N             Writes cached data only after a moment without writes.
+  /L             Accepted: the cache is the kernel's, in no memory of DOS's.
+  /V             Shows the settings after changing them.
+  /Q             Shows nothing (the default).
+  /S             Shows the settings, with the hits, misses and room.
+  InitCacheSize  Sets the size of the cache, in KB.
+  WinCacheSize   Accepted: DOS64 runs no Windows.
+  /E:ElementSize Accepted: the cache keeps whole sectors, up to 4,096 bytes.
+  /B:BufferSize  Accepted: the kernel reads no more than asked.
+
+SMARTDRV alone shows the cache's settings.
+.page Notes
+The disk cache is the kernel's. It is made when DOS64 starts, before any
+disk is found, so every drive is cached from its first use. By default it
+takes 1/128 of the memory, from 1 MB to 64 MB; <BUFFERS> in CONFIG.SYS can
+make it larger. SMARTDRV changes that one cache and does not stay in memory.
+Its changes last until DOS64 restarts, so put the SMARTDRV line in
+AUTOEXEC.BAT to have them at every start.
+
+How a drive is cached is its disk's setting, shared by all the partitions
+of that disk:
+  read and write-behind  Written data waits in the cache and goes to the
+                         disk later. Fixed disks start this way.
+  read only              Written data goes to the disk at once, and is kept
+                         for reading. Removable disks (diskettes, USB
+                         drives) start this way, so they can be taken out.
+  none                   Nothing is kept.
+
+Data that waits is written once 2 seconds pass with no more writes, and,
+unless /N is given, also when each program ends. /C writes it all now; /R
+writes it and then empties the cache.
+
+InitCacheSize goes from 64 to 65536 KB. A new size empties the cache after
+writing it out; when there is not the memory for it, the cache stays as it
+was.
+
+Alone, or with /S or /V, SMARTDRV shows the cache's size, a table of each
+drive's read and write caching, and when written data goes out. /S adds the
+hits, misses and number of elements.
+
+/E: is checked for 1024, 2048, 4096 or 8192, then ignored, as are /L,
+/B: and WinCacheSize. <EJECT> writes out a removable disk's data before it
+is taken out.
+
+Exit codes:
+  0  Done.
+  1  A parameter was wrong, the size could not be set, or the cache could
+     not be written.
+
+Related: <BUFFERS>, <MEM>, <EJECT>, <AUTOEXEC.BAT>
+.page Examples
+  SMARTDRV
+    Shows the cache's size and how each drive is cached.
+
+  SMARTDRV 32768
+    Makes the cache 32 MB.
+
+  SMARTDRV A- D+
+    Stops caching drive A:, and caches writes to drive D:'s disk too.
+
+  SMARTDRV /C
+    Writes to the disks everything that waits in the cache.
+
+  SMARTDRV /X /S
+    Turns write-behind off on every drive, so written data goes to the
+    disks at once, then shows the settings with the hit counts.

@@ -1,0 +1,22 @@
+.topic REM
+.title REM
+.usage REM
+.page Notes
+REM does nothing. Its line is still read as any command line, so variables
+in it are expanded and redirections in it are carried out: a comment with
+> or | in it can create a file or start a program. A line that starts
+with @REM is not echoed when ECHO is on.
+
+In a batch file, a line starting with a colon is a label and is never run
+either, so lines starting with :: can be used as comments too.
+
+Related: <BATCH>, <ECHO>, <AUTOEXEC.BAT>
+.page Examples
+  REM Set up the network drives
+A comment in a batch file.
+
+  @REM This line is not shown, even with ECHO ON
+A comment that stays hidden while the batch file echoes its commands.
+
+  :: Another way to write a comment in a batch file
+A label line that no GOTO uses, read as a comment.

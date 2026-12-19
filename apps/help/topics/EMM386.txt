@@ -1,0 +1,60 @@
+.topic EMM386
+.title EMM386
+Turns expanded memory (EMS), VCPI and upper memory blocks on or off for the
+DOS programs that run in the VDM, or shows whether they are.
+
+EMM386 [ON | OFF | AUTO] [W=ON | W=OFF]
+EMM386 [memory] [NOEMS] [NOVCPI] [RAM[=range]] [option=value...]
+
+  ON | AUTO  Turns EMS and VCPI on.
+  OFF        Turns EMS and upper memory off.
+  W=ON|OFF   Weitek coprocessor support: there is no Weitek coprocessor.
+  NOEMS      Upper memory without EMS.
+  NOVCPI     EMS without VCPI.
+  RAM        Upper memory as well as EMS.
+  memory     How much EMS, in KB, and MS-DOS's other options (MIN=, FRAME=,
+             Mx, /Pmmmm, Pn=, X=, I=, B=, L=, A=, H=, D=, ROM=, WIN=, HIGHSCAN,
+             NOHI, NOMOVEXBDA, ALTBOOT, VERBOSE) are accepted: the VDM lays
+             its memory out itself. Any of them turns EMS on.
+
+Without a parameter, EMM386 shows the state.
+.page Notes
+DOS64 runs DOS programs in the VDM, which gives them expanded memory (LIM EMS
+4.0, with its page frame at segment E000h), VCPI and upper memory blocks.
+EMM386 changes the "ems" and "umb" entries of the [dos] section of
+\DOS64\VDM\VDM.INI, which the DOS programs started from then on get. The
+settings stay until they are changed again, also over restarts.
+
+It takes both forms of MS-DOS's EMM386: the command form (ON, OFF, AUTO, W=)
+and the options of its DEVICE= line. The options that place the page frame or
+choose memory ranges are accepted and change nothing. After any change,
+EMM386 shows the state: whether EMS, VCPI and upper memory are on. W=ON is
+ignored, with a message.
+
+VCPI is offered to programs only while EMS is on. With DOS64's native DPMI
+host on (see DPMS), DPMI programs use it rather than VCPI; VCPI then serves
+the programs run with the host off.
+
+EMM386 may also be named on a DEVICE= line in CONFIG.SYS, which runs it as
+INSTALL= would, so that the originals' lines keep working once their paths
+are DOS64's.
+
+Exit codes: 0 when it succeeded, 1 for an invalid parameter or when VDM.INI
+cannot be changed.
+
+Related: <HIMEM>, <DPMS>, <VDM>, <MEM>, <DEVICE>
+.page Examples
+  EMM386
+    Shows whether EMS, VCPI and upper memory are on.
+
+  EMM386 ON
+    Gives DOS programs expanded memory and VCPI.
+
+  EMM386 NOEMS
+    Gives DOS programs upper memory, without expanded memory.
+
+  EMM386 OFF
+    Turns expanded and upper memory off.
+
+  DEVICE=C:\DOS64\EMM386.EXE RAM
+    In CONFIG.SYS: EMS and upper memory for DOS programs.

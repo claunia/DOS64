@@ -1,0 +1,74 @@
+.topic EDLIN
+.title EDLIN
+A line editor: it shows and changes a text file a line at a time, with
+one-letter commands typed at its "*" prompt. It is FreeDOS EDLIN, changed to
+take MS-DOS EDLIN's commands and keys.
+
+EDLIN [drive:][path]filename [/B]
+
+  /B   Loads the whole file, Ctrl+Z characters included.
+
+Type ? at the * prompt for its commands.
+.page Notes
+EDLIN reads the whole file into memory and says "End of input file", or "New
+file" when it is not there. Without /B, the file is read up to its first
+Ctrl+Z. Lines may end in CR LF or LF; they are written with CR LF, and no
+Ctrl+Z is added at the end.
+
+A line is a number, "." for the current line, "#" for the line after the
+last, "$" for the last, or +n or -n from the current line. The commands:
+
+  line                Edits the line (Enter alone: the line after the
+                      current one).
+  [line]I             Inserts lines before the line, until a line that
+                      starts with Ctrl+Z (F6), or Ctrl+C.
+  [from][,to]L        Lists lines, around the current line by default.
+  [from][,to]P        Lists a page of lines, and moves the current line.
+  [from][,to]D        Deletes lines.
+  [from],[to],line[,count]C
+                      Copies lines before the line, count times.
+  [from],[to],lineM   Moves lines before the line.
+  [from][,to][?]Stext Searches for text (? asks at each match).
+  [from][,to][?]Rold^Znew
+                      Replaces old with new; Ctrl+Z separates them.
+  [line]Tfilename     Inserts a file before the line.
+  [n]W[filename]      Writes the first n lines out of memory, or every line
+                      to the file named.
+  A                   Says "End of input file": the whole file is in memory.
+  E[filename]         Saves and ends, or saves to the file named.
+  Q                   Ends without saving, after asking.
+  ?                   Lists the commands.
+
+A line being edited is shown with the old line as the template: the DOS
+editing keys (F1, F2, F3, Del, Ins and the others) take from it, and Enter
+alone keeps it. Text is taken as typed; Ctrl+V and a letter types a control
+character. S and R take their text to a Ctrl+Z or the end of the line, start
+after the current line, and without text use the last text again. Several
+commands may be typed on one line, separated by semicolons.
+
+E writes the file as name.$$$, renames the old file to name.BAK and then names
+the new one, without asking. EDLIN refuses to edit a .BAK file, a read-only
+file or a directory. When input is redirected and runs out, EDLIN ends and the
+file is left as it was.
+
+Exit codes: 0 when it ends normally, 1 when the file cannot be edited.
+
+Related: <EDIT>, <TYPE>, <KEYS>
+.page Examples
+  EDLIN C:\CONFIG.SYS
+    Edits CONFIG.SYS.
+
+  *1,10L
+    Lists lines 1 to 10.
+
+  *5
+    Edits line 5, its old text being the template.
+
+  *3I
+    Inserts lines before line 3; a line that starts with Ctrl+Z ends them.
+
+  *1,$RCOM1^ZCOM2
+    Replaces COM1 with COM2 in every line (^Z is Ctrl+Z, typed with F6).
+
+  *E
+    Saves the file, keeping the old one as .BAK, and ends.

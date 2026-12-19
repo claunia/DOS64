@@ -1,0 +1,30 @@
+.topic SHELL
+.title SHELL (CONFIG.SYS)
+Sets the command interpreter that DOS64 runs once CONFIG.SYS has been read.
+
+  SHELL=[drive:][path]filename [parameters]
+
+  filename     The program to run as the shell.
+  parameters   What it is given, as written.
+
+Without a SHELL line, DOS64 runs COMMAND.COM from the root of the drive it
+started from, with /P: C:\COMMAND.COM /P.
+.page Notes
+COMMAND.COM runs AUTOEXEC.BAT only when it is given /P, which makes it the
+permanent shell. Its other options are useful here too: /P:file runs
+another file instead of AUTOEXEC.BAT, /D does not run AUTOEXEC.BAT, /Y
+steps through it a line at a time, and @file reads another COMMAND.INI. See
+<COMMAND> for all of them.
+
+If the program cannot be run, DOS64 says "Bad or missing Command
+Interpreter". If the shell ends, DOS64 says so and its own console takes
+over. With F5 at start-up the SHELL line is not read, and the default shell
+runs.
+
+Related: <CONFIG.SYS>, <COMMAND>, <AUTOEXEC.BAT>, <COMMAND.INI>
+.page Examples
+  SHELL=C:\COMMAND.COM C:\ /P
+    Runs COMMAND.COM as the permanent shell, with COMSPEC pointing to C:\.
+
+  SHELL=C:\COMMAND.COM /P:C:\START.BAT
+    Runs C:\START.BAT at start-up instead of AUTOEXEC.BAT.

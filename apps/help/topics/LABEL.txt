@@ -1,0 +1,37 @@
+.topic LABEL
+.title LABEL
+Shows, sets, changes or deletes the volume label of a disk.
+
+LABEL [drive:][label]
+
+Without a label, LABEL shows the current one and asks for a new one.
+.page Notes
+With a label on the command line, LABEL sets it at once. The label may hold
+blanks, and may follow the drive letter with no blank between them.
+
+Without one, LABEL shows the drive's label and serial number and asks for a
+new label. Enter with nothing typed leaves the drive with no label: when it
+had one, LABEL first asks whether to delete it.
+
+A label is at most 11 characters, counted in the active code page: in a
+double-byte code page, a character of two bytes counts two. The file system
+refuses the characters a label cannot hold.
+
+LABEL works on FAT and exFAT volumes. It cannot label a drive made with
+<SUBST> or <ASSIGN>.
+
+Exit codes:
+  0  Done, or nothing was changed.
+  1  The label is too long or not valid, the drive is not valid, or the
+     drive cannot be written.
+
+Related: <VOL>, <FORMAT>, <DIR>
+.page Examples
+  LABEL
+    Shows the current drive's label and asks for a new one.
+
+  LABEL D:BACKUP 2026
+    Sets drive D:'s label to "BACKUP 2026".
+
+  LABEL A:
+    Shows drive A:'s label; pressing Enter and answering Y deletes it.

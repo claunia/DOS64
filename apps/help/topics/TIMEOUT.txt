@@ -1,0 +1,23 @@
+.topic TIMEOUT
+.title TIMEOUT (CONFIG.SYS)
+Sets how long CONFIG.SYS's questions wait for a key before taking their
+default answer. It comes from DR-DOS.
+
+  TIMEOUT seconds
+
+  seconds   From 0 to 3600. 0 waits for a key for as long as it takes,
+            which is also what happens without TIMEOUT.
+.page Notes
+TIMEOUT applies to the questions asked after its line: those of lines that
+start with a ? (or of every line, after F8), which carry the line out when
+the time runs out, and SWITCH, which then takes its first label. The
+start-up menu has its own time, set with MENUDEFAULT.
+
+A number out of range gives "Error in CONFIG.SYS line n".
+
+Related: <CONFIG.SYS>, <SWITCH>, <MENUDEFAULT>
+.page Examples
+  TIMEOUT 5
+  ?"Load the sound driver"DEVICE=C:\DOS64\HDA.SYS
+    Asks whether to load HDA.SYS, and loads it if no key is pressed within
+    five seconds.

@@ -1,0 +1,136 @@
+.topic BATCH
+.title Batch files
+A batch file is a text file of commands. COMMAND.COM runs its lines one at a
+time, each as if it had been typed at the prompt. Batch files end in .BAT or
+..BTM; DOS64 treats both kinds the same way. Typing the file's name, with or
+without its extension, runs it, and so do <CALL> and the name of another
+batch file inside one.
+
+A name given without an extension is tried with each extension in the
+PATHEXT variable, in the current directory and then along PATH. Without
+PATHEXT the order is .COM, .EXE, .BTM, .BAT.
+
+Parameters
+
+The words after the batch file's name are its parameters. Blanks separate
+them; double quotes group words with blanks into one parameter, and the
+quotes stay part of it.
+
+  %0       The batch file's name, as the shell found it (with extension).
+  %1-%9    The first to the ninth parameter; empty when there is none.
+  %n&      The parameters from the nth on, separated by blanks (%2&).
+  %&, %$   All the parameters from %1 on.
+  %#       How many parameters there are, %0 not counted.
+
+<SHIFT> moves the parameters down, so that more than nine can be reached;
+%&, %n& and %# follow it.
+
+Lines
+
+  :name     A label, a place for <GOTO> and <GOSUB> to go to. Lines that
+            start with a colon are never run.
+  @command  Runs the command without echoing it first.
+  ECHO OFF  Stops showing each line before it runs; ECHO ON shows them.
+
+Commands made for batch files: <CALL>, <GOTO>, <GOSUB>, <RETURN>, <SHIFT>,
+<QUIT>, <CANCEL>, <ECHO>, <PAUSE>, <IF>, <IFF>, <SWITCH>, <DO>, <FOR>,
+<ON>, <TEXT>, <INPUT>, <INKEY>, <SETLOCAL>, <ENDLOCAL>, <SETERROR>, <REM>
+and <LOADBTM>.
+.page Notes
+Reading the file
+
+A batch file is read into memory whole when it starts, .BAT and .BTM
+alike, so editing it while it runs does not change that run. <LOADBTM>
+is accepted for 4DOS batch files and only records its flag. %_BATCHTYPE
+tells whether the running file is a .BAT or a .BTM.
+
+Lines end with CR LF or LF alone; a Ctrl+Z ends the file. Empty lines and
+blanks at the start of a line are passed over. Text in the code page is
+read as such.
+
+Calling and chaining
+
+<CALL> runs another batch file and comes back to the next line when it
+ends. Running another batch file without CALL chains to it: once the
+current line is done, the new file takes the place of the old one, which
+never goes on, and the old one's <SETLOCAL> ends. Batch files may call
+each other 16 deep.
+
+Echo
+
+Echo is on when a batch file starts, unless BatchEcho=No is set in
+<COMMAND.INI>. A batch file started from another gets its echo state.
+With echo on, each line is shown after the prompt before it runs. SETDOS
+/V2 shows every line, those starting with @ too.
+
+Labels
+
+<GOTO> and <GOSUB> look for a label from the top of the file, without
+regard to case. A label line may name variables in brackets, as in
+":show [file size]", which GOSUB's arguments then fill.
+
+Exit codes and ERRORLEVEL
+
+Every program leaves an exit code from 0 to 255. %? gives it and IF
+ERRORLEVEL n holds when it is n or more. %?? says how the program ended:
+0 normally, 1 by Ctrl+C, 2 by a critical error, 3 staying resident and
+4 by a fault (an exception DOS64 caught).
+
+Internal commands leave their result in %_? and do not change %? or
+ERRORLEVEL; <SETERROR> sets them. && runs the command after it when the
+one before gave 0, || when it did not.
+
+A batch file's result is that of the last command it ran, or the value
+given to <QUIT> or <CANCEL>, which also leave it in ERRORLEVEL. && and ||
+see it, and <CALL> leaves it in %_?. Otherwise ERRORLEVEL holds the last
+program's exit code, or what <SETERROR> set.
+
+When an internal command shows an error, ON ERROR or ON ERRORMSG runs its
+command; see <ON>.
+
+Ctrl+C and Ctrl+Break
+
+Either key stops the line running and asks "Cancel batch job": Y ends the
+batch file, N goes on and A ends every batch file running. ON BREAK runs
+a command instead of asking. A program ended by Ctrl+C asks the same.
+
+Running one line at a time
+
+COMMAND /Y, or SETDOS /Y1, asks Y or N before each line. F8 at
+"Starting DOS64" does the same for <AUTOEXEC.BAT>.
+
+Automatic batch files
+
+The first shell runs <AUTOEXEC.BAT> from the root of the boot drive, or
+the file AutoExecPath names. Every shell runs COMSTART.BTM or COMSTART.BAT
+when it starts and COMEXIT when it ends, if they are in the 4StartPath
+directory or in COMMAND.COM's.
+
+The escape character
+
+The escape character, Ctrl+X unless EscapeChar or SETDOS /E changes it,
+makes the character after it plain text: a command separator, pipe,
+redirection, quote or % that follows it loses its meaning. %= gives the
+escape character, whatever it is. The escape character itself stays in
+the text the command receives. COMMAND.COM has no escape sequences that
+stand for other characters. %% gives a single %.
+
+Related: <VARIABLES>, <FUNCTIONS>, <REDIRECTION>, <COMMAND.INI>, <SETDOS>
+.page Examples
+  @ECHO OFF
+Starts most batch files: no line is shown before it runs, this one
+included.
+
+  COPY %1 A:\ && ECHO Copied %1
+Copies the file named by the first parameter, and says so only when the
+copy worked.
+
+  IF ERRORLEVEL 1 GOTO failed
+Goes to the label :failed when the last program's exit code is 1 or more.
+
+  IF %# LT 2 (ECHO Usage: %0 from to ^ QUIT 1)
+Shows how to use the batch file and ends it when it was given fewer than
+two parameters.
+
+  CALL SETUP.BAT %&
+Runs SETUP.BAT with all of this batch file's parameters, and comes back.

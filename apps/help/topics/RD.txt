@@ -1,0 +1,25 @@
+.topic RD RMDIR
+.title RD (RMDIR)
+.usage RD
+.page Notes
+RD removes only empty directories. When a directory holds files or other
+directories, or cannot be removed for another reason, RD shows "Unable to
+remove directory", goes on with the other names and ends with exit code 1.
+
+A name with * or ? removes every directory it matches, skipping files.
+When nothing matches, RD shows "File not found".
+
+When file descriptions are on (see <DESCRIBE> and <SETDOS> /D), the removed
+directory's description is removed too. Names made only of dots go up one
+level per dot after the first, as in CD.
+
+To remove a directory with everything in it, use <DELTREE>.
+
+Related: <MD>, <DELTREE>, <DEL>, <CD>
+.page Examples
+  RD OLDDATA
+    Removes the empty directory OLDDATA.
+
+  RD TEMP?
+    Removes every empty directory whose name is TEMP and one more
+    character.

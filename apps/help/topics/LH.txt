@@ -1,0 +1,21 @@
+.topic LH LOADHIGH
+.title LH (LOADHIGH)
+.usage LH
+.page Notes
+On MS-DOS, LH loaded a program into upper memory, between 640 KB and 1 MB,
+to leave conventional memory free for others. DOS64 runs its programs in
+their own 64-bit address space, and the DOS programs in the VDM get their
+own memory, so there is no upper memory to load into.
+
+LH skips every switch before the command, such as /L:1,2048 or /S, and runs
+the rest of the line as if it were typed alone: an internal command, an
+alias, a batch file or a program. The exit code is the command's. LH
+without a command shows "Required parameter missing".
+
+Related: <DEVICEHIGH>, <INSTALL>, <MEM>, <AUTOEXEC.BAT>
+.page Examples
+  LH KEYB SP
+    Loads the Spanish keyboard layout, as KEYB SP would.
+
+  LOADHIGH /L:1 NLSFUNC
+    Installs NLSFUNC; the /L switch is ignored.

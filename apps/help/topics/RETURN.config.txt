@@ -1,0 +1,12 @@
+.extend RETURN
+.page CONFIG.SYS
+In CONFIG.SYS, RETURN ends a subroutine that GOSUB or SWITCH started, and
+goes on with the line after the GOSUB or SWITCH. It comes from DR-DOS.
+Without a GOSUB to return to, RETURN does nothing.
+
+  RETURN
+
+  :SOUND
+  DEVICE=C:\DOS64\HDA.SYS
+  RETURN
+    A subroutine that loads the sound driver.

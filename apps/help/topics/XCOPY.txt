@@ -1,0 +1,110 @@
+.topic XCOPY
+.title XCOPY
+Copies files and whole directory trees, with their subdirectories.
+
+XCOPY source [destination] [/A | /M] [/D[:date]] [/P] [/S [/E]] [/V] [/W]
+                           [/C] [/I] [/Q] [/F] [/L] [/H] [/R] [/T] [/U]
+                           [/K] [/N] [/Z] [/EXCLUDE:file1[+file2]...]
+                           [/Y | /-Y]
+
+  source       Specifies the file(s) to copy.
+  destination  Specifies the location and/or name of new files.
+  /A           Copies only files with the archive attribute set,
+               doesn't change the attribute.
+  /M           Copies only files with the archive attribute set,
+               turns off the archive attribute.
+  /D:date      Copies files changed on or after the specified date.
+               If no date is given, copies only those files whose
+               source time is newer than the destination time.
+  /EXCLUDE:file1[+file2]...
+               Files with lines of text; files whose full path holds
+               any of them are not copied.
+  /P           Prompts you before creating each destination file.
+  /S           Copies directories and subdirectories except empty ones.
+  /E           Copies directories and subdirectories, including empty
+               ones. Same as /S /E. May be used to modify /T.
+  /V           Verifies each new file.
+  /W           Prompts you to press a key before copying.
+  /C           Continues copying even if errors occur.
+  /I           If destination does not exist and copying more than one
+               file, assumes that destination must be a directory.
+  /Q           Does not display file names while copying.
+  /F           Displays full source and destination file names while
+               copying.
+  /L           Displays files that would be copied.
+  /H           Copies hidden and system files also.
+  /R           Overwrites read-only files.
+  /T           Creates directory structure, but does not copy files. Does
+               not include empty directories or subdirectories. /T /E
+               includes empty directories and subdirectories.
+  /U           Copies only files that already exist in destination.
+  /K           Copies attributes. Normal XCOPY will reset read-only
+               attributes.
+  /N           Copies using the generated short names.
+  /Z           Copies in restartable mode: a copy cut off by Ctrl-C, an
+               error or a power cut resumes where it stopped when run
+               again.
+  /Y           Suppresses prompting to confirm you want to overwrite an
+               existing destination file.
+  /-Y          Causes prompting to confirm you want to overwrite an
+               existing destination file.
+
+The switch /Y may be preset in the COPYCMD environment variable.
+This may be overridden with /-Y on the command line.
+.page Notes
+XCOPY works with long file names throughout. /N gives the copies the
+sources' short (8.3) names instead.
+
+When the destination does not exist and the source may be several files,
+XCOPY asks whether the destination is a file (F) or a directory (D), unless
+/I says it is a directory. Without a destination, the files are copied to
+the current directory.
+
+The date of /D is written month, day and year, separated by -, / or .
+(such as 12-31-2026); a year of two digits means 1980 to 2079.
+
+Each copy keeps its source's time. Without /K, a copy is not read-only and
+is marked for backup (archive); with /K it takes the source's attributes.
+/V reads each copy back and compares it with its source.
+
+/EXCLUDE: names text files; each of their lines is a piece of text, and a
+file whose full path holds any of those pieces is not copied (such as .OBJ
+or \TEMP\).
+
+Ctrl+C stops XCOPY after the file it is copying, except with /Z, where it
+stops at once.
+
+/Z copies in place and keeps a hidden record beside a copy that is not
+finished yet, named after it with .$XZ added. The record is updated every
+4 MB, after the data is on the disk. When XCOPY /Z is run again, a copy
+whose record still matches its source goes on from where it stopped; the
+record is deleted once the copy is whole.
+
+Exit codes:
+  0  The files were copied.
+  1  No files were found to copy.
+  2  The user stopped XCOPY with Ctrl+C.
+  4  The command line was wrong, the source was not found, or the disk is
+     full.
+  5  A file or directory could not be written.
+
+Related: <COPY>, <REPLACE>, <DISKCOPY>, <ATTRIB>, <WILDCARDS>
+.page Examples
+  XCOPY C:\WORK D:\BACKUP\WORK /S /E /I
+    Copies C:\WORK and all its subdirectories, empty ones included, to
+    D:\BACKUP\WORK, which is made as a directory.
+
+  XCOPY C:\DOCS\*.TXT A:\ /M
+    Copies the text files changed since the last backup, then clears their
+    archive attribute.
+
+  XCOPY C:\PROJECT D:\PROJECT /S /D /Y
+    Copies only the files newer than their copies on D:, overwriting them
+    without asking.
+
+  XCOPY C:\ D:\TREE /T /E
+    Makes on D:\TREE the directories of C:, without the files.
+
+  XCOPY E:\IMAGES\BIG.ISO C:\ /Z
+    Copies a large file in restartable mode; if it is cut off, the same
+    command resumes it.

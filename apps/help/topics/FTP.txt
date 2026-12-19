@@ -1,0 +1,87 @@
+.topic FTP
+.title FTP
+Transfers files to and from a computer that runs an FTP server, encrypting
+the connection with TLS (FTPS) whenever the server can.
+
+FTP [-v] [-n] [-i] [-d] [-g] [-A] [-s:filename] [/TLS | /FTPS | /NOTLS]
+    [/NOVERIFY] [host [port]]
+
+  -v           Suppresses display of remote server responses.
+  -n           Suppresses auto-login upon initial connection.
+  -i           Turns off interactive prompting during multiple file
+               transfers.
+  -d           Enables debugging.
+  -g           Disables filename globbing (see GLOB command).
+  -s:filename  Specifies a text file containing FTP commands; the commands
+               will automatically run after FTP starts.
+  -A           Login as anonymous.
+  /TLS         Requires TLS: the connection is closed if the server lacks
+               it.
+  /FTPS        Implicit TLS, from the start, on port 990 unless given.
+  /NOTLS       Does not ask for TLS.
+  /NOVERIFY    Does not check the server's certificate.
+  host         Specifies the host name or IP address of the remote host.
+  port         The server's port: 21, or 990 with /FTPS, unless given.
+
+The switches may start with - or /.
+.page Notes
+At the ftp> prompt, FTP takes these commands, which may be shortened as
+long as they stay unique; ? or help lists them, and help command describes
+one. A command given without the names it needs asks for them.
+  open host [port]   Connects to a server.     close, disconnect  Ends it.
+  user name [pass]   Logs on.                  bye, quit  Ends FTP.
+  get, recv          Receives one file.        put, send  Sends one file.
+  mget files         Receives several files.   mput files  Sends several.
+  append             Adds to a remote file.    delete, mdelete  Deletes.
+  dir, ls            Lists a directory.        rename  Renames a file.
+  cd, pwd            Remote directory.         lcd  Local directory.
+  mkdir, rmdir       Remote directories.       ascii, binary, type  Mode.
+  prompt, glob       Toggle asking and         hash, bell, verbose,
+                     wildcards.                debug  Toggle what is shown.
+  quote, literal     Sends a raw command.      remotehelp  Server's help.
+  status             Shows the settings.       !  Runs the shell.
+
+TLS: unless /NOTLS is given, FTP asks the server for TLS as soon as it
+connects (AUTH TLS). A server without it is used unencrypted after a
+warning, unless /TLS was given. /FTPS speaks TLS from the start, which
+servers on port 990 expect. File transfers are encrypted too.
+
+The server's certificate is checked against DOS64's root certificates and
+any .PEM file copied into \DOS64\CERTS. When the check fails (a
+self-signed certificate, for example), FTP shows the certificate and asks
+whether to accept it once, always, or not at all; accepted certificates
+are kept in \DOS64\CERTS\ACCEPTED.TXT. This question is asked on the
+keyboard even when -s: gives the commands.
+
+Transfers are always passive, and the data connections go to the server's
+own address. Active mode (PORT) is not available. ASCII transfers keep the
+bytes as they are, since both DOS and FTP end lines with CR LF.
+
+With -s:, the commands come from the file, the user name and password
+included when FTP logs on. FTP ends at the end of the file.
+
+Ctrl+C stops a transfer. FTP's exit code is 0, or 1 when the command line
+is wrong or the script file cannot be opened.
+
+Related: <TELNET>, <PING>, <NET>, <IPCONFIG>
+.page Examples
+  FTP ftp.example.com
+    Connects with TLS when the server has it, and asks for the user name
+    and password.
+
+  FTP -A /TLS ftp.example.com
+    Logs on anonymously, and only over TLS.
+
+  FTP -i -s:GETALL.TXT files.example.com
+    Runs the commands of GETALL.TXT, such as:
+      anna
+      secret
+      binary
+      mget *.zip
+      bye
+    without asking about each file. The first two lines answer the user
+    name and password questions.
+
+  ftp> lcd C:\DOWNLOAD
+  ftp> get README.TXT
+    At the prompt: receives README.TXT into C:\DOWNLOAD.

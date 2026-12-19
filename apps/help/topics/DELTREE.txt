@@ -1,0 +1,37 @@
+.topic DELTREE
+.title DELTREE
+Deletes directories together with every file and subdirectory in them, and
+files too. Wildcards may name several files and directories at once.
+
+DELTREE [/Y] [drive:]path [[drive:]path ...]
+
+  [drive:]path  A directory or file to delete, or a pattern of them.
+  /Y            Deletes without asking first.
+
+Everything under a directory deleted is gone: use it with care.
+.page Notes
+Without /Y, DELTREE asks about each match, "Delete directory ... and all its
+subdirectories? [yn]" or "Delete file ...? [yn]", and deletes it only for Y.
+It then shows "Deleting ..." for each one it deletes.
+
+Wildcards match files and directories, hidden and system ones included, and
+read-only, hidden and system files are deleted as any other file. Long file
+names are used.
+
+DELTREE refuses to delete the current directory of a drive, or a directory
+that holds it, and a path that ends in "." or "..". A file or directory that
+cannot be deleted is reported, and DELTREE goes on with the rest.
+
+Exit codes: 0 when everything chosen was deleted, 1 when something could not
+be deleted, or for an error in the command line.
+
+Related: <RD>, <DEL>, <XCOPY>, <ATTRIB>
+.page Examples
+  DELTREE C:\TEMP\OLD
+    Asks, then deletes C:\TEMP\OLD and everything in it.
+
+  DELTREE /Y C:\TEMP\*.*
+    Empties C:\TEMP without asking, its subdirectories included.
+
+  DELTREE /Y BUILD LOGS\*.LOG
+    Deletes the BUILD directory and the .LOG files of LOGS, without asking.

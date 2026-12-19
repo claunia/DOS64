@@ -1,0 +1,20 @@
+.topic VSCRPUT
+.title VSCRPUT
+.usage VSCRPUT
+.page Notes
+VSCRPUT works as <SCRPUT> does, but writes the text down the screen, one
+character a row, starting at the row and column given. The cursor stays
+where it was and nothing goes to standard output.
+
+Rows and columns count from 0; numbers with a sign count from the cursor.
+With 999 as the row the text is centred from top to bottom; with 999 as
+the column it goes in the middle column. Characters below the bottom of
+the screen are left out.
+
+A place off the screen, or wrong colours, show the command's syntax and
+end with exit code 1.
+
+Related: <SCRPUT>, <SCREEN>, <DRAWVLINE>, <COLORS>
+.page Examples
+  VSCRPUT 999 0 BRIGHT YELLOW ON BLUE MENU
+Writes MENU downwards in the first column, centred from top to bottom.

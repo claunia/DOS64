@@ -1,0 +1,27 @@
+.topic SUBMENU
+.title SUBMENU (CONFIG.SYS)
+Adds an item to a start-up menu that shows another menu. It goes in a menu
+block.
+
+  SUBMENU=blockname[,text]
+
+  blockname   The block of the other menu, which has its own MENUITEM,
+              SUBMENU, MENUDEFAULT, MENUCOLOR and NUMLOCK lines.
+  text        What the menu shows for the item. The block's name when it
+              is not given.
+.page Notes
+Choosing the item replaces the menu with the one of the block named.
+Submenus can open others, up to eight menus deep. When the block does not
+exist, or its menu has no items, no item is chosen, and only the lines that
+apply whatever the item (those before any block and in [COMMON] blocks)
+are carried out.
+
+Related: <CONFIG.SYS>, <MENUITEM>, <MENUDEFAULT>
+.page Examples
+  [MENU]
+  MENUITEM=NORMAL, Normal start
+  SUBMENU=NETMENU, Start with the network...
+  [NETMENU]
+  MENUITEM=WIRED, Ethernet card
+  MENUITEM=USB, USB network adapter
+    Choosing 2 in the first menu shows a second one with two items.

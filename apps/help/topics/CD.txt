@@ -1,0 +1,35 @@
+.topic CD CHDIR
+.title CD (CHDIR)
+.usage CD
+.page Notes
+Every drive has its own current directory. CD changes the one of the drive
+named in the path, or of the current drive, but never makes another drive
+current: use <CDD> for that.
+
+CD remembers the directory it leaves, and CD - goes back to it; CD - again
+returns to where it started. CDD shares the same memory. When there is no
+previous directory yet, CD - says so and ends with exit code 1.
+
+A path name made only of dots goes up one level per dot after the first:
+... is the parent of the parent, .... three levels up. Such names may be
+mixed with other names, as in CD ...\SRC.
+
+When the directory does not exist, CD shows "Invalid directory" and ends
+with exit code 1, leaving the current directory as it was.
+
+Related: <CDD>, <PUSHD>, <POPD>, <MD>, <RD>, <DIRHISTORY>, <PROMPT>
+.page Examples
+  CD
+    Shows the current directory of the current drive.
+
+  CD \DOS
+    Makes \DOS the current directory of the current drive.
+
+  CD D:\GAMES
+    Makes \GAMES the current directory of drive D:, staying on this drive.
+
+  CD ...
+    Goes up two levels.
+
+  CD -
+    Goes back to the directory the last CD or CDD left.

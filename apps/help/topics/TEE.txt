@@ -1,0 +1,23 @@
+.topic TEE
+.title TEE
+.usage TEE
+.page Notes
+TEE is used at the end of a pipe: it passes what it reads on to standard
+output, and writes a copy to every file named, so that the output of a
+command can be seen and saved at once.
+
+The files are created, or emptied when they exist; /A appends to them
+instead. A file that cannot be created gets a message, and the others
+still get their copy. TEE stops at the end of its input or at the first
+Ctrl-Z, which is not copied.
+
+Related: <Y>, <REDIRECTION>, <MORE>, <LOG>
+.page Examples
+  DIR /S | TEE FILES.TXT
+Shows the output of DIR /S and saves it in FILES.TXT.
+
+  MEM | TEE /A REPORT.TXT | MORE
+Appends the output of MEM to REPORT.TXT and shows it a screen at a time.
+
+  BUILD.BAT | TEE BUILD.LOG ERRORS.LOG
+Saves the output of BUILD.BAT in two files while showing it.

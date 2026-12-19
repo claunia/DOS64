@@ -1,0 +1,20 @@
+.topic UNSET
+.title UNSET
+.usage UNSET
+.page Notes
+Names are found without regard to case. A name with wildcards, * and ?,
+removes every variable it matches, and UNSET * empties the environment.
+Without /Q, each name that is not a variable is reported; UNSET then ends
+with exit code 1, also with /Q.
+
+With /R, each line of each file names a variable to remove; a name=value
+line removes that name, so a file written by SET can be used to undo it.
+A file that cannot be opened sets exit code 2.
+
+Related: <SET>, <ENDLOCAL>, <UNALIAS>, <VARIABLES>
+.page Examples
+  UNSET TEMP TMP
+Removes the variables TEMP and TMP.
+
+  UNSET /Q OLD*
+Removes every variable whose name starts with OLD, quietly.

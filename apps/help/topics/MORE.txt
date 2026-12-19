@@ -1,0 +1,61 @@
+.topic MORE
+.title MORE
+Shows text one screen at a time: the output of a command, its input, or
+files.
+
+MORE [/E [/C] [/P] [/S] [/Tn] [+n]] << [drive:][path]filename
+command-name | MORE [/E [/C] [/P] [/S] [/Tn] [+n]]
+MORE /E [/C] [/P] [/S] [/Tn] [+n] [files]
+
+  [drive:][path]filename  Specifies a file to display one screen at a time.
+  command-name            Specifies a command whose output will be
+                          displayed.
+
+  /E    Shows how far through the file each page is.
+  /C    Clears the screen before displaying a page.
+  /P    Expands form feed characters.
+  /S    Squeezes multiple blank lines into a single line.
+  /Tn   Expands tabs to n spaces (default 8).
+  +n    Starts displaying the first file at line n.
+  files List of files to be displayed, separated by blanks.
+
+At the -- More -- prompt:
+  <<space>  Displays the next page        <<ret>  Displays the next line
+  P n      Displays the next n lines     S n    Skips the next n lines
+  F        Displays the next file        Q      Quits
+  =        Shows the line number         ?      Shows the keys
+.page Notes
+MORE fills the screen as it is, 25, 43 or 50 rows and 40 or 80 columns,
+then shows "-- More --" on the last row. Any key not listed above shows the
+next page; Ctrl+C quits, as Q does. P and S ask for the number of lines,
+ended with Enter.
+
+Long lines are cut into rows of the screen's width. Tabs stop every 8
+columns, or every n with /Tn (1 to 32). With /P, a form feed starts a new
+page. With /E, the prompt shows how much of the text has been shown, as a
+percentage.
+
+The switches can be given without /E; MORE accepts them all.
+
+The shell runs pipes through temporary files, so MORE reads all its input
+first and then takes the keys from the keyboard. When MORE's output is not
+the screen (redirected to a file or a device), it copies the text without
+stopping.
+
+Text may be UTF-8 or in the active code page; MORE shows both.
+
+Exit codes:
+  0  Done.
+  1  A switch was wrong, or a file could not be read.
+
+Related: <TYPE>, <SORT>, <FIND>, <REDIRECTION>
+.page Examples
+  DIR C:\DOS64 | MORE
+    Shows the directory listing a screen at a time.
+
+  MORE /S /T4 README.TXT NOTES.TXT
+    Shows two files with blank lines squeezed and tabs every 4 columns; F
+    at the prompt skips to the second file.
+
+  MORE +100 << LOG.TXT
+    Shows LOG.TXT from line 100.

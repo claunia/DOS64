@@ -1,0 +1,54 @@
+.topic KEYB
+.title KEYB
+Installs a keyboard layout for a language or a country, or shows the layout
+in use.
+
+KEYB [xx[,[yyy][,[drive:][path]filename]]] [/E] [/ID:nnn]
+
+  xx                      Specifies a two-letter keyboard code.
+  yyy                     Specifies the code page for the character set.
+  [drive:][path]filename  Specifies the keyboard definition file.
+  /E                      Specifies that an enhanced keyboard is installed.
+  /ID:nnn                 Specifies the keyboard in use.
+
+Without a keyboard code, KEYB shows the keyboard code and code page in use.
+Ctrl+Alt+F1 switches to the US layout and Ctrl+Alt+F2 back to the installed
+one.
+.page Notes
+KEYB reads the layout from KEYBOARD.SYS, by default the one in the same
+directory as KEYB.EXE (\DOS64), and hands it to the kernel. KEYB does not
+stay in memory: the kernel keeps the layout and gives its characters in
+whatever code page is active, so <CHCP> changes the characters with no need
+to run KEYB again.
+
+The layouts are those of the FreeDOS KEYB layouts package. Some codes have
+several layouts; /ID chooses one of them by its number.
+
+/E, and a + or - after the code (as DR-DOS took them), are accepted and
+change nothing: every keyboard DOS64 runs on is an enhanced one.
+
+When a code page is given, the layout must support it. A code page other
+than the console's only gives a warning; use CHCP or MODE to change the
+console's code page.
+
+DOS programs in the <VDM> get the same layout.
+
+Exit codes:
+  0  Done.
+  1  The keyboard code, code page, ID or a switch is wrong.
+  2  The keyboard definition file is missing or bad.
+  4  The kernel refused the layout.
+
+Related: <KEYBOARD.SYS>, <CHCP>, <NLSFUNC>, <MODE>, <COUNTRY.SYS>
+.page Examples
+  KEYB
+    Shows the keyboard code and the code pages in use.
+
+  KEYB SP
+    Installs the Spanish layout.
+
+  KEYB FR,850
+    Installs the French layout, checking that it supports code page 850.
+
+  KEYB UK,,C:\DOS64\KEYBOARD.SYS
+    Installs the United Kingdom layout from the file named.

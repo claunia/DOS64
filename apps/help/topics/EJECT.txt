@@ -1,0 +1,38 @@
+.topic EJECT
+.title EJECT
+Removes a disk safely, such as a USB flash drive, so that it can be unplugged
+without losing what was still to be written to it.
+
+EJECT [drive:]
+
+  drive:  A drive on the disk to remove. Every drive on the same disk goes
+          with it: its files are written out and its letters are freed
+          until the disk is plugged in again.
+
+Type EJECT without a drive to list the disks that can be removed.
+.page Notes
+The kernel removes the whole disk at once, as unplugging takes all its
+partitions: it writes out every volume and the disk's cache, dismounts the
+volumes, tells the disk to stop and eject its media, and takes away its
+drive letters, with any SUBST drive on them. The letters do not come back
+until the disk is unplugged and plugged in again, when it gets its letters as
+any new disk.
+
+Nothing is done when a file is open on one of the disk's volumes or a program
+has locked one: the disk is either removed whole or left as it was. The disk
+DOS64 started from cannot be removed.
+
+The list shows each disk with drive letters, other than the one DOS64
+started from: its name, its letters, its size, and whether it is removable.
+
+To open the tray of a CD-ROM drive, use EJECTMEDIA.
+
+Exit codes: 0 when the disk was removed (or the list shown), 1 otherwise.
+
+Related: <EJECTMEDIA>, <CLOSETRAY>, <SMARTDRV>, <SUBST>
+.page Examples
+  EJECT
+    Lists the disks that can be removed.
+
+  EJECT E:
+    Removes the USB flash drive that holds E:, and its other drives with it.

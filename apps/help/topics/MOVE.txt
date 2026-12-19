@@ -1,0 +1,53 @@
+.topic MOVE
+.title MOVE
+.usage MOVE
+.page Notes
+MOVE works as <COPY> does, and the source files are then gone. On the
+same drive each file is simply renamed into its new place, which is fast
+and keeps everything about it. Between drives each file is copied, with
+its date, time and attributes, and the source is deleted after the copy
+has been written (read-only sources too).
+
+The destination is taken as follows:
+
+  - An existing directory, a drive, or a name ending in \ takes the files
+    under their own names.
+  - A name with wildcards renames the files as they move.
+  - A name ending in \ that does not exist gives "Not a directory",
+    unless /D asks to create it (MOVE asks first) or /S creates it. With
+    /D, any name that does not exist is taken as a directory to create.
+  - Any other name is the new name of a single file. Several files moved
+    to one such name are joined into it, one after another, as COPY
+    joins them.
+
+With /S, MOVE takes the whole tree below the source, makes the
+directories it needs in the destination, and removes the source
+directories it has emptied.
+
+A target that exists is replaced; a read-only target only with /Z. /R
+asks first, and /O, /U and /C choose which targets may be replaced. The
+descriptions in DESCRIPT.ION move with the files (see <DESCRIBE>).
+
+The switches apply to the whole command, wherever they are written. See
+<WILDCARDS> for include lists and <RANGES> for the /[...] ranges.
+
+At the end MOVE says how many files it moved, unless /Q is given.
+
+Exit codes: 0 when files were moved, 1 when none were or a switch was
+wrong, 2 when a source was not found.
+
+Related: <COPY>, <REN>, <XCOPY>, <DEL>, <WILDCARDS>, <RANGES>
+.page Examples
+  MOVE *.TXT C:\DOCS
+Moves every .TXT file of the current directory into C:\DOCS.
+
+  MOVE OLD.LOG ARCHIVE\2026.LOG
+Moves OLD.LOG into ARCHIVE under the name 2026.LOG.
+
+  MOVE /S C:\INCOMING D:\STORE
+Moves C:\INCOMING's files and subdirectories to D:\STORE, then removes the
+directories left empty under C:\INCOMING.
+
+  MOVE /D *.ZIP C:\NEWDIR
+Asks whether to create C:\NEWDIR when it does not exist, then moves
+the .ZIP files into it.

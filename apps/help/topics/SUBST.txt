@@ -1,0 +1,43 @@
+.topic SUBST
+.title SUBST
+Makes a directory a drive of its own, so that a long path can be reached by
+a drive letter. It can also end such a drive, or list them.
+
+SUBST [drive1: [drive2:]path]
+SUBST drive1: /D
+
+  drive1:        Specifies a virtual drive to which you want to assign a
+                 path.
+  [drive2:]path  Specifies a physical drive and path you want to assign to
+                 a virtual drive.
+  /D             Deletes a substituted (virtual) drive.
+
+Type SUBST with no parameters to display a list of current virtual drives.
+.page Notes
+DOS64's kernel keeps the SUBST drives, so every program, the shell and the
+DOS programs in the <VDM> see them. A path on the drive stands for the same
+path under the directory; <TRUENAME> shows the real one.
+
+The drive letter must not be in use and must be within <LASTDRIVE>. The
+directory must exist.
+
+The list shows each drive as "X: => C:\SOME\PATH".
+
+Some programs refuse SUBST drives, as they did on MS-DOS: <LABEL>, <FORMAT>,
+<CHKDSK> and the like work on the real drive only.
+
+Exit codes:
+  0  Done.
+  1  A parameter was wrong, the path was not found, or the drive was not
+     ready.
+
+Related: <JOIN>, <ASSIGN>, <TRUENAME>, <LASTDRIVE>
+.page Examples
+  SUBST P: C:\PROJECTS\DOS64\SOURCES
+    Makes P: stand for that directory.
+
+  SUBST
+    Lists the SUBST drives.
+
+  SUBST P: /D
+    Ends drive P:.

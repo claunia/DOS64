@@ -1,0 +1,14 @@
+.topic LEAVE
+.title LEAVE
+.usage LEAVE
+.page Notes
+LEAVE acts on the innermost DO loop; the loops around it go on. Outside a
+DO loop, LEAVE reports an error.
+
+Related: <DO>, <ENDDO>, <ITERATE>
+.page Examples
+  DO I = 1 TO 10
+    IF EXIST FILE%I.DAT LEAVE
+  ENDDO
+Stops at the first of FILE1.DAT to FILE10.DAT that exists; I keeps its
+number.

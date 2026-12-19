@@ -1,0 +1,40 @@
+.topic DPMS
+.title DPMS
+Turns DOS64's native DPMI host on or off for the DOS programs that run in the
+VDM, and says which way it is.
+
+DPMS [ON | OFF]
+
+  ON   DPMI programs, such as those of DOS/4GW, DJGPP or DOS/32A, run
+       natively, on the DPMI 1.0 host. This is what DPMS does by itself.
+  OFF  They run fully emulated, as do programs that need real mode or
+       VCPI: slower, but the way they would on a plain PC.
+.page Notes
+DR-DOS's DPMS gave protected mode services to drivers and programs. DOS64's
+DPMS chooses how DOS programs that use DPMI run: with the host on, their
+protected-mode code runs natively on DOS64's own DPMI 1.0 host; with it off,
+they enter protected mode their own way in the VDM's emulated CPU.
+
+The setting is the "host" entry of the [dpmi] section of
+\DOS64\VDM\VDM.INI. It applies to the DOS programs started from then on, and
+stays until it is changed again, also over restarts. A program's own VDM
+settings may say otherwise.
+
+DPMS may also be named on a DEVICE= line in CONFIG.SYS, which runs it as
+INSTALL= would, so that the originals' CONFIG.SYS lines keep working once
+their paths are DOS64's.
+
+Exit codes: 0 when the setting was changed, 1 for an invalid parameter or
+when VDM.INI cannot be changed.
+
+Related: <VDM>, <EMM386>, <HIMEM>, <MEM>
+.page Examples
+  DPMS
+    Turns the native DPMI host on and shows that it is.
+
+  DPMS OFF
+    Runs DPMI programs fully emulated, for one that does not work on the
+    native host.
+
+  DEVICE=C:\DOS64\DPMS.EXE
+    In CONFIG.SYS: turns the native DPMI host on at start-up.

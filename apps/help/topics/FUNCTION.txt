@@ -1,0 +1,39 @@
+.topic FUNCTION
+.title FUNCTION
+.usage FUNCTION
+.page Notes
+A user-defined function is used in a command line as a variable function
+is, %@name[arguments], and is replaced with its value. Inside the value, %1,
+%2 and so on stand for the arguments, which are separated by commas outside
+double or back quotes, with the blanks around each removed. %0 is the
+function's name, %& every argument as written, and %2& the arguments from
+the second on. %% stays as it is. The result is then expanded, so the value
+may use variables and other functions.
+
+A user-defined function is looked up before the built-in variable
+functions, so one of the same name stands in for the built-in one.
+
+Back quotes around the value keep the command line from expanding %1 and
+the functions inside it when FUNCTION runs; they are not kept in the
+value.
+
+Defining a name again replaces its value. Up to 256 functions may be
+defined at once; they last until the shell ends. FUNCTION name with no
+value shows the function's value, or "Not a function" with exit code 1.
+
+/R reads each file given, a definition per line; blank lines are skipped.
+A file that cannot be opened is reported, and FUNCTION ends with exit code 2.
+
+Related: <UNFUNCTION>, <FUNCTIONS>, <ALIAS>, <VARIABLES>, <SET>
+.page Examples
+  FUNCTION SQUARE=`%@EVAL[%1 * %1]`
+    Defines @SQUARE; ECHO %@SQUARE[12] then shows 144.
+
+  FUNCTION GREET=`Hello, %1!`
+    Defines @GREET; ECHO %@GREET[Ana] shows Hello, Ana!
+
+  FUNCTION /R C:\DOS64\FUNCS.TXT
+    Defines every function listed in FUNCS.TXT.
+
+  FUNCTION /P
+    Lists every function, a screen at a time.

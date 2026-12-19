@@ -1,0 +1,108 @@
+.topic MODE
+.title MODE
+Sets up the screen, the keyboard's key repeat, the serial and parallel
+ports and the console's code pages, and shows how they are set.
+
+Display:       MODE [display-adapter][,n][,R|L][,T]
+               MODE CON[:] [COLS=c] [LINES=n]
+Typematic:     MODE CON[:] [RATE=r] [DELAY=d]
+Serial port:   MODE COMm[:] [b[,p[,d[,s[,r]]]]]
+               MODE COMm[:] [BAUD=b] [PARITY=p] [DATA=d] [STOP=s] [RETRY=r]
+               MODE COMm[:] [TO=t] [XON=x] [OCTS=x] [ODSR=x] [IDSR=x]
+                            [DTR=y] [RTS=y]
+               MODE COMm[:] BREAK[=ms]
+Printer port:  MODE LPTn[:] [c][,[l][,r]]
+               MODE LPTn[:] [COLS=c] [LINES=l] [RETRY=r]
+Redirection:   MODE LPTn[:]=COMm[:]
+Code pages:    MODE CON[:] CP PREPARE=((cp[,cp...]) [drive:][path]file.CPI)
+               MODE CON[:] CP SELECT=cp
+               MODE CON[:] CP REFRESH
+               MODE CON[:] CP [/STATUS]
+Status:        MODE [device] [/STATUS]
+
+  display-adapter  40, 80, BW40, BW80, CO40, CO80 or MONO.
+  n, LINES=n       Lines on the screen: 25, 43 or 50.
+  COLS=c           Columns on the screen (40 or 80) or the printer (80 or
+                   132).
+  RATE=r           Key repeat rate, from 1 (2 a second) to 32 (30 a
+                   second).
+  DELAY=d          Delay before keys repeat: 1 to 4 quarters of a second.
+  b, BAUD=b        110, 150, 300, 600, 1200, 2400, 4800, 9600, 19200,
+                   38400, 57600 or 115200; the first two digits are enough.
+  p, PARITY=p      N (none), E (even), O (odd), M (mark) or S (space).
+  d, DATA=d        Data bits, 5 to 8.
+  s, STOP=s        Stop bits: 1, 1.5 or 2.
+  r, RETRY=r       On a time-out: E (error), B (busy), P (retry until
+                   accepted), R (ready, dropping the output) or N (none).
+  TO=t             Seconds a read or write waits, or OFF: reads wait,
+                   writes 1 s.
+  XON=x            ON or OFF: XON/XOFF flow control.
+  OCTS=x, ODSR=x   ON or OFF: output waits for CTS, or for DSR.
+  IDSR=x           ON or OFF: input is taken only while DSR is on.
+  DTR=y, RTS=y     ON, OFF or HS (handshake: off while the input buffer is
+                   full).
+  BREAK            Sends a break, of 250 or ms milliseconds.
+  l, LINES=l       Printer lines an inch, 6 or 8.
+  cp               A code page, such as 437, 850 or 852; CODEPAGE, PREP,
+                   SEL and REF may be written for CP, PREPARE, SELECT and
+                   REFRESH.
+
+Settings left out keep their current values.
+.page Notes
+MODE does its work through DOS64's own calls and does not stay in memory.
+The settings last until DOS64 restarts; put the MODE lines in
+AUTOEXEC.BAT to have them at every start.
+
+MODE alone, or MODE device /STATUS, shows how the devices are set: the
+console's size, key repeat and code pages, and each port's settings.
+
+The display: the console has text modes of 40 or 80 columns. BW40 and
+BW80 are the black and white forms of CO40 and CO80, and MONO is the
+monochrome text mode; 40 and 80 keep the current kind. Only the 80-column
+colour and black and white modes have 43 and 50 lines; a new mode starts
+with 25. The screen shifting and test pattern of CGA (R, L and T) are not
+available, and MODE says so.
+
+Serial ports: the first form gives the values in a fixed order, separated
+by commas or blanks; an empty value between commas is left as it is. TO=,
+XON=, OCTS=, ODSR=, IDSR=, DTR= and RTS= are Windows NT's settings (RTS=TG
+is not available), and BREAK is DOS64's own.
+
+Printer ports: MODE LPTn=COMm sends what programs print on LPTn to COMm,
+and MODE LPTn alone ends that.
+
+Code pages: CP PREPARE gives DOS64 the fonts of a CPI file (MS-DOS's and
+Windows NT's formats; not DR-DOS's compressed ones) for the code pages
+listed. CP SELECT makes a code page active, as <CHCP> does; it does not
+need <NLSFUNC>. When no font was prepared, DOS64 looks for one in the CPI
+files of \DOS64. 437 is the built-in font. CP REFRESH has nothing to do:
+DOS64 keeps the font it draws with. Printers have no code pages.
+
+Exit codes:
+  0  Done.
+  1  A parameter or device was wrong, or the setting is not supported.
+
+Related: <CHCP>, <KEYB>, <NLSFUNC>, <COUNTRY.SYS>, <ANSI.SYS>, <CLS>
+.page Examples
+  MODE CON LINES=50
+    Shows 50 lines on the screen.
+
+  MODE CO80,25
+    Goes back to the usual 80 by 25 colour text mode.
+
+  MODE CON RATE=32 DELAY=1
+    Makes keys repeat as fast as they can, after a quarter of a second.
+
+  MODE COM1 9600,N,8,1
+  MODE COM1 BAUD=115200 PARITY=N DATA=8 STOP=1 XON=OFF RTS=HS
+    Set up the first serial port, in the short and in the long form.
+
+  MODE LPT1=COM2
+    Sends what is printed on LPT1 to the second serial port.
+
+  MODE CON CP PREPARE=((850,852) C:\DOS64\EGA.CPI)
+  MODE CON CP SELECT=850
+    Prepares the fonts of code pages 850 and 852, then makes 850 active.
+
+  MODE CON CP
+    Shows the active code page and those prepared.

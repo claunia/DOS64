@@ -1,0 +1,20 @@
+.topic SETERROR
+.title SETERROR
+.usage SETERROR
+.page Notes
+SETERROR sets the exit code of the last command, which IF ERRORLEVEL and the
+%? variable read, to the number given. Only the low 8 bits are kept: 256
+gives 0 and 257 gives 1. Without a number, or with text that is not one,
+the exit code is 0.
+
+It lets a batch file, a GOSUB routine or an alias hand back a result the
+same way a program does.
+
+Related: <IF>, <VARIABLES>, <BATCH>, <QUIT>, <EXIT>
+.page Examples
+  SETERROR 3
+  IF ERRORLEVEL 3 ECHO Three or more
+    Sets the exit code to 3, then tests it.
+
+  SETERROR
+    Clears the exit code to 0.

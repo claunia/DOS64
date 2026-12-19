@@ -1,0 +1,20 @@
+.topic EXIT
+.title EXIT
+.usage EXIT
+.page Notes
+EXIT ends a COMMAND.COM started from a program or from another
+COMMAND.COM, giving the program that started it the exit code. A batch
+file running at the time ends with it.
+
+The first COMMAND.COM, which DOS64 starts with /P, does not quit: EXIT
+only sets the exit code there. To end a batch file without leaving
+COMMAND.COM, use QUIT or CANCEL.
+
+Related: <COMMAND>, <QUIT>, <CANCEL>
+.page Examples
+  EXIT
+Leaves a secondary COMMAND.COM, for example one a program started so that
+the user could type commands, and goes back to that program.
+
+  COMMAND /C MYJOB.BAT
+In MYJOB.BAT, EXIT 3 as its last line makes this command line return 3.

@@ -1,0 +1,14 @@
+.extend SWITCH
+.page CONFIG.SYS
+In CONFIG.SYS, SWITCH waits for a key and carries out the lines after the
+label it picks, as GOSUB does, until a RETURN. It comes from DR-DOS. Key 1
+picks the first label, 2 the second, and so on, up to nine. Enter picks the
+first, as does the time set with TIMEOUT running out. SWITCH shows nothing
+itself: ECHO lines before it tell the choices.
+
+  SWITCH label1[,label2[,...]]
+
+  ECHO 1 - Normal  2 - With CD-ROM sharing
+  SWITCH NORMAL,SHARE
+    Goes to :NORMAL for 1 or Enter, and to :SHARE for 2. Each part ends
+    with RETURN.

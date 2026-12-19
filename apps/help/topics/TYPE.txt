@@ -1,0 +1,31 @@
+.topic TYPE
+.title TYPE
+.usage TYPE
+.page Notes
+TYPE copies the bytes of each file to standard output, up to its first
+Ctrl-Z. On the console, a line ending made of a line feed alone, as in
+files from other systems, starts a new line too. Redirected to a file,
+the bytes are written as they are.
+
+Several names may be given, and wildcards and include lists show each
+file in turn, without a header between them. A character device, such
+as COM1 or AUX, is read until it sends a Ctrl-Z.
+
+/L numbers the lines, and /P stops after each screenful; Ctrl-C ends the
+listing. For long files, <LIST> lets you scroll back and forth, and
+<HEAD> and <TAIL> show only their start or end.
+
+Exit codes: 0 when every name was found, 1 without a name or for a wrong
+switch, 2 when a name was not found.
+
+Related: <LIST>, <MORE>, <HEAD>, <TAIL>, <Y>, <WILDCARDS>
+.page Examples
+  TYPE README.TXT
+Shows README.TXT.
+
+  TYPE /P /L CONFIG.SYS
+Shows CONFIG.SYS with line numbers, a screen at a time.
+
+  TYPE *.BAT > ALL.TXT
+Writes every batch file of the current directory, one after another, to
+ALL.TXT.

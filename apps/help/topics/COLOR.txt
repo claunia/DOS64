@@ -1,0 +1,27 @@
+.topic COLOR
+.title COLOR
+.usage COLOR
+.page Notes
+COLOR sets the colours the console uses for the text written from now on,
+and recolours every character already on the screen, leaving the
+characters themselves as they are.
+
+Colours are given by name or number, as described in <COLORS>. BRIGHT
+before a colour chooses its bright version; BLINK makes the text blink, or
+gives a bright background when bright backgrounds are on (see SETDOS /B).
+The border colour is accepted but changes nothing, as DOS64's display has
+no border. An invalid colour is refused with exit code 1.
+
+Programs that set their own colours, and the next CLS with colours, may
+change them again.
+
+Related: <CLS>, <COLORS>, <SETDOS>, <COMMAND.INI>
+.page Examples
+  COLOR WHITE ON BLUE
+    White text on a blue background.
+
+  COLOR BRIGHT YELLOW ON BLACK
+    Bright yellow text on black.
+
+  COLOR 7 ON 0
+    Back to light grey on black.

@@ -1,0 +1,24 @@
+.topic GOTO
+.title GOTO
+.usage GOTO
+.page Notes
+GOTO works only in batch files. A label is a line whose first character
+other than blanks is a colon; label lines are never run. The label typed
+after GOTO must match the start of the label line, followed by its end or
+a character that is not a letter or digit, so GOTO END finds both :END and
+:END of the file.
+
+When the label is not found, GOTO reports it and the batch file ends. A
+GOTO inside a FOR command ends that FOR. DO loops end when the label is
+outside them, and go on when it is inside.
+
+Related: <GOSUB>, <CALL>, <IF>, <BATCH>
+.page Examples
+  IF "%1" == "" GOTO USAGE
+  COPY %1 A:\
+  GOTO END
+  :USAGE
+  ECHO Give the name of a file to copy.
+  :END
+Copies the file named by the first parameter to A:, or explains what to
+type when none was given.

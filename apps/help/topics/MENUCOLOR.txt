@@ -1,0 +1,24 @@
+.topic MENUCOLOR
+.title MENUCOLOR (CONFIG.SYS)
+Sets the colours of a start-up menu. It goes in a menu block.
+
+  MENUCOLOR=text[,background]
+
+  text         The colour of the text, from 0 to 15.
+  background   The colour of the screen, from 0 to 15. Black when not
+               given.
+
+  0 Black     4 Red          8 Grey            12 Bright red
+  1 Blue      5 Magenta      9 Bright blue     13 Bright magenta
+  2 Green     6 Brown       10 Bright green    14 Yellow
+  3 Cyan      7 White       11 Bright cyan     15 Bright white
+.page Notes
+Without MENUCOLOR the menu is white (7) on black (0). The highlighted item
+swaps the two colours; as a background takes only the colours 0 to 7, a
+bright text colour highlights in its darker version. A number out of range
+is ignored and the default kept.
+
+Related: <CONFIG.SYS>, <MENUITEM>, <COLORS>
+.page Examples
+  MENUCOLOR=15,1
+    Bright white text on a blue screen.

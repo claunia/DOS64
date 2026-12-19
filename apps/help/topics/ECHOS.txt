@@ -1,0 +1,18 @@
+.topic ECHOS
+.title ECHOS
+.usage ECHOS
+.page Notes
+ECHOS shows its text exactly as it is, after its variables are expanded,
+and leaves the cursor after the text. It is
+useful to build a line from several commands, or to write a file without
+a line end. ECHOS has nothing to do with the batch file echo setting.
+
+Related: <ECHO>, <ECHOSERR>, <ECHOERR>, <TEXT>
+.page Examples
+  ECHOS Checking the disk...
+  CHKDSK C: > NUL
+  ECHO done.
+Shows "Checking the disk...done." on one line.
+
+  ECHOS %_DATE > TODAY.TXT
+Writes today's date into TODAY.TXT, without a line end.

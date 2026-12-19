@@ -1,0 +1,43 @@
+.topic REN RENAME
+.title REN (RENAME)
+.usage REN
+
+RENAME is another name for REN.
+.page Notes
+The last name is always the new name. When it holds wildcards, each * or
+? keeps the matching part of the old name, so REN *.TXT *.DOC changes
+only the extension of each file.
+
+When the new name is a directory, or ends in \, the files are moved into
+it under their own names, on the same drive. A new name with a path of
+its own puts the renamed files in that path; otherwise they stay in
+their own directory.
+
+A directory named without wildcards is renamed itself. Wildcards match
+only files, unless /S is given, which lets them match directories too.
+
+Every file renamed is shown as "old -> new", followed by a count; /T
+shows only the count and /Q neither. /N shows what would be renamed
+without changing anything, and /P asks about each file.
+
+The descriptions in DESCRIPT.ION follow the files to their new names.
+
+The switches apply to the whole command, wherever they are written. See
+<WILDCARDS> for include lists and <RANGES> for the /[...] ranges.
+
+Exit codes: 0 when files were renamed, 1 when none were or one could not
+be, 2 when a name was not found.
+
+Related: <MOVE>, <COPY>, <WILDCARDS>, <RANGES>
+.page Examples
+  REN LETTER.TXT LETTER.OLD
+Renames LETTER.TXT to LETTER.OLD.
+
+  REN *.HTM *.HTML
+Gives every .HTM file of the current directory the extension .HTML.
+
+  REN DRAFTS FINAL
+Renames the directory DRAFTS to FINAL.
+
+  REN *.LOG OLDLOGS\
+Moves the .LOG files into the directory OLDLOGS, keeping their names.

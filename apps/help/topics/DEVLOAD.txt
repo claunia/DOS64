@@ -1,0 +1,38 @@
+.topic DEVLOAD
+.title DEVLOAD
+Loads a DOS64 device driver from the command line, after DOS64 has started,
+as a DEVICE= line in CONFIG.SYS loads it at start-up.
+
+DEVLOAD [/Q] [/H] [drive:][path]driver [arguments]
+
+  /Q          Says nothing when the driver loads.
+  /H          Loads it high; accepted, as DOS64 has no upper memory.
+  arguments   What the driver is given, as after its name on a DEVICE= line.
+.page Notes
+DOS64's drivers are .SYS files built for DOS64 (64-bit PE32+ images that run
+in the kernel), not the real-mode drivers of MS-DOS. The driver is started
+with the arguments given and may refuse to stay, for example when the
+hardware it drives is not there. When it loads, DEVLOAD shows its name
+followed by "loaded.", unless /Q is given.
+
+When the driver cannot be loaded, DEVLOAD shows "Bad or missing" with the
+driver's name and the reason: it is not found, it is not a DOS64 driver, it
+needs a kernel function DOS64 does not have, there is not enough memory, or
+the driver did not start.
+
+The devices a driver adds come before the built-in ones of the same name,
+and its disks take the next free drive letters.
+
+Exit codes: 0 when the driver loaded, 1 otherwise.
+
+Related: <DEVICE>, <DEVICEHIGH>, <CONFIG.SYS>, <INSTALLHW>, <RAMDRIVE.SYS>,
+<ANSI.SYS>
+.page Examples
+  DEVLOAD C:\DOS64\RAMDRIVE.SYS 1024
+    Makes a 1 MiB RAM disk with the next free drive letter.
+
+  DEVLOAD /Q C:\DOS64\ANSI.SYS
+    Loads ANSI.SYS, saying nothing when it loads.
+
+  DEVLOAD C:\DOS64\E1000.SYS
+    Loads the driver for Intel PRO/1000 network cards.

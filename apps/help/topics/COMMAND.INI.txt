@@ -1,0 +1,121 @@
+.topic COMMAND.INI
+.title COMMAND.INI, the shell's settings
+COMMAND.INI holds COMMAND.COM's settings, read when each shell starts. It
+takes the sections and directives of 4DOS's 4DOS.INI, so such a file can
+be used as it is.
+
+COMMAND.COM looks for it where "@file" on its command line says, then
+next to COMMAND.COM (the directory in COMSPEC), then in the root of the
+boot drive. %_ININAME gives the file it read.
+
+Each line is "Name=Value"; blanks around the = do not matter, nor does the
+case of names. A line starting with ; is a comment, and so is the rest of a
+line after a blank and a ;, except in settings that take text.
+
+Sections
+
+  [COMMAND] or [4DOS]  Settings for every shell; lines before any section
+                       count as this one.
+  [Primary]            Only for the first shell, started with /P.
+  [Secondary]          Only for shells started from another.
+
+Other sections are passed over. Include=file reads another file's lines
+in place, up to 8 files deep.
+
+On COMMAND.COM's command line, //Name=Value sets one directive after the
+file is read.
+
+Values: Yes, No, On, Off, 1 or 0 for switches; a character, or its code
+in decimal (24 for Ctrl+X), for characters.
+.page Notes
+Settings, with their defaults
+
+  4StartPath=dir       Where COMSTART and COMEXIT are looked for.
+                       Default: COMMAND.COM's directory.
+  AutoExecPath=file    The first shell's AUTOEXEC.BAT. Default:
+                       AUTOEXEC.BAT in the root of the boot drive.
+  AutoExecParms=text   The parameters AUTOEXEC.BAT gets. Default: none.
+  BatchEcho=Yes|No     Echo at the start of batch files. Default: Yes.
+  BeepFreq=n           BEEP's tone, 0 to 20000 Hz. Default: 440.
+  BeepLength=n         BEEP's length, 0 to 1000. Default: 2.
+  BrightBG=Yes|No      Recorded only; SETDOS /B switches the screen
+                       between bright backgrounds and blinking.
+  ColorDir=text        The colours DIR uses when COLORDIR is not set; see
+                       <COLORS>. Default: none.
+  CommandSep=c         The command separator. Default: ^.
+  CritFail=Yes|No      Fails disk errors at once instead of asking Abort,
+                       Retry, Fail. Default: No (COMMAND /F sets it).
+  CursorIns=n          The insert cursor's height, 0 to 100 percent.
+                       Default: 100.
+  CursorOver=n         The overstrike cursor's height. Default: 10.
+  DecimalChar=c|Auto   The decimal separator. Default: Auto, the
+                       country's.
+  DescriptionName=name The file descriptions are kept in. Default:
+                       DESCRIPT.ION.
+  Descriptions=Yes|No  Whether COPY, MOVE, REN and DEL keep descriptions
+                       with their files. Default: Yes.
+  DirHistory=n         The directory history's size, 256 to 65535 bytes.
+                       Default: 256.
+  EditMode=mode        Overstrike, Insert, InitOverstrike or InitInsert:
+                       the mode each line starts in; the Init ones keep
+                       the mode of the line before. Default: Overstrike.
+  EscapeChar=c         The escape character. Default: Ctrl+X (24).
+  EvalMax=n            The most decimals @EVAL shows, 0 to 10.
+                       Default: 10.
+  EvalMin=n            The fewest decimals @EVAL shows. Default: 0.
+  HistCopy=Yes|No      A line called back and run is copied to the end of
+                       the history. Default: No.
+  HistDups=mode        Off keeps repeated lines, First keeps the older
+                       one, Last the newer one. Default: Off.
+  History=n            The history's size, 256 to 65535 bytes.
+                       Default: 1024.
+  HistLogName=file     The file LOG /H writes. Default: COMHLOG in the
+                       root of the boot drive.
+  HistMin=n            Shorter lines are not kept, 0 to 511. Default: 0.
+  HistMove=Yes|No      A line called back and run moves to the end of the
+                       history. Default: No.
+  HistWrap=Yes|No      Up and Down go round the history. Default: Yes.
+  LineInput=Yes|No     Reads lines with DOS's editing keys instead of the
+                       line editor. Default: No.
+  LogErrors=Yes|No     LOG records error messages too. Default: No.
+  LogName=file         The file LOG writes. Default: COMLOG in the root
+                       of the boot drive.
+  NoClobber=Yes|No     > does not replace files, >> does not create them.
+                       Default: No.
+  ParameterChar=c      The character of %n& and %&. Default: &.
+  PauseOnError=Yes|No  Waits for a key after errors in COMMAND.INI.
+                       Default: Yes.
+  ScreenRows=n         The screen rows DIR /P and the like count, 0 for
+                       the screen's own. Default: 0.
+  ThousandsChar=c|Auto The thousands separator. Default: Auto.
+  UpperCase=Yes|No     Shows file names in upper case. Default: No.
+
+The characters CommandSep, EscapeChar and ParameterChar take cannot be
+| << > , = or a blank.
+
+Accepted and left
+
+Directives 4DOS has for hardware and systems DOS64 is not, such as
+swapping, UMBs, the mouse, Windows and OS/2, and the colour and key
+directives, are accepted and do nothing: AppendToDir, CompleteHidden,
+Swapping, StackSize, Win95LFN and the like. A directive 4DOS never had is
+an error: the shell names it and its line.
+
+<SETDOS> changes many of these settings while the shell runs.
+
+Related: <SETDOS>, <COMMAND>, <KEYS>, <BATCH>, <COLORS>
+.page Examples
+  [COMMAND]
+  EditMode=InitInsert
+  History=4096
+  HistDups=Last
+  NoClobber=Yes
+Starts the line editor in insert mode, keeps a longer history without
+repeated lines, and keeps redirection from replacing files.
+
+  [Primary]
+  AutoExecPath=C:\BOOT\START.BAT
+Makes the first shell run C:\BOOT\START.BAT instead of AUTOEXEC.BAT.
+
+  COMMAND //BatchEcho=No
+Starts a shell whose batch files do not echo their lines.

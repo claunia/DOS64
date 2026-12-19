@@ -1,0 +1,15 @@
+.topic MEMORY
+.title MEMORY
+.usage MEMORY
+.page Notes
+MEMORY shows three numbers about the shell: the size of the largest block
+of memory that can still be allocated, the bytes the environment variables
+take, and how many lines the command history holds.
+
+DOS64 has no 640 KB limit, so the memory number is large and only tells
+how much is left. To see how memory is used by the whole system, use MEM.
+
+Related: <MEM>, <SET>, <HISTORY>, <FREE>
+.page Examples
+  MEMORY
+    Shows the free memory, the environment size and the history lines.

@@ -1,0 +1,118 @@
+.topic KEYS
+.title Command line keys
+COMMAND.COM edits the command line as it is typed, keeps the lines run in
+a history to call back, and completes file names.
+
+Moving and editing
+
+  Left, Right          One character left or right.
+  Ctrl+Left, Ctrl+Right One word left or right.
+  Home, End            The start or the end of the line.
+  Ins                  Switches between overstrike and insert; the cursor
+                       is a line or a block (CursorOver and CursorIns).
+  Del                  Deletes the character under the cursor.
+  Bksp                 Deletes the character before the cursor.
+  Ctrl+L               Deletes the word on the left.
+  Ctrl+R, Ctrl+Bksp    Deletes the word on the right.
+  Ctrl+Home            Deletes from the start of the line to the cursor.
+  Ctrl+End             Deletes from the cursor to the end of the line.
+  Esc                  Clears the line.
+  Enter                Runs the line.
+  Ctrl+C, Ctrl+Break   Gives up the line without running it.
+
+History
+
+  Up, Down             The line before or after in the history. With
+                       text typed, only the lines that start with it.
+  F3                   Copies the rest of the last line, from the cursor's
+                       column on, to the line.
+  Ctrl+E               The last line of the history.
+  Ctrl+D               Removes the line shown from the history.
+  Ctrl+K               Keeps the line in the history without running it.
+  Ctrl+Enter           Runs the line and moves it to the end of the
+                       history, even when it was called back unchanged.
+  PgUp, PgDn           Opens the history window, with the lines that start
+                       with what was typed.
+  Ctrl+PgUp, Ctrl+PgDn Opens the directory history window, of the
+                       directories the shell has left.
+
+File name completion
+
+  Tab, F9              Completes the word before the cursor with the next
+                       file name that matches it.
+  Shift+Tab, F8        Goes back to the name before.
+  F10                  Keeps the name shown and adds the next one.
+
+In the windows
+
+  Up, Down, PgUp, PgDn Move through the lines.
+  Home, End            The first or the last line.
+  Left, Right          Scroll the lines sideways.
+  Enter                Runs the line, or changes to the directory.
+  Ctrl+Enter           Puts the line on the command line to edit.
+  Ctrl+D               Removes the line from the history.
+  Esc                  Closes the window.
+.page Notes
+History
+
+The history keeps the lines run, the oldest going when it is full; History
+in <COMMAND.INI> gives its size. Lines starting with @, lines shorter than
+HistMin and a line the same as the one before are not kept. HistDups
+decides what happens to other repeated lines, HistWrap whether Up and Down
+go round from one end to the other, and HistCopy and HistMove what
+happens to a line called back and run. <HISTORY> lists the history and
+<DIRHISTORY> the directory history.
+
+Completion
+
+The word before the cursor, up to a blank outside quotes or a ;, is
+completed. It may hold wildcards; otherwise a * is added. At the start of
+the line only programs (.COM, .EXE, .BTM and .BAT) and directories are
+offered, directories with a \ after them. A word starting with % is
+completed with the names of environment variables. Names with blanks or
+characters such as & ^ | > are put in double quotes. Hidden files are not
+offered.
+
+Keystroke aliases
+
+An alias named @key, as @F5 or @Alt-X, puts its text on the line when the
+key is pressed; @@key runs it at once. Keys the line editor uses itself
+cannot be taken. See <ALIAS>.
+
+Editing keys in other programs
+
+Programs that read a whole line from the console through DOS64, and
+COMMAND.COM itself with LineInput=Yes (SETDOS /L1), edit the line with
+DOS's keys. The last line typed is the template:
+
+  F1, Right            Copies one character of the template.
+  F2 x                 Copies the template up to the character x.
+  F3                   Copies the rest of the template.
+  F4 x                 Skips the template up to the character x.
+  F5                   Makes the line typed the template, and starts the
+                       line again (an @ shows it).
+  F6                   Puts a Ctrl+Z, the end of a file, on the line.
+  Del                  Skips one character of the template.
+  Ins                  Switches insert on or off.
+  Esc                  Gives up the line (a \ shows it) and starts again.
+  Bksp                 Deletes the character before the cursor.
+  Ctrl+C, Ctrl+Break   Ends the input; most programs stop.
+
+Ctrl+C and Ctrl+Break
+
+While a command runs, Ctrl+C or Ctrl+Break stops it and the rest of the
+line. In a batch file, the shell then asks whether to cancel it; see
+<BATCH>. <BREAK> sets how often DOS64 checks for them.
+
+Related: <COMMAND.INI>, <HISTORY>, <DIRHISTORY>, <ALIAS>, <SETDOS>
+.page Examples
+  DIR C:\DE
+Pressing Tab after this completes the name, as C:\DEMOS; Tab again gives
+the next name that starts with DE.
+
+  CO
+Pressing Up shows the last line that starts with CO, such as an earlier
+COPY command.
+
+  ALIAS @F5=DIR /W
+Makes F5 put "DIR /W" on the command line.

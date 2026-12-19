@@ -1,0 +1,67 @@
+.topic DIR
+.title DIR
+.usage DIR
+.page Notes
+DIR reads each directory itself and sorts what it finds before showing
+it. By default each entry takes a line: date, time, size (or <<DIR>), the
+attributes when /T is given, and the long name. /Z shows the traditional
+layout instead, with the short 8.3 name first and the description from
+DESCRIPT.ION after it (see <DESCRIBE>). /X adds the short names to the
+default layout.
+
+Hidden and system entries are left out unless /A or /A: selects them.
+The . and .. entries are shown unless /H, /B or /F is given.
+
+The default order is /O:GN: directories first, then by name. Names are
+compared with their digits taken as numbers, so FILE2 comes before FILE10;
+/O:A compares them character by character instead. /O:U shows the entries
+in the order the directory holds them.
+
+The switches written before a name apply to that name and to the ones
+after it; /-X turns switch X off again, and /N puts every switch back to
+its default. Several names may be given, each listed in turn, and an
+include list such as *.C;*.H lists both kinds together.
+
+Each directory gets a header with the volume label and serial number and
+a footer with the number of files and directories, their bytes, the bytes
+they take in whole clusters, and the free space of the drive. /K leaves
+out the header, /M the footer, and /U shows only the totals. With /S a
+grand total follows.
+
+On the console, the COLORDIR variable, or the ColorDir directive of
+<COMMAND.INI> when it is not set, colours the entries. It holds entries
+separated by semicolons, each a list of extensions or the words DIRS,
+RDONLY, HIDDEN, SYSTEM and ARCHIVE, a colon, and a colour (see <COLORS>):
+
+  SET COLORDIR=EXE COM BAT:BRIGHT GREEN;DIRS:BRIGHT WHITE
+
+/D turns the colours off. Output that is redirected is never coloured.
+
+/C, /J and /R are accepted and do nothing: DOS64 has no compressed drives.
+The DIRCMD variable of MS-DOS is not read; an alias such as ALIAS DIR=*DIR
+/P gives DIR default switches.
+
+Exit codes: 0 when something was listed, 1 for a wrong switch, 2 when
+nothing matched.
+
+Related: <TREE>, <FFIND>, <SELECT>, <ATTRIB>, <DESCRIBE>, <WILDCARDS>,
+<RANGES>, <FREE>
+.page Examples
+  DIR
+Lists the current directory.
+
+  DIR /W /P C:\DOS
+Lists the names in C:\DOS in as many columns as fit, a screen at a time.
+
+  DIR /O:-D *.TXT
+Lists the .TXT files, the newest first.
+
+  DIR /S /B *.BAK
+Lists the full name of every .BAK file in the current directory and
+below it, one a line, without headers or totals.
+
+  DIR /A:H
+Lists only the hidden files and directories.
+
+  DIR /[s1M] /O:-S
+Lists the files of one megabyte or more, the largest first.

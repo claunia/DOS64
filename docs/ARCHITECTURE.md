@@ -3461,3 +3461,25 @@ text says what the code does, read from its implementation, in DOS64's own words
 test reads COMMAND.COM's sources for the builtin tables and fails when a command has no text, a text names no command,
 or a line is wider than 79 columns or not plain ASCII. Every program in \DOS64 already took `/?`; the usage screens of
 25 of them are wrapped to 79 columns. Texts longer than a screen, as DIR's and COPY's, scroll as MS-DOS's did.
+
+### D193: HELP shows topics built with DOS64, and the build fails without a topic for every program
+
+2026-12-19. HELP.EXE is MS-DOS 6's hypertext help on lib/tui: a menu bar (File: Print, Exit; Search: Find, Repeat Last
+Find), the topic's title and its pages (its main page, Notes, Examples and, for directives shared with commands,
+CONFIG.SYS), its text with links, a scroll bar and a status bar; Tab, Shift+Tab, Enter and clicks follow links, Alt+B
+goes back, Alt+C to the contents, Alt+N and Alt+P to the next and previous topics, F1 to HELP's own topic, Esc ends it;
+`HELP topic` opens a topic, with .EXE, .COM or .BAT taken off when needed, and with its output redirected HELP writes
+the topic's pages as text, which `HELP DIR > DIR.TXT` and the tests use. COMMAND.COM's HELP command runs it, and `/?`
+shows a command's usage itself (D192). The topics are text files in apps/help/topics, one a topic, in a small markup
+(apps/help/topics/FORMAT.md): `.topic` names, `.title`, `.page`, `<NAME>` links, `.usage NAME` for an internal command's
+/? text from apps/command/usage.c, written once, `.extend` for a page added to another topic, and `.list` for CONTENTS's
+lists of commands, programs, drivers and directives, made from the topics so they keep up. tools/help/mkhelp.py checks
+them all, every link included, makes the INDEX, and writes \DOS64\HELP.HLP, the expanded text behind a signature line,
+which HELP parses as it starts (apps/help/helpfile.c, unit tested). The build fails when a program, driver or data file
+staged in \DOS64, COMMAND.COM, the VDM, an internal command or a CONFIG.SYS directive has no topic: dos64_add_help_file,
+run after every directory has staged its files, gives mkhelp the list, so a program added comes with its topic, as
+AGENTS.md now says; the host tests run mkhelp over the topics too. The topics cover every internal command, every
+program, every driver and data file, the loader's settings in LOADER.INI and how DOS64 starts and its UEFI boot entries
+(BOOT), CONFIG.SYS and each of its directives, AUTOEXEC.BAT, and the shell's language (batch files, variables,
+functions, redirection, wildcards, ranges, keys, COMMAND.INI, colours). They describe what DOS64's code does, read from
+it, in DOS64's own words.

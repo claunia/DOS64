@@ -1,0 +1,58 @@
+.topic SELECT
+.title SELECT
+.usage SELECT
+.page Notes
+SELECT fills the screen with the files the names match, one a line: the
+name, the size (or <<DIR>), the date and time, and the description from
+DESCRIPT.ION. The top rows show the command, how many files and kilobytes
+are marked, the keys and the page. The screen is put back when the list
+closes.
+
+Keys:
+
+  Up, Down, PgUp, PgDn   Move the highlight.
+  Home, End              Go to the first or the last entry.
+  Left, Right            Scroll long lines sideways.
+  Space                  Marks the entry, or unmarks it when marked.
+  +, -                   Mark or unmark the entry.
+  *                      Reverses the marks of every file.
+  /                      Unmarks everything.
+  A letter or digit      Goes to the next name that starts with what
+                         was typed.
+  Ctrl-L                 Shows the entry in <LIST>, then comes back.
+  Enter                  Runs the command; with nothing marked, it takes
+                         the highlighted entry.
+  Esc                    Runs nothing and goes on to the next list.
+  Ctrl-C                 Ends SELECT.
+
+The command is built from what comes before the list, each name marked
+(in quotes when it holds blanks or special characters), and what comes
+after the list. With the list in parentheses, the command runs once for
+each file, in the order the files were marked; with the list in square
+brackets, it runs once, with every name marked. Without a command, each
+name is run as a command itself.
+
+Each name in the list gets its own screen: SELECT TYPE (*.TXT *.DOC)
+shows the .TXT files first, then the .DOC files. The command and the list
+have their variables expanded once, before the list is shown; the names
+put in are not expanded.
+
+On the console, COLORDIR colours the entries as it does for <DIR>; /D
+turns the colours off. Without /O the entries are sorted by name; /O:U
+keeps the order the directory has them.
+
+The exit code is that of the last command run.
+
+Related: <DIR>, <LIST>, <EXCEPT>, <GLOBAL>, <FOR>, <DESCRIBE>, <RANGES>
+.page Examples
+  SELECT DEL (*.*)
+Lists the files of the current directory and deletes those marked.
+
+  SELECT COPY [*.TXT] A:\
+Copies the .TXT files marked to drive A: with a single COPY.
+
+  SELECT /O:-D /1 EDIT (*.TXT)
+Lists the .TXT files, the newest first, and opens the one marked in EDIT.
+
+  SELECT /A:-D LIST (*.LOG)
+Shows the .LOG files marked, one after another, in LIST.

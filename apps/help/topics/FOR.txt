@@ -1,0 +1,55 @@
+.topic FOR
+.title FOR
+.usage FOR
+.page Notes
+FOR works at the prompt and in batch files alike; %%variable and
+%variable are the same in both. The set is expanded once, when FOR starts.
+The command is kept as typed and expanded again for each item, with the
+variable set, so other variables in it have their values of that moment.
+
+The FOR variable hides an environment variable of the same name while the
+command runs, and is gone afterwards. A one-letter variable also wins over
+longer names that start with its letter: in FOR %A ..., %ABC is %A's value
+followed by BC.
+
+Items with wildcards are replaced by the names of the files they match,
+gathered before the command first runs, so the command may create or
+rename files safely. Items without wildcards are taken as they are, unless
+/R is given. Without /A, hidden and system files and directories are left
+out; with /A, the attributes decide, so /A:D takes only directories. The
+long names of the files are given, unless LFNFOR OFF asks for short ones.
+
+With /F, a quoted string in the set is split itself; anything else names
+files whose lines are split, and CON reads standard input. Empty lines are
+skipped. The first token goes in the FOR variable, the next in the letter
+after it, and so on, with up to 26 tokens; tokens=1,3* takes the first,
+the third and the rest of the line after it.
+
+FOR /L takes three numbers, start, step and end; the step may be negative
+but not 0. Ctrl+C, and a GOTO, QUIT, CANCEL or RETURN in the command, end
+the loop. FOR commands may nest. ERRORLEVEL holds the exit code of the
+last command run.
+
+Related: <DO>, <LFNFOR>, <RANGES>, <WILDCARDS>, <VARIABLES>, <BATCH>
+.page Examples
+  FOR %F IN (*.BAK *.TMP) DO DEL %F
+Deletes every .BAK and .TMP file of the current directory.
+
+  FOR /R C:\SRC %F IN (*.C) DO ECHO %F
+Lists every .C file in C:\SRC and the directories under it.
+
+  FOR /L %N IN (1,1,5) DO ECHO Pass %N
+Shows Pass 1 to Pass 5.
+
+  FOR /F "tokens=1,2 delims=," %A IN (PEOPLE.CSV) DO ECHO %B %A
+Shows the first two comma-separated fields of each line of PEOPLE.CSV,
+second field first.
+
+  FOR /[d-7] %F IN (*.DOC) DO COPY %F A:\
+Copies to A: the .DOC files changed in the last seven days.
+
+  FOR /A:D %D IN (*) DO ECHO %D
+Lists the subdirectories of the current directory.
+
+  FOR %F IN (@LIST.TXT) DO TYPE %F
+Shows each file named on a line of LIST.TXT.

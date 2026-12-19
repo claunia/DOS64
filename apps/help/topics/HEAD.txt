@@ -1,0 +1,28 @@
+.topic HEAD
+.title HEAD
+.usage HEAD
+.page Notes
+HEAD writes the start of each file to standard output as it is, without
+changing its line endings. A line ends at a line feed. With /C, HEAD
+counts bytes instead of lines, and /C wins when both are given.
+
+The number may follow the switch, as in /N20, or come as the next
+argument, as in /N 20; 2k means 2048. With more than one file, or with /V,
+each file starts with a line "---- " and its full name; /Q leaves those
+lines out.
+
+Hidden and system files are taken only when /A: selects them.
+
+Exit codes: 0 when every name was found, 1 without a name or for a wrong
+switch, 2 when a name was not found.
+
+Related: <TAIL>, <TYPE>, <LIST>, <MORE>
+.page Examples
+  HEAD README.TXT
+Shows the first 10 lines of README.TXT.
+
+  HEAD /N3 *.BAT
+Shows the first three lines of each batch file, each under its name.
+
+  HEAD /C512 DISK.IMG > BOOT.BIN
+Copies the first 512 bytes of DISK.IMG into BOOT.BIN.

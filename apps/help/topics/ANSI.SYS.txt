@@ -1,0 +1,64 @@
+.topic ANSI.SYS
+.title ANSI.SYS (ANSI escape sequences on the console)
+ANSI.SYS makes the console carry out ANSI escape sequences: colours, cursor
+moves, erasing the screen or a line, and the cursor position report. Programs
+made for terminals, and batch files that colour their output, need it.
+
+Without ANSI.SYS the console still reads each sequence, but drops it, so it
+does not show as text; nothing else happens.
+
+Syntax (in CONFIG.SYS, or after DEVLOAD):
+
+  DEVICE=[drive:][path]ANSI.SYS [/X] [/K] [/R] [/Q]
+
+  /X, /K, /R  Accepted for compatibility and ignored. DOS64's keyboard always
+              tells the extended keys apart, and the screen needs no setting
+              for screen readers.
+  /Q          Does not announce the driver on the console; the announcement
+              goes to the log only.
+.page Notes
+ANSI.SYS installs a filter on what programs write to CON. Each byte goes
+through the driver's parser, which shows it or acts on the screen.
+
+Sequences it carries out (ESC is character 27):
+
+  ESC[row;colH  ESC[row;colf   Moves the cursor (counted from 1).
+  ESC[nA  ESC[nB               Moves the cursor n lines up or down.
+  ESC[nC  ESC[nD               Moves the cursor n columns right or left.
+  ESC[s  ESC[u                 Saves and restores the cursor position.
+  ESC[J  ESC[1J  ESC[2J        Erases from the cursor to the end, from the
+                               start to the cursor, or the whole screen
+                               (2J also puts the cursor home).
+  ESC[K  ESC[1K  ESC[2K        The same for the cursor's line.
+  ESC[6n                       Types ESC[row;colR, the cursor position, as
+                               if from the keyboard.
+  ESC[...m                     Sets colours and attributes.
+
+Attributes of ESC[...m: 0 normal, 1 bright, 2 and 22 not bright, 5 and 6
+bright background (blink), 25 undoes it, 7 reverse, 27 undoes it, 8
+concealed, 28 undoes it, 30-37 foreground, 40-47 background, 39 and 49 the
+default colours, 90-97 and 100-107 bright colours, and 38;5;n and 48;5;n
+with n from 0 to 15.
+
+Screen modes (ESC[=nh and ESC[=nl) and key reassignments (ESC[...p) are
+read and ignored: MODE sets the screen, and lines always wrap. Any other
+complete sequence is dropped. An ESC not followed by "[" is shown, with the
+character after it.
+
+The cursor moves stop at the edges of the screen. Native programs can ask
+the system whether ANSI.SYS is loaded, and DOS programs ask with INT 2Fh
+AX=1A00h, as on MS-DOS.
+
+Related: <DEVICE>, <DEVLOAD>, <MODE>, <PROMPT>, <COLORS>, <CONFIG.SYS>
+.page Examples
+  DEVICE=C:\DOS64\ANSI.SYS
+    Loads ANSI.SYS at startup, from CONFIG.SYS.
+
+  DEVICE=C:\DOS64\ANSI.SYS /Q
+    The same, without the line it shows as it loads.
+
+  DEVLOAD C:\DOS64\ANSI.SYS
+    Loads it from the command line, without restarting.
+
+  PROMPT $E[1;33m$P$G$E[0m
+    With ANSI.SYS loaded, shows the prompt in bright yellow.

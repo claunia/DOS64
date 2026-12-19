@@ -1,0 +1,14 @@
+.topic CASE
+.title CASE
+.usage CASE
+.page Notes
+A CASE line is looked at only until one CASE of its block has matched;
+after that, the rest of the block is skipped. Values joined by .OR. are
+tried in turn, and blanks around each are not part of it. CASE outside a
+SWITCH block, or where an IFF block is the innermost one, reports an
+error.
+
+Related: <SWITCH>, <DEFAULT>, <ENDSWITCH>
+.page Examples
+  CASE Sat .OR. Sun
+A branch taken when the SWITCH value is Sat or Sun, in any case.

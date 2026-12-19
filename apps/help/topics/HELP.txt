@@ -1,0 +1,55 @@
+.topic HELP
+.title HELP
+Shows the help for DOS64's commands, programs, drivers and settings: what you
+are reading now.
+
+HELP [topic] [/B] [/G] [/H] [/NOHI]
+
+  topic  A command, program, driver, CONFIG.SYS directive or other topic, such
+         as DIR, FORMAT, ANSI.SYS, FILES or LOADER.INI. Without one, HELP shows
+         its contents.
+  /B     Uses a monochrome screen's colours.
+  /G     Accepted: the screen is always drawn fast.
+  /H     Accepted: HELP uses every line the screen has.
+  /NOHI  Uses no high-intensity colours.
+
+Any command also shows a short summary of itself with /?, such as DIR /?.
+.page Notes
+Moving about:
+  Tab, Shift+Tab     Choose the next or previous link: a word in <<angle>
+                     brackets, or one of the topic's pages at the top.
+  Enter              Follows the chosen link. A click follows it too.
+  Alt+B, Backspace   Goes back to where you were.
+  Alt+C              Shows the <CONTENTS>.
+  Alt+N, Alt+P       Shows the next or the previous topic, in the order of the
+                     <INDEX>.
+  Up, Down, PgUp,    Move through the text; the mouse wheel and the scroll bar
+  PgDn, Home, End    do too.
+  F3                 Finds the text the last search looked for, again.
+  Esc                Lets go of the chosen link, or ends HELP.
+
+The menus, which Alt or F10 reach: File prints the page shown on PRN, or ends
+HELP; Search finds text in every topic.
+
+Most topics have pages: the main one with the syntax, Notes with the details,
+Examples, and for CONFIG.SYS directives that are also commands, CONFIG.SYS.
+
+When its output goes to a file or another program, HELP writes the topic's
+pages as text instead: HELP DIR > DIR.TXT keeps DIR's help in a file.
+
+The help is in \DOS64\HELP.HLP, made when DOS64 is built from a topic for every
+command, program and driver.
+
+Related: <CONTENTS>, <INDEX>, <?>
+.page Examples
+  HELP
+Shows the contents.
+
+  HELP COPY
+Shows the help for COPY.
+
+  HELP CONFIG.SYS
+Shows how CONFIG.SYS sets DOS64 up as it starts.
+
+  HELP FORMAT | MORE
+Shows FORMAT's help a screen at a time, as text.

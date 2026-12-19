@@ -1,0 +1,25 @@
+.topic PATH
+.title PATH
+.usage PATH
+.page Notes
+PATH sets the PATH environment variable; SET PATH=... does the same. When
+PATH is not set, PATH alone shows "No PATH".
+
+When a command is not an internal command or an alias, COMMAND.COM looks
+for it first in the current directory, then in each directory of PATH, in
+order. A name typed with a drive or directory is only looked for there.
+When the name has no extension, the ones in the PATHEXT variable are tried
+in each directory, or .COM, .EXE, .BTM and .BAT in that order when PATHEXT
+is not set. A variable such as .TXT=LIST adds .TXT to them, and runs LIST
+with the file found. The search path is also used by WHICH.
+
+Related: <SET>, <WHICH>, <VARIABLES>, <AUTOEXEC.BAT>
+.page Examples
+  PATH C:\DOS;C:\UTILS;C:\TC
+Makes COMMAND.COM search C:\DOS, C:\UTILS and C:\TC for programs.
+
+  PATH %PATH%;D:\TOOLS
+Adds D:\TOOLS at the end of the search path.
+
+  PATH ;
+Empties the search path.

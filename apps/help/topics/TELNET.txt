@@ -1,0 +1,59 @@
+.topic TELNET
+.title TELNET
+Connects to a host's TELNET server and shows its screen, as a terminal of
+the xterm kind does, so that the host's programs can be used from DOS64.
+
+TELNET host [port] [/TERM:type]
+
+  host        The host's name or address.
+  port        The server's port: 23 unless given.
+  /TERM:type  The terminal type to tell the host: XTERM, VT100 and ANSI
+              unless given.
+
+Ctrl+] opens the telnet> prompt: QUIT ends the connection.
+.page Notes
+TELNET draws the host's screen on the whole text screen, at its current
+size (80x25, 80x50 and so on), and tells the host that size. It needs a
+text mode. It understands the xterm, VT100 and ANSI terminals' sequences:
+cursor movement, erasing, scrolling regions, the alternate screen, line
+drawing and colours (256 colours and true colour are shown as the nearest
+of the 16). Text is read as UTF-8; characters the code page lacks are
+shown as near ones (box drawing as single lines or ASCII), or as ?.
+
+On port 23, TELNET asks the server to echo, and offers its terminal type
+(XTERM, then VT100, then ANSI, or only the /TERM: one) and its screen
+size. On other ports it only answers what the server asks, so that it can
+also talk to the servers of other text protocols. Typed characters are
+shown on the screen when the server does not echo them.
+
+Keys go to the host as xterm sends them: Enter, Backspace (as DEL), the
+arrows, Home, End, Insert, Delete, Page Up and Page Down, F1 to F12,
+Shift+Tab, and Alt with a key as Esc and the key. Ctrl+C goes to the host
+too.
+
+Ctrl+] opens the telnet> prompt on the bottom row:
+  QUIT or CLOSE   Ends the connection.
+  SEND command    Sends AYT, BRK, IP, AO, EC, EL or NOP to the host.
+  STATUS          Shows the connection.
+  Enter alone     Goes back to the host.
+
+When the connection ends, the host's last screen stays and the prompt
+comes back below it. TELNET does not encrypt anything: passwords cross the
+network as typed.
+
+Exit codes:
+  0  The connection ended.
+  1  A parameter was wrong, the host was not found or refused the
+     connection, or the screen is in a graphics mode.
+
+Related: <FTP>, <PING>, <MODE>, <IPCONFIG>
+.page Examples
+  TELNET server.example.com
+    Connects to the TELNET server of server.example.com.
+
+  TELNET 192.168.1.20 2323 /TERM:VT100
+    Connects to port 2323, saying the terminal is a VT100.
+
+  MODE CON LINES=50
+  TELNET router
+    Gives the host a screen of 50 rows.

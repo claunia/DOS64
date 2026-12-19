@@ -1,0 +1,64 @@
+.topic VIRTIO.SYS VMXNET3.SYS XENNET.SYS ROCKER.SYS
+.title Virtual machines' network card drivers
+These drivers take the network cards that virtual machines offer. Each
+card they find becomes a network interface.
+
+  VIRTIO.SYS   virtio network cards (QEMU, KVM and others): on PCI through
+               virtio 1.x, and virtio-mmio devices such as QEMU's microvm
+               has.
+  VMXNET3.SYS  VMware's vmxnet3 card, in VMware's products and in QEMU.
+  XENNET.SYS   Xen's paravirtual network devices, for DOS64 running as a
+               Xen HVM guest.
+  ROCKER.SYS   QEMU's rocker, an emulated switch: each of its front-panel
+               ports becomes an interface.
+
+Syntax (in CONFIG.SYS, or after DEVLOAD):
+
+  DEVICE=[drive:][path]VIRTIO.SYS [/Q]
+  DEVICE=[drive:][path]VMXNET3.SYS [/Q]
+  DEVICE=[drive:][path]XENNET.SYS [/Q]
+  DEVICE=[drive:][path]ROCKER.SYS [/Q]
+
+  /Q  Does not announce the cards on the console.
+.page Notes
+VIRTIO.SYS:
+* PCI cards are driven through virtio 1.x. Old cards that only offer the
+  legacy interface (QEMU's disable-modern=on) are not taken.
+* virtio-mmio devices are found in the ACPI tables (LNRO0005), both the
+  legacy version and virtio 1.x, up to sixteen in all. One whose interrupt
+  cannot be routed is polled every millisecond, which the announcement says.
+* It uses MSI-X where the card has it.
+
+VMXNET3.SYS is OpenBSD's vmx driver brought to DOS64: one queue each way,
+one interrupt vector.
+
+XENNET.SYS:
+* It finds Xen, then each network device (vif) the XenStore lists, up to
+  four, and connects each to its backend. The link comes up once the
+  backend is connected too.
+* Devices another copy of the driver connected are left alone.
+* Frames split over several buffers are dropped; checksum offloads,
+  several queues and unloading are not supported.
+
+ROCKER.SYS polls the switch's rings every millisecond. QEMU 11.1's rocker
+corrupts the frames it passes to the computer (each one starts a byte
+early and loses its last byte), so what its ports receive is wrong until
+QEMU is fixed.
+
+A driver that finds none of its devices does not stay loaded. Each card is
+announced as it is taken (see <NETDRIVERS>), and NET.CFG's Link Driver
+sections name these drivers VIRTIO, VMXNET3, XENNET and ROCKER.
+
+Related: <NETDRIVERS>, <IPCONFIG>, <INSTALLHW>, <DEVICE>, <DEVLOAD>
+.page Examples
+  DEVICE=C:\DOS64\VIRTIO.SYS
+    Takes QEMU's virtio-net-pci card, or microvm's virtio-mmio devices.
+
+  DEVICE=C:\DOS64\VMXNET3.SYS /Q
+    Takes a VMware vmxnet3 card without the announcement.
+
+  DEVICE=C:\DOS64\XENNET.SYS
+    Under Xen, takes the virtual machine's network devices.
+
+  DEVLOAD C:\DOS64\VIRTIO.SYS
+    Loads the virtio driver from the command line.

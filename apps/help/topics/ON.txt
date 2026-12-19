@@ -1,0 +1,29 @@
+.topic ON
+.title ON
+.usage ON
+.page Notes
+Each batch file has its own handlers, which end with it. A new ON BREAK,
+ON ERROR or ON ERRORMSG takes the place of the one before. The command is
+kept as it was typed, and its variables are expanded each time it runs.
+
+An error, for ON ERROR and ON ERRORMSG, is a message COMMAND.COM reports
+itself, such as a file not found by COPY or a syntax error; a program that
+ends with a nonzero exit code is not an error. Check ERRORLEVEL with IF
+for that. While ON ERROR is set, COMMAND.COM's error messages are not shown
+(LOG /E still records them). When both are set, ON ERROR's command runs.
+
+With ON BREAK set, Ctrl+C or Ctrl+Break runs the command and the batch
+file goes on; without it, COMMAND.COM asks whether to end the batch file
+(Y), go on (N), or end every batch file running (A). The command may itself
+end the batch file with QUIT or CANCEL, or jump with GOTO.
+
+Related: <IF>, <QUIT>, <CANCEL>, <LOG>, <BATCH>
+.page Examples
+  ON BREAK GOTO CLEANUP
+Goes to the label CLEANUP when Ctrl+C is pressed.
+
+  ON ERROR ECHO Failed at line %_BATCHLINE
+Shows the line number of each failing command, in place of its message.
+
+  ON ERROR
+Turns the error handler off again.
