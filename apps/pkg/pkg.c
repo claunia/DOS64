@@ -319,6 +319,25 @@ static void place_loader(void)
     }
 }
 
+/** After installing or removing: \FREEDOS\BIN in AUTOEXEC.BAT's PATH while FreeDOS packages are installed (D214). */
+static void freedos_path(void)
+{
+    switch(pkg_freedos_path(&s))
+    {
+        case 1:
+            out("%c:\\AUTOEXEC.BAT now adds %c:\\FREEDOS\\BIN to the PATH; until DOS64 starts again, type\n"
+                "PATH %%PATH%%;%c:\\FREEDOS\\BIN\n",
+                s.drive, s.drive, s.drive);
+            break;
+        case 2:
+            out("%c:\\AUTOEXEC.BAT no longer adds %c:\\FREEDOS\\BIN to the PATH\n", s.drive, s.drive);
+            break;
+        case -1:
+            out("%c:\\AUTOEXEC.BAT cannot be written: add PATH %%PATH%%;%c:\\FREEDOS\\BIN to it\n", s.drive, s.drive);
+            break;
+    }
+}
+
 /** Resolves and installs @p wanted, after asking. */
 static int install_names(const char *const *wanted, uint32_t count)
 {
@@ -384,6 +403,8 @@ static int install_names(const char *const *wanted, uint32_t count)
     }
 
     if(ok && placed_dos64) place_loader();
+
+    freedos_path();
 
     if(ok && system) out("DOS64 was upgraded: restart the computer to start the new version.\n");
 
@@ -517,6 +538,7 @@ static int cmd_remove(char **names, int count)
         if(status != PKG_OK) result = PKG_EXIT_ERROR;
     }
 
+    freedos_path();
     return result;
 }
 

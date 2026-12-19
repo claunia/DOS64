@@ -26,6 +26,16 @@ if=none,id=r,format=raw,file=repo.img -device ide-hd,drive=r,bus=ahci.2"`; it is
    partition's loader is the build's. `PKG INSTALL DOS64 /Y /FORCE` installs it again and says the loader is up to
    date. `SYS E:` onto a disk with a FAT partition and an empty EFI System partition formats it and writes the loader.
 
+7. **A network repository.** With the network variant's card (`DEVLOAD C:\DOS64\VIRTIO.SYS`) and the repository's
+   directory served on the host with Range support at port 8765, a partial `debug.zip` of 40000 bytes put in
+   `C:\DOS64\PKGCACHE\NET`: `PKG REPO ADD NET http://10.0.2.2:8765/`, `PKG UPDATE` (NET: 4 packages, signed),
+   `PKG INSTALL DEBUG /Y` resumes the download from byte 40000 (the server's log) and installs it, adding
+   `PATH %PATH%;C:\FREEDOS\BIN` to `C:\AUTOEXEC.BAT`; `PATH` shows `C:\DOS64` alone; `PKG REMOVE DEBUG /Y` takes the
+   line out, and the file, left empty, goes.
+8. **DOS64's repository.** Without PKG.INI and with the network up, `PKG UPDATE` lists DOS64's own repository,
+   `https://claunia.com/dos64/packages`, signed, with its packages; `PKG INSTALL TREE /Y` installs FreeDOS's TREE,
+   and `C:\FREEDOS\BIN\TREE C:\DEMOS` draws C:\DEMOS's directories in the VDM.
+
 ## Expected result
 
 PKG does what the scenario says, with the messages it gives.

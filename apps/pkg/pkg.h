@@ -107,6 +107,13 @@ bool pkg_save_repositories(const pkg_state *s);
  */
 bool pkg_fetch(const pkg_state *s, const repository *r, const char *file, char *out, size_t size);
 
+/**
+ * Adds PATH %PATH%;X:\FREEDOS\BIN to AUTOEXEC.BAT when a FreeDOS package is installed and it lacks the line, or takes
+ * the line out when none is: 1 when added, 2 when taken out, 0 when it was as it should be, -1 when it cannot be
+ * written.
+ */
+int pkg_freedos_path(const pkg_state *s);
+
 /** The newest offer of @p name, or NULL. */
 const offer *pkg_find_offer(const pkg_state *s, const char *name);
 

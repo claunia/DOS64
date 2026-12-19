@@ -25,6 +25,7 @@ project(pkg LANGUAGES C)
 set(lib "${CMAKE_CURRENT_SOURCE_DIR}/../../lib")
 
 add_executable(pkg
+    autoexec.c
     http.c
     pkg.c
     repository.c
