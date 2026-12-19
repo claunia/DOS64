@@ -117,6 +117,26 @@ extern "C"
     void sched_format_date(sched_date d, char out[9]);
     void sched_format_time(int hour, int minute, char out[8]);
 
+    /** Adds @p e at the end; false when the schedule is full. */
+    bool sched_add(schedule *s, const sched_event *e);
+
+    /** Removes event @p index, moving the ones after it up. */
+    void sched_remove(schedule *s, int index);
+
+    /** Whether an event occurs on @p d, for the calendar's icon. */
+    bool sched_day_has_events(const schedule *s, sched_date d);
+
+    /**
+     * The events the Scheduled Events list shows, by their indexes, in @p out of SCHED_MAX: as s->list says, those that
+     * occur on @p selected, in its month, or all of them; by their first time in that day or month, or by their dates
+     * for all. How many.
+     */
+    int sched_listed(const schedule *s, sched_date selected, int *out);
+
+    /** @p d moved by @p days, or by @p months keeping its day as far as the month has it; 1980 to 2099 at most. */
+    sched_date sched_add_days(sched_date d, long days);
+    sched_date sched_add_months(sched_date d, int months);
+
     /** Frequency @p f's name, as the file and the Schedule or Edit an Event window give it. */
     const char *sched_frequency_name(int f);
 

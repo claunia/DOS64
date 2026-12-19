@@ -343,3 +343,93 @@ void sched_format_date(sched_date d, char out[9])
 
 void sched_format_time(int hour, int minute, char out[8])
 { snprintf(out, 8, "%02d:%02d%s", hour % 12 ? hour % 12 : 12, minute % 60, hour < 12 ? "am" : "pm"); }
+
+bool sched_add(schedule *s, const sched_event *e)
+{
+    if(s->count >= SCHED_MAX) return false;
+
+    s->events[s->count++] = *e;
+    return true;
+}
+
+void sched_remove(schedule *s, int index)
+{
+    if(index < 0 || index >= s->count) return;
+
+    memmove(&s->events[index], &s->events[index + 1], (size_t)(s->count - index - 1) * sizeof(s->events[0]));
+    s->count--;
+}
+
+bool sched_day_has_events(const schedule *s, sched_date d)
+{
+    for(int i = 0; i < s->count; i++)
+        if(sched_occurs(s, &s->events[i], d)) return true;
+
+    return false;
+}
+
+int sched_listed(const schedule *s, sched_date selected, int *out)
+{
+    long keys[SCHED_MAX];
+    int  n = 0;
+
+    for(int i = 0; i < s->count; i++)
+    {
+        const sched_event *e    = &s->events[i];
+        long               day  = -1;
+        int                time = e->hour * 60 + e->minute;
+
+        if(s->list == SCHED_LIST_ALL)
+            day = sched_day_number(e->date);
+        else if(s->list == SCHED_LIST_DAY)
+            day = sched_occurs(s, e, selected) ? 0 : -1;
+        else
+        {
+            // The first day of the month it occurs on.
+            for(int d = 1; d <= month_days(selected.year, selected.month) && day < 0; d++)
+                if(sched_occurs(s, e, (sched_date){selected.year, selected.month, d})) day = d;
+        }
+
+        if(day < 0) continue;
+
+        // In order, events of the same day and time keeping the file's order.
+        long key = day * 24 * 60 + time;
+        int  at  = n;
+
+        while(at > 0 && keys[at - 1] > key)
+        {
+            keys[at] = keys[at - 1];
+            out[at]  = out[at - 1];
+            at--;
+        }
+
+        keys[at] = key;
+        out[at]  = i;
+        n++;
+    }
+
+    return n;
+}
+
+sched_date sched_add_days(sched_date d, long days)
+{
+    long day  = sched_day_number(d) + days;
+    long last = sched_day_number((sched_date){2099, 12, 31});
+
+    return sched_from_day_number(day < 0 ? 0 : day > last ? last : day);
+}
+
+sched_date sched_add_months(sched_date d, int months)
+{
+    long month = (long)d.year * 12 + d.month - 1 + months;
+
+    if(month < 1980 * 12) month = 1980 * 12;
+    if(month > 2099 * 12 + 11) month = 2099 * 12 + 11;
+
+    sched_date r = {(int)(month / 12), (int)(month % 12) + 1, d.day};
+    int        n = month_days(r.year, r.month);
+
+    if(r.day > n) r.day = n;
+
+    return r;
+}

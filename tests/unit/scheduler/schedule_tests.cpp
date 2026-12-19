@@ -212,4 +212,92 @@ TEST(Scheduler, TypedDatesAndTimes)
     EXPECT_STREQ(text, "12:15am");
 }
 
+TEST(Scheduler, AddAndRemove)
+{
+    schedule s;
+
+    sched_defaults(&s);
+
+    for(int i = 0; i < SCHED_MAX; i++)
+    {
+        sched_event e = Event(SCHED_ONCE, {2026, 12, 19}, i % 24);
+
+        snprintf(e.command, sizeof(e.command), "E%d", i);
+        EXPECT_TRUE(sched_add(&s, &e));
+    }
+
+    sched_event extra = Event(SCHED_DAILY, {2026, 12, 19});
+
+    EXPECT_FALSE(sched_add(&s, &extra));
+    EXPECT_EQ(s.count, SCHED_MAX);
+
+    sched_remove(&s, 0);
+    sched_remove(&s, 10);
+    sched_remove(&s, SCHED_MAX);  // No such event.
+    EXPECT_EQ(s.count, SCHED_MAX - 2);
+    EXPECT_STREQ(s.events[0].command, "E1");
+    EXPECT_STREQ(s.events[10].command, "E12");
+    EXPECT_STREQ(s.events[s.count - 1].command, "E63");
+}
+
+TEST(Scheduler, Listed)
+{
+    schedule s;
+    int      out[SCHED_MAX];
+
+    sched_defaults(&s);
+
+    sched_event late = Event(SCHED_WEEKLY, {2026, 12, 5}, 20);  // Saturdays from 5 December.
+    sched_event once = Event(SCHED_ONCE, {2026, 12, 19}, 8);
+    sched_event next = Event(SCHED_ONCE, {2027, 1, 2}, 6);
+    sched_event work = Event(SCHED_WORKDAYS, {2026, 12, 1}, 9);
+
+    sched_add(&s, &late);
+    sched_add(&s, &once);
+    sched_add(&s, &next);
+    sched_add(&s, &work);
+
+    EXPECT_TRUE(sched_day_has_events(&s, {2026, 12, 19}));
+    EXPECT_TRUE(sched_day_has_events(&s, {2026, 12, 21}));   // A Monday: the workdays' event.
+    EXPECT_FALSE(sched_day_has_events(&s, {2026, 11, 28}));  // Before the weekly one starts, and a Saturday.
+
+    // The day's: by time.
+    ASSERT_EQ(sched_listed(&s, {2026, 12, 19}, out), 2);
+    EXPECT_EQ(out[0], 1);
+    EXPECT_EQ(out[1], 0);
+
+    // The month's: by the first day each occurs on, the workdays' event on Tuesday 1 December.
+    s.list = SCHED_LIST_MONTH;
+    ASSERT_EQ(sched_listed(&s, {2026, 12, 31}, out), 3);
+    EXPECT_EQ(out[0], 3);
+    EXPECT_EQ(out[1], 0);
+    EXPECT_EQ(out[2], 1);
+
+    // All: by their dates.
+    s.list = SCHED_LIST_ALL;
+    ASSERT_EQ(sched_listed(&s, {2026, 12, 19}, out), 4);
+    EXPECT_EQ(out[0], 3);
+    EXPECT_EQ(out[1], 0);
+    EXPECT_EQ(out[2], 1);
+    EXPECT_EQ(out[3], 2);
+}
+
+TEST(Scheduler, Moves)
+{
+    auto same = [](sched_date a, sched_date b) { return a.year == b.year && a.month == b.month && a.day == b.day; };
+
+    EXPECT_TRUE(same(sched_add_days({2026, 12, 31}, 1), {2027, 1, 1}));
+    EXPECT_TRUE(same(sched_add_days({2028, 3, 1}, -1), {2028, 2, 29}));
+    EXPECT_TRUE(same(sched_add_days({2026, 12, 19}, 7), {2026, 12, 26}));
+    EXPECT_TRUE(same(sched_add_days({1980, 1, 3}, -7), {1980, 1, 1}));
+    EXPECT_TRUE(same(sched_add_days({2099, 12, 30}, 7), {2099, 12, 31}));
+
+    EXPECT_TRUE(same(sched_add_months({2026, 1, 31}, 1), {2026, 2, 28}));
+    EXPECT_TRUE(same(sched_add_months({2026, 12, 19}, 1), {2027, 1, 19}));
+    EXPECT_TRUE(same(sched_add_months({2027, 1, 19}, -1), {2026, 12, 19}));
+    EXPECT_TRUE(same(sched_add_months({2028, 2, 29}, 12), {2029, 2, 28}));
+    EXPECT_TRUE(same(sched_add_months({1980, 5, 1}, -12), {1980, 1, 1}));
+    EXPECT_TRUE(same(sched_add_months({2099, 5, 1}, 12), {2099, 12, 1}));
+}
+
 }  // namespace
