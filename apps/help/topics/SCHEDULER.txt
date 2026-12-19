@@ -1,0 +1,25 @@
+.topic SCHEDULER
+.title SCHEDULER
+Runs commands at the times scheduled for them, whatever program is running.
+
+SCHEDULER /LOAD
+SCHEDULER /U
+
+  /LOAD  Stays resident and runs each event of SCHEDULER.INI when its time
+         comes.
+  /U     Unloads the resident part.
+.page Notes
+At an event's time, SCHEDULER stops the program that is running and shows
+the event's command in a box for 15 seconds: Enter runs it at once, Esc
+leaves it out this time. The command runs through <COMMAND>, as if typed
+at the prompt, on a text screen; then the program that was running goes
+on, its screen as it was.
+
+The events are kept in SCHEDULER.INI, beside SCHEDULER.EXE in \DOS64. An
+event occurs one time only, daily, on workdays, weekly, monthly on the same
+day or the same weekday (the second Tuesday, say), or every other week.
+
+Load SCHEDULER in AUTOEXEC.BAT to have the events run whenever DOS64 is
+on. An event missed while the computer was off does not run later.
+
+Related: <AUTOEXEC.BAT>, <PRINT>, <COMMAND>

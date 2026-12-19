@@ -872,7 +872,7 @@ hardware or feature does not apply).
       HELP topic and a LEMU scenario
 - `SCHEDULER`, DOS64's program scheduler, after PC-DOS 7's Central Point Scheduler (PC DOS 7 User's Guide, chapter
   16), which runs commands at the times set; one program, not CPSCHED and SCHEDULE:
-  - [ ] `SCHEDULER /LOAD`, resident: at an event's time it warns for 15 seconds, then runs the event's command,
+  - [x] `SCHEDULER /LOAD`, resident: at an event's time it warns for 15 seconds, then runs the event's command,
         whatever program is running, and goes back to it; `SCHEDULER /U` unloads it
   - [ ] `SCHEDULER [command]`: the calendar, with an icon on the days with events, and the Scheduled Events list; Add,
         Edit and Delete through the Schedule or Edit an Event window (date, time, the frequency: one time only, daily,

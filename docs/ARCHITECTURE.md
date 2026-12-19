@@ -4097,3 +4097,19 @@ command separator, $G, $L and $B into >, < and |, $$ into $, any other $ kept) a
 aliases left out; an empty text removes it. /HISTORY lists the shell's history as HISTORY does; /INSERT and /OVERSTRIKE
 set EditMode's mode for each new line; /REINSTALL and /BUFSIZE are accepted and do nothing, the history's size being
 COMMAND.INI's. ALIAS and UNALIAS see DOSKEY's macros, and DOSKEY /MACROS the aliases.
+
+### D236: SCHEDULER is one program, which runs its events from a timer hook
+
+2026-12-19. PC-DOS 7's Central Point Scheduler was two programs, CPSCHED, resident, and SCHEDULE, its calendar. DOS64's
+SCHEDULER is one: `SCHEDULER /LOAD` stays resident with a timer hook and a multiplex service, `SCHEDULER /U` unloads it
+(D160), and the calendar comes without switches. The events are in SCHEDULER.INI beside SCHEDULER.EXE, a text file of
+its own: [Options] with Workdays (a letter a day, Sunday first, - for a day off) and List, then an [Event] section each,
+with Date (yyyy-mm-dd), Time (24 hours), Frequency, as the guide names them, and Command. Once a second, the hook looks
+at the time; an event that occurs on a day at a minute after the last one it looked at and up to now is due, so that a
+minute the hooks could not run in, a long file operation, is caught up, but one missed while DOS64 was off is not. A due
+event stops whatever program runs, as PC-DOS 7's did: from the hook, at one of the kernel's safe points, SCHEDULER
+copies the mapped screen, cells or pixels, saves the video state, warns in text mode for 15 seconds (Enter runs the
+event at once, Esc leaves it out this time), runs `COMSPEC /C command`, then gives the video state and the screen's
+contents back and presents them, so a graphics program such as MAXVIEW goes on with its screen and palette as they were.
+The service's functions are 0, the signature, 1, read SCHEDULER.INI again, which the calendar asks for after saving, and
+2, unload.

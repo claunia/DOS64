@@ -527,6 +527,20 @@ what it describes.
    inserts again. `DOSKEY /REINSTALL /BUFSIZE=1024` says nothing; `DOSKEY /X` says `Invalid parameter "/X"` and
    `DOSKEY =X` `Invalid macro definition`. `DOSKEY /?` and `HELP DOSKEY` show its usage and topic.
 
+## SCHEDULER
+
+`SCHEDULER.INI` in C:\DOS64, written on the host for a minute or two ahead, as `[Event]`, `Date=yyyy-mm-dd`,
+`Time=hh:mm`, `Frequency=Daily`, `Command=ECHO Ran at %_TIME > C:\SCHED.TXT`; the guest's clock is the host's.
+
+1. **Loading.** `SCHEDULER /LOAD` says `SCHEDULER is resident, with 1 event scheduled.`; a second `SCHEDULER /LOAD` says
+   it is already resident.
+2. **Over a graphics program.** `MAXVIEW`; at the event's minute a box shows the command and counts down from 15
+   seconds; at 0, or with Enter, the command runs, and MAXVIEW's screen comes back as it was and answers its keys.
+   `TYPE C:\SCHED.TXT` shows `Ran at` and the time.
+3. **Leaving one out.** With a One Time Only event a minute ahead and the prompt waiting, Esc in the box: the screen
+   comes back and the event's file is not made.
+4. **Unloading.** `SCHEDULER /U` says `SCHEDULER unloaded.`, and again `SCHEDULER is not resident.`
+
 ## Expected result
 
 Each program does what its scenario says, with the messages it gives.
