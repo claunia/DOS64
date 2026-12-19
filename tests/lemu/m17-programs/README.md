@@ -43,6 +43,22 @@ ide-hd,drive=d2,bus=ahci.1"`; it is D:.
 5. **Ending.** `APPEND /E` stays until a restart; without it, `APPEND ;` empties the list, `APPEND` says `No Append`
    and `APPTEST OPEN NOTE.TXT` fails.
 
+## BACKUP
+
+1. **Setup.** `MD C:\DOCS`, `MD C:\DOCS\OLD`, `ECHO first > "C:\DOCS\A long name.txt"`, `ECHO second >
+   C:\DOCS\B.TXT`, `ECHO third > C:\DOCS\OLD\C.TXT`.
+2. **To a directory.** `BACKUP C:\DOCS C:\SAVES /S /L` lists `\DOCS\A long name.txt`, `\DOCS\B.TXT` and
+   `\DOCS\OLD\C.TXT`; C:\SAVES holds BACKUP.001 and CONTROL.001, and C:\BACKUP.LOG the date, then `001  \DOCS\...`
+   for each file. CONTROL.001, copied out with mtools, starts with `DOS64BK ` and lists the three files with their long
+   and short names.
+3. **Adding what changed.** `ECHO changed > C:\DOCS\B.TXT`, then `BACKUP C:\DOCS C:\SAVES /S /M /A` lists only
+   `\DOCS\B.TXT`, whose new text ends BACKUP.001.
+4. **To a fixed drive.** With a second disk as D: (see JOIN), `BACKUP C:\DOCS\*.TXT D:` writes D:\BACKUP\BACKUP.001
+   and CONTROL.001.
+5. **Nothing lost by mistake.** `BACKUP C:\NOPE\*.* D:` says `Invalid path` and `BACKUP C:\DOCS\*.XYZ D:` `Warning!
+   No files were found to back up`; D:\BACKUP keeps its files. `BACKUP C:\DOCS\B.TXT D:` says `Warning! The backup
+   files in D:\BACKUP\ will be erased` and waits for a key before it erases them and backs up B.TXT.
+
 ## Expected result
 
 Each program does what its scenario says, with the messages it gives.

@@ -742,8 +742,8 @@ hardware or feature does not apply).
 - [x] `APPEND`: the directories where programs find data files that are not where they open them (D179)
 - [x] `BACKUP` and `RESTORE`'s files: MS-DOS 3.3 to 5's CONTROL.nnn and BACKUP.nnn read, and a DOS64 variant of them,
       known by its header, written with long names and files over 4 GiB; with unit tests (D180)
-- [ ] `BACKUP`: files of a drive or directory, with /S, /M, /A, /D, /T and /L, to a drive (a removable disk's root,
-      a fixed disk's \BACKUP) or to a directory
+- [x] `BACKUP`: files of a drive or directory, with /S, /M, /A, /D, /T and /L, to a drive (a removable disk's root,
+      a fixed disk's \BACKUP) or to a directory (D181)
 - [ ] `RESTORE`: MS-DOS's and DOS64's backups, with /S, /P, /B, /A, /E, /L, /M, /N and /D
 - [ ] `BACKUP` and `RESTORE` across several diskettes, a file split between them, with MS-DOS's prompts
 - [ ] `DISKCOPY`, `DISKCOMP`, with DR-DOS disk images: copying a disk to an image file, an image to a disk and an

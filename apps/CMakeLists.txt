@@ -29,6 +29,14 @@ if(DOS64_BUILD_SDK)
                          DEPENDS sdk-program-${program})
     endforeach()
 
+    # BACKUP and RESTORE, which share the backup files' format, from one directory (D180).
+    dos64_add_sdk_program(backup "${CMAKE_CURRENT_SOURCE_DIR}/backup" BACKUP.EXE)
+
+    foreach(name BACKUP)
+        dos64_stage_file(FILE "${DOS64_SDK_DIR}/programs/backup/${name}.EXE" DESTINATION DOS64/${name}.EXE
+                         DEPENDS sdk-program-backup)
+    endforeach()
+
     # EDIT's syntax definitions, in the SYNTAX directory beside it.
     file(GLOB syntax_definitions CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/edit/syntax/*.SYN")
 

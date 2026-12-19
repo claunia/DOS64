@@ -3268,3 +3268,23 @@ and a kind ('D' or 'F'), with 64-bit sizes, offsets and links, a 32-bit part num
 path, a file's 8.3 name and its long name. The code is apps/backup/format.c, which BACKUP and RESTORE, built from the
 same directory, share, as a pair of programs of one format; unit tests write and read both formats, and read an MS-DOS
 CONTROL file put together from the layout itself.
+
+### D181: BACKUP backs up to a drive or a directory, and erases the last backup only when it has files to back up
+
+2026-12-19. BACKUP.EXE takes MS-DOS 3.3 to 5's syntax, `BACKUP source destination [/S] [/M] [/A] [/D:date] [/T:time]
+[/L[:logfile]]`, and writes DOS64's variant of the backup files (D180). The source is a drive, a directory, or a pattern
+in one; a pattern's directory that is not there is an error. The destination is a drive, as on MS-DOS, whose root holds
+the backup on a removable disk and its \BACKUP directory, made when it is not there, on a fixed one, or, as DOS64's
+disks are large, a directory, also made when it is not there. Each file's directory is kept from the root of its drive,
+so RESTORE puts it back where it was; its long name and 8.3 alias, size, attributes, and DOS time and date go in
+CONTROL.nnn, its data at the end of BACKUP.nnn. /S takes the subdirectories, /M only files with the archive bit, /D
+files changed on or after a date (in XCOPY's form), and /T with it at or after a time on that date. Every file backed up
+loses its archive bit, as on MS-DOS, so /M then takes only what changed. /L appends to a log, BACKUP.LOG in the source's
+root unless named, the date and time, then each file's diskette number and path. /A reads the last CONTROL.nnn back and
+adds to it and to its BACKUP.nnn, in the format it has. The destination's own directory, its backup files and the log
+are never backed up. Without /A, the destination's BACKUP.nnn and CONTROL.nnn are erased, not every file there as
+MS-DOS's BACKUP erased a diskette's root, and only when the first file is about to be backed up, after a warning and a
+key: a source that is mistyped or matches nothing leaves the last backup as it was. Its messages are MS-DOS's where they
+say the same, and its exit codes too: 1 when no file was found, 4 when a file could not be backed up. Spanning diskettes
+is a task of its own. Tested in QEMU, to a directory and to a fixed drive, and by reading the CONTROL file it wrote with
+the format's code on the host.
