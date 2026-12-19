@@ -242,6 +242,9 @@ extern "C"
         const char *const *lines;  ///< A list box's lines.
         int                count;  ///< How many.
         int                top;    ///< The first shown.
+        /** Draws a list box's line @p line in @p r, the whole of the window it is drawn as, its title the line's
+         *  text: one line a page, as the Configure Application dialog's icon sets. NULL for lines of text. */
+        void (*paint)(ui *u, gfx_rect r, int line);
     } ui_control;
 
     typedef struct ui_dialog

@@ -4029,3 +4029,18 @@ MAXVIEW's white, black, light red, light green, light blue, light cyan, yellow, 
 red, green, blue, cyan, brown (GEM's dark yellow) and magenta. It sets the DAC entries its colours' palette registers
 name, and gives the display back as it found it. The Color Schemes dialog previews the set chosen in its own colours, as
 ViewMAX's does, through a hook the dialogs call when a list box's line changes.
+
+### D231: MAXVIEW's programs list takes ViewMAX's form
+
+2026-12-19. MAXVIEW's programs list holds what ViewMAX's [Programs] list does, in the same form, as `(P:15,15) EDIT.EXE
+*.TXT,*.INI`: whether the application takes parameters (P) or not (M; ViewMAX's p and m, which asked for full memory,
+are the same on DOS64), its icon set and its documents', its name or a pattern of names, and up to eight document types;
+ViewMAX's lines for folders and GEM's programs are left out. MAXVIEW starts with patterns for the types that run, which
+take parameters, and DOS64's EDIT, REXX and DEBUG. The last application configured for a type opens its documents, as
+the guide says, found in the document's folder or else on PATH, the search path; one that takes parameters asks for them
+in the Open Application dialog, the document's name filled in, and one that does not runs at once. A program with no
+entry of its own takes its pattern's. MAXVIEW's sixteen icon sets are the kinds of program the guide's chapter 5 names
+(Accounting to Word Processor), in its own drawings: an application is a window and a document a folded page, as the
+generic ones, each with the set's sign; a set's number in the list is MAXVIEW's, so ViewMAX's numbers past them are
+taken as the generic set. A list box can show one page a line, drawn by its dialog, as the Icon type window shows one
+set at a time; Configure application is dimmed unless an application or a document is selected, as in ViewMAX.

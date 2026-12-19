@@ -25,6 +25,7 @@
  */
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include <dos64/dos64.h>
@@ -153,4 +154,38 @@ void fs_current(int drive, char *out, size_t size)
     if(!drive) drive = (int)dos64_get_drive() + 1;
 
     if(dos64_getcwd(drive, out, size) < 0) snprintf(out, size, "%c:\\", 'A' + drive - 1);
+}
+
+/** Joins @p folder and @p name into @p out, and says whether a file is there. */
+static bool file_in(const char *folder, size_t length, const char *name, char *out, size_t size)
+{
+    if(!length) return false;
+
+    int n = snprintf(out, size, "%.*s%s%s", (int)length, folder, folder[length - 1] == '\\' ? "" : "\\", name);
+
+    if(n < 0 || (size_t)n >= size) return false;
+
+    dos64_file_info info;
+
+    return dos64_get_info(out, &info) >= 0 && !(info.attributes & DOS64_ATTR_DIRECTORY);
+}
+
+bool fs_find_program(const char *folder, const char *name, char *out, size_t size)
+{
+    if(folder && file_in(folder, strlen(folder), name, out, size)) return true;
+
+    const char *path = getenv("PATH");
+
+    while(path && *path)
+    {
+        size_t length = strcspn(path, ";");
+
+        if(file_in(path, length, name, out, size)) return true;
+
+        path += length;
+
+        if(*path == ';') path++;
+    }
+
+    return false;
 }

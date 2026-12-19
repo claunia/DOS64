@@ -937,44 +937,118 @@ static void show_contents(view *v)
 // ----- Running
 
 /** Runs a program or a document: a program with the parameters asked for, a document with the program asked for. */
-void ops_run_item(view *v, const item *it)
+/** Asks for an application's parameters, @p given filled in, and runs it with them from @p folder. */
+static void open_application(view *v, const char *folder, const char *shown, const char *program, const char *given)
 {
-    const char *folder = view_folder(v);
-    char        title[96], command[PATH_BYTES + 160];
-    ui_field    field;
+    char     title[96], command[PATH_BYTES * 2 + 160];
+    ui_field field;
 
-    if(!folder) return;
-
-    bool program = it->kind == ITEM_APPLICATION;
-
-    snprintf(title, sizeof(title), program ? "Application: %.60s" : "Document: %.60s", it->name);
-    ui_field_set(&field, "", 40);
+    snprintf(title, sizeof(title), "Application: %.60s", shown);
+    ui_field_set(&field, given, 42);
 
     ui_control c[] = {
         {UI_TEXT, 16, 10, 0, 16, title},
-        {UI_FIELD, 16, 34, 0, 20, program ? "&Parameters:" : "&Program:", 0, 0, 0, &field},
+        {UI_FIELD, 16, 34, 0, 20, "&Parameters:", 0, 0, 0, &field},
         {UI_BUTTON, 0, 0, 0, 0, "&Cancel"},
         {UI_BUTTON, 0, 0, 0, 0, "&OK", 0, UI_DEFAULT},
     };
-    ui_dialog d = {program ? "Open Application" : "Open a File",
+    ui_dialog d = {"Open Application",
                    470,
                    62,
                    c,
                    4,
-                   program ? "Type what the program is to be given,\nsuch as a document's name, if anything."
-                           : "Type the program to open the document\nwith; it is given the document's name."};
+                   "Type what the program is to be given,\nsuch as a document's name, if anything."};
 
     if(ui_dialog_run(v->u, &d) != 3) return;
 
-    if(program)
-        snprintf(command, sizeof(command), strchr(it->name, ' ') ? "\"%s\"%s%s" : "%s%s%s", it->name,
-                 field.length ? " " : "", field.text);
-    else
-    {
-        if(!field.length) return;
+    snprintf(command, sizeof(command), strchr(program, ' ') ? "\"%s\"%s%s" : "%s%s%s", program, field.length ? " " : "",
+             field.text);
 
-        snprintf(command, sizeof(command), strchr(it->name, ' ') ? "%s \"%s\"" : "%s %s", field.text, it->name);
+    if(v->run) v->run(folder, command, true);
+
+    view_refresh_all(v);
+}
+
+/** Runs @p program, with @p given when it is not NULL, from @p folder, with no questions. */
+static void run_now(view *v, const char *folder, const char *program, const char *given)
+{
+    char command[PATH_BYTES * 2 + 8];
+
+    snprintf(command, sizeof(command), strchr(program, ' ') ? "\"%s\"" : "%s", program);
+
+    if(given)
+        snprintf(command + strlen(command), sizeof(command) - strlen(command), strchr(given, ' ') ? " \"%s\"" : " %s",
+                 given);
+
+    if(v->run) v->run(folder, command, true);
+
+    view_refresh_all(v);
+}
+
+void ops_run_item(view *v, const item *it)
+{
+    const char *folder = view_folder(v);
+
+    if(!folder) return;
+
+    if(it->kind == ITEM_APPLICATION)
+    {
+        // A program configured as taking no parameters runs at once; others ask for them.
+        const app *a = v->apps ? apps_find(v->apps, it->name, true) : NULL;
+
+        if(a && !a->parameters)
+            run_now(v, folder, it->name, NULL);
+        else
+            open_application(v, folder, it->name, it->name, "");
+
+        return;
     }
+
+    // A document opens with the application configured for its type, found in its folder or on the search path.
+    const app *a = v->apps ? apps_for_document(v->apps, it->name) : NULL;
+    char       program[PATH_BYTES];
+
+    if(a)
+    {
+        if(!fs_find_program(folder, a->name, program, sizeof(program)))
+        {
+            char text[PATH_BYTES + 120];
+
+            snprintf(text, sizeof(text),
+                     "MAXVIEW cannot find %.60s,\nwhich opens %.60s, in this\nfolder or on the search path.", a->name,
+                     it->name);
+            ui_alert(v->u, UI_ICON_STOP, text, "&OK", 0);
+            return;
+        }
+
+        if(a->parameters)
+            open_application(v, folder, a->name, program, it->name);
+        else
+            run_now(v, folder, program, it->name);
+
+        return;
+    }
+
+    // Otherwise, the program to open it with is asked for.
+    char     command[PATH_BYTES + 160];
+    char     title[96];
+    ui_field field;
+
+    snprintf(title, sizeof(title), "Document: %.60s", it->name);
+    ui_field_set(&field, "", 40);
+
+    ui_control c[] = {
+        {UI_TEXT, 16, 10, 0, 16, title},
+        {UI_FIELD, 16, 34, 0, 20, "&Program:", 0, 0, 0, &field},
+        {UI_BUTTON, 0, 0, 0, 0, "&Cancel"},
+        {UI_BUTTON, 0, 0, 0, 0, "&OK", 0, UI_DEFAULT},
+    };
+    ui_dialog d = {
+        "Open a File", 470, 62, c, 4, "Type the program to open the document\nwith; it is given the document's name."};
+
+    if(ui_dialog_run(v->u, &d) != 3 || !field.length) return;
+
+    snprintf(command, sizeof(command), strchr(it->name, ' ') ? "%s \"%s\"" : "%s %s", field.text, it->name);
 
     if(v->run) v->run(folder, command, true);
 

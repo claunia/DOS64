@@ -38,4 +38,7 @@ int fs_subfolders(void *context, const char *path, char (*names)[ITEM_NAME], int
 /** "C:\\" for the current drive, or the current directory of drive @p drive (1 for A:) when it is not 0. */
 void fs_current(int drive, char *out, size_t size);
 
+/** Where program @p name is: in @p folder, else in a folder of the search path, PATH; false when nowhere. */
+bool fs_find_program(const char *folder, const char *name, char *out, size_t size);
+
 #endif  // MAXVIEW_FS_H

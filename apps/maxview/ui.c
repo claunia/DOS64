@@ -872,14 +872,19 @@ static void draw_icon(ui *u, int x, int y, int icon)
 /** A list box with a label as the window it is drawn as, at @p r. */
 static ui_window list_window(const ui_control *c, gfx_rect r)
 {
-    ui_window w = {.r = r, .title = c->label, .info = "", .active = true, .close = true, .vbar = true};
+    ui_window w = {
+        .r = r, .title = c->label, .info = c->paint ? NULL : "", .active = true, .close = true, .vbar = true};
 
-    w.v = (ui_scroll){c->count, ui_window_content(&w).h / UI_LINE, c->top};
+    if(c->paint && c->value >= 0 && c->value < c->count) w.title = c->lines[c->value];
+
+    w.v = (ui_scroll){c->count, c->paint ? 1 : ui_window_content(&w).h / UI_LINE, c->top};
     return w;
 }
 
 static int list_rows(const ui_control *c)
 {
+    if(c->paint) return 1;
+
     if(c->label)
     {
         ui_window w = list_window(c, (gfx_rect){0, 0, c->w, c->h});
@@ -919,6 +924,10 @@ static void draw_control(ui *u, const ui_dialog *d, const layout *l, int i, bool
             break;
         case UI_BUTTON:
             draw_button(u, r, c->label, c->flags & UI_DEFAULT, false);
+
+            // A button that cannot be chosen has its label dimmed.
+            if(c->flags & UI_DISABLED)
+                dim(u, (gfx_rect){r.x + 2, r.y + 2, r.w - 4, r.h - 4}, t->text, t->face.background);
             break;
         case UI_CHECK:
         case UI_RADIO:
@@ -966,6 +975,16 @@ static void draw_control(ui *u, const ui_dialog *d, const layout *l, int i, bool
                 text = ui_window_content(&w);
                 gfx_fill(u->g, text, t->paper);
                 ui_window_draw(u, &w);
+
+                if(c->paint)
+                {
+                    gfx_clip(u->g, text);
+                    c->paint(u, text, c->value);
+                    gfx_unclip(u->g);
+
+                    if(focused) selection_frame(u, (gfx_rect){r.x - 2, r.y - 2, r.w + 4, r.h + 4});
+                    break;
+                }
             }
             else
             {
@@ -1181,6 +1200,8 @@ static bool list_press(ui_control *c, gfx_rect r, int x, int y)
                 break;
             case UI_CONTENT:
             {
+                if(c->paint) return false;
+
                 int line = c->top + (y - t.y) / UI_LINE;
 
                 if(line < 0 || line >= c->count) return false;
@@ -1194,6 +1215,14 @@ static bool list_press(ui_control *c, gfx_rect r, int x, int y)
 
         if(c->top > c->count - rows) c->top = c->count - rows;
         if(c->top < 0) c->top = 0;
+
+        // A list of pages shows the one chosen.
+        if(c->paint && c->value != c->top)
+        {
+            c->value = c->top;
+            return true;
+        }
+
         return false;
     }
 

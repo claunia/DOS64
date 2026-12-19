@@ -33,6 +33,7 @@
 
 #include "commands.h"
 #include "fs.h"
+#include "icons.h"
 #include "ops.h"
 #include "view.h"
 
@@ -238,23 +239,8 @@ static void draw_item_icon(view *v, const item *it, int x, int y, bool inverted)
             gfx_frame(g, (gfx_rect){x + 2, y + 7, 28, 16}, 1, ink);
             break;
         case ITEM_APPLICATION:
-            // A program: a window, its title bar black.
-            gfx_fill(g, (gfx_rect){x + 3, y + 2, 26, 21}, paper);
-            gfx_frame(g, (gfx_rect){x + 3, y + 2, 26, 21}, 1, ink);
-            gfx_fill(g, (gfx_rect){x + 3, y + 2, 26, 5}, ink);
-            gfx_hline(g, x + 7, y + 11, 14, ink);
-            gfx_hline(g, x + 7, y + 15, 18, ink);
-            break;
         case ITEM_DOCUMENT:
-            // A page with its corner folded.
-            gfx_fill(g, (gfx_rect){x + 7, y + 1, 18, 22}, paper);
-            gfx_hline(g, x + 7, y + 1, 12, ink);
-            gfx_vline(g, x + 7, y + 1, 22, ink);
-            gfx_hline(g, x + 7, y + 22, 18, ink);
-            gfx_vline(g, x + 24, y + 7, 16, ink);
-            for(int i = 0; i < 6; i++) gfx_pixel(g, x + 19 + i, y + 1 + i, ink);
-            gfx_vline(g, x + 19, y + 1, 6, ink);
-            gfx_hline(g, x + 19, y + 6, 6, ink);
+            icons_draw(g, view_icon_set(v, it), it->kind == ITEM_DOCUMENT, x, y, inverted);
             break;
         case ITEM_DRIVE:
             gfx_fill(g, (gfx_rect){x + 2, y + 2, 28, 20}, paper);
@@ -1328,4 +1314,18 @@ void view_go_to(view *v, const char *folder, const char *name)
         }
 
     v->tree_side = false;
+}
+
+int view_icon_set(const view *v, const item *it)
+{
+    if(!v->apps) return ICONS_GENERIC;
+
+    const app *a =
+        it->kind == ITEM_DOCUMENT ? apps_for_document(v->apps, it->name) : apps_find(v->apps, it->name, true);
+
+    if(!a) return ICONS_GENERIC;
+
+    int set = it->kind == ITEM_DOCUMENT ? a->doc_icon : a->app_icon;
+
+    return set == APPS_GENERIC ? ICONS_GENERIC : set;
 }

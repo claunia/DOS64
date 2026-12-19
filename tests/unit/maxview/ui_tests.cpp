@@ -299,4 +299,31 @@ TEST_F(Dialogs, ColorSchemesPreviewAndChoose)
     EXPECT_EQ(u.theme.desktop.background, GFX_YELLOW);
 }
 
+void PaintNothing(ui *, gfx_rect, int) {}
+
+TEST_F(Dialogs, PagedListBox)
+{
+    const char *names[]    = {"One", "Two", "Three"};
+    ui_control  controls[] = {
+        {UI_LIST, 8, 8, 200, 120, "Pages", 0, 0, 0, nullptr, names, 3, 0, PaintNothing},
+        {UI_BUTTON, 0, 0, 0, 0, "&OK", 0, UI_DEFAULT, 0},
+    };
+    ui_dialog d = {"Test", 240, 140, controls, 2, nullptr};
+
+    // One page at a time: Down twice, then down again stays on the last.
+    Key(0x5000);
+    Key(0x5000);
+    Key(0x5000);
+    Key(0x1C0D);
+    EXPECT_EQ(ui_dialog_run(&u, &d), 1);
+    EXPECT_EQ(controls[0].value, 2);
+    EXPECT_EQ(controls[0].top, 2);
+
+    Key(0x4800);
+    Key(0x1C0D);
+    EXPECT_EQ(ui_dialog_run(&u, &d), 1);
+    EXPECT_EQ(controls[0].value, 1);
+    EXPECT_EQ(controls[0].top, 1);
+}
+
 }  // namespace

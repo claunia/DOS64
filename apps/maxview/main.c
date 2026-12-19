@@ -30,7 +30,9 @@
 
 #include <dos64/dos64.h>
 
+#include "apps.h"
 #include "commands.h"
+#include "configure.h"
 #include "gfx.h"
 #include "input.h"
 #include "ops.h"
@@ -116,6 +118,15 @@ static void present(gfx_rect r) { screen_present(&the_screen, r); }
 static view desktop;
 
 static scheme_list colour_sets;
+
+static app_list programs;
+
+/** The menus' items that depend on the desktop: the View menu's, and Configure application. */
+static void update_menus(void)
+{
+    view_menus(&desktop, &menus[2]);
+    options_items[0].enabled = configure_possible(&desktop);
+}
 
 /** Runs @p command, or COMMAND.COM itself, in @p folder away from the graphics mode, and comes back to it. */
 static void run(const char *folder, const char *command, bool wait)
@@ -230,8 +241,10 @@ int main(int argc, char **argv)
     schemes_defaults(&colour_sets);
     schemes_apply(&colour_sets.sets[colour_sets.current], &u.theme);
 
+    apps_defaults(&programs);
     view_init(&desktop, &u, &the_screen.small);
-    desktop.run = run;
+    desktop.apps = &programs;
+    desktop.run  = run;
     ui_menubar_draw(&u, &bar, -1);
     view_draw(&desktop);
 
@@ -249,7 +262,7 @@ int main(int argc, char **argv)
 
             if(menu >= 0)
             {
-                view_menus(&desktop, &menus[2]);
+                update_menus();
                 command = ui_menu_run(&u, &bar, menu, false);
             }
             else
@@ -261,7 +274,7 @@ int main(int argc, char **argv)
 
             if(menu >= 0 && (!u.click_menus || e.kind == EVENT_PRESS))
             {
-                view_menus(&desktop, &menus[2]);
+                update_menus();
                 command = ui_menu_run(&u, &bar, menu, true);
             }
             else if(menu < 0 && e.kind != EVENT_MOVE)
@@ -275,6 +288,9 @@ int main(int argc, char **argv)
                 break;
             case CMD_PREFERENCES:
                 preferences(&desktop);
+                break;
+            case CMD_CONFIGURE:
+                configure_application(&desktop);
                 break;
             case CMD_SCHEMES:
                 if(schemes_dialog(&u, &colour_sets))

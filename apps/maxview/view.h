@@ -24,6 +24,7 @@
 #ifndef MAXVIEW_VIEW_H
 #define MAXVIEW_VIEW_H
 
+#include "apps.h"
 #include "grid.h"
 #include "items.h"
 #include "tree.h"
@@ -73,6 +74,7 @@ typedef struct
     bool            tree_side;  ///< In a split active window, its tree has the frame.
     int             full;       ///< The window that fills the desktop, or -1.
     view_prefs      prefs;
+    app_list       *apps;  ///< The programs list, which gives applications and documents their icons; NULL for none.
     /// Runs @p command in @p folder, COMMAND.COM itself when it is NULL, away from the graphics mode; waits for a key
     /// after it when @p wait.
     void (*run)(const char *folder, const char *command, bool wait);
@@ -107,5 +109,8 @@ const char *view_other_folder(view *v);
 
 /** Shows @p folder in the active window, its item @p name in the selection frame and selected. */
 void view_go_to(view *v, const char *folder, const char *name);
+
+/** The icon set of an application or a document, as the programs list gives it. */
+int view_icon_set(const view *v, const item *it);
 
 #endif  // MAXVIEW_VIEW_H
