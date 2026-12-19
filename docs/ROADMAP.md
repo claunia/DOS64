@@ -733,7 +733,8 @@ These programs are excluded on purpose:
 - DR-DOS 6's second names of what DOS64 has: `DELWATCH` and `DELPURGE` (`UNDELETE`'s delete protection),
   `DISKMAP` (`MIRROR`), `SUPERPCK` and `PCKWIN.SYS` (`SMARTDRV`), `EDITOR` (`EDIT`), `TASKMAX` (`TASKMGR`), and
   COMMAND.COM's `DELQ`, `ERAQ`, `RENDIR` and `HILOAD` (`DEL /P`, `ERASE /P`, `REN` and `LH`), `SID` (`DEBUG`),
-  `XDEL` (`DELTREE`, which takes the features it lacks) and `XDIR` (`DIR`, likewise).
+  `XDEL` (`DELTREE`, which takes the features it lacks), `XDIR` (`DIR`, likewise) and `MEMMAX` (`EMM386`'s upper
+  memory switch, and `LOADFIX`, which DOS64 does not need).
 - DR-DOS 6's `SCRIPT`, which translated text files for PostScript printers, not wanted, and `CURSOR`, the cursor's
   flash rate on LCD screens, not applicable.
 - DR-DOS 6's `UNINSTAL` (removes DR-DOS from a disk), `DEVSWAP.COM` (SuperStor's drive letters) and `EEMS.SYS`
@@ -874,7 +875,6 @@ hardware or feature does not apply).
       `LOGIN` alone shows the directory of the security files, `\DRDOS` there, and `LOGIN dirpath` moves them; `LOCK`
       takes the same keys; with security on, a system started from a diskette reaches no fixed disk until LOGIN has the
       Master Key
-- [ ] `MEMMAX`: DR-DOS 6's switch of the lower, upper and video memory DOS programs may use, for the VDM's programs
 - [x] CONFIG.SYS: DR-DOS 6's `HIBUFFERS`, `HIDEVICE`, `HIDOS` and `HIINSTALL`, its names of `BUFFERSHIGH`,
       `DEVICEHIGH`, `DOS=HIGH` and `INSTALLHIGH`
 - [ ] CONFIG.SYS: DR-DOS 6's directives that DOS64 does not take yet (User Guide, chapter 11): `CHAIN`, `DRIVPARM`,
