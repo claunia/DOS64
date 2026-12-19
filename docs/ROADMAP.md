@@ -870,6 +870,15 @@ hardware or feature does not apply).
 - [x] `XDFCOPY`: copies XDF disks and image files, a disk to a disk (swapping on one drive), a disk to an image file
       and an image file to a disk, formatting the target as XDF, with `/Y` and `/NV`; only on real floppy drives; its
       HELP topic and a LEMU scenario
+- PC-DOS 7's Central Point Scheduler (PC DOS 7 User's Guide, chapter 16), which runs a command at the times set:
+  - [ ] `CPSCHED`, resident: at an event's time it warns for 15 seconds, then runs the event's command, whatever program
+        is running, and goes back to it; `CPSCHED /U` unloads it
+  - [ ] `SCHEDULE [program]`: the DOS Program Scheduler's calendar, with an icon on the days with events, and the
+        Scheduled Events list; Add, Edit and Delete through the Schedule or Edit an Event window (date, time, the
+        frequency: one time only, daily, workdays only, weekly, monthly on a fixed day or weekday, biweekly; the
+        event's command, or Browse for it); Options for the workdays and for the list showing the day's, the month's
+        or all events; the calendar's keys (the arrows a day and a week, PgUp and PgDn a month, Ctrl+arrows a year);
+        and saving the changes on Exit; its and CPSCHED's HELP topics and a LEMU scenario
 
 ### DR-DOS
 
