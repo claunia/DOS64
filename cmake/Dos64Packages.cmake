@@ -18,7 +18,8 @@
 #
 # DOS64's packages (D213): mkpkg makes NAME.PKG in <build>/packages for each definition in packages/, from the staged
 # tree, with each package's license texts and SOURCE.TXT naming DOS64_SOURCE_URL and the commits it is made from, and
-# the repository's index, INDEX.INI, signed in INDEX.SIG with DOS64_PACKAGE_KEY when it is set.
+# the repository's index, INDEX.INI, signed in INDEX.SIG, and each package in NAME.PKG.SIG, with DOS64_PACKAGE_KEY when
+# it is set: by default ~/dos64-packages.pem, when there is one.
 
 include_guard(GLOBAL)
 
@@ -28,8 +29,16 @@ set(DOS64_PACKAGES_DIR "${CMAKE_BINARY_DIR}/packages")
 set(DOS64_SOURCE_URL "https://github.com/claunia/DOS64"
     CACHE STRING "Where DOS64's source is published, which each package's SOURCE.TXT names")
 set(DOS64_PACKAGE_LEVEL 9 CACHE STRING "Zstandard's level for the packages, 1 to 22")
-set(DOS64_PACKAGE_KEY ""
-    CACHE FILEPATH "The private key, ECDSA P-256 in PEM, that signs the packages' index; empty for none")
+
+# The publisher's key, ~/dos64-packages.pem, signs the packages when it is there; empty signs nothing.
+set(default_key "")
+
+if(EXISTS "$ENV{HOME}/dos64-packages.pem")
+    set(default_key "$ENV{HOME}/dos64-packages.pem")
+endif()
+
+set(DOS64_PACKAGE_KEY "${default_key}"
+    CACHE FILEPATH "The private key, ECDSA P-256 in PEM, that signs the packages and their index; empty for none")
 
 # Puts the public keys of packages/KEYS, which PKG trusts to sign repositories, in \DOS64\PKGKEYS. Call before the
 # images target is added.
