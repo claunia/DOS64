@@ -495,8 +495,10 @@ bool pci_read_bar(const pci_device *d, uint32_t index, pci_bar *bar)
         else
             mask |= 0xFFFFFFFF00000000ULL;
 
+        // A 32-bit BAR whose address bits all read back as zero is not implemented: its upper half, set to ones
+        // above, must not make it look 4 GB long.
         bar->address      = (original & ~0xFULL) | (uint64_t)upper << 32;
-        bar->size         = mask ? ~mask + 1 : 0;
+        bar->size         = (wide ? mask : mask & 0xFFFFFFFFULL) ? ~mask + 1 : 0;
         bar->prefetchable = original & 8;
     }
 
