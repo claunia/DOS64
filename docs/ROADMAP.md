@@ -880,6 +880,17 @@ hardware or feature does not apply).
         Options for the workdays and for the list showing the day's, the month's or all events; the calendar's keys
         (the arrows a day and a week, PgUp and PgDn a month, Ctrl+arrows a year); and saving the changes on Exit; its
         HELP topic and a LEMU scenario
+- `ACCESS`, DOS64's keyboard, mouse and sound access aids, after IBM's AccessDOS (PC DOS 7 User's Guide, appendix on
+  the IBM Independence Series):
+  - [ ] The kernel's keyboard filters: StickyKeys (Shift, Ctrl and Alt pressed one at a time), SlowKeys (a key taken
+        only once held for a time), BounceKeys (a key pressed again too soon ignored), RepeatKeys (the repeat's delay
+        and rate), and ToggleKeys (a beep for Caps, Num and Scroll Lock), on PS/2 and USB keyboards alike; unit tested
+  - [ ] MouseKeys: the numeric keypad moves the mouse pointer and presses its buttons
+  - [ ] ShowSounds: the screen flashes, or shows a note, when the computer beeps or makes a sound
+  - [ ] SerialKeys: a device on a serial port that types and moves the mouse, by the GIDEI protocol AccessDOS took
+  - [ ] `ACCESS`: its menu to turn each aid on and off and set it, its switches, its settings kept across restarts, and
+        the keys that turn the aids on from the keyboard (five Shifts for StickyKeys); its HELP topic and a LEMU
+        scenario
 
 ### DR-DOS
 
