@@ -1047,6 +1047,8 @@ installs and removes FreeDOS's packages too. SETUP installs them itself, with `l
       `GAMES` and the other groups), with `C:\FREEDOS\BIN` added to the PATH in AUTOEXEC.BAT (D214), recorded with
       their files so that they are removed whole; their 16-bit programs run in the VDM (D216)
 - [x] A package named by its file, `PKG INSTALL D:\DEBUG.ZIP`, installed from it, checked by its `.SIG` beside it
+- [x] `PKG REPO ADD prefix FDNPKG.CFG`: the FreeDOS repositories its `REPO` lines name, a file or an address, added as
+      `prefix-GROUP`
 - [x] Of a package that several repositories have, the newest version; of the same version, the first repository's
 - [ ] The USB images: mkimage makes two, to be written to a USB stick and started on a UEFI computer. The installer,
       `dos64-usb-installer.img`, has DOS64 alone to start from, every package in `\PACKAGES` as a repository, its

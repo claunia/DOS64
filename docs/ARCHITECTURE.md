@@ -3824,8 +3824,10 @@ a repository without `INDEX.INI` but with `index.gz` is one group of FreeDOS's p
 tab-separated, of each package's name, version, description and its ZIP's CRC-32, under an `FD-REPOv1` line. The index
 gives no size, no SHA-256, no dependencies and no signature, so the package downloaded is checked by its CRC-32 alone,
 its size is shown as `?`, and the repository, which nobody signed, is used only with `/UNSIGNED`, as any unsigned
-repository is; DOS64's own repository, which mirrors FreeDOS's packages signed, is the way to have them checked. A
-package may be named by its file, `PKG INSTALL D:\DEBUG.ZIP`: it is the only offer of its name, checked by its `.SIG`
-beside it or installed unsigned with `/UNSIGNED`. When several repositories offer a package, PKG takes the newest
-version, whichever repository has it; of the same version, the repository listed first, and the others' are not offered
-at all, so a list shows it once.
+repository is; DOS64's own repository, which mirrors FreeDOS's packages signed, is the way to have them checked. `PKG
+REPO ADD prefix FDNPKG.CFG`, a file or an address ending in `.CFG`, adds every repository that FreeDOS's FDNPKG
+configuration names on its `REPO` lines, as `prefix-GROUP`, so FreeDOS 1.3's fourteen groups are added at once; PKG
+holds 32 repositories. A package may be named by its file, `PKG INSTALL D:\DEBUG.ZIP`: it is the only offer of its name,
+checked by its `.SIG` beside it or installed unsigned with `/UNSIGNED`. When several repositories offer a package, PKG
+takes the newest version, whichever repository has it; of the same version, the repository listed first, and the others'
+are not offered at all, so a list shows it once.

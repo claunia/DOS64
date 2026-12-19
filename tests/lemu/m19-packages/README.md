@@ -42,7 +42,11 @@ if=none,id=r,format=raw,file=repo.img -device ide-hd,drive=r,bus=ahci.2"`; it is
    it with `/UNSIGNED`. `PKG REPO ADD FDBASE https://www.ibiblio.org/pub/micro/pc-stuff/freedos/files/
    repositories/1.3/base` (one word), then `PKG UPDATE` says FreeDOS's repositories are used only with `/UNSIGNED`; `PKG
    UPDATE /UNSIGNED` lists FDBASE with 57 packages. Without DOS64's repository, `PKG INSTALL CHOICE /UNSIGNED /Y`
-   installs it from FDBASE, its size shown as `?`, and `C:\FREEDOS\BIN\CHOICE /C:YN Works` asks.
+   installs it from FDBASE, its size shown as `?`, and `C:\FREEDOS\BIN\CHOICE /C:YN Works` asks. `PKG REPO ADD FD
+   http://www.ibiblio.org/pub/micro/pc-stuff/freedos/files/repositories/1.3/fdnpkg.cfg` adds FD-BASE to FD-UTIL, 14
+   repositories; with `PKG REPO ADD DOS64 https://claunia.com/dos64/packages` after them, `PKG UPDATE /UNSIGNED` lists
+   all 16, `PKG INFO CHOICE DEBUG /UNSIGNED` gives CHOICE 4.4a from FDBASE, the first of the four with that version, and
+   DEBUG 2.51 from DOS64, newer than FreeDOS's 2.50; `PKG LIST /AVAILABLE /UNSIGNED` lists CHOICE once.
 
 ## Expected result
 

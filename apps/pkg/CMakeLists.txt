@@ -26,6 +26,7 @@ set(lib "${CMAKE_CURRENT_SOURCE_DIR}/../../lib")
 
 add_executable(pkg
     autoexec.c
+    fdnpkg.c
     http.c
     pkg.c
     repository.c

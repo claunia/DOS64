@@ -32,6 +32,7 @@
 #include <efiboot/efiboot.h>
 #include <pkg/resolve.h>
 
+#include "fdnpkg.h"
 #include "http.h"
 #include "pkg.h"
 
@@ -950,6 +951,61 @@ static int cmd_owner(char **paths, int count)
     return count ? PKG_EXIT_DONE : PKG_EXIT_SYNTAX;
 }
 
+/** Adds, before saving them, the repositories FDNPKG.CFG at @p location names, as @p prefix-GROUP. */
+static bool add_fdnpkg(const char *prefix, const char *location)
+{
+    char *text = pkg_read_location(&s, location);
+
+    if(!text)
+    {
+        out("%s cannot be read\n", location);
+        return false;
+    }
+
+    char (*locations)[PKG_PATH_MAX] = calloc(MAX_REPOSITORIES, PKG_PATH_MAX);
+    int found = locations ? fdnpkg_repositories(text, locations[0], PKG_PATH_MAX, MAX_REPOSITORIES) : 0;
+
+    free(text);
+
+    for(int i = 0; i < found; i++)
+    {
+        char name[PKG_NAME_MAX];
+        bool there = false;
+
+        fdnpkg_repository_name(prefix, locations[i], name, sizeof(name));
+
+        // A repository listed already, by its name or its location, stays as it is.
+        for(int j = 0; j < s.repository_count && !there; j++)
+            there = !dos64_stricmp(s.repositories[j].name, name) ||
+                    !dos64_stricmp(s.repositories[j].location, locations[i]);
+
+        if(there)
+        {
+            out("%-16s %s is there already\n", name, locations[i]);
+            continue;
+        }
+
+        if(s.repository_count == MAX_REPOSITORIES)
+        {
+            out("%-16s %s cannot be added: there are %d repositories\n", name, locations[i], MAX_REPOSITORIES);
+            continue;
+        }
+
+        repository *r = &s.repositories[s.repository_count++];
+
+        memset(r, 0, sizeof(*r));
+        snprintf(r->name, sizeof(r->name), "%s", name);
+        snprintf(r->location, sizeof(r->location), "%s", locations[i]);
+        out("%-16s %s\n", r->name, r->location);
+    }
+
+    free(locations);
+
+    if(!found) out("%s names no repository (REPO lines)\n", location);
+
+    return found > 0;
+}
+
 static int cmd_repositories(char **words, int count)
 {
     if(!count || !dos64_stricmp(words[0], "LIST"))
@@ -969,7 +1025,14 @@ static int cmd_repositories(char **words, int count)
         return PKG_EXIT_DONE;
     }
 
-    if(!dos64_stricmp(words[0], "ADD") && count == 3)
+    size_t length = count == 3 ? strlen(words[2]) : 0;
+
+    // FreeDOS's FDNPKG.CFG: the repositories its REPO lines name, as NAME-GROUP.
+    if(!dos64_stricmp(words[0], "ADD") && count == 3 && length > 4 && !dos64_stricmp(words[2] + length - 4, ".CFG"))
+    {
+        if(!add_fdnpkg(words[1], words[2])) return PKG_EXIT_ERROR;
+    }
+    else if(!dos64_stricmp(words[0], "ADD") && count == 3)
     {
         if(s.repository_count == MAX_REPOSITORIES || strlen(words[1]) >= PKG_NAME_MAX ||
            strlen(words[2]) >= PKG_PATH_MAX)
@@ -1012,7 +1075,7 @@ static int cmd_repositories(char **words, int count)
     }
     else
     {
-        out("PKG REPO [LIST | ADD name location | REMOVE name]\n");
+        out("PKG REPO [LIST | ADD name location | ADD prefix FDNPKG.CFG | REMOVE name]\n");
         return PKG_EXIT_SYNTAX;
     }
 
@@ -1060,7 +1123,7 @@ static void usage(void)
         "PKG FILES package...\n"
         "PKG OWNER file...\n"
         "PKG UPDATE\n"
-        "PKG REPO [LIST | ADD name location | REMOVE name]\n\n"
+        "PKG REPO [LIST | ADD name location | ADD prefix FDNPKG.CFG | REMOVE name]\n\n"
         "  /Y          Does not ask before installing or removing.\n"
         "  /FORCE      Writes over files of no package, and installs again.\n"
         "  /SOURCES    Installs a FreeDOS package's sources too.\n"

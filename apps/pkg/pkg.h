@@ -30,7 +30,7 @@
 #include <pkg/index.h>
 #include <pkg/install.h>
 
-#define MAX_REPOSITORIES 16
+#define MAX_REPOSITORIES 32
 
 /// PKG's settings, on the drive DOS64 started from: the repositories, as "name=location" in [Repositories].
 #define PKG_SETTINGS "DOS64\\PKG.INI"
@@ -121,6 +121,12 @@ bool pkg_fetch(const pkg_state *s, const repository *r, const char *file, char *
  * written.
  */
 int pkg_freedos_path(const pkg_state *s);
+
+/**
+ * The text of the file at @p location, a path or an http:// or https:// address, from malloc; NULL, having said why
+ * when it could not be fetched, when it cannot be had.
+ */
+char *pkg_read_location(const pkg_state *s, const char *location);
 
 /** The newest offer of @p name, or NULL. */
 const offer *pkg_find_offer(const pkg_state *s, const char *name);

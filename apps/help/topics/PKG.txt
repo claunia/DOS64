@@ -15,7 +15,7 @@ PKG VERIFY [package...]
 PKG FILES package...
 PKG OWNER file...
 PKG UPDATE
-PKG REPO [LIST | ADD name location | REMOVE name]
+PKG REPO [LIST | ADD name location | ADD prefix FDNPKG.CFG | REMOVE name]
 
   /Y          Does not ask before installing or removing.
   /FORCE      Writes over files of no package, and installs again.
@@ -65,7 +65,9 @@ A FreeDOS repository is one of FreeDOS's groups, as
 https://www.ibiblio.org/pub/micro/pc-stuff/freedos/files/repositories/1.3/base,
 with its packages and their index, index.gz. FreeDOS does not sign it, and
 its packages are checked by the CRC-32 it gives: PKG uses it only with
-/UNSIGNED.
+/UNSIGNED. REPO ADD given FreeDOS's FDNPKG.CFG, a file or an address ending
+in .CFG, adds each repository its REPO lines name, as prefix-GROUP: FD-BASE,
+FD-UTIL.
 
 When several repositories have a package, PKG takes its newest version; of
 the same version, the one of the repository listed first.
@@ -86,6 +88,11 @@ Lists the packages whose name, title or description has "editor".
 
   PKG REPO ADD FREEDOS D:\FREEDOS\PACKAGES
 Adds a repository of FreeDOS's packages on drive D:.
+
+  PKG REPO ADD FD http://www.ibiblio.org/pub/micro/pc-stuff/freedos/files/
+      repositories/1.3/fdnpkg.cfg
+Adds FreeDOS 1.3's repositories, FD-BASE to FD-UTIL, from its FDNPKG.CFG,
+the address on one line.
 
   PKG REPO ADD FDBASE D:\BASE
   PKG INSTALL CHOICE /UNSIGNED

@@ -371,6 +371,29 @@ char *pkg_fetch_signature(const pkg_state *s, const repository *r, const char *f
     return text;
 }
 
+char *pkg_read_location(const pkg_state *s, const char *location)
+{
+    if(!http_is_url(location)) return read_all(location, NULL);
+
+    char        top[PKG_PATH_MAX], path[PKG_PATH_MAX + 32], base[PKG_PATH_MAX], why[512];
+    const char *slash = strrchr(location, '/');
+
+    // Fetched as a repository's file is: the address up to its last part, then that part.
+    if(!slash || (size_t)(slash - location) >= sizeof(base)) return NULL;
+
+    snprintf(base, sizeof(base), "%.*s", (int)(slash - location), location);
+    pkg_full_path(s, PKG_CACHE, top, sizeof(top));
+    dos64_mkdir(top);
+    snprintf(path, sizeof(path), "%s\\FETCHED.TMP", top);
+
+    char *text = get_file(base, slash + 1, path, false, NULL, why, sizeof(why)) ? read_all(path, NULL) : NULL;
+
+    if(!text) printf("%s\n", why);
+
+    dos64_delete(path);
+    return text;
+}
+
 bool pkg_fetch(const pkg_state *s, const repository *r, const char *file, char *out, size_t size)
 {
     if(!http_is_url(r->location))
