@@ -3619,3 +3619,15 @@ read or write of 16 sectors or more, as the sector IOCTLs already did, now goes 
 read then takes from the cache the sectors it holds, which are newer than the disk's; a long write gives its data to the
 cached copies of its sectors and marks them clean, so that the old data is never written over it. Small transfers, and
 so the filesystems' structures, keep the cache and its write-behind. The same write ran at 45 MB/s.
+
+### D205: POWER sets how the kernel halts programs that poll, and shows the power sources from ACPI
+
+2026-12-19. MS-DOS's POWER was a driver that drove APM and, with ADV, noticed programs polling the keyboard and let the
+processor rest. DOS64's kernel halts the processor whenever a program waits, so POWER keeps the part that still matters:
+with ADV, a run of system calls that only asked whether a key was pressed (CONSOLE_STATUS returning 0, KEYBOARD_READ
+finding none) or what time it is (TICKS, GET_TIME) halts the program until the next interrupt, after 64 of them (MIN), 8
+(REG, the setting the kernel starts with) or each (MAX); any other call ends the run, so a program doing work is not
+slowed. MICROSECONDS does not count: the monotonic clocks of libc and the VDM use it to time their work. STD and OFF
+never halt a polling program. DOS64_SYS_POWER_SETTING sets it; DOS64_SYS_POWER_STATUS gives it with the time the
+processor spent halted since start-up, which kernel_wait() counts, the polls halted, and the AC adapter and batteries as
+ACPI's _PSR, _BIX or _BIF and _BST describe them. APM is not used: DOS64 runs on UEFI machines, which have ACPI.

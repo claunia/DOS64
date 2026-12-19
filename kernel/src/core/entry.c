@@ -60,6 +60,7 @@
 #include "core/nls.h"
 #include "core/packet.h"
 #include "core/power.h"
+#include "core/powersave.h"
 #include "core/redirect.h"
 #include "core/session.h"
 #include "core/sockets.h"
@@ -178,6 +179,7 @@ __attribute__((ms_abi)) _Noreturn void kernel_entry(dos64_boot_info *info)
     dirs_init();
     append_syscalls_init();
     protect_syscalls_init();
+    power_syscalls_init();
     break_init();
     critical_init();
     hooks_init();

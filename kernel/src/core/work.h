@@ -27,6 +27,8 @@
 #ifndef DOS64_KERNEL_CORE_WORK_H
 #define DOS64_KERNEL_CORE_WORK_H
 
+#include <stdint.h>
+
 #include <stdbool.h>
 
 typedef void (*work_function)(void *argument);
@@ -53,6 +55,9 @@ void work_run_safe(void);
  * run while another piece of work is in progress: work that must not overlap with itself has to guard against that.
  */
 void kernel_wait(void);
+
+/** Microseconds the processor spent halted in kernel_wait() since start-up. */
+uint64_t work_idle_microseconds(void);
 
 /** Called each time the kernel waits, for the TSR idle and timer hooks; set once at start-up. */
 extern void (*work_idle_hook)(void);

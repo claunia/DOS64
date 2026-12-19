@@ -24,6 +24,7 @@
 #include <base/string.h>
 
 #include "core/log.h"
+#include "core/powersave.h"
 #include "core/syscall.h"
 #include "core/work.h"
 #include "mm/pmm.h"
@@ -77,6 +78,9 @@ void syscall_dispatch(syscall_frame *frame)
     frame->rax = (uint64_t)result;
 
     if(syscall_after_hooks) syscall_after_hooks(number);
+
+    // A program that polls and finds nothing may be halted until an interrupt (D205).
+    power_after_call(number, result);
 
     if(syscall_after) syscall_after(frame, number);
 

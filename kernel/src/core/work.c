@@ -24,6 +24,7 @@
 #include "core/work.h"
 #include "arch/cpu.h"
 #include "core/log.h"
+#include "dev/timer.h"
 
 #define QUEUE_SIZE 256
 
@@ -105,6 +106,8 @@ void work_run_safe(void)
 
 void (*work_idle_hook)(void);
 
+static uint64_t idle_microseconds;
+
 static unsigned busy;
 
 void work_busy_enter(void) { busy++; }
@@ -122,10 +125,18 @@ void kernel_wait(void)
     cpu_disable_interrupts();
 
     if(head == tail)
+    {
+        // The time halted, for POWER (D205).
+        uint64_t start = timer_microseconds();
+
         cpu_wait_for_interrupt();
+        idle_microseconds += timer_microseconds() - start;
+    }
     else
         cpu_enable_interrupts();
 }
+
+uint64_t work_idle_microseconds(void) { return idle_microseconds; }
 
 _Noreturn void kernel_idle(void)
 {

@@ -59,6 +59,7 @@ dos64_add_kernel_image(kernel
     src/core/nls.c
     src/core/panic.c
     src/core/power.c
+    src/core/powersave.c
     src/core/session.c
     src/core/bootmenu.c
     src/core/config.c

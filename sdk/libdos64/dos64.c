@@ -309,6 +309,12 @@ int64_t dos64_reboot(void) { return dos64_syscall(DOS64_SYS_REBOOT, 0, 0, 0, 0, 
 
 int64_t dos64_power_off(void) { return dos64_syscall(DOS64_SYS_POWER_OFF, 0, 0, 0, 0, 0, 0); }
 
+int64_t dos64_power_setting(int setting)
+{ return dos64_syscall(DOS64_SYS_POWER_SETTING, (uint64_t)setting, 0, 0, 0, 0, 0); }
+
+int64_t dos64_get_power_status(dos64_power_status *status)
+{ return dos64_syscall(DOS64_SYS_POWER_STATUS, (uintptr_t)status, 0, 0, 0, 0, 0); }
+
 int64_t dos64_debug_load(const char *path, const char *command_line, dos64_debug_registers *registers)
 { return dos64_syscall(DOS64_SYS_DEBUG_LOAD, (uint64_t)path, (uint64_t)command_line, (uint64_t)registers, 0, 0, 0); }
 

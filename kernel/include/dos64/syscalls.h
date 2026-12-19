@@ -395,6 +395,43 @@ extern "C"
         dos64_extent *extents;
     } dos64_file_extents;
 
+#define DOS64_BATTERIES       4            ///< Batteries dos64_power_status describes at most.
+#define DOS64_BATTERY_UNKNOWN 0xFFFFFFFFU  ///< A battery value its firmware does not know.
+
+#define DOS64_BATTERY_DISCHARGING 0x01
+#define DOS64_BATTERY_CHARGING    0x02
+#define DOS64_BATTERY_CRITICAL    0x04
+
+    /** A battery, as ACPI's _BIX or _BIF and _BST describe it. */
+    typedef struct
+    {
+        uint8_t  present;    ///< A battery is in the bay.
+        uint8_t  milliamps;  ///< Capacities in mAh and rates in mA; otherwise mWh and mW.
+        uint8_t  rechargeable;
+        uint8_t  reserved;
+        uint32_t state;                                      ///< DOS64_BATTERY_* bits.
+        uint32_t design_capacity, full_capacity, remaining;  ///< DOS64_BATTERY_UNKNOWN when not known.
+        uint32_t rate;                                       ///< Of charge or discharge.
+        uint32_t design_voltage, voltage;                    ///< mV.
+        uint32_t warning, low;                               ///< The capacities at which the firmware warns.
+        uint32_t cycles;                                     ///< Charge cycles.
+        char     model[32], serial[32], type[32], oem[32];
+    } dos64_battery;
+
+    /** What DOS64_SYS_POWER_STATUS gives. */
+    typedef struct
+    {
+        uint32_t      size;     ///< Of this structure, set by the caller.
+        uint8_t       setting;  ///< DOS64_POWER_*.
+        int8_t        ac;       ///< 1 on mains power, 0 on batteries, -1 when no AC adapter tells.
+        uint8_t       battery_count;
+        uint8_t       reserved;
+        uint64_t      idle_us;       ///< Microseconds the processor was halted since start-up.
+        uint64_t      up_us;         ///< Microseconds since start-up.
+        uint64_t      halted_polls;  ///< Times a polling program was halted.
+        dos64_battery batteries[DOS64_BATTERIES];
+    } dos64_power_status;
+
     /** What DOS64_IOCTL_IDENTIFY gives. */
     typedef struct
     {
@@ -598,6 +635,22 @@ extern "C"
 
 /** (): turns the computer off. */
 #define DOS64_SYS_POWER_OFF 0x0821
+
+/**
+ * (DOS64_POWER_*, or -1 to ask): how the kernel saves power while programs wait, as MS-DOS's POWER did (D205);
+ * returns the old setting. With DOS64_POWER_ADV_*, a program that only asks whether a key or the time has come is
+ * halted until the next interrupt, the sooner the higher the level.
+ */
+#define DOS64_SYS_POWER_SETTING 0x0822
+
+/** (dos64_power_status *): the power setting, how idle the processor has been, the AC adapter and the batteries. */
+#define DOS64_SYS_POWER_STATUS 0x0823
+
+#define DOS64_POWER_OFF     0  ///< Programs that poll are never halted.
+#define DOS64_POWER_STD     1  ///< The same: only programs that wait halt the processor.
+#define DOS64_POWER_ADV_MIN 2  ///< A program is halted after 64 polls in a row that found nothing.
+#define DOS64_POWER_ADV_REG 3  ///< After 8: the default.
+#define DOS64_POWER_ADV_MAX 4  ///< After every one.
 
 /// UEFI variable attributes.
 #define DOS64_UEFI_NON_VOLATILE 0x01
