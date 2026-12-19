@@ -1,0 +1,113 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * This file is part of DOS64.
+ * Copyright (c) 2026 Natalia Portillo.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+/**
+ * @file items.h
+ * @brief What a MAXVIEW window shows: its items, their kinds, ViewMAX's orders and wildcards, and its information line.
+ */
+
+#ifndef MAXVIEW_ITEMS_H
+#define MAXVIEW_ITEMS_H
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C"
+{
+#endif
+
+#define ITEM_NAME 256  ///< Bytes of a name, UTF-8.
+
+    typedef enum
+    {
+        ITEM_NEW_FOLDER,  ///< Always first in a folder's window: opening it makes a folder.
+        ITEM_FOLDER,
+        ITEM_APPLICATION,  ///< .EXE, .COM, .BAT and .BTM files.
+        ITEM_DOCUMENT,
+        ITEM_DRIVE,
+    } item_kind;
+
+    /// A drive's kind, as its icon shows it.
+    typedef enum
+    {
+        DRIVE_DISKETTE,
+        DRIVE_HARD_DISK,
+        DRIVE_CDROM,
+        DRIVE_NETWORK,
+        DRIVE_RAM,
+    } drive_kind;
+
+    typedef struct
+    {
+        item_kind  kind;
+        char       name[ITEM_NAME];
+        uint64_t   size;
+        uint32_t   when;  ///< (year - 1980) << 25 | month << 21 | day << 16 | hour << 11 | minute << 5, as it sorts.
+        uint8_t    attributes;  ///< DOS's: 01h read-only, 02h hidden, 04h system, 10h directory, 20h archive.
+        uint8_t    drive;       ///< A drive's: 1 for A:.
+        drive_kind drive_type;
+        bool       selected;
+    } item;
+
+    typedef struct
+    {
+        item *items;
+        int   count, capacity;
+    } item_list;
+
+    typedef enum
+    {
+        ORDER_NAME,
+        ORDER_TYPE,
+        ORDER_SIZE,
+        ORDER_DATE,
+    } item_order;
+
+    void  items_clear(item_list *l);
+    void  items_free(item_list *l);
+    item *items_add(item_list *l, item_kind kind, const char *name);
+
+    /** The kind of a file of these attributes and name. */
+    item_kind items_kind_of(const char *name, uint8_t attributes);
+
+    /** The type of a name: what follows its last dot, or "". */
+    const char *items_type(const char *name);
+
+    /** Whether @p name matches the DOS wildcard @p pattern, as ? and * do, whatever their case; *.* matches all. */
+    bool items_match(const char *pattern, const char *name);
+
+    /**
+     * Sorts as ViewMAX's View menu does: New Folder first, the folders by name, then the files by name, by type and
+     * name, by size, the largest first, or by date, the newest first.
+     */
+    void items_sort(item_list *l, item_order order);
+
+    /** @p value with a comma every three digits, as 6,323,154. */
+    void items_thousands(uint64_t value, char *out, size_t size);
+
+    /** The information line of a window: "4 folder(s).  297,595 bytes in 49 file(s)", and " sorted by ..." when
+     *  @p order_too. */
+    void items_info(const item_list *l, item_order order, bool order_too, char *out, size_t size);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif  // MAXVIEW_ITEMS_H

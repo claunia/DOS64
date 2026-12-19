@@ -33,10 +33,9 @@
 #define DOUBLE_CLICK 400  ///< Milliseconds within which a second press is a double click.
 #define DOUBLE_NEAR  4    ///< Pixels it may be from the first.
 
-static int      last_x = -1, last_y = -1;
-static unsigned last_buttons;
-static int64_t  last_press = -DOUBLE_CLICK;
-static int      press_x, press_y;
+static int     last_x = -1, last_y = -1;
+static int64_t last_press = -DOUBLE_CLICK;
+static int     press_x, press_y;
 
 static unsigned shift_state(void)
 {
@@ -52,45 +51,91 @@ static unsigned shift_state(void)
     return shift;
 }
 
-/** What the mouse did since the last look, or false when nothing. */
-static bool mouse_event(event *e)
+/// Events the mouse made between two looks, given out one at a time.
+static event pending[8];
+static int   pending_count, pending_next;
+static bool  down;  ///< The left button, as the events given out have it.
+
+/** A press or a release, a press a double click when it comes soon after the last one near it. */
+static void queue_button(bool press, int x, int y, unsigned buttons, unsigned shift)
 {
-    dos64_mouse_status status;
+    if(pending_count == (int)(sizeof(pending) / sizeof(pending[0]))) return;
 
-    if(dos64_mouse_get_status(&status) < 0) return false;
+    event *e = &pending[pending_count++];
 
-    e->x       = status.x;
-    e->y       = status.y;
-    e->buttons = status.buttons;
-    e->shift   = shift_state();
+    *e = (event){.kind = press ? EVENT_PRESS : EVENT_RELEASE, .x = x, .y = y, .buttons = buttons, .shift = shift};
 
-    bool was = last_buttons & DOS64_MOUSE_LEFT, is = status.buttons & DOS64_MOUSE_LEFT;
-
-    last_buttons = status.buttons;
-
-    if(is && !was)
+    if(press)
     {
         int64_t now = dos64_ticks();
 
-        e->kind =
-            now - last_press < DOUBLE_CLICK && abs(e->x - press_x) <= DOUBLE_NEAR && abs(e->y - press_y) <= DOUBLE_NEAR
-                ? EVENT_DOUBLE
-                : EVENT_PRESS;
+        if(now - last_press < DOUBLE_CLICK && abs(x - press_x) <= DOUBLE_NEAR && abs(y - press_y) <= DOUBLE_NEAR)
+            e->kind = EVENT_DOUBLE;
 
         // A double click ends the pair: a third press starts another.
         last_press = e->kind == EVENT_DOUBLE ? -DOUBLE_CLICK : now;
-        press_x    = e->x;
-        press_y    = e->y;
+        press_x    = x;
+        press_y    = y;
     }
-    else if(!is && was)
-        e->kind = EVENT_RELEASE;
-    else if(e->x != last_x || e->y != last_y)
-        e->kind = EVENT_MOVE;
-    else
-        return false;
 
-    last_x = e->x;
-    last_y = e->y;
+    down = press;
+}
+
+/**
+ * What the mouse did since the last look, or false when nothing. The button's presses and releases are counted by
+ * DOS64 between looks, so that a click quicker than a look is not lost.
+ */
+static bool mouse_event(event *e)
+{
+    if(pending_next < pending_count)
+    {
+        *e = pending[pending_next++];
+        return true;
+    }
+
+    pending_count = pending_next = 0;
+
+    dos64_mouse_status status;
+    dos64_mouse_count  presses = {0}, releases = {0};
+
+    if(dos64_mouse_get_status(&status) < 0) return false;
+
+    dos64_mouse_presses(0, &presses);
+    dos64_mouse_releases(0, &releases);
+
+    unsigned shift = shift_state();
+    int      p = presses.count, r = releases.count;
+
+    // The transitions in turn, from the state the last events left.
+    while(p > 0 || r > 0)
+    {
+        if(!down && p > 0)
+        {
+            queue_button(true, presses.x, presses.y, status.buttons, shift);
+            p--;
+        }
+        else if(down && r > 0)
+        {
+            queue_button(false, releases.x, releases.y, status.buttons, shift);
+            r--;
+        }
+        else
+            break;
+    }
+
+    if(pending_count)
+    {
+        last_x = status.x;
+        last_y = status.y;
+        *e     = pending[pending_next++];
+        return true;
+    }
+
+    if(status.x == last_x && status.y == last_y) return false;
+
+    *e     = (event){.kind = EVENT_MOVE, .x = status.x, .y = status.y, .buttons = status.buttons, .shift = shift};
+    last_x = status.x;
+    last_y = status.y;
     return true;
 }
 
@@ -104,6 +149,9 @@ void input_next(event *e, unsigned milliseconds)
 
         if(key >= 0)
         {
+            // The extended keys, as the arrows and Home, come with E0h for a character: the same as the keypad's.
+            if((key & 0xFF) == 0xE0 && (key >> 8)) key &= 0xFF00;
+
             *e = (event){.kind = EVENT_KEY, .x = last_x, .y = last_y, .key = (uint16_t)key, .shift = shift_state()};
             return;
         }

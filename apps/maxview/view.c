@@ -1,0 +1,1177 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * This file is part of DOS64.
+ * Copyright (c) 2026 Natalia Portillo.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+/**
+ * @file view.c
+ * @brief MAXVIEW's desktop: its two windows, each the drives or a folder, split into a tree and the folder or not.
+ *
+ * As ViewMAX's: the top window starts split, the current drive's tree on its left and its folder on the right, and the
+ * bottom one shows the drives. Opening a drive or a folder shows it in the same window; closing goes up a level, and
+ * from a drive's root back to the drives. Its icons are MAXVIEW's own drawings (D229).
+ */
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include <dos64/dos64.h>
+
+#include "commands.h"
+#include "fs.h"
+#include "view.h"
+
+#define TREE_W    226  ///< The left of a split window.
+#define FULL_TOP  25
+#define FULL_H    455
+#define TREE_STEP 24  ///< Pixels a level of the tree is indented.
+#define LINE      16
+
+#define KEY_TAB       0x0F09
+#define KEY_SHIFT_TAB 0x0F00
+#define KEY_ENTER     0x1C0D
+#define KEY_SPACE     0x3920
+#define KEY_UP        0x4800
+#define KEY_DOWN      0x5000
+#define KEY_LEFT      0x4B00
+#define KEY_RIGHT     0x4D00
+#define KEY_HOME      0x4700
+#define KEY_END       0x4F00
+#define KEY_PGUP      0x4900
+#define KEY_PGDN      0x5100
+#define KEY_CTRL_PGUP 0x8400
+#define KEY_CTRL_PGDN 0x7600
+#define KEY_F5        0x3F00
+#define KEY_ALT_F4    0x6B00
+#define KEY_ALT_F5    0x6C00
+#define KEY_PLUS      0x4E2B
+#define KEY_MINUS     0x4A2D
+
+static void present(view *v, gfx_rect r)
+{
+    if(v->u->present) v->u->present(r);
+}
+
+// ----- What windows show
+
+static void load_contents(contents *c)
+{
+    // A folder that cannot be read shows only its New Folder.
+    if(c->drives)
+        fs_drives(&c->items);
+    else
+        fs_folder(c->path, c->wildcard, &c->items);
+
+    items_sort(&c->items, c->order);
+
+    if(c->focus >= c->items.count) c->focus = c->items.count ? c->items.count - 1 : 0;
+}
+
+/** Reads what the window shows again, and its tree. */
+static void refresh(view_window *w)
+{
+    load_contents(&w->c);
+
+    if(w->split && !w->c.drives)
+    {
+        char root[4] = {w->c.path[0], ':', '\\', '\0'};
+
+        tree_load(&w->tree, root);
+        w->tree_bar = tree_find(&w->tree, w->c.path);
+
+        if(w->tree_bar < 0) w->tree_bar = 0;
+
+        w->tree_focus = w->tree_bar;
+    }
+}
+
+static void show_folder(view_window *w, const char *path)
+{
+    snprintf(w->c.path, sizeof(w->c.path), "%s", path);
+    w->c.drives = false;
+    w->c.focus  = 0;
+    w->c.top    = 0;
+    refresh(w);
+}
+
+static void show_drives(view_window *w)
+{
+    w->c.drives = true;
+    w->c.focus  = 0;
+    w->c.top    = 0;
+    w->split    = false;
+    load_contents(&w->c);
+}
+
+void view_init(view *v, ui *u, const gfx_font *small)
+{
+    memset(v, 0, sizeof(*v));
+    v->u     = u;
+    v->small = small;
+    v->full  = -1;
+
+    v->win[0].r = (gfx_rect){16, 25, 608, 216};
+    v->win[1].r = (gfx_rect){16, 253, 608, 227};
+
+    for(int i = 0; i < 2; i++)
+    {
+        snprintf(v->win[i].c.wildcard, sizeof(v->win[i].c.wildcard), "*.*");
+        v->win[i].tree.list = fs_subfolders;
+    }
+
+    char current[VIEW_PATH];
+
+    fs_current(0, current, sizeof(current));
+    v->win[0].split = true;
+    show_folder(&v->win[0], current);
+    show_drives(&v->win[1]);
+}
+
+// ----- Layout
+
+static gfx_rect window_rect(const view *v, int i)
+{ return v->full == i ? (gfx_rect){16, FULL_TOP, 608, FULL_H} : v->win[i].r; }
+
+static bool visible(const view *v, int i) { return v->full < 0 || v->full == i; }
+
+/** The frames of window @p i: its tree's and its contents', or the one frame of an unsplit window. */
+static void frames(view *v, int i, ui_window *left, ui_window *right, char *title, char *info, char *title2,
+                   char *info2)
+{
+    view_window *w      = &v->win[i];
+    gfx_rect     r      = window_rect(v, i);
+    bool         active = v->active == i;
+    contents    *c      = &w->c;
+
+    if(c->drives)
+        snprintf(title, 64, "Disk Drives:");
+    else
+        snprintf(title, VIEW_PATH + 20, "%s%s%s", c->path, c->path[strlen(c->path) - 1] == '\\' ? "" : "\\",
+                 c->wildcard);
+
+    if(c->drives)
+        info[0] = '\0';
+    else
+        items_info(&c->items, c->order, !w->split, info, 128);
+
+    if(!w->split)
+    {
+        *right = (ui_window){
+            .r = r, .title = title, .info = info, .active = active, .close = true, .resize = true, .vbar = true};
+        return;
+    }
+
+    int folders = 0;
+
+    for(int k = 0; k < w->tree.count; k++) folders += w->tree.nodes[k].depth > 0;
+
+    snprintf(title2, 64, "Drive %c:", c->path[0]);
+    snprintf(info2, 64, "%d folder(s).", folders);
+
+    *left = (ui_window){
+        .r      = {r.x, r.y, TREE_W, r.h},
+        .title  = title2,
+        .info   = info2,
+        .active = active,
+        .close  = true,
+        .vbar   = true,
+        .hbar   = true
+    };
+    *right = (ui_window){
+        .r      = {r.x + TREE_W - 1, r.y, r.w - TREE_W + 1, r.h},
+        .title  = title,
+        .info   = info,
+        .active = active,
+        .resize = true,
+        .vbar   = true
+    };
+}
+
+static grid contents_grid(const ui_window *f, const contents *c) { return grid_make(ui_window_content(f), c->text); }
+
+/** The longest line of the tree, in characters, for its horizontal scroll bar. */
+static int tree_width(const view_window *w)
+{
+    int widest = 0;
+
+    for(int i = 0; i < w->tree.count; i++)
+    {
+        int n = w->tree.nodes[i].depth * (TREE_STEP / 8) + 4 + (int)strlen(w->tree.nodes[i].name);
+
+        if(n > widest) widest = n;
+    }
+
+    return widest;
+}
+
+// ----- Icons, MAXVIEW's own drawings
+
+static void draw_item_icon(view *v, const item *it, int x, int y, bool inverted)
+{
+    gfx_surface *g   = v->u->g;
+    uint8_t      ink = inverted ? GFX_WHITE : GFX_BLACK, paper = inverted ? GFX_BLACK : GFX_WHITE;
+
+    switch(it->kind)
+    {
+        case ITEM_NEW_FOLDER:
+        case ITEM_FOLDER:
+            // A folder: its tab, then its body.
+            gfx_fill(g, (gfx_rect){x + 2, y + 4, 10, 4}, paper);
+            gfx_frame(g, (gfx_rect){x + 2, y + 4, 10, 4}, 1, ink);
+            gfx_fill(g, (gfx_rect){x + 2, y + 7, 28, 16}, paper);
+            gfx_frame(g, (gfx_rect){x + 2, y + 7, 28, 16}, 1, ink);
+            break;
+        case ITEM_APPLICATION:
+            // A program: a window, its title bar black.
+            gfx_fill(g, (gfx_rect){x + 3, y + 2, 26, 21}, paper);
+            gfx_frame(g, (gfx_rect){x + 3, y + 2, 26, 21}, 1, ink);
+            gfx_fill(g, (gfx_rect){x + 3, y + 2, 26, 5}, ink);
+            gfx_hline(g, x + 7, y + 11, 14, ink);
+            gfx_hline(g, x + 7, y + 15, 18, ink);
+            break;
+        case ITEM_DOCUMENT:
+            // A page with its corner folded.
+            gfx_fill(g, (gfx_rect){x + 7, y + 1, 18, 22}, paper);
+            gfx_hline(g, x + 7, y + 1, 12, ink);
+            gfx_vline(g, x + 7, y + 1, 22, ink);
+            gfx_hline(g, x + 7, y + 22, 18, ink);
+            gfx_vline(g, x + 24, y + 7, 16, ink);
+            for(int i = 0; i < 6; i++) gfx_pixel(g, x + 19 + i, y + 1 + i, ink);
+            gfx_vline(g, x + 19, y + 1, 6, ink);
+            gfx_hline(g, x + 19, y + 6, 6, ink);
+            break;
+        case ITEM_DRIVE:
+            gfx_fill(g, (gfx_rect){x + 2, y + 2, 28, 20}, paper);
+            gfx_frame(g, (gfx_rect){x + 2, y + 2, 28, 20}, 1, ink);
+            gfx_text(g, v->small, x + 5, y + 4, it->name, 1, ink, -1);
+
+            switch(it->drive_type)
+            {
+                case DRIVE_DISKETTE:  // Its slot and its latch.
+                    gfx_hline(g, x + 8, y + 14, 16, ink);
+                    gfx_fill(g, (gfx_rect){x + 14, y + 15, 4, 4}, ink);
+                    break;
+                case DRIVE_CDROM:  // A disc.
+                    gfx_circle(g, x + 20, y + 13, 6, ink);
+                    gfx_disc(g, x + 20, y + 13, 1, ink);
+                    break;
+                case DRIVE_NETWORK:  // Two computers joined.
+                    gfx_frame(g, (gfx_rect){x + 8, y + 12, 6, 5}, 1, ink);
+                    gfx_frame(g, (gfx_rect){x + 20, y + 12, 6, 5}, 1, ink);
+                    gfx_hline(g, x + 13, y + 14, 8, ink);
+                    break;
+                case DRIVE_RAM:  // A chip's legs.
+                    gfx_fill(g, (gfx_rect){x + 10, y + 11, 12, 7}, ink);
+                    for(int i = 0; i < 4; i++) gfx_vline(g, x + 11 + i * 3, y + 18, 2, ink);
+                    break;
+                case DRIVE_HARD_DISK:  // Its light and its grille.
+                    gfx_fill(g, (gfx_rect){x + 6, y + 17, 3, 2}, ink);
+                    for(int i = 0; i < 8; i++) gfx_vline(g, x + 14 + i * 2, y + 16, 3, ink);
+                    break;
+            }
+            break;
+    }
+}
+
+static const char *drive_label(drive_kind k)
+{
+    static const char *const labels[] = {"DISKETTE", "HARD DISK", "CD-ROM", "NETWORK", "RAM DISK"};
+
+    return labels[k];
+}
+
+/** A name cut to @p chars characters, its end marked with ~ when cut. */
+static size_t cut(const char *name, size_t chars, char *out)
+{
+    size_t n = strlen(name);
+
+    if(n <= chars)
+    {
+        memcpy(out, name, n + 1);
+        return n;
+    }
+
+    memcpy(out, name, chars - 1);
+    out[chars - 1] = '~';
+    out[chars]     = '\0';
+    return chars;
+}
+
+static void format_date(uint32_t when, char *out, size_t size)
+{
+    static const char *const months[] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun",
+                                         "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
+    int                      month    = (int)(when >> 21 & 0x0F);
+
+    if(!when || month < 1 || month > 12)
+    {
+        snprintf(out, size, "%-15s", "");
+        return;
+    }
+
+    snprintf(out, size, "%02u-%s-%02u %02u:%02u", when >> 16 & 0x1F, months[month - 1], (1980 + (when >> 25)) % 100,
+             when >> 11 & 0x1F, when >> 5 & 0x3F);
+}
+
+static void draw_contents(view *v, const ui_window *f, view_window *w, bool frame)
+{
+    contents *c    = &w->c;
+    grid      g    = contents_grid(f, c);
+    gfx_rect  area = ui_window_content(f);
+
+    gfx_fill(v->u->g, area, v->u->theme.paper);
+    gfx_clip(v->u->g, area);
+
+    for(int i = c->top * g.columns; i < c->items.count && i < (c->top + g.rows + 1) * g.columns; i++)
+    {
+        const item *it   = &c->items.items[i];
+        gfx_rect    cell = grid_cell(&g, i, c->top);
+        char        label[ITEM_NAME];
+
+        if(c->text)
+        {
+            // A line: name, size, date and time, and the attributes when the window is whole.
+            char size[24], date[24], line[160];
+            int  name_w = (cell.w / 8) - (w->split ? 31 : 37);
+
+            if(name_w < 8) name_w = 8;
+
+            cut(it->kind == ITEM_DRIVE ? it->name : it->name, (size_t)name_w, label);
+
+            if(it->kind == ITEM_FOLDER || it->kind == ITEM_NEW_FOLDER || it->kind == ITEM_DRIVE)
+                snprintf(size, sizeof(size), "%s", it->kind == ITEM_DRIVE ? drive_label(it->drive_type) : "");
+            else
+                items_thousands(it->size, size, sizeof(size));
+
+            format_date(it->when, date, sizeof(date));
+
+            int n = snprintf(line, sizeof(line), "%-*s %13s  %s", name_w, label, size,
+                             it->kind == ITEM_DRIVE || it->kind == ITEM_NEW_FOLDER ? "" : date);
+
+            if(!w->split && it->kind != ITEM_DRIVE && it->kind != ITEM_NEW_FOLDER && n > 0 &&
+               (size_t)n < sizeof(line) - 8)
+                snprintf(line + n, sizeof(line) - (size_t)n, "  %c%c%c", it->attributes & 0x20 ? 'a' : '-',
+                         it->attributes & 0x10 ? 'd' : '-', it->attributes & 0x01 ? 'r' : '-');
+
+            gfx_text(v->u->g, v->u->font, cell.x + 4, cell.y, line, strlen(line), GFX_BLACK, -1);
+
+            if(it->selected) gfx_invert(v->u->g, cell);
+        }
+        else
+        {
+            int x = cell.x + (cell.w - 32) / 2, y = cell.y + 3;
+
+            draw_item_icon(v, it, x, y, it->selected);
+
+            const char *name = it->kind == ITEM_DRIVE ? drive_label(it->drive_type) : it->name;
+            size_t      n    = cut(name, (size_t)(cell.w / 8), label);
+            int         lx   = cell.x + (cell.w - (int)n * 8) / 2;
+
+            if(it->selected) gfx_fill(v->u->g, (gfx_rect){lx - 1, y + 27, (int)n * 8 + 2, 10}, GFX_BLACK);
+
+            gfx_text(v->u->g, v->small, lx, y + 28, label, n, it->selected ? GFX_WHITE : GFX_BLACK, -1);
+        }
+
+        if(frame && i == c->focus)
+        {
+            gfx_rect r = c->text ? cell : (gfx_rect){cell.x + 2, cell.y + 1, cell.w - 4, cell.h - 2};
+
+            for(int x = r.x; x < r.x + r.w; x += 2)
+            {
+                gfx_pixel(v->u->g, x, r.y, GFX_BLACK);
+                gfx_pixel(v->u->g, x, r.y + r.h - 1, GFX_BLACK);
+            }
+
+            for(int y = r.y; y < r.y + r.h; y += 2)
+            {
+                gfx_pixel(v->u->g, r.x, y, GFX_BLACK);
+                gfx_pixel(v->u->g, r.x + r.w - 1, y, GFX_BLACK);
+            }
+        }
+    }
+
+    gfx_unclip(v->u->g);
+}
+
+/** Whether node @p i has a later sibling: its parent's vertical line goes on under it. */
+static bool sibling_after(const tree *t, int i, int depth)
+{
+    for(int k = i + 1; k < t->count; k++)
+    {
+        if(t->nodes[k].depth < depth) return false;
+        if(t->nodes[k].depth == depth) return true;
+    }
+
+    return false;
+}
+
+static void draw_tree(view *v, const ui_window *f, view_window *w, bool frame)
+{
+    gfx_rect     area = ui_window_content(f);
+    gfx_surface *g    = v->u->g;
+    int          rows = area.h / LINE;
+
+    gfx_fill(g, area, v->u->theme.paper);
+    gfx_clip(g, area);
+
+    for(int i = w->tree_top; i < w->tree.count && i < w->tree_top + rows + 1; i++)
+    {
+        const tree_node *n = &w->tree.nodes[i];
+        int              y = area.y + (i - w->tree_top) * LINE, x0 = area.x + 4 - w->tree_left * 8;
+        int              x = x0 + n->depth * TREE_STEP;
+
+        // The lines that join each folder to its parent's.
+        for(int d = 1; d <= n->depth; d++)
+        {
+            int lx = x0 + (d - 1) * TREE_STEP + 12;
+
+            if(d == n->depth)
+            {
+                gfx_vline(g, lx, y, sibling_after(&w->tree, i, d) ? LINE : LINE / 2, GFX_BLACK);
+                gfx_hline(g, lx, y + LINE / 2, TREE_STEP - 12 + 24, GFX_BLACK);
+            }
+            else if(sibling_after(&w->tree, i, d))
+                gfx_vline(g, lx, y, LINE, GFX_BLACK);
+        }
+
+        char marker[4] = "   ";
+
+        if(n->has_children) snprintf(marker, sizeof(marker), "[%c]", n->open ? '-' : '+');
+
+        gfx_text(g, v->u->font, x, y, marker, 3, GFX_BLACK, n->has_children ? GFX_WHITE : -1);
+
+        int      tx   = x + 24 + (n->depth ? 12 : 0);
+        gfx_rect text = {tx - 1, y, (int)strlen(n->name) * 8 + 2, LINE};
+
+        gfx_fill(g, text, GFX_WHITE);
+        gfx_text(g, v->u->font, tx, y, n->name, strlen(n->name), GFX_BLACK, -1);
+
+        // The selection bar on the folder the right shows, the frame where the keys are.
+        if(i == w->tree_bar) gfx_invert(g, (gfx_rect){area.x, y, area.w, LINE});
+
+        if(frame && i == w->tree_focus)
+            for(int k = 0; k < area.w; k += 2)
+            {
+                gfx_pixel(g, area.x + k, y, GFX_BLACK ^ (i == w->tree_bar ? 15 : 0));
+                gfx_pixel(g, area.x + k, y + LINE - 1, GFX_BLACK ^ (i == w->tree_bar ? 15 : 0));
+            }
+    }
+
+    gfx_unclip(g);
+}
+
+static void draw_window(view *v, int i)
+{
+    view_window *w = &v->win[i];
+    ui_window    left, right;
+    char         title[VIEW_PATH + 32], info[128], title2[64], info2[64];
+
+    frames(v, i, &left, &right, title, info, title2, info2);
+
+    bool active = v->active == i;
+
+    if(w->split)
+    {
+        left.v = (ui_scroll){w->tree.count, ui_window_content(&left).h / LINE, w->tree_top};
+        left.h = (ui_scroll){tree_width(w), ui_window_content(&left).w / 8, w->tree_left};
+        ui_window_draw(v->u, &left);
+        draw_tree(v, &left, w, active && v->tree_side);
+    }
+
+    grid g  = contents_grid(&right, &w->c);
+    right.v = (ui_scroll){grid_total_rows(&g, w->c.items.count), g.rows, w->c.top};
+    ui_window_draw(v->u, &right);
+    draw_contents(v, &right, w, active && (!w->split || !v->tree_side));
+}
+
+void view_draw(view *v)
+{
+    gfx_surface *g = v->u->g;
+
+    gfx_pattern_fill(g, (gfx_rect){0, UI_MENU_HEIGHT, g->width, g->height - UI_MENU_HEIGHT},
+                     &v->u->theme.desktop.pattern, v->u->theme.desktop.foreground, v->u->theme.desktop.background);
+
+    for(int i = 0; i < 2; i++)
+        if(visible(v, i)) draw_window(v, i);
+
+    present(v, (gfx_rect){0, UI_MENU_HEIGHT, g->width, g->height - UI_MENU_HEIGHT});
+}
+
+// ----- Acting on items
+
+static void deselect(contents *c)
+{
+    for(int i = 0; i < c->items.count; i++) c->items.items[i].selected = false;
+}
+
+static int selected_count(const contents *c)
+{
+    int n = 0;
+
+    for(int i = 0; i < c->items.count; i++) n += c->items.items[i].selected;
+
+    return n;
+}
+
+static void join_path(char *out, size_t size, const char *path, const char *name)
+{
+    size_t n = strlen(path);
+
+    snprintf(out, size, "%s%s%s", path, n && path[n - 1] == '\\' ? "" : "\\", name);
+}
+
+/** The New Folder dialog, and the folder made. */
+static void new_folder(view *v, view_window *w)
+{
+    ui_field   name;
+    ui_control c[] = {
+        { UI_FIELD, 16, 12, 0, 20,   "Name:", 0,          0, 0, &name},
+        {UI_BUTTON,  0,  0, 0,  0, "&Cancel", 0,          0, 0,  NULL},
+        {UI_BUTTON,  0,  0, 0,  0,     "&OK", 0, UI_DEFAULT, 0,  NULL},
+    };
+    ui_dialog d = {"New Folder", 300, 44, c, 3, "Type the name of the folder to make in\nthis window's folder."};
+
+    ui_field_set(&name, "", 28);
+
+    if(ui_dialog_run(v->u, &d) != 2 || !name.length) return;
+
+    char path[VIEW_PATH + ITEM_NAME];
+
+    join_path(path, sizeof(path), w->c.path, name.text);
+
+    if(dos64_mkdir(path) < 0)
+        ui_alert(v->u, UI_ICON_STOP, "The folder cannot be made: a file or\nfolder of that name may be there.", "&OK",
+                 0);
+
+    refresh(w);
+}
+
+/** Opens the item in the selection frame of window @p i's contents. */
+static void open_item(view *v, int i)
+{
+    view_window *w = &v->win[i];
+
+    if(w->c.focus >= w->c.items.count) return;
+
+    item *it = &w->c.items.items[w->c.focus];
+    char  path[VIEW_PATH + ITEM_NAME];
+
+    switch(it->kind)
+    {
+        case ITEM_DRIVE:
+            snprintf(path, sizeof(path), "%c:\\", 'A' + it->drive - 1);
+            show_folder(w, path);
+            break;
+        case ITEM_FOLDER:
+            join_path(path, sizeof(path), w->c.path, it->name);
+            show_folder(w, path);
+            break;
+        case ITEM_NEW_FOLDER:
+            new_folder(v, w);
+            break;
+        default:
+            ui_alert(v->u, UI_ICON_NOTE, "Running programs is not there yet.", "&OK", 0);
+            break;
+    }
+}
+
+/** Goes up a level: from a drive's root to the drives, in a whole window. */
+static void close_level(view_window *w)
+{
+    if(w->c.drives) return;
+
+    char  *slash = strrchr(w->c.path, '\\');
+    size_t n     = strlen(w->c.path);
+
+    if(n <= 3)
+    {
+        show_drives(w);
+        return;
+    }
+
+    char up[VIEW_PATH];
+
+    snprintf(up, sizeof(up), "%.*s", (int)(slash - w->c.path), w->c.path);
+
+    // "C:" back to "C:\".
+    if(strlen(up) == 2) strcat(up, "\\");
+
+    show_folder(w, up);
+}
+
+// ----- Keys and the mouse
+
+/** Moves the selection frame of the contents to @p to, scrolled into view. */
+static void move_focus(view *v, int i, int to)
+{
+    view_window *w = &v->win[i];
+    ui_window    left, right;
+    char         t[VIEW_PATH + 32], in[128], t2[64], in2[64];
+
+    frames(v, i, &left, &right, t, in, t2, in2);
+
+    grid g = contents_grid(&right, &w->c);
+
+    if(to < 0) to = 0;
+    if(to >= w->c.items.count) to = w->c.items.count - 1;
+    if(to < 0) return;
+
+    w->c.focus = to;
+    w->c.top   = grid_scroll_to(&g, w->c.top, to);
+}
+
+static void move_tree(view *v, int i, int to)
+{
+    view_window *w = &v->win[i];
+    ui_window    left, right;
+    char         t[VIEW_PATH + 32], in[128], t2[64], in2[64];
+
+    frames(v, i, &left, &right, t, in, t2, in2);
+
+    int rows = ui_window_content(&left).h / LINE;
+
+    if(to < 0) to = 0;
+    if(to >= w->tree.count) to = w->tree.count - 1;
+
+    w->tree_focus = to;
+
+    if(to < w->tree_top) w->tree_top = to;
+    if(to >= w->tree_top + rows) w->tree_top = to - rows + 1;
+}
+
+/** Shows the folder of tree node @p node in the window's right. */
+static void tree_choose(view_window *w, int node)
+{
+    char path[VIEW_PATH];
+
+    tree_path(&w->tree, node, path, sizeof(path));
+    snprintf(w->c.path, sizeof(w->c.path), "%s", path);
+    w->c.focus  = 0;
+    w->c.top    = 0;
+    w->tree_bar = node;
+    load_contents(&w->c);
+}
+
+static bool tree_key(view *v, view_window *w, const event *e)
+{
+    int  rows = 8;
+    bool alt  = e->shift & INPUT_ALT;
+
+    switch(e->key)
+    {
+        case KEY_UP:
+            move_tree(v, v->active, w->tree_focus - 1);
+            return true;
+        case KEY_DOWN:
+            move_tree(v, v->active, w->tree_focus + 1);
+            return true;
+        case KEY_PGUP:
+            move_tree(v, v->active, w->tree_focus - rows);
+            return true;
+        case KEY_PGDN:
+            move_tree(v, v->active, w->tree_focus + rows);
+            return true;
+        case KEY_HOME:
+            move_tree(v, v->active, 0);
+            return true;
+        case KEY_END:
+            move_tree(v, v->active, w->tree.count - 1);
+            return true;
+        case KEY_LEFT:
+        case KEY_CTRL_PGDN:
+            if(w->tree_left) w->tree_left--;
+            return true;
+        case KEY_RIGHT:
+        case KEY_CTRL_PGUP:
+            w->tree_left++;
+            return true;
+        case KEY_ENTER:
+        case KEY_SPACE:
+            tree_choose(w, w->tree_focus);
+            return true;
+    }
+
+    // + and - show and hide a level, with Alt all of them.
+    char c = (char)(e->key & 0xFF);
+
+    if(c == '+' || e->key == KEY_PLUS || (alt && (e->key >> 8) == 0x0D))
+    {
+        tree_open(&w->tree, w->tree_focus, alt);
+        return true;
+    }
+
+    if(c == '-' || e->key == KEY_MINUS || (alt && (e->key >> 8) == 0x0C))
+    {
+        tree_close(&w->tree, w->tree_focus);
+
+        if(w->tree_bar > w->tree_focus) w->tree_bar = tree_find(&w->tree, w->c.path);
+        if(w->tree_bar < 0)
+        {
+            w->tree_bar = w->tree_focus;
+            tree_choose(w, w->tree_focus);
+        }
+        return true;
+    }
+
+    return false;
+}
+
+static bool contents_key(view *v, view_window *w, const event *e)
+{
+    ui_window left, right;
+    char      t[VIEW_PATH + 32], in[128], t2[64], in2[64];
+
+    frames(v, v->active, &left, &right, t, in, t2, in2);
+
+    grid g = contents_grid(&right, &w->c);
+    int  f = w->c.focus;
+
+    switch(e->key)
+    {
+        case KEY_LEFT:
+            move_focus(v, v->active, f - 1);
+            return true;
+        case KEY_RIGHT:
+            move_focus(v, v->active, f + 1);
+            return true;
+        case KEY_UP:
+            move_focus(v, v->active, f - g.columns);
+            return true;
+        case KEY_DOWN:
+            move_focus(v, v->active, f + g.columns);
+            return true;
+        case KEY_PGUP:
+            move_focus(v, v->active, f - g.columns * g.rows);
+            return true;
+        case KEY_PGDN:
+            move_focus(v, v->active, f + g.columns * g.rows);
+            return true;
+        case KEY_HOME:
+            move_focus(v, v->active, 0);
+            return true;
+        case KEY_END:
+            move_focus(v, v->active, w->c.items.count - 1);
+            return true;
+        case KEY_SPACE:
+            if(f < w->c.items.count) w->c.items.items[f].selected = !w->c.items.items[f].selected;
+            return true;
+        case KEY_ENTER:
+            open_item(v, v->active);
+            return true;
+    }
+
+    return false;
+}
+
+/** Moves the frame to the next window or half, as Tab does, or the previous one. */
+static void next_place(view *v, int step)
+{
+    // The places in turn: the top window's tree and contents, the bottom's.
+    int places[4][2], n = 0, at = 0;
+
+    for(int i = 0; i < 2; i++)
+    {
+        if(!visible(v, i)) continue;
+
+        if(v->win[i].split)
+        {
+            if(v->active == i && v->tree_side) at = n;
+            places[n][0]   = i;
+            places[n++][1] = 1;
+        }
+
+        if(v->active == i && !(v->win[i].split && v->tree_side)) at = n;
+        places[n][0]   = i;
+        places[n++][1] = 0;
+    }
+
+    at           = (at + step + n) % n;
+    v->active    = places[at][0];
+    v->tree_side = places[at][1];
+}
+
+static void resize(view *v, int i) { v->full = v->full == i ? -1 : i; }
+
+void view_draw(view *v);
+
+/** Drags the slider of a scroll bar while the button is down, @p first following it and the desktop redrawn. */
+static void drag_slider(view *v, const ui_window *f, ui_scroll s, bool vertical, int grab_x, int grab_y, int *first)
+{
+    gfx_rect c     = ui_window_content(f);
+    int      track = vertical ? c.h - 2 * 17 : c.w - 2 * 17, start, length;
+
+    ui_slider(track, s, &start, &length);
+
+    int offset = vertical ? grab_y - (c.y + 17 + start) : grab_x - (c.x + 17 + start);
+
+    for(;;)
+    {
+        event e;
+
+        input_next(&e, 1000);
+
+        if(e.kind == EVENT_RELEASE) return;
+
+        if(e.kind != EVENT_MOVE) continue;
+
+        int pos = vertical ? e.y - (c.y + 17) - offset : e.x - (c.x + 17) - offset;
+        int now = ui_slider_first(track, s, pos);
+
+        if(now != *first)
+        {
+            *first = now;
+            view_draw(v);
+        }
+    }
+}
+
+/** A rubber rectangle from @p x0, @p y0 while the button is down: the items it touches are selected. */
+static void rubber(view *v, view_window *w, const ui_window *f, int x0, int y0, bool add)
+{
+    gfx_surface *g    = v->u->g;
+    gfx_rect     area = ui_window_content(f);
+    gfx_rect     r    = {x0, y0, 1, 1};
+    grid         gr   = contents_grid(f, &w->c);
+
+    // Its outline is inverted, and inverted again to take it away.
+    for(bool down = true; down;)
+    {
+        event e;
+
+        input_next(&e, 1000);
+
+        if(e.kind != EVENT_MOVE && e.kind != EVENT_RELEASE) continue;
+
+        gfx_clip(g, area);
+        gfx_invert(g, (gfx_rect){r.x, r.y, r.w, 1});
+        gfx_invert(g, (gfx_rect){r.x, r.y + r.h - 1, r.w, 1});
+        gfx_invert(g, (gfx_rect){r.x, r.y + 1, 1, r.h - 2});
+        gfx_invert(g, (gfx_rect){r.x + r.w - 1, r.y + 1, 1, r.h - 2});
+
+        int x1 = e.x, y1 = e.y;
+
+        r    = (gfx_rect){x0 < x1 ? x0 : x1, y0 < y1 ? y0 : y1, abs(x1 - x0) + 1, abs(y1 - y0) + 1};
+        down = e.kind != EVENT_RELEASE;
+
+        if(down)
+        {
+            gfx_invert(g, (gfx_rect){r.x, r.y, r.w, 1});
+            gfx_invert(g, (gfx_rect){r.x, r.y + r.h - 1, r.w, 1});
+            gfx_invert(g, (gfx_rect){r.x, r.y + 1, 1, r.h - 2});
+            gfx_invert(g, (gfx_rect){r.x + r.w - 1, r.y + 1, 1, r.h - 2});
+        }
+
+        gfx_unclip(g);
+        present(v, area);
+    }
+
+    if(!add) deselect(&w->c);
+
+    for(int i = 0; i < w->c.items.count; i++)
+        if(gfx_intersect(grid_cell(&gr, i, w->c.top), r).w > 0) w->c.items.items[i].selected = true;
+}
+
+/** A press in the contents of window @p i: select, Shift adds, a double click opens, empty space a rubber rectangle. */
+static void press_contents(view *v, int i, const ui_window *f, const event *e)
+{
+    view_window *w  = &v->win[i];
+    grid         g  = contents_grid(f, &w->c);
+    int          at = grid_at(&g, w->c.top, w->c.items.count, e->x, e->y);
+
+    v->active    = i;
+    v->tree_side = false;
+
+    if(at < 0)
+    {
+        rubber(v, w, f, e->x, e->y, e->shift & INPUT_SHIFT);
+        return;
+    }
+
+    w->c.focus = at;
+
+    if(e->kind == EVENT_DOUBLE)
+    {
+        deselect(&w->c);
+        open_item(v, i);
+        return;
+    }
+
+    if(e->shift & INPUT_SHIFT)
+        w->c.items.items[at].selected = !w->c.items.items[at].selected;
+    else
+    {
+        deselect(&w->c);
+        w->c.items.items[at].selected = true;
+    }
+}
+
+static void press_tree(view *v, int i, const ui_window *f, const event *e)
+{
+    view_window *w    = &v->win[i];
+    gfx_rect     area = ui_window_content(f);
+    int          node = w->tree_top + (e->y - area.y) / LINE;
+
+    v->active    = i;
+    v->tree_side = true;
+
+    if(node >= w->tree.count) return;
+
+    w->tree_focus = node;
+
+    // The [+] or [-]: a click a level, a double click all of them.
+    int marker = area.x + 4 - w->tree_left * 8 + w->tree.nodes[node].depth * TREE_STEP;
+
+    if(e->x >= marker && e->x < marker + 24 && w->tree.nodes[node].has_children)
+    {
+        if(w->tree.nodes[node].open && e->kind != EVENT_DOUBLE)
+            tree_close(&w->tree, node);
+        else
+            tree_open(&w->tree, node, e->kind == EVENT_DOUBLE);
+
+        int bar = tree_find(&w->tree, w->c.path);
+
+        w->tree_bar = bar >= 0 ? bar : node;
+        return;
+    }
+
+    if(e->kind == EVENT_DOUBLE || e->kind == EVENT_PRESS) tree_choose(w, node);
+}
+
+/** A press on a window's frame or contents. */
+static bool press(view *v, const event *e)
+{
+    for(int i = 0; i < 2; i++)
+    {
+        if(!visible(v, i) || !gfx_contains(window_rect(v, i), e->x, e->y)) continue;
+
+        view_window *w = &v->win[i];
+        ui_window    left, right;
+        char         t[VIEW_PATH + 32], in[128], t2[64], in2[64];
+
+        frames(v, i, &left, &right, t, in, t2, in2);
+
+        bool             on_tree = w->split && gfx_contains(left.r, e->x, e->y) && e->x < right.r.x;
+        const ui_window *f       = on_tree ? &left : &right;
+        ui_window        sized   = *f;
+        grid             g       = contents_grid(&right, &w->c);
+
+        if(on_tree)
+        {
+            sized.v = (ui_scroll){w->tree.count, ui_window_content(&left).h / LINE, w->tree_top};
+            sized.h = (ui_scroll){tree_width(w), ui_window_content(&left).w / 8, w->tree_left};
+        }
+        else
+            sized.v = (ui_scroll){grid_total_rows(&g, w->c.items.count), g.rows, w->c.top};
+
+        int *top  = on_tree ? &w->tree_top : &w->c.top;
+        int  page = sized.v.visible, last = sized.v.total - sized.v.visible;
+
+        v->active    = i;
+        v->tree_side = on_tree;
+
+        switch(ui_window_part(&sized, e->x, e->y))
+        {
+            case UI_CLOSE:
+                close_level(w);
+                break;
+            case UI_RESIZE:
+                resize(v, i);
+                break;
+            case UI_UP:
+                if(*top > 0) (*top)--;
+                break;
+            case UI_DOWN:
+                if(*top < last) (*top)++;
+                break;
+            case UI_PAGE_UP:
+                *top = *top > page ? *top - page : 0;
+                break;
+            case UI_PAGE_DOWN:
+                *top = *top + page < last ? *top + page : (last > 0 ? last : 0);
+                break;
+            case UI_VSLIDER:
+                drag_slider(v, &sized, sized.v, true, e->x, e->y, top);
+                break;
+            case UI_LEFT:
+                if(w->tree_left) w->tree_left--;
+                break;
+            case UI_RIGHT:
+            case UI_PAGE_RIGHT:
+                w->tree_left++;
+                break;
+            case UI_PAGE_LEFT:
+                w->tree_left = 0;
+                break;
+            case UI_HSLIDER:
+                drag_slider(v, &sized, sized.h, false, e->x, e->y, &w->tree_left);
+                break;
+            case UI_CONTENT:
+                if(on_tree)
+                    press_tree(v, i, &left, e);
+                else
+                    press_contents(v, i, &right, e);
+                break;
+            default:
+                break;
+        }
+
+        return true;
+    }
+
+    return false;
+}
+
+bool view_event(view *v, const event *e)
+{
+    view_window *w = &v->win[v->active];
+
+    if(e->kind == EVENT_PRESS || e->kind == EVENT_DOUBLE)
+    {
+        if(!press(v, e)) return false;
+
+        view_draw(v);
+        return true;
+    }
+
+    if(e->kind != EVENT_KEY) return false;
+
+    bool done = true;
+
+    if(e->key == KEY_TAB && !(e->shift & INPUT_SHIFT))
+        next_place(v, 1);
+    else if(e->key == KEY_SHIFT_TAB || (e->key == KEY_TAB && (e->shift & INPUT_SHIFT)))
+        next_place(v, -1);
+    else if(e->key == KEY_F5)
+        refresh(w);
+    else if(e->key == KEY_ALT_F4)
+        close_level(w);
+    else if(e->key == KEY_ALT_F5)
+        resize(v, v->active);
+    else if(w->split && v->tree_side)
+        done = tree_key(v, w, e);
+    else
+        done = contents_key(v, w, e);
+
+    if(done) view_draw(v);
+
+    return done;
+}
+
+static void wildcards(view *v, view_window *w)
+{
+    ui_field   field;
+    ui_control c[] = {
+        { UI_FIELD, 16, 12, 0, 20, "&Wildcards:", 0,          0, 0, &field},
+        {UI_BUTTON,  0,  0, 0,  0,     "&Cancel", 0,          0, 0,   NULL},
+        {UI_BUTTON,  0,  0, 0,  0,         "&OK", 0, UI_DEFAULT, 0,   NULL},
+    };
+    ui_dialog d = {"Display by Wildcard",
+                   260,
+                   44,
+                   c,
+                   3,
+                   "Type the files to show: ? stands for\nany one character, * for any number\nof them, as *.BAT or "
+                   "CHAP*.*."};
+
+    ui_field_set(&field, w->c.wildcard, 12);
+
+    if(ui_dialog_run(v->u, &d) != 2) return;
+
+    snprintf(w->c.wildcard, sizeof(w->c.wildcard), "%s", field.length ? field.text : "*.*");
+    load_contents(&w->c);
+}
+
+void view_command(view *v, int command)
+{
+    view_window *w = &v->win[v->active];
+
+    switch(command)
+    {
+        case CMD_CLOSE:
+            close_level(w);
+            break;
+        case CMD_RESIZE:
+            resize(v, v->active);
+            break;
+        case CMD_REFRESH:
+            refresh(w);
+            break;
+        case CMD_TREE:
+            if(w->split)
+            {
+                w->split     = false;
+                v->tree_side = false;
+            }
+            else if(!w->c.drives)
+            {
+                w->split = true;
+                refresh(w);
+            }
+            break;
+        case CMD_TEXT:
+        case CMD_ICONS:
+            w->c.text = command == CMD_TEXT;
+            w->c.top  = 0;
+            break;
+        case CMD_NAME:
+        case CMD_TYPE:
+        case CMD_SIZE:
+        case CMD_DATE:
+            w->c.order = (item_order)(command - CMD_NAME);
+            items_sort(&w->c.items, w->c.order);
+            break;
+        case CMD_WILDCARDS:
+            wildcards(v, w);
+            break;
+    }
+
+    view_draw(v);
+}
+
+void view_menus(view *v, ui_menu *menu)
+{
+    view_window *w = &v->win[v->active];
+
+    for(int i = 0; i < menu->count; i++)
+    {
+        ui_item *it = &menu->items[i];
+
+        switch(it->command)
+        {
+            case CMD_TREE:
+                it->label   = w->split ? "&Hide tree" : "S&how tree";
+                it->enabled = w->split || (!w->c.drives && selected_count(&w->c) <= 1);
+                break;
+            case CMD_TEXT:
+                it->enabled = !w->c.text;
+                break;
+            case CMD_ICONS:
+                it->enabled = w->c.text;
+                break;
+            case CMD_CLOSE:
+                it->enabled = !w->c.drives;
+                break;
+            case CMD_NAME:
+            case CMD_TYPE:
+            case CMD_SIZE:
+            case CMD_DATE:
+            case CMD_WILDCARDS:
+                it->enabled = !w->c.drives;
+                break;
+        }
+    }
+}

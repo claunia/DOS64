@@ -3995,4 +3995,9 @@ ViewMAX/2's in its Colour scheme, measured from screenshots of it on VGA: a blue
 border, white top and left edges, dark grey bottom and right ones and a cyan and grey face, buttons with rounded
 corners; title bars patterned, their title in a white box, an inactive window's plain and dimmed; dialogs with a dotted
 title bar over a white panel and their buttons below it; and a red bar under each underlined letter. Its alerts' icons
-are its own.
+are its own. Its desktop is ViewMAX's: two windows, the top one split into the current drive's tree and folder, the
+bottom one with the drives, each opening a drive or a folder in place and closing back up to the drives; folders' items
+in ViewMAX's orders and through its wildcards, as icons or text. It shows long names, cut with a ~ to the 12 characters
+of an icon's cell, which the 8x8 font makes 96 pixels wide where ViewMAX's smaller font made 80; it leaves out hidden
+and system files, as DIR does; and its icons are its own drawings. The mouse's presses and releases are counted by DOS64
+between two looks, so that a click quicker than a look is not lost.

@@ -1,0 +1,82 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * This file is part of DOS64.
+ * Copyright (c) 2026 Natalia Portillo.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+/**
+ * @file view.h
+ * @brief MAXVIEW's desktop: its two windows, each the drives or a folder, split into a tree and the folder or not.
+ */
+
+#ifndef MAXVIEW_VIEW_H
+#define MAXVIEW_VIEW_H
+
+#include "grid.h"
+#include "items.h"
+#include "tree.h"
+#include "ui.h"
+
+#define VIEW_PATH 512
+
+/** What a window, or the right of a split one, shows. */
+typedef struct
+{
+    bool       drives;  ///< The drives' icons; a folder otherwise.
+    char       path[VIEW_PATH];
+    char       wildcard[16];
+    item_list  items;
+    int        focus;  ///< The item in the selection frame.
+    int        top;    ///< The first row shown.
+    bool       text;   ///< Shown as text, not icons.
+    item_order order;
+} contents;
+
+typedef struct
+{
+    gfx_rect r;  ///< Its normal place.
+    bool     split;
+    tree     tree;
+    int      tree_focus;  ///< The folder in the selection frame.
+    int      tree_bar;    ///< The folder the right shows: the selection bar.
+    int      tree_top, tree_left;
+    contents c;
+} view_window;
+
+typedef struct
+{
+    ui             *u;
+    const gfx_font *small;  ///< The 8x8 font, for icons' names.
+    view_window     win[2];
+    int             active;     ///< The window that has the selection frame.
+    bool            tree_side;  ///< In a split active window, its tree has the frame.
+    int             full;       ///< The window that fills the desktop, or -1.
+} view;
+
+/** The desktop as ViewMAX starts: the top window split on the current drive's folder, the drives in the bottom one. */
+void view_init(view *v, ui *u, const gfx_font *small);
+
+void view_draw(view *v);
+
+/** Handles a key or the mouse in the windows; false when it was not theirs. */
+bool view_event(view *v, const event *e);
+
+/** Carries out a View menu command. */
+void view_command(view *v, int command);
+
+/** Dims the View menu's commands that do not apply now, and names Show or Hide tree. */
+void view_menus(view *v, ui_menu *menu);
+
+#endif  // MAXVIEW_VIEW_H

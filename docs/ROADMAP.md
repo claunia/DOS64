@@ -906,7 +906,7 @@ hardware or feature does not apply).
   - [x] Its windows: the menu bar and its menus, windows with title bar, information line, close and resize boxes and
         scroll bars, dialogs with buttons, text fields, check boxes and radio buttons, alerts, and the keyboard's
         selection frame, Alt keys and Tab, as the guide's chapters 2, 3 and 7 describe them
-  - [ ] Its desktop: the top window split into a tree and the contents, the bottom one with the drives' icons; disk,
+  - [x] Its desktop: the top window split into a tree and the contents, the bottom one with the drives' icons; disk,
         folder, application and document icons, text or icons, the name, type, size and date orders, wildcards, the
         tree shown or hidden, and selecting with the selection frame, rubber rectangles and Shift
   - [ ] The File menu: Open/Run, Show contents, Find, Copy, and dragging icons to copy, Delete, Info/Rename,

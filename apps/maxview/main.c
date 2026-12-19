@@ -20,54 +20,18 @@
  * @file main.c
  * @brief MAXVIEW: DOS64's graphical shell, after DR-DOS 6's ViewMAX (D229).
  *
- * So far it shows its menus, its two windows' frames, and some of its dialogs; File's Exit leaves it.
+ * Its desktop shows the drives and folders in two windows; File's Exit leaves it.
  */
 
 #include <stdio.h>
 #include <string.h>
 
+#include "commands.h"
 #include "gfx.h"
 #include "input.h"
 #include "screen.h"
 #include "ui.h"
-
-enum
-{
-    CMD_OPEN = 1,
-    CMD_SHOW,
-    CMD_FIND,
-    CMD_COPY,
-    CMD_DELETE,
-    CMD_INFO,
-    CMD_PASSWORD,
-    CMD_UNDELETE,
-    CMD_FORMAT,
-    CMD_EXIT,
-    CMD_CONFIGURE,
-    CMD_PREFERENCES,
-    CMD_GLOBAL_PASSWORD,
-    CMD_SCHEMES,
-    CMD_SAVE,
-    CMD_DOS,
-    CMD_CLOSE,
-    CMD_RESIZE,
-    CMD_REFRESH,
-    CMD_TREE,
-    CMD_TEXT,
-    CMD_ICONS,
-    CMD_NAME,
-    CMD_TYPE,
-    CMD_SIZE,
-    CMD_DATE,
-    CMD_WILDCARDS,
-    CMD_HELP_MENUS,
-    CMD_HELP_DIALOGS,
-    CMD_HELP_WINDOWS,
-    CMD_HELP_TREES,
-    CMD_INFORMATION,
-    CMD_CALCULATOR,
-    CMD_CLOCK,
-};
+#include "view.h"
 
 static ui_item file_items[] = {
     {       "&Open/Run...",     CMD_OPEN,  true},
@@ -142,34 +106,6 @@ static screen the_screen;
 
 static void present(gfx_rect r) { screen_present(&the_screen, r); }
 
-/** The desktop, the menu bar and the two windows, where ViewMAX puts them. */
-static void draw_all(ui *u)
-{
-    ui_window top = {
-        .r      = {16, 25, 608, 216},
-        .title  = "Drive C:",
-        .info   = "0 folder(s).",
-        .active = true,
-        .close  = true,
-        .resize = true,
-        .vbar   = true,
-        .v      = {40, 10, 0}
-    };
-    ui_window bottom = {
-        .r = {16, 253, 608, 227},
-          .title = "Disk Drives:", .close = true, .resize = true, .vbar = true
-    };
-
-    gfx_pattern_fill(u->g, (gfx_rect){0, UI_MENU_HEIGHT, SCREEN_WIDTH, SCREEN_HEIGHT - UI_MENU_HEIGHT},
-                     &u->theme.desktop.pattern, u->theme.desktop.foreground, u->theme.desktop.background);
-    ui_menubar_draw(u, &bar, -1);
-    ui_window_draw(u, &top);
-    ui_window_draw(u, &bottom);
-    gfx_fill(u->g, ui_window_content(&top), u->theme.paper);
-    gfx_fill(u->g, ui_window_content(&bottom), u->theme.paper);
-    present((gfx_rect){0, 0, SCREEN_WIDTH, SCREEN_HEIGHT});
-}
-
 static void preferences(ui *u)
 {
     ui_control c[] = {
@@ -201,32 +137,6 @@ static void preferences(ui *u)
     if(ui_dialog_run(u, &d) == 15) u->click_menus = c[7].value;
 }
 
-static void file_information(ui *u)
-{
-    ui_field   name;
-    ui_control c[] = {
-        { UI_FIELD, 40,   8,   0, 20,                             "Name:", 0,          0, 0, &name},
-        {  UI_TEXT, 24,  36,   0, 16,          "Size in bytes:       438", 0,          0, 0,  NULL},
-        {  UI_TEXT, 24,  54,   0, 16, "Last modified: 22-May-91 08:29 am", 0,          0, 0,  NULL},
-        { UI_GROUP, 24,  76, 240, 62,                       "Attributes:", 0,          0, 0,  NULL},
-        { UI_RADIO, 40,  96, 120, 16,                       "&Read/Write", 1,          0, 1,  NULL},
-        { UI_RADIO, 40, 116, 120, 16,                        "Read-O&nly", 0,          0, 1,  NULL},
-        {UI_BUTTON,  0,   0,   0,  0,                           "&Cancel", 0,          0, 0,  NULL},
-        {UI_BUTTON,  0,   0,   0,  0,                               "&OK", 0, UI_DEFAULT, 0,  NULL},
-    };
-
-    ui_field_set(&name, "AUTOEXEC.BAT", 12);
-
-    ui_dialog d = {"File Information / Rename",
-                   330,
-                   146,
-                   c,
-                   (int)(sizeof(c) / sizeof(c[0])),
-                   "Use this dialog to obtain information\nabout a file. You can also set the file\nattributes."};
-
-    ui_dialog_run(u, &d);
-}
-
 int main(int argc, char **argv)
 {
     for(int i = 1; i < argc; i++)
@@ -244,7 +154,11 @@ int main(int argc, char **argv)
 
     ui u = {&the_screen.surface, &the_screen.font, ui_default_theme(), false, present};
 
-    draw_all(&u);
+    static view desktop;
+
+    view_init(&desktop, &u, &the_screen.small);
+    ui_menubar_draw(&u, &bar, -1);
+    view_draw(&desktop);
 
     for(bool running = true; running;)
     {
@@ -258,13 +172,25 @@ int main(int argc, char **argv)
             char letter = ui_alt_letter(e.key, e.shift);
             int  menu   = letter ? ui_menubar_find(&bar, letter) : -1;
 
-            if(menu >= 0) command = ui_menu_run(&u, &bar, menu, false);
+            if(menu >= 0)
+            {
+                view_menus(&desktop, &menus[2]);
+                command = ui_menu_run(&u, &bar, menu, false);
+            }
+            else
+                view_event(&desktop, &e);
         }
-        else if(e.kind == EVENT_MOVE || e.kind == EVENT_PRESS)
+        else if(e.kind == EVENT_MOVE || e.kind == EVENT_PRESS || e.kind == EVENT_DOUBLE)
         {
             int menu = ui_menubar_at(&bar, e.x, e.y);
 
-            if(menu >= 0 && (!u.click_menus || e.kind == EVENT_PRESS)) command = ui_menu_run(&u, &bar, menu, true);
+            if(menu >= 0 && (!u.click_menus || e.kind == EVENT_PRESS))
+            {
+                view_menus(&desktop, &menus[2]);
+                command = ui_menu_run(&u, &bar, menu, true);
+            }
+            else if(menu < 0 && e.kind != EVENT_MOVE)
+                view_event(&desktop, &e);
         }
 
         switch(command)
@@ -275,8 +201,18 @@ int main(int argc, char **argv)
             case CMD_PREFERENCES:
                 preferences(&u);
                 break;
-            case CMD_INFO:
-                file_information(&u);
+            case CMD_CLOSE:
+            case CMD_RESIZE:
+            case CMD_REFRESH:
+            case CMD_TREE:
+            case CMD_TEXT:
+            case CMD_ICONS:
+            case CMD_NAME:
+            case CMD_TYPE:
+            case CMD_SIZE:
+            case CMD_DATE:
+            case CMD_WILDCARDS:
+                view_command(&desktop, command);
                 break;
             case CMD_INFORMATION:
                 ui_alert(&u, UI_ICON_READ, "MAXVIEW, DOS64's graphical shell,\nafter DR-DOS 6's ViewMAX.", "&OK", 0);

@@ -18,6 +18,8 @@
 #
 # Unit tests for MAXVIEW's drawing and its menus, windows and fields (apps/maxview/gfx.c, ui.c), built for the host.
 
-dos64_add_unit_test(maxview_tests SOURCES gfx_tests.cpp ui_tests.cpp "${PROJECT_SOURCE_DIR}/apps/maxview/gfx.c"
-                    "${PROJECT_SOURCE_DIR}/apps/maxview/ui.c")
-target_include_directories(maxview_tests PRIVATE "${PROJECT_SOURCE_DIR}/apps/maxview")
+set(maxview "${PROJECT_SOURCE_DIR}/apps/maxview")
+
+dos64_add_unit_test(maxview_tests SOURCES gfx_tests.cpp ui_tests.cpp desktop_tests.cpp "${maxview}/gfx.c"
+                    "${maxview}/ui.c" "${maxview}/items.c" "${maxview}/tree.c" "${maxview}/grid.c")
+target_include_directories(maxview_tests PRIVATE "${maxview}")
