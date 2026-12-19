@@ -402,6 +402,16 @@ static layout_status make_free(const layout_disk *disk, const layout_choice *cho
     return place(disk, choice, regions[choice->region], esp, false, random, context, plan);
 }
 
+/** Adds a new EFI System partition of @p sectors at @p first; LAYOUT_NO_ESP when the table has no room for it. */
+static layout_status add_esp(layout_plan *plan, uint64_t first, uint64_t sectors, layout_random random, void *context)
+{
+    plan->has_esp = plan->new_esp = true;
+
+    return add_partition(plan, first, sectors, true, LAYOUT_FAT32, false, random, context, &plan->esp) == LAYOUT_OK
+               ? LAYOUT_OK
+               : LAYOUT_NO_ESP;
+}
+
 static layout_status make_partition(const layout_disk *disk, const layout_choice *choice, layout_random random,
                                     void *context, layout_plan *plan)
 {
@@ -426,10 +436,17 @@ static layout_status make_partition(const layout_disk *disk, const layout_choice
 
     if(t->scheme == PART_SCHEME_MBR) mbr_signature(plan, random, context);
 
-    if(!existing_esp(plan) && choice->fs == LAYOUT_EXFAT) return LAYOUT_NO_ESP;
+    // exFAT on a disk without an EFI System partition: the partition's first 8 MiB become one, as the firmware reads
+    // only FAT, unless its files stay where they are.
+    bool     shrink = choice->fs == LAYOUT_EXFAT && !existing_esp(plan);
+    uint64_t esp    = shrink ? LAYOUT_ESP_SIZE / disk->sector_size : 0;
 
-    plan->system.first   = found->first;
-    plan->system.sectors = found->sectors;
+    if(shrink && choice->keep) return LAYOUT_NO_ESP;
+
+    if(found->sectors < min + esp) return LAYOUT_TOO_SMALL;
+
+    plan->system.first   = found->first + esp;
+    plan->system.sectors = found->sectors - esp;
     plan->system.number  = found->number;
     plan->system.gpt     = disk->scheme == PART_SCHEME_GPT;
 
@@ -438,35 +455,45 @@ static layout_status make_partition(const layout_disk *disk, const layout_choice
         // A basic data partition, whatever it was.
         part_entry *e = &t->entries[found - disk->entries];
 
-        if(memcmp(e->type_guid, part_guid_basic_data, 16))
+        if(memcmp(e->type_guid, part_guid_basic_data, 16) || shrink)
         {
             memcpy(e->type_guid, part_guid_basic_data, 16);
+            e->first          = plan->system.first;
+            e->sectors        = plan->system.sectors;
             plan->write_table = true;
         }
 
         memcpy(plan->system.signature, e->unique_guid, 16);
-        return LAYOUT_OK;
+
+        return shrink ? add_esp(plan, found->first, esp, random, context) : LAYOUT_OK;
     }
 
     // The MBR type of the file system, in its primary slot or its logical partition's record.
-    part_mbr_slot *slot = NULL;
+    part_mbr_slot *slot    = NULL;
+    bool           logical = false;
 
     for(int i = 0; i < 4 && !slot; i++)
         if(t->mbr.primary[i].sectors && t->mbr.primary[i].first == found->first) slot = &t->mbr.primary[i];
 
     for(uint32_t i = 0; i < t->mbr.logical_count && !slot; i++)
-        if(t->mbr.logical[i].first == found->first) slot = &t->mbr.logical[i];
+        if(t->mbr.logical[i].first == found->first) slot = &t->mbr.logical[i], logical = true;
 
     if(!slot) return LAYOUT_NOT_FOUND;
 
-    if(!type_fits(slot->type, choice->fs))
+    // The new EFI System partition is a primary one, beside the partition, which must be primary too.
+    if(shrink && logical) return LAYOUT_NO_ESP;
+
+    if(!type_fits(slot->type, choice->fs) || shrink)
     {
         slot->type        = mbr_type(choice->fs);
+        slot->first       = plan->system.first;
+        slot->sectors     = plan->system.sectors;
         plan->write_table = true;
     }
 
     memcpy(plan->system.signature, &t->mbr.signature, 4);
-    return LAYOUT_OK;
+
+    return shrink ? add_esp(plan, found->first, esp, random, context) : LAYOUT_OK;
 }
 
 layout_status layout_make(const layout_disk *disk, const layout_choice *choice, layout_random random, void *context,

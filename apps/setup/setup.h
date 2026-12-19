@@ -68,7 +68,6 @@ typedef struct
     // What the user chose.
     int               disk;  ///< Index in disks.
     layout_choice     choice;
-    bool              keep;          ///< LAYOUT_PARTITION: its files stay; it is not formatted.
     bool              boot_entry;    ///< A UEFI boot entry is made.
     bool              make_default;  ///< It goes first in BootOrder.
     install_component components[INSTALL_COMPONENTS];
@@ -100,6 +99,9 @@ uint64_t setup_target_sectors(const setup_state *s);
 
 /** The file system a volume of @p sectors gets unless told: FAT32 when it fits, else FAT16. */
 layout_fs setup_default_fs(const setup_state *s, uint64_t sectors);
+
+/** Whether DOS64 can go where chosen with @p fs, its files kept or not as @p keep says, as the screens offer it. */
+bool setup_possible(const setup_state *s, layout_fs fs, bool keep);
 
 /** Plans the installation as chosen; false with the reason in s->error. */
 bool setup_plan(setup_state *s);

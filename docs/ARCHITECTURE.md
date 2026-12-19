@@ -3717,14 +3717,16 @@ sectors are wrong until they are repaired. A volume whose regions are both damag
 disk, which gets a new GPT (by default) or MBR, on its free space, or on a partition there is, formatted or keeping its
 files, as an installation is updated. Its partitions are laid out as the disk images' (D039): FAT first and an 8 MiB EFI
 System partition after it, exFAT after its EFI System partition, on MiB boundaries; a disk that has an EFI System
-partition keeps it, a FAT partition on a disk without one takes the loader itself, and exFAT there is refused, as SYS
-refuses it. FAT16 stops at 2 GiB and FAT32 starts where 65525 clusters of a sector fit; a partition keeps its MBR type
-when it already stands for the file system, as 06h does for FAT16. SETUP writes the table with lib/part, formats with
-lib/fs and copies the files through lib/fs's drivers over the disk's sector IOCTLs, so that the new partitions need no
-drive letter, which the kernel gives them only when it starts again. lib/fs writes a FAT file a cluster at a time and
-each FAT copy a sector at a time, each a system call that the kernel writes through, about 0.4 MB/s: SETUP puts an 8 MiB
-write cache between them, which keeps what is written, the FAT's sectors rewritten again and again included, and writes
-it sorted in runs of 1 MiB when full and at the end, and the copy goes at about 20 MB/s. The components are DOS64
+partition keeps it, a FAT partition on a disk without one takes the loader itself, and a partition there is that is
+formatted as exFAT on such a disk gives its first 8 MiB to a new one, which keeps the images' order; when it is a
+logical partition or the table has no room for another, and when an exFAT partition keeps its files, exFAT is not
+offered. FAT16 stops at 2 GiB and FAT32 starts where 65525 clusters of a sector fit; a partition keeps its MBR type when
+it already stands for the file system, as 06h does for FAT16. SETUP writes the table with lib/part, formats with lib/fs
+and copies the files through lib/fs's drivers over the disk's sector IOCTLs, so that the new partitions need no drive
+letter, which the kernel gives them only when it starts again. lib/fs writes a FAT file a cluster at a time and each FAT
+copy a sector at a time, each a system call that the kernel writes through, about 0.4 MB/s: SETUP puts an 8 MiB write
+cache between them, which keeps what is written, the FAT's sectors rewritten again and again included, and writes it
+sorted in runs of 1 MiB when full and at the end, and the copy goes at about 20 MB/s. The components are DOS64
 (DOS64.SYS, COMMAND.COM, `\EFI` and `\DOS64`), always, and the demos, the SDK (`\DEV` and `\SAMPLES`) and the test
 programs (`\TESTS`), which are optional, the last left out unless asked; a component not on the source is not offered.
 The room they take is counted for every cluster size, files and directories rounded up to clusters, and checked before

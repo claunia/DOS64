@@ -385,6 +385,10 @@ a 200 MiB FAT16 partition (type 06h) holding KEEP.TXT and free space after it.
    more it needs and writes nothing.
 6. **Restarting.** Formatting partition 1 through the screens makes it FAT32 (0Ch); the last screen offers only
    ENTER=Restart, which starts DOS64 again.
+7. **exFAT without an EFI System partition.** On a disk with one FAT16 partition, `SETUP /DISK:1 /PART:1 /FS:EXFAT /M
+   /Y` gives the partition's first 8 MiB to a new EFI System partition (EFh) and makes the rest exFAT (07h); both are
+   clean, and DOS64 starts from it alone. On a disk whose four primary slots are taken, the screens grey exFAT for its
+   partitions and its free space with "no room in the partition table".
 
 ## Expected result
 

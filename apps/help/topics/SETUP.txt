@@ -44,9 +44,11 @@ DOS64 goes on its disk as its disk images have it: a FAT drive first, then
 an 8 MB EFI System partition for the loader that the firmware starts; an
 exFAT drive after its EFI System partition, as the firmware reads only FAT.
 A disk that has an EFI System partition keeps it. A FAT partition on a disk
-without one takes the loader itself, in \EFI\BOOT; exFAT on such a disk
-needs one, which FDISK /ESP makes. FAT16 takes 2 GB at most, and FAT32 33
-MB at least.
+without one takes the loader itself, in \EFI\BOOT. A partition formatted
+as exFAT on such a disk gives its first 8 MB to a new EFI System partition,
+when it is a primary one and the partition table has room for one more;
+otherwise, and when an exFAT partition keeps its files, exFAT is not
+offered. FAT16 takes 2 GB at most, and FAT32 33 MB at least.
 
 The components:
 

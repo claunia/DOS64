@@ -23,7 +23,8 @@
  * DOS64 goes on the whole disk, which gets a new GPT or MBR table, on free space, or on a partition there is. Its
  * partitions are laid out as DOS64's disk images are (D039): a FAT system partition first, then an 8 MiB EFI System
  * partition for the loader; an exFAT one after its EFI System partition, as the firmware reads only FAT. A disk that
- * has an EFI System partition keeps it, and gets no second one.
+ * has an EFI System partition keeps it, and gets no second one. A partition formatted as exFAT on a disk without one
+ * gives its first 8 MiB to a new one.
  */
 
 #ifndef DOS64_SETUP_LAYOUT_H
@@ -94,6 +95,7 @@ extern "C"
         uint32_t     partition;  ///< LAYOUT_PARTITION: its number, as part_scan gives it.
         layout_fs    fs;
         uint64_t sectors;  ///< New partitions: the system partition's size; 0 for all the room the file system takes.
+        bool     keep;     ///< LAYOUT_PARTITION: its files stay, so it is neither formatted nor moved.
     } layout_choice;
 
     /** A partition of the plan, with what a UEFI boot entry names it by. */
@@ -127,7 +129,7 @@ extern "C"
         LAYOUT_TOO_BIG,     ///< The partition is too big for FAT16.
         LAYOUT_NOT_FOUND,   ///< No such region or partition.
         LAYOUT_WRONG_KIND,  ///< The partition is an EFI System or an extended partition.
-        LAYOUT_NO_ESP,      ///< exFAT on a partition there is, on a disk without an EFI System partition.
+        LAYOUT_NO_ESP,      ///< exFAT without an EFI System partition, which its partition cannot give.
         LAYOUT_CORRUPT      ///< The disk's partition table could not be read.
     } layout_status;
 

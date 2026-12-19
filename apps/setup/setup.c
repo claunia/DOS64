@@ -421,11 +421,25 @@ const char *setup_layout_message(layout_status status)
         case LAYOUT_WRONG_KIND:
             return "DOS64 cannot go on an EFI System partition.";
         case LAYOUT_NO_ESP:
-            return "An exFAT partition needs an EFI System partition on its disk for the loader: create one with "
-                   "FDISK /ESP, or choose FAT32.";
+            return "exFAT needs an EFI System partition on its disk for the loader, and Setup can make one only from "
+                   "a primary partition it formats, when the partition table has room for one more: choose FAT32.";
         default:
             return "The disk's partition table is damaged: only erasing the whole disk is possible.";
     }
+}
+
+bool setup_possible(const setup_state *s, layout_fs fs, bool keep)
+{
+    layout_choice choice = s->choice;
+    layout_plan  *plan   = malloc(sizeof(*plan));
+
+    choice.fs   = fs;
+    choice.keep = keep;
+
+    bool possible = plan && layout_make(s->disks[s->disk].table, &choice, random_bytes, NULL, plan) == LAYOUT_OK;
+
+    free(plan);
+    return possible;
 }
 
 /** The bytes a volume of @p sectors keeps for its files, roughly: less its FATs or its bitmap, and a MiB. */
@@ -489,7 +503,7 @@ bool setup_plan(setup_state *s)
         return false;
     }
 
-    if(s->keep && (!p || (!strstr(p->filesystem, "FAT") && dos64_stricmp(p->filesystem, "exFAT"))))
+    if(s->choice.keep && (!p || (!strstr(p->filesystem, "FAT") && dos64_stricmp(p->filesystem, "exFAT"))))
     {
         error(s, "Only a FAT or exFAT drive keeps its files: this partition must be formatted.");
         return false;
@@ -503,7 +517,7 @@ bool setup_plan(setup_state *s)
         return false;
     }
 
-    if(s->keep) return room_to_keep(s, p);
+    if(s->choice.keep) return room_to_keep(s, p);
 
     uint64_t room = room_of(s->choice.fs, d->info.sector_size, s->plan.system.sectors);
     uint64_t needed =
@@ -618,7 +632,7 @@ static bool install_system(setup_state *s, progress_state *state, const install_
         return false;
     }
 
-    if(!s->keep)
+    if(!s->choice.keep)
     {
         fs_status status =
             step(state, "Formatting") ? install_format(&device, s->choice.fs, "DOS64", plan->system.first) : FS_OK;
@@ -638,7 +652,8 @@ static bool install_system(setup_state *s, progress_state *state, const install_
 
     if(!volume)
     {
-        error(s, s->keep ? "The partition holds no FAT or exFAT file system." : "The new file system cannot be read.");
+        error(s, s->choice.keep ? "The partition holds no FAT or exFAT file system."
+                                : "The new file system cannot be read.");
         cache_close(cache);
         return false;
     }
@@ -646,7 +661,7 @@ static bool install_system(setup_state *s, progress_state *state, const install_
     // The room there is, now that the clusters are known.
     fs_volume_info info;
 
-    if(!s->keep && volume->driver->info(volume, &info) == FS_OK &&
+    if(!s->choice.keep && volume->driver->info(volume, &info) == FS_OK &&
        install_needed(s->components, info.cluster_size) > info.free_clusters * info.cluster_size)
     {
         close_volume(volume, cache);
@@ -867,7 +882,7 @@ static int unattended(setup_state *s, int disk, char drive, int free_region, int
 
     const setup_partition *p = setup_partition_numbered(s, s->choice.partition);
 
-    if(s->keep && p && !fs)
+    if(s->choice.keep && p && !fs)
         s->choice.fs = !dos64_stricmp(p->filesystem, "exFAT") ? LAYOUT_EXFAT
                        : !dos64_stricmp(p->filesystem, "FAT16") || !dos64_stricmp(p->filesystem, "FAT12")
                            ? LAYOUT_FAT16
@@ -892,7 +907,7 @@ static int unattended(setup_state *s, int disk, char drive, int free_region, int
         return SETUP_ERROR;
     }
 
-    if(!yes && (s->plan.erase || !s->keep))
+    if(!yes && (s->plan.erase || !s->choice.keep))
     {
         if(s->plan.erase)
             out("All the data on disk %d will be lost. Proceed (Y/N)? ", disk);
@@ -958,7 +973,7 @@ int main(int argc, char **argv)
         else if(!dos64_stricmp(a, "/Y"))
             yes = true;
         else if(!dos64_stricmp(a, "/KEEP"))
-            s.keep = true;
+            s.choice.keep = true;
         else if(!dos64_stricmp(a, "/GPT"))
             s.choice.scheme = PART_SCHEME_GPT;
         else if(!dos64_stricmp(a, "/MBR"))
@@ -993,7 +1008,7 @@ int main(int argc, char **argv)
         }
     }
 
-    if(!any && (free_region || partition || s.keep || fs || size || yes))
+    if(!any && (free_region || partition || s.choice.keep || fs || size || yes))
     {
         out("Give the disk to install on, with /DISK:n, or the drive\n");
         return SETUP_SYNTAX;
@@ -1002,7 +1017,7 @@ int main(int argc, char **argv)
     if(minimal)
         for(int i = 0; i < INSTALL_COMPONENTS; i++) s.components[i].chosen = s.components[i].required;
 
-    if(s.keep && partition == 0 && !drive)
+    if(s.choice.keep && partition == 0 && !drive)
     {
         out("/KEEP is for a partition there is: give /PART or a drive\n");
         return SETUP_SYNTAX;

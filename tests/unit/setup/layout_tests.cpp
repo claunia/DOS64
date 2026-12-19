@@ -346,9 +346,10 @@ TEST(SetupLayout, PartitionThereIs)
     EXPECT_FALSE(
         plan_for(disk.read(), layout_choice{LAYOUT_PARTITION, PART_SCHEME_NONE, 0, 1, LAYOUT_FAT32, 0}).write_table);
 
-    // Not the extended partition, which part_scan does not list, nor exFAT without an EFI System partition.
+    // Not the extended partition, which part_scan does not list, nor exFAT keeping its files without an EFI System
+    // partition.
     plan_for(read, layout_choice{LAYOUT_PARTITION, PART_SCHEME_NONE, 0, 2, LAYOUT_FAT32, 0}, LAYOUT_NOT_FOUND);
-    plan_for(read, layout_choice{LAYOUT_PARTITION, PART_SCHEME_NONE, 0, 1, LAYOUT_EXFAT, 0}, LAYOUT_NO_ESP);
+    plan_for(read, layout_choice{LAYOUT_PARTITION, PART_SCHEME_NONE, 0, 1, LAYOUT_EXFAT, 0, true}, LAYOUT_NO_ESP);
     plan_for(read, layout_choice{LAYOUT_PARTITION, PART_SCHEME_NONE, 0, 9, LAYOUT_FAT32, 0}, LAYOUT_NOT_FOUND);
 }
 
@@ -405,4 +406,108 @@ TEST(SetupLayout, NoTable)
     EXPECT_EQ(layout_free(disk.read(), regions, 4), 0u);
     plan_for(disk.read(), layout_choice{LAYOUT_FREE, PART_SCHEME_NONE, 0, 0, LAYOUT_FAT16, 0}, LAYOUT_NOT_FOUND);
     plan_for(disk.read(), erase(PART_SCHEME_GPT, LAYOUT_FAT16));
+}
+
+TEST(SetupLayout, ExfatPartitionMakesItsEsp)
+{
+    Disk disk(512);
+
+    add_mbr(disk,
+            {
+                {  1 * MiB / 512,  99 * MiB / 512, 0x06, false, 0},
+                {200 * MiB / 512, 100 * MiB / 512, 0x83, false, 0}
+    });
+
+    // Formatted as exFAT on a disk without an EFI System partition: its first 8 MiB become one.
+    layout_plan plan = plan_for(disk.read(), layout_choice{LAYOUT_PARTITION, PART_SCHEME_NONE, 0, 1, LAYOUT_EXFAT, 0});
+
+    EXPECT_TRUE(plan.write_table);
+    EXPECT_TRUE(plan.has_esp);
+    EXPECT_TRUE(plan.new_esp);
+    EXPECT_EQ(plan.esp.first, 2048u);
+    EXPECT_EQ(plan.esp.sectors, 8 * MiB / 512);
+    EXPECT_EQ(plan.esp.number, 3u);
+    EXPECT_EQ(plan.system.first, 9 * MiB / 512);
+    EXPECT_EQ(plan.system.sectors, 91 * MiB / 512);
+    EXPECT_EQ(plan.system.number, 1u);
+
+    disk.write(plan);
+
+    layout_disk *read = disk.read();
+
+    ASSERT_EQ(read->count, 3u);
+    EXPECT_EQ(read->entries[0].first, 9 * MiB / 512);
+    EXPECT_EQ(read->entries[0].type, 0x07);
+    EXPECT_EQ(read->entries[1].type, 0x83);
+    EXPECT_EQ(read->entries[2].first, 2048u);
+    EXPECT_TRUE(layout_is_esp(&read->entries[2]));
+
+    // With it there, exFAT on the other partition takes it as it is.
+    plan = plan_for(read, layout_choice{LAYOUT_PARTITION, PART_SCHEME_NONE, 0, 2, LAYOUT_EXFAT, 0});
+    EXPECT_FALSE(plan.new_esp);
+    EXPECT_EQ(plan.system.first, 200 * MiB / 512);
+}
+
+TEST(SetupLayout, ExfatPartitionWithoutRoomForAnEsp)
+{
+    // Every primary slot taken.
+    Disk full(512);
+
+    add_mbr(full, {
+                      {  1 * MiB / 512, 99 * MiB / 512, 0x06, false, 0},
+                      {100 * MiB / 512, 99 * MiB / 512, 0x06, false, 0},
+                      {200 * MiB / 512, 99 * MiB / 512, 0x06, false, 0},
+                      {300 * MiB / 512, 99 * MiB / 512, 0x06, false, 0}
+    });
+    plan_for(full.read(), layout_choice{LAYOUT_PARTITION, PART_SCHEME_NONE, 0, 2, LAYOUT_EXFAT, 0}, LAYOUT_NO_ESP);
+    EXPECT_EQ(
+        plan_for(full.read(), layout_choice{LAYOUT_PARTITION, PART_SCHEME_NONE, 0, 2, LAYOUT_FAT32, 0}).system.sectors,
+        99 * MiB / 512);
+
+    // A logical drive: the EFI System partition would have to be a primary one beside it.
+    Disk     logical(512);
+    part_mbr mbr{};
+
+    mbr.signature     = 0x12345678;
+    mbr.primary[0]    = {100 * MiB / 512, 200 * MiB / 512, PART_TYPE_EXTENDED_LBA, false, 0};
+    mbr.logical_count = 1;
+    mbr.logical[0]    = {101 * MiB / 512, 99 * MiB / 512, 0x06, false, 100 * MiB / 512};
+    ASSERT_EQ(part_mbr_write(Image::read, Image::write, &logical.image, 512, logical.sectors(), &mbr), PART_OK);
+    plan_for(logical.read(), layout_choice{LAYOUT_PARTITION, PART_SCHEME_NONE, 0, 5, LAYOUT_EXFAT, 0}, LAYOUT_NO_ESP);
+
+    // Too small for exFAT and 8 MiB more.
+    Disk small(64);
+
+    add_mbr(small, {
+                       {1 * MiB / 512, 12 * MiB / 512, 0x06, false, 0}
+    });
+    plan_for(small.read(), layout_choice{LAYOUT_PARTITION, PART_SCHEME_NONE, 0, 1, LAYOUT_EXFAT, 0}, LAYOUT_TOO_SMALL);
+}
+
+TEST(SetupLayout, ExfatGptPartitionMakesItsEsp)
+{
+    Disk                    disk(256);
+    uint8_t                 guid[16] = {9};
+    std::vector<part_entry> entries  = {gpt_entry(3, 2048, 100 * MiB / 512, linux_guid)};
+
+    ASSERT_EQ(part_gpt_write(Image::write, &disk.image, 512, disk.sectors(), guid, entries.data(), 1), PART_OK);
+
+    layout_plan plan = plan_for(disk.read(), layout_choice{LAYOUT_PARTITION, PART_SCHEME_NONE, 0, 3, LAYOUT_EXFAT, 0});
+
+    EXPECT_EQ(plan.esp.first, 2048u);
+    EXPECT_EQ(plan.esp.number, 1u);
+    EXPECT_EQ(plan.system.first, 2048 + 8 * MiB / 512);
+    // The partition keeps its GUID, which its boot entry does not use: that goes to the EFI System partition.
+    EXPECT_EQ(plan.system.signature[0], 3);
+
+    disk.write(plan);
+
+    layout_disk *read = disk.read();
+
+    ASSERT_EQ(read->count, 2u);
+    EXPECT_TRUE(layout_is_esp(&read->entries[0]));
+    EXPECT_EQ(read->entries[1].number, 3u);
+    EXPECT_EQ(read->entries[1].first, 2048 + 8 * MiB / 512);
+    EXPECT_EQ(read->entries[1].sectors, 92 * MiB / 512);
+    EXPECT_EQ(std::memcmp(read->entries[1].type_guid, part_guid_basic_data, 16), 0);
 }

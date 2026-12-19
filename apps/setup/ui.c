@@ -390,11 +390,19 @@ static int choose_where(ui *u)
 
     for(uint32_t i = 0; i < s->region_count; i++)
     {
-        snprintf(texts[count], sizeof(texts[0]), "Free space   %10s MB, from %s MB",
-                 megabytes(s->regions[i].sectors * d->info.sector_size),
-                 megabytes(s->regions[i].first * d->info.sector_size));
-        enabled[count] = true;
         choices[count] = (layout_choice){LAYOUT_FREE, s->choice.scheme, i, 0, s->choice.fs, 0};
+
+        // Free space a new partition cannot go in, as when the MBR's four slots are taken, is shown, not offered.
+        layout_choice chosen = s->choice;
+
+        s->choice      = choices[count];
+        enabled[count] = setup_target_sectors(s) > 0;
+        s->choice      = chosen;
+
+        snprintf(texts[count], sizeof(texts[0]), "Free space   %10s MB, from %s MB%s",
+                 megabytes(s->regions[i].sectors * d->info.sector_size),
+                 megabytes(s->regions[i].first * d->info.sector_size),
+                 enabled[count] ? "" : "  (no room in the partition table)");
         count++;
     }
 
@@ -437,7 +445,7 @@ static int choose_where(ui *u)
 
     s->choice         = choices[chosen];
     s->choice.sectors = 0;
-    s->keep           = false;
+    s->choice.keep    = false;
 
     if(s->choice.where != old.where || s->choice.region != old.region || s->choice.partition != old.partition)
         s->choice.fs = setup_default_fs(s, setup_target_sectors(s));
@@ -623,9 +631,9 @@ static void list_settings(setup_state *s, settings_list *l)
         add_setting(l, SET_SCHEME, "Partition table:", s->choice.scheme == PART_SCHEME_MBR ? "MBR" : "GPT");
 
     if(s->choice.where == LAYOUT_PARTITION)
-        add_setting(l, SET_FORMAT, "Format it:", s->keep ? "No, its files stay" : "Yes, its files are lost");
+        add_setting(l, SET_FORMAT, "Format it:", s->choice.keep ? "No, its files stay" : "Yes, its files are lost");
 
-    snprintf(value, sizeof(value), "%s%s", fs_name(s->choice.fs), s->keep ? " (as it is)" : "");
+    snprintf(value, sizeof(value), "%s%s", fs_name(s->choice.fs), s->choice.keep ? " (as it is)" : "");
     add_setting(l, SET_FS, "File system:", value);
 
     if(s->choice.where != LAYOUT_PARTITION)
@@ -717,25 +725,27 @@ static int change(ui *u, int kind)
             static const char *const items[] = {"Yes: format the partition, and lose its files",
                                                 "No: keep its files, and write DOS64's over them"};
             layout_fs                fs;
-            bool                     keepable  = kept_fs(setup_partition_numbered(s, s->choice.partition), &fs);
-            bool                     enabled[] = {true, keepable};
-            int chosen = pick(u, "Format the partition",
-                              "A partition that keeps its files must hold FAT or exFAT, as an installation of DOS64 "
-                              "that is updated does.",
-                              items, enabled, 2, s->keep);
+            bool                     keepable =
+                kept_fs(setup_partition_numbered(s, s->choice.partition), &fs) && setup_possible(s, fs, true);
+            bool enabled[] = {true, keepable};
+            int  chosen = pick(u, "Format the partition",
+                               "A partition that keeps its files must hold FAT or exFAT, as an installation of DOS64 "
+                               "that is updated does. An exFAT one keeps them only on a disk with an EFI System "
+                               "partition: formatted, it gives its first 8 MB to a new one.",
+                               items, enabled, 2, s->choice.keep);
 
             if(chosen >= 0)
             {
-                s->keep = chosen == 1;
+                s->choice.keep = chosen == 1;
 
-                if(s->keep) s->choice.fs = fs;
+                if(s->choice.keep) s->choice.fs = fs;
             }
 
             return chosen == CHOSE_EXIT ? CHOSE_EXIT : 0;
         }
         case SET_FS:
         {
-            if(s->keep) return 0;
+            if(s->choice.keep) return 0;
 
             static const char *const items[] = {"FAT16, which MS-DOS reads, up to 2 GB",
                                                 "FAT32, which Windows 95 OSR2 and later read",
@@ -750,8 +760,10 @@ static int change(ui *u, int kind)
                 uint64_t min, max;
 
                 layout_fs_limits((layout_fs)i, d->info.sector_size, &min, &max);
-                // A new partition of FAT16 stops at 2 GB; one there is must fit.
-                enabled[i] = sectors >= min && (s->choice.where != LAYOUT_PARTITION || sectors <= max);
+                // A new partition of FAT16 stops at 2 GB; one there is must fit, and exFAT there needs an EFI System
+                // partition, or room for one.
+                enabled[i] =
+                    s->choice.where == LAYOUT_PARTITION ? setup_possible(s, (layout_fs)i, false) : sectors >= min;
             }
 
             int chosen = pick(u, "The file system", "Choose the file system of DOS64's drive.", items, enabled, 3,
@@ -769,6 +781,9 @@ static int change(ui *u, int kind)
             layout_fs_limits(s->choice.fs, d->info.sector_size, &min, &max);
 
             if(max > room) max = room;
+
+            // No size fits: the settings say why when they are checked.
+            if(max < min) return 0;
 
             if(type_size(u, (min + unit - 1) / unit, max / unit, &mib)) s->choice.sectors = mib * unit;
 
@@ -845,9 +860,11 @@ static int confirm(ui *u)
 
     if(s->plan.erase)
         snprintf(text, sizeof(text), "All the files on disk %d, and its partitions, will be lost.", s->disk + 1);
-    else if(s->choice.where == LAYOUT_PARTITION && !s->keep)
-        snprintf(text, sizeof(text), "All the files in partition %u of disk %d will be lost.", s->choice.partition,
-                 s->disk + 1);
+    else if(s->choice.where == LAYOUT_PARTITION && !s->choice.keep)
+        snprintf(text, sizeof(text), "All the files in partition %u of disk %d will be lost.%s", s->choice.partition,
+                 s->disk + 1,
+                 s->plan.new_esp ? " Its first 8 MB become an EFI System partition, for the loader the firmware starts."
+                                 : "");
     else if(s->choice.where == LAYOUT_PARTITION)
         snprintf(text, sizeof(text),
                  "DOS64's files will be written over those in partition %u of disk %d; its "
@@ -857,8 +874,8 @@ static int confirm(ui *u)
         snprintf(text, sizeof(text), "Setup will make DOS64's partition in the free space of disk %d.", s->disk + 1);
 
     frame(u, "Y=Install  N=Go back  F3=Exit");
-    put_text(u, 3, LEFT, s->plan.erase || !s->keep ? "WARNING" : "Ready to install",
-             s->plan.erase || !s->keep ? u->warning : u->bright);
+    put_text(u, 3, LEFT, s->plan.erase || !s->choice.keep ? "WARNING" : "Ready to install",
+             s->plan.erase || !s->choice.keep ? u->warning : u->bright);
 
     int row = paragraph(u, 5, text, u->normal);
 
