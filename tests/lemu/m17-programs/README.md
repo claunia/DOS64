@@ -167,6 +167,18 @@ Add a 1.44M floppy drive as in tests/lemu/m11-hardware, with an image made by `m
 5. **Errors.** `SMARTDRV Q:` says `Invalid drive specification - Q:`, `SMARTDRV 10` `Invalid cache size`, `SMARTDRV
    /E:3000` `Invalid element size` and `SMARTDRV /Z` `Invalid switch`.
 
+## RAMDRIVE.SYS
+
+1. **Loading.** `DEVLOAD C:\DOS64\RAMDRIVE.SYS` says `RAMDRIVE: RAM disk D:, 64 KB, 512-byte sectors, 64 directory
+   entries`; `DEVLOAD C:\DOS64\RAMDRIVE.SYS 1024 512 128 /E` makes E: and `... 65536` F:, the serial log naming
+   them ram0 to ram2. `VOL D:` shows the label RAMDRIVE.
+2. **Using.** `COPY C:\DOS64\RAMDRIVE.SYS F:\`, `FC /B` finds no differences, and `CHKDSK F:` shows 67,039,232
+   bytes in 2,048-byte allocation units.
+3. **CONFIG.SYS.** With `DEVICE=C:\DOS64\RAMDRIVE.SYS 2048 1024 128` in C:\CONFIG.SYS, the disk is D: at start, and
+   `CHKDSK D:` shows 1,024-byte allocation units.
+4. **Errors.** A size of 8 says `the disk size is from 16 to 4194304 KB`, a sector size of 300 lists the sizes, `/Z`
+   is an invalid switch, each followed by DEVLOAD's `the driver did not start`; `128 256 /Q` loads quietly.
+
 ## Expected result
 
 Each program does what its scenario says, with the messages it gives.

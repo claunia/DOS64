@@ -3433,3 +3433,17 @@ Alone, or with /S (hits, misses and the room) or /V, it shows MS-DOS's status ta
 disk's read and write caching, and how written data goes out. /L, the size while Windows runs, /E: (checked for MS-DOS's
 values) and /B: are accepted with nothing to set: the cache is not in DOS's memory, DOS64 runs no Windows, its buffers
 hold whole sectors, and the kernel reads no more than asked. The banner is DOS64's, not Microsoft's.
+
+### D191: RAMDRIVE.SYS makes RAM disks as a loadable driver
+
+2026-12-19. RAMDRIVE.SYS takes MS-DOS's line, `DEVICE=RAMDRIVE.SYS [DiskSize [SectorSize [NumEntries]]] [/E | /A]`, in
+CONFIG.SYS or with DEVLOAD, and each line makes one more RAM disk with the next free drive letter, through
+dos64k_add_block_device, named ram0, ram1 and so on. DiskSize is in KB, 64 by default, from MS-DOS's 16 up to 4 GiB, as
+DOS64's memory is not MS-DOS's; SectorSize is 512 by default, 1024, 2048 or 4096, MS-DOS's 128 and 256 becoming 512, as
+FAT has no smaller sectors; NumEntries, the root directory's, from 2 to 1024 and 64 by default, is rounded up to fill
+its sectors. /E and /A, extended and expanded memory, are accepted, as there is only the system's memory, and /Q keeps
+the announcement to the log as with other drivers (D135). The disk's memory is taken a mebibyte at a time, so a large
+disk needs no large run of free physical memory. It is formatted with lib/fs's FAT formatter, which picks FAT12, FAT16
+or FAT32 by the size, with one FAT, media byte F8h and the label RAMDRIVE, which the formatter writes through lib/fs's
+FAT driver, built into the driver with it. The kernel's own RAM disk, which nothing made, is removed. Like other fixed
+disks, a RAM disk's sectors also go through the disk cache (D189); `SMARTDRV D-` turns that off.

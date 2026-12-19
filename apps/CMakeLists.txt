@@ -76,6 +76,11 @@ if(DOS64_BUILD_SDK)
     dos64_stage_file(FILE "${DOS64_SDK_DIR}/programs/ansi/ANSI.SYS" DESTINATION DOS64/ANSI.SYS
                      DEPENDS sdk-program-ansi)
 
+    # RAMDRIVE.SYS, a storage driver (D191), from drivers/ramdrive.
+    dos64_add_sdk_program(ramdrive "${PROJECT_SOURCE_DIR}/drivers/ramdrive" RAMDRIVE.SYS)
+    dos64_stage_file(FILE "${DOS64_SDK_DIR}/programs/ramdrive/RAMDRIVE.SYS" DESTINATION DOS64/RAMDRIVE.SYS
+                     DEPENDS sdk-program-ramdrive)
+
     # COMMAND.COM, the shell, in the root of the boot drive, where SHELL= looks by default.
     dos64_add_sdk_program(command "${CMAKE_CURRENT_SOURCE_DIR}/command" COMMAND.COM)
     dos64_stage_file(FILE "${DOS64_SDK_DIR}/programs/command/COMMAND.COM" DESTINATION COMMAND.COM

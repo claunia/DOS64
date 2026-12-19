@@ -759,8 +759,8 @@ hardware or feature does not apply).
 - [x] `SMARTDRV`: MS-DOS 6.22's syntax and status table, on the kernel's cache settings (D190)
 - `FASTOPEN` is left out, as the kernel caches every drive from the start, its directories included, and `SHARE`, as
   sharing files with other computers is `NET SHARE`'s
-- [ ] `RAMDRIVE.SYS`: RAM disks as a loadable driver, with MS-DOS's size, sector size and directory entries, in
-      place of the kernel's unused built-in one
+- [x] `RAMDRIVE.SYS`: RAM disks as a loadable driver, with MS-DOS's size, sector size and directory entries, in
+      place of the kernel's unused built-in one (D191)
 - `GRAFTABL`, `GRAPHICS`, `DISPLAY.SYS` and `DRIVER.SYS` are left out: the VDM loads the code page's fonts, INT 1Fh's
   included, CHCP switches the console's without DISPLAY.SYS (D048), DOS64 has no Print Screen to print graphics with,
   and every floppy drive, USB ones included, already has its drive letters
