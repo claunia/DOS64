@@ -269,6 +269,23 @@ With the disks FORMAT's scenario formatted:
 4. **Another layout.** A volume mkfs.fat made, formatted by DOS64's FORMAT, has its clusters elsewhere:
    `UNFORMAT D: /U` says `No directories were found`.
 
+## UNDELETE
+
+With the FAT12 diskette with DOCS (TESTING.md, SUB with README.md) and TOOLS (AGENTS.md) in A:, made with mtools:
+
+1. **Settings.** `UNDELETE /STATUS` says protection is off; `UNDELETE /SA` says `Drive A: is protected by the Delete
+   Sentry.` and writes C:\DOS64\UNDELETE.INI.
+2. **The Sentry.** `DEL A:\DOCS\TESTING.MD`, then `DIR /A A:\SENTRY` shows CONTROL.FIL and D0000001.DEL of 14,879
+   bytes. `UNDELETE A:\DOCS /LIST` says `Delete Sentry: 1 deleted file.` and lists TESTING.md; `UNDELETE
+   A:\DOCS\*.MD /ALL` puts it back.
+3. **The Tracker.** `UNDELETE /TA`, `DEL A:\TOOLS\AGENTS.MD`, then `UNDELETE A:\TOOLS /ALL` uses the Delete Tracker,
+   says `Its data can be put back.` and puts AGENTS.md back.
+4. **Directory entries.** `UNDELETE /UNLOAD`, `DEL A:\DOCS\SUB\README.MD`, then `UNDELETE A:\DOCS\SUB /DOS` shows
+   `?EADME.MD`, which mtools gave no long name, and asks for its first character.
+5. **On the host.** `fsck.fat -n` finds the diskette clean, and the three files are the same as before.
+6. **MIRROR.** `MIRROR /TA` says `The Delete Tracker protects drive A:.`, `UNDELETE /STATUS` shows it, and `MIRROR /U`
+   stops it.
+
 ## Expected result
 
 Each program does what its scenario says, with the messages it gives.

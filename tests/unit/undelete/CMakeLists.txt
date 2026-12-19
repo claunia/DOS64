@@ -19,3 +19,10 @@
 # Unit tests for lib/undelete, delete protection's files.
 
 dos64_add_unit_test(undelete_tests SOURCES undelete_tests.cpp LIBRARIES dos64_undelete)
+
+# UNDELETE's disk reader, from its own source, on volumes lib/fs makes.
+set(undelete "${PROJECT_SOURCE_DIR}/apps/undelete")
+
+dos64_add_unit_test(undelete_disk_tests SOURCES disk_tests.cpp "${undelete}/disk.c" LIBRARIES dos64_fs)
+target_include_directories(undelete_disk_tests PRIVATE "${undelete}" "${PROJECT_SOURCE_DIR}/tests/unit/fs")
+target_compile_definitions(undelete_disk_tests PRIVATE DOS64_FS_IMAGES="")

@@ -786,9 +786,9 @@ hardware or feature does not apply).
 - [x] `UNFORMAT` without an image, on exFAT: finds the directory entry sets left in the data area (D197)
 - [x] Delete protection in the kernel, set for each drive: the Delete Tracker (`PCTRACKR.DEL`, each deleted file's
       clusters) and the Delete Sentry (deleted files kept in a hidden `\SENTRY`, purged by age and space) (D198)
-- [ ] `UNDELETE`: from the Sentry, the Tracker or the directory entries alone, on FAT and exFAT (`/LIST`, `/ALL`,
+- [x] `UNDELETE`: from the Sentry, the Tracker or the directory entries alone, on FAT and exFAT (`/LIST`, `/ALL`,
       `/DOS`, `/DT`, `/DS`), and the protection's settings (`/LOAD`, `/UNLOAD`, `/S`, `/T`, `/STATUS`, `/PURGE`);
-      `MIRROR /T` starts the Tracker
+      `MIRROR /T` starts the Tracker and `MIRROR /U` stops it
 - `RECOVER` is left out
 - [ ] `MSD`
 - [ ] `POWER`

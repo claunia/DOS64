@@ -1,0 +1,79 @@
+.topic UNDELETE
+.title UNDELETE
+Puts back deleted files, and sets how each drive keeps the files deleted on
+it: the Delete Sentry, the Delete Tracker, or the directory entries alone.
+
+UNDELETE [[drive:][path]filename] [/DT | /DS | /DOS] [/LIST | /ALL]
+UNDELETE /LOAD | /UNLOAD | /STATUS
+UNDELETE /S[drive] | /T[drive[-entries]] | /PURGE[drive]
+
+  filename     The deleted files to look for; wildcards are allowed. *.* in
+               the current directory when not given.
+  /DS          Only from the Delete Sentry.
+  /DT          Only from the Delete Tracker.
+  /DOS         Only from the directory entries the deleted files left.
+  /LIST        Lists the deleted files found; puts none back.
+  /ALL         Puts every file back without asking.
+  /LOAD        Turns on the protection UNDELETE.INI sets.
+  /UNLOAD      Turns off delete protection on every drive.
+  /STATUS      Shows each drive's delete protection.
+  /S[drive]    Protects the drive, the current one when none is given, with
+               the Delete Sentry.
+  /T[drive[-entries]]
+               Protects the drive with the Delete Tracker, which remembers
+               that many deleted files, from 1 to 999.
+  /PURGE[drive]
+               Deletes the files the drive's Delete Sentry keeps.
+.page Notes
+DOS64 can keep each drive's deleted files in one of three ways:
+
+  Delete Sentry   A deleted file is not deleted: it is moved into the
+                  hidden \SENTRY directory, and comes back whole. Files kept
+                  longer than the days set are deleted, then the oldest while
+                  those kept take more than the percentage of the drive set.
+  Delete Tracker  The file is deleted, but \PCTRACKR.DEL remembers where its
+                  data was, so that it comes back even in pieces, while
+                  nothing else has been written over it.
+  Neither         The directory entry the file leaves says where its data
+                  started: it comes back while nothing has been written over
+                  it, whole when its data was in one piece.
+
+UNDELETE looks for the files with each way, says how many each found, and
+uses the first that found some: the Sentry, then the Tracker, then the
+directory entries, unless /DS, /DT or /DOS chooses one. For each file it
+shows its name, size, date, attributes and whether its data can still be put
+back, and asks whether to put it back. On FAT, a file whose long name is lost
+lost the first character of its name too: UNDELETE asks for it, and /ALL
+gives it one of #%&- and the digits and letters, whichever makes a name that
+is free. /ALL puts back only the files whose data is whole.
+
+A file comes back from the Sentry by being moved back. From the Tracker or
+the directory entries, the data of every file chosen is read first, then each
+file is written anew under its name, with its attributes and, from the
+directory entry, its date.
+
+The settings are in UNDELETE.INI, beside UNDELETE.EXE: [configuration] days
+and percentage, 7 and 20 unless changed, the drives in [sentry.drives] and
+[mirror.drives] (the Tracker, D=entries), and the Sentry's files in
+[sentry.files], as "*.* -*.TMP": all but those with a minus. /S and /T change
+it and set the drive at once; /LOAD, in AUTOEXEC.BAT, sets every drive it
+names when DOS64 starts. Without UNDELETE.INI, /LOAD protects the current
+drive with the Sentry. A file larger than the Sentry's share of the drive is
+deleted.
+
+Exit codes: 0 done, 1 a file could not be put back or an invalid parameter.
+
+Related: <MIRROR>, <DEL>, <UNFORMAT>
+.page Examples
+  UNDELETE /S
+Protects the current drive with the Delete Sentry.
+
+  UNDELETE C:\LETTERS\*.DOC /LIST
+Lists the deleted .DOC files of C:\LETTERS that can be found.
+
+  UNDELETE /ALL
+Puts back every deleted file of the current directory that can be put back
+whole.
+
+  UNDELETE /PURGEC
+Empties drive C:'s Delete Sentry.
