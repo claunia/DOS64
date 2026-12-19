@@ -143,6 +143,33 @@ void pkg_show_progress(const char *what, uint64_t done, uint64_t total);
 /** Where pkg_show_progress() goes instead of the console, when set. */
 extern void (*pkg_progress_hook)(const char *what, uint64_t done, uint64_t total);
 
+/**
+ * Adds the repository @p name at @p location to PKG.INI, or with an FDNPKG.CFG every repository it names, as
+ * @p name-GROUP; false, having said why, when it cannot.
+ */
+bool pkg_add_repository(const char *name, const char *location);
+
+/** Takes the repository @p name out of PKG.INI; false, having said why, when it cannot. */
+bool pkg_remove_repository(const char *name);
+
+/**
+ * Installs or upgrades @p names, and the packages they need, as PKG INSTALL does: after asking, unless /Y; a
+ * PKG_EXIT_* code.
+ */
+int pkg_install_names(const char *const *names, uint32_t count);
+
+/** Removes @p names as PKG REMOVE does: after asking, unless /Y; a PKG_EXIT_* code. */
+int pkg_remove_names(char **names, int count);
+
+/**
+ * Reads the repositories and their indexes again, freeing those read before, with @p refresh fetching the network's
+ * again, as UPDATE does; and the records of the installed packages.
+ */
+void pkg_reload(pkg_state *s, bool refresh);
+
+/** PKG's screens, PKG without a command: the packages to look through, mark, install, upgrade and remove. */
+int pkg_tui(pkg_state *s);
+
 /** The newest offer of @p name, or NULL. */
 const offer *pkg_find_offer(const pkg_state *s, const char *name);
 

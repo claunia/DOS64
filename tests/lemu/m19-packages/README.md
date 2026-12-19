@@ -60,6 +60,12 @@ if=none,id=r,format=raw,file=repo.img -device ide-hd,drive=r,bus=ahci.2"`; it is
     and the file it writes in the status bar, and ends with DOS64 installed. Started from that disk with the stick
     still in, `PKG LIST` lists DOS64, DEMOS and SDK, `PKG VERIFY DOS64 DEMOS` finds them as installed, and `PKG
     INSTALL TESTS /Y` installs the tests from the stick's `D:\PACKAGES`.
+12. **PKG's screens.** From `dos64-usb-installer.img`, after F3 leaves SETUP, `PKG` opens its screens: the groups
+    (All, Installed, Upgrades, Marked, Demos, System, Development), the four packages with DOS64 installed, and the
+    one chosen described. Typing `test` leaves TESTS alone; Esc clears the search; Space marks DEMOS and TESTS (+),
+    F9 asks and applies them, the bar filling as each installs, and the log says both are done; the list then shows
+    them installed. Space on TESTS marks it to remove (-), F9 removes it. File, Repositories lists C:\PACKAGES,
+    signed, and Add asks for a name and a location.
 
 ## Expected result
 

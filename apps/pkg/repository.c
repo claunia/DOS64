@@ -637,3 +637,21 @@ const offer *pkg_find_offer(const pkg_state *s, const char *name)
 
     return best;
 }
+
+void pkg_reload(pkg_state *s, bool refresh)
+{
+    for(int i = 0; i < s->repository_count; i++) pkg_index_free(&s->repositories[i].index);
+
+    free(s->offers);
+    s->offers           = NULL;
+    s->offer_count      = 0;
+    s->repository_count = 0;
+    s->refresh          = refresh;
+    pkg_load_repositories(s, false, true);
+    s->refresh = false;
+
+    pkg_db_free(&s->db);
+
+    if(pkg_db_load(&s->target, &s->db) != PKG_OK)
+        pkg_out("The records of the installed packages, in %c:\\%s, cannot be read\n", s->drive, PKG_RECORDS);
+}

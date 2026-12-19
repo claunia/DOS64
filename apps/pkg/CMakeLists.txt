@@ -31,6 +31,7 @@ add_executable(pkg
     pkg.c
     repository.c
     target.c
+    tui.c
     "${lib}/base/src/crc32.c"
     "${lib}/base/src/string.c"
     "${lib}/efiboot/src/efiboot.c"
@@ -43,6 +44,7 @@ add_executable(pkg
     "${lib}/fs/src/names.c"
     "${lib}/fs/src/path.c"
     "${lib}/nls/src/codepages.c"
+    "${lib}/nls/src/console.c"
     "${lib}/nls/src/dbcs.c"
     "${lib}/nls/src/nls.c"
     "${lib}/part/src/part.c"
@@ -51,9 +53,15 @@ add_executable(pkg
     "${lib}/pkg/src/manifest.c"
     "${lib}/pkg/src/resolve.c"
     "${lib}/pkg/src/sign.c"
-    "${lib}/pkg/src/zip.c")
+    "${lib}/pkg/src/zip.c"
+    "${lib}/tui/backend/dos64.c"
+    "${lib}/tui/src/dialog.c"
+    "${lib}/tui/src/menu.c"
+    "${lib}/tui/src/screen.c"
+    "${lib}/tui/src/views.c")
 target_include_directories(pkg PRIVATE "${lib}/base/include" "${lib}/efiboot/include" "${lib}/fs/include"
-                                       "${lib}/nls/include" "${lib}/part/include" "${lib}/pkg/include")
+                                       "${lib}/nls/include" "${lib}/part/include" "${lib}/pkg/include"
+                                       "${lib}/tui/include")
 target_compile_options(pkg PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
 target_link_libraries(pkg PRIVATE dos64tls zstd z mbedtls mbedx509 mbedcrypto)
 set_target_properties(pkg PROPERTIES OUTPUT_NAME PKG SUFFIX ".EXE" C_STANDARD 17)

@@ -1058,7 +1058,7 @@ installs and removes FreeDOS's packages too. SETUP installs them itself, with `l
       itself through `lib/pkg` with the database, from the local repository only (`\PACKAGES` on the CD or the
       installer's stick, never the network), reading the index, checking the signatures and recording each package
       as PKG does, without running PKG
-- [ ] PKG's TUI, `PKG` without parameters, doing all its commands do: the installed and available packages, DOS64's
+- [x] PKG's TUI, `PKG` without parameters, doing all its commands do: the installed and available packages, DOS64's
       and FreeDOS's, by group, with each one's description, version, size, license and dependencies; search by name
       and in the descriptions as you type; packages checked to install, upgrade or remove, then done together with
       their progress; and the repositories to add and remove

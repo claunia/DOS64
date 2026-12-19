@@ -5,6 +5,7 @@ and the other programs that come as packages, and FreeDOS's packages. Every
 package installed is remembered, with each file it put, so that it can be
 verified and removed whole.
 
+PKG [/UNSIGNED]
 PKG INSTALL package|file... [/Y] [/FORCE] [/SOURCES] [/UNSIGNED]
 PKG UPGRADE [package...] [/Y] [/UNSIGNED]
 PKG REMOVE package... [/Y]
@@ -24,6 +25,16 @@ PKG REPO [LIST | ADD name location | ADD prefix FDNPKG.CFG | REMOVE name]
   /AVAILABLE  Lists the packages the repositories offer.
   /UPGRADES   Lists the installed packages that have upgrades.
 .page Notes
+PKG without a command opens its screens: the packages installed and those
+the repositories offer, DOS64's and FreeDOS's, by group, with the one chosen
+described below them: its versions, where from, its size, group, licenses,
+what it needs and what it is. Typing searches the names, titles and
+descriptions; Esc clears the search. Space marks the package chosen to
+install, or an installed one to upgrade or remove, and F9 does what is
+marked, with its progress, then shows what PKG said. F5 fetches the network
+repositories' indexes again; File, Repositories adds and removes them, and
+Packages, Use unsigned repositories does what /UNSIGNED does.
+
 INSTALL installs the packages named, and those they need, in the order they
 need them, after listing them and asking. A package may be named by its
 file, as D:\DEBUG.ZIP: it is installed from there, whatever the repositories

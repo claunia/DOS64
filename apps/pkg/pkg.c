@@ -671,6 +671,8 @@ static int cmd_install(char **names, int count)
     return result;
 }
 
+int pkg_install_names(const char *const *names, uint32_t count) { return install_names(names, count); }
+
 static int cmd_upgrade(char **names, int count)
 {
     const char **wanted = calloc(s.db.count + 1, sizeof(char *));
@@ -758,6 +760,8 @@ static int cmd_remove(char **names, int count)
     freedos_path();
     return result;
 }
+
+int pkg_remove_names(char **names, int count) { return cmd_remove(names, count); }
 
 static int cmd_list(bool available, bool upgrades)
 {
@@ -1033,6 +1037,68 @@ static bool add_fdnpkg(const char *prefix, const char *location)
     return found > 0;
 }
 
+/** Writes the repositories to PKG.INI, saying so when it cannot. */
+static bool save_repositories(void)
+{
+    if(pkg_save_repositories(&s)) return true;
+
+    pkg_out("%c:\\%s cannot be written\n", s.drive, PKG_SETTINGS);
+    return false;
+}
+
+bool pkg_add_repository(const char *name, const char *location)
+{
+    size_t length = strlen(location);
+
+    // FreeDOS's FDNPKG.CFG: the repositories its REPO lines name, as NAME-GROUP.
+    if(length > 4 && !dos64_stricmp(location + length - 4, ".CFG"))
+        return add_fdnpkg(name, location) && save_repositories();
+
+    if(s.repository_count == MAX_REPOSITORIES || !name[0] || strlen(name) >= PKG_NAME_MAX || !location[0] ||
+       length >= PKG_PATH_MAX)
+    {
+        pkg_out("The repository cannot be added\n");
+        return false;
+    }
+
+    for(int i = 0; i < s.repository_count; i++)
+        if(!dos64_stricmp(s.repositories[i].name, name))
+        {
+            pkg_out("There is a repository named %s already\n", name);
+            return false;
+        }
+
+    repository *r = &s.repositories[s.repository_count++];
+
+    memset(r, 0, sizeof(*r));
+    snprintf(r->name, sizeof(r->name), "%s", name);
+    snprintf(r->location, sizeof(r->location), "%s", location);
+
+    // Without the separator at its end, as PKG.INI's are read.
+    for(size_t n = strlen(r->location); n > 3 && (r->location[n - 1] == '\\' || r->location[n - 1] == '/'); n--)
+        r->location[n - 1] = '\0';
+
+    return save_repositories();
+}
+
+bool pkg_remove_repository(const char *name)
+{
+    int i = 0;
+
+    while(i < s.repository_count && dos64_stricmp(s.repositories[i].name, name)) i++;
+
+    if(i == s.repository_count)
+    {
+        pkg_out("There is no repository named %s\n", name);
+        return false;
+    }
+
+    pkg_index_free(&s.repositories[i].index);
+    memmove(&s.repositories[i], &s.repositories[i + 1], (size_t)(s.repository_count - i - 1) * sizeof(repository));
+    s.repository_count--;
+    return save_repositories();
+}
+
 static int cmd_repositories(char **words, int count)
 {
     if(!count || !dos64_stricmp(words[0], "LIST"))
@@ -1052,67 +1118,19 @@ static int cmd_repositories(char **words, int count)
         return PKG_EXIT_DONE;
     }
 
-    size_t length = count == 3 ? strlen(words[2]) : 0;
+    bool ok;
 
-    // FreeDOS's FDNPKG.CFG: the repositories its REPO lines name, as NAME-GROUP.
-    if(!dos64_stricmp(words[0], "ADD") && count == 3 && length > 4 && !dos64_stricmp(words[2] + length - 4, ".CFG"))
-    {
-        if(!add_fdnpkg(words[1], words[2])) return PKG_EXIT_ERROR;
-    }
-    else if(!dos64_stricmp(words[0], "ADD") && count == 3)
-    {
-        if(s.repository_count == MAX_REPOSITORIES || strlen(words[1]) >= PKG_NAME_MAX ||
-           strlen(words[2]) >= PKG_PATH_MAX)
-        {
-            pkg_out("The repository cannot be added\n");
-            return PKG_EXIT_ERROR;
-        }
-
-        for(int i = 0; i < s.repository_count; i++)
-            if(!dos64_stricmp(s.repositories[i].name, words[1]))
-            {
-                pkg_out("There is a repository named %s already\n", words[1]);
-                return PKG_EXIT_ERROR;
-            }
-
-        repository *r = &s.repositories[s.repository_count++];
-
-        memset(r, 0, sizeof(*r));
-        snprintf(r->name, sizeof(r->name), "%s", words[1]);
-        snprintf(r->location, sizeof(r->location), "%s", words[2]);
-
-        // Without the separator at its end, as PKG.INI's are read.
-        for(size_t n = strlen(r->location); n > 3 && (r->location[n - 1] == '\\' || r->location[n - 1] == '/'); n--)
-            r->location[n - 1] = '\0';
-    }
+    if(!dos64_stricmp(words[0], "ADD") && count == 3)
+        ok = pkg_add_repository(words[1], words[2]);
     else if(!dos64_stricmp(words[0], "REMOVE") && count == 2)
-    {
-        int i = 0;
-
-        while(i < s.repository_count && dos64_stricmp(s.repositories[i].name, words[1])) i++;
-
-        if(i == s.repository_count)
-        {
-            pkg_out("There is no repository named %s\n", words[1]);
-            return PKG_EXIT_ERROR;
-        }
-
-        memmove(&s.repositories[i], &s.repositories[i + 1], (size_t)(s.repository_count - i - 1) * sizeof(repository));
-        s.repository_count--;
-    }
+        ok = pkg_remove_repository(words[1]);
     else
     {
         pkg_out("PKG REPO [LIST | ADD name location | ADD prefix FDNPKG.CFG | REMOVE name]\n");
         return PKG_EXIT_SYNTAX;
     }
 
-    if(!pkg_save_repositories(&s))
-    {
-        pkg_out("%c:\\%s cannot be written\n", s.drive, PKG_SETTINGS);
-        return PKG_EXIT_ERROR;
-    }
-
-    return PKG_EXIT_DONE;
+    return ok ? PKG_EXIT_DONE : PKG_EXIT_ERROR;
 }
 
 static int cmd_update(void)
@@ -1140,6 +1158,7 @@ static int cmd_update(void)
 static void usage(void)
 {
     pkg_out("Installs, upgrades and removes DOS64's and FreeDOS's packages.\n\n"
+            "PKG [/UNSIGNED]\n"
             "PKG INSTALL package|file... [/Y] [/FORCE] [/SOURCES] [/UNSIGNED]\n"
             "PKG UPGRADE [package...] [/Y] [/UNSIGNED]\n"
             "PKG REMOVE package... [/Y]\n"
@@ -1157,6 +1176,8 @@ static void usage(void)
             "  /UNSIGNED   Uses unsigned repositories and installs unsigned packages.\n"
             "  /AVAILABLE  Lists the packages the repositories offer.\n"
             "  /UPGRADES   Lists the installed packages that have upgrades.\n\n"
+            "Without a command, PKG opens its screens, to look through the packages, mark\n"
+            "them, and install, upgrade or remove them together.\n"
             "A package may be named by its file, as D:\\DEBUG.ZIP, to install it from there.\n"
             "The repositories are in \\DOS64\\PKG.INI, directories or http:// and https://\n"
             "addresses, DOS64's or FreeDOS's; without any, PKG uses \\PACKAGES on the drives\n"
@@ -1171,13 +1192,16 @@ int main(int argc, char **argv)
     int   count     = 0;
     bool  available = false, upgrades = false;
 
-    if(argc < 2 || !strcmp(argv[1], "/?"))
+    if(argc >= 2 && !strcmp(argv[1], "/?"))
     {
         usage();
-        return argc < 2 ? PKG_EXIT_SYNTAX : PKG_EXIT_DONE;
+        return PKG_EXIT_DONE;
     }
 
-    for(int i = 2; i < argc; i++)
+    // Without a command, PKG's screens, with the switches they take.
+    const char *command = argc >= 2 && argv[1][0] != '/' ? argv[1] : NULL;
+
+    for(int i = command ? 2 : 1; i < argc; i++)
     {
         const char *a = argv[i];
 
@@ -1208,8 +1232,6 @@ int main(int argc, char **argv)
             words[count++] = argv[i];
     }
 
-    const char *command = argv[1];
-
     s.drive = boot_drive();
     pkg_dos64_target(&s.target, &s.drive);
 
@@ -1217,6 +1239,17 @@ int main(int argc, char **argv)
     {
         pkg_out("The records of the installed packages, in %c:\\%s, cannot be read\n", s.drive, PKG_RECORDS);
         return PKG_EXIT_ERROR;
+    }
+
+    if(!command)
+    {
+        if(count)
+        {
+            pkg_out("Unknown command - %s: PKG /? lists them\n", words[0]);
+            return PKG_EXIT_SYNTAX;
+        }
+
+        return pkg_tui(&s);
     }
 
     // Only the commands that offer or install read the repositories' indexes; REPO only changes their list.
