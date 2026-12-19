@@ -1149,23 +1149,22 @@ static bool run(char *line)
 
 static int usage(void)
 {
-    printf("Transfers files to and from a computer running an FTP server service. FTP can\n"
-           "be used interactively.\n\n"
+    printf("Copies files to and from an FTP server, with TLS when the server has it, and\n"
+           "takes commands at its ftp> prompt.\n\n"
            "FTP [-v] [-n] [-i] [-d] [-g] [-A] [-s:filename] [/TLS | /FTPS | /NOTLS]\n"
            "    [/NOVERIFY] [host [port]]\n\n"
-           "  -v           Suppresses display of remote server responses.\n"
-           "  -n           Suppresses auto-login upon initial connection.\n"
-           "  -i           Turns off interactive prompting during multiple file transfers.\n"
-           "  -d           Enables debugging.\n"
-           "  -g           Disables filename globbing (see GLOB command).\n"
-           "  -s:filename  Specifies a text file containing FTP commands; the commands will\n"
-           "               automatically run after FTP starts.\n"
-           "  -A           Login as anonymous.\n"
-           "  /TLS         Requires TLS: the connection is closed if the server lacks it.\n"
-           "  /FTPS        Implicit TLS, from the start, on port 990 unless given.\n"
+           "  -v           Does not show what the server answers.\n"
+           "  -n           Does not log on by itself after connecting.\n"
+           "  -i           Does not ask about each file of mget, mput and mdelete.\n"
+           "  -d           Shows the commands sent to the server.\n"
+           "  -g           Takes * and ? in local names literally (see glob).\n"
+           "  -s:filename  Runs the commands in filename in place of the keyboard.\n"
+           "  -A           Logs on as anonymous.\n"
+           "  /TLS         Closes the connection when the server has no TLS.\n"
+           "  /FTPS        Speaks TLS from the start, on port 990 unless given.\n"
            "  /NOTLS       Does not ask for TLS.\n"
            "  /NOVERIFY    Does not check the server's certificate.\n"
-           "  host         Specifies the host name or IP address of the remote host.\n"
+           "  host         The server, by name or address, to connect to.\n"
            "  port         The server's port: 21, or 990 with /FTPS, unless given.\n");
     return 1;
 }

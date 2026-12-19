@@ -6,21 +6,18 @@ the connection with TLS (FTPS) whenever the server can.
 FTP [-v] [-n] [-i] [-d] [-g] [-A] [-s:filename] [/TLS | /FTPS | /NOTLS]
     [/NOVERIFY] [host [port]]
 
-  -v           Suppresses display of remote server responses.
-  -n           Suppresses auto-login upon initial connection.
-  -i           Turns off interactive prompting during multiple file
-               transfers.
-  -d           Enables debugging.
-  -g           Disables filename globbing (see GLOB command).
-  -s:filename  Specifies a text file containing FTP commands; the commands
-               will automatically run after FTP starts.
-  -A           Login as anonymous.
-  /TLS         Requires TLS: the connection is closed if the server lacks
-               it.
-  /FTPS        Implicit TLS, from the start, on port 990 unless given.
+  -v           Does not show what the server answers.
+  -n           Does not log on by itself after connecting.
+  -i           Does not ask about each file of mget, mput and mdelete.
+  -d           Shows the commands sent to the server.
+  -g           Takes * and ? in local names literally (see glob).
+  -s:filename  Runs the commands in filename in place of the keyboard.
+  -A           Logs on as anonymous.
+  /TLS         Closes the connection when the server has no TLS.
+  /FTPS        Speaks TLS from the start, on port 990 unless given.
   /NOTLS       Does not ask for TLS.
   /NOVERIFY    Does not check the server's certificate.
-  host         Specifies the host name or IP address of the remote host.
+  host         The server, by name or address, to connect to.
   port         The server's port: 21, or 990 with /FTPS, unless given.
 
 The switches may start with - or /.
