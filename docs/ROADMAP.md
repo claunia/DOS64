@@ -752,7 +752,12 @@ hardware or feature does not apply).
       (Aaru's `DriDiskCopy` plugin documents it) (D184)
 - [x] `EDLIN` (D186) and `EXE2BIN` (D187), from FreeDOS's; `EXPAND`, which only unpacked MS-DOS's own installation
       files, is left out
-- [ ] `FASTOPEN`, `SMARTDRV`, `SHARE`
+- [ ] Disk cache sized at start from the computer's memory, with hash buckets enough for it
+- [ ] Disk cache settings for programs: its size, the write-behind delay, the write at the end of each program, each
+      disk's caching (none, read, read and write; removable disks read only by default), committing and emptying it
+- [ ] `SMARTDRV`: MS-DOS 6.22's syntax and status table, on the kernel's cache settings
+- `FASTOPEN` is left out, as the kernel caches every drive from the start, its directories included, and `SHARE`, as
+  sharing files with other computers is `NET SHARE`'s
 - [ ] `GRAFTABL`, `GRAPHICS`, `DISPLAY.SYS`, `DRIVER.SYS`, `RAMDRIVE.SYS`
 - [x] `ANSI.SYS`: a driver that makes the console carry out ANSI escape sequences, which it drops without it, and
       that programs find with `DOS64_SYS_CONSOLE_ANSI` (D126)
