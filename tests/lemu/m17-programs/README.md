@@ -187,6 +187,18 @@ Add a 1.44M floppy drive as in tests/lemu/m11-hardware, with an image made by `m
    holds the program's usage, and none has a line wider than 79 columns. FDISK /? lists its switches without starting
    its menus.
 
+## HELP
+
+1. **Contents.** `HELP` shows the contents: the menu bar, the title, the start-up and command-line topics, then
+   generated lists of the internal commands, the programs, the drivers and the directives, and the status bar.
+2. **Links.** Tab three times and Enter open BOOT, with `<BOOT> <Notes> <Examples>` at the top; Alt+B goes back,
+   Alt+C to the contents, F1 to HELP's own topic, whose `<Notes>` page Tab, Tab and Enter open. Esc ends HELP.
+3. **A topic.** `HELP DIR` opens DIR, its main page COMMAND.COM's `DIR /?` text. Search > Find with `write-behind`
+   goes to SMARTDRV's topic and marks the word.
+4. **As text.** `HELP LOADER.INI | MORE` writes LOADER.INI's pages as text: every loader setting. `HELP NOPE > NUL`
+   sets ERRORLEVEL 1.
+5. **The build's check.** Without apps/help/topics/TELNET.txt, mkhelp fails with `no help topic for: TELNET`.
+
 ## Expected result
 
 Each program does what its scenario says, with the messages it gives.

@@ -768,7 +768,8 @@ hardware or feature does not apply).
       that programs find with `DOS64_SYS_CONSOLE_ANSI` (D126)
 - [x] `/?` after any command shows its usage, as MS-DOS's did, without running `HELP`: COMMAND.COM's internal
       commands, which ran `HELP` for it (D035, revised), and every program that did not show it yet (D192)
-- [ ] `HELP` (hypertext help for every command, COMMAND.COM's internal ones included: D035)
+- [x] `HELP` (hypertext help for every command, COMMAND.COM's internal ones included, every program, driver and
+      CONFIG.SYS directive, the loader's settings and the shell's language; the build fails without a topic: D193)
 - [ ] `INTERLNK`, `INTERSVR`
 - [ ] `LOADFIX`, `SETVER`
 - [ ] `MIRROR`, `UNDELETE`, `UNFORMAT`, `RECOVER`
