@@ -228,6 +228,10 @@ static int64_t sectors(block_device *device, int index, void *argument, bool wri
             result = bcache_write(device, request.sector, request.count, buffer);
 
             if(result == BLOCK_OK) result = bcache_flush(device);
+
+            // The caller hears of a write that failed: the sectors are not kept to be written later, where they would
+            // fail again each time the cache needs their buffers for another disk.
+            if(result != BLOCK_OK) bcache_invalidate(device);
         }
         else
         {
