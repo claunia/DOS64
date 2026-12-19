@@ -106,6 +106,7 @@ typedef struct
     floppy_mode  mode;         ///< Its format is NULL while the media's is unknown.
     int          cylinder;     ///< Where the head is, or -1 when that is not known.
     bool         single_step;  ///< The drive reaches 40-track media's cylinders without double stepping.
+    bool         look_again;   ///< A raw write or format changed what the disk holds: find its format again.
     block_device device;
 } fdc_drive;
 
@@ -558,9 +559,11 @@ static bool no_disk(fdc_drive *d)
 static block_status look(fdc_drive *d)
 {
     block_device *device  = &d->device;
-    bool          changed = inb(FDC_DIR) & DIR_CHANGE;
+    bool          changed = (inb(FDC_DIR) & DIR_CHANGE) || d->look_again;
 
     if(!changed && device->media_present) return BLOCK_OK;
+
+    d->look_again = false;
 
     if(no_disk(d))
     {
@@ -758,8 +761,107 @@ static block_status format_track(block_device *device, const block_format_reques
     return status;
 }
 
-static const block_operations operations = {
-    .submit = submit, .check_media = check_media, .floppy_info = floppy_info, .format_track = format_track};
+/** Begins a raw command, when no other runs: the disk is there, and for writing not protected. The caller ends. */
+static block_status raw_begin(fdc_drive *d, bool write, uint8_t rate_wanted)
+{
+    begin(d);
+
+    if((inb(FDC_DIR) & DIR_CHANGE) && no_disk(d)) return BLOCK_NO_MEDIA;
+
+    if(write && (drive_status(d) & ST3_PROTECTED)) return BLOCK_WRITE_PROTECTED;
+
+    set_rate(rate_wanted);
+    return BLOCK_OK;
+}
+
+static block_status raw_sector(block_device *device, const block_raw_sector *request, bool write)
+{
+    fdc_drive *d     = device->driver;
+    uint32_t   bytes = 128u << request->size_code;
+
+    if(request->size_code > 7 || request->rate > FLOPPY_RATE_1M) return BLOCK_UNSUPPORTED;
+    if(busy) return BLOCK_TIMEOUT;
+
+    block_status status = raw_begin(d, write, request->rate);
+
+    if(write && status == BLOCK_OK) base_memcpy(buffer, request->buffer, bytes);
+
+    // One sector, by its ID; the data length only counts for 128-byte sectors.
+    uint8_t command[9] = {(uint8_t)((write ? CMD_WRITE : CMD_READ) | CMD_MFM),
+                          (uint8_t)(request->head << 2 | d->unit),
+                          request->cylinder,
+                          request->head,
+                          request->id,
+                          request->size_code,
+                          request->id,
+                          0x1B,
+                          request->size_code ? 0xFF : 0x80};
+
+    for(int attempt = 0; status == BLOCK_OK && attempt < TRIES; attempt++)
+    {
+        if(!seek(d, request->cylinder, request->head))
+            status = BLOCK_ERROR;
+        else
+            status = data_command(command, sizeof(command), write, bytes);
+
+        if(status == BLOCK_OK || status == BLOCK_WRITE_PROTECTED) break;
+
+        recalibrate(d);
+
+        if(attempt + 1 < TRIES) status = BLOCK_OK;
+    }
+
+    if(status == BLOCK_OK && !write) base_memcpy(request->buffer, buffer, bytes);
+
+    if(write) d->look_again = true;
+
+    end(d);
+    return status;
+}
+
+static block_status raw_format(block_device *device, const block_raw_format *request)
+{
+    fdc_drive *d = device->driver;
+
+    if(!request->sectors || request->sectors > 64 || request->size_code > 7 || request->rate > FLOPPY_RATE_1M)
+        return BLOCK_UNSUPPORTED;
+    if(busy) return BLOCK_TIMEOUT;
+
+    block_status status = raw_begin(d, true, request->rate);
+
+    if(status == BLOCK_OK) base_memcpy(buffer, request->ids, request->sectors * 4u);
+
+    uint8_t command[6] = {CMD_FORMAT | CMD_MFM, (uint8_t)(request->head << 2 | d->unit),
+                          request->size_code,   request->sectors,
+                          request->gap,         request->fill};
+
+    for(int attempt = 0; status == BLOCK_OK && attempt < TRIES; attempt++)
+    {
+        if(!seek(d, request->cylinder, request->head))
+            status = BLOCK_ERROR;
+        else
+            status = data_command(command, sizeof(command), true, request->sectors * 4u);
+
+        if(status == BLOCK_OK || status == BLOCK_WRITE_PROTECTED) break;
+
+        recalibrate(d);
+
+        if(attempt + 1 < TRIES) status = BLOCK_OK;
+    }
+
+    // The disk's format may be another now.
+    d->look_again = true;
+
+    end(d);
+    return status;
+}
+
+static const block_operations operations = {.submit       = submit,
+                                            .check_media  = check_media,
+                                            .floppy_info  = floppy_info,
+                                            .format_track = format_track,
+                                            .raw_sector   = raw_sector,
+                                            .raw_format   = raw_format};
 
 static uint8_t cmos_read(uint8_t reg)
 {

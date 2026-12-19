@@ -847,7 +847,7 @@ hardware or feature does not apply).
       logical sector's physical sector (cylinder 0's IDs 81h on, the second FAT read from the first, the big sectors of
       1 to 8 KB past it), the 8 standard sectors of the little volume for other systems, each track's format (dummy
       128-byte slots, the big sectors' places, gaps) and the image files' layout; unit tested
-- [ ] `XDF`: the floppy controller driver reads and writes sectors of any size and ID, and formats a track with any
+- [x] `XDF`: the floppy controller driver reads and writes sectors of any size and ID, and formats a track with any
       list of IDs, size, gap and fill, through IOCTLs that only real floppy drives take, not USB ones
 - [ ] `XDF`: the driver's XDF view, which `XDF.COM` turns on and `XDF /U` off, as PC-DOS's did: an XDF disk is
       recognised by its boot sector at ID 81h and read and written as its logical sectors, which the FAT12 driver

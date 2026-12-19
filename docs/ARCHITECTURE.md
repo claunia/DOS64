@@ -3956,3 +3956,14 @@ XDF disk. The floppy controller driver and XDFCOPY both use them. An image file 
 standard sectors in the place of the second FAT's first eight and again from 4 on in that of clusters 2 to 6, as the XDF
 images there are have them, so that an image keeps the whole disk. 3.5" ED XDF, 3.68 MB, is left out: XDF.COM and
 XDFCOPY map its cylinder 0 differently.
+
+### D227: Raw floppy IOCTLs address sectors by their ID fields
+
+2026-12-19. FORMAT's floppy IOCTLs (D069) take standard formats, 512-byte sectors numbered from 1, which every floppy
+drive reads, USB's through UFI's block addresses. XDF and formats like it need what only the floppy controller does: a
+sector named by its ID field, of any size from 128 bytes to 16 KB, and a FORMAT TRACK of any list of IDs, with its own
+size, gap and fill. `DOS64_IOCTL_FLOPPY_READ_RAW`, `WRITE_RAW` and `FORMAT_RAW` give them to programs, at the data rate
+they name, through the block layer's optional raw operations, which only the floppy controller's driver has: USB floppy
+drives, and other drives, answer `DOS64_E_NOT_SUPPORTED`. Writing and formatting a volume's disk need its lock, as
+sector writes do; the disk cache is emptied first, and the driver finds the disk's format again before the next read, as
+after a disk change.

@@ -114,6 +114,20 @@ typedef struct
     bool           verify;  ///< Read the track back.
 } block_format_request;
 
+/** A floppy sector by its ID field, of any size: DOS64_IOCTL_FLOPPY_READ_RAW and WRITE_RAW (D227). */
+typedef struct
+{
+    uint8_t cylinder, head, id, size_code, rate;
+    void   *buffer;  ///< 128 << size_code bytes; any kernel address.
+} block_raw_sector;
+
+/** A floppy track formatted with any IDs: DOS64_IOCTL_FLOPPY_FORMAT_RAW. */
+typedef struct
+{
+    uint8_t        cylinder, head, size_code, sectors, gap, fill, rate;
+    const uint8_t *ids;  ///< 4 bytes a sector; any kernel address.
+} block_raw_format;
+
 typedef struct block_device block_device;
 
 /** One transfer. */
@@ -144,6 +158,12 @@ typedef struct
      * geometry: its size changes, and its generation moves on when it does.
      */
     block_status (*format_track)(block_device *device, const block_format_request *request);
+
+    /** Optional, for floppy controller drives: reads or writes a sector by its ID, of any size (D227). */
+    block_status (*raw_sector)(block_device *device, const block_raw_sector *request, bool write);
+
+    /** Optional, for floppy controller drives: formats a track with any IDs, size, gap and fill. */
+    block_status (*raw_format)(block_device *device, const block_raw_format *request);
 
     /**
      * Optional: what the device says of itself, into @p out, whose kind and length it fills (D203). A device with a
@@ -221,6 +241,12 @@ block_status block_get_floppy_info(block_device *device, block_floppy_info *info
 
 /** Formats a track of a floppy drive; BLOCK_UNSUPPORTED for other devices and partitions. */
 block_status block_format_track(block_device *device, const block_format_request *request);
+
+/** A raw floppy sector read or write; BLOCK_UNSUPPORTED on drives other than the floppy controller's. */
+block_status block_raw_sector_io(block_device *device, const block_raw_sector *request, bool write);
+
+/** A raw floppy track format; BLOCK_UNSUPPORTED on drives other than the floppy controller's. */
+block_status block_raw_format_track(block_device *device, const block_raw_format *request);
 
 /**
  * Creates and registers a partition of @p parent named <parent>p<number>.

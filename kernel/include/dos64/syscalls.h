@@ -523,6 +523,48 @@ extern "C"
 
 #define DOS64_FORMAT_VERIFY 0x01
 
+/**
+ * Raw floppy IOCTLs, for formats that are not one size of sector numbered from 1, as IBM's XDF (D227): a sector by
+ * its ID field, of any size, and a track formatted with any list of IDs. Only the floppy controller's drives take
+ * them; USB floppy drives, whose UFI commands address blocks, give DOS64_E_NOT_SUPPORTED. Writing and formatting a
+ * volume's disk need its lock, as sector writes do; after them the disk is looked at again, as if it was changed.
+ */
+#define DOS64_IOCTL_FLOPPY_READ_RAW   0x0772  ///< (dos64_raw_sector *): reads a sector by its ID.
+#define DOS64_IOCTL_FLOPPY_WRITE_RAW  0x0773  ///< (const dos64_raw_sector *): writes a sector by its ID.
+#define DOS64_IOCTL_FLOPPY_FORMAT_RAW 0x0774  ///< (const dos64_raw_format *): formats a track as it says.
+
+/// Data rates of the raw floppy IOCTLs.
+#define DOS64_FLOPPY_RATE_500K 0  ///< High density: 1.2M and 1.44M disks.
+#define DOS64_FLOPPY_RATE_300K 1  ///< Double density in a 5.25" high density drive.
+#define DOS64_FLOPPY_RATE_250K 2  ///< Double density.
+#define DOS64_FLOPPY_RATE_1M   3  ///< Extra-high density: 2.88M disks.
+
+    /** A sector by its ID field: cylinder, head, number and size code. */
+    typedef struct
+    {
+        uint8_t cylinder;   ///< Where the head goes, and the cylinder of the ID field.
+        uint8_t head;       ///< The head, and the head of the ID field.
+        uint8_t id;         ///< The sector's number in its ID field.
+        uint8_t size_code;  ///< Its size: 128 bytes shifted left by it, 0 to 6 (8 KB).
+        uint8_t rate;       ///< DOS64_FLOPPY_RATE_*.
+        uint8_t reserved[3];
+        void   *buffer;  ///< 128 << size_code bytes.
+    } dos64_raw_sector;
+
+    /** A track to format with FORMAT TRACK's own parameters. */
+    typedef struct
+    {
+        uint8_t        cylinder;
+        uint8_t        head;
+        uint8_t        size_code;  ///< Of the data fields written, whatever the IDs say.
+        uint8_t        sectors;    ///< Up to 64.
+        uint8_t        gap;        ///< GAP3.
+        uint8_t        fill;       ///< What the sectors hold.
+        uint8_t        rate;       ///< DOS64_FLOPPY_RATE_*.
+        uint8_t        reserved;
+        const uint8_t *ids;  ///< 4 bytes a sector, in the order they pass the head: cylinder, head, number, size code.
+    } dos64_raw_format;
+
     /** The shape of a floppy disk. */
     typedef struct
     {

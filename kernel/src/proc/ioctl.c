@@ -315,6 +315,68 @@ static int64_t format_track(block_device *device, int index, void *argument)
     return block_error(block_format_track(device, &request));
 }
 
+/** DOS64_IOCTL_FLOPPY_READ_RAW and WRITE_RAW (D227) */
+static int64_t raw_sector(block_device *device, int index, void *argument, bool write)
+{
+    dos64_raw_sector user;
+    int64_t          status = user_read(&user, argument, sizeof(user));
+
+    if(status < 0) return status;
+
+    if(write && index >= 0 && !vfs_locked_by(index, process_current()->id)) return SYSCALL_ERROR(DOS64_E_ACCESS_DENIED);
+
+    if(user.size_code > 7) return SYSCALL_ERROR(DOS64_E_INVALID_PARAMETER);
+
+    uint32_t bytes = 128u << user.size_code;
+
+    if(!user_access(user.buffer, bytes, !write)) return SYSCALL_ERROR(DOS64_E_BAD_POINTER);
+
+    void *buffer = kmalloc(bytes);
+
+    if(!buffer) return SYSCALL_ERROR(DOS64_E_NO_MEMORY);
+
+    if(write)
+    {
+        base_memcpy(buffer, user.buffer, bytes);
+
+        // The cache must not keep sectors of what the disk held.
+        bcache_flush(device);
+        bcache_invalidate(device);
+    }
+
+    block_raw_sector request = {user.cylinder, user.head, user.id, user.size_code, user.rate, buffer};
+    block_status     result  = block_raw_sector_io(device, &request, write);
+
+    if(result == BLOCK_OK && !write) base_memcpy(user.buffer, buffer, bytes);
+
+    kfree(buffer);
+    return block_error(result);
+}
+
+/** DOS64_IOCTL_FLOPPY_FORMAT_RAW */
+static int64_t raw_format(block_device *device, int index, void *argument)
+{
+    dos64_raw_format user;
+    uint8_t          ids[64 * 4];
+    int64_t          status = user_read(&user, argument, sizeof(user));
+
+    if(status < 0) return status;
+
+    if(index >= 0 && !vfs_locked_by(index, process_current()->id)) return SYSCALL_ERROR(DOS64_E_ACCESS_DENIED);
+
+    if(!user.sectors || user.sectors > 64) return SYSCALL_ERROR(DOS64_E_INVALID_PARAMETER);
+
+    if((status = user_read(ids, user.ids, user.sectors * 4u)) < 0) return status;
+
+    bcache_flush(device);
+    bcache_invalidate(device);
+
+    block_raw_format request = {user.cylinder, user.head, user.size_code, user.sectors,
+                                user.gap,      user.fill, user.rate,      ids};
+
+    return block_error(block_raw_format_track(device, &request));
+}
+
 /** Removes the disk @p device is on safely: DOS64_IOCTL_REMOVE_DISK. */
 static int64_t remove_disk(block_device *device)
 {
@@ -430,8 +492,8 @@ static int64_t drive_ioctl(uint64_t function, uint64_t drive, void *argument, bo
                                                           : vfs_current_drive(),
                                 argument);
 
-    if((function < DOS64_IOCTL_DISK_INFO || function > DOS64_IOCTL_SMART) && function != DOS64_IOCTL_FLOPPY_INFO &&
-       function != DOS64_IOCTL_FORMAT_TRACK)
+    if((function < DOS64_IOCTL_DISK_INFO || function > DOS64_IOCTL_SMART) &&
+       (function < DOS64_IOCTL_FLOPPY_INFO || function > DOS64_IOCTL_FLOPPY_FORMAT_RAW))
     {
         *handled = false;
         return 0;
@@ -454,6 +516,12 @@ static int64_t drive_ioctl(uint64_t function, uint64_t drive, void *argument, bo
             return floppy_info(device, argument);
         case DOS64_IOCTL_FORMAT_TRACK:
             return format_track(device, index, argument);
+        case DOS64_IOCTL_FLOPPY_READ_RAW:
+            return raw_sector(device, index, argument, false);
+        case DOS64_IOCTL_FLOPPY_WRITE_RAW:
+            return raw_sector(device, index, argument, true);
+        case DOS64_IOCTL_FLOPPY_FORMAT_RAW:
+            return raw_format(device, index, argument);
         case DOS64_IOCTL_LOCK_VOLUME:
         case DOS64_IOCTL_UNLOCK_VOLUME:
             if(index < 0) return SYSCALL_ERROR(DOS64_E_INVALID_FUNCTION);

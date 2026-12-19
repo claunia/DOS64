@@ -192,6 +192,35 @@ block_status block_format_track(block_device *device, const block_format_request
     return status;
 }
 
+block_status block_raw_sector_io(block_device *device, const block_raw_sector *request, bool write)
+{
+    if(device->parent || !device->operations->raw_sector) return BLOCK_UNSUPPORTED;
+
+    // What the disk holds may change: it is looked at again.
+    if(write) device->media_checked = 0;
+
+    work_busy_enter();
+
+    block_status status = device->operations->raw_sector(device, request, write);
+
+    work_busy_leave();
+    return status;
+}
+
+block_status block_raw_format_track(block_device *device, const block_raw_format *request)
+{
+    if(device->parent || !device->operations->raw_format) return BLOCK_UNSUPPORTED;
+
+    device->media_checked = 0;
+
+    work_busy_enter();
+
+    block_status status = device->operations->raw_format(device, request);
+
+    work_busy_leave();
+    return status;
+}
+
 block_status block_scsi(block_device *device, block_scsi_request *request)
 {
     while(device->parent) device = device->parent;

@@ -457,6 +457,14 @@ halted'`, and a `halt:` label that SAYs `HALT trapped at line` and SIGL. BAD.REX
 8. **The usage.** `REXX /?` and `REXX -h` show the usage and leave `%?` 0; `REXX -v` says
    `REXX-Regina_3.9.6 5.00 29 Apr 2024 (64 bit)`.
 
+## Raw floppy IOCTLs
+
+The live USB image with a 1.44M FAT12 image in drive A: (`-drive if=none,id=f0,format=raw,file=fd.img -device
+isa-fdc -device floppy,drive=f0,unit=0`). `C:\TESTS\RAWFD` reads the boot sector by its ID and finds it the same as
+sector 0; a sector numbered 81h is an error; formatting needs the lock; with it, track 79 head 1 is formatted with its
+own IDs and fill (QEMU writes zeros), sector 5 written by its ID reads back; the disk reads again once unlocked; and
+the hard disk answers DOS64_E_NOT_SUPPORTED. AUX says `RAWFD.EXE: all passed`.
+
 ## Expected result
 
 Each program does what its scenario says, with the messages it gives.
