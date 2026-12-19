@@ -34,6 +34,7 @@ add_subdirectory(part)
 # the host builds them for the tests.
 if(DOS64_HOST)
     add_subdirectory(copy)
+    add_subdirectory(mirror)
     add_subdirectory(shell)
     add_subdirectory(smb)
     add_subdirectory(text)

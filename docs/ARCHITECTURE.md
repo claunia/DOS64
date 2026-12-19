@@ -3506,3 +3506,22 @@ DOS64_IOCTL_FILE_EXTENTS gives them to programs on a file's handle, in the drive
 number them (D037), so a program can find a file's sectors and read or write them with the volume locked: FORMAT, MIRROR
 and UNFORMAT keep the unformat image in a file whose sectors they reach that way, and DEFRAG will move files with them.
 The SDK gives dos64_get_file_extents.
+
+### D196: The unformat image is the old contents of the sectors a format writes, kept where a safe format leaves them
+
+2026-12-19. MIRROR, FORMAT and UNFORMAT share lib/mirror. The image, MIRROR.FIL, holds the contents of ranges of a
+volume's sectors as they were: a 512-byte header (signature, sector size, volume size, serial number, label, filesystem,
+date, what saved it, the counts and a CRC-32 of the data, and a CRC-32 of itself), the table of the ranges saved, the
+table of the image file's own runs on the volume, then the saved sectors. FORMAT, before a safe format, saves every
+sector its format will write: the start of the volume up to its system area, and as many clusters after it as the new
+filesystem's root directory, exFAT's bitmap and up-case table, and MIRORSAV.FIL take, of the old and the new layout,
+whichever ends later. It writes the image as a file of the old filesystem, so in clusters no file uses, and finds its
+sectors with DOS64_IOCTL_FILE_EXTENTS (D195); a safe format leaves the data area alone, so the image survives it, and
+FORMAT then writes MIRORSAV.FIL in the new filesystem: the image file's runs, with a CRC-32. UNFORMAT reads
+MIRORSAV.FIL, then the image straight from its sectors with the volume locked, checks both checksums, and writes the
+saved sectors back: the old filesystem comes back as it was just before the format, the image's own file in it. MIRROR
+saves, for a damaged or reformatted volume, the boot area, the FATs and the root directory (the FAT12 and FAT16 area, or
+the FAT32 and exFAT root directory's runs, exFAT's bitmap and up-case table with them), keeping the last image as
+MIRROR.BAK unless /1. When MIRORSAV.FIL is gone, UNFORMAT looks for an image's header at the start of each cluster,
+whose runs table then gives the rest. A format by another program, or FORMAT /U, overwrites what it overwrites, and the
+image can only put back what it holds.
