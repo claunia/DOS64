@@ -80,7 +80,8 @@ static const char *disk_kind(uint8_t kind)
 
 void page_storage(doc *d)
 {
-    dos64_disk_identity *id = malloc(sizeof(dos64_disk_identity));
+    dos64_disk_identity *id     = malloc(sizeof(dos64_disk_identity));
+    dos64_disk_smart    *health = malloc(sizeof(dos64_disk_smart));
     char                 size[32], model[64];
     unsigned             count = 0;
 
@@ -130,8 +131,11 @@ void page_storage(doc *d)
             continue;
         }
 
-        identity_decode(d, id->kind, id->identify, id->smart ? id->smart_data : NULL,
-                        id->smart ? id->thresholds : NULL);
+        // The health, read from the device now, when it has SMART.
+        bool smart = health && dos64_ioctl(DOS64_DISK_FIRST + n, DOS64_IOCTL_SMART, (uint64_t)health) >= 0;
+
+        identity_decode(d, id->kind, id->identify, smart ? health->data : NULL,
+                        smart && health->thresholds_valid ? health->thresholds : NULL);
     }
 
     // Which drives are on which disk.
@@ -155,6 +159,7 @@ void page_storage(doc *d)
 
     pci_class(d, 0x01, "Storage controllers");
     free(id);
+    free(health);
 }
 
 // ----- Video

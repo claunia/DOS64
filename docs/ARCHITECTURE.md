@@ -3599,14 +3599,16 @@ with the extended capabilities, and its BARs as the scan found them; reading con
 SYSINFO decodes from it the interrupt, the resources, the capabilities with the PCI Express link's speed and width, and
 the extended capabilities.
 
-### D203: Disks tell programs what they say of themselves through DOS64_IOCTL_IDENTIFY
+### D203: Disks tell programs what they say of themselves, and their health, through two IOCTLs
 
 2026-12-19. SYSINFO shows a disk's model, serial number, firmware, features and health, which only the device's own
-commands tell. Block devices have an optional identify operation: AHCI gives the IDENTIFY or IDENTIFY PACKET DEVICE data
-it read when the port started, and for a disk with SMART on reads SMART READ DATA and its thresholds then; NVMe
-identifies its controller and reads the SMART / health log page then. A device without one that takes SCSI commands, as
-a USB disk, answers INQUIRY. DOS64_IOCTL_IDENTIFY gives this for a drive or a whole disk, its kind saying which data it
-is; a partition asks its disk. Decoding stays in the program.
+commands tell. Block devices have two optional operations. Identify gives what the device said of itself when its driver
+found it: AHCI keeps the IDENTIFY or IDENTIFY PACKET DEVICE data it read when the port started, and NVMe identifies its
+controller; a device without the operation that takes SCSI commands, as a USB disk, answers INQUIRY. SMART reads the
+device's health from it now, as it changes: AHCI reads SMART READ DATA and its thresholds from a disk whose SMART is on,
+and NVMe the SMART / health log page. They are DOS64_IOCTL_IDENTIFY and DOS64_IOCTL_SMART, for a drive or a whole disk,
+a partition asking its disk; SMART has its own, as it sends the drive commands and only the programs that want the
+health should, and its data is another kind. Decoding stays in the program.
 
 ### D204: Transfers of 16 sectors or more go around the disk cache
 

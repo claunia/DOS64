@@ -381,40 +381,49 @@ static block_status disk_submit(block_device *device, const block_request *reque
     return disk_transfer(p, request);
 }
 
-/**
- * DOS64_IOCTL_IDENTIFY (D203): IDENTIFY's data from when the port started, and for a disk whose SMART is on, SMART
- * READ DATA and its thresholds, read now.
- */
+/** DOS64_IOCTL_IDENTIFY (D203): IDENTIFY's data, from when the port started. */
 static block_status port_identify(block_device *device, dos64_disk_identity *out)
 {
-    port           *p  = device->driver;
-    const uint16_t *id = (const uint16_t *)p->identity;
+    port *p = device->driver;
 
     base_memcpy(out->identify, p->identity, sizeof(p->identity));
     out->length = sizeof(p->identity);
     out->kind   = p->atapi ? DOS64_IDENTITY_ATAPI : DOS64_IDENTITY_ATA;
+    return BLOCK_OK;
+}
 
-    if(p->atapi || !(id[82] & 1) || !(id[85] & 1)) return BLOCK_OK;
+/** DOS64_IOCTL_SMART (D203): SMART READ DATA and its thresholds, read now, for a disk whose SMART is on. */
+static block_status port_smart(block_device *device, dos64_disk_smart *out)
+{
+    port           *p  = device->driver;
+    const uint16_t *id = (const uint16_t *)p->identity;
+
+    if(p->atapi || !(id[82] & 1) || !(id[85] & 1)) return BLOCK_UNSUPPORTED;
 
     // SMART's commands take the signature 0xC24F in LBA bits 8 to 23.
     uint8_t error;
-    command smart = {
+    command cmd = {
         .command = ATA_SMART, .features = 0xD0, .lba = 0xC24F00, .count = 1, .bytes = 512, .timeout = TIMEOUT_DISK};
+    block_status status = execute(p, &cmd, &error);
 
-    if(execute(p, &smart, &error) != BLOCK_OK) return BLOCK_OK;
+    if(status != BLOCK_OK) return status;
 
-    base_memcpy(out->smart_data, p->bounce, 512);
-    out->smart = 1;
+    base_memcpy(out->data, p->bounce, sizeof(out->data));
+    out->kind = DOS64_IDENTITY_ATA;
 
     // The thresholds, an obsolete command that drives still answer, or not.
-    smart.features = 0xD1;
+    cmd.features = 0xD1;
 
-    if(execute(p, &smart, &error) == BLOCK_OK) base_memcpy(out->thresholds, p->bounce, 512);
+    if(execute(p, &cmd, &error) == BLOCK_OK)
+    {
+        base_memcpy(out->thresholds, p->bounce, sizeof(out->thresholds));
+        out->thresholds_valid = 1;
+    }
 
     return BLOCK_OK;
 }
 
-static const block_operations disk_operations = {.submit = disk_submit, .identify = port_identify};
+static const block_operations disk_operations = {.submit = disk_submit, .identify = port_identify, .smart = port_smart};
 
 // ATAPI (SCSI) commands
 #define SCSI_TEST_UNIT_READY 0x00

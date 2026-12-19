@@ -395,6 +395,30 @@ static int64_t identify(block_device *device, void *argument)
     return result;
 }
 
+/** DOS64_IOCTL_SMART: the device's health, read now (D203). */
+static int64_t smart(block_device *device, void *argument)
+{
+    block_device *disk = device;
+
+    while(disk->parent) disk = disk->parent;
+
+    if(!disk->operations->smart) return SYSCALL_ERROR(DOS64_E_NOT_SUPPORTED);
+
+    dos64_disk_smart *out = kmalloc(sizeof(*out));
+
+    if(!out) return SYSCALL_ERROR(DOS64_E_NO_MEMORY);
+
+    base_memset(out, 0, sizeof(*out));
+
+    block_status status = disk->operations->smart(disk, out);
+    int64_t      result = status == BLOCK_OK            ? user_write(argument, out, sizeof(*out))
+                          : status == BLOCK_UNSUPPORTED ? SYSCALL_ERROR(DOS64_E_NOT_SUPPORTED)
+                                                        : block_error(status);
+
+    kfree(out);
+    return result;
+}
+
 /** The functions that take a drive, not a handle; -1 when @p function is not one. */
 static int64_t drive_ioctl(uint64_t function, uint64_t drive, void *argument, bool *handled)
 {
@@ -406,7 +430,7 @@ static int64_t drive_ioctl(uint64_t function, uint64_t drive, void *argument, bo
                                                           : vfs_current_drive(),
                                 argument);
 
-    if((function < DOS64_IOCTL_DISK_INFO || function > DOS64_IOCTL_IDENTIFY) && function != DOS64_IOCTL_FLOPPY_INFO &&
+    if((function < DOS64_IOCTL_DISK_INFO || function > DOS64_IOCTL_SMART) && function != DOS64_IOCTL_FLOPPY_INFO &&
        function != DOS64_IOCTL_FORMAT_TRACK)
     {
         *handled = false;
@@ -440,6 +464,8 @@ static int64_t drive_ioctl(uint64_t function, uint64_t drive, void *argument, bo
             return remove_disk(device);
         case DOS64_IOCTL_IDENTIFY:
             return identify(device, argument);
+        case DOS64_IOCTL_SMART:
+            return smart(device, argument);
         default:
             return SYSCALL_ERROR(DOS64_E_INVALID_FUNCTION);
     }

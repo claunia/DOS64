@@ -146,10 +146,13 @@ typedef struct
     block_status (*format_track)(block_device *device, const block_format_request *request);
 
     /**
-     * Optional: what the device says of itself, into @p out, whose kind, length and SMART data it fills (D203). A
-     * device with a SCSI operation and none of these answers INQUIRY instead.
+     * Optional: what the device says of itself, into @p out, whose kind and length it fills (D203). A device with a
+     * SCSI operation and no identify operation answers INQUIRY instead.
      */
     block_status (*identify)(block_device *device, dos64_disk_identity *out);
+
+    /** Optional: the device's health, read from it now (D203); BLOCK_UNSUPPORTED without SMART. */
+    block_status (*smart)(block_device *device, dos64_disk_smart *out);
 } block_operations;
 
 struct block_device
