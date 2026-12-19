@@ -8,8 +8,8 @@ ends are DOS's. DOS64 is 64-bit; USERID() has no user to give, as on MS-Windows'
 whose OS layer names itself without uname() and takes DOS's paths; the CPU time is clock()'s; and the external
 queue's sockets are closed with closesocket(), which DOS64's layer (apps/rexx/dos64.c) gives, not close(); a drive's
 root keeps its backslash in full names, so that DIRECTORY() gives C:\ as PC-DOS's REXX does; PC-DOS 7's utilities,
-RXCHDIR to RXWRSCR, are built-in functions, which apps/rexx/rxutil.c implements (D222); and /? shows the usage, as -h
-does.
+RXCHDIR to RXWRSCR, are built-in functions, which apps/rexx/rxutil.c implements (D222); programs and external
+functions are found as .BAT files first, as on PC-DOS 7 (D223); and /? shows the usage, as -h does.
 
 --- a/extstack.c
 +++ b/extstack.c
@@ -26,7 +26,20 @@ does.
  #include <stdio.h>
 --- a/files.c
 +++ b/files.c
-@@ -6556,7 +6556,12 @@
+@@ -6112,7 +6112,12 @@
+    char outname[REXX_PATH_MAX+1];
+    int i,ilen,hlen;
+    streng *retval;
++#ifdef __DOS64__
++   /* PC-DOS 7's REXX programs and external functions are .BAT files */
++   static const char *default_suffixes = "bat,rexx,rex,cmd";
++#else
+    static const char *default_suffixes = "rexx,rex,cmd,rx";
++#endif
+    const char *suffixlist[2];
+    const char *suffix;
+    int suffixlen;
+@@ -6556,7 +6561,12 @@
     {
       /* _fullpath worked but still could have trailing slash (wcc for DOS!) */
        len = strlen( dst ) -  1;

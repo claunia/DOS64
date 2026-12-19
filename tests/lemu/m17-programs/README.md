@@ -392,8 +392,8 @@ a 200 MiB FAT16 partition (type 06h) holding KEEP.TXT and free space after it.
 
 ## REXX
 
-The live USB image (`dos64-usb-live.img`), with TEST.REX, HALT.REX, BAD.REX and RXU.REX copied to its root with
-mtools. TEST.REX:
+The live USB image (`dos64-usb-live.img`), with TEST.REX, HALT.REX, BAD.REX, RXU.REX, HELLO.BAT, DOUBLE.BAT and
+PLAIN.BAT copied to its root with mtools. TEST.REX:
 
 ```rexx
 /* DOS64's REXX test */
@@ -439,7 +439,13 @@ halted'`, and a `halt:` label that SAYs `HALT trapped at line` and SIGL. BAD.REX
    `RXQSYS('CPU')` `80686`. `RXCLS 30, 12, 10, 14, 69` paints a blue box, `RXWRSCR('Yellow on blue', 30)` writes in
    it and returns 0, and `RXWRSCR('Hello World', 30)` at row 24, column 75 writes `Hello` and returns 6;
    `RXGETKEY('NOECHO')` gives the key without showing it.
-5. **The usage.** `REXX /?` and `REXX -h` show the usage and leave `%?` 0; `REXX -v` says
+5. **Programs in .BAT files.** HELLO.BAT (`/*` comment, `parse source src`, `say "Source:" src`, `parse arg a`,
+   `say "Args:" a "Twice:" DOUBLE(21)`, `exit 3`), DOUBLE.BAT (`/*` comment, its PARSE SOURCE said, `return arg(1) *
+   2`) and PLAIN.BAT (`@ECHO OFF`, `ECHO plain batch`, `CALL HELLO x y`, `ECHO back, errorlevel %?`). `HELLO a b`
+   says `Source: DOS COMMAND C:\HELLO.BAT`, `In DOUBLE: DOS FUNCTION C:\DOUBLE.BAT` and `Args: a b Twice: 42`, and
+   `ECHO %?` gives 3; `PLAIN` says `plain batch`, HELLO's lines with `x y`, then `back, errorlevel 3`; `REXX HELLO`
+   finds HELLO.BAT.
+6. **The usage.** `REXX /?` and `REXX -h` show the usage and leave `%?` 0; `REXX -v` says
    `REXX-Regina_3.9.6 5.00 29 Apr 2024 (64 bit)`.
 
 ## Expected result

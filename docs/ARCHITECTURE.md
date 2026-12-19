@@ -3909,3 +3909,14 @@ are five letters, `DAHRS`, as its example's `-A---` has the archive bit second; 
 the family of every x86-64 one, `1` for the FPU, `VGA`, `COLOR` and `ENHANCED`, and counts the floppy and fixed disks
 and the serial and parallel ports DOS64 found; and RXWRSCR returns how many characters it did not place, where the
 reference's example counts one fewer than fit.
+
+### D223: REXX programs can be .BAT files, as on PC-DOS 7
+
+2026-12-19. PC-DOS 7's REXX programs were `.BAT` files that start with a comment, run by typing their names, and its
+external functions written in REXX were `.BAT` files too. COMMAND.COM looks at the start of every `.BAT` file it is
+about to run, typed, run from a batch file or with CALL, or AUTOEXEC.BAT: when the first characters after blanks are
+`/*`, it runs the file through `REXX.EXE`, found as programs are, as a program rather than as a batch file, so the shell
+or the batch file that ran it goes on when it ends, its exit code the ERRORLEVEL. `.BTM` files stay 4DOS's. Regina looks
+for a program named without an extension, and for external functions, as `.BAT` files first, then `.REXX`, `.REX` and
+`.CMD`; Regina's `.RX` is left out, as PC-DOS reserved it for its compiled utilities. PARSE SOURCE already gives `DOS`,
+how the program was called and its full name, as PC-DOS's did.

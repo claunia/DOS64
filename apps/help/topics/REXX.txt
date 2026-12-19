@@ -20,6 +20,13 @@ REXX [switches] [[drive:][path]filename [arguments]]
   -v[char]      Shows Regina's version and ends.
   -h            Shows Regina's own usage.
 .page Notes
+As on PC-DOS 7, a REXX program can be a .BAT file that starts with a
+comment, /*: typing its name runs it through REXX, as <BATCH> says. A
+filename without an extension, and an external function a program calls,
+are looked for as .BAT, .REXX, .REX and .CMD files, in the current
+directory and then along PATH. PARSE SOURCE gives DOS, then COMMAND,
+FUNCTION or SUBROUTINE, then the program's full name.
+
 Without a filename, REXX reads the program from its standard input. A
 program's commands, its ADDRESS COMMAND and the commands it gives as
 expressions, run through COMMAND.COM, as typed at the prompt; ADDRESS
@@ -82,6 +89,9 @@ text cannot be redirected.
 .page Examples
   REXX HELLO.REX
 Runs HELLO.REX.
+
+  HELLO
+Runs HELLO.BAT, a REXX program when it starts with /*.
 
   REXX -tR HELLO.REX
 Runs HELLO.REX, showing each result as it is worked out.
