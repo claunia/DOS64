@@ -148,10 +148,10 @@ static void make_initial_environment(void)
 {
     if(initial_environment[0]) return;
 
+    // The search path is DOS64's own directory alone: other directories are AUTOEXEC.BAT's to add (D214).
     char drive = (char)('A' + (drives_boot() >= 0 ? drives_boot() : 2));
-    int  n =
-        base_snprintf(initial_environment, sizeof(initial_environment) - 1,
-                      "COMSPEC=%c:\\COMMAND.COM%cPATH=%c:\\DOS64;%c:\\%cPROMPT=$P$G%c", drive, 0, drive, drive, 0, 0);
+    int  n     = base_snprintf(initial_environment, sizeof(initial_environment) - 1,
+                               "COMSPEC=%c:\\COMMAND.COM%cPATH=%c:\\DOS64%cPROMPT=$P$G%c", drive, 0, drive, 0, 0);
 
     initial_environment[n] = '\0';
 }

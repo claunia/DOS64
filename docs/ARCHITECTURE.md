@@ -3787,3 +3787,12 @@ belongs to no package. The format's code is `lib/pkg`, as PKG, SETUP and the hos
 images use it; Zstandard and zlib (for FreeDOS's deflate) are submodules built into the SDK's sysroot, under their BSD
 and zlib licenses. The hard disk images have the packages installed, with their manifests; the CD has DOS64 installed,
 to start from and run SETUP, and every package in `\PACKAGES` as a repository, from which SETUP installs.
+
+### D214: DOS64's built-in PATH is its own directory alone, and AUTOEXEC.BAT adds the rest
+
+2026-12-19. The environment the kernel gives the first program sets PATH to `\DOS64` on the drive DOS64 started from,
+and nothing else; the root directory is no longer in it. Any other directory to search, the user's or a package's, goes
+in AUTOEXEC.BAT, as `PATH %PATH%;C:\UTILS`, so that the search path is in one file the user reads and edits, and not
+partly built into the system. PKG keeps to this: installing the first FreeDOS package adds `PATH %PATH%;C:\FREEDOS\BIN`
+to AUTOEXEC.BAT, making the file when there is none, and removing the last takes the line out again; the shell running
+keeps its PATH, which the user sets with the same line or by starting DOS64 again.

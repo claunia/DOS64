@@ -8,6 +8,11 @@ It holds the commands that set up the session: the search path and the
 prompt, environment variables, the keyboard layout, the sound volumes, the
 network, and any program to start straight away. It is an ordinary batch
 file: every command and batch file feature can be used in it (see <BATCH>).
+
+DOS64 starts with PATH set to \DOS64 on the drive it starts from, and
+nothing else: any other directory to search goes in AUTOEXEC.BAT, as
+PATH %PATH%;C:\UTILS. PKG adds C:\FREEDOS\BIN there when it installs a
+FreeDOS package, and takes it out when the last one is removed.
 .page Notes
 When it runs: after CONFIG.SYS has been carried out, the kernel starts the
 shell. COMMAND.COM reads COMMAND.INI, runs COMSTART.BTM or COMSTART.BAT
@@ -36,14 +41,14 @@ Related: <CONFIG.SYS>, <BOOT>, <BATCH>, <COMMAND>, <COMMAND.INI>,
 <VARIABLES>
 .page Examples
   @ECHO OFF
-  PATH C:\DOS64;C:\UTILS
+  PATH %PATH%;C:\UTILS
   PROMPT $P$G
   SET TEMP=C:\TEMP
   KEYB SP
   MIXER /LOAD
-    A usual AUTOEXEC.BAT: no echo of its lines, the search path and the
-    prompt, a directory for temporary files, the Spanish keyboard layout,
-    and the saved sound volumes.
+    A usual AUTOEXEC.BAT: no echo of its lines, C:\UTILS searched after
+    C:\DOS64, the prompt, a directory for temporary files, the Spanish
+    keyboard layout, and the saved sound volumes.
 
   IF "%CONFIG%" == "NET" NET START SERVER
     Starts the SMB server, which shares this computer's drives, only when
