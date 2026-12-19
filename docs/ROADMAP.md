@@ -1066,3 +1066,38 @@ installs and removes FreeDOS's packages too. SETUP installs them itself, with `l
 **Exit criteria:** DOS64 installed by SETUP from the CD lists its packages with `PKG LIST`, installs the SDK from the
 CD with `PKG INSTALL SDK`, upgrades from a newer repository on the network, removes the demos leaving nothing behind,
 and installs and removes a FreeDOS package whose program runs in the VDM.
+
+## M20. Video drivers
+
+DOS64 draws on the framebuffer the firmware's GOP leaves it, in the mode the loader chose before leaving UEFI's boot
+services (D012, D076), as Linux's efifb and simpledrm do: it works on every UEFI computer, but the mode cannot change
+once DOS64 runs. Native drivers add what GOP cannot: other modes, such as 1440 or 2160 pixels across for VGA's 9-dot
+text at an integer scale (D218), and the vertical blank, so that the VDM's screens do not tear. They only set modes and
+give a linear framebuffer: no 3D, no video decoding. GOP stays the driver of every computer that has no other. The
+drivers of real hardware start from Haiku's, which are MIT-licensed and do only modesetting, as DOS64 needs, rather
+than from Linux's, whose display code is several times larger and needs Linux's DRM, memory managers and firmware
+loading around it.
+
+- [ ] The video driver interface: a driver lists its modes and the connected displays' preferred ones, sets a mode,
+      gives the framebuffer, its stride and its pixel format, and waits for the vertical blank; GOP's framebuffer is
+      the built-in driver, with the loader's mode as its only one; the console and the graphics modes lay themselves
+      out again when the mode changes; a `VIDEO=` setting in CONFIG.SYS chooses the resolution, and SYSINFO shows the
+      driver and its modes; decided in the decision log
+- [ ] QEMU's and Bochs's standard VGA (`-vga std`, `-device bochs-display`): modes set through the DISPI registers,
+      the framebuffer in BAR 0, as a driver loaded by `DEVICE=` or `DEVLOAD`
+- [ ] VMware's SVGA II, which VirtualBox's VMSVGA adapter also offers: modes through its registers, the framebuffer
+      and the FIFO's updates
+- [ ] virtio-gpu, in 2D: a resource with its backing in memory, set as the scanout, flushed when it changes, the modes
+      the display reports
+- [ ] Intel: Haiku's `intel_extreme` imported with its license notice; modesetting on the generations it covers,
+      starting with the one QEMU's and the test machines' have, the panel's and the outputs' modes from the VBT and
+      EDID, then the later generations, one task each as they are taken on
+- [ ] AMD: Haiku's `radeon_hd` imported with its license notice; modesetting through AtomBIOS's tables on the cards it
+      covers, the outputs' modes from EDID
+- [ ] NVIDIA: what modesetting needs, written down before any code: the older cards' VBIOS scripts, and from Turing on
+      the GSP firmware NVIDIA signs and redistributes; then the tasks that follow from it, or GOP alone for them
+
+**Exit criteria:** In QEMU with `-vga std`, `VIDEO=1440x900` gives the console its 9-dot text at twice its size with
+no squeezed dots, and the VDM's demos do not tear; with virtio-gpu and with VMware's SVGA II the same; on a real
+Intel and a real AMD machine DOS64 sets the panel's native mode itself; every other computer still starts on GOP's
+framebuffer as before.
