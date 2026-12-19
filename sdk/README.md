@@ -10,14 +10,16 @@ target, `x86_64-pc-dos64`, linked against DOS64's own C and C++ libraries.
 | `bin`, `lib`                  | clang and lld for the host, which know `x86_64-pc-dos64`, and clang's headers
 | `cmake/dos64-toolchain.cmake` | The CMake toolchain file
 | `cmake/Platform/DOS64.cmake`  | The CMake platform module the toolchain file uses
-| `sysroot/include`             | C and C++ headers, `<dos64/dos64.h>` with `<dos64/syscalls.h>`, mbedTLS's headers
-|                               | and `<dos64/tls.h>`
+| `sysroot/include`             | C and C++ headers, `<dos64/dos64.h>` with `<dos64/syscalls.h>`, mbedTLS's headers,
+|                               | `<dos64/tls.h>`, `<zstd.h>` and `<zlib.h>`
 | `sysroot/lib`                 | `crt1.o`, `dllcrt1.o`, LLVM libc, libdos64, compiler-rt, libunwind, libc++abi, libc++,
-|                               | mbedTLS (`libmbedtls`, `libmbedx509`, `libmbedcrypto`) and `libdos64tls`
+|                               | mbedTLS (`libmbedtls`, `libmbedx509`, `libmbedcrypto`), `libdos64tls`, Zstandard
+|                               | (`libzstd`) and zlib (`libz`)
 | `samples`                     | `hello` (C) and `hellocpp` (C++)
 
-The runtime libraries are licensed Apache-2.0 WITH LLVM-exception, and mbedTLS Apache-2.0: programs built with the
-SDK may carry any license.
+The runtime libraries are licensed Apache-2.0 WITH LLVM-exception, mbedTLS Apache-2.0, Zstandard BSD-3-Clause and
+zlib under the zlib license, whose texts are in `sysroot/share/licenses`: programs built with the SDK may carry any
+license.
 
 ## Requirements
 
@@ -57,6 +59,8 @@ HELLO.EXE` builds a program, and `bin/clang++` a C++ one.
   A certificate that fails the check can be shown to the user and accepted, for the run or always
   (`dos64_tls_refused()`, `dos64_tls_accept()`, D152). A processor with neither RDSEED nor RDRAND gives no
   entropy, and TLS cannot start on it.
+- **Compression:** Zstandard 1.5.7, without threads, and zlib 1.3.2, without its `gz*` file functions, which need
+  POSIX's files: link `zstd` or `z`. DOS64's packages are compressed with Zstandard (D213).
 - **`long`** is 32 bits wide, as on Windows; `wchar_t` is 32 bits wide, as on Unix.
 
 ## DLLs

@@ -298,6 +298,40 @@ ExternalProject_Add_Step(sdk-mbedtls config
     COMMAND "${CMAKE_COMMAND}" -E copy "${mbedtls_config}" "${DOS64_SYSROOT}/include/mbedtls/mbedtls_config.h"
     DEPENDEES install)
 
+# Zstandard (third_party/zstd, BSD-3-Clause), which packages are compressed with, and zlib (third_party/zlib, zlib),
+# whose inflate reads FreeDOS's packages, for programs (D213). Zstandard is built by its own CMake, without threads,
+# which the SDK's programs run as fibers (D084), nor its assembly; zlib by DOS64's, without its gz* file functions.
+ExternalProject_Add(sdk-zstd
+    SOURCE_DIR "${PROJECT_SOURCE_DIR}/third_party/zstd/build/cmake"
+    BINARY_DIR "${DOS64_SDK_DIR}/zstd-build"
+    DOWNLOAD_COMMAND ""
+    CMAKE_ARGS ${sdk_cmake_args}
+        -DZSTD_BUILD_PROGRAMS=OFF
+        -DZSTD_BUILD_TESTS=OFF
+        -DZSTD_BUILD_CONTRIB=OFF
+        -DZSTD_BUILD_SHARED=OFF
+        -DZSTD_BUILD_STATIC=ON
+        -DZSTD_MULTITHREAD_SUPPORT=OFF
+        -DZSTD_LEGACY_SUPPORT=OFF
+        -DCMAKE_C_FLAGS=-DZSTD_DISABLE_ASM
+    BUILD_ALWAYS ON
+    INSTALL_BYPRODUCTS "${DOS64_SYSROOT}/lib/libzstd.a"
+    DEPENDS sdk-libc sdk-builtins sdk-libdos64)
+
+ExternalProject_Add_Step(sdk-zstd license
+    COMMAND "${CMAKE_COMMAND}" -E copy "${PROJECT_SOURCE_DIR}/third_party/zstd/LICENSE"
+            "${DOS64_SYSROOT}/share/licenses/zstd/LICENSE"
+    DEPENDEES install)
+
+ExternalProject_Add(sdk-zlib
+    SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/zlib"
+    BINARY_DIR "${DOS64_SDK_DIR}/zlib-build"
+    DOWNLOAD_COMMAND ""
+    CMAKE_ARGS ${sdk_cmake_args} "-DZLIB_SOURCE=${PROJECT_SOURCE_DIR}/third_party/zlib"
+    BUILD_ALWAYS ON
+    INSTALL_BYPRODUCTS "${DOS64_SYSROOT}/lib/libz.a"
+    DEPENDS sdk-libc sdk-builtins sdk-libdos64)
+
 # mbedTLS's primitives for loadable drivers, without SIMD: libmbedcrypto_driver, configured by
 # <mbedtls/driver_config.h> (D148).
 ExternalProject_Add(sdk-mbedtls-driver
@@ -320,7 +354,7 @@ ExternalProject_Add(sdk-tls
     DEPENDS sdk-mbedtls)
 
 add_custom_target(sdk ALL DEPENDS sdk-libc sdk-builtins sdk-libdos64 sdk-libunwind sdk-libcxx sdk-mbedtls
-                                  sdk-mbedtls-driver sdk-tls)
+                                  sdk-mbedtls-driver sdk-tls sdk-zstd sdk-zlib)
 
 # What programs link from the sysroot: when it changes, they are linked again.
 set(DOS64_SDK_LIBRARIES
@@ -329,7 +363,7 @@ set(DOS64_SDK_LIBRARIES
     "${DOS64_SYSROOT}/lib/libdos64.a" "${DOS64_SYSROOT}/lib/libunwind.a" "${DOS64_SYSROOT}/lib/libc++.a"
     "${DOS64_SYSROOT}/lib/libc++abi.a" "${DOS64_SYSROOT}/lib/libmbedtls.a" "${DOS64_SYSROOT}/lib/libmbedx509.a"
     "${DOS64_SYSROOT}/lib/libmbedcrypto.a" "${DOS64_SYSROOT}/lib/libdos64tls.a"
-    "${DOS64_SYSROOT}/lib/libmbedcrypto_driver.a"
+    "${DOS64_SYSROOT}/lib/libmbedcrypto_driver.a" "${DOS64_SYSROOT}/lib/libzstd.a" "${DOS64_SYSROOT}/lib/libz.a"
     CACHE INTERNAL "")
 
 # Programs built with the SDK, as a user of the SDK would build them: external projects with the toolchain file. The

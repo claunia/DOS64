@@ -999,7 +999,7 @@ package is a ZIP whose files are compressed with Zstandard, holding DOS64's own 
 root, and its licenses. `PKG` installs, updates and removes them from repositories on any drive or on the network, and
 installs and removes FreeDOS's packages too. SETUP installs through it.
 
-- [ ] Zstandard and zlib in the SDK: `third_party/zstd` and `third_party/zlib` as submodules, built into the sysroot
+- [x] Zstandard and zlib in the SDK: `third_party/zstd` and `third_party/zlib` as submodules, built into the sysroot
       for programs, with their license notices; zlib's inflate for FreeDOS's packages
 - [ ] `lib/pkg`: the package format, shared by PKG, SETUP and the host tools: ZIP reading and writing with Zstandard
       (method 93) and deflate (method 8, reading only), the manifest `PACKAGE.INI` (name, version, title, description,

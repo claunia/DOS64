@@ -71,6 +71,9 @@ if(DOS64_BUILD_SDK)
     dos64_add_sdk_program(tlstest "${PROJECT_SOURCE_DIR}/tests/sdk/tlstest" TLSTEST.EXE)
     dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/tlstest/TLSTEST.EXE" DESTINATION TESTS/TLSTEST.EXE
                      DEPENDS sdk-program-tlstest)
+    dos64_add_sdk_program(ztest "${PROJECT_SOURCE_DIR}/tests/sdk/ztest" ZTEST.EXE)
+    dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/ztest/ZTEST.EXE" DESTINATION TESTS/ZTEST.EXE
+                     DEPENDS sdk-program-ztest)
     dos64_add_sdk_program(threads "${PROJECT_SOURCE_DIR}/tests/sdk/threads" THREADS.EXE)
     dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/threads/THREADS.EXE" DESTINATION TESTS/THREADS.EXE
                      DEPENDS sdk-program-threads)
