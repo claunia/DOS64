@@ -37,6 +37,14 @@ if(DOS64_BUILD_SDK)
                          DEPENDS sdk-program-backup)
     endforeach()
 
+    # DISKCOPY and DISKCOMP, which share the diskettes and disk images, from one directory (D184).
+    dos64_add_sdk_program(diskcopy "${CMAKE_CURRENT_SOURCE_DIR}/diskcopy" DISKCOPY.EXE)
+
+    foreach(name DISKCOPY)
+        dos64_stage_file(FILE "${DOS64_SDK_DIR}/programs/diskcopy/${name}.EXE" DESTINATION DOS64/${name}.EXE
+                         DEPENDS sdk-program-diskcopy)
+    endforeach()
+
     # EDIT's syntax definitions, in the SYNTAX directory beside it.
     file(GLOB syntax_definitions CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/edit/syntax/*.SYN")
 
