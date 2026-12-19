@@ -725,7 +725,8 @@ sample that links into a working program.
 These programs are excluded on purpose:
 
 - DoubleSpace, DriveSpace, Stacker and SuperStor.
-- MS-DOS `MEMMAKER` (not applicable to DOS64) and `DOSSHELL` (DR-DOS `VIEWMAX` is the graphical shell instead).
+- MS-DOS `MEMMAKER` (not applicable to DOS64) and `DOSSHELL` (`MAXVIEW`, after DR-DOS's ViewMAX, is the graphical
+  shell instead).
 - MS-DOS `QBASIC`: `EDIT` takes its place as the editor, and the original runs in the VDM for those who have it.
 - PC-DOS `E`, and `RAMBOOST`, `QCONFIG` and the PCMCIA programs (not applicable to DOS64).
 - DR-DOS `TASKMGR`, `DISKOPT` (a clone of `DEFRAG`), `NWCACHE` (clashes with `SMARTDRV`, which is implemented) and
@@ -735,6 +736,7 @@ These programs are excluded on purpose:
   COMMAND.COM's `DELQ`, `ERAQ`, `RENDIR` and `HILOAD` (`DEL /P`, `ERASE /P`, `REN` and `LH`), `SID` (`DEBUG`),
   `XDEL` (`DELTREE`, which takes the features it lacks), `XDIR` (`DIR`, likewise) and `MEMMAX` (`EMM386`'s upper
   memory switch, and `LOADFIX`, which DOS64 does not need).
+- ViewMAX's TaskMAX commands, as TaskMAX is left out.
 - DR-DOS 6's `SCRIPT`, which translated text files for PostScript printers, not wanted, and `CURSOR`, the cursor's
   flash rate on LCD screens, not applicable.
 - DR-DOS 6's `UNINSTAL` (removes DR-DOS from a disk), `DEVSWAP.COM` (SuperStor's drive letters) and `EEMS.SYS`
@@ -867,7 +869,22 @@ hardware or feature does not apply).
 
 ### DR-DOS
 
-- [ ] `VIEWMAX`
+- `MAXVIEW`, DOS64's graphical shell, written from DR-DOS 6's ViewMAX User Guide (2nd ed., August 1991), with its
+  screens, menus, dialogs and keys, and no GEM code:
+  - [ ] Its graphics: VGA's 640x480 16-colour mode through the mapped screen, drawing, the system font, the mouse
+        pointer, and mouse and keyboard events; the drawing unit tested
+  - [ ] Its windows: the menu bar and its menus, windows with title bar, information line, close and resize boxes and
+        scroll bars, dialogs with buttons, text fields, check boxes and radio buttons, alerts, and the keyboard's
+        selection frame, Alt keys and Tab, as the guide's chapters 2, 3 and 7 describe them
+  - [ ] Its desktop: the top window split into a tree and the contents, the bottom one with the drives' icons; disk,
+        folder, application and document icons, text or icons, the name, type, size and date orders, wildcards, the
+        tree shown or hidden, selecting with the selection frame, rubber rectangles and Shift, and dragging to copy
+  - [ ] The File menu: Open/Run, Show contents, Find, Copy, Delete, Info/Rename, Password, Undelete, Format diskette,
+        and Exit; and Enter DOS commands
+  - [ ] Applications and settings: document types, Configure application, search paths, starting an application
+        with a document, Preferences, Color schemes, Global password, and the windows and preferences saved
+  - [ ] The ViewMAX menu's Information, Calculator and Clock, the Help menu and the dialogs' help (F1); its HELP
+        topic and a LEMU scenario
 - [ ] `PASSWORD`, `LOCK`
 - [ ] `LOGIN`: DR-DOS 6's system security (User Guide, 2nd ed., 4.4): a User Key and a Master Key password, which
       DR-DOS's SETUP set and DOS64's `CONFIGURE` (in the backlog) sets, turning security on and off with the Master Key;
