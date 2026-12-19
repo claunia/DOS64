@@ -5,13 +5,17 @@ MIRROR last saved it; or puts back the fixed disks' partition tables that
 MIRROR /PARTN saved.
 
 UNFORMAT drive: [/J] [/L] [/TEST] [/P]
+UNFORMAT drive: /U [/L] [/TEST] [/P]
 UNFORMAT /PARTN [/L]
 
   drive:   The drive to put back.
   /J       Only checks the image against the drive; writes nothing.
-  /L       Lists the files of the drive once it is put back; with /PARTN,
-           lists the partitions saved and writes nothing.
-  /TEST    Shows which sectors would be written; writes nothing.
+  /U       Rebuilds the drive from the directories left on it, without
+           using an image.
+  /L       Lists the files of the drive once it is put back, or the files
+           found; with /PARTN, lists the partitions saved and writes nothing.
+  /TEST    Shows which sectors would be written, or the files found;
+           writes nothing.
   /P       Sends the messages to the printer too.
   /PARTN   Puts back the partition tables from PARTNSAV.FIL.
 .page Notes
@@ -28,6 +32,15 @@ boot sector, the FATs and the root directory as they were when MIRROR ran:
 files created, changed or deleted since are not as they are on the disk, so
 run <CHKDSK> afterwards. The image must be of a volume of the same size.
 
+Without an image, or with /U, UNFORMAT searches a FAT drive's data area for
+the subdirectories a format left there, and rebuilds the FAT and the root
+directory from them. The files that were in the root directory are lost, and
+the top directories come back as SUBDIR.1, SUBDIR.2 and on, to be renamed.
+Files are taken to be in clusters one after another: a file in pieces comes
+back damaged, and one that runs into another file is cut short. This works
+only when the drive was formatted again with the same layout, as FORMAT does
+on a volume it formatted; on exFAT only an image puts the drive back.
+
 UNFORMAT /PARTN asks for the drive with PARTNSAV.FIL, A: when Enter is
 pressed, and for each disk in it that is still the same size, asks whether to
 write its partition tables back. Restart DOS64 afterwards for the partitions
@@ -42,6 +55,9 @@ Puts back the diskette in A: as it was before FORMAT.
 
   UNFORMAT C: /J
 Checks the image of drive C: against the drive, writing nothing.
+
+  UNFORMAT D: /U /TEST
+Lists the directories and files the search finds on D:, writing nothing.
 
   UNFORMAT /PARTN /L
 Lists the partitions PARTNSAV.FIL holds.

@@ -22,10 +22,12 @@
  * tables from MIRROR /PARTN's PARTNSAV.FIL (D196).
  *
  *     UNFORMAT drive: [/J] [/L] [/TEST] [/P]
+ *     UNFORMAT drive: /U [/L] [/TEST] [/P]
  *     UNFORMAT /PARTN [/L]
  *
  * The image is found through \MIRORSAV.FIL, or the one saved before it in \MIRROR.BAK, whose sectors MIRROR and a safe
- * FORMAT left alone; with the drive locked, its saved sectors are written back where they were read from.
+ * FORMAT left alone; with the drive locked, its saved sectors are written back where they were read from. Without an
+ * image, or with /U, the FAT volume is rebuilt from the subdirectories left in its data area (scan.c).
  */
 
 #include <ctype.h>
@@ -38,6 +40,8 @@
 #include <base/crc32.h>
 #include <dos64/dos64.h>
 #include <mirror/volume.h>
+
+#include "scan.h"
 
 static int64_t printer = -1;  ///< PRN, with /P.
 
@@ -70,12 +74,15 @@ static void usage(void)
     out("Puts a drive back as MIRROR or FORMAT saved it, or the disks' partition\n"
         "tables as MIRROR /PARTN saved them.\n\n"
         "UNFORMAT drive: [/J] [/L] [/TEST] [/P]\n"
+        "UNFORMAT drive: /U [/L] [/TEST] [/P]\n"
         "UNFORMAT /PARTN [/L]\n\n"
         "  drive:   The drive to put back.\n"
         "  /J       Only checks the image against the drive; writes nothing.\n"
-        "  /L       Lists the files of the drive put back; with /PARTN, the\n"
-        "           partitions saved.\n"
-        "  /TEST    Shows what would be written; writes nothing.\n"
+        "  /U       Rebuilds the drive from the directories left on it, without\n"
+        "           an image.\n"
+        "  /L       Lists the files of the drive put back, or found; with /PARTN,\n"
+        "           the partitions saved.\n"
+        "  /TEST    Shows what would be written, or found; writes nothing.\n"
         "  /P       Sends the messages to the printer too.\n"
         "  /PARTN   Puts back the partition tables from PARTNSAV.FIL.\n");
 }
@@ -221,6 +228,8 @@ static void list_tree(const char *directory, unsigned depth)
     dos64_find_close(search);
 }
 
+static int rebuild_drive(int drive, bool list, bool test);
+
 /** UNFORMAT drive: from the image. */
 static int unformat_drive(int drive, bool check, bool list, bool test)
 {
@@ -247,7 +256,11 @@ static int unformat_drive(int drive, bool check, bool list, bool test)
     if(found != MIRROR_OK && found_bak != MIRROR_OK)
     {
         out("Drive %c: has no UNFORMAT information that can be used.\n", letter);
-        return 1;
+
+        if(check) return 1;
+
+        out("\n");
+        return rebuild_drive(drive, list, test);
     }
 
     out("UNFORMAT puts drive %c: back as the image says: files written to it since\n"
@@ -361,6 +374,102 @@ done:
     }
 
     return code;
+}
+
+// ----- Without an image
+
+static bool drive_read(void *context, uint64_t sector, uint32_t count, void *buffer)
+{ return mirror_drive_read(context, sector, count, buffer); }
+
+static bool drive_write(void *context, uint64_t sector, uint32_t count, const void *buffer)
+{ return mirror_drive_write(context, sector, count, buffer); }
+
+static void print_found(void *context, const char *path, bool directory, uint64_t size, bool truncated)
+{
+    (void)context;
+
+    if(directory)
+        out("%s  <DIR>\n", path);
+    else
+        out("%s  %llu%s\n", path, (unsigned long long)size, truncated ? "  (cut)" : "");
+}
+
+/** UNFORMAT /U, and without an image: the FAT volume rebuilt from the directories left in its data area. */
+static int rebuild_drive(int drive, bool list, bool test)
+{
+    char         letter = (char)('A' + drive - 1);
+    mirror_drive d;
+    scan_result  result;
+
+    if(!mirror_drive_open(drive, &d))
+    {
+        out("Drive %c: cannot be read.\n", letter);
+        return 1;
+    }
+
+    fs_device device = {.sector_size = d.sector_size,
+                        .sectors     = d.sectors,
+                        .read        = drive_read,
+                        .write       = drive_write,
+                        .context     = &d,
+                        .allocate    = malloc,
+                        .free        = free};
+
+    out("UNFORMAT looks for the directories left in drive %c:'s data area. The files\n"
+        "that were in the root directory are lost, and the top directories come back\n"
+        "as SUBDIR.1, SUBDIR.2 and on; files in pieces come back damaged.\n\n"
+        "Searching the disk...\n",
+        letter);
+
+    dos64_commit_buffers(0);
+
+    scan_status status = scan_fat(&device, false, list || test ? print_found : NULL, NULL, &result);
+
+    switch(status)
+    {
+        case SCAN_OK:
+            break;
+        case SCAN_NOT_FAT:
+            out("Drive %c: has no FAT filesystem to rebuild into: only an image puts back exFAT\n"
+                "drives, or drives formatted as something else.\n",
+                letter);
+            return 1;
+        case SCAN_NONE:
+            out("No directories were found on drive %c:.\n", letter);
+            return 1;
+        default:
+            out("Drive %c: cannot be read.\n", letter);
+            return 1;
+    }
+
+    out("\n%u directories and %u files found, %u of them cut short.\n", result.directories, result.files,
+        result.truncated);
+
+    if(test) return 0;
+
+    char question[64];
+
+    snprintf(question, sizeof(question), "\nRebuild drive %c: with them (Y/N)? ", letter);
+
+    if(ask(question, "YN") != 'Y') return 1;
+
+    if(dos64_ioctl(drive, DOS64_IOCTL_LOCK_VOLUME, 0) < 0)
+    {
+        out("Drive %c: is in use: close the files open on it and try again.\n", letter);
+        return 1;
+    }
+
+    status = scan_fat(&device, true, NULL, NULL, &result);
+    dos64_ioctl(drive, DOS64_IOCTL_UNLOCK_VOLUME, 0);
+
+    if(status != SCAN_OK)
+    {
+        out("Drive %c: could not be written; it may be unusable.\n", letter);
+        return 1;
+    }
+
+    out("Drive %c: is rebuilt. Run CHKDSK on it to check its files.\n", letter);
+    return 0;
 }
 
 // ----- Partition tables
@@ -495,7 +604,7 @@ static int unformat_partitions(bool list)
 int main(int argc, char **argv)
 {
     int  drive = 0;
-    bool check = false, list = false, test = false, partn = false;
+    bool check = false, list = false, test = false, partn = false, scan = false;
 
     for(int i = 1; i < argc; i++)
     {
@@ -530,6 +639,8 @@ int main(int argc, char **argv)
         }
         else if(!dos64_stricmp(a, "/PARTN"))
             partn = true;
+        else if(!dos64_stricmp(a, "/U"))
+            scan = true;
         else
         {
             out("Invalid switch - %s\n", a);
@@ -540,7 +651,15 @@ int main(int argc, char **argv)
     int code;
 
     if(partn)
-        code = drive || check || test ? (out("/PARTN takes no drive, and only /L.\n"), 1) : unformat_partitions(list);
+        code = drive || check || test || scan ? (out("/PARTN takes no drive, and only /L.\n"), 1)
+                                              : unformat_partitions(list);
+    else if(scan && check)
+    {
+        out("/J checks an image, which /U does not use.\n");
+        code = 1;
+    }
+    else if(scan && drive)
+        code = rebuild_drive(drive, list, test);
     else if(!drive)
     {
         out("Required parameter missing - drive letter\n");

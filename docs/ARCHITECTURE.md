@@ -3525,3 +3525,17 @@ root directory's runs, exFAT's bitmap and up-case table with them), keeping the 
 MIRORSAV.FIL is gone, UNFORMAT looks for an image's header at the start of each cluster, whose runs table then gives the
 rest. A format by another program, or FORMAT /U, overwrites what it overwrites, and the image can only put back what it
 holds.
+
+### D197: UNFORMAT without an image rebuilds a FAT volume from the subdirectories left in its data area
+
+2026-12-19. When no image can be found, or with /U, UNFORMAT reads every cluster of the FAT volume as it is now and
+takes those that start with a "." entry naming the cluster and a ".." entry as subdirectories, each going on into the
+clusters after it while it is full and they hold only valid directory entries. Each file is given, from its first
+cluster on, the clusters its size needs, one after another; a file that runs into a cluster already taken is cut, its
+size and first cluster written to say what it kept. The new FAT is these chains. The directories whose ".." is the root,
+or a directory not found, go in the root directory as SUBDIR.1, SUBDIR.2 and on, with their "." entry's dates, their
+".." pointed at the root; FAT32's root keeps the cluster the format gave it. The files of the old root are lost with it,
+fragmented files come back damaged, and the volume must have been formatted again with the same layout, so that the
+cluster numbers in the directories still name the same sectors, as MS-DOS's UNFORMAT also needed. exFAT directories have
+no "." entries and are scanned in another way, a later task. apps/unformat/scan.c works on an fs_device and is unit
+tested on volumes filled, formatted again and rebuilt.

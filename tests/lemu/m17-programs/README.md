@@ -250,6 +250,18 @@ With the disks FORMAT's scenario formatted:
 4. **Partition tables.** After `MIRROR /PARTN`, `UNFORMAT /PARTN /L` lists disk 1's two partitions, types 06 and EF;
    `UNFORMAT /PARTN`, answered Y, writes them back.
 
+## UNFORMAT without an image
+
+1. **A diskette.** A FAT12 diskette with DOCS (TESTING.md, and SUB with README.md) and TOOLS (AGENTS.md), made with
+   mtools, is formatted with `FORMAT A: /Q /AUTOTEST`. `UNFORMAT A: /U /L` lists `\SUBDIR.1\README.MD` and
+   `\SUBDIR.2\AGENTS.MD`: DOCS's first cluster went to the new MIRORSAV.FIL, so its subdirectory SUB comes back on
+   its own. Answered Y, `fsck.fat -n` finds the diskette clean.
+2. **FAT32.** A volume DOS64's `FORMAT D: /Q /FS:FAT32` made, given X with Y under it, Z, and files copied from
+   C:\DOS64, is formatted again the same way. `UNFORMAT D: /U`, answered Y, gives SUBDIR.1 (X, with Y) and SUBDIR.2
+   (Z); `fsck.fat -n` finds it clean and the files are the same as C:\DOS64's.
+3. **Another layout.** A volume mkfs.fat made, formatted by DOS64's FORMAT, has its clusters elsewhere:
+   `UNFORMAT D: /U` says `No directories were found`.
+
 ## Expected result
 
 Each program does what its scenario says, with the messages it gives.

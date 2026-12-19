@@ -25,10 +25,12 @@ set(lib "${CMAKE_CURRENT_SOURCE_DIR}/../../lib")
 
 add_executable(unformat
     unformat.c
+    scan.c
     "${lib}/base/src/crc32.c"
     "${lib}/base/src/string.c"
     "${lib}/mirror/src/mirror.c"
     "${lib}/mirror/src/volume.c")
-target_include_directories(unformat PRIVATE "${lib}/base/include" "${lib}/mirror/include")
+target_include_directories(unformat PRIVATE "${lib}/base/include" "${lib}/fs/include" "${lib}/mirror/include"
+                                            "${lib}/nls/include")
 target_compile_options(unformat PRIVATE -Wall -Wextra)
 set_target_properties(unformat PROPERTIES OUTPUT_NAME UNFORMAT SUFFIX ".EXE" C_STANDARD 17)
