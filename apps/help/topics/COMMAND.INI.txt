@@ -32,6 +32,8 @@ Settings, with their defaults
 
   4StartPath=dir       Where COMSTART and COMEXIT are looked for.
                        Default: COMMAND.COM's directory.
+  AppendToDir=Yes|No   Puts a \ after the directories Tab completes, as
+                       it always does at the start of a line. Default: No.
   AutoExecPath=file    The first shell's AUTOEXEC.BAT. Default:
                        AUTOEXEC.BAT in the root of the boot drive.
   AutoExecParms=text   The parameters AUTOEXEC.BAT gets. Default: none.
@@ -43,6 +45,9 @@ Settings, with their defaults
   ColorDir=text        The colours DIR uses when COLORDIR is not set; see
                        <COLORS>. Default: none.
   CommandSep=c         The command separator. Default: ^.
+  CompleteHidden=Yes|No
+                       Tab completes hidden and system files too.
+                       Default: No.
   CritFail=Yes|No      Fails disk errors at once instead of asking Abort,
                        Retry, Fail. Default: No (COMMAND /F sets it).
   CursorIns=n          The insert cursor's height, 0 to 100 percent.
@@ -97,8 +102,8 @@ Accepted and left
 
 Directives 4DOS has for hardware and systems DOS64 is not, such as
 swapping, UMBs, the mouse, Windows and OS/2, and the colour and key
-directives, are accepted and do nothing: AppendToDir, CompleteHidden,
-Swapping, StackSize, Win95LFN and the like. A directive 4DOS never had is
+directives, are accepted and do nothing: Swapping, StackSize, Win95LFN
+and the like. A directive 4DOS never had is
 an error: the shell names it and its line.
 
 <SETDOS> changes many of these settings while the shell runs.

@@ -214,8 +214,13 @@ static bool completion_start(void)
         snprintf(pattern, sizeof(pattern), "%s%s", name, shell_has_wildcards(name) ? "" : "*");
         snprintf(search, sizeof(search), "%s*", matches.directory);
 
+        // CompleteHidden: hidden and system files too.
+        unsigned attributes = DOS64_ATTR_DIRECTORY | DOS64_ATTR_READ_ONLY;
+
+        if(shell.complete_hidden) attributes |= DOS64_ATTR_HIDDEN | DOS64_ATTR_SYSTEM;
+
         dos64_find_data data;
-        int64_t         handle = dos64_find_first(search, DOS64_ATTR_DIRECTORY | DOS64_ATTR_READ_ONLY, &data);
+        int64_t         handle = dos64_find_first(search, attributes, &data);
 
         if(handle >= 0)
         {
@@ -231,7 +236,9 @@ static bool completion_start(void)
 
                 char shown[PATH_BYTES];
 
-                snprintf(shown, sizeof(shown), "%s%s", data.name, directory && first ? "\\" : "");
+                // A directory ends with \ at the start of a line, and everywhere with AppendToDir.
+                snprintf(shown, sizeof(shown), "%s%s", data.name,
+                         directory && (first || shell.append_to_directories) ? "\\" : "");
                 add_match(shown);
             } while(dos64_find_next(handle, &data) >= 0);
 

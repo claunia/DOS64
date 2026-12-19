@@ -43,6 +43,10 @@ File name completion
   Shift+Tab, F8        Goes back to the name before.
   F10                  Keeps the name shown and adds the next one.
 
+Hidden and system files are completed only with CompleteHidden=Yes, and a
+directory gets a \ after it at the start of a line, or everywhere with
+AppendToDir=Yes; see <COMMAND.INI>.
+
 In the windows
 
   Up, Down, PgUp, PgDn Move through the lines.
