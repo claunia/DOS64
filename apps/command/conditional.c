@@ -92,6 +92,20 @@ static bool test_directory(void *context, const char *path)
            (length == 1 && path[0] == '\\');
 }
 
+static bool test_alias(void *context, const char *name)
+{
+    (void)context;
+
+    return alias_find(name, strlen(name)) != NULL;
+}
+
+static bool test_function(void *context, const char *name)
+{
+    (void)context;
+
+    return user_function_find(name, strlen(name)) != NULL;
+}
+
 static bool test_internal(void *context, const char *name)
 {
     (void)context;
@@ -113,8 +127,8 @@ static int test_errorlevel(void *context)
     return shell.exit_code;
 }
 
-static const shell_tests tests = {NULL, test_defined,  test_exist, test_directory, NULL,
-                                  NULL, test_internal, test_label, test_errorlevel};
+static const shell_tests tests = {NULL,          test_defined,  test_exist, test_directory, test_alias,
+                                  test_function, test_internal, test_label, test_errorlevel};
 
 bool conditional_evaluate(const char *text, bool *result, size_t *used)
 {

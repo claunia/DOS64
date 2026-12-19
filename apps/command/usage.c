@@ -692,6 +692,8 @@ static const usage_entry entries[] = {
                 "  EXIST file               Holds when a file, not a directory, matches;\n"
                 "                           wildcards allowed.\n"
                 "  ISDIR dir, DIREXIST dir  Holds when the directory exists.\n"
+                "  ISALIAS name             Holds when name is an alias.\n"
+                "  ISFUNCTION name          Holds when name is a function FUNCTION defined.\n"
                 "  ISINTERNAL command       Holds when command is an internal command.\n"
                 "  ISLABEL label            Holds when the batch file has the label.\n"
                 "  .AND., .OR., .XOR.       Combine conditions, read from left to right;\n"

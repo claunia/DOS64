@@ -23,11 +23,15 @@ $p$g
 == ALIAS UNALIAS
 Hi there, friend!
 echo Hi there, %1!
+hi is an alias
 Not an alias "hi"
 exit 1
+hi is no alias
 == FUNCTION UNFUNCTION
 42
 %@eval[%1 * 2]
+twice is a function
+twice is no function
 []
 == MD MKDIR CD CHDIR CDD RD RMDIR
 C:\STEST\one

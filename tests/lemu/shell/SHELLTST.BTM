@@ -76,15 +76,19 @@ echo == ALIAS UNALIAS
 alias hi=echo Hi there, %%1!
 hi friend
 alias hi
+if isalias hi echo hi is an alias
 unalias hi
 alias hi
 echo exit %_?
+if not isalias hi echo hi is no alias
 
 echo == FUNCTION UNFUNCTION
 function twice=`%@eval[%1 * 2]`
 echo %@twice[21]
 function twice
+if isfunction twice echo twice is a function
 unfunction twice
+if not isfunction twice echo twice is no function
 echo [%@function[twice]]
 
 echo == MD MKDIR CD CHDIR CDD RD RMDIR
