@@ -33,6 +33,8 @@
 #include <kbd/layout.h>
 #include <kbd/scancode.h>
 
+#include "console/access.h"
+
 /** Starts the keyboard with the US layout and Num Lock on. Returns false when there is no keyboard. */
 bool keyboard_init(void);
 
@@ -66,6 +68,9 @@ void keyboard_remove_leds(keyboard_leds_function function);
 
 /** The shift state, as the KBD_ flags in kbd/layout.h. */
 uint32_t keyboard_shift_flags(void);
+
+/** The access aids' settings now (console/access.h), for ShowSounds. */
+const access_settings *keyboard_access_settings(void);
 
 /** Sets Scroll Lock, Num Lock and Caps Lock (KBD_SCROLL_LOCK, KBD_NUM_LOCK, KBD_CAPS_LOCK) and their LEDs. */
 void keyboard_set_locks(uint32_t locks);

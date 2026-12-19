@@ -82,7 +82,39 @@ void access_defaults(access_settings *settings)
                                   .mouse                 = false,
                                   .mouse_sound           = true,
                                   .mouse_speed           = 80,
-                                  .mouse_ramp            = 1000};
+                                  .mouse_ramp            = 1000,
+                                  .show_note             = true,
+                                  .show_flash            = false};
+}
+
+access_shown access_sound_shown(access_sound sound)
+{
+    switch(sound)
+    {
+        case ACCESS_SOUND_ON:
+        case ACCESS_SOUND_ON_TWICE:
+        case ACCESS_SOUND_ON_THRICE:
+            return ACCESS_SHOWN_UP;
+        case ACCESS_SOUND_OFF:
+            return ACCESS_SHOWN_DOWN;
+        case ACCESS_SOUND_HIGH:
+        case ACCESS_SOUND_LOW_HIGH:  // It ends high.
+        case ACCESS_SOUND_WARNING:
+            return ACCESS_SHOWN_HIGH;
+        case ACCESS_SOUND_LOW:
+            return ACCESS_SHOWN_LOW;
+        default:
+            return ACCESS_SHOWN_NONE;  // Clicks are not shown, as AccessDOS did not show them.
+    }
+}
+
+void access_shown_glyphs(access_shown shown, uint8_t glyphs[2])
+{
+    // The note (0Eh), then an arrow up (18h) or down (19h), a solid dot (07h) or a hollow one (09h).
+    static const uint8_t signs[] = {' ', 0x18, 0x19, 0x07, 0x09, ' '};
+
+    glyphs[0] = shown == ACCESS_SHOWN_NONE ? ' ' : 0x0E;
+    glyphs[1] = signs[shown];
 }
 
 void access_init(access_filter *filter, access_key_function key, access_sound_function sound, access_lock_function lock,

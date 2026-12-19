@@ -310,6 +310,9 @@ static int64_t sys_console_overlay(syscall_frame *frame)
     if(count > 0x10000 || !user_access(cells, count * sizeof(uint16_t), false))
         return SYSCALL_ERROR(DOS64_E_BAD_POINTER);
 
+    // The overlays after the programs' are the kernel's.
+    if(SYSCALL_ARG0(frame) >= SCREEN_PROGRAM_OVERLAYS) return SYSCALL_ERROR(DOS64_E_INVALID_PARAMETER);
+
     if(cursor < -1 || cursor > (int64_t)count ||
        !screen_set_overlay((uint32_t)SYSCALL_ARG0(frame), (uint32_t)SYSCALL_ARG1(frame), (uint32_t)SYSCALL_ARG2(frame),
                            cells, (uint32_t)count, (int32_t)cursor))

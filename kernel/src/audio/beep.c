@@ -32,6 +32,7 @@
 #include "arch/cpu.h"
 #include "audio/audio.h"
 #include "audio/beep.h"
+#include "console/showsounds.h"
 #include "core/syscall.h"
 #include "core/work.h"
 #include "dev/pit.h"
@@ -120,6 +121,9 @@ void beep(uint32_t hz, uint32_t milliseconds)
     sequence_count = sequence_next = 0;
     sound_note(hz, milliseconds);
     cpu_restore_flags(flags);
+
+    // A long beep is shown by ShowSounds, as another program's sound.
+    if(hz) showsounds_beep(milliseconds);
 }
 
 void beep_notes(const beep_note *notes, unsigned count)

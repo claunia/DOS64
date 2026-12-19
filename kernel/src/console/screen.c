@@ -95,6 +95,7 @@ static struct
     bool            blink;
     volatile bool   cursor_phase;  ///< True while the blinking cursor is shown.
     volatile bool   text_phase;    ///< True while blinking text is shown.
+    bool            flash;         ///< Every cell is drawn with its colours swapped: ShowSounds's flash.
     volatile bool   dirty;
     volatile bool   flush_queued;
     bool            mapped;  ///< A program may change the cells without telling.
@@ -806,6 +807,17 @@ void screen_set_blink(bool enabled)
 
 bool screen_blink(void) { return screen.blink; }
 
+void screen_set_flash(bool on)
+{
+    if(screen.flash == on) return;
+
+    screen.flash = on;
+
+    for(uint32_t i = 0; i < PAGE_CELLS; i++) drawn[i] = NOT_DRAWN;
+
+    mark_dirty();
+}
+
 /** What a cell looks like on the framebuffer: its character and attribute, the cursor and the blink phase. */
 static uint32_t appearance(uint16_t cell, uint32_t column, uint32_t row)
 {
@@ -831,6 +843,9 @@ static uint32_t appearance(uint16_t cell, uint32_t column, uint32_t row)
 
     if(column == c.column && row == c.row && (!screen.cursor_hidden || shown.has_cursor) && screen.cursor_phase)
         look |= LOOK_CURSOR;
+
+    // ShowSounds's flash: the foreground and the background change places.
+    if(screen.flash) look = (look & ~0xFF00U) | ((look & 0x0F00U) << 4) | ((look & 0xF000U) >> 4);
 
     return look;
 }

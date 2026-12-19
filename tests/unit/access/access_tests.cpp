@@ -20,7 +20,8 @@
  * @file access_tests.cpp
  * @brief Tests of the keyboard's access aids: StickyKeys's latching, locking, chords, sounds, and turning it on and
  *        off; ToggleKeys's beeps, and Num Lock held to turn it on and off; the Keyboard Response group's SlowKeys,
- *        BounceKeys and RepeatKeys, and the right Shift held to turn it on and off; MouseKeys's pointer and buttons.
+ *        BounceKeys and RepeatKeys, and the right Shift held to turn it on and off; MouseKeys's pointer and buttons;
+ *        what ShowSounds shows for each sound.
  */
 
 #include <cstdio>
@@ -153,6 +154,8 @@ TEST(Access, Defaults)
     EXPECT_TRUE(s.mouse_sound);
     EXPECT_EQ(s.mouse_speed, 80u);
     EXPECT_EQ(s.mouse_ramp, 1000u);
+    EXPECT_TRUE(s.show_note);
+    EXPECT_FALSE(s.show_flash);
 }
 
 TEST(Access, OffPassesEverything)
@@ -669,6 +672,36 @@ TEST(Access, MouseKeysNumLockGivesThePadBack)
     f.Take();
     MouseKeysSwitch(f);
     EXPECT_EQ(f.Take(), (Out{"+38", "+2A", "M 0 0 0", "OFF", "-45", "-2A", "-38"}));
+}
+
+TEST(Access, ShowSoundsSymbols)
+{
+    EXPECT_EQ(access_sound_shown(ACCESS_SOUND_ON), ACCESS_SHOWN_UP);
+    EXPECT_EQ(access_sound_shown(ACCESS_SOUND_ON_THRICE), ACCESS_SHOWN_UP);
+    EXPECT_EQ(access_sound_shown(ACCESS_SOUND_OFF), ACCESS_SHOWN_DOWN);
+    EXPECT_EQ(access_sound_shown(ACCESS_SOUND_HIGH), ACCESS_SHOWN_HIGH);
+    EXPECT_EQ(access_sound_shown(ACCESS_SOUND_LOW_HIGH), ACCESS_SHOWN_HIGH);
+    EXPECT_EQ(access_sound_shown(ACCESS_SOUND_LOW), ACCESS_SHOWN_LOW);
+    EXPECT_EQ(access_sound_shown(ACCESS_SOUND_CLICK), ACCESS_SHOWN_NONE);
+
+    // The note, then an arrow up or down, a solid dot or a hollow one, or nothing.
+    const uint8_t expected[][2] = {
+        { ' ',  ' '},
+        {0x0E, 0x18},
+        {0x0E, 0x19},
+        {0x0E, 0x07},
+        {0x0E, 0x09},
+        {0x0E,  ' '}
+    };
+
+    for(int shown = ACCESS_SHOWN_NONE; shown <= ACCESS_SHOWN_OTHER; shown++)
+    {
+        uint8_t glyphs[2];
+
+        access_shown_glyphs((access_shown)shown, glyphs);
+        EXPECT_EQ(glyphs[0], expected[shown][0]) << shown;
+        EXPECT_EQ(glyphs[1], expected[shown][1]) << shown;
+    }
 }
 
 }  // namespace

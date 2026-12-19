@@ -53,6 +53,17 @@ extern "C"
         ACCESS_SOUND_ON_THRICE,  ///< Three up-sirens: its second emergency settings.
     } access_sound;
 
+    /** What ShowSounds shows for a sound: a note, followed by what kind of sound it was. */
+    typedef enum
+    {
+        ACCESS_SHOWN_NONE,   ///< Nothing: a click.
+        ACCESS_SHOWN_UP,     ///< An up-siren.
+        ACCESS_SHOWN_DOWN,   ///< A down-siren.
+        ACCESS_SHOWN_HIGH,   ///< A high beep.
+        ACCESS_SHOWN_LOW,    ///< A low beep.
+        ACCESS_SHOWN_OTHER,  ///< A sound of another program's, half a second or longer: the note alone.
+    } access_shown;
+
     /** The aids' settings; access_defaults() gives AccessDOS's. */
     typedef struct
     {
@@ -75,6 +86,8 @@ extern "C"
         bool     mouse_sound;  ///< The sirens when left Alt, left Shift and Num Lock turn it on or off.
         uint32_t mouse_speed;  ///< MouseKeys: the pointer's top speed, in pixels a second.
         uint32_t mouse_ramp;   ///< MouseKeys: milliseconds a key is held before the pointer reaches its top speed.
+        bool     show_note;    ///< ShowSounds: a symbol in the top left corner for each sound.
+        bool     show_flash;   ///< ShowSounds: the screen flashes for each sound instead.
     } access_settings;
 
     /** Passes a key event on, to the layout. */
@@ -141,6 +154,12 @@ extern "C"
 
     /** AccessDOS's settings: every aid off, with the sounds and choices it starts with. */
     void access_defaults(access_settings *settings);
+
+    /** What ShowSounds shows for an aid's sound. */
+    access_shown access_sound_shown(access_sound sound);
+
+    /** The two characters ShowSounds shows for @p shown, in code page 437 (the note, and its sign or a blank). */
+    void access_shown_glyphs(access_shown shown, uint8_t glyphs[2]);
 
     /**
      * Sets up @p filter with the default settings; @p key, @p sound and @p mouse get what it gives out, and @p lock

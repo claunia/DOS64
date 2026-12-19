@@ -895,7 +895,7 @@ hardware or feature does not apply).
         emergency settings at 12 and 16; unit tested
   - [x] MouseKeys: the numeric keypad moves the mouse pointer, at a speed that grows, and presses and holds its
         buttons; left Alt, left Shift and Num Lock together turn it on and off, and Num Lock switches the keypad
-  - [ ] ShowSounds: a symbol in the top left corner of the screen for each kind of sound, or the whole screen
+  - [x] ShowSounds: a symbol in the top left corner of the screen for each kind of sound, or the whole screen
         flashing, when the computer beeps or makes a sound
   - [ ] SerialKeys: a device on a serial port that types and moves the mouse, with the commands of the guide's Part 3
   - [ ] TimeOut: the aids turned off once the keyboard and mouse have been unused for the time set
@@ -1022,6 +1022,8 @@ Wanted someday, not scheduled in any milestone.
       Xbox controllers' own protocol (not HID), and the VDM's game port (port 201h and INT 15h AH=84h) fed from the
       first one; a `JOYSTICK` program to see and calibrate them; their HELP topics, and a LEMU scenario with a USB
       gamepad passed through to QEMU, which has none of its own
+- [ ] ShowSounds in graphics modes: its symbol and its flash drawn over DOS64's graphics modes and the VDM's frames,
+      and the VDM's emulated PC speaker shown as another program's sound (D237)
 - [ ] USB isochronous transfers on xHCI, EHCI, OHCI and UHCI, which every host driver refuses today: a stream of
       transfers queued ahead, one each (micro)frame, with their lengths and status given back; the USB audio driver
       and M21's headset microphones need them

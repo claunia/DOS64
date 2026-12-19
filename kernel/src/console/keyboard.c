@@ -45,6 +45,7 @@
 #include "audio/beep.h"
 #include "console/access.h"
 #include "console/keyboard.h"
+#include "console/showsounds.h"
 #include "core/log.h"
 #include "core/power.h"
 #include "core/work.h"
@@ -543,7 +544,16 @@ static void aid_sound(void *context, access_sound sound)
     }
 
     beep_notes(notes, count);
+
+    // ShowSounds shows it, for as long as it sounds.
+    uint32_t length = 0;
+
+    for(unsigned i = 0; i < count; i++) length += notes[i].milliseconds;
+
+    showsounds_show(access_sound_shown(sound), length);
 }
+
+const access_settings *keyboard_access_settings(void) { return &aids.settings; }
 
 /** Whether the layout has a lock key's lock on, for ToggleKeys. */
 static bool aid_lock(void *context, uint8_t key)

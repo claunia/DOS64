@@ -4160,3 +4160,14 @@ with the square of the time until the top speed, and evenly after. Its keys are 
 group, so SlowKeys and BounceKeys work on them too, and before StickyKeys, whose latched Alt and Shift count for the
 Num Lock that turns it on. While it is on, Num Lock switches the keypad without changing its lock, so the keypad comes
 back as the numeric or cursor pad it was. The double click of + is four steps, 60 ms apart, from the tick.
+
+ShowSounds (`console/showsounds.c`) shows each sound as AccessDOS's help screens draw it: in the top left corner, the
+note (0Eh) and after it an arrow up (18h) or down (19h) for a siren, a solid dot (07h) for a high beep, a hollow one
+(09h) for a low beep, or nothing for another program's sound, in black on grey, for as long as the sound and at least
+a second; or, with the flash chosen instead, every cell's colours swapped for 150 ms. The aids' clicks are not shown,
+and a program's beep (`DOS64_SYS_AUDIO_BEEP` and the console's bell) only from half a second on, as AccessDOS showed
+only longer sounds of other programs. The symbol is a third overlay of the text screen, after the two programs' (D060),
+which only the kernel sets; the screen changes in deferred work, as the sounds come in interrupts. Its settings are
+AccessDOS's defaults, the note on and the flash off. Text modes show it, the VDM's included, as they share the
+console's cells; graphics modes, DOS64's and the VDM's, do not yet, nor the VDM's emulated speaker, as AccessDOS could
+not show its note over every program either.
