@@ -710,11 +710,8 @@ int system_help(const char *topic)
         return 1;
     }
 
-    char line[LINE_MAX_BYTES];
-
-    snprintf(line, sizeof(line), "\"%s\" %s", path, topic);
-
-    return run_line(line);
+    // The program found is run as it is, whatever blanks its path has.
+    return run_program(path, topic);
 }
 
 static int cmd_help(const char *arguments) { return system_help(skip_blanks(arguments)); }

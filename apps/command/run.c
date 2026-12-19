@@ -240,7 +240,7 @@ bool find_program(const char *name, char *path, size_t size)
     return false;
 }
 
-static int run_program(const char *path, const char *arguments)
+int run_program(const char *path, const char *arguments)
 {
     const char *extension = strrchr(path, '.');
 

@@ -260,6 +260,9 @@ bool        user_function_define(const char *name, const char *value);
 /** Runs the system's HELP about @p topic (empty for its contents): HELP, and /? after a command. */
 int system_help(const char *topic);
 
+/** Runs the program at @p path, found already, with @p arguments: what it returned, as for any command. */
+int run_program(const char *path, const char *arguments);
+
 /** @TIMER: stopwatch @p number's time, h:mm:ss.hh; false for one that is not 1, 2 or 3. */
 bool timer_split(int number, char *out, size_t size);
 
