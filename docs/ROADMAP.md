@@ -988,3 +988,49 @@ DOS64 a computer the iPhone trusts, from what libimobiledevice and usbmuxd show 
 
 **Exit criteria:** on real hardware, a recent iPhone with Personal Hotspot shows the Trust prompt once, then gets
 DHCP, PING and DNS through `IPHETH.SYS` each time it is plugged in.
+
+---
+
+## M19. Packages
+
+DOS64 is installed, updated and extended through packages (D213): DOS64 itself is one package, and the demos, the
+SDK, the test programs and each program of the backlog that does not belong to DOS64 are packages of their own. A
+package is a ZIP whose files are compressed with Zstandard, holding DOS64's own manifest, its files from the drive's
+root, and its licenses. `PKG` installs, updates and removes them from repositories on any drive or on the network, and
+installs and removes FreeDOS's packages too. SETUP installs through it.
+
+- [ ] Zstandard and zlib in the SDK: `third_party/zstd` and `third_party/zlib` as submodules, built into the sysroot
+      for programs, with their license notices; zlib's inflate for FreeDOS's packages
+- [ ] `lib/pkg`: the package format, shared by PKG, SETUP and the host tools: ZIP reading and writing with Zstandard
+      (method 93) and deflate (method 8, reading only), the manifest `PACKAGE.INI` (name, version, title, description,
+      group, licenses by SPDX identifier, the source's repository and commit with its submodules', dependencies and
+      conflicts, and every file with its size and SHA-256, configuration files marked), version comparison and
+      dependency resolution; unit tested
+- [ ] `mkpkg` and the build: every staged file belongs to a package (`dos64_stage_file(... PACKAGE name)`), and the
+      build makes `DOS64.PKG`, `DEMOS.PKG`, `SDK.PKG` and `TESTS.PKG`, each with its components' licenses in
+      `\DOS64\LICENSES\` and `SOURCE.TXT` saying where its source is, at which commits
+- [ ] Repositories: a directory or a URL with `INDEX.INI`, each package's version, file, size, SHA-256, title, group
+      and dependencies, signed with ECDSA P-256 by the build's key; PKG trusts the keys in `\DOS64\PKGKEYS`, and an
+      unsigned repository only with `/UNSIGNED`
+- [ ] The installed packages: their manifests in `\DOS64\PACKAGES`, and installing, removing, verifying and upgrading
+      in `lib/pkg`, over any drive; files the user changed are kept on upgrade and removal (configuration files are
+      kept as `.NEW` beside them), and a package other packages need is not removed; unit tested
+- [ ] `PKG.EXE`: `INSTALL`, `REMOVE`, `LIST`, `INFO`, `SEARCH`, `UPDATE`, `UPGRADE`, `VERIFY`, `FILES`, `OWNER` and
+      `REPO`, with its `/?` and HELP topic; upgrading DOS64 itself puts the loader on the EFI System partition and
+      updates the boot entry, as SYS does
+- [ ] Network repositories: an HTTPS client over DOS64's sockets and mbedTLS, checking the server with
+      `\DOS64\CERTS`, downloads that resume, and DOS64's repository as the default
+- [ ] FreeDOS packages: their ZIPs (deflate, `APPINFO\*.LSM`) from a file or a FreeDOS repository (its `INDEX`
+      files), installed in `C:\FREEDOS` (`BIN`, `DOC`, `HELP`, `NLS`, and `PROGS`, `GAMES` and the other groups), with
+      `C:\FREEDOS\BIN` on the PATH, recorded with their files so that they are removed whole; their 16-bit programs
+      run in the VDM
+- [ ] The images: mkimage installs the packages, with the database, on the hard disk images; the CD has DOS64
+      installed, to start and run SETUP from, and `\PACKAGES` with every package as a repository
+- [ ] SETUP on packages: its components are the repository's packages, the optional ones chosen, installed through
+      `lib/pkg` with the database, from the CD or a network repository
+- [ ] A full-screen front end, `PKG` without parameters: the repositories' packages by group, checked to install or
+      remove, with each one's description, size and license
+
+**Exit criteria:** DOS64 installed by SETUP from the CD lists its packages with `PKG LIST`, installs the SDK from the
+CD with `PKG INSTALL SDK`, upgrades from a newer repository on the network, removes the demos leaving nothing behind,
+and installs and removes a FreeDOS package whose program runs in the VDM.

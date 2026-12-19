@@ -3736,3 +3736,28 @@ settings to check and change before anything is written, and installs without th
 switches; it locks the drives it writes over, cannot erase the disk it runs from, and makes the firmware's Boot####
 entry with lib/efiboot, first in BootOrder unless `/LAST`. After the partition table changed it only restarts, as the
 kernel's drive letters still follow the old one.
+
+### D213: Packages are ZIPs compressed with Zstandard, with DOS64's own manifest, and PKG installs FreeDOS's too
+
+2026-12-19. DOS64 is installed, updated and extended through packages. DOS64 itself is one package, `DOS64`, as it is
+built and tested as one; the demos, the SDK, the test programs and each program of the backlog that does not belong to
+DOS64 are packages of their own. A package, `NAME.PKG`, is a ZIP archive whose files are compressed with Zstandard
+(method 93 of the ZIP specification), so that the container is one that tools know and its contents are smaller and
+faster to unpack than deflate's. DOS64's own format is what is inside: the manifest `PACKAGE.INI` (name, version, title,
+description, group, the licenses by SPDX identifier, where the source is, as the repository and the commits of DOS64 and
+its submodules, the dependencies and conflicts, and every file with its size and SHA-256, configuration files marked),
+the files at their paths from the drive's root, and the components' license texts under `\DOS64\LICENSES`. That gives
+every package its licenses and the way to its source, as the GPL asks of what is distributed. The installed packages'
+manifests are kept in `\DOS64\PACKAGES`: removing a package removes its files, verifying one checks them, and an upgrade
+keeps the files the user changed, putting a configuration file's new version beside it as `.NEW`.
+
+A repository is a directory, on the CD or any drive, or a URL, reached over HTTPS with mbedTLS, holding the packages
+and `INDEX.INI`, which lists each one's version, file, size, SHA-256 and dependencies and is signed with ECDSA P-256
+by the key the build is given; PKG trusts the public keys in `\DOS64\PKGKEYS`, and an unsigned repository only when
+told. PKG also installs FreeDOS's packages, ZIPs with deflate and an `APPINFO\*.LSM`, from a file or a FreeDOS
+repository: they go to `C:\FREEDOS` as FreeDOS lays them out under its `%DOSDIR%`, and are recorded with their files,
+so that they are removed whole; their programs, 16-bit, run in the VDM. The format's code is `lib/pkg`, as PKG, SETUP
+and the host tools that make the packages and the images use it; Zstandard and zlib (for FreeDOS's deflate) are
+submodules built into the SDK's sysroot, under their BSD and zlib licenses. The hard disk images have the packages
+installed, with their manifests; the CD has DOS64 installed, to start from and run SETUP, and every package in
+`\PACKAGES` as a repository, from which SETUP installs.
