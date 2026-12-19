@@ -342,6 +342,24 @@ public:
 
     uint8_t GetMediaByte() override { return drive.kind == DOS64_DRIVE_FLOPPY ? 0xF0 : 0xF8; }
 
+    // The volume's serial number and file system, as Get Media ID gives them, read again for a disk changed since.
+    uint32_t GetSerialNumber() override
+    {
+        dos64_drive_info now;
+
+        return dos64_get_drive_info(letter - 'A' + 1, &now) >= 0 ? now.serial : drive.serial;
+    }
+
+    const char *GetFileSystemName() override
+    {
+        dos64_drive_info now;
+
+        if(dos64_get_drive_info(letter - 'A' + 1, &now) >= 0)
+            std::snprintf(filesystem, sizeof(filesystem), "%s", now.filesystem);
+
+        return filesystem;
+    }
+
     void EmptyCache() override {}
 
     bool IsReadOnly() const override { return drive.kind == DOS64_DRIVE_CDROM; }
@@ -452,6 +470,7 @@ private:
     }
 
     char             letter;
+    char             filesystem[16] = "";
     dos64_drive_info drive;
     std::string      scratch;
     dos64_find_data  found     = {};

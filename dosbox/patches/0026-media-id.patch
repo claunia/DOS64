@@ -1,0 +1,47 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+
+This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
+Licensed under the GNU General Public License, version 3 or later; see <https://www.gnu.org/licenses/>.
+
+Get Media ID (IOCTL 0Dh/66h, which INT 21h AH=69h calls) gave every drive the serial number 1234h and FAT16 (FAT12
+for floppies): a drive now gives its own, through two methods of DOS_Drive that keep those answers unless overridden,
+as DOS64's drives do with the volume's serial number and file system.
+
+--- a/src/dos/dos_system.h
++++ b/src/dos/dos_system.h
+@@ -376,6 +376,13 @@
+ 	// Can be overridden for example in iso images
+ 	virtual const char *GetLabel() { return dirCache.GetLabel(); }
+ 
++#if defined(__DOS64__)
++	// The volume's serial number and file system, as Get Media ID (IOCTL
++	// 0Dh/66h and INT 21h AH=69h) gives them: DOS64's drives have theirs.
++	virtual uint32_t GetSerialNumber() { return 0x1234; }
++	virtual const char *GetFileSystemName() { return nullptr; }
++#endif
++
+ 	DOS_Drive_Cache dirCache;
+ 
+ 	// disk cycling functionality (request resources)
+--- a/src/dos/dos_ioctl.cpp
++++ b/src/dos/dos_ioctl.cpp
+@@ -194,8 +194,19 @@
+ 					char buf2[8]={ 'F','A','T','1','6',' ',' ',' '};
+ 					if(drive<2) buf2[4] = '2'; //FAT12 for floppies
+ 
++#if defined(__DOS64__)
++					// The drive's own file system, such as FAT32 or EXFAT, in
++					// capitals and padded with blanks.
++					if (const char *fs = Drives[drive]->GetFileSystemName()) {
++						for (size_t i = 0; i < 8; i++)
++							buf2[i] = *fs ? (char)toupper((unsigned char)*fs++) : ' ';
++					}
++
++					mem_writed(ptr+2,Drives[drive]->GetSerialNumber());
++#else
+ 					//mem_writew(ptr+0,0);			//Info level (call value)
+ 					mem_writed(ptr+2,0x1234);		//Serial number
++#endif
+ 					MEM_BlockWrite(ptr+6,buffer,11);//volumename
+ 					MEM_BlockWrite(ptr+0x11,buf2,8);//filesystem
+ 				}
