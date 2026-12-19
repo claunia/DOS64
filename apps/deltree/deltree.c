@@ -217,14 +217,11 @@ int main(int argc, char **argv)
 
         if(!strcmp(argv[i], "/?"))
         {
-            printf("Deletes a directory and all the subdirectories and files in it.\n\n"
-                   "To delete one or more files and directories:\n"
-                   "DELTREE [/Y] [drive:]path [[drive:]path[...]]\n\n"
-                   "  /Y              Suppresses prompting to confirm you want to delete\n"
-                   "                  the subdirectory.\n"
-                   "  [drive:]path    Specifies the name of the directory you want to delete.\n\n"
-                   "Note: Use DELTREE cautiously. Every file and subdirectory within the\n"
-                   "specified directory will be deleted.\n");
+            printf("Deletes directories, with every file and subdirectory in them, and files.\n\n"
+                   "DELTREE [/Y] [drive:]path [[drive:]path ...]\n\n"
+                   "  [drive:]path  A directory or file to delete; wildcards name several.\n"
+                   "  /Y            Deletes without asking first.\n\n"
+                   "Everything under a directory deleted is gone: use it with care.\n");
             return 0;
         }
 
