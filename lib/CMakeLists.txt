@@ -29,6 +29,7 @@ add_subdirectory(pe)
 add_subdirectory(usb)
 add_subdirectory(nls)
 add_subdirectory(part)
+add_subdirectory(undelete)
 
 # These libraries use the C library, which programs built with the SDK have: the programs compile their sources, and
 # the host builds them for the tests.
