@@ -133,6 +133,10 @@ Press a key: y
 [y]
 [typed text]
 [123]
+Invalid option: /q
+INKEY 1
+Invalid option: /k
+INPUT 1
 after PAUSE
 == SELECT LIST
 picked lines.txt

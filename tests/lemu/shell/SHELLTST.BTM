@@ -250,6 +250,10 @@ set LINE=12
 keystack "3" 13
 input /e /l5 %%LINE > nul
 echo [%LINE]
+inkey /q %%KEY
+echo INKEY %_?
+input /k"x" %%LINE
+echo INPUT %_?
 keystack 13
 pause > nul
 echo after PAUSE

@@ -51,8 +51,11 @@ typedef struct
 
 static bool option(const input_options *o, char letter) { return strchr(o->letters, letter) != NULL; }
 
-/** Reads switches, then the prompt, then %%var or %var at the end. False after saying why it is not valid. */
-static bool read_options(const char *arguments, input_options *o)
+/**
+ * Reads switches, the letters of @p allowed, then the prompt, then %%var or %var at the end. False after saying why
+ * it is not valid.
+ */
+static bool read_options(const char *arguments, input_options *o, const char *allowed)
 {
     const char *p = arguments;
     size_t      n = 0;
@@ -68,6 +71,12 @@ static bool read_options(const char *arguments, input_options *o)
         char letter = (char)toupper((unsigned char)p[1]);
 
         p += 2;
+
+        if(!strchr(allowed, letter) || (letter == 'K' && *p != '"'))
+        {
+            err_print("Invalid option: /%c\n", p[-1]);
+            return false;
+        }
 
         if(letter == 'W')
             o->wait = strtol(p, (char **)&p, 10);
@@ -208,7 +217,7 @@ static int cmd_inkey(const char *arguments)
     char          value[16], text[5] = "";
     shell_key     key = {0};
 
-    if(!read_options(arguments, &o)) return 1;
+    if(!read_options(arguments, &o, "CDKPWX")) return 1;
 
     out_print("%s", o.prompt);
 
@@ -327,7 +336,7 @@ static int cmd_input(const char *arguments)
     input_options o;
     char          line[LINE_MAX_BYTES];
 
-    if(!read_options(arguments, &o)) return 1;
+    if(!read_options(arguments, &o, "CDELPWX")) return 1;
 
     out_print("%s", o.prompt);
 
