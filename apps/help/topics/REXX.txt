@@ -32,6 +32,11 @@ variables, as on PC-DOS 7, and the variables it sets stay in the shell's
 environment when the program ends; an empty value removes the variable.
 VALUE with 'ENVIRONMENT' or 'SYSTEM' changes only the program's own.
 
+The command REXXDUMP, given as a command in a program, lists the
+program's variables, as PC-DOS 7's REXXDUMP did: PARSE SOURCE's string,
+then each variable as NAME="value", in alphabetical order. REXX runs it
+itself; there is no REXXDUMP program.
+
 Without a filename, REXX reads the program from its standard input. A
 program's commands, its ADDRESS COMMAND and the commands it gives as
 expressions, run through COMMAND.COM, as typed at the prompt; ADDRESS

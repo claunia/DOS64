@@ -842,7 +842,7 @@ hardware or feature does not apply).
       comment through `REXX`, `REXX` finds external functions in `.BAT` files, and `PARSE SOURCE` says `DOS`
 - [x] `REXX`: `VALUE(name, value, 'DOSENVIRONMENT')`, whose changes stay in the shell's environment when the program
       ends, through a kernel call that hands a program's environment back to its parent
-- [ ] `REXX`: `REXXDUMP`, which lists the variables of the program that runs it
+- [x] `REXX`: `REXXDUMP`, which lists the variables of the program that runs it
 - [ ] `XDF`, `XDFCOPY`
 
 ### DR-DOS

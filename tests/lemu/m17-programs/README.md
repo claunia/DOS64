@@ -394,7 +394,7 @@ a 200 MiB FAT16 partition (type 06h) holding KEEP.TXT and free space after it.
 ## REXX
 
 The live USB image (`dos64-usb-live.img`), with TEST.REX, HALT.REX, BAD.REX, RXU.REX, HELLO.BAT, DOUBLE.BAT,
-PLAIN.BAT and ENV.BAT copied to its root with mtools. TEST.REX:
+PLAIN.BAT, ENV.BAT and TESTDUMP.BAT copied to its root with mtools. TEST.REX:
 
 ```rexx
 /* DOS64's REXX test */
@@ -450,7 +450,11 @@ halted'`, and a `halt:` label that SAYs `HALT trapped at line` and SIGL. BAD.REX
    'DOSENVIRONMENT')`, reads REXXVAR back and runs `ECHO In the script: %REXXVAR%`. After `SET GONE=still here`,
    `ENV` says `Read back: hello from REXX` and `In the script: hello from REXX`; then at the prompt
    `ECHO After: %REXXVAR% [%GONE%]` says `After: hello from REXX []`.
-7. **The usage.** `REXX /?` and `REXX -h` show the usage and leave `%?` 0; `REXX -v` says
+7. **REXXDUMP.** TESTDUMP.BAT, the PC-DOS 7 reference's example (`one = 1`, `two = 2`, `sum = one + two`, then
+   `"REXXDUMP"` between two SAYs) with `list.5 = "Hi"` and `list.x = "there"` added: `TESTDUMP` shows
+   `Source info: DOS COMMAND C:\TESTDUMP.BAT`, then `LIST.5="Hi"`, `LIST.X="there"`, `ONE="1"`, `SUM="3"` and
+   `TWO="2"` between the SAYs; `TESTDUMP > DUMP.TXT` puts the same in the file.
+8. **The usage.** `REXX /?` and `REXX -h` show the usage and leave `%?` 0; `REXX -v` says
    `REXX-Regina_3.9.6 5.00 29 Apr 2024 (64 bit)`.
 
 ## Expected result

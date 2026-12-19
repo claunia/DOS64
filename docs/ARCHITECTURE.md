@@ -3931,3 +3931,12 @@ takes them with `DOS64_SYS_ENVIRONMENT_CHANGES`, oldest first, an empty value re
 them after each program it runs and sets them, as SET would, so they reach the shell only when the program ends, and
 only the program's parent: a program run by a program sets that program's. A parent that never asks frees them when it
 ends.
+
+### D225: REXX runs REXXDUMP itself
+
+2026-12-19. PC-DOS 7's REXXDUMP.EXE listed the variables of the REXX program that ran it, which it reached through a
+pointer to REXX's variable pool in its PSP. A DOS64 program cannot reach another's memory, so there is no REXXDUMP.EXE:
+when a program gives COMMAND.COM, or any environment of the shell's, the command `REXXDUMP`, or `REXXDUMP.EXE`, with
+nothing after it, REXX runs it itself, as the reference's example shows it: `Source info:` and PARSE SOURCE's string,
+then each variable of the current procedure as `NAME="value"`, compound ones as `STEM.TAIL`, on standard output, RC 0.
+PC-DOS listed them newest first; Regina keeps them hashed, with no order, so DOS64 lists them in alphabetical order.
