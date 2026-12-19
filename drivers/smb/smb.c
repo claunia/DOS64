@@ -633,7 +633,7 @@ int DriverEntry(const dos64_driver_info *info)
     }
 
     if(!quiet(info->arguments))
-        dos64k_print("SMB.SYS: network drives on SMB servers, SMB 3.0.2 to SMB1's NT LM 0.12, for NET USE");
+        dos64k_print("SMB.SYS: network drives on SMB servers, SMB1 to SMB 3.1.1, for NET USE");
 
     return 0;
 }
