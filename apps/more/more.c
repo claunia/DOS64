@@ -323,24 +323,22 @@ static bool console_output(void)
 
 static void help(void)
 {
-    printf("Displays output one screen at a time.\n\n"
-           "MORE [/E [/C] [/P] [/S] [/Tn] [+n]] < [drive:][path]filename\n"
-           "command-name | MORE [/E [/C] [/P] [/S] [/Tn] [+n]]\n"
-           "MORE /E [/C] [/P] [/S] [/Tn] [+n] [files]\n\n"
-           "  [drive:][path]filename  Specifies a file to display one screen at a time.\n"
-           "  command-name            Specifies a command whose output will be displayed.\n\n"
-           "  /E    Shows how far through the file each page is.\n"
-           "  /C    Clears the screen before displaying a page.\n"
-           "  /P    Expands form feed characters.\n"
-           "  /S    Squeezes multiple blank lines into a single line.\n"
-           "  /Tn   Expands tabs to n spaces (default 8).\n"
-           "  +n    Starts displaying the first file at line n.\n"
-           "  files List of files to be displayed, separated by blanks.\n\n"
-           "At the -- More -- prompt:\n"
-           "  <space>  Displays the next page        <ret>  Displays the next line\n"
-           "  P n      Displays the next n lines     S n    Skips the next n lines\n"
-           "  F        Displays the next file        Q      Quits\n"
-           "  =        Shows the line number         ?      Shows the keys\n");
+    printf("Shows text a screen at a time: the output of a command, its input, or files.\n\n"
+           "MORE [/E] [/C] [/P] [/S] [/Tn] [+n] [files]\n"
+           "MORE [/E] [/C] [/P] [/S] [/Tn] [+n] < [drive:][path]filename\n"
+           "command | MORE [/E] [/C] [/P] [/S] [/Tn] [+n]\n\n"
+           "  files  The files to show, one after the other.\n"
+           "  /E     Shows on the prompt how much of the text has been shown.\n"
+           "  /C     Clears the screen before each page.\n"
+           "  /P     Starts a new page at each form feed.\n"
+           "  /S     Shows several blank lines in a row as one.\n"
+           "  /Tn    Puts tab stops every n columns (8 by default).\n"
+           "  +n     Starts the first file at line n.\n\n"
+           "Keys at the -- More -- prompt:\n"
+           "  Space  the next page                Enter  the next line\n"
+           "  P n    the next n lines             S n    skips n lines\n"
+           "  F      the next file                Q      quits\n"
+           "  =      the number of the line       ?      these keys\n");
 }
 
 int main(int argc, char **argv)

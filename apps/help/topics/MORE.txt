@@ -3,27 +3,28 @@
 Shows text one screen at a time: the output of a command, its input, or
 files.
 
-MORE [/E [/C] [/P] [/S] [/Tn] [+n]] << [drive:][path]filename
-command-name | MORE [/E [/C] [/P] [/S] [/Tn] [+n]]
-MORE /E [/C] [/P] [/S] [/Tn] [+n] [files]
+MORE [/E] [/C] [/P] [/S] [/Tn] [+n] [files]
+MORE [/E] [/C] [/P] [/S] [/Tn] [+n] << [drive:][path]filename
+command | MORE [/E] [/C] [/P] [/S] [/Tn] [+n]
 
-  [drive:][path]filename  Specifies a file to display one screen at a time.
-  command-name            Specifies a command whose output will be
-                          displayed.
+  files  The files to show, one after the other.
+  /E     Shows on the prompt how much of the text has been shown.
+  /C     Clears the screen before each page.
+  /P     Starts a new page at each form feed.
+  /S     Shows several blank lines in a row as one.
+  /Tn    Puts tab stops every n columns (8 by default).
+  +n     Starts the first file at line n.
 
-  /E    Shows how far through the file each page is.
-  /C    Clears the screen before displaying a page.
-  /P    Expands form feed characters.
-  /S    Squeezes multiple blank lines into a single line.
-  /Tn   Expands tabs to n spaces (default 8).
-  +n    Starts displaying the first file at line n.
-  files List of files to be displayed, separated by blanks.
+Keys at the "-- More --" prompt:
 
-At the -- More -- prompt:
-  <<space>  Displays the next page        <<ret>  Displays the next line
-  P n      Displays the next n lines     S n    Skips the next n lines
-  F        Displays the next file        Q      Quits
-  =        Shows the line number         ?      Shows the keys
+  Space  Shows the next page.
+  Enter  Shows the next line.
+  P n    Shows the next n lines.
+  S n    Skips the next n lines.
+  F      Goes on to the next file.
+  Q      Quits.
+  =      Shows the number of the line.
+  ?      Shows these keys.
 .page Notes
 MORE fills the screen as it is, 25, 43 or 50 rows and 40 or 80 columns,
 then shows "-- More --" on the last row. Any key not listed above shows the
@@ -34,8 +35,6 @@ Long lines are cut into rows of the screen's width. Tabs stop every 8
 columns, or every n with /Tn (1 to 32). With /P, a form feed starts a new
 page. With /E, the prompt shows how much of the text has been shown, as a
 percentage.
-
-The switches can be given without /E; MORE accepts them all.
 
 The shell runs pipes through temporary files, so MORE reads all its input
 first and then takes the keys from the keyboard. When MORE's output is not
