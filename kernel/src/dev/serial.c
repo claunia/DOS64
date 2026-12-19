@@ -107,6 +107,8 @@ typedef struct
     uint64_t          read_at;  ///< When a program last read; COM1 only, for the monitor.
     bool              read_once;
     uart_flow         flow;
+    serial_listener   listener;  ///< The kernel part that takes what arrives, or NULL for the ring.
+    void             *listener_context;
     uart_ring         received;
     uart_ring         to_send;
     uint32_t          errors[DOS64_PORT_ERRORS];
@@ -219,6 +221,13 @@ static void receive(port *p, uint8_t byte, uint8_t lsr)
 {
     // A break comes with a null byte that was never sent.
     if(lsr & LSR_BREAK) return;
+
+    // A kernel part that listens takes every byte as it comes, with its errors, and programs see none of them.
+    if(p->listener)
+    {
+        p->listener(p->listener_context, byte, lsr & (LSR_PARITY | LSR_FRAMING | LSR_OVERRUN));
+        return;
+    }
 
     if(!uart_flow_receive(&p->flow, byte, p->msr)) return;
 
@@ -554,6 +563,21 @@ int serial_getc(void)
 static port *started(unsigned index) { return index < SERIAL_PORTS && ports[index].started ? &ports[index] : NULL; }
 
 bool serial_present(unsigned index) { return started(index) != NULL; }
+
+bool serial_listen(unsigned index, serial_listener listener, void *context)
+{
+    port *p = started(index);
+
+    if(!p) return false;
+
+    uint64_t flags = cpu_save_flags_and_disable();
+
+    p->listener         = listener;
+    p->listener_context = context;
+    cpu_restore_flags(flags);
+
+    return true;
+}
 
 /** Whether Ctrl-C or Ctrl-Break was pressed, leaving it for the break check after the syscall. */
 static bool break_seen(void)

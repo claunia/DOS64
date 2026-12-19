@@ -60,6 +60,15 @@ int serial_getc(void);
 /** Whether COMn (@p index 0 for COM1) is there. */
 bool serial_present(unsigned index);
 
+/** Takes a byte received, with whether it came with a parity, framing or overrun error; in interrupt context. */
+typedef void (*serial_listener)(void *context, uint8_t byte, bool error);
+
+/**
+ * Gives what COMn receives to @p listener, a part of the kernel such as SerialKeys, instead of its ring, so that
+ * programs reading the port see none of it; NULL gives it back to them. False when the port is not there.
+ */
+bool serial_listen(unsigned index, serial_listener listener, void *context);
+
 /** Reads what has arrived, waiting for the first byte; the bytes read or a negated DOS64_E_* code. */
 int64_t serial_read(unsigned index, void *buffer, size_t length);
 
