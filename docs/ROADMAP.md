@@ -880,17 +880,22 @@ hardware or feature does not apply).
         Options for the workdays and for the list showing the day's, the month's or all events; the calendar's keys
         (the arrows a day and a week, PgUp and PgDn a month, Ctrl+arrows a year); and saving the changes on Exit; its
         HELP topic and a LEMU scenario
-- `ACCESS`, DOS64's keyboard, mouse and sound access aids, after IBM's AccessDOS (PC DOS 7 User's Guide, appendix on
-  the IBM Independence Series):
-  - [ ] The kernel's keyboard filters: StickyKeys (Shift, Ctrl and Alt pressed one at a time), SlowKeys (a key taken
-        only once held for a time), BounceKeys (a key pressed again too soon ignored), RepeatKeys (the repeat's delay
-        and rate), and ToggleKeys (a beep for Caps, Num and Scroll Lock), on PS/2 and USB keyboards alike; unit tested
-  - [ ] MouseKeys: the numeric keypad moves the mouse pointer and presses its buttons
-  - [ ] ShowSounds: the screen flashes, or shows a note, when the computer beeps or makes a sound
-  - [ ] SerialKeys: a device on a serial port that types and moves the mouse, by the GIDEI protocol AccessDOS took
-  - [ ] `ACCESS`: its menu to turn each aid on and off and set it, its switches, its settings kept across restarts, and
-        the keys that turn the aids on from the keyboard (five Shifts for StickyKeys); its HELP topic and a LEMU
-        scenario
+- `ACCESS`, DOS64's keyboard, mouse and sound access aids, after the Trace Center's AccessDOS 1.1 (its User's Guide,
+  ADOS.TXT, March 1993), which PC-DOS 7 and MS-DOS came with:
+  - [ ] The kernel's keyboard filters: StickyKeys (Shift, Ctrl and Alt pressed one at a time, locked by pressing one
+        twice; Shift five times turns it on and off), SlowKeys (a key taken only once held for a time), BounceKeys (a
+        key pressed again too soon ignored), RepeatKeys (the repeat's delay and rate, or none), and ToggleKeys (a beep
+        for Caps, Num and Scroll Lock, one for on, another for off; Num Lock held 5 seconds turns it on and off), on
+        PS/2 and USB keyboards alike; unit tested
+  - [ ] MouseKeys: the numeric keypad moves the mouse pointer, at a speed that grows, and presses and holds its
+        buttons; left Alt, left Shift and Num Lock together turn it on and off, and Num Lock switches the keypad
+  - [ ] ShowSounds: a symbol in the top left corner of the screen for each kind of sound, or the whole screen
+        flashing, when the computer beeps or makes a sound
+  - [ ] SerialKeys: a device on a serial port that types and moves the mouse, with the commands of the guide's Part 3
+  - [ ] TimeOut: the aids turned off once the keyboard and mouse have been unused for the time set
+  - [ ] `ACCESS`: its menus (File's Install/Run, Save Settings and Quit, the aids' settings, Help), the settings kept,
+        `/A` and `/X` to install them at start-up, `/A` with its 20 seconds to press Esc or Enter, and `/C`, `/M` and
+        `/L` for the display; its HELP topic and a LEMU scenario
 
 ### DR-DOS
 
