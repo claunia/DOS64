@@ -732,7 +732,10 @@ These programs are excluded on purpose:
   `DOSBOOK` (DR-DOS's `HELP`, which is implemented). Programs are not installed under second names.
 - DR-DOS 6's second names of what DOS64 has: `DELWATCH` and `DELPURGE` (`UNDELETE`'s delete protection),
   `DISKMAP` (`MIRROR`), `SUPERPCK` and `PCKWIN.SYS` (`SMARTDRV`), `EDITOR` (`EDIT`), `TASKMAX` (`TASKMGR`), and
-  COMMAND.COM's `DELQ`, `ERAQ`, `RENDIR` and `HILOAD` (`DEL /P`, `ERASE /P`, `REN` and `LH`), and `SID` (`DEBUG`).
+  COMMAND.COM's `DELQ`, `ERAQ`, `RENDIR` and `HILOAD` (`DEL /P`, `ERASE /P`, `REN` and `LH`), `SID` (`DEBUG`),
+  `XDEL` (`DELTREE`, which takes the features it lacks) and `XDIR` (`DIR`, likewise).
+- DR-DOS 6's `SCRIPT`, which translated text files for PostScript printers, not wanted, and `CURSOR`, the cursor's
+  flash rate on LCD screens, not applicable.
 - DR-DOS 6's `UNINSTAL` (removes DR-DOS from a disk), `DEVSWAP.COM` (SuperStor's drive letters) and `EEMS.SYS`
   (EEMS memory boards).
 - MS-DOS `MSAV` and `VSAFE`: ClamAV is bundled as the virus scanner instead (decision D022).
@@ -866,20 +869,22 @@ hardware or feature does not apply).
 - [ ] `VIEWMAX`
 - [ ] `PASSWORD`, `LOCK`
 - [ ] `LOGIN`: DR-DOS 6's system security (User Guide, 2nd ed., 4.4): a User Key and a Master Key password, which
-      DR-DOS's SETUP set and DOS64's `CONFIGURE` (in the backlog) sets, turning security on and off with the Master
-      Key; CONFIG.SYS runs LOGIN at start-up, which shows `LOGIN.TXT`
-      and asks for a key, and `LOGIN.ERR` after a wrong one; `LOGIN` alone shows the directory of the security files,
-      `\DRDOS` there, and `LOGIN dirpath` moves them; `LOCK` takes the same keys; with security on, a system started
-      from a diskette reaches no fixed disk until LOGIN has the Master Key
+      DR-DOS's SETUP set and DOS64's `CONFIGURE` (in the backlog) sets, turning security on and off with the Master Key;
+      CONFIG.SYS runs LOGIN at start-up, which shows `LOGIN.TXT` and asks for a key, and `LOGIN.ERR` after a wrong one;
+      `LOGIN` alone shows the directory of the security files, `\DRDOS` there, and `LOGIN dirpath` moves them; `LOCK`
+      takes the same keys; with security on, a system started from a diskette reaches no fixed disk until LOGIN has the
+      Master Key
 - [ ] `MEMMAX`: DR-DOS 6's switch of the lower, upper and video memory DOS programs may use, for the VDM's programs
 - [x] CONFIG.SYS: DR-DOS 6's `HIBUFFERS`, `HIDEVICE`, `HIDOS` and `HIINSTALL`, its names of `BUFFERSHIGH`,
       `DEVICEHIGH`, `DOS=HIGH` and `INSTALLHIGH`
 - [ ] CONFIG.SYS: DR-DOS 6's directives that DOS64 does not take yet (User Guide, chapter 11): `CHAIN`, `DRIVPARM`,
       `FCBS` and `HISTORY`
-- [ ] `SCRIPT`
-- [ ] `XDEL`, `XDIR`
-- [ ] `CURSOR`
 - [ ] `FILELINK`
+- [ ] `DELTREE`: what DR-DOS 6's `XDEL` does besides: `/S` deletes a pattern's files in every subdirectory and keeps
+      the directories, `/D` removes the subdirectories left empty, `/O` overwrites files before deleting them so
+      that nothing can recover them, and `/N` deletes without asking, as `/Y`
+- [ ] `DIR`: what DR-DOS 6's `XDIR` shows besides: each file's checksum, XDIR's `/C`, under a switch that does not
+      clash with 4DOS's `/C`, and XDIR's `+` and `-` attribute selections (`DIR +H -S`)
 
 ### Additional programs
 
