@@ -17,7 +17,7 @@ Diskettes in the drives are looked at again when it is turned on or off.
 XDF diskettes are read only in the floppy controller's drives, the 5.25"
 ones in 1.2M drives and the 3.5" ones in 1.44M and 2.88M drives. USB floppy
 drives cannot read them, as they read only standard formats. To copy an XDF
-diskette, or to make one from an image file, use XDFCOPY.
+diskette, or to make one from an image file, use <XDFCOPY>.
 
 Exit codes: 0 when XDF was turned on or off, 1 when it already was, or
 for a switch it does not know.

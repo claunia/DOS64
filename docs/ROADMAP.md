@@ -852,7 +852,7 @@ hardware or feature does not apply).
 - [x] `XDF`: the driver's XDF view, which `XDF.COM` turns on and `XDF /U` off, as PC-DOS's did: an XDF disk is
       recognised by its boot sector at ID 81h and read and written as its logical sectors, which the FAT12 driver
       mounts; its HELP topic
-- [ ] `XDFCOPY`: copies XDF disks and image files, a disk to a disk (swapping on one drive), a disk to an image file
+- [x] `XDFCOPY`: copies XDF disks and image files, a disk to a disk (swapping on one drive), a disk to an image file
       and an image file to a disk, formatting the target as XDF, with `/Y` and `/NV`; only on real floppy drives; its
       HELP topic and a LEMU scenario
 

@@ -475,9 +475,17 @@ The live USB image with a 1.44M FAT12 image in drive A:, as for the raw floppy I
    `XDF unloaded.`. The kernel log says `XDF on` and `XDF off`.
 2. **Standard disks.** With XDF on, `DIR A:` lists HI.TXT: a disk that is not XDF is read as before.
 3. **XDF's volume.** The XDF image's drive is FAT12 with 23 sectors a track: `DIR` lists its files, `DISK 4`.
-4. **Real hardware.** QEMU's controller finds sectors by their place in a linear image, not by their ID fields, so an
+4. **XDFCOPY.** With MF2HD.XDF, the XDF image, and STD.IMG, a 1.44M one, on C:, and a 1.44M image on a USB drive,
+   D:: `XDFCOPY C:\MF2HD.XDF C:\OUT.XDF` says `XDF 1.86M 3.5" diskette copied.` and OUT.XDF is the same as
+   MF2HD.XDF on the host; `XDFCOPY C:\STD.IMG C:\X.XDF` says `C:\STD.IMG is not a correct diskette image file.`;
+   `XDFCOPY A: C:\X.XDF /Y` says `The diskette in drive A: is not an XDF diskette.` and leaves `%?` 1; `XDFCOPY D:
+   C:\X.XDF /Y` says `Drive D: is not a floppy controller drive, which XDF diskettes need.`; `XDFCOPY C:\MF2HD.XDF
+   A: /Y` formats cylinder 0 and then fails on QEMU's controller with XDFCOPY's write error.
+5. **Real hardware.** QEMU's controller finds sectors by their place in a linear image, not by their ID fields, so an
    XDF disk is tried on a machine with a floppy controller: with `XDF`, `DIR A:` lists an XDF disk's files, a file
    copied to it and back is the same, and SCANDISK finds the disk clean; with `XDF /U`, the drive cannot read it.
+   `XDFCOPY A: C:\DISK.XDF` makes an image of an XDF disk, `XDFCOPY C:\DISK.XDF A:` writes it to a blank disk,
+   which then reads the same with `XDF`, and `XDFCOPY A: A:` copies one with a disk change.
 
 ## Expected result
 

@@ -1,0 +1,37 @@
+.topic XDFCOPY
+.title XDFCOPY
+Copies an XDF diskette, or an image file of one, formatting the target
+diskette as XDF: IBM's eXtended Density Format of 1.86 MB on 3.5" high
+density diskettes and 1.52 MB on 5.25" ones.
+
+XDFCOPY source target [/Y] [/NV]
+
+  source   A floppy drive, as A:, or an XDF image file.
+  target   A floppy drive, or the image file to write.
+  /Y       Starts without waiting for a diskette to be inserted.
+  /NV      Does not read the target diskette back after writing it.
+.page Notes
+XDFCOPY reads the whole source into memory, then writes it: the source and
+the target can be the same drive, and XDFCOPY asks for the target diskette
+once the source is read. A target diskette is formatted as XDF a cylinder at
+a time, written and read back, unless /NV. Whatever it held is lost.
+
+Only the floppy controller's drives read and write XDF diskettes, the 5.25"
+ones in 1.2M drives and the 3.5" ones in 1.44M and 2.88M drives; USB floppy
+drives read only standard formats. XDFCOPY reads diskettes by their sectors
+itself: <XDF> need not be on to copy one, only to use its files.
+
+An image file holds the diskette's logical sectors, 1,556,480 or 1,884,160
+bytes, as other XDF tools write them, with the eight standard sectors XDF
+diskettes keep for other systems in the place of the second FAT.
+
+Exit codes: 0 when the copy was made, 1 otherwise.
+.page Examples
+  XDFCOPY A: A:
+Copies an XDF diskette with one drive, asking for the target diskette.
+
+  XDFCOPY A: C:\DISKS\DISK1.XDF
+Makes an image file of the XDF diskette in drive A:.
+
+  XDFCOPY C:\DISKS\DISK1.XDF A: /Y
+Writes the image file to the diskette in drive A: as XDF.
