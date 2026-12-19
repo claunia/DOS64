@@ -220,6 +220,26 @@ int cache_write(cache *c, void *device, uint32_t generation, uint64_t sector, ui
     return 0;
 }
 
+bool cache_peek(cache *c, void *device, uint32_t generation, uint64_t sector, uint32_t size, void *out)
+{
+    cache_entry *e = size <= c->sector_size ? lookup(c, device, generation, sector) : NULL;
+
+    if(!e) return false;
+
+    base_memcpy(out, e->data, size);
+    return true;
+}
+
+void cache_written(cache *c, void *device, uint32_t generation, uint64_t sector, uint32_t size, const void *in)
+{
+    cache_entry *e = size <= c->sector_size ? lookup(c, device, generation, sector) : NULL;
+
+    if(!e) return;
+
+    base_memcpy(e->data, in, size);
+    e->dirty = false;
+}
+
 int cache_flush(cache *c, void *device)
 {
     int first_error = 0;

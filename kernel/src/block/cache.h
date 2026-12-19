@@ -89,6 +89,19 @@ extern "C"
     /** Writes one sector of @p size bytes into the cache; it reaches the backend later. */
     int cache_write(cache *c, void *device, uint32_t generation, uint64_t sector, uint32_t size, const void *in);
 
+    /**
+     * Copies a sector into @p out when the cache holds it, without reading the backend or changing the LRU order:
+     * for a transfer that went around the cache, whose cached sectors are newer than the disk's. False when it does
+     * not.
+     */
+    bool cache_peek(cache *c, void *device, uint32_t generation, uint64_t sector, uint32_t size, void *out);
+
+    /**
+     * After @p in was written to the backend around the cache: the cached copy of the sector, if any, takes it and
+     * is no longer dirty.
+     */
+    void cache_written(cache *c, void *device, uint32_t generation, uint64_t sector, uint32_t size, const void *in);
+
     /** Writes the dirty sectors of @p device, or of every device when it is NULL, to the backend. */
     int cache_flush(cache *c, void *device);
 

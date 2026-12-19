@@ -258,3 +258,38 @@ TEST(Cache, RandomisedAgainstAModel)
 
     for(auto &[key, sector] : model) ASSERT_EQ(f.backend.disk[key], sector);
 }
+
+TEST(Cache, PeekGivesOnlyWhatIsCached)
+{
+    Fixture f(4);
+    Sector  data = filled(0x5A), out = filled(0);
+
+    EXPECT_FALSE(cache_peek(&f.c, A, 0, 9, kSector, out.data()));
+    EXPECT_EQ(out, filled(0)) << "nothing copied";
+    EXPECT_EQ(f.backend.reads, 0) << "and nothing read";
+
+    cache_write(&f.c, A, 0, 9, kSector, data.data());
+    EXPECT_TRUE(cache_peek(&f.c, A, 0, 9, kSector, out.data()));
+    EXPECT_EQ(out, data);
+    EXPECT_FALSE(cache_peek(&f.c, A, 1, 9, kSector, out.data())) << "another generation of the media";
+}
+
+TEST(Cache, WrittenAroundTheCacheUpdatesItsCopy)
+{
+    Fixture f(4);
+    Sector  old_data = filled(0x11), new_data = filled(0x22), out(kSector);
+
+    cache_write(&f.c, A, 0, 4, kSector, old_data.data());
+    ASSERT_EQ(cache_dirty_count(&f.c), 1u);
+
+    // The device took the new data straight; the cache keeps it, clean.
+    f.backend.disk[{A, 4}] = new_data;
+    cache_written(&f.c, A, 0, 4, kSector, new_data.data());
+    EXPECT_EQ(cache_dirty_count(&f.c), 0u) << "the old data is never written over the new";
+    ASSERT_EQ(cache_read(&f.c, A, 0, 4, kSector, out.data()), 0);
+    EXPECT_EQ(out, new_data);
+
+    // A sector not cached stays not cached.
+    cache_written(&f.c, A, 0, 5, kSector, new_data.data());
+    EXPECT_FALSE(cache_peek(&f.c, A, 0, 5, kSector, out.data()));
+}

@@ -3607,3 +3607,13 @@ it read when the port started, and for a disk with SMART on reads SMART READ DAT
 identifies its controller and reads the SMART / health log page then. A device without one that takes SCSI commands, as
 a USB disk, answers INQUIRY. DOS64_IOCTL_IDENTIFY gives this for a drive or a whole disk, its kind saying which data it
 is; a partition asks its disk. Decoding stays in the program.
+
+### D204: Transfers of 16 sectors or more go around the disk cache
+
+2026-12-19. The cache moves sectors to and from the disks one at a time, which suits the FATs and directories that
+filesystems change a sector at a time but made a file's clusters, written 16 KB at a time, go to the disk as single
+sectors once the cache was full: SYSINFO's disk benchmark wrote 2.2 MB/s through FAT16 where the disk read 100 MB/s. A
+read or write of 16 sectors or more, as the sector IOCTLs already did, now goes to the device in one command. A long
+read then takes from the cache the sectors it holds, which are newer than the disk's; a long write gives its data to the
+cached copies of its sectors and marks them clean, so that the old data is never written over it. Small transfers, and
+so the filesystems' structures, keep the cache and its write-behind. The same write ran at 45 MB/s.

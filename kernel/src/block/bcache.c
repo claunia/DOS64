@@ -35,6 +35,12 @@
 
 #define MEDIA_CHECK_DELAY 1000  ///< Removable media are checked again when unused for this long, as DOS does.
 
+/**
+ * Transfers of this many sectors or more go to the device in one command, around the cache, as the sector IOCTLs'
+ * do: a file's clusters, read or written a cluster at a time, would otherwise go a sector at a time (D204).
+ */
+#define DIRECT_SECTORS 16
+
 static cache             sectors;
 static bool              ready;
 static uint32_t          buffer_count;
@@ -251,6 +257,17 @@ block_status bcache_read(block_device *device, uint64_t sector, uint32_t count, 
     if(disk->sector_size > BCACHE_SECTOR_MAX || disk->cache_mode == DOS64_CACHE_NONE)
         return block_read(disk, sector, count, buffer);
 
+    // Long reads from the device, with what the cache holds of them over them, as it is newer.
+    if(count >= DIRECT_SECTORS)
+    {
+        if((status = block_read(disk, sector, count, buffer)) != BLOCK_OK) return status;
+
+        for(uint32_t i = 0; i < count; i++, out += disk->sector_size)
+            cache_peek(&sectors, disk, disk->generation, sector + i, disk->sector_size, out);
+
+        return BLOCK_OK;
+    }
+
     for(uint32_t i = 0; i < count; i++, out += disk->sector_size)
     {
         int error = cache_read(&sectors, disk, disk->generation, sector + i, disk->sector_size, out);
@@ -274,6 +291,17 @@ block_status bcache_write(block_device *device, uint64_t sector, uint32_t count,
 
     if(disk->sector_size > BCACHE_SECTOR_MAX || disk->cache_mode == DOS64_CACHE_NONE)
         return block_write(disk, sector, count, buffer);
+
+    // Long writes go to the device; the cached copies of their sectors take the new data.
+    if(count >= DIRECT_SECTORS)
+    {
+        if((status = block_write(disk, sector, count, buffer)) != BLOCK_OK) return status;
+
+        for(uint32_t i = 0; i < count; i++, in += disk->sector_size)
+            cache_written(&sectors, disk, disk->generation, sector + i, disk->sector_size, in);
+
+        return BLOCK_OK;
+    }
 
     for(uint32_t i = 0; i < count; i++, in += disk->sector_size)
     {
