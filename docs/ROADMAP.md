@@ -1017,7 +1017,11 @@ Wanted someday, not scheduled in any milestone.
 - [ ] USB Attached SCSI (UAS) driver for USB mass storage, alongside Bulk-Only Transport
 - [ ] Wi-Fi: Intel's AX200/AX210 family first (`8086:2725`, seen on real hardware), with linux-firmware's iwlwifi
       microcode, scanning, WPA2/WPA3-Personal, and NET.CFG settings for the network's name and passphrase
-- [ ] Bluetooth: USB Bluetooth controllers (HCI over USB, such as Intel's `8087:0032`), for keyboards, mice and audio
+- [ ] Joysticks and gamepads: a kernel joystick interface (each device's axes, buttons and hats, and a system call
+      for programs, decided in the decision log), USB HID joysticks and gamepads read from their report descriptors,
+      Xbox controllers' own protocol (not HID), and the VDM's game port (port 201h and INT 15h AH=84h) fed from the
+      first one; a `JOYSTICK` program to see and calibrate them; their HELP topics, and a LEMU scenario with a USB
+      gamepad passed through to QEMU, which has none of its own
 - [ ] Virtual CD-ROM drives: ISO images and CUE/BIN images (data tracks and CD audio tracks) mounted as CD-ROM drive
       letters, with a command to mount and eject them; the VDM sees them as real CD-ROMs, answering MSCDEX's calls
       (INT 2Fh AX=15xxh) and its device driver requests, CD audio playing from the image's audio tracks
@@ -1234,3 +1238,51 @@ loading around it.
 no squeezed dots, and the VDM's demos do not tear; with virtio-gpu and with VMware's SVGA II the same; on a real
 Intel and a real AMD machine DOS64 sets the panel's native mode itself; every other computer still starts on GOP's
 framebuffer as before.
+
+---
+
+## M21. Bluetooth
+
+DOS64 talks to Bluetooth devices through the controllers built into laptops and the USB dongles, which are USB
+devices of Bluetooth's own class (HCI over USB). Paired devices are kept, and come back by themselves: a keyboard or a
+mouse switched on again, or back in range, reconnects with no command, and so does the computer to its headphones
+when DOS64 starts. Keyboards and mice reach the kernel's keyboard and mouse as USB ones do, so the access aids and the
+VDM see them alike; gamepads reach the joystick interface once the backlog's joystick task has made it; headphones and
+speakers are audio devices of the kernel's mixer (D163). QEMU has no Bluetooth controller: the scenarios pass a real
+controller through to the VM, and the exit criteria are on real hardware.
+
+- [ ] The design, decided in the decision log: the layers (the USB transport, HCI, L2CAP, SDP, ATT and GATT, SMP),
+      BR/EDR and LE, which of them are in the kernel and which are loadable drivers, where the paired devices' keys
+      are kept (a file in `\DOS64`, so that they survive a restart), how devices are told apart once paired (LE's
+      resolvable private addresses through their IRKs), and the system calls a program uses to scan, pair and forget
+- [ ] The USB transport: controllers of Bluetooth's USB class (E0h/01h/01h), HCI commands on the control endpoint,
+      events on the interrupt endpoint, ACL data on the bulk endpoints; a controller plugged in or out at any time
+- [ ] Firmware: Intel's controllers (such as `8087:0032`, AX210's) load linux-firmware's `ibt-*` files before they
+      answer, and Realtek's theirs; the files are bundled with their licenses, as the backlog's Wi-Fi will bundle
+      iwlwifi's
+- [ ] HCI and L2CAP: the controller reset, its address and features read, inquiry and LE scanning, connections made
+      and taken, L2CAP channels over them, for BR/EDR and LE
+- [ ] Pairing and bonding: Secure Simple Pairing (numeric comparison, passkey entry for keyboards, Just Works) on
+      BR/EDR, LE Secure Connections and legacy pairing through SMP; the link keys, LTKs and IRKs kept
+- [ ] `BLUETOOTH`: scans and lists the devices around with their names and kinds, pairs one (showing the passkey a
+      keyboard must type, or the number to compare), lists the paired ones and whether they are connected,
+      connects, disconnects and forgets them, and turns the controller on and off; its HELP topic
+- [ ] Reconnecting by itself: the controller listens for paired BR/EDR devices that call back (keyboards and mice
+      do), scans in the background for paired LE devices' advertising, and calls the paired audio devices when DOS64
+      starts and when they come back in range; a device that goes away is let go cleanly (its keys and buttons up)
+- [ ] Keyboards and mice over BR/EDR: the HID profile's control and interrupt channels, the boot protocol, and report
+      descriptors read with the USB HID code's parser, into the kernel's keyboard (with its LEDs) and mouse
+- [ ] Keyboards and mice over LE: HID over GATT, with the ATT and GATT client it needs (services, characteristics,
+      notifications), into the same keyboard and mouse
+- [ ] Gamepads: HID gamepads over both, into the joystick interface, and the ones whose reports are their own, such
+      as Sony's DualShock 4 and DualSense, and Xbox's wireless controllers, each as a task when it is taken on
+- [ ] Headphones and speakers: A2DP's AVDTP signalling, an SBC encoder, and the stream as an output device of the
+      kernel's mixer, chosen with MIXER like any other; the volume through AVRCP's absolute volume
+- [ ] Headsets' microphones: HFP's audio over SCO (the USB transport's isochronous endpoints), with CVSD and mSBC, as
+      an input device of the mixer, and their call buttons as keys
+- [ ] Each driver's and `BLUETOOTH`'s HELP topics, and a LEMU scenario with a controller passed through to QEMU
+
+**Exit criteria:** On real hardware with a built-in controller and with a USB dongle, `BLUETOOTH` pairs a keyboard, a
+mouse, a gamepad and a pair of headphones; after a restart, each reconnects by itself when switched on, the keyboard
+and the mouse work at the prompt, in EDIT and in the VDM, the gamepad moves a DOS game's player through the game port,
+and MIXER's test sound plays in the headphones; a device switched off and on again comes back with no command.
