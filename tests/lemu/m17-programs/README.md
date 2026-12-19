@@ -316,7 +316,10 @@ table, the root first, each adding up to zero but the FACS, with an FACP and a D
 6. **Processor benchmark.** End in the list shows it after about four seconds: prime sieves and CRC-32 a second,
    MFLOPS, read, write and copy bandwidth as bars, and the latency from 4 KB to 64 MB, a few nanoseconds in the first
    cache and many more past the last.
-7. **Keys.** F1 shows the PCI and USB databases' versions, F5 collects the page again, Ctrl+S saves the report, and
+7. **Disk benchmark.** With an NVMe disk, the last page gives hd0's and nvme0n1's sequential reads (about 100 and 175
+   MB/s on KVM), random reads, access times and cached reads, then `C: file write` at tens of MB/s; `DIR
+   C:\SYSINFO.TMP` then finds no file, and `CHKDSK C:` finds the volume as it was.
+8. **Keys.** F1 shows the PCI and USB databases' versions, F5 collects the page again, Ctrl+S saves the report, and
    Esc ends SYSINFO and gives back the screen as it was.
 
 ## Expected result

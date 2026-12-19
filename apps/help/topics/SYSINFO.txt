@@ -4,7 +4,8 @@ Tells all about the computer and DOS64, on screens of pages or in a report:
 the processor and its features, memory, the mainboard and firmware, SMBIOS,
 ACPI, PCI and USB devices, disks and their health, video, sound, network,
 ports, the keyboard and mouse, drives, drivers and programs, the environment
-and the startup files; and benchmarks the processor and its memory.
+and the startup files; and benchmarks the processor, its memory and the
+disks.
 
 SYSINFO [/B]
 SYSINFO /R[:file]
@@ -77,6 +78,12 @@ The pages:
                         bandwidth, and a load's latency through buffers of
                         4 KB to 64 MB, which shows each cache and then the
                         memory.
+  Disk benchmark        Reads each disk as it is, never writing it:
+                        sequential reads in 1 MB pieces, random reads with
+                        their access time, and cached reads of a region
+                        DOS64's disk cache holds. Then writes and flushes a
+                        temporary file of 16 MB, SYSINFO.TMP, on each fixed
+                        drive with room, and deletes it.
 
 The report writes the same pages as text, 79 columns wide, for keeping or for
 sending to someone who helps.

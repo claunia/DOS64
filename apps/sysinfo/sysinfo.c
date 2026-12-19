@@ -58,6 +58,7 @@ const page pages[] = {
     {                 "Ports",       page_ports},
     {    "Keyboard and mouse",       page_input},
     {   "Processor benchmark",   page_cpu_bench},
+    {        "Disk benchmark",  page_disk_bench},
 };
 
 const unsigned page_count = sizeof(pages) / sizeof(pages[0]);
