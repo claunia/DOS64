@@ -121,6 +121,9 @@ std::map<std::string, std::string> sample()
         {"DOS64\\NLS\\\xC3\x91"
          "and\xC3\xBA.TXT", "y\xC3\xB1"},
         {"DEV\\BIN\\CLANG.EXE", random_bytes(3000000, 2)},
+        // Sizes that fill a decoder's buffer exactly at the end, which libarchive reads only with the skippable frame.
+        {"DOS64\\EXACT.EXE", text(262144)},
+        {"DOS64\\BLOCK.BIN", random_bytes(131072, 4)},
     };
 }
 

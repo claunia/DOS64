@@ -653,7 +653,12 @@ pkg_zip_status pkg_zip_add(pkg_zip_writer *w, const char *name, uint8_t attribut
         pkg_zip_status status = cctx ? PKG_ZIP_OK : PKG_ZIP_NO_MEMORY;
         bool           last   = false;
 
-        if(cctx) ZSTD_CCtx_setParameter(cctx, ZSTD_c_compressionLevel, w->level);
+        // Each frame ends with its checksum, which decoders check besides the CRC-32.
+        if(cctx)
+        {
+            ZSTD_CCtx_setParameter(cctx, ZSTD_c_compressionLevel, w->level);
+            ZSTD_CCtx_setParameter(cctx, ZSTD_c_checksumFlag, 1);
+        }
 
         while(status == PKG_ZIP_OK && !last)
         {
@@ -688,6 +693,19 @@ pkg_zip_status pkg_zip_add(pkg_zip_writer *w, const char *name, uint8_t attribut
         }
 
         ZSTD_freeCCtx(cctx);
+
+        // libarchive, which bsdtar is, decompresses into 128 KiB, and takes a frame that ends as it fills, as a file of
+        // a multiple of that size does, for one cut short. An empty skippable frame after it, which decoders pass
+        // over, leaves it input for one more call, which ends the entry. Sizes of a multiple of 4 KiB get it, for
+        // readers with other buffers.
+        static const uint8_t skippable[8] = {0x50, 0x2A, 0x4D, 0x18, 0, 0, 0, 0};
+
+        if(status == PKG_ZIP_OK && e->size && e->size % 4096 == 0)
+        {
+            if(!w->write(w->context, at + e->compressed, skippable, sizeof(skippable))) status = PKG_ZIP_IO_ERROR;
+
+            e->compressed += sizeof(skippable);
+        }
 
         if(status != PKG_ZIP_OK) return status;
 
