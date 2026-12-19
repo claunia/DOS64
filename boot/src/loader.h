@@ -153,6 +153,12 @@ void info_set_boot_device(EFI_HANDLE device);
 void info_set_framebuffer(dos64_boot_info *info, EFI_GRAPHICS_OUTPUT_PROTOCOL *gop);
 
 /**
+ * Copies the EDID of the display @p gop shows on into @p info: the active one its handle has, else the one the monitor
+ * gave, as the firmware's GOP installs them; none when it has neither.
+ */
+void info_set_edid(dos64_boot_info *info, EFI_GRAPHICS_OUTPUT_PROTOCOL *gop);
+
+/**
  * Reads \EFI\DOS64\LOADER.INI from the boot volume, if it exists. Lines are key=value pairs; blank lines, lines
  * starting with ; or # and [section] lines are ignored, and keys are case-insensitive. Unknown keys are logged and
  * ignored.

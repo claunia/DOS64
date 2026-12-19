@@ -167,3 +167,46 @@ void info_set_framebuffer(dos64_boot_info *info, EFI_GRAPHICS_OUTPUT_PROTOCOL *g
     log_info("framebuffer %ux%u, pitch %u, format %u, at %llx", fb->width, fb->height, fb->pitch, fb->format,
              (unsigned long long)fb->base);
 }
+
+void info_set_edid(dos64_boot_info *info, EFI_GRAPHICS_OUTPUT_PROTOCOL *gop)
+{
+    static const EFI_GUID    gop_guid = EFI_GRAPHICS_OUTPUT_PROTOCOL_GUID;
+    static const EFI_GUID    guids[]  = {EFI_EDID_ACTIVE_PROTOCOL_GUID, EFI_EDID_DISCOVERED_PROTOCOL_GUID};
+    EFI_HANDLE              *handles  = NULL;
+    UINTN                    count    = 0;
+    const char              *found    = NULL;
+    static const char *const names[]  = {"active", "discovered"};
+
+    info->edid_size = 0;
+
+    if(!gop || EFI_ERROR(BS->LocateHandleBuffer(ByProtocol, &gop_guid, NULL, &count, &handles))) return;
+
+    // The EDID protocols are on the handle of the GOP DOS64 draws on.
+    for(UINTN i = 0; i < count && !found; i++)
+    {
+        void *interface;
+
+        if(EFI_ERROR(BS->HandleProtocol(handles[i], &gop_guid, &interface)) || interface != gop) continue;
+
+        for(int k = 0; k < 2 && !found; k++)
+        {
+            EFI_EDID_PROTOCOL *edid;
+
+            if(EFI_ERROR(BS->HandleProtocol(handles[i], &guids[k], (void **)&edid)) || !edid->SizeOfEdid || !edid->Edid)
+                continue;
+
+            uint32_t size = edid->SizeOfEdid < DOS64_EDID_MAX ? edid->SizeOfEdid : DOS64_EDID_MAX;
+
+            base_memcpy(info->edid, edid->Edid, size);
+            info->edid_size = size;
+            found           = names[k];
+        }
+    }
+
+    BS->FreePool(handles);
+
+    if(found)
+        log_info("EDID: %u bytes, the %s one", info->edid_size, found);
+    else
+        log_info("EDID: the firmware gives none");
+}

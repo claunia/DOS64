@@ -89,6 +89,15 @@ typedef struct
     {                                     \
         0x9042A9DE, 0x23DC, 0x4A38, {0x96, 0xFB, 0x7A, 0xDE, 0xD0, 0x80, 0x51, 0x6A} \
     }
+/// The EDID of the display a GOP shows on: the one in use, and the one the monitor gave, which a GOP may install.
+#define EFI_EDID_ACTIVE_PROTOCOL_GUID \
+    {                                 \
+        0xBD8C1056, 0x9F36, 0x44EC, {0x92, 0xA8, 0xA6, 0x33, 0x7F, 0x81, 0x79, 0x86} \
+    }
+#define EFI_EDID_DISCOVERED_PROTOCOL_GUID \
+    {                                     \
+        0x1C0C34F6, 0xD380, 0x41FA, {0xA0, 0x49, 0x8A, 0xD0, 0x6C, 0x1A, 0x66, 0xAA} \
+    }
 #define EFI_ACPI_20_TABLE_GUID \
     {                          \
         0x8868E871, 0xE4F1, 0x11D3, {0xBC, 0x22, 0x00, 0x80, 0xC7, 0x3C, 0x88, 0x81} \
@@ -287,6 +296,13 @@ typedef struct
 } EFI_GRAPHICS_OUTPUT_PROTOCOL_MODE;
 
 typedef struct EFI_GRAPHICS_OUTPUT_PROTOCOL EFI_GRAPHICS_OUTPUT_PROTOCOL;
+
+/** EFI_EDID_ACTIVE_PROTOCOL and EFI_EDID_DISCOVERED_PROTOCOL: an EDID of SizeOfEdid bytes, 0 when there is none. */
+typedef struct
+{
+    uint32_t SizeOfEdid;
+    uint8_t *Edid;
+} EFI_EDID_PROTOCOL;
 
 struct EFI_GRAPHICS_OUTPUT_PROTOCOL
 {
