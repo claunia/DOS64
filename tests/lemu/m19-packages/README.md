@@ -54,6 +54,12 @@ if=none,id=r,format=raw,file=repo.img -device ide-hd,drive=r,bus=ahci.2"`; it is
     /AVAILABLE` DEMOS, DOS64 (installed), SDK and TESTS, and `PKG REPO` repository C, `C:\PACKAGES`, signed.
     `dos64-usb-live.img` boots to the prompt; `PKG LIST` lists DEMOS, DOS64, SDK and TESTS, `PKG VERIFY` finds each
     as installed, and `C:\DOS64\LICENSES` holds their licenses.
+11. **SETUP from packages.** From `dos64-usb-installer.img` on the USB flash drive and a blank 2 GB disk on AHCI,
+    SETUP's components list DOS64 (always), DOS64 demos, DOS64 SDK and DOS64 test programs, unchosen, each with its
+    size; with disk 1 erased and the settings as proposed, Setup shows its slides about DOS64 over the yellow bar
+    and the file it writes in the status bar, and ends with DOS64 installed. Started from that disk with the stick
+    still in, `PKG LIST` lists DOS64, DEMOS and SDK, `PKG VERIFY DOS64 DEMOS` finds them as installed, and `PKG
+    INSTALL TESTS /Y` installs the tests from the stick's `D:\PACKAGES`.
 
 ## Expected result
 

@@ -25,6 +25,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #include <tui/dos64.h>
 #include <tui/tui.h>
@@ -895,30 +896,156 @@ static int confirm(ui *u)
 typedef struct
 {
     ui         *u;
-    const char *step;
+    const char *step;     ///< NULL until the screen is drawn.
+    int         board;    ///< The slide shown, -1 when none is yet.
+    time_t      started;  ///< When the slides began, 0 before.
 } progress_view;
+
+/// The seconds each slide about DOS64 shows while Setup installs it.
+#define SLIDE_SECONDS 12
+
+/** What Setup tells about DOS64 while it installs it, as MS-DOS's Setup did: a slide after another, every few seconds.
+ */
+static const struct
+{
+    const char *title;
+    const char *points[4];
+    const char *text;
+} slides[] = {
+    {          "Welcome to a 64-bit DOS!",
+     {"DOS64 runs on today's UEFI computers, in 64-bit long mode.",
+     "MS-DOS's commands, CONFIG.SYS and AUTOEXEC.BAT are all there.",
+     "Long file names work everywhere, on FAT, exFAT and CDs.", NULL},
+     "DOS64 starts from a hard disk, a USB stick or a CD, as MS-DOS started from a floppy disk, and gives you its "
+     "prompt in seconds."                                                                                           },
+    {    "Run the DOS programs you know!",
+     {"16-bit programs and games run in the VDM, DOS64's DOSBox Staging.",
+     "Sound Blaster, AdLib and Gravis Ultrasound sound come with them.",
+     "32-bit DPMI programs run on DOS64's own DPMI host.", NULL},
+     "Type a program's name as you always did: DOS64 knows what kind of program it is and runs it the way it needs."},
+    {"A command line with 4DOS's powers!",
+     {"COMMAND.COM has 4DOS's commands, aliases and variable functions.",
+     ".BTM batch files run in memory, faster than .BAT files.",
+     "A history of the lines you typed, and the completion of names.", NULL},
+     "Type HELP and a command's name to learn what it does, or add /? to any command to see how it is used."        },
+    {       "Install more with packages!",
+     {"PKG installs, upgrades and removes DOS64's packages.",
+     "FreeDOS's packages install too, from FreeDOS's repositories.",
+     "Every package is signed, and checked before it is installed.", NULL},
+     "PKG finds packages on the CD, on any drive and on the network. Type PKG /? to learn how to use it."           },
+    {          "Write your own programs!",
+     {"The SDK has clang and lld, which build 64-bit programs.", "C's and C++'s libraries, with DOS64's own functions.",
+     "CMake builds bigger programs, on DOS64 itself.", NULL},
+     "The samples in \\SAMPLES show how a program for DOS64 is written, and the SDK's HELP topics tell the rest."   },
+    {          "Connect to your network!",
+     {"DOS64 has its own TCP/IP, with DHCP and DNS.", "NET maps the shares of Windows and Samba to drive letters.",
+     "FTP, TELNET and PING come with it.", NULL},
+     "Your files on other computers are a drive letter away, as they were with the MS Network Client."              },
+    {             "Keep your files safe!",
+     {"BACKUP and RESTORE copy your files and bring them back.", "UNDELETE brings back files you deleted.",
+     "SCANDISK and CHKDSK find and fix a disk's problems.", NULL},
+     "DEFRAG puts the files of a disk together, so that DOS64 reads them faster."                                   },
+};
+
+/** Writes @p text from @p row, at @p column, wrapped within @p width columns; the row after it. */
+static int wrap_at(ui *u, int row, int column, int width, const char *text, uint8_t attribute)
+{
+    while(*text && row < (int)u->screen.rows - 8)
+    {
+        int length = 0, end = 0;
+
+        while(text[length] && length < width)
+        {
+            length++;
+
+            if(text[length] == ' ' || !text[length]) end = length;
+        }
+
+        if(!end) end = length;
+
+        tui_text(&u->screen, row++, column, end, text, attribute, false);
+        text += end;
+
+        while(*text == ' ') text++;
+    }
+
+    return row;
+}
+
+/** Shows slide @p n: its title, its points, each after a square, and what it says after them. */
+static void show_slide(ui *u, int n)
+{
+    int column = 10, width = 62, row = 3;
+
+    tui_fill(&u->screen, (tui_rect){3, 0, (int)u->screen.rows - 11, (int)u->screen.columns}, ' ', u->normal);
+    put_text(u, row, column, slides[n].title, u->normal);
+    row += 2;
+
+    for(int i = 0; i < 4 && slides[n].points[i]; i++)
+    {
+        tui_put(&u->screen, row, column + 3, tui_line(&u->screen, 0xFE), u->normal);
+        row = wrap_at(u, row, column + 5, width - 5, slides[n].points[i], u->normal);
+    }
+
+    wrap_at(u, row + 1, column, width, slides[n].text, u->normal);
+}
 
 static bool show_progress(void *context, const char *step, const char *path, uint64_t done, uint64_t total)
 {
-    progress_view *v   = context;
-    ui            *u   = v->u;
-    int            row = 8, width = 60, column = (int)(u->screen.columns - (unsigned)width) / 2;
-    char           percent[16];
+    progress_view   *v    = context;
+    ui              *u    = v->u;
+    const tui_theme *t    = u->screen.theme;
+    int              rows = (int)u->screen.rows, columns = (int)u->screen.columns;
+    int              width = 60, column = (columns - width) / 2, bar = rows - 7;
+    unsigned         percent = total ? (unsigned)(done * 100 / total) : 0;
+    char             line[FS_PATH_MAX + 64];
 
-    if(step != v->step)
+    if(!v->started) v->started = time(NULL);
+
+    int slide = (int)((time(NULL) - v->started) / SLIDE_SECONDS % (sizeof(slides) / sizeof(slides[0])));
+
+    // As MS-DOS's Setup: slides about DOS64 above, how much is complete over the framed bar, and what is being
+    // written in the status bar.
+    if(!v->step)
     {
         frame(u, "F3=Stop");
-        put_text(u, 3, LEFT, "Setup is installing DOS64.", u->bright);
-        paragraph(u, 5, "Please wait. Do not switch the computer off until Setup ends.", u->normal);
-        v->step = step;
+        v->board = -1;
     }
 
-    tui_fill(&u->screen, (tui_rect){row, 0, 4, (int)u->screen.columns}, ' ', u->normal);
-    put_text(u, row, column, step, u->bright);
-    snprintf(percent, sizeof(percent), "%u%%", total ? (unsigned)(done * 100 / total) : 0);
-    tui_gauge(&u->screen, row + 2, column, width, total ? done : 0, total ? total : 1, percent,
-              u->screen.theme->progress, u->screen.theme->progress_done);
-    tui_text(&u->screen, row + 3, column, width, path, u->normal, false);
+    v->step = step;
+
+    if(slide != v->board)
+    {
+        show_slide(u, slide);
+        v->board = slide;
+    }
+
+    snprintf(line, sizeof(line), "%u%% complete", percent);
+    tui_fill(&u->screen, (tui_rect){bar - 1, column, 1, width}, ' ', u->normal);
+    put_text(u, bar - 1, column + 1, line, u->normal);
+    tui_frame(&u->screen, (tui_rect){bar, column, 4, width}, u->normal, false, NULL, u->normal);
+
+    // Two rows of full blocks for what is done, and blank for the rest, as MS-DOS's Setup fills its bar.
+    int filled = total ? (int)(done * (uint64_t)(width - 2) / total) : 0;
+
+    for(int r = 1; r <= 2; r++)
+        for(int i = 0; i < width - 2; i++)
+            tui_put(&u->screen, bar + r, column + 1 + i, i < filled ? tui_line(&u->screen, 0xDB) : ' ',
+                    i < filled ? t->progress_done : u->normal);
+
+    // The file being written, by its name alone, or the step, at the status bar's right after a line, as MS-DOS's
+    // Setup shows the file it reads there.
+    int         status = columns - 23;
+    const char *name   = path && strrchr(path, '\\') ? strrchr(path, '\\') + 1 : path;
+
+    if(name && name[0])
+        snprintf(line, sizeof(line), "Writing  %s", name);
+    else
+        snprintf(line, sizeof(line), "%s", step);
+
+    tui_fill(&u->screen, (tui_rect){rows - 1, status, 1, columns - status}, ' ', u->status);
+    tui_put(&u->screen, rows - 1, status, tui_line(&u->screen, 0xB3), u->status);
+    tui_text(&u->screen, rows - 1, status + 1, columns - status - 1, line, u->status, false);
     tui_flush(&u->screen);
 
     // F3 asks to stop.
@@ -1086,7 +1213,7 @@ int setup_ui(setup_state *s)
                 break;
             case INSTALL:
             {
-                progress_view v = {&u, NULL};
+                progress_view v = {&u, NULL, -1, 0};
                 bool          stopped;
                 bool          ok = setup_install(s, show_progress, &v, &stopped);
 
