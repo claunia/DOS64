@@ -337,6 +337,28 @@ extern "C"
  */
 #define DOS64_IOCTL_REMOVE_DISK 0x16
 
+/**
+ * (dos64_file_extents *): on a file's handle, where its data is on its drive: runs of the drive's sectors, as the
+ * drive IOCTLs number them, in the file's order (D195). DOS64_E_NOT_SUPPORTED on drives whose filesystem cannot tell.
+ */
+#define DOS64_IOCTL_FILE_EXTENTS 0x20
+
+    /** A run of consecutive sectors of a drive. */
+    typedef struct
+    {
+        uint64_t sector;
+        uint64_t count;
+    } dos64_extent;
+
+    /** What DOS64_IOCTL_FILE_EXTENTS takes: runs from the first th, at most max in extents; count tells how many. */
+    typedef struct
+    {
+        uint64_t      first;
+        uint32_t      max;
+        uint32_t      count;  ///< Set: fewer than max when the runs end.
+        dos64_extent *extents;
+    } dos64_file_extents;
+
     typedef struct
     {
         char     name[16];       ///< The kernel's name for the device, such as hd0 or hd0p1.

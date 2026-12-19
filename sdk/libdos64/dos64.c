@@ -345,6 +345,14 @@ int64_t dos64_set_buffers(dos64_buffer_settings *settings)
 int64_t dos64_buffer_mode(uint64_t index, int mode)
 { return dos64_syscall(DOS64_SYS_BUFFER_MODE, index, (uint64_t)(int64_t)mode, 0, 0, 0, 0); }
 
+int64_t dos64_get_file_extents(int64_t handle, uint64_t first, dos64_extent *extents, uint32_t max)
+{
+    dos64_file_extents request = {.first = first, .max = max, .extents = extents};
+    int64_t            status  = dos64_ioctl(handle, DOS64_IOCTL_FILE_EXTENTS, (uint64_t)&request);
+
+    return status < 0 ? status : (int64_t)request.count;
+}
+
 int64_t dos64_commit_buffers(unsigned flags) { return dos64_syscall(DOS64_SYS_BUFFER_COMMIT, flags, 0, 0, 0, 0, 0); }
 
 int64_t dos64_set_vdm_memory(const dos64_vdm_memory *memory, const dos64_vdm_block *blocks, uint64_t count)

@@ -298,6 +298,11 @@ extern "C"
     int64_t dos64_set_buffers(dos64_buffer_settings *settings);
     /** How the cache keeps disk @p index's sectors, DOS64_CACHE_*, or -1 to ask; returns the old mode. */
     int64_t dos64_buffer_mode(uint64_t index, int mode);
+    /**
+     * Where an open file's data is on its drive: from its first th run of sectors, at most @p max in @p extents;
+     * returns how many, fewer than @p max when they end (D195).
+     */
+    int64_t dos64_get_file_extents(int64_t handle, uint64_t first, dos64_extent *extents, uint32_t max);
     /** Writes what waits to be written; with DOS64_BUFFER_EMPTY forgets every sector too. */
     int64_t dos64_commit_buffers(unsigned flags);
     /** Gives DOS64 what DOS programs get in the VDM, with @p count memory control blocks; the VDM calls it. */

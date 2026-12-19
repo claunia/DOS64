@@ -3495,3 +3495,14 @@ VDM.INI's [dos] ver, which every other program gets. A change takes effect the n
 takes MS-DOS 6's syntax, `SETVER [drive:path] [filename n.nn | filename /DELETE [/QUIET]]`, an 8.3 file name without a
 path, versions from 2.11 to 9.99 (5.0 meaning 5.00), its messages and its exit codes; drive:path, where MS-DOS's table
 was, is accepted. Native DOS64 programs are not affected. LOADFIX is left out, as it has nothing to do on DOS64.
+
+### D195: Programs can ask where an open file's data is on its drive
+
+2026-12-19. lib/fs's drivers have a file_extents operation, which FAT and exFAT implement: an open file's runs of the
+device's sectors, in the file's order, from a given run on, as many as fit; FAT follows the chain (the FAT12 and FAT16
+root directory is its own area), exFAT the chain or, for a file without one, the run its allocated clusters make. The
+open file is asked, not its directory entry, as its first cluster may have come with writes since it was opened.
+DOS64_IOCTL_FILE_EXTENTS gives them to programs on a file's handle, in the drive's sectors, numbered as the drive IOCTLs
+number them (D037), so a program can find a file's sectors and read or write them with the volume locked: FORMAT, MIRROR
+and UNFORMAT keep the unformat image in a file whose sectors they reach that way, and DEFRAG will move files with them.
+The SDK gives dos64_get_file_extents.

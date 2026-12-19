@@ -398,6 +398,43 @@ static int64_t drive_ioctl(uint64_t function, uint64_t drive, void *argument, bo
     }
 }
 
+/** DOS64_IOCTL_FILE_EXTENTS: the runs of the drive's sectors an open file's data is in. */
+static int64_t file_extents(open_file *f, void *argument)
+{
+    dos64_file_extents request;
+    int64_t            status = user_read(&request, argument, sizeof(request));
+
+    if(status < 0) return status;
+
+    if(f->device || !f->file) return SYSCALL_ERROR(DOS64_E_INVALID_FUNCTION);
+
+    if(!f->volume->driver->file_extents) return SYSCALL_ERROR(DOS64_E_NOT_SUPPORTED);
+
+    if(request.max > 4096) request.max = 4096;
+
+    if(request.max && !user_access(request.extents, request.max * sizeof(dos64_extent), true))
+        return SYSCALL_ERROR(DOS64_E_BAD_POINTER);
+
+    fs_extent *found = request.max ? kmalloc(request.max * sizeof(fs_extent)) : NULL;
+    size_t     count = 0;
+
+    if(request.max && !found) return SYSCALL_ERROR(DOS64_E_NO_MEMORY);
+
+    fs_status result = request.max
+                           ? f->volume->driver->file_extents(f->file, (size_t)request.first, found, request.max, &count)
+                           : FS_OK;
+
+    for(size_t i = 0; result == FS_OK && i < count; i++)
+        request.extents[i] = (dos64_extent){found[i].sector, found[i].count};
+
+    kfree(found);
+
+    if(result != FS_OK) return syscall_fs_error(result);
+
+    request.count = (uint32_t)count;
+    return user_write(argument, &request, sizeof(request));
+}
+
 static int64_t sys_ioctl(syscall_frame *frame)
 {
     // Drive IOCTLs take a drive where the others take a handle.
@@ -431,6 +468,9 @@ static int64_t sys_ioctl(syscall_frame *frame)
 
         case DOS64_IOCTL_OUTPUT:
             return 1;
+
+        case DOS64_IOCTL_FILE_EXTENTS:
+            return file_extents(f, (void *)SYSCALL_ARG2(frame));
 
         default:
             return SYSCALL_ERROR(DOS64_E_INVALID_FUNCTION);
