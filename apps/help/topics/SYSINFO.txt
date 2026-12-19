@@ -62,8 +62,8 @@ The pages:
                         disks' SMART attributes and health, and NVMe drives'
                         SMART / health log; the drive letters' partitions,
                         and the storage controllers.
-  Video                 The current mode and every mode, and the display
-                        controllers.
+  Video                 The current mode and every mode, the display as its
+                        EDID describes it, and the display controllers.
   Sound                 Each sound device, its rate, volumes and defaults,
                         and the multimedia controllers.
   Network               Each network card: its addresses, link, router, name

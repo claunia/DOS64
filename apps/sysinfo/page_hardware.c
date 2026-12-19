@@ -27,6 +27,7 @@
 
 #include <dos64/dos64.h>
 
+#include "edid.h"
 #include "identity.h"
 #include "sysinfo.h"
 
@@ -164,6 +165,55 @@ void page_storage(doc *d)
 
 // ----- Video
 
+/** The display, as its EDID describes it, which the firmware's GOP gave DOS64. */
+static void display(doc *d)
+{
+    uint8_t   edid[1024];
+    int64_t   size = dos64_video_edid(edid, sizeof(edid));
+    edid_info info;
+
+    doc_heading(d, "Display");
+
+    if(size <= 0)
+    {
+        doc_pair(d, "EDID", "None: the firmware gives none");
+        return;
+    }
+
+    if(!edid_parse(edid, (size_t)(size < (int64_t)sizeof(edid) ? size : (int64_t)sizeof(edid)), &info))
+    {
+        doc_pair(d, "EDID", "%lld bytes, not an EDID", (long long)size);
+        return;
+    }
+
+    if(info.name[0]) doc_pair(d, "Name", "%s", info.name);
+
+    doc_pair(d, "Maker", "%s, product %04Xh", info.maker, info.product);
+
+    if(info.serial_text[0])
+        doc_pair(d, "Serial number", "%s", info.serial_text);
+    else if(info.serial)
+        doc_pair(d, "Serial number", "%u", info.serial);
+
+    if(info.model_year)
+        doc_pair(d, "Model year", "%u", info.year);
+    else if(info.week)
+        doc_pair(d, "Made", "week %u of %u", info.week, info.year);
+    else
+        doc_pair(d, "Made", "%u", info.year);
+
+    doc_pair(d, "Input", "%s", info.digital ? "Digital" : "Analogue");
+
+    if(info.width_cm && info.height_cm) doc_pair(d, "Size", "%u x %u cm", info.width_cm, info.height_cm);
+
+    if(info.width)
+        doc_pair(d, "Preferred mode", "%u x %u at %u.%02u Hz, %u.%03u MHz", info.width, info.height,
+                 info.refresh_centihz / 100, info.refresh_centihz % 100, info.clock_khz / 1000, info.clock_khz % 1000);
+
+    doc_pair(d, "EDID", "Version %u.%u, %lld bytes, %u extension%s%s", info.version, info.revision, (long long)size,
+             info.extensions, info.extensions == 1 ? "" : "s", info.checksum_ok ? "" : ", checksum wrong");
+}
+
 void page_video(doc *d)
 {
     dos64_video_mode mode;
@@ -193,6 +243,7 @@ void page_video(doc *d)
                 info.height, info.colours, info.columns, info.rows, info.native ? "Yes" : "");
     }
 
+    display(d);
     pci_class(d, 0x03, "Display controllers");
 }
 

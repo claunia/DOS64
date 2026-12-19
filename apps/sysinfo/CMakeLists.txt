@@ -27,6 +27,7 @@ add_executable(sysinfo
     bench.c
     cpuid.c
     doc.c
+    edid.c
     identity.c
     ids.c
     page_bench.c
