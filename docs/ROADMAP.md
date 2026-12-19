@@ -1022,6 +1022,10 @@ Wanted someday, not scheduled in any milestone.
       Xbox controllers' own protocol (not HID), and the VDM's game port (port 201h and INT 15h AH=84h) fed from the
       first one; a `JOYSTICK` program to see and calibrate them; their HELP topics, and a LEMU scenario with a USB
       gamepad passed through to QEMU, which has none of its own
+- [ ] The kernel log on COM1 only when the loader says so: a `log=serial` setting of LOADER.INI, passed in BootInfo's
+      flags, without which the kernel writes nothing of its own to COM1 (log lines, the debug monitor's), leaving the
+      port to programs and to SerialKeys; the log still goes to its ring, so KLOG$ reads all of it as before; the
+      test images and the LEMU scenarios, which wait for the log's lines on COM1, set it, and TESTING.md says so
 - [ ] ShowSounds in graphics modes: its symbol and its flash drawn over DOS64's graphics modes and the VDM's frames,
       and the VDM's emulated PC speaker shown as another program's sound (D237)
 - [ ] USB isochronous transfers on xHCI, EHCI, OHCI and UHCI, which every host driver refuses today: a stream of
