@@ -129,6 +129,20 @@ extern "C"
     /** Copies @p r to @p x, @p y within the surface, overlapping or not, unclipped. */
     void gfx_copy(gfx_surface *s, gfx_rect r, int x, int y);
 
+    /** Bytes gfx_save() needs for @p r. */
+    size_t gfx_save_size(gfx_rect r);
+
+    /** Copies the pixels of @p r, within the surface, to @p buffer; gfx_restore() puts them back. */
+    void gfx_save(const gfx_surface *s, gfx_rect r, uint8_t *buffer);
+    void gfx_restore(gfx_surface *s, gfx_rect r, const uint8_t *buffer);
+
+    /** Draws a dotted line, every other pixel, as menus separate their groups. */
+    void gfx_dotted_hline(gfx_surface *s, int x, int y, int w, uint8_t colour);
+
+    /** A filled disc and a circle of radius @p r around @p cx, @p cy, as radio buttons are drawn. */
+    void gfx_disc(gfx_surface *s, int cx, int cy, int r, uint8_t colour);
+    void gfx_circle(gfx_surface *s, int cx, int cy, int r, uint8_t colour);
+
 #ifdef __cplusplus
 }
 #endif

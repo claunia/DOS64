@@ -168,3 +168,52 @@ void gfx_copy(gfx_surface *s, gfx_rect r, int x, int y)
             memmove(s->pixels + (size_t)(to.y + row) * s->pitch + to.x,
                     s->pixels + (size_t)(r.y + dy + row) * s->pitch + r.x + dx, (size_t)w);
 }
+
+size_t gfx_save_size(gfx_rect r) { return r.w > 0 && r.h > 0 ? (size_t)r.w * (size_t)r.h : 0; }
+
+void gfx_save(const gfx_surface *s, gfx_rect r, uint8_t *buffer)
+{
+    for(int y = 0; y < r.h; y++)
+        for(int x = 0; x < r.w; x++)
+        {
+            int px = r.x + x, py = r.y + y;
+
+            buffer[(size_t)y * r.w + x] =
+                px >= 0 && py >= 0 && px < s->width && py < s->height ? s->pixels[(size_t)py * s->pitch + px] : 0;
+        }
+}
+
+void gfx_restore(gfx_surface *s, gfx_rect r, const uint8_t *buffer)
+{
+    for(int y = 0; y < r.h; y++)
+        for(int x = 0; x < r.w; x++)
+        {
+            int px = r.x + x, py = r.y + y;
+
+            if(px >= 0 && py >= 0 && px < s->width && py < s->height)
+                s->pixels[(size_t)py * s->pitch + px] = buffer[(size_t)y * r.w + x];
+        }
+}
+
+void gfx_dotted_hline(gfx_surface *s, int x, int y, int w, uint8_t colour)
+{
+    for(int i = 0; i < w; i += 2) gfx_pixel(s, x + i, y, colour);
+}
+
+void gfx_disc(gfx_surface *s, int cx, int cy, int r, uint8_t colour)
+{
+    for(int dy = -r; dy <= r; dy++)
+        for(int dx = -r; dx <= r; dx++)
+            if(dx * dx + dy * dy <= r * r + r) gfx_pixel(s, cx + dx, cy + dy, colour);
+}
+
+void gfx_circle(gfx_surface *s, int cx, int cy, int r, uint8_t colour)
+{
+    for(int dy = -r; dy <= r; dy++)
+        for(int dx = -r; dx <= r; dx++)
+        {
+            int d = dx * dx + dy * dy;
+
+            if(d <= r * r + r && d > (r - 1) * (r - 1) + (r - 1)) gfx_pixel(s, cx + dx, cy + dy, colour);
+        }
+}

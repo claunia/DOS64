@@ -16,7 +16,8 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
-# Unit tests for MAXVIEW's drawing (apps/maxview/gfx.c), built for the host.
+# Unit tests for MAXVIEW's drawing and its menus, windows and fields (apps/maxview/gfx.c, ui.c), built for the host.
 
-dos64_add_unit_test(maxview_tests SOURCES gfx_tests.cpp "${PROJECT_SOURCE_DIR}/apps/maxview/gfx.c")
+dos64_add_unit_test(maxview_tests SOURCES gfx_tests.cpp ui_tests.cpp "${PROJECT_SOURCE_DIR}/apps/maxview/gfx.c"
+                    "${PROJECT_SOURCE_DIR}/apps/maxview/ui.c")
 target_include_directories(maxview_tests PRIVATE "${PROJECT_SOURCE_DIR}/apps/maxview")

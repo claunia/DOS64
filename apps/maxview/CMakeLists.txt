@@ -22,6 +22,6 @@
 cmake_minimum_required(VERSION 3.25)
 project(maxview LANGUAGES C)
 
-add_executable(maxview main.c gfx.c input.c screen.c)
+add_executable(maxview main.c gfx.c input.c screen.c ui.c)
 target_compile_options(maxview PRIVATE -Wall -Wextra)
 set_target_properties(maxview PROPERTIES OUTPUT_NAME MAXVIEW SUFFIX ".EXE" C_STANDARD 17)

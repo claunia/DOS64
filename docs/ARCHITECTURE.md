@@ -3990,4 +3990,9 @@ VGA's 640x480 16-colour mode, ViewMAX's on VGA, which DOS64 maps into the progra
 display, with the kernel drawing the mouse pointer over it; text takes the console's 8x16 font, in its code page, and
 icons' names its 8x8 one. Its drawing, `gfx.c`, calls nothing of DOS64's and is unit tested on the host; `screen.c` and
 `input.c` hold what does, the mode, the fonts and the events, polled. Its code stays in `apps/maxview`, as only it uses
-it. It is built from its first task on, and put in `\DOS64`, with its HELP topic, once it can be used.
+it. It is built from its first task on, and put in `\DOS64`, with its HELP topic, once it can be used. Its look is
+ViewMAX/2's in its Colour scheme, measured from screenshots of it on VGA: a blue desktop; raised things with a black
+border, white top and left edges, dark grey bottom and right ones and a cyan and grey face, buttons with rounded
+corners; title bars patterned, their title in a white box, an inactive window's plain and dimmed; dialogs with a dotted
+title bar over a white panel and their buttons below it; and a red bar under each underlined letter. Its alerts' icons
+are its own.

@@ -873,7 +873,7 @@ hardware or feature does not apply).
   screens, menus, dialogs and keys, and no GEM code:
   - [x] Its graphics: VGA's 640x480 16-colour mode through the mapped screen, drawing, the system font, the mouse
         pointer, and mouse and keyboard events; the drawing unit tested
-  - [ ] Its windows: the menu bar and its menus, windows with title bar, information line, close and resize boxes and
+  - [x] Its windows: the menu bar and its menus, windows with title bar, information line, close and resize boxes and
         scroll bars, dialogs with buttons, text fields, check boxes and radio buttons, alerts, and the keyboard's
         selection frame, Alt keys and Tab, as the guide's chapters 2, 3 and 7 describe them
   - [ ] Its desktop: the top window split into a tree and the contents, the bottom one with the drives' icons; disk,
