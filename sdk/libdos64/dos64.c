@@ -719,6 +719,9 @@ int64_t dos64_get_smbios(dos64_smbios_info *info, void *table, size_t size)
 int64_t dos64_get_acpi_table(unsigned index, dos64_acpi_table_info *info, void *table, size_t size)
 { return dos64_syscall(DOS64_SYS_ACPI_TABLE, index, (uintptr_t)info, (uintptr_t)table, size, 0, 0); }
 
+int64_t dos64_get_pci_config(unsigned index, dos64_pci_config *config)
+{ return dos64_syscall(DOS64_SYS_PCI_CONFIG, index, (uintptr_t)config, 0, 0, 0, 0); }
+
 int64_t dos64_audio_get_default(unsigned which)
 { return dos64_syscall(DOS64_SYS_AUDIO_GET_DEFAULT, which, 0, 0, 0, 0, 0); }
 

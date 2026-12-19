@@ -40,7 +40,12 @@
 
 static pci_device devices[PCI_MAX_DEVICES];
 static uint32_t   device_count;
-static uint8_t    scanned[256 / 8];  ///< The buses scanned.
+
+/// Each function's BARs, sized once when the buses are scanned, before any driver starts, as sizing one turns its
+/// decoding off for a moment.
+static pci_bar bars[PCI_MAX_DEVICES][6];
+static uint8_t bars_valid[PCI_MAX_DEVICES];  ///< A bit for each BAR that holds a range.
+static uint8_t scanned[256 / 8];             ///< The buses scanned.
 
 /// The ECAM window of segment 0, if ACPI describes one: bus_start's configuration space is at ecam.
 static volatile uint8_t *ecam;
@@ -180,6 +185,22 @@ static bool map_ecam(uint64_t base, uint8_t start, uint8_t end)
 }
 
 /** Scans the root buses: bus 0, and those of other host bridges among bus 0's device 0 functions. */
+/** Sizes every function's BARs, the upper half of a 64-bit one left out. */
+static void probe_bars(void)
+{
+    base_memset(bars_valid, 0, sizeof(bars_valid));
+
+    for(uint32_t i = 0; i < device_count; i++)
+        for(uint32_t b = 0; b < 6; b++)
+        {
+            uint32_t raw = pci_read32(&devices[i], (uint16_t)(PCI_BAR0 + b * 4));
+
+            if(pci_read_bar(&devices[i], b, &bars[i][b]) && bars[i][b].size) bars_valid[i] |= (uint8_t)(1 << b);
+
+            if(!(raw & 1) && ((raw >> 1) & 3) == 2) b++;
+        }
+}
+
 static void scan_roots(void)
 {
     // Several host bridges (functions of device 0 on bus 0 that are host bridges) mean several root buses. Other
@@ -208,6 +229,7 @@ void pci_init(void)
 
     klog("pci", "configuration space through %s", ecam ? "ECAM" : "ports 0xCF8/0xCFC");
     scan_roots();
+    probe_bars();
     klog("pci", "%u devices", device_count);
 }
 
@@ -431,6 +453,7 @@ void pci_acpi_init(void)
         device_count = 0;
         base_memset(scanned, 0, sizeof(scanned));
         scan_roots();
+        probe_bars();
         klog("pci", "%u devices", device_count);
         return;
     }
@@ -439,6 +462,16 @@ void pci_acpi_init(void)
 uint32_t pci_device_count(void) { return device_count; }
 
 const pci_device *pci_get(uint32_t index) { return index < device_count ? &devices[index] : NULL; }
+
+bool pci_cached_bar(uint32_t index, uint32_t bar, pci_bar *out)
+{
+    if(index >= device_count || bar > 5 || !(bars_valid[index] >> bar & 1)) return false;
+
+    *out = bars[index][bar];
+    return true;
+}
+
+bool pci_has_extended(const pci_device *d) { return ecam_address(d->bus, d->device, d->function, 0x100) != NULL; }
 
 const pci_device *pci_find_class(uint8_t class_code, uint8_t subclass, uint8_t prog_if, uint32_t index)
 {

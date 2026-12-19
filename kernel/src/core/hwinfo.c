@@ -31,9 +31,11 @@
 
 #include "acpi/acpi.h"
 #include "acpi/aml.h"
+#include "bus/pci.h"
 #include "core/hwinfo.h"
 #include "core/kernel.h"
 #include "core/syscall.h"
+#include "mm/kheap.h"
 #include "usb/core.h"
 
 static int64_t sys_pci_function(syscall_frame *frame)
@@ -243,6 +245,42 @@ static int64_t sys_acpi_table(syscall_frame *frame)
     return status < 0 ? status : info.length;
 }
 
+static int64_t sys_pci_config(syscall_frame *frame)
+{
+    const pci_device *d = SYSCALL_ARG0(frame) > UINT32_MAX ? NULL : pci_get((uint32_t)SYSCALL_ARG0(frame));
+
+    if(!d) return SYSCALL_ERROR(DOS64_E_NO_MORE_FILES);
+
+    dos64_pci_config *out = kmalloc(sizeof(dos64_pci_config));
+
+    if(!out) return SYSCALL_ERROR(DOS64_E_NO_MEMORY);
+
+    base_memset(out, 0, sizeof(*out));
+    out->config_size = pci_has_extended(d) ? 4096 : 256;
+
+    for(uint32_t at = 0; at < out->config_size; at += 4)
+    {
+        uint32_t value = pci_read32(d, (uint16_t)at);
+
+        base_memcpy(out->config + at, &value, 4);
+    }
+
+    for(uint32_t b = 0; b < 6; b++)
+    {
+        pci_bar bar;
+
+        if(!pci_cached_bar((uint32_t)SYSCALL_ARG0(frame), b, &bar)) continue;
+
+        out->bars[b] =
+            (dos64_pci_bar){.address = bar.address, .size = bar.size, .io = bar.io, .prefetchable = bar.prefetchable};
+    }
+
+    int64_t status = user_write((void *)SYSCALL_ARG1(frame), out, sizeof(*out));
+
+    kfree(out);
+    return status;
+}
+
 void hwinfo_syscalls_init(void)
 {
     syscall_register(DOS64_SYS_PCI_FUNCTION, sys_pci_function);
@@ -250,4 +288,5 @@ void hwinfo_syscalls_init(void)
     syscall_register(DOS64_SYS_ACPI_DEVICE, sys_acpi_device);
     syscall_register(DOS64_SYS_SMBIOS, sys_smbios);
     syscall_register(DOS64_SYS_ACPI_TABLE, sys_acpi_table);
+    syscall_register(DOS64_SYS_PCI_CONFIG, sys_pci_config);
 }

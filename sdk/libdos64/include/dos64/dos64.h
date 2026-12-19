@@ -497,6 +497,8 @@ extern "C"
     int64_t dos64_get_smbios(dos64_smbios_info *info, void *table, size_t size);
     /** ACPI table @p index, and its bytes into @p table, as many as fit; returns its length. */
     int64_t dos64_get_acpi_table(unsigned index, dos64_acpi_table_info *info, void *table, size_t size);
+    /** PCI function @p index's configuration space and BARs. */
+    int64_t dos64_get_pci_config(unsigned index, dos64_pci_config *config);
     /** The default device to play or record on (DOS64_AUDIO_DEFAULT_*), and choosing it. */
     int64_t dos64_audio_get_default(unsigned which);
     int64_t dos64_audio_set_default(unsigned which, unsigned device);

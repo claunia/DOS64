@@ -3589,3 +3589,12 @@ state in the program's structure (the selection, the first line shown, which nod
 says, and takes the events the program gives it, so the program lays out its windows and moves the focus. They keep
 MS-DOS 6's look, with three more colours in the themes: tabs, the selected tab, and headings. The other programs keep
 their dialogs.
+
+### D202: The kernel sizes every PCI BAR when it scans the buses, and gives programs the configuration space
+
+2026-12-19. Sizing a BAR writes ones into it with the function's decoding off for a moment, which a device in use, such
+as the disk controller, must not see from a program's request. The scan sizes every BAR once, before any driver starts,
+and keeps the results. DOS64_SYS_PCI_CONFIG gives a function's configuration space, 256 bytes or, through ECAM, 4096
+with the extended capabilities, and its BARs as the scan found them; reading configuration space changes nothing.
+SYSINFO decodes from it the interrupt, the resources, the capabilities with the PCI Express link's speed and width, and
+the extended capabilities.

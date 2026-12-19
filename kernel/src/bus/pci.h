@@ -106,6 +106,12 @@ typedef struct
 /** Decodes BAR @p index (0 to 5), measuring its size. Returns false when it is not implemented. */
 bool pci_read_bar(const pci_device *device, uint32_t index, pci_bar *bar);
 
+/** BAR @p bar of function @p index as the scan sized it, without touching the device: false for an unused one. */
+bool pci_cached_bar(uint32_t index, uint32_t bar, pci_bar *out);
+
+/** Whether the function's extended configuration space, from offset 0x100, can be read: through ECAM. */
+bool pci_has_extended(const pci_device *device);
+
 /** Turns on memory and I/O decoding and bus mastering, so the device can do DMA. */
 void pci_enable(const pci_device *device);
 

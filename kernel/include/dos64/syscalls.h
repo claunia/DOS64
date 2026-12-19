@@ -886,6 +886,11 @@ extern "C"
  * its length. DOS64_E_NO_MORE_FILES past the last.
  */
 #define DOS64_SYS_ACPI_TABLE   0x0B34
+/**
+ * (index, dos64_pci_config *): PCI function @p index's configuration space, and its BARs as the kernel sized them when
+ * it scanned the buses (D202); the extended space past 256 bytes only through ECAM.
+ */
+#define DOS64_SYS_PCI_CONFIG   0x0B35
 
 /**
  * (const dos64_vdm_memory *, const dos64_vdm_block *, count): what DOS programs get in the VDM, as the VDM found it
@@ -1761,6 +1766,25 @@ extern "C"
 
         char location[24];  ///< Its controller and ports, as "usb3:1.2".
     } dos64_usb_device_info;
+
+    /** A BAR of a PCI function, as DOS64_SYS_PCI_CONFIG gives it. */
+    typedef struct
+    {
+        uint64_t address;
+        uint64_t size;  ///< 0 for a BAR without a range.
+        uint8_t  io;    ///< I/O ports rather than memory.
+        uint8_t  prefetchable;
+        uint8_t  reserved[6];
+    } dos64_pci_bar;
+
+    /** What DOS64_SYS_PCI_CONFIG gives. */
+    typedef struct
+    {
+        dos64_pci_bar bars[6];
+        uint32_t      config_size;  ///< 256, or 4096 with the extended space.
+        uint32_t      reserved;
+        uint8_t       config[4096];
+    } dos64_pci_config;
 
     /** What DOS64_SYS_SMBIOS gives besides the structure table. */
     typedef struct
