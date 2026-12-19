@@ -771,7 +771,8 @@ hardware or feature does not apply).
 - [x] `HELP` (hypertext help for every command, COMMAND.COM's internal ones included, every program, driver and
       CONFIG.SYS directive, the loader's settings and the shell's language; the build fails without a topic: D193)
 - `INTERLNK` and `INTERSVR` are left out: DR-DOS's `FILELINK` links two computers by cable instead
-- [ ] `SETVER`: the DOS version the VDM tells particular programs, MS-DOS's table looked up as each program loads
+- [x] `SETVER`: the DOS version the VDM tells particular programs, MS-DOS's table looked up as each program loads
+      (D194)
 - `LOADFIX` is left out, as it has nothing to do on DOS64
 - [ ] `MIRROR`, `UNDELETE`, `UNFORMAT`, `RECOVER`
 - [ ] `MSD`

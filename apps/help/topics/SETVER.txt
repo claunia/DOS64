@@ -1,0 +1,50 @@
+.topic SETVER
+.title SETVER
+Sets the DOS version that the VDM tells particular DOS programs, for programs
+that refuse to run on a DOS version they do not know.
+
+SETVER [drive:path]
+SETVER [drive:path] filename n.nn
+SETVER [drive:path] filename /DELETE [/QUIET]
+
+  drive:path   Accepted: the table is the VDM's, \DOS64\VDM\SETVER.INI.
+  filename     The program's file name, such as GAME.EXE, without a path.
+  n.nn         The DOS version to tell it, from 2.11 to 9.99.
+  /DELETE, /D  Takes the program out of the table.
+  /QUIET       With /DELETE, says nothing.
+
+SETVER alone lists the table.
+.page Notes
+DOS programs run in the <VDM>, which tells them the DOS version VDM.INI's
+[dos] ver gives, 5.0 unless changed. Some old programs refuse to run on any
+version but the one they were made for; SETVER gives them that one.
+
+The table is \DOS64\VDM\SETVER.INI, beside VDM.EXE: one line a program,
+NAME.EXT=n.nn. When the VDM loads a program, the one DOS64 started or any it
+starts in turn, it looks up the program's file name in the table and puts
+the version found in the program's PSP, where INT 21h function 30h reads it.
+INT 21h function 3306h still gives the true version, as on MS-DOS. A change
+takes effect the next time the program starts; DOS64 needs no restart, and
+no DEVICE=SETVER.EXE line in CONFIG.SYS.
+
+The file name is matched without its path, so every copy of GAME.EXE gets
+the same version. Native DOS64 programs are not affected: only programs the
+VDM runs ask DOS for its version this way.
+
+A version 5.0 is taken as 5.00. The table holds 256 programs.
+
+Exit codes: 0 done, 1 an invalid switch, 2 an invalid file name, 4 an
+invalid version, 5 the program is not in the table, 8 too many parameters,
+9 a parameter missing, 10 the table cannot be read, 13 the table is full,
+14 the table cannot be written.
+
+Related: <VDM>, <VER>
+.page Examples
+  SETVER
+Lists the programs in the table and their versions.
+
+  SETVER OLDGAME.EXE 3.30
+Tells OLDGAME.EXE that it runs on DOS 3.30.
+
+  SETVER OLDGAME.EXE /DELETE
+Takes OLDGAME.EXE out of the table; it gets VDM.INI's version again.

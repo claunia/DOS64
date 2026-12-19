@@ -75,7 +75,8 @@ Staging's default. The settings most often changed:
   [sblaster]  sbtype = sb16       The Sound Blaster, or none.
   [gus]       gus = on            Adds a Gravis Ultrasound.
   [midi]      mididevice = mt32   fluidsynth (the default), mt32 or none.
-  [dos]       ver = 5.0           The DOS version programs are told.
+  [dos]       ver = 5.0           The DOS version programs are told; <SETVER>
+                                  tells particular programs another.
   [dos]       xms, ems, umb       XMS, EMS and upper memory (<HIMEM> and
                                   <EMM386> set them).
   [dpmi]      host = off          Runs DPMI programs fully emulated, for

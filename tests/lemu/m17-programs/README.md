@@ -199,6 +199,16 @@ Add a 1.44M floppy drive as in tests/lemu/m11-hardware, with an image made by `m
    sets ERRORLEVEL 1.
 5. **The build's check.** Without apps/help/topics/TELNET.txt, mkhelp fails with `no help topic for: TELNET`.
 
+## SETVER
+
+1. **The version.** `C:\TESTS\DOSVER`, a 16-bit program the VDM runs, shows `DOS 5.00, true 5.00`, from INT 21h
+   AH=30h and AX=3306h.
+2. **A program's version.** `SETVER DOSVER.COM 3.30` says `Version table successfully updated`; `SETVER` lists
+   `DOSVER.COM    3.30`; `C:\TESTS\DOSVER` shows `DOS 3.30, true 5.00` and leaves ERRORLEVEL 3.
+3. **Taking it out.** `SETVER DOSVER.COM /DELETE /QUIET` says nothing, and DOSVER shows 5.00 again.
+4. **Errors.** `SETVER X.EXE 1.5` says `Invalid version number, format must be 2.11 - 9.99`, `SETVER C:\X.EXE 5.0`
+   `Invalid filename`, and `SETVER NOPE.EXE /D` `Specified entry was not found in the version table`.
+
 ## Expected result
 
 Each program does what its scenario says, with the messages it gives.
