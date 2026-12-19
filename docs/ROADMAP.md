@@ -865,8 +865,9 @@ hardware or feature does not apply).
 
 - [ ] `VIEWMAX`
 - [ ] `PASSWORD`, `LOCK`
-- [ ] `LOGIN`: DR-DOS 6's system security (User Guide, 2nd ed., 4.4): a User Key and a Master Key password that
-      SETUP sets, enables and disables with the Master Key; CONFIG.SYS runs LOGIN at start-up, which shows `LOGIN.TXT`
+- [ ] `LOGIN`: DR-DOS 6's system security (User Guide, 2nd ed., 4.4): a User Key and a Master Key password, which
+      DR-DOS's SETUP set and DOS64's `CONFIGURE` (in the backlog) sets, turning security on and off with the Master
+      Key; CONFIG.SYS runs LOGIN at start-up, which shows `LOGIN.TXT`
       and asks for a key, and `LOGIN.ERR` after a wrong one; `LOGIN` alone shows the directory of the security files,
       `\DRDOS` there, and `LOGIN dirpath` moves them; `LOCK` takes the same keys; with security on, a system started
       from a diskette reaches no fixed disk until LOGIN has the Master Key
@@ -972,10 +973,11 @@ Wanted someday, not scheduled in any milestone.
 - [ ] btrfs, read-only, as `BTRFS.IFS`
 - [ ] A disk I/O speed benchmark in `tests/`: sequential and random reads and writes through the file system and
       the block layer, showing the throughput of each on the console
-- [ ] A text-mode configuration program, a wizard like DR-DOS's setup: it shows the current configuration and asks
-      for the code page, the keyboard layout, the screen mode (80x25, 80x50), the time zone, manual or DHCP
-      networking, and NTP time updates when the network is configured, then writes `CONFIG.SYS` and `AUTOEXEC.BAT`,
-      with `MIXER /LOAD` when a sound driver is loaded. Its name must not clash with `SETUP`, which installs DOS64
+- [ ] `CONFIGURE`, a text-mode configuration program, a wizard like DR-DOS's SETUP, whose name does not clash with
+      `SETUP`, which installs DOS64: it shows the current configuration and asks for the code page, the keyboard
+      layout, the screen mode (80x25, 80x50), the time zone, manual or DHCP networking, NTP time updates when the
+      network is configured, and system security's User Key and Master Key, which `LOGIN` and `LOCK` take, then
+      writes `CONFIG.SYS` and `AUTOEXEC.BAT`, with `MIXER /LOAD` when a sound driver is loaded
 - [ ] Claunia's Rapid BASIC, `RBASIC.EXE`: a clone of QBASIC with all its features, its IDE, debugger and language,
       that also compiles programs to executables. `QBASIC.COM` only runs `RBASIC.EXE`, as the user asked, so that
       `QBASIC` starts it. This revisits D017 and the exclusion of QBASIC in M17
