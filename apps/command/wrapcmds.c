@@ -542,97 +542,109 @@ static bool select_switches(const char *text, select_state *state, const char **
             continue;
         }
 
-        char letter = (char)toupper((unsigned char)p[1]);
+        p++;
 
-        p += 2;
-
-        switch(letter)
+        // Switches may be combined, as in /DE.
+        do
         {
-            case '1':
-                state->one = true;
-                break;
-            case 'D':
-                state->no_colours = true;
-                break;
-            case 'E':
-                state->upper = true;
-                break;
-            case 'L':
-                state->lower = true;
-                break;
-            case 'J':
-                state->justify = true;
-                break;
-            case 'X':
-            case 'Z':
-                state->short_names = true;
-                break;
-            case 'H':
-                // The . and .. directories are never listed.
-                break;
-            case 'C':
-                // Compression ratios: DOS64 has no compressed drives.
-                while(toupper((unsigned char)*p) == 'H' || toupper((unsigned char)*p) == 'P') p++;
-                break;
-            case 'A':
+            char letter = (char)toupper((unsigned char)*p);
+
+            if(!letter)
             {
-                if(*p == ':') p++;
+                err_print("Invalid option: /\n");
+                return false;
+            }
 
-                size_t n = strspn(p, "-+rhsdaRHSDA");
+            p++;
 
-                snprintf(state->attributes, sizeof(state->attributes), "%.*s", (int)n, p);
-                p += n;
-
-                if(!n)
+            switch(letter)
+            {
+                case '1':
+                    state->one = true;
+                    break;
+                case 'D':
+                    state->no_colours = true;
+                    break;
+                case 'E':
+                    state->upper = true;
+                    break;
+                case 'L':
+                    state->lower = true;
+                    break;
+                case 'J':
+                    state->justify = true;
+                    break;
+                case 'X':
+                case 'Z':
+                    state->short_names = true;
+                    break;
+                case 'H':
+                    // The . and .. directories are never listed.
+                    break;
+                case 'C':
+                    // Compression ratios: DOS64 has no compressed drives.
+                    while(toupper((unsigned char)*p) == 'H' || toupper((unsigned char)*p) == 'P') p++;
+                    break;
+                case 'A':
                 {
-                    // /A alone: every file, hidden and system ones too.
-                    state->selection.hidden = true;
+                    if(*p == ':') p++;
+
+                    size_t n = strspn(p, "-+rhsdaRHSDA");
+
+                    snprintf(state->attributes, sizeof(state->attributes), "%.*s", (int)n, p);
+                    p += n;
+
+                    if(!n)
+                    {
+                        // /A alone: every file, hidden and system ones too.
+                        state->selection.hidden = true;
+                        break;
+                    }
+
+                    if(!shell_attribute_select(state->attributes, &state->selection.attributes))
+                    {
+                        err_print("Invalid attribute \"%s\"\n", state->attributes);
+                        return false;
+                    }
+
+                    state->selection.selected = true;
                     break;
                 }
+                case 'O':
+                    if(!(p = file_order_parse(p, &state->order))) return false;
 
-                if(!shell_attribute_select(state->attributes, &state->selection.attributes))
+                    break;
+                case 'T':
+                    if(*p == ':') p++;
+
+                    if(*p && strchr("acwACW", *p)) state->order.time = (char)tolower((unsigned char)*p++);
+
+                    break;
+                case 'I':
                 {
-                    err_print("Invalid attribute \"%s\"\n", state->attributes);
+                    const char *start = p, *end;
+
+                    if(*p == '"')
+                    {
+                        start = p + 1;
+                        end   = strchr(start, '"');
+
+                        if(!end) end = start + strlen(start);
+
+                        p = *end ? end + 1 : end;
+                    }
+                    else
+                        p = end = p + strcspn(p, " \t/");
+
+                    snprintf(state->description, sizeof(state->description), "%.*s", (int)(end - start), start);
+                    state->selection.description = state->description;
+                    break;
+                }
+                default:
+                    err_print("Invalid option: /%c\n", p[-1]);
                     return false;
-                }
-
-                state->selection.selected = true;
-                break;
             }
-            case 'O':
-                if(!(p = file_order_parse(p, &state->order))) return false;
-
-                break;
-            case 'T':
-                if(*p == ':') p++;
-
-                if(*p && strchr("acwACW", *p)) state->order.time = (char)tolower((unsigned char)*p++);
-
-                break;
-            case 'I':
-            {
-                const char *start = p, *end;
-
-                if(*p == '"')
-                {
-                    start = p + 1;
-                    end   = strchr(start, '"');
-
-                    if(!end) end = start + strlen(start);
-
-                    p = *end ? end + 1 : end;
-                }
-                else
-                    p = end = p + strcspn(p, " \t/");
-
-                snprintf(state->description, sizeof(state->description), "%.*s", (int)(end - start), start);
-                state->selection.description = state->description;
-                break;
-            }
-            default:
-                err_print("Invalid option: /%c\n", p[-1]);
-                return false;
-        }
+        } while(isalnum((unsigned char)*p));
 
         p = skip_blanks(p);
     }

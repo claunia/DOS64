@@ -135,6 +135,7 @@ Press a key: y
 after PAUSE
 == SELECT LIST
 picked lines.txt
+combined lines.txt
 LIST 0
 == HISTORY DIRHISTORY
 echo remembered

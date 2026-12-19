@@ -253,6 +253,8 @@ echo after PAUSE
 echo == SELECT LIST
 keystack 13
 select echo picked (lines.txt)
+keystack 13
+select /de echo combined (lines.txt)
 keystack 27
 list lines.txt
 echo LIST %_?
