@@ -38,9 +38,9 @@ if(DOS64_BUILD_SDK)
     endforeach()
 
     # DISKCOPY and DISKCOMP, which share the diskettes and disk images, from one directory (D184).
-    dos64_add_sdk_program(diskcopy "${CMAKE_CURRENT_SOURCE_DIR}/diskcopy" DISKCOPY.EXE)
+    dos64_add_sdk_program(diskcopy "${CMAKE_CURRENT_SOURCE_DIR}/diskcopy" DISKCOPY.EXE DISKCOMP.EXE)
 
-    foreach(name DISKCOPY)
+    foreach(name DISKCOPY DISKCOMP)
         dos64_stage_file(FILE "${DOS64_SDK_DIR}/programs/diskcopy/${name}.EXE" DESTINATION DOS64/${name}.EXE
                          DEPENDS sdk-program-diskcopy)
     endforeach()

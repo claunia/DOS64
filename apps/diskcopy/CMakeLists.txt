@@ -16,12 +16,12 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
-# Builds DISKCOPY.EXE with the DOS64 SDK, with the diskettes and disk images it shares with DISKCOMP (D184).
+# Builds DISKCOPY.EXE and DISKCOMP.EXE with the DOS64 SDK, with the diskettes and disk images they share (D184).
 
 cmake_minimum_required(VERSION 3.25)
 project(diskcopy LANGUAGES C)
 
-foreach(program diskcopy)
+foreach(program diskcopy diskcomp)
     add_executable(${program} ${program}.c disk.c image.c)
     target_compile_options(${program} PRIVATE -Wall -Wextra)
     string(TOUPPER ${program} name)

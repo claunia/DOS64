@@ -94,6 +94,30 @@ Add a floppy drive as in tests/lemu/m11-hardware (`-device isa-fdc,id=fdc -drive
    old backup files it erases after `Warning! The backup files in A:\ will be erased`. Only CONTROL.004 is marked as
    the last diskette, and C.BIN's three parts give the original.
 
+## DISKCOPY and DISKCOMP
+
+Add two 1.44M floppy drives as in tests/lemu/m11-hardware (`fl0` and `fl1`, `unit=0` and `unit=1`) with blank images
+(`truncate -s 1474560`). Copy into C:\ with mtools DSKA0000.IMG and DSKA0010.IMG, DR-DOS DISKCOPY images of a 1.44M
+and a 720K disk from Aaru's test images (`Media image formats/DRI DISKCOPY`, unpacked with `lzip -d`), and MINE.IMG,
+made by `mkfs.fat -C -n MINE MINE.IMG 1440` with a HELLO.TXT in it.
+
+1. **Image to diskette.** `DISKCOPY C:\MINE.IMG A:` asks `Insert TARGET diskette in drive A:`, shows `Copying 80
+   tracks`, `18 sectors per track, 2 side(s)` and a new `Volume Serial Number is`, and asks `Copy another diskette
+   (Y/N)?`.
+2. **Diskette to diskette.** `DISKCOPY A: B: /V` asks for both diskettes at once and copies with another serial number;
+   `TYPE B:\HELLO.TXT` shows `hello` and `VOL B:` the new number. `DISKCOMP A: B:` says `Compare OK`, the serial
+   numbers left out. After `ECHO changed > B:\HELLO.TXT` it says `Compare error on` `side 1, track 0`.
+3. **Images.** `DISKCOPY C:\DSKA0000.IMG C:\D0.IMG` writes a file that `cmp` finds identical to DSKA0000.IMG, and
+   `DISKCOMP C:\DSKA0000.IMG C:\D0.IMG` says `Compare OK`. `DISKCOMP C:\DSKA0000.IMG C:\DSKA0010.IMG` says `Drive
+   types or diskette types not compatible` and `Compare process ended`.
+4. **A 720K disk.** With a blank 720K image in B: (`change fl1 f720.img raw`), `DISKCOPY C:\DSKA0010.IMG B: /V`,
+   `DISKCOMP C:\DSKA0010.IMG B:` says `Compare OK`, and `DISKCOPY B: C:\O10.IMG` writes a file identical to
+   DSKA0010.IMG, DR-DOS's footer included. With the 1.44M image in B: instead, DISKCOPY says `Formatting while copying`
+   and, as QEMU cannot give a 1.44M image a 720K format, `Unrecoverable write error on drive B:` and `Copy process
+   ended`; a program run after that, `DISKCOPY` again, starts as it should.
+5. **One drive.** `DISKCOPY A: A:` asks for the source, reads it, then asks for the target (`change fl0` to a blank
+   image); the copy differs from the source only in the serial number.
+
 ## Expected result
 
 Each program does what its scenario says, with the messages it gives.
