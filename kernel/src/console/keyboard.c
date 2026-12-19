@@ -48,6 +48,7 @@
 #include "core/log.h"
 #include "core/power.h"
 #include "core/work.h"
+#include "dev/mouse.h"
 #include "dev/ps2kbd.h"
 #include "dev/timer.h"
 #include "mm/kheap.h"
@@ -562,6 +563,33 @@ static bool aid_lock(void *context, uint8_t key)
     }
 }
 
+static volatile int  aid_mouse_device = -1;  ///< MouseKeys's mouse, once registered.
+static volatile bool aid_mouse_asked;
+
+/** MouseKeys's mouse is registered outside interrupts, the first time MouseKeys is turned on. */
+static void aid_mouse_register(void *argument)
+{
+    (void)argument;
+    aid_mouse_device = mouse_register("MouseKeys", DOS64_MOUSE_PS2, 0, 2, false);
+}
+
+/** MouseKeys moves its mouse: a mouse of its own, so that it works with or without one on the computer. */
+static void aid_mouse(void *context, int32_t dx, int32_t dy, uint8_t buttons)
+{
+    (void)context;
+
+    if(aid_mouse_device < 0)
+    {
+        if(!aid_mouse_asked) aid_mouse_asked = work_defer(aid_mouse_register, NULL);
+
+        return;
+    }
+
+    mouse_report_pixels(aid_mouse_device, dx, dy,
+                        (buttons & ACCESS_MOUSE_LEFT ? MOUSE_LEFT : 0) |
+                            (buttons & ACCESS_MOUSE_RIGHT ? MOUSE_RIGHT : 0));
+}
+
 /** The aids' time, for the keys they wait on. */
 static void aid_tick(uint64_t ticks) { access_tick(&aids, ticks); }
 
@@ -601,7 +629,7 @@ size_t keyboard_raw_read(uint16_t *events, size_t count)
 bool keyboard_init(void)
 {
     flags = KBD_NUM_LOCK;
-    access_init(&aids, aid_key, aid_sound, aid_lock, NULL);
+    access_init(&aids, aid_key, aid_sound, aid_lock, aid_mouse, NULL);
 
     if(!timer_on_tick(aid_tick)) klog("console", "the access aids have no timer");
 

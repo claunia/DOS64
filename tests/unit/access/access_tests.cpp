@@ -20,7 +20,7 @@
  * @file access_tests.cpp
  * @brief Tests of the keyboard's access aids: StickyKeys's latching, locking, chords, sounds, and turning it on and
  *        off; ToggleKeys's beeps, and Num Lock held to turn it on and off; the Keyboard Response group's SlowKeys,
- *        BounceKeys and RepeatKeys, and the right Shift held to turn it on and off.
+ *        BounceKeys and RepeatKeys, and the right Shift held to turn it on and off; MouseKeys's pointer and buttons.
  */
 
 #include <cstdio>
@@ -68,7 +68,15 @@ struct Filter
 
                 static_cast<Filter *>(context)->out.push_back(names[s]);
             },
-            [](void *context, uint8_t key) { return static_cast<Filter *>(context)->locks[key]; }, this);
+            [](void *context, uint8_t key) { return static_cast<Filter *>(context)->locks[key]; },
+            [](void *context, int32_t dx, int32_t dy, uint8_t buttons)
+            {
+                char text[32];
+
+                snprintf(text, sizeof(text), "M %d %d %u", dx, dy, buttons);
+                static_cast<Filter *>(context)->out.push_back(text);
+            },
+            this);
     }
 
     void Sticky(bool two_keys_off = false)
@@ -141,6 +149,10 @@ TEST(Access, Defaults)
     EXPECT_EQ(s.slow, 1000u);
     EXPECT_TRUE(s.slow_click);
     EXPECT_EQ(s.bounce, 0u);
+    EXPECT_FALSE(s.mouse);
+    EXPECT_TRUE(s.mouse_sound);
+    EXPECT_EQ(s.mouse_speed, 80u);
+    EXPECT_EQ(s.mouse_ramp, 1000u);
 }
 
 TEST(Access, OffPassesEverything)
@@ -511,6 +523,152 @@ TEST(Access, RightShiftHeld)
     f.Wait(20000);
     EXPECT_FALSE(f.filter.settings.response);
     EXPECT_EQ(f.Take(), (Out{"CLICK", "CLICK", "+36", "WARNING", "OFF"}));
+}
+
+/** Left Alt, left Shift and Num Lock, held together. */
+void MouseKeysSwitch(Filter &f)
+{
+    f.Press(KEY_LEFT_ALT);
+    f.Press(KEY_LEFT_SHIFT);
+    f.Tap(KEY_NUM_LOCK);
+    f.Release(KEY_LEFT_SHIFT);
+    f.Release(KEY_LEFT_ALT);
+}
+
+TEST(Access, MouseKeysOnAndOff)
+{
+    Filter f;
+
+    MouseKeysSwitch(f);
+    EXPECT_TRUE(f.filter.settings.mouse);
+    EXPECT_EQ(f.Take(), (Out{"+38", "+2A", "M 0 0 0", "ON", "-2A", "-38"}));  // Num Lock is not passed on.
+
+    MouseKeysSwitch(f);
+    EXPECT_FALSE(f.filter.settings.mouse);
+    EXPECT_EQ(f.Take(), (Out{"+38", "+2A", "OFF", "-45", "-2A", "-38"}));
+
+    // With StickyKeys, one after the other: the latched modifiers are let go.
+    f.Sticky();
+    f.Tap(KEY_LEFT_ALT);
+    f.Tap(KEY_LEFT_SHIFT);
+    f.Take();
+    f.Tap(KEY_NUM_LOCK);
+    EXPECT_TRUE(f.filter.settings.mouse);
+    EXPECT_EQ(f.Take(), (Out{"M 0 0 0", "ON", "-2A", "-38"}));
+}
+
+TEST(Access, MouseKeysMoves)
+{
+    Filter f;
+
+    MouseKeysSwitch(f);
+    f.Take();
+
+    // A tap moves a pixel.
+    f.Tap(KEY_KEYPAD_6);
+    EXPECT_EQ(f.Take(), (Out{"M 1 0 0"}));
+
+    // Held, it speeds up to 80 pixels a second in a second: 40 pixels in the first second, 80 in the next.
+    f.Press(KEY_KEYPAD_1);
+    f.Wait(1000);
+    f.Release(KEY_KEYPAD_1);
+
+    int32_t x = 0, y = 0;
+
+    for(const std::string &event : f.Take())
+    {
+        int      dx, dy;
+        unsigned b;
+
+        ASSERT_EQ(sscanf(event.c_str(), "M %d %d %u", &dx, &dy, &b), 3) << event;
+        x += dx;
+        y += dy;
+    }
+
+    EXPECT_EQ(x, -41);
+    EXPECT_EQ(y, 41);
+
+    f.Press(KEY_KEYPAD_8);
+    f.Wait(2000);
+    f.Release(KEY_KEYPAD_8);
+    y = 0;
+
+    for(const std::string &event : f.Take())
+    {
+        int      dx, dy;
+        unsigned b;
+
+        sscanf(event.c_str(), "M %d %d %u", &dx, &dy, &b);
+        y += dy;
+    }
+
+    EXPECT_EQ(y, -121);
+
+    // The keyboard's repeats of a key held add nothing.
+    f.Press(KEY_KEYPAD_4);
+    f.Press(KEY_KEYPAD_4);
+    f.Release(KEY_KEYPAD_4);
+    EXPECT_EQ(f.Take(), (Out{"M -1 0 0"}));
+}
+
+TEST(Access, MouseKeysButtons)
+{
+    Filter f;
+
+    MouseKeysSwitch(f);
+    f.Take();
+
+    // 5 holds the left button while it is held.
+    f.Press(KEY_KEYPAD_5);
+    f.Release(KEY_KEYPAD_5);
+    EXPECT_EQ(f.Take(), (Out{"M 0 0 1", "M 0 0 0"}));
+
+    // - makes it the right; * both.
+    f.Tap(KEY_KEYPAD_MINUS);
+    f.Tap(KEY_KEYPAD_5);
+    f.Tap(0x37);
+    f.Tap(KEY_KEYPAD_5);
+    EXPECT_EQ(f.Take(), (Out{"M 0 0 2", "M 0 0 0", "M 0 0 3", "M 0 0 0"}));
+
+    // 0 holds it down, while the pointer moves; the period lets it go.
+    f.Tap(KEY_KEYPAD_SLASH);
+    f.Tap(KEY_KEYPAD_0);
+    f.Tap(KEY_KEYPAD_2);
+    f.Tap(KEY_KEYPAD_PERIOD);
+    EXPECT_EQ(f.Take(), (Out{"M 0 0 1", "M 0 1 1", "M 0 0 0"}));
+
+    // + clicks twice.
+    f.Tap(KEY_KEYPAD_PLUS);
+    f.Wait(500);
+    EXPECT_EQ(f.Take(), (Out{"M 0 0 1", "M 0 0 0", "M 0 0 1", "M 0 0 0"}));
+}
+
+TEST(Access, MouseKeysNumLockGivesThePadBack)
+{
+    Filter f;
+
+    MouseKeysSwitch(f);
+    f.Take();
+
+    // Num Lock gives the keypad back, without changing its lock, and takes it again.
+    f.Tap(KEY_NUM_LOCK);
+    f.Tap(KEY_KEYPAD_6);
+    EXPECT_EQ(f.Take(), (Out{"+4D", "-4D"}));
+    EXPECT_FALSE(f.locks[KEY_NUM_LOCK]);
+
+    f.Tap(KEY_NUM_LOCK);
+    f.Tap(KEY_KEYPAD_6);
+    EXPECT_EQ(f.Take(), (Out{"M 1 0 0"}));
+
+    // Keys that are not the keypad's go on.
+    f.Tap(A);
+    EXPECT_EQ(f.Take(), (Out{"+1E", "-1E"}));
+
+    // Turned off, a button 0 held is let go.
+    f.Tap(KEY_KEYPAD_0);
+    f.Take();
+    MouseKeysSwitch(f);
+    EXPECT_EQ(f.Take(), (Out{"+38", "+2A", "M 0 0 0", "OFF", "-45", "-2A", "-38"}));
 }
 
 }  // namespace

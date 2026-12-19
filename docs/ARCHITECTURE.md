@@ -4149,3 +4149,14 @@ leaves BounceKeys out, as AccessDOS will not have both. The timers of the keys h
 on the keys as pressed, so that SlowKeys does not delay them: the right Shift held warns with three short beeps at 4
 seconds, turns the group on or off at 8, and, if it turned it on, sets its emergency settings at 12 (no repeat, no
 SlowKeys, BounceKeys at 1 s; two sirens) and at 16 (no repeat, SlowKeys at 2 s; three sirens).
+
+MouseKeys is a mouse of the kernel's own, registered as "MouseKeys" the first time it is turned on (from deferred work,
+as the keys come in interrupts), so it moves the pointer whether or not a mouse is plugged in, as AccessDOS needed
+FAKEMOUS.COM for. It moves the pointer by pixels with `mouse_report_pixels()`, which the program's mickey ratio,
+sensitivity and double speed threshold leave as they are, so that its top speed is the one set, in pixels a second
+(80 by default, AccessDOS's choices 10 to 360), reached after the time set (1 second by default, 1 to 4); the mickeys
+count what a mouse would have counted. A keypad key held moves the pointer a pixel at once, then a distance that grows
+with the square of the time until the top speed, and evenly after. Its keys are taken after the Keyboard Response
+group, so SlowKeys and BounceKeys work on them too, and before StickyKeys, whose latched Alt and Shift count for the
+Num Lock that turns it on. While it is on, Num Lock switches the keypad without changing its lock, so the keypad comes
+back as the numeric or cursor pad it was. The double click of + is four steps, 60 ms apart, from the tick.

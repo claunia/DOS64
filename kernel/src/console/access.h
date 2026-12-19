@@ -70,7 +70,11 @@ extern "C"
         uint32_t repeat_delay;           ///< RepeatKeys: milliseconds a key is held before it repeats.
         uint32_t slow;                   ///< SlowKeys: milliseconds a key is held before it is taken; 0 for off.
         bool     slow_click;             ///< SlowKeys: a click when a key is pressed, and another when it is taken.
-        uint32_t bounce;  ///< BounceKeys: milliseconds after its release a key is not taken again; 0 for off.
+        uint32_t bounce;       ///< BounceKeys: milliseconds after its release a key is not taken again; 0 for off.
+        bool     mouse;        ///< MouseKeys is on.
+        bool     mouse_sound;  ///< The sirens when left Alt, left Shift and Num Lock turn it on or off.
+        uint32_t mouse_speed;  ///< MouseKeys: the pointer's top speed, in pixels a second.
+        uint32_t mouse_ramp;   ///< MouseKeys: milliseconds a key is held before the pointer reaches its top speed.
     } access_settings;
 
     /** Passes a key event on, to the layout. */
@@ -81,6 +85,12 @@ extern "C"
 
     /** Whether the lock of a lock key, KEY_CAPS_LOCK, KEY_NUM_LOCK or KEY_SCROLL_LOCK, is on. */
     typedef bool (*access_lock_function)(void *context, uint8_t key);
+
+#define ACCESS_MOUSE_LEFT  0x01
+#define ACCESS_MOUSE_RIGHT 0x02
+
+    /** MouseKeys moves the pointer @p dx pixels right and @p dy down, with ACCESS_MOUSE_* @p buttons down after it. */
+    typedef void (*access_mouse_function)(void *context, int32_t dx, int32_t dy, uint8_t buttons);
 
     /** A modifier's StickyKeys state. */
     typedef enum
@@ -98,7 +108,9 @@ extern "C"
         access_key_function   key;
         access_sound_function sound;
         access_lock_function  lock;
+        access_mouse_function mouse;
         void                 *context;
+        uint64_t              now;  ///< The time of the event or tick being handled.
 
         uint8_t         down[32];         ///< The keys taken and not let go, a bit each.
         uint8_t         held[32];         ///< The keys held on the keyboard.
@@ -115,17 +127,27 @@ extern "C"
         uint64_t        repeat_at;          ///< When it repeats next.
         uint8_t         last_released;      ///< The last key let go, for BounceKeys.
         uint64_t        released_at;
+        bool            mouse_pad;       ///< The keypad is MouseKeys's; Num Lock gives it back while MouseKeys is on.
+        uint8_t         mouse_active;    ///< The buttons 5, + and 0 press: ACCESS_MOUSE_*.
+        uint8_t         mouse_locked;    ///< The buttons 0 holds down, until the period.
+        uint8_t         mouse_clicking;  ///< The buttons 5 holds down while it is held.
+        uint8_t         mouse_double;    ///< The buttons + holds down at this step of its double click.
+        unsigned        double_step;     ///< The steps of +'s double click left.
+        uint64_t        double_at;       ///< When the next one comes.
+        uint8_t         move_key;        ///< The keypad key moving the pointer, or 0.
+        uint64_t        move_since;      ///< When it was pressed.
+        int64_t         moved;           ///< Pixels it has moved the pointer.
     } access_filter;
 
     /** AccessDOS's settings: every aid off, with the sounds and choices it starts with. */
     void access_defaults(access_settings *settings);
 
     /**
-     * Sets up @p filter with the default settings; @p key and @p sound get what it gives out, and @p lock tells it the
-     * locks the layout keeps.
+     * Sets up @p filter with the default settings; @p key, @p sound and @p mouse get what it gives out, and @p lock
+     * tells it the locks the layout keeps.
      */
     void access_init(access_filter *filter, access_key_function key, access_sound_function sound,
-                     access_lock_function lock, void *context);
+                     access_lock_function lock, access_mouse_function mouse, void *context);
 
     /** Changes the settings; a modifier StickyKeys held down is let go when StickyKeys goes off. */
     void access_set(access_filter *filter, const access_settings *settings);

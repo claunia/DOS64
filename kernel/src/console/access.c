@@ -18,7 +18,8 @@
  */
 /**
  * @file access.c
- * @brief The keyboard's access aids, after AccessDOS: StickyKeys, ToggleKeys and the Keyboard Response group.
+ * @brief The keyboard's access aids, after AccessDOS: StickyKeys, ToggleKeys, the Keyboard Response group and
+ *        MouseKeys.
  *
  * StickyKeys lets Shift, Ctrl and Alt be pressed one at a time. A modifier pressed once is latched: it is down for
  * the next key that is not a modifier, and let go after it. Pressed twice it is locked, down until it is pressed a
@@ -37,6 +38,12 @@
  * seconds, as a warning, then at 8 the group goes on or off; if it went on, at 12 seconds its first emergency
  * settings take over (no repeat, no SlowKeys, BounceKeys at 1 second) and at 16 its second (no repeat, SlowKeys at 2
  * seconds), for someone who cannot use the keyboard otherwise.
+ *
+ * MouseKeys makes the numeric keypad a mouse. Left Alt, left Shift and Num Lock pressed together, or with StickyKeys
+ * one after the other, turn it on and off; while it is on, Num Lock gives the keypad back, as a numeric or cursor pad,
+ * and takes it again. 1 to 4 and 6 to 9 move the pointer that way: a pixel at once, then faster and faster, to the top
+ * speed after the time set. / makes the left button the one the others press, * both, - the right; 5 presses it while
+ * it is held, + clicks it twice, 0 holds it down and the period lets it go.
  */
 
 #include "console/access.h"
@@ -45,6 +52,8 @@ static const uint8_t modifier_keys[ACCESS_MODIFIERS] = {KEY_LEFT_SHIFT, KEY_RIGH
                                                         KEY_RIGHT_CTRL, KEY_LEFT_ALT,    KEY_RIGHT_ALT};
 
 #define SHIFT_TIMES   5     ///< Shift pressed this many times in a row turns StickyKeys on and off.
+#define KEYPAD_STAR   0x37  ///< The keypad's *, which kbd/scancode.h has no name for.
+#define DOUBLE_STEP   60    ///< Milliseconds between the presses and releases of +'s double click.
 #define NUM_LOCK_HOLD 5000  ///< Milliseconds Num Lock is held to turn ToggleKeys on and off.
 
 // The right Shift held: the warning, the group on or off, and its two emergency settings, in milliseconds.
@@ -69,13 +78,23 @@ void access_defaults(access_settings *settings)
                                   .repeat_delay          = 1000,
                                   .slow                  = 1000,
                                   .slow_click            = true,
-                                  .bounce                = 0};
+                                  .bounce                = 0,
+                                  .mouse                 = false,
+                                  .mouse_sound           = true,
+                                  .mouse_speed           = 80,
+                                  .mouse_ramp            = 1000};
 }
 
 void access_init(access_filter *filter, access_key_function key, access_sound_function sound, access_lock_function lock,
-                 void *context)
+                 access_mouse_function mouse, void *context)
 {
-    *filter = (access_filter){.key = key, .sound = sound, .lock = lock, .context = context};
+    *filter = (access_filter){.key          = key,
+                              .sound        = sound,
+                              .lock         = lock,
+                              .mouse        = mouse,
+                              .context      = context,
+                              .mouse_pad    = true,
+                              .mouse_active = ACCESS_MOUSE_LEFT};
     access_defaults(&filter->settings);
 }
 
@@ -166,9 +185,13 @@ static void sticky_switch(access_filter *f, bool on)
     if(f->settings.sticky_sound_on_off) sound(f, on ? ACCESS_SOUND_ON : ACCESS_SOUND_OFF);
 }
 
+static void mouse_stop(access_filter *f);
+
 void access_set(access_filter *filter, const access_settings *settings)
 {
     if(filter->settings.sticky && !settings->sticky) drop_modifiers(filter);
+    if(filter->settings.mouse && !settings->mouse) mouse_stop(filter);
+    if(!filter->settings.mouse && settings->mouse) filter->mouse_pad = true;
 
     filter->settings = *settings;
 }
@@ -229,11 +252,9 @@ static void sticky_modifier(access_filter *f, int m, bool released)
     }
 }
 
-/** A key that is no modifier pressed while StickyKeys is on: the latched modifiers are let go after it. */
-static void sticky_key(access_filter *f, uint8_t key)
+/** The latched modifiers are let go, after the key they were for; those held on the keyboard go with their release. */
+static void release_latched(access_filter *f)
 {
-    pass(f, key, false);
-
     for(int i = 0; i < ACCESS_MODIFIERS; i++)
     {
         if(f->modifiers[i] == ACCESS_MODIFIER_UP) continue;
@@ -253,6 +274,230 @@ static void sticky_key(access_filter *f, uint8_t key)
     }
 }
 
+/** A key that is no modifier pressed while StickyKeys is on: the latched modifiers are let go after it. */
+static void sticky_key(access_filter *f, uint8_t key)
+{
+    pass(f, key, false);
+    release_latched(f);
+}
+
+// ----- MouseKeys
+
+/** The buttons MouseKeys has down. */
+static uint8_t mouse_buttons(const access_filter *f)
+{ return (uint8_t)(f->mouse_locked | f->mouse_clicking | f->mouse_double); }
+
+static void mouse_report(access_filter *f, int32_t dx, int32_t dy)
+{
+    if(f->mouse) f->mouse(f->context, dx, dy, mouse_buttons(f));
+}
+
+/** MouseKeys stops: the pointer and the buttons it holds are let go. */
+static void mouse_stop(access_filter *f)
+{
+    bool held = mouse_buttons(f);
+
+    f->mouse_locked = f->mouse_clicking = f->mouse_double = 0;
+    f->double_step                                        = 0;
+    f->move_key                                           = 0;
+
+    if(held) mouse_report(f, 0, 0);
+}
+
+static void mouse_switch(access_filter *f, bool on)
+{
+    if(!on) mouse_stop(f);
+
+    f->settings.mouse = on;
+    f->mouse_pad      = true;
+
+    // A mouse that moves nothing yet, so that it is there to move.
+    if(on) mouse_report(f, 0, 0);
+
+    if(f->settings.mouse_sound) sound(f, on ? ACCESS_SOUND_ON : ACCESS_SOUND_OFF);
+}
+
+/** The keypad key's direction, or false for one that does not move the pointer. */
+static bool direction(uint8_t key, int32_t *dx, int32_t *dy)
+{
+    switch(key)
+    {
+        case KEY_KEYPAD_7:
+            *dx = -1;
+            *dy = -1;
+            return true;
+        case KEY_KEYPAD_8:
+            *dx = 0;
+            *dy = -1;
+            return true;
+        case KEY_KEYPAD_9:
+            *dx = 1;
+            *dy = -1;
+            return true;
+        case KEY_KEYPAD_4:
+            *dx = -1;
+            *dy = 0;
+            return true;
+        case KEY_KEYPAD_6:
+            *dx = 1;
+            *dy = 0;
+            return true;
+        case KEY_KEYPAD_1:
+            *dx = -1;
+            *dy = 1;
+            return true;
+        case KEY_KEYPAD_2:
+            *dx = 0;
+            *dy = 1;
+            return true;
+        case KEY_KEYPAD_3:
+            *dx = 1;
+            *dy = 1;
+            return true;
+        default:
+            return false;
+    }
+}
+
+static bool is_mouse_key(uint8_t key)
+{
+    int32_t dx, dy;
+
+    return direction(key, &dx, &dy) || key == KEY_KEYPAD_5 || key == KEY_KEYPAD_0 || key == KEY_KEYPAD_PERIOD ||
+           key == KEY_KEYPAD_PLUS || key == KEY_KEYPAD_MINUS || key == KEYPAD_STAR || key == KEY_KEYPAD_SLASH;
+}
+
+/** A keypad key MouseKeys takes: pressed (not the keyboard's repeats) or let go. */
+static void mouse_key(access_filter *f, uint8_t key, bool released, bool repeat)
+{
+    int32_t dx, dy;
+
+    if(repeat) return;
+
+    if(direction(key, &dx, &dy))
+    {
+        if(released)
+        {
+            if(f->move_key == key) f->move_key = 0;
+
+            return;
+        }
+
+        // A pixel at once, so that a tap moves it by one; holding it, the tick does the rest.
+        f->move_key   = key;
+        f->move_since = f->now;
+        f->moved      = 1;
+        mouse_report(f, dx, dy);
+        return;
+    }
+
+    if(key == KEY_KEYPAD_5)
+    {
+        f->mouse_clicking = released ? 0 : f->mouse_active;
+        mouse_report(f, 0, 0);
+        return;
+    }
+
+    if(released) return;
+
+    switch(key)
+    {
+        case KEY_KEYPAD_SLASH:
+            f->mouse_active = ACCESS_MOUSE_LEFT;
+            break;
+        case KEYPAD_STAR:
+            f->mouse_active = ACCESS_MOUSE_LEFT | ACCESS_MOUSE_RIGHT;
+            break;
+        case KEY_KEYPAD_MINUS:
+            f->mouse_active = ACCESS_MOUSE_RIGHT;
+            break;
+        case KEY_KEYPAD_0:
+            f->mouse_locked |= f->mouse_active;
+            mouse_report(f, 0, 0);
+            break;
+        case KEY_KEYPAD_PERIOD:
+            f->mouse_locked = 0;
+            mouse_report(f, 0, 0);
+            break;
+        case KEY_KEYPAD_PLUS:
+            // Down, up, down, up: the first step now, the others from the tick.
+            f->mouse_double = f->mouse_active;
+            f->double_step  = 3;
+            f->double_at    = f->now + DOUBLE_STEP;
+            mouse_report(f, 0, 0);
+            break;
+    }
+}
+
+/** Whether left Alt or left Shift is down, held or latched by StickyKeys. */
+static bool modifier_down(const access_filter *f, uint8_t key)
+{
+    int m = modifier_index(key);
+
+    return is_down(f, key) || (m >= 0 && f->modifiers[m] != ACCESS_MODIFIER_UP);
+}
+
+/** MouseKeys's part of a key taken; true when it was MouseKeys's. */
+static bool mouse_event(access_filter *f, kbd_event event, bool repeat)
+{
+    // Left Alt, left Shift and Num Lock turn it on and off; latched modifiers were for this key.
+    if(event.key == KEY_NUM_LOCK && !event.released && !repeat && modifier_down(f, KEY_LEFT_ALT) &&
+       modifier_down(f, KEY_LEFT_SHIFT))
+    {
+        mouse_switch(f, !f->settings.mouse);
+        release_latched(f);
+        return true;
+    }
+
+    if(!f->settings.mouse) return false;
+
+    // Num Lock switches the keypad between MouseKeys and what it was, its lock left as it is.
+    if(event.key == KEY_NUM_LOCK)
+    {
+        if(!event.released && !repeat)
+        {
+            f->mouse_pad = !f->mouse_pad;
+
+            if(!f->mouse_pad) mouse_stop(f);
+        }
+
+        return true;
+    }
+
+    if(!f->mouse_pad || !is_mouse_key(event.key)) return false;
+
+    mouse_key(f, event.key, event.released, repeat);
+    return true;
+}
+
+/** MouseKeys's time: the pointer moves on, faster and faster, and +'s double click goes on. */
+static void mouse_tick(access_filter *f)
+{
+    if(f->double_step && f->now >= f->double_at)
+    {
+        f->double_step--;
+        f->mouse_double = f->double_step & 1 ? f->mouse_active : 0;  // Up, down, up.
+        f->double_at    = f->now + DOUBLE_STEP;
+        mouse_report(f, 0, 0);
+    }
+
+    int32_t dx, dy;
+
+    if(!f->move_key || !is_down(f, f->move_key) || !direction(f->move_key, &dx, &dy)) return;
+
+    // The distance grows with the square of the time until the top speed, then evenly: in thousandths of a pixel.
+    int64_t t     = (int64_t)(f->now - f->move_since);
+    int64_t ramp  = f->settings.mouse_ramp ? f->settings.mouse_ramp : 1;
+    int64_t speed = f->settings.mouse_speed;
+    int64_t far   = t < ramp ? speed * t * t / (2 * ramp) : speed * ramp / 2 + speed * (t - ramp);
+    int64_t step  = 1 + far / 1000 - f->moved;
+
+    if(step <= 0) return;
+
+    f->moved += step;
+    mouse_report(f, (int32_t)(dx * step), (int32_t)(dy * step));
+}
+
 /** A key event taken: the Keyboard Response group let it through, or made it; StickyKeys and ToggleKeys see it. */
 static void take_event(access_filter *f, kbd_event event)
 {
@@ -262,6 +507,8 @@ static void take_event(access_filter *f, kbd_event event)
     int  m      = modifier_index(event.key);
 
     set_down(f, event.key, !event.released);
+
+    if(mouse_event(f, event, repeat)) return;
 
     // Shift five times in a row, with no other key between, turns StickyKeys on and off.
     if(!event.released && !repeat)
@@ -326,6 +573,8 @@ void access_event(access_filter *filter, kbd_event event, uint64_t now)
 {
     access_filter *f   = filter;
     uint8_t        key = event.key;
+
+    f->now = now;
 
     if(!event.released)
     {
@@ -425,6 +674,10 @@ static void right_shift_held(access_filter *f, uint64_t held)
 void access_tick(access_filter *filter, uint64_t now)
 {
     access_filter *f = filter;
+
+    f->now = now;
+
+    if(f->settings.mouse) mouse_tick(f);
 
     if(bit(f->held, KEY_NUM_LOCK) && !f->num_lock_held && now - f->pressed_at[KEY_NUM_LOCK] >= NUM_LOCK_HOLD)
     {

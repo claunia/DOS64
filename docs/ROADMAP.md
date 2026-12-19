@@ -893,7 +893,7 @@ hardware or feature does not apply).
         only once held for the acceptance delay, with clicks) and BounceKeys (a key pressed again within the debounce
         time ignored), turned on and off together by the right Shift held 8 seconds, with the warning at 4, and its
         emergency settings at 12 and 16; unit tested
-  - [ ] MouseKeys: the numeric keypad moves the mouse pointer, at a speed that grows, and presses and holds its
+  - [x] MouseKeys: the numeric keypad moves the mouse pointer, at a speed that grows, and presses and holds its
         buttons; left Alt, left Shift and Num Lock together turn it on and off, and Num Lock switches the keypad
   - [ ] ShowSounds: a symbol in the top left corner of the screen for each kind of sound, or the whole screen
         flashing, when the computer beeps or makes a sound
