@@ -22,7 +22,7 @@
 if(DOS64_BUILD_SDK)
     foreach(program append assign attrib chkdsk choice debug defrag deltree devload dpms edit edlin eject emm386 exe2bin
                     fc fdisk fep find format ftp help himem installhw ipconfig join keyb label mem mirror mixer mode
-                    more net nlsfunc ping pkg power print replace scandisk server setup setver smartdrv sort subst
+                    more net nlsfunc ping pkg power print replace rexx scandisk server setup setver smartdrv sort subst
                     sys sysinfo telnet undelete unformat xcopy)
         string(TOUPPER ${program} name)
         dos64_add_sdk_program(${program} "${CMAKE_CURRENT_SOURCE_DIR}/${program}" ${name}.EXE)

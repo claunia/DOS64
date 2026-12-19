@@ -390,6 +390,49 @@ a 200 MiB FAT16 partition (type 06h) holding KEEP.TXT and free space after it.
    clean, and DOS64 starts from it alone. On a disk whose four primary slots are taken, the screens grey exFAT for its
    partitions and its free space with "no room in the partition table".
 
+## REXX
+
+The live USB image (`dos64-usb-live.img`), with TEST.REX, HALT.REX and BAD.REX copied to its root with mtools. TEST.REX:
+
+```rexx
+/* DOS64's REXX test */
+parse version v; say 'Hello from' v 'on' address()
+parse arg first rest
+say 'Arguments:' first '/' rest
+say '2**100 =' 2**100 ', 22/7 =' 22/7
+numeric digits 30
+say 'sqrt-ish:' 2/3
+call lineout 'C:\REXXTEST.TXT', 'first line'
+call lineout 'C:\REXXTEST.TXT', 'second line'
+call lineout 'C:\REXXTEST.TXT'
+say 'Size:' stream('C:\REXXTEST.TXT', 'c', 'query size')
+do while lines('C:\REXXTEST.TXT') > 0
+  say 'Read:' linein('C:\REXXTEST.TXT')
+end
+call stream 'C:\REXXTEST.TXT', 'c', 'close'
+'VER'
+say 'RC of VER:' rc
+address command 'ECHO through ADDRESS COMMAND'
+address system 'DIR /B C:\DOS64\R*.EXE' with output stem out.
+say 'Captured' out.0 'lines; first:' out.1
+say 'Directory:' directory()
+say 'Done'
+```
+
+HALT.REX is `signal on halt`, a loop of 100 that SAYs `tick` and its number and calls `sleep 1`, then `say 'not
+halted'`, and a `halt:` label that SAYs `HALT trapped at line` and SIGL. BAD.REX holds `say (`.
+
+1. **A script.** `REXX TEST.REX a b` says `Hello from REXX-Regina_3.9.6 5.00 29 Apr 2024 on SYSTEM`, the arguments
+   `a / b`, `1.26765061E+30` and `3.14285714`, thirty digits of 2/3, `Size: 25` and the two lines read back; VER's line
+   and `RC of VER: 0`, `through ADDRESS COMMAND`, `Captured 3 lines; first: REPLACE.EXE`, `Directory: C:\` and
+   `Done`.
+2. **Ctrl-C.** `REXX HALT.REX`, then Ctrl-C after a few ticks: `^C` shows on a line of its own and the script says
+   `HALT trapped at line 4`, never `not halted`.
+3. **Errors.** `REXX BAD` finds BAD.REX and says `Error 64 running "C:\BAD.REX": [Syntax error while parsing]` and
+   `Error 64.1`; `ECHO %?` gives 192, Regina's -64.
+4. **The usage.** `REXX /?` and `REXX -h` show the usage and leave `%?` 0; `REXX -v` says
+   `REXX-Regina_3.9.6 5.00 29 Apr 2024 (64 bit)`.
+
 ## Expected result
 
 Each program does what its scenario says, with the messages it gives.

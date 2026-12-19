@@ -1,0 +1,45 @@
+.topic REXX
+.title REXX
+Runs a program written in REXX, the language PC-DOS 7 came with. DOS64's
+REXX is Regina REXX 3.9.6, which runs REXX as its standard, ANSI X3.274,
+describes it, with Regina's own functions besides.
+
+REXX [switches] [[drive:][path]filename [arguments]]
+
+  filename      The REXX program to run.
+  arguments     What the program gets with PARSE ARG.
+  -a            Gives the program its arguments one by one, as ARG(1),
+                ARG(2) and so on, rather than as one string.
+  -t[char]      Traces the program, as TRACE does, with A by default.
+  -i[char]      Traces the program and stops after each clause.
+  -r            Restricted: the program cannot run commands or write
+                files.
+  -oOPTIONS     Sets Regina's OPTIONS, as the OPTIONS instruction does.
+  -c in out     Tokenises the program in into the file out.
+  -e file       Runs a tokenised program.
+  -v[char]      Shows Regina's version and ends.
+  -h            Shows Regina's own usage.
+.page Notes
+Without a filename, REXX reads the program from its standard input. A
+program's commands, its ADDRESS COMMAND and the commands it gives as
+expressions, run through COMMAND.COM, as typed at the prompt; ADDRESS
+WITH redirects their input and output through temporary files. RC is the
+command's exit code.
+
+Files are read and written with STREAM, LINEIN, LINEOUT, CHARIN and
+CHAROUT, by their names, long names included. Ctrl-C raises the HALT
+condition, which a program can trap with SIGNAL ON HALT or CALL ON HALT.
+
+A queue name with @host, as QUEUE@server, reaches the queue of a Regina
+rxstack server on another computer, over the network.
+
+Related: <COMMAND>
+.page Examples
+  REXX HELLO.REX
+Runs HELLO.REX.
+
+  REXX -tR HELLO.REX
+Runs HELLO.REX, showing each result as it is worked out.
+
+  REXX -v
+Shows the version of Regina DOS64's REXX is.

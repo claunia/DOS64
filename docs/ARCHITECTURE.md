@@ -3871,6 +3871,22 @@ extensions, into BootInfo, whose version becomes 2; `DOS64_SYS_VIDEO_EDID` gives
 please: SYSINFO decodes the base block. Firmware that installs neither, as OVMF's video drivers do not, gives none, and
 the system call says so. The native drivers of M20 will read the EDID themselves.
 
+### D220: REXX is Regina, built as its DOS port on a layer over DOS64's API
+
+2026-12-19. PC-DOS 7's REXX was IBM's own, which is not free; Regina REXX, LGPL-2.0-or-later, is the free REXX that runs
+on DOS, OS/2 and Windows and has OS/2's and PC-DOS's functions. Its release is imported as it is in
+`third_party/regina`, copied with `apps/rexx/patches` applied into the build directory and built with the SDK as
+`REXX.EXE` from the objects its DJGPP makefile lists, defining `DOS`, so that names, paths, line ends and its OS layer
+are DOS's. What it takes from POSIX, D111 keeps out of the SDK: `apps/rexx/include` gives it the headers it includes,
+which all take `dos64rexx.h`, and `apps/rexx/dos64.c` implements them on DOS64's calls: handles, `stat()` from the
+file's information, `dup2()` as DOS64's redirection, `_fullpath()` as TRUENAME, `system()` as `COMSPEC /C` run through
+`dos64_exec`, SIGINT as the Ctrl-C handler, which returns 1 so that Regina raises HALT and goes on, and the sockets of
+its external queue (`RXQUEUE`, `queue@host`) as DOS64's. DOS's interface, `<dos.h>`, is the SDK's (D221). Commands run
+through COMMAND.COM, and `ADDRESS ... WITH` redirects them through temporary files in `%TEMP%`, as on DOS. The patches
+are the few lines where Regina must know it is on DOS64: 64 bits, `USERID()`, the OS layer's name, the CPU time,
+`closesocket()`, a drive's root in full names, and `/?`. As on DOS, a Ctrl-C waiting is noticed by cooked console
+output, which drops what it had left to write, so that a script that only SAYs and sleeps can be halted.
+
 ### D221: The SDK has the DOS C libraries' `<dos.h>`
 
 2026-12-19. Programs written for DOS's C compilers, and the ports that have a DOS build, as Regina's, use `<dos.h>`:
