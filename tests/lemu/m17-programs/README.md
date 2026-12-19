@@ -118,6 +118,38 @@ made by `mkfs.fat -C -n MINE MINE.IMG 1440` with a HELLO.TXT in it.
 5. **One drive.** `DISKCOPY A: A:` asks for the source, reads it, then asks for the target (`change fl0` to a blank
    image); the copy differs from the source only in the serial number.
 
+## EDLIN
+
+T.TXT holds `first line`, `second line` and `third`, with CR LF line ends; S.TXT holds the commands `2`,
+`SECOND line`, `#I`, `fourth`, `fifth`, a line of Ctrl+Z, `1,$Rline`, Ctrl+Z and `LINE` on one line, `1Sfif`,
+`2,3,1M`, `1,1,#C`, `5D;L` and `E`, each ending with CR LF; both copied in with mtools.
+
+1. **A script.** `EDLIN T.TXT < S.TXT` says `End of input file`, then lists the lines; `TYPE T.TXT` shows
+   `SECOND LINE`, `third`, `first LINE`, `fourth` and `SECOND LINE`, and `TYPE T.BAK` the three lines as they were.
+2. **Editing a line.** `EDLIN T.TXT`, then `1`: the line is shown as `       1:*SECOND LINE` and asked for again;
+   F1 copies a character of it, F2 and a letter up to that letter, F4 and a letter skip to it, F3 the rest, F5 shows
+   `@` and starts again with the line typed as the template; Enter alone, or Esc then Enter, leaves the line.
+3. **Inserting.** `4I` asks for lines with `       4:*`, `       5:*`; `C:\PATH\t` is kept as typed; Ctrl+C ends
+   insert mode without the line being typed, and so does a line starting with F6 (`^Z`).
+4. **Searching and replacing.** `1?SLINE` shows each line with `LINE` and asks `O.K.?`: N goes on to the next, Y
+   stops there. `1,5?RLINE`, F6, `row` shows each line as it would be and asks the same. `S` and `R` alone take the
+   last strings again.
+5. **The rest.** `?` lists the commands, `A` says `End of input file`, `P` shows the lines after the current one,
+   Ctrl+C at the `*` prompt gives a new prompt, `Q` asks `Abort edit (Y/N)?`. `EDLIN T.BAK` says `Cannot edit .BAK
+   file--rename file`, and `EDLIN` alone `File name must be specified`.
+
+## EXE2BIN
+
+Three files made on the host: C.EXE, an .EXE with CS:IP 0000:0100 whose code is `B4 4C CD 21` and `COMTEST`;
+B.EXE, with CS:IP 0000:0000, code `B8 00 00 BB 10 00` and `BINTEST`, and two relocations, at offsets 4 and 1, listed
+in that order; and N.EXE, which is not an .EXE.
+
+1. **A .COM file.** `EXE2BIN C C.COM` says nothing; C.COM is the code without the first 100h bytes.
+2. **Relocations.** `EXE2BIN B` asks `Fix-ups needed - base segment (hex):`; with `1234`, B.BIN begins
+   `B8 34 12 BB 44 12`. `EXE2BIN /R /L=0x2000 b.exe B2.BIN` lists the two relocations and writes `B8 00 20 BB 10 20`.
+3. **Errors.** `EXE2BIN N` says `File cannot be converted`, `EXE2BIN NOPE` `File not found`, and `EXE2BIN` alone
+   `Required parameter missing` and the usage.
+
 ## Expected result
 
 Each program does what its scenario says, with the messages it gives.

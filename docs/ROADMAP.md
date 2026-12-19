@@ -750,7 +750,8 @@ hardware or feature does not apply).
       image to an image, and comparing images with disks or images. The format is the raw sectors followed by a footer
       with the `DiskImage 2.01 (C) 1990,1991 Digital Research Inc` signature and two copies of a BPB-like record
       (Aaru's `DriDiskCopy` plugin documents it) (D184)
-- [ ] `EDLIN`, `EXE2BIN`, `EXPAND`
+- [x] `EDLIN` (D186) and `EXE2BIN` (D187), from FreeDOS's; `EXPAND`, which only unpacked MS-DOS's own installation
+      files, is left out
 - [ ] `FASTOPEN`, `SMARTDRV`, `SHARE`
 - [ ] `GRAFTABL`, `GRAPHICS`, `DISPLAY.SYS`, `DRIVER.SYS`, `RAMDRIVE.SYS`
 - [x] `ANSI.SYS`: a driver that makes the console carry out ANSI escape sequences, which it drops without it, and
