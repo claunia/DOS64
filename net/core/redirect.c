@@ -32,6 +32,7 @@
 #include <dos64/syscalls.h>
 #include <fs/fs.h>
 
+#include "core/clock.h"
 #include "core/ipstack.h"
 #include "core/syscall.h"
 #include "core/work.h"
@@ -243,8 +244,13 @@ DOS64_KERNEL_API bool dos64k_date_time(dos64_date_time *now)
 {
     rtc_time t;
 
-    if(!rtc_get(&t)) return false;
+    // The clock's local time, which the RTC holds only with RTC=LOCAL (D255).
+    clock_local(&t, NULL);
 
     *now = (dos64_date_time){t.year, t.month, t.day, t.hour, t.minute, t.second};
     return true;
 }
+
+DOS64_KERNEL_API int64_t dos64k_local_time(int64_t utc) { return tz_local(clock_zone(), utc); }
+
+DOS64_KERNEL_API int64_t dos64k_utc_time(int64_t local) { return tz_utc_of(clock_zone(), local); }

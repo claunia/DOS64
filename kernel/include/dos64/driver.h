@@ -40,8 +40,8 @@ extern "C"
 /// 3: PCI, DMA, interrupts, deferred work and network interfaces (D128). 4: promiscuous network cards (D132).
 /// 5: reading files, such as a card's firmware, ISA interrupts, and lines on the console (D134, D135).
 /// 6: USB devices (D138).
-/// 10: audio devices (D163).
-#define DOS64_DRIVER_ABI 10
+/// 10: audio devices (D163). 11: local time in the zone, and back (D257).
+#define DOS64_DRIVER_ABI 11
 
     /** What DriverEntry is told. */
     typedef struct
@@ -482,8 +482,16 @@ extern "C"
         uint8_t  month, day, hour, minute, second;
     } dos64_date_time;
 
-    /** The system's clock now: false when it cannot be read. */
+    /** The system's clock now, local time in the zone: false when it cannot be read. */
     DOS64_KERNEL_API bool dos64k_date_time(dos64_date_time *now);
+
+    /**
+     * Seconds since 1970: the local time of UTC @p utc in the zone CONFIG.SYS's TZ= names, counted as if it were UTC,
+     * at the offset in force then; and the UTC of local time @p local, of an hour that repeats the first (ABI 11,
+     * D257).
+     */
+    DOS64_KERNEL_API int64_t dos64k_local_time(int64_t utc);
+    DOS64_KERNEL_API int64_t dos64k_utc_time(int64_t local);
 
     /**
      * The driver's entry point: 0 to stay loaded, or a negated DOS64_E_* code to be unloaded, which the driver must
