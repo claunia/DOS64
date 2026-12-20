@@ -2566,7 +2566,7 @@ the middle of the shell's line.
 2026-12-18. USB Ethernet adapters with vendors' own protocols (ASIX's AX88772 and AX88179, Realtek's RTL8152 and
 RTL8153) get a loadable module each, as OpenBSD and Linux have a driver each, so that `CONFIG.SYS` loads only what a
 machine has: `ASIX.SYS`, `AX88179.SYS`, `RTL8152.SYS`. `USBNET.SYS` keeps the classes (RNDIS, CDC-ECM, CDC-NCM); iPhones
-have `IPHETH.SYS`, which M21's pairing will join. Each module links the same common part, `drivers/net/usbnet/usbnet.c`,
+have `IPHETH.SYS`, which M22's pairing will join. Each module links the same common part, `drivers/net/usbnet/usbnet.c`,
 with a file of its own that defines its `dos64_link_name` and a `usbnet_module`: whether it takes the classes, whether
 it takes iPhones, and a table of the vendor and product IDs it takes, each with its chip. The common part finds the
 device, sets up its bulk endpoints, keeps its bulk IN endpoint listening into a ring, polls it with NAPI, sends frames,
@@ -2803,7 +2803,7 @@ replacing that server's earlier one; the program then connects again. Programs a
 always, no). `dos64_tls_connect()` takes the server's port for that. A company's or private CA is imported by copying
 its PEM file into `\DOS64\CERTS`: without a file of the program's own, the roots are DOS64's bundle (or
 `%SSL_CERT_FILE%`) and every other `.PEM` file there. SMB over TCP has no certificates: the server is authenticated by
-NTLM, and its messages by signing; certificates come with SMB over QUIC, in M27, whose SMB.SYS would read the
+NTLM, and its messages by signing; certificates come with SMB over QUIC, in M28, whose SMB.SYS would read the
 same store, `NET USE` asking the user. Tested with TLSTEST against OpenSSL's s_server: refused, once (asked again on
 the next run), always (not asked again, ACCEPTED.TXT written), a changed certificate refused over TLS 1.2, an imported
 CA trusted while www.google.com still verifies, and a wrong name refused even under the imported CA.
@@ -3870,7 +3870,7 @@ AX=4F15h did on BIOS machines. UEFI's GOP drivers read it themselves, and may in
 looks for them on the handle of the GOP it chose, the active one first, and copies up to 1 KiB, the base block and seven
 extensions, into BootInfo, whose version becomes 2; `DOS64_SYS_VIDEO_EDID` gives it to programs, which read it as they
 please: SYSINFO decodes the base block. Firmware that installs neither, as OVMF's video drivers do not, gives none, and
-the system call says so. The native drivers of M30 will read the EDID themselves.
+the system call says so. The native drivers of M31 will read the EDID themselves.
 
 ### D220: REXX is Regina, built as its DOS port on a layer over DOS64's API
 
@@ -4292,7 +4292,7 @@ The security directory is `C:\DOS64` on the drive DOS64 started from until LOGIN
 `\DRDOS` from its command line. Turning security on secures the FAT partitions of the disk DOS64 started from, MBR or
 GPT, writes the Master Key's hash into its MBR, or its protective MBR, and the User Key's into USER.SYS; turning it off
 undoes it; both need the Master Key while it is on. The system calls are DOS64_SYS_SECURITY_GET, _KEY, which checks a
-key and opens the disks it is the Master Key of, _DIRECTORY and _SET, which CONFIGURE (M20) is to use.
+key and opens the disks it is the Master Key of, _DIRECTORY and _SET, which CONFIGURE (M21) is to use.
 
 ### D243: LOGIN asks for a key when CONFIG.SYS runs it, and shows or sets the security directory otherwise
 

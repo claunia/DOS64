@@ -599,7 +599,7 @@ sample that links into a working program.
       RTL8152, RTL8153, RTL8153B, RTL8153D, RTL8156 and RTL8156B; not the RTL8157 and RTL8159, whose PHY needs firmware
 - [ ] Test `ASIX.SYS`, `AX88179.SYS` and `RTL8152.SYS` on real adapters: DHCP, PING with 1400 bytes, a large SMB
       copy, and unplugging the cable and the adapter
-- [ ] Test iPhone USB tethering on real hardware: DHCP from Personal Hotspot, PING and DNS through it, once M21
+- [ ] Test iPhone USB tethering on real hardware: DHCP from Personal Hotspot, PING and DNS through it, once M22
       pairs DOS64 with the iPhone
 - [x] CDC-NCM USB network devices in `USBNET.SYS`: NCM's transfer blocks (NTH16 and NDP16) around the frames
 - [x] LEMU's e1000 82543GC (`e1000-82543gc`), which E1000.SYS already takes (LEMU, unlike QEMU, has these cards)
@@ -647,7 +647,7 @@ sample that links into a working program.
       password change
 - [x] mbedTLS in the SDK: the library (Apache-2.0) as a third-party submodule, built for DOS64 programs with its
       entropy from the CPU's RDSEED and RDRAND, and a small TLS client interface over DOS64's sockets for programs,
-      `<dos64/tls.h>`; M21's iPhone pairing uses it too (D146)
+      `<dos64/tls.h>`; M22's iPhone pairing uses it too (D146)
 - [x] The SMB client as a loadable driver outside the kernel (`SMB.SYS`), as the NIC drivers are (D128): the client and
       the redirector move out of the kernel, which offers loadable drivers what a network redirector needs (drive
       letters it serves, the file operations through it, sockets in the kernel); it is loaded by `DEVICE=` or `DEVLOAD`,
@@ -957,7 +957,7 @@ hardware or feature does not apply).
   - [x] The kernel's system security, decided in the decision log: secured partitions; the one DOS64 started from
         reachable, the others closed until the Master Key is given; the security directory (`\DRDOS` on DR-DOS); the
         system calls that check a key, give the Master Key, set the directory, and turn security on and off and set
-        the keys with the Master Key, for `CONFIGURE` (M20); unit tested
+        the keys with the Master Key, for `CONFIGURE` (M21); unit tested
   - [x] `LOGIN`: CONFIG.SYS runs it at start-up (`INSTALL=C:\DOS64\LOGIN.EXE dirpath`), which shows `LOGIN.TXT` and
         takes the User Key or the Master Key, or only the Master Key when DOS64 did not start from a secured
         partition, and `LOGIN.ERR` after a wrong one; `LOGIN` alone shows the security directory and `LOGIN dirpath`
@@ -1082,7 +1082,22 @@ starts as fast as reading its image allows.
 
 ---
 
-## M20. Additional system applications
+## M20. System calls for games, ports and TSRs
+
+System calls and SDK support that games, ports and resident programs in the backlog and the later milestones need:
+the keyboard as presses and releases, coroutines for ports that fork, and sockets that TSRs can use.
+
+- [ ] Keyboard event syscall for games: key presses and releases with their scan codes, and the modifier state
+- [ ] SDK coroutines: switching between user-mode stacks, with pipe reads and writes that yield instead of blocking
+- [ ] Socket syscalls usable from TSR hooks: non-blocking sockets polled from the timer and idle hooks
+
+**Exit criteria:** a test program in LEMU sees each key's presses and releases with their scan codes and the
+modifiers; the SDK's coroutines pass their unit tests and run two roles joined by a pipe in one program; a TSR
+serves a TCP connection from the timer and idle hooks while the prompt stays usable.
+
+---
+
+## M21. Additional system applications
 
 - [ ] An NTP client: a program that sets the clock from a time server with SNTP (RFC 4330, NTPv4's client side),
       from the servers given to it, set in its settings or given by DHCP (option 42), with the time zone's offset, and
@@ -1111,7 +1126,7 @@ those made on Linux, `WGET` downloads a file over HTTPS, and the NTP client sets
 
 ---
 
-## M21. iPhone pairing
+## M22. iPhone pairing
 
 An iPhone sends nothing through USB tethering until the computer it trusts opens a lockdown session with it, on
 every connection: tested on Linux, `ipheth` has no carrier while `usbmuxd` is stopped, even with the phone paired, and
@@ -1136,7 +1151,7 @@ DOS64 a computer the iPhone trusts, from what libimobiledevice and usbmuxd show 
 **Exit criteria:** on real hardware, a recent iPhone with Personal Hotspot shows the Trust prompt once, then gets
 DHCP, PING and DNS through `IPHETH.SYS` each time it is plugged in.
 
-## M22. Claunia's Rapid BASIC
+## M23. Claunia's Rapid BASIC
 
 Claunia's Rapid BASIC, `RBASIC.EXE`, is a clone of QBasic 1.1 with all its features: the language, its IDE and its
 debugger. It also compiles programs to executables. `QBASIC.COM` only runs `RBASIC.EXE`, so that `QBASIC` starts it,
@@ -1236,7 +1251,7 @@ program is written, debugged and compiled to an executable that runs.
 
 ---
 
-## M23. More USB devices
+## M24. More USB devices
 
 USB devices beyond the keyboards, mice, hubs and Bulk-Only disks of M11: faster disks, sound, game controllers, and
 the isochronous transfers that sound needs.
@@ -1246,7 +1261,7 @@ the isochronous transfers that sound needs.
 - [ ] USB Attached SCSI (UAS) driver for USB mass storage, alongside Bulk-Only Transport
 - [ ] USB isochronous transfers on xHCI, EHCI, OHCI and UHCI, which every host driver refuses today: a stream of
       transfers queued ahead, one each (micro)frame, with their lengths and status given back; the USB audio driver
-      and M24's headset microphones need them
+      and M25's headset microphones need them
 - [ ] USB audio devices: the USB Audio Class 1 and 2 (headsets, speakers, microphones and sound cards), their playback
       and capture streams as output and input devices of the kernel's mixer (D163) at the rates and formats they
       take, their volume and mute through their feature units, plugged in and out at any time; chosen with MIXER like
@@ -1264,13 +1279,13 @@ native programs and in the VDM; a USB gamepad passed through to QEMU moves a DOS
 
 ---
 
-## M24. Bluetooth
+## M25. Bluetooth
 
 DOS64 talks to Bluetooth devices through the controllers built into laptops and the USB dongles, which are USB
 devices of Bluetooth's own class (HCI over USB). Paired devices are kept, and come back by themselves: a keyboard or a
 mouse switched on again, or back in range, reconnects with no command, and so does the computer to its headphones
 when DOS64 starts. Keyboards and mice reach the kernel's keyboard and mouse as USB ones do, so the access aids and the
-VDM see them alike; gamepads reach the joystick interface once M23's joystick task has made it; headphones and
+VDM see them alike; gamepads reach the joystick interface once M24's joystick task has made it; headphones and
 speakers are audio devices of the kernel's mixer (D163). QEMU has no Bluetooth controller: the scenarios pass a real
 controller through to the VM, and the exit criteria are on real hardware.
 
@@ -1301,7 +1316,7 @@ controller through to the VM, and the exit criteria are on real hardware.
       as Sony's DualShock 4 and DualSense, and Xbox's wireless controllers, each as a task when it is taken on
 - [ ] Headphones and speakers: A2DP's AVDTP signalling, an SBC encoder, and the stream as an output device of the
       kernel's mixer, chosen with MIXER like any other; the volume through AVRCP's absolute volume
-- [ ] Headsets' microphones: HFP's audio over SCO (the USB transport's isochronous endpoints, after M23's
+- [ ] Headsets' microphones: HFP's audio over SCO (the USB transport's isochronous endpoints, after M24's
       isochronous transfers), with CVSD and mSBC, as an input device of the mixer, and their call buttons as keys
 - [ ] Each driver's and `BLUETOOTH`'s HELP topics, and a LEMU scenario with a controller passed through to QEMU
 
@@ -1312,7 +1327,7 @@ and MIXER's test sound plays in the headphones; a device switched off and on aga
 
 ---
 
-## M25. Source-level debugging
+## M26. Source-level debugging
 
 `DEBUG` becomes a source-level debugger for the programs and DLLs the SDK builds, in place of porting LLDB or GDB. It
 reads the debugging information the SDK puts in them, follows the program by its source lines, and shows its
@@ -1391,7 +1406,7 @@ as well as at its prompt.
 
 ---
 
-## M26. Installable file systems
+## M27. Installable file systems
 
 File systems that DOS64 reads from drivers loaded only when they are needed, beside the FAT, exFAT and ISO 9660 that
 the kernel has built in, so that the disks of Windows and Linux can be read.
@@ -1408,7 +1423,7 @@ names included, as they are on the systems that wrote them.
 
 ---
 
-## M27. More network file systems
+## M28. More network file systems
 
 Network drives beyond SMB's of M15, through the same redirector: NFS's exports from Unix servers, SMB over QUIC
 across the Internet, and AFP's volumes from AppleShare and macOS servers.
@@ -1431,7 +1446,7 @@ included.
 
 ---
 
-## M28. Virtual machine shared folders
+## M29. Virtual machine shared folders
 
 The folders that VMware and VirtualBox share with their guests, as drive letters through the redirector, as SMB's
 shares are (D147).
@@ -1448,7 +1463,7 @@ shares are (D147).
 
 ---
 
-## M29. SDK samples
+## M30. SDK samples
 
 The SDK's API gathered in `<dos64.h>`, as DOS compilers had it in `<dos.h>`, and many samples that show it. Each sample
 lives in its own directory of `sdk/samples/`, builds on the host and, with `MAKE` and `NINJA`, in `\DEV\SAMPLES` on
@@ -1536,11 +1551,11 @@ and Open Watcom 2.0, but the samples are written for DOS64 and their code is nev
 
 ### Joysticks and other devices
 
-- [ ] `joystick`: every joystick and gamepad with its axes, buttons and hats shown as they move (M23)
+- [ ] `joystick`: every joystick and gamepad with its axes, buttons and hats shown as they move (M24)
 - [ ] `usbdevs`: the USB devices attached, with their IDs, classes, speeds and the hubs they hang from, refreshed as
       they come and go
 - [ ] `pcidevs`: the PCI functions with their IDs, classes and resources, and the names DOS64 knows for them
-- [ ] `btdevs`: the Bluetooth devices paired and in range, with their kinds and battery levels (M24)
+- [ ] `btdevs`: the Bluetooth devices paired and in range, with their kinds and battery levels (M25)
 - [ ] `power`: the battery's charge and state, the power source, and the sleep and power-off settings
 - [ ] `uefivars`: the UEFI variables listed with their GUIDs and sizes, and one read and shown
 - [ ] `smbios`: the machine's maker, model, BIOS, processors, memory slots and serial numbers from SMBIOS
@@ -1568,7 +1583,7 @@ and Open Watcom 2.0, but the samples are written for DOS64 and their code is nev
 ### Games
 
 - [ ] `sdk/samples/snake`: a simplified Snake, to show the APIs a game uses: the keyboard's events as keys are pressed
-      and let go (the backlog's keyboard event system call), a graphics mode drawn into, the timer pacing the game,
+      and let go (M20's keyboard event system call), a graphics mode drawn into, the timer pacing the game,
       and beeps and audio for its sounds; small, commented, built with the SDK and put in `\DEV\SAMPLES`
 - [ ] `dice`: a game of five dice in text mode, played with the keys and the mouse
 - [ ] `gallery`: a shooting gallery: targets that move across a graphics mode, shot with the mouse or a joystick, with
@@ -1589,7 +1604,7 @@ and Open Watcom 2.0, but the samples are written for DOS64 and their code is nev
 
 ---
 
-## M30. Video drivers
+## M31. Video drivers
 
 DOS64 draws on the framebuffer the firmware's GOP leaves it, in the mode the loader chose before leaving UEFI's boot
 services (D012, D076), as Linux's efifb and simpledrm do: it works on every UEFI computer, but the mode cannot change
@@ -1643,7 +1658,6 @@ Programs that come with DOS64 besides those of MS-DOS, PC-DOS and DR-DOS, not sc
 - [ ] Build `CLAMSCAN.EXE` and `SIGTOOL.EXE`; scanning files, directories and drives with a local database
 - [ ] Port libcurl and build `FRESHCLAM.EXE` for database updates over HTTPS (needs M15)
 - [ ] LEMU scenario: `CLAMSCAN` finds the EICAR test file with a database on a disk image; `FRESHCLAM` updates it
-- [ ] Keyboard event syscall for games: key presses and releases with their scan codes, and the modifier state
 - [ ] Add doomgeneric (GPL-2.0, the id Software source made portable) as `third_party/doomgeneric` and build it as
       `DOOM.EXE`: mode 13h through `DOS64_SYS_VIDEO_MAP`, keyboard events, the timer; sound and music after M16
 - [ ] Bundle the shareware `DOOM1.WAD` (version 1.9) unmodified, after checking that its shareware license
@@ -1653,7 +1667,6 @@ Programs that come with DOS64 besides those of MS-DOS, PC-DOS and DR-DOS, not sc
       video through the native mode or a VESA mode, audio through the M16 syscalls, no threads
 - [ ] LEMU scenario: `MPLAYER` plays a video file with sound, and LEMU's sound tool hears it
 - [ ] Add rsync (GPL-3.0-or-later) as `third_party/rsync`; document the pinned version (decision D024)
-- [ ] SDK coroutines: switching between user-mode stacks, with pipe reads and writes that yield instead of blocking
 - [ ] rsync: run the roles it forks (sender, generator and receiver, joined by sockets) as coroutines in one process
 - [ ] rsync: local copies and the `rsync://` daemon protocol over TCP (needs M15); DOS attributes instead of owners
       and permissions, and FAT's two-second times taken into account
@@ -1663,7 +1676,6 @@ Programs that come with DOS64 besides those of MS-DOS, PC-DOS and DR-DOS, not sc
 - [ ] `SSH.EXE` from Dropbear's client: password and public key logins, `known_hosts`, host keys and settings in
       `\DOS64\SSH`, and a VT100/xterm terminal emulator drawing through the video syscalls
 - [ ] `SCP.EXE` with Dropbear's client linked in, as no `ssh` child can run beside it
-- [ ] Socket syscalls usable from TSR hooks: non-blocking sockets polled from the timer and idle hooks
 - [ ] `SSHD.EXE`, a TSR: Dropbear's server driven from the timer and idle hooks, public key logins only by default
       (`AUTHORIZED_KEYS`), host keys made on first start; `SSHD /U` unloads it
 - [ ] `SSHD`: shell sessions share the console: the remote side sees the screen as text and its keys go into the

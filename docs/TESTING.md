@@ -138,8 +138,9 @@ Each milestone has a directory in `tests/lemu/`, such as `tests/lemu/m1-boot/`, 
 | M16       | A Sound Blaster test program plays audio, as detected by LEMU's sound tool
 | M17       | One scenario per program
 | M19       | Stopping DEFRAG partway leaves every file in place, on exFAT and FAT; large files read at the disk's speed
-| M20       | Each program's scenario: CONFIGURE's files boot, archives and hashes match Linux's, WGET, NTP
-| M21       | On real hardware, an iPhone pairs once, then tethers (DHCP, PING, DNS) each time it is plugged in
+| M20       | Key presses and releases seen; coroutines joined by a pipe; a TSR serves TCP from its hooks
+| M21       | Each program's scenario: CONFIGURE's files boot, archives and hashes match Linux's, WGET, NTP
+| M22       | On real hardware, an iPhone pairs once, then tethers (DHCP, PING, DNS) each time it is plugged in
 
 ### Debugging with LEMU
 
