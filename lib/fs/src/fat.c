@@ -365,6 +365,43 @@ static fs_status next_cluster(fat_volume *v, uint32_t cluster, uint32_t *next)
     return valid_cluster(v, *next) ? FS_OK : FS_CORRUPT;
 }
 
+#define RUN_BYTES (64u * 1024 * 1024)  ///< The most a file's read or write gives the device at once.
+
+/**
+ * The clusters of a chain that follow each other on the disk from @p cluster on, itself counted, @p most at most: a
+ * read or a write of them is one transfer, not one for each cluster. A chain that ends or breaks ends the run; the
+ * caller finds what is wrong with it when it gets there.
+ */
+static uint32_t cluster_run(fat_volume *v, uint32_t cluster, uint32_t most)
+{
+    uint32_t count = 1, next;
+
+    while(count < most && next_cluster(v, cluster + count - 1, &next) == FS_OK && next == cluster + count) count++;
+
+    return count;
+}
+
+/**
+ * The whole sectors to move at once for @p length bytes from the sector @p within bytes into @p cluster: to the end
+ * of the cluster, and through the clusters that follow it on the disk.
+ */
+static uint32_t sector_run(fat_volume *v, uint32_t cluster, uint32_t within, size_t length)
+{
+    if(length > RUN_BYTES) length = RUN_BYTES;
+
+    uint32_t sectors = (uint32_t)(length / v->bytes_per_sector);
+    uint32_t before  = within / v->bytes_per_sector;
+    uint32_t left    = v->sectors_per_cluster - before;
+
+    if(sectors <= left) return sectors;
+
+    uint32_t clusters = (before + sectors + v->sectors_per_cluster - 1) / v->sectors_per_cluster;
+
+    left = cluster_run(v, cluster, clusters) * v->sectors_per_cluster - before;
+
+    return sectors < left ? sectors : left;
+}
+
 /** Gives a run of the file's sectors to file_extents' caller, from its first th run on. */
 static void extent_found(uint64_t sector, uint64_t count, size_t *index, size_t first, fs_extent *out, size_t max,
                          size_t *found)
@@ -1462,13 +1499,11 @@ static fs_status fat_file_read(fs_file *f, uint64_t offset, void *buffer, size_t
         uint64_t sector = cluster_sector(v, f->cluster) + within / v->bytes_per_sector;
         uint32_t skip   = within % v->bytes_per_sector;
 
-        // Whole sectors go straight to the caller; partial ones through the file's sector buffer.
+        // Whole sectors go straight to the caller, as many as follow each other on the disk; partial ones through the
+        // file's sector buffer.
         if(!skip && length >= v->bytes_per_sector)
         {
-            uint32_t sectors = (uint32_t)(length / v->bytes_per_sector);
-            uint32_t left    = v->sectors_per_cluster - within / v->bytes_per_sector;
-
-            if(sectors > left) sectors = left;
+            uint32_t sectors = sector_run(v, f->cluster, within, length);
 
             if(!read_sectors(v, sector, sectors, out)) return FS_IO_ERROR;
 
@@ -1547,10 +1582,7 @@ static fs_status write_at(fs_file *f, uint64_t offset, const uint8_t *in, size_t
 
         if(!skip && length >= v->bytes_per_sector)
         {
-            uint32_t sectors = (uint32_t)(length / v->bytes_per_sector);
-            uint32_t left    = v->sectors_per_cluster - within / v->bytes_per_sector;
-
-            if(sectors > left) sectors = left;
+            uint32_t sectors = sector_run(v, f->cluster, within, length);
 
             if(!write_sectors(v, sector, sectors, in)) return FS_IO_ERROR;
 
