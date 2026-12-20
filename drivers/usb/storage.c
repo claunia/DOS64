@@ -43,8 +43,9 @@
 #include "mm/kheap.h"
 
 #define MAX_LUNS        16
-#define MAX_TRANSFER    65536u  ///< Bytes a READ or WRITE moves at most.
-#define COMMAND_TIMEOUT 20000   ///< Milliseconds.
+#define MAX_TRANSFER    65536u    ///< Bytes a READ or WRITE moves at most.
+#define MAX_SUPER       1048576u  ///< And on a SuperSpeed device, whose megabyte would else be 16 commands.
+#define COMMAND_TIMEOUT 20000     ///< Milliseconds.
 
 typedef struct storage storage;
 
@@ -484,7 +485,7 @@ static block_status submit(block_device *device, const block_request *request)
     }
 
     bool     write = request->operation == BLOCK_WRITE;
-    uint32_t most  = MAX_TRANSFER / device->sector_size;
+    uint32_t most  = (usb_speed_super(u->owner->device->speed) ? MAX_SUPER : MAX_TRANSFER) / device->sector_size;
     uint32_t done  = 0;
 
     // CD drives have 2048 byte blocks; their own block size is the same here (read_capacity).
