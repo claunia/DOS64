@@ -12,8 +12,8 @@ Within a milestone, take the first unchecked task unless a later one is a prereq
 - A milestone is finished when all its tasks are ticked and its **exit criteria** pass, as described in
   [TESTING.md](TESTING.md).
 - Design decisions made while working go in the decision log of [ARCHITECTURE.md](ARCHITECTURE.md).
-- The [Backlog](#backlog) at the end holds wanted features with no milestone. They come after M17 unless the user
-  asks for one earlier. M18 comes after the backlog.
+- The [Additional programs](#additional-programs) and the [Backlog](#backlog) at the end hold wanted programs and
+  features with no milestone. They come after M17 unless the user asks for one earlier. M18 comes after them.
 
 ---
 
@@ -1168,7 +1168,7 @@ and MIXER's test sound plays in the headphones; a device switched off and on aga
 
 ## Additional programs
 
-Programs that come with DOS64 besides those of MS-DOS, PC-DOS and DR-DOS. They belong to M17.
+Programs that come with DOS64 besides those of MS-DOS, PC-DOS and DR-DOS, not scheduled in any milestone.
 
 - [ ] Add 7-Zip as a `third_party/7zip` submodule; document the pinned version (see decision D008)
 - [ ] Build 7-Zip's console program as `7Z.EXE` with the SDK, including RAR support
