@@ -96,6 +96,14 @@ Master Key        Changing the keys or turning security off needs it.
 Security keys     The new Master Key and User Key, each typed twice, shown
                   as stars.
 
+COMMAND.COM:
+Prompt            PROMPT in AUTOEXEC.BAT: the prompt typed with its $
+                  codes, which the list below it adds, and a preview of it
+                  as COMMAND.COM will show it, with this computer's
+                  directory, date and time; its colours when ANSI.SYS is
+                  chosen. Empty is COMMAND.COM's own prompt. A SET PROMPT=
+                  line gives its place to PROMPT.
+
 Start-up:
 Sound volumes     With a sound card's driver chosen: MIXER /LOAD in
                   AUTOEXEC.BAT, which sets the volumes and devices MIXER
@@ -132,4 +140,5 @@ settings take effect when DOS64 starts again.
 
 Related: <CONFIG.SYS>, <COUNTRY>, <KEYB>, <TZ>, <RTC>, <NTP>, <MODE>,
 <ANSI.SYS>, <INSTALLHW>, <NE2000.SYS>, <UNDELETE>, <MIRROR>, <XDF>,
-<IPCONFIG>, <SERVER>, <LOGIN>, <MIXER>, <MAXVIEW>, <AUTOEXEC.BAT>
+<IPCONFIG>, <SERVER>, <LOGIN>, <MIXER>, <MAXVIEW>, <PROMPT>,
+<AUTOEXEC.BAT>

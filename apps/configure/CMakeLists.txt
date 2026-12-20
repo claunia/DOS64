@@ -24,6 +24,7 @@ project(configure LANGUAGES C)
 set(lib "${CMAKE_CURRENT_SOURCE_DIR}/../../lib")
 
 add_executable(configure
+    command.c
     configure.c
     country.c
     disks.c
@@ -44,11 +45,13 @@ add_executable(configure
     "${lib}/nls/src/dbcs.c"
     "${lib}/nls/src/dbcsfile.c"
     "${lib}/nls/src/nls.c"
+    "${lib}/shell/src/prompt.c"
     "${lib}/tui/backend/dos64.c"
     "${lib}/tui/src/dialog.c"
     "${lib}/tui/src/menu.c"
     "${lib}/tui/src/screen.c")
 target_include_directories(configure PRIVATE "${lib}/base/include" "${lib}/hwmatch/include" "${lib}/nls/include"
-                                             "${lib}/tui/include" "${CMAKE_CURRENT_SOURCE_DIR}")
+                                             "${lib}/shell/include" "${lib}/tui/include"
+                                             "${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_options(configure PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
 set_target_properties(configure PROPERTIES OUTPUT_NAME CONFIGURE SUFFIX ".EXE" C_STANDARD 17)

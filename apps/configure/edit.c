@@ -643,3 +643,6 @@ void config_text_remove(config_text *text, size_t from, size_t to)
 {
     for(size_t i = to < text->count ? to : text->count; i > from; i--) remove_line(text, i - 1);
 }
+
+bool config_text_replace(config_text *text, size_t index, const char *line)
+{ return index < text->count && replace(text, index, line); }

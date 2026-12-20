@@ -129,6 +129,9 @@ extern "C"
     /** Adds @p line at the end of the text. */
     bool config_text_append(config_text *text, const char *line);
 
+    /** Puts @p line in the place of line @p index. */
+    bool config_text_replace(config_text *text, size_t index, const char *line);
+
     /** Removes the lines from @p from to before @p to. */
     void config_text_remove(config_text *text, size_t from, size_t to);
 

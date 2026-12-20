@@ -44,7 +44,7 @@ struct configure configure;
 /** The subjects, in the order their pages come. */
 static const configure_subject *const subjects[] = {&configure_country, &configure_time,     &configure_screen,
                                                     &configure_system,  &configure_hardware, &configure_network_subject,
-                                                    &configure_disks,   &configure_startup};
+                                                    &configure_disks,   &configure_command,  &configure_startup};
 
 #define SUBJECTS   (sizeof(subjects) / sizeof(subjects[0]))
 #define MAX_PAGES  64

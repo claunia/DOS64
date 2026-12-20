@@ -73,6 +73,8 @@ static int lines_page(bool first)
     return r;
 }
 
+bool configure_ansi(void) { return c.ansi; }
+
 static int ansi_page(bool first)
 {
     static const char *const choices[] = {"&Load ANSI.SYS: colours and cursor moves for terminal programs",

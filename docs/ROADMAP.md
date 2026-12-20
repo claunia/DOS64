@@ -1187,6 +1187,8 @@ Programs that are part of DOS64: they go in `C:\DOS64`, each has its HELP topic,
         the kernel (the backlog's `log=serial` item), and the graphics mode kept or chosen
   - [ ] The VDM's settings: `VDM.EXE` lists every setting it has, with its section, default and the values it takes,
         for programs to read; `CONFIGURE` shows `VDM.INI`'s, all the defaults when it sets none, and changes any
+  - [x] The prompt, in the COMMAND.COM category: `PROMPT` typed with its codes, and previewed with lib/shell's own
+        expansion of them, in ANSI.SYS's colours when it is chosen
   - [ ] COMMAND.COM's settings: every `COMMAND.INI` directive, from a table COMMAND.COM and `CONFIGURE` share, with
         what it is now and its default
   - [ ] The LEMU scenario: `CONFIGURE` writes files that boot with what was chosen, and its HELP topic has every page

@@ -161,11 +161,14 @@ bool configure_network(void);
 /** Whether a sound card's driver is chosen in the Hardware category, or loaded by CONFIG.SYS before it is seen. */
 bool configure_sound(void);
 
+/** Whether ANSI.SYS is chosen in the Screen category, or loaded by CONFIG.SYS before it is seen. */
+bool configure_ansi(void);
+
 /** The network card drivers chosen, as configure_network() takes them, by name without extension: their number. */
 unsigned configure_network_drivers(const char **names, unsigned max);
 
 /** The subjects, in the order of their pages. */
-extern const configure_subject configure_country, configure_disks, configure_hardware, configure_network_subject,
-    configure_startup, configure_screen, configure_system, configure_time;
+extern const configure_subject configure_command, configure_country, configure_disks, configure_hardware,
+    configure_network_subject, configure_startup, configure_screen, configure_system, configure_time;
 
 #endif  // DOS64_CONFIGURE_H
