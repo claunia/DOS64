@@ -1,0 +1,46 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# This file is part of DOS64.
+# Copyright (c) 2026 Natalia Portillo.
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful, but
+# WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+# General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program. If not, see <https://www.gnu.org/licenses/>.
+#
+# What the VDM's choices do where DOSBox Staging's help does not say it value by value, for tools/vdm/gen_settings.py:
+# a line a choice, "section setting value", a tab, and its explanation; * as the value stands for every value the
+# setting has no explanation for, and %s in the explanation for the value.
+
+dosbox vmemsize auto	The video memory the chosen adapter had (the default).
+dosbox vmemsize *	%s of video memory: megabytes up to 8, kilobytes from 256.
+dosbox startup_verbosity auto	Low when a program is started, as in DOS64, else high (the default).
+dosbox startup_verbosity high	DOSBox's welcome and its early messages are shown.
+dosbox startup_verbosity low	DOSBox's early messages are shown, not its welcome.
+dosbox startup_verbosity quiet	Nothing is shown before the program starts.
+midi mpu401 intelligent	The MPU-401's intelligent mode, which some older games need, and its UART mode (the default).
+midi mpu401 uart	The UART mode alone, which most games use.
+midi mpu401 none	No MPU-401: programs find no MIDI port.
+sblaster sbbase *	The Sound Blaster at I/O port %sh, which the BLASTER variable tells programs; 220h is the usual one.
+sblaster irq *	The Sound Blaster on IRQ %s, which the BLASTER variable tells programs; 7 and 5 are the usual ones.
+sblaster dma *	The Sound Blaster's 8-bit sound on DMA channel %s; 1 is the usual one.
+sblaster hdma *	The Sound Blaster 16's 16-bit sound on DMA channel %s; 5 is the usual one.
+gus gusbase *	The Gravis Ultrasound at I/O port %sh, which the ULTRASND variable tells programs; 240h is the usual one.
+gus gusirq *	The Gravis Ultrasound on IRQ %s, which the ULTRASND variable tells programs.
+gus gusdma *	The Gravis Ultrasound on DMA channel %s.
+imfc imfc_base *	The IBM Music Feature Card at I/O port %sh.
+imfc imfc_irq *	The IBM Music Feature Card on IRQ %s.
+ethernet nicbase *	The NE2000 card at I/O port %sh, where the program's own driver must look for it.
+ethernet nicirq *	The NE2000 card on IRQ %s, which the program's own driver must be told.
+dpmi host native	DPMI programs run natively on DOS64's DPMI host, at the processor's speed (the default).
+dpmi host off	No DPMI host: programs enter protected mode their own way, fully emulated, slower but as on a real PC.
+sblaster oplmode cms	Creative Music System chips instead of an OPL, as the Game Blaster had.
+mt32 model *	The model %s exactly: its ROMs must be in \DOS64\VDM\MT32-ROMS.
