@@ -53,6 +53,18 @@ extern "C"
 
     void config_text_free(config_text *text);
 
+    /** A copy of @p from in @p to: false when memory ran out, @p to then empty. */
+    bool config_text_copy(config_text *to, const config_text *from);
+
+    /** Called for each line a text gains, @p kind '+', or loses, '-', in the order of the texts. */
+    typedef void (*config_diff_line)(void *context, char kind, const char *line);
+
+    /**
+     * The lines @p after gains and loses against @p before, the fewest that make one the other (their longest common
+     * lines kept), each given to @p out: a line changed is a line lost and a line gained. False when memory ran out.
+     */
+    bool config_text_diff(const config_text *before, const config_text *after, config_diff_line out, void *context);
+
     /** The line of CONFIG.SYS's common part that sets @p name, NAME=value or NAME?=value, or -1. */
     long config_find_directive(const config_text *text, const char *name);
 
@@ -64,6 +76,22 @@ extern "C"
 
     /** Removes every line of the common part that sets @p name. */
     void config_remove_directive(config_text *text, const char *name);
+
+    /**
+     * The line of CONFIG.SYS's common part that loads driver @p driver, given as its name without extension, such as
+     * ANSI: DEVICE=, DEVICEHIGH= or HIDEVICE=, the driver written with or without its path and extension. -1 when none
+     * does.
+     */
+    long config_find_device(const config_text *text, const char *driver);
+
+    /** What follows the driver on its line, trimmed, in @p arguments: false when no line loads it. */
+    bool config_device_arguments(const config_text *text, const char *driver, char *arguments, size_t size);
+
+    /** Puts @p line in the place of the line that loads @p driver, or adds it at the end of the common part. */
+    bool config_set_device(config_text *text, const char *driver, const char *line);
+
+    /** Removes every line of the common part that loads @p driver. */
+    void config_remove_device(config_text *text, const char *driver);
 
     /**
      * The line of AUTOEXEC.BAT that runs @p program, given as its name without extension, such as KEYB: whether it

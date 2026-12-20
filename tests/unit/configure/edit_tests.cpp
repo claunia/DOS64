@@ -136,3 +136,73 @@ TEST(ConfigureEdit, SetsAddsAndRemovesCommands)
     EXPECT_EQ(edited(before, [](config_text &t) { config_remove_command(&t, "KEYB"); }),
               "@ECHO OFF\r\nPROMPT $P$G\r\n");
 }
+
+namespace
+{
+
+/** The lines @p after gains and loses against @p before, as "+line" and "-line" joined by newlines. */
+std::string diff(const std::string &before, const std::string &after)
+{
+    config_text a, b;
+    std::string result;
+
+    EXPECT_TRUE(config_text_read(&a, before.data(), before.size()));
+    EXPECT_TRUE(config_text_read(&b, after.data(), after.size()));
+    EXPECT_TRUE(config_text_diff(
+        &a, &b, [](void *context, char kind, const char *line)
+        { *static_cast<std::string *>(context) += std::string(1, kind) + line + "\n"; }, &result));
+    config_text_free(&a);
+    config_text_free(&b);
+    return result;
+}
+
+}  // namespace
+
+TEST(ConfigureEdit, ListsTheLinesGainedAndLost)
+{
+    EXPECT_EQ("", diff("FILES=40\r\nBUFFERS=20\r\n", "FILES=40\r\nBUFFERS=20\r\n"));
+    EXPECT_EQ("-FILES=40\n+FILES=60\n", diff("FILES=40\r\nBUFFERS=20\r\n", "FILES=60\r\nBUFFERS=20\r\n"));
+    EXPECT_EQ("+DEVICE=C:\\DOS64\\ANSI.SYS\n", diff("FILES=40\r\n", "FILES=40\r\nDEVICE=C:\\DOS64\\ANSI.SYS\r\n"));
+    EXPECT_EQ("-KEYB GR,850\n", diff("@ECHO OFF\r\nKEYB GR,850\r\nMOUSE\r\n", "@ECHO OFF\r\nMOUSE\r\n"));
+    EXPECT_EQ("+A\n+B\n", diff("", "A\r\nB\r\n"));
+}
+
+TEST(ConfigureEdit, CopiesATextLineByLine)
+{
+    config_text from, to;
+
+    ASSERT_TRUE(config_text_read(&from, "A\nB\n", 4));
+    ASSERT_TRUE(config_text_copy(&to, &from));
+    free(from.lines[0]);
+    from.lines[0] = strdup("Z");
+    EXPECT_EQ(2u, to.count);
+    EXPECT_STREQ("A", to.lines[0]);
+    EXPECT_FALSE(to.crlf);
+    config_text_free(&from);
+    config_text_free(&to);
+}
+
+TEST(ConfigureEdit, FindsSetsAndRemovesDrivers)
+{
+    const std::string config = "FILES=40\r\nDEVICEHIGH=c:\\dos64\\ne2000.sys /IO:300 /IRQ:3\r\n[GAMES]\r\n"
+                               "DEVICE=ANSI.SYS\r\n";
+
+    config_text text;
+    char        arguments[64];
+
+    ASSERT_TRUE(config_text_read(&text, config.data(), config.size()));
+    EXPECT_EQ(1, config_find_device(&text, "NE2000"));
+    EXPECT_EQ(-1, config_find_device(&text, "ANSI"));  // Only in a block of its own.
+    EXPECT_TRUE(config_device_arguments(&text, "NE2000", arguments, sizeof(arguments)));
+    EXPECT_STREQ("/IO:300 /IRQ:3", arguments);
+    config_text_free(&text);
+
+    EXPECT_EQ("FILES=40\r\nDEVICE=C:\\DOS64\\NE2000.SYS /IO:280 /IRQ:5\r\n[GAMES]\r\nDEVICE=ANSI.SYS\r\n",
+              edited(config, [](config_text &t)
+                     { config_set_device(&t, "NE2000", "DEVICE=C:\\DOS64\\NE2000.SYS /IO:280 /IRQ:5"); }));
+    EXPECT_EQ("FILES=40\r\nDEVICEHIGH=c:\\dos64\\ne2000.sys /IO:300 /IRQ:3\r\nDEVICE=C:\\DOS64\\ANSI.SYS\r\n[GAMES]\r\n"
+              "DEVICE=ANSI.SYS\r\n",
+              edited(config, [](config_text &t) { config_set_device(&t, "ANSI", "DEVICE=C:\\DOS64\\ANSI.SYS"); }));
+    EXPECT_EQ("FILES=40\r\n[GAMES]\r\nDEVICE=ANSI.SYS\r\n",
+              edited(config, [](config_text &t) { config_remove_device(&t, "NE2000"); }));
+}

@@ -147,6 +147,64 @@ void config_text_free(config_text *text)
     memset(text, 0, sizeof(*text));
 }
 
+bool config_text_copy(config_text *to, const config_text *from)
+{
+    memset(to, 0, sizeof(*to));
+    to->crlf = from->crlf;
+
+    if(!from->count) return true;
+
+    to->lines = malloc(from->count * sizeof(*to->lines));
+
+    if(!to->lines) return false;
+
+    to->capacity = from->count;
+
+    for(; to->count < from->count; to->count++)
+        if(!(to->lines[to->count] = strdup(from->lines[to->count])))
+        {
+            config_text_free(to);
+            return false;
+        }
+
+    return true;
+}
+
+bool config_text_diff(const config_text *before, const config_text *after, config_diff_line out, void *context)
+{
+    size_t n = before->count, m = after->count;
+
+    // common[i][j]: the longest common lines of before's lines from i and after's from j.
+    unsigned *common = calloc((n + 1) * (m + 1), sizeof(*common));
+
+    if(!common) return false;
+
+#define COMMON(i, j) common[(i) * (m + 1) + (j)]
+
+    for(size_t i = n; i-- > 0;)
+        for(size_t j = m; j-- > 0;)
+            COMMON(i, j) = !strcmp(before->lines[i], after->lines[j])
+                               ? COMMON(i + 1, j + 1) + 1
+                               : (COMMON(i + 1, j) > COMMON(i, j + 1) ? COMMON(i + 1, j) : COMMON(i, j + 1));
+
+    size_t i = 0, j = 0;
+
+    while(i < n || j < m)
+        if(i < n && j < m && !strcmp(before->lines[i], after->lines[j]))
+        {
+            i++;
+            j++;
+        }
+        else if(i < n && (j == m || COMMON(i + 1, j) >= COMMON(i, j + 1)))
+            out(context, '-', before->lines[i++]);  // A line changed: what it was first, then what it becomes.
+        else
+            out(context, '+', after->lines[j++]);
+
+#undef COMMON
+    free(common);
+    return true;
+}
+
 /** Compares @p length bytes without regard to ASCII's case, as compare_folded(), which ISO C lacks. */
 static int compare_folded(const char *a, const char *b, size_t length)
 {
@@ -322,6 +380,63 @@ static bool runs(const char *line, const char *program)
     if(dot < length) length = dot;
 
     return length == strlen(program) && !compare_folded(base, program, length);
+}
+
+/** The driver a DEVICE line of CONFIG.SYS loads: its value, or NULL when the line is not one. */
+static const char *device_value(const char *line)
+{
+    static const char *const names[] = {"DEVICE", "DEVICEHIGH", "HIDEVICE"};
+    const char              *value;
+
+    for(size_t i = 0; i < sizeof(names) / sizeof(names[0]); i++)
+        if(sets(line, names[i], &value)) return value;
+
+    return NULL;
+}
+
+long config_find_device(const config_text *text, const char *driver)
+{
+    for(size_t i = 0; i < text->count; i++)
+    {
+        const char *value = device_value(text->lines[i]);
+
+        if(value && runs(value, driver) && in_common(text, i)) return (long)i;
+    }
+
+    return -1;
+}
+
+bool config_device_arguments(const config_text *text, const char *driver, char *arguments, size_t size)
+{
+    long i = config_find_device(text, driver);
+
+    if(i < 0 || !size) return false;
+
+    const char *value  = device_value(text->lines[i]);
+    const char *after  = skip_spaces(value + strcspn(value, " \t"));
+    size_t      length = strlen(after);
+
+    while(length && (after[length - 1] == ' ' || after[length - 1] == '\t')) length--;
+
+    if(length >= size) length = size - 1;
+
+    memcpy(arguments, after, length);
+    arguments[length] = 0;
+    return true;
+}
+
+bool config_set_device(config_text *text, const char *driver, const char *line)
+{
+    long i = config_find_device(text, driver);
+
+    return i >= 0 ? replace(text, (size_t)i, line) : insert(text, common_end(text), line);
+}
+
+void config_remove_device(config_text *text, const char *driver)
+{
+    long i;
+
+    while((i = config_find_device(text, driver)) >= 0) remove_line(text, (size_t)i);
 }
 
 long config_find_command(const config_text *text, const char *program)
