@@ -106,6 +106,9 @@ int64_t dos64_access_get(dos64_access_settings *settings, int defaults)
     return dos64_syscall(DOS64_SYS_ACCESS_GET, (uint64_t)settings, defaults != 0, 0, 0, 0, 0);
 }
 
+int64_t dos64_keyboard_secure(int on)
+{ return dos64_syscall(DOS64_SYS_KEYBOARD_SECURE, (uint64_t)(int64_t)on, 0, 0, 0, 0, 0); }
+
 int64_t dos64_access_set(const dos64_access_settings *settings)
 { return dos64_syscall(DOS64_SYS_ACCESS_SET, (uint64_t)settings, 0, 0, 0, 0, 0); }
 

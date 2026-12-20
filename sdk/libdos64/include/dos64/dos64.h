@@ -139,6 +139,11 @@ extern "C"
     /** The keyboard's access aids' settings now, or with @p defaults non-zero AccessDOS's; sets the structure's size.
      */
     int64_t        dos64_access_get(dos64_access_settings *settings, int defaults);
+    /**
+     * The keyboard's secure mode, 1 on, 0 off, -1 to ask, as LOCK uses it: no restart with Ctrl+Alt+Del, no break and
+     * no resident program's keyboard hooks, until it is turned off or the program ends. Returns the old setting.
+     */
+    int64_t        dos64_keyboard_secure(int on);
     /** Sets the keyboard's access aids, as the ACCESS program does. */
     int64_t        dos64_access_set(const dos64_access_settings *settings);
     /** A serial or parallel port's settings and status, by DOS64_PORT_* number. */
