@@ -1,0 +1,53 @@
+.topic LZIP
+.title LZIP
+Compresses files with lzip, an LZMA compressor whose .lz files are made to
+be kept for decades: simple, with checks that find damage, and recoverable.
+
+LZIP [switches] [filenames]
+
+  -0 .. -9  The level: -0 is fastest, -9 smallest; -6 unless given.
+  -d        Decompresses: name.lz becomes name, name.tlz name.tar.
+  -c        Writes to standard output, and keeps the files.
+  -k        Keeps the input files, which are otherwise deleted.
+  -f        Overwrites output files.
+  -o FILE   Writes to FILE.
+  -t        Tests that compressed files are whole, writing nothing.
+  -l        Lists what compressed files hold: their sizes and members.
+  -q        Says only what went wrong; -v says more.
+  -s BYTES  The dictionary size; -m BYTES the match length.
+  -b BYTES  Starts a new member every BYTES, for multimember files.
+  -S BYTES  Splits the output into volumes of BYTES each.
+  --        Takes the names that follow as names, even those that start with -.
+  -h        Shows the switches; -V the version.
+.page Notes
+Without names, or with -, LZIP compresses, or expands, standard input to
+standard output, which must not be the screen for compressed data. Names
+may have * and ?, which LZIP itself expands, as COMMAND.COM leaves them to
+the programs.
+
+The output gets the input's date and time. An existing output file is
+left as it is unless -f is given; the input is deleted once its output is
+whole, unless -k or -c is given. Ctrl+C deletes the output file it was
+writing.
+
+LZIP is lzip 1.26, by Antonio Diaz Diaz, under the GPL, version 2 or
+later. Its files are those of lzip everywhere: what it packs expands on
+Linux, and the other way round. LZIP -h lists all its switches.
+
+Exit codes: 0 when all went well; 1 for a problem with the environment,
+such as a file not found; 2 for a damaged compressed file; 3 for an
+internal error.
+
+Related: <BZIP2>, <ZSTD>
+.page Examples
+  LZIP -9 BACKUP.TAR
+    Makes BACKUP.TAR.lz, as small as LZIP makes it, and deletes BACKUP.TAR.
+
+  LZIP -k *.LOG
+    Compresses every .LOG file, keeping them.
+
+  LZIP -d SOURCES.TAR.LZ
+    Gives back SOURCES.TAR.
+
+  LZIP -t ARCHIVE.TAR.LZ
+    Checks the archive, writing nothing.

@@ -46,7 +46,7 @@ Exit codes: 0 when all went well; 1 for a problem with the environment,
 such as a file not found; 2 for a damaged compressed file; 3 for an
 internal error, such as running out of memory.
 
-Related: <ZSTD>
+Related: <ZSTD>, <LZIP>
 
 .page Examples
   BZIP2 REPORT.TXT

@@ -1,0 +1,581 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+
+This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
+Licensed under the GNU General Public License, version 3 or later; see <https://www.gnu.org/licenses/>.
+
+lzip on DOS64's API, without POSIX (D111), beside its Unix and MSVCRT code: its files are DOS64's handles, opened with
+dos64_open(), read, written, moved and closed with dos64_read(), dos64_write(), dos64_seek() and dos64_close(); what is
+kept of an input file is dos64_handle_info()'s details, a device's drive telling it from a file; the output's
+directories are made with dos64_mkdir(), and it is given the input's times with dos64_set_times() and its read-only,
+hidden, system and archive attributes with dos64_set_attributes(), as Unix gives it the input's mode; consoles are told
+by dos64_is_console(). Ctrl-C, which DOS64 gives as a handler's call, deletes the output half made as lzip's signal
+handler does elsewhere, and main() is renamed lzip_main() for the port's, apps/lzip/main.c, which expands wildcards with
+dos64_expand_arguments(), as COMMAND.COM leaves them to programs.
+
+--- a/lzip.h
++++ b/lzip.h
+@@ -347,12 +347,20 @@
+                 const Cl_options & cl_opts );
+ 
+ // defined in main.cc
++#if defined __DOS64__
++/* DOS64: lzip's files are DOS64's handles, read and written with its calls,
++   and what is kept of an input file is dos64_handle_info()'s details. */
++#include <dos64/dos64.h>
++typedef dos64_file_info File_info;
++#else
+ struct stat;
++typedef struct stat File_info;
++#endif
+ const char * bad_version( const unsigned version );
+ const char * format_ds( const unsigned dictionary_size );
+ void show_header( const unsigned dictionary_size );
+ const char * format_num3( unsigned long long num );
+-int open_instream( const char * const name, struct stat * const in_statsp,
++int open_instream( const char * const name, File_info * const in_statsp,
+                    const bool one_to_one, const bool reg_only = false );
+ void show_error( const char * const msg, const int errcode = 0,
+                  const bool help = false );
+--- a/decoder.cc
++++ b/decoder.cc
+@@ -25,7 +25,9 @@
+ #include <string>
+ #include <vector>
+ #include <stdint.h>
++#if !defined __DOS64__
+ #include <unistd.h>
++#endif
+ 
+ #include "lzip.h"
+ #include "decoder.h"
+@@ -40,10 +42,17 @@
+   errno = 0;
+   while( sz < size )
+     {
++#if defined __DOS64__
++    const int64_t n = dos64_read( fd, buf + sz, size - sz );
++    if( n > 0 ) sz += n;
++    else if( n == 0 ) break;				// EOF
++    else { errno = dos64_to_errno( n ); break; }
++#else
+     const int n = read( fd, buf + sz, size - sz );
+     if( n > 0 ) sz += n;
+     else if( n == 0 ) break;				// EOF
+     else if( errno != EINTR ) break;
++#endif
+     errno = 0;
+     }
+   return sz;
+@@ -59,9 +68,16 @@
+   errno = 0;
+   while( sz < size )
+     {
++#if defined __DOS64__
++    const int64_t n = dos64_write( fd, buf + sz, size - sz );
++    if( n > 0 ) sz += n;
++    else { if( n < 0 ) errno = dos64_to_errno( n ); else errno = ENOSPC;
++           break; }			// a full disk writes nothing
++#else
+     const int n = write( fd, buf + sz, size - sz );
+     if( n > 0 ) sz += n;
+     else if( n < 0 && errno != EINTR ) break;
++#endif
+     errno = 0;
+     }
+   return sz;
+--- a/lzip_index.cc
++++ b/lzip_index.cc
+@@ -24,7 +24,9 @@
+ #include <string>
+ #include <vector>
+ #include <stdint.h>
++#if !defined __DOS64__
+ #include <unistd.h>
++#endif
+ 
+ #include "lzip.h"
+ #include "lzip_index.h"
+@@ -32,6 +34,19 @@
+ 
+ namespace {
+ 
++#if defined __DOS64__
++/* lseek() on DOS64's handles: the new position, or -1 with errno set. */
++long long dos64_seek_to( const int fd, const long long pos, const int whence )
++  {
++  const int64_t r = dos64_seek( fd, pos, whence );
++  if( r < 0 ) { errno = dos64_to_errno( r ); return -1; }
++  return r;
++  }
++#define lseek dos64_seek_to
++#define SEEK_SET DOS64_SEEK_SET
++#define SEEK_END DOS64_SEEK_END
++#endif
++
+ int seek_read( const int fd, uint8_t * const buf, const int size,
+                const long long pos )
+   {
+--- a/list.cc
++++ b/list.cc
+@@ -23,8 +23,10 @@
+ #include <string>
+ #include <vector>
+ #include <stdint.h>
++#if !defined __DOS64__
+ #include <unistd.h>
+ #include <sys/stat.h>
++#endif
+ 
+ #include "lzip.h"
+ #include "lzip_index.h"
+@@ -64,13 +66,21 @@
+     if( from_stdin ) { if( stdin_used ) continue; else stdin_used = true; }
+     const char * const input_filename =
+       from_stdin ? "(stdin)" : filenames[i].c_str();
+-    struct stat in_stats;				// not used
++    File_info in_stats;				// not used
++#if defined __DOS64__
++    const int infd = from_stdin ? DOS64_STDIN :
++#else
+     const int infd = from_stdin ? STDIN_FILENO :
++#endif
+       open_instream( input_filename, &in_stats, false, true );
+     if( infd < 0 ) { set_retval( retval, 1 ); continue; }
+ 
+     const Lzip_index lzip_index( infd, cl_opts );
++#if defined __DOS64__
++    dos64_close( infd );
++#else
+     close( infd );
++#endif
+     if( lzip_index.retval() != 0 )
+       {
+       show_file_error( input_filename, lzip_index.error().c_str() );
+--- a/main.cc
++++ b/main.cc
+@@ -34,11 +34,21 @@
+ #include <new>
+ #include <string>
+ #include <vector>
+-#include <fcntl.h>
+ #include <stdint.h>		// SIZE_MAX
++#if defined __DOS64__
++/* DOS64: files are DOS64's handles, opened, closed and described with its
++   calls; Ctrl-C comes as a call of DOS64's handler, not as a signal. */
++#include <dos64/dos64.h>
++#define STDIN_HANDLE DOS64_STDIN
++#define STDOUT_HANDLE DOS64_STDOUT
++#else
++#include <fcntl.h>
+ #include <unistd.h>
+ #include <utime.h>
+ #include <sys/stat.h>
++#define STDIN_HANDLE STDIN_FILENO
++#define STDOUT_HANDLE STDOUT_FILENO
++#endif
+ #if defined __MSVCRT__ || defined __OS2__ || defined __DJGPP__
+ #include <io.h>
+ #if defined __MSVCRT__
+@@ -448,7 +458,42 @@
+   { return format_num3p( num, true ); }
+ 
+ 
+-int open_instream( const char * const name, struct stat * const in_statsp,
++#if defined __DOS64__
++/* A file, or a device as CON, which only -c or -o read. A directory, which
++   DOS64 does not open, is not a regular file either. */
++int open_instream( const char * const name, File_info * const in_statsp,
++                   const bool one_to_one, const bool reg_only )
++  {
++  dos64_file_info info;
++  int64_t handle = -1;
++  if( dos64_get_info( name, &info ) >= 0 &&
++      ( info.attributes & ( DOS64_ATTR_DIRECTORY | DOS64_ATTR_VOLUME ) ) )
++    std::memset( in_statsp, 0, sizeof *in_statsp );
++  else
++    {
++    handle = dos64_open( name, DOS64_OPEN_READ, 0 );
++    if( handle < 0 )
++      { show_file_error( name, "Can't open input file",
++                         dos64_to_errno( handle ) ); return -1; }
++    if( dos64_handle_info( handle, in_statsp ) < 0 )
++      std::memset( in_statsp, 0, sizeof *in_statsp );
++    }
++  const bool regular = handle >= 0 && in_statsp->drive != 0xFF;
++  const bool can_read = handle >= 0 && !reg_only;
++  if( !regular && ( !can_read || one_to_one ) )
++    {
++    if( verbosity >= 0 )
++      std::fprintf( stderr, "%s: %s: Input file is not a regular file%s.\n",
++                    program_name, name, ( can_read && one_to_one ) ?
++                    ",\n  and neither '-c' nor '-o' were specified" : "" );
++    if( handle >= 0 ) dos64_close( handle );
++    return -1;
++    }
++  if( !regular ) in_statsp->size = 0;
++  return handle;
++  }
++#else
++int open_instream( const char * const name, File_info * const in_statsp,
+                    const bool one_to_one, const bool reg_only )
+   {
+   int infd = open( name, O_RDONLY | O_BINARY );
+@@ -473,10 +518,11 @@
+     }
+   return infd;
+   }
++#endif
+ 
+ namespace {
+ 
+-int open_instream2( const char * const name, struct stat * const in_statsp,
++int open_instream2( const char * const name, File_info * const in_statsp,
+                     const Mode program_mode, const int eindex,
+                     const bool one_to_one, const bool recompress )
+   {
+@@ -491,6 +537,35 @@
+   }
+ 
+ 
++#if defined __DOS64__
++/* As below, with '\\' and '/' between the parts, and the drive's root first. */
++bool make_dirs( const std::string & name )
++  {
++  int i = name.size();
++  while( i > 0 && name[i-1] != '/' && name[i-1] != '\\' ) --i;
++  while( i > 0 && ( name[i-1] == '/' || name[i-1] == '\\' ) ) --i;
++  const int dirsize = i;
++  i = ( dirsize >= 2 && name[1] == ':' ) ? 2 : 0;	// "C:"
++  while( i < dirsize )
++    {
++    while( i < dirsize && ( name[i] == '/' || name[i] == '\\' ) ) ++i;
++    const int first = i;
++    while( i < dirsize && name[i] != '/' && name[i] != '\\' ) ++i;
++    if( first < i )
++      {
++      const std::string partial( name, 0, i );
++      dos64_file_info info;
++      if( dos64_get_info( partial.c_str(), &info ) >= 0 )
++        { if( !( info.attributes & DOS64_ATTR_DIRECTORY ) )
++            { errno = ENOTDIR; return false; } }
++      else
++        { const int64_t r = dos64_mkdir( partial.c_str() );
++          if( r < 0 ) { errno = dos64_to_errno( r ); return false; } }
++      }
++    }
++  return true;
++  }
++#else
+ bool make_dirs( const std::string & name )
+   {
+   int i = name.size();
+@@ -516,8 +591,37 @@
+     }
+   return true;
+   }
++#endif
+ 
+ 
++#if defined __DOS64__
++/* DOS's files have no permissions: close_and_set_permissions() gives the
++   output the input's attributes. */
++bool open_outstream( const bool force, const bool protect )
++  {
++  const unsigned flags = DOS64_OPEN_WRITE | DOS64_OPEN_CREATE |
++    ( force ? DOS64_OPEN_TRUNCATE : DOS64_OPEN_EXCLUSIVE );
++
++  outfd = -1;
++  if( output_filename.size() && ( output_filename.end()[-1] == '/' ||
++                                  output_filename.end()[-1] == '\\' ) )
++    errno = EISDIR;
++  else {
++    if( !protect && !make_dirs( output_filename ) )
++      { show_file_error( output_filename.c_str(),
++          "Error creating intermediate directory", errno ); return false; }
++    const int64_t handle = dos64_open( output_filename.c_str(), flags, 0 );
++    if( handle >= 0 )
++      { outfd = handle; delete_output_on_interrupt = true; return true; }
++    errno = dos64_to_errno( handle );
++    if( errno == EEXIST )
++      { show_file_error( output_filename.c_str(),
++          "Output file already exists, skipping." ); return false; }
++    }
++  show_file_error( output_filename.c_str(), "Can't create output file", errno );
++  return false;
++  }
++#else
+ bool open_outstream( const bool force, const bool protect )
+   {
+   const mode_t usr_rw = S_IRUSR | S_IWUSR;
+@@ -542,14 +646,27 @@
+   show_file_error( output_filename.c_str(), "Can't create output file", errno );
+   return false;
+   }
++#endif
++
+ 
++#if defined __DOS64__
++extern "C" int dos64_break_handler( void );
+ 
++/* DOS64 has no signals: Ctrl-C calls a handler, which is set for any action
++   but SIG_IGN, and taken away for it. */
++void set_signals( void (*action)(int) )
++  {
++  dos64_set_handler( DOS64_HANDLER_CTRL_C,
++                     action == SIG_IGN ? 0 : (void *)dos64_break_handler );
++  }
++#else
+ void set_signals( void (*action)(int) )
+   {
+   std::signal( SIGHUP, action );
+   std::signal( SIGINT, action );
+   std::signal( SIGTERM, action );
+   }
++#endif
+ 
+ 
+ void cleanup_and_fail( const int retval )
+@@ -560,7 +677,11 @@
+     delete_output_on_interrupt = false;
+     show_file_error( output_filename.c_str(),
+                      "Deleting output file, if it exists." );
++#if defined __DOS64__
++    if( outfd >= 0 ) { dos64_close( outfd ); outfd = -1; }
++#else
+     if( outfd >= 0 ) { close( outfd ); outfd = -1; }
++#endif
+     if( std::remove( output_filename.c_str() ) != 0 && errno != ENOENT )
+       show_error( "warning: deletion of output file failed", errno );
+     }
+@@ -574,15 +695,41 @@
+   cleanup_and_fail( 1 );
+   }
+ 
++#if defined __DOS64__
++/* As signal_handler does, but ending the program by the handler's 0, as
++   DOS64 asks, instead of std::exit. */
++extern "C" int dos64_break_handler( void )
++  {
++  show_error( "Control-C or similar caught, quitting." );
++  set_signals( SIG_IGN );
++  if( delete_output_on_interrupt )
++    {
++    delete_output_on_interrupt = false;
++    show_file_error( output_filename.c_str(),
++                     "Deleting output file, if it exists." );
++    if( outfd >= 0 ) { dos64_close( outfd ); outfd = -1; }
++    std::remove( output_filename.c_str() );
++    }
++  return 0;
++  }
++#endif
++
+ 
+ bool check_tty_in( const char * const input_filename, const int infd,
+                    const Mode program_mode, int & retval )
+   {
+   if( ( program_mode == m_decompress || program_mode == m_test ) &&
++#if defined __DOS64__
++      dos64_is_console( infd ) )			// for example CON
++    { show_file_error( input_filename,
++                       "I won't read compressed data from a terminal." );
++      dos64_close( infd ); set_retval( retval, 2 );
++#else
+       isatty( infd ) )				// for example /dev/tty
+     { show_file_error( input_filename,
+                        "I won't read compressed data from a terminal." );
+       close( infd ); set_retval( retval, 2 );
++#endif
+       if( program_mode != m_test ) cleanup_and_fail( retval );
+       return false; }
+   return true;
+@@ -590,7 +737,11 @@
+ 
+ bool check_tty_out( const Mode program_mode )
+   {
++#if defined __DOS64__
++  if( program_mode == m_compress && dos64_is_console( outfd ) )
++#else
+   if( program_mode == m_compress && isatty( outfd ) )
++#endif
+     { show_file_error( output_filename.size() ?
+                        output_filename.c_str() : "(stdout)",
+                        "I won't write compressed data to a terminal." );
+@@ -599,8 +750,36 @@
+   }
+ 
+ 
++#if defined __DOS64__
++/* Set the input's times, then its read-only, hidden, system and archive
++   attributes, as Unix gives the output the input's mode: a file made
++   read-only takes no new times. */
++void close_and_set_permissions( const File_info * const in_statsp )
++  {
++  bool warning = false;
++  const int64_t closed = dos64_close( outfd );
++  if( closed < 0 )
++    { show_file_error( output_filename.c_str(), "Error closing output file",
++                       dos64_to_errno( closed ) ); cleanup_and_fail( 1 ); }
++  outfd = -1;
++  delete_output_on_interrupt = false;
++  if( in_statsp )
++    {
++    int64_t r = dos64_set_times( output_filename.c_str(), 0,
++                                 &in_statsp->modified, &in_statsp->accessed );
++    if( r >= 0 )
++      r = dos64_set_attributes( output_filename.c_str(), in_statsp->attributes &
++            ( DOS64_ATTR_READ_ONLY | DOS64_ATTR_HIDDEN | DOS64_ATTR_SYSTEM |
++              DOS64_ATTR_ARCHIVE ) );
++    if( r < 0 ) { errno = dos64_to_errno( r ); warning = true; }
++    }
++  if( warning && verbosity >= 1 )
++    show_file_error( output_filename.c_str(),
++                     "warning: can't change output file attributes", errno );
++  }
++#else
+ // Set permissions, owner, and times.
+-void close_and_set_permissions( const struct stat * const in_statsp )
++void close_and_set_permissions( const File_info * const in_statsp )
+   {
+   bool warning = false;
+   if( in_statsp )
+@@ -630,6 +809,7 @@
+     show_file_error( output_filename.c_str(),
+                      "warning: can't change output file attributes", errno );
+   }
++#endif
+ 
+ 
+ bool next_filename()
+@@ -650,7 +830,7 @@
+               const unsigned long long member_size,
+               const unsigned long long volume_size, const int infd,
+               const Lzma_options & encoder_options, const Pretty_print & pp,
+-              const struct stat * const in_statsp, const bool zero )
++              const File_info * const in_statsp, const bool zero )
+   {
+   LZ_encoder_base * encoder = 0;		// polymorphic encoder
+   if( verbosity >= 1 ) pp();
+@@ -868,7 +1048,11 @@
+   if( !enabled ) return;
+   if( p )					// initialize static vars
+     {
++#if defined __DOS64__
++    if( verbosity < 2 || !dos64_is_console( DOS64_STDERR ) ) { enabled = false; return; }
++#else
+     if( verbosity < 2 || !isatty( STDERR_FILENO ) ) { enabled = false; return; }
++#endif
+     csize = cfile_size; psize = partial_size; mb = m; pp = p;
+     }
+   if( mb && pp )
+@@ -898,7 +1082,11 @@
+   if( !enabled ) return;
+   if( p )					// initialize static vars
+     {
++#if defined __DOS64__
++    if( verbosity < 2 || !dos64_is_console( DOS64_STDERR ) ) { enabled = false; return; }
++#else
+     if( verbosity < 2 || !isatty( STDERR_FILENO ) ) { enabled = false; return; }
++#endif
+     csize = cfile_size; psize = partial_size; rdec = d; pp = p; counter = 0;
+     }
+   if( rdec && pp && --counter <= 0 )
+@@ -914,7 +1102,14 @@
+   }
+ 
+ 
++#if defined __DOS64__
++/* The port's main(), apps/lzip/main.c, expands wildcards, which COMMAND.COM
++   leaves to programs, and calls this. */
++extern "C" int lzip_main( const int argc, const char * const argv[] );
++extern "C" int lzip_main( const int argc, const char * const argv[] )
++#else
+ int main( const int argc, const char * const argv[] )
++#endif
+   {
+   /* Mapping from gzip/bzip2 style 0..9 compression levels to the
+      corresponding LZMA compression parameters. */
+@@ -1055,7 +1250,7 @@
+   if( program_mode == m_test || to_stdout ) default_output_filename.clear();
+ 
+   if( to_stdout && program_mode != m_test )	// check tty only once
+-    { outfd = STDOUT_FILENO; if( !check_tty_out( program_mode ) ) return 1; }
++    { outfd = STDOUT_HANDLE; if( !check_tty_out( program_mode ) ) return 1; }
+   else outfd = -1;
+ 
+   const bool to_file = !to_stdout && program_mode != m_test &&
+@@ -1069,7 +1264,7 @@
+   int retval = 0;
+   const bool one_to_one = !to_stdout && program_mode != m_test && !to_file;
+   bool stdin_used = false;
+-  struct stat in_stats;
++  File_info in_stats;
+   for( unsigned i = 0; i < filenames.size(); ++i )
+     {
+     std::string input_filename;
+@@ -1080,9 +1275,9 @@
+     if( from_stdin )
+       {
+       if( stdin_used ) continue; else stdin_used = true;
+-      infd = STDIN_FILENO;
++      infd = STDIN_HANDLE;
+       if( !check_tty_in( pp.name(), infd, program_mode, retval ) ) continue;
+-      if( one_to_one ) { outfd = STDOUT_FILENO; output_filename.clear(); }
++      if( one_to_one ) { outfd = STDOUT_HANDLE; output_filename.clear(); }
+       }
+     else
+       {
+@@ -1097,7 +1292,11 @@
+           set_c_outname( input_filename, true, true, volume_size > 0 );
+         else set_d_outname( input_filename, eindex );
+         if( !open_outstream( force, true ) )
++#if defined __DOS64__
++          { dos64_close( infd ); set_retval( retval, 1 ); continue; }
++#else
+           { close( infd ); set_retval( retval, 1 ); continue; }
++#endif
+         }
+       }
+ 
+@@ -1113,11 +1312,16 @@
+         return 1;	// check tty only once and don't try to delete a tty
+       }
+ 
+-    const struct stat * const in_statsp =
++    const File_info * const in_statsp =
+       ( input_filename.size() && one_to_one ) ? &in_stats : 0;
++#if defined __DOS64__
++    const unsigned long long cfile_size =	// a device's size is 0
++      input_filename.size() ? ( in_stats.size + 99 ) / 100 : 0;
++#else
+     const unsigned long long cfile_size =
+       ( input_filename.size() && S_ISREG( in_stats.st_mode ) ) ?
+         ( in_stats.st_size + 99 ) / 100 : 0;
++#endif
+     int tmp;
+     try {
+       if( program_mode == m_compress )
+@@ -1132,7 +1336,11 @@
+             "Not enough memory. Try a smaller dictionary size." :
+             "Not enough memory." ); tmp = 1; }
+     catch( Error & e ) { pp(); show_error( e.msg, errno ); tmp = 1; }
++#if defined __DOS64__
++    if( dos64_close( infd ) < 0 )
++#else
+     if( close( infd ) != 0 )
++#endif
+       { show_file_error( pp.name(), "Error closing input file", errno );
+         set_retval( tmp, 1 ); }
+     set_retval( retval, tmp );
+@@ -1149,7 +1357,11 @@
+   if( delete_output_on_interrupt )					// -o
+     close_and_set_permissions( ( retval == 0 && !stdin_used &&
+       filenames_given && filenames.size() == 1 ) ? &in_stats : 0 );
++#if defined __DOS64__
++  else if( outfd >= 0 && dos64_close( outfd ) < 0 )			// -c
++#else
+   else if( outfd >= 0 && close( outfd ) != 0 )				// -c
++#endif
+     {
+     show_error( "Error closing stdout", errno );
+     set_retval( retval, 1 );

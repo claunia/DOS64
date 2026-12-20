@@ -55,6 +55,10 @@ if(DOS64_BUILD_SDK)
                          DEPENDS sdk-program-zstd)
     endforeach()
 
+    # lzip (D256).
+    dos64_add_sdk_program(lzip "${CMAKE_CURRENT_SOURCE_DIR}/lzip" LZIP.EXE)
+    dos64_stage_file(FILE "${DOS64_SDK_DIR}/programs/lzip/LZIP.EXE" DESTINATION DOS64/LZIP.EXE DEPENDS sdk-program-lzip)
+
     # DISKCOPY and DISKCOMP, which share the diskettes and disk images, from one directory (D184).
     dos64_add_sdk_program(diskcopy "${CMAKE_CURRENT_SOURCE_DIR}/diskcopy" DISKCOPY.EXE DISKCOMP.EXE)
 
