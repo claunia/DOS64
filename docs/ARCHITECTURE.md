@@ -4561,7 +4561,14 @@ first. GNU gzip's gnulib is configured by hand, in `apps/gzip/config.h`, as GNU 
 only the portable gnulib modules gzip calls are built, none of gnulib's replacements of the system's headers are used,
 and the two getopt headers it needs are made from their templates by CMake's `configure_file()`, whose `@VAR@` is
 gnulib's. GUNZIP and ZCAT, scripts running `gzip -d` and `gzip -cd` on Unix, are copies too: gzip built with
-`GNU_STANDARD` 0 tells them by their name.
+`GNU_STANDARD` 0 tells them by their name. GNU Wget gets DOS64 sections beside its Unix, Windows and VMS ones, sharing
+`apps/wget/dos64port.h`, which its `sysdep.h` includes as it includes `mswindows.h`: its connections are DOS64's
+sockets (D130), its addresses DOS64's IPv4 numbers, kept as their four bytes in Wget's `ip_address` and its address
+families Wget's own names (`WGET_AF_IPV4`), and its files DOS64's details of a file; POSIX's headers are left out of
+DOS64's build, `strcasecmp()` becomes gnulib's `c_strcasecmp()`, `fseeko()` the SDK's `dos64_fseek64()`, `unlink()`
+ISO C's `remove()`, and what ISO C lacks of GNU's string functions (`getline()`, `memrchr()`, `strchrnul()`,
+`strtok_r()`) comes from gnulib's modules written in ISO C. Its patterns use DOS's wildcards (`dos64_match_name()`),
+which take no account of case.
 
 ### D257: Programs' time is UTC, and files' local times are converted in the zone
 
