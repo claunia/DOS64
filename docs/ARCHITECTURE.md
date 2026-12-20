@@ -4702,3 +4702,18 @@ a critical error answered Fail, not the "file not found" DOSBox gave every refus
 one DOS64 process, so a child DOS program owns its parent's locks through the handles it inherits, where SHARE's would
 not: they share one DOSBox file. The kernel's prompt answers the critical errors of the VDM's programs; their own INT
 24h handlers are not called.
+
+The SMB server opens each client's file with the sharing mode its CREATE's ShareAccess gives: sharing reading and
+writing is deny none, reading alone deny write, writing alone deny read, neither deny all; FILE_SHARE_DELETE has no DOS
+counterpart and is not kept. It asks DOS64 for the access the client asked for, reading, writing or both, so that the
+modes meet as Windows' would. An open for nothing but the file's attributes, times or name holds no DOS64 handle, as on
+Windows, where such an open passes whatever others share. SMB2 LOCK takes DOS64's locks through the open's handle:
+every open is a system file table entry of its own, so each is its own lock owner, as Windows' handles are. Reads and
+writes of another's locked range answer STATUS_FILE_LOCK_CONFLICT, a lock that cannot be had STATUS_LOCK_NOT_GRANTED,
+and an unlock of a range not locked STATUS_RANGE_NOT_LOCKED; when one of a request's locks fails, those it took before
+are unlocked. Shared locks are taken as exclusive ones, as DOS has no other kind: two clients' shared locks of the same
+bytes refuse each other. Nothing waits for a lock: a request without FAIL_IMMEDIATELY is refused at once, as DOS
+refused, and the client's program sees a lock violation. Renaming an open file closes and reopens its handle around the
+rename, so its locks are lost. No one sits at the server to answer a critical error, such as a client's open meeting a
+file a DOS64 program has in compatibility mode, so the server's handler answers Fail and the client gets the status of
+the error that was failed, STATUS_SHARING_VIOLATION there.

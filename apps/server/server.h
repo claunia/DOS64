@@ -111,8 +111,9 @@ typedef struct
     uint64_t  id;  ///< 0 when free: both halves of the FileId.
     uint64_t  session;
     uint32_t  tree;
-    int64_t   handle;  ///< DOS64's, for a file; -1 for a directory.
+    int64_t   handle;  ///< DOS64's, for a file; -1 for a directory, or an open for attributes only.
     bool      directory, writable, delete_on_close;
+    unsigned  sharing;                ///< DOS64_OPEN_SHARE_*, from the client's share access.
     char      path[SERVER_PATH_MAX];  ///< DOS64's path.
     char      name[SERVER_PATH_MAX];  ///< As the client named it, from the share's root.
     int64_t   search;                 ///< QUERY_DIRECTORY's DOS64 search, or -1.
@@ -162,6 +163,12 @@ typedef struct
 } server_state;
 
 extern server_state server;
+
+/**
+ * Installs the server's critical-error handler, which fails the call and keeps the error for the client's status: no
+ * one sits at the server to answer.
+ */
+void server_fail_critical_errors(void);
 
 /** Random bytes, from RANDOM$. */
 void server_random(void *out, size_t length);

@@ -39,6 +39,12 @@ files what DOS64 allows: there are no per-file permissions. Files' times
 go to the clients in UTC, from DOS64's local time in the zone CONFIG.SYS's
 TZ= names. Clients are asked not to cache.
 
+A client's share access becomes DOS's sharing mode, and its byte-range
+locks are DOS64's record locks, so clients, DOS64's programs and DOS
+programs see each other's opens and locks. Locks do not wait, and shared
+locks lock the bytes against everyone, as DOS's do. A critical error a
+client's request meets fails that request, without a prompt.
+
 A computer reaches the server by DOS64's address (see <IPCONFIG>) or by
 its name, when DNS knows it. Windows maps a share with NET USE
 \\address\share; for another port it needs New-SmbMapping -TcpPort.

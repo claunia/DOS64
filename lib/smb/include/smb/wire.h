@@ -195,6 +195,11 @@ extern "C"
 #define SMB_STATUS_REQUEST_NOT_ACCEPTED   0xC00000D0u
 #define SMB_STATUS_MEDIA_WRITE_PROTECTED  0xC00000A2u
 #define SMB_STATUS_NO_SUCH_DEVICE         0xC000000Eu
+#define SMB_STATUS_FILE_LOCK_CONFLICT     0xC0000054u  ///< Reading or writing bytes another open locked.
+#define SMB_STATUS_LOCK_NOT_GRANTED       0xC0000055u
+#define SMB_STATUS_RANGE_NOT_LOCKED       0xC000007Eu
+#define SMB_STATUS_INSUFFICIENT_RESOURCES 0xC000009Au
+#define SMB_STATUS_INVALID_LOCK_RANGE     0xC00001A1u
 
 /// More of CREATE's dispositions and options, and actions.
 #define SMB_FILE_SUPERSEDE        0
@@ -203,12 +208,27 @@ extern "C"
 #define SMB_FILE_OPENED           1
 #define SMB_FILE_CREATED          2
 #define SMB_FILE_OVERWRITTEN      3
+#define SMB_FILE_READ_DATA        0x00000001u
 #define SMB_FILE_WRITE_DATA       0x00000002u
 #define SMB_FILE_APPEND_DATA      0x00000004u
+#define SMB_FILE_EXECUTE          0x00000020u
 #define SMB_FILE_WRITE_ATTRIBUTES 0x00000100u
 #define SMB_FILE_MAXIMUM_ALLOWED  0x02000000u
 #define SMB_GENERIC_ALL           0x10000000u
+#define SMB_GENERIC_EXECUTE       0x20000000u
 #define SMB_GENERIC_WRITE         0x40000000u
+#define SMB_GENERIC_READ          0x80000000u
+
+/// CREATE's ShareAccess: what other opens of the file may do.
+#define SMB_FILE_SHARE_READ   0x00000001u
+#define SMB_FILE_SHARE_WRITE  0x00000002u
+#define SMB_FILE_SHARE_DELETE 0x00000004u
+
+/// LOCK's elements' flags.
+#define SMB2_LOCKFLAG_SHARED           0x00000001u
+#define SMB2_LOCKFLAG_EXCLUSIVE        0x00000002u
+#define SMB2_LOCKFLAG_UNLOCK           0x00000004u
+#define SMB2_LOCKFLAG_FAIL_IMMEDIATELY 0x00000010u
 
 #ifdef __cplusplus
 }

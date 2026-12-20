@@ -27,8 +27,10 @@
  * encrypted, and the sessions and shares SERVER.INI says must be encrypted refuse what comes unencrypted.
  * SMB1's NEGOTIATE is answered only to move a client to SMB2, with the "SMB 2.???" wildcard. Files are DOS64's, through
  * its system calls: a share is a directory, its files and directories open as clients ask, read, written, listed,
- * renamed and deleted; DOS attributes and times map to Windows'. Locks are granted without being kept, change
- * notifications and oplocks are not offered. IPC$ has one pipe, srvsvc, which lists the shares (rpc.c).
+ * renamed and deleted; DOS attributes and times map to Windows'. A client's share access becomes DOS64's sharing mode
+ * and LOCK takes DOS64's record locks, each open their owner, so clients, DOS64's programs and the VDM's see each
+ * other's (D264). Change notifications and oplocks are not offered. IPC$ has one pipe, srvsvc, which lists the shares
+ * (rpc.c).
  */
 
 #include <dos64/dos64.h>
@@ -231,10 +233,24 @@ static size_t utf16(const char *name, uint8_t *out, size_t size) { return smb_ut
 
 /// Statuses.
 
+/// The critical error the server's handler last failed: what a call that returns FAIL_ON_CRITICAL met.
+static uint16_t critical_error;
+
+static int fail_critical(const dos64_critical_error *e)
+{
+    critical_error = e->error;
+    return DOS64_CRITICAL_FAIL;
+}
+
+void server_fail_critical_errors(void) { dos64_set_handler(DOS64_HANDLER_CRITICAL_ERROR, (void *)fail_critical); }
+
 static uint32_t status_of(int64_t error)
 {
     switch(error < 0 ? -error : error)
     {
+        case DOS64_E_FAIL_ON_CRITICAL:
+            return critical_error && critical_error != DOS64_E_FAIL_ON_CRITICAL ? status_of(critical_error)
+                                                                                : SMB_STATUS_NO_SUCH_DEVICE;
         case DOS64_E_FILE_NOT_FOUND:
             return SMB_STATUS_OBJECT_NAME_NOT_FOUND;
         case DOS64_E_PATH_NOT_FOUND:
@@ -250,8 +266,11 @@ static uint32_t status_of(int64_t error)
         case DOS64_E_WRITE_PROTECT:
             return SMB_STATUS_MEDIA_WRITE_PROTECTED;
         case DOS64_E_SHARING_VIOLATION:
-        case DOS64_E_LOCK_VIOLATION:
             return SMB_STATUS_SHARING_VIOLATION;
+        case DOS64_E_LOCK_VIOLATION:
+            return SMB_STATUS_FILE_LOCK_CONFLICT;
+        case DOS64_E_SHARING_BUFFER_FULL:
+            return SMB_STATUS_INSUFFICIENT_RESOURCES;
         case DOS64_E_INVALID_NAME:
             return SMB_STATUS_OBJECT_NAME_INVALID;
         case DOS64_E_NOT_READY:
@@ -702,6 +721,22 @@ static uint32_t pipe_read(server_open *o, uint8_t *out, size_t wanted, size_t *g
     return *got < left ? SMB_STATUS_BUFFER_OVERFLOW : SMB_STATUS_SUCCESS;
 }
 
+/** DOS's sharing mode that keeps from other opens what a CREATE's ShareAccess does not give them. */
+static unsigned sharing_of(uint32_t share)
+{
+    switch(share & (SMB_FILE_SHARE_READ | SMB_FILE_SHARE_WRITE))
+    {
+        case SMB_FILE_SHARE_READ | SMB_FILE_SHARE_WRITE:
+            return DOS64_OPEN_SHARE_DENY_NONE;
+        case SMB_FILE_SHARE_READ:
+            return DOS64_OPEN_SHARE_DENY_WRITE;
+        case SMB_FILE_SHARE_WRITE:
+            return DOS64_OPEN_SHARE_DENY_READ;
+        default:
+            return DOS64_OPEN_SHARE_DENY_ALL;
+    }
+}
+
 static uint32_t create(call *x, size_t *length)
 {
     const uint8_t *r = x->request + HEADER;
@@ -711,7 +746,8 @@ static uint32_t create(call *x, size_t *length)
 
     if(x->length < HEADER + 56) return SMB_STATUS_INVALID_PARAMETER;
 
-    uint32_t access = get32(r + 24), attributes = get32(r + 28), disposition = get32(r + 36), options = get32(r + 40);
+    uint32_t access = get32(r + 24), attributes = get32(r + 28), share_access = get32(r + 32),
+             disposition = get32(r + 36), options = get32(r + 40);
 
     if(!name_of(x->request, x->length, get16(r + 44), get16(r + 46), name, sizeof(name)))
         return SMB_STATUS_OBJECT_NAME_INVALID;
@@ -791,9 +827,11 @@ static uint32_t create(call *x, size_t *length)
     }
     else
     {
+        bool     read  = (access & (SMB_FILE_READ_DATA | SMB_FILE_EXECUTE | SMB_GENERIC_READ | SMB_GENERIC_EXECUTE |
+                                    SMB_GENERIC_ALL | SMB_FILE_MAXIMUM_ALLOWED)) != 0;
         bool     write = (access & (SMB_FILE_WRITE_DATA | SMB_FILE_APPEND_DATA | SMB_GENERIC_WRITE | SMB_GENERIC_ALL |
                                     SMB_FILE_MAXIMUM_ALLOWED)) != 0;
-        unsigned flags = write ? DOS64_OPEN_READ_WRITE : DOS64_OPEN_READ;
+        unsigned flags = read && write ? DOS64_OPEN_READ_WRITE : write ? DOS64_OPEN_WRITE : DOS64_OPEN_READ;
 
         switch(disposition)
         {
@@ -819,21 +857,30 @@ static uint32_t create(call *x, size_t *length)
                 break;
         }
 
+        bool changes = (flags & (DOS64_OPEN_CREATE | DOS64_OPEN_TRUNCATE)) != 0;
+
         // Creating or truncating needs writing.
-        if(flags & (DOS64_OPEN_CREATE | DOS64_OPEN_TRUNCATE))
-            flags = (flags & ~DOS64_OPEN_ACCESS) | DOS64_OPEN_READ_WRITE;
+        if(changes) flags = (flags & ~DOS64_OPEN_ACCESS) | (write && !read ? DOS64_OPEN_WRITE : DOS64_OPEN_READ_WRITE);
 
-        unsigned dos_attributes =
-            attributes & (SMB_ATTR_READONLY | SMB_ATTR_HIDDEN | SMB_ATTR_SYSTEM | SMB_ATTR_ARCHIVE);
-        int64_t handle = dos64_open(path, flags, dos_attributes);
+        o->sharing = sharing_of(share_access);
 
-        // MAXIMUM_ALLOWED takes reading when writing is refused.
-        if(handle < 0 && (access & SMB_FILE_MAXIMUM_ALLOWED) && !(flags & (DOS64_OPEN_CREATE | DOS64_OPEN_TRUNCATE)))
-            handle = dos64_open(path, DOS64_OPEN_READ, 0), flags = DOS64_OPEN_READ;
+        // An open for the file's attributes, times or name holds no handle: it neither reads nor writes, and Windows
+        // lets it through whatever others share.
+        if(read || write || changes)
+        {
+            unsigned dos_attributes =
+                attributes & (SMB_ATTR_READONLY | SMB_ATTR_HIDDEN | SMB_ATTR_SYSTEM | SMB_ATTR_ARCHIVE);
+            int64_t handle = dos64_open(path, flags | o->sharing, dos_attributes);
 
-        if(handle < 0) return status_of(handle);
+            // MAXIMUM_ALLOWED takes reading when writing is refused.
+            if(handle < 0 && (access & SMB_FILE_MAXIMUM_ALLOWED) && !changes)
+                handle = dos64_open(path, DOS64_OPEN_READ | o->sharing, 0), flags = DOS64_OPEN_READ;
 
-        o->handle   = handle;
+            if(handle < 0) return status_of(handle);
+
+            o->handle = handle;
+        }
+
         o->writable = (flags & DOS64_OPEN_ACCESS) != DOS64_OPEN_READ;
     }
 
@@ -924,6 +971,8 @@ static uint32_t read_file(call *x, size_t *length)
         return status;
     }
 
+    if(o->handle < 0) return SMB_STATUS_ACCESS_DENIED;
+
     if(dos64_seek(o->handle, (int64_t)offset, DOS64_SEEK_SET) < 0) return SMB_STATUS_INVALID_PARAMETER;
 
     int64_t got = dos64_read(o->handle, x->body + 16, wanted);
@@ -954,7 +1003,7 @@ static uint32_t write_file(call *x, size_t *length)
 
     if(o->directory) return SMB_STATUS_INVALID_DEVICE_REQUEST;
 
-    if(!o->writable) return SMB_STATUS_ACCESS_DENIED;
+    if(!o->writable || (!o->pipe && o->handle < 0)) return SMB_STATUS_ACCESS_DENIED;
 
     size_t   data_offset = get16(r + 2), size = get32(r + 4);
     uint64_t offset = get64(r + 8);
@@ -1536,8 +1585,8 @@ static uint32_t rename_open(call *x, server_open *o, const uint8_t *p, size_t si
         }
     }
 
-    // DOS64 renames closed files: the handle is closed around it and opened again.
-    unsigned mode = o->writable ? DOS64_OPEN_READ_WRITE : DOS64_OPEN_READ;
+    // DOS64 renames closed files: the handle is closed around it and opened again, its locks lost.
+    unsigned mode = (o->writable ? DOS64_OPEN_READ_WRITE : DOS64_OPEN_READ) | o->sharing;
 
     if(o->handle >= 0) dos64_close(o->handle);
 
@@ -1702,6 +1751,65 @@ static uint32_t ioctl(call *x, size_t *length)
     put16(b + 68, SMB2_SIGNING_ENABLED | SMB2_SIGNING_REQUIRED);
     put16(b + 70, x->c->dialect);
     *length = 48 + 24;
+    return SMB_STATUS_SUCCESS;
+}
+
+/** LOCK: locks or unlocks ranges of a file with DOS64's record locks, the open their owner. */
+static uint32_t lock(call *x, size_t *length)
+{
+    const uint8_t *r = x->request + HEADER;
+
+    if(x->length < HEADER + 48) return SMB_STATUS_INVALID_PARAMETER;
+
+    unsigned count = get16(r + 2);
+
+    if(!count || (x->length - HEADER - 24) / 24 < count) return SMB_STATUS_INVALID_PARAMETER;
+
+    server_open *o = open_of(x, get64(r + 8));
+
+    if(!o) return SMB_STATUS_FILE_CLOSED;
+
+    if(o->directory || o->pipe) return SMB_STATUS_INVALID_DEVICE_REQUEST;
+
+    if(o->handle < 0) return SMB_STATUS_ACCESS_DENIED;
+
+    const uint8_t *e         = r + 24;
+    bool           unlocking = (get32(e + 16) & SMB2_LOCKFLAG_UNLOCK) != 0;
+
+    // A request either unlocks or locks; several locks at once must not wait.
+    for(unsigned i = 0; i < count; i++)
+    {
+        uint32_t flags = get32(e + i * 24 + 16);
+        uint64_t start = get64(e + i * 24), size = get64(e + i * 24 + 8);
+
+        if(unlocking ? flags != SMB2_LOCKFLAG_UNLOCK
+                     : (flags & ~SMB2_LOCKFLAG_FAIL_IMMEDIATELY) != SMB2_LOCKFLAG_SHARED &&
+                           (flags & ~SMB2_LOCKFLAG_FAIL_IMMEDIATELY) != SMB2_LOCKFLAG_EXCLUSIVE)
+            return SMB_STATUS_INVALID_PARAMETER;
+
+        if(!unlocking && count > 1 && !(flags & SMB2_LOCKFLAG_FAIL_IMMEDIATELY)) return SMB_STATUS_INVALID_PARAMETER;
+
+        if(size && size - 1 > UINT64_MAX - start) return SMB_STATUS_INVALID_LOCK_RANGE;
+    }
+
+    for(unsigned i = 0; i < count; i++)
+    {
+        uint64_t start = get64(e + i * 24), size = get64(e + i * 24 + 8);
+        int64_t  done = dos64_lock(o->handle, start, size, unlocking ? DOS64_UNLOCK_RANGE : DOS64_LOCK_RANGE);
+
+        if(done >= 0) continue;
+
+        if(unlocking) return -done == DOS64_E_LOCK_VIOLATION ? SMB_STATUS_RANGE_NOT_LOCKED : status_of(done);
+
+        // The locks this request took go when one of them cannot be had. Nothing waits for a lock: DOS's do not.
+        while(i--) dos64_lock(o->handle, get64(e + i * 24), get64(e + i * 24 + 8), DOS64_UNLOCK_RANGE);
+
+        return -done == DOS64_E_LOCK_VIOLATION ? SMB_STATUS_LOCK_NOT_GRANTED : status_of(done);
+    }
+
+    put16(x->body, 4);
+    put16(x->body + 2, 0);
+    *length = 4;
     return SMB_STATUS_SUCCESS;
 }
 
@@ -2003,6 +2111,8 @@ void server_message(server_connection *c, uint8_t *message, size_t length)
                     status = write_file(&x, &body);
                     break;
                 case SMB2_LOCK:
+                    status = lock(&x, &body);
+                    break;
                 case SMB2_ECHO:
                     status = small_answer(&x, &body);
                     break;

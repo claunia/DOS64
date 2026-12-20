@@ -540,6 +540,9 @@ int main(int argc, char **argv)
 
     if(!load_config()) return 1;
 
+    // A critical error, such as a client's open meeting a file in compatibility mode, fails what the client asked.
+    server_fail_critical_errors();
+
     for(int i = 0; i < SERVER_CONNECTIONS; i++)
     {
         server_connection *c = &server.connections[i];
