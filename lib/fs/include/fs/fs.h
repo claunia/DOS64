@@ -208,7 +208,8 @@ extern "C"
 
         /**
          * Gives an entry DR-DOS's password, as DR DOS 6 wrote it on FAT12 and FAT16 (D238): @p rights, with its hidden
-         * mark, and @p hash; rights 0 removes it. FS_UNSUPPORTED on volumes that cannot hold it, such as FAT32's.
+         * mark, and @p hash; rights 0 removes it. FS_UNSUPPORTED on volumes that cannot hold it, such as FAT32's. With
+         * a NULL @p entry, only tells whether the volume can.
          */
         fs_status (*set_drdos_password)(fs_volume *volume, const fs_entry *entry, uint16_t hash, uint16_t rights);
     };

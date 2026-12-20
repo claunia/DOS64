@@ -18,19 +18,25 @@
  */
 /**
  * @file password.h
- * @brief DR-DOS's file and directory passwords on FAT12 and FAT16, as DR DOS 6 writes them (D238).
+ * @brief Passwords of files and directories: DR-DOS's on FAT12 and FAT16 (D238), DOS64's on the others (D239).
  *
  * A protected file or directory has the hidden attribute set, a 16-bit hash of its password where the creation time
  * would be (offset 0x0E), and the protection level in the word at offset 0x14: what world, group and owner need the
  * password for. A single-user system sets the same rights for all three: PASSWORD /R (or /P on a directory) needs
  * it to read, write and delete, /W to write and delete, /D to delete, rename or change the attributes.
+ *
+ * Volumes without those fields, FAT32 and exFAT, keep the same rights and salted hashes of the same password field in
+ * a hidden file of each directory, FS_PASSWORD_FILE (D239).
  */
 
 #ifndef DOS64_FS_PASSWORD_H
 #define DOS64_FS_PASSWORD_H
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
+
+#include <fs/fs.h>
 
 #ifdef __cplusplus
 extern "C"
@@ -66,6 +72,58 @@ extern "C"
 
     /** Whether the rights word at offset 0x14 makes anyone need the password for what @p needs names. */
     static inline bool fs_drdos_needs(uint16_t rights, uint16_t needs) { return (rights & needs) != 0; }
+
+#define FS_PASSWORD_FILE       "DOS64.PWD"  ///< The hidden file of each directory on volumes without DR-DOS's fields.
+#define FS_PASSWORD_SALT       16
+#define FS_PASSWORD_HASH       32
+#define FS_PASSWORD_ITERATIONS 4096  ///< PBKDF2's rounds.
+
+    /** The password of a file or directory, as its volume keeps it (D239). */
+    typedef struct
+    {
+        uint16_t rights;  ///< DR-DOS's rights word (FS_DRDOS_LEVEL_*); 0 when there is no password.
+        bool     drdos;   ///< Kept in the entry as DR-DOS does, with @c drdos_hash; otherwise salted.
+        uint16_t drdos_hash;
+        uint8_t  salt[FS_PASSWORD_SALT];
+        uint8_t  hash[FS_PASSWORD_HASH];  ///< PBKDF2-HMAC-SHA256 of the password field under the salt.
+    } fs_password;
+
+    /** Whether a volume keeps passwords as DR-DOS does, in the entries, rather than in FS_PASSWORD_FILE. */
+    bool fs_password_drdos_volume(fs_volume *volume);
+
+    /** Whether @p name is FS_PASSWORD_FILE's, which no program reaches. */
+    bool fs_password_is_file(const char *name);
+
+    /** The password of @p entry, found in @p directory; rights 0 when it has none. */
+    fs_status fs_password_get(fs_volume *volume, const fs_entry *directory, const fs_entry *entry, fs_password *out);
+
+    /** Whether @p password, as it was typed, is the one @p kept has. */
+    bool fs_password_matches(const fs_password *kept, const char *password);
+
+    /**
+     * Gives @p entry, in @p directory, @p password with @p rights, or removes its password with rights 0. The salt,
+     * random, is only used on volumes that keep salted hashes. FS_NAME_INVALID for a blank password, and for the root
+     * and FS_PASSWORD_FILE, which have none.
+     */
+    fs_status fs_password_set(fs_volume *volume, const fs_entry *directory, const fs_entry *entry, uint16_t rights,
+                              const char *password, const uint8_t salt[FS_PASSWORD_SALT]);
+
+    /** Forgets the password of @p name, which was deleted from @p directory. */
+    fs_status fs_password_forget(fs_volume *volume, const fs_entry *directory, const char *name);
+
+    /**
+     * Moves the password of @p name in @p from to @p new_name in @p to, as the entry was renamed or moved; the same
+     * directory renames it. On volumes with DR-DOS's fields the entry took it along.
+     */
+    fs_status fs_password_move(fs_volume *volume, const fs_entry *from, const char *name, const fs_entry *to,
+                               const char *new_name);
+
+    /** SHA-256 (FIPS 180-4). */
+    void fs_sha256(const void *data, size_t length, uint8_t digest[32]);
+
+    /** PBKDF2 (RFC 8018) with HMAC-SHA256, its first 32 bytes. */
+    void fs_pbkdf2_sha256(const void *password, size_t length, const void *salt, size_t salt_length,
+                          uint32_t iterations, uint8_t key[32]);
 
 #ifdef __cplusplus
 }

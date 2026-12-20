@@ -1329,6 +1329,7 @@ static fs_status fat_set_drdos_password(fs_volume *volume, const fs_entry *entry
     drdos_password password = {hash, rights};
 
     if(v->type == 32) return FS_UNSUPPORTED;
+    if(!entry) return FS_OK;
     if(!writable(v)) return FS_READ_ONLY;
     if(entry->name[0] == '\\' && !entry->name[1]) return FS_UNSUPPORTED;
 

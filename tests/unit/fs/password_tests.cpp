@@ -23,8 +23,11 @@
 
 #include <cstdint>
 #include <cstring>
+#include <string>
 
 #include <gtest/gtest.h>
+
+#include "image.h"
 
 extern "C"
 {
@@ -152,4 +155,216 @@ TEST(DrdosPassword, LevelsAsPasswordSetsThem)
     EXPECT_TRUE(fs_drdos_needs(FS_DRDOS_LEVEL_DELETE, FS_DRDOS_NEEDS_DELETE));
 
     EXPECT_FALSE(fs_drdos_needs(0, FS_DRDOS_NEEDS_DELETE));
+}
+
+namespace
+{
+std::string hex(const uint8_t *bytes, size_t length)
+{
+    std::string text;
+    char        digits[3];
+
+    for(size_t i = 0; i < length; i++)
+    {
+        std::snprintf(digits, sizeof(digits), "%02x", bytes[i]);
+        text += digits;
+    }
+
+    return text;
+}
+}  // namespace
+
+TEST(DrdosPassword, Sha256AndPbkdf2AsTheirStandards)
+{
+    uint8_t digest[32];
+
+    fs_sha256("abc", 3, digest);
+    EXPECT_EQ(hex(digest, 32), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+
+    const char *two = "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq";
+
+    fs_sha256(two, std::strlen(two), digest);
+    EXPECT_EQ(hex(digest, 32), "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1");
+
+    // RFC 7914's PBKDF2-HMAC-SHA256 vector, and the common one with 4096 rounds.
+    fs_pbkdf2_sha256("passwd", 6, "salt", 4, 1, digest);
+    EXPECT_EQ(hex(digest, 32), "55ac046e56e3089fec1691c22544b605f94185216dde0465e68b9d57c20dacbc");
+
+    fs_pbkdf2_sha256("password", 8, "salt", 4, 4096, digest);
+    EXPECT_EQ(hex(digest, 32), "c5e478d59288c841aa530db6845c4c8d962893a001ce4e11a4963873aa98134a");
+}
+
+namespace
+{
+/** Passwords kept on each kind of volume: DR-DOS's fields on FAT16, DOS64's file on FAT32 and exFAT. */
+class Passwords : public ::testing::TestWithParam<const char *>
+{
+protected:
+    Image      image;
+    fs_volume *volume = nullptr;
+    fs_entry   root{};
+    uint8_t    salt[FS_PASSWORD_SALT];
+
+    bool exfat() { return std::string(GetParam()) == "exfat.img"; }
+
+    void SetUp() override
+    {
+        std::string path = image_path(GetParam());
+
+        if(path.empty()) GTEST_SKIP() << "test images were not built";
+
+        ASSERT_TRUE(image.load(path));
+
+        for(int i = 0; i < FS_PASSWORD_SALT; i++) salt[i] = (uint8_t)(i * 7 + 1);
+
+        mount();
+    }
+
+    void TearDown() override
+    {
+        if(volume) fs_unmount(volume);
+    }
+
+    void mount()
+    {
+        if(volume) fs_unmount(volume);
+
+        fs_device device = image.device();
+
+        ASSERT_EQ((exfat() ? fs_exfat_driver : fs_fat_driver).mount(&device, &volume), FS_OK);
+        ASSERT_EQ(volume->driver->root(volume, &root), FS_OK);
+    }
+
+    fs_entry make(const fs_entry &directory, const char *name, uint8_t attributes = 0)
+    {
+        fs_entry made{};
+
+        EXPECT_EQ(volume->driver->create(volume, &directory, name, attributes, &made), FS_OK) << name;
+        return made;
+    }
+
+    fs_password get(const fs_entry &directory, const char *name)
+    {
+        fs_entry    entry;
+        fs_password kept{};
+
+        EXPECT_EQ(fs_lookup(volume, &directory, name, &entry), FS_OK) << name;
+        EXPECT_EQ(fs_password_get(volume, &directory, &entry, &kept), FS_OK) << name;
+        return kept;
+    }
+
+    bool has_file(const fs_entry &directory)
+    {
+        fs_entry entry;
+
+        return fs_lookup(volume, &directory, FS_PASSWORD_FILE, &entry) == FS_OK;
+    }
+};
+}  // namespace
+
+INSTANTIATE_TEST_SUITE_P(Images, Passwords, ::testing::Values("fat16.img", "fat32.img", "exfat.img"));
+
+TEST_P(Passwords, SetCheckAndRemove)
+{
+    bool     drdos = std::string(GetParam()) == "fat16.img";
+    fs_entry file = make(root, "Secret file.txt"), plain = make(root, "PLAIN.TXT");
+
+    EXPECT_EQ(fs_password_drdos_volume(volume), drdos);
+    ASSERT_EQ(fs_password_set(volume, &root, &file, FS_DRDOS_LEVEL_WRITE, "fpw", salt), FS_OK);
+
+    mount();
+
+    fs_password kept = get(root, "SECRET~1.TXT");
+
+    EXPECT_EQ(kept.rights, FS_DRDOS_LEVEL_WRITE);
+    EXPECT_EQ(kept.drdos, drdos);
+    EXPECT_TRUE(fs_password_matches(&kept, "fpw"));
+    EXPECT_TRUE(fs_password_matches(&kept, "FPW"));
+    EXPECT_FALSE(fs_password_matches(&kept, "fpx"));
+    EXPECT_FALSE(fs_password_matches(&kept, ""));
+    EXPECT_EQ(get(root, "PLAIN.TXT").rights, 0);
+
+    if(drdos) EXPECT_EQ(kept.drdos_hash, 0x4abb) << "as DR DOS 6 hashed FPW";
+
+    // DOS64's file is hidden and system; DR-DOS's fields need none.
+    EXPECT_EQ(has_file(root), !drdos);
+
+    if(!drdos)
+    {
+        fs_entry pwd;
+
+        ASSERT_EQ(fs_lookup(volume, &root, FS_PASSWORD_FILE, &pwd), FS_OK);
+        EXPECT_EQ(pwd.attributes & (FS_ATTR_HIDDEN | FS_ATTR_SYSTEM), FS_ATTR_HIDDEN | FS_ATTR_SYSTEM);
+    }
+
+    // A new password replaces the old one; a blank one is no password.
+    fs_entry entry;
+
+    ASSERT_EQ(fs_lookup(volume, &root, "Secret file.txt", &entry), FS_OK);
+    EXPECT_EQ(fs_password_set(volume, &root, &entry, FS_DRDOS_LEVEL_READ, "  ", salt), FS_NAME_INVALID);
+    ASSERT_EQ(fs_password_set(volume, &root, &entry, FS_DRDOS_LEVEL_READ, "other", salt), FS_OK);
+    kept = get(root, "Secret file.txt");
+    EXPECT_EQ(kept.rights, FS_DRDOS_LEVEL_READ);
+    EXPECT_TRUE(fs_password_matches(&kept, "OTHER"));
+    EXPECT_FALSE(fs_password_matches(&kept, "fpw"));
+
+    // Removing the last password removes the file.
+    ASSERT_EQ(fs_lookup(volume, &root, "Secret file.txt", &entry), FS_OK);
+    ASSERT_EQ(fs_password_set(volume, &root, &entry, 0, nullptr, salt), FS_OK);
+    EXPECT_EQ(get(root, "Secret file.txt").rights, 0);
+    EXPECT_FALSE(has_file(root));
+
+    // The root and the password file have none.
+    EXPECT_EQ(fs_password_set(volume, &root, &root, FS_DRDOS_LEVEL_READ, "x", salt), FS_NAME_INVALID);
+    (void)plain;
+}
+
+TEST_P(Passwords, DirectoriesRenamesMovesAndDeletes)
+{
+    fs_entry dir = make(root, "PRIVATE", FS_ATTR_DIRECTORY), other = make(root, "OTHER", FS_ATTR_DIRECTORY);
+    fs_entry a = make(dir, "A.TXT"), b = make(dir, "B.TXT");
+
+    ASSERT_EQ(fs_password_set(volume, &root, &dir, FS_DRDOS_LEVEL_READ, "dpw", salt), FS_OK);
+    ASSERT_EQ(fs_password_set(volume, &dir, &a, FS_DRDOS_LEVEL_DELETE, "apw", salt), FS_OK);
+    ASSERT_EQ(fs_password_set(volume, &dir, &b, FS_DRDOS_LEVEL_WRITE, "bpw", salt), FS_OK);
+
+    fs_password kept = get(root, "private");
+
+    EXPECT_EQ(kept.rights, FS_DRDOS_LEVEL_READ);
+    EXPECT_TRUE(fs_password_matches(&kept, "DPW"));
+    EXPECT_TRUE(fs_password_matches(&(kept = get(dir, "A.TXT")), "apw"));
+    EXPECT_TRUE(fs_password_matches(&(kept = get(dir, "B.TXT")), "bpw"));
+
+    // Renamed in its directory, and moved to another one, the file keeps its password.
+    fs_entry entry, renamed;
+
+    ASSERT_EQ(fs_lookup(volume, &dir, "A.TXT", &entry), FS_OK);
+    ASSERT_EQ(volume->driver->rename(volume, &entry, &dir, "C.TXT", &renamed), FS_OK);
+    ASSERT_EQ(fs_password_move(volume, &dir, "A.TXT", &dir, renamed.name), FS_OK);
+    kept = get(dir, "C.TXT");
+    EXPECT_EQ(kept.rights, FS_DRDOS_LEVEL_DELETE);
+    EXPECT_TRUE(fs_password_matches(&kept, "apw"));
+
+    ASSERT_EQ(fs_lookup(volume, &dir, "B.TXT", &entry), FS_OK);
+    ASSERT_EQ(volume->driver->rename(volume, &entry, &other, "Moved B.TXT", &renamed), FS_OK);
+    ASSERT_EQ(fs_password_move(volume, &dir, "B.TXT", &other, renamed.name), FS_OK);
+    kept = get(other, "Moved B.TXT");
+    EXPECT_EQ(kept.rights, FS_DRDOS_LEVEL_WRITE);
+    EXPECT_TRUE(fs_password_matches(&kept, "bpw"));
+
+    // A file made with a protected file's old name has none.
+    make(dir, "A.TXT");
+    EXPECT_EQ(get(dir, "A.TXT").rights, 0);
+
+    // Deleted, it is forgotten.
+    ASSERT_EQ(fs_lookup(volume, &dir, "C.TXT", &entry), FS_OK);
+    ASSERT_EQ(volume->driver->remove(volume, &entry), FS_OK);
+    ASSERT_EQ(fs_password_forget(volume, &dir, "C.TXT"), FS_OK);
+    EXPECT_EQ(has_file(dir), false);
+    make(dir, "C.TXT");
+    EXPECT_EQ(get(dir, "C.TXT").rights, 0);
+
+    mount();
+    EXPECT_EQ(get(root, "PRIVATE").rights, FS_DRDOS_LEVEL_READ);
+    EXPECT_TRUE(exfat() ? fsck_exfat_clean(image) : fsck_fat_clean(image));
 }
