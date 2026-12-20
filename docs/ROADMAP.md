@@ -1070,12 +1070,14 @@ allows.
       and what the exFAT volume keeps of its directories and allocation bitmap, may be left stale when it stops
       partway; then the read and write paths of the VFS and the block cache under the same steps in a VM, with an exFAT
       drive and with a FAT one
-- [ ] Find out why clang takes about forty seconds to load on DOS64, as lld and LLVM's other tools do, and make it
+- [x] Find out why clang takes about forty seconds to load on DOS64, as lld and LLVM's other tools do, and make it
       fast: the program loader's reading and relocation of a large image, the file system's reads, the C library's
-      start-up and the static constructors are the suspects; measure each, then fix what dominates
-- [ ] File reading speed: a 32 MB file copies to `NUL` in 12.9 s in QEMU (about 2.5 MB/s), which makes every VDM start
+      start-up and the static constructors are the suspects; measure each, then fix what dominates (the file system's
+      reads dominated: with D248 `CLANG --version` takes 0.2 s in QEMU with KVM and 1.2 s without)
+- [x] File reading speed: a 32 MB file copies to `NUL` in 12.9 s in QEMU (about 2.5 MB/s), which makes every VDM start
       take about 4.5 s, 14 s more with FluidSynth's sound font. Measure the block layer, AHCI, the cache and the file
-      system's reads, and make large reads go at the disk's speed
+      system's reads, and make large reads go at the disk's speed (D248: 64 MB now copies to `NUL` in 0.10 s in QEMU
+      without KVM)
 
 **Exit criteria:** the steps that lost the drive's files, reproduced in LEMU with an exFAT and a FAT drive, leave
 every file in place, and so do they on the real hardware; large files read at the disk's speed in QEMU, and clang

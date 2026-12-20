@@ -4386,3 +4386,19 @@ Its parts, each fixed where it was:
   it holds sectors that wait to be written, the only ones that differ from the disk's.
 - The sector IOCTLs sent a flush to the disk before each long read and copied the data through a buffer of their own;
   they now read and write through the cache's calls, into the program's buffer, as files do.
+- FAT and exFAT gave the device a file's clusters one at a time, so a cluster of 4 KiB, 8 sectors, went through the
+  cache however long the program's read was. A read or a write now takes the clusters that follow each other on the
+  disk as one transfer, up to 64 MiB, which D204 sends to the disk around the cache; COPY's buffer is 256 KiB.
+- The drivers moved little in a command: AHCI 64 KiB, NVMe 256 KiB, USB mass storage 64 KiB, of which xHCI moved a TRB
+  at a time and EHCI 20 KiB at a time, each with a wait. AHCI and NVMe now move 1 MiB in a command; SuperSpeed disks get
+  commands of 1 MiB, which xHCI moves as one chain of TRBs through a bounce buffer of 1 MiB that a bulk endpoint gets
+  with its first long transfer; EHCI moves a command's 64 KiB as one chain of descriptors. Slower USB devices keep
+  commands of 64 KiB. AHCI without MSI looks at the port for a while before it halts until the next tick. UHCI already
+  moved all that full speed gives; OHCI sends 32 packets at most in a descriptor that goes out, since QEMU's OHCI ends
+  itself past 33 in a frame, which larger writes now reached.
+
+The bounce buffers stay: a megabyte copied by string instructions costs a tenth of what the fastest of these disks
+takes to give it. In QEMU with KVM, in the debug build, from a host file that reads at gigabytes a second, SYSINFO's
+sequential read went from 105 MB/s to 1650 MB/s on AHCI, from 162 MB/s to 1680 MB/s on NVMe, from 254 MB/s to
+930 MB/s on USB 3 and from 43 MB/s to 81 MB/s on USB 2; a file of 64 MB copied to NUL in 0.06 s, from 0.80 s, and
+in 0.10 s without KVM, where 32 MB took 12.9 s; SYSINFO's file write went from 58 MB/s to about 600 MB/s.

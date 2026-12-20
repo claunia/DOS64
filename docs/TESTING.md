@@ -138,6 +138,7 @@ Each milestone has a directory in `tests/lemu/`, such as `tests/lemu/m1-boot/`, 
 | M16       | A Sound Blaster test program plays audio, as detected by LEMU's sound tool
 | M17       | One scenario per program
 | M19       | Stopping DEFRAG partway leaves every file in place, on exFAT and FAT; large files read at the disk's speed
+|           | (`tests/lemu/m19-speed`)
 | M20       | Key presses and releases seen; coroutines joined by a pipe; a TSR serves TCP from its hooks
 | M21       | Each program's scenario: CONFIGURE's files boot, archives and hashes match Linux's, WGET, NTP
 | M22       | On real hardware, an iPhone pairs once, then tethers (DHCP, PING, DNS) each time it is plugged in
@@ -256,6 +257,29 @@ reports are looked up in the unstripped `DOS64.SYS` with `llvm-addr2line`.
 | Access time           | 4 ms
 | Cached read           | 355 MB/s
 | File write            | 39.6 MB/s
+
+The SSD gives 550 MB/s, and the machine's NVMe drives, which give 1500 MB/s, read 350 MB/s: the limit was DOS64's
+path to the disks, which D248 describes and fixes. To be measured again on that machine.
+
+**2026-12-20: the same benchmark in QEMU with KVM, before and after D248** (`tests/lemu/m19-speed/bench.sh`, the debug
+build, disks that are sparse files the host reads at gigabytes a second).
+
+| Measure                              | Before     | After
+|--------------------------------------|------------|-----------
+| Sequential read, AHCI                | 105 MB/s   | 1450 MB/s
+| Sequential read, NVMe                | 162 MB/s   | 1275 MB/s
+| Sequential read, USB 3 (xHCI)        | 107 MB/s   | 913 MB/s
+| Sequential read, USB 2 (EHCI)        | 43 MB/s    | 80 MB/s
+| Sequential read, full speed (OHCI)   | 6.6 MB/s   | 6.6 MB/s
+| Sequential read, full speed (UHCI)   | 1.2 MB/s   | 1.2 MB/s
+| Cached read                          | 190 MB/s   | 2100 MB/s
+| File write, FAT16 on AHCI            | 58 MB/s    | 200 to 600 MB/s
+| `COPY` of 64 MB to `NUL`             | 0.80 s     | 0.06 s
+| `CLANG --version`                    | not taken  | 0.23 s, then 0.17 s
+
+The figures change by a fifth or so from run to run. Without KVM the copy takes 0.10 s, where 32 MB took 12.9 s,
+and clang starts in 1.2 s. `tests/lemu/m19-speed/integrity.sh` passes on the six controllers, with FAT32 and, but
+for OHCI and UHCI, exFAT.
 
 ## 4. Before every commit
 
