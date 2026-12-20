@@ -1946,6 +1946,16 @@ programs put what goes in `/usr/share` in `C:\APPS\SHARE`.
       by DOS64's, and the thread it starts for each stream by one loop over all of them
 - [ ] LEMU scenario: `IPERF3 -c` measures TCP and UDP against an iperf3 server on the host, in both directions, and
       the host's client measures against `IPERF3 -s`
+- [ ] Add Impulse Tracker (Jeffrey Lim's, BSD-3-Clause, `https://github.com/jthlim/impulse-tracker`) as a
+      `third_party/impulse-tracker` submodule; document the pinned version and check that every part, its sound
+      drivers, network drivers and documentation included, is under that license
+- [ ] Build `IT.EXE` and its sound drivers from source. Its build wants Turbo Assembler 4.1, Turbo Link 3.01 and
+      Borland MAKE 4.0, which are not free: first whether a free assembler and linker take its sources (JWasm or UASM,
+      Open Watcom's WLINK), in the build on the host or in the VDM, and what they would need changed
+- [ ] Ship it as an additional program run by the VDM, a 16-bit real-mode program with the VDM's Sound Blaster and
+      Gravis UltraSound, in `C:\APPS\IT` with its package (D247), its HELP topic and the program's documentation
+- [ ] LEMU scenario: `IT` starts in the VDM, loads and plays a module with the Sound Blaster driver, and LEMU's sound
+      tool hears it
 
 ## Backlog
 
