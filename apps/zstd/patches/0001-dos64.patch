@@ -1,0 +1,506 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+
+This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
+Licensed under the GNU General Public License, version 3 or later; see <https://www.gnu.org/licenses/>.
+
+zstd's program on DOS64's API, without POSIX (D111), beside its Unix and Windows code, as zstd is ported to Windows:
+a file's details from dos64_get_info() and dos64_handle_info() in stat()'s place, with an st_mode as Windows' C library
+gives it; the output opened with dos64_open(), its time set with dos64_set_times() and made read-only when the input
+is, as Unix gives it the input's mode; two names the same file when their true names are; directories walked with
+dos64_find_first() and made with dos64_mkdir(); consoles told by dos64_is_console(); standard streams made binary
+with dos64_set_binary(); "\" between a path's parts and NUL as the null device; C11's timespec_get() as the clock;
+its main() renamed zstd_main() for the port's, apps/zstd/main.c, which expands wildcards with dos64_expand_arguments(),
+as COMMAND.COM leaves them to programs; its own names, as UNZSTD.EXE, matched whatever their case; and Ctrl-C, which
+DOS64 gives as a handler's call, deleting the output half made as SIGINT does elsewhere.
+
+--- a/programs/platform.h
++++ b/programs/platform.h
+@@ -131,6 +131,10 @@
+ #  include <unistd.h>   /* isatty */
+ #  include <stdio.h>    /* fileno */
+ #  define IS_CONSOLE(stdStream) isatty(fileno(stdStream))
++#elif defined(__DOS64__)
++#  include <dos64/dos64.h>  /* dos64_is_console */
++#  include <dos64/stdio.h>  /* dos64_fileno */
++#  define IS_CONSOLE(stdStream) dos64_is_console(dos64_fileno(stdStream))
+ #elif defined(MSDOS) || defined(OS2)
+ #  include <io.h>       /* _isatty */
+ #  define IS_CONSOLE(stdStream) _isatty(_fileno(stdStream))
+@@ -172,6 +176,10 @@
+ #    define SET_BINARY_MODE(file) setmode(fileno(file), O_BINARY)
+ #    define SET_SPARSE_FILE_MODE(file)
+ #  endif
++#elif defined(__DOS64__)
++#  include <dos64/stdio.h>  /* dos64_set_binary: the standard streams are text streams */
++#  define SET_BINARY_MODE(file) dos64_set_binary((file), 1)
++#  define SET_SPARSE_FILE_MODE(file)
+ #else
+ #  define SET_BINARY_MODE(file)
+ #  define SET_SPARSE_FILE_MODE(file)
+--- a/programs/util.h
++++ b/programs/util.h
+@@ -17,10 +17,14 @@
+ #include "platform.h"     /* PLATFORM_POSIX_VERSION, ZSTD_NANOSLEEP_SUPPORT, ZSTD_SETPRIORITY_SUPPORT */
+ #include <stddef.h>       /* size_t, ptrdiff_t */
+ #include <stdio.h>        /* FILE */
++#if defined(__DOS64__)
++#  include <dos64/dos64.h>  /* dos64_file_info */
++#else
+ #include <sys/types.h>    /* stat, utime */
+ #include <sys/stat.h>     /* stat, chmod */
++#endif
+ #include "../lib/common/mem.h"          /* U64 */
+-#if !(defined(_MSC_VER) || defined(__MINGW32__) || defined (__MSVCRT__))
++#if !(defined(_MSC_VER) || defined(__MINGW32__) || defined (__MSVCRT__) || defined(__DOS64__))
+ #include <libgen.h>
+ #endif
+ 
+@@ -113,6 +117,19 @@
+     typedef int mode_t;
+ #elif defined(__MINGW32__) && defined (__MSVCRT__)
+     typedef struct _stati64 stat_t;
++#elif defined(__DOS64__)
++    /* DOS64: a file's details from dos64_get_info() or dos64_handle_info(), with an st_mode as Windows' C library
++       gives it: what the file is, and whether it can be written. */
++    typedef struct {
++        int st_mode;
++        U64 st_size;
++        dos64_file_info info;
++    } stat_t;
++    typedef int mode_t;
++#   define UTIL_DOS64_IFREG  0x8000
++#   define UTIL_DOS64_IFDIR  0x4000
++#   define UTIL_DOS64_IWRITE 0x0080
++#   define UTIL_DOS64_IREAD  0x0100
+ #else
+     typedef struct stat stat_t;
+ #endif
+@@ -120,6 +137,9 @@
+ #if defined(_MSC_VER) || defined(__MINGW32__) || defined (__MSVCRT__) /* windows support */
+ #define PATH_SEP '\\'
+ #define STRDUP(s) _strdup(s)
++#elif defined(__DOS64__)
++#define PATH_SEP '\\'
++#define STRDUP(s) strdup(s)
+ #else
+ #define PATH_SEP '/'
+ #define STRDUP(s) strdup(s)
+@@ -323,7 +343,10 @@
+  * Otherwise, UTIL_createExpandedFNT() is a shell function which does nothing
+  * apart from displaying a warning message.
+  */
+-#ifdef _WIN32
++#if defined(__DOS64__)
++#  define UTIL_HAS_CREATEFILELIST
++#  define UTIL_HAS_MIRRORFILELIST
++#elif defined(_WIN32)
+ #  define UTIL_HAS_CREATEFILELIST
+ #elif defined(__linux__) || (PLATFORM_POSIX_VERSION >= 200112L)  /* opendir, readdir require POSIX.1-2001 */
+ #  define UTIL_HAS_CREATEFILELIST
+--- a/programs/util.c
++++ b/programs/util.c
+@@ -26,6 +26,12 @@
+ #  include <sys/utime.h>  /* utime */
+ #  include <io.h>         /* _chmod */
+ #  define ZSTD_USE_UTIMENSAT 0
++#elif defined(__DOS64__)
++#  include <dos64/dos64.h>  /* DOS64's files, in place of POSIX's */
++#  include <dos64/stdio.h>  /* dos64_fileno */
++#  include <string.h>       /* strerror, memcpy */
++#  define fileno(stream) dos64_fileno(stream)
++#  define ZSTD_USE_UTIMENSAT 0
+ #else
+ #  include <unistd.h>     /* chown, stat */
+ #  include <sys/stat.h>   /* utimensat, st_mtime */
+@@ -180,6 +186,21 @@
+     } else {
+         ret = !_stati64(filename, statbuf);
+     }
++#elif defined(__DOS64__)
++    {   int64_t const r = fd >= 0 ? dos64_handle_info(fd, &statbuf->info)
++                                  : dos64_get_info(filename, &statbuf->info);
++        ret = r >= 0;
++        if (ret) {
++            unsigned const attributes = statbuf->info.attributes;
++            statbuf->st_mode = (attributes & DOS64_ATTR_DIRECTORY) ? UTIL_DOS64_IFDIR
++                             : (attributes & DOS64_ATTR_VOLUME) ? 0 : UTIL_DOS64_IFREG;
++            statbuf->st_mode |= UTIL_DOS64_IREAD;
++            if (!(attributes & DOS64_ATTR_READ_ONLY)) statbuf->st_mode |= UTIL_DOS64_IWRITE;
++            statbuf->st_size = statbuf->info.size;
++        } else {
++            errno = dos64_to_errno(r);
++        }
++    }
+ #else
+     if (fd >= 0) {
+         ret = !fstat(fd, statbuf);
+@@ -210,6 +231,8 @@
+ {
+ #if defined(_MSC_VER)
+     return (statbuf->st_mode & S_IFREG) != 0;
++#elif defined(__DOS64__)
++    return (statbuf->st_mode & UTIL_DOS64_IFREG) != 0;
+ #else
+     return S_ISREG(statbuf->st_mode) != 0;
+ #endif
+@@ -236,6 +259,18 @@
+         UTIL_TRACE_RET(0);
+         return 0; /* pretend success, but don't change anything */
+     }
++#if defined(__DOS64__)
++    /* DOS's files have no permissions: one that cannot be written is read-only. */
++    (void)fd;
++    {   unsigned attributes = statbuf->info.attributes & ~(unsigned)(DOS64_ATTR_DIRECTORY | DOS64_ATTR_VOLUME);
++        int ret;
++        if (permissions & UTIL_DOS64_IWRITE) attributes &= ~(unsigned)DOS64_ATTR_READ_ONLY;
++        else attributes |= DOS64_ATTR_READ_ONLY;
++        ret = dos64_set_attributes(filename, attributes) < 0 ? -1 : 0;
++        UTIL_TRACE_RET(ret);
++        return ret;
++    }
++#else
+ #ifdef ZSTD_HAVE_FCHMOD
+     if (fd >= 0) {
+         int ret;
+@@ -254,6 +289,7 @@
+         UTIL_TRACE_RET(ret);
+         return ret;
+     }
++#endif /* __DOS64__ */
+ }
+ 
+ /* set access and modification times */
+@@ -270,7 +306,10 @@
+      * lets us safely gate them in.
+      * See https://docs.freebsd.org/en/books/porters-handbook/versions/.
+      */
+-#if ZSTD_USE_UTIMENSAT
++#if defined(__DOS64__)
++    /* The modification time is the input's; the access time is left as it is. */
++    ret = dos64_set_times(filename, NULL, &statbuf->info.modified, NULL) < 0 ? -1 : 0;
++#elif ZSTD_USE_UTIMENSAT
+     {
+         /* (atime, mtime) */
+         struct timespec timebuf[2] = { {0, UTIME_NOW} };
+@@ -314,7 +353,7 @@
+      * Security depends on permissions not containing the setuid or
+      * setgid bits." */
+ 
+-#if !defined(_WIN32)
++#if !defined(_WIN32) && !defined(__DOS64__)
+ #ifdef ZSTD_HAVE_FCHOWN
+     if (fd >= 0) {
+         res += fchown(fd, -1, statbuf->st_gid);  /* Apply group ownership */
+@@ -327,7 +366,7 @@
+ 
+     res += UTIL_fchmod(fd, filename, &curStatBuf, statbuf->st_mode & 0777);  /* Copy file permissions */
+ 
+-#if !defined(_WIN32)
++#if !defined(_WIN32) && !defined(__DOS64__)
+ #ifdef ZSTD_HAVE_FCHOWN
+     if (fd >= 0) {
+         res += fchown(fd, statbuf->st_uid, -1);  /* Apply user ownership */
+@@ -359,6 +398,8 @@
+     UTIL_TRACE_CALL("UTIL_isDirectoryStat()");
+ #if defined(_MSC_VER)
+     ret = (statbuf->st_mode & _S_IFDIR) != 0;
++#elif defined(__DOS64__)
++    ret = (statbuf->st_mode & UTIL_DOS64_IFDIR) != 0;
+ #else
+     ret = S_ISDIR(statbuf->st_mode) != 0;
+ #endif
+@@ -375,7 +416,9 @@
+     int ret;
+     assert(fName1 != NULL); assert(fName2 != NULL);
+     UTIL_TRACE_CALL("UTIL_isSameFile(%s, %s)", fName1, fName2);
+-#if defined(_MSC_VER) || defined(_WIN32)
++#if defined(__DOS64__)
++    ret = UTIL_isSameFileStat(fName1, fName2, NULL, NULL);
++#elif defined(_MSC_VER) || defined(_WIN32)
+     /* note : Visual does not support file identification by inode.
+      *        inode does not work on Windows, even with a posix layer, like msys2.
+      *        The following work-around is limited to detecting exact name repetition only,
+@@ -400,7 +443,16 @@
+     int ret;
+     assert(fName1 != NULL); assert(fName2 != NULL);
+     UTIL_TRACE_CALL("UTIL_isSameFileStat(%s, %s)", fName1, fName2);
+-#if defined(_MSC_VER) || defined(_WIN32)
++#if defined(__DOS64__)
++    /* DOS64's files have no inodes: two names are one file when they have the same true name. */
++    (void)file1Stat;
++    (void)file2Stat;
++    {   char true1[1024], true2[1024];  /* a long path's longest */
++        ret = dos64_truename(fName1, true1, sizeof(true1)) >= 0
++           && dos64_truename(fName2, true2, sizeof(true2)) >= 0
++           && !dos64_stricmp(true1, true2);
++    }
++#elif defined(_MSC_VER) || defined(_WIN32)
+     /* note : Visual does not support file identification by inode.
+      *        inode does not work on Windows, even with a posix layer, like msys2.
+      *        The following work-around is limited to detecting exact name repetition only,
+@@ -533,6 +585,8 @@
+     if (!(statbuf->st_mode & S_IFREG)) return UTIL_FILESIZE_UNKNOWN;
+ #elif defined(__MINGW32__) && defined (__MSVCRT__)
+     if (!(statbuf->st_mode & S_IFREG)) return UTIL_FILESIZE_UNKNOWN;
++#elif defined(__DOS64__)
++    if (!(statbuf->st_mode & UTIL_DOS64_IFREG)) return UTIL_FILESIZE_UNKNOWN;
+ #else
+     if (!S_ISREG(statbuf->st_mode)) return UTIL_FILESIZE_UNKNOWN;
+ #endif
+@@ -882,6 +936,68 @@
+     return nbFiles;
+ }
+ 
++#elif defined(__DOS64__)
++
++/* A directory's files and, unless they are links, its subdirectories', with dos64_find_first(). */
++static int UTIL_prepareFileList(const char *dirName,
++                                char** bufStart, size_t* pos,
++                                char** bufEnd, int followLinks)
++{
++    dos64_find_data found;
++    int64_t search;
++    size_t const dirLength = strlen(dirName);
++    char* pattern = (char*)malloc(dirLength + 5);
++    int nbFiles = 0;
++
++    (void)followLinks;
++    if (!pattern) return 0;
++    memcpy(pattern, dirName, dirLength);
++    memcpy(pattern + dirLength, "\\*.*", 5);
++    search = dos64_find_first(pattern, DOS64_ATTR_DIRECTORY | DOS64_ATTR_HIDDEN | DOS64_ATTR_SYSTEM, &found);
++    free(pattern);
++    if (search < 0) {
++        /* An empty directory has no match. */
++        if (search != -DOS64_E_FILE_NOT_FOUND && search != -DOS64_E_NO_MORE_FILES)
++            UTIL_DISPLAYLEVEL(1, "Cannot open directory '%s': %s\n", dirName, strerror(dos64_to_errno(search)));
++        return 0;
++    }
++
++    do {
++        size_t const fnameLength = strlen(found.name);
++        size_t pathLength;
++        char* path;
++
++        if (!strcmp(found.name, "..") || !strcmp(found.name, ".")) continue;
++        path = (char*)malloc(dirLength + fnameLength + 2);
++        if (!path) { dos64_find_close(search); return 0; }
++        memcpy(path, dirName, dirLength);
++        path[dirLength] = PATH_SEP;
++        memcpy(path + dirLength + 1, found.name, fnameLength);
++        pathLength = dirLength + 1 + fnameLength;
++        path[pathLength] = 0;
++
++        if (found.info.attributes & DOS64_ATTR_DIRECTORY) {
++            nbFiles += UTIL_prepareFileList(path, bufStart, pos, bufEnd, followLinks);
++            if (*bufStart == NULL) { free(path); dos64_find_close(search); return 0; }
++        } else {
++            if (*bufStart + *pos + pathLength >= *bufEnd) {
++                ptrdiff_t newListSize = (*bufEnd - *bufStart) + LIST_SIZE_INCREASE;
++                *bufStart = (char*)UTIL_realloc(*bufStart, newListSize);
++                if (*bufStart == NULL) { free(path); dos64_find_close(search); return 0; }
++                *bufEnd = *bufStart + newListSize;
++            }
++            if (*bufStart + *pos + pathLength < *bufEnd) {
++                memcpy(*bufStart + *pos, path, pathLength + 1);  /* with final \0 */
++                *pos += pathLength + 1;
++                nbFiles++;
++        }   }
++        free(path);
++    } while (dos64_find_next(search, &found) >= 0);
++
++    dos64_find_close(search);
++    return nbFiles;
++}
++
+ #elif defined(__linux__) || (PLATFORM_POSIX_VERSION >= 200112L)  /* opendir, readdir require POSIX.1-2001 */
+ 
+ static int UTIL_prepareFileList(const char *dirName,
+@@ -1038,6 +1154,11 @@
+ #if defined(_MSC_VER) || defined(__MINGW32__) || defined (__MSVCRT__)
+     int ret = _mkdir(dir);
+     (void) mode;
++#elif defined(__DOS64__)
++    int64_t const made = dos64_mkdir(dir);
++    int ret = made < 0 ? -1 : 0;
++    (void) mode;
++    if (made < 0) errno = dos64_to_errno(made);
+ #else
+     int ret = mkdir(dir, mode);
+ #endif
+--- a/programs/fileio.h
++++ b/programs/fileio.h
+@@ -22,7 +22,7 @@
+ **************************************/
+ #define stdinmark  "/*stdin*\\"
+ #define stdoutmark "/*stdout*\\"
+-#ifdef _WIN32
++#if defined(_WIN32) || defined(__DOS64__)
+ #  define nulmark "NUL"
+ #else
+ #  define nulmark "/dev/null"
+--- a/programs/fileio.c
++++ b/programs/fileio.c
+@@ -29,11 +29,18 @@
+ #include <stdlib.h>     /* malloc, free */
+ #include <string.h>     /* strcmp, strlen */
+ #include <time.h>       /* clock_t, to measure process time */
++#if !defined(__DOS64__)
+ #include <fcntl.h>      /* O_WRONLY */
++#endif
+ #include <assert.h>
+ #include <errno.h>      /* errno */
+ #include <limits.h>     /* INT_MAX */
+ #include <signal.h>
++#if defined(__DOS64__)
++#  include <dos64/dos64.h>  /* DOS64's files and Ctrl-C, in place of POSIX's */
++#  include <dos64/stdio.h>  /* dos64_fdopen, dos64_fileno */
++#  define fileno(stream) dos64_fileno(stream)
++#endif
+ #include "timefn.h"     /* UTIL_getTime, UTIL_clockSpanMicro */
+ 
+ #if defined (_MSC_VER)
+@@ -116,7 +123,7 @@
+ /* Default file permissions 0666 (modulated by umask) */
+ /* Temporary restricted file permissions are used when we're going to
+  * chmod/chown at the end of the operation. */
+-#if !defined(_WIN32)
++#if !defined(_WIN32) && !defined(__DOS64__)
+ /* These macros aren't defined on windows. */
+ #define DEFAULT_FILE_PERMISSIONS (S_IRUSR|S_IWUSR|S_IRGRP|S_IWGRP|S_IROTH|S_IWOTH)
+ #define TEMPORARY_FILE_PERMISSIONS (S_IRUSR|S_IWUSR)
+@@ -129,6 +136,26 @@
+ *  Signal (Ctrl-C trapping)
+ **************************************/
+ static const char* g_artefact = NULL;
++#if defined(__DOS64__)
++/* Ctrl-C comes as a call of DOS64's handler, not as SIGINT: the output half
++   made is deleted, and the handler's 0 ends the program. */
++static int INThandler(void)
++{
++    if (g_artefact) remove(g_artefact);
++    DISPLAY("\n");
++    return 0;
++}
++static void addHandler(char const* dstFileName)
++{
++    g_artefact = UTIL_isRegularFile(dstFileName) ? dstFileName : NULL;
++    if (g_artefact) dos64_set_handler(DOS64_HANDLER_CTRL_C, (void*)INThandler);
++}
++static void clearHandler(void)
++{
++    if (g_artefact) dos64_set_handler(DOS64_HANDLER_CTRL_C, NULL);
++    g_artefact = NULL;
++}
++#else
+ static void INThandler(int sig)
+ {
+     assert(sig==SIGINT); (void)sig;
+@@ -157,6 +184,7 @@
+     if (g_artefact) signal(SIGINT, SIG_DFL);
+     g_artefact = NULL;
+ }
++#endif /* __DOS64__ */
+ 
+ 
+ /*-*********************************************************
+@@ -533,6 +561,11 @@
+     if (!(statbuf.st_mode & _S_IWRITE)) {
+         UTIL_chmod(path, &statbuf, _S_IWRITE);
+     }
++#elif defined(__DOS64__)
++    /* nor does DOS64 */
++    if (!(statbuf.st_mode & UTIL_DOS64_IWRITE)) {
++        UTIL_chmod(path, &statbuf, UTIL_DOS64_IWRITE);
++    }
+ #endif
+     return remove(path);
+ }
+@@ -613,7 +646,7 @@
+ 
+     if (isDstRegFile) {
+         /* Check if destination file already exists */
+-#if !defined(_WIN32)
++#if !defined(_WIN32) && !defined(__DOS64__)
+         /* this test does not work on Windows :
+          * `NUL` and `nul` are detected as regular files */
+         if (!strcmp(dstFileName, nulmark)) {
+@@ -646,6 +679,17 @@
+         if (fd != -1) {
+             f = _fdopen(fd, "wb");
+         }
++#elif defined(__DOS64__)
++        /* DOS's files have no permissions: UTIL_setFDStat() makes the file read-only afterwards when it must be. */
++        int64_t const fd = dos64_open(dstFileName, DOS64_OPEN_WRITE|DOS64_OPEN_CREATE|DOS64_OPEN_TRUNCATE, 0);
++        FILE* f = NULL;
++        (void)mode;
++        if (fd >= 0) {
++            f = dos64_fdopen((int)fd, "wb");
++            if (f == NULL) dos64_close(fd);
++        } else {
++            errno = dos64_to_errno(fd);
++        }
+ #else
+         const int openflags = O_WRONLY|O_CREAT|O_TRUNC;
+         const int fd = open(dstFileName, openflags, mode);
+@@ -920,14 +964,14 @@
+     char separator;
+     char* result;
+ 
+-#if defined(_MSC_VER) || defined(__MINGW32__) || defined (__MSVCRT__) /* windows support */
++#if defined(_MSC_VER) || defined(__MINGW32__) || defined (__MSVCRT__) || defined(__DOS64__) /* windows support */
+     separator = '\\';
+ #else
+     separator = '/';
+ #endif
+ 
+     filenameStart = extractFilename(path, separator);
+-#if defined(_MSC_VER) || defined(__MINGW32__) || defined (__MSVCRT__) /* windows support */
++#if defined(_MSC_VER) || defined(__MINGW32__) || defined (__MSVCRT__) || defined(__DOS64__) /* windows support */
+     filenameStart = extractFilename(filenameStart, '/');  /* sometimes, '/' separator is also used on Windows (mingw+msys2) */
+ #endif
+ 
+--- a/programs/timefn.c
++++ b/programs/timefn.c
+@@ -64,7 +64,7 @@
+ }
+ 
+ /* POSIX.1-2001 (optional) */
+-#elif defined(CLOCK_MONOTONIC)
++#elif defined(CLOCK_MONOTONIC) && !defined(__DOS64__)  /* DOS64 has C11's timespec_get() */
+ 
+ #include <stdlib.h>   /* abort */
+ #include <stdio.h>    /* perror */
+--- a/programs/zstdcli.c
++++ b/programs/zstdcli.c
+@@ -126,8 +126,16 @@
+ /*! exeNameMatch() :
+     @return : a non-zero value if exeName matches test, excluding the extension
+    */
++#if defined(__DOS64__)
++#include <dos64/dos64.h>  /* dos64_strnicmp */
++#endif
+ static int exeNameMatch(const char* exeName, const char* test)
+ {
++#if defined(__DOS64__)
++    /* DOS's names are in capitals: UNZSTD.EXE is unzstd. */
++    return !dos64_strnicmp(exeName, test, strlen(test)) &&
++        (exeName[strlen(test)] == '\0' || exeName[strlen(test)] == '.');
++#endif
+     return !strncmp(exeName, test, strlen(test)) &&
+         (exeName[strlen(test)] == '\0' || exeName[strlen(test)] == '.');
+ }
+@@ -841,7 +849,13 @@
+ # define MAXCLEVEL  ZSTD_maxCLevel()
+ #endif
+ 
++#if defined(__DOS64__)
++/* The port's main(), apps/zstd/main.c, expands wildcards, which COMMAND.COM leaves to programs, and calls this. */
++int zstd_main(int argCount, const char* argv[]);
++int zstd_main(int argCount, const char* argv[])
++#else
+ int main(int argCount, const char* argv[])
++#endif
+ {
+     int argNb,
+         followLinks = 0,

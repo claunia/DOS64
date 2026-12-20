@@ -47,6 +47,14 @@ if(DOS64_BUILD_SDK)
                          DEPENDS sdk-program-bzip2)
     endforeach()
 
+    # zstd, also as UNZSTD and ZSTDCAT, which it tells apart by its name (D256).
+    dos64_add_sdk_program(zstd "${CMAKE_CURRENT_SOURCE_DIR}/zstd" ZSTD.EXE)
+
+    foreach(name ZSTD UNZSTD ZSTDCAT)
+        dos64_stage_file(FILE "${DOS64_SDK_DIR}/programs/zstd/ZSTD.EXE" DESTINATION DOS64/${name}.EXE
+                         DEPENDS sdk-program-zstd)
+    endforeach()
+
     # DISKCOPY and DISKCOMP, which share the diskettes and disk images, from one directory (D184).
     dos64_add_sdk_program(diskcopy "${CMAKE_CURRENT_SOURCE_DIR}/diskcopy" DISKCOPY.EXE DISKCOMP.EXE)
 

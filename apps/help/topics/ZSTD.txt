@@ -1,0 +1,58 @@
+.topic ZSTD UNZSTD ZSTDCAT
+.title ZSTD
+Compresses files with Zstandard, which is as fast as it gets at any ratio
+from ZIP's to better than BZIP2's, or expands them again.
+
+ZSTD [switches] [filenames]
+UNZSTD [switches] [filenames]
+ZSTDCAT [switches] [filenames]
+
+  -#        The level, 1 (fastest) to 19 (smallest); 3 unless given.
+            --ultra allows 20 to 22, --fast=# faster than 1.
+  -d        Decompresses: name.zst becomes name.
+  -c        Writes to standard output.
+  -o FILE   Writes to FILE; with several files, they go one after another.
+  -k        Keeps the input files (the default); --rm deletes them.
+  -f        Overwrites output files without asking.
+  -t        Tests that compressed files are whole, writing nothing.
+  -l        Lists what compressed files hold: their sizes and ratio.
+  -r        Works through directories, and what they hold.
+  -q        Says less; -v says more.
+  -T#       Threads: DOS64's ZSTD has one, whatever is given.
+  -D DICT   Uses a dictionary, made with --train from samples.
+  --long    Looks further back for matches, for very large files.
+  -h, -H    Shows the switches, or all of them; -V the version.
+
+UNZSTD is ZSTD -d, and ZSTDCAT is ZSTD -dc, which writes the expanded
+files to the screen or to a pipe.
+.page Notes
+Without names, or with -, ZSTD compresses, or expands, standard input to
+standard output, which must not be the screen for compressed data. Names
+may have * and ?, which ZSTD itself expands, as COMMAND.COM leaves them to
+the programs.
+
+The output gets the input's date and time, and its read-only attribute.
+ZSTD keeps the input unless --rm is given, and asks before overwriting a
+file unless -f is given or nobody can answer, when it is left as it is.
+Ctrl+C deletes the output file it was writing.
+
+ZSTD is zstd 1.5.7, by Yann Collet and Meta, under the BSD license, in
+\DOS64\LICENSES\DOS64. Its files are those of zstd everywhere: what it
+packs expands on Linux, and the other way round. ZSTD -h lists all its
+switches, as zstd's own manual describes them.
+
+Exit codes: 0 when all went well, 1 otherwise.
+
+Related: <BZIP2>
+.page Examples
+  ZSTD -19 BACKUP.TAR
+    Makes BACKUP.TAR.zst, as small as ZSTD makes it.
+
+  ZSTD -r -k C:\LOGS
+    Compresses every file under C:\LOGS, keeping them.
+
+  UNZSTD *.ZST
+    Expands every .zst file of the directory.
+
+  ZSTDCAT NOTES.TXT.ZST | MORE
+    Shows the expanded text a screen at a time.
