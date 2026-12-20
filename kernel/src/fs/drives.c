@@ -35,7 +35,8 @@
 static drive         drives[DRIVE_COUNT];
 static bool          ready;  ///< drives_init() has run: devices that come later get their letters as they come.
 static int           boot_drive = -1;
-static block_device *boot_volume;  ///< Where the loader found DOS64.SYS.
+static block_device *boot_volume;    ///< Where the loader found DOS64.SYS.
+static block_device *loader_volume;  ///< Where the loader itself, and LOADER.INI, are (D262).
 
 /** Letters whose disk went away while DOS64 ran, until a drive takes them again (D249). */
 static bool lost[DRIVE_COUNT];
@@ -55,6 +56,8 @@ const drive *drives_get(int index)
 { return index >= 0 && index < DRIVE_COUNT && drives[index].kind != DRIVE_NONE ? &drives[index] : NULL; }
 
 int drives_boot(void) { return boot_drive; }
+
+block_device *drives_loader_volume(void) { return loader_volume; }
 
 static bool is_efi_system(const block_device *p)
 {
@@ -231,12 +234,9 @@ static uint64_t get64(const uint8_t *p)
     return v;
 }
 
-/** Finds the volume the loader's boot device path points to: where DOS64.SYS was read from. */
-static block_device *find_boot_volume(void)
+/** Finds the volume a UEFI device path the loader passed points to. */
+static block_device *find_volume(const uint8_t *path, uint32_t size)
 {
-    const uint8_t *path = boot_info->boot_device_path;
-    uint32_t       size = boot_info->boot_device_path_size;
-
     for(uint32_t at = 0; at + 4 <= size;)
     {
         uint8_t  type    = path[at];
@@ -305,7 +305,8 @@ void drives_init(void)
     int next = 0;
 
     base_memset(drives, 0, sizeof(drives));
-    boot_volume = find_boot_volume();
+    boot_volume   = find_volume(boot_info->boot_device_path, boot_info->boot_device_path_size);
+    loader_volume = find_volume(boot_info->loader_device_path, boot_info->loader_device_path_size);
     security_init(boot_volume);
 
     for(uint32_t i = 0; i < block_count() && next < 2; i++)

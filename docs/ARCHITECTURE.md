@@ -4646,3 +4646,10 @@ reads it before its first log line, and then neither the log nor panics write to
 start, so COM1 is an ordinary port for programs, which CONFIGURE's Serial ports offer. The loader keeps what it logs
 before it has read LOADER.INI, and sends it to COM1 when LOADER.INI lets it, or when an error comes first. KLOG$ keeps
 the log whatever `log=` says.
+
+LOADER.INI is on the volume the firmware started the loader from, which is not always where DOS64.SYS is, nor the EFI
+System partition: a disk image can start the loader from its FAT partition's own `\EFI\BOOT`. BootInfo version 3
+appends that volume's device path, and `DOS64_SYS_LOADER_VOLUME` (0x031C) tells programs its drive letter, or, for a
+volume without one such as the EFI System partition, its disk and sectors. lib/efiboot's `efiboot_read_file()` and
+`efiboot_write_file()` then use the drive's files, so that the file system's caches stay right, or mount the volume
+from its disk; CONFIGURE's Loader category changes LOADER.INI through them, keeping the old one as LOADER.BAK.

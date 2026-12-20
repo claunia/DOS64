@@ -29,6 +29,7 @@
 #include <base/string.h>
 #include <fs/names.h>
 
+#include "block/block.h"
 #include "core/syscall.h"
 #include "dev/random.h"
 #include "fs/drives.h"
@@ -879,6 +880,33 @@ static int64_t sys_security_directory(syscall_frame *frame)
     return security_set_directory(path) ? 0 : SYSCALL_ERROR(DOS64_E_PATH_NOT_FOUND);
 }
 
+/** DOS64_SYS_LOADER_VOLUME: where the loader and LOADER.INI are (D262). */
+static int64_t sys_loader_volume(syscall_frame *frame)
+{
+    block_device            *volume = drives_loader_volume();
+    dos64_loader_volume_info info   = {0};
+
+    if(!volume) return SYSCALL_ERROR(DOS64_E_FILE_NOT_FOUND);
+
+    const block_device *disk = volume;
+
+    while(disk->parent) disk = disk->parent;
+
+    // Its letter, when a drive is the volume itself, not a SUBST or a share.
+    for(int d = 0; d < 26 && !info.drive; d++)
+    {
+        const drive *letter = drives_get(d);
+
+        if(letter && letter->device == volume && letter->kind != DRIVE_SUBST && letter->kind != DRIVE_NETWORK)
+            info.drive = (uint8_t)(d + 1);
+    }
+
+    info.disk         = block_disk_number(disk);
+    info.first_sector = volume->parent ? volume->first_sector : 0;
+    info.sectors      = volume->sectors;
+    return user_write((void *)SYSCALL_ARG0(frame), &info, sizeof(info));
+}
+
 static int64_t sys_security_set(syscall_frame *frame)
 {
     char    master[64], new_master[64], new_user[64];
@@ -918,4 +946,5 @@ void dirs_init(void)
     syscall_register(DOS64_SYS_SECURITY_KEY, sys_security_key);
     syscall_register(DOS64_SYS_SECURITY_DIRECTORY, sys_security_directory);
     syscall_register(DOS64_SYS_SECURITY_SET, sys_security_set);
+    syscall_register(DOS64_SYS_LOADER_VOLUME, sys_loader_volume);
 }

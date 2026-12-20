@@ -383,6 +383,13 @@ extern "C"
  */
 #define DOS64_SYS_SECURITY_SET 0x031B
 
+/**
+ * (dos64_loader_volume_info *): the volume the firmware started the loader from, which holds LOADER.INI in \EFI\DOS64
+ * (D262): its drive, when it has one, else its disk and sectors, usually the EFI System partition's.
+ * DOS64_E_FILE_NOT_FOUND when DOS64 does not know it.
+ */
+#define DOS64_SYS_LOADER_VOLUME 0x031C
+
 #define DOS64_SECURITY_USER   1
 #define DOS64_SECURITY_MASTER 2
 
@@ -589,6 +596,16 @@ extern "C"
         uint32_t entries;  ///< Tracker: files \PCTRACKR.DEL remembers; 0 for the number its size gives.
         char     patterns[DOS64_PROTECT_PATTERNS];  ///< Sentry: the files kept, as "*.* -*.TMP".
     } dos64_delete_protection;
+
+    /** The loader's volume: DOS64_SYS_LOADER_VOLUME. */
+    typedef struct
+    {
+        uint8_t  drive;  ///< 1 for A: to 26 for Z:, when the volume has a letter; 0 when it has none.
+        uint8_t  disk;   ///< The DOS64_DISK_FIRST number of its disk.
+        uint8_t  reserved[6];
+        uint64_t first_sector;  ///< Its first sector on the disk, 0 for a whole disk.
+        uint64_t sectors;
+    } dos64_loader_volume_info;
 
     /** DR-DOS's system security: DOS64_SYS_SECURITY_GET. */
     typedef struct

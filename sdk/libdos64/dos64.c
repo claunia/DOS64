@@ -323,6 +323,9 @@ int64_t dos64_security_directory(const char *path)
 int64_t dos64_security_set(const char *master, const char *new_master, const char *new_user)
 { return dos64_syscall(DOS64_SYS_SECURITY_SET, (uint64_t)master, (uint64_t)new_master, (uint64_t)new_user, 0, 0, 0); }
 
+int64_t dos64_loader_volume(dos64_loader_volume_info *volume)
+{ return dos64_syscall(DOS64_SYS_LOADER_VOLUME, (uint64_t)volume, 0, 0, 0, 0, 0); }
+
 int64_t dos64_password_global(const char *password)
 { return dos64_syscall(DOS64_SYS_PASSWORD_GLOBAL, (uint64_t)password, 0, 0, 0, 0, 0); }
 

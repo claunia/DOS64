@@ -63,6 +63,9 @@ const drive *drives_get(int index);
 /** Index of the drive DOS64 was started from, or -1 when it is not known. */
 int drives_boot(void);
 
+/** The volume the firmware started the loader from, where LOADER.INI is (D262); NULL when it is not known. */
+block_device *drives_loader_volume(void);
+
 /**
  * Gives letters to the volumes of a disk, CD or floppy registered after drives_init(), such as a USB drive plugged in
  * later, from the first free one. Nothing before drives_init(), which gives them theirs. Called at a safe point

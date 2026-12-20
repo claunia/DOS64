@@ -306,6 +306,8 @@ extern "C"
     int64_t        dos64_security_directory(const char *path);
     /** Turns security on or changes its keys, or with a NULL @p new_master turns it off, @p master being its key. */
     int64_t        dos64_security_set(const char *master, const char *new_master, const char *new_user);
+    /** The volume the firmware started the loader from, which holds LOADER.INI (D262). */
+    int64_t        dos64_loader_volume(dos64_loader_volume_info *volume);
     /** Sets the global password, tried for every file and directory; NULL removes it. */
     int64_t        dos64_password_global(const char *password);
     /** Sends a drive's requests (1 for A:) to drive @p to, as ASSIGN does; 0 ends that. */
