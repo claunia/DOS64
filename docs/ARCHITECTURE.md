@@ -3133,7 +3133,7 @@ drive letter is written down. The ROMs are the user's, and a program that wants 
 own settings; without them, MIDI falls back to nothing. Its 32 MB make the hard disk images 640 MiB, as exFAT's 32 KiB
 clusters at 512 MiB no longer hold the tree. The device opens when the VDM starts, not at a program's first MIDI byte:
 opening it then would stop a game in the middle of running for as long as the sound font takes to read. That is now
-about 14 s, as DOS64 reads files at about 2.5 MB/s in QEMU, which the backlog's task on reading speed is to fix. Tested
+about 14 s, as DOS64 reads files at about 2.5 MB/s in QEMU, which M19's task on reading speed is to fix. Tested
 in QEMU with an HDA card: a program's MIDI notes, A4 on a piano and A5 on a flute, played at 440 and 880 Hz; and with
 `mididevice = mt32` and no ROMs, the VDM listed where it looked and ran the program without MIDI.
 
