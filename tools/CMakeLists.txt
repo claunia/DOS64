@@ -22,3 +22,4 @@
 add_subdirectory(cpi2c)
 add_subdirectory(mkimage)
 add_subdirectory(mkpkg)
+add_subdirectory(zic)

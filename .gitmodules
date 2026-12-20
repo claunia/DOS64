@@ -55,3 +55,6 @@
 	path = third_party/zlib
 	url = https://github.com/madler/zlib.git
 	shallow = true
+[submodule "third_party/tz"]
+	path = third_party/tz
+	url = https://github.com/eggert/tz
