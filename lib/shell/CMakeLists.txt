@@ -36,6 +36,7 @@ add_library(dos64_shell STATIC
     src/ini.c
     src/keys.c
     src/parse.c
+    src/prompt.c
     src/ranges.c
     src/redirect.c
     src/search.c

@@ -34,6 +34,7 @@ dos64_add_unit_test(shell_tests
         ini_tests.cpp
         keys_tests.cpp
         parse_tests.cpp
+        prompt_tests.cpp
         ranges_tests.cpp
         search_tests.cpp
         select_tests.cpp
