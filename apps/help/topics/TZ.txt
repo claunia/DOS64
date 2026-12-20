@@ -1,0 +1,51 @@
+.topic TZ TIMEZONE
+.title TZ (CONFIG.SYS)
+Sets the time zone that DOS64's clock keeps, for the programs that need to
+know it, such as NTP, which gets the time from the network in UTC.
+
+  TZ=zone
+  TIMEZONE=zone
+
+  zone  The zone as POSIX's TZ variable writes it: the standard time's
+        name, its offset from UTC, and, for zones with summer time, its
+        name, and when it starts and ends, as in CET-1CEST,M3.5.0,M10.5.0/3.
+.page Notes
+DOS64's clock keeps local time, as DOS's did. Without TZ the zone is UTC.
+
+A zone is written name offset [summer-name [offset] [,start,end]]:
+
+  name     Three or more letters, as CET, or anything between < and >, as
+           <+0530>.
+  offset   Hours, and maybe :minutes and :seconds, WEST of UTC: the sign
+           is the opposite of the usual one, so CET-1 is one hour ahead of
+           UTC and EST5 five hours behind it.
+  summer   Summer time's name; its offset, when not given, is an hour more
+           than standard time's.
+  start,   When summer time starts and ends: Mm.w.d, the d th day of the
+  end      week (0 Sunday) of week w (5 the last) of month m; Jn, day 1 to
+           365 never counting 29 February; or n, day 0 to 365. Each may be
+           followed by /time, the local time it happens at, 02:00 unless
+           given. Without them, the United States' rules are taken.
+
+The value is also put in the TZ environment variable, where programs built
+with C compilers look for it. A value too long, over 63 characters, gives
+"Error in CONFIG.SYS line n"; whether the zone itself is right is told by
+the programs that read it.
+
+Related: <CONFIG.SYS>, <NTP>, <SET>
+.page Examples
+  TZ=CET-1CEST,M3.5.0,M10.5.0/3
+    Central Europe: one hour ahead of UTC, two in summer, from the last
+    Sunday of March at 02:00 to the last Sunday of October at 03:00.
+
+  TIMEZONE=EST5EDT
+    The eastern United States, with their rules for summer time.
+
+  TZ=AEST-10AEDT,M10.1.0,M4.1.0/3
+    Eastern Australia, whose summer spans the new year.
+
+  TZ=<+0530>-5:30
+    India: five hours and a half ahead of UTC, no summer time.
+
+  TZ=UTC0
+    UTC, as without TZ.

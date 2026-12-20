@@ -53,6 +53,7 @@ static const struct
     {       "RETURN",      CONFIG_RETURN},
     {       "SWITCH",      CONFIG_SWITCH},
     {      "TIMEOUT",     CONFIG_TIMEOUT},
+    {     "TIMEZONE",          CONFIG_TZ},
     {      "BUFFERS",     CONFIG_BUFFERS},
     {  "BUFFERSHIGH",     CONFIG_BUFFERS},
     {      "COUNTRY",     CONFIG_COUNTRY},
@@ -76,6 +77,7 @@ static const struct
     {   "STACKSHIGH",      CONFIG_STACKS},
     {      "SUBMENU",     CONFIG_SUBMENU},
     {     "SWITCHES",    CONFIG_SWITCHES},
+    {           "TZ",          CONFIG_TZ},
 };
 
 static bool is_blank(char c) { return c == ' ' || c == '\t'; }

@@ -2192,6 +2192,8 @@ extern "C"
         char     shell[128];
         uint8_t  start;     ///< DOS64_START_*: how the user asked the system to start, for AUTOEXEC.BAT.
         uint8_t  starting;  ///< 1 while CONFIG.SYS's INSTALL programs run, before the shell, as LOGIN asks.
+        /** TZ= or TIMEZONE=: the time zone in POSIX's form, as CET-1CEST,M3.5.0,M10.5.0/3; empty for none (D254). */
+        char     time_zone[64];
     } dos64_config_info;
 
 /// How the system was started: F5 bypasses CONFIG.SYS and AUTOEXEC.BAT, F8 asks before each of their lines.

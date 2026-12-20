@@ -389,6 +389,20 @@ static bool apply(void *context, const config_line *line)
             if(!parse_switches(line)) error_at(line);
 
             break;
+        case CONFIG_TZ:
+            // The zone as given; the programs that use it read it (D254), and C programs find it in TZ, as DOS's
+            // compilers' libraries did.
+            if(!line->value_length || line->value_length >= sizeof(settings.time_zone))
+            {
+                error_at(line);
+                break;
+            }
+
+            copy_value(settings.time_zone, sizeof(settings.time_zone), line->value, line->value_length);
+
+            if(!process_set_initial_variable("TZ", 2, line->value, line->value_length)) say("Out of environment space");
+
+            break;
         case CONFIG_DEVICE:
         {
             // The driver's path, then what it is given.

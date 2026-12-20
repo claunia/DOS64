@@ -41,6 +41,7 @@ Directives:
   <SWITCH>       Lets the user choose a label with a key.
   <SWITCHES>     Start-up options.
   <TIMEOUT>      How long questions wait for an answer.
+  <TZ>           The time zone. TIMEZONE is the same.
 .page Notes
 Lines: each line is a directive, its value, and nothing else. The directive
 and its value are separated by =, by blanks, or both: FILES=40, FILES 40

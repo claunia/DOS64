@@ -62,6 +62,7 @@ extern "C"
         CONFIG_STACKS,
         CONFIG_SUBMENU,
         CONFIG_SWITCHES,
+        CONFIG_TZ,  ///< TZ and TIMEZONE: the time zone, as POSIX's TZ describes it (D254).
 
         // DR-DOS's: labels, jumps and subroutines, messages, and choices.
         CONFIG_LABEL,  ///< :name, its name in name.

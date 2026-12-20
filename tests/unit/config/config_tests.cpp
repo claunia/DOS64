@@ -257,6 +257,13 @@ TEST(Config, IncludesAreLimitedInDepth)
     EXPECT_LT(seen.size(), 20u);
 }
 
+TEST(Config, TheTimeZoneHasTwoNames)
+{
+    EXPECT_EQ(config_directive_of("TZ", 2), CONFIG_TZ);
+    EXPECT_EQ(config_directive_of("timezone", 8), CONFIG_TZ);
+    EXPECT_EQ(config_directive_of("TIMEZON", 7), CONFIG_UNKNOWN);
+}
+
 TEST(Config, ReadsNumbersAndSwitches)
 {
     unsigned number;
