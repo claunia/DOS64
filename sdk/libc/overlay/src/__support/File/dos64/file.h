@@ -45,6 +45,7 @@ public:
   int get_handle() const { return handle; }
   bool is_device();
   bool is_text() const { return text; }
+  void set_text(bool text_mode) { text = text_mode; }
 };
 
 ErrorOr<Dos64File *> create_file_from_handle(int handle, const char *mode);

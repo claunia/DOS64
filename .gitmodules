@@ -58,3 +58,6 @@
 [submodule "third_party/tz"]
 	path = third_party/tz
 	url = https://github.com/eggert/tz
+[submodule "third_party/bzip2"]
+	path = third_party/bzip2
+	url = https://sourceware.org/git/bzip2.git

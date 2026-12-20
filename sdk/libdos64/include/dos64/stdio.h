@@ -38,6 +38,13 @@ extern "C"
     /** ftell() with a 64-bit result: the position, or -1 with errno set. */
     int64_t dos64_ftell64(FILE *stream);
 
+    /**
+     * Puts @p stream in binary mode (@p binary 1) or text mode (0), as MSVC's _setmode() does, after writing what it
+     * holds: a program that writes compressed data to stdout, or reads it from stdin, makes them binary (D256).
+     * Devices, such as the console, keep their CR LF. Returns 1 when the stream was binary, 0 when it was text.
+     */
+    int dos64_set_binary(FILE *stream, int binary);
+
 #ifdef __cplusplus
 }
 #endif
