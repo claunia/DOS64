@@ -68,6 +68,10 @@ if(DOS64_BUILD_SDK)
                          DEPENDS sdk-program-hashdeep)
     endforeach()
 
+    # GNU Wget (D256).
+    dos64_add_sdk_program(wget "${CMAKE_CURRENT_SOURCE_DIR}/wget" WGET.EXE)
+    dos64_stage_file(FILE "${DOS64_SDK_DIR}/programs/wget/WGET.EXE" DESTINATION DOS64/WGET.EXE DEPENDS sdk-program-wget)
+
     # GNU gzip, also as GUNZIP and ZCAT, which it tells apart by its name (D256).
     dos64_add_sdk_program(gzip "${CMAKE_CURRENT_SOURCE_DIR}/gzip" GZIP.EXE)
 

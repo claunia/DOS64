@@ -1,0 +1,63 @@
+.topic WGET
+.title WGET
+Downloads files from the Web and from FTP servers, without being watched:
+GNU Wget, which follows links to fetch whole sites, and goes on when a
+connection drops.
+
+WGET [switches] URL [URL...]
+
+  -O FILE     Writes everything to FILE; - is standard output.
+  -P DIR      Saves the files in DIR.
+  -c          Goes on with a file part fetched before.
+  -N          Fetches a file only when it is newer than the copy here.
+  -nc         Leaves files that are here already.
+  -r          Follows the links of the pages fetched; -l N goes N deep
+              (5 unless given), -np never above the first directory.
+  -k          Makes the links of the pages fetched point to the copies.
+  -p          Also fetches what pages show: pictures, style sheets.
+  -m          Mirrors a site: -r -N -l inf.
+  -A LIST     Keeps only files whose names match LIST, such as *.ZIP,*.TXT;
+              -R LIST leaves out those that match.
+  -i FILE     Fetches the URLs in FILE.
+  -t N        Tries N times (20 unless given); -T SECONDS the time out.
+  -q          Says nothing; -nv says little; -v says more.
+  -o FILE     Writes its messages to FILE; -a FILE adds them to it.
+  -b          Writes its messages to WGET-LOG, as in the background.
+  --user=NAME --password=PASSWORD
+              For servers that ask.
+  -h          Shows every switch; -V the version.
+.page Notes
+URLs are http:// and ftp://. Files are saved under the names the server
+gives, made into names DOS64 takes: characters files cannot have become
+%XX. With -r each site gets a directory of its name. The patterns of -A,
+-R, -I and -X, and of FTP's URLs, are DOS's wildcards, * and ?, which
+match without regard to case, as DOS's names.
+
+WGET reads its settings, a line such as tries = 3 each, from WGET.INI in
+\DOS64, or from the file the WGETRC environment variable names; switches
+override them. HOME, when set, is where .wgetrc is looked for.
+
+DOS64 runs one program at a time: -b writes the messages to WGET-LOG but
+WGET goes on in the foreground. --use-askpass runs its program through
+COMMAND.COM.
+
+WGET is GNU Wget 1.25.0, under the GPL, version 3 or later.
+
+Exit codes: 0 when all went well; 1 for an error; 2 for a mistake in the
+switches; 3 for a file that could not be written; 4 for a network
+failure; 6 for a name and password refused; 7 for a protocol error; 8 for
+a server's error, such as 404.
+
+Related: <FTP>, <IPCONFIG>, <NET>
+.page Examples
+  WGET http://www.example.com/FILES/DOC.ZIP
+    Saves DOC.ZIP here.
+
+  WGET -c http://www.example.com/FILES/BIG.ISO
+    Goes on with BIG.ISO from where an earlier try stopped.
+
+  WGET -r -np -l 2 -A *.TXT http://www.example.com/DOCS/
+    Fetches the .TXT files of DOCS and the pages two links below it.
+
+  WGET -O - http://www.example.com/ | MORE
+    Shows a page one screen at a time.

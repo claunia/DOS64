@@ -1,0 +1,2938 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+
+This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
+Licensed under the GNU General Public License, version 3 or later; see <https://www.gnu.org/licenses/>.
+
+GNU Wget on DOS64's API, without POSIX (D111), built as MSDOS as DJGPP's was: Windows' file names, wget.ini beside
+WGET.EXE. Beside Wget's Unix, Windows and VMS code, DOS64's sections, with what they share in apps/wget/dos64port.h,
+included by sysdep.h as mswindows.h is: addresses are DOS64's IPv4 numbers, resolved with dos64_net_resolve(), and the
+address families Wget's own names; connections are DOS64's sockets, made, connected, bound, accepted, waited for with
+dos64_poll(), read, peeked at with dos64_peek() (D260), written and closed with DOS64's calls; files are described by
+dos64_get_info(), opened, created only when absent with DOS64_OPEN_EXCLUSIVE, read, made into directories and given
+times with DOS64's calls, deleted with ISO C's remove(), and need no inode check, as DOS has no links; -A, -R, -I, -X
+and FTP's globs match with DOS's wildcards; the clock is dos64_microseconds(); the console's width is its text mode's;
+-O - makes standard output binary; -b goes on in the foreground, writing to its log; --ask-password reads the console
+unseen; --use-askpass runs its program through COMMAND.COM into a file; WARC's temporary files are deleted once open.
+POSIX's headers are left out of DOS64's build, strcasecmp() is gnulib's c_strcasecmp(), fseeko() and ftello() the
+SDK's dos64_fseek64() and dos64_ftell64(), and gnulib's ISO C modules give getline(), memrchr(), strchrnul() and
+strtok_r().
+
+--- a/lib/getopt.c
++++ b/lib/getopt.c
+@@ -26,7 +26,9 @@
+ #include <stdio.h>
+ #include <stdlib.h>
+ #include <string.h>
++#ifndef __DOS64__
+ #include <unistd.h>
++#endif
+ 
+ #ifdef _LIBC
+ /* When used as part of glibc, error printing must be done differently
+--- a/lib/md5.c
++++ b/lib/md5.c
+@@ -29,7 +29,9 @@
+ 
+ #include <stdint.h>
+ #include <string.h>
++#ifndef __DOS64__
+ #include <sys/types.h>
++#endif
+ 
+ #ifdef _LIBC
+ # include <endian.h>
+--- a/lib/pathmax.h
++++ b/lib/pathmax.h
+@@ -44,7 +44,9 @@
+ #  error "Please include config.h first."
+ # endif
+ 
++#ifndef __DOS64__
+ # include <unistd.h>
++#endif
+ 
+ # include <limits.h>
+ 
+@@ -54,7 +56,9 @@
+ 
+ /* Don't include sys/param.h if it already has been.  */
+ # if defined HAVE_SYS_PARAM_H && !defined PATH_MAX && !defined MAXPATHLEN
++#ifndef __DOS64__
+ #  include <sys/param.h>
++#endif
+ # endif
+ 
+ # if !defined PATH_MAX && defined MAXPATHLEN
+--- a/lib/regcomp.c
++++ b/lib/regcomp.c
+@@ -842,7 +842,12 @@
+   dfa->map_notascii = (_NL_CURRENT_WORD (LC_CTYPE, _NL_CTYPE_MAP_TO_NONASCII)
+ 		       != 0);
+ #else
++# ifdef __DOS64__
++  /* DOS64's C library has no multibyte locales: patterns are bytes.  */
++  codeset_name = "";
++# else
+   codeset_name = nl_langinfo (CODESET);
++# endif
+   if ((codeset_name[0] == 'U' || codeset_name[0] == 'u')
+       && (codeset_name[1] == 'T' || codeset_name[1] == 't')
+       && (codeset_name[2] == 'F' || codeset_name[2] == 'f')
+--- a/lib/regex.h
++++ b/lib/regex.h
+@@ -20,7 +20,13 @@
+ #ifndef _REGEX_H
+ #define _REGEX_H 1
+ 
++#ifdef __DOS64__
++# include <stddef.h>  /* size_t, ptrdiff_t */
++#else
++#ifndef __DOS64__
+ #include <sys/types.h>
++#endif
++#endif
+ 
+ /* Allow the use in C++ code.  */
+ #ifdef __cplusplus
+@@ -483,7 +489,11 @@
+    ptrdiff_t and ssize_t.  We don't know of any hosts where ptrdiff_t
+    is wider than ssize_t, so ssize_t is safe.  ptrdiff_t is not
+    visible here, so use ssize_t.  */
++# ifdef __DOS64__
++typedef ptrdiff_t regoff_t;
++# else
+ typedef ssize_t regoff_t;
++# endif
+ #else
+ /* The traditional GNU regex implementation mishandles strings longer
+    than INT_MAX.  */
+--- a/lib/regex_internal.h
++++ b/lib/regex_internal.h
+@@ -25,7 +25,9 @@
+ #include <stdlib.h>
+ #include <string.h>
+ 
++#ifndef __DOS64__
+ #include <langinfo.h>
++#endif
+ #include <locale.h>
+ #include <wchar.h>
+ #include <wctype.h>
+--- a/lib/strchrnul.c
++++ b/lib/strchrnul.c
+@@ -38,7 +38,11 @@
+ 
+   c = (unsigned char) c_in;
+   if (!c)
++#ifdef __DOS64__
++    return (char *) s + strlen (s);
++#else
+     return rawmemchr (s, 0);
++#endif
+ 
+   /* Handle the first few bytes by reading one byte at a time.
+      Do this until CHAR_PTR is aligned on a longword boundary.  */
+--- a/lib/strptime.c
++++ b/lib/strptime.c
+@@ -24,11 +24,19 @@
+ #include <assert.h>
+ #include <ctype.h>
+ #ifdef _LIBC
++#ifndef __DOS64__
+ # include <langinfo.h>
+ #endif
++#endif
+ #include <limits.h>
+ #include <string.h>
++#ifdef __DOS64__
++# include "c-strcase.h"
++#else
++#ifndef __DOS64__
+ #include <strings.h>
++#endif
++#endif
+ 
+ #ifdef _LIBC
+ # include <stdbool.h>
+@@ -51,7 +59,7 @@
+ #else
+ /* Oh come on.  Get a reasonable compiler.  */
+ # define match_string(cs1, s2) \
+-  (strncasecmp ((cs1), (s2), strlen (cs1)) ? 0 : ((s2) += strlen (cs1), 1))
++  (c_strncasecmp ((cs1), (s2), strlen (cs1)) ? 0 : ((s2) += strlen (cs1), 1))
+ #endif
+ /* We intentionally do not use isdigit() for testing because this will
+    lead to problems with the wide character version.  */
+@@ -121,7 +129,7 @@
+   (_nl_C_LC_TIME.values[_NL_ITEM_INDEX (T_FMT_AMPM)].string)
+ # define HERE_T_FMT (_nl_C_LC_TIME.values[_NL_ITEM_INDEX (T_FMT)].string)
+ 
+-# define strncasecmp(s1, s2, n) __strncasecmp (s1, s2, n)
++# define c_strncasecmp(s1, s2, n) __strncasecmp (s1, s2, n)
+ #else
+ static char const weekday_name[][10] =
+   {
+--- a/lib/tmpdir.c
++++ b/lib/tmpdir.c
+@@ -39,7 +39,9 @@
+ # endif
+ #endif
+ 
++#ifndef __DOS64__
+ #include <sys/stat.h>
++#endif
+ 
+ #if defined _WIN32 && ! defined __CYGWIN__
+ # define WIN32_LEAN_AND_MEAN  /* avoid including junk */
+--- a/src/connect.c
++++ b/src/connect.c
+@@ -33,27 +33,41 @@
+ #include "exits.h"
+ #include <stdio.h>
+ #include <stdlib.h>
++#ifndef __DOS64__
+ #include <unistd.h>
++#endif
+ #include <assert.h>
+ 
++#ifndef __DOS64__
+ #include <sys/socket.h>
++#endif
++#ifndef __DOS64__
+ #include <sys/select.h>
++#endif
+ 
+-#ifndef WINDOWS
++#if !defined WINDOWS && !defined __DOS64__
+ # ifdef __VMS
+ #  include "vms_ip.h"
+ # else /* def __VMS */
++#ifndef __DOS64__
+ #  include <netdb.h>
++#endif
+ # endif /* def __VMS [else] */
++#ifndef __DOS64__
+ # include <netinet/in.h>
++#endif
+ # ifndef __BEOS__
++#ifndef __DOS64__
+ #  include <arpa/inet.h>
++#endif
+ # endif
+ #endif /* not WINDOWS */
+ 
+ #include <errno.h>
+ #include <string.h>
++#ifndef __DOS64__
+ #include <sys/time.h>
++#endif
+ 
+ #include "utils.h"
+ #include "host.h"
+@@ -62,6 +76,31 @@
+ 
+ #include <stdint.h>
+ 
++#ifdef __DOS64__
++/* DOS64: Wget's sockets are DOS64's (D130), their numbers its
++   descriptors: they are made, connected, bound, waited for, read,
++   written and closed with DOS64's calls.  */
++
++/* Sets ERRNO from a DOS64 call's negated error, and gives -1.  */
++static int
++dos64_failed (int64_t result)
++{
++  errno = dos64_to_errno (result);
++  return -1;
++}
++
++/* A timeout in seconds, 0 for none, as DOS64's milliseconds: 0 is none
++   for DOS64_SOCKET_TIMEOUT, 0xFFFFFFFF for dos64_poll().  */
++static uint32_t
++dos64_milliseconds (double seconds, uint32_t none)
++{
++  if (seconds <= 0)
++    return none;
++  if (seconds >= 4000000)
++    return 4000000000u;
++  return seconds * 1000 < 1 ? 1 : (uint32_t) (seconds * 1000);
++}
++#else
+ /* Define sockaddr_storage where unavailable (presumably on IPv4-only
+    hosts).  */
+ 
+@@ -80,21 +119,21 @@
+ {
+   switch (ip->family)
+     {
+-    case AF_INET:
++    case WGET_AF_IPV4:
+       {
+         struct sockaddr_in *sin = (struct sockaddr_in *)sa;
+         xzero (*sin);
+-        sin->sin_family = AF_INET;
++        sin->sin_family = WGET_AF_IPV4;
+         sin->sin_port = htons (port);
+         sin->sin_addr = ip->data.d4;
+         break;
+       }
+ #ifdef ENABLE_IPV6
+-    case AF_INET6:
++    case WGET_AF_IPV6:
+       {
+         struct sockaddr_in6 *sin6 = (struct sockaddr_in6 *)sa;
+         xzero (*sin6);
+-        sin6->sin6_family = AF_INET6;
++        sin6->sin6_family = WGET_AF_IPV6;
+         sin6->sin6_port = htons (port);
+         sin6->sin6_addr = ip->data.d6;
+ #ifdef HAVE_SOCKADDR_IN6_SCOPE_ID
+@@ -117,12 +156,12 @@
+ {
+   switch (sa->sa_family)
+     {
+-    case AF_INET:
++    case WGET_AF_IPV4:
+       {
+         struct sockaddr_in *sin = (struct sockaddr_in *)sa;
+         if (ip)
+           {
+-            ip->family = AF_INET;
++            ip->family = WGET_AF_IPV4;
+             ip->data.d4 = sin->sin_addr;
+           }
+         if (port)
+@@ -130,12 +169,12 @@
+         break;
+       }
+ #ifdef ENABLE_IPV6
+-    case AF_INET6:
++    case WGET_AF_IPV6:
+       {
+         struct sockaddr_in6 *sin6 = (struct sockaddr_in6 *)sa;
+         if (ip)
+           {
+-            ip->family = AF_INET6;
++            ip->family = WGET_AF_IPV6;
+             ip->data.d6 = sin6->sin6_addr;
+ #ifdef HAVE_SOCKADDR_IN6_SCOPE_ID
+             ip->ipv6_scope = sin6->sin6_scope_id;
+@@ -159,10 +198,10 @@
+ {
+   switch (sa->sa_family)
+     {
+-    case AF_INET:
++    case WGET_AF_IPV4:
+       return sizeof (struct sockaddr_in);
+ #ifdef ENABLE_IPV6
+-    case AF_INET6:
++    case WGET_AF_IPV6:
+       return sizeof (struct sockaddr_in6);
+ #endif
+     default:
+@@ -251,6 +290,7 @@
+     errno = ETIMEDOUT;
+   return ctx.result;
+ }
++#endif /* __DOS64__ */
+ 
+ /* Connect via TCP to the specified address and port.
+ 
+@@ -260,8 +300,10 @@
+ int
+ connect_to_ip (const ip_address *ip, int port, const char *print)
+ {
++#ifndef __DOS64__
+   struct sockaddr_storage ss;
+   struct sockaddr *sa = (struct sockaddr *)&ss;
++#endif
+   int sock;
+ 
+   /* If PRINT is non-NULL, print the "Connecting to..." line, with
+@@ -286,15 +328,43 @@
+         }
+       else
+         {
+-           if (ip->family == AF_INET)
++           if (ip->family == WGET_AF_IPV4)
+                logprintf (LOG_VERBOSE, _("Connecting to %s:%d... "), txt_addr, port);
+ #ifdef ENABLE_IPV6
+-           else if (ip->family == AF_INET6)
++           else if (ip->family == WGET_AF_IPV6)
+                logprintf (LOG_VERBOSE, _("Connecting to [%s]:%d... "), txt_addr, port);
+ #endif
+         }
+     }
+ 
++#ifdef __DOS64__
++  /* A stream socket of DOS64's, connected to the address in at most
++     --connect-timeout's seconds.  DOS64's sockets have one address, the
++     interface's: --bind-address is not taken.  */
++  {
++    int64_t r = dos64_socket (DOS64_SOCKET_STREAM);
++
++    sock = -1;
++    if (r < 0)
++      {
++        dos64_failed (r);
++        goto err;
++      }
++    sock = r;
++    if (opt.bind_address)
++      DEBUGP (("--bind-address %s ignored: DOS64's sockets have the "
++               "interface's address.\n", opt.bind_address));
++    dos64_set_socket_option (sock, DOS64_SOCKET_TIMEOUT,
++                             dos64_milliseconds (opt.connect_timeout, 0));
++    r = dos64_connect (sock, ip_address_number (ip), port);
++    dos64_set_socket_option (sock, DOS64_SOCKET_TIMEOUT, 0);
++    if (r < 0)
++      {
++        dos64_failed (r);
++        goto err;
++      }
++  }
++#else
+   /* Store the sockaddr info to SA.  */
+   sockaddr_set_data (sa, ip, port);
+ 
+@@ -350,6 +420,7 @@
+   if (connect_with_timeout (sock, sa, sockaddr_size (sa),
+                             opt.connect_timeout) < 0)
+     goto err;
++#endif /* __DOS64__ */
+ 
+   /* Success. */
+   assert (sock >= 0);
+@@ -449,6 +520,93 @@
+    Calling accept() on such a socket waits for and accepts incoming
+    TCP connections.  */
+ 
++#ifdef __DOS64__
++/* DOS64's sockets are bound to the interface's address: BIND_ADDRESS
++   only says which family.  */
++int
++bind_local (const ip_address *bind_address _GL_UNUSED, int *port)
++{
++  int64_t r = dos64_socket (DOS64_SOCKET_STREAM);
++  int sock;
++
++  if (r < 0)
++    return dos64_failed (r);
++  sock = r;
++  if ((r = dos64_bind (sock, *port)) < 0 || (r = dos64_listen (sock, 1)) < 0)
++    {
++      dos64_close_socket (sock);
++      return dos64_failed (r);
++    }
++  DEBUGP (("Local socket fd %d bound.\n", sock));
++
++  /* If *PORT is 0, find out which port DOS64 chose.  */
++  if (*port == 0)
++    {
++      dos64_net_socket_info info = {.size = sizeof info};
++
++      if ((r = dos64_socket_info (sock, &info)) < 0)
++        {
++          dos64_close_socket (sock);
++          return dos64_failed (r);
++        }
++      *port = info.local.port;
++      DEBUGP (("binding to port %i.\n", *port));
++    }
++  return sock;
++}
++
++/* As below: a connection to LOCAL_SOCK, waiting at most
++   --connect-timeout's seconds.  */
++int
++accept_connection (int local_sock)
++{
++  int64_t r;
++
++  if (opt.connect_timeout)
++    {
++      int test = select_fd (local_sock, opt.connect_timeout, WAIT_FOR_READ);
++      if (test == 0)
++        errno = ETIMEDOUT;
++      if (test <= 0)
++        return -1;
++    }
++  r = dos64_accept (local_sock, NULL);
++  if (r < 0)
++    return dos64_failed (r);
++  DEBUGP (("Accepted client at socket %d.\n", (int) r));
++  return r;
++}
++
++/* The local or the peer's address of SOCK, from dos64_socket_info().  */
++bool
++socket_ip_address (int sock, ip_address *ip, int endpoint)
++{
++  dos64_net_socket_info info = {.size = sizeof info};
++  int64_t r = dos64_socket_info (sock, &info);
++
++  if (r < 0)
++    {
++      dos64_failed (r);
++      return false;
++    }
++  memset (ip, 0, sizeof (ip_address));
++  if (endpoint == ENDPOINT_LOCAL)
++    ip_address_set_number (ip, info.local.address);
++  else if (endpoint == ENDPOINT_PEER)
++    ip_address_set_number (ip, info.remote.address);
++  else
++    abort ();
++  DEBUGP (("conaddr is: %s\n", print_address (ip)));
++  return true;
++}
++
++/* DOS64's sockets are IPv4's.  */
++int
++socket_family (int sock _GL_UNUSED, int endpoint _GL_UNUSED)
++{
++  return WGET_AF_IPV4;
++}
++#else
+ int
+ bind_local (const ip_address *bind_address, int *port)
+ {
+@@ -569,7 +727,7 @@
+   switch (sockaddr->sa_family)
+     {
+ #ifdef ENABLE_IPV6
+-    case AF_INET6:
++    case WGET_AF_IPV6:
+       {
+         struct sockaddr_in6 *sa6 = (struct sockaddr_in6 *)&storage;
+         ip->data.d6 = sa6->sin6_addr;
+@@ -580,7 +738,7 @@
+         return true;
+       }
+ #endif
+-    case AF_INET:
++    case WGET_AF_IPV4:
+       {
+         struct sockaddr_in *sa = (struct sockaddr_in *)&storage;
+         ip->data.d4 = sa->sin_addr;
+@@ -621,6 +779,7 @@
+ 
+   return sockaddr->sa_family;
+ }
++#endif /* __DOS64__ */
+ 
+ /* Return true if the error from the connect code can be considered
+    retryable.  Wget normally retries after errors, but the exception
+@@ -678,6 +837,71 @@
+    should be taken as such (for example, it doesn't implement Wget's
+    0-timeout-means-no-timeout semantics.)  */
+ 
++#ifdef __DOS64__
++/* DOS64: dos64_poll() waits for the socket.  */
++int
++select_fd (int fd, double maxtime, int wait_for)
++{
++  dos64_net_poll entry = {fd, 0, 0};
++  int64_t r;
++
++  if (fd < 0)
++    return -1;
++  if (wait_for & WAIT_FOR_READ)
++    entry.events |= DOS64_POLL_READ;
++  if (wait_for & WAIT_FOR_WRITE)
++    entry.events |= DOS64_POLL_WRITE;
++  r = dos64_poll (&entry, 1, dos64_milliseconds (maxtime, 1));
++  if (r < 0)
++    return dos64_failed (r);
++  return r > 0 && entry.revents ? 1 : 0;
++}
++
++/* The connection is open while the socket has nothing to read: when it
++   closes, its end is there to read.  */
++bool
++test_socket_open (int sock)
++{
++  dos64_net_poll entry = {sock, DOS64_POLL_READ, 0};
++
++  return dos64_poll (&entry, 1, 0) == 0;
++}
++
++static int
++sock_read (int fd, char *buf, int bufsize)
++{
++  int64_t r = dos64_receive (fd, buf, bufsize);
++  return r < 0 ? dos64_failed (r) : (int) r;
++}
++
++static int
++sock_write (int fd, char *buf, int bufsize)
++{
++  int64_t r = dos64_send (fd, buf, bufsize);
++  return r < 0 ? dos64_failed (r) : (int) r;
++}
++
++static int
++sock_poll (int fd, double timeout, int wait_for)
++{
++  return select_fd (fd, timeout, wait_for);
++}
++
++/* What came, left to be read again (D260).  */
++static int
++sock_peek (int fd, char *buf, int bufsize)
++{
++  int64_t r = dos64_peek (fd, buf, bufsize);
++  return r < 0 ? dos64_failed (r) : (int) r;
++}
++
++static void
++sock_close (int fd)
++{
++  dos64_close_socket (fd);
++  DEBUGP (("Closed fd %d\n", fd));
++}
++#else
+ static int
+ select_fd_internal (int fd, double maxtime, int wait_for, bool convert_back _GL_UNUSED)
+ {
+@@ -827,6 +1051,7 @@
+   close (fd);
+   DEBUGP (("Closed fd %d\n", fd));
+ }
++#endif /* __DOS64__ */
+ #undef read
+ #undef write
+ #undef close
+--- a/src/convert.c
++++ b/src/convert.c
+@@ -33,7 +33,9 @@
+ #include <stdio.h>
+ #include <stdlib.h>
+ #include <string.h>
++#ifndef __DOS64__
+ #include <unistd.h>
++#endif
+ #include <errno.h>
+ #include <assert.h>
+ #include "convert.h"
+@@ -262,7 +264,7 @@
+      important if the data in FM is mapped.  In such case, nulling the
+      file, which is what fopen() below does, would make us read all
+      zeroes from the mapped region.  */
+-  if (unlink (file) < 0 && errno != ENOENT)
++  if (remove (file) < 0 && errno != ENOENT)
+     {
+       logprintf (LOG_NOTQUIET, _("Unable to delete %s: %s\n"),
+                  quote (file), strerror (errno));
+--- a/src/cookies.c
++++ b/src/cookies.c
+@@ -605,7 +605,7 @@
+   DEBUGP (("cdm: 2\n"));
+ 
+   /* For the sake of efficiency, check for exact match first. */
+-  if (0 == strcasecmp (cookie_domain, host))
++  if (0 == c_strcasecmp (cookie_domain, host))
+     return true;
+ 
+   DEBUGP (("cdm: 3\n"));
+@@ -942,7 +942,7 @@
+      equal to HOST.  If not, assume success on the grounds of the
+      cookie's chain having been found by find_chains_of_host.  */
+   if (cookie->domain_exact
+-      && 0 != strcasecmp (host, cookie->domain))
++      && 0 != c_strcasecmp (host, cookie->domain))
+     return false;
+ 
+   pg = path_matches (path, cookie->path);
+--- a/src/css.c
++++ b/src/css.c
+@@ -2459,8 +2459,10 @@
+  * down here because we want the user's section 1 to have been scanned first.
+  * The user has a chance to override it with an option.
+  */
++#ifndef __DOS64__
+ #include <unistd.h>
+ #endif
++#endif
+ 
+ #ifndef YY_EXTRA_TYPE
+ #define YY_EXTRA_TYPE void *
+--- a/src/css_.c
++++ b/src/css_.c
+@@ -2460,8 +2460,10 @@
+  * down here because we want the user's section 1 to have been scanned first.
+  * The user has a chance to override it with an option.
+  */
++#ifndef __DOS64__
+ #include <unistd.h>
+ #endif
++#endif
+ 
+ #ifndef YY_EXTRA_TYPE
+ #define YY_EXTRA_TYPE void *
+--- a/src/css-url.c
++++ b/src/css-url.c
+@@ -77,7 +77,7 @@
+   if (*length < 4)
+     return NULL;
+ 
+-  if (0 != strncasecmp (at + *pos, "url(", 4))
++  if (0 != c_strncasecmp (at + *pos, "url(", 4))
+     return NULL;
+ 
+   *pos += 4;
+--- a/src/ftp-basic.c
++++ b/src/ftp-basic.c
+@@ -36,7 +36,9 @@
+ #include <errno.h>
+ 
+ #include <string.h>
++#ifndef __DOS64__
+ #include <unistd.h>
++#endif
+ #include "utils.h"
+ #include "connect.h"
+ #include "host.h"
+@@ -266,7 +268,7 @@
+ {
+   unsigned char *ptr;
+ 
+-  assert (addr->family == AF_INET);
++  assert (addr->family == WGET_AF_IPV4);
+   /* buf must contain the argument of PORT (of the form a,b,c,d,e,f). */
+   assert (buflen >= 6 * 4);
+ 
+@@ -294,7 +296,7 @@
+   if (!socket_ip_address (csock, &addr, ENDPOINT_LOCAL))
+     return FTPSYSERR;
+ 
+-  assert (addr.family == AF_INET);
++  assert (addr.family == WGET_AF_IPV4);
+ 
+   /* Setting port to 0 lets the system choose a free port.  */
+   port = 0;
+@@ -348,12 +350,12 @@
+   /* Construct the argument of LPRT (of the form af,n,h1,h2,...,hn,p1,p2). */
+   switch (addr->family)
+     {
+-    case AF_INET:
++    case WGET_AF_IPV4:
+       snprintf (buf, buflen, "%d,%d,%d,%d,%d,%d,%d,%d,%d", 4, 4,
+                 ptr[0], ptr[1], ptr[2], ptr[3], 2,
+                 (port & 0xff00) >> 8, port & 0xff);
+       break;
+-    case AF_INET6:
++    case WGET_AF_IPV6:
+       snprintf (buf, buflen,
+                 "%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d",
+                 6, 16,
+@@ -384,7 +386,7 @@
+   if (!socket_ip_address (csock, &addr, ENDPOINT_LOCAL))
+     return FTPSYSERR;
+ 
+-  assert (addr.family == AF_INET || addr.family == AF_INET6);
++  assert (addr.family == WGET_AF_IPV4 || addr.family == WGET_AF_IPV6);
+ 
+   /* Setting port to 0 lets the system choose a free port.  */
+   port = 0;
+@@ -436,7 +438,7 @@
+   assert (buflen >= 4 + INET6_ADDRSTRLEN + 1 + 5);
+ 
+   /* Construct the argument of EPRT (of the form |af|addr|port|). */
+-  afnum = (addr->family == AF_INET ? 1 : 2);
++  afnum = (addr->family == WGET_AF_IPV4 ? 1 : 2);
+   snprintf (buf, buflen, "|%d|%s|%d|", afnum, print_address (addr), port);
+   buf[buflen - 1] = '\0';
+ }
+@@ -673,7 +675,7 @@
+     }
+   xfree (respline);
+ 
+-  addr->family = AF_INET;
++  addr->family = WGET_AF_IPV4;
+   memcpy (IP_INADDR_DATA (addr), tmp, 4);
+   *port = ((tmp[4] << 8) & 0xff00) + tmp[5];
+ 
+@@ -822,7 +824,7 @@
+ 
+   if (af == 4)
+     {
+-      addr->family = AF_INET;
++      addr->family = WGET_AF_IPV4;
+       memcpy (IP_INADDR_DATA (addr), tmp, 4);
+       *port = ((tmpprt[0] << 8) & 0xff00) + tmpprt[1];
+       DEBUGP (("lpsv addr is: %s\n", print_address(addr)));
+@@ -833,7 +835,7 @@
+   else
+     {
+       assert (af == 6);
+-      addr->family = AF_INET6;
++      addr->family = WGET_AF_IPV6;
+       memcpy (IP_INADDR_DATA (addr), tmp, 16);
+       *port = ((tmpprt[0] << 8) & 0xff00) + tmpprt[1];
+       DEBUGP (("lpsv addr is: %s\n", print_address(addr)));
+@@ -865,7 +867,7 @@
+ 
+   /* Form the request.  */
+   /* EPSV 1 means that we ask for IPv4 and EPSV 2 means that we ask for IPv6. */
+-  request = ftp_request ("EPSV", (ip->family == AF_INET ? "1" : "2"));
++  request = ftp_request ("EPSV", (ip->family == WGET_AF_IPV4 ? "1" : "2"));
+ 
+   /* And send it.  */
+   nwritten = fd_write (csock, request, strlen (request), -1);
+@@ -1334,7 +1336,7 @@
+ ftp_process_type (const char *params)
+ {
+   if (params
+-      && 0 == strncasecmp (params, "type=", 5)
++      && 0 == c_strncasecmp (params, "type=", 5)
+       && params[5] != '\0')
+     return c_toupper (params[5]);
+   else
+--- a/src/ftp.c
++++ b/src/ftp.c
+@@ -33,8 +33,12 @@
+ #include <stdio.h>
+ #include <stdlib.h>
+ #include <string.h>
++#ifndef __DOS64__
+ #include <strings.h>
++#endif
++#ifndef __DOS64__
+ #include <unistd.h>
++#endif
+ #include <assert.h>
+ #include <errno.h>
+ #include <time.h>
+@@ -134,12 +138,12 @@
+    * IPv4, we simply issue the good old PASV request. */
+   switch (addr->family)
+     {
+-    case AF_INET:
++    case WGET_AF_IPV4:
+       if (!opt.server_response)
+         logputs (LOG_VERBOSE, "==> PASV ... ");
+       err = ftp_pasv (csock, addr, port);
+       break;
+-    case AF_INET6:
++    case WGET_AF_IPV6:
+       if (!opt.server_response)
+         logputs (LOG_VERBOSE, "==> EPSV ... ");
+       err = ftp_epsv (csock, addr, port);
+@@ -177,12 +181,12 @@
+    * IPv4, we simply issue the good old PORT request. */
+   switch (cip.family)
+     {
+-    case AF_INET:
++    case WGET_AF_IPV4:
+       if (!opt.server_response)
+         logputs (LOG_VERBOSE, "==> PORT ... ");
+       err = ftp_port (csock, local_sock);
+       break;
+-    case AF_INET6:
++    case WGET_AF_IPV6:
+       if (!opt.server_response)
+         logputs (LOG_VERBOSE, "==> EPRT ... ");
+       err = ftp_eprt (csock, local_sock);
+@@ -1471,7 +1475,7 @@
+         {
+           if (opt.unlink_requested && file_exists_p (con->target, NULL))
+             {
+-              if (unlink (con->target) < 0)
++              if (remove (con->target) < 0)
+                 {
+                   logprintf (LOG_NOTQUIET, "%s: %s\n", con->target,
+                     strerror (errno));
+@@ -1832,9 +1836,15 @@
+   char *tms, *locf;
+   const char *tmrate = NULL;
+   uerr_t err;
++#ifdef __DOS64__
++  dos64_file_info st;
++
++  /* Declare WARC variables. */
++#else
+   struct stat st;
+ 
+   /* Declare WARC variables. */
++#endif
+   bool warc_enabled = (opt.warc_filename != NULL);
+   FILE *warc_tmp = NULL;
+   ip_address warc_ip_buf, *warc_ip = NULL;
+@@ -1931,6 +1941,13 @@
+         restval = 0;
+       else if (opt.start_pos >= 0)
+         restval = opt.start_pos;
++#ifdef __DOS64__
++      else if (opt.always_rest
++          && dos64_wget_info (locf, &st)
++          && dos64_wget_regular (&st))
++        /* When -c is used, continue from on-disk size.  */
++        restval = st.size;
++#else
+       else if (opt.always_rest
+           && stat (locf, &st) == 0
+           && S_ISREG (st.st_mode))
+@@ -1938,6 +1955,7 @@
+            hstat.len even if count>1 because we don't want a failed
+            first attempt to clobber existing data.)  */
+         restval = st.st_size;
++#endif
+       else if (count > 1)
+         restval = qtyread;          /* start where the previous run left off */
+       else
+@@ -2106,7 +2124,7 @@
+               DEBUGP (("\
+ Removing file due to --delete-after in ftp_loop_internal():\n"));
+               logprintf (LOG_VERBOSE, _("Removing %s.\n"), locf);
+-              if (unlink (locf))
++              if (remove (locf))
+                 logprintf (LOG_NOTQUIET, "unlink: %s\n", strerror (errno));
+             }
+         }
+@@ -2176,7 +2194,7 @@
+       *f = ftp_parse_ls (lf, con->rs);
+       if (opt.remove_listing)
+         {
+-          if (unlink (lf))
++          if (remove (lf))
+             logprintf (LOG_NOTQUIET, "unlink: %s\n", strerror (errno));
+           else
+             logprintf (LOG_VERBOSE, _("Removed %s.\n"), quote (lf));
+@@ -2261,12 +2279,25 @@
+       dlthis = true;
+       if (opt.timestamping && f->type == FT_PLAINFILE)
+         {
++#ifdef __DOS64__
++          dos64_file_info st;
++#else
+           struct stat st;
++#endif
+           /* If conversion of HTML files retrieved via FTP is ever implemented,
+              we'll need to stat() <file>.orig here when -K has been specified.
+              I'm not implementing it now since files on an FTP server are much
+              more likely than files on an HTTP server to legitimately have a
+              .orig suffix. */
++#ifdef __DOS64__
++          if (dos64_wget_info (con->target, &st))
++            {
++              bool eq_size;
++              bool cor_val;
++              /* Else, get it from the file.  */
++              local_size = st.size;
++              tml = dos64_wget_time (&st.modified);
++#else
+           if (!stat (con->target, &st))
+             {
+               bool eq_size;
+@@ -2274,7 +2305,8 @@
+               /* Else, get it from the file.  */
+               local_size = st.st_size;
+               tml = st.st_mtime;
+-#ifdef WINDOWS
++#endif
++#if defined WINDOWS || defined __DOS64__
+               /* Modification time granularity is 2 seconds for Windows, so
+                  increase local time by 1 second for later comparison. */
+               tml++;
+@@ -2362,7 +2394,7 @@
+                   logprintf (LOG_VERBOSE, _("Creating symlink %s -> %s\n"),
+                              quote_n (0, con->target), quote_n (1, f->linkto));
+                   /* Unlink before creating symlink!  */
+-                  unlink (con->target);
++                  remove (con->target);
+                   if (symlink (f->linkto, con->target) == -1)
+                     logprintf (LOG_NOTQUIET, "symlink: %s\n", strerror (errno));
+                   logputs (LOG_VERBOSE, "\n");
+@@ -2414,6 +2446,7 @@
+ 
+       /* If downloading a plain file, and the user requested it, then
+          set valid (non-zero) permissions. */
++#ifndef __DOS64__  /* DOS's files have no permissions */
+       if (dlthis && (actual_target != NULL) &&
+        (f->type == FT_PLAINFILE) && opt.preserve_perm)
+         {
+@@ -2427,6 +2460,7 @@
+           else
+             DEBUGP (("Unrecognized permissions for %s.\n", actual_target));
+         }
++#endif
+ 
+       /* Set the time-stamp information to the local file.  Symlinks
+          are not to be stamped because it sets the stamp on the
+@@ -2610,9 +2644,13 @@
+   if (res != RETROK)
+     return res;
+ 
++#ifdef __DOS64__
++  // Glob matching with DOS's wildcards (dos64_wget_match()).
++#else
+   // Set the function used for glob matching.
+   int (*matcher) (const char *, const char *, int)
+     = opt.ignore_case ? fnmatch_nocase : fnmatch;
++#endif
+ 
+   // Set the function used to compare strings
+ #ifdef __VMS
+@@ -2620,16 +2658,16 @@
+    * Odd-ball compiler ("HP C V7.3-009 on OpenVMS Alpha V7.3-2")
+    * bug causes spurious %CC-E-BADCONDIT complaint with this
+    * "?:" statement.  (Different linkage attributes for strcmp()
+-   * and strcasecmp().)  Converting to "if" changes the
++   * and c_strcasecmp().)  Converting to "if" changes the
+    * complaint to %CC-W-PTRMISMATCH on "cmp = strcmp;".  Adding
+    * the senseless type cast clears the complaint, and looks
+    * harmless.
+    */
+   int (*cmp) (const char *, const char *)
+-    = opt.ignore_case ? strcasecmp : (int (*)())strcmp;
++    = opt.ignore_case ? c_strcasecmp : (int (*)())strcmp;
+ #else /* def __VMS */
+   int (*cmp) (const char *, const char *)
+-    = opt.ignore_case ? strcasecmp : strcmp;
++    = opt.ignore_case ? c_strcasecmp : strcmp;
+ #endif /* def __VMS [else] */
+ 
+   f = start;
+@@ -2689,7 +2727,11 @@
+         {
+           if (action == GLOB_GLOBALL)
+             {
++#ifdef __DOS64__
++              int matchres = dos64_wget_match (u->file, f->name, false) ? 0 : 1;
++#else
+               int matchres = matcher (u->file, f->name, 0);
++#endif
+               if (matchres == -1)
+                 {
+                   logprintf (LOG_NOTQUIET, _("Error matching %s against %s: %s\n"),
+@@ -2698,7 +2740,11 @@
+                   freefileinfo (start);
+                   return RETRBADPATTERN;
+                 }
++#ifdef __DOS64__
++              if (matchres == 1)
++#else
+               if (matchres == FNM_NOMATCH)
++#endif
+                 {
+                   f = delelement (&f, &start); /* delete the element from the list */
+                   continue;
+@@ -2797,10 +2843,17 @@
+                 {
+                   if (!opt.output_document)
+                     {
++#ifdef __DOS64__
++                      dos64_file_info st;
++                      wgint sz;
++                      if (dos64_wget_info (filename, &st))
++                        sz = st.size;
++#else
+                       struct stat st;
+                       wgint sz;
+                       if (stat (filename, &st) == 0)
+                         sz = st.st_size;
++#endif
+                       else
+                         sz = -1;
+                       logprintf (LOG_NOTQUIET,
+--- a/src/ftp-ls.c
++++ b/src/ftp-ls.c
+@@ -33,7 +33,9 @@
+ #include <stdio.h>
+ #include <stdlib.h>
+ #include <string.h>
++#ifndef __DOS64__
+ #include <unistd.h>
++#endif
+ #include <errno.h>
+ #include <time.h>
+ #include "utils.h"
+--- a/src/hash.c
++++ b/src/hash.c
+@@ -699,7 +699,7 @@
+ static int
+ string_cmp_nocase (const void *s1, const void *s2)
+ {
+-  return !strcasecmp ((const char *)s1, (const char *)s2);
++  return !c_strcasecmp ((const char *)s1, (const char *)s2);
+ }
+ 
+ /* Like make_string_hash_table, but uses string_hash_nocase and
+--- a/src/host.c
++++ b/src/host.c
+@@ -35,17 +35,29 @@
+ #include <string.h>
+ #include <assert.h>
+ 
+-#ifndef WINDOWS
++#if defined __DOS64__
++/* DOS64: names are resolved with dos64_net_resolve() (D129).  */
++#elif !defined WINDOWS
++#ifndef __DOS64__
+ # include <sys/types.h>
++#endif
++#ifndef __DOS64__
+ # include <sys/socket.h>
++#endif
++#ifndef __DOS64__
+ # include <netinet/in.h>
++#endif
+ # ifndef __BEOS__
++#ifndef __DOS64__
+ #  include <arpa/inet.h>
++#endif
+ # endif
+ # ifdef __VMS
+ #  include "vms_ip.h"
+ # else /* def __VMS */
++#ifndef __DOS64__
+ #  include <netdb.h>
++#endif
+ # endif /* def __VMS [else] */
+ # define SET_H_ERRNO(err) ((void)(h_errno = (err)))
+ #else  /* WINDOWS */
+@@ -66,7 +78,7 @@
+ # define NO_ADDRESS NO_DATA
+ #endif
+ 
+-#if !HAVE_DECL_H_ERRNO && !defined(WINDOWS)
++#if !HAVE_DECL_H_ERRNO && !defined(WINDOWS) && !defined __DOS64__
+ extern int h_errno;
+ #endif
+ 
+@@ -113,21 +125,25 @@
+   int i;
+   switch (ip->family)
+     {
+-    case AF_INET:
++    case WGET_AF_IPV4:
+       for (i = 0; i < al->count; i++)
+         {
+           ip_address *cur = al->addresses + i;
+-          if (cur->family == AF_INET
++          if (cur->family == WGET_AF_IPV4
++#ifdef __DOS64__
++              && !memcmp (cur->data.d4, ip->data.d4, sizeof ip->data.d4))
++#else
+               && (cur->data.d4.s_addr == ip->data.d4.s_addr))
++#endif
+             return true;
+         }
+       return false;
+ #ifdef ENABLE_IPV6
+-    case AF_INET6:
++    case WGET_AF_IPV6:
+       for (i = 0; i < al->count; i++)
+         {
+           ip_address *cur = al->addresses + i;
+-          if (cur->family == AF_INET6
++          if (cur->family == WGET_AF_IPV6
+ #ifdef HAVE_SOCKADDR_IN6_SCOPE_ID
+               && cur->ipv6_scope == ip->ipv6_scope
+ #endif
+@@ -200,7 +216,7 @@
+ 
+   cnt = 0;
+   for (ptr = ai; ptr != NULL ; ptr = ptr->ai_next)
+-    if (ptr->ai_family == AF_INET || ptr->ai_family == AF_INET6)
++    if (ptr->ai_family == WGET_AF_IPV4 || ptr->ai_family == WGET_AF_IPV6)
+       ++cnt;
+   if (cnt == 0)
+     return NULL;
+@@ -212,22 +228,22 @@
+ 
+   ip = al->addresses;
+   for (ptr = ai; ptr != NULL; ptr = ptr->ai_next)
+-    if (ptr->ai_family == AF_INET6)
++    if (ptr->ai_family == WGET_AF_IPV6)
+       {
+         const struct sockaddr_in6 *sin6 =
+           (const struct sockaddr_in6 *)ptr->ai_addr;
+-        ip->family = AF_INET6;
++        ip->family = WGET_AF_IPV6;
+         ip->data.d6 = sin6->sin6_addr;
+ #ifdef HAVE_SOCKADDR_IN6_SCOPE_ID
+         ip->ipv6_scope = sin6->sin6_scope_id;
+ #endif
+         ++ip;
+       }
+-    else if (ptr->ai_family == AF_INET)
++    else if (ptr->ai_family == WGET_AF_IPV4)
+       {
+         const struct sockaddr_in *sin =
+           (const struct sockaddr_in *)ptr->ai_addr;
+-        ip->family = AF_INET;
++        ip->family = WGET_AF_IPV4;
+         ip->data.d4 = sin->sin_addr;
+         ++ip;
+       }
+@@ -235,7 +251,7 @@
+   return al;
+ }
+ 
+-#define IS_IPV4(addr) (((const ip_address *) addr)->family == AF_INET)
++#define IS_IPV4(addr) (((const ip_address *) addr)->family == WGET_AF_IPV4)
+ 
+ /* Compare two IP addresses by family, giving preference to the IPv4
+    address (sorting it first).  In other words, return -1 if ADDR1 is
+@@ -251,7 +267,7 @@
+   return !IS_IPV4 (addr1) - !IS_IPV4 (addr2);
+ }
+ 
+-#define IS_IPV6(addr) (((const ip_address *) addr)->family == AF_INET6)
++#define IS_IPV6(addr) (((const ip_address *) addr)->family == WGET_AF_IPV6)
+ 
+ /* Like the above, but give preference to the IPv6 address.  */
+ 
+@@ -261,6 +277,48 @@
+   return !IS_IPV6 (addr1) - !IS_IPV6 (addr2);
+ }
+ 
++#elif defined __DOS64__
++
++/* Create an address_list from the COUNT addresses dos64_net_resolve()
++   gave.  */
++
++static struct address_list *
++address_list_from_numbers (const uint32_t *numbers, int count)
++{
++  int i;
++  struct address_list *al = xnew0 (struct address_list);
++
++  al->addresses = xnew_array (ip_address, count);
++  al->count     = count;
++  al->refcount  = 1;
++
++  for (i = 0; i < count; i++)
++    ip_address_set_number (&al->addresses[i], numbers[i]);
++
++  return al;
++}
++
++/* The addresses of HOST, a name or a dotted address, from DOS64's
++   resolver, which has its own timeouts; NULL with the reason in *ERROR
++   when there are none.  */
++
++static struct address_list *
++dos64_resolve (const char *host, const char **error)
++{
++  uint32_t numbers[16];
++  int64_t found = dos64_net_resolve (host, numbers, countof (numbers));
++
++  if (found > 0)
++    return address_list_from_numbers (numbers, found);
++  if (found == -DOS64_E_NOT_READY)
++    *error = _("Temporary failure in name resolution");
++  else if (found == 0 || found == -DOS64_E_FILE_NOT_FOUND)
++    *error = _("Unknown host");
++  else
++    *error = strerror (dos64_to_errno (found));
++  return NULL;
++}
++
+ #else  /* not ENABLE_IPV6 */
+ 
+ /* Create an address_list from a NULL-terminated vector of IPv4
+@@ -284,7 +342,7 @@
+   for (i = 0; i < count; i++)
+     {
+       ip_address *ip = &al->addresses[i];
+-      ip->family = AF_INET;
++      ip->family = WGET_AF_IPV4;
+       memcpy (IP_INADDR_DATA (ip), vec[i], 4);
+     }
+ 
+@@ -319,7 +377,9 @@
+ 
+ /* Versions of gethostbyname and getaddrinfo that support timeout. */
+ 
+-#ifndef ENABLE_IPV6
++#if defined __DOS64__
++/* DOS64: dos64_resolve(), above.  */
++#elif !defined ENABLE_IPV6
+ 
+ struct ghbnwt_context {
+   const char *host_name;
+@@ -425,8 +485,13 @@
+ {
+   static char buf[64];
+ 
++#ifdef __DOS64__
++  snprintf (buf, sizeof buf, "%u.%u.%u.%u", addr->data.d4[0], addr->data.d4[1],
++            addr->data.d4[2], addr->data.d4[3]);
++#else
+   if (!inet_ntop (addr->family, IP_INADDR_DATA (addr), buf, sizeof buf))
+     snprintf (buf, sizeof buf, "<error: %s>", strerror (errno));
++#endif
+ 
+   return buf;
+ }
+@@ -644,7 +709,9 @@
+ }
+ 
+ #ifdef HAVE_LIBCARES
++#ifndef __DOS64__
+ #include <sys/select.h>
++#endif
+ #include <ares.h>
+ extern ares_channel ares;
+ 
+@@ -682,7 +749,7 @@
+     {
+       ip_address *ip = &al->addresses[i];
+       ip->family = host->h_addrtype;
+-      memcpy (IP_INADDR_DATA (ip), host->h_addr_list[i], ip->family == AF_INET ? 4 : 16);
++      memcpy (IP_INADDR_DATA (ip), host->h_addr_list[i], ip->family == WGET_AF_IPV4 ? 4 : 16);
+     }
+ 
+   return al;
+@@ -782,7 +849,15 @@
+   bool numeric_address = false;
+   double timeout = opt.dns_timeout;
+ 
+-#ifndef ENABLE_IPV6
++#if defined __DOS64__
++  /* A dotted address needs no lookup, cache or "Resolving..." line:
++     dos64_net_resolve() reads it.  */
++  if (is_valid_ipv4_address (host, host + strlen (host)))
++    {
++      const char *error;
++      return dos64_resolve (host, &error);
++    }
++#elif !defined ENABLE_IPV6
+   /* If we're not using getaddrinfo, first check if HOST specifies a
+      numeric IPv4 address.  Some implementations of gethostbyname
+      (e.g. the Ultrix one and possibly Winsock) don't accept
+@@ -861,9 +936,9 @@
+       struct address_list *al6 = NULL;
+ 
+       if (opt.ipv4_only || !opt.ipv6_only)
+-        ares_gethostbyname (ares, host, AF_INET, callback, &al4);
++        ares_gethostbyname (ares, host, WGET_AF_IPV4, callback, &al4);
+       if (opt.ipv6_only || !opt.ipv4_only)
+-        ares_gethostbyname (ares, host, AF_INET6, callback, &al6);
++        ares_gethostbyname (ares, host, WGET_AF_IPV6, callback, &al6);
+ 
+       wait_ares (ares);
+ 
+@@ -883,9 +958,9 @@
+       xzero (hints);
+       hints.ai_socktype = SOCK_STREAM;
+       if (opt.ipv4_only)
+-        hints.ai_family = AF_INET;
++        hints.ai_family = WGET_AF_IPV4;
+       else if (opt.ipv6_only)
+-        hints.ai_family = AF_INET6;
++        hints.ai_family = WGET_AF_IPV6;
+       else
+         /* We tried using AI_ADDRCONFIG, but removed it because: it
+            misinterprets IPv6 loopbacks, it is broken on AIX 5.1, and
+@@ -934,11 +1009,23 @@
+     stable_sort (al->addresses, al->count, sizeof (ip_address),
+                  opt.prefer_family == prefer_ipv4
+                  ? cmp_prefer_ipv4 : cmp_prefer_ipv6);
++#elif defined __DOS64__
++  {
++    const char *error;
++
++    al = dos64_resolve (host, &error);
++    if (!al)
++      {
++        if (!silent)
++          logprintf (LOG_VERBOSE, _ ("failed: %s.\n"), error);
++        return NULL;
++      }
++  }
+ #else  /* not ENABLE_IPV6 */
+ #ifdef HAVE_LIBCARES
+   if (ares)
+     {
+-      ares_gethostbyname (ares, host, AF_INET, callback, &al);
++      ares_gethostbyname (ares, host, WGET_AF_IPV4, callback, &al);
+       wait_ares (ares);
+     }
+   else
+--- a/src/host.h
++++ b/src/host.h
+@@ -31,28 +31,78 @@
+ #ifndef HOST_H
+ #define HOST_H
+ 
+-#ifdef WINDOWS
++#if defined __DOS64__
++/* DOS64's addresses are IPv4's, as 32-bit numbers (D129): no headers.  */
++#elif defined WINDOWS
+ # include <winsock2.h>
+ #else
+ # ifdef __VMS
+ #  include "vms_ip.h"
+ # else /* def __VMS */
++#ifndef __DOS64__
++#ifndef __DOS64__
+ #  include <netdb.h>
++#endif
++#endif
+ # endif /* def __VMS [else] */
++#ifndef __DOS64__
++#ifndef __DOS64__
+ # include <sys/socket.h>
++#endif
++#endif
++#ifndef __DOS64__
++#ifndef __DOS64__
+ # include <netinet/in.h>
++#endif
++#endif
+ #ifndef __BEOS__
++#ifndef __DOS64__
++#ifndef __DOS64__
+ # include <arpa/inet.h>
+ #endif
+ #endif
++#endif
++#endif
+ 
+ struct url;
+ struct address_list;
+ 
+ /* This struct defines an IP address, tagged with family type.  */
+ 
++#ifdef __DOS64__
++/* DOS64's addresses are IPv4's: the family is always WGET_AF_IPV4, and the
++   address its four bytes, in the order they are written.  */
++# define WGET_AF_IPV4 4
++# define WGET_AF_IPV6 6
++typedef struct {
++  int family;
++  union {
++    unsigned char d4[4];
++  } data;
++} ip_address;
++
++/* The address as DOS64's calls take it, a number in host order, and back.  */
++static inline uint32_t
++ip_address_number (const ip_address *ip)
++{
++  const unsigned char *b = ip->data.d4;
++  return (uint32_t) b[0] << 24 | (uint32_t) b[1] << 16 | (uint32_t) b[2] << 8 | b[3];
++}
++
++static inline void
++ip_address_set_number (ip_address *ip, uint32_t number)
++{
++  ip->family = WGET_AF_IPV4;
++  ip->data.d4[0] = number >> 24;
++  ip->data.d4[1] = number >> 16;
++  ip->data.d4[2] = number >> 8;
++  ip->data.d4[3] = number;
++}
++#else
++# define WGET_AF_IPV4 AF_INET
++# define WGET_AF_IPV6 AF_INET6
+ typedef struct {
+-  /* Address family, one of AF_INET or AF_INET6. */
++  /* Address family, one of WGET_AF_IPV4 or WGET_AF_IPV6. */
+   int family;
+ 
+   /* The actual data, in the form of struct in_addr or in6_addr: */
+@@ -70,6 +120,7 @@
+   int ipv6_scope;
+ #endif
+ } ip_address;
++#endif /* __DOS64__ */
+ 
+ /* IP_INADDR_DATA macro returns a void pointer that can be interpreted
+    as a pointer to struct in_addr in IPv4 context or a pointer to
+--- a/src/hsts.c
++++ b/src/hsts.c
+@@ -40,14 +40,22 @@
+ #include "../tests/unit-tests.h"
+ #endif
+ 
++#ifndef __DOS64__
+ #include <unistd.h>
++#endif
++#ifndef __DOS64__
+ #include <sys/types.h>
++#endif
+ #include <stdlib.h>
+ #include <time.h>
++#ifndef __DOS64__
+ #include <sys/stat.h>
++#endif
+ #include <string.h>
+ #include <stdio.h>
++#ifndef __DOS64__
+ #include <sys/file.h>
++#endif
+ 
+ struct hsts_store {
+   struct hash_table *table;
+--- a/src/html-parse.c
++++ b/src/html-parse.c
+@@ -352,7 +352,7 @@
+     {
+       if (len == (tail->tagname_end - tail->tagname_begin))
+         {
+-          if (0 == strncasecmp (tail->tagname_begin, tagname_begin, len))
++          if (0 == c_strncasecmp (tail->tagname_begin, tagname_begin, len))
+             return tail;
+         }
+       tail = tail->prev;
+--- a/src/html-url.c
++++ b/src/html-url.c
+@@ -457,7 +457,7 @@
+          has three attributes.  */
+       for (i = first; i < size && tag_url_attributes[i].tagid == tagid; i++)
+         {
+-          if (0 == strcasecmp (tag->attrs[attrind].name,
++          if (0 == c_strcasecmp (tag->attrs[attrind].name,
+                                tag_url_attributes[i].attr_name))
+             {
+               struct urlpos *up = append_url (link, ATTR_POS(tag,attrind,ctx),
+--- a/src/http.c
++++ b/src/http.c
+@@ -33,12 +33,16 @@
+ #include <stdio.h>
+ #include <stdlib.h>
+ #include <string.h>
++#ifndef __DOS64__
+ #include <unistd.h>
++#endif
+ #include <assert.h>
+ #include <errno.h>
+ #include <time.h>
+ #include <locale.h>
++#ifndef __DOS64__
+ #include <fcntl.h>
++#endif
+ 
+ #include "hash.h"
+ #include "http.h"
+@@ -918,7 +922,7 @@
+   /* Ancient versions of Netscape proxy server, presumably predating
+      rfc2068, sent out `Content-Range' without the "bytes"
+      specifier.  */
+-  if (0 == strncasecmp (hdr, "bytes", 5))
++  if (0 == c_strncasecmp (hdr, "bytes", 5))
+     {
+       hdr += 5;
+       /* "JavaWebServer/1.1.1" sends "bytes: x-y/z", contrary to the
+@@ -1460,7 +1464,7 @@
+ 
+   /* If the host is the same, we're in business.  If not, there is
+      still hope -- read below.  */
+-  if (0 != strcasecmp (host, pconn.host))
++  if (0 != c_strcasecmp (host, pconn.host))
+     {
+       /* Check if pconn.socket is talking to HOST under another name.
+          This happens often when both sites are virtual hosts
+@@ -2089,7 +2093,7 @@
+           sock = pconn.socket;
+           *using_ssl = pconn.ssl;
+ #if ENABLE_IPV6
+-          if (family == AF_INET6)
++          if (family == WGET_AF_IPV6)
+              logprintf (LOG_VERBOSE, _("Reusing existing connection to [%s]:%d.\n"),
+                         quotearg_style (escape_quoting_style, pconn.host),
+                          pconn.port);
+@@ -2233,8 +2237,13 @@
+ {
+   bool local_dot_orig_file_exists = false;
+   char *local_filename = NULL;
++#ifdef __DOS64__
++  dos64_file_info st;
++  char buf[1024];
++#else
+   struct stat st;
+   char buf[1024];
++#endif
+ 
+   if (opt.backup_converted)
+     /* If -K is specified, we'll act on the assumption that it was specified
+@@ -2267,7 +2276,11 @@
+               ORIG_SFX, sizeof (ORIG_SFX));
+ 
+       /* Try to stat() the .orig file. */
++#ifdef __DOS64__
++      if (dos64_wget_info (filename_plus_orig_suffix, &st))
++#else
+       if (stat (filename_plus_orig_suffix, &st) == 0)
++#endif
+         {
+           local_dot_orig_file_exists = true;
+           local_filename = filename_plus_orig_suffix;
+@@ -2276,7 +2289,11 @@
+ 
+   if (!local_dot_orig_file_exists)
+     /* Couldn't stat() <file>.orig, so try to stat() <file>. */
++#ifdef __DOS64__
++    if (dos64_wget_info (hs->local_file, &st))
++#else
+     if (stat (hs->local_file, &st) == 0)
++#endif
+       {
+         if (local_filename != buf)
+           xfree (local_filename);
+@@ -2292,9 +2309,14 @@
+         hs->orig_file_name = xstrdup (local_filename); // on stack or a copy, make a heap copy
+       else
+         hs->orig_file_name = local_filename; // was previously malloc'ed
++#ifdef __DOS64__
++      hs->orig_file_size = st.size;
++      hs->orig_file_tstamp = dos64_wget_time (&st.modified);
++#else
+       hs->orig_file_size = st.st_size;
+       hs->orig_file_tstamp = st.st_mtime;
+-#ifdef WINDOWS
++#endif
++#if defined WINDOWS || defined __DOS64__
+       /* Modification time granularity is 2 seconds for Windows, so
+           increase local time by 1 second for later comparison. */
+       ++hs->orig_file_tstamp;
+@@ -2559,7 +2581,7 @@
+         {
+           if (opt.unlink_requested && file_exists_p (hs->local_file, NULL))
+             {
+-              if (unlink (hs->local_file) < 0)
++              if (remove (hs->local_file) < 0)
+                 {
+                   logprintf (LOG_NOTQUIET, "%s: %s\n", hs->local_file,
+                              strerror (errno));
+@@ -2575,7 +2597,12 @@
+ #else /* def __VMS */
+           if (hs->temporary)
+             {
++#ifdef __DOS64__
++              /* DOS's files have no permissions to keep from others.  */
++              *fp = fopen (hs->local_file, "wb");
++#else
+               *fp = fdopen (open (hs->local_file, O_BINARY | O_CREAT | O_TRUNC | O_WRONLY, S_IRUSR | S_IWUSR), "wb");
++#endif
+             }
+           else
+             {
+@@ -3362,7 +3389,7 @@
+               int warc_tmp_written;
+ 
+               /* Remember end of headers / start of payload. */
+-              warc_payload_offset = ftello (warc_tmp);
++              warc_payload_offset = dos64_ftell64 (warc_tmp);
+ 
+               /* Write a copy of the data to the WARC record. */
+               warc_tmp_written = fwrite (opt.body_data, 1, body_data_size, warc_tmp);
+@@ -3374,7 +3401,7 @@
+         {
+           if (warc_tmp != NULL)
+             /* Remember end of headers / start of payload */
+-            warc_payload_offset = ftello (warc_tmp);
++            warc_payload_offset = dos64_ftell64 (warc_tmp);
+ 
+           write_error = body_file_send (sock, opt.body_file, body_data_size, warc_tmp);
+         }
+@@ -3979,7 +4006,7 @@
+         {
+           char *file_ext = strrchr (hs->local_file, '.');
+           /* strip Content-Encoding extension (it will be re-added later) */
+-          if (file_ext != NULL && 0 == strcasecmp (file_ext, encoding_ext))
++          if (file_ext != NULL && 0 == c_strcasecmp (file_ext, encoding_ext))
+             *file_ext = '\0';
+         }
+       if (*dt & TEXTHTML)
+@@ -4241,7 +4268,11 @@
+   uerr_t err, ret = TRYLIMEXC;
+   time_t tmr = -1;               /* remote time-stamp */
+   struct http_stat hstat;        /* HTTP status */
++#ifdef __DOS64__
++  dos64_file_info st;
++#else
+   struct stat st;
++#endif
+   bool send_head_first = true;
+   bool force_full_retrieve = false;
+ 
+@@ -4385,6 +4416,14 @@
+         hstat.restval = hstat.len;
+       else if (opt.start_pos >= 0)
+         hstat.restval = opt.start_pos;
++#ifdef __DOS64__
++      else if (opt.always_rest
++          && got_name
++          && dos64_wget_info (hstat.local_file, &st)
++          && dos64_wget_regular (&st))
++        /* When -c is used, continue from on-disk size.  */
++        hstat.restval = st.size;
++#else
+       else if (opt.always_rest
+           && got_name
+           && stat (hstat.local_file, &st) == 0
+@@ -4393,6 +4432,7 @@
+            hstat.len even if count>1 because we don't want a failed
+            first attempt to clobber existing data.)  */
+         hstat.restval = st.st_size;
++#endif
+       else if (count > 1)
+         {
+           /* otherwise, continue where the previous try left off */
+@@ -4977,7 +5017,11 @@
+ 
+       if (check_end (strptime (time_string, time_formats[i], &t)))
+         {
++#ifdef __DOS64__
++          ret = dos64_wget_utc (&t);
++#else
+           ret = timegm (&t);
++#endif
+           break;
+         }
+     }
+@@ -5379,8 +5423,8 @@
+     }
+ 
+   if (last_period_in_local_filename == NULL
+-      || !(0 == strcasecmp (last_period_in_local_filename, shortext)
+-           || 0 == strcasecmp (last_period_in_local_filename, ext)))
++      || !(0 == c_strcasecmp (last_period_in_local_filename, shortext)
++           || 0 == c_strcasecmp (last_period_in_local_filename, ext)))
+     {
+       int local_filename_len = strlen (hs->local_file);
+       /* Resize the local file, allowing for ".html" preceded by
+--- a/src/init.c
++++ b/src/init.c
+@@ -34,13 +34,17 @@
+ #include <stdio.h>
+ #include <stdlib.h>
+ #include <stdbool.h>
++#ifndef __DOS64__
+ #include <unistd.h>
++#endif
+ #include <string.h>
+ #include <errno.h>
+ #include <limits.h>
+ /* not all systems provide PATH_MAX in limits.h */
+ #ifndef PATH_MAX
++#ifndef __DOS64__
+ # include <sys/param.h>
++#endif
+ # ifndef PATH_MAX
+ #  define PATH_MAX MAXPATHLEN
+ # endif
+@@ -49,8 +53,10 @@
+ #include <regex.h>
+ 
+ #ifdef HAVE_PWD_H
++#ifndef __DOS64__
+ # include <pwd.h>
+ #endif
++#endif
+ #include <assert.h>
+ 
+ #include "utils.h"
+@@ -527,7 +533,10 @@
+       home = getenv ("HOME");
+       if (!home)
+         {
+-#if defined(MSDOS)
++#if defined(__DOS64__)
++          /* DOS64: the directory WGET.EXE is in, as on MSDOS.  */
++          home = buf = dos64_wget_directory ();
++#elif defined(MSDOS)
+           int len;
+ 
+           /* Under MSDOS, if $HOME isn't defined, use the directory where
+@@ -643,14 +652,18 @@
+ 
+   file = wgetrc_user_file_name ();
+ 
+-#ifdef WINDOWS
++#if defined(WINDOWS) || defined(__DOS64__)
+   /* Under Windows, if we still haven't found .wgetrc, look for the file
+      `wget.ini' in the directory where `wget.exe' resides; we do this for
+      backward compatibility with previous versions of Wget.
+      SYSTEM_WGETRC should not be defined under WINDOWS.  */
+   if (!file)
+     {
++#ifdef __DOS64__
++      const char *home = dos64_wget_directory ();
++#else
+       const char *home = ws_mypath ();
++#endif
+       if (home)
+         {
+           file = aprintf ("%s/wget.ini", home);
+--- a/src/log.c
++++ b/src/log.c
+@@ -34,7 +34,9 @@
+ #include <string.h>
+ #include <stdlib.h>
+ #include <stdarg.h>
++#ifndef __DOS64__
+ #include <unistd.h>
++#endif
+ #include <assert.h>
+ #include <errno.h>
+ 
+@@ -670,10 +672,15 @@
+         }
+     }
+ 
++#ifdef __DOS64__
++  /* DOS64 has no background: Wget's output goes where it went.  */
++  shell_is_interactive = dos64_is_console (DOS64_STDIN);
++#else
+ #ifndef WINDOWS
+   /* Initialize this values so we don't have to ask every time we print line */
+   shell_is_interactive = isatty (STDIN_FILENO);
+ #endif
++#endif
+ }
+ 
+ /* Close LOGFP (only if we opened it, not if it's stderr), inhibit
+@@ -972,7 +979,7 @@
+ static void
+ check_redirect_output (void)
+ {
+-#if !defined(WINDOWS) && !defined(__VMS)
++#if !defined(WINDOWS) && !defined(__VMS) && !defined(__DOS64__)
+   /* If it was redirected already to log file by SIGHUP, SIGUSR1 or -o parameter,
+    * it was permanent.
+    * If there was no SIGHUP or SIGUSR1 and shell is interactive
+--- a/src/main.c
++++ b/src/main.c
+@@ -31,10 +31,14 @@
+ 
+ #include <stdio.h>
+ #include <stdlib.h>
++#ifndef __DOS64__
+ #include <unistd.h>
++#endif
+ #include <string.h>
+ #include <signal.h>
++#ifndef __DOS64__
+ #include <spawn.h>
++#endif
+ #if defined(ENABLE_NLS) || defined(WINDOWS)
+ # include <locale.h>
+ #endif
+@@ -61,7 +65,9 @@
+ #include "dirname.h"
+ #include "xmemdup0.h"
+ #include <getopt.h>
++#ifndef __DOS64__
+ #include <getpass.h>
++#endif
+ #include <quote.h>
+ 
+ #ifdef TESTING
+@@ -77,7 +83,9 @@
+ 
+ #ifdef WINDOWS
+ # include <io.h>
++#ifndef __DOS64__
+ # include <fcntl.h>
++#endif
+ #ifndef ENABLE_NLS
+ # include <mbctype.h>
+ #endif
+@@ -1084,13 +1092,32 @@
+     fprintf (stderr, _("Password: "));
+ #ifndef TESTING
+   /* gnulib's getpass() uses static variables internally, bad for fuzing */
++#ifdef __DOS64__
++  return dos64_wget_password ();
++#else
+   return getpass("");
++#endif
+ #else
+   return xstrdup("");
+ #endif
+ }
+ 
+ 
++#ifdef __DOS64__
++/* DOS64: the program runs through COMMAND.COM, its answer redirected to
++   a file, as DOS's pipes are made.  */
++static void
++run_use_askpass (char *question, char **answer)
++{
++  *answer = dos64_wget_ask (opt.use_askpass, question);
++  if (!*answer)
++    {
++      fprintf (stderr, _("Error reading response from command \"%s %s\": %s\n"),
++               opt.use_askpass, question, strerror (errno));
++      exit (WGET_EXIT_GENERIC_ERROR);
++    }
++}
++#else
+ /* Execute external application opt.use_askpass */
+ static void
+ run_use_askpass (char *question, char **answer)
+@@ -1160,6 +1187,7 @@
+ 
+   *answer = xmemdup0 (tmp, bytes);
+ }
++#endif /* __DOS64__ */
+ 
+ /* set the user name and password*/
+ static void
+@@ -1933,6 +1961,19 @@
+   if (opt.wdebug)
+      dbug_init();
+   sock_init();
++#elif defined __DOS64__
++  /* DOS64 runs a program in the foreground: -b goes on there, its output
++     in a log file, wget-log unless -o names one, as in the background.  */
++  if (opt.background && !opt.lfilename && (!opt.quiet || opt.server_response))
++    {
++      FILE *new_log_fp = unique_create (DEFAULT_LOGFILE, false, &opt.lfilename);
++      if (new_log_fp)
++        {
++          fclose (new_log_fp);
++          printf (_("Output will be written to %s.\n"), quote (opt.lfilename));
++          log_init (opt.lfilename, append_to_log);
++        }
++    }
+ #elif ! defined TESTING
+   if (opt.background)
+     {
+@@ -1971,12 +2012,19 @@
+         {
+ #ifdef WINDOWS
+           _setmode (_fileno (stdout), _O_BINARY);
++#elif defined __DOS64__
++          /* The SDK's standard streams are text streams (D256).  */
++          dos64_set_binary (stdout, 1);
+ #endif
+           output_stream = stdout;
+         }
+       else
+         {
++#ifdef __DOS64__
++          dos64_file_info st;
++#else
+           struct stat st;
++#endif
+ 
+ #ifdef __VMS
+ /* Common fopen() optional arguments:
+@@ -1990,7 +2038,7 @@
+ 
+           if (opt.unlink_requested)
+             {
+-              unlink(opt.output_document);
++              remove (opt.output_document);
+             }
+ 
+           output_stream = fopen (opt.output_document,
+@@ -2001,7 +2049,12 @@
+               perror (opt.output_document);
+               exit (WGET_EXIT_GENERIC_ERROR);
+             }
++#ifdef __DOS64__
++          if (dos64_handle_info (dos64_fileno (output_stream), &st) >= 0
++              && dos64_wget_regular (&st))
++#else
+           if (fstat (fileno (output_stream), &st) == 0 && S_ISREG (st.st_mode))
++#endif
+             output_stream_regular = true;
+         }
+       if (!output_stream_regular && (opt.convert_links || opt.recursive))
+@@ -2040,12 +2093,12 @@
+           struct in6_addr a6;
+ #endif
+ 
+-          if (inet_pton (AF_INET, opt.bind_dns_address, &a4) == 1)
++          if (inet_pton (WGET_AF_IPV4, opt.bind_dns_address, &a4) == 1)
+             {
+               ares_set_local_ip4 (ares, ntohl (a4.s_addr));
+             }
+ #ifdef ENABLE_IPV6
+-          else if (inet_pton (AF_INET6, opt.bind_dns_address, &a6) == 1)
++          else if (inet_pton (WGET_AF_IPV6, opt.bind_dns_address, &a6) == 1)
+             {
+               ares_set_local_ip6 (ares, (unsigned char *) &a6);
+             }
+@@ -2176,7 +2229,7 @@
+             {
+               DEBUGP (("Removing file due to --delete-after in main():\n"));
+               logprintf (LOG_VERBOSE, _("Removing %s.\n"), filename);
+-              if (unlink (filename))
++              if (remove (filename))
+                 logprintf (LOG_NOTQUIET, "unlink: %s\n", strerror (errno));
+             }
+           xfree (redirected_URL);
+--- a/src/netrc.c
++++ b/src/netrc.c
+@@ -113,9 +113,15 @@
+         netrc_list = parse_netrc_fp (".netrc", fp_netrc);
+       else if (opt.homedir)
+         {
++#ifdef __DOS64__
++          dos64_file_info buf;
++          char *path = aprintf ("%s/%s", opt.homedir, NETRC_FILE_NAME);
++          if (dos64_wget_info (path, &buf))
++#else
+           struct stat buf;
+           char *path = aprintf ("%s/%s", opt.homedir, NETRC_FILE_NAME);
+           if (stat (path, &buf) == 0)
++#endif
+             netrc_list = parse_netrc (path);
+           xfree (path);
+         }
+@@ -133,7 +139,7 @@
+     {
+       if (!l->host)
+         continue;
+-      else if (!strcasecmp (l->host, host))
++      else if (!c_strcasecmp (l->host, host))
+         break;
+     }
+   if (l)
+@@ -539,8 +545,12 @@
+ #endif
+ 
+ #ifdef STANDALONE
++#ifndef __DOS64__
+ #include <sys/types.h>
++#endif
++#ifndef __DOS64__
+ #include <sys/stat.h>
++#endif
+ #include "exits.h"
+ 
+ const char *program_argstring = NULL; /* Needed by warc.c */
+--- a/src/progress.c
++++ b/src/progress.c
+@@ -34,7 +34,9 @@
+ #include <stdlib.h>
+ #include <string.h>
+ #include <assert.h>
++#ifndef __DOS64__
+ #include <unistd.h>
++#endif
+ #include <signal.h>
+ #include <wchar.h>
+ #include <mbiter.h>
+--- a/src/ptimer.c
++++ b/src/ptimer.c
+@@ -57,9 +57,13 @@
+ #include <stdlib.h>
+ #include <string.h>
+ #include <errno.h>
++#ifndef __DOS64__
+ #include <unistd.h>
++#endif
+ #include <time.h>
++#ifndef __DOS64__
+ #include <sys/time.h>
++#endif
+ 
+ /* Cygwin currently (as of 2005-04-08, Cygwin 1.5.14) lacks clock_getres,
+    but still defines _POSIX_TIMERS!  Because of that we simply use the
+@@ -78,7 +82,9 @@
+ #undef PTIMER_GETTIMEOFDAY
+ #undef PTIMER_WINDOWS
+ 
+-#if defined(WINDOWS) || defined(__CYGWIN__)
++#if defined(__DOS64__)
++# define PTIMER_DOS64           /* use dos64_microseconds() */
++#elif defined(WINDOWS) || defined(__CYGWIN__)
+ # define PTIMER_WINDOWS         /* use Windows timers */
+ #elif _POSIX_TIMERS - 0 > 0
+ # define PTIMER_POSIX           /* use POSIX timers (clock_gettime) */
+@@ -86,6 +92,35 @@
+ # define PTIMER_GETTIMEOFDAY    /* use gettimeofday */
+ #endif
+ 
++#ifdef PTIMER_DOS64
++/* Elapsed time measurement on DOS64: microseconds since start-up, from
++   dos64_microseconds(), which goes on steadily.  */
++
++typedef int64_t ptimer_system_time;
++
++#define IMPL_measure dos64_measure
++#define IMPL_diff dos64_diff
++#define IMPL_resolution dos64_resolution
++
++static inline void
++dos64_measure (ptimer_system_time *pst)
++{
++  *pst = dos64_microseconds ();
++}
++
++static inline double
++dos64_diff (ptimer_system_time *pst1, ptimer_system_time *pst2)
++{
++  return (*pst1 - *pst2) / 1e6;
++}
++
++static inline double
++dos64_resolution (void)
++{
++  return 1e-6;
++}
++#endif /* PTIMER_DOS64 */
++
+ #ifdef PTIMER_POSIX
+ /* Elapsed time measurement using POSIX timers: system time is held in
+    struct timespec, time is retrieved using clock_gettime, and
+--- a/src/recur.c
++++ b/src/recur.c
+@@ -33,7 +33,9 @@
+ #include <stdio.h>
+ #include <stdlib.h>
+ #include <string.h>
++#ifndef __DOS64__
+ #include <unistd.h>
++#endif
+ #include <errno.h>
+ #include <assert.h>
+ 
+@@ -511,7 +513,7 @@
+                       ? _("Removing %s.\n")
+                       : _("Removing %s since it should be rejected.\n")),
+                      file);
+-          if (unlink (file))
++          if (remove (file))
+             logprintf (LOG_NOTQUIET, "unlink: %s\n", strerror (errno));
+           logputs (LOG_VERBOSE, "\n");
+           register_delete_file (file);
+@@ -662,7 +664,7 @@
+      the parent page when in -p mode.  */
+   if (opt.no_parent
+       && schemes_are_similar_p (u->scheme, start_url_parsed->scheme)
+-      && 0 == strcasecmp (u->host, start_url_parsed->host)
++      && 0 == c_strcasecmp (u->host, start_url_parsed->host)
+       && (u->scheme != start_url_parsed->scheme
+           || u->port == start_url_parsed->port)
+       && !(opt.page_requisites && upos->link_inline_p))
+@@ -723,7 +725,7 @@
+ 
+   /* 7. */
+   if (schemes_are_similar_p (u->scheme, parent->scheme))
+-    if (!opt.spanhost && 0 != strcasecmp (parent->host, u->host))
++    if (!opt.spanhost && 0 != c_strcasecmp (parent->host, u->host))
+       {
+         DEBUGP (("This is not the same hostname as the parent's (%s and %s).\n",
+                  u->host, parent->host));
+@@ -748,7 +750,7 @@
+               if (opt.delete_after || opt.spider || match_tail(rfile, ".tmp", false))
+                 {
+                   logprintf (LOG_VERBOSE, _("Removing %s.\n"), rfile);
+-                  if (unlink (rfile))
++                  if (remove (rfile))
+                       logprintf (LOG_NOTQUIET, "unlink: %s\n",
+                                  strerror (errno));
+                 }
+--- a/src/retr.c
++++ b/src/retr.c
+@@ -32,7 +32,9 @@
+ 
+ #include <stdio.h>
+ #include <stdlib.h>
++#ifndef __DOS64__
+ #include <unistd.h>
++#endif
+ #include <errno.h>
+ #include <string.h>
+ #include <assert.h>
+@@ -1241,7 +1243,7 @@
+           DEBUGP (("\
+ Removing file due to --delete-after in retrieve_from_file():\n"));
+           logprintf (LOG_VERBOSE, _("Removing %s.\n"), filename);
+-          if (unlink (filename))
++          if (remove (filename))
+             logprintf (LOG_NOTQUIET, "Failed to unlink %s: (%d) %s\n", filename, errno, strerror (errno));
+           dt &= ~RETROKF;
+         }
+@@ -1422,6 +1424,15 @@
+ 
+   /* avoid alloca() here */
+   char from[FILE_BUF_SIZE], to[FILE_BUF_SIZE];
++#ifdef __DOS64__
++  dos64_file_info sb;
++  bool overflow;
++  int i;
++
++  if (dos64_wget_info (fname, &sb))
++    if (!dos64_wget_regular (&sb))
++      return;
++#else
+   struct stat sb;
+   bool overflow;
+   int i;
+@@ -1429,6 +1440,7 @@
+   if (stat (fname, &sb) == 0)
+     if (S_ISREG (sb.st_mode) == 0)
+       return;
++#endif
+ 
+   for (i = opt.backups; i > 1; i--)
+     {
+--- a/src/sysdep.h
++++ b/src/sysdep.h
+@@ -36,8 +36,15 @@
+ 
+ /* Provided by gnulib on systems that don't have it: */
+ 
++#ifdef __DOS64__
++/* DOS64: Wget's files, connections and console are on DOS64's calls, in
++   DOS64's sections beside the Unix and Windows ones (D111); dos64port.h
++   declares the port's own, in apps/wget/dos64.c.  */
++# include "dos64port.h"
++#else
+ #include <sys/types.h>
+ #include <sys/stat.h>
++#endif
+ #include <stdint.h>
+ #include <inttypes.h>
+ 
+@@ -53,7 +60,9 @@
+ 
+ #include <stdbool.h>
+ #include <limits.h>
++#ifndef __DOS64__
+ #include <fnmatch.h>
++#endif
+ #include "intprops.h"
+ 
+ #endif /* SYSDEP_H */
+--- a/src/url.c
++++ b/src/url.c
+@@ -33,7 +33,9 @@
+ #include <stdio.h>
+ #include <stdlib.h>
+ #include <string.h>
++#ifndef __DOS64__
+ #include <unistd.h>
++#endif
+ #include <errno.h>
+ #include <assert.h>
+ 
+@@ -46,7 +48,9 @@
+ #ifdef HAVE_ICONV
+ # include <iconv.h>
+ #endif
++#ifndef __DOS64__
+ #include <langinfo.h>
++#endif
+ 
+ #ifdef __VMS
+ #include "vms.h"
+@@ -1250,10 +1254,17 @@
+ {
+   const char *p;
+   char *t;
++#ifdef __DOS64__
++  dos64_file_info st;
++  int res;
++
++  p = strrchr(path, '/');
++#else
+   struct stat st;
+   int res;
+ 
+   p = strrchr(path, '/');
++#endif
+   p = p == NULL ? path : p;
+ 
+   /* Don't create if it's just a file.  */
+@@ -1262,9 +1273,15 @@
+   t = strdupdelim (path, p);
+ 
+   /* Check whether the directory exists.  */
++#ifdef __DOS64__
++  if (dos64_wget_info (t, &st))
++    {
++      if (dos64_wget_directory_p (&st))
++#else
+   if ((stat (t, &st) == 0))
+     {
+       if (S_ISDIR (st.st_mode))
++#endif
+         {
+           xfree (t);
+           return 0;
+@@ -1284,7 +1301,7 @@
+              name exists, we just remove it and create the directory
+              anyway.  */
+           DEBUGP (("Removing %s because of directory danger!\n", t));
+-          if (unlink (t))
++          if (remove (t))
+             logprintf (LOG_NOTQUIET, "Failed to unlink %s (%d): %s\n",
+                        t, errno, strerror(errno));
+         }
+@@ -1524,7 +1541,11 @@
+ # ifdef WINDOWS
+   max_length = MAX_PATH;
+ # else
++#ifdef __DOS64__
++  max_length = get_max_length(dest->base, dest->tail, 0);
++#else
+   max_length = get_max_length(dest->base, dest->tail, _PC_NAME_MAX);
++#endif
+ # endif
+   max_length -= CHOMP_BUFFER;
+   if (max_length > 0 && outlen > max_length)
+--- a/src/utils.c
++++ b/src/utils.c
+@@ -35,27 +35,41 @@
+ #include <stdlib.h>
+ #include <string.h>
+ #include <time.h>
++#ifndef __DOS64__
+ #include <unistd.h>
++#endif
+ #ifdef HAVE_PROCESS_H
+ # include <process.h>  /* getpid() */
+ #endif
+ #include <errno.h>
++#ifndef __DOS64__
+ #include <fcntl.h>
++#endif
+ #include <assert.h>
+ #include <stdarg.h>
+ #include <locale.h>
+ #include <errno.h>
++#ifndef __DOS64__
+ #include <utime.h>
++#endif
+ 
++#ifndef __DOS64__
+ #include <sys/time.h>
++#endif
+ 
++#ifndef __DOS64__
+ #include <sys/stat.h>
++#endif
+ 
+ /* For TIOCGWINSZ and friends: */
+ #ifndef WINDOWS
++#ifndef __DOS64__
+ # include <sys/ioctl.h>
++#endif
++#ifndef __DOS64__
+ # include <termios.h>
+ #endif
++#endif
+ 
+ /* Needed for Unix version of run_with_timeout. */
+ #include <signal.h>
+@@ -86,7 +100,9 @@
+    This only makes sense for files that use mmap() and include
+    sys/mman.h *before* sysdep.h, but doesn't hurt others.  */
+ #ifdef HAVE_MMAP
++#ifndef __DOS64__
+ # include <sys/mman.h>
++#endif
+ # ifndef MAP_FAILED
+ #  define MAP_FAILED ((void *) -1)
+ # endif
+@@ -523,6 +539,69 @@
+    specified with TM.  The atime ("access time") is set to the current
+    time.  */
+ 
++#ifdef __DOS64__
++/* DOS64: the times as local times in the zone, set with dos64_set_times().  */
++void
++touch (const char *file, time_t tm)
++{
++  dos64_time modified = dos64_wget_local (tm);
++  dos64_time accessed = dos64_wget_local (time (NULL));
++  int64_t r = dos64_set_times (file, NULL, &modified, &accessed);
++
++  if (r < 0)
++    logprintf (LOG_NOTQUIET, "utime(%s): %s\n", file,
++               strerror (dos64_to_errno (r)));
++}
++
++/* DOS has no links.  */
++int
++remove_link (const char *file _GL_UNUSED)
++{
++  return 0;
++}
++
++/* Does FILENAME exist, as a regular file?  */
++bool
++file_exists_p (const char *filename, file_stats_t *fstats)
++{
++  dos64_file_info info;
++  int64_t r;
++
++  if (!filename)
++    return false;
++  r = dos64_get_info (filename, &info);
++  if (r >= 0 && dos64_wget_regular (&info))
++    {
++      if (fstats != NULL)
++        fstats->access_err = 0;
++      return true;
++    }
++  if (fstats != NULL)
++    fstats->access_err = r < 0 ? dos64_to_errno (r) : EACCES;
++  errno = 0;
++  return false;
++}
++
++/* Returns 0 if PATH is a directory, 1 otherwise (any kind of file).
++   Returns 0 on error.  */
++bool
++file_non_directory_p (const char *path)
++{
++  dos64_file_info info;
++
++  return dos64_wget_info (path, &info) && !dos64_wget_directory_p (&info);
++}
++
++/* Return the size of file named by FILENAME, or -1 if it cannot be
++   found. */
++wgint
++file_size (const char *filename)
++{
++  dos64_file_info info;
++
++  return dos64_wget_info (filename, &info) ? (wgint) info.size : -1;
++}
++#else
+ void
+ touch (const char *file, time_t tm)
+ {
+@@ -623,8 +702,8 @@
+   FILE *fp = fopen (filename, "rb");
+   if (!fp)
+     return -1;
+-  fseeko (fp, 0, SEEK_END);
+-  size = ftello (fp);
++  dos64_fseek64 (fp, 0, SEEK_END);
++  size = dos64_ftell64 (fp);
+   fclose (fp);
+   return size;
+ #else
+@@ -634,6 +713,7 @@
+   return st.st_size;
+ #endif
+ }
++#endif /* __DOS64__ */
+ 
+ /* 2005-02-19 SMS.
+    If no UNIQ_SEP is defined (as on VMS), have unique_name() return the
+@@ -764,6 +844,38 @@
+    previously existed, this function returns NULL and sets errno
+    appropriately.  */
+ 
++#ifdef __DOS64__
++/* DOS64: created only when it is not there, with DOS64_OPEN_EXCLUSIVE.  */
++FILE *
++fopen_excl (const char *fname, int binary)
++{
++  int64_t handle = dos64_open (fname, DOS64_OPEN_WRITE | DOS64_OPEN_CREATE
++                                      | DOS64_OPEN_EXCLUSIVE, 0);
++  FILE *fp;
++
++  if (handle < 0)
++    {
++      errno = dos64_to_errno (handle);
++      return NULL;
++    }
++  fp = dos64_fdopen ((int) handle, binary ? "wb" : "w");
++  if (!fp)
++    dos64_close (handle);
++  return fp;
++}
++
++/* DOS has no links: the file checked is the file opened.  */
++FILE *
++fopen_stat (const char *fname, const char *mode,
++            file_stats_t *fstats _GL_UNUSED)
++{
++  FILE *fp = fopen (fname, mode);
++
++  if (fp == NULL)
++    logprintf (LOG_NOTQUIET, _("Failed to Fopen file %s\n"), fname);
++  return fp;
++}
++#else
+ FILE *
+ fopen_excl (const char *fname, int binary)
+ {
+@@ -951,6 +1063,7 @@
+ 
+   return fd;
+ }
++#endif /* __DOS64__ */
+ 
+ /* Create DIRECTORY.  If some of the pathname components of DIRECTORY
+    are missing, create them first.  In case any mkdir() call fails,
+@@ -989,7 +1102,16 @@
+          of intermediate directories to fail, as the initial path components
+          are not necessarily directories!  */
+       if (!file_exists_p (dir, NULL))
++#ifdef __DOS64__
++        {
++          int64_t r = dos64_mkdir (dir);
++          ret = r < 0 ? -1 : 0;
++          if (r < 0)
++            errno = dos64_to_errno (r);
++        }
++#else
+         ret = mkdir (dir, 0777);
++#endif
+       else
+         ret = 0;
+       if (quit)
+@@ -1032,6 +1154,15 @@
+ 
+ /* Like fnmatch, but performs a case-insensitive match.  */
+ 
++#ifdef __DOS64__
++/* DOS64: patterns are matched with DOS's wildcards, dos64_match_name(),
++   which takes no account of case, as DOS's names; 0 when they match.  */
++int
++fnmatch_nocase (const char *pattern, const char *string, int flags _GL_UNUSED)
++{
++  return !dos64_wget_match (pattern, string, false);
++}
++#else
+ int
+ fnmatch_nocase (const char *pattern, const char *string, int flags)
+ {
+@@ -1040,6 +1171,7 @@
+      Gnulib provides this flag in case it doesn't exist.  */
+   return fnmatch (pattern, string, flags | FNM_CASEFOLD);
+ }
++#endif
+ 
+ static bool in_acclist (const char *const *, const char *, bool);
+ 
+@@ -1108,8 +1240,10 @@
+ dir_matches_p (const char **dirlist, const char *dir)
+ {
+   const char **x;
++#ifndef __DOS64__
+   int (*matcher) (const char *, const char *, int)
+     = opt.ignore_case ? fnmatch_nocase : fnmatch;
++#endif
+ 
+   for (x = dirlist; *x; x++)
+     {
+@@ -1117,7 +1251,12 @@
+       const char *p = *x + (**x == '/');
+       if (has_wildcards_p (p))
+         {
++#ifdef __DOS64__
++          /* A part of the pattern for each part of the directory.  */
++          if (dos64_wget_match (p, dir, true))
++#else
+           if (matcher (p, dir, FNM_PATHNAME) == 0)
++#endif
+             break;
+         }
+       else
+@@ -1174,7 +1313,7 @@
+   if (!fold_case)
+     return !strcmp (string + pos, tail);
+   else
+-    return !strcasecmp (string + pos, tail);
++    return !c_strcasecmp (string + pos, tail);
+ }
+ 
+ /* Checks whether string S matches each element of ACCEPTS.  A list
+@@ -1190,8 +1329,12 @@
+     {
+       if (has_wildcards_p (*accepts))
+         {
++#ifdef __DOS64__
++          int res = !dos64_wget_match (*accepts, s, false);
++#else
+           int res = opt.ignore_case
+             ? fnmatch_nocase (*accepts, s, 0) : fnmatch (*accepts, s, 0);
++#endif
+           /* fnmatch returns 0 if the pattern *does* match the string.  */
+           if (res == 0)
+             return true;
+@@ -1206,7 +1349,7 @@
+           else
+             {
+               int cmp = opt.ignore_case
+-                ? strcasecmp (s, *accepts) : strcmp (s, *accepts);
++                ? c_strcasecmp (s, *accepts) : strcmp (s, *accepts);
+               if (cmp == 0)
+                 return true;
+             }
+@@ -1280,7 +1423,7 @@
+  * in mswindows.c. The stub will be a no-op and will prevent
+  * asynchronous file operations on Windows, but such is life
+  */
+-#if !defined(WINDOWS) && !defined(MSDOS)
++#if !defined(WINDOWS) && !defined(MSDOS) && !defined(__DOS64__)
+ static void set_fd_nonblocking(const int fd)
+ {
+   int flags = fcntl(fd, F_GETFL, 0);
+@@ -1304,6 +1447,62 @@
+    If file is named "-", fileno(stdin) is used for reading instead.
+    If you want to read from a real file named "-", use "./-" instead.  */
+ 
++#ifdef __DOS64__
++/* DOS64: read with dos64_read(), from the file or, for "-", standard
++   input.  */
++struct file_memory *
++wget_read_from_file (const char *file, bool *left_open)
++{
++  int64_t handle = DOS64_STDIN;
++  struct file_memory *fm;
++  size_t size = 512;
++
++#ifndef FUZZING
++  if (!HYPHENP (file))
++#endif
++    {
++      handle = dos64_open (file, DOS64_OPEN_READ, 0);
++      if (handle < 0)
++        {
++          errno = dos64_to_errno (handle);
++          return NULL;
++        }
++    }
++  fm = xnew (struct file_memory);
++  fm->length = 0;
++  fm->content = xmalloc (size);
++  for (;;)
++    {
++      int64_t got;
++
++      if (fm->length > size / 2)
++        {
++          size <<= 1;
++          fm->content = xrealloc (fm->content, size);
++        }
++      got = dos64_read (handle, fm->content + fm->length, size - fm->length);
++      if (got < 0)
++        {
++          errno = dos64_to_errno (got);
++          if (handle != DOS64_STDIN)
++            dos64_close (handle);
++          xfree (fm->content);
++          xfree (fm);
++          return NULL;
++        }
++      if (got == 0)
++        break;
++      fm->length += got;
++    }
++  *left_open = false;
++  if (handle != DOS64_STDIN)
++    dos64_close (handle);
++  if (size > (size_t) fm->length && fm->length != 0)
++    fm->content = xrealloc (fm->content, fm->length);
++  fm->mmap_p = 0;
++  return fm;
++}
++#else
+ struct file_memory *
+ wget_read_from_file (const char *file, bool *left_open)
+ {
+@@ -1424,6 +1623,7 @@
+   xfree (fm);
+   return NULL;
+ }
++#endif /* __DOS64__ */
+ 
+ /* Release the resources held by FM.  Specifically, this calls
+    munmap() or xfree() on fm->content, depending whether mmap or
+@@ -1983,6 +2183,15 @@
+   if (!GetConsoleScreenBufferInfo (GetStdHandle (STD_ERROR_HANDLE), &csbi))
+     return 0;
+   return csbi.dwSize.X;
++#elif defined __DOS64__
++  /* The text mode's columns, when standard error is the console.  */
++  dos64_video_mode mode;
++
++  if (opt.lfilename != NULL && opt.show_progress != 1)
++    return 0;
++  if (!dos64_is_console (DOS64_STDERR) || dos64_video_get_mode (&mode) < 0)
++    return 0;
++  return mode.columns;
+ #else  /* neither TIOCGWINSZ nor WINDOWS */
+   return 0;
+ #endif /* neither TIOCGWINSZ nor WINDOWS */
+@@ -2027,7 +2236,11 @@
+   int rnd;
+   if (!rnd_seeded)
+     {
++#ifdef __DOS64__
++      srand ((unsigned) time (NULL) ^ (unsigned) dos64_ticks ());
++#else
+       srand ((unsigned) time (NULL) ^ (unsigned) getpid ());
++#endif
+       rnd_seeded = 1;
+     }
+   rnd = rand ();
+@@ -2243,7 +2456,9 @@
+ void
+ xsleep (double seconds)
+ {
+-#ifdef HAVE_NANOSLEEP
++#if defined __DOS64__
++  dos64_sleep ((uint64_t) (seconds * 1000));
++#elif defined HAVE_NANOSLEEP
+   /* nanosleep is the preferred interface because it offers high
+      accuracy and, more importantly, because it allows us to reliably
+      restart receiving a signal such as SIGWINCH.  (There was an
+@@ -2685,6 +2900,16 @@
+ 
+ /* Get the maximum name length for the given path. */
+ /* Return 0 if length is unknown. */
++#ifdef __DOS64__
++/* DOS64's long names have at most 255 bytes, on FAT's and exFAT's
++   volumes alike.  */
++long
++get_max_length (const char *path _GL_UNUSED, int length _GL_UNUSED,
++                int name _GL_UNUSED)
++{
++  return DOS64_NAME_MAX - 1;
++}
++#else
+ long
+ get_max_length (const char *path, int length, int name)
+ {
+@@ -2736,6 +2961,7 @@
+ 
+   return ret;
+ }
++#endif /* __DOS64__ */
+ 
+ void
+ wg_hex_to_string (char *str_buffer, const char *hex_buffer, size_t hex_len)
+--- a/src/utils.h
++++ b/src/utils.h
+@@ -78,8 +78,10 @@
+ 
+ typedef struct file_stat_s {
+   int access_err;               /* Error in accecssing file : Not present vs permission */
++#ifndef __DOS64__  /* DOS has no links: a file checked is the file opened */
+   ino_t st_ino;                 /* st_ino from stats() on the file before open() */
+   dev_t st_dev;                 /* st_dev from stats() on the file before open() */
++#endif
+ } file_stats_t;
+ 
+ void touch (const char *, time_t);
+@@ -93,7 +95,9 @@
+ FILE *unique_create (const char *, bool, char **);
+ FILE *fopen_excl (const char *, int);
+ FILE *fopen_stat (const char *, const char *, file_stats_t *);
++#ifndef __DOS64__
+ int   open_stat  (const char *, int, mode_t, file_stats_t *);
++#endif
+ char *file_merge (const char *, const char *);
+ 
+ int fnmatch_nocase (const char *, const char *, int);
+--- a/src/warc.c
++++ b/src/warc.c
+@@ -39,10 +39,14 @@
+ #include <stdlib.h>
+ #include <string.h>
+ #include <time.h>
++#ifndef __DOS64__
+ #include <tmpdir.h>
++#endif
+ #include <sha1.h>
+ #include <base32.h>
++#ifndef __DOS64__
+ #include <unistd.h>
++#endif
+ #ifdef HAVE_LIBZ
+ #include <zlib.h>
+ #endif
+@@ -58,7 +62,9 @@
+ 
+ #ifdef WINDOWS
+ /* we need this on Windows to have O_TEMPORARY defined */
++#ifndef __DOS64__
+ # include <fcntl.h>
++#endif
+ # include <rpc.h>
+ #endif
+ 
+@@ -197,7 +203,7 @@
+     return false;
+ 
+   fflush (warc_current_file);
+-  if (opt.warc_maxsize > 0 && ftello (warc_current_file) >= opt.warc_maxsize)
++  if (opt.warc_maxsize > 0 && dos64_ftell64 (warc_current_file) >= opt.warc_maxsize)
+     warc_start_new_file (false);
+ 
+ #ifdef HAVE_LIBZ
+@@ -206,7 +212,7 @@
+     {
+       int dup_fd;
+       /* Record the starting offset of the new record. */
+-      warc_current_gzfile_offset = ftello (warc_current_file);
++      warc_current_gzfile_offset = dos64_ftell64 (warc_current_file);
+ 
+       /* Reserve space for the extra GZIP header field.
+          In warc_write_end_record we will fill this space
+@@ -298,14 +304,14 @@
+   char buffer[BUFSIZ];
+   size_t s;
+ 
+-  fseeko (data_in, 0L, SEEK_END);
+-  number_to_string (content_length, ftello (data_in));
++  dos64_fseek64 (data_in, 0L, SEEK_END);
++  number_to_string (content_length, dos64_ftell64 (data_in));
+   warc_write_header ("Content-Length", content_length);
+ 
+   /* End of the WARC header section. */
+   warc_write_string ("\r\n");
+ 
+-  if (fseeko (data_in, 0L, SEEK_SET) != 0)
++  if (dos64_fseek64 (data_in, 0L, SEEK_SET) != 0)
+     warc_write_ok = false;
+ 
+   /* Copy the data in the file to the WARC record. */
+@@ -352,7 +358,7 @@
+         }
+ 
+       fflush (warc_current_file);
+-      fseeko (warc_current_file, 0, SEEK_END);
++      dos64_fseek64 (warc_current_file, 0, SEEK_END);
+ 
+       /* The WARC standard suggests that we add 'skip length' data in the
+          extra header field of the GZIP stream.
+@@ -370,12 +376,12 @@
+       */
+ 
+       /* Calculate the uncompressed and compressed sizes. */
+-      current_offset = ftello (warc_current_file);
++      current_offset = dos64_ftell64 (warc_current_file);
+       uncompressed_size = current_offset - warc_current_gzfile_offset;
+       compressed_size = warc_current_gzfile_uncompressed_size;
+ 
+       /* Go back to the static GZIP header. */
+-      result = fseeko (warc_current_file, warc_current_gzfile_offset
++      result = dos64_fseek64 (warc_current_file, warc_current_gzfile_offset
+               + EXTRA_GZIP_HEADER_SIZE, SEEK_SET);
+       if (result != 0)
+         {
+@@ -397,7 +403,7 @@
+ 
+       /* Write the header back to the file, but starting at
+          warc_current_gzfile_offset. */
+-      fseeko (warc_current_file, warc_current_gzfile_offset, SEEK_SET);
++      dos64_fseek64 (warc_current_file, warc_current_gzfile_offset, SEEK_SET);
+       fwrite (static_header, 1, GZIP_STATIC_HEADER_SIZE, warc_current_file);
+ 
+       /* Prepare the extra GZIP header. */
+@@ -422,13 +428,13 @@
+       extra_header[13] = (compressed_size >> 24) & 255;
+ 
+       /* Write the extra header after the static header. */
+-      fseeko (warc_current_file, warc_current_gzfile_offset
++      dos64_fseek64 (warc_current_file, warc_current_gzfile_offset
+               + GZIP_STATIC_HEADER_SIZE, SEEK_SET);
+       fwrite (extra_header, 1, EXTRA_GZIP_HEADER_SIZE, warc_current_file);
+ 
+       /* Done, move back to the end of the file. */
+       fflush (warc_current_file);
+-      fseeko (warc_current_file, 0, SEEK_END);
++      dos64_fseek64 (warc_current_file, 0, SEEK_END);
+     }
+ #endif /* HAVE_LIBZ */
+ 
+@@ -1283,6 +1289,46 @@
+ /* Creates a temporary file for writing WARC output.
+    The temporary file will be created in opt.warc_tempdir.
+    Returns the pointer to the temporary file, or NULL. */
++#ifdef __DOS64__
++/* DOS64: a new file in --warc-tempdir, %TEMP%, %TMP% or the current
++   directory, deleted once open: DOS64 keeps a deleted file's clusters
++   while it is open, and frees them when it closes.  */
++FILE *
++warc_tempfile (void)
++{
++  const char *dir = opt.warc_tempdir;
++  char filename[1024];
++  unsigned stamp = (unsigned) dos64_ticks ();
++
++  if (!dir)
++    dir = getenv ("TEMP");
++  if (!dir)
++    dir = getenv ("TMP");
++  if (!dir)
++    dir = ".";
++  for (int attempt = 0; attempt < 100; attempt++)
++    {
++      int64_t handle;
++      FILE *file;
++
++      snprintf (filename, sizeof filename, "%s%sWG%06X.TMP", dir,
++                *dir && !strchr ("\\/:", dir[strlen (dir) - 1]) ? "\\" : "",
++                (stamp + attempt) & 0xFFFFFF);
++      handle = dos64_open (filename, DOS64_OPEN_READ_WRITE | DOS64_OPEN_CREATE
++                                     | DOS64_OPEN_EXCLUSIVE, 0);
++      if (handle == -DOS64_E_FILE_EXISTS)
++        continue;
++      if (handle < 0)
++        return NULL;
++      dos64_delete (filename);
++      file = dos64_fdopen ((int) handle, "wb+");
++      if (!file)
++        dos64_close (handle);
++      return file;
++    }
++  return NULL;
++}
++#else
+ FILE *
+ warc_tempfile (void)
+ {
+@@ -1322,6 +1368,7 @@
+   return fdopen (fd, "wb+");
+ #endif /* def __VMS [else] */
+ }
++#endif /* __DOS64__ */
+ 
+ 
+ /* Writes a request record to the WARC file.
+@@ -1510,8 +1557,15 @@
+               /* Remove the payload from the file. */
+               if (payload_offset > 0)
+                 {
++#ifdef __DOS64__
++                  fflush (body);
++                  if (dos64_fseek64 (body, payload_offset, SEEK_SET) != 0
++                      || dos64_truncate (dos64_fileno (body)) < 0)
++                    return false;
++#else
+                   if (ftruncate (fileno (body), payload_offset) == -1)
+                     return false;
++#endif
+                 }
+ 
+               /* Send the original payload digest. */
+@@ -1532,8 +1586,8 @@
+ 
+   warc_uuid_str (response_uuid, sizeof (response_uuid));
+ 
+-  fseeko (warc_current_file, 0L, SEEK_END);
+-  offset = ftello (warc_current_file);
++  dos64_fseek64 (warc_current_file, 0L, SEEK_END);
++  offset = dos64_ftell64 (warc_current_file);
+ 
+   warc_write_start_record ();
+   warc_write_header ("WARC-Type", "response");
+--- a/src/wget.h
++++ b/src/wget.h
+@@ -98,6 +98,11 @@
+ 
+ /* locale independent replacement for ctype.h */
+ #include "c-ctype.h"
++#ifdef __DOS64__
++/* gnulib's portable comparisons of ASCII without regard to case, in place of
++   POSIX's strcasecmp() and strncasecmp().  */
++# include "c-strcase.h"
++#endif
+ 
+ /* Conditionalize the use of GCC's __attribute__((format)) and
+    __builtin_expect features using macros.  */
