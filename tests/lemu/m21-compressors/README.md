@@ -33,4 +33,19 @@ Files in `C:\ZT`: `BIG.TXT` (as BZIP2's, dated 2020-05-06 07:08, copied with `mc
 4. `TYPE A.LOG | ZSTD -c > PIPE.ZST` makes what the host's `zstd -d` turns into `A.LOG`; `ZSTD -q A.LOG` when
    `A.LOG.zst` is there leaves it and ends with 1.
 
+## LZIP
+
+Files in `C:\LT`, copied with `mcopy -m`: `BIG.TXT` (dated 2020-05-06 07:08), `A.LOG`, `B.LOG`, `LINUX.TXT` and its
+`LINUX.TXT.lz` from Linux's `lzip -k`, and `HELLO.TXT.lz` holding `lzip works`. The checks run from `AUTOEXEC.BAT`.
+
+1. `LZIP -q BIG.TXT` ends with 0, deletes `BIG.TXT` and leaves `BIG.TXT.lz` dated 2020-05-06 07:08, byte for byte what
+   the host's `lzip -c` makes; `LZIP -q -k *.LOG` makes both logs' `.lz`, keeping them.
+2. `LZIP -t LINUX.TXT.lz` ends with 0; `LZIP -dc HELLO.TXT.lz` gives `lzip works`; with `LINUX.TXT` deleted,
+   `LZIP -d LINUX.TXT.lz` gives the host's file back and deletes the `.lz`.
+3. `TYPE A.LOG | LZIP > PIPE.LZ` makes what the host's `lzip -d` turns into `A.LOG`; `LZIP -q -k A.LOG` when
+   `A.LOG.lz` is there ends with 1; `LZIP -l BIG.TXT.lz` lists 4_052_632 bytes in 3_114_031, 23.16% saved.
+4. `LZIP -d -o C:\NEW\SUB\BIG.TXT BIG.TXT.lz` makes `C:\NEW\SUB` and the host's `BIG.TXT` in it, dated 2020-05-06
+   07:08; `LZIP -dc C:\LT` says it is not a regular file and ends with 1; `LZIP -t CON < NUL` will not read from a
+   terminal and ends with 2; with `B.LOG` read-only and hidden, `LZIP -v -f B.LOG` gives `B.LOG.lz` the same attributes.
+
 Last run on 2026-12-20, in LEMU's QEMU: as written.
