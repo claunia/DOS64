@@ -77,6 +77,7 @@ static void time_of(const dos64_time *time, uv_timespec_t *out)
     tm.tm_hour   = time->hour;
     tm.tm_min    = time->minute;
     tm.tm_sec    = time->second;
+    tm.tm_isdst  = -1;
     out->tv_sec  = (long)mktime(&tm);
     out->tv_nsec = (long)time->hundredths * 10000000L;
 }
