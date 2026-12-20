@@ -127,7 +127,7 @@ static void idle(void)
     running = false;
 }
 
-bool hooks_ctrl_c(void) { return run(DOS64_HOOK_CTRL_C, 0, true); }
+bool hooks_ctrl_c(void) { return !keyboard_secure() && run(DOS64_HOOK_CTRL_C, 0, true); }
 
 static void before_call(uint64_t number)
 {

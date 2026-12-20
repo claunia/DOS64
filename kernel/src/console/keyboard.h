@@ -54,6 +54,15 @@ void keyboard_set_raw(bool raw);
 /** Whether the keyboard is in raw mode. */
 bool keyboard_raw(void);
 
+/**
+ * Secure mode, while LOCK locks the computer (D240): Ctrl+Alt+Del does not restart it, Ctrl+Break is not a break, and
+ * the keys go to the program reading them without passing through resident programs' keyboard and Ctrl-C hooks.
+ */
+void keyboard_set_secure(bool on);
+
+/** Whether the keyboard is in secure mode. */
+bool keyboard_secure(void);
+
 /** Takes up to @p count key events from the raw queue, each a key code | DOS64_KEYBOARD_RELEASED; returns how many. */
 size_t keyboard_raw_read(uint16_t *events, size_t count);
 

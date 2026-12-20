@@ -288,6 +288,7 @@ static void on_release(kbd_event event)
 static uint16_t          raw_events[RAW_SIZE];  ///< Key | DOS64_KEYBOARD_RELEASED.
 static volatile uint32_t raw_head, raw_tail;
 static volatile bool     raw_mode;
+static volatile bool     secure;  ///< LOCK's: no restart, no break and no hooks (D240).
 
 /** Raw mode: the key goes to the event queue, and only the shift and lock state still follow it. */
 static void on_raw_key(kbd_event event)
@@ -325,9 +326,9 @@ static void on_raw_key(kbd_event event)
         update_combined();
     }
 
-    // Ctrl+Alt+Del still restarts the computer, which is the way out of a program that hangs.
-    if(!event.released && (event.key == KEY_DELETE || event.key == KEY_KEYPAD_PERIOD) && (flags & KBD_CTRL) &&
-       (flags & KBD_ALT))
+    // Ctrl+Alt+Del still restarts the computer, which is the way out of a program that hangs, unless it is locked.
+    if(!secure && !event.released && (event.key == KEY_DELETE || event.key == KEY_KEYPAD_PERIOD) &&
+       (flags & KBD_CTRL) && (flags & KBD_ALT))
     {
         work_defer(reboot_work, NULL);
         return;
@@ -363,14 +364,14 @@ static void on_key(kbd_event event)
         return;
     }
 
-    if(event.key == KEY_DELETE || event.key == KEY_KEYPAD_PERIOD)
+    if(!secure && (event.key == KEY_DELETE || event.key == KEY_KEYPAD_PERIOD))
         if((flags & KBD_CTRL) && (flags & KBD_ALT))
         {
             work_defer(reboot_work, NULL);
             return;
         }
 
-    if(event.key == KEY_BREAK || (event.key == KEY_PAUSE && (flags & KBD_CTRL)))
+    if(!secure && (event.key == KEY_BREAK || (event.key == KEY_PAUSE && (flags & KBD_CTRL))))
     {
         // Like the BIOS: whatever was typed ahead is discarded and a zero key word is stored.
         buffer_head = buffer_tail;
@@ -782,6 +783,10 @@ void keyboard_set_raw(bool raw)
 
 bool keyboard_raw(void) { return raw_mode; }
 
+void keyboard_set_secure(bool on) { secure = on; }
+
+bool keyboard_secure(void) { return secure; }
+
 size_t keyboard_raw_read(uint16_t *events, size_t count)
 {
     uint64_t saved = cpu_save_flags_and_disable();
@@ -968,7 +973,7 @@ void keyboard_set_filter(keyboard_filter_function function) { filter = function;
 
 void keyboard_filter_new(void)
 {
-    if(!filter || filtering) return;
+    if(!filter || filtering || secure) return;
 
     filtering = true;
 

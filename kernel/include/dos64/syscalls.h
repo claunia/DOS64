@@ -199,6 +199,12 @@ extern "C"
  */
 #define DOS64_SYS_CONSOLE_OVERLAY     0x01B2
 #define DOS64_OVERLAY_AT_CURSOR       0xFFFFFFFFU  ///< DOS64_SYS_CONSOLE_OVERLAY's column: at the cursor.
+/**
+ * (1 on, 0 off, -1 to ask): the keyboard's secure mode, which LOCK uses (D240): Ctrl+Alt+Del does not restart the
+ * computer, Ctrl+Break is no break, and resident programs' keyboard and Ctrl-C hooks see no keys. It ends with the
+ * program that turned it on. Returns the old setting.
+ */
+#define DOS64_SYS_KEYBOARD_SECURE     0x01B3
 
 /// The shift state of DOS64_SYS_KEYBOARD_STATE, as the BIOS keeps it.
 #define DOS64_KEY_RIGHT_SHIFT 0x01

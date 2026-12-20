@@ -337,6 +337,22 @@ static int64_t sys_keyboard_raw(syscall_frame *frame)
     return old;
 }
 
+static uint64_t secure_owner;  ///< The process that put the keyboard in secure mode (D240).
+
+static int64_t sys_keyboard_secure(syscall_frame *frame)
+{
+    int64_t mode = (int64_t)SYSCALL_ARG0(frame);
+    int64_t old  = keyboard_secure() ? 1 : 0;
+
+    if(mode == -1) return old;
+    if(mode != 0 && mode != 1) return SYSCALL_ERROR(DOS64_E_INVALID_PARAMETER);
+
+    keyboard_set_secure(mode == 1);
+    secure_owner = mode == 1 ? process_current()->id : 0;
+
+    return old;
+}
+
 static int64_t sys_keyboard_events(syscall_frame *frame)
 {
     uint16_t *events = (uint16_t *)SYSCALL_ARG0(frame);
@@ -359,6 +375,13 @@ static int64_t sys_keyboard_read(syscall_frame *frame)
 
 void console_process_ended(uint64_t process_id)
 {
+    // A LOCK that ended, however it ended, gives the keyboard back.
+    if(secure_owner == process_id)
+    {
+        secure_owner = 0;
+        keyboard_set_secure(false);
+    }
+
     if(raw_owner != process_id) return;
 
     raw_owner = 0;
@@ -536,4 +559,5 @@ void console_syscalls_init(void)
     syscall_register(DOS64_SYS_KEYBOARD_INSERT, sys_keyboard_insert);
     syscall_register(DOS64_SYS_KEYBOARD_KEY_SHIFTS, sys_keyboard_key_shifts);
     syscall_register(DOS64_SYS_CONSOLE_OVERLAY, sys_console_overlay);
+    syscall_register(DOS64_SYS_KEYBOARD_SECURE, sys_keyboard_secure);
 }
