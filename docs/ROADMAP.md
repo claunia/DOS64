@@ -600,7 +600,7 @@ sample that links into a working program.
       RTL8152, RTL8153, RTL8153B, RTL8153D, RTL8156 and RTL8156B; not the RTL8157 and RTL8159, whose PHY needs firmware
 - [ ] Test `ASIX.SYS`, `AX88179.SYS` and `RTL8152.SYS` on real adapters: DHCP, PING with 1400 bytes, a large SMB
       copy, and unplugging the cable and the adapter
-- [ ] Test iPhone USB tethering on real hardware: DHCP from Personal Hotspot, PING and DNS through it, once M22
+- [ ] Test iPhone USB tethering on real hardware: DHCP from Personal Hotspot, PING and DNS through it, once M23
       pairs DOS64 with the iPhone
 - [x] CDC-NCM USB network devices in `USBNET.SYS`: NCM's transfer blocks (NTH16 and NDP16) around the frames
 - [x] LEMU's e1000 82543GC (`e1000-82543gc`), which E1000.SYS already takes (LEMU, unlike QEMU, has these cards)
@@ -648,7 +648,7 @@ sample that links into a working program.
       password change
 - [x] mbedTLS in the SDK: the library (Apache-2.0) as a third-party submodule, built for DOS64 programs with its
       entropy from the CPU's RDSEED and RDRAND, and a small TLS client interface over DOS64's sockets for programs,
-      `<dos64/tls.h>`; M22's iPhone pairing uses it too (D146)
+      `<dos64/tls.h>`; M23's iPhone pairing uses it too (D146)
 - [x] The SMB client as a loadable driver outside the kernel (`SMB.SYS`), as the NIC drivers are (D128): the client and
       the redirector move out of the kernel, which offers loadable drivers what a network redirector needs (drive
       letters it serves, the file operations through it, sockets in the kernel); it is loaded by `DEVICE=` or `DEVLOAD`,
@@ -1199,7 +1199,20 @@ those made on Linux, `WGET` downloads a file over HTTPS, and the NTP client sets
 
 ---
 
-## M22. iPhone pairing
+## M22. Documentation
+
+The SDK and the DDK come with their documentation, written in AsciiDoc and built with DOS64 so that it follows the
+code it describes.
+
+- [ ] Create the SDK's documentation from AsciiDoc
+- [ ] Create the DDK's documentation from AsciiDoc
+- [ ] Write in `AGENTS.md` that the documentation is updated every time the SDK or the DDK is modified
+
+**Exit criteria:** the build makes the SDK's and the DDK's documentation from their AsciiDoc sources.
+
+---
+
+## M23. iPhone pairing
 
 An iPhone sends nothing through USB tethering until the computer it trusts opens a lockdown session with it, on
 every connection: tested on Linux, `ipheth` has no carrier while `usbmuxd` is stopped, even with the phone paired, and
@@ -1224,7 +1237,7 @@ DOS64 a computer the iPhone trusts, from what libimobiledevice and usbmuxd show 
 **Exit criteria:** on real hardware, a recent iPhone with Personal Hotspot shows the Trust prompt once, then gets
 DHCP, PING and DNS through `IPHETH.SYS` each time it is plugged in.
 
-## M23. Wi-Fi
+## M24. Wi-Fi
 
 DOS64 joins wireless networks: a Wi-Fi card is a network card like any other to the stack above it, with a network to
 find and join first. The drivers take their devices' firmware from linux-firmware, bundled with its licenses.
@@ -1247,7 +1260,7 @@ the network joined.
 
 ---
 
-## M24. Claunia's Rapid BASIC
+## M25. Claunia's Rapid BASIC
 
 Claunia's Rapid BASIC, `RBASIC.EXE`, is a clone of QBasic 1.1 with all its features: the language, its IDE and its
 debugger. It also compiles programs to executables. `QBASIC.COM` only runs `RBASIC.EXE`, so that `QBASIC` starts it,
@@ -1347,7 +1360,7 @@ program is written, debugged and compiled to an executable that runs.
 
 ---
 
-## M25. More USB devices
+## M26. More USB devices
 
 USB devices beyond the keyboards, mice, hubs and Bulk-Only disks of M11: faster disks, sound, game controllers, and
 the isochronous transfers that sound needs.
@@ -1357,7 +1370,7 @@ the isochronous transfers that sound needs.
 - [ ] USB Attached SCSI (UAS) driver for USB mass storage, alongside Bulk-Only Transport
 - [ ] USB isochronous transfers on xHCI, EHCI, OHCI and UHCI, which every host driver refuses today: a stream of
       transfers queued ahead, one each (micro)frame, with their lengths and status given back; the USB audio driver
-      and M26's headset microphones need them
+      and M27's headset microphones need them
 - [ ] USB audio devices: the USB Audio Class 1 and 2 (headsets, speakers, microphones and sound cards), their playback
       and capture streams as output and input devices of the kernel's mixer (D163) at the rates and formats they
       take, their volume and mute through their feature units, plugged in and out at any time; chosen with MIXER like
@@ -1380,13 +1393,13 @@ an SR9700 adapter gets an address by DHCP and answers PING on real hardware.
 
 ---
 
-## M26. Bluetooth
+## M27. Bluetooth
 
 DOS64 talks to Bluetooth devices through the controllers built into laptops and the USB dongles, which are USB
 devices of Bluetooth's own class (HCI over USB). Paired devices are kept, and come back by themselves: a keyboard or a
 mouse switched on again, or back in range, reconnects with no command, and so does the computer to its headphones
 when DOS64 starts. Keyboards and mice reach the kernel's keyboard and mouse as USB ones do, so the access aids and the
-VDM see them alike; gamepads reach the joystick interface once M25's joystick task has made it; headphones and
+VDM see them alike; gamepads reach the joystick interface once M26's joystick task has made it; headphones and
 speakers are audio devices of the kernel's mixer (D163). QEMU has no Bluetooth controller: the scenarios pass a real
 controller through to the VM, and the exit criteria are on real hardware.
 
@@ -1397,7 +1410,7 @@ controller through to the VM, and the exit criteria are on real hardware.
 - [ ] The USB transport: controllers of Bluetooth's USB class (E0h/01h/01h), HCI commands on the control endpoint,
       events on the interrupt endpoint, ACL data on the bulk endpoints; a controller plugged in or out at any time
 - [ ] Firmware: Intel's controllers (such as `8087:0032`, AX210's) load linux-firmware's `ibt-*` files before they
-      answer, and Realtek's theirs; the files are bundled with their licenses, as M23's Wi-Fi drivers bundle
+      answer, and Realtek's theirs; the files are bundled with their licenses, as M24's Wi-Fi drivers bundle
       iwlwifi's
 - [ ] HCI and L2CAP: the controller reset, its address and features read, inquiry and LE scanning, connections made
       and taken, L2CAP channels over them, for BR/EDR and LE
@@ -1417,7 +1430,7 @@ controller through to the VM, and the exit criteria are on real hardware.
       as Sony's DualShock 4 and DualSense, and Xbox's wireless controllers, each as a task when it is taken on
 - [ ] Headphones and speakers: A2DP's AVDTP signalling, an SBC encoder, and the stream as an output device of the
       kernel's mixer, chosen with MIXER like any other; the volume through AVRCP's absolute volume
-- [ ] Headsets' microphones: HFP's audio over SCO (the USB transport's isochronous endpoints, after M25's
+- [ ] Headsets' microphones: HFP's audio over SCO (the USB transport's isochronous endpoints, after M26's
       isochronous transfers), with CVSD and mSBC, as an input device of the mixer, and their call buttons as keys
 - [ ] Each driver's and `BLUETOOTH`'s HELP topics, and a LEMU scenario with a controller passed through to QEMU
 
@@ -1428,7 +1441,7 @@ and MIXER's test sound plays in the headphones; a device switched off and on aga
 
 ---
 
-## M27. Source-level debugging
+## M28. Source-level debugging
 
 `DEBUG` becomes a source-level debugger for the programs and DLLs the SDK builds, in place of porting LLDB or GDB. It
 reads the debugging information the SDK puts in them, follows the program by its source lines, and shows its
@@ -1507,7 +1520,7 @@ as well as at its prompt.
 
 ---
 
-## M28. Installable file systems
+## M29. Installable file systems
 
 File systems that DOS64 reads from drivers loaded only when they are needed, beside the FAT, exFAT and ISO 9660 that
 the kernel has built in, so that the disks of Windows and Linux can be read.
@@ -1524,7 +1537,7 @@ names included, as they are on the systems that wrote them.
 
 ---
 
-## M29. More network file systems
+## M30. More network file systems
 
 Network drives beyond SMB's of M15, through the same redirector: NFS's exports from Unix servers, SMB over QUIC
 across the Internet, and AFP's volumes from AppleShare and macOS servers.
@@ -1547,7 +1560,7 @@ included.
 
 ---
 
-## M30. Virtual machine shared folders
+## M31. Virtual machine shared folders
 
 The folders that VMware and VirtualBox share with their guests, as drive letters through the redirector, as SMB's
 shares are (D147).
@@ -1564,7 +1577,7 @@ shares are (D147).
 
 ---
 
-## M31. SDK samples
+## M32. SDK samples
 
 The SDK's API gathered in `<dos64.h>`, as DOS compilers had it in `<dos.h>`, and many samples that show it. Each sample
 lives in its own directory of `sdk/samples/`, builds on the host and, with `MAKE` and `NINJA`, in `\DEV\SAMPLES` on
@@ -1652,11 +1665,11 @@ and Open Watcom 2.0, but the samples are written for DOS64 and their code is nev
 
 ### Joysticks and other devices
 
-- [ ] `joystick`: every joystick and gamepad with its axes, buttons and hats shown as they move (M25)
+- [ ] `joystick`: every joystick and gamepad with its axes, buttons and hats shown as they move (M26)
 - [ ] `usbdevs`: the USB devices attached, with their IDs, classes, speeds and the hubs they hang from, refreshed as
       they come and go
 - [ ] `pcidevs`: the PCI functions with their IDs, classes and resources, and the names DOS64 knows for them
-- [ ] `btdevs`: the Bluetooth devices paired and in range, with their kinds and battery levels (M26)
+- [ ] `btdevs`: the Bluetooth devices paired and in range, with their kinds and battery levels (M27)
 - [ ] `power`: the battery's charge and state, the power source, and the sleep and power-off settings
 - [ ] `uefivars`: the UEFI variables listed with their GUIDs and sizes, and one read and shown
 - [ ] `smbios`: the machine's maker, model, BIOS, processors, memory slots and serial numbers from SMBIOS
@@ -1705,7 +1718,7 @@ and Open Watcom 2.0, but the samples are written for DOS64 and their code is nev
 
 ---
 
-## M32. Sapphire
+## M33. Sapphire
 
 Sapphire is DOS64's library for graphical programs: what GEM's VDI and AES gave theirs, drawing, windows, menus,
 dialogs, events and resources, as a modern API of its own. It keeps none of GEM's names or bindings: a GEM program is
@@ -1754,7 +1767,7 @@ they are moved over each other; the ported GEM program runs and does what it did
 
 ---
 
-## M33. Video drivers
+## M34. Video drivers
 
 DOS64 draws on the framebuffer the firmware's GOP leaves it, in the mode the loader chose before leaving UEFI's boot
 services (D012, D076), as Linux's efifb and simpledrm do: it works on every UEFI computer, but the mode cannot change

@@ -22,7 +22,7 @@
  *
  * The common part (usbnet.c) drives the interface, from what Linux's ipheth driver shows of the protocol (D138); this
  * file says that IPHETH.SYS takes iPhones and nothing else. An iPhone passes frames only once a computer it trusts
- * has opened a lockdown session with it, which M22 brings.
+ * has opened a lockdown session with it, which M23 brings.
  */
 
 #include "usbnet.h"
