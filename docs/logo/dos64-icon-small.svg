@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+SPDX-License-Identifier: GPL-3.0-or-later
+
+This file is part of DOS64.
+Copyright (c) 2026 Natalia Portillo.
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+This program is distributed in the hope that it will be useful, but
+WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with this program. If not, see <https://www.gnu.org/licenses/>.
+
+DOS64's icon at 16 by 16 pixels, a square for each: the icon's silver 64 and blue streaks, drawn by hand, as the
+vectors blur at that size.
+-->
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+  <title>DOS64</title>
+  <rect width="16" height="16" rx="3" fill="#000000"/>
+  <rect x="1" y="1" width="14" height="14" rx="2" fill="#1c165f"/>
+  <rect x="1" y="9" width="14" height="5" fill="#0c082d"/>
+  <rect x="3" y="2" width="11" height="1" fill="#1cafea"/>
+  <rect x="2" y="13" width="11" height="1" fill="#2a48d0"/>
+  <rect x="4" y="5" width="1" height="1" fill="#000000"/>
+  <rect x="5" y="5" width="1" height="1" fill="#000000"/>
+  <rect x="6" y="5" width="1" height="1" fill="#000000"/>
+  <rect x="3" y="6" width="1" height="1" fill="#000000"/>
+  <rect x="3" y="7" width="1" height="1" fill="#000000"/>
+  <rect x="4" y="7" width="1" height="1" fill="#000000"/>
+  <rect x="5" y="7" width="1" height="1" fill="#000000"/>
+  <rect x="6" y="7" width="1" height="1" fill="#000000"/>
+  <rect x="3" y="8" width="1" height="1" fill="#000000"/>
+  <rect x="7" y="8" width="1" height="1" fill="#000000"/>
+  <rect x="3" y="9" width="1" height="1" fill="#000000"/>
+  <rect x="7" y="9" width="1" height="1" fill="#000000"/>
+  <rect x="3" y="10" width="1" height="1" fill="#000000"/>
+  <rect x="7" y="10" width="1" height="1" fill="#000000"/>
+  <rect x="4" y="11" width="1" height="1" fill="#000000"/>
+  <rect x="5" y="11" width="1" height="1" fill="#000000"/>
+  <rect x="6" y="11" width="1" height="1" fill="#000000"/>
+  <rect x="12" y="5" width="1" height="1" fill="#000000"/>
+  <rect x="11" y="6" width="1" height="1" fill="#000000"/>
+  <rect x="12" y="6" width="1" height="1" fill="#000000"/>
+  <rect x="10" y="7" width="1" height="1" fill="#000000"/>
+  <rect x="12" y="7" width="1" height="1" fill="#000000"/>
+  <rect x="9" y="8" width="1" height="1" fill="#000000"/>
+  <rect x="12" y="8" width="1" height="1" fill="#000000"/>
+  <rect x="9" y="9" width="1" height="1" fill="#000000"/>
+  <rect x="10" y="9" width="1" height="1" fill="#000000"/>
+  <rect x="11" y="9" width="1" height="1" fill="#000000"/>
+  <rect x="12" y="9" width="1" height="1" fill="#000000"/>
+  <rect x="13" y="9" width="1" height="1" fill="#000000"/>
+  <rect x="12" y="10" width="1" height="1" fill="#000000"/>
+  <rect x="12" y="11" width="1" height="1" fill="#000000"/>
+  <rect x="3" y="4" width="1" height="1" fill="#dce0ea"/>
+  <rect x="4" y="4" width="1" height="1" fill="#dce0ea"/>
+  <rect x="5" y="4" width="1" height="1" fill="#dce0ea"/>
+  <rect x="2" y="5" width="1" height="1" fill="#dce0ea"/>
+  <rect x="2" y="6" width="1" height="1" fill="#dce0ea"/>
+  <rect x="3" y="6" width="1" height="1" fill="#dce0ea"/>
+  <rect x="4" y="6" width="1" height="1" fill="#dce0ea"/>
+  <rect x="5" y="6" width="1" height="1" fill="#dce0ea"/>
+  <rect x="2" y="7" width="1" height="1" fill="#dce0ea"/>
+  <rect x="6" y="7" width="1" height="1" fill="#dce0ea"/>
+  <rect x="2" y="8" width="1" height="1" fill="#dce0ea"/>
+  <rect x="6" y="8" width="1" height="1" fill="#dce0ea"/>
+  <rect x="2" y="9" width="1" height="1" fill="#dce0ea"/>
+  <rect x="6" y="9" width="1" height="1" fill="#dce0ea"/>
+  <rect x="3" y="10" width="1" height="1" fill="#dce0ea"/>
+  <rect x="4" y="10" width="1" height="1" fill="#dce0ea"/>
+  <rect x="5" y="10" width="1" height="1" fill="#dce0ea"/>
+  <rect x="11" y="4" width="1" height="1" fill="#dce0ea"/>
+  <rect x="10" y="5" width="1" height="1" fill="#dce0ea"/>
+  <rect x="11" y="5" width="1" height="1" fill="#dce0ea"/>
+  <rect x="9" y="6" width="1" height="1" fill="#dce0ea"/>
+  <rect x="11" y="6" width="1" height="1" fill="#dce0ea"/>
+  <rect x="8" y="7" width="1" height="1" fill="#dce0ea"/>
+  <rect x="11" y="7" width="1" height="1" fill="#dce0ea"/>
+  <rect x="8" y="8" width="1" height="1" fill="#dce0ea"/>
+  <rect x="9" y="8" width="1" height="1" fill="#dce0ea"/>
+  <rect x="10" y="8" width="1" height="1" fill="#dce0ea"/>
+  <rect x="11" y="8" width="1" height="1" fill="#dce0ea"/>
+  <rect x="12" y="8" width="1" height="1" fill="#dce0ea"/>
+  <rect x="11" y="9" width="1" height="1" fill="#dce0ea"/>
+  <rect x="11" y="10" width="1" height="1" fill="#dce0ea"/>
+</svg>
