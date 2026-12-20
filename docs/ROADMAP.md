@@ -1112,10 +1112,11 @@ serves a TCP connection from the timer and idle hooks while the prompt stays usa
 Programs that are part of DOS64: they go in `C:\DOS64`, each has its HELP topic, and they are in `DOS64.PKG`
 (D247).
 
-- [ ] An NTP client: a program that sets the clock from a time server with SNTP (RFC 4330, NTPv4's client side),
+- [x] An NTP client: a program that sets the clock from a time server with SNTP (RFC 4330, NTPv4's client side),
       from the servers given to it, set in its settings or given by DHCP (option 42), with the time zone's offset, and
       a resident part that keeps the clock in step at an interval; its HELP topic and a LEMU scenario. `CONFIGURE`'s
-      NTP time updates turn it on
+      NTP time updates turn it on (D254, D255: `NTP.EXE`, with `\DOS64\NTP.INI`'s public servers, and the time
+      zone from IANA's database in the kernel; `CONFIGURE`'s part comes with it)
 - [ ] gzip, bzip2, lzip and zstd as `GZIP.EXE`, `BZIP2.EXE`, `LZIP.EXE` and `ZSTD.EXE`, built with the SDK on DOS64's
       API, with their decompressors and the usual companion names where DOS has no links (`GUNZIP`, `BUNZIP2`, `UNZSTD`)
       as batch files or switches
@@ -1129,9 +1130,11 @@ Programs that are part of DOS64: they go in `C:\DOS64`, each has its HELP topic,
       by hashdeep on Linux
 - [ ] `CONFIGURE`, a text-mode configuration program, a wizard like DR-DOS's SETUP, whose name does not clash with
   `SETUP`, which installs DOS64: it shows the current configuration and asks for the code page, the keyboard
-  layout, the screen mode (80x25, 80x50), the time zone, manual or DHCP networking, NTP time updates when the
-  network is configured, and system security's User Key and Master Key, which `LOGIN` and `LOCK` take, then
-  writes `CONFIG.SYS` and `AUTOEXEC.BAT`, with `MIXER /LOAD` when a sound driver is loaded
+  layout, the screen mode (80x25, 80x50), the time zone (`TZ=`, a zone of IANA's database chosen from
+  `\DOS64\ZONEINFO`) and whether the hardware clock holds local time or UTC (`RTC=`), manual or DHCP networking,
+  NTP time updates when the network is configured (`NTP /R` in `AUTOEXEC.BAT`), and system security's User Key
+  and Master Key, which `LOGIN` and `LOCK` take, then writes `CONFIG.SYS` and `AUTOEXEC.BAT`, with `MIXER /LOAD`
+  when a sound driver is loaded
 
 **Exit criteria:** each program has its HELP topic and a LEMU scenario that passes: `CONFIGURE` writes a
 `CONFIG.SYS` and an `AUTOEXEC.BAT` that boot with what was chosen, the compressors' archives and the hashes match

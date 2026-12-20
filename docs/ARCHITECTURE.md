@@ -4503,6 +4503,8 @@ preemptive threads, where it is right as well.
 
 ### D254: The time zone is CONFIG.SYS's TZ=, and NTP.EXE sets the clock from time servers
 
+Replaced in part by D255: TZ= names a zone of IANA's database, and the kernel keeps local time from UTC itself.
+
 2026-12-20. DOS64's clock keeps local time, as DOS's did, and had no time zone, so nothing could turn UTC, which time
 servers give, into it. CONFIG.SYS's `TZ=`, or its alias `TIMEZONE=`, sets the zone, in POSIX's form for now (as
 `CET-1CEST,M3.5.0,M10.5.0/3`), kept in `dos64_config_info.time_zone` and put in the TZ environment variable, where
@@ -4515,3 +4517,26 @@ which comes with the NTP Pool's and Cloudflare's, the same list being built in f
 `/R` it stays resident and sets the clock again at an interval from its timer hook, with a non-blocking socket,
 never waiting; its multiplex service answers `/S` and `/U`. The SNTP messages and the zone's rules are in
 `apps/ntp/sntp.c` and `tz.c`, unit tested on the host.
+
+### D255: The kernel keeps UTC and local time in a zone of IANA's database, and moves an RTC in local time itself
+
+2026-12-20. D254 gave the zone as a POSIX string and left the clock in local time, so summer time came and went only
+when something set the clock. The user chose IANA's database instead, with the kernel keeping the zone. IANA's tz
+(public domain) is `third_party/tz`; the build compiles its zones with its own `zic`, built as a host tool, to slim
+TZif files (RFC 8536) in `\DOS64\ZONEINFO`, each zone a file at the path of its name, the `backward` file's old
+names included, some 600 of them in 200 KB. CONFIG.SYS's `TZ=` (and `TIMEZONE=`) takes IANA names only, as the user
+chose, and loads the zone from there; a name that is none is an error of its line, and the zone stays UTC. The zone is
+the file's transitions, each the UTC second a kind of local time starts (offset, summer or not, abbreviation), and
+its footer's POSIX rules for the times after the last one (`kernel/src/core/tz.c`, unit tested against files the
+build's zic makes). The footer is also put in the TZ environment variable, for C programs.
+
+The clock (`kernel/src/core/clock.c`) counts UTC in microseconds: from the RTC when the kernel starts, and whenever
+the zone or `RTC=` changes, then from the timer, so that a time set to the microsecond, as NTP sets it, is kept so.
+DOS's calls, CLOCK$ and files' times get local time in the zone; setting local time takes the zone's offset then.
+`DOS64_SYS_GET_UTC` and `DOS64_SYS_SET_UTC` give and set UTC, and `DOS64_SYS_TIME_ZONE` the zone's name and the local
+time in force (its abbreviation, offset and whether it is summer time). The RTC holds local time unless CONFIG.SYS's
+`RTC=UTC` says it holds UTC, as the user chose: local time keeps a computer that also runs Windows right, UTC one that
+runs Linux. Holding local time, the RTC is rewritten by the kernel within a second of each change of offset, as
+Windows does. When DOS64 starts in the hour that repeats as summer time ends, the RTC's local time is taken as the
+first of the two, so the clock may be an hour behind until that hour is over; DOS64 keeps nowhere which of the two the
+RTC was written in. NTP now sets the clock in UTC with `DOS64_SYS_SET_UTC` and no longer has rules of its own.
