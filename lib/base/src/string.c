@@ -25,12 +25,54 @@
 
 #include <base/string.h>
 
-void *base_memcpy(void *restrict dst, const void *restrict src, size_t n)
+#if defined(__x86_64__)
+
+/*
+ * The processor's string instructions move eight bytes at a time, then the bytes left, at the speed of its microcode
+ * whatever the compiler's optimisation level and without SIMD registers, which the kernel does not use: a loop of
+ * single bytes copied a disk's megabyte far slower than the disk gave it. The direction flag is clear, as the ABI
+ * says and the kernel's entry points make it.
+ */
+
+static inline void copy_forward(void *dst, const void *src, size_t n)
+{
+    size_t words = n / 8, bytes = n % 8;
+
+    __asm__ volatile("rep movsq" : "+D"(dst), "+S"(src), "+c"(words) : : "memory");
+    __asm__ volatile("rep movsb" : "+D"(dst), "+S"(src), "+c"(bytes) : : "memory");
+}
+
+static inline void fill(void *dst, int c, size_t n)
+{
+    size_t   words = n / 8, bytes = n % 8;
+    uint64_t value = (unsigned char)c * 0x0101010101010101ULL;
+
+    __asm__ volatile("rep stosq" : "+D"(dst), "+c"(words) : "a"(value) : "memory");
+    __asm__ volatile("rep stosb" : "+D"(dst), "+c"(bytes) : "a"(value) : "memory");
+}
+
+#else
+
+static inline void copy_forward(void *dst, const void *src, size_t n)
 {
     unsigned char       *d = dst;
     const unsigned char *s = src;
 
     while(n--) *d++ = *s++;
+}
+
+static inline void fill(void *dst, int c, size_t n)
+{
+    unsigned char *d = dst;
+
+    while(n--) *d++ = (unsigned char)c;
+}
+
+#endif
+
+void *base_memcpy(void *restrict dst, const void *restrict src, size_t n)
+{
+    copy_forward(dst, src, n);
 
     return dst;
 }
@@ -42,8 +84,10 @@ void *base_memmove(void *dst, const void *src, size_t n)
 
     if(d == s || n == 0) return dst;
 
-    if((uintptr_t)d < (uintptr_t)s)
-        while(n--) *d++ = *s++;
+    // Forward when the destination starts before the source or past its end; else from the end, so that no byte is
+    // written over before it is read.
+    if((uintptr_t)d < (uintptr_t)s || (uintptr_t)d - (uintptr_t)s >= n)
+        copy_forward(dst, src, n);
     else
     {
         d += n;
@@ -57,9 +101,7 @@ void *base_memmove(void *dst, const void *src, size_t n)
 
 void *base_memset(void *dst, int c, size_t n)
 {
-    unsigned char *d = dst;
-
-    while(n--) *d++ = (unsigned char)c;
+    fill(dst, c, n);
 
     return dst;
 }

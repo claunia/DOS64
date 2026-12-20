@@ -58,6 +58,42 @@ TEST(BaseString, MemsetFillsBytes)
     EXPECT_EQ(buffer[4], 5);
 }
 
+TEST(BaseString, CopiesAndFillsEveryLengthAndAlignment)
+{
+    // Lengths around the eight bytes the functions move at a time, from every alignment, with guards on both sides.
+    for(size_t offset = 0; offset < 8; offset++)
+        for(size_t length = 0; length <= 70; length++)
+        {
+            unsigned char source[96], copy[96], filled[96], moved[96];
+
+            for(size_t i = 0; i < sizeof(source); i++) source[i] = (unsigned char)(i * 7 + 1);
+
+            memset(copy, 0xEE, sizeof(copy));
+            memset(filled, 0xEE, sizeof(filled));
+            memcpy(moved, source, sizeof(moved));
+
+            base_memcpy(copy + offset, source + 3, length);
+            base_memset(filled + offset, 0x5A, length);
+            base_memmove(moved + offset + 5, moved + offset, length);
+            base_memmove(moved + 1, moved + 4, length);
+
+            unsigned char expected[96];
+
+            memcpy(expected, source, sizeof(expected));
+            memmove(expected + offset + 5, expected + offset, length);
+            memmove(expected + 1, expected + 4, length);
+            EXPECT_EQ(memcmp(moved, expected, sizeof(moved)), 0) << offset << " " << length;
+
+            for(size_t i = 0; i < sizeof(copy); i++)
+            {
+                bool inside = i >= offset && i < offset + length;
+
+                ASSERT_EQ(copy[i], inside ? source[3 + i - offset] : 0xEE) << offset << " " << length << " " << i;
+                ASSERT_EQ(filled[i], inside ? 0x5A : 0xEE) << offset << " " << length << " " << i;
+            }
+        }
+}
+
 TEST(BaseString, MemcmpOrdersUnsignedBytes)
 {
     EXPECT_EQ(base_memcmp("abc", "abc", 3), 0);
