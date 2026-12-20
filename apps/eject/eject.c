@@ -40,7 +40,9 @@ static void usage(void)
            "  drive:  A drive on the disk to remove. Every drive on the same disk goes\n"
            "          with it: its files are written out and its letters are freed\n"
            "          until the disk is plugged in again.\n\n"
-           "Type EJECT without a drive to list the disks that can be removed.\n");
+           "Type EJECT without a drive to list the disks that can be removed.\n\n"
+           "A disk unplugged without EJECT keeps its letters, which answer \"Not ready\"\n"
+           "until it is plugged in again; EJECT with one of them frees them.\n");
 }
 
 /** The disk drive @p drive (1 for A:) is on, or -1 when it is not on one. */
@@ -124,6 +126,13 @@ static int eject(int drive)
 
     if(disk < 0)
     {
+        // A disk that was unplugged without EJECT left its letter waiting for it: the kernel gives it up.
+        if(dos64_ioctl(drive, DOS64_IOCTL_REMOVE_DISK, 0) >= 0)
+        {
+            printf("Drive %c: was on a disk that is already unplugged: its letter is freed.\n", 'A' + drive - 1);
+            return 0;
+        }
+
         printf("Drive %c: is not on a disk that can be removed.\n", 'A' + drive - 1);
         return 1;
     }

@@ -10,6 +10,9 @@ EJECT [drive:]
           until the disk is plugged in again.
 
 Type EJECT without a drive to list the disks that can be removed.
+
+A disk unplugged without EJECT keeps its letters, which answer "Not ready"
+until it is plugged in again; EJECT with one of them frees them.
 .page Notes
 The kernel removes the whole disk at once, as unplugging takes all its
 partitions: it writes out every volume and the disk's cache, dismounts the
@@ -17,6 +20,12 @@ volumes, tells the disk to stop and eject its media, and takes away its
 drive letters, with any SUBST drive on them. The letters do not come back
 until the disk is unplugged and plugged in again, when it gets its letters as
 any new disk.
+
+A disk that is unplugged without EJECT, or that stops answering, is not
+forgotten: its letter stays, and reading it gives DOS's "Not ready reading
+drive", where Retry goes on once the disk is back in. The prompt of such a
+drive is "Current drive is no longer valid>". EJECT with that letter gives
+it up, after which it is no drive at all until a disk takes it.
 
 Nothing is done when a file is open on one of the disk's volumes or a program
 has locked one: the disk is either removed whole or left as it was. The disk
