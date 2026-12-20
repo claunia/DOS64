@@ -430,4 +430,4 @@ static const configure_page pages[] = {
     { "Keyboard", keyboard_page,             NULL},
 };
 
-const configure_subject configure_country = {read, apply, pages, sizeof(pages) / sizeof(pages[0])};
+const configure_subject configure_country = {"Regional settings", read, apply, pages, sizeof(pages) / sizeof(pages[0])};

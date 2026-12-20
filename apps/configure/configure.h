@@ -61,9 +61,10 @@ typedef struct
     bool (*applies)(void);    ///< Whether the page is shown now; NULL for always.
 } configure_page;
 
-/** A subject: its pages, and how it reads and writes the files. */
+/** A subject, a category of settings: its pages, as many as it needs, and how it reads and writes the files. */
 typedef struct
 {
+    const char *name;     ///< The category, on the top line: "Regional settings".
     void (*read)(void);   ///< What the files set now, into the subject's state.
     void (*apply)(void);  ///< The choices, into the files' texts.
     const configure_page *pages;

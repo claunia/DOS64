@@ -395,8 +395,9 @@ int main(int argc, char **argv)
 
     locate(dos64_get_pib()->program);
 
-    // Every subject's pages, then the summary.
+    // Every subject's pages, category by category, then the summary.
     static configure_page pages[MAX_PAGES];
+    static const char    *categories[MAX_PAGES];
     int                   count = 0;
 
     for(size_t s = 0; s < SUBJECTS; s++)
@@ -404,10 +405,14 @@ int main(int argc, char **argv)
         subjects[s]->read();
 
         for(unsigned p = 0; p < subjects[s]->page_count && count < MAX_PAGES - 1; p++)
-            pages[count++] = subjects[s]->pages[p];
+        {
+            categories[count] = subjects[s]->name;
+            pages[count++]    = subjects[s]->pages[p];
+        }
     }
 
-    pages[count++] = (configure_page){"Changes", summary_page, NULL};
+    categories[count] = "Review";
+    pages[count++]    = (configure_page){"Changes", summary_page, NULL};
 
     if(!tui_dos64_open(&configure.screen, mono ? &tui_theme_mono : &tui_theme_dos))
     {
@@ -432,13 +437,30 @@ int main(int argc, char **argv)
         for(int p = 0; p < page; p++)
             if(!pages[p].applies || pages[p].applies()) first = false;
 
-        char status[80];
+        // The category, and where the page is among its pages that apply.
+        int place = 0, of = 0;
+
+        for(int p = 0; p < count; p++)
+            if(categories[p] == categories[page] && (!pages[p].applies || pages[p].applies()))
+            {
+                of++;
+
+                if(p <= page) place = of;
+            }
+
+        char status[80], heading[100];
 
         snprintf(status, sizeof(status), "Enter=Next  Esc=Cancel  %s", pages[page].title);
+
+        if(of > 1)
+            snprintf(heading, sizeof(heading), " DOS64 Configuration: %s, page %d of %d", categories[page], place, of);
+        else
+            snprintf(heading, sizeof(heading), " DOS64 Configuration: %s", categories[page]);
+
         tui_fill(&configure.screen, (tui_rect){0, 0, (int)configure.screen.rows, (int)configure.screen.columns}, ' ',
                  configure.screen.theme->desktop);
-        tui_text(&configure.screen, 0, 0, (int)configure.screen.columns, " DOS64 Configuration",
-                 configure.screen.theme->menu_bar, true);
+        tui_text(&configure.screen, 0, 0, (int)configure.screen.columns, heading, configure.screen.theme->menu_bar,
+                 true);
         tui_status(&configure.screen, status);
         configure.screen.backend.cursor(configure.screen.backend.context, 0, 0, false);
 
