@@ -12,6 +12,7 @@ Directives:
   <BREAK>        Ctrl+C checking, ON or OFF.
   <BUFFERS>      The size of the disk cache. BUFFERSHIGH and HIBUFFERS are
                  the same.
+  <CHAIN>        Goes on with another configuration file.
   <CLS>          Clears the screen.
   <COUNTRY>      The country, code page and country file.
   <CPOS>         Moves the cursor.

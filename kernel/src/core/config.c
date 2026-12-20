@@ -39,6 +39,7 @@ static const struct
     config_directive directive;
 } directives[] = {
     {        "BREAK",       CONFIG_BREAK},
+    {        "CHAIN",       CONFIG_CHAIN},
     {          "CLS",         CONFIG_CLS},
     {         "CPOS",        CONFIG_CPOS},
     {         "ECHO",        CONFIG_ECHO},

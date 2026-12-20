@@ -74,6 +74,7 @@ extern "C"
         CONFIG_CPOS,
         CONFIG_TIMEOUT,
         CONFIG_SWITCH,
+        CONFIG_CHAIN,  ///< DR-DOS's: goes on with another CONFIG.SYS file.
     } config_directive;
 
     /** One line of CONFIG.SYS. Its strings point into the text, which must outlive it; they are not terminated. */

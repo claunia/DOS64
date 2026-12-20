@@ -965,8 +965,7 @@ hardware or feature does not apply).
   - [x] `LOCK` without a password takes the User Key or the Master Key when security is on
 - [x] CONFIG.SYS: DR-DOS 6's `HIBUFFERS`, `HIDEVICE`, `HIDOS` and `HIINSTALL`, its names of `BUFFERSHIGH`,
       `DEVICEHIGH`, `DOS=HIGH` and `INSTALLHIGH`
-- [ ] CONFIG.SYS: DR-DOS 6's directives that DOS64 does not take yet (User Guide, chapter 11): `CHAIN`, `DRIVPARM`,
-      `FCBS` and `HISTORY`
+- [x] CONFIG.SYS: DR-DOS 6's `CHAIN` (User Guide, chapter 11); its `DRIVPARM`, `FCBS` and `HISTORY` are left out
 - [ ] `FILELINK`
 - [ ] `DELTREE`: what DR-DOS 6's `XDEL` does besides: `/S` deletes a pattern's files in every subdirectory and keeps
       the directories, `/D` removes the subdirectories left empty, `/O` overwrites files before deleting them so

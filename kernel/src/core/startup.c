@@ -71,6 +71,10 @@ static struct
 
 static unsigned install_count;
 
+#define CHAIN_DEPTH 8  ///< Files CHAIN goes through at most, so that a loop cannot hang start-up.
+
+static char chained[FS_PATH_MAX];  ///< The file a CHAIN line goes on with, or empty.
+
 /** True when @p path names a program, a .EXE or .COM file. */
 static bool is_program(const char *path)
 {
@@ -493,6 +497,27 @@ static bool apply(void *context, const config_line *line)
         case CONFIG_SWITCH:
             // Only the walk itself follows these; in an INCLUDEd block they are passed over.
             break;
+        case CONFIG_CHAIN:
+        {
+            // DR-DOS's: the rest is another file's, when there is one; without it, this one goes on (D244).
+            char       path[sizeof(chained)];
+            fs_volume *volume;
+            fs_entry   entry;
+
+            copy_value(path, sizeof(path), line->value, line->value_length);
+
+            if(!line->value_length)
+                error_at(line);
+            else if(vfs_lookup(path, &volume, &entry) == FS_OK && !(entry.attributes & FS_ATTR_DIRECTORY))
+            {
+                base_strlcpy(chained, path, sizeof(chained));
+                return false;
+            }
+            else
+                klog("config", "line %u: CHAIN to %s, which is not there", line->number, path);
+
+            break;
+        }
         case CONFIG_STACKS:
         case CONFIG_DOS:
             // Nothing to do in a 64-bit system: there are no interrupt stacks to give, nor memory below 1 MiB.
@@ -545,18 +570,11 @@ static int64_t sys_config_info(syscall_frame *frame)
     return user_write((void *)SYSCALL_ARG0(frame), &settings, sizeof(settings));
 }
 
-/** Reads \\CONFIG.SYS from the boot drive, or gives NULL when there is none. */
-static char *read_config(size_t *length)
+/** Reads a CONFIG.SYS file, or gives NULL when there is none. */
+static char *read_config_file(const char *path, size_t *length)
 {
-    int boot = drives_boot();
-
-    if(boot < 0) return NULL;
-
-    char       path[] = "?:\\CONFIG.SYS";
     fs_volume *volume;
     fs_entry   entry;
-
-    path[0] = (char)('A' + boot);
 
     if(vfs_lookup(path, &volume, &entry) != FS_OK || entry.size == 0 || entry.size > CONFIG_MAX_BYTES)
     {
@@ -576,6 +594,19 @@ static char *read_config(size_t *length)
     klog("config", "%s, %u bytes", path, (unsigned)*length);
 
     return text;
+}
+
+/** Reads \\CONFIG.SYS from the boot drive, or gives NULL when there is none. */
+static char *read_config(size_t *length)
+{
+    int boot = drives_boot();
+
+    if(boot < 0) return NULL;
+
+    char path[] = "?:\\CONFIG.SYS";
+
+    path[0] = (char)('A' + boot);
+    return read_config_file(path, length);
 }
 
 /**
@@ -721,6 +752,24 @@ void startup_config(void)
     if(text) config_walk_with(text, length, settings.config[0] ? settings.config : NULL, apply, choose, NULL);
 
     kfree(text);
+
+    // CHAIN: another file's lines, with the menu item chosen, and those it chains to, a few deep (D244).
+    for(int depth = 0; chained[0] && depth < CHAIN_DEPTH && settings.start != DOS64_START_BYPASS; depth++)
+    {
+        char path[sizeof(chained)];
+
+        base_strlcpy(path, chained, sizeof(path));
+        chained[0] = '\0';
+        raw        = read_config_file(path, &raw_length);
+        text = raw ? read_lines(raw, raw_length, raw, raw_length, settings.config[0] ? settings.config : NULL, &length)
+                   : NULL;
+
+        kfree(raw);
+
+        if(text) config_walk_with(text, length, settings.config[0] ? settings.config : NULL, apply, choose, NULL);
+
+        kfree(text);
+    }
 
     // A country not selected before the lines, or another one, comes after the whole file, before INSTALL=NLSFUNC.
     bool same = selected.done && country_given && settings.country == selected.country &&

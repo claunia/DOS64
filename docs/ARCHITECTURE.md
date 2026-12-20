@@ -4306,3 +4306,14 @@ security directory, as LOCK draws its screens (D240), with lib/ansi's `screen.c`
 waits, so that Ctrl+C cannot skip it. DOS64's LOGIN.TXT and LOGIN.ERR are its own, in `\DOS64`, the security directory
 until LOGIN is given another. LOCK without a password takes the same keys while security is on, as DR DOS 6's did; a
 password given to LOCK is then the only one that unlocks it.
+
+### D244: CONFIG.SYS takes DR-DOS 6's CHAIN, not DRIVPARM, FCBS or HISTORY
+
+2026-12-20. DR DOS 6's CHAIN goes on with another configuration file, when it is there, never coming back to the first;
+DOS64 stops walking the file at the line and walks the other one, read as CONFIG.SYS is, with the menu item chosen,
+eight files deep at most so that files chaining to each other cannot hang start-up; INSTALL lines of all of them run
+after the last. When the file is not there, the line is passed over, as DR-DOS does. DRIVPARM, FCBS and HISTORY are left
+out: DRIVPARM's drive parameters are for BIOS floppy drives, which DOS64's drivers find themselves; FCBS limits FCBs,
+which DOS64's programs do not use and the VDM's DOS keeps for itself; and HISTORY's line editing of programs' input is
+COMMAND.COM's own on DOS64. CONFIG.SYS files that have them get "Unrecognized command in CONFIG.SYS" for those lines,
+the rest applying.

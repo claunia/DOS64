@@ -1,0 +1,29 @@
+.topic CHAIN
+.title CHAIN (CONFIG.SYS)
+Goes on with another configuration file in place of the rest of
+CONFIG.SYS, as DR-DOS does.
+
+  CHAIN=[drive:][path]filename
+
+When the file is there, DOS64 leaves the file it was reading and carries
+out the other file's lines, never coming back. When it is not, the line is
+passed over and the file goes on.
+.page Notes
+The other file is read as CONFIG.SYS is: its lines may ask with ?, jump
+with GOTO, GOSUB and SWITCH, and have blocks; with a start-up menu, the
+item chosen in CONFIG.SYS picks the blocks of the other file too. It may
+CHAIN to another file again, eight files deep at most, so that two files
+that chain to each other cannot stop DOS64 from starting.
+
+Give the drive in the paths of DEVICE and INSTALL lines of a file on
+another drive: they are not looked for beside it. INSTALL lines of both
+files run after the last file, as they do after CONFIG.SYS.
+
+Related: <CONFIG.SYS>, <INCLUDE>, <SWITCH>
+.page Examples
+  CHAIN=D:\CONFIG.SYS
+    Takes the rest of the configuration from D:\CONFIG.SYS, when it is
+    there.
+
+  ?"Use the network configuration"CHAIN=C:\NET\CONFIG.SYS
+    Asks first, then goes on with C:\NET\CONFIG.SYS.

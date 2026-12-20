@@ -131,6 +131,8 @@ TEST(Config, ParsesDirectivesAndValues)
     EXPECT_EQ(parse("HIINSTALL=C:\\TSR.EXE").directive, CONFIG_INSTALL);
     EXPECT_EQ(parse("HIBUFFERS=20").directive, CONFIG_BUFFERS);
     EXPECT_EQ(parse("HIDOS=ON").directive, CONFIG_DOS);
+    EXPECT_EQ(parse("CHAIN=D:\\CONFIG.SYS").directive, CONFIG_CHAIN);
+    EXPECT_EQ(value(parse("CHAIN = D:\\CONFIG.SYS")), "D:\\CONFIG.SYS");
 
     // DEVICE takes no such options.
     EXPECT_EQ(value(parse("DEVICE=/L:1 C:\\X.SYS")), "/L:1 C:\\X.SYS");
