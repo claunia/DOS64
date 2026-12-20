@@ -53,6 +53,12 @@ void klog_screen(bool on);
 /** With the log on the screen, goes on with it through the console's text once the console has started. */
 void klog_screen_console(void);
 
+/** Writes the log to COM1, or not, as LOADER.INI's log= says (D262); it does unless told. */
+void klog_serial(bool on);
+
+/** Whether the log goes to COM1: panics and the debug monitor follow it. */
+bool klog_on_serial(void);
+
 /**
  * Draws each log line on the screen at once instead of at the next flush, which only comes with the tick: for code
  * that runs to its end without waiting, such as switching off, where the last lines are the ones that matter.

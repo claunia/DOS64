@@ -142,6 +142,8 @@ static void progress(const dos64_boot_info *info, unsigned step)
 
 __attribute__((ms_abi)) _Noreturn void kernel_entry(dos64_boot_info *info)
 {
+    // Before the first line of the log: COM1 may be the programs' alone.
+    klog_serial(!(info->flags & DOS64_BOOT_LOG_NO_SERIAL));
     progress(info, 4);
     serial_init();
     progress(info, 5);

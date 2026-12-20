@@ -101,11 +101,19 @@ static void console_putc(char c)
     screen.used = 0;
 }
 
+/// The log on COM1: LOADER.INI's log=screen and log=none leave it to programs (D262).
+static bool on_serial = true;
+
+void klog_serial(bool on) { on_serial = on; }
+
+bool klog_on_serial(void) { return on_serial; }
+
 static void sink(void *context, char c)
 {
     (void)context;
     ring[written++ % KLOG_RING_SIZE] = c;
-    serial_putc(c);
+
+    if(on_serial) serial_putc(c);
 
     if(screen.console)
         console_putc(c);

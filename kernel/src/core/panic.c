@@ -80,14 +80,13 @@ static void out(void *context, char c)
 
     (void)context;
 
-    if(line_start)
-    {
+    if(line_start && klog_on_serial())
         for(const char *tag = "[panic] "; *tag; tag++) serial_putc(*tag);
 
-        line_start = false;
-    }
+    line_start = false;
 
-    serial_putc(c);
+    if(klog_on_serial()) serial_putc(c);
+
     screen_putc(c);
 
     if(c == '\n') line_start = true;
@@ -122,7 +121,8 @@ static void begin(void)
         screen.column  = MARGIN;
     }
 
-    serial_putc('\n');
+    if(klog_on_serial()) serial_putc('\n');
+
     screen.color = HIGHLIGHT;
     say("DOS64 has stopped because of a fatal error.\n\n");
     screen.color = FOREGROUND;

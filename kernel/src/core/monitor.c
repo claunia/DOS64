@@ -665,6 +665,9 @@ static void on_tick(uint64_t ticks)
 
 void monitor_init(void)
 {
+    // It reads COM1: without the log there, COM1 is the programs' (D262).
+    if(!klog_on_serial()) return;
+
     timer_on_tick(on_tick);
     klog("monitor", "debug monitor on COM1, type help");
 }
