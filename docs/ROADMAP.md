@@ -1431,7 +1431,24 @@ included.
 
 ---
 
-## M28. Video drivers
+## M28. Virtual machine shared folders
+
+The folders that VMware and VirtualBox share with their guests, as drive letters through the redirector, as SMB's
+shares are (D147).
+
+- [ ] VMware shared folders as drive letters: a network redirector driver, `VMHGFS.SYS`, speaking VMware's HGFS
+      protocol through the guest RPC channel (the backdoor I/O port, or VMCI), loaded as SMB.SYS is (D147), with
+      `NET USE`-style mapping of the shares the host offers
+- [ ] VirtualBox shared folders as drive letters: a network redirector driver, `VBOXSF.SYS`, calling the shared
+      folders service through HGCM on the VMM device (`80EE:CAFE`), with the same mapping of the folders the host
+      offers
+
+**Exit criteria:** in VMware and in VirtualBox, the folders the host shares are mapped to drive letters, and `DIR`,
+`COPY` and `XCOPY` work on them both ways, long names included.
+
+---
+
+## M29. Video drivers
 
 DOS64 draws on the framebuffer the firmware's GOP leaves it, in the mode the loader chose before leaving UEFI's boot
 services (D012, D076), as Linux's efifb and simpledrm do: it works on every UEFI computer, but the mode cannot change
@@ -1555,12 +1572,6 @@ Wanted someday, not scheduled in any milestone.
       RAM and the sound font)
 - [ ] A speed summary at the end of `COPY`, and of `MOVE` when it copies to another drive (not when it renames on the
       same drive): the bytes copied, the time taken and the throughput
-- [ ] VMware shared folders as drive letters: a network redirector driver, `VMHGFS.SYS`, speaking VMware's HGFS
-      protocol through the guest RPC channel (the backdoor I/O port, or VMCI), loaded as SMB.SYS is (D147), with
-      `NET USE`-style mapping of the shares the host offers
-- [ ] VirtualBox shared folders as drive letters: a network redirector driver, `VBOXSF.SYS`, calling the shared
-      folders service through HGCM on the VMM device (`80EE:CAFE`), with the same mapping of the folders the host
-      offers
 - [ ] The SDK's API in `<dos64.h>`, as DOS compilers had the DOS calls in `<dos.h>`: every DOS64 API function, now in
       `<dos64/dos64.h>`, declared there, and the IOCTL constants, now among the system call numbers of
       `<dos64/syscalls.h>`, in an `<ioctl.h>` of their own; DOS64's programs, the ports and the samples moved to them

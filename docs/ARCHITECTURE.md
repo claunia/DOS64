@@ -3870,7 +3870,7 @@ AX=4F15h did on BIOS machines. UEFI's GOP drivers read it themselves, and may in
 looks for them on the handle of the GOP it chose, the active one first, and copies up to 1 KiB, the base block and seven
 extensions, into BootInfo, whose version becomes 2; `DOS64_SYS_VIDEO_EDID` gives it to programs, which read it as they
 please: SYSINFO decodes the base block. Firmware that installs neither, as OVMF's video drivers do not, gives none, and
-the system call says so. The native drivers of M28 will read the EDID themselves.
+the system call says so. The native drivers of M29 will read the EDID themselves.
 
 ### D220: REXX is Regina, built as its DOS port on a layer over DOS64's API
 
