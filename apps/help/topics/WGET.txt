@@ -25,13 +25,24 @@ WGET [switches] URL [URL...]
   -b          Writes its messages to WGET-LOG, as in the background.
   --user=NAME --password=PASSWORD
               For servers that ask.
+  --no-check-certificate
+              Goes on, with a warning, when the server's certificate
+              cannot be trusted.
+  --ca-certificate=FILE
+              Also trusts the certificates FILE's authorities signed.
   -h          Shows every switch; -V the version.
 .page Notes
-URLs are http:// and ftp://. Files are saved under the names the server
-gives, made into names DOS64 takes: characters files cannot have become
-%XX. With -r each site gets a directory of its name. The patterns of -A,
--R, -I and -X, and of FTP's URLs, are DOS's wildcards, * and ?, which
-match without regard to case, as DOS's names.
+URLs are http://, https://, ftp:// and ftps://. Files are saved under the
+names the server gives, made into names DOS64 takes: characters files
+cannot have become %XX. With -r each site gets a directory of its name.
+The patterns of -A, -R, -I and -X, and of FTP's URLs, are DOS's wildcards,
+* and ?, which match without regard to case, as DOS's names.
+
+HTTPS and FTPS check the server's certificate against the authorities in
+\DOS64\CERTS\CACERT.PEM and the certificates accepted with FTP; one that
+cannot be trusted stops WGET with exit code 5. Sites that ask to be
+reached only by HTTPS are remembered in .wget-hsts, in \DOS64 unless
+HOME is set.
 
 WGET reads its settings, a line such as tries = 3 each, from WGET.INI in
 \DOS64, or from the file the WGETRC environment variable names; switches
@@ -45,8 +56,8 @@ WGET is GNU Wget 1.25.0, under the GPL, version 3 or later.
 
 Exit codes: 0 when all went well; 1 for an error; 2 for a mistake in the
 switches; 3 for a file that could not be written; 4 for a network
-failure; 6 for a name and password refused; 7 for a protocol error; 8 for
-a server's error, such as 404.
+failure; 5 for a certificate refused; 6 for a name and password refused;
+7 for a protocol error; 8 for a server's error, such as 404.
 
 Related: <FTP>, <IPCONFIG>, <NET>
 .page Examples

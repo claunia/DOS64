@@ -42,7 +42,10 @@
 // DOS's ways, as Wget had them for DJGPP: Windows' file names, _listing, wget.ini beside WGET.EXE.
 #define MSDOS 1
 
-// Features: HTTP's digest authentication and FTP's one-time passwords; no IPv6, IRI, NLS, NTLM or compression.
+// Features: HTTPS and FTPS on DOS64's TLS client (tls.c), with HSTS, HTTP's digest authentication and FTP's
+// one-time passwords; no IPv6, IRI, NLS, NTLM or compression.
+#define HAVE_SSL      1
+#define HAVE_HSTS     1
 #define ENABLE_DIGEST 1
 #define ENABLE_OPIE   1
 

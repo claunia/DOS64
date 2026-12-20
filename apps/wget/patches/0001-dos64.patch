@@ -12,11 +12,11 @@ dos64_get_info(), opened, created only when absent with DOS64_OPEN_EXCLUSIVE, re
 times with DOS64's calls, deleted with ISO C's remove(), and need no inode check, as DOS has no links; -A, -R, -I, -X
 and FTP's globs match with DOS's wildcards; the clock is dos64_microseconds(); the console's width is its text mode's;
 -O - makes standard output binary; -b goes on in the foreground, writing to its log; --ask-password reads the console
-unseen; --use-askpass runs its program through COMMAND.COM into a file; WARC's temporary files are deleted once open.
+unseen; --use-askpass runs its program through COMMAND.COM into a file; WARC's temporary files are deleted once open;
+HSTS's database is any regular file, as on Windows, and is not locked, as DOS64 runs one program at a time.
 POSIX's headers are left out of DOS64's build, strcasecmp() is gnulib's c_strcasecmp(), fseeko() and ftello() the
 SDK's dos64_fseek64() and dos64_ftell64(), and gnulib's ISO C modules give getline(), memrchr(), strchrnul() and
 strtok_r().
-
 --- a/lib/getopt.c
 +++ b/lib/getopt.c
 @@ -26,7 +26,9 @@
@@ -1469,6 +1469,106 @@ strtok_r().
  
  struct hsts_store {
    struct hash_table *table;
+@@ -344,6 +352,12 @@
+ static bool
+ hsts_file_access_valid (const char *filename)
+ {
++#ifdef __DOS64__
++  /* DOS's files have no permissions: a regular file is enough.  */
++  dos64_file_info st;
++
++  return dos64_wget_info (filename, &st) && dos64_wget_regular (&st);
++#else
+   struct stat st;
+ 
+   if (stat (filename, &st) == -1)
+@@ -358,6 +372,7 @@
+       !(st.st_mode & S_IWOTH) &&
+ #endif
+       S_ISREG (st.st_mode);
++#endif
+ }
+ 
+ /* HSTS API */
+@@ -512,8 +527,13 @@
+     {
+       if (hsts_file_access_valid (filename))
+         {
++#ifdef __DOS64__
++          dos64_file_info st;
++          FILE *fp = fopen_stat (filename, "r", &fstats);
++#else
+           struct stat st;
+           FILE *fp = fopen_stat (filename, "r", &fstats);
++#endif
+ 
+           if (!fp || !hsts_read_database (store, fp, false))
+             {
+@@ -525,8 +545,13 @@
+               goto out;
+             }
+ 
++#ifdef __DOS64__
++          if (dos64_handle_info (dos64_fileno (fp), &st) >= 0)
++            store->last_mtime = dos64_wget_time (&st.modified);
++#else
+           if (fstat (fileno (fp), &st) == 0)
+             store->last_mtime = st.st_mtime;
++#endif
+ 
+           fclose (fp);
+         }
+@@ -551,30 +576,50 @@
+ void
+ hsts_store_save (hsts_store_t store, const char *filename)
+ {
++#ifdef __DOS64__
++  dos64_file_info st;
++  FILE *fp = NULL;
++#else
+   struct stat st;
+   FILE *fp = NULL;
+   int fd = 0;
++#endif
+ 
+   if (filename && hash_table_count (store->table) > 0)
+     {
+       fp = fopen (filename, "a+");
+       if (fp)
+         {
++#ifdef __DOS64__
++          /* DOS64 runs one program at a time: nothing else changes the
++             file while it is open.  */
++#else
+           /* Lock the file to avoid potential race conditions */
+           fd = fileno (fp);
+           flock (fd, LOCK_EX);
++#endif
+ 
+           /* If the file has changed, merge the changes with our in-memory data
+              before dumping them to the file.
+              Otherwise we could potentially overwrite the data stored by other Wget processes.
+            */
++#ifdef __DOS64__
++          if (store->last_mtime && dos64_wget_info (filename, &st)
++              && dos64_wget_time (&st.modified) > store->last_mtime)
++#else
+           if (store->last_mtime && stat (filename, &st) == 0 && st.st_mtime > store->last_mtime)
++#endif
+             hsts_read_database (store, fp, true);
+ 
+           /* We've merged the latest changes so we can now truncate the file
+              and dump everything. */
++#ifdef __DOS64__
++          fseek (fp, 0, SEEK_SET);
++          dos64_truncate (dos64_fileno (fp));
++#else
+           fseek (fp, 0, SEEK_SET);
+           ftruncate (fd, 0);
++#endif
+ 
+           /* now dump to the file */
+           hsts_store_dump (store, fp);
 --- a/src/html-parse.c
 +++ b/src/html-parse.c
 @@ -352,7 +352,7 @@

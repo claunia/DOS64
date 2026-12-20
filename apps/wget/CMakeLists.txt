@@ -17,8 +17,8 @@
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
 # Builds WGET.EXE with the DOS64 SDK: GNU Wget 1.25.0, from third_party/wget, with DOS64's patch, on DOS64's API
-# (D111): its files and connections on DOS64's calls, and the portable gnulib modules of the release it needs,
-# configured by hand in config.h, as GZIP's are.
+# (D111): its files, connections and TLS (tls.c) on DOS64's calls, and the portable gnulib modules of the release it
+# needs, configured by hand in config.h, as GZIP's are.
 
 cmake_minimum_required(VERSION 3.25)
 project(wget LANGUAGES C)
@@ -59,10 +59,11 @@ list(TRANSFORM gnulib PREPEND "${DESTINATION}/lib/")
 list(APPEND sources ${gnulib})
 list(TRANSFORM sources APPEND ".c")
 
-add_executable(wget dos64.c ${sources})
+add_executable(wget dos64.c tls.c ${sources})
 target_include_directories(wget PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_CURRENT_SOURCE_DIR}/include"
                                         "${generated}" "${DESTINATION}/lib" "${DESTINATION}/src")
 target_compile_definitions(wget PRIVATE HAVE_CONFIG_H)
+target_link_libraries(wget PRIVATE dos64tls mbedtls mbedx509 mbedcrypto)
 # HTTPS and FTPS through DOS64's TLS client and mbedTLS (D146).
 target_compile_options(wget PRIVATE -w)
 set_target_properties(wget PROPERTIES OUTPUT_NAME WGET SUFFIX ".EXE" C_STANDARD 23)
