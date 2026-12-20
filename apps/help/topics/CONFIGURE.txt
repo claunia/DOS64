@@ -10,6 +10,10 @@ CONFIGURE [/MONO]
 
   /MONO  Uses no colours.
 .page Pages
+Index:
+Categories The categories, to go to one at once; Next and Back then go on
+           through the others.
+
 Regional settings:
 Country    The country, for dates, times, numbers and sorting: CONFIG.SYS's
            COUNTRY=.
@@ -29,8 +33,10 @@ Changes    Every line each file gains (+) and loses (-), file by file. Write
            writes the files that change; Cancel, or Esc on any page, leaves
            them as they were.
 
-Pages that do not apply are passed over: the code page's when the country
-has only one.
+Keys: Enter or Alt+N goes to the next page, Alt+B to the one before, Home
+to the index and End to the changes, from any page; Esc cancels. Pages
+that do not apply are passed over: the code page's when the country has
+only one.
 .page Notes
 CONFIGURE changes only the lines of its settings: every other line of
 CONFIG.SYS and AUTOEXEC.BAT stays as it was. With a boot menu's blocks,

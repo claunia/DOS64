@@ -97,14 +97,21 @@ unsigned configure_buttons(tui_control *controls, unsigned at, int row, bool fir
 
 int configure_run(const char *title, tui_control *controls, unsigned count, int rows, int focus)
 {
-    tui_dialog dialog = {.title    = title,
-                         .row      = -1,
-                         .column   = -1,
-                         .rows     = rows,
-                         .columns  = 76,
-                         .controls = controls,
-                         .count    = count,
-                         .focus    = focus};
+    // End goes to the changes from any page, and Home to the index.
+    static const tui_dialog_key keys[] = {
+        { TUI_KEY_END, CONFIGURE_SUMMARY},
+        {TUI_KEY_HOME,   CONFIGURE_INDEX}
+    };
+    tui_dialog dialog = {.title     = title,
+                         .keys      = keys,
+                         .key_count = 2,
+                         .row       = -1,
+                         .column    = -1,
+                         .rows      = rows,
+                         .columns   = 76,
+                         .controls  = controls,
+                         .count     = count,
+                         .focus     = focus};
     int        r      = tui_dialog_run(&configure.screen, &dialog);
 
     return r < 0 ? CONFIGURE_CANCEL : r;
@@ -309,6 +316,48 @@ static int summary_page(bool first)
     return configure_run("Changes", controls, n, rows, (int)n - 2);
 }
 
+/// The index: the categories, to go to one at once.
+
+static struct
+{
+    const configure_page *pages;
+    const char *const    *categories;
+    int                   count;
+} wizard;
+
+/** Whether page @p p is shown now. */
+static bool shown(int p) { return !wizard.pages[p].applies || wizard.pages[p].applies(); }
+
+/** The first page: the categories, each going to its first page shown, and the changes. */
+static int index_page(bool first)
+{
+    char *items[MAX_PAGES];
+    int   targets[MAX_PAGES], count = 0, selected = 0;
+
+    (void)first;
+
+    for(int p = 1; p < wizard.count; p++)
+    {
+        if(!shown(p) || (count && wizard.categories[targets[count - 1]] == wizard.categories[p])) continue;
+
+        targets[count] = p;
+        items[count++] = (char *)wizard.categories[p];
+    }
+
+    int r = configure_list_page("Categories",
+                                "CONFIGURE asks for DOS64's settings on pages in these categories, each showing "
+                                "what is set now and explaining what it does. Choose a category to go to it at "
+                                "once; Next and Back then go on through the others. On any page, Home comes back "
+                                "here, and End goes to the last page, which lists every change before anything "
+                                "is written.",
+                                "The categories:", items, (unsigned)count, &selected, true);
+
+    if(r != CONFIGURE_NEXT) return r;
+
+    configure.go_to = targets[selected];
+    return CONFIGURE_GOTO;
+}
+
 /** Writes a file's new text, the old file kept as its backup: false when it cannot. */
 static bool write_file(const configure_file *file)
 {
@@ -397,10 +446,13 @@ int main(int argc, char **argv)
 
     locate(dos64_get_pib()->program);
 
-    // Every subject's pages, category by category, then the summary.
+    // The index, every subject's pages, category by category, then the summary.
     static configure_page pages[MAX_PAGES];
     static const char    *categories[MAX_PAGES];
     int                   count = 0;
+
+    categories[count] = "Index";
+    pages[count++]    = (configure_page){"Categories", index_page, NULL};
 
     for(size_t s = 0; s < SUBJECTS; s++)
     {
@@ -415,6 +467,9 @@ int main(int argc, char **argv)
 
     categories[count] = "Review";
     pages[count++]    = (configure_page){"Changes", summary_page, NULL};
+    wizard.pages      = pages;
+    wizard.categories = categories;
+    wizard.count      = count;
 
     if(!tui_dos64_open(&configure.screen, mono ? &tui_theme_mono : &tui_theme_dos))
     {
@@ -452,7 +507,7 @@ int main(int argc, char **argv)
 
         char status[80], heading[100];
 
-        snprintf(status, sizeof(status), "Enter=Next  Esc=Cancel  %s", pages[page].title);
+        snprintf(status, sizeof(status), "Enter=Next  Home=Index  End=Changes  Esc=Cancel  %s", pages[page].title);
 
         if(of > 1)
             snprintf(heading, sizeof(heading), " DOS64 Configuration: %s, page %d of %d", categories[page], place, of);
@@ -470,7 +525,16 @@ int main(int argc, char **argv)
 
         if(r == CONFIGURE_CANCEL) break;
 
-        direction = r == CONFIGURE_BACK ? -1 : 1;
+        if(r == CONFIGURE_SUMMARY || r == CONFIGURE_GOTO || r == CONFIGURE_INDEX)
+        {
+            // The summary, the index, or the page the index chose; End on the summary and Home on the index stay.
+            page      = r == CONFIGURE_GOTO ? configure.go_to : r == CONFIGURE_INDEX ? 0 : count - 1;
+            direction = 1;
+            continue;
+        }
+        else
+            direction = r == CONFIGURE_BACK ? -1 : 1;
+
         page += direction;
 
         if(page < 0) page = 0;

@@ -76,6 +76,9 @@ enum
     CONFIGURE_NEXT = 1,
     CONFIGURE_BACK,
     CONFIGURE_CANCEL,
+    CONFIGURE_SUMMARY,  ///< End, on any page: to the last page, the changes.
+    CONFIGURE_INDEX,    ///< Home, on any page: to the first, the index of categories.
+    CONFIGURE_GOTO,     ///< The index: to the page in configure.go_to.
 };
 
 /** CONFIGURE's own state. */
@@ -85,6 +88,7 @@ extern struct configure
     char           directory[260];  ///< \DOS64, where CONFIGURE and the system's files are.
     char           boot;            ///< The drive DOS64 started from, COMMAND.COM's.
     configure_file files[FILE_COUNT];
+    int            go_to;  ///< The page the index chose.
 } configure;
 
 /** A file's text, as it will be written. */
