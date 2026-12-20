@@ -2077,3 +2077,59 @@ Wanted someday, not scheduled in any milestone.
       VAT for discs written once, and 2.50's metadata partition), file entries and extended file entries, long names
       in OSTA's Unicode with 8.3 aliases, and its times; then writing, on hard disks and rewritable media. Its HELP
       topic, its CONFIGURE page, and a LEMU scenario with images `mkudffs` makes, on a CD and a hard disk
+
+## SDK libraries
+
+Third-party libraries the SDK could bundle, beside the mbedTLS, zlib and Zstandard it has (D146, D213), so that
+programs and ports find them already built for DOS64, not scheduled in any milestone. Each is a submodule in
+`third_party/` with its pinned version documented, really ported to DOS64 as it is to Windows: a DOS64 section in its
+patch, or a `dos64.c`, on `libdos64` and ISO C, never a POSIX layer (D109, D111). Each goes in the SDK's sysroot with
+its headers, its CMake package file (so that `find_package()` finds it), its license in `sysroot/share/licenses`, a
+line in the SDK's README, and a test or sample program run in a LEMU scenario; and in the on-target `\DEV` kit.
+
+- [ ] First a decision in the log: which licenses the SDK's libraries may have, as programs built with the SDK may
+      carry any license (permissive ones linked statically; LGPL ones, such as FluidSynth's and Munt's, only as DOS64
+      DLLs a program can be relinked against; no GPL ones), how a library's optional parts are chosen for the SDK's
+      build, and whether each is built once for programs and again, freestanding, for drivers, as mbedTLS is (D148)
+- [ ] zlib's `gz*` functions (zlib license) on DOS64's files, which the SDK's zlib leaves out, in a DOS64 section of
+      `gzlib.c`; and minizip-ng (zlib) for ZIP archives, its file and time functions on DOS64's
+- [ ] libbz2 (bzip2-1.0.6 license, already `third_party/bzip2` for `BZIP2.EXE`) in the sysroot as `libbz2`
+- [ ] liblzma from XZ Utils (0BSD), without its threaded encoder, for `.xz` and `.lzma` data
+- [ ] LZ4 (BSD-2-Clause) and Brotli (MIT), the fast compressor and the one HTTP and WOFF2 fonts use
+- [ ] libarchive (BSD-2-Clause) in the sysroot, after its backlog task takes CMake's copy off its POSIX layer, built
+      with zlib, bzip2, liblzma, LZ4 and Zstandard: tar, cpio, ZIP, 7z, ISO 9660 and the rest for any program
+- [ ] PCRE2 (BSD-3-Clause), 8-bit and 32-bit, without its JIT at first: the regular expressions ports need, as DOS64
+      has no `regcomp()`; the JIT after, on executable memory DOS64 gives
+- [ ] Expat (MIT) and libxml2 (MIT), libxml2 without its HTTP and FTP clients and with its I/O on DOS64's files
+- [ ] cJSON (MIT) for JSON, and inih (BSD-3-Clause) for INI files, as DOS's programs keep their settings
+- [ ] SQLite (public domain) with a VFS of DOS64's own, `os_dos64.c` beside its `os_unix.c` and `os_win.c`: files,
+      locking through `dos64_lock()` and the sharing modes (D264), so that a database on a network drive is shared
+      safely, time and randomness from `RANDOM$`; its shell built as `SQLITE3.EXE`, an additional program
+- [ ] Lua 5.4 (MIT): the library, `require` loading C modules from DOS64 DLLs, `os` and `io` on ISO C; `LUA.EXE` and
+      `LUAC.EXE` as an additional program
+- [ ] libffi (MIT), Win64's calling convention, for interpreters and bindings that call C at run time
+- [ ] PDCurses (public domain) with a DOS64 platform of its own beside its DOS, OS/2 and Windows ones, on DOS64's
+      console, key events and mouse: text-mode user interfaces, and the curses programs that are ported
+- [ ] libpng (libpng license), libjpeg-turbo (IJG and BSD-3-Clause, its SIMD with the SDK's NASM), giflib (MIT) and
+      libwebp (BSD-3-Clause); and the stb headers (MIT or public domain), `stb_image`, `stb_image_write`,
+      `stb_truetype` and `stb_vorbis`, for programs that want one header
+- [ ] FreeType (FreeType License) and HarfBuzz (MIT): scalable fonts and text shaping for Sapphire's programs and
+      ports, FreeType built with zlib, libpng and Brotli
+- [ ] libogg, libvorbis and FLAC (BSD-3-Clause), Opus and opusfile (BSD-3-Clause), and dr_libs (MIT-0 or public
+      domain) for MP3 and WAV: decoding the sound programs play through `DOS64_SYS_AUDIO_*` (M16)
+- [ ] libxmp (MIT): MOD, S3M, XM, IT and the other tracker modules, for games and players
+- [ ] SpeexDSP (BSD-3-Clause, already a submodule for the VDM): resampling and echo cancelling
+- [ ] FluidSynth (LGPL-2.1-or-later) and Munt's libmt32emu (LGPL-2.1-or-later), already submodules for the VDM, as
+      DLLs (by the license decision above): General MIDI from a sound font and the MT-32's sound for programs
+- [ ] After SDL's backlog task: SDL_image, SDL_mixer, SDL_ttf and SDL_net (zlib) for SDL2 and SDL3, on the libraries
+      above; and PhysicsFS (zlib), the archives-as-directories games read their data through
+- [ ] Dear ImGui (MIT) with a backend on DOS64's graphics modes, keyboard and mouse, and one on SDL's
+- [ ] TinyGL (Fabrice Bellard's, zlib-style license) or PortableGL (MIT): a software OpenGL subset for 3D programs
+      and ports, drawing into a buffer shown through `DOS64_SYS_VIDEO_MAP`
+- [ ] Box2D (MIT) and Chipmunk2D (MIT), physics for games
+- [ ] libcurl (curl license) on mbedTLS through `libdos64tls`'s certificates (D151, D152) and DOS64's sockets and
+      resolver (M15), with nghttp2 (MIT) for HTTP/2: HTTP, HTTPS, FTP and the rest for every program; `CURL.EXE` as an
+      additional program. ClamAV's `FRESHCLAM` task then links it from the sysroot
+- [ ] libssh2 (BSD-3-Clause) on mbedTLS, which rsync's SSH transport needs, for SSH and SFTP in any program
+- [ ] GoogleTest (BSD-3-Clause, already a submodule for the host's tests) built for DOS64, and Unity (MIT) for C:
+      programs' own unit tests run on DOS64
