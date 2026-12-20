@@ -1,4 +1,4 @@
-# M19: packages
+# M18: packages
 
 PKG's scenario runs in the disk variant, `tests/lemu/vms/run-vm.sh disk`, with a second disk holding a repository:
 a FAT image with `\PACKAGES`, holding `DOS64.PKG` and `DEMOS.PKG` from `<build>/packages` and two FreeDOS packages

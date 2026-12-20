@@ -2566,7 +2566,7 @@ the middle of the shell's line.
 2026-12-18. USB Ethernet adapters with vendors' own protocols (ASIX's AX88772 and AX88179, Realtek's RTL8152 and
 RTL8153) get a loadable module each, as OpenBSD and Linux have a driver each, so that `CONFIG.SYS` loads only what a
 machine has: `ASIX.SYS`, `AX88179.SYS`, `RTL8152.SYS`. `USBNET.SYS` keeps the classes (RNDIS, CDC-ECM, CDC-NCM); iPhones
-have `IPHETH.SYS`, which M18's pairing will join. Each module links the same common part, `drivers/net/usbnet/usbnet.c`,
+have `IPHETH.SYS`, which M19's pairing will join. Each module links the same common part, `drivers/net/usbnet/usbnet.c`,
 with a file of its own that defines its `dos64_link_name` and a `usbnet_module`: whether it takes the classes, whether
 it takes iPhones, and a table of the vendor and product IDs it takes, each with its chip. The common part finds the
 device, sets up its bulk endpoints, keeps its bulk IN endpoint listening into a ring, polls it with NAPI, sends frames,

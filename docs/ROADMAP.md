@@ -599,7 +599,7 @@ sample that links into a working program.
       RTL8152, RTL8153, RTL8153B, RTL8153D, RTL8156 and RTL8156B; not the RTL8157 and RTL8159, whose PHY needs firmware
 - [ ] Test `ASIX.SYS`, `AX88179.SYS` and `RTL8152.SYS` on real adapters: DHCP, PING with 1400 bytes, a large SMB
       copy, and unplugging the cable and the adapter
-- [ ] Test iPhone USB tethering on real hardware: DHCP from Personal Hotspot, PING and DNS through it, once M18
+- [ ] Test iPhone USB tethering on real hardware: DHCP from Personal Hotspot, PING and DNS through it, once M19
       pairs DOS64 with the iPhone
 - [x] CDC-NCM USB network devices in `USBNET.SYS`: NCM's transfer blocks (NTH16 and NDP16) around the frames
 - [x] LEMU's e1000 82543GC (`e1000-82543gc`), which E1000.SYS already takes (LEMU, unlike QEMU, has these cards)
@@ -647,7 +647,7 @@ sample that links into a working program.
       password change
 - [x] mbedTLS in the SDK: the library (Apache-2.0) as a third-party submodule, built for DOS64 programs with its
       entropy from the CPU's RDSEED and RDRAND, and a small TLS client interface over DOS64's sockets for programs,
-      `<dos64/tls.h>`; M18's iPhone pairing uses it too (D146)
+      `<dos64/tls.h>`; M19's iPhone pairing uses it too (D146)
 - [x] The SMB client as a loadable driver outside the kernel (`SMB.SYS`), as the NIC drivers are (D128): the client and
       the redirector move out of the kernel, which offers loadable drivers what a network redirector needs (drive
       letters it serves, the file operations through it, sockets in the kernel); it is loaded by `DEVICE=` or `DEVLOAD`,
@@ -983,34 +983,7 @@ hardware or feature does not apply).
 
 ---
 
-## M18. iPhone pairing
-
-An iPhone sends nothing through USB tethering until the computer it trusts opens a lockdown session with it, on
-every connection: tested on Linux, `ipheth` has no carrier while `usbmuxd` is stopped, even with the phone paired, and
-gets one as soon as `usbmuxd` runs. `IPHETH.SYS` sees a link, but its bulk transfers time out. This milestone makes
-DOS64 a computer the iPhone trusts, from what libimobiledevice and usbmuxd show of the protocols.
-
-- [ ] usbmux: the protocol on the iPhone's management interface (class `FF`, subclass `FE`, protocol `02`), its
-      version handshake and TCP-like connections to the phone's services
-- [ ] Property lists: XML plist reading and writing in `lib/`, for lockdown's messages, with unit tests
-- [ ] Lockdown: `QueryType`, `GetValue`, and the length-prefixed plist messages to `lockdownd` on port 62078
-- [ ] Pairing keys: an RSA key for the host, and X.509 certificates for the host, its root and the device, made from
-      the phone's `DevicePublicKey`, with mbedTLS
-- [ ] Pairing: the `Pair` request, the Trust prompt on the iPhone (waiting while it is shown, and the messages when it
-      is denied or the phone is locked), and the pairing record (`HostID`, `SystemBUID`, keys, certificates, the
-      escrow bag) stored on the boot drive in `\DOS64\LOCKDOWN`
-- [ ] Session: `StartSession` with the stored record and TLS over the usbmux connection, on each connection of a
-      paired iPhone; a phone that has forgotten the pairing (`InvalidHostID`) is paired again
-- [ ] `IPHETH.SYS` runs the session before it starts tethering, and chooses the configuration Linux uses for it
-      (configuration 4 on a recent iPhone)
-- [ ] A program to pair, list and forget iPhones, like `idevicepair` (`pair`, `validate`, `unpair`)
-
-**Exit criteria:** on real hardware, a recent iPhone with Personal Hotspot shows the Trust prompt once, then gets
-DHCP, PING and DNS through `IPHETH.SYS` each time it is plugged in.
-
----
-
-## M19. Packages
+## M18. Packages
 
 DOS64 is installed, updated and extended through packages (D213): DOS64 itself is one package, and the demos, the
 SDK, the test programs and each program of the backlog that does not belong to DOS64 are packages of their own. A
@@ -1077,6 +1050,33 @@ installs and removes FreeDOS's packages too. SETUP installs them itself, with `l
 **Exit criteria:** DOS64 installed by SETUP from the CD lists its packages with `PKG LIST`, installs the SDK from the
 CD with `PKG INSTALL SDK`, upgrades from a newer repository on the network, removes the demos leaving nothing behind,
 and installs and removes a FreeDOS package whose program runs in the VDM.
+
+---
+
+## M19. iPhone pairing
+
+An iPhone sends nothing through USB tethering until the computer it trusts opens a lockdown session with it, on
+every connection: tested on Linux, `ipheth` has no carrier while `usbmuxd` is stopped, even with the phone paired, and
+gets one as soon as `usbmuxd` runs. `IPHETH.SYS` sees a link, but its bulk transfers time out. This milestone makes
+DOS64 a computer the iPhone trusts, from what libimobiledevice and usbmuxd show of the protocols.
+
+- [ ] usbmux: the protocol on the iPhone's management interface (class `FF`, subclass `FE`, protocol `02`), its
+      version handshake and TCP-like connections to the phone's services
+- [ ] Property lists: XML plist reading and writing in `lib/`, for lockdown's messages, with unit tests
+- [ ] Lockdown: `QueryType`, `GetValue`, and the length-prefixed plist messages to `lockdownd` on port 62078
+- [ ] Pairing keys: an RSA key for the host, and X.509 certificates for the host, its root and the device, made from
+      the phone's `DevicePublicKey`, with mbedTLS
+- [ ] Pairing: the `Pair` request, the Trust prompt on the iPhone (waiting while it is shown, and the messages when it
+      is denied or the phone is locked), and the pairing record (`HostID`, `SystemBUID`, keys, certificates, the
+      escrow bag) stored on the boot drive in `\DOS64\LOCKDOWN`
+- [ ] Session: `StartSession` with the stored record and TLS over the usbmux connection, on each connection of a
+      paired iPhone; a phone that has forgotten the pairing (`InvalidHostID`) is paired again
+- [ ] `IPHETH.SYS` runs the session before it starts tethering, and chooses the configuration Linux uses for it
+      (configuration 4 on a recent iPhone)
+- [ ] A program to pair, list and forget iPhones, like `idevicepair` (`pair`, `validate`, `unpair`)
+
+**Exit criteria:** on real hardware, a recent iPhone with Personal Hotspot shows the Trust prompt once, then gets
+DHCP, PING and DNS through `IPHETH.SYS` each time it is plugged in.
 
 ## M20. Video drivers
 
