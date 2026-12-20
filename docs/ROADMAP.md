@@ -1109,11 +1109,6 @@ Programs that are part of DOS64: they go in `C:\DOS64`, each has its HELP topic,
       from the servers given to it, set in its settings or given by DHCP (option 42), with the time zone's offset, and
       a resident part that keeps the clock in step at an interval; its HELP topic and a LEMU scenario. `CONFIGURE`'s
       NTP time updates turn it on
-- [ ] `CONFIGURE`, a text-mode configuration program, a wizard like DR-DOS's SETUP, whose name does not clash with
-      `SETUP`, which installs DOS64: it shows the current configuration and asks for the code page, the keyboard
-      layout, the screen mode (80x25, 80x50), the time zone, manual or DHCP networking, NTP time updates when the
-      network is configured, and system security's User Key and Master Key, which `LOGIN` and `LOCK` take, then
-      writes `CONFIG.SYS` and `AUTOEXEC.BAT`, with `MIXER /LOAD` when a sound driver is loaded
 - [ ] gzip, bzip2, lzip and zstd as `GZIP.EXE`, `BZIP2.EXE`, `LZIP.EXE` and `ZSTD.EXE`, built with the SDK on DOS64's
       API, with their decompressors and the usual companion names where DOS has no links (`GUNZIP`, `BUNZIP2`, `UNZSTD`)
       as batch files or switches
@@ -1125,6 +1120,11 @@ Programs that are part of DOS64: they go in `C:\DOS64`, each has its HELP topic,
       `-z` sizes, `-p` piecewise hashing, `-s` and `-e`, and hashdeep's file format; MD5, SHA-1 and SHA-256 from
       Mbed TLS, xxHash as a `third_party` submodule; their HELP topics and a LEMU scenario that checks hashes made
       by hashdeep on Linux
+- [ ] `CONFIGURE`, a text-mode configuration program, a wizard like DR-DOS's SETUP, whose name does not clash with
+  `SETUP`, which installs DOS64: it shows the current configuration and asks for the code page, the keyboard
+  layout, the screen mode (80x25, 80x50), the time zone, manual or DHCP networking, NTP time updates when the
+  network is configured, and system security's User Key and Master Key, which `LOGIN` and `LOCK` take, then
+  writes `CONFIG.SYS` and `AUTOEXEC.BAT`, with `MIXER /LOAD` when a sound driver is loaded
 
 **Exit criteria:** each program has its HELP topic and a LEMU scenario that passes: `CONFIGURE` writes a
 `CONFIG.SYS` and an `AUTOEXEC.BAT` that boot with what was chosen, the compressors' archives and the hashes match
@@ -1746,3 +1746,6 @@ Wanted someday, not scheduled in any milestone.
       colour and the `.SYN` format cannot say yet is added to the format, and the languages EDIT already has are
       checked against theirs. The colours are EDIT's, not nano's: each thing a definition marks takes its colour from
       EDIT's colour scheme, as the definitions it has do
+- [ ] VDM: floppy emulation: diskette images mounted as the emulated machine's A: and B:, which DOS programs reach
+      through INT 13h and the emulated floppy controller as real diskettes, with a way to mount, change and eject
+      them
