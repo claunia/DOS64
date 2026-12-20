@@ -12,10 +12,9 @@ Within a milestone, take the first unchecked task unless a later one is a prereq
 - A milestone is finished when all its tasks are ticked and its **exit criteria** pass, as described in
   [TESTING.md](TESTING.md).
 - Design decisions made while working go in the decision log of [ARCHITECTURE.md](ARCHITECTURE.md).
-- The [Additional programs](#additional-programs) at the end hold wanted programs with no milestone. They come after
-  M17 unless the user asks for one earlier, and M18 comes after them.
-- The [Backlog](#backlog), last, holds wanted features with no milestone. It comes after every milestone unless the
-  user asks for one of its tasks earlier.
+- The [Additional programs](#additional-programs) and the [Backlog](#backlog) at the end hold wanted programs and
+  features with no milestone. They come after every milestone, the additional programs first, unless the user asks
+  for one of their tasks earlier.
 
 ---
 
