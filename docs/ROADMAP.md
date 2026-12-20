@@ -1757,3 +1757,6 @@ Wanted someday, not scheduled in any milestone.
 - [ ] Wi-Fi over USB: a driver for Realtek's RTL8811CU (`0bda:c811`, 802.11ac, one stream; Linux's `rtw88_8821cu`),
       with linux-firmware's `rtw88` firmware for it, after the backlog's Wi-Fi task, whose scanning, WPA2/WPA3-Personal
       and NET.CFG settings it shares
+- [ ] Wi-Fi over USB: a driver for TP-Link's TL-WN725N (`0bda:8179`, Realtek's RTL8188EUS, 802.11n at 2.4 GHz, one
+      stream; Linux's `rtl8xxxu`), with linux-firmware's firmware for it, after the backlog's Wi-Fi task, as the
+      RTL8811CU's
