@@ -1084,6 +1084,10 @@ starts as fast as reading its image allows.
 
 ## M20. Additional system applications
 
+- [ ] An NTP client: a program that sets the clock from a time server with SNTP (RFC 4330, NTPv4's client side),
+      from the servers given to it, set in its settings or given by DHCP (option 42), with the time zone's offset, and
+      a resident part that keeps the clock in step at an interval; its HELP topic and a LEMU scenario. `CONFIGURE`'s
+      NTP time updates turn it on
 - [ ] `CONFIGURE`, a text-mode configuration program, a wizard like DR-DOS's SETUP, whose name does not clash with
       `SETUP`, which installs DOS64: it shows the current configuration and asks for the code page, the keyboard
       layout, the screen mode (80x25, 80x50), the time zone, manual or DHCP networking, NTP time updates when the
@@ -1103,7 +1107,7 @@ starts as fast as reading its image allows.
 
 **Exit criteria:** each program has its HELP topic and a LEMU scenario that passes: `CONFIGURE` writes a
 `CONFIG.SYS` and an `AUTOEXEC.BAT` that boot with what was chosen, the compressors' archives and the hashes match
-those made on Linux, and `WGET` downloads a file over HTTPS.
+those made on Linux, `WGET` downloads a file over HTTPS, and the NTP client sets the clock from a time server.
 
 ---
 
@@ -1474,7 +1478,3 @@ Wanted someday, not scheduled in any milestone.
 - [ ] `sdk/samples/snake`: a simplified Snake, to show the APIs a game uses: the keyboard's events as keys are pressed
       and let go (the backlog's keyboard event system call), a graphics mode drawn into, the timer pacing the game,
       and beeps and audio for its sounds; small, commented, built with the SDK and put in `\DEV\SAMPLES`
-- [ ] An NTP client: a program that sets the clock from a time server with SNTP (RFC 4330, NTPv4's client side),
-      from the servers given to it, set in its settings or given by DHCP (option 42), with the time zone's offset, and
-      a resident part that keeps the clock in step at an interval; its HELP topic and a LEMU scenario. `CONFIGURE`'s
-      NTP time updates turn it on
