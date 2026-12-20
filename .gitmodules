@@ -61,3 +61,6 @@
 [submodule "third_party/bzip2"]
 	path = third_party/bzip2
 	url = https://sourceware.org/git/bzip2.git
+[submodule "third_party/xxhash"]
+	path = third_party/xxhash
+	url = https://github.com/Cyan4973/xxHash.git
