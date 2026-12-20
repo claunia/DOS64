@@ -1,0 +1,52 @@
+.topic SHARING SHARE
+.title Sharing files, and locking parts of them
+When a program opens a file, it says what others may do with the file
+while it has it open: its sharing mode. Another program, a DOS program in
+the <VDM>, or another computer, opening the same file meanwhile, can only
+do what the modes of both opens allow.
+
+  Deny all     No one else may open the file.
+  Deny write   Others may open it to read, but not to write.
+  Deny read    Others may open it to write, but not to read.
+  Deny none    Others may open it to read and write.
+  Compatible   The mode of programs that say nothing, as DOS 2's were.
+               Other opens in compatibility mode go ahead; opens in the
+               other modes are refused.
+
+An open the modes refuse is tried again a few times, a millisecond apart,
+then fails with error 32, "Sharing violation". An open in compatibility
+mode of a file open in another mode fails as a critical error, as on DOS:
+the message "Sharing violation reading drive C" and the question "Abort,
+Retry, Fail?". Abort ends the program, Retry tries the open again, and
+Fail makes it fail.
+
+A program can also lock a range of bytes of a file it has open: then no
+one else may read or write those bytes until it unlocks them, closes the
+file or ends. A read or write that touches them fails with error 33,
+"Lock violation", or, for a file open in compatibility mode, is the
+critical error "Lock violation reading drive C". Databases and programs
+that keep one file for several users lock the records they change.
+
+DOS64 always checks sharing modes and locks: there is no SHARE program to
+load, and INSTALL=SHARE.EXE is not needed.
+.page Notes
+Sharing modes and locks reach every program that uses the file:
+
+* DOS64's own programs, which open files in compatibility mode unless
+  they ask for another mode.
+* DOS programs in the <VDM>, through INT 21h's open (AH=3Dh) and lock
+  (AH=5Ch) functions. INT 2Fh AX=1000h tells them SHARE is loaded.
+  A critical error goes to the program's own INT 24h handler, or, when it
+  has none, to the prompt on the VDM's screen.
+* A server's other clients, for a file on a network drive that NET USE
+  connected (<SMB.SYS>): the server is told the sharing mode and the
+  locks. Compatibility mode lets them read and write.
+* The clients of DOS64's own server (<SERVER>), whose share access and
+  byte-range locks become sharing modes and locks.
+
+DOS's locks are exclusive: they keep every other program from the bytes,
+for reading too. A lock does not wait: one that meets another's fails at
+once. The system holds up to 1024 locks; past them, a lock fails with
+error 36, "Sharing buffer exceeded".
+
+Related: <VDM>, <SERVER>, <SMB.SYS>, <NET>

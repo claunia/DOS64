@@ -54,7 +54,7 @@ Exit codes:
   1  It could not start (SERVER.INI unreadable or wrong, the port in use,
      the network not up), it was running already, or /U found no server.
 
-Related: <NET>, <SMB.SYS>, <IPCONFIG>, <AUTOEXEC.BAT>
+Related: <NET>, <SMB.SYS>, <SHARING>, <IPCONFIG>, <AUTOEXEC.BAT>
 .page Examples
   SERVER
     Starts the server, which says its name, how many shares it serves and

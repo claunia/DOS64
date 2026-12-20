@@ -52,6 +52,16 @@ HELLO.EXE` builds a program, and `bin/clang++` a C++ one.
 - **Files** opened without `b` are text mode, as in DOS's C compilers: `\n` is written as CR LF, and CR LF reads
   back as `\n` (D040). Binary streams keep the bytes as they are.
 - **Paths** are DOS paths: drive letters, `\` or `/` as separators, and long names.
+- **Sharing and locking:** a file is opened with a sharing mode, `DOS64_OPEN_SHARE_*` in `dos64_open()`'s flags, as
+  INT 21h AH=3Dh took it, which says what others opening it meanwhile may do. `fopen()` opens in compatibility mode;
+  a stream with another mode comes from `dos64_open()` and `dos64_fdopen()`. An open the modes refuse fails with
+  `DOS64_E_SHARING_VIOLATION` after the retries `dos64_sharing_retry()` sets (3, 1 ms apart, at first), or, where
+  compatibility mode meets another mode, as the critical error "Sharing violation", which the program's handler
+  (`dos64_set_handler(DOS64_HANDLER_CRITICAL_ERROR, ...)`) or the user answers. `dos64_lock()` locks a range of
+  bytes against everyone else's reads and writes, which fail with `DOS64_E_LOCK_VIOLATION`; an unlock names a locked
+  range exactly, and a program's locks go when it closes the file. Both reach every program: native ones, DOS
+  programs in the VDM, a server's other clients on a network drive, and SERVER's clients on DOS64's shares (D264).
+  In C, `errno` is `EACCES` for both violations, and `ENOLCK` when the system holds as many locks as it can.
 - **TLS and cryptography:** mbedTLS 3.6, its default configuration without what needs POSIX (its sockets, timers and
   file reading), its entropy from the processor's RDSEED or RDRAND (D146). `<dos64/tls.h>` runs a TLS client over a
   DOS64 socket, checking the server's certificate against `\DOS64\CERTS\CACERT.PEM` on the boot drive, or

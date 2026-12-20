@@ -18,6 +18,7 @@ The command line
   <REDIRECTION>    Redirection, pipes and command groups
   <WILDCARDS>      Wildcards and include lists
   <RANGES>         Choosing files by date, size, time and name
+  <SHARING>        Sharing files with other programs, and locking them
   <COLORS>         Colour names
   <COMMAND.INI>    The shell's settings
 

@@ -271,7 +271,8 @@ extern "C"
  * writing it get DOS64_E_LOCK_VIOLATION, or, for a file in compatibility mode, the critical error "Lock violation".
  * Ranges may not overlap, the program's own neither: DOS64_E_LOCK_VIOLATION. A range of no bytes locks nothing. A
  * program's locks go when it closes its last handle of the entry or ends. DOS64_E_SHARING_BUFFER_FULL when the
- * system holds as many locks as it can, DOS64_E_INVALID_FUNCTION for a device.
+ * system holds as many locks as it can, DOS64_E_INVALID_FUNCTION for a device. On a server's share the server holds
+ * the lock too, for its other clients, and refuses one another client has with DOS64_E_LOCK_VIOLATION.
  */
 #define DOS64_SYS_LOCK           0x020D
 
@@ -284,7 +285,10 @@ extern "C"
 #define DOS64_OPEN_ACCESS     0x0003  ///< The access bits.
 #define DOS64_OPEN_NO_INHERIT 0x0080  ///< Children do not get the handle.
 
-/// Sharing modes, at INT 21h AH=3Dh's places: what others opening the file may do while it is open (D264).
+/**
+ * Sharing modes, at INT 21h AH=3Dh's places: what others opening the file may do while it is open (D264). On a
+ * server's share, they go to the server as the open's share access, so that its other clients meet them too.
+ */
 #define DOS64_OPEN_SHARE_COMPAT     0x0000  ///< Compatibility mode, as DOS 2 had it: DOS64's programs' unless they say.
 #define DOS64_OPEN_SHARE_DENY_ALL   0x0010  ///< No other open, to read or write.
 #define DOS64_OPEN_SHARE_DENY_WRITE 0x0020  ///< Others may open it to read.

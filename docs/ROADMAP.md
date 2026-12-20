@@ -1272,7 +1272,8 @@ List: each task names the interrupt functions it comes from, whose entries are r
   - [x] The SMB server: clients' share access and byte-range locks (SMB2 LOCK) through DOS64's, each open its own owner
   - [x] The SMB redirector: DOS64's opens and locks on a server's share sent to the server, as CREATE's ShareAccess and
         SMB2 LOCK, so that the server's other clients meet them
-  - [ ] The SDK's and HELP's documentation, and a LEMU scenario: two programs, and a Windows client, sharing a file
+  - [x] The SDK's and HELP's documentation
+  - [ ] A LEMU scenario: two programs, a DOS program in the VDM, and a Windows client, sharing a file
 - [ ] Network printers: `NET USE LPT1: \\server\printer` connects a server's printer share, and what goes to LPTn goes
       to it, as INT 21h AX=5F03h did for printers, with the setup strings and modes of AX=5E02h to 5E05h and AX=5D07h to
       5D09h; PRINT and `COPY file LPT1` print on it

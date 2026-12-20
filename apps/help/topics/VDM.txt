@@ -104,8 +104,8 @@ DOS64 comes with two demos in C:\DEMOS: Turbo C 2.01 (TC) and the
 shareware episode of Wolfenstein 3D (WOLF3D). <DEBUG> runs 16-bit
 programs in the VDM too.
 
-Related: <HIMEM>, <EMM386>, <DPMS>, <MEM>, <MIXER>, <DEBUG>, <HDA.SYS>,
-<CONFIGURE>
+Related: <SHARING>, <HIMEM>, <EMM386>, <DPMS>, <MEM>, <MIXER>, <DEBUG>,
+<HDA.SYS>, <CONFIGURE>
 .page Examples
   C:\DEMOS\WOLF3D> WOLF3D
     Runs Wolfenstein 3D in the VDM, with its music and sound effects on

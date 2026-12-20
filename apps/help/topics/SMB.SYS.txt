@@ -46,7 +46,8 @@ them. File times are taken as local time, since DOS64 has no time zone.
 NET VIEW of a computer lists its shares; NET VIEW without one would need
 the browser service, which DOS64 does not have.
 
-Related: <NET>, <SERVER>, <NETDRIVERS>, <IPCONFIG>, <DEVICE>, <DEVLOAD>
+Related: <NET>, <SERVER>, <SHARING>, <NETDRIVERS>, <IPCONFIG>, <DEVICE>,
+<DEVLOAD>
 .page Examples
   DEVICE=C:\DOS64\E1000.SYS
   DEVICE=C:\DOS64\SMB.SYS
