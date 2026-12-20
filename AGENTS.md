@@ -197,8 +197,14 @@ library for graphical programs (decision D251). Sapphire's API is its own: it ke
 
 ## Help
 
-Every program, driver or data file put in `\DOS64`, every internal command of COMMAND.COM and every CONFIG.SYS
-directive has a topic in HELP (D193), and every command shows its usage with `/?` (D192):
+HELP documents DOS64 itself: the programs, drivers and data files of the `DOS64` package, put in `\DOS64`. Every one
+of them, every internal command of COMMAND.COM and every CONFIG.SYS directive has a topic in HELP (D193), and every
+command shows its usage with `/?` (D192).
+
+The third-party programs that come with DOS64 but are not part of it (D247) have no topic in HELP. Each is a package of
+its own, with its executables in `\APPS\BIN` and its documentation, where it has any, in `\APPS\<NAME>`.
+
+For DOS64's own programs:
 
 - A new program or driver comes with its topic in `apps/help/topics/`, in the same commit, written as
   [apps/help/topics/FORMAT.md](apps/help/topics/FORMAT.md) says. The build fails when one has none.
