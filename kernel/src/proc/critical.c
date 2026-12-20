@@ -30,6 +30,7 @@
 #include <base/string.h>
 
 #include "console/con.h"
+#include "console/keyboard.h"
 #include "core/syscall.h"
 #include "core/work.h"
 #include "mm/pmm.h"
@@ -126,6 +127,12 @@ static int prompt(const dos64_critical_error *e)
 
     base_strlcat(question, "?", sizeof(question));
 
+    // The answer is typed: a program that reads the keyboard raw or as key events, as the VDM does, gets its mode
+    // back after it, or the prompt would wait for a key that never comes.
+    int mode = keyboard_mode();
+
+    if(mode != DOS64_KEYBOARD_MODE_NORMAL) keyboard_set_mode(DOS64_KEYBOARD_MODE_NORMAL);
+
     for(;;)
     {
         con_print(question);
@@ -136,7 +143,11 @@ static int prompt(const dos64_critical_error *e)
 
         for(unsigned i = 0; i < sizeof(choices) / sizeof(choices[0]); i++)
             if((e->allowed & 1 << choices[i].action) && (c | 0x20) == (choices[i].word[0] | 0x20))
+            {
+                if(mode != DOS64_KEYBOARD_MODE_NORMAL) keyboard_set_mode(mode);
+
                 return choices[i].action;
+            }
     }
 }
 
