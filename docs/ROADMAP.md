@@ -1104,15 +1104,10 @@ starts as fast as reading its image allows.
       `-z` sizes, `-p` piecewise hashing, `-s` and `-e`, and hashdeep's file format; MD5, SHA-1 and SHA-256 from
       Mbed TLS, xxHash as a `third_party` submodule; their HELP topics and a LEMU scenario that checks hashes made
       by hashdeep on Linux
-- [ ] `FILE.EXE`: a port of Unix's `file` (Ian Darwin's and Christos Zoulas's, BSD-licensed), which tells what a file
-      holds from its magic numbers, with libmagic and its compiled magic database beside it, built with the SDK on
-      DOS64's API: its POSIX calls (`mmap`, `getopt`, `regcomp` and `regexec` among them) replaced by DOS64's or by
-      code of its own, as the other ports do, and its magic extended for DOS64's own formats where it lacks them
 
 **Exit criteria:** each program has its HELP topic and a LEMU scenario that passes: `CONFIGURE` writes a
 `CONFIG.SYS` and an `AUTOEXEC.BAT` that boot with what was chosen, the compressors' archives and the hashes match
-those made on Linux, `WGET` downloads a file over HTTPS, the NTP client sets the clock from a time server, and
-`FILE` tells what files hold as `file` does on Linux.
+those made on Linux, `WGET` downloads a file over HTTPS, and the NTP client sets the clock from a time server.
 
 ---
 
@@ -1518,6 +1513,10 @@ Programs that come with DOS64 besides those of MS-DOS, PC-DOS and DR-DOS, not sc
 - [ ] `SSHD`: the SFTP subsystem and `scp` served in the background, from the hooks, while the console stays usable
 - [ ] LEMU scenario: `SSH` logs into the host; the host logs into `SSHD`, runs `DIR`, and copies files both ways with
       `scp` and `sftp`
+- [ ] `FILE.EXE`: a port of Unix's `file` (Ian Darwin's and Christos Zoulas's, BSD-licensed), which tells what a file
+      holds from its magic numbers, with libmagic and its compiled magic database beside it, built with the SDK on
+      DOS64's API: its POSIX calls (`mmap`, `getopt`, `regcomp` and `regexec` among them) replaced by DOS64's or by
+      code of its own, as the other ports do, and its magic extended for DOS64's own formats where it lacks them
 
 ## Backlog
 
