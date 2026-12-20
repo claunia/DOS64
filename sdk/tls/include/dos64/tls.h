@@ -70,7 +70,8 @@ extern "C"
     int64_t dos64_tls_receive(dos64_tls *tls, void *data, size_t length);
 
     /**
-     * The bytes received and decrypted that wait to be read: the socket may have none to tell of, so a program that
+     * The bytes received and decrypted that wait to be read, or 1 when only records received but not decrypted yet
+     * wait, as when one read of the socket brought several: the socket has none of them to tell of, so a program that
      * waits for it to be readable first asks here.
      */
     size_t dos64_tls_pending(const dos64_tls *tls);

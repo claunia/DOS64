@@ -570,4 +570,11 @@ int dos64_tls_check(dos64_tls *tls)
     return check_peer(tls, tls->host, tls->port);
 }
 
-size_t dos64_tls_pending(const dos64_tls *tls) { return mbedtls_ssl_get_bytes_avail(&tls->ssl); }
+size_t dos64_tls_pending(const dos64_tls *tls)
+{
+    size_t decrypted = mbedtls_ssl_get_bytes_avail(&tls->ssl);
+
+    // Records read from the socket along with others but not decrypted yet wait as well, and the socket tells
+    // nothing of them: one byte stands for them, as their size is not known until they are decrypted.
+    return decrypted ? decrypted : (size_t)mbedtls_ssl_check_pending(&tls->ssl);
+}
