@@ -29,6 +29,7 @@ add_executable(configure
     disks.c
     edit.c
     hardware.c
+    network.c
     screen.c
     system.c
     time.c

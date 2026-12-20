@@ -80,17 +80,26 @@ static int find(const char *name)
     return -1;
 }
 
-bool configure_network(void)
+unsigned configure_network_drivers(const char **names, unsigned max)
 {
-    for(size_t i = 0; i < sizeof(network_drivers) / sizeof(network_drivers[0]); i++)
+    unsigned count = 0;
+
+    for(size_t i = 0; i < sizeof(network_drivers) / sizeof(network_drivers[0]) && count < max; i++)
     {
         int d = find(network_drivers[i]);
 
         if(d >= 0 ? c.checks[d] : config_find_device(configure_original(FILE_CONFIG), network_drivers[i]) >= 0)
-            return true;
+            names[count++] = network_drivers[i];
     }
 
-    return false;
+    return count;
+}
+
+bool configure_network(void)
+{
+    const char *names[1];
+
+    return configure_network_drivers(names, 1) > 0;
 }
 
 /** Whether @p token is the switch @p name, as /IO:, /IO= or -IO:: its value, or NULL. */

@@ -41,6 +41,7 @@ typedef enum
     FILE_CONFIG,    ///< CONFIG.SYS, in the boot drive's root.
     FILE_AUTOEXEC,  ///< AUTOEXEC.BAT, in the boot drive's root.
     FILE_UNDELETE,  ///< UNDELETE.INI, in \DOS64: the drives' delete protection.
+    FILE_NETCFG,    ///< NET.CFG, in \DOS64: the network cards' addresses.
     FILE_COUNT
 } configure_file_id;
 
@@ -132,6 +133,14 @@ int configure_field_page(const char *title, const char *explanation, const char 
 int configure_check_page(const char *title, const char *explanation, const char *text, const char *const *labels,
                          bool *checked, unsigned count, bool first);
 
+/**
+ * A page of up to 6 values to type, each after its label, its settings explained above them: @p values, each of
+ * @p size bytes, edited in place. Next passes only when @p valid, if given, takes them all; otherwise it says why.
+ */
+int configure_fields_page(const char *title, const char *explanation, const char *const *labels, char **values,
+                          size_t size, unsigned count, bool (*valid)(char **values, char *why, size_t why_size),
+                          bool first);
+
 /** A page of a list of check boxes, its setting explained above it: @p checks says which of @p items are checked. */
 int configure_check_list_page(const char *title, const char *explanation, const char *text, char *const *items,
                               bool *checks, unsigned count, bool first);
@@ -139,8 +148,11 @@ int configure_check_list_page(const char *title, const char *explanation, const 
 /** Whether a network card's driver is chosen in the Hardware category, or loaded by CONFIG.SYS before it is seen. */
 bool configure_network(void);
 
+/** The network card drivers chosen, as configure_network() takes them, by name without extension: their number. */
+unsigned configure_network_drivers(const char **names, unsigned max);
+
 /** The subjects, in the order of their pages. */
-extern const configure_subject configure_country, configure_disks, configure_hardware, configure_screen,
-    configure_system, configure_time;
+extern const configure_subject configure_country, configure_disks, configure_hardware, configure_network_subject,
+    configure_screen, configure_system, configure_time;
 
 #endif  // DOS64_CONFIGURE_H

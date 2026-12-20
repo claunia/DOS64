@@ -43,7 +43,8 @@ struct configure configure;
 
 /** The subjects, in the order their pages come. */
 static const configure_subject *const subjects[] = {&configure_country, &configure_time,     &configure_screen,
-                                                    &configure_system,  &configure_hardware, &configure_disks};
+                                                    &configure_system,  &configure_hardware, &configure_network_subject,
+                                                    &configure_disks};
 
 #define SUBJECTS   (sizeof(subjects) / sizeof(subjects[0]))
 #define MAX_PAGES  64
@@ -254,6 +255,63 @@ int configure_field_page(const char *title, const char *explanation, const char 
         if(!valid || valid(edited, why, sizeof(why)))
         {
             snprintf(value, size, "%s", edited);
+            return r;
+        }
+
+        if(r != CONFIGURE_NEXT) return r;
+
+        tui_message(&configure.screen, title, why, "OK", true);
+    }
+}
+
+int configure_fields_page(const char *title, const char *explanation, const char *const *labels, char **values,
+                          size_t size, unsigned count, bool (*valid)(char **values, char *why, size_t why_size),
+                          bool first)
+{
+    char  edited[6][80];
+    char *pointers[6];
+
+    if(count > 6) count = 6;
+
+    if(size > sizeof(edited[0])) size = sizeof(edited[0]);
+
+    for(unsigned i = 0; i < count; i++)
+    {
+        snprintf(edited[i], size, "%s", values[i]);
+        pointers[i] = edited[i];
+    }
+
+    for(;;)
+    {
+        tui_control controls[EXPLAIN_LINES + 20];
+        unsigned    n           = 0;
+        int         explains    = configure_explain(controls, &n, 1, explanation);
+        int         top         = 1 + explains + (explains ? 1 : 0);
+        int         rows        = top + 2 * (int)count + 5;
+        unsigned    first_field = 0;
+
+        // Each field after its label, which gives it the focus when its letter is marked with &.
+        for(unsigned i = 0; i < count; i++)
+        {
+            controls[n++] = (tui_control){.kind = TUI_LABEL, .row = top + 2 * (int)i, .column = 2, .label = labels[i]};
+
+            if(!i) first_field = n;
+
+            controls[n++] = (tui_control){
+                .kind = TUI_FIELD, .row = top + 2 * (int)i, .column = 30, .width = 38, .text = edited[i], .size = size};
+        }
+
+        n = configure_buttons(controls, n, rows - 3, first, "&Next");
+
+        int  r = configure_run(title, controls, n, rows, (int)first_field);
+        char why[160];
+
+        if(r == CONFIGURE_CANCEL) return r;
+
+        if(!valid || valid(pointers, why, sizeof(why)))
+        {
+            for(unsigned i = 0; i < count; i++) snprintf(values[i], size, "%s", edited[i]);
+
             return r;
         }
 
@@ -525,6 +583,9 @@ static void locate(const char *program)
     snprintf(path, sizeof(path), "%s\\UNDELETE.INI", configure.directory);
     snprintf(backup, sizeof(backup), "%s\\UNDELETE.BAK", configure.directory);
     read_file(FILE_UNDELETE, "UNDELETE.INI", path, backup);
+    snprintf(path, sizeof(path), "%s\\NET.CFG", configure.directory);
+    snprintf(backup, sizeof(backup), "%s\\NET.BAK", configure.directory);
+    read_file(FILE_NETCFG, "NET.CFG", path, backup);
 }
 
 int main(int argc, char **argv)

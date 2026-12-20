@@ -66,6 +66,18 @@ NE2000 ISA card   With NE2000.SYS checked: an ISA card's I/O port, /IO:,
 WD8003 ISA card   With WD8003.SYS checked: the card's I/O port, its IRQ
                   and its shared memory, /IO:, /IRQ: and /MEM:.
 
+Network, when a network card's driver is chosen:
+Network card      For each network driver's card, up to four: DHCP, or a
+                  fixed address.
+Network card's address
+                  The fixed address, the subnet mask, the router and up
+                  to three DNS servers, in \DOS64\NET.CFG. When one card
+                  has a fixed address every card gets a Protocol TCPIP
+                  section of its own, named by Bind; with every card on
+                  DHCP, NET.CFG needs none.
+File server       SERVER in AUTOEXEC.BAT, the SMB file server; NET SHARE
+                  and NET USER give it its shares and accounts.
+
 Disks:
 Delete protection None, the Delete Sentry or the Delete Tracker, which
                   UNDELETE /LOAD in AUTOEXEC.BAT turns on as UNDELETE.INI
@@ -88,15 +100,17 @@ that do not apply are passed over: the code page's when the country has
 only one.
 .page Notes
 CONFIGURE changes only the lines of its settings: every other line of
-CONFIG.SYS, AUTOEXEC.BAT and \DOS64\UNDELETE.INI stays as it was. With a
-boot menu's blocks, CONFIG.SYS's settings go in its common part, before
-the first block or in a [COMMON] block. The old files are kept as
-CONFIG.BAK, AUTOEXEC.BAK and UNDELETE.BAK; a file that was not there is
-made.
+CONFIG.SYS, AUTOEXEC.BAT, \DOS64\UNDELETE.INI and \DOS64\NET.CFG stays as
+it was, but for NET.CFG's Protocol TCPIP sections, which are written anew
+when a card's address changes, keeping the options CONFIGURE does not ask
+for. With a boot menu's blocks, CONFIG.SYS's settings go in its common
+part, before the first block or in a [COMMON] block. The old files are kept
+as CONFIG.BAK, AUTOEXEC.BAK, UNDELETE.BAK and NET.BAK; a file that was not
+there is made.
 
 CONFIG.SYS and AUTOEXEC.BAT are those of the drive DOS64 started from. The
 settings take effect when DOS64 starts again.
 
 Related: <CONFIG.SYS>, <COUNTRY>, <KEYB>, <TZ>, <RTC>, <NTP>, <MODE>,
 <ANSI.SYS>, <INSTALLHW>, <NE2000.SYS>, <UNDELETE>, <MIRROR>, <XDF>,
-<AUTOEXEC.BAT>
+<IPCONFIG>, <SERVER>, <AUTOEXEC.BAT>
