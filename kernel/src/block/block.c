@@ -89,6 +89,20 @@ uint32_t block_count(void) { return device_count; }
 
 block_device *block_get(uint32_t index) { return index < device_count ? devices[index] : NULL; }
 
+uint8_t block_disk_number(const block_device *disk)
+{
+    uint32_t n = 0;
+
+    for(uint32_t i = 0; i < device_count; i++)
+    {
+        if(devices[i] == disk) break;
+
+        if(!devices[i]->parent) n++;
+    }
+
+    return (uint8_t)(DOS64_DISK_FIRST + n);
+}
+
 block_device *block_find(const char *name)
 {
     for(uint32_t i = 0; i < device_count; i++)

@@ -219,6 +219,9 @@ void block_unregister(block_device *device);
 
 uint32_t      block_count(void);
 block_device *block_get(uint32_t index);
+
+/** The number programs know disk @p disk by: from DOS64_DISK_FIRST, in the order DOS64 found the disks. */
+uint8_t       block_disk_number(const block_device *disk);
 block_device *block_find(const char *name);
 
 /** Does a request, after checking it, on the device or, for a partition, its disk. */

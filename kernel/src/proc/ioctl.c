@@ -129,22 +129,6 @@ static block_device *drive_device(uint64_t argument, int *index)
     return d ? d->device : NULL;
 }
 
-/** The DOS64_DISK_FIRST number of @p disk. */
-static uint8_t disk_number(const block_device *disk)
-{
-    uint32_t n = 0;
-
-    for(uint32_t i = 0; i < block_count(); i++)
-    {
-        block_device *b = block_get(i);
-
-        if(b == disk) break;
-        if(b && !b->parent) n++;
-    }
-
-    return (uint8_t)(DOS64_DISK_FIRST + n);
-}
-
 static int64_t block_error(block_status status)
 {
     switch(status)
@@ -184,7 +168,7 @@ static int64_t disk_info(block_device *device, int index, void *argument)
     info.media_present    = disk->media_present;
     info.sector_size      = device->sector_size;
     info.sectors          = device->sectors;
-    info.disk             = disk_number(disk);
+    info.disk             = block_disk_number(disk);
     info.locked           = index >= 0 && vfs_locked_by(index, process_current()->id);
     info.partition_number = device->parent ? device->partition_number : 0;
     info.partition_type   = device->parent ? device->partition_type : 0;
