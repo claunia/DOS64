@@ -1949,20 +1949,32 @@ programs put what goes in `/usr/share` in `C:\APPS\SHARE`.
 - [ ] Add Impulse Tracker (Jeffrey Lim's, BSD-3-Clause, `https://github.com/jthlim/impulse-tracker`) as a
       `third_party/impulse-tracker` submodule; document the pinned version and check that every part, its sound
       drivers, network drivers and documentation included, is under that license
-- [ ] Impulse Tracker, a native port: a 64-bit `IT.EXE` built with the SDK on DOS64's API, not the 16-bit program in
-      the VDM. Its sources are 16-bit real-mode assembly for Turbo Assembler that drive the hardware themselves, so
-      the port is their translation to C, module by module from `IT.ASM` and the `IT_*.ASM` files, keeping what the
-      program does: its screens, keys, editors, file formats (IT, S3M, MOD, XM and the samples it loads) and playback
-      as the original has them, checked against it running in the VDM. First a plan in the decision log: the order of
-      the modules and how far each is translated before the next
+- [ ] The SDK for programs written in assembly, which the Impulse Tracker port shows: `dos64.inc`, NASM's include
+      of DOS64's API, made from `syscalls.h` in the build so that it follows it (the call numbers, the `DOS64_E_*`
+      errors, the flags and constants, the structures as `struc`), with macros for a call (RAX the number, RDI, RSI,
+      RDX, R10, R8 and R9 its arguments, RAX the result or a negated error) and a program's entry and exit without the
+      C library; installed in the SDK's sysroot and in `\DEV`; a sample, `sdk/samples/helloasm`, assembled with the
+      SDK's NASM and linked with lld-link, staged in `\SAMPLES`; and the SDK's documentation of the ABI for assembly
+      programs (the registers a call keeps and loses, the stack's alignment, Win64's calling convention for libdos64's
+      functions)
+- [ ] Impulse Tracker, a native port in assembly: a 64-bit `IT.EXE` written in x86-64 assembly for NASM, assembled
+      with the SDK's NASM and linked with lld-link, calling DOS64 through `dos64.inc` with no C library, to show that
+      DOS64's programs can be written in assembly as DOS's were. Its 16-bit real-mode sources for Turbo Assembler are
+      translated module by module from `IT.ASM` and the `IT_*.ASM` files, each routine beside the one it comes from:
+      segments and far pointers become flat 64-bit addresses, EMS and XMS become memory DOS64 gives, the 16-bit
+      arithmetic the code counts on (its wraparounds and carries) is kept where it matters, and what drove the
+      hardware becomes DOS64's calls. What the program does stays the original's: its screens, keys, editors, file
+      formats (IT, S3M, MOD, XM and the samples it loads) and playback, checked against it running in the VDM. First a
+      plan in the decision log: the order of the modules, and how far each is translated before the next
 - [ ] Impulse Tracker: the screen. Its 80x50 text screens, with the characters it redefines for its borders, sliders,
       scopes and sample views, drawn on DOS64's console with its own font, or in a graphics mode through
       `DOS64_SYS_VIDEO_MAP` where the console cannot load one; the keyboard through DOS64's key events, with the
       keys IT reads from the scan codes, and the mouse through DOS64's
 - [ ] Impulse Tracker: the sound. Its software mixer, from its mixing sound drivers (interpolation, volume ramping
-      and the resonant filters included), translated to C, its output through `DOS64_SYS_AUDIO_*` (M16), so it plays
-      on every card DOS64 drives; the drivers for cards that mix themselves (the Gravis UltraSound's, the AWE32's)
-      are not ported. Rendering a song to a WAV file, as IT's disk writer does, with the same mixer
+      and the resonant filters included), translated to x86-64 assembly, its output through `DOS64_SYS_AUDIO_*` (M16),
+      so it plays on every card DOS64 drives; the drivers for cards that mix themselves (the Gravis UltraSound's, the
+      AWE32's) are not ported. Rendering a song to a WAV file, as IT's disk writer does, with the same mixer, and the
+      WAV files of a few songs compared with those the original renders in the VDM
 - [ ] Impulse Tracker: MIDI output and input through DOS64's MIDI, where DOS64 has it, and the network jamming of
       its network drivers through DOS64's sockets
 - [ ] Impulse Tracker: in `C:\APPS\IT` with its package (D247), its HELP topic, `/?` and the program's own
