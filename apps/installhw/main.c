@@ -40,19 +40,8 @@
 
 #include "installhw.h"
 
-#define DRIVERS    64
-#define MATCHES    2048
-#define HARDWARE   256
-#define ITEMS      (DRIVERS * 2)
-#define DEVICES    64
+#define ITEMS      (HW_DRIVERS * 2)
 #define CONFIG_MAX 65536
-
-typedef struct
-{
-    char     name[13];
-    unsigned first, count;  ///< Its entries in matches.
-    bool     usb;           ///< Every entry is a USB one.
-} driver;
 
 typedef enum
 {
@@ -76,17 +65,7 @@ static struct
     char config[260];
     char backup[260];
 
-    driver   drivers[DRIVERS];
-    unsigned driver_count;
-    hw_match matches[MATCHES];
-    unsigned match_count;
-
-    dos64_pci_function     pci[HARDWARE];
-    unsigned               pci_count;
-    dos64_usb_device_info  usb[DEVICES];
-    unsigned               usb_count;
-    dos64_acpi_device_info acpi[HARDWARE];
-    unsigned               acpi_count;
+    hw_catalog hw;
 
     char   text[CONFIG_MAX];
     size_t length;
@@ -100,130 +79,20 @@ static struct
 
 /// What there is.
 
-static bool read_at(void *context, uint32_t offset, void *buffer, uint32_t length)
-{
-    FILE *file = context;
-
-    return fseek(file, (long)offset, SEEK_SET) == 0 && fread(buffer, 1, length, file) == length;
-}
-
-/** The drivers in \DOS64 that declare hardware, and their entries. */
-static void read_drivers(void)
-{
-    char            pattern[300];
-    dos64_find_data data;
-
-    snprintf(pattern, sizeof(pattern), "%s\\*.SYS", s.directory);
-
-    int64_t search = dos64_find_first(pattern, 0, &data);
-
-    for(bool more = search >= 0; more && s.driver_count < DRIVERS; more = dos64_find_next(search, &data) >= 0)
-    {
-        char  path[300];
-        FILE *file;
-
-        snprintf(path, sizeof(path), "%s\\%s", s.directory, data.name);
-
-        if(strlen(data.name) >= sizeof(s.drivers[0].name) || !(file = fopen(path, "rb"))) continue;
-
-        unsigned count = hw_read_driver(read_at, file, s.matches + s.match_count, MATCHES - s.match_count);
-
-        fclose(file);
-
-        if(!count) continue;
-
-        driver *d = &s.drivers[s.driver_count++];
-
-        for(size_t i = 0; i <= strlen(data.name); i++) d->name[i] = (char)toupper((unsigned char)data.name[i]);
-
-        d->first = s.match_count;
-        d->count = count;
-        d->usb   = true;
-
-        for(unsigned i = 0; i < count; i++)
-            if(s.matches[d->first + i].kind != DOS64_HWIDS_USB_ID &&
-               s.matches[d->first + i].kind != DOS64_HWIDS_USB_CLASS)
-                d->usb = false;
-
-        s.match_count += count;
-    }
-
-    if(search >= 0) dos64_find_close(search);
-}
-
-static void read_hardware(void)
-{
-    while(s.pci_count < HARDWARE && dos64_get_pci_function(s.pci_count, &s.pci[s.pci_count]) >= 0) s.pci_count++;
-
-    while(s.usb_count < DEVICES && dos64_get_usb_device(s.usb_count, &s.usb[s.usb_count]) >= 0) s.usb_count++;
-
-    while(s.acpi_count < HARDWARE && dos64_get_acpi_device(s.acpi_count, &s.acpi[s.acpi_count]) >= 0) s.acpi_count++;
-}
-
-static const char *pci_kind(const dos64_pci_function *f)
-{
-    switch(f->class_code)
-    {
-        case 0x02:
-            return "network";
-        case 0x04:
-            return f->subclass == 0x03 ? "HD Audio" : f->subclass == 0x01 ? "audio" : "multimedia";
-        case 0x0C:
-            return f->subclass == 0x03 ? "USB" : "serial bus";
-        case 0x08:
-            return f->subclass == 0x80 ? "system" : "system peripheral";
-        default:
-            return "device";
-    }
-}
-
-/** Describes the first hardware driver @p d fits into @p out: false when it fits none. */
-static bool fits(const driver *d, char *out, size_t size)
-{
-    for(unsigned m = d->first; m < d->first + d->count; m++)
-    {
-        const hw_match *match = &s.matches[m];
-
-        for(unsigned i = 0; i < s.pci_count; i++)
-            if(hw_fits_pci(match, &s.pci[i]))
-            {
-                snprintf(out, size, "PCI %02X:%02X.%u %04X:%04X, %s", s.pci[i].bus, s.pci[i].device, s.pci[i].function,
-                         s.pci[i].vendor_id, s.pci[i].device_id, pci_kind(&s.pci[i]));
-                return true;
-            }
-
-        for(unsigned i = 0; i < s.usb_count; i++)
-            if(hw_fits_usb(match, &s.usb[i]))
-            {
-                snprintf(out, size, "USB %04X:%04X at %s", s.usb[i].vendor_id, s.usb[i].product_id, s.usb[i].location);
-                return true;
-            }
-
-        for(unsigned i = 0; i < s.acpi_count; i++)
-            if(hw_fits_acpi(match, &s.acpi[i]))
-            {
-                snprintf(out, size, "ACPI %s, %s", s.acpi[i].hid, s.acpi[i].path);
-                return true;
-            }
-    }
-
-    return false;
-}
-
 /** The drivers to add, those to take out and those set up already, from the hardware and CONFIG.SYS. */
 static void make_items(void)
 {
-    config_device devices[DRIVERS * 2];
-    unsigned      device_count = config_devices(s.text, s.length, devices, DRIVERS * 2);
+    config_device devices[HW_DRIVERS * 2];
+    unsigned      device_count = config_devices(s.text, s.length, devices, HW_DRIVERS * 2);
 
-    for(unsigned d = 0; d < s.driver_count && s.item_count < ITEMS; d++)
+    for(unsigned d = 0; d < s.hw.driver_count && s.item_count < ITEMS; d++)
     {
         char hardware[72];
-        bool there = fits(&s.drivers[d], hardware, sizeof(hardware)), listed = false;
+        bool there = hw_catalog_fits(&s.hw, d, hardware, sizeof(hardware)), listed = false;
 
         for(unsigned c = 0; c < device_count && s.item_count < ITEMS; c++)
         {
-            if(strcmp(devices[c].driver, s.drivers[d].name)) continue;
+            if(strcmp(devices[c].driver, s.hw.drivers[d].name)) continue;
 
             listed = true;
 
@@ -240,9 +109,9 @@ static void make_items(void)
             {
                 item *it = &s.items[s.item_count++];
 
-                *it = (item){ITEM_REMOVE, d, !s.drivers[d].usb, "", devices[c].line};
+                *it = (item){ITEM_REMOVE, d, !s.hw.drivers[d].usb, "", devices[c].line};
                 snprintf(it->hardware, sizeof(it->hardware), "%s",
-                         s.drivers[d].usb ? "no such USB device plugged in now" : "no such hardware");
+                         s.hw.drivers[d].usb ? "no such USB device plugged in now" : "no such hardware");
             }
         }
 
@@ -328,7 +197,7 @@ static bool write_config(void)
 
         if(s.items[i].kind != ITEM_ADD || !s.items[i].checked) continue;
 
-        snprintf(line, sizeof(line), "DEVICE=%s\\%s", s.directory, s.drivers[s.items[i].driver].name);
+        snprintf(line, sizeof(line), "DEVICE=%s\\%s", s.directory, s.hw.drivers[s.items[i].driver].name);
 
         if(!config_add_line(a, length, line, b, sizeof(b), &length)) return false;
 
@@ -379,7 +248,7 @@ static void draw(void)
                  it->kind == ITEM_SET_UP ? "   "
                  : it->checked           ? "[X]"
                                          : "[ ]",
-                 verbs[it->kind], s.drivers[it->driver].name, it->hardware);
+                 verbs[it->kind], s.hw.drivers[it->driver].name, it->hardware);
         tui_text(&s.screen, p.row + 1 + r, p.column + 2, p.columns - 4, text,
                  top + r == s.cursor ? t->list_selected : t->dialog, true);
     }
@@ -522,8 +391,7 @@ int main(int argc, char **argv)
     }
 
     locate(argc ? argv[0] : "");
-    read_hardware();
-    read_drivers();
+    hw_catalog_read(&s.hw, s.directory);
     read_config();
     make_items();
     return run(mono);

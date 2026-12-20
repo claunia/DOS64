@@ -17,9 +17,9 @@
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
 #
-# Tests of INSTALLHW.EXE's reading of drivers' hardware and of CONFIG.SYS, built from its own sources.
+# Tests of INSTALLHW.EXE's handling of CONFIG.SYS, built from its own sources.
 
 set(installhw "${PROJECT_SOURCE_DIR}/apps/installhw")
 
-dos64_add_unit_test(installhw_tests SOURCES installhw_tests.cpp "${installhw}/config.c" "${installhw}/hwids.c")
+dos64_add_unit_test(installhw_tests SOURCES installhw_tests.cpp "${installhw}/config.c" LIBRARIES dos64_hwmatch)
 target_include_directories(installhw_tests PRIVATE "${installhw}" "${PROJECT_SOURCE_DIR}/kernel/include")

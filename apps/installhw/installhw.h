@@ -18,7 +18,7 @@
  */
 /**
  * @file installhw.h
- * @brief INSTALLHW.EXE: the drivers' hardware IDs, matched to the machine's hardware, and CONFIG.SYS's DEVICE lines.
+ * @brief INSTALLHW.EXE: CONFIG.SYS's DEVICE lines.
  */
 
 #ifndef DOS64_INSTALLHW_H
@@ -28,46 +28,12 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#include <dos64/hwids.h>
-#include <dos64/syscalls.h>
+#include <hwmatch/hwmatch.h>
 
 #ifdef __cplusplus
 extern "C"
 {
 #endif
-
-    /// A driver's hardware, as its .hwids section declares it (D175).
-
-    /** One entry of a driver's tables. */
-    typedef struct
-    {
-        uint16_t kind;  ///< DOS64_HWIDS_*.
-
-        union
-        {
-            dos64_pci_match pci;
-
-            struct
-            { uint16_t vendor, product; } usb;
-
-            dos64_usb_class_match usb_class;
-            char                  acpi[16];
-        };
-    } hw_match;
-
-    /** Reads @p length bytes at @p offset of a driver's file into @p buffer: false when they are not all there. */
-    typedef bool (*hw_reader)(void *context, uint32_t offset, void *buffer, uint32_t length);
-
-    /**
-     * Reads the hardware a driver's PE file declares into @p out, at most @p max entries, through @p read: their
-     * number, 0 for a file that declares none or is not a PE image. Entries of zeros, which end tables, are left out.
-     */
-    unsigned hw_read_driver(hw_reader read, void *context, hw_match *out, unsigned max);
-
-    /** Whether the entry @p match fits the PCI function, the USB device or the ACPI device. */
-    bool hw_fits_pci(const hw_match *match, const dos64_pci_function *function);
-    bool hw_fits_usb(const hw_match *match, const dos64_usb_device_info *device);
-    bool hw_fits_acpi(const hw_match *match, const dos64_acpi_device_info *device);
 
     /// CONFIG.SYS.
 

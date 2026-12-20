@@ -36,6 +36,7 @@ add_subdirectory(undelete)
 # the host builds them for the tests.
 if(DOS64_HOST)
     add_subdirectory(copy)
+    add_subdirectory(hwmatch)
     add_subdirectory(mirror)
     add_subdirectory(shell)
     add_subdirectory(smb)

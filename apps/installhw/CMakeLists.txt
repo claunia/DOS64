@@ -26,8 +26,10 @@ set(lib "${CMAKE_CURRENT_SOURCE_DIR}/../../lib")
 
 add_executable(installhw
     config.c
-    hwids.c
     main.c
+    "${lib}/hwmatch/src/catalog.c"
+    "${lib}/hwmatch/src/dos64.c"
+    "${lib}/hwmatch/src/hwids.c"
     "${lib}/base/src/string.c"
     "${lib}/nls/src/codepages.c"
     "${lib}/nls/src/console.c"
@@ -38,7 +40,7 @@ add_executable(installhw
     "${lib}/tui/src/dialog.c"
     "${lib}/tui/src/menu.c"
     "${lib}/tui/src/screen.c")
-target_include_directories(installhw PRIVATE "${lib}/base/include" "${lib}/nls/include" "${lib}/tui/include"
-                                             "${CMAKE_CURRENT_SOURCE_DIR}")
+target_include_directories(installhw PRIVATE "${lib}/base/include" "${lib}/hwmatch/include" "${lib}/nls/include"
+                                             "${lib}/tui/include" "${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_options(installhw PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
 set_target_properties(installhw PROPERTIES OUTPUT_NAME INSTALLHW SUFFIX ".EXE" C_STANDARD 17)

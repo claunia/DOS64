@@ -28,7 +28,7 @@
 #include <ctype.h>
 #include <string.h>
 
-#include "installhw.h"
+#include <hwmatch/hwmatch.h>
 
 #define SECTIONS_MAX 96
 #define RECORDS_MAX  64
