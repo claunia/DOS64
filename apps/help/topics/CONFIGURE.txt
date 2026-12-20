@@ -22,6 +22,16 @@ Code page  The characters text is written in, among the country's code
 Keyboard   The keyboard layout, which KEYB installs from AUTOEXEC.BAT, or
            none for the US layout.
 
+Time:
+Time zone area    The area of IANA's database the zone is in: Europe,
+                  America; Other for UTC, CET and the like.
+Time zone         CONFIG.SYS's TZ=, a zone of \DOS64\ZONEINFO; none for
+                  UTC.
+Hardware clock    RTC=: whether the computer's clock holds local time, as
+                  for Windows, or UTC, as for Linux and macOS.
+Time server       With a network card's driver loaded: NTP or NTP /R in
+                  AUTOEXEC.BAT, to set the clock at start-up, and keep it.
+
 Screen:
 Screen     25, 43 or 50 lines of 80 columns: AUTOEXEC.BAT's MODE CON
            LINES=43 or LINES=50.
@@ -50,7 +60,8 @@ Changes    Every line each file gains (+) and loses (-), file by file. Write
            them as they were.
 
 Keys: Enter or Alt+N goes to the next page, Alt+B to the one before, Home
-to the index and End to the changes, from any page; Esc cancels. Pages
+to the index and End to the changes, from any page; Esc cancels. In a list,
+a letter goes to the next item that starts with it. Pages
 that do not apply are passed over: the code page's when the country has
 only one.
 .page Notes
@@ -63,4 +74,5 @@ a file that was not there is made.
 The files are those of the drive DOS64 started from. The settings take
 effect when DOS64 starts again.
 
-Related: <CONFIG.SYS>, <COUNTRY>, <KEYB>, <MODE>, <ANSI.SYS>, <AUTOEXEC.BAT>
+Related: <CONFIG.SYS>, <COUNTRY>, <KEYB>, <TZ>, <RTC>, <NTP>, <MODE>,
+<ANSI.SYS>, <AUTOEXEC.BAT>

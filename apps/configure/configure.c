@@ -42,7 +42,8 @@
 struct configure configure;
 
 /** The subjects, in the order their pages come. */
-static const configure_subject *const subjects[] = {&configure_country, &configure_screen, &configure_system};
+static const configure_subject *const subjects[] = {&configure_country, &configure_time, &configure_screen,
+                                                    &configure_system};
 
 #define SUBJECTS   (sizeof(subjects) / sizeof(subjects[0]))
 #define MAX_PAGES  64
@@ -289,6 +290,20 @@ int configure_check_page(const char *title, const char *explanation, const char 
         for(unsigned i = 0; i < count; i++) checked[i] = controls[boxes + i].checked;
 
     return r;
+}
+
+bool configure_network(void)
+{
+    // DOS64's network card drivers, as NETDRIVERS lists them.
+    static const char *const drivers[] = {"3C905",   "ASIX",    "AX88179", "E1000",   "E1000E", "EEPRO100",
+                                          "IGB",     "IPHETH",  "NE2000",  "PCNET",   "RHINE",  "ROCKER",
+                                          "RTL8125", "RTL8139", "RTL8152", "RTL8168", "TG3",    "TULIP",
+                                          "USBNET",  "VIRTIO",  "VMXNET3", "WD8003",  "XENNET"};
+
+    for(size_t i = 0; i < sizeof(drivers) / sizeof(drivers[0]); i++)
+        if(config_find_device(configure_original(FILE_CONFIG), drivers[i]) >= 0) return true;
+
+    return false;
 }
 
 /// The summary: every change, file by file.

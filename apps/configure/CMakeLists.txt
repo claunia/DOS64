@@ -29,6 +29,7 @@ add_executable(configure
     edit.c
     screen.c
     system.c
+    time.c
     "${lib}/base/src/string.c"
     "${lib}/nls/src/codepages.c"
     "${lib}/nls/src/console.c"
