@@ -297,6 +297,18 @@ int64_t dos64_password_get(const char *path)
 int64_t dos64_password_set(const char *path, const char *password, unsigned level)
 { return dos64_syscall(DOS64_SYS_PASSWORD_SET, (uint64_t)path, (uint64_t)password, level, 0, 0, 0); }
 
+int64_t dos64_security_get(dos64_security_info *info)
+{ return dos64_syscall(DOS64_SYS_SECURITY_GET, (uint64_t)info, 0, 0, 0, 0, 0); }
+
+int64_t dos64_security_key(const char *key)
+{ return dos64_syscall(DOS64_SYS_SECURITY_KEY, (uint64_t)key, 0, 0, 0, 0, 0); }
+
+int64_t dos64_security_directory(const char *path)
+{ return dos64_syscall(DOS64_SYS_SECURITY_DIRECTORY, (uint64_t)path, 0, 0, 0, 0, 0); }
+
+int64_t dos64_security_set(const char *master, const char *new_master, const char *new_user)
+{ return dos64_syscall(DOS64_SYS_SECURITY_SET, (uint64_t)master, (uint64_t)new_master, (uint64_t)new_user, 0, 0, 0); }
+
 int64_t dos64_password_global(const char *password)
 { return dos64_syscall(DOS64_SYS_PASSWORD_GLOBAL, (uint64_t)password, 0, 0, 0, 0, 0); }
 

@@ -276,6 +276,14 @@ extern "C"
      * password.
      */
     int64_t        dos64_password_set(const char *path, const char *password, unsigned level);
+    /** DR-DOS's system security: whether it is on, the secured drives closed, and the security directory. */
+    int64_t        dos64_security_get(dos64_security_info *info);
+    /** Which key @p key is, DOS64_SECURITY_USER or DOS64_SECURITY_MASTER, opening the disks it is the Master Key of. */
+    int64_t        dos64_security_key(const char *key);
+    /** Sets the security directory, which holds USER.SYS, LOGIN.TXT and LOGIN.ERR. */
+    int64_t        dos64_security_directory(const char *path);
+    /** Turns security on or changes its keys, or with a NULL @p new_master turns it off, @p master being its key. */
+    int64_t        dos64_security_set(const char *master, const char *new_master, const char *new_user);
     /** Sets the global password, tried for every file and directory; NULL removes it. */
     int64_t        dos64_password_global(const char *password);
     /** Sends a drive's requests (1 for A:) to drive @p to, as ASSIGN does; 0 ends that. */

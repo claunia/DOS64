@@ -954,7 +954,7 @@ hardware or feature does not apply).
   - [x] DR-DOS's system security on disk, as DR DOS 6's SETUP writes it (observed on the real system, the key's hash
         learned from LOGIN.EXE): the Master Key's hash in the MBR, the secured partition types, USER.SYS with the User
         Key's hash; written down before any code, and unit tested against what DR DOS 6 wrote
-  - [ ] The kernel's system security, decided in the decision log: secured partitions; the one DOS64 started from
+  - [x] The kernel's system security, decided in the decision log: secured partitions; the one DOS64 started from
         reachable, the others closed until the Master Key is given; the security directory (`\DRDOS` on DR-DOS); the
         system calls that check a key, give the Master Key, set the directory, and turn security on and off and set
         the keys with the Master Key, for `CONFIGURE` (in the backlog); unit tested
