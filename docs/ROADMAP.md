@@ -1151,22 +1151,38 @@ Programs that are part of DOS64: they go in `C:\DOS64`, each has its HELP topic,
   - [x] `LZIP`, from `lzip.1`
   - [x] `GZIP`, from `gzip.1`
   - [x] `WGET`, from `wget.texi`'s Invoking chapter
-- [ ] `CONFIGURE`, a text-mode configuration program, a wizard like DR-DOS's SETUP, whose name does not clash with
-  `SETUP`, which installs DOS64: it shows the current configuration and asks for the code page, the keyboard
-  layout, the screen mode (80x25, 80x50), the time zone (`TZ=`, a zone of IANA's database chosen from
-  `\DOS64\ZONEINFO`) and whether the hardware clock holds local time or UTC (`RTC=`), manual or DHCP networking,
-  NTP time updates when the network is configured (`NTP /R` in `AUTOEXEC.BAT`), and system security's User Key
-  and Master Key, which `LOGIN` and `LOCK` take, then writes `CONFIG.SYS` and `AUTOEXEC.BAT`, with `MIXER /LOAD`
-  when a sound driver is loaded
+- [ ] `CONFIGURE`, a text-mode configuration program on `lib/tui`, a wizard like DR-DOS's SETUP, whose name does not
+      clash with `SETUP`, which installs DOS64. Back and Next go to any page at any time, and every choice made is
+      remembered; the last page shows every change it will make, file by file, before it writes anything (D259)
   - [x] Its frame: the wizard's pages on `lib/tui`, the configuration read from `CONFIG.SYS`, `AUTOEXEC.BAT` and
         `NET.CFG` and written back with every other line kept (unit tested), its HELP topic; the code page, the
         keyboard layout and the screen mode (D259)
-  - [ ] The time: `TZ=` chosen from `\DOS64\ZONEINFO`'s zones, `RTC=`, and `NTP /R` when the network is configured
-  - [ ] The network: DHCP or a fixed address in `NET.CFG`, as `IPCONFIG` and `NET` take it
-  - [ ] System security: the User Key and the Master Key through `DOS64_SYS_SECURITY_SET` (D242), and `LOGIN`'s
+  - [ ] The wizard's pages in files of their own by subject, pages shown only when they apply (the network's when a
+        network driver is chosen, the mixer's when a sound driver is), and the last page listing the lines each file
+        gains, loses or changes
+  - [ ] The screen: the default text mode, 80x25, 80x43 or 80x50, and `ANSI.SYS`
+  - [ ] Every kernel setting `CONFIG.SYS` takes as a directive: `BREAK`, `BUFFERS`, `FILES`, `LASTDRIVE`, `STACKS`,
+        `DOS`, `NUMLOCK`, `SHELL`, `SWITCHES`, `COUNTRY` and the others that are not menu or flow statements, each
+        with what it is now and its default
+  - [ ] The time: `TZ=` chosen from `\DOS64\ZONEINFO`'s zones, `RTC=` local or UTC, and `NTP /R` when the network
+        is configured
+  - [ ] The hardware's drivers: INSTALLHW's matching of drivers with the hardware found, in a library both programs
+        use, every driver offered with what it fits checked
+  - [ ] The network, when a network driver is chosen: each card DHCP or a fixed address, router and DNS servers, in
+        `NET.CFG`'s sections as `IPCONFIG` and `NET` take them; the SMB server started in `AUTOEXEC.BAT`
+  - [ ] Disk security: the User Key and the Master Key through `DOS64_SYS_SECURITY_SET` (D242), and `LOGIN`'s
         `INSTALL=` line
-  - [ ] `MIXER /LOAD` when a sound driver is loaded, and the LEMU scenario: `CONFIGURE` writes a `CONFIG.SYS` and an
-        `AUTOEXEC.BAT` that boot with what was chosen
+  - [ ] `MIXER /LOAD` when a sound driver is chosen, and MAXVIEW started at the end of `AUTOEXEC.BAT`
+  - [ ] The serial ports DOS64 finds: each one's speed, parity, data and stop bits and handshake, as `MODE COMn`
+        lines, except a port the kernel's log has
+  - [ ] The loader's settings: `LOADER.INI` read and written on the EFI System partition through `lib/efiboot`, as
+        SYS writes the loader there; the log on the serial port, the screen or nowhere, which the loader passes to
+        the kernel (the backlog's `log=serial` item), and the graphics mode kept or chosen
+  - [ ] The VDM's settings: `VDM.EXE` lists every setting it has, with its section, default and the values it takes,
+        for programs to read; `CONFIGURE` shows `VDM.INI`'s, all the defaults when it sets none, and changes any
+  - [ ] COMMAND.COM's settings: every `COMMAND.INI` directive, from a table COMMAND.COM and `CONFIGURE` share, with
+        what it is now and its default
+  - [ ] The LEMU scenario: `CONFIGURE` writes files that boot with what was chosen, and its HELP topic has every page
 
 **Exit criteria:** each program has its HELP topic and a LEMU scenario that passes: `CONFIGURE` writes a
 `CONFIG.SYS` and an `AUTOEXEC.BAT` that boot with what was chosen, the compressors' archives and the hashes match
@@ -1839,10 +1855,6 @@ Wanted someday, not scheduled in any milestone.
       88h, XDFCOPY from 3Fh on, and XDFCOPY formats that head with sectors up to A5h, which XDF.COM's map passes; an
       ED XDF disk is needed to find out which is right
 - [ ] VDM: screenshots and video capture, with zlib-ng and libpng (D085)
-- [ ] The kernel log on COM1 only when the loader says so: a `log=serial` setting of LOADER.INI, passed in BootInfo's
-      flags, without which the kernel writes nothing of its own to COM1 (log lines, the debug monitor's), leaving the
-      port to programs and to SerialKeys; the log still goes to its ring, so KLOG$ reads all of it as before; the
-      test images and the LEMU scenarios, which wait for the log's lines on COM1, set it, and TESTING.md says so
 - [ ] ShowSounds in graphics modes: its symbol and its flash drawn over DOS64's graphics modes and the VDM's frames,
       and the VDM's emulated PC speaker shown as another program's sound (D237)
 - [ ] Virtual CD-ROM drives: ISO images and CUE/BIN images (data tracks and CD audio tracks) mounted as CD-ROM drive
