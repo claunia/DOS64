@@ -105,6 +105,18 @@ extern "C"
     /** Removes every line that runs @p program. */
     void config_remove_command(config_text *text, const char *program);
 
+    /**
+     * As config_find_command(), for a line whose first argument is @p argument too, without regard to case and with
+     * or without a colon after it: MODE CON, MODE COM2:.
+     */
+    long config_find_command_for(const config_text *text, const char *program, const char *argument);
+
+    /** Puts @p line in the place of the line that runs @p program for @p argument, or adds it at the end. */
+    bool config_set_command_for(config_text *text, const char *program, const char *argument, const char *line);
+
+    /** Removes every line that runs @p program for @p argument. */
+    void config_remove_command_for(config_text *text, const char *program, const char *argument);
+
 #ifdef __cplusplus
 }
 #endif

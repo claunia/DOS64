@@ -460,3 +460,51 @@ void config_remove_command(config_text *text, const char *program)
 
     while((i = config_find_command(text, program)) >= 0) remove_line(text, (size_t)i);
 }
+
+/** The first argument of a line that runs a program: what follows the program's name. */
+static const char *first_argument(const char *line)
+{
+    line = skip_spaces(line);
+
+    if(*line == '@') line = skip_spaces(line + 1);
+
+    for(int pass = 0; pass < 2; pass++)
+    {
+        size_t word = strcspn(line, " \t");
+
+        if((word == 2 && !compare_folded(line, "LH", 2)) || (word == 8 && !compare_folded(line, "LOADHIGH", 8)))
+            line = skip_spaces(line + word);
+    }
+
+    return skip_spaces(line + strcspn(line, " \t/"));
+}
+
+long config_find_command_for(const config_text *text, const char *program, const char *argument)
+{
+    size_t length = strlen(argument);
+
+    for(size_t i = 0; i < text->count; i++)
+    {
+        if(!runs(text->lines[i], program)) continue;
+
+        const char *first = first_argument(text->lines[i]);
+
+        if(!compare_folded(first, argument, length) && strchr(" \t:", first[length])) return (long)i;
+    }
+
+    return -1;
+}
+
+bool config_set_command_for(config_text *text, const char *program, const char *argument, const char *line)
+{
+    long i = config_find_command_for(text, program, argument);
+
+    return i >= 0 ? replace(text, (size_t)i, line) : insert(text, text->count, line);
+}
+
+void config_remove_command_for(config_text *text, const char *program, const char *argument)
+{
+    long i;
+
+    while((i = config_find_command_for(text, program, argument)) >= 0) remove_line(text, (size_t)i);
+}

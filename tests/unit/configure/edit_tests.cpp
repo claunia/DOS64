@@ -206,3 +206,22 @@ TEST(ConfigureEdit, FindsSetsAndRemovesDrivers)
     EXPECT_EQ("FILES=40\r\n[GAMES]\r\nDEVICE=ANSI.SYS\r\n",
               edited(config, [](config_text &t) { config_remove_device(&t, "NE2000"); }));
 }
+
+TEST(ConfigureEdit, TellsCommandsApartByTheirFirstArgument)
+{
+    const std::string autoexec = "@ECHO OFF\r\nMODE COM2: 9600,N,8,1\r\nmode con lines=50\r\nMODE COM1 BAUD=115200\r\n";
+    config_text       text;
+
+    ASSERT_TRUE(config_text_read(&text, autoexec.data(), autoexec.size()));
+    EXPECT_EQ(2, config_find_command_for(&text, "MODE", "CON"));
+    EXPECT_EQ(1, config_find_command_for(&text, "MODE", "COM2"));
+    EXPECT_EQ(3, config_find_command_for(&text, "MODE", "COM1"));
+    EXPECT_EQ(-1, config_find_command_for(&text, "MODE", "COM3"));
+    EXPECT_EQ(-1, config_find_command_for(&text, "MODE", "CO"));
+    config_text_free(&text);
+
+    EXPECT_EQ("@ECHO OFF\r\nMODE COM2: 9600,N,8,1\r\nMODE COM1 BAUD=115200\r\n",
+              edited(autoexec, [](config_text &t) { config_remove_command_for(&t, "MODE", "CON"); }));
+    EXPECT_EQ("@ECHO OFF\r\nMODE COM2: 9600,N,8,1\r\nmode con lines=50\r\nMODE COM1 BAUD=115200\r\nMODE COM3 2400\r\n",
+              edited(autoexec, [](config_text &t) { config_set_command_for(&t, "MODE", "COM3", "MODE COM3 2400"); }));
+}
