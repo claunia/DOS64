@@ -655,3 +655,16 @@ void config_text_remove(config_text *text, size_t from, size_t to)
 
 bool config_text_replace(config_text *text, size_t index, const char *line)
 { return index < text->count && replace(text, index, line); }
+
+bool config_text_equal(const config_text *a, const config_text *b)
+{
+    if(a->count != b->count) return false;
+
+    for(size_t i = 0; i < a->count; i++)
+        if(strcmp(a->lines[i], b->lines[i])) return false;
+
+    return true;
+}
+
+bool config_text_insert(config_text *text, size_t index, const char *line)
+{ return index <= text->count && insert(text, index, line); }

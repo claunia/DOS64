@@ -168,7 +168,8 @@ first block or in a [COMMON] block. The old files are kept as CONFIG.BAK,
 AUTOEXEC.BAK, UNDELETE.BAK, NET.BAK, VDM.BAK, COMMAND.BAK and LOADER.BAK; a
 file that was not there is made. LOADER.INI is in \EFI\DOS64 on the volume
 the firmware started the loader from, usually the EFI System partition,
-which has no drive letter.
+which has no drive letter. When CONFIGURE changes AUTOEXEC.BAT, its first
+line is @ECHO OFF, so that its commands are not shown as DOS64 starts.
 
 CONFIG.SYS and AUTOEXEC.BAT are those of the drive DOS64 started from. The
 settings take effect when DOS64 starts again.

@@ -331,3 +331,21 @@ TEST(ConfigureEdit, TakesTheLinesBeforeAnySectionAsTheEmptyOne)
     EXPECT_EQ("BatchEcho=No\r\n[Primary]\r\nHistory=256\r\n", edited("[Primary]\r\nHistory=256\r\n", [](config_text &t)
                                                                      { config_ini_set(&t, "", "BatchEcho", "No"); }));
 }
+
+TEST(ConfigureEdit, ComparesTextsAndInsertsLines)
+{
+    const std::string autoexec = "PROMPT $P$G\r\nMIXER /LOAD\r\n";
+    config_text       a, b;
+
+    ASSERT_TRUE(config_text_read(&a, autoexec.data(), autoexec.size()));
+    ASSERT_TRUE(config_text_copy(&b, &a));
+    EXPECT_TRUE(config_text_equal(&a, &b));
+    EXPECT_TRUE(config_text_insert(&b, 0, "@ECHO OFF"));
+    EXPECT_FALSE(config_text_equal(&a, &b));
+    EXPECT_FALSE(config_text_insert(&b, 9, "REM"));
+    config_text_free(&a);
+    config_text_free(&b);
+
+    EXPECT_EQ("@ECHO OFF\r\n" + autoexec,
+              edited(autoexec, [](config_text &t) { config_text_insert(&t, 0, "@ECHO OFF"); }));
+}

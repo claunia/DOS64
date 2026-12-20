@@ -582,6 +582,52 @@ static void add_line(void *context, char kind, const char *line)
     add_change(text);
 }
 
+/** Whether @p line is ECHO OFF, with its @ or without, in any case and with any blanks. */
+static bool echo_off_line(const char *line, bool *at)
+{
+    while(*line == ' ' || *line == '\t') line++;
+
+    *at = *line == '@';
+    line += *at;
+
+    while(*line == ' ' || *line == '\t') line++;
+
+    if(dos64_strnicmp(line, "ECHO", 4)) return false;
+
+    line += 4;
+
+    if(*line != ' ' && *line != '\t') return false;
+
+    while(*line == ' ' || *line == '\t') line++;
+
+    if(dos64_strnicmp(line, "OFF", 3)) return false;
+
+    for(line += 3; *line == ' ' || *line == '\t'; line++) {}
+
+    return !*line;
+}
+
+/**
+ * AUTOEXEC.BAT starts with @ECHO OFF, so that its commands are not shown as DOS64 starts, when CONFIGURE changes it:
+ * a first ECHO OFF without its @ shows itself, and is replaced.
+ */
+static void echo_off(configure_file *file)
+{
+    bool at;
+
+    if(!file->text.count || config_text_equal(&file->original, &file->text)) return;
+
+    if(echo_off_line(file->text.lines[0], &at))
+    {
+        if(!at) config_text_replace(&file->text, 0, "@ECHO OFF");
+
+        return;
+    }
+
+    config_text_insert(&file->text, 0, "@ECHO OFF");
+}
+
+/** The files as the choices make them, and the lines each one gains and loses. */
 static void make_changes(void)
 {
     for(unsigned i = 0; i < changes.count; i++) free(changes.items[i]);
@@ -596,6 +642,8 @@ static void make_changes(void)
     }
 
     for(size_t s = 0; s < SUBJECTS; s++) subjects[s]->apply();
+
+    echo_off(&configure.files[FILE_AUTOEXEC]);
 
     // What subjects do themselves comes first, as it is done first.
     bool acting = false;
@@ -659,12 +707,11 @@ static int summary_page(bool first)
                                   .height = rows - 9,
                                   .items  = (const char *const *)changes.items,
                                   .count  = changes.count};
-    controls[n++] =
-        (tui_control){.kind   = TUI_LABEL,
-                      .row    = rows - 5,
-                      .column = 2,
-                      .label  = "They take effect when DOS64 starts again; VDM.INI's with the next DOS program."};
-    n = configure_buttons(controls, n, rows - 3, first, "&Write");
+    controls[n++] = (tui_control){.kind   = TUI_LABEL,
+                                  .row    = rows - 5,
+                                  .column = 2,
+                                  .label  = "They work from the next start; VDM.INI's from the next DOS program."};
+    n             = configure_buttons(controls, n, rows - 3, first, "&Write");
 
     return configure_run("Changes", controls, n, rows, (int)n - 2);
 }

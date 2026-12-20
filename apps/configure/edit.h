@@ -129,6 +129,12 @@ extern "C"
     /** Adds @p line at the end of the text. */
     bool config_text_append(config_text *text, const char *line);
 
+    /** Whether the two texts have the same lines. */
+    bool config_text_equal(const config_text *a, const config_text *b);
+
+    /** Puts @p line before line @p index, or at the end when @p index is the number of lines. */
+    bool config_text_insert(config_text *text, size_t index, const char *line);
+
     /** Puts @p line in the place of line @p index. */
     bool config_text_replace(config_text *text, size_t index, const char *line);
 
