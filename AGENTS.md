@@ -197,6 +197,20 @@ directive has a topic in HELP (D193), and every command shows its usage with `/?
   `.usage`. A new CONFIG.SYS directive or loader setting comes with its topic, or a page of an existing one.
 - A change to a program's switches or behaviour updates its `/?` text and its topic in the same commit.
 
+## CONFIGURE
+
+CONFIGURE (`apps/configure/`) offers every setting of DOS64 in one wizard, so it has to follow what DOS64 gains. In the
+same commit as the change:
+
+- A new driver: a hardware driver declaring its hardware in `.hwids` is offered by itself, but one with settings to
+  ask for (an ISA card's `/IO:`, `/IRQ:` or `/MEM:`) gets its page, and a network card's driver is added to the list
+  CONFIGURE checks for the network's pages.
+- A new installable file system, or any other driver loaded from `CONFIG.SYS` or `AUTOEXEC.BAT`, gets its page in the
+  category it belongs to, with its settings.
+- A new `CONFIG.SYS` directive, loader setting, `COMMAND.INI` setting or VDM setting gets its page too.
+
+Every page explains what its setting does, and CONFIGURE's HELP topic lists it.
+
 ## Commit Guidelines
 
 These rules are mandatory for every commit.
