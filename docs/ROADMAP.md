@@ -600,7 +600,7 @@ sample that links into a working program.
       RTL8152, RTL8153, RTL8153B, RTL8153D, RTL8156 and RTL8156B; not the RTL8157 and RTL8159, whose PHY needs firmware
 - [ ] Test `ASIX.SYS`, `AX88179.SYS` and `RTL8152.SYS` on real adapters: DHCP, PING with 1400 bytes, a large SMB
       copy, and unplugging the cable and the adapter
-- [ ] Test iPhone USB tethering on real hardware: DHCP from Personal Hotspot, PING and DNS through it, once M23
+- [ ] Test iPhone USB tethering on real hardware: DHCP from Personal Hotspot, PING and DNS through it, once M24
       pairs DOS64 with the iPhone
 - [x] CDC-NCM USB network devices in `USBNET.SYS`: NCM's transfer blocks (NTH16 and NDP16) around the frames
 - [x] LEMU's e1000 82543GC (`e1000-82543gc`), which E1000.SYS already takes (LEMU, unlike QEMU, has these cards)
@@ -648,7 +648,7 @@ sample that links into a working program.
       password change
 - [x] mbedTLS in the SDK: the library (Apache-2.0) as a third-party submodule, built for DOS64 programs with its
       entropy from the CPU's RDSEED and RDRAND, and a small TLS client interface over DOS64's sockets for programs,
-      `<dos64/tls.h>`; M23's iPhone pairing uses it too (D146)
+      `<dos64/tls.h>`; M24's iPhone pairing uses it too (D146)
 - [x] The SMB client as a loadable driver outside the kernel (`SMB.SYS`), as the NIC drivers are (D128): the client and
       the redirector move out of the kernel, which offers loadable drivers what a network redirector needs (drive
       letters it serves, the file operations through it, sockets in the kernel); it is loaded by `DEVICE=` or `DEVLOAD`,
@@ -1204,7 +1204,7 @@ those made on Linux, `WGET` downloads a file over HTTPS, and the NTP client sets
 The SDK and the DDK come with their documentation, written in AsciiDoc and built with DOS64 so that it follows the
 code it describes.
 
-- [ ] Check Ralf Brown's Interrupt List for useful DOS and BIOS APIs that DOS64 has not implemented yet, consult
+- [x] Check Ralf Brown's Interrupt List for useful DOS and BIOS APIs that DOS64 has not implemented yet, consult
       them first and add as new tasks
 - [ ] A look and feel like Open Watcom's documentation, for the PDF files: its page layout, fonts, headings and
       the way it presents functions, with their prototypes, descriptions, return values and examples
@@ -1221,7 +1221,40 @@ interfaces with `lib/tui` from their AsciiDoc sources, and the images hold them 
 
 ---
 
-## M23. iPhone pairing
+## M23. DOS services from Ralf Brown's Interrupt List
+
+Services DOS and the BIOS gave programs that DOS64 has not got yet, found in release 61 of Ralf Brown's Interrupt
+List: each task names the interrupt functions it comes from, whose entries are read before it is done.
+
+- [ ] File sharing modes and record locking: open's sharing modes (compatibility, deny all, deny write, deny read, deny
+      none: INT 21h AH=3Dh's mode bits) and the locking of byte ranges (AH=5Ch, the sharing retry count of AX=440Bh),
+      honoured for DOS64's programs, the VDM's DOS programs and the SMB server's clients, whose opens and locks map to
+      them
+- [ ] Network printers: `NET USE LPT1: \\server\printer` connects a server's printer share, and what goes to LPTn goes
+      to it, as INT 21h AX=5F03h did for printers, with the setup strings and modes of AX=5E02h to 5E05h and AX=5D07h to
+      5D09h; PRINT and `COPY file LPT1` print on it
+- [ ] CD audio: MSCDEX's audio requests (INT 2Fh AX=1510h: play, stop, resume, the table of contents, the position
+      playing, the volume of each channel) as a DOS64 call for ATAPI and USB drives, the VDM's CD audio for games that
+      play their music from the disc, and a CD player program
+- [ ] The prompt for a single floppy drive's other letter: as INT 2Fh AX=4A00h let a program show it, a program can be
+      told when the drive is to change from A: to B: and back and show its own "Insert diskette for drive B:", rather
+      than the kernel's line on the console breaking a full-screen screen
+- [ ] The clock's alarm: INT 1Ah's alarm (AH=06h, 07h and 09h) and INT 4Ah, a program's handler called at a time it
+      sets, and waking the computer from off at a time through ACPI's RTC wake, for SCHEDULER
+- [ ] A boot logo: as MS-DOS 7's LOGO.SYS (INT 2Fh AX=160Eh), a logo shown while DOS64 starts, DOS64's own in
+      `docs/logo` unless a file gives another, until the first prompt or Esc, which shows the start-up's lines; set in
+      LOADER.INI or CONFIG.SYS
+- [ ] The mouse driver's later calls: MS Mouse 6 and 7's acceleration profiles (INT 33h AX=2Bh to 2Dh), the sample rate
+      (1Ch), handlers chosen by the shift keys (18h and 19h), the cursor's hot spot (2Ah) and the virtual coordinates
+      (26h and 31h), for DOS64's programs and the VDM's, and a page for the mouse's speed in CONFIGURE
+
+**Exit criteria:** programs open files with sharing modes and lock their ranges, print on a server's printer, play
+audio CDs, show their own prompt for a single floppy drive's other letter, set the clock's alarm and wake the computer
+at a time, and use the mouse driver's later calls; DOS64 shows its logo while it starts.
+
+---
+
+## M24. iPhone pairing
 
 An iPhone sends nothing through USB tethering until the computer it trusts opens a lockdown session with it, on
 every connection: tested on Linux, `ipheth` has no carrier while `usbmuxd` is stopped, even with the phone paired, and
@@ -1246,7 +1279,7 @@ DOS64 a computer the iPhone trusts, from what libimobiledevice and usbmuxd show 
 **Exit criteria:** on real hardware, a recent iPhone with Personal Hotspot shows the Trust prompt once, then gets
 DHCP, PING and DNS through `IPHETH.SYS` each time it is plugged in.
 
-## M24. Wi-Fi
+## M25. Wi-Fi
 
 DOS64 joins wireless networks: a Wi-Fi card is a network card like any other to the stack above it, with a network to
 find and join first. The drivers take their devices' firmware from linux-firmware, bundled with its licenses.
@@ -1269,7 +1302,7 @@ the network joined.
 
 ---
 
-## M25. Claunia's Rapid BASIC
+## M26. Claunia's Rapid BASIC
 
 Claunia's Rapid BASIC, `RBASIC.EXE`, is a clone of QBasic 1.1 with all its features: the language, its IDE and its
 debugger. It also compiles programs to executables. `QBASIC.COM` only runs `RBASIC.EXE`, so that `QBASIC` starts it,
@@ -1369,7 +1402,7 @@ program is written, debugged and compiled to an executable that runs.
 
 ---
 
-## M26. More USB devices
+## M27. More USB devices
 
 USB devices beyond the keyboards, mice, hubs and Bulk-Only disks of M11: faster disks, sound, game controllers, and
 the isochronous transfers that sound needs.
@@ -1379,7 +1412,7 @@ the isochronous transfers that sound needs.
 - [ ] USB Attached SCSI (UAS) driver for USB mass storage, alongside Bulk-Only Transport
 - [ ] USB isochronous transfers on xHCI, EHCI, OHCI and UHCI, which every host driver refuses today: a stream of
       transfers queued ahead, one each (micro)frame, with their lengths and status given back; the USB audio driver
-      and M27's headset microphones need them
+      and M28's headset microphones need them
 - [ ] USB audio devices: the USB Audio Class 1 and 2 (headsets, speakers, microphones and sound cards), their playback
       and capture streams as output and input devices of the kernel's mixer (D163) at the rates and formats they
       take, their volume and mute through their feature units, plugged in and out at any time; chosen with MIXER like
@@ -1402,13 +1435,13 @@ an SR9700 adapter gets an address by DHCP and answers PING on real hardware.
 
 ---
 
-## M27. Bluetooth
+## M28. Bluetooth
 
 DOS64 talks to Bluetooth devices through the controllers built into laptops and the USB dongles, which are USB
 devices of Bluetooth's own class (HCI over USB). Paired devices are kept, and come back by themselves: a keyboard or a
 mouse switched on again, or back in range, reconnects with no command, and so does the computer to its headphones
 when DOS64 starts. Keyboards and mice reach the kernel's keyboard and mouse as USB ones do, so the access aids and the
-VDM see them alike; gamepads reach the joystick interface once M26's joystick task has made it; headphones and
+VDM see them alike; gamepads reach the joystick interface once M27's joystick task has made it; headphones and
 speakers are audio devices of the kernel's mixer (D163). QEMU has no Bluetooth controller: the scenarios pass a real
 controller through to the VM, and the exit criteria are on real hardware.
 
@@ -1419,7 +1452,7 @@ controller through to the VM, and the exit criteria are on real hardware.
 - [ ] The USB transport: controllers of Bluetooth's USB class (E0h/01h/01h), HCI commands on the control endpoint,
       events on the interrupt endpoint, ACL data on the bulk endpoints; a controller plugged in or out at any time
 - [ ] Firmware: Intel's controllers (such as `8087:0032`, AX210's) load linux-firmware's `ibt-*` files before they
-      answer, and Realtek's theirs; the files are bundled with their licenses, as M24's Wi-Fi drivers bundle
+      answer, and Realtek's theirs; the files are bundled with their licenses, as M25's Wi-Fi drivers bundle
       iwlwifi's
 - [ ] HCI and L2CAP: the controller reset, its address and features read, inquiry and LE scanning, connections made
       and taken, L2CAP channels over them, for BR/EDR and LE
@@ -1439,7 +1472,7 @@ controller through to the VM, and the exit criteria are on real hardware.
       as Sony's DualShock 4 and DualSense, and Xbox's wireless controllers, each as a task when it is taken on
 - [ ] Headphones and speakers: A2DP's AVDTP signalling, an SBC encoder, and the stream as an output device of the
       kernel's mixer, chosen with MIXER like any other; the volume through AVRCP's absolute volume
-- [ ] Headsets' microphones: HFP's audio over SCO (the USB transport's isochronous endpoints, after M26's
+- [ ] Headsets' microphones: HFP's audio over SCO (the USB transport's isochronous endpoints, after M27's
       isochronous transfers), with CVSD and mSBC, as an input device of the mixer, and their call buttons as keys
 - [ ] Each driver's and `BLUETOOTH`'s HELP topics, and a LEMU scenario with a controller passed through to QEMU
 
@@ -1450,7 +1483,7 @@ and MIXER's test sound plays in the headphones; a device switched off and on aga
 
 ---
 
-## M28. Source-level debugging
+## M29. Source-level debugging
 
 `DEBUG` becomes a source-level debugger for the programs and DLLs the SDK builds, in place of porting LLDB or GDB. It
 reads the debugging information the SDK puts in them, follows the program by its source lines, and shows its
@@ -1529,7 +1562,7 @@ as well as at its prompt.
 
 ---
 
-## M29. Installable file systems
+## M30. Installable file systems
 
 File systems that DOS64 reads from drivers loaded only when they are needed, beside the FAT, exFAT and ISO 9660 that
 the kernel has built in, so that the disks of Windows and Linux can be read.
@@ -1546,7 +1579,7 @@ names included, as they are on the systems that wrote them.
 
 ---
 
-## M30. More network file systems
+## M31. More network file systems
 
 Network drives beyond SMB's of M15, through the same redirector: NFS's exports from Unix servers, SMB over QUIC
 across the Internet, and AFP's volumes from AppleShare and macOS servers.
@@ -1569,7 +1602,7 @@ included.
 
 ---
 
-## M31. Virtual machine shared folders
+## M32. Virtual machine shared folders
 
 The folders that VMware and VirtualBox share with their guests, as drive letters through the redirector, as SMB's
 shares are (D147).
@@ -1586,7 +1619,7 @@ shares are (D147).
 
 ---
 
-## M32. SDK samples
+## M33. SDK samples
 
 The SDK's API gathered in `<dos64.h>`, as DOS compilers had it in `<dos.h>`, and many samples that show it. Each sample
 lives in its own directory of `sdk/samples/`, builds on the host and, with `MAKE` and `NINJA`, in `\DEV\SAMPLES` on
@@ -1674,11 +1707,11 @@ and Open Watcom 2.0, but the samples are written for DOS64 and their code is nev
 
 ### Joysticks and other devices
 
-- [ ] `joystick`: every joystick and gamepad with its axes, buttons and hats shown as they move (M26)
+- [ ] `joystick`: every joystick and gamepad with its axes, buttons and hats shown as they move (M27)
 - [ ] `usbdevs`: the USB devices attached, with their IDs, classes, speeds and the hubs they hang from, refreshed as
       they come and go
 - [ ] `pcidevs`: the PCI functions with their IDs, classes and resources, and the names DOS64 knows for them
-- [ ] `btdevs`: the Bluetooth devices paired and in range, with their kinds and battery levels (M27)
+- [ ] `btdevs`: the Bluetooth devices paired and in range, with their kinds and battery levels (M28)
 - [ ] `power`: the battery's charge and state, the power source, and the sleep and power-off settings
 - [ ] `uefivars`: the UEFI variables listed with their GUIDs and sizes, and one read and shown
 - [ ] `smbios`: the machine's maker, model, BIOS, processors, memory slots and serial numbers from SMBIOS
@@ -1727,7 +1760,7 @@ and Open Watcom 2.0, but the samples are written for DOS64 and their code is nev
 
 ---
 
-## M33. Sapphire
+## M34. Sapphire
 
 Sapphire is DOS64's library for graphical programs: what GEM's VDI and AES gave theirs, drawing, windows, menus,
 dialogs, events and resources, as a modern API of its own. It keeps none of GEM's names or bindings: a GEM program is
@@ -1776,7 +1809,7 @@ they are moved over each other; the ported GEM program runs and does what it did
 
 ---
 
-## M34. Video drivers
+## M35. Video drivers
 
 DOS64 draws on the framebuffer the firmware's GOP leaves it, in the mode the loader chose before leaving UEFI's boot
 services (D012, D076), as Linux's efifb and simpledrm do: it works on every UEFI computer, but the mode cannot change
@@ -1808,6 +1841,9 @@ loading around it.
       covers, the outputs' modes from EDID
 - [ ] NVIDIA: what modesetting needs, written down before any code: the older cards' VBIOS scripts, and from Turing on
       the GSP firmware NVIDIA signs and redistributes; then the tasks that follow from it, or GOP alone for them
+- [ ] Display power: the screen blanked after a time without input and restored by a key or the mouse, as VESA VBE/PM's
+      display states (INT 10h AX=4F10h) let programs do, the time set with POWER and CONFIGURE; with the native drivers,
+      the display itself turned off and on
 
 **Exit criteria:** In QEMU with `-vga std`, `VIDEO=1440x900` gives the console its 9-dot text at twice its size with
 no squeezed dots, and the VDM's demos do not tear; with virtio-gpu and with VMware's SVGA II the same; on a real
