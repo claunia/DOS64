@@ -35,7 +35,7 @@
 
 /// "DOS64BI" plus a zero, little endian.
 #define DOS64_BOOTINFO_MAGIC   0x0049423436534F44ULL
-#define DOS64_BOOTINFO_VERSION 2
+#define DOS64_BOOTINFO_VERSION 3
 
 /// Maximum size of the copy of the UEFI device path of the boot volume.
 #define DOS64_BOOT_DEVICE_PATH_MAX 512
@@ -138,6 +138,11 @@ typedef struct
     uint32_t edid_size;  ///< Bytes of the display's EDID in edid, 0 when the firmware gave none.
     uint32_t reserved3;
     uint8_t  edid[DOS64_EDID_MAX];  ///< The EDID of the display GOP shows on, as the firmware's GOP gave it.
+
+    // Version 3.
+    uint32_t loader_device_path_size;  ///< Bytes used in loader_device_path.
+    uint32_t reserved4;
+    uint8_t  loader_device_path[DOS64_BOOT_DEVICE_PATH_MAX];  ///< The volume the loader and LOADER.INI are on (D262).
 } dos64_boot_info;
 
 /** The kernel entry point, called with the Microsoft x64 ABI, interrupts disabled and the loader's page tables. */

@@ -30,20 +30,17 @@ static EFI_HANDLE boot_device;
 
 void info_set_boot_device(EFI_HANDLE device) { boot_device = device; }
 
-/** Copies the device path of the boot volume, including its end node. */
-static void copy_boot_device_path(dos64_boot_info *info)
+/** Copies @p device's device path, with its end node, to @p out, of DOS64_BOOT_DEVICE_PATH_MAX bytes: its size, 0 for
+ * none. */
+static uint32_t copy_device_path(EFI_HANDLE device, uint8_t *out, const char *what)
 {
-    static const EFI_GUID      loaded_image_guid = EFI_LOADED_IMAGE_PROTOCOL_GUID;
-    static const EFI_GUID      device_path_guid  = EFI_DEVICE_PATH_PROTOCOL_GUID;
-    EFI_LOADED_IMAGE_PROTOCOL *loaded_image;
-    EFI_DEVICE_PATH_PROTOCOL  *path;
+    static const EFI_GUID     device_path_guid = EFI_DEVICE_PATH_PROTOCOL_GUID;
+    EFI_DEVICE_PATH_PROTOCOL *path;
 
-    if(EFI_ERROR(BS->HandleProtocol(IMAGE, &loaded_image_guid, (void **)&loaded_image)) ||
-       EFI_ERROR(BS->HandleProtocol(boot_device ? boot_device : loaded_image->DeviceHandle, &device_path_guid,
-                                    (void **)&path)))
+    if(EFI_ERROR(BS->HandleProtocol(device, &device_path_guid, (void **)&path)))
     {
-        log_info("boot device path: none");
-        return;
+        log_info("%s device path: none", what);
+        return 0;
     }
 
     const uint8_t *node = (const uint8_t *)path;
@@ -55,8 +52,8 @@ static void copy_boot_device_path(dos64_boot_info *info)
 
         if(length < 4 || size + length > DOS64_BOOT_DEVICE_PATH_MAX)
         {
-            log_info("boot device path: too long or malformed, not passed on");
-            return;
+            log_info("%s device path: too long or malformed, not passed on", what);
+            return 0;
         }
 
         size += length;
@@ -64,9 +61,26 @@ static void copy_boot_device_path(dos64_boot_info *info)
         if(node[size - length] == EFI_DEVICE_PATH_END_TYPE) break;
     }
 
-    base_memcpy(info->boot_device_path, path, size);
-    info->boot_device_path_size = size;
-    log_info("boot device path: %u bytes", size);
+    base_memcpy(out, path, size);
+    log_info("%s device path: %u bytes", what, size);
+    return size;
+}
+
+/** The device paths of the boot volume, DOS64.SYS's, and of the loader's own, LOADER.INI's. */
+static void copy_boot_device_path(dos64_boot_info *info)
+{
+    static const EFI_GUID      loaded_image_guid = EFI_LOADED_IMAGE_PROTOCOL_GUID;
+    EFI_LOADED_IMAGE_PROTOCOL *loaded_image;
+
+    if(EFI_ERROR(BS->HandleProtocol(IMAGE, &loaded_image_guid, (void **)&loaded_image)))
+    {
+        log_info("boot device path: none");
+        return;
+    }
+
+    info->boot_device_path_size =
+        copy_device_path(boot_device ? boot_device : loaded_image->DeviceHandle, info->boot_device_path, "boot");
+    info->loader_device_path_size = copy_device_path(loaded_image->DeviceHandle, info->loader_device_path, "loader");
 }
 
 /** Finds the ACPI and SMBIOS entry points among the configuration tables. */
