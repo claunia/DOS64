@@ -1166,7 +1166,7 @@ Programs that are part of DOS64: they go in `C:\DOS64`, each has its HELP topic,
   - [x] Every kernel setting `CONFIG.SYS` takes as a directive: `BREAK`, `BUFFERS`, `FILES`, `LASTDRIVE`, `STACKS`,
         `DOS`, `NUMLOCK`, `SHELL`, `SWITCHES`, `COUNTRY` and the others that are not menu or flow statements, each
         with what it is now and its default
-  - [ ] The time: `TZ=` chosen from `\DOS64\ZONEINFO`'s zones, `RTC=` local or UTC, and `NTP /R` when the network
+  - [x] The time: `TZ=` chosen from `\DOS64\ZONEINFO`'s zones, `RTC=` local or UTC, and `NTP /R` when the network
         is configured
   - [ ] The hardware's drivers: INSTALLHW's matching of drivers with the hardware found, in a library both programs
         use, every driver offered with what it fits checked, those of USB devices not plugged in yet too; the ISA
