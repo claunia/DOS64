@@ -22,7 +22,7 @@
  *
  * Each controller has its admin queue pair and one I/O queue pair, every queue one page, and runs one command at a
  * time, since the system does one thing at a time. Data moves through a physically contiguous bounce buffer of up to
- * 256 KiB, described by PRP entries and, past two pages, by a PRP list made once for it: any caller buffer works,
+ * 1 MiB, described by PRP entries and, past two pages, by a PRP list made once for it: any caller buffer works,
  * whatever its alignment and wherever it is. Completions are signalled by MSI-X, or MSI, on one vector per
  * controller; without either they are found by polling on each timer tick. Namespaces are named nvme<c>n<id>, as
  * nvme0n1, and their partitions get drive letters like those of any other disk.
@@ -87,7 +87,8 @@
 #define STATUS_WRITE_PROTECTED 0x020
 
 #define QUEUE_ENTRIES 64  ///< Of each queue: 64 submission entries fill a page.
-#define BOUNCE_MAX    (256 * 1024)
+#define BOUNCE_MAX    (1024 * 1024)  ///< Its 255 pages after the first fit a PRP list of one page.
+#define BOUNCE_MIN    (64 * 1024)
 #define TIMEOUT_IO    5000   ///< Milliseconds for a command.
 #define TIMEOUT_FLUSH 30000  ///< Milliseconds for a flush, which may write a large cache.
 #define POLL_SPINS    20000  ///< Looks at a completion queue without interrupts before waiting for a tick.
@@ -579,9 +580,17 @@ static bool alloc_bounce(controller *c, uint8_t mdts)
     // MDTS gives the largest transfer as a power of two of the smallest page size, which is 4 KiB (CAP.MPSMIN 0).
     if(mdts && mdts < 32 && (PAGE_SIZE << mdts) < size) size = (uint32_t)(PAGE_SIZE << mdts);
 
-    uint32_t pages  = size / PAGE_SIZE;
-    uint64_t bounce = pmm_alloc(pages);
-    uint64_t list   = pmm_alloc(1);
+    uint64_t bounce = pmm_alloc(size / PAGE_SIZE);
+
+    // Less when memory has no megabyte in a row.
+    while(!bounce && size > BOUNCE_MIN)
+    {
+        size /= 2;
+        bounce = pmm_alloc(size / PAGE_SIZE);
+    }
+
+    uint32_t pages = size / PAGE_SIZE;
+    uint64_t list  = pmm_alloc(1);
 
     if(!bounce || !list) return false;
 
