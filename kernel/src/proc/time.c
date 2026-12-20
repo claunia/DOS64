@@ -101,6 +101,32 @@ static int64_t sys_time_zone(syscall_frame *frame)
     return write_sized((void *)SYSCALL_ARG0(frame), &out, sizeof(out));
 }
 
+static int64_t sys_convert_time(syscall_frame *frame)
+{
+    void           *at   = (void *)SYSCALL_ARG0(frame);
+    uint64_t        how  = SYSCALL_ARG1(frame);
+    const tz_zone  *zone = clock_zone();
+    dos64_zone_time time;
+    int64_t         r = user_read(&time, at, sizeof(time));
+
+    if(r < 0) return r;
+
+    if(how & ~(uint64_t)(DOS64_CONVERT_FROM_LOCAL | DOS64_CONVERT_SECOND))
+        return SYSCALL_ERROR(DOS64_E_INVALID_PARAMETER);
+
+    if(how & DOS64_CONVERT_FROM_LOCAL)
+        time.utc = how & DOS64_CONVERT_SECOND ? tz_utc_of_second(zone, time.local) : tz_utc_of(zone, time.local);
+
+    tz_type type = tz_at(zone, time.utc);
+
+    time.local  = time.utc + type.offset;
+    time.offset = type.offset;
+    time.summer = type.dst;
+    base_memset(time.reserved, 0, sizeof(time.reserved));
+
+    return user_write(at, &time, sizeof(time));
+}
+
 static int64_t sys_ticks(syscall_frame *frame)
 {
     (void)frame;
@@ -132,4 +158,5 @@ void time_syscalls_init(void)
     syscall_register(DOS64_SYS_GET_UTC, sys_get_utc);
     syscall_register(DOS64_SYS_SET_UTC, sys_set_utc);
     syscall_register(DOS64_SYS_TIME_ZONE, sys_time_zone);
+    syscall_register(DOS64_SYS_CONVERT_TIME, sys_convert_time);
 }

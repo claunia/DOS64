@@ -256,6 +256,8 @@ extern "C"
     int64_t        dos64_set_utc(int64_t microseconds);
     /** The time zone and the local time in force now; set @p zone's size first. */
     int64_t        dos64_time_zone_info(dos64_time_zone *zone);
+    /** A time in UTC and in local time, from either, as DOS64_CONVERT_* says (D257). */
+    int64_t        dos64_convert_time(dos64_zone_time *time, unsigned how);
     /** Microseconds since start-up, on the clock of dos64_ticks(). */
     int64_t        dos64_microseconds(void);
     /** Waits. */

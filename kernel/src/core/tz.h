@@ -104,6 +104,9 @@ extern "C"
      */
     int64_t tz_utc_of(const tz_zone *zone, int64_t local);
 
+    /** As tz_utc_of(), but in an hour that repeats, the second of the two, standard time's again. */
+    int64_t tz_utc_of_second(const tz_zone *zone, int64_t local);
+
     /** Days since 1970-01-01 of a date of the proleptic Gregorian calendar. */
     int64_t tz_days(int year, int month, int day);
 

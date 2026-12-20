@@ -135,6 +135,11 @@ TEST(Tz, SummerTimeChangesAtItsInstant)
     EXPECT_EQ(tz_utc_of(z.get(), At(2026, 7, 1, 14)), At(2026, 7, 1, 12));
     EXPECT_EQ(tz_utc_of(z.get(), At(2026, 1, 1, 13)), At(2026, 1, 1, 12));
 
+    // Asked for the second, the repeated hour gives winter's; other times as before.
+    EXPECT_EQ(tz_utc_of_second(z.get(), At(2026, 10, 25, 2, 30)), At(2026, 10, 25, 1, 30));
+    EXPECT_EQ(tz_utc_of_second(z.get(), At(2026, 3, 29, 2, 30)), At(2026, 3, 29, 1, 30));
+    EXPECT_EQ(tz_utc_of_second(z.get(), At(2026, 7, 1, 14)), At(2026, 7, 1, 12));
+
     // Every hour of years old and to come goes there and back; that of the hour autumn repeats, to its first.
     for(int64_t t = At(1980, 1, 1, 0); t < At(2040, 1, 1, 0); t += 3600)
     {

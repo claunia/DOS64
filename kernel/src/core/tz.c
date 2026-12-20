@@ -453,15 +453,20 @@ tz_type tz_at(const tz_zone *zone, int64_t utc)
 
 int64_t tz_local(const tz_zone *zone, int64_t utc) { return utc + tz_at(zone, utc).offset; }
 
-int64_t tz_utc_of(const tz_zone *zone, int64_t local)
+/** The UTC of local time @p local: in an hour that repeats, the first of the two, or the second when @p second. */
+static int64_t utc_of(const tz_zone *zone, int64_t local, bool second)
 {
     // The offsets in force a day and more before and after: a local time is one of them, or both, or neither.
     int32_t before = tz_at(zone, local - 30 * 3600).offset, after = tz_at(zone, local + 30 * 3600).offset;
     int64_t a = local - before, b = local - after;
     bool    a_right = tz_at(zone, a).offset == before, b_right = tz_at(zone, b).offset == after;
 
-    if(a_right && b_right) return a < b ? a : b;
+    if(a_right && b_right) return (a < b) != second ? a : b;
     if(b_right) return b;
 
     return a;
 }
+
+int64_t tz_utc_of(const tz_zone *zone, int64_t local) { return utc_of(zone, local, false); }
+
+int64_t tz_utc_of_second(const tz_zone *zone, int64_t local) { return utc_of(zone, local, true); }

@@ -431,6 +431,17 @@ extern "C"
 #define DOS64_SYS_SET_UTC      0x0506
 /** (dos64_time_zone *): the time zone, from CONFIG.SYS's TZ=, and the kind of local time in force now (D255). */
 #define DOS64_SYS_TIME_ZONE    0x0507
+/**
+ * (dos64_zone_time *, DOS64_CONVERT_*): a time in UTC and in local time in the zone, at the offset in force then
+ * (D257). From UTC, or from local time: of an hour that repeats as summer time ends, the first, summer's, unless
+ * DOS64_CONVERT_SECOND; of one that summer time skips, as if the time before went on. Local time is given back as the
+ * zone tells it, the offset and whether it is summer time with it.
+ */
+#define DOS64_SYS_CONVERT_TIME 0x0508
+
+#define DOS64_CONVERT_FROM_UTC   0x00  ///< dos64_zone_time.utc is given.
+#define DOS64_CONVERT_FROM_LOCAL 0x01  ///< dos64_zone_time.local is given.
+#define DOS64_CONVERT_SECOND     0x02  ///< From local time, the second of a repeated hour, standard time's.
 
     // Group 0x06: devices.
 
@@ -1832,6 +1843,16 @@ extern "C"
         uint8_t  rtc_utc;          ///< 1 when the RTC holds UTC (RTC=UTC), 0 when it holds local time.
         uint8_t  reserved[2];
     } dos64_time_zone;
+
+    /** A time of DOS64_SYS_CONVERT_TIME (D257), in seconds since 1970; local time counted as if it were UTC. */
+    typedef struct
+    {
+        int64_t utc;
+        int64_t local;
+        int32_t offset;  ///< Seconds east of UTC then: local = utc + offset.
+        uint8_t summer;  ///< 1 when summer time is in force then.
+        uint8_t reserved[3];
+    } dos64_zone_time;
 
 #define DOS64_KEY_EVENT_RELEASED  0x01  ///< The key was released; else it was pressed.
 #define DOS64_KEY_EVENT_REPEAT    0x02  ///< A press the keyboard repeats while the key is held.
