@@ -61,6 +61,7 @@ typedef struct
 
     uint8_t *fat_cache;
     uint64_t fat_cached;  ///< FAT sector held in fat_cache, or UINT64_MAX.
+    bool     fat_dirty;   ///< fat_cache was changed and is not on the device yet (fat_sync()).
 
     uint32_t next_free;     ///< Where to look for a free cluster first.
     int64_t  free_count;    ///< Free clusters, or -1 when not known.
@@ -144,6 +145,25 @@ static bool end_of_chain(const fat_volume *v, uint32_t value)
     }
 }
 
+/**
+ * Writes the FAT sector held in memory to every copy of the FAT, when it was changed. An operation changes many
+ * entries of one sector, a cluster after the other as a file grows: they reach the device once, when another sector
+ * is wanted and when the operation ends, not as two writes for each byte of each entry.
+ */
+static bool fat_sync(fat_volume *v)
+{
+    if(!v->fat_dirty) return true;
+
+    uint64_t relative = v->fat_cached - v->fat_start;
+
+    for(uint32_t copy = 0; copy < v->fats; copy++)
+        if(!write_sectors(v, v->fat_start + (uint64_t)copy * v->fat_sectors + relative, 1, v->fat_cache)) return false;
+
+    v->fat_dirty = false;
+
+    return true;
+}
+
 /** Reads one byte of the first FAT. */
 static bool fat_byte(fat_volume *v, uint64_t offset, uint8_t *byte)
 {
@@ -151,6 +171,8 @@ static bool fat_byte(fat_volume *v, uint64_t offset, uint8_t *byte)
 
     if(sector != v->fat_cached)
     {
+        if(!fat_sync(v)) return false;
+
         if(!read_sectors(v, sector, 1, v->fat_cache))
         {
             v->fat_cached = UINT64_MAX;
@@ -193,7 +215,7 @@ static fs_status fat_get(fat_volume *v, uint32_t cluster, uint32_t *value)
     return FS_OK;
 }
 
-/** Changes one byte of the FAT, in every copy of it. */
+/** Changes one byte of the FAT, in memory: fat_sync() puts its sector in every copy of the FAT. */
 static bool fat_set_byte(fat_volume *v, uint64_t offset, uint8_t value)
 {
     uint8_t ignored;
@@ -201,11 +223,7 @@ static bool fat_set_byte(fat_volume *v, uint64_t offset, uint8_t value)
     if(!fat_byte(v, offset, &ignored)) return false;
 
     v->fat_cache[offset % v->bytes_per_sector] = value;
-
-    uint64_t relative = v->fat_cached - v->fat_start;
-
-    for(uint32_t copy = 0; copy < v->fats; copy++)
-        if(!write_sectors(v, v->fat_start + (uint64_t)copy * v->fat_sectors + relative, 1, v->fat_cache)) return false;
+    v->fat_dirty                               = true;
 
     return true;
 }
@@ -2202,8 +2220,42 @@ static void fat_unmount(fs_volume *volume)
 {
     fat_volume *v = (fat_volume *)volume;
 
+    // Nothing is left to write after an operation; one that failed halfway may have left its last changes.
+    fat_sync(v);
     release(v, v->fat_cache);
     release(v, v);
+}
+
+// The operations that change the FAT end with its sector in memory written (fat_sync()).
+
+static fs_status synced(fat_volume *v, fs_status status)
+{ return !fat_sync(v) && status == FS_OK ? FS_IO_ERROR : status; }
+
+static fs_status fat_file_write_synced(fs_file *f, uint64_t offset, const void *buffer, size_t length, size_t *done)
+{ return synced(f->volume, fat_file_write(f, offset, buffer, length, done)); }
+
+static fs_status fat_file_truncate_synced(fs_file *f, uint64_t size)
+{ return synced(f->volume, fat_file_truncate(f, size)); }
+
+static fs_status fat_create_synced(fs_volume *volume, const fs_entry *directory, const char *name, uint8_t attributes,
+                                   fs_entry *created)
+{ return synced((fat_volume *)volume, fat_create(volume, directory, name, attributes, created)); }
+
+static fs_status fat_remove_synced(fs_volume *volume, const fs_entry *entry)
+{ return synced((fat_volume *)volume, fat_remove(volume, entry)); }
+
+static fs_status fat_rename_synced(fs_volume *volume, const fs_entry *entry, const fs_entry *directory,
+                                   const char *name, fs_entry *renamed)
+{ return synced((fat_volume *)volume, fat_rename(volume, entry, directory, name, renamed)); }
+
+static fs_status fat_set_label_synced(fs_volume *volume, const char *label)
+{ return synced((fat_volume *)volume, fat_set_label(volume, label)); }
+
+static fs_status fat_flush_synced(fs_volume *volume)
+{
+    fat_volume *v = (fat_volume *)volume;
+
+    return fat_sync(v) ? fat_flush(volume) : FS_IO_ERROR;
 }
 
 const fs_driver fs_fat_driver = {
@@ -2218,17 +2270,17 @@ const fs_driver fs_fat_driver = {
     .file_open      = fat_file_open,
     .file_read      = fat_file_read,
     .file_close     = fat_file_close,
-    .file_write     = fat_file_write,
-    .file_truncate  = fat_file_truncate,
-    .create         = fat_create,
-    .remove         = fat_remove,
+    .file_write     = fat_file_write_synced,
+    .file_truncate  = fat_file_truncate_synced,
+    .create         = fat_create_synced,
+    .remove         = fat_remove_synced,
     .file_extents   = fat_file_extents,
-    .rename         = fat_rename,
+    .rename         = fat_rename_synced,
     .set_attributes = fat_set_attributes,
     .set_times      = fat_set_times,
-    .set_label      = fat_set_label,
+    .set_label      = fat_set_label_synced,
     .set_serial     = fat_set_serial,
-    .flush          = fat_flush,
+    .flush          = fat_flush_synced,
 
     .set_drdos_password = fat_set_drdos_password,
 };

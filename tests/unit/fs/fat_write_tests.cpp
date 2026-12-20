@@ -198,9 +198,11 @@ TEST_P(FatWrite, RunsOfClustersMoveInOneTransfer)
 {
     // A file written at once into free space is in a row on the disk: reading it takes a few transfers, not one for
     // each cluster.
-    std::string big = pattern(150000, 3);
+    std::string big     = pattern(150000, 3);
+    int         written = image.writes;
 
     write_file(root, "RUN.BIN", big);
+    EXPECT_LE(image.writes - written, 48) << "the FAT's sectors once each for its copies, not for every cluster";
     mount();
 
     int before = image.reads;
