@@ -979,187 +979,7 @@ hardware or feature does not apply).
 - [ ] `DIR`: what DR-DOS 6's `XDIR` shows besides: each file's checksum, XDIR's `/C`, under a switch that does not
       clash with 4DOS's `/C`, and XDIR's `+` and `-` attribute selections (`DIR +H -S`)
 
-### Additional programs
-
-- [ ] Add 7-Zip as a `third_party/7zip` submodule; document the pinned version (see decision D008)
-- [ ] Build 7-Zip's console program as `7Z.EXE` with the SDK, including RAR support
-- [ ] LEMU scenario: create, list, test and extract 7z and ZIP archives with long names; extract a RAR archive
-- [ ] Add ClamAV as a `third_party/clamav` submodule; document the pinned version and its dependencies (decision D022)
-- [ ] Rust for the SDK: a DOS64 target and its standard library, which ClamAV's `libclamav_rust` needs
-- [ ] Single-threaded `pthread` stubs in the SDK for the mutexes and once-calls libclamav uses
-- [ ] Port ClamAV's libraries with the SDK: zlib, bzip2, PCRE2, libxml2, json-c and OpenSSL
-- [ ] Build `CLAMSCAN.EXE` and `SIGTOOL.EXE`; scanning files, directories and drives with a local database
-- [ ] Port libcurl and build `FRESHCLAM.EXE` for database updates over HTTPS (needs M15)
-- [ ] LEMU scenario: `CLAMSCAN` finds the EICAR test file with a database on a disk image; `FRESHCLAM` updates it
-- [ ] Keyboard event syscall for games: key presses and releases with their scan codes, and the modifier state
-- [ ] Add doomgeneric (GPL-2.0, the id Software source made portable) as `third_party/doomgeneric` and build it as
-      `DOOM.EXE`: mode 13h through `DOS64_SYS_VIDEO_MAP`, keyboard events, the timer; sound and music after M16
-- [ ] Bundle the shareware `DOOM1.WAD` (version 1.9) unmodified, after checking that its shareware license
-      (`LICENSE.DOC`, `VENDOR.DOC`) allows including it in DOS64; record the terms in decision D023
-- [ ] LEMU scenario: `DOOM` starts the shareware episode, plays the demo, and responds to the keyboard
-- [ ] Add MPlayer (GPL-2.0-or-later) as `third_party/mplayer` and port it with its built-in FFmpeg as `MPLAYER.EXE`:
-      video through the native mode or a VESA mode, audio through the M16 syscalls, no threads
-- [ ] LEMU scenario: `MPLAYER` plays a video file with sound, and LEMU's sound tool hears it
-- [ ] Add rsync (GPL-3.0-or-later) as `third_party/rsync`; document the pinned version (decision D024)
-- [ ] SDK coroutines: switching between user-mode stacks, with pipe reads and writes that yield instead of blocking
-- [ ] rsync: run the roles it forks (sender, generator and receiver, joined by sockets) as coroutines in one process
-- [ ] rsync: local copies and the `rsync://` daemon protocol over TCP (needs M15); DOS attributes instead of owners
-      and permissions, and FAT's two-second times taken into account
-- [ ] rsync: the SSH transport through libssh2 (BSD-3-Clause) linked in, as no `ssh` child can run beside it
-- [ ] LEMU scenario: `RSYNC` mirrors a tree with long names locally, from a host rsync daemon, and over SSH to the host
-- [ ] Add Dropbear (MIT) as `third_party/dropbear`; document the pinned version (decision D025)
-- [ ] `SSH.EXE` from Dropbear's client: password and public key logins, `known_hosts`, host keys and settings in
-      `\DOS64\SSH`, and a VT100/xterm terminal emulator drawing through the video syscalls
-- [ ] `SCP.EXE` with Dropbear's client linked in, as no `ssh` child can run beside it
-- [ ] Socket syscalls usable from TSR hooks: non-blocking sockets polled from the timer and idle hooks
-- [ ] `SSHD.EXE`, a TSR: Dropbear's server driven from the timer and idle hooks, public key logins only by default
-      (`AUTHORIZED_KEYS`), host keys made on first start; `SSHD /U` unloads it
-- [ ] `SSHD`: shell sessions share the console: the remote side sees the screen as text and its keys go into the
-      keyboard buffer, like a remote control program
-- [ ] `SSHD`: the SFTP subsystem and `scp` served in the background, from the hooks, while the console stays usable
-- [ ] LEMU scenario: `SSH` logs into the host; the host logs into `SSHD`, runs `DIR`, and copies files both ways with
-      `scp` and `sftp`
-
 **Exit criteria:** every program has a LEMU scenario, and every stub prints an accurate explanation.
-
-## Backlog
-
-Wanted someday, not scheduled in any milestone.
-
-- [ ] MAXVIEW shows a DOS64 program's own icon, which the program carries in a section of its executable kept for it,
-      in place of the generic application icon: the section's format, the SDK's way to put an icon in it, and MAXVIEW
-      reading it
-- [ ] An icon for each of DOS64's own programs, in that section of its executable
-- [ ] XDF on 3.5" ED (3.68M) disks: XDF.COM maps cylinder 0's last logical sectors from 3Dh on to head 1's sector
-      88h, XDFCOPY from 3Fh on, and XDFCOPY formats that head with sectors up to A5h, which XDF.COM's map passes; an
-      ED XDF disk is needed to find out which is right
-- [ ] Investigate a drive that DOS64 stops reading right while it runs, seen on real hardware (an ASUS TUF GAMING
-      B550M-PLUS, booted from `dos64-usb-live.img` written as exFAT on a USB stick): SCANDISK C: found no problem,
-      DEFRAG ran for 5 minutes and was stopped, `SYSINFO /R` then wrote its report, but after it `SYSINFO` gave
-      "Unknown command" and `DIR` "File not found", as if C:\ and C:\DOS64 were empty; after a restart everything was
-      there and SCANDISK found no problem. The disk was right, and what DOS64 held of it was not. To look at first:
-      DEFRAG moves clusters with the sector IOCTLs, beside the VFS, so the block cache's copies of the sectors it moved,
-      and what the exFAT volume keeps of its directories and allocation bitmap, may be left stale when it stops
-      partway; then the read and write paths of the VFS and the block cache under the same steps in a VM, with an exFAT
-      drive and with a FAT one
-- [ ] VDM: screenshots and video capture, with zlib-ng and libpng (D085)
-- [ ] USB Attached SCSI (UAS) driver for USB mass storage, alongside Bulk-Only Transport
-- [ ] Wi-Fi: Intel's AX200/AX210 family first (`8086:2725`, seen on real hardware), with linux-firmware's iwlwifi
-      microcode, scanning, WPA2/WPA3-Personal, and NET.CFG settings for the network's name and passphrase
-- [ ] Joysticks and gamepads: a kernel joystick interface (each device's axes, buttons and hats, and a system call
-      for programs, decided in the decision log), USB HID joysticks and gamepads read from their report descriptors,
-      Xbox controllers' own protocol (not HID), and the VDM's game port (port 201h and INT 15h AH=84h) fed from the
-      first one; a `JOYSTICK` program to see and calibrate them; their HELP topics, and a LEMU scenario with a USB
-      gamepad passed through to QEMU, which has none of its own
-- [ ] The kernel log on COM1 only when the loader says so: a `log=serial` setting of LOADER.INI, passed in BootInfo's
-      flags, without which the kernel writes nothing of its own to COM1 (log lines, the debug monitor's), leaving the
-      port to programs and to SerialKeys; the log still goes to its ring, so KLOG$ reads all of it as before; the
-      test images and the LEMU scenarios, which wait for the log's lines on COM1, set it, and TESTING.md says so
-- [ ] ShowSounds in graphics modes: its symbol and its flash drawn over DOS64's graphics modes and the VDM's frames,
-      and the VDM's emulated PC speaker shown as another program's sound (D237)
-- [ ] USB isochronous transfers on xHCI, EHCI, OHCI and UHCI, which every host driver refuses today: a stream of
-      transfers queued ahead, one each (micro)frame, with their lengths and status given back; the USB audio driver
-      and M21's headset microphones need them
-- [ ] USB audio devices: the USB Audio Class 1 and 2 (headsets, speakers, microphones and sound cards), their playback
-      and capture streams as output and input devices of the kernel's mixer (D163) at the rates and formats they
-      take, their volume and mute through their feature units, plugged in and out at any time; chosen with MIXER like
-      any other; its HELP topic and a LEMU scenario with QEMU's `usb-audio`, heard with LEMU's sound tool
-- [ ] Virtual CD-ROM drives: ISO images and CUE/BIN images (data tracks and CD audio tracks) mounted as CD-ROM drive
-      letters, with a command to mount and eject them; the VDM sees them as real CD-ROMs, answering MSCDEX's calls
-      (INT 2Fh AX=15xxh) and its device driver requests, CD audio playing from the image's audio tracks
-- [ ] VDM: CD audio tracks in Opus (Opus, opusfile) (D085), after the virtual CD-ROM drives: the VDM decodes FLAC, MP3,
-      Vorbis and WAV tracks already, but no CD image can be mounted for any of them to play
-- [ ] NFS client: NFS shares as drive letters through the redirector, as SMB's are (NFSv3 over TCP, with MOUNT and
-      the portmapper, then NFSv4), with `NET USE`-like mapping of `server:/export` and AUTH_SYS's user and group
-- [ ] SMB over QUIC: SMB 3.1.1 to servers that offer it on UDP port 443 (Windows Server 2022 Azure Edition and
-      later, Windows 11, Samba), for `NET USE` over the Internet without a VPN. It needs a QUIC transport (RFC 9000,
-      9001) in the network stack and TLS 1.3 handshakes driven by QUIC, which mbedTLS does not offer as it is.
-      The server's certificate is checked as `<dos64/tls.h>` checks one, against the root certificates and the
-      imported CAs, and taken when it matches an acceptance in `ACCEPTED.TXT` (SMB.SYS reads it with
-      `sdk/tls/store.c`); SMB.SYS cannot ask the user, so `NET USE` shows the refused certificate and asks whether to
-      accept it once or always, then tries again
-- [ ] AFP over TCP client: AppleShare and macOS file servers' volumes as drive letters through the redirector (DSI,
-      AFP 2.x and 3.x, DHX2 logon), long names and resource forks kept out of the way of DOS programs
-- [ ] USB HID: find why some devices time out on their first interrupt transfer (seen with keyboard `2109:8888` and
-      mouse `258a:1007` behind hubs on real hardware), though they work afterwards
-- [ ] USB audio devices (USB Audio Class 1 and 2): playback, and recording where the device has it, through the
-      native audio API and the VDM's sound cards, as HDA and AC97 do (M16)
-- [ ] virtio-blk disk driver: QEMU's virtio disks (`virtio-blk-pci`, legacy, transitional and modern) as block
-      devices with drive letters, as AHCI and NVMe disks have
-- [ ] Installable file systems: file system drivers as `.IFS` files, loaded by a new `IFS=` directive in CONFIG.SYS,
-      or by the kernel itself, only when it finds a drive with a file system that one of DOS64's `.IFS` drivers reads
-- [ ] NTFS, read-only, as `NTFS.IFS`
-- [ ] ext4, read-only, as `EXT4.IFS`
-- [ ] btrfs, read-only, as `BTRFS.IFS`
-- [ ] A disk I/O speed benchmark in `tests/`: sequential and random reads and writes through the file system and
-      the block layer, showing the throughput of each on the console
-- [ ] `CONFIGURE`, a text-mode configuration program, a wizard like DR-DOS's SETUP, whose name does not clash with
-      `SETUP`, which installs DOS64: it shows the current configuration and asks for the code page, the keyboard
-      layout, the screen mode (80x25, 80x50), the time zone, manual or DHCP networking, NTP time updates when the
-      network is configured, and system security's User Key and Master Key, which `LOGIN` and `LOCK` take, then
-      writes `CONFIG.SYS` and `AUTOEXEC.BAT`, with `MIXER /LOAD` when a sound driver is loaded
-- [ ] Claunia's Rapid BASIC, `RBASIC.EXE`: a clone of QBASIC with all its features, its IDE, debugger and language,
-      that also compiles programs to executables. `QBASIC.COM` only runs `RBASIC.EXE`, as the user asked, so that
-      `QBASIC` starts it. This revisits D017 and the exclusion of QBASIC in M17
-- [ ] `DEBUG` as a source-level debugger, in place of porting LLDB or GDB: it reads the debugging information the
-      SDK puts in programs and DLLs (DWARF in PE32+ sections, and CodeView or PDB files where they are used) and
-      offers symbols, source lines and stepping by line, step over, into and out, breakpoints on functions, lines and
-      conditions, watchpoints, the call stack with arguments and locals, variables and expressions shown in their C and
-      C++ types (structures, arrays, pointers, classes), the loaded DLLs, and a full-screen text view of source,
-      disassembly, registers and memory beside DEBUG's own commands
-- [ ] gzip, bzip2, lzip and zstd as `GZIP.EXE`, `BZIP2.EXE`, `LZIP.EXE` and `ZSTD.EXE`, built with the SDK on DOS64's
-      API, with their decompressors and the usual companion names where DOS has no links (`GUNZIP`, `BUNZIP2`, `UNZSTD`)
-      as batch files or switches
-- [ ] Find out why clang takes about forty seconds to load on DOS64, as lld and LLVM's other tools do, and make it
-      fast: the program loader's reading and relocation of a large image, the file system's reads, the C library's
-      start-up and the static constructors are the suspects; measure each, then fix what dominates
-- [ ] File reading speed: a 32 MB file copies to `NUL` in 12.9 s in QEMU (about 2.5 MB/s), which makes every VDM start
-      take about 4.5 s, 14 s more with FluidSynth's sound font. Measure the block layer, AHCI, the cache and the file
-      system's reads, and make large reads go at the disk's speed
-- [ ] A resident VDM, after the file reading speed task: `VDM /LOAD` in `AUTOEXEC.BAT` starts DOSBox once, with
-      FluidSynth's sound font read, and keeps it in memory; the kernel's `EXEC` gives each DOS program to it instead of
-      starting `VDM.EXE`. Between programs it takes no CPU (its threads asleep, its audio stream closed) and puts the
-      emulated machine back as it started (memory, devices, video mode); a program whose own settings change the
-      machine (type, memory size, CPU speed) has it built again. It keeps about 60 MB in memory (its code, the guest's
-      RAM and the sound font)
-- [ ] A speed summary at the end of `COPY`, and of `MOVE` when it copies to another drive (not when it renames on the
-      same drive): the bytes copied, the time taken and the throughput
-- [ ] `FILE.EXE`: a port of Unix's `file` (Ian Darwin's and Christos Zoulas's, BSD-licensed), which tells what a file
-      holds from its magic numbers, with libmagic and its compiled magic database beside it, built with the SDK on
-      DOS64's API: its POSIX calls (`mmap`, `getopt`, `regcomp` and `regexec` among them) replaced by DOS64's or by
-      code of its own, as the other ports do, and its magic extended for DOS64's own formats where it lacks them
-- [ ] `WGET.EXE`: a port of GNU Wget, built with the SDK on DOS64's sockets and TLS client (mbedTLS, `\DOS64\CERTS`)
-      in place of POSIX's and OpenSSL's, as the other ports are; a package of its own (D213)
-- [ ] VMware shared folders as drive letters: a network redirector driver, `VMHGFS.SYS`, speaking VMware's HGFS
-      protocol through the guest RPC channel (the backdoor I/O port, or VMCI), loaded as SMB.SYS is (D147), with
-      `NET USE`-style mapping of the shares the host offers
-- [ ] VirtualBox shared folders as drive letters: a network redirector driver, `VBOXSF.SYS`, calling the shared
-      folders service through HGCM on the VMM device (`80EE:CAFE`), with the same mapping of the folders the host
-      offers
-- [ ] The SDK's API in `<dos64.h>`, as DOS compilers had the DOS calls in `<dos.h>`: every DOS64 API function, now in
-      `<dos64/dos64.h>`, declared there, and the IOCTL constants, now among the system call numbers of
-      `<dos64/syscalls.h>`, in an `<ioctl.h>` of their own; DOS64's programs, the ports and the samples moved to them
-- [ ] Many more SDK samples in `sdk/samples`, covering DOS64's API well beyond HELLO: files and folders, long names
-      and the drives, the console and the keyboard, the mouse, changing the video mode and drawing on the screen,
-      emitting audio, opening sockets (TCP and UDP clients and servers, DNS, TLS), the clock and timers, processes and
-      their environment, TSRs, loadable drivers, and C++. Ideas come from Microsoft's SDKs' samples (the Windows SDK,
-      DirectX, the old Win32 and MS-DOS ones) and from everywhere else samples are found; each one small, commented and
-      built with the SDK
-- [ ] The SDK's samples, built, go in `\DEV\SAMPLES` beside their sources, not in `\SAMPLES` at the root of the drive:
-      the staging, SETUP and the packages, and the docs, HELP topics and LEMU scenarios that name `\SAMPLES`
-- [ ] `sdk/samples/snake`: a simplified Snake, to show the APIs a game uses: the keyboard's events as keys are pressed
-      and let go (the backlog's keyboard event system call), a graphics mode drawn into, the timer pacing the game,
-      and beeps and audio for its sounds; small, commented, built with the SDK and put in `\DEV\SAMPLES`
-- [ ] An NTP client: a program that sets the clock from a time server with SNTP (RFC 4330, NTPv4's client side),
-      from the servers given to it, set in its settings or given by DHCP (option 42), with the time zone's offset, and
-      a resident part that keeps the clock in step at an interval; its HELP topic and a LEMU scenario. `CONFIGURE`'s
-      NTP time updates turn it on
-- [ ] Hashing programs in `\DOS64`: `MD5DEEP`, `SHA1DEEP`, `SHA256DEEP` and `XXHDEEP` (xxHash's XXH64), with
-      hashdeep's options: `-r` into subdirectories, `-c` the algorithms of a run, `-k` files of known hashes, matching
-      (`-m`, `-x`, `-M`, `-X`, `-w`), audit (`-a`, `-v`), names (`-l` relative, `-b` bare, `-f` a list of files),
-      `-z` sizes, `-p` piecewise hashing, `-s` and `-e`, and hashdeep's file format; MD5, SHA-1 and SHA-256 from
-      Mbed TLS, xxHash as a `third_party` submodule; their HELP topics and a LEMU scenario that checks hashes made
-      by hashdeep on Linux
 
 ---
 
@@ -1343,3 +1163,187 @@ controller through to the VM, and the exit criteria are on real hardware.
 mouse, a gamepad and a pair of headphones; after a restart, each reconnects by itself when switched on, the keyboard
 and the mouse work at the prompt, in EDIT and in the VDM, the gamepad moves a DOS game's player through the game port,
 and MIXER's test sound plays in the headphones; a device switched off and on again comes back with no command.
+
+---
+
+## Additional programs
+
+Programs that come with DOS64 besides those of MS-DOS, PC-DOS and DR-DOS. They belong to M17.
+
+- [ ] Add 7-Zip as a `third_party/7zip` submodule; document the pinned version (see decision D008)
+- [ ] Build 7-Zip's console program as `7Z.EXE` with the SDK, including RAR support
+- [ ] LEMU scenario: create, list, test and extract 7z and ZIP archives with long names; extract a RAR archive
+- [ ] Add ClamAV as a `third_party/clamav` submodule; document the pinned version and its dependencies (decision D022)
+- [ ] Rust for the SDK: a DOS64 target and its standard library, which ClamAV's `libclamav_rust` needs
+- [ ] Single-threaded `pthread` stubs in the SDK for the mutexes and once-calls libclamav uses
+- [ ] Port ClamAV's libraries with the SDK: zlib, bzip2, PCRE2, libxml2, json-c and OpenSSL
+- [ ] Build `CLAMSCAN.EXE` and `SIGTOOL.EXE`; scanning files, directories and drives with a local database
+- [ ] Port libcurl and build `FRESHCLAM.EXE` for database updates over HTTPS (needs M15)
+- [ ] LEMU scenario: `CLAMSCAN` finds the EICAR test file with a database on a disk image; `FRESHCLAM` updates it
+- [ ] Keyboard event syscall for games: key presses and releases with their scan codes, and the modifier state
+- [ ] Add doomgeneric (GPL-2.0, the id Software source made portable) as `third_party/doomgeneric` and build it as
+      `DOOM.EXE`: mode 13h through `DOS64_SYS_VIDEO_MAP`, keyboard events, the timer; sound and music after M16
+- [ ] Bundle the shareware `DOOM1.WAD` (version 1.9) unmodified, after checking that its shareware license
+      (`LICENSE.DOC`, `VENDOR.DOC`) allows including it in DOS64; record the terms in decision D023
+- [ ] LEMU scenario: `DOOM` starts the shareware episode, plays the demo, and responds to the keyboard
+- [ ] Add MPlayer (GPL-2.0-or-later) as `third_party/mplayer` and port it with its built-in FFmpeg as `MPLAYER.EXE`:
+      video through the native mode or a VESA mode, audio through the M16 syscalls, no threads
+- [ ] LEMU scenario: `MPLAYER` plays a video file with sound, and LEMU's sound tool hears it
+- [ ] Add rsync (GPL-3.0-or-later) as `third_party/rsync`; document the pinned version (decision D024)
+- [ ] SDK coroutines: switching between user-mode stacks, with pipe reads and writes that yield instead of blocking
+- [ ] rsync: run the roles it forks (sender, generator and receiver, joined by sockets) as coroutines in one process
+- [ ] rsync: local copies and the `rsync://` daemon protocol over TCP (needs M15); DOS attributes instead of owners
+      and permissions, and FAT's two-second times taken into account
+- [ ] rsync: the SSH transport through libssh2 (BSD-3-Clause) linked in, as no `ssh` child can run beside it
+- [ ] LEMU scenario: `RSYNC` mirrors a tree with long names locally, from a host rsync daemon, and over SSH to the host
+- [ ] Add Dropbear (MIT) as `third_party/dropbear`; document the pinned version (decision D025)
+- [ ] `SSH.EXE` from Dropbear's client: password and public key logins, `known_hosts`, host keys and settings in
+      `\DOS64\SSH`, and a VT100/xterm terminal emulator drawing through the video syscalls
+- [ ] `SCP.EXE` with Dropbear's client linked in, as no `ssh` child can run beside it
+- [ ] Socket syscalls usable from TSR hooks: non-blocking sockets polled from the timer and idle hooks
+- [ ] `SSHD.EXE`, a TSR: Dropbear's server driven from the timer and idle hooks, public key logins only by default
+      (`AUTHORIZED_KEYS`), host keys made on first start; `SSHD /U` unloads it
+- [ ] `SSHD`: shell sessions share the console: the remote side sees the screen as text and its keys go into the
+      keyboard buffer, like a remote control program
+- [ ] `SSHD`: the SFTP subsystem and `scp` served in the background, from the hooks, while the console stays usable
+- [ ] LEMU scenario: `SSH` logs into the host; the host logs into `SSHD`, runs `DIR`, and copies files both ways with
+      `scp` and `sftp`
+
+## Backlog
+
+Wanted someday, not scheduled in any milestone.
+
+- [ ] MAXVIEW shows a DOS64 program's own icon, which the program carries in a section of its executable kept for it,
+      in place of the generic application icon: the section's format, the SDK's way to put an icon in it, and MAXVIEW
+      reading it
+- [ ] An icon for each of DOS64's own programs, in that section of its executable
+- [ ] XDF on 3.5" ED (3.68M) disks: XDF.COM maps cylinder 0's last logical sectors from 3Dh on to head 1's sector
+      88h, XDFCOPY from 3Fh on, and XDFCOPY formats that head with sectors up to A5h, which XDF.COM's map passes; an
+      ED XDF disk is needed to find out which is right
+- [ ] Investigate a drive that DOS64 stops reading right while it runs, seen on real hardware (an ASUS TUF GAMING
+      B550M-PLUS, booted from `dos64-usb-live.img` written as exFAT on a USB stick): SCANDISK C: found no problem,
+      DEFRAG ran for 5 minutes and was stopped, `SYSINFO /R` then wrote its report, but after it `SYSINFO` gave
+      "Unknown command" and `DIR` "File not found", as if C:\ and C:\DOS64 were empty; after a restart everything was
+      there and SCANDISK found no problem. The disk was right, and what DOS64 held of it was not. To look at first:
+      DEFRAG moves clusters with the sector IOCTLs, beside the VFS, so the block cache's copies of the sectors it moved,
+      and what the exFAT volume keeps of its directories and allocation bitmap, may be left stale when it stops
+      partway; then the read and write paths of the VFS and the block cache under the same steps in a VM, with an exFAT
+      drive and with a FAT one
+- [ ] VDM: screenshots and video capture, with zlib-ng and libpng (D085)
+- [ ] USB Attached SCSI (UAS) driver for USB mass storage, alongside Bulk-Only Transport
+- [ ] Wi-Fi: Intel's AX200/AX210 family first (`8086:2725`, seen on real hardware), with linux-firmware's iwlwifi
+      microcode, scanning, WPA2/WPA3-Personal, and NET.CFG settings for the network's name and passphrase
+- [ ] Joysticks and gamepads: a kernel joystick interface (each device's axes, buttons and hats, and a system call
+      for programs, decided in the decision log), USB HID joysticks and gamepads read from their report descriptors,
+      Xbox controllers' own protocol (not HID), and the VDM's game port (port 201h and INT 15h AH=84h) fed from the
+      first one; a `JOYSTICK` program to see and calibrate them; their HELP topics, and a LEMU scenario with a USB
+      gamepad passed through to QEMU, which has none of its own
+- [ ] The kernel log on COM1 only when the loader says so: a `log=serial` setting of LOADER.INI, passed in BootInfo's
+      flags, without which the kernel writes nothing of its own to COM1 (log lines, the debug monitor's), leaving the
+      port to programs and to SerialKeys; the log still goes to its ring, so KLOG$ reads all of it as before; the
+      test images and the LEMU scenarios, which wait for the log's lines on COM1, set it, and TESTING.md says so
+- [ ] ShowSounds in graphics modes: its symbol and its flash drawn over DOS64's graphics modes and the VDM's frames,
+      and the VDM's emulated PC speaker shown as another program's sound (D237)
+- [ ] USB isochronous transfers on xHCI, EHCI, OHCI and UHCI, which every host driver refuses today: a stream of
+      transfers queued ahead, one each (micro)frame, with their lengths and status given back; the USB audio driver
+      and M21's headset microphones need them
+- [ ] USB audio devices: the USB Audio Class 1 and 2 (headsets, speakers, microphones and sound cards), their playback
+      and capture streams as output and input devices of the kernel's mixer (D163) at the rates and formats they
+      take, their volume and mute through their feature units, plugged in and out at any time; chosen with MIXER like
+      any other; its HELP topic and a LEMU scenario with QEMU's `usb-audio`, heard with LEMU's sound tool
+- [ ] Virtual CD-ROM drives: ISO images and CUE/BIN images (data tracks and CD audio tracks) mounted as CD-ROM drive
+      letters, with a command to mount and eject them; the VDM sees them as real CD-ROMs, answering MSCDEX's calls
+      (INT 2Fh AX=15xxh) and its device driver requests, CD audio playing from the image's audio tracks
+- [ ] VDM: CD audio tracks in Opus (Opus, opusfile) (D085), after the virtual CD-ROM drives: the VDM decodes FLAC, MP3,
+      Vorbis and WAV tracks already, but no CD image can be mounted for any of them to play
+- [ ] NFS client: NFS shares as drive letters through the redirector, as SMB's are (NFSv3 over TCP, with MOUNT and
+      the portmapper, then NFSv4), with `NET USE`-like mapping of `server:/export` and AUTH_SYS's user and group
+- [ ] SMB over QUIC: SMB 3.1.1 to servers that offer it on UDP port 443 (Windows Server 2022 Azure Edition and
+      later, Windows 11, Samba), for `NET USE` over the Internet without a VPN. It needs a QUIC transport (RFC 9000,
+      9001) in the network stack and TLS 1.3 handshakes driven by QUIC, which mbedTLS does not offer as it is.
+      The server's certificate is checked as `<dos64/tls.h>` checks one, against the root certificates and the
+      imported CAs, and taken when it matches an acceptance in `ACCEPTED.TXT` (SMB.SYS reads it with
+      `sdk/tls/store.c`); SMB.SYS cannot ask the user, so `NET USE` shows the refused certificate and asks whether to
+      accept it once or always, then tries again
+- [ ] AFP over TCP client: AppleShare and macOS file servers' volumes as drive letters through the redirector (DSI,
+      AFP 2.x and 3.x, DHX2 logon), long names and resource forks kept out of the way of DOS programs
+- [ ] USB HID: find why some devices time out on their first interrupt transfer (seen with keyboard `2109:8888` and
+      mouse `258a:1007` behind hubs on real hardware), though they work afterwards
+- [ ] USB audio devices (USB Audio Class 1 and 2): playback, and recording where the device has it, through the
+      native audio API and the VDM's sound cards, as HDA and AC97 do (M16)
+- [ ] virtio-blk disk driver: QEMU's virtio disks (`virtio-blk-pci`, legacy, transitional and modern) as block
+      devices with drive letters, as AHCI and NVMe disks have
+- [ ] Installable file systems: file system drivers as `.IFS` files, loaded by a new `IFS=` directive in CONFIG.SYS,
+      or by the kernel itself, only when it finds a drive with a file system that one of DOS64's `.IFS` drivers reads
+- [ ] NTFS, read-only, as `NTFS.IFS`
+- [ ] ext4, read-only, as `EXT4.IFS`
+- [ ] btrfs, read-only, as `BTRFS.IFS`
+- [ ] A disk I/O speed benchmark in `tests/`: sequential and random reads and writes through the file system and
+      the block layer, showing the throughput of each on the console
+- [ ] `CONFIGURE`, a text-mode configuration program, a wizard like DR-DOS's SETUP, whose name does not clash with
+      `SETUP`, which installs DOS64: it shows the current configuration and asks for the code page, the keyboard
+      layout, the screen mode (80x25, 80x50), the time zone, manual or DHCP networking, NTP time updates when the
+      network is configured, and system security's User Key and Master Key, which `LOGIN` and `LOCK` take, then
+      writes `CONFIG.SYS` and `AUTOEXEC.BAT`, with `MIXER /LOAD` when a sound driver is loaded
+- [ ] Claunia's Rapid BASIC, `RBASIC.EXE`: a clone of QBASIC with all its features, its IDE, debugger and language,
+      that also compiles programs to executables. `QBASIC.COM` only runs `RBASIC.EXE`, as the user asked, so that
+      `QBASIC` starts it. This revisits D017 and the exclusion of QBASIC in M17
+- [ ] `DEBUG` as a source-level debugger, in place of porting LLDB or GDB: it reads the debugging information the
+      SDK puts in programs and DLLs (DWARF in PE32+ sections, and CodeView or PDB files where they are used) and
+      offers symbols, source lines and stepping by line, step over, into and out, breakpoints on functions, lines and
+      conditions, watchpoints, the call stack with arguments and locals, variables and expressions shown in their C and
+      C++ types (structures, arrays, pointers, classes), the loaded DLLs, and a full-screen text view of source,
+      disassembly, registers and memory beside DEBUG's own commands
+- [ ] gzip, bzip2, lzip and zstd as `GZIP.EXE`, `BZIP2.EXE`, `LZIP.EXE` and `ZSTD.EXE`, built with the SDK on DOS64's
+      API, with their decompressors and the usual companion names where DOS has no links (`GUNZIP`, `BUNZIP2`, `UNZSTD`)
+      as batch files or switches
+- [ ] Find out why clang takes about forty seconds to load on DOS64, as lld and LLVM's other tools do, and make it
+      fast: the program loader's reading and relocation of a large image, the file system's reads, the C library's
+      start-up and the static constructors are the suspects; measure each, then fix what dominates
+- [ ] File reading speed: a 32 MB file copies to `NUL` in 12.9 s in QEMU (about 2.5 MB/s), which makes every VDM start
+      take about 4.5 s, 14 s more with FluidSynth's sound font. Measure the block layer, AHCI, the cache and the file
+      system's reads, and make large reads go at the disk's speed
+- [ ] A resident VDM, after the file reading speed task: `VDM /LOAD` in `AUTOEXEC.BAT` starts DOSBox once, with
+      FluidSynth's sound font read, and keeps it in memory; the kernel's `EXEC` gives each DOS program to it instead of
+      starting `VDM.EXE`. Between programs it takes no CPU (its threads asleep, its audio stream closed) and puts the
+      emulated machine back as it started (memory, devices, video mode); a program whose own settings change the
+      machine (type, memory size, CPU speed) has it built again. It keeps about 60 MB in memory (its code, the guest's
+      RAM and the sound font)
+- [ ] A speed summary at the end of `COPY`, and of `MOVE` when it copies to another drive (not when it renames on the
+      same drive): the bytes copied, the time taken and the throughput
+- [ ] `FILE.EXE`: a port of Unix's `file` (Ian Darwin's and Christos Zoulas's, BSD-licensed), which tells what a file
+      holds from its magic numbers, with libmagic and its compiled magic database beside it, built with the SDK on
+      DOS64's API: its POSIX calls (`mmap`, `getopt`, `regcomp` and `regexec` among them) replaced by DOS64's or by
+      code of its own, as the other ports do, and its magic extended for DOS64's own formats where it lacks them
+- [ ] `WGET.EXE`: a port of GNU Wget, built with the SDK on DOS64's sockets and TLS client (mbedTLS, `\DOS64\CERTS`)
+      in place of POSIX's and OpenSSL's, as the other ports are; a package of its own (D213)
+- [ ] VMware shared folders as drive letters: a network redirector driver, `VMHGFS.SYS`, speaking VMware's HGFS
+      protocol through the guest RPC channel (the backdoor I/O port, or VMCI), loaded as SMB.SYS is (D147), with
+      `NET USE`-style mapping of the shares the host offers
+- [ ] VirtualBox shared folders as drive letters: a network redirector driver, `VBOXSF.SYS`, calling the shared
+      folders service through HGCM on the VMM device (`80EE:CAFE`), with the same mapping of the folders the host
+      offers
+- [ ] The SDK's API in `<dos64.h>`, as DOS compilers had the DOS calls in `<dos.h>`: every DOS64 API function, now in
+      `<dos64/dos64.h>`, declared there, and the IOCTL constants, now among the system call numbers of
+      `<dos64/syscalls.h>`, in an `<ioctl.h>` of their own; DOS64's programs, the ports and the samples moved to them
+- [ ] Many more SDK samples in `sdk/samples`, covering DOS64's API well beyond HELLO: files and folders, long names
+      and the drives, the console and the keyboard, the mouse, changing the video mode and drawing on the screen,
+      emitting audio, opening sockets (TCP and UDP clients and servers, DNS, TLS), the clock and timers, processes and
+      their environment, TSRs, loadable drivers, and C++. Ideas come from Microsoft's SDKs' samples (the Windows SDK,
+      DirectX, the old Win32 and MS-DOS ones) and from everywhere else samples are found; each one small, commented and
+      built with the SDK
+- [ ] The SDK's samples, built, go in `\DEV\SAMPLES` beside their sources, not in `\SAMPLES` at the root of the drive:
+      the staging, SETUP and the packages, and the docs, HELP topics and LEMU scenarios that name `\SAMPLES`
+- [ ] `sdk/samples/snake`: a simplified Snake, to show the APIs a game uses: the keyboard's events as keys are pressed
+      and let go (the backlog's keyboard event system call), a graphics mode drawn into, the timer pacing the game,
+      and beeps and audio for its sounds; small, commented, built with the SDK and put in `\DEV\SAMPLES`
+- [ ] An NTP client: a program that sets the clock from a time server with SNTP (RFC 4330, NTPv4's client side),
+      from the servers given to it, set in its settings or given by DHCP (option 42), with the time zone's offset, and
+      a resident part that keeps the clock in step at an interval; its HELP topic and a LEMU scenario. `CONFIGURE`'s
+      NTP time updates turn it on
+- [ ] Hashing programs in `\DOS64`: `MD5DEEP`, `SHA1DEEP`, `SHA256DEEP` and `XXHDEEP` (xxHash's XXH64), with
+      hashdeep's options: `-r` into subdirectories, `-c` the algorithms of a run, `-k` files of known hashes, matching
+      (`-m`, `-x`, `-M`, `-X`, `-w`), audit (`-a`, `-v`), names (`-l` relative, `-b` bare, `-f` a list of files),
+      `-z` sizes, `-p` piecewise hashing, `-s` and `-e`, and hashdeep's file format; MD5, SHA-1 and SHA-256 from
+      Mbed TLS, xxHash as a `third_party` submodule; their HELP topics and a LEMU scenario that checks hashes made
+      by hashdeep on Linux
