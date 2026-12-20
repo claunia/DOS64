@@ -54,6 +54,17 @@ Settings DOS64 ignores
                   ignores: whether to take them out.
 A setting left at its default has no line.
 
+Hardware:
+Drivers           The drivers in \DOS64 that declare their hardware, as
+                  INSTALLHW finds them, each with the hardware it fits:
+                  checked when CONFIG.SYS loads it or the computer has
+                  that hardware. USB devices' drivers can be checked
+                  before the device is plugged in. Space checks one.
+NE2000 ISA card   With NE2000.SYS checked: an ISA card's I/O port, /IO:,
+                  empty for PCI cards alone; then its IRQ, /IRQ:.
+WD8003 ISA card   With WD8003.SYS checked: the card's I/O port, its IRQ
+                  and its shared memory, /IO:, /IRQ: and /MEM:.
+
 Review:
 Changes    Every line each file gains (+) and loses (-), file by file. Write
            writes the files that change; Cancel, or Esc on any page, leaves
@@ -75,4 +86,4 @@ The files are those of the drive DOS64 started from. The settings take
 effect when DOS64 starts again.
 
 Related: <CONFIG.SYS>, <COUNTRY>, <KEYB>, <TZ>, <RTC>, <NTP>, <MODE>,
-<ANSI.SYS>, <AUTOEXEC.BAT>
+<ANSI.SYS>, <INSTALLHW>, <NE2000.SYS>, <AUTOEXEC.BAT>

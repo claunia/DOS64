@@ -16,7 +16,7 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
-# Builds CONFIGURE.EXE with the DOS64 SDK, and with it lib/tui and lib/nls.
+# Builds CONFIGURE.EXE with the DOS64 SDK, and with it lib/tui, lib/nls and lib/hwmatch.
 
 cmake_minimum_required(VERSION 3.25)
 project(configure LANGUAGES C)
@@ -27,10 +27,14 @@ add_executable(configure
     configure.c
     country.c
     edit.c
+    hardware.c
     screen.c
     system.c
     time.c
     "${lib}/base/src/string.c"
+    "${lib}/hwmatch/src/catalog.c"
+    "${lib}/hwmatch/src/dos64.c"
+    "${lib}/hwmatch/src/hwids.c"
     "${lib}/nls/src/codepages.c"
     "${lib}/nls/src/console.c"
     "${lib}/nls/src/country.c"
@@ -41,7 +45,7 @@ add_executable(configure
     "${lib}/tui/src/dialog.c"
     "${lib}/tui/src/menu.c"
     "${lib}/tui/src/screen.c")
-target_include_directories(configure PRIVATE "${lib}/base/include" "${lib}/nls/include" "${lib}/tui/include"
-                                             "${CMAKE_CURRENT_SOURCE_DIR}")
+target_include_directories(configure PRIVATE "${lib}/base/include" "${lib}/hwmatch/include" "${lib}/nls/include"
+                                             "${lib}/tui/include" "${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_options(configure PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
 set_target_properties(configure PROPERTIES OUTPUT_NAME CONFIGURE SUFFIX ".EXE" C_STANDARD 17)

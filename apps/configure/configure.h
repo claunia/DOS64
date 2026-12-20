@@ -131,10 +131,15 @@ int configure_field_page(const char *title, const char *explanation, const char 
 int configure_check_page(const char *title, const char *explanation, const char *text, const char *const *labels,
                          bool *checked, unsigned count, bool first);
 
-/** Whether a network card's driver is loaded: CONFIG.SYS loads one of DOS64's network drivers. */
+/** A page of a list of check boxes, its setting explained above it: @p checks says which of @p items are checked. */
+int configure_check_list_page(const char *title, const char *explanation, const char *text, char *const *items,
+                              bool *checks, unsigned count, bool first);
+
+/** Whether a network card's driver is chosen in the Hardware category, or loaded by CONFIG.SYS before it is seen. */
 bool configure_network(void);
 
 /** The subjects, in the order of their pages. */
-extern const configure_subject configure_country, configure_screen, configure_system, configure_time;
+extern const configure_subject configure_country, configure_hardware, configure_screen, configure_system,
+    configure_time;
 
 #endif  // DOS64_CONFIGURE_H

@@ -43,7 +43,7 @@ struct configure configure;
 
 /** The subjects, in the order their pages come. */
 static const configure_subject *const subjects[] = {&configure_country, &configure_time, &configure_screen,
-                                                    &configure_system};
+                                                    &configure_system, &configure_hardware};
 
 #define SUBJECTS   (sizeof(subjects) / sizeof(subjects[0]))
 #define MAX_PAGES  64
@@ -292,18 +292,32 @@ int configure_check_page(const char *title, const char *explanation, const char 
     return r;
 }
 
-bool configure_network(void)
+int configure_check_list_page(const char *title, const char *explanation, const char *text, char *const *items,
+                              bool *checks, unsigned count, bool first)
 {
-    // DOS64's network card drivers, as NETDRIVERS lists them.
-    static const char *const drivers[] = {"3C905",   "ASIX",    "AX88179", "E1000",   "E1000E", "EEPRO100",
-                                          "IGB",     "IPHETH",  "NE2000",  "PCNET",   "RHINE",  "ROCKER",
-                                          "RTL8125", "RTL8139", "RTL8152", "RTL8168", "TG3",    "TULIP",
-                                          "USBNET",  "VIRTIO",  "VMXNET3", "WD8003",  "XENNET"};
+    tui_control controls[EXPLAIN_LINES + 8];
+    unsigned    n        = 0;
+    int         explains = configure_explain(controls, &n, 1, explanation);
+    int         top      = 1 + explains + (explains ? 1 : 0);
+    int         height   = 16 - top;
 
-    for(size_t i = 0; i < sizeof(drivers) / sizeof(drivers[0]); i++)
-        if(config_find_device(configure_original(FILE_CONFIG), drivers[i]) >= 0) return true;
+    if(height < 4) height = 4;
 
-    return false;
+    int rows = top + height + 5;
+
+    controls[n++] = (tui_control){.kind = TUI_LABEL, .row = top, .column = 2, .label = text};
+    unsigned list = n;
+    controls[n++] = (tui_control){.kind   = TUI_LIST,
+                                  .row    = top + 2,
+                                  .column = 2,
+                                  .width  = 70,
+                                  .height = height,
+                                  .items  = (const char *const *)items,
+                                  .count  = count,
+                                  .checks = checks};
+    n             = configure_buttons(controls, n, rows - 3, first, "&Next");
+
+    return configure_run(title, controls, n, rows, (int)list);
 }
 
 /// The summary: every change, file by file.
