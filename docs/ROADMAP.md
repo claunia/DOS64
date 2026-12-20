@@ -1061,7 +1061,7 @@ and installs and removes a FreeDOS package whose program runs in the VDM.
 A drive that DOS64 stops reading right on real hardware, and programs and files that load far slower than the disk
 allows.
 
-- [ ] Investigate a drive that DOS64 stops reading right while it runs, seen on real hardware (an ASUS TUF GAMING
+- [x] Investigate a drive that DOS64 stops reading right while it runs, seen on real hardware (an ASUS TUF GAMING
       B550M-PLUS, booted from `dos64-usb-live.img` written as exFAT on a USB stick): SCANDISK C: found no problem,
       DEFRAG ran for 5 minutes and was stopped, `SYSINFO /R` then wrote its report, but after it `SYSINFO` gave
       "Unknown command" and `DIR` "File not found", as if C:\ and C:\DOS64 were empty; after a restart everything was
@@ -1069,7 +1069,11 @@ allows.
       DEFRAG moves clusters with the sector IOCTLs, beside the VFS, so the block cache's copies of the sectors it moved,
       and what the exFAT volume keeps of its directories and allocation bitmap, may be left stale when it stops
       partway; then the read and write paths of the VFS and the block cache under the same steps in a VM, with an exFAT
-      drive and with a FAT one
+      drive and with a FAT one (D249: the steps lose nothing in a VM; the two messages are those of the flash drive
+      leaving the bus, which DOS64 now reports as "Not ready reading drive C" and recovers from)
+- [ ] On the real machine, with `log=screen` and `KLOG.TXT`: repeat the steps and, if the drive is lost again, read
+      why from the log (`[usb] ... disconnected`, `[xhci] ... the link failed`, or a transfer that timed out), and
+      see that Retry goes on once the drive is back; D249's warm reset of a failed USB 3 link has only this to prove it
 - [x] Find out why clang takes about forty seconds to load on DOS64, as lld and LLVM's other tools do, and make it
       fast: the program loader's reading and relocation of a large image, the file system's reads, the C library's
       start-up and the static constructors are the suspects; measure each, then fix what dominates (the file system's
