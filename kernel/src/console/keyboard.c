@@ -565,6 +565,14 @@ const access_settings *keyboard_access_settings(void) { return &aids.settings; }
 
 void keyboard_mouse_used(void) { access_activity(&aids, timer_ticks()); }
 
+void keyboard_access_set(const access_settings *settings)
+{
+    uint64_t flags = cpu_save_flags_and_disable();
+
+    access_set(&aids, settings);
+    cpu_restore_flags(flags);
+}
+
 /** Whether the layout has a lock key's lock on, for ToggleKeys. */
 static bool aid_lock(void *context, uint8_t key)
 {

@@ -153,6 +153,19 @@ extern "C"
  * second), delay from 1 (a quarter of a second) to 4 (a second). Returns the old rate | delay << 8.
  */
 #define DOS64_SYS_KEYBOARD_TYPEMATIC 0x0180
+
+// The keyboard's access aids (D237): StickyKeys, MouseKeys, ToggleKeys, the Keyboard Response group, ShowSounds,
+// SerialKeys and TimeOut, which the kernel carries out for every keyboard and program.
+/**
+ * (dos64_access_settings *, defaults): the aids' settings now, as the keys that turn them on and off left them, or with
+ * defaults 1 AccessDOS's defaults; the structure's size must be set. Returns 0 or a negated DOS64_E_* code.
+ */
+#define DOS64_SYS_ACCESS_GET         0x01C0
+/**
+ * (const dos64_access_settings *): sets the aids, as the ACCESS program does; an aid turned off lets go of the keys
+ * and buttons it holds. DOS64_E_INVALID_PARAMETER for a value out of its range.
+ */
+#define DOS64_SYS_ACCESS_SET         0x01C1
 /**
  * (DOS64_CONSOLE_UTF8 or DOS64_CONSOLE_CODEPAGE, or -1 to ask): how the program's text on CON is encoded; returns the
  * old one. Native programs start with UTF-8: what they write is shown in the active code page, and typed characters
@@ -1770,6 +1783,47 @@ extern "C"
         uint16_t unsent;        ///< Serial ports: bytes written and not sent yet; read only.
         uint32_t errors[DOS64_PORT_ERRORS];  ///< Serial ports: DOS64_PORT_ERROR_* counts since start-up; read only.
     } dos64_port_settings;
+
+    /**
+     * The keyboard's access aids, for DOS64_SYS_ACCESS_GET and DOS64_SYS_ACCESS_SET: each field 0 or 1 but the
+     * numbers, whose times are milliseconds. AccessDOS's choices of them are the ACCESS program's; the kernel takes
+     * any value in the ranges given.
+     */
+    typedef struct
+    {
+        uint32_t size;  ///< sizeof(dos64_access_settings), set by the caller.
+
+        uint8_t sticky;                 ///< StickyKeys is on.
+        uint8_t sticky_sound_on_off;    ///< Its sirens when Shift five times turns it on or off.
+        uint8_t sticky_sound_modifier;  ///< Its beeps when a modifier is latched, locked and let go.
+        uint8_t sticky_click;           ///< A click for every key pressed while it is on.
+        uint8_t sticky_two_keys_off;    ///< Two keys pressed at once turn it off.
+        uint8_t sticky_lock;            ///< A modifier pressed twice locks.
+        uint8_t mouse;                  ///< MouseKeys is on.
+        uint8_t mouse_sound;            ///< Its sirens when left Alt, left Shift and Num Lock turn it on or off.
+        uint8_t toggle;                 ///< ToggleKeys is on.
+        uint8_t toggle_sound_on_off;    ///< Its sirens when Num Lock held turns it on or off.
+        uint8_t response;               ///< The Keyboard Response group is on.
+        uint8_t response_sound;         ///< Its sirens when the right Shift held turns it on or off.
+        uint8_t slow_click;             ///< SlowKeys's clicks when a key is pressed and when it is taken.
+        uint8_t show_note;              ///< ShowSounds's symbol in the top left corner.
+        uint8_t show_flash;             ///< ShowSounds's flash instead.
+        uint8_t serial;                 ///< SerialKeys takes its port.
+        uint8_t serial_port;            ///< SerialKeys's port: 1 to 4, for COM1 to COM4.
+        uint8_t timeout;                ///< TimeOut is on.
+        uint8_t timeout_sound;          ///< Its siren when it turns the aids off.
+        uint8_t reserved[3];
+
+        uint32_t mouse_speed;      ///< MouseKeys's top speed, 1 to 1000 pixels a second.
+        uint32_t mouse_ramp;       ///< Milliseconds to reach it, 100 to 10000.
+        uint32_t repeat_rate;      ///< RepeatKeys: milliseconds between repeats, 0 for none, up to 10000.
+        uint32_t repeat_delay;     ///< RepeatKeys: milliseconds before the first, 100 to 10000.
+        uint32_t slow;             ///< SlowKeys: milliseconds a key is held to be taken, 0 for off, up to 10000.
+        uint32_t bounce;           ///< BounceKeys: milliseconds after a key's release it is not taken again, 0 for
+                                   ///< off, up to 10000.
+        uint32_t serial_baud;      ///< SerialKeys: 300, 600, 1200, 2400, 4800 or 9600.
+        uint32_t timeout_minutes;  ///< TimeOut: 1 to 240.
+    } dos64_access_settings;
 
     /** A GUID, laid out as UEFI has it, for UEFI variables. */
     typedef struct

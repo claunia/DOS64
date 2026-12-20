@@ -365,6 +365,135 @@ void console_process_ended(uint64_t process_id)
     keyboard_set_raw(false);
 }
 
+// ----- The keyboard's access aids (D237)
+
+static void access_out(const access_settings *s, dos64_access_settings *d)
+{
+    *d = (dos64_access_settings){.size                  = sizeof(*d),
+                                 .sticky                = s->sticky,
+                                 .sticky_sound_on_off   = s->sticky_sound_on_off,
+                                 .sticky_sound_modifier = s->sticky_sound_modifier,
+                                 .sticky_click          = s->sticky_click,
+                                 .sticky_two_keys_off   = s->sticky_two_keys_off,
+                                 .sticky_lock           = s->sticky_lock,
+                                 .mouse                 = s->mouse,
+                                 .mouse_sound           = s->mouse_sound,
+                                 .toggle                = s->toggle,
+                                 .toggle_sound_on_off   = s->toggle_sound_on_off,
+                                 .response              = s->response,
+                                 .response_sound        = s->response_sound,
+                                 .slow_click            = s->slow_click,
+                                 .show_note             = s->show_note,
+                                 .show_flash            = s->show_flash,
+                                 .serial                = s->serial,
+                                 .serial_port           = s->serial_port,
+                                 .timeout               = s->timeout,
+                                 .timeout_sound         = s->timeout_sound,
+                                 .mouse_speed           = s->mouse_speed,
+                                 .mouse_ramp            = s->mouse_ramp,
+                                 .repeat_rate           = s->repeat_rate,
+                                 .repeat_delay          = s->repeat_delay,
+                                 .slow                  = s->slow,
+                                 .bounce                = s->bounce,
+                                 .serial_baud           = s->serial_baud,
+                                 .timeout_minutes       = s->timeout_minutes};
+}
+
+/** The settings a program gave, checked; false for a value out of its range. */
+static bool access_in(const dos64_access_settings *d, access_settings *s)
+{
+    const uint8_t flags[] = {d->sticky,
+                             d->sticky_sound_on_off,
+                             d->sticky_sound_modifier,
+                             d->sticky_click,
+                             d->sticky_two_keys_off,
+                             d->sticky_lock,
+                             d->mouse,
+                             d->mouse_sound,
+                             d->toggle,
+                             d->toggle_sound_on_off,
+                             d->response,
+                             d->response_sound,
+                             d->slow_click,
+                             d->show_note,
+                             d->show_flash,
+                             d->serial,
+                             d->timeout,
+                             d->timeout_sound};
+
+    for(size_t i = 0; i < sizeof(flags); i++)
+        if(flags[i] > 1) return false;
+
+    bool baud = d->serial_baud == 300 || d->serial_baud == 600 || d->serial_baud == 1200 || d->serial_baud == 2400 ||
+                d->serial_baud == 4800 || d->serial_baud == 9600;
+
+    if(!baud || d->serial_port < 1 || d->serial_port > 4 || d->mouse_speed < 1 || d->mouse_speed > 1000 ||
+       d->mouse_ramp < 100 || d->mouse_ramp > 10000 || d->repeat_rate > 10000 || d->repeat_delay < 100 ||
+       d->repeat_delay > 10000 || d->slow > 10000 || d->bounce > 10000 || d->timeout_minutes < 1 ||
+       d->timeout_minutes > 240)
+        return false;
+
+    *s = (access_settings){.sticky                = d->sticky,
+                           .sticky_sound_on_off   = d->sticky_sound_on_off,
+                           .sticky_sound_modifier = d->sticky_sound_modifier,
+                           .sticky_click          = d->sticky_click,
+                           .sticky_two_keys_off   = d->sticky_two_keys_off,
+                           .sticky_lock           = d->sticky_lock,
+                           .toggle                = d->toggle,
+                           .toggle_sound_on_off   = d->toggle_sound_on_off,
+                           .response              = d->response,
+                           .response_sound        = d->response_sound,
+                           .repeat_rate           = d->repeat_rate,
+                           .repeat_delay          = d->repeat_delay,
+                           .slow                  = d->slow,
+                           .slow_click            = d->slow_click,
+                           .bounce                = d->bounce,
+                           .mouse                 = d->mouse,
+                           .mouse_sound           = d->mouse_sound,
+                           .mouse_speed           = d->mouse_speed,
+                           .mouse_ramp            = d->mouse_ramp,
+                           .show_note             = d->show_note,
+                           .show_flash            = d->show_flash,
+                           .serial                = d->serial,
+                           .serial_port           = d->serial_port,
+                           .serial_baud           = d->serial_baud,
+                           .timeout               = d->timeout,
+                           .timeout_minutes       = d->timeout_minutes,
+                           .timeout_sound         = d->timeout_sound};
+    return true;
+}
+
+static int64_t sys_access_get(syscall_frame *frame)
+{
+    dos64_access_settings out;
+    access_settings       now;
+    uint32_t              size;
+
+    if(user_read(&size, (const void *)SYSCALL_ARG0(frame), sizeof(size)) < 0) return SYSCALL_ERROR(DOS64_E_BAD_POINTER);
+    if(size != sizeof(out)) return SYSCALL_ERROR(DOS64_E_INVALID_PARAMETER);
+
+    if(SYSCALL_ARG1(frame))
+        access_defaults(&now);
+    else
+        now = *keyboard_access_settings();
+
+    access_out(&now, &out);
+
+    return user_write((void *)SYSCALL_ARG0(frame), &out, sizeof(out));
+}
+
+static int64_t sys_access_set(syscall_frame *frame)
+{
+    dos64_access_settings in;
+    access_settings       settings;
+
+    if(user_read(&in, (const void *)SYSCALL_ARG0(frame), sizeof(in)) < 0) return SYSCALL_ERROR(DOS64_E_BAD_POINTER);
+    if(in.size != sizeof(in) || !access_in(&in, &settings)) return SYSCALL_ERROR(DOS64_E_INVALID_PARAMETER);
+
+    keyboard_access_set(&settings);
+    return 0;
+}
+
 static int64_t sys_keyboard_typematic(syscall_frame *frame)
 {
     uint32_t rate, delay;
@@ -400,6 +529,8 @@ void console_syscalls_init(void)
     syscall_register(DOS64_SYS_KEYBOARD_EVENTS, sys_keyboard_events);
     syscall_register(DOS64_SYS_KEYBOARD_READ, sys_keyboard_read);
     syscall_register(DOS64_SYS_KEYBOARD_TYPEMATIC, sys_keyboard_typematic);
+    syscall_register(DOS64_SYS_ACCESS_GET, sys_access_get);
+    syscall_register(DOS64_SYS_ACCESS_SET, sys_access_set);
     syscall_register(DOS64_SYS_CONSOLE_ENCODING, sys_console_encoding);
     syscall_register(DOS64_SYS_CONSOLE_ANSI, sys_console_ansi);
     syscall_register(DOS64_SYS_KEYBOARD_INSERT, sys_keyboard_insert);

@@ -72,6 +72,9 @@ uint32_t keyboard_shift_flags(void);
 /** A mouse was used, which TimeOut counts as the keys are. */
 void keyboard_mouse_used(void);
 
+/** Sets the access aids, as DOS64_SYS_ACCESS_SET does; the values must be in their ranges. */
+void keyboard_access_set(const access_settings *settings);
+
 /** The access aids' settings now (console/access.h), for ShowSounds. */
 const access_settings *keyboard_access_settings(void);
 
