@@ -307,3 +307,27 @@ TEST(ConfigureEdit, TakesKeysAnywhereWithoutASection)
     EXPECT_EQ("; LOADER.INI\r\nlog=screen\r\n[old]\r\n",
               edited(ini, [](config_text &t) { config_ini_remove(&t, nullptr, "resolution"); }));
 }
+
+TEST(ConfigureEdit, TakesTheLinesBeforeAnySectionAsTheEmptyOne)
+{
+    const std::string ini = "History=4096\r\n[Primary]\r\nHistory=256\r\n";
+    config_text       text;
+    char              value[16];
+
+    ASSERT_TRUE(config_text_read(&text, ini.data(), ini.size()));
+    EXPECT_TRUE(config_ini_value(&text, "", "History", value, sizeof(value)));
+    EXPECT_STREQ("4096", value);
+    EXPECT_TRUE(config_ini_value(&text, "Primary", "History", value, sizeof(value)));
+    EXPECT_STREQ("256", value);
+    config_text_free(&text);
+
+    EXPECT_EQ("History=8192\r\nNoClobber=Yes\r\n[Primary]\r\nHistory=256\r\n",
+              edited(ini,
+                     [](config_text &t)
+                     {
+                         config_ini_set(&t, "", "History", "8192");
+                         config_ini_set(&t, "", "NoClobber", "Yes");
+                     }));
+    EXPECT_EQ("BatchEcho=No\r\n[Primary]\r\nHistory=256\r\n", edited("[Primary]\r\nHistory=256\r\n", [](config_text &t)
+                                                                     { config_ini_set(&t, "", "BatchEcho", "No"); }));
+}

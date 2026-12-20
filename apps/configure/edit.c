@@ -537,14 +537,14 @@ void config_remove_command_for(config_text *text, const char *program, const cha
 /// INI files.
 
 /**
- * Whether line @p index of an INI file is in [@p section]; the lines before the first section are in none. Every line
- * is in a NULL section, for files whose settings may sit anywhere, as LOADER.INI.
+ * Whether line @p index of an INI file is in [@p section]; the lines before the first section are in "", as COMMAND.INI
+ * reads them. Every line is in a NULL section, for files whose settings may sit anywhere, as LOADER.INI.
  */
 static bool in_section(const config_text *text, size_t index, const char *section)
 {
-    bool in = false;
-
     if(!section) return true;
+
+    bool in = !*section;
 
     for(size_t i = 0; i <= index && i < text->count; i++)
     {
@@ -614,6 +614,8 @@ bool config_ini_set(config_text *text, const char *section, const char *key, con
 
         if(last < 0 && !section)
             last = (long)text->count - 1;
+        else if(last < 0 && !*section)
+            last = -1;  // The lines before any section: the file's start.
         else if(last < 0)
         {
             size_t header_length = strlen(section) + 3;
