@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/logo/dos64-1200.png" alt="DOS64" width="600"></p>
+
 # DOS64
 
 DOS64 is a recreational project to build a fully 64-bit operating system for x86-64 UEFI machines. It offers the
