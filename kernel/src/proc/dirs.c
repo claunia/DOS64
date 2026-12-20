@@ -764,8 +764,11 @@ static int64_t sys_password_set(syscall_frame *frame)
 
     if(level > 0xFFFF) return SYSCALL_ERROR(DOS64_E_INVALID_PARAMETER);
 
-    // Only the first characters count: a longer one is cut, as DR-DOS cuts it.
-    if(level)
+    // Only the first characters count: a longer one is cut, as DR-DOS cuts it. Without a password, a level changes the
+    // one the entry has.
+    bool keep = level && !SYSCALL_ARG1(frame);
+
+    if(level && !keep)
     {
         char    typed[64];
         int64_t copied = user_string(typed, (const char *)SYSCALL_ARG1(frame), sizeof(typed));
@@ -790,6 +793,14 @@ static int64_t sys_password_set(syscall_frame *frame)
     uint8_t salt[FS_PASSWORD_SALT];
 
     random_bytes(salt, sizeof(salt));
+
+    if(keep)
+    {
+        result = fs_password_set_level(volume, &directory, &entry, (uint16_t)level);
+
+        // DOS64_E_INVALID_DATA: it has no password to change.
+        return result == FS_NOT_FOUND ? SYSCALL_ERROR(DOS64_E_INVALID_DATA) : syscall_fs_error(result);
+    }
 
     return syscall_fs_error(fs_password_set(volume, &directory, &entry, (uint16_t)level, password, salt));
 }

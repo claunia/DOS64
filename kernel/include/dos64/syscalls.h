@@ -316,8 +316,9 @@ extern "C"
 
 /**
  * (path, password, level): gives a file or directory @p password with @p level (DOS64_PASSWORD_*, or any rights word),
- * or removes its password with level 0. A file or directory with a password needs it, after its name or as the
- * global password, to be given another or none. Only the first eight characters of a password count, in either case.
+ * or removes its password with level 0; a NULL @p password with a level changes the level of the password it has,
+ * DOS64_E_INVALID_DATA when it has none. A file or directory with a password needs it, after its name or as the
+ * global password, to be given another level, another password or none. Only the first eight characters of a password count, in either case.
  * DOS64_E_INVALID_NAME for a blank password, the root and the file passwords are kept in.
  */
 #define DOS64_SYS_PASSWORD_SET 0x0316
