@@ -25,6 +25,8 @@
  * registered; without one they fail with DOS64_E_NO_REDIRECTOR, which NET explains. The redirector reaches the
  * program's memory through dos64k_user_read() and its kin, gives its volumes drive letters, and talks to servers
  * through the kernel's TCP, whose calls wait as the kernel's own do. The kernel carries no redirector of its own.
+ * Network printers are LPTn's, with their jobs in printers.c: the redirector gives a printer share's job calls, and
+ * DOS64_SYS_NET_PRINTER, the kernel's own, sets how jobs go (D266).
  */
 
 #include <base/string.h>
@@ -34,6 +36,7 @@
 
 #include "core/clock.h"
 #include "core/ipstack.h"
+#include "core/printers.h"
 #include "core/syscall.h"
 #include "core/work.h"
 #include "dev/random.h"
@@ -56,10 +59,67 @@ static int64_t net_call(syscall_frame *frame)
     return redirector(redirector_context, (uint32_t)frame->rax, args);
 }
 
+/** DOS64_SYS_NET_PRINTER: how network printers' jobs go, as INT 21h AX=5D07h to 5D09h and 5E02h to 5E05h set it. */
+static int64_t net_printer(syscall_frame *frame)
+{
+    uint64_t printer = SYSCALL_ARG0(frame), op = SYSCALL_ARG1(frame), value = SYSCALL_ARG2(frame);
+    uint64_t length = SYSCALL_ARG3(frame);
+    int      index  = (int)printer - 1;
+    char     setup[DOS64_PRINTER_SETUP_MAX];
+
+    if(op == DOS64_PRINTER_GET_JOBS) return printers_jobs();
+
+    if(op == DOS64_PRINTER_SET_JOBS)
+    {
+        if(value > DOS64_PRINTER_SEPARATE) return SYSCALL_ERROR(DOS64_E_INVALID_PARAMETER);
+
+        printers_set_jobs((unsigned)value);
+        return 0;
+    }
+
+    if(op == DOS64_PRINTER_FLUSH && printer == 0)
+    {
+        printers_flush(-1);
+        return 0;
+    }
+
+    if(printer > PRINTERS || !printers_network(index, NULL, 0)) return SYSCALL_ERROR(DOS64_E_INVALID_DRIVE);
+
+    switch(op)
+    {
+        case DOS64_PRINTER_FLUSH:
+            printers_flush(index);
+            return 0;
+        case DOS64_PRINTER_GET_SETUP:
+        {
+            size_t  n = printers_setup(index, setup, sizeof(setup));
+            int64_t r = n ? user_write((void *)value, setup, n < length ? n : (size_t)length) : 0;
+
+            return r < 0 ? r : (int64_t)n;
+        }
+        case DOS64_PRINTER_SET_SETUP:
+        {
+            if(length > sizeof(setup)) return SYSCALL_ERROR(DOS64_E_INVALID_PARAMETER);
+
+            int64_t r = length ? user_read(setup, (const void *)value, (size_t)length) : 0;
+
+            return r < 0 ? r : printers_set_setup(index, setup, (size_t)length);
+        }
+        case DOS64_PRINTER_GET_MODE:
+            return printers_mode(index);
+        case DOS64_PRINTER_SET_MODE:
+            return printers_set_mode(index, (unsigned)value);
+        default:
+            return SYSCALL_ERROR(DOS64_E_INVALID_FUNCTION);
+    }
+}
+
 void redirect_syscalls_init(void)
 {
     for(uint16_t number = DOS64_SYS_NET_USE; number <= DOS64_SYS_NET_PASSWORD; number++)
         syscall_register(number, net_call);
+
+    syscall_register(DOS64_SYS_NET_PRINTER, net_printer);
 }
 
 DOS64_KERNEL_API int dos64k_redirector_register(const char *name, dos64_redirector handler, void *context)
@@ -125,6 +185,23 @@ DOS64_KERNEL_API bool dos64k_network_drive(int index, char *unc, size_t size, bo
 
     return true;
 }
+
+/// Network printers (D266): LPTn's output in the redirector's print jobs.
+
+DOS64_KERNEL_API int64_t dos64k_network_printer_add(int index, const char *unc, const dos64_network_printer *printer,
+                                                    void *context)
+{
+    if(!printer) return -DOS64_E_INVALID_PARAMETER;
+
+    printer_job_ops ops = {printer->begin, printer->write, printer->end, context};
+
+    return printers_add(index, unc, &ops);
+}
+
+DOS64_KERNEL_API int64_t dos64k_network_printer_remove(int index) { return printers_remove(index); }
+
+DOS64_KERNEL_API bool dos64k_network_printer(int index, char *unc, size_t size)
+{ return printers_network(index, unc, size); }
 
 /// TCP: a connection is the stack's index of it.
 

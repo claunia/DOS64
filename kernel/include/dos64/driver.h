@@ -40,8 +40,8 @@ extern "C"
 /// 3: PCI, DMA, interrupts, deferred work and network interfaces (D128). 4: promiscuous network cards (D132).
 /// 5: reading files, such as a card's firmware, ISA interrupts, and lines on the console (D134, D135).
 /// 6: USB devices (D138).
-/// 10: audio devices (D163). 11: local time in the zone, and back (D257).
-#define DOS64_DRIVER_ABI 11
+/// 10: audio devices (D163). 11: local time in the zone, and back (D257). 12: network printers (D266).
+#define DOS64_DRIVER_ABI 12
 
     /** What DriverEntry is told. */
     typedef struct
@@ -455,6 +455,34 @@ extern "C"
      * on it. Either may be NULL.
      */
     DOS64_KERNEL_API bool dos64k_network_drive(int index, char *unc, size_t size, bool *busy);
+
+    /**
+     * A network printer's print jobs (ABI 12, D266): the kernel gathers what LPTn prints, adds the setup string and
+     * expands tabs, and decides when a job ends; the redirector's job is the server's. Each is called in the program
+     * that prints, and may wait.
+     */
+    typedef struct
+    {
+        /** Begins a job named @p name, the program's, on the server: 0, or a negated DOS64_E_* code. */
+        int64_t (*begin)(void *context, const char *name);
+        /** Adds bytes to the job: how many it took, or a negated DOS64_E_* code. */
+        int64_t (*write)(void *context, const void *data, size_t length);
+        /** Ends the job, which the server then prints. */
+        void (*end)(void *context);
+    } dos64_network_printer;
+
+    /**
+     * Sends LPTn's output, @p index 0 for LPT1, to a printer share named @p unc through @p printer: 0, or
+     * DOS64_E_ALREADY_ASSIGNED negated when it is a network printer already.
+     */
+    DOS64_KERNEL_API int64_t dos64k_network_printer_add(int index, const char *unc,
+                                                        const dos64_network_printer *printer, void *context);
+
+    /** Gives LPTn back to its port, the job begun printed first: 0, or DOS64_E_INVALID_DRIVE negated. */
+    DOS64_KERNEL_API int64_t dos64k_network_printer_remove(int index);
+
+    /** Whether LPTn, @p index 0 for LPT1, is a network printer: its share's name in @p unc, which may be NULL. */
+    DOS64_KERNEL_API bool dos64k_network_printer(int index, char *unc, size_t size);
 
     /// The kernel's TCP, for drivers: calls wait, the program waiting with them, as the kernel's own do.
 

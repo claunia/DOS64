@@ -38,12 +38,14 @@
 #include "console/con.h"
 #include "core/clock.h"
 #include "core/log.h"
+#include "core/printers.h"
 #include "dev/chardev.h"
 #include "dev/ports.h"
 #include "dev/random.h"
 #include "dev/rtc.h"
 #include "dev/serial.h"
 #include "dev/timer.h"
+#include "proc/process.h"
 
 #define LINE_SIZE 1024  ///< A line of 255 characters of three UTF-8 bytes each, at most.
 
@@ -203,10 +205,31 @@ static int64_t com_write(const char_device *self, const void *buffer, size_t len
 
 static bool com_ready(const char_device *self) { return serial_input_ready(self->port - 1u); }
 
+/** The base name of the running program, which names its print jobs on a network printer. */
+static const char *program_name(const process *proc)
+{
+    const char *path = proc && proc->pib && proc->pib->program ? proc->pib->program : "";
+    const char *name = path;
+
+    for(const char *c = path; *c; c++)
+        if(*c == '\\' || *c == '/' || *c == ':') name = c + 1;
+
+    return name;
+}
+
 static int64_t lpt_write_bytes(const char_device *self, const void *buffer, size_t length)
 {
     const uint8_t *in = buffer;
     port_info     *p  = info_of(self->port);
+    int            n  = (int)(p - ports);
+
+    // NET USE LPTn: a server's printer share prints instead, in jobs (D266).
+    if(printers_network(n, NULL, 0))
+    {
+        const process *proc = process_current();
+
+        return printers_write(n, proc ? proc->id : 0, program_name(proc), buffer, length);
+    }
 
     // MODE LPTn=COMm: the serial port prints instead.
     if(p->redirect)
@@ -226,6 +249,14 @@ static int64_t lpt_write_bytes(const char_device *self, const void *buffer, size
             return i ? (int64_t)i : SYSCALL_NOT_READY;
 
     return (int64_t)length;
+}
+
+/** The handle that printed on a network printer is closed: its job prints. */
+static void lpt_close(const char_device *self)
+{
+    const process *proc = process_current();
+
+    printers_closed((int)(info_of(self->port) - ports), proc ? proc->id : 0);
 }
 
 static bool is_com(unsigned number) { return number >= DOS64_PORT_COM1 && number < DOS64_PORT_COM1 + SERIAL_PORTS; }
@@ -419,10 +450,14 @@ static const char_device devices[] = {
     {"COM2",   CHAR,                                            2,     com_read,   com_write,       com_ready},
     {"COM3",   CHAR,                                            3,     com_read,   com_write,       com_ready},
     {"COM4",   CHAR,                                            4,     com_read,   com_write,       com_ready},
-    {"PRN",    CHAR,                                            0x378, nul_read,   lpt_write_bytes, never},
-    {"LPT1",   CHAR,                                            0x378, nul_read,   lpt_write_bytes, never},
-    {"LPT2",   CHAR,                                            0x278, nul_read,   lpt_write_bytes, never},
-    {"LPT3",   CHAR,                                            0x3BC, nul_read,   lpt_write_bytes, never},
+    {.name = "PRN", .info = CHAR, .port = 0x378, .read = nul_read, .write = lpt_write_bytes, .input_ready = never,
+     .close = lpt_close},
+    {.name = "LPT1", .info = CHAR, .port = 0x378, .read = nul_read, .write = lpt_write_bytes, .input_ready = never,
+     .close = lpt_close},
+    {.name = "LPT2", .info = CHAR, .port = 0x278, .read = nul_read, .write = lpt_write_bytes, .input_ready = never,
+     .close = lpt_close},
+    {.name = "LPT3", .info = CHAR, .port = 0x3BC, .read = nul_read, .write = lpt_write_bytes, .input_ready = never,
+     .close = lpt_close},
     {"NUL",    CHAR | DOS64_DEVICE_NUL,                         0,     nul_read,   nul_write,       never},
     {"CLOCK$", CHAR | DOS64_DEVICE_CLOCK,                       0,     clock_read, clock_write,     never},
     {.name = "KLOG$", .info = CHAR, .read = klog_dev_read, .write = klog_dev_write, .input_ready = never,

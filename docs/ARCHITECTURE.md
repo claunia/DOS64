@@ -4771,3 +4771,28 @@ has what they need, and its Impulse Tracker port is to show it.
   is built on the host into `C:\SAMPLES\HELLOASM.EXE` and staged as source in `\DEV\SAMPLES`, where MAKE and ninja
   build it again with the self-hosted SDK. It replaces the sample there that called the C library from `main`: what
   that showed, the Microsoft x64 convention for calling C, the SDK's README tells.
+
+### D266: Network printers are LPTn's, in print jobs the kernel ends as DOS's redirector did
+
+2026-12-20. `NET USE LPTn: \\server\printer` connects a printer share, as INT 21h AX=5F03h's printers did, and what
+LPT1 to LPT3 (and PRN, which is LPT1) print then goes to it instead of the parallel port. The kernel keeps the jobs,
+in `net/core/printers.c`, and the redirector the share, so that any redirector can print and the rules are one:
+
+- **What the redirector does.** Driver ABI 12 gives `dos64k_network_printer_add()` and `_remove()`, with a job's
+  three calls: begin, named for the program that prints, write and end. SMB.SYS makes each job a file created on the
+  printer share, written and closed, which the server prints: SMB2's CREATE, WRITE and CLOSE on a tree whose type is
+  a printer's, and the same on SMB1, whose NT_CREATE_ANDX Samba and Windows take on printer shares, so the old
+  print-file commands are not needed. Each printer has a connection of its own, as each drive has.
+- **When a job ends.** As DOS's redirector ended them: when the handle that printed is closed for good (`COPY file
+  LPT1`, a redirection to PRN), when the program that printed ends while jobs are separate, DOS's default, and when
+  it is flushed (AX=5D09h), by a program or as the printer is disconnected. Combined jobs (AX=5D08h with 0) go on
+  across programs until flushed; going back to separate jobs prints what was combined. A character device gained a
+  close call for the first; the end of a process calls the second. PRINT, resident and never ending, flushes after
+  each file, so that each file is a job.
+- **What a job holds.** The printer's setup string first (AX=5E02h, 64 bytes at most), then what was printed. In text
+  mode, DOS's default (AX=5E04h), tabs become blanks to the next column of eight, the column counted from the last
+  carriage return, line feed or form feed, as DOS's redirector expanded them for printers that have no tab stops;
+  binary mode sends the bytes as they are. The setup string and the mode stay with LPTn across disconnections.
+- **One call.** `DOS64_SYS_NET_PRINTER`, the kernel's own rather than the redirector's, gets and sets the job mode,
+  flushes, and gets and sets a printer's setup string and mode, for the VDM's INT 21h functions too. NET USE gained
+  `dos64_net_use.printer` and NET's mapping list the printers after the drives, in bytes that were reserved.

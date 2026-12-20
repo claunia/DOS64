@@ -21,7 +21,8 @@
 # core: the kernel's side, and the protocols' logic, unit tested on the host; include: the protocols' headers.
 target_include_directories(kernel PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_CURRENT_SOURCE_DIR}/include")
 target_sources(kernel PRIVATE core/addr.c core/checksum.c core/dhcp.c core/dns.c core/icmp.c core/ipstack.c
-                              core/netcfg.c core/netif.c core/packet.c core/redirect.c core/sockets.c core/stack.c
+                              core/netcfg.c core/netif.c core/packet.c core/printers.c core/redirect.c core/sockets.c
+                              core/stack.c
                               core/tcp.c core/udp.c)
 
 # The NIC drivers: loadable .SYS files built with the SDK, in \DOS64 for DEVICE= or DEVLOAD. A directory may make

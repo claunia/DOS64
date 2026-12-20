@@ -1486,19 +1486,24 @@ extern "C"
 
 /**
  * (dos64_net_use *): connects a server's share, named "\\\\server\\share", and gives it a drive letter, as NET USE
- * does: the drive, 1 for A:. DOS64_E_BAD_NETWORK_PATH when the server cannot be reached,
- * DOS64_E_NETWORK_ACCESS_DENIED when it refuses the user, DOS64_E_BAD_NETWORK_NAME when it has no such share,
- * DOS64_E_ALREADY_ASSIGNED when the letter is in use (D131).
+ * does: the drive, 1 for A:. With dos64_net_use.printer, a printer share instead, which LPTn's output then goes to, as
+ * INT 21h AX=5F03h's printers did (D266): returns the printer, 1 for LPT1. DOS64_E_BAD_NETWORK_PATH when the server
+ * cannot be reached, DOS64_E_NETWORK_ACCESS_DENIED when it refuses the user, DOS64_E_BAD_NETWORK_NAME when it has no
+ * such share, or it is not a printer's when one is asked for, DOS64_E_ALREADY_ASSIGNED when the letter or the printer
+ * is in use (D131).
  */
 #define DOS64_SYS_NET_USE 0x0C44
 
 /**
- * (drive, 1 for A:; force): disconnects a network drive. DOS64_E_SHARING_VIOLATION while files are open on it,
- * unless @p force.
+ * (drive, 1 for A:; force; printer, 1 for LPT1, with drive 0): disconnects a network drive, or a network printer, whose
+ * job is printed. DOS64_E_SHARING_VIOLATION while files are open on the drive, unless @p force.
  */
 #define DOS64_SYS_NET_UNUSE 0x0C45
 
-/** (index from 0, dos64_net_use_info *): describes a network drive; DOS64_E_NO_MORE_FILES past the last. */
+/**
+ * (index from 0, dos64_net_use_info *): describes a network drive, or after them a network printer;
+ * DOS64_E_NO_MORE_FILES past the last.
+ */
 #define DOS64_SYS_NET_USE_INFO 0x0C46
 
 /** (dos64_net_use *, whose user, password and domain are taken): logs on, for the NET USE calls without a user. */
@@ -1532,6 +1537,29 @@ extern "C"
  * old password is wrong or the new one breaks the server's rules.
  */
 #define DOS64_SYS_NET_PASSWORD 0x0C4C
+
+/**
+ * (printer, 1 for LPT1, or 0 for all; DOS64_PRINTER_*; value; length): a network printer's print jobs, as INT 21h
+ * AX=5D07h to 5D09h and AX=5E02h to 5E05h set them (D266). What LPTn prints goes into a job on the server's printer
+ * share, which prints when the handle that printed is closed, when the program that printed ends while jobs are
+ * separate, or when it is flushed. The kernel's own, without a redirector. DOS64_E_INVALID_DRIVE for a printer that is
+ * not a network printer.
+ */
+#define DOS64_SYS_NET_PRINTER 0x0C4D
+
+#define DOS64_PRINTER_GET_JOBS  0  ///< (0): DOS64_PRINTER_COMBINED or DOS64_PRINTER_SEPARATE, for every printer.
+#define DOS64_PRINTER_SET_JOBS  1  ///< (0, mode): sets it; DOS64_PRINTER_SEPARATE prints the jobs begun now.
+#define DOS64_PRINTER_FLUSH     2  ///< (printer, or 0 for all): prints the job begun, if any.
+#define DOS64_PRINTER_GET_SETUP 3  ///< (printer, buffer, size): copies the setup string; returns its length.
+#define DOS64_PRINTER_SET_SETUP 4  ///< (printer, string, length): sent at the start of each job, 64 bytes at most.
+#define DOS64_PRINTER_GET_MODE  5  ///< (printer): DOS64_PRINTER_TEXT or DOS64_PRINTER_BINARY.
+#define DOS64_PRINTER_SET_MODE  6  ///< (printer, mode)
+
+#define DOS64_PRINTER_COMBINED  0  ///< Programs' output goes into one job until it is flushed.
+#define DOS64_PRINTER_SEPARATE  1  ///< Each program's output is a job of its own: the default.
+#define DOS64_PRINTER_TEXT      0  ///< Tabs become blanks, to the next column of eight: the default.
+#define DOS64_PRINTER_BINARY    1  ///< Bytes go as they are.
+#define DOS64_PRINTER_SETUP_MAX 64
 
 /**
  * (index from 0, DOS64_DHCP_*): gives the interface's lease back, or gets a new one, waiting up to 10 seconds for it.
@@ -2379,9 +2407,10 @@ extern "C"
     /** What DOS64_SYS_NET_USE connects. */
     typedef struct
     {
-        uint32_t size;   ///< Of this structure, set by the caller.
-        uint8_t  drive;  ///< 1 for A:, or 0 for the highest free letter.
-        uint8_t  reserved[3];
+        uint32_t size;     ///< Of this structure, set by the caller.
+        uint8_t  drive;    ///< 1 for A:, or 0 for the highest free letter.
+        uint8_t  printer;  ///< 1 for LPT1: to 3 for LPT3:, with drive 0, for a printer share (D266); 0 for a drive.
+        uint8_t  reserved[2];
         char     unc[260];  ///< "\\\\server\\share".
         char     user[64];  ///< Empty for an anonymous logon; the server may make it its guest.
         char     password[128];
@@ -2417,10 +2446,10 @@ extern "C"
     typedef struct
     {
         uint32_t size;       ///< Of this structure, set by the caller.
-        uint8_t  drive;      ///< 1 for A:.
+        uint8_t  drive;      ///< 1 for A:, or 0 for a printer.
         uint8_t  guest;      ///< 1 when the server took the logon as its guest's.
         uint8_t  connected;  ///< 0 once the connection was lost.
-        uint8_t  reserved;
+        uint8_t  printer;    ///< 1 for LPT1: to 3 for LPT3:, for a network printer; 0 for a drive.
         char     unc[260];
         char     user[64];
         uint16_t dialect;  ///< SMB's, as 0x0302 for 3.0.2; 0x0100 for SMB1's NT LM 0.12.

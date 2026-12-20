@@ -49,6 +49,9 @@ typedef struct char_device
 
     /** Optional: a program opened the device, as a file by its name. */
     void (*open)(const struct char_device *device);
+
+    /** Optional: an entry of the system file table open on the device closed, its last handle gone. */
+    void (*close)(const struct char_device *device);
 } char_device;
 
 /** Finds a device by name, without regard to case; "CON" and "CON:" are the same. NULL when there is none. */

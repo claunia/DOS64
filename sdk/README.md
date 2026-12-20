@@ -62,6 +62,10 @@ HELLO.EXE` builds a program, and `bin/clang++` a C++ one.
   range exactly, and a program's locks go when it closes the file. Both reach every program: native ones, DOS
   programs in the VDM, a server's other clients on a network drive, and SERVER's clients on DOS64's shares (D264).
   In C, `errno` is `EACCES` for both violations, and `ENOLCK` when the system holds as many locks as it can.
+- **Printing:** a program prints by writing to `PRN` or `LPT1` to `LPT3`. When NET USE has connected one to a
+  server's printer share, what it writes goes into a print job there (D266), which prints when the program closes
+  the printer or ends; `dos64_net_printer()` prints the job now, keeps programs' output in one job, gives the setup
+  string each job starts with, and turns tab expansion off, as INT 21h AX=5D07h to 5D09h and 5E02h to 5E05h did.
 - **TLS and cryptography:** mbedTLS 3.6, its default configuration without what needs POSIX (its sockets, timers and
   file reading), its entropy from the processor's RDSEED or RDRAND (D146). `<dos64/tls.h>` runs a TLS client over a
   DOS64 socket, checking the server's certificate against `\DOS64\CERTS\CACERT.PEM` on the boot drive, or

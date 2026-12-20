@@ -513,6 +513,10 @@ extern "C"
     int64_t dos64_net_map(const dos64_net_use *use);
     int64_t dos64_net_unmap(unsigned drive, int force);
     int64_t dos64_net_mapping(unsigned index, dos64_net_use_info *info);
+    /** Disconnects network printer @p printer, 1 for LPT1, which NET USE LPTn: connected (D266). */
+    int64_t dos64_net_unmap_printer(unsigned printer);
+    /** A network printer's print jobs, DOS64_PRINTER_*: @p printer 1 for LPT1, or 0 for all (D266). */
+    int64_t dos64_net_printer(unsigned printer, unsigned operation, uint64_t value, uint64_t length);
     /** Logs on and off the network, tells who is logged on, and reads a server's clock (D131). */
     int64_t dos64_net_logon(const dos64_net_use *logon);
     int64_t dos64_net_logoff(int force);

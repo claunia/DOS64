@@ -89,6 +89,9 @@ void sft_release(open_file *f)
         vfs_release(f->volume);
     }
 
+    // A device's own end of the entry, as a network printer's job printing.
+    if(f->device && f->device->close) f->device->close(f->device);
+
     f->file   = NULL;
     f->device = NULL;
 }

@@ -678,6 +678,11 @@ int64_t dos64_net_map(const dos64_net_use *use)
 int64_t dos64_net_unmap(unsigned drive, int force)
 { return dos64_syscall(DOS64_SYS_NET_UNUSE, drive, (uint64_t)force, 0, 0, 0, 0); }
 
+int64_t dos64_net_unmap_printer(unsigned printer) { return dos64_syscall(DOS64_SYS_NET_UNUSE, 0, 0, printer, 0, 0, 0); }
+
+int64_t dos64_net_printer(unsigned printer, unsigned operation, uint64_t value, uint64_t length)
+{ return dos64_syscall(DOS64_SYS_NET_PRINTER, printer, operation, value, length, 0, 0); }
+
 int64_t dos64_net_mapping(unsigned index, dos64_net_use_info *info)
 { return dos64_syscall(DOS64_SYS_NET_USE_INFO, index, (uint64_t)info, 0, 0, 0, 0); }
 
