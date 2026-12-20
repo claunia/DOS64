@@ -40,6 +40,7 @@
 #define OPTION_DNS        6
 #define OPTION_HOST_NAME  12
 #define OPTION_DOMAIN     15
+#define OPTION_NTP        42
 #define OPTION_REQUESTED  50
 #define OPTION_LEASE      51
 #define OPTION_OVERLOAD   52
@@ -119,7 +120,7 @@ static size_t build(net_stack *s, net_dhcp *d, uint8_t *m, uint8_t type, uint32_
         }
 
         static const uint8_t wanted[] = {OPTION_NETMASK, OPTION_ROUTER, OPTION_DNS, OPTION_DOMAIN,
-                                         OPTION_LEASE,   OPTION_T1,     OPTION_T2};
+                                         OPTION_NTP,     OPTION_LEASE,  OPTION_T1,  OPTION_T2};
 
         *o++ = OPTION_PARAMETERS;
         *o++ = sizeof(wanted);
@@ -210,6 +211,8 @@ typedef struct
     uint32_t    server, netmask, router, lease, t1, t2;
     uint32_t    dns[3];
     uint8_t     dns_count;
+    uint32_t    ntp[3];
+    uint8_t     ntp_count;
     const char *domain;
     uint8_t     domain_length;
 } options;
@@ -262,6 +265,10 @@ static bool read_options(const uint8_t *o, size_t length, options *out)
                 for(unsigned n = 0; n + 4 <= size && out->dns_count < 3; n += 4)
                     out->dns[out->dns_count++] = net_get32(v + n);
                 break;
+            case OPTION_NTP:
+                for(unsigned n = 0; n + 4 <= size && out->ntp_count < 3; n += 4)
+                    out->ntp[out->ntp_count++] = net_get32(v + n);
+                break;
             case OPTION_DOMAIN:
                 out->domain        = (const char *)v;
                 out->domain_length = size;
@@ -290,6 +297,10 @@ static void bind_lease(net_stack *s, net_dhcp *d, uint32_t address, const option
     d->dns_count = o->dns_count;
 
     for(int n = 0; n < 3; n++) d->dns[n] = n < o->dns_count ? o->dns[n] : 0;
+
+    d->ntp_count = o->ntp_count;
+
+    for(int n = 0; n < 3; n++) d->ntp[n] = n < o->ntp_count ? o->ntp[n] : 0;
 
     d->domain[0] = '\0';
 

@@ -16,8 +16,9 @@ Adapters are named as DOS64 names them: eth0, eth1 and so on, in the order
 their drivers found the cards. The switches may start with - or /.
 
 /ALL adds the host name, each adapter's driver, its physical (MAC) address,
-whether it uses DHCP, the DHCP server, the DNS servers, when the lease
-expires, and how many packets and bytes it has sent and received. An
+whether it uses DHCP, the DHCP server, the DNS servers, the time (NTP)
+servers the lease gave, when the lease expires, and how many packets and
+bytes it has sent and received. An
 adapter whose cable is not connected shows "Media disconnected".
 
 Each card's address comes from \DOS64\NET.CFG, which may give each card a

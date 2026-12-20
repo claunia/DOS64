@@ -2352,6 +2352,7 @@ extern "C"
         uint32_t lease_remaining;  ///< Seconds left.
         char     host_name[64];    ///< NET.CFG's, or empty.
         char     domain[64];       ///< The DNS domain: NET.CFG's, or the lease's.
+        uint32_t ntp[3];           ///< The time servers the DHCP lease gave (option 42); 0 after the last.
     } dos64_net_interface;
 
     /** An address and port, as sockets give them. */

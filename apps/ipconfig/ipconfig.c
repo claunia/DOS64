@@ -135,6 +135,18 @@ static void show(const dos64_net_interface *i, bool all)
         ipv4(i->dns[d]);
     }
 
+    if(i->ntp[0])
+    {
+        label("NTP Servers");
+
+        for(int d = 0; d < 3 && i->ntp[d]; d++)
+        {
+            if(d) printf("%46s", "");
+
+            ipv4(i->ntp[d]);
+        }
+    }
+
     if(i->dhcp_server)
     {
         label("Lease Expires");

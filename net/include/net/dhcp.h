@@ -64,6 +64,8 @@ extern "C"
         uint32_t         address, netmask, router;
         uint32_t         dns[3];
         uint8_t          dns_count;
+        uint32_t         ntp[3];  ///< The time servers the lease gave (option 42).
+        uint8_t          ntp_count;
         char             domain[NET_DHCP_TEXT];
         char             host_name[NET_DHCP_TEXT];
         net_dhcp_changed changed;

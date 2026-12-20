@@ -180,6 +180,16 @@ protected:
                 'p',
                 'l',
                 'e',
+                42,
+                8,
+                10,
+                0,
+                2,
+                4,
+                192,
+                168,
+                1,
+                123,
                 51,
                 4,
                 (uint8_t)(lease >> 24),
@@ -269,6 +279,13 @@ TEST_F(Dhcp, DiscoversThenRequestsTheOffer)
     EXPECT_EQ(2, dhcp.dns_count);
     EXPECT_EQ(0x08080808u, dhcp.dns[1]);
     EXPECT_STREQ("example", dhcp.domain);
+    EXPECT_EQ(2, dhcp.ntp_count) << "option 42's time servers";
+    EXPECT_EQ(0x0A000204u, dhcp.ntp[0]);
+    EXPECT_EQ(0xC0A8017Bu, dhcp.ntp[1]);
+    EXPECT_EQ(0u, dhcp.ntp[2]);
+    EXPECT_NE(std::string::npos,
+              std::string(messages[1].options.at(55).begin(), messages[1].options.at(55).end()).find('\x2A'))
+        << "the request asks for them";
     EXPECT_EQ(1800u, dhcp.t1);
     EXPECT_EQ(3150u, dhcp.t2);
     EXPECT_EQ((std::vector<uint32_t>{kOffered}), changes);

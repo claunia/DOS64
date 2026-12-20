@@ -337,7 +337,10 @@ static int64_t sys_interface(syscall_frame *frame)
             {
                 uint64_t held = (timer_ticks() - d->bound_at) / 1000;
 
-                info.dhcp_server     = d->server;
+                info.dhcp_server = d->server;
+
+                for(int n = 0; n < 3; n++) info.ntp[n] = d->ntp[n];
+
                 info.lease           = d->lease;
                 info.lease_remaining = d->lease == 0xFFFFFFFFu ? d->lease
                                        : held < d->lease       ? (uint32_t)(d->lease - held)
