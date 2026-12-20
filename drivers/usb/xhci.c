@@ -42,9 +42,10 @@
 #include "xhci.h"
 
 #define MAX_CONTROLLERS 4
-#define VECTOR_BASE     0x58  ///< MSI vectors, one per controller (D071).
-#define RING_TRBS       256   ///< A page of TRBs, the last a link back to the first.
-#define BULK_BYTES      0x10000
+#define VECTOR_BASE     0x58      ///< MSI vectors, one per controller (D071).
+#define RING_TRBS       256       ///< A page of TRBs, the last a link back to the first.
+#define BULK_BYTES      0x10000   ///< A bulk endpoint's bounce buffer, and the most one TRB moves.
+#define BULK_LARGE      0x100000  ///< Its bounce buffer once a transfer is longer, as a disk's are: 16 TRBs.
 
 // Capability registers.
 #define CAP_LENGTH     0x00
@@ -150,6 +151,12 @@ typedef struct
     volatile uint32_t short_residual;
     volatile uint64_t last;
     bool              timeouts_logged;  ///< A timed-out transfer was logged: the next ones are not.
+
+    // A bulk transfer's TRBs, chained: where the first is on the ring, how many, and the bytes they move.
+    uint32_t          td_first;
+    volatile uint32_t td_trbs;  ///< Zero when no bulk transfer is waited for.
+    uint32_t          td_bytes;
+    bool              grown;  ///< The larger bounce buffer was asked for.
 
     // Its bounce buffer.
     uint8_t *buffer;
@@ -335,6 +342,29 @@ static void transfer_event(endpoint *ep, uint32_t code, uint32_t residual, uint6
 
         return;
     }
+
+    // A bulk transfer of chained TRBs: only its last TRB tells of success, any of them of a short packet, which ends
+    // the transfer with that TRB's rest and the later TRBs' bytes left. Events of TRBs that are not this transfer's
+    // come from an earlier one, as the last TRB's after a short packet does on some controllers.
+    if(ep->td_trbs && (code == CC_SUCCESS || code == CC_SHORT))
+    {
+        uint64_t index = (at - ep->ring.physical) / sizeof(trb);
+        uint32_t nth   = (uint32_t)((index + RING_TRBS - 1 - ep->td_first) % (RING_TRBS - 1));
+
+        if(at < ep->ring.physical || index >= RING_TRBS - 1 || nth >= ep->td_trbs) return;
+        if(code == CC_SUCCESS && nth != ep->td_trbs - 1) return;
+
+        uint32_t through = (nth + 1) * BULK_BYTES;
+
+        if(code == CC_SHORT) ep->short_residual = residual + (ep->td_bytes > through ? ep->td_bytes - through : 0);
+
+        ep->td_trbs = 0;
+        ep->code    = code;
+        ep->done    = true;
+        return;
+    }
+
+    ep->td_trbs = 0;
 
     // A short packet before the last TRB: note what was left, and wait for the last.
     if(code == CC_SHORT && at != ep->last)
@@ -811,6 +841,27 @@ static int control(usb_device *d, const usb_setup *setup, void *data, uint32_t t
     return moved;
 }
 
+/**
+ * Gives a bulk endpoint the larger bounce buffer, once, when a transfer is longer than the one it has: a disk's
+ * megabyte then is one transfer, not sixteen with a wait after each. Without the memory it keeps what it has.
+ */
+static void grow_buffer(xhci_controller *hc, endpoint *ep)
+{
+    if(ep->grown || ep->type != USB_ENDPOINT_BULK || ep->buffer_size >= BULK_LARGE) return;
+
+    ep->grown = true;
+
+    uint64_t physical;
+    uint8_t *buffer = dma_alloc(hc, BULK_LARGE / PAGE_SIZE, BULK_BYTES, &physical);
+
+    if(!buffer) return;
+
+    pmm_free(ep->buffer_physical, (ep->buffer_size + PAGE_SIZE - 1) / PAGE_SIZE);
+    ep->buffer          = buffer;
+    ep->buffer_physical = physical;
+    ep->buffer_size     = BULK_LARGE;
+}
+
 static int transfer(usb_device *d, uint8_t address, void *data, uint32_t length, uint32_t timeout)
 {
     xhci_controller *hc    = of(d);
@@ -823,16 +874,38 @@ static int transfer(usb_device *d, uint8_t address, void *data, uint32_t length,
     bool      in    = address & 0x80;
     uint32_t  moved = 0;
 
+    if(length > ep->buffer_size) grow_buffer(hc, ep);
+
     while(moved < length)
     {
         uint32_t part = length - moved < ep->buffer_size ? length - moved : ep->buffer_size;
 
         if(!in) base_memcpy(ep->buffer, (uint8_t *)data + moved, part);
 
+        // One transfer of chained TRBs, each of 64 KiB at most, with an event after the last or at a short packet.
+        // Each TRB says how many packets follow it, 31 at most.
+        uint32_t packet  = ep->max_packet ? ep->max_packet : 1;
+        uint32_t packets = (part + packet - 1) / packet;
+
         ep->done           = false;
         ep->short_residual = 0;
-        ep->last           = ep->ring.physical + ep->ring.enqueue * sizeof(trb);
-        enqueue(&ep->ring, ep->buffer_physical, part, TRB_NORMAL << 10 | TRB_IOC | TRB_ISP);
+        ep->td_first       = ep->ring.enqueue;
+        ep->td_bytes       = part;
+        ep->td_trbs        = (part + BULK_BYTES - 1) / BULK_BYTES;
+
+        for(uint32_t at = 0; at < part; at += BULK_BYTES)
+        {
+            bool     final = part - at <= BULK_BYTES;
+            uint32_t bytes = final ? part - at : BULK_BYTES;
+            uint32_t after = final ? 0 : packets - (at + bytes) / packet;
+
+            if(after > 31) after = 31;
+
+            ep->last = ep->ring.physical + ep->ring.enqueue * sizeof(trb);
+            enqueue(&ep->ring, ep->buffer_physical + at, bytes | after << 17,
+                    TRB_NORMAL << 10 | TRB_ISP | (final ? TRB_IOC : TRB_CHAIN));
+        }
+
         doorbell(hc, d->address, index);
 
         int got = finish(d, ep, index, part, timeout);
