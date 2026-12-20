@@ -12,7 +12,6 @@ with dos64_set_binary(); "\" between a path's parts and NUL as the null device; 
 its main() renamed zstd_main() for the port's, apps/zstd/main.c, which expands wildcards with dos64_expand_arguments(),
 as COMMAND.COM leaves them to programs; its own names, as UNZSTD.EXE, matched whatever their case; and Ctrl-C, which
 DOS64 gives as a handler's call, deleting the output half made as SIGINT does elsewhere.
-
 --- a/programs/platform.h
 +++ b/programs/platform.h
 @@ -131,6 +131,10 @@
@@ -504,3 +503,15 @@ DOS64 gives as a handler's call, deleting the output half made as SIGINT does el
  {
      int argNb,
          followLinks = 0,
+@@ -1342,7 +1356,10 @@
+     if (operation != zom_bench)
+         DISPLAYLEVEL(4, "Compressing with %u worker threads \n", nbWorkers);
+ #else
+-    (void)singleThread; (void)nbWorkers; (void)defaultLogicalCores;
++    /* Built without threads (as for DOS64): one thread, which the library
++       takes as 0; left unset, -1 reached the benchmark's library calls.  */
++    (void)singleThread; (void)defaultLogicalCores;
++    nbWorkers = 0;
+ #endif
+ 
+     g_utilDisplayLevel = g_displayLevel;
