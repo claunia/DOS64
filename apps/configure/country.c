@@ -308,8 +308,11 @@ static int country_page(bool first)
         return CONFIGURE_NEXT;
     }
 
-    int r = configure_list_page("Country", "The country, for dates, times, numbers and sorting:", c.country_items,
-                                c.country_count, &selected, first);
+    int r = configure_list_page("Country",
+                                "The country sets how DOS64 and its programs write dates, times, numbers and "
+                                "money, and how they sort and compare names, as is usual there. It is COUNTRY= "
+                                "in CONFIG.SYS, from COUNTRY.SYS, which also gives each country its code pages.",
+                                "The country:", c.country_items, c.country_count, &selected, first);
 
     if(r == CONFIGURE_NEXT)
     {
@@ -350,8 +353,12 @@ static int codepage_page(bool first)
         if(pages[i] == c.codepage) selected = (int)i;
     }
 
-    int r = configure_list_page("Code page", "The code page, the characters text is written in:", items, count,
-                                &selected, first);
+    int r = configure_list_page("Code page",
+                                "The code page is the set of characters text files and the screen use: the "
+                                "letters, accents and symbols that bytes 128 to 255 stand for. 850 and 858 have "
+                                "most Western European letters, 858 the euro sign; 437 is the original PC's. It is "
+                                "COUNTRY='s second number, and KEYB's.",
+                                "The code page:", items, count, &selected, first);
 
     if(r == CONFIGURE_NEXT) c.codepage = pages[selected];
 
@@ -374,8 +381,12 @@ static int keyboard_page(bool first)
     for(unsigned i = 1; i < c.layout_count && c.layout[0]; i++)
         if(!strcmp(c.layout_codes[i], c.layout)) selected = (int)i;
 
-    int r = configure_list_page("Keyboard", "The keyboard layout, which KEYB installs:", c.layout_items, c.layout_count,
-                                &selected, first);
+    int r = configure_list_page("Keyboard",
+                                "The keyboard layout says which character each key gives, as printed on keyboards "
+                                "of that language. AUTOEXEC.BAT's KEYB loads it from KEYBOARD.SYS; with none, the "
+                                "keys give the US layout's characters. Ctrl+Alt+F1 switches to the US layout and "
+                                "Ctrl+Alt+F2 back.",
+                                "The keyboard layout:", c.layout_items, c.layout_count, &selected, first);
 
     if(r == CONFIGURE_NEXT) strcpy(c.layout, c.layout_codes[selected]);
 

@@ -108,46 +108,92 @@ int configure_run(const char *title, tui_control *controls, unsigned count, int 
     return r < 0 ? CONFIGURE_CANCEL : r;
 }
 
-int configure_list_page(const char *title, const char *text, char *const *items, unsigned count, int *selected,
-                        bool first)
-{
-    tui_control controls[8];
-    unsigned    n    = 0;
-    int         rows = 20;
+#define EXPLAIN_LINES 12
+#define EXPLAIN_WIDTH 70
 
-    controls[n++] = (tui_control){.kind = TUI_LABEL, .row = 1, .column = 2, .label = text};
+int configure_explain(tui_control *controls, unsigned *at, int row, const char *explanation)
+{
+    // The lines stay valid while the page shows: each page shows one explanation at a time.
+    static char lines[EXPLAIN_LINES][EXPLAIN_WIDTH + 1];
+    int         used = 0;
+
+    while(explanation && *explanation && used < EXPLAIN_LINES)
+    {
+        size_t length = strlen(explanation), cut = length;
+
+        if(length > EXPLAIN_WIDTH)
+        {
+            cut = EXPLAIN_WIDTH;
+
+            while(cut && explanation[cut] != ' ') cut--;
+
+            if(!cut) cut = EXPLAIN_WIDTH;
+        }
+
+        memcpy(lines[used], explanation, cut);
+        lines[used][cut]  = 0;
+        controls[(*at)++] = (tui_control){.kind = TUI_LABEL, .row = row + used, .column = 2, .label = lines[used]};
+        used++;
+        explanation += cut;
+
+        while(*explanation == ' ') explanation++;
+    }
+
+    return used;
+}
+
+int configure_list_page(const char *title, const char *explanation, const char *text, char *const *items,
+                        unsigned count, int *selected, bool first)
+{
+    tui_control controls[EXPLAIN_LINES + 8];
+    unsigned    n        = 0;
+    int         explains = configure_explain(controls, &n, 1, explanation);
+    int         top      = 1 + explains + (explains ? 1 : 0);
+    // The dialog and its shadow fit between the screen's title and status lines.
+    int         height   = 16 - top;
+
+    if(height < 4) height = 4;
+
+    int rows = top + height + 5;
+
+    controls[n++] = (tui_control){.kind = TUI_LABEL, .row = top, .column = 2, .label = text};
+    unsigned list = n;
     controls[n++] = (tui_control){.kind     = TUI_LIST,
-                                  .row      = 3,
+                                  .row      = top + 2,
                                   .column   = 2,
                                   .width    = 70,
-                                  .height   = rows - 8,
+                                  .height   = height,
                                   .items    = (const char *const *)items,
                                   .count    = count,
                                   .selected = *selected,
                                   // The chosen item in view, as the list does not scroll to it itself.
-                                  .top      = *selected > rows - 11 ? *selected - (rows - 11) : 0};
+                                  .top      = *selected > height - 3 ? *selected - (height - 3) : 0};
     n             = configure_buttons(controls, n, rows - 3, first, "&Next");
 
-    int r = configure_run(title, controls, n, rows, 1);
+    int r = configure_run(title, controls, n, rows, (int)list);
 
-    *selected = controls[1].selected;
+    *selected = controls[list].selected;
     return r;
 }
 
-int configure_choice_page(const char *title, const char *text, const char *const *choices, unsigned count,
-                          unsigned *chosen, bool first)
+int configure_choice_page(const char *title, const char *explanation, const char *text, const char *const *choices,
+                          unsigned count, unsigned *chosen, bool first)
 {
-    tui_control controls[24];
-    unsigned    n    = 0;
-    int         rows = (int)count + 9;
+    tui_control controls[EXPLAIN_LINES + 24];
+    unsigned    n        = 0;
+    int         explains = configure_explain(controls, &n, 1, explanation);
+    int         top      = 1 + explains + (explains ? 1 : 0);
 
     if(count > 16) count = 16;
 
-    controls[n++] = (tui_control){.kind = TUI_LABEL, .row = 1, .column = 2, .label = text};
+    int rows = top + (int)count + 8;
+
+    controls[n++]   = (tui_control){.kind = TUI_LABEL, .row = top, .column = 2, .label = text};
+    unsigned radios = n;
 
     for(unsigned i = 0; i < count; i++)
         controls[n++] = (tui_control){.kind    = TUI_RADIO,
-                                      .row     = 3 + (int)i,
+                                      .row     = top + 2 + (int)i,
                                       .column  = 4,
                                       .label   = choices[i],
                                       .checked = i == *chosen,
@@ -155,11 +201,11 @@ int configure_choice_page(const char *title, const char *text, const char *const
 
     n = configure_buttons(controls, n, rows - 3, first, "&Next");
 
-    int r = configure_run(title, controls, n, rows, 1 + (int)*chosen);
+    int r = configure_run(title, controls, n, rows, (int)(radios + *chosen));
 
     if(r == CONFIGURE_NEXT)
         for(unsigned i = 0; i < count; i++)
-            if(controls[1 + i].checked) *chosen = i;
+            if(controls[radios + i].checked) *chosen = i;
 
     return r;
 }

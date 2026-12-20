@@ -101,13 +101,19 @@ unsigned configure_buttons(tui_control *controls, unsigned at, int row, bool fir
 /** Runs a page's dialog of @p rows rows, @p focus its first focused control: what was pressed. */
 int configure_run(const char *title, tui_control *controls, unsigned count, int rows, int focus);
 
-/** A page with a list: the item chosen in @p selected. */
-int configure_list_page(const char *title, const char *text, char *const *items, unsigned count, int *selected,
-                        bool first);
+/**
+ * Puts @p explanation, what a page's setting does, as label controls from @p row, wrapped to the dialog's width:
+ * the controls added are counted in @p at, and the rows they take returned.
+ */
+int configure_explain(tui_control *controls, unsigned *at, int row, const char *explanation);
 
-/** A page of choices, one of which is taken: @p chosen is its index. */
-int configure_choice_page(const char *title, const char *text, const char *const *choices, unsigned count,
-                          unsigned *chosen, bool first);
+/** A page with a list, its setting explained above it: the item chosen in @p selected. */
+int configure_list_page(const char *title, const char *explanation, const char *text, char *const *items,
+                        unsigned count, int *selected, bool first);
+
+/** A page of choices, its setting explained above them, one of which is taken: @p chosen is its index. */
+int configure_choice_page(const char *title, const char *explanation, const char *text, const char *const *choices,
+                          unsigned count, unsigned *chosen, bool first);
 
 /** The subjects, in the order of their pages. */
 extern const configure_subject configure_country;
