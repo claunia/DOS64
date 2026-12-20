@@ -1,0 +1,385 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * This file is part of DOS64.
+ * Copyright (c) 2026 Natalia Portillo.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+/**
+ * @file disks.c
+ * @brief CONFIGURE's Disks category: delete protection, UNDELETE.INI's and UNDELETE /LOAD's; MIRROR at start-up; and
+ * XDF diskettes, when the computer has a floppy controller's drive.
+ *
+ * Delete protection is chosen for a set of drives, the Delete Sentry or the Delete Tracker: UNDELETE.INI can give each
+ * drive its own, which is kept until the choice here changes.
+ */
+
+#include <ctype.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include <dos64/dos64.h>
+
+#include "configure.h"
+
+enum
+{
+    PROTECT_NONE,
+    PROTECT_SENTRY,
+    PROTECT_TRACKER,
+};
+
+static struct
+{
+    unsigned protect, was_protect;
+    char     drives[40], was_drives[40];  ///< As typed: "C: D:".
+    char     days[8], was_days[8], percent[8], was_percent[8];
+
+    unsigned mirror, was_mirror;  ///< 0 no, 1 at start-up.
+    char     mirror_drives[40], was_mirror_drives[40];
+    char     mirror_rest[80];  ///< MIRROR's switches, kept.
+
+    bool     floppy;  ///< A drive of the floppy controller, which XDF needs.
+    unsigned xdf, was_xdf;
+} c;
+
+/** The letters of the drives @p text names, as "C: d", in @p letters: false when it names something else. */
+static bool drive_letters(const char *text, char letters[27])
+{
+    size_t n = 0;
+
+    letters[0] = 0;
+
+    while(*text)
+    {
+        while(*text == ' ' || *text == ',' || *text == '\t') text++;
+
+        if(!*text) break;
+
+        if(!isalpha((unsigned char)text[0])) return false;
+
+        char letter = (char)toupper((unsigned char)text[0]);
+
+        text++;
+
+        if(*text == ':') text++;
+
+        if(*text && *text != ' ' && *text != ',' && *text != '\t') return false;
+
+        if(!strchr(letters, letter) && n < 26)
+        {
+            letters[n++] = letter;
+            letters[n]   = 0;
+        }
+    }
+
+    return true;
+}
+
+/** @p letters as drives typed: "C: D:". */
+static void drives_text(const char *letters, char *text, size_t size)
+{
+    size_t used = 0;
+
+    text[0] = 0;
+
+    for(const char *l = letters; *l && used + 4 < size; l++)
+        used += (size_t)snprintf(text + used, size - used, "%s%c:", used ? " " : "", *l);
+}
+
+static void read_protection(void)
+{
+    const config_text *ini        = configure_original(FILE_UNDELETE);
+    char               sentry[27] = "", tracker[27] = "", value[16];
+
+    for(char letter = 'A'; letter <= 'Z'; letter++)
+    {
+        char key[2] = {letter, 0};
+
+        if(config_ini_value(ini, "sentry.drives", key, value, sizeof(value)))
+            strncat(sentry, key, 1);
+        else if(config_ini_value(ini, "mirror.drives", key, value, sizeof(value)))
+            strncat(tracker, key, 1);
+    }
+
+    // UNDELETE /LOAD in AUTOEXEC.BAT is what turns it on at start-up.
+    if(config_find_command_for(configure_original(FILE_AUTOEXEC), "UNDELETE", "/LOAD") < 0)
+        c.protect = PROTECT_NONE;
+    else if(sentry[0])
+        c.protect = PROTECT_SENTRY;
+    else if(tracker[0])
+        c.protect = PROTECT_TRACKER;
+
+    drives_text(c.protect == PROTECT_TRACKER ? tracker : sentry[0] ? sentry : "C", c.drives, sizeof(c.drives));
+
+    if(!config_ini_value(ini, "configuration", "days", c.days, sizeof(c.days))) strcpy(c.days, "7");
+
+    if(!config_ini_value(ini, "configuration", "percentage", c.percent, sizeof(c.percent))) strcpy(c.percent, "20");
+}
+
+static void read_mirror(void)
+{
+    long line        = config_find_command(configure_original(FILE_AUTOEXEC), "MIRROR");
+    char letters[27] = "";
+
+    if(line >= 0)
+    {
+        char        copy[200];
+        const char *l = configure_original(FILE_AUTOEXEC)->lines[line];
+
+        // MIRROR's own word, then its drives and its switches.
+        while(*l == ' ' || *l == '\t' || *l == '@') l++;
+
+        l += strcspn(l, " \t/");
+        snprintf(copy, sizeof(copy), "%s", l);
+        c.mirror = 1;
+
+        for(char *token = strtok(copy, " \t"); token; token = strtok(NULL, " \t"))
+        {
+            char one[27];
+
+            if(strlen(token) == 2 && drive_letters(token, one))
+                strncat(letters, one, 1);
+            else
+            {
+                size_t used = strlen(c.mirror_rest);
+
+                snprintf(c.mirror_rest + used, sizeof(c.mirror_rest) - used, "%s%s", used ? " " : "", token);
+            }
+        }
+    }
+
+    drives_text(letters[0] ? letters : "C", c.mirror_drives, sizeof(c.mirror_drives));
+}
+
+static void read(void)
+{
+    read_protection();
+    read_mirror();
+
+    // The floppy controller's drives are A: and B:, and have a CMOS drive type; USB floppy drives have none.
+    for(int drive = 1; drive <= 2; drive++)
+    {
+        dos64_floppy_info info;
+
+        if(dos64_ioctl(drive, DOS64_IOCTL_FLOPPY_INFO, (uint64_t)&info) >= 0 && info.drive_type) c.floppy = true;
+    }
+
+    c.xdf = config_find_command(configure_original(FILE_AUTOEXEC), "XDF") >= 0;
+
+    c.was_protect = c.protect;
+    strcpy(c.was_drives, c.drives);
+    strcpy(c.was_days, c.days);
+    strcpy(c.was_percent, c.percent);
+    c.was_mirror = c.mirror;
+    strcpy(c.was_mirror_drives, c.mirror_drives);
+    c.was_xdf = c.xdf;
+}
+
+static int protection_page(bool first)
+{
+    static const char *const choices[] = {"&None: deleted files only while nothing is written over them",
+                                          "Delete &Sentry: deleted files kept in \\SENTRY",
+                                          "Delete &Tracker: where deleted files were, in PCTRACKR.DEL"};
+
+    return configure_choice_page(
+        "Delete protection",
+        "UNDELETE puts deleted files back. Without protection, a file comes back only while nothing has been "
+        "written over its data. The Delete Sentry keeps deleted files whole, hidden in each drive's \\SENTRY, for "
+        "some days and in some part of the drive. The Delete Tracker remembers where their data was, which costs "
+        "no space. UNDELETE /LOAD in AUTOEXEC.BAT turns it on, as UNDELETE.INI says.",
+        "Protect deleted files with:", choices, 3, &c.protect, first);
+}
+
+static bool protected(void) { return c.protect != PROTECT_NONE; }
+
+static bool sentry(void) { return c.protect == PROTECT_SENTRY; }
+
+static bool valid_drives(const char *value, char *why, size_t size)
+{
+    char letters[27];
+
+    if(drive_letters(value, letters) && letters[0]) return true;
+
+    snprintf(why, size, "Give the drives by their letters, as C: D:.");
+    return false;
+}
+
+static int protected_drives_page(bool first)
+{
+    return configure_field_page(
+        "Protected drives",
+        "The drives whose deleted files are protected, by their letters. Fixed disks are the ones that matter; a "
+        "diskette's protection is lost when it is taken out.",
+        "Drives, as C: D:", c.drives, sizeof(c.drives), valid_drives, first);
+}
+
+static bool valid_days(const char *value, char *why, size_t size)
+{
+    char *end;
+    long  days = strtol(value, &end, 10);
+
+    if(*value && !*end && days >= 0 && days <= 999) return true;
+
+    snprintf(why, size, "The days must be a number from 0 to 999.");
+    return false;
+}
+
+static bool valid_percent(const char *value, char *why, size_t size)
+{
+    char *end;
+    long  percent = strtol(value, &end, 10);
+
+    if(*value && !*end && percent >= 1 && percent <= 100) return true;
+
+    snprintf(why, size, "The percentage must be a number from 1 to 100.");
+    return false;
+}
+
+static int days_page(bool first)
+{
+    return configure_field_page(
+        "Delete Sentry's days",
+        "The Delete Sentry deletes for good the files it has kept longer than these days, when a file is deleted. 0 "
+        "keeps them until the space runs out. UNDELETE's default is 7.",
+        "Days, from 0 to 999:", c.days, sizeof(c.days), valid_days, first);
+}
+
+static int percent_page(bool first)
+{
+    return configure_field_page(
+        "Delete Sentry's space",
+        "The most of each drive the files the Delete Sentry keeps can take, as a percentage: past it, the oldest "
+        "are deleted for good, and a file larger than that is not kept at all. UNDELETE's default is 20.",
+        "Percentage of the drive, from 1 to 100:", c.percent, sizeof(c.percent), valid_percent, first);
+}
+
+static int mirror_page(bool first)
+{
+    static const char *const choices[] = {"&No", "&Yes: MIRROR in AUTOEXEC.BAT"};
+
+    return configure_choice_page(
+        "MIRROR at start-up",
+        "MIRROR saves a copy of a drive's system area, its FATs and its root directory, in MIRROR.FIL, so that "
+        "UNFORMAT can put the drive back after it is formatted by mistake or its FAT is damaged. The copy is as "
+        "good as it is recent: run at each start, it is never older than the last one.",
+        "Save the drives' system area at start-up:", choices, 2, &c.mirror, first);
+}
+
+static bool mirrored(void) { return c.mirror != 0; }
+
+static int mirror_drives_page(bool first)
+{
+    return configure_field_page(
+        "Drives MIRROR saves",
+        "The FAT or exFAT drives whose system area MIRROR saves at each start, by their letters.",
+        "Drives, as C: D:", c.mirror_drives, sizeof(c.mirror_drives), valid_drives, first);
+}
+
+static bool have_floppy(void) { return c.floppy; }
+
+static int xdf_page(bool first)
+{
+    static const char *const choices[] = {"&No", "&Yes: XDF in AUTOEXEC.BAT"};
+
+    return configure_choice_page(
+        "XDF diskettes",
+        "IBM's eXtended Density Format holds 1.86 MB on a 3.5\" high density diskette, and 1.52 MB on a 5.25\" "
+        "one. With XDF on, the floppy controller's drives read and write them as any other diskette; each diskette "
+        "is looked at for XDF's boot sector first. USB floppy drives cannot. XDFCOPY copies them either way.",
+        "Use XDF diskettes from start-up:", choices, 2, &c.xdf, first);
+}
+
+static void apply_protection(void)
+{
+    if(c.protect == c.was_protect && !dos64_stricmp(c.drives, c.was_drives) && !strcmp(c.days, c.was_days) &&
+       !strcmp(c.percent, c.was_percent))
+        return;
+
+    config_text *ini = configure_text(FILE_UNDELETE);
+    char         letters[27];
+
+    drive_letters(c.drives, letters);
+
+    if(c.protect != c.was_protect || dos64_stricmp(c.drives, c.was_drives))
+        for(char letter = 'A'; letter <= 'Z'; letter++)
+        {
+            char key[2] = {letter, 0}, entries[16] = "";
+            bool chosen = c.protect != PROTECT_NONE && strchr(letters, letter);
+
+            // The Tracker's entries of a drive it had already are kept.
+            config_ini_value(configure_original(FILE_UNDELETE), "mirror.drives", key, entries, sizeof(entries));
+            config_ini_remove(ini, "sentry.drives", key);
+            config_ini_remove(ini, "mirror.drives", key);
+
+            if(chosen)
+                config_ini_set(ini, c.protect == PROTECT_SENTRY ? "sentry.drives" : "mirror.drives", key,
+                               c.protect == PROTECT_TRACKER ? entries : "");
+        }
+
+    if(strcmp(c.days, c.was_days)) config_ini_set(ini, "configuration", "days", c.days);
+
+    if(strcmp(c.percent, c.was_percent)) config_ini_set(ini, "configuration", "percentage", c.percent);
+
+    if(c.protect == PROTECT_NONE)
+        config_remove_command_for(configure_text(FILE_AUTOEXEC), "UNDELETE", "/LOAD");
+    else
+        config_set_command_for(configure_text(FILE_AUTOEXEC), "UNDELETE", "/LOAD", "UNDELETE /LOAD");
+}
+
+static void apply(void)
+{
+    config_text *autoexec = configure_text(FILE_AUTOEXEC);
+
+    apply_protection();
+
+    if(c.mirror != c.was_mirror || dos64_stricmp(c.mirror_drives, c.was_mirror_drives))
+    {
+        if(!c.mirror)
+            config_remove_command(autoexec, "MIRROR");
+        else
+        {
+            char letters[27], line[200];
+
+            drive_letters(c.mirror_drives, letters);
+            drives_text(letters, line + 7, sizeof(line) - 7);
+            memcpy(line, "MIRROR ", 7);
+
+            if(c.mirror_rest[0]) snprintf(line + strlen(line), sizeof(line) - strlen(line), " %s", c.mirror_rest);
+
+            config_set_command(autoexec, "MIRROR", line);
+        }
+    }
+
+    if(c.xdf != c.was_xdf)
+    {
+        if(c.xdf)
+            config_set_command(autoexec, "XDF", "XDF");
+        else
+            config_remove_command(autoexec, "XDF");
+    }
+}
+
+static const configure_page pages[] = {
+    {    "Delete protection",       protection_page,        NULL},
+    {     "Protected drives", protected_drives_page,   protected},
+    { "Delete Sentry's days",             days_page,      sentry},
+    {"Delete Sentry's space",          percent_page,      sentry},
+    {   "MIRROR at start-up",           mirror_page,        NULL},
+    {  "Drives MIRROR saves",    mirror_drives_page,    mirrored},
+    {        "XDF diskettes",              xdf_page, have_floppy},
+};
+
+const configure_subject configure_disks = {"Disks", read, apply, pages, sizeof(pages) / sizeof(pages[0])};

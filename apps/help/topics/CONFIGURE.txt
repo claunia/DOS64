@@ -65,6 +65,16 @@ NE2000 ISA card   With NE2000.SYS checked: an ISA card's I/O port, /IO:,
 WD8003 ISA card   With WD8003.SYS checked: the card's I/O port, its IRQ
                   and its shared memory, /IO:, /IRQ: and /MEM:.
 
+Disks:
+Delete protection None, the Delete Sentry or the Delete Tracker, which
+                  UNDELETE /LOAD in AUTOEXEC.BAT turns on as UNDELETE.INI
+                  says; then the drives to protect, and the Sentry's days
+                  and its share of each drive.
+MIRROR at start-up
+                  MIRROR in AUTOEXEC.BAT, and the drives it saves.
+XDF diskettes     When the computer has a floppy controller's drive: XDF
+                  in AUTOEXEC.BAT, to read and write XDF diskettes.
+
 Review:
 Changes    Every line each file gains (+) and loses (-), file by file. Write
            writes the files that change; Cancel, or Esc on any page, leaves
@@ -77,13 +87,15 @@ that do not apply are passed over: the code page's when the country has
 only one.
 .page Notes
 CONFIGURE changes only the lines of its settings: every other line of
-CONFIG.SYS and AUTOEXEC.BAT stays as it was. With a boot menu's blocks,
-CONFIG.SYS's settings go in its common part, before the first block or in
-a [COMMON] block. The old files are kept as CONFIG.BAK and AUTOEXEC.BAK;
-a file that was not there is made.
+CONFIG.SYS, AUTOEXEC.BAT and \DOS64\UNDELETE.INI stays as it was. With a
+boot menu's blocks, CONFIG.SYS's settings go in its common part, before
+the first block or in a [COMMON] block. The old files are kept as
+CONFIG.BAK, AUTOEXEC.BAK and UNDELETE.BAK; a file that was not there is
+made.
 
-The files are those of the drive DOS64 started from. The settings take
-effect when DOS64 starts again.
+CONFIG.SYS and AUTOEXEC.BAT are those of the drive DOS64 started from. The
+settings take effect when DOS64 starts again.
 
 Related: <CONFIG.SYS>, <COUNTRY>, <KEYB>, <TZ>, <RTC>, <NTP>, <MODE>,
-<ANSI.SYS>, <INSTALLHW>, <NE2000.SYS>, <AUTOEXEC.BAT>
+<ANSI.SYS>, <INSTALLHW>, <NE2000.SYS>, <UNDELETE>, <MIRROR>, <XDF>,
+<AUTOEXEC.BAT>

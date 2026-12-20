@@ -1174,8 +1174,11 @@ Programs that are part of DOS64: they go in `C:\DOS64`, each has its HELP topic,
         WD8003.SYS's and its `/MEM:`
   - [ ] The network, when a network driver is chosen: each card DHCP or a fixed address, router and DNS servers, in
         `NET.CFG`'s sections as `IPCONFIG` and `NET` take them; the SMB server started in `AUTOEXEC.BAT`
-  - [ ] Disk security: the User Key and the Master Key through `DOS64_SYS_SECURITY_SET` (D242), and `LOGIN`'s
-        `INSTALL=` line
+  - [x] The disks: delete protection, the Delete Sentry or the Delete Tracker for the drives chosen, in
+        `UNDELETE.INI` with `UNDELETE /LOAD`; `MIRROR` at start-up; and `XDF` when the computer has a floppy
+        controller's drive
+  - [ ] Disk security, in the Disks category: the User Key and the Master Key through `DOS64_SYS_SECURITY_SET`
+        (D242), and `LOGIN`'s `INSTALL=` line
   - [ ] `MIXER /LOAD` when a sound driver is chosen, and MAXVIEW started at the end of `AUTOEXEC.BAT`
   - [ ] The serial ports DOS64 finds: each one's speed, parity, data and stop bits and handshake, as `MODE COMn`
         lines, except a port the kernel's log has

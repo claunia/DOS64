@@ -40,6 +40,7 @@ typedef enum
 {
     FILE_CONFIG,    ///< CONFIG.SYS, in the boot drive's root.
     FILE_AUTOEXEC,  ///< AUTOEXEC.BAT, in the boot drive's root.
+    FILE_UNDELETE,  ///< UNDELETE.INI, in \DOS64: the drives' delete protection.
     FILE_COUNT
 } configure_file_id;
 
@@ -139,7 +140,7 @@ int configure_check_list_page(const char *title, const char *explanation, const 
 bool configure_network(void);
 
 /** The subjects, in the order of their pages. */
-extern const configure_subject configure_country, configure_hardware, configure_screen, configure_system,
-    configure_time;
+extern const configure_subject configure_country, configure_disks, configure_hardware, configure_screen,
+    configure_system, configure_time;
 
 #endif  // DOS64_CONFIGURE_H

@@ -42,8 +42,8 @@
 struct configure configure;
 
 /** The subjects, in the order their pages come. */
-static const configure_subject *const subjects[] = {&configure_country, &configure_time, &configure_screen,
-                                                    &configure_system, &configure_hardware};
+static const configure_subject *const subjects[] = {&configure_country, &configure_time,     &configure_screen,
+                                                    &configure_system,  &configure_hardware, &configure_disks};
 
 #define SUBJECTS   (sizeof(subjects) / sizeof(subjects[0]))
 #define MAX_PAGES  64
@@ -522,6 +522,9 @@ static void locate(const char *program)
     snprintf(path, sizeof(path), "%c:\\AUTOEXEC.BAT", configure.boot);
     snprintf(backup, sizeof(backup), "%c:\\AUTOEXEC.BAK", configure.boot);
     read_file(FILE_AUTOEXEC, "AUTOEXEC.BAT", path, backup);
+    snprintf(path, sizeof(path), "%s\\UNDELETE.INI", configure.directory);
+    snprintf(backup, sizeof(backup), "%s\\UNDELETE.BAK", configure.directory);
+    read_file(FILE_UNDELETE, "UNDELETE.INI", path, backup);
 }
 
 int main(int argc, char **argv)
