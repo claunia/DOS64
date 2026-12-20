@@ -71,6 +71,9 @@ if(DOS64_BUILD_SDK)
     dos64_add_sdk_program(sharetest "${PROJECT_SOURCE_DIR}/tests/sdk/sharetest" SHARETEST.EXE)
     dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/sharetest/SHARETEST.EXE" DESTINATION TESTS/SHARETEST.EXE
                      DEPENDS sdk-program-sharetest)
+    dos64_add_sdk_program(printtest "${PROJECT_SOURCE_DIR}/tests/sdk/printtest" PRINTTEST.EXE)
+    dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/printtest/PRINTTEST.EXE" DESTINATION TESTS/PRINTTEST.EXE
+                     DEPENDS sdk-program-printtest)
     dos64_add_sdk_program(hwtest "${PROJECT_SOURCE_DIR}/tests/sdk/hwtest" HWTEST.EXE)
     dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/hwtest/HWTEST.EXE" DESTINATION TESTS/HWTEST.EXE
                      DEPENDS sdk-program-hwtest)
@@ -99,3 +102,6 @@ if(DOS64_BUILD_SDK)
     dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/mousetst/MOUSETST.EXE" DESTINATION TESTS/MOUSETST.EXE
                      DEPENDS sdk-program-mousetst)
 endif()
+
+# A text with tabs, for the M23 scenario's network printer, which expands them in text mode (D266).
+dos64_stage_file(FILE "${CMAKE_CURRENT_SOURCE_DIR}/TABS.TXT" DESTINATION TESTS/TABS.TXT)

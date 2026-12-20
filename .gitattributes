@@ -15,3 +15,4 @@ apps/lock/LOCK.TXT -text
 apps/lock/LOCK.ERR -text
 apps/login/LOGIN.TXT -text
 apps/login/LOGIN.ERR -text
+tests/programs/TABS.TXT -text

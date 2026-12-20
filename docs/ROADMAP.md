@@ -1274,7 +1274,7 @@ List: each task names the interrupt functions it comes from, whose entries are r
         SMB2 LOCK, so that the server's other clients meet them
   - [x] The SDK's and HELP's documentation
   - [ ] A LEMU scenario: two programs, a DOS program in the VDM, and a Windows client, sharing a file
-- [ ] Network printers: `NET USE LPT1: \\server\printer` connects a server's printer share, and what goes to LPTn goes
+- [x] Network printers: `NET USE LPT1: \\server\printer` connects a server's printer share, and what goes to LPTn goes
       to it, as INT 21h AX=5F03h did for printers, with the setup strings and modes of AX=5E02h to 5E05h and AX=5D07h to
       5D09h; PRINT and `COPY file LPT1` print on it
   - [x] The kernel, SMB.SYS and NET: `NET USE LPTn: \\server\printer` and `/DELETE`, LPTn's output in print jobs
@@ -1283,7 +1283,7 @@ List: each task names the interrupt functions it comes from, whose entries are r
         job with each file; HELP and the SDK's documentation
   - [x] The VDM: INT 21h AX=5F02h to 5F04h for printers, AX=5D07h to 5D09h and AX=5E02h to 5E05h through DOS64's call,
         and DOS programs' LPTn output through DOS64's LPTn
-  - [ ] A LEMU scenario: Samba's printer share, `COPY file LPT1`, PRINT, and a DOS program in the VDM printing on it
+  - [x] A LEMU scenario: Samba's printer share, `COPY file LPT1`, PRINT, and a DOS program in the VDM printing on it
 - [ ] CD audio: MSCDEX's audio requests (INT 2Fh AX=1510h: play, stop, resume, the table of contents, the position
       playing, the volume of each channel) as a DOS64 call for ATAPI and USB drives, the VDM's CD audio for games that
       play their music from the disc, and a CD player program
