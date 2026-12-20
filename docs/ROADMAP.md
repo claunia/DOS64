@@ -978,7 +978,7 @@ hardware or feature does not apply).
 - [x] `DELTREE`: what DR-DOS 6's `XDEL` does besides: `/S` deletes a pattern's files in every subdirectory and keeps
       the directories, `/D` removes the subdirectories left empty, `/O` overwrites files before deleting them so
       that nothing can recover them, and `/N` deletes without asking, as `/Y`
-- [ ] `DIR`: what DR-DOS 6's `XDIR` shows besides: each file's checksum, XDIR's `/C`, under a switch that does not
+- [x] `DIR`: what DR-DOS 6's `XDIR` shows besides: each file's checksum, XDIR's `/C`, under a switch that does not
       clash with 4DOS's `/C`, and XDIR's `+` and `-` attribute selections (`DIR +H -S`)
 
 **Exit criteria:** every program has a LEMU scenario, and every stub prints an accurate explanation.

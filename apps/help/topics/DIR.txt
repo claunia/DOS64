@@ -13,6 +13,20 @@ Hidden and system entries are left out unless /A or /A: selects them.
 The . and .. entries are shown unless /H, /B or /F is given, or the
 attributes chosen leave directories out.
 
+DR-DOS's XDIR selections may be given among the names: +R lists only
+read-only entries, and +HR those that are hidden or read-only, any of the
+letters after a + being enough; -H leaves out hidden entries, and -HS
+those that are hidden or system. D stands for directories. They add to
+/A:'s choice, and with them hidden and system entries are listed unless a
+- leaves them out: DIR +H -S lists the hidden files that are not system
+files.
+
+/Y shows each file's checksum, four hexadecimal digits, before its name,
+and the master checksum, the sum of them all, at the end. They are the
+numbers DR-DOS 6's XDIR /C shows, so a file copied from a DR-DOS computer
+can be checked against the number XDIR gave there. Each file is read
+whole, which takes time on big ones.
+
 The default order is /O:GN: directories first, then by name. Names are
 compared with their digits taken as numbers, so FILE2 comes before FILE10;
 /O:A compares them character by character instead. /O:U shows the entries
@@ -67,3 +81,9 @@ Lists only the hidden files and directories.
 
   DIR /[s1M] /O:-S
 Lists the files of one megabyte or more, the largest first.
+
+  DIR +R *.* /S
+Lists the read-only files of the current directory and below it.
+
+  DIR /Y A:\*.EXE
+Lists A:'s programs with their checksums.

@@ -78,8 +78,9 @@ typedef struct
     int              columns;  ///< 1, 2 or 4; 0 for /W.
     bool             bare, full, hide_dots, no_header, no_footer, lower, upper, attributes, pause, recurse;
     bool             vertical, short_names, fat, allocated;
-    int              summary;  ///< /U: 0 none, 3 plain /U, 1 or 2.
-    char             time;     ///< 'w', 'c' or 'a'.
+    bool             checksums;  ///< /Y: XDIR's checksum of each file.
+    int              summary;    ///< /U: 0 none, 3 plain /U, 1 or 2.
+    char             time;       ///< 'w', 'c' or 'a'.
     bool             selected;
     shell_attributes select;
     char             order[MAX_KEYS];  ///< Sort keys; upper case reverses one.
@@ -111,7 +112,8 @@ typedef struct
     bool        stop;
     uint32_t    cluster;
     dir_totals  grand;
-    bool        any;  ///< Something was listed.
+    bool        any;     ///< Something was listed.
+    uint16_t    master;  ///< /Y: the sum of the files' checksums.
 } dir_state;
 
 // ----- Output
@@ -174,6 +176,49 @@ static unsigned long long size_of(const dir_state *state, const dos64_find_data 
 
 static bool is_directory(const dos64_find_data *data) { return data->info.attributes & DOS64_ATTR_DIRECTORY; }
 
+/**
+ * /Y: DR-DOS 6's XDIR /C checksum of a file, as four hex digits, or "????" when it cannot be read: each byte is added
+ * to a 16-bit sum, which is then rotated left a bit. Blank for a directory. The master checksum adds them up.
+ */
+static void checksum_text(dir_state *state, const char *directory, const dos64_find_data *data, char *out, size_t size)
+{
+    static uint8_t buffer[65536];
+    char           path[PATH_BYTES];
+    uint16_t       sum = 0;
+    int64_t        n   = -1;
+
+    if(is_directory(data))
+    {
+        snprintf(out, size, "    ");
+        return;
+    }
+
+    snprintf(path, sizeof(path), "%s%s", directory, data->name);
+
+    int64_t handle = dos64_open(path, DOS64_OPEN_READ, 0);
+
+    if(handle >= 0)
+    {
+        while((n = dos64_read(handle, buffer, sizeof(buffer))) > 0)
+            for(int64_t i = 0; i < n; i++)
+            {
+                sum = (uint16_t)(sum + buffer[i]);
+                sum = (uint16_t)(sum << 1 | sum >> 15);
+            }
+
+        dos64_close(handle);
+    }
+
+    if(n != 0)
+    {
+        snprintf(out, size, "????");
+        return;
+    }
+
+    state->master = (uint16_t)(state->master + sum);
+    snprintf(out, size, "%04X", sum);
+}
+
 /** One entry in one column. */
 static void show_entry(dir_state *state, const char *directory, const dos64_find_data *data, const char *description)
 {
@@ -205,6 +250,14 @@ static void show_entry(dir_state *state, const char *directory, const dos64_find
     attribute_text(data->info.attributes, attributes);
     format_time(t->hour, t->minute, -1, true, time, sizeof(time));
 
+    char sum[8] = "";
+
+    if(o->checksums)
+    {
+        checksum_text(state, directory, data, sum, sizeof(sum));
+        snprintf(sum + 4, sizeof(sum) - 4, "  ");
+    }
+
     const char *size = is_directory(data) ? "<DIR>" : grouped_number(size_of(state, data), number, sizeof(number));
 
     if(o->fat)
@@ -216,8 +269,8 @@ static void show_entry(dir_state *state, const char *directory, const dos64_find
 
         format_date(t->year, t->month, t->day, false, true, date, sizeof(date));
         // /T shows the attributes where the description would be.
-        line(state, "%-*s %13s  %s  %s%s%s", padded(name, 12), name, size, date, time,
-             o->attributes || description ? "  " : "",
+        line(state, "%-*s %13s  %s  %s%s%s%s", padded(name, 12), name, size, date, time,
+             o->attributes || description || o->checksums ? "  " : "", sum,
              o->attributes ? attributes
              : description ? description
                            : "");
@@ -234,13 +287,13 @@ static void show_entry(dir_state *state, const char *directory, const dos64_find
         if(data->short_name[0] && strcmp(data->short_name, data->name))
             shown_name(o, data, true, short_name, sizeof(short_name));
 
-        line(state, "%s  %s  %13s  %s%s%-*s  %s", date, time, size, o->attributes ? attributes : "",
+        line(state, "%s  %s  %13s  %s%s%s%-*s  %s", date, time, size, sum, o->attributes ? attributes : "",
              o->attributes ? "  " : "", padded(short_name, 12), short_name, name);
         return;
     }
 
-    line(state, "%s  %s  %13s  %s%s%s", date, time, size, o->attributes ? attributes : "", o->attributes ? "  " : "",
-         name);
+    line(state, "%s  %s  %13s  %s%s%s%s", date, time, size, sum, o->attributes ? attributes : "",
+         o->attributes ? "  " : "", name);
 }
 
 /** Several entries a row: /2, /4 and /W. */
@@ -911,6 +964,9 @@ static bool read_switches(dir_options *o, const char *text)
                 case 'X':
                     o->short_names = !off;
                     break;
+                case 'Y':
+                    o->checksums = !off;
+                    break;
                 case 'Z':
                     o->fat = !off;
                     break;
@@ -954,9 +1010,16 @@ static int cmd_dir(const char *arguments)
     for(int i = 0; i < argc; i++)
         if(argv[i][0] == '/' && !read_switches(&state.options, argv[i])) return 1;
 
+    // DR-DOS's XDIR selections, +HR -S, are not names: they add to /A's.
+    bool signs[MAX_NAMES] = {false};
+
+    for(int i = 0; i < argc; i++)
+        if(argv[i][0] != '/' && shell_attribute_signs(argv[i], &state.options.select))
+            signs[i] = state.options.selected = true;
+
     for(int i = 0; i < argc && !state.stop; i++)
     {
-        if(argv[i][0] == '/') continue;
+        if(argv[i][0] == '/' || signs[i]) continue;
 
         state.page = (pager){state.options.pause, 0, 0};
         dir_colours_read(&state.colours, state.options.no_colours);
@@ -970,6 +1033,9 @@ static int cmd_dir(const char *arguments)
         dir_colours_read(&state.colours, state.options.no_colours);
         list_name(&state, "*");
     }
+
+    if(state.options.checksums && !state.options.bare && !state.options.full && !state.options.no_footer)
+        line(&state, "    Master checksum: %04X", state.master);
 
     return state.any ? 0 : 2;
 }

@@ -700,6 +700,20 @@ C:\W holds A.BAK, KEEP.TXT, S1\B.BAK, S1\S2\C.BAK and the empty directory E.
    `DELTREE /O /N C:\W\WIPED.TXT` delete them without asking; `UNDELETE C:\W\*.TXT /ALL` puts both back, as
    #LAIN.TXT and #IPED.TXT: the first still has its text, the second only zeros (`DEBUG`'s `D` shows them).
 
+## DIR's XDIR switches
+
+C:\X holds the files DR-DOS 6's XDIR /C was measured on: E.BIN (empty), ONE.BIN (01h), TWO.BIN (01h 02h), S1.BIN
+(00h 01h), FF.BIN (FFh), FF2.BIN (FFh FFh), ABC.BIN ("abc"), TXT.BIN ("123456789"), Z256.BIN (256 zeros) and BIG.BIN
+(bytes 0 to 255, 300 times), copied in with mtools. `ATTRIB +H` ONE.BIN, `ATTRIB +R` TWO.BIN and `ATTRIB +S +H`
+FF.BIN.
+
+1. **Checksums.** `DIR /Y C:\X` shows XDIR's numbers before the names: ABC.BIN 0556, BIG.BIN 5A74, E.BIN 0000,
+   FF2.BIN 05FA, S1.BIN 0002, TWO.BIN 0008, TXT.BIN C78A, Z256.BIN 0000, and `Master checksum: 2D58`, XDIR's 2F58 less
+   the hidden ONE.BIN (0002) and FF.BIN (01FE), which DIR leaves out; `DIR /Y +H+S C:\X` shows FF.BIN 01FE and ONE.BIN
+   0002.
+2. **Selections.** As XDIR listed them: `DIR +HR -S C:\X` ONE.BIN and TWO.BIN; `DIR -H -D C:\X` all but ONE.BIN,
+   FF.BIN, . and ..; `DIR +D C:\` only the directories; and `DIR /A:H C:\X` FF.BIN and ONE.BIN, without . and ...
+
 ## Expected result
 
 Each program does what its scenario says, with the messages it gives.
