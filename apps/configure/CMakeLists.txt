@@ -38,6 +38,7 @@ add_executable(configure
     system.c
     time.c
     vdm.c
+    vdmtable.c
     "${lib}/base/src/crc32.c"
     "${lib}/base/src/string.c"
     "${lib}/efiboot/src/efiboot.c"

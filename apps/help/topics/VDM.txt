@@ -91,7 +91,8 @@ not used (automount = off): the drives are DOS64's.
 
 VDM /SETTINGS file writes every setting the VDM has to the file, one line
 a setting under its [section]: its name, type, default, the values it
-takes and its help, separated by tabs. CONFIGURE reads it.
+takes and its help, separated by tabs, from which DOS64's sources make
+CONFIGURE's table of them when DOSBox Staging is updated.
 
 A program's own settings: a program may have settings that override
 VDM.INI, as a PIF file did, in the same format:

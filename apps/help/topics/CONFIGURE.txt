@@ -114,11 +114,11 @@ Security keys     The new Master Key and User Key, each typed twice, shown
                   as stars.
 
 VDM:
-VDM settings      Every setting the VDM has, as VDM /SETTINGS lists them:
-                  VDM.INI's, marked *, or DOSBox Staging's default.
-                  Change shows what one does, its default, and the values
-                  it takes or a field for one; Default puts the default
-                  back, which takes its line out of VDM.INI.
+VDM settings      Every setting the VDM has: VDM.INI's, marked *, or
+                  DOSBox Staging's default. Change shows what one does,
+                  its default, and the values it takes, with what the one
+                  highlighted does, or a field for one; Default puts the
+                  default back, which takes its line out of VDM.INI.
 
 COMMAND.COM:
 Prompt            PROMPT in AUTOEXEC.BAT: the prompt typed with its $

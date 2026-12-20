@@ -4659,5 +4659,10 @@ from its disk; CONFIGURE's Loader category changes LOADER.INI through them, keep
 2026-12-20. `VDM /SETTINGS file` writes every setting DOSBox Staging and the VDM register, once they all are and before
 anything starts: `[section]` lines, then a line a setting with its name, type (bool, int, hex, double, string or list),
 default, the values it takes separated by `|`, and its help, separated by tabs, the help's line ends as `\n`, in ASCII
-without DOSBox's markup. Deprecated settings are left out. CONFIGURE runs it at start-up, so its VDM category always
-has the settings of the VDM that is installed, help included, without a copy of them to keep in step.
+without DOSBox's markup. Deprecated settings are left out.
+
+CONFIGURE does not run it: the settings change only when DOSBox Staging is updated, and CONFIGURE explains each of a
+setting's choices, which DOSBox mostly describes in the setting's own text. `tools/vdm/gen_settings.py` makes
+`apps/configure/vdmtable.c` from the listing, once each time DOSBox Staging is updated: each setting with its own
+help, and each choice with its line of the setting's "Possible values:" list, the line of a `<placeholder>` such as
+`<version>`, or, where DOSBox says nothing of it, an explanation written in `tools/vdm/choices.txt`.
