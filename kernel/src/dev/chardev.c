@@ -36,6 +36,7 @@
 
 #include "arch/cpu.h"
 #include "console/con.h"
+#include "core/clock.h"
 #include "core/log.h"
 #include "dev/chardev.h"
 #include "dev/ports.h"
@@ -278,13 +279,13 @@ static bool leap(unsigned year) { return (year % 4 == 0 && year % 100 != 0) || y
 static int64_t clock_read(const char_device *self, void *buffer, size_t length)
 {
     rtc_time now;
-    uint8_t  record[6];
+    uint8_t  record[6], hundredths;
 
     (void)self;
 
     if(length < sizeof(record)) return SYSCALL_ERROR_DATA;
 
-    if(!rtc_get(&now)) return SYSCALL_NOT_READY;
+    clock_local(&now, &hundredths);
 
     uint32_t days = 0;
 
@@ -297,7 +298,7 @@ static int64_t clock_read(const char_device *self, void *buffer, size_t length)
     record[1] = (uint8_t)(days >> 8);
     record[2] = now.minute;
     record[3] = now.hour;
-    record[4] = (uint8_t)(timer_ticks() % 1000 / 10);
+    record[4] = hundredths;
     record[5] = now.second;
     base_memcpy(buffer, record, sizeof(record));
 
@@ -331,7 +332,7 @@ static int64_t clock_write(const char_device *self, const void *buffer, size_t l
 
     if(when.hour > 23 || when.minute > 59 || when.second > 59) return SYSCALL_ERROR_DATA;
 
-    return rtc_set(&when) ? 6 : SYSCALL_NOT_READY;
+    return clock_set_local(&when) ? 6 : SYSCALL_NOT_READY;
 }
 
 /**

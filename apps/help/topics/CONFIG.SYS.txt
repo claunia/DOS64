@@ -32,6 +32,7 @@ Directives:
   <MENUDEFAULT>  The menu's default item, and how long it waits.
   <MENUITEM>     An item of the start-up menu.
   <NUMLOCK>      Turns Num Lock on or off.
+  <RTC>          Whether the hardware clock holds local time or UTC.
   REM            A comment, as is a line that starts with ;.
   <RETURN>       Goes back after a GOSUB.
   <SET>          Sets an environment variable.

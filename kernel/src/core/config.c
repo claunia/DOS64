@@ -55,6 +55,7 @@ static const struct
     {      "TIMEOUT",     CONFIG_TIMEOUT},
     {     "TIMEZONE",          CONFIG_TZ},
     {      "BUFFERS",     CONFIG_BUFFERS},
+    {          "RTC",         CONFIG_RTC},
     {  "BUFFERSHIGH",     CONFIG_BUFFERS},
     {      "COUNTRY",     CONFIG_COUNTRY},
     {       "DEVICE",      CONFIG_DEVICE},

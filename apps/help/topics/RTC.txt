@@ -1,0 +1,26 @@
+.topic RTC
+.title RTC (CONFIG.SYS)
+Says whether the computer's hardware clock, its RTC, holds local time or
+UTC.
+
+  RTC=LOCAL|UTC
+
+  LOCAL  The RTC holds local time, as DOS and Windows keep it. This is
+         what DOS64 takes without RTC.
+  UTC    The RTC holds UTC, as Linux and macOS keep it.
+.page Notes
+DOS64's clock counts UTC from the moment it reads the RTC, and gives
+programs local time in the zone of TZ=. With LOCAL, DOS64 moves the RTC
+an hour forward or back itself when summer time starts or ends, so that
+it keeps showing local time; a computer that also runs Windows should
+not let both do so. With UTC the RTC never changes for summer time.
+
+Choose UTC when the computer also runs Linux or macOS, which keep the RTC
+in UTC, and LOCAL when it also runs Windows. Setting the time with TIME,
+DATE or NTP writes the RTC as RTC= says. Any other value gives
+"Error in CONFIG.SYS line n".
+
+Related: <TZ>, <CONFIG.SYS>, <NTP>, <TIME>, <DATE>
+.page Examples
+  RTC=UTC
+    For a computer that starts Linux too.

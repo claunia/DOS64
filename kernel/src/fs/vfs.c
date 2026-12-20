@@ -26,6 +26,7 @@
 
 #include "block/bcache.h"
 #include "console/con.h"
+#include "core/clock.h"
 #include "core/log.h"
 #include "dev/rtc.h"
 #include "fs/drives.h"
@@ -89,8 +90,7 @@ static void device_now(fs_time *time)
     rtc_time now;
 
     base_memset(time, 0, sizeof(*time));
-
-    if(!rtc_get(&now)) return;
+    clock_local(&now, NULL);
 
     *time = (fs_time){now.year, now.month, now.day, now.hour, now.minute, now.second, 0};
 }

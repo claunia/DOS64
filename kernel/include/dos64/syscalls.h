@@ -425,6 +425,12 @@ extern "C"
 #define DOS64_SYS_SLEEP        0x0503  ///< (milliseconds)
 /** (): microseconds since start-up, the same clock as DOS64_SYS_TICKS with the time within its millisecond. */
 #define DOS64_SYS_MICROSECONDS 0x0504
+/** (): UTC now, in microseconds since 1970-01-01 00:00 UTC (D255). */
+#define DOS64_SYS_GET_UTC      0x0505
+/** (microseconds since 1970 in UTC): sets the clock, and the RTC as RTC= keeps it, from UTC, as NTP does (D255). */
+#define DOS64_SYS_SET_UTC      0x0506
+/** (dos64_time_zone *): the time zone, from CONFIG.SYS's TZ=, and the kind of local time in force now (D255). */
+#define DOS64_SYS_TIME_ZONE    0x0507
 
     // Group 0x06: devices.
 
@@ -1815,6 +1821,18 @@ extern "C"
         char     device[16];
     } dos64_critical_error;
 
+    /** The time zone, as DOS64_SYS_TIME_ZONE gives it (D255). */
+    typedef struct
+    {
+        uint32_t size;             ///< Of this structure, set by the caller.
+        char     name[64];         ///< IANA's, as Europe/Madrid; "UTC" without TZ=.
+        char     abbreviation[8];  ///< Of the local time in force now: CET, CEST.
+        int32_t  offset;           ///< Seconds east of UTC now: local = UTC + offset.
+        uint8_t  summer;           ///< 1 while summer time is in force.
+        uint8_t  rtc_utc;          ///< 1 when the RTC holds UTC (RTC=UTC), 0 when it holds local time.
+        uint8_t  reserved[2];
+    } dos64_time_zone;
+
 #define DOS64_KEY_EVENT_RELEASED  0x01  ///< The key was released; else it was pressed.
 #define DOS64_KEY_EVENT_REPEAT    0x02  ///< A press the keyboard repeats while the key is held.
 #define DOS64_KEY_EVENT_CHARACTER 0x04  ///< No key: one more key word of the key before it, as a dead key's.
@@ -2192,7 +2210,7 @@ extern "C"
         char     shell[128];
         uint8_t  start;     ///< DOS64_START_*: how the user asked the system to start, for AUTOEXEC.BAT.
         uint8_t  starting;  ///< 1 while CONFIG.SYS's INSTALL programs run, before the shell, as LOGIN asks.
-        /** TZ= or TIMEZONE=: the time zone in POSIX's form, as CET-1CEST,M3.5.0,M10.5.0/3; empty for none (D254). */
+        /** TZ= or TIMEZONE=: the time zone, by IANA's name, as Europe/Madrid; empty for none (D255). */
         char     time_zone[64];
     } dos64_config_info;
 

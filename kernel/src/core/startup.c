@@ -34,11 +34,13 @@
 #include "console/keyboard.h"
 #include "console/screen.h"
 #include "core/bootmenu.h"
+#include "core/clock.h"
 #include "core/drivers.h"
 #include "core/log.h"
 #include "core/nls.h"
 #include "core/startup.h"
 #include "core/syscall.h"
+#include "core/tz.h"
 #include "core/work.h"
 #include "dev/timer.h"
 #include "fs/drives.h"
@@ -98,6 +100,53 @@ static void copy_value(char *field, size_t size, const char *value, size_t lengt
 
     base_memcpy(field, value, length);
     field[length] = '\0';
+}
+
+/**
+ * Loads time zone @p name, IANA's, as Europe/Madrid, from \\DOS64\\ZONEINFO on the boot drive, and makes it the
+ * clock's: false when the name is not a zone of the database.
+ */
+static bool load_zone(const char *name, size_t length)
+{
+    char path[160];
+    int n = base_snprintf(path, sizeof(path), "%c:\\DOS64\\ZONEINFO\\", 'A' + (drives_boot() >= 0 ? drives_boot() : 2));
+
+    if(!length || length >= TZ_NAME || (size_t)n + length >= sizeof(path)) return false;
+
+    // Letters, digits, "-", "+", "_" and "/" between the parts, which are directories; no ".." to leave ZONEINFO.
+    for(size_t i = 0; i < length; i++)
+    {
+        char c  = name[i];
+        bool ok = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' || c == '+' ||
+                  c == '_' || (c == '/' && i && i + 1 < length && name[i + 1] != '/');
+
+        if(!ok) return false;
+
+        path[n++] = c == '/' ? '\\' : c;
+    }
+
+    path[n] = '\0';
+
+    size_t   size = 64 * 1024, read = 0;
+    uint8_t *data = kmalloc(size);
+    tz_zone *zone = kmalloc(sizeof(*zone));
+    char     text[TZ_NAME];
+    bool     ok = false;
+
+    copy_value(text, sizeof(text), name, length);
+
+    if(data && zone && vfs_read_file(path, data, size, &read) == FS_OK && read < size &&
+       tz_load(zone, text, data, read))
+    {
+        clock_set_zone(zone);
+        ok = true;
+    }
+    else
+        klog("clock", "TZ=%s: no such zone in %s", text, path);
+
+    kfree(zone);
+    kfree(data);
+    return ok;
 }
 
 /** Says something on the console and in the log. */
@@ -390,9 +439,8 @@ static bool apply(void *context, const config_line *line)
 
             break;
         case CONFIG_TZ:
-            // The zone as given; the programs that use it read it (D254), and C programs find it in TZ, as DOS's
-            // compilers' libraries did.
-            if(!line->value_length || line->value_length >= sizeof(settings.time_zone))
+            // A zone of IANA's database, from \\DOS64\\ZONEINFO (D255).
+            if(!load_zone(line->value, line->value_length))
             {
                 error_at(line);
                 break;
@@ -400,7 +448,19 @@ static bool apply(void *context, const config_line *line)
 
             copy_value(settings.time_zone, sizeof(settings.time_zone), line->value, line->value_length);
 
-            if(!process_set_initial_variable("TZ", 2, line->value, line->value_length)) say("Out of environment space");
+            // C programs find the zone's rules in TZ, as DOS's compilers' libraries looked for them.
+            if(clock_zone()->footer_text[0] && !process_set_initial_variable("TZ", 2, clock_zone()->footer_text,
+                                                                             base_strlen(clock_zone()->footer_text)))
+                say("Out of environment space");
+
+            break;
+        case CONFIG_RTC:
+            if(config_name_is(line->value, line->value_length, "UTC"))
+                clock_set_rtc_utc(true);
+            else if(config_name_is(line->value, line->value_length, "LOCAL"))
+                clock_set_rtc_utc(false);
+            else
+                error_at(line);
 
             break;
         case CONFIG_DEVICE:

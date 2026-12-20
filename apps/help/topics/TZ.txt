@@ -1,51 +1,43 @@
 .topic TZ TIMEZONE
 .title TZ (CONFIG.SYS)
-Sets the time zone that DOS64's clock keeps, for the programs that need to
-know it, such as NTP, which gets the time from the network in UTC.
+Sets the time zone of DOS64's clock, by its name in IANA's time zone
+database, so that it keeps local time with that zone's summer time.
 
-  TZ=zone
-  TIMEZONE=zone
+  TZ=Area/Location
+  TIMEZONE=Area/Location
 
-  zone  The zone as POSIX's TZ variable writes it: the standard time's
-        name, its offset from UTC, and, for zones with summer time, its
-        name, and when it starts and ends, as in CET-1CEST,M3.5.0,M10.5.0/3.
+  Area/Location  The zone's name, as Europe/Madrid, America/New_York or
+                 Asia/Kolkata. UTC is UTC.
 .page Notes
-DOS64's clock keeps local time, as DOS's did. Without TZ the zone is UTC.
+DOS64 comes with IANA's time zone database, compiled, in
+\DOS64\ZONEINFO: each zone is a file there, its name the path below it, as
+\DOS64\ZONEINFO\Europe\Madrid for Europe/Madrid. Each knows its zone's
+offset from UTC, its summer time, and their changes through the years,
+past ones included. The names are those of the database, with its older
+ones, as US/Eastern, kept as well; the case of the letters counts as for
+any file name, which is not at all.
 
-A zone is written name offset [summer-name [offset] [,start,end]]:
+DOS64's clock counts UTC. Programs, and the times of files, get local
+time in the zone, which goes forward and back by itself when summer time
+starts and ends. Without TZ the zone is UTC. RTC= says whether the
+computer's hardware clock holds local time, as DOS64 takes it unless
+told, or UTC.
 
-  name     Three or more letters, as CET, or anything between < and >, as
-           <+0530>.
-  offset   Hours, and maybe :minutes and :seconds, WEST of UTC: the sign
-           is the opposite of the usual one, so CET-1 is one hour ahead of
-           UTC and EST5 five hours behind it.
-  summer   Summer time's name; its offset, when not given, is an hour more
-           than standard time's.
-  start,   When summer time starts and ends: Mm.w.d, the d th day of the
-  end      week (0 Sunday) of week w (5 the last) of month m; Jn, day 1 to
-           365 never counting 29 February; or n, day 0 to 365. Each may be
-           followed by /time, the local time it happens at, 02:00 unless
-           given. Without them, the United States' rules are taken.
+A name that is not a zone of the database gives "Error in CONFIG.SYS line
+n", and the zone stays UTC. TZ also puts the zone's present rules, in
+POSIX's form (as CET-1CEST,M3.5.0,M10.5.0/3), in the TZ environment
+variable, where programs built with C compilers look for them.
 
-The value is also put in the TZ environment variable, where programs built
-with C compilers look for it. A value too long, over 63 characters, gives
-"Error in CONFIG.SYS line n"; whether the zone itself is right is told by
-the programs that read it.
-
-Related: <CONFIG.SYS>, <NTP>, <SET>
+Related: <RTC>, <CONFIG.SYS>, <NTP>, <TIME>, <DATE>
 .page Examples
-  TZ=CET-1CEST,M3.5.0,M10.5.0/3
-    Central Europe: one hour ahead of UTC, two in summer, from the last
-    Sunday of March at 02:00 to the last Sunday of October at 03:00.
+  TZ=Europe/Madrid
+    Central European Time: one hour ahead of UTC, two in summer.
 
-  TIMEZONE=EST5EDT
-    The eastern United States, with their rules for summer time.
+  TIMEZONE=America/New_York
+    The eastern United States.
 
-  TZ=AEST-10AEDT,M10.1.0,M4.1.0/3
+  TZ=Australia/Sydney
     Eastern Australia, whose summer spans the new year.
 
-  TZ=<+0530>-5:30
+  TZ=Asia/Kolkata
     India: five hours and a half ahead of UTC, no summer time.
-
-  TZ=UTC0
-    UTC, as without TZ.

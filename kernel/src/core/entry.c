@@ -55,6 +55,7 @@
 #ifdef DOS64_DEBUG_MONITOR
 #include "core/monitor.h"
 #endif
+#include "core/clock.h"
 #include "core/drivers.h"
 #include "core/ipstack.h"
 #include "core/nls.h"
@@ -214,6 +215,7 @@ __attribute__((ms_abi)) _Noreturn void kernel_entry(dos64_boot_info *info)
     timer_init();
     cpu_enable_interrupts();
     rtc_init();
+    clock_init();
 
     // Nothing from the firmware's boot services memory is needed any more: the kernel has its own descriptor tables
     // and stacks, and has read the ACPI tables, which live in their own memory.

@@ -66,7 +66,9 @@ dos64_add_kernel_image(kernel
     src/core/powersave.c
     src/core/session.c
     src/core/bootmenu.c
+    src/core/clock.c
     src/core/config.c
+    src/core/tz.c
     src/core/startup.c
     src/core/drivers.c
     src/core/hardware.c
@@ -174,3 +176,23 @@ endif()
 target_compile_options(kernel PRIVATE -fno-omit-frame-pointer)
 
 dos64_stage_file(TARGET kernel DESTINATION DOS64.SYS)
+
+# IANA's time zones, compiled by zic from third_party/tz (public domain) to the TZif files that CONFIG.SYS's TZ=
+# names, in \DOS64\ZONEINFO, as Europe\Madrid (D255). Slim files: the rules after the last transition are their
+# footers'.
+set(tz "${PROJECT_SOURCE_DIR}/third_party/tz")
+set(tz_regions africa antarctica asia australasia europe northamerica southamerica etcetera backward)
+set(zoneinfo "${DOS64_STAGE_DIR}/DOS64/ZONEINFO")
+set(zoneinfo_stamp "${CMAKE_CURRENT_BINARY_DIR}/zoneinfo.stamp")
+list(TRANSFORM tz_regions PREPEND "${tz}/" OUTPUT_VARIABLE tz_sources)
+
+add_custom_command(OUTPUT "${zoneinfo_stamp}"
+    COMMAND "${CMAKE_COMMAND}" -E rm -rf "${zoneinfo}"
+    COMMAND "${DOS64_ZIC}" -b slim -d "${zoneinfo}" ${tz_regions}
+    COMMAND "${CMAKE_COMMAND}" -E touch "${zoneinfo_stamp}"
+    WORKING_DIRECTORY "${tz}"
+    DEPENDS dos64_host_tools ${tz_sources}
+    COMMENT "Compiling IANA's time zones to DOS64\\ZONEINFO"
+    VERBATIM)
+add_custom_target(stage-zoneinfo DEPENDS "${zoneinfo_stamp}")
+dos64_stage_tree(TARGET stage-zoneinfo STAMP "${zoneinfo_stamp}")
