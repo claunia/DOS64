@@ -20,5 +20,6 @@
 
 set(configure "${PROJECT_SOURCE_DIR}/apps/configure")
 
-dos64_add_unit_test(configure_tests SOURCES edit_tests.cpp "${configure}/edit.c")
+dos64_add_unit_test(configure_tests SOURCES edit_tests.cpp topic_tests.cpp "${configure}/edit.c")
 target_include_directories(configure_tests PRIVATE "${configure}")
+target_compile_definitions(configure_tests PRIVATE CONFIGURE_SOURCES="${configure}")

@@ -71,9 +71,14 @@ Drivers           The drivers in \DOS64 that declare their hardware, as
                   before the device is plugged in. Space checks one. A
                   driver is added only when this page has been seen.
 NE2000 ISA card   With NE2000.SYS checked: an ISA card's I/O port, /IO:,
-                  empty for PCI cards alone; then its IRQ, /IRQ:.
-WD8003 ISA card   With WD8003.SYS checked: the card's I/O port, its IRQ
-                  and its shared memory, /IO:, /IRQ: and /MEM:.
+                  empty for PCI cards alone.
+NE2000 ISA card's IRQ
+                  With a port given: the card's IRQ, /IRQ:, or none.
+WD8003 ISA card   With WD8003.SYS checked: the card's I/O port, /IO:.
+WD8003 ISA card's IRQ
+                  Its IRQ, /IRQ:, or none.
+WD8003 ISA card's memory
+                  Its shared memory, /MEM:, D0000 when empty.
 
 Network, when a network card's driver is chosen:
 Network card      For each network driver's card, up to four: DHCP, or a
@@ -88,7 +93,8 @@ File server       SERVER in AUTOEXEC.BAT, the SMB file server; NET SHARE
                   and NET USER give it its shares and accounts.
 
 Serial ports:
-COM1 to COM4      For each serial port DOS64 finds, but COM1 while the
+COM1, COM2, COM3, COM4
+                  For each serial port DOS64 finds, but COM1 while the
                   kernel's log is to go to it: its speed, parity, data
                   bits, stop bits, flow control (N none, X XON/XOFF, H RTS
                   and CTS) and timeout, from its MODE line or what it is
@@ -98,10 +104,16 @@ COM1 to COM4      For each serial port DOS64 finds, but COM1 while the
 Disks:
 Delete protection None, the Delete Sentry or the Delete Tracker, which
                   UNDELETE /LOAD in AUTOEXEC.BAT turns on as UNDELETE.INI
-                  says; then the drives to protect, and the Sentry's days
-                  and its share of each drive.
+                  says.
+Protected drives  With protection: the drives to protect, as C: D:.
+Delete Sentry's days
+                  With the Sentry: the days it keeps deleted files.
+Delete Sentry's space
+                  With the Sentry: its share of each drive, in percent.
 MIRROR at start-up
-                  MIRROR in AUTOEXEC.BAT, and the drives it saves.
+                  MIRROR in AUTOEXEC.BAT.
+Drives MIRROR saves
+                  With MIRROR: the drives whose system area it saves.
 XDF diskettes     When the computer has a floppy controller's drive: XDF
                   in AUTOEXEC.BAT, to read and write XDF diskettes.
 Disk security     DR-DOS's system security: turning it on, changing its
