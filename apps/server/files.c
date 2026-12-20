@@ -49,16 +49,25 @@ uint64_t files_filetime(const void *time)
 
     if(!t->year || !t->month || !t->day) return 0;
 
-    int64_t seconds = days_from_civil(t->year, t->month, t->day) * 86400 + t->hour * 3600 + t->minute * 60 + t->second;
+    // DOS's local time, in the zone at the offset in force then, as FILETIME's UTC (D257).
+    dos64_zone_time zone = {0};
+
+    zone.local = days_from_civil(t->year, t->month, t->day) * 86400 + t->hour * 3600 + t->minute * 60 + t->second;
+
+    int64_t seconds = dos64_convert_time(&zone, DOS64_CONVERT_FROM_LOCAL) < 0 ? zone.local : zone.utc;
 
     return ((uint64_t)seconds + EPOCH_DIFFERENCE) * TICKS_PER_SECOND + t->hundredths * (TICKS_PER_SECOND / 100);
 }
 
 void files_from_filetime(uint64_t filetime, void *time)
 {
-    dos64_time *t       = time;
-    int64_t     seconds = (int64_t)(filetime / TICKS_PER_SECOND) - (int64_t)EPOCH_DIFFERENCE;
-    int64_t     days = seconds >= 0 ? seconds / 86400 : (seconds - 86399) / 86400, rest = seconds - days * 86400;
+    dos64_time     *t    = time;
+    dos64_zone_time zone = {0};
+
+    zone.utc = (int64_t)(filetime / TICKS_PER_SECOND) - (int64_t)EPOCH_DIFFERENCE;
+
+    int64_t seconds = dos64_convert_time(&zone, DOS64_CONVERT_FROM_UTC) < 0 ? zone.utc : zone.local;
+    int64_t days = seconds >= 0 ? seconds / 86400 : (seconds - 86399) / 86400, rest = seconds - days * 86400;
 
     // Howard Hinnant's civil_from_days.
     days += 719468;
@@ -81,9 +90,9 @@ void files_from_filetime(uint64_t filetime, void *time)
 
 uint64_t files_now(void)
 {
-    dos64_time now;
+    int64_t us = dos64_get_utc();
 
-    return dos64_get_time(&now) >= 0 ? files_filetime(&now) : 0;
+    return us >= 0 ? ((uint64_t)us / 1000000 + EPOCH_DIFFERENCE) * TICKS_PER_SECOND + (uint64_t)us % 1000000 * 10 : 0;
 }
 
 uint32_t files_attributes(uint8_t dos)

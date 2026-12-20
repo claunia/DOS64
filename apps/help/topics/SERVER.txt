@@ -35,8 +35,9 @@ when they ask, or when SERVER.INI requires it. Clients can list the shares
 (NET VIEW, or Windows' Explorer).
 
 DOS64 has no users of its own, so a logged-on client can do with a share's
-files what DOS64 allows: there are no per-file permissions. The times are
-given as UTC, as DOS64 has no time zone. Clients are asked not to cache.
+files what DOS64 allows: there are no per-file permissions. Files' times
+go to the clients in UTC, from DOS64's local time in the zone CONFIG.SYS's
+TZ= names. Clients are asked not to cache.
 
 A computer reaches the server by DOS64's address (see <IPCONFIG>) or by
 its name, when DNS knows it. Windows maps a share with NET USE
