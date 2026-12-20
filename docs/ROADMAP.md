@@ -2008,3 +2008,10 @@ Wanted someday, not scheduled in any milestone.
       each, thought to be the GPL, allows porting and distributing it, from the files themselves; and, for those it
       does, each really ported to Sapphire (D251) and DOS64's API, as additional applications with their packages
       (D247), HELP topics and `/?`; after Sapphire's milestone
+- [ ] SDL2 and SDL3 in the SDK: both libraries really ported to DOS64, as SDL is to each of its platforms, with a
+      backend of DOS64's own for each subsystem (video on DOS64's graphics modes, audio, keyboard, mouse and joysticks,
+      threads, timers, files, shared objects where DOS64 has them) on `libdos64` and ISO C, and no POSIX layer (D109,
+      D111). Both are under the zlib license; SDL2 is the submodule whose headers the VDM declares its calls with
+      (D087), and the VDM keeps its own frontend. Their headers and libraries go in the SDK's sysroot, with CMake
+      package files so that `find_package(SDL2)` and `find_package(SDL3)` work, a sample program for each, and the
+      SDK's documentation
