@@ -48,7 +48,8 @@ static void put_number(uint8_t *out, size_t at, uint32_t value, size_t bytes)
 /** A string in a field of @p field bytes, cut to leave room for its NUL. */
 static void put_string(uint8_t *out, size_t at, size_t field, const char *text)
 {
-    size_t length = strnlen(text, field - 1);
+    const char *end    = memchr(text, '\0', field - 1);
+    size_t      length = end ? (size_t)(end - text) : field - 1;
 
     memcpy(out + at, text, length);
 }
