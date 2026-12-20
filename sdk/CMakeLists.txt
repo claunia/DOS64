@@ -416,6 +416,20 @@ dos64_add_sdk_program(hellocpp "${CMAKE_CURRENT_SOURCE_DIR}/samples/hellocpp" HE
 dos64_stage_file(FILE "${DOS64_SDK_DIR}/programs/hellocpp/HELLOCPP.EXE" DESTINATION SAMPLES/HELLOCPP.EXE
                  DEPENDS sdk-program-hellocpp)
 
+# NASM for the host, which assembles programs written in assembly for DOS64 as the SDK's clang compiles C: NASM's
+# own build, configured out of third_party/nasm's tree, without DOS64's patches, which are for NASM on DOS64.
+set(host_nasm "${DOS64_SDK_DIR}/host-nasm/nasm")
+
+ExternalProject_Add(sdk-host-nasm
+    SOURCE_DIR "${PROJECT_SOURCE_DIR}/third_party/nasm"
+    BINARY_DIR "${DOS64_SDK_DIR}/host-nasm"
+    DOWNLOAD_COMMAND ""
+    CONFIGURE_COMMAND <SOURCE_DIR>/configure
+    BUILD_COMMAND make nasm
+    INSTALL_COMMAND ""
+    BUILD_BYPRODUCTS "${host_nasm}")
+
+
 # The SDK as it is given to others: sdk-package makes <build>/sdk/package/dos64-sdk and a .tar.gz of it.
 set(package "${DOS64_SDK_DIR}/package/dos64-sdk")
 set(archive "${DOS64_SDK_DIR}/package/dos64-sdk-${PROJECT_VERSION}.tar.gz")
@@ -429,11 +443,12 @@ add_custom_command(OUTPUT "${archive}"
     COMMAND "${CMAKE_COMMAND}" -E copy "${DOS64_SDK_TOOLCHAIN}" "${package}/cmake/dos64-toolchain.cmake"
     COMMAND "${CMAKE_COMMAND}" -E copy_directory "${DOS64_SYSROOT}" "${package}/sysroot"
     COMMAND "${CMAKE_COMMAND}" -E copy_directory "${DOS64_SDK_HOST}/bin" "${package}/bin"
+    COMMAND "${CMAKE_COMMAND}" -E copy "${host_nasm}" "${package}/bin/nasm"
     COMMAND "${CMAKE_COMMAND}" -E copy_directory "${DOS64_SDK_HOST}/lib" "${package}/lib"
     COMMAND "${CMAKE_COMMAND}" -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/samples" "${package}/samples"
     COMMAND "${CMAKE_COMMAND}" -E tar czf "${archive}" dos64-sdk
     WORKING_DIRECTORY "${DOS64_SDK_DIR}/package"
-    DEPENDS sdk ${DOS64_SDK_LIBRARIES} "${CMAKE_CURRENT_SOURCE_DIR}/README.md" "${DOS64_SDK_TOOLCHAIN}"
+    DEPENDS sdk sdk-host-nasm ${DOS64_SDK_LIBRARIES} "${CMAKE_CURRENT_SOURCE_DIR}/README.md" "${DOS64_SDK_TOOLCHAIN}"
     COMMENT "Packaging the DOS64 SDK"
     VERBATIM)
 

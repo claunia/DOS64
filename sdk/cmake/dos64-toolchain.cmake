@@ -12,8 +12,9 @@
 # target, x86_64-pc-dos64 (D123), built by the SDK's clang and lld, which know it: they compile against the DOS64
 # sysroot and link with its start-up code and libraries. DOS64_SDK_BIN names the directory of the SDK's clang and lld;
 # by default it is the bin directory next to this file's directory, as the SDK installs it. DOS64_SYSROOT names the
-# sysroot; by default it is the sysroot directory there. Set DOS64_SDK_BOOTSTRAP while building the sysroot's own
-# runtimes, when there is no C library to link test programs with yet.
+# sysroot; by default it is the sysroot directory there. DOS64_SDK_NASM names the SDK's NASM, for programs in assembly
+# (the ASM_NASM language); by default it is nasm in DOS64_SDK_BIN. Set DOS64_SDK_BOOTSTRAP while building the
+# sysroot's own runtimes, when there is no C library to link test programs with yet.
 
 # LLVM's runtimes only build for Windows, Unix or generic platforms, and are static libraries, so they get the generic
 # one; everything else gets the DOS64 platform.
@@ -38,7 +39,13 @@ endif()
 
 set(DOS64_SDK_BIN "${DOS64_SDK_BIN}" CACHE PATH "The DOS64 SDK's clang and lld")
 set(DOS64_SYSROOT "${DOS64_SYSROOT}" CACHE PATH "The DOS64 sysroot: include and lib")
-list(APPEND CMAKE_TRY_COMPILE_PLATFORM_VARIABLES DOS64_SDK_BIN DOS64_SYSROOT DOS64_SDK_BOOTSTRAP)
+
+if(NOT DOS64_SDK_NASM)
+    set(DOS64_SDK_NASM "${DOS64_SDK_BIN}/nasm")
+endif()
+
+set(DOS64_SDK_NASM "${DOS64_SDK_NASM}" CACHE FILEPATH "The DOS64 SDK's NASM")
+list(APPEND CMAKE_TRY_COMPILE_PLATFORM_VARIABLES DOS64_SDK_BIN DOS64_SYSROOT DOS64_SDK_NASM DOS64_SDK_BOOTSTRAP)
 
 set(DOS64_TARGET_TRIPLE x86_64-pc-dos64)
 
@@ -71,6 +78,14 @@ set(CMAKE_OBJCOPY "${DOS64_LLVM_OBJCOPY}")
 if(DOS64_LLVM_RC)
     set(CMAKE_RC_COMPILER "${DOS64_LLVM_RC}")
 endif()
+
+# NASM assembles COFF objects for Win64's PE32+, which DOS64's programs are, and finds dos64/dos64.inc in the sysroot.
+if(EXISTS "${DOS64_SDK_NASM}")
+    set(CMAKE_ASM_NASM_COMPILER "${DOS64_SDK_NASM}")
+endif()
+
+set(CMAKE_ASM_NASM_OBJECT_FORMAT win64)
+set(CMAKE_ASM_NASM_FLAGS_INIT "-I${DOS64_SYSROOT}/include/")
 
 # clang takes the sysroot's headers, libc++'s first in C++, and links programs with its start-up code and libraries.
 set(CMAKE_SYSROOT "${DOS64_SYSROOT}")
