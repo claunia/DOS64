@@ -33,17 +33,26 @@ The repository is organized into multiple modules:
 |---------------|---------
 | boot/         | The UEFI bootloader and the `BootInfo` definition shared with the kernel
 | kernel/       | The kernel: core, VFS, system calls, program loader, DPMI host
-| drivers/      | Hardware drivers, built into the kernel or loadable `.SYS` files
+| drivers/      | Drivers, built into the kernel or loadable `.SYS` files: storage, USB, network cards, audio, RAM
+|               | drive, and the SMB client (`SMB.SYS`), the network redirector
+| net/          | The network stack (IP, TCP, UDP, DHCP, DNS, sockets) and the kernel's side of the network redirector
 | lib/          | Libraries that several components share, also built for the host and unit tested
-| apps/         | The shell and the utilities that come with the operating system, one directory per program
-| sdk/          | The Clang SDK: sysroot sources, libc OS layer, toolchain files, samples
-| dosbox/       | DOS64 backends and integration code for DOSBox Staging (the VDM)
-| net/          | The network stack and the SMB redirector
+| apps/         | The shell (`command/`) and the utilities that come with the operating system, one directory per
+|               | program
+| sdk/          | The Clang SDK: LLVM libc's DOS64 layer, `libdos64`, the LLVM, Clang and LLD changes for the
+|               | `x86_64-pc-dos64` target, the runtimes' builds, CMake toolchain files, the on-target `dev/` kit,
+|               | samples
+| dosbox/       | DOS64 backends and integration code for DOSBox Staging (the VDM), and the patches applied to it
 | packages/     | The definitions of DOS64's packages (D213): what each holds and its licenses
 | demos/        | The VDM's demos in `C:\DEMOS`: Turbo C 2.01 and Wolfenstein 3D, imported in `third_party/`
-| tools/        | Host tools, such as `mkimage`
-| tests/        | GoogleTest unit tests (`tests/unit/`) and LEMU scenarios (`tests/lemu/`)
-| third_party/  | Git submodules: DOSBox Staging, LLVM components, GoogleTest
+| tools/        | Host tools: `mkimage`, `mkpkg`, `cpi2c`, `zic`, and the generators of NLS, help, hardware ID and VDM
+|               | data
+| cmake/        | The build's CMake modules: toolchains, disk images, packages, help, host tools
+| tests/        | GoogleTest unit tests (`unit/`), LEMU scenarios (`lemu/`), and the test programs they run: native
+|               | (`programs/`), SDK-built (`sdk/`) and 16-bit DOS (`programs16/`)
+| third_party/  | Third-party code: git submodules (DOSBox Staging, LLVM, GoogleTest, mbedTLS, zlib, Zstandard, ...)
+|               | and imported sources of bundled programs and data (GNU Make, NASM, Ninja, wget, Regina, fonts, code
+|               | pages, ...)
 | docs/         | Architecture, roadmap and testing guide
 
 ## Coding style guidelines
