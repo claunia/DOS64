@@ -48,6 +48,7 @@
 #define POOL_PAGES      4  ///< Endpoint and transfer descriptors, 16 bytes each.
 #define POOL_CELLS      (POOL_PAGES * PAGE_SIZE / 16)
 #define BULK_BYTES      0x2000  ///< What one transfer descriptor moves: two pages, crossing one boundary.
+#define OUT_PACKETS     32u     ///< The packets of a transfer descriptor that goes out.
 #define LOW_4G          0x100000000ULL
 
 // Registers.
@@ -751,9 +752,15 @@ static int transfer(usb_device *d, uint8_t address, void *data, uint32_t length,
 
     if(ep->callback) return -1;  // Its reports go to the listener.
 
+    // A descriptor going out moves 32 packets at most: QEMU's OHCI takes a descriptor's packets one at a time and
+    // gives the controller up for dead past 33 of them in a frame, so that a write of more than 2 KiB ended it. A
+    // real controller, which sends some 19 packets in a frame, loses little by it.
+    uint32_t packet = ep->ed->control >> 16 & 0x7FF;
+    uint32_t most   = in || !packet || OUT_PACKETS * packet > ep->buffer_size ? ep->buffer_size : OUT_PACKETS * packet;
+
     while(moved < length)
     {
-        uint32_t part = length - moved < ep->buffer_size ? length - moved : ep->buffer_size;
+        uint32_t part = length - moved < most ? length - moved : most;
         td_spec  spec = {(in ? TD_IN : TD_OUT) | TD_ROUNDING, (uint32_t)ep->buffer_physical, part};
 
         if(!in) base_memcpy(ep->buffer, (uint8_t *)data + moved, part);
