@@ -53,6 +53,9 @@ extern "C"
     /** Yes, No, On, Off, 1 or 0, without regard to case; false when it is none of them. */
     bool shell_ini_bool(const char *value, bool *result);
 
+    /** Whether @p a and @p b are the same, without regard to ASCII's case: names and values compare so. */
+    bool shell_ini_same(const char *a, const char *b);
+
     /** A single character, or its number (Ctrl-X may be given as 24); false when it is neither. */
     bool shell_ini_char(const char *value, char *result);
 

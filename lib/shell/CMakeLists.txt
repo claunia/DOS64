@@ -28,6 +28,7 @@ add_library(dos64_shell STATIC
     src/colors.c
     src/condition.c
     src/descript.c
+    src/directives.c
     src/edit.c
     src/encoding.c
     src/eval.c

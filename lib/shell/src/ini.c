@@ -32,7 +32,7 @@
 
 #define LINE_MAX 512
 
-static bool same(const char *a, const char *b)
+bool shell_ini_same(const char *a, const char *b)
 {
     for(; *a && *b; a++, b++)
         if(toupper((unsigned char)*a) != toupper((unsigned char)*b)) return false;
@@ -95,7 +95,7 @@ void shell_ini_parse(const char *text, size_t length, shell_ini_directive direct
 
         while(*value == ' ' || *value == '\t') value++;
 
-        if(!directive(context, same(section, "4DOS") ? "4DOS" : section, start, value, number)) return;
+        if(!directive(context, shell_ini_same(section, "4DOS") ? "4DOS" : section, start, value, number)) return;
     }
 }
 
@@ -115,9 +115,9 @@ void shell_ini_uncomment(char *value)
 
 bool shell_ini_bool(const char *value, bool *result)
 {
-    if(same(value, "YES") || same(value, "ON") || same(value, "1"))
+    if(shell_ini_same(value, "YES") || shell_ini_same(value, "ON") || shell_ini_same(value, "1"))
         *result = true;
-    else if(same(value, "NO") || same(value, "OFF") || same(value, "0"))
+    else if(shell_ini_same(value, "NO") || shell_ini_same(value, "OFF") || shell_ini_same(value, "0"))
         *result = false;
     else
         return false;
@@ -199,13 +199,13 @@ size_t shell_ini_set(const char *text, size_t length, const char *section, const
 
             if(close) trimmed(line + 1, (size_t)(close - line - 1), current, sizeof(current));
 
-            in = same(current, section);
+            in = shell_ini_same(current, section);
         }
         else if(in && found == SIZE_MAX && line[0] != ';' && line[0] != '#' && strchr(line, '='))
         {
             trimmed(line, (size_t)(strchr(line, '=') - line), name, sizeof(name));
 
-            if(same(name, key))
+            if(shell_ini_same(name, key))
             {
                 found      = at;
                 found_next = next;
