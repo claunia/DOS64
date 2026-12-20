@@ -291,6 +291,7 @@ extern "C"
         const char *const *items;  ///< Lists.
         unsigned           count;
         int                selected, top;
+        bool              *checks;  ///< Lists of check boxes: whether each item is checked, Space checking it.
 
         uint64_t value, maximum;  ///< Progress bars.
 

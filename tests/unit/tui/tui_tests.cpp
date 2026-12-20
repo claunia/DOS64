@@ -318,6 +318,20 @@ TEST(Tui, ListAndProgress)
     EXPECT_EQ(tui_dialog_run(&s.screen, &d), 1);
     EXPECT_EQ(controls[0].selected, 1);  // two, three, then two again.
 
+    // A list of check boxes: Space checks the item selected, or clears it.
+    bool checks[3]     = {false, true, false};
+    controls[0].checks = checks;
+    s.key(TUI_KEY_HOME);
+    s.key(' ');
+    s.key(TUI_KEY_DOWN);
+    s.key(' ');
+    s.key('\r');
+    EXPECT_EQ(tui_dialog_run(&s.screen, &d), 1);
+    EXPECT_TRUE(checks[0]);
+    EXPECT_FALSE(checks[1]);
+    EXPECT_FALSE(checks[2]);
+    controls[0].checks = nullptr;
+
     // A key of the dialog's own ends it, before the list takes it.
     const tui_dialog_key keys[] = {
         {TUI_KEY_END, 7}

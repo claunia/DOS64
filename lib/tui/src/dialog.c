@@ -133,7 +133,17 @@ static void draw_control(tui_screen *screen, const tui_dialog *d, tui_rect frame
                 uint8_t attribute = at == c->selected ? (focused ? t->list_selected : t->field) : t->list;
 
                 tui_put(screen, row + 1 + i, column + 1, ' ', attribute);
-                tui_text(screen, row + 1 + i, column + 2, c->width - 3, c->items[at], attribute, true);
+
+                if(c->checks)
+                {
+                    tui_put(screen, row + 1 + i, column + 2, '[', attribute);
+                    tui_put(screen, row + 1 + i, column + 3, c->checks[at] ? 'X' : ' ', attribute);
+                    tui_put(screen, row + 1 + i, column + 4, ']', attribute);
+                    tui_put(screen, row + 1 + i, column + 5, ' ', attribute);
+                    tui_text(screen, row + 1 + i, column + 6, c->width - 7, c->items[at], attribute, true);
+                }
+                else
+                    tui_text(screen, row + 1 + i, column + 2, c->width - 3, c->items[at], attribute, true);
             }
 
             // The scroll bar, on the right edge: arrows, and the thumb on the track.
@@ -350,6 +360,11 @@ static bool control_key(const tui_screen *screen, tui_dialog *d, tui_control *c,
                 case TUI_KEY_END:
                     move_list(c, (int)c->count - 1);
                     return true;
+                case ' ':
+                    if(!c->checks || !c->count) return false;
+
+                    c->checks[c->selected] = !c->checks[c->selected];
+                    return true;
                 default:
                 {
                     // A letter or digit goes to the next item that starts with it, round to the first; with none,
@@ -490,7 +505,14 @@ static int list_mouse(tui_dialog *d, tui_rect frame, int index, const tui_event 
 
     move_list(c, c->top + line);
 
-    return e->double_click ? default_id(d) : -2;
+    // A click on an item's check box checks it, or clears it.
+    if(c->checks && e->pressed && e->column >= left + 2 && e->column <= left + 4)
+    {
+        c->checks[c->selected] = !c->checks[c->selected];
+        return -2;
+    }
+
+    return e->double_click && !c->checks ? default_id(d) : -2;
 }
 
 /**
