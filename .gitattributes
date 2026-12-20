@@ -6,6 +6,7 @@ third_party/freedos-debug/** -text
 third_party/make/** -text
 third_party/lzip/** -text
 third_party/gzip/** -text
+third_party/wget/** -text
 third_party/nasm/** -text
 third_party/ninja/** -text
 third_party/regina/** -text
