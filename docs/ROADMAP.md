@@ -970,7 +970,7 @@ hardware or feature does not apply).
   - [x] Its link, learned from DR DOS 6's FILELINK.EXE and its traffic: the frames, their CRC, sequence numbers and
         acknowledgements, the SYN resynchronization and the payloads of its commands; written down in the decision
         log and unit tested
-  - [ ] `FILELINK DIRECTORY`, `TRANSMIT`, `RECEIVE`, `SLAVE`, `QUIT` and `SETUP`, with `/A`, `/D`, `/H`, `/M`, `/P`,
+  - [x] `FILELINK DIRECTORY`, `TRANSMIT`, `RECEIVE`, `SLAVE`, `QUIT` and `SETUP`, with `/A`, `/D`, `/H`, `/M`, `/P`,
         `/R`, `/S`, `/U` and `SLAVE /X`, file lists and passwords; `DUPLICATE` is left out, as every DOS64 has
         FILELINK; its HELP topic and a LEMU scenario with DR DOS 6's FILELINK at the other end
 - [ ] `DELTREE`: what DR-DOS 6's `XDEL` does besides: `/S` deletes a pattern's files in every subdirectory and keeps

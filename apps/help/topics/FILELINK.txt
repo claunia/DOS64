@@ -1,0 +1,79 @@
+.topic FILELINK FILELINK.CFG
+.title FILELINK
+Transfers files between two computers joined by a null-modem cable, and
+lists the other computer's files. The other computer may run DOS64 or
+DR DOS 6, whose FILELINK it talks to.
+
+FILELINK command [[@]source] [destination] [COMn[:baud]] [switches]
+
+  SETUP [COMn:baud]       Keeps the port and speed used when a command
+                          gives none, in FILELINK.CFG; alone, shows them.
+  SLAVE [/X]              Waits for the other computer's commands and
+                          carries them out, until Ctrl+C or QUIT.
+  DIRECTORY [filespec]    Lists the slave's files.
+  TRANSMIT source [dest]  Sends files to the slave.
+  RECEIVE source [dest]   Takes files from the slave.
+  QUIT                    Ends FILELINK on the slave.
+
+Each command may be shortened to its first three letters: DIR, TRA, REC.
+The computer FILELINK SLAVE runs on is the slave, the other the master,
+where the commands are typed.
+.page Switches
+  @source    A file that lists the files to transfer, one or more a line.
+  COMn:baud  The port, COM1 to COM4, and its speed: 110, 150, 300, 600,
+             1200, 2400, 4800, 9600, 19200, 38400, 57600 or 115200, or
+             115, 57, 38, 19, 96, 48, 24, 12, 60, 30, 15 or 11 for short.
+             Both computers must use the same speed.
+  /A         Only files with the archive attribute.
+  /D:date    Only files changed on that date or later, written as DATE
+             writes it.
+  /H         Hidden and system files too.
+  /M         As /A; the files sent lose their archive attribute, and a
+             file the destination has whose archive attribute is on is not
+             overwritten. For backing up what changed.
+  /P         Asks before each file; DIRECTORY pauses after each screen.
+  /R         Overwrites read-only files at the destination.
+  /S         The files of the subdirectories too, which are made at the
+             destination as they are needed.
+  /U         Only files the destination lacks, or has older.
+  /X         SLAVE: no file of the slave is overwritten.
+.page Notes
+The cable is a null-modem cable, which crosses the transmit and receive
+lines; FILELINK uses no other line, and no flow control. 9600 baud works
+on most computers: try faster ones once it does.
+
+A source is a file or a pattern, on the slave for RECEIVE and DIRECTORY,
+on the master for TRANSMIT; the destination, on the other computer, is a
+directory, made when it is not there, or a name the files are renamed to,
+as COPY renames them: *.BAK. When a single file goes to a name that is not
+there, FILELINK asks whether it is a file or a directory. Without a
+destination, files go to the current directory of the slave, which is the
+one FILELINK SLAVE was started in, or of the master.
+
+Files keep their dates, times and attributes. FILELINK sends files by
+their 8.3 names, as DR DOS knows them, and files of 4 GB or more are not
+sent. A file or directory with a password asks for it on the master, as
+"...file password ?"; three wrong ones pass the file over. A password can
+also follow the source: SECRET.TXT;OPENUP.
+
+FILELINK.CFG is beside FILELINK.EXE, or in the directory the DRDOSCFG
+environment variable names. Ctrl+C ends FILELINK on either computer, and
+the other one goes on waiting. DR DOS 6's DUPLICATE, which copied FILELINK
+to a computer that lacked it, is not needed: every DOS64 has FILELINK.
+
+Related: <COPY>, <XCOPY>, <MODE>
+.page Examples
+  FILELINK SETUP COM2:19200
+Uses COM2 at 19200 baud from now on.
+
+  FILELINK SLAVE
+On the other computer: waits for this one's commands.
+
+  FILELINK TRANSMIT *.DOC /M
+Sends the documents changed since the last time.
+
+  FILELINK RECEIVE A:\REPORTS\*.* C:\REPORTS /S
+Takes the slave's A:\REPORTS, with its subdirectories, into C:\REPORTS.
+
+  FILELINK DIR C:\*.BAT /D:1-1-26
+Lists the slave's batch files changed since January 1, 2026.

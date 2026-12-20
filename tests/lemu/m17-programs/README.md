@@ -661,6 +661,34 @@ C:\DOS64` at the end of its CONFIG.SYS, with mtools, and a small program of the 
    it; `LOCK ABC` refuses `user1` with LOCK.ERR, and only ABC unlocks it. With security off, `LOCK` alone says a
    password must be given.
 
+## FILELINK
+
+DOS64's COM2 is joined to DR DOS 6's COM1 through a relay on the host that copies the bytes both ways (and can log
+them): two TCP listeners, 5101 and 5102, with TCP_NODELAY on. DOS64 starts with `COM2=tcp:127.0.0.1:5101,nodelay=on
+tests/lemu/vms/run-vm.sh disk`. DR DOS 6 is the installed disk of the PASSWORD scenario, in a stock QEMU `-machine pc
+-m 16 -icount shift=9,sleep=on -serial tcp:127.0.0.1:5102,nodelay=on`: without `-icount` its FILELINK's delays,
+calibrated in loops, are far too short, and without `nodelay` the 40 ms of TCP's delayed ACKs make it time out. DR's
+FILELINK finds its port's IRQ by writing the MSR, which raises no interrupt on QEMU's UART, so each run of it is
+stopped where it gives up (`debug-run` at CS:338Fh) and sent on as if IRQ 4 had answered (CS:338Bh, AL = 0Ch). Its
+C:\T holds R.TXT, with the read password FPW, and others. dos64.img is copied first and put back after.
+
+1. **DOS64 master, DR slave.** DR runs `FILELINK SLAVE COM1:9600` in C:\T. On DOS64, `FILELINK DIR COM2:9600` lists
+   C:\T as DR's own master does: `DIRECTORY` for . and .., `--a-h-  458  12-20-26  12:42a  c:\t\r.txt`, and
+   `total files`, `total bytes` and `disk free space`.
+2. **TRANSMIT /S.** C:\OUT holds HI.TXT and DEEP\BIG.EXE (a copy of HELP.EXE); `FILELINK TRA C:\OUT\*.* NEW /S COM2`
+   shows both and `2 File(s) transferred`, and `FILELINK DIR NEW /S COM2` lists them in c:\t\new and
+   c:\t\new\deep with their sizes and times.
+3. **Questions and passwords.** `FILELINK REC R.TXT C:\IN COM2` asks whether "in" is a file or a directory; D, then
+   `c:\t\r.txt ...file password ?`, which takes `bad` and asks again, and FPW brings it.
+4. **RECEIVE /S.** `FILELINK REC NEW\*.* C:\BACK /S COM2` brings the tree back, and `FC /B` finds BIG.EXE the same.
+5. **/U.** `FILELINK TRA C:\OUT\HI.TXT NEW /U COM2` gets DR's `...later version` note and `0 File(s) transferred`.
+6. **DR master, DOS64 slave.** DOS64 runs `FILELINK SLAVE COM2` in C:\OUT. DR's `FILELINK DIR /S` lists HI.TXT and
+   DEEP\BIG.EXE; `FILELINK TRA C:\CONFIG.SYS FROMDR` asks DR's user whether FROMDR is a file or a directory, and D
+   puts it in C:\OUT\FROMDR; `FILELINK REC *.* C:\GOT /S` brings the three files, and DR's `FC /B` finds BIG.EXE the
+   same; `FILELINK QUIT` says `Remote FILELINK terminated`, and DOS64's prompt comes back.
+7. **SETUP and the slave's end.** `FILELINK SETUP COM2:96` says `FILELINK configured for COM2:9600`, and `FILELINK SET`
+   shows it; `FILELINK SLA /X` says the X option is active and waits, and Ctrl+C ends it.
+
 ## Expected result
 
 Each program does what its scenario says, with the messages it gives.

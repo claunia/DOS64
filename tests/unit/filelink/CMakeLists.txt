@@ -20,5 +20,6 @@
 
 set(filelink "${PROJECT_SOURCE_DIR}/apps/filelink")
 
-dos64_add_unit_test(filelink_tests SOURCES link_tests.cpp wire_tests.cpp "${filelink}/link.c" "${filelink}/wire.c")
+dos64_add_unit_test(filelink_tests SOURCES link_tests.cpp wire_tests.cpp rules_tests.cpp "${filelink}/link.c" "${filelink}/wire.c"
+                    "${filelink}/rules.c")
 target_include_directories(filelink_tests PRIVATE "${filelink}")

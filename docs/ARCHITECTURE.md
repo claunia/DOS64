@@ -4340,3 +4340,12 @@ receiver uses for /S by taking away as many characters as the sender's directory
 error, by DR's number; 0F a question for the master's user. Numbers in payloads are little-endian. DR DOS sends what
 its stack held after each string; DOS64 sends zeros, and reads strings only up to their NUL. FILELINK's link and
 payloads are in `apps/filelink/link.c` and `wire.c`, unit tested with frames and payloads DR DOS 6 sent.
+
+DOS64's FILELINK sends files by their 8.3 names and their directories in 8.3 names in lower case, as DR DOS's fields
+hold, and passes over files of 4 GB or more and directories too deep for the 67 characters of the field. The receiver
+makes the directories /S needs, keeps the date, time and attributes of each file, and deletes a file whose transfer
+was abandoned. Passwords are DOS64's own (D239): the master asks its user for the ones the slave asks for, three times
+at most. A /D date of two digits is 20xx below 80, where DR DOS refused it. Its port is opened raw through the COMn
+device and polled for what has come; Ctrl-C ends FILELINK, which sends the six SYNs. DUPLICATE, which typed a loader
+into a computer without FILELINK through CTTY, is left out: every DOS64 has FILELINK, and DR DOS's FILELINK could not
+run DOS64's.
