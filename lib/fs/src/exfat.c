@@ -87,11 +87,13 @@ typedef struct
 
     uint8_t *fat_cache;
     uint64_t fat_cached;  ///< Sector held in fat_cache, or UINT64_MAX.
+    bool     fat_dirty;   ///< fat_cache was changed and is not on the device yet (table_sync()).
 
     uint32_t fats;
     chain    bitmap;
     uint8_t *bitmap_cache;
     uint64_t bitmap_cached;  ///< Sector held in bitmap_cache, or UINT64_MAX.
+    bool     bitmap_dirty;   ///< bitmap_cache was changed and is not on the device yet (table_sync()).
     uint32_t next_free;      ///< Where to look for a free cluster first.
     bool     dirty;          ///< VolumeDirty is set on disk; flush clears it.
     bool     saving_names;   ///< A short name file is being written.
@@ -171,11 +173,43 @@ static bool read_sectors(exfat_volume *v, uint64_t sector, uint32_t count, void 
     return d->read(d->context, sector * v->device_per_sector, count * v->device_per_sector, buffer);
 }
 
+static bool write_sectors(exfat_volume *v, uint64_t sector, uint32_t count, const void *buffer)
+{
+    const fs_device *d = &v->common.device;
+
+    return d->write(d->context, sector * v->device_per_sector, count * v->device_per_sector, buffer);
+}
+
 static bool valid_cluster(const exfat_volume *v, uint32_t cluster)
 { return cluster >= 2 && cluster <= v->clusters + 1; }
 
 static uint64_t cluster_sector(const exfat_volume *v, uint32_t cluster)
 { return v->heap_start + (uint64_t)(cluster - 2) * v->sectors_per_cluster; }
+
+/**
+ * Writes a sector of the FAT or of the allocation bitmap held in memory, when it was changed. A file that grows
+ * changes many bits and entries of one sector, a cluster after the other: they reach the device once, when another
+ * sector is wanted and when the operation ends (table_sync()), not once for each cluster.
+ */
+static bool cache_sync(exfat_volume *v, const uint8_t *cache, uint64_t sector, bool *dirty)
+{
+    if(!*dirty) return true;
+
+    if(!write_sectors(v, sector, 1, cache)) return false;
+
+    *dirty = false;
+
+    return true;
+}
+
+/** Writes what was changed of the FAT and of the allocation bitmap, at the end of an operation. */
+static bool table_sync(exfat_volume *v)
+{
+    bool fat    = cache_sync(v, v->fat_cache, v->fat_cached, &v->fat_dirty);
+    bool bitmap = cache_sync(v, v->bitmap_cache, v->bitmap_cached, &v->bitmap_dirty);
+
+    return fat && bitmap;
+}
 
 static fs_status fat_get(exfat_volume *v, uint32_t cluster, uint32_t *value)
 {
@@ -184,6 +218,8 @@ static fs_status fat_get(exfat_volume *v, uint32_t cluster, uint32_t *value)
 
     if(sector != v->fat_cached)
     {
+        if(!cache_sync(v, v->fat_cache, v->fat_cached, &v->fat_dirty)) return FS_IO_ERROR;
+
         if(!read_sectors(v, sector, 1, v->fat_cache))
         {
             v->fat_cached = UINT64_MAX;
@@ -934,6 +970,9 @@ static void exfat_unmount(fs_volume *volume)
 {
     exfat_volume *v = (exfat_volume *)volume;
 
+    // Nothing is left to write after an operation; one that failed halfway may have left its last changes.
+    if(v->fat_cache && v->bitmap_cache) table_sync(v);
+
     release(v, v->upcase);
     release(v, v->fat_cache);
     release(v, v->bitmap_cache);
@@ -1073,13 +1112,6 @@ static fs_status exfat_mount(const fs_device *device, fs_volume **volume)
 /** Only volumes with one FAT are written; TexFAT volumes with two are read only. */
 static bool writable(const exfat_volume *v) { return !v->common.device.read_only && v->fats == 1; }
 
-static bool write_sectors(exfat_volume *v, uint64_t sector, uint32_t count, const void *buffer)
-{
-    const fs_device *d = &v->common.device;
-
-    return d->write(d->context, sector * v->device_per_sector, count * v->device_per_sector, buffer);
-}
-
 /** Sets VolumeDirty before the first change; flush clears it. The flags are outside the boot checksum. */
 static fs_status begin_change(exfat_volume *v)
 {
@@ -1115,8 +1147,9 @@ static fs_status fat_set(exfat_volume *v, uint32_t cluster, uint32_t value)
     if(status != FS_OK) return status;
 
     put32(v->fat_cache + (uint64_t)cluster * 4 % v->bytes_per_sector, value);
+    v->fat_dirty = true;
 
-    return write_sectors(v, v->fat_cached, 1, v->fat_cache) ? FS_OK : FS_IO_ERROR;
+    return FS_OK;
 }
 
 /** Points @p byte at the byte of the allocation bitmap that holds @p cluster's bit, loaded in the bitmap cache. */
@@ -1132,6 +1165,8 @@ static fs_status bitmap_byte(exfat_volume *v, uint32_t cluster, uint8_t **byte, 
 
     if(sector != v->bitmap_cached)
     {
+        if(!cache_sync(v, v->bitmap_cache, v->bitmap_cached, &v->bitmap_dirty)) return FS_IO_ERROR;
+
         if(!read_sectors(v, sector, 1, v->bitmap_cache))
         {
             v->bitmap_cached = UINT64_MAX;
@@ -1166,9 +1201,8 @@ static fs_status bitmap_set(exfat_volume *v, uint32_t cluster, bool used)
 
     if(((*byte & bit) != 0) == used) return FS_OK;
 
-    *byte = used ? (uint8_t)(*byte | bit) : (uint8_t)(*byte & ~bit);
-
-    if(!write_sectors(v, v->bitmap_cached, 1, v->bitmap_cache)) return FS_IO_ERROR;
+    *byte           = used ? (uint8_t)(*byte | bit) : (uint8_t)(*byte & ~bit);
+    v->bitmap_dirty = true;
 
     if(v->free_count >= 0) v->free_count += used ? -1 : 1;
 
@@ -2787,6 +2821,42 @@ static void names_renamed(exfat_volume *v, uint64_t from, const entry_set *old, 
     map_free(v, &map);
 }
 
+// The operations that change the FAT or the allocation bitmap end with their sectors in memory written.
+
+static fs_status synced(exfat_volume *v, fs_status status)
+{ return !table_sync(v) && status == FS_OK ? FS_IO_ERROR : status; }
+
+static fs_status exfat_file_write_synced(fs_file *f, uint64_t offset, const void *buffer, size_t length, size_t *done)
+{ return synced(f->volume, exfat_file_write(f, offset, buffer, length, done)); }
+
+static fs_status exfat_file_truncate_synced(fs_file *f, uint64_t size)
+{ return synced(f->volume, exfat_file_truncate(f, size)); }
+
+static void exfat_file_close_synced(fs_file *f)
+{
+    exfat_volume *v = f->volume;
+
+    exfat_file_close(f);
+    table_sync(v);
+}
+
+static fs_status exfat_create_synced(fs_volume *volume, const fs_entry *directory, const char *name, uint8_t attributes,
+                                     fs_entry *created)
+{ return synced((exfat_volume *)volume, exfat_create(volume, directory, name, attributes, created)); }
+
+static fs_status exfat_remove_synced(fs_volume *volume, const fs_entry *entry)
+{ return synced((exfat_volume *)volume, exfat_remove(volume, entry)); }
+
+static fs_status exfat_rename_synced(fs_volume *volume, const fs_entry *entry, const fs_entry *directory,
+                                     const char *name, fs_entry *renamed)
+{ return synced((exfat_volume *)volume, exfat_rename(volume, entry, directory, name, renamed)); }
+
+static fs_status exfat_set_label_synced(fs_volume *volume, const char *label)
+{ return synced((exfat_volume *)volume, exfat_set_label(volume, label)); }
+
+static fs_status exfat_flush_synced(fs_volume *volume)
+{ return table_sync((exfat_volume *)volume) ? exfat_flush(volume) : FS_IO_ERROR; }
+
 const fs_driver fs_exfat_driver = {
     .name       = "exFAT",
     .mount      = exfat_mount,
@@ -2798,17 +2868,17 @@ const fs_driver fs_exfat_driver = {
     .dir_close  = exfat_dir_close,
     .file_open  = exfat_file_open,
     .file_read  = exfat_file_read,
-    .file_close = exfat_file_close,
+    .file_close = exfat_file_close_synced,
 
-    .file_write     = exfat_file_write,
-    .file_truncate  = exfat_file_truncate,
-    .create         = exfat_create,
-    .remove         = exfat_remove,
-    .rename         = exfat_rename,
+    .file_write     = exfat_file_write_synced,
+    .file_truncate  = exfat_file_truncate_synced,
+    .create         = exfat_create_synced,
+    .remove         = exfat_remove_synced,
+    .rename         = exfat_rename_synced,
     .set_attributes = exfat_set_attributes,
     .set_times      = exfat_set_times,
-    .set_label      = exfat_set_label,
+    .set_label      = exfat_set_label_synced,
     .set_serial     = exfat_set_serial,
-    .flush          = exfat_flush,
+    .flush          = exfat_flush_synced,
     .file_extents   = exfat_file_extents,
 };
