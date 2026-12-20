@@ -936,11 +936,14 @@ hardware or feature does not apply).
   - [x] DR-DOS's passwords on disk, as DR DOS 6 writes them on FAT12 and FAT16 (observed on the real system, the
         guide being silent): where in the directory entry the password attributes (R, W, D) and the password's hash
         go, and how the hash is made, written down before any code; unit tested against entries DR DOS 6 wrote
-  - [ ] The kernel's passwords, decided in the decision log: DR-DOS's fields on FAT12 and FAT16, a hidden file of
+  - [x] The kernel's passwords, decided in the decision log: DR-DOS's fields on FAT12 and FAT16, a hidden file of
         DOS64's own in each directory on FAT32 and exFAT (as DESCRIPT.ION is, with salted hashes), read, write and
         delete levels on files and passwords on directories, enforced for every program; a password given after a `;`
         in a name, when no file has the name with the `;` itself; the global password tried for every file until it
         is removed or DOS64 restarts; and the system calls that set, remove and give them; unit tested
+  - [ ] COMMAND.COM and passwords: a name given with `;` and its password keeps it through the commands that find
+        files by their names (`TYPE`, `COPY`, `REN`, `DEL`, `DIR`, `ATTRIB` and the rest, as DR DOS 6's COMMAND.COM
+        passes it on), and a missing password is "Invalid password", DOS's error 86, in their messages and `%@ERRTEXT`
   - [ ] `PASSWORD`: `/R`, `/W`, `/D`, `/P`, `/G`, `/N`, `/NP`, `/NG`, `/S` and `@` lists, as the guide's chapter 10
         has them, and without parameters the password attributes of the current directory's files; its HELP topic
         and a LEMU scenario, with a disk DR DOS 6 protected read on DOS64 and one DOS64 protected read on DR DOS 6

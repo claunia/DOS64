@@ -263,6 +263,15 @@ extern "C"
     int64_t        dos64_get_protection(int drive, dos64_delete_protection *protection);
     /** Deletes the files a drive's Delete Sentry keeps; returns how many. */
     int64_t        dos64_purge_sentry(int drive);
+    /** A file's or directory's password level (DOS64_PASSWORD_*), 0 without a password. */
+    int64_t        dos64_password_get(const char *path);
+    /**
+     * Gives a file or directory @p password with @p level, or removes its password with level 0. One it has already
+     * is given after its name, "NAME;OLD", or as the global password.
+     */
+    int64_t        dos64_password_set(const char *path, const char *password, unsigned level);
+    /** Sets the global password, tried for every file and directory; NULL removes it. */
+    int64_t        dos64_password_global(const char *password);
     /** Sends a drive's requests (1 for A:) to drive @p to, as ASSIGN does; 0 ends that. */
     int64_t        dos64_assign(int drive, int to);
     /** The drive a drive (1 for A:) is assigned to, 1 for A:, or 0. */

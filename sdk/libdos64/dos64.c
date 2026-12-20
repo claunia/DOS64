@@ -288,6 +288,15 @@ int64_t dos64_get_protection(int drive, dos64_delete_protection *protection)
 
 int64_t dos64_purge_sentry(int drive) { return dos64_syscall(DOS64_SYS_PURGE_SENTRY, (uint64_t)drive, 0, 0, 0, 0, 0); }
 
+int64_t dos64_password_get(const char *path)
+{ return dos64_syscall(DOS64_SYS_PASSWORD_GET, (uint64_t)path, 0, 0, 0, 0, 0); }
+
+int64_t dos64_password_set(const char *path, const char *password, unsigned level)
+{ return dos64_syscall(DOS64_SYS_PASSWORD_SET, (uint64_t)path, (uint64_t)password, level, 0, 0, 0); }
+
+int64_t dos64_password_global(const char *password)
+{ return dos64_syscall(DOS64_SYS_PASSWORD_GLOBAL, (uint64_t)password, 0, 0, 0, 0, 0); }
+
 int64_t dos64_assign(int drive, int to)
 { return dos64_syscall(DOS64_SYS_ASSIGN, (uint64_t)(drive), (uint64_t)(to), 0, 0, 0, 0); }
 
