@@ -4252,11 +4252,11 @@ the global password. The system calls that set, remove and give the passwords, a
 the password is LOCK's argument. The screens are text in the active code page with ANSI's colours and cursor movements,
 as DR-DOS's were, so its files can be used: LOCK reads them with lib/ansi's parser (D154) into the screen's cells,
 whether ANSI.SYS is loaded or not, and puts the password's field, 12 cells showing a star for each character, where
-`<PASSWORD>` is written and in its colours, or after the screen in reverse colours without it. The files are DOS64's own, beside LOCK.EXE.
-Keys typed while it is locked must reach LOCK alone, which DOS64_SYS_KEYBOARD_SECURE gives: in the keyboard's secure mode
-Ctrl+Alt+Del does not restart the computer, Ctrl+Break is no break, and resident programs' keyboard and Ctrl-C hooks
-(DOS64_HOOK_KEYBOARD, DOS64_HOOK_CTRL_C) are not called, so no pop-up comes over the screen; the mode ends with the
-program that set it, however it ends.
+`<PASSWORD>` is written and in its colours, or after the screen in reverse colours without it. The files are DOS64's
+own, beside LOCK.EXE. Keys typed while it is locked must reach LOCK alone, which DOS64_SYS_KEYBOARD_SECURE gives: in the
+keyboard's secure mode Ctrl+Alt+Del does not restart the computer, Ctrl+Break is no break, and resident programs'
+keyboard and Ctrl-C hooks (DOS64_HOOK_KEYBOARD, DOS64_HOOK_CTRL_C) are not called, so no pop-up comes over the screen;
+the mode ends with the program that set it, however it ends.
 
 ### D241: DR-DOS 6's system security on disk
 
