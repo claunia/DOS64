@@ -1130,47 +1130,7 @@ DOS64 a computer the iPhone trusts, from what libimobiledevice and usbmuxd show 
 **Exit criteria:** on real hardware, a recent iPhone with Personal Hotspot shows the Trust prompt once, then gets
 DHCP, PING and DNS through `IPHETH.SYS` each time it is plugged in.
 
-## M22. Video drivers
-
-DOS64 draws on the framebuffer the firmware's GOP leaves it, in the mode the loader chose before leaving UEFI's boot
-services (D012, D076), as Linux's efifb and simpledrm do: it works on every UEFI computer, but the mode cannot change
-once DOS64 runs. Native drivers add what GOP cannot: other modes, such as 1440 or 2160 pixels across for VGA's 9-dot
-text at an integer scale (D218), and the vertical blank, so that the VDM's screens do not tear. They only set modes and
-give a linear framebuffer: no 3D, no video decoding. GOP stays the driver of every computer that has no other. The
-drivers of real hardware start from Haiku's, which are MIT-licensed and do only modesetting, as DOS64 needs, rather
-than from Linux's, whose display code is several times larger and needs Linux's DRM, memory managers and firmware
-loading around it.
-
-- [x] The display's EDID from the firmware's GOP, as VBE's DDC gave it: the loader copies the active one, else the
-      one the monitor gave, into BootInfo; `DOS64_SYS_VIDEO_EDID` gives it to programs, and SYSINFO's Video page
-      shows the display's name, maker, serial, size, preferred mode and EDID version (D219)
-- [ ] The video driver interface: a driver lists its modes and the connected displays' preferred ones, sets a mode,
-      gives the framebuffer, its stride and its pixel format, and waits for the vertical blank; GOP's framebuffer is
-      the built-in driver, with the loader's mode as its only one; the console and the graphics modes lay themselves
-      out again when the mode changes; a `VIDEO=` setting in CONFIG.SYS chooses the resolution, and SYSINFO shows the
-      driver and its modes; decided in the decision log
-- [ ] QEMU's and Bochs's standard VGA (`-vga std`, `-device bochs-display`): modes set through the DISPI registers,
-      the framebuffer in BAR 0, as a driver loaded by `DEVICE=` or `DEVLOAD`
-- [ ] VMware's SVGA II, which VirtualBox's VMSVGA adapter also offers: modes through its registers, the framebuffer
-      and the FIFO's updates
-- [ ] virtio-gpu, in 2D: a resource with its backing in memory, set as the scanout, flushed when it changes, the modes
-      the display reports
-- [ ] Intel: Haiku's `intel_extreme` imported with its license notice; modesetting on the generations it covers,
-      starting with the one QEMU's and the test machines' have, the panel's and the outputs' modes from the VBT and
-      EDID, then the later generations, one task each as they are taken on
-- [ ] AMD: Haiku's `radeon_hd` imported with its license notice; modesetting through AtomBIOS's tables on the cards it
-      covers, the outputs' modes from EDID
-- [ ] NVIDIA: what modesetting needs, written down before any code: the older cards' VBIOS scripts, and from Turing on
-      the GSP firmware NVIDIA signs and redistributes; then the tasks that follow from it, or GOP alone for them
-
-**Exit criteria:** In QEMU with `-vga std`, `VIDEO=1440x900` gives the console its 9-dot text at twice its size with
-no squeezed dots, and the VDM's demos do not tear; with virtio-gpu and with VMware's SVGA II the same; on a real
-Intel and a real AMD machine DOS64 sets the panel's native mode itself; every other computer still starts on GOP's
-framebuffer as before.
-
----
-
-## M23. Bluetooth
+## M22. Bluetooth
 
 DOS64 talks to Bluetooth devices through the controllers built into laptops and the USB dongles, which are USB
 devices of Bluetooth's own class (HCI over USB). Paired devices are kept, and come back by themselves: a keyboard or a
@@ -1215,6 +1175,46 @@ controller through to the VM, and the exit criteria are on real hardware.
 mouse, a gamepad and a pair of headphones; after a restart, each reconnects by itself when switched on, the keyboard
 and the mouse work at the prompt, in EDIT and in the VDM, the gamepad moves a DOS game's player through the game port,
 and MIXER's test sound plays in the headphones; a device switched off and on again comes back with no command.
+
+---
+
+## M23. Video drivers
+
+DOS64 draws on the framebuffer the firmware's GOP leaves it, in the mode the loader chose before leaving UEFI's boot
+services (D012, D076), as Linux's efifb and simpledrm do: it works on every UEFI computer, but the mode cannot change
+once DOS64 runs. Native drivers add what GOP cannot: other modes, such as 1440 or 2160 pixels across for VGA's 9-dot
+text at an integer scale (D218), and the vertical blank, so that the VDM's screens do not tear. They only set modes and
+give a linear framebuffer: no 3D, no video decoding. GOP stays the driver of every computer that has no other. The
+drivers of real hardware start from Haiku's, which are MIT-licensed and do only modesetting, as DOS64 needs, rather
+than from Linux's, whose display code is several times larger and needs Linux's DRM, memory managers and firmware
+loading around it.
+
+- [x] The display's EDID from the firmware's GOP, as VBE's DDC gave it: the loader copies the active one, else the
+      one the monitor gave, into BootInfo; `DOS64_SYS_VIDEO_EDID` gives it to programs, and SYSINFO's Video page
+      shows the display's name, maker, serial, size, preferred mode and EDID version (D219)
+- [ ] The video driver interface: a driver lists its modes and the connected displays' preferred ones, sets a mode,
+      gives the framebuffer, its stride and its pixel format, and waits for the vertical blank; GOP's framebuffer is
+      the built-in driver, with the loader's mode as its only one; the console and the graphics modes lay themselves
+      out again when the mode changes; a `VIDEO=` setting in CONFIG.SYS chooses the resolution, and SYSINFO shows the
+      driver and its modes; decided in the decision log
+- [ ] QEMU's and Bochs's standard VGA (`-vga std`, `-device bochs-display`): modes set through the DISPI registers,
+      the framebuffer in BAR 0, as a driver loaded by `DEVICE=` or `DEVLOAD`
+- [ ] VMware's SVGA II, which VirtualBox's VMSVGA adapter also offers: modes through its registers, the framebuffer
+      and the FIFO's updates
+- [ ] virtio-gpu, in 2D: a resource with its backing in memory, set as the scanout, flushed when it changes, the modes
+      the display reports
+- [ ] Intel: Haiku's `intel_extreme` imported with its license notice; modesetting on the generations it covers,
+      starting with the one QEMU's and the test machines' have, the panel's and the outputs' modes from the VBT and
+      EDID, then the later generations, one task each as they are taken on
+- [ ] AMD: Haiku's `radeon_hd` imported with its license notice; modesetting through AtomBIOS's tables on the cards it
+      covers, the outputs' modes from EDID
+- [ ] NVIDIA: what modesetting needs, written down before any code: the older cards' VBIOS scripts, and from Turing on
+      the GSP firmware NVIDIA signs and redistributes; then the tasks that follow from it, or GOP alone for them
+
+**Exit criteria:** In QEMU with `-vga std`, `VIDEO=1440x900` gives the console its 9-dot text at twice its size with
+no squeezed dots, and the VDM's demos do not tear; with virtio-gpu and with VMware's SVGA II the same; on a real
+Intel and a real AMD machine DOS64 sets the panel's native mode itself; every other computer still starts on GOP's
+framebuffer as before.
 
 ---
 
@@ -1289,7 +1289,7 @@ Wanted someday, not scheduled in any milestone.
       and the VDM's emulated PC speaker shown as another program's sound (D237)
 - [ ] USB isochronous transfers on xHCI, EHCI, OHCI and UHCI, which every host driver refuses today: a stream of
       transfers queued ahead, one each (micro)frame, with their lengths and status given back; the USB audio driver
-      and M23's headset microphones need them
+      and M22's headset microphones need them
 - [ ] USB audio devices: the USB Audio Class 1 and 2 (headsets, speakers, microphones and sound cards), their playback
       and capture streams as output and input devices of the kernel's mixer (D163) at the rates and formats they
       take, their volume and mute through their feature units, plugged in and out at any time; chosen with MIXER like
