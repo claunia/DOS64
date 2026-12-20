@@ -158,6 +158,14 @@ public:
 
     bool IsOnReadOnlyMedium() const override { return false; }
 
+    /** INT 21h AH=5Ch through DOS64's record locking, so that every program sees the lock (D264). */
+    uint16_t LockRegion(uint32_t position, uint32_t length, bool unlock) override
+    {
+        int64_t result = dos64_lock(handle, position, length, unlock ? DOS64_UNLOCK_RANGE : DOS64_LOCK_RANGE);
+
+        return result < 0 ? static_cast<uint16_t>(-result) : 0;
+    }
+
 private:
     int64_t handle;
 };
@@ -188,6 +196,9 @@ public:
         uint64_t access = (open_flags & 0xF) == OPEN_WRITE       ? DOS64_OPEN_WRITE
                           : (open_flags & 0xF) == OPEN_READWRITE ? DOS64_OPEN_READ_WRITE
                                                                  : DOS64_OPEN_READ;
+
+        // The sharing mode, in the same bits as DOS's (D264); a network FCB's, 70h, is compatibility mode.
+        if((open_flags & DOS64_OPEN_SHARE) <= DOS64_OPEN_SHARE_DENY_NONE) access |= open_flags & DOS64_OPEN_SHARE;
 
         return open(name, dos64_syscall(DOS64_SYS_OPEN, path(name), access, 0, 0, 0, 0), open_flags);
     }

@@ -1266,7 +1266,9 @@ List: each task names the interrupt functions it comes from, whose entries are r
   - [x] Record locking: a call locking and unlocking a byte range of an open file, the lock owned by the file's entry
         and the process that locked it; reads and writes of a range another owns give `DOS64_E_LOCK_VIOLATION`; locks
         go when their process closes the file or ends
-  - [ ] The VDM: DOS programs' sharing modes and AH=5Ch's locks through DOS64's
+  - [x] The VDM: DOS programs' sharing modes and AH=5Ch's locks through DOS64's
+  - [ ] The VDM's critical errors through the DOS program's INT 24h: its own handler answers, as on DOS, and DOS's
+        prompt is drawn on the VDM's screen rather than over it by the kernel
   - [ ] The SMB server: clients' share access and byte-range locks (SMB2 LOCK) through DOS64's, each open its own owner
   - [ ] The SDK's and HELP's documentation, and a LEMU scenario: two programs, and a Windows client, sharing a file
 - [ ] Network printers: `NET USE LPT1: \\server\printer` connects a server's printer share, and what goes to LPTn goes

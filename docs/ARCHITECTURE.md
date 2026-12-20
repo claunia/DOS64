@@ -4693,3 +4693,12 @@ compatibility mode, as DOS made it, with the critical error "Lock violation read
 it closes its last handle of the entry, or ends, which closes them all. The system holds 1024 locks, where SHARE's /L:
 had 20; past them, `DOS64_E_SHARING_BUFFER_FULL`, DOS's error 36. Reads and writes look no further while no lock is
 held.
+
+The VDM passes DOS programs' sharing modes to DOS64's open, and INT 21h AH=5Ch on DOS64's drives locks through DOS64's
+record locking (`dosbox/patches/0027-dos64-locking.patch`), so native programs, other VDMs and the SMB server's clients
+meet a DOS program's opens and locks, and it theirs. DOSBox's own SHARE emulation, which its file_locking setting turns
+on, still keeps the locks of its other drives. An open DOS64 refuses gives the DOS program DOS's error 20h, or 53h after
+a critical error answered Fail, not the "file not found" DOSBox gave every refused open. All the programs of one VDM are
+one DOS64 process, so a child DOS program owns its parent's locks through the handles it inherits, where SHARE's would
+not: they share one DOSBox file. The kernel's prompt answers the critical errors of the VDM's programs; their own INT
+24h handlers are not called.

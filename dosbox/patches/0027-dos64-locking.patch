@@ -1,0 +1,113 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+
+This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
+Licensed under the GNU General Public License, version 3 or later; see <https://www.gnu.org/licenses/>.
+
+Record locking for every program of the computer (D264): INT 21h AH=5Ch on a file of DOS64's drives locks and unlocks
+through DOS64's record locking, by a new method of DOS_File that DOS64's files override, so that native programs,
+other VDMs and the SMB server's clients see the locks a DOS program takes, and it theirs. Other files keep DOSBox's
+own locks. DOS64's locking is always on, so INT 2Fh AX=1000h reports SHARE installed whatever file_locking says.
+An open DOS64 refuses for another program's sharing mode fails with DOS's error 20h, sharing violation, or 53h, fail on
+INT 24h, rather than the "file not found" or "access denied" DOSBox gave every refused open.
+
+--- a/src/dos/dos_files.cpp
++++ b/src/dos/dos_files.cpp
+@@ -883,6 +883,13 @@
+ 		}
+ 		if (dos.errorcode == DOSERR_ACCESS_CODE_INVALID)
+ 			return false;
++#if defined(__DOS64__)
++		// DOS64 refused it for another program's sharing mode, or the
++		// answer to its critical error was Fail: the program learns why.
++		if (dos.errorcode == DOSERR_SHARING_VIOLATION ||
++		    dos.errorcode == DOSERR_FAIL_ON_INT24)
++			return false;
++#endif
+ 		dos.errorcode = old_errorcode;
+ 	}
+ 	if (Files[handle]) {
+@@ -1816,6 +1823,19 @@
+ 
+ bool DOS_LockFile(const uint16_t entry, const uint32_t pos, const uint32_t len)
+ {
++#if defined(__DOS64__)
++	// DOS64's files lock through DOS64, whatever file_locking says: its
++	// record locking is always on, as SHARE was once loaded.
++	if (const auto real = RealHandle(entry); real < DOS_FILES && Files[real]) {
++		const uint16_t error = Files[real]->LockRegion(pos, len, false);
++		if (error != DOS_File::LockNotHandled) {
++			if (error) {
++				DOS_SetError(error);
++			}
++			return error == 0;
++		}
++	}
++#endif
+ 	if (!DOS_IsFileLocking()) {
+ 		DOS_SetError(DOSERR_FUNCTION_NUMBER_INVALID);
+ 		return false;
+@@ -1842,6 +1862,19 @@
+ 
+ bool DOS_UnlockFile(const uint16_t entry, const uint32_t pos, const uint32_t len)
+ {
++#if defined(__DOS64__)
++	// DOS64's files lock through DOS64, whatever file_locking says: its
++	// record locking is always on, as SHARE was once loaded.
++	if (const auto real = RealHandle(entry); real < DOS_FILES && Files[real]) {
++		const uint16_t error = Files[real]->LockRegion(pos, len, true);
++		if (error != DOS_File::LockNotHandled) {
++			if (error) {
++				DOS_SetError(error);
++			}
++			return error == 0;
++		}
++	}
++#endif
+ 	if (!DOS_IsFileLocking()) {
+ 		DOS_SetError(DOSERR_FUNCTION_NUMBER_INVALID);
+ 		return false;
+--- a/src/dos/dos.h
++++ b/src/dos/dos.h
+@@ -375,6 +375,10 @@
+ #define DOSERR_NOT_SAME_DEVICE 17
+ #define DOSERR_NO_MORE_FILES 18
+ #define DOSERR_LOCK_VIOLATION 33
++#if defined(__DOS64__)
++#define DOSERR_SHARING_VIOLATION 32
++#define DOSERR_FAIL_ON_INT24 83
++#endif
+ #define DOSERR_FILE_ALREADY_EXISTS 80
+ 
+ /* Wait/check user input */
+--- a/src/dos/dos_misc.cpp
++++ b/src/dos/dos_misc.cpp
+@@ -51,9 +51,12 @@
+ static bool DOS_MultiplexFunctions(void) {
+ 	switch (reg_ax) {
+ 	case 0x1000:
++#if !defined(__DOS64__)
++		// DOS64's sharing modes and record locking are always on.
+ 		if (!DOS_IsFileLocking()) {
+ 			return false;
+ 		}
++#endif
+ 		// Report that SHARE.EXE is installed
+ 		reg_al = 0xff;
+ 		return true;
+--- a/src/dos/dos_system.h
++++ b/src/dos/dos_system.h
+@@ -118,6 +118,14 @@
+ 	virtual void	Close()=0;
+ 	virtual uint16_t	GetInformation(void)=0;
+ 	virtual bool IsOnReadOnlyMedium() const = 0;
++#if defined(__DOS64__)
++	// Locks or unlocks a range of the file for every program of the
++	// computer, not only the VDM's: DOS64's files do it with DOS64's record
++	// locking. Returns 0, a DOS error, or LockNotHandled for DOSBox's own
++	// locks, which its other files keep.
++	static constexpr uint16_t LockNotHandled = 0xffff;
++	virtual uint16_t LockRegion(uint32_t, uint32_t, bool) { return LockNotHandled; }
++#endif
+ 
+ 	virtual void AddRef() { refCtr++; }
+ 	virtual Bits RemoveRef() { return --refCtr; }
