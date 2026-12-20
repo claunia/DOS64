@@ -481,7 +481,9 @@ static int virtnet_poll(struct napi_struct *napi, int budget)
 
     refill(vi);
 
-    if(done < budget) napi_complete_done(napi, done);
+    // A frame that came after the loop looked had its interrupt find the poll still scheduled, and nothing else will
+    // come for it: the card's interrupts are not masked meanwhile, as other cards' are, so the ring is looked at again.
+    if(done < budget && napi_complete_done(napi, done) && q->last_used != used_idx(q)) napi_schedule(napi);
 
     return done;
 }
