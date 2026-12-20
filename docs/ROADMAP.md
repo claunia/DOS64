@@ -1997,3 +1997,10 @@ Wanted someday, not scheduled in any milestone.
 - [ ] `FORMAT` makes XDF diskettes, as XDFCOPY formats its targets already: a switch giving XDF's format on the floppy
       controller's drives, 1.86M on a 3.5" high density diskette and 1.52M on a 5.25" one, with its HELP topic's
       page and `/?`
+- [ ] GEM's applications on Sapphire: GEM Publisher 2.0, GEM Paint 2.0, GEM Graph 2.0, GEM Draw 2.0 and GEM 1st Word
+      Plus 2.0. First where their sources are: OpenGEM SDK Release 3 (`https://github.com/shanecoughlan/OpenGEM`, under
+      `source/opengem-sdk-release-3`, "GEM APPLICATIONS AND SOURCE CODE") may hold only some of them, or none, and
+      others may be elsewhere, in Caldera's and Lineo's releases of GEM or other archives. Then whether the license of
+      each, thought to be the GPL, allows porting and distributing it, from the files themselves; and, for those it
+      does, each really ported to Sapphire (D251) and DOS64's API, as additional applications with their packages
+      (D247), HELP topics and `/?`; after Sapphire's milestone
