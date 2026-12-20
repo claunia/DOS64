@@ -1232,13 +1232,41 @@ program is written, debugged and compiled to an executable that runs.
 
 ---
 
-## M23. Bluetooth
+## M23. More USB devices
+
+USB devices beyond the keyboards, mice, hubs and Bulk-Only disks of M11: faster disks, sound, game controllers, and
+the isochronous transfers that sound needs.
+
+- [ ] USB HID: find why some devices time out on their first interrupt transfer (seen with keyboard `2109:8888` and
+      mouse `258a:1007` behind hubs on real hardware), though they work afterwards
+- [ ] USB Attached SCSI (UAS) driver for USB mass storage, alongside Bulk-Only Transport
+- [ ] USB isochronous transfers on xHCI, EHCI, OHCI and UHCI, which every host driver refuses today: a stream of
+      transfers queued ahead, one each (micro)frame, with their lengths and status given back; the USB audio driver
+      and M24's headset microphones need them
+- [ ] USB audio devices: the USB Audio Class 1 and 2 (headsets, speakers, microphones and sound cards), their playback
+      and capture streams as output and input devices of the kernel's mixer (D163) at the rates and formats they
+      take, their volume and mute through their feature units, plugged in and out at any time; chosen with MIXER like
+      any other, so that native programs and the VDM's sound cards play and record through them as through HDA and
+      AC97 (M16); its HELP topic and a LEMU scenario with QEMU's `usb-audio`, heard with LEMU's sound tool
+- [ ] Joysticks and gamepads: a kernel joystick interface (each device's axes, buttons and hats, and a system call
+      for programs, decided in the decision log), USB HID joysticks and gamepads read from their report descriptors,
+      Xbox controllers' own protocol (not HID), and the VDM's game port (port 201h and INT 15h AH=84h) fed from the
+      first one; a `JOYSTICK` program to see and calibrate them; their HELP topics, and a LEMU scenario with a USB
+      gamepad passed through to QEMU, which has none of its own
+
+**Exit criteria:** the keyboard and mouse that timed out behind hubs work from their first report; a UAS disk is read
+and written faster than through Bulk-Only Transport; QEMU's `usb-audio` plays and records through the mixer, in
+native programs and in the VDM; a USB gamepad passed through to QEMU moves a DOS game's player through the game port.
+
+---
+
+## M24. Bluetooth
 
 DOS64 talks to Bluetooth devices through the controllers built into laptops and the USB dongles, which are USB
 devices of Bluetooth's own class (HCI over USB). Paired devices are kept, and come back by themselves: a keyboard or a
 mouse switched on again, or back in range, reconnects with no command, and so does the computer to its headphones
 when DOS64 starts. Keyboards and mice reach the kernel's keyboard and mouse as USB ones do, so the access aids and the
-VDM see them alike; gamepads reach the joystick interface once the backlog's joystick task has made it; headphones and
+VDM see them alike; gamepads reach the joystick interface once M23's joystick task has made it; headphones and
 speakers are audio devices of the kernel's mixer (D163). QEMU has no Bluetooth controller: the scenarios pass a real
 controller through to the VM, and the exit criteria are on real hardware.
 
@@ -1269,7 +1297,7 @@ controller through to the VM, and the exit criteria are on real hardware.
       as Sony's DualShock 4 and DualSense, and Xbox's wireless controllers, each as a task when it is taken on
 - [ ] Headphones and speakers: A2DP's AVDTP signalling, an SBC encoder, and the stream as an output device of the
       kernel's mixer, chosen with MIXER like any other; the volume through AVRCP's absolute volume
-- [ ] Headsets' microphones: HFP's audio over SCO (the USB transport's isochronous endpoints, after the backlog's
+- [ ] Headsets' microphones: HFP's audio over SCO (the USB transport's isochronous endpoints, after M23's
       isochronous transfers), with CVSD and mSBC, as an input device of the mixer, and their call buttons as keys
 - [ ] Each driver's and `BLUETOOTH`'s HELP topics, and a LEMU scenario with a controller passed through to QEMU
 
@@ -1280,7 +1308,7 @@ and MIXER's test sound plays in the headphones; a device switched off and on aga
 
 ---
 
-## M24. Video drivers
+## M25. Video drivers
 
 DOS64 draws on the framebuffer the firmware's GOP leaves it, in the mode the loader chose before leaving UEFI's boot
 services (D012, D076), as Linux's efifb and simpledrm do: it works on every UEFI computer, but the mode cannot change
@@ -1375,27 +1403,14 @@ Wanted someday, not scheduled in any milestone.
       88h, XDFCOPY from 3Fh on, and XDFCOPY formats that head with sectors up to A5h, which XDF.COM's map passes; an
       ED XDF disk is needed to find out which is right
 - [ ] VDM: screenshots and video capture, with zlib-ng and libpng (D085)
-- [ ] USB Attached SCSI (UAS) driver for USB mass storage, alongside Bulk-Only Transport
 - [ ] Wi-Fi: Intel's AX200/AX210 family first (`8086:2725`, seen on real hardware), with linux-firmware's iwlwifi
       microcode, scanning, WPA2/WPA3-Personal, and NET.CFG settings for the network's name and passphrase
-- [ ] Joysticks and gamepads: a kernel joystick interface (each device's axes, buttons and hats, and a system call
-      for programs, decided in the decision log), USB HID joysticks and gamepads read from their report descriptors,
-      Xbox controllers' own protocol (not HID), and the VDM's game port (port 201h and INT 15h AH=84h) fed from the
-      first one; a `JOYSTICK` program to see and calibrate them; their HELP topics, and a LEMU scenario with a USB
-      gamepad passed through to QEMU, which has none of its own
 - [ ] The kernel log on COM1 only when the loader says so: a `log=serial` setting of LOADER.INI, passed in BootInfo's
       flags, without which the kernel writes nothing of its own to COM1 (log lines, the debug monitor's), leaving the
       port to programs and to SerialKeys; the log still goes to its ring, so KLOG$ reads all of it as before; the
       test images and the LEMU scenarios, which wait for the log's lines on COM1, set it, and TESTING.md says so
 - [ ] ShowSounds in graphics modes: its symbol and its flash drawn over DOS64's graphics modes and the VDM's frames,
       and the VDM's emulated PC speaker shown as another program's sound (D237)
-- [ ] USB isochronous transfers on xHCI, EHCI, OHCI and UHCI, which every host driver refuses today: a stream of
-      transfers queued ahead, one each (micro)frame, with their lengths and status given back; the USB audio driver
-      and M23's headset microphones need them
-- [ ] USB audio devices: the USB Audio Class 1 and 2 (headsets, speakers, microphones and sound cards), their playback
-      and capture streams as output and input devices of the kernel's mixer (D163) at the rates and formats they
-      take, their volume and mute through their feature units, plugged in and out at any time; chosen with MIXER like
-      any other; its HELP topic and a LEMU scenario with QEMU's `usb-audio`, heard with LEMU's sound tool
 - [ ] Virtual CD-ROM drives: ISO images and CUE/BIN images (data tracks and CD audio tracks) mounted as CD-ROM drive
       letters, with a command to mount and eject them; the VDM sees them as real CD-ROMs, answering MSCDEX's calls
       (INT 2Fh AX=15xxh) and its device driver requests, CD audio playing from the image's audio tracks
@@ -1412,10 +1427,6 @@ Wanted someday, not scheduled in any milestone.
       accept it once or always, then tries again
 - [ ] AFP over TCP client: AppleShare and macOS file servers' volumes as drive letters through the redirector (DSI,
       AFP 2.x and 3.x, DHX2 logon), long names and resource forks kept out of the way of DOS programs
-- [ ] USB HID: find why some devices time out on their first interrupt transfer (seen with keyboard `2109:8888` and
-      mouse `258a:1007` behind hubs on real hardware), though they work afterwards
-- [ ] USB audio devices (USB Audio Class 1 and 2): playback, and recording where the device has it, through the
-      native audio API and the VDM's sound cards, as HDA and AC97 do (M16)
 - [ ] virtio-blk disk driver: QEMU's virtio disks (`virtio-blk-pci`, legacy, transitional and modern) as block
       devices with drive letters, as AHCI and NVMe disks have
 - [ ] Installable file systems: file system drivers as `.IFS` files, loaded by a new `IFS=` directive in CONFIG.SYS,
