@@ -1154,6 +1154,10 @@ Wanted someday, not scheduled in any milestone.
       from the servers given to it, set in its settings or given by DHCP (option 42), with the time zone's offset, and
       a resident part that keeps the clock in step at an interval; its HELP topic and a LEMU scenario. `CONFIGURE`'s
       NTP time updates turn it on
+- [ ] Checksum programs in `\DOS64`: `MD5SUM`, `SHA1SUM`, `SHA256SUM` and `XXHSUM` (xxHash's XXH32, XXH64 and
+      XXH3), which print a file's sum or check a list of sums as GNU coreutils' and xxHash's programs do (`-c`); MD5,
+      SHA-1 and SHA-256 from Mbed TLS, xxHash as a `third_party` submodule; their HELP topics and a LEMU scenario
+      that checks sums made on Linux
 
 ---
 
