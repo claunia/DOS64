@@ -105,6 +105,27 @@ TEST_F(Locks, ClosingDropsTheOwnersLocks)
     EXPECT_FALSE(locks_allow(&file, a, 20, 10));
 }
 
+TEST_F(Locks, AnOwnersRangesAreFound)
+{
+    ASSERT_EQ(locks_add(&file, a, 0, 10), LOCK_OK);
+    ASSERT_EQ(locks_add(&file, b, 10, 10), LOCK_OK);
+    ASSERT_EQ(locks_add(&other, a, 40, 5), LOCK_OK);
+
+    unsigned at = 0, found = 0;
+    uint64_t start, length, sum = 0;
+
+    while(locks_next(a, &at, &start, &length))
+    {
+        found++;
+        sum += start + length;
+    }
+
+    EXPECT_EQ(found, 2u);
+    EXPECT_EQ(sum, 55u);
+    at = 0;
+    EXPECT_FALSE(locks_next(a_child, &at, &start, &length));
+}
+
 TEST_F(Locks, TheTableFills)
 {
     for(unsigned i = 0; i < LOCKS_MAX; i++) ASSERT_EQ(locks_add(&file, a, i * 2, 1), LOCK_OK);

@@ -100,6 +100,49 @@ static share_answer may_share(const fs_volume *volume, const fs_entry *entry, ui
 }
 
 /**
+ * Opens a file through its volume's driver. A filesystem others share, as a server's, is told the access and the
+ * sharing, from DOS's sharing mode: compatibility mode, which other computers do not know, shares as deny none does,
+ * as Windows' OpenFile has it. Its refusal is tried again as DOS64's own are.
+ */
+static fs_status open_entry(fs_volume *volume, const fs_entry *entry, uint32_t mode, fs_file **file)
+{
+    const fs_driver *d = volume->driver;
+
+    if(!d->file_open_shared) return d->file_open(volume, entry, file);
+
+    uint32_t access  = mode & DOS64_OPEN_ACCESS;
+    unsigned wants   = access == DOS64_OPEN_READ    ? FS_OPEN_READ
+                       : access == DOS64_OPEN_WRITE ? FS_OPEN_WRITE
+                                                    : (unsigned)(FS_OPEN_READ | FS_OPEN_WRITE);
+    unsigned sharing = 0;
+
+    switch(mode & DOS64_OPEN_SHARE)
+    {
+        case DOS64_OPEN_SHARE_DENY_ALL:
+            break;
+        case DOS64_OPEN_SHARE_DENY_WRITE:
+            sharing = FS_SHARE_READ;
+            break;
+        case DOS64_OPEN_SHARE_DENY_READ:
+            sharing = FS_SHARE_WRITE;
+            break;
+        default:
+            sharing = FS_SHARE_READ | FS_SHARE_WRITE;
+            break;
+    }
+
+    fs_status status = d->file_open_shared(volume, entry, wants, sharing, file);
+
+    for(unsigned i = 0; status == FS_SHARING_VIOLATION && i < share_retries; i++)
+    {
+        timer_sleep(share_pause);
+        status = d->file_open_shared(volume, entry, wants, sharing, file);
+    }
+
+    return status;
+}
+
+/**
  * Opens or creates the file of a path for an entry of the system file table; the passwords given after its names
  * have been taken out into @p given (D239).
  */
@@ -179,7 +222,7 @@ static int64_t open_path(const char *path, uint32_t mode, uint8_t attributes, co
 
     if(!f) return SYSCALL_ERROR(DOS64_E_TOO_MANY_OPEN);
 
-    if((status = volume->driver->file_open(volume, &entry, &f->file)) != FS_OK)
+    if((status = open_entry(volume, &entry, mode, &f->file)) != FS_OK)
     {
         sft_release(f);
         return syscall_fs_error(status);
@@ -299,13 +342,19 @@ static lock_file lock_file_of(const open_file *f) { return (lock_file){f->volume
  * Whether the running program may read or write @p length bytes of @p f at its position: no other's lock covers them.
  * A file in compatibility mode meets a lock as a critical error, as DOS had it.
  */
+/** A read or write met another's lock: a critical error for a file in compatibility mode. */
+static void lock_met(const open_file *f, bool writing)
+{
+    if((f->mode & DOS64_OPEN_SHARE) == DOS64_OPEN_SHARE_COMPAT) critical_note_sharing(f->drive, writing);
+}
+
 static int64_t check_locks(open_file *f, size_t length, bool writing)
 {
     lock_file file = lock_file_of(f);
 
     if(locks_allow(&file, (lock_owner){f, process_current()->id}, f->position, length)) return 0;
 
-    if((f->mode & DOS64_OPEN_SHARE) == DOS64_OPEN_SHARE_COMPAT) critical_note_sharing(f->drive, writing);
+    lock_met(f, writing);
 
     return SYSCALL_ERROR(DOS64_E_LOCK_VIOLATION);
 }
@@ -336,6 +385,8 @@ int64_t files_read(int64_t handle, void *buffer, size_t length)
     f->position += done;
 
     if(read == FS_IO_ERROR) critical_note(f->drive, NULL, false, (int64_t)done);
+
+    if(read == FS_LOCK_VIOLATION) lock_met(f, false);
 
     return read == FS_OK ? (int64_t)done : syscall_fs_error(read);
 }
@@ -382,6 +433,8 @@ int64_t files_write(int64_t handle, const void *buffer, size_t length)
     if(f->position > f->size) f->size = f->position;
 
     if(written == FS_IO_ERROR || written == FS_READ_ONLY) critical_note(f->drive, NULL, true, (int64_t)done);
+
+    if(written == FS_LOCK_VIOLATION) lock_met(f, true);
 
     // A short write on a full disk is not an error: the count says it.
     return written == FS_OK || (written == FS_NO_SPACE && done) ? (int64_t)done : syscall_fs_error(written);
@@ -527,15 +580,29 @@ static int64_t sys_lock(syscall_frame *frame)
 
     if(!f->file || SYSCALL_ARG3(frame) > DOS64_UNLOCK_RANGE) return SYSCALL_ERROR(DOS64_E_INVALID_FUNCTION);
 
-    lock_file   file   = lock_file_of(f);
-    lock_owner  owner  = {f, p->id};
-    lock_status status = SYSCALL_ARG3(frame) == DOS64_LOCK_RANGE
-                             ? locks_add(&file, owner, SYSCALL_ARG1(frame), SYSCALL_ARG2(frame))
-                             : locks_remove(&file, owner, SYSCALL_ARG1(frame), SYSCALL_ARG2(frame));
+    lock_file   file  = lock_file_of(f);
+    lock_owner  owner = {f, p->id};
+    bool        lock  = SYSCALL_ARG3(frame) == DOS64_LOCK_RANGE;
+    uint64_t    start = SYSCALL_ARG1(frame), length = SYSCALL_ARG2(frame);
+    lock_status status = lock ? locks_add(&file, owner, start, length) : locks_remove(&file, owner, start, length);
 
-    return status == LOCK_OK     ? 0
-           : status == LOCK_FULL ? SYSCALL_ERROR(DOS64_E_SHARING_BUFFER_FULL)
-                                 : SYSCALL_ERROR(DOS64_E_LOCK_VIOLATION);
+    if(status == LOCK_FULL) return SYSCALL_ERROR(DOS64_E_SHARING_BUFFER_FULL);
+
+    if(status != LOCK_OK) return SYSCALL_ERROR(DOS64_E_LOCK_VIOLATION);
+
+    // A server's other clients are kept out too; what it refuses, DOS64 does not keep.
+    if(f->volume->driver->file_lock)
+    {
+        fs_status remote = f->volume->driver->file_lock(f->file, start, length, lock);
+
+        if(remote != FS_OK && lock)
+        {
+            locks_remove(&file, owner, start, length);
+            return syscall_fs_error(remote);
+        }
+    }
+
+    return 0;
 }
 
 static int64_t sys_set_file_times(syscall_frame *frame)

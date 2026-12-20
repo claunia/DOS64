@@ -60,6 +60,12 @@ lock_status locks_remove(const lock_file *file, lock_owner owner, uint64_t start
 /** Whether @p owner may read or write @p length bytes of @p file from @p start: no one else's lock overlaps them. */
 bool locks_allow(const lock_file *file, lock_owner owner, uint64_t start, uint64_t length);
 
+/**
+ * Finds the next range @p owner has, from @p *at, which starts at 0: false when there is none. For the ranges a server
+ * holds for the owner too, to unlock there before locks_drop().
+ */
+bool locks_next(lock_owner owner, unsigned *at, uint64_t *start, uint64_t *length);
+
 /** Unlocks every range @p owner has: its process closed its last handle of the entry, or ended. */
 void locks_drop(lock_owner owner);
 

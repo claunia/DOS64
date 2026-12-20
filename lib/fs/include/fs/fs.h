@@ -60,10 +60,18 @@ extern "C"
         FS_NAME_INVALID,
         FS_NO_MEMORY,
         FS_UNSUPPORTED,
-        FS_NOT_READY,    ///< The drive has no media in it.
-        FS_LOCKED,       ///< The volume is locked by a program, or has files open and cannot be locked.
-        FS_BAD_PASSWORD  ///< The entry has a password, which was not given (D239).
+        FS_NOT_READY,          ///< The drive has no media in it.
+        FS_LOCKED,             ///< The volume is locked by a program, or has files open and cannot be locked.
+        FS_BAD_PASSWORD,       ///< The entry has a password, which was not given (D239).
+        FS_SHARING_VIOLATION,  ///< Another open of the file, as a server's other client's, keeps it from this one.
+        FS_LOCK_VIOLATION      ///< Another has the bytes locked, or the range to unlock was not locked.
     } fs_status;
+
+/// file_open_shared's access, and what it lets other opens of the file do.
+#define FS_OPEN_READ   0x01
+#define FS_OPEN_WRITE  0x02
+#define FS_SHARE_READ  0x01
+#define FS_SHARE_WRITE 0x02
 
 /// DOS attributes.
 #define FS_ATTR_READ_ONLY 0x01
@@ -213,6 +221,21 @@ extern "C"
          * a NULL @p entry, only tells whether the volume can.
          */
         fs_status (*set_drdos_password)(fs_volume *volume, const fs_entry *entry, uint16_t hash, uint16_t rights);
+
+        /**
+         * Opens a file for a program, for @p access (FS_OPEN_*), letting other opens do @p sharing (FS_SHARE_*), on
+         * filesystems that others share, such as a server's: FS_SHARING_VIOLATION when they keep it out. NULL where
+         * DOS64's own sharing check is enough, and file_open is used.
+         */
+        fs_status (*file_open_shared)(fs_volume *volume, const fs_entry *entry, unsigned access, unsigned sharing,
+                                      fs_file **file);
+
+        /**
+         * Locks @p length bytes of an open file from @p start for the others that share the filesystem, or unlocks
+         * a range locked before, exactly, when @p lock is false: FS_LOCK_VIOLATION when it cannot. NULL where DOS64's
+         * own locks are enough.
+         */
+        fs_status (*file_lock)(fs_file *file, uint64_t start, uint64_t length, bool lock);
     };
 
     /** A short English description of a status. */

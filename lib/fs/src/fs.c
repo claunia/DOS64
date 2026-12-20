@@ -65,6 +65,10 @@ const char *fs_status_text(fs_status status)
             return "locked";
         case FS_BAD_PASSWORD:
             return "invalid password";
+        case FS_SHARING_VIOLATION:
+            return "sharing violation";
+        case FS_LOCK_VIOLATION:
+            return "lock violation";
     }
 
     return "unknown error";

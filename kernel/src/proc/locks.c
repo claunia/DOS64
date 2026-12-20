@@ -109,6 +109,20 @@ void locks_drop(lock_owner owner)
         }
 }
 
+bool locks_next(lock_owner owner, unsigned *at, uint64_t *start, uint64_t *length)
+{
+    for(; *at < LOCKS_MAX; ++*at)
+        if(locks[*at].used && same_owner(locks[*at].owner, owner))
+        {
+            *start  = locks[*at].start;
+            *length = locks[*at].length;
+            ++*at;
+            return true;
+        }
+
+    return false;
+}
+
 void locks_drop_entry(const void *entry)
 {
     for(unsigned i = 0; i < LOCKS_MAX; i++)

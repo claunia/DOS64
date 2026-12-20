@@ -146,7 +146,21 @@ int64_t handle_close(process *p, int64_t handle)
 
     for(int h = 0; h < PROCESS_HANDLES && !still; h++) still = p->handles[h] == f;
 
-    if(!still && f->file) locks_drop((lock_owner){f, p->id});
+    if(!still && f->file)
+    {
+        lock_owner owner = {f, p->id};
+
+        // A server holds them too, while another process keeps the entry open; closing it ends them all there.
+        if(f->references > 1 && f->volume->driver->file_lock)
+        {
+            uint64_t start, length;
+
+            for(unsigned at = 0; locks_next(owner, &at, &start, &length);)
+                f->volume->driver->file_lock(f->file, start, length, false);
+        }
+
+        locks_drop(owner);
+    }
 
     sft_release(f);
 

@@ -123,6 +123,10 @@ int64_t syscall_fs_error(fs_status status)
             return SYSCALL_ERROR(DOS64_E_ACCESS_DENIED);
         case FS_BAD_PASSWORD:
             return SYSCALL_ERROR(DOS64_E_INVALID_PASSWORD);
+        case FS_SHARING_VIOLATION:
+            return SYSCALL_ERROR(DOS64_E_SHARING_VIOLATION);
+        case FS_LOCK_VIOLATION:
+            return SYSCALL_ERROR(DOS64_E_LOCK_VIOLATION);
         case FS_NOT_FS:
         case FS_CORRUPT:
         case FS_IO_ERROR:
