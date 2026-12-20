@@ -63,6 +63,12 @@ bool dos64_wget_directory_p(const dos64_file_info *info);
 /** The directory WGET.EXE is in, Wget's home on DOS64 and where wget.ini is; malloc'd. */
 char *dos64_wget_directory(void);
 
+/** Keeps @p name, a temporary file, to delete once it is closed: an open file cannot be deleted (D261). */
+void dos64_wget_temporary(const char *name);
+
+/** Deletes the temporary files kept, those closed; the others at exit. */
+void dos64_wget_temporaries_delete(void);
+
 /** A broken-down UTC time as seconds since the epoch, as C23's timegm() gives it. */
 time_t dos64_wget_utc(const struct tm *fields);
 

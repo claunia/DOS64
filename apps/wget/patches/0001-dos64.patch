@@ -12,7 +12,7 @@ dos64_get_info(), opened, created only when absent with DOS64_OPEN_EXCLUSIVE, re
 times with DOS64's calls, deleted with ISO C's remove(), and need no inode check, as DOS has no links; -A, -R, -I, -X
 and FTP's globs match with DOS's wildcards; the clock is dos64_microseconds(); the console's width is its text mode's;
 -O - makes standard output binary; -b goes on in the foreground, writing to its log; --ask-password reads the console
-unseen; --use-askpass runs its program through COMMAND.COM into a file; WARC's temporary files are deleted once open;
+unseen; --use-askpass runs its program through COMMAND.COM into a file; WARC's temporary files are deleted once closed;
 HSTS's database is any regular file, as on Windows, and is not locked, as DOS64 runs one program at a time.
 POSIX's headers are left out of DOS64's build, strcasecmp() is gnulib's c_strcasecmp(), fseeko() and ftello() the
 SDK's dos64_fseek64() and dos64_ftell64(), and gnulib's ISO C modules give getline(), memrchr(), strchrnul() and
@@ -2940,14 +2940,25 @@ strtok_r().
      }
  #endif /* HAVE_LIBZ */
  
-@@ -1283,6 +1289,46 @@
+@@ -1277,12 +1283,57 @@
+       log_set_warc_log_fp (NULL);
+     }
+ 
++#ifdef __DOS64__
++  /* The temporary files, closed by now.  */
++  dos64_wget_temporaries_delete ();
++#endif
++
+   xfree (warc_current_filename);
+ }
+ 
  /* Creates a temporary file for writing WARC output.
     The temporary file will be created in opt.warc_tempdir.
     Returns the pointer to the temporary file, or NULL. */
 +#ifdef __DOS64__
 +/* DOS64: a new file in --warc-tempdir, %TEMP%, %TMP% or the current
-+   directory, deleted once open: DOS64 keeps a deleted file's clusters
-+   while it is open, and frees them when it closes.  */
++   directory.  An open file cannot be deleted (D261): its name is kept,
++   and it is deleted once closed, when the WARC files are, or at exit.  */
 +FILE *
 +warc_tempfile (void)
 +{
@@ -2975,7 +2986,7 @@ strtok_r().
 +        continue;
 +      if (handle < 0)
 +        return NULL;
-+      dos64_delete (filename);
++      dos64_wget_temporary (filename);
 +      file = dos64_fdopen ((int) handle, "wb+");
 +      if (!file)
 +        dos64_close (handle);
@@ -2987,7 +2998,7 @@ strtok_r().
  FILE *
  warc_tempfile (void)
  {
-@@ -1322,6 +1368,7 @@
+@@ -1322,6 +1373,7 @@
    return fdopen (fd, "wb+");
  #endif /* def __VMS [else] */
  }
@@ -2995,7 +3006,7 @@ strtok_r().
  
  
  /* Writes a request record to the WARC file.
-@@ -1510,8 +1557,15 @@
+@@ -1510,8 +1562,15 @@
                /* Remove the payload from the file. */
                if (payload_offset > 0)
                  {
@@ -3011,7 +3022,7 @@ strtok_r().
                  }
  
                /* Send the original payload digest. */
-@@ -1532,8 +1586,8 @@
+@@ -1532,8 +1591,8 @@
  
    warc_uuid_str (response_uuid, sizeof (response_uuid));
  

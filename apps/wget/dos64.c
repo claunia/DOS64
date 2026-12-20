@@ -183,6 +183,46 @@ char const *quote_n(int n, char const *arg) { return quotearg_n_style(n, locale_
 
 char const *quote(char const *arg) { return quote_n(0, arg); }
 
+/** The temporary files to delete, one after the other, each with its terminator. */
+static char  *temporaries;
+static size_t temporaries_length;
+
+void dos64_wget_temporaries_delete(void)
+{
+    size_t kept = 0;
+
+    for(size_t at = 0; at < temporaries_length;)
+    {
+        size_t length = strlen(temporaries + at) + 1;
+
+        // Still open: kept for later.
+        if(dos64_delete(temporaries + at) == -DOS64_E_SHARING_VIOLATION)
+        {
+            memmove(temporaries + kept, temporaries + at, length);
+            kept += length;
+        }
+
+        at += length;
+    }
+
+    temporaries_length = kept;
+}
+
+void dos64_wget_temporary(const char *name)
+{
+    static bool registered;
+    size_t      length = strlen(name) + 1;
+    char       *grown  = realloc(temporaries, temporaries_length + length);
+
+    if(!grown) return;
+
+    if(!registered) registered = atexit(dos64_wget_temporaries_delete) == 0;
+
+    temporaries = grown;
+    memcpy(temporaries + temporaries_length, name, length);
+    temporaries_length += length;
+}
+
 time_t dos64_wget_utc(const struct tm *fields)
 {
     // Days since 1970-01-01 of a date of the proleptic Gregorian calendar.
