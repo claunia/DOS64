@@ -1157,7 +1157,30 @@ DOS64 a computer the iPhone trusts, from what libimobiledevice and usbmuxd show 
 **Exit criteria:** on real hardware, a recent iPhone with Personal Hotspot shows the Trust prompt once, then gets
 DHCP, PING and DNS through `IPHETH.SYS` each time it is plugged in.
 
-## M23. Claunia's Rapid BASIC
+## M23. Wi-Fi
+
+DOS64 joins wireless networks: a Wi-Fi card is a network card like any other to the stack above it, with a network to
+find and join first. The drivers take their devices' firmware from linux-firmware, bundled with its licenses.
+
+- [ ] Wi-Fi: Intel's AX200/AX210 family first (`8086:2725`, seen on real hardware), with linux-firmware's iwlwifi
+      microcode, scanning, WPA2/WPA3-Personal, and NET.CFG settings for the network's name and passphrase
+- [ ] Wi-Fi in `NET`, `IPCONFIG` and `NET.CFG`: `NET` lists the networks in range with their strength and security,
+      joins one by its name and passphrase and leaves it; `IPCONFIG` shows a wireless card's network, signal and
+      security with its addresses; `NET.CFG` keeps the networks to join when DOS64 starts, with their passphrases;
+      their `/?` texts and HELP topics
+- [ ] Wi-Fi over USB: a driver for Realtek's RTL8811CU (`0bda:c811`, 802.11ac, one stream; Linux's `rtw88_8821cu`),
+      with linux-firmware's `rtw88` firmware for it, with the scanning, WPA2/WPA3-Personal and NET.CFG settings of the
+      first Wi-Fi task
+- [ ] Wi-Fi over USB: a driver for TP-Link's TL-WN725N (`0bda:8179`, Realtek's RTL8188EUS, 802.11n at 2.4 GHz, one
+      stream; Linux's `rtl8xxxu`), with linux-firmware's firmware for it, as the RTL8811CU's
+
+**Exit criteria:** on real hardware, each of the three adapters lists the networks in range, joins a WPA2 and a WPA3
+network from `NET` and from `NET.CFG` when DOS64 starts, gets an address by DHCP and answers PING; `IPCONFIG` shows
+the network joined.
+
+---
+
+## M24. Claunia's Rapid BASIC
 
 Claunia's Rapid BASIC, `RBASIC.EXE`, is a clone of QBasic 1.1 with all its features: the language, its IDE and its
 debugger. It also compiles programs to executables. `QBASIC.COM` only runs `RBASIC.EXE`, so that `QBASIC` starts it,
@@ -1257,7 +1280,7 @@ program is written, debugged and compiled to an executable that runs.
 
 ---
 
-## M24. More USB devices
+## M25. More USB devices
 
 USB devices beyond the keyboards, mice, hubs and Bulk-Only disks of M11: faster disks, sound, game controllers, and
 the isochronous transfers that sound needs.
@@ -1267,7 +1290,7 @@ the isochronous transfers that sound needs.
 - [ ] USB Attached SCSI (UAS) driver for USB mass storage, alongside Bulk-Only Transport
 - [ ] USB isochronous transfers on xHCI, EHCI, OHCI and UHCI, which every host driver refuses today: a stream of
       transfers queued ahead, one each (micro)frame, with their lengths and status given back; the USB audio driver
-      and M25's headset microphones need them
+      and M26's headset microphones need them
 - [ ] USB audio devices: the USB Audio Class 1 and 2 (headsets, speakers, microphones and sound cards), their playback
       and capture streams as output and input devices of the kernel's mixer (D163) at the rates and formats they
       take, their volume and mute through their feature units, plugged in and out at any time; chosen with MIXER like
@@ -1290,13 +1313,13 @@ an SR9700 adapter gets an address by DHCP and answers PING on real hardware.
 
 ---
 
-## M25. Bluetooth
+## M26. Bluetooth
 
 DOS64 talks to Bluetooth devices through the controllers built into laptops and the USB dongles, which are USB
 devices of Bluetooth's own class (HCI over USB). Paired devices are kept, and come back by themselves: a keyboard or a
 mouse switched on again, or back in range, reconnects with no command, and so does the computer to its headphones
 when DOS64 starts. Keyboards and mice reach the kernel's keyboard and mouse as USB ones do, so the access aids and the
-VDM see them alike; gamepads reach the joystick interface once M24's joystick task has made it; headphones and
+VDM see them alike; gamepads reach the joystick interface once M25's joystick task has made it; headphones and
 speakers are audio devices of the kernel's mixer (D163). QEMU has no Bluetooth controller: the scenarios pass a real
 controller through to the VM, and the exit criteria are on real hardware.
 
@@ -1307,7 +1330,7 @@ controller through to the VM, and the exit criteria are on real hardware.
 - [ ] The USB transport: controllers of Bluetooth's USB class (E0h/01h/01h), HCI commands on the control endpoint,
       events on the interrupt endpoint, ACL data on the bulk endpoints; a controller plugged in or out at any time
 - [ ] Firmware: Intel's controllers (such as `8087:0032`, AX210's) load linux-firmware's `ibt-*` files before they
-      answer, and Realtek's theirs; the files are bundled with their licenses, as the backlog's Wi-Fi will bundle
+      answer, and Realtek's theirs; the files are bundled with their licenses, as M23's Wi-Fi drivers bundle
       iwlwifi's
 - [ ] HCI and L2CAP: the controller reset, its address and features read, inquiry and LE scanning, connections made
       and taken, L2CAP channels over them, for BR/EDR and LE
@@ -1327,7 +1350,7 @@ controller through to the VM, and the exit criteria are on real hardware.
       as Sony's DualShock 4 and DualSense, and Xbox's wireless controllers, each as a task when it is taken on
 - [ ] Headphones and speakers: A2DP's AVDTP signalling, an SBC encoder, and the stream as an output device of the
       kernel's mixer, chosen with MIXER like any other; the volume through AVRCP's absolute volume
-- [ ] Headsets' microphones: HFP's audio over SCO (the USB transport's isochronous endpoints, after M24's
+- [ ] Headsets' microphones: HFP's audio over SCO (the USB transport's isochronous endpoints, after M25's
       isochronous transfers), with CVSD and mSBC, as an input device of the mixer, and their call buttons as keys
 - [ ] Each driver's and `BLUETOOTH`'s HELP topics, and a LEMU scenario with a controller passed through to QEMU
 
@@ -1338,7 +1361,7 @@ and MIXER's test sound plays in the headphones; a device switched off and on aga
 
 ---
 
-## M26. Source-level debugging
+## M27. Source-level debugging
 
 `DEBUG` becomes a source-level debugger for the programs and DLLs the SDK builds, in place of porting LLDB or GDB. It
 reads the debugging information the SDK puts in them, follows the program by its source lines, and shows its
@@ -1417,7 +1440,7 @@ as well as at its prompt.
 
 ---
 
-## M27. Installable file systems
+## M28. Installable file systems
 
 File systems that DOS64 reads from drivers loaded only when they are needed, beside the FAT, exFAT and ISO 9660 that
 the kernel has built in, so that the disks of Windows and Linux can be read.
@@ -1434,7 +1457,7 @@ names included, as they are on the systems that wrote them.
 
 ---
 
-## M28. More network file systems
+## M29. More network file systems
 
 Network drives beyond SMB's of M15, through the same redirector: NFS's exports from Unix servers, SMB over QUIC
 across the Internet, and AFP's volumes from AppleShare and macOS servers.
@@ -1457,7 +1480,7 @@ included.
 
 ---
 
-## M29. Virtual machine shared folders
+## M30. Virtual machine shared folders
 
 The folders that VMware and VirtualBox share with their guests, as drive letters through the redirector, as SMB's
 shares are (D147).
@@ -1474,7 +1497,7 @@ shares are (D147).
 
 ---
 
-## M30. SDK samples
+## M31. SDK samples
 
 The SDK's API gathered in `<dos64.h>`, as DOS compilers had it in `<dos.h>`, and many samples that show it. Each sample
 lives in its own directory of `sdk/samples/`, builds on the host and, with `MAKE` and `NINJA`, in `\DEV\SAMPLES` on
@@ -1562,11 +1585,11 @@ and Open Watcom 2.0, but the samples are written for DOS64 and their code is nev
 
 ### Joysticks and other devices
 
-- [ ] `joystick`: every joystick and gamepad with its axes, buttons and hats shown as they move (M24)
+- [ ] `joystick`: every joystick and gamepad with its axes, buttons and hats shown as they move (M25)
 - [ ] `usbdevs`: the USB devices attached, with their IDs, classes, speeds and the hubs they hang from, refreshed as
       they come and go
 - [ ] `pcidevs`: the PCI functions with their IDs, classes and resources, and the names DOS64 knows for them
-- [ ] `btdevs`: the Bluetooth devices paired and in range, with their kinds and battery levels (M25)
+- [ ] `btdevs`: the Bluetooth devices paired and in range, with their kinds and battery levels (M26)
 - [ ] `power`: the battery's charge and state, the power source, and the sleep and power-off settings
 - [ ] `uefivars`: the UEFI variables listed with their GUIDs and sizes, and one read and shown
 - [ ] `smbios`: the machine's maker, model, BIOS, processors, memory slots and serial numbers from SMBIOS
@@ -1615,7 +1638,7 @@ and Open Watcom 2.0, but the samples are written for DOS64 and their code is nev
 
 ---
 
-## M31. Video drivers
+## M32. Video drivers
 
 DOS64 draws on the framebuffer the firmware's GOP leaves it, in the mode the loader chose before leaving UEFI's boot
 services (D012, D076), as Linux's efifb and simpledrm do: it works on every UEFI computer, but the mode cannot change
@@ -1719,8 +1742,6 @@ Wanted someday, not scheduled in any milestone.
       88h, XDFCOPY from 3Fh on, and XDFCOPY formats that head with sectors up to A5h, which XDF.COM's map passes; an
       ED XDF disk is needed to find out which is right
 - [ ] VDM: screenshots and video capture, with zlib-ng and libpng (D085)
-- [ ] Wi-Fi: Intel's AX200/AX210 family first (`8086:2725`, seen on real hardware), with linux-firmware's iwlwifi
-      microcode, scanning, WPA2/WPA3-Personal, and NET.CFG settings for the network's name and passphrase
 - [ ] The kernel log on COM1 only when the loader says so: a `log=serial` setting of LOADER.INI, passed in BootInfo's
       flags, without which the kernel writes nothing of its own to COM1 (log lines, the debug monitor's), leaving the
       port to programs and to SerialKeys; the log still goes to its ring, so KLOG$ reads all of it as before; the
@@ -1754,9 +1775,3 @@ Wanted someday, not scheduled in any milestone.
 - [ ] VDM: floppy emulation: diskette images mounted as the emulated machine's A: and B:, which DOS programs reach
       through INT 13h and the emulated floppy controller as real diskettes, with a way to mount, change and eject
       them
-- [ ] Wi-Fi over USB: a driver for Realtek's RTL8811CU (`0bda:c811`, 802.11ac, one stream; Linux's `rtw88_8821cu`),
-      with linux-firmware's `rtw88` firmware for it, after the backlog's Wi-Fi task, whose scanning, WPA2/WPA3-Personal
-      and NET.CFG settings it shares
-- [ ] Wi-Fi over USB: a driver for TP-Link's TL-WN725N (`0bda:8179`, Realtek's RTL8188EUS, 802.11n at 2.4 GHz, one
-      stream; Linux's `rtl8xxxu`), with linux-firmware's firmware for it, after the backlog's Wi-Fi task, as the
-      RTL8811CU's
