@@ -1,0 +1,158 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+
+This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
+Licensed under the GNU General Public License, version 3 or later; see <https://www.gnu.org/licenses/>.
+
+Printers and the network redirector for DOS programs (D266): LPT1 to LPT3 are the VDM's devices on DOS64's printers
+(VDM_PrinterDevice, in the VDM's printer.cpp) where DOSBox's LPT1 printed nothing, INT 17h prints on them, INT 21h
+AH=05h writes to the standard printer rather than stopping DOSBox, the end of a program prints what it printed while
+jobs are separate, and INT 21h AX=5D07h to 5D09h, 5E02h to 5E05h and 5F02h to 5F04h go to DOS64's redirector
+(VDM_NetworkFunction, in the VDM's redirect.cpp). Applies after 0028, which changes the same part of dos.cpp.
+
+--- a/src/dos/dos.cpp
++++ b/src/dos/dos.cpp
+@@ -456,6 +456,9 @@
+ 
+ // Whether the handler answered Abort during this call; given by the VDM.
+ bool VDM_CriticalAbortPending();
++
++// INT 21h's network functions on DOS64's redirector; given by the VDM.
++bool VDM_NetworkFunction();
+ #endif
+ 
+ static Bitu DOS_21Handler(void) {
+@@ -527,7 +530,16 @@
+ 		}
+ 		break;
+ 	case 0x05:		/* Write Character to PRINTER */
++#if defined(__DOS64__)
++		{
++			// To the standard printer, handle 4: PRN, which is LPT1.
++			uint8_t c = reg_dl;
++			uint16_t n = 1;
++			DOS_WriteFile(STDPRN, &c, &n);
++		}
++#else
+ 		E_Exit("DOS:Unhandled call %02X",reg_ah);
++#endif
+ 		break;
+ 	case 0x06:		/* Direct Console Output / Input */
+ 		switch (reg_dl) {
+@@ -1415,6 +1427,12 @@
+ 			break;
+ 		}
+ 	case 0x5d:					/* Network Functions */
++#if defined(__DOS64__)
++		// The redirector's: printers' jobs (AX=5D07h to 5D09h).
++		if (VDM_NetworkFunction()) {
++			break;
++		}
++#endif
+ 		if(reg_al == 0x06) {
+ 			SegSet16(ds,DOS_SDA_SEG);
+ 			reg_si = DOS_SDA_OFS;
+@@ -1427,6 +1445,12 @@
+ 		}
+ 		break;
+ 	case 0x5e:             /* Network and printer functions */
++#if defined(__DOS64__)
++		// Network printers' setup strings and modes (AX=5E02h to 5E05h).
++		if (VDM_NetworkFunction()) {
++			break;
++		}
++#endif
+ 		if (!reg_al) { // Get machine name
+ #if defined(__DOS64__)
+ 			// No machine name until DOS64 has a network (D111).
+@@ -1447,6 +1471,13 @@
+ 		CALLBACK_SCF(true);
+ 		break;
+ 	case 0x5f:               /* Network redirection */
++#if defined(__DOS64__)
++		// DOS64's redirection list, and redirecting printers and drives
++		// (AX=5F02h to 5F04h).
++		if (VDM_NetworkFunction()) {
++			break;
++		}
++#endif
+ 		reg_ax = 0x0001; // Failing it
+ 		CALLBACK_SCF(true);
+ 		break; 
+--- a/src/dos/dos_devices.cpp
++++ b/src/dos/dos_devices.cpp
+@@ -548,6 +548,11 @@
+ 	return device_name == req_name;
+ }
+ 
++#if defined(__DOS64__)
++// LPT1 to LPT3, on DOS64's; given by the VDM.
++DOS_Device *VDM_PrinterDevice(int index);
++#endif
++
+ void DOS_SetupDevices() {
+ 	DOS_Device * newdev;
+ 	newdev=new device_CON();
+@@ -555,9 +560,17 @@
+ 	DOS_Device * newdev2;
+ 	newdev2=new device_NUL();
+ 	DOS_AddDevice(newdev2);
++#if defined(__DOS64__)
++	// DOS64's printers, network printers included, where DOSBox's LPT1
++	// printed nothing.
++	for (int index = 0; index < 3; index++) {
++		DOS_AddDevice(VDM_PrinterDevice(index));
++	}
++#else
+ 	DOS_Device * newdev3;
+ 	newdev3=new device_LPT1();
+ 	DOS_AddDevice(newdev3);
++#endif
+ }
+ 
+ void DOS_ShutDownDevices()
+--- a/src/dos/dos_execute.cpp
++++ b/src/dos/dos_execute.cpp
+@@ -111,6 +111,12 @@
+ // Program execute/terminate support
+ // ***************************************************************************
+ 
++#if defined(__DOS64__)
++// The program's end prints what it printed, while jobs are separate; given by
++// the VDM.
++void VDM_PrinterProgramEnded();
++#endif
++
+ void DOS_Terminate(const uint16_t psp_seg, const bool is_terminate_and_stay_resident,
+                    const uint8_t exit_code)
+ {
+@@ -126,6 +132,10 @@
+ 		return;
+ 	}
+ 
++#if defined(__DOS64__)
++	VDM_PrinterProgramEnded();
++#endif
++
+ 	// Free files owned by process
+ 	if (!is_terminate_and_stay_resident) {
+ 		curpsp.CloseFiles();
+--- a/src/ints/bios.cpp
++++ b/src/ints/bios.cpp
+@@ -492,8 +492,17 @@
+ 	return CBRET_NONE;
+ }
+ 
++#if defined(__DOS64__)
++// INT 17h on DOS64's printers; given by the VDM.
++void VDM_PrinterInt17();
++#endif
++
+ static Bitu INT17_Handler(void) {
+ 	LOG(LOG_BIOS,LOG_NORMAL)("INT17:Function %X",reg_ah);
++#if defined(__DOS64__)
++	VDM_PrinterInt17();
++	return CBRET_NONE;
++#endif
+ 	switch (reg_ah) {
+ 	case 0x00:              /* PRINTER: Write Character */
+ 		reg_ah=1;	/* Report a timeout */

@@ -40,4 +40,10 @@ int64_t VDM_NativeHandle(const DOS_File &file);
 /** Whether a drive of the VDM, 0 for A:, is one of DOS64's. */
 bool VDM_IsDos64Drive(uint8_t drive);
 
+/** Mounts DOS64's drive @p drive, 0 for A:, which a DOS program has just connected to a share: false without it. */
+bool VDM_MountDrive(uint8_t drive);
+
+/** Takes away the VDM's drive @p drive, 0 for A:, whose share a DOS program has disconnected. */
+void VDM_UnmountDrive(uint8_t drive);
+
 #endif  // DOS64_VDM_DRIVE_H

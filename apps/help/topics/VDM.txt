@@ -38,6 +38,12 @@ What programs see:
   - Environment: DOS64's environment and the program's command line.
   - Network: a packet driver on INT 60h, on DOS64's first network card
     under an address of its own, for programs with their own TCP/IP.
+    DOS's redirector calls list, connect and disconnect DOS64's network
+    drives and printers (INT 21h AX=5F02h to 5F04h), and set network
+    printers' jobs, setup strings and modes.
+  - Printers: LPT1 to LPT3 and PRN print on DOS64's, a parallel port or a
+    printer share <NET> USE connected; INT 17h and INT 21h AH=05h too. A
+    printer that is not there is DOS's "Not ready" critical error.
 
 Sound:
 DOS programs get a Sound Blaster 16 (BLASTER=A220 I7 D1 H5 T6), an OPL3

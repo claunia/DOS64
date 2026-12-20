@@ -4796,3 +4796,18 @@ in `net/core/printers.c`, and the redirector the share, so that any redirector c
 - **One call.** `DOS64_SYS_NET_PRINTER`, the kernel's own rather than the redirector's, gets and sets the job mode,
   flushes, and gets and sets a printer's setup string and mode, for the VDM's INT 21h functions too. NET USE gained
   `dos64_net_use.printer` and NET's mapping list the printers after the drives, in bytes that were reserved.
+
+The VDM prints on DOS64's printers too (`dosbox/vdm/printer.cpp`, `redirect.cpp`, patch 0029). DOSBox has no printer:
+its LPT1 lost what was printed, INT 17h timed out and INT 21h AH=05h stopped it. The VDM's LPT1 to LPT3, PRN being
+LPT1, are DOS devices that write to DOS64's through a DOS64 handle each, opened when first printed on; INT 17h prints
+and reports a status through it, and AH=05h writes to the standard printer, handle 4. As the VDM is one DOS64 process
+for all its programs, it ends their jobs as DOS's redirector would have: closing a DOS file of the device closes the
+handle, which ends the job, and the end of a DOS program flushes what it printed while jobs are separate. A printer's
+error through a file is a character device's critical error, which the DOS program's INT 24h gets with AH's bit 7 set
+and the device's name in a header at BP:SI, or DOS's prompt, "Not ready writing device LPT3", shows; where DOSBox
+silently took the output of a printer that is not there, DOS programs now meet it as they met DOS's. INT 21h's network
+functions go to DOS64's: AX=5D07h to 5D09h and 5E02h to 5E05h to `DOS64_SYS_NET_PRINTER`, AX=5F02h to DOS64's
+redirection list, drives then printers, and AX=5F03h and 5F04h to NET USE's calls, with NET LOGON's user and the
+password the program gives. A drive connected that way is mounted in the VDM at once, and one disconnected taken away;
+a disk with no letter, which DOS let a program reach by its name, is refused, as DOS64's drives all have one. The user
+data AX=5F03h gives each entry the VDM keeps for AX=5F02h.

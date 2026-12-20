@@ -519,6 +519,23 @@ static void follow_directory(DOS_Drive &drive, char letter)
     drive.SetDir(short_path + 3);
 }
 
+bool VDM_MountDrive(uint8_t drive)
+{
+    dos64_drive_info info = {};
+
+    if(drive >= 'Z' - 'A' || sys(DOS64_SYS_DRIVE_INFO, drive + 1ULL, reinterpret_cast<uint64_t>(&info), 0, 0, 0, 0) < 0)
+        return false;
+
+    Drives.at(drive) = std::make_shared<Dos64Drive>(static_cast<char>('A' + drive), info);
+    mem_writeb(RealToPhysical(dos.tables.mediaid) + drive * 9, Drives.at(drive)->GetMediaByte());
+    return true;
+}
+
+void VDM_UnmountDrive(uint8_t drive)
+{
+    if(VDM_IsDos64Drive(drive)) Drives.at(drive).reset();
+}
+
 void VDM_MountDrives()
 {
     for(char letter = 'A'; letter < 'Z'; letter++)
