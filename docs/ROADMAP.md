@@ -950,12 +950,19 @@ hardware or feature does not apply).
         and a LEMU scenario, with a disk DR DOS 6 protected read on DOS64 and one DOS64 protected read on DR DOS 6
   - [x] `LOCK`: locks the computer until its password, up to 12 characters, or the system security's key once LOGIN
         has one, is typed, showing `LOCK.TXT`; its HELP topic and a LEMU scenario
-- [ ] `LOGIN`: DR-DOS 6's system security (User Guide, 2nd ed., 4.4): a User Key and a Master Key password, which
-      DR-DOS's SETUP set and DOS64's `CONFIGURE` (in the backlog) sets, turning security on and off with the Master Key;
-      CONFIG.SYS runs LOGIN at start-up, which shows `LOGIN.TXT` and asks for a key, and `LOGIN.ERR` after a wrong one;
-      `LOGIN` alone shows the directory of the security files, `\DRDOS` there, and `LOGIN dirpath` moves them; `LOCK`
-      takes the same keys; with security on, a system started from a diskette reaches no fixed disk until LOGIN has the
-      Master Key
+- `LOGIN`, DR-DOS 6's system security (User Guide, 2nd ed., 4.4), in steps:
+  - [ ] DR-DOS's system security on disk, as DR DOS 6's SETUP writes it (observed on the real system, the key's hash
+        learned from LOGIN.EXE): the Master Key's hash in the MBR, the secured partition types, USER.SYS with the User
+        Key's hash; written down before any code, and unit tested against what DR DOS 6 wrote
+  - [ ] The kernel's system security, decided in the decision log: secured partitions; the one DOS64 started from
+        reachable, the others closed until the Master Key is given; the security directory (`\DRDOS` on DR-DOS); the
+        system calls that check a key, give the Master Key, set the directory, and turn security on and off and set
+        the keys with the Master Key, for `CONFIGURE` (in the backlog); unit tested
+  - [ ] `LOGIN`: CONFIG.SYS runs it at start-up (`INSTALL=C:\DOS64\LOGIN.EXE dirpath`), which shows `LOGIN.TXT` and
+        takes the User Key or the Master Key, or only the Master Key when DOS64 did not start from a secured
+        partition, and `LOGIN.ERR` after a wrong one; `LOGIN` alone shows the security directory and `LOGIN dirpath`
+        changes it; its HELP topic and a LEMU scenario with a disk DR DOS 6 secured
+  - [ ] `LOCK` without a password takes the User Key or the Master Key when security is on
 - [x] CONFIG.SYS: DR-DOS 6's `HIBUFFERS`, `HIDEVICE`, `HIDOS` and `HIINSTALL`, its names of `BUFFERSHIGH`,
       `DEVICEHIGH`, `DOS=HIGH` and `INSTALLHIGH`
 - [ ] CONFIG.SYS: DR-DOS 6's directives that DOS64 does not take yet (User Guide, chapter 11): `CHAIN`, `DRIVPARM`,
