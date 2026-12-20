@@ -1,0 +1,969 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+
+This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
+Licensed under the GNU General Public License, version 3 or later; see <https://www.gnu.org/licenses/>.
+
+GNU gzip on DOS64's API, without POSIX (D111), beside its Unix and DOS code: its files are DOS64's handles, opened,
+read, written, flushed and closed with DOS64's calls, deleted with dos64_delete(), read-only ones made writable first as
+gzip does for DOS; what is kept of an input file is dos64_handle_info()'s details, a device's drive telling it from a
+file, and a directory, which DOS64 does not open, is told by dos64_get_info(); the output is given the input's times
+through its handle, or the time stored in the compressed file, converted between DOS's local times and the epoch's
+seconds with ISO C's mktime() and localtime_r() in the zone (D257), and once closed the input's read-only, hidden,
+system and archive attributes, as Unix gives it the input's mode; -r reads a directory with dos64_find_first(), and
+puts "\" between the names; consoles are told by dos64_is_console(); Ctrl-C, which DOS64 gives as a handler's call,
+deletes the output half made as gzip's signal handler does elsewhere; wildcards, which COMMAND.COM leaves to programs,
+are expanded with dos64_expand_arguments() through gzip's own EXPAND hook. Also: DOS's OS code in the header, DOS's
+paths in gnulib's file name macros, and the program's name taken without regard to case, so that GUNZIP.EXE
+decompresses.
+--- a/tailor.h
++++ b/tailor.h
+@@ -184,6 +184,23 @@
+ #  endif
+ #endif
+ 
++#ifdef __DOS64__
++   /* DOS64, with DOS64's own calls in place of POSIX's: files are DOS64's
++      handles, which have no text mode.  COMMAND.COM leaves wildcards to the
++      program, which expands them with dos64_expand_arguments().  Files have
++      long names on FAT and exFAT, so the suffix stays .gz.  */
++#  include <dos64/dos64.h>
++#  define EXPAND(argc,argv) \
++     ((argc) = dos64_expand_arguments ((argc), (argv), "-", &(argv)))
++#  define OS_CODE  0x00
++#  define MAX_PATH_LEN  1024
++#  define NO_DIR 0
++   /* gzip's marker for "no directory handle": DOS64 opens no directories. */
++#  define AT_FDCWD (-100)
++#  define STDIN_FILENO  DOS64_STDIN
++#  define STDOUT_FILENO DOS64_STDOUT
++#endif
++
+ #ifndef MIN_PART
+ #  define MIN_PART 3
+    /* keep at least MIN_PART chars between dots in a file name. */
+--- a/gzip.h
++++ b/gzip.h
+@@ -34,7 +34,11 @@
+  * too often
+  */
+ #include <unlocked-io.h>
++#ifdef __DOS64__
++typedef long long off_t;  /* a file's sizes and positions */
++#else
+ #include <sys/types.h> /* for off_t */
++#endif
+ #include <time.h>
+ #include <string.h>
+ #define memzero(s, n) memset ((voidp)(s), 0, (n))
+--- a/gzip.c
++++ b/gzip.c
+@@ -67,14 +67,18 @@
+ #include <filename.h>
+ #include <ignore-value.h>
+ #include <intprops.h>
++#ifndef __DOS64__
+ #include <stat-time.h>
+ #include <stdopen.h>
++#endif
+ #include <timespec.h>
+ #include <xalloc.h>
+ #include <yesno.h>
+ 
+ #include <errno.h>
++#ifndef __DOS64__
+ #include <fcntl.h>
++#endif
+ #include <getopt.h>
+ #include <inttypes.h>
+ #include <limits.h>
+@@ -83,19 +87,85 @@
+ #include <stdcountof.h>
+ #include <stddef.h>
+ #include <stdlib.h>
++#ifdef __DOS64__
++# include <dos64/stdio.h>
++#else
+ #include <sys/stat.h>
+ #include <sys/types.h>
+ #include <unistd.h>
++#endif
++
++#ifdef __DOS64__
++/* DOS64: what gzip keeps of its input, from dos64_handle_info(): its details,
++   and whether it is a device, as CON or a pipe, or a directory, which DOS64
++   does not open: open_and_stat() gives DIRECTORY_FD for it.  */
++typedef struct
++{
++  dos64_file_info info;
++  bool device;
++  bool directory;
++} file_stat;
++# define DIRECTORY_FD INT_MAX
++# define S_ISREG_STAT(st) (!(st).device && !(st).directory)
++# define S_ISDIR_STAT(st) ((st).directory)
++
++/* Closes a handle gzip opened, or nothing for a directory.  */
++static int
++close_fd (int fd)
++{
++  if (fd == DIRECTORY_FD)
++    return 0;
++  int64_t r = dos64_close (fd);
++  if (r < 0)
++    {
++      errno = dos64_to_errno (r);
++      return -1;
++    }
++  return 0;
++}
++
++/* A DOS64 local time as seconds since the epoch, in the zone (D257).  */
++static struct timespec
++dos64_timespec (dos64_time const *t)
++{
++  struct tm tm = {0};
++  tm.tm_year = t->year - 1900;
++  tm.tm_mon = t->month - 1;
++  tm.tm_mday = t->day;
++  tm.tm_hour = t->hour;
++  tm.tm_min = t->minute;
++  tm.tm_sec = t->second;
++  tm.tm_isdst = -1;
++  return (struct timespec) {mktime (&tm), t->hundredths * 10000000L};
++}
++
++/* Seconds since the epoch as a DOS64 local time, in the zone.  */
++static dos64_time
++dos64_local (time_t seconds)
++{
++  struct tm tm;
++  dos64_time t = {0};
++  if (localtime_r (&seconds, &tm))
++    t = (dos64_time) {tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday,
++                      tm.tm_hour, tm.tm_min, tm.tm_sec, 0};
++  return t;
++}
++#else
++typedef struct stat file_stat;
++# define S_ISREG_STAT(st) S_ISREG ((st).st_mode)
++# define S_ISDIR_STAT(st) S_ISDIR ((st).st_mode)
++# define close_fd close
++#endif
+ 
+ #ifndef NO_DIR
+ # define NO_DIR (!HAVE_FDOPENDIR && !HAVE_OPENDIR)
+ #endif
+-#if !NO_DIR
++#if !NO_DIR && !defined __DOS64__
+ # include <dirent.h>
+ # include <savedir.h>
+ #endif
+ 
+-#ifndef NO_UTIME
++#if !defined NO_UTIME && !defined __DOS64__
+ #  include <utimens.h>
+ #endif
+ 
+@@ -124,18 +194,51 @@
+ #endif
+ 
+ #if !USE_ATFUNCS
++#ifdef __DOS64__
++/* FLAGS are DOS64_OPEN_* flags; DOS's files have no mode.  */
++static int
++gzip_openat (_GL_ATTRIBUTE_MAYBE_UNUSED int fd,
++             char const *file, int flags, _GL_ATTRIBUTE_MAYBE_UNUSED int mode)
++{
++  int64_t handle = dos64_open (file, flags, 0);
++  if (handle < 0)
++    {
++      errno = dos64_to_errno (handle);
++      return -1;
++    }
++  return handle;
++}
++#else
+ static int
+ gzip_openat (_GL_ATTRIBUTE_MAYBE_UNUSED int fd,
+              char const *file, int flags, mode_t mode)
+ {
+   return open (file, flags, mode);
+ }
++#endif
+ # undef openat
+ # define openat gzip_openat
+ 
+ static int
+ gzip_unlinkat (_GL_ATTRIBUTE_MAYBE_UNUSED int fd, char const *file, int flags)
+ {
++#ifdef __DOS64__
++  /* DOS deletes no read-only file: as UNLINK_READONLY_BUG does for DOS,
++     the file is made writable first.  */
++  int64_t r = dos64_delete (file);
++  dos64_file_info info;
++  if (r < 0 && dos64_get_info (file, &info) >= 0
++      && (info.attributes & DOS64_ATTR_READ_ONLY)
++      && dos64_set_attributes (file, info.attributes
++                               & ~DOS64_ATTR_READ_ONLY) >= 0)
++    r = dos64_delete (file);
++  if (r < 0)
++    {
++      errno = dos64_to_errno (r);
++      return -1;
++    }
++  return 0;
++#else
+   int r = unlink (file);
+ 
+ # ifdef UNLINK_READONLY_BUG
+@@ -152,6 +255,7 @@
+ # endif
+ 
+   return r;
++#endif
+ }
+ # undef unlinkat
+ # define unlinkat gzip_unlinkat
+@@ -238,8 +342,10 @@
+    The original cannot be less than struct timespec range.  */
+ struct timespec time_stamp;
+ 
++#ifndef __DOS64__
+ /* The set of signals that are caught.  */
+ static sigset_t caught_signals;
++#endif
+ 
+ /* If remove_ofname_fd is nonnegative, close it and call
+    unlinkat (remove_ofname_dfd, remove_ofname, 0) on error.  */
+@@ -256,7 +362,7 @@
+ char ifname[MAX_PATH_LEN]; /* input file name */
+ char ofname[MAX_PATH_LEN]; /* output file name */
+ static char dfname[MAX_PATH_LEN]; /* name of dir containing output file */
+-static struct stat istat;         /* status for input file */
++static file_stat istat;           /* status for input file */
+ int  ifd;                  /* input file descriptor */
+ int  ofd;                  /* output file descriptor */
+ static int dfd = AT_FDCWD; /* output directory file descriptor */
+@@ -266,6 +372,7 @@
+ unsigned outcnt;           /* bytes in output buffer */
+ int rsync = 0;             /* make rsyncable chunks */
+ 
++#ifndef __DOS64__
+ static int handled_sig[] =
+   {
+     /* SIGINT must be first, as 'foreground' depends on it.  */
+@@ -287,6 +394,7 @@
+     , SIGXFSZ
+ #endif
+   };
++#endif
+ 
+ /* For long options that have no equivalent short option, use a
+    non-character as a pseudo short option, starting with CHAR_MAX + 1.  */
+@@ -344,17 +452,22 @@
+ static void treat_file (int parentfd, char *iname);
+ static int create_outfile (int parentfd);
+ static char *get_suffix (char *name);
+-static int  open_input_file (int parentfd, char *iname, struct stat *sbuf);
++static int  open_input_file (int parentfd, char *iname, file_stat *sbuf);
+ static void discard_input_bytes (size_t nbytes, unsigned int flags);
+ static int  make_ofname (void);
+ static void shorten_name (char *name);
+ static int get_method (int in, bool first);
+ static void do_list (int method);
+ static int  check_ofname (int atfd);
+-static void copy_stat (struct stat *ifstat);
++static void copy_stat (file_stat *ifstat);
++#ifdef __DOS64__
++static void copy_attributes (file_stat *ifstat);
++#endif
+ static void install_signal_handlers (void);
+ static void remove_output_file (bool);
++#ifndef __DOS64__
+ static void abort_gzip_signal (int);
++#endif
+ _Noreturn static void do_exit (int exitcode);
+ static void finish_out (void);
+       int main          (int argc, char **argv);
+@@ -473,6 +586,13 @@
+     program_name = gzip_base_name (argv[0]);
+     proglen = strlen (program_name);
+ 
++#ifdef __DOS64__
++    /* DOS's names are in capitals: GUNZIP.EXE is gunzip.  */
++    for (char *p = program_name; *p; p++)
++      if ('A' <= *p && *p <= 'Z')
++        *p += 'a' - 'A';
++#endif
++
+     /* Suppress .exe for MSDOS and OS/2: */
+     if (4 < proglen && strequ (program_name + proglen - 4, ".exe"))
+       program_name[proglen - 4] = '\0';
+@@ -661,6 +781,7 @@
+     ALLOC(ush, tab_prefix1, 1L<<(BITS-1));
+ #endif
+ 
++#ifndef __DOS64__  /* DOS64's programs always have their standard handles */
+     int stdopen_err = stdopen ();
+     if (stdopen_err)
+       {
+@@ -668,6 +789,7 @@
+                  program_name, strerror (stdopen_err));
+         do_exit (ERROR);
+       }
++#endif
+ 
+     /* And get to work */
+     if (file_count != 0) {
+@@ -680,7 +802,7 @@
+     } else {  /* Standard input */
+         treat_stdin();
+     }
+-    if (stdin_was_read && close (STDIN_FILENO) != 0)
++    if (stdin_was_read && close_fd (STDIN_FILENO) != 0)
+       {
+         strcpy (ifname, "stdin");
+         read_error ();
+@@ -695,12 +817,20 @@
+         if (ferror (stdout))
+           write_err (EIO);
+       }
++#ifdef __DOS64__
++    if (to_stdout
++        && ((synchronous && dos64_flush (STDOUT_FILENO) < 0)
++            || close_fd (STDOUT_FILENO) != 0)
++        && errno != EBADF)
++      write_error ();
++#else
+     if (to_stdout
+         && ((synchronous
+              && fdatasync (STDOUT_FILENO) != 0 && errno != EINVAL)
+             || close (STDOUT_FILENO) != 0)
+         && errno != EBADF)
+       write_error ();
++#endif
+     do_exit(exit_code);
+ }
+ 
+@@ -734,12 +864,21 @@
+      output more reproducible when it is used as part of a
+      pipeline.  */
+ 
++#ifdef __DOS64__
++  if (S_ISREG_STAT (istat))
++    {
++      ifile_size = istat.info.size;
++      if (!no_time || list)
++        time_stamp = dos64_timespec (&istat.info.modified);
++    }
++#else
+   if (S_ISREG (istat.st_mode))
+     {
+       ifile_size = istat.st_size;
+       if (!no_time || list)
+         time_stamp = get_stat_mtime (&istat);
+     }
++#endif
+ }
+ 
+ /* ========================================================================
+@@ -750,7 +889,11 @@
+ {
+     if (!force && !list
+         && (presume_input_tty
++#ifdef __DOS64__
++            || dos64_is_console (decompress ? STDIN_FILENO : STDOUT_FILENO))) {
++#else
+             || isatty (decompress ? STDIN_FILENO : STDOUT_FILENO))) {
++#endif
+         /* Do not send compressed data to the terminal or read it from
+          * the terminal. We get here when user invoked the program
+          * without parameters, so be helpful. According to the GNU standards:
+@@ -785,11 +928,18 @@
+     strcpy(ofname, "stdout");
+ 
+     /* Get the file's timestamp and size.  */
++#ifdef __DOS64__
++    /* A file redirected to it has a drive; a device or a pipe has none.  */
++    memset (&istat, 0, sizeof istat);
++    istat.device = (dos64_handle_info (STDIN_FILENO, &istat.info) < 0
++                    || istat.info.drive == 0xFF);
++#else
+     if (fstat (STDIN_FILENO, &istat) != 0)
+       {
+         progerror (NULL);
+         do_exit (ERROR);
+       }
++#endif
+ 
+     get_input_size_and_time ();
+ 
+@@ -877,9 +1027,14 @@
+   memcpy (dirbuf, dir, dirlen);
+   dirbuf[dirlen] = '\0';
+ 
++#ifdef __DOS64__
++  /* DOS64 opens no directories: --synchronous flushes the output alone.  */
++  int new_syncdfd = -1;
++#else
+   int new_syncdfd = synchronous ? open (dirbuf, O_RDONLY | O_DIRECTORY) : -1;
+   if (synchronous && new_syncdfd < 0)
+     return ATDIR_SET_ERROR;
++#endif
+ 
+   int new_dfd;
+   if (!USE_ATFUNCS)
+@@ -889,6 +1044,7 @@
+   else if (dirbuf[0] == '.'
+            && (dirlen < 2 || (dirlen == 2 && ISSLASH (dirbuf[1]))))
+     new_dfd = AT_FDCWD;  /* Avoid an unnecessary open.  */
++#ifndef __DOS64__
+   else
+     {
+       #if defined O_PATH && O_SEARCH == O_RDONLY
+@@ -900,11 +1056,12 @@
+       if (new_dfd < 0)
+         return ATDIR_SET_ERROR;
+     }
++#endif
+ 
+   if (0 <= syncdfd)
+-    close (syncdfd);
++    close_fd (syncdfd);
+   if (0 <= dfd && dfd != syncdfd)
+-    close (dfd);
++    close_fd (dfd);
+ 
+   memcpy (dfname, dirbuf, dirlen + 1);
+   syncdfd = new_syncdfd;
+@@ -933,7 +1090,7 @@
+       return;
+ 
+     /* If the input name is that of a directory, recurse or ignore: */
+-    if (S_ISDIR(istat.st_mode)) {
++    if (S_ISDIR_STAT (istat)) {
+ #if ! NO_DIR
+         if (recursive) {
+             treat_dir (ifd, iname);
+@@ -941,7 +1098,7 @@
+             return;
+         }
+ #endif
+-        close (ifd);
++        close_fd (ifd);
+         WARN ((stderr, "%s: %s is a directory -- ignored\n",
+                program_name, quotef (ifname)));
+         return;
+@@ -949,14 +1106,15 @@
+ 
+     if (! to_stdout)
+       {
+-        if (! S_ISREG (istat.st_mode))
++        if (! S_ISREG_STAT (istat))
+           {
+             WARN ((stderr,
+                    "%s: %s is not a directory or a regular file - ignored\n",
+                    program_name, quotef (ifname)));
+-            close (ifd);
++            close_fd (ifd);
+             return;
+           }
++#ifndef __DOS64__  /* DOS has no set-ID or sticky bits, and no links */
+         if (istat.st_mode & S_ISUID)
+           {
+             WARN ((stderr, "%s: %s is set-user-ID on execution - ignored\n",
+@@ -992,6 +1150,7 @@
+                 return;
+               }
+           }
++#endif
+       }
+ 
+     get_input_size_and_time ();
+@@ -1003,7 +1162,7 @@
+         strcpy(ofname, "stdout");
+ 
+     } else if (make_ofname() != OK) {
+-        close (ifd);
++        close_fd (ifd);
+         return;
+     }
+ 
+@@ -1013,7 +1172,7 @@
+     if (decompress) {
+         method = get_method (ifd, true); /* Update ofname if original given.  */
+         if (method < 0) {
+-            close(ifd);
++            close_fd (ifd);
+             return;               /* error message already emitted */
+         }
+     }
+@@ -1056,7 +1215,7 @@
+         if (method < 0) break;    /* error message already emitted */
+     }
+ 
+-    if (close (ifd) != 0)
++    if (close_fd (ifd) != 0)
+       read_error ();
+ 
+     if (list)
+@@ -1069,6 +1228,13 @@
+       {
+         copy_stat (&istat);
+ 
++#ifdef __DOS64__
++        /* --synchronous: DOS64 writes the file's data and its directory
++           entry out before the handle closes.  */
++        if ((synchronous && dos64_flush (ofd) < 0) || close_fd (ofd) < 0)
++          write_error ();
++        copy_attributes (&istat);
++#else
+         int sfd = parentfd < 0 ? syncdfd : parentfd;
+ 
+         if ((synchronous
+@@ -1078,18 +1244,24 @@
+                  || (fsync (ofd) < 0 && errno != EINVAL)))
+             || close (ofd) < 0)
+           write_error ();
++#endif
+ 
+         if (!keep)
+           {
+-            sigset_t oldset;
+             int unlink_errno;
+             int atfd = !USE_ATFUNCS ? -1 : parentfd < 0 ? dfd : parentfd;
+             char *ifbase = atfd < 0 ? ifname : last_component (ifname);
+ 
++#ifdef __DOS64__
++            remove_ofname_fd = -1;
++            unlink_errno = unlinkat (atfd, ifbase, 0) < 0 ? errno : 0;
++#else
++            sigset_t oldset;
+             sigprocmask (SIG_BLOCK, &caught_signals, &oldset);
+             remove_ofname_fd = -1;
+             unlink_errno = unlinkat (atfd, ifbase, 0) < 0 ? errno : 0;
+             sigprocmask (SIG_SETMASK, &oldset, NULL);
++#endif
+ 
+             if (unlink_errno)
+               WARN ((stderr, "%s: %s: %s\n", program_name, quotef (ifname),
+@@ -1140,8 +1312,12 @@
+ {
+   static bool signal_handlers_installed;
+   int name_shortened = 0;
++#ifdef __DOS64__
++  int flags = DOS64_OPEN_WRITE | DOS64_OPEN_CREATE | DOS64_OPEN_EXCLUSIVE;
++#else
+   int flags = (O_WRONLY | O_CREAT | O_EXCL
+                | (ascii && decompress ? 0 : O_BINARY));
++#endif
+   char const *base = ofname;
+ 
+   char const *ofbase = last_component (ofname);
+@@ -1164,15 +1340,20 @@
+   for (;;)
+     {
+       int open_errno;
+-      sigset_t oldset;
+ 
+       remove_ofname_dfd = atfd;
+       volatile_strcpy (remove_ofname, base);
+ 
++#ifdef __DOS64__
++      remove_ofname_fd = ofd = openat (atfd, base, flags, 0);
++      open_errno = errno;
++#else
++      sigset_t oldset;
+       sigprocmask (SIG_BLOCK, &caught_signals, &oldset);
+       remove_ofname_fd = ofd = openat (atfd, base, flags, S_IRUSR | S_IWUSR);
+       open_errno = errno;
+       sigprocmask (SIG_SETMASK, &oldset, NULL);
++#endif
+ 
+       if (0 <= ofd)
+         break;
+@@ -1189,7 +1370,7 @@
+         case EEXIST:
+           if (check_ofname (atfd) != OK)
+             {
+-              close (ifd);
++              close_fd (ifd);
+               return ERROR;
+             }
+           break;
+@@ -1277,6 +1458,28 @@
+ /* Open file NAME with the given flags and store its status
+    into *ST.  Return a file descriptor to the newly opened file, or -1
+    (setting errno) on failure.  */
++#ifdef __DOS64__
++/* DOS64 has no links.  A directory is not opened: DIRECTORY_FD stands for
++   it.  A device, as CON, opens as a file does.  */
++static int
++open_and_stat (int parentfd, char *name, int flags, file_stat *st)
++{
++  dos64_file_info info;
++  memset (st, 0, sizeof *st);
++  if (dos64_get_info (name, &info) >= 0
++      && (info.attributes & DOS64_ATTR_DIRECTORY))
++    {
++      st->info = info;
++      st->directory = true;
++      return DIRECTORY_FD;
++    }
++  int fd = gzip_openat (parentfd, name, flags, 0);
++  if (0 <= fd)
++    st->device = (dos64_handle_info (fd, &st->info) < 0
++                  || st->info.drive == 0xFF);
++  return fd;
++}
++#else
+ static int
+ open_and_stat (int parentfd, char *name, int flags, struct stat *st)
+ {
+@@ -1319,6 +1522,7 @@
+     }
+   return fd;
+ }
++#endif
+ 
+ 
+ /* ========================================================================
+@@ -1329,7 +1533,7 @@
+  * Return an open file descriptor or -1.
+  */
+ static int
+-open_input_file (int parentfd, char *iname, struct stat *sbuf)
++open_input_file (int parentfd, char *iname, file_stat *sbuf)
+ {
+     int ilen;  /* strlen(ifname) */
+     int z_suffix_errno = 0;
+@@ -1340,8 +1544,12 @@
+     char *dot; /* pointer to ifname extension, or NULL */
+ #endif
+     int fd;
++#ifdef __DOS64__
++    int open_flags = DOS64_OPEN_READ;
++#else
+     int open_flags = (O_RDONLY | O_NONBLOCK | O_NOCTTY
+                       | (ascii && !decompress ? 0 : O_BINARY));
++#endif
+ 
+     *suf = z_suffix;
+ 
+@@ -1926,7 +2134,11 @@
+         int ok = 0;
+         fprintf (stderr, "%s: %s already exists;",
+                  program_name, quotef (ofname));
++#ifdef __DOS64__
++        if (presume_input_tty || dos64_is_console (STDIN_FILENO)) {
++#else
+         if (foreground && (presume_input_tty || isatty (STDIN_FILENO))) {
++#endif
+             eputstring (" do you wish to overwrite (y or n)? ");
+             fflush(stderr);
+             ok = yesno();
+@@ -1967,6 +2179,45 @@
+  * Copy modes, times, ownership from input file to output file.
+  * IN assertion: to_stdout is false.
+  */
++#ifdef __DOS64__
++/* The input's times, or the time stored in the compressed file when
++   decompressing, given through the handle, which keeps them when it
++   closes.  */
++static void
++copy_stat (file_stat *ifstat)
++{
++  dos64_time modified = ifstat->info.modified;
++  bool restoring = (decompress && 0 <= time_stamp.tv_nsec
++                    && time_stamp.tv_sec
++                       != dos64_timespec (&modified).tv_sec);
++  if (restoring)
++    modified = dos64_local (time_stamp.tv_sec);
++  int64_t r = dos64_set_file_times (ofd, NULL, &modified,
++                                    &ifstat->info.accessed);
++  if (r >= 0)
++    {
++      if (restoring && 1 < verbose)
++        fprintf (stderr, "%s: timestamp restored\n", quotef (ofname));
++    }
++  else
++    WARN ((stderr, "%s: %s: %s\n", program_name, quotef (ofname),
++           strerror (dos64_to_errno (r))));
++}
++
++/* The input's read-only, hidden, system and archive attributes, as Unix
++   gives the output the input's mode, once the output is closed.  */
++static void
++copy_attributes (file_stat *ifstat)
++{
++  int64_t r = dos64_set_attributes (ofname, ifstat->info.attributes
++                                    & (DOS64_ATTR_READ_ONLY | DOS64_ATTR_HIDDEN
++                                       | DOS64_ATTR_SYSTEM
++                                       | DOS64_ATTR_ARCHIVE));
++  if (r < 0)
++    WARN ((stderr, "%s: %s: %s\n", program_name, quotef (ofname),
++           strerror (dos64_to_errno (r))));
++}
++#else
+ static void
+ copy_stat (struct stat *ifstat)
+ {
+@@ -2014,12 +2265,81 @@
+ 
+     do_chown (ofd, ofname, ifstat->st_uid, -1);
+ }
++#endif
+ 
+ #if ! NO_DIR
+ 
+ /* ========================================================================
+  * Recurse through the given directory.
+  */
++#ifdef __DOS64__
++/* The directory's names are read first with dos64_find_first(), as
++   streamsavedir() does, then each is treated.  */
++static void
++treat_dir (int fd, char *dir)
++{
++    char     nbuf[MAX_PATH_LEN];
++    char     *entries = NULL;
++    size_t   used = 0, size = 0;
++    char const *entry;
++    size_t   entrylen;
++    dos64_find_data found;
++    int64_t  search;
++    size_t   len = strlen (dir);
++
++    (void) fd;
++    if (len + 5 > sizeof nbuf) {
++        errno = ENAMETOOLONG;
++        progerror (dir);
++        return;
++    }
++    strcpy (nbuf, dir);
++    if (len && !ISSLASH (nbuf[len - 1]) && nbuf[len - 1] != ':')
++      nbuf[len++] = '\\';
++    strcpy (nbuf + len, "*.*");
++    search = dos64_find_first (nbuf, DOS64_ATTR_DIRECTORY | DOS64_ATTR_HIDDEN
++                                     | DOS64_ATTR_SYSTEM, &found);
++    if (search >= 0) {
++        do {
++            entrylen = strlen (found.name);
++            if (size < used + entrylen + 2) {
++                size = (used + entrylen + 2) * 2;
++                entries = xrealloc (entries, size);
++            }
++            memcpy (entries + used, found.name, entrylen + 1);
++            used += entrylen + 1;
++        } while (dos64_find_next (search, &found) >= 0);
++        dos64_find_close (search);
++    } else if (search != -DOS64_E_FILE_NOT_FOUND
++               && search != -DOS64_E_NO_MORE_FILES) {
++        errno = dos64_to_errno (search);
++        progerror (dir);
++        return;
++    }
++    if (!entries)
++      return;
++    entries[used] = '\0';
++
++    for (entry = entries; *entry; entry += entrylen + 1) {
++        entrylen = strlen (entry);
++        if (strequ (entry, ".") || strequ (entry, ".."))
++          continue;
++        len = strlen (dir);
++        if (len + entrylen < MAX_PATH_LEN - 2) {
++            strcpy (nbuf, dir);
++            if (*last_component (nbuf) && !ISSLASH (nbuf[len - 1]))
++              nbuf[len++] = '\\';
++            strcpy (nbuf + len, entry);
++            treat_file (-1, nbuf);
++        } else {
++            fprintf (stderr, "%s: %s\\%s: pathname too long\n",
++                     program_name, quotef_n (0, dir), quotef_n (1, entry));
++            exit_code = ERROR;
++        }
++    }
++    free (entries);
++}
++#else
+ static void
+ treat_dir (int fd, char *dir)
+ {
+@@ -2073,10 +2393,29 @@
+       progerror (dir);
+ # endif
+ }
++#endif /* __DOS64__ */
+ #endif /* ! NO_DIR */
+ 
+ /* Make sure signals get handled properly.  */
+ 
++#ifdef __DOS64__
++/* Ctrl-C, which DOS64 gives programs as a handler's call, not as SIGINT: as
++   abort_gzip_signal does, the output file half made is deleted, and the
++   handler's 0 ends the program.  */
++static int
++abort_gzip_break (void)
++{
++  remove_output_file (true);
++  return 0;
++}
++
++static void
++install_signal_handlers ()
++{
++  foreground = 1;
++  dos64_set_handler (DOS64_HANDLER_CTRL_C, (void *) abort_gzip_break);
++}
++#else
+ static void
+ install_signal_handlers ()
+ {
+@@ -2103,6 +2442,7 @@
+         sigaction (handled_sig[i], &act, NULL);
+       }
+ }
++#endif
+ 
+ /* ========================================================================
+  * Free all dynamically allocated variables and exit with the given code.
+@@ -2154,6 +2494,12 @@
+     {
+       char fname[MAX_PATH_LEN];
+       volatile_strcpy (fname, remove_ofname);
++#ifdef __DOS64__
++      (void) signals_already_blocked;
++      remove_ofname_fd = -1;
++      close_fd (fd);
++      unlinkat (remove_ofname_dfd, fname, 0);
++#else
+       sigset_t oldset;
+       if (!signals_already_blocked)
+         sigprocmask (SIG_BLOCK, &caught_signals, &oldset);
+@@ -2162,6 +2508,7 @@
+       unlinkat (remove_ofname_dfd, fname, 0);
+       if (!signals_already_blocked)
+         sigprocmask (SIG_SETMASK, &oldset, NULL);
++#endif
+     }
+ }
+ 
+@@ -2183,6 +2530,7 @@
+ /* ========================================================================
+  * Signal handler.
+  */
++#ifndef __DOS64__
+ static void
+ abort_gzip_signal (int sig)
+ {
+@@ -2190,3 +2538,4 @@
+    signal (sig, SIG_DFL);
+    raise (sig);
+ }
++#endif
+--- a/util.c
++++ b/util.c
+@@ -29,10 +29,14 @@
+ #include <xalloc.h>
+ 
+ #include <errno.h>
++#ifndef __DOS64__
+ #include <fcntl.h>
++#endif
+ #include <limits.h>
+ #include <stdlib.h>
++#ifndef __DOS64__
+ #include <unistd.h>
++#endif
+ 
+ #ifndef EPIPE
+ # define EPIPE 0
+@@ -151,6 +155,17 @@
+   int len;
+   if (INT_MAX < cnt)
+     cnt = INT_MAX;
++#ifdef __DOS64__
++  {
++    int64_t got = dos64_read (fd, buf, cnt);
++    if (got < 0)
++      {
++        errno = dos64_to_errno (got);
++        return -1;
++      }
++    len = got;
++  }
++#else
+   len = read (fd, buf, cnt);
+ 
+ #if defined F_SETFL && O_NONBLOCK && defined EAGAIN
+@@ -168,6 +183,7 @@
+         }
+     }
+ #endif
++#endif /* __DOS64__ */
+ 
+   return len;
+ }
+@@ -178,7 +194,24 @@
+ {
+   if (INT_MAX < cnt)
+     cnt = INT_MAX;
++#ifdef __DOS64__
++  {
++    int64_t put = dos64_write (fd, buf, cnt);
++    if (put < 0)
++      {
++        errno = dos64_to_errno (put);
++        return -1;
++      }
++    if (put == 0 && cnt != 0)
++      {
++        errno = ENOSPC;  /* a full disk writes nothing */
++        return -1;
++      }
++    return put;
++  }
++#else
+   return write (fd, buf, cnt);
++#endif
+ }
+ 
+ /* ===========================================================================
+--- a/unlzw.c
++++ b/unlzw.c
+@@ -9,8 +9,10 @@
+ 
+ #include <config.h>
+ 
++#ifndef __DOS64__
+ #include <unistd.h>
+ #include <fcntl.h>
++#endif
+ 
+ #include "tailor.h"
+ #include "gzip.h"
+--- a/lib/filename.h
++++ b/lib/filename.h
+@@ -59,7 +59,8 @@
+                                     or directory specification.
+  */
+ #if defined _WIN32 || defined __CYGWIN__ \
+-    || defined __EMX__ || defined __MSDOS__ || defined __DJGPP__
++    || defined __EMX__ || defined __MSDOS__ || defined __DJGPP__ \
++    || defined __DOS64__
+   /* Native Windows, Cygwin, OS/2, DOS */
+ # define ISSLASH(C) ((C) == '/' || (C) == '\\')
+   /* Internal macro: Tests whether a character is a drive letter.  */
+--- a/lib/getopt.c
++++ b/lib/getopt.c
+@@ -26,7 +26,9 @@
+ #include <stdio.h>
+ #include <stdlib.h>
+ #include <string.h>
++#ifndef __DOS64__
+ #include <unistd.h>
++#endif
+ 
+ #ifdef _LIBC
+ /* When used as part of glibc, error printing must be done differently

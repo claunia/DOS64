@@ -4556,4 +4556,8 @@ and puts it in binary or text mode, devices keeping their CR LF; DOS64's name, a
 really ported, as it is to Windows, with no POSIX layer (D111): its patch gives the program a DOS64 section beside its
 Unix and Windows ones, on DOS64's calls, as zstd's `util.c` and `fileio.c` get. Wildcards, which a Unix shell expands,
 are expanded by `dos64_expand_arguments()`, as MSVC's `setargv` does on Windows, which each port's `main()` calls
-first.
+first. GNU gzip's gnulib is configured by hand, in `apps/gzip/config.h`, as GNU make's port is, without its configure:
+only the portable gnulib modules gzip calls are built, none of gnulib's replacements of the system's headers are used,
+and the two getopt headers it needs are made from their templates by CMake's
+`configure_file()`, whose `@VAR@` is gnulib's. GUNZIP and ZCAT, scripts running `gzip -d` and `gzip -cd` on Unix, are
+copies too: gzip built with `GNU_STANDARD` 0 tells them by their name.

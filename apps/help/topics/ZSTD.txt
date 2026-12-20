@@ -43,7 +43,7 @@ switches, as zstd's own manual describes them.
 
 Exit codes: 0 when all went well, 1 otherwise.
 
-Related: <BZIP2>, <LZIP>
+Related: <GZIP>, <BZIP2>, <LZIP>
 .page Examples
   ZSTD -19 BACKUP.TAR
     Makes BACKUP.TAR.zst, as small as ZSTD makes it.

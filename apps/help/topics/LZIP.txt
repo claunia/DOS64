@@ -38,7 +38,7 @@ Exit codes: 0 when all went well; 1 for a problem with the environment,
 such as a file not found; 2 for a damaged compressed file; 3 for an
 internal error.
 
-Related: <BZIP2>, <ZSTD>
+Related: <GZIP>, <BZIP2>, <ZSTD>
 .page Examples
   LZIP -9 BACKUP.TAR
     Makes BACKUP.TAR.lz, as small as LZIP makes it, and deletes BACKUP.TAR.

@@ -1,0 +1,61 @@
+.topic GZIP GUNZIP ZCAT
+.title GZIP
+Compresses files with GNU gzip, into the .gz files that Unix and the Web
+use most. GUNZIP expands them, and ZCAT writes them out expanded.
+
+GZIP [switches] [filenames]
+GUNZIP [switches] [filenames]
+ZCAT [switches] [filenames]
+
+  -1 .. -9  The level: -1 (--fast) is fastest, -9 (--best) smallest; -6
+            unless given.
+  -d        Decompresses, as GUNZIP does: name.gz becomes name, name.tgz
+            name.tar.
+  -c        Writes to standard output, and keeps the files, as ZCAT does.
+  -k        Keeps the input files, which are otherwise deleted.
+  -f        Overwrites output files.
+  -r        Goes into the directories named, and those within them.
+  -t        Tests that compressed files are whole, writing nothing.
+  -l        Lists what compressed files hold: their sizes and ratios.
+  -n        Leaves out the input's name and time when compressing, and
+            does not take them back when expanding; -N takes them back.
+  -S .SUF   Uses .SUF as the suffix of compressed files, not .gz.
+  -q        Says only what went wrong; -v says more.
+  --rsyncable  Compresses so that rsync can copy changes alone.
+  --synchronous  Writes each file to the disk before going on.
+  -h        Shows the switches; -V the version; -L the license.
+.page Notes
+Without names, or with -, GZIP compresses, or expands, standard input to
+standard output, which must not be the screen for compressed data. Names
+may have * and ?, which GZIP itself expands, as COMMAND.COM leaves them to
+the programs. The GZIP environment variable may hold switches to take
+before those given.
+
+The output gets the input's date and time. An existing output file is
+left as it is unless -f is given; the input is deleted once its output is
+whole, unless -k or -c is given. Ctrl+C deletes the output file it was
+writing.
+
+GZIP is GNU gzip 1.15, under the GPL, version 3 or later. Its files are
+those of gzip everywhere: what it packs expands on Linux, and the other
+way round. GUNZIP also expands the .Z files of compress, and the .zip
+files that hold a single file.
+
+Exit codes: 0 when all went well; 1 for an error; 2 for a warning.
+
+Related: <BZIP2>, <ZSTD>, <LZIP>
+.page Examples
+  GZIP -9 BACKUP.TAR
+    Makes BACKUP.TAR.gz, as small as GZIP makes it, and deletes BACKUP.TAR.
+
+  GZIP -k *.LOG
+    Compresses every .LOG file, keeping them.
+
+  GUNZIP SOURCES.TGZ
+    Gives back SOURCES.TAR.
+
+  ZCAT README.GZ | MORE
+    Shows a compressed text one screen at a time.
+
+  GZIP -r LOGS
+    Compresses every file in LOGS and the directories within it.

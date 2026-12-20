@@ -59,6 +59,14 @@ if(DOS64_BUILD_SDK)
     dos64_add_sdk_program(lzip "${CMAKE_CURRENT_SOURCE_DIR}/lzip" LZIP.EXE)
     dos64_stage_file(FILE "${DOS64_SDK_DIR}/programs/lzip/LZIP.EXE" DESTINATION DOS64/LZIP.EXE DEPENDS sdk-program-lzip)
 
+    # GNU gzip, also as GUNZIP and ZCAT, which it tells apart by its name (D256).
+    dos64_add_sdk_program(gzip "${CMAKE_CURRENT_SOURCE_DIR}/gzip" GZIP.EXE)
+
+    foreach(name GZIP GUNZIP ZCAT)
+        dos64_stage_file(FILE "${DOS64_SDK_DIR}/programs/gzip/GZIP.EXE" DESTINATION DOS64/${name}.EXE
+                         DEPENDS sdk-program-gzip)
+    endforeach()
+
     # DISKCOPY and DISKCOMP, which share the diskettes and disk images, from one directory (D184).
     dos64_add_sdk_program(diskcopy "${CMAKE_CURRENT_SOURCE_DIR}/diskcopy" DISKCOPY.EXE DISKCOMP.EXE)
 
