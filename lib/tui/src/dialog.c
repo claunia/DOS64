@@ -293,6 +293,9 @@ static void move_list(tui_control *c, int to)
 }
 
 /** What @p e does to the control with the focus; true when it was used. */
+/** A character in lower case, for ASCII's letters. */
+static char fold(unsigned key) { return (char)(key >= 'A' && key <= 'Z' ? key + 32 : key); }
+
 static bool control_key(const tui_screen *screen, tui_dialog *d, tui_control *c, const tui_event *e)
 {
     int shown = c->height - 2;
@@ -348,7 +351,30 @@ static bool control_key(const tui_screen *screen, tui_dialog *d, tui_control *c,
                     move_list(c, (int)c->count - 1);
                     return true;
                 default:
+                {
+                    // A letter or digit goes to the next item that starts with it, round to the first; with none,
+                    // the key is a hotkey.
+                    char wanted = fold(e->key);
+
+                    if(e->key >= 0x80 || !((wanted >= 'a' && wanted <= 'z') || (wanted >= '0' && wanted <= '9')))
+                        return false;
+
+                    for(unsigned step = 1; step <= c->count; step++)
+                    {
+                        int         i    = (int)((unsigned)(c->selected + (int)step) % c->count);
+                        const char *item = c->items[i];
+
+                        while(*item == ' ') item++;
+
+                        if(fold((unsigned char)*item) == wanted)
+                        {
+                            move_list(c, i);
+                            return true;
+                        }
+                    }
+
                     return false;
+                }
             }
         default:
             return false;

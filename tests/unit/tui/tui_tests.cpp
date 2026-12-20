@@ -309,6 +309,15 @@ TEST(Tui, ListAndProgress)
     EXPECT_EQ(controls[0].selected, 4);
     EXPECT_EQ(controls[0].top, 3);
 
+    // A letter goes to the next item that starts with it, round to the first.
+    s.key(TUI_KEY_HOME);
+    s.key('t');
+    s.key('T');
+    s.key('t');
+    s.key('\r');
+    EXPECT_EQ(tui_dialog_run(&s.screen, &d), 1);
+    EXPECT_EQ(controls[0].selected, 1);  // two, three, then two again.
+
     // A key of the dialog's own ends it, before the list takes it.
     const tui_dialog_key keys[] = {
         {TUI_KEY_END, 7}
