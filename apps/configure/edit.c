@@ -383,28 +383,52 @@ static bool runs(const char *line, const char *program)
     return length == strlen(program) && !compare_folded(base, program, length);
 }
 
-/** The driver a DEVICE line of CONFIG.SYS loads: its value, or NULL when the line is not one. */
-static const char *device_value(const char *line)
-{
-    static const char *const names[] = {"DEVICE", "DEVICEHIGH", "HIDEVICE"};
-    const char              *value;
+static const char *const device_names[]  = {"DEVICE", "DEVICEHIGH", "HIDEVICE", NULL};
+static const char *const install_names[] = {"INSTALL", "INSTALLHIGH", NULL};
 
-    for(size_t i = 0; i < sizeof(names) / sizeof(names[0]); i++)
+/** What a line of CONFIG.SYS loads when it sets one of @p names: its value, or NULL when the line is not one. */
+static const char *loads(const char *line, const char *const *names)
+{
+    const char *value;
+
+    for(size_t i = 0; names[i]; i++)
         if(sets(line, names[i], &value)) return value;
 
     return NULL;
 }
 
-long config_find_device(const config_text *text, const char *driver)
+static const char *device_value(const char *line) { return loads(line, device_names); }
+
+/** The line of the common part that sets one of @p names to @p program, or -1. */
+static long find_loaded(const config_text *text, const char *const *names, const char *program)
 {
     for(size_t i = 0; i < text->count; i++)
     {
-        const char *value = device_value(text->lines[i]);
+        const char *value = loads(text->lines[i], names);
 
-        if(value && runs(value, driver) && in_common(text, i)) return (long)i;
+        if(value && runs(value, program) && in_common(text, i)) return (long)i;
     }
 
     return -1;
+}
+
+long config_find_device(const config_text *text, const char *driver) { return find_loaded(text, device_names, driver); }
+
+long config_find_install(const config_text *text, const char *program)
+{ return find_loaded(text, install_names, program); }
+
+bool config_set_install(config_text *text, const char *program, const char *line)
+{
+    long i = config_find_install(text, program);
+
+    return i >= 0 ? replace(text, (size_t)i, line) : insert(text, common_end(text), line);
+}
+
+void config_remove_install(config_text *text, const char *program)
+{
+    long i;
+
+    while((i = config_find_install(text, program)) >= 0) remove_line(text, (size_t)i);
 }
 
 bool config_device_arguments(const config_text *text, const char *driver, char *arguments, size_t size)

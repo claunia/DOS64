@@ -93,6 +93,15 @@ extern "C"
     /** Removes every line of the common part that loads @p driver. */
     void config_remove_device(config_text *text, const char *driver);
 
+    /** As config_find_device(), for INSTALL= and INSTALLHIGH=, which start a program: as LOGIN. */
+    long config_find_install(const config_text *text, const char *program);
+
+    /** Puts @p line in the place of the line that starts @p program, or adds it at the end of the common part. */
+    bool config_set_install(config_text *text, const char *program, const char *line);
+
+    /** Removes every line of the common part that starts @p program. */
+    void config_remove_install(config_text *text, const char *program);
+
     /**
      * The line of AUTOEXEC.BAT that runs @p program, given as its name without extension, such as KEYB: whether it
      * is written KEYB, keyb.exe or C:\\DOS64\\KEYB.EXE, after @, LH or LOADHIGH. -1 when none does.

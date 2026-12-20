@@ -266,3 +266,21 @@ TEST(ConfigureEdit, AppendsAndRemovesLines)
     EXPECT_EQ(cfg + "    Bind VIRTIO\r\n",
               edited(cfg, [](config_text &t) { config_text_append(&t, "    Bind VIRTIO"); }));
 }
+
+TEST(ConfigureEdit, FindsSetsAndRemovesInstalledPrograms)
+{
+    const std::string cfg = "DEVICE=C:\\DOS64\\LOGIN.SYS\r\ninstallhigh = c:\\dos64\\login.exe c:\\dos64\r\n";
+    config_text       text;
+
+    ASSERT_TRUE(config_text_read(&text, cfg.data(), cfg.size()));
+    EXPECT_EQ(1, config_find_install(&text, "LOGIN"));
+    EXPECT_EQ(0, config_find_device(&text, "LOGIN"));
+    EXPECT_EQ(-1, config_find_install(&text, "LOG"));
+    config_text_free(&text);
+
+    EXPECT_EQ("DEVICE=C:\\DOS64\\LOGIN.SYS\r\n",
+              edited(cfg, [](config_text &t) { config_remove_install(&t, "LOGIN"); }));
+    EXPECT_EQ(
+        "DEVICE=C:\\DOS64\\LOGIN.SYS\r\nINSTALL=C:\\DOS64\\LOGIN.EXE C:\\DOS64\r\n",
+        edited(cfg, [](config_text &t) { config_set_install(&t, "LOGIN", "INSTALL=C:\\DOS64\\LOGIN.EXE C:\\DOS64"); }));
+}
