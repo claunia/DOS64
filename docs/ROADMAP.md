@@ -951,7 +951,7 @@ hardware or feature does not apply).
   - [x] `LOCK`: locks the computer until its password, up to 12 characters, or the system security's key once LOGIN
         has one, is typed, showing `LOCK.TXT`; its HELP topic and a LEMU scenario
 - `LOGIN`, DR-DOS 6's system security (User Guide, 2nd ed., 4.4), in steps:
-  - [ ] DR-DOS's system security on disk, as DR DOS 6's SETUP writes it (observed on the real system, the key's hash
+  - [x] DR-DOS's system security on disk, as DR DOS 6's SETUP writes it (observed on the real system, the key's hash
         learned from LOGIN.EXE): the Master Key's hash in the MBR, the secured partition types, USER.SYS with the User
         Key's hash; written down before any code, and unit tested against what DR DOS 6 wrote
   - [ ] The kernel's system security, decided in the decision log: secured partitions; the one DOS64 started from

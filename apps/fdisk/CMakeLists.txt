@@ -29,6 +29,7 @@ add_executable(fdisk
     "${lib}/base/src/crc32.c"
     "${lib}/base/src/string.c"
     "${lib}/part/src/part.c"
+    "${lib}/part/src/security.c"
     "${lib}/part/src/write.c")
 target_include_directories(fdisk PRIVATE "${lib}/base/include" "${lib}/part/include" "${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_options(fdisk PRIVATE -Wall -Wextra)

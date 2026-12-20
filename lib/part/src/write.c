@@ -25,6 +25,7 @@
 #include <base/string.h>
 
 #include <part/part.h>
+#include <part/security.h>
 
 #define MAX_SECTOR_SIZE 4096
 
@@ -188,8 +189,18 @@ part_status part_mbr_write(part_read read, part_write write, void *context, uint
         sector[1] = 0x18;
     }
 
+    // DR-DOS's system security keeps the Master Key's hash where the signature would be: a secured disk keeps it
+    // (D241).
+    uint8_t  keys[8];
+    uint32_t master;
+    bool     secured = scheme == PART_SCHEME_MBR && part_security_master(sector, &master);
+
+    if(secured) base_memcpy(keys, sector + PART_SECURITY_MBR, sizeof(keys));
+
     base_memset(sector + 440, 0, 512 - 440);
     put32(sector + 440, mbr->signature);
+
+    if(secured) base_memcpy(sector + PART_SECURITY_MBR, keys, sizeof(keys));
 
     const part_mbr_slot *extended = NULL;
 

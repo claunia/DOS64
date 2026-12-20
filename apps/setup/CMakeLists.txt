@@ -50,6 +50,7 @@ add_executable(setup
     "${lib}/nls/src/dbcsfile.c"
     "${lib}/nls/src/nls.c"
     "${lib}/part/src/part.c"
+    "${lib}/part/src/security.c"
     "${lib}/part/src/write.c"
     "${lib}/pkg/src/index.c"
     "${lib}/pkg/src/install.c"

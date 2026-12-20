@@ -19,7 +19,7 @@
 #
 # lib/part: MBR and GPT partition tables.
 
-add_library(dos64_part STATIC src/part.c src/write.c)
+add_library(dos64_part STATIC src/part.c src/security.c src/write.c)
 target_include_directories(dos64_part PUBLIC include)
 target_link_libraries(dos64_part PUBLIC dos64_base)
 

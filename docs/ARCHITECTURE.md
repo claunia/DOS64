@@ -4257,3 +4257,20 @@ Keys typed while it is locked must reach LOCK alone, which DOS64_SYS_KEYBOARD_SE
 Ctrl+Alt+Del does not restart the computer, Ctrl+Break is no break, and resident programs' keyboard and Ctrl-C hooks
 (DOS64_HOOK_KEYBOARD, DOS64_HOOK_CTRL_C) are not called, so no pop-up comes over the screen; the mode ends with the
 program that set it, however it ends.
+
+### D241: DR-DOS 6's system security on disk
+
+2026-12-20. DR DOS 6's guide tells what system security does, not how, so DOS64 learned it by turning it on with DR DOS
+6's SETUP in QEMU and comparing the disk before and after, and learned the keys' hash from the code of its LOGIN.EXE,
+read in memory while it ran; `lib/part/src/security.c` is written anew from this description. SETUP marks each FAT
+partition secured by adding 0xC0 to its MBR type (0x01, 0x04, 0x05 and 0x06 become 0xC1, 0xC4, 0xC5 and 0xC6; Multiuser
+DOS adds 0xD0 instead), so that other systems leave it alone, and keeps the Master Key's hash in the MBR: the hash at
+0x1BA, and the hash minus 0xAA55AA56 at 0x1B6 as its check, where a disk signature would otherwise be. The User Key's
+hash is in USER.SYS in the security directory, `\DRDOS`: "US0" and CR LF, then six bytes for each user, its number and
+its key's hash, little endian, user 0 being the User Key's. A key is 1 to 12 letters, digits, apostrophes, underscores
+or hyphens, in either case. The hash takes the key in capitals and four bytes that start as a seed, the user's number,
+or the first character for user 0, twice; each round multiplies the four bytes, as a 32-bit number, by 125 and takes
+the remainder of a division by 0x2AAAAB, adds it to the hash, shifts it left by 9 bits and XORs it in, shifts it 9 bits
+again and adds it; then the next four characters replace the bytes, the last group, when the key ends in it, filled
+with the byte before XORed with 0x5A shifted left by its place less one. The unit tests check it against the keys DR DOS
+6's SETUP set. As a secured disk's MBR holds its keys where the signature would be, writing its table keeps those bytes.
