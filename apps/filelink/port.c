@@ -84,6 +84,8 @@ void fl_port_close(void)
 
 void fl_port_break(void) { broken = true; }
 
+bool fl_port_broken(void) { return broken; }
+
 void fl_port_spin(bool on)
 {
     spinning = on;

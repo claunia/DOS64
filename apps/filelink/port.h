@@ -42,4 +42,7 @@ void fl_port_spin(bool on);
 /** Ctrl-C was pressed outside a wait: the next one gives up. */
 void fl_port_break(void);
 
+/** Whether Ctrl-C was pressed. */
+bool fl_port_broken(void);
+
 #endif

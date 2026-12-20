@@ -211,6 +211,12 @@ static void connect(fl_session *s)
             return;
         }
 
+        if(fl_port_broken())
+        {
+            putchar('\n');
+            fl_exit(s, 1);
+        }
+
         if(i == 0)
         {
             fputs("Trying to connect to slave ...", stdout);
