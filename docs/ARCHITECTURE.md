@@ -4427,3 +4427,26 @@ known: its log was not kept. Three things follow.
   enumerates what is on it anew. Such a port shows no device, or one not enabled, and never comes back by itself: the
   driver took it for an unplugged device and waited for a connection that the controller would not report. This is
   what Linux does for such ports; QEMU's ports never fail so, so it waits for real hardware to be seen working.
+
+### D250: Writes go to the disk in fewer commands: tables once an operation, neighbours together
+
+2026-12-20. With D248 on the real machine, the NVMe drives read 745 MB/s and 1208 MB/s, the SSD on USB 3 370 MB/s,
+near what its 5 Gb/s link gives, and the cache 5.6 GB/s; a file was written at 181 MB/s, and a small read of the
+USB disk took 3.4 ms, 295 a second. What still held writes, and small transfers, back:
+
+- FAT wrote the sector of an entry to every copy of the FAT for each byte of it that changed, and exFAT its bitmap's
+  sector for each cluster. The sector a volume holds in memory is now marked as changed and written when another is
+  wanted and when the operation that changed it ends (a write, a truncation, a creation, a removal, a rename, a
+  flush), so a file that grows writes each sector of its tables once. Nothing waits past the operation: a removable
+  disk still has all of it when the call returns (D189).
+- A flush of the disk cache wrote each waiting sector as a command of its own. It now writes the sectors that follow
+  each other on a disk together, 64 at most in a command, which is also what a write of fewer than 16 sectors to a
+  removable disk becomes.
+- xHCI waited for each transfer's interrupt, which the controller holds back after the one before (interrupt
+  moderation): the three transfers of a disk's command each waited for it. The wait now looks at the event ring
+  itself, and the time between interrupts is 40 us.
+- NVMe gave a controller that takes 256 KiB in a command a megabyte as four commands, one after the other. A
+  transfer's commands, up to 16, are now given together, each with its part of the bounce buffer.
+
+USB Attached SCSI would halve the transfers of a command and let several run at once; a megabyte at a time over
+Bulk-Only Transport loses little to it, so it stays in its milestone.

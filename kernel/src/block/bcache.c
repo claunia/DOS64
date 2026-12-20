@@ -23,6 +23,8 @@
 
 #include <dos64/syscalls.h>
 
+#include <base/string.h>
+
 #include "block/cache.h"
 
 #include "block/bcache.h"
@@ -46,6 +48,7 @@ static bool              ready;
 static uint32_t          buffer_count;
 static cache_entry      *buffer_entries;
 static uint64_t          buffer_data;  ///< Physical address of the sectors' memory.
+static uint8_t          *run_buffer;   ///< CACHE_RUN_SECTORS sectors in a row, for a flush's writes.
 static volatile uint64_t last_write;
 static volatile bool     flush_queued;
 static volatile uint32_t write_delay   = BCACHE_DEFAULT_DELAY;  ///< Milliseconds without writes before a flush.
@@ -66,6 +69,32 @@ static int backend_write(void *context, void *device, uint64_t sector, const voi
 }
 
 /** The disk a device belongs to, and the sector there. */
+/** The cache's sectors that follow each other, put in a row and written to the disk in one command. */
+static int backend_write_run(void *context, void *device, uint64_t sector, uint32_t count, const uint8_t *const *data)
+{
+    (void)context;
+
+    block_device *disk = device;
+
+    if(!run_buffer)
+    {
+        // Without memory for the row, sector by sector as before.
+        for(uint32_t i = 0; i < count; i++)
+        {
+            block_status status = block_write(disk, sector + i, 1, data[i]);
+
+            if(status != BLOCK_OK) return status;
+        }
+
+        return BLOCK_OK;
+    }
+
+    for(uint32_t i = 0; i < count; i++)
+        base_memcpy(run_buffer + (size_t)i * disk->sector_size, data[i], disk->sector_size);
+
+    return block_write(disk, sector, count, run_buffer);
+}
+
 static block_device *root_of(block_device *device, uint64_t *sector)
 {
     while(device->parent)
@@ -159,8 +188,10 @@ bool bcache_init(uint32_t buffers)
         return false;
     }
 
-    cache_init(&sectors, (cache_backend){backend_read, backend_write, NULL}, entries, phys_to_virt(data), buffers,
-               BCACHE_SECTOR_MAX);
+    if(!run_buffer) run_buffer = kmalloc((size_t)CACHE_RUN_SECTORS * BCACHE_SECTOR_MAX);
+
+    cache_init(&sectors, (cache_backend){backend_read, backend_write, NULL, backend_write_run}, entries,
+               phys_to_virt(data), buffers, BCACHE_SECTOR_MAX);
 
     if(!ready) timer_on_tick(on_tick);
 

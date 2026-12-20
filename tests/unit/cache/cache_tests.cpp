@@ -21,6 +21,7 @@
  * @brief Unit tests for the sector cache.
  */
 
+#include <algorithm>
 #include <cstring>
 #include <map>
 #include <random>
@@ -372,4 +373,75 @@ TEST(Cache, SpreadsSectorsOverEveryBucket)
     for(cache_entry *bucket : f.c.buckets) used += bucket != nullptr;
 
     EXPECT_GT(used, CACHE_HASH_BUCKETS / 2u);
+}
+
+TEST(Cache, FlushWritesNeighboursTogether)
+{
+    // A backend that takes runs: what it was given, and in how many transfers.
+    struct Runs
+    {
+        Backend backend;
+        int     transfers = 0;
+        size_t  longest   = 0;
+
+        static int run(void *context, void *device, uint64_t sector, uint32_t count, const uint8_t *const *data)
+        {
+            auto *self = static_cast<Runs *>(context);
+
+            self->transfers++;
+            self->longest = std::max<size_t>(self->longest, count);
+
+            for(uint32_t i = 0; i < count; i++)
+                if(int error = Backend::write(&self->backend, device, sector + i, data[i])) return error;
+
+            return 0;
+        }
+
+        static int one(void *context, void *device, uint64_t sector, const void *data)
+        {
+            auto *self = static_cast<Runs *>(context);
+
+            self->transfers++;
+            return Backend::write(&self->backend, device, sector, data);
+        }
+    } runs;
+
+    constexpr uint32_t       kCount = 256;
+    std::vector<cache_entry> entries(kCount);
+    std::vector<uint8_t>     data(kCount * kSector);
+    cache                    c{};
+
+    cache_init(&c, {Backend::read, Runs::one, &runs, Runs::run}, entries.data(), data.data(), kCount, kSector);
+
+    // Three runs on A, written out of order, one of them longer than a transfer takes; a sector alone; one on B.
+    for(uint64_t s : {12, 10, 11, 13}) cache_write(&c, A, 0, s, kSector, filled((uint8_t)s).data());
+    for(uint64_t s = 299; s >= 200; s--) cache_write(&c, A, 0, s, kSector, filled((uint8_t)s).data());
+    for(uint64_t s : {0, 1}) cache_write(&c, A, 0, s, kSector, filled((uint8_t)(s + 1)).data());
+    cache_write(&c, A, 0, 50, kSector, filled(50).data());
+    cache_write(&c, B, 0, 11, kSector, filled(0xBB).data());
+
+    ASSERT_EQ(cache_dirty_count(&c), 108u);
+    ASSERT_EQ(cache_flush(&c, A), 0);
+    EXPECT_EQ(cache_dirty_count(&c), 1u) << "B's sector waits";
+    EXPECT_EQ(runs.transfers, 5) << "10-13, 200-263 and 264-299, 0-1, and 50";
+    EXPECT_EQ(runs.longest, (size_t)CACHE_RUN_SECTORS);
+    EXPECT_EQ(c.writes, 107u);
+
+    for(uint64_t s = 200; s < 300; s++) ASSERT_EQ((runs.backend.disk[{A, s}]), filled((uint8_t)s)) << s;
+
+    EXPECT_EQ((runs.backend.disk[{A, 12}]), filled(12));
+    EXPECT_EQ((runs.backend.disk[{A, 1}]), filled(2));
+    EXPECT_EQ(runs.backend.disk.count({B, 11}), 0u);
+
+    // A run that fails keeps its sectors to be written again.
+    cache_write(&c, A, 0, 20, kSector, filled(20).data());
+    cache_write(&c, A, 0, 21, kSector, filled(21).data());
+    runs.backend.fail_writes = true;
+    EXPECT_NE(cache_flush(&c, A), 0);
+    EXPECT_EQ(cache_dirty_count(&c), 3u);
+    runs.backend.fail_writes = false;
+    EXPECT_EQ(cache_flush(&c, nullptr), 0);
+    EXPECT_EQ(cache_dirty_count(&c), 0u);
+    EXPECT_EQ((runs.backend.disk[{A, 21}]), filled(21));
+    EXPECT_EQ((runs.backend.disk[{B, 11}]), filled(0xBB));
 }

@@ -81,7 +81,7 @@ dd if="$disk.part" of="$disk" bs=1M seek=1 conv=notrunc status=none
 case "$bus" in
     ahci) device=(-device ide-hd,drive=test,bus=ahci.1) ;;
     nvme) device=(-device "nvme,drive=test,serial=M19${NVME_MDTS:+,mdts=$NVME_MDTS}") ;;
-    xhci) device=(-device qemu-xhci,id=usb -device usb-storage,bus=usb.0,drive=test) ;;
+    xhci) device=(-device qemu-xhci,id=usb -device "usb-storage,bus=usb.0,drive=test${USB_REMOVABLE:+,removable=on}") ;;
     ehci) device=(-device usb-ehci,id=usb -device usb-storage,bus=usb.0,drive=test) ;;
     ohci) device=(-device pci-ohci,id=usb -device usb-storage,bus=usb.0,drive=test) ;;
     uhci) device=(-device piix3-usb-uhci,id=usb -device usb-storage,bus=usb.0,drive=test) ;;

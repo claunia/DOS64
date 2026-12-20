@@ -39,6 +39,7 @@ extern "C"
 #endif
 
 #define CACHE_HASH_BUCKETS 4096  ///< Short chains for the largest cache the kernel makes, 16384 sectors.
+#define CACHE_RUN_SECTORS  64    ///< The most sectors that follow each other a flush writes at once.
 
     /** Where sectors come from and go to. Both return 0 on success and an error code otherwise. */
     typedef struct
@@ -46,6 +47,11 @@ extern "C"
         int (*read)(void *context, void *device, uint64_t sector, void *data);
         int (*write)(void *context, void *device, uint64_t sector, const void *data);
         void *context;
+        /**
+         * Optional: writes @p count sectors that follow each other, CACHE_RUN_SECTORS at most, each from its own
+         * buffer, in one transfer. Without it a flush writes sector by sector.
+         */
+        int (*write_run)(void *context, void *device, uint64_t sector, uint32_t count, const uint8_t *const *data);
     } cache_backend;
 
     typedef struct cache_entry cache_entry;
@@ -113,7 +119,10 @@ extern "C"
      */
     void cache_written(cache *c, void *device, uint32_t generation, uint64_t sector, uint32_t size, const void *in);
 
-    /** Writes the dirty sectors of @p device, or of every device when it is NULL, to the backend. */
+    /**
+     * Writes the dirty sectors of @p device, or of every device when it is NULL, to the backend: those that follow
+     * each other on a device together, when the backend can.
+     */
     int cache_flush(cache *c, void *device);
 
     /** Forgets every sector of @p device, dirty or not, without writing them. */

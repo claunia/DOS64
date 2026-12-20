@@ -283,6 +283,49 @@ void cache_written(cache *c, void *device, uint32_t generation, uint64_t sector,
     set_dirty(c, e, false);
 }
 
+/** The entry of a sector, without forgetting one of another media generation as lookup() does. */
+static cache_entry *find(cache *c, void *device, uint32_t generation, uint64_t sector)
+{
+    for(cache_entry *e = c->buckets[bucket_of(device, sector)]; e; e = e->next_in_bucket)
+        if(e->device == device && e->sector == sector) return e->generation == generation ? e : NULL;
+
+    return NULL;
+}
+
+/** Writes the dirty sectors that follow each other from @p first on, CACHE_RUN_SECTORS in a transfer. */
+static int flush_run(cache *c, cache_entry *first)
+{
+    void    *device     = first->device;
+    uint32_t generation = first->generation;
+    uint64_t sector     = first->sector;
+
+    for(cache_entry *e = first; e && e->dirty;)
+    {
+        cache_entry   *run[CACHE_RUN_SECTORS];
+        const uint8_t *data[CACHE_RUN_SECTORS];
+        uint32_t       count = 0;
+
+        for(; e && e->dirty && count < CACHE_RUN_SECTORS; e = find(c, device, generation, sector + count))
+        {
+            run[count]  = e;
+            data[count] = e->data;
+            count++;
+        }
+
+        int error = count == 1 ? c->backend.write(c->backend.context, device, sector, data[0])
+                               : c->backend.write_run(c->backend.context, device, sector, count, data);
+
+        if(error) return error;
+
+        for(uint32_t i = 0; i < count; i++) set_dirty(c, run[i], false);
+
+        c->writes += count;
+        sector += count;
+    }
+
+    return 0;
+}
+
 int cache_flush(cache *c, void *device)
 {
     int first_error = 0;
@@ -293,17 +336,29 @@ int cache_flush(cache *c, void *device)
 
         if(!e->device || !e->dirty || (device && e->device != device)) continue;
 
-        int error = c->backend.write(c->backend.context, e->device, e->sector, e->data);
+        int error;
 
-        if(error)
+        if(c->backend.write_run)
         {
-            if(!first_error) first_error = error;
+            // A sector whose neighbour before it waits too is written with it, from the first of their run.
+            cache_entry *before = e->sector ? find(c, e->device, e->generation, e->sector - 1) : NULL;
 
-            continue;
+            if(before && before->dirty) continue;
+
+            error = flush_run(c, e);
+        }
+        else
+        {
+            error = c->backend.write(c->backend.context, e->device, e->sector, e->data);
+
+            if(!error)
+            {
+                c->writes++;
+                set_dirty(c, e, false);
+            }
         }
 
-        c->writes++;
-        set_dirty(c, e, false);
+        if(error && !first_error) first_error = error;
     }
 
     return first_error;
