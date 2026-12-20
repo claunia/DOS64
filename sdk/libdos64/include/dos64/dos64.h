@@ -266,8 +266,9 @@ extern "C"
     /** A file's or directory's password level (DOS64_PASSWORD_*), 0 without a password. */
     int64_t        dos64_password_get(const char *path);
     /**
-     * Gives a file or directory @p password with @p level, or removes its password with level 0. One it has already
-     * is given after its name, "NAME;OLD", or as the global password.
+     * Gives a file or directory @p password with @p level, or removes its password with level 0; a NULL @p password
+     * changes the level of the one it has. One it has already is given after its name, "NAME;OLD", or as the global
+     * password.
      */
     int64_t        dos64_password_set(const char *path, const char *password, unsigned level);
     /** Sets the global password, tried for every file and directory; NULL removes it. */
