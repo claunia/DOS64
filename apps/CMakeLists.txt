@@ -21,7 +21,7 @@
 # The programs that come with DOS64, built with the SDK and put in \DOS64.
 if(DOS64_BUILD_SDK)
     foreach(program access append assign attrib chkdsk choice debug defrag deltree devload dpms edit edlin eject emm386
-                    exe2bin fc fdisk fep find format ftp help himem installhw ipconfig join keyb label maxview mem
+                    exe2bin fc fdisk fep find format ftp help himem installhw ipconfig join keyb label lock maxview mem
                     mirror mixer mode more net nlsfunc password ping pkg power print replace rexx scandisk scheduler
                     server setup setver smartdrv sort subst sys sysinfo telnet undelete unformat xcopy xdf xdfcopy)
         string(TOUPPER ${program} name)
@@ -85,6 +85,10 @@ if(DOS64_BUILD_SDK)
 
     # ScanDisk's settings, beside it.
     dos64_stage_file(FILE "${CMAKE_CURRENT_SOURCE_DIR}/scandisk/SCANDISK.INI" DESTINATION DOS64/SCANDISK.INI)
+
+    # LOCK's screens, beside it (D240).
+    dos64_stage_file(FILE "${CMAKE_CURRENT_SOURCE_DIR}/lock/LOCK.TXT" DESTINATION DOS64/LOCK.TXT)
+    dos64_stage_file(FILE "${CMAKE_CURRENT_SOURCE_DIR}/lock/LOCK.ERR" DESTINATION DOS64/LOCK.ERR)
 
     # ANSI.SYS, the driver that makes the console take ANSI escape sequences (D126).
     dos64_add_sdk_program(ansi "${CMAKE_CURRENT_SOURCE_DIR}/ansi" ANSI.SYS)

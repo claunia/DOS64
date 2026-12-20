@@ -1,0 +1,39 @@
+.topic LOCK LOCK.TXT LOCK.ERR
+.title LOCK
+Locks the computer until its password is typed, so that it can be left
+running without anyone using it.
+
+LOCK password
+
+  password  What unlocks it: up to 12 letters, digits or signs, in
+            either case.
+
+While it is locked, the screen shows LOCK.TXT, with a field for the
+password, and the keyboard answers to nothing else: not to Ctrl+C or
+Ctrl+Break, not to Ctrl+Alt+Del, and not to the keys of resident
+programs. Typing the password and pressing Enter unlocks it, clears the
+screen and ends LOCK; a wrong password shows LOCK.ERR until Enter is
+pressed.
+.page Notes
+LOCK.TXT and LOCK.ERR are in \DOS64, beside LOCK.EXE, and may be changed
+to show anything else. They are text in the code page in use, with the
+ANSI escape sequences ANSI.SYS takes for colours and for moving the
+cursor, which LOCK draws itself, whether ANSI.SYS is loaded or not. The
+password's field, 12 characters showing a star for each one typed, is
+where LOCK.TXT says <<PASSWORD>, in the colours that word is written in,
+or after its text, in reverse colours, when it does not say it. The
+screens of DR-DOS 6's LOCK can be used.
+
+Backspace takes the last character typed back and Esc all of them.
+
+Without a password, LOCK says that one is needed and does not lock the
+computer: DOS64 has no system security yet whose key it could take. A
+password longer than 12 characters, or of several words, is refused.
+
+LOCK ends with exit code 0 when the computer was unlocked, or 1 when it
+was not locked.
+
+Related: <PASSWORD>
+.page Examples
+  LOCK GONE4LUNCH
+Locks the computer until GONE4LUNCH, or gone4lunch, is typed.

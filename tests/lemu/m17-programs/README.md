@@ -611,6 +611,23 @@ the boot shows).
    is refused and `TYPE B.TXT` works; `DEL C.TXT` says `File not erased: C.TXT - Invalid Password`; `TYPE D\IN.TXT`
    is refused and `TYPE D;DELTA\IN.TXT` shows it.
 
+## LOCK
+
+1. **Refusals.** `LOCK` says `A password must be given to lock the computer, as system security is not on.`; `LOCK
+   ABCDEFGHIJKLM` and `LOCK TWO WORDS` say `Invalid password: it is one word of 12 characters at most.`
+2. **Locked.** `LOCK Secret1` shows LOCK.TXT: the blue DOS64 box, `This computer is locked.`, the Password box with
+   its field in reverse colours, and the cyan line at the bottom.
+3. **Nothing else gets in.** Ctrl+C, Ctrl+Break and Ctrl+Alt+Del change nothing: the screen stays, and the computer does
+   not restart.
+4. **A wrong password.** Typing `wrong` and Enter shows LOCK.ERR's red box, `The password is not right.`, until Enter;
+   then LOCK.TXT again with an empty field. Backspace takes the last star back.
+5. **Unlocking.** `SECRET1` and Enter clears the screen and gives the prompt back; Ctrl+Alt+Del restarts the computer
+   again.
+6. **DR-DOS's screens.** With a copy of a disk DR DOS 6 was installed on as D: (see PASSWORD), `COPY
+   C:\DOS64\LOCK.EXE D:\DRDOS\LOCKX.EXE` and `D:\DRDOS\LOCKX XYZ` show DR DOS's LOCK.TXT, red, with the field in
+   reverse colours after `Password:`; a wrong password shows its LOCK.ERR, `Failed to Unlock - Try Again`, and XYZ
+   unlocks it.
+
 ## Expected result
 
 Each program does what its scenario says, with the messages it gives.

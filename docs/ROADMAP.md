@@ -948,7 +948,7 @@ hardware or feature does not apply).
   - [x] `PASSWORD`: `/R`, `/W`, `/D`, `/P`, `/G`, `/N`, `/NP`, `/NG`, `/S` and `@` lists, as the guide's chapter 10
         has them, and without parameters the password attributes of the current directory's files; its HELP topic
         and a LEMU scenario, with a disk DR DOS 6 protected read on DOS64 and one DOS64 protected read on DR DOS 6
-  - [ ] `LOCK`: locks the computer until its password, up to 12 characters, or the system security's key once LOGIN
+  - [x] `LOCK`: locks the computer until its password, up to 12 characters, or the system security's key once LOGIN
         has one, is typed, showing `LOCK.TXT`; its HELP topic and a LEMU scenario
 - [ ] `LOGIN`: DR-DOS 6's system security (User Guide, 2nd ed., 4.4): a User Key and a Master Key password, which
       DR-DOS's SETUP set and DOS64's `CONFIGURE` (in the backlog) sets, turning security on and off with the Master Key;

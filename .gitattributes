@@ -8,3 +8,5 @@ third_party/nasm/** -text
 third_party/ninja/** -text
 third_party/regina/** -text
 third_party/linux-firmware/** -text
+apps/lock/LOCK.TXT -text
+apps/lock/LOCK.ERR -text
