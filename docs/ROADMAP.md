@@ -1216,8 +1216,8 @@ code it describes.
 - [ ] Write in `AGENTS.md` that the documentation is updated every time the SDK or the DDK is modified
 - [ ] Building the images puts the documentation on them in `DOCS/`, in PDF
 
-**Exit criteria:** the build makes the SDK's and the DDK's documentation from their AsciiDoc sources, and the images
-hold it as PDF files in `DOCS/`.
+**Exit criteria:** the build makes the SDK's and the DDK's documentation and the guide to writing text-mode user
+interfaces with `lib/tui` from their AsciiDoc sources, and the images hold them as PDF files in `DOCS/`.
 
 ---
 
