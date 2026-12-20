@@ -53,6 +53,20 @@ static bool focusable(const tui_control *c)
 
 static int button_width(const tui_control *c) { return tui_label_width(c->label) + 4; }
 
+/**
+ * Gives control @p index the focus: a field that gets it from the keyboard, @p select, has its whole text selected, so
+ * that typing replaces it, as in DOS's and Windows' dialogs; the field that had it keeps none.
+ */
+static void focus_on(tui_dialog *d, int index, bool select)
+{
+    if(d->focus >= 0 && d->focus < (int)d->count) d->controls[d->focus].select_all = false;
+
+    d->focus = index;
+
+    if(index >= 0 && index < (int)d->count && d->controls[index].kind == TUI_FIELD)
+        d->controls[index].select_all = select && d->controls[index].text && d->controls[index].text[0];
+}
+
 /** Whether a list has more items than its box shows, and room for a scroll bar. */
 static bool has_scroll_bar(const tui_control *c) { return c->height - 2 >= 3 && (int)c->count > c->height - 2; }
 
@@ -104,6 +118,17 @@ static void draw_control(tui_screen *screen, const tui_dialog *d, tui_rect frame
             }
             else
                 tui_text(screen, row, column, c->width, c->text + skip, attribute, true);
+
+            // Selected text shows in the field's colours swapped, over the text alone.
+            if(focused && c->select_all && length > skip)
+            {
+                uint8_t inverted = (uint8_t)((attribute & 0x07) << 4 | (attribute >> 4 & 0x07));
+                int     shown    = (int)(length - skip) < c->width ? (int)(length - skip) : c->width;
+
+                for(int i = 0; i < shown; i++)
+                    tui_put(screen, row, column + i,
+                            (uint8_t)(screen->cells[row * screen->columns + column + i] & 0xFF), inverted);
+            }
 
             if(focused)
                 screen->backend.cursor(screen->backend.context, (unsigned)row, (unsigned)(column + length - skip),
@@ -327,6 +352,15 @@ static bool control_key(const tui_screen *screen, tui_dialog *d, tui_control *c,
         case TUI_FIELD:
             if(e->key == 8 || (e->key >= ' ' && e->key < 0x100 && !(e->modifiers & TUI_MOD_ALT)))
             {
+                // The text selected goes: Backspace leaves the field empty, a character takes its place.
+                if(c->select_all)
+                {
+                    c->select_all = false;
+                    c->text[0]    = '\0';
+
+                    if(e->key == 8) return true;
+                }
+
                 edit_field(screen, c, e);
                 return true;
             }
@@ -425,11 +459,11 @@ static int hotkey(tui_dialog *d, char letter, bool *found)
 
         if(c->kind == TUI_LABEL)
         {
-            d->focus = next_focus(d, (int)i, 1);
+            focus_on(d, next_focus(d, (int)i, 1), true);
             return -2;
         }
 
-        d->focus = (int)i;
+        focus_on(d, (int)i, true);
 
         if(c->kind == TUI_BUTTON) return c->id;
         if(c->kind == TUI_CHECK) c->checked = !c->checked;
@@ -568,7 +602,7 @@ static int mouse(tui_dialog *d, tui_rect frame, int hit, const tui_event *e, int
 
     if(!m) return -2;
 
-    d->focus = hit;
+    focus_on(d, hit, false);
 
     switch(m->kind)
     {
@@ -645,13 +679,13 @@ int tui_dialog_run(tui_screen *screen, tui_dialog *d)
 
         if(e.key == '\t')
         {
-            d->focus = next_focus(d, d->focus, 1);
+            focus_on(d, next_focus(d, d->focus, 1), true);
             continue;
         }
 
         if(e.key == TUI_KEY_BACKTAB)
         {
-            d->focus = next_focus(d, d->focus, -1);
+            focus_on(d, next_focus(d, d->focus, -1), true);
             continue;
         }
 
@@ -700,7 +734,7 @@ int tui_dialog_run(tui_screen *screen, tui_dialog *d)
 
         // Arrows move between buttons, as they sit in a row.
         if(c && c->kind == TUI_BUTTON && (e.key == TUI_KEY_LEFT || e.key == TUI_KEY_RIGHT))
-            d->focus = next_focus(d, d->focus, e.key == TUI_KEY_LEFT ? -1 : 1);
+            focus_on(d, next_focus(d, d->focus, e.key == TUI_KEY_LEFT ? -1 : 1), true);
     }
 
     tui_restore(screen, saved_area(screen, d), saved);

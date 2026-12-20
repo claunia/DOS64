@@ -286,6 +286,11 @@ extern "C"
         char  *text;  ///< Fields.
         size_t size;
         bool   secret;  ///< Fields: a * shown for each character, as for a password.
+        /**
+         * Fields: the whole text is selected, so that typing replaces it. Tab and the other keys that bring the focus
+         * to a field select its text; a click does not; a dialog's first focus does when its owner sets it.
+         */
+        bool   select_all;
 
         bool checked;  ///< Check boxes and radio buttons.
         int  group;    ///< Radio buttons: one of each group is checked.

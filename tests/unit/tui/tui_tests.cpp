@@ -274,7 +274,8 @@ TEST(Tui, DialogControls)
     s.key(27);
     EXPECT_EQ(tui_dialog_run(&s.screen, &d), 11);
 
-    // Alt-N, from a label, goes to the field after it; the arrows move the radio buttons.
+    // Alt-N, from a label, goes to the field after it and selects its text, which x replaces; the arrows move the
+    // radio buttons.
     d.focus = 4;
     s.key(TUI_KEY_UP);
     s.key('N', TUI_MOD_ALT);
@@ -284,7 +285,7 @@ TEST(Tui, DialogControls)
     s.key(27);
     EXPECT_EQ(tui_dialog_run(&s.screen, &d), 11);
     EXPECT_TRUE(controls[3].checked);
-    EXPECT_STREQ(name, "newx");
+    EXPECT_STREQ(name, "x");
     EXPECT_FALSE(controls[2].checked);
 }
 
@@ -473,6 +474,57 @@ TEST(Tui, MenusWithTheMouse)
     s.mouse(2, 9, 0, 0);
     s.mouse(2, 9, 0, TUI_MOUSE_LEFT);
     EXPECT_EQ(tui_menu_run(&s.screen, &bar, &press), 5);
+}
+
+TEST(Tui, FieldsTheKeyboardReachesAreSelected)
+{
+    Screen      s;
+    char        first[16] = "40", second[16] = "COM2";
+    tui_control controls[] = {
+        {.kind       = TUI_FIELD,
+         .row        = 1,
+         .column     = 2,
+         .width      = 12,
+         .text       = first,
+         .size       = sizeof(first),
+         .select_all = true},
+        {.kind = TUI_FIELD, .row = 3, .column = 2, .width = 12, .text = second, .size = sizeof(second)},
+        {.kind = TUI_BUTTON, .row = 7, .column = 2, .label = "OK", .id = 10, .is_default = true},
+    };
+    tui_dialog d = {.title    = "Values",
+                    .row      = -1,
+                    .column   = -1,
+                    .rows     = 10,
+                    .columns  = 30,
+                    .controls = controls,
+                    .count    = 3,
+                    .focus    = 0};
+
+    // The first focus selects as its owner says: 200 replaces 40; Tab selects COM2, which Backspace clears.
+    s.type("200");
+    s.key('\t');
+    s.key(8);
+    s.type("COM3");
+    s.key('\r');
+    EXPECT_EQ(tui_dialog_run(&s.screen, &d), 10);
+    EXPECT_STREQ(first, "200");
+    EXPECT_STREQ(second, "COM3");
+
+    // Drawn selected: its text in the field's colours swapped, while it has the focus.
+    controls[0].select_all = true;
+    d.focus                = 0;
+    tui_dialog_draw(&s.screen, &d);
+    const uint8_t focused = s.screen.theme->field_focused;
+    EXPECT_EQ(s.attribute(9, 28), (uint8_t)((focused & 0x07) << 4 | (focused >> 4 & 0x07)));
+    EXPECT_EQ(s.attribute(9, 31), focused);
+
+    // A click gives the focus without selecting: what is typed goes after the text.
+    controls[0].select_all = false;
+    s.click(11, 28);
+    s.type("0");
+    s.key('\r');
+    EXPECT_EQ(tui_dialog_run(&s.screen, &d), 10);
+    EXPECT_STREQ(second, "COM30");
 }
 
 TEST(Tui, DialogWithTheMouse)
