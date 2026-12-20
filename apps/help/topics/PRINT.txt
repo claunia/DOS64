@@ -34,6 +34,9 @@ whole paths. A file is printed as it is, byte for byte. Canceling the file
 being printed ends it on the paper with "canceled by operator" and a form
 feed; canceling the others takes them out of the queue.
 
+On a printer share that NET USE LPTn: connected, each file is a print job
+of its own, which the server prints once the file is sent.
+
 The resident part shares the processor with the program in front: it runs
 when that program makes a system call or waits. A printer that MODE told to
 retry for ever holds the system until it takes what is sent.
@@ -41,7 +44,7 @@ retry for ever holds the system until it takes what is sent.
 Exit codes: 0 done, 1 an invalid parameter, a file not found or the queue
 full.
 
-Related: <MODE>, <COPY>
+Related: <MODE>, <COPY>, <NET>
 .page Examples
   PRINT /D:LPT1 REPORT.TXT
 Installs PRINT on LPT1, the first time, and prints REPORT.TXT.

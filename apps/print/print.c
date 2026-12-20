@@ -25,7 +25,8 @@
  *
  * The first PRINT stays resident with the queue: its timer hook, every /S ticks, and its idle hook, while the
  * system waits for input, send the file being printed to the device /B bytes at a time, for /M ticks at most, and
- * when the device is busy wait /U ticks before trying again. Later PRINTs reach it through its PRINT service: they add
+ * when the device is busy wait /U ticks before trying again. On a network printer, which NET USE LPTn: connected,
+ * each file ends its print job, which then prints. Later PRINTs reach it through its PRINT service: they add
  * files, cancel them (/C), cancel them all (/T), or list the queue. A file canceled while it prints ends on the
  * paper with a note and a form feed.
  */
@@ -68,7 +69,8 @@ typedef struct
 // ----- The resident part
 
 static char     device_name[16] = "PRN";
-static int64_t  device          = -1;
+static unsigned network_printer;  ///< The LPTn the device is, 1 for LPT1 and PRN, for its jobs; 0 for another.
+static int64_t  device     = -1;
 static unsigned queue_size = 10, buffer_size = 512;
 static unsigned busy_ticks = 1, max_ticks = 2, slice_ticks = 8;
 static char     queue[QUEUE_MAX][PATH_BYTES];
@@ -102,6 +104,9 @@ static void finish(bool canceled)
     file    = -1;
     printed = file_size = 0;
     buffered = sent = 0;
+
+    // On a network printer, each file is a job of its own, which prints now (D266); other devices ignore it.
+    if(network_printer) dos64_net_printer(network_printer, DOS64_PRINTER_FLUSH, 0, 0);
 
     if(queued) remove_at(0);
 }
@@ -393,6 +398,12 @@ static bool install(bool device_given)
     size_t n = strlen(device_name);
 
     if(n && device_name[n - 1] == ':') device_name[n - 1] = '\0';
+
+    network_printer =
+        !strcmp(device_name, "PRN") ? 1
+        : !strncmp(device_name, "LPT", 3) && device_name[3] >= '1' && device_name[3] <= '3' && !device_name[4]
+            ? (unsigned)(device_name[3] - '0')
+            : 0;
 
     if((device = dos64_open(device_name, DOS64_OPEN_WRITE, 0)) < 0 ||
        !(dos64_ioctl(device, DOS64_IOCTL_GET_INFO, 0) & DOS64_DEVICE_CHAR))
