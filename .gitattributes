@@ -4,6 +4,7 @@ third_party/turboc/** -text
 third_party/wolf3d/** -text
 third_party/freedos-debug/** -text
 third_party/make/** -text
+third_party/lzip/** -text
 third_party/nasm/** -text
 third_party/ninja/** -text
 third_party/regina/** -text
