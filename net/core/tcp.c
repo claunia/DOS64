@@ -402,6 +402,23 @@ int net_tcp_receive(net_stack *s, int index, void *buffer, size_t length)
     return (int)length;
 }
 
+int net_tcp_peek(const net_stack *s, int index, size_t offset, void *buffer, size_t length)
+{
+    if(index < 0 || index >= NET_TCP_CONNECTIONS || !s->tcp[index].used) return -1;
+
+    const net_tcp_conn *c = &s->tcp[index];
+
+    if(offset >= c->receive_length) return c->fin_received || c->state == TCP_CLOSED ? 0 : -1;
+
+    if(length > c->receive_length - offset) length = c->receive_length - offset;
+
+    uint8_t *out = buffer;
+
+    for(size_t i = 0; i < length; i++) out[i] = c->receive_buffer[(c->receive_head + offset + i) % NET_TCP_BUFFER];
+
+    return (int)length;
+}
+
 uint32_t net_tcp_readable(const net_stack *s, int index)
 { return index >= 0 && index < NET_TCP_CONNECTIONS && s->tcp[index].used ? s->tcp[index].receive_length : 0; }
 

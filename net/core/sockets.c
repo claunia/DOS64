@@ -532,6 +532,48 @@ static int64_t receive(ksocket *k, uint8_t *buffer, uint64_t length, void *from_
     return (int64_t)done;
 }
 
+/** A stream's received data, as receive() gives it, but left where it is. */
+static int64_t peek(ksocket *k, uint8_t *buffer, uint64_t length)
+{
+    int64_t r;
+
+    if(k->type != DOS64_SOCKET_STREAM) return SYSCALL_ERROR(DOS64_E_INVALID_FUNCTION);
+
+    if(k->tcp < 0 || k->listening) return SYSCALL_ERROR(DOS64_E_NOT_CONNECTED);
+
+    if((r = wait_for(k, stream_readable)) < 0) return r;
+
+    net_tcp_conn *c = conn(k);
+
+    if(!c) return SYSCALL_ERROR(DOS64_E_NOT_CONNECTED);
+
+    if(c->receive_length == 0) return c->fin_received || c->error == TCP_ERROR_NONE ? 0 : error_of(c->error);
+
+    uint8_t  piece[1024];
+    uint64_t done = 0;
+
+    while(done < length)
+    {
+        uint64_t size = length - done < sizeof(piece) ? length - done : sizeof(piece);
+        int      n    = net_tcp_peek(ipstack_stack(), k->tcp, (size_t)done, piece, size);
+
+        if(n <= 0) break;
+
+        if((r = user_write(buffer + done, piece, (size_t)n)) < 0) return r;
+
+        done += (uint64_t)n;
+    }
+
+    return (int64_t)done;
+}
+
+static int64_t sys_peek(syscall_frame *frame)
+{
+    ksocket *k = get((int64_t)SYSCALL_ARG0(frame));
+
+    return k ? peek(k, (uint8_t *)SYSCALL_ARG1(frame), SYSCALL_ARG2(frame)) : SYSCALL_ERROR(DOS64_E_INVALID_HANDLE);
+}
+
 static int64_t sys_receive(syscall_frame *frame)
 {
     ksocket *k = get((int64_t)SYSCALL_ARG0(frame));
@@ -717,6 +759,7 @@ void sockets_syscalls_init(void)
     syscall_register(DOS64_SYS_NET_ACCEPT, sys_accept);
     syscall_register(DOS64_SYS_NET_SEND, sys_send);
     syscall_register(DOS64_SYS_NET_RECEIVE, sys_receive);
+    syscall_register(DOS64_SYS_NET_PEEK, sys_peek);
     syscall_register(DOS64_SYS_NET_SEND_TO, sys_send_to);
     syscall_register(DOS64_SYS_NET_RECEIVE_FROM, sys_receive_from);
     syscall_register(DOS64_SYS_NET_SHUTDOWN, sys_shutdown);

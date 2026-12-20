@@ -353,6 +353,12 @@ extern "C"
     /** Takes up to @p length bytes received: how many, 0 at the end of the stream, or -1 when none yet. */
     int net_tcp_receive(net_stack *stack, int index, void *buffer, size_t length);
 
+    /**
+     * Copies up to @p length bytes received, from @p offset into what waits, leaving them to be received: how many, 0
+     * at the end of the stream, or -1 when none yet.
+     */
+    int net_tcp_peek(const net_stack *stack, int index, size_t offset, void *buffer, size_t length);
+
     /** How many bytes wait to be received, and how many more can be queued to send. */
     uint32_t net_tcp_readable(const net_stack *stack, int index);
     uint32_t net_tcp_writable(const net_stack *stack, int index);

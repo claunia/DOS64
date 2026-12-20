@@ -173,6 +173,12 @@ TEST_F(Tcp, ConnectsTalksAndCloses)
 
     EXPECT_EQ(5, net_tcp_send(A(), client, "hello", 5));
     Pump();
+
+    char peeked[8] = {};
+
+    EXPECT_EQ(3, net_tcp_peek(B(), server, 2, peeked, sizeof(peeked)));  // From the third byte, and left there.
+    EXPECT_STREQ("llo", peeked);
+    EXPECT_EQ(-1, net_tcp_peek(B(), server, 5, peeked, sizeof(peeked)));  // Past what came: none yet.
     EXPECT_EQ("hello", Read(B(), server));
     EXPECT_EQ(-1, net_tcp_receive(B(), server, nullptr, 0));  // Nothing yet, and not the end.
 
@@ -184,6 +190,7 @@ TEST_F(Tcp, ConnectsTalksAndCloses)
     Pump();
     EXPECT_EQ(TCP_CLOSE_WAIT, B()->tcp[server].state);
     EXPECT_EQ(0, net_tcp_receive(B(), server, nullptr, 0));  // The end of the stream.
+    EXPECT_EQ(0, net_tcp_peek(B(), server, 0, nullptr, 0));
 
     net_tcp_close(B(), server);
     Pump();

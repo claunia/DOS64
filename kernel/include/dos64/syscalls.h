@@ -1393,6 +1393,11 @@ extern "C"
 #define DOS64_SYS_NET_POLL         0x0C5C
 /** (socket, dos64_net_socket_info *): describes a socket. */
 #define DOS64_SYS_NET_SOCKET_INFO  0x0C5D
+/**
+ * (socket, buffer, length): what came on a stream, as DOS64_SYS_NET_RECEIVE gives it, waiting for it the same way, but
+ * left to be received again: a program that reads a header up to its end looks first, then takes what it needs.
+ */
+#define DOS64_SYS_NET_PEEK         0x0C5E
 
 #define DOS64_SOCKET_STREAM   1  ///< TCP.
 #define DOS64_SOCKET_DATAGRAM 2  ///< UDP.

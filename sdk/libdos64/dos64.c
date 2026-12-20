@@ -711,6 +711,9 @@ int64_t dos64_send(int64_t socket, const void *buffer, size_t length)
 int64_t dos64_receive(int64_t socket, void *buffer, size_t length)
 { return dos64_syscall(DOS64_SYS_NET_RECEIVE, (uint64_t)socket, (uint64_t)buffer, length, 0, 0, 0); }
 
+int64_t dos64_peek(int64_t socket, void *buffer, size_t length)
+{ return dos64_syscall(DOS64_SYS_NET_PEEK, (uint64_t)socket, (uint64_t)buffer, length, 0, 0, 0); }
+
 int64_t dos64_send_to(int64_t socket, const void *buffer, size_t length, uint32_t address, uint16_t port)
 { return dos64_syscall(DOS64_SYS_NET_SEND_TO, (uint64_t)socket, (uint64_t)buffer, length, address, port, 0); }
 

@@ -527,6 +527,7 @@ extern "C"
     int64_t dos64_accept(int64_t socket, dos64_net_peer *peer);
     int64_t dos64_send(int64_t socket, const void *buffer, size_t length);
     int64_t dos64_receive(int64_t socket, void *buffer, size_t length);
+    int64_t dos64_peek(int64_t socket, void *buffer, size_t length);
     int64_t dos64_send_to(int64_t socket, const void *buffer, size_t length, uint32_t address, uint16_t port);
     int64_t dos64_receive_from(int64_t socket, void *buffer, size_t length, dos64_net_peer *from);
     int64_t dos64_shutdown(int64_t socket);

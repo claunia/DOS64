@@ -4608,3 +4608,11 @@ added at that part's end; a command is found by the program it runs, however it 
 their old copies are kept as CONFIG.BAK and AUTOEXEC.BAK, as INSTALLHW keeps CONFIG.BAK. The countries listed are
 those COUNTRY.SYS has, named from CONFIGURE's own table, and the layouts KEYBOARD.SYS's codes, the country's usual
 one offered when none is set.
+
+### D260: A stream socket can be peeked at
+
+2026-12-20. Programs that read a header up to its end without taking what follows it, as Wget reads HTTP's, look at
+what came before they take it: BSD's `recv()` has `MSG_PEEK` for it. DOS64's sockets get a call of their own in their
+group, `DOS64_SYS_NET_PEEK` (`dos64_peek()`), that gives what `DOS64_SYS_NET_RECEIVE` would, waiting the same way, but
+leaves it to be received again; datagram sockets refuse it. The TCP layer copies from its receive buffer at an offset
+without moving its head (`net_tcp_peek()`), unit tested beside `net_tcp_receive()`.
