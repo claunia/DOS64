@@ -1,0 +1,65 @@
+.topic ACCESS
+.title ACCESS
+Sets the keyboard, mouse and sound access aids: StickyKeys, MouseKeys,
+ToggleKeys, the Keyboard Response group, SerialKeys, ShowSounds and TimeOut.
+
+ACCESS [/A | /X] [/C | /M | /L]
+
+  /A  Installs the settings saved, after 20 seconds in which Esc leaves the
+      aids as they are and Enter shows the menus with the default settings.
+  /X  Installs the settings saved at once, without the menus or the wait.
+  /C  A colour display.
+  /M  A monochrome display.
+  /L  A laptop's LCD display.
+.page Notes
+The aids are part of DOS64 and work for every keyboard and program, DOS
+programs included, whether ACCESS has run or not; their keys always work:
+
+  Shift five times             StickyKeys on or off.
+  Left Alt+left Shift+Num Lock MouseKeys on or off.
+  Num Lock held 5 seconds      ToggleKeys on or off.
+  Right Shift held 8 seconds   The Keyboard Response group on or off; held
+                               to 12 and 16 seconds, its emergency settings.
+
+A siren rising says an aid went on, one falling that it went off.
+
+ACCESS opens with its Adjust menu: each aid has a dialog, where Up and
+Down choose a line, Left and Right its value, Enter keeps the changes, Esc
+leaves them and F1 explains them. File's Install/Run gives the settings to
+the aids and leaves; Save Settings keeps them in ACCESS.INI, beside
+ACCESS.EXE, for /A and /X; Cancel/Quit leaves the aids as they were.
+Without /A or /X, ACCESS starts from the settings the aids have now.
+
+  StickyKeys  Shift, Ctrl and Alt pressed one at a time: once latches one
+              for the next key, twice locks it, a third time lets go.
+  MouseKeys   The keypad moves the pointer (1 to 9), chooses the button
+              (/ left, * both, - right), clicks (5), double clicks (+),
+              holds it (0) and lets it go (.). Num Lock gives the keypad
+              back while it is on.
+  ToggleKeys  A high beep for Caps, Num or Scroll Lock turned on, a low one
+              for off.
+  Keyboard    RepeatKeys (how fast a key held repeats, or not at all),
+  Response    SlowKeys (a key taken only once held for a while) and
+              BounceKeys (a key pressed again too soon left out). SlowKeys
+              and BounceKeys cannot both be on, and are never saved on.
+  SerialKeys  A device on a serial port, such as a communication aid,
+              types and moves the mouse with AccessDOS's commands.
+  ShowSounds  A note in the top left corner for each sound, or the screen
+              flashing; in text modes.
+  TimeOut     The aids that were turned on go off once the keyboard and
+              mouse are left alone for the time set.
+
+Exit codes: 0, or 1 when a switch was wrong or the aids refused the
+settings.
+
+Related: <AUTOEXEC.BAT>, <MODE>, <MIXER>
+.page Examples
+  ACCESS
+    Shows the menus, with the aids' settings as they are now.
+
+  ACCESS /A
+    In AUTOEXEC.BAT: installs the settings saved, unless Esc or Enter is
+    pressed within 20 seconds.
+
+  ACCESS /X /M
+    Installs the settings saved at once; /M is ignored then.

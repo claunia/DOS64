@@ -4188,3 +4188,14 @@ neither a key has been pressed or let go, on any keyboard or through SerialKeys,
 tells the aids of every report) for the time set: off by default, 10 minutes, AccessDOS's choices being 5, 10, 15 and
 30. It counts from the last use, or from when it is turned on; ShowSounds and SerialKeys, which are set up rather than
 turned on, and TimeOut itself, stay as they are.
+
+Programs read and set the aids with `DOS64_SYS_ACCESS_GET` and `DOS64_SYS_ACCESS_SET` (0x01C0 and 0x01C1), whose
+`dos64_access_settings` has a size, so that it can grow, a byte for each switch and milliseconds for the times; the
+kernel takes any value in each range, and AccessDOS's lists of choices are only the ACCESS program's. ACCESS
+(`apps/access`) is AccessDOS's program: its File, Adjust and Help menus, opened on Adjust, a dialog for each aid whose
+lines are chosen with Up and Down and their values with Left and Right, ACCESS.INI beside ACCESS.EXE, `/A` with its
+20 seconds and `/X` at start-up, and `/C`, `/M` and `/L` for the display. As DOS64's aids are always there, ACCESS
+without `/A` or `/X` starts from their settings as they are, not from the defaults, which only Enter in `/A`'s wait
+gives, as AccessDOS did; SlowKeys and BounceKeys are saved off, as AccessDOS saved them, so that no one finds the
+keyboard slowed at the next start. AccessDOS's Miscellaneous dialog, for IBM's Space Saving Keyboard, is left out:
+DOS64 reads every keyboard the same way.

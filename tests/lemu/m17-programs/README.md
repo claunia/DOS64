@@ -551,6 +551,28 @@ what it describes.
    `SCHEDULER BACKUP C:\WORK A: /S` and Ins: the window's command is `BACKUP C:\WORK A: /S`; Browse, `[DOS64]` and a
    program put its full path there. Esc, then `X`, clearing the check box and OK leave SCHEDULER.INI as it was.
 
+## ACCESS
+
+The `shell` VM with `AUDIO=pcspk`, so that LEMU's sound tool hears the aids' sirens and beeps.
+
+1. **The keys alone.** Before ACCESS has run: Shift five times sounds a siren of about 300 ms, and Shift then 8
+   types `*`; Shift with X held together types `X` and turns StickyKeys off again (another siren). Num Lock held 5
+   seconds sounds a siren, and Caps Lock then beeps for 60 ms. The note and the arrow show in the top left corner for
+   about a second (LEMU's `frames` keeps them).
+2. **The menus.** `ACCESS` opens with the Adjust menu. StickyKeys: Left on its first line and Enter; File's
+   Install/Run and Yes: `The access aids now have these settings.`, and Shift then 8 types `*`.
+3. **The dialogs.** Keyboard Response: an acceptance delay and a debounce time both set, and Enter, says that
+   SlowKeys and BounceKeys cannot both be on; F1 explains the dialog. ShowSounds: Screen flash on turns the visual
+   note off.
+4. **Saving.** File's Save Settings and Yes writes `C:\DOS64\ACCESS.INI` (`TYPE` shows each aid's section, the
+   acceptance delay and the debounce time at 0). With the flash chosen and installed, a siren swaps the screen's
+   colours for a moment.
+5. **Start-up.** `ACCESS /A` counts 20 seconds: Esc says the aids are left as they are; with no key, the settings
+   saved are installed. `ACCESS /X` installs them at once.
+6. **MouseKeys and SerialKeys.** In EDIT, left Alt, left Shift and Num Lock together sound a siren; keypad 7 held
+   two seconds moves the pointer to the menu bar, and keypad 5 opens the menu under it. With SerialKeys on COM2
+   (set in ACCESS), `echo Hi` and a carriage return sent to COM2 type and run the command.
+
 ## Expected result
 
 Each program does what its scenario says, with the messages it gives.
