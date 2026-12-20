@@ -1151,7 +1151,7 @@ Programs that are part of DOS64: they go in `C:\DOS64`, each has its HELP topic,
   - [x] `LZIP`, from `lzip.1`
   - [x] `GZIP`, from `gzip.1`
   - [x] `WGET`, from `wget.texi`'s Invoking chapter
-- [ ] `CONFIGURE`, a text-mode configuration program on `lib/tui`, a wizard like DR-DOS's SETUP, whose name does not
+- [x] `CONFIGURE`, a text-mode configuration program on `lib/tui`, a wizard like DR-DOS's SETUP, whose name does not
       clash with `SETUP`, which installs DOS64. Back and Next go to any page at any time, and every choice made is
       remembered; every page explains what its setting does, and the pages come in categories, as many pages as each
       needs. The first page is an index of the categories, to go to one at once; Home returns to it and End goes to
@@ -1191,7 +1191,7 @@ Programs that are part of DOS64: they go in `C:\DOS64`, each has its HELP topic,
         expansion of them, in ANSI.SYS's colours when it is chosen
   - [x] COMMAND.COM's settings: every `COMMAND.INI` directive, from a table COMMAND.COM and `CONFIGURE` share, with
         what it is now and its default
-  - [ ] The LEMU scenario: `CONFIGURE` writes files that boot with what was chosen, and its HELP topic has every page
+  - [x] The LEMU scenario: `CONFIGURE` writes files that boot with what was chosen, and its HELP topic has every page
 
 **Exit criteria:** each program has its HELP topic and a LEMU scenario that passes: `CONFIGURE` writes a
 `CONFIG.SYS` and an `AUTOEXEC.BAT` that boot with what was chosen, the compressors' archives and the hashes match

@@ -1,25 +1,68 @@
 # M21: CONFIGURE
 
-Checks CONFIGURE's pages and that what it writes takes effect when DOS64 starts again (D259).
+Checks that CONFIGURE goes through every category, that what it writes is what was chosen, and that DOS64 starts with
+it (D259, D262, D263). Every page CONFIGURE has is named in its HELP topic, which `ConfigureTopic.NamesEveryPage`
+checks on the host.
 
 ## Setup
 
 Build the uefi-debug preset. Put in `dos64.img` a `CONFIG.SYS` of `REM before CONFIGURE` and `FILES=40`, and an
-`AUTOEXEC.BAT` of `@ECHO OFF`, `PATH C:\DOS64` and `PROMPT $P$G` (`mcopy -o -i build/uefi-debug/images/dos64.img@@1M`),
-and start the `disk` variant with LEMU's QEMU (`LEMU_QEMU=... tests/lemu/vms/run-vm.sh disk -accel tcg`).
+`AUTOEXEC.BAT` of `@ECHO OFF`, `PATH C:\DOS64` and `PROMPT $P$G` (`mcopy -o -i build/uefi-debug/images/dos64.img@@1M`).
+Start the `disk` variant with HD Audio and a floppy controller's drive, for the Sound volumes and XDF pages:
 
-## Frame: country, code page, keyboard and screen
+    truncate -s 1474560 fd.img
+    AUDIO=hda LEMU_QEMU=... tests/lemu/vms/run-vm.sh disk -accel tcg -drive if=none,id=fd0,format=raw,file=fd.img \
+        -device isa-fdc -device floppy,unit=0,drive=fd0
 
-1. `CONFIGURE` shows the Country page, COUNTRY.SYS's countries by code and name, `001 United States` chosen; Back is
-   disabled. Esc leaves it with `CONFIGURE: nothing was changed`, and `TYPE CONFIG.SYS` shows the file as it was.
-2. Again: `049 Germany`, Next; the Code page page lists 850 (`the country's own`), 858 and 437; Next; the Keyboard page
-   lists `(none: the US layout)` then KEYBOARD.SYS's codes in order, GR chosen for Germany; Next; the Screen page,
-   `50 lines` (Alt+5); Next; the last page shows Country `049 Germany`, Code page `850`, Keyboard `GR`, Screen `50
-   lines`. Write says both files were written.
-3. `CONFIG.SYS` is its two lines and `COUNTRY=049,850`; `AUTOEXEC.BAT` its three and `KEYB GR,850` and
-   `MODE CON LINES=50`.
-4. After Ctrl+Alt+Del the screen has 50 lines; `COUNTRY` says `Country code: 49`; `KEYB` says GR and code page 850,
-   and the keys Y and Z are swapped, as on a German keyboard.
-5. With `COUNTRY=049,850` in CONFIG.SYS, the Country page opens on `049 Germany`, scrolled to it.
+Note the size of `build/uefi-debug/lemu/disk-serial.log` before the restart in step 6.
+
+## Steps
+
+1. `CONFIGURE` shows the Index: Regional settings, Time, Screen, System, Loader, Hardware, Serial ports, Disks, VDM,
+   COMMAND.COM and Start-up; Network is not there, as no network driver is chosen yet. Esc leaves it with `CONFIGURE:
+   nothing was changed`, and `TYPE CONFIG.SYS` shows its two lines.
+2. `CONFIGURE` again, Enter on Regional settings, then each page with Enter unless said:
+   - Country `049 Germany`; Code page `850 (the country's own)`; Keyboard `GR`, chosen for Germany.
+   - Time zone area `E` for Europe; Time zone `M` for Madrid; Hardware clock: UTC.
+   - Screen: `50 lines` (Alt+5); ANSI.SYS: Load it (Alt+L).
+   - Ctrl+C checking: On. Disk cache: empty. Open files: `40` read from CONFIG.SYS, changed to `200`. Last drive.
+     Num Lock: On. Command interpreter: empty. Start-up switches.
+   - Start-up log: the screen (Alt+C), COM1 left to programs. Graphics mode, runtime services and EDID as they are.
+   - Drivers: `E1000E.SYS` checked for `PCI 00:02.0 8086:10D3, network`, and HDA.SYS for the HD Audio controller; USB
+     devices' drivers say their device is not plugged in.
+   - Network, there now: Network card DHCP; File server No.
+   - Serial ports: COM1 is offered, as the log is not to go there: speed `9600`. COM2: `19200`, parity `e`, data `7`.
+   - Delete protection: Delete Sentry; Protected drives `C:`; days 7 and space 20 as they are; MIRROR at start-up:
+     Yes; Drives MIRROR saves `C:`; XDF diskettes: Yes; Disk security: leave it off.
+   - VDM settings: `S` to `[sblaster] sbtype`, Change: the list's highlighted choice is explained under it (sbpro1:
+     `Sound Blaster Pro - Dual OPL2`); sbpro2, OK.
+   - Prompt: `$P$G` read from AUTOEXEC.BAT, replaced by `$E[1;33m$P$G$E[0m`: the preview shows `C:\>` in yellow, as
+     ANSI.SYS is chosen.
+   - COMMAND.INI: `N` to NoClobber, Change: Yes and No each explained; Yes.
+   - Sound volumes: Yes; MAXVIEW at start-up: No.
+3. The Changes page (Shift+Tab twice to its list, then Page Down) lists:
+   - CONFIG.SYS: `- FILES=40`, `+ FILES=200`, `+ COUNTRY=049,850`, `+ TZ=Europe/Madrid`, `+ RTC=UTC`,
+     `+ DEVICE=C:\DOS64\ANSI.SYS`, `+ BREAK=ON`, `+ NUMLOCK=ON`, `+ DEVICE=C:\DOS64\E1000E.SYS`,
+     `+ DEVICE=C:\DOS64\HDA.SYS`.
+   - AUTOEXEC.BAT: `- PROMPT $P$G`, `+ PROMPT $E[1;33m$P$G$E[0m`, `+ KEYB GR,850`, `+ MODE CON LINES=50`, `+ MODE COM1
+     BAUD=9600 ...`, `+ MODE COM2 BAUD=19200 PARITY=E DATA=7 ...`, `+ UNDELETE /LOAD`, `+ MIRROR C:`, `+ XDF`,
+     `+ MIXER /LOAD`.
+   - UNDELETE.INI (a new file): `[sentry.drives]`, `C=`. VDM.INI: `[sblaster]`, `sbtype=sbpro2`. COMMAND.INI (a new
+     file): `[COMMAND]`, `NoClobber=Yes`. `\EFI\DOS64\LOADER.INI, where the loader is` (a new file): `log=screen`.
+4. Write says each of the six files was written.
+5. `REBOOT`. DOS64 starts with 50 lines, its log on the screen ending with `[shell] DOS64: shell ready`, and the
+   prompt `C:\>` in yellow; the start shows `COM1: 9600,n,8,1,-`, `COM2: 19200,e,7,1,-`, the Delete Sentry on C:, MIRROR
+   saving drive C:, and `XDF support loaded`.
+6. `disk-serial.log` has grown only by the loader's lines that the firmware copies from the screen, without `[boot]`:
+   no line of the kernel's.
+7. The keyboard is German: Y and Z are swapped (LEMU has no German keymap; send `z` for y). `TYPE AUTOEXEC.BAT` starts
+   with `@ECHO OFF` and keeps `PATH C:\DOS64`; `COUNTRY` says `Country code: 49`; `KEYB` says GR and code page 850;
+   `SET TZ` is `CET-1CEST,M3.5.0,M10.5.0/3`; `BREAK` says `BREAK is ON`; `SETDOS` shows `NOCLOBBER=1` and `ROWS=50`;
+   `\DOS64\VDM\VDM.INI` ends with `[sblaster]` and `sbtype=sbpro2`; `IPCONFIG` shows eth0 with DHCP's address.
+8. `CONFIGURE`, End: `Nothing changes: the configuration is as chosen already.`
+
+Disk security is checked apart, as it changes the disk's partition types: turning it on adds
+`INSTALL=C:\DOS64\LOGIN.EXE C:\DOS64` and retypes the FAT16 partition from 06 to C6; the next start asks for a key and
+takes the User Key; CONFIGURE refuses the User Key as the Master Key, and with the Master Key turns security off.
 
 Last run on 2026-12-20, in LEMU's QEMU: as written.
