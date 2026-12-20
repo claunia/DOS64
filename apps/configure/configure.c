@@ -266,7 +266,7 @@ int configure_field_page(const char *title, const char *explanation, const char 
 
 int configure_fields_page(const char *title, const char *explanation, const char *const *labels, char **values,
                           size_t size, unsigned count, bool (*valid)(char **values, char *why, size_t why_size),
-                          bool first)
+                          bool secret, bool first)
 {
     char  edited[6][80];
     char *pointers[6];
@@ -297,8 +297,13 @@ int configure_fields_page(const char *title, const char *explanation, const char
 
             if(!i) first_field = n;
 
-            controls[n++] = (tui_control){
-                .kind = TUI_FIELD, .row = top + 2 * (int)i, .column = 30, .width = 38, .text = edited[i], .size = size};
+            controls[n++] = (tui_control){.kind   = TUI_FIELD,
+                                          .row    = top + 2 * (int)i,
+                                          .column = 30,
+                                          .width  = 38,
+                                          .text   = edited[i],
+                                          .size   = size,
+                                          .secret = secret};
         }
 
         n = configure_buttons(controls, n, rows - 3, first, "&Next");
@@ -424,6 +429,23 @@ static void make_changes(void)
 
     for(size_t s = 0; s < SUBJECTS; s++) subjects[s]->apply();
 
+    // What subjects do themselves comes first, as it is done first.
+    bool acting = false;
+
+    for(size_t s = 0; s < SUBJECTS; s++)
+    {
+        const char *action = subjects[s]->action ? subjects[s]->action() : NULL;
+        char        line[200];
+
+        if(!action) continue;
+
+        if(!acting) add_change("Done at once:");
+
+        acting = true;
+        snprintf(line, sizeof(line), "  * %s", action);
+        add_change(line);
+    }
+
     for(int f = 0; f < FILE_COUNT; f++)
     {
         configure_file *file = &configure.files[f];
@@ -468,9 +490,11 @@ static int summary_page(bool first)
                                   .height = rows - 9,
                                   .items  = (const char *const *)changes.items,
                                   .count  = changes.count};
-    controls[n++] = (tui_control){
-        .kind = TUI_LABEL, .row = rows - 5, .column = 2, .label = "They take effect when DOS64 starts again."};
-    n = configure_buttons(controls, n, rows - 3, first, "&Write");
+    controls[n++] = (tui_control){.kind   = TUI_LABEL,
+                                  .row    = rows - 5,
+                                  .column = 2,
+                                  .label  = "The files' changes take effect when DOS64 starts again."};
+    n             = configure_buttons(controls, n, rows - 3, first, "&Write");
 
     return configure_run("Changes", controls, n, rows, (int)n - 2);
 }
@@ -715,7 +739,25 @@ int main(int argc, char **argv)
 
     bool ok = true, any = false;
 
-    for(int f = 0; f < FILE_COUNT; f++)
+    // The subjects' own actions first: when one fails, no file is written, as the files may count on it.
+    for(size_t s = 0; s < SUBJECTS && ok; s++)
+    {
+        char why[200];
+
+        if(!subjects[s]->action || !subjects[s]->action()) continue;
+
+        any = true;
+
+        if(!subjects[s]->act(why, sizeof(why)))
+        {
+            printf("CONFIGURE: %s\nCONFIGURE: nothing was written\n", why);
+            ok = false;
+        }
+        else
+            printf("CONFIGURE: %s\n", subjects[s]->action());
+    }
+
+    for(int f = 0; f < FILE_COUNT && ok; f++)
         if(changes.changed[f])
         {
             any = true;

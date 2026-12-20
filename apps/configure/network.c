@@ -395,7 +395,7 @@ static int address_page(unsigned k, bool first)
              c.names[c.order[k]]);
 
     return configure_fields_page("Network card's address", explanation, labels, values, sizeof(card->dns), 4,
-                                 valid_settings, first);
+                                 valid_settings, false, first);
 }
 
 static bool has_card(unsigned k)

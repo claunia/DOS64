@@ -71,6 +71,15 @@ typedef struct
     void (*apply)(void);  ///< The choices that differ from what the files set, into the files' texts.
     const configure_page *pages;
     unsigned              page_count;
+
+    /**
+     * What the subject does itself when the changes are written, besides changing the files, as the summary lists it:
+     * NULL for nothing. Optional.
+     */
+    const char *(*action)(void);
+
+    /** Does the action, before any file is written: false, with why in @p why, stops the writing. Optional. */
+    bool (*act)(char *why, size_t size);
 } configure_subject;
 
 enum
@@ -135,11 +144,12 @@ int configure_check_page(const char *title, const char *explanation, const char 
 
 /**
  * A page of up to 6 values to type, each after its label, its settings explained above them: @p values, each of
- * @p size bytes, edited in place. Next passes only when @p valid, if given, takes them all; otherwise it says why.
+ * @p size bytes, edited in place, shown as stars when @p secret. Next passes only when @p valid, if given, takes them
+ * all; otherwise it says why.
  */
 int configure_fields_page(const char *title, const char *explanation, const char *const *labels, char **values,
                           size_t size, unsigned count, bool (*valid)(char **values, char *why, size_t why_size),
-                          bool first);
+                          bool secret, bool first);
 
 /** A page of a list of check boxes, its setting explained above it: @p checks says which of @p items are checked. */
 int configure_check_list_page(const char *title, const char *explanation, const char *text, char *const *items,
