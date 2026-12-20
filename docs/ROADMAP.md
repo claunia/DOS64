@@ -1207,8 +1207,10 @@ code it describes.
 - [ ] Create the SDK's documentation from AsciiDoc
 - [ ] Create the DDK's documentation from AsciiDoc
 - [ ] Write in `AGENTS.md` that the documentation is updated every time the SDK or the DDK is modified
+- [ ] Building the images puts the documentation on them in `DOCS/`, in PDF
 
-**Exit criteria:** the build makes the SDK's and the DDK's documentation from their AsciiDoc sources.
+**Exit criteria:** the build makes the SDK's and the DDK's documentation from their AsciiDoc sources, and the images
+hold it as PDF files in `DOCS/`.
 
 ---
 
