@@ -132,6 +132,9 @@ void clock_set_rtc_utc(bool utc)
 {
     rtc_utc = utc;
     from_rtc();
+
+    // TZ= said what the RTC held before this line.
+    klog("clock", "the RTC holds %s", utc ? "UTC" : "local time");
 }
 
 bool clock_rtc_utc(void) { return rtc_utc; }
