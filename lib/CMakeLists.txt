@@ -19,6 +19,7 @@
 #
 # Portable freestanding libraries, built for the target and for the host.
 
+add_subdirectory(ansi)
 add_subdirectory(base)
 add_subdirectory(dpmi)
 add_subdirectory(cpi)

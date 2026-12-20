@@ -21,7 +21,7 @@
  * @brief Reading ANSI escape sequences for the console, as ANSI.SYS read them.
  */
 
-#include "parser.h"
+#include <ansi/parser.h>
 
 enum
 {

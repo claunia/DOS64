@@ -2285,12 +2285,12 @@ MS-DOS, the console does not carry them out by itself: it reads ESC [, the param
 sequence, so that it does not show as text; an ESC that starts no sequence shows, with the byte after it, and control
 characters act within a sequence. `DEVICE=ANSI.SYS` (or DEVLOAD) loads the driver that carries them out: it installs a
 filter of the console's output (`dos64k_set_console_filter`, driver ABI 2) that gets each byte written to CON, reads the
-sequences with its parser, `apps/ansi/parser.c`, which is unit tested on the host, and acts on the screen and the
-keyboard through new kernel exports (`dos64k_screen_*`, `dos64k_keyboard_stuff`). It takes what ANSI.SYS took (cursor
-position and moves, saving and restoring it, erasing the screen and lines, colours and attributes, the cursor position
-report, key reassignments read and ignored) and the bright and default colours of later terminals. Native programs ask
-whether it is loaded with `DOS64_SYS_CONSOLE_ANSI` (`dos64_console_ansi()`), as DOS programs ask INT 2Fh AX=1A00h; CMake
-takes the console for a colour terminal then.
+sequences with its parser, `lib/ansi/src/parser.c` (in `apps/ansi` until LOCK used it too, D154), which is unit tested
+on the host, and acts on the screen and the keyboard through new kernel exports (`dos64k_screen_*`,
+`dos64k_keyboard_stuff`). It takes what ANSI.SYS took (cursor position and moves, saving and restoring it, erasing the
+screen and lines, colours and attributes, the cursor position report, key reassignments read and ignored) and the bright
+and default colours of later terminals. Native programs ask whether it is loaded with `DOS64_SYS_CONSOLE_ANSI`
+(`dos64_console_ansi()`), as DOS programs ask INT 2Fh AX=1A00h; CMake takes the console for a colour terminal then.
 
 ### D127: libarchive is ported with a DOS64 layer of its own, as it has for Windows
 
@@ -2846,7 +2846,8 @@ primitives going to its tests), `lib/net` to the network stack (`net/core`, its 
 by several components. `lib/smb` came back with the SMB server, SERVER.EXE: the hashes, ciphers and NTLM that it and
 SMB.SYS share (`crypto.c`, `ntlm.c`). `lib/efiboot` came with SETUP: the UEFI boot entries that it and SYS make, and the
 loader on the EFI System partition, which SYS and PKG write. `lib/pkg` came with the packages: their format, which PKG,
-SETUP and the host tools share (D213).
+SETUP and the host tools share (D213). `lib/ansi` came back with LOCK: the parser of ANSI.SYS reads LOCK's screens too,
+LOCK.TXT and LOCK.ERR, which are drawn whether ANSI.SYS is loaded or not.
 
 ### D155: FTP, Microsoft's FTP's commands with FTPS by default
 

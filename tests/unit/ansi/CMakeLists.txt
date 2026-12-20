@@ -17,7 +17,6 @@
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
 #
-# Unit tests for ANSI.SYS's escape sequence parser (apps/ansi/parser.c), built for the host.
+# Unit tests for lib/ansi's escape sequence parser, which ANSI.SYS and LOCK use, built for the host.
 
-dos64_add_unit_test(ansi_tests SOURCES ansi_tests.cpp "${PROJECT_SOURCE_DIR}/apps/ansi/parser.c")
-target_include_directories(ansi_tests PRIVATE "${PROJECT_SOURCE_DIR}/apps/ansi")
+dos64_add_unit_test(ansi_tests SOURCES ansi_tests.cpp LIBRARIES dos64_ansi)
