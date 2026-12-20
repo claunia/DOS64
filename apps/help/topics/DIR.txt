@@ -10,7 +10,8 @@ DESCRIPT.ION after it (see <DESCRIBE>). /X adds the short names to the
 default layout.
 
 Hidden and system entries are left out unless /A or /A: selects them.
-The . and .. entries are shown unless /H, /B or /F is given.
+The . and .. entries are shown unless /H, /B or /F is given, or the
+attributes chosen leave directories out.
 
 The default order is /O:GN: directories first, then by name. Names are
 compared with their digits taken as numbers, so FILE2 comes before FILE10;

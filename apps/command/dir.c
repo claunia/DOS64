@@ -471,7 +471,10 @@ static bool wanted(const dir_options *options, const dos64_find_data *data)
 {
     bool dots = !strcmp(data->name, ".") || !strcmp(data->name, "..");
 
-    if(dots) return !options->hide_dots && !options->bare && !options->full;
+    // They are directories: a selection of attributes may leave them out, as XDIR's and MS-DOS's do.
+    if(dots)
+        return !options->hide_dots && !options->bare && !options->full &&
+               (!options->selected || shell_attributes_match(&options->select, data->info.attributes));
 
     if(options->has_ranges && !ranges_match(&options->ranges, data)) return false;
 
