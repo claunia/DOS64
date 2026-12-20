@@ -45,7 +45,8 @@
 #define MAX_CONTROLLERS 4
 #define MAX_PORTS       15
 #define FRAMES          1024
-#define BULK_BYTES      (5 * PAGE_SIZE)  ///< What one transfer descriptor moves from a page aligned buffer.
+#define TD_BYTES        (5 * PAGE_SIZE)  ///< What one transfer descriptor moves from a page aligned buffer.
+#define BULK_BYTES      0x10000          ///< A bulk endpoint's bounce buffer: a transfer of four descriptors.
 #define BELOW_4G        0x100000000ULL
 
 // Capability registers.
@@ -129,6 +130,7 @@
 #define TD_DATA     1
 #define TD_STATUS   2
 #define TD_TRANSFER 0
+#define TD_IDLE 5  ///< Never active: where a bulk transfer's short packet leads, so that its other descriptors wait.
 
 // Endpoint speeds in a queue head.
 #define EPS_FULL 0
@@ -524,6 +526,8 @@ static ehci_endpoint *endpoint_of(usb_device *d, uint8_t address)
  */
 static int wait_done(ehci_endpoint *ep, uint32_t last, uint32_t timeout)
 {
+    bool short_ends = ep->type == USB_ENDPOINT_BULK;
+
     uint64_t until = timer_ticks() + timeout;
 
     for(;;)
@@ -532,8 +536,15 @@ static int wait_done(ehci_endpoint *ep, uint32_t last, uint32_t timeout)
 
         if(!(token & TOKEN_ACTIVE)) return token & TOKEN_HALTED ? -1 : 0;
 
+        // An earlier descriptor that halted ends the transfer, and so does one of a bulk transfer that ended with
+        // bytes left, a short packet: the queue then stops at the idle descriptor.
         for(uint32_t i = 0; i < last; i++)
-            if(td(ep, i)[2] & TOKEN_HALTED) return -1;
+        {
+            uint32_t earlier = td(ep, i)[2];
+
+            if(earlier & TOKEN_HALTED) return -1;
+            if(short_ends && !(earlier & TOKEN_ACTIVE) && (earlier >> 16 & 0x7FFF)) return 0;
+        }
 
         if(queue_head(ep)[QH_TOKEN] & TOKEN_HALTED) return -1;
         if(ep->device->gone) return -1;
@@ -597,11 +608,28 @@ static int transfer(usb_device *d, uint8_t address, void *data, uint32_t length,
 
         if(!in) base_memcpy(ep->buffer, (uint8_t *)data + moved, part);
 
-        td_fill(ep, TD_TRANSFER, LINK_END, LINK_END, TOKEN_IOC | (in ? TOKEN_IN : TOKEN_OUT), ep->buffer_physical,
-                part);
+        // A chain of descriptors, each of five pages at most, which the controller runs without a wait between
+        // them. A short packet leads to the idle descriptor, which stops the queue: a terminated alternate pointer
+        // would send the controller on to the next descriptor.
+        uint32_t count = (part + TD_BYTES - 1) / TD_BYTES;
+
+        td(ep, TD_IDLE)[0] = LINK_END;
+        td(ep, TD_IDLE)[1] = LINK_END;
+        td(ep, TD_IDLE)[2] = 0;
+
+        for(uint32_t i = 0; i < count; i++)
+        {
+            bool     final = i == count - 1;
+            uint32_t bytes = final ? part - i * TD_BYTES : TD_BYTES;
+
+            td_fill(ep, TD_TRANSFER + i, final ? LINK_END : td_physical(ep, TD_TRANSFER + i + 1),
+                    td_physical(ep, TD_IDLE), (final ? TOKEN_IOC : 0) | (in ? TOKEN_IN : TOKEN_OUT),
+                    ep->buffer_physical + (uint64_t)i * TD_BYTES, bytes);
+        }
+
         submit(ep, td_physical(ep, TD_TRANSFER));
 
-        int result = wait_done(ep, TD_TRANSFER, timeout);
+        int result = wait_done(ep, TD_TRANSFER + count - 1, timeout);
 
         if(result < 0)
         {
@@ -609,7 +637,18 @@ static int transfer(usb_device *d, uint8_t address, void *data, uint32_t length,
             return result;
         }
 
-        uint32_t got = part - td_residual(ep, TD_TRANSFER);
+        // What the descriptors moved, up to the first that ended short.
+        uint32_t got = 0;
+
+        for(uint32_t i = 0; i < count; i++)
+        {
+            uint32_t bytes = i == count - 1 ? part - i * TD_BYTES : TD_BYTES;
+            uint32_t left  = td_residual(ep, TD_TRANSFER + i);
+
+            got += bytes - left;
+
+            if(left) break;
+        }
 
         if(in) base_memcpy((uint8_t *)data + moved, ep->buffer, got);
 
