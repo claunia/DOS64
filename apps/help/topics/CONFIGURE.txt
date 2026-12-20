@@ -78,6 +78,14 @@ Network card's address
 File server       SERVER in AUTOEXEC.BAT, the SMB file server; NET SHARE
                   and NET USER give it its shares and accounts.
 
+Serial ports:
+COM1 to COM4      For each serial port DOS64 finds, but COM1, which the
+                  kernel's log has: its speed, parity, data bits, stop
+                  bits, flow control (N none, X XON/XOFF, H RTS and CTS)
+                  and timeout, from its MODE line or what it is set to
+                  now. MODE COMn in AUTOEXEC.BAT, written when they
+                  change; RETRY= and the switches not asked for are kept.
+
 Disks:
 Delete protection None, the Delete Sentry or the Delete Tracker, which
                   UNDELETE /LOAD in AUTOEXEC.BAT turns on as UNDELETE.INI

@@ -169,6 +169,6 @@ unsigned configure_network_drivers(const char **names, unsigned max);
 
 /** The subjects, in the order of their pages. */
 extern const configure_subject configure_command, configure_country, configure_disks, configure_hardware,
-    configure_network_subject, configure_startup, configure_screen, configure_system, configure_time;
+    configure_network_subject, configure_startup, configure_screen, configure_serial, configure_system, configure_time;
 
 #endif  // DOS64_CONFIGURE_H

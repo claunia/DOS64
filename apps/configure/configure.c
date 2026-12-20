@@ -42,9 +42,9 @@
 struct configure configure;
 
 /** The subjects, in the order their pages come. */
-static const configure_subject *const subjects[] = {&configure_country, &configure_time,     &configure_screen,
-                                                    &configure_system,  &configure_hardware, &configure_network_subject,
-                                                    &configure_disks,   &configure_command,  &configure_startup};
+static const configure_subject *const subjects[] = {
+    &configure_country,         &configure_time,   &configure_screen, &configure_system,  &configure_hardware,
+    &configure_network_subject, &configure_serial, &configure_disks,  &configure_command, &configure_startup};
 
 #define SUBJECTS   (sizeof(subjects) / sizeof(subjects[0]))
 #define MAX_PAGES  256
@@ -287,18 +287,21 @@ int configure_fields_page(const char *title, const char *explanation, const char
         unsigned    n           = 0;
         int         explains    = configure_explain(controls, &n, 1, explanation);
         int         top         = 1 + explains + (explains ? 1 : 0);
-        int         rows        = top + 2 * (int)count + 5;
+        // A line between fields, unless there are too many for the screen.
+        int         step        = count > 4 ? 1 : 2;
+        int         rows        = top + step * (int)count + 5;
         unsigned    first_field = 0;
 
         // Each field after its label, which gives it the focus when its letter is marked with &.
         for(unsigned i = 0; i < count; i++)
         {
-            controls[n++] = (tui_control){.kind = TUI_LABEL, .row = top + 2 * (int)i, .column = 2, .label = labels[i]};
+            controls[n++] =
+                (tui_control){.kind = TUI_LABEL, .row = top + step * (int)i, .column = 2, .label = labels[i]};
 
             if(!i) first_field = n;
 
             controls[n++] = (tui_control){.kind   = TUI_FIELD,
-                                          .row    = top + 2 * (int)i,
+                                          .row    = top + step * (int)i,
                                           .column = 30,
                                           .width  = 38,
                                           .text   = edited[i],
