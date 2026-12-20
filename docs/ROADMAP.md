@@ -1312,7 +1312,86 @@ and MIXER's test sound plays in the headphones; a device switched off and on aga
 
 ---
 
-## M25. Video drivers
+## M25. Source-level debugging
+
+`DEBUG` becomes a source-level debugger for the programs and DLLs the SDK builds, in place of porting LLDB or GDB. It
+reads the debugging information the SDK puts in them, follows the program by its source lines, and shows its
+variables in their C and C++ types, while keeping MS-DOS DEBUG's commands. DEBUG already loads, runs, steps and stops
+a program through the kernel's debugging system calls (D054); this milestone adds what those lack.
+
+### Design
+
+- [ ] A decision on the debugging information: the formats DEBUG reads (DWARF in PE32+ sections, and CodeView or
+      PDB files where they are used), which the SDK makes by default, where the readers live (`apps/debug/`, unless
+      another program needs them), and the commands DEBUG gains for source-level work, beside its single-letter ones
+
+### SDK
+
+- [ ] The SDK builds with debugging information when asked: `-g` in its toolchain files and its CMake debug
+      configuration, DWARF sections kept in PE32+ images by lld-link under their long names, and PDB files with
+      `-gcodeview` and `/DEBUG`; the samples built so, and a debug configuration of the self-hosted SDK (M14)
+
+### Reading debugging information
+
+- [ ] PE32+ sections with long names (the string table's `/n` names) and the DWARF sections in them, in programs and
+      DLLs; the compilation units, their abbreviations and strings, of DWARF 4 and 5; unit tested on images the SDK
+      builds
+- [ ] Line tables: from an address to its file and line and back, with the statement and prologue marks; unit tested
+- [ ] Symbols: functions and global variables with their address ranges, from DWARF and from the export tables,
+      inlined functions, and C++ names demangled (LLVM's Itanium demangler, Apache-2.0 WITH LLVM-exception); unit
+      tested
+- [ ] Types: base types, typedefs, qualifiers, pointers and references, arrays, enumerations, structures, unions,
+      bit fields, and C++ classes with their bases, members and templates' names; unit tested
+- [ ] Locations: DWARF expressions and location lists for arguments and locals, in registers, on the stack or in
+      memory, and the frame base; unit tested
+- [ ] Unwinding: the call frame information in `.debug_frame` and `.eh_frame` (D029), to walk the stack from any
+      instruction of a function, through DLLs and into the C library; unit tested
+- [ ] CodeView and PDB: the MSF container, the DBI, TPI, IPI and module streams, their symbols, lines and types read
+      into the same model as DWARF's; unit tested on PDB files lld-link writes
+
+### Kernel
+
+- [ ] Watchpoints: the debug registers (DR0 to DR3 and DR7) set for the debugged program, on execution, writes, or
+      reads and writes, of 1, 2, 4 or 8 bytes, a new `DOS64_DEBUG_EVENT_WATCHPOINT` with the one that fired, and DR6
+      read and cleared; saved and restored with the program's registers
+- [ ] The loaded images: the debugged program's image and its DLLs with their names, bases and sizes, and an event
+      when a DLL is loaded or unloaded at run time, so that breakpoints are set in it
+
+### Debugger
+
+- [ ] Source stepping: step by line, step over, step into and step out, through inlined functions and over calls
+      that have no debugging information, with `Ctrl+Break` stopping a running program
+- [ ] Breakpoints on functions, on a file's lines and on addresses, with conditions and hit counts, enabled,
+      disabled and listed, kept when a DLL is loaded later; watchpoints on variables and on memory
+- [ ] The call stack with each frame's function, arguments, file and line, moving between frames, and the locals of
+      the frame chosen
+- [ ] Expressions in C and C++: variables, members, indexing, pointers and dereferencing, casts, arithmetic and
+      comparisons, registers, shown in their types (structures and classes expanded, arrays, strings, enumerations by
+      name) and set; unit tested
+- [ ] The loaded DLLs listed with their bases and whether their debugging information was found
+
+### Full-screen view
+
+- [ ] A full-screen text view on `lib/tui`: the source with the current line and the breakpoints, the disassembly
+      mixed with source lines, the registers with the vector ones, memory, the call stack, locals and watched
+      expressions, and DEBUG's command line below them, with keys for stepping and breakpoints; DEBUG's single-letter
+      commands still work in it and without it
+
+### Testing
+
+- [ ] DEBUG's `/?` text and HELP topic with the new commands and the view
+- [ ] LEMU scenario: a C program and a C++ program with a DLL, built with `-g`, debugged by source line: breakpoints
+      on a function and a line, stepping in and out, the call stack, a structure and a class shown, a condition, a
+      watchpoint that stops on a write, and a breakpoint in the DLL; then the same with PDB files
+
+**Exit criteria:** in LEMU, DEBUG stops a C and a C++ program built by the SDK with debugging information at a
+function and a line, steps through their source into and out of a DLL, shows the call stack, arguments, locals,
+structures and classes in their types, stops on a condition and on a watchpoint, and does so in its full-screen view
+as well as at its prompt.
+
+---
+
+## M26. Video drivers
 
 DOS64 draws on the framebuffer the firmware's GOP leaves it, in the mode the loader chose before leaving UEFI's boot
 services (D012, D076), as Linux's efifb and simpledrm do: it works on every UEFI computer, but the mode cannot change
@@ -1440,12 +1519,6 @@ Wanted someday, not scheduled in any milestone.
 - [ ] btrfs, read-only, as `BTRFS.IFS`
 - [ ] A disk I/O speed benchmark in `tests/`: sequential and random reads and writes through the file system and
       the block layer, showing the throughput of each on the console
-- [ ] `DEBUG` as a source-level debugger, in place of porting LLDB or GDB: it reads the debugging information the
-      SDK puts in programs and DLLs (DWARF in PE32+ sections, and CodeView or PDB files where they are used) and
-      offers symbols, source lines and stepping by line, step over, into and out, breakpoints on functions, lines and
-      conditions, watchpoints, the call stack with arguments and locals, variables and expressions shown in their C and
-      C++ types (structures, arrays, pointers, classes), the loaded DLLs, and a full-screen text view of source,
-      disassembly, registers and memory beside DEBUG's own commands
 - [ ] A resident VDM, after M19's file reading speed task: `VDM /LOAD` in `AUTOEXEC.BAT` starts DOSBox once, with
       FluidSynth's sound font read, and keeps it in memory; the kernel's `EXEC` gives each DOS program to it instead of
       starting `VDM.EXE`. Between programs it takes no CPU (its threads asleep, its audio stream closed) and puts the
