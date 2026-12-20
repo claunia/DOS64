@@ -98,8 +98,21 @@ add_custom_command(OUTPUT "${kernel_import_library}"
     DEPENDS kernel
     VERBATIM)
 
+# The same calls for programs written in assembly with NASM (D265): dos64/syscalls.inc, made from syscalls.h with the
+# structures' layouts from the SDK's clang. dos64/dos64.inc, libdos64's, includes it.
+find_program(DOS64_PYTHON NAMES python3 REQUIRED)
+set(syscalls_include "${DOS64_SYSROOT}/include/dos64/syscalls.inc")
+
+add_custom_command(OUTPUT "${syscalls_include}"
+    COMMAND "${DOS64_PYTHON}" "${PROJECT_SOURCE_DIR}/tools/sdk/mkinc.py"
+            --header "${PROJECT_SOURCE_DIR}/kernel/include/dos64/syscalls.h" --clang "${DOS64_SDK_HOST}/bin/clang"
+            --output "${syscalls_include}"
+    DEPENDS "${PROJECT_SOURCE_DIR}/kernel/include/dos64/syscalls.h" "${PROJECT_SOURCE_DIR}/tools/sdk/mkinc.py"
+    COMMENT "Making dos64/syscalls.inc"
+    VERBATIM)
+
 add_custom_target(sdk-headers DEPENDS "${syscalls_header}" "${driver_header}" "${hwids_header}"
-                                      "${kernel_import_library}")
+                                      "${kernel_import_library}" "${syscalls_include}")
 
 # clang and lld for the host, which know DOS64's triple, x86_64-pc-dos64 (D123): cmake/Dos64Toolchain.cmake makes
 # them once for every build directory, before the target build is configured (D124). Everything the SDK builds is
@@ -416,7 +429,7 @@ dos64_add_sdk_program(hellocpp "${CMAKE_CURRENT_SOURCE_DIR}/samples/hellocpp" HE
 dos64_stage_file(FILE "${DOS64_SDK_DIR}/programs/hellocpp/HELLOCPP.EXE" DESTINATION SAMPLES/HELLOCPP.EXE
                  DEPENDS sdk-program-hellocpp)
 
-# NASM for the host, which assembles programs written in assembly for DOS64 as the SDK's clang compiles C: NASM's
+# NASM for the host (D265), which assembles programs written in assembly for DOS64 as the SDK's clang compiles C: NASM's
 # own build, configured out of third_party/nasm's tree, without DOS64's patches, which are for NASM on DOS64.
 set(host_nasm "${DOS64_SDK_DIR}/host-nasm/nasm")
 
@@ -429,6 +442,11 @@ ExternalProject_Add(sdk-host-nasm
     INSTALL_COMMAND ""
     BUILD_BYPRODUCTS "${host_nasm}")
 
+dos64_add_sdk_program(helloasm "${CMAKE_CURRENT_SOURCE_DIR}/samples/helloasm" HELLOASM.EXE
+                      CMAKE_ARGS "-DDOS64_SDK_NASM=${host_nasm}")
+add_dependencies(sdk-program-helloasm sdk-host-nasm)
+dos64_stage_file(FILE "${DOS64_SDK_DIR}/programs/helloasm/HELLOASM.EXE" DESTINATION SAMPLES/HELLOASM.EXE
+                 DEPENDS sdk-program-helloasm)
 
 # The SDK as it is given to others: sdk-package makes <build>/sdk/package/dos64-sdk and a .tar.gz of it.
 set(package "${DOS64_SDK_DIR}/package/dos64-sdk")

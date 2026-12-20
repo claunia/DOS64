@@ -14,8 +14,9 @@ about forty seconds a run.
 
 1. Type `\DEV\DEVVARS`, then `cd \DEV\SAMPLES`.
 2. `CLANG HELLO.C -o HELLO.EXE`, then `HELLO a b`: it shows `Hello from DOS64!` and its two arguments.
-3. `MAKE`: it builds `hello.exe`, `hellocpp.exe` and `helloasm.exe`, NASM assembling the last. `HELLOASM one two` shows
-   `Hello from NASM on DOS64!` and `main was given 3 arguments`. A second `MAKE` says
+3. `MAKE`: it builds `hello.exe`, `hellocpp.exe` and `helloasm.exe`, NASM assembling the last with `dos64.inc` from
+   `\DEV\INCLUDE`, which DEVVARS's `NASMENV` names, and clang linking it with `-nostdlib`. `HELLOASM one two` shows
+   `Hello from x86-64 assembly on DOS64!` and `Command line: one two`. A second `MAKE` says
    `make: Nothing to be done for 'all'.`, and `MAKE CLEAN` removes the three programs.
 4. `NINJA`: it builds the three in `BUILD`; a second `NINJA` says `ninja: no work to do.`, and `NINJA -t clean`
    removes them.

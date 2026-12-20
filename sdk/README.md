@@ -7,15 +7,15 @@ target, `x86_64-pc-dos64`, linked against DOS64's own C and C++ libraries.
 
 | Path                          | What it is
 |-------------------------------|------------
-| `bin`, `lib`                  | clang and lld for the host, which know `x86_64-pc-dos64`, and clang's headers
+| `bin`, `lib`                  | clang and lld for the host, which know `x86_64-pc-dos64`, clang's headers, and NASM
 | `cmake/dos64-toolchain.cmake` | The CMake toolchain file
 | `cmake/Platform/DOS64.cmake`  | The CMake platform module the toolchain file uses
 | `sysroot/include`             | C and C++ headers, `<dos64/dos64.h>` with `<dos64/syscalls.h>`, mbedTLS's headers,
-|                               | `<dos64/tls.h>`, `<zstd.h>` and `<zlib.h>`
+|                               | `<dos64/tls.h>`, `<zstd.h>` and `<zlib.h>`; `dos64/dos64.inc` for NASM
 | `sysroot/lib`                 | `crt1.o`, `dllcrt1.o`, LLVM libc, libdos64, compiler-rt, libunwind, libc++abi, libc++,
 |                               | mbedTLS (`libmbedtls`, `libmbedx509`, `libmbedcrypto`), `libdos64tls`, Zstandard
 |                               | (`libzstd`) and zlib (`libz`)
-| `samples`                     | `hello` (C) and `hellocpp` (C++)
+| `samples`                     | `hello` (C), `hellocpp` (C++) and `helloasm` (x86-64 assembly)
 
 The runtime libraries are licensed Apache-2.0 WITH LLVM-exception, mbedTLS Apache-2.0, Zstandard BSD-3-Clause and
 zlib under the zlib license, whose texts are in `sysroot/share/licenses`: programs built with the SDK may carry any
@@ -72,6 +72,32 @@ HELLO.EXE` builds a program, and `bin/clang++` a C++ one.
 - **Compression:** Zstandard 1.5.7, without threads, and zlib 1.3.2, without its `gz*` file functions, which need
   POSIX's files: link `zstd` or `z`. DOS64's packages are compressed with Zstandard (D213).
 - **`long`** is 32 bits wide, as on Windows; `wchar_t` is 32 bits wide, as on Unix.
+
+## Programs in assembly
+
+DOS64's programs can be written in x86-64 assembly for NASM, without the C library (D265). `dos64/dos64.inc` gives
+them DOS64's whole API: every constant of `<dos64/syscalls.h>`, made from it when the SDK is built, its structures'
+members as offsets (`dos64_pib.command_line`) and sizes (`dos64_pib_size`), laid out as clang lays them out for C, and
+macros:
+
+- `dos64_entry`: the program's entry point, `dos64_start`, and the header in a `.dos64` section that DOS64 runs only
+  programs with. The process info block, `dos64_pib`, is in RCX; RSP is 8 bytes below a multiple of 16, as after a
+  call, with 32 bytes of shadow space above, but the entry point never returns.
+- `dos64_call number, a, b, c, d, e, f`: a system call, with its number in RAX and its arguments in RDI, RSI, RDX,
+  R10, R8 and R9, as many as it takes. Its result is in RAX, a negated `DOS64_E_*` for an error; RCX and R11 are lost,
+  every other register is kept.
+- `dos64_exit code`: ends the program.
+
+```sh
+nasm -f win64 -I $SDK/sysroot/include/ helloasm.asm -o helloasm.obj
+bin/clang --sysroot=$SDK/sysroot -nostdlib helloasm.obj -o HELLOASM.EXE
+```
+
+`-nostdlib` leaves the C library and its start-up code out and keeps the entry point. With CMake, the toolchain file
+gives NASM to the `ASM_NASM` language, with the include directory and the `win64` format: `samples/helloasm` is such a
+project. Assembly that calls the C library or libdos64's functions instead starts at `main`, links without
+`-nostdlib`, and calls them with the Microsoft x64 convention. On DOS64, `\DEV\DEVVARS` sets `NASMENV` so that NASM
+finds `dos64.inc` in `\DEV\INCLUDE`.
 
 ## DLLs
 

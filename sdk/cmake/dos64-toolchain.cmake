@@ -13,7 +13,7 @@
 # sysroot and link with its start-up code and libraries. DOS64_SDK_BIN names the directory of the SDK's clang and lld;
 # by default it is the bin directory next to this file's directory, as the SDK installs it. DOS64_SYSROOT names the
 # sysroot; by default it is the sysroot directory there. DOS64_SDK_NASM names the SDK's NASM, for programs in assembly
-# (the ASM_NASM language); by default it is nasm in DOS64_SDK_BIN. Set DOS64_SDK_BOOTSTRAP while building the
+# (the ASM_NASM language, D265); by default it is nasm in DOS64_SDK_BIN. Set DOS64_SDK_BOOTSTRAP while building the
 # sysroot's own runtimes, when there is no C library to link test programs with yet.
 
 # LLVM's runtimes only build for Windows, Unix or generic platforms, and are static libraries, so they get the generic

@@ -4746,3 +4746,28 @@ server refuses is tried again as DOS64's own are, and a read or write of bytes a
 error "Lock violation" for a file in compatibility mode, as a local lock is. A refused open never becomes the critical
 error of compatibility mode meeting another mode, since the server does not say which modes met. A delete or rename of
 a file open elsewhere is a sharing violation too now, where it was "access denied".
+
+### D265: Programs in assembly get DOS64's API from an include made from syscalls.h
+
+2026-12-20. DOS64's programs can be written in x86-64 assembly for NASM, without the C library, as DOS's were: the SDK
+has what they need, and its Impulse Tracker port is to show it.
+
+- **An include made from the C header.** `dos64/dos64.inc` includes `dos64/syscalls.inc`, which `tools/sdk/mkinc.py`
+  makes from `syscalls.h` when the SDK is built, so that the two never part: its constants, function-like macros and
+  enumerations, and each structure's members as `name.member` offsets with a `name_size`, the names NASM's `struc`
+  gives, so that `istruc`, `at` and `iend` work with them. The offsets are not computed from the header's text but
+  taken from the SDK clang's record layout dump for DOS64's target: they are those C programs use, padding included.
+  Every name is a `%define`, not an `equ`, which would put each of the 1,600 in every program's symbol table.
+- **Macros, not a library.** `dos64_entry` gives the program's entry point, `dos64_start`, and the `.dos64` header
+  DOS64 runs only programs with, which crt1.o gives a C program; `dos64_call` makes a system call from DOS64's own
+  convention (RAX the number, RDI, RSI, RDX, R10, R8 and R9 the arguments, RCX and R11 lost), which needs no stub;
+  `dos64_exit` ends the program. `clang -nostdlib` links the object: the driver keeps the entry point, the subsystem
+  and the base relocations, and leaves out crt1.o and the libraries.
+- **NASM for the host.** The SDK builds NASM 3.02 for the host from `third_party/nasm` with its own configure script,
+  out of its tree and without DOS64's patches, which are for NASM on DOS64 (D118); the toolchain file gives it to
+  CMake's `ASM_NASM` language with the sysroot's include directory and the `win64` format, and the SDK's package has
+  it in `bin`. On DOS64, `\DEV\DEVVARS` sets `NASMENV` to `\DEV\INCLUDE`.
+- **One sample.** `sdk/samples/helloasm`, which writes a greeting and its command line from the process info block,
+  is built on the host into `C:\SAMPLES\HELLOASM.EXE` and staged as source in `\DEV\SAMPLES`, where MAKE and ninja
+  build it again with the self-hosted SDK. It replaces the sample there that called the C library from `main`: what
+  that showed, the Microsoft x64 convention for calling C, the SDK's README tells.

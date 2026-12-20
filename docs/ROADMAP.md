@@ -1950,14 +1950,14 @@ programs put what goes in `/usr/share` in `C:\APPS\SHARE`.
 - [ ] Add Impulse Tracker (Jeffrey Lim's, BSD-3-Clause, `https://github.com/jthlim/impulse-tracker`) as a
       `third_party/impulse-tracker` submodule; document the pinned version and check that every part, its sound
       drivers, network drivers and documentation included, is under that license
-- [ ] The SDK for programs written in assembly, which the Impulse Tracker port shows: `dos64.inc`, NASM's include
+- [x] The SDK for programs written in assembly, which the Impulse Tracker port shows: `dos64.inc`, NASM's include
       of DOS64's API, made from `syscalls.h` in the build so that it follows it (the call numbers, the `DOS64_E_*`
-      errors, the flags and constants, the structures as `struc`), with macros for a call (RAX the number, RDI, RSI,
-      RDX, R10, R8 and R9 its arguments, RAX the result or a negated error) and a program's entry and exit without the
-      C library; installed in the SDK's sysroot and in `\DEV`; a sample, `sdk/samples/helloasm`, assembled with the
-      SDK's NASM and linked with lld-link, staged in `\SAMPLES`; and the SDK's documentation of the ABI for assembly
-      programs (the registers a call keeps and loses, the stack's alignment, Win64's calling convention for libdos64's
-      functions)
+      errors, the flags and constants, the structures' members and sizes as `struc` names them), with macros for a
+      call (RAX the number, RDI, RSI, RDX, R10, R8 and R9 its arguments, RAX the result or a negated error) and a
+      program's entry and exit without the C library; installed in the SDK's sysroot and in `\DEV`, with NASM for the
+      host in the SDK (D265); a sample, `sdk/samples/helloasm`, assembled with the SDK's NASM and linked with lld-link,
+      staged in `\SAMPLES`; and the SDK's documentation of the ABI for assembly programs (the registers a call keeps
+      and loses, the stack's alignment, Win64's calling convention for libdos64's functions)
 - [ ] Impulse Tracker, a native port in assembly: a 64-bit `IT.EXE` written in x86-64 assembly for NASM, assembled
       with the SDK's NASM and linked with lld-link, calling DOS64 through `dos64.inc` with no C library, to show that
       DOS64's programs can be written in assembly as DOS's were. Its 16-bit real-mode sources for Turbo Assembler are

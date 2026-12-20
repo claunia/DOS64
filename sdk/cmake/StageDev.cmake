@@ -8,11 +8,11 @@
 #
 # Script mode (cmake -P): makes \DEV, the self-hosted SDK (D116), in the images' staging directory.
 #
-#   -DFILES=<dir>       sdk/dev: DEVVARS.BAT, the batch files, and the samples' makefile,
-#                       build.ninja and assembly sample
+#   -DFILES=<dir>       sdk/dev: DEVVARS.BAT, the batch files, and the samples' makefile and
+#                       build.ninja
 #   -DLLVM=<dir>        LLVM's tools for DOS64, as sdk-llvm installs them
 #   -DSYSROOT=<dir>     the SDK's sysroot: its headers and libraries
-#   -DSAMPLES=<dir>     sdk/samples, whose C and C++ samples go to \DEV\SAMPLES
+#   -DSAMPLES=<dir>     sdk/samples, whose C, C++ and assembly samples go to \DEV\SAMPLES
 #   -DMAKE_EXE=<file>   GNU make for DOS64, MAKE.EXE
 #   -DNASM=<dir>        where NASM.EXE and NDISASM.EXE for DOS64 are built
 #   -DNINJA_EXE=<file>  ninja for DOS64, NINJA.EXE
@@ -77,6 +77,7 @@ want_tree("${SYSROOT}/include" INCLUDE/)
 want_tree("${SYSROOT}/lib" LIB/)
 want(SAMPLES/HELLO.C "${SAMPLES}/hello/hello.c")
 want(SAMPLES/HELLOCPP.CPP "${SAMPLES}/hellocpp/hellocpp.cpp")
+want(SAMPLES/HELLOASM.ASM "${SAMPLES}/helloasm/helloasm.asm")
 
 # Copy what is new or changed.
 set(changed FALSE)

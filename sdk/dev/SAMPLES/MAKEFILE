@@ -8,7 +8,8 @@
 #
 # The samples' makefile: MAKE in \DEV\SAMPLES, after \DEV\DEVVARS, builds them with the self-hosted SDK, and
 # MAKE CLEAN removes what it built. CC and CXX are GNU make's own defaults on DOS64: clang and clang++; NASM
-# assembles the assembly sample into a COFF object, which clang links with the C library.
+# assembles the assembly sample into a COFF object, finding dos64.inc through NASMENV, which DEVVARS sets, and clang
+# links it without the C library.
 
 NASM = nasm
 NASMFLAGS = -f win64
@@ -25,7 +26,7 @@ helloasm.obj: helloasm.asm
 	$(NASM) $(NASMFLAGS) $< -o $@
 
 helloasm.exe: helloasm.obj
-	$(CC) $(LDFLAGS) $< -o $@
+	$(CC) -nostdlib $(LDFLAGS) $< -o $@
 
 clean:
 	$(RM) hello.exe hellocpp.exe helloasm.exe helloasm.obj

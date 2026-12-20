@@ -123,7 +123,7 @@ Each milestone has a directory in `tests/lemu/`, such as `tests/lemu/m1-boot/`, 
 | M4        | Every disk, partition and CD is listed with the right drive letter
 | M5        | Boot from FAT12, FAT16, FAT32, exFAT and ISO9660; the root directory is listed with long names
 | M6        | The syscall test program passes: files, EXEC, return codes, TSR timer counter
-| M7        | HELLO.EXE and HELLOCPP.EXE run; the C++ exception test passes
+| M7        | HELLO.EXE, HELLOCPP.EXE and HELLOASM.EXE run; the C++ exception test passes
 | M8        | Each item of a three-item menu boots and sets `%CONFIG%`
 | M9        | The shell test batch suite matches its transcript
 | M10       | `FDISK`, `FORMAT /S`, reboot, `CHKDSK` on a blank disk; one scenario per utility
@@ -131,7 +131,8 @@ Each milestone has a directory in `tests/lemu/`, such as `tests/lemu/m1-boot/`, 
 | M12       | A 16-bit program runs from the prompt and returns its exit code
 | M13       | The DPMI test matrix runs natively
 | M14       | `\DEV\DEVVARS`, then `CLANG HELLO.C -o HELLO.EXE` and `CLANG++ HELLOCPP.CPP` in `\DEV\SAMPLES`; both run.
-|           | `MAKE` there builds both again with `HELLOASM.EXE`, which NASM assembles and clang links, and it runs;
+|           | `MAKE` there builds both again with `HELLOASM.EXE`, which NASM assembles with `dos64.inc` and clang links
+|           | without the C library, and it runs;
 |           | a second `MAKE` has nothing to do, and `MAKE CLEAN` removes what it built. `NINJA` there builds the
 |           | three in `BUILD`, they run, a second `NINJA` has "no work to do", and `NINJA -t clean` removes them
 | M15       | `NET USE` maps a Samba share; `COPY` and `DIR` work on it (`tests/lemu/m15-network`)

@@ -30,6 +30,10 @@ rule link
   command = clang $in -o $out
   description = LINK $out
 
+rule linkasm
+  command = clang -nostdlib $in -o $out
+  description = LINK $out
+
 rule linkcxx
   command = clang++ $in -o $out
   description = LINK $out
@@ -41,7 +45,7 @@ build build/hellocpp.obj: cxx hellocpp.cpp
 build build/hellocpp.exe: linkcxx build/hellocpp.obj
 
 build build/helloasm.obj: nasm helloasm.asm
-build build/helloasm.exe: link build/helloasm.obj
+build build/helloasm.exe: linkasm build/helloasm.obj
 
 build all: phony build/hello.exe build/hellocpp.exe build/helloasm.exe
 default all
