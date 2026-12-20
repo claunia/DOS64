@@ -1779,3 +1779,7 @@ Wanted someday, not scheduled in any milestone.
 - [ ] VDM: floppy emulation: diskette images mounted as the emulated machine's A: and B:, which DOS programs reach
       through INT 13h and the emulated floppy controller as real diskettes, with a way to mount, change and eject
       them
+- [ ] A port of Archaic (<https://github.com/tenox7/archaic>, Apache-2.0), the small web browser that is a client of
+      WRP, the Web Rendering Proxy, which renders pages as pictures with click maps on another computer: built with
+      the SDK on DOS64's sockets, graphics modes, keyboard and mouse, as an additional program in `C:\APPS\ARCHAIC`
+      with its own package (D247) and its HELP topic
