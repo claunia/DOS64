@@ -25,10 +25,10 @@
  *     NTP /S | /U
  *
  * The servers are the ones given; else the DHCP lease's (option 42), then \DOS64\NTP.INI's, or, without it, the same
- * public servers it comes with.
- * Each is asked in turn until one answers with the time. The clock keeps local time in the zone CONFIG.SYS's TZ=
- * gives (UTC without it). Resident, a timer hook asks again at the interval, with a non-blocking socket, never
- * waiting; the NTP multiplex service gives its state to /S and unloads it for /U.
+ * public servers it comes with. Each is asked in turn until one answers with the time, and the kernel's clock is set
+ * to it in UTC: the kernel keeps local time in CONFIG.SYS's TZ= zone, summer time included (D255). Resident, a timer
+ * hook asks again at the interval, with a non-blocking socket, never waiting; the NTP multiplex service gives its
+ * state to /S and unloads it for /U.
  */
 
 #include <ctype.h>
@@ -39,7 +39,6 @@
 #include <dos64/dos64.h>
 
 #include "sntp.h"
-#include "tz.h"
 
 #define SERVICE       "NTP"
 #define SIGNATURE     0x4E54
@@ -94,7 +93,6 @@ static struct
     bool     waiting, set_clock, quiet;
     uint64_t transmit;
     int64_t  sent_us, deadline_ms;
-    tz_zone  zone;
 
     // The last result.
     bool    synced;
@@ -127,58 +125,34 @@ static void usage(void)
 
 // ----- The clock
 
-/** The clock's local time, in microseconds since 1970. */
-static int64_t clock_local_us(void)
+/** The date of @p days since 1970-01-01, for messages. */
+static void date_of(int64_t days, int *year, int *month, int *day)
 {
-    dos64_time t;
+    days += 719468;
 
-    dos64_get_time(&t);
+    int64_t era = (days >= 0 ? days : days - 146096) / 146097;
+    int64_t doe = days - era * 146097;
+    int64_t yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+    int64_t doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    int64_t mp  = (5 * doy + 2) / 153;
 
-    return (tz_days(t.year, t.month, t.day) * 86400 + t.hour * 3600 + t.minute * 60 + t.second) * 1000000 +
-           t.hundredths * 10000;
+    *day   = (int)(doy - (153 * mp + 2) / 5 + 1);
+    *month = (int)(mp < 10 ? mp + 3 : mp - 9);
+    *year  = (int)(yoe + era * 400 + (*month <= 2));
 }
 
-/** A time in microseconds since 1970 as a date and time. */
-static dos64_time as_time(int64_t us)
+/** UTC @p us with the zone's present offset, as "2030-06-15 14:00:00.00". */
+static void format_time(int64_t us, int32_t offset, char *out, size_t size)
 {
-    int64_t    seconds = us >= 0 ? us / 1000000 : (us - 999999) / 1000000;
-    int64_t    days    = seconds >= 0 ? seconds / 86400 : (seconds - 86399) / 86400;
-    int64_t    within  = seconds - days * 86400;
-    int        year, month, day;
-    dos64_time t;
+    int64_t local   = us + (int64_t)offset * 1000000;
+    int64_t seconds = local >= 0 ? local / 1000000 : (local - 999999) / 1000000;
+    int64_t days    = seconds >= 0 ? seconds / 86400 : (seconds - 86399) / 86400;
+    int64_t within  = seconds - days * 86400;
+    int     year, month, day;
 
-    tz_date(days, &year, &month, &day);
-    t.year       = (uint16_t)year;
-    t.month      = (uint8_t)month;
-    t.day        = (uint8_t)day;
-    t.hour       = (uint8_t)(within / 3600);
-    t.minute     = (uint8_t)(within / 60 % 60);
-    t.second     = (uint8_t)(within % 60);
-    t.hundredths = (uint8_t)((us - seconds * 1000000) / 10000);
-    return t;
-}
-
-/** UTC microseconds as local ones, in the zone. */
-static int64_t local_of(int64_t utc_us)
-{
-    int64_t seconds = utc_us >= 0 ? utc_us / 1000000 : (utc_us - 999999) / 1000000;
-
-    return (tz_local(&ntp.zone, seconds) - seconds) * 1000000 + utc_us;
-}
-
-static int64_t utc_of(int64_t local_us)
-{
-    int64_t seconds = local_us >= 0 ? local_us / 1000000 : (local_us - 999999) / 1000000;
-
-    return (tz_utc_of(&ntp.zone, seconds) - seconds) * 1000000 + local_us;
-}
-
-static void format_time(int64_t local_us, char *out, size_t size)
-{
-    dos64_time t = as_time(local_us);
-
-    snprintf(out, size, "%04u-%02u-%02u %02u:%02u:%02u.%02u", t.year, t.month, t.day, t.hour, t.minute, t.second,
-             t.hundredths);
+    date_of(days, &year, &month, &day);
+    snprintf(out, size, "%04d-%02d-%02d %02d:%02d:%02d.%02d", year, month, day, (int)(within / 3600),
+             (int)(within / 60 % 60), (int)(within % 60), (int)((local - seconds * 1000000) / 10000));
 }
 
 /** "3.52 s ahead", "1 h 2 min 0.10 s behind". */
@@ -215,7 +189,7 @@ static void server_text(const server *s, char *out, size_t size)
 static void apply(const sntp_result *r, int64_t received_us)
 {
     int64_t utc_now = r->server_us + (dos64_microseconds() - received_us);
-    int64_t before  = utc_of(clock_local_us());
+    int64_t before  = dos64_get_utc();
 
     ntp.offset_us      = utc_now - before;
     ntp.delay_us       = r->delay_us;
@@ -223,13 +197,8 @@ static void apply(const sntp_result *r, int64_t received_us)
     ntp.synced         = true;
     ntp.synced_ms      = dos64_ticks();
 
-    if(ntp.set_clock)
-    {
-        // The time as it is now, a little after the answer came.
-        dos64_time t = as_time(local_of(r->server_us + (dos64_microseconds() - received_us)));
-
-        dos64_set_time(&t);
-    }
+    // The time as it is now, a little after the answer came; the kernel keeps local time from it.
+    if(ntp.set_clock) dos64_set_utc(r->server_us + (dos64_microseconds() - received_us));
 
     server_text(&ntp.servers[ntp.at], ntp.answered, sizeof(ntp.answered));
 }
@@ -290,7 +259,7 @@ static step_result step(void)
         const server *s = &ntp.servers[ntp.at];
 
         // What the clock thinks the time is: the answer gives it back, which is how it is told from others.
-        ntp.transmit = sntp_from_unix(utc_of(clock_local_us())) ^ (uint64_t)(dos64_microseconds() & 0xFFFFF);
+        ntp.transmit = sntp_from_unix(dos64_get_utc()) ^ (uint64_t)(dos64_microseconds() & 0xFFFFF);
         sntp_request(request, ntp.transmit);
         ntp.sent_us = dos64_microseconds();
 
@@ -554,21 +523,24 @@ static int show_status(void)
         return 1;
     }
 
-    printf("NTP is resident: it sets the clock every %u minutes from %u server%s.\n", s.minutes, s.servers,
-           s.servers == 1 ? "" : "s");
+    printf("NTP is resident: it sets the clock every %u minute%s from %u server%s.\n", s.minutes,
+           s.minutes == 1 ? "" : "s", s.servers, s.servers == 1 ? "" : "s");
 
     if(s.synced)
     {
         char offset[48];
 
         format_offset(s.offset_us, offset, sizeof(offset));
-        printf("Last set %lld minutes ago from %s; the clock was %s.\n", (long long)(s.synced_ago_ms / 60000), s.server,
-               offset);
+        long long ago = s.synced_ago_ms / 60000;
+
+        printf("Last set %lld minute%s ago from %s; the clock was %s.\n", ago, ago == 1 ? "" : "s", s.server, offset);
     }
 
     if(s.last_error[0]) printf("Last time no server gave the time: %s.\n", s.last_error);
 
-    printf("Next in %lld minutes.\n", (long long)((s.next_in_ms + 59999) / 60000));
+    long long next = (s.next_in_ms + 59999) / 60000;
+
+    printf("Next in %lld minute%s.\n", next, next == 1 ? "" : "s");
     return 0;
 }
 
@@ -654,15 +626,6 @@ int main(int argc, char **argv)
         return 1;
     }
 
-    // The zone CONFIG.SYS gave.
-    dos64_config_info config = {.size = sizeof(config)};
-
-    tz_utc(&ntp.zone);
-
-    if(dos64_syscall(DOS64_SYS_CONFIG_INFO, (uint64_t)&config, 0, 0, 0, 0, 0) >= 0 && config.time_zone[0] &&
-       !tz_parse(config.time_zone, &ntp.zone))
-        printf("CONFIG.SYS's time zone, TZ=%s, is not one: the clock is set to UTC.\n", config.time_zone);
-
     if(!network_up())
     {
         printf("No network card has an address: load its driver, and see IPCONFIG.\n");
@@ -712,16 +675,18 @@ int main(int argc, char **argv)
 
     if(r == STEP_SET)
     {
-        // The zone's name in force at the server's time: summer time's when it is.
-        const char *zone = tz_is_dst(&ntp.zone, ntp.server_time_us / 1000000) ? ntp.zone.dst_name : ntp.zone.std_name;
+        // In the zone's local time in force now, as the kernel keeps it.
+        dos64_time_zone zone = {.size = sizeof(zone)};
 
-        format_time(local_of(ntp.server_time_us), when, sizeof(when));
+        dos64_time_zone_info(&zone);
+        format_time(ntp.server_time_us, zone.offset, when, sizeof(when));
         format_offset(ntp.offset_us, offset, sizeof(offset));
 
         if(!ntp.set_clock)
-            printf("%s gives %s %s: the clock is %s, and is not changed.\n", ntp.answered, when, zone, offset);
+            printf("%s gives %s %s: the clock is %s, and is not changed.\n", ntp.answered, when, zone.abbreviation,
+                   offset);
         else if(!ntp.quiet)
-            printf("Clock set to %s %s from %s; it was %s.\n", when, zone, ntp.answered, offset);
+            printf("Clock set to %s %s from %s; it was %s.\n", when, zone.abbreviation, ntp.answered, offset);
     }
     else
         printf("No server gave the time: %s.\n", ntp.error);
@@ -747,7 +712,8 @@ int main(int argc, char **argv)
         return 2;
     }
 
-    if(!ntp.quiet) printf("NTP is resident: it sets the clock every %u minutes.\n", ntp.minutes);
+    if(!ntp.quiet)
+        printf("NTP is resident: it sets the clock every %u minute%s.\n", ntp.minutes, ntp.minutes == 1 ? "" : "s");
 
     dos64_log("ntp", "resident");
     dos64_keep_resident(r == STEP_SET ? 0 : 1, 0);

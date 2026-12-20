@@ -32,10 +32,10 @@ Cloudflare's; without NTP.INI, NTP asks the same. The interval= line gives
 
 A name that DNS cannot find is passed over.
 
-Time servers give UTC; DOS64's clock keeps local time, in the zone that
-CONFIG.SYS's TZ= sets, UTC without it. NTP says when that zone cannot be
-read. Summer time comes and goes on its own: the clock is set to the local
-time of the moment.
+Time servers give UTC, and NTP sets DOS64's clock in UTC: the kernel keeps
+local time from it, in the zone that CONFIG.SYS's TZ= names, with its
+summer time, which comes and goes on its own. NTP's messages show the time
+in that zone.
 
 NTP tells the clock's error as ahead or behind. A server's answer is taken
 only when it gives back what the request sent, is a server's, and its

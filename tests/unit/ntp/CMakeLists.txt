@@ -17,9 +17,9 @@
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
 #
-# Tests of NTP's messages and time zones, built from its own sources.
+# Tests of NTP's SNTP messages, built from its own sources.
 
 set(ntp "${PROJECT_SOURCE_DIR}/apps/ntp")
 
-dos64_add_unit_test(ntp_tests SOURCES sntp_tests.cpp tz_tests.cpp "${ntp}/sntp.c" "${ntp}/tz.c")
+dos64_add_unit_test(ntp_tests SOURCES sntp_tests.cpp "${ntp}/sntp.c")
 target_include_directories(ntp_tests PRIVATE "${ntp}")

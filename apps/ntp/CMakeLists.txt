@@ -21,6 +21,6 @@
 cmake_minimum_required(VERSION 3.25)
 project(ntp LANGUAGES C)
 
-add_executable(ntp main.c sntp.c tz.c)
+add_executable(ntp main.c sntp.c)
 target_compile_options(ntp PRIVATE -Wall -Wextra)
 set_target_properties(ntp PROPERTIES OUTPUT_NAME NTP SUFFIX ".EXE" C_STANDARD 17)
