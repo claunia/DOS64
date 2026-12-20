@@ -155,8 +155,9 @@ buffer fills.
     `NET USER dos64 x /ADD` gives 2224, `NET USER bob y` 2221, `NET USER bad/name x /ADD` 1315. `NET USER alice
     /DELETE`, with alice connected, refuses her next request and her new logons, and SERVER.INI's `[users]` keeps
     dos64 alone.
-25. `vm-power quit`, and stop Samba with `pkill -x smbd`, the TLS server with `pkill -f s_server`, the TELNET server
-    with `pkill -f telnet-server.py`, and ProFTPD with `kill "$(cat build/uefi-debug/lemu/ftp/proftpd.pid)"`.
+25. `vm-power quit`, and stop Samba with `pkill -f build/uefi-debug/lemu/samba`, which ends its spoolss workers too,
+    the TLS server with `pkill -f s_server`, the TELNET server with `pkill -f telnet-server.py`, and ProFTPD with
+    `kill "$(cat build/uefi-debug/lemu/ftp/proftpd.pid)"`.
 
 ## Expected result
 

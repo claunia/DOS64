@@ -19,10 +19,12 @@
 #
 # Starts a private Samba for the M15 scenario: a share of a scratch directory on the host's port 4445 (or $SMB_PORT),
 # as the user running it, who logs on with the password Dos64Test!. Samba runs unprivileged, without root; its files
-# go in $SAMBA_DIR, build/<preset>/lemu/samba by default. Stop it with: pkill -f "smbd.*$SAMBA_DIR".
+# go in $SAMBA_DIR, build/<preset>/lemu/samba by default. Stop it with: pkill -f "$SAMBA_DIR", which ends smbd and the
+# spoolss workers its printing starts (samba-dcerpcd and its rpcd_ programs).
 # SMB_MIN_PROTOCOL and SMB_MAX_PROTOCOL bound its dialects (SMB2_02 and Samba's newest by default): NT1 for both, on
 # another port and directory, gives a server that speaks only SMB1, for the SMB1 client. SMB_SIGNING=mandatory gives
 # one that requires every message signed, as current Windows does, and SMB_ENCRYPT=required one that encrypts all.
+# Its printer share, printer, prints nothing: each job is copied to $SAMBA_DIR/printed, under its spool file's name.
 
 set -euo pipefail
 
@@ -35,7 +37,7 @@ signing="${SMB_SIGNING:+  server signing = $SMB_SIGNING}"
 encrypt="${SMB_ENCRYPT:+  server smb encrypt = $SMB_ENCRYPT}"
 user="$(id -un)"
 
-mkdir -p "$dir"/{pid,lock,state,cache,private,ncalrpc,share/"Sub Dir"}
+mkdir -p "$dir"/{pid,lock,state,cache,private,ncalrpc,share/"Sub Dir",spool,printed}
 
 cat > "$dir/smb.conf" <<CONF
 [global]
@@ -50,8 +52,8 @@ cat > "$dir/smb.conf" <<CONF
   server role = standalone server
   map to guest = Bad User
   disable netbios = yes
-  disable spoolss = yes
   load printers = no
+  printcap name = /dev/null
   server min protocol = $min_protocol
 $max_protocol
 $signing
@@ -59,6 +61,14 @@ $encrypt
 [share]
   path = $dir/share
   read only = no
+  force user = $user
+[printer]
+  path = $dir/spool
+  printable = yes
+  printing = bsd
+  print command = cp %s $dir/printed/; rm %s
+  lpq command = true
+  lprm command = true
   force user = $user
 CONF
 
