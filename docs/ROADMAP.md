@@ -1744,4 +1744,5 @@ Wanted someday, not scheduled in any milestone.
       its 2025.07.01 release) and of those GNU nano comes with, each as a `.SYN` definition in `\DOS64\SYNTAX` chosen
       by the same extensions and first lines, with its HELP topic's list of languages; what their regular expressions
       colour and the `.SYN` format cannot say yet is added to the format, and the languages EDIT already has are
-      checked against theirs
+      checked against theirs. The colours are EDIT's, not nano's: each thing a definition marks takes its colour from
+      EDIT's colour scheme, as the definitions it has do
