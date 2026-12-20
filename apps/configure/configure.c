@@ -43,10 +43,10 @@
 struct configure configure;
 
 /** The subjects, in the order their pages come. */
-static const configure_subject *const subjects[] = {&configure_country,         &configure_time,   &configure_screen,
-                                                    &configure_system,          &configure_loader, &configure_hardware,
-                                                    &configure_network_subject, &configure_serial, &configure_disks,
-                                                    &configure_command,         &configure_startup};
+static const configure_subject *const subjects[] = {
+    &configure_country, &configure_time,     &configure_screen,          &configure_system,
+    &configure_loader,  &configure_hardware, &configure_network_subject, &configure_serial,
+    &configure_disks,   &configure_vdm,      &configure_command,         &configure_startup};
 
 #define SUBJECTS   (sizeof(subjects) / sizeof(subjects[0]))
 #define MAX_PAGES  256
@@ -496,11 +496,12 @@ static int summary_page(bool first)
                                   .height = rows - 9,
                                   .items  = (const char *const *)changes.items,
                                   .count  = changes.count};
-    controls[n++] = (tui_control){.kind   = TUI_LABEL,
-                                  .row    = rows - 5,
-                                  .column = 2,
-                                  .label  = "The files' changes take effect when DOS64 starts again."};
-    n             = configure_buttons(controls, n, rows - 3, first, "&Write");
+    controls[n++] =
+        (tui_control){.kind   = TUI_LABEL,
+                      .row    = rows - 5,
+                      .column = 2,
+                      .label  = "They take effect when DOS64 starts again; VDM.INI's with the next DOS program."};
+    n = configure_buttons(controls, n, rows - 3, first, "&Write");
 
     return configure_run("Changes", controls, n, rows, (int)n - 2);
 }
@@ -629,6 +630,9 @@ static void locate(const char *program)
     snprintf(path, sizeof(path), "%s\\NET.CFG", configure.directory);
     snprintf(backup, sizeof(backup), "%s\\NET.BAK", configure.directory);
     read_file(FILE_NETCFG, "NET.CFG", path, backup);
+    snprintf(path, sizeof(path), "%s\\VDM\\VDM.INI", configure.directory);
+    snprintf(backup, sizeof(backup), "%s\\VDM\\VDM.BAK", configure.directory);
+    read_file(FILE_VDM, "VDM.INI", path, backup);
 
     // LOADER.INI is on the volume the firmware started the loader from, the EFI System partition usually (D262).
     configure_file *loader = &configure.files[FILE_LOADER];

@@ -113,6 +113,13 @@ Master Key        Changing the keys or turning security off needs it.
 Security keys     The new Master Key and User Key, each typed twice, shown
                   as stars.
 
+VDM:
+VDM settings      Every setting the VDM has, as VDM /SETTINGS lists them:
+                  VDM.INI's, marked *, or DOSBox Staging's default.
+                  Change shows what one does, its default, and the values
+                  it takes or a field for one; Default puts the default
+                  back, which takes its line out of VDM.INI.
+
 COMMAND.COM:
 Prompt            PROMPT in AUTOEXEC.BAT: the prompt typed with its $
                   codes, which the list below it adds, and a preview of it
@@ -144,15 +151,15 @@ a letter goes to the next item that starts with it. Pages that do not
 apply are passed over: the code page's when the country has only one.
 .page Notes
 CONFIGURE changes only the lines of its settings: every other line of
-CONFIG.SYS, AUTOEXEC.BAT, \DOS64\UNDELETE.INI, \DOS64\NET.CFG and
-LOADER.INI stays as it was, but for NET.CFG's Protocol TCPIP sections,
-which are written anew when a card's address changes, keeping the options
-CONFIGURE does not ask for. With a boot menu's blocks, CONFIG.SYS's
-settings go in its common part, before the first block or in a [COMMON]
-block. The old files are kept as CONFIG.BAK, AUTOEXEC.BAK, UNDELETE.BAK,
-NET.BAK and LOADER.BAK; a file that was not there is made. LOADER.INI is in
-\EFI\DOS64 on the volume the firmware started the loader from, usually the
-EFI System partition, which has no drive letter.
+CONFIG.SYS, AUTOEXEC.BAT, \DOS64\UNDELETE.INI, \DOS64\NET.CFG,
+\DOS64\VDM\VDM.INI and LOADER.INI stays as it was, but for NET.CFG's
+Protocol TCPIP sections, which are written anew when a card's address
+changes, keeping the options CONFIGURE does not ask for. With a boot menu's
+blocks, CONFIG.SYS's settings go in its common part, before the first block
+or in a [COMMON] block. The old files are kept as CONFIG.BAK, AUTOEXEC.BAK,
+UNDELETE.BAK, NET.BAK and LOADER.BAK; a file that was not there is made.
+LOADER.INI is in \EFI\DOS64 on the volume the firmware started the loader
+from, usually the EFI System partition, which has no drive letter.
 
 CONFIG.SYS and AUTOEXEC.BAT are those of the drive DOS64 started from. The
 settings take effect when DOS64 starts again.

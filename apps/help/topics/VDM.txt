@@ -85,12 +85,13 @@ Staging's default. The settings most often changed:
                                   default; pktdrvint changes it).
               ne2000 = on         An NE2000 card at 300h, IRQ 3, for
                                   programs that bring their own driver.
-VDM.INI's own comments list them too. DOSBox's own drives are not used
-(automount = off): the drives are DOS64's.
+VDM.INI's own comments list them too, and CONFIGURE's VDM category shows
+every setting with what it does, and changes it. DOSBox's own drives are
+not used (automount = off): the drives are DOS64's.
 
 VDM /SETTINGS file writes every setting the VDM has to the file, one line
 a setting under its [section]: its name, type, default, the values it
-takes and its help, separated by tabs, for programs to read.
+takes and its help, separated by tabs. CONFIGURE reads it.
 
 A program's own settings: a program may have settings that override
 VDM.INI, as a PIF file did, in the same format:
@@ -102,7 +103,8 @@ DOS64 comes with two demos in C:\DEMOS: Turbo C 2.01 (TC) and the
 shareware episode of Wolfenstein 3D (WOLF3D). <DEBUG> runs 16-bit
 programs in the VDM too.
 
-Related: <HIMEM>, <EMM386>, <DPMS>, <MEM>, <MIXER>, <DEBUG>, <HDA.SYS>
+Related: <HIMEM>, <EMM386>, <DPMS>, <MEM>, <MIXER>, <DEBUG>, <HDA.SYS>,
+<CONFIGURE>
 .page Examples
   C:\DEMOS\WOLF3D> WOLF3D
     Runs Wolfenstein 3D in the VDM, with its music and sound effects on

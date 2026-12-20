@@ -42,6 +42,7 @@ typedef enum
     FILE_AUTOEXEC,  ///< AUTOEXEC.BAT, in the boot drive's root.
     FILE_UNDELETE,  ///< UNDELETE.INI, in \DOS64: the drives' delete protection.
     FILE_NETCFG,    ///< NET.CFG, in \DOS64: the network cards' addresses.
+    FILE_VDM,       ///< VDM.INI, in \DOS64\VDM: the VDM's settings.
     FILE_LOADER,    ///< LOADER.INI, \EFI\DOS64 where the loader is: the EFI System partition, usually (D262).
     FILE_COUNT
 } configure_file_id;
@@ -175,6 +176,6 @@ unsigned configure_network_drivers(const char **names, unsigned max);
 /** The subjects, in the order of their pages. */
 extern const configure_subject configure_command, configure_country, configure_loader, configure_disks,
     configure_hardware, configure_network_subject, configure_startup, configure_screen, configure_serial,
-    configure_system, configure_time;
+    configure_system, configure_time, configure_vdm;
 
 #endif  // DOS64_CONFIGURE_H
