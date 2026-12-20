@@ -184,11 +184,14 @@ static bool same_data(const char *source, const char *target, long long from)
 
 static bool copy_data(copy_state *state, const char *source, const char *target, bool append, bool to_device)
 {
-    int input = (int)system_result(dos64_open(source, DOS64_OPEN_READ, 0));
+    int input = (int)system_result(dos64_open(file_passwords(source), DOS64_OPEN_READ, 0));
 
     if(input < 0)
     {
-        error(state, "Can't open \"%s\"%s\n", source, "");
+        if(password_refused(source))
+            state->result = 1;
+        else
+            error(state, "Can't open \"%s\"%s\n", source, "");
         return false;
     }
 
@@ -450,7 +453,8 @@ static bool copy_file(void *context, const char *path, const dos64_find_data *da
     {
         // MOVE on the same drive renames.
         bool renamed = state->move && toupper((unsigned char)from[0]) == toupper((unsigned char)to[0]) &&
-                       state->kind != TO_FILE && state->kind != TO_DEVICE && !exists && dos64_rename(path, target) >= 0;
+                       state->kind != TO_FILE && state->kind != TO_DEVICE && !exists &&
+                       dos64_rename(file_passwords(path), target) >= 0;
 
         // The description goes with the file, or with its copy.
         if(state->kind != TO_DEVICE && !append)
@@ -484,14 +488,16 @@ static bool copy_file(void *context, const char *path, const dos64_find_data *da
             if(state->move)
             {
                 if(data->info.attributes & DOS64_ATTR_READ_ONLY)
-                    dos64_set_attributes(path, data->info.attributes & ~DOS64_ATTR_READ_ONLY);
+                    dos64_set_attributes(file_passwords(path), data->info.attributes & ~DOS64_ATTR_READ_ONLY);
 
-                if(system_result(dos64_delete(path)) < 0) error(state, "Can't delete \"%s\"%s\n", from, "");
+                if(system_result(dos64_delete(file_passwords(path))) < 0 && !password_refused(from))
+                    error(state, "Can't delete \"%s\"%s\n", from, "");
             }
         }
 
         // /X: the source's archive attribute is cleared.
-        if(!state->move && on(state, 'X')) dos64_set_attributes(path, data->info.attributes & ~DOS64_ATTR_ARCHIVE);
+        if(!state->move && on(state, 'X'))
+            dos64_set_attributes(file_passwords(path), data->info.attributes & ~DOS64_ATTR_ARCHIVE);
     }
 
     state->started = true;
@@ -726,7 +732,7 @@ static int copy_or_move(const char *arguments, bool move)
 
         if(files_each(sources[i], &selection, copy_file, &state) == 0)
         {
-            if(!on(&state, 'E')) err_print("File not found \"%s\"\n", sources[i]);
+            if(!on(&state, 'E')) file_not_found(sources[i]);
 
             state.result = 2;
         }

@@ -294,7 +294,7 @@ static int cmd_describe(const char *arguments)
 
         if(!files_each(name, &selection, describe_one, &state))
         {
-            err_print("File not found \"%s\"\n", name);
+            file_not_found(name);
             state.result = 2;
         }
     }

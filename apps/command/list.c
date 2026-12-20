@@ -944,7 +944,7 @@ static int cmd_list(const char *arguments)
 
         if(name[0] != '@' || !name[1])
         {
-            if(!files_each(name, &selection, add_path, &list)) err_print("File not found \"%s\"\n", name);
+            if(!files_each(name, &selection, add_path, &list)) file_not_found(name);
 
             continue;
         }

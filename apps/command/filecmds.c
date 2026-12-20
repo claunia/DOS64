@@ -62,11 +62,11 @@ static bool type_file(void *context, const char *path, const dos64_find_data *da
 
     if(data->info.attributes & DOS64_ATTR_DIRECTORY) return true;
 
-    int handle = (int)system_result(dos64_open(path, DOS64_OPEN_READ, 0));
+    int handle = (int)system_result(dos64_open(file_passwords(path), DOS64_OPEN_READ, 0));
 
     if(handle < 0)
     {
-        err_print("Can't open \"%s\"\n", path);
+        if(!password_refused(path)) err_print("Can't open \"%s\"\n", path);
         return true;
     }
 
@@ -162,7 +162,7 @@ static int cmd_type(const char *arguments)
         }
         else if(files_each(argv[i], &selection, type_file, &state) == 0)
         {
-            err_print("File not found \"%s\"\n", argv[i]);
+            file_not_found(argv[i]);
             result = 2;
         }
 
@@ -247,13 +247,13 @@ static bool delete_file(void *context, const char *path, const dos64_find_data *
     if(!has_switch(&state->found, 'N'))
     {
         if(has_switch(&state->found, 'Z') && (data->info.attributes & DOS64_ATTR_READ_ONLY))
-            dos64_set_attributes(path, data->info.attributes & ~DOS64_ATTR_READ_ONLY);
+            dos64_set_attributes(file_passwords(path), data->info.attributes & ~DOS64_ATTR_READ_ONLY);
 
-        if(has_switch(&state->found, 'W')) wipe(path, data->info.size);
+        if(has_switch(&state->found, 'W')) wipe(file_passwords(path), data->info.size);
 
-        if(system_result(dos64_delete(path)) < 0)
+        if(system_result(dos64_delete(file_passwords(path))) < 0)
         {
-            if(!has_switch(&state->found, 'E')) err_print("Can't delete \"%s\"\n", full);
+            if(!has_switch(&state->found, 'E') && !password_refused(full)) err_print("Can't delete \"%s\"\n", full);
 
             return true;
         }
@@ -363,7 +363,7 @@ static int cmd_del(const char *arguments)
 
         if(files_each(argv[i], &selection, delete_file, &state) == 0)
         {
-            if(!has_switch(&state.found, 'E')) err_print("File not found \"%s\"\n", argv[i]);
+            if(!has_switch(&state.found, 'E')) file_not_found(argv[i]);
 
             result = 2;
         }
@@ -465,9 +465,10 @@ static bool rename_file(void *context, const char *path, const dos64_find_data *
 
     if(!has_switch(&state->found, 'Q') && !has_switch(&state->found, 'T')) out_print("%s -> %s\n", from, to);
 
-    if(!has_switch(&state->found, 'N') && system_result(dos64_rename(path, target)) < 0)
+    if(!has_switch(&state->found, 'N') && system_result(dos64_rename(file_passwords(path), file_passwords(target))) < 0)
     {
-        if(!has_switch(&state->found, 'E')) err_print("Can't rename \"%s\" to \"%s\"\n", from, to);
+        if(!has_switch(&state->found, 'E') && !password_refused(from))
+            err_print("Can't rename \"%s\" to \"%s\"\n", from, to);
 
         state->result = 1;
         return true;
@@ -513,7 +514,7 @@ static int cmd_ren(const char *arguments)
 
         if(files_each(argv[i], &selection, rename_file, &state) == 0)
         {
-            if(!has_switch(&state.found, 'E')) err_print("File not found \"%s\"\n", argv[i]);
+            if(!has_switch(&state.found, 'E')) file_not_found(argv[i]);
 
             state.result = 2;
         }

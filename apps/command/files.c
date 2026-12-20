@@ -327,7 +327,7 @@ static long each_in(const char *directory, const char *pattern, const file_selec
     size_t descriptions_length = 0;
     char  *descriptions        = selection->description ? descriptions_load(directory, &descriptions_length) : NULL;
 
-    int64_t handle = dos64_find_first(search, all, &data);
+    int64_t handle = dos64_find_first(file_passwords(search), all, &data);
 
     if(handle < 0 && !depth) search_failure = handle;
 
@@ -390,21 +390,277 @@ static bool is_directory(const char *path)
            !strcmp(path, "\\") || !strcmp(path, ".") || !strcmp(path, "..");
 }
 
+// ----- Passwords given after names (DR-DOS's, D239)
+
+#define PASSWORD_BYTES    16
+#define PASSWORDS_GIVEN   8
+#define PASSWORDS_BUFFERS 4
+
+/** The passwords a part of a file name gave: after directories' names, and after its last name. */
+typedef struct
+{
+    int count;
+
+    struct
+    {
+        char name[256];
+        char password[PASSWORD_BYTES];
+    } directories[PASSWORDS_GIVEN];
+
+    char last[PASSWORD_BYTES];
+    char last_after[256];  ///< The name it followed, which is a directory's when the name is listed: DIR \P;PASSWORD.
+} part_passwords;
+
+/** Those of the part files_each is visiting. */
+static part_passwords visiting;
+
+static bool separator(char c) { return c == '\\' || c == '/'; }
+
+/** The last name of @p path, which may end in a separator: where it starts and its length. */
+static const char *last_name(const char *path, size_t *length)
+{
+    size_t end = strlen(path), start;
+
+    while(end && separator(path[end - 1])) end--;
+
+    for(start = end; start && !separator(path[start - 1]) && path[start - 1] != ':'; start--) {}
+
+    *length = end - start;
+    return path + start;
+}
+
+static bool exists(const char *path) { return dos64_get_attributes(path) >= 0; }
+
+/** Whether an entry has the last name of @p path, ';' and all, which the kernel would take for a password. */
+static bool named_with_semicolon(const char *path)
+{
+    dos64_find_data data;
+    size_t          length;
+    const char     *name = last_name(path, &length);
+    int64_t handle       = dos64_find_first(path, DOS64_ATTR_HIDDEN | DOS64_ATTR_SYSTEM | DOS64_ATTR_DIRECTORY, &data);
+
+    if(handle < 0) return false;
+
+    dos64_find_close(handle);
+
+    return (strlen(data.name) == length && !dos64_strnicmp(data.name, name, length)) ||
+           (strlen(data.short_name) == length && !dos64_strnicmp(data.short_name, name, length));
+}
+
+/**
+ * Takes the next part of an include list, a;b;c, out of @p *at into @p clean, and the passwords given after its names
+ * into @p passwords. A ';' is DR-DOS's, a password following a name, when an entry is not named with it, the word after
+ * it has no wildcards, dots or drive, and it follows a directory and comes before a backslash, or ends a name and no
+ * entry has the word for a name. Otherwise it starts the next part.
+ */
+static bool next_part(const char **at, char *clean, size_t size, part_passwords *passwords)
+{
+    char        raw[PATH_BYTES];
+    size_t      out = 0, kept = 0;
+    const char *p = *at;
+
+    memset(passwords, 0, sizeof(*passwords));
+
+    if(!*p) return false;
+
+    raw[0] = clean[0] = '\0';
+
+    while(*p)
+    {
+        if(*p != ';')
+        {
+            if(out + 1 < sizeof(raw) && kept + 1 < size)
+            {
+                raw[out++]    = *p;
+                clean[kept++] = *p;
+                raw[out] = clean[kept] = '\0';
+            }
+
+            p++;
+            continue;
+        }
+
+        size_t token = strcspn(p + 1, ";\\/");
+        char   word[PASSWORD_BYTES * 4], with[PATH_BYTES];
+
+        snprintf(word, sizeof(word), "%.*s", (int)token, p + 1);
+        snprintf(with, sizeof(with), "%s;%s", raw, word);
+
+        // A name with a ';' of its own.
+        if(token && kept && named_with_semicolon(with))
+        {
+            snprintf(raw, sizeof(raw), "%s", with);
+            snprintf(clean + kept, size - kept, ";%s", word);
+            out  = strlen(raw);
+            kept = strlen(clean);
+            p += 1 + token;
+            continue;
+        }
+
+        bool   word_only = token && token < sizeof(word) && !strpbrk(word, "*?.:");
+        bool   directory = separator(p[1 + token]);
+        size_t name_length;
+
+        last_name(clean, &name_length);
+
+        if(word_only && kept && !separator(clean[kept - 1]) && name_length)
+        {
+            if(directory && passwords->count < PASSWORDS_GIVEN && dos64_get_attributes(raw) >= 0 &&
+               (dos64_get_attributes(raw) & DOS64_ATTR_DIRECTORY))
+            {
+                const char *name = last_name(clean, &name_length);
+
+                snprintf(passwords->directories[passwords->count].name, sizeof(passwords->directories[0].name), "%.*s",
+                         (int)name_length, name);
+                snprintf(passwords->directories[passwords->count].password, PASSWORD_BYTES, "%s", word);
+                passwords->count++;
+                snprintf(raw, sizeof(raw), "%s", with);
+                out = strlen(raw);
+                p += 1 + token;
+                continue;
+            }
+
+            // A word no entry beside the name is named.
+            char        beside[PATH_BYTES];
+            const char *name = last_name(raw, &name_length);
+
+            snprintf(beside, sizeof(beside), "%.*s%s", (int)(name - raw), raw, word);
+
+            if(!directory && !passwords->last[0] && !exists(beside))
+            {
+                const char *after = last_name(clean, &name_length);
+
+                snprintf(passwords->last, PASSWORD_BYTES, "%s", word);
+                snprintf(passwords->last_after, sizeof(passwords->last_after), "%.*s", (int)name_length, after);
+                snprintf(raw, sizeof(raw), "%s", with);
+                out = strlen(raw);
+                p += 1 + token;
+                continue;
+            }
+        }
+
+        // The next part of the list.
+        p++;
+        break;
+    }
+
+    *at = p;
+    return true;
+}
+
+const char *file_passwords(const char *path)
+{
+    static char buffers[PASSWORDS_BUFFERS][PATH_BYTES];
+    static int  next;
+
+    if(!visiting.count && !visiting.last[0]) return path;
+
+    char  *out    = buffers[next];
+    size_t length = 0;
+
+    next   = (next + 1) % PASSWORDS_BUFFERS;
+    out[0] = '\0';
+
+    for(const char *p = path; *p;)
+    {
+        const char *end = p;
+
+        while(*end && !separator(*end)) end++;
+
+        size_t name = (size_t)(end - p);
+
+        length += (size_t)snprintf(out + length, PATH_BYTES - length, "%.*s", (int)name, p);
+
+        if(length >= PATH_BYTES) return path;
+
+        // A directory's password goes after its name; the last name's after the last, and after the directory it
+        // named, when the directory is listed.
+        bool given = false;
+
+        for(int i = 0; *end && name && i < visiting.count && !given; i++)
+            if(strlen(visiting.directories[i].name) == name && !dos64_strnicmp(visiting.directories[i].name, p, name))
+            {
+                length += (size_t)snprintf(out + length, PATH_BYTES - length, ";%s", visiting.directories[i].password);
+                given = true;
+            }
+
+        if(*end && name && !given && visiting.last[0] && strlen(visiting.last_after) == name &&
+           !dos64_strnicmp(visiting.last_after, p, name))
+            length += (size_t)snprintf(out + length, PATH_BYTES - length, ";%s", visiting.last);
+
+        if(!*end && name && visiting.last[0])
+            length += (size_t)snprintf(out + length, PATH_BYTES - length, ";%s", visiting.last);
+
+        if(*end) length += (size_t)snprintf(out + length, PATH_BYTES - length, "%c", *end++);
+
+        if(length >= PATH_BYTES) return path;
+
+        p = end;
+    }
+
+    return out;
+}
+
+bool file_part(const char **at, char *part, size_t size)
+{
+    part_passwords passwords;
+
+    if(!next_part(at, part, size, &passwords)) return false;
+
+    for(int i = 0; i < passwords.count && visiting.count < PASSWORDS_GIVEN; i++)
+        visiting.directories[visiting.count++] = passwords.directories[i];
+
+    if(passwords.last[0])
+    {
+        snprintf(visiting.last, sizeof(visiting.last), "%s", passwords.last);
+        snprintf(visiting.last_after, sizeof(visiting.last_after), "%s", passwords.last_after);
+    }
+
+    return true;
+}
+
+void file_passwords_end(void) { memset(&visiting, 0, sizeof(visiting)); }
+
+void file_not_found(const char *name)
+{
+    if(!password_refused(name)) err_print("File not found \"%s\"\n", name);
+}
+
+bool password_refused(const char *path)
+{
+    if(shell.system_error != DOS64_E_INVALID_PASSWORD) return false;
+
+    // The name is shown without the passwords typed with it.
+    char           shown[PATH_BYTES];
+    part_passwords passwords;
+    const char    *at = path;
+
+    if(!next_part(&at, shown, sizeof(shown), &passwords) || *at) snprintf(shown, sizeof(shown), "%s", path);
+
+    err_print("Invalid password \"%s\"\n", shown);
+    return true;
+}
+
 long files_each(const char *spec, const file_selection *selection, file_visit visit, void *context)
 {
-    char first_directory[PATH_BYTES] = "";
-    char list[LINE_MAX_BYTES];
-    long count = 0;
-    bool stop  = false;
+    char           first_directory[PATH_BYTES] = "";
+    char           part[PATH_BYTES];
+    long           count = 0;
+    bool           stop  = false;
+    part_passwords outer = visiting, passwords;
 
-    snprintf(list, sizeof(list), "%s", spec);
     search_failure = 0;
 
-    // An include list: a;b;c, where names without a directory take the first one's.
-    for(char *part = strtok(list, ";"); part && !stop; part = strtok(NULL, ";"))
+    // An include list: a;b;c, where names without a directory take the first one's, and DR-DOS's passwords after
+    // names: a;password.
+    for(const char *at = spec; !stop && next_part(&at, part, sizeof(part), &passwords);)
     {
         char        directory[PATH_BYTES], whole[PATH_BYTES];
         const char *name;
+
+        if(!part[0]) continue;
+
+        visiting = passwords;
 
         split_path(part, directory, sizeof(directory), &name);
 
@@ -416,7 +672,7 @@ long files_each(const char *spec, const file_selection *selection, file_visit vi
         snprintf(whole, sizeof(whole), "%s%s", directory, name);
 
         // A directory named alone means what is in it.
-        if(selection->contents && !shell_has_wildcards(whole) && is_directory(whole))
+        if(selection->contents && !shell_has_wildcards(whole) && is_directory(file_passwords(whole)))
         {
             size_t length = strlen(whole);
 
@@ -428,8 +684,13 @@ long files_each(const char *spec, const file_selection *selection, file_visit vi
         count += each_in(directory, *name ? name : "*", selection, visit, context, &stop, 0);
     }
 
-    // A missing directory says so; otherwise nothing matched the name.
-    if(!count) system_result(search_failure == -DOS64_E_PATH_NOT_FOUND ? search_failure : -DOS64_E_FILE_NOT_FOUND);
+    visiting = outer;
+
+    // A missing directory, or one whose password was not given, says so; otherwise nothing matched the name.
+    if(!count)
+        system_result(search_failure == -DOS64_E_PATH_NOT_FOUND || search_failure == -DOS64_E_INVALID_PASSWORD
+                          ? search_failure
+                          : -DOS64_E_FILE_NOT_FOUND);
 
     return count;
 }

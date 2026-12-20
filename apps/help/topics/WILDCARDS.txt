@@ -27,6 +27,16 @@ directory of its own is looked for in the directory of the first one.
 
   DIR C:\DOCS\*.TXT;*.DOC;README
 lists the .TXT and .DOC files and README in C:\DOCS.
+
+Passwords after names
+
+A semicolon also gives a name the password PASSWORD set on it, as DR-DOS
+does: TYPE SECRET.TXT;WORD, or TYPE \PRIVATE;WORD\NOTES.TXT for a protected
+directory. A word after a semicolon is a password when it has no wildcards,
+dots or drive, and either follows a directory and comes before a backslash,
+or no file of that name is beside the name it follows; a file whose name has
+the semicolon is still that file. Messages show names without passwords,
+and a name used without the password it needs is "Invalid password".
 .page Notes
 Wildcards in targets
 

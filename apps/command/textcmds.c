@@ -70,9 +70,10 @@ static bool attrib_file(void *context, const char *path, const dos64_find_data *
     char          text[8], full[PATH_BYTES];
 
     if((state->change.set || state->change.clear) && now != data->info.attributes &&
-       dos64_set_attributes(path, now & ~DOS64_ATTR_DIRECTORY) < 0)
+       system_result(dos64_set_attributes(file_passwords(path), now & ~DOS64_ATTR_DIRECTORY)) < 0)
     {
-        if(!has_switch(&state->found, 'E')) err_print("Can't set the attributes of \"%s\"\n", path);
+        if(!has_switch(&state->found, 'E') && !password_refused(path))
+            err_print("Can't set the attributes of \"%s\"\n", path);
 
         state->result = 1;
         return true;
@@ -127,7 +128,7 @@ static int cmd_attrib(const char *arguments)
 
         if(!files_each(a, &selection, attrib_file, &state) && !has_switch(&state.found, 'E'))
         {
-            err_print("File not found \"%s\"\n", a);
+            file_not_found(a);
             state.result = 2;
         }
     }
@@ -341,7 +342,7 @@ static int head_or_tail(const char *arguments, bool tail)
     for(int i = 0; i < count; i++)
         if(!files_each(names[i], &selection, part_file, &state))
         {
-            err_print("File not found \"%s\"\n", names[i]);
+            file_not_found(names[i]);
             result = 2;
         }
 
@@ -446,7 +447,7 @@ static int cmd_y(const char *arguments)
     for(int i = 0; i < argc; i++)
         if(!files_each(argv[i], &selection, y_file, NULL))
         {
-            err_print("File not found \"%s\"\n", argv[i]);
+            file_not_found(argv[i]);
             result = 2;
         }
 
@@ -509,16 +510,20 @@ static bool touch_file(void *context, const char *path, const dos64_find_data *d
 
     if(!has_switch(&state->found, 'N'))
     {
-        if(info.attributes & DOS64_ATTR_READ_ONLY) dos64_set_attributes(path, info.attributes & ~DOS64_ATTR_READ_ONLY);
+        const char *named = file_passwords(path);
 
-        int64_t status = dos64_set_times(path, state->which == 'c' ? &stamp : NULL, state->which == 'w' ? &stamp : NULL,
-                                         state->which == 'a' ? &stamp : NULL);
+        if(info.attributes & DOS64_ATTR_READ_ONLY) dos64_set_attributes(named, info.attributes & ~DOS64_ATTR_READ_ONLY);
 
-        if(info.attributes & DOS64_ATTR_READ_ONLY) dos64_set_attributes(path, info.attributes);
+        int64_t status =
+            system_result(dos64_set_times(named, state->which == 'c' ? &stamp : NULL,
+                                          state->which == 'w' ? &stamp : NULL, state->which == 'a' ? &stamp : NULL));
+
+        if(info.attributes & DOS64_ATTR_READ_ONLY) dos64_set_attributes(named, info.attributes);
 
         if(status < 0)
         {
-            if(!has_switch(&state->found, 'E')) err_print("Can't set the time of \"%s\"\n", path);
+            if(!has_switch(&state->found, 'E') && !password_refused(path))
+                err_print("Can't set the time of \"%s\"\n", path);
 
             state->result = 1;
             return true;
@@ -667,7 +672,7 @@ static int cmd_touch(const char *arguments)
 
         if(!files_each(names[i], &selection, touch_file, &state))
         {
-            if(!has_switch(&state.found, 'E')) err_print("File not found \"%s\"\n", names[i]);
+            if(!has_switch(&state.found, 'E')) file_not_found(names[i]);
 
             state.result = 2;
         }

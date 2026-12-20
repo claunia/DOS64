@@ -505,6 +505,9 @@ static void show_totals(dir_state *state, const dir_totals *totals)
          grouped_number(totals->allocated, allocated, sizeof(allocated)));
 }
 
+/** Why the search of the first directory DIR lists failed, or 0. */
+static int64_t first_failure;
+
 /** Lists what @p patterns match in @p directory (ending with \ or :, or empty), then its subdirectories with /S. */
 static void list_directory(dir_state *state, const char *directory, char **patterns, int count, const char *shown,
                            int depth)
@@ -523,7 +526,9 @@ static void list_directory(dir_state *state, const char *directory, char **patte
                               ? descriptions_load(directory, &descriptions_length)
                               : NULL;
 
-    int64_t handle = dos64_find_first(search, all, &data);
+    int64_t handle = dos64_find_first(file_passwords(search), all, &data);
+
+    if(handle < 0 && !depth) first_failure = system_result(handle);
 
     if(handle >= 0)
     {
@@ -640,23 +645,37 @@ static void list_name(dir_state *state, const char *name)
     char *patterns[MAX_NAMES];
     int   count = 0;
 
-    snprintf(list, sizeof(list), "%s", name);
+    // An include list's parts, and DR-DOS's passwords after names, which the searches put back (D239).
+    const char *at   = name;
+    char       *part = list;
 
-    char       *first = strtok(list, ";");
+    list[0] = '\0';
+
+    while(count < MAX_NAMES && (size_t)(part - list) < sizeof(list) &&
+          file_part(&at, part, sizeof(list) - (size_t)(part - list)))
+        if(*part)
+        {
+            patterns[count++] = part;
+            part += strlen(part) + 1;
+        }
+
+    char       *first = count ? patterns[0] : list;
     const char *slash = strrchr(first, '\\');
 
     // The directory comes from the first name of an include list.
     size_t prefix = slash ? (size_t)(slash - first + 1) : (isalpha((unsigned char)first[0]) && first[1] == ':' ? 2 : 0);
 
     snprintf(directory, sizeof(directory), "%.*s", (int)prefix, first);
-    patterns[count++] = first + prefix;
 
-    for(char *more = strtok(NULL, ";"); more && count < MAX_NAMES; more = strtok(NULL, ";")) patterns[count++] = more;
+    if(!count) count = 1;
+
+    patterns[0] = first + prefix;
 
     // A directory named alone means all of it.
     snprintf(whole, sizeof(whole), "%s%s", directory, patterns[0]);
 
-    int64_t attributes = count == 1 && *patterns[0] && !shell_has_wildcards(whole) ? dos64_get_attributes(whole) : -1;
+    int64_t attributes =
+        count == 1 && *patterns[0] && !shell_has_wildcards(whole) ? dos64_get_attributes(file_passwords(whole)) : -1;
 
     if((attributes >= 0 && (attributes & DOS64_ATTR_DIRECTORY)) || !strcmp(patterns[0], ".") ||
        !strcmp(patterns[0], ".."))
@@ -698,12 +717,17 @@ static void list_name(dir_state *state, const char *name)
 
     dir_totals before = state->grand;
 
-    state->grand = (dir_totals){0};
+    state->grand  = (dir_totals){0};
+    first_failure = 0;
     list_directory(state, directory, patterns, count, shown, 0);
+
+    file_passwords_end();
 
     if(!state->any && !state->stop)
     {
-        err_print("File not found \"%s\"\n", name);
+        if(first_failure != -DOS64_E_INVALID_PASSWORD || !password_refused(name))
+            err_print("File not found \"%s\"\n", name);
+
         state->grand = before;
         return;
     }

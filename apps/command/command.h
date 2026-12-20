@@ -387,8 +387,30 @@ bool selection_from_switches(const switches *found, file_selection *selection);
 /** Called for each match with its path; false stops. */
 typedef bool (*file_visit)(void *context, const char *path, const dos64_find_data *data);
 
-/** Visits what @p spec selects. How many matched. */
+/**
+ * Visits what @p spec selects. How many matched. A ';' separates the names of an include list, or follows a name with
+ * its password, as on DR-DOS (D239): the paths visited are without the passwords, which file_passwords puts back.
+ */
 long files_each(const char *spec, const file_selection *selection, file_visit visit, void *context);
+
+/**
+ * @p path, a path files_each is visiting or one in the same directories, with the passwords its name was given put
+ * back, for the system calls that use it; @p path itself outside files_each. The text lasts four calls.
+ */
+const char *file_passwords(const char *path);
+
+/**
+ * The next part of an include list, as files_each takes it, into @p part without the passwords given after its names,
+ * which file_passwords puts back from now until file_passwords_end. False at the end of the list.
+ */
+bool file_part(const char **at, char *part, size_t size);
+void file_passwords_end(void);
+
+/** After a system call failed through system_result: says "Invalid password" for @p path when that is why. */
+bool password_refused(const char *path);
+
+/** Says that files_each found nothing for @p name: "File not found", or "Invalid password" when that is why. */
+void file_not_found(const char *name);
 
 /** Whether the name part of @p spec is wildcards only, such as *.*. */
 bool only_wildcards(const char *spec);

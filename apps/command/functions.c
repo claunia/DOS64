@@ -1084,6 +1084,7 @@ static bool fn_errtext(char **argv, int argc, char *out, size_t size)
         { 80,                         "File exists"},
         { 82,         "Cannot make directory entry"},
         { 83,                      "Fail on INT 24"},
+        { 86,                    "Invalid password"},
         { 87,                   "Invalid parameter"},
         {145,                 "Directory not empty"},
     };

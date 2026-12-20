@@ -941,7 +941,7 @@ hardware or feature does not apply).
         delete levels on files and passwords on directories, enforced for every program; a password given after a `;`
         in a name, when no file has the name with the `;` itself; the global password tried for every file until it
         is removed or DOS64 restarts; and the system calls that set, remove and give them; unit tested
-  - [ ] COMMAND.COM and passwords: a name given with `;` and its password keeps it through the commands that find
+  - [x] COMMAND.COM and passwords: a name given with `;` and its password keeps it through the commands that find
         files by their names (`TYPE`, `COPY`, `REN`, `DEL`, `DIR`, `ATTRIB` and the rest, as DR DOS 6's COMMAND.COM
         passes it on), and a missing password is "Invalid password", DOS's error 86, in their messages and `%@ERRTEXT`
   - [ ] `PASSWORD`: `/R`, `/W`, `/D`, `/P`, `/G`, `/N`, `/NP`, `/NG`, `/S` and `@` lists, as the guide's chapter 10

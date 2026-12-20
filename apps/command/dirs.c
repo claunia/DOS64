@@ -100,7 +100,8 @@ static bool change_to(const char *path, bool change_drive)
     {
         if(change_drive) dos64_set_drive((int)drive);
 
-        err_print("Invalid directory \"%s\"\n", path);
+        if(!password_refused(path)) err_print("Invalid directory \"%s\"\n", path);
+
         return false;
     }
 
@@ -233,7 +234,7 @@ static int cmd_md(const char *arguments)
 
         if(system_result(dos64_mkdir(path)) < 0)
         {
-            err_print("Unable to create directory \"%s\"\n", argv[i]);
+            if(!password_refused(argv[i])) err_print("Unable to create directory \"%s\"\n", argv[i]);
             result = 1;
         }
     }
@@ -250,7 +251,8 @@ static bool remove_directory(const char *path)
         return true;
     }
 
-    err_print("Unable to remove directory \"%s\"\n", path);
+    if(!password_refused(path)) err_print("Unable to remove directory \"%s\"\n", path);
+
     return false;
 }
 

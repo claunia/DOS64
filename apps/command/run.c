@@ -485,7 +485,8 @@ static int open_target(const char *name, bool append, bool input)
               : dos64_open(
                     name, DOS64_OPEN_WRITE | DOS64_OPEN_CREATE | (append ? DOS64_OPEN_APPEND : DOS64_OPEN_TRUNCATE), 0);
 
-    if(system_result(handle) < 0) err_print("%s \"%s\"\n", input ? "File not found" : "Cannot create", name);
+    if(system_result(handle) < 0 && !password_refused(name))
+        err_print("%s \"%s\"\n", input ? "File not found" : "Cannot create", name);
 
     return handle;
 }
