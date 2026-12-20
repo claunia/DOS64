@@ -34,6 +34,7 @@
 #include "commands.h"
 #include "fs.h"
 #include "ops.h"
+#include "password.h"
 
 #define MAX_CHOSEN 512
 #define PATH_BYTES 1024
@@ -59,7 +60,7 @@ static void count(const char *path, totals *t)
 
     join(pattern, sizeof(pattern), path, "*");
 
-    int64_t search = dos64_find_first(pattern,
+    int64_t search = dos64_find_first(pw_apply(pattern),
                                       DOS64_ATTR_DIRECTORY | DOS64_ATTR_HIDDEN | DOS64_ATTR_SYSTEM |
                                           DOS64_ATTR_READ_ONLY | DOS64_ATTR_ARCHIVE,
                                       &data);
@@ -179,13 +180,27 @@ static outcome name_conflict(view *v, char *name, size_t size)
     return r == 2 ? STOPPED : SKIPPED;
 }
 
+/** Opens a file to read it and closes it, to ask for its password before it is read. */
+static int64_t probe_read(void *context, const char *path)
+{
+    (void)context;
+
+    int64_t handle = dos64_open(path, DOS64_OPEN_READ, 0);
+
+    if(handle >= 0) dos64_close(handle);
+
+    return handle;
+}
+
 static bool copy_file(const char *from, const char *to)
 {
-    FILE *in = fopen(from, "rb");
+    if(pw_run(from, false, probe_read, NULL) < 0) return false;
+
+    FILE *in = fopen(pw_apply(from), "rb");
 
     if(!in) return false;
 
-    FILE *out = fopen(to, "wb");
+    FILE *out = fopen(pw_apply(to), "wb");
 
     if(!out)
     {
@@ -207,10 +222,10 @@ static bool copy_file(const char *from, const char *to)
     // The copy keeps the time it was last written and its attributes, as COPY does.
     dos64_file_info info;
 
-    if(good && dos64_get_info(from, &info) >= 0)
+    if(good && dos64_get_info(pw_apply(from), &info) >= 0)
     {
-        dos64_set_times(to, NULL, &info.modified, NULL);
-        dos64_set_attributes(to, info.attributes & (DOS64_ATTR_READ_ONLY | DOS64_ATTR_ARCHIVE));
+        dos64_set_times(pw_apply(to), NULL, &info.modified, NULL);
+        dos64_set_attributes(pw_apply(to), info.attributes & (DOS64_ATTR_READ_ONLY | DOS64_ATTR_ARCHIVE));
     }
 
     return good;
@@ -220,14 +235,14 @@ static bool exists(const char *path)
 {
     dos64_file_info info;
 
-    return dos64_get_info(path, &info) >= 0;
+    return dos64_get_info(pw_apply(path), &info) >= 0;
 }
 
 static bool is_folder(const char *path)
 {
     dos64_file_info info;
 
-    return dos64_get_info(path, &info) >= 0 && (info.attributes & DOS64_ATTR_DIRECTORY);
+    return dos64_get_info(pw_apply(path), &info) >= 0 && (info.attributes & DOS64_ATTR_DIRECTORY);
 }
 
 static outcome copy_tree(view *v, const char *from, const char *to_folder, const char *name);
@@ -241,7 +256,7 @@ static outcome copy_contents(view *v, const char *from, const char *to)
 
     join(pattern, sizeof(pattern), from, "*");
 
-    int64_t search = dos64_find_first(pattern,
+    int64_t search = dos64_find_first(pw_apply(pattern),
                                       DOS64_ATTR_DIRECTORY | DOS64_ATTR_HIDDEN | DOS64_ATTR_SYSTEM |
                                           DOS64_ATTR_READ_ONLY | DOS64_ATTR_ARCHIVE,
                                       &data);
@@ -308,7 +323,7 @@ static outcome copy_tree(view *v, const char *from, const char *to_folder, const
         return STOPPED;
     }
 
-    if(!is_folder(target) && dos64_mkdir(target) < 0) return SKIPPED;
+    if(!is_folder(target) && dos64_mkdir(pw_apply(target)) < 0) return SKIPPED;
 
     return copy_contents(v, from, target);
 }
@@ -348,11 +363,25 @@ void ops_copy_to(view *v, const char *folder)
 
 // ----- Deleting
 
+static int64_t remove_file(void *context, const char *path)
+{
+    (void)context;
+
+    return dos64_delete(path);
+}
+
+static int64_t remove_folder(void *context, const char *path)
+{
+    (void)context;
+
+    return dos64_rmdir(path);
+}
+
 static bool delete_tree(view *v, const char *path)
 {
     if(!is_folder(path))
     {
-        int64_t attributes = dos64_get_attributes(path);
+        int64_t attributes = dos64_get_attributes(pw_apply(path));
 
         if(attributes >= 0 && (attributes & DOS64_ATTR_READ_ONLY))
         {
@@ -364,7 +393,7 @@ static bool delete_tree(view *v, const char *path)
             return false;
         }
 
-        return dos64_delete(path) >= 0;
+        return pw_run(path, false, remove_file, NULL) >= 0;
     }
 
     dos64_find_data data;
@@ -373,7 +402,7 @@ static bool delete_tree(view *v, const char *path)
 
     join(pattern, sizeof(pattern), path, "*");
 
-    int64_t search = dos64_find_first(pattern,
+    int64_t search = dos64_find_first(pw_apply(pattern),
                                       DOS64_ATTR_DIRECTORY | DOS64_ATTR_HIDDEN | DOS64_ATTR_SYSTEM |
                                           DOS64_ATTR_READ_ONLY | DOS64_ATTR_ARCHIVE,
                                       &data);
@@ -393,7 +422,7 @@ static bool delete_tree(view *v, const char *path)
         dos64_find_close(search);
     }
 
-    return all && dos64_rmdir(path) >= 0;
+    return all && pw_run(path, true, remove_folder, NULL) >= 0;
 }
 
 static void delete_chosen(view *v)
@@ -438,6 +467,8 @@ static void format_time(const dos64_time *t, char *out, size_t size)
              t->hour % 12 ? t->hour % 12 : 12, t->minute, t->hour < 12 ? "am" : "pm");
 }
 
+static int64_t rename_item(void *context, const char *path) { return dos64_rename(path, pw_apply(context)); }
+
 static void rename_to(view *v, const char *folder, const char *old, const char *name)
 {
     if(!strcmp(old, name) || !*name) return;
@@ -447,9 +478,12 @@ static void rename_to(view *v, const char *folder, const char *old, const char *
     join(from, sizeof(from), folder, old);
     join(to, sizeof(to), folder, name);
 
-    if(dos64_rename(from, to) < 0)
+    if(pw_run(from, is_folder(from), rename_item, to) < 0)
         ui_alert(v->u, UI_ICON_STOP, "It cannot be renamed: a folder or file\nof that name may be there.", "&OK", 0);
 }
+
+static int64_t set_attributes(void *context, const char *path)
+{ return dos64_set_attributes(path, *(const uint8_t *)context); }
 
 static void file_info(view *v, const char *folder, const item *it)
 {
@@ -459,7 +493,7 @@ static void file_info(view *v, const char *folder, const item *it)
 
     join(path, sizeof(path), folder, it->name);
 
-    if(dos64_get_info(path, &info) < 0) return;
+    if(dos64_get_info(pw_apply(path), &info) < 0) return;
 
     items_thousands(info.size, size, sizeof(size));
     format_time(&info.modified, when, sizeof(when));
@@ -488,7 +522,12 @@ static void file_info(view *v, const char *folder, const item *it)
     if(ui_dialog_run(v->u, &d) != 7) return;
 
     if(c[5].value != read_only)
-        dos64_set_attributes(path, (info.attributes & ~DOS64_ATTR_READ_ONLY) | (c[5].value ? DOS64_ATTR_READ_ONLY : 0));
+    {
+        uint8_t attributes =
+            (uint8_t)((info.attributes & ~DOS64_ATTR_READ_ONLY) | (c[5].value ? DOS64_ATTR_READ_ONLY : 0));
+
+        pw_run(path, false, set_attributes, &attributes);
+    }
 
     rename_to(v, folder, it->name, name.text);
     view_refresh_all(v);
@@ -502,7 +541,7 @@ static void folder_info(view *v, const char *folder, const item *it)
     totals          t = {0};
 
     join(path, sizeof(path), folder, it->name);
-    dos64_get_info(path, &info);
+    dos64_get_info(pw_apply(path), &info);
     count(path, &t);
     format_time(&info.created, when, sizeof(when));
     items_thousands(t.bytes, bytes, sizeof(bytes));
@@ -592,7 +631,8 @@ static void find_in(const char *folder, const char *pattern, found *f)
 
     join(all, sizeof(all), folder, "*");
 
-    int64_t search = dos64_find_first(all, DOS64_ATTR_DIRECTORY | DOS64_ATTR_READ_ONLY | DOS64_ATTR_ARCHIVE, &data);
+    int64_t search =
+        dos64_find_first(pw_apply(all), DOS64_ATTR_DIRECTORY | DOS64_ATTR_READ_ONLY | DOS64_ATTR_ARCHIVE, &data);
 
     if(search < 0) return;
 
@@ -711,7 +751,9 @@ static void show_contents(view *v)
 
     join(path, sizeof(path), view_folder(v), chosen[0]->name);
 
-    FILE *file = fopen(path, "rb");
+    if(pw_run(path, false, probe_read, NULL) < 0) return;
+
+    FILE *file = fopen(pw_apply(path), "rb");
 
     if(!file) return;
 
@@ -1092,6 +1134,20 @@ static void format_diskette(view *v)
     view_refresh_all(v);
 }
 
+/** File's Password: the chosen folder's or file's. */
+static void password(view *v)
+{
+    item *chosen[1];
+
+    if(view_chosen(v, chosen, 1) < 1 || chosen[0]->kind == ITEM_DRIVE || chosen[0]->kind == ITEM_NEW_FOLDER) return;
+
+    char path[PATH_BYTES];
+
+    join(path, sizeof(path), view_folder(v), chosen[0]->name);
+    pw_assign(path, chosen[0]->kind == ITEM_FOLDER);
+    view_refresh_all(v);
+}
+
 void ops_command(view *v, int command)
 {
     const char *folder = view_folder(v);
@@ -1122,6 +1178,12 @@ void ops_command(view *v, int command)
             break;
         case CMD_FORMAT:
             format_diskette(v);
+            break;
+        case CMD_PASSWORD:
+            password(v);
+            break;
+        case CMD_GLOBAL_PASSWORD:
+            pw_global();
             break;
         case CMD_DOS:
             if(v->run) v->run(folder, NULL, false);

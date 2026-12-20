@@ -35,6 +35,7 @@
 #include "fs.h"
 #include "icons.h"
 #include "ops.h"
+#include "password.h"
 #include "view.h"
 
 #define TREE_W    226  ///< The left of a split window.
@@ -105,6 +106,8 @@ static void refresh(view_window *w)
 
 static void show_folder(view_window *w, const char *path)
 {
+    // A folder with a password asks for it before it is opened (D239).
+    pw_folder(path);
     snprintf(w->c.path, sizeof(w->c.path), "%s", path);
     w->c.drives = false;
     w->c.focus  = 0;
@@ -649,6 +652,7 @@ static void tree_choose(view_window *w, int node)
     char path[VIEW_PATH];
 
     tree_path(&w->tree, node, path, sizeof(path));
+    pw_folder(path);
     snprintf(w->c.path, sizeof(w->c.path), "%s", path);
     w->c.focus  = 0;
     w->c.top    = 0;

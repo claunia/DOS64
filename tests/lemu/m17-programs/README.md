@@ -515,6 +515,12 @@ what it describes.
    system's time, which TIME then shows; Enter gives A and 12 : 00 am, and Space shows the alarm's note.
 7. **Help.** F1 drops down the Help menu; each of its topics lists keys; F1 in any dialog shows its help. F10 drops
    down the MAXVIEW menu, and Information shows MAXVIEW's box with DOS64's version.
+8. **Passwords.** With the PASSWORD scenario's disk attached, from its FAT16 drive's `\T`: selecting R.TXT and File's
+   Show contents shows the Password Protected File dialog, R.TXT in its frame; `bad` adds `Wrong Password`, `fpw`
+   shows the file. File's Password on PLAIN.TXT shows Assign / Remove File Password, `Name: PLAIN.TXT`, the field and
+   the Protection group; `abc`, Delete/Write/Read and Assign make `PASSWORD` at the prompt show `rwd` for it. Options'
+   Global password with `dpw` lets `TYPE \P\Q.TXT` read it until `PASSWORD /NG`. From the drive's root, opening P
+   shows the Password Protected Folder dialog, and `dpw` lists Q.TXT.
 
 ## DOSKEY
 

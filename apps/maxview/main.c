@@ -37,6 +37,7 @@
 #include "gfx.h"
 #include "input.h"
 #include "ops.h"
+#include "password.h"
 #include "schemes.h"
 #include "screen.h"
 #include "settings.h"
@@ -51,7 +52,7 @@ static ui_item file_items[] = {
     {           "&Copy...",     CMD_COPY,  true},
     {         "&Delete...",   CMD_DELETE,  true},
     {    "&Info/Rename...",     CMD_INFO,  true},
-    {       "&Password...", CMD_PASSWORD, false},
+    {       "&Password...", CMD_PASSWORD,  true},
     {          "&Undelete", CMD_UNDELETE,  true},
     {                 NULL,            0, false},
     {"&Format diskette...",   CMD_FORMAT,  true},
@@ -62,7 +63,7 @@ static ui_item options_items[] = {
     {"&Configure application...",       CMD_CONFIGURE,  true},
     {                       NULL,                   0, false},
     {          "&Preferences...",     CMD_PREFERENCES,  true},
-    {      "&Global password...", CMD_GLOBAL_PASSWORD, false},
+    {      "&Global password...", CMD_GLOBAL_PASSWORD,  true},
     {        "C&olor schemes...",         CMD_SCHEMES,  true},
     {        "&Save preferences",            CMD_SAVE,  true},
     {                       NULL,                   0, false},
@@ -449,6 +450,7 @@ int main(int argc, char **argv)
 
     apps_defaults(&programs);
     view_init(&desktop, &u, &the_screen.small);
+    pw_init(&u);
     desktop.apps = &programs;
     acc_init(&extras, &u, &desktop);
     desktop.overlay = overlay;
@@ -531,6 +533,8 @@ int main(int argc, char **argv)
             case CMD_UNDELETE:
             case CMD_FORMAT:
             case CMD_DOS:
+            case CMD_PASSWORD:
+            case CMD_GLOBAL_PASSWORD:
                 ops_command(&desktop, command);
                 break;
             case CMD_CLOSE:

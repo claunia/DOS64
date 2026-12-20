@@ -16,18 +16,29 @@ goes from window to window; the Help menu lists every key.
 
   File      Opens or runs, shows a file's contents, finds files, copies,
             deletes, shows and changes a file's or folder's information,
-            runs <UNDELETE> and <FORMAT> for diskettes. Icons dragged onto
-            a folder, a drive or a window are copied there.
+            assigns and removes passwords, runs <UNDELETE> and <FORMAT>
+            for diskettes. Icons dragged onto a folder, a drive or a window
+            are copied there.
   Options   Configure application gives a program its document types,
             whether it asks for parameters, and its icons; opening a
             document then runs its program, found in the document's folder
-            or on the <PATH>. Preferences, Color schemes (ViewMAX's eight)
-            and Save preferences; Enter DOS commands starts <COMMAND>.
+            or on the <PATH>. Preferences, Global password, Color schemes
+            (ViewMAX's eight) and Save preferences; Enter DOS commands
+            starts <COMMAND>.
   View      Text or icons, the order, wildcards, the tree, Refresh.
   MAXVIEW   Information, and the Calculator and the Clock: windows of
             their own over the others, which Alt+F4 closes. The Clock sets
             the date and time, and has an alarm that sounds while MAXVIEW
             runs.
+
+File's Password gives the file or folder chosen a password, as <PASSWORD>
+does: for a file, Delete, Delete/Write or Delete/Write/Read says what it
+protects; a folder's protects everything. Assign gives it the password
+typed, Remove takes its password away. When an item has one already, or
+anything MAXVIEW does needs one, a Password Protected dialog asks for it;
+MAXVIEW then remembers it, and what is in a folder opened with its
+password, until it ends. Options' Global password sets the password tried
+for every item, until it is removed or DOS64 starts again.
 
 Programs run on a cleared screen in text mode, and MAXVIEW comes back after
 them; those MAXVIEW starts wait for a key first.
@@ -37,4 +48,4 @@ MAXVIEW.INI beside MAXVIEW.EXE in \DOS64: the preferences, both windows,
 the programs configured and the colour schemes, in the layout of ViewMAX's
 VIEWMAX.INI. MAXVIEW reads it when it starts.
 
-Related: <COMMAND>, <EDIT>, <UNDELETE>, <FORMAT>, <PATH>
+Related: <COMMAND>, <EDIT>, <UNDELETE>, <FORMAT>, <PATH>, <PASSWORD>

@@ -931,7 +931,7 @@ hardware or feature does not apply).
   - [x] The Clock: the date and time, set with the keys or the mouse, and its alarm
   - [x] The Help menu (Menus, Dialogs, Windows, Trees) and each dialog's help, F1 and its ? button
   - [x] MAXVIEW in `\DOS64` with its HELP topic, and a LEMU scenario
-  - [ ] File's Password and Options' Global password (the guide's chapter 9), once DOS64 has DR-DOS's passwords
+  - [x] File's Password and Options' Global password (the guide's chapter 9), once DOS64 has DR-DOS's passwords
         (`PASSWORD`)
 - `PASSWORD` and `LOCK`, DR-DOS 6's protection of files and directories (User Guide, 2nd ed., 4.2 and chapter 10):
   - [x] DR-DOS's passwords on disk, as DR DOS 6 writes them on FAT12 and FAT16 (observed on the real system, the

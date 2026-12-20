@@ -31,6 +31,7 @@
 #include <dos64/dos64.h>
 
 #include "fs.h"
+#include "password.h"
 
 void fs_drives(item_list *out)
 {
@@ -93,7 +94,8 @@ bool fs_folder(const char *path, const char *wildcard, item_list *out)
     items_add(out, ITEM_NEW_FOLDER, "New Folder");
     join(pattern, sizeof(pattern), path, "*");
 
-    int64_t search = dos64_find_first(pattern, DOS64_ATTR_DIRECTORY | DOS64_ATTR_READ_ONLY | DOS64_ATTR_ARCHIVE, &data);
+    int64_t search =
+        dos64_find_first(pw_apply(pattern), DOS64_ATTR_DIRECTORY | DOS64_ATTR_READ_ONLY | DOS64_ATTR_ARCHIVE, &data);
 
     // An empty folder has nothing to find; one that cannot be read gives another error.
     if(search < 0) return search == -DOS64_E_NO_MORE_FILES || search == -DOS64_E_FILE_NOT_FOUND;
@@ -130,7 +132,7 @@ int fs_subfolders(void *context, const char *path, char (*names)[ITEM_NAME], int
     (void)context;
     join(pattern, sizeof(pattern), path, "*");
 
-    int64_t search = dos64_find_first(pattern, DOS64_ATTR_DIRECTORY, &data);
+    int64_t search = dos64_find_first(pw_apply(pattern), DOS64_ATTR_DIRECTORY, &data);
 
     if(search < 0) return 0;
 
