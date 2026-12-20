@@ -219,6 +219,78 @@ int configure_choice_page(const char *title, const char *explanation, const char
     return r;
 }
 
+int configure_field_page(const char *title, const char *explanation, const char *text, char *value, size_t size,
+                         bool (*valid)(const char *value, char *why, size_t why_size), bool first)
+{
+    char edited[300];
+
+    snprintf(edited, sizeof(edited), "%s", value);
+
+    for(;;)
+    {
+        tui_control controls[EXPLAIN_LINES + 8];
+        unsigned    n        = 0;
+        int         explains = configure_explain(controls, &n, 1, explanation);
+        int         top      = 1 + explains + (explains ? 1 : 0);
+        int         rows     = top + 9;
+
+        controls[n++]  = (tui_control){.kind = TUI_LABEL, .row = top, .column = 2, .label = text};
+        unsigned field = n;
+        controls[n++]  = (tui_control){.kind   = TUI_FIELD,
+                                       .row    = top + 2,
+                                       .column = 4,
+                                       .width  = 60,
+                                       .text   = edited,
+                                       .size   = size < sizeof(edited) ? size : sizeof(edited)};
+        n              = configure_buttons(controls, n, rows - 3, first, "&Next");
+
+        int  r = configure_run(title, controls, n, rows, (int)field);
+        char why[160];
+
+        if(r == CONFIGURE_CANCEL) return r;
+
+        // Back, Home and End keep a value only when it is right; Next stays until it is.
+        if(!valid || valid(edited, why, sizeof(why)))
+        {
+            snprintf(value, size, "%s", edited);
+            return r;
+        }
+
+        if(r != CONFIGURE_NEXT) return r;
+
+        tui_message(&configure.screen, title, why, "OK", true);
+    }
+}
+
+int configure_check_page(const char *title, const char *explanation, const char *text, const char *const *labels,
+                         bool *checked, unsigned count, bool first)
+{
+    tui_control controls[EXPLAIN_LINES + 24];
+    unsigned    n        = 0;
+    int         explains = configure_explain(controls, &n, 1, explanation);
+    int         top      = 1 + explains + (explains ? 1 : 0);
+
+    if(count > 16) count = 16;
+
+    int rows = top + (int)count + 8;
+
+    controls[n++]  = (tui_control){.kind = TUI_LABEL, .row = top, .column = 2, .label = text};
+    unsigned boxes = n;
+
+    for(unsigned i = 0; i < count; i++)
+        controls[n++] = (tui_control){
+            .kind = TUI_CHECK, .row = top + 2 + (int)i, .column = 4, .label = labels[i], .checked = checked[i]};
+
+    n = configure_buttons(controls, n, rows - 3, first, "&Next");
+
+    int r = configure_run(title, controls, n, rows, (int)boxes);
+
+    if(r != CONFIGURE_CANCEL)
+        for(unsigned i = 0; i < count; i++) checked[i] = controls[boxes + i].checked;
+
+    return r;
+}
+
 /// The summary: every change, file by file.
 
 static struct

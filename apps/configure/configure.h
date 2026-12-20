@@ -120,6 +120,17 @@ int configure_list_page(const char *title, const char *explanation, const char *
 int configure_choice_page(const char *title, const char *explanation, const char *text, const char *const *choices,
                           unsigned count, unsigned *chosen, bool first);
 
+/**
+ * A page with a value to type, its setting explained above it: @p value, of @p size bytes, edited in place. Next
+ * passes only when @p valid, if given, takes the value; otherwise it says why, in @p why, and the page stays.
+ */
+int configure_field_page(const char *title, const char *explanation, const char *text, char *value, size_t size,
+                         bool (*valid)(const char *value, char *why, size_t why_size), bool first);
+
+/** A page of check boxes, its setting explained above them: @p checked, one for each label, changed in place. */
+int configure_check_page(const char *title, const char *explanation, const char *text, const char *const *labels,
+                         bool *checked, unsigned count, bool first);
+
 /** The subjects, in the order of their pages. */
 extern const configure_subject configure_country, configure_screen;
 
