@@ -569,6 +569,18 @@ int tui_dialog_run(tui_screen *screen, tui_dialog *d)
 
         if(e.kind != TUI_EVENT_KEY) continue;
 
+        // The dialog's own keys come before the controls'.
+        bool own = false;
+
+        for(unsigned i = 0; i < d->key_count && !own; i++)
+            if(d->keys[i].key == e.key)
+            {
+                result = d->keys[i].id;
+                own    = true;
+            }
+
+        if(own) break;
+
         if(e.key == '\t')
         {
             d->focus = next_focus(d, d->focus, 1);

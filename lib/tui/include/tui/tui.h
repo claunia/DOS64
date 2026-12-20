@@ -299,6 +299,13 @@ extern "C"
         bool disabled;
     } tui_control;
 
+    /** A key that ends a dialog wherever the focus is, before the control with the focus sees it. */
+    typedef struct
+    {
+        uint16_t key;  ///< A character or TUI_KEY_*.
+        int      id;   ///< What the dialog returns.
+    } tui_dialog_key;
+
     typedef struct
     {
         const char  *title;
@@ -308,6 +315,9 @@ extern "C"
         unsigned     count;
         int          focus;  ///< The control with the focus.
         bool         error;  ///< Drawn in the error colours.
+
+        const tui_dialog_key *keys;  ///< Keys of the dialog's own, as End for a wizard's last page; NULL for none.
+        unsigned              key_count;
     } tui_dialog;
 
     void tui_dialog_draw(tui_screen *screen, tui_dialog *dialog);

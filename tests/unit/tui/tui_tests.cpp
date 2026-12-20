@@ -309,6 +309,20 @@ TEST(Tui, ListAndProgress)
     EXPECT_EQ(controls[0].selected, 4);
     EXPECT_EQ(controls[0].top, 3);
 
+    // A key of the dialog's own ends it, before the list takes it.
+    const tui_dialog_key keys[] = {
+        {TUI_KEY_END, 7}
+    };
+
+    d.keys      = keys;
+    d.key_count = 1;
+    s.key(TUI_KEY_HOME);
+    s.key(TUI_KEY_END);
+    EXPECT_EQ(tui_dialog_run(&s.screen, &d), 7);
+    EXPECT_EQ(controls[0].selected, 0);
+    d.keys      = NULL;
+    d.key_count = 0;
+
     // A modeless dialog stays until it is hidden; its bar is half done.
     uint16_t *saved = tui_dialog_show(&s.screen, &d);
 
