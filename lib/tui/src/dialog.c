@@ -379,8 +379,8 @@ static bool control_key(const tui_screen *screen, tui_dialog *d, tui_control *c,
                     return true;
                 default:
                 {
-                    // A letter or digit goes to the next item that starts with it, round to the first; with none,
-                    // the key is a hotkey.
+                    // A letter or digit goes to the next item that starts with it, past blanks and symbols as $P's
+                    // $, round to the first; with none, the key is a hotkey.
                     char wanted = fold(e->key);
 
                     if(e->key >= 0x80 || !((wanted >= 'a' && wanted <= 'z') || (wanted >= '0' && wanted <= '9')))
@@ -391,7 +391,9 @@ static bool control_key(const tui_screen *screen, tui_dialog *d, tui_control *c,
                         int         i    = (int)((unsigned)(c->selected + (int)step) % c->count);
                         const char *item = c->items[i];
 
-                        while(*item == ' ') item++;
+                        while(*item && !((fold((unsigned char)*item) >= 'a' && fold((unsigned char)*item) <= 'z') ||
+                                         (*item >= '0' && *item <= '9')))
+                            item++;
 
                         if(fold((unsigned char)*item) == wanted)
                         {

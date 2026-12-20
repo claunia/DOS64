@@ -291,7 +291,7 @@ TEST(Tui, DialogControls)
 TEST(Tui, ListAndProgress)
 {
     Screen            s;
-    const char *const items[]    = {"one", "two", "three", "four", "five", "six"};
+    const char *const items[]    = {"one", "two", "three", "four", "five", "$six"};
     tui_control       controls[] = {
         {.kind = TUI_LIST, .row = 1, .column = 1, .width = 14, .height = 5, .items = items, .count = 6},
         {.kind = TUI_PROGRESS, .row = 7, .column = 1, .width = 20, .value = 5, .maximum = 10},
@@ -317,6 +317,12 @@ TEST(Tui, ListAndProgress)
     s.key('\r');
     EXPECT_EQ(tui_dialog_run(&s.screen, &d), 1);
     EXPECT_EQ(controls[0].selected, 1);  // two, three, then two again.
+
+    // Symbols before the first letter are passed over, as $six's $.
+    s.key('s');
+    s.key('\r');
+    EXPECT_EQ(tui_dialog_run(&s.screen, &d), 1);
+    EXPECT_EQ(controls[0].selected, 5);
 
     // A list of check boxes: Space checks the item selected, or clears it.
     bool checks[3]     = {false, true, false};
