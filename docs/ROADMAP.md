@@ -1098,7 +1098,8 @@ the keyboard as presses and releases, coroutines for ports that fork, and socket
       (D252: `DOS64_KEYBOARD_MODE_KEYS` and `DOS64_SYS_KEYBOARD_KEYS`, with the key word each key gives)
 - [x] SDK coroutines: switching between user-mode stacks, with pipe reads and writes that yield instead of blocking
       (D253: the coroutines are the SDK's threads; `<dos64/pipe.h>` joins them)
-- [ ] Socket syscalls usable from TSR hooks: non-blocking sockets polled from the timer and idle hooks
+- [x] Socket syscalls usable from TSR hooks: non-blocking sockets polled from the timer and idle hooks (already so
+      since D156 and D157: SERVER.EXE serves SMB over TCP from its timer and idle hooks with non-blocking sockets)
 
 **Exit criteria:** a test program in LEMU sees each key's presses and releases with their scan codes and the
 modifiers; the SDK's coroutines pass their unit tests and run two roles joined by a pipe in one program; a TSR

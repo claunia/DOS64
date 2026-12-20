@@ -39,4 +39,13 @@ In the disk variant, `tests/lemu/vms/run-vm.sh disk`, with the test programs of 
    `PIPES.EXE: all passed, <bytes> bytes in <turns> turns`, the turns being the times the receiver found the pipe
    empty and the sender had to run, some three hundred for the kernel's 2.5 MB. `C:\TESTS\THREADS` still passes.
 
+3. **A TSR serves TCP from its hooks.** SERVER.EXE (D157) is that TSR: it listens and talks on non-blocking sockets
+   from its timer and idle hooks, which run in the console's waits and at the end of each system call (D156). With
+   `tests/lemu/m15-network/make-server-ini.py`'s `SERVER.INI` in `C:\DOS64` and a 2 MB `C:\SHARE\BIG.BIN`, on a copy
+   of the image with a virtio card and `hostfwd=tcp:127.0.0.1:4450-:445`: `DEVLOAD C:\DOS64\VIRTIO.SYS`, then
+   `SERVER`, which stays resident and gives the prompt back. While `FOR %I IN (1 2 3 4 5 6 7 8) DO DIR C:\DOS64 /W >
+   NUL` runs at it, `smbclient //127.0.0.1/SHARE -p 4450 -U 'dos64%Dos64Test!'` lists the share and `put` and `get`
+   the file with the same MD5, and the prompt comes back after the loop. With KVM the transfers go at some 40 MB/s;
+   in LEMU's QEMU, which has no KVM, give smbclient `-t 200`, as they take longer than its 20 seconds.
+
 Last run on 2026-12-20, in LEMU's QEMU: as written.
