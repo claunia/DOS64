@@ -130,11 +130,19 @@ extern "C"
  */
 #define DOS64_SYS_KEYBOARD_STUFF     0x0108
 /**
- * (1 or 0, or -1 to ask): raw keyboard mode, for a program that emulates a keyboard (D089). Keys stop reaching the
- * type-ahead buffer and their presses and releases are queued for DOS64_SYS_KEYBOARD_EVENTS instead; Ctrl+Alt+Del
- * still restarts the computer. The mode ends when the program does. Returns the old mode.
+ * (DOS64_KEYBOARD_MODE_*, or -1 to ask): the keyboard's mode. Returns the old mode; the mode ends when the program
+ * that set it does. Ctrl+Alt+Del restarts the computer in every mode.
+ * - DOS64_KEYBOARD_MODE_RAW, for a program that emulates a keyboard (D089): keys stop going through the layout to the
+ *   type-ahead buffer, and their presses and releases are queued for DOS64_SYS_KEYBOARD_EVENTS instead.
+ * - DOS64_KEYBOARD_MODE_KEYS, for games and graphical programs (D252): keys go through the layout, the locks and the
+ *   access aids as ever, but what they give is queued for DOS64_SYS_KEYBOARD_KEYS instead of the type-ahead buffer:
+ *   each press and release, with the key word it gave. Pause is a key like the others; Ctrl+Break is still a break.
+ *   Resident programs' keyboard hooks see no keys meanwhile.
  */
 #define DOS64_SYS_KEYBOARD_RAW       0x0109
+#define DOS64_KEYBOARD_MODE_NORMAL   0
+#define DOS64_KEYBOARD_MODE_RAW      1
+#define DOS64_KEYBOARD_MODE_KEYS     2
 /**
  * (uint16_t *events, count): takes the key events raw mode queued, without waiting: each the key's scan code set 1
  * make code, 0x80 added for keys sent with an E0 prefix, and DOS64_KEYBOARD_RELEASED when it was released. A key held
@@ -149,6 +157,13 @@ extern "C"
  */
 #define DOS64_SYS_KEYBOARD_READ      0x010B
 /**
+ * (dos64_key_event *events, count, milliseconds): takes the key events DOS64_KEYBOARD_MODE_KEYS queued, the oldest
+ * first, waiting up to that many milliseconds for the first when none waits (0 not at all, DOS64_KEYBOARD_WAIT
+ * until one comes). Returns how many it took. The queue holds 256; events past that are lost until it is read.
+ */
+#define DOS64_SYS_KEYBOARD_KEYS      0x010C
+#define DOS64_KEYBOARD_WAIT          0xFFFFFFFFFFFFFFFFull
+/**
  * (rate, delay; 0 keeps each): the key repeat, as MODE CON RATE= DELAY=: rate from 1 (2 a second) to 32 (30 a
  * second), delay from 1 (a quarter of a second) to 4 (a second). Returns the old rate | delay << 8.
  */
@@ -160,23 +175,23 @@ extern "C"
  * (dos64_access_settings *, defaults): the aids' settings now, as the keys that turn them on and off left them, or with
  * defaults 1 AccessDOS's defaults; the structure's size must be set. Returns 0 or a negated DOS64_E_* code.
  */
-#define DOS64_SYS_ACCESS_GET         0x01C0
+#define DOS64_SYS_ACCESS_GET       0x01C0
 /**
  * (const dos64_access_settings *): sets the aids, as the ACCESS program does; an aid turned off lets go of the keys
  * and buttons it holds. DOS64_E_INVALID_PARAMETER for a value out of its range.
  */
-#define DOS64_SYS_ACCESS_SET         0x01C1
+#define DOS64_SYS_ACCESS_SET       0x01C1
 /**
  * (DOS64_CONSOLE_UTF8 or DOS64_CONSOLE_CODEPAGE, or -1 to ask): how the program's text on CON is encoded; returns the
  * old one. Native programs start with UTF-8: what they write is shown in the active code page, and typed characters
  * come as UTF-8. With DOS64_CONSOLE_CODEPAGE, bytes go to the screen and come from the keyboard as they are.
  */
-#define DOS64_SYS_CONSOLE_ENCODING   0x0190
+#define DOS64_SYS_CONSOLE_ENCODING 0x0190
 /**
  * (): 1 when the console carries out ANSI escape sequences, as it does once ANSI.SYS is loaded, 0 when it drops them
  * (D126). Native programs ask this where DOS programs ask INT 2Fh AX=1A00h.
  */
-#define DOS64_SYS_CONSOLE_ANSI       0x0191
+#define DOS64_SYS_CONSOLE_ANSI     0x0191
 
 // The input methods' keys and overlays (D060).
 /**
@@ -215,6 +230,11 @@ extern "C"
 #define DOS64_KEY_NUM_LOCK    0x20
 #define DOS64_KEY_CAPS_LOCK   0x40
 #define DOS64_KEY_INSERT      0x80
+/// And, in a key event's shifts, which Ctrl and Alt keys are down.
+#define DOS64_KEY_LEFT_CTRL   0x0100
+#define DOS64_KEY_LEFT_ALT    0x0200
+#define DOS64_KEY_RIGHT_CTRL  0x0400
+#define DOS64_KEY_RIGHT_ALT   0x0800
 
 #define DOS64_CONSOLE_ECHO 0x01
 #define DOS64_CONSOLE_RAW  0x01  ///< No Ctrl-C checks, no line editing, no tab expansion.
@@ -324,8 +344,8 @@ extern "C"
  * (path, password, level): gives a file or directory @p password with @p level (DOS64_PASSWORD_*, or any rights word),
  * or removes its password with level 0; a NULL @p password with a level changes the level of the password it has,
  * DOS64_E_INVALID_DATA when it has none. A file or directory with a password needs it, after its name or as the
- * global password, to be given another level, another password or none. Only the first eight characters of a password count, in either case.
- * DOS64_E_INVALID_NAME for a blank password, the root and the file passwords are kept in.
+ * global password, to be given another level, another password or none. Only the first eight characters of a password
+ * count, in either case. DOS64_E_INVALID_NAME for a blank password, the root and the file passwords are kept in.
  */
 #define DOS64_SYS_PASSWORD_SET 0x0316
 
@@ -1794,6 +1814,22 @@ extern "C"
         uint16_t error;    ///< A DOS64_E_* code.
         char     device[16];
     } dos64_critical_error;
+
+#define DOS64_KEY_EVENT_RELEASED  0x01  ///< The key was released; else it was pressed.
+#define DOS64_KEY_EVENT_REPEAT    0x02  ///< A press the keyboard repeats while the key is held.
+#define DOS64_KEY_EVENT_CHARACTER 0x04  ///< No key: one more key word of the key before it, as a dead key's.
+
+    /** A key event of DOS64_SYS_KEYBOARD_KEYS (D252). */
+    typedef struct
+    {
+        /** The key: its scan code set 1 make code, 0x80 added for keys sent with an E0 prefix, as raw events' are. */
+        uint8_t  key;
+        uint8_t  flags;  ///< DOS64_KEY_EVENT_*.
+        /** The key word the event gave, scan code << 8 | character as INT 16h AH=10h gives it, or 0 for none. */
+        uint16_t word;
+        uint32_t shifts;  ///< The shift state after the event: DOS64_KEY_*.
+        uint64_t time;    ///< When, in milliseconds since DOS64 started.
+    } dos64_key_event;
 
     typedef struct
     {

@@ -128,8 +128,13 @@ extern "C"
     int64_t        dos64_keyboard_state(int locks);
     /** Puts a key (scan code << 8 | character) in the type-ahead buffer as if it had been typed. */
     int64_t        dos64_keyboard_stuff(unsigned key);
-    /** Puts the keyboard in raw mode (1) or takes it out (0), or asks (-1); returns the old mode. */
+    /** Sets the keyboard's mode, a DOS64_KEYBOARD_MODE_* (raw, key events or normal), or asks (-1); returns the old. */
     int64_t        dos64_keyboard_raw(int mode);
+    /**
+     * Takes up to @p count key events of DOS64_KEYBOARD_MODE_KEYS, each a press or a release with its key word and
+     * the shift state, waiting up to @p milliseconds for the first (0, or DOS64_KEYBOARD_WAIT); returns how many.
+     */
+    int64_t        dos64_keyboard_keys(dos64_key_event *events, size_t count, uint64_t milliseconds);
     /** Takes up to @p count key events raw mode queued: set 1 code, 0x80 for E0 keys, DOS64_KEYBOARD_RELEASED. */
     int64_t        dos64_keyboard_events(uint16_t *events, size_t count);
     /** The next key word typed, scan code << 8 | character, without waiting; DOS64_E_NOT_READY negated for none. */

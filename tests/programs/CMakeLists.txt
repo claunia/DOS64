@@ -20,7 +20,7 @@
 
 set(DOS64_TEST_PROGRAMS
     cfginfo cfgmenu child console critical ctrlc devices dirs diskio dpmitest drvtest extents files fwtables graphics
-    handles linein parent pibtest polltest query rawfd system tsr uefivar video wxtest)
+    handles keys linein parent pibtest polltest query rawfd system tsr uefivar video wxtest)
 
 foreach(program ${DOS64_TEST_PROGRAMS})
     string(TOUPPER ${program} name)

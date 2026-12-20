@@ -45,6 +45,7 @@
 #include "audio/beep.h"
 #include "console/access.h"
 #include "console/keyboard.h"
+#include "console/keyevents.h"
 #include "console/serialkeys.h"
 #include "console/showsounds.h"
 #include "core/log.h"
@@ -98,7 +99,22 @@ static bool push(uint16_t word)
     return room;
 }
 
-static void deliver(uint16_t word) { push(word); }
+/**
+ * Key event mode (D252): what keys give goes to the event queue with the key that gave it, not to the type-ahead
+ * buffer. The key words of the key being worked on are gathered here.
+ */
+static keyevents     key_queue;
+static volatile bool keys_mode;
+static uint16_t      given[8];
+static uint32_t      given_count;
+
+static void deliver(uint16_t word)
+{
+    if(!keys_mode)
+        push(word);
+    else if(given_count < sizeof(given) / sizeof(given[0]))
+        given[given_count++] = word;
+}
 
 /// Other keyboards' LEDs (USB), and whether the PS/2 keyboard is there.
 static keyboard_leds_function led_sinks[8];
@@ -338,6 +354,17 @@ static void on_raw_key(kbd_event event)
         raw_events[raw_tail++ % RAW_SIZE] = (uint16_t)(event.key | (event.released ? DOS64_KEYBOARD_RELEASED : 0));
 }
 
+/** The shift state as key events give it: the BIOS's low byte, and which Ctrl and Alt keys are down. */
+static uint32_t public_shifts(void)
+{
+    return (flags & 0xFF) | (flags & KBD_LEFT_CTRL_DOWN ? DOS64_KEY_LEFT_CTRL : 0) |
+           (flags & KBD_LEFT_ALT_DOWN ? DOS64_KEY_LEFT_ALT : 0) |
+           (flags & KBD_RIGHT_CTRL_DOWN ? DOS64_KEY_RIGHT_CTRL : 0) |
+           (flags & KBD_RIGHT_ALT_DOWN ? DOS64_KEY_RIGHT_ALT : 0);
+}
+
+static void process_key(kbd_event event);
+
 static void on_key(kbd_event event)
 {
     if(raw_mode)
@@ -346,6 +373,21 @@ static void on_key(kbd_event event)
         return;
     }
 
+    if(!keys_mode)
+    {
+        process_key(event);
+        return;
+    }
+
+    // The key goes its usual way, and what it gave is queued with it, press or release.
+    given_count = 0;
+    process_key(event);
+    keyevents_key(&key_queue, event.key, event.released, public_shifts(), timer_ticks(), given, given_count);
+}
+
+/** A key through the modifiers, the locks, the layout and its dead keys, to deliver() for the key words it gives. */
+static void process_key(kbd_event event)
+{
     if(modifier(event)) return;
 
     if(event.released)
@@ -382,6 +424,9 @@ static void on_key(kbd_event event)
 
     if(event.key == KEY_PAUSE)
     {
+        // A key like the others for a program that takes key events: nothing waits for the next key.
+        if(keys_mode) return;
+
         flags |= KBD_PAUSED;
         return;
     }
@@ -767,12 +812,17 @@ static void physical_key(kbd_event event) { access_event(&aids, event, timer_tic
 
 void keyboard_key(kbd_event event) { physical_key(event); }
 
-void keyboard_set_raw(bool raw)
+void keyboard_set_mode(int mode)
 {
     uint64_t saved = cpu_save_flags_and_disable();
 
-    raw_head = raw_tail;
-    raw_mode = raw;
+    raw_head  = raw_tail;
+    raw_mode  = mode == DOS64_KEYBOARD_MODE_RAW;
+    keys_mode = mode == DOS64_KEYBOARD_MODE_KEYS;
+    keyevents_reset(&key_queue);
+    given_count  = 0;
+    pending_dead = -1;
+    flags &= ~(uint32_t)KBD_PAUSED;
 
     // Keys held when the mode changes would otherwise stay down: the next key starts from no modifiers.
     flags &= ~(uint32_t)(KBD_SHIFT | KBD_LEFT_CTRL_DOWN | KBD_RIGHT_CTRL_DOWN | KBD_LEFT_ALT_DOWN | KBD_RIGHT_ALT_DOWN);
@@ -781,7 +831,20 @@ void keyboard_set_raw(bool raw)
     cpu_restore_flags(saved);
 }
 
-bool keyboard_raw(void) { return raw_mode; }
+int keyboard_mode(void)
+{ return raw_mode ? DOS64_KEYBOARD_MODE_RAW : keys_mode ? DOS64_KEYBOARD_MODE_KEYS : DOS64_KEYBOARD_MODE_NORMAL; }
+
+size_t keyboard_keys_read(dos64_key_event *events, size_t count)
+{
+    uint64_t saved = cpu_save_flags_and_disable();
+    size_t   taken = keyevents_read(&key_queue, events, count);
+
+    cpu_restore_flags(saved);
+
+    return taken;
+}
+
+bool keyboard_keys_waiting(void) { return keyevents_waiting(&key_queue); }
 
 void keyboard_set_secure(bool on) { secure = on; }
 

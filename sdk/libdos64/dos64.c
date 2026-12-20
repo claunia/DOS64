@@ -95,6 +95,9 @@ int64_t dos64_keyboard_raw(int mode)
 int64_t dos64_keyboard_events(uint16_t *events, size_t count)
 { return dos64_syscall(DOS64_SYS_KEYBOARD_EVENTS, (uint64_t)events, count, 0, 0, 0, 0); }
 
+int64_t dos64_keyboard_keys(dos64_key_event *events, size_t count, uint64_t milliseconds)
+{ return dos64_syscall(DOS64_SYS_KEYBOARD_KEYS, (uint64_t)events, count, milliseconds, 0, 0, 0); }
+
 int64_t dos64_keyboard_read(void) { return dos64_syscall(DOS64_SYS_KEYBOARD_READ, 0, 0, 0, 0, 0, 0); }
 
 int64_t dos64_keyboard_typematic(unsigned rate, unsigned delay)

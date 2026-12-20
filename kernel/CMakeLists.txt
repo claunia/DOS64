@@ -53,6 +53,7 @@ dos64_add_kernel_image(kernel
     src/console/con.c
     src/console/access.c
     src/console/keyboard.c
+    src/console/keyevents.c
     src/console/graphics.c
     src/console/screen.c
     src/console/serialkeys.c

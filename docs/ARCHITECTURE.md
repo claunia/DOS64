@@ -4467,3 +4467,21 @@ and adding what is missing; MAXVIEW becomes its first program. GEM's sources, re
 a reference for what the VDI and the AES do, as MS-DOS's released sources are for MS-DOS. Sapphire depends on M20:
 DOS64 runs one program at a time, so programs and accessories that share the screen are coroutines, and the keys come
 as M20's events. It is M32 of the roadmap; the video drivers follow as M33.
+
+### D252: A program takes the keyboard as key events, through the layout: presses and releases with what they gave
+
+2026-12-20. Games and graphical programs (DOOM, MPlayer, Sapphire's of D251) need each key's press and release,
+which the type-ahead buffer of key words cannot give, and the characters too, for names and menus. Raw mode (D089)
+gives presses and releases, but takes the keys before the layout, the locks and the dead keys, as the VDM wants,
+whose guest has a layout of its own; a native program would have to carry layouts itself. So the keyboard has a
+third mode, DOS64_KEYBOARD_MODE_KEYS, set by the call that sets raw mode: a key goes its usual way, through the
+access aids, the modifiers, the locks, the layout with its dead keys and strings and Alt with the keypad's digits,
+but the key words it gives are not put in the type-ahead buffer: they are queued with the key that gave them.
+DOS64_SYS_KEYBOARD_KEYS takes the events, each a dos64_key_event: the key as raw events name it (scan code set 1,
+0x80 added for E0 keys), whether it was pressed, released or is a repeat of a key that is held, the key word it
+gave or 0, the shift state after it with which Ctrl and Alt keys are down, and the time in milliseconds. A key that
+gives several key words gives the others as events with no key. The call waits for the first event up to a time it
+is given, so a program that only waits for input sleeps. Pause is a key like the others there, since nothing reads
+the console to be held up; Ctrl+Break is still a break and Ctrl+Alt+Del still restarts, the ways out of a program
+that hangs. Resident programs' keyboard hooks see no keys meanwhile, as in raw mode. The mode ends with the program
+that set it. The queue, with its repeats, is `kernel/src/console/keyevents.c`, unit tested on the host.

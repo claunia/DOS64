@@ -31,6 +31,8 @@
 #include "console/keyboard.h"
 #include "console/screen.h"
 #include "core/syscall.h"
+#include "core/work.h"
+#include "dev/timer.h"
 #include "proc/break.h"
 #include "proc/files.h"
 #include "proc/handles.h"
@@ -321,20 +323,48 @@ static int64_t sys_console_overlay(syscall_frame *frame)
     return 0;
 }
 
-static uint64_t raw_owner;  ///< The process that put the keyboard in raw mode.
+static uint64_t raw_owner;  ///< The process that put the keyboard in raw or key event mode.
 
 static int64_t sys_keyboard_raw(syscall_frame *frame)
 {
     int64_t mode = (int64_t)SYSCALL_ARG0(frame);
-    int64_t old  = keyboard_raw() ? 1 : 0;
+    int64_t old  = keyboard_mode();
 
     if(mode == -1) return old;
-    if(mode != 0 && mode != 1) return SYSCALL_ERROR(DOS64_E_INVALID_PARAMETER);
 
-    keyboard_set_raw(mode == 1);
-    raw_owner = mode == 1 ? process_current()->id : 0;
+    if(mode != DOS64_KEYBOARD_MODE_NORMAL && mode != DOS64_KEYBOARD_MODE_RAW && mode != DOS64_KEYBOARD_MODE_KEYS)
+        return SYSCALL_ERROR(DOS64_E_INVALID_PARAMETER);
+
+    keyboard_set_mode((int)mode);
+    raw_owner = mode != DOS64_KEYBOARD_MODE_NORMAL ? process_current()->id : 0;
 
     return old;
+}
+
+/** DOS64_SYS_KEYBOARD_KEYS: the key events of key event mode, waiting for the first when asked (D252). */
+static int64_t sys_keyboard_keys(syscall_frame *frame)
+{
+    dos64_key_event *events = (dos64_key_event *)SYSCALL_ARG0(frame);
+    uint64_t         count = SYSCALL_ARG1(frame), wait = SYSCALL_ARG2(frame);
+
+    if(count > 0x10000 || !user_access(events, count * sizeof(dos64_key_event), true))
+        return SYSCALL_ERROR(DOS64_E_BAD_POINTER);
+
+    if(!count) return 0;
+
+    uint64_t start = timer_ticks();
+    size_t   taken;
+
+    // What the program wrote is shown while it waits, as when it waits for a character.
+    while(!(taken = keyboard_keys_read(events, count)) && wait && keyboard_mode() == DOS64_KEYBOARD_MODE_KEYS &&
+          (wait == DOS64_KEYBOARD_WAIT || timer_ticks() - start < wait))
+    {
+        con_flush_text();
+        screen_flush();
+        kernel_wait();
+    }
+
+    return (int64_t)taken;
 }
 
 static uint64_t secure_owner;  ///< The process that put the keyboard in secure mode (D240).
@@ -385,7 +415,7 @@ void console_process_ended(uint64_t process_id)
     if(raw_owner != process_id) return;
 
     raw_owner = 0;
-    keyboard_set_raw(false);
+    keyboard_set_mode(DOS64_KEYBOARD_MODE_NORMAL);
 }
 
 // ----- The keyboard's access aids (D237)
@@ -550,6 +580,7 @@ void console_syscalls_init(void)
     syscall_register(DOS64_SYS_KEYBOARD_STUFF, sys_keyboard_stuff);
     syscall_register(DOS64_SYS_KEYBOARD_RAW, sys_keyboard_raw);
     syscall_register(DOS64_SYS_KEYBOARD_EVENTS, sys_keyboard_events);
+    syscall_register(DOS64_SYS_KEYBOARD_KEYS, sys_keyboard_keys);
     syscall_register(DOS64_SYS_KEYBOARD_READ, sys_keyboard_read);
     syscall_register(DOS64_SYS_KEYBOARD_TYPEMATIC, sys_keyboard_typematic);
     syscall_register(DOS64_SYS_ACCESS_GET, sys_access_get);

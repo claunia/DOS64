@@ -1094,7 +1094,8 @@ starts as fast as reading its image allows.
 System calls and SDK support that games, ports and resident programs in the backlog and the later milestones need:
 the keyboard as presses and releases, coroutines for ports that fork, and sockets that TSRs can use.
 
-- [ ] Keyboard event syscall for games: key presses and releases with their scan codes, and the modifier state
+- [x] Keyboard event syscall for games: key presses and releases with their scan codes, and the modifier state
+      (D252: `DOS64_KEYBOARD_MODE_KEYS` and `DOS64_SYS_KEYBOARD_KEYS`, with the key word each key gives)
 - [ ] SDK coroutines: switching between user-mode stacks, with pipe reads and writes that yield instead of blocking
 - [ ] Socket syscalls usable from TSR hooks: non-blocking sockets polled from the timer and idle hooks
 

@@ -45,14 +45,23 @@ bool keyboard_init(void);
 void keyboard_key(kbd_event event);
 
 /**
- * Raw mode (decision D089): keys stop going through the layout to the type-ahead buffer, and their presses and
- * releases go to a queue keyboard_raw_read() empties instead, for a program that emulates a keyboard. The shift and
- * lock state still follow the keys, and Ctrl+Alt+Del still restarts the computer. Changing the mode empties the queue.
+ * The keyboard's mode, a DOS64_KEYBOARD_MODE_*. In raw mode (decision D089) keys stop going through the layout to the
+ * type-ahead buffer, and their presses and releases go to a queue keyboard_raw_read() empties instead, for a program
+ * that emulates a keyboard; the shift and lock state still follow the keys. In key event mode (D252) keys go through
+ * the layout as ever, and each press and release goes with the key words it gave to a queue keyboard_keys_read()
+ * empties, for games and graphical programs. Ctrl+Alt+Del restarts the computer in every mode. Changing the mode
+ * empties the queues.
  */
-void keyboard_set_raw(bool raw);
+void keyboard_set_mode(int mode);
 
-/** Whether the keyboard is in raw mode. */
-bool keyboard_raw(void);
+/** The keyboard's mode. */
+int keyboard_mode(void);
+
+/** Takes up to @p count key events of key event mode, the oldest first; returns how many. */
+size_t keyboard_keys_read(dos64_key_event *events, size_t count);
+
+/** Whether a key event waits. */
+bool keyboard_keys_waiting(void);
 
 /**
  * Secure mode, while LOCK locks the computer (D240): Ctrl+Alt+Del does not restart it, Ctrl+Break is not a break, and

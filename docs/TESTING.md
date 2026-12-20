@@ -141,6 +141,7 @@ Each milestone has a directory in `tests/lemu/`, such as `tests/lemu/m1-boot/`, 
 |           | (`tests/lemu/m19-speed`); a disk pulled out answers "Not ready" and comes back with Retry
 |           | (`tests/lemu/m19-lost-drive`)
 | M20       | Key presses and releases seen; coroutines joined by a pipe; a TSR serves TCP from its hooks
+|           | (`tests/lemu/m20-syscalls`)
 | M21       | Each program's scenario: CONFIGURE's files boot, archives and hashes match Linux's, WGET, NTP
 | M22       | On real hardware, an iPhone pairs once, then tethers (DHCP, PING, DNS) each time it is plugged in
 
