@@ -599,7 +599,7 @@ sample that links into a working program.
       RTL8152, RTL8153, RTL8153B, RTL8153D, RTL8156 and RTL8156B; not the RTL8157 and RTL8159, whose PHY needs firmware
 - [ ] Test `ASIX.SYS`, `AX88179.SYS` and `RTL8152.SYS` on real adapters: DHCP, PING with 1400 bytes, a large SMB
       copy, and unplugging the cable and the adapter
-- [ ] Test iPhone USB tethering on real hardware: DHCP from Personal Hotspot, PING and DNS through it, once M19
+- [ ] Test iPhone USB tethering on real hardware: DHCP from Personal Hotspot, PING and DNS through it, once M20
       pairs DOS64 with the iPhone
 - [x] CDC-NCM USB network devices in `USBNET.SYS`: NCM's transfer blocks (NTH16 and NDP16) around the frames
 - [x] LEMU's e1000 82543GC (`e1000-82543gc`), which E1000.SYS already takes (LEMU, unlike QEMU, has these cards)
@@ -647,7 +647,7 @@ sample that links into a working program.
       password change
 - [x] mbedTLS in the SDK: the library (Apache-2.0) as a third-party submodule, built for DOS64 programs with its
       entropy from the CPU's RDSEED and RDRAND, and a small TLS client interface over DOS64's sockets for programs,
-      `<dos64/tls.h>`; M19's iPhone pairing uses it too (D146)
+      `<dos64/tls.h>`; M20's iPhone pairing uses it too (D146)
 - [x] The SMB client as a loadable driver outside the kernel (`SMB.SYS`), as the NIC drivers are (D128): the client and
       the redirector move out of the kernel, which offers loadable drivers what a network redirector needs (drive
       letters it serves, the file operations through it, sockets in the kernel); it is loaded by `DEVICE=` or `DEVLOAD`,
@@ -1053,7 +1053,34 @@ and installs and removes a FreeDOS package whose program runs in the VDM.
 
 ---
 
-## M19. iPhone pairing
+## M19. Reliability and speed
+
+A drive that DOS64 stops reading right on real hardware, and programs and files that load far slower than the disk
+allows.
+
+- [ ] Investigate a drive that DOS64 stops reading right while it runs, seen on real hardware (an ASUS TUF GAMING
+      B550M-PLUS, booted from `dos64-usb-live.img` written as exFAT on a USB stick): SCANDISK C: found no problem,
+      DEFRAG ran for 5 minutes and was stopped, `SYSINFO /R` then wrote its report, but after it `SYSINFO` gave
+      "Unknown command" and `DIR` "File not found", as if C:\ and C:\DOS64 were empty; after a restart everything was
+      there and SCANDISK found no problem. The disk was right, and what DOS64 held of it was not. To look at first:
+      DEFRAG moves clusters with the sector IOCTLs, beside the VFS, so the block cache's copies of the sectors it moved,
+      and what the exFAT volume keeps of its directories and allocation bitmap, may be left stale when it stops
+      partway; then the read and write paths of the VFS and the block cache under the same steps in a VM, with an exFAT
+      drive and with a FAT one
+- [ ] Find out why clang takes about forty seconds to load on DOS64, as lld and LLVM's other tools do, and make it
+      fast: the program loader's reading and relocation of a large image, the file system's reads, the C library's
+      start-up and the static constructors are the suspects; measure each, then fix what dominates
+- [ ] File reading speed: a 32 MB file copies to `NUL` in 12.9 s in QEMU (about 2.5 MB/s), which makes every VDM start
+      take about 4.5 s, 14 s more with FluidSynth's sound font. Measure the block layer, AHCI, the cache and the file
+      system's reads, and make large reads go at the disk's speed
+
+**Exit criteria:** the steps that lost the drive's files, reproduced in LEMU with an exFAT and a FAT drive, leave
+every file in place, and so do they on the real hardware; large files read at the disk's speed in QEMU, and clang
+starts as fast as reading its image allows.
+
+---
+
+## M20. iPhone pairing
 
 An iPhone sends nothing through USB tethering until the computer it trusts opens a lockdown session with it, on
 every connection: tested on Linux, `ipheth` has no carrier while `usbmuxd` is stopped, even with the phone paired, and
@@ -1078,7 +1105,7 @@ DOS64 a computer the iPhone trusts, from what libimobiledevice and usbmuxd show 
 **Exit criteria:** on real hardware, a recent iPhone with Personal Hotspot shows the Trust prompt once, then gets
 DHCP, PING and DNS through `IPHETH.SYS` each time it is plugged in.
 
-## M20. Video drivers
+## M21. Video drivers
 
 DOS64 draws on the framebuffer the firmware's GOP leaves it, in the mode the loader chose before leaving UEFI's boot
 services (D012, D076), as Linux's efifb and simpledrm do: it works on every UEFI computer, but the mode cannot change
@@ -1118,7 +1145,7 @@ framebuffer as before.
 
 ---
 
-## M21. Bluetooth
+## M22. Bluetooth
 
 DOS64 talks to Bluetooth devices through the controllers built into laptops and the USB dongles, which are USB
 devices of Bluetooth's own class (HCI over USB). Paired devices are kept, and come back by themselves: a keyboard or a
@@ -1220,15 +1247,6 @@ Wanted someday, not scheduled in any milestone.
 - [ ] XDF on 3.5" ED (3.68M) disks: XDF.COM maps cylinder 0's last logical sectors from 3Dh on to head 1's sector
       88h, XDFCOPY from 3Fh on, and XDFCOPY formats that head with sectors up to A5h, which XDF.COM's map passes; an
       ED XDF disk is needed to find out which is right
-- [ ] Investigate a drive that DOS64 stops reading right while it runs, seen on real hardware (an ASUS TUF GAMING
-      B550M-PLUS, booted from `dos64-usb-live.img` written as exFAT on a USB stick): SCANDISK C: found no problem,
-      DEFRAG ran for 5 minutes and was stopped, `SYSINFO /R` then wrote its report, but after it `SYSINFO` gave
-      "Unknown command" and `DIR` "File not found", as if C:\ and C:\DOS64 were empty; after a restart everything was
-      there and SCANDISK found no problem. The disk was right, and what DOS64 held of it was not. To look at first:
-      DEFRAG moves clusters with the sector IOCTLs, beside the VFS, so the block cache's copies of the sectors it moved,
-      and what the exFAT volume keeps of its directories and allocation bitmap, may be left stale when it stops
-      partway; then the read and write paths of the VFS and the block cache under the same steps in a VM, with an exFAT
-      drive and with a FAT one
 - [ ] VDM: screenshots and video capture, with zlib-ng and libpng (D085)
 - [ ] USB Attached SCSI (UAS) driver for USB mass storage, alongside Bulk-Only Transport
 - [ ] Wi-Fi: Intel's AX200/AX210 family first (`8086:2725`, seen on real hardware), with linux-firmware's iwlwifi
@@ -1246,7 +1264,7 @@ Wanted someday, not scheduled in any milestone.
       and the VDM's emulated PC speaker shown as another program's sound (D237)
 - [ ] USB isochronous transfers on xHCI, EHCI, OHCI and UHCI, which every host driver refuses today: a stream of
       transfers queued ahead, one each (micro)frame, with their lengths and status given back; the USB audio driver
-      and M21's headset microphones need them
+      and M22's headset microphones need them
 - [ ] USB audio devices: the USB Audio Class 1 and 2 (headsets, speakers, microphones and sound cards), their playback
       and capture streams as output and input devices of the kernel's mixer (D163) at the rates and formats they
       take, their volume and mute through their feature units, plugged in and out at any time; chosen with MIXER like
@@ -1297,13 +1315,7 @@ Wanted someday, not scheduled in any milestone.
 - [ ] gzip, bzip2, lzip and zstd as `GZIP.EXE`, `BZIP2.EXE`, `LZIP.EXE` and `ZSTD.EXE`, built with the SDK on DOS64's
       API, with their decompressors and the usual companion names where DOS has no links (`GUNZIP`, `BUNZIP2`, `UNZSTD`)
       as batch files or switches
-- [ ] Find out why clang takes about forty seconds to load on DOS64, as lld and LLVM's other tools do, and make it
-      fast: the program loader's reading and relocation of a large image, the file system's reads, the C library's
-      start-up and the static constructors are the suspects; measure each, then fix what dominates
-- [ ] File reading speed: a 32 MB file copies to `NUL` in 12.9 s in QEMU (about 2.5 MB/s), which makes every VDM start
-      take about 4.5 s, 14 s more with FluidSynth's sound font. Measure the block layer, AHCI, the cache and the file
-      system's reads, and make large reads go at the disk's speed
-- [ ] A resident VDM, after the file reading speed task: `VDM /LOAD` in `AUTOEXEC.BAT` starts DOSBox once, with
+- [ ] A resident VDM, after M19's file reading speed task: `VDM /LOAD` in `AUTOEXEC.BAT` starts DOSBox once, with
       FluidSynth's sound font read, and keeps it in memory; the kernel's `EXEC` gives each DOS program to it instead of
       starting `VDM.EXE`. Between programs it takes no CPU (its threads asleep, its audio stream closed) and puts the
       emulated machine back as it started (memory, devices, video mode); a program whose own settings change the

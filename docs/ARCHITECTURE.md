@@ -2566,7 +2566,7 @@ the middle of the shell's line.
 2026-12-18. USB Ethernet adapters with vendors' own protocols (ASIX's AX88772 and AX88179, Realtek's RTL8152 and
 RTL8153) get a loadable module each, as OpenBSD and Linux have a driver each, so that `CONFIG.SYS` loads only what a
 machine has: `ASIX.SYS`, `AX88179.SYS`, `RTL8152.SYS`. `USBNET.SYS` keeps the classes (RNDIS, CDC-ECM, CDC-NCM); iPhones
-have `IPHETH.SYS`, which M19's pairing will join. Each module links the same common part, `drivers/net/usbnet/usbnet.c`,
+have `IPHETH.SYS`, which M20's pairing will join. Each module links the same common part, `drivers/net/usbnet/usbnet.c`,
 with a file of its own that defines its `dos64_link_name` and a `usbnet_module`: whether it takes the classes, whether
 it takes iPhones, and a table of the vendor and product IDs it takes, each with its chip. The common part finds the
 device, sets up its bulk endpoints, keeps its bulk IN endpoint listening into a ring, polls it with NAPI, sends frames,
@@ -3870,7 +3870,7 @@ AX=4F15h did on BIOS machines. UEFI's GOP drivers read it themselves, and may in
 looks for them on the handle of the GOP it chose, the active one first, and copies up to 1 KiB, the base block and seven
 extensions, into BootInfo, whose version becomes 2; `DOS64_SYS_VIDEO_EDID` gives it to programs, which read it as they
 please: SYSINFO decodes the base block. Firmware that installs neither, as OVMF's video drivers do not, gives none, and
-the system call says so. The native drivers of M20 will read the EDID themselves.
+the system call says so. The native drivers of M21 will read the EDID themselves.
 
 ### D220: REXX is Regina, built as its DOS port on a layer over DOS64's API
 
