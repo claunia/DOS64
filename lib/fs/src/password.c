@@ -336,6 +336,30 @@ fs_status fs_password_set(fs_volume *volume, const fs_entry *directory, const fs
     return status;
 }
 
+fs_status fs_password_set_level(fs_volume *volume, const fs_entry *directory, const fs_entry *entry, uint16_t rights)
+{
+    if(!rights) return FS_NAME_INVALID;
+
+    if(entry->drdos_rights) return volume->driver->set_drdos_password(volume, entry, entry->drdos_hash, rights);
+
+    if(is_root(entry) || fs_password_drdos_volume(volume)) return FS_NOT_FOUND;
+
+    password_file f;
+    fs_status     status = load(volume, directory, &f);
+    size_t        at     = status == FS_OK ? find(&f, entry->name) : f.size;
+
+    if(status == FS_OK && at >= f.size) status = FS_NOT_FOUND;
+
+    if(status == FS_OK)
+    {
+        put16(f.data + at, rights);
+        status = store(volume, directory, &f);
+    }
+
+    unload(volume, &f);
+    return status;
+}
+
 fs_status fs_password_forget(fs_volume *volume, const fs_entry *directory, const char *name)
 { return fs_password_move(volume, directory, name, NULL, NULL); }
 

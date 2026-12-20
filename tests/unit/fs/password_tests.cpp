@@ -308,6 +308,18 @@ TEST_P(Passwords, SetCheckAndRemove)
     EXPECT_TRUE(fs_password_matches(&kept, "OTHER"));
     EXPECT_FALSE(fs_password_matches(&kept, "fpw"));
 
+    // The level changes, the password stays.
+    ASSERT_EQ(fs_lookup(volume, &root, "Secret file.txt", &entry), FS_OK);
+    ASSERT_EQ(fs_password_set_level(volume, &root, &entry, FS_DRDOS_LEVEL_DELETE), FS_OK);
+    kept = get(root, "Secret file.txt");
+    EXPECT_EQ(kept.rights, FS_DRDOS_LEVEL_DELETE);
+    EXPECT_TRUE(fs_password_matches(&kept, "other"));
+
+    fs_entry unprotected;
+
+    ASSERT_EQ(fs_lookup(volume, &root, "PLAIN.TXT", &unprotected), FS_OK);
+    EXPECT_EQ(fs_password_set_level(volume, &root, &unprotected, FS_DRDOS_LEVEL_READ), FS_NOT_FOUND);
+
     // Removing the last password removes the file.
     ASSERT_EQ(fs_lookup(volume, &root, "Secret file.txt", &entry), FS_OK);
     ASSERT_EQ(fs_password_set(volume, &root, &entry, 0, nullptr, salt), FS_OK);

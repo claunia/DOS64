@@ -108,6 +108,13 @@ extern "C"
     fs_status fs_password_set(fs_volume *volume, const fs_entry *directory, const fs_entry *entry, uint16_t rights,
                               const char *password, const uint8_t salt[FS_PASSWORD_SALT]);
 
+    /**
+     * Gives @p entry's password, in @p directory, the level @p rights, keeping the password. FS_NOT_FOUND when it has
+     * none.
+     */
+    fs_status fs_password_set_level(fs_volume *volume, const fs_entry *directory, const fs_entry *entry,
+                                    uint16_t rights);
+
     /** Forgets the password of @p name, which was deleted from @p directory. */
     fs_status fs_password_forget(fs_volume *volume, const fs_entry *directory, const char *name);
 
