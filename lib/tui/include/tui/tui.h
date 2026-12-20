@@ -273,6 +273,7 @@ extern "C"
         TUI_RADIO,     ///< (*) or ( ): one of each group.
         TUI_LIST,      ///< A framed list of items to choose from.
         TUI_PROGRESS,  ///< A bar from 0 to maximum.
+        TUI_CANVAS,    ///< An area its owner draws, each time the dialog is drawn: as a preview of a field's text.
     } tui_control_kind;
 
     typedef struct
@@ -295,6 +296,10 @@ extern "C"
         bool              *checks;  ///< Lists of check boxes: whether each item is checked, Space checking it.
 
         uint64_t value, maximum;  ///< Progress bars.
+
+        /** Canvases: draws the area, of height rows from row and width columns from column, on the screen. */
+        void (*paint)(tui_screen *screen, int row, int column, int width, int height, void *context);
+        void *context;
 
         bool is_default;  ///< Buttons: Enter presses it, from any control but another button.
         bool is_cancel;   ///< Buttons: Esc presses it.

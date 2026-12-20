@@ -48,7 +48,8 @@ static tui_rect frame_of(const tui_screen *screen, const tui_dialog *d)
     return r;
 }
 
-static bool focusable(const tui_control *c) { return !c->disabled && c->kind != TUI_LABEL && c->kind != TUI_PROGRESS; }
+static bool focusable(const tui_control *c)
+{ return !c->disabled && c->kind != TUI_LABEL && c->kind != TUI_PROGRESS && c->kind != TUI_CANVAS; }
 
 static int button_width(const tui_control *c) { return tui_label_width(c->label) + 4; }
 
@@ -169,6 +170,10 @@ static void draw_control(tui_screen *screen, const tui_dialog *d, tui_rect frame
 
             break;
         }
+        case TUI_CANVAS:
+            if(c->paint) c->paint(screen, row, column, c->width, c->height, c->context);
+
+            break;
         case TUI_PROGRESS:
         {
             uint64_t done = c->maximum ? c->value * (uint64_t)c->width / c->maximum : 0;

@@ -636,6 +636,20 @@ TEST(Tui, DoubleByteTextAndFields)
     tui_dialog_run(&s.screen, &d);
     EXPECT_STREQ(name, "abcdef");
 
+    // A canvas is drawn by its owner each time, as a preview of the field's text.
+    tui_control canvas = {.kind = TUI_CANVAS, .row = 2, .column = 2, .width = 4, .height = 1};
+    canvas.paint       = [](tui_screen *screen, int row, int column, int width, int, void *context)
+    { tui_text(screen, row, column, width, static_cast<const char *>(context), 0x1F, true); };
+    canvas.context            = name;
+    tui_control with_canvas[] = {controls[0], controls[1], canvas};
+    tui_dialog  e             = d;
+    e.controls                = with_canvas;
+    e.count                   = 3;
+    strcpy(name, "xy");
+    tui_dialog_draw(&s.screen, &e);
+    EXPECT_EQ(s.text(3, 3, 4), std::string("xy  "));
+    EXPECT_EQ(s.attribute(3, 3), 0x1F);
+
     // A secret field shows a star for each character, its text kept as typed.
     strcpy(name, "ab");
     controls[0].secret = true;
