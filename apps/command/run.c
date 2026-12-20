@@ -296,7 +296,17 @@ static void take_environment_changes(void)
 
 int run_program(const char *path, const char *arguments)
 {
-    const char *extension = strrchr(path, '.');
+    // A password after the name, PROGRAM.EXE;PASSWORD, is not part of its extension (D239).
+    char        name[PATH_BYTES];
+    const char *last = strrchr(path, '\\');
+
+    snprintf(name, sizeof(name), "%s", last ? last + 1 : path);
+
+    char *semicolon = strrchr(name, ';');
+
+    if(semicolon && strchr(name, '.') && strchr(name, '.') < semicolon) *semicolon = '\0';
+
+    const char *extension = strrchr(name, '.');
 
     if(extension && (!dos64_stricmp(extension, ".BAT") || !dos64_stricmp(extension, ".BTM")))
         return batch_run(path, arguments, false);
@@ -324,7 +334,8 @@ int run_program(const char *path, const char *arguments)
 
     if(result < 0)
     {
-        err_print("Cannot run \"%s\" (error %lld)\n", path, -result);
+        if(!password_refused(path)) err_print("Cannot run \"%s\" (error %lld)\n", path, -result);
+
         return 1;
     }
 
@@ -438,6 +449,15 @@ static int dispatch(char *command)
         return shell.internal_code;
     }
 
+    // A program's name runs on past a ';': DR-DOS's passwords follow names, PROGRAM.EXE;PASSWORD or
+    // \FOLDER;PASSWORD\PROGRAM.EXE, and the kernel takes them (D239).
+    while(command[length] == ';')
+        for(length++; command[length] && command[length] != ' ' && command[length] != '\t' && command[length] != '/' &&
+                      command[length] != '=' && command[length] != ',' && command[length] != ';';
+            length++)
+        {
+        }
+
     char name[PATH_BYTES], path[PATH_BYTES];
 
     if(length >= sizeof(name))
@@ -451,7 +471,15 @@ static int dispatch(char *command)
 
     if(!find_program(name, path, sizeof(path)))
     {
-        err_print("Unknown command \"%s\"\n", name);
+        // A program in a folder whose password was not given is there, but not to be run.
+        if(dos64_get_attributes(name) == -DOS64_E_INVALID_PASSWORD)
+        {
+            system_result(-DOS64_E_INVALID_PASSWORD);
+            password_refused(name);
+        }
+        else
+            err_print("Unknown command \"%s\"\n", name);
+
         return 1;
     }
 
