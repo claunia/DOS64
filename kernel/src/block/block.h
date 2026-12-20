@@ -207,6 +207,8 @@ struct block_device
     bool     whole_volume;  ///< No partition table, but a filesystem starts in sector 0.
     uint32_t mbr_signature;
     uint8_t  disk_guid[16];
+    uint32_t security_master;  ///< DR-DOS's system security: the Master Key's hash in the MBR, or 0 (D241).
+    bool     security_open;    ///< Its secured partitions may be used: DOS64 started from it, or its key was given.
 };
 
 /** Adds a device. Its name must be unique. Returns false when the table is full. */

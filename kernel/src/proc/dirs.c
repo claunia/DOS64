@@ -32,6 +32,7 @@
 #include "core/syscall.h"
 #include "dev/random.h"
 #include "fs/drives.h"
+#include "fs/security.h"
 #include "fs/vfs.h"
 #include "mm/kheap.h"
 #include "proc/append.h"
@@ -822,6 +823,65 @@ static int64_t sys_password_global(syscall_frame *frame)
     return 0;
 }
 
+static int64_t sys_security_get(syscall_frame *frame)
+{
+    dos64_security_info info;
+
+    base_memset(&info, 0, sizeof(info));
+    info.on     = security_on();
+    info.closed = (uint8_t)security_closed_count();
+    base_strlcpy(info.directory, security_directory(), sizeof(info.directory));
+
+    return user_write((void *)SYSCALL_ARG0(frame), &info, sizeof(info));
+}
+
+/** Copies a key from the program; an empty one for NULL, false when it is too long to be one. */
+static int64_t user_key(char *key, size_t size, uint64_t from)
+{
+    key[0] = '\0';
+
+    return from ? user_string(key, (const char *)from, size) : 0;
+}
+
+static int64_t sys_security_key(syscall_frame *frame)
+{
+    char    key[64];
+    int64_t status = user_key(key, sizeof(key), SYSCALL_ARG0(frame));
+
+    if(status < 0)
+        return status == SYSCALL_ERROR(DOS64_E_INVALID_NAME) ? SYSCALL_ERROR(DOS64_E_INVALID_PASSWORD) : status;
+
+    int which = security_check(key);
+
+    return which == SECURITY_USER     ? DOS64_SECURITY_USER
+           : which == SECURITY_MASTER ? DOS64_SECURITY_MASTER
+                                      : SYSCALL_ERROR(DOS64_E_INVALID_PASSWORD);
+}
+
+static int64_t sys_security_directory(syscall_frame *frame)
+{
+    char    path[PATH_BYTES];
+    int64_t status = user_string(path, (const char *)SYSCALL_ARG0(frame), sizeof(path));
+
+    if(status < 0) return status;
+
+    return security_set_directory(path) ? 0 : SYSCALL_ERROR(DOS64_E_PATH_NOT_FOUND);
+}
+
+static int64_t sys_security_set(syscall_frame *frame)
+{
+    char    master[64], new_master[64], new_user[64];
+    int64_t status = user_key(master, sizeof(master), SYSCALL_ARG0(frame));
+
+    if(status >= 0) status = user_key(new_master, sizeof(new_master), SYSCALL_ARG1(frame));
+    if(status >= 0) status = user_key(new_user, sizeof(new_user), SYSCALL_ARG2(frame));
+
+    if(status < 0) return status;
+
+    return syscall_fs_error(
+        security_set(master, SYSCALL_ARG1(frame) ? new_master : NULL, SYSCALL_ARG2(frame) ? new_user : NULL));
+}
+
 void dirs_init(void)
 {
     syscall_register(DOS64_SYS_FIND_FIRST, sys_find_first);
@@ -843,4 +903,8 @@ void dirs_init(void)
     syscall_register(DOS64_SYS_PASSWORD_GET, sys_password_get);
     syscall_register(DOS64_SYS_PASSWORD_SET, sys_password_set);
     syscall_register(DOS64_SYS_PASSWORD_GLOBAL, sys_password_global);
+    syscall_register(DOS64_SYS_SECURITY_GET, sys_security_get);
+    syscall_register(DOS64_SYS_SECURITY_KEY, sys_security_key);
+    syscall_register(DOS64_SYS_SECURITY_DIRECTORY, sys_security_directory);
+    syscall_register(DOS64_SYS_SECURITY_SET, sys_security_set);
 }

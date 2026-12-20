@@ -4278,3 +4278,18 @@ check it against the keys DR DOS 6's SETUP set. As a secured disk's MBR holds it
 writing its table keeps those bytes. DR-DOS knew no GPT: DOS64 secures a GPT basic data partition by giving it a type
 GUID of its own, 615E9BE6-E39E-4349-B393-357939F8AB2A, which other systems do not know, as DR-DOS's types are unknown to
 them, and keeps a GPT disk's Master Key in its protective MBR, at the same place; writing its GPT keeps it there too.
+
+### D242: The kernel keeps DR-DOS's system security: closed disks, keys and the security directory
+
+2026-12-20. DR DOS 6 started from its secured disk reads it, and LOGIN, from CONFIG.SYS, guards it with the User Key or
+the Master Key; started from a diskette, it reaches no secured partition until LOGIN is given that disk's Master Key,
+which opens it in memory only, the disk staying as it is. The kernel does the same. Secured partitions, DR-DOS's MBR
+types and DOS64's GPT type (D241), get drive letters as other FAT partitions do, so that letters do not move, but each
+disk is closed or open: the one DOS64 started from is open, and any other opens when its own Master Key, the hash in its
+MBR, is given; the VFS refuses a closed partition's volume (access denied). Security is on when DOS64 started from a
+disk with a Master Key and secured partitions: then the User Keys in USER.SYS, in the security directory, count too.
+The security directory is `C:\DOS64` on the drive DOS64 started from until LOGIN sets another, as DR-DOS's LOGIN took
+`\DRDOS` from its command line. Turning security on secures the FAT partitions of the disk DOS64 started from, MBR or
+GPT, writes the Master Key's hash into its MBR, or its protective MBR, and the User Key's into USER.SYS; turning it off
+undoes it; both need the Master Key while it is on. The system calls are DOS64_SYS_SECURITY_GET, _KEY, which checks a
+key and opens the disks it is the Master Key of, _DIRECTORY and _SET, which CONFIGURE (in the backlog) is to use.

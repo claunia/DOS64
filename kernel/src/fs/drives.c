@@ -23,10 +23,12 @@
 
 #include <base/string.h>
 #include <part/part.h>
+#include <part/security.h>
 
 #include "core/kernel.h"
 #include "core/log.h"
 #include "fs/drives.h"
+#include "fs/security.h"
 #include "fs/vfs.h"
 #include "mm/kheap.h"
 
@@ -82,10 +84,15 @@ static bool usable(block_device *p)
 {
     if(is_efi_system(p)) return false;
 
+    // DR-DOS's secured partitions are FAT ones, closed until their key is given; DOS64 secures GPT ones (D242).
     if(p->partition_type == PART_TYPE_GPT)
-        return !base_memcmp(p->partition_guid, part_guid_basic_data, 16) && !foreign(p);
+        return (!base_memcmp(p->partition_guid, part_guid_basic_data, 16) ||
+                !base_memcmp(p->partition_guid, part_guid_secured_data, 16)) &&
+               !foreign(p);
 
-    return part_type_is_dos(p->partition_type) && (p->partition_type != 0x07 || !foreign(p));
+    uint8_t type = part_type_unsecured(p->partition_type);
+
+    return part_type_is_dos(type) && (type != 0x07 || !foreign(p));
 }
 
 static bool assigned(const block_device *device)
@@ -282,6 +289,7 @@ void drives_init(void)
 
     base_memset(drives, 0, sizeof(drives));
     boot_volume = find_boot_volume();
+    security_init(boot_volume);
 
     for(uint32_t i = 0; i < block_count() && next < 2; i++)
         if(block_get(i)->kind == BLOCK_FLOPPY) drives[next++] = (drive){DRIVE_FLOPPY, block_get(i)};

@@ -29,6 +29,7 @@
 #include "core/log.h"
 #include "dev/rtc.h"
 #include "fs/drives.h"
+#include "fs/security.h"
 #include "fs/vfs.h"
 #include "mm/kheap.h"
 #include "proc/critical.h"
@@ -222,6 +223,9 @@ fs_status vfs_volume(int index, fs_volume **volume)
 
     // A locked volume is the locking program's, through its sectors alone.
     if(m->locked_by) return FS_LOCKED;
+
+    // A secured partition is closed until its disk's Master Key is given (D242).
+    if(security_closed(d->device)) return FS_LOCKED;
 
     while(disk->parent) disk = disk->parent;
 

@@ -23,6 +23,7 @@
 
 #include <base/string.h>
 #include <part/part.h>
+#include <part/security.h>
 
 #include "block/bcache.h"
 #include "block/block.h"
@@ -58,8 +59,17 @@ void block_scan_partitions(block_device *disk)
     part_status status =
         part_scan(read_sectors, disk, disk->sector_size, disk->sectors, &table, entries, MAX_PARTITIONS);
 
-    disk->scheme        = (uint8_t)table.scheme;
-    disk->mbr_signature = table.mbr_signature;
+    disk->scheme          = (uint8_t)table.scheme;
+    disk->mbr_signature   = table.mbr_signature;
+    disk->security_master = 0;
+
+    // DR-DOS's system security keeps the Master Key's hash in the MBR, or the GPT's protective MBR (D241).
+    uint8_t *mbr = table.scheme != PART_SCHEME_NONE ? kmalloc(disk->sector_size) : NULL;
+
+    if(mbr && bcache_read(disk, 0, 1, mbr) == BLOCK_OK && !part_security_master(mbr, &disk->security_master))
+        disk->security_master = 0;
+
+    kfree(mbr);
     base_memcpy(disk->disk_guid, table.disk_guid, 16);
 
     if(status != PART_OK && status != PART_TOO_MANY)

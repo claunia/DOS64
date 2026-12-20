@@ -336,6 +336,33 @@ extern "C"
 #define DOS64_PASSWORD_WRITE  0x0555  ///< /W: writing too.
 #define DOS64_PASSWORD_READ   0x0DDD  ///< /R, and /P on a directory: reading and going into it too.
 
+// DR-DOS's system security (D241, D242), which LOGIN and LOCK use.
+
+/** (dos64_security_info *): whether security is on, how many secured drives are closed, and the security directory. */
+#define DOS64_SYS_SECURITY_GET 0x0318
+
+/**
+ * (key): which key it is: DOS64_SECURITY_USER, the User Key in USER.SYS while security is on, or DOS64_SECURITY_MASTER,
+ * the Master Key of the disk DOS64 started from or of others, whose secured drives it opens; DOS64_E_INVALID_PASSWORD
+ * for neither.
+ */
+#define DOS64_SYS_SECURITY_KEY 0x0319
+
+/** (path): sets the security directory, which holds USER.SYS, LOGIN.TXT and LOGIN.ERR. */
+#define DOS64_SYS_SECURITY_DIRECTORY 0x031A
+
+/**
+ * (master, new master, new user): turns security on, or changes its keys, securing the FAT partitions of the disk
+ * DOS64 started from; with a NULL new master, turns it off. While it is on, @p master must be its Master Key:
+ * DOS64_E_INVALID_PASSWORD otherwise. DOS64_E_INVALID_NAME for keys that are not, DOS64_E_NOT_SUPPORTED when DOS64 did
+ * not start from a partitioned disk: its FAT partitions are DR-DOS's secured types on an MBR disk, DOS64's secured type
+ * GUID on a GPT one.
+ */
+#define DOS64_SYS_SECURITY_SET 0x031B
+
+#define DOS64_SECURITY_USER   1
+#define DOS64_SECURITY_MASTER 2
+
 #define DOS64_APPEND_SEARCH      0x01  ///< /X: searching for files and running programs use the list too.
 #define DOS64_APPEND_PATH        0x02  ///< /PATH:ON: a name given with a drive or a directory goes through it too.
 #define DOS64_APPEND_ENVIRONMENT 0x04  ///< /E: the list is each program's APPEND variable, not the kernel's.
@@ -522,6 +549,14 @@ extern "C"
         uint32_t entries;  ///< Tracker: files \PCTRACKR.DEL remembers; 0 for the number its size gives.
         char     patterns[DOS64_PROTECT_PATTERNS];  ///< Sentry: the files kept, as "*.* -*.TMP".
     } dos64_delete_protection;
+
+    /** DR-DOS's system security: DOS64_SYS_SECURITY_GET. */
+    typedef struct
+    {
+        uint8_t on;              ///< DOS64 started from a disk with a Master Key: LOGIN takes the User Key too.
+        uint8_t closed;          ///< Secured drives closed until a Master Key is given.
+        char    directory[256];  ///< The security directory.
+    } dos64_security_info;
 
     typedef struct
     {
