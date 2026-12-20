@@ -1119,7 +1119,13 @@ Programs that are part of DOS64: they go in `C:\DOS64`, each has its HELP topic,
       zone from IANA's database in the kernel; `CONFIGURE`'s part comes with it)
 - [ ] gzip, bzip2, lzip and zstd as `GZIP.EXE`, `BZIP2.EXE`, `LZIP.EXE` and `ZSTD.EXE`, built with the SDK on DOS64's
       API, with their decompressors and the usual companion names where DOS has no links (`GUNZIP`, `BUNZIP2`, `UNZSTD`)
-      as batch files or switches
+      as batch files or switches; one task each:
+  - [ ] `BZIP2.EXE`: bzip2 1.0.8's program and library, `bzip2.c`'s file handling on DOS64's calls, with `BUNZIP2`
+        and `BZCAT`
+  - [ ] `ZSTD.EXE`: zstd's own program (`programs/`), its files, directories and times on DOS64's calls, with
+        `UNZSTD` and `ZSTDCAT`
+  - [ ] `LZIP.EXE`: lzip's program, its files and times on DOS64's calls
+  - [ ] `GZIP.EXE`: GNU gzip's program, its files and times on DOS64's calls, with `GUNZIP` and `ZCAT'
 - [ ] `WGET.EXE`: a port of GNU Wget, built with the SDK on DOS64's sockets and TLS client (mbedTLS, `\DOS64\CERTS`)
       in place of POSIX's and OpenSSL's, as the other ports are
 - [ ] Hashing programs in `\DOS64`: `MD5DEEP`, `SHA1DEEP`, `SHA256DEEP` and `XXHDEEP` (xxHash's XXH64), with
