@@ -117,6 +117,20 @@ extern "C"
     /** Removes every line that runs @p program for @p argument. */
     void config_remove_command_for(config_text *text, const char *program, const char *argument);
 
+    /// INI files, as NET.CFG, UNDELETE.INI and COMMAND.INI: [section] lines, then key=value lines.
+
+    /** The value of @p key in [@p section], trimmed, in @p value: false when the section does not set it. */
+    bool config_ini_value(const config_text *text, const char *section, const char *key, char *value, size_t size);
+
+    /**
+     * Sets key=value in [@p section]: on the line that sets it already, or a new one after the section's last line
+     * that is not blank, the section added at the end when there is none.
+     */
+    bool config_ini_set(config_text *text, const char *section, const char *key, const char *value);
+
+    /** Removes the lines of [@p section] that set @p key. */
+    void config_ini_remove(config_text *text, const char *section, const char *key);
+
 #ifdef __cplusplus
 }
 #endif

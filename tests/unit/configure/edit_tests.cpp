@@ -225,3 +225,33 @@ TEST(ConfigureEdit, TellsCommandsApartByTheirFirstArgument)
     EXPECT_EQ("@ECHO OFF\r\nMODE COM2: 9600,N,8,1\r\nmode con lines=50\r\nMODE COM1 BAUD=115200\r\nMODE COM3 2400\r\n",
               edited(autoexec, [](config_text &t) { config_set_command_for(&t, "MODE", "COM3", "MODE COM3 2400"); }));
 }
+
+TEST(ConfigureEdit, ReadsSetsAndRemovesIniKeys)
+{
+    const std::string ini = "[configuration]\r\ndays=7\r\npercentage = 20 \r\n\r\n[sentry.drives]\r\nC=\r\n";
+    config_text       text;
+    char              value[16];
+
+    ASSERT_TRUE(config_text_read(&text, ini.data(), ini.size()));
+    EXPECT_TRUE(config_ini_value(&text, "Configuration", "PERCENTAGE", value, sizeof(value)));
+    EXPECT_STREQ("20", value);
+    EXPECT_TRUE(config_ini_value(&text, "sentry.drives", "c", value, sizeof(value)));
+    EXPECT_STREQ("", value);
+    EXPECT_FALSE(config_ini_value(&text, "sentry.drives", "D", value, sizeof(value)));
+    EXPECT_FALSE(config_ini_value(&text, "configuration", "C", value, sizeof(value)));
+    config_text_free(&text);
+
+    // A key set again keeps its place; a new one goes after its section's last line, before the blank one.
+    EXPECT_EQ("[configuration]\r\ndays=14\r\npercentage = 20 \r\nmaximum=5\r\n\r\n[sentry.drives]\r\nC=\r\n",
+              edited(ini,
+                     [](config_text &t)
+                     {
+                         config_ini_set(&t, "configuration", "days", "14");
+                         config_ini_set(&t, "configuration", "maximum", "5");
+                     }));
+    // A new section goes at the end, after a blank line.
+    EXPECT_EQ(ini + "\r\n[mirror.drives]\r\nD=\r\n",
+              edited(ini, [](config_text &t) { config_ini_set(&t, "mirror.drives", "D", ""); }));
+    EXPECT_EQ("[configuration]\r\ndays=7\r\npercentage = 20 \r\n\r\n[sentry.drives]\r\n",
+              edited(ini, [](config_text &t) { config_ini_remove(&t, "sentry.drives", "C"); }));
+}

@@ -24,6 +24,7 @@
 #include "edit.h"
 
 #include <ctype.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -507,4 +508,107 @@ void config_remove_command_for(config_text *text, const char *program, const cha
     long i;
 
     while((i = config_find_command_for(text, program, argument)) >= 0) remove_line(text, (size_t)i);
+}
+
+/// INI files.
+
+/** Whether line @p index of an INI file is in [@p section]; the lines before the first section are in none. */
+static bool in_section(const config_text *text, size_t index, const char *section)
+{
+    bool in = false;
+
+    for(size_t i = 0; i <= index && i < text->count; i++)
+    {
+        char name[64];
+
+        if(block_header(text->lines[i], name, sizeof(name)))
+            in = strlen(name) == strlen(section) && !compare_folded(name, section, strlen(section));
+    }
+
+    return in;
+}
+
+/** The line of [@p section] that sets @p key, or -1. */
+static long find_key(const config_text *text, const char *section, const char *key)
+{
+    const char *value;
+
+    for(size_t i = 0; i < text->count; i++)
+        if(sets(text->lines[i], key, &value) && in_section(text, i, section)) return (long)i;
+
+    return -1;
+}
+
+bool config_ini_value(const config_text *text, const char *section, const char *key, char *value, size_t size)
+{
+    long        i = find_key(text, section, key);
+    const char *v;
+
+    if(i < 0 || !size) return false;
+
+    sets(text->lines[i], key, &v);
+
+    size_t length = strlen(v);
+
+    while(length && (v[length - 1] == ' ' || v[length - 1] == '\t')) length--;
+
+    if(length >= size) length = size - 1;
+
+    memcpy(value, v, length);
+    value[length] = 0;
+    return true;
+}
+
+bool config_ini_set(config_text *text, const char *section, const char *key, const char *value)
+{
+    size_t length = strlen(key) + strlen(value) + 2;
+    char  *line   = malloc(length);
+
+    if(!line) return false;
+
+    snprintf(line, length, "%s=%s", key, value);
+
+    long i  = find_key(text, section, key);
+    bool ok = true;
+
+    if(i >= 0)
+        ok = replace(text, (size_t)i, line);
+    else
+    {
+        // After the section's last line that is not blank, so that the blank line before the next one stays.
+        long last = -1;
+
+        for(size_t k = 0; k < text->count; k++)
+        {
+            if(in_section(text, k, section) && *skip_spaces(text->lines[k])) last = (long)k;
+        }
+
+        if(last < 0)
+        {
+            size_t header_length = strlen(section) + 3;
+            char  *header        = malloc(header_length);
+
+            ok = header != NULL;
+
+            if(ok) snprintf(header, header_length, "[%s]", section);
+
+            if(ok && text->count && *skip_spaces(text->lines[text->count - 1])) ok = insert(text, text->count, "");
+
+            ok   = ok && insert(text, text->count, header);
+            last = (long)text->count - 1;
+            free(header);
+        }
+
+        ok = ok && insert(text, (size_t)last + 1, line);
+    }
+
+    free(line);
+    return ok;
+}
+
+void config_ini_remove(config_text *text, const char *section, const char *key)
+{
+    long i;
+
+    while((i = find_key(text, section, key)) >= 0) remove_line(text, (size_t)i);
 }
