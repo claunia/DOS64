@@ -27,6 +27,7 @@
 #include "fs/vfs.h"
 #include "mm/kheap.h"
 #include "proc/handles.h"
+#include "proc/locks.h"
 #include "proc/process.h"
 
 #define HANDLE_NO_INHERIT 0x01
@@ -73,6 +74,8 @@ open_file *sft_alloc(void)
 void sft_release(open_file *f)
 {
     if(!f || !f->references || --f->references) return;
+
+    locks_drop_entry(f);
 
     if(f->file)
     {
@@ -137,6 +140,14 @@ int64_t handle_close(process *p, int64_t handle)
     if(!f) return SYSCALL_ERROR(DOS64_E_INVALID_HANDLE);
 
     p->handles[handle] = NULL;
+
+    // The program's locks through the entry go with its last handle of it.
+    bool still = false;
+
+    for(int h = 0; h < PROCESS_HANDLES && !still; h++) still = p->handles[h] == f;
+
+    if(!still && f->file) locks_drop((lock_owner){f, p->id});
+
     sft_release(f);
 
     return 0;

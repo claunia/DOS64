@@ -183,6 +183,8 @@ extern "C"
                                         const dos64_time *accessed);
     /** How many times, and how many milliseconds apart, an open sharing modes refuse is tried again. */
     int64_t        dos64_sharing_retry(unsigned retries, unsigned pause);
+    /** Locks (DOS64_LOCK_RANGE) or unlocks (DOS64_UNLOCK_RANGE) @p length bytes of an open file from @p start. */
+    int64_t        dos64_lock(int64_t handle, uint64_t start, uint64_t length, int action);
     /** Starts a search; returns a search handle. */
     int64_t        dos64_find_first(const char *pattern, unsigned attributes, dos64_find_data *data);
     /** The next match of a search. */

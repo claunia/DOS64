@@ -4667,7 +4667,7 @@ setting's choices, which DOSBox mostly describes in the setting's own text. `too
 help, and each choice with its line of the setting's "Possible values:" list, the line of a `<placeholder>` such as
 `<version>`, or, where DOSBox says nothing of it, an explanation written in `tools/vdm/choices.txt`.
 
-### D264: File sharing modes as SHARE gave them
+### D264: File sharing modes and record locking as SHARE gave them
 
 2026-12-20. `DOS64_SYS_OPEN` takes the sharing modes of INT 21h AH=3Dh in the same bits: compatibility (0, what every
 program asks unless it says otherwise), deny all, deny write, deny read and deny none. An open of a file the system file
@@ -4682,3 +4682,14 @@ SHARE is not a program: the check is always on, as DOS 4 and later made it for p
 Handles a program duplicates or a child inherits share their entry, so they are never checked against each other. Before
 it fails, an open is tried again `DOS64_SYS_SHARING_RETRY` times (3 at first), a pause apart (1 ms at first), as INT 21h
 AX=440Bh set them, in milliseconds rather than DOS's loops, whose length hung on the processor's speed.
+
+Record locking, `DOS64_SYS_LOCK`, is INT 21h AH=5Ch's: a lock is a byte range of a file, owned, as SHARE's lock records
+were, by the entry of the system file table it was locked through and by the process that locked it, so that handles
+duplicated from it share it and a child's inherited ones do not. Locks are kept by the file, its volume and where its
+entry is, so that each program's own open of it meets them. Ranges may not overlap, the owner's own neither, and an
+unlock names a range locked before, exactly. A range of no bytes locks nothing, as Windows has it, for the SMB server's
+clients. Another's read or write that touches a locked byte fails with `DOS64_E_LOCK_VIOLATION`, or, for a file in
+compatibility mode, as DOS made it, with the critical error "Lock violation reading drive C". A program's locks go when
+it closes its last handle of the entry, or ends, which closes them all. The system holds 1024 locks, where SHARE's /L:
+had 20; past them, `DOS64_E_SHARING_BUFFER_FULL`, DOS's error 36. Reads and writes look no further while no lock is
+held.

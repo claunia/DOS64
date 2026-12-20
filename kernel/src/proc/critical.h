@@ -34,8 +34,9 @@
 void critical_note(int drive, const char *device, bool writing, int64_t ignored);
 
 /**
- * Notes that the running open met a sharing violation that DOS made a critical error: compatibility mode meeting
- * another mode. Abort, Retry or Fail answer it; there is no Ignore.
+ * Notes that the running call met a sharing or lock violation that DOS made a critical error: an open in compatibility
+ * mode meeting another mode, or a file in compatibility mode reading or writing a range another program locked. Abort,
+ * Retry or Fail answer it; there is no Ignore.
  */
 void critical_note_sharing(int drive, bool writing);
 

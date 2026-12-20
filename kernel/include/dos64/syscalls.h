@@ -265,6 +265,18 @@ extern "C"
  * it before it fails, as INT 21h AX=440Bh sets them (D264): 3 and 1 at first. 0 retries leaves the number as it is.
  */
 #define DOS64_SYS_SHARING_RETRY  0x020C
+/**
+ * (handle, start, length, DOS64_LOCK_*): locks a byte range of an open file, as INT 21h AH=5Ch did (D264), or unlocks
+ * one, which must be a range locked through the same handle's entry by the same program, exactly. Others reading or
+ * writing it get DOS64_E_LOCK_VIOLATION, or, for a file in compatibility mode, the critical error "Lock violation".
+ * Ranges may not overlap, the program's own neither: DOS64_E_LOCK_VIOLATION. A range of no bytes locks nothing. A
+ * program's locks go when it closes its last handle of the entry or ends. DOS64_E_SHARING_BUFFER_FULL when the
+ * system holds as many locks as it can, DOS64_E_INVALID_FUNCTION for a device.
+ */
+#define DOS64_SYS_LOCK           0x020D
+
+#define DOS64_LOCK_RANGE   0
+#define DOS64_UNLOCK_RANGE 1
 
 #define DOS64_OPEN_READ       0x0000
 #define DOS64_OPEN_WRITE      0x0001
@@ -1728,6 +1740,7 @@ extern "C"
 #define DOS64_E_GENERAL_FAILURE       31
 #define DOS64_E_SHARING_VIOLATION     32
 #define DOS64_E_LOCK_VIOLATION        33
+#define DOS64_E_SHARING_BUFFER_FULL   36  ///< As many locks as the system holds.
 #define DOS64_E_DISK_FULL             39
 #define DOS64_E_NOT_SUPPORTED         50
 #define DOS64_E_BAD_NETWORK_PATH      53  ///< The server cannot be found or reached.

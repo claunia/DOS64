@@ -37,6 +37,7 @@
 #include "proc/critical.h"
 #include "proc/files.h"
 #include "proc/handles.h"
+#include "proc/locks.h"
 #include "proc/process.h"
 
 #define PATH_BYTES FS_PATH_MAX
@@ -291,6 +292,24 @@ static int64_t usable(int64_t handle, open_file **out)
     return 0;
 }
 
+/** The file an entry has open, as locks know it. */
+static lock_file lock_file_of(const open_file *f) { return (lock_file){f->volume, f->entry.parent, f->entry.position}; }
+
+/**
+ * Whether the running program may read or write @p length bytes of @p f at its position: no other's lock covers them.
+ * A file in compatibility mode meets a lock as a critical error, as DOS had it.
+ */
+static int64_t check_locks(open_file *f, size_t length, bool writing)
+{
+    lock_file file = lock_file_of(f);
+
+    if(locks_allow(&file, (lock_owner){f, process_current()->id}, f->position, length)) return 0;
+
+    if((f->mode & DOS64_OPEN_SHARE) == DOS64_OPEN_SHARE_COMPAT) critical_note_sharing(f->drive, writing);
+
+    return SYSCALL_ERROR(DOS64_E_LOCK_VIOLATION);
+}
+
 int64_t files_read(int64_t handle, void *buffer, size_t length)
 {
     open_file *f;
@@ -308,6 +327,8 @@ int64_t files_read(int64_t handle, void *buffer, size_t length)
 
         return read;
     }
+
+    if((status = check_locks(f, length, false)) < 0) return status;
 
     size_t    done = 0;
     fs_status read = f->volume->driver->file_read(f->file, f->position, buffer, length, &done);
@@ -340,6 +361,8 @@ int64_t files_write(int64_t handle, const void *buffer, size_t length)
     const fs_driver *d = f->volume->driver;
 
     if(f->mode & DOS64_OPEN_APPEND) f->position = f->size;
+
+    if((status = check_locks(f, length, true)) < 0) return status;
 
     // Nothing to write: the file ends at the position, as DOS has it.
     if(!length)
@@ -494,6 +517,27 @@ static int64_t sys_sharing_retry(syscall_frame *frame)
     return 0;
 }
 
+/** DOS64_SYS_LOCK: locks or unlocks a byte range (AH=5Ch). */
+static int64_t sys_lock(syscall_frame *frame)
+{
+    process   *p = process_current();
+    open_file *f = handle_get(p, (int64_t)SYSCALL_ARG0(frame));
+
+    if(!f) return SYSCALL_ERROR(DOS64_E_INVALID_HANDLE);
+
+    if(!f->file || SYSCALL_ARG3(frame) > DOS64_UNLOCK_RANGE) return SYSCALL_ERROR(DOS64_E_INVALID_FUNCTION);
+
+    lock_file   file   = lock_file_of(f);
+    lock_owner  owner  = {f, p->id};
+    lock_status status = SYSCALL_ARG3(frame) == DOS64_LOCK_RANGE
+                             ? locks_add(&file, owner, SYSCALL_ARG1(frame), SYSCALL_ARG2(frame))
+                             : locks_remove(&file, owner, SYSCALL_ARG1(frame), SYSCALL_ARG2(frame));
+
+    return status == LOCK_OK     ? 0
+           : status == LOCK_FULL ? SYSCALL_ERROR(DOS64_E_SHARING_BUFFER_FULL)
+                                 : SYSCALL_ERROR(DOS64_E_LOCK_VIOLATION);
+}
+
 static int64_t sys_set_file_times(syscall_frame *frame)
 {
     open_file *f;
@@ -535,4 +579,5 @@ void files_init(void)
     syscall_register(DOS64_SYS_FILE_INFO, sys_file_info);
     syscall_register(DOS64_SYS_SET_FILE_TIMES, sys_set_file_times);
     syscall_register(DOS64_SYS_SHARING_RETRY, sys_sharing_retry);
+    syscall_register(DOS64_SYS_LOCK, sys_lock);
 }

@@ -1079,6 +1079,7 @@ static bool fn_errtext(char **argv, int argc, char *out, size_t size)
         { 31,                     "General failure"},
         { 32,                   "Sharing violation"},
         { 33,                      "Lock violation"},
+        { 36,             "Sharing buffer exceeded"},
         { 39,                           "Disk full"},
         { 50,                       "Not supported"},
         { 80,                         "File exists"},

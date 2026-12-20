@@ -16,9 +16,10 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
-# Tests of the kernel's file sharing modes, built from its own source.
+# Tests of the kernel's file sharing modes and record locking, built from its own sources.
 
 set(kernel "${PROJECT_SOURCE_DIR}/kernel/src")
 
-dos64_add_unit_test(sharing_tests SOURCES sharing_tests.cpp "${kernel}/proc/sharing.c")
+dos64_add_unit_test(sharing_tests SOURCES sharing_tests.cpp locks_tests.cpp "${kernel}/proc/sharing.c"
+                    "${kernel}/proc/locks.c")
 target_include_directories(sharing_tests PRIVATE "${kernel}" "${PROJECT_SOURCE_DIR}/kernel/include")

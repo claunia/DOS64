@@ -1263,7 +1263,7 @@ List: each task names the interrupt functions it comes from, whose entries are r
   - [x] Sharing modes: open's `DOS64_OPEN_SHARE_*` bits, at INT 21h AH=3Dh's places; an open the files open already
         refuse gives `DOS64_E_SHARING_VIOLATION`, as table 01403 says, its compatibility-mode cases as a critical
         error ("Sharing violation reading drive C"); the number of retries and their pause, as AX=440Bh set them
-  - [ ] Record locking: a call locking and unlocking a byte range of an open file, the lock owned by the file's entry
+  - [x] Record locking: a call locking and unlocking a byte range of an open file, the lock owned by the file's entry
         and the process that locked it; reads and writes of a range another owns give `DOS64_E_LOCK_VIOLATION`; locks
         go when their process closes the file or ends
   - [ ] The VDM: DOS programs' sharing modes and AH=5Ch's locks through DOS64's

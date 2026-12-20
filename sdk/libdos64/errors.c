@@ -33,6 +33,8 @@ int dos64_to_errno(int64_t result)
         case DOS64_E_LOCK_VIOLATION:
         case DOS64_E_INVALID_PASSWORD:
             return EACCES;
+        case DOS64_E_SHARING_BUFFER_FULL:
+            return ENOLCK;
         case DOS64_E_INVALID_HANDLE:
             return EBADF;
         case DOS64_E_NO_MEMORY:

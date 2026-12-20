@@ -81,6 +81,8 @@ static const char *error_text(uint16_t error)
             return "Write fault error";
         case DOS64_E_SHARING_VIOLATION:
             return "Sharing violation";
+        case DOS64_E_LOCK_VIOLATION:
+            return "Lock violation";
         default:
             return "General failure";
     }
@@ -183,7 +185,8 @@ static bool check(int64_t *result)
 
     // Only the errors DOS treated as critical.
     if(error != DOS64_E_NOT_READY && error != DOS64_E_WRITE_PROTECT && error != DOS64_E_READ_FAULT &&
-       error != DOS64_E_WRITE_FAULT && error != DOS64_E_GENERAL_FAILURE && error != DOS64_E_SHARING_VIOLATION)
+       error != DOS64_E_WRITE_FAULT && error != DOS64_E_GENERAL_FAILURE && error != DOS64_E_SHARING_VIOLATION &&
+       error != DOS64_E_LOCK_VIOLATION)
         return false;
 
     process *p = process_current();
