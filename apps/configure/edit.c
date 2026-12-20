@@ -612,3 +612,10 @@ void config_ini_remove(config_text *text, const char *section, const char *key)
 
     while((i = find_key(text, section, key)) >= 0) remove_line(text, (size_t)i);
 }
+
+bool config_text_append(config_text *text, const char *line) { return insert(text, text->count, line); }
+
+void config_text_remove(config_text *text, size_t from, size_t to)
+{
+    for(size_t i = to < text->count ? to : text->count; i > from; i--) remove_line(text, i - 1);
+}

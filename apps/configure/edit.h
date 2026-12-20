@@ -117,6 +117,12 @@ extern "C"
     /** Removes every line that runs @p program for @p argument. */
     void config_remove_command_for(config_text *text, const char *program, const char *argument);
 
+    /** Adds @p line at the end of the text. */
+    bool config_text_append(config_text *text, const char *line);
+
+    /** Removes the lines from @p from to before @p to. */
+    void config_text_remove(config_text *text, size_t from, size_t to);
+
     /// INI files, as NET.CFG, UNDELETE.INI and COMMAND.INI: [section] lines, then key=value lines.
 
     /** The value of @p key in [@p section], trimmed, in @p value: false when the section does not set it. */

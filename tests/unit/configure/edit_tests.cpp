@@ -255,3 +255,14 @@ TEST(ConfigureEdit, ReadsSetsAndRemovesIniKeys)
     EXPECT_EQ("[configuration]\r\ndays=7\r\npercentage = 20 \r\n\r\n[sentry.drives]\r\n",
               edited(ini, [](config_text &t) { config_ini_remove(&t, "sentry.drives", "C"); }));
 }
+
+TEST(ConfigureEdit, AppendsAndRemovesLines)
+{
+    const std::string cfg = "Link Driver AUTO\r\n\r\nProtocol TCPIP\r\n    IP_Address DHCP\r\n";
+
+    EXPECT_EQ("Link Driver AUTO\r\n\r\n", edited(cfg, [](config_text &t) { config_text_remove(&t, 2, 10); }));
+    EXPECT_EQ("Protocol TCPIP\r\n    IP_Address DHCP\r\n",
+              edited(cfg, [](config_text &t) { config_text_remove(&t, 0, 2); }));
+    EXPECT_EQ(cfg + "    Bind VIRTIO\r\n",
+              edited(cfg, [](config_text &t) { config_text_append(&t, "    Bind VIRTIO"); }));
+}
