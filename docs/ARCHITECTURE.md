@@ -4540,3 +4540,16 @@ runs Linux. Holding local time, the RTC is rewritten by the kernel within a seco
 Windows does. When DOS64 starts in the hour that repeats as summer time ends, the RTC's local time is taken as the
 first of the two, so the clock may be an hour behind until that hour is over; DOS64 keeps nowhere which of the two the
 RTC was written in. NTP now sets the clock in UTC with `DOS64_SYS_SET_UTC` and no longer has rules of its own.
+
+### D256: The compressors are ports in \DOS64, their other names copies, and streams can be made binary
+
+2026-12-20. M21's compressors are their upstream programs, built with the SDK, each with a patch that gives it a
+DOS64 section beside its Unix and Windows ones: files' details, times and attributes through DOS64's calls,
+consoles told by `dos64_is_console()`, and wildcards, which COMMAND.COM leaves to programs, expanded by the program.
+They go in `\DOS64`, as system programs (D247). Their other names, as BUNZIP2 and BZCAT, which the programs tell
+apart by their own name as on Unix, where they are links, are copies of the same executable: DOS has no links, and a
+batch file would not take part in a pipe as a program does; a copy costs some hundreds of KB. One HELP topic has
+all of a program's names. As DOS's C compilers' libraries have it, the SDK's standard streams are text streams
+(D040), so a program that writes compressed data to stdout turned its LFs into CR LF. The C library gets
+`dos64_set_binary(stream, binary)` in `<dos64/stdio.h>`, as MSVC's `_setmode()`: it writes out what the stream holds
+and puts it in binary or text mode, devices keeping their CR LF; DOS64's name, as D114 asks.
