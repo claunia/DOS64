@@ -135,6 +135,14 @@ static void ask_password(const char *prompt, char *password, size_t size)
     puts("");
 }
 
+/** The printer LPTn or LPTn: names, 1 for LPT1, or 0 when it names none. */
+static unsigned printer_of(const char *name)
+{
+    if(dos64_strnicmp(name, "LPT", 3) || name[3] < '1' || name[3] > '3') return 0;
+
+    return name[4] == '\0' || (name[4] == ':' && name[5] == '\0') ? (unsigned)(name[3] - '0') : 0;
+}
+
 static int list(void)
 {
     dos64_net_use_info info;
@@ -150,7 +158,14 @@ static int list(void)
             puts("\nStatus       Local name     Remote name\n"
                  "-------------------------------------------------------------------------------");
 
-        printf("%-12s %c:             %s\n", info.connected ? "OK" : "Disconnected", 'A' + info.drive - 1, info.unc);
+        char local[8];
+
+        if(info.printer)
+            snprintf(local, sizeof(local), "LPT%u:", info.printer);
+        else
+            snprintf(local, sizeof(local), "%c:", 'A' + info.drive - 1);
+
+        printf("%-12s %-14s %s\n", info.connected ? "OK" : "Disconnected", local, info.unc);
     }
 
     if(n == 0) puts("There are no entries in the list.");
@@ -183,7 +198,7 @@ static int use(int argc, char **argv)
             printf("Error: unknown option %s.\n", a);
             return 1;
         }
-        else if(!drive && !unc && (!strcmp(a, "*") || (a[1] == ':' && a[2] == '\0')))
+        else if(!drive && !unc && (!strcmp(a, "*") || (a[1] == ':' && a[2] == '\0') || printer_of(a)))
             drive = a;
         else if(!unc && a[0] == '\\')
             unc = a;
@@ -191,13 +206,25 @@ static int use(int argc, char **argv)
             password = a;
         else
         {
-            puts("Error: the syntax of this command is NET USE [drive: | *] [\\\\computer\\share [password | ?]]\n"
-                 "       [/USER:[domain\\]name] | NET USE drive: /DELETE");
+            puts("Error: the syntax of this command is NET USE [drive: | * | LPTn:] [\\\\computer\\share\n"
+                 "       [password | ?]] [/USER:[domain\\]name] | NET USE drive: | LPTn: /DELETE");
             return 1;
         }
     }
 
     if(!drive && !unc) return list();
+
+    unsigned printer = drive ? printer_of(drive) : 0;
+
+    if(remove && printer)
+    {
+        int64_t r = dos64_net_unmap_printer(printer);
+
+        if(r < 0) return error(r);
+
+        printf("LPT%u: was deleted successfully.\n", printer);
+        return 0;
+    }
 
     if(remove)
     {
@@ -213,7 +240,8 @@ static int use(int argc, char **argv)
 
     if(!unc) return error(-DOS64_E_BAD_NETWORK_PATH);
 
-    request.drive = drive && *drive != '*' ? (uint8_t)((drive[0] | 0x20) - 'a' + 1) : 0;
+    request.drive   = drive && *drive != '*' && !printer ? (uint8_t)((drive[0] | 0x20) - 'a' + 1) : 0;
+    request.printer = (uint8_t)printer;
     strncpy(request.unc, unc, sizeof(request.unc) - 1);
 
     if(user) user_of(user, &request);
@@ -229,7 +257,8 @@ static int use(int argc, char **argv)
 
     if(r < 0) return error(r);
 
-    if(!drive || *drive == '*') printf("Drive %c: is now connected to %s.\n\n", (int)('A' + r - 1), request.unc);
+    if(!printer && (!drive || *drive == '*'))
+        printf("Drive %c: is now connected to %s.\n\n", (int)('A' + r - 1), request.unc);
 
     puts("The command completed successfully.");
     return 0;
@@ -914,7 +943,8 @@ static int stop(int argc, char **argv)
 
     dos64_net_use_info info = {.size = sizeof(info)};
 
-    if(dos64_net_mapping(0, &info) == 0 && !confirm("This disconnects every network drive. Continue?", yes)) return 1;
+    if(dos64_net_mapping(0, &info) == 0 && !confirm("This disconnects every network drive and printer. Continue?", yes))
+        return 1;
 
     // As NET LOGOFF, keeping the user logged on.
     dos64_net_use who = {.size = sizeof(who)};
@@ -934,11 +964,11 @@ static int stop(int argc, char **argv)
 static void help(const char *command)
 {
     if(command && !dos64_stricmp(command, "USE"))
-        puts("NET USE [drive: | *] [\\\\computer\\share [password | ?]] [/USER:[domain\\]name]\n"
-             "NET USE drive: /DELETE\n"
+        puts("NET USE [drive: | * | LPTn:] [\\\\computer\\share [password | ?]] [/USER:[domain\\]name]\n"
+             "NET USE drive: | LPTn: /DELETE\n"
              "\n"
-             "Connects a share to a drive letter, disconnects one, or alone lists them.\n"
-             "Without /USER:, the user NET LOGON gave is used.");
+             "Connects a share to a drive letter, or a printer share to LPT1: to LPT3:, disconnects\n"
+             "one, or alone lists them. Without /USER:, the user NET LOGON gave is used.");
     else if(command && !dos64_stricmp(command, "LOGON"))
         puts("NET LOGON [[domain\\]user [password | ?]] [/DOMAIN:name]\n"
              "\n"
@@ -947,10 +977,10 @@ static void help(const char *command)
         puts("NET START [WORKSTATION | SERVER]\n"
              "NET STOP [WORKSTATION [/YES] | SERVER]\n"
              "\n"
-             "The workstation is part of DOS64: NET STOP disconnects every network drive.\n"
-             "SERVER is the SMB server, \\DOS64\\SERVER.EXE, sharing what \\DOS64\\SERVER.INI\n"
-             "names: NET START SERVER loads it, NET STOP SERVER ends its connections and\n"
-             "unloads it.");
+             "The workstation is part of DOS64: NET STOP disconnects every network drive\n"
+             "and printer. SERVER is the SMB server, \\DOS64\\SERVER.EXE, sharing what\n"
+             "\\DOS64\\SERVER.INI names: NET START SERVER loads it, NET STOP SERVER ends its\n"
+             "connections and unloads it.");
     else if(command && !dos64_stricmp(command, "USER"))
         puts("NET USER\n"
              "NET USER username\n"
@@ -991,15 +1021,18 @@ static void help(const char *command)
              "\n"
              "    NET CONFIG    Shows the workstation's settings.\n"
              "    NET HELP      Shows the commands, or one: NET HELP USE.\n"
-             "    NET LOGOFF    Disconnects every network drive, and forgets the user.\n"
+             "    NET LOGOFF    Disconnects every network drive and printer, and forgets\n"
+             "                  the user.\n"
              "    NET LOGON     Gives the user NET USE connects as.\n"
              "    NET PASSWORD  Changes a password on a computer.\n"
              "    NET START     Starts the workstation, which DOS64 always runs, or the\n"
              "                  server.\n"
              "    NET SHARE     Lists, adds and removes the server's shares.\n"
-             "    NET STOP      Disconnects every network drive, or stops the server.\n"
+             "    NET STOP      Disconnects every network drive and printer, or stops the\n"
+             "                  server.\n"
              "    NET TIME      Shows a computer's clock, and sets this one's.\n"
-             "    NET USE       Connects shares to drive letters, and lists them.\n"
+             "    NET USE       Connects shares to drive letters and printers, and lists\n"
+             "                  them.\n"
              "    NET USER      Lists, adds and removes the server's accounts.\n"
              "    NET VIEW      Lists a computer's shares.");
 }

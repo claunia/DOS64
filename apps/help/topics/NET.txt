@@ -1,23 +1,24 @@
 .topic NET
 .title NET
-Connects drive letters to the shares of other computers, and runs DOS64's
-SMB server: its shares, its accounts, starting and stopping it. It also
-logs on, changes passwords and reads a server's clock.
+Connects drive letters and printers to the shares of other computers, and
+runs DOS64's SMB server: its shares, its accounts, starting and stopping
+it. It also logs on, changes passwords and reads a server's clock.
 
 NET command [options]
 NET HELP [command]
 NET command /?
 
 Client commands, which need the network client, SMB.SYS:
-  NET USE [drive: | *] [\\computer\share [password | ?]]
+  NET USE [drive: | * | LPTn:] [\\computer\share [password | ?]]
           [/USER:[domain\]name]
-  NET USE drive: /DELETE
-      Connects a share to a drive letter, disconnects one, or alone lists
-      them. * takes the highest free letter.
+  NET USE drive: | LPTn: /DELETE
+      Connects a share to a drive letter, or a printer share to LPT1: to
+      LPT3:, disconnects one, or alone lists them. * takes the highest free
+      letter.
   NET LOGON [[domain\]user [password | ?]] [/DOMAIN:name]
       Gives the user NET USE connects as.
   NET LOGOFF [/YES]
-      Disconnects every network drive, and forgets the user.
+      Disconnects every network drive and printer, and forgets the user.
   NET VIEW \\computer [/USER:[domain\]name]
       Lists a computer's shares.
   NET PASSWORD [oldpassword [newpassword]]
@@ -30,7 +31,7 @@ Client commands, which need the network client, SMB.SYS:
   NET START [WORKSTATION]
   NET STOP [WORKSTATION] [/YES]
       The workstation is part of DOS64; NET STOP disconnects every
-      network drive.
+      network drive and printer.
 
 Server commands, for \DOS64\SERVER.EXE:
   NET START SERVER
@@ -64,15 +65,25 @@ and encryption when the server asks for them, and logs on with NTLMv2.
 
 A connected share is a drive like any other: DIR, COPY and the other
 commands, every program and the DOS programs in the <VDM> use it. NET USE
-alone lists the network drives. Disconnecting a drive with files open on
-it is refused.
+alone lists the network drives and printers. Disconnecting a drive with
+files open on it is refused.
+
+A connected printer share takes what is printed on LPTn, by COPY, PRINT,
+redirection to PRN or LPTn, and programs, instead of the parallel port.
+What is printed goes into a print job on the server, which prints when the
+program closes the printer, when the program ends, or when it asks for it,
+as DOS's network printers did. Tabs become blanks to the next column of
+eight, unless a program sets the printer to binary mode, and a program can
+give a setup string, sent at the start of each job. Disconnecting the
+printer prints the job begun, and gives LPTn back to the port.
 
 NET LOGON keeps a user, domain and password in memory, never on disk. NET
 USE and NET VIEW use them when no /USER: is given; without a logon they
 log on as nobody (anonymously). A password of ? is asked for without
 showing it. NET LOGOFF forgets the logon and disconnects every network
-drive, asking first, and asking again when files are open on them; /YES
-answers yes. NET STOP disconnects every drive but keeps the logon.
+drive and printer, asking first, and asking again when files are open on
+the drives; /YES answers yes. NET STOP disconnects every drive and printer
+but keeps the logon.
 
 NET VIEW needs a computer's name: DOS64 does not browse the workgroup.
 NET PASSWORD and NET TIME use the computer of the first network drive when
@@ -114,6 +125,10 @@ Related: <SERVER>, <SMB.SYS>, <IPCONFIG>, <PING>, <DEVLOAD>
 
   NET USE F: /DELETE
     Disconnects drive F:.
+
+  NET USE LPT1: \\FILESRV\LASER
+    Prints what goes to LPT1 and PRN on the printer share LASER.
+    COPY REPORT.TXT LPT1 then prints REPORT.TXT there.
 
   NET VIEW \\FILESRV
     Lists the shares of FILESRV.
