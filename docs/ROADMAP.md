@@ -1204,6 +1204,8 @@ those made on Linux, `WGET` downloads a file over HTTPS, and the NTP client sets
 The SDK and the DDK come with their documentation, written in AsciiDoc and built with DOS64 so that it follows the
 code it describes.
 
+- [ ] A look and feel like Open Watcom's documentation, for the PDF files: its page layout, fonts, headings and
+      the way it presents functions, with their prototypes, descriptions, return values and examples
 - [ ] Create the SDK's documentation from AsciiDoc
 - [ ] Create the DDK's documentation from AsciiDoc
 - [ ] Write in `AGENTS.md` that the documentation is updated every time the SDK or the DDK is modified
