@@ -69,6 +69,9 @@ void keyboard_remove_leds(keyboard_leds_function function);
 /** The shift state, as the KBD_ flags in kbd/layout.h. */
 uint32_t keyboard_shift_flags(void);
 
+/** A mouse was used, which TimeOut counts as the keys are. */
+void keyboard_mouse_used(void);
+
 /** The access aids' settings now (console/access.h), for ShowSounds. */
 const access_settings *keyboard_access_settings(void);
 

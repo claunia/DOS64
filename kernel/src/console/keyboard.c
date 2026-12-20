@@ -563,6 +563,8 @@ static void aid_sound(void *context, access_sound sound)
 
 const access_settings *keyboard_access_settings(void) { return &aids.settings; }
 
+void keyboard_mouse_used(void) { access_activity(&aids, timer_ticks()); }
+
 /** Whether the layout has a lock key's lock on, for ToggleKeys. */
 static bool aid_lock(void *context, uint8_t key)
 {

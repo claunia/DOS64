@@ -25,6 +25,7 @@
 
 #include "arch/cpu.h"
 #include "console/graphics.h"
+#include "console/keyboard.h"
 #include "console/screen.h"
 #include "core/log.h"
 #include "dev/mouse.h"
@@ -172,6 +173,9 @@ static void report(int device, move_kind kind, int32_t dx, int32_t dy, uint32_t 
     uint32_t down  = 0;
 
     devices[device].down = buttons;
+
+    // The access aids' TimeOut waits until neither the keys nor the mice are used.
+    keyboard_mouse_used();
 
     for(int i = 0; i < MOUSE_DEVICES; i++)
         if(devices[i].present) down |= devices[i].down;

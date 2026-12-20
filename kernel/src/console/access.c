@@ -44,6 +44,10 @@
  * and takes it again. 1 to 4 and 6 to 9 move the pointer that way: a pixel at once, then faster and faster, to the top
  * speed after the time set. / makes the left button the one the others press, * both, - the right; 5 presses it while
  * it is held, + clicks it twice, 0 holds it down and the period lets it go.
+ *
+ * TimeOut turns StickyKeys, MouseKeys, ToggleKeys and the Keyboard Response group off once no key has been pressed and
+ * no mouse used for the time set, so that the next one at the computer finds it as usual; ShowSounds and SerialKeys,
+ * which are set up rather than turned on, stay.
  */
 
 #include "console/access.h"
@@ -87,7 +91,10 @@ void access_defaults(access_settings *settings)
                                   .show_flash            = false,
                                   .serial                = false,
                                   .serial_port           = 1,
-                                  .serial_baud           = 300};
+                                  .serial_baud           = 300,
+                                  .timeout               = false,
+                                  .timeout_minutes       = 10,
+                                  .timeout_sound         = true};
 }
 
 access_shown access_sound_shown(access_sound sound)
@@ -229,6 +236,9 @@ void access_set(access_filter *filter, const access_settings *settings)
     if(filter->settings.sticky && !settings->sticky) drop_modifiers(filter);
     if(filter->settings.mouse && !settings->mouse) mouse_stop(filter);
     if(!filter->settings.mouse && settings->mouse) filter->mouse_pad = true;
+
+    // TimeOut counts from when it is turned on.
+    if(!filter->settings.timeout && settings->timeout) filter->last_used = filter->now;
 
     filter->settings = *settings;
 }
@@ -611,7 +621,8 @@ void access_event(access_filter *filter, kbd_event event, uint64_t now)
     access_filter *f   = filter;
     uint8_t        key = event.key;
 
-    f->now = now;
+    f->now       = now;
+    f->last_used = now;
 
     if(!event.released)
     {
@@ -708,11 +719,35 @@ static void right_shift_held(access_filter *f, uint64_t held)
     }
 }
 
+void access_activity(access_filter *filter, uint64_t now) { filter->last_used = now; }
+
+/** TimeOut: the aids someone turned on and left go off, so that the next one at the computer finds it as usual. */
+static void time_out(access_filter *f)
+{
+    access_settings *s = &f->settings;
+
+    if(!s->sticky && !s->mouse && !s->toggle && !s->response) return;
+
+    if(s->sticky) drop_modifiers(f);
+    if(s->mouse) mouse_stop(f);
+
+    s->sticky = s->mouse = s->toggle = s->response = false;
+    f->repeat_key                                  = 0;
+
+    if(s->timeout_sound) sound(f, ACCESS_SOUND_OFF);
+}
+
 void access_tick(access_filter *filter, uint64_t now)
 {
     access_filter *f = filter;
 
     f->now = now;
+
+    if(f->settings.timeout && now - f->last_used >= (uint64_t)f->settings.timeout_minutes * 60000)
+    {
+        time_out(f);
+        f->last_used = now;
+    }
 
     if(f->settings.mouse) mouse_tick(f);
 

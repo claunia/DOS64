@@ -83,16 +83,19 @@ extern "C"
         uint32_t repeat_delay;           ///< RepeatKeys: milliseconds a key is held before it repeats.
         uint32_t slow;                   ///< SlowKeys: milliseconds a key is held before it is taken; 0 for off.
         bool     slow_click;             ///< SlowKeys: a click when a key is pressed, and another when it is taken.
-        uint32_t bounce;       ///< BounceKeys: milliseconds after its release a key is not taken again; 0 for off.
-        bool     mouse;        ///< MouseKeys is on.
-        bool     mouse_sound;  ///< The sirens when left Alt, left Shift and Num Lock turn it on or off.
-        uint32_t mouse_speed;  ///< MouseKeys: the pointer's top speed, in pixels a second.
-        uint32_t mouse_ramp;   ///< MouseKeys: milliseconds a key is held before the pointer reaches its top speed.
-        bool     show_note;    ///< ShowSounds: a symbol in the top left corner for each sound.
-        bool     show_flash;   ///< ShowSounds: the screen flashes for each sound instead.
-        bool     serial;       ///< SerialKeys takes its port.
-        uint8_t  serial_port;  ///< SerialKeys: 1 to 4, for COM1 to COM4.
-        uint32_t serial_baud;  ///< SerialKeys: 300, 600, 1200, 2400, 4800 or 9600.
+        uint32_t bounce;           ///< BounceKeys: milliseconds after its release a key is not taken again; 0 for off.
+        bool     mouse;            ///< MouseKeys is on.
+        bool     mouse_sound;      ///< The sirens when left Alt, left Shift and Num Lock turn it on or off.
+        uint32_t mouse_speed;      ///< MouseKeys: the pointer's top speed, in pixels a second.
+        uint32_t mouse_ramp;       ///< MouseKeys: milliseconds a key is held before the pointer reaches its top speed.
+        bool     show_note;        ///< ShowSounds: a symbol in the top left corner for each sound.
+        bool     show_flash;       ///< ShowSounds: the screen flashes for each sound instead.
+        bool     serial;           ///< SerialKeys takes its port.
+        uint8_t  serial_port;      ///< SerialKeys: 1 to 4, for COM1 to COM4.
+        uint32_t serial_baud;      ///< SerialKeys: 300, 600, 1200, 2400, 4800 or 9600.
+        bool     timeout;          ///< TimeOut turns the aids off once the keyboard and mouse are left alone.
+        uint32_t timeout_minutes;  ///< TimeOut: 5, 10, 15 or 30.
+        bool     timeout_sound;    ///< TimeOut: a siren when it turns them off.
     } access_settings;
 
     /** Passes a key event on, to the layout. */
@@ -155,6 +158,7 @@ extern "C"
         uint8_t         move_key;        ///< The keypad key moving the pointer, or 0.
         uint64_t        move_since;      ///< When it was pressed.
         int64_t         moved;           ///< Pixels it has moved the pointer.
+        uint64_t        last_used;       ///< When a key was last pressed or let go, or a mouse moved, for TimeOut.
     } access_filter;
 
     /** AccessDOS's settings: every aid off, with the sounds and choices it starts with. */
@@ -184,6 +188,9 @@ extern "C"
 
     /** The time passing, @p now milliseconds, for what keys held do: called every few milliseconds. */
     void access_tick(access_filter *filter, uint64_t now);
+
+    /** A mouse was used, at @p now, for TimeOut: the keys tell it themselves. */
+    void access_activity(access_filter *filter, uint64_t now);
 
 #ifdef __cplusplus
 }

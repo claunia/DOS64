@@ -4182,3 +4182,9 @@ pointer where they say. It takes AccessDOS's commands and key names, in either c
 shifted symbols, typed with Shift, and carriage return, tab and backspace, which aids send; a command it cannot make
 out beeps short, three NULs reset it, and three bytes in a row with errors reset it to 300 baud with a long beep.
 The timer's tick follows the settings, taking the port or giving it back, in deferred work.
+
+TimeOut turns StickyKeys, MouseKeys, ToggleKeys and the Keyboard Response group off, with a down-siren as set, once
+neither a key has been pressed or let go, on any keyboard or through SerialKeys, nor a mouse used (the kernel's mouse
+tells the aids of every report) for the time set: off by default, 10 minutes, AccessDOS's choices being 5, 10, 15 and
+30. It counts from the last use, or from when it is turned on; ShowSounds and SerialKeys, which are set up rather than
+turned on, and TimeOut itself, stay as they are.

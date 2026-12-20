@@ -21,7 +21,7 @@
  * @brief Tests of the keyboard's access aids: StickyKeys's latching, locking, chords, sounds, and turning it on and
  *        off; ToggleKeys's beeps, and Num Lock held to turn it on and off; the Keyboard Response group's SlowKeys,
  *        BounceKeys and RepeatKeys, and the right Shift held to turn it on and off; MouseKeys's pointer and buttons;
- *        what ShowSounds shows for each sound.
+ *        what ShowSounds shows for each sound; TimeOut.
  */
 
 #include <cstdio>
@@ -159,6 +159,9 @@ TEST(Access, Defaults)
     EXPECT_FALSE(s.serial);
     EXPECT_EQ(s.serial_port, 1);
     EXPECT_EQ(s.serial_baud, 300u);
+    EXPECT_FALSE(s.timeout);
+    EXPECT_EQ(s.timeout_minutes, 10u);
+    EXPECT_TRUE(s.timeout_sound);
 }
 
 TEST(Access, OffPassesEverything)
@@ -705,6 +708,55 @@ TEST(Access, ShowSoundsSymbols)
         EXPECT_EQ(glyphs[0], expected[shown][0]) << shown;
         EXPECT_EQ(glyphs[1], expected[shown][1]) << shown;
     }
+}
+
+TEST(Access, TimeOut)
+{
+    Filter f;
+
+    // StickyKeys on, and TimeOut at 5 minutes, which counts from when it is turned on.
+    f.now = 1000000;
+    f.Sticky();
+    f.Tap(KEY_LEFT_CTRL);
+    f.Take();
+
+    access_settings s = f.filter.settings;
+
+    s.timeout         = true;
+    s.timeout_minutes = 5;
+    access_set(&f.filter, &s);
+
+    // A key at 4 minutes puts it off; so does a mouse at 8.
+    f.Wait(4 * 60000);
+    f.Tap(A);
+    f.Wait(4 * 60000);
+    access_activity(&f.filter, f.now);
+    f.Wait(5 * 60000 - 1);
+    EXPECT_TRUE(f.filter.settings.sticky);
+    f.Take();
+
+    // Five minutes with neither: the aids go off, the modifier latched let go, with the siren.
+    f.Tap(KEY_LEFT_SHIFT);
+    f.Take();
+    f.Wait(5 * 60000);
+    EXPECT_FALSE(f.filter.settings.sticky);
+    EXPECT_EQ(f.Take(), (Out{"-2A", "OFF"}));
+
+    // With nothing on, it stays quiet.
+    f.Wait(20 * 60000);
+    EXPECT_EQ(f.Take(), Out{});
+
+    // MouseKeys, ToggleKeys and the group go off too, silently without its sound; TimeOut itself stays.
+    f.filter.settings.mouse         = true;
+    f.filter.settings.toggle        = true;
+    f.filter.settings.response      = true;
+    f.filter.settings.timeout_sound = false;
+    f.Wait(5 * 60000);
+    EXPECT_FALSE(f.filter.settings.mouse);
+    EXPECT_FALSE(f.filter.settings.toggle);
+    EXPECT_FALSE(f.filter.settings.response);
+    EXPECT_TRUE(f.filter.settings.timeout);
+    EXPECT_EQ(f.Take(), Out{});
 }
 
 }  // namespace
