@@ -95,6 +95,14 @@ int64_t dos64_keyboard_raw(int mode)
 int64_t dos64_keyboard_events(uint16_t *events, size_t count)
 { return dos64_syscall(DOS64_SYS_KEYBOARD_EVENTS, (uint64_t)events, count, 0, 0, 0, 0); }
 
+int64_t dos64_get_utc(void) { return dos64_syscall(DOS64_SYS_GET_UTC, 0, 0, 0, 0, 0, 0); }
+
+int64_t dos64_set_utc(int64_t microseconds)
+{ return dos64_syscall(DOS64_SYS_SET_UTC, (uint64_t)microseconds, 0, 0, 0, 0, 0); }
+
+int64_t dos64_time_zone_info(dos64_time_zone *zone)
+{ return dos64_syscall(DOS64_SYS_TIME_ZONE, (uint64_t)zone, 0, 0, 0, 0, 0); }
+
 int64_t dos64_keyboard_keys(dos64_key_event *events, size_t count, uint64_t milliseconds)
 { return dos64_syscall(DOS64_SYS_KEYBOARD_KEYS, (uint64_t)events, count, milliseconds, 0, 0, 0); }
 

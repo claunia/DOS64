@@ -241,6 +241,12 @@ extern "C"
     int64_t        dos64_set_time(const dos64_time *time);
     /** Milliseconds since start-up. */
     int64_t        dos64_ticks(void);
+    /** UTC now, in microseconds since 1970 (D255). */
+    int64_t        dos64_get_utc(void);
+    /** Sets the clock from UTC, in microseconds since 1970; the kernel keeps local time in TZ='s zone. */
+    int64_t        dos64_set_utc(int64_t microseconds);
+    /** The time zone and the local time in force now; set @p zone's size first. */
+    int64_t        dos64_time_zone_info(dos64_time_zone *zone);
     /** Microseconds since start-up, on the clock of dos64_ticks(). */
     int64_t        dos64_microseconds(void);
     /** Waits. */
