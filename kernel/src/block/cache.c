@@ -29,7 +29,8 @@ static uint32_t bucket_of(const void *device, uint64_t sector)
 {
     uint64_t h = (uint64_t)(uintptr_t)device * 0x9E3779B97F4A7C15ULL ^ sector * 0xC2B2AE3D27D4EB4FULL;
 
-    return (uint32_t)(h >> 56) % CACHE_HASH_BUCKETS;
+    // The high half: a multiplication mixes the low bits into the high ones, not the other way round.
+    return (uint32_t)(h >> 32) % CACHE_HASH_BUCKETS;
 }
 
 static void unlink_lru(cache *c, cache_entry *e)
