@@ -31,6 +31,7 @@ add_executable(configure
     hardware.c
     network.c
     screen.c
+    startup.c
     system.c
     time.c
     "${lib}/base/src/string.c"

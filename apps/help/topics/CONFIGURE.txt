@@ -96,6 +96,16 @@ Master Key        Changing the keys or turning security off needs it.
 Security keys     The new Master Key and User Key, each typed twice, shown
                   as stars.
 
+Start-up:
+Sound volumes     With a sound card's driver chosen: MIXER /LOAD in
+                  AUTOEXEC.BAT, which sets the volumes and devices MIXER
+                  saved.
+MAXVIEW at start-up
+                  MAXVIEW, the graphical shell, as AUTOEXEC.BAT's last
+                  line. Whenever MAXVIEW is started there, CONFIGURE moves
+                  it to the end of the file, as the lines after it would
+                  wait for it to be left.
+
 Review:
 Changes    What is done at once, as disk security, then every line each
            file gains (+) and loses (-), file by file. Write does what is
@@ -122,4 +132,4 @@ settings take effect when DOS64 starts again.
 
 Related: <CONFIG.SYS>, <COUNTRY>, <KEYB>, <TZ>, <RTC>, <NTP>, <MODE>,
 <ANSI.SYS>, <INSTALLHW>, <NE2000.SYS>, <UNDELETE>, <MIRROR>, <XDF>,
-<IPCONFIG>, <SERVER>, <LOGIN>, <AUTOEXEC.BAT>
+<IPCONFIG>, <SERVER>, <LOGIN>, <MIXER>, <MAXVIEW>, <AUTOEXEC.BAT>

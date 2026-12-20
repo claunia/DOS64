@@ -95,6 +95,22 @@ unsigned configure_network_drivers(const char **names, unsigned max)
     return count;
 }
 
+bool configure_sound(void)
+{
+    // DOS64's sound card drivers.
+    static const char *const sound_drivers[] = {"AC97", "HDA"};
+
+    for(size_t i = 0; i < sizeof(sound_drivers) / sizeof(sound_drivers[0]); i++)
+    {
+        int d = find(sound_drivers[i]);
+
+        if(d >= 0 ? c.checks[d] : config_find_device(configure_original(FILE_CONFIG), sound_drivers[i]) >= 0)
+            return true;
+    }
+
+    return false;
+}
+
 bool configure_network(void)
 {
     const char *names[1];
