@@ -1391,7 +1391,24 @@ as well as at its prompt.
 
 ---
 
-## M26. Video drivers
+## M26. Installable file systems
+
+File systems that DOS64 reads from drivers loaded only when they are needed, beside the FAT, exFAT and ISO 9660 that
+the kernel has built in, so that the disks of Windows and Linux can be read.
+
+- [ ] Installable file systems: file system drivers as `.IFS` files, loaded by a new `IFS=` directive in CONFIG.SYS,
+      or by the kernel itself, only when it finds a drive with a file system that one of DOS64's `.IFS` drivers reads
+- [ ] NTFS, read-only, as `NTFS.IFS`
+- [ ] ext4, read-only, as `EXT4.IFS`
+- [ ] btrfs, read-only, as `BTRFS.IFS`
+
+**Exit criteria:** in LEMU, disks formatted with NTFS, ext4 and btrfs on Windows and Linux get drive letters, with
+their drivers loaded by `IFS=` and by the kernel when it finds them, and `DIR` and `COPY` read their files, long
+names included, as they are on the systems that wrote them.
+
+---
+
+## M27. Video drivers
 
 DOS64 draws on the framebuffer the firmware's GOP leaves it, in the mode the loader chose before leaving UEFI's boot
 services (D012, D076), as Linux's efifb and simpledrm do: it works on every UEFI computer, but the mode cannot change
@@ -1512,11 +1529,6 @@ Wanted someday, not scheduled in any milestone.
       AFP 2.x and 3.x, DHX2 logon), long names and resource forks kept out of the way of DOS programs
 - [ ] virtio-blk disk driver: QEMU's virtio disks (`virtio-blk-pci`, legacy, transitional and modern) as block
       devices with drive letters, as AHCI and NVMe disks have
-- [ ] Installable file systems: file system drivers as `.IFS` files, loaded by a new `IFS=` directive in CONFIG.SYS,
-      or by the kernel itself, only when it finds a drive with a file system that one of DOS64's `.IFS` drivers reads
-- [ ] NTFS, read-only, as `NTFS.IFS`
-- [ ] ext4, read-only, as `EXT4.IFS`
-- [ ] btrfs, read-only, as `BTRFS.IFS`
 - [ ] A disk I/O speed benchmark in `tests/`: sequential and random reads and writes through the file system and
       the block layer, showing the throughput of each on the console
 - [ ] A resident VDM, after M19's file reading speed task: `VDM /LOAD` in `AUTOEXEC.BAT` starts DOSBox once, with
