@@ -240,12 +240,13 @@ int configure_field_page(const char *title, const char *explanation, const char 
 
         controls[n++]  = (tui_control){.kind = TUI_LABEL, .row = top, .column = 2, .label = text};
         unsigned field = n;
-        controls[n++]  = (tui_control){.kind   = TUI_FIELD,
-                                       .row    = top + 2,
-                                       .column = 4,
-                                       .width  = 60,
-                                       .text   = edited,
-                                       .size   = size < sizeof(edited) ? size : sizeof(edited)};
+        controls[n++]  = (tui_control){.kind       = TUI_FIELD,
+                                       .row        = top + 2,
+                                       .column     = 4,
+                                       .width      = 60,
+                                       .text       = edited,
+                                       .size       = size < sizeof(edited) ? size : sizeof(edited),
+                                       .select_all = true};
         n              = configure_buttons(controls, n, rows - 3, first, "&Next");
 
         int  r = configure_run(title, controls, n, rows, (int)field);
@@ -302,13 +303,14 @@ int configure_fields_page(const char *title, const char *explanation, const char
 
             if(!i) first_field = n;
 
-            controls[n++] = (tui_control){.kind   = TUI_FIELD,
-                                          .row    = top + step * (int)i,
-                                          .column = 30,
-                                          .width  = 38,
-                                          .text   = edited[i],
-                                          .size   = size,
-                                          .secret = secret};
+            controls[n++] = (tui_control){.kind       = TUI_FIELD,
+                                          .row        = top + step * (int)i,
+                                          .column     = 30,
+                                          .width      = 38,
+                                          .text       = edited[i],
+                                          .size       = size,
+                                          .secret     = secret,
+                                          .select_all = !i};
         }
 
         n = configure_buttons(controls, n, rows - 3, first, "&Next");
@@ -497,12 +499,13 @@ bool configure_setting_dialog(const char *title, const char *help, const char *d
              .count    = count,
              .selected = chosen,
              .top      = chosen > 2 ? chosen - 2 : 0}
-                  : (tui_control){.kind   = TUI_FIELD,
-             .row    = 10,
-             .column = 12,
-             .width  = 58,
-             .text   = typed,
-             .size   = size < sizeof(typed) ? size : sizeof(typed)},
+                  : (tui_control){.kind       = TUI_FIELD,
+             .row        = 10,
+             .column     = 12,
+             .width      = 58,
+             .text       = typed,
+             .size       = size < sizeof(typed) ? size : sizeof(typed),
+             .select_all = true},
             {.kind = TUI_CANVAS, .row = 15, .column = 4, .width = 68, .height = 3},
             {.kind = TUI_BUTTON, .row = 19, .column = 4, .label = "OK", .id = 1, .is_default = true},
             {.kind = TUI_BUTTON, .row = 19, .column = 16, .label = "&Default", .id = 2},
@@ -700,6 +703,7 @@ static int summary_page(bool first)
                                   .row    = 1,
                                   .column = 2,
                                   .label  = "These changes will be made; + is a line added, - a line taken out:"};
+    unsigned list = n;
     controls[n++] = (tui_control){.kind   = TUI_LIST,
                                   .row    = 3,
                                   .column = 2,
@@ -713,7 +717,8 @@ static int summary_page(bool first)
                                   .label  = "They work from the next start; VDM.INI's from the next DOS program."};
     n             = configure_buttons(controls, n, rows - 3, first, "&Write");
 
-    return configure_run("Changes", controls, n, rows, (int)n - 2);
+    // The list has the focus, to be read with the arrows and Page Down at once; Enter still writes.
+    return configure_run("Changes", controls, n, rows, (int)list);
 }
 
 /// The index: the categories, to go to one at once.

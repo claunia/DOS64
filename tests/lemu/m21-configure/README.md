@@ -25,13 +25,15 @@ Note the size of `build/uefi-debug/lemu/disk-serial.log` before the restart in s
    - Country `049 Germany`; Code page `850 (the country's own)`; Keyboard `GR`, chosen for Germany.
    - Time zone area `E` for Europe; Time zone `M` for Madrid; Hardware clock: UTC.
    - Screen: `50 lines` (Alt+5); ANSI.SYS: Load it (Alt+L).
-   - Ctrl+C checking: On. Disk cache: empty. Open files: `40` read from CONFIG.SYS, changed to `200`. Last drive.
+   - Ctrl+C checking: On. Disk cache: empty. Open files: `40` read from CONFIG.SYS, shown selected, replaced by
+     `200`. Last drive.
      Num Lock: On. Command interpreter: empty. Start-up switches.
    - Start-up log: the screen (Alt+C), COM1 left to programs. Graphics mode, runtime services and EDID as they are.
    - Drivers: `E1000E.SYS` checked for `PCI 00:02.0 8086:10D3, network`, and HDA.SYS for the HD Audio controller; USB
      devices' drivers say their device is not plugged in.
    - Network, there now: Network card DHCP; File server No.
-   - Serial ports: COM1 is offered, as the log is not to go there: speed `9600`. COM2: `19200`, parity `e`, data `7`.
+   - Serial ports: COM1 is offered, as the log is not to go there: speed `9600`. COM2: `19200`, parity `e`, data `7`;
+     Tab selects each field's text, which what is typed replaces.
    - Delete protection: Delete Sentry; Protected drives `C:`; days 7 and space 20 as they are; MIRROR at start-up:
      Yes; Drives MIRROR saves `C:`; XDF diskettes: Yes; Disk security: leave it off.
    - VDM settings: `S` to `[sblaster] sbtype`, Change: the list's highlighted choice is explained under it (sbpro1:
@@ -40,7 +42,7 @@ Note the size of `build/uefi-debug/lemu/disk-serial.log` before the restart in s
      ANSI.SYS is chosen.
    - COMMAND.INI: `N` to NoClobber, Change: Yes and No each explained; Yes.
    - Sound volumes: Yes; MAXVIEW at start-up: No.
-3. The Changes page (Shift+Tab twice to its list, then Page Down) lists:
+3. The Changes page, its list focused for the arrows and Page Down, lists:
    - CONFIG.SYS: `- FILES=40`, `+ FILES=200`, `+ COUNTRY=049,850`, `+ TZ=Europe/Madrid`, `+ RTC=UTC`,
      `+ DEVICE=C:\DOS64\ANSI.SYS`, `+ BREAK=ON`, `+ NUMLOCK=ON`, `+ DEVICE=C:\DOS64\E1000E.SYS`,
      `+ DEVICE=C:\DOS64\HDA.SYS`.
