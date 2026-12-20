@@ -20,12 +20,13 @@
  * @file nvme.c
  * @brief NVM Express controllers: each namespace is a disk.
  *
- * Each controller has its admin queue pair and one I/O queue pair, every queue one page, and runs one command at a
- * time, since the system does one thing at a time. Data moves through a physically contiguous bounce buffer of up to
- * 1 MiB, described by PRP entries and, past two pages, by a PRP list made once for it: any caller buffer works,
- * whatever its alignment and wherever it is. Completions are signalled by MSI-X, or MSI, on one vector per
- * controller; without either they are found by polling on each timer tick. Namespaces are named nvme<c>n<id>, as
- * nvme0n1, and their partitions get drive letters like those of any other disk.
+ * Each controller has its admin queue pair and one I/O queue pair, every queue one page, and runs one transfer at a
+ * time, since the system does one thing at a time; a transfer's megabyte goes as several commands at once when the
+ * controller takes less in one. Data moves through a physically contiguous bounce buffer of up to 1 MiB, each
+ * command's part of it described by PRP entries and, past two pages, by a PRP list made once for it: any caller
+ * buffer works, whatever its alignment and wherever it is. Completions are signalled by MSI-X, or MSI, on one vector
+ * per controller; without either they are found by polling on each timer tick. Namespaces are named nvme<c>n<id>,
+ * as nvme0n1, and their partitions get drive letters like those of any other disk.
  */
 
 #include <base/format.h>
@@ -86,9 +87,10 @@
 // Status, as the status field of a completion without its phase bit: type in bits 8-10, code in bits 0-7.
 #define STATUS_WRITE_PROTECTED 0x020
 
-#define QUEUE_ENTRIES 64  ///< Of each queue: 64 submission entries fill a page.
+#define QUEUE_ENTRIES 64             ///< Of each queue: 64 submission entries fill a page.
 #define BOUNCE_MAX    (1024 * 1024)  ///< Its 255 pages after the first fit a PRP list of one page.
 #define BOUNCE_MIN    (64 * 1024)
+#define MAX_PARTS     16     ///< Commands of one transfer given to the controller at once.
 #define TIMEOUT_IO    5000   ///< Milliseconds for a command.
 #define TIMEOUT_FLUSH 30000  ///< Milliseconds for a flush, which may write a large cache.
 #define POLL_SPINS    20000  ///< Looks at a completion queue without interrupts before waiting for a tick.
@@ -162,7 +164,9 @@ struct controller
     uint8_t          *bounce;
     uint64_t          bounce_physical;
     uint32_t          bounce_size;
-    uint64_t          prp_list_physical;  ///< PRP entries of the bounce buffer's pages after the first.
+    uint32_t          command_bytes;      ///< What a command moves at most: the controller's MDTS, or less.
+    uint32_t          parts;              ///< Commands given at once, each with a part of the bounce buffer.
+    uint64_t          prp_list_physical;  ///< A page for each part: the PRP entries of its pages after the first.
     uint8_t          *identify;           ///< A page for identify data.
     uint64_t          identify_physical;
 };
@@ -202,24 +206,32 @@ static bool wait_status(controller *c, uint32_t mask, uint32_t value, uint32_t m
 static void interrupt(interrupt_frame *frame) { (void)frame; }
 
 /**
- * Submits a command to @p q and waits for its completion.
- * @return BLOCK_OK, BLOCK_TIMEOUT, or BLOCK_ERROR with the status field in @p status.
+ * Submits @p count commands to @p q at once and waits for the completion of each: the controller works on them
+ * together, which is what makes a drive that takes little in a command as fast as one that takes much.
+ * @return BLOCK_OK, BLOCK_TIMEOUT, or BLOCK_ERROR with the status field of the first that failed in @p status.
  */
-static block_status execute(controller *c, queue *q, submission *command, uint32_t timeout, uint16_t *status)
+static block_status execute_many(controller *c, queue *q, submission *commands, uint32_t count, uint32_t timeout,
+                                 uint16_t *status)
 {
-    uint16_t id = c->next_id++;
+    uint16_t first = c->next_id;
 
-    *status     = 0;
-    command->id = id;
-    base_memcpy(&q->sq[q->sq_tail], command, sizeof(*command));
-    q->sq_tail = (uint16_t)((q->sq_tail + 1) % QUEUE_ENTRIES);
+    *status = 0;
+
+    for(uint32_t i = 0; i < count; i++)
+    {
+        commands[i].id = c->next_id++;
+        base_memcpy(&q->sq[q->sq_tail], &commands[i], sizeof(commands[i]));
+        q->sq_tail = (uint16_t)((q->sq_tail + 1) % QUEUE_ENTRIES);
+    }
+
     __atomic_thread_fence(__ATOMIC_SEQ_CST);
     write32(c, REG_SQ0TDBL + (2 * q->id) * c->doorbell_stride, q->sq_tail);
 
-    uint64_t until = timer_ticks() + timeout;
-    uint32_t spins = 0;
+    uint64_t     until = timer_ticks() + timeout;
+    uint32_t     spins = 0, ended = 0;
+    block_status result = BLOCK_OK;
 
-    for(;;)
+    while(ended < count)
     {
         volatile completion *entry = &q->cq[q->cq_head];
 
@@ -241,20 +253,22 @@ static block_status execute(controller *c, queue *q, submission *command, uint32
             write32(c, REG_SQ0TDBL + (2 * q->id + 1) * c->doorbell_stride, q->cq_head);
 
             // A completion of a command that timed out earlier is passed over.
-            if(done != id) continue;
+            if((uint16_t)(done - first) >= count) continue;
 
-            if(field & 0x7FF)
+            ended++;
+
+            if((field & 0x7FF) && result == BLOCK_OK)
             {
                 *status = field & 0x7FF;
-                return BLOCK_ERROR;
+                result  = BLOCK_ERROR;
             }
 
-            return BLOCK_OK;
+            continue;
         }
 
         if(timer_ticks() >= until)
         {
-            klog("nvme", "nvme%u: command %02x on queue %u timed out", c->index, command->opcode, q->id);
+            klog("nvme", "nvme%u: command %02x on queue %u timed out", c->index, commands[0].opcode, q->id);
             return BLOCK_TIMEOUT;
         }
 
@@ -277,64 +291,86 @@ static block_status execute(controller *c, queue *q, submission *command, uint32
         else
             cpu_wait_for_interrupt();
     }
+
+    return result;
 }
+
+/** Submits one command to @p q and waits for its completion. */
+static block_status execute(controller *c, queue *q, submission *command, uint32_t timeout, uint16_t *status)
+{ return execute_many(c, q, command, 1, timeout, status); }
 
 static block_status admin(controller *c, submission *command, uint16_t *status)
 { return execute(c, &c->admin, command, TIMEOUT_IO, status); }
 
-/** Points the command's PRP entries at the first @p bytes of the bounce buffer. */
-static void set_prps(controller *c, submission *command, uint32_t bytes)
+/** Points the command's PRP entries at @p bytes of the bounce buffer's @p part th part of command_bytes. */
+static void set_prps(controller *c, submission *command, uint32_t part, uint32_t bytes)
 {
-    command->prp1 = c->bounce_physical;
+    uint64_t at = c->bounce_physical + (uint64_t)part * c->command_bytes;
+
+    command->prp1 = at;
 
     if(bytes > PAGE_SIZE * 2)
-        command->prp2 = c->prp_list_physical;
+        command->prp2 = c->prp_list_physical + (uint64_t)part * PAGE_SIZE;
     else if(bytes > PAGE_SIZE)
-        command->prp2 = c->bounce_physical + PAGE_SIZE;
+        command->prp2 = at + PAGE_SIZE;
 }
 
 static block_status transfer(namespace_ *ns, const block_request *request)
 {
     controller *c           = ns->nvme;
     uint32_t    sector_size = ns->device.sector_size;
-    uint32_t    per_command = c->bounce_size / sector_size;
+    uint32_t    per_command = c->command_bytes / sector_size;
     uint8_t    *buffer      = request->buffer;
     bool        write       = request->operation == BLOCK_WRITE;
 
     if(per_command > 65536) per_command = 65536;
 
+    // The bounce buffer's worth at a time, as commands of what the controller takes in one, all given at once.
     for(uint32_t done = 0; done < request->count;)
     {
-        uint32_t count = request->count - done;
+        submission commands[MAX_PARTS];
+        uint32_t   parts = 0, sectors = 0;
 
-        if(count > per_command) count = per_command;
+        base_memset(commands, 0, sizeof(commands));
 
-        uint32_t   bytes = count * sector_size;
-        uint64_t   lba   = request->sector + done;
-        submission cmd   = {.opcode = write ? NVM_WRITE : NVM_READ,
-                            .nsid   = ns->nsid,
-                            .cdw10  = (uint32_t)lba,
-                            .cdw11  = (uint32_t)(lba >> 32),
-                            .cdw12  = count - 1};
-        uint16_t   status;
+        while(parts < c->parts && done + sectors < request->count)
+        {
+            uint32_t count = request->count - done - sectors;
 
-        set_prps(c, &cmd, bytes);
+            if(count > per_command) count = per_command;
 
-        if(write) base_memcpy(c->bounce, buffer + (uint64_t)done * sector_size, bytes);
+            uint64_t lba = request->sector + done + sectors;
 
-        block_status result = execute(c, &c->io, &cmd, TIMEOUT_IO, &status);
+            commands[parts] = (submission){.opcode = write ? NVM_WRITE : NVM_READ,
+                                           .nsid   = ns->nsid,
+                                           .cdw10  = (uint32_t)lba,
+                                           .cdw11  = (uint32_t)(lba >> 32),
+                                           .cdw12  = count - 1};
+            set_prps(c, &commands[parts], parts, count * sector_size);
+
+            if(write)
+                base_memcpy(c->bounce + (size_t)parts * c->command_bytes,
+                            buffer + (uint64_t)(done + sectors) * sector_size, (size_t)count * sector_size);
+
+            sectors += count;
+            parts++;
+        }
+
+        uint16_t     status;
+        block_status result = execute_many(c, &c->io, commands, parts, TIMEOUT_IO, &status);
 
         if(result != BLOCK_OK)
         {
             klog("nvme", "%s: %s of %u sectors at %llu failed, status %03x", ns->device.name, write ? "write" : "read",
-                 count, (unsigned long long)lba, status);
+                 sectors, (unsigned long long)(request->sector + done), status);
 
             return status == STATUS_WRITE_PROTECTED ? BLOCK_WRITE_PROTECTED : result;
         }
 
-        if(!write) base_memcpy(buffer + (uint64_t)done * sector_size, c->bounce, bytes);
+        // Every part but the last is full, so the parts follow each other in the bounce buffer as on the disk.
+        if(!write) base_memcpy(buffer + (uint64_t)done * sector_size, c->bounce, (size_t)sectors * sector_size);
 
-        done += count;
+        done += sectors;
     }
 
     return BLOCK_OK;
@@ -572,13 +608,16 @@ static bool create_io_queues(controller *c, bool interrupts)
     return true;
 }
 
-/** Makes the bounce buffer and its PRP list, as large as the controller takes in one command, up to BOUNCE_MAX. */
+/**
+ * Makes the bounce buffer, of BOUNCE_MAX, as parts of what the controller takes in one command, MAX_PARTS at most,
+ * and a PRP list for each part.
+ */
 static bool alloc_bounce(controller *c, uint8_t mdts)
 {
-    uint32_t size = BOUNCE_MAX;
+    uint32_t size = BOUNCE_MAX, command = BOUNCE_MAX;
 
     // MDTS gives the largest transfer as a power of two of the smallest page size, which is 4 KiB (CAP.MPSMIN 0).
-    if(mdts && mdts < 32 && (PAGE_SIZE << mdts) < size) size = (uint32_t)(PAGE_SIZE << mdts);
+    if(mdts && mdts < 32 && (PAGE_SIZE << mdts) < command) command = (uint32_t)(PAGE_SIZE << mdts);
 
     uint64_t bounce = pmm_alloc(size / PAGE_SIZE);
 
@@ -589,21 +628,30 @@ static bool alloc_bounce(controller *c, uint8_t mdts)
         bounce = pmm_alloc(size / PAGE_SIZE);
     }
 
-    uint32_t pages = size / PAGE_SIZE;
-    uint64_t list  = pmm_alloc(1);
+    if(command > size) command = size;
 
-    if(!bounce || !list) return false;
+    uint32_t parts = size / command < MAX_PARTS ? size / command : MAX_PARTS;
+    uint64_t lists = pmm_alloc(parts);
+
+    if(!bounce || !lists) return false;
 
     c->bounce            = phys_to_virt(bounce);
     c->bounce_physical   = bounce;
-    c->bounce_size       = size;
-    c->prp_list_physical = list;
+    c->bounce_size       = parts * command;
+    c->command_bytes     = command;
+    c->parts             = parts;
+    c->prp_list_physical = lists;
 
-    uint64_t *entries = phys_to_virt(list);
+    // Each part's list names its pages after the first.
+    for(uint32_t part = 0; part < parts; part++)
+    {
+        uint64_t *entries = phys_to_virt(lists + (uint64_t)part * PAGE_SIZE);
 
-    base_memset(entries, 0, PAGE_SIZE);
+        base_memset(entries, 0, PAGE_SIZE);
 
-    for(uint32_t i = 1; i < pages; i++) entries[i - 1] = bounce + i * PAGE_SIZE;
+        for(uint32_t i = 1; i < command / PAGE_SIZE; i++)
+            entries[i - 1] = bounce + (uint64_t)part * command + (uint64_t)i * PAGE_SIZE;
+    }
 
     return true;
 }
@@ -689,9 +737,10 @@ static void init_controller(const pci_device *pci)
     if(!alloc_bounce(c, mdts)) return;
 
     klog("nvme",
-         "nvme%u: controller %02x:%02x.%u, NVMe %u.%u, \"%s\", serial \"%s\", %u namespaces, %s, %u KiB a transfer",
+         "nvme%u: controller %02x:%02x.%u, NVMe %u.%u, \"%s\", serial \"%s\", %u namespaces, %s, %u commands of %u KiB "
+         "at once",
          c->index, pci->bus, pci->device, pci->function, version >> 16, (version >> 8) & 0xFF, model, serial, count,
-         c->interrupts, c->bounce_size >> 10);
+         c->interrupts, c->parts, c->command_bytes >> 10);
 
     if(!create_io_queues(c, c->signalled)) return;
 
