@@ -1154,7 +1154,8 @@ Programs that are part of DOS64: they go in `C:\DOS64`, each has its HELP topic,
 - [ ] `CONFIGURE`, a text-mode configuration program on `lib/tui`, a wizard like DR-DOS's SETUP, whose name does not
       clash with `SETUP`, which installs DOS64. Back and Next go to any page at any time, and every choice made is
       remembered; every page explains what its setting does, and the pages come in categories, as many pages as each
-      needs; the last page shows every change it will make, file by file, before it writes anything (D259)
+      needs. The first page is an index of the categories, to go to one at once; Home returns to it and End goes to
+      the last page, which shows every change it will make, file by file, before it writes anything (D259)
   - [x] Its frame: the wizard's pages on `lib/tui`, the configuration read from `CONFIG.SYS`, `AUTOEXEC.BAT` and
         `NET.CFG` and written back with every other line kept (unit tested), its HELP topic; the code page, the
         keyboard layout and the screen mode (D259)
