@@ -49,3 +49,26 @@ Files in `C:\LT`, copied with `mcopy -m`: `BIG.TXT` (dated 2020-05-06 07:08), `A
    terminal and ends with 2; with `B.LOG` read-only and hidden, `LZIP -v -f B.LOG` gives `B.LOG.lz` the same attributes.
 
 Last run on 2026-12-20, in LEMU's QEMU: as written.
+
+## GZIP
+
+Files in `C:\GT`, copied with `mcopy -m -s`: `BIG.TXT` (dated 2020-05-06 07:08 UTC), `A.LOG`, `B.LOG`, `LINUX.TXT`
+and its `LINUX.TXT.gz` from Linux's `gzip -k`, `HELLO.TXT.gz` holding `gzip works`, and `DIR\ONE.TXT` and
+`DIR\SUB\TWO.TXT`. The checks run from `AUTOEXEC.BAT`, each exit code sent to AUX.
+
+1. `GZIP -q BIG.TXT` ends with 0, deletes `BIG.TXT` and leaves `BIG.TXT.gz` with its date, whose compressed data is
+   byte for byte the host's `gzip -c`, the header's OS byte DOS's; `GZIP -k *.LOG` makes both logs' `.gz`, keeping
+   them.
+2. `GZIP -t LINUX.TXT.gz` ends with 0; `ZCAT HELLO.TXT.gz` gives `gzip works`; with `LINUX.TXT` deleted,
+   `GUNZIP LINUX.TXT.gz` gives the host's file back.
+3. `TYPE A.LOG | GZIP > PIPE.GZ` makes what the host's `gzip -d` turns into `A.LOG`; `GZIP -q -k A.LOG < NUL` when
+   `A.LOG.gz` is there ends with 2, not overwritten (from the console, GZIP asks first); `GZIP -l BIG.TXT.gz` lists
+   4052632 bytes in 3079731, 24.0%.
+4. `GZIP -r DIR` ends with 0, leaving `DIR\ONE.TXT.gz` and `DIR\SUB\TWO.TXT.gz`; `GUNZIP -r DIR` gives both back.
+5. `GZIP -c -n B.LOG > BN.GZ` makes a header without name or time, the host's `gzip -c -n` byte for byte but for the
+   OS byte; `GZIP --synchronous -k -S .SYN B.LOG` ends with 0, and `GUNZIP -c` of it gives `B.LOG` back, as FC shows.
+
+ZSTD again, with `DIR\ONE.TXT` and `DIR\SUB\TWO.TXT` beside their `.zst`: `UNZSTD -q -r DIR` says each exists and is
+not overwritten, as on Linux, and ends with 1.
+
+Last run on 2026-12-20, in QEMU: as written.
