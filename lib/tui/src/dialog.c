@@ -95,7 +95,14 @@ static void draw_control(tui_screen *screen, const tui_dialog *d, tui_rect frame
             // Whole characters off the left: a double-byte code page's pairs are not cut.
             while(skip < need) skip += char_length(screen, c->text, skip);
 
-            tui_text(screen, row, column, c->width, c->text + skip, attribute, true);
+            if(c->secret)
+            {
+                tui_fill(screen, (tui_rect){row, column, 1, c->width}, ' ', attribute);
+
+                for(size_t i = skip; i < length; i++) tui_put(screen, row, column + (int)(i - skip), '*', attribute);
+            }
+            else
+                tui_text(screen, row, column, c->width, c->text + skip, attribute, true);
 
             if(focused)
                 screen->backend.cursor(screen->backend.context, (unsigned)row, (unsigned)(column + length - skip),

@@ -635,6 +635,13 @@ TEST(Tui, DoubleByteTextAndFields)
     s.key('\r');
     tui_dialog_run(&s.screen, &d);
     EXPECT_STREQ(name, "abcdef");
+
+    // A secret field shows a star for each character, its text kept as typed.
+    strcpy(name, "ab");
+    controls[0].secret = true;
+    tui_dialog_draw(&s.screen, &d);
+    EXPECT_EQ(s.text(2, 3, 4), std::string("**  "));
+    EXPECT_STREQ(name, "ab");
 }
 
 // ----- Views

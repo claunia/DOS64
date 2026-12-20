@@ -284,6 +284,7 @@ extern "C"
 
         char  *text;  ///< Fields.
         size_t size;
+        bool   secret;  ///< Fields: a * shown for each character, as for a password.
 
         bool checked;  ///< Check boxes and radio buttons.
         int  group;    ///< Radio buttons: one of each group is checked.
