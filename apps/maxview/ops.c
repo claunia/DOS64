@@ -1027,24 +1027,52 @@ static void run_now(view *v, const char *folder, const char *program, const char
     view_refresh_all(v);
 }
 
+/**
+ * The name to give COMMAND.COM for item @p name of @p folder: the name itself, or when it or its folder has a password,
+ * which the Password Protected dialog asks for, its whole path with the passwords after the names, which the kernel
+ * takes (D239). NULL when its password was not given.
+ */
+static const char *run_name(const char *folder, const char *name, char *out, size_t size)
+{
+    char path[PATH_BYTES];
+
+    join(path, sizeof(path), folder, name);
+
+    if(pw_run(path, false, probe_read, NULL) == -DOS64_E_INVALID_PASSWORD) return NULL;
+
+    const char *with = pw_apply(path);
+
+    snprintf(out, size, "%s", strcmp(with, path) ? with : name);
+    return out;
+}
+
 void ops_run_item(view *v, const item *it)
 {
     const char *folder = view_folder(v);
+    char        named[PATH_BYTES + 128];
 
     if(!folder) return;
 
     if(it->kind == ITEM_APPLICATION)
     {
         // A program configured as taking no parameters runs at once; others ask for them.
-        const app *a = v->apps ? apps_find(v->apps, it->name, true) : NULL;
+        const app  *a    = v->apps ? apps_find(v->apps, it->name, true) : NULL;
+        const char *name = run_name(folder, it->name, named, sizeof(named));
+
+        if(!name) return;
 
         if(a && !a->parameters)
-            run_now(v, folder, it->name, NULL);
+            run_now(v, folder, name, NULL);
         else
-            open_application(v, folder, it->name, it->name, "");
+            open_application(v, folder, it->name, name, "");
 
         return;
     }
+
+    // A document with a password is given to its program with it.
+    const char *document = run_name(folder, it->name, named, sizeof(named));
+
+    if(!document) return;
 
     // A document opens with the application configured for its type, found in its folder or on the search path.
     const app *a = v->apps ? apps_for_document(v->apps, it->name) : NULL;
@@ -1064,9 +1092,9 @@ void ops_run_item(view *v, const item *it)
         }
 
         if(a->parameters)
-            open_application(v, folder, a->name, program, it->name);
+            open_application(v, folder, a->name, program, document);
         else
-            run_now(v, folder, program, it->name);
+            run_now(v, folder, program, document);
 
         return;
     }
@@ -1090,7 +1118,7 @@ void ops_run_item(view *v, const item *it)
 
     if(ui_dialog_run(v->u, &d) != 3 || !field.length) return;
 
-    snprintf(command, sizeof(command), strchr(it->name, ' ') ? "%s \"%s\"" : "%s %s", field.text, it->name);
+    snprintf(command, sizeof(command), strchr(document, ' ') ? "%s \"%s\"" : "%s %s", field.text, document);
 
     if(v->run) v->run(folder, command, true);
 

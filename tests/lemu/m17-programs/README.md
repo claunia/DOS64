@@ -521,6 +521,11 @@ what it describes.
    the Protection group; `abc`, Delete/Write/Read and Assign make `PASSWORD` at the prompt show `rwd` for it. Options'
    Global password with `dpw` lets `TYPE \P\Q.TXT` read it until `PASSWORD /NG`. From the drive's root, opening P
    shows the Password Protected Folder dialog, and `dpw` lists Q.TXT.
+9. **Running protected programs.** `C:\TESTS\HWTEST.EXE`, copied to the FAT16 drive as `\T\HW.EXE` and `\X\HW2.EXE`,
+   `PASSWORD \T\HW.EXE /R:HPW` and `PASSWORD \X /P:XPW`: at the prompt `\T\HW.EXE` and `\T\HW.EXE;BAD` say `Invalid
+   password`, `\T\HW.EXE;HPW` and `\X;XPW\HW2.EXE` run it, and `\X\HW2.EXE` says `Invalid password`. In MAXVIEW, opening
+   HW.EXE asks for its password, then for its parameters, and runs it; opening X asks for its password, and HW2.EXE
+   then runs, and Enter DOS commands from there gives the prompt in X.
 
 ## DOSKEY
 

@@ -285,7 +285,8 @@ static void run(const char *folder, const char *command, bool wait)
     if(folder && folder[0] && folder[1] == ':')
     {
         dos64_set_drive(toupper((unsigned char)folder[0]) - 'A');
-        dos64_chdir(folder);
+        // With the passwords given for it, when it has any (D239).
+        dos64_chdir(pw_apply(folder));
     }
 
     const char *comspec = getenv("COMSPEC");
