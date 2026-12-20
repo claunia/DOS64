@@ -87,17 +87,26 @@ MIRROR at start-up
                   MIRROR in AUTOEXEC.BAT, and the drives it saves.
 XDF diskettes     When the computer has a floppy controller's drive: XDF
                   in AUTOEXEC.BAT, to read and write XDF diskettes.
+Disk security     DR-DOS's system security: turning it on, changing its
+                  keys or turning it off. It is done at once when the
+                  changes are written, the boot disk's partitions taking
+                  their secured types or plain ones again; LOGIN is added
+                  to CONFIG.SYS's INSTALL= lines, or taken out.
+Master Key        Changing the keys or turning security off needs it.
+Security keys     The new Master Key and User Key, each typed twice, shown
+                  as stars.
 
 Review:
-Changes    Every line each file gains (+) and loses (-), file by file. Write
-           writes the files that change; Cancel, or Esc on any page, leaves
-           them as they were.
+Changes    What is done at once, as disk security, then every line each
+           file gains (+) and loses (-), file by file. Write does what is
+           done at once first, and writes no file when it fails; then it
+           writes the files that change. Cancel, or Esc on any page, leaves
+           everything as it was.
 
 Keys: Enter or Alt+N goes to the next page, Alt+B to the one before, Home
 to the index and End to the changes, from any page; Esc cancels. In a list,
-a letter goes to the next item that starts with it. Pages
-that do not apply are passed over: the code page's when the country has
-only one.
+a letter goes to the next item that starts with it. Pages that do not
+apply are passed over: the code page's when the country has only one.
 .page Notes
 CONFIGURE changes only the lines of its settings: every other line of
 CONFIG.SYS, AUTOEXEC.BAT, \DOS64\UNDELETE.INI and \DOS64\NET.CFG stays as
@@ -113,4 +122,4 @@ settings take effect when DOS64 starts again.
 
 Related: <CONFIG.SYS>, <COUNTRY>, <KEYB>, <TZ>, <RTC>, <NTP>, <MODE>,
 <ANSI.SYS>, <INSTALLHW>, <NE2000.SYS>, <UNDELETE>, <MIRROR>, <XDF>,
-<IPCONFIG>, <SERVER>, <AUTOEXEC.BAT>
+<IPCONFIG>, <SERVER>, <LOGIN>, <AUTOEXEC.BAT>

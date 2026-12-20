@@ -1177,7 +1177,7 @@ Programs that are part of DOS64: they go in `C:\DOS64`, each has its HELP topic,
   - [x] The disks: delete protection, the Delete Sentry or the Delete Tracker for the drives chosen, in
         `UNDELETE.INI` with `UNDELETE /LOAD`; `MIRROR` at start-up; and `XDF` when the computer has a floppy
         controller's drive
-  - [ ] Disk security, in the Disks category: the User Key and the Master Key through `DOS64_SYS_SECURITY_SET`
+  - [x] Disk security, in the Disks category: the User Key and the Master Key through `DOS64_SYS_SECURITY_SET`
         (D242), and `LOGIN`'s `INSTALL=` line
   - [ ] `MIXER /LOAD` when a sound driver is chosen, and MAXVIEW started at the end of `AUTOEXEC.BAT`
   - [ ] The serial ports DOS64 finds: each one's speed, parity, data and stop bits and handshake, as `MODE COMn`

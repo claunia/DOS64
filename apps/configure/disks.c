@@ -18,8 +18,9 @@
  */
 /**
  * @file disks.c
- * @brief CONFIGURE's Disks category: delete protection, UNDELETE.INI's and UNDELETE /LOAD's; MIRROR at start-up; and
- * XDF diskettes, when the computer has a floppy controller's drive.
+ * @brief CONFIGURE's Disks category: delete protection, UNDELETE.INI's and UNDELETE /LOAD's; MIRROR at start-up; XDF
+ * diskettes, when the computer has a floppy controller's drive; and DR-DOS's disk security (D242), its keys set when
+ * the changes are written, and LOGIN in CONFIG.SYS.
  *
  * Delete protection is chosen for a set of drives, the Delete Sentry or the Delete Tracker: UNDELETE.INI can give each
  * drive its own, which is kept until the choice here changes.
@@ -53,7 +54,20 @@ static struct
 
     bool     floppy;  ///< A drive of the floppy controller, which XDF needs.
     unsigned xdf, was_xdf;
+
+    bool     secured;   ///< Security is on: DOS64 started from a disk with a Master Key.
+    unsigned security;  ///< SECURITY_*.
+    char     master[16], new_master[16], again_master[16], new_user[16], again_user[16];
+    char     done[120];  ///< What the action did, or why it failed.
 } c;
+
+/// What the security page chooses: keeping it as it is, whether on or off, is 0.
+enum
+{
+    SECURITY_KEEP,
+    SECURITY_ON,  ///< Turn it on, or change the keys when it is on.
+    SECURITY_OFF,
+};
 
 /** The letters of the drives @p text names, as "C: d", in @p letters: false when it names something else. */
 static bool drive_letters(const char *text, char letters[27])
@@ -179,6 +193,10 @@ static void read(void)
 
     c.xdf = config_find_command(configure_original(FILE_AUTOEXEC), "XDF") >= 0;
 
+    dos64_security_info security;
+
+    c.secured = dos64_security_get(&security) >= 0 && security.on;
+
     c.was_protect = c.protect;
     strcpy(c.was_drives, c.drives);
     strcpy(c.was_days, c.days);
@@ -302,6 +320,110 @@ static int xdf_page(bool first)
         "Use XDF diskettes from start-up:", choices, 2, &c.xdf, first);
 }
 
+static int security_page(bool first)
+{
+    static const char *const off[] = {"&Leave it off", "&Turn it on, with the keys typed next"};
+    static const char *const on[]  = {"&Keep it as it is", "&Change its keys", "&Turn it off"};
+
+    return configure_choice_page(
+        "Disk security",
+        "DR-DOS's system security locks the disk DOS64 starts from with two keys of up to 12 letters or digits: the "
+        "User Key, asked for by LOGIN at each start, and the Master Key, which also turns security on and off. "
+        "Started from another disk or a diskette, DOS64 reaches nothing on the secured disk without its Master Key, "
+        "and other systems leave its partitions alone. A key forgotten cannot be found again: keep the Master Key "
+        "safe. It is set as soon as the changes are written.",
+        c.secured ? "Security is on:" : "Security is off:", c.secured ? on : off, c.secured ? 3 : 2, &c.security,
+        first);
+}
+
+static bool valid_master(char **values, char *why, size_t size)
+{
+    if(dos64_security_key(values[0]) == DOS64_SECURITY_MASTER) return true;
+
+    snprintf(why, size, "That is not the Master Key.");
+    return false;
+}
+
+static int master_page(bool first)
+{
+    static const char *const labels[] = {"&Master Key now:"};
+    char                    *values[] = {c.master};
+
+    return configure_fields_page("Master Key", "Changing the keys, or turning security off, needs the Master Key.",
+                                 labels, values, sizeof(c.master), 1, valid_master, true, first);
+}
+
+static bool needs_master(void) { return c.secured && c.security != SECURITY_KEEP; }
+
+/** Whether @p key is one: 1 to 12 letters, digits, apostrophes, underscores or hyphens. */
+static bool valid_key(const char *key)
+{
+    size_t length = strlen(key);
+
+    if(!length || length > 12) return false;
+
+    for(const char *k = key; *k; k++)
+        if(!isalnum((unsigned char)*k) && *k != '\'' && *k != '_' && *k != '-') return false;
+
+    return true;
+}
+
+static bool valid_keys(char **values, char *why, size_t size)
+{
+    if(!valid_key(values[0]) || !valid_key(values[2]))
+        snprintf(why, size, "Keys are 1 to 12 letters, digits, apostrophes, underscores or hyphens.");
+    else if(dos64_stricmp(values[0], values[1]))
+        snprintf(why, size, "The Master Key typed again is not the same.");
+    else if(dos64_stricmp(values[2], values[3]))
+        snprintf(why, size, "The User Key typed again is not the same.");
+    else if(!dos64_stricmp(values[0], values[2]))
+        snprintf(why, size, "The User Key must not be the Master Key.");
+    else
+        return true;
+
+    return false;
+}
+
+static int keys_page(bool first)
+{
+    static const char *const labels[] = {
+        "New &Master Key:", "Master Key &again:", "New &User Key:", "User Key a&gain:"};
+    char *values[] = {c.new_master, c.again_master, c.new_user, c.again_user};
+
+    return configure_fields_page(
+        "Security keys",
+        "The Master Key and the User Key, each typed twice, as they are shown as stars. Either case of a letter "
+        "is the same. The disk keeps the Master Key, \\DOS64\\USER.SYS the User Key.",
+        labels, values, sizeof(c.new_master), 4, valid_keys, true, first);
+}
+
+static bool new_keys(void) { return c.security == SECURITY_ON; }
+
+static const char *security_action(void)
+{
+    if(c.security == SECURITY_KEEP) return NULL;
+
+    // The partitions' types change with it: DR-DOS's secured ones on an MBR disk, DOS64's GUID on a GPT one.
+    if(c.security == SECURITY_OFF) return "Disk security turned off, the partitions' types back to plain";
+
+    return c.secured ? "Disk security's keys changed" : "Disk security turned on, the partitions' types secured";
+}
+
+static bool security_act(char *why, size_t size)
+{
+    int64_t r = dos64_security_set(c.secured ? c.master : NULL, c.security == SECURITY_ON ? c.new_master : NULL,
+                                   c.security == SECURITY_ON ? c.new_user : NULL);
+
+    if(r >= 0) return true;
+
+    snprintf(why, size, "%s",
+             r == DOS64_E_NOT_SUPPORTED      ? "Disk security needs DOS64 started from a partitioned disk."
+             : r == DOS64_E_INVALID_PASSWORD ? "The Master Key was not right; security is as it was."
+             : r == DOS64_E_INVALID_NAME     ? "A key was not valid; security is as it was."
+                                             : "The disk could not be written; security may be as it was.");
+    return false;
+}
+
 static void apply_protection(void)
 {
     if(c.protect == c.was_protect && !dos64_stricmp(c.drives, c.was_drives) && !strcmp(c.days, c.was_days) &&
@@ -345,6 +467,17 @@ static void apply(void)
 
     apply_protection();
 
+    // LOGIN asks for a key at each start while security is on.
+    if(c.security == SECURITY_ON && config_find_install(configure_original(FILE_CONFIG), "LOGIN") < 0)
+    {
+        char line[600];
+
+        snprintf(line, sizeof(line), "INSTALL=%s\\LOGIN.EXE %s", configure.directory, configure.directory);
+        config_set_install(configure_text(FILE_CONFIG), "LOGIN", line);
+    }
+    else if(c.security == SECURITY_OFF)
+        config_remove_install(configure_text(FILE_CONFIG), "LOGIN");
+
     if(c.mirror != c.was_mirror || dos64_stricmp(c.mirror_drives, c.was_mirror_drives))
     {
         if(!c.mirror)
@@ -373,13 +506,17 @@ static void apply(void)
 }
 
 static const configure_page pages[] = {
-    {    "Delete protection",       protection_page,        NULL},
-    {     "Protected drives", protected_drives_page,   protected},
-    { "Delete Sentry's days",             days_page,      sentry},
-    {"Delete Sentry's space",          percent_page,      sentry},
-    {   "MIRROR at start-up",           mirror_page,        NULL},
-    {  "Drives MIRROR saves",    mirror_drives_page,    mirrored},
-    {        "XDF diskettes",              xdf_page, have_floppy},
+    {    "Delete protection",       protection_page,         NULL},
+    {     "Protected drives", protected_drives_page,    protected},
+    { "Delete Sentry's days",             days_page,       sentry},
+    {"Delete Sentry's space",          percent_page,       sentry},
+    {   "MIRROR at start-up",           mirror_page,         NULL},
+    {  "Drives MIRROR saves",    mirror_drives_page,     mirrored},
+    {        "XDF diskettes",              xdf_page,  have_floppy},
+    {        "Disk security",         security_page,         NULL},
+    {           "Master Key",           master_page, needs_master},
+    {        "Security keys",             keys_page,     new_keys},
 };
 
-const configure_subject configure_disks = {"Disks", read, apply, pages, sizeof(pages) / sizeof(pages[0])};
+const configure_subject configure_disks = {"Disks",         read,        apply, pages, sizeof(pages) / sizeof(pages[0]),
+                                           security_action, security_act};

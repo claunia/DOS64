@@ -37,12 +37,13 @@ LOGIN.ERR are text with ANSI.SYS's escape sequences, drawn as LOCK draws
 its screens; DR-DOS 6's can be used. Without security, LOGIN at start-up
 does nothing.
 
-DOS64 has no program to turn security on yet: CONFIGURE, which is to,
-is not written. LOCK without a password takes the keys too.
+CONFIGURE turns security on and off and changes its keys, in its Disks
+category, and adds LOGIN to CONFIG.SYS or takes it out. LOCK without a
+password takes the keys too.
 
 LOGIN ends with exit code 0, or 1 when the path is not a directory.
 
-Related: <LOCK>, <PASSWORD>, <CONFIG.SYS>
+Related: <LOCK>, <PASSWORD>, <CONFIGURE>, <CONFIG.SYS>
 .page Examples
   INSTALL=C:\DOS64\LOGIN.EXE C:\DOS64
 In CONFIG.SYS: asks for a key at start-up.
