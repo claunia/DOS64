@@ -4579,3 +4579,18 @@ it 0 still get the zone's offset. Files' times, which DOS keeps in local time, a
 they become POSIX or Windows times: the C library's `posix.h`, LLVM's `DOS64.h`, SERVER and SMB.SYS; ports that
 take them to the epoch's seconds, as GZIP's header does, use `mktime()`. `dos64k_date_time()` now gives the clock's
 local time, not the RTC's, which holds UTC with `RTC=UTC`. Without `TZ=` the zone is UTC and nothing changes.
+
+### D258: MD5DEEP and its family are one program, md5deep's by default and hashdeep's with -c
+
+2026-12-20. M21's hashing programs are DOS64's own, `apps/hashdeep`: MD5DEEP, SHA1DEEP, SHA256DEEP and XXHDEEP are
+copies of one executable that tells its algorithm by its name, as the compressors do (D256). md5deep and hashdeep are
+two programs whose switches clash (`-a` adds a hash to md5deep but audits with hashdeep, `-k` prints an asterisk but
+reads known hashes); the roadmap asks for hashdeep's, so `-a`, `-k`, `-m`, `-x`, `-M`, `-X`, `-w` and `-v` are
+hashdeep's, with md5deep's `-z` and `-f` besides, which clash with none. Without `-c` a run writes md5deep's lines, a
+hash, two spaces and the whole name, in the program's algorithm; `-c` names the algorithms and writes hashdeep's file
+format, header and all. Known files are read in both formats, md5deep's with or without sizes, and names compare as
+DOS takes them, without regard to case and with `/` and `\` alike, so that files hashdeep made on Linux audit DOS64's
+copies. The exit codes are those of hashdeep's manual, a bit for a known hash no file matched and one for a file that
+matched none; hashdeep 4.4 itself gives only the first. MD5, SHA-1 and SHA-256 are mbedTLS's, XXH64 xxHash's
+(`third_party/xxhash`, BSD-2-Clause), written in its canonical order as xxhsum writes it. The hashes and the known
+files (`hashes.c`, `known.c`) make no system call and are unit tested on the host.

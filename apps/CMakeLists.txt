@@ -59,6 +59,15 @@ if(DOS64_BUILD_SDK)
     dos64_add_sdk_program(lzip "${CMAKE_CURRENT_SOURCE_DIR}/lzip" LZIP.EXE)
     dos64_stage_file(FILE "${DOS64_SDK_DIR}/programs/lzip/LZIP.EXE" DESTINATION DOS64/LZIP.EXE DEPENDS sdk-program-lzip)
 
+    # md5deep and hashdeep, as MD5DEEP and its copies SHA1DEEP, SHA256DEEP and XXHDEEP, which tell their algorithm by
+    # their name (D258).
+    dos64_add_sdk_program(hashdeep "${CMAKE_CURRENT_SOURCE_DIR}/hashdeep" MD5DEEP.EXE)
+
+    foreach(name MD5DEEP SHA1DEEP SHA256DEEP XXHDEEP)
+        dos64_stage_file(FILE "${DOS64_SDK_DIR}/programs/hashdeep/MD5DEEP.EXE" DESTINATION DOS64/${name}.EXE
+                         DEPENDS sdk-program-hashdeep)
+    endforeach()
+
     # GNU gzip, also as GUNZIP and ZCAT, which it tells apart by its name (D256).
     dos64_add_sdk_program(gzip "${CMAKE_CURRENT_SOURCE_DIR}/gzip" GZIP.EXE)
 

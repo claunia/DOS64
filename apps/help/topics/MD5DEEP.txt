@@ -1,0 +1,50 @@
+.topic MD5DEEP SHA1DEEP SHA256DEEP XXHDEEP
+.title MD5DEEP
+Computes files' hashes, compares them with known ones, and audits sets of
+files against them, as md5deep and hashdeep do. MD5DEEP's hashes are MD5,
+SHA1DEEP's SHA-1, SHA256DEEP's SHA-256 and XXHDEEP's xxHash's XXH64.
+
+MD5DEEP [switches] [filenames]
+
+  -r        Goes into directories and those within them.
+  -c ALGS   The algorithms, any of md5,sha1,sha256,xxh64, and hashdeep's
+            format: a header, then size,hashes,name on each line.
+  -k FILE   Reads known hashes from FILE, in hashdeep's format or md5deep's.
+  -m        Lists the files whose hashes are known; -x those whose are not;
+            -M and -X write the files' hashes. -w says which known file
+            each matched.
+  -a        Audits: says whether the files are all the known ones and only
+            them; -v also counts them, -vv says what each is.
+  -p SIZE   Hashes the file in pieces of SIZE bytes; k, m and g multiply it.
+  -z        Writes each file's size before its hash.
+  -l        Names files as given; -b without their directory.
+  -f FILE   Also hashes the files FILE lists, one on each line.
+  -e        Shows how long each file has left.
+  -s        Says nothing of files it cannot read.
+.page Notes
+Without -c a line is the hash, two spaces and the file's whole name, as
+md5deep writes it. Files from Linux's md5deep and hashdeep are known files
+as they are: names compare without regard to case, / and \ alike. Names
+may have * and ?, which MD5DEEP itself expands.
+
+An audit fails for a file whose hashes are not known (new), are another
+name's (moved), or only some of whose hashes are its name's (partially
+matched), and for a known file not found.
+
+Exit codes: 0 when all went well; with -m, -x, -M and -X, 1 when a known
+hash matched no file, and 2 when a file matched no known hash, 3 for both;
+with -a, 1 when the audit failed; 64 for a mistake in the switches.
+
+Related: <FC>
+.page Examples
+  MD5DEEP -r C:\DATA > DATA.MD5
+    Writes the MD5 of every file in C:\DATA and below it.
+
+  SHA256DEEP -c sha256 -r -l DATA > KNOWN.TXT
+    Writes the SHA-256 of each file in hashdeep's format, names as given.
+
+  SHA256DEEP -k KNOWN.TXT -a -v -r -l DATA
+    Audits DATA against KNOWN.TXT, counting what it found.
+
+  MD5DEEP -k BAD.MD5 -m -r C:\
+    Lists the files of C: whose MD5 is in BAD.MD5.
