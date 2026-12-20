@@ -4216,3 +4216,30 @@ from the password's first eight characters in capitals, blanks after a shorter o
 rotated left by 4, 3, 2 and 1 bits and XORed together, and a result of 0 becomes 1, as 0 is kept for no password. A
 blank password hashes to 0. The unit tests check it against 48 hashes DR DOS 6 wrote. As the format uses the high word
 of the first cluster, it is only for FAT12 and FAT16; FAT32 and exFAT get DOS64's own storage (the next task).
+
+### D239: Passwords are the kernel's, in DR-DOS's fields or a hidden file of each directory
+
+2026-12-20. DOS64 protects files and directories with passwords as DR DOS 6 did, for every program, in the kernel's
+system calls. On FAT12 and FAT16 a password is kept as DR DOS 6 keeps it (D238), so that each system reads the disks
+the other protected; the FAT driver gives the rights and the hash in `fs_entry`, without the hidden mark in the
+attributes, and keeps them when the entry is renamed or its attributes and creation time change. FAT32 and exFAT have
+no room for them: each directory keeps its entries' rights and passwords in a hidden, system file, `DOS64.PWD`, as
+DESCRIPT.ION keeps descriptions, made with the first password and removed with the last; a record holds the rights
+word, a random salt of 16 bytes, PBKDF2-HMAC-SHA256 of the password with 4096 rounds, and the entry's name. The
+password is the same eight-character field on both, upper-cased and padded with blanks, so that a password means the
+same on every volume and the global password works on all. Deleting an entry forgets its password, renaming or moving
+it moves it, and removing a directory removes its file first; searches do not show the file, programs cannot open,
+make or rename it, and no other file may take its name. ISO9660 and network drives have no passwords: a server keeps
+its own rights.
+
+What DR DOS 6 was seen doing is what the kernel does. A file's level says what needs its password: `/D` deleting,
+renaming and changing its attributes, `/W` writing and changing its times too, `/R` reading too, which running it is; a
+directory's `/P` makes reading it, going into it, and anything below it need the password. A program gives the password
+after a `;` at the end of the name it is for, `R.TXT;FPW` or `\P;DPW\Q.TXT`, unless an entry has that name with its
+`;`; a password after a file's name is not its directory's. The current directory of each drive, and those above it,
+need no password: the `CD` that went there gave it. The global password, which `PASSWORD /G` sets until `/NG` or the
+next start, is tried for every entry. A missing password is DOS's error 86, invalid password; deleting files by a
+pattern leaves those whose password was not given, as it leaves read-only files. The checks are in
+`kernel/src/fs/passwords.c`, which the host tests run on disk images, and `vfs.c` gives them the current directory and
+the global password. The system calls that set, remove and give the passwords, and the global one, are
+`DOS64_SYS_PASSWORD_SET`, `DOS64_SYS_PASSWORD_GET` and `DOS64_SYS_PASSWORD_GLOBAL`.

@@ -1599,6 +1599,7 @@ extern "C"
 #define DOS64_E_CANNOT_MAKE           82
 #define DOS64_E_FAIL_ON_CRITICAL      83
 #define DOS64_E_ALREADY_ASSIGNED      85  ///< The drive letter is in use.
+#define DOS64_E_INVALID_PASSWORD      86  ///< A file or directory has a password, which was not given (D239).
 #define DOS64_E_INVALID_PARAMETER     87
 #define DOS64_E_BUFFER_TOO_SMALL      122
 #define DOS64_E_INVALID_NAME          123

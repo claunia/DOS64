@@ -957,3 +957,61 @@ void vfs_show_boot_drive(void)
 
     vfs_list(root, log_name, &letter);
 }
+
+/** The global password (D239): only its first characters count. */
+static char global_password[FS_DRDOS_PASSWORD_LENGTH + 1];
+
+void vfs_set_global_password(const char *password)
+{ base_strlcpy(global_password, password ? password : "", sizeof(global_password)); }
+
+static bool path_exists(void *context, const char *path)
+{
+    (void)context;
+
+    fs_volume *volume;
+    fs_entry   entry;
+
+    return vfs_lookup(path, &volume, &entry) == FS_OK;
+}
+
+bool vfs_take_passwords(char *path, size_t size, passwords_given *given)
+{
+    char clean[FS_PATH_MAX];
+
+    if(!passwords_split(path, clean, sizeof(clean), given, path_exists, NULL)) return false;
+
+    base_strlcpy(path, clean, size);
+    return true;
+}
+
+fs_status vfs_check_passwords(const char *path, uint16_t needs, const passwords_given *given, bool typed_last,
+                              bool pattern)
+{
+    char       canonical[FS_PATH_MAX];
+    int        drive;
+    fs_volume *volume;
+
+    // What cannot be resolved or mounted fails as it is used.
+    if(vfs_resolve(path, &drive, canonical, sizeof(canonical)) != FS_OK || vfs_volume(drive, &volume) != FS_OK)
+        return FS_OK;
+
+    // A share's server keeps its own rights.
+    if(drives_get(drive) && drives_get(drive)->kind == DRIVE_NETWORK) return FS_OK;
+
+    char *last = base_strrchr(canonical, '\\');
+
+    if(last && last[1] && fs_password_is_file(last + 1) && !fs_password_drdos_volume(volume)) return FS_NOT_FOUND;
+
+    if(pattern)
+    {
+        if(!last) return FS_OK;
+
+        // The directory of "C:\\*.*" is the root, which has no password.
+        last[last == canonical + 2 ? 1 : 0] = '\0';
+        needs                               = FS_DRDOS_NEEDS_READ;
+        typed_last                          = false;
+    }
+
+    return passwords_check(volume, canonical + 2, vfs_current_directory(drive), needs, given,
+                           typed_last && given ? given->last : NULL, global_password[0] ? global_password : NULL);
+}

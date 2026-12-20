@@ -79,12 +79,30 @@ static bool on_floppy(int index)
     return disk->kind == BLOCK_FLOPPY;
 }
 
-/** Opens or creates the file of a path for an entry of the system file table. */
-static int64_t open_path(const char *path, uint32_t mode, uint8_t attributes, open_file **out)
+/**
+ * Opens or creates the file of a path for an entry of the system file table; the passwords given after its names
+ * have been taken out into @p given (D239).
+ */
+static int64_t open_path(const char *path, uint32_t mode, uint8_t attributes, const passwords_given *given,
+                         open_file **out)
 {
     char device[9];
 
     if(vfs_device(path, device)) return open_device(device, mode, out);
+
+    // Its directories need their passwords, and an existing file one for reading or writing, as its level says.
+    uint16_t  needs   = (mode & DOS64_OPEN_ACCESS) == DOS64_OPEN_WRITE ? FS_DRDOS_NEEDS_WRITE
+                        : (mode & DOS64_OPEN_ACCESS) == DOS64_OPEN_READ_WRITE
+                            ? (uint16_t)(FS_DRDOS_NEEDS_READ | FS_DRDOS_NEEDS_WRITE)
+                            : FS_DRDOS_NEEDS_READ;
+    fs_status allowed = vfs_check_passwords(
+        path, (mode & DOS64_OPEN_TRUNCATE) ? (uint16_t)(needs | FS_DRDOS_NEEDS_WRITE) : needs, given, true, false);
+
+    // The file the passwords are kept in is not there, and no other may take its name.
+    if(allowed == FS_NOT_FOUND)
+        return SYSCALL_ERROR((mode & DOS64_OPEN_CREATE) ? DOS64_E_ACCESS_DENIED : DOS64_E_FILE_NOT_FOUND);
+
+    if(allowed != FS_OK) return syscall_fs_error(allowed);
 
     char canonical[PATH_BYTES];
     int  drive;
@@ -180,23 +198,26 @@ static int64_t install(open_file *f, uint32_t mode)
 
 static int64_t sys_open(syscall_frame *frame)
 {
-    char       path[PATH_BYTES];
-    uint32_t   mode   = (uint32_t)SYSCALL_ARG1(frame);
-    int64_t    status = user_string(path, (const char *)SYSCALL_ARG0(frame), sizeof(path));
-    open_file *f;
+    char            path[PATH_BYTES];
+    uint32_t        mode   = (uint32_t)SYSCALL_ARG1(frame);
+    int64_t         status = user_string(path, (const char *)SYSCALL_ARG0(frame), sizeof(path));
+    open_file      *f;
+    passwords_given given;
 
     if(status < 0) return status;
 
     if((mode & DOS64_OPEN_ACCESS) == DOS64_OPEN_ACCESS) return SYSCALL_ERROR(DOS64_E_INVALID_ACCESS);
 
-    status = open_path(path, mode, (uint8_t)SYSCALL_ARG2(frame), &f);
+    if(!vfs_take_passwords(path, sizeof(path), &given)) return SYSCALL_ERROR(DOS64_E_PATH_NOT_FOUND);
+
+    status = open_path(path, mode, (uint8_t)SYSCALL_ARG2(frame), &given, &f);
 
     // An existing file that is not where it is opened is looked for in APPEND's directories (D179).
     char appended[PATH_BYTES];
 
     if((status == SYSCALL_ERROR(DOS64_E_FILE_NOT_FOUND) || status == SYSCALL_ERROR(DOS64_E_PATH_NOT_FOUND)) &&
        !(mode & DOS64_OPEN_CREATE) && append_find(path, false, appended, sizeof(appended)))
-        status = open_path(appended, mode, (uint8_t)SYSCALL_ARG2(frame), &f);
+        status = open_path(appended, mode, (uint8_t)SYSCALL_ARG2(frame), &given, &f);
 
     if(status < 0) return status;
 
@@ -205,14 +226,17 @@ static int64_t sys_open(syscall_frame *frame)
 
 static int64_t sys_create(syscall_frame *frame)
 {
-    char       path[PATH_BYTES];
-    uint32_t   mode   = DOS64_OPEN_READ_WRITE | DOS64_OPEN_CREATE | DOS64_OPEN_TRUNCATE;
-    int64_t    status = user_string(path, (const char *)SYSCALL_ARG0(frame), sizeof(path));
-    open_file *f;
+    char            path[PATH_BYTES];
+    uint32_t        mode   = DOS64_OPEN_READ_WRITE | DOS64_OPEN_CREATE | DOS64_OPEN_TRUNCATE;
+    int64_t         status = user_string(path, (const char *)SYSCALL_ARG0(frame), sizeof(path));
+    open_file      *f;
+    passwords_given given;
 
     if(status < 0) return status;
 
-    if((status = open_path(path, mode, (uint8_t)SYSCALL_ARG1(frame), &f)) < 0) return status;
+    if(!vfs_take_passwords(path, sizeof(path), &given)) return SYSCALL_ERROR(DOS64_E_PATH_NOT_FOUND);
+
+    if((status = open_path(path, mode, (uint8_t)SYSCALL_ARG1(frame), &given, &f)) < 0) return status;
 
     return install(f, mode);
 }

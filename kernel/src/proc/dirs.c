@@ -50,6 +50,7 @@ typedef struct
     fs_dir    *dir;
     int        drive;
     uint8_t    attributes;
+    bool       hide_passwords;  ///< The volume keeps passwords in a file of each directory, which no search shows.
     char       pattern[FS_NAME_MAX];
 } search;
 
@@ -75,6 +76,8 @@ static void info_out(const fs_entry *e, int drive, dos64_file_info *info)
 static bool matches(const search *s, const fs_entry *e)
 {
     if((e->attributes & SEARCHED_ATTRIBUTES) & ~s->attributes) return false;
+
+    if(s->hide_passwords && fs_password_is_file(e->name)) return false;
 
     return fs_wildcard_match(s->pattern, e->name) || (e->short_name[0] && fs_wildcard_match(s->pattern, e->short_name));
 }
@@ -117,8 +120,11 @@ void dirs_process_ended(uint64_t process_id)
         if(searches[i].owner == process_id) search_close(&searches[i]);
 }
 
-/** Opens a search on the directory of a pattern path, such as "C:\\DOS\\*.EXE". */
-static int64_t search_open(const char *path, uint8_t attributes, search **out)
+/**
+ * Opens a search on the directory of a pattern path, such as "C:\\DOS\\*.EXE", whose passwords were taken out into
+ * @p given: its directory needs its password, to be read (D239).
+ */
+static int64_t search_open(const char *path, uint8_t attributes, const passwords_given *given, search **out)
 {
     process *p = process_current();
     search  *s = NULL;
@@ -129,28 +135,42 @@ static int64_t search_open(const char *path, uint8_t attributes, search **out)
     if(!s || !p) return SYSCALL_ERROR(DOS64_E_TOO_MANY_OPEN);
 
     fs_entry  directory;
-    fs_status status = vfs_parent(path, &s->drive, &s->volume, &directory, s->pattern, sizeof(s->pattern));
+    fs_status status = vfs_check_passwords(path, 0, given, false, true);
+
+    if(status == FS_OK) status = vfs_parent(path, &s->drive, &s->volume, &directory, s->pattern, sizeof(s->pattern));
 
     if(status == FS_OK) status = s->volume->driver->dir_open(s->volume, &directory, &s->dir);
 
     if(status != FS_OK)
         return status == FS_NOT_DIRECTORY ? SYSCALL_ERROR(DOS64_E_PATH_NOT_FOUND) : syscall_fs_error(status);
 
-    s->owner      = p->id;
-    s->attributes = attributes;
+    s->owner          = p->id;
+    s->attributes     = attributes;
+    s->hide_passwords = !fs_password_drdos_volume(s->volume);
     vfs_hold(s->volume);
     *out = s;
 
     return 0;
 }
 
+/** Copies a path from the program, taking the passwords given after its names out of it. */
+static int64_t user_path(char *path, const char *from, passwords_given *given)
+{
+    int64_t status = user_string(path, from, PATH_BYTES);
+
+    if(status >= 0 && !vfs_take_passwords(path, PATH_BYTES, given)) status = SYSCALL_ERROR(DOS64_E_PATH_NOT_FOUND);
+
+    return status;
+}
+
 static int64_t sys_find_first(syscall_frame *frame)
 {
-    char    path[PATH_BYTES];
-    search *s;
-    int64_t status = user_string(path, (const char *)SYSCALL_ARG0(frame), sizeof(path));
+    char            path[PATH_BYTES];
+    search         *s;
+    passwords_given given;
+    int64_t         status = user_path(path, (const char *)SYSCALL_ARG0(frame), &given);
 
-    if(status >= 0) status = search_open(path, (uint8_t)SYSCALL_ARG1(frame), &s);
+    if(status >= 0) status = search_open(path, (uint8_t)SYSCALL_ARG1(frame), &given, &s);
 
     if(status < 0) return status;
 
@@ -164,7 +184,7 @@ static int64_t sys_find_first(syscall_frame *frame)
     {
         search_close(s);
 
-        if((status = search_open(appended, (uint8_t)SYSCALL_ARG1(frame), &s)) < 0) return status;
+        if((status = search_open(appended, (uint8_t)SYSCALL_ARG1(frame), &given, &s)) < 0) return status;
 
         status = search_next(s, (dos64_find_data *)SYSCALL_ARG2(frame));
     }
@@ -205,29 +225,45 @@ static int64_t sys_find_close(syscall_frame *frame)
     return 0;
 }
 
-/** Copies a path from the program and finds what it names. */
-static int64_t lookup(const char *from, char *path, fs_volume **volume, fs_entry *entry)
+/**
+ * Copies a path from the program and finds what it names, which its passwords must let it use for @p needs
+ * (FS_DRDOS_NEEDS_*; D239). @p given gets the passwords, when not NULL.
+ */
+static int64_t lookup(const char *from, char *path, uint16_t needs, passwords_given *given, fs_volume **volume,
+                      fs_entry *entry)
 {
-    int64_t status = user_string(path, from, PATH_BYTES);
+    passwords_given taken;
+
+    if(!given) given = &taken;
+
+    int64_t status = user_path(path, from, given);
 
     if(status < 0) return status;
 
-    fs_status found = vfs_lookup(path, volume, entry);
+    fs_status found = vfs_check_passwords(path, needs, given, true, false);
+
+    if(found == FS_OK) found = vfs_lookup(path, volume, entry);
 
     return found == FS_NOT_DIRECTORY ? SYSCALL_ERROR(DOS64_E_PATH_NOT_FOUND) : syscall_fs_error(found);
 }
 
 static int64_t sys_mkdir(syscall_frame *frame)
 {
-    char       path[PATH_BYTES], name[FS_NAME_MAX];
-    int        drive;
-    fs_volume *volume;
-    fs_entry   directory, made;
-    int64_t    status = user_string(path, (const char *)SYSCALL_ARG0(frame), sizeof(path));
+    char            path[PATH_BYTES], name[FS_NAME_MAX];
+    int             drive;
+    fs_volume      *volume;
+    fs_entry        directory, made;
+    passwords_given given;
+    int64_t         status = user_path(path, (const char *)SYSCALL_ARG0(frame), &given);
 
     if(status < 0) return status;
 
-    fs_status result = vfs_parent(path, &drive, &volume, &directory, name, sizeof(name));
+    fs_status result = vfs_check_passwords(path, 0, &given, true, false);
+
+    // No directory takes the name of the file passwords are kept in.
+    if(result == FS_NOT_FOUND) return SYSCALL_ERROR(DOS64_E_ACCESS_DENIED);
+
+    if(result == FS_OK) result = vfs_parent(path, &drive, &volume, &directory, name, sizeof(name));
 
     if(result == FS_OK && !volume->driver->create) result = FS_READ_ONLY;
 
@@ -249,13 +285,41 @@ static bool is_current_directory(const char *canonical)
            (!base_strcasecmp(vfs_current_directory(drive), canonical + 2) || vfs_subst_in_use(drive, canonical + 2));
 }
 
+/** Removes a directory's password file when it is all the directory holds, so that the directory can go (D239). */
+static bool remove_passwords_only(fs_volume *volume, const fs_entry *directory)
+{
+    fs_dir   *dir;
+    fs_entry  e, passwords;
+    bool      found = false, other = false;
+    fs_status status;
+
+    if(volume->driver->dir_open(volume, directory, &dir) != FS_OK) return false;
+
+    while(!other && (status = volume->driver->dir_read(dir, &e)) == FS_OK)
+    {
+        if(!base_strcmp(e.name, ".") || !base_strcmp(e.name, "..")) continue;
+
+        if(fs_password_is_file(e.name))
+        {
+            passwords = e;
+            found     = true;
+        }
+        else
+            other = true;
+    }
+
+    volume->driver->dir_close(dir);
+
+    return found && !other && volume->driver->remove(volume, &passwords) == FS_OK;
+}
+
 static int64_t sys_rmdir(syscall_frame *frame)
 {
     char       path[PATH_BYTES], canonical[PATH_BYTES];
     int        drive;
     fs_volume *volume;
     fs_entry   entry;
-    int64_t    status = lookup((const char *)SYSCALL_ARG0(frame), path, &volume, &entry);
+    int64_t    status = lookup((const char *)SYSCALL_ARG0(frame), path, FS_DRDOS_NEEDS_DELETE, NULL, &volume, &entry);
 
     if(status < 0)
         return status == SYSCALL_ERROR(DOS64_E_FILE_NOT_FOUND) ? SYSCALL_ERROR(DOS64_E_PATH_NOT_FOUND) : status;
@@ -267,19 +331,37 @@ static int64_t sys_rmdir(syscall_frame *frame)
 
     if(!volume->driver->remove) return SYSCALL_ERROR(DOS64_E_WRITE_PROTECT);
 
-    return syscall_fs_error(volume->driver->remove(volume, &entry));
+    fs_status result = volume->driver->remove(volume, &entry);
+
+    if(result == FS_NOT_EMPTY && !fs_password_drdos_volume(volume) && remove_passwords_only(volume, &entry))
+        result = volume->driver->remove(volume, &entry);
+
+    // Its own password goes with it.
+    fs_entry directory;
+    char     name[FS_NAME_MAX];
+
+    if(result == FS_OK && vfs_parent(path, &drive, &volume, &directory, name, sizeof(name)) == FS_OK)
+        fs_password_forget(volume, &directory, entry.name);
+
+    return syscall_fs_error(result);
 }
 
 static int64_t sys_chdir(syscall_frame *frame)
 {
-    char    path[PATH_BYTES];
-    int64_t status = user_string(path, (const char *)SYSCALL_ARG0(frame), sizeof(path));
+    char            path[PATH_BYTES];
+    passwords_given given;
+    int64_t         status = user_path(path, (const char *)SYSCALL_ARG0(frame), &given);
 
     if(status < 0) return status;
 
-    fs_status result = vfs_change_directory(path);
+    // Going into a directory needs its password, and those of the directories on the way (D239).
+    fs_status result = vfs_check_passwords(path, FS_DRDOS_NEEDS_READ, &given, true, false);
 
-    return result == FS_OK ? 0 : SYSCALL_ERROR(DOS64_E_PATH_NOT_FOUND);
+    if(result == FS_OK) result = vfs_change_directory(path);
+
+    return result == FS_OK             ? 0
+           : result == FS_BAD_PASSWORD ? SYSCALL_ERROR(DOS64_E_INVALID_PASSWORD)
+                                       : SYSCALL_ERROR(DOS64_E_PATH_NOT_FOUND);
 }
 
 static int64_t sys_getcwd(syscall_frame *frame)
@@ -302,20 +384,27 @@ static int64_t sys_getcwd(syscall_frame *frame)
 
 static int64_t sys_rename(syscall_frame *frame)
 {
-    char       from[PATH_BYTES], to[PATH_BYTES], name[FS_NAME_MAX];
-    int        drive, to_drive;
-    char       canonical[PATH_BYTES];
-    fs_volume *volume, *to_volume;
-    fs_entry   entry, directory, renamed;
-    int64_t    status = lookup((const char *)SYSCALL_ARG0(frame), from, &volume, &entry);
+    char            from[PATH_BYTES], to[PATH_BYTES], name[FS_NAME_MAX];
+    int             drive, to_drive;
+    char            canonical[PATH_BYTES];
+    fs_volume      *volume, *to_volume;
+    fs_entry        entry, directory, renamed;
+    passwords_given given;
+
+    // Renaming or moving needs the password that deleting needs, and making the new name those of its directories.
+    int64_t status = lookup((const char *)SYSCALL_ARG0(frame), from, FS_DRDOS_NEEDS_DELETE, NULL, &volume, &entry);
 
     if(status < 0) return status;
 
-    if((status = user_string(to, (const char *)SYSCALL_ARG1(frame), sizeof(to))) < 0) return status;
+    if((status = user_path(to, (const char *)SYSCALL_ARG1(frame), &given)) < 0) return status;
 
     if(vfs_resolve(from, &drive, canonical, sizeof(canonical)) != FS_OK) return SYSCALL_ERROR(DOS64_E_PATH_NOT_FOUND);
 
-    fs_status result = vfs_parent(to, &to_drive, &to_volume, &directory, name, sizeof(name));
+    fs_status result = vfs_check_passwords(to, 0, &given, false, false);
+
+    if(result == FS_NOT_FOUND) return SYSCALL_ERROR(DOS64_E_ACCESS_DENIED);
+
+    if(result == FS_OK) result = vfs_parent(to, &to_drive, &to_volume, &directory, name, sizeof(name));
 
     if(result == FS_NOT_DIRECTORY) return SYSCALL_ERROR(DOS64_E_PATH_NOT_FOUND);
 
@@ -325,8 +414,16 @@ static int64_t sys_rename(syscall_frame *frame)
 
     if(!volume->driver->rename) return SYSCALL_ERROR(DOS64_E_WRITE_PROTECT);
 
+    // The directory it was in, whose passwords may hold its own.
+    fs_entry from_directory;
+    char     from_name[FS_NAME_MAX];
+    int      from_drive;
+    bool     moved = vfs_parent(from, &from_drive, &volume, &from_directory, from_name, sizeof(from_name)) == FS_OK;
+
     // DOS answers "access denied" when the new name is taken.
     result = volume->driver->rename(volume, &entry, &directory, name, &renamed);
+
+    if(result == FS_OK && moved) fs_password_move(volume, &from_directory, entry.name, &directory, renamed.name);
 
     return result == FS_EXISTS ? SYSCALL_ERROR(DOS64_E_ACCESS_DENIED) : syscall_fs_error(result);
 }
@@ -341,12 +438,13 @@ typedef struct
 
 static int64_t sys_delete(syscall_frame *frame)
 {
-    char    path[PATH_BYTES];
-    search *s;
-    int64_t status = user_string(path, (const char *)SYSCALL_ARG0(frame), sizeof(path));
+    char            path[PATH_BYTES];
+    search         *s;
+    passwords_given given;
+    int64_t         status = user_path(path, (const char *)SYSCALL_ARG0(frame), &given);
 
     // Files only: no hidden, system or directory entries, as DEL leaves them.
-    if(status >= 0) status = search_open(path, 0, &s);
+    if(status >= 0) status = search_open(path, 0, &given, &s);
 
     if(status < 0) return status;
 
@@ -414,22 +512,40 @@ static int64_t sys_delete(syscall_frame *frame)
 
     if(slash) *slash = '\0';
 
+    // Files whose password was not given stay, as read-only files do (D239).
+    size_t deleted = 0;
+    bool   refused = false;
+
     for(size_t i = 0; i < list.count && status >= 0; i++)
     {
-        fs_entry victim;
-        char     full[PATH_BYTES + FS_NAME_MAX];
+        fs_entry    victim;
+        char        full[PATH_BYTES + FS_NAME_MAX];
+        const char *name = list.names + i * FS_NAME_MAX;
 
-        base_snprintf(full, sizeof(full), "%s\\%s", slash ? canonical : "?:", list.names + i * FS_NAME_MAX);
-        result = fs_lookup(volume, &directory, list.names + i * FS_NAME_MAX, &victim);
+        base_snprintf(full, sizeof(full), "%s\\%s", slash ? canonical : "?:", name);
+
+        if(slash && vfs_check_passwords(full, FS_DRDOS_NEEDS_DELETE, &given, true, false) == FS_BAD_PASSWORD)
+        {
+            refused = true;
+            continue;
+        }
+
+        result = fs_lookup(volume, &directory, name, &victim);
 
         if(result == FS_OK) result = protect_remove(drive, volume, &victim, full);
+        if(result == FS_OK) fs_password_forget(volume, &directory, victim.name);
 
-        if(result != FS_OK) status = syscall_fs_error(result);
+        if(result != FS_OK)
+            status = syscall_fs_error(result);
+        else
+            deleted++;
     }
 
     kfree(list.names);
 
-    return status < 0 ? status : (int64_t)list.count;
+    if(status >= 0 && !deleted && refused) status = SYSCALL_ERROR(DOS64_E_INVALID_PASSWORD);
+
+    return status < 0 ? status : (int64_t)deleted;
 }
 
 static int64_t sys_get_attributes(syscall_frame *frame)
@@ -437,7 +553,7 @@ static int64_t sys_get_attributes(syscall_frame *frame)
     char       path[PATH_BYTES];
     fs_volume *volume;
     fs_entry   entry;
-    int64_t    status = lookup((const char *)SYSCALL_ARG0(frame), path, &volume, &entry);
+    int64_t    status = lookup((const char *)SYSCALL_ARG0(frame), path, 0, NULL, &volume, &entry);
 
     return status < 0 ? status : entry.attributes;
 }
@@ -447,7 +563,7 @@ static int64_t sys_set_attributes(syscall_frame *frame)
     char       path[PATH_BYTES];
     fs_volume *volume;
     fs_entry   entry;
-    int64_t    status = lookup((const char *)SYSCALL_ARG0(frame), path, &volume, &entry);
+    int64_t    status = lookup((const char *)SYSCALL_ARG0(frame), path, FS_DRDOS_NEEDS_DELETE, NULL, &volume, &entry);
     uint8_t    wanted = (uint8_t)SYSCALL_ARG1(frame);
 
     if(status < 0) return status;
@@ -467,7 +583,7 @@ static int64_t sys_get_info(syscall_frame *frame)
     fs_entry        entry;
     dos64_file_info info;
     int             drive  = 0;
-    int64_t         status = lookup((const char *)SYSCALL_ARG0(frame), path, &volume, &entry);
+    int64_t         status = lookup((const char *)SYSCALL_ARG0(frame), path, 0, NULL, &volume, &entry);
 
     if(status < 0) return status;
 
@@ -486,7 +602,7 @@ static int64_t sys_set_times(syscall_frame *frame)
     fs_time    converted[3];
     bool       given[3] = {SYSCALL_ARG1(frame) != 0, SYSCALL_ARG2(frame) != 0, SYSCALL_ARG3(frame) != 0};
     uint64_t   from[3]  = {SYSCALL_ARG1(frame), SYSCALL_ARG2(frame), SYSCALL_ARG3(frame)};
-    int64_t    status   = lookup((const char *)SYSCALL_ARG0(frame), path, &volume, &entry);
+    int64_t    status   = lookup((const char *)SYSCALL_ARG0(frame), path, FS_DRDOS_NEEDS_WRITE, NULL, &volume, &entry);
 
     if(status < 0) return status;
 

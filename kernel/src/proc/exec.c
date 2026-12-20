@@ -187,9 +187,25 @@ static int64_t load_in_vdm(const char *canonical, const char *command_line, cons
 
 int64_t exec_load(const char *path, const char *command_line, const char *environment, exec_program *out)
 {
-    char     canonical[PATH_MAX_BYTES];
+    char     canonical[PATH_MAX_BYTES], typed[PATH_MAX_BYTES];
     int      drive;
     process *parent = process_current();
+
+    // A program a program runs is read, which its password and those of its directories must let it do (D239).
+    if(parent)
+    {
+        passwords_given given;
+
+        base_strlcpy(typed, path, sizeof(typed));
+
+        if(!vfs_take_passwords(typed, sizeof(typed), &given)) return SYSCALL_ERROR(DOS64_E_PATH_NOT_FOUND);
+
+        fs_status allowed = vfs_check_passwords(typed, FS_DRDOS_NEEDS_READ, &given, true, false);
+
+        if(allowed != FS_OK) return syscall_fs_error(allowed);
+
+        path = typed;
+    }
 
     fs_status  resolved = vfs_resolve(path, &drive, canonical, sizeof(canonical));
     fs_volume *volume;

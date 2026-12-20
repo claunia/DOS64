@@ -30,7 +30,9 @@
 
 #include <fs/fs.h>
 #include <fs/path.h>
+
 #include "block/block.h"
+#include "fs/passwords.h"
 
 /** Sets the current drive to the boot drive and every current directory to the root. */
 void vfs_init(void);
@@ -144,6 +146,25 @@ fs_status vfs_parent(const char *path, int *drive, fs_volume **volume, fs_entry 
 
 /** Finds what a path names. */
 fs_status vfs_lookup(const char *path, fs_volume **volume, fs_entry *entry);
+
+/**
+ * Takes the passwords a program gave after names out of @p path (D239), in place: what is left is the path vfs's other
+ * functions take. A name with a ';' of its own keeps it. False when the path is too long.
+ */
+bool vfs_take_passwords(char *path, size_t size, passwords_given *given);
+
+/**
+ * Whether a program may use @p path, without its passwords: its directories, and its last name for @p needs
+ * (FS_DRDOS_NEEDS_*) with the password given after it when @p typed_last, as passwords_check says, against the
+ * current directory of the path's drive and the global password. With @p pattern, the last name is a pattern, and
+ * only the directory it is in is checked, to be read. FS_NOT_FOUND for the file the passwords are kept in, which no
+ * program reaches; FS_OK for what is not there, and on drives without passwords.
+ */
+fs_status vfs_check_passwords(const char *path, uint16_t needs, const passwords_given *given, bool typed_last,
+                              bool pattern);
+
+/** Sets the global password (D239), tried for every file and directory; NULL or "" removes it. */
+void vfs_set_global_password(const char *password);
 
 /** Gives network drive @p index the volume of its share, which is unmounted when the drive goes (D131). */
 fs_status vfs_add_network(int index, fs_volume *volume);
