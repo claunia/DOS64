@@ -1163,7 +1163,7 @@ Programs that are part of DOS64: they go in `C:\DOS64`, each has its HELP topic,
         network driver is chosen, the mixer's when a sound driver is), and the last page listing the lines each file
         gains, loses or changes
   - [x] The screen: the default text mode, 80x25, 80x43 or 80x50, and `ANSI.SYS`
-  - [ ] Every kernel setting `CONFIG.SYS` takes as a directive: `BREAK`, `BUFFERS`, `FILES`, `LASTDRIVE`, `STACKS`,
+  - [x] Every kernel setting `CONFIG.SYS` takes as a directive: `BREAK`, `BUFFERS`, `FILES`, `LASTDRIVE`, `STACKS`,
         `DOS`, `NUMLOCK`, `SHELL`, `SWITCHES`, `COUNTRY` and the others that are not menu or flow statements, each
         with what it is now and its default
   - [ ] The time: `TZ=` chosen from `\DOS64\ZONEINFO`'s zones, `RTC=` local or UTC, and `NTP /R` when the network

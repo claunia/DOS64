@@ -132,6 +132,6 @@ int configure_check_page(const char *title, const char *explanation, const char 
                          bool *checked, unsigned count, bool first);
 
 /** The subjects, in the order of their pages. */
-extern const configure_subject configure_country, configure_screen;
+extern const configure_subject configure_country, configure_screen, configure_system;
 
 #endif  // DOS64_CONFIGURE_H

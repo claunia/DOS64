@@ -1,0 +1,304 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * This file is part of DOS64.
+ * Copyright (c) 2026 Natalia Portillo.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+/**
+ * @file system.c
+ * @brief CONFIGURE's System category: the kernel's settings that CONFIG.SYS gives as directives.
+ *
+ * BREAK, BUFFERS, FILES, LASTDRIVE, NUMLOCK, SHELL and SWITCHES, each on a page of its own, with what it does, what
+ * it is now and its default; the values are those the kernel takes. DOS= and STACKS=, which DOS64 accepts and
+ * ignores, have a page only when CONFIG.SYS has them, to take them out. COUNTRY= is Regional settings', TZ= and RTC=
+ * the time's, DEVICE= the drivers'. A setting left at its default has no line.
+ */
+
+#include <ctype.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "configure.h"
+
+/** The settings, as typed or chosen: "" for a directive that is not there, the kernel's default then. */
+typedef struct
+{
+    char break_[8];  ///< ON or OFF.
+    char buffers[8], files[8], lastdrive[4], numlock[8], shell[200];
+    bool fast, no_prompt, conventional;  ///< SWITCHES' /F, /N and /K.
+    bool remove_ignored;                 ///< DOS= and STACKS= taken out.
+} settings;
+
+static settings c, was;
+
+/** What a directive is set to, in upper case for the words of BREAK and NUMLOCK; "" when it is not there. */
+static void value_of(const char *name, char *value, size_t size, bool upper)
+{
+    if(!config_directive_value(configure_original(FILE_CONFIG), name, value, size)) value[0] = 0;
+
+    for(char *p = value; upper && *p; p++) *p = (char)toupper((unsigned char)*p);
+}
+
+static void read(void)
+{
+    char switches[64];
+
+    value_of("BREAK", c.break_, sizeof(c.break_), true);
+    value_of("BUFFERS", c.buffers, sizeof(c.buffers), false);
+    value_of("FILES", c.files, sizeof(c.files), false);
+    value_of("LASTDRIVE", c.lastdrive, sizeof(c.lastdrive), true);
+    value_of("NUMLOCK", c.numlock, sizeof(c.numlock), true);
+    value_of("SHELL", c.shell, sizeof(c.shell), false);
+    value_of("SWITCHES", switches, sizeof(switches), true);
+
+    // BUFFERS=n,m: the secondary cache's number is ignored; LASTDRIVE=x: without its colon.
+    c.buffers[strcspn(c.buffers, ",")]     = 0;
+    c.lastdrive[strcspn(c.lastdrive, ":")] = 0;
+    c.fast                                 = strstr(switches, "/F") || strstr(switches, "-F");
+    c.no_prompt                            = strstr(switches, "/N") || strstr(switches, "-N");
+    c.conventional                         = strstr(switches, "/K") || strstr(switches, "-K");
+    was                                    = c;
+}
+
+static int break_page(bool first)
+{
+    static const char *const choices[] = {"O&ff: checked during console input and output (the default)",
+                                          "O&n: checked on every system call"};
+    unsigned                 chosen    = !strcmp(c.break_, "ON") ? 1 : 0;
+    int                      r         = configure_choice_page(
+        "Ctrl+C checking",
+        "When Ctrl+C or Ctrl+Break is pressed, DOS64 notices it at the running program's next system call that "
+        "checks for it, and stops the program unless it handles Ctrl+C itself. Off, only reading the keyboard and "
+        "writing to the screen check, so a program that works with files alone may run on for a while; on, every "
+        "call checks. BREAK= in CONFIG.SYS sets it at start-up; BREAK changes it later.",
+        "Ctrl+C is checked:", choices, 2, &chosen, first);
+
+    if(r != CONFIGURE_CANCEL) strcpy(c.break_, chosen ? "ON" : "OFF");
+
+    return r;
+}
+
+/** Whether @p value is empty or a whole number from @p low to @p high; why not in @p why. */
+static bool number_in(const char *value, unsigned long low, unsigned long high, const char *what, char *why,
+                      size_t why_size)
+{
+    char *end;
+
+    if(!*value) return true;
+
+    unsigned long n = strtoul(value, &end, 10);
+
+    if(*end || !isdigit((unsigned char)*value) || n < low || n > high)
+    {
+        snprintf(why, why_size, "%s must be a number from %lu to %lu, or nothing for DOS64's own.", what, low, high);
+        return false;
+    }
+
+    return true;
+}
+
+static bool valid_buffers(const char *value, char *why, size_t size)
+{ return number_in(value, 1, 16384, "BUFFERS", why, size); }
+
+static bool valid_files(const char *value, char *why, size_t size)
+{ return number_in(value, 8, 4096, "FILES", why, size); }
+
+static int buffers_page(bool first)
+{
+    return configure_field_page(
+        "Disk cache",
+        "DOS64 keeps the disk sectors read and written lately in a cache of buffers of up to 4 KB each, so that "
+        "reading them again needs no disk. It sizes the cache itself at start-up, a 128th of the memory: at least "
+        "256 buffers, 1 MB, and at most 16384, 64 MB. BUFFERS= only makes it larger; MS-DOS's small numbers, such "
+        "as 20, change nothing. Leave it empty for DOS64's own size.",
+        "Buffers, from 1 to 16384:", c.buffers, sizeof(c.buffers), valid_buffers, first);
+}
+
+static int files_page(bool first)
+{
+    return configure_field_page(
+        "Open files",
+        "How many files can be open at once, in all programs together: the entries of the system's file table. "
+        "DOS64 has 128 until FILES= says otherwise, and FILES= only makes the table larger, so MS-DOS's FILES=20 "
+        "or FILES=40 change nothing. Programs that open many files at once, such as databases and compilers, may "
+        "need more. Leave it empty for 128.",
+        "Files, from 8 to 4096:", c.files, sizeof(c.files), valid_files, first);
+}
+
+static int lastdrive_page(bool first)
+{
+    static char  letters[27][48];
+    static char *items[27];
+    int          selected = 0;
+
+    for(int i = 0; i < 26; i++)
+    {
+        char letter = (char)('Z' - i);
+
+        if(i == 0)
+            snprintf(letters[i], sizeof(letters[i]), "Z:  every letter (the default)");
+        else
+            snprintf(letters[i], sizeof(letters[i]), "%c:", letter);
+
+        items[i] = letters[i];
+
+        if(c.lastdrive[0] == letter) selected = i;
+    }
+
+    int r = configure_list_page(
+        "Last drive",
+        "The last drive letter DOS64 makes available: the letters drivers such as RAMDRIVE.SYS and commands such "
+        "as SUBST can give new drives stop there, and programs are told that many. Without LASTDRIVE= every letter "
+        "is available, up to Z:. It never takes a letter away from a drive that exists.",
+        "The last drive:", items, 26, &selected, first);
+
+    if(r != CONFIGURE_CANCEL)
+    {
+        if(selected == 0)
+            c.lastdrive[0] = 0;
+        else
+            snprintf(c.lastdrive, sizeof(c.lastdrive), "%c", 'Z' - selected);
+    }
+
+    return r;
+}
+
+static int numlock_page(bool first)
+{
+    static const char *const choices[] = {"&Leave it as the firmware set it (the default)", "O&n", "O&ff"};
+    unsigned                 chosen    = !strcmp(c.numlock, "ON") ? 1 : !strcmp(c.numlock, "OFF") ? 2 : 0;
+    int                      r         = configure_choice_page(
+        "Num Lock",
+        "Whether Num Lock is on when DOS64 starts, so that the keypad gives numbers, or off, so that it moves the "
+        "cursor. Without NUMLOCK=, DOS64 leaves it as the computer's firmware set it. In a start-up menu's block "
+        "it is set before the menu shows, for choosing with the keypad.",
+        "Num Lock at start-up:", choices, 3, &chosen, first);
+
+    if(r != CONFIGURE_CANCEL) strcpy(c.numlock, chosen == 1 ? "ON" : chosen == 2 ? "OFF" : "");
+
+    return r;
+}
+
+static int shell_page(bool first)
+{
+    return configure_field_page(
+        "Command interpreter",
+        "The program DOS64 runs once CONFIG.SYS is read: the command interpreter, with the switches it is given. "
+        "Without SHELL=, it is C:\\COMMAND.COM /P, which runs AUTOEXEC.BAT and stays. COMMAND.COM's own switches "
+        "help here: /P:file runs another file in place of AUTOEXEC.BAT, /D none, and @file reads another "
+        "COMMAND.INI. F5 at start-up runs the default shell whatever this says. Leave it empty for the default.",
+        "The shell and its switches:", c.shell, sizeof(c.shell), NULL, first);
+}
+
+static int switches_page(bool first)
+{
+    static const char *const labels[]  = {"/&F  Does not wait two seconds after \"Starting DOS64...\"",
+                                          "/&N  Shows no \"Starting DOS64...\", and turns F5 and F8 off",
+                                          "/&K  Asks that an enhanced keyboard act as a conventional one"};
+    bool                     checked[] = {c.fast, c.no_prompt, c.conventional};
+    int                      r         = configure_check_page(
+        "Start-up switches",
+        "SWITCHES= changes how DOS64 starts. Without /F it waits two seconds after \"Starting DOS64...\", while F5 "
+        "starts it without CONFIG.SYS and AUTOEXEC.BAT and F8 asks about each line; /N takes the message and both "
+        "keys away. /K is kept for programs that ask for it; DOS64 itself does not change the keyboard.",
+        "The switches:", labels, checked, 3, first);
+
+    if(r != CONFIGURE_CANCEL)
+    {
+        c.fast         = checked[0];
+        c.no_prompt    = checked[1];
+        c.conventional = checked[2];
+    }
+
+    return r;
+}
+
+/** DOS= and STACKS= have their page only when CONFIG.SYS has them. */
+static bool ignored_applies(void)
+{
+    return config_find_directive(configure_original(FILE_CONFIG), "DOS") >= 0 ||
+           config_find_directive(configure_original(FILE_CONFIG), "STACKS") >= 0;
+}
+
+static int ignored_page(bool first)
+{
+    static const char *const labels[]  = {"&Take DOS= and STACKS= out of CONFIG.SYS"};
+    bool                     checked[] = {c.remove_ignored};
+    int                      r         = configure_check_page(
+        "Settings DOS64 ignores",
+        "CONFIG.SYS has DOS= or STACKS=, which MS-DOS used to load itself into high memory and to set aside stacks "
+        "for hardware interrupts. DOS64 is a 64-bit system with no memory below 1 MB to save, and it handles "
+        "interrupts on stacks of its own: it accepts the lines and ignores them. They can stay, or go.",
+        "These lines:", labels, checked, 1, first);
+
+    if(r != CONFIGURE_CANCEL) c.remove_ignored = checked[0];
+
+    return r;
+}
+
+/** Sets @p name to @p value when it changed, or takes its line out for its default, an empty value. */
+static void put(const char *name, const char *value, const char *old)
+{
+    if(!strcmp(value, old)) return;
+
+    if(*value)
+        config_set_directive(configure_text(FILE_CONFIG), name, value);
+    else
+        config_remove_directive(configure_text(FILE_CONFIG), name);
+}
+
+static void apply(void)
+{
+    // BREAK=OFF is the default: no line for it.
+    put("BREAK", strcmp(c.break_, "ON") ? "" : "ON", strcmp(was.break_, "ON") ? "" : "ON");
+    put("BUFFERS", c.buffers, was.buffers);
+    put("FILES", c.files, was.files);
+    put("LASTDRIVE", c.lastdrive, was.lastdrive);
+    put("NUMLOCK", c.numlock, was.numlock);
+    put("SHELL", c.shell, was.shell);
+
+    if(c.fast != was.fast || c.no_prompt != was.no_prompt || c.conventional != was.conventional)
+    {
+        char switches[16] = "";
+
+        if(c.fast) strcat(switches, " /F");
+
+        if(c.no_prompt) strcat(switches, " /N");
+
+        if(c.conventional) strcat(switches, " /K");
+
+        put("SWITCHES", switches[0] ? switches + 1 : "", "-");
+    }
+
+    if(c.remove_ignored)
+    {
+        config_remove_directive(configure_text(FILE_CONFIG), "DOS");
+        config_remove_directive(configure_text(FILE_CONFIG), "STACKS");
+    }
+}
+
+static const configure_page pages[] = {
+    {       "Ctrl+C checking",     break_page,            NULL},
+    {            "Disk cache",   buffers_page,            NULL},
+    {            "Open files",     files_page,            NULL},
+    {            "Last drive", lastdrive_page,            NULL},
+    {              "Num Lock",   numlock_page,            NULL},
+    {   "Command interpreter",     shell_page,            NULL},
+    {     "Start-up switches",  switches_page,            NULL},
+    {"Settings DOS64 ignores",   ignored_page, ignored_applies},
+};
+
+const configure_subject configure_system = {"System", read, apply, pages, sizeof(pages) / sizeof(pages[0])};
