@@ -16,11 +16,13 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
-# Unit tests for libdos64's functions that make no syscall (sdk/libdos64/names.c and errors.c), built for the host.
+# Unit tests for libdos64's functions that make no syscall (sdk/libdos64/names.c, errors.c and pipe.c), built for the
+# host, where pipe.c's C11 threads are the host's.
 
 add_library(dos64_names STATIC "${PROJECT_SOURCE_DIR}/sdk/libdos64/names.c"
-                               "${PROJECT_SOURCE_DIR}/sdk/libdos64/errors.c")
+                               "${PROJECT_SOURCE_DIR}/sdk/libdos64/errors.c"
+                               "${PROJECT_SOURCE_DIR}/sdk/libdos64/pipe.c")
 target_include_directories(dos64_names PUBLIC "${PROJECT_SOURCE_DIR}/sdk/libdos64/include"
                                               "${PROJECT_SOURCE_DIR}/kernel/include")
 
-dos64_add_unit_test(libdos64_tests SOURCES errors_tests.cpp names_tests.cpp LIBRARIES dos64_names)
+dos64_add_unit_test(libdos64_tests SOURCES errors_tests.cpp names_tests.cpp pipe_tests.cpp LIBRARIES dos64_names)

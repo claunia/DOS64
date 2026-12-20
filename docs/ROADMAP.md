@@ -1096,7 +1096,8 @@ the keyboard as presses and releases, coroutines for ports that fork, and socket
 
 - [x] Keyboard event syscall for games: key presses and releases with their scan codes, and the modifier state
       (D252: `DOS64_KEYBOARD_MODE_KEYS` and `DOS64_SYS_KEYBOARD_KEYS`, with the key word each key gives)
-- [ ] SDK coroutines: switching between user-mode stacks, with pipe reads and writes that yield instead of blocking
+- [x] SDK coroutines: switching between user-mode stacks, with pipe reads and writes that yield instead of blocking
+      (D253: the coroutines are the SDK's threads; `<dos64/pipe.h>` joins them)
 - [ ] Socket syscalls usable from TSR hooks: non-blocking sockets polled from the timer and idle hooks
 
 **Exit criteria:** a test program in LEMU sees each key's presses and releases with their scan codes and the

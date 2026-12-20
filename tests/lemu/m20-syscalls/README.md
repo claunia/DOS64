@@ -33,4 +33,10 @@ In the disk variant, `tests/lemu/vms/run-vm.sh disk`, with the test programs of 
    sends none. A key held with `key`'s `hold-ms` long enough gives `repeat` lines between its `down` and its `up`.
    Back at the prompt, `ECHO %?` shows 19, the events it counted, and the keyboard types as before.
 
+2. **Two roles joined by pipes (D253).** `C:\TESTS\PIPES` runs a sender and a receiver as two of its threads, with a
+   pipe of 8 KiB from the first to the second and one back: the sender reads `C:\DOS64.SYS` in blocks of 30000 bytes
+   and writes them, the receiver sums what it reads and sends back the count and the sum. AUX shows
+   `PIPES.EXE: all passed, <bytes> bytes in <turns> turns`, the turns being the times the receiver found the pipe
+   empty and the sender had to run, some three hundred for the kernel's 2.5 MB. `C:\TESTS\THREADS` still passes.
+
 Last run on 2026-12-20, in LEMU's QEMU: as written.

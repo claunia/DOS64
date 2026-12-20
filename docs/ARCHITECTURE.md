@@ -4485,3 +4485,18 @@ is given, so a program that only waits for input sleeps. Pause is a key like the
 the console to be held up; Ctrl+Break is still a break and Ctrl+Alt+Del still restarts, the ways out of a program
 that hangs. Resident programs' keyboard hooks see no keys meanwhile, as in raw mode. The mode ends with the program
 that set it. The queue, with its repeats, is `kernel/src/console/keyevents.c`, unit tested on the host.
+
+### D253: The SDK's coroutines are its threads; pipes join them, and wait by letting the others run
+
+2026-12-20. D024 put coroutine support in the SDK for ports whose roles are processes elsewhere, rsync's sender,
+generator and receiver first, which switch stacks wherever one would block. The SDK's threads are already that: each a
+fiber with its own stack, one running until it waits, then the next (D084), as C11's `<threads.h>` (D111). A second
+mechanism for the same thing is left out; a port starts each role with `thrd_create`. What the roles lacked is what
+joins them: a process writes to a pipe or a socket that another reads, and DOS64's pipes are between programs. So
+libdos64 has pipes between a program's threads, in `<dos64/pipe.h>`: `dos64_pipe_open` makes one that holds a given
+number of bytes, `dos64_pipe_read` takes what waits, at least a byte, `dos64_pipe_read_all` all it is asked for,
+`dos64_pipe_write` all it is given, and each end is closed on its own, the reader then getting what is left and the
+end, the writer being told that nothing more is taken. A read from an empty pipe or a write to a full one waits on a
+C11 condition variable, which lets the program's other threads run: no system call is made, and a role that waits
+costs nothing. The names are DOS64's, as D114 asks; the code is C11 alone, so its unit tests run it on the host's
+preemptive threads, where it is right as well.

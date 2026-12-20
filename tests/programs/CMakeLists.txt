@@ -77,6 +77,9 @@ if(DOS64_BUILD_SDK)
     dos64_add_sdk_program(threads "${PROJECT_SOURCE_DIR}/tests/sdk/threads" THREADS.EXE)
     dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/threads/THREADS.EXE" DESTINATION TESTS/THREADS.EXE
                      DEPENDS sdk-program-threads)
+    dos64_add_sdk_program(pipes "${PROJECT_SOURCE_DIR}/tests/sdk/pipes" PIPES.EXE)
+    dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/pipes/PIPES.EXE" DESTINATION TESTS/PIPES.EXE
+                     DEPENDS sdk-program-pipes)
     dos64_add_sdk_program(uvtest "${PROJECT_SOURCE_DIR}/tests/sdk/libuv" UVTEST.EXE)
     dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/uvtest/UVTEST.EXE" DESTINATION TESTS/UVTEST.EXE
                      DEPENDS sdk-program-uvtest)
