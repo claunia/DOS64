@@ -4199,3 +4199,20 @@ without `/A` or `/X` starts from their settings as they are, not from the defaul
 gives, as AccessDOS did; SlowKeys and BounceKeys are saved off, as AccessDOS saved them, so that no one finds the
 keyboard slowed at the next start. AccessDOS's Miscellaneous dialog, for IBM's Space Saving Keyboard, is left out:
 DOS64 reads every keyboard the same way.
+
+### D238: DR-DOS's passwords on FAT12 and FAT16, as DR DOS 6 writes them
+
+2026-12-20. DR DOS 6's guide says how to set passwords, not where they go, so DOS64 learned the format by installing
+DR DOS 6 in QEMU, protecting files with its PASSWORD and reading the directory entries from the disk image, and, as the
+hash could not be told from its outputs alone, by disassembling the few instructions of DR DOS 6's kernel that make it.
+DOS64's code (`lib/fs/src/password.c`) is written anew from this description. A protected file or directory has the
+hidden attribute set, so that other DOSes do not show it. The word at offset 0x0E, where FAT keeps the creation time,
+holds the password's hash, and the word at 0x14, where FAT32 keeps the high word of the first cluster, holds the rights:
+bits 0 to 3 are the owner's, 4 to 7 the group's and 8 to 11 the world's, and in each group 1 means deleting, renaming
+or changing the attributes needs the password, 4 writing does and 8 reading does. A single-user system gives the three
+the same rights: PASSWORD `/D` writes 0x0111, `/W` 0x0555 and `/R`, and `/P` on a directory, 0x0DDD. The hash is made
+from the password's first eight characters in capitals, blanks after a shorter one: the eight bytes are summed modulo
+256, each is XORed with the sum, they are taken from the last to the first as four little-endian words, which are
+rotated left by 4, 3, 2 and 1 bits and XORed together, and a result of 0 becomes 1, as 0 is kept for no password. A
+blank password hashes to 0. The unit tests check it against 48 hashes DR DOS 6 wrote. As the format uses the high word
+of the first cluster, it is only for FAT12 and FAT16; FAT32 and exFAT get DOS64's own storage (the next task).

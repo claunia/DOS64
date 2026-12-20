@@ -933,7 +933,7 @@ hardware or feature does not apply).
   - [ ] File's Password and Options' Global password (the guide's chapter 9), once DOS64 has DR-DOS's passwords
         (`PASSWORD`)
 - `PASSWORD` and `LOCK`, DR-DOS 6's protection of files and directories (User Guide, 2nd ed., 4.2 and chapter 10):
-  - [ ] DR-DOS's passwords on disk, as DR DOS 6 writes them on FAT12 and FAT16 (observed on the real system, the
+  - [x] DR-DOS's passwords on disk, as DR DOS 6 writes them on FAT12 and FAT16 (observed on the real system, the
         guide being silent): where in the directory entry the password attributes (R, W, D) and the password's hash
         go, and how the hash is made, written down before any code; unit tested against entries DR DOS 6 wrote
   - [ ] The kernel's passwords, decided in the decision log: DR-DOS's fields on FAT12 and FAT16, a hidden file of

@@ -46,6 +46,7 @@ dos64_add_unit_test(fs_tests
         iso9660_tests.cpp
         master_tests.cpp
         names_tests.cpp
+        password_tests.cpp
         path_tests.cpp
     LIBRARIES dos64_fs)
 target_compile_definitions(fs_tests PRIVATE DOS64_FS_IMAGES="${DOS64_FS_IMAGES}"

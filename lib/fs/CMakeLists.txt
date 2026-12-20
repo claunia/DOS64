@@ -33,6 +33,7 @@ add_library(dos64_fs STATIC
     src/iso9660.c
     src/master.c
     src/names.c
+    src/password.c
     src/path.c)
 target_include_directories(dos64_fs PUBLIC include)
 target_link_libraries(dos64_fs PUBLIC dos64_base dos64_nls)
