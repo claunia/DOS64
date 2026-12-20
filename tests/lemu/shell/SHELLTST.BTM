@@ -353,13 +353,11 @@ C:\COMMAND.COM /c ctty con
 keybd > nul
 echo KEYBD %_?
 
-echo == LH LOADHIGH START TITLE LOCK UNLOCK
+echo == LH LOADHIGH START TITLE
 lh echo loaded high
 loadhigh echo loaded high too
 start echo started
 title DOS64 tests
-lock c:
-unlock c:
 echo exit %_?
 
 echo == EJECTMEDIA CLOSETRAY

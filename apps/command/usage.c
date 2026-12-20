@@ -838,11 +838,6 @@ static const usage_entry entries[] = {
                      "\n"
                      "The flag is kept for compatibility and has no effect on DOS64.\n"),
     USAGE_SAME("LOADHIGH", "LH"),
-    USAGE("LOCK", "Accepted for compatibility; does nothing on DOS64.\n"
-                  "\n"
-                  "LOCK [anything]\n"
-                  "\n"
-                  "DOS64 runs one program at a time and has no drive locks to take.\n"),
     USAGE("LOG", "Shows or changes the command and history logs, or writes text to them.\n"
                  "\n"
                  "LOG [/H] [/E] [/W file] [ON | OFF | text]\n"
@@ -1324,7 +1319,6 @@ static const usage_entry entries[] = {
                         "  *        Removes every function.\n"
                         "  /R file  Removes the functions defined in files, as FUNCTION /R\n"
                         "           reads them.\n"),
-    USAGE_SAME("UNLOCK", "LOCK"),
     USAGE("UNSET", "Removes environment variables.\n"
                    "\n"
                    "UNSET [/Q] name [...]\n"

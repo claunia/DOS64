@@ -193,7 +193,7 @@ exit 0
 Active code page: 437
 Country code: 1
 KEYBD 0
-== LH LOADHIGH START TITLE LOCK UNLOCK
+== LH LOADHIGH START TITLE
 loaded high
 loaded high too
 DOS64 runs one program at a time: START runs it here

@@ -254,7 +254,8 @@ may be read as a reference for behaviour, switches and messages (decision D032);
 - [x] `TOUCH`
 - [x] `FUNCTION`, `UNFUNCTION`: user-defined functions
 - [x] `SETERROR`, `WHICH`, `TRANSIENT`, `COUNTRY`, `IDLE`
-- [x] `EJECTMEDIA`, `CLOSETRAY`, `LOCK`, `UNLOCK`
+- [x] `EJECTMEDIA`, `CLOSETRAY`, `LOCK`, `UNLOCK` (`LOCK` and `UNLOCK`, which did nothing, were removed later: `LOCK`
+      is DR-DOS's)
 - [x] `START`, `TITLE` (4DOS's commands for Windows sessions: accepted, explaining what DOS64 does instead)
 
 **Exit criteria:** a LEMU scenario runs a batch test suite under `tests/lemu/shell/` that touches every internal

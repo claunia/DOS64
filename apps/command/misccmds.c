@@ -21,7 +21,7 @@
  * @brief COMMAND.COM's FUNCTION, UNFUNCTION, SETERROR, WHICH and the commands 4DOS had for other systems.
  *
  * User-defined functions are called as %@name[arguments], their %0 to %255 taking the name and the arguments, as
- * 4DOS has them. LH, LOADHIGH, LOADBTM, SWAPPING, IDLE, TRANSIENT, LOCK, UNLOCK, START and TITLE are about memory,
+ * 4DOS has them. LH, LOADHIGH, LOADBTM, SWAPPING, IDLE, TRANSIENT, START and TITLE are about memory,
  * multitasking and windows DOS64 has not got or does not need: they are accepted, and say what DOS64 does instead
  * where that is not plain.
  */
@@ -532,14 +532,6 @@ static int cmd_country(const char *arguments)
     return 0;
 }
 
-static int cmd_lock(const char *arguments)
-{
-    (void)arguments;
-
-    // Windows locked drives against other programs; DOS64 runs one program at a time, and has no such locks.
-    return 0;
-}
-
 /** START STOP UNIT on the drive named, or the first CD drive: LoEj, with Start to close the tray. */
 static int cmd_media(const char *arguments, bool eject)
 {
@@ -625,14 +617,12 @@ const builtin misc_builtins[] = {
     {        "LH",   cmd_loadhigh},
     {   "LOADBTM",    cmd_loadbtm},
     {  "LOADHIGH",   cmd_loadhigh},
-    {      "LOCK",       cmd_lock},
     {  "SETERROR",   cmd_seterror},
     {     "START",      cmd_start},
     {  "SWAPPING",   cmd_swapping},
     {     "TITLE",      cmd_title},
     { "TRANSIENT",  cmd_transient},
     {"UNFUNCTION", cmd_unfunction},
-    {    "UNLOCK",       cmd_lock},
     {     "WHICH",      cmd_which},
     {        NULL,           NULL},
 };
