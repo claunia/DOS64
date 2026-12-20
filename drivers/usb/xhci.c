@@ -261,7 +261,15 @@ static bool wait_register(volatile uint8_t *base, uint32_t reg, uint32_t mask, u
     return true;
 }
 
-static bool wait_flag(volatile bool *flag, uint32_t milliseconds)
+static void process_events(xhci_controller *hc);
+
+/**
+ * Waits for a flag that an event sets, looking at the event ring itself meanwhile. The controller holds its
+ * interrupts back for a while after each one (interrupt moderation), so a transfer that ends right after another,
+ * as each of the three of a disk's command does, would wait for that time to pass: a real disk on USB 3 took 3.4 ms
+ * for a small read.
+ */
+static bool wait_flag(xhci_controller *hc, volatile bool *flag, uint32_t milliseconds)
 {
     uint64_t until = timer_ticks() + milliseconds;
 
@@ -269,6 +277,10 @@ static bool wait_flag(volatile bool *flag, uint32_t milliseconds)
     {
         if(timer_ticks() >= until) return false;
 
+        uint64_t flags = cpu_save_flags_and_disable();
+
+        process_events(hc);
+        cpu_restore_flags(flags);
         cpu_pause();
     }
 
@@ -482,7 +494,7 @@ static uint32_t command(xhci_controller *hc, uint64_t parameter, uint32_t contro
     hc->command_trb  = enqueue(&hc->commands, parameter, 0, control);
     doorbell(hc, 0, 0);
 
-    if(!wait_flag(&hc->command_done, 5000))
+    if(!wait_flag(hc, &hc->command_done, 5000))
     {
         klog("xhci", "%s: command %u timed out, aborted", hc->host.name, control >> 10 & 63);
         write32(hc->op, OP_CRCR, CRCR_CA);
@@ -794,7 +806,7 @@ static void cancel_transfer(usb_device *d, endpoint *ep, uint32_t index)
 /** Waits for an endpoint's transfer; the bytes it moved of @p length, or -1, or -2 on a timeout. */
 static int finish(usb_device *d, endpoint *ep, uint32_t index, uint32_t length, uint32_t timeout)
 {
-    if(!wait_flag(&ep->done, timeout))
+    if(!wait_flag(of(d), &ep->done, timeout))
     {
         if(!d->gone) cancel_transfer(d, ep, index);
 
@@ -1283,7 +1295,7 @@ static bool start_controller(xhci_controller *hc)
     write32(hc->rt, RT_ERSTSZ, 1);
     write64(hc->rt, RT_ERDP, hc->events_physical);
     write64(hc->rt, RT_ERSTBA, table_physical);
-    write32(hc->rt, RT_IMOD, 1000);  // 250 us.
+    write32(hc->rt, RT_IMOD, 160);  // 40 us between interrupts, as Linux sets it.
 
     // Interrupter 0 signals MSI-X entry 0 or MSI; QEMU's controller has only MSI-X.
     uint8_t vector = (uint8_t)(VECTOR_BASE + hc->index);
