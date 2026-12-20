@@ -1141,9 +1141,9 @@ Programs that are part of DOS64: they go in `C:\DOS64`, each has its HELP topic,
   NTP time updates when the network is configured (`NTP /R` in `AUTOEXEC.BAT`), and system security's User Key
   and Master Key, which `LOGIN` and `LOCK` take, then writes `CONFIG.SYS` and `AUTOEXEC.BAT`, with `MIXER /LOAD`
   when a sound driver is loaded
-  - [ ] Its frame: the wizard's pages on `lib/tui`, the configuration read from `CONFIG.SYS`, `AUTOEXEC.BAT` and
+  - [x] Its frame: the wizard's pages on `lib/tui`, the configuration read from `CONFIG.SYS`, `AUTOEXEC.BAT` and
         `NET.CFG` and written back with every other line kept (unit tested), its HELP topic; the code page, the
-        keyboard layout and the screen mode
+        keyboard layout and the screen mode (D259)
   - [ ] The time: `TZ=` chosen from `\DOS64\ZONEINFO`'s zones, `RTC=`, and `NTP /R` when the network is configured
   - [ ] The network: DHCP or a fixed address in `NET.CFG`, as `IPCONFIG` and `NET` take it
   - [ ] System security: the User Key and the Master Key through `DOS64_SYS_SECURITY_SET` (D242), and `LOGIN`'s
