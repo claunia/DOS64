@@ -1,0 +1,31 @@
+.topic CONFIGURE
+.title CONFIGURE
+Sets DOS64's configuration: a wizard, as DR-DOS's SETUP, that asks for each
+setting on a page of its own, showing what is set now, and writes them in
+CONFIG.SYS and AUTOEXEC.BAT.
+
+CONFIGURE [/MONO]
+
+  /MONO  Uses no colours.
+.page Pages
+Country    The country, for dates, times, numbers and sorting: CONFIG.SYS's
+           COUNTRY=.
+Code page  The characters text is written in, among the country's code
+           pages: COUNTRY='s second number.
+Keyboard   The keyboard layout, which KEYB installs from AUTOEXEC.BAT, or
+           none for the US layout.
+Screen     25 or 50 lines of 80 columns: AUTOEXEC.BAT's MODE CON LINES=50.
+
+The last page shows what will be written. Write writes it; Cancel, or Esc
+on any page, leaves the files as they were. < Back returns to the page
+before.
+.page Notes
+CONFIGURE changes only the lines of its settings: every other line of
+CONFIG.SYS and AUTOEXEC.BAT stays as it was. With a boot menu's blocks,
+CONFIG.SYS's settings go in its common part, before the first block or in
+a [COMMON] block. The old files are kept as CONFIG.BAK and AUTOEXEC.BAK.
+
+The files are those of the drive DOS64 started from. The settings take
+effect when DOS64 starts again.
+
+Related: <CONFIG.SYS>, <COUNTRY>, <KEYB>, <MODE>, <AUTOEXEC.BAT>

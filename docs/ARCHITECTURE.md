@@ -4594,3 +4594,17 @@ copies. The exit codes are those of hashdeep's manual, a bit for a known hash no
 matched none; hashdeep 4.4 itself gives only the first. MD5, SHA-1 and SHA-256 are mbedTLS's, XXH64 xxHash's
 (`third_party/xxhash`, BSD-2-Clause), written in its canonical order as xxhsum writes it. The hashes and the known
 files (`hashes.c`, `known.c`) make no system call and are unit tested on the host.
+
+### D259: CONFIGURE edits only its settings' lines of CONFIG.SYS and AUTOEXEC.BAT
+
+2026-12-20. CONFIGURE (M21) is a wizard of pages on `lib/tui`, one setting a page, each showing what the files set
+now, and a last page that shows what will be written. It writes each setting where DOS64 already reads it, so that
+the files stay ones the user can edit: the country and code page as CONFIG.SYS's `COUNTRY=` (a country file the line
+named stays), the keyboard layout as AUTOEXEC.BAT's `KEYB xx,cp`, and 50 lines as its `MODE CON LINES=50`; choosing
+the US layout or 25 lines takes the line out. Every other line stays as it was (`apps/configure/edit.c`, unit tested):
+a directive is looked for in CONFIG.SYS's common part, the lines before its first block and its `[COMMON]` blocks, and
+added at that part's end; a command is found by the program it runs, however it is written (`KEYB`, `keyb.exe`,
+`C:\DOS64\KEYB.EXE`, after `@` or `LH`), and added at the file's end. The files are those of COMSPEC's drive, and
+their old copies are kept as CONFIG.BAK and AUTOEXEC.BAK, as INSTALLHW keeps CONFIG.BAK. The countries listed are
+those COUNTRY.SYS has, named from CONFIGURE's own table, and the layouts KEYBOARD.SYS's codes, the country's usual
+one offered when none is set.

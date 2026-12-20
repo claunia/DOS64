@@ -1,0 +1,347 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * This file is part of DOS64.
+ * Copyright (c) 2026 Natalia Portillo.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+/**
+ * @file edit.c
+ * @brief CONFIGURE's edits of CONFIG.SYS and AUTOEXEC.BAT, every other line kept as it was.
+ */
+
+#include "edit.h"
+
+#include <ctype.h>
+#include <stdlib.h>
+#include <string.h>
+
+static bool grow(config_text *text)
+{
+    if(text->count < text->capacity) return true;
+
+    size_t capacity = text->capacity ? text->capacity * 2 : 32;
+    char **more     = realloc(text->lines, capacity * sizeof(*more));
+
+    if(!more) return false;
+
+    text->lines    = more;
+    text->capacity = capacity;
+    return true;
+}
+
+/** Puts a copy of @p line at @p index, moving those after it down. */
+static bool insert(config_text *text, size_t index, const char *line)
+{
+    char *copy = malloc(strlen(line) + 1);
+
+    if(!copy || !grow(text))
+    {
+        free(copy);
+        return false;
+    }
+
+    strcpy(copy, line);
+    memmove(&text->lines[index + 1], &text->lines[index], (text->count - index) * sizeof(char *));
+    text->lines[index] = copy;
+    text->count++;
+    return true;
+}
+
+static void remove_line(config_text *text, size_t index)
+{
+    free(text->lines[index]);
+    memmove(&text->lines[index], &text->lines[index + 1], (text->count - index - 1) * sizeof(char *));
+    text->count--;
+}
+
+static bool replace(config_text *text, size_t index, const char *line)
+{
+    char *copy = malloc(strlen(line) + 1);
+
+    if(!copy) return false;
+
+    strcpy(copy, line);
+    free(text->lines[index]);
+    text->lines[index] = copy;
+    return true;
+}
+
+bool config_text_read(config_text *text, const char *data, size_t length)
+{
+    const char *end = data + length;
+
+    memset(text, 0, sizeof(*text));
+
+    // DOS's line ends, unless the file has a line ended by LF alone.
+    text->crlf = true;
+
+    // DOS's end of file, Ctrl+Z, ends the text.
+    const char *eof = memchr(data, 0x1A, length);
+
+    if(eof) end = eof;
+
+    while(data < end)
+    {
+        const char *newline = memchr(data, '\n', (size_t)(end - data));
+        size_t      line    = (size_t)((newline ? newline : end) - data);
+        size_t      next    = line + (newline ? 1 : 0);
+
+        if(line && data[line - 1] == '\r')
+            line--;
+        else if(newline)
+            text->crlf = false;
+
+        char *copy = malloc(line + 1);
+
+        if(!copy || !grow(text))
+        {
+            free(copy);
+            config_text_free(text);
+            return false;
+        }
+
+        memcpy(copy, data, line);
+        copy[line]                 = 0;
+        text->lines[text->count++] = copy;
+        data += next;
+    }
+
+    return true;
+}
+
+char *config_text_write(const config_text *text, size_t *length)
+{
+    const char *ending = text->crlf ? "\r\n" : "\n";
+    size_t      size   = 1;
+
+    for(size_t i = 0; i < text->count; i++) size += strlen(text->lines[i]) + strlen(ending);
+
+    char *out = malloc(size), *at = out;
+
+    if(!out) return NULL;
+
+    for(size_t i = 0; i < text->count; i++) at += strlen(strcpy(at, text->lines[i])), at += strlen(strcpy(at, ending));
+
+    *at     = 0;
+    *length = (size_t)(at - out);
+    return out;
+}
+
+void config_text_free(config_text *text)
+{
+    for(size_t i = 0; i < text->count; i++) free(text->lines[i]);
+
+    free(text->lines);
+    memset(text, 0, sizeof(*text));
+}
+
+/** Compares @p length bytes without regard to ASCII's case, as compare_folded(), which ISO C lacks. */
+static int compare_folded(const char *a, const char *b, size_t length)
+{
+    for(size_t i = 0; i < length; i++)
+    {
+        int x = tolower((unsigned char)a[i]), y = tolower((unsigned char)b[i]);
+
+        if(x != y || !x) return x - y;
+    }
+
+    return 0;
+}
+
+static const char *skip_spaces(const char *s)
+{
+    while(*s == ' ' || *s == '\t') s++;
+
+    return s;
+}
+
+/** Whether a CONFIG.SYS line starts a block, [name]; its name, in @p name, when it does. */
+static bool block_header(const char *line, char *name, size_t size)
+{
+    line = skip_spaces(line);
+
+    if(*line != '[') return false;
+
+    const char *close = strchr(line, ']');
+
+    if(!close) return false;
+
+    size_t length = (size_t)(close - line - 1);
+
+    if(length >= size) length = size - 1;
+
+    memcpy(name, line + 1, length);
+    name[length] = 0;
+    return true;
+}
+
+/** Whether line @p index of CONFIG.SYS is in its common part: before the first block, or in a [COMMON] one. */
+static bool in_common(const config_text *text, size_t index)
+{
+    bool common = true;
+
+    for(size_t i = 0; i <= index && i < text->count; i++)
+    {
+        char name[32];
+
+        if(block_header(text->lines[i], name, sizeof(name)))
+            common = strlen(name) == 6 && !compare_folded(name, "COMMON", 6);
+    }
+
+    return common;
+}
+
+/** Whether a CONFIG.SYS line sets @p name, as NAME=, NAME?= or NAME =; @p value gets what follows the =. */
+static bool sets(const char *line, const char *name, const char **value)
+{
+    size_t length = strlen(name);
+
+    line = skip_spaces(line);
+
+    if(compare_folded(line, name, length)) return false;
+
+    line = skip_spaces(line + length);
+
+    if(*line == '?') line = skip_spaces(line + 1);
+
+    if(*line != '=') return false;
+
+    *value = skip_spaces(line + 1);
+    return true;
+}
+
+long config_find_directive(const config_text *text, const char *name)
+{
+    const char *value;
+
+    for(size_t i = 0; i < text->count; i++)
+        if(sets(text->lines[i], name, &value) && in_common(text, i)) return (long)i;
+
+    return -1;
+}
+
+bool config_directive_value(const config_text *text, const char *name, char *value, size_t size)
+{
+    long        i = config_find_directive(text, name);
+    const char *v;
+
+    if(i < 0 || !size) return false;
+
+    sets(text->lines[i], name, &v);
+
+    size_t length = strlen(v);
+
+    while(length && (v[length - 1] == ' ' || v[length - 1] == '\t')) length--;
+
+    if(length >= size) length = size - 1;
+
+    memcpy(value, v, length);
+    value[length] = 0;
+    return true;
+}
+
+/** Where a new line of the common part goes: after its last line, the last [COMMON] block's or the lines before the
+ * first block. */
+static size_t common_end(const config_text *text)
+{
+    size_t end = 0;
+
+    for(size_t i = 0; i < text->count; i++)
+        if(in_common(text, i))
+        {
+            char name[32];
+
+            // Blank lines at a part's end stay after what is added.
+            if(*skip_spaces(text->lines[i]) || block_header(text->lines[i], name, sizeof(name))) end = i + 1;
+        }
+
+    return end;
+}
+
+bool config_set_directive(config_text *text, const char *name, const char *value)
+{
+    char *line = malloc(strlen(name) + strlen(value) + 2);
+
+    if(!line) return false;
+
+    strcpy(line, name);
+    strcat(line, "=");
+    strcat(line, value);
+
+    long i  = config_find_directive(text, name);
+    bool ok = i >= 0 ? replace(text, (size_t)i, line) : insert(text, common_end(text), line);
+
+    free(line);
+    return ok;
+}
+
+void config_remove_directive(config_text *text, const char *name)
+{
+    long i;
+
+    while((i = config_find_directive(text, name)) >= 0) remove_line(text, (size_t)i);
+}
+
+/** Whether an AUTOEXEC.BAT line runs @p program. */
+static bool runs(const char *line, const char *program)
+{
+    line = skip_spaces(line);
+
+    if(*line == '@') line = skip_spaces(line + 1);
+
+    // LOADHIGH and LH load the program that follows.
+    for(int pass = 0; pass < 2; pass++)
+    {
+        size_t word = strcspn(line, " \t");
+
+        if((word == 2 && !compare_folded(line, "LH", 2)) || (word == 8 && !compare_folded(line, "LOADHIGH", 8)))
+            line = skip_spaces(line + word);
+    }
+
+    size_t      word = strcspn(line, " \t/");
+    const char *base = line;
+
+    for(size_t i = 0; i < word; i++)
+        if(line[i] == '\\' || line[i] == ':') base = line + i + 1;
+
+    size_t length = (size_t)(line + word - base);
+    size_t dot    = strcspn(base, ".");
+
+    if(dot < length) length = dot;
+
+    return length == strlen(program) && !compare_folded(base, program, length);
+}
+
+long config_find_command(const config_text *text, const char *program)
+{
+    for(size_t i = 0; i < text->count; i++)
+        if(runs(text->lines[i], program)) return (long)i;
+
+    return -1;
+}
+
+bool config_set_command(config_text *text, const char *program, const char *line)
+{
+    long i = config_find_command(text, program);
+
+    return i >= 0 ? replace(text, (size_t)i, line) : insert(text, text->count, line);
+}
+
+void config_remove_command(config_text *text, const char *program)
+{
+    long i;
+
+    while((i = config_find_command(text, program)) >= 0) remove_line(text, (size_t)i);
+}
