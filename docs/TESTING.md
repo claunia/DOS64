@@ -260,7 +260,23 @@ reports are looked up in the unstripped `DOS64.SYS` with `llvm-addr2line`.
 | File write            | 39.6 MB/s
 
 The SSD gives 550 MB/s, and the machine's NVMe drives, which give 1500 MB/s, read 350 MB/s: the limit was DOS64's
-path to the disks, which D248 describes and fixes. To be measured again on that machine.
+path to the disks, which D248 describes and fixes.
+
+**2026-12-20: the same machine with D248**, started from an SSD in a JMicron USB 3 enclosure (`152d:0583`) on a
+5 Gb/s port, FAT32.
+
+| Measure                                          | Result
+|--------------------------------------------------|------------
+| Sequential read, NVMe that takes 256 KiB a command | 745 MB/s
+| Sequential read, NVMe that takes 1 MiB a command | 1208 MB/s
+| Sequential read, the USB 3 SSD                   | 370 MB/s
+| Random 8 KiB reads, NVMe                         | 8737 and 6088 a second
+| Random 8 KiB reads, the USB 3 SSD                | 295 a second, 3.39 ms each
+| Cached read                                      | 5200 to 5650 MB/s
+| File write, the USB 3 SSD                        | 181 MB/s
+
+The USB disk's sequential read is near what its link gives. Its small reads, the first NVMe drive's commands and the
+writes are D250's; to be measured again on that machine.
 
 **2026-12-20: the same benchmark in QEMU with KVM, before and after D248** (`tests/lemu/m19-speed/bench.sh`, the debug
 build, disks that are sparse files the host reads at gigabytes a second).
