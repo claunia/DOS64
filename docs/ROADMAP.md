@@ -1408,7 +1408,30 @@ names included, as they are on the systems that wrote them.
 
 ---
 
-## M27. Video drivers
+## M27. More network file systems
+
+Network drives beyond SMB's of M15, through the same redirector: NFS's exports from Unix servers, SMB over QUIC
+across the Internet, and AFP's volumes from AppleShare and macOS servers.
+
+- [ ] NFS client: NFS shares as drive letters through the redirector, as SMB's are (NFSv3 over TCP, with MOUNT and
+      the portmapper, then NFSv4), with `NET USE`-like mapping of `server:/export` and AUTH_SYS's user and group
+- [ ] SMB over QUIC: SMB 3.1.1 to servers that offer it on UDP port 443 (Windows Server 2022 Azure Edition and
+      later, Windows 11, Samba), for `NET USE` over the Internet without a VPN. It needs a QUIC transport (RFC 9000,
+      9001) in the network stack and TLS 1.3 handshakes driven by QUIC, which mbedTLS does not offer as it is.
+      The server's certificate is checked as `<dos64/tls.h>` checks one, against the root certificates and the
+      imported CAs, and taken when it matches an acceptance in `ACCEPTED.TXT` (SMB.SYS reads it with
+      `sdk/tls/store.c`); SMB.SYS cannot ask the user, so `NET USE` shows the refused certificate and asks whether to
+      accept it once or always, then tries again
+- [ ] AFP over TCP client: AppleShare and macOS file servers' volumes as drive letters through the redirector (DSI,
+      AFP 2.x and 3.x, DHX2 logon), long names and resource forks kept out of the way of DOS programs
+
+**Exit criteria:** in LEMU, an NFS export of the host (NFSv3 and NFSv4), a Samba share over QUIC and a Netatalk
+volume are each mapped to a drive letter, and `DIR`, `COPY` and `XCOPY` work on them both ways, long names
+included.
+
+---
+
+## M28. Video drivers
 
 DOS64 draws on the framebuffer the firmware's GOP leaves it, in the mode the loader chose before leaving UEFI's boot
 services (D012, D076), as Linux's efifb and simpledrm do: it works on every UEFI computer, but the mode cannot change
@@ -1516,17 +1539,6 @@ Wanted someday, not scheduled in any milestone.
       (INT 2Fh AX=15xxh) and its device driver requests, CD audio playing from the image's audio tracks
 - [ ] VDM: CD audio tracks in Opus (Opus, opusfile) (D085), after the virtual CD-ROM drives: the VDM decodes FLAC, MP3,
       Vorbis and WAV tracks already, but no CD image can be mounted for any of them to play
-- [ ] NFS client: NFS shares as drive letters through the redirector, as SMB's are (NFSv3 over TCP, with MOUNT and
-      the portmapper, then NFSv4), with `NET USE`-like mapping of `server:/export` and AUTH_SYS's user and group
-- [ ] SMB over QUIC: SMB 3.1.1 to servers that offer it on UDP port 443 (Windows Server 2022 Azure Edition and
-      later, Windows 11, Samba), for `NET USE` over the Internet without a VPN. It needs a QUIC transport (RFC 9000,
-      9001) in the network stack and TLS 1.3 handshakes driven by QUIC, which mbedTLS does not offer as it is.
-      The server's certificate is checked as `<dos64/tls.h>` checks one, against the root certificates and the
-      imported CAs, and taken when it matches an acceptance in `ACCEPTED.TXT` (SMB.SYS reads it with
-      `sdk/tls/store.c`); SMB.SYS cannot ask the user, so `NET USE` shows the refused certificate and asks whether to
-      accept it once or always, then tries again
-- [ ] AFP over TCP client: AppleShare and macOS file servers' volumes as drive letters through the redirector (DSI,
-      AFP 2.x and 3.x, DHX2 logon), long names and resource forks kept out of the way of DOS programs
 - [ ] virtio-blk disk driver: QEMU's virtio disks (`virtio-blk-pci`, legacy, transitional and modern) as block
       devices with drive letters, as AHCI and NVMe disks have
 - [ ] A disk I/O speed benchmark in `tests/`: sequential and random reads and writes through the file system and
