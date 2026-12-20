@@ -1210,6 +1210,9 @@ code it describes.
       the way it presents functions, with their prototypes, descriptions, return values and examples
 - [ ] Create the SDK's documentation from AsciiDoc
 - [ ] Create the DDK's documentation from AsciiDoc
+- [ ] Write how to make a text-mode user interface with `lib/tui`, in AsciiDoc: opening the screen, menus,
+      dialogs and their controls, the views (tabs, tables, trees, gauges and graphs), the keyboard and the mouse,
+      MS-DOS 6's colours, code pages, and a sample program built step by step
 - [ ] Write in `AGENTS.md` that the documentation is updated every time the SDK or the DDK is modified
 - [ ] Building the images puts the documentation on them in `DOCS/`, in PDF
 
