@@ -1278,10 +1278,15 @@ the isochronous transfers that sound needs.
       Xbox controllers' own protocol (not HID), and the VDM's game port (port 201h and INT 15h AH=84h) fed from the
       first one; a `JOYSTICK` program to see and calibrate them; their HELP topics, and a LEMU scenario with a USB
       gamepad passed through to QEMU, which has none of its own
+- [ ] A driver for the USB Ethernet adapter `0fe6:9700`, the CoreChip SR9700 (full speed, 10/100, Linux's `sr9700`,
+      a relative of Davicom's DM9601), beside the other USB network adapters' in `drivers/net/usbnet`: its registers
+      through vendor control requests, its MAC address, its link and its frames' headers on the bulk endpoints; its
+      HELP topic, and INSTALLHW's entry for it
 
 **Exit criteria:** the keyboard and mouse that timed out behind hubs work from their first report; a UAS disk is read
 and written faster than through Bulk-Only Transport; QEMU's `usb-audio` plays and records through the mixer, in
-native programs and in the VDM; a USB gamepad passed through to QEMU moves a DOS game's player through the game port.
+native programs and in the VDM; a USB gamepad passed through to QEMU moves a DOS game's player through the game port;
+an SR9700 adapter gets an address by DHCP and answers PING on real hardware.
 
 ---
 
