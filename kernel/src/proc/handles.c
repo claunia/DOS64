@@ -90,6 +90,16 @@ void sft_release(open_file *f)
     f->device = NULL;
 }
 
+bool sft_entry_open(const fs_volume *volume, const fs_entry *entry)
+{
+    for(unsigned i = 0; i < file_count; i++)
+        if(files[i].references && files[i].file && files[i].volume == volume &&
+           files[i].entry.parent == entry->parent && files[i].entry.position == entry->position)
+            return true;
+
+    return false;
+}
+
 int64_t handle_install(process *p, open_file *f, bool inherit)
 {
     for(int h = 0; h < PROCESS_HANDLES; h++)

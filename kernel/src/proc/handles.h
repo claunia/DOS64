@@ -70,6 +70,9 @@ open_file *sft_alloc(void);
 /** Drops a reference; the last one closes the file or device. */
 void sft_release(open_file *f);
 
+/** True when a file open in the system file table is @p entry of @p volume: deleting or renaming it is refused. */
+bool sft_entry_open(const fs_volume *volume, const fs_entry *entry);
+
 /** Gives @p f the lowest free handle of @p p. Returns it, or a negated DOS64_E_TOO_MANY_OPEN. */
 int64_t handle_install(struct process *p, open_file *f, bool inherit);
 

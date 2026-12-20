@@ -4626,3 +4626,14 @@ what came before they take it: BSD's `recv()` has `MSG_PEEK` for it. DOS64's soc
 group, `DOS64_SYS_NET_PEEK` (`dos64_peek()`), that gives what `DOS64_SYS_NET_RECEIVE` would, waiting the same way, but
 leaves it to be received again; datagram sockets refuse it. The TCP layer copies from its receive buffer at an offset
 without moving its head (`net_tcp_peek()`), unit tested beside `net_tcp_receive()`.
+
+### D261: An open file cannot be deleted or renamed
+
+2026-12-20. DOS64 deleted a file that was open, freeing its clusters at once (D127), and a handle closing a file it
+had written wrote its size and first cluster back into the directory slot the file had had, which another file may
+have taken since: WGET, which deleted its WARC temporary files once open, cost another file its long name, and could
+as well have given it another's clusters. As DOS does with SHARE loaded, and Windows always, `DOS64_SYS_DELETE` now
+leaves a file that is open in the system file table, its entry's directory and position the same, and answers
+`DOS64_E_SHARING_VIOLATION` when only such files matched; `DOS64_SYS_RENAME` refuses an open file with the same
+error. Programs delete their temporary files once they are closed, as D127's libarchive layer already did.
+`C:\TESTS\SHARETEST.EXE` checks both, and that the file is renamed and deleted once closed.

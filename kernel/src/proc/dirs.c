@@ -398,6 +398,9 @@ static int64_t sys_rename(syscall_frame *frame)
 
     if(status < 0) return status;
 
+    // An open file's handle writes its entry where it was when it closes (D261).
+    if(sft_entry_open(volume, &entry)) return SYSCALL_ERROR(DOS64_E_SHARING_VIOLATION);
+
     if((status = user_path(to, (const char *)SYSCALL_ARG1(frame), &given)) < 0) return status;
 
     if(vfs_resolve(from, &drive, canonical, sizeof(canonical)) != FS_OK) return SYSCALL_ERROR(DOS64_E_PATH_NOT_FOUND);
@@ -514,9 +517,9 @@ static int64_t sys_delete(syscall_frame *frame)
 
     if(slash) *slash = '\0';
 
-    // Files whose password was not given stay, as read-only files do (D239).
+    // Files whose password was not given stay, as read-only files do (D239), and so do open files (D261).
     size_t deleted = 0;
-    bool   refused = false;
+    bool   refused = false, open = false;
 
     for(size_t i = 0; i < list.count && status >= 0; i++)
     {
@@ -534,6 +537,12 @@ static int64_t sys_delete(syscall_frame *frame)
 
         result = fs_lookup(volume, &directory, name, &victim);
 
+        if(result == FS_OK && sft_entry_open(volume, &victim))
+        {
+            open = true;
+            continue;
+        }
+
         if(result == FS_OK) result = protect_remove(drive, volume, &victim, full);
         if(result == FS_OK) fs_password_forget(volume, &directory, victim.name);
 
@@ -544,6 +553,8 @@ static int64_t sys_delete(syscall_frame *frame)
     }
 
     kfree(list.names);
+
+    if(status >= 0 && !deleted && open) status = SYSCALL_ERROR(DOS64_E_SHARING_VIOLATION);
 
     if(status >= 0 && !deleted && refused) status = SYSCALL_ERROR(DOS64_E_INVALID_PASSWORD);
 

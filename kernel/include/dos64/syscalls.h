@@ -291,8 +291,11 @@ extern "C"
 #define DOS64_SYS_RMDIR          0x0304  ///< (path)
 #define DOS64_SYS_CHDIR          0x0305  ///< (path)
 #define DOS64_SYS_GETCWD         0x0306  ///< (drive, 0 for the current one, 1 for A:; buffer, size): "C:\\DIR"
-#define DOS64_SYS_RENAME         0x0307  ///< (old path, new path): renames or moves within a drive.
-#define DOS64_SYS_DELETE         0x0308  ///< (path): deletes files; wildcards delete every match.
+/// (old path, new path): renames or moves within a drive; DOS64_E_SHARING_VIOLATION for an open file (D261).
+#define DOS64_SYS_RENAME         0x0307
+/// (path): deletes files; wildcards delete every match. Open files stay: DOS64_E_SHARING_VIOLATION when only they
+/// matched (D261).
+#define DOS64_SYS_DELETE         0x0308
 #define DOS64_SYS_GET_ATTRIBUTES 0x0309  ///< (path): returns the attributes.
 #define DOS64_SYS_SET_ATTRIBUTES 0x030A  ///< (path, attributes)
 #define DOS64_SYS_GET_INFO       0x030B  ///< (path, dos64_file_info *)
