@@ -752,6 +752,9 @@ static const char *split_command(const char *line, char *program, size_t size)
 
 static void run_installs(void)
 {
+    // They can tell they run at start-up, as LOGIN must (D243).
+    settings.starting = 1;
+
     for(unsigned i = 0; i < install_count; i++)
     {
         char        program[260];
@@ -764,6 +767,8 @@ static void run_installs(void)
             say("Error in CONFIG.SYS line %u", installs[i].number);
         }
     }
+
+    settings.starting = 0;
 }
 
 void startup_shell(void)

@@ -2154,7 +2154,8 @@ extern "C"
         char     country_file[128];
         char     config[64];  ///< The menu item chosen, as %CONFIG% has it; empty without a menu.
         char     shell[128];
-        uint8_t  start;  ///< DOS64_START_*: how the user asked the system to start, for AUTOEXEC.BAT.
+        uint8_t  start;     ///< DOS64_START_*: how the user asked the system to start, for AUTOEXEC.BAT.
+        uint8_t  starting;  ///< 1 while CONFIG.SYS's INSTALL programs run, before the shell, as LOGIN asks.
     } dos64_config_info;
 
 /// How the system was started: F5 bypasses CONFIG.SYS and AUTOEXEC.BAT, F8 asks before each of their lines.
