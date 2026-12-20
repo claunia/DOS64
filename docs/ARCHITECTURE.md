@@ -4317,3 +4317,26 @@ out: DRIVPARM's drive parameters are for BIOS floppy drives, which DOS64's drive
 which DOS64's programs do not use and the VDM's DOS keeps for itself; and HISTORY's line editing of programs' input is
 COMMAND.COM's own on DOS64. CONFIG.SYS files that have them get "Unrecognized command in CONFIG.SYS" for those lines,
 the rest applying.
+
+### D245: FILELINK speaks DR DOS 6's FILELINK protocol, learned from its program and its traffic
+
+2026-12-20. DOS64's FILELINK trades files with DR DOS 6's FILELINK, so its link and payloads are DR DOS's, learned from
+the unpacked FILELINK.EXE and from the cable between two DR DOS 6 machines (QEMU needs `-icount` for DR's calibrated
+delays, `nodelay` on its socket serial ports, and DR's IRQ probe skipped, as it writes the MSR to raise an interrupt).
+A frame is SOH, a sequence number, a command, the length big-endian, the payload, and the CRC-16 of XMODEM
+(polynomial 1021h, from 0) of all but the SOH, big-endian; payloads are at most 800h bytes. Each frame is answered with
+ACK, or NAK when its CRC is wrong or a byte of it is not there within about 4.3 seconds; the sender drains its input
+and sends it again, without limit, when the answer is NAK or none comes within about 16 seconds. A frame below the
+sequence number expected, or more than 100 above, is acknowledged and dropped. Between frames the receiver waits as
+long as it takes. Three SYNs connect: a slave sets both numbers to 0, acknowledges, and abandons what it was doing; a
+master that gets them has lost its slave. Six SYNs end a session. There is no flow control.
+
+The commands: 00 quit; 02 a part of a file; 03 the end of a file or of the list; 05 the free bytes after a listing; 06
+the sender's directory, `c:\dir` in lower case, and pattern; 07 and 10 ask for a file's or a directory's password, and
+0D answers `;password`; 08 a 16-bit answer; 09, 0A and 0E ask the slave to send files, list them, or take the master's,
+with a path, the switches (/A 01h, /D 02h, /H 04h, /R 08h, /S 10h, /U 20h, /P 40h, /M 80h) and /D's date; 0B a file:
+DOS's find data, of which the attribute, time, date, size and 8.3 name are read, and its directory at 2Dh, which the
+receiver uses for /S by taking away as many characters as the sender's directory has; 0C a message about a file or an
+error, by DR's number; 0F a question for the master's user. Numbers in payloads are little-endian. DR DOS sends what
+its stack held after each string; DOS64 sends zeros, and reads strings only up to their NUL. FILELINK's link and
+payloads are in `apps/filelink/link.c` and `wire.c`, unit tested with frames and payloads DR DOS 6 sent.

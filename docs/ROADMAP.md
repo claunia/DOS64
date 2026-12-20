@@ -967,7 +967,7 @@ hardware or feature does not apply).
       `DEVICEHIGH`, `DOS=HIGH` and `INSTALLHIGH`
 - [x] CONFIG.SYS: DR-DOS 6's `CHAIN` (User Guide, chapter 11); its `DRIVPARM`, `FCBS` and `HISTORY` are left out
 - [ ] `FILELINK`, which trades files with DR DOS 6's over a null-modem cable:
-  - [ ] Its link, learned from DR DOS 6's FILELINK.EXE and its traffic: the frames, their CRC, sequence numbers and
+  - [x] Its link, learned from DR DOS 6's FILELINK.EXE and its traffic: the frames, their CRC, sequence numbers and
         acknowledgements, the SYN resynchronization and the payloads of its commands; written down in the decision
         log and unit tested
   - [ ] `FILELINK DIRECTORY`, `TRANSMIT`, `RECEIVE`, `SLAVE`, `QUIT` and `SETUP`, with `/A`, `/D`, `/H`, `/M`, `/P`,
