@@ -20,9 +20,11 @@
 # host, where pipe.c's C11 threads are the host's.
 
 add_library(dos64_names STATIC "${PROJECT_SOURCE_DIR}/sdk/libdos64/names.c"
+                               "${PROJECT_SOURCE_DIR}/sdk/libdos64/arguments.c"
                                "${PROJECT_SOURCE_DIR}/sdk/libdos64/errors.c"
                                "${PROJECT_SOURCE_DIR}/sdk/libdos64/pipe.c")
 target_include_directories(dos64_names PUBLIC "${PROJECT_SOURCE_DIR}/sdk/libdos64/include"
                                               "${PROJECT_SOURCE_DIR}/kernel/include")
 
-dos64_add_unit_test(libdos64_tests SOURCES errors_tests.cpp names_tests.cpp pipe_tests.cpp LIBRARIES dos64_names)
+dos64_add_unit_test(libdos64_tests SOURCES arguments_tests.cpp errors_tests.cpp names_tests.cpp pipe_tests.cpp
+                    LIBRARIES dos64_names)

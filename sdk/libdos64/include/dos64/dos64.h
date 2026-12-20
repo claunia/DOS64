@@ -215,6 +215,15 @@ extern "C"
     int64_t        dos64_short_name(const char *path, char *buffer, size_t size);
     /** 1 when @p name matches @p pattern as a find matches names, with DOS's wildcards, else 0. */
     int64_t        dos64_match_name(const char *pattern, const char *name);
+    /**
+     * Expands the wildcards of a program's arguments, which COMMAND.COM leaves to programs, as MSVC's setargv does on
+     * Windows: each argument after the program's name that has * or ? becomes the files it matches, in the order the
+     * directory gives them, each with the argument's directory part before it; one that matches nothing stays as it
+     * is. Arguments that begin with a character of @p switches (such as "-" or "/"), or NULL for none, are switches
+     * and stay as they are, until one that is "--". The new list, ended by NULL, goes in @p expanded; returns its
+     * count, or -1 when out of memory.
+     */
+    int            dos64_expand_arguments(int argc, char *argv[], const char *switches, char ***expanded);
     /** A new memory block with DOS64_MEMORY_* flags, or a negated error cast to a pointer; use DOS64_FAILED(). */
     void          *dos64_allocate(size_t bytes, unsigned flags);
     /** Frees a memory block. */

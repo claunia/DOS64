@@ -14,7 +14,7 @@
 cmake_minimum_required(VERSION 3.25)
 project(libdos64 LANGUAGES C ASM)
 
-add_library(dos64 STATIC dos.c dos64.c entropy.c errors.c names.c pipe.c chkstk.S)
+add_library(dos64 STATIC arguments.c dos.c dos64.c entropy.c errors.c names.c pipe.c chkstk.S)
 target_include_directories(dos64 PRIVATE include)
 target_compile_options(dos64 PRIVATE -Wall -Wextra)
 
