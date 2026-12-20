@@ -1739,3 +1739,8 @@ Wanted someday, not scheduled in any milestone.
       RAM and the sound font)
 - [ ] A speed summary at the end of `COPY`, and of `MOVE` when it copies to another drive (not when it renames on the
       same drive): the bytes copied, the time taken and the throughput
+- [ ] `EDIT`: syntax highlighting for every language GNU nano has a syntax for (the `.nanorc` files of its `syntax`
+      directory, GPL-3.0-or-later as DOS64 is), each as a `.SYN` definition in `\DOS64\SYNTAX` chosen by the same
+      extensions and first lines, with its HELP topic's list of languages; what nano's regular expressions colour and
+      the `.SYN` format cannot say yet is added to the format, and the languages EDIT already has are checked against
+      nano's
