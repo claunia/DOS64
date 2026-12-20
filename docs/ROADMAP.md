@@ -2059,3 +2059,9 @@ Wanted someday, not scheduled in any milestone.
       (D087), and the VDM keeps its own frontend. Their headers and libraries go in the SDK's sysroot, with CMake
       package files so that `find_package(SDL2)` and `find_package(SDL3)` work, a sample program for each, and the
       SDK's documentation
+- [ ] UDF as an installable file system, `UDF.IFS` (with the `IFS=` task's interface): DVDs and Blu-ray discs, CDs and
+      DVDs written in packets, and hard disks and USB drives formatted UDF, as Windows and macOS format them. UDF 1.02
+      to 2.60 read first: its anchors and volume descriptors, partition maps (physical, sparable, virtual with its
+      VAT for discs written once, and 2.50's metadata partition), file entries and extended file entries, long names
+      in OSTA's Unicode with 8.3 aliases, and its times; then writing, on hard disks and rewritable media. Its HELP
+      topic, its CONFIGURE page, and a LEMU scenario with images `mkudffs` makes, on a CD and a hard disk
