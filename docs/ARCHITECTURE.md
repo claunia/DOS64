@@ -4568,7 +4568,10 @@ families Wget's own names (`WGET_AF_IPV4`), and its files DOS64's details of a f
 DOS64's build, `strcasecmp()` becomes gnulib's `c_strcasecmp()`, `fseeko()` the SDK's `dos64_fseek64()`, `unlink()`
 ISO C's `remove()`, and what ISO C lacks of GNU's string functions (`getline()`, `memrchr()`, `strchrnul()`,
 `strtok_r()`) comes from gnulib's modules written in ISO C. Its patterns use DOS's wildcards (`dos64_match_name()`),
-which take no account of case.
+which take no account of case. WGET's TLS is a backend of Wget's `ssl.h` on DOS64's TLS client (`apps/wget/tls.c`), in
+place of OpenSSL's and GnuTLS's: the handshake leaves the certificate's check to `dos64_tls_check()`
+(`DOS64_TLS_CHECK_LATER`), so that Wget refuses with its own exit code, 5, or goes on with a warning with
+`--no-check-certificate`, as its own backends do.
 
 ### D257: Programs' time is UTC, and files' local times are converted in the zone
 

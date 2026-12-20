@@ -1126,7 +1126,7 @@ Programs that are part of DOS64: they go in `C:\DOS64`, each has its HELP topic,
         `UNZSTD` and `ZSTDCAT` (D256)
   - [x] `LZIP.EXE`: lzip's program, its files and times on DOS64's calls (D256)
   - [x] `GZIP.EXE`: GNU gzip's program, its files and times on DOS64's calls, with `GUNZIP` and `ZCAT` (D256)
-- [ ] `WGET.EXE`: a port of GNU Wget, built with the SDK on DOS64's sockets and TLS client (mbedTLS, `\DOS64\CERTS`)
+- [x] `WGET.EXE`: a port of GNU Wget, built with the SDK on DOS64's sockets and TLS client (mbedTLS, `\DOS64\CERTS`)
       in place of POSIX's and OpenSSL's, as the other ports are
   - [x] GNU Wget 1.25.0 imported, its gnulib configured by hand as GZIP's, with only its portable modules
   - [x] Its files on DOS64's calls, in a DOS64 section beside `mswindows.c`'s: `utils.c`'s files, directories and
@@ -1135,9 +1135,9 @@ Programs that are part of DOS64: they go in `C:\DOS64`, each has its HELP topic,
   - [x] Its connections on `dos64_socket()`, `dos64_connect()`, `dos64_poll()` and `dos64_net_resolve()`, as
         `connect.c` and `host.c` are on Winsock for Windows: HTTP and FTP, passive and active, recursion, its HELP
         topic (D256, D260)
-  - [ ] HTTPS and FTPS: a TLS backend for Wget's `ssl.h` on `<dos64/tls.h>` (`\DOS64\CERTS`, accepted
+  - [x] HTTPS and FTPS: a TLS backend for Wget's `ssl.h` on `<dos64/tls.h>` (`\DOS64\CERTS`, accepted
         certificates, the certificate checked as Wget's own backends do it), HSTS, and a LEMU scenario that
-        downloads a file over HTTPS
+        downloads a file over HTTPS (D256)
 - [x] Hashing programs in `\DOS64`: `MD5DEEP`, `SHA1DEEP`, `SHA256DEEP` and `XXHDEEP` (xxHash's XXH64), with
       hashdeep's options: `-r` into subdirectories, `-c` the algorithms of a run, `-k` files of known hashes, matching
       (`-m`, `-x`, `-M`, `-X`, `-w`), audit (`-a`, `-v`), names (`-l` relative, `-b` bare, `-f` a list of files),

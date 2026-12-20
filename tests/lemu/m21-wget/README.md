@@ -31,4 +31,21 @@ guest reaches through QEMU's NAT. The guest reaches the host at 10.0.2.2. From `
 5. `WGET -b` says `Output will be written to 'wget-log'.`, which holds the whole download's messages; `-d` writes the
    request and the answer, the request with `User-Agent: DOS64-INI-TEST` from WGET.INI.
 
+## WGET over HTTPS and FTPS
+
+The guest reaches the Internet through QEMU's NAT. On the host, a test CA of its own signs a certificate for IP
+address 10.0.2.2 (`subjectAltName=IP:10.0.2.2`), which `openssl s_server -www -accept 4444` serves; the CA's
+certificate is copied to `C:\WGCA.PEM`. The FTP server is the one above, whose certificate is for `dos64test.local`.
+Each run is given `-t 2 -T 20`, so that a site that does not answer does not hold the checks up.
+
+6. `WGET -nv -O DEB.HTM https://www.debian.org/` saves the page, the certificate checked against
+   `\DOS64\CERTS\CACERT.PEM`, exit code 0; then `\DOS64\.wget-hsts` holds `www.debian.org`, and
+   `http://www.debian.org/` is fetched as well.
+7. `WGET https://10.0.2.2:4444/` says `ERROR: cannot verify 10.0.2.2's certificate, issued by 'CN=DOS64 Wget Test
+   CA':`, why, and to use `--no-check-certificate`, exit code 5; with `--no-check-certificate` the same as a
+   `WARNING:`, and the page saved, exit code 0; with `--ca-certificate=C:\WGCA.PEM` the page saved without a word,
+   OpenSSL's page saying the connection was TLS 1.3.
+8. `WGET --no-check-certificate ftps://dos64:Dos64Test!@10.0.2.2:2121/FTP.TXT` warns that the certificate's name is
+   not 10.0.2.2's, says `Resuming SSL session in data connection.`, and saves `FTP.TXT`, exit code 0.
+
 Last run on 2026-12-20, in QEMU: as written.
