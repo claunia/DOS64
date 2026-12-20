@@ -87,6 +87,11 @@ extern "C"
 #define SMB_DIALECT_NT1 0x0100  ///< SMB1's NT LM 0.12, as smb_client's dialect gives it.
 #define SMB1_PATHS      32      ///< The SMB1 files whose paths are kept: the latest opened.
 
+/// What a tree is, as SMB2's TREE_CONNECT gives its ShareType, for SMB1's service too.
+#define SMB_TREE_DISK  1
+#define SMB_TREE_PIPE  2
+#define SMB_TREE_PRINT 3
+
     /** An open SMB1 file's path: SMB1 lists a directory, and renames to another, by names, where SMB2 uses handles. */
     typedef struct
     {
@@ -154,6 +159,8 @@ extern "C"
 
     /** Connects to a disk share named "\\\\server\\share": its tree id. SMB_STATUS_BAD_NETWORK_NAME for another. */
     smb_status smb_tree_connect(smb_client *client, const char *unc, uint32_t *tree);
+    /** Connects to a printer share, "\\\\server\\printer", for print jobs (D266); BAD_NETWORK_NAME for another. */
+    smb_status smb_tree_connect_printer(smb_client *client, const char *unc, uint32_t *tree);
     /** Connects to a server's IPC$, "\\\\server\\IPC$", for its named pipes. */
     smb_status smb_tree_connect_ipc(smb_client *client, const char *unc, uint32_t *tree);
     void       smb_tree_disconnect(smb_client *client, uint32_t tree);

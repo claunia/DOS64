@@ -30,6 +30,10 @@
  * leaves the drive, whose operations then fail as a drive that is not ready.
  *
  * NET VIEW and NET PASSWORD use a session of their own for the call, through the server's IPC$.
+ *
+ * NET USE LPTn: connects a printer share the same way, a connection of its own, and makes it LPTn's (D266): the
+ * kernel decides when a print job begins and ends, and each is a file created on the share, written and closed, which
+ * the server then prints.
  */
 
 #include <base/format.h>
@@ -49,11 +53,16 @@
 #define TRANSFER_MS 30000  ///< Without progress, a connection is taken for lost.
 #define RPC_BUFFER  65536  ///< For an RPC call's request and response.
 #define SHARES_MAX  256
+#define PRINTERS    3
 
 typedef struct
 {
     bool          used;
-    int           drive;
+    int           drive;    ///< 0 for A:, or -1.
+    int           printer;  ///< 0 for LPT1, or -1.
+    bool          in_job;   ///< A print job is open on the printer share.
+    smb_fid       job;
+    uint64_t      job_at;  ///< Where the job's next bytes go.
     int64_t       tcp;
     smb_client   *client;
     uint32_t      tree;
@@ -164,7 +173,7 @@ static bool parse_unc(const char *unc, char *server, size_t size, const char **s
 /** Opens a TCP connection to the server's port 445 for @p c: 0, or a negated DOS64_E_* code. */
 static int64_t connect_server(connection *c, const char *server)
 {
-    *c           = (connection){.used = true, .drive = -1, .tcp = -1};
+    *c           = (connection){.used = true, .drive = -1, .printer = -1, .tcp = -1};
     c->transport = (smb_transport){transport_send, transport_receive, transport_random, transport_filetime, c};
 
     if((c->tcp = dos64k_tcp_connect(server, SMB_PORT, CONNECT_MS)) < 0)
@@ -177,6 +186,55 @@ static int64_t connect_server(connection *c, const char *server)
 
     return 0;
 }
+
+/// Print jobs on a printer share: a file named for the program that prints, which the server prints when it closes.
+
+static int64_t job_begin(void *context, const char *name)
+{
+    connection *c = context;
+
+    if(!c->client || !c->client->connected) return SYSCALL_ERROR(DOS64_E_NOT_READY);
+
+    smb_status status = smb_create(c->client, c->tree, name, SMB_ACCESS_WRITE, 0, SMB_FILE_OVERWRITE_IF,
+                                   SMB_FILE_NON_DIRECTORY_FILE, &c->job, NULL);
+
+    if(status != SMB_STATUS_SUCCESS)
+    {
+        dos64k_log("smb: LPT%d: %s cannot print, status %08x", c->printer + 1, c->unc, status);
+        return SYSCALL_ERROR(DOS64_E_NOT_READY);
+    }
+
+    c->in_job = true;
+    c->job_at = 0;
+    return 0;
+}
+
+static int64_t job_write(void *context, const void *data, size_t length)
+{
+    connection *c = context;
+    size_t      put;
+
+    if(!c->in_job || smb_write(c->client, c->tree, c->job, c->job_at, data, length, &put) != SMB_STATUS_SUCCESS)
+        return SYSCALL_ERROR(DOS64_E_NOT_READY);
+
+    c->job_at += put;
+    return (int64_t)put;
+}
+
+static void job_end(void *context)
+{
+    connection *c = context;
+
+    if(!c->in_job) return;
+
+    c->in_job = false;
+
+    if(c->client && c->client->connected) smb_close(c->client, c->tree, c->job);
+
+    dos64k_log("smb: LPT%d: a job of %llu bytes to %s", c->printer + 1, (unsigned long long)c->job_at, c->unc);
+}
+
+static const dos64_network_printer printer_jobs = {job_begin, job_write, job_end};
 
 static int64_t sys_use(const uint64_t *args)
 {
@@ -202,6 +260,11 @@ static int64_t sys_use(const uint64_t *args)
     int index = use.drive ? use.drive - 1 : -1;
 
     if(index >= DRIVE_COUNT) return SYSCALL_ERROR(DOS64_E_ALREADY_ASSIGNED);
+
+    // A printer: LPT1 to LPT3, which must not be a network printer already.
+    if(use.printer && (use.drive || use.printer > PRINTERS)) return SYSCALL_ERROR(DOS64_E_INVALID_PARAMETER);
+
+    if(use.printer && dos64k_network_printer(use.printer - 1, NULL, 0)) return SYSCALL_ERROR(DOS64_E_ALREADY_ASSIGNED);
 
     connection *c = NULL;
 
@@ -235,13 +298,32 @@ static int64_t sys_use(const uint64_t *args)
     // The tree is named as the user wrote it, with backslashes.
     base_snprintf(unc, sizeof(unc), "\\\\%s\\%s", server, share);
 
-    if(status == SMB_STATUS_SUCCESS) status = smb_tree_connect(c->client, unc, &c->tree);
+    if(status == SMB_STATUS_SUCCESS)
+        status = use.printer ? smb_tree_connect_printer(c->client, unc, &c->tree)
+                             : smb_tree_connect(c->client, unc, &c->tree);
 
     if(status != SMB_STATUS_SUCCESS)
     {
         dos64k_log("smb: %s: refused, status %08x", unc, status);
         end(c);
         return error_of(status);
+    }
+
+    base_strlcpy(c->unc, unc, sizeof(c->unc));
+
+    if(use.printer)
+    {
+        int64_t added = dos64k_network_printer_add(use.printer - 1, unc, &printer_jobs, c);
+
+        if(added < 0)
+        {
+            end(c);
+            return added;
+        }
+
+        c->printer = use.printer - 1;
+        dos64k_log("smb: LPT%d is %s, dialect %04x", use.printer, unc, c->client->dialect);
+        return use.printer;
     }
 
     smbfs_host host = {dos64k_alloc, dos64k_free, milliseconds, dos64k_local_time, dos64k_utc_time, unmounted, c};
@@ -264,7 +346,6 @@ static int64_t sys_use(const uint64_t *args)
 
     index    = (int)added;
     c->drive = index;
-    base_strlcpy(c->unc, unc, sizeof(c->unc));
     dos64k_log("smb: %c: is %s, dialect %04x, %s%s", 'A' + index, unc, c->client->dialect,
                c->client->guest ? "as a guest"
                : c->user[0]     ? c->user
@@ -284,8 +365,31 @@ static connection *connection_of(int drive)
     return NULL;
 }
 
+static connection *printer_connection(int printer)
+{
+    for(int i = 0; i < CONNECTIONS; i++)
+        if(connections[i].used && connections[i].printer == printer) return &connections[i];
+
+    return NULL;
+}
+
+/** Disconnects network printer @p printer, 0 for LPT1: its job prints, and its connection ends. */
+static int64_t unuse_printer(int printer)
+{
+    connection *c = printer_connection(printer);
+    int64_t     r = dos64k_network_printer_remove(printer);
+
+    if(r < 0) return r;
+
+    if(c) end(c);
+
+    return 0;
+}
+
 static int64_t sys_unuse(const uint64_t *args)
 {
+    if(!args[0] && args[2]) return unuse_printer((int)args[2] - 1);
+
     int         index = (int)args[0] - 1;
     connection *c     = connection_of(index);
 
@@ -311,6 +415,35 @@ static int64_t sys_use_info(const uint64_t *args)
 
         connection        *c    = connection_of(i);
         dos64_net_use_info info = {.size = sizeof(info), .drive = (uint8_t)(i + 1)};
+        uint32_t           size;
+        int64_t            r = dos64k_user_read(&size, (void *)args[1], sizeof(size));
+
+        if(r < 0) return r;
+
+        if(size < sizeof(size)) return SYSCALL_ERROR(DOS64_E_INVALID_PARAMETER);
+
+        base_strlcpy(info.unc, unc, sizeof(info.unc));
+
+        if(c && c->client)
+        {
+            base_strlcpy(info.user, c->user, sizeof(info.user));
+            info.guest     = c->client->guest;
+            info.connected = c->client->connected;
+            info.dialect   = c->client->dialect;
+        }
+
+        return dos64k_user_write((void *)args[1], &info, size < sizeof(info) ? size : sizeof(info));
+    }
+
+    // The printers come after the drives.
+    for(int i = 0; i < PRINTERS; i++)
+    {
+        char unc[260];
+
+        if(!dos64k_network_printer(i, unc, sizeof(unc)) || n++ != wanted) continue;
+
+        connection        *c    = printer_connection(i);
+        dos64_net_use_info info = {.size = sizeof(info), .printer = (uint8_t)(i + 1)};
         uint32_t           size;
         int64_t            r = dos64k_user_read(&size, (void *)args[1], sizeof(size));
 
@@ -385,6 +518,9 @@ static int64_t sys_logoff(const uint64_t *args)
 
         if(c && c->drive == i) c->drive = -1;
     }
+
+    for(int i = 0; i < PRINTERS; i++)
+        if(dos64k_network_printer(i, NULL, 0)) unuse_printer(i);
 
     base_memset(&logon, 0, sizeof(logon));
     return 0;

@@ -40,6 +40,10 @@ them, and the program theirs. Compatibility mode shares as deny none does.
 A read or write of bytes another client locked is a lock violation, the
 critical error "Lock violation" for a file in compatibility mode.
 
+NET USE LPTn: connects a printer share to LPT1:, LPT2: or LPT3:, each with
+a connection of its own. Each print job is a file created on the share,
+written and closed, which the server then prints.
+
 Long names without an 8.3 name get a short alias made as Windows makes
 them. File times are taken as local time, since DOS64 has no time zone.
 

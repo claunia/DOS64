@@ -573,7 +573,7 @@ void smb1_disconnect(smb_client *c)
     c->connected = false;
 }
 
-smb_status smb1_tree_connect(smb_client *c, const char *unc, bool pipe, uint32_t *tree)
+smb_status smb1_tree_connect(smb_client *c, const char *unc, uint8_t kind, uint32_t *tree)
 {
     uint8_t *w = begin(c, TREE_CONNECT, 0, 4);
     uint8_t *b = header_of(c) + bytes_at(4);
@@ -598,10 +598,13 @@ smb_status smb1_tree_connect(smb_client *c, const char *unc, bool pipe, uint32_t
 
     if(!holds(c, bytes_at(word_count(c)), count) || count < 3) return failed(c);
 
-    bool is_pipe = service[0] == 'I' && service[1] == 'P' && service[2] == 'C';
-    bool is_disk = service[0] == 'A' && service[1] == ':';
+    // The service: "A:" for a disk, "IPC" for named pipes, "LPT1:" for a printer.
+    uint8_t is = service[0] == 'I' && service[1] == 'P' && service[2] == 'C'   ? SMB_TREE_PIPE
+                 : service[0] == 'A' && service[1] == ':'                      ? SMB_TREE_DISK
+                 : service[0] == 'L' && service[1] == 'P' && service[2] == 'T' ? SMB_TREE_PRINT
+                                                                               : 0;
 
-    if(pipe ? !is_pipe : !is_disk)
+    if(is != kind)
     {
         smb1_tree_disconnect(c, get16(header_of(c) + 24));
         return SMB_STATUS_BAD_NETWORK_NAME;

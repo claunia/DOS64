@@ -560,9 +560,6 @@ void smb_disconnect(smb_client *c)
     c->connected = false;
 }
 
-#define SHARE_DISK 1
-#define SHARE_PIPE 2
-
 /** Connects to a tree, which must be of the type @p wanted. */
 static smb_status tree_connect(smb_client *c, const char *unc, uint8_t wanted, uint32_t *tree)
 {
@@ -603,10 +600,13 @@ static smb_status tree_connect(smb_client *c, const char *unc, uint8_t wanted, u
 
 // Only disks for drives: not printers, nor named pipes.
 smb_status smb_tree_connect(smb_client *c, const char *unc, uint32_t *tree)
-{ return c->smb1 ? smb1_tree_connect(c, unc, false, tree) : tree_connect(c, unc, SHARE_DISK, tree); }
+{ return c->smb1 ? smb1_tree_connect(c, unc, SMB_TREE_DISK, tree) : tree_connect(c, unc, SMB_TREE_DISK, tree); }
+
+smb_status smb_tree_connect_printer(smb_client *c, const char *unc, uint32_t *tree)
+{ return c->smb1 ? smb1_tree_connect(c, unc, SMB_TREE_PRINT, tree) : tree_connect(c, unc, SMB_TREE_PRINT, tree); }
 
 smb_status smb_tree_connect_ipc(smb_client *c, const char *unc, uint32_t *tree)
-{ return c->smb1 ? smb1_tree_connect(c, unc, true, tree) : tree_connect(c, unc, SHARE_PIPE, tree); }
+{ return c->smb1 ? smb1_tree_connect(c, unc, SMB_TREE_PIPE, tree) : tree_connect(c, unc, SMB_TREE_PIPE, tree); }
 
 void smb_tree_disconnect(smb_client *c, uint32_t tree)
 {
