@@ -21,9 +21,10 @@
  * @brief AHCI SATA controllers: hard disks and ATAPI CD/DVD drives.
  *
  * Each port uses one command slot, since the system does one thing at a time, and one page holding its command list,
- * received FIS area and command table. Data moves through a 64 KiB bounce buffer below 4 GiB, so any caller buffer
- * works whatever its alignment and wherever it is. Completion is signalled by MSI when the controller has it, and
- * otherwise found by polling on each timer tick.
+ * received FIS area and command table. Data moves through a bounce buffer of 1 MiB below 4 GiB, or of 64 KiB when
+ * memory is short, so any caller buffer works whatever its alignment and wherever it is, and a megabyte is one
+ * command. Completion is signalled by MSI when the controller has it, and otherwise found by looking at the port for
+ * a while, then on each timer tick.
  */
 
 #include <base/format.h>
@@ -106,7 +107,9 @@
 #define ATA_IDENTIFY_ATAPI 0xA1
 #define ATA_PACKET         0xA0
 
-#define BOUNCE_SIZE  (64 * 1024)
+#define BOUNCE_SIZE  (1024 * 1024)  ///< One physical region of a command, which takes up to 4 MiB.
+#define BOUNCE_SMALL (64 * 1024)    ///< When there is no megabyte in a row below 4 GiB.
+#define POLL_SPINS   20000          ///< Looks at a port without interrupts before waiting for a tick.
 #define TIMEOUT_DISK 5000   ///< Milliseconds for a disk command.
 #define TIMEOUT_CD   15000  ///< Milliseconds for a CD command, which may spin the disc up.
 
@@ -139,6 +142,7 @@ typedef struct port_state
     uint64_t          memory_physical;
     uint8_t          *bounce;
     uint64_t          bounce_physical;
+    uint32_t          bounce_size;
     bool              atapi;
     bool              lba48;
     uint8_t           identity[512];  ///< What IDENTIFY said, for DOS64_IOCTL_IDENTIFY.
@@ -279,6 +283,7 @@ static block_status execute(port *p, const command *cmd, uint8_t *error)
     port_write(p, PORT_CI, 1);
 
     uint64_t until = timer_ticks() + cmd->timeout;
+    uint32_t spins = 0;
 
     for(;;)
     {
@@ -291,6 +296,15 @@ static block_status execute(port *p, const command *cmd, uint8_t *error)
         {
             klog("ahci", "port %u: command %02x timed out", p->number, cmd->command);
             return BLOCK_TIMEOUT;
+        }
+
+        // Without an interrupt, a command that ends within microseconds would wait for the next tick, a millisecond
+        // for each 64 KiB: look again for a while first.
+        if(!p->hba->msi && spins < POLL_SPINS)
+        {
+            spins++;
+            cpu_pause();
+            continue;
         }
 
         // Checked again with interrupts off, so that the halt cannot miss the completion's interrupt.
@@ -324,9 +338,12 @@ static block_status execute(port *p, const command *cmd, uint8_t *error)
 static block_status disk_transfer(port *p, const block_request *request)
 {
     uint32_t sector_size = p->device.sector_size;
-    uint32_t per_command = BOUNCE_SIZE / sector_size;
+    uint32_t per_command = p->bounce_size / sector_size;
     uint8_t *buffer      = request->buffer;
     bool     write       = request->operation == BLOCK_WRITE;
+
+    // The sector count has 16 bits, and 8 without 48-bit addresses; zero would stand for the most.
+    if(per_command > (p->lba48 ? 65535u : 255u)) per_command = p->lba48 ? 65535 : 255;
 
     for(uint32_t done = 0; done < request->count;)
     {
@@ -557,7 +574,7 @@ static block_status cd_submit(block_device *device, const block_request *request
     if(request->operation == BLOCK_FLUSH) return BLOCK_OK;
     if(request->operation == BLOCK_WRITE) return BLOCK_WRITE_PROTECTED;
 
-    uint32_t per_command = BOUNCE_SIZE / 2048;
+    uint32_t per_command = BOUNCE_SMALL / 2048;  // What CD drives are known to take.
     uint8_t *buffer      = request->buffer;
 
     for(uint32_t done = 0; done < request->count;)
@@ -596,7 +613,7 @@ static block_status cd_scsi(block_device *device, block_scsi_request *request)
     bool    moves   = request->direction != BLOCK_SCSI_NONE && request->length;
     uint8_t ignored;
 
-    if(request->cdb_length > sizeof(cdb) || request->length > BOUNCE_SIZE) return BLOCK_UNSUPPORTED;
+    if(request->cdb_length > sizeof(cdb) || request->length > p->bounce_size) return BLOCK_UNSUPPORTED;
 
     base_memcpy(cdb, request->cdb, request->cdb_length);
 
@@ -676,6 +693,14 @@ static bool start_port(port *p)
     uint64_t page = pmm_alloc_constrained(
         1, PAGE_SIZE, p->hba->registers && !(hba_read(p->hba, HBA_CAP) & CAP_S64A) ? 0x100000000ULL : 0);
     uint64_t bounce = pmm_alloc_constrained(BOUNCE_SIZE / PAGE_SIZE, PAGE_SIZE, 0x100000000ULL);
+
+    p->bounce_size = BOUNCE_SIZE;
+
+    if(!bounce)
+    {
+        bounce         = pmm_alloc_constrained(BOUNCE_SMALL / PAGE_SIZE, PAGE_SIZE, 0x100000000ULL);
+        p->bounce_size = BOUNCE_SMALL;
+    }
 
     if(!page || !bounce || !stop_port(p)) return false;
 
