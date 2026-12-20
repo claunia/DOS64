@@ -59,7 +59,8 @@ Drivers           The drivers in \DOS64 that declare their hardware, as
                   INSTALLHW finds them, each with the hardware it fits:
                   checked when CONFIG.SYS loads it or the computer has
                   that hardware. USB devices' drivers can be checked
-                  before the device is plugged in. Space checks one.
+                  before the device is plugged in. Space checks one. A
+                  driver is added only when this page has been seen.
 NE2000 ISA card   With NE2000.SYS checked: an ISA card's I/O port, /IO:,
                   empty for PCI cards alone; then its IRQ, /IRQ:.
 WD8003 ISA card   With WD8003.SYS checked: the card's I/O port, its IRQ

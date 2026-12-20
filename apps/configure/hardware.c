@@ -21,8 +21,9 @@
  * @brief CONFIGURE's Hardware category: the drivers of CONFIG.SYS, and the settings of the ISA network cards'.
  *
  * The drivers are those of \DOS64 that declare their hardware (D175), as INSTALLHW finds them through lib/hwmatch, each
- * checked when CONFIG.SYS loads it or when the machine has hardware it fits; USB devices' drivers are offered too,
- * for devices not plugged in yet. NE2000.SYS and WD8003.SYS can drive ISA cards, which nothing detects: their port,
+ * checked when CONFIG.SYS loads it or when the machine has hardware it fits, the latter only once the Drivers page
+ * has been seen, so that going through other categories adds no driver; USB devices' drivers are offered too, for
+ * devices not plugged in yet. NE2000.SYS and WD8003.SYS can drive ISA cards, which nothing detects: their port,
  * IRQ and memory are asked for. A driver with settings to ask for needs its pages here (AGENTS.md).
  */
 
@@ -53,6 +54,8 @@ static struct
     char     labels[DRIVERS][80];
     char    *items[DRIVERS];
     bool     checks[DRIVERS], was_checks[DRIVERS];
+    bool     fits[DRIVERS];  ///< It fits hardware of the computer.
+    bool     visited;        ///< The Drivers page was shown: the drivers that fit are checked then.
     unsigned count;
 
     isa_card ne2000, was_ne2000, wd8003, was_wd8003;
@@ -158,8 +161,8 @@ static void read(void)
                      c.catalog.drivers[d].usb ? "its USB device is not plugged in now" : "no such hardware found");
 
         snprintf(c.labels[c.count], sizeof(c.labels[0]), "%-13s%s", c.names[c.count], hardware);
-        c.was_checks[c.count] = loaded;
-        c.checks[c.count]     = loaded || fits;
+        c.was_checks[c.count] = c.checks[c.count] = loaded;
+        c.fits[c.count]                           = fits;
         c.count++;
     }
 
@@ -184,6 +187,12 @@ static void read(void)
 
 static int drivers_page(bool first)
 {
+    // The drivers that fit are offered checked, but only added once the page has been seen.
+    if(!c.visited)
+        for(unsigned i = 0; i < c.count; i++) c.checks[i] |= c.fits[i];
+
+    c.visited = true;
+
     return configure_check_list_page(
         "Drivers",
         "Drivers make DOS64 work with the computer's hardware: network cards, sound, and other devices. CONFIG.SYS "
