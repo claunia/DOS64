@@ -1825,6 +1825,12 @@ programs put what goes in `/usr/share` in `C:\APPS\SHARE`.
 
 Wanted someday, not scheduled in any milestone.
 
+- [ ] REXX off its POSIX layer (D111): Regina's `apps/rexx/include` headers and `apps/rexx/dos64.c` give it `open()`,
+      `read()`, `stat()`, `dup2()` and the rest on DOS64's calls (D220), which AGENTS.md does not allow; Regina gets a
+      DOS64 section beside its DOS, OS/2 and Windows ones, in its patch, calling DOS64's API, and the layer goes
+- [ ] CMake's libarchive off its POSIX layer (D111): `apps/cmake/patches/0005-dos64-libarchive.patch` gives it
+      `open()`, `stat()`, `unlink()` and the like on DOS64's calls (D127), which AGENTS.md does not allow; libarchive's
+      code calls DOS64's API in DOS64 sections, as its Windows port has its own, and the layer goes
 - [ ] MAXVIEW shows a DOS64 program's own icon, which the program carries in a section of its executable kept for it,
       in place of the generic application icon: the section's format, the SDK's way to put an icon in it, and MAXVIEW
       reading it
