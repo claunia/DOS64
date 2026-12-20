@@ -194,7 +194,7 @@ static int64_t disk_info(block_device *device, int index, void *argument)
     return user_write(argument, &info, sizeof(info));
 }
 
-/** Transfers of this many sectors or more bypass the disk cache. */
+/** Transfers of this many sectors or more go around the disk cache (D204). */
 #define DIRECT_SECTORS 16
 
 static int64_t sectors(block_device *device, int index, void *argument, bool write)
@@ -213,54 +213,19 @@ static int64_t sectors(block_device *device, int index, void *argument, bool wri
 
     if(!user_access(request.buffer, bytes, !write)) return SYSCALL_ERROR(DOS64_E_BAD_POINTER);
 
-    void *buffer = kmalloc(bytes);
+    // Through the disk cache, which keeps what the volumes see the same as what is read and written here, and which
+    // sends long transfers to the disk in one command. The program's buffer goes to the driver as a file's does.
+    if(!write) return block_error(bcache_read(device, request.sector, request.count, request.buffer));
 
-    if(!buffer) return SYSCALL_ERROR(DOS64_E_NO_MEMORY);
+    block_status result = bcache_write(device, request.sector, request.count, request.buffer);
 
-    block_status result;
+    // A short write waits in the cache: it goes to the disk before the program hears of it.
+    if(result == BLOCK_OK && request.count < DIRECT_SECTORS) result = bcache_flush(device);
 
-    if(request.count < DIRECT_SECTORS)
-    {
-        // Small transfers through the disk cache, which keeps what the volumes see the same as what is written here.
-        if(write)
-        {
-            base_memcpy(buffer, request.buffer, bytes);
-            result = bcache_write(device, request.sector, request.count, buffer);
+    // The caller hears of a write that failed: the sectors are not kept to be written later, where they would fail
+    // again each time the cache needs their buffers for another disk.
+    if(result != BLOCK_OK) bcache_invalidate(device);
 
-            if(result == BLOCK_OK) result = bcache_flush(device);
-
-            // The caller hears of a write that failed: the sectors are not kept to be written later, where they would
-            // fail again each time the cache needs their buffers for another disk.
-            if(result != BLOCK_OK) bcache_invalidate(device);
-        }
-        else
-        {
-            result = bcache_read(device, request.sector, request.count, buffer);
-
-            if(result == BLOCK_OK) base_memcpy(request.buffer, buffer, bytes);
-        }
-    }
-    else
-    {
-        // Large ones, as FORMAT's surface check makes, go to the disk in one command, once the cache's changes are
-        // written; after a write, the cache forgets the disk's sectors rather than keep old copies.
-        result = bcache_flush(device);
-
-        if(result == BLOCK_OK && write)
-        {
-            base_memcpy(buffer, request.buffer, bytes);
-            result = block_write(device, request.sector, request.count, buffer);
-            bcache_invalidate(device);
-        }
-        else if(result == BLOCK_OK)
-        {
-            result = block_read(device, request.sector, request.count, buffer);
-
-            if(result == BLOCK_OK) base_memcpy(request.buffer, buffer, bytes);
-        }
-    }
-
-    kfree(buffer);
     return block_error(result);
 }
 
