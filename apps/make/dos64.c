@@ -38,19 +38,20 @@ static int fail(int64_t result)
 
 static int is_separator(char c) { return c == '\\' || c == '/'; }
 
-/** DOS64's clock and its file times are taken as UTC by the C library: mktime() counts them as time() does. */
+/** A file's local time as UTC, as time() gives it: mktime() takes local time in CONFIG.SYS's zone (D257). */
 static time_t to_time(const dos64_time *time)
 {
     struct tm tm = {0};
 
     if(time->year == 0) return 0;
 
-    tm.tm_year = time->year - 1900;
-    tm.tm_mon  = time->month - 1;
-    tm.tm_mday = time->day;
-    tm.tm_hour = time->hour;
-    tm.tm_min  = time->minute;
-    tm.tm_sec  = time->second;
+    tm.tm_year  = time->year - 1900;
+    tm.tm_mon   = time->month - 1;
+    tm.tm_mday  = time->day;
+    tm.tm_hour  = time->hour;
+    tm.tm_min   = time->minute;
+    tm.tm_sec   = time->second;
+    tm.tm_isdst = -1;
 
     return mktime(&tm);
 }
