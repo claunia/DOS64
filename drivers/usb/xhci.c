@@ -91,6 +91,10 @@
 #define PORT_PRC     (1U << 21)
 #define PORT_WRC     (1U << 19)
 
+// Port link states (PORTSC bits 5-8) that a USB 3 port leaves only by a warm reset.
+#define LINK_INACTIVE   6
+#define LINK_COMPLIANCE 10
+
 // TRB types and flags.
 #define TRB_NORMAL         1
 #define TRB_SETUP          2
@@ -1076,6 +1080,30 @@ static void root_port_changed(xhci_controller *hc, uint32_t port)
     uint32_t status = port_read(hc, port);
 
     port_write(hc, port, 0, status & PORT_CHANGES);
+
+    // A USB 3 port whose link failed is left Inactive, or in Compliance Mode, by the controller: it shows no device,
+    // or one that is not enabled, and stays so until a warm reset, with the device still plugged in. The device
+    // DOS64 knew there is gone; the reset brings the port back, and what is on it is enumerated anew, so that a disk
+    // whose link failed once gets its letter back instead of staying lost until a restart.
+    uint32_t link = status >> 5 & 15;
+
+    if(hc->port_major[port] == 3 && (link == LINK_INACTIVE || link == LINK_COMPLIANCE))
+    {
+        klog("xhci", "%s:%u: the link failed (state %u), warm reset", hc->host.name, port, link);
+
+        if(hc->roots[port])
+        {
+            klog("usb", "%s disconnected", hc->roots[port]->name);
+            usb_remove(hc->roots[port]);
+            hc->roots[port] = NULL;
+        }
+
+        port_write(hc, port, PORT_WPR, 0);
+        wait_register(hc->op, OP_PORTSC + 0x10 * (port - 1), PORT_WRC, PORT_WRC, 500);
+        timer_sleep(10);
+        status = port_read(hc, port);
+        port_write(hc, port, 0, status & PORT_CHANGES);
+    }
 
     if(!(status & PORT_CCS))
     {
