@@ -104,6 +104,7 @@ typedef struct
     uint8_t           *body;  ///< Where the answer's body goes.
     size_t             room;
     uint64_t           related_file;  ///< The FileId a related CREATE gave.
+    server_session    *ended;         ///< A session LOGOFF ended: forgotten once its answer is signed or sealed.
 } call;
 
 /// Sessions, trees and open files.
@@ -1825,9 +1826,10 @@ static uint32_t logoff(call *x, size_t *length)
 {
     if(!x->session) return SMB_STATUS_USER_SESSION_DELETED;
 
+    // Its keys still sign or seal LOGOFF's answer; what follows it is refused.
     close_opens(x->c, x->session->id, 0);
-    memset(x->session, 0, sizeof(*x->session));
-    x->session = NULL;
+    x->session->valid = false;
+    x->ended          = x->session;
     return small_answer(x, length);
 }
 
@@ -2088,6 +2090,7 @@ void server_message(server_connection *c, uint8_t *message, size_t length)
                     break;
                 case SMB2_LOGOFF:
                     status = logoff(&x, &body);
+                    signer = x.ended;
                     break;
                 case SMB2_TREE_CONNECT:
                     status = tree_connect(&x, &body);
@@ -2182,4 +2185,6 @@ void server_message(server_connection *c, uint8_t *message, size_t length)
         seal(c, sealer, reply, out);
     else
         queue(c, reply, out);
+
+    if(x.ended) memset(x.ended, 0, sizeof(*x.ended));
 }
