@@ -124,9 +124,9 @@ static struct
     char     layout_codes[MAX_LAYOUTS][9];
     unsigned layout_count;
 
-    // As chosen.
-    uint16_t country, codepage;
-    char     layout[9];  ///< KEYB's code, "" for none (the US layout).
+    // As chosen, and as the files set them.
+    uint16_t country, codepage, was_country, was_codepage;
+    char     layout[9], was_layout[9];  ///< KEYB's code, "" for none (the US layout).
 } c = {.country = 1, .codepage = 437};
 
 static const char *country_name(uint16_t code)
@@ -290,6 +290,9 @@ static void read(void)
         }
     }
 
+    c.was_country  = c.country;
+    c.was_codepage = c.codepage;
+    strcpy(c.was_layout, c.layout);
     list_countries();
     list_layouts();
 }
@@ -314,7 +317,7 @@ static int country_page(bool first)
                                 "in CONFIG.SYS, from COUNTRY.SYS, which also gives each country its code pages.",
                                 "The country:", c.country_items, c.country_count, &selected, first);
 
-    if(r == CONFIGURE_NEXT)
+    if(r != CONFIGURE_CANCEL)
     {
         // Another country's code page may not be this one's: its preferred one is taken.
         uint16_t chosen = c.countries[selected];
@@ -360,7 +363,7 @@ static int codepage_page(bool first)
                                 "COUNTRY='s second number, and KEYB's.",
                                 "The code page:", items, count, &selected, first);
 
-    if(r == CONFIGURE_NEXT) c.codepage = pages[selected];
+    if(r != CONFIGURE_CANCEL) c.codepage = pages[selected];
 
     for(unsigned i = 0; i < count; i++) free(items[i]);
 
@@ -388,24 +391,15 @@ static int keyboard_page(bool first)
                                 "Ctrl+Alt+F2 back.",
                                 "The keyboard layout:", c.layout_items, c.layout_count, &selected, first);
 
-    if(r == CONFIGURE_NEXT) strcpy(c.layout, c.layout_codes[selected]);
+    if(r != CONFIGURE_CANCEL) strcpy(c.layout, c.layout_codes[selected]);
 
     return r;
 }
 
-/** The country and code page in COUNTRY=, a file the line named kept; the layout in KEYB. */
-static void apply(void)
+/** The layout in AUTOEXEC.BAT's KEYB, with the code page; none for the US layout. */
+static void apply_layout(void)
 {
-    char value[64], old[64] = "";
     char line[64];
-
-    config_directive_value(configure_original(FILE_CONFIG), "COUNTRY", old, sizeof(old));
-
-    char *file = strchr(old, ',');
-
-    file = file ? strchr(file + 1, ',') : NULL;
-    snprintf(value, sizeof(value), "%03u,%u%s", c.country, c.codepage, file ? file : "");
-    config_set_directive(configure_text(FILE_CONFIG), "COUNTRY", value);
 
     if(c.layout[0])
     {
@@ -414,6 +408,26 @@ static void apply(void)
     }
     else
         config_remove_command(configure_text(FILE_AUTOEXEC), "KEYB");
+}
+
+/** The country and code page in COUNTRY=, a file the line named kept; the layout in KEYB: each when it changes. */
+static void apply(void)
+{
+    char value[64], old[64] = "";
+    bool regional = c.country != c.was_country || c.codepage != c.was_codepage;
+
+    // KEYB names the code page too.
+    if(regional || strcmp(c.layout, c.was_layout)) apply_layout();
+
+    if(!regional) return;
+
+    config_directive_value(configure_original(FILE_CONFIG), "COUNTRY", old, sizeof(old));
+
+    char *file = strchr(old, ',');
+
+    file = file ? strchr(file + 1, ',') : NULL;
+    snprintf(value, sizeof(value), "%03u,%u%s", c.country, c.codepage, file ? file : "");
+    config_set_directive(configure_text(FILE_CONFIG), "COUNTRY", value);
 }
 
 /** The code page has its page when the country has code pages to choose from; with one, the country's is taken. */

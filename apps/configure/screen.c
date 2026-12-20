@@ -29,8 +29,8 @@
 
 static struct
 {
-    unsigned lines;  ///< 25, 43 or 50.
-    bool     ansi;
+    unsigned lines, was_lines;  ///< 25, 43 or 50.
+    bool     ansi, was_ansi;
 } c = {.lines = 25};
 
 static void read(void)
@@ -51,7 +51,9 @@ static void read(void)
             }
     }
 
-    c.ansi = config_find_device(configure_original(FILE_CONFIG), "ANSI") >= 0;
+    c.ansi      = config_find_device(configure_original(FILE_CONFIG), "ANSI") >= 0;
+    c.was_lines = c.lines;
+    c.was_ansi  = c.ansi;
 }
 
 static int lines_page(bool first)
@@ -66,7 +68,7 @@ static int lines_page(bool first)
                                   "a mode of their own.",
                                   "The text mode:", choices, 3, &chosen, first);
 
-    if(r == CONFIGURE_NEXT) c.lines = chosen == 2 ? 50 : chosen == 1 ? 43 : 25;
+    if(r != CONFIGURE_CANCEL) c.lines = chosen == 2 ? 50 : chosen == 1 ? 43 : 25;
 
     return r;
 }
@@ -83,19 +85,20 @@ static int ansi_page(bool first)
                                   "alone. It is a DEVICE line of CONFIG.SYS.",
                                   "ANSI.SYS:", choices, 2, &chosen, first);
 
-    if(r == CONFIGURE_NEXT) c.ansi = chosen == 0;
+    if(r != CONFIGURE_CANCEL) c.ansi = chosen == 0;
 
     return r;
 }
 
-/** MODE CON LINES= for 43 and 50 lines, none for 25; ANSI.SYS's DEVICE line, its switches kept. */
+/** MODE CON LINES= for 43 and 50 lines, none for 25; ANSI.SYS's DEVICE line, its switches kept: each when it changes.
+ */
 static void apply(void)
 {
     config_text *autoexec = configure_text(FILE_AUTOEXEC), *config = configure_text(FILE_CONFIG);
 
-    if(c.lines == 25)
-        config_remove_command_for(autoexec, "MODE", "CON");
-    else
+    if(c.lines != c.was_lines && c.lines == 25) config_remove_command_for(autoexec, "MODE", "CON");
+
+    if(c.lines != c.was_lines && c.lines != 25)
     {
         char line[32];
 
@@ -103,9 +106,9 @@ static void apply(void)
         config_set_command_for(autoexec, "MODE", "CON", line);
     }
 
-    if(!c.ansi)
-        config_remove_device(config, "ANSI");
-    else if(config_find_device(config, "ANSI") < 0)
+    if(c.ansi != c.was_ansi && !c.ansi) config_remove_device(config, "ANSI");
+
+    if(c.ansi != c.was_ansi && c.ansi)
     {
         char line[300];
 

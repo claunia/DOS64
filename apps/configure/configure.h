@@ -66,7 +66,7 @@ typedef struct
 {
     const char *name;     ///< The category, on the top line: "Regional settings".
     void (*read)(void);   ///< What the files set now, into the subject's state.
-    void (*apply)(void);  ///< The choices, into the files' texts.
+    void (*apply)(void);  ///< The choices that differ from what the files set, into the files' texts.
     const configure_page *pages;
     unsigned              page_count;
 } configure_subject;

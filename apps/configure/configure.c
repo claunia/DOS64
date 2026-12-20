@@ -205,7 +205,7 @@ int configure_choice_page(const char *title, const char *explanation, const char
 
     int r = configure_run(title, controls, n, rows, (int)(radios + *chosen));
 
-    if(r == CONFIGURE_NEXT)
+    if(r != CONFIGURE_CANCEL)
         for(unsigned i = 0; i < count; i++)
             if(controls[radios + i].checked) *chosen = i;
 
