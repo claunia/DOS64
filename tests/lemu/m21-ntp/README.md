@@ -25,5 +25,12 @@ host, which the guest reaches as `10.0.2.2:1123`, giving the UTC second it is st
    `clock set from`; `NTP /U` unloads it, and `NTP /S` then says it is not resident.
 5. **Public servers.** With no server named, `NTP` asks NTP.INI's, the NTP Pool's first, through QEMU's network, and
    sets the clock from one of them.
+6. **Programs' time (D257).** `CONFIG.SYS` with `TZ=Europe/Madrid` and `RTC=UTC`: `C:\TESTS\TIMETEST` says the
+   zone is Europe/Madrid, CET, offset 3600, and `TIMETEST: passed`, its time(), localtime(), gmtime() and mktime()
+   agreeing with the kernel and its fixed times of 2026 right; `TIME /T` gives UTC plus an hour.
+7. **Files' times in UTC.** With `TZ=Europe/Lisbon` and `RTC=UTC`, and files copied in with `mcopy -m` from a host in
+   that zone: `GZIP -k BIG.TXT` writes the header time gzip on Linux writes for it; SERVER, with `VIRTIO.SYS`, a share
+   and the host forward of the network scenario, gives smbclient a file of 08:08 summer time as 07:08 UTC; with
+   `SMB.SYS` and the host's Samba, `NET USE` and `DIR` list a file Samba keeps at 07:08 UTC at 8:08.
 
 Last run on 2026-12-20, in LEMU's QEMU: as written.
