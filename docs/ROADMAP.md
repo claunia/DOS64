@@ -1149,7 +1149,7 @@ Programs that are part of DOS64: they go in `C:\DOS64`, each has its HELP topic,
   - [x] `BZIP2`, from `bzip2.1`
   - [x] `ZSTD`, from `zstd.1`
   - [x] `LZIP`, from `lzip.1`
-  - [ ] `GZIP`, from `gzip.1`
+  - [x] `GZIP`, from `gzip.1`
   - [ ] `WGET`, from `wget.texi`'s Invoking chapter
 - [ ] `CONFIGURE`, a text-mode configuration program, a wizard like DR-DOS's SETUP, whose name does not clash with
   `SETUP`, which installs DOS64: it shows the current configuration and asks for the code page, the keyboard

@@ -1,49 +1,124 @@
 .topic GZIP GUNZIP ZCAT
 .title GZIP
-Compresses files with GNU gzip, into the .gz files that Unix and the Web
-use most. GUNZIP expands them, and ZCAT writes them out expanded.
+Compresses files with GNU gzip's Lempel-Ziv coding (LZ77), the deflate of
+ZIP and PKZIP, into the .gz files that Unix and the Web use most: text
+shrinks by 60 to 70%. GUNZIP expands them, and ZCAT writes them out
+expanded.
 
-GZIP [switches] [filenames]
-GUNZIP [switches] [filenames]
-ZCAT [switches] [filenames]
+GZIP [switches] [names]
+GUNZIP [switches] [names]
+ZCAT [switches] [names]
 
-  -1 .. -9  The level: -1 (--fast) is fastest, -9 (--best) smallest; -6
-            unless given.
-  -d        Decompresses, as GUNZIP does: name.gz becomes name, name.tgz
-            name.tar.
-  -c        Writes to standard output, and keeps the files, as ZCAT does.
-  -k        Keeps the input files, which are otherwise deleted.
-  -f        Overwrites output files.
-  -r        Goes into the directories named, and those within them.
-  -t        Tests that compressed files are whole, writing nothing.
-  -l        Lists what compressed files hold: their sizes and ratios.
-  -n        Leaves out the input's name and time when compressing, and
-            does not take them back when expanding; -N takes them back.
-  -S .SUF   Uses .SUF as the suffix of compressed files, not .gz.
-  -q        Says only what went wrong; -v says more.
-  --rsyncable  Compresses so that rsync can copy changes alone.
-  --synchronous  Writes each file to the disk before going on.
-  -h        Shows the switches; -V the version; -L the license.
+  -1 .. -9, --fast, --best
+                      The level: -1 (--fast) is fastest, -9 (--best)
+                      smallest; -6 unless given.
+  -d, --decompress, --uncompress
+                      Decompresses, as GUNZIP does.
+  -c, --stdout, --to-stdout
+                      Writes to standard output, and keeps the files, as
+                      ZCAT does; several files make members one after
+                      the other.
+  -k, --keep          Keeps the input files, which are otherwise deleted.
+  -f, --force         Overwrites output files without asking, reads and
+                      writes compressed data from and to the console, and
+                      with -c copies files that are not compressed as
+                      they are, so that ZCAT is TYPE for them.
+  -r, --recursive     Goes into the directories named, and those within
+                      them, working on every file there.
+  -t, --test          Tests that compressed files are whole, writing
+                      nothing.
+  -l, --list          Lists compressed files: sizes, ratio and the name
+                      they expand to; -v adds the method, the CRC and the
+                      date, and the totals.
+  -n, --no-name       Compressing, leaves the input's name and time out;
+                      expanding, does not take them back: the default
+                      when expanding.
+  -N, --name          Compressing, keeps them: the default. Expanding,
+                      takes the name and the time kept back.
+  -S .SUF, --suffix=.SUF
+                      Compressing, uses .SUF in place of .gz; expanding,
+                      tries .SUF first. Suffixes other than .gz and .z
+                      confuse other computers.
+  --synchronous       Writes each file to the disk before going on:
+                      safer if the computer stops, and slower.
+  --rsyncable         Compresses so that rsync copies a change alone, not
+                      the whole file.
+  -q, --quiet         Leaves out warnings; -v, --verbose tells the name
+                      and how much each file shrank.
+  -a, --ascii         Ignored, with a message: DOS64's GZIP keeps a file's
+                      bytes as they are.
+  -h, --help          Shows the switches; -V, --version the version; -L,
+                      --license the license.
+
+GUNZIP is GZIP -d, and ZCAT is GZIP -dc, which writes the expanded files
+to the screen or to a pipe.
 .page Notes
-Without names, or with -, GZIP compresses, or expands, standard input to
-standard output, which must not be the screen for compressed data. Names
-may have * and ?, which GZIP itself expands, as COMMAND.COM leaves them to
-the programs. The GZIP environment variable may hold switches to take
-before those given.
+Each file named is replaced by its compressed copy, its name with .gz
+added, or by its expanded one. Without names, or with -, GZIP works from
+standard input to standard output; compressed data is not written to the
+screen or read from the keyboard without -f. Names may have * and ?,
+which GZIP itself expands, as COMMAND.COM leaves them to the programs.
+Only files are compressed: directories without -r, and devices, are
+passed over.
 
-The output gets the input's date and time. An existing output file is
-left as it is unless -f is given; the input is deleted once its output is
-whole, unless -k or -c is given. Ctrl+C deletes the output file it was
-writing.
+The output gets the input's date and time, and once it is closed the
+input's read-only, hidden, system and archive attributes. An existing
+output file is asked about, from the console, or left as it is; -f
+overwrites it. The input is deleted once its output is whole, unless -k
+or -c is given; a read-only one too, as GZIP does for DOS. Ctrl+C deletes
+the output file it was writing.
 
-GZIP is GNU gzip 1.15, under the GPL, version 3 or later. Its files are
-those of gzip everywhere: what it packs expands on Linux, and the other
-way round. GUNZIP also expands the .Z files of compress, and the .zip
-files that hold a single file.
+The compressed file keeps the input's name and time, which GUNZIP -N takes
+back, as when a name was changed on the way. GUNZIP takes names that end
+in .gz, -gz, .z, -z or _z, of any case, .tgz and .taz as .tar, and the
+suffix of -S; the name it makes is fit for DOS64's file systems. Names
+are long on FAT and exFAT: the suffix stays .gz, and is never cut short.
 
-Exit codes: 0 when all went well; 1 for an error; 2 for a warning.
+GUNZIP also expands the .Z files of compress, of compress -H and of pack,
+and a .zip file that holds one deflated file, as GUNZIP -S .zip FILE.zip:
+to unpack ZIP files of several, use a ZIP program. gzip and zip files are
+checked with a 32-bit CRC, pack's by their length; compress's cannot be
+checked, so a bad .Z file may expand into garbage.
+
+Every file is compressed, even when it grows: by a few bytes for the
+header and 5 bytes in each 32 KiB, 0.015%. -9 is, rarely, worse than -6.
+
+Files of several members, such as GZIP -c A B > AB.GZ makes, expand into
+the members joined; a damaged member can be taken out and the others
+saved. Compressing the files joined packs better than members. -l tells
+the size and CRC of the last member only: ZCAT FILE > WHOLE, then DIR
+WHOLE, gives the whole size. Data after the end, as a tape's padding, is
+warned of; -q leaves the warning out.
+
+The GZIP environment variable may hold --rsyncable, --synchronous and a
+level, taken before the switches given; anything else in it is ignored.
+
+GZIP is GNU gzip 1.15, by Jean-loup Gailly and the Free Software
+Foundation, under the GPL, version 3 or later. Its files follow RFC 1952
+and its deflate RFC 1951, as gzip's everywhere: what it packs expands on
+Linux, and the other way round.
+
+Exit codes: 0 when all went well; 1 for an error; 2 for a warning, such as
+a file not compressed, one already compressed, or one passed over.
 
 Related: <BZIP2>, <ZSTD>, <LZIP>
+.page Messages
+  name: not in gzip format
+    The file given to GUNZIP is not compressed.
+  name: Corrupt input. Use zcat to recover some data.
+    The compressed file is damaged: ZCAT name > SAVED gives what comes
+    before the damage.
+  name: compressed with xx bits, can only handle yy bits
+    A .Z file made by a compress of more bits than GUNZIP's. Compress it
+    with GZIP instead, which packs better and uses less memory.
+  name: already has .gz suffix -- unchanged
+    The file looks compressed already: rename it to compress it.
+  name already exists; do you wish to overwrite (y or n)?
+    Y replaces the file, N leaves it.
+  name is not a directory or a regular file - ignored
+    Devices are not compressed.
+  xx.x%
+    How much of the input was saved, with -v and -l.
 .page Examples
   GZIP -9 BACKUP.TAR
     Makes BACKUP.TAR.gz, as small as GZIP makes it, and deletes BACKUP.TAR.
@@ -59,3 +134,10 @@ Related: <BZIP2>, <ZSTD>, <LZIP>
 
   GZIP -r LOGS
     Compresses every file in LOGS and the directories within it.
+
+  GZIP -c PART1.TXT > ALL.GZ
+  GZIP -c PART2.TXT >> ALL.GZ
+    Makes ALL.GZ, which GUNZIP expands into both files joined.
+
+  GUNZIP -c OLD.GZ | GZIP -9 > NEW.GZ
+    Compresses again, as one member at the smallest level.
