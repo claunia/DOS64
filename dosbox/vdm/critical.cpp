@@ -23,8 +23,9 @@
  * The VDM is one DOS64 process, so DOS64 would ask its own prompt over the VDM's screen, and its Abort would end the
  * whole VDM. The VDM takes the critical errors instead: its handler only notes the error and answers Fail, and once the
  * call is back in the VDM, the DOS program's INT 24h is called with DOS's registers, below the INT 21h caller's
- * registers as DOS left them. The shell's INT 24h, which a program that sets none has, chains to DOS's prompt, written
- * with the BIOS on the VDM's screen. A program in protected mode gets the prompt without its INT 24h.
+ * registers as DOS left them; a character device's, as a printer's, has AH's bit 7 set and its name in a device header
+ * at BP:SI. The shell's INT 24h, which a program that sets none has, chains to DOS's prompt, written with the BIOS on
+ * the VDM's screen. A program in protected mode gets the prompt without its INT 24h.
  */
 
 #include "critical.h"
@@ -48,6 +49,7 @@ dos64_critical_error last;           ///< The error DOS64 met in the call, as th
 bool                 noted;          ///< Whether the call met one.
 bool                 abort_pending;  ///< The program's handler answered Abort.
 RealPt               device_header;  ///< A block device's header, for BP:SI.
+RealPt               char_header;    ///< A character device's, its name that of the device that failed.
 
 /** DOS64's handler: the error is the VDM's to ask about, after the call. */
 int note(const dos64_critical_error *e)
@@ -57,8 +59,9 @@ int note(const dos64_critical_error *e)
     return DOS64_CRITICAL_FAIL;
 }
 
-/// INT 24h's AH bits: writing, the file's data, and the answers allowed.
-constexpr uint8_t AH_WRITING = 0x01, AH_DATA = 0x06, AH_FAIL = 0x08, AH_RETRY = 0x10, AH_IGNORE = 0x20;
+/// INT 24h's AH bits: writing, the file's data, the answers allowed, and a character device's error.
+constexpr uint8_t AH_WRITING = 0x01, AH_DATA = 0x06, AH_FAIL = 0x08, AH_RETRY = 0x10, AH_IGNORE = 0x20,
+                  AH_CHARACTER = 0x80;
 
 /** INT 24h's error code, in DI, from DOS's extended error: 0 for write protect to 0Fh for an invalid disk change. */
 uint8_t code_of(uint16_t error)
@@ -92,13 +95,21 @@ void print(const char *text)
     for(; *text; text++) INT10_TeletypeOutput(static_cast<uint8_t>(*text), 7);
 }
 
-/** DOS's prompt for INT 24h's registers: the answer, in AL's values. The keyboard is read through the BIOS. */
-uint8_t prompt(uint8_t ah, uint8_t drive, uint8_t code)
+/**
+ * DOS's prompt for INT 24h's registers, @p device the name of a character device that failed: the answer, in AL's
+ * values. The keyboard is read through the BIOS.
+ */
+uint8_t prompt(uint8_t ah, uint8_t drive, uint8_t code, const char *device)
 {
     char line[96];
 
-    std::snprintf(line, sizeof(line), "\r\n%s %s drive %c\r\n", text_of(code),
-                  (ah & AH_WRITING) ? "writing" : "reading", 'A' + drive);
+    if(ah & AH_CHARACTER)
+        std::snprintf(line, sizeof(line), "\r\n%s %s device %s\r\n", text_of(code),
+                      (ah & AH_WRITING) ? "writing" : "reading", device);
+    else
+        std::snprintf(line, sizeof(line), "\r\n%s %s drive %c\r\n", text_of(code),
+                      (ah & AH_WRITING) ? "writing" : "reading", 'A' + drive);
+
     print(line);
 
     struct Choice
@@ -151,7 +162,17 @@ Bitu prompt_handler()
 {
     CPU_Regs saved    = cpu_regs;
     uint16_t saved_ds = SegValue(ds), saved_es = SegValue(es);
-    uint8_t  answer = prompt(reg_ah, reg_al, static_cast<uint8_t>(reg_di));
+    char     device[9] = "";
+
+    // A character device's name is in its header, at BP:SI, eight characters padded with blanks.
+    if(reg_ah & AH_CHARACTER)
+    {
+        MEM_BlockRead(RealToPhysical(RealMake(reg_bp, reg_si)) + 10, device, 8);
+
+        for(int i = 7; i >= 0 && (device[i] == ' ' || !device[i]); i--) device[i] = '\0';
+    }
+
+    uint8_t answer = prompt(reg_ah, reg_al, static_cast<uint8_t>(reg_di), device);
 
     cpu_regs = saved;
     SegSet16(ds, saved_ds);
@@ -163,10 +184,18 @@ Bitu prompt_handler()
 /** Asks the DOS program's INT 24h about DOS64's error: its answer, made one the error allows as DOS made it. */
 int ask(const dos64_critical_error &e)
 {
-    // Character devices in the VDM are DOSBox's own; DOS64's are not the program's.
-    if(e.drive == 0xFF) return DOS64_CRITICAL_FAIL;
+    // A character device's, as the VDM's printers meet them: its header names it.
+    const bool character = e.drive == 0xFF;
+    uint8_t    ah        = static_cast<uint8_t>((e.writing ? AH_WRITING : 0) | (character ? AH_CHARACTER : AH_DATA));
 
-    uint8_t ah = static_cast<uint8_t>((e.writing ? AH_WRITING : 0) | AH_DATA);
+    if(character)
+    {
+        char name[8];
+
+        for(int i = 0; i < 8; i++) name[i] = i < static_cast<int>(std::strlen(e.device)) ? e.device[i] : ' ';
+
+        MEM_BlockWrite(RealToPhysical(char_header) + 10, name, 8);
+    }
 
     if(e.allowed & 1 << DOS64_CRITICAL_FAIL) ah |= AH_FAIL;
 
@@ -177,17 +206,17 @@ int ask(const dos64_critical_error &e)
     uint8_t answer;
 
     if(cpu.pmode && !GETFLAG(VM))
-        answer = prompt(ah, e.drive, code_of(e.error));
+        answer = prompt(ah, e.drive, code_of(e.error), e.device);
     else
     {
         CPU_Regs saved    = cpu_regs;
         uint16_t saved_ds = SegValue(ds), saved_es = SegValue(es);
 
         reg_ah = ah;
-        reg_al = e.drive;
+        reg_al = character ? 0 : e.drive;
         reg_di = code_of(e.error);
-        reg_bp = RealSegment(device_header);
-        reg_si = RealOffset(device_header);
+        reg_bp = RealSegment(character ? char_header : device_header);
+        reg_si = RealOffset(character ? char_header : device_header);
 
         // Below the registers DOSBox's INT 21h saved, where DOS left them for the handler to see.
         reg_sp = static_cast<uint16_t>(reg_sp - 18);
@@ -222,6 +251,17 @@ void VDM_CriticalInit()
     real_writew(segment, 8, 0);
     real_writeb(segment, 10, 1);
     device_header = RealMake(segment, 0);
+
+    // A character device's: its attributes' bit 15, and the name ask() writes.
+    segment = DOS_GetMemory(2);
+    real_writed(segment, 0, 0xFFFFFFFF);
+    real_writew(segment, 4, 0x8000);
+    real_writew(segment, 6, 0);
+    real_writew(segment, 8, 0);
+
+    for(int i = 0; i < 8; i++) real_writeb(segment, 10 + i, ' ');
+
+    char_header = RealMake(segment, 0);
 
     callback_number_t callback = CALLBACK_Allocate();
 
