@@ -113,8 +113,8 @@ set_source_files_properties("${dosbox}/src/libs/decoders/vorbis.c"
 
 # VDM.EXE: DOSBox's main, with DOS64's frontend in place of the SDL GUI (D087), the SDL functions the core calls,
 # and stubs for the modules left out.
-add_executable(vdm dpmi.cpp drive.cpp frontend.cpp fs_utils_dos64.cpp guestmem.cpp input.cpp launch.cpp lfn.cpp
-               memory.cpp nls.cpp packet.cpp sdl.cpp settings.cpp setver.cpp stubs.cpp text.cpp video.cpp
+add_executable(vdm critical.cpp dpmi.cpp drive.cpp frontend.cpp fs_utils_dos64.cpp guestmem.cpp input.cpp launch.cpp
+               lfn.cpp memory.cpp nls.cpp packet.cpp sdl.cpp settings.cpp setver.cpp stubs.cpp text.cpp video.cpp
                "${CMAKE_CURRENT_SOURCE_DIR}/../../lib/dpmi/src/descriptor.c")
 target_include_directories(vdm PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../../lib/dpmi/include")
 target_link_libraries(vdm PRIVATE vdm_core)

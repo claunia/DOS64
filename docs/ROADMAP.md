@@ -1267,7 +1267,7 @@ List: each task names the interrupt functions it comes from, whose entries are r
         and the process that locked it; reads and writes of a range another owns give `DOS64_E_LOCK_VIOLATION`; locks
         go when their process closes the file or ends
   - [x] The VDM: DOS programs' sharing modes and AH=5Ch's locks through DOS64's
-  - [ ] The VDM's critical errors through the DOS program's INT 24h: its own handler answers, as on DOS, and DOS's
+  - [x] The VDM's critical errors through the DOS program's INT 24h: its own handler answers, as on DOS, and DOS's
         prompt is drawn on the VDM's screen rather than over it by the kernel
   - [x] The SMB server: clients' share access and byte-range locks (SMB2 LOCK) through DOS64's, each open its own owner
   - [x] The SMB redirector: DOS64's opens and locks on a server's share sent to the server, as CREATE's ShareAccess and

@@ -28,6 +28,8 @@
 
 #include "drive.h"
 
+#include "critical.h"
+
 #include "dos/dos.h"
 #include "dos/dos_system.h"
 #include "hardware/memory.h"
@@ -42,6 +44,10 @@
 
 namespace
 {
+
+/** A DOS64 call for the DOS program: the critical errors it meets go to the program's INT 24h (D264). */
+int64_t sys(uint64_t number, uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f)
+{ return VDM_CriticalCall(number, a, b, c, d, e, f, -DOS64_E_FAIL_ON_CRITICAL); }
 
 /** DOS64's error as DOSBox's DOS error; returns false for the caller to pass on. */
 bool fail(int64_t result)
@@ -88,8 +94,9 @@ public:
             return false;
         }
 
-        int64_t result = dos64_syscall(DOS64_SYS_READ, static_cast<uint64_t>(handle), reinterpret_cast<uint64_t>(data),
-                                       *size, 0, 0, 0);
+        // Ignore takes the read as done, as DOS took it.
+        int64_t result = VDM_CriticalCall(DOS64_SYS_READ, static_cast<uint64_t>(handle),
+                                          reinterpret_cast<uint64_t>(data), *size, 0, 0, 0, *size);
 
         if(result < 0) return fail(result);
 
@@ -106,9 +113,9 @@ public:
         }
 
         // Writing nothing sets the file's size to the position, as on DOS.
-        int64_t result = *size ? dos64_syscall(DOS64_SYS_WRITE, static_cast<uint64_t>(handle),
-                                               reinterpret_cast<uint64_t>(data), *size, 0, 0, 0)
-                               : dos64_syscall(DOS64_SYS_TRUNCATE, static_cast<uint64_t>(handle), 0, 0, 0, 0, 0);
+        int64_t result = *size ? VDM_CriticalCall(DOS64_SYS_WRITE, static_cast<uint64_t>(handle),
+                                                  reinterpret_cast<uint64_t>(data), *size, 0, 0, 0, *size)
+                               : sys(DOS64_SYS_TRUNCATE, static_cast<uint64_t>(handle), 0, 0, 0, 0, 0);
 
         if(result < 0) return fail(result);
 
@@ -122,7 +129,7 @@ public:
         int64_t offset = type == DOS_SEEK_SET ? static_cast<int64_t>(*position)
                                               : static_cast<int64_t>(static_cast<int32_t>(*position));
         int64_t result =
-            dos64_syscall(DOS64_SYS_SEEK, static_cast<uint64_t>(handle), static_cast<uint64_t>(offset), type, 0, 0, 0);
+            sys(DOS64_SYS_SEEK, static_cast<uint64_t>(handle), static_cast<uint64_t>(offset), type, 0, 0, 0);
 
         if(result < 0) return fail(result);
 
@@ -138,15 +145,15 @@ public:
                                       ? unpacked(date, time)
                                       : unpacked(DOS_GetBiosDatePacked(), DOS_GetBiosTimePacked());
 
-            dos64_syscall(DOS64_SYS_SET_FILE_TIMES, static_cast<uint64_t>(handle), 0,
-                          reinterpret_cast<uint64_t>(&modified), 0, 0, 0);
+            sys(DOS64_SYS_SET_FILE_TIMES, static_cast<uint64_t>(handle), 0, reinterpret_cast<uint64_t>(&modified), 0, 0,
+                0);
             flush_time_on_close = FlushTimeOnClose::NoUpdate;
         }
 
         // Only the last reference closes the file.
         if(refCtr == 1 && handle >= 0)
         {
-            dos64_syscall(DOS64_SYS_CLOSE, static_cast<uint64_t>(handle), 0, 0, 0, 0, 0);
+            sys(DOS64_SYS_CLOSE, static_cast<uint64_t>(handle), 0, 0, 0, 0, 0);
             handle = -1;
         }
     }
@@ -161,7 +168,8 @@ public:
     /** INT 21h AH=5Ch through DOS64's record locking, so that every program sees the lock (D264). */
     uint16_t LockRegion(uint32_t position, uint32_t length, bool unlock) override
     {
-        int64_t result = dos64_lock(handle, position, length, unlock ? DOS64_UNLOCK_RANGE : DOS64_LOCK_RANGE);
+        int64_t result = sys(DOS64_SYS_LOCK, static_cast<uint64_t>(handle), position, length,
+                             unlock ? DOS64_UNLOCK_RANGE : DOS64_LOCK_RANGE, 0, 0);
 
         return result < 0 ? static_cast<uint16_t>(-result) : 0;
     }
@@ -200,14 +208,11 @@ public:
         // The sharing mode, in the same bits as DOS's (D264); a network FCB's, 70h, is compatibility mode.
         if((open_flags & DOS64_OPEN_SHARE) <= DOS64_OPEN_SHARE_DENY_NONE) access |= open_flags & DOS64_OPEN_SHARE;
 
-        return open(name, dos64_syscall(DOS64_SYS_OPEN, path(name), access, 0, 0, 0, 0), open_flags);
+        return open(name, sys(DOS64_SYS_OPEN, path(name), access, 0, 0, 0, 0), open_flags);
     }
 
     std::unique_ptr<DOS_File> FileCreate(const char *name, FatAttributeFlags attributes) override
-    {
-        return open(name, dos64_syscall(DOS64_SYS_CREATE, path(name), attributes._data & 0x27, 0, 0, 0, 0),
-                    OPEN_READWRITE);
-    }
+    { return open(name, sys(DOS64_SYS_CREATE, path(name), attributes._data & 0x27, 0, 0, 0, 0), OPEN_READWRITE); }
 
     bool FileUnlink(const char *name) override { return call(DOS64_SYS_DELETE, name); }
 
@@ -219,7 +224,7 @@ public:
     {
         if(!*dir) return true;
 
-        int64_t attributes = dos64_syscall(DOS64_SYS_GET_ATTRIBUTES, path(dir), 0, 0, 0, 0, 0);
+        int64_t attributes = sys(DOS64_SYS_GET_ATTRIBUTES, path(dir), 0, 0, 0, 0, 0);
 
         return attributes >= 0 && (attributes & DOS64_ATTR_DIRECTORY);
     }
@@ -251,16 +256,16 @@ public:
 
         Search &slot = searches[next_id % SEARCHES];
 
-        if(slot.handle >= 0) dos64_syscall(DOS64_SYS_FIND_CLOSE, static_cast<uint64_t>(slot.handle), 0, 0, 0, 0, 0);
+        if(slot.handle >= 0) sys(DOS64_SYS_FIND_CLOSE, static_cast<uint64_t>(slot.handle), 0, 0, 0, 0, 0);
 
         std::string all = full(dir);
 
         if(all.back() != '\\') all += '\\';
         all += "*.*";
 
-        slot.handle = dos64_syscall(DOS64_SYS_FIND_FIRST, reinterpret_cast<uint64_t>(all.c_str()),
-                                    DOS64_ATTR_HIDDEN | DOS64_ATTR_SYSTEM | DOS64_ATTR_DIRECTORY,
-                                    reinterpret_cast<uint64_t>(&found), 0, 0, 0);
+        slot.handle = sys(DOS64_SYS_FIND_FIRST, reinterpret_cast<uint64_t>(all.c_str()),
+                          DOS64_ATTR_HIDDEN | DOS64_ATTR_SYSTEM | DOS64_ATTR_DIRECTORY,
+                          reinterpret_cast<uint64_t>(&found), 0, 0, 0);
         slot.id     = next_id++;
 
         if(!next_id) next_id = 1;
@@ -293,7 +298,7 @@ public:
 
     bool GetFileAttr(const char *name, FatAttributeFlags *attributes) override
     {
-        int64_t result = dos64_syscall(DOS64_SYS_GET_ATTRIBUTES, path(name), 0, 0, 0, 0, 0);
+        int64_t result = sys(DOS64_SYS_GET_ATTRIBUTES, path(name), 0, 0, 0, 0, 0);
 
         if(result < 0) return fail(result);
 
@@ -303,7 +308,7 @@ public:
 
     bool SetFileAttr(const char *name, const FatAttributeFlags attributes) override
     {
-        int64_t result = dos64_syscall(DOS64_SYS_SET_ATTRIBUTES, path(name), attributes._data & 0x27, 0, 0, 0, 0);
+        int64_t result = sys(DOS64_SYS_SET_ATTRIBUTES, path(name), attributes._data & 0x27, 0, 0, 0, 0);
 
         return result < 0 ? fail(result) : true;
     }
@@ -311,8 +316,8 @@ public:
     bool Rename(const char *old_name, const char *new_name) override
     {
         std::string old_path = full(old_name), new_path = full(new_name);
-        int64_t     result = dos64_syscall(DOS64_SYS_RENAME, reinterpret_cast<uint64_t>(old_path.c_str()),
-                                           reinterpret_cast<uint64_t>(new_path.c_str()), 0, 0, 0, 0);
+        int64_t     result = sys(DOS64_SYS_RENAME, reinterpret_cast<uint64_t>(old_path.c_str()),
+                                 reinterpret_cast<uint64_t>(new_path.c_str()), 0, 0, 0, 0);
 
         return result < 0 ? fail(result) : true;
     }
@@ -322,8 +327,8 @@ public:
     {
         dos64_drive_info now = {};
 
-        if(dos64_syscall(DOS64_SYS_DRIVE_INFO, static_cast<uint64_t>(letter - 'A' + 1),
-                         reinterpret_cast<uint64_t>(&now), 0, 0, 0, 0) < 0)
+        if(sys(DOS64_SYS_DRIVE_INFO, static_cast<uint64_t>(letter - 'A' + 1), reinterpret_cast<uint64_t>(&now), 0, 0, 0,
+               0) < 0)
             now = drive;
 
         // As MS-DOS 7 does for drives over 2 GB: the sizes are scaled to fit in 16 bits, and capped.
@@ -346,7 +351,7 @@ public:
 
     bool FileExists(const char *name) override
     {
-        int64_t attributes = dos64_syscall(DOS64_SYS_GET_ATTRIBUTES, path(name), 0, 0, 0, 0, 0);
+        int64_t attributes = sys(DOS64_SYS_GET_ATTRIBUTES, path(name), 0, 0, 0, 0, 0);
 
         return attributes >= 0 && !(attributes & DOS64_ATTR_DIRECTORY);
     }
@@ -385,8 +390,8 @@ public:
     {
         dos64_drive_info now = {};
 
-        if(dos64_syscall(DOS64_SYS_DRIVE_INFO, static_cast<uint64_t>(letter - 'A' + 1),
-                         reinterpret_cast<uint64_t>(&now), 0, 0, 0, 0) >= 0)
+        if(sys(DOS64_SYS_DRIVE_INFO, static_cast<uint64_t>(letter - 'A' + 1), reinterpret_cast<uint64_t>(&now), 0, 0, 0,
+               0) >= 0)
             std::memcpy(drive.label, now.label, sizeof(drive.label));
 
         // DOS labels are 11 characters, with a dot after the eighth as DOSBox keeps them.
@@ -417,7 +422,7 @@ private:
 
     bool call(uint64_t number, const char *name)
     {
-        int64_t result = dos64_syscall(number, path(name), 0, 0, 0, 0, 0);
+        int64_t result = sys(number, path(name), 0, 0, 0, 0, 0);
 
         return result < 0 ? fail(result) : true;
     }
@@ -432,8 +437,7 @@ private:
 
         dos64_file_info file_info = {};
 
-        dos64_syscall(DOS64_SYS_FILE_INFO, static_cast<uint64_t>(handle), reinterpret_cast<uint64_t>(&file_info), 0, 0,
-                      0, 0);
+        sys(DOS64_SYS_FILE_INFO, static_cast<uint64_t>(handle), reinterpret_cast<uint64_t>(&file_info), 0, 0, 0, 0);
 
         auto file = std::make_unique<Dos64File>(name, handle, open_flags, file_info);
 
@@ -451,10 +455,10 @@ private:
 
         for(;;)
         {
-            if(!have_entry && dos64_syscall(DOS64_SYS_FIND_NEXT, static_cast<uint64_t>(slot.handle),
-                                            reinterpret_cast<uint64_t>(&found), 0, 0, 0, 0) < 0)
+            if(!have_entry && sys(DOS64_SYS_FIND_NEXT, static_cast<uint64_t>(slot.handle),
+                                  reinterpret_cast<uint64_t>(&found), 0, 0, 0, 0) < 0)
             {
-                dos64_syscall(DOS64_SYS_FIND_CLOSE, static_cast<uint64_t>(slot.handle), 0, 0, 0, 0, 0);
+                sys(DOS64_SYS_FIND_CLOSE, static_cast<uint64_t>(slot.handle), 0, 0, 0, 0, 0);
                 slot.handle = -1;
                 DOS_SetError(DOSERR_NO_MORE_FILES);
                 return false;
@@ -505,10 +509,10 @@ static void follow_directory(DOS_Drive &drive, char letter)
 {
     char long_path[DOS_PATHLENGTH * 4], short_path[DOS_PATHLENGTH * 2];
 
-    if(dos64_syscall(DOS64_SYS_GETCWD, static_cast<uint64_t>(letter - 'A' + 1), reinterpret_cast<uint64_t>(long_path),
-                     sizeof(long_path), 0, 0, 0) < 0 ||
-       dos64_syscall(DOS64_SYS_SHORT_NAME, reinterpret_cast<uint64_t>(long_path),
-                     reinterpret_cast<uint64_t>(short_path), sizeof(short_path), 0, 0, 0) < 0 ||
+    if(sys(DOS64_SYS_GETCWD, static_cast<uint64_t>(letter - 'A' + 1), reinterpret_cast<uint64_t>(long_path),
+           sizeof(long_path), 0, 0, 0) < 0 ||
+       sys(DOS64_SYS_SHORT_NAME, reinterpret_cast<uint64_t>(long_path), reinterpret_cast<uint64_t>(short_path),
+           sizeof(short_path), 0, 0, 0) < 0 ||
        std::strlen(short_path) < 3 || std::strlen(short_path) - 3 >= DOS_PATHLENGTH)
         return;
 
@@ -521,8 +525,7 @@ void VDM_MountDrives()
     {
         const auto       index = static_cast<uint8_t>(letter - 'A');
         dos64_drive_info info  = {};
-        int64_t          result =
-            dos64_syscall(DOS64_SYS_DRIVE_INFO, index + 1ULL, reinterpret_cast<uint64_t>(&info), 0, 0, 0, 0);
+        int64_t result         = sys(DOS64_SYS_DRIVE_INFO, index + 1ULL, reinterpret_cast<uint64_t>(&info), 0, 0, 0, 0);
 
         // A drive without its medium is still there.
         if(result < 0 && result != -DOS64_E_NOT_READY) continue;

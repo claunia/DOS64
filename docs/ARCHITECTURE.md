@@ -4700,8 +4700,20 @@ meet a DOS program's opens and locks, and it theirs. DOSBox's own SHARE emulatio
 on, still keeps the locks of its other drives. An open DOS64 refuses gives the DOS program DOS's error 20h, or 53h after
 a critical error answered Fail, not the "file not found" DOSBox gave every refused open. All the programs of one VDM are
 one DOS64 process, so a child DOS program owns its parent's locks through the handles it inherits, where SHARE's would
-not: they share one DOSBox file. The kernel's prompt answers the critical errors of the VDM's programs; their own INT
-24h handlers are not called.
+not: they share one DOSBox file.
+
+The critical errors DOS64 meets for a DOS program go to that program's INT 24h, as DOS gave them (the VDM's
+`critical.cpp`, `dosbox/patches/0028-dos64-critical-errors.patch`). The VDM is one DOS64 process, so DOS64's prompt
+would be drawn over the VDM's screen, and its Abort would end the whole VDM: the VDM's DOS64 handler only notes the
+error and answers Fail, and once the call is back in the VDM, the program's INT 24h is called with DOS's registers: AH
+with writing, the file's data and the answers allowed, AL the drive, DI DOS's error code (0Dh for a sharing violation,
+0Eh for a lock violation), BP:SI a block device's header, and the INT 21h caller's registers on the stack below the
+handler's frame, where DOS left them. Retry makes the DOS64 call again; Ignore counts a read or write as done, as DOS
+did, and is Fail for other calls; Fail gives DOS's error 53h; Abort ends the program once its INT 21h call has failed,
+with the return mode of a critical-error abort. An answer the error does not allow becomes Fail, and a Fail it does
+not allow Abort, as in DOS. The shell's INT 24h, which a program that sets none has, chains to DOS's prompt, written
+through the BIOS on the VDM's own screen and answered from its keyboard. A program running in protected mode gets that
+prompt without its INT 24h being called.
 
 The SMB server opens each client's file with the sharing mode its CREATE's ShareAccess gives: sharing reading and
 writing is deny none, reading alone deny write, writing alone deny read, neither deny all; FILE_SHARE_DELETE has no DOS

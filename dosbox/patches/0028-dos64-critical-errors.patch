@@ -1,0 +1,75 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+
+This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
+Licensed under the GNU General Public License, version 3 or later; see <https://www.gnu.org/licenses/>.
+
+Critical errors through the DOS program's INT 24h (D264): the shell's INT 24h chains to DOS's prompt on the VDM's
+screen (VDM_CriticalInit, in the VDM's critical.cpp), and a critical error the program's handler answers with Abort
+ends the program once its INT 21h call has failed, as DOS ended it, with the return mode of a critical-error abort.
+
+--- a/src/dos/dos.cpp
++++ b/src/dos/dos.cpp
+@@ -449,7 +449,19 @@
+ #endif
+ 
+ #define DOSNAMEBUF 256
++#if defined(__DOS64__)
++// Clears an Abort a DOS program's critical-error handler answered; given by
++// the VDM.
++void VDM_CriticalAbortClear();
++
++// Whether the handler answered Abort during this call; given by the VDM.
++bool VDM_CriticalAbortPending();
++#endif
++
+ static Bitu DOS_21Handler(void) {
++#if defined(__DOS64__)
++	VDM_CriticalAbortClear();
++#endif
+ 	if (((reg_ah != 0x50) && (reg_ah != 0x51) && (reg_ah != 0x62) && (reg_ah != 0x64)) && (reg_ah<0x6c)) {
+ 		DOS_PSP psp(dos.psp());
+ 		psp.SetStack(RealMake(SegValue(ss),reg_sp-18));
+@@ -1626,6 +1638,15 @@
+ 		reg_al=0x00; /* default value */
+ 		break;
+ 	};
++#if defined(__DOS64__)
++	// A critical error the program's INT 24h handler answered with Abort
++	// ends the program, as DOS ended it, once the call has failed.
++	if (VDM_CriticalAbortPending()) {
++		VDM_CriticalAbortClear();
++		DOS_Terminate(dos.psp(), false, 0);
++		dos.return_mode = DosReturnMode::Abort;
++	}
++#endif
+ 	return CBRET_NONE;
+ }
+ 
+--- a/src/shell/shell.cpp
++++ b/src/shell/shell.cpp
+@@ -566,6 +566,11 @@
+ 	return CBRET_NONE;
+ }
+ 
++#if defined(__DOS64__)
++// Points INT 24h at DOS's critical-error prompt; given by the VDM.
++void VDM_CriticalInit();
++#endif
++
+ static const char* const path_string    = "PATH=Z:\\";
+ static const char* const comspec_string = "COMSPEC=Z:\\COMMAND.COM";
+ static const char* const full_name      = "Z:\\COMMAND.COM";
+@@ -1366,6 +1371,13 @@
+ 	SegSet16(ss, stack_seg);
+ 	reg_sp = 2046;
+ 
++#if defined(__DOS64__)
++	// DOS's critical-error prompt, on the VDM's screen, as the INT 24h the
++	// shell chains to: DOS64's critical errors reach the DOS program's own
++	// handler, or this one (the VDM's critical.cpp).
++	VDM_CriticalInit();
++#endif
++
+ 	/* Set up int 24 and psp (Telarium games) */
+ 	real_writeb(psp_seg + 16 + 1, 0, 0xea); /* far jmp */
+ 	real_writed(psp_seg + 16 + 1, 1, real_readd(0, 0x24 * 4));
