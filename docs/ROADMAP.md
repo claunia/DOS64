@@ -599,7 +599,7 @@ sample that links into a working program.
       RTL8152, RTL8153, RTL8153B, RTL8153D, RTL8156 and RTL8156B; not the RTL8157 and RTL8159, whose PHY needs firmware
 - [ ] Test `ASIX.SYS`, `AX88179.SYS` and `RTL8152.SYS` on real adapters: DHCP, PING with 1400 bytes, a large SMB
       copy, and unplugging the cable and the adapter
-- [ ] Test iPhone USB tethering on real hardware: DHCP from Personal Hotspot, PING and DNS through it, once M20
+- [ ] Test iPhone USB tethering on real hardware: DHCP from Personal Hotspot, PING and DNS through it, once M21
       pairs DOS64 with the iPhone
 - [x] CDC-NCM USB network devices in `USBNET.SYS`: NCM's transfer blocks (NTH16 and NDP16) around the frames
 - [x] LEMU's e1000 82543GC (`e1000-82543gc`), which E1000.SYS already takes (LEMU, unlike QEMU, has these cards)
@@ -647,7 +647,7 @@ sample that links into a working program.
       password change
 - [x] mbedTLS in the SDK: the library (Apache-2.0) as a third-party submodule, built for DOS64 programs with its
       entropy from the CPU's RDSEED and RDRAND, and a small TLS client interface over DOS64's sockets for programs,
-      `<dos64/tls.h>`; M20's iPhone pairing uses it too (D146)
+      `<dos64/tls.h>`; M21's iPhone pairing uses it too (D146)
 - [x] The SMB client as a loadable driver outside the kernel (`SMB.SYS`), as the NIC drivers are (D128): the client and
       the redirector move out of the kernel, which offers loadable drivers what a network redirector needs (drive
       letters it serves, the file operations through it, sockets in the kernel); it is loaded by `DEVICE=` or `DEVLOAD`,
@@ -957,7 +957,7 @@ hardware or feature does not apply).
   - [x] The kernel's system security, decided in the decision log: secured partitions; the one DOS64 started from
         reachable, the others closed until the Master Key is given; the security directory (`\DRDOS` on DR-DOS); the
         system calls that check a key, give the Master Key, set the directory, and turn security on and off and set
-        the keys with the Master Key, for `CONFIGURE` (in the backlog); unit tested
+        the keys with the Master Key, for `CONFIGURE` (M20); unit tested
   - [x] `LOGIN`: CONFIG.SYS runs it at start-up (`INSTALL=C:\DOS64\LOGIN.EXE dirpath`), which shows `LOGIN.TXT` and
         takes the User Key or the Master Key, or only the Master Key when DOS64 did not start from a secured
         partition, and `LOGIN.ERR` after a wrong one; `LOGIN` alone shows the security directory and `LOGIN dirpath`
@@ -1080,7 +1080,32 @@ starts as fast as reading its image allows.
 
 ---
 
-## M20. iPhone pairing
+## M20. Additional system applications
+
+- [ ] `CONFIGURE`, a text-mode configuration program, a wizard like DR-DOS's SETUP, whose name does not clash with
+      `SETUP`, which installs DOS64: it shows the current configuration and asks for the code page, the keyboard
+      layout, the screen mode (80x25, 80x50), the time zone, manual or DHCP networking, NTP time updates when the
+      network is configured, and system security's User Key and Master Key, which `LOGIN` and `LOCK` take, then
+      writes `CONFIG.SYS` and `AUTOEXEC.BAT`, with `MIXER /LOAD` when a sound driver is loaded
+- [ ] gzip, bzip2, lzip and zstd as `GZIP.EXE`, `BZIP2.EXE`, `LZIP.EXE` and `ZSTD.EXE`, built with the SDK on DOS64's
+      API, with their decompressors and the usual companion names where DOS has no links (`GUNZIP`, `BUNZIP2`, `UNZSTD`)
+      as batch files or switches
+- [ ] `WGET.EXE`: a port of GNU Wget, built with the SDK on DOS64's sockets and TLS client (mbedTLS, `\DOS64\CERTS`)
+      in place of POSIX's and OpenSSL's, as the other ports are; a package of its own (D213)
+- [ ] Hashing programs in `\DOS64`: `MD5DEEP`, `SHA1DEEP`, `SHA256DEEP` and `XXHDEEP` (xxHash's XXH64), with
+      hashdeep's options: `-r` into subdirectories, `-c` the algorithms of a run, `-k` files of known hashes, matching
+      (`-m`, `-x`, `-M`, `-X`, `-w`), audit (`-a`, `-v`), names (`-l` relative, `-b` bare, `-f` a list of files),
+      `-z` sizes, `-p` piecewise hashing, `-s` and `-e`, and hashdeep's file format; MD5, SHA-1 and SHA-256 from
+      Mbed TLS, xxHash as a `third_party` submodule; their HELP topics and a LEMU scenario that checks hashes made
+      by hashdeep on Linux
+
+**Exit criteria:** each program has its HELP topic and a LEMU scenario that passes: `CONFIGURE` writes a
+`CONFIG.SYS` and an `AUTOEXEC.BAT` that boot with what was chosen, the compressors' archives and the hashes match
+those made on Linux, and `WGET` downloads a file over HTTPS.
+
+---
+
+## M21. iPhone pairing
 
 An iPhone sends nothing through USB tethering until the computer it trusts opens a lockdown session with it, on
 every connection: tested on Linux, `ipheth` has no carrier while `usbmuxd` is stopped, even with the phone paired, and
@@ -1105,7 +1130,7 @@ DOS64 a computer the iPhone trusts, from what libimobiledevice and usbmuxd show 
 **Exit criteria:** on real hardware, a recent iPhone with Personal Hotspot shows the Trust prompt once, then gets
 DHCP, PING and DNS through `IPHETH.SYS` each time it is plugged in.
 
-## M21. Video drivers
+## M22. Video drivers
 
 DOS64 draws on the framebuffer the firmware's GOP leaves it, in the mode the loader chose before leaving UEFI's boot
 services (D012, D076), as Linux's efifb and simpledrm do: it works on every UEFI computer, but the mode cannot change
@@ -1145,7 +1170,7 @@ framebuffer as before.
 
 ---
 
-## M22. Bluetooth
+## M23. Bluetooth
 
 DOS64 talks to Bluetooth devices through the controllers built into laptops and the USB dongles, which are USB
 devices of Bluetooth's own class (HCI over USB). Paired devices are kept, and come back by themselves: a keyboard or a
@@ -1264,7 +1289,7 @@ Wanted someday, not scheduled in any milestone.
       and the VDM's emulated PC speaker shown as another program's sound (D237)
 - [ ] USB isochronous transfers on xHCI, EHCI, OHCI and UHCI, which every host driver refuses today: a stream of
       transfers queued ahead, one each (micro)frame, with their lengths and status given back; the USB audio driver
-      and M22's headset microphones need them
+      and M23's headset microphones need them
 - [ ] USB audio devices: the USB Audio Class 1 and 2 (headsets, speakers, microphones and sound cards), their playback
       and capture streams as output and input devices of the kernel's mixer (D163) at the rates and formats they
       take, their volume and mute through their feature units, plugged in and out at any time; chosen with MIXER like
@@ -1298,11 +1323,6 @@ Wanted someday, not scheduled in any milestone.
 - [ ] btrfs, read-only, as `BTRFS.IFS`
 - [ ] A disk I/O speed benchmark in `tests/`: sequential and random reads and writes through the file system and
       the block layer, showing the throughput of each on the console
-- [ ] `CONFIGURE`, a text-mode configuration program, a wizard like DR-DOS's SETUP, whose name does not clash with
-      `SETUP`, which installs DOS64: it shows the current configuration and asks for the code page, the keyboard
-      layout, the screen mode (80x25, 80x50), the time zone, manual or DHCP networking, NTP time updates when the
-      network is configured, and system security's User Key and Master Key, which `LOGIN` and `LOCK` take, then
-      writes `CONFIG.SYS` and `AUTOEXEC.BAT`, with `MIXER /LOAD` when a sound driver is loaded
 - [ ] Claunia's Rapid BASIC, `RBASIC.EXE`: a clone of QBASIC with all its features, its IDE, debugger and language,
       that also compiles programs to executables. `QBASIC.COM` only runs `RBASIC.EXE`, as the user asked, so that
       `QBASIC` starts it. This revisits D017 and the exclusion of QBASIC in M17
@@ -1312,9 +1332,6 @@ Wanted someday, not scheduled in any milestone.
       conditions, watchpoints, the call stack with arguments and locals, variables and expressions shown in their C and
       C++ types (structures, arrays, pointers, classes), the loaded DLLs, and a full-screen text view of source,
       disassembly, registers and memory beside DEBUG's own commands
-- [ ] gzip, bzip2, lzip and zstd as `GZIP.EXE`, `BZIP2.EXE`, `LZIP.EXE` and `ZSTD.EXE`, built with the SDK on DOS64's
-      API, with their decompressors and the usual companion names where DOS has no links (`GUNZIP`, `BUNZIP2`, `UNZSTD`)
-      as batch files or switches
 - [ ] A resident VDM, after M19's file reading speed task: `VDM /LOAD` in `AUTOEXEC.BAT` starts DOSBox once, with
       FluidSynth's sound font read, and keeps it in memory; the kernel's `EXEC` gives each DOS program to it instead of
       starting `VDM.EXE`. Between programs it takes no CPU (its threads asleep, its audio stream closed) and puts the
@@ -1327,8 +1344,6 @@ Wanted someday, not scheduled in any milestone.
       holds from its magic numbers, with libmagic and its compiled magic database beside it, built with the SDK on
       DOS64's API: its POSIX calls (`mmap`, `getopt`, `regcomp` and `regexec` among them) replaced by DOS64's or by
       code of its own, as the other ports do, and its magic extended for DOS64's own formats where it lacks them
-- [ ] `WGET.EXE`: a port of GNU Wget, built with the SDK on DOS64's sockets and TLS client (mbedTLS, `\DOS64\CERTS`)
-      in place of POSIX's and OpenSSL's, as the other ports are; a package of its own (D213)
 - [ ] VMware shared folders as drive letters: a network redirector driver, `VMHGFS.SYS`, speaking VMware's HGFS
       protocol through the guest RPC channel (the backdoor I/O port, or VMCI), loaded as SMB.SYS is (D147), with
       `NET USE`-style mapping of the shares the host offers
@@ -1353,9 +1368,3 @@ Wanted someday, not scheduled in any milestone.
       from the servers given to it, set in its settings or given by DHCP (option 42), with the time zone's offset, and
       a resident part that keeps the clock in step at an interval; its HELP topic and a LEMU scenario. `CONFIGURE`'s
       NTP time updates turn it on
-- [ ] Hashing programs in `\DOS64`: `MD5DEEP`, `SHA1DEEP`, `SHA256DEEP` and `XXHDEEP` (xxHash's XXH64), with
-      hashdeep's options: `-r` into subdirectories, `-c` the algorithms of a run, `-k` files of known hashes, matching
-      (`-m`, `-x`, `-M`, `-X`, `-w`), audit (`-a`, `-v`), names (`-l` relative, `-b` bare, `-f` a list of files),
-      `-z` sizes, `-p` piecewise hashing, `-s` and `-e`, and hashdeep's file format; MD5, SHA-1 and SHA-256 from
-      Mbed TLS, xxHash as a `third_party` submodule; their HELP topics and a LEMU scenario that checks hashes made
-      by hashdeep on Linux
