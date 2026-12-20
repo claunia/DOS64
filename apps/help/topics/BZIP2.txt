@@ -1,0 +1,60 @@
+.topic BZIP2 BUNZIP2 BZCAT
+.title BZIP2
+Compresses files with the Burrows-Wheeler block sorting algorithm, which
+packs text better than ZIP's deflate does, or expands them again.
+
+BZIP2 [switches] [filenames]
+BUNZIP2 [switches] [filenames]
+BZCAT [switches] [filenames]
+
+  -z  Compresses: each file becomes its name with .bz2 added.
+  -d  Decompresses: name.bz2 becomes name, name.tbz name.tar.
+  -c  Writes to standard output, and keeps the files.
+  -k  Keeps the input files, which are otherwise deleted.
+  -f  Overwrites output files, and works on files it otherwise passes over.
+  -t  Tests that compressed files are whole, writing nothing.
+  -q  Says only what went wrong.
+  -v  Tells how much each file shrank; -vv and more tell more.
+  -s  Uses less memory to decompress, and is slower.
+  -1 .. -9
+      The block size, 100 KB to 900 KB: -9, the default, packs best.
+  --  Takes the names that follow as names, even those that start with -.
+  -L  Shows the license; -V the version.
+
+BUNZIP2 is BZIP2 -d, and BZCAT is BZIP2 -dc, which writes the expanded
+files to the screen or to a pipe.
+.page Notes
+Without names, BZIP2 compresses, or expands, standard input to standard
+output, which must not be the screen for compressed data. Names may have
+* and ?, which BZIP2 itself expands, as COMMAND.COM leaves them to the
+programs.
+
+The output gets the input's date and time, and its read-only, hidden and
+system attributes. An existing output file is left as it is unless -f is
+given; the input is deleted once its output is whole, unless -k or -c is
+given. A file that is not a compressed one is passed over by BUNZIP2,
+with a message.
+
+The switches may be put in the BZIP2 or BZIP environment variable too,
+as SET BZIP2=-k makes every BZIP2 keep its input.
+
+BZIP2 is bzip2 1.0.8, by Julian Seward, under its own BSD-style license,
+in \DOS64\LICENSES\DOS64. Its format is the same everywhere: files
+packed by bzip2 on Linux expand here, and the other way round.
+
+Exit codes: 0 when all went well; 1 for a problem with the environment,
+such as a file not found; 2 for a damaged compressed file; 3 for an
+internal error, such as running out of memory.
+
+.page Examples
+  BZIP2 REPORT.TXT
+    Makes REPORT.TXT.bz2 and deletes REPORT.TXT.
+
+  BZIP2 -k -9 *.LOG
+    Compresses every .LOG file, keeping them.
+
+  BUNZIP2 SOURCES.TAR.BZ2
+    Gives back SOURCES.TAR.
+
+  BZCAT NOTES.TXT.BZ2 | MORE
+    Shows the expanded text a screen at a time.

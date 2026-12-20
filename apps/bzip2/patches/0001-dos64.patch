@@ -1,0 +1,243 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+
+This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
+Licensed under the GNU General Public License, version 3 or later; see <https://www.gnu.org/licenses/>.
+
+bzip2 on DOS64's API, without POSIX (D111), beside its Unix and Win32 code: a file's details from dos64_get_info(), its
+times and read-only, hidden and system attributes given to the output with dos64_set_times() and dos64_set_attributes(),
+the output created only when it is not there with DOS64_OPEN_EXCLUSIVE, consoles told by dos64_is_console(), standard
+input and output made binary with dos64_set_binary() (D256), wildcards, which COMMAND.COM leaves to programs, expanded
+with dos64_find_first(), and Ctrl-C, which DOS64 gives as a handler's call, deleting the output half made as SIGINT does
+elsewhere.
+
+--- a/bzip2.c
++++ b/bzip2.c
+@@ -41,6 +41,17 @@
+ #define BZ_UNIX 0
+ #endif
+ 
++/*--
++  DOS64, with DOS64's own calls in place of POSIX's.
++--*/
++#if defined(__DOS64__)
++#undef  BZ_UNIX
++#define BZ_UNIX 0
++#define BZ_DOS64 1
++#else
++#define BZ_DOS64 0
++#endif
++
+ 
+ /*---------------------------------------------*/
+ /*--
+@@ -153,6 +164,50 @@
+ #endif /* BZ_LCCWIN32 */
+ 
+ 
++#if BZ_DOS64
++#   include <dos64/dos64.h>
++#   include <dos64/stdio.h>
++
++#   define NORETURN       __attribute__ ((noreturn))
++#   define PATH_SEP       '\\'
++#   define MY_LSTAT       bzDos64Stat
++#   define MY_STAT        bzDos64Stat
++#   define MY_S_ISREG(x)  (((x) & 0xF000) == 0x8000)
++#   define MY_S_ISDIR(x)  (((x) & 0xF000) == 0x4000)
++
++#   define APPEND_FLAG(root, name) \
++      root=snocString((root), (name))
++
++    /* COMMAND.COM leaves wildcards to the program: each name with * or ?
++       becomes the files it matches. */
++#   define APPEND_FILESPEC(root, name) \
++      root=bzDos64Expand((root), (name))
++
++    /* Standard input and output are text streams unless made binary. */
++#   define SET_BINARY_MODE(fd) dos64_set_binary ( (fd), 1 )
++#   define fileno(stream)  dos64_fileno(stream)
++#   define isatty(handle)  dos64_is_console(handle)
++
++   /* What bzip2 asks of stat(): a file or a directory, and what is kept of
++      the input to give the output, its times and attributes. */
++   struct bzDos64Stat
++   {
++      int             st_mode;
++      int             st_nlink;
++      dos64_file_info info;
++   };
++
++   static int bzDos64Stat ( const char *name, struct bzDos64Stat *s )
++   {
++      if (dos64_get_info ( name, &s->info ) < 0) return -1;
++      s->st_mode  = (s->info.attributes & DOS64_ATTR_DIRECTORY) ? 0x4000
++                    : (s->info.attributes & DOS64_ATTR_VOLUME) ? 0 : 0x8000;
++      s->st_nlink = 1;
++      return 0;
++   }
++#endif /* BZ_DOS64 */
++
++
+ /*---------------------------------------------*/
+ /*--
+   Some more stuff for all platforms :-)
+@@ -967,6 +1022,16 @@
+    fp = fdopen(fh, mode);
+    if (fp == NULL) close(fh);
+    return fp;
++#  elif BZ_DOS64
++   /* Created only when it is not there, as O_EXCL does. */
++   FILE*   fp;
++   int64_t fh;
++   fh = dos64_open ( name, DOS64_OPEN_WRITE | DOS64_OPEN_CREATE |
++                           DOS64_OPEN_EXCLUSIVE, 0 );
++   if (fh < 0) return NULL;
++   fp = dos64_fdopen ( (int)fh, mode );
++   if (fp == NULL) dos64_close ( fh );
++   return fp;
+ #  else
+    return fopen(name, mode);
+ #  endif
+@@ -1029,7 +1094,7 @@
+    robustly to arbitrary Unix-like platforms (or even works robustly
+    on this one, RedHat 7.2) is unknown to me.  Nevertheless ...  
+ */
+-#if BZ_UNIX
++#if BZ_UNIX || BZ_DOS64
+ static 
+ struct MY_STAT fileMetaInfo;
+ #endif
+@@ -1037,7 +1102,7 @@
+ static 
+ void saveInputFileMetaInfo ( Char *srcName )
+ {
+-#  if BZ_UNIX
++#  if BZ_UNIX || BZ_DOS64
+    IntNative retVal;
+    /* Note use of stat here, not lstat. */
+    retVal = MY_STAT( srcName, &fileMetaInfo );
+@@ -1058,6 +1123,17 @@
+ 
+    retVal = utime ( dstName, &uTimBuf );
+    ERROR_IF_NOT_ZERO ( retVal );
++#  elif BZ_DOS64
++   /* The times first: a file made read-only takes no new times. The input's
++      read-only, hidden and system attributes then go to the output, as Unix
++      gives it the input's mode. */
++   if (dos64_set_times ( dstName, NULL, &fileMetaInfo.info.modified,
++                         &fileMetaInfo.info.accessed ) < 0)
++      ioError();
++   if (dos64_set_attributes ( dstName, fileMetaInfo.info.attributes &
++                              (DOS64_ATTR_READ_ONLY | DOS64_ATTR_HIDDEN |
++                               DOS64_ATTR_SYSTEM | DOS64_ATTR_ARCHIVE) ) < 0)
++      ioError();
+ #  endif
+ }
+ 
+@@ -1742,6 +1818,42 @@
+ }
+ 
+ 
++#if BZ_DOS64
++/*---------------------------------------------*/
++/* Adds @name, or the files it matches when it has * or ?, in the order the
++   directory gives them, each with the directory part of @name before it. */
++static
++Cell *bzDos64Expand ( Cell *root, Char *name )
++{
++   dos64_find_data found;
++   int64_t         search;
++   Char            path[FILE_NAME_LEN];
++   size_t          dir = 0, i;
++
++   if (strpbrk ( name, "*?" ) == NULL) return snocString ( root, name );
++
++   for (i = 0; name[i] != '\0'; i++)
++      if (name[i] == '\\' || name[i] == '/' || name[i] == ':') dir = i + 1;
++
++   search = dos64_find_first ( name, 0, &found );
++
++   /* A name that matches nothing stays, for the message that it is not
++      there. */
++   if (search < 0) return snocString ( root, name );
++
++   do {
++      if (dir + strlen ( found.name ) + 1 > sizeof ( path )) continue;
++      memcpy ( path, name, dir );
++      strcpy ( path + dir, found.name );
++      root = snocString ( root, path );
++   } while (dos64_find_next ( search, &found ) >= 0);
++
++   dos64_find_close ( search );
++   return root;
++}
++#endif
++
++
+ /*---------------------------------------------*/
+ static 
+ void addFlagsFromEnvVar ( Cell** argList, Char* varName ) 
+@@ -1770,6 +1882,25 @@
+ }
+ 
+ 
++#if BZ_DOS64
++/*---------------------------------------------*/
++/* Ctrl-C, which DOS64 gives programs as a handler's call, not as SIGINT:
++   as mySignalCatcher does, the output file half made is deleted, and then
++   the program ends, as the handler's 0 asks. */
++static
++int bzDos64Break ( void )
++{
++   fprintf ( stderr, "\n%s: Control-C or similar caught, quitting.\n",
++             progName );
++   if (srcMode == SM_F2F && opMode != OM_TEST && deleteOutputOnInterrupt) {
++      if (outputHandleJustInCase != NULL) fclose ( outputHandleJustInCase );
++      remove ( outName );
++   }
++   return 0;
++}
++#endif
++
++
+ /*---------------------------------------------*/
+ #define ISFLAG(s) (strcmp(aa->name, (s))==0)
+ 
+@@ -1805,7 +1936,9 @@
+    i = j = 0; /* avoid bogus warning from egcs-1.1.X */
+ 
+    /*-- Set up signal handlers for mem access errors --*/
++#  if !BZ_DOS64
+    signal (SIGSEGV, mySIGSEGVorSIGBUScatcher);
++#  endif
+ #  if BZ_UNIX
+ #  ifndef __DJGPP__
+    signal (SIGBUS,  mySIGSEGVorSIGBUScatcher);
+@@ -1949,8 +2082,12 @@
+    if (opMode != OM_Z) blockSize100k = 0;
+ 
+    if (srcMode == SM_F2F) {
++#     if BZ_DOS64
++      dos64_set_handler ( DOS64_HANDLER_CTRL_C, (void *)bzDos64Break );
++#     else
+       signal (SIGINT,  mySignalCatcher);
+       signal (SIGTERM, mySignalCatcher);
++#     endif
+ #     if BZ_UNIX
+       signal (SIGHUP,  mySignalCatcher);
+ #     endif
+--- a/bzlib.c
++++ b/bzlib.c
+@@ -30,6 +30,12 @@
+ 
+ #include "bzlib_private.h"
+ 
++#ifdef __DOS64__
++/* DOS64's C library opens a stream on a handle with dos64_fdopen(). */
++#include <dos64/stdio.h>
++#define fdopen dos64_fdopen
++#endif
++
+ 
+ /*---------------------------------------------------*/
+ /*--- Compression stuff                           ---*/

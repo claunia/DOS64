@@ -39,6 +39,14 @@ if(DOS64_BUILD_SDK)
                          DEPENDS sdk-program-backup)
     endforeach()
 
+    # bzip2, also as BUNZIP2 and BZCAT, which it tells apart by its name, as on Unix where they are its links.
+    dos64_add_sdk_program(bzip2 "${CMAKE_CURRENT_SOURCE_DIR}/bzip2" BZIP2.EXE)
+
+    foreach(name BZIP2 BUNZIP2 BZCAT)
+        dos64_stage_file(FILE "${DOS64_SDK_DIR}/programs/bzip2/BZIP2.EXE" DESTINATION DOS64/${name}.EXE
+                         DEPENDS sdk-program-bzip2)
+    endforeach()
+
     # DISKCOPY and DISKCOMP, which share the diskettes and disk images, from one directory (D184).
     dos64_add_sdk_program(diskcopy "${CMAKE_CURRENT_SOURCE_DIR}/diskcopy" DISKCOPY.EXE DISKCOMP.EXE)
 
