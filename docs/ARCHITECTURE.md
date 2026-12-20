@@ -741,7 +741,8 @@ the llvm-project submodule's `libc` at build time, so the submodule stays pristi
 - errno values are Linux's, so that ported programs and LLVM's message tables agree; DOS errors map onto them.
 - Files are read and written as they are, with LF line ends. Character devices, such as the console, get CR LF on
   output and have CR removed on input, so that `printf("\n")` works on the screen without text and binary modes.
-- DOS keeps local time without a time zone; the C library takes it as UTC.
+- `time()` is UTC, which the kernel keeps; `localtime()` and `mktime()` take local time in the zone of `TZ=`, and so
+  do files' times as POSIX times, each at the offset in force then (D257).
 - `malloc` is LLVM's free-list heap over 1 MiB blocks from `DOS64_SYS_ALLOCATE`, larger requests getting blocks of
   their own.
 - There are no threads and no signals: `abort()` ends the program with code 3, and the errno is one shared variable.
@@ -2893,10 +2894,10 @@ NTLMv1 are refused, as modern Windows clients refuse guests anyway. Signing is r
 AES-128-CMAC for 3.x with SMB 3's key derivation, and every answer of a session is signed; compound requests are
 answered compounded. Files are DOS64's, through its system calls with their long names: CREATE's dispositions and
 options, READ and WRITE of up to 64 KiB, QUERY_DIRECTORY with "." and ".." and the 8.3 aliases, the information classes
-Windows and Samba ask for, renames, delete-on-close, and FSCTL_VALIDATE_NEGOTIATE_INFO. DOS64's times have no time
-zone and are given as UTC; there are no users, so the security descriptor gives everyone everything, and locks are
-granted without being kept. No oplocks or leases are offered, and shares say that clients should not cache. Being a
-TSR, it runs from the timer and idle hooks, never in a file system operation's waits (D156): each time it takes new
+Windows and Samba ask for, renames, delete-on-close, and FSCTL_VALIDATE_NEGOTIATE_INFO. DOS64's local times are given as
+UTC in the zone of `TZ=` (D257); there are no users, so the security descriptor gives everyone everything, and locks are
+granted without being kept. No oplocks or leases are offered, and shares say that clients should not cache. Being a TSR,
+it runs from the timer and idle hooks, never in a file system operation's waits (D156): each time it takes new
 connections, reads without waiting, handles at most 16 messages and sends what the socket takes, the rest waiting for
 the next time. SMB.SYS and the server share `lib/smb`: its hashes and ciphers, NTLM, and SMB2's numbers (`wire.h`).
 Tested with Samba's smbclient through a host forward (`NET_HOSTFWD` in `run-vm.sh`), each dialect, about 2 MB/s, and
@@ -4558,6 +4559,23 @@ Unix and Windows ones, on DOS64's calls, as zstd's `util.c` and `fileio.c` get. 
 are expanded by `dos64_expand_arguments()`, as MSVC's `setargv` does on Windows, which each port's `main()` calls
 first. GNU gzip's gnulib is configured by hand, in `apps/gzip/config.h`, as GNU make's port is, without its configure:
 only the portable gnulib modules gzip calls are built, none of gnulib's replacements of the system's headers are used,
-and the two getopt headers it needs are made from their templates by CMake's
-`configure_file()`, whose `@VAR@` is gnulib's. GUNZIP and ZCAT, scripts running `gzip -d` and `gzip -cd` on Unix, are
-copies too: gzip built with `GNU_STANDARD` 0 tells them by their name.
+and the two getopt headers it needs are made from their templates by CMake's `configure_file()`, whose `@VAR@` is
+gnulib's. GUNZIP and ZCAT, scripts running `gzip -d` and `gzip -cd` on Unix, are copies too: gzip built with
+`GNU_STANDARD` 0 tells them by their name.
+
+### D257: Programs' time is UTC, and files' local times are converted in the zone
+
+2026-12-20. Until D255 DOS64 had no time zone, so the C library took DOS's local time as UTC: `time()` read the local
+clock, `localtime()` was `gmtime()`, and the C library's and LLVM's file times, the SMB server and SMB.SYS counted
+files' local times as UTC. With `TZ=` set that put every program's times, and the times SMB gives
+other computers, off by the zone's offset: GZIP wrote a file's time an hour ahead of what gzip on Linux writes for
+it. Now `time()` and `CLOCK_REALTIME` are UTC, from `DOS64_SYS_GET_UTC`, and `DOS64_SYS_CONVERT_TIME` takes a time
+between UTC and local time in the zone at the offset in force then, from `tz_local()` and `tz_utc_of()`, or
+`tz_utc_of_second()` for the second of a repeated hour; drivers have `dos64k_local_time()` and `dos64k_utc_time()`
+(ABI 11). LLVM libc's `localtime()` and `mktime()` are patched to use it (`sdk/libc/patches/0014-local-time.patch`;
+LLVM libc has no zones yet): `localtime()` sets `tm_isdst`, and `mktime()` takes the fields as local time, `tm_isdst`
+only choosing, in the hour that repeats as summer time ends, the second when 0, so that the many callers that leave
+it 0 still get the zone's offset. Files' times, which DOS keeps in local time, are converted the same way wherever
+they become POSIX or Windows times: the C library's `posix.h`, LLVM's `DOS64.h`, SERVER and SMB.SYS; ports that
+take them to the epoch's seconds, as GZIP's header does, use `mktime()`. `dos64k_date_time()` now gives the clock's
+local time, not the RTC's, which holds UTC with `RTC=UTC`. Without `TZ=` the zone is UTC and nothing changes.

@@ -10,9 +10,10 @@
  * @file clock_gettime.cpp
  * @brief The clocks of DOS64 for the C library.
  *
- * DOS keeps local time without a time zone, which DOS64 takes as UTC. The
- * monotonic clock, and the time a program has used, come from the milliseconds
- * since start-up.
+ * The real-time clock is UTC, which the kernel keeps in microseconds and from
+ * which it gives local time in CONFIG.SYS's zone (D255, D257). The monotonic
+ * clock, and the time a program has used, come from the microseconds since
+ * start-up.
  */
 
 #include "src/__support/time/clock_gettime.h"
@@ -30,48 +31,13 @@
 namespace LIBC_NAMESPACE_DECL {
 namespace internal {
 
-// Days from 1970-01-01 to a date of the proleptic Gregorian calendar.
-LIBC_INLINE static long long days_from_civil(long long year, unsigned month,
-                                             unsigned day) {
-  year -= month <= 2;
-  long long era = (year >= 0 ? year : year - 399) / 400;
-  unsigned year_of_era = static_cast<unsigned>(year - era * 400);
-  unsigned day_of_year =
-      (153 * (month + (month > 2 ? -3 : 9)) + 2) / 5 + day - 1;
-  unsigned day_of_era =
-      year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
-  return era * 146097 + static_cast<long long>(day_of_era) - 719468;
-}
-
 ErrorOr<int> clock_gettime(clockid_t clockid, timespec *ts) {
   switch (clockid) {
   case CLOCK_REALTIME: {
-    dos64_time now;
-    long long result = dos64::syscall(
-        DOS64_SYS_GET_TIME, reinterpret_cast<unsigned long long>(&now));
-    if (result < 0)
-      return Error(dos64::to_errno(result));
-    long long days = days_from_civil(now.year, now.month, now.day);
-    long long clock_us =
-        (days * 86400 + now.hour * 3600 + now.minute * 60 + now.second) *
-            1000000 +
-        now.hundredths * 10000LL;
-
-    // The clock counts hundredths: the microseconds come from the monotonic
-    // counter, kept in step with it. While the clock's reading and the
-    // counter's agree to the hundredth, the counter's time is given; when they
-    // do not, as when the time is set, the clock's.
-    static long long offset_us;
-    static bool anchored;
-    long long counter_us = dos64::syscall(DOS64_SYS_MICROSECONDS);
-    long long us = counter_us + offset_us;
-    if (!anchored || us < clock_us || us >= clock_us + 10000) {
-      offset_us = clock_us - counter_us;
-      anchored = true;
-      us = clock_us;
-    }
+    // The clock is never before 1980, DOS's first year.
+    long long us = dos64::syscall(DOS64_SYS_GET_UTC);
     ts->tv_sec = us / 1000000;
-    ts->tv_nsec = static_cast<long>(us % 1000000) * 1000L;
+    ts->tv_nsec = (us % 1000000) * 1000L;
     return 0;
   }
   case CLOCK_MONOTONIC:

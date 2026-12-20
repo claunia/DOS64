@@ -1,0 +1,80 @@
+SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+
+This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
+Licensed under the Apache License, Version 2.0 with LLVM Exceptions; see <https://llvm.org/LICENSE.txt>.
+
+localtime() and mktime() in DOS64's time zone (D257). LLVM libc has no time zones yet: local time was UTC. On DOS64,
+the kernel keeps the zone CONFIG.SYS's TZ= names, and DOS64_SYS_CONVERT_TIME takes a time between UTC and local time
+at the offset in force then (src/__support/time/dos64/local_time.h, in DOS64's overlay). localtime() sets tm_isdst;
+mktime() takes its fields as local time, tm_isdst choosing only which of a repeated hour, and sets tm_isdst.
+
+--- a/src/time/time_utils.h
++++ b/src/time/time_utils.h
+@@ -26,6 +26,10 @@
+ #include "src/__support/macros/config.h"
+ #include "src/time/time_constants.h"
+ 
++#if defined(__DOS64__)
++#include "src/__support/time/dos64/local_time.h"
++#endif
++
+ namespace LIBC_NAMESPACE_DECL {
+ namespace time_utils {
+ 
+@@ -101,11 +105,23 @@
+ 
+ LIBC_INLINE ErrorOr<tm *> localtime_internal(const time_t *timer, tm *result) {
+   time_t seconds = *timer;
++
++#if defined(__DOS64__)
++  // DOS64's zone, at the offset in force then.
++  bool summer = false;
++  if (!dos64::local_of(*timer, seconds, summer))
++    return cpp::unexpected(EOVERFLOW);
++#endif
++
+   auto status = update_from_seconds(seconds, result);
+   if (!status) {
+     return cpp::unexpected(status.error());
+   }
+ 
++#if defined(__DOS64__)
++  result->tm_isdst = summer;
++#endif
++
+   // TODO(zimirza): implement timezone database
+ #if defined(__linux__)
+   result->tm_gmtoff = 0;
+--- a/src/time/mktime.cpp
++++ b/src/time/mktime.cpp
+@@ -27,6 +27,17 @@
+ 
+   time_t seconds = *mktime_result;
+ 
++#if defined(__DOS64__)
++  // The fields are local time in DOS64's zone: of the hour that repeats as
++  // summer time ends, tm_isdst 0 asks for the second, standard time's.
++  time_t utc;
++  bool summer;
++  if (!dos64::utc_of(seconds, tm_out->tm_isdst == 0, utc, summer)) {
++    libc_errno = time_utils::TIME_OVERFLOW;
++    return time_constants::OUT_OF_RANGE_RETURN_VALUE;
++  }
++#endif
++
+   // Update the tm structure's year, month, day, etc. from seconds.
+   auto status = time_utils::update_from_seconds(seconds, tm_out);
+   if (!status) {
+@@ -34,7 +45,12 @@
+     return time_constants::OUT_OF_RANGE_RETURN_VALUE;
+   }
+ 
++#if defined(__DOS64__)
++  tm_out->tm_isdst = summer;
++  return utc;
++#else
+   return seconds;
++#endif
+ }
+ 
+ } // namespace LIBC_NAMESPACE_DECL

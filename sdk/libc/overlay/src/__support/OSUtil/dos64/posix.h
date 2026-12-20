@@ -19,6 +19,7 @@
 #include "hdr/types/struct_stat.h"
 #include "src/__support/libc_errno.h"
 #include "src/__support/macros/config.h"
+#include "src/__support/time/dos64/local_time.h"
 #include "syscall.h"
 
 namespace LIBC_NAMESPACE_DECL {
@@ -37,18 +38,26 @@ LIBC_INLINE long long days_from_civil(long long year, unsigned month,
   return era * 146097 + static_cast<long long>(day_of_era) - 719468;
 }
 
-// A DOS date and time, which DOS64 takes as UTC, in seconds since 1970.
+// A DOS date and time, local time in DOS64's zone, as UTC in seconds since
+// 1970, at the offset in force then (D257).
 LIBC_INLINE long long to_epoch(const dos64_time &t) {
   if (t.year == 0)
     return 0;
-  return days_from_civil(t.year, t.month, t.day) * 86400 + t.hour * 3600 +
-         t.minute * 60 + t.second;
+  time_t local = days_from_civil(t.year, t.month, t.day) * 86400 +
+                 t.hour * 3600 + t.minute * 60 + t.second;
+  time_t utc;
+  bool summer;
+  return utc_of(local, false, utc, summer) ? utc : local;
 }
 
-// The DOS date and time of seconds since 1970, taken as UTC; years before
-// 1980 become 1980, the first DOS file systems keep.
-LIBC_INLINE void from_epoch(long long seconds, dos64_time *t) {
+// The DOS date and time, local time in DOS64's zone, of UTC in seconds since
+// 1970; years before 1980 become 1980, the first DOS file systems keep.
+LIBC_INLINE void from_epoch(long long utc, dos64_time *t) {
   constexpr long long FIRST = 315532800; // 1980-01-01
+  time_t seconds = utc;
+  bool summer;
+  if (!local_of(utc, seconds, summer))
+    seconds = utc;
   if (seconds < FIRST)
     seconds = FIRST;
   long long days = seconds / 86400, rest = seconds % 86400;

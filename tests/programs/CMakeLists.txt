@@ -65,6 +65,9 @@ if(DOS64_BUILD_SDK)
     dos64_add_sdk_program(apptest "${PROJECT_SOURCE_DIR}/tests/sdk/apptest" APPTEST.EXE)
     dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/apptest/APPTEST.EXE" DESTINATION TESTS/APPTEST.EXE
                      DEPENDS sdk-program-apptest)
+    dos64_add_sdk_program(timetest "${PROJECT_SOURCE_DIR}/tests/sdk/timetest" TIMETEST.EXE)
+    dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/timetest/TIMETEST.EXE" DESTINATION TESTS/TIMETEST.EXE
+                     DEPENDS sdk-program-timetest)
     dos64_add_sdk_program(hwtest "${PROJECT_SOURCE_DIR}/tests/sdk/hwtest" HWTEST.EXE)
     dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/hwtest/HWTEST.EXE" DESTINATION TESTS/HWTEST.EXE
                      DEPENDS sdk-program-hwtest)

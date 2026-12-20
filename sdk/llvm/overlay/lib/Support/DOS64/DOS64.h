@@ -60,14 +60,18 @@ inline int64_t daysFromCivil(int64_t Year, unsigned Month, unsigned Day)
     return Era * 146097 + static_cast<int64_t>(DayOfEra) - 719468;
 }
 
-/// Seconds since the epoch of a DOS64 time, and the nanoseconds past them.
-/// DOS keeps local time without a zone, which counts as UTC, as libc and
-/// libc++ count it. An unknown time (year 0) is the epoch.
+/// Seconds since the epoch, in UTC, of a DOS64 time, and the nanoseconds past
+/// them. DOS keeps local time, which DOS64 converts to and from UTC in its zone,
+/// at the offset in force then, as libc does (D257). An unknown time (year 0) is
+/// the epoch.
 inline int64_t toSeconds(const dos64_time &Time, uint32_t *Nanoseconds)
 {
     if(Nanoseconds) *Nanoseconds = Time.year ? Time.hundredths * 10000000u : 0;
     if(!Time.year) return 0;
-    return daysFromCivil(Time.year, Time.month, Time.day) * 86400 + Time.hour * 3600 + Time.minute * 60 + Time.second;
+    dos64_zone_time Zone = {};
+    Zone.local =
+        daysFromCivil(Time.year, Time.month, Time.day) * 86400 + Time.hour * 3600 + Time.minute * 60 + Time.second;
+    return dos64_convert_time(&Zone, DOS64_CONVERT_FROM_LOCAL) < 0 ? Zone.local : Zone.utc;
 }
 
 /// A time point as a DOS64 time.
@@ -82,6 +86,9 @@ inline dos64_time fromTimePoint(TimePoint<> Point)
         Fraction += 1000000000;
         Seconds--;
     }
+    dos64_zone_time Zone = {};
+    Zone.utc             = Seconds;
+    if(dos64_convert_time(&Zone, DOS64_CONVERT_FROM_UTC) >= 0) Seconds = Zone.local;
     int64_t Days = Seconds / 86400;
     int64_t Rest = Seconds % 86400;
     if(Rest < 0)
