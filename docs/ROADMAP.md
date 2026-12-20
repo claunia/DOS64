@@ -1148,7 +1148,7 @@ Programs that are part of DOS64: they go in `C:\DOS64`, each has its HELP topic,
       is made) converted into the program's topic, every switch and note of it there, as the program behaves on DOS64
   - [x] `BZIP2`, from `bzip2.1`
   - [x] `ZSTD`, from `zstd.1`
-  - [ ] `LZIP`, from `lzip.1`
+  - [x] `LZIP`, from `lzip.1`
   - [ ] `GZIP`, from `gzip.1`
   - [ ] `WGET`, from `wget.texi`'s Invoking chapter
 - [ ] `CONFIGURE`, a text-mode configuration program, a wizard like DR-DOS's SETUP, whose name does not clash with

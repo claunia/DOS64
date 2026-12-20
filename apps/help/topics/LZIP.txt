@@ -1,42 +1,77 @@
 .topic LZIP
 .title LZIP
-Compresses files with lzip, an LZMA compressor whose .lz files are made to
-be kept for decades: simple, with checks that find damage, and recoverable.
+Compresses files with lzip, a simplified LZMA (Lempel-Ziv-Markov chain
+algorithm) made so that every implementation reads every .lz file: LZIP
+-0 is about as fast as GZIP, LZIP -9 packs most files smaller than BZIP2,
+and decompressing is between the two. Three checks find damage, and
+damaged files can be mended better than GZIP's or BZIP2's.
 
 LZIP [switches] [filenames]
 
-  -0 .. -9  The level: -0 is fastest, -9 smallest; -6 unless given.
-  -d        Decompresses: name.lz becomes name, name.tlz name.tar.
-  -c        Writes to standard output, and keeps the files.
-  -k        Keeps the input files, which are otherwise deleted.
-  -f        Overwrites output files.
-  -o FILE   Writes to FILE.
-  -t        Tests that compressed files are whole, writing nothing.
-  -l        Lists what compressed files hold: their sizes and members.
-  -q        Says only what went wrong; -v says more.
-  -s BYTES  The dictionary size; -m BYTES the match length.
-  -b BYTES  Starts a new member every BYTES, for multimember files.
-  -S BYTES  Splits the output into volumes of BYTES each.
-  --        Takes the names that follow as names, even those that start with -.
-  -h        Shows the switches; -V the version.
+  -0 .. -9            The level: -0 is fastest, -9 smallest; -6 unless
+                      given.
+  -d, --decompress    Decompresses: name.lz becomes name, name.tlz
+                      name.tar. Decompressing also tests.
+  -t, --test          Tests that compressed files are whole, writing
+                      nothing.
+  -l, --list          Lists what compressed files hold: their sizes,
+                      ratio and, with -v, members.
+  -c, --stdout        Writes to standard output, and keeps the files.
+  -o, --output=FILE   Writes to FILE, and keeps the files.
+  -k, --keep          Keeps the input files, which are otherwise deleted.
+  -f, --force         Overwrites output files.
+  -F, --recompress    Compresses files already compressed, which LZIP
+                      otherwise passes over.
+  -s, --dictionary-size=BYTES
+                      The largest dictionary, 4 KiB to 512 MiB; 8 MiB
+                      unless given. 12 to 29 mean 2^12 to 2^29 bytes.
+  -m, --match-length=BYTES
+                      The longest match, 5 to 273; 36 unless given.
+  -b, --member-size=BYTES
+                      Starts a new member every BYTES, making a file of
+                      many members.
+  -S, --volume-size=BYTES
+                      Splits the output into volumes of BYTES each, named
+                      name00001.lz, name00002.lz and on.
+  -a, --trailing-error
+                      Ends with an error when data follows the last
+                      member.
+  --loose-trailing    Takes trailing data that looks like a damaged
+                      header as trailing data, not as damage.
+  -q, --quiet         Says nothing; errors only by the exit code.
+  -v, --verbose       Says more; -vv more still.
+  --                  Takes the names that follow as names, even those
+                      that start with -.
+  -h, --help          Shows the switches, or with --help all of them and
+                      more; -V, --version the version.
 .page Notes
-Without names, or with -, LZIP compresses, or expands, standard input to
-standard output, which must not be the screen for compressed data. Names
-may have * and ?, which LZIP itself expands, as COMMAND.COM leaves them to
-the programs.
+LZIP replaces each file named with its compressed copy, name.lz, or its
+decompressed one. Without names, or with -, it works from standard input
+to standard output, which must not be the screen for compressed data.
+Names may have * and ?, which LZIP itself expands, as COMMAND.COM leaves
+them to the programs.
 
-The output gets the input's date and time. An existing output file is
-left as it is unless -f is given; the input is deleted once its output is
-whole, unless -k or -c is given. Ctrl+C deletes the output file it was
-writing.
+The output gets the input's date and time, and its read-only, hidden,
+system and archive attributes. An existing output file is left as it is
+unless -f is given; the input is deleted once its output is whole, unless
+-k, -c or -o is given, or it is read-only, which DOS does not delete.
+Ctrl+C deletes the output file it was writing.
 
-LZIP is lzip 1.26, by Antonio Diaz Diaz, under the GPL, version 2 or
-later. Its files are those of lzip everywhere: what it packs expands on
-Linux, and the other way round. LZIP -h lists all its switches.
+Numbers may have _ between groups of digits, and end in a multiplier of
+1000 or 1024: 1_234_567kB, 4KiB, 8MiB. A level stands for a dictionary
+size and a match length together; very large or very repetitive files
+may pack better with -s and -m given themselves.
+
+Files of many members, and members joined, decompress as one. LZIP is
+lzip 1.26, by Antonio Diaz Diaz, from the LZ algorithm of Abraham Lempel
+and Jacob Ziv, Andrei Markov's chains, G.N.N. Martin's range encoding and
+Igor Pavlov's LZMA, under the GPL, version 2 or later. Its dictionaries
+are at most 512 MiB, so that any computer reads any .lz file: what it
+packs expands on Linux, and the other way round.
 
 Exit codes: 0 when all went well; 1 for a problem with the environment,
-such as a file not found; 2 for a damaged compressed file; 3 for an
-internal error.
+such as a file not found, a wrong switch or an I/O error; 2 for a damaged
+or wrong compressed file; 3 for an internal error.
 
 Related: <GZIP>, <BZIP2>, <ZSTD>
 .page Examples
@@ -51,3 +86,9 @@ Related: <GZIP>, <BZIP2>, <ZSTD>
 
   LZIP -t ARCHIVE.TAR.LZ
     Checks the archive, writing nothing.
+
+  LZIP -S 700MiB DISK.IMG
+    Splits the compressed image into files of 700 MiB.
+
+  LZIP -cd NOTES.TXT.LZ | MORE
+    Shows the expanded text a screen at a time.
