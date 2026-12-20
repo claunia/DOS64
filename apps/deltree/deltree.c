@@ -22,7 +22,9 @@
  *
  * Each argument may have wildcards, which match files and directories alike, hidden and system ones too. Without /Y
  * each match is confirmed first, with MS-DOS's question. Read-only, hidden and system files are deleted as any other.
- * The exit code is 0, or 1 when something could not be deleted.
+ * DR-DOS 6's XDEL is here too: /S deletes a pattern's files in every subdirectory and keeps the directories, /D
+ * removes the subdirectories left empty, /O overwrites files before deleting them, and /N is /Y. The exit code is 0,
+ * or 1 when something could not be deleted.
  */
 
 #include <ctype.h>
@@ -34,11 +36,15 @@
 #include <dos64/dos64.h>
 
 #define PATH_BYTES 1024
+#define WIPE_BYTES 65536  ///< What /O writes at a time.
 
 #define EVERYTHING \
     (DOS64_ATTR_READ_ONLY | DOS64_ATTR_HIDDEN | DOS64_ATTR_SYSTEM | DOS64_ATTR_DIRECTORY | DOS64_ATTR_ARCHIVE)
 
 static int result;
+
+/** The switches. */
+static bool yes, subdirectories, empty_ones, overwrite;
 
 typedef struct
 {
@@ -78,10 +84,41 @@ static entry *list(const char *directory, const char *pattern, size_t *count)
     return entries;
 }
 
-/** Deletes a file, whatever its attributes. */
+/** /O: writes zeros over all of a file, and makes sure they are on the disk, so that nothing can bring it back. */
+static bool wipe(const char *path)
+{
+    static uint8_t  zeros[WIPE_BYTES];
+    dos64_file_info info;
+    int64_t         handle = dos64_open(path, DOS64_OPEN_WRITE, 0);
+    bool            done   = handle >= 0 && dos64_handle_info(handle, &info) >= 0;
+
+    for(uint64_t left = done ? info.size : 0; done && left;)
+    {
+        size_t  n       = left < sizeof(zeros) ? (size_t)left : sizeof(zeros);
+        int64_t written = dos64_write(handle, zeros, n);
+
+        done = written == (int64_t)n;
+        left -= n;
+    }
+
+    if(done) done = dos64_flush(handle) >= 0;
+
+    if(handle >= 0) dos64_close(handle);
+
+    return done;
+}
+
+/** Deletes a file, whatever its attributes; with /O, overwritten first. */
 static void delete_file(const char *path)
 {
     dos64_set_attributes(path, 0);
+
+    if(overwrite && !wipe(path))
+    {
+        printf("Unable to overwrite file - %s\n", path);
+        result = 1;
+        return;
+    }
 
     if(dos64_delete(path) < 0)
     {
@@ -153,8 +190,113 @@ static bool holds_current(const char *path)
     return copy_path_inside(whole, cwd);
 }
 
-/** Deletes what @p argument names, asking first unless @p yes. */
-static void deltree(const char *argument, bool yes)
+/** Whether @p directory has nothing in it. */
+static bool is_empty(const char *directory)
+{
+    size_t count;
+    entry *entries = list(directory, "*", &count);
+
+    free(entries);
+    return count == 0;
+}
+
+/**
+ * XDEL's way: deletes the files of @p directory that match @p pattern and, with /S, those of its subdirectories; with
+ * /D, the subdirectories left empty go too.
+ */
+static void sweep(const char *directory, const char *pattern)
+{
+    size_t count;
+    entry *entries = list(directory, pattern, &count);
+
+    for(size_t i = 0; i < count; i++)
+    {
+        char path[PATH_BYTES];
+
+        if((entries[i].attributes & DOS64_ATTR_DIRECTORY) || !copy_join(directory, entries[i].name, path, sizeof(path)))
+            continue;
+
+        printf("Deleting %s...\n", path);
+        delete_file(path);
+    }
+
+    free(entries);
+
+    if(!subdirectories && !empty_ones) return;
+
+    entries = list(directory, "*", &count);
+
+    for(size_t i = 0; i < count; i++)
+    {
+        char path[PATH_BYTES];
+
+        if(!(entries[i].attributes & DOS64_ATTR_DIRECTORY) ||
+           !copy_join(directory, entries[i].name, path, sizeof(path)))
+            continue;
+
+        if(subdirectories) sweep(path, pattern);
+
+        if(empty_ones && is_empty(path) && !holds_current(path))
+        {
+            printf("Removing %s...\n", path);
+            dos64_set_attributes(path, DOS64_ATTR_DIRECTORY);
+
+            if(dos64_rmdir(path) < 0)
+            {
+                printf("Unable to remove directory - %s\n", path);
+                result = 1;
+            }
+        }
+    }
+
+    free(entries);
+}
+
+/** /S and /D: the files a pattern names, in the directory and with /S below it, after one question. */
+static void xdel(const char *argument)
+{
+    char        directory[PATH_BYTES];
+    const char *pattern = copy_name_part(argument);
+    int64_t     kind    = dos64_get_attributes(argument);
+
+    // A directory named alone stands for all its files.
+    if(!pattern[0] || !strcmp(pattern, ".") || !strcmp(pattern, "..") ||
+       (kind >= 0 && (kind & DOS64_ATTR_DIRECTORY) && !strpbrk(pattern, "*?")))
+    {
+        snprintf(directory, sizeof(directory), "%s", argument);
+        pattern = "*.*";
+    }
+    else
+        snprintf(directory, sizeof(directory), "%.*s", (int)(pattern - argument), argument);
+
+    if(dos64_get_attributes(directory[0] ? directory : ".") < 0)
+    {
+        printf("Invalid path - %s\n", argument);
+        result = 1;
+        return;
+    }
+
+    if(!yes)
+    {
+        char whole[PATH_BYTES];
+
+        if(dos64_truename(directory[0] ? directory : ".", whole, sizeof(whole)) < 0)
+            snprintf(whole, sizeof(whole), "%s", directory);
+
+        printf("Path:  %s\nFiles: %s\n", whole, pattern);
+
+        if(subdirectories) printf("Files in its subdirectories will be deleted too.\n");
+
+        if(empty_ones) printf("Subdirectories left empty will be removed.\n");
+
+        if(!confirm("Is this what you wish to do? [yn] ")) return;
+    }
+
+    sweep(directory, pattern);
+}
+
+/** Deletes what @p argument names, asking first unless /Y. */
+static void deltree(const char *argument)
 {
     const char *name = copy_name_part(argument);
     char        directory[PATH_BYTES];
@@ -208,8 +350,7 @@ static void deltree(const char *argument, bool yes)
 
 int main(int argc, char **argv)
 {
-    bool yes   = false;
-    int  paths = 0;
+    int paths = 0;
 
     for(int i = 1; i < argc; i++)
     {
@@ -218,26 +359,41 @@ int main(int argc, char **argv)
         if(!strcmp(argv[i], "/?"))
         {
             printf("Deletes directories, with every file and subdirectory in them, and files.\n\n"
-                   "DELTREE [/Y] [drive:]path [[drive:]path ...]\n\n"
+                   "DELTREE [/Y | /N] [/S] [/D] [/O] [drive:]path [[drive:]path ...]\n\n"
                    "  [drive:]path  A directory or file to delete; wildcards name several.\n"
-                   "  /Y            Deletes without asking first.\n\n"
+                   "  /Y or /N      Deletes without asking first.\n"
+                   "  /S            Deletes the files the path names in every subdirectory too,\n"
+                   "                and keeps the directories.\n"
+                   "  /D            Removes the subdirectories that are left empty.\n"
+                   "  /O            Overwrites files before deleting them, so that nothing can\n"
+                   "                bring them back.\n\n"
                    "Everything under a directory deleted is gone: use it with care.\n");
             return 0;
         }
 
-        if(dos64_stricmp(argv[i], "/Y"))
+        if(!dos64_stricmp(argv[i], "/Y") || !dos64_stricmp(argv[i], "/N"))
+            yes = true;
+        else if(!dos64_stricmp(argv[i], "/S"))
+            subdirectories = true;
+        else if(!dos64_stricmp(argv[i], "/D"))
+            empty_ones = true;
+        else if(!dos64_stricmp(argv[i], "/O"))
+            overwrite = true;
+        else
         {
             printf("Invalid switch - %s\n", argv[i]);
             return 1;
         }
-
-        yes = true;
     }
 
     for(int i = 1; i < argc; i++)
         if(argv[i][0] != '/')
         {
-            deltree(argv[i], yes);
+            if(subdirectories || empty_ones)
+                xdel(argv[i]);
+            else
+                deltree(argv[i]);
+
             paths++;
         }
 

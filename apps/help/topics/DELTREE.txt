@@ -3,10 +3,15 @@
 Deletes directories together with every file and subdirectory in them, and
 files too. Wildcards may name several files and directories at once.
 
-DELTREE [/Y] [drive:]path [[drive:]path ...]
+DELTREE [/Y | /N] [/S] [/D] [/O] [drive:]path [[drive:]path ...]
 
   [drive:]path  A directory or file to delete, or a pattern of them.
-  /Y            Deletes without asking first.
+  /Y or /N      Deletes without asking first.
+  /S            Deletes the files the path names in every subdirectory
+                too, and keeps the directories.
+  /D            Removes the subdirectories left empty.
+  /O            Overwrites files before deleting them, so that nothing
+                can bring them back.
 
 Everything under a directory deleted is gone: use it with care.
 .page Notes
@@ -17,6 +22,17 @@ It then shows "Deleting ..." for each one it deletes.
 Wildcards match files and directories, hidden and system ones included, and
 read-only, hidden and system files are deleted as any other file. Long file
 names are used.
+
+With /S or /D, DELTREE works as DR-DOS 6's XDEL: the path is a pattern of
+files, or a directory for all its files, and only files are deleted, in
+that directory and with /S in all those below it. Unless /Y or /N is
+given, it shows the directory and the pattern and asks once, then shows
+"Deleting ..." for each file. /D then removes each subdirectory that is
+left empty, or was empty, showing "Removing ...".
+
+/O writes zeros over all of each file deleted, and waits until they are
+on the disk, before deleting it: UNDELETE then brings back only zeros.
+It takes as long as writing the files did.
 
 DELTREE refuses to delete the current directory of a drive, or a directory
 that holds it, and a path that ends in "." or "..". A file or directory that
@@ -35,3 +51,10 @@ Related: <RD>, <DEL>, <XCOPY>, <ATTRIB>
 
   DELTREE /Y BUILD LOGS\*.LOG
     Deletes the BUILD directory and the .LOG files of LOGS, without asking.
+
+  DELTREE C:\WORK\*.BAK /S /D
+    Asks once, then deletes the .BAK files of C:\WORK and of all its
+    subdirectories, and removes the subdirectories left empty.
+
+  DELTREE /O /Y SECRET.TXT
+    Overwrites SECRET.TXT, then deletes it.

@@ -975,7 +975,7 @@ hardware or feature does not apply).
         FILELINK; its HELP topic and a LEMU scenario with DR DOS 6's FILELINK at the other end
   - [x] The version probe: a DOS64 master asks which FILELINK its slave is, and DR DOS 6's answers with an error
         (D246)
-- [ ] `DELTREE`: what DR-DOS 6's `XDEL` does besides: `/S` deletes a pattern's files in every subdirectory and keeps
+- [x] `DELTREE`: what DR-DOS 6's `XDEL` does besides: `/S` deletes a pattern's files in every subdirectory and keeps
       the directories, `/D` removes the subdirectories left empty, `/O` overwrites files before deleting them so
       that nothing can recover them, and `/N` deletes without asking, as `/Y`
 - [ ] `DIR`: what DR-DOS 6's `XDIR` shows besides: each file's checksum, XDIR's `/C`, under a switch that does not

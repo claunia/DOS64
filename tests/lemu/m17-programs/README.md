@@ -689,6 +689,17 @@ C:\T holds R.TXT, with the read password FPW, and others. dos64.img is copied fi
 7. **SETUP and the slave's end.** `FILELINK SETUP COM2:96` says `FILELINK configured for COM2:9600`, and `FILELINK SET`
    shows it; `FILELINK SLA /X` says the X option is active and waits, and Ctrl+C ends it.
 
+## DELTREE's XDEL switches
+
+C:\W holds A.BAK, KEEP.TXT, S1\B.BAK, S1\S2\C.BAK and the empty directory E.
+
+1. **/S and /D.** `DELTREE C:\W\*.BAK /S /D` shows `Path:  C:\w`, `Files: *.bak`, that files of the subdirectories
+   will be deleted and empty subdirectories removed, and asks `Is this what you wish to do? [yn]`. Y deletes A.BAK,
+   S1\B.BAK and S1\S2\C.BAK, then removes S1\S2, S1 and E; `DIR /S /B C:\W` lists only KEEP.TXT.
+2. **/O.** PLAIN.TXT and WIPED.TXT hold a line of text. `DELTREE /Y C:\W\PLAIN.TXT` and
+   `DELTREE /O /N C:\W\WIPED.TXT` delete them without asking; `UNDELETE C:\W\*.TXT /ALL` puts both back, as
+   #LAIN.TXT and #IPED.TXT: the first still has its text, the second only zeros (`DEBUG`'s `D` shows them).
+
 ## Expected result
 
 Each program does what its scenario says, with the messages it gives.
