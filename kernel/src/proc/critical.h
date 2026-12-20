@@ -33,6 +33,12 @@
  */
 void critical_note(int drive, const char *device, bool writing, int64_t ignored);
 
+/**
+ * Notes that the running open met a sharing violation that DOS made a critical error: compatibility mode meeting
+ * another mode. Abort, Retry or Fail answer it; there is no Ignore.
+ */
+void critical_note_sharing(int drive, bool writing);
+
 /** Installs the check the syscall dispatcher runs on failed syscalls. */
 void critical_init(void);
 

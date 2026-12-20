@@ -175,6 +175,9 @@ int64_t dos64_set_file_times(int64_t handle, const dos64_time *created, const do
                          (uint64_t)(accessed), 0, 0);
 }
 
+int64_t dos64_sharing_retry(unsigned retries, unsigned pause)
+{ return dos64_syscall(DOS64_SYS_SHARING_RETRY, (uint64_t)retries, (uint64_t)pause, 0, 0, 0, 0); }
+
 int64_t dos64_find_first(const char *pattern, unsigned attributes, dos64_find_data *data)
 { return dos64_syscall(DOS64_SYS_FIND_FIRST, (uint64_t)(pattern), (uint64_t)(attributes), (uint64_t)(data), 0, 0, 0); }
 

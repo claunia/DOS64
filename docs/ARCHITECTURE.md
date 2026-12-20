@@ -4666,3 +4666,19 @@ setting's choices, which DOSBox mostly describes in the setting's own text. `too
 `apps/configure/vdmtable.c` from the listing, once each time DOSBox Staging is updated: each setting with its own
 help, and each choice with its line of the setting's "Possible values:" list, the line of a `<placeholder>` such as
 `<version>`, or, where DOSBox says nothing of it, an explanation written in `tools/vdm/choices.txt`.
+
+### D264: File sharing modes as SHARE gave them
+
+2026-12-20. `DOS64_SYS_OPEN` takes the sharing modes of INT 21h AH=3Dh in the same bits: compatibility (0, what every
+program asks unless it says otherwise), deny all, deny write, deny read and deny none. An open of a file the system file
+table has open already is checked against each entry that has it, in `kernel/src/proc/sharing.c`, by table 01403 of Ralf
+Brown's Interrupt List, which gives DOS 3 to 6.22's answers: it goes ahead, fails with `DOS64_E_SHARING_VIOLATION`, or,
+where compatibility mode meets another mode, fails as a critical error, "Sharing violation reading drive C", which
+offers Abort, Retry and Fail. A handler's Ignore becomes Fail there, as in DOS. Two of the table's cases go ahead for a
+read-only file. DOS 7's table, which lets more readers in, is not followed: programs written for DOS expect the older
+one, and Windows' clients come through the SMB server, which maps their share access itself.
+
+SHARE is not a program: the check is always on, as DOS 4 and later made it for programs that open with sharing modes.
+Handles a program duplicates or a child inherits share their entry, so they are never checked against each other. Before
+it fails, an open is tried again `DOS64_SYS_SHARING_RETRY` times (3 at first), a pause apart (1 ms at first), as INT 21h
+AX=440Bh set them, in milliseconds rather than DOS's loops, whose length hung on the processor's speed.

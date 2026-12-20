@@ -260,16 +260,29 @@ extern "C"
  * them. Closing the file keeps them, though it was written to.
  */
 #define DOS64_SYS_SET_FILE_TIMES 0x020B
+/**
+ * (retries, pause in milliseconds): how many times, and how far apart, an open is tried again when sharing modes refuse
+ * it before it fails, as INT 21h AX=440Bh sets them (D264): 3 and 1 at first. 0 retries leaves the number as it is.
+ */
+#define DOS64_SYS_SHARING_RETRY  0x020C
 
 #define DOS64_OPEN_READ       0x0000
 #define DOS64_OPEN_WRITE      0x0001
 #define DOS64_OPEN_READ_WRITE 0x0002
 #define DOS64_OPEN_ACCESS     0x0003  ///< The access bits.
 #define DOS64_OPEN_NO_INHERIT 0x0080  ///< Children do not get the handle.
-#define DOS64_OPEN_CREATE     0x0100  ///< Creates the file when it does not exist.
-#define DOS64_OPEN_TRUNCATE   0x0200  ///< Empties the file when it exists.
-#define DOS64_OPEN_EXCLUSIVE  0x0400  ///< With DOS64_OPEN_CREATE: fails when the file exists.
-#define DOS64_OPEN_APPEND     0x0800  ///< Every write goes to the end.
+
+/// Sharing modes, at INT 21h AH=3Dh's places: what others opening the file may do while it is open (D264).
+#define DOS64_OPEN_SHARE_COMPAT     0x0000  ///< Compatibility mode, as DOS 2 had it: DOS64's programs' unless they say.
+#define DOS64_OPEN_SHARE_DENY_ALL   0x0010  ///< No other open, to read or write.
+#define DOS64_OPEN_SHARE_DENY_WRITE 0x0020  ///< Others may open it to read.
+#define DOS64_OPEN_SHARE_DENY_READ  0x0030  ///< Others may open it to write.
+#define DOS64_OPEN_SHARE_DENY_NONE  0x0040  ///< Others may open it as they like, but in compatibility mode.
+#define DOS64_OPEN_SHARE            0x0070  ///< The sharing mode's bits.
+#define DOS64_OPEN_CREATE           0x0100  ///< Creates the file when it does not exist.
+#define DOS64_OPEN_TRUNCATE         0x0200  ///< Empties the file when it exists.
+#define DOS64_OPEN_EXCLUSIVE        0x0400  ///< With DOS64_OPEN_CREATE: fails when the file exists.
+#define DOS64_OPEN_APPEND           0x0800  ///< Every write goes to the end.
 
 #define DOS64_SEEK_SET     0
 #define DOS64_SEEK_CURRENT 1

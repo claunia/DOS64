@@ -48,6 +48,7 @@ static struct
     char    device[16];
     bool    writing;
     int64_t ignored;
+    uint8_t allowed;
 } note;
 
 void critical_note(int drive, const char *device, bool writing, int64_t ignored)
@@ -56,7 +57,14 @@ void critical_note(int drive, const char *device, bool writing, int64_t ignored)
     note.drive   = drive;
     note.writing = writing;
     note.ignored = ignored;
+    note.allowed = ALL_ACTIONS;
     base_strlcpy(note.device, device ? device : "", sizeof(note.device));
+}
+
+void critical_note_sharing(int drive, bool writing)
+{
+    critical_note(drive, NULL, writing, 0);
+    note.allowed = 1 << DOS64_CRITICAL_RETRY | 1 << DOS64_CRITICAL_ABORT | 1 << DOS64_CRITICAL_FAIL;
 }
 
 static const char *error_text(uint16_t error)
@@ -71,6 +79,8 @@ static const char *error_text(uint16_t error)
             return "Read fault error";
         case DOS64_E_WRITE_FAULT:
             return "Write fault error";
+        case DOS64_E_SHARING_VIOLATION:
+            return "Sharing violation";
         default:
             return "General failure";
     }
@@ -90,25 +100,41 @@ static int prompt(const dos64_critical_error *e)
 
     con_print(line);
 
+    // The choices the error allows, in DOS's order.
+    static const struct
+    {
+        int         action;
+        const char *word;
+    } choices[] = {
+        { DOS64_CRITICAL_ABORT,  "Abort"},
+        { DOS64_CRITICAL_RETRY,  "Retry"},
+        {DOS64_CRITICAL_IGNORE, "Ignore"},
+        {  DOS64_CRITICAL_FAIL,   "Fail"},
+    };
+
+    char question[40] = "";
+
+    for(unsigned i = 0; i < sizeof(choices) / sizeof(choices[0]); i++)
+        if(e->allowed & 1 << choices[i].action)
+        {
+            if(question[0]) base_strlcat(question, ", ", sizeof(question));
+
+            base_strlcat(question, choices[i].word, sizeof(question));
+        }
+
+    base_strlcat(question, "?", sizeof(question));
+
     for(;;)
     {
-        con_print("Abort, Retry, Ignore, Fail?");
+        con_print(question);
 
         int c = con_read_char(true, false, false);
 
         con_print("\r\n");
 
-        switch(c | 0x20)
-        {
-            case 'a':
-                return DOS64_CRITICAL_ABORT;
-            case 'r':
-                return DOS64_CRITICAL_RETRY;
-            case 'i':
-                return DOS64_CRITICAL_IGNORE;
-            case 'f':
-                return DOS64_CRITICAL_FAIL;
-        }
+        for(unsigned i = 0; i < sizeof(choices) / sizeof(choices[0]); i++)
+            if((e->allowed & 1 << choices[i].action) && (c | 0x20) == (choices[i].word[0] | 0x20))
+                return choices[i].action;
     }
 }
 
@@ -132,8 +158,12 @@ static int ask(process *p, const dos64_critical_error *e)
 
     umem_free(at);
 
-    return returned && answer >= DOS64_CRITICAL_IGNORE && answer <= DOS64_CRITICAL_FAIL ? (int)answer
-                                                                                        : DOS64_CRITICAL_ABORT;
+    if(!returned || answer < DOS64_CRITICAL_IGNORE || answer > DOS64_CRITICAL_FAIL) return DOS64_CRITICAL_ABORT;
+
+    // An answer the error does not allow becomes Fail, as DOS made it, and a Fail it does not allow Abort.
+    if(!(e->allowed & 1 << answer)) answer = DOS64_CRITICAL_FAIL;
+
+    return e->allowed & 1 << answer ? (int)answer : DOS64_CRITICAL_ABORT;
 }
 
 /** The check of the dispatcher: true to run the syscall again. */
@@ -153,7 +183,7 @@ static bool check(int64_t *result)
 
     // Only the errors DOS treated as critical.
     if(error != DOS64_E_NOT_READY && error != DOS64_E_WRITE_PROTECT && error != DOS64_E_READ_FAULT &&
-       error != DOS64_E_WRITE_FAULT && error != DOS64_E_GENERAL_FAILURE)
+       error != DOS64_E_WRITE_FAULT && error != DOS64_E_GENERAL_FAILURE && error != DOS64_E_SHARING_VIOLATION)
         return false;
 
     process *p = process_current();
@@ -165,7 +195,7 @@ static bool check(int64_t *result)
     base_memset(&e, 0, sizeof(e));
     e.drive   = note.device[0] ? 0xFF : (uint8_t)note.drive;
     e.writing = note.writing;
-    e.allowed = ALL_ACTIONS;
+    e.allowed = note.allowed;
     e.error   = error;
     base_strlcpy(e.device, note.device, sizeof(e.device));
 

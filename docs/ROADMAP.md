@@ -1260,6 +1260,15 @@ List: each task names the interrupt functions it comes from, whose entries are r
       none: INT 21h AH=3Dh's mode bits) and the locking of byte ranges (AH=5Ch, the sharing retry count of AX=440Bh),
       honoured for DOS64's programs, the VDM's DOS programs and the SMB server's clients, whose opens and locks map to
       them
+  - [x] Sharing modes: open's `DOS64_OPEN_SHARE_*` bits, at INT 21h AH=3Dh's places; an open the files open already
+        refuse gives `DOS64_E_SHARING_VIOLATION`, as table 01403 says, its compatibility-mode cases as a critical
+        error ("Sharing violation reading drive C"); the number of retries and their pause, as AX=440Bh set them
+  - [ ] Record locking: a call locking and unlocking a byte range of an open file, the lock owned by the file's entry
+        and the process that locked it; reads and writes of a range another owns give `DOS64_E_LOCK_VIOLATION`; locks
+        go when their process closes the file or ends
+  - [ ] The VDM: DOS programs' sharing modes and AH=5Ch's locks through DOS64's
+  - [ ] The SMB server: clients' share access and byte-range locks (SMB2 LOCK) through DOS64's, each open its own owner
+  - [ ] The SDK's and HELP's documentation, and a LEMU scenario: two programs, and a Windows client, sharing a file
 - [ ] Network printers: `NET USE LPT1: \\server\printer` connects a server's printer share, and what goes to LPTn goes
       to it, as INT 21h AX=5F03h did for printers, with the setup strings and modes of AX=5E02h to 5E05h and AX=5D07h to
       5D09h; PRINT and `COPY file LPT1` print on it

@@ -30,6 +30,7 @@
 
 #include "block/bcache.h"
 #include "core/syscall.h"
+#include "dev/timer.h"
 #include "fs/drives.h"
 #include "fs/vfs.h"
 #include "proc/append.h"
@@ -79,6 +80,24 @@ static bool on_floppy(int index)
     return disk->kind == BLOCK_FLOPPY;
 }
 
+/// How many times, and how many milliseconds apart, an open sharing modes refuse is tried again (AX=440Bh, D264).
+static unsigned share_retries = 3, share_pause = 1;
+
+/** Whether the file may be opened as @p mode asks, trying again as the retry count says. */
+static share_answer may_share(const fs_volume *volume, const fs_entry *entry, uint32_t mode)
+{
+    bool         read_only = entry->attributes & FS_ATTR_READ_ONLY;
+    share_answer answer    = sft_share_check(volume, entry, mode, read_only);
+
+    for(unsigned i = 0; answer != SHARE_ALLOWED && i < share_retries; i++)
+    {
+        timer_sleep(share_pause);
+        answer = sft_share_check(volume, entry, mode, read_only);
+    }
+
+    return answer;
+}
+
 /**
  * Opens or creates the file of a path for an entry of the system file table; the passwords given after its names
  * have been taken out into @p given (D239).
@@ -122,6 +141,13 @@ static int64_t open_path(const char *path, uint32_t mode, uint8_t attributes, co
         if((mode & DOS64_OPEN_CREATE) && (mode & DOS64_OPEN_EXCLUSIVE)) return SYSCALL_ERROR(DOS64_E_FILE_EXISTS);
 
         if(writing && (entry.attributes & FS_ATTR_READ_ONLY)) return SYSCALL_ERROR(DOS64_E_ACCESS_DENIED);
+
+        // Files open already may refuse it; compatibility mode meeting another mode is a critical error.
+        share_answer shared = may_share(volume, &entry, mode);
+
+        if(shared == SHARE_CRITICAL) critical_note_sharing(drive, writing);
+
+        if(shared != SHARE_ALLOWED) return SYSCALL_ERROR(DOS64_E_SHARING_VIOLATION);
     }
     else if(status == FS_NOT_FOUND && (mode & DOS64_OPEN_CREATE))
     {
@@ -206,7 +232,8 @@ static int64_t sys_open(syscall_frame *frame)
 
     if(status < 0) return status;
 
-    if((mode & DOS64_OPEN_ACCESS) == DOS64_OPEN_ACCESS) return SYSCALL_ERROR(DOS64_E_INVALID_ACCESS);
+    if((mode & DOS64_OPEN_ACCESS) == DOS64_OPEN_ACCESS || !share_valid(mode))
+        return SYSCALL_ERROR(DOS64_E_INVALID_ACCESS);
 
     if(!vfs_take_passwords(path, sizeof(path), &given)) return SYSCALL_ERROR(DOS64_E_PATH_NOT_FOUND);
 
@@ -457,6 +484,16 @@ static int64_t sys_file_info(syscall_frame *frame)
 static void time_in(const dos64_time *in, fs_time *out)
 { *out = (fs_time){in->year, in->month, in->day, in->hour, in->minute, in->second, in->hundredths}; }
 
+/** DOS64_SYS_SHARING_RETRY: how many times, and how far apart, a refused open is tried again (AX=440Bh). */
+static int64_t sys_sharing_retry(syscall_frame *frame)
+{
+    if(SYSCALL_ARG0(frame)) share_retries = (unsigned)(SYSCALL_ARG0(frame) > 0xFFFF ? 0xFFFF : SYSCALL_ARG0(frame));
+
+    share_pause = (unsigned)(SYSCALL_ARG1(frame) > 1000 ? 1000 : SYSCALL_ARG1(frame));
+
+    return 0;
+}
+
 static int64_t sys_set_file_times(syscall_frame *frame)
 {
     open_file *f;
@@ -497,4 +534,5 @@ void files_init(void)
     syscall_register(DOS64_SYS_FLUSH, sys_flush);
     syscall_register(DOS64_SYS_FILE_INFO, sys_file_info);
     syscall_register(DOS64_SYS_SET_FILE_TIMES, sys_set_file_times);
+    syscall_register(DOS64_SYS_SHARING_RETRY, sys_sharing_retry);
 }

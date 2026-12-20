@@ -181,6 +181,8 @@ extern "C"
     int64_t        dos64_handle_info(int64_t handle, dos64_file_info *info);
     int64_t        dos64_set_file_times(int64_t handle, const dos64_time *created, const dos64_time *modified,
                                         const dos64_time *accessed);
+    /** How many times, and how many milliseconds apart, an open sharing modes refuse is tried again. */
+    int64_t        dos64_sharing_retry(unsigned retries, unsigned pause);
     /** Starts a search; returns a search handle. */
     int64_t        dos64_find_first(const char *pattern, unsigned attributes, dos64_find_data *data);
     /** The next match of a search. */

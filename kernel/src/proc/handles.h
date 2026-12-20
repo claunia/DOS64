@@ -34,6 +34,7 @@
 #include <fs/fs.h>
 
 #include "dev/chardev.h"
+#include "proc/sharing.h"
 
 #define PROCESS_HANDLES 256
 #define FILES_DEFAULT   128  ///< System file table entries until FILES= says otherwise.
@@ -72,6 +73,12 @@ void sft_release(open_file *f);
 
 /** True when a file open in the system file table is @p entry of @p volume: deleting or renaming it is refused. */
 bool sft_entry_open(const fs_volume *volume, const fs_entry *entry);
+
+/**
+ * Whether @p entry of @p volume may be opened with the DOS64_OPEN_* @p mode, as the sharing modes of the entries of the
+ * system file table that have it open allow (D264).
+ */
+share_answer sft_share_check(const fs_volume *volume, const fs_entry *entry, uint32_t mode, bool read_only);
 
 /** Gives @p f the lowest free handle of @p p. Returns it, or a negated DOS64_E_TOO_MANY_OPEN. */
 int64_t handle_install(struct process *p, open_file *f, bool inherit);
