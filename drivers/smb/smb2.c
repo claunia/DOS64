@@ -59,6 +59,7 @@
 #define QUERY_DIRECTORY 0x000E
 #define QUERY_INFO      0x0010
 #define SET_INFO        0x0011
+#define LOCK            0x000A
 
 #define FLAG_RESPONSE 0x00000001u
 #define FLAG_ASYNC    0x00000002u
@@ -624,7 +625,16 @@ void smb_tree_disconnect(smb_client *c, uint32_t tree)
 smb_status smb_create(smb_client *c, uint32_t tree, const char *path, uint32_t access, uint32_t attributes,
                       uint32_t disposition, uint32_t options, smb_fid *fid, smb_file_info *info)
 {
-    if(c->smb1) return smb1_create(c, tree, path, access, attributes, disposition, options, fid, info);
+    // Shared for reading, writing and deleting: DOS64 keeps its own sharing, but for its programs' files.
+    return smb_create_shared(c, tree, path, access, SMB_FILE_SHARE_READ | SMB_FILE_SHARE_WRITE | SMB_FILE_SHARE_DELETE,
+                             attributes, disposition, options, fid, info);
+}
+
+smb_status smb_create_shared(smb_client *c, uint32_t tree, const char *path, uint32_t access, uint32_t share,
+                             uint32_t attributes, uint32_t disposition, uint32_t options, smb_fid *fid,
+                             smb_file_info *info)
+{
+    if(c->smb1) return smb1_create(c, tree, path, access, share, attributes, disposition, options, fid, info);
 
     uint8_t name[SMB_PATH_MAX * 2];
     bool    ok;
@@ -639,7 +649,7 @@ smb_status smb_create(smb_client *c, uint32_t tree, const char *path, uint32_t a
     put32(b + 4, 2);  // Impersonation.
     put32(b + 24, access);
     put32(b + 28, attributes);
-    put32(b + 32, 7);  // Shared for reading, writing and deleting, as DOS64 keeps its own sharing.
+    put32(b + 32, share);
     put32(b + 36, disposition);
     put32(b + 40, options);
     put16(b + 44, HEADER + 56);
@@ -750,6 +760,22 @@ smb_status smb_write(smb_client *c, uint32_t tree, smb_fid fid, uint64_t offset,
 
     *done = get32(body_of(c) + 4);
     return SMB_STATUS_SUCCESS;
+}
+
+smb_status smb_lock(smb_client *c, uint32_t tree, smb_fid fid, uint64_t start, uint64_t length, bool lock)
+{
+    if(c->smb1) return smb1_lock(c, tree, fid, start, length, lock);
+
+    uint8_t *b = begin(c, LOCK, tree, 48);
+
+    put16(b, 48);
+    put16(b + 2, 1);
+    put_fid(b + 8, fid);
+    put64(b + 24, start);
+    put64(b + 32, length);
+    // DOS's locks do not wait, and are exclusive.
+    put32(b + 40, lock ? SMB2_LOCKFLAG_EXCLUSIVE | SMB2_LOCKFLAG_FAIL_IMMEDIATELY : SMB2_LOCKFLAG_UNLOCK);
+    return transact(c, 48);
 }
 
 smb_status smb_flush(smb_client *c, uint32_t tree, smb_fid fid)

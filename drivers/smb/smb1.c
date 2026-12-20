@@ -58,6 +58,7 @@
 #define READ_ANDX       0x2E
 #define WRITE_ANDX      0x2F
 #define NT_CREATE_ANDX  0xA2
+#define LOCKING_ANDX    0x24
 #define NO_ANDX         0xFF
 
 #define FLAGS_RESPONSE           0x80
@@ -653,8 +654,8 @@ static smb1_path *path_of(smb_client *c, uint16_t fid)
     return NULL;
 }
 
-smb_status smb1_create(smb_client *c, uint32_t tree, const char *path, uint32_t access, uint32_t attributes,
-                       uint32_t disposition, uint32_t options, smb_fid *fid, smb_file_info *info)
+smb_status smb1_create(smb_client *c, uint32_t tree, const char *path, uint32_t access, uint32_t share,
+                       uint32_t attributes, uint32_t disposition, uint32_t options, smb_fid *fid, smb_file_info *info)
 {
     uint8_t *w = begin(c, NT_CREATE_ANDX, tree, 24);
     uint8_t *b = header_of(c) + bytes_at(24);
@@ -668,7 +669,7 @@ smb_status smb1_create(smb_client *c, uint32_t tree, const char *path, uint32_t 
     put16(w + 5, (uint16_t)(n - 2));
     put32(w + 15, access);
     put32(w + 27, attributes);
-    put32(w + 31, 7);  // Shared for reading, writing and deleting, as DOS64 keeps its own sharing.
+    put32(w + 31, share);
     put32(w + 35, disposition);
     put32(w + 39, options);
     put32(w + 43, 2);  // Impersonation.
@@ -701,6 +702,45 @@ smb_status smb1_create(smb_client *c, uint32_t tree, const char *path, uint32_t 
     keep_path(c, handle, path);
 
     return SMB_STATUS_SUCCESS;
+}
+
+#define LOCKING_LARGE_FILES 0x10  ///< LOCKING_ANDX's ranges have 64-bit offsets and lengths.
+
+smb_status smb1_lock(smb_client *c, uint32_t tree, smb_fid fid, uint64_t start, uint64_t length, bool lock)
+{
+    bool large = (c->capabilities & CAP_LARGE_FILES) != 0;
+
+    // Without large files, offsets and lengths have 32 bits.
+    if(!large && (start > UINT32_MAX || length > UINT32_MAX - start)) return SMB_STATUS_INVALID_PARAMETER;
+
+    uint8_t *w = begin(c, LOCKING_ANDX, tree, 8);
+    uint8_t *b = header_of(c) + bytes_at(8);
+
+    w[0] = NO_ANDX;
+    put16(w + 4, (uint16_t)fid.volatile_);
+    w[6] = large ? LOCKING_LARGE_FILES : 0;
+    put32(w + 8, 0);  // A timeout of 0: DOS's locks do not wait.
+    put16(w + 12, lock ? 0 : 1);
+    put16(w + 14, lock ? 1 : 0);
+
+    // The range, with the PID the header gives.
+    put16(b, PID);
+
+    if(large)
+    {
+        put16(b + 2, 0);
+        put32(b + 4, (uint32_t)(start >> 32));
+        put32(b + 8, (uint32_t)start);
+        put32(b + 12, (uint32_t)(length >> 32));
+        put32(b + 16, (uint32_t)length);
+    }
+    else
+    {
+        put32(b + 2, (uint32_t)start);
+        put32(b + 6, (uint32_t)length);
+    }
+
+    return transact(c, 8, large ? 20 : 10);
 }
 
 smb_status smb1_close(smb_client *c, uint32_t tree, smb_fid fid)

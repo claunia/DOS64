@@ -34,6 +34,12 @@ Protocol:
   that encrypts everything needs a user.
 * A READ or a WRITE moves at most 64 KB (60 KB with SMB1).
 
+A program's sharing mode goes to the server as the share access of its
+open, and its locks are the server's too: the server's other clients meet
+them, and the program theirs. Compatibility mode shares as deny none does.
+A read or write of bytes another client locked is a lock violation, the
+critical error "Lock violation" for a file in compatibility mode.
+
 Long names without an 8.3 name get a short alias made as Windows makes
 them. File times are taken as local time, since DOS64 has no time zone.
 

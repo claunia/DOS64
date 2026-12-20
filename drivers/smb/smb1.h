@@ -37,8 +37,9 @@ smb_status smb1_session_setup(smb_client *client, const char *user, const char *
 void       smb1_disconnect(smb_client *client);
 smb_status smb1_tree_connect(smb_client *client, const char *unc, bool pipe, uint32_t *tree);
 void       smb1_tree_disconnect(smb_client *client, uint32_t tree);
-smb_status smb1_create(smb_client *client, uint32_t tree, const char *path, uint32_t access, uint32_t attributes,
-                       uint32_t disposition, uint32_t options, smb_fid *fid, smb_file_info *info);
+smb_status smb1_create(smb_client *client, uint32_t tree, const char *path, uint32_t access, uint32_t share,
+                       uint32_t attributes, uint32_t disposition, uint32_t options, smb_fid *fid, smb_file_info *info);
+smb_status smb1_lock(smb_client *client, uint32_t tree, smb_fid fid, uint64_t start, uint64_t length, bool lock);
 smb_status smb1_close(smb_client *client, uint32_t tree, smb_fid fid);
 smb_status smb1_read(smb_client *client, uint32_t tree, smb_fid fid, uint64_t offset, void *buffer, size_t length,
                      size_t *done);

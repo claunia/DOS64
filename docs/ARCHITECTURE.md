@@ -4717,3 +4717,20 @@ refused, and the client's program sees a lock violation. Renaming an open file c
 rename, so its locks are lost. No one sits at the server to answer a critical error, such as a client's open meeting a
 file a DOS64 program has in compatibility mode, so the server's handler answers Fail and the client gets the status of
 the error that was failed, STATUS_SHARING_VIOLATION there.
+
+The SMB redirector sends a program's sharing mode and locks to the server, so that its other clients meet them: lib/fs
+gained two optional operations, `file_open_shared`, an open with the program's access and what it lets others do, and
+`file_lock`. A filesystem others share gives them; DOS64's own leave them NULL, where the system file table's check and
+DOS64's locks are all there is. A program's open on such a volume asks the server for its access, reading, writing or
+both, and its sharing mode as CREATE's ShareAccess (NT_CREATE_ANDX's on SMB1): deny none shares reading and writing,
+deny write reading, deny read writing, deny all nothing. Compatibility mode, which other computers do not know, shares
+as deny none, as Windows' OpenFile maps OF_SHARE_COMPAT. DOS64's own opens, as for its passwords, still share
+everything. Each entry of the system file table is an open of its own on the server, so its locks have the owner they
+have in DOS64. A lock is DOS64's first, then the server's, exclusive and failing at once (SMB2 LOCK, SMB1's
+LOCKING_ANDX); DOS64 lets go of its own when the server refuses. When a program closes its last handle of an entry
+another process still has open, its locks are unlocked on the server too; closing the entry ends them there. The
+server's refusals come back as `FS_SHARING_VIOLATION` and `FS_LOCK_VIOLATION`, DOS's errors 32 and 33: an open the
+server refuses is tried again as DOS64's own are, and a read or write of bytes another client locked is the critical
+error "Lock violation" for a file in compatibility mode, as a local lock is. A refused open never becomes the critical
+error of compatibility mode meeting another mode, since the server does not say which modes met. A delete or rename of
+a file open elsewhere is a sharing violation too now, where it was "access denied".

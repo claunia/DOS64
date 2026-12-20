@@ -161,7 +161,17 @@ extern "C"
     /** Opens or creates @p path (relative to the share's root, "\\" between names; "" for the root). */
     smb_status smb_create(smb_client *client, uint32_t tree, const char *path, uint32_t access, uint32_t attributes,
                           uint32_t disposition, uint32_t options, smb_fid *fid, smb_file_info *info);
+    /** Opens or creates @p path letting other opens do what @p share says (SMB_FILE_SHARE_*). */
+    smb_status smb_create_shared(smb_client *client, uint32_t tree, const char *path, uint32_t access, uint32_t share,
+                                 uint32_t attributes, uint32_t disposition, uint32_t options, smb_fid *fid,
+                                 smb_file_info *info);
     smb_status smb_close(smb_client *client, uint32_t tree, smb_fid fid);
+
+    /**
+     * Locks @p length bytes of an open file from @p start, exclusively and without waiting, or unlocks a range locked
+     * before when @p lock is false.
+     */
+    smb_status smb_lock(smb_client *client, uint32_t tree, smb_fid fid, uint64_t start, uint64_t length, bool lock);
 
     /** Reads up to SMB_MAX_IO bytes at @p offset: @p done is 0 at the end of the file. */
     smb_status smb_read(smb_client *client, uint32_t tree, smb_fid fid, uint64_t offset, void *buffer, size_t length,

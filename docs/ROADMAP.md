@@ -1270,7 +1270,7 @@ List: each task names the interrupt functions it comes from, whose entries are r
   - [ ] The VDM's critical errors through the DOS program's INT 24h: its own handler answers, as on DOS, and DOS's
         prompt is drawn on the VDM's screen rather than over it by the kernel
   - [x] The SMB server: clients' share access and byte-range locks (SMB2 LOCK) through DOS64's, each open its own owner
-  - [ ] The SMB redirector: DOS64's opens and locks on a server's share sent to the server, as CREATE's ShareAccess and
+  - [x] The SMB redirector: DOS64's opens and locks on a server's share sent to the server, as CREATE's ShareAccess and
         SMB2 LOCK, so that the server's other clients meet them
   - [ ] The SDK's and HELP's documentation, and a LEMU scenario: two programs, and a Windows client, sharing a file
 - [ ] Network printers: `NET USE LPT1: \\server\printer` connects a server's printer share, and what goes to LPTn goes

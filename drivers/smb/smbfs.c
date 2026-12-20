@@ -22,9 +22,11 @@
  *
  * lib/fs names entries by numbers, and SMB2 names files by their paths: the volume gives each path it meets a number,
  * and keeps the path of each number. Looking a path up lists each directory on the way, so a directory's listing is
- * kept for two seconds, until something on the share is changed through the volume. Files are opened for reading and
- * writing, or for reading when the share or the file allows no more. Long names the server gives no 8.3 name, as
- * Samba gives none, get an alias the way Windows makes them, unique in their directory in the order it lists them.
+ * kept for two seconds, until something on the share is changed through the volume. A program's files are opened for
+ * the access it asks, sharing as its sharing mode says, and its locks are the server's too, so that the server's other
+ * clients meet them (D264); DOS64's own opens ask for reading and writing, or reading when the share or the file allows
+ * no more. Long names the server gives no 8.3 name, as Samba gives none, get an alias the way Windows makes them,
+ * unique in their directory in the order it lists them.
  */
 
 #include "smbfs.h"
@@ -98,7 +100,11 @@ fs_status smbfs_status(smb_status status)
         case SMB_STATUS_OBJECT_NAME_INVALID:
             return FS_NAME_INVALID;
         case SMB_STATUS_SHARING_VIOLATION:
-            return FS_LOCKED;
+            return FS_SHARING_VIOLATION;
+        case SMB_STATUS_FILE_LOCK_CONFLICT:
+        case SMB_STATUS_LOCK_NOT_GRANTED:
+        case SMB_STATUS_RANGE_NOT_LOCKED:
+            return FS_LOCK_VIOLATION;
         case SMB_STATUS_NOT_SUPPORTED:
             return FS_UNSUPPORTED;
         case SMB_STATUS_CONNECTION_FAILED:
@@ -574,23 +580,24 @@ static void smbfs_dir_close(fs_dir *dir)
     v->host.free(dir);
 }
 
-static fs_status smbfs_file_open(fs_volume *volume, const fs_entry *entry, fs_file **file)
+/**
+ * Opens a file for @p access, letting the server's other opens do what @p share says. Writing the share refuses gets
+ * reading, as DOS64 decides what a program may do with the file: its writes fail then.
+ */
+static fs_status open_file(smbfs_volume *v, const fs_entry *entry, uint32_t access, uint32_t share, fs_file **file)
 {
-    smbfs_volume *v = (smbfs_volume *)volume;
-
     if(entry->attributes & FS_ATTR_DIRECTORY) return FS_IS_DIRECTORY;
 
     fs_file *f = v->host.allocate(sizeof(fs_file));
 
     if(!f) return FS_NO_MEMORY;
 
-    // DOS64 decides what a program may do with the file; the share is asked for as much as it gives.
-    smb_status status = smb_create(v->client, v->tree, path_of(v, entry->id), SMB_ACCESS_READ | SMB_ACCESS_WRITE, 0,
-                                   SMB_FILE_OPEN, SMB_FILE_NON_DIRECTORY_FILE, &f->fid, NULL);
+    smb_status status = smb_create_shared(v->client, v->tree, path_of(v, entry->id), access, share, 0, SMB_FILE_OPEN,
+                                          SMB_FILE_NON_DIRECTORY_FILE, &f->fid, NULL);
 
-    if(status == SMB_STATUS_ACCESS_DENIED)
-        status = smb_create(v->client, v->tree, path_of(v, entry->id), SMB_ACCESS_READ, 0, SMB_FILE_OPEN,
-                            SMB_FILE_NON_DIRECTORY_FILE, &f->fid, NULL);
+    if(status == SMB_STATUS_ACCESS_DENIED && access != SMB_ACCESS_READ)
+        status = smb_create_shared(v->client, v->tree, path_of(v, entry->id), SMB_ACCESS_READ, share, 0, SMB_FILE_OPEN,
+                                   SMB_FILE_NON_DIRECTORY_FILE, &f->fid, NULL);
 
     if(status != SMB_STATUS_SUCCESS)
     {
@@ -603,6 +610,28 @@ static fs_status smbfs_file_open(fs_volume *volume, const fs_entry *entry, fs_fi
     *file      = f;
     return FS_OK;
 }
+
+/** An open of DOS64's own, as for its passwords: as much as the share gives, shared with every other open. */
+static fs_status smbfs_file_open(fs_volume *volume, const fs_entry *entry, fs_file **file)
+{
+    return open_file((smbfs_volume *)volume, entry, SMB_ACCESS_READ | SMB_ACCESS_WRITE,
+                     SMB_FILE_SHARE_READ | SMB_FILE_SHARE_WRITE | SMB_FILE_SHARE_DELETE, file);
+}
+
+/** A program's open: its access, and its sharing mode as the share access the server's other clients meet. */
+static fs_status smbfs_file_open_shared(fs_volume *volume, const fs_entry *entry, unsigned access, unsigned sharing,
+                                        fs_file **file)
+{
+    uint32_t wants =
+        ((access & FS_OPEN_READ) ? SMB_ACCESS_READ : 0) | ((access & FS_OPEN_WRITE) ? SMB_ACCESS_WRITE : 0);
+    uint32_t share =
+        ((sharing & FS_SHARE_READ) ? SMB_FILE_SHARE_READ : 0) | ((sharing & FS_SHARE_WRITE) ? SMB_FILE_SHARE_WRITE : 0);
+
+    return open_file((smbfs_volume *)volume, entry, wants ? wants : SMB_ACCESS_READ, share, file);
+}
+
+static fs_status smbfs_file_lock(fs_file *file, uint64_t start, uint64_t length, bool lock)
+{ return smbfs_status(smb_lock(file->volume->client, file->volume->tree, file->fid, start, length, lock)); }
 
 static fs_status smbfs_file_read(fs_file *file, uint64_t offset, void *buffer, size_t length, size_t *done)
 {
@@ -817,6 +846,9 @@ const fs_driver smbfs_driver = {
     .set_attributes = smbfs_set_attributes,
     .set_times      = smbfs_set_times,
     .flush          = smbfs_flush,
+
+    .file_open_shared = smbfs_file_open_shared,
+    .file_lock        = smbfs_file_lock,
 };
 
 fs_status smbfs_mount(smb_client *client, uint32_t tree, const char *label, const smbfs_host *host, fs_volume **volume)
