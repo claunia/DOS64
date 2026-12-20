@@ -3,10 +3,11 @@
 Locks the computer until its password is typed, so that it can be left
 running without anyone using it.
 
-LOCK password
+LOCK [password]
 
   password  What unlocks it: up to 12 letters, digits or signs, in
-            either case.
+            either case. Without it, while system security is on, the
+            User Key or the Master Key does (see <LOGIN>).
 
 While it is locked, the screen shows LOCK.TXT, with a field for the
 password, and the keyboard answers to nothing else: not to Ctrl+C or
@@ -26,14 +27,16 @@ screens of DR-DOS 6's LOCK can be used.
 
 Backspace takes the last character typed back and Esc all of them.
 
-Without a password, LOCK says that one is needed and does not lock the
-computer: DOS64 has no system security yet whose key it could take. A
-password longer than 12 characters, or of several words, is refused.
+Without a password, LOCK takes the system security's keys, the User Key
+or the Master Key, as LOGIN does at start-up; when security is not on, it
+says that a password is needed and does not lock the computer. A password
+given to LOCK is the only one that unlocks it, the keys not. A password
+longer than 12 characters, or of several words, is refused.
 
 LOCK ends with exit code 0 when the computer was unlocked, or 1 when it
 was not locked.
 
-Related: <PASSWORD>
+Related: <LOGIN>, <PASSWORD>
 .page Examples
   LOCK GONE4LUNCH
 Locks the computer until GONE4LUNCH, or gone4lunch, is typed.

@@ -646,6 +646,9 @@ C:\DOS64` at the end of its CONFIG.SYS, with mtools, and a small program of the 
    first partition becomes type C6h and holds the key, and C:\DOS64\USER.SYS is made. Started again, LOGIN asks, and
    `USER1` gives the prompt; so does `MASTER1`. With MASTER1 the program turns it off: the type is 06h again.
 5. **Nothing else gets in.** While LOGIN waits, Ctrl+C, Ctrl+Break and Ctrl+Alt+Del change nothing.
+6. **LOCK takes the keys.** With security on, `LOCK` alone locks the computer and `user1`, or `MASTER1`, unlocks
+   it; `LOCK ABC` refuses `user1` with LOCK.ERR, and only ABC unlocks it. With security off, `LOCK` alone says a
+   password must be given.
 
 ## Expected result
 

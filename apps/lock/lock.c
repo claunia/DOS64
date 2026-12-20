@@ -23,8 +23,8 @@
  * LOCK password shows LOCK.TXT, beside LOCK.EXE, with the password's field where it says <PASSWORD>, and keeps the
  * keyboard to itself with the keyboard's secure mode until the password, up to 12 characters in either case, is
  * typed; after a wrong one it shows LOCK.ERR until Enter. Both are text with ANSI's colours and cursor movements, which
- * lib/ansi's screens draw, with or without ANSI.SYS. Until LOGIN gives the system a key, the
- * password is LOCK's argument.
+ * lib/ansi's screens draw, with or without ANSI.SYS. Without a password, while system security is on, the User Key or
+ * the Master Key unlocks it (D243).
  */
 
 #include <ctype.h>
@@ -41,9 +41,10 @@
 static void usage(void)
 {
     printf("Locks the computer until its password is typed.\n\n"
-           "LOCK password\n\n"
+           "LOCK [password]\n\n"
            "  password  What unlocks it: up to 12 letters, digits or signs, in\n"
-           "            either case.\n\n"
+           "            either case. Without it, while system security is on, the\n"
+           "            User Key or the Master Key does.\n\n"
            "While it is locked, LOCK shows LOCK.TXT, kept beside LOCK.EXE, and keeps\n"
            "every key, Ctrl+Alt+Del too, until the password is typed and Enter\n"
            "pressed; a wrong one shows LOCK.ERR.\n");
@@ -65,13 +66,16 @@ int main(int argc, char **argv)
         return 0;
     }
 
-    if(argc < 2)
+    // Without a password, the system security's keys unlock it, while it is on (D243).
+    dos64_security_info security;
+
+    if(argc < 2 && (dos64_security_get(&security) < 0 || !security.on))
     {
         printf("A password must be given to lock the computer, as system security is not on.\n");
         return 1;
     }
 
-    if(argc > 2 || strlen(argv[1]) > ANSI_SCREEN_FIELD)
+    if(argc > 2 || (argc == 2 && strlen(argv[1]) > ANSI_SCREEN_FIELD))
     {
         printf("Invalid password: it is one word of 12 characters at most.\n");
         return 1;
@@ -83,7 +87,7 @@ int main(int argc, char **argv)
 
     snprintf(directory, sizeof(directory), "%.*s", slash ? (int)(slash - argv[0] + 1) : 0, argv[0]);
 
-    const char *password = argv[1];
+    const char *password = argc > 1 ? argv[1] : NULL;
     size_t      locked_length, error_length;
     char       *locked = ansi_screen_load(
         directory, "LOCK.TXT",
@@ -112,7 +116,8 @@ int main(int argc, char **argv)
         ansi_screen_draw(&s, locked, locked_length);
         ansi_screen_read(&s, typed);
 
-        if(same_password(typed, password)) break;
+        // The User Key or the Master Key, DOS64_SECURITY_USER or DOS64_SECURITY_MASTER.
+        if(password ? same_password(typed, password) : dos64_security_key(typed) > 0) break;
 
         ansi_screen_draw(&s, wrong, error_length);
         ansi_screen_wait_enter(&s);

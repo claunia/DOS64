@@ -962,7 +962,7 @@ hardware or feature does not apply).
         takes the User Key or the Master Key, or only the Master Key when DOS64 did not start from a secured
         partition, and `LOGIN.ERR` after a wrong one; `LOGIN` alone shows the security directory and `LOGIN dirpath`
         changes it; its HELP topic and a LEMU scenario with a disk DR DOS 6 secured
-  - [ ] `LOCK` without a password takes the User Key or the Master Key when security is on
+  - [x] `LOCK` without a password takes the User Key or the Master Key when security is on
 - [x] CONFIG.SYS: DR-DOS 6's `HIBUFFERS`, `HIDEVICE`, `HIDOS` and `HIINSTALL`, its names of `BUFFERSHIGH`,
       `DEVICEHIGH`, `DOS=HIGH` and `INSTALLHIGH`
 - [ ] CONFIG.SYS: DR-DOS 6's directives that DOS64 does not take yet (User Guide, chapter 11): `CHAIN`, `DRIVPARM`,

@@ -4304,4 +4304,5 @@ is on (D242), takes the User Key or the Master Key; when DOS64 did not start fro
 only a Master Key, which opens its disk; without either it does nothing. It draws LOGIN.TXT and LOGIN.ERR, from the
 security directory, as LOCK draws its screens (D240), with lib/ansi's `screen.c`, and keeps the keyboard secure while it
 waits, so that Ctrl+C cannot skip it. DOS64's LOGIN.TXT and LOGIN.ERR are its own, in `\DOS64`, the security directory
-until LOGIN is given another.
+until LOGIN is given another. LOCK without a password takes the same keys while security is on, as DR DOS 6's did; a
+password given to LOCK is then the only one that unlocks it.
