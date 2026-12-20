@@ -173,6 +173,9 @@ bool find_program(const char *name, char *path, size_t size);
 /** The prompt, from PROMPT or $P$G. */
 void show_prompt(void);
 
+/** True when drive @p drive, 0 for A:, is there: false for a letter with no drive, as a USB disk's once pulled out. */
+bool drive_there(int drive);
+
 /** Reads a command line with 4DOS's editing keys and history; false when there is no more input. */
 bool read_command_line(char *out, size_t size);
 

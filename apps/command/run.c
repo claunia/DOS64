@@ -238,14 +238,33 @@ static bool try_in(const char *directory, const char *name, bool has_extension, 
     return false;
 }
 
+bool drive_there(int drive)
+{
+    dos64_disk_info  disk;
+    dos64_drive_info info;
+
+    // A drive with a disk behind it answers without its media being looked at; a SUBST drive or a share has no
+    // disk, and says whether it is there with its volume's information.
+    return dos64_ioctl(drive + 1, DOS64_IOCTL_DISK_INFO, (uint64_t)&disk) >= 0 ||
+           dos64_get_drive_info(drive + 1, &info) != -DOS64_E_INVALID_DRIVE;
+}
+
+/** The drive a path names, or the current one. */
+static int drive_of_path(const char *path)
+{
+    return path && isalpha((unsigned char)path[0]) && path[1] == ':' ? toupper((unsigned char)path[0]) - 'A'
+                                                                     : (int)dos64_get_drive();
+}
+
 bool find_program(const char *name, char *path, size_t size)
 {
     const char *last          = strrchr(name, '\\');
     const char *base          = last ? last + 1 : name;
     bool        has_extension = strchr(base, '.') != NULL;
 
-    // A name with a path, or found in the current directory.
-    if(try_in(NULL, name, has_extension, path, size)) return true;
+    // A name with a path, or found in the current directory. A drive that has gone is not looked in: each try
+    // there would ask "Abort, Retry, Fail?", once for each extension.
+    if(drive_there(drive_of_path(name)) && try_in(NULL, name, has_extension, path, size)) return true;
 
     if(last || strchr(name, ':')) return false;
 
@@ -262,7 +281,7 @@ bool find_program(const char *name, char *path, size_t size)
             memcpy(directory, list, n);
             directory[n] = '\0';
 
-            if(try_in(directory, name, has_extension, path, size)) return true;
+            if(drive_there(drive_of_path(directory)) && try_in(directory, name, has_extension, path, size)) return true;
         }
 
         list = end ? end + 1 : NULL;
@@ -472,7 +491,7 @@ static int dispatch(char *command)
     if(!find_program(name, path, sizeof(path)))
     {
         // A program in a folder whose password was not given is there, but not to be run.
-        if(dos64_get_attributes(name) == -DOS64_E_INVALID_PASSWORD)
+        if(drive_there(drive_of_path(name)) && dos64_get_attributes(name) == -DOS64_E_INVALID_PASSWORD)
         {
             system_result(-DOS64_E_INVALID_PASSWORD);
             password_refused(name);
@@ -951,6 +970,18 @@ void show_prompt(void)
     char                     expanded[LINE_MAX_BYTES], cwd[PATH_BYTES];
     int                      drive = (int)dos64_get_drive();
     dos64_time               t     = {0};
+
+    // The drive DOS64 was working on has gone, as a USB disk pulled out: MS-DOS's prompt for it, until another drive
+    // is chosen or it comes back.
+    if(!drive_there(drive))
+    {
+        unsigned row, column, shape;
+
+        if(dos64_video_get_cursor(0, &row, &column, &shape) >= 0 && column) out_write("\r\n", 2);
+
+        out_write("Current drive is no longer valid>", 33);
+        return;
+    }
 
     // The default is $n$g on A: and B:, $p$g elsewhere.
     if(!prompt) prompt = drive < 2 ? "$n$g" : "$p$g";

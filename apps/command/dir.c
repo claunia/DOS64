@@ -781,7 +781,12 @@ static void list_name(dir_state *state, const char *name)
 
     if(!state->any && !state->stop)
     {
-        if(first_failure != -DOS64_E_INVALID_PASSWORD || !password_refused(name))
+        // A drive that is not there, or no longer after "Not ready reading drive" was failed, has no files to find.
+        int drive = name[0] && name[1] == ':' ? toupper((unsigned char)name[0]) - 'A' : (int)dos64_get_drive();
+
+        if(!drive_there(drive))
+            err_print("Invalid drive specification \"%c:\"\n", 'A' + drive);
+        else if(first_failure != -DOS64_E_INVALID_PASSWORD || !password_refused(name))
             err_print("File not found \"%s\"\n", name);
 
         state->grand = before;
