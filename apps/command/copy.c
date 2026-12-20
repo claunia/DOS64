@@ -208,7 +208,13 @@ static bool copy_data(copy_state *state, const char *source, const char *target,
         return false;
     }
 
-    char   *buffer = malloc(65536);
+    // Long enough for a fast disk to work at its speed, short enough for a diskette to show its progress.
+    enum
+    {
+        COPY_BYTES = 256 * 1024
+    };
+
+    char   *buffer = malloc(COPY_BYTES);
     int64_t got    = 0;
     bool    ok     = buffer != NULL;
     bool    ended  = false;
@@ -221,7 +227,7 @@ static bool copy_data(copy_state *state, const char *source, const char *target,
     if(total > 0) dos64_seek(input, 0, DOS64_SEEK_SET);
     if(progress) progress_draw(0, (unsigned long long)total);
 
-    while(ok && !ended && !shell.interrupted && (got = dos64_read(input, buffer, 65536)) > 0)
+    while(ok && !ended && !shell.interrupted && (got = dos64_read(input, buffer, COPY_BYTES)) > 0)
     {
         // Text ends at Ctrl-Z.
         char *end = state->ascii ? memchr(buffer, 0x1A, (size_t)got) : NULL;
