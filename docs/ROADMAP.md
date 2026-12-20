@@ -1892,3 +1892,6 @@ Wanted someday, not scheduled in any milestone.
       WRP, the Web Rendering Proxy, which renders pages as pictures with click maps on another computer: built with
       the SDK on DOS64's sockets, graphics modes, keyboard and mouse, as an additional program in `C:\APPS\ARCHAIC`
       with its own package (D247) and its HELP topic
+- [ ] `FORMAT` makes XDF diskettes, as XDFCOPY formats its targets already: a switch giving XDF's format on the floppy
+      controller's drives, 1.86M on a 3.5" high density diskette and 1.52M on a 5.25" one, with its HELP topic's
+      page and `/?`
