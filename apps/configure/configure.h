@@ -42,6 +42,7 @@ typedef enum
     FILE_AUTOEXEC,  ///< AUTOEXEC.BAT, in the boot drive's root.
     FILE_UNDELETE,  ///< UNDELETE.INI, in \DOS64: the drives' delete protection.
     FILE_NETCFG,    ///< NET.CFG, in \DOS64: the network cards' addresses.
+    FILE_LOADER,    ///< LOADER.INI, \EFI\DOS64 where the loader is: the EFI System partition, usually (D262).
     FILE_COUNT
 } configure_file_id;
 
@@ -51,6 +52,7 @@ typedef struct
     char        path[300];  ///< Where it is.
     char        backup[300];
     bool        exists;    ///< Whether it was there; one that was not is made when something goes in it.
+    bool        loader;    ///< On the loader's volume, through lib/efiboot, not a DOS file.
     config_text original;  ///< As it was read.
     config_text text;      ///< As it will be written: the original with the choices put in.
 } configure_file;
@@ -164,11 +166,15 @@ bool configure_sound(void);
 /** Whether ANSI.SYS is chosen in the Screen category, or loaded by CONFIG.SYS before it is seen. */
 bool configure_ansi(void);
 
+/** Whether the kernel's log is to write to COM1, as the Loader category chooses: the Serial ports leave COM1 to it. */
+bool configure_log_serial(void);
+
 /** The network card drivers chosen, as configure_network() takes them, by name without extension: their number. */
 unsigned configure_network_drivers(const char **names, unsigned max);
 
 /** The subjects, in the order of their pages. */
-extern const configure_subject configure_command, configure_country, configure_disks, configure_hardware,
-    configure_network_subject, configure_startup, configure_screen, configure_serial, configure_system, configure_time;
+extern const configure_subject configure_command, configure_country, configure_loader, configure_disks,
+    configure_hardware, configure_network_subject, configure_startup, configure_screen, configure_serial,
+    configure_system, configure_time;
 
 #endif  // DOS64_CONFIGURE_H

@@ -34,6 +34,7 @@
 #include <string.h>
 
 #include <dos64/dos64.h>
+#include <efiboot/efiboot.h>
 #include <tui/dos64.h>
 #include <tui/tui.h>
 
@@ -42,9 +43,10 @@
 struct configure configure;
 
 /** The subjects, in the order their pages come. */
-static const configure_subject *const subjects[] = {
-    &configure_country,         &configure_time,   &configure_screen, &configure_system,  &configure_hardware,
-    &configure_network_subject, &configure_serial, &configure_disks,  &configure_command, &configure_startup};
+static const configure_subject *const subjects[] = {&configure_country,         &configure_time,   &configure_screen,
+                                                    &configure_system,          &configure_loader, &configure_hardware,
+                                                    &configure_network_subject, &configure_serial, &configure_disks,
+                                                    &configure_command,         &configure_startup};
 
 #define SUBJECTS   (sizeof(subjects) / sizeof(subjects[0]))
 #define MAX_PAGES  256
@@ -456,7 +458,8 @@ static void make_changes(void)
         unsigned        at = changes.count;
 
         changes.changed[f] = false;
-        snprintf(heading, sizeof(heading), "%s%s:", file->path, file->exists ? "" : " (a new file)");
+        snprintf(heading, sizeof(heading), "%s%s%s:", file->path, file->loader ? ", where the loader is" : "",
+                 file->exists ? "" : " (a new file)");
         add_change(heading);
         config_text_diff(&file->original, &file->text, add_line, &changes.changed[f]);
 
@@ -552,6 +555,19 @@ static bool write_file(const configure_file *file)
 
     if(!data) return false;
 
+    // Where the loader is, as LOADER.INI: the old one is kept beside it, as the DOS files' are.
+    if(file->loader)
+    {
+        size_t old_length;
+        char  *old = file->exists ? config_text_write(&file->original, &old_length) : NULL;
+        bool   ok  = (!old || efiboot_write_file(file->backup, (const uint8_t *)old, old_length)) &&
+                     efiboot_write_file(file->path, (const uint8_t *)data, length);
+
+        free(old);
+        free(data);
+        return ok;
+    }
+
     if(file->exists)
     {
         dos64_delete(file->backup);
@@ -613,6 +629,23 @@ static void locate(const char *program)
     snprintf(path, sizeof(path), "%s\\NET.CFG", configure.directory);
     snprintf(backup, sizeof(backup), "%s\\NET.BAK", configure.directory);
     read_file(FILE_NETCFG, "NET.CFG", path, backup);
+
+    // LOADER.INI is on the volume the firmware started the loader from, the EFI System partition usually (D262).
+    configure_file *loader = &configure.files[FILE_LOADER];
+    size_t          size;
+    uint8_t        *data = efiboot_read_file("\\EFI\\DOS64\\LOADER.INI", &size);
+
+    loader->name   = "LOADER.INI";
+    loader->loader = true;
+    loader->exists = data != NULL;
+    snprintf(loader->path, sizeof(loader->path), "\\EFI\\DOS64\\LOADER.INI");
+    snprintf(loader->backup, sizeof(loader->backup), "\\EFI\\DOS64\\LOADER.BAK");
+
+    if(!config_text_read(&loader->original, data ? (const char *)data : "", size))
+        config_text_read(&loader->original, "", 0);
+
+    config_text_copy(&loader->text, &loader->original);
+    free(data);
 }
 
 int main(int argc, char **argv)

@@ -1182,7 +1182,7 @@ Programs that are part of DOS64: they go in `C:\DOS64`, each has its HELP topic,
   - [x] `MIXER /LOAD` when a sound driver is chosen, and MAXVIEW started at the end of `AUTOEXEC.BAT`
   - [x] The serial ports DOS64 finds: each one's speed, parity, data and stop bits and handshake, as `MODE COMn`
         lines, except a port the kernel's log has
-  - [ ] The loader's settings: `LOADER.INI` read and written on the EFI System partition through `lib/efiboot`, as
+  - [x] The loader's settings: `LOADER.INI` read and written on the EFI System partition through `lib/efiboot`, as
         SYS writes the loader there; the log on the serial port, the screen or nowhere, which the loader passes to
         the kernel (the backlog's `log=serial` item), and the graphics mode kept or chosen
   - [ ] The VDM's settings: `VDM.EXE` lists every setting it has, with its section, default and the values it takes,

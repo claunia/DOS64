@@ -76,10 +76,11 @@ Video page shows the display as the EDID DOS64 uses describes it.
 
 LOADER.INI is read before DOS64.SYS is loaded, so it is on the loader's own
 volume. As the EFI System partition gets no drive letter in DOS64, the file
-is best edited from the firmware's shell or another system; on a disk
-without an EFI System partition it is C:\EFI\DOS64\LOADER.INI.
+is best changed with CONFIGURE, in its Loader category, which finds the
+loader's volume; on a disk without an EFI System partition it is
+C:\EFI\DOS64\LOADER.INI.
 
-Related: <BOOT>, <SYS>, <MODE>, <CONFIG.SYS>
+Related: <BOOT>, <SYS>, <CONFIGURE>, <MODE>, <CONFIG.SYS>
 .page Examples
   resolution=1280x800
     Starts DOS64 in the mode closest to 1280 by 800 pixels.

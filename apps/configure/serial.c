@@ -21,7 +21,8 @@
  * @brief CONFIGURE's Serial ports category: each serial port's speed, framing, flow control and timeout, MODE COMn in
  * AUTOEXEC.BAT.
  *
- * A page for each port the kernel finds, but COM1 while the kernel's log writes to it (D068). A port's values come
+ * A page for each port the kernel finds, but COM1 while the kernel's log is to write to it (D068, D262), as the Loader
+ * category chooses. A port's values come
  * from its MODE line, or without one from what it is set to now; a MODE line is written only when they change, with
  * the switches CONFIGURE does not ask for, as RETRY=, kept.
  */
@@ -49,9 +50,6 @@ static struct
     port_settings ports[PORTS], was[PORTS];
     char          rest[PORTS][80];  ///< The MODE line's other switches.
 } c;
-
-/** Whether the kernel's log has COM1, which it writes to without the port's buffers (D068). */
-static bool log_on_com1(void) { return true; }
 
 static void from_port(unsigned n, const dos64_port_settings *p)
 {
@@ -274,7 +272,9 @@ static void apply(void)
     }
 }
 
-static bool port_shown(unsigned n) { return c.present[n] && !(n == 0 && log_on_com1()); }
+/// COM1 is the kernel log's, which writes to it without the port's buffers (D068), unless LOADER.INI sends it
+/// elsewhere.
+static bool port_shown(unsigned n) { return c.present[n] && !(n == 0 && configure_log_serial()); }
 
 #define PORT_PAGES(n)                                                     \
     static int  port_page_##n(bool first) { return port_page(n, first); } \

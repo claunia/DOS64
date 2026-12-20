@@ -16,7 +16,7 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
-# Builds CONFIGURE.EXE with the DOS64 SDK, and with it lib/tui, lib/nls and lib/hwmatch.
+# Builds CONFIGURE.EXE with the DOS64 SDK, and with it lib/tui, lib/nls, lib/hwmatch, lib/shell and lib/efiboot.
 
 cmake_minimum_required(VERSION 3.25)
 project(configure LANGUAGES C)
@@ -30,13 +30,24 @@ add_executable(configure
     disks.c
     edit.c
     hardware.c
+    loader.c
     network.c
     screen.c
     serial.c
     startup.c
     system.c
     time.c
+    "${lib}/base/src/crc32.c"
     "${lib}/base/src/string.c"
+    "${lib}/efiboot/src/efiboot.c"
+    "${lib}/efiboot/src/esp.c"
+    "${lib}/fs/src/aliases.c"
+    "${lib}/fs/src/fat.c"
+    "${lib}/fs/src/fat_format.c"
+    "${lib}/fs/src/format_common.c"
+    "${lib}/fs/src/fs.c"
+    "${lib}/fs/src/names.c"
+    "${lib}/fs/src/path.c"
     "${lib}/hwmatch/src/catalog.c"
     "${lib}/hwmatch/src/dos64.c"
     "${lib}/hwmatch/src/hwids.c"
@@ -46,13 +57,15 @@ add_executable(configure
     "${lib}/nls/src/dbcs.c"
     "${lib}/nls/src/dbcsfile.c"
     "${lib}/nls/src/nls.c"
+    "${lib}/part/src/part.c"
+    "${lib}/part/src/security.c"
     "${lib}/shell/src/prompt.c"
     "${lib}/tui/backend/dos64.c"
     "${lib}/tui/src/dialog.c"
     "${lib}/tui/src/menu.c"
     "${lib}/tui/src/screen.c")
-target_include_directories(configure PRIVATE "${lib}/base/include" "${lib}/hwmatch/include" "${lib}/nls/include"
-                                             "${lib}/shell/include" "${lib}/tui/include"
-                                             "${CMAKE_CURRENT_SOURCE_DIR}")
+target_include_directories(configure PRIVATE "${lib}/base/include" "${lib}/efiboot/include" "${lib}/fs/include"
+                                             "${lib}/hwmatch/include" "${lib}/nls/include" "${lib}/part/include"
+                                             "${lib}/shell/include" "${lib}/tui/include" "${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_options(configure PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
 set_target_properties(configure PROPERTIES OUTPUT_NAME CONFIGURE SUFFIX ".EXE" C_STANDARD 17)

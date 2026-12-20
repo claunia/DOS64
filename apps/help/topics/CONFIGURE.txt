@@ -54,6 +54,15 @@ Settings DOS64 ignores
                   ignores: whether to take them out.
 A setting left at its default has no line.
 
+Loader, LOADER.INI on the volume the loader starts from:
+Start-up log      log=: the serial port COM1, the screen, both, or nowhere.
+                  Off COM1, it is offered in Serial ports.
+Graphics mode     resolution=: the firmware's mode, or a size the loader
+                  takes the closest mode to.
+Firmware's runtime services
+                  runtime=off, for firmware that stops while starting.
+Display's EDID    edid=dump, to write the display's EDIDs beside it.
+
 Hardware:
 Drivers           The drivers in \DOS64 that declare their hardware, as
                   INSTALLHW finds them, each with the hardware it fits:
@@ -79,11 +88,11 @@ File server       SERVER in AUTOEXEC.BAT, the SMB file server; NET SHARE
                   and NET USER give it its shares and accounts.
 
 Serial ports:
-COM1 to COM4      For each serial port DOS64 finds, but COM1, which the
-                  kernel's log has: its speed, parity, data bits, stop
-                  bits, flow control (N none, X XON/XOFF, H RTS and CTS)
-                  and timeout, from its MODE line or what it is set to
-                  now. MODE COMn in AUTOEXEC.BAT, written when they
+COM1 to COM4      For each serial port DOS64 finds, but COM1 while the
+                  kernel's log is to go to it: its speed, parity, data
+                  bits, stop bits, flow control (N none, X XON/XOFF, H RTS
+                  and CTS) and timeout, from its MODE line or what it is
+                  set to now. MODE COMn in AUTOEXEC.BAT, written when they
                   change; RETRY= and the switches not asked for are kept.
 
 Disks:
@@ -135,13 +144,15 @@ a letter goes to the next item that starts with it. Pages that do not
 apply are passed over: the code page's when the country has only one.
 .page Notes
 CONFIGURE changes only the lines of its settings: every other line of
-CONFIG.SYS, AUTOEXEC.BAT, \DOS64\UNDELETE.INI and \DOS64\NET.CFG stays as
-it was, but for NET.CFG's Protocol TCPIP sections, which are written anew
-when a card's address changes, keeping the options CONFIGURE does not ask
-for. With a boot menu's blocks, CONFIG.SYS's settings go in its common
-part, before the first block or in a [COMMON] block. The old files are kept
-as CONFIG.BAK, AUTOEXEC.BAK, UNDELETE.BAK and NET.BAK; a file that was not
-there is made.
+CONFIG.SYS, AUTOEXEC.BAT, \DOS64\UNDELETE.INI, \DOS64\NET.CFG and
+LOADER.INI stays as it was, but for NET.CFG's Protocol TCPIP sections,
+which are written anew when a card's address changes, keeping the options
+CONFIGURE does not ask for. With a boot menu's blocks, CONFIG.SYS's
+settings go in its common part, before the first block or in a [COMMON]
+block. The old files are kept as CONFIG.BAK, AUTOEXEC.BAK, UNDELETE.BAK,
+NET.BAK and LOADER.BAK; a file that was not there is made. LOADER.INI is in
+\EFI\DOS64 on the volume the firmware started the loader from, usually the
+EFI System partition, which has no drive letter.
 
 CONFIG.SYS and AUTOEXEC.BAT are those of the drive DOS64 started from. The
 settings take effect when DOS64 starts again.
@@ -149,4 +160,4 @@ settings take effect when DOS64 starts again.
 Related: <CONFIG.SYS>, <COUNTRY>, <KEYB>, <TZ>, <RTC>, <NTP>, <MODE>,
 <ANSI.SYS>, <INSTALLHW>, <NE2000.SYS>, <UNDELETE>, <MIRROR>, <XDF>,
 <IPCONFIG>, <SERVER>, <LOGIN>, <MIXER>, <MAXVIEW>, <PROMPT>,
-<AUTOEXEC.BAT>
+<LOADER.INI>, <AUTOEXEC.BAT>
