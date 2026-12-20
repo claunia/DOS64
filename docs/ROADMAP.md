@@ -1125,7 +1125,7 @@ Programs that are part of DOS64: they go in `C:\DOS64`, each has its HELP topic,
   - [ ] `ZSTD.EXE`: zstd's own program (`programs/`), its files, directories and times on DOS64's calls, with
         `UNZSTD` and `ZSTDCAT`
   - [ ] `LZIP.EXE`: lzip's program, its files and times on DOS64's calls
-  - [ ] `GZIP.EXE`: GNU gzip's program, its files and times on DOS64's calls, with `GUNZIP` and `ZCAT'
+  - [ ] `GZIP.EXE`: GNU gzip's program, its files and times on DOS64's calls, with `GUNZIP` and `ZCAT`
 - [ ] `WGET.EXE`: a port of GNU Wget, built with the SDK on DOS64's sockets and TLS client (mbedTLS, `\DOS64\CERTS`)
       in place of POSIX's and OpenSSL's, as the other ports are
 - [ ] Hashing programs in `\DOS64`: `MD5DEEP`, `SHA1DEEP`, `SHA256DEEP` and `XXHDEEP` (xxHash's XXH64), with
