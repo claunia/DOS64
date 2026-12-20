@@ -4653,3 +4653,11 @@ appends that volume's device path, and `DOS64_SYS_LOADER_VOLUME` (0x031C) tells 
 volume without one such as the EFI System partition, its disk and sectors. lib/efiboot's `efiboot_read_file()` and
 `efiboot_write_file()` then use the drive's files, so that the file system's caches stay right, or mount the volume
 from its disk; CONFIGURE's Loader category changes LOADER.INI through them, keeping the old one as LOADER.BAK.
+
+### D263: The VDM lists its settings for CONFIGURE
+
+2026-12-20. `VDM /SETTINGS file` writes every setting DOSBox Staging and the VDM register, once they all are and before
+anything starts: `[section]` lines, then a line a setting with its name, type (bool, int, hex, double, string or list),
+default, the values it takes separated by `|`, and its help, separated by tabs, the help's line ends as `\n`, in ASCII
+without DOSBox's markup. Deprecated settings are left out. CONFIGURE runs it at start-up, so its VDM category always
+has the settings of the VDM that is installed, help included, without a copy of them to keep in step.

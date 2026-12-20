@@ -58,8 +58,25 @@ static std::string program_path()
     return {line, end};
 }
 
+/** The second word of the VDM's command line, or nothing. */
+static std::string second_word()
+{
+    const char *line = dos64_get_pib()->command_line;
+
+    if(!line) return {};
+
+    line += strspn(line, " \t");
+    line += strcspn(line, " \t");
+    line += strspn(line, " \t");
+
+    return {line, line + strcspn(line, " \t")};
+}
+
 std::vector<std::string> VDM_ProgramConfigs()
 {
+    // Every setting is known by now, and nothing has started: VDM /SETTINGS lists them and ends here.
+    VDM_MaybeWriteSettings(program_path(), second_word());
+
     const std::filesystem::path program = program_path();
     std::vector<std::string>    configs;
 

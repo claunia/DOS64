@@ -88,6 +88,10 @@ Staging's default. The settings most often changed:
 VDM.INI's own comments list them too. DOSBox's own drives are not used
 (automount = off): the drives are DOS64's.
 
+VDM /SETTINGS file writes every setting the VDM has to the file, one line
+a setting under its [section]: its name, type, default, the values it
+takes and its help, separated by tabs, for programs to read.
+
 A program's own settings: a program may have settings that override
 VDM.INI, as a PIF file did, in the same format:
   \DOS64\VDM\PROGRAMS\NAME.INI  For NAME.EXE or NAME.COM wherever it is.
