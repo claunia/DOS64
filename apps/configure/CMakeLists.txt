@@ -27,6 +27,7 @@ add_executable(configure
     configure.c
     country.c
     edit.c
+    screen.c
     "${lib}/base/src/string.c"
     "${lib}/nls/src/codepages.c"
     "${lib}/nls/src/console.c"

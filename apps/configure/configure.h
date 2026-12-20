@@ -117,6 +117,6 @@ int configure_choice_page(const char *title, const char *explanation, const char
                           unsigned count, unsigned *chosen, bool first);
 
 /** The subjects, in the order of their pages. */
-extern const configure_subject configure_country;
+extern const configure_subject configure_country, configure_screen;
 
 #endif  // DOS64_CONFIGURE_H

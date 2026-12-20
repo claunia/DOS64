@@ -1153,14 +1153,15 @@ Programs that are part of DOS64: they go in `C:\DOS64`, each has its HELP topic,
   - [x] `WGET`, from `wget.texi`'s Invoking chapter
 - [ ] `CONFIGURE`, a text-mode configuration program on `lib/tui`, a wizard like DR-DOS's SETUP, whose name does not
       clash with `SETUP`, which installs DOS64. Back and Next go to any page at any time, and every choice made is
-      remembered; the last page shows every change it will make, file by file, before it writes anything (D259)
+      remembered; every page explains what its setting does, and the pages come in categories, as many pages as each
+      needs; the last page shows every change it will make, file by file, before it writes anything (D259)
   - [x] Its frame: the wizard's pages on `lib/tui`, the configuration read from `CONFIG.SYS`, `AUTOEXEC.BAT` and
         `NET.CFG` and written back with every other line kept (unit tested), its HELP topic; the code page, the
         keyboard layout and the screen mode (D259)
   - [x] The wizard's pages in files of their own by subject, pages shown only when they apply (the network's when a
         network driver is chosen, the mixer's when a sound driver is), and the last page listing the lines each file
         gains, loses or changes
-  - [ ] The screen: the default text mode, 80x25, 80x43 or 80x50, and `ANSI.SYS`
+  - [x] The screen: the default text mode, 80x25, 80x43 or 80x50, and `ANSI.SYS`
   - [ ] Every kernel setting `CONFIG.SYS` takes as a directive: `BREAK`, `BUFFERS`, `FILES`, `LASTDRIVE`, `STACKS`,
         `DOS`, `NUMLOCK`, `SHELL`, `SWITCHES`, `COUNTRY` and the others that are not menu or flow statements, each
         with what it is now and its default
