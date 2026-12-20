@@ -63,6 +63,9 @@ deleted.
 
 Exit codes: 0 done, 1 a file could not be put back or an invalid parameter.
 
+DOS64.PWD, the hidden file in which DOS64 keeps the passwords of a FAT32
+or exFAT directory's files (see <PASSWORD>), is never listed or recovered.
+
 Related: <MIRROR>, <DEL>, <UNFORMAT>
 .page Examples
   UNDELETE /S

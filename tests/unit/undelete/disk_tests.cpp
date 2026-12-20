@@ -43,7 +43,10 @@ std::string pattern(size_t size, int seed)
     return data;
 }
 
-/** A volume with \DIR holding three files, of which two are deleted. */
+/**
+ * A volume with \DIR holding three files, of which two are deleted, and the kernel's passwords file, deleted too,
+ * which UNDELETE never lists (D239).
+ */
 struct Deleted
 {
     Image      image;
@@ -74,18 +77,21 @@ struct Deleted
             EXPECT_EQ(fs_fat_driver.mount(&device, &volume), FS_OK);
         }
 
-        fs_entry root, dir, a, b, c;
+        fs_entry root, dir, a, b, c, passwords;
 
         volume->driver->root(volume, &root);
         EXPECT_EQ(volume->driver->create(volume, &root, "DIR", FS_ATTR_DIRECTORY, &dir), FS_OK);
         write(dir, "A long file name.txt", pattern(5000, 1), &a);
         write(dir, "SHORT.DAT", pattern(700, 2), &b);
         write(dir, "KEEP.TXT", pattern(100, 3), &c);
+        write(dir, "DOS64.PWD", pattern(61, 4), &passwords);
 
         EXPECT_EQ(fs_lookup(volume, &dir, "A long file name.txt", &a), FS_OK);
         EXPECT_EQ(volume->driver->remove(volume, &a), FS_OK);
         EXPECT_EQ(fs_lookup(volume, &dir, "SHORT.DAT", &b), FS_OK);
         EXPECT_EQ(volume->driver->remove(volume, &b), FS_OK);
+        EXPECT_EQ(fs_lookup(volume, &dir, "DOS64.PWD", &passwords), FS_OK);
+        EXPECT_EQ(volume->driver->remove(volume, &passwords), FS_OK);
         fs_unmount(volume);
         volume = nullptr;
     }

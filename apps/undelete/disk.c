@@ -370,10 +370,24 @@ static void fat_entries(const uint8_t *data, size_t bytes, fat_visit visit, void
 
         count = 0;
 
+        // The file the kernel keeps passwords in (D239) is no program's: it is neither listed nor recovered.
+        if(!memcmp(e + 1, "OS64   PWD", 10) && (deleted || e[0] == 'D')) continue;
+
         if(!(e[11] & 0x08) && visit(context, e, name, deleted)) break;
     }
 
     free(name);
+}
+
+/** Whether a long name is DOS64.PWD's, in any case. */
+static bool passwords_file(const char *name)
+{
+    const char *want = "DOS64.PWD";
+
+    for(; *name && *want; name++, want++)
+        if(toupper((unsigned char)*name) != *want) return false;
+
+    return !*name && !*want;
 }
 
 /** exFAT's entry sets, live or deleted, whose checksum is right as it was when they were written. */
@@ -422,6 +436,13 @@ static void exfat_entries(const uint8_t *data, size_t bytes, exfat_visit visit, 
 
         for(uint32_t i = 0; i < length && 2 + i / 15 < entries; i++)
             put_unit(name, &n, get16(e + (2 + i / 15) * 32 + 2 + (i % 15) * 2));
+
+        // The file the kernel keeps passwords in (D239) is no program's: it is neither listed nor recovered.
+        if(passwords_file(name))
+        {
+            at += entries * 32;
+            continue;
+        }
 
         if(visit(context, e, entries, name, deleted)) break;
 
