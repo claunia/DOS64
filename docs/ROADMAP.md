@@ -1146,7 +1146,7 @@ Programs that are part of DOS64: they go in `C:\DOS64`, each has its HELP topic,
       by hashdeep on Linux (D258)
 - [ ] The ported programs' manuals as their HELP topics: each upstream manpage (Wget's manual, from which its manpage
       is made) converted into the program's topic, every switch and note of it there, as the program behaves on DOS64
-  - [ ] `BZIP2`, from `bzip2.1`
+  - [x] `BZIP2`, from `bzip2.1`
   - [ ] `ZSTD`, from `zstd.1`
   - [ ] `LZIP`, from `lzip.1`
   - [ ] `GZIP`, from `gzip.1`

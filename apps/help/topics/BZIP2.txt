@@ -1,53 +1,120 @@
 .topic BZIP2 BUNZIP2 BZCAT
 .title BZIP2
-Compresses files with the Burrows-Wheeler block sorting algorithm, which
-packs text better than ZIP's deflate does, or expands them again.
+Compresses files with the Burrows-Wheeler block sorting algorithm and
+Huffman coding, which packs text much better than the LZ77 family of
+compressors, ZIP's deflate among them, or expands them again.
 
 BZIP2 [switches] [filenames]
 BUNZIP2 [switches] [filenames]
-BZCAT [switches] [filenames]
+BZCAT [-s] [filenames]
 
-  -z  Compresses: each file becomes its name with .bz2 added.
-  -d  Decompresses: name.bz2 becomes name, name.tbz name.tar.
-  -c  Writes to standard output, and keeps the files.
-  -k  Keeps the input files, which are otherwise deleted.
-  -f  Overwrites output files, and works on files it otherwise passes over.
-  -t  Tests that compressed files are whole, writing nothing.
-  -q  Says only what went wrong.
-  -v  Tells how much each file shrank; -vv and more tell more.
-  -s  Uses less memory to decompress, and is slower.
+  -z, --compress
+      Compresses, whatever name the program was started by.
+  -d, --decompress
+      Decompresses, whatever name the program was started by.
+  -c, --stdout
+      Writes to standard output, and keeps the files.
+  -t, --test
+      Checks that compressed files are whole: decompresses them and
+      throws the result away.
+  -f, --force
+      Overwrites output files. When decompressing, files that are not
+      compressed ones are passed through as they are, as GZIP does.
+  -k, --keep
+      Keeps the input files, which are otherwise deleted.
+  -s, --small
+      Uses less memory: decompresses with 2.5 bytes for each byte of
+      block, at half the speed, and compresses with 200 KB blocks.
+  -q, --quiet
+      Leaves out warnings; errors are still told.
+  -v, --verbose
+      Tells how much each file shrank; -vv and more tell more, down to
+      the details of the sorting.
   -1 .. -9
-      The block size, 100 KB to 900 KB: -9, the default, packs best.
+      The block size when compressing, 100 KB to 900 KB; -9, the
+      default, packs best. --fast is -1 and --best -9. Decompressing
+      takes the size the file was compressed with.
   --  Takes the names that follow as names, even those that start with -.
-  -L  Shows the license; -V the version.
+  -L, --license, -V, --version
+      Shows the version and the license.
+  --repetitive-fast, --repetitive-best
+      Taken, and ignored: the sorting no longer needs them.
 
 BUNZIP2 is BZIP2 -d, and BZCAT is BZIP2 -dc, which writes the expanded
 files to the screen or to a pipe.
 .page Notes
-Without names, BZIP2 compresses, or expands, standard input to standard
-output, which must not be the screen for compressed data. Names may have
-* and ?, which BZIP2 itself expands, as COMMAND.COM leaves them to the
-programs.
+Each file named is replaced by its compressed copy, its name with .bz2
+added, which keeps its date and time and its read-only, hidden and system
+attributes. Names may have * and ?, which BZIP2 itself expands, as
+COMMAND.COM leaves them to the programs. An existing output file is left
+as it is unless -f is given.
 
-The output gets the input's date and time, and its read-only, hidden and
-system attributes. An existing output file is left as it is unless -f is
-given; the input is deleted once its output is whole, unless -k or -c is
-given. A file that is not a compressed one is passed over by BUNZIP2,
-with a message.
+Decompressing, the original name is guessed from the compressed one:
+name.bz2 and name.bz become name, name.tbz2 and name.tbz become name.tar,
+and any other name gets .out added, with a message. Files that are not
+compressed by bzip2 are passed over, with a warning.
 
-The switches may be put in the BZIP2 or BZIP environment variable too,
-as SET BZIP2=-k makes every BZIP2 keep its input.
+Without names, BZIP2 compresses standard input to standard output, and
+BUNZIP2 decompresses it; compressed data is never written to the screen
+or read from the keyboard. With -c several files go to standard output
+one after the other: their compressed files make one stream, which
+decompresses into the files joined. A file made of compressed files
+joined decompresses, and tests, the same way.
+
+Every file is compressed, even when it grows: files of less than about a
+hundred bytes do, as the format costs some 50 bytes, and random data,
+such as other compressors' files, grows by about 0.5%. A 32-bit CRC of
+each block makes sure the decompressed data is the original: a damaged
+file goes unnoticed about once in four billion files, but one found
+cannot be mended.
+
+Switches are taken from the BZIP2 and BZIP environment variables first,
+then from the command line: SET BZIP2=-k makes every BZIP2 keep its
+input.
 
 BZIP2 is bzip2 1.0.8, by Julian Seward, under its own BSD-style license,
-in \DOS64\LICENSES\DOS64. Its format is the same everywhere: files
-packed by bzip2 on Linux expand here, and the other way round.
+in \DOS64\LICENSES\DOS64. Its format is the same everywhere, and the
+same as every version's since 0.9.0: files packed by bzip2 on Linux
+expand here, and the other way round. bzip2recover, which saves the
+whole blocks of a damaged file, is not part of DOS64.
 
 Exit codes: 0 when all went well; 1 for a problem with the environment,
-such as a file not found; 2 for a damaged compressed file; 3 for an
-internal error, such as running out of memory.
+such as a file not found, a wrong switch or an I/O error; 2 for a
+damaged compressed file; 3 for an internal error, such as running out of
+memory.
 
 Related: <GZIP>, <ZSTD>, <LZIP>
+.page Memory
+bzip2 compresses in blocks: -1 to -9 choose 100,000 to 900,000 bytes. The
+block size is kept in the compressed file, so decompressing needs only
+the memory that size asks for, and -1 to -9 change nothing then. The
+memory needed is about:
 
+  Compressing:    400 KB + 8 x the block size
+  Decompressing:  100 KB + 4 x the block size,
+                  or 100 KB + 2.5 x the block size with -s
+
+  Switch  Compressing  Decompressing  With -s  14 files of 3,141,622 bytes
+    -1      1200 KB       500 KB      350 KB          914,704
+    -2      2000 KB       900 KB      600 KB          877,703
+    -3      2800 KB      1300 KB      850 KB          860,338
+    -4      3600 KB      1700 KB     1100 KB          846,899
+    -5      4400 KB      2100 KB     1350 KB          845,160
+    -6      5200 KB      2500 KB     1600 KB          838,626
+    -7      6100 KB      2900 KB     1850 KB          834,096
+    -8      6800 KB      3300 KB     2100 KB          828,642
+    -9      7600 KB      3700 KB     2350 KB          828,642
+
+The last column is the size of the Calgary corpus's text files compressed
+with each block size: most of what a bigger block gains comes from its
+first two or three hundred KB. A file smaller than a block only uses the
+memory its size needs: 20,000 bytes with -9 use about 560 KB to compress
+and 180 KB to decompress.
+
+The block size hardly changes the speed. Files of very long runs of the
+same few characters compress more slowly, up to ten times; decompressing
+does not. bzip2 goes all over its memory, so it runs fastest on
+processors with large caches.
 .page Examples
   BZIP2 REPORT.TXT
     Makes REPORT.TXT.bz2 and deletes REPORT.TXT.
@@ -58,5 +125,11 @@ Related: <GZIP>, <ZSTD>, <LZIP>
   BUNZIP2 SOURCES.TAR.BZ2
     Gives back SOURCES.TAR.
 
+  BZIP2 -t BACKUP.BZ2
+    Checks that BACKUP.BZ2 is whole.
+
   BZCAT NOTES.TXT.BZ2 | MORE
     Shows the expanded text a screen at a time.
+
+  BZIP2 -c PART1.TXT PART2.TXT > BOTH.BZ2
+    Makes one compressed file that expands into both files joined.
