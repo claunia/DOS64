@@ -157,19 +157,37 @@ static fs_status directory_in(fs_volume *volume, fs_entry *directory, const char
     return status;
 }
 
-static bool write_on(fs_volume *volume, const uint8_t *data, size_t size)
+/** Writes @p path, as \EFI\BOOT\BOOTX64.EFI, on the volume, making its directories. */
+static bool write_on(fs_volume *volume, const char *path, const uint8_t *data, size_t size)
 {
     const fs_driver *d = volume->driver;
     fs_entry         directory, file;
     fs_file         *handle;
     size_t           done;
+    char             name[64];
 
-    if(d->root(volume, &directory) != FS_OK || directory_in(volume, &directory, "EFI") != FS_OK ||
-       directory_in(volume, &directory, "BOOT") != FS_OK)
-        return false;
+    if(d->root(volume, &directory) != FS_OK) return false;
 
-    if(fs_lookup(volume, &directory, "BOOTX64.EFI", &file) != FS_OK &&
-       d->create(volume, &directory, "BOOTX64.EFI", FS_ATTR_ARCHIVE, &file) != FS_OK)
+    // Each part of the path but the last is a directory.
+    for(;;)
+    {
+        while(*path == '\\') path++;
+
+        size_t length = strcspn(path, "\\");
+
+        if(!length || length >= sizeof(name)) return false;
+
+        memcpy(name, path, length);
+        name[length] = 0;
+        path += length;
+
+        if(!*path) break;
+
+        if(directory_in(volume, &directory, name) != FS_OK) return false;
+    }
+
+    if(fs_lookup(volume, &directory, name, &file) != FS_OK &&
+       d->create(volume, &directory, name, FS_ATTR_ARCHIVE, &file) != FS_OK)
         return false;
 
     if(d->file_open(volume, &file, &handle) != FS_OK) return false;
@@ -184,14 +202,15 @@ static bool write_on(fs_volume *volume, const uint8_t *data, size_t size)
     return ok;
 }
 
-static uint8_t *read_on(fs_volume *volume, size_t *size)
+/** Reads @p path from the volume, from malloc; NULL when it is not there. */
+static uint8_t *read_on(fs_volume *volume, const char *path, size_t *size)
 {
     const fs_driver *d = volume->driver;
     fs_entry         entry;
     fs_file         *handle;
     size_t           done;
 
-    if(fs_walk(volume, LOADER_PATH, &entry) != FS_OK || d->file_open(volume, &entry, &handle) != FS_OK) return NULL;
+    if(fs_walk(volume, path, &entry) != FS_OK || d->file_open(volume, &entry, &handle) != FS_OK) return NULL;
 
     uint8_t *data = malloc(entry.size ? entry.size : 1);
 
@@ -213,7 +232,7 @@ uint8_t *efiboot_read_loader(uint8_t disk, const efiboot_partition *esp, uint32_
 
     if(!volume) return NULL;
 
-    uint8_t *data = read_on(volume, size);
+    uint8_t *data = read_on(volume, LOADER_PATH, size);
 
     fs_unmount(volume);
     return data;
@@ -224,7 +243,7 @@ bool efiboot_write_loader(uint8_t disk, const efiboot_partition *esp, uint32_t s
 {
     disk_area  area   = {disk, esp->first, esp->sectors};
     fs_volume *volume = mount_esp(&area, sector_size, true);
-    bool       ok     = volume && write_on(volume, loader, size);
+    bool       ok     = volume && write_on(volume, LOADER_PATH, loader, size);
 
     if(volume) fs_unmount(volume);
 
@@ -299,4 +318,130 @@ efiboot_status efiboot_place(char drive, const uint8_t *loader, size_t size, boo
 
     placed->entry = true;
     return EFIBOOT_OK;
+}
+
+/// Other files where the loader is.
+
+/**
+ * Where the loader is: its drive's letter, A, in @p letter when it has one, else the disk area of its volume, usually
+ * the EFI System partition, which has no letter. False when DOS64 does not know it.
+ */
+static bool find_place(char *letter, disk_area *area, uint32_t *sector_size)
+{
+    dos64_loader_volume_info volume;
+    dos64_disk_info          disk;
+
+    *letter = 0;
+
+    if(dos64_loader_volume(&volume) < 0) return false;
+
+    if(volume.drive)
+    {
+        *letter = (char)('A' + volume.drive - 1);
+        return true;
+    }
+
+    if(dos64_ioctl(volume.disk, DOS64_IOCTL_DISK_INFO, (uint64_t)&disk) < 0) return false;
+
+    *area        = (disk_area){volume.disk, volume.first_sector, volume.sectors};
+    *sector_size = disk.sector_size;
+    return true;
+}
+
+uint8_t *efiboot_read_file(const char *path, size_t *size)
+{
+    disk_area area;
+    uint32_t  sector_size;
+    char      drive;
+
+    *size = 0;
+
+    if(!find_place(&drive, &area, &sector_size)) return NULL;
+
+    if(!drive)
+    {
+        fs_volume *volume = mount_esp(&area, sector_size, false);
+
+        if(!volume) return NULL;
+
+        uint8_t *data = read_on(volume, path, size);
+
+        fs_unmount(volume);
+        return data;
+    }
+
+    char  name[300];
+    FILE *in;
+
+    snprintf(name, sizeof(name), "%c:%s", drive, path);
+
+    if(!(in = fopen(name, "rb"))) return NULL;
+
+    uint8_t *data = NULL;
+    size_t   used = 0, capacity = 0;
+
+    for(;;)
+    {
+        if(used == capacity)
+        {
+            uint8_t *more = realloc(data, capacity = capacity ? capacity * 2 : 4096);
+
+            if(!more)
+            {
+                free(data);
+                fclose(in);
+                return NULL;
+            }
+
+            data = more;
+        }
+
+        size_t n = fread(data + used, 1, capacity - used, in);
+
+        used += n;
+
+        if(!n) break;
+    }
+
+    fclose(in);
+    *size = used;
+    return data;
+}
+
+bool efiboot_write_file(const char *path, const uint8_t *data, size_t size)
+{
+    disk_area area;
+    uint32_t  sector_size;
+    char      drive;
+
+    if(!find_place(&drive, &area, &sector_size)) return false;
+
+    if(!drive)
+    {
+        fs_volume *volume = mount_esp(&area, sector_size, false);
+        bool       ok     = volume && write_on(volume, path, data, size);
+
+        if(volume) fs_unmount(volume);
+
+        return ok;
+    }
+
+    // The drive's own directories, as \EFI\DOS64.
+    char name[300];
+
+    snprintf(name, sizeof(name), "%c:%s", drive, path);
+
+    for(char *slash = strchr(name + 3, '\\'); slash; slash = strchr(slash + 1, '\\'))
+    {
+        *slash = 0;
+        dos64_mkdir(name);
+        *slash = '\\';
+    }
+
+    FILE *out = fopen(name, "wb");
+    bool  ok  = out && fwrite(data, 1, size, out) == size;
+
+    if(out && fclose(out) != 0) ok = false;
+
+    return ok;
 }

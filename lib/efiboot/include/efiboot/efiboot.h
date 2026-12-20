@@ -18,7 +18,8 @@
  */
 /**
  * @file efiboot.h
- * @brief UEFI boot entries, which SYS and SETUP make: a volume's Boot#### load option, BootOrder, and listing them.
+ * @brief UEFI boot entries, which SYS and SETUP make: a volume's Boot#### load option, BootOrder, and listing them;
+ * the loader and the files beside it, as LOADER.INI, which CONFIGURE changes.
  */
 
 #ifndef DOS64_EFIBOOT_EFIBOOT_H
@@ -95,5 +96,17 @@ typedef struct
  */
 efiboot_status efiboot_place(char drive, const uint8_t *loader, size_t size, bool boot_entry, bool make_default,
                              efiboot_placed *placed);
+
+// ----- Other files beside the loader
+
+/**
+ * Reads @p path, as \EFI\DOS64\LOADER.INI, from the volume the firmware started the loader from (D262): through its
+ * drive when it has a letter, else straight from its disk, as the EFI System partition has none. From malloc, its size
+ * in @p size; NULL when it is not there.
+ */
+uint8_t *efiboot_read_file(const char *path, size_t *size);
+
+/** Writes @p path where efiboot_read_file() reads it, making its directories. */
+bool efiboot_write_file(const char *path, const uint8_t *data, size_t size);
 
 #endif  // DOS64_EFIBOOT_EFIBOOT_H
