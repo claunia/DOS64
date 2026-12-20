@@ -1130,7 +1130,107 @@ DOS64 a computer the iPhone trusts, from what libimobiledevice and usbmuxd show 
 **Exit criteria:** on real hardware, a recent iPhone with Personal Hotspot shows the Trust prompt once, then gets
 DHCP, PING and DNS through `IPHETH.SYS` each time it is plugged in.
 
-## M22. Bluetooth
+## M22. Claunia's Rapid BASIC
+
+Claunia's Rapid BASIC, `RBASIC.EXE`, is a clone of QBasic 1.1 with all its features: the language, its IDE and its
+debugger. It also compiles programs to executables. `QBASIC.COM` only runs `RBASIC.EXE`, so that `QBASIC` starts it,
+as the user asked. Its sources live in `apps/rbasic/`, and its unit tests in `tests/unit/rbasic/` compile them from
+there (D154). Like the rest of DOS64 it is written from documentation and observed behaviour, compared with QBasic 1.1
+from the MS-DOS 6.22 reference media; QBasic's code is never used.
+
+### Design
+
+- [ ] A decision that revisits D017 and the exclusion of `QBASIC` in M17: RBASIC replaces it, and `QBASIC.COM` runs
+      `RBASIC.EXE`; update M17's exclusions to match
+- [ ] A decision on how RBASIC runs and compiles programs: the form a program takes once parsed (tokens or a tree, as
+      QBasic checks each line when it is typed), the interpreter that runs it, and the compiler's back end (its own
+      x86-64 code and PE32+ writer with the runtime linked in, so that it needs no SDK, or LLVM through the SDK's
+      clang and lld)
+
+### Language
+
+- [ ] Lexer and parser for QBasic 1.1's language: line numbers and labels, keywords, type suffixes (`%`, `&`, `!`, `#`,
+      `$`), `DEFINT` and the other `DEFtype` statements, constants, and every statement and function; syntax errors with
+      QBasic's messages; unit tested
+- [ ] Values and variables: INTEGER, LONG, SINGLE, DOUBLE, variable and fixed-length STRING, user types with `TYPE`,
+      `DIM` and `REDIM` with bounds, `$STATIC` and `$DYNAMIC` arrays, `ERASE`, `SHARED`, `STATIC` and `COMMON`;
+      QBasic's rules for numeric conversion, overflow and rounding; unit tested
+- [ ] Control flow: `IF` in one line and in blocks, `SELECT CASE`, `FOR`, `DO` and `WHILE` loops, `GOTO`, `GOSUB` and
+      `RETURN`, `ON ... GOTO` and `ON ... GOSUB`, `SUB` and `FUNCTION` with their parameters by reference and by value,
+      recursion, `DEF FN`, `DECLARE`, `END`, `STOP` and `SYSTEM`; unit tested
+- [ ] Strings and numbers: every string and math function (`MID$` as a statement too, `INSTR`, `LTRIM$`, `STR$`,
+      `VAL`, `HEX$`, `OCT$`, `MKI$` and `CVI` and the other conversions, `RND` and `RANDOMIZE` as QBasic computes
+      them), and `PRINT USING`'s formats; unit tested
+- [ ] Errors and events: `ON ERROR GOTO`, `RESUME`, `ERR`, `ERL`, `ERROR`, QBasic's error numbers and messages, and
+      event trapping with `ON TIMER`, `ON KEY`, `ON PLAY`, `ON COM`, `ON STRIG` and `ON PEN`, checked between
+      statements; unit tested
+
+### Console, files and devices
+
+- [ ] Text screen: `PRINT`, `INPUT`, `LINE INPUT`, `INKEY$`, `INPUT$`, `LOCATE`, `CSRLIN`, `POS`, `COLOR`, `CLS`,
+      `WIDTH` (40 and 80 columns, 25, 43 and 50 lines), `VIEW PRINT`, `SCREEN` as a function, and the function key line
+      with `KEY`
+- [ ] Files: `OPEN` in every mode (`INPUT`, `OUTPUT`, `APPEND`, `RANDOM` with `FIELD`, `GET` and `PUT`, `BINARY`),
+      `LOCK` and `UNLOCK`, `SEEK`, `EOF`, `LOF`, `LOC`, `FREEFILE`, `WRITE #`, `KILL`, `NAME`, `FILES`, `MKDIR`,
+      `CHDIR`, `RMDIR`, `SHELL`, `ENVIRON`, `COMMAND$`, and the devices `CONS:`, `SCRN:`, `KYBD:`, `LPT1:` and
+      `COM1:` with its options; long file names where DOS64 takes them; unit tested where no device is needed
+- [ ] Time: `DATE$`, `TIME$` as functions and statements, `TIMER`, `SLEEP`
+
+### Graphics, sound and hardware
+
+- [ ] Graphics modes: `SCREEN` 1, 2, 7, 8, 9, 10, 11, 12 and 13 on DOS64's graphics surfaces (D021), with
+      `PSET`, `PRESET`, `LINE` with boxes and styles, `CIRCLE` with arcs and aspect, `PAINT` with tiles, `DRAW`'s
+      language, `GET` and `PUT` with QBasic's array layout and its actions, `POINT`, `VIEW`, `WINDOW`, `PMAP`,
+      `PALETTE`, `PALETTE USING` and `PCOPY` with the screen pages; unit tested on surfaces in memory
+- [ ] Sound: `BEEP`, `SOUND` and `PLAY`'s music language, in the foreground and the background, through the kernel's
+      beeps and the mixer (D163, D167)
+- [ ] Hardware: `PEEK`, `POKE`, `DEF SEG`, `VARPTR`, `VARSEG`, `SADD`, `BLOAD` and `BSAVE` on a model of the
+      memory DOS programs know (the BIOS data area, the text and graphics memory at A000h and B800h, the program's
+      own variables), `INP`, `OUT` and `WAIT` on the ports QBasic programs use (the palette, the PC speaker, the
+      keyboard), `STICK` and `STRIG` on the joystick, `PEN`, and `CALL ABSOLUTE`'s 16-bit machine code, or an
+      explanation where it cannot run
+
+### IDE
+
+- [ ] The editor in QBasic's look, on `lib/tui`: the menus and dialogs, the View and Immediate windows and the split
+      view, each `SUB` and `FUNCTION` in its own view and the `SUBs` list (F2), keywords put in capitals and lines
+      checked as they are typed, the clipboard, Find and Change, the output screen (F4), and the mouse
+- [ ] Files: New, Open, Save, Save As and Print, programs in QBasic's text format and the files it saves, and the
+      `/RUN`, `/EDITOR`, `/B`, `/G`, `/H`, `/MBF` and `/NOHI` switches
+- [ ] Help on the language, as QBasic's help: the contents, an index, a topic for each keyword with its syntax, its
+      details and an example, hyperlinks, `Shift+F1` and `F1` on a keyword; written for RBASIC, not copied
+
+### Debugger
+
+- [ ] Running and stepping: Start, Restart and Continue (F5), Step (F8) and Procedure Step (F10), Trace On, the
+      current statement highlighted, Set Next Statement, breakpoints (F9) and clearing them, and `Ctrl+Break`
+- [ ] The Immediate window runs statements in the stopped program's context, as QBasic's does
+
+### Compiler
+
+- [ ] RBASIC's runtime: the library a compiled program links, sharing its code with the interpreter (strings, numbers,
+      files, the screen, graphics, sound and the hardware model), built in `apps/rbasic/`
+- [ ] Code generation and linking as the design decision says, from the parsed program to a native DOS64 program
+      (D019) that behaves as the interpreted one, with the error and event handling it uses
+- [ ] Make EXE File in the Run menu and a command line switch, with the options QuickBASIC offers that apply (error
+      checking, event trapping, a stand-alone program)
+
+### QBASIC and testing
+
+- [ ] `QBASIC.COM` in `\DOS64`, which runs `RBASIC.EXE` with its command line, and the HELP topics of both with their
+      `/?` text
+- [ ] A suite of BASIC programs in `tests/`, each with the output it must give, run by the interpreter on the host in
+      the unit tests and compiled in LEMU, checked against QBasic 1.1 running in the VDM
+- [ ] LEMU scenario: open a program in the IDE, edit it, run it, stop at a breakpoint, step through it, change a
+      variable in the Immediate window, and compile it to an executable that runs from the prompt
+
+**Exit criteria:** the test suite gives the same output in RBASIC's interpreter, in its compiled programs and in QBasic
+1.1 in the VDM, the graphics and sound programs draw and play as QBasic's do, and `QBASIC` opens RBASIC's IDE, where a
+program is written, debugged and compiled to an executable that runs.
+
+---
+
+## M23. Bluetooth
 
 DOS64 talks to Bluetooth devices through the controllers built into laptops and the USB dongles, which are USB
 devices of Bluetooth's own class (HCI over USB). Paired devices are kept, and come back by themselves: a keyboard or a
@@ -1178,7 +1278,7 @@ and MIXER's test sound plays in the headphones; a device switched off and on aga
 
 ---
 
-## M23. Video drivers
+## M24. Video drivers
 
 DOS64 draws on the framebuffer the firmware's GOP leaves it, in the mode the loader chose before leaving UEFI's boot
 services (D012, D076), as Linux's efifb and simpledrm do: it works on every UEFI computer, but the mode cannot change
@@ -1289,7 +1389,7 @@ Wanted someday, not scheduled in any milestone.
       and the VDM's emulated PC speaker shown as another program's sound (D237)
 - [ ] USB isochronous transfers on xHCI, EHCI, OHCI and UHCI, which every host driver refuses today: a stream of
       transfers queued ahead, one each (micro)frame, with their lengths and status given back; the USB audio driver
-      and M22's headset microphones need them
+      and M23's headset microphones need them
 - [ ] USB audio devices: the USB Audio Class 1 and 2 (headsets, speakers, microphones and sound cards), their playback
       and capture streams as output and input devices of the kernel's mixer (D163) at the rates and formats they
       take, their volume and mute through their feature units, plugged in and out at any time; chosen with MIXER like
@@ -1323,9 +1423,6 @@ Wanted someday, not scheduled in any milestone.
 - [ ] btrfs, read-only, as `BTRFS.IFS`
 - [ ] A disk I/O speed benchmark in `tests/`: sequential and random reads and writes through the file system and
       the block layer, showing the throughput of each on the console
-- [ ] Claunia's Rapid BASIC, `RBASIC.EXE`: a clone of QBASIC with all its features, its IDE, debugger and language,
-      that also compiles programs to executables. `QBASIC.COM` only runs `RBASIC.EXE`, as the user asked, so that
-      `QBASIC` starts it. This revisits D017 and the exclusion of QBASIC in M17
 - [ ] `DEBUG` as a source-level debugger, in place of porting LLDB or GDB: it reads the debugging information the
       SDK puts in programs and DLLs (DWARF in PE32+ sections, and CodeView or PDB files where they are used) and
       offers symbols, source lines and stepping by line, step over, into and out, breakpoints on functions, lines and
