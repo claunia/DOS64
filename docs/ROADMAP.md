@@ -1116,6 +1116,11 @@ Wanted someday, not scheduled in any milestone.
       their environment, TSRs, loadable drivers, and C++. Ideas come from Microsoft's SDKs' samples (the Windows SDK,
       DirectX, the old Win32 and MS-DOS ones) and from everywhere else samples are found; each one small, commented and
       built with the SDK
+- [ ] The SDK's samples, built, go in `\DEV\SAMPLES` beside their sources, not in `\SAMPLES` at the root of the drive:
+      the staging, SETUP and the packages, and the docs, HELP topics and LEMU scenarios that name `\SAMPLES`
+- [ ] `sdk/samples/snake`: a simplified Snake, to show the APIs a game uses: the keyboard's events as keys are pressed
+      and let go (the backlog's keyboard event system call), a graphics mode drawn into, the timer pacing the game,
+      and beeps and audio for its sounds; small, commented, built with the SDK and put in `\DEV\SAMPLES`
 
 ---
 
