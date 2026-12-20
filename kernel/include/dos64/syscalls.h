@@ -308,6 +308,27 @@ extern "C"
 
 #define DOS64_PROTECT_PATTERNS 256  ///< Bytes of the Sentry's file patterns, with their terminator.
 
+/**
+ * (path): the password level of a file or directory, DR-DOS's rights word (D238, D239): DOS64_PASSWORD_* when PASSWORD
+ * set it, 0 without a password. The directories on the way need their passwords, given after their names.
+ */
+#define DOS64_SYS_PASSWORD_GET 0x0315
+
+/**
+ * (path, password, level): gives a file or directory @p password with @p level (DOS64_PASSWORD_*, or any rights word),
+ * or removes its password with level 0. A file or directory with a password needs it, after its name or as the
+ * global password, to be given another or none. Only the first eight characters of a password count, in either case.
+ * DOS64_E_INVALID_NAME for a blank password, the root and the file passwords are kept in.
+ */
+#define DOS64_SYS_PASSWORD_SET 0x0316
+
+/** (password): sets the global password, tried for every file and directory until it is removed; NULL removes it. */
+#define DOS64_SYS_PASSWORD_GLOBAL 0x0317
+
+#define DOS64_PASSWORD_DELETE 0x0111  ///< PASSWORD /D: deleting, renaming and changing attributes need the password.
+#define DOS64_PASSWORD_WRITE  0x0555  ///< /W: writing too.
+#define DOS64_PASSWORD_READ   0x0DDD  ///< /R, and /P on a directory: reading and going into it too.
+
 #define DOS64_APPEND_SEARCH      0x01  ///< /X: searching for files and running programs use the list too.
 #define DOS64_APPEND_PATH        0x02  ///< /PATH:ON: a name given with a drive or a directory goes through it too.
 #define DOS64_APPEND_ENVIRONMENT 0x04  ///< /E: the list is each program's APPEND variable, not the kernel's.

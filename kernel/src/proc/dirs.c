@@ -30,6 +30,7 @@
 #include <fs/names.h>
 
 #include "core/syscall.h"
+#include "dev/random.h"
 #include "fs/drives.h"
 #include "fs/vfs.h"
 #include "mm/kheap.h"
@@ -729,6 +730,87 @@ static int64_t sys_match_name(syscall_frame *frame)
     return fs_wildcard_match(pattern, name) ? 1 : 0;
 }
 
+static int64_t sys_password_get(syscall_frame *frame)
+{
+    char       path[PATH_BYTES];
+    fs_volume *volume;
+    fs_entry   entry, directory;
+    char       name[FS_NAME_MAX];
+    int        drive;
+    int64_t    status = lookup((const char *)SYSCALL_ARG0(frame), path, 0, NULL, &volume, &entry);
+
+    if(status < 0) return status;
+
+    fs_password kept;
+    fs_status   result = vfs_parent(path, &drive, &volume, &directory, name, sizeof(name));
+
+    // The root has none.
+    if(result == FS_NAME_INVALID) return 0;
+
+    if(result == FS_OK) result = fs_password_get(volume, &directory, &entry, &kept);
+
+    return result == FS_OK ? kept.rights : syscall_fs_error(result);
+}
+
+static int64_t sys_password_set(syscall_frame *frame)
+{
+    char            path[PATH_BYTES], password[FS_DRDOS_PASSWORD_LENGTH + 1] = "";
+    fs_volume      *volume;
+    fs_entry        entry, directory;
+    char            name[FS_NAME_MAX];
+    int             drive;
+    uint64_t        level = SYSCALL_ARG2(frame);
+    passwords_given given;
+
+    if(level > 0xFFFF) return SYSCALL_ERROR(DOS64_E_INVALID_PARAMETER);
+
+    // Only the first characters count: a longer one is cut, as DR-DOS cuts it.
+    if(level)
+    {
+        char    typed[64];
+        int64_t copied = user_string(typed, (const char *)SYSCALL_ARG1(frame), sizeof(typed));
+
+        if(copied < 0 && copied != SYSCALL_ERROR(DOS64_E_INVALID_NAME)) return copied;
+
+        typed[sizeof(typed) - 1] = '\0';
+        base_strlcpy(password, typed, sizeof(password));
+    }
+
+    // A password already there is needed to change it.
+    int64_t status =
+        lookup((const char *)SYSCALL_ARG0(frame), path,
+               FS_DRDOS_NEEDS_READ | FS_DRDOS_NEEDS_WRITE | FS_DRDOS_NEEDS_DELETE, &given, &volume, &entry);
+
+    if(status < 0) return status;
+
+    fs_status result = vfs_parent(path, &drive, &volume, &directory, name, sizeof(name));
+
+    if(result != FS_OK) return syscall_fs_error(result == FS_NOT_DIRECTORY ? FS_NAME_INVALID : result);
+
+    uint8_t salt[FS_PASSWORD_SALT];
+
+    random_bytes(salt, sizeof(salt));
+
+    return syscall_fs_error(fs_password_set(volume, &directory, &entry, (uint16_t)level, password, salt));
+}
+
+static int64_t sys_password_global(syscall_frame *frame)
+{
+    char typed[64] = "";
+
+    if(SYSCALL_ARG0(frame))
+    {
+        int64_t copied = user_string(typed, (const char *)SYSCALL_ARG0(frame), sizeof(typed));
+
+        if(copied < 0 && copied != SYSCALL_ERROR(DOS64_E_INVALID_NAME)) return copied;
+
+        typed[sizeof(typed) - 1] = '\0';
+    }
+
+    vfs_set_global_password(typed);
+    return 0;
+}
+
 void dirs_init(void)
 {
     syscall_register(DOS64_SYS_FIND_FIRST, sys_find_first);
@@ -747,4 +829,7 @@ void dirs_init(void)
     syscall_register(DOS64_SYS_TRUENAME, sys_truename);
     syscall_register(DOS64_SYS_SHORT_NAME, sys_short_name);
     syscall_register(DOS64_SYS_MATCH_NAME, sys_match_name);
+    syscall_register(DOS64_SYS_PASSWORD_GET, sys_password_get);
+    syscall_register(DOS64_SYS_PASSWORD_SET, sys_password_set);
+    syscall_register(DOS64_SYS_PASSWORD_GLOBAL, sys_password_global);
 }
