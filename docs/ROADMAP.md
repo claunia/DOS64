@@ -1128,12 +1128,12 @@ Programs that are part of DOS64: they go in `C:\DOS64`, each has its HELP topic,
   - [x] `GZIP.EXE`: GNU gzip's program, its files and times on DOS64's calls, with `GUNZIP` and `ZCAT` (D256)
 - [ ] `WGET.EXE`: a port of GNU Wget, built with the SDK on DOS64's sockets and TLS client (mbedTLS, `\DOS64\CERTS`)
       in place of POSIX's and OpenSSL's, as the other ports are
-- [ ] Hashing programs in `\DOS64`: `MD5DEEP`, `SHA1DEEP`, `SHA256DEEP` and `XXHDEEP` (xxHash's XXH64), with
+- [x] Hashing programs in `\DOS64`: `MD5DEEP`, `SHA1DEEP`, `SHA256DEEP` and `XXHDEEP` (xxHash's XXH64), with
       hashdeep's options: `-r` into subdirectories, `-c` the algorithms of a run, `-k` files of known hashes, matching
       (`-m`, `-x`, `-M`, `-X`, `-w`), audit (`-a`, `-v`), names (`-l` relative, `-b` bare, `-f` a list of files),
       `-z` sizes, `-p` piecewise hashing, `-s` and `-e`, and hashdeep's file format; MD5, SHA-1 and SHA-256 from
       Mbed TLS, xxHash as a `third_party` submodule; their HELP topics and a LEMU scenario that checks hashes made
-      by hashdeep on Linux
+      by hashdeep on Linux (D258)
 - [ ] `CONFIGURE`, a text-mode configuration program, a wizard like DR-DOS's SETUP, whose name does not clash with
   `SETUP`, which installs DOS64: it shows the current configuration and asks for the code page, the keyboard
   layout, the screen mode (80x25, 80x50), the time zone (`TZ=`, a zone of IANA's database chosen from
