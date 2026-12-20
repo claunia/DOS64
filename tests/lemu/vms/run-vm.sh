@@ -75,6 +75,8 @@
 #               which records silence, for recording tests
 #   BAD_SECTORS blank variant: sectors of the second disk that fail to read, separated by blanks, for SCANDISK's
 #               surface scan (default: none)
+#   COM2        any variant: QEMU's character device for COM2, such as tcp:127.0.0.1:5102,nodelay=on to join it to
+#               another computer's serial port, for FILELINK (default: the file <variant>-com2.log)
 #
 # The VM is named dos64-<variant>. COM1 is also logged to build/<preset>/lemu/<variant>-serial.log, COM2 goes to
 # <variant>-com2.log for the tests of the COMn devices, and each variant
@@ -112,7 +114,7 @@ args=(
     -drive "if=pflash,format=raw,readonly=on,file=$ovmf_code"
     -drive "if=pflash,format=raw,file=$vars"
     -serial "file:$state/$variant-serial.log"
-    -serial "file:$state/$variant-com2.log"
+    -serial "${COM2:-file:$state/$variant-com2.log}"
     -device ahci,id=ahci
 )
 
