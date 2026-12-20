@@ -1693,6 +1693,12 @@ programs put what goes in `/usr/share` in `C:\APPS\SHARE`.
       holds from its magic numbers, with libmagic and its compiled magic database beside it, built with the SDK on
       DOS64's API: its POSIX calls (`mmap`, `getopt`, `regcomp` and `regexec` among them) replaced by DOS64's or by
       code of its own, as the other ports do, and its magic extended for DOS64's own formats where it lacks them
+- [ ] Add iperf3 (ESnet's, BSD-3-Clause) as a `third_party/iperf` submodule; document the pinned version
+- [ ] Build it as `IPERF3.EXE` with the SDK on DOS64's API (needs M15): client and server, TCP and UDP, reverse and
+      bidirectional tests, parallel streams, JSON output; its POSIX calls (sockets, `select`, `mmap`, timers) replaced
+      by DOS64's, and the thread it starts for each stream by one loop over all of them
+- [ ] LEMU scenario: `IPERF3 -c` measures TCP and UDP against an iperf3 server on the host, in both directions, and
+      the host's client measures against `IPERF3 -s`
 
 ## Backlog
 
