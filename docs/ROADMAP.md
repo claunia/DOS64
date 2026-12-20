@@ -1949,13 +1949,27 @@ programs put what goes in `/usr/share` in `C:\APPS\SHARE`.
 - [ ] Add Impulse Tracker (Jeffrey Lim's, BSD-3-Clause, `https://github.com/jthlim/impulse-tracker`) as a
       `third_party/impulse-tracker` submodule; document the pinned version and check that every part, its sound
       drivers, network drivers and documentation included, is under that license
-- [ ] Build `IT.EXE` and its sound drivers from source. Its build wants Turbo Assembler 4.1, Turbo Link 3.01 and
-      Borland MAKE 4.0, which are not free: first whether a free assembler and linker take its sources (JWasm or UASM,
-      Open Watcom's WLINK), in the build on the host or in the VDM, and what they would need changed
-- [ ] Ship it as an additional program run by the VDM, a 16-bit real-mode program with the VDM's Sound Blaster and
-      Gravis UltraSound, in `C:\APPS\IT` with its package (D247), its HELP topic and the program's documentation
-- [ ] LEMU scenario: `IT` starts in the VDM, loads and plays a module with the Sound Blaster driver, and LEMU's sound
-      tool hears it
+- [ ] Impulse Tracker, a native port: a 64-bit `IT.EXE` built with the SDK on DOS64's API, not the 16-bit program in
+      the VDM. Its sources are 16-bit real-mode assembly for Turbo Assembler that drive the hardware themselves, so
+      the port is their translation to C, module by module from `IT.ASM` and the `IT_*.ASM` files, keeping what the
+      program does: its screens, keys, editors, file formats (IT, S3M, MOD, XM and the samples it loads) and playback
+      as the original has them, checked against it running in the VDM. First a plan in the decision log: the order of
+      the modules and how far each is translated before the next
+- [ ] Impulse Tracker: the screen. Its 80x50 text screens, with the characters it redefines for its borders, sliders,
+      scopes and sample views, drawn on DOS64's console with its own font, or in a graphics mode through
+      `DOS64_SYS_VIDEO_MAP` where the console cannot load one; the keyboard through DOS64's key events, with the
+      keys IT reads from the scan codes, and the mouse through DOS64's
+- [ ] Impulse Tracker: the sound. Its software mixer, from its mixing sound drivers (interpolation, volume ramping
+      and the resonant filters included), translated to C, its output through `DOS64_SYS_AUDIO_*` (M16), so it plays
+      on every card DOS64 drives; the drivers for cards that mix themselves (the Gravis UltraSound's, the AWE32's)
+      are not ported. Rendering a song to a WAV file, as IT's disk writer does, with the same mixer
+- [ ] Impulse Tracker: MIDI output and input through DOS64's MIDI, where DOS64 has it, and the network jamming of
+      its network drivers through DOS64's sockets
+- [ ] Impulse Tracker: in `C:\APPS\IT` with its package (D247), its HELP topic, `/?` and the program's own
+      documentation; its configuration and the files it keeps in `C:\APPS\IT`
+- [ ] LEMU scenario: `IT` starts, loads a module, plays it, and LEMU's sound tool hears it; the pattern, sample and
+      instrument editors take keys and the mouse; a song saved and loaded again is the same; a WAV file rendered from
+      it is the sound played
 
 ## Backlog
 
