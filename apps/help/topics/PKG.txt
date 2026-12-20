@@ -56,7 +56,10 @@ Packages are installed on the drive DOS64 started from. Their records are
 in \DOS64\PACKAGES. FreeDOS's packages go in \FREEDOS, as FreeDOS lays them
 out, their sources only with /SOURCES; their programs, 16-bit, run in the
 VDM. While any is installed, AUTOEXEC.BAT adds \FREEDOS\BIN to the PATH: PKG
-adds the line with the first and takes it out with the last.
+adds the line with the first and takes it out with the last. The programs
+that come with DOS64 but are not part of it go in \APPS, each in a directory
+of its own, with their programs in \APPS\BIN, which AUTOEXEC.BAT adds to the
+PATH in the same way while any of them is installed.
 
 The repositories are directories, or http:// and https:// addresses, with
 the packages and their index, INDEX.INI, listed in \DOS64\PKG.INI by REPO

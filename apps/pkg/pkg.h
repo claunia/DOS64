@@ -123,6 +123,13 @@ bool pkg_fetch(const pkg_state *s, const repository *r, const char *file, char *
 int pkg_freedos_path(const pkg_state *s);
 
 /**
+ * Adds PATH %PATH%;X:\APPS\BIN to AUTOEXEC.BAT when an installed package has files in \APPS\BIN, the additional
+ * programs' executables (D247), and it lacks the line, or takes the line out when none has; returns as
+ * pkg_freedos_path.
+ */
+int pkg_apps_path(const pkg_state *s);
+
+/**
  * The text of the file at @p location, a path or an http:// or https:// address, from malloc; NULL, having said why
  * when it could not be fetched, when it cannot be had.
  */

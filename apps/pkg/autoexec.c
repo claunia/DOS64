@@ -18,8 +18,9 @@
  */
 /**
  * @file autoexec.c
- * @brief FreeDOS's \FREEDOS\BIN on the search path, which is AUTOEXEC.BAT's to set (D214): PKG adds its line when a
- * FreeDOS package is installed and takes it out when none is left.
+ * @brief The packages' directories on the search path, which is AUTOEXEC.BAT's to set (D214): PKG adds the line of
+ * FreeDOS's \FREEDOS\BIN when a FreeDOS package is installed, and that of the additional programs' \APPS\BIN when one
+ * of them is (D247), and takes each out when none is left.
  */
 
 #include <stdio.h>
@@ -30,13 +31,13 @@
 
 #include "pkg.h"
 
-/** Whether @p line, without its end, is the line that adds \FREEDOS\BIN, PKG's or the user's own. */
-static bool freedos_line(const char *line, size_t length, char drive)
+/** Whether @p line, without its end, is the line that adds @p directory, PKG's or the user's own. */
+static bool path_line(const char *line, size_t length, char drive, const char *directory)
 {
     char wanted[2][48];
 
-    snprintf(wanted[0], sizeof(wanted[0]), "PATH %%PATH%%;%c:\\FREEDOS\\BIN", drive);
-    snprintf(wanted[1], sizeof(wanted[1]), "SET PATH=%%PATH%%;%c:\\FREEDOS\\BIN", drive);
+    snprintf(wanted[0], sizeof(wanted[0]), "PATH %%PATH%%;%c:\\%s", drive, directory);
+    snprintf(wanted[1], sizeof(wanted[1]), "SET PATH=%%PATH%%;%c:\\%s", drive, directory);
 
     while(length && (*line == ' ' || *line == '\t' || *line == '@')) line++, length--;
 
@@ -48,12 +49,19 @@ static bool freedos_line(const char *line, size_t length, char drive)
     return false;
 }
 
-int pkg_freedos_path(const pkg_state *s)
+/** Whether @p path, a file of a package, is in \APPS\BIN. */
+static bool in_apps_bin(const char *path)
 {
-    bool wanted = false;
+    if(*path == '\\' || *path == '/') path++;
 
-    for(uint32_t i = 0; i < s->db.count && !wanted; i++) wanted = s->db.records[i].kind == PKG_KIND_FREEDOS;
+    if(dos64_strnicmp(path, "APPS", 4) || (path[4] != '\\' && path[4] != '/')) return false;
 
+    return !dos64_strnicmp(path + 5, "BIN", 3) && (path[8] == '\\' || path[8] == '/');
+}
+
+/** Adds the line that puts @p directory on the PATH, or takes it out, as @p wanted says; as pkg_freedos_path. */
+static int search_path(const pkg_state *s, const char *directory, bool wanted)
+{
     char path[16];
 
     snprintf(path, sizeof(path), "%c:\\AUTOEXEC.BAT", s->drive);
@@ -101,7 +109,7 @@ int pkg_freedos_path(const pkg_state *s)
 
         while(end < size && (text[end] == '\r' || text[end] == '\n') && end - at - length < 2) end++;
 
-        if(freedos_line(text + at, length, s->drive))
+        if(path_line(text + at, length, s->drive, directory))
             there = true;
         else
         {
@@ -125,7 +133,7 @@ int pkg_freedos_path(const pkg_state *s)
     {
         if(used && kept[used - 1] != '\n') used += (size_t)sprintf(kept + used, "\r\n");
 
-        used += (size_t)sprintf(kept + used, "PATH %%PATH%%;%c:\\FREEDOS\\BIN\r\n", s->drive);
+        used += (size_t)sprintf(kept + used, "PATH %%PATH%%;%c:\\%s\r\n", s->drive, directory);
     }
 
     // A file left with nothing in it, which PKG made for the line, goes.
@@ -146,4 +154,29 @@ int pkg_freedos_path(const pkg_state *s)
 
     free(kept);
     return ok ? (wanted ? 1 : 2) : -1;
+}
+
+int pkg_freedos_path(const pkg_state *s)
+{
+    bool wanted = false;
+
+    for(uint32_t i = 0; i < s->db.count && !wanted; i++) wanted = s->db.records[i].kind == PKG_KIND_FREEDOS;
+
+    return search_path(s, "FREEDOS\\BIN", wanted);
+}
+
+int pkg_apps_path(const pkg_state *s)
+{
+    bool wanted = false;
+
+    for(uint32_t i = 0; i < s->db.count && !wanted; i++)
+    {
+        const pkg_record *r = &s->db.records[i];
+
+        if(r->kind == PKG_KIND_FREEDOS) continue;
+
+        for(uint32_t f = 0; f < r->manifest.file_count && !wanted; f++) wanted = in_apps_bin(r->manifest.files[f].path);
+    }
+
+    return search_path(s, "APPS\\BIN", wanted);
 }

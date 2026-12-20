@@ -16,11 +16,13 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
-# Unit tests for lib/pkg, and for PKG's reading of FreeDOS's FDNPKG.CFG.
+# Unit tests for lib/pkg, and for PKG's reading of FreeDOS's FDNPKG.CFG and its lines in AUTOEXEC.BAT.
 
 dos64_add_unit_test(pkg_tests SOURCES zip_tests.cpp manifest_tests.cpp resolve_tests.cpp index_tests.cpp
                             install_tests.cpp
                     LIBRARIES dos64_pkg)
 
-dos64_add_unit_test(pkg_app_tests SOURCES fdnpkg_tests.cpp "${PROJECT_SOURCE_DIR}/apps/pkg/fdnpkg.c")
+dos64_add_unit_test(pkg_app_tests SOURCES fdnpkg_tests.cpp "${PROJECT_SOURCE_DIR}/apps/pkg/fdnpkg.c"
+                                        autoexec_tests.cpp "${PROJECT_SOURCE_DIR}/apps/pkg/autoexec.c"
+                    LIBRARIES dos64_pkg dos64_names)
 target_include_directories(pkg_app_tests PRIVATE "${PROJECT_SOURCE_DIR}/apps/pkg")
