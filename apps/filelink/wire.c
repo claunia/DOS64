@@ -72,6 +72,25 @@ void fl_get_string(const uint8_t *data, size_t length, size_t at, size_t field, 
     out[n] = '\0';
 }
 
+static const char signature[6] = "DOS64";
+
+void fl_put_hello(const fl_hello *hello, uint8_t out[FL_HELLO_SIZE])
+{
+    memset(out, 0, FL_HELLO_SIZE);
+    memcpy(out, signature, sizeof(signature));
+    put_number(out, sizeof(signature), hello->version, 2);
+    put_number(out, sizeof(signature) + 2, hello->features, 4);
+}
+
+bool fl_get_hello(const uint8_t *data, size_t length, fl_hello *hello)
+{
+    if(length < FL_HELLO_SIZE || memcmp(data, signature, sizeof(signature))) return false;
+
+    hello->version  = (uint16_t)fl_get_number(data, length, sizeof(signature), 2);
+    hello->features = fl_get_number(data, length, sizeof(signature) + 2, 4);
+    return true;
+}
+
 void fl_put_request(const fl_request *request, uint8_t out[FL_REQUEST_SIZE])
 {
     memset(out, 0, FL_REQUEST_SIZE);

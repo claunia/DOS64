@@ -54,11 +54,15 @@ extern "C"
 #define FL_TRANSMIT      0x0E  ///< Master: a request to take the master's files.
 #define FL_QUESTION      0x0F  ///< Slave: a question for the master's user (fl_path).
 #define FL_PATH_PASSWORD 0x10  ///< Slave: asks for the password of the directory named.
+#define FL_HELLO         0x11  ///< DOS64's own: the master's version, which a DOS64 slave answers with its own (D246).
 
 #define FL_REQUEST_SIZE 0x85
 #define FL_PATH_SIZE    0x55
 #define FL_ENTRY_SIZE   0x71
 #define FL_ERROR_SIZE   0x59
+#define FL_HELLO_SIZE   12
+
+#define FL_VERSION 1  ///< DOS64's FILELINK: 1 does what DR DOS 6's does.
 
 /// A request's switches.
 #define FL_SWITCH_A 0x01  ///< Only files with the archive attribute.
@@ -130,6 +134,18 @@ extern "C"
         uint16_t message;     ///< FL_ERROR_FILE: FL_MESSAGE_*.
         char     name[0x53];  ///< FL_ERROR_FILE: the file.
     } fl_error;
+
+    /** FL_HELLO: "DOS64", its NUL, the version and the features both ends must have to use them. */
+    typedef struct
+    {
+        uint16_t version;
+        uint32_t features;
+    } fl_hello;
+
+    void fl_put_hello(const fl_hello *hello, uint8_t out[FL_HELLO_SIZE]);
+
+    /** False when the payload is not DOS64's. */
+    bool fl_get_hello(const uint8_t *data, size_t length, fl_hello *hello);
 
     void fl_put_request(const fl_request *request, uint8_t out[FL_REQUEST_SIZE]);
     void fl_get_request(const uint8_t *data, size_t length, fl_request *request);

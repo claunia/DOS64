@@ -414,6 +414,7 @@ int main(int argc, char **argv)
     if(command == SLAVE) fl_serve(s);
 
     connect(s);
+    fl_probe(s);
 
     if(command == QUIT)
     {

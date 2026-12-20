@@ -1071,6 +1071,22 @@ void fl_show_files(fl_session *s, const char *spec)
     }
 }
 
+void fl_probe(fl_session *s)
+{
+    fl_hello mine = {FL_VERSION, 0}, theirs;
+    uint8_t  bytes[FL_HELLO_SIZE];
+
+    fl_put_hello(&mine, bytes);
+    fl_put(s, FL_HELLO, bytes, sizeof(bytes));
+
+    // DR DOS's slave does not know the command, and says so with an error; it waits for the next one.
+    s->peer = 0;
+
+    if(fl_expect(s, FL_WANT(FL_HELLO) | FL_WANT(FL_ERROR)) == FL_HELLO &&
+       fl_get_hello(s->link.data, s->link.length, &theirs))
+        s->peer = theirs.version;
+}
+
 _Noreturn void fl_serve(fl_session *s)
 {
     if(s->keep) puts("X option active, files will not be overwritten");
@@ -1107,6 +1123,16 @@ _Noreturn void fl_serve(fl_session *s)
                 s->link.io.write(s->link.io.context, &ack, 1);
                 putchar('\n');
                 fl_exit(s, 0);
+            }
+            case FL_HELLO:
+            {
+                fl_hello theirs, mine = {FL_VERSION, 0};
+                uint8_t  bytes[FL_HELLO_SIZE];
+
+                s->peer = fl_get_hello(s->link.data, s->link.length, &theirs) ? theirs.version : 0;
+                fl_put_hello(&mine, bytes);
+                fl_put(s, FL_HELLO, bytes, sizeof(bytes));
+                break;
             }
             case FL_RECEIVE:
                 s->switches = request.switches;

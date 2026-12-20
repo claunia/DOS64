@@ -4349,3 +4349,13 @@ at most. A /D date of two digits is 20xx below 80, where DR DOS refused it. Its 
 device and polled for what has come; Ctrl-C ends FILELINK, which sends the six SYNs. DUPLICATE, which typed a loader
 into a computer without FILELINK through CTTY, is left out: every DOS64 has FILELINK, and DR DOS's FILELINK could not
 run DOS64's.
+
+### D246: FILELINK's masters ask which FILELINK their slave is
+
+2026-12-20. DR DOS 6's FILELINK has no version: its slave acknowledges three SYNs and takes requests. A DOS64 master
+sends, after the SYNs, a frame of its own command 11h with "DOS64", its NUL, a 16-bit version and 32 bits of features.
+A DOS64 slave answers with the same frame, its own version and features; DR DOS 6's slave, as for any command it does
+not know, answers with its error frame (0Ch, a fatal error 7Bh) and waits for the next request, as seen on the cable.
+The master takes that as DR DOS, version 0, and goes on as before. Version 1 is DR DOS 6's protocol: what both ends
+can do beyond it, such as long names, files of 4 GB or more or larger frames, is to be added with the features both
+have, used only when both sides give them. The probe costs one frame each way per run.

@@ -43,6 +43,7 @@ typedef struct
     uint16_t date;      ///< /D's date.
     long     transferred;
     long     found;  ///< Files the request matched.
+    uint16_t peer;   ///< The other end's FL_HELLO version, or 0 for DR DOS's FILELINK.
     jmp_buf  loop;   ///< The slave's: where an abandoned request goes back to.
 
     // What an abandoned request leaves behind: the file being written is deleted.
@@ -95,6 +96,9 @@ void fl_list_files(fl_session *s, const char *spec);
 
 /** The master's half of DIRECTORY. */
 void fl_show_files(fl_session *s, const char *spec);
+
+/** The master's question after connecting: which FILELINK the slave is (D246). */
+void fl_probe(fl_session *s);
 
 /** SLAVE: answers the master's requests until QUIT or Ctrl-C. */
 _Noreturn void fl_serve(fl_session *s);

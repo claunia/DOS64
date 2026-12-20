@@ -140,3 +140,19 @@ TEST(FilelinkWire, PathsAndErrors)
     fl_get_path(raw, 10, &back);
     EXPECT_STREQ(back.name, "");
 }
+
+TEST(FilelinkWire, Hello)
+{
+    fl_hello mine = {FL_VERSION, 0x12345678}, back = {};
+    uint8_t  raw[FL_HELLO_SIZE];
+
+    fl_put_hello(&mine, raw);
+    EXPECT_EQ(std::memcmp(raw, "DOS64\0\x01\x00\x78\x56\x34\x12", FL_HELLO_SIZE), 0);
+    ASSERT_TRUE(fl_get_hello(raw, sizeof(raw), &back));
+    EXPECT_EQ(back.version, FL_VERSION);
+    EXPECT_EQ(back.features, 0x12345678u);
+
+    // DR DOS's answer, an error, is not one; nor is a short one.
+    EXPECT_FALSE(fl_get_hello(dir_request.data(), dir_request.size(), &back));
+    EXPECT_FALSE(fl_get_hello(raw, FL_HELLO_SIZE - 1, &back));
+}
