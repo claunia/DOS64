@@ -158,6 +158,9 @@ The 4DOS sources released under an MIT-style license (4DOS 7.50.1 and 8.00) may 
 how 4DOS behaves (commands, switches, syntax, messages, edge cases). Their code is never used: their license is not
 compatible with GPL-3.0-or-later (decision D032).
 
+GEM's sources, released under the GPL, may be read as a reference for what its VDI and AES do, for Sapphire, DOS64's
+library for graphical programs (decision D251). Sapphire's API is its own: it keeps none of GEM's names or bindings.
+
 ### Third-party code
 
 - **Code linked into DOS64** (the kernel, drivers, `lib/`, the shell) must have a license compatible

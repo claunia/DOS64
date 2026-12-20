@@ -1642,7 +1642,56 @@ and Open Watcom 2.0, but the samples are written for DOS64 and their code is nev
 
 ---
 
-## M32. Video drivers
+## M32. Sapphire
+
+Sapphire is DOS64's library for graphical programs: what GEM's VDI and AES gave theirs, drawing, windows, menus,
+dialogs, events and resources, as a modern API of its own. It keeps none of GEM's names or bindings: a GEM program is
+ported to it by changing its calls, which is expected. It grows from MAXVIEW's own drawing and controls (D251), and
+MAXVIEW becomes its first program. GEM's sources, released under the GPL, may be read as a reference for what the VDI
+and the AES do. It depends on M20: programs that share the screen are run with its coroutines, and it reads the
+keyboard through its key events.
+
+- [ ] The design, in the decision log: the layers (drawing, windows and events, controls and resources), the API's
+      shape and names, how a program is told what to redraw, the coordinates, colours and fonts, how several
+      programs and accessories share the screen with M20's coroutines when DOS64 runs one program at a time, and
+      what of the VDI and the AES is left out, each with its reason
+- [ ] The library: MAXVIEW's drawing, controls, screen and input code (`gfx`, `ui`, `screen`, `input`) moved from
+      `apps/maxview` to `lib/sapphire` under Sapphire's names, with its public header in the SDK, its unit tests, and
+      MAXVIEW built on it with nothing changed in what it shows
+- [ ] Drawing, what the VDI has and MAXVIEW's lacks: any graphics mode DOS64 has and its colour depth, not only
+      640x480 in 16 colours, with the palette; bitmaps off the screen to draw on and copy from, with the logic
+      operations and transparency; lines with styles, widths and ends; polylines, arcs, ellipses, pie slices and
+      rounded boxes; filled polygons, flood fill, fill patterns and a program's own; the writing modes (replace,
+      transparent, XOR, reverse transparent); clipping; colour icons and images; the mouse pointer's shapes
+- [ ] Text: fonts loaded from files, in sizes, with the effects (bold, light, italic, underlined, outlined), rotated
+      by right angles, aligned and justified, measured before it is drawn, in the code page and in UTF-8
+- [ ] Windows: any number of them, overlapping, each a program's, with their parts (title, close, full, move, size,
+      scroll bars and arrows, information line) and the desktop behind; the visible rectangles a program redraws
+      in; moving, sizing, topping and closing by mouse and by keyboard
+- [ ] Events: one wait for keys, mouse buttons, the mouse entering and leaving rectangles, timers and messages
+      (redraw, topped, closed, moved, sized, scrolled, a menu's item chosen), and messages from one program to
+      another
+- [ ] Controls and resources: trees of objects (boxes, text, editable fields, buttons, check boxes, radio buttons,
+      lists, icons, images, a program's own drawing) with their states and flags, drawn, found under the mouse and
+      edited; menus and dialogs made from them; resource files that hold them apart from the program, in a format
+      of Sapphire's own, and a host tool that converts a GEM `.RSC` file to it, to help ports
+- [ ] The file selector, alerts, the clipboard, and accessories: small programs offered in every program's menu
+- [ ] Several programs at once: each a coroutine of M20 with its windows, the top one getting the keys, the others
+      redrawing when asked; a program started from another, and ended
+- [ ] MAXVIEW on Sapphire's windows, menus and resources, its own accessories (the calculator and the clock) as
+      Sapphire's, looking and working as before; its HELP topic and LEMU scenario still right
+- [ ] The SDK's part: Sapphire's documentation, a sample in `\DEV\SAMPLES` that opens a window with a menu and a
+      dialog from a resource file, and its HELP topic
+- [ ] A GEM program ported to Sapphire as the proof, one whose license allows it, chosen then, with what the port
+      needed written down for the next ones
+
+**Exit criteria:** Sapphire's unit tests pass; MAXVIEW runs on it and passes its LEMU scenario; the SDK's sample
+builds on DOS64 with `CLANG` and runs; two programs and an accessory share the screen, each redrawing its windows as
+they are moved over each other; the ported GEM program runs and does what it did on GEM.
+
+---
+
+## M33. Video drivers
 
 DOS64 draws on the framebuffer the firmware's GOP leaves it, in the mode the loader chose before leaving UEFI's boot
 services (D012, D076), as Linux's efifb and simpledrm do: it works on every UEFI computer, but the mode cannot change

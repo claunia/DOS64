@@ -3870,7 +3870,7 @@ AX=4F15h did on BIOS machines. UEFI's GOP drivers read it themselves, and may in
 looks for them on the handle of the GOP it chose, the active one first, and copies up to 1 KiB, the base block and seven
 extensions, into BootInfo, whose version becomes 2; `DOS64_SYS_VIDEO_EDID` gives it to programs, which read it as they
 please: SYSINFO decodes the base block. Firmware that installs neither, as OVMF's video drivers do not, gives none, and
-the system call says so. The native drivers of M32 will read the EDID themselves.
+the system call says so. The native drivers of M33 will read the EDID themselves.
 
 ### D220: REXX is Regina, built as its DOS port on a layer over DOS64's API
 
@@ -3983,6 +3983,8 @@ on PC-DOS, and turning it on or off makes the drives look at their disks again. 
 formats, so they have none.
 
 ### D229: MAXVIEW is DOS64's ViewMAX, drawn on VGA's 640x480 mode
+
+Replaced in part by D251: MAXVIEW's drawing and controls become Sapphire, a library for every graphical program.
 
 2026-12-19. DR-DOS 6's graphical shell, ViewMAX, ran on GEM's AES and VDI. DOS64's, MAXVIEW, is written from the ViewMAX
 User Guide (2nd edition, August 1991), its screens, menus, dialogs and keys, with no GEM code, as other programs are
@@ -4450,3 +4452,18 @@ USB disk took 3.4 ms, 295 a second. What still held writes, and small transfers,
 
 USB Attached SCSI would halve the transfers of a command and let several run at once; a megabyte at a time over
 Bulk-Only Transport loses little to it, so it stays in its milestone.
+
+### D251: Sapphire is DOS64's library for graphical programs, grown from MAXVIEW's code; D229's "its code stays" ends
+
+2026-12-20. D229 made MAXVIEW a program of its own, with its drawing and controls kept in `apps/maxview` because only
+it used them, and nothing of GEM's AES and VDI, on which ViewMAX ran, for other programs. That part of D229 was not
+what was wanted and is replaced: the rest of it, MAXVIEW's look and behaviour from ViewMAX's guide and screens, stays.
+DOS64 gets a library for graphical programs, Sapphire, with what the VDI and the AES gave GEM's: drawing in any mode
+and depth, fonts, windows, events and messages, trees of objects, resources, the file selector, the clipboard and
+accessories. Its API is a modern one of its own: it keeps none of GEM's names, bindings or file formats, and a GEM
+program is ported by changing its calls, with a tool to convert its resource file. It is made by moving MAXVIEW's
+drawing, controls, screen and input code into `lib/sapphire`, which D154 allows now that other programs will use it,
+and adding what is missing; MAXVIEW becomes its first program. GEM's sources, released under the GPL, may be read as
+a reference for what the VDI and the AES do, as MS-DOS's released sources are for MS-DOS. Sapphire depends on M20:
+DOS64 runs one program at a time, so programs and accessories that share the screen are coroutines, and the keys come
+as M20's events. It is M32 of the roadmap; the video drivers follow as M33.
