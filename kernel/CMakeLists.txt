@@ -75,6 +75,7 @@ dos64_add_kernel_image(kernel
     src/dev/chardev.c
     src/dev/framebuffer.c
     src/fs/drives.c
+    src/fs/passwords.c
     src/fs/vfs.c
     src/dev/hpet.c
     src/dev/i8042.c

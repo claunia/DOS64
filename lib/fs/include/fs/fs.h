@@ -60,8 +60,9 @@ extern "C"
         FS_NAME_INVALID,
         FS_NO_MEMORY,
         FS_UNSUPPORTED,
-        FS_NOT_READY,  ///< The drive has no media in it.
-        FS_LOCKED      ///< The volume is locked by a program, or has files open and cannot be locked.
+        FS_NOT_READY,    ///< The drive has no media in it.
+        FS_LOCKED,       ///< The volume is locked by a program, or has files open and cannot be locked.
+        FS_BAD_PASSWORD  ///< The entry has a password, which was not given (D239).
     } fs_status;
 
 /// DOS attributes.

@@ -63,6 +63,8 @@ const char *fs_status_text(fs_status status)
             return "not ready";
         case FS_LOCKED:
             return "locked";
+        case FS_BAD_PASSWORD:
+            return "invalid password";
     }
 
     return "unknown error";
