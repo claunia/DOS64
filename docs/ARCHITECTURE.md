@@ -4552,4 +4552,8 @@ batch file would not take part in a pipe as a program does; a copy costs some hu
 all of a program's names. As DOS's C compilers' libraries have it, the SDK's standard streams are text streams
 (D040), so a program that writes compressed data to stdout turned its LFs into CR LF. The C library gets
 `dos64_set_binary(stream, binary)` in `<dos64/stdio.h>`, as MSVC's `_setmode()`: it writes out what the stream holds
-and puts it in binary or text mode, devices keeping their CR LF; DOS64's name, as D114 asks.
+and puts it in binary or text mode, devices keeping their CR LF; DOS64's name, as D114 asks. Each port is
+really ported, as it is to Windows, with no POSIX layer (D111): its patch gives the program a DOS64 section beside its
+Unix and Windows ones, on DOS64's calls, as zstd's `util.c` and `fileio.c` get. Wildcards, which a Unix shell expands,
+are expanded by `dos64_expand_arguments()`, as MSVC's `setargv` does on Windows, which each port's `main()` calls
+first.

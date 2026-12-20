@@ -18,4 +18,19 @@ Files: `BIG.TXT` (3 MB of base64 text, its date 2020-05-06 07:08), `LINUX.TXT` a
 6. `TYPE A.LOG | BZIP2 -c > PIPE.BZ2` makes a file the host's `bzip2 -d` turns back into `A.LOG` (stdout made
    binary), and `BZCAT PIPE.BZ2 > PIPE.LOG` gives `A.LOG` again.
 
+## ZSTD
+
+Files in `C:\ZT`: `BIG.TXT` (as BZIP2's, dated 2020-05-06 07:08, copied with `mcopy -m`), `A.LOG` and `B.LOG`,
+`LINUX.TXT` and its `LINUX.TXT.zst` from Linux's `zstd -19`, `HELLO.TXT.zst` holding `zstdcat works`, and
+`DIR\ONE.TXT` and `DIR\SUB\TWO.TXT`. The checks run from `AUTOEXEC.BAT`, each exit code sent to AUX.
+
+1. `ZSTD -q BIG.TXT` ends with 0 and makes `BIG.TXT.zst` dated 2020-05-06 07:08, byte for byte what the host's
+   `zstd -c` makes; `ZSTD -q *.LOG` makes both logs' `.zst`, which the host's `zstd -d` turns back into them.
+2. `ZSTD -t LINUX.TXT.zst` ends with 0; `ZSTDCAT HELLO.TXT.zst` gives `zstdcat works`; `UNZSTD -q LINUX.TXT.zst -o
+   FROMLIN.TXT` gives the host's `LINUX.TXT`; `ZSTD -l BIG.TXT.zst` lists 1 frame, 2.91 MiB of 3.86 MiB, XXH64.
+3. `ZSTD -q -r DIR` compresses both files under `DIR`; `--output-dir-mirror=C:\OUT` puts them in `C:\OUT\DIR` and
+   `C:\OUT\DIR\SUB`, `--output-dir-flat=C:\FLAT` in `C:\FLAT`.
+4. `TYPE A.LOG | ZSTD -c > PIPE.ZST` makes what the host's `zstd -d` turns into `A.LOG`; `ZSTD -q A.LOG` when
+   `A.LOG.zst` is there leaves it and ends with 1.
+
 Last run on 2026-12-20, in LEMU's QEMU: as written.
