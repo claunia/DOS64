@@ -1652,7 +1652,8 @@ framebuffer as before.
 ## Additional programs
 
 Programs that come with DOS64 besides those of MS-DOS, PC-DOS and DR-DOS, not scheduled in any milestone. Each goes
-in `C:\APPS\NAME`, with its executables in `C:\APPS\BIN`, and is a package of its own, `NAME.PKG` (D247).
+in `C:\APPS\NAME`, with its executables in `C:\APPS\BIN`, and is a package of its own, `NAME.PKG` (D247). Unix
+programs put what goes in `/usr/share` in `C:\APPS\SHARE`.
 
 - [ ] Add 7-Zip as a `third_party/7zip` submodule; document the pinned version (see decision D008)
 - [ ] Build 7-Zip's console program as `7Z.EXE` with the SDK, including RAR support

@@ -4365,6 +4365,7 @@ have, used only when both sides give them. The probe costs one frame each way pe
 2026-12-20. The programs of M21, additional system applications, are part of DOS64: they go in `C:\DOS64` with the
 rest of its programs, each has its HELP topic (D193), and they are in the `DOS64` package (`DOS64.PKG`). The
 additional programs, which come with DOS64 but are not part of it, go each in `C:\APPS\NAME`, with their executables
-in `C:\APPS\BIN`, so that one directory in PATH reaches them all, and each is a package of its own, `NAME.PKG`. PKG
-adds `PATH %PATH%;C:\APPS\BIN` to AUTOEXEC.BAT when it installs the first of them and takes it out when it removes the
-last, as it does for FreeDOS's packages (D214).
+in `C:\APPS\BIN`, so that one directory in PATH reaches them all, and each is a package of its own, `NAME.PKG`.
+Unix programs keep what they put in `/usr/share` (FILE's magic database, for one) in `C:\APPS\SHARE`. PKG adds
+`PATH %PATH%;C:\APPS\BIN` to AUTOEXEC.BAT when it installs the first of them and takes it out when it removes the last,
+as it does for FreeDOS's packages (D214).
