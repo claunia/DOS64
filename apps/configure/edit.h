@@ -137,7 +137,10 @@ extern "C"
 
     /// INI files, as NET.CFG, UNDELETE.INI and COMMAND.INI: [section] lines, then key=value lines.
 
-    /** The value of @p key in [@p section], trimmed, in @p value: false when the section does not set it. */
+    /**
+     * The value of @p key in [@p section], trimmed, in @p value: false when the section does not set it. A NULL section
+     * is the whole file, for files whose settings may sit anywhere, as LOADER.INI: a key set in it goes at the end.
+     */
     bool config_ini_value(const config_text *text, const char *section, const char *key, char *value, size_t size);
 
     /**

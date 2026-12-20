@@ -284,3 +284,26 @@ TEST(ConfigureEdit, FindsSetsAndRemovesInstalledPrograms)
         "DEVICE=C:\\DOS64\\LOGIN.SYS\r\nINSTALL=C:\\DOS64\\LOGIN.EXE C:\\DOS64\r\n",
         edited(cfg, [](config_text &t) { config_set_install(&t, "LOGIN", "INSTALL=C:\\DOS64\\LOGIN.EXE C:\\DOS64"); }));
 }
+
+TEST(ConfigureEdit, TakesKeysAnywhereWithoutASection)
+{
+    const std::string ini = "; LOADER.INI\r\nlog=screen\r\n[old]\r\nresolution=1024x768\r\n";
+    config_text       text;
+    char              value[16];
+
+    ASSERT_TRUE(config_text_read(&text, ini.data(), ini.size()));
+    EXPECT_TRUE(config_ini_value(&text, nullptr, "RESOLUTION", value, sizeof(value)));
+    EXPECT_STREQ("1024x768", value);
+    EXPECT_TRUE(config_ini_value(&text, nullptr, "log", value, sizeof(value)));
+    config_text_free(&text);
+
+    EXPECT_EQ("; LOADER.INI\r\nlog=none\r\n[old]\r\nresolution=1024x768\r\nruntime=off\r\n",
+              edited(ini,
+                     [](config_text &t)
+                     {
+                         config_ini_set(&t, nullptr, "log", "none");
+                         config_ini_set(&t, nullptr, "runtime", "off");
+                     }));
+    EXPECT_EQ("; LOADER.INI\r\nlog=screen\r\n[old]\r\n",
+              edited(ini, [](config_text &t) { config_ini_remove(&t, nullptr, "resolution"); }));
+}
