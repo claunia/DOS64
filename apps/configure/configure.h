@@ -158,6 +158,24 @@ int configure_fields_page(const char *title, const char *explanation, const char
 int configure_check_list_page(const char *title, const char *explanation, const char *text, char *const *items,
                               bool *checks, unsigned count, bool first);
 
+/** A value a setting takes, and what it does. */
+typedef struct
+{
+    const char *value;
+    const char *help;
+} configure_choice;
+
+/**
+ * The dialog that changes a setting of many, as the VDM's: its help, its default, then its @p count choices, with what
+ * the one highlighted does, or a field when it has none. @p value, of @p size bytes, is changed by OK, or by Default to
+ * @p default_value, "" when NULL: true then. @p valid, if given, checks a typed value with @p context, saying why
+ * not. The help's paragraphs are joined, and broken again at the dialog's width.
+ */
+bool configure_setting_dialog(const char *title, const char *help, const char *default_value,
+                              const configure_choice *choices, unsigned count, char *value, size_t size,
+                              bool (*valid)(const void *context, const char *value, char *why, size_t why_size),
+                              const void *context);
+
 /** Whether a network card's driver is chosen in the Hardware category, or loaded by CONFIG.SYS before it is seen. */
 bool configure_network(void);
 

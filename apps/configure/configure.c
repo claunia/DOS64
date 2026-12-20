@@ -388,6 +388,170 @@ int configure_check_list_page(const char *title, const char *explanation, const 
     return configure_run(title, controls, n, rows, (int)list);
 }
 
+/// The dialog of a setting of many.
+
+#define HELP_LINES 80
+
+/**
+ * Splits @p text into lines of at most @p width columns, in @p lines: their number. The lines of a paragraph, as
+ * DOSBox breaks them at 80 columns, are joined first; blank lines and those that start with a blank, as a list's, stay.
+ */
+static unsigned wrap(const char *text, unsigned width, char lines[][72], unsigned max)
+{
+    char    *joined = strdup(text ? text : "");
+    unsigned count  = 0;
+
+    if(!joined) return 0;
+
+    for(char *p = joined; *p; p++)
+        if(*p == '\n' && p > joined && p[-1] != '\n' && p[1] && p[1] != '\n' && p[1] != ' ') *p = ' ';
+
+    for(const char *t = joined; *t && count < max;)
+    {
+        size_t length = strcspn(t, "\n"), cut = length;
+
+        if(cut > width)
+        {
+            cut = width;
+
+            while(cut && t[cut] != ' ') cut--;
+
+            if(!cut) cut = width;
+        }
+
+        snprintf(lines[count++], 72, "%.*s", (int)cut, t);
+        t += cut;
+
+        if(*t == ' ' || *t == '\n') t++;
+    }
+
+    free(joined);
+    return count;
+}
+
+/** What the dialog's explanation of a choice draws: the choices, and the list of them. */
+typedef struct
+{
+    const configure_choice *choices;
+    const tui_control      *list;
+} choice_view;
+
+/** Draws what the choice the list has highlighted does, as it moves. */
+static void paint_choice(tui_screen *screen, int row, int column, int width, int height, void *context)
+{
+    const choice_view *view = context;
+    const tui_theme   *t    = screen->theme;
+    char               lines[8][72];
+    unsigned           count =
+        wrap(view->choices[view->list->selected].help, (unsigned)width, lines, height < 8 ? (unsigned)height : 8);
+
+    tui_fill(screen, (tui_rect){row, column, height, width}, ' ', t->dialog);
+
+    for(unsigned l = 0; l < count; l++) tui_text(screen, row + (int)l, column, width, lines[l], t->dialog, true);
+}
+
+bool configure_setting_dialog(const char *title, const char *help, const char *default_value,
+                              const configure_choice *choices, unsigned count, char *value, size_t size,
+                              bool (*valid)(const void *context, const char *value, char *why, size_t why_size),
+                              const void *context)
+{
+    static char  help_lines[HELP_LINES][72];
+    static char *help_items[HELP_LINES], *choice_items[256];
+    unsigned     lines  = wrap(help && *help ? help : "No help is given.", 66, help_lines, HELP_LINES);
+    int          chosen = 0;
+    char         typed[256], default_text[160];
+
+    if(count > 256) count = 256;
+
+    for(unsigned l = 0; l < lines; l++) help_items[l] = help_lines[l];
+
+    for(unsigned k = 0; k < count; k++)
+    {
+        choice_items[k] = (char *)choices[k].value;
+
+        if(!dos64_stricmp(choices[k].value, value)) chosen = (int)k;
+    }
+
+    snprintf(typed, sizeof(typed), "%s", value);
+    snprintf(default_text, sizeof(default_text), "Default: %s",
+             default_value ? (*default_value ? default_value : "nothing") : "as the text says");
+
+    for(;;)
+    {
+        tui_control controls[] = {
+            {.kind   = TUI_LIST,
+             .row    = 1,
+             .column = 2,
+             .width  = 70,
+             .height = 7,
+             .items  = (const char *const *)help_items,
+             .count  = lines},
+            {.kind = TUI_LABEL, .row = 8, .column = 2, .label = default_text},
+            {.kind = TUI_LABEL, .row = 10, .column = 2, .label = "&Value:"},
+            count ? (tui_control){.kind     = TUI_LIST,
+             .row      = 10,
+             .column   = 12,
+             .width    = 40,
+             .height   = 5,
+             .items    = (const char *const *)choice_items,
+             .count    = count,
+             .selected = chosen,
+             .top      = chosen > 2 ? chosen - 2 : 0}
+                  : (tui_control){.kind   = TUI_FIELD,
+             .row    = 10,
+             .column = 12,
+             .width  = 58,
+             .text   = typed,
+             .size   = size < sizeof(typed) ? size : sizeof(typed)},
+            {.kind = TUI_CANVAS, .row = 15, .column = 4, .width = 68, .height = 3},
+            {.kind = TUI_BUTTON, .row = 19, .column = 4, .label = "OK", .id = 1, .is_default = true},
+            {.kind = TUI_BUTTON, .row = 19, .column = 16, .label = "&Default", .id = 2},
+            {.kind = TUI_BUTTON, .row = 19, .column = 32, .label = "Cancel", .id = 0, .is_cancel = true},
+        };
+        choice_view view = {choices, &controls[3]};
+
+        // The choice's explanation, under the list, follows the highlight.
+        if(count)
+        {
+            controls[4].paint   = paint_choice;
+            controls[4].context = &view;
+        }
+
+        tui_dialog dialog = {.title    = title,
+                             .row      = -1,
+                             .column   = -1,
+                             .rows     = 22,
+                             .columns  = 76,
+                             .controls = controls,
+                             .count    = sizeof(controls) / sizeof(controls[0]),
+                             .focus    = 3};
+        int        r      = tui_dialog_run(&configure.screen, &dialog);
+        char       why[160];
+
+        if(r == 2)
+        {
+            snprintf(value, size, "%s", default_value ? default_value : "");
+            return true;
+        }
+
+        if(r != 1) return false;
+
+        if(count)
+        {
+            snprintf(value, size, "%s", choices[controls[3].selected].value);
+            return true;
+        }
+
+        if(!valid || valid(context, typed, why, sizeof(why)))
+        {
+            snprintf(value, size, "%s", typed);
+            return true;
+        }
+
+        tui_message(&configure.screen, title, why, "OK", true);
+    }
+}
+
 /// The summary: every change, file by file.
 
 static struct
@@ -418,7 +582,6 @@ static void add_line(void *context, char kind, const char *line)
     add_change(text);
 }
 
-/** The files as the choices make them, and the lines each one gains and loses. */
 static void make_changes(void)
 {
     for(unsigned i = 0; i < changes.count; i++) free(changes.items[i]);
