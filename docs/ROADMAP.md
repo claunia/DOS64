@@ -1144,13 +1144,13 @@ Programs that are part of DOS64: they go in `C:\DOS64`, each has its HELP topic,
       `-z` sizes, `-p` piecewise hashing, `-s` and `-e`, and hashdeep's file format; MD5, SHA-1 and SHA-256 from
       Mbed TLS, xxHash as a `third_party` submodule; their HELP topics and a LEMU scenario that checks hashes made
       by hashdeep on Linux (D258)
-- [ ] The ported programs' manuals as their HELP topics: each upstream manpage (Wget's manual, from which its manpage
+- [x] The ported programs' manuals as their HELP topics: each upstream manpage (Wget's manual, from which its manpage
       is made) converted into the program's topic, every switch and note of it there, as the program behaves on DOS64
   - [x] `BZIP2`, from `bzip2.1`
   - [x] `ZSTD`, from `zstd.1`
   - [x] `LZIP`, from `lzip.1`
   - [x] `GZIP`, from `gzip.1`
-  - [ ] `WGET`, from `wget.texi`'s Invoking chapter
+  - [x] `WGET`, from `wget.texi`'s Invoking chapter
 - [ ] `CONFIGURE`, a text-mode configuration program, a wizard like DR-DOS's SETUP, whose name does not clash with
   `SETUP`, which installs DOS64: it shows the current configuration and asks for the code page, the keyboard
   layout, the screen mode (80x25, 80x50), the time zone (`TZ=`, a zone of IANA's database chosen from

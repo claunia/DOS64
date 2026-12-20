@@ -1,63 +1,324 @@
 .topic WGET
 .title WGET
 Downloads files from the Web and from FTP servers, without being watched:
-GNU Wget, which follows links to fetch whole sites, and goes on when a
-connection drops.
+GNU Wget, which follows links to fetch whole sites, goes on when a
+connection drops, and works on as it would in the background.
 
 WGET [switches] URL [URL...]
 
+URLs are http://, https://, ftp:// and ftps://, with a user and password
+as http://USER:PASSWORD@HOST/; a name without one is taken as http://.
+Long switches can be cut short as long as they stay unique, and
+--no-SWITCH turns off one that is on, as in WGET.INI. Switches with a
+value take it as -o LOG or --output-file=LOG.
+
+The commonest switches; every one is on the pages that follow:
   -O FILE     Writes everything to FILE; - is standard output.
   -P DIR      Saves the files in DIR.
   -c          Goes on with a file part fetched before.
   -N          Fetches a file only when it is newer than the copy here.
-  -nc         Leaves files that are here already.
-  -r          Follows the links of the pages fetched; -l N goes N deep
-              (5 unless given), -np never above the first directory.
+  -r          Follows the links of the pages fetched; -l N goes N deep.
+  -np         Never goes above the first directory.
   -k          Makes the links of the pages fetched point to the copies.
   -p          Also fetches what pages show: pictures, style sheets.
-  -m          Mirrors a site: -r -N -l inf.
-  -A LIST     Keeps only files whose names match LIST, such as *.ZIP,*.TXT;
-              -R LIST leaves out those that match.
+  -m          Mirrors a site.
+  -A LIST     Keeps only files that match LIST, such as *.ZIP,*.TXT.
   -i FILE     Fetches the URLs in FILE.
-  -t N        Tries N times (20 unless given); -T SECONDS the time out.
-  -q          Says nothing; -nv says little; -v says more.
-  -o FILE     Writes its messages to FILE; -a FILE adds them to it.
+  -q          Says nothing; -nv says little.
   -b          Writes its messages to WGET-LOG, as in the background.
-  --user=NAME --password=PASSWORD
-              For servers that ask.
-  --no-check-certificate
-              Goes on, with a warning, when the server's certificate
-              cannot be trusted.
-  --ca-certificate=FILE
-              Also trusts the certificates FILE's authorities signed.
   -h          Shows every switch; -V the version.
-.page Notes
-URLs are http://, https://, ftp:// and ftps://. Files are saved under the
-names the server gives, made into names DOS64 takes: characters files
-cannot have become %XX. With -r each site gets a directory of its name.
-The patterns of -A, -R, -I and -X, and of FTP's URLs, are DOS's wildcards,
-* and ?, which match without regard to case, as DOS's names.
+.page Startup
+  -V, --version       Shows the version, and the features built in.
+  -h, --help          Shows every switch.
+  -b, --background    Writes the messages to WGET-LOG, or the file of -o,
+                      as Wget does in the background; DOS64 runs one
+                      program at a time, so WGET goes on in the
+                      foreground.
+  -e, --execute=COMMAND
+                      Runs COMMAND, a line of WGET.INI, after the file's
+                      own: -e robots=off. Given again, runs more.
+  --config=FILE       Reads FILE in place of WGET.INI.
+  --no-config         Reads no settings file.
 
-HTTPS and FTPS check the server's certificate against the authorities in
-\DOS64\CERTS\CACERT.PEM and the certificates accepted with FTP; one that
-cannot be trusted stops WGET with exit code 5. Sites that ask to be
-reached only by HTTPS are remembered in .wget-hsts, in \DOS64 unless
-HOME is set.
+Messages and input:
+  -o, --output-file=FILE
+                      Writes the messages to FILE.
+  -a, --append-output=FILE
+                      Adds them to FILE.
+  -d, --debug         Writes all Wget knows: the requests and the answers,
+                      among much more.
+  -q, --quiet         Says nothing.
+  -v, --verbose       Says what it does: the default.
+  -nv, --no-verbose   Says only a line for each file, and the errors.
+  --report-speed=bits Tells speeds in bits a second, not bytes.
+  -i, --input-file=FILE
+                      Fetches the URLs in FILE, one a line, or in -'s
+                      standard input; FILE may itself be a URL. The URLs
+                      given are fetched too.
+  -F, --force-html    Reads the file of -i as a page, following its links.
+  -B, --base=URL      What the relative links of -F's file are from.
+  --rejected-log=FILE Writes why each URL was not fetched to FILE.
+.page Download
+  -t, --tries=N       Tries N times, 20 unless given; 0 or inf without end.
+                      A refused connection, a 404 or a name not found are
+                      not tried again.
+  --retry-connrefused Tries again a refused connection too.
+  --retry-on-host-error
+                      Tries again a name not found too.
+  --retry-on-http-error=CODES
+                      Tries again the HTTP errors listed, as 503,504.
+  -O, --output-document=FILE
+                      Writes everything fetched into FILE, one after the
+                      other; - is standard output. Not a name for each
+                      file: with -r or -p, all go into FILE.
+  -nc, --no-clobber   Leaves files that are here already. Without it a
+                      second fetch of a file makes name.1, name.2 and on,
+                      and -r or -N replace it.
+  -c, --continue      Goes on with a file part fetched before, if the
+                      server can; a server that cannot sends it whole
+                      again.
+  --start-pos=OFFSET  Starts at byte OFFSET, counted from 0.
+  --progress=TYPE     bar, the default on the console, or dot, the
+                      default in a file; dot:default, dot:binary,
+                      dot:mega or dot:giga choose the dots' size, and
+                      :force or :noscroll change the bar.
+  --show-progress     Shows the progress at any -q or -nv.
+  -N, --timestamping  Fetches a file only when it is newer than the copy
+                      here, or of another size.
+  --no-if-modified-since
+                      With -N, asks for the file's details first, not for
+                      the file if it is newer.
+  --no-use-server-timestamps
+                      Gives the file the time it is fetched, not the
+                      server's.
+  -S, --server-response
+                      Shows the servers' answers.
+  --spider            Checks that pages are there, fetching nothing: with
+                      -r, finds broken links.
+  -T, --timeout=SECONDS
+                      All three times out below: -T 10.
+  --dns-timeout=SECONDS
+                      Taken: DOS64's resolver has times out of its own.
+  --connect-timeout=SECONDS
+                      Connecting waits at most SECONDS.
+  --read-timeout=SECONDS
+                      How long a connection may stay idle, 900 unless
+                      given.
+  --limit-rate=RATE   Fetches at most RATE bytes a second: 20k, 1.5m.
+  -w, --wait=SECONDS  Waits between fetches; 2m, 1h, 1d are minutes,
+                      hours and days.
+  --waitretry=SECONDS Waits 1, 2 and on up to SECONDS between tries of a
+                      file: 10 unless given.
+  --random-wait       Waits from half to one and a half times -w.
+  --no-proxy          Uses no proxy, even with the variables set.
+  -Q, --quota=BYTES   Stops starting new files once BYTES are fetched in
+                      all: 10m. Not for one file alone.
+  --bind-address=ADDRESS
+                      Taken: DOS64's sockets have the interface's address.
+  --no-dns-cache      Looks names up again each time.
+  --restrict-file-names=MODES
+                      Which characters files cannot have and become %XX:
+                      windows, the default, unix, nocontrol, ascii,
+                      lowercase and uppercase, joined with commas.
+  --ignore-case       -A, -R, -I and -X without regard to case; DOS's
+                      wildcards always are.
+  --user=USER, --password=PASSWORD
+                      For HTTP and FTP alike.
+  --ask-password      Asks for the password, which is not shown.
+  --use-askpass=PROGRAM
+                      Runs PROGRAM, with the question, through
+                      COMMAND.COM, for the user and the password; its
+                      output's first line is the answer. WGET_ASKPASS
+                      names one unless given.
+  --no-netrc          Does not look in .netrc for passwords.
+  --unlink            Deletes a file before writing it again.
+  --no-iri, --local-encoding=ENC, --remote-encoding=ENC
+                      Taken: DOS64's WGET has no IRIs; --iri says so.
+.page Directories
+  -nd, --no-directories
+                      Saves every file here, not in the site's
+                      directories; names that clash become name.1.
+  -x, --force-directories
+                      Makes the site's directories even for one file.
+  -nH, --no-host-directories
+                      Leaves out the directory named after the site.
+  --protocol-directories
+                      Puts a directory of the protocol, HTTP or FTP,
+                      first.
+  --cut-dirs=N        Leaves out the first N directories of the URL's
+                      path: with -nH --cut-dirs=1, /PUB/DOCS/A.TXT is saved
+                      as DOCS\A.TXT.
+  -P, --directory-prefix=DIR
+                      Saves everything under DIR, . unless given.
+.page HTTP
+  --http-user=USER, --http-password=PASSWORD
+                      For HTTP servers alone.
+  --auth-no-challenge Sends the user and password first, without waiting
+                      for the server to ask.
+  --no-cache          Asks for the file itself, not a proxy's copy.
+  --default-page=NAME The name of a directory's page, index.html unless
+                      given.
+  -E, --adjust-extension
+                      Adds .html to pages, and .css to style sheets, whose
+                      names do not end so.
+  --ignore-length     Takes no heed of the Content-Length a server gives.
+  --header=LINE       Adds LINE to every request, as --header="Accept-
+                      Language: es"; --header= clears those given.
+  --max-redirect=N    Follows at most N redirections, 20 unless given.
+  --proxy-user=USER, --proxy-password=PASSWORD
+                      For the proxy.
+  --referer=URL       Says the request comes from URL.
+  --save-headers      Saves the server's answer before the file.
+  -U, --user-agent=AGENT
+                      Says WGET is AGENT, not Wget/1.25.0.
+  --no-http-keep-alive
+                      Opens a connection for each file.
+  --no-cookies        Neither takes nor sends cookies.
+  --load-cookies=FILE Reads cookies from FILE, as browsers' cookies.txt.
+  --save-cookies=FILE Writes them to FILE; --keep-session-cookies writes
+                      those that end with the session too.
+  --post-data=TEXT, --post-file=FILE
+                      Sends TEXT, or FILE, with POST.
+  --method=METHOD     Uses METHOD, as PUT or DELETE.
+  --body-data=TEXT, --body-file=FILE
+                      What --method sends.
+  --content-disposition
+                      Saves files under the name the server's
+                      Content-Disposition gives.
+  --content-on-error  Keeps the page a server sends with an error.
+  --compression       Not part of DOS64's WGET: files come as they are.
+.page HTTPS
+  --no-check-certificate
+                      Goes on, with a warning, when the server's
+                      certificate cannot be trusted: anyone can pretend
+                      to be the server.
+  --ca-certificate=FILE
+                      Also trusts the authorities in FILE, a PEM file.
+  --https-only        Follows only https:// links when fetching sites.
+  --secure-protocol=PROTOCOL, --ciphers=TEXT
+                      Taken: DOS64's TLS offers TLS 1.2 and 1.3, and its
+                      own choice of ciphers.
+  --certificate=FILE, --certificate-type=TYPE, --private-key=FILE,
+  --private-key-type=TYPE, --ca-directory=DIR
+                      Not taken, with a warning: DOS64's TLS has no
+                      client certificates; --ca-certificate in place of a
+                      directory.
+  --crl-file=FILE, --pinnedpubkey=KEYS
+                      Taken, and not checked.
+  --no-hsts           Takes no heed of sites that ask to be reached by
+                      HTTPS alone.
+  --hsts-file=FILE    Keeps those sites in FILE, not .wget-hsts.
+
+Certificates are checked against \DOS64\CERTS\CACERT.PEM and those
+accepted with FTP; one that cannot be trusted ends WGET with exit code 5.
+Sites that ask to be reached by HTTPS alone are remembered in .wget-hsts,
+in \DOS64 unless HOME is set, and their http:// URLs fetched as https://.
+.page FTP
+  --ftp-user=USER, --ftp-password=PASSWORD
+                      For FTP servers alone; anonymous unless given.
+  --no-remove-listing Keeps the .listing files WGET reads directories
+                      from, as _listing.
+  --no-glob           Takes * and ? in FTP URLs as characters: with
+                      globbing, the default, they choose files.
+  --no-passive-ftp    Has the server connect to WGET, which then needs a
+                      port the server can reach.
+  --preserve-permissions
+                      Taken: DOS's files have no permissions.
+  --retr-symlinks     Fetches the files links point to, not the links.
+  --ftps-implicit     Speaks TLS from the start, on port 990 unless given.
+  --no-ftps-resume-ssl
+                      Starts a new TLS session for each data connection,
+                      where servers usually ask for the control's.
+  --ftps-clear-data-connection
+                      Sends the files without TLS: only the commands are
+                      secret.
+  --ftps-fallback-to-ftp
+                      Uses plain FTP when the server has no FTPS.
+.page WARC
+WARC files keep the requests and the answers as they were, for archives
+of the Web. DOS64's WARC files are not compressed, so .warc.
+
+  --warc-file=NAME    Writes NAME.warc.
+  --warc-header=TEXT  Adds TEXT to its warcinfo record.
+  --warc-max-size=BYTES
+                      Starts a new file, NAME-00001.warc and on, every
+                      BYTES.
+  --warc-cdx          Also writes a CDX index of the records.
+  --warc-dedup=FILE   Leaves out the records FILE, a CDX index, lists.
+  --no-warc-digests   Writes no SHA-1 of each record.
+  --no-warc-keep-log  Leaves WGET's messages out of the file.
+  --warc-tempdir=DIR  Where its temporary files go: TEMP's directory, or
+                      the current one, unless given.
+.page Recursion
+  -r, --recursive     Fetches the pages linked to, and theirs.
+  -l, --level=N       Goes N links deep, 5 unless given; inf or 0 without
+                      end.
+  --delete-after      Deletes each file once fetched, to fill a proxy's
+                      cache.
+  -k, --convert-links Once all is fetched, makes the links of the pages
+                      point to the copies, and the others to the Web.
+  --convert-file-only Changes only the file part of the links.
+  -K, --backup-converted
+                      Keeps each page as name.orig before -k changes it.
+  --backups=N         Keeps N old copies of a file replaced, name.1 to
+                      name.N.
+  -m, --mirror        -r -N -l inf --no-remove-listing.
+  -p, --page-requisites
+                      Fetches what the pages show: pictures, sounds, style
+                      sheets.
+  --strict-comments   Ends HTML comments where SGML does.
+
+What is followed:
+  -A, --accept=LIST   Keeps only files that match LIST: *.ZIP,*.TXT, or
+                      endings as zip,txt.
+  -R, --reject=LIST   Leaves out the files that match.
+  --accept-regex=REGEX, --reject-regex=REGEX
+                      The same, with a regular expression on the whole
+                      URL.
+  --regex-type=posix  POSIX's extended expressions, the only kind here.
+  -D, --domains=LIST  Follows only the sites of LIST.
+  --exclude-domains=LIST
+                      Never goes to the sites of LIST.
+  --follow-ftp        Follows ftp:// links from pages too.
+  --follow-tags=LIST, --ignore-tags=LIST
+                      Follows only, or never, the HTML tags listed.
+  -H, --span-hosts    Goes to other sites too.
+  -L, --relative      Follows relative links alone.
+  -I, --include-directories=LIST
+                      Follows only the directories of LIST.
+  -X, --exclude-directories=LIST
+                      Never goes into the directories of LIST.
+  --trust-server-names
+                      Names a redirected file after where it went.
+  -np, --no-parent    Never goes above the first directory.
+
+Pages are taken as HTML or CSS by their type. robots.txt is obeyed when
+fetching sites; -e robots=off does not.
+.page Notes
+Files are saved under the names the server gives, made into names DOS64
+takes: characters files cannot have become %XX. With -r each site gets a
+directory of its name, : before a port becoming +. The patterns of -A,
+-R, -I and -X, and of FTP's URLs, are DOS's wildcards, * and ?, which
+match without regard to case, as DOS's names.
 
 WGET reads its settings, a line such as tries = 3 each, from WGET.INI in
 \DOS64, or from the file the WGETRC environment variable names; switches
-override them. HOME, when set, is where .wgetrc is looked for.
+override them. HOME, when set, is where .wgetrc and .netrc are looked for.
+http_proxy, https_proxy and ftp_proxy name proxies, and no_proxy the
+sites to reach without one.
 
 DOS64 runs one program at a time: -b writes the messages to WGET-LOG but
-WGET goes on in the foreground. --use-askpass runs its program through
-COMMAND.COM.
+WGET goes on in the foreground. DOS64's WGET has no IPv6, IRIs, Metalink,
+extended attributes or compression of what servers send.
 
-WGET is GNU Wget 1.25.0, under the GPL, version 3 or later.
+WGET is GNU Wget 1.25.0, by Hrvoje Niksic and the Free Software
+Foundation, under the GPL, version 3 or later.
 
 Exit codes: 0 when all went well; 1 for an error; 2 for a mistake in the
 switches; 3 for a file that could not be written; 4 for a network
 failure; 5 for a certificate refused; 6 for a name and password refused;
-7 for a protocol error; 8 for a server's error, such as 404.
+7 for a protocol error; 8 for a server's error, such as 404. With several
+URLs, the lowest of the failures counts.
 
 Related: <FTP>, <IPCONFIG>, <NET>
 .page Examples
@@ -70,5 +331,17 @@ Related: <FTP>, <IPCONFIG>, <NET>
   WGET -r -np -l 2 -A *.TXT http://www.example.com/DOCS/
     Fetches the .TXT files of DOCS and the pages two links below it.
 
+  WGET -m -k -p https://www.example.com/
+    Mirrors the site, its pages pointing to the copies.
+
+  WGET -i URLS.TXT -P D:\DOWNLOAD
+    Fetches every URL of URLS.TXT into D:\DOWNLOAD.
+
   WGET -O - http://www.example.com/ | MORE
     Shows a page one screen at a time.
+
+  WGET --spider -r -nv http://www.example.com/
+    Looks for broken links, fetching nothing.
+
+  WGET ftp://USER:SECRET@ftp.example.com/PUB/*.ZIP
+    Fetches every .ZIP file of PUB.
