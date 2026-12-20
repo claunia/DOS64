@@ -235,6 +235,35 @@ static fs_status chain_cluster(exfat_volume *v, chain *c, uint32_t index, uint32
     return FS_OK;
 }
 
+#define RUN_BYTES (64u * 1024 * 1024)  ///< The most a chain's read or write gives the device at once.
+
+/**
+ * The bytes to move at once for @p length bytes from @p within bytes into @p cluster, the @p index th of a chain: to
+ * the end of the cluster, and through the clusters that follow it on the disk, so that a read or a write of them is
+ * one transfer, not one for each cluster. A chain that ends or breaks ends the run; the caller finds what is wrong
+ * with it when it gets there.
+ */
+static uint64_t chain_run(exfat_volume *v, const chain *c, uint32_t cluster, uint32_t within, uint64_t length)
+{
+    uint64_t left = v->cluster_size - within;
+
+    if(length > RUN_BYTES) length = RUN_BYTES;
+    if(length <= left) return length;
+
+    uint32_t most  = (uint32_t)((within + length + v->cluster_size - 1) / v->cluster_size);
+    uint32_t count = 1, next;
+
+    // A chain without a FAT is in a row to its end, which the caller's length stays within.
+    if(c->contiguous)
+        while(count < most && valid_cluster(v, cluster + count)) count++;
+    else
+        while(count < most && fat_get(v, cluster + count - 1, &next) == FS_OK && next == cluster + count) count++;
+
+    left = (uint64_t)count * v->cluster_size - within;
+
+    return length < left ? length : left;
+}
+
 /** Gives a run of the file's sectors to file_extents' caller, from its first th run on. */
 static void extent_found(uint64_t sector, uint64_t count, size_t *index, size_t first, fs_extent *out, size_t max,
                          size_t *found)
@@ -335,10 +364,8 @@ static fs_status chain_read(exfat_volume *v, chain *c, uint64_t valid, uint8_t *
 
         uint32_t within = (uint32_t)(offset % v->cluster_size);
         uint64_t first  = cluster_sector(v, cluster) + within / v->bytes_per_sector;
-        size_t   part   = v->cluster_size - within;
-
-        if(part > length) part = length;
-        if(part > valid - offset) part = (size_t)(valid - offset);
+        uint64_t wanted = length < valid - offset ? length : valid - offset;
+        size_t   part   = (size_t)chain_run(v, c, cluster, within, wanted);
 
         uint32_t at = within % v->bytes_per_sector;
 
@@ -1304,7 +1331,7 @@ static fs_status chain_write(exfat_volume *v, chain *c, uint8_t *sector, uint64_
         uint32_t within = (uint32_t)(offset % v->cluster_size);
         uint64_t first  = cluster_sector(v, cluster) + within / v->bytes_per_sector;
         uint32_t at     = within % v->bytes_per_sector;
-        uint64_t part   = v->cluster_size - within;
+        uint64_t part   = data ? chain_run(v, c, cluster, within, length) : v->cluster_size - within;
 
         if(part > length) part = length;
 

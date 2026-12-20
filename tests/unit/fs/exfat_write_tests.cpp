@@ -205,6 +205,55 @@ TEST_F(ExfatWrite, FilesThatCannotStayContiguous)
     EXPECT_TRUE(clean());
 }
 
+TEST_F(ExfatWrite, RunsOfClustersMoveInOneTransfer)
+{
+    // A file written at once into free space is in a row on the disk: reading it takes a few transfers, not one for
+    // each cluster.
+    std::string big = pattern(150000, 3);
+
+    write_file(root, "RUN.BIN", big);
+    mount();
+
+    int before = image.reads;
+
+    EXPECT_EQ(read_file("\\RUN.BIN"), big);
+    EXPECT_LE(image.reads - before, 16) << "one transfer for each run, and the directory's and the FAT's sectors";
+
+    // A file in pieces, another file's clusters between them, reads and writes back right through the runs' ends.
+    std::string first = pattern(5000, 4), second = pattern(90001, 5), other = pattern(7000, 6);
+    fs_entry    entry;
+    fs_file    *file;
+    size_t      done;
+
+    write_file(root, "PIECES.BIN", first);
+    write_file(root, "BETWEEN.BIN", other);
+    ASSERT_EQ(fs_walk(volume, "\\PIECES.BIN", &entry), FS_OK);
+    ASSERT_EQ(d()->file_open(volume, &entry, &file), FS_OK);
+    ASSERT_EQ(d()->file_write(file, first.size(), second.data(), second.size(), &done), FS_OK);
+    ASSERT_EQ(done, second.size());
+    d()->file_close(file);
+    mount();
+
+    EXPECT_EQ(read_file("\\PIECES.BIN"), first + second);
+    EXPECT_EQ(read_file("\\BETWEEN.BIN"), other);
+
+    // Read again in pieces that start and end inside sectors and clusters.
+    std::string whole = first + second, pieces(whole.size(), '\0');
+
+    ASSERT_EQ(fs_walk(volume, "\\PIECES.BIN", &entry), FS_OK);
+    ASSERT_EQ(d()->file_open(volume, &entry, &file), FS_OK);
+
+    for(size_t at = 0; at < whole.size(); at += done)
+    {
+        ASSERT_EQ(d()->file_read(file, at, &pieces[at], 33333, &done), FS_OK);
+        ASSERT_GT(done, 0u);
+    }
+
+    d()->file_close(file);
+    EXPECT_EQ(pieces, whole);
+    EXPECT_TRUE(clean());
+}
+
 TEST_F(ExfatWrite, OverwriteExtendAndTruncate)
 {
     fs_entry entry;
