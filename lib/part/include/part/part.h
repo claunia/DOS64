@@ -161,10 +161,12 @@ extern "C"
 
     /**
      * Writes a GPT with @p count partitions, each in entry number - 1 of 128: the protective MBR, the primary header
-     * and entries, and their backups at the end of the disk.
+     * and entries, and their backups at the end of the disk. The protective MBR keeps @p security_master, the hash of
+     * the Master Key of DR-DOS's system security the disk had, or 0 (D241).
      */
     part_status part_gpt_write(part_write write, void *context, uint32_t sector_size, uint64_t disk_sectors,
-                               const uint8_t disk_guid[16], const part_entry *entries, uint32_t count);
+                               const uint8_t disk_guid[16], const part_entry *entries, uint32_t count,
+                               uint32_t security_master);
 
 #ifdef __cplusplus
 }

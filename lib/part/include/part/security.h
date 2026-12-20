@@ -22,10 +22,12 @@
  *
  * A secured partition has its MBR type plus 0xC0 (0xC1, 0xC4, 0xC5, 0xC6, and since DR-DOS 7 0xCB, 0xCC, 0xCE and
  * 0xCF for FAT32 and the LBA types), or plus 0xD0 as Multiuser DOS secures them, so that other systems leave it alone;
- * a secured extended partition still holds logical ones. The Master Key's hash is in the MBR, at offset 0x1BA, with the
- * hash minus PART_SECURITY_CHECK at 0x1B6, where a disk signature would otherwise be. The User Keys' hashes are in
- * USER.SYS, in the security directory: "US0" and CR LF, then six bytes for each user, its number and its key's hash,
- * little endian. A key is 1 to 12 letters, digits, apostrophes, underscores or hyphens, in either case.
+ * a secured extended partition still holds logical ones. A GPT basic data partition is secured by giving it DOS64's
+ * own type GUID, part_guid_secured_data, and a GPT disk keeps its Master Key in its protective MBR, at the same place.
+ * The Master Key's hash is in the MBR, at offset 0x1BA, with the hash minus PART_SECURITY_CHECK at 0x1B6, where a disk
+ * signature would otherwise be. The User Keys' hashes are in USER.SYS, in the security directory: "US0" and CR LF, then
+ * six bytes for each user, its number and its key's hash, little endian. A key is 1 to 12 letters, digits, apostrophes,
+ * underscores or hyphens, in either case.
  */
 
 #ifndef DOS64_PART_SECURITY_H
@@ -51,6 +53,9 @@ extern "C"
         uint16_t user;
         uint32_t hash;
     } part_security_user;
+
+    /** DOS64's GPT type of a secured basic data partition, 615E9BE6-E39E-4349-B393-357939F8AB2A, as stored on disk. */
+    extern const uint8_t part_guid_secured_data[16];
 
     /** Whether @p key may be a key: 1 to 12 of A-Z, a-z, 0-9, ', _ and -. */
     bool part_security_valid_key(const char *key);

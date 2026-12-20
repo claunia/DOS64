@@ -533,7 +533,8 @@ layout_status layout_write(part_read read, part_write write, void *context, cons
     if(!plan->write_table) return LAYOUT_OK;
 
     if(t->scheme == PART_SCHEME_GPT)
-        return part_gpt_write(write, context, t->sector_size, t->sectors, t->disk_guid, t->entries, t->count) == PART_OK
+        return part_gpt_write(write, context, t->sector_size, t->sectors, t->disk_guid, t->entries, t->count, 0) ==
+                       PART_OK
                    ? LAYOUT_OK
                    : LAYOUT_IO_ERROR;
 

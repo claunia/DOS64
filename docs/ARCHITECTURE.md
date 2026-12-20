@@ -4275,4 +4275,6 @@ start as a seed, the user's number, or the first character for user 0, twice; ea
 and XORs it in, shifts it 9 bits again and adds it; then the next four characters replace the bytes, the last group,
 when the key ends in it, filled with the byte before XORed with 0x5A shifted left by its place less one. The unit tests
 check it against the keys DR DOS 6's SETUP set. As a secured disk's MBR holds its keys where the signature would be,
-writing its table keeps those bytes.
+writing its table keeps those bytes. DR-DOS knew no GPT: DOS64 secures a GPT basic data partition by giving it a type
+GUID of its own, 615E9BE6-E39E-4349-B393-357939F8AB2A, which other systems do not know, as DR-DOS's types are unknown to
+them, and keeps a GPT disk's Master Key in its protective MBR, at the same place; writing its GPT keeps it there too.

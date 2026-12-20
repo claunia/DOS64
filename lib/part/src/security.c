@@ -29,6 +29,10 @@
 
 static const uint8_t users_magic[5] = {'U', 'S', '0', '\r', '\n'};
 
+// Its first three fields little endian, as GPT stores GUIDs.
+const uint8_t part_guid_secured_data[16] = {0xE6, 0x9B, 0x5E, 0x61, 0x9E, 0xE3, 0x49, 0x43,
+                                            0xB3, 0x93, 0x35, 0x79, 0x39, 0xF8, 0xAB, 0x2A};
+
 static uint8_t upper(uint8_t c) { return c >= 'a' && c <= 'z' ? (uint8_t)(c - 'a' + 'A') : c; }
 
 bool part_security_valid_key(const char *key)

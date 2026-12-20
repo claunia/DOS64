@@ -191,3 +191,31 @@ TEST(PartSecurity, SecuredExtendedPartitionsHoldLogicalOnes)
     EXPECT_EQ(entries[1].type, 0xC6);
     EXPECT_TRUE(entries[1].logical);
 }
+
+TEST(PartSecurity, GptDisksKeepTheirMasterKey)
+{
+    std::vector<uint8_t> disk(20000 * 512, 0);
+    part_entry           entries[1] = {};
+    uint8_t              guid[16]   = {1, 2, 3};
+
+    auto write = [](void *context, uint64_t sector, uint32_t count, const void *buffer)
+    {
+        std::memcpy(static_cast<std::vector<uint8_t> *>(context)->data() + sector * 512, buffer, count * 512);
+        return true;
+    };
+
+    entries[0].number  = 1;
+    entries[0].first   = 2048;
+    entries[0].sectors = 10000;
+    std::memcpy(entries[0].type_guid, part_guid_secured_data, 16);
+
+    uint32_t hash = part_security_hash("MASTERKEY1", 0), kept = 0;
+
+    ASSERT_EQ(part_gpt_write(write, &disk, 512, 20000, guid, entries, 1, hash), PART_OK);
+    ASSERT_TRUE(part_security_master(disk.data(), &kept));
+    EXPECT_EQ(kept, hash);
+    EXPECT_EQ(disk[0x1BE + 4], PART_TYPE_GPT) << "still a protective MBR";
+
+    ASSERT_EQ(part_gpt_write(write, &disk, 512, 20000, guid, entries, 1, 0), PART_OK);
+    EXPECT_FALSE(part_security_master(disk.data(), &kept));
+}

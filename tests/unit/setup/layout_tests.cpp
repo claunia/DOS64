@@ -301,7 +301,7 @@ TEST(SetupLayout, FreeSpaceKeepsTheEsp)
     std::vector<part_entry> entries  = {gpt_entry(1, 2048, esp, part_guid_efi_system),
                                         gpt_entry(2, 2048 + esp, 50 * MiB / 512, linux_guid)};
 
-    ASSERT_EQ(part_gpt_write(Image::write, &disk.image, 512, disk.sectors(), guid, entries.data(), 2), PART_OK);
+    ASSERT_EQ(part_gpt_write(Image::write, &disk.image, 512, disk.sectors(), guid, entries.data(), 2, 0), PART_OK);
 
     layout_plan plan = plan_for(disk.read(), layout_choice{LAYOUT_FREE, PART_SCHEME_NONE, 0, 0, LAYOUT_EXFAT, 0});
 
@@ -361,7 +361,7 @@ TEST(SetupLayout, GptPartitionBecomesBasicData)
     std::vector<part_entry> entries  = {gpt_entry(1, 2048, esp, part_guid_efi_system),
                                         gpt_entry(3, 2048 + esp, 100 * MiB / 512, linux_guid)};
 
-    ASSERT_EQ(part_gpt_write(Image::write, &disk.image, 512, disk.sectors(), guid, entries.data(), 2), PART_OK);
+    ASSERT_EQ(part_gpt_write(Image::write, &disk.image, 512, disk.sectors(), guid, entries.data(), 2, 0), PART_OK);
 
     layout_disk *read = disk.read();
 
@@ -490,7 +490,7 @@ TEST(SetupLayout, ExfatGptPartitionMakesItsEsp)
     uint8_t                 guid[16] = {9};
     std::vector<part_entry> entries  = {gpt_entry(3, 2048, 100 * MiB / 512, linux_guid)};
 
-    ASSERT_EQ(part_gpt_write(Image::write, &disk.image, 512, disk.sectors(), guid, entries.data(), 1), PART_OK);
+    ASSERT_EQ(part_gpt_write(Image::write, &disk.image, 512, disk.sectors(), guid, entries.data(), 1, 0), PART_OK);
 
     layout_plan plan = plan_for(disk.read(), layout_choice{LAYOUT_PARTITION, PART_SCHEME_NONE, 0, 3, LAYOUT_EXFAT, 0});
 

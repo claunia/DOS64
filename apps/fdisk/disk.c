@@ -28,6 +28,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <part/security.h>
+
 #include "fdisk.h"
 
 #define MAX_REGIONS (PART_GPT_ENTRIES + PART_MAX_LOGICAL + 8)
@@ -134,8 +136,18 @@ static fdisk_status save(fdisk_disk *d)
     part_status status;
 
     if(d->scheme == PART_SCHEME_GPT)
-        status =
-            part_gpt_write(write_sectors, d, d->info.sector_size, d->info.sectors, d->disk_guid, d->gpt, d->gpt_count);
+    {
+        // A disk DR-DOS's system security secured keeps its Master Key (D241).
+        uint8_t  first[4096];
+        uint32_t master = 0;
+
+        if(d->info.sector_size > sizeof(first) || !read_sectors(d, 0, 1, first) ||
+           !part_security_master(first, &master))
+            master = 0;
+
+        status = part_gpt_write(write_sectors, d, d->info.sector_size, d->info.sectors, d->disk_guid, d->gpt,
+                                d->gpt_count, master);
+    }
     else
         status = part_mbr_write(read_sectors, write_sectors, d, d->info.sector_size, d->info.sectors, &d->mbr);
 

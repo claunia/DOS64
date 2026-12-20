@@ -203,7 +203,7 @@ TEST(PartWrite, Gpt)
     entries[1].sectors        = 50000;
     std::memcpy(entries[1].type_guid, part_guid_basic_data, 16);
 
-    ASSERT_EQ(part_gpt_write(Disk::write, &disk, kSector, disk.sectors(), guid, entries, 2), PART_OK);
+    ASSERT_EQ(part_gpt_write(Disk::write, &disk, kSector, disk.sectors(), guid, entries, 2, 0), PART_OK);
 
     part_table table;
     part_entry found[8];

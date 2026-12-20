@@ -292,7 +292,8 @@ static bool write_header(part_write write, void *context, uint32_t sector_size, 
 }
 
 part_status part_gpt_write(part_write write, void *context, uint32_t sector_size, uint64_t disk_sectors,
-                           const uint8_t disk_guid[16], const part_entry *entries, uint32_t count)
+                           const uint8_t disk_guid[16], const part_entry *entries, uint32_t count,
+                           uint32_t security_master)
 {
     static uint8_t array[PART_GPT_ENTRIES * 128];
     uint8_t        sector[MAX_SECTOR_SIZE];
@@ -337,6 +338,9 @@ part_status part_gpt_write(part_write write, void *context, uint32_t sector_size
     put32(sector + 446 + 12, (uint32_t)covered);
     sector[510] = 0x55;
     sector[511] = 0xAA;
+
+    // A secured disk keeps its Master Key where an MBR disk keeps it (D241).
+    if(security_master) part_security_set_master(sector, security_master);
 
     if(!write(context, 0, 1, sector)) return PART_IO_ERROR;
 
