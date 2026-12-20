@@ -608,15 +608,25 @@ static fs_status fat_dir_read(fs_dir *d, fs_entry *out)
             short_name_text(v, e, out->name, sizeof(out->name));
 
         out->attributes = e[11];
-        out->size       = out->attributes & FS_ATTR_DIRECTORY ? 0 : get32(e + 28);
-        out->id         = (v->type == 32 ? (uint32_t)get16(e + 20) << 16 : 0) | get16(e + 26);
-        out->parent     = d->start;
-        out->position   = d->index;
+
+        // DR-DOS's password: the hidden attribute marks it, the rights are in the FAT32 high cluster word and the hash
+        // in the creation time (D238).
+        if(v->type != 32 && (e[11] & FS_ATTR_HIDDEN) && get16(e + 20))
+        {
+            out->drdos_rights = get16(e + 20);
+            out->drdos_hash   = get16(e + 14);
+            out->attributes   = (uint8_t)(out->attributes & ~FS_ATTR_HIDDEN);
+        }
+
+        out->size     = out->attributes & FS_ATTR_DIRECTORY ? 0 : get32(e + 28);
+        out->id       = (v->type == 32 ? (uint32_t)get16(e + 20) << 16 : 0) | get16(e + 26);
+        out->parent   = d->start;
+        out->position = d->index;
 
         // A ".." entry naming the FAT32 root by number is the root, 0, like everywhere else.
         if(v->type == 32 && out->id == v->root_cluster && (out->attributes & FS_ATTR_DIRECTORY)) out->id = 0;
 
-        decode_time(get16(e + 16), get16(e + 14), e[13], &out->created);
+        decode_time(get16(e + 16), out->drdos_rights ? 0 : get16(e + 14), out->drdos_rights ? 0 : e[13], &out->created);
         decode_time(get16(e + 24), get16(e + 22), 0, &out->modified);
         decode_time(get16(e + 18), 0, 0, &out->accessed);
 
@@ -818,7 +828,9 @@ typedef struct
     fs_time  created;
     fs_time  modified;
     fs_time  accessed;
-    uint8_t  case_flags;  ///< The Windows NT flags for a lower case name (0x08) or extension (0x10).
+    uint8_t  case_flags;    ///< The Windows NT flags for a lower case name (0x08) or extension (0x10).
+    uint16_t drdos_rights;  ///< DR-DOS's password, on FAT12 and FAT16 (D238).
+    uint16_t drdos_hash;
 } entry_data;
 
 static void fill_short(fat_volume *v, uint8_t *e, const uint8_t name[FS_SHORT_NAME], const entry_data *data)
@@ -844,6 +856,14 @@ static void fill_short(fat_volume *v, uint8_t *e, const uint8_t name[FS_SHORT_NA
     put16(e + 26, data->first);
     e[12] = data->case_flags;
     put32(e + 28, data->size);
+
+    if(v->type != 32 && data->drdos_rights)
+    {
+        e[11] |= FS_ATTR_HIDDEN;
+        e[13] = 0;
+        put16(e + 14, data->drdos_hash);
+        put16(e + 20, data->drdos_rights);
+    }
 }
 
 typedef enum
@@ -1000,6 +1020,12 @@ static fs_status add_entry(fat_volume *v, uint32_t directory, const char *name, 
     made->created    = data->created;
     made->modified   = data->modified;
     made->accessed   = data->accessed;
+
+    if(v->type != 32 && data->drdos_rights)
+    {
+        made->drdos_rights = data->drdos_rights;
+        made->drdos_hash   = data->drdos_hash;
+    }
 
     return FS_OK;
 }
@@ -1227,7 +1253,9 @@ static fs_status fat_rename(fs_volume *volume, const fs_entry *entry, const fs_e
                        entry->created,
                        entry->modified,
                        entry->accessed,
-                       0};
+                       0,
+                       entry->drdos_rights,
+                       entry->drdos_hash};
 
     // The old entries go first, so a case-only rename can reuse its own short name.
     if((status = delete_entries(v, (uint32_t)entry->parent, entry->position)) != FS_OK) return status;
@@ -1253,14 +1281,58 @@ static fs_status fat_rename(fs_volume *volume, const fs_entry *entry, const fs_e
     return status;
 }
 
+/** Whether a short entry has DR-DOS's password (D238). */
+static bool drdos_protected(const fat_volume *v, const uint8_t *e)
+{ return v->type != 32 && (e[11] & FS_ATTR_HIDDEN) && get16(e + 20); }
+
 static void set_attribute_byte(fat_volume *v, uint8_t *e, const void *context)
 {
-    (void)v;
-
     uint8_t value = *(const uint8_t *)context;
+
+    // The hidden attribute of an entry with a password is its mark, which stays.
+    if(drdos_protected(v, e)) value |= FS_ATTR_HIDDEN;
 
     e[11] = (uint8_t)((e[11] & (FS_ATTR_DIRECTORY | FS_ATTR_VOLUME)) |
                       (value & (FS_ATTR_READ_ONLY | FS_ATTR_HIDDEN | FS_ATTR_SYSTEM | FS_ATTR_ARCHIVE)));
+}
+
+typedef struct
+{
+    uint16_t hash, rights;
+} drdos_password;
+
+static void set_drdos_fields(fat_volume *v, uint8_t *e, const void *context)
+{
+    (void)v;
+
+    const drdos_password *p = context;
+
+    if(p->rights)
+    {
+        e[11] |= FS_ATTR_HIDDEN;
+        e[13] = 0;
+        put16(e + 14, p->hash);
+    }
+    else
+    {
+        // As DR DOS 6 leaves it: no hidden mark, and a creation time of 0.
+        e[11] &= (uint8_t)~FS_ATTR_HIDDEN;
+        put16(e + 14, 0);
+    }
+
+    put16(e + 20, p->rights);
+}
+
+static fs_status fat_set_drdos_password(fs_volume *volume, const fs_entry *entry, uint16_t hash, uint16_t rights)
+{
+    fat_volume    *v        = (fat_volume *)volume;
+    drdos_password password = {hash, rights};
+
+    if(v->type == 32) return FS_UNSUPPORTED;
+    if(!writable(v)) return FS_READ_ONLY;
+    if(entry->name[0] == '\\' && !entry->name[1]) return FS_UNSUPPORTED;
+
+    return update_entry(v, (uint32_t)entry->parent, entry->position, set_drdos_fields, &password);
 }
 
 static fs_status fat_set_attributes(fs_volume *volume, const fs_entry *entry, uint8_t attributes)
@@ -1280,8 +1352,6 @@ typedef struct
 
 static void set_time_fields(fat_volume *v, uint8_t *e, const void *context)
 {
-    (void)v;
-
     const time_change *change = context;
     uint16_t           date, time;
     uint8_t            tenths;
@@ -1289,8 +1359,14 @@ static void set_time_fields(fat_volume *v, uint8_t *e, const void *context)
     if(change->created)
     {
         encode_time(change->created, &date, &time, &tenths);
-        e[13] = tenths;
-        put16(e + 14, time);
+
+        // DR-DOS's password hash is where the creation time would be (D238).
+        if(!drdos_protected(v, e))
+        {
+            e[13] = tenths;
+            put16(e + 14, time);
+        }
+
         put16(e + 16, date);
     }
 
@@ -2120,4 +2196,6 @@ const fs_driver fs_fat_driver = {
     .set_label      = fat_set_label,
     .set_serial     = fat_set_serial,
     .flush          = fat_flush,
+
+    .set_drdos_password = fat_set_drdos_password,
 };

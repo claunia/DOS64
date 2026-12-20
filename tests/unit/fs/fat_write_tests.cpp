@@ -22,6 +22,7 @@
  */
 
 #include <cstdio>
+#include <cstring>
 #include <string>
 #include <vector>
 
@@ -340,6 +341,85 @@ TEST_P(FatWrite, FreeCountAfterFlush)
     ASSERT_EQ(d()->info(volume, &after), FS_OK);
     EXPECT_EQ(after.free_clusters, before.free_clusters - (150000 + after.cluster_size - 1) / after.cluster_size);
     EXPECT_TRUE(fsck_clean()) << "FSInfo holds the right count";
+}
+
+namespace
+{
+/// The 32 bytes of the short entry named @p name (11 bytes, as on disk) in an image, or nullptr.
+uint8_t *short_entry(Image &image, const char *name)
+{
+    for(size_t at = 0; at + 32 <= image.bytes.size(); at += 32)
+        if(!std::memcmp(&image.bytes[at], name, 11)) return &image.bytes[at];
+
+    return nullptr;
+}
+}  // namespace
+
+TEST_P(FatWrite, DrdosPasswordsKeptAsDrdos6Writes)
+{
+    bool     fat32 = std::string(GetParam()) == "fat32.img";
+    fs_entry entry, found, renamed;
+
+    write_file(root, "R.TXT", "secret\r\n");
+    ASSERT_EQ(fs_lookup(volume, &root, "R.TXT", &entry), FS_OK);
+
+    if(fat32)
+    {
+        EXPECT_EQ(d()->set_drdos_password(volume, &entry, 0x4abb, 0x0DDD), FS_UNSUPPORTED);
+        return;
+    }
+
+    // PASSWORD R.TXT /R:FPW on DR DOS 6.
+    ASSERT_EQ(d()->set_drdos_password(volume, &entry, 0x4abb, 0x0DDD), FS_OK);
+
+    uint8_t *e = short_entry(image, "R       TXT");
+
+    ASSERT_NE(e, nullptr);
+    EXPECT_EQ(e[11] & FS_ATTR_HIDDEN, FS_ATTR_HIDDEN);
+    EXPECT_EQ(e[14] | e[15] << 8, 0x4abb);
+    EXPECT_EQ(e[20] | e[21] << 8, 0x0DDD);
+
+    mount();
+    ASSERT_EQ(fs_lookup(volume, &root, "R.TXT", &found), FS_OK);
+    EXPECT_EQ(found.drdos_rights, 0x0DDD);
+    EXPECT_EQ(found.drdos_hash, 0x4abb);
+    EXPECT_EQ(found.attributes & FS_ATTR_HIDDEN, 0) << "the hidden mark is not an attribute";
+
+    // Changing the attributes and the creation time keeps the password.
+    fs_time created = {2026, 12, 20, 10, 30, 0, 0};
+
+    ASSERT_EQ(d()->set_attributes(volume, &found, FS_ATTR_ARCHIVE | FS_ATTR_READ_ONLY), FS_OK);
+    ASSERT_EQ(d()->set_times(volume, &found, &created, nullptr, nullptr), FS_OK);
+
+    e = short_entry(image, "R       TXT");
+    EXPECT_EQ(e[11], FS_ATTR_ARCHIVE | FS_ATTR_READ_ONLY | FS_ATTR_HIDDEN);
+    EXPECT_EQ(e[14] | e[15] << 8, 0x4abb);
+
+    // So does renaming it.
+    ASSERT_EQ(d()->rename(volume, &found, &root, "S.TXT", &renamed), FS_OK);
+    EXPECT_EQ(renamed.drdos_rights, 0x0DDD);
+
+    mount();
+    ASSERT_EQ(fs_lookup(volume, &root, "S.TXT", &found), FS_OK);
+    EXPECT_EQ(found.drdos_rights, 0x0DDD);
+    EXPECT_EQ(found.drdos_hash, 0x4abb);
+    EXPECT_EQ(read_file("\\S.TXT"), "secret\r\n");
+
+    // PASSWORD S.TXT;FPW /N.
+    ASSERT_EQ(d()->set_drdos_password(volume, &found, 0, 0), FS_OK);
+    e = short_entry(image, "S       TXT");
+    EXPECT_EQ(e[11] & FS_ATTR_HIDDEN, 0);
+    EXPECT_EQ(e[14] | e[15] << 8 | e[20] | e[21] << 8, 0);
+
+    // A file only hidden has no password.
+    write_file(root, "H.TXT", "");
+    ASSERT_EQ(fs_lookup(volume, &root, "H.TXT", &entry), FS_OK);
+    ASSERT_EQ(d()->set_attributes(volume, &entry, FS_ATTR_HIDDEN), FS_OK);
+    mount();
+    ASSERT_EQ(fs_lookup(volume, &root, "H.TXT", &found), FS_OK);
+    EXPECT_EQ(found.drdos_rights, 0);
+    EXPECT_EQ(found.attributes & FS_ATTR_HIDDEN, FS_ATTR_HIDDEN);
+    EXPECT_TRUE(fsck_clean());
 }
 
 INSTANTIATE_TEST_SUITE_P(Images, FatWrite, ::testing::Values("fat12.img", "fat16.img", "fat32.img"));

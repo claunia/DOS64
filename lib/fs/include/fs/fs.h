@@ -118,6 +118,11 @@ extern "C"
         fs_time  modified;
         fs_time  accessed;
 
+        /// DR-DOS's password on FAT12 and FAT16 (D238): the rights word, 0 without a password, and the hash. The
+        /// hidden attribute that marks such an entry for other DOSes is not in @c attributes.
+        uint16_t drdos_rights;
+        uint16_t drdos_hash;
+
         // Where the driver finds the entry again.
         uint64_t id;        ///< The object, such as its first cluster.
         uint64_t parent;    ///< The id of the directory holding it.
@@ -200,6 +205,12 @@ extern "C"
          * filesystems that cannot tell.
          */
         fs_status (*file_extents)(fs_file *file, size_t first, fs_extent *out, size_t max, size_t *count);
+
+        /**
+         * Gives an entry DR-DOS's password, as DR DOS 6 wrote it on FAT12 and FAT16 (D238): @p rights, with its hidden
+         * mark, and @p hash; rights 0 removes it. FS_UNSUPPORTED on volumes that cannot hold it, such as FAT32's.
+         */
+        fs_status (*set_drdos_password)(fs_volume *volume, const fs_entry *entry, uint16_t hash, uint16_t rights);
     };
 
     /** A short English description of a status. */

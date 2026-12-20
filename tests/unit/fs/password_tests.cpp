@@ -41,7 +41,7 @@ uint16_t hash(const char *password)
     return fs_drdos_password_hash(field);
 }
 
-/// Passwords set with DR DOS 6's PASSWORD on C:\PW, and the word it wrote at offset 0x0E of each entry.
+/// Passwords set with DR DOS 6's PASSWORD on C:\PW and C:\T, and the word it wrote at offset 0x0E of each entry.
 const struct
 {
     const char *password;
@@ -95,6 +95,7 @@ const struct
     {      "BA", 0xa2a4},
     {      "@A", 0x9a98},
     {      "A@", 0x989a},
+    {     "FPW", 0x4abb},
 };
 }  // namespace
 
